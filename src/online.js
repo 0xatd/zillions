@@ -2,9 +2,13 @@
 // Supabase config is loaded from /api/auth-config. Vercel Blob stays as a
 // legacy/static compatibility path; signed-in social state lives in Supabase.
 
-const SUPABASE_JS = 'https://esm.sh/@supabase/supabase-js@2.45.4';
+import { getSupabaseClient, loadSupabaseConfig } from './supabase.js';
 const FRESH_MS = 2 * 60 * 1000;
 const CURRENT_RULES = 'survival-plots';
+// Increment this only when two browser builds cannot safely share a room.
+// Rooms carry the value in metadata so stale tabs fail before taking a seat.
+export const LOBBY_PROTOCOL_VERSION = 3;
+export const CLIENT_VERSION = '0.1.0';
 const CHAT_LIMIT = 500;
 const CHANNEL_READY_MS = 8000;
 const SIGNAL_ATTEMPTS = 3;
@@ -36,30 +40,6 @@ function safePublicName(value) {
   return text;
 }
 
-async function loadSupabaseClient(existingClient = null) {
-  const response = await fetch('/api/auth-config', {
-    headers: { accept: 'application/json' },
-    cache: 'no-store',
-  });
-  if (!response.ok) throw new Error('account backend unavailable');
-  const config = await response.json();
-  if (!config?.enabled || !config.supabaseUrl || !config.supabaseAnonKey) {
-    throw new Error('account backend not configured');
-  }
-  if (existingClient) return { client: existingClient, config };
-  const { createClient } = await import(SUPABASE_JS);
-  const client = createClient(config.supabaseUrl, config.supabaseAnonKey, {
-    auth: {
-      storageKey: 'zillions.supabase.auth',
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: true,
-      flowType: 'pkce',
-    },
-  });
-  return { client, config };
-}
-
 function chatText(value) {
   return String(value || '').replace(/\s+/g, ' ').trim().slice(0, CHAT_LIMIT);
 }
@@ -87,6 +67,9 @@ function roomToGame(row) {
     mode: metadata.mode || 'campaign',
     rules: row.rules,
     metadata,
+    protocol_version: Number(metadata.protocolVersion || 0),
+    client_version: String(metadata.clientVersion || 'legacy'),
+    protocol_compatible: Number(metadata.protocolVersion || 0) === LOBBY_PROTOCOL_VERSION,
     difficulty: row.difficulty || 'normal',
     // A selected roster is authoritative. metadata.players is only a legacy
     // fallback for rows fetched without the nested relation.
@@ -98,6 +81,24 @@ function roomToGame(row) {
   };
 }
 
+export function roomCompatibility(game) {
+  const protocol = Number(game?.protocol_version ?? game?.metadata?.protocolVersion ?? 0);
+  return {
+    compatible: protocol === LOBBY_PROTOCOL_VERSION,
+    expected: LOBBY_PROTOCOL_VERSION,
+    actual: protocol,
+    reason: protocol
+      ? `This room uses multiplayer protocol ${protocol}; your game uses ${LOBBY_PROTOCOL_VERSION}. Refresh both players and create a new room.`
+      : 'This room was created by an older game build. Refresh both players and create a new room.',
+  };
+}
+
+export function assertRoomCompatibility(game) {
+  const result = roomCompatibility(game);
+  if (!result.compatible) throw new Error(result.reason);
+  return result;
+}
+
 export function canRejoinRoom(game, userId) {
   return !!game && game.status === 'in_game' && !!userId && game.host_id !== userId
     && (game._players || []).some((player) => player.user_id === userId);
@@ -105,7 +106,7 @@ export function canRejoinRoom(game, userId) {
 
 export class OnlineLobby {
   constructor(cb = {}) {
-    this.cb = cb; // {onChat, onRoomChat, onGames, onOnline, onFriends, onInvite, onKnock, onSignal, onError}
+    this.cb = cb; // {onChat, onRoomChat, onGames, onOnline, onFriends, onInvite, onKnock, onSignal, onRoomClosed, onError}
     this.sb = null;
     this.me = null;          // {id, code, name}
     this.online = new Map(); // playerId -> name (lobby presence)
@@ -127,8 +128,8 @@ export class OnlineLobby {
 
   async connect(name, existingClient = null) {
     if (this.sb) return this.me;
-    const { client, config } = await loadSupabaseClient(existingClient);
-    this.sb = client;
+    const config = await loadSupabaseConfig();
+    this.sb = existingClient || await getSupabaseClient();
     this.iceServers = Array.isArray(config.iceServers) && config.iceServers.length ? config.iceServers : null;
     const { data: sessionData, error: sessionError } = await this.sb.auth.getSession();
     if (sessionError) throw sessionError;
@@ -459,7 +460,14 @@ export class OnlineLobby {
   }
 
   async createGame({ visibility = 'public', level = 1, mode = 'campaign', difficulty = 'normal', unlockedLevel = 1 } = {}) {
-    const metadata = { level, mode, hostName: this.me.name, players: 1 };
+    const metadata = {
+      level,
+      mode,
+      hostName: this.me.name,
+      players: 1,
+      protocolVersion: LOBBY_PROTOCOL_VERSION,
+      clientVersion: CLIENT_VERSION,
+    };
     const { data, error } = await this.sb.from('rooms').insert({
       name: `${this.me.name}'s frontier`,
       host_user_id: this.me.id,
@@ -540,6 +548,16 @@ export class OnlineLobby {
     if (fields.difficulty) patch.difficulty = fields.difficulty;
     const { error } = await this.sb.from('rooms').update(patch).eq('id', this.game.id);
     if (error) throw new Error(error.message);
+    const setupChanged = fields.level || fields.mode || fields.difficulty;
+    if (setupChanged) {
+      // A Ready vote is consent to one exact setup. Changing any host-owned
+      // setting invalidates every guest vote, as in modern competitive lobbies.
+      const { error: readyError } = await this.sb.from('room_players')
+        .update({ ready: false })
+        .eq('room_id', this.game.id)
+        .neq('user_id', this.me.id);
+      if (readyError) throw new Error(`Room updated, but Ready reset failed: ${readyError.message}`);
+    }
     this.game = {
       ...this.game,
       metadata,
@@ -649,6 +667,7 @@ export class OnlineLobby {
     const game = this.game;
     const isHost = game.host_id === this.me.id;
     if (isHost) {
+      try { await this.signal({ t: 'roomClosed', to: 'all', reason: 'host_closed' }); } catch { /* database deletion is authoritative */ }
       const { error } = await this.sb.from('rooms').delete().eq('id', game.id);
       if (error) throw new Error(error.message);
     } else if (this._seatedRoomId === game.id) {
@@ -660,6 +679,17 @@ export class OnlineLobby {
     }
     this._clearRoomState();
     await this.refreshGames();
+  }
+
+  async removeRoomPlayer(userId) {
+    if (!this.game || this.game.host_id !== this.me?.id || !userId || userId === this.me.id) return;
+    try { await this.signal({ t: 'roomClosed', to: userId, reason: 'removed' }); } catch { /* seat deletion is authoritative */ }
+    const { error } = await this.sb.from('room_players')
+      .delete()
+      .eq('room_id', this.game.id)
+      .eq('user_id', userId);
+    if (error) throw new Error(error.message);
+    await this.refreshCurrentGame();
   }
 
   async endGame() {
@@ -700,13 +730,15 @@ export class OnlineLobby {
           // so the roster shows them even if no postgres_changes event fires.
           this._refreshCurrentThrottled();
           if (this.cb.onKnock) this.cb.onKnock(s);
-        } else if (s.to === this.me.id && this.cb.onSignal) this.cb.onSignal(s);
+        } else if ((s.to === this.me.id || s.to === 'all') && this.cb.onSignal) this.cb.onSignal(s);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'room_players', filter: `room_id=eq.${gameId}` }, () => {
         this._refreshCurrentThrottled();
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms', filter: `id=eq.${gameId}` }, () => {
-        this._refreshCurrentThrottled();
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms', filter: `id=eq.${gameId}` }, (event) => {
+        if (event.eventType === 'DELETE') {
+          if (this.cb.onRoomClosed) this.cb.onRoomClosed('host_closed');
+        } else this._refreshCurrentThrottled();
       });
     await waitForSubscription(this.gameChan);
     this.roomChatChan = this.sb.channel('zl-room-chat-' + gameId)
@@ -732,6 +764,7 @@ export class OnlineLobby {
   }
 
   async joinGame(game, unlockedLevel = 1) {
+    assertRoomCompatibility(game);
     this.game = game;
     const used = new Set((game._players || []).map((p) => Number(p.seat || 0)));
     let seat = 2;
@@ -765,6 +798,7 @@ export class OnlineLobby {
   }
 
   async watchGame(game) {
+    assertRoomCompatibility(game);
     this.game = game;
     await this._joinGameChannel(game.id, false);
     await this.signal({ t: 'knock', role: 'spectator', name: this.me.name });
