@@ -5,6 +5,7 @@
 // the two flows meet.
 
 import { makeRNG } from './utils.js';
+import { resolveItem, isRolledKey, hasOwn } from './items.js';
 
 export const MAP_SIZE = 120;
 export const SIM_DT = 1 / 30;          // fixed simulation timestep
@@ -632,6 +633,28 @@ export function itemMods(items) {
     for (const k of MOD_KEYS) if (it[k]) m[k] += it[k];
   }
   return m;
+}
+
+function authoredMods(it) {
+  const out = {};
+  for (const key of MOD_KEYS) if (it[key]) out[key] = it[key];
+  return out;
+}
+
+// One accessor for "what is this key", whichever kind it is. The UI and the
+// simulation both go through here instead of reaching for ITEMS directly.
+export function itemInfo(key) {
+  const rolled = isRolledKey(key) ? resolveItem(key) : null;
+  if (rolled) return rolled;
+  if (!hasOwn(ITEMS, key)) return null;
+  const it = ITEMS[key];
+  return {
+    key, baseKey: key, base: it, slot: it.slot || null, name: it.name, icon: it.icon,
+    ilvl: 0, rarity: 4, rarityName: 'Signature', rarityColor: '#d8a13a',
+    // Only the stat keys. Handing the whole definition over as a mod bag made
+    // itemLines() emit "+Oath Blade name" and "+🗡️ icon" into every tooltip.
+    req: null, affixes: [], mods: authoredMods(it), local: {}, weapon: null, rolled: false, desc: it.desc,
+  };
 }
 
 // ---------- Campaign: retaking EARTH — 5 fronts, 5 maps, 5 bosses ----------
