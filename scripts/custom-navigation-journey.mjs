@@ -20,7 +20,7 @@ try {
   await page.locator('#cu-search').fill('');await page.locator('.custom-map-row').first().click();
   const selected=await page.locator('.custom-map-row.selected b').textContent();
   await page.screenshot({path:`${out}/maps-${name}.png`});
-  if(name==='laptop') await page.evaluate(async()=>{const {makeMmoCharacter,addMmoCharacter}=await import('/src/mmo-characters.js');addMmoCharacter(__app.profile,makeMmoCharacter('Persistent fixture','vanguard'));});
+  if(name==='laptop') await page.evaluate(async()=>{const {makeMmoCharacter,addMmoCharacter,normalizeMmoCharacters}=await import('/src/mmo-characters.js');addMmoCharacter(__app.profile,makeMmoCharacter('Persistent fixture','vanguard'));normalizeMmoCharacters(__app.profile);});
   const rosterBefore=await page.evaluate(()=>JSON.stringify(__app.profile.mmoCharacters));
   await page.locator('#cu-join').click();await page.locator('#s-start').waitFor({state:'visible'});
   assert.ok(await page.locator('#herorow .herocard:visible').count()>1,'custom games must offer hero choice even with a persistent character');

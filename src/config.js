@@ -449,7 +449,7 @@ export function hiveSquad(threat, mult, mixThreat = threat) {
 // walker does not flip between maps. Labyrinth hordes stay authored.
 export function hordeDamageScale(level, mode = 'campaign', threat = 0) {
   if (mode === 'labyrinth' || level?.labyrinth) return 1;
-  const idx = LEVELS.findIndex((l) => l.id === level?.id);
+  const idx = LEVELS.findIndex((l) => l.id === (level?.balanceLevel ?? level?.id));
   const step = idx >= 0 ? idx : Math.min(8, Math.max(0, (level?.id | 0) - 1));
   const ramp = Math.max(0, Math.min(1, (threat - 2) / 8));
   return 1 + step * 0.09 * ramp;
@@ -461,7 +461,7 @@ export function hordeDamageScale(level, mode = 'campaign', threat = 0) {
 // Galaxy worlds continue from the Black Vale count. The labyrinth keeps
 // its own finale.
 export function bossWaveCount(level, diffMult = 1) {
-  const idx = LEVELS.findIndex((l) => l.id === level?.id);
+  const idx = LEVELS.findIndex((l) => l.id === (level?.balanceLevel ?? level?.id));
   // Earth: a small closer on the first maps, then a real army on the last
   // two so the champion is the fight and not a victory lap.
   const earth = [20, 26, 34, 70, 86];
@@ -1024,6 +1024,18 @@ export const LEVELS = [
   },
 ];
 
+// Local reconstruction studies live outside the server-supported planet band
+// (1..1,000,000). Never append these to LEVELS: its length seeds the galaxy.
+export const CASTLE_RECONSTRUCTION_ID = 1000001;
+export const CUSTOM_LEVELS = [{
+  ...LEVELS[0], id: CASTLE_RECONSTRUCTION_ID, name: 'Castle Defense — Terrain Study',
+  seed: 281126, size: 384, nests: 0, balanceLevel: 1, localOnly: true, terrainStudy: true,
+  reconstruction: true,
+  blurb: 'Explore a first, coarse reconstruction from the recording. Choose a pocket and build on the existing terrain. Solo survey: no waves or rewards; boundaries still under review.',
+  theme: { ...LEVELS[0].theme, terrain: 'castle_reconstruction', city: 'bastion' },
+}];
+export function isCustomLevel(id) { return CUSTOM_LEVELS.some(level => level.id === Number(id)); }
+
 // ---------- The galaxy: the campaign never runs out of planets ----------
 //
 // The five authored planets above are the war's first front. Past them the
@@ -1148,7 +1160,7 @@ export function isLabyrinthLevel(id) {
   return n >= LABYRINTH_BASE_ID && n < LABYRINTH_BASE_ID + LABYRINTH_LEVELS.length;
 }
 
-export function isGalaxyLevel(id) { return (id | 0) > LEVELS.length && !isLabyrinthLevel(id); }
+export function isGalaxyLevel(id) { return (id | 0) > LEVELS.length && !isLabyrinthLevel(id) && !isCustomLevel(id); }
 
 const GALAXY_KIND_BLURBS = {
   standard: 'Hive-held, and the hives are the war.',
@@ -1253,6 +1265,8 @@ export function galaxyLevel(id) {
 const _galaxyCache = new Map();
 export function levelById(id) {
   const n = Math.max(1, id | 0);
+  const custom = CUSTOM_LEVELS.find(level => level.id === n);
+  if (custom) return custom;
   if (n <= LEVELS.length) return LEVELS[n - 1];
   if (isLabyrinthLevel(n)) return LABYRINTH_LEVELS[n - LABYRINTH_BASE_ID];
   if (!_galaxyCache.has(n)) _galaxyCache.set(n, galaxyLevel(n));

@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {CASTLE_RECONSTRUCTION_ID,CUSTOM_LEVELS,LEVELS,levelById,isGalaxyLevel,hordeDamageScale,bossWaveCount,worldItemLevel} from '../src/config.js';
+
+test('local reconstruction identity does not shift supported planet identities or inflate battle balance',()=>{
+ assert.equal(LEVELS.length,5);
+ assert.equal(levelById(6).galaxy,true);
+ assert.equal(levelById(1000000).id,1000000);
+ assert.equal(isGalaxyLevel(1000000),true);
+ const study=levelById(CASTLE_RECONSTRUCTION_ID);
+ assert.ok(study.localOnly && study.reconstruction);
+ assert.ok(study.id>1000000);
+ assert.equal(isGalaxyLevel(study.id),false);
+ assert.equal(CUSTOM_LEVELS.length,1);
+ assert.equal(hordeDamageScale(study,'campaign',10),hordeDamageScale(LEVELS[0],'campaign',10));
+ assert.equal(bossWaveCount(study),bossWaveCount(LEVELS[0]));
+ assert.equal(worldItemLevel(study.id,study),worldItemLevel(1,LEVELS[0]));
+});
+
+import { TerrainField } from '../src/terrain.js';
+import { generatePlots } from '../src/plots.js';
+import { Game } from '../src/game.js';
+import { stateHash } from '../src/lockstep-hash.js';
+import { CASTLE_PING_CANDIDATES } from '../src/castle-reference.js';
+const level=CUSTOM_LEVELS[0];
+const makeMap=()=>new TerrainField(level.seed,level.theme,{size:level.size,nests:level.nests});
+test('reference raster preserves northern water and southeast desert without procedural roads',()=>{
+ const m=makeMap();
+ assert.equal(m.terrainKind,'castle_reconstruction');
+ assert.equal(m.nestSpots.length,0,'no invented source spawns');
+ assert.equal(m.roadPaths.length,0,'no procedural roads through surveyed terrain');
+ assert.equal(CASTLE_PING_CANDIDATES.length,23,'candidate census is not silently rounded to the user estimate');
+ assert.ok(m.sites.length>=20);
+ assert.equal(m.isWalkable(80,4),false,'north water remains water');
+ assert.ok(m.referenceUnknown.some(v=>v===1),'occluded pixels remain flagged unknown');
+});
+test('every offered founding site fits real buildable ground without changing one source tile',()=>{
+ const first=makeMap();
+ for(let i=0;i<first.sites.length;i++){
+  const m=makeMap(),before=m.tiles.slice(),heights=m.elev.slice();
+  const plots=generatePlots(m,m.sites[i],{siteIdx:i}),hq=plots.find(p=>p.kind==='hq');
+  assert.ok(hq,`site ${i} HQ`);
+  assert.deepEqual(m.tiles,before,`site ${i} bulldozes source barriers`);
+  assert.deepEqual(m.elev,heights,`site ${i} changes observed ground`);
+  for(const p of plots)for(let z=p.z;z<p.z+p.size;z++)for(let x=p.x;x<p.x+p.size;x++)assert.ok(m.isBuildable(x,z),`site ${i}: ${p.kind} on blocked ground`);
+  assert.ok(plots.some(p=>p.kind==='camp_militia'),`site ${i} has no usable muster area`);
+ }
+});
+test('survey can found, move, build, and restore without spawning fabricated waves',()=>{
+ const m=makeMap(),g=new Game(m,'normal','scott',null,level.id,'campaign');
+ g.foundCity(0,0);assert.ok(g.hq);assert.equal(g.phase,'live');
+ const hero=g.heroes[0],p={x:hero.x,z:hero.z};
+ for(let i=0;i<30;i++)g._moveActor(hero,0,1,3,1/30);
+ assert.ok(Math.hypot(hero.x-p.x,hero.z-p.z)>1,'hero can leave HQ apron');
+ g._updateSiege(1000);assert.equal(g.nests.length,0);assert.equal(g.boss,null);assert.equal(g.finalStand,false);assert.equal(g.threat,0);
+ const snap=g.snapshot(),restored=new Game(makeMap(),'normal','scott',snap,level.id,'campaign');
+ assert.equal(stateHash(restored),stateHash(g));
+ assert.deepEqual(restored.map.tiles,g.map.tiles);
+});
+test('constructed study plots leave every camp connected to the HQ apron',()=>{
+ const initial=makeMap();
+ for(let i=0;i<initial.sites.length;i++){
+  const g=new Game(makeMap(),'normal','scott',null,level.id,'campaign');g.foundCity(i,0);
+  for(const p of g.plots)if(p.kind!=='hq')g._construct(p,true);
+  const N=g.map.size,h=g.heroes[0],seen=new Set(),q=[[Math.floor(h.x),Math.floor(h.z)]];
+  for(let k=0;k<q.length;k++){
+   const [x,z]=q[k],key=z*N+x;if(seen.has(key)||!g.map.isWalkable(x,z)||g.occ[key])continue;seen.add(key);
+   for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]])if(g.map.inBounds(x+dx,z+dz))q.push([x+dx,z+dz]);
+  }
+  for(const p of g.plots.filter(p=>p.kind.startsWith('camp_'))){
+   let connected=false;
+   for(let z=p.z-1;z<=p.z+p.size;z++)for(let x=p.x-1;x<=p.x+p.size;x++)if(seen.has(z*N+x))connected=true;
+   assert.ok(connected,`site ${i}: ${p.kind} cannot reach HQ apron`);
+  }
+ }
+});
+test('actual hero traverses the two played-base regions and the north/southwest mainland',()=>{
+ const m=makeMap(),g=new Game(m,'normal','scott',null,level.id,'campaign');g.foundCity(0);
+ const h=g.heroes[0];
+ for(const id of ['played-south','P02','P21']){
+  const target=m.sites.find(s=>s.referenceId===id);assert.ok(target);
+  let step=0;
+  for(;step<12000;step++){
+   const dx=target.x+.5-h.x,dz=target.z+.5-h.z,d=Math.hypot(dx,dz);if(d<.5)break;
+   g._moveActor(h,dx/d,dz/d,5,1/30,target.x+.5,target.z+.5);
+   assert.ok(m.isWalkable(Math.floor(h.x),Math.floor(h.z)),'hero clipped the registered barrier');
+  }
+  assert.ok(step<12000,`hero stalled on route to ${id}`);
+ }
+});

@@ -166,7 +166,7 @@ export class Game {
     this.worldArmyDeployed = false;
     // Iron Rain is the standalone build/defend/conquer style. Expedition armies
     // and other custom modes keep their existing rules. Older saves opt out.
-    this.ironRain = this.mode === 'campaign' && !this.worldArmy.length
+    this.ironRain = this.mode === 'campaign' && !this.worldArmy.length && !this.level.terrainStudy
       ? { prep: this.levelId === 1 ? 0 : ({casual:45, normal:30, brutal:20}[difficulty] ?? 30), commanderReleased: false }
       : null;
     this.stance = 'defend';      // army stance: defend | guard | attack (no micro)
@@ -1895,6 +1895,7 @@ export class Game {
   // ---------- the siege clock ----------
 
   _updateSiege(dt) {
+    if (this.level.terrainStudy) { this._updateIncome(dt); this._updateScouting(); return; }
     if (this.phase !== 'live' || this.over) return;
 
     // Preparation pauses reinforcements and escalation, not construction or

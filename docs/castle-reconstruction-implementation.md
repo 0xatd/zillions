@@ -1,0 +1,155 @@
+# Castle Defense terrain reconstruction — first local study
+
+## Scope and present result
+
+Alex requested the actual filmed terrain, correlated with the minimap, including
+roughly twenty alternative founding pockets and both bases he played. This is
+now a **runnable coarse terrain study**, not a finished faithful remake or a
+verified census of the original bases. It is available in Custom Games as
+**Castle Defense — Terrain Study**, solo only. Existing maps/world progression
+are unchanged. No merge or deployment has been performed.
+
+The study supports normal hero movement, choosing a reachable founding flag,
+construction, economy, squads and saving/restoring. It deliberately has **no
+enemy waves, original event triggers or rewards**: those locations/rules have
+not been verified. The UI labels this as exploration, not an ordinary Iron Rain
+battle. Existing maps remain the complete combat scenarios.
+
+## Evidence registration
+
+- Private downloaded clips: `clip-01`, `clip-02a/b/c`, `clip-03a/b`, and the
+  dedicated `-base` clip. Source media stays outside the repository.
+- Extracted/inspected 24 main-view/minimap contact-sheet samples from those six
+  clips, plus the pulse composite and clean frame. This is **not** a claim that
+  every frame of the 2h14m53s recording has been watched.
+- A temporal median of **44 minimap samples**, five seconds apart in clip 01,
+  removes transient camera rectangles, pings and units. Keeping only the clean
+  single frame and filling its entire southeast camera rectangle would erase
+  real terrain; that approach was replaced before this checkpoint.
+- Source crop: `(313,820,190,238)` in the 1920x1080 clip. East is +x, south is +z.
+  Preserve the visible 190:238 ratio in the engine's square 384-tile grid, with
+  water outside the photographed extent. World scale is an adaptation, not a
+  recovered Warcraft unit scale.
+- `tools/terrain/register_castle_minimap.py` generates compact class rows in
+  `src/castle-reference-raster.js`. It records source/frame hashes and permanent
+  icon masks. Those hidden pixels are interpolated and explicitly uncertain.
+- Color classes identify broad water, sandy ground, paths, grass, and likely
+  natural barriers. They **do not prove exact collision, ramp width or height**.
+  Confirmed cliff-backed regions around the two played bases retype existing
+  blocked cells as rock; they do not add new barriers. Rock height is estimated.
+- 23 manually registered pulse-center **candidates**, plus the two played-base
+  anchors, are reconciled for overlapping fitted flags. The current result has
+  24 viable study founding anchors, **not 24 proven original base sites**.
+  Do not silently round that result to Alex's approximate twenty.
+
+## Both played bases recovered
+
+Additional original stills were retrieved through the already-authenticated
+Drive browser, without asking Alex to reshare or change permissions:
+
+| Recording time | Registration | Observation |
+| --- | --- | --- |
+| 08:20 / t500 | u≈0.64, v≈0.86 | Game 1 spawn near southern pool, fountain and rocky arch. This is not yet the built base. |
+| 13:40 / t820 | u≈0.79, v≈0.96 | Game 1 built base in the southern sandy pocket: cliff-backed sides and northern approach. Camera reaches the south edge. |
+| 32:10 / t1930 | u≈0.67, v≈0.73 | Game 2 played southeast ridge pocket, north of the desert. |
+| 106:50 / t6410 | u≈0.08, v≈0.06 | Docks are in the **far northwest**. |
+| 111:15 / t6675; 113:05 / t6785 | u≈0.64–0.65, v≈0.61–0.62 | Stone crossing is **immediately north of the southeast played base**, not proof of another distant castle. |
+
+These camera-center registrations have low-resolution/perspective uncertainty.
+A camera rectangle locates a view, not every object within it. The earlier prose
+report's generic “second castle” interpretation is superseded by this map
+correlation. `CASTLE_VIEWS` retains the observations separately from founding
+candidates and game objects.
+
+## Implementation boundaries
+
+- Reserved ID `1000001` stays outside backend planet band `1..1000000`.
+  `CUSTOM_LEVELS` is separate from `LEVELS`; appending to the latter would shift
+  procedural galaxy identities. `balanceLevel` avoids million-level balance.
+- `buildCastleReference` bypasses random terrain, site-pad flattening, war-road
+  carving and automatic pocket connectors. **No arbitrary road is carved to
+  make the study pass a connectivity test.**
+- `castleStudyPlots` fits HQ/camp/economy/tower footprints onto existing buildable
+  ground and reserves real walkable aprons. No source tile or height changes
+  when founding. These are Zillions playtest buildings, not a reconstruction of
+  original building ownership, income amounts or exact placement.
+- All 24 anchors can be founded headlessly, with camps connected to the HQ apron
+  after the offered buildings are constructed. 23 are in the southeast start's
+  connected mainland; the northern island remains separated. Its crossing or
+  transport mechanic is unresolved, so no speculative bridge was added.
+- Host, invite and reward-ticket paths reject the local study. Custom battle
+  isolation continues to preserve campaign saves and account progression.
+
+## Verification and artifacts
+
+Private local evidence root:
+`/home/atd/.openclaw/workspace/outputs/zillions-castle-reference-20261128/`
+
+- `registration/source-to-terrain.png`: source/engine overview with fitted flags.
+- `registration/clip-*-survey.jpg`: main view beside the associated minimap.
+- `registration/g1-start-0.png`, `g1-base-0.png`: both first-game source views.
+- `playtest/terrain-{laptop,phone,landscape}.png`: real Three.js gameplay views.
+- `playtest/maps-*.png`, `setup-*.png`: actual custom-map selection/setup.
+- `tests/castle-reconstruction.test.mjs`: registry safety, unchanged source
+  geometry through founding, actual movement/restore, no invented waves, and
+  camp-apron connectivity for every fitted anchor.
+- `scripts/castle-study-browser-check.mjs`: real menu/start interaction and
+  rendered study checks; founding is a simulation fixture, not a pointer test.
+
+Initial full unit run: 350/351 passed; a method-extraction test lacked the new
+`levelById` dependency before its existing early return. Moving the local-study
+check after that existing custom-room guard fixed it; targeted rerun passed.
+Initial combined browser run passed laptop/phone, then the browser closed during
+landscape capture. Isolated unchanged landscape rerun passed. This is not a
+hardware performance or long-session stability claim.
+
+Final full-check/build receipts are appended below once settled.
+
+## Remaining reconstruction work
+
+1. Refine low-resolution barrier types, openings and elevation by registering
+   overlapping main-camera views, rather than treating color classes as exact
+   geometry. The sampled map is a first spatial scaffold.
+2. Reconcile pulse candidates across frames into the actual base census; identify
+   additional sites hidden by edge clipping/permanent icons.
+3. Establish the northern-island access and validate all original traversals.
+4. Trace complete perimeters of both played bases and other visible pockets;
+   replace broad classification bounds with measured entrance/outline evidence.
+5. Recover and inspect the remaining full recording before claiming whole-map
+   coverage, then locate source spawns/events from actual observations.
+6. Restore combat rules only when spawn/event placement is evidence-backed;
+   original timers, economic values and hidden triggers are not known yet.
+
+This study is reviewable progress, not completion of the authorized remake.
+
+## Settled local verification
+
+- Full `npm run check`: **exit 0**, including all prior script gates and **353/353
+  unit tests** (`playtest/full-check-final.log`). The registry-coverage gate was
+  updated to recognize isolated `CUSTOM_LEVELS` without changing campaign
+  coverage or weakening its existing guarantees.
+- Final UI-only follow-up removed the misleading ordinary battle banner/tutorial
+  from the no-wave study and excluded the study from live-room selectors. After
+  that follow-up: focused tests **10/10**, syntax check, real rendered study
+  startup/live-room exclusion check, and final `vercel build --prod --yes`
+  **exit 0** (`targeted-final.log`, `browser-southern-final.log`, `build-final.log`).
+- Existing full custom-navigation journey: laptop, phone and landscape pass
+  (`navigation-final.log`). Its persistent-character fixture now runs the
+  production normalizer before taking its baseline; this fixes a race on the
+  benign `firstHourGuideDismissed:false` default without allowing any roster,
+  progression or hero-identity mutation through the assertion.
+- Actual hero traversal verified from the southeast base to the southern played
+  base, then north and southwest across mainland routes, without entering any
+  blocked tile. Independent test also proves every constructed camp has a
+  connected HQ apron. The northern island limitation remains explicit.
+- Southern base capture `playtest/southern-final/terrain-laptop.png` uses actual
+  Space-to-recenter and waits for camera convergence plus two completed renderer
+  frames. The earlier capture was taken before camera convergence and is retained
+  as an intermediate artifact, not the final visual evidence.
+- No connected remote nodes were available when checking for the full master
+  recording. Downloaded clips/stills remain available for further refinement;
+  this does **not** mean all reference investigation is blocked.
+
+No source videos, original screenshots, login material or private Drive URLs are
+included in runtime assets. The source-derived class matrix and frame hashes are
+included for reproducibility. No production release verdict is implied.

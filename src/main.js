@@ -984,6 +984,7 @@ class App {
 
   async _requestMatchTicket({ levelId, mode, difficulty, roomId = null, joinToken = null, manualCoop = false, hero = null, encounter = null }) {
     if (this._isCustomBattle() || !this.auth?.isSignedIn() || this.mpRole === 'spectator') return null;
+    if (levelById(levelId)?.localOnly) return null;
     const character = selectedMmoCharacter(this.profile);
     if (!character) return null;
     try {
@@ -1301,6 +1302,8 @@ class App {
     }
     this.ui.showBanner(replay
       ? `${level.name} — replay. Pause, change speed, or scrub. Follow the leader, or fly the camera.`
+      : level.terrainStudy
+      ? `${level.name} — explore the landscape and choose a founding pocket. No enemy waves in this pass.`
       : mode === 'daily'
       ? `${level.name} — DAILY SIEGE. Same map, same waves, same modifiers for every commander today.`
       : mode === 'survival'
@@ -1318,8 +1321,8 @@ class App {
       this.missionIntro = { elapsed: 0, distance: this.camDist };
       this.ui.showMissionIntro(level, () => this._finishMissionIntro());
     }
-    if (!replay && !this.profile.games && !this.profile.tutorialDone && this.mpRole !== 'spectator' && mode === 'campaign' && this.game.firstSiege) this._startCoach();
-    else if (!replay && !this.profile.games && this.mpRole !== 'spectator' && mode !== 'daily') this._startTutorial();
+    if (!level.terrainStudy && !replay && !this.profile.games && !this.profile.tutorialDone && this.mpRole !== 'spectator' && mode === 'campaign' && this.game.firstSiege) this._startCoach();
+    else if (!level.terrainStudy && !replay && !this.profile.games && this.mpRole !== 'spectator' && mode !== 'daily') this._startTutorial();
   }
 
   _clearWorldMeshes() {
@@ -3814,6 +3817,7 @@ class App {
   }
 
   async _requestShareInvite() {
+    if (levelById(this.ui.selectedLevel)?.localOnly) { this.ui.showBanner('This terrain study is solo only.', '', 3000); return; }
     this.ui._clearBusy();
     if (this.game && !this.game.over) {
       this.ui.showBanner(shareFailureCopy('started'), 'bad', 5200);
@@ -5903,6 +5907,7 @@ class App {
   }
 
   async createCustomGame({ name, mapId, mode, mapName, difficulty, maxPlayers, visibility = 'public' } = {}) {
+    if (levelById(mapId)?.localOnly) { this.ui.showBanner('This terrain study is solo only.', '', 3000); return; }
     this._worldEncounter=null;
     const lobby = await this._openLobby();
     if (!lobby?.connected) {

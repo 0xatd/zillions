@@ -16,7 +16,7 @@ const PORTRAITS = {
   danny: 'assets/heroes/portraits/danny_256.webp',
 };
 import {
-  PLOT_KINDS, DIFFICULTY, LEVELS, levelById, isGalaxyLevel, ITEMS, itemInfo, itemMods, PACK_SLOTS,
+  PLOT_KINDS, DIFFICULTY, LEVELS, CUSTOM_LEVELS, levelById, isGalaxyLevel, ITEMS, itemInfo, itemMods, PACK_SLOTS,
   HEROES, HERO_MAX_LEVEL, xpForLevel, abilityRank, LABYRINTH_LEVELS, CULTURE_ARMIES, cultureKey,
 } from './config.js';
 import {BUILDER_ORDERS,builderStatus} from './builders.js';
@@ -867,6 +867,7 @@ export class UI {
         icon: '⚔️', author: 'Zillions', players: '1–4', difficulty: 'Normal',
         description: ({1:'Build a frontier fortress, hold the forest approaches, then lead your army against three hives.',3:'Defend an exposed industrial outpost. Shift your hero and reserves between separated enemy approaches.',2:'Fortify a river bend, then choose between safe nearby income and richer deposits farther from your defenses.'})[level.id] || level.blurb || level.desc || 'Build, defend, and lead the counterattack.',
       })),
+      ...CUSTOM_LEVELS.map(level => ({id:`study-${level.id}`,level:level.id,mode:'campaign',name:level.name,icon:'🗺️',author:'Zillions',players:'Solo',difficulty:'Explore',localOnly:true,description:level.blurb})),
       ...LABYRINTH_LEVELS.map((level) => ({
         id: `labyrinth-${level.id}`, level: level.id, mode: 'labyrinth', name: level.name,
         icon: '🌀', author: 'Zillions', players: '1–4', difficulty: 'Normal',
@@ -908,19 +909,20 @@ export class UI {
       for (const map of maps) {
         const row = document.createElement('button');
         row.className = `custom-map-row${this._selectedArcadeMap?.id === map.id ? ' selected' : ''}`;
-        row.innerHTML = `<span class="custom-map-icon">${map.icon}</span><span><b>${escapeHtml(map.name)}</b><small>${map.mode === 'campaign' ? 'IRON RAIN' : map.mode.toUpperCase()} · BY ${map.author.toUpperCase()}</small></span><span>${map.players}</span><span>PREBUILT</span>`;
+        row.innerHTML = `<span class="custom-map-icon">${map.icon}</span><span><b>${escapeHtml(map.name)}</b><small>${map.localOnly ? 'EXPLORE' : map.mode === 'campaign' ? 'IRON RAIN' : map.mode.toUpperCase()} · BY ${map.author.toUpperCase()}</small></span><span>${map.players}</span><span>PREBUILT</span>`;
         row.onclick = () => { this._selectedArcadeMap = map; this._selectedCustomGame = null; this._renderCustomRows(); };
         box.appendChild(row);
       }
       const map = this._selectedArcadeMap;
       detail.innerHTML = map
-        ? `<span class="modeeyebrow">ARCADE MAP</span><div class="custom-map-preview">${map.icon}</div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p><dl><div><dt>MODE</dt><dd>${map.mode === 'campaign' ? 'IRON RAIN' : map.mode.toUpperCase()}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div><div><dt>DIFFICULTY</dt><dd>${map.difficulty}</dd></div><div><dt>AUTHOR</dt><dd>${map.author}</dd></div></dl>`
+        ? `<span class="modeeyebrow">ARCADE MAP</span><div class="custom-map-preview">${map.icon}</div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p><dl><div><dt>MODE</dt><dd>${map.localOnly ? 'EXPLORE' : map.mode === 'campaign' ? 'IRON RAIN' : map.mode.toUpperCase()}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div><div><dt>DIFFICULTY</dt><dd>${map.difficulty}</dd></div><div><dt>AUTHOR</dt><dd>${map.author}</dd></div></dl>`
         : '<span class="modeeyebrow">ARCADE</span><h2>CHOOSE A MAP</h2><p>Browse Zillions maps, then play immediately or host a lobby.</p>';
       if (map) this._customMapPreview(map.level);
       join.textContent = 'PLAY NOW';
       join.disabled = !map;
       create.textContent = 'HOST GAME';
-      create.disabled = !map;
+      create.disabled = !map || !!map.localOnly;
+      create.title = map?.localOnly ? 'This terrain study is solo only.' : '';
       return;
     }
 
@@ -2377,6 +2379,7 @@ export class UI {
 
   showSetup({ coop = false, mode = 'campaign', online = null, level = null, share = false, custom = false } = {}) {
     this._customBattle = custom || !!(online && online.custom);
+    this._allowLocalStudy = custom && !online && !coop && !share;
     this._campaignEncounter = !online && !custom && !coop && !share && mode === 'campaign' && level != null;
     this._encounterLevel = this._campaignEncounter ? Number(level) : null;
     this._fromLobby = !!online || this._lobbyWasOpen();
@@ -2397,14 +2400,16 @@ export class UI {
       : mode === 'survival' ? '💀 Survival — how high can you drive the Threat?'
       : mode === 'labyrinth' ? '🌀 The Labyrinth — no colony, no army, no way but through'
       : this._campaignEncounter || custom ? `${levelById(Number(level))?.name || 'Battle'} — ${mode === 'campaign' ? 'Iron Rain' : 'Prepare for battle'}` : 'Custom battle setup';
-    this.root.querySelector('#s-title').textContent = title;
+    this.root.querySelector('#s-title').textContent = levelById(Number(level))?.terrainStudy ? 'Castle Defense — explore the terrain' : title;
+    this.root.querySelector('#s-invite').disabled = !!levelById(Number(level))?.localOnly;
     const fieldLabel = setupScreen.querySelector('.field-label');
     const heroLabel = setupScreen.querySelector('.hero-label');
     const diffLabel = setupScreen.querySelector('.diff-label');
     if (fieldLabel) fieldLabel.innerHTML = online ? 'MAP &amp; MISSION <span id="warstatus" class="warstatus"></span>' : 'Battlefield <span id="warstatus" class="warstatus"></span>';
     if (heroLabel) heroLabel.innerHTML = online ? 'YOUR HERO <small>Choose the character kit you bring into this room.</small>' : 'Your hero <small>— right-click to move or attack-move. Abilities are <span data-bind-label="ability1"></span> <span data-bind-label="ability2"></span> <span data-bind-label="ability3"></span> <span data-bind-label="ability4"></span>.</small>';
     if (heroLabel && mode === 'campaign' && !this._customBattle && this._sheetCharacter()) heroLabel.innerHTML = 'EXPEDITION LEADER <small>Selected in your chapter. Go back to change leader or equipment.</small>';
-    if (diffLabel) diffLabel.textContent = online ? 'ROOM DIFFICULTY' : 'Difficulty';
+    if (diffLabel) { diffLabel.textContent = online ? 'ROOM DIFFICULTY' : 'Difficulty'; diffLabel.classList.toggle('hidden', !!levelById(Number(level))?.terrainStudy); }
+    this.root.querySelector('#diffseg').classList.toggle('hidden', !!levelById(Number(level))?.terrainStudy);
     // Multiplayer setups choose the war mode here; solo modes chose it on the
     // Play Solo card, so the chips would be a second, contradictory entrance.
     this._renderModeSeg(mode, coop || !!online);
@@ -2413,7 +2418,7 @@ export class UI {
       const card = this.root.querySelector(`#levelrow [data-level="${Number(level)}"]`);
       if (card && !card.disabled) card.click();
     }
-    this.setStartButton({ text: this._startCopyFor(mode), disabled: false, title: '' });
+    this.setStartButton({ text: levelById(Number(level))?.terrainStudy ? '▶ EXPLORE TERRAIN' : this._startCopyFor(mode), disabled: false, title: '' });
     const previewCharacter = this._sheetCharacter();
     if (previewCharacter) {
       this.cb.onCharacterPreview?.({
@@ -2500,6 +2505,7 @@ export class UI {
     } else {
       this.selectedLevel = allUnlocked ? 1 : cleared + 1;
       ids = LEVELS.map((l) => l.id);
+      if (this._allowLocalStudy) ids.push(...CUSTOM_LEVELS.map(l => l.id));
       if (allUnlocked || cleared >= LEVELS.length) {
         for (let id = LEVELS.length + 1; id <= Math.max(cleared + 1, LEVELS.length + 1); id++) ids.push(id);
       }
@@ -2759,7 +2765,7 @@ export class UI {
     const held = game.heldNodes ? game.heldNodes() : 0;
     const nests = game.liveNests ? game.liveNests() : 0;
     const frac = Math.max(0, Math.min(1, (game.threat || 0) % 1));
-    q('#r-day').innerHTML = game.phase === 'found'
+    q('#r-day').innerHTML = game.level.terrainStudy ? '<b>Terrain exploration</b>' : game.phase === 'found'
       ? '🏳️ <b>Claim your ground</b>'
       : game.ironRain?.prep > 0
         ? `<b>Prepare ${Math.ceil(game.ironRain.prep)}s</b>`
@@ -2782,6 +2788,8 @@ export class UI {
       q('#r-front').innerHTML = `Nodes <b>${held}</b>/${total} · Hives <b>${nests}</b>`;
       q('#r-front').classList.toggle('danger', held === 0 && game.phase !== 'found');
     }
+
+    if (game.level.terrainStudy) { q('#r-front').textContent = 'No enemy waves'; q('#r-front').classList.remove('danger'); }
 
     // Active army stance chip — hidden in the labyrinth: there is no army,
     // and nothing to build means the ALT mode toggle is noise too.
@@ -3130,6 +3138,7 @@ export class UI {
 
   showMissionIntro(level, onSkip) {
     this.root.querySelector('#mission-intro-title').textContent = level.name;
+    this.root.querySelector('.mission-intro-copy p').textContent = level.terrainStudy ? 'Explore the recorded landscape. Test a base pocket. No enemy waves in this first terrain pass.' : 'Establish your colony. Secure the lanes. Destroy the hives.';
     this.root.querySelector('#mission-intro-skip').onclick = onSkip;
     this.root.querySelector('#mission-intro').classList.remove('hidden');
     this.root.classList.add('mission-arrival');
