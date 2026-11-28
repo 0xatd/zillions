@@ -329,6 +329,14 @@ Each authored mission selects one landform and one colony plan.
 chokepoints. `src/plots.js` fits the colony plan to the selected site.
 `src/map.js` renders the resulting relief.
 
+The local-only Castle Defense Terrain Study bypasses procedural carving.
+`src/castle-reference.js` reads the registered raster, applies explicit filmed
+surface corrections, then fits founding sites to existing ground.
+`src/castle-reference-relief.js` combines the independent `castle-detail-*`
+quadrant modules in one graded elevation pass. Quadrant observations are
+evidence metadata, not automatic resource, event or enemy-spawn rules.
+See `docs/castle-reconstruction-implementation.md` for fidelity and verification.
+
 `src/fog-of-war.js` selects living allied vision sources. `src/main.js`
 renders the presentation-only world shroud. `src/ui.js` applies the same
 source list to the minimap. Fog must not add simulation state or commands.

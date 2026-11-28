@@ -462,6 +462,12 @@ a separate guided creator. See [navigation boundaries](docs/leader-navigation.md
 
 ## Shared frontier preview
 
+Current development is Custom Games-only; overworld expansion is paused.
+**Castle Defense — Terrain Study** is a local solo reconstruction from recorded
+footage, with playable founding pockets and estimated relief. It does not claim
+the original map's exact geometry, economy, events or enemy waves. See
+[terrain study evidence and checks](docs/castle-reconstruction-implementation.md).
+
 The first space-system slice replaces the static campaign selector with travel,
 NPC and player fleets, arrival-only colony services, and encounters that return
 surviving expedition troops. Signed-in play needs the additive

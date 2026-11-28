@@ -2,6 +2,10 @@
 // are estimates inside the camera footprint; heights are art units, NOT WC3
 // recovered heights. No random noise or inferred world-wide terracing.
 import { TILE } from './config.js';
+import { CASTLE_DETAIL_NE } from './castle-detail-ne.js';
+import { CASTLE_NW_RELIEF } from './castle-detail-nw.js';
+import { CASTLE_DETAIL_SE } from './castle-detail-se.js';
+import { CASTLE_DETAIL_SW } from './castle-detail-sw.js';
 export const CASTLE_RELIEF = [
  {id:'southern-base-shelf',time:820,kind:'shelf',height:1.8,polygon:[[.745,.922],[.79,.91],[.832,.938],[.837,.994],[.76,.994]],note:'Sandy played-base floor above lower west terrain; northern access retained.'},
  {id:'southern-east-wall',time:820,kind:'ridge',height:4.1,polygon:[[.824,.917],[.864,.927],[.875,.997],[.83,.997]],note:'Tall cliff east of first played base; only already-blocked cells retyped.'},
@@ -11,6 +15,17 @@ export const CASTLE_RELIEF = [
  {id:'western-south-drop',time:3960.9,kind:'ridge',height:3.1,polygon:[[.23,.431],[.272,.432],[.313,.419],[.332,.433],[.304,.451],[.259,.454],[.23,.445]],note:'Rocky wooded rim below/south of western clearing; impassable raster only.'},
  {id:'crossing-ravine',time:5347.9,kind:'basin',height:.08,polygon:[[.515,.67],[.549,.672],[.58,.695],[.572,.727],[.538,.737],[.519,.714]],note:'Visible sunken dark channel under arched crossing; surface uncertain, existing material/access retained, no guessed bridge.'},
  {id:'crossing-banks',time:5347.9,kind:'shelf',height:1.35,polygon:[[.505,.666],[.555,.655],[.598,.675],[.604,.721],[.578,.745],[.522,.743],[.499,.706]],note:'Raised channel banks around observed ravine. Existing water excluded.'},
+ {id:'north-resource-shelf',time:1609.6,kind:'shelf',height:1.55,polygon:[[.624,.071],[.66,.065],[.68,.083],[.678,.111],[.646,.123],[.624,.103]],note:'Fenced plot visible on raised ground east of recessed channel; resource type/value not established.'},
+ {id:'north-resource-edge',time:1609.6,kind:'ridge',height:2.5,polygon:[[.614,.068],[.632,.073],[.641,.105],[.63,.126],[.613,.119],[.616,.096]],note:'Visible rock edge west of fenced plot; only existing barriers retyped.'},
+ {id:'east-resource-floor',time:876.6,kind:'shelf',height:1.3,polygon:[[.811,.378],[.85,.372],[.891,.387],[.892,.421],[.85,.43],[.816,.413]],note:'Tree-framed clearing containing plot outlines, with lower winding lane along south/east. Fog obscures exact perimeter.'},
+ {id:'east-resource-north-rim',time:876.6,kind:'ridge',height:2.7,polygon:[[.807,.369],[.855,.361],[.884,.376],[.884,.393],[.847,.385],[.808,.387]],note:'Northern tree-backed stone rim of eastern clearing.'},
+ {id:'southwest-resource-outcrop',time:2300.9,kind:'ridge',height:2.4,polygon:[[.389,.611],[.411,.613],[.418,.632],[.405,.646],[.386,.637]],note:'Raised rocky tree outcrop northwest of visible fenced plots; clearing remains low and open.'},
+ {id:'northwest-channel',time:6390,kind:'basin',height:.09,polygon:[[.083,.169],[.108,.174],[.116,.198],[.103,.224],[.087,.223],[.092,.196]],note:'Narrow recessed pale channel west of grassy approach; surface/water uncertain, access retained.'},
+ {id:'northwest-east-bank',time:6390,kind:'shelf',height:1.2,polygon:[[.11,.174],[.149,.173],[.177,.195],[.163,.221],[.123,.225],[.108,.204]],note:'Eastern bank with hero beside tree line, connected south/east lane. Not an original ramp-angle measurement.'},
+ ...CASTLE_DETAIL_NE,
+ ...CASTLE_NW_RELIEF,
+ ...CASTLE_DETAIL_SE,
+ ...CASTLE_DETAIL_SW,
 ];
 const inside=(x,y,p)=>{let yes=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [a,b]=p[i],[c,d]=p[j];if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)yes=!yes;}return yes;};
 export function applyCastleRelief(map) {

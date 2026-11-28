@@ -239,3 +239,88 @@ New private artifacts: `registration/relief-source-comparison.png`,
 shows relative raised-ground/cliff treatment, not camera-identical reprojection.
 The overview explicitly shows which local regions received new relief; the rest
 of the map has **not** silently been certified as flat.
+
+## Detail batch 2 — additional pocket boundaries and approaches
+
+Seven further relief features are implemented, bringing the local total to
+**15 features**, not 15 certified bases. These remain bounded source-view
+registrations rather than a completed whole-map height model:
+
+| Source time | New geometry | Visible approach/resource evidence |
+| --- | --- | --- |
+| 1609.6 / 26:49.6 | Northern plot shelf and western rock edge | Fenced plot above the recessed western side. East/south ground remains open. Plot function and income value are unverified. |
+| 876.6 / 14:36.6 | Eastern plot clearing and northern rocky/tree rim | Plot outlines within a grass clearing; winding lower lane wraps south/east. Fog obscures the exact rear perimeter. |
+| 2300.9 / 38:20.9 | Southwest-central rocky/tree outcrop | Fenced plots sit southeast of the raised outcrop. The surrounding clearing stays low; no unsupported plateau is added. |
+| 6390 / 106:30 | Northwest recessed channel and eastern bank | Hero beside eastern tree line, open grass to south/east. Pale recessed surface is not confidently classified as water. |
+
+Confidence: visible relative relief **medium**; horizontal polygon bounds
+**low-to-medium**, because camera footprint projection is approximate; absolute
+height and graded slope are **adaptation estimates**. The unchanged source
+walkability raster remains authoritative. These patches cannot certify exact
+ramps or opening widths. No resource mechanics, claims of ownership, original
+income values or neutral-building rules were added.
+
+Rejected observation: t1606.6 shows a northeast tree-covered spine, but its
+provisional projected polygon contains no corresponding blocked raster cells.
+It was **not implemented** and no wall was forced into the open ground. Resolve
+that camera/perspective registration before changing topology there. This
+explicit rejection also prevents calling all inspected views implemented.
+
+The traversal regression now travels from the southern played base through
+northern P02/P03, eastern P08, western P13 and southwest P21. All founding plots
+continue to fit without terrain flattening. The per-cell source-access assertion
+checks every opening and blocked cell, not only selected successful routes.
+
+## Combined quadrant integration — 2026-11-28
+
+The live terrain generator now imports all four quadrant modules. The registry
+contains 34 unique relief records: 15 earlier forms, nine NE, six NW, two SE and
+two SW. Every polygon passes through the same relief and walkable-grade pass.
+The NW Waygate surface correction runs before elevation and founding-site fitting;
+it corrects the filmed dry platform rather than treating its dark minimap icon
+as a lake. All other raster walkability remains authoritative. Quadrant resource
+and event observations remain metadata, not invented economy/spawn rules.
+
+The integration updates the source-access invariant only for explicitly tagged
+water-to-grass Waygate cells. It still checks every other raster opening and
+barrier. Combined tests exercise actual hero travel across quadrant boundaries,
+every founding site's buildable plots and camp exits, and deterministic restore.
+
+Runtime ownership: `castle-reference.js` composes raster, surface corrections and
+site fitting; `castle-reference-relief.js` composes independent quadrant records;
+`castle-detail-{ne,nw,se,sw}.js` owns source-derived data. No shared renderer,
+existing campaign layout, multiplayer or server authority changes are made.
+
+Visual fidelity remains incomplete: all numerical heights and polygon bounds are
+estimates. Several founding pockets, exact ramp widths, northern island access,
+resource values and trigger rules remain unsurveyed. Integration is not evidence
+that every original base has been reconstructed.
+
+Combined integration verification so far:
+
+- All-four-quadrant focused regression: **12/12 passed**. This covers every
+  founding location, camp connectivity, cross-map actual hero movement,
+  every source-cell access invariant and deterministic restored heights.
+- Local `vercel build --prod --yes`: **exit 0**, after SW integration.
+- Live-source laptop review: eight camera positions, **exit 0**, no page errors.
+  Final SW additions have separate laptop captures; the first eight-camera run
+  loaded before the SW import and is not misrepresented as SW visual evidence.
+- All-four-quadrant landscape-phone review: ten camera positions, **exit 0**,
+  no page errors. Normal fog retained. Review hero/camera relocation is a visual
+  fixture, not movement proof; the independent test uses actual movement.
+- Broad rock faces and gaps are readable, including the corrected dry Waygate
+  platform. Crowns remain coarse and less wooded than the source. Hero/HUD fit
+  the landscape viewport. This is not final art-fidelity approval.
+
+Evidence: `playtest/quadrants-laptop/`, `playtest/quadrants-phone/`,
+`playtest/quadrants-sw-laptop/` and `playtest/quadrant-integration/` under the
+private reference output root. Reproduce with
+`scripts/castle-quadrants-browser.mjs`; `QA_PHONE=1` selects landscape phone,
+`QA_SCENES` optionally selects comma-separated registered views.
+
+Final combined gate: **`npm run check` exit 0, 359/359 unit tests passed**,
+including the existing map, cliff, deterministic simulation and campaign
+playthrough checks. Final SW laptop two-camera review also exited 0; both
+captures were inspected. Narrow changed-file whitespace/syntax checks passed.
+Nothing pushed, merged or deployed. Private logs are retained in
+`playtest/quadrant-integration/`.

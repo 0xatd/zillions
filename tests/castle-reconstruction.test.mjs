@@ -77,7 +77,7 @@ test('constructed study plots leave every camp connected to the HQ apron',()=>{
 test('actual hero traverses the two played-base regions and the north/southwest mainland',()=>{
  const m=makeMap(),g=new Game(m,'normal','scott',null,level.id,'campaign');g.foundCity(0);
  const h=g.heroes[0];
- for(const id of ['played-south','P02','P21']){
+ for(const id of ['played-south','P02','P03','P08','P13','P21']){
   const target=m.sites.find(s=>s.referenceId===id);assert.ok(target);
   let step=0;
   for(;step<12000;step++){
@@ -92,7 +92,8 @@ test('actual hero traverses the two played-base regions and the north/southwest 
 import { CASTLE_RELIEF } from '../src/castle-reference-relief.js';
 import { TILE } from '../src/config.js';
 test('registered ledges have relief but preserve traversability and graded walkable approaches',()=>{
- const m=makeMap();assert.equal(CASTLE_RELIEF.length,8);
+ const m=makeMap();assert.equal(CASTLE_RELIEF.length,34);
+ assert.equal(new Set(CASTLE_RELIEF.map(f=>f.id)).size,CASTLE_RELIEF.length,'duplicate quadrant relief');
  CASTLE_RELIEF.forEach((f,i)=>assert.ok(m.referenceRelief.some(x=>x===i+1),`${f.id} has no applied geometry`));
  let high=0,low=Infinity,cliffs=0,tagged=0;
  for(let z=1;z<m.size-1;z++)for(let x=1;x<m.size-1;x++){
@@ -119,6 +120,9 @@ test('elevation pass preserves every source opening and impassable cell',()=>{
  for(let z=2;z<m.size-2;z++)for(let x=Math.ceil(left);x<left+width;x++){
   const sx=Math.min(189,Math.floor((x-left)/width*190)),sz=Math.min(237,Math.floor((z-2)/height*238));
   const observed=CASTLE_RASTER[sz][sx];
-  assert.equal(m.isWalkable(x,z),!['f','w'].includes(observed),`relief changed source access at ${x},${z}`);
+  if(m.referenceNwSurface?.[m.idx(x,z)]){
+   assert.equal(observed,'w','dry-platform correction may only replace raster water');
+   assert.equal(m.tiles[m.idx(x,z)],TILE.GRASS,'filmed waygate platform stays dry ground');
+  }else assert.equal(m.isWalkable(x,z),!['f','w'].includes(observed),`relief changed source access at ${x},${z}`);
  }
 });
