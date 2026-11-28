@@ -58,6 +58,10 @@ export const ACTIONS = [
     desc: 'Pulls the view back onto your hero.',
   },
   {
+    id: 'camera_keep', name: 'Jump camera to the Keep', scopes: ['battle'], context: 'movement', default: 'k',
+    desc: 'Looks at the Keep for a moment. Space returns to the hero.',
+  },
+  {
     id: 'move_up', name: 'Move hero north', scopes: ['battle'], context: 'movement', default: 'numpad8', held: true,
     desc: 'Optional direct move. Right-click is the main order.',
   },
@@ -69,6 +73,8 @@ export const ACTIONS = [
     desc: 'Full speed, and only at full health.',
   },
 
+  { id: 'hero_stop', name: 'Stop hero', scopes: ['battle'], context: 'combat', default: 's' },
+  { id: 'hero_hold', name: 'Hold position', scopes: ['battle'], context: 'combat', default: 'h' },
   // ---- combat ----
   {
     id: 'dodge', name: 'Mode action: build / dodge', scopes: ['battle'], context: 'combat', default: 'v',
@@ -177,7 +183,7 @@ export function abilityKeyLabel(binds, slot) {
   return prefix + keyLabel(binds[row[1]]);
 }
 
-const PARK_KEYS = ['f', 'y', 'u', 'h', 'j', 'k', 'l', 'n', 'i', 'o'];
+const PARK_KEYS = ['f', 'y', 'u', 'h', 'j', 'l', 'n', 'i', 'o'];
 
 function firstFree(binds, id, prefer = PARK_KEYS) {
   for (const key of prefer) {
@@ -203,6 +209,9 @@ export function setWasdCamera(binds, feel, on) {
       const to = firstFree(next, 'attack_move');
       parked.attack_move = { from: 'a', to };
       next.attack_move = to;
+    }
+    if (next.hero_stop === 's') {
+      const to = firstFree(next, 'hero_stop'); parked.hero_stop = {from:'s',to}; next.hero_stop=to;
     }
     options.wasdCamera = true;
     options.parked = parked;
@@ -373,8 +382,21 @@ function hydrate(force = false) {
   if (_cache && _feel && !force) return;
   const raw = readStore();
   const current = !!(raw && raw.v === KEYBIND_VERSION);
-  _cache = normalizeBinds(current ? raw.binds : null);
+  const requested = current ? {...(raw.binds || {})} : null;
+  // New default actions must yield to keys the player explicitly chose before
+  // this version introduced Stop/Hold. Keep both actions usable after upgrade.
+  if(requested)for(const id of ['hero_stop','hero_hold','camera_keep']){
+    if(Object.hasOwn(requested,id))continue;
+    const candidate={...defaultBinds(),...requested};
+    if(conflictsFor(candidate,id,candidate[id]).length)requested[id]=firstFree(candidate,id);
+  }
+  _cache = normalizeBinds(requested);
   _feel = normalizeFeel(current ? raw.feel : null);
+  // Existing WASD users predate Stop; keep S owned by camera pan on upgrade.
+  if (_feel.wasdCamera && !raw?.binds?.hero_stop) {
+    const migrated = setWasdCamera(_cache, _feel, true);
+    _cache = migrated.binds; _feel = migrated.feel;
+  }
 }
 
 function persist() {

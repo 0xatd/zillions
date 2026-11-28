@@ -1,3 +1,4 @@
+import { RoomRelay } from './room-relay.js';
 import { HitFeedback } from './hit-feedback.js';
 import {FriendParty,partyCode} from './friend-party.js';
 import {showFriendParty} from './friend-party-ui.js';
@@ -25,16 +26,19 @@ import { surveySite } from './plots.js';
 import { Game, runScore, isCompatibleSnapshot } from './game.js';
 import { UI } from './ui.js';
 import { AudioSys } from './audio.js';
-import { loadAssets, loadKitCulture, assetClone, assetPart, hasKit, kitClone, kitMaterials, kitGeometry } from './assets.js';
-import { loadMarineKit, marineForUnit, setMarineLod, MARINE_FLAGS } from './marine-assembler.js';
+import { loadAssets, reloadMarineHeroes, releaseRetiredHeroTextures, loadKitCulture, assetClone, assetPart, hasKit, kitClone, kitMaterials, kitGeometry } from './assets.js';
+import { allowsSeparateWeaponRecoil, applyTwoHandArms, marineHeroHasLod, marineHeroUsesLod, materialTextures, twoHandArmCues } from './marine-hero-art.js';
+import { loadMarineKit, marineKitReady, marineForUnit, setMarineLod, MARINE_FLAGS } from './marine-assembler.js';
 import { NetSession } from './net.js';
 import { getSupabaseClient } from './supabase.js';
 import {
-  admitGuest, clearGuestReady, closeLobby, createLobby, markStarted, parseShareLocation, publicShareLobby,
-  randomShareCode, releaseGuest, seatGuest, setSeatReady, shareFailureCopy, shareHero, shareId, shareLaunchReady, shareMessageId,
-  shareName, shareRoster, shareUrl, SHARE_DISCOVER_MS, SHARE_HEARTBEAT_MS, touchLobby, withSeatHero,
+  admitGuest, clearGuestReady, closeLobby, createLobby, hostStillHere, markStarted, parseShareLocation, publicShareLobby,
+  randomShareCode, reapStaleSeats, releaseGuest, seatDisplayName, seatGuest, setSeatReady, shareFailureCopy, shareGuestName, shareHero, shareId, shareLaunchReady, shareMessageId, shareSeatState,
+  shareName, shareRoster, shareStartLabel, shareUrl, SHARE_DISCOVER_MS, SHARE_HEARTBEAT_MS, SHARE_LINK_FALLBACK_MS, touchLobby, touchSeatActivity, withSeatHero,
 } from './share-link.js';
-import { createBrowserHub, createSupabaseHub, loadShareIceServers } from './share-bus.js';
+import { createTabSession } from './tab-session.js';
+import { desyncRecovery, roomStartLabel, shareRejoinStep, withinRejoinGrace } from './lobby-reliability.js';
+import { createBrowserHub, createRelayHub, createShareRelayPeer, createSupabaseHub, loadShareIceServers, packShareLink, unpackShareLink } from './share-bus.js';
 import { OnlineLobby, LORE, TIPS, canRejoinRoom, roomCompatibility, isCustomGame, CLIENT_VERSION, LOBBY_PROTOCOL_VERSION } from './online.js';
 import { AuthClient } from './auth.js';
 import {
@@ -47,13 +51,13 @@ import { clearRetry, consumeRetry, edgeMarker, firstWaveApproach, retryAllowed, 
 import { TacticalVisuals } from './tactical-visuals.js';
 import { normalizeQualityChoice, probeGpuSignals, resolveGraphics, stepDownTier } from './graphics-quality.js';
 import { mergeStaticMeshes } from './static-batch.js';
-import { UnitImpostors, cameraFrustum, sphereVisible } from './unit-impostors.js';
+import { UnitImpostors, cameraFrustum, sphereVisible, combatSilhouette } from './unit-impostors.js';
 import { cullInstances, rememberInstances } from './instance-cull.js';
 import { mountPerfHud, perfHudWanted } from './perf-hud.js';
 import { roomConnectionReadiness, roomLaunchReadiness } from './multiplayer-readiness.js';
 import { inboxForMatchStart, matchStartReady } from './multiplayer-windows.js';
 import { highestUnlockedLevel, roomLevelEligibility } from './multiplayer-eligibility.js';
-import { adaptiveWindowTarget, consecutiveWindowCount, hasConsecutiveWindowBuffer, rememberWindow } from './multiplayer-pacing.js';
+import { adaptiveWindowTarget, consecutiveWindowCount, hasConsecutiveWindowBuffer, rememberWindow, stallRecovery } from './multiplayer-pacing.js';
 import { FrameGuard, recoverableRestore } from './runtime-guard.js';
 import { buildingArtState, unitArtState, unitPose } from './art-state.js';
 import { HordeArt, buildShardGeometry } from './horde-art.js';
@@ -92,9 +96,9 @@ import {
 const ZMAX = 1700;
 const NET_STEP = 2;          // one lockstep command window every 2 sim ticks (~66ms)
 const NET_GUEST_BUFFER_MIN = 3; // adaptive floor; ~200ms at the 15Hz window rate
-const NET_REDUNDANCY = 4;       // recent windows piggybacked on every packet
+const NET_REDUNDANCY = 16;      // ~1s of windows on every packet. Four was shorter than one slow frame.
 const NET_SPECTATOR_BUFFER = 1024; // bounded loading backlog (~68 seconds)
-const NET_HISTORY = 64;         // explicit repair history (~4.3 seconds)
+const NET_HISTORY = 180;        // ~12s. A 10 FPS guest can still ask for the window it missed.
 const NET_PACE_SLOW = 0.94;  // guest sim rate when the bank is running dry
 const NET_PACE_FAST = 1.06;  // guest sim rate when the bank is overfull
 // Scratch colours for the per-frame sky/light update (no per-frame allocs).
@@ -178,6 +182,9 @@ class App {
       antialias: boot.preset.antialias,
       powerPreference: boot.tier === 'high' ? 'high-performance' : 'default',
     });
+    // Synchronous shader diagnostic queries can stall software GPUs for seconds.
+    // Keep them opt-in for authoring; production still compiles before loading ends.
+    this.renderer.debug.checkShaderErrors = new URLSearchParams(location.search).has('shaderDebug');
     this.renderer.info.autoReset = false;
     this.renderer.shadowMap.enabled = boot.preset.shadows;
     // Toy art pass: crisp-edged shadows and NO tone mapping, so a picked hex
@@ -188,7 +195,10 @@ class App {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(30, 1, 0.5, 600);
     this.tacticalVisuals = new TacticalVisuals(this.renderer, this.scene, this.camera, boot);
-    this.tacticalVisuals.onChange = () => this._applyShadowBudget();
+    this.tacticalVisuals.onChange = () => {
+      this._applyShadowBudget();
+      this._syncMarineHeroDetail();
+    };
     this.tacticalVisuals.onResize = () => this.resize();
     if (perfHudWanted()) this.perfHud = mountPerfHud();
     this._frustum = new THREE.Frustum();
@@ -233,7 +243,16 @@ class App {
         }
         this._launchCountdownComplete = false;
         const mode = this.ui.selectedMode || 'campaign';
-        if (this.mpRole === 'host' && (this.peers.length || this.onlineMode)) {
+        if (this.mpRole === 'host' && this._shareLobby && !this._shareLobby.started && this._shareSoloBlocked()) {
+          if (!this._shareSoloConfirm) {
+            this._shareSoloConfirm = true;
+            this.ui.showBanner('Your friend left this lobby. Press Start again to play alone.', '', 6000);
+            this._shareSig = '';
+            this._renderShareHost();
+            return;
+          }
+        }
+        if (this.mpRole === 'host' && (this.peers.length || this.onlineMode || (this._shareLobby && !this._shareLobby.started))) {
           if (this._shareLobby && !this._shareLobby.started && !this._shareCanLaunch()) return;
           if (this.onlineMode && this.lobby?.game) {
             const eligibility = roomLevelEligibility(this.lobby.game);
@@ -252,7 +271,7 @@ class App {
               return;
             }
           }
-          this._launchPrepared(d, hero, mode, true);
+          this._launchPrepared(d, hero, mode, this.peers.length > 0 || !!this.onlineMode);
         } else {
           this._launchPrepared(d, hero, mode, false);
         }
@@ -281,6 +300,9 @@ class App {
       onAddPeer: () => this._newInvite(),
       onHeroPick: (k) => this._pickHero(k),
       onPartyOpen: () => this._openFriendParty(),
+      onSocialOpen: () => this._openSocial(),
+      onSocialClose: () => { clearInterval(this._socialTimer); this._socialGeneration = (this._socialGeneration || 0) + 1; },
+      onInviteParty: (userId) => this._inviteToParty(userId),
       onChapterSave: (draft) => this._saveChapter(draft),
       onChapterRecruit: (key) => this._recruitChapterLeader(key).catch(() => {}),
       onChapterMission: (level) => this._openCampaignSelect(level),
@@ -305,10 +327,7 @@ class App {
       onCharacterCreate: (draft) => this._createMmoCharacter(draft),
       onCharacterPreview: (style) => this._setCharacterPreview(style),
       onFound: () => this._tryFound(),
-      onLocateKeep: () => {
-        const keep = this.game?.buildings.find(b => b.kind === 'hq' && b.alive);
-        if (keep) { this._keepPeek = { x: keep.cx ?? keep.x, z: keep.cz ?? keep.z, until: performance.now() + 2500 }; }
-      },
+      onLocateKeep: () => this._lookAtKeep(),
       onHeroUpgrade: (key) => this.issue({ t: 'heroUpgrade', key, p: this.myPlayer }),
       onBlessing: (i) => this.issue({ t: 'blessing', i, p: this.myPlayer }),
       onBuilder: (c) => this.issue({...c,p:this.myPlayer}),
@@ -323,11 +342,16 @@ class App {
         unlocked: Math.min(LEVELS.length, Number(this.profile?.campaign || 0) + 1),
         hero: this.ui.selectedHero,
       }),
-      onQuit: () => location.reload(),
+      onQuit: () => this._quitToMenu(),
       onPause: () => this.togglePauseMenu(),
       onResume: () => this.closePauseMenu(),
       onContinue: () => this.continueGame(),
-      onCampaignMap: () => this._openCampaignSelect(),
+      onCampaignMap: () => this._openOverworld(),
+      onEnterWorld: () => this._enterLeaderWorld(),
+      onLeaderEntry: () => {
+        if (!this.auth?.isSignedIn()) { this._guestSession = true; this.ui.noteGuestSession(); }
+        this.ui._accountAccepted = true;
+      },
       onGuestPlay: () => this._playAsGuest(),
       onDailyOpen: () => this._openDaily(),
       onDailyPlay: () => this._startDaily(),
@@ -343,6 +367,7 @@ class App {
       onQuickStart: (draft) => this._quickStart(draft),
       onQuickInvite: (draft) => this._quickStart(draft, { invite: true }),
       onShareInvite: () => this._requestShareInvite(),
+      onShareCreate: () => this._openShareLobby(),
       onShareLeave: () => this._leaveShareLink(),
       onShareReady: (ready) => this._setShareReady(ready),
       onQuickRandom: () => this.ui.fillQuickSetup(randomizeQuickSetup()),
@@ -451,7 +476,14 @@ class App {
       this.profile.lastHero = initialCharacter.proxyHero;
     }
     this.autosaveT = 20;
-    window.addEventListener('beforeunload', () => { this._autosave(true); this._abandonShareLink(); });
+    window.addEventListener('beforeunload', () => {
+      this._autosave(true);
+      // A refresh is also an unload. Publishing close/leave here races the
+      // next page: the dying page's message can arrive after the resumed
+      // lobby and tell the friend the host left. A real close stops the
+      // heartbeat, and that silence is what ends the room.
+      this._tab?.release();
+    });
 
     this.groanAcc = 0;
     this.deathSfxT = 0;
@@ -491,6 +523,10 @@ class App {
         }).catch(() => {});
       }).catch(() => {});
     }, 1500);
+    void getSupabaseClient().then((client) => {
+      try { client.realtime?.connect?.(); } catch { /* the invite subscribe connects too */ }
+    }).catch(() => {});
+    this._returnCustom = sessionStorage.getItem('zillions-return-custom') === '1';
     this._consumeShareLink();
     this._bootReplay();
     this.ui.setAccount(this.authStatus);
@@ -513,6 +549,29 @@ class App {
     this.renderer.setAnimationLoop(() => this.frameGuard.run(() => this.frame()));
     this._boot = { shellMs: Math.round(performance.now() - this._bootStart) };
     window.__zillionsBoot = this._boot;
+    // The coop end-to-end test reads this. It is only installed when that
+    // test has pointed the page at its in-process relay.
+    if (globalThis.__zillionsShareRelay || globalThis.__zillionsProbeEnabled) {
+      globalThis.__zillionsProbe = () => ({
+        frame: this.simFrame,
+        over: !!this.game?.over, paused: !!this.paused,
+        windows: this.inbox?.size || 0, bufferTarget: this.netBufferTarget,
+        missingWindow: this._missingWindow, frameError: this._frameError?.message || '',
+        gold: this.game ? Math.floor(this.game.gold) : null,
+        role: this.mpRole,
+        net: !!this.netMode,
+        barrier: !!this.startBarrier,
+        peers: this.peers?.length || 0,
+        open: !!(this.net?.open || [...(this._shareHands?.values() || [])].some((peer) => peer.open)),
+        code: this._shareCode || '',
+        hash: (() => { try { return this.game && !this.startBarrier ? this._stateHash() : null; } catch { return null; } })(),
+        hashLog: this._hashLog || [],
+        stallMs: this.mpRole === 'guest' && this._stallSince && !this._resyncing ? Math.round(performance.now() - this._stallSince) : 0,
+        resyncMs: this._resyncing ? Math.round(performance.now() - (this._resyncStarted || performance.now())) : 0,
+        self: this._shareSelf || '',
+        roster: this._shareLobby ? shareRoster(this._shareLobby, this._shareSelf) : [],
+      });
+    }
     requestAnimationFrame(() => this._ensurePresentation());
   }
 
@@ -654,6 +713,44 @@ class App {
     );
     group.add(orbitalGlow);
 
+    const system = new THREE.Group();
+    system.name = 'star-system';
+    const planetSpecs = [
+      { id: 'earth', color: 0x3c8f6b, emissive: 0x123828, radius: 8.4, x: 0, y: 0, z: 0 },
+      { id: 'cinder', color: 0x6d4636, emissive: 0x24140e, radius: 4.4, x: 18, y: 11, z: -8 },
+      { id: 'verge', color: 0x3c4d68, emissive: 0x121824, radius: 5.2, x: 13, y: -12, z: -2 },
+      { id: 'reach', color: 0x56485f, emissive: 0x1a1520, radius: 3.6, x: -16, y: 8, z: -12 },
+    ];
+    const planets = planetSpecs.map((spec) => {
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(spec.radius, 9, 7),
+        toyMat({ color: spec.color, emissive: spec.emissive, emissiveIntensity: spec.id === 'earth' ? 0.45 : 0.12 }),
+      );
+      mesh.position.set(spec.x, spec.y, spec.z);
+      if (spec.id !== 'earth') mesh.material.transparent = true, mesh.material.opacity = 0.72;
+      const shell = new THREE.Mesh(
+        new THREE.SphereGeometry(spec.radius * 1.08, 9, 7),
+        new THREE.MeshBasicMaterial({ color: spec.id === 'earth' ? 0x8fd4ff : 0x667088, transparent: true, opacity: spec.id === 'earth' ? 0.22 : 0.08, side: THREE.BackSide, depthWrite: false, fog: false }),
+      );
+      mesh.add(shell);
+      if (spec.id === 'earth') {
+        for (let i = 0; i < 5; i++) {
+          const mark = new THREE.Mesh(
+            new THREE.SphereGeometry(0.45, 5, 4),
+            toyMat({ color: 0xf1bf66, emissive: 0xf1bf66, emissiveIntensity: 0.8 }),
+          );
+          const a = i * 1.27;
+          mark.position.set(Math.cos(a) * 6.2, Math.sin(a * 1.4) * 3.4, Math.sin(a) * 5.4);
+          mesh.add(mark);
+        }
+      }
+      system.add(mesh);
+      return { id: spec.id, mesh };
+    });
+    group.add(system);
+    this._systemShift = new THREE.Vector3();
+    this._systemT = 0;
+
     const ships = new THREE.Group();
     for (let i = 0; i < 5; i++) {
       const ship = new THREE.Mesh(new THREE.BoxGeometry(5 + i * 0.7, 0.8, 1.8), new THREE.MeshBasicMaterial({ color: 0x24384d }));
@@ -691,7 +788,7 @@ class App {
     const heroLight = new THREE.PointLight(heroDef.color || 0x65a9ff, 2.2, 16, 1.8);
     heroLight.visible = !!titleCharacter;
     group.add(heroLight);
-    group.userData = { atmosphere, constellations, orbitalGlobe, orbitalGlow, signals, ships, streaks, titleHero, heroPedestal, heroLight };
+    group.userData = { atmosphere, limb: planet, constellations, orbitalGlobe, orbitalGlow, signals, ships, streaks, titleHero, heroPedestal, heroLight, system, planets };
     this.titleSpace = group;
     this.scene.add(group);
     this.scene.background = new THREE.Color(0x020711);
@@ -701,11 +798,18 @@ class App {
 
   _updateTitleSpace(t) {
     if (!this.titleSpace) return;
-    const { atmosphere, constellations, orbitalGlobe, orbitalGlow, signals, ships, streaks, titleHero, heroPedestal, heroLight } = this.titleSpace.userData;
-    const showTitleCharacter = !!selectedMmoCharacter(this.profile);
+    const { atmosphere, limb, constellations, orbitalGlobe, orbitalGlow, signals, ships, streaks, titleHero, heroPedestal, heroLight, system, planets } = this.titleSpace.userData;
+    const systemView = this._systemViewActive();
+    const showTitleCharacter = !!selectedMmoCharacter(this.profile) && !systemView;
     titleHero.visible = showTitleCharacter;
     heroPedestal.visible = showTitleCharacter;
     heroLight.visible = showTitleCharacter;
+    if (limb) limb.visible = !systemView;
+    atmosphere.visible = !systemView;
+    orbitalGlobe.visible = !systemView;
+    orbitalGlow.visible = !systemView;
+    if (system) system.visible = systemView;
+    if (systemView) this._easeSystem(t, system, planets);
     atmosphere.material.opacity = 0.1 + Math.sin(t * 0.35) * 0.025;
     const cameraLocal = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(this.camera.quaternion).add(this.camera.position);
     constellations.position.copy(cameraLocal(0, 0, 0));
@@ -713,6 +817,13 @@ class App {
     orbitalGlobe.position.copy(cameraLocal(18, -36, -210));
     orbitalGlow.position.copy(orbitalGlobe.position);
     orbitalGlobe.rotation.y = t * 0.025;
+    if (this._loadingZoom) {
+      this._loadZoom = Math.min(0.22, (this._loadZoom || 0) + 0.008);
+      orbitalGlobe.scale.setScalar(1 + this._loadZoom);
+    } else if (this._loadZoom) {
+      this._loadZoom = 0;
+      orbitalGlobe.scale.setScalar(1);
+    }
     signals.material.opacity = 0.55 + Math.sin(t * 2.1) * 0.18;
     const heroPos = cameraLocal(7.8, -4.5, -18);
     titleHero.position.copy(heroPos);
@@ -733,6 +844,69 @@ class App {
       s.position.set(MAP_SIZE / 2 - 55 + i * 34 + p * 22, 78 - p * 72, MAP_SIZE / 2 - 82 + i * 5);
       s.material.opacity = Math.sin(p * Math.PI) * 0.75;
     }
+    if (systemView) this._layoutSystemMarkers();
+  }
+
+  _systemViewActive() {
+    if (this.game || !this.titleSpace) return false;
+    const screen = this.ui?.root?.querySelector?.('#screen-overworld');
+    const overlay = this.ui?.root?.querySelector?.('#overlay');
+    return !!screen && !screen.classList.contains('hidden') && !!overlay && !overlay.classList.contains('hidden');
+  }
+
+  _easeSystem(t, system, planets) {
+    const dt = Math.min(0.05, Math.max(0, t - (this._systemT || t)));
+    this._systemT = t;
+    const id = this.ui?._focusedPlanet || 'earth';
+    const body = planets.find((planet) => planet.id === id) || planets[0];
+    if (!this._systemShift) this._systemShift = new THREE.Vector3();
+    const goal = body.mesh.position.clone().multiplyScalar(-1);
+    this._systemShift.lerp(goal, 1 - Math.exp(-dt * 3.4));
+    const cameraLocal = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(this.camera.quaternion).add(this.camera.position);
+    const anchor = window.innerWidth <= 760 ? cameraLocal(0, 10, -105) : cameraLocal(-18, -1, -76);
+    const shift = this._systemShift.clone().applyQuaternion(this.camera.quaternion);
+    system.position.copy(anchor).add(shift);
+    system.quaternion.copy(this.camera.quaternion);
+    for (const planet of planets) planet.mesh.rotation.y = t * (planet.id === 'earth' ? 0.12 : 0.05);
+  }
+
+  _layoutSystemMarkers() {
+    const planets = this.titleSpace?.userData?.planets;
+    const system = this.titleSpace?.userData?.system;
+    if (!planets || !system || !this.ui?.root) return;
+    system.updateMatrixWorld(true);
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const point = this._menuProjV || new THREE.Vector3();
+    this._menuProjV = point;
+    const project = (object) => {
+      object.getWorldPosition(point);
+      point.project(this.camera);
+      return { x: (point.x * 0.5 + 0.5) * width, y: (-point.y * 0.5 + 0.5) * height };
+    };
+    const spanOf = (planet, at) => {
+      const radius = planet.mesh.geometry.parameters.radius;
+      const edge = system.localToWorld(planet.mesh.position.clone().add(new THREE.Vector3(radius, 0, 0)));
+      edge.project(this.camera);
+      return Math.max(72, Math.min(320, Math.abs((edge.x * 0.5 + 0.5) * width - at.x) * 2));
+    };
+    for (const planet of planets) {
+      const label = this.ui.root.querySelector(`#system-labels [data-planet="${planet.id}"]`);
+      if (!label) continue;
+      const at = project(planet.mesh);
+      const span = spanOf(planet, at);
+      label.style.left = `${at.x}px`;
+      label.style.top = `${at.y + span * 0.58}px`;
+    }
+    const earth = planets.find((planet) => planet.id === 'earth');
+    const map = this.ui.root.querySelector('#chapter-map');
+    if (!earth || !map || map.classList.contains('hidden')) return;
+    const at = project(earth.mesh);
+    const span = spanOf(earth, at);
+    map.style.left = `${at.x - span / 2}px`;
+    map.style.top = `${at.y - span / 2}px`;
+    map.style.width = `${span}px`;
+    map.style.height = `${span}px`;
   }
 
   _clearMenuBackdrop() {
@@ -764,17 +938,25 @@ class App {
       renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(32, 1, .1, 20);
-      camera.position.set(2.5, 1.45, 3.4);
-      camera.lookAt(0, .65, 0);
-      scene.add(new THREE.HemisphereLight(0xcceaff, 0x10141c, 2.2));
-      const key = new THREE.DirectionalLight(0xffe2b5, 2.4); key.position.set(3, 4, 4); scene.add(key);
+      camera.position.set(1.65, 1.3, 3.6);
+      camera.lookAt(0, .8, 0);
+      scene.add(new THREE.HemisphereLight(0xcceaff, 0x10141c, 1.15));
+      const key = new THREE.DirectionalLight(0xffe2b5, 2.0); key.position.set(3, 4, 4); scene.add(key);
+      const rim = new THREE.DirectionalLight(0x8acbe7, 2.1); rim.position.set(-3, 2, -2); scene.add(rim);
+      const contact = new THREE.Mesh(new THREE.CircleGeometry(.28, 32), new THREE.MeshBasicMaterial({color:0x03090e,transparent:true,opacity:.24,depthWrite:false}));
+      contact.rotation.x = -Math.PI / 2; contact.position.y = -.035; contact.scale.y = .65; scene.add(contact);
       p = { renderer, scene, camera, canvas, model: null };
       this.characterPreviews.set(canvas.id, p);
+    }
+    p.style = style;
+    if (!marineKitReady() && !p.kitRequested) {
+      p.kitRequested = true;
+      loadMarineKit().then(ready => { if (ready && p.canvas.isConnected) this._setCharacterPreview(p.style); });
     }
     if (p.model) { p.scene.remove(p.model); this._disposeObject3D(p.model); }
     const key = style.proxyHero || 'scott';
     p.model = buildUnitModel({ hero: true, key, def: HEROES[key] || HEROES.scott, characterStyle: style.chapterLeader ? null : style }).node;
-    p.model.scale.setScalar(1.45);
+    p.model.scale.setScalar(1.6);
     p.model.position.y = -.02;
     p.scene.add(p.model);
   }
@@ -787,7 +969,7 @@ class App {
       if (p.canvas.width !== Math.round(w * p.renderer.getPixelRatio()) || p.canvas.height !== Math.round(h * p.renderer.getPixelRatio())) {
         p.renderer.setSize(w, h, false); p.camera.aspect = w / h; p.camera.updateProjectionMatrix();
       }
-      p.model.rotation.y = Math.sin(t * .55) * .35;
+      p.model.rotation.y = matchMedia('(prefers-reduced-motion: reduce)').matches ? -.1 : -.1 + Math.sin(t * .35) * .12;
       p.renderer.render(p.scene, p.camera);
     }
   }
@@ -797,8 +979,10 @@ class App {
   // carries the match seed every peer runs, the room the match is credited
   // to, and makes the end-of-match report single use. Signed-out play needs
   // no ticket and keeps the fixed seed it always had.
+  _isCustomBattle() { return this.lobby?.game ? isCustomGame(this.lobby.game) : !!this.ui._customBattle; }
+
   async _requestMatchTicket({ levelId, mode, difficulty, roomId = null, joinToken = null, manualCoop = false, hero = null }) {
-    if (!this.auth?.isSignedIn() || this.mpRole === 'spectator') return null;
+    if (this._isCustomBattle() || !this.auth?.isSignedIn() || this.mpRole === 'spectator') return null;
     const character = selectedMmoCharacter(this.profile);
     if (!character) return null;
     try {
@@ -816,13 +1000,17 @@ class App {
   // BEFORE telling guests to start, so every peer runs the ticket's seed and
   // knows the room id from the first frame — not looked up at match end.
   async _launchHostMatch(d, hero, mode) {
+    if (this._shareBeginNeed && !this._shareBeginFinished) {
+      this._shareFanBegin();
+      this._shareSig = '';
+      this._renderShareHost();
+      return;
+    }
     if (this._hostLaunching) return;
     this._hostLaunching = true;
     try {
       if (this._shareLobby && !this._shareLobby.started && !this._shareCanLaunch()) return;
-      this._sealShareLobby();
       const level = this.ui.selectedLevel || 1;
-      const heroes = [{ k: hero, camp: this.campFor(hero) }, ...this.peers.map((_, i) => this.guestHeroes[i] || 'scott')];
       const lobbyRoom = this.onlineMode && this.lobby?.game ? this.lobby.game.id : null;
       // The server only issues room tickets for a room that is in game.
       if (lobbyRoom) await this.lobby.touchGame({ status: 'playing' }).catch((err) => console.warn('room status failed', err));
@@ -834,11 +1022,38 @@ class App {
         joinToken: ticket?.ok ? ticket.joinToken || null : null,
         error: ticket && !ticket.ok ? ticket.error : null,
       };
+      const shared = { seed: match.seed, roomId: match.roomId, joinToken: match.joinToken };
+      const culture = cultureKey(this.ui.selectedCulture);
+      const seated = (this._shareLobby?.seats || []).filter((seat) => !seat.host);
+      if (seated.length) {
+        const missing = seated.filter((seat) => !this.peers.some((peer) => peer.shareId === seat.id && peer.open));
+        if (missing.length) {
+          const names = missing.map((seat) => seat.name || 'A guest').join(', ');
+          this.ui.showBanner(`${names} ${missing.length === 1 ? 'is' : 'are'} not connected. The match will not start without them.`, 'bad', 5200);
+          this._shareSig = '';
+          this._renderShareHost();
+          return;
+        }
+        const heroes = [{ k: hero, camp: this.campFor(hero) }, ...this.peers.map((_, i) => this.guestHeroes[i] || 'scott')];
+        this._shareBeginNeed = new Set(seated.map((seat) => seat.id));
+        this._shareBegan = new Set();
+        this._shareBeginFinished = false;
+        this._shareBeginAt = Date.now();
+        this._shareBeginReminded = false;
+        this._shareBeginPayload = { d, heroes, level, mode, culture, match: shared, attempt: crypto.randomUUID() };
+        this.startExpectedGuests = seated.length;
+        this.startReadyGuests.clear();
+        this.startBarrier = true;
+        this._shareSig = '';
+        this._renderShareHost();
+        this._shareFanBegin();
+        return;
+      }
+      this._sealShareLobby();
+      const heroes = [{ k: hero, camp: this.campFor(hero) }, ...this.peers.map((_, i) => this.guestHeroes[i] || 'scott')];
       this.startExpectedGuests = this.peers.length;
       this.startReadyGuests.clear();
       this.startBarrier = !matchStartReady(this.startExpectedGuests, 0);
-      const shared = { seed: match.seed, roomId: match.roomId, joinToken: match.joinToken };
-      const culture = cultureKey(this.ui.selectedCulture);
       this.peers.forEach((p, i) => p.send({ t: 'start', d, heroes, you: i + 1, level, mode, culture, match: shared }));
       await this.startGame(d, null, { heroes, myPlayer: 0, role: 'host', level, mode, culture, match });
     } finally {
@@ -854,7 +1069,9 @@ class App {
   // What this peer needs at match end: ticket, room, the exact hero setups the
   // sim started from, and (for resumed runs) the input log so far.
   _beginMatchRecord({ snap, mp, heroKeys, levelId, mode, difficulty, soloTicket }) {
-    const resumed = snap ? this._resumeMatch || null : null;
+    const sameRoom = snap && mp?.role === 'guest' && mp?.match?.roomId
+      && this._match?.roomId === mp.match.roomId;
+    const resumed = snap ? this._resumeMatch || (sameRoom ? this._match : null) : null;
     this._resumeMatch = null;
     const given = mp?.match || null;
     const match = {
@@ -870,9 +1087,10 @@ class App {
     // Guests (and resumed co-op peers) fetch their own ticket for the room in
     // the background; it is only needed when the match ends.
     if (!match.ticket && match.roomId && mp && mp.role !== 'spectator' && this.auth?.isSignedIn()) {
-      match.ticketPromise = this._requestMatchTicket({
+      const request = resumed?.ticketPromise || this._requestMatchTicket({
         levelId, mode, difficulty, roomId: match.roomId, joinToken: match.joinToken,
-      }).then((ticket) => {
+      });
+      match.ticketPromise = request.then((ticket) => {
         if (ticket?.ok) {
           if (match.seed != null && ticket.seed !== match.seed) console.warn('room seed differs from the host seed');
           match.ticket = ticket.ticket;
@@ -886,6 +1104,7 @@ class App {
   // ---------------- game start ----------------
 
   async startGame(difficulty, heroKey, mp = null, snap = null) {
+    this._customBattle = this._isCustomBattle();
     this._seedRun = !!this._startingSeedRun;
     this._startingSeedRun = false;
     this.pendingAbility = null;
@@ -904,7 +1123,7 @@ class App {
     // so early windows are not discarded when the sim is initialized.
     const matchInbox = inboxForMatchStart(mp?.role, this.inbox);
     this.audio.init();
-    this._clearMenuBackdrop();
+    this._loadingZoom = true;
     if (!this.assetsLoaded) {
       this.ui.setDeploymentLoading(true, null, 'Loading expedition assets');
       await this._loadArt();
@@ -942,20 +1161,36 @@ class App {
     if (mp?.role !== 'spectator') {
       this.game.inputLog = snap ? (this._match.log ? [...this._match.log] : null) : [];
     }
-    if (mode !== 'daily' && this.auth?.isSignedIn() && mp?.role !== 'spectator' && !this._match.ticket && !this._match.ticketPromise) {
+    if (!this._customBattle && mode !== 'daily' && this.auth?.isSignedIn() && mp?.role !== 'spectator' && !this._match.ticket && !this._match.ticketPromise) {
       this.ui.showBanner(`Rewards are unavailable for this match (${this._match.error || 'no match ticket'}).`, 'bad', 6000);
     }
+    this._preparingBattlefield = true;
     this._mountMatchView({ mode, level, snap, mp, heroKey, matchInbox });
+    // Build the initial visible actors without advancing combat or drawing.
+    // Await shader compilation while heartbeats and loading UI remain live.
+    this.ui.setDeploymentLoading(true, null, 'Preparing battlefield graphics');
+    this._warmupFrame = true;
+    try { this.frame(); } finally { this._warmupFrame = false; }
+    await this.renderer.compileAsync(this.scene, this.camera);
+    // Texture/buffer upload belongs to loading too, before startReady.
+    this.tacticalVisuals.render();
+    this._netClockLast = performance.now();
+    this.acc = 0;
     } catch (error) {
+      this._loadingZoom = false;
       this._finishMissionIntro();
       throw error;
     } finally {
+      this._preparingBattlefield = false;
+      this._warmupFrame = false;
       this.ui.setDeploymentLoading(false);
     }
   }
 
   // Shared battlefield presentation for a live match and a replay.
   _mountMatchView({ mode, level, snap = null, mp = null, heroKey = null, matchInbox = null, replay = false }) {
+    this._loadingZoom = false;
+    this._clearMenuBackdrop();
     this.slowFrameT = 0;
     this.autoQualityDropped = false;
     this._wallTiles = null; // wall adjacency cache is per-map
@@ -1336,7 +1571,7 @@ class App {
 
   // Presentation-only arrival. Never runs for network, Watch or restored games.
   _finishMissionIntro() {
-    if (this.missionIntro) {
+    if (this.missionIntro && !this.missionIntro.held) {
       this.camDist = this.missionIntro.distance;
       this.lastDir = { x: 0, z: 0, s: false };
     }
@@ -1540,15 +1775,16 @@ class App {
       ring.position.set(s.x, 0.06, s.z);
       gr.add(ring);
       gr.userData.ring = ring;
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 5, 6), toyMat({ color: 0x3a3228 }));
-      pole.position.set(s.x, 2.5, s.z);
+      const ox = 2.6;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 6.4, 6), toyMat({ color: 0x3a3228 }));
+      pole.position.set(s.x + ox, 3.2, s.z);
       gr.add(pole);
       const flag = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 0.05), toyMat({ color: 0xc9a44a }));
-      flag.position.set(s.x + 0.85, 4.4, s.z);
+      flag.position.set(s.x + ox + 0.85, 5.8, s.z);
       gr.add(flag);
       gr.userData.flag = flag;
       const label = this._makeLabelSprite('🏳️', (s.name || `SITE ${i + 1}`).toUpperCase());
-      label.position.set(s.x, 6.3, s.z);
+      label.position.set(s.x + ox, 7.6, s.z);
       label.scale.set(4.2, 2.1, 1);
       gr.add(label);
       gr.position.y = this.map.groundY(s.x, s.z);
@@ -1888,13 +2124,23 @@ class App {
       }
     } else if (status.enabled) {
       document.querySelector('#friend-party-dialog')?.close();
+      this.ui.root.querySelector('#social-panel')?.close();
+      clearInterval(this._socialTimer);
+      this.lobby?.disconnect?.();
       this.lobby = null;
+      this.ui.lobbyFriends([]); this.ui.socialParty(null);
       this._authenticatedEntryHandled = false;
     }
     this.authStatus = this.auth.status({ error: status.error, reason: status.reason });
     this.ui.setAccount(this.authStatus);
+    // Account presence and incoming invitations exist before opening Social.
+    if (this.authStatus.signedIn && !this.authStatus.needsUsername) void this._openLobby();
     // A shared replay owns the screen. Account hydration above still ran.
     if (this._replayBoot) return;
+    if (this._returnCustom && status.ready && !status.needsUsername) {
+      this._returnCustom = false; sessionStorage.removeItem('zillions-return-custom');
+      this._authenticatedEntryHandled = true; this._openCustomGames(); return;
+    }
     const retry = this._consumeBootRetry(status);
     if (retry) {
       this._authenticatedEntryHandled = true;
@@ -1939,13 +2185,97 @@ class App {
   }
 
   _restartOrReturn() {
-    // Any campaign run that belongs to a character returns to mission
-    // select, not the title screen.
-    if (this.game?.over && this.game.mode === 'campaign' && selectedMmoCharacter(this.profile)) {
-      try { sessionStorage.setItem('zillions-return-to-world', '1'); } catch { /* blocked storage */ }
-      this.ui.shell.finishMission();
+    const game = this.game;
+    if (this.netMode || this.onlineMode || this.lobby?.game) {
+      if (this._customBattle) { try { sessionStorage.setItem('zillions-return-custom','1'); } catch {} }
+      if (!this._customBattle && game?.over && game.mode === 'campaign' && selectedMmoCharacter(this.profile)) {
+        try { sessionStorage.setItem('zillions-return-to-world', '1'); } catch { /* blocked storage */ }
+      }
+      location.reload();
+      return;
     }
-    location.reload();
+    if (game && !game.over) {
+      const diff = game.diffKey || 'normal';
+      const hero = this.ui.selectedHero;
+      const mode = game.mode;
+      const level = game.levelId;
+      this._leaveSoloMatch();
+      this.ui.selectedMode = mode;
+      this.ui.selectedLevel = level;
+      this.startGame(diff, hero);
+      return;
+    }
+    const custom = this._customBattle;
+    const campaign = !custom && !!(game?.over && game.mode === 'campaign' && selectedMmoCharacter(this.profile));
+    this._leaveSoloMatch();
+    if (custom) { this._customBattle = false; this._openCustomGames(); }
+    else if (campaign) this.ui.showOverworld();
+    else {
+      this.ui._playTab = 'campaign';
+      this.ui._showScreen('home');
+    }
+  }
+
+  _enterLeaderWorld() {
+    if (this.game && !this.game.over) return;
+    const character=selectedMmoCharacter(this.profile);
+    if (!character) {this.ui.showCharacterCreator();return;}
+    // World traversal is not built. Enter the truthful campaign surface.
+    this._openOverworld();
+  }
+
+  _openOverworld() {
+    if (this.game && !this.game.over) return;
+    if (this.auth?.isSignedIn() && !selectedMmoCharacter(this.profile)) {
+      this.ui.showCharacterCreator();
+      return;
+    }
+    this.ui._customBattle = false;
+    this.ui.showOverworld();
+  }
+
+  // Solo returns drop the battlefield and rebuild the menu scene in place.
+  // A live room still reloads: WebRTC seats, the lockstep inbox, and the
+  // host's ready barrier are not safe to reconstruct mid-page.
+  _quitToMenu() {
+    if (this.netMode || this.onlineMode || this.lobby?.game) {
+      location.reload();
+      return;
+    }
+    this._leaveSoloMatch();
+    this.ui._playTab = 'campaign';
+    this.ui._showScreen('home');
+  }
+
+  _leaveSoloMatch() {
+    this._loadingZoom = false;
+    this.paused = false;
+    this.missionIntro = null;
+    this.acc = 0;
+    this.replay = null;
+    this._netPumpStop();
+    this._clearWorldMeshes();
+    this._clearNodeMarkers();
+    if (this.terrain) { this.scene.remove(this.terrain); this._disposeObject3D(this.terrain); this.terrain = null; }
+    if (this.fogOfWar) {
+      this.scene.remove(this.fogOfWar.mesh);
+      this.fogOfWar.mesh.geometry.dispose();
+      this.fogOfWar.material.dispose();
+      this.fogOfWar = null;
+    }
+    if (this.corpseMesh) this.corpseMesh.count = 0;
+    this.corpses = this.corpses || [];
+    this.corpses.length = 0;
+    for (const fx of this.blockFx || []) { this.scene.remove(fx.mesh); this._disposeObject3D(fx.mesh); }
+    this.blockFx = [];
+    this.hitFeedback?.clear?.();
+    this.game = null;
+    this.map = null;
+    this.netMode = false;
+    this.mpRole = null;
+    this.ui.hideMatchChrome();
+    this.ui.nav.leaveMatch('home');
+    this.showLoginBackdrop();
   }
 
   _consumeBootRetry(status) {
@@ -2165,6 +2495,7 @@ class App {
     this._quickCommitted = true;
     this.ui.selectedCulture = draft.army;
     this.ui.selectedDiff = draft.difficulty;
+    this.ui._diffPicked = true;
     this.ui.selectedMode = 'campaign';
     this.ui.selectedLevel = Math.min(LEVELS.length, Math.max(1, Number(this.profile.campaign || 0) + 1));
     try { localStorage.setItem('zillions.culture', draft.army); } catch { /* private mode */ }
@@ -2198,16 +2529,18 @@ class App {
     }
   }
 
-  async _createMmoCharacter({ name, appearance, raceKey, customization, quiet = false } = {}) {
+  async _createMmoCharacter({ name, appearance, raceKey, customization, faction, quiet = false } = {}) {
     if (this.game || this._founderCreating) return;
     const clean = String(name || '').trim().slice(0,18);
-    if (!clean) { this.ui.showBanner('Choose a founder name.', 'bad', 2200); return; }
-    if (chapterFounder(this.profile)) { this.ui._showScreen('main'); return; }
+    if (!clean) { this.ui.showBanner('Choose a leader name.', 'bad', 2200); return; }
+    const founder = chapterFounder(this.profile);
+    const identity = chapterIdentity(this.profile.chapter);
+    if (!identity.name) this.profile.chapter = chapterIdentity({ ...faction, name: String(faction?.name || '').trim() || `${clean}'s expedition` });
     this._founderCreating = true;
     const character = makeMmoCharacter(clean, 'vanguard', appearance, raceKey, customization);
     try {
       if (!addMmoCharacter(this.profile, character)) throw new Error('roster_full');
-      this.profile.chapter = chapterIdentity({ ...this.profile.chapter, founderId: character.id });
+      this.profile.chapter = chapterIdentity({ ...this.profile.chapter, founderId: founder?.id || character.id });
       this.profile.lastHero = character.proxyHero;
       this.ui.selectedHero = character.proxyHero;
       this._storeProfileLocally();
@@ -2218,13 +2551,14 @@ class App {
       this.ui.setProfile(this.profile);
       if (!quiet) {
         this.ui._showScreen('main');
-        this.ui.showBanner(`${clean} leads your chapter. Choose the first landing.`, '', 3000);
+        this.ui.showBanner(`${clean} is ready. Enter the world when you are ready.`, '', 3000);
       }
     } catch (err) {
       this.ui.setProfile(this.profile);
       this.ui._showScreen('main');
+      if (err?.message === 'roster_full') {this.ui.showBanner('Your character roster is full.', 'bad', 4000);return;}
       this.ui._showCharacterCreator();
-      this.ui.showBanner('Founder could not sync. Your character is preserved here; save the chapter to retry.', 'bad', 5000);
+      this.ui.showBanner('Character could not sync. Your character is preserved here; save the campaign banner to retry.', 'bad', 5000);
     } finally { this._founderCreating = false; }
   }
 
@@ -2424,8 +2758,36 @@ class App {
     };
   }
 
+  _tabSession() {
+    if (!this._tab) this._tab = createTabSession();
+    return this._tab;
+  }
+
   _publicName() {
-    return this.lobby?.me?.name || this.profile.username || this.profile.name || 'Commander';
+    const founder = chapterFounder(this.profile);
+    return seatDisplayName({
+      accountName: this.lobby?.me?.name || '',
+      username: this.profile.username || '',
+      founderName: founder?.name || '',
+      profileName: this.profile.name || '',
+    });
+  }
+
+  // Share seats never borrow the online-lobby account name or the host's
+  // label. The id is this tab's commander id.
+  _shareHostLabel() {
+    const seat = this._shareLobby?.seats?.find((entry) => entry.host);
+    return seat?.name || this._shareLobby?.hostName || (this.mpRole === 'host' ? this._publicName() : '');
+  }
+
+  _shareDisplayName() {
+    const founder = chapterFounder(this.profile);
+    const own = founder?.name || this.profile.username || this.profile.name || '';
+    return shareGuestName({
+      name: own,
+      id: this._shareSelf || this._shareSelfId(),
+      hostName: this.mpRole === 'host' ? '' : this._shareHostLabel(),
+    });
   }
 
   _heroPayload(key = this.ui.selectedHero) {
@@ -2453,7 +2815,7 @@ class App {
     }
     if (this._shareLobby && this.mpRole === 'guest') {
       this._sharePublish({
-        t: 'join', name: this._publicName(), hero: key, claim: true,
+        t: 'join', name: this._shareDisplayName(), hero: key, claim: true,
         protocolVersion: LOBBY_PROTOCOL_VERSION, clientVersion: CLIENT_VERSION,
         unlockedLevel: highestUnlockedLevel(this.profile?.campaign),
       });
@@ -2511,6 +2873,7 @@ class App {
   }
 
   _syncSetupRoster() {
+    if (this._shareLobby && !this._shareLobby.closed && (this.mpRole === 'host' || this.mpRole === 'guest')) return;
     if (this.lobby?.game) return this._onRoomUpdate(this.lobby.game);
     if (this.mpRole !== 'host' && this.mpRole !== 'guest') return;
     const players = this._manualRosterPlayers();
@@ -2556,7 +2919,7 @@ class App {
   // host frame hitch becomes a stall broadcast to all guests, and stringify +
   // localStorage on the hot path was a guaranteed periodic hitch.
   _autosave(force = false) {
-    if (!this.game || this.replay || this._seedRun || this.game.over || this.game.mode === 'daily' || this.mpRole === 'guest' || this.mpRole === 'spectator') return;
+    if (!this.game || this._customBattle || this.replay || this._seedRun || this.game.over || this.game.mode === 'daily' || this.mpRole === 'guest' || this.mpRole === 'spectator') return;
     if (!force && this.paused) return;
     try {
       const save = { when: Date.now(), snap: this.game.snapshot() };
@@ -2720,6 +3083,13 @@ class App {
 
   _recordGameEnd(won) {
     if (this.mpRole === 'spectator') return;
+    if (this._customBattle) {
+      this._endExtras = { customBattle:true, local:true, grants:[], quests:[] };
+      this._netPumpStop();
+      this.lobby?.setMatchActive(false);
+      if (this.lobby?.game && this.mpRole === 'host') this.lobby.endGame();
+      return;
+    }
     if (this._seedRun) {
       this._seedRun = false;
       this._endExtras = { seedRun: true, local: true };
@@ -3111,15 +3481,22 @@ class App {
       this.guestHeroes[idx] = m.camp ? { k: m.k, camp: m.camp } : m.k;
       const shareIdForPeer = this.peers[idx]?.shareId;
       if (shareIdForPeer && this._shareLobby) {
-        this._shareLobby = withSeatHero(this._shareLobby, shareIdForPeer, m.k, m.name, Date.now());
+        this._shareLobby = withSeatHero(this._shareLobby, shareIdForPeer, m.k, this._shareGuestLabel(m.name, shareIdForPeer), Date.now());
         this._sharePublishLobby();
         this._renderShareHost();
       }
-      const players = this._manualRosterPlayers();
-      this.ui.mpLobby(this.peers.length, this.peers.length < 3, players, { mode: this.ui.selectedMode || 'campaign' });
-      this._syncSetupRoster();
+      if (!(this._shareLobby && !this._shareLobby.closed)) {
+        const players = this._manualRosterPlayers();
+        this.ui.mpLobby(this.peers.length, this.peers.length < 3, players, { mode: this.ui.selectedMode || 'campaign' });
+        this._syncSetupRoster();
+      }
     }
     else if (m.t === 'startReady') {
+      const shareGuest = this.peers[idx]?.shareId;
+      if (this._shareBeginNeed) {
+        if (shareGuest && this._shareBeginNeed.has(shareGuest)) this._shareNoteBegan(shareGuest, m.attempt);
+        return;
+      }
       this.startReadyGuests.add(idx);
       if (matchStartReady(this.startExpectedGuests, this.startReadyGuests.size)) {
         this.startBarrier = false;
@@ -3137,10 +3514,21 @@ class App {
       if (command && this.guestCmdQueues[idx]) this.guestCmdQueues[idx].push(command);
     }
     else if (m.t === 'needWindow') {
-      const bundle = this._windowHistory.get(Number(m.w));
       const peer = this.peers[idx];
-      if (bundle && peer) peer.sendFast({ t: 'w', w: Number(m.w), c: bundle, p: [] });
+      if (!peer) return;
+      const start = Number(m.w);
+      const recent = [];
+      for (let n = start; n < start + 32; n++) {
+        const commands = this._windowHistory.get(n);
+        if (commands) recent.push([n, commands]);
+      }
+      if (recent.length) {
+        peer.sendFast({ t: 'w', w: recent[0][0], c: recent[0][1], p: recent.slice(1) });
+        return;
+      }
+      this._sendGuestResync(idx);
     }
+    else if (m.t === 'snap') this._sendGuestResync(idx);
     else if (m.t === 'h') this._checkGuestHash(m.w, m.h, idx);
     else if (m.t === 'chat') {
       this.ui.gameChatAdd(m);
@@ -3180,11 +3568,22 @@ class App {
 
   _checkGuestHash(w, h, idx) {
     const mine = this.hashes.local.get(w);
-    if (mine !== undefined && mine !== h && !this.desynced) {
+    if (mine === undefined || mine === h || this.desynced) return;
+    const decision = desyncRecovery({ attempts: this._desyncAttempts || [], now: Date.now() });
+    this._desyncAttempts = decision.attempts;
+    if (decision.action === 'terminal') {
       this.desynced = true;
       this._broadcast({ t: 'desync' });
       this.ui.showBanner('⚠️ Games desynced — everyone should refresh and reconnect.', 'bad', 10000);
+      return;
     }
+    const peer = this.peers[idx];
+    if (!peer?.open || !this.game) return;
+    this.ui.showBanner('Restoring the shared battlefield…', '', 2500);
+    peer.send({
+      t: 'resync', snap: this.game.snapshot(), you: idx + 1, frame: this.simFrame,
+      match: this._sharedMatchFields(), reason: 'desync',
+    });
   }
 
   async joinGame(code) {
@@ -3213,14 +3612,32 @@ class App {
   // Friends join before Start. After that the link refuses a new hero.
   _shareSelfId() {
     if (shareId(this._shareSelf)) return this._shareSelf;
-    let id = '';
-    try { id = sessionStorage.getItem('zillions.share.self') || ''; } catch { /* private mode */ }
-    if (!shareId(id)) {
-      id = crypto.randomUUID();
-      try { sessionStorage.setItem('zillions.share.self', id); } catch { /* private mode */ }
-    }
-    this._shareSelf = id;
-    return id;
+    const id = this._tabSession().id;
+    this._shareSelf = shareId(id) ? id : crypto.randomUUID();
+    return this._shareSelf;
+  }
+
+  _shareLiveness() {
+    return { receivedAt: this._shareReceivedAt || null, hostPresent: !!this._shareHostPresent };
+  }
+
+  _noteSharePresence(members) {
+    const list = Array.isArray(members) ? members : [];
+    const ids = list.map((member) => member?.id).filter(Boolean);
+    this._sharePresentIds = ids.length ? new Set(ids) : null;
+    const hostId = this._shareLobby?.hostId;
+    this._shareHostPresent = !!(hostId && list.some((member) => member?.role === 'host' && member.id === hostId));
+    if (this._shareHostPresent) this._shareReceivedAt = Date.now();
+  }
+
+  _shareTrackPresence() {
+    if (!this._shareCode || !this._shareSelf) return;
+    const payload = {
+      id: this._shareSelf,
+      role: this.mpRole === 'host' ? 'host' : 'guest',
+      name: this._shareDisplayName(),
+    };
+    for (const hub of this._shareHubList || []) hub.track?.(this._shareCode, payload);
   }
 
   _consumeShareLink() {
@@ -3235,10 +3652,69 @@ class App {
       this.ui.showShareNotice({ title: 'Invite link', copy: shareFailureCopy('invalid'), tone: 'bad' });
       return;
     }
-    this._joinShareLink(parsed.code);
+    void this._enterShare(parsed.code);
   }
 
-  _requestShareInvite() {
+  async _enterShare(code) {
+    let hostCode = '';
+    try { hostCode = sessionStorage.getItem('zillions.share.host') || ''; } catch { /* private mode */ }
+    await this._ensureDefaultCommander();
+    if (hostCode === code) {
+      this._resumeShareHost(code);
+      return;
+    }
+    this._joinShareLink(code);
+  }
+
+  _rememberShareHost() {
+    if (!this._shareCode || !this._shareUrl) return;
+    try { sessionStorage.setItem('zillions.share.host', this._shareCode); } catch { /* private mode */ }
+    try { history.replaceState(null, '', this._shareUrl); } catch { /* ignore */ }
+  }
+
+  _resumeShareHost(code) {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(`zillions.share.${code}`) || 'null'); } catch { saved = null; }
+    const lobby = saved?.lobby;
+    if (lobby?.code === code && lobby.hostId === this._shareSelfId() && !lobby.closed) {
+      this._shareCode = code;
+      this._shareUrl = shareUrl(location.origin, code);
+      this._shareLobby = { ...lobby, seats: lobby.seats.map((seat) => ({ ...seat, linked: !!seat.host, transport: '' })) };
+      this._shareGuestSessions = new Map(lobby.seats.filter((seat) => !seat.host).map((seat) => [seat.id, seat.session]));
+      this._shareSeen = new Set();
+      this._shareHands = new Map();
+      this._shareFailed = false;
+      this.mpRole = 'host';
+      this.ui._shareLive = true;
+      if (lobby.started) {
+        // A saved lobby is not a running host simulation. End this invite
+        // rather than advertise an unrejoinable match; keep the autosave
+        // available through the ordinary solo Resume path.
+        this._shareLobby = closeLobby(this._shareLobby, Date.now());
+        this._bindShareTransport('host');
+        this._sharePublishLobby();
+        this._leaveShareLink();
+        this.ui.showBanner('The invite ended when the host refreshed. Resume your saved siege from Play Solo.', '', 8000);
+        return;
+      }
+      this.ui.showSetup({ mode: lobby.mode || 'campaign', share: true });
+      this.ui.setRoomSettings({
+        level: lobby.level || 1,
+        difficulty: lobby.difficulty || 'casual',
+        isHost: true,
+        mode: lobby.mode || 'campaign',
+      });
+      this._bindShareTransport('host');
+      this._startShareHeartbeat();
+      this._shareSig = '';
+      this._renderShareHost();
+      this._rememberShareHost();
+      return;
+    }
+    this._openShareLobby(code);
+  }
+
+  async _requestShareInvite() {
     this.ui._clearBusy();
     if (this.game && !this.game.over) {
       this.ui.showBanner(shareFailureCopy('started'), 'bad', 5200);
@@ -3257,22 +3733,49 @@ class App {
       this.ui.noteGuestSession();
       this.ui._accountAccepted = true;
     }
-    const ready = !!(chapterFounder(this.profile) || this.profile.quickSetupDone);
-    if (!ready) {
-      this.ui.showQuickSetup(normalizeQuickSetup({
-        chapterName: this.profile.chapter?.name || QUICK_DEFAULTS.chapterName,
-        founderName: QUICK_DEFAULTS.founderName,
-        army: this.ui.selectedCulture,
-        color: this.profile.chapter?.color,
-        emblem: this.profile.chapter?.emblem,
-      }));
-      this.ui.showBanner('Name your chapter, then invite a friend. No account needed.', '', 3400);
-      return;
-    }
+    await this._ensureDefaultCommander();
+    if (!this.ui._diffPicked) this.ui.selectedDiff = QUICK_DEFAULTS.difficulty;
+    if (!this.ui.selectedLevel) this.ui.selectedLevel = 1;
     this._openShareLobby();
+    if (this._shareUrl) this.ui.copyShareUrl(this._shareUrl);
   }
 
-  _openShareLobby() {
+  async _ensureDefaultCommander() {
+    if (!this.ui.selectedMode) this.ui.selectedMode = 'campaign';
+    if (!this.ui._diffPicked) this.ui.selectedDiff = QUICK_DEFAULTS.difficulty;
+    if (chapterFounder(this.profile)) {
+      const founder = chapterFounder(this.profile);
+      if (founder?.proxyHero) this.ui.selectedHero = founder.proxyHero;
+      return;
+    }
+    await this._createMmoCharacter({
+      name: QUICK_DEFAULTS.founderName,
+      faction: { name: QUICK_DEFAULTS.chapterName, color: QUICK_DEFAULTS.color, emblem: QUICK_DEFAULTS.emblem },
+      appearance: QUICK_DEFAULTS.color,
+      raceKey: 'human',
+      customization: {},
+      quiet: true,
+    });
+    const character = await this._bindDeployedLeader(QUICK_DEFAULTS.leader);
+    this.profile.quickSetupDone = true;
+    this._storeProfileLocally();
+    if (character?.proxyHero) this.ui.selectedHero = character.proxyHero;
+    this.ui.setProfile(this.profile);
+  }
+
+  _showShareDraft() {
+    if (!this.ui._diffPicked) this.ui.selectedDiff = QUICK_DEFAULTS.difficulty;
+    this.ui.showSetup({ mode: this.ui.selectedMode || 'campaign', share: true });
+    this.ui.setRoomSettings({
+      level: this.ui.selectedLevel || 1,
+      difficulty: this.ui.selectedDiff || QUICK_DEFAULTS.difficulty,
+      isHost: true,
+      mode: this.ui.selectedMode || 'campaign',
+    });
+    this.ui.showShareDraft();
+  }
+
+  _openShareLobby(existingCode) {
     this.ui._clearBusy();
     if (this._shareLobby && !this._shareLobby.closed && !this._shareLobby.started) {
       this.ui._shareLive = true;
@@ -3285,11 +3788,15 @@ class App {
       });
       this._shareSig = '';
       this._renderShareHost();
-      this.ui.copyShareUrl(this._shareUrl);
+      return;
+    }
+    const claim = this._tabSession().claimLease({ kind: 'share' });
+    if (!claim.ok) {
+      this.ui.showBanner('This browser already has a lobby open in another tab. Use that tab, or close it before hosting here.', 'bad', 5500);
       return;
     }
     const id = this._shareSelfId();
-    const code = randomShareCode();
+    const code = existingCode || randomShareCode();
     this._shareCode = code;
     this._shareUrl = shareUrl(location.origin, code);
     this._shareSeen = new Set();
@@ -3305,8 +3812,9 @@ class App {
       now: Date.now(),
       mode: this.ui.selectedMode || 'campaign',
       level: this.ui.selectedLevel || 1,
-      difficulty: this.ui.selectedDiff || 'normal',
+      difficulty: this.ui.selectedDiff || QUICK_DEFAULTS.difficulty,
     });
+    this._rememberShareHost();
     this.ui._shareLive = true;
     this.ui.showSetup({ mode: this._shareLobby.mode });
     this.ui.setRoomSettings({
@@ -3318,17 +3826,72 @@ class App {
     this._shareIcePromise = this.lobby?.iceServers?.length ? Promise.resolve(this.lobby.iceServers) : loadShareIceServers();
     this._bindShareTransport('host');
     this._sharePublishLobby();
-    clearInterval(this._shareBeat);
-    this._shareBeat = setInterval(() => {
-      if (this._shareLobby && this.mpRole === 'host') this._sharePublishLobby();
-    }, SHARE_HEARTBEAT_MS);
+    this._startShareHeartbeat();
     this._shareSig = '';
     this._renderShareHost();
-    this.ui.copyShareUrl(this._shareUrl);
+  }
+
+  _startShareHeartbeat() {
+    this._stopShareHeartbeat();
+    const tick = () => {
+      this._tabSession().touch();
+      if (this.mpRole === 'host' && this._shareLobby) {
+        this._tabSession().refreshLease();
+        this._reapShareSeats();
+        this._sharePublishLobby();
+        this._shareTrackPresence();
+        for (const seat of this._shareLobby.seats || []) {
+          if (seat.host || seat.linked) continue;
+          this._shareSendPing(seat.id);
+          this._shareConsiderLink(seat.id);
+        }
+        this._sharePollBegin();
+        return;
+      }
+      if (this.mpRole !== 'guest' || !this._shareLobby) return;
+      const mine = this._shareLobby.seats?.find((seat) => seat.id === this._shareSelf);
+      this._retryShareReady();
+      if (mine && !mine.linked) this._shareSendPing(this._shareLobby.hostId);
+      this._shareSendCatchup();
+      if (this._shareRejoinArmed || (this.netMode && this.game && !this.game.over && !this.net?.open)) {
+        this._shareRejoinTick();
+        return;
+      }
+      if (this.netMode) {
+        this._sharePublish({ t: 'here', name: this._shareDisplayName() });
+        return;
+      }
+      const decision = admitGuest(this._shareLobby, { id: this._shareSelf }, Date.now(), this._shareLiveness());
+      if (!decision.ok) this._failShare(decision.reason);
+      else {
+        this._sharePublish({ t: 'here', name: this._shareDisplayName() });
+        this._shareTrackPresence();
+        const mine = this._shareLobby.seats?.find((seat) => seat.id === this._shareSelf);
+        if (mine && !mine.linked) this._shareSendPing(this._shareLobby.hostId);
+      }
+    };
+    try {
+      const src = `setInterval(() => postMessage(0), ${SHARE_HEARTBEAT_MS});`;
+      this._shareWorker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+      this._shareWorker.onmessage = tick;
+    } catch {
+      this._shareBeat = setInterval(tick, SHARE_HEARTBEAT_MS);
+    }
+  }
+
+  _stopShareHeartbeat() {
+    if (this._shareWorker) {
+      try { this._shareWorker.terminate(); } catch { /* already gone */ }
+      this._shareWorker = null;
+    }
+    clearInterval(this._shareBeat);
+    this._shareBeat = null;
   }
 
   _joinShareLink(code) {
     this._shareFailed = false;
+    this._shareSession = crypto.randomUUID();
+    this._shareReadyIntent = null;
     this._shareCode = code;
     this._shareSelf = this._shareSelfId();
     this._shareSeen = new Set();
@@ -3342,15 +3905,16 @@ class App {
     this.ui.showShareNotice({ title: 'Joining siege', copy: 'Looking for the host…' });
     this._bindShareTransport('guest');
     clearTimeout(this._shareDiscover);
-    this._shareDiscover = setTimeout(() => {
-      if (!this._shareLobby) this._failShare('invalid');
-    }, SHARE_DISCOVER_MS);
-    clearInterval(this._shareBeat);
-    this._shareBeat = setInterval(() => {
-      if (this.mpRole !== 'guest' || !this._shareLobby || this.netMode) return;
-      const decision = admitGuest(this._shareLobby, { id: this._shareSelf }, Date.now());
-      if (!decision.ok) this._failShare(decision.reason);
-    }, 1000);
+    // Count live event-loop turns, not wall time. A cold CI page can block
+    // the thread longer than the old 8s timer, and that timer then fired
+    // before the in-flight lobby poll resolved and called the link invalid.
+    let turns = 0;
+    this._shareDiscover = setInterval(() => {
+      if (this._shareLobby || this._shareFailed) { clearTimeout(this._shareDiscover); return; }
+      turns += 1;
+      if (turns * 2000 >= SHARE_DISCOVER_MS * 4) this._failShare('invalid');
+    }, 2000);
+    this._startShareHeartbeat();
   }
 
   _bindShareTransport(role) {
@@ -3359,14 +3923,48 @@ class App {
     const code = this._shareCode;
     const generation = this._shareGeneration = (this._shareGeneration || 0) + 1;
     const onMessage = (message) => { if (generation === this._shareGeneration) this._onShareMessage(message); };
+    const relayUrl = globalThis.__zillionsShareRelay;
+    if (relayUrl) {
+      // The browser hub still writes the lobby snapshot this tab reloads.
+      // The relay is what the other browser actually hears.
+      const local = createBrowserHub();
+      const hub = createRelayHub(relayUrl);
+      this._shareHubList = [local, hub];
+      this._shareUnsubs = [
+        local.subscribe(this._shareCode, onMessage, { replay: role === 'guest' ? 'lobby' : 'none' }),
+        hub.subscribe(this._shareCode, onMessage),
+      ];
+      this._shareRelay = true;
+      this._shareReach = 'subscribed';
+      if (this.mpRole === 'host') this._sharePublishLobby();
+      return;
+    }
     this._shareUnsubs.push(this._shareHubList[0].subscribe(this._shareCode, onMessage, { replay: role === 'guest' ? 'lobby' : 'none' }));
     this._shareRelay = undefined;
+    this._shareReach = 'connecting';
     getSupabaseClient().then((client) => {
       if (generation !== this._shareGeneration || code !== this._shareCode) return;
-      const hub = createSupabaseHub(client);
+      try { client.realtime?.connect?.(); } catch { /* subscribe connects as well */ }
+      const hub = createSupabaseHub(client, {
+        presenceKey: this._shareSelf,
+        onStatus: (status) => {
+          if (generation !== this._shareGeneration) return;
+          this._shareReach = status;
+          this._shareSig = '';
+          if (status === 'subscribed' && this.mpRole === 'host') this._sharePublishLobby();
+          this._renderShareHost();
+        },
+      });
       this._shareHubList.push(hub);
       this._shareRelay = true;
       this._shareUnsubs.push(hub.subscribe(this._shareCode, onMessage));
+      if (hub.onPresence) {
+        this._shareUnsubs.push(hub.onPresence(this._shareCode, (members) => {
+          if (generation !== this._shareGeneration) return;
+          this._noteSharePresence(members);
+        }));
+      }
+      this._shareTrackPresence();
       if (this.mpRole === 'host') this._sharePublishLobby();
       this._shareSig = '';
       this._renderShareHost();
@@ -3379,7 +3977,10 @@ class App {
 
   _sharePublish(partial) {
     if (!this._shareCode || !this._shareSelf) return;
-    const message = { v: 1, id: shareMessageId(), at: Date.now(), from: this._shareSelf, ...partial };
+    const session = this.mpRole === 'host'
+      ? this._shareGuestSessions?.get(partial.to)
+      : this._shareSession;
+    const message = { v: 1, id: shareMessageId(), at: Date.now(), from: this._shareSelf, ...partial, session };
     for (const hub of this._shareHubList || []) {
       try { hub.publish(this._shareCode, message); } catch { /* one transport can fail */ }
     }
@@ -3430,23 +4031,315 @@ class App {
 
   _shareRoster() {
     return (this._shareLobby?.seats || []).map((seat, index) => {
-      const open = !!seat.host || !!this._shareHands?.get(seat.id)?.open || (this.mpRole === 'guest' && seat.id === this._shareSelf && !!this.net?.open);
+      const view = shareSeatState(seat);
       return {
         seat: index + 1,
-        name: open ? seat.name : `${seat.name} · connecting`,
+        name: seat.name,
         hero: seat.hero,
         host: !!seat.host,
         you: seat.id === this._shareSelf,
-        ready: !!seat.host || !!seat.ready,
+        ready: view.ready,
         unlockedLevel: seat.unlockedLevel || 1,
-        state: 'connected',
+        state: view.state,
       };
     });
   }
 
+  _shareSoloBlocked() {
+    if (!this._shareHadGuest || !this._shareLobby || this._shareLobby.started) return false;
+    return !(this._shareLobby.seats || []).some((seat) => !seat.host);
+  }
+
+  _shareRememberGuests() {
+    if ((this._shareLobby?.seats || []).some((seat) => !seat.host)) {
+      this._shareHadGuest = true;
+      this._shareSoloConfirm = false;
+    }
+  }
+
+  _shareGuestLabel(name, id) {
+    const aliases = [this._shareHostLabel(), this._shareLobby?.hostName, this._publicName()].filter(Boolean);
+    let label = name;
+    for (const hostName of aliases) label = shareGuestName({ name: label, id, hostName });
+    return label;
+  }
+
+  // A data channel that never opens does not close, so the seat stays and
+  // Start waits forever. A later heartbeat replaces that handshake without
+  // removing the seat. The gap keeps a slow ICE attempt from being restarted
+  // on every 2s check-in.
+  _shareKickLink(message) {
+    if (!message?.from || this._shareLobby?.started) return;
+    if (this._shareWebrtcFailed?.has(message.from)) return;
+    if (this._shareLobby?.seats?.find((seat) => seat.id === message.from)?.transport === 'relay') return;
+    const peer = this._shareHands?.get(message.from);
+    if (peer?.open || peer?.relay || this._sharePendingJoins?.has(message.from)) return;
+    const last = this._shareOfferAt?.get(message.from) || 0;
+    if (last && Date.now() - last < 12000) return;
+    void this._acceptShareGuest({
+      ...message,
+      t: 'join',
+      hero: this._shareLobby?.seats?.find((seat) => seat.id === message.from)?.hero,
+      claim: true,
+      ready: !!this._shareLobby?.seats?.find((seat) => seat.id === message.from)?.ready,
+      rejoin: !!peer,
+      protocolVersion: LOBBY_PROTOCOL_VERSION,
+      clientVersion: CLIENT_VERSION,
+    });
+  }
+
+  _shareSendPing(to) {
+    if (!to || to === this._shareSelf) return;
+    this._sharePublish({ t: 'ping', n: Date.now() % 1000000, to });
+  }
+
+  _shareFanBegin() {
+    const payload = this._shareBeginPayload;
+    if (!payload || !this._shareBeginNeed) return;
+    this.peers.forEach((peer, index) => {
+      const id = peer.shareId;
+      if (!id || !this._shareBeginNeed.has(id) || this._shareBegan?.has(id)) return;
+      const start = { ...payload, you: index + 1 };
+      this._sharePublish({ t: 'begin', to: id, start });
+      if (peer.open) peer.send({ t: 'start', ...start });
+    });
+  }
+
+  _shareNoteBegan(id, attempt) {
+    if (attempt !== this._shareBeginPayload?.attempt) return;
+    if (!this._shareBeginNeed?.has(id) || this._shareBegan?.has(id)) return;
+    this._shareBegan.add(id);
+    if ([...this._shareBeginNeed].every((guestId) => this._shareBegan.has(guestId))) void this._shareFinishBegin();
+  }
+
+  async _shareFinishBegin() {
+    if (this._shareBeginFinished || !this._shareBeginPayload) return;
+    if ([...this._shareBeginNeed].some(id => !this._shareLobby?.seats?.some(seat => seat.id === id))) {
+      this._cancelShareBegin();
+      return;
+    }
+    this._shareBeginFinished = true;
+    const { d, heroes, level, mode, culture, match } = this._shareBeginPayload;
+    this._sealShareLobby();
+    await this.startGame(d, null, { heroes, myPlayer: 0, role: 'host', level, mode, culture, match });
+    this.startBarrier = false;
+    this._netClockLast = performance.now();
+    this.acc = 0;
+    this.ui.setWaiting(false);
+    this.ui.showBanner('⚔️ All players loaded — the war begins.', '', 2600);
+  }
+
+  _cancelShareBegin() {
+    if (!this._shareBeginNeed || this._shareBeginFinished) return;
+    const attempt = this._shareBeginPayload?.attempt;
+    this._shareBeginNeed = null;
+    this._shareBeginPayload = null;
+    this._shareBegan = null;
+    this.startBarrier = false;
+    this._shareLobby = clearGuestReady({ ...this._shareLobby, cancelledStart: attempt }, Date.now());
+    this._shareSig = '';
+    this._sharePublishLobby();
+    this._renderShareHost();
+    this.ui.showBanner('Launch canceled: a player left. Wait for everyone to reconnect and mark Ready.', '', 6000);
+  }
+
+  _sharePollBegin() {
+    if (!this._shareBeginNeed || this._shareBeginFinished) return;
+    for (const id of [...this._shareBeginNeed]) {
+      if (!this._shareLobby?.seats?.some((seat) => seat.id === id && !seat.host)) { this._cancelShareBegin(); return; }
+    }
+    if (!this._shareBeginNeed.size) {
+      this._shareBeginNeed = null;
+      this._shareBeginPayload = null;
+      this.startBarrier = false;
+      this._shareSig = '';
+      this._renderShareHost();
+      this.ui.showBanner('The guest left before entering. Press Start again to play alone.', '', 6000);
+      return;
+    }
+    const missing = [...this._shareBeginNeed].filter((id) => !this._shareBegan?.has(id));
+    if (!missing.length) {
+      void this._shareFinishBegin();
+      return;
+    }
+    if (!this._shareBeginReminded && Date.now() - this._shareBeginAt > 20000) {
+      this._shareBeginReminded = true;
+      const names = missing.map((id) => this._shareLobby?.seats?.find((seat) => seat.id === id)?.name || 'A guest');
+      this.ui.showBanner(`${names.join(', ')} did not enter the match. Still waiting for their acknowledgement.`, 'bad', 8000);
+      this._shareSig = '';
+      this._renderShareHost();
+    }
+    this._shareFanBegin();
+  }
+
+  async _acceptShareBegin(start) {
+    if (!start || this.mpRole === 'host') return;
+    if (start.attempt && start.attempt === this._shareLobby?.cancelledStart) return;
+    if (this._shareBeginLoading) return;
+    if (this._shareLobby?.started && !this.game && !start.snap) {
+      this._sharePublish({ t: 'catchup' });
+      return;
+    }
+    if (this._shareBeginAcked && this.game && this.netMode) {
+      this._sharePublish({ t: 'began', attempt: this._shareStartAttempt });
+      return;
+    }
+    if (this._shareBeginAcked) return;
+    this._shareBeginLoading = true;
+    this._shareStartAttempt = start.attempt;
+    const generation = this._shareGeneration;
+    try {
+      this.ui.setWaiting(true, '⏳ Loading the shared battlefield…');
+      const match = this._sharedMatch(start.match);
+      if (start.snap) await this.startGame(start.snap.diff, null, { myPlayer: start.you, role: 'guest', match }, start.snap);
+      else await this.startGame(start.d, null, { heroes: start.heroes, myPlayer: start.you, role: 'guest', level: start.level, mode: start.mode, culture: start.culture, match });
+      if (generation !== this._shareGeneration) return;
+      this._shareBeginAcked = true;
+      this._sharePublish({ t: 'began', attempt: start.attempt });
+      if (this.net?.open) this.net.send({ t: 'startReady', attempt: start.attempt });
+      this.ui.setWaiting(true, '⏳ Loaded — waiting for host to begin…');
+    } catch (error) {
+      this._shareBeginAcked = false;
+      this.ui.showBanner('Could not enter the match. Still trying.', 'bad', 4000);
+      console.warn('share begin failed', error);
+    } finally {
+      if (generation === this._shareGeneration) this._shareBeginLoading = false;
+    }
+  }
+
+  _shareSendCatchup() {
+    if (this.mpRole !== 'guest' || !this._shareLobby?.started || this.game || this._shareBeginAcked || this._shareBeginLoading) return;
+    const mine = this._shareLobby.seats?.find((seat) => seat.id === this._shareSelf && !seat.host);
+    if (!mine) return;
+    const now = Date.now();
+    if (this._shareCatchupAt && now - this._shareCatchupAt < 2000) return;
+    this._shareCatchupAt = now;
+    this._sharePublish({ t: 'catchup' });
+  }
+
+  _shareRelayProven(id) {
+    return !!(this._shareSawPing?.has(id) && this._shareSawPong?.has(id));
+  }
+
+  // One decision for the seat label and START. WebRTC wins when its own
+  // ping comes back within a few seconds. Otherwise the realtime channel,
+  // which already proved both directions, carries lockstep.
+  _shareConsiderLink(id) {
+    const seat = this._shareLobby?.seats?.find((entry) => entry.id === id && !entry.host);
+    if (!seat || seat.linked || seat.transport) return;
+    const peer = this._shareHands?.get(id);
+    const since = this._shareSeatedAt?.get(id) || Number(seat.joinedAt) || Date.now();
+    const webrtcUp = !!(peer && peer.open && !peer.relay && this._shareWebrtcPong?.has(id));
+    if (webrtcUp) {
+      this._shareMarkLinked(id, 'webrtc');
+      return;
+    }
+    const waiting = !this._shareWebrtcFailed?.has(id) && Date.now() - since < SHARE_LINK_FALLBACK_MS;
+    if (waiting) return;
+    if (this._shareRelayProven(id)) this._shareUseRelay(id);
+  }
+
+  _shareMarkLinked(id, transport) {
+    if (!this._shareLobby?.seats?.some((seat) => seat.id === id)) return;
+    this._shareLobby = {
+      ...this._shareLobby,
+      seats: this._shareLobby.seats.map((seat) => (seat.id === id ? { ...seat, linked: true, transport } : seat)),
+    };
+    this._shareSig = '';
+    this._sharePublishLobby();
+    this._renderShareHost();
+  }
+
+  _shareUseRelay(id) {
+    const seat = this._shareLobby?.seats?.find((entry) => entry.id === id);
+    if (!seat || seat.transport === 'relay') {
+      if (seat && !seat.linked) this._shareMarkLinked(id, 'relay');
+      return;
+    }
+    const old = this._shareHands?.get(id);
+    if (old && !old.relay) {
+      old.onClose = null;
+      try { old.destroy(); } catch { /* the data channel is not the match */ }
+      this._shareHands.delete(id);
+      const idx = this.peers.indexOf(old);
+      if (idx >= 0 && !this.netMode) {
+        this.peers.splice(idx, 1);
+        this.guestHeroes.splice(idx, 1);
+        this.guestNames.splice(idx, 1);
+        this.guestCmdQueues.splice(idx, 1);
+        this.peerUserIds.splice(idx, 1);
+      }
+    }
+    const peer = createShareRelayPeer(id);
+    peer._emit = (obj) => this._shareSendTo(id, obj);
+    peer.onMessage = (incoming) => {
+      if (incoming?.t === 'probe' || incoming?.t === 'probeAck') return;
+      const idx = this.peers.indexOf(peer);
+      if (idx >= 0) this._onHostMsg(idx, incoming);
+    };
+    peer.onOpen = () => this._bindSharePeer(peer, id);
+    this._shareHands.set(id, peer);
+    peer.markOpen();
+    this._shareMarkLinked(id, 'relay');
+  }
+
+  _shareSendTo(to, body) {
+    const chunkId = `${Date.now().toString(36)}-${(this._shareChunkSeq = (this._shareChunkSeq || 0) + 1)}`;
+    for (const part of packShareLink(body, chunkId)) this._sharePublish({ t: 'link', to, ...part });
+  }
+
+  _shareAcceptLink(from, body) {
+    if (!body) return;
+    if (this.mpRole === 'host') {
+      const peer = this._shareHands?.get(from);
+      peer?.deliver?.(body);
+      return;
+    }
+    if (this.net?.relay) {
+      this.net.deliver(body);
+      return;
+    }
+    this._shareInbox ??= [];
+    this._shareInbox.push(body);
+    this._ensureGuestRelay();
+  }
+
+  _ensureGuestRelay() {
+    const mine = this._shareLobby?.seats?.find((seat) => seat.id === this._shareSelf);
+    if (this.mpRole !== 'guest' || !mine?.linked || mine.transport !== 'relay') return;
+    if (this.net?.relay) return;
+    if (this.net) {
+      this.net.onClose = null;
+      try { this.net.destroy(); } catch { /* replaced by the relay */ }
+      this.net = null;
+    }
+    const hostId = this._shareLobby.hostId;
+    const net = createShareRelayPeer(hostId);
+    net._emit = (obj) => this._shareSendTo(hostId, obj);
+    net.onMessage = (incoming) => {
+      if (incoming?.t === 'probe' || incoming?.t === 'probeAck') return;
+      this._onGuestMsg(incoming);
+    };
+    net.onOpen = () => {
+      this._shareRejoinArmed = false;
+      this._shareLostAt = 0;
+      try { net.send(this._heroPayload()); } catch { /* the next window still carries it */ }
+    };
+    this.net = net;
+    this._attachNetDiagnostics(net);
+    const queued = this._shareInbox || [];
+    this._shareInbox = [];
+    net.markOpen();
+    for (const body of queued) net.deliver(body);
+  }
+
   _shareOpenIds() {
     const openIds = new Set();
-    for (const [id, peer] of this._shareHands || []) if (peer?.open) openIds.add(id);
+    for (const seat of this._shareLobby?.seats || []) {
+      const peer = this._shareHands?.get(seat.id);
+      const recent = Date.now() - Number(seat.joinedAt || 0) < 8000;
+      if (!seat.host && seat.linked && peer?.open && recent) openIds.add(seat.id);
+    }
     return openIds;
   }
 
@@ -3469,28 +4362,78 @@ class App {
 
   _setShareReady(ready) {
     if (this.mpRole !== 'guest' || !this._shareCode) return;
-    this._sharePublish({ t: 'ready', ready: !!ready });
+    this._shareReadyIntent = { ready: !!ready, setup: this._shareReadySetup() };
+    this._retryShareReady();
+  }
+
+  _shareReadySetup() {
+    const room = this._shareLobby;
+    return JSON.stringify([room?.mode, room?.level, room?.difficulty, room?.seats?.find((seat) => seat.id === this._shareSelf)?.hero]);
+  }
+
+  _retryShareReady() {
+    const intent = this._shareReadyIntent;
+    if (!intent) return;
+    const mine = this._shareLobby?.seats?.find((seat) => seat.id === this._shareSelf);
+    if (intent.setup !== this._shareReadySetup() || mine?.ready === intent.ready) {
+      this._shareReadyIntent = null;
+      return;
+    }
+    this._sharePublish({ t: 'ready', ready: intent.ready });
   }
 
   _renderShareHost() {
     if (this.mpRole !== 'host' || !this._shareLobby || this.netMode) return;
+    const name = this._publicName();
+    const hostSeat = this._shareLobby.seats?.find((seat) => seat.host);
+    if (hostSeat && hostSeat.name !== name) {
+      this._shareLobby = withSeatHero(this._shareLobby, hostSeat.id, hostSeat.hero, name, Date.now());
+      this._shareLobby = { ...this._shareLobby, hostName: name };
+      this._sharePublishLobby();
+    }
+    for (const seat of this._shareLobby.seats || []) {
+      if (seat.host) continue;
+      const label = shareGuestName({ name: seat.name, id: seat.id, hostName: name });
+      if (label === seat.name) continue;
+      this._shareLobby = withSeatHero(this._shareLobby, seat.id, seat.hero, label, Date.now());
+      this._sharePublishLobby();
+    }
     const players = this._shareRoster();
     const gate = shareLaunchReady(this._shareLobby, this._shareOpenIds());
-    const sig = `${JSON.stringify(players)}:${this._shareLobby.mode}:${this._shareLobby.level}:${this._shareLobby.difficulty}:${this._shareLobby.maxPlayers}:${gate.ready}:${String(this._shareRelay)}`;
+    const entering = !!(this._shareBeginNeed && !this._shareBeginFinished);
+    const waitingOn = entering
+      ? [...this._shareBeginNeed].filter((id) => !this._shareBegan?.has(id)).map((id) => this._shareLobby.seats?.find((seat) => seat.id === id)?.name || 'a guest')
+      : [];
+    const sig = `${JSON.stringify(players)}:${this._shareLobby.mode}:${this._shareLobby.level}:${this._shareLobby.difficulty}:${this._shareLobby.maxPlayers}:${gate.ready}:${String(this._shareRelay)}:${this._shareReach || ''}:${this._shareSoloConfirm ? 1 : 0}:${waitingOn.join(',')}`;
     if (sig === this._shareSig && this.ui.root.querySelector('#share-url')) return;
     this._shareSig = sig;
+    this._shareRememberGuests();
     const blocked = players.length > 1 && !gate.ready;
-    const status = gate.blockers.length
+    const soloLeft = this._shareSoloBlocked();
+    const offline = this._shareReach === 'connecting' || this._shareReach === 'reconnecting';
+    const status = entering
+      ? `Waiting for ${waitingOn.join(', ')} to acknowledge the start. The match has not begun.`
+      : offline
+      ? "Can't reach room, reconnecting…"
+      : gate.blockers.length
       ? `Level ${this._shareLobby.level} is locked for ${gate.blockers.map((seat) => seat.name).join(', ')}.`
-      : !gate.ready && players.length > 1
-        ? (gate.connecting ? 'Waiting for every friend to connect.' : 'Waiting for every friend to mark Ready.')
-        : players.length > 1
-          ? `${players.length} commanders in this siege. Start when you are ready.`
-          : 'Link copied. Waiting for friends.';
+      : gate.connectingSeats?.length
+        ? `Waiting for ${gate.connectingSeats.map((seat) => seat.name).join(', ')} to connect.`
+        : gate.notReady?.length
+          ? `Waiting for ${gate.notReady.map((seat) => seat.name).join(', ')} to mark Ready.`
+          : players.length > 1
+            ? `${players.length} commanders in this siege. Start when you are ready.`
+            : 'Invite link ready. Set the map and difficulty, then send it.';
+    const startLabel = entering
+      ? `WAITING FOR ${waitingOn.join(', ').toUpperCase()} TO ENTER`
+      : soloLeft
+      ? (this._shareSoloConfirm ? 'PRESS AGAIN — START ALONE' : 'GUEST LEFT — START ALONE')
+      : shareStartLabel(players, gate, this.ui._startCopyFor(this._shareLobby.mode));
     this.ui.showShareHost({
       url: this._shareUrl,
-      status,
-      launchReady: !blocked,
+      status: soloLeft && !entering ? 'Your friend left this lobby. Press Start again to play alone.' : status,
+      launchReady: entering ? false : (soloLeft ? true : !blocked),
+      startLabel,
       players,
       relay: this._shareRelay,
       level: this._shareLobby.level,
@@ -3498,6 +4441,37 @@ class App {
       difficulty: this._shareLobby.difficulty,
       maxPlayers: this._shareLobby.maxPlayers || 4,
     });
+  }
+
+  _reapShareSeats() {
+    if (!this._shareLobby || this.mpRole !== 'host' || this._shareLobby.started || this.netMode) return;
+    const result = reapStaleSeats(this._shareLobby, Date.now(), {
+      openIds: this._shareOpenIds(),
+      presentIds: this._sharePresentIds || null,
+    });
+    if (!result.dropped.length) return;
+    this._shareLobby = result.lobby;
+    this._cancelShareBegin();
+    for (const seat of result.dropped) this._dropShareHand(seat.id);
+    this._shareSig = '';
+    this._renderShareHost();
+  }
+
+  _dropShareHand(id) {
+    const peer = this._shareHands?.get(id);
+    if (!peer) return;
+    if (this._shareBeginNeed && !this._shareBeginFinished) this._cancelShareBegin();
+    peer.shareDropped = true;
+    this._shareHands.delete(id);
+    const idx = this.peers.indexOf(peer);
+    if (idx >= 0 && !this.netMode) {
+      this.peers.splice(idx, 1);
+      this.guestHeroes.splice(idx, 1);
+      this.guestNames.splice(idx, 1);
+      this.guestCmdQueues.splice(idx, 1);
+      this.peerUserIds.splice(idx, 1);
+    }
+    try { peer.destroy(); } catch { /* already closed */ }
   }
 
   _onShareMessage(message) {
@@ -3508,14 +4482,72 @@ class App {
       this._shareSeen.add(message.id);
     }
     if (message.from && message.from === this._shareSelf && message.t !== 'lobby') return;
+    // A page nonce rejects replayed mailbox traffic without comparing clocks.
+    if (this.mpRole === 'guest' && message.t !== 'lobby'
+      && (message.to !== this._shareSelf || message.session !== this._shareSession)) return;
+    if (this.mpRole === 'host' && message.t === 'join' && message.session) {
+      this._shareGuestSessions ??= new Map();
+      this._shareGuestSessions.set(message.from, message.session);
+    }
+    if (this.mpRole === 'host' && message.t !== 'join' && message.t !== 'lobby'
+      && message.session !== this._shareGuestSessions?.get(message.from)) return;
     if (message.t === 'lobby' && message.lobby && this.mpRole !== 'host') this._onShareLobby(message.lobby);
     else if (message.t === 'join' && this.mpRole === 'host') this._acceptShareGuest(message);
     else if (message.t === 'offer' && this.mpRole === 'guest') this._acceptShareOffer(message);
-    else if (message.t === 'answer' && this.mpRole === 'host') this._acceptShareAnswer(message);
-    else if (message.t === 'ice') this._acceptShareIce(message);
+    else if (message.t === 'answer' && this.mpRole === 'host') {
+      this._shareLobby = touchSeatActivity(this._shareLobby, message.from, Date.now());
+      this._acceptShareAnswer(message);
+    }
+    else if (message.t === 'ice') {
+      if (this.mpRole === 'host') this._shareLobby = touchSeatActivity(this._shareLobby, message.from, Date.now());
+      this._acceptShareIce(message);
+    }
     else if (message.t === 'reject' && message.to === this._shareSelf) this._failShare(message.reason || 'invalid');
+    else if (message.t === 'begin' && this.mpRole !== 'host' && (!message.to || message.to === this._shareSelf)) {
+      void this._acceptShareBegin(message.start);
+    }
+    else if (message.t === 'began' && this.mpRole === 'host' && message.from) {
+      this._shareNoteBegan(message.from, message.attempt);
+    }
+    else if ((message.t === 'catchup' || message.t === 'snap') && this.mpRole === 'host' && message.from && this.game && !this.game.over && this.netMode) {
+      const idx = this.peers.findIndex((peer) => peer.shareId === message.from);
+      if (idx >= 0) this._sendGuestResync(idx);
+    }
+    else if (message.t === 'ping') {
+      if (message.to && message.to !== this._shareSelf) return;
+      this._sharePublish({ t: 'pong', n: message.n, to: message.from });
+      if (this.mpRole === 'host' && message.from) {
+        this._shareSawPing ??= new Set();
+        this._shareSawPing.add(message.from);
+        this._shareConsiderLink(message.from);
+      }
+    }
+    else if (message.t === 'pong') {
+      if (message.to !== this._shareSelf || !message.from) return;
+      this._shareSawPong ??= new Set();
+      this._shareSawPong.add(message.from);
+      if (this.mpRole === 'host') this._shareConsiderLink(message.from);
+    }
+    else if (message.t === 'link' && message.to === this._shareSelf) {
+      this._shareChunks ??= new Map();
+      const body = unpackShareLink(this._shareChunks, message);
+      if (!body) return;
+      this._shareAcceptLink(message.from, body);
+    }
+    else if (message.t === 'here' && this.mpRole === 'host' && message.from) {
+      this._shareLobby = touchSeatActivity(this._shareLobby, message.from, Date.now());
+      const label = this._shareGuestLabel(message.name, message.from);
+      const seat = this._shareLobby?.seats?.find((entry) => entry.id === message.from);
+      if (seat && label && seat.name !== label) {
+        this._shareLobby = withSeatHero(this._shareLobby, message.from, seat.hero, label, Date.now());
+        this._shareSig = '';
+        this._sharePublishLobby();
+        this._renderShareHost();
+      }
+      this._shareKickLink(message);
+    }
     else if (message.t === 'ready' && this.mpRole === 'host') {
-      this._shareLobby = setSeatReady(this._shareLobby, message.from, message.ready, Date.now());
+      this._shareLobby = touchSeatActivity(setSeatReady(this._shareLobby, message.from, message.ready, Date.now()), message.from, Date.now());
       this._shareSig = '';
       this._sharePublishLobby();
       this._renderShareHost();
@@ -3525,26 +4557,44 @@ class App {
 
   _onShareLobby(lobby) {
     if (!lobby || lobby.code !== this._shareCode) return;
+    if (lobby.cancelledStart && lobby.cancelledStart === this._shareStartAttempt) {
+      // A fresh page nonce rejects old begins/acks and rebuilds player slots
+      // from the current roster, even if cancellation arrived mid-load.
+      location.reload();
+      return;
+    }
+    this._shareReceivedAt = Date.now();
     this._shareLobby = lobby;
-    const decision = admitGuest(lobby, { id: this._shareSelf }, Date.now());
+    const decision = admitGuest(lobby, { id: this._shareSelf }, this._shareReceivedAt, {
+      receivedAt: this._shareReceivedAt,
+      hostPresent: !!this._shareHostPresent,
+    });
     if (!decision.ok) {
       if (this.net?.open || this.netMode) return;
       this._failShare(decision.reason);
       return;
     }
     clearTimeout(this._shareDiscover);
+    if (!(lobby.seats || []).some((seat) => seat.id === this._shareSelf
+      && (!this._shareSession || seat.session === this._shareSession))) this._shareAnnounced = false;
     if (!this._shareAnnounced) {
       this._shareAnnounced = true;
+      this._shareJoinedAt = Date.now();
       this.audio?.init();
       this._sharePublish({
-        t: 'join', name: shareName(this._publicName()), hero: this.ui.selectedHero || 'scott', claim: true,
+        t: 'join', name: this._shareDisplayName(), hero: this.ui.selectedHero || 'scott', claim: true,
         protocolVersion: LOBBY_PROTOCOL_VERSION, clientVersion: CLIENT_VERSION,
         unlockedLevel: highestUnlockedLevel(this.profile?.campaign),
+        ready: false,
+        // A fresh page that opens a siege already in progress has no armed
+        // rejoin flag. The host still has to replace the dead data channel.
+        rejoin: !!(lobby.started || this._shareRejoinArmed || (this.netMode && !this.net?.open)),
       });
+      this._shareSendPing(lobby.hostId);
     }
     if (!this._shareGuestShown) {
       this._shareGuestShown = true;
-      this.ui.showSetup({ mode: lobby.mode || 'campaign' });
+      this.ui.showSetup({ mode: lobby.mode || 'campaign', share: true });
     }
     if (!this.netMode) {
       this.ui.selectedLevel = lobby.level || 1;
@@ -3558,34 +4608,66 @@ class App {
     }
     const players = shareRoster(lobby, this._shareSelf);
     const sig = `${JSON.stringify(players)}:${lobby.mode}:${lobby.level}:${lobby.difficulty}:${lobby.maxPlayers}:${this.net?.open ? 'open' : 'wait'}`;
+    this._ensureGuestRelay?.();
+    if (this.netMode && this.game) return;
     if (this._shareGuestShown && sig === this._shareSig) return;
     this._shareSig = sig;
     const mine = lobby.seats.find((seat) => seat.id === this._shareSelf);
     const locked = (lobby.mode || 'campaign') === 'campaign' && (mine?.unlockedLevel || 1) < (lobby.level || 1);
+    if (!this._shareSeatAskedAt) this._shareSeatAskedAt = Date.now();
+    if (mine) this._shareSeatAskedAt = 0;
+    const waitingForSeat = !mine && Date.now() - (this._shareSeatAskedAt || Date.now()) > 8000;
+    const rejoining = !!lobby.started && !this.game;
     this.ui.showShareGuest({
       status: locked
         ? 'This mission is still locked for you. The host can pick an earlier one.'
-        : mine ? 'Seat saved. Pick your hero, then mark Ready.' : 'Asking the host for a seat…',
+        : rejoining ? 'Rejoining the match…'
+        : mine ? `You're in as ${mine.name}. The host starts the match.`
+        : this._shareReach === 'reconnecting' ? "Can't reach room, reconnecting…"
+        : waitingForSeat ? 'No response to the seat request yet. Retrying.'
+        : 'Sending your seat request…',
       players, level: lobby.level, mode: lobby.mode, difficulty: lobby.difficulty,
       maxPlayers: lobby.maxPlayers || 4,
       ready: !!mine?.ready,
+      rejoining,
     });
+    this._ensureGuestRelay?.();
   }
 
   async _acceptShareGuest(message) {
     if (this.mpRole !== 'host' || !this._shareLobby || !shareId(message.from)) return;
-    if (this._shareHands?.has(message.from)) {
-      this._shareLobby = withSeatHero(this._shareLobby, message.from, message.hero, message.name, Date.now());
-      const peer = this._shareHands.get(message.from);
-      const idx = this.peers.indexOf(peer);
-      if (idx >= 0) {
-        this.guestHeroes[idx] = shareHero(message.hero);
-        this.guestNames[idx] = shareName(message.name);
+    const guestName = this._shareGuestLabel(message.name, message.from);
+    if (message.rejoin) {
+      this._shareSeatedAt ??= new Map();
+      this._shareSeatedAt.set(message.from, Date.now());
+      this._shareSawPing?.delete(message.from);
+      this._shareSawPong?.delete(message.from);
+      this._shareWebrtcPong?.delete(message.from);
+      this._shareWebrtcFailed?.delete(message.from);
+      if (this._shareLobby?.seats) {
+        this._shareLobby = {
+          ...this._shareLobby,
+          seats: this._shareLobby.seats.map((seat) => (seat.id === message.from ? { ...seat, linked: false, transport: '' } : seat)),
+        };
       }
-      this._shareSig = '';
-      this._sharePublishLobby();
-      this._renderShareHost();
-      return;
+    }
+    if (this._shareHands?.has(message.from)) {
+      const peer = this._shareHands.get(message.from);
+      this._shareLobby = touchSeatActivity(withSeatHero(this._shareLobby, message.from, message.hero, guestName, Date.now()), message.from, Date.now());
+      // A live hero change keeps the open channel. A rejoin replaces it even
+      // when the old channel has not reported closed yet.
+      if (peer?.open && !message.rejoin) {
+        const idx = this.peers.indexOf(peer);
+        if (idx >= 0) {
+          this.guestHeroes[idx] = shareHero(message.hero);
+          this.guestNames[idx] = guestName;
+        }
+        this._shareSig = '';
+        this._sharePublishLobby();
+        this._renderShareHost();
+        return;
+      }
+      this._dropShareHand(message.from);
     }
     const decision = admitGuest(this._shareLobby, {
       id: message.from, claim: true,
@@ -3597,52 +4679,107 @@ class App {
     }
     if (!decision.rejoining) {
       this._shareLobby = seatGuest(this._shareLobby, {
-        id: message.from, name: message.name, hero: message.hero, claim: true,
+        id: message.from, name: guestName, hero: message.hero, ready: !!message.ready, claim: true,
         protocolVersion: message.protocolVersion, clientVersion: message.clientVersion,
         unlockedLevel: message.unlockedLevel,
       }, Date.now()).lobby;
     } else {
-      this._shareLobby = withSeatHero(this._shareLobby, message.from, message.hero, message.name, Date.now());
+      this._shareLobby = withSeatHero(this._shareLobby, message.from, message.hero, guestName, Date.now());
     }
+    if (message.ready) this._shareLobby = setSeatReady(this._shareLobby, message.from, true, Date.now());
+    this._shareLobby = { ...this._shareLobby, seats: this._shareLobby.seats.map(
+      (seat) => seat.id === message.from ? { ...seat, session: message.session || seat.session } : seat) };
+    this._sharePublishLobby();
+    this._shareSeatedAt ??= new Map();
+    if (!this._shareSeatedAt.has(message.from)) this._shareSeatedAt.set(message.from, Date.now());
+    this._shareSendPing(message.from);
     this._sharePendingJoins ||= new Set();
     if (this._sharePendingJoins.has(message.from)) return;
     this._sharePendingJoins.add(message.from);
     const generation = this._shareGeneration;
     const ice = this.lobby?.iceServers?.length ? this.lobby.iceServers : await (this._shareIcePromise || loadShareIceServers());
     this._sharePendingJoins.delete(message.from);
-    if (generation !== this._shareGeneration || !this._shareLobby || this._shareLobby.started || !this._shareLobby.seats.some(s => s.id === message.from)) return;
+    const liveMatch = !!(this._shareLobby?.started && this.netMode && this.game && !this.game.over);
+    if (generation !== this._shareGeneration || !this._shareLobby || !this._shareLobby.seats.some(s => s.id === message.from)) return;
+    if (this._shareLobby.started && !liveMatch) return;
+    if (this._shareLobby.seats.find((seat) => seat.id === message.from)?.transport === 'relay') return;
     const peer = new NetSession(ice);
     peer.shareId = message.from;
     this._shareHands.set(message.from, peer);
     this._attachNetDiagnostics(peer);
-    peer.onOpen = () => this._bindSharePeer(peer, message.from);
+    peer.onOpen = () => {
+      this._bindSharePeer(peer, message.from);
+      try { peer.send({ t: 'probe', n: 1 }); } catch { /* channel closed */ }
+    };
     peer.onMessage = (incoming) => {
+      if (incoming?.t === 'probe') { try { peer.send({ t: 'probeAck', n: incoming.n }); } catch { /* ignore */ } return; }
+      if (incoming?.t === 'probeAck') {
+        this._shareWebrtcPong ??= new Set();
+        this._shareWebrtcPong.add(message.from);
+        this._shareConsiderLink(message.from);
+        return;
+      }
       const idx = this.peers.indexOf(peer);
       if (idx >= 0) this._onHostMsg(idx, incoming);
     };
-    peer.onClose = () => this._dropShareGuest(message.from);
+    peer.onClose = () => {
+      if (this._shareHands?.get(message.from) !== peer || peer.relay) return;
+      this._shareWebrtcFailed ??= new Set();
+      this._shareWebrtcFailed.add(message.from);
+      this._shareHands.delete(message.from);
+      this._shareLobby = { ...this._shareLobby, seats: this._shareLobby.seats.map(
+        (seat) => seat.id === message.from ? { ...seat, linked: false, transport: '' } : seat) };
+      this._shareConsiderLink(message.from);
+    };
     peer.onIce = (cand) => this._sharePublish({ t: 'ice', to: message.from, cand });
     try {
       const sdp = await peer.hostTrickle();
-      if (this._shareLobby?.started || !this._shareHands?.has(message.from)) return;
+      if (!this._shareHands?.has(message.from)) return;
+      if (this._shareLobby?.started && !(this.netMode && this.game && !this.game.over)) return;
       this._sharePublish({ t: 'offer', to: message.from, sdp });
+      this._shareOfferAt ??= new Map();
+      this._shareOfferAt.set(message.from, Date.now());
       this._shareSig = '';
       this._sharePublishLobby();
       this._renderShareHost();
     } catch {
-      this._shareHands.delete(message.from);
-      this._shareLobby = releaseGuest(this._shareLobby, message.from, Date.now());
-      this._sharePublish({ t: 'reject', to: message.from, reason: 'invalid' });
+      this._shareWebrtcFailed ??= new Set();
+      this._shareWebrtcFailed.add(message.from);
+      if (this._shareHands?.get(message.from) === peer) this._shareHands.delete(message.from);
+      peer.onClose = null;
       try { peer.destroy(); } catch { /* ignore */ }
+      this._shareConsiderLink(message.from);
     }
   }
 
   _bindSharePeer(peer, id) {
-    if (this._shareLobby?.started || this.netMode || this.peers.includes(peer)) {
-      if (!this.peers.includes(peer)) {
+    if (this.peers.includes(peer)) return;
+    if (this._shareBeginNeed && !this._shareBeginFinished) this._cancelShareBegin();
+    if (this._shareLobby?.started || this.netMode) {
+      if (!this.game || this.game.over) {
         this._shareHands?.delete(id);
         try { peer.destroy(); } catch { /* ignore */ }
+        return;
       }
+      let idx = this.peers.findIndex((entry) => entry.shareId === id);
+      if (idx >= 0) {
+        const old = this.peers[idx];
+        if (old && old !== peer) { try { old.destroy(); } catch { /* already dead */ } }
+        this.peers[idx] = peer;
+        this.guestCmdQueues[idx] = [];
+      } else {
+        const seat = this._shareLobby.seats.find((entry) => entry.id === id);
+        this.peers.push(peer);
+        this.guestHeroes.push(shareHero(seat?.hero));
+        this.guestNames.push(seat?.name || 'Commander');
+        this.guestCmdQueues.push([]);
+        this.peerUserIds.push(null);
+        idx = this.peers.length - 1;
+      }
+      peer.send({
+        t: 'resync', snap: this.game.snapshot(), you: idx + 1, frame: this.simFrame, match: this._sharedMatchFields(),
+      });
+      this.ui.showBanner(`${this.guestNames[idx] || 'A friend'} reconnected.`, '', 2500);
       return;
     }
     const previous = this.peers.findIndex((entry) => entry.shareId === id && entry !== peer);
@@ -3666,8 +4803,12 @@ class App {
   }
 
   async _acceptShareOffer(message) {
-    if (message.to !== this._shareSelf || this.net?.open || this._shareOffered === message.id) return;
-    if (!this._shareLobby || message.from !== this._shareLobby.hostId || this._shareLobby.started) return;
+    if (message.to !== this._shareSelf || this._shareOffered === message.id) return;
+    if (message.session !== this._shareSession) return;
+    if (!this._shareLobby || message.from !== this._shareLobby.hostId) return;
+    const rejoining = !!(this._shareLobby.started || this.netMode);
+    if (rejoining && !this._shareLobby.seats?.some((seat) => seat.id === this._shareSelf)) return;
+    if (this.net?.open) return;
     const generation = this._shareGeneration;
     this._shareOffered = message.id;
     if (this.net) {
@@ -3678,16 +4819,22 @@ class App {
     const net = new NetSession(ice);
     this.net = net;
     this._attachNetDiagnostics(net);
-    net.onOpen = () => net.send(this._heroPayload());
-    net.onMessage = (incoming) => this._onGuestMsg(incoming);
+    net.onOpen = () => {
+      this._shareRejoinArmed = false;
+      this._shareLostAt = 0;
+      this._shareHandshakeUntil = 0;
+      net.send(this._heroPayload());
+      try { net.send({ t: 'probe', n: 1 }); } catch { /* channel closed */ }
+    };
+    net.onMessage = (incoming) => {
+      if (incoming?.t === 'probe') { try { net.send({ t: 'probeAck', n: incoming.n }); } catch { /* ignore */ } return; }
+      if (incoming?.t === 'probeAck') return;
+      this._onGuestMsg(incoming);
+    };
     net.onClose = () => {
       if (this.net !== net) return;
-      if (this.netMode && this.game && !this.game.over) {
-        this.pause();
-        this.ui.showBanner('⚠️ Connection to the host was lost.', 'bad', 8000);
-        return;
-      }
-      if (!this._shareFailed && !this.netMode) this._failShare('host_left');
+      if (this._shareLobby?.seats?.find((seat) => seat.id === this._shareSelf)?.transport === 'relay') return;
+      this._onShareLinkLost();
     };
     net.onIce = (cand) => this._sharePublish({ t: 'ice', to: message.from, cand });
     try {
@@ -3695,7 +4842,12 @@ class App {
       if (this.net !== net) return;
       this._sharePublish({ t: 'answer', to: message.from, sdp });
     } catch {
-      if (this.net === net) this._failShare('invalid');
+      this._shareHandshakeUntil = 0;
+      if (this.net === net) {
+        this.net = null;
+        net.onClose = null;
+        try { net.destroy(); } catch { /* webrtc is unavailable; the realtime relay still carries the match */ }
+      }
     }
   }
 
@@ -3738,6 +4890,7 @@ class App {
       try { peer.destroy(); } catch { /* already closed */ }
     }
     this._shareLobby = releaseGuest(this._shareLobby, id, Date.now());
+    this._cancelShareBegin();
     this._shareSig = '';
     this._sharePublishLobby();
     this._renderShareHost();
@@ -3759,29 +4912,80 @@ class App {
     } else if (this.mpRole === 'guest' && this._shareCode) {
       this._sharePublish({ t: 'leave' });
     }
+    const hosted = this.mpRole === 'host';
+    try { sessionStorage.removeItem('zillions.share.host'); } catch { /* private mode */ }
+    try { if (hosted) history.replaceState(null, '', location.pathname); } catch { /* ignore */ }
     this._teardownShare();
+    if (hosted && this._tab?.ownsLease()) {
+      this._tab.release();
+      this._tab.touch();
+    }
     this.ui._shareLive = false;
+    this.ui.root?.querySelector?.('#screen-setup')?.classList.remove('sharemode');
     if (!this.netMode) this.mpRole = null;
     if (this.auth?.isSignedIn() || chapterFounder(this.profile) || this.profile.quickSetupDone) this.ui._showScreen('main');
     else this.ui._showScreen('account');
   }
 
-  _abandonShareLink() {
-    if (!this._shareLobby || !this._shareCode) return;
-    try {
-      if (this.mpRole === 'host') {
-        this._shareLobby = closeLobby(this._shareLobby, Date.now());
-        this._sharePublishLobby();
-      } else this._sharePublish({ t: 'leave' });
-    } catch { /* the page is going away */ }
+  _onShareLinkLost() {
+    this._shareRejoinArmed = true;
+    if (this.netMode && this.game && !this.game.over && !this._shareLostAt) this._shareLostAt = Date.now();
+    this._shareHandshakeUntil = 0;
+    this._shareRejoinTick();
+  }
+
+  // Heartbeat calls this until the data channel is open again or grace ends.
+  // One join is not enough: the host may still see the old channel as open,
+  // and a dropped signaling message must not end the grace period.
+  _shareRejoinTick() {
+    const inMatch = !!(this.netMode && this.game && !this.game.over);
+    if (inMatch && !this._shareLostAt) this._shareLostAt = Date.now();
+    const step = shareRejoinStep({
+      open: !!this.net?.open,
+      inMatch,
+      lostAt: this._shareLostAt || 0,
+      now: Date.now(),
+      hostAlive: !!(this._shareLobby && hostStillHere(this._shareLobby, Date.now(), this._shareLiveness())),
+      armed: !!this._shareRejoinArmed || inMatch,
+    });
+    if (step === 'stop') {
+      this._shareRejoinArmed = false;
+      this._shareLostAt = 0;
+      return;
+    }
+    if (step === 'giveUp') {
+      this._shareRejoinArmed = false;
+      this.pause();
+      this.ui.setWaiting(false);
+      this.ui.showBanner('Could not rejoin the host. Open the same invite from this tab while the seat is held.', 'bad', 8000);
+      return;
+    }
+    if (step === 'hostLeft') {
+      this._shareRejoinArmed = false;
+      if (!this._shareFailed && !this.netMode) this._failShare('host_left');
+      return;
+    }
+    if (step !== 'retry') return;
+    if (inMatch) this.ui.setWaiting(true, 'Reconnecting to the host…');
+    this._shareRetryJoin();
+  }
+
+  _shareRetryJoin() {
+    const now = Date.now();
+    if (this._shareHandshakeUntil && now < this._shareHandshakeUntil) return;
+    this._shareHandshakeUntil = now + 8000;
+    this._shareAnnounced = false;
+    this._shareOffered = null;
+    if (this._shareLobby) this._onShareLobby(this._shareLobby);
   }
 
   _teardownShare() {
     this._shareGeneration = (this._shareGeneration || 0) + 1;
+    this._shareBeginLoading = false;
+    this._shareBeginAcked = false;
     this._sharePendingJoins?.clear();
-    clearInterval(this._shareBeat);
+    this._stopShareHeartbeat();
     clearTimeout(this._shareDiscover);
-    this._shareBeat = null;
     this._shareDiscover = null;
     for (const unsub of this._shareUnsubs || []) {
       try { unsub(); } catch { /* ignore */ }
@@ -3841,12 +5045,7 @@ class App {
       }
     }
     else if (m.t === 'start') {
-      this.ui.setWaiting(true, '⏳ Loading the shared battlefield…');
-      const match = this._sharedMatch(m.match);
-      if (m.snap) await this.startGame(m.snap.diff, null, { myPlayer: m.you, role: 'guest', match }, m.snap);
-      else await this.startGame(m.d, null, { heroes: m.heroes, myPlayer: m.you, role: 'guest', level: m.level, mode: m.mode, culture: m.culture, match });
-      this.net.send({ t: 'startReady' });
-      this.ui.setWaiting(true, '⏳ Loaded — waiting for host to begin…');
+      await this._acceptShareBegin(m);
     }
     else if (m.t === 'spectateStart') {
       await this.startGame(m.snap.diff, null, { myPlayer: 0, role: 'spectator' }, m.snap);
@@ -3858,9 +5057,15 @@ class App {
     else if (m.t === 'resync') {
       // Mid-game rejoin: the host froze one sim tick into a snapshot; rebuild
       // from it, then pick up lockstep at the host's frame counter using the
-      // windows banked while the sim was rebuilding.
+      // windows banked while the sim was rebuilding. A second snapshot while
+      // that rebuild is in flight would restart it and drop the banked windows.
+      // A rebuild that never finishes used to leave this flag set, which then
+      // refused every later snapshot and froze the guest on the same window.
+      if (this._resyncing && (this._preparingBattlefield || performance.now() - (this._resyncStarted || 0) < 8000)) return;
       this._resyncing = true;
+      this._resyncStarted = performance.now();
       this._resyncBuffer = new Map();
+      for (const [pw, pc] of m.recent || []) if (pw != null && pc) this._resyncBuffer.set(pw, pc);
       this.startGame(m.snap.diff, null, { myPlayer: m.you, role: 'guest', match: this._sharedMatch(m.match) }, m.snap)
         .then(() => {
           const buf = this._resyncBuffer || new Map();
@@ -3869,10 +5074,15 @@ class App {
           this.simFrame = m.frame;
           this.inbox = buf;
           this.netPrimed = false;
+          this.desynced = false;
+          this._desyncAttempts = [];
           this._reconnectTries = 0;
+          this._reconnectSince = 0;
+          this._shareLostAt = 0;
           clearTimeout(this._reconnectT);
           this.ui.setWaiting(false);
-          this.ui.showBanner('🔌 Reconnected — back in the war.', '', 3500);
+          if (m.awaitStart && this.net?.open) this.net.send({ t: 'startReady' });
+          this.ui.showBanner(m.reason === 'desync' ? 'Battlefield restored from the host.' : '🔌 Reconnected — back in the war.', '', 3500);
         })
         .catch(() => {})
         .finally(() => { this._resyncing = false; this._resyncBuffer = null; });
@@ -3913,12 +5123,69 @@ class App {
   }
 
   _requestMissingWindow(w) {
-    if (!this.net || !['guest', 'spectator'].includes(this.mpRole)) return;
+    if (this._resyncing || !this.net || !['guest', 'spectator'].includes(this.mpRole)) return;
     const now = performance.now();
     if (this._missingWindow === w && now - this._missingRequestAt < 180) return;
     this._missingWindow = w;
     this._missingRequestAt = now;
     this.net.send({ t: 'needWindow', w });
+  }
+
+  // Host snapshot, same message a reload receives when its relay peer opens.
+  _sendGuestResync(idx) {
+    const peer = this.peers[idx];
+    if (!peer || !this.game || this.game.over || !this.netMode) return;
+    const now = Date.now();
+    if (peer._resyncAt && now - peer._resyncAt < 1000) return;
+    peer._resyncAt = now;
+    const recent = [...this._windowHistory.entries()].slice(-32);
+    peer.send({
+      t: 'resync', snap: this.game.snapshot(), you: idx + 1, frame: this.simFrame,
+      match: this._sharedMatchFields(), recent,
+    });
+  }
+
+  _askForSnapshot(force) {
+    if (this.mpRole !== 'guest' || !this._shareCode) return;
+    if (this._resyncing) {
+      if (performance.now() - (this._resyncStarted || 0) < 8000) return;
+      this._resyncing = false;
+      this._resyncBuffer = null;
+    }
+    const now = Date.now();
+    if (this._snapAskAt && now - this._snapAskAt < (force ? 800 : 1000)) return;
+    this._snapAskAt = now;
+    this._sharePublish({ t: 'snap' });
+    try { this.net?.send?.({ t: 'snap' }); } catch { /* the share publish is enough */ }
+  }
+
+  _trackStall(stalled, windowId) {
+    if (this.mpRole !== 'guest') return;
+    if (!stalled || windowId < 0) {
+      this._stallSince = 0;
+      this._stallWindow = -1;
+      this._stallRetried = false;
+      return;
+    }
+    const now = performance.now();
+    if (this._stallWindow !== windowId || !this._stallSince) {
+      this._stallWindow = windowId;
+      this._stallSince = now;
+      this._stallRetried = false;
+      this._missingRequestAt = 0;
+      this._requestMissingWindow(windowId);
+      return;
+    }
+    const action = stallRecovery(now - this._stallSince, this._stallRetried);
+    if (action === 'retry-snapshot') {
+      this._stallRetried = true;
+      this._missingRequestAt = 0;
+      this._requestMissingWindow(windowId);
+      this._askForSnapshot(false);
+      return;
+    }
+    if (action === 'snapshot') this._askForSnapshot(false);
+    else if (action === 'resync') this._askForSnapshot(true);
   }
 
   // Host-sequenced lockstep: the host merges every player's commands into
@@ -3927,6 +5194,7 @@ class App {
   // pump (a worker timer) off one shared wall clock, so the host keeps
   // emitting windows even when rendering hitches or the tab is hidden.
   _advanceNetSim() {
+    if (this._preparingBattlefield) return;
     if (!this.netMode || !this.game || this.paused || this.game.over) return;
     if (this.mpRole === 'host' && this.startBarrier) {
       this._netClockLast = performance.now();
@@ -3943,12 +5211,21 @@ class App {
     if (this.mpRole === 'guest' || this.mpRole === 'spectator') {
       const banked = this._windowsBuffered();
       if (banked < this.netBufferTarget) dt *= NET_PACE_SLOW;
-      else if (banked >= this.netBufferTarget + 2) dt *= NET_PACE_FAST;
+      else if (banked >= this.netBufferTarget + 2) {
+        // A snapshot rebuild can bank seconds of commands. A fixed +6%
+        // would take minutes to repay that loading delay. Drain a large
+        // consecutive backlog at up to 2x, easing back to normal jitter
+        // pacing near the target. Still execute every fixed tick/command;
+        // the per-pump step cap and missing-window barrier stay in force.
+        const excessSeconds = (banked - this.netBufferTarget - 2) * NET_STEP * SIM_DT;
+        dt *= Math.min(2, Math.max(NET_PACE_FAST, 1 + excessSeconds));
+      }
     }
 
     this.acc += dt;
     let steps = 0;
     let stalled = false;
+    let missingWindow = -1;
     while (this.acc >= SIM_DT && steps < 10) {
       if (this.simFrame % NET_STEP === 0) {
         const w = this.simFrame / NET_STEP;
@@ -3972,6 +5249,7 @@ class App {
             // A real gap. Re-arm the buffer so we come back with margin
             // instead of running window-to-window and stuttering forever.
             stalled = true;
+            missingWindow = w;
             this.netPrimed = false;
             this._requestMissingWindow(w);
             break;
@@ -3990,6 +5268,9 @@ class App {
         for (const c of bundle) this.game.exec(c);
         if (w > 0 && w % 30 === 0) {
           const hsh = this._stateHash();
+          this._hashLog ??= [];
+          this._hashLog.push([this.simFrame, hsh]);
+          if (this._hashLog.length > 40) this._hashLog.shift();
           if (this.mpRole === 'host') this.hashes.local.set(w, hsh);
           else this.net.send({ t: 'h', w, h: hsh });
         }
@@ -4001,10 +5282,15 @@ class App {
     }
     if (steps === 10 || stalled) this.acc = Math.min(this.acc, SIM_DT * 3);
     this.netStallT = stalled ? this.netStallT + dt : 0;
-    const visibleStall = stalled && this.netStallT > 0.25;
-    this.ui.setWaiting(visibleStall, this.netStallT > 1.2
-      ? `⏳ Network catch-up — waiting for window ${Math.ceil(this.simFrame / NET_STEP)}…`
-      : '⏳ Syncing co-op…');
+    this._trackStall?.(stalled, missingWindow);
+    const stallAge = this._stallSince ? performance.now() - this._stallSince : 0;
+    const visibleStall = stalled && (this.netStallT > 0.25 || stallAge > 250);
+    const stallText = stallAge >= 10000
+      ? '⏳ Resyncing…'
+      : this.netStallT > 1.2
+        ? `⏳ Network catch-up — waiting for window ${Math.ceil(this.simFrame / NET_STEP)}…`
+        : '⏳ Syncing co-op…';
+    this.ui.setWaiting(visibleStall, stallText);
     this._refreshDiagnosticsUI(visibleStall);
   }
 
@@ -4043,10 +5329,47 @@ class App {
 
   // ---------------- online lobby ----------------
 
+  async _openSocial() {
+    const generation = this._socialGeneration = (this._socialGeneration || 0) + 1;
+    clearInterval(this._socialTimer);
+    this.keys?.clear(); this.buttonPay = false;
+    for (const id of ['l-friendcode','l-friendadd','m-party']) this.ui.root.querySelector('#'+id).disabled = !this.authStatus?.signedIn;
+    if (!this.authStatus?.signedIn) { this.ui.lobbyFriends([]); this.ui.socialParty(null); this.ui.socialStatus('Sign in through Account to add friends and join parties.'); return; }
+    const refresh = async () => {
+      if (this._socialRefreshing || !this.ui.root.querySelector('#social-panel')?.open) return;
+      this._socialRefreshing = true;
+      try {
+        const lobby = await this._openLobby();
+        if (!lobby?.connected) throw new Error('Friends unavailable. Check your connection and Refresh.');
+        await lobby.loadFriends();
+        const party = await new FriendParty(lobby.sb).refresh();
+        if (!this.authStatus?.signedIn) return;
+        this.ui.socialParty(party);
+        this.ui.socialStatus('Friends stay with your account across characters and games.');
+      } catch (error) { this.ui.socialStatus(error.message || 'Could not load friends. Refresh to retry.'); }
+      finally { this._socialRefreshing = false; }
+    };
+    this.ui.socialStatus('Loading friends and party…');
+    await refresh();
+    if (generation === this._socialGeneration && this.ui.root.querySelector('#social-panel')?.open) this._socialTimer = setInterval(refresh, 15000);
+  }
+
+  async _inviteToParty(userId) {
+    try {
+      if (!this.authStatus?.signedIn) throw new Error('Sign in to invite friends.');
+      const lobby = await this._openLobby();
+      if (!lobby?.connected) throw new Error('Friends unavailable. Refresh to reconnect.');
+      const client = new FriendParty(lobby.sb);
+      const party = await client.refresh() || await client.act('create');
+      await lobby.sendSocialInvite(userId, { fromId:lobby.me.id, fromName:lobby.me.name, partyCode:party.code });
+      this.ui.socialParty(party); this.ui.socialStatus('Party invite sent.');
+    } catch (error) { this.ui.socialStatus(error.message || 'Could not invite your friend.'); }
+  }
+
   async _openFriendParty() {
     try {
       if (!this.authStatus?.signedIn) throw new Error('Sign in to play with friends.');
-      if (!this.profile.mmoCharacters?.length) throw new Error('Create your chapter founder first.');
+
       const lobby=await this._openLobby();
       if (!lobby?.connected) throw new Error('The lobby is unavailable. Retry when your connection recovers.');
       const client=new FriendParty(lobby.sb);
@@ -4074,8 +5397,15 @@ class App {
   }
 
   async _openLobby() {
+    if (this._lobbyOpening) return this._lobbyOpening;
+    this._lobbyOpening = this._connectLobby().finally(() => { this._lobbyOpening = null; });
+    return this._lobbyOpening;
+  }
+
+  async _connectLobby() {
+    if (this.lobby && !this.lobby.connected) { this.lobby.disconnect?.(); this.lobby = null; }
     if (this.lobby) {
-      if (this.lobby.connected) this.lobby.refreshGames();
+      if (this.lobby.connected) this.lobby.refreshGames().catch(() => {});
       return this.lobby;
     }
     this.lobby = new OnlineLobby({
@@ -4091,17 +5421,25 @@ class App {
         if (this.ui._lastScreen === 'custom') this._renderCustomBrowser();
       },
       onOnline: (map) => { this.ui.lobbyOnline(map); this.ui.hubOnline(map ? map.size || Object.keys(map).length : 0); },
-      onFriends: (friends) => this.ui.lobbyFriends(friends),
+      onFriends: (friends) => { if (this.authStatus?.signedIn) this.ui.lobbyFriends(friends); },
       onInvite: (inv) => this.ui.showInviteToast(inv, () => this.acceptInvite(inv)),
       onRoom: (game) => this._onRoomUpdate(game),
       onKnock: (sig) => this._onKnock(sig),
       onSignal: (sig) => this._onSignal(sig),
       onRoomClosed: (reason) => this._handleRoomClosed(reason),
     });
+    this.lobby.ownsRoom = () => {
+      const lease = this._tabSession().lease();
+      return !!(lease && lease.kind === 'room' && this._tabSession().ownsLease());
+    };
+    this.lobby.onHeartbeat = () => this._tabSession().refreshLease();
+    this.lobby.connectedSeatIds = () => (this.peerUserIds || []).filter((id, index) => id && this.peers[index]?.open);
     this.ui.fillLore(LORE, TIPS);
     this.ui.lobbyStatus('Connecting…');
     try {
-      const me = await this.lobby.connect(this.profile.name || 'Commander', this.auth?.client || null);
+      const connecting = this.lobby;
+      const me = await connecting.connect(this.profile.name || 'Commander', this.auth?.client || null);
+      if (this.lobby !== connecting || !this.authStatus?.signedIn) { connecting.disconnect(); return null; }
       this.ui.lobbySetMe(me);
       this.ui.lobbyChatFill(await this.lobby.loadChat());
       this.ui.lobbyFriends(await this.lobby.loadFriends());
@@ -4115,6 +5453,7 @@ class App {
 
   _onRoomUpdate(game) {
     if (!game) return;
+    this.ui._customBattle = isCustomGame(game);
     const isHost = this.mpRole === 'host';
     const isSpectator = this.mpRole === 'spectator';
     const readiness = roomLaunchReadiness(game, this.peers.length + 1);
@@ -4145,18 +5484,14 @@ class App {
         : 'You are in the room. Pick your hero and wait for the host to press START.',
     });
     this.ui.setStartButton(isHost ? {
-      text: !compatible
-        ? `🔒  LEVEL ${eligibility.level} LOCKED FOR ${eligibility.blockers.length} PLAYER${eligibility.blockers.length === 1 ? '' : 'S'}`
-        : ready
-        ? `▶  START ROOM — LAUNCH ${expectedPlayers} PLAYER${expectedPlayers === 1 ? '' : 'S'}`
-        : pending
-        ? `⏳  WAITING FOR ${connectionNames || `${pending} PLAYER${pending === 1 ? '' : 'S'}`}`
-        : `⏳  WAITING FOR ${waitingToReady} READY`,
+      text: roomStartLabel({
+        compatible, ready, pending, waiting, connectionNames, expectedPlayers, blockers: eligibility.blockers,
+      }),
       disabled: !ready || !compatible,
       title: !compatible
         ? 'Choose a level every player has unlocked before starting.'
         : ready ? 'The host launches the match for everyone connected.' : pending
-        ? 'Start unlocks when every player in the room has a direct game connection.'
+        ? 'Start unlocks when every player in the room has a working game connection.'
         : 'Start unlocks when every guest marks Ready.',
     } : isSpectator ? {
       text: '⏳  LOADING LIVE BATTLE',
@@ -4257,6 +5592,17 @@ class App {
 
   _armLobbyConnectionWatchdog() {
     clearTimeout(this._lobbyConnectionWatchdog);
+    clearInterval(this._roomDialRetry);
+    const roomId = this.lobby?.game?.id;
+    this._roomDialRetry = setInterval(() => {
+      if (!roomId || this.lobby?.game?.id !== roomId || this.mpRole !== 'guest' || this.netMode || this.net?.open) {
+        clearInterval(this._roomDialRetry); this._roomDialRetry = null; return;
+      }
+      // A broadcast ACK proves server receipt, not host receipt. Retry the
+      // invitation until the private connection itself proves both directions.
+      this.lobby.signal({ t: 'knock', name: this._publicName() }).catch(() => {});
+    }, 2000);
+
     this._lobbyConnectionWatchdog = setTimeout(() => {
       if (this.mpRole === 'guest' && !this.netMode && !this.net?.open && this.lobby?.game) {
         this.ui.onlineStatus('⚠️ Host connection stalled. Use RECONNECT TO HOST.');
@@ -4294,6 +5640,7 @@ class App {
     this.ui.onlineStatus('Leaving room…');
     try {
       await this.lobby.leaveRoom();
+      this._releaseRoomLease();
       for (const peer of this.peers) { try { peer.destroy(); } catch { /* closed */ } }
       if (this.net) { try { this.net.destroy(); } catch { /* closed */ } }
       this.peers = [];
@@ -4383,10 +5730,12 @@ class App {
   }
 
   async _addFriend(handle) {
-    if (!this.lobby) return;
+    if (!this.lobby?.connected) { this.ui.socialStatus('Friends unavailable. Refresh to reconnect.'); return; }
     try {
       this.ui.lobbyFriends(await this.lobby.addFriend(handle));
+      this.ui.socialStatus('Friend request sent.');
     } catch (e) {
+      this.ui.socialStatus('Friend request failed: ' + e.message);
       this.ui.showBanner('❌ Friend request failed: ' + e.message, 'bad', 4000);
     }
   }
@@ -4396,6 +5745,7 @@ class App {
     try {
       this.ui.lobbyFriends(await this.lobby.acceptFriend(id));
     } catch (e) {
+      this.ui.socialStatus('Could not accept friend: ' + e.message);
       this.ui.showBanner('❌ Could not accept friend: ' + e.message, 'bad', 4000);
     }
   }
@@ -4405,6 +5755,7 @@ class App {
     try {
       this.ui.lobbyFriends(await this.lobby.removeFriend(id));
     } catch (e) {
+      this.ui.socialStatus('Could not update friend: ' + e.message);
       this.ui.showBanner('❌ Could not update friend: ' + e.message, 'bad', 4000);
     }
   }
@@ -4413,8 +5764,10 @@ class App {
     if (!this.lobby) return;
     try {
       await this.lobby.inviteFriend(userId);
+      this.ui.socialStatus('Lobby invite sent.');
       this.ui.showBanner('⚔️ Invite sent.', '', 2200);
     } catch (e) {
+      this.ui.socialStatus('Lobby invite failed: ' + e.message);
       this.ui.showBanner('❌ Invite failed: ' + e.message, 'bad', 4000);
     }
   }
@@ -4435,9 +5788,10 @@ class App {
 
   playArcadeMap(map) {
     if (!map) return;
+    this.ui._customBattle = true;
     this.ui.selectedMode = map.mode || 'campaign';
     this.ui.selectedLevel = Number(map.level) || 1;
-    this.ui.showSetup({ mode: this.ui.selectedMode });
+    this.ui.showSetup({ mode: this.ui.selectedMode, custom:true, level:Number(map.level)||1 });
     this.ui.setRoomSettings({
       level: this.ui.selectedLevel,
       difficulty: 'normal',
@@ -4446,7 +5800,7 @@ class App {
     });
   }
 
-  async createCustomGame({ name, mapId, mode, mapName, difficulty, maxPlayers } = {}) {
+  async createCustomGame({ name, mapId, mode, mapName, difficulty, maxPlayers, visibility = 'public' } = {}) {
     const lobby = await this._openLobby();
     if (!lobby?.connected) {
       this.ui.showBanner('📡 The lobby is unreachable — Custom Games needs the server.', 'bad', 4500);
@@ -4456,9 +5810,10 @@ class App {
       this.ui.showBanner('Leave your current room before hosting another.', 'bad', 4000);
       return;
     }
+    if (!this._claimRoomLease()) return;
     this.audio.init(); this.mpRole = 'host'; this.onlineMode = true; this.onlinePending = new Map();
     try {
-      const game = await lobby.createGame({ visibility: 'public', level: mapId || 1, mode: mode || 'campaign', difficulty: difficulty || 'normal', unlockedLevel: highestUnlockedLevel(this.profile.campaign), name, maxPlayers, kind: 'custom', mapName });
+      const game = await lobby.createGame({ visibility: visibility === 'private' ? 'private' : 'public', level: mapId || 1, mode: mode || 'campaign', difficulty: difficulty || 'normal', unlockedLevel: highestUnlockedLevel(this.profile.campaign), name, maxPlayers, kind: 'custom', mapName });
       await lobby.updateRoomPlayer({ hero: this.ui.selectedHero }).catch(() => {});
       const room = lobby.game || game;
       this.ui.showSetup({ online: room, mode: room.mode });
@@ -4466,13 +5821,29 @@ class App {
       this.ui.roomChatFill(await lobby.loadRoomChat(room.id, 'room'));
     } catch (error) {
       this.ui.showBanner(`❌ Could not create the game: ${error.message}`, 'bad', 5000);
+      this._releaseRoomLease();
       this.mpRole = null; this.onlineMode = false;
     }
+  }
+
+  _claimRoomLease() {
+    const claim = this._tabSession().claimLease({ kind: 'room' });
+    if (claim.ok) return true;
+    this.ui.showBanner('This browser already has a lobby open in another tab. Use that tab, or close it before hosting here.', 'bad', 5500);
+    return false;
+  }
+
+  _releaseRoomLease() {
+    const lease = this._tab?.lease();
+    if (lease?.kind !== 'room' || !this._tab.ownsLease()) return;
+    this._tab.release();
+    this._tab.touch();
   }
 
   async createOnlineGame(visibility) {
     const lobby = await this._openLobby();
     if (!lobby || !lobby.connected || lobby.game) return;
+    if (!this._claimRoomLease()) return;
     this.audio.init();
     this.mpRole = 'host';
     this.onlineMode = true;
@@ -4492,27 +5863,34 @@ class App {
       this.ui.roomChatFill(await lobby.loadRoomChat(room.id, 'room'));
     } catch (e) {
       this.ui.showBanner('❌ Could not create the game: ' + e.message, 'bad', 5000);
+      this._releaseRoomLease();
       this.mpRole = null;
       this.onlineMode = false;
     }
   }
 
   // Host side of the automatic handshake: a guest knocked — offer them a
-  // WebRTC session through the signaling channel. Mid-game, a knock from a
+  // private relay session through the signaling channel. Mid-game, a knock from a
   // player who already holds a seat is a reconnect: rebuild the link and
   // resync them from a live snapshot.
   async _onKnock(sig) {
     if (sig.role === 'spectator') return this._acceptSpectator(sig);
     if (!this.onlinePending) return;
     const rejoinIdx = this.peerUserIds.indexOf(sig.from);
+    if (rejoinIdx >= 0 && this.peers[rejoinIdx]?.open) return;
     const rejoining = this.netMode && this.game && !this.game.over && rejoinIdx >= 0;
     if (this.netMode && !rejoining) return;           // mid-game seats are not open to strangers
     if (!this.netMode && this.peers.length >= 3) return;
     if (this.onlinePending.has(sig.from)) return;
-    const peer = new NetSession(this.lobby?.iceServers);
+    await this.lobby.refreshCurrentGameBounded();
+    if (!this.lobby.game?._players?.some(p => p.user_id === sig.from)) return;
+    if (this.onlinePending.has(sig.from)) return;
+    const session = crypto.randomUUID();
+    const peer = new RoomRelay(this.lobby.sb, { room: this.lobby.game.id, self: this.lobby.me.id, remote: sig.from, session });
     this._attachNetDiagnostics(peer);
     const idx = rejoining ? rejoinIdx : this.peers.length;
     peer.onOpen = async () => {
+      clearInterval(peer.offerRetry);
       this.onlinePending.delete(sig.from);
       if (rejoining) {
         const old = this.peers[idx];
@@ -4521,7 +5899,7 @@ class App {
         this.guestCmdQueues[idx] = [];
         // One live tick, frozen and shipped: the guest rebuilds from it and
         // rejoins lockstep at our frame counter.
-        peer.send({ t: 'resync', snap: this.game.snapshot(), you: idx + 1, frame: this.simFrame, match: this._sharedMatchFields() });
+        peer.send({ t: 'resync', snap: this.game.snapshot(), you: idx + 1, frame: this.simFrame, match: this._sharedMatchFields(), awaitStart: !!this.startBarrier });
         this.game.msg(`⚔️ ${this.guestNames[idx] || `Player ${idx + 2}`} reconnected — their hero fights again.`, 'good');
       } else {
         this.peers.push(peer);
@@ -4538,8 +5916,11 @@ class App {
         if (this.lobby.game) this.lobby.touchGame({ players: this.peers.length + 1 });
       }
     };
-    peer.onMessage = (m) => this._onHostMsg(idx, m);
+    peer.onMessage = (m) => { const live = this.peers.indexOf(peer); if (live >= 0) this._onHostMsg(live, m); };
     peer.onClose = () => {
+      clearInterval(peer.offerRetry);
+      if (this.startBarrier) this.startReadyGuests.delete(this.peers.indexOf(peer));
+      if (this.onlinePending?.get(sig.from) === peer) this.onlinePending.delete(sig.from);
       if (this.netMode && this.game && !this.game.over && this.peers[idx] === peer) {
         this.game.msg(`⚠️ Player ${idx + 2} disconnected — their hero fights on until they return.`, 'warn');
       } else if (!this.netMode) {
@@ -4565,10 +5946,13 @@ class App {
       }
     }, 20000);
     try {
-      peer.onIce = (cand) => { this.lobby.signal({ t: 'ice', to: sig.from, cand }).catch(() => {}); };
-      const code = await peer.hostTrickle();
-      await this.lobby.signal({ t: 'offer', to: sig.from, sdp: code });
+      const offer = () => this.lobby.signal({ t: 'relayOffer', to: sig.from, session }).catch(() => {});
+      peer.offerRetry = setInterval(offer, 2000);
+      await peer.connect();
+      await offer();
     } catch (e) {
+      console.warn('Room relay connection failed:', e.message);
+      peer.destroy();
       this.onlinePending.delete(sig.from);
       if (!rejoining) this.ui.onlineStatus('❌ Could not reach the joining player. Ask them to try JOIN again.');
     }
@@ -4624,7 +6008,27 @@ class App {
   async _onSignal(sig) {
     if (sig.t === 'roomClosed') return this._handleRoomClosed(sig.reason);
     if (sig.t === 'reconnectRequest' && this.mpRole === 'guest') return this._retryRoomConnection();
+    if (sig.t === 'relayOffer' && this.mpRole === 'guest') {
+      if (this.net?.open) return;
+      if (sig.from !== this.lobby?.game?.host_id || !/^[0-9a-f-]{36}$/i.test(sig.session || '')) return;
+      if (this.net?.session === sig.session && !this.net.closed) return;
+      if (this.net) { this.net.onClose = null; this.net.destroy(); }
+      const peer = new RoomRelay(this.lobby.sb, { room: this.lobby.game.id, self: this.lobby.me.id, remote: sig.from, session: sig.session });
+      peer.session = sig.session; this.net = peer;
+      peer.onOpen = () => {
+        clearTimeout(this._lobbyConnectionWatchdog);
+        this.ui.setRoomReconnect({ visible: false });
+        this._reconnectTries = 0; this._reconnectSince = 0;
+        if (!this.netMode) { peer.send(this._heroPayload()); this.ui.onlineStatus('Connected. Choose your hero and mark Ready.'); }
+      };
+      peer.onMessage = m => this._onGuestMsg(m);
+      peer.onClose = () => this._onHostLinkLost();
+      try { await peer.connect(); }
+      catch (error) { console.warn('Room relay connection failed:', error.message); this.ui.onlineStatus('Room relay unavailable. Reconnect to retry.'); if (this.netMode) this._scheduleReconnect(); }
+      return;
+    }
     if (sig.t === 'offer' && (this.mpRole === 'guest' || this.mpRole === 'spectator')) {
+      const wasInGame = !!this.netMode;
       this.net = new NetSession(this.lobby?.iceServers);
       this._attachNetDiagnostics(this.net);
       this.net.onOpen = () => {
@@ -4632,6 +6036,7 @@ class App {
         this.ui.setRoomReconnect({ visible: false });
         if (this.mpRole === 'guest') {
           this._reconnectTries = 0;
+          this._reconnectSince = 0;
           if (!this.netMode) {
             this.net.send(this._heroPayload());
             this.ui.onlineStatus('🟢 Connected! Pick your hero — the host starts the war.');
@@ -4682,11 +6087,12 @@ class App {
 
   _scheduleReconnect(delayMs = null) {
     if (!this.netMode || !this.game || this.game.over) return;
+    if (!this._reconnectSince) this._reconnectSince = Date.now();
     this._reconnectTries = (this._reconnectTries || 0) + 1;
-    if (this._reconnectTries > 8) {
+    if (!withinRejoinGrace(this._reconnectSince, Date.now())) {
       this.pause();
       this.ui.setWaiting(false);
-      this.ui.showBanner('⚠️ Could not reach the host again. The room may have ended.', 'bad', 8000);
+      this.ui.showBanner('⚠️ Could not reach the host again. Rejoin from the lobby while your seat is held.', 'bad', 8000);
       return;
     }
     const wait = delayMs != null ? delayMs : Math.min(8000, 500 * 2 ** (this._reconnectTries - 1));
@@ -4714,11 +6120,13 @@ class App {
       this.ui.showBanner(compatibility.reason, 'bad', 7000);
       return;
     }
+    if (!this._claimRoomLease()) return;
     this.audio.init();
     this.mpRole = 'guest';
     this.onlineMode = true;
     const rejoining = row.status === 'in_game';
     if (rejoining && !canRejoinRoom(row, lobby.me?.id)) {
+      this._releaseRoomLease();
       this.mpRole = null;
       this.onlineMode = false;
       this.ui.showBanner('This war is already in progress. Use Watch unless you already hold a player seat.', 'bad', 5000);
@@ -4740,10 +6148,11 @@ class App {
       const joinedRoom = lobby.game || row;
       this._onRoomUpdate(joinedRoom);
       const mySeat = (joinedRoom._players || []).find((player) => player.user_id === lobby.me?.id)?.seat || 2;
-      this.ui.onlineStatus(`✅ YOU ARE IN — PLAYER ${mySeat}. Direct connection to host is establishing…`);
+      this.ui.onlineStatus(`✅ YOU ARE IN — PLAYER ${mySeat}. Connecting to the host…`);
       this.ui.roomChatFill(await lobby.loadRoomChat(joinedRoom.id, 'room'));
       this._armLobbyConnectionWatchdog();
     } catch (e) {
+      this._releaseRoomLease();
       this.mpRole = null;
       this.onlineMode = false;
       this.ui.onlineStatus(`❌ Could not join: ${e.message}. Try JOIN again.`);
@@ -4783,6 +6192,12 @@ class App {
   }
 
   async acceptInvite(inv) {
+    if (inv.partyCode) {
+      if (!/^[A-Z0-9]{10}$/.test(inv.partyCode)) return;
+      sessionStorage.setItem('zillions-party-invite', inv.partyCode);
+      return this._openFriendParty();
+    }
+    this.ui.root.querySelector('#social-panel')?.close();
     const lobby = await this._openLobby();
     const row = await lobby.findByCode(inv.joinCode);
     if (row) this.joinOnlineGame(row);
@@ -5048,7 +6463,7 @@ class App {
     const to = new THREE.Vector3(hit.x, hit.y, hit.z);
     const dist = Math.hypot(to.x - from.x, to.z - from.z);
     const dur = spec.dur || clamp(dist / spec.speed, 0.24, kind === 'grenade' || kind === 'ballista' ? 0.82 : 0.58);
-    this.projectiles.push({ from, to, t: 0, dur, spec, impact: extra.impact || e.impact || null });
+    this.projectiles.push({ from, to, targetId:e.type==='herorelease'?e.targetId:null, targetKind:e.targetKind, sourceHero:e.type==='herorelease'?e.fromId:null, serial:e.serial, t: 0, dur, spec, impact: extra.impact || e.impact || null });
   }
 
   _destroyProjectile(p) {
@@ -5088,7 +6503,15 @@ class App {
     let n = 0;
     for (let i = 0; i < this.projectiles.length; i++) {
       const p = this.projectiles[i];
-      p.t += dt;
+      if(p.targetId!=null){
+        const target=p.targetKind==='nest'?this.game?.nests.find(n=>n.id===p.targetId):this.game?.zombies.find(z=>z.id===p.targetId);
+        if(target)p.to.set(target.x,this.map.groundY(target.x,target.z)+.7,target.z);
+      }
+      if(p.sourceHero!=null){
+        const hero=this.game?.heroes.find(h=>h.id===p.sourceHero);
+        const shot=hero?.attackShots?.find(s=>s.serial===p.serial);
+        p.t=shot ? p.dur-shot.t : p.dur;
+      }else p.t += dt;
       const q = Math.min(1, p.t / p.dur);
       if (q >= 1) {
         this._projectileImpact(p);
@@ -5233,9 +6656,13 @@ class App {
     // The kit loads alongside the art so the first troops already use it.
     const marineKit = MARINE_FLAGS.units ? loadMarineKit().catch(() => false) : null;
     if (!this._artLoading) {
-      this._artLoading = loadAssets().then(() => marineKit).then(() => {
+      const marineHeroQuality = this.tacticalVisuals?.choice || 'auto';
+      this._marineHeroLod = marineHeroUsesLod(marineHeroQuality);
+      this._artLoading = loadAssets({ marineHeroQuality }).then(() => marineKit).then(() => {
         this.assetsLoaded = true;
         setMapKit(kitGeometry);
+        const choiceNow = this.tacticalVisuals?.choice || 'auto';
+        if (marineHeroUsesLod(choiceNow) !== this._marineHeroLod) this._syncMarineHeroDetail();
         if (hasKit('enemy_walker') && this.horde) {
           this.horde.dispose();
           this.horde = new HordeArt(this.scene, ZMAX, kitGeometry);
@@ -5244,6 +6671,37 @@ class App {
       });
     }
     return this._artLoading;
+  }
+
+  // Low uses the hero LOD file. Medium, High, and Auto keep the full GLB.
+  // Reloads are chained so a quick toggle cannot finish out of order.
+  _syncMarineHeroDetail() {
+    if (!MARINE_FLAGS.heroes || !this.assetsLoaded) return;
+    const choice = this.tacticalVisuals?.choice || 'auto';
+    const low = marineHeroUsesLod(choice);
+    if (low === this._marineHeroLod) return;
+    this._marineHeroLod = low;
+    const generation = (this._marineHeroGeneration = (this._marineHeroGeneration || 0) + 1);
+    const apply = () => reloadMarineHeroes(choice).then(() => {
+      if (generation !== this._marineHeroGeneration) return;
+      this._dropMarineHeroLodMeshes();
+    }).finally(() => {
+      // Clones shared the retired template's albedo and normal map. Free both
+      // only after those meshes are gone. A superseded reload leaves the
+      // batch for the reload that actually drops the meshes.
+      if (generation === this._marineHeroGeneration) releaseRetiredHeroTextures();
+    });
+    this._marineHeroJob = Promise.resolve(this._marineHeroJob).then(apply, apply);
+  }
+
+  _dropMarineHeroLodMeshes() {
+    if (!this.unitMeshes) return;
+    for (const [id, rec] of this.unitMeshes) {
+      if (!rec.u?.hero || !marineHeroHasLod(rec.u.key)) continue;
+      this.scene.remove(rec.mesh);
+      this._disposeObject3D(rec.mesh);
+      this.unitMeshes.delete(id);
+    }
   }
 
   _setupZombieMeshes() {
@@ -5318,7 +6776,7 @@ class App {
       if (cull && !sphereVisible(this._frustum, zb.x, ground + 0.8, zb.z, 1.5 * s0)) continue;
       const dx = zb.x - this.focus.x;
       const dz = zb.z - this.focus.z;
-      if (this._impostorOpen && lod > 0 && (dx * dx + dz * dz) > lod * lod) {
+      if (this._impostorOpen && lod > 0 && !combatSilhouette(zb, this.myHero()) && (dx * dx + dz * dz) > lod * lod) {
         const yaw = Math.atan2(zb.dirX, zb.dirZ);
         this.impostors.write(zb.x, ground, zb.z, yaw, s0, s0, s0, zb.def.color || 0x9aa87a);
         continue;
@@ -6022,7 +7480,7 @@ class App {
       if (o.userData.ink) return; // shared ink-outline material
       const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
       for (const mat of mats) {
-        if (mat.map) mat.map.dispose();
+        for (const texture of materialTextures(mat)) texture.dispose();
         mat.dispose();
       }
     });
@@ -6073,6 +7531,9 @@ class App {
           legL: assetPart(marineHero, 'leg_l'), legR: assetPart(marineHero, 'leg_r'),
           armL: assetPart(marineHero, 'arm_l'), armR: assetPart(marineHero, 'arm_r'),
         };
+        // twoHanded comes from asset_root.extras on the GLB, not from the hero key.
+        g.userData.marineHero = true;
+        g.userData.twoHanded = marineHero.userData.twoHanded === true;
       } else if (kit) {
         // Toy-kit hero figurine on its hoverbike (Scott / Alexander / Daniel).
         // Mounted heroes remain larger than infantry, not house-sized.
@@ -6296,28 +7757,38 @@ class App {
           u.z + this._leadZ,
         );
       }
+      if(u.hero){
+        const a=u.attack;
+        rec.attack=a ? {t:a.t,dur:a.duration,kind:u.weapon?.melee?'melee':'hero'}
+          : u.attackRecovery>0 ? {t:u.attackRecovery,dur:.24,kind:u.weapon?.melee?'melee':'hero'} : null;
+      }
       let attackPulse = 0;
       let attackKind = '';
       if (rec.attack) {
-        rec.attack.t -= dt;
+        if(!u.hero)rec.attack.t -= dt;
         attackKind = rec.attack.kind || '';
         const p = clamp(1 - rec.attack.t / rec.attack.dur, 0, 1);
         attackPulse = Math.sin(p * Math.PI);
         if (rec.attack.t <= 0) rec.attack = null;
       }
+      if(u.hero)attackPulse=u.attack ? -.45*(1-u.attack.t/u.attack.duration) : Math.min(1,(u.attackRecovery||0)/.24);
       for (const cue of ['hit', 'cast']) {
         if (!rec[cue]) continue;
         rec[cue].t -= dt;
         if (rec[cue].t <= 0) rec[cue] = null;
       }
       const cue = rec.hit || rec.cast || rec.attack;
-      const cuePulse = cue ? Math.sin(clamp(1 - cue.t / cue.dur, 0, 1) * Math.PI) : 0;
+      const cuePulse = u.hero && !rec.hit && !rec.cast ? Math.max(0,attackPulse) : cue ? Math.sin(clamp(1 - cue.t / cue.dur, 0, 1) * Math.PI) : 0;
       const artState = unitArtState(u, {
         hitT: rec.hit?.t, castT: rec.cast?.t, attackT: rec.attack?.t,
       });
       const pose = unitPose(artState, t * (artState === 'run' ? 10 : 1.8) + u.id, {
         pulse: cuePulse, melee: attackKind === 'melee',
       });
+      if(u.hero && u.attack && !rec.hit && !rec.cast){
+        const prep=1-u.attack.t/u.attack.duration;
+        Object.assign(pose,{y:0,z:-.1*prep,pitch:.18*prep,roll:-.08*prep});
+      }
       const weaponParts = rec.mesh.userData.weaponParts || [];
       for (const part of weaponParts) {
         const rp = part.userData.restPos;
@@ -6340,8 +7811,19 @@ class App {
         const stride = pose.stride;
         if (limbs.legL) limbs.legL.rotation.x = stride;
         if (limbs.legR) limbs.legR.rotation.x = -stride;
-        if (limbs.armL) limbs.armL.rotation.x = -stride * 0.55 - attackPulse * 0.45 - (artState === 'cast' ? cuePulse * 1.05 : 0);
-        if (limbs.armR) limbs.armR.rotation.x = stride * 0.55 - attackPulse * 0.65 - (artState === 'cast' ? cuePulse * 1.05 : 0);
+        if (rec.mesh.userData.twoHanded) {
+          applyTwoHandArms(limbs, twoHandArmCues({
+            stride,
+            attacking: !!(u.hero && u.attack),
+            attackT: u.attack?.t ?? 0,
+            attackDuration: u.attack?.duration ?? 0,
+            attackRecovery: u.hero ? (u.attackRecovery || 0) : 0,
+            cast: artState === 'cast' ? cuePulse : 0,
+          }));
+        } else {
+          if (limbs.armL) limbs.armL.rotation.x = -stride * 0.55 - attackPulse * 0.45 - (artState === 'cast' ? cuePulse * 1.05 : 0);
+          if (limbs.armR) limbs.armR.rotation.x = stride * 0.55 - attackPulse * 0.65 - (artState === 'cast' ? cuePulse * 1.05 : 0);
+        }
       }
       const marineNode = rec.mesh.userData.marineNode;
       if (marineNode) {
@@ -6354,7 +7836,7 @@ class App {
         }
         setMarineLod(marineNode, low);
       }
-      if (weaponParts.length && attackPulse > 0) {
+      if (weaponParts.length && allowsSeparateWeaponRecoil(rec.mesh.userData.twoHanded === true, attackPulse)) {
         for (const part of weaponParts) {
           const rp = part.userData.restPos;
           const rr = part.userData.restRot;
@@ -6552,16 +8034,18 @@ class App {
       cue(hit.x,hit.z,hit.r,hit.kind==='acid'?0xdfff55:0xff7844,.95);
       cue(hit.x,hit.z,Math.max(.15,hit.r*p),0xffffff,.65);
     }
-    const hero=this.myHero(),target=hero?.target;
+    const hero=this.myHero(),target=hero?.orderId!=null ? g.zombies.find(z=>z.id===hero.orderId) : hero?.target;
+    if(hero&&!hero.dead&&(this._attackMoveArmed||hero.attack||hero.orderKind==='attack'||hero.orderKind==='hold'))
+      cue(hero.x,hero.z,g.heroRange(hero),0x7edac1,.25);
+    if(hero?.attack)cue(hero.x,hero.z,.65,0xffd27a,.35+.6*(1-hero.attack.t/hero.attack.duration));
     if(hero&&!hero.dead&&this.pendingAbility!=null){
       const ab=heroAbility(hero.def,this.pendingAbility);if(ab?.range)cue(hero.x,hero.z,ab.range,0x7edac1,.4);
     }
     for(const caster of g.heroes)for(const e of caster.spells?.effects||[]){
       if((e.kind==='blast'||e.kind==='zone')&&visible(e.x,e.z))cue(e.x,e.z,e.radius,e.delay>0?0xffce68:0x7edac1,.65);
     }
-    if(hero&&!hero.dead&&target&&!target.dead&&visible(target.x,target.z)
-      &&Math.hypot(hero.x-target.x,hero.z-target.z)<=this.game.heroRange(hero)) {
-      cue(target.x,target.z,.45,hero.focusId===target.id?0xffc44c:0xff7777,.9);
+    if(hero&&!hero.dead&&target&&!target.dead&&visible(target.x,target.z)) {
+      cue(target.x,target.z,.45,(hero.orderId===target.id||hero.focusId===target.id)?0xffc44c:0xff7777,.9);
     }
   }
 
@@ -6657,6 +8141,7 @@ class App {
   _setupInput() {
     const cv = this.canvas;
     window.addEventListener('keydown', (e) => {
+      if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open]')) return;
       const k = bindKey(e);
       if (e.repeat) {
         const typing = e.target && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable);
@@ -6689,12 +8174,10 @@ class App {
         this.ui.showCharacterSheet('lattice');
         return;
       }
-      // Dota grammar: Tab opens the hero library from anywhere in the menu.
-      if (!this.game && e.key === 'Tab') {
+      // Menus keep native Tab focus traversal. Character shortcuts remain above.
+      if (!this.game && actionFor(this.binds(), k, 'hub') === 'menu') {
         e.preventDefault();
-        const screen = document.querySelector('#screen-heroes');
-        if (screen && !screen.classList.contains('hidden')) this.ui._showScreen('main');
-        else this.ui._showScreen('heroes');
+        this.ui.back();
         return;
       }
       if (!this.game) return;
@@ -6730,6 +8213,12 @@ class App {
           if (slot != null) this.tryCast(slot);
           break;
         }
+        case 'hero_stop': case 'hero_hold':
+          e.preventDefault();
+          this._attackMoveArmed=false; this.pendingAbility=null;
+          this.issue({t:'hhalt',p:this.myPlayer,k:act==='hero_stop'?'stop':'hold'});
+          this.ui.showBanner(act==='hero_stop'?'Stopped':'Holding position', 'info', 900);
+          break;
         case 'attack_move':
           e.preventDefault();
           this._attackMoveArmed = !this._attackMoveArmed;
@@ -6739,6 +8228,10 @@ class App {
           e.preventDefault();
           this._cameraPinned = true;
           this._recenter = true;
+          break;
+        case 'camera_keep':
+          e.preventDefault();
+          this._lookAtKeep();
           break;
         case 'build_mode':
           e.preventDefault();
@@ -6759,7 +8252,6 @@ class App {
         case 'pause': e.preventDefault(); this.setSpeed(0); break;
         case 'menu': if (this.pendingAbility != null || this._attackMoveArmed) {this.pendingAbility=null;this._attackMoveArmed=false;break;} if(this.ui._battlePanel){this.ui._battlePanel=null;this.ui.root.querySelector('#battle-details').classList.add('hidden');}else this.togglePauseMenu(); break;
         default:
-          if (k === 'h') this.togglePauseMenu(true);
           break;
       }
     });
@@ -6773,8 +8265,13 @@ class App {
     });
 
     cv.addEventListener('wheel', (e) => {
+      if (!this.game) return;
       e.preventDefault();
-      this.camDist = clamp(this.camDist * (1 + Math.sign(e.deltaY) * 0.12), 22, 95);
+      const pixels = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+      const step = clamp(pixels, -100, 100) / 100 * 0.045;
+      const base = this._camDistTarget ?? this.camDist;
+      this._camDistTarget = clamp(base * (1 + step), 22, 95);
+      if (this.missionIntro) this.missionIntro.held = true;
     }, { passive: false });
 
     cv.addEventListener('pointermove', (e) => {
@@ -6888,7 +8385,12 @@ class App {
     if (!point) return;
     const q = quantizeOrder(point.x, point.z);
     const cmd = { t: 'horder', p: this.myPlayer, x: q.x, z: q.z, k: order.k };
-    if (order.k === 'attack' && picked.enemy) cmd.id = picked.unit.id;
+    if (order.k === 'attack') {
+      // An explicit attack order is an unambiguous combat intent. Do not leave
+      // the player paying for a plot with their abilities silently disabled.
+      if (this.controlMode !== 'fight') this.toggleControlMode();
+      if (picked.enemy) cmd.id = picked.unit.id;
+    }
     this.issue(cmd);
     this._showOrderMarker(q.x, q.z, order.k);
   }
@@ -6999,12 +8501,12 @@ class App {
     let dx = 0, dz = 0;
     const binds = this.binds();
     const active = document.activeElement;
-    const editing = !!active && (/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) || active.isContentEditable);
+    const editing = !!document.querySelector?.('#social-panel[open], #friend-party-dialog[open]') || (!!active && (/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) || active.isContentEditable));
     if (editing) this.keys.clear();
-    if (isHeld(binds, this.keys, 'camera_up') || this.keys.has(String('w'))) dz -= 1;
-    if (isHeld(binds, this.keys, 'camera_down') || this.keys.has(String('s'))) dz += 1;
-    if (isHeld(binds, this.keys, 'camera_left') || this.keys.has(String('a'))) dx -= 1;
-    if (isHeld(binds, this.keys, 'camera_right') || this.keys.has(String('d'))) dx += 1;
+    if (isHeld(binds, this.keys, 'move_up')) dz -= 1;
+    if (isHeld(binds, this.keys, 'move_down')) dz += 1;
+    if (isHeld(binds, this.keys, 'move_left')) dx -= 1;
+    if (isHeld(binds, this.keys, 'move_right')) dx += 1;
     const s = isHeld(binds, this.keys, 'sprint');
     const last = this.lastDir;
     if (Math.abs(dx - last.x) > 0.001 || Math.abs(dz - last.z) > 0.001 || s !== last.s) {
@@ -7022,6 +8524,15 @@ class App {
     // Eligibility can disappear after repair (a specialisation is due), then
     // return while the same key/button remains down. Only a physical release
     // rearms that press; lastPay alone tracks eligibility, not release.
+    // A finished plot clears the sim hold. If another foundation is already
+    // in reach, that same press may fund it. Leaving range and coming back
+    // is not a new press.
+    const payTarget = canPay ? this.game.buildTargetFor(h)?.plot?.id ?? null : null;
+    if (physicalPayHeld && this._payPressUsed && payTarget != null && this._payTargetId != null && payTarget !== this._payTargetId) {
+      this._payPressUsed = false;
+      this.lastPay = false;
+    }
+    this._payTargetId = payTarget;
     if (!physicalPayHeld) this._payPressUsed = false;
     const pay = this.controlMode === 'build' && canPay && physicalPayHeld
       && (!this._payPressUsed || this.lastPay);
@@ -7217,7 +8728,7 @@ class App {
     let dz = 0;
     const binds = this.binds();
     const active = document.activeElement;
-    const editing = !!active && (/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) || active.isContentEditable);
+    const editing = !!document.querySelector?.('#social-panel[open], #friend-party-dialog[open]') || (!!active && (/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) || active.isContentEditable));
     if (!editing) {
       if (isHeld(binds, this.keys, 'move_up')) dz -= 1;
       if (isHeld(binds, this.keys, 'move_down')) dz += 1;
@@ -7236,13 +8747,24 @@ class App {
     }
   }
 
+  _lookAtKeep() {
+    const keep = this.game?.buildings.find((b) => b.kind === 'hq' && b.alive);
+    if (!keep) return;
+    this._cameraPinned = false;
+    this._keepPeek = { x: keep.cx ?? keep.x, z: keep.cz ?? keep.z, until: performance.now() + 2500 };
+  }
+
   _updateCamera(dt) {
     if (!this.game) return;
+    if (this._camDistTarget != null) {
+      this.camDist += (this._camDistTarget - this.camDist) * (1 - Math.exp(-8 * dt));
+      if (Math.abs(this._camDistTarget - this.camDist) < 0.02) this.camDist = this._camDistTarget;
+    }
 
     const feel = this.feel();
     const binds = this.binds();
     const active = document.activeElement;
-    const editing = !!active && (/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) || active.isContentEditable);
+    const editing = !!document.querySelector?.('#social-panel[open], #friend-party-dialog[open]') || (!!active && (/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) || active.isContentEditable));
     let panX = 0, panZ = 0;
     if (!this.replay && !editing && !this.paused && !this._presentHold) {
       const held = (axis, action) => cameraAxisHeld(binds, this.keys, axis, {
@@ -7481,11 +9003,31 @@ class App {
           }
           break;
         }
+        case 'herorelease': {
+          if(e.fromId===this.myHero()?.id)this._coachSawAttack=true;
+          if(!visibleInFog(vision,e.fx,e.fz)&&!visibleInFog(vision,e.tx,e.tz))break;
+          if(e.kind==='melee')break; // melee sound and flash belong at contact
+          this.audio.shoot(e.kind==='shotgun'?'shotgun':'soldier');
+          this._spawnProjectile(e,{dur:e.duration,impact:null});
+          const muzzle=this._muzzlePoint(e,e.kind);
+          this.burst(muzzle.x,muzzle.y,muzzle.z,{count:e.kind==='shotgun'?10:5,color:0xffdf8a,speed:1,life:.12,size:.5});
+          break;
+        }
+        case 'heroimpact': {
+          if(!visibleInFog(vision,e.tx,e.tz))break;
+          this.hitFeedback ||= new HitFeedback(this.scene,(x,z)=>this.map.groundY(x,z));
+          this.hitFeedback.show(e);
+          if(e.fromId===this.myHero()?.id&&e.damage>0)this.audio.hitConfirm(e.crit);
+          if(e.kind==='melee')this.audio.melee();
+          this._impactRing(e.tx,e.tz,{color:e.kind==='melee'?0xffd27a:0xffefb0,radius:e.kind==='melee'?1:.55,life:.18,count:8});
+          this.burst(e.tx,this.map.groundY(e.tx,e.tz)+.7,e.tz,{count:8,color:0xffd27a,speed:1.8,life:.22,size:.32,up:1});
+          break;
+        }
         case 'shot': {
           this._presentCue(e);
           if (e.fromId === this.myHero()?.id) this._coachSawAttack = true;
           if (visibleInFog(vision,e.tx,e.tz)) {
-            this.hitFeedback ||= new HitFeedback(this.scene);
+            this.hitFeedback ||= new HitFeedback(this.scene, (x, z) => this.map.groundY(x, z));
             this.hitFeedback.show(e);
             if (e.fromId === this.myHero()?.id && e.damage > 0) {
               this.audio.hitConfirm(e.crit);
@@ -7983,6 +9525,7 @@ class App {
   }
 
   frame() {
+    if (this._preparingBattlefield && !this._warmupFrame) return;
     const dt = Math.min(this.clock.getDelta(), 0.1);
     const hit = tickHitStop(this._hitFeel, dt);
     this._hitFeel = { hold: hit.hold, gap: hit.gap };
@@ -7996,7 +9539,7 @@ class App {
       this.missionIntro.elapsed += dt;
       const progress = Math.min(1, this.missionIntro.elapsed / 4);
       const eased = progress * progress * (3 - 2 * progress);
-      this.camDist = this.missionIntro.distance + 16 * (1 - eased);
+      if (!this.missionIntro.held) this.camDist = this.missionIntro.distance + 16 * (1 - eased);
       if (progress >= 1) this._finishMissionIntro();
     }
     this._updateCamera(dt);
@@ -8018,12 +9561,13 @@ class App {
     if (!this.game && this.titleSpace) {
       this._updateTitleSpace(t);
     }
+    if (!this.game) this.ui.pollMenuPad();
 
     if(!this.game&&this._builderMesh)this._builderMesh.visible=false;
     if (this.game) {
-      if (!this.missionIntro && !this.replay) this._updateHeroInput();
+      if (!this._preparingBattlefield && !this.missionIntro && !this.replay) this._updateHeroInput();
       if (this.replay) this._advanceReplay(dt);
-      else if (!this.paused && !this.game.over && !this.missionIntro) {
+      else if (!this._preparingBattlefield && !this.paused && !this.game.over && !this.missionIntro) {
         const simStarted = performance.now();
         let simTicks = 0;
         if (this.netMode) {
@@ -8252,6 +9796,7 @@ class App {
     this._updateProjectiles(dt);
     this._updateAbilityFx(dt);
     this.tacticalVisuals.update(dt);
+    if (this._preparingBattlefield) return;
     this.renderer.info.reset();
     this.tacticalVisuals.render();
     if (this.perfHud) {

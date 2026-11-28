@@ -58,15 +58,20 @@ Default branch: main
 - src/economy.js owns signed-in economy requests, legacy import, and snapshot projection.
 - src/plots.js creates colony plans, ramparts, gates, and plots.
 - src/lanes.js creates the deterministic lane graph.
-- src/ui.js owns menus, lobby UI, HUD, and overlays.
+- src/ui.js owns menus, staging, HUD, and overlays. src/nav/router.js owns the menu stack. src/modes.js owns the play-hub registry. src/shell-markup.js and shell.css are the menu layout.
 - src/menu-vignette.js owns the menu attract show (presentation only, no sim).
 - src/online.js owns Supabase room and signaling state.
+- src/lobby-reliability.js owns room-card setup, stale-seat reaping, rejoin grace, and desync recovery rules.
+- src/tab-session.js owns the per-tab commander id and lobby lease.
 - src/share-link.js owns drop-in invite seats (expiry, full, host left, late join).
-- src/share-bus.js carries share-link signaling. src/net.js still carries the match.
+- src/share-bus.js carries share-link signaling and presence. src/net.js still carries the match.
 - src/net.js owns WebRTC transport and diagnostics.
+- src/room-relay.js owns private signed-in room transport and packet acknowledgments.
 - src/auth.js owns sign-in, profiles, and saves. It reads stats and character progress; it never writes them.
 - src/supabase.js provides the one shared Supabase client.
 - src/assets.js loads authored GLB assets and keeps procedural fallbacks.
+- src/asset-base.js is the GLB host. The default is the public R2 bucket. A failed or non-GLB response falls back to the same-origin path, then to the procedural mesh.
+- src/marine-hero-art.js chooses the marine-hero GLB (full file, or the Low-preset LOD) and the shared two-handed arm pose. A failed or non-GLB hero file falls back to the existing hero mesh.
 - src/horde-art.js owns per-type instanced zombie models (presentation only).
 - src/unit-art.js owns procedural troop and hero rigs (presentation only).
 - src/building-art.js owns building meshes, walls and gates (presentation only).
@@ -128,3 +133,5 @@ Campaign loading of workbench exports is not implemented.
 - src/hit-feedback.js: bounded hero hit numbers and disposable presentation resources.
 
 - src/audio-beds.js: scene score, lazy CC0 music/ambience and ducking.
+
+- src/hero-attacks.js: deterministic hero attack timing and released projectile damage.

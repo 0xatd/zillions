@@ -106,10 +106,17 @@ their soft vision circles is almost black, including the minimap.
 - **Co-op** (Play Online) supports up to four players. Each player controls
   one hero; the players share gold, colony buildings, the enemy force, and the
   win condition. Rooms can be created, joined, rejoined, or watched.
-- **Invite link.** From the title, chapter, or battle setup, Invite copies one
-  URL. A friend opens it and joins as the next hero with no account. Join
-  before the host presses Start. The link expires after two hours. A bad link,
-  a full siege, a host who left, or a link opened after the start is refused.
+- **Invite link.** From the title, Invite copies one URL and puts that same
+  link in the address bar, so a refresh keeps the room. A friend opens it on
+  another device with no account and is seated as the default founder. The
+  host presses Start. The link expires after two hours. A bad link, a full
+  siege, or a host who left is refused. A friend who already has a seat can
+  rejoin after the start. A new friend cannot.
+  Production (`https://zillions.taborlin.co`) has no Vercel sign-in wall.
+  Preview deployments are behind Vercel Deployment Protection, so a friend
+  who is not on that Vercel team sees a sign-in page instead of the game.
+  Test the invite on production, or with both browsers already allowed
+  through that wall. The game does not add a bypass token to the link.
 - **Custom Games** separates Live Games (real rooms) from Arcade (prebuilt
   campaign, Survival, and Labyrinth maps that can be played or hosted).
 
@@ -139,8 +146,11 @@ Market and Forge transactions go through `api/economy.js` against the same
 server-owned inventory and Salvage Alloy ledger.
 
 Supabase stores accounts, usernames, rooms, chat, characters, inventories,
-wallets, stats, and match history. WebRTC carries co-op match commands. The
-backend does not run the combat simulation.
+wallets, stats, and match history. Private Realtime relays signed-in player
+commands; invite links use WebRTC with a Realtime fallback. Watch uses WebRTC. The
+backend does not run the combat simulation. Room cards show the host's
+committed map, mode, and difficulty. A dropped co-op player can rejoin from
+the same tab; the host sends a fresh snapshot and the match continues.
 
 ## Heroes
 
@@ -250,8 +260,11 @@ enemy attack-moves onto that enemy and shows a red marker.
 | Input | Action |
 | --- | --- |
 | A | Arm attack-move, then click |
+| S | Stop hero |
+| H | Hold position |
 | Q, W, E, R | Abilities I–IV, in Build mode and Fight mode |
 | Space | Center the camera on your hero |
+| K | Jump the camera to the Keep |
 | ↑, ↓, ←, → | Pan the camera. Edge pan is on by default |
 | Shift | Gallop at full health |
 | V | Build mode: build/pay. Fight mode: dodge roll |
@@ -284,6 +297,9 @@ Army stances take F1–F3 rather than the number row, so 1 and 2 stay reserved
 for a future consumable system. Alt switches Build and Fight. Q, W, E, and R
 cast in both modes. In Build mode, V and B fund construction, and the on-screen
 build button toggles that same payment. In Fight mode, V dodges.
+
+Attack orders enter Fight mode and stop construction payment. Ability keys
+cast in Build mode and in Fight mode.
 
 ## Local Development
 
@@ -398,6 +414,63 @@ Third-party model terms are in `assets/KAYKIT-LICENSE.txt`.
 
 Three.js terms are in `vendor/THREE-LICENSE.md`.
 
+### Model files on R2
+
+Runtime `.glb` files load from Cloudflare R2, then from the same relative path
+on the site, then from the procedural mesh or the existing hero model. A
+response that is not a GLB, including a Git LFS pointer, is rejected before
+parse. The game keeps running.
+
+The default host is the public bucket `zillions-assets`:
+
+`https://pub-cf11595eb9c04887b6187ec78f8dcbd5.r2.dev`
+
+Paths stay the repo paths, for example
+`assets/art-marines/hero_sniper.glb`. Remote requests add `?v=` from
+`GLB_ASSET_VERSION` in `src/asset-base.js`. The stored object key does not
+include that query. Responses stay cached for one year, so bump
+`GLB_ASSET_VERSION` in the same deploy that replaces bytes already in the
+bucket. Players then request a new URL. The same-origin fallback stays
+unversioned. `assets.taborlin.co` is the planned
+custom domain and is not attached yet. Change the host in any of these ways,
+highest priority first:
+
+1. `?assetBase=https://assets.taborlin.co` on the page URL. An empty
+   `?assetBase=` uses this origin only.
+2. `window.ZILLIONS_ASSET_BASE`, set before the modules run.
+3. The `zillions-asset-base` meta tag in `index.html`.
+4. `ZILLIONS_ASSET_BASE` when the code runs under Node.
+
+The site is static. A Vercel environment variable is not copied into the
+browser. Edit `DEFAULT_ASSET_BASE_URL` in `src/asset-base.js`, or set the meta
+tag, when the custom domain is attached.
+
+Upload every real GLB under `assets/`. The script puts objects. It does not
+delete keys. Authenticate Wrangler first (`npx wrangler login`, or
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`). Pull LFS bytes first so
+pointer files are skipped instead of published:
+
+```bash
+git lfs pull
+node scripts/upload-assets-r2.mjs --dry-run
+node scripts/upload-assets-r2.mjs
+```
+
+`npm run assets:r2` is the same upload. One object, without the script:
+
+```bash
+npx wrangler r2 object put zillions-assets/assets/art-marines/hero_sniper.glb \
+  --file=assets/art-marines/hero_sniper.glb \
+  --content-type=model/gltf-binary \
+  --cache-control="public, max-age=31536000" \
+  --remote
+```
+
+`.gitattributes` still tracks `*.glb` with Git LFS, except the two compact
+marine-kit files. Leave that in place until the bucket is populated and a
+production fetch of a hero GLB starts with the `glTF` magic bytes. Removing
+LFS before that check would serve pointer text again whenever R2 is down.
+
 Use `assets.html` to review audio assets. Use `art-slice.html` to review
 production GLBs at gameplay distance and in silhouette mode. The production
 game does not link to either page.
@@ -433,3 +506,13 @@ critical hits. Spell aiming indicators and the command bar are unchanged.
 
 Music and biome ambience use the existing music/master settings. Missing tracks
 fall back to the procedural score; local combat sound and global base alerts stay intact.
+
+### Timed hero attacks
+
+Hero attacks wind up before release. Moving before release cancels the swing; moving after release cancels recovery without resetting the attack cooldown. Ranged damage lands when the projectile arrives. Right-click enemies pursues a specific target; attack-move pauses for nearby enemies then resumes its destination. Stop suppresses attacks until another order; Hold attacks in range without chasing. WASD camera mode parks Stop on a free rebindable key. Squads keep autonomous combat.
+
+### Leader navigation
+
+The menu shell uses `src/nav/router.js`, `src/shell-markup.js` and
+`src/ui.js`. Existing characters enter the campaign; new characters use
+a separate guided creator. See [navigation boundaries](docs/leader-navigation.md).

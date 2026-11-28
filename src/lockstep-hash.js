@@ -12,8 +12,9 @@ import { EQUIP_SLOTS, MOD_KEYS, hashString } from './items.js';
 
 // Bump when a balance change can alter a result. Peers on this build agree;
 // an older build fails the window hash immediately instead of drifting later.
-// 19: opening Keep tier-0 health 4200 → 5400.
-export const SIM_HASH_SALT = 19;
+// 27: opening Keep tier-0 health 4200 → 5400. Main was already at lobby
+// protocol 26 and replay sim 23, so this salt matches those gates at 27.
+export const SIM_HASH_SALT = 27;
 
 export function stateHash(g) {
   let h = (7 * 31 + SIM_HASH_SALT) | 0;
@@ -40,6 +41,7 @@ export function stateHash(g) {
     if (hr.spells) h = (h * 31 + hashString(JSON.stringify(hr.spells))) | 0;
     for (const cd of abilityCooldowns(hr)) h = (h * 31 + Math.round(cd * 1000)) | 0;
     h=(h*31+(hr.focusId??0))|0;
+    h=(h*31+hashString(JSON.stringify([hr.orderKind,!!hr.moving,hr.mx||0,hr.mz||0,hr.attack||null,hr.attackShots||[],hr.attackRecovery||0,hr.attackSerial||0,hr.cooldown])))|0;
     if (hr.orderX != null && hr.orderZ != null) {
       h = (h * 31 + Math.round(hr.orderX * 64) + Math.round(hr.orderZ * 64) * 3) | 0;
       h = (h * 31 + (hr.orderKind === 'attack' ? 2 : 1)) | 0;

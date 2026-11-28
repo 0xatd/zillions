@@ -27,18 +27,21 @@ The startup flow is:
 ```text
 index.html
   -> src/main.js
-     -> account gate
-     -> chapter identity + founder creation, or existing chapter campaign
-     -> Deploy -> mission select, Custom Games, or an online room
+     -> title word list over the live planet
+     -> account sign-in, or guest play
+     -> character select
+     -> leader roster → Enter World (campaign); Other battles is secondary
+     -> mission setup and staging
      -> deterministic siege
-     -> end screen with server-confirmed rewards
-     -> chapter campaign and recruited companions
+     -> results, then back to the overworld or play hub
      -> Three.js render loop
 ```
 
-`src/shell-state.js` owns the shell base state and temporary overlay state.
-Character Select is the normal signed-in base state. Menus are temporary
-overlays. There is no overworld; the living world was removed.
+`src/nav/router.js` owns the menu route stack, back, the one modal, the toast
+queue, and which routes can open during a match. `src/shell-state.js` re-exports
+that router. Character select sets the active character. The secondary mode browser reads
+`src/modes.js`. Menus are temporary overlays. The campaign overworld is that
+menu's star system. The persistent living world stays removed.
 
 `src/main.js` composes the system. Keep domain rules in smaller modules when a
 module already owns that rule.
@@ -94,6 +97,8 @@ to snapshots when the state can affect later simulation.
 | `src/unit-art.js` | Procedural troop and hero rigs with animatable limbs |
 | `src/building-art.js` | Colony-kit building meshes (authored GLB dispatch + procedural fallback) |
 | `src/assets.js` | Asset loading and asset paths |
+| `src/asset-base.js` | GLB host, remote-then-local fetch, and non-GLB rejection. Presentation only |
+| `src/marine-hero-art.js` | Marine-hero manifest, Low-preset LOD choice, and two-handed arm pose. Presentation only |
 | `src/audio.js` | Music, voice, and sound effect playback |
 
 Terrain walkability belongs to the simulation. Visual relief must not silently
@@ -109,13 +114,40 @@ and export contract is in `docs/art-pipeline.md`. `src/assets.js` loads each GLB
 and `src/main.js` binds named moving parts. Missing GLBs fall back to the
 procedural renderer and must not stop a match from starting.
 
+`src/asset-base.js` is the one GLB host. The default is the public R2 bucket
+`zillions-assets` at `https://pub-cf11595eb9c04887b6187ec78f8dcbd5.r2.dev`.
+Request paths stay the repo-relative paths (`assets/art-marines/hero_sniper.glb`).
+Remote URLs add `?v=` from `GLB_ASSET_VERSION`. Object keys stay stable and
+the one-year cache header stays. Bump the version when replaced bytes must
+reach players who already cached the previous URL.
+Override that host with `?assetBase=`, `window.ZILLIONS_ASSET_BASE`, the
+`zillions-asset-base` meta tag, or `ZILLIONS_ASSET_BASE` under Node. An empty
+`?assetBase=` uses this origin only. A failed response or a body that is not a
+GLB, including a Git LFS pointer served with HTTP 200, is discarded. The same
+path is then loaded from this origin. If that also fails, the procedural model
+or the existing hero mesh is used. The game does not throw. `assets.taborlin.co`
+is the planned custom domain and is not attached yet.
+
+`assets/art-marines/` hero files for Rykus (`marineHero_sniper`), Tynor and Draco
+are registered the same way. The full GLB is the manifest path. The Low graphics
+choice loads `*_lod1.glb` and falls back to the full file if that LOD fails.
+Medium, High, and Auto keep the full file. `.gitattributes` still tracks `*.glb`
+with Git LFS, except the two compact marine-kit files that are ordinary Git
+blobs. Removing the LFS rule for GLBs is a follow-up. Do that only after the
+bucket is populated and a production response for a hero file starts with `glTF`.
+Until then a remote outage still needs the same-origin file, and those two kit
+files must not turn back into pointer text.
+
 ### Application and UI
 
 | File | Ownership |
 | --- | --- |
 | `src/main.js` | Runtime composition, render loop, input, save flow, co-op sequencing, and Watch |
-| `src/ui.js` | Main menu, setup, lobby, room, HUD, and overlays |
-| `src/shell-state.js` | Auth, character, mission, overlay, and return state |
+| `src/ui.js` | Menus, setup, staging, HUD, and overlays. Markup is `src/shell-markup.js`. |
+| `src/nav/router.js` | Route stack, back, modal, toasts, and match-allowed routes |
+| `src/modes.js` | Play-hub mode registry |
+| `src/shell-state.js` | Re-export of the navigation router |
+| `shell.css` | Menu tokens, glass panels, and HUD lanes |
 | `src/match-outbox.js` | Signed-in match reports the server has not confirmed yet, resent with the same requestId |
 | `src/runtime-guard.js` | Fatal frame-loop recovery |
 | `style.css` | Application layout and visual styles |
@@ -127,8 +159,11 @@ procedural renderer and must not stop a match from starting.
 | `src/supabase.js` | One shared Supabase client and write timeout |
 | `src/auth.js` | Google sign-in, username, profile, cloud saves, and read-only hydration of server stats and character progress |
 | `src/online.js` | Rooms, seats, roster refresh, chat, presence, and signaling |
+| `src/lobby-reliability.js` | Room-card setup, stale seats, rejoin grace, and desync recovery rules |
+| `src/tab-session.js` | Per-tab commander id and the lobby lease |
 | `src/share-link.js` | Invite-link seats: expiry, full lobby, host left, and late join |
-| `src/share-bus.js` | Share-link signaling: same-browser channel and realtime broadcast |
+| `src/share-bus.js` | Share-link signaling: same-browser channel, realtime broadcast, and presence |
+| `src/room-relay.js` | Private signed-in room relay, acknowledgments and reconnect topics |
 | `src/net.js` | WebRTC channels, packets, route data, latency, and jitter |
 | `src/backend.js` | Same-origin Vercel API client |
 | `api/auth-config.js` | Public auth configuration route |
@@ -142,7 +177,10 @@ procedural renderer and must not stop a match from starting.
 `supabase/schema.sql` defines the durable schema.
 
 Co-op rooms support one to four players. The first player hosts the room.
-The mission uses WebRTC lockstep.
+The mission uses host-sequenced lockstep. A dropped player can rejoin during a grace
+period; the host sends its snapshot and the guest resumes that frame. If a
+window hash disagrees, the host sends the same snapshot before the match is
+abandoned. The simulation rules do not change.
 
 ## Deterministic Simulation
 
@@ -151,7 +189,7 @@ the same order.
 
 ```text
 player input
-  -> WebRTC command
+  -> transport command
   -> host command window
   -> repeated recent windows
   -> guest consecutive-window buffer
@@ -168,14 +206,17 @@ until the missing window arrives.
 
 ## Multiplayer Room Flow
 
-Supabase coordinates the room. WebRTC carries match traffic.
+Supabase coordinates the room. Private Realtime carries signed-in player traffic.
+Invite-link rooms prefer WebRTC and fall back to Supabase Realtime lockstep
+when the data channel cannot open. Guest page nonces reject old mailbox
+messages without assuming synchronized clocks. Ready remains an explicit vote.
 
 ```text
 create or join room
   -> validate protocol and build version
   -> reserve or restore a seat
-  -> exchange WebRTC signaling through Supabase
-  -> verify each direct connection
+  -> open private per-sender relay channels
+  -> verify each connection in both directions
   -> verify campaign unlocks
   -> collect guest Ready state
   -> run shared countdown
@@ -194,7 +235,7 @@ seat that the same account owned before disconnect.
 Invite copies one URL (`/?coop=` plus a code). The friend opens it with no
 account and takes the next hero seat. Signaling uses a same-browser channel
 and, when the account backend is reachable, the existing Supabase realtime
-broadcast. WebRTC lockstep is unchanged.
+broadcast. The lockstep simulation is unchanged.
 
 A link admits players only before the host starts the siege. After that it
 answers `started`. The hero list is fixed at lockstep window 0, so a new hero
@@ -213,7 +254,7 @@ load TURN servers from `/api/auth-config` even when the player is not signed in.
 | State | Owner |
 | --- | --- |
 | Combat, units, buildings, loot, and Threat during a match | Browser `Game` snapshot |
-| Current peer commands | WebRTC lockstep |
+| Current peer commands | Browser lockstep over private relay or WebRTC |
 | Account and public username | Supabase |
 | Cloud saves (resume snapshot) | Supabase |
 | Character level, XP, career stats | Supabase `game_characters`, written only by `apply_match_result()` |
@@ -403,7 +444,7 @@ accepting a cast. The host sanitizes guest slots and target coordinates.
 refresh loop. Closing it stops polling. `src/main.js` connects its actions to
 existing private-room creation/joining. The party never simulates combat.
 
-Chapter -> private party -> existing room -> Ready -> WebRTC siege -> same party.
+Chapter -> private party -> existing room -> Ready -> lockstep siege -> same party.
 A failed party request leaves the old room system available. A room that finishes
 or becomes stale is no longer offered as the next match; membership survives.
 
@@ -423,3 +464,65 @@ layout remain unchanged. This replaces only the hit/crit portion of PR #124.
 settings control them; combat SFX remain procedural and hero-local. Base warnings
 remain global and duck beds. Failed tracks keep procedural fallback; late loads
 cannot switch the current scene. Source records: `assets/audio/cc0/LICENSES.md`.
+
+### Hero attack timing
+
+`src/hero-attacks.js` owns hero wind-up, release, recovery and in-flight damage. `Game` owns orders and movement, invokes the attack clock, and snapshots its state. `main.js` renders wind-up from simulation state and tracks projectile flight against the simulation clock. Autonomous squads retain the existing unit attack path.
+
+## Signed-in player relay (protocol 26)
+
+`src/room-relay.js` carries player-room lockstep messages over private Supabase
+Realtime channels, one authenticated sender and recipient per connection.
+Migration `20261126000100_private_room_relay.sql` requires both player seats
+and a host endpoint. Outsiders cannot receive; recipients cannot publish as
+the sender. Each reconnect uses a new UUID topic. Packets are acknowledged,
+retried and deduplicated; missing activity closes the connection. Ready and
+the all-loaded start barrier are unchanged. Watch still uses WebRTC and may
+need TURN on restrictive networks. The backend does not simulate combat.
+
+### Battlefield loading and GPU diagnostics
+
+After a snapshot rebuild, guests and watchers drain large consecutive command
+backlogs at up to twice normal simulation speed, easing back to the adaptive
+jitter buffer. Every fixed tick and command still executes; missing-window
+gates and the per-pump work cap remain unchanged.
+
+Live startup builds presentation without advancing the simulation, awaits
+`renderer.compileAsync`, and presents the initial scene before sending loaded.
+The loading gate stays visible during this work. Normal rendering does not
+request synchronous shader diagnostic logs. Add `?shaderDebug=1` when debugging
+a shader; those driver queries can stall SwiftShader for many seconds.
+
+`node scripts/coop-e2e.mjs --profile-render` measures frame, render, GL-call and
+event-loop timings through the rendered stress/reload check. `--startup-only`
+is a diagnostic subset, not a full co-op pass. `--transport-only` disables
+GPU draws and must never be reported as rendered performance evidence.
+
+`node scripts/party-e2e.mjs --live --url <candidate-url>` uses disposable real
+accounts and native candidate API handlers. Supply Supabase credentials through
+the environment; never commit them. It buys an opening building, waits for a
+real defeat, checks results and starts another match with the same group.
+The optional `--transport-only` flag isolates networking from GPU work.
+
+Invite startup acknowledges `began` only after the original battlefield load
+finishes; repeated start packets cannot release the host early. Refreshing a
+host during play ends that invite rather than advertising a lobby without a
+simulation. The autosave remains available through the normal solo Resume
+path. A pre-match relay guest exits to a host-left notice after the receipt
+and presence liveness timeout instead of waiting indefinitely.
+
+Protocol 26 adds per-attempt invite startup IDs. A disappearing or replaced
+seat cancels the whole pending attempt, clears Ready and publishes the canceled
+ID in subsequent lobby snapshots. Affected guests reload into the same lobby
+with fresh page nonces and rebuilt player assignments; stale begins and acks
+cannot release the new start barrier. No player is silently removed from an
+already prepared simulation. Account-room relay packets are reassembled and
+delivered in sender order, including after loss/retry, with a bounded reorder
+buffer. A later Stop cannot be overtaken by a retried movement command.
+
+## Leader entry shell
+
+The roster and six-step creation flow live in `src/ui.js` and
+`src/shell-markup.js`. `src/nav/router.js` owns menu history and live-match
+guards. `src/leader-archetypes.js` is disabled roadmap metadata, not game kits.
+See `leader-navigation.md` for current boundaries.

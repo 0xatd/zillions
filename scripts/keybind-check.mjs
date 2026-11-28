@@ -13,7 +13,8 @@ const fail = (msg) => { console.error(`FAIL: ${msg}`); failures++; };
 const ok = (cond, msg) => { if (!cond) fail(msg); };
 
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-const ui = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
+const ui = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8')
+  + readFileSync(new URL('../src/shell-markup.js', import.meta.url), 'utf8');
 const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 
 // ---------- the table itself ----------
@@ -67,7 +68,8 @@ for (const bad of [null, undefined, 42, 'nope', [], { move_up: 42 }, { nonsense:
   ok(out && ACTIONS.every((a) => typeof out[a.id] === 'string'), `normalizeBinds left a hole on ${JSON.stringify(bad)}`);
 }
 ok(normalizeBinds({ menu: 'z' }).menu === 'escape', 'a fixed action was rebound');
-ok(normalizeBinds({ move_up: 'K' }).move_up === 'k', 'a rebound key was not lower-cased');
+ok(normalizeBinds({ move_up: 'Y' }).move_up === 'y', 'a rebound key was not lower-cased');
+ok(actionFor(defaultBinds(), 'k') === 'camera_keep', 'K does not jump the camera to the Keep');
 ok(normalizeBinds({ __proto__: 'x' }).ability2 === 'w', 'a prototype key disturbed the scheme');
 ok(Object.keys(normalizeBinds({})).length === ACTIONS.length, 'normalize did not return the full scheme');
 

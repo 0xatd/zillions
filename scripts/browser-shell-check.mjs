@@ -88,6 +88,24 @@ try {
     if (!appReady) await delay(150);
   }
   assert.equal(appReady, true, `app did not start: ${runtimeErrors.join(' | ')} ${await evaluate('document.body.innerText.slice(0, 300)')}`);
+  assert.equal(await evaluate(`(async () => {
+    const app=__app,{Game}=await import('/src/game.js'),{TerrainField}=await import('/src/terrain.js'),{levelById}=await import('/src/config.js'),{defaultBinds}=await import('/src/keybinds.js');
+    const l=levelById(1),g=new Game(new TerrainField(l.seed,l.theme,{size:l.size,nests:l.nests}),'normal','scott',null,1);
+    app.game=g;app.missionIntro=null;app.netMode=false;app.mpRole=null;app.paused=false;app.controlMode='fight';app._binds=defaultBinds();app.keys.clear();document.activeElement?.blur();
+    for(const [code,key,x,z] of [['KeyW','w',0,0],['KeyA','a',0,0],['ArrowUp','ArrowUp',0,0],['Numpad8','8',0,-1],['Numpad6','ArrowRight',1,0]]) {
+      window.dispatchEvent(new KeyboardEvent('keydown',{key,code,bubbles:true}));app._updateHeroInput();
+      if(g.heroes[0].mx!==x||g.heroes[0].mz!==z)return false;
+      window.dispatchEvent(new KeyboardEvent('keyup',{key,code,bubbles:true}));app._updateHeroInput();
+      if(g.heroes[0].mx!==0||g.heroes[0].mz!==0)return false;
+    }
+    for(const [key,kind] of [['s','stop'],['h','hold']]) {
+      g.exec({t:'horder',p:0,k:'move',x:40,z:40});
+      window.dispatchEvent(new KeyboardEvent('keydown',{key,code:'Key'+key.toUpperCase(),bubbles:true}));
+      window.dispatchEvent(new KeyboardEvent('keyup',{key,code:'Key'+key.toUpperCase(),bubbles:true}));
+      if(g.heroes[0].orderKind!==kind||g.heroes[0].orderX!==null||app.ui.pauseOpen)return false;
+    }
+    app.game=null;return true;
+  })()`),true,'actual keyboard dispatch keeps ability/camera keys out of hero movement and honors numpad with either NumLock state');
   // Account/profile hydration finishes after the renderer is constructed and
   // can replace the initial page context. Wait for that startup work before
   // driving the real controls.
@@ -106,7 +124,7 @@ try {
     await app._saveChapter({name:'Journey Chapter',color:'cobalt',emblem:'star'});
     const founderScreen = !document.querySelector('#screen-character-create').classList.contains('hidden');
     document.querySelector('#creator-cancel').click();
-    const canResumeFounder = [...document.querySelectorAll('#character-list button')].some(b=>b.textContent==='CREATE YOUR FOUNDER');
+    const canResumeFounder = !document.querySelector('#m-create-character').disabled;
     app.ui.showCharacterCreator();
     await app._createMmoCharacter({name:'Journey Test',appearance:'iron',raceKey:'human'});
     const selected = !document.querySelector('#screen-main').classList.contains('hidden');
@@ -210,8 +228,8 @@ try {
   for (const [width, height] of [[390, 844], [844, 390], [1200, 655]]) {
     await command('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     assert.equal(await evaluate(`(() => {
-      window.__app.ui._showScreen('main');
-      const screen = document.querySelector('#screen-main');
+      window.__app.ui.showOverworld();
+      const screen = document.querySelector('#screen-overworld');
       screen.scrollTop = 0;
       return ['#chapter-map', '#chapter-next'].every(selector => {
         const button = document.querySelector(selector), r = button.getBoundingClientRect();
@@ -287,8 +305,9 @@ try {
       proxyHero: 'scott', canvasId: 'creator-preview-canvas' });
     const model = window.__app.characterPreviews.get('creator-preview-canvas').model;
     let meshes = 0, triangles = 0;
-    model.traverse((node) => {
-      if (!node.isMesh || !node.visible) return;
+    // Hidden parent groups hide their descendants too. Count rendered meshes.
+    model.traverseVisible((node) => {
+      if (!node.isMesh) return;
       meshes++;
       triangles += (node.geometry.index ? node.geometry.index.count : node.geometry.attributes.position.count) / 3;
     });
