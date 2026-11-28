@@ -115,8 +115,9 @@ Final full-check/build receipts are appended below once settled.
 3. Establish the northern-island access and validate all original traversals.
 4. Trace complete perimeters of both played bases and other visible pockets;
    replace broad classification bounds with measured entrance/outline evidence.
-5. Recover and inspect the remaining full recording before claiming whole-map
-   coverage, then locate source spawns/events from actual observations.
+5. Trace overlapping views from the recovered full recording (inventory below)
+   before claiming complete coverage; locate source spawns/events from actual
+   observations, not minimap flashes or units already in combat.
 6. Restore combat rules only when spawn/event placement is evidence-backed;
    original timers, economic values and hidden triggers are not known yet.
 
@@ -146,10 +147,50 @@ This study is reviewable progress, not completion of the authorized remake.
   Space-to-recenter and waits for camera convergence plus two completed renderer
   frames. The earlier capture was taken before camera convergence and is retained
   as an intermediate artifact, not the final visual evidence.
-- No connected remote nodes were available when checking for the full master
-  recording. Downloaded clips/stills remain available for further refinement;
-  this does **not** mean all reference investigation is blocked.
+- Full recording access was subsequently recovered directly from the authenticated
+  Drive browser; absence of connected remote nodes was not an access blocker.
+  The complete 15-part recording is now local; see the coverage update below.
 
 No source videos, original screenshots, login material or private Drive URLs are
 included in runtime assets. The source-derived class matrix and frame hashes are
 included for reproducibility. No production release verdict is implied.
+
+## Full recording recovered and surveyed after the code checkpoint
+
+All **15 encoded parts / 8092.758 seconds** of the source recording were retrieved
+through the existing authenticated browser. They are 1280×720, 60fps and remain
+private under `full/part*.mp4`; `full/sources.json` records hashes and media
+metadata. No new sharing permissions or user login action were needed.
+
+An automated keyframe pass extracted **8096 minimap samples**, using the 720p
+crop `(208,546,128,160)`. A white-camera-box detector proposed 462 registrations.
+Spatial/time binning selected **47 representative full-camera frames**, all
+visually inspected in three contact sheets. This is frame sampling, **not a
+claim to have watched all 2h14m53s continuously**. Four small marker rectangles
+were rejected for terrain registration and three dense allied-marker views are
+ambiguous. The other coordinates are still provisional camera centers, not
+surveyed object coordinates.
+
+The review confirms real pans beyond the previously downloaded short clips:
+
+| Approximate source time | Region | Visible topology |
+| --- | --- | --- |
+| 14:37 | East-central | Grass lane bordered by forest. |
+| 15:18 | Northern shore | Water, wooded shoreline and landward approach. |
+| 26:47–26:50 | Northeast/north | Forest pockets and branching grass paths. |
+| 28:35–29:14 | East-central through south | Wooded outcrops, clearing, crossing and southern lake. |
+| 38:15–38:25 | Southwest-central | Water crossing, rocky barrier, winding wooded routes. |
+| 65:27–66:10 | West-central | Looping paths, cliff-backed grass pocket and forest corridor. |
+| 104:14–106:30 | Far west/northwest | Woodland route, rocky outcrop and stone-sided opening. |
+
+`docs/reviews/castle-full-video-observations-20261128.json` preserves every sampled
+registration, review status and observation. Full frames/contact sheets remain
+in `full/views/`, while raw detector proposals remain in
+`full/camera-registrations.json`. Automated candidates are not accepted terrain
+polygons. These views expand the evidence for the next outline/entrance pass;
+the shipped local study still uses the documented coarse minimap scaffold.
+
+The inventory also shows combat and a glowing eastern pool/structure, but neither
+proves an enemy spawn origin, event trigger, resource value or timer. Those rules
+remain unimplemented rather than guessed. Full video availability removes the
+previous source-access gap; **precise reconstruction remains unfinished**.
