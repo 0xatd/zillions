@@ -8210,8 +8210,7 @@ class App {
         case 'ability1': case 'ability2': case 'ability3': case 'ability4': {
           e.preventDefault();
           const slot = castSlot(act, isHeld(binds, this.keys, 'second_bar'));
-          if (this.controlMode === 'fight' && slot != null) this.tryCast(slot);
-          else if (slot != null) this.ui.showBanner(`Press ${keyLabel(binds.build_mode)} for Fight mode, then use your ability.`, 'info', 1800);
+          if (slot != null) this.tryCast(slot);
           break;
         }
         case 'hero_stop': case 'hero_hold':
@@ -8317,7 +8316,7 @@ class App {
       }
       if (this.pendingAbility != null) {
         const slot=this.pendingAbility,h=this.myHero(),ab=heroAbility(h?.def,slot);
-        if (!h || h.dead || this.controlMode !== 'fight' || !ab) {this.pendingAbility=null;return;}
+        if (!h || h.dead || !ab) {this.pendingAbility=null;return;}
         if (ab.target==='enemy') {
           if (!best?.enemy) {this.ui.showBanner('Select a visible enemy.', 'info');return;}
           const target={id:best.unit.id};

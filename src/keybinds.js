@@ -78,7 +78,7 @@ export const ACTIONS = [
   // ---- combat ----
   {
     id: 'dodge', name: 'Mode action: build / dodge', scopes: ['battle'], context: 'combat', default: 'v',
-    desc: 'Build mode: hold to build. Fight mode: dodge with brief invulnerability.',
+    desc: 'Build mode: hold to build. Fight mode: dodge with brief invulnerability. Abilities stay on Q, W, E, and R in both modes.',
   },
   {
     id: 'ability1', name: 'Ability I', scopes: ['battle'], context: 'combat', default: 'q',
@@ -124,7 +124,7 @@ export const ACTIONS = [
   },
   {
     id: 'build_mode', name: 'Toggle Build / Fight mode', scopes: ['battle'], context: 'army', default: 'alt',
-    desc: 'Build mode enables construction. Fight mode enables dodge and hero abilities.',
+    desc: 'Build mode shows construction and funds it. Abilities stay available. Fight mode dodges instead of building.',
   },
   {
     id: 'stance_defend', name: 'Stance: defend city', scopes: ['battle'], context: 'army', default: 'f1',

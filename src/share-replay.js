@@ -11,7 +11,10 @@ import { Game } from './game.js';
 import { stateHash } from './lockstep-hash.js';
 import { dailyChallenge, validDay } from './daily.js';
 
-export const SIM_VERSION = 23;
+// 27: opening Keep tier-0 health raised from 4200 to 5400. Main was already
+// at simulation 23, so this does not reuse 19. A replay from 23 would resolve
+// that fight differently and is refused before the first step.
+export const SIM_VERSION = 27;
 export const SHARE_REPLAY_VERSION = 1;
 
 export const SHARE_LIMITS = Object.freeze({
