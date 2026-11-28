@@ -7,6 +7,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { loadGlb } from './asset-base.js';
 import { culture, CULTURES, DEFAULT_CULTURE, SHARED_KIT, activeCulture } from './cultures.js';
 import { marineFlag } from './marine-recipe.js';
+import { configurePbrMaterial, isPbrMaterial } from './presentation.js';
 import {
   extrasAreTwoHanded, marineHeroAssetKey, marineHeroLoadUrls, marineHeroManifest,
   MARINE_HERO_LOD_NAMES, materialTextures,
@@ -222,11 +223,22 @@ function adoptTemplate(key, root) {
     // Keep the authored slice's metal, roughness, and emissive response.
     // Legacy KayKit props use Lambert because they are ambient set
     // dressing and can use the cheaper material path.
-    if (marineHero) applyMarineHeroMaterial(o);
-    else if (!authored) {
-      const src = o.material;
-      o.material = new THREE.MeshLambertMaterial({ flatShading: true, map: src.map || null,
-        color: src.map ? new THREE.Color(0.82, 0.78, 0.72) : (src.color || new THREE.Color(0x8a8478)),
+    // MeshStandard / MeshPhysical stay on the template. Low swaps in a Lambert
+    // stand-in later. Marine heroes that are not PBR keep the Lambert path
+    // that preserves their normal map. Legacy KayKit props stay Lambert.
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    if (mats.some((m) => isPbrMaterial(m))) {
+      for (const m of mats) if (isPbrMaterial(m)) configurePbrMaterial(m);
+    } else if (marineHero) applyMarineHeroMaterial(o);
+    else if (!authored && o.material && !o.material.isMeshBasicMaterial) {
+      const src = Array.isArray(o.material) ? o.material[0] : o.material;
+      o.material = new THREE.MeshLambertMaterial({
+        flatShading: true,
+        map: src.map || null,
+        color: src.color ? src.color.clone() : new THREE.Color(0x8a8478),
+        emissive: src.emissive ? src.emissive.clone() : new THREE.Color(0x000000),
+        emissiveMap: src.emissiveMap || null,
+        emissiveIntensity: src.emissiveIntensity || 0,
       });
     }
   });
