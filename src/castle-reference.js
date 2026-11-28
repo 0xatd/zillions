@@ -1,6 +1,7 @@
 // Source-registered *coarse study*, not recovered WC3 collision/trigger data.
 // Coordinates below are measured on the 760x952 enlarged minimap, x east/z south.
 import { TILE } from './config.js';
+import { applyCastleRelief } from './castle-reference-relief.js';
 import { CASTLE_RASTER, CASTLE_RASTER_META } from './castle-reference-raster.js';
 export { CASTLE_RASTER_META };
 export const CASTLE_PING_CANDIDATES = [
@@ -47,6 +48,7 @@ export function buildCastleReference(map) {
     }
     if(CASTLE_RASTER_META.maskedRects.some(([x0,y0,x1,y1])=>sx>=x0&&sx<x1&&sz>=y0&&sz<y1))map.referenceUnknown[k]=1;
   }
+  applyCastleRelief(map);
   map.referenceCandidates=CASTLE_PING_CANDIDATES.map(p=>({...p,point:castlePoint(p.u,p.v,N)}));
   // No site pad, war-road, river carving or pocket connector is allowed to
   // silently replace the measured layout. A viable HQ is fitted to existing land.

@@ -88,3 +88,37 @@ test('actual hero traverses the two played-base regions and the north/southwest 
   assert.ok(step<12000,`hero stalled on route to ${id}`);
  }
 });
+
+import { CASTLE_RELIEF } from '../src/castle-reference-relief.js';
+import { TILE } from '../src/config.js';
+test('registered ledges have relief but preserve traversability and graded walkable approaches',()=>{
+ const m=makeMap();assert.equal(CASTLE_RELIEF.length,8);
+ CASTLE_RELIEF.forEach((f,i)=>assert.ok(m.referenceRelief.some(x=>x===i+1),`${f.id} has no applied geometry`));
+ let high=0,low=Infinity,cliffs=0,tagged=0;
+ for(let z=1;z<m.size-1;z++)for(let x=1;x<m.size-1;x++){
+  const k=m.idx(x,z),h=m.heightAt(x,z);
+  if(m.referenceRelief[k])tagged++;
+  if(m.tiles[k]===TILE.MOUNTAIN&&h>3)cliffs++;
+  if(!m.isWalkable(x,z))continue;
+  high=Math.max(high,h);low=Math.min(low,h);
+  for(const [dx,dz] of [[1,0],[0,1]])if(m.isWalkable(x+dx,z+dz))assert.ok(Math.abs(h-m.heightAt(x+dx,z+dz))<.221,'walkable route has a vertical ledge');
+ }
+ assert.ok(tagged>500);assert.ok(cliffs>50);assert.ok(high-low>1,'played ground is still flat');
+ const g=new Game(m,'normal','scott',null,level.id,'campaign');g.foundCity(0);
+ const heights=m.ledgeH.slice(),weights=m.ledgeW.slice();
+ for(const p of g.plots)if(p.kind!=='hq')g._construct(p,true);
+ assert.deepEqual(m.ledgeH,heights);assert.deepEqual(m.ledgeW,weights);
+ const restored=new Game(makeMap(),'normal','scott',g.snapshot(),level.id,'campaign');
+ assert.deepEqual(restored.map.ledgeH,m.ledgeH,'restore loses ledges');
+ assert.deepEqual(restored.map.ledgeW,m.ledgeW);
+});
+
+import {CASTLE_RASTER} from '../src/castle-reference-raster.js';
+test('elevation pass preserves every source opening and impassable cell',()=>{
+ const m=makeMap(),height=m.size-4,width=height*190/238,left=(m.size-width)/2;
+ for(let z=2;z<m.size-2;z++)for(let x=Math.ceil(left);x<left+width;x++){
+  const sx=Math.min(189,Math.floor((x-left)/width*190)),sz=Math.min(237,Math.floor((z-2)/height*238));
+  const observed=CASTLE_RASTER[sz][sx];
+  assert.equal(m.isWalkable(x,z),!['f','w'].includes(observed),`relief changed source access at ${x},${z}`);
+ }
+});

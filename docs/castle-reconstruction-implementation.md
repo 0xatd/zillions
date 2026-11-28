@@ -194,3 +194,48 @@ The inventory also shows combat and a glowing eastern pool/structure, but neithe
 proves an enemy spawn origin, event trigger, resource value or timer. Those rules
 remain unimplemented rather than guessed. Full video availability removes the
 previous source-access gap; **precise reconstruction remains unfinished**.
+
+## Registered elevation pass
+
+`src/castle-reference-relief.js` now layers **eight observed relative-relief
+features** onto the source raster, using the engine's existing terrace mesh and
+cliff-face rendering. This replaces the entirely flat traversable ground in the
+first study; it is not procedural hill noise.
+
+| Source seconds | Feature implemented | Evidence / uncertainty |
+| --- | --- | --- |
+| 820 | Southern played-base shelf and taller east wall | Main view shows the sandy founding floor above lower west terrain and a higher east cliff. Horizontal patch bounds estimated within the edge-clipped camera footprint. |
+| 1930 / 3997.9 | Southeast base floor and stepped northern spine | Clearly visible grass-topped rock ledges with a lower lane south/east. Individual original cliff steps are not yet measured. |
+| 3960.9 | West-central raised clearing and rocky southern rim | Cliff-backed clearing, lower southern margin, northern approach. Approximate polygon registration. |
+| 5347.9 | Sunken crossing channel and raised banks | Dark recessed channel below a rock arch/bridge, wooded banks above. Ground lowered without changing existing material/access; whether the dark floor is water remains unresolved. No invented walkable bridge. |
+
+Heights are **relative art-unit estimates**, not recovered Warcraft height data.
+Only already-impassable forest/rock cells inside observed ridge patches become
+rock faces. Existing walkable cells remain walkable. A deterministic minimum
+height envelope grades the edges of walkable shelves to at most 0.22 world units
+per tile; these are safe provisional approaches, **not claimed exact source ramp
+positions or pitches**. Unobserved terrain stays at its original study height.
+The rendered rock terrace tops/skirts use existing renderer support; there are
+no new global engine height or movement rules.
+
+The targeted regression checks verify distinct walkable elevation, tall blocked
+cliffs, no abrupt vertical step between adjacent walkable tiles, construction
+preserving relief, and deterministic save/restore. Existing end-to-end hero
+traversals across the played-base regions still pass. Source/perimeter precision
+and original bridge traversal remain open reconstruction work.
+
+Elevation-pass receipts: full unit run **355/355 passed**; final focused study
+suite **8/8 passed**, plus **2/2** final assertions after adding an explicit
+nonempty-geometry check for every feature. Local production build passed after
+the final relief change. Existing `cliff-check` and `map-check` passed. Browser
+runs for both played bases and phone passed; wide laptop capture completed its
+assertions and saved the screenshot but its process ended with signal 143 during
+cleanup, so that run is not counted as a clean process exit. No hardware
+performance or long-session stability claim is made.
+
+New private artifacts: `registration/relief-source-comparison.png`,
+`registration/relief-overview.png`, `registration/relief-grid.json`, and
+`playtest/relief-{se,south,wide,phone}/`. The side-by-side source/render comparison
+shows relative raised-ground/cliff treatment, not camera-identical reprojection.
+The overview explicitly shows which local regions received new relief; the rest
+of the map has **not** silently been certified as flat.

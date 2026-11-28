@@ -26,6 +26,7 @@ try {
   await page.waitForFunction(()=>__app.game.phase==='live');
   await page.keyboard.press('Space');
   await page.waitForFunction(()=>Math.hypot(__app.focus.x-__app.myHero().x,__app.focus.z-__app.myHero().z)<.6,{timeout:60000});
+  if(process.env.QA_CAMDIST)await page.evaluate(d=>{__app.camDist=d;__app._camDistTarget=d;},Number(process.env.QA_CAMDIST));
   const rendered=await page.evaluate(()=>__app.renderer.info.render.frame);
   await page.waitForFunction(frame=>__app.renderer.info.render.frame>frame+1,rendered,{timeout:60000});
   await page.screenshot({path:`${out}/terrain-${name}.png`});
