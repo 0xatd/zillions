@@ -2637,16 +2637,19 @@ export class UI {
     const chip = this.root.querySelector('#mode-toggle');
     if (!chip) return;
     const fighting = mode === 'fight';
-    this.root.querySelector('#actionbar')?.classList.toggle('multi-kit', fighting && !!this._game?.heroes[this._p]?.def.abilities);
+    const multi = !!this._game?.heroes[this._p]?.def.abilities;
+    this.root.querySelector('#actionbar')?.classList.toggle('multi-kit', multi);
     chip.classList.toggle('fight', fighting);
     chip.classList.toggle('build', !fighting);
     const label = chip.querySelector('span');
     if (label) label.textContent = fighting ? 'Fight mode' : 'Build mode';
-    this.root.querySelector('#fight-kit')?.classList.toggle('hidden', !fighting || !!this._game?.heroes[this._p]?.def.abilities);
+    // Multi-ability leaders use the slot bar. Single-ability leaders use the kit.
+    // Neither bar depends on Build or Fight.
+    this.root.querySelector('#fight-kit')?.classList.toggle('hidden', multi);
     this.root.querySelector('#herostats')?.classList.toggle('hidden', fighting);
     chip.title = fighting
-      ? `${this._keyLabel('build_mode')} switches to Build mode. ${this._keyLabel('dodge')} dodges; ${this._keyLabel('ability1')} uses the special.`
-      : `${this._keyLabel('build_mode')} switches to Fight mode. Hold ${this._keyLabel('dodge')} or ${this._keyLabel('build')} to build.`;
+      ? `${this._keyLabel('build_mode')} switches to Build mode. ${this._keyLabel('dodge')} dodges. ${this._keyLabel('ability1')} still casts.`
+      : `${this._keyLabel('build_mode')} switches to Fight mode. Hold ${this._keyLabel('dodge')} or ${this._keyLabel('build')} to build. Abilities stay on their keys.`;
   }
 
   inspectUnit(game, unit, enemy = false) {
@@ -2871,9 +2874,7 @@ export class UI {
       if (game.phase === 'found') {
         this._bigMode = 'found';
         const near = game.map.sites.some((s) => (h.x - s.x) ** 2 + (h.z - s.z) ** 2 < 64);
-        big.className = 'bigaction bell';
-        big.innerHTML = `<span class="bicon">🏳️</span><span class="btext">${near ? 'Found the city HERE' : 'Found the city — return to the flag'}<small>${this._keyLabel('build')}</small></span>`;
-        big.disabled = !!h.dead;
+        this._paintBig(big, 'bigaction bell', `<span class="bicon">🏳️</span><span class="btext">${near ? 'Found the city HERE' : 'Found the city — return to the flag'}<small>${this._keyLabel('build')}</small></span>`, !!h.dead);
       } else if (controlMode === 'build' && game.buildTargetFor) {
         const target = game.buildTargetFor(h);
         if (target) {

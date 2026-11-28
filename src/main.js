@@ -26,7 +26,8 @@ import { surveySite } from './plots.js';
 import { Game, runScore, isCompatibleSnapshot } from './game.js';
 import { UI } from './ui.js';
 import { AudioSys } from './audio.js';
-import { loadAssets, loadKitCulture, assetClone, assetPart, hasKit, kitClone, kitMaterials, kitGeometry } from './assets.js';
+import { loadAssets, reloadMarineHeroes, releaseRetiredHeroTextures, loadKitCulture, assetClone, assetPart, hasKit, kitClone, kitMaterials, kitGeometry } from './assets.js';
+import { allowsSeparateWeaponRecoil, applyTwoHandArms, marineHeroHasLod, marineHeroUsesLod, materialTextures, twoHandArmCues } from './marine-hero-art.js';
 import { loadMarineKit, marineKitReady, marineForUnit, setMarineLod, MARINE_FLAGS } from './marine-assembler.js';
 import { NetSession } from './net.js';
 import { getSupabaseClient } from './supabase.js';
@@ -58,7 +59,7 @@ import { inboxForMatchStart, matchStartReady } from './multiplayer-windows.js';
 import { highestUnlockedLevel, roomLevelEligibility } from './multiplayer-eligibility.js';
 import { adaptiveWindowTarget, consecutiveWindowCount, hasConsecutiveWindowBuffer, rememberWindow, stallRecovery } from './multiplayer-pacing.js';
 import { FrameGuard, recoverableRestore } from './runtime-guard.js';
-import { buildingArtState, twoHandedArmCues, twoHandedArmPitch, unitArtState, unitPose } from './art-state.js';
+import { buildingArtState, unitArtState, unitPose } from './art-state.js';
 import { applyColorPipeline, createRoomEnvironment, disposePresentationMaterial, dressObject, shadowSpanFor } from './presentation.js';
 import { HordeArt, buildShardGeometry } from './horde-art.js';
 import { buildUnitModel } from './unit-art.js';
@@ -198,6 +199,7 @@ class App {
     this.tacticalVisuals = new TacticalVisuals(this.renderer, this.scene, this.camera, boot);
     this.tacticalVisuals.onChange = () => {
       this._applyShadowBudget();
+      this._syncMarineHeroDetail();
       this._applyPresentation();
     };
     this.tacticalVisuals.onResize = () => this.resize();
@@ -6679,9 +6681,13 @@ class App {
     // The kit loads alongside the art so the first troops already use it.
     const marineKit = MARINE_FLAGS.units ? loadMarineKit().catch(() => false) : null;
     if (!this._artLoading) {
-      this._artLoading = loadAssets().then(() => marineKit).then(() => {
+      const marineHeroQuality = this.tacticalVisuals?.choice || 'auto';
+      this._marineHeroLod = marineHeroUsesLod(marineHeroQuality);
+      this._artLoading = loadAssets({ marineHeroQuality }).then(() => marineKit).then(() => {
         this.assetsLoaded = true;
         setMapKit(kitGeometry);
+        const choiceNow = this.tacticalVisuals?.choice || 'auto';
+        if (marineHeroUsesLod(choiceNow) !== this._marineHeroLod) this._syncMarineHeroDetail();
         if (hasKit('enemy_walker') && this.horde) {
           this.horde.dispose();
           this.horde = new HordeArt(this.scene, ZMAX, kitGeometry);
@@ -6690,6 +6696,37 @@ class App {
       });
     }
     return this._artLoading;
+  }
+
+  // Low uses the hero LOD file. Medium, High, and Auto keep the full GLB.
+  // Reloads are chained so a quick toggle cannot finish out of order.
+  _syncMarineHeroDetail() {
+    if (!MARINE_FLAGS.heroes || !this.assetsLoaded) return;
+    const choice = this.tacticalVisuals?.choice || 'auto';
+    const low = marineHeroUsesLod(choice);
+    if (low === this._marineHeroLod) return;
+    this._marineHeroLod = low;
+    const generation = (this._marineHeroGeneration = (this._marineHeroGeneration || 0) + 1);
+    const apply = () => reloadMarineHeroes(choice).then(() => {
+      if (generation !== this._marineHeroGeneration) return;
+      this._dropMarineHeroLodMeshes();
+    }).finally(() => {
+      // Clones shared the retired template's albedo and normal map. Free both
+      // only after those meshes are gone. A superseded reload leaves the
+      // batch for the reload that actually drops the meshes.
+      if (generation === this._marineHeroGeneration) releaseRetiredHeroTextures();
+    });
+    this._marineHeroJob = Promise.resolve(this._marineHeroJob).then(apply, apply);
+  }
+
+  _dropMarineHeroLodMeshes() {
+    if (!this.unitMeshes) return;
+    for (const [id, rec] of this.unitMeshes) {
+      if (!rec.u?.hero || !marineHeroHasLod(rec.u.key)) continue;
+      this.scene.remove(rec.mesh);
+      this._disposeObject3D(rec.mesh);
+      this.unitMeshes.delete(id);
+    }
   }
 
   _setupZombieMeshes() {
@@ -7468,7 +7505,12 @@ class App {
       if (o.geometry && !o.geometry.userData.kitShared && !o.userData.sharedGeometry) o.geometry.dispose();
       if (o.userData.ink) return; // shared ink-outline material
       const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
-      for (const mat of mats) disposePresentationMaterial(mat);
+      for (const mat of mats) {
+        const pair = mat?.userData?.pbrSource || mat?.userData?.lambertStandIn || null;
+        for (const texture of materialTextures(mat)) texture.dispose();
+        if (pair && pair !== mat) for (const texture of materialTextures(pair)) texture.dispose();
+        disposePresentationMaterial(mat);
+      }
     });
   }
 
@@ -7517,6 +7559,9 @@ class App {
           legL: assetPart(marineHero, 'leg_l'), legR: assetPart(marineHero, 'leg_r'),
           armL: assetPart(marineHero, 'arm_l'), armR: assetPart(marineHero, 'arm_r'),
         };
+        // twoHanded comes from asset_root.extras on the GLB, not from the hero key.
+        g.userData.marineHero = true;
+        g.userData.twoHanded = marineHero.userData.twoHanded === true;
       } else if (kit) {
         // Toy-kit hero figurine on its hoverbike (Scott / Alexander / Daniel).
         // Mounted heroes remain larger than infantry, not house-sized.
@@ -7791,16 +7836,19 @@ class App {
         body.rotation.z = pose.roll;
       }
       const limbs = rec.mesh.userData.limbs;
-      const twoHanded = !!(u.hero && u.def?.two_handed);
       if (limbs) {
         const stride = pose.stride;
         if (limbs.legL) limbs.legL.rotation.x = stride;
         if (limbs.legR) limbs.legR.rotation.x = -stride;
-        if (twoHanded) {
-          const cues = twoHandedArmCues(u, artState, cuePulse);
-          const pitch = twoHandedArmPitch(stride, cues.recoil, cues.windup, cues.cast);
-          if (limbs.armL) limbs.armL.rotation.x = pitch;
-          if (limbs.armR) limbs.armR.rotation.x = pitch;
+        if (rec.mesh.userData.twoHanded) {
+          applyTwoHandArms(limbs, twoHandArmCues({
+            stride,
+            attacking: !!(u.hero && u.attack),
+            attackT: u.attack?.t ?? 0,
+            attackDuration: u.attack?.duration ?? 0,
+            attackRecovery: u.hero ? (u.attackRecovery || 0) : 0,
+            cast: artState === 'cast' ? cuePulse : 0,
+          }));
         } else {
           if (limbs.armL) limbs.armL.rotation.x = -stride * 0.55 - attackPulse * 0.45 - (artState === 'cast' ? cuePulse * 1.05 : 0);
           if (limbs.armR) limbs.armR.rotation.x = stride * 0.55 - attackPulse * 0.65 - (artState === 'cast' ? cuePulse * 1.05 : 0);
@@ -7817,7 +7865,7 @@ class App {
         }
         setMarineLod(marineNode, low);
       }
-      if (weaponParts.length && attackPulse > 0 && !twoHanded) {
+      if (weaponParts.length && allowsSeparateWeaponRecoil(rec.mesh.userData.twoHanded === true, attackPulse)) {
         for (const part of weaponParts) {
           const rp = part.userData.restPos;
           const rr = part.userData.restRot;
@@ -8191,8 +8239,7 @@ class App {
         case 'ability1': case 'ability2': case 'ability3': case 'ability4': {
           e.preventDefault();
           const slot = castSlot(act, isHeld(binds, this.keys, 'second_bar'));
-          if (this.controlMode === 'fight' && slot != null) this.tryCast(slot);
-          else if (slot != null) this.ui.showBanner(`Press ${keyLabel(binds.build_mode)} for Fight mode, then use your ability.`, 'info', 1800);
+          if (slot != null) this.tryCast(slot);
           break;
         }
         case 'hero_stop': case 'hero_hold':
@@ -8298,7 +8345,7 @@ class App {
       }
       if (this.pendingAbility != null) {
         const slot=this.pendingAbility,h=this.myHero(),ab=heroAbility(h?.def,slot);
-        if (!h || h.dead || this.controlMode !== 'fight' || !ab) {this.pendingAbility=null;return;}
+        if (!h || h.dead || !ab) {this.pendingAbility=null;return;}
         if (ab.target==='enemy') {
           if (!best?.enemy) {this.ui.showBanner('Select a visible enemy.', 'info');return;}
           const target={id:best.unit.id};

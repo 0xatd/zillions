@@ -3,6 +3,7 @@ import test from 'node:test';
 import { edgeMarker, firstWaveApproach, pauseVeilHidden, retryAllowed } from '../src/combat-readability.js';
 import { localRetryHeroes } from '../src/first-run.js';
 import { matchBlocksShell } from '../src/shell-state.js';
+import { SIM_HASH_SALT, stateHash } from '../src/lockstep-hash.js';
 
 test('abilities stay available: shell navigation cannot cover a live match with the title', () => {
   assert.equal(matchBlocksShell('account'), true);
@@ -43,4 +44,11 @@ test('wave 1 direction is known before the wave spawns and points to a screen ed
   assert.ok(edge.x > 900);
   assert.ok(Math.abs(edge.y - 400) < 1);
   assert.equal(edgeMarker(0, 0, 1000, 800), null);
+});
+
+test('the keep-health change is part of the lockstep hash on purpose', () => {
+  assert.equal(SIM_HASH_SALT, 27);
+  const base = { stance: 'defend', gold: 0, coins: [], zombies: [], units: [], buildings: [], stats: { kills: 0 }, heroes: [] };
+  assert.equal(stateHash(base), stateHash({ ...base }));
+  assert.notEqual(stateHash(base), stateHash({ ...base, gold: 1 }));
 });
