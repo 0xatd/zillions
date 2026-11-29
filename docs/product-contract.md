@@ -280,23 +280,25 @@ is free to pan, and Space brings it back to the hero.
 
 - Right-click on ground issues a move order. Right-click on an enemy issues an
   pursue-and-attack order onto that enemy. A shows a marker and the next click attack-moves.
-  An attack order enters Fight mode and releases held construction input.
   Orders are lockstep commands. Remapping keys does not change the command.
 - Direct hero movement remains bindable and is never camera-relative. The
   default keys are Num8, Num4, Num2, and Num6, so they do not take QWER.
 - The camera follows the hero until the player pans. Arrow keys pan. Edge pan
   is on by default. Space centers on the hero and follows again. Settings can
   turn on WASD camera pan; that parks Ability II and attack-move on free keys.
-- Build and Fight are explicit input contexts.
-- In Build mode, V and B build, upgrade, repair, or rebuild. V cannot dodge.
-  Ability keys still cast.
-- In Fight mode, V is the dodge roll. It is a committed burst with a short
-  invulnerable window and a cooldown longer than the roll, issued as a lockstep
-  command and carried in the snapshot. Construction input is disabled.
-- Q, W, E, and R cast ability slots one through four in Build mode and Fight
-  mode. Ctrl with Q or W reaches slots five and six when a kit has them.
+- There is one battlefield mode. Abilities, selection, and orders are always
+  available. V is the dodge roll: a committed burst with a short invulnerable
+  window and a cooldown longer than the roll, issued as a lockstep command and
+  carried in the snapshot.
+- Select a plot, or press B beside one, to open its build card. Starting an
+  option sends `raise`. The full price is paid immediately. The plot finishes
+  after a few seconds, scaled by cost from about 3 to 8. `unraise` refunds it.
+  A new building is inactive until the timer ends. An upgrade or repair keeps
+  working, and the improvement arrives when the timer ends.
+- Q, W, E, and R cast ability slots one through four. Ctrl with Q or W reaches
+  slots five and six when a kit has them.
 - X draws the other weapon set.
-- Alt toggles Build and Fight mode.
+- D starts the second build option. N cancels the selected construction.
 - Army stances take F1–F3. They stay off 1/2/3. 1 and 2 remain reserved for a
   consumable system that does not exist yet.
 - Screen shake can be reduced from Settings → Controls. That toggle is

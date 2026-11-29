@@ -18,7 +18,7 @@ import {
   bossWaveCount, hordeDamageScale, threatClockMult, hordeCountMult,
   DAMAGE_TYPES, RESIST_CAP, VOID_ARMOR_SHARE,
   DODGE_CD, DODGE_TIME, DODGE_IFRAMES, DODGE_SPEED,
-  START_GOLD, COIN_CAP, COIN_RADIUS, PAY_RADIUS, PAY_RATE, UPGRADE_PAY_RATE,
+  START_GOLD, COIN_CAP, COIN_RADIUS, PAY_RADIUS, constructionSeconds,
   NEST_HP_BASE, NEST_HP_LEVEL_SHARE, DROPS, itemMods, itemInfo, itemLines, weaponFor, hasSecondSet,
   latticeMods, latticeDoctrines,
   equippedKeys,
@@ -320,7 +320,13 @@ export class Game {
       },
       rng: this.rng.getState(), nextId: getNextId(), steps: this.steps, rngSeed: this.rngSeed, lootSerial: this._lootSerial || 0,
       plots: this.plots.map((p) => ({
-        id: p.id, tier: p.tier, paid: snapNum(p.paid), branch: p.branch,
+        id: p.id, tier: p.tier, paid: 0, branch: p.branch,
+        work: p.work ? {
+          mode: p.work.mode, cost: snapNum(p.work.cost), time: snapNum(p.work.time),
+          left: snapNum(p.work.left), branch: p.work.branch || null,
+          owner: p.work.owner === 'crew' ? 'crew' : 'hero', player: p.work.player | 0,
+          hp: snapNum(p.work.hp || 0),
+        } : null,
         ruined: p.ruined ? 1 : 0, musterT: p.musterT != null ? snapNum(p.musterT) : null,
         musterSeq: p.musterSeq || 0,
       })),
@@ -503,7 +509,15 @@ export class Game {
     for (const ps of snap.plots) {
       const p = this.plots.find((o) => o.id === ps.id);
       if (p) {
-        p.tier = ps.tier; p.paid = ps.paid; p.branch = ps.branch;
+        p.tier = ps.tier; p.paid = 0; p.branch = ps.branch;
+        p.work = ps.work && ps.work.mode ? {
+          mode: ps.work.mode, cost: ps.work.cost, time: ps.work.time, left: ps.work.left,
+          branch: ps.work.branch || null,
+          owner: ps.work.owner === 'crew' ? 'crew' : 'hero',
+          player: ps.work.player | 0, hp: ps.work.hp || 0,
+        } : null;
+        // Older snapshots parked a partial hold on the plot. Return it.
+        if (!p.work && ps.paid > 0) this.gold += ps.paid;
         p.ruined = !!ps.ruined;
         if (ps.musterT != null) p.musterT = ps.musterT;
         p.musterSeq = ps.musterSeq || 0;
@@ -965,11 +979,19 @@ export class Game {
 
   firstSiegeStatus() {
     if (!this.firstSiege) return null;
-    if (this.firstSiege.stage === 'opening') return {
-      title: 'CHOOSE YOUR OPENING',
-      detail: 'Economy: Cottage or Field · Defense: Tower · Army: Militia Camp',
-      nest: this.nests[this.firstSiege.nestId] || null,
-    };
+    if (this.firstSiege.stage === 'opening') {
+      const job = this.plots.find((plot) => plot.work && plot.tier === 0 && FIRST_SIEGE_KINDS.has(plot.kind));
+      if (job) return {
+        title: 'OPENING UNDER CONSTRUCTION',
+        detail: `${PLOT_KINDS[job.kind].name} is rising · ${Math.max(0, Math.ceil(job.work.left))}s. The marked hive waits until it stands.`,
+        nest: this.nests[this.firstSiege.nestId] || null,
+      };
+      return {
+        title: 'CHOOSE YOUR OPENING',
+        detail: 'Economy: Cottage or Field · Defense: Tower · Army: Militia Camp',
+        nest: this.nests[this.firstSiege.nestId] || null,
+      };
+    }
     if (this.firstSiege.stage === 'warning') {
       const nest = this.nests[this.firstSiege.nestId];
       return {
@@ -1243,7 +1265,7 @@ export class Game {
   // What holding the build key beside this plot would actually do, and what it
   // costs. One verb, four jobs: raise, upgrade, rebuild a ruin, repair damage.
   plotAction(plot) {
-    if (this.plotLocked(plot)) return null;
+    if (!plot || plot.work || this.plotLocked(plot)) return null;
     if (plot.ruined) {
       const def = this.tierDef(plot, plot.tier);
       if (!def) return null;
@@ -1282,88 +1304,195 @@ export class Game {
     return { plot: best, act: bestAct, nt: bestAct.nt || { def: bestAct.def, cost: bestAct.cost }, payPoint: bestPoint };
   }
 
-  // Building is always available now — and always dangerous, because nothing
-  // stops while you do it.
-  _updatePlots(dt) {
-    if (this.over || this.phase !== 'live') return;
-    const activePayments = new Set();
-    const forcedRefunds = new Set();
-    for (const h of this.heroes) {
-      if (h.dead || !h.payHold) continue;
-      const target = this.buildTargetFor(h);
-      if (!target) continue;
-      const { plot, act } = target;
-      if (act.mode === 'build' || act.mode === 'rebuild') {
-        activePayments.add(plot.id);
-        plot.refundHero = this.heroes.indexOf(h);
-      }
-      const need = act.cost - (act.mode === 'build' || act.mode === 'rebuild' ? plot.paid : 0);
-      const rate = act.mode === 'build' && plot.tier > 0 ? UPGRADE_PAY_RATE : PAY_RATE;
-      const pay = Math.min(rate * dt, this.gold, need);
-      if (pay <= 0) continue;
-      this.gold -= pay;
-      this.stats.spent += pay;
-      const [px, pz] = target.payPoint || this.payPoint(plot, h);
-      h._coinAcc = (h._coinAcc || 0) + pay;
-      if (h._coinAcc >= 1) {
-        const n = Math.floor(h._coinAcc);
-        h._coinAcc -= n;
-        this.emit({ type: 'paycoin', fx: h.x, fz: h.z, tx: px, tz: pz, n: Math.min(n, 4) });
-      }
-      plot.payFx = 0.3; // renderer hint
-
-      if (act.mode === 'repair') {
-        // Resolve fellow payers before healing changes target eligibility.
-        // A branch-only plot disappears from buildTargetFor after repair.
-        const repairers = this.heroes.filter(hero => hero === h
-          || (hero.payHold && this.buildTargetFor(hero)?.plot.id === plot.id));
-        this._repairPlot(plot, pay * SIEGE.repairHpPerGold);
-        this.stats.repaired += pay;
-        // One hold completes one action. Never spend on the upgrade that
-        // becomes available after repairing; require release and press again.
-        if (this.plotAction(plot)?.mode !== 'repair') {
-          for (const hero of repairers) hero.payHold = false;
-          this.msg('Repair complete — release the build key before upgrading.', 'info');
-        }
-        continue;
-      }
-      plot.paid += pay;
-      if (plot.paid >= act.cost - 1e-6) {
-        plot.paid = 0;
-        if (act.mode === 'rebuild') this._rebuildPlot(plot);
-        else this._construct(plot);
-        h.payHold = false;
-      } else if (this.gold <= 1e-6) {
-        // Thronefall rule: an incomplete purchase is not a savings account.
-        // If the purse runs dry, cancel this hold and send every committed coin
-        // back. The player must release and press again before another attempt.
-        h.payHold = false;
-        forcedRefunds.add(plot.id);
-      }
-    }
-    for (const plot of this.plots) {
-      if (plot.paid <= 1e-6) continue;
-      if (forcedRefunds.has(plot.id) || !activePayments.has(plot.id)) this._refundPlot(plot);
-    }
+  heroInRange(h, plot) {
+    if (!h || h.dead || !plot) return false;
+    const [px, pz] = this.payPoint(plot, h);
+    const node = plot.kind === 'outpost' ? this.nodes[plot.nodeId] : null;
+    if (node && dist2(h.x, h.z, node.x, node.z) <= SIEGE.captureRadius * SIEGE.captureRadius) return true;
+    return dist2(h.x, h.z, px, pz) <= PAY_RADIUS * PAY_RADIUS;
   }
 
-  _refundPlot(plot) {
-    const amount = plot.paid;
-    if (amount <= 1e-6) return;
+  // What the build card can start here. Empty while a job is already running.
+  plotOffers(plot) {
+    if (!plot || plot.work || this.plotLocked(plot) || !this.firstSiegePlotActionable(plot)) return [];
+    const act = this.plotAction(plot);
+    if (!act) return [];
+    if (act.mode === 'branch') {
+      return Object.entries(act.nt.options).map(([key, opt]) => ({
+        key, mode: plot.tier > 0 ? 'upgrade' : 'build', branch: key,
+        label: opt.name, icon: opt.icon || PLOT_KINDS[plot.kind].icon,
+        cost: opt.cost, time: constructionSeconds(opt.cost, 'upgrade'),
+        blurb: opt.blurb || '',
+      }));
+    }
+    const mode = act.mode === 'build' && plot.tier > 0 ? 'upgrade' : act.mode;
+    const def = act.def;
+    return [{
+      key: mode, mode, branch: null,
+      label: act.label || def?.name || PLOT_KINDS[plot.kind].name,
+      icon: mode === 'repair' ? '🔧' : mode === 'rebuild' ? '🏗️' : mode === 'upgrade' ? '⬆️' : PLOT_KINDS[plot.kind].icon,
+      cost: act.cost, time: constructionSeconds(act.cost, mode),
+      blurb: this._offerBlurb(plot, def, mode),
+    }];
+  }
+
+  _offerBlurb(plot, def, mode) {
+    if (mode === 'repair') return 'Pays for the missing health. The building keeps fighting, and the health returns when the timer ends.';
+    if (mode === 'rebuild') return 'Raises the ruin at half price. It stands when the timer ends.';
+    const current = plot.tier > 0 ? this.tierDef(plot, plot.tier) : null;
+    if (mode === 'upgrade' && current && def) {
+      const bits = [];
+      if (def.hp && def.hp !== current.hp) bits.push(`HP ${current.hp} → ${def.hp}`);
+      if ((def.income || 0) !== (current.income || 0)) bits.push(`income ${current.income || 0} → ${def.income || 0}`);
+      if ((def.dmg || 0) !== (current.dmg || 0)) bits.push(`damage ${current.dmg || 0} → ${def.dmg || 0}`);
+      if ((def.count || 0) !== (current.count || 0)) bits.push(`squad ${current.count || 0} → ${def.count || 0}`);
+      const change = bits.join(' · ');
+      return `${change || def.name}. Keeps working until the upgrade finishes.`;
+    }
+    if (def?.blurb) return def.blurb;
+    const parts = [];
+    if (def?.income) parts.push(`income ${def.income}`);
+    if (def?.dmg) parts.push(`${def.dmg} damage`);
+    if (def?.count) parts.push(`${def.count} troops every ${def.every}s`);
+    if (def?.hp) parts.push(`${def.hp} HP`);
+    return parts.join(' · ') || 'Rises when the timer ends.';
+  }
+
+  // Shared by the hero order and the colony crew. The price leaves the purse
+  // immediately. The structure changes only when the timer reaches zero.
+  beginWork(plot, action, owner = {}) {
+    if (!plot || plot.work || this.plotLocked(plot) || this.phase !== 'live' || this.over) return false;
+    const cost = action?.cost;
+    if (!(cost > 0) || this.gold < cost - 1e-6) {
+      if (owner.owner === 'hero') this.msg('Not enough gold.', 'info');
+      return false;
+    }
+    const mode = action.mode === 'build' && plot.tier > 0 ? 'upgrade' : action.mode;
+    if (!['build', 'upgrade', 'repair', 'rebuild'].includes(mode)) return false;
+    const time = constructionSeconds(cost, mode);
+    this.gold -= cost;
+    this.stats.spent += cost;
+    if (owner.owner === 'crew' && this.builders) this.builders.spent += cost;
     plot.paid = 0;
-    this.gold += amount;
-    this.stats.spent = Math.max(0, this.stats.spent - amount);
-    const h = this.heroes[plot.refundHero || 0] || this.heroes[0];
+    plot.work = {
+      mode, cost, time, left: time,
+      branch: action.branch || null,
+      owner: owner.owner === 'crew' ? 'crew' : 'hero',
+      player: owner.player | 0,
+      hp: mode === 'repair' ? cost * SIEGE.repairHpPerGold : 0,
+    };
+    plot.payFx = 0.35;
+    const h = this.heroes[owner.player | 0] || this.heroes[0];
+    const [px, pz] = this.payPoint(plot, h);
+    this.emit({
+      type: 'paycoin', fx: h?.x ?? px, fz: h?.z ?? pz, tx: px, tz: pz,
+      n: Math.min(8, Math.max(2, Math.ceil(cost / 8))),
+    });
+    if (owner.owner !== 'crew') {
+      const verb = mode === 'repair' ? 'Repairing' : mode === 'rebuild' ? 'Rebuilding' : mode === 'upgrade' ? 'Upgrading' : 'Building';
+      this.msg(`${verb} ${action.label || PLOT_KINDS[plot.kind].name} · ${time.toFixed(1)}s`, 'info');
+    }
+    return true;
+  }
+
+  cancelWork(plot, reason = 'Cancelled') {
+    const work = plot?.work;
+    if (!work) return false;
+    plot.work = null;
+    plot.paid = 0;
+    this.gold += work.cost;
+    this.stats.spent = Math.max(0, this.stats.spent - work.cost);
+    if (work.owner === 'crew' && this.builders) {
+      this.builders.spent = Math.max(0, this.builders.spent - work.cost);
+      if (this.builders.job?.id === plot.id) {
+        this.builders.job = null;
+        this.builders.route = [];
+        this.builders.paid = 0;
+      }
+      this.builders.status = reason;
+    }
+    const h = this.heroes[work.player | 0] || this.heroes[0];
     if (h) h._coinAcc = 0;
     const [px, pz] = this.payPoint(plot, h);
     this.emit({
-      type: 'refundcoin',
-      fx: px, fz: pz,
-      tx: h?.x ?? px, tz: h?.z ?? pz,
-      n: Math.min(24, Math.max(1, Math.ceil(amount))),
-      v: amount,
+      type: 'refundcoin', fx: px, fz: pz, tx: h?.x ?? px, tz: h?.z ?? pz,
+      n: Math.min(24, Math.max(1, Math.ceil(work.cost))), v: work.cost,
     });
-    this.msg(`↩️ ${Math.ceil(amount)} coin${amount >= 1.5 ? 's' : ''} returned — finish the cost in one hold.`, 'info');
+    const coins = Math.ceil(work.cost);
+    this.msg(`↩️ ${coins} gold returned.`, 'info');
+    return true;
+  }
+
+  orderRaise(c) {
+    if (this.phase !== 'live' || this.over) return;
+    const player = c.p || 0;
+    const hero = this.heroes[player];
+    const plot = this.plots.find((item) => item.id === c.id);
+    if (!hero || hero.dead || !plot || plot.work || !this.heroInRange(hero, plot)) return;
+    const offers = this.plotOffers(plot);
+    const offer = c.b
+      ? offers.find((item) => item.branch === c.b || item.key === c.b)
+      : (offers.length === 1 ? offers[0] : null);
+    if (!offer) return;
+    this.beginWork(plot, offer, { owner: 'hero', player });
+  }
+
+  orderCancel(c) {
+    if (this.phase !== 'live' || this.over) return;
+    const hero = this.heroes[c.p || 0];
+    if (!hero || hero.dead) return;
+    const plot = this.plots.find((item) => item.id === c.id);
+    if (plot?.work) this.cancelWork(plot, 'Cancelled');
+  }
+
+  _workInvalid(plot, work) {
+    if (this.plotLocked(plot)) return 'Territory lost';
+    if (work.mode === 'rebuild') return plot.ruined ? null : 'Already rebuilt';
+    if (plot.ruined) return 'Structure lost';
+    if (work.mode === 'build' && plot.tier > 0) return 'Already built';
+    return null;
+  }
+
+  _finishWork(plot) {
+    const work = plot.work;
+    if (!work) return;
+    plot.work = null;
+    plot.paid = 0;
+    if (work.owner === 'crew' && this.builders?.job?.id === plot.id) {
+      this.builders.completed++;
+      this.builders.job = null;
+      this.builders.route = [];
+      this.builders.paid = 0;
+      this.builders.replan = 1;
+      this.builders.status = 'Planning';
+    }
+    if (work.mode === 'repair') {
+      this._repairPlot(plot, work.hp || work.cost * SIEGE.repairHpPerGold);
+      this.stats.repaired += work.cost;
+      this.msg('Repair complete.', 'info');
+      return;
+    }
+    if (work.branch) plot.branch = work.branch;
+    if (work.mode === 'rebuild') this._rebuildPlot(plot);
+    else this._construct(plot);
+  }
+
+  // Construction runs on its own. The hero can leave, fight, and cast.
+  _updatePlots(dt) {
+    if (this.over || this.phase !== 'live') return;
+    for (const plot of this.plots) {
+      const work = plot.work;
+      if (!work) continue;
+      const invalid = this._workInvalid(plot, work);
+      if (invalid) {
+        this.cancelWork(plot, invalid);
+        continue;
+      }
+      work.left = Math.max(0, Math.round((work.left - dt) * 1000) / 1000);
+      plot.payFx = 0.3;
+      if (work.left > 0) continue;
+      this._finishWork(plot);
+    }
   }
 
   _repairPlot(plot, hp) {
@@ -1809,7 +1938,7 @@ export class Game {
     if (!nt || !nt.branch || !nt.options[branch]) return;
     plot.branch = branch;
     this.emit({ type: 'branch', x: plot.cx, z: plot.cz });
-    this.msg(`${nt.options[branch].icon} Doctrine chosen: ${nt.options[branch].name}. Hold B beside it to fund it.`, 'info');
+    this.msg(`${nt.options[branch].icon} Doctrine chosen: ${nt.options[branch].name}. Select it and build to raise it.`, 'info');
   }
 
   // Cycle a nearby tower's targeting doctrine. Free, instant, and the cheapest
@@ -1850,8 +1979,8 @@ export class Game {
       if (plot) plot.ruined = true;
       // Nothing rebuilds itself any more — a ruin is a bill.
       this.msg(b.kind === 'wall'
-        ? '🧱 The wall is breached! Hold B at the gate to raise it again.'
-        : `${PLOT_KINDS[b.kind].icon} ${b.def.name} destroyed! Hold B on the ruin to rebuild it at half price.`, 'bad');
+        ? '🧱 The wall is breached! Select the gate and rebuild it.'
+        : `${PLOT_KINDS[b.kind].icon} ${b.def.name} destroyed! Select the ruin and rebuild it at half price.`, 'bad');
     }
   }
 
@@ -3115,11 +3244,8 @@ export class Game {
       }
       case 'cast': this.castAbility(c.p ?? 0, c.slot ?? 0, c); break;
       case 'focus': this.focusEnemy(c.p ?? 0, c.id); break;
-      case 'pay': { // hold-to-build: the build key is down/up
-        const h = this.heroes[c.p || 0];
-        if (h) h.payHold = !!c.on;
-        break;
-      }
+      case 'raise': this.orderRaise(c); break;
+      case 'unraise': this.orderCancel(c); break;
       case 'heroUpgrade': this.upgradeHero(c.p || 0, c.key); break;
       case 'builderOrder': case 'builderPause': case 'builderReserve': case 'builderDoctrine': builderCommand(this,c); break;
       case 'stance': this.setStance(c.s, c.p || 0); break;

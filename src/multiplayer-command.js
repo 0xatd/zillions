@@ -31,8 +31,13 @@ export function guestCommand(input, player, playerCount) {
     }
     case 'dodge':
       return axis(input.x) && axis(input.z) ? { ...command, x: input.x, z: input.z } : null;
-    case 'pay':
-      return typeof input.on === 'boolean' ? { ...command, on: input.on } : null;
+    case 'raise': {
+      if (!integer(input.id)) return null;
+      if (input.b !== undefined && !text(input.b)) return null;
+      return { ...command, id: input.id, ...(input.b ? { b: input.b } : {}) };
+    }
+    case 'unraise':
+      return integer(input.id) ? { ...command, id: input.id } : null;
     case 'stance':
       return ['defend', 'guard', 'attack'].includes(input.s) ? { ...command, s: input.s } : null;
     case 'heroUpgrade':

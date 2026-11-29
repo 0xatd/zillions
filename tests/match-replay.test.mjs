@@ -24,7 +24,10 @@ function playRecordedMatch({ levelId = 1, seed = 4242, steps = 2400, heroes = 'a
       game.exec({ t: 'hdir', p: 0, x: dirs[Math.floor(rng() * 3)], z: dirs[Math.floor(rng() * 3)], s: rng() < 0.2 });
     }
     if (rng() < 0.05) game.exec({ t: 'stance', s: ['defend', 'guard', 'attack'][Math.floor(rng() * 3)], p: 0 });
-    if (rng() < 0.1) game.exec({ t: 'pay', p: 0, on: rng() < 0.5 });
+    if (rng() < 0.1) {
+      const plot = game.plots[Math.floor(rng() * game.plots.length)];
+      game.exec({ t: 'raise', p: 0, id: plot?.id ?? 0, ...(rng() < 0.5 ? { b: 'flame' } : {}) });
+    }
     const frame = 1 + Math.floor(rng() * 3);
     for (let i = 0; i < frame && !game.over; i++) game.update(SIM_DT);
   }

@@ -262,17 +262,18 @@ enemy attack-moves onto that enemy and shows a red marker.
 | A | Arm attack-move, then click |
 | S | Stop hero |
 | H | Hold position |
-| Q, W, E, R | Abilities I–IV, in Build mode and Fight mode |
+| Q, W, E, R | Abilities I–IV |
 | Space | Center the camera on your hero |
 | K | Jump the camera to the Keep |
 | ↑, ↓, ←, → | Pan the camera. Edge pan is on by default |
 | Shift | Gallop at full health |
-| V | Build mode: build/pay. Fight mode: dodge roll |
+| V | Dodge roll |
 | X | Draw the other weapon set |
 | Ctrl | Hold with Q or W for ability slots five and six |
 | 1, 2 | Consumable slots — reserved; Zillions has no flask system |
-| B | Build, upgrade, repair, or rebuild |
-| Alt | Switch between Build mode and Fight mode |
+| B | Open the build card, then start the first option |
+| D | Start the second build option, when the card shows a choice |
+| N | Cancel construction and refund the gold |
 | F1, F2, F3 | Set Defend, Follow, or Push stance |
 | T | Change the nearest tower target rule |
 | Z | Drop the newest field item |
@@ -298,12 +299,10 @@ for your hero only; **Clear attack focus** restores automatic targeting.
 Inspection alone never changes orders. Use **Items** to read carried gear.
 
 Army stances take F1–F3 rather than the number row, so 1 and 2 stay reserved
-for a future consumable system. Alt switches Build and Fight. Q, W, E, and R
-cast in both modes. In Build mode, V and B fund construction, and the on-screen
-build button toggles that same payment. In Fight mode, V dodges.
-
-Attack orders enter Fight mode and stop construction payment. Ability keys
-cast in Build mode and in Fight mode.
+for a future consumable system. Q, W, E, and R cast abilities. V dodges.
+Select a plot and press B to open its build card. The price is paid up front
+and the building finishes after a few seconds. N refunds that order. An
+upgrade keeps working until its timer ends.
 
 ## Local Development
 

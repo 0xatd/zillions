@@ -14,13 +14,23 @@ import { EQUIP_SLOTS, MOD_KEYS, hashString } from './items.js';
 // an older build fails the window hash immediately instead of drifting later.
 // 27: opening Keep tier-0 health 4200 → 5400. Main was already at lobby
 // protocol 26 and replay sim 23, so this salt matches those gates at 27.
-export const SIM_HASH_SALT = 27;
+// 28: construction timers are part of the hashed state. An older peer still
+// streams gold and will fail the window immediately.
+export const SIM_HASH_SALT = 28;
 
 export function stateHash(g) {
   let h = (7 * 31 + SIM_HASH_SALT) | 0;
   h = (h * 31 + hashString(g.stance || '')) | 0;
   if (g.firstSiege) h = (h * 31 + hashString(JSON.stringify(g.firstSiege))) | 0;
   if(g.builders) h = (h * 31 + hashString(JSON.stringify(g.builders))) | 0;
+  for (const plot of g.plots || []) {
+    const work = plot.work;
+    if (!work) continue;
+    h = (h * 31 + (plot.id | 0)) | 0;
+    h = (h * 31 + hashString(`${work.mode}:${work.branch || ''}:${work.owner}`)) | 0;
+    h = (h * 31 + Math.round((work.left || 0) * 1000)) | 0;
+    h = (h * 31 + Math.round((work.cost || 0) * 1000)) | 0;
+  }
   h = (h * 31 + Math.round(g.gold)) | 0;
   h = (h * 31 + g.coins.length) | 0;
   h = (h * 31 + g.zombies.length) | 0;

@@ -341,35 +341,39 @@ function assertSiegeLoop(level) {
   game.gold = 500;
   const goldBefore = game.gold;
   hero.x = house.cx; hero.z = house.cz;
-  hero.payHold = true;
-  for (let i = 0; i < 60; i++) game._updatePlots(1 / 30);
+  game.exec({ t: 'raise', p: 0, id: house.id });
   assert.ok(game.gold < goldBefore, `${level.name} repair did not spend gold`);
+  assert.equal(house.work?.mode, 'repair', `${level.name} repair did not start`);
+  assert.equal(b.hp, b.maxHp * 0.5, `${level.name} repair healed before the timer finished`);
+  const repairSteps = Math.ceil(house.work.time / (1 / 30)) + 2;
+  for (let i = 0; i < repairSteps; i++) game._updatePlots(1 / 30);
   assert.ok(b.hp > b.maxHp * 0.5, `${level.name} repair did not restore health`);
 
-  // Incomplete construction is temporary. Walking away or running out of
-  // coins returns the whole partial payment instead of trapping it in a plot.
-  const refundPlot = game.plots.find((p) => p.tier === 0 && !game.plotLocked(p));
+  // An order the purse cannot cover does not start. A started order keeps
+  // running if the hero walks away, and cancel returns the whole price.
+  const refundPlot = game.plots.find((p) => p.tier === 0 && !game.plotLocked(p) && !p.work && (game.plotAction(p)?.cost || 0) > 2);
   assert.ok(refundPlot, `${level.name} has no plot for refund validation`);
   hero.x = refundPlot.cx; hero.z = refundPlot.cz;
   game.gold = 2;
-  hero.payHold = true;
   game.events.length = 0;
-  game._updatePlots(1);
-  assert.equal(game.gold, 2, `${level.name} did not return an unaffordable partial payment`);
-  assert.equal(refundPlot.paid, 0, `${level.name} left refunded coins trapped in the plot`);
-  assert.equal(hero.payHold, false, `${level.name} kept auto-paying after an insufficient-funds refund`);
-  assert.ok(game.events.some((e) => e.type === 'refundcoin'), `${level.name} emitted no refund animation event`);
+  game.exec({ t: 'raise', p: 0, id: refundPlot.id });
+  assert.equal(game.gold, 2, `${level.name} spent gold it did not have`);
+  assert.ok(!refundPlot.work, `${level.name} started an unaffordable building`);
 
   game.gold = 100;
   hero.x = refundPlot.cx; hero.z = refundPlot.cz;
-  hero.payHold = true;
-  game._updatePlots(0.1);
-  assert.ok(refundPlot.paid > 0, `${level.name} did not stream a partial payment before walk-away`);
-  const beforeWalkRefund = game.gold + refundPlot.paid;
+  game.exec({ t: 'raise', p: 0, id: refundPlot.id });
+  assert.ok(refundPlot.work, `${level.name} did not start construction`);
+  const price = refundPlot.work.cost;
   hero.x = 0; hero.z = 0;
   game._updatePlots(0.1);
-  assert.equal(refundPlot.paid, 0, `${level.name} kept partial payment after the hero walked away`);
-  assert.equal(game.gold, beforeWalkRefund, `${level.name} walk-away refund lost coins`);
+  assert.ok(refundPlot.work, `${level.name} cancelled construction when the hero walked away`);
+  game.events.length = 0;
+  game.exec({ t: 'unraise', p: 0, id: refundPlot.id });
+  assert.equal(refundPlot.work, null, `${level.name} cancel left the job running`);
+  assert.equal(game.gold, 100, `${level.name} cancel did not refund the full price`);
+  assert.ok(game.events.some((e) => e.type === 'refundcoin'), `${level.name} emitted no refund animation event`);
+  assert.ok(price > 0, `${level.name} construction had no cost`);
 
   // Every ordinary enemy drops one coin; no random empty kills.
   const coinCount = game.coins.length;

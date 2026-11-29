@@ -112,10 +112,10 @@ export function abilityBar(hero, labels = ['Q', 'W', 'E', 'R']) {
 export const COACH_STEPS = Object.freeze([
   { id: 'move', title: 'Lead the landing', body: 'Right-click the ground to move. Right-click an enemy to attack-move. A marker shows the order. Ride toward a gold flag.' },
   { id: 'found', title: 'Establish your outpost', body: 'Stand by a gold flag and press {build}. The Keep rises here.' },
-  { id: 'build', title: 'Prepare your first defense', body: 'Hold {build} at a Tower or Militia Camp foundation. Economy is another opening choice, but you will need to fight beside it.' },
+  { id: 'build', title: 'Prepare your first defense', body: 'Select a Tower or Militia Camp foundation and press {build}. Pay the price, then keep fighting while it rises. A Cottage or Field is the economy opening.' },
   { id: 'stances', title: 'Hold the Keep', body: 'Choose Defend Keep below or press {defend}. Your squads stay home while you intercept the attackers.' },
-  { id: 'attack', title: 'Meet the incoming wave', body: 'Right-click an enemy to enter Fight mode and attack. Pick off the acid spitters; step out of the brute’s orange ring. {ability}, {ability2}, {ability3} and {ability4} are your four abilities. {center} recenters the camera. {mode} switches Build and Fight.' },
-  { id: 'victory', title: 'Break the first siege', body: 'Protect the Keep and defeat the marked wave. Hold {build} beside damaged defenses to repair them.' },
+  { id: 'attack', title: 'Meet the incoming wave', body: 'Right-click an enemy to attack. Pick off the acid spitters; step out of the brute’s orange ring. {ability}, {ability2}, {ability3} and {ability4} are your four abilities. {center} recenters the camera. You can cast while a building is under construction.' },
+  { id: 'victory', title: 'Break the first siege', body: 'Protect the Keep and defeat the marked wave. Select a damaged defense and choose Repair.' },
   { id: 'push', title: 'Take the initiative', body: 'First siege broken. Choose Push lanes below or press {push}. Escort your squads to a node to claim income and new defenses.' },
 ]);
 

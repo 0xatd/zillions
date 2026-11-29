@@ -27,7 +27,8 @@ const CURRENT_RULES = 'survival-plots';
 // v27: opening Keep tier-0 health is 5400 and the lockstep hash salt is 27.
 // Main was already at protocol 26 and replay sim 23, so this does not reuse 19.
 // A protocol 26 tab still builds a 4200 Keep and hashes a different state.
-export const LOBBY_PROTOCOL_VERSION = 27;
+// v28: plots are ordered, not streamed. `raise` and `unraise` replace hold-to-pay.
+export const LOBBY_PROTOCOL_VERSION = 28;
 export const CLIENT_VERSION = '0.1.0';
 const CHAT_LIMIT = 500;
 const CHANNEL_READY_MS = 8000;

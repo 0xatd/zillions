@@ -1,6 +1,6 @@
 // Deterministic colony crew. Jobs use the existing plot actions and costs;
 // only travel, prioritisation and the refundable construction escrow live here.
-import {PLOT_KINDS, PAY_RADIUS, PAY_RATE, UPGRADE_PAY_RATE, SIEGE} from './config.js';
+import {PLOT_KINDS, PAY_RADIUS} from './config.js';
 export const BUILDER_ORDERS = Object.freeze({maintain:'Maintain',develop:'Develop',expand:'Expand',fortify:'Fortify',prosper:'Prosper',mobilize:'Mobilize'});
 const ECON = new Set(['house','farm','mill','mine']);
 const MILITARY = k => k.startsWith('camp_');
@@ -10,7 +10,8 @@ export function createBuilders(g) {
 }
 function open(g,x,z) {const n=g.map.size;return x>=0&&z>=0&&x<n&&z<n&&g.map.isWalkable(x,z)&&(!g.occ[z*n+x]||g.gateIds.has(g.occ[z*n+x]));}
 function cancel(g,b) {
- if(b.paid>0){g.gold+=b.paid;g.stats.spent-=b.paid;b.spent-=b.paid;}
+ const p=b.job&&g.plots.find(q=>q.id===b.job.id);
+ if(p?.work?.owner==='crew')g.cancelWork(p,'Replanning');
  b.paid=0;b.job=null;b.route=[];
 }
 export function builderCommand(g,c) {
@@ -134,10 +135,12 @@ export function updateBuilders(g,dt) {
  }
  if(b.paused){b.status='Paused';return;}
  if(b.hp<b.maxHp&&Math.hypot(b.x-g.hq.cx,b.z-g.hq.cz)<6)b.hp=Math.min(b.maxHp,b.hp+8*dt);
- const manuallyUsed=new Set(g.heroes.filter(h=>!h.dead&&h.payHold).map(h=>g.buildTargetFor(h)?.plot.id));
+ const heroWork=new Set(g.plots.filter(p=>p.work?.owner==='hero').map(p=>p.id));
  if(b.frontier){const target=g.plots.find(p=>holdingKey(p)===b.frontier);if(!target||established(g,target)||!frontierSafe(g,target))b.frontier=null;}
- let p=b.job&&g.plots.find(p=>p.id===b.job.id),a=p&&crewAction(g,p,b.job.branch);
- if(b.job&&(!a||actionKey(p,a)!==b.job.key||g.plotLocked(p)||(!local(g,p)&&!established(g,p)&&!maintenance(p,a)&&!frontierSafe(g,p))||manuallyUsed.has(p.id)||p.paid>0||threat(g,p.cx,p.cz,5))){const reason=p&&g.plotLocked(p)?'Territory lost':p&&manuallyUsed.has(p.id)?'Manual work':'Replanning';cancel(g,b);b.status=reason;b.replan=1;p=null;a=null;}
+ let p=b.job&&g.plots.find(p=>p.id===b.job.id);
+ const owned=!!(p?.work?.owner==='crew');
+ let a=owned?{mode:p.work.mode==='upgrade'?'build':p.work.mode,cost:p.work.cost,branch:p.work.branch}:p&&crewAction(g,p,b.job.branch);
+ if(b.job&&( !p||g.plotLocked(p)||heroWork.has(p.id)||threat(g,p.cx,p.cz,5)||(!owned&&(!a||a.mode==='branch'||actionKey(p,a)!==b.job.key||(!local(g,p)&&!established(g,p)&&!maintenance(p,a)&&!frontierSafe(g,p))||p.work)))){const reason=p&&g.plotLocked(p)?'Territory lost':p&&(heroWork.has(p.id)||p.work?.owner==='hero')?'Manual work':'Replanning';cancel(g,b);b.status=reason;b.replan=1;p=null;a=null;}
  // Reconsider discretionary work at a bounded cadence when a genuine
  // emergency appears; the interrupted purchase is completely refundable.
  if(b.job&&b.replan===0){
@@ -148,7 +151,7 @@ export function updateBuilders(g,dt) {
  if(!b.job&&b.replan===0){
   const {choices,branches}=builderCandidates(g,b);let poor=false,blocked=false;
   for(const c of choices.slice(0,20)){
-   if(manuallyUsed.has(c.p.id)||c.p.paid>0)continue;
+   if(heroWork.has(c.p.id)||c.p.work)continue;
    const route=routeTo(g,b,(x,z)=>atWork(g,c.p,x,z));if(route===null){blocked=true;continue;}
    if(route.some(([x,z])=>threat(g,x,z,4))){blocked=true;continue;}
    // Save for the next useful job. Repeatedly buying cheap substitutes
@@ -166,18 +169,10 @@ export function updateBuilders(g,dt) {
   b.status='Travelling';walk(g,b,dt);return;
  }
  b.route=[];
- const rate=a.mode==='build'&&p.tier>0?UPGRADE_PAY_RATE:PAY_RATE;
- const need=a.mode==='repair'?a.cost:b.job.cost-b.paid;
- const pay=Math.min(rate*dt,Math.max(0,g.gold-b.reserve),need);
- if(pay<=0){b.status='Saving gold';return;}
- g.gold-=pay;g.stats.spent+=pay;b.spent+=pay;p.payFx=.3;
+ if(p.work?.owner==='crew'){b.status=p.work.mode==='repair'?'Repairing':p.work.mode==='rebuild'?'Rebuilding':p.work.mode==='upgrade'||p.tier?'Upgrading':'Building';return;}
+ if(p.work){b.job=null;b.route=[];b.replan=1;b.status='Manual work';return;}
+ if(g.gold-b.reserve<a.cost){b.status='Saving gold';return;}
+ if(!g.beginWork(p,{mode:a.mode,cost:a.cost,branch:a.branch||b.job.branch||null,label:a.def?.name},{owner:'crew',player:0})){b.status='Saving gold';return;}
  b.status=a.mode==='repair'?'Repairing':a.mode==='rebuild'?'Rebuilding':p.tier?'Upgrading':'Building';
- if(a.mode==='repair'){
-  g._repairPlot(p,pay*SIEGE.repairHpPerGold);g.stats.repaired+=pay;
-  if(g.plotAction(p)?.mode!=='repair'){b.completed++;b.job=null;b.replan=1;b.status='Planning';}
- }else{
-  b.paid+=pay;
-  if(b.paid>=b.job.cost-1e-6){b.paid=0;if(a.mode==='rebuild')g._rebuildPlot(p);else {if(b.job.branch)p.branch=b.job.branch;g._construct(p);}b.completed++;b.job=null;b.replan=1;b.status='Planning';}
- }
 }
-export function builderStatus(g){const b=g.builders;if(!b)return '';const p=b.job&&g.plots.find(p=>p.id===b.job.id);return p?`${b.status} ${PLOT_KINDS[p.kind]?.name||p.kind} · ${Math.ceil(Math.max(0,b.job.mode==='repair'?(g.plotAction(p)?.cost||0):b.job.cost-b.paid))} gold`:b.status;}
+export function builderStatus(g){const b=g.builders;if(!b)return '';const p=b.job&&g.plots.find(p=>p.id===b.job.id);if(!p)return b.status;const w=p.work?.owner==='crew'?p.work:null;return `${b.status} ${PLOT_KINDS[p.kind]?.name||p.kind} · ${w?Math.ceil(w.left)+'s':Math.ceil(b.job.cost)+' gold'}`;}

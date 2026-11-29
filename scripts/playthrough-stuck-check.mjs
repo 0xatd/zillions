@@ -261,6 +261,7 @@ function play(targetLevel) {
       const candidates = game.plots.filter((plot) => !plot.ruined
         && !game.plotLocked(plot)
         && !plot.kind.startsWith('outpost')
+        && !plot.work
         && game.firstSiegePlotActionable(plot)
         && game.plotAction(plot)?.mode !== 'branch');
       candidates.sort((a, b) => {
@@ -292,10 +293,11 @@ function play(targetLevel) {
         const [x, z] = plan.tier === 0 && !plan.ruined && plan.kind !== 'wall' ? [plan.cx, plan.cz] : game.payPoint(plan, hero);
         if (moveHeroToward(hero, x, z, true, 1) < 1.6) {
           command({ t: 'hdir', x: 0, z: 0, p: 0 });
-          command({ t: 'pay', on: true, p: 0 });
-        } else command({ t: 'pay', on: false, p: 0 });
+          if (!plan.work && (game.plotAction(plan)?.cost ?? Infinity) <= game.gold) {
+            command({ t: 'raise', id: plan.id, p: 0 });
+          }
+        }
       } else {
-        command({ t: 'pay', on: false, p: 0 });
         const readyToAttack = game.firstSiege?.stage === 'complete'
           || (!game.firstSiege && game.time > 180 && builtCount('camp_militia') > 0);
         if (readyToAttack) setStance('attack');

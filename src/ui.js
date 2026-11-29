@@ -2594,8 +2594,14 @@ export class UI {
     for (const chip of this.root.querySelectorAll('#stancebar .stance')) {
       chip.onclick = () => this.cb.onStance && this.cb.onStance(chip.dataset.st);
     }
-    const mode = this.root.querySelector('#mode-toggle');
-    if (mode) mode.onclick = () => this.cb.onControlMode && this.cb.onControlMode();
+    const card = this.root.querySelector('#build-card');
+    if (card) card.onclick = (event) => {
+      const choice = event.target.closest('[data-build-choice]');
+      if (choice && !choice.disabled) this.cb.onBuildOrder?.(Number(choice.dataset.plot), choice.dataset.buildChoice || null);
+      const cancel = event.target.closest('[data-build-cancel]');
+      if (cancel) this.cb.onBuildCancel?.(Number(cancel.dataset.plot));
+      if (event.target.closest('[data-build-close]')) this.cb.onBuildClose?.();
+    };
     const h = game.heroes[p];
     if (character && character.proxyHero !== h.key) character = null;
     this._hudCharacter = character;
@@ -2625,7 +2631,6 @@ export class UI {
     big.onclick = () => {
       if (this._bigMode === 'found') this.cb.onFound && this.cb.onFound();
       else if (this._bigMode === 'cast') this.cb.onCast();
-      else if (this._bigMode === 'build') this.cb.onBuildToggle && this.cb.onBuildToggle();
     };
     big.onmouseenter = (e) => {
       const hh = this._game ? this._game.heroes[this._p] : null;
@@ -2637,23 +2642,61 @@ export class UI {
     this._p = p;
   }
 
-  setControlMode(mode = 'build') {
-    const chip = this.root.querySelector('#mode-toggle');
-    if (!chip) return;
-    const fighting = mode === 'fight';
+  setControlMode() {
     const multi = !!this._game?.heroes[this._p]?.def.abilities;
     this.root.querySelector('#actionbar')?.classList.toggle('multi-kit', multi);
-    chip.classList.toggle('fight', fighting);
-    chip.classList.toggle('build', !fighting);
-    const label = chip.querySelector('span');
-    if (label) label.textContent = fighting ? 'Fight mode' : 'Build mode';
     // Multi-ability leaders use the slot bar. Single-ability leaders use the kit.
-    // Neither bar depends on Build or Fight.
     this.root.querySelector('#fight-kit')?.classList.toggle('hidden', multi);
-    this.root.querySelector('#herostats')?.classList.toggle('hidden', fighting);
-    chip.title = fighting
-      ? `${this._keyLabel('build_mode')} switches to Build mode. ${this._keyLabel('dodge')} dodges. ${this._keyLabel('ability1')} still casts.`
-      : `${this._keyLabel('build_mode')} switches to Fight mode. Hold ${this._keyLabel('dodge')} or ${this._keyLabel('build')} to build. Abilities stay on their keys.`;
+    this.root.querySelector('#herostats')?.classList.remove('hidden');
+  }
+
+  showBuildCard(card) {
+    const el = this.root.querySelector('#build-card');
+    if (!el) return;
+    if (!card) {
+      if (!el.classList.contains('hidden')) el.classList.add('hidden');
+      this._buildCardKey = null;
+      return;
+    }
+    const work = card.work;
+    const progress = work ? Math.max(0, Math.min(1, 1 - work.left / Math.max(0.001, work.time))) : 0;
+    const key = JSON.stringify({
+      id: card.plotId,
+      near: card.near,
+      gold: Math.floor(card.gold),
+      work: work ? `${work.mode}:${Math.ceil(work.left)}:${work.cost}` : '',
+      offers: (card.offers || []).map((offer) => offer.key + offer.cost).join(','),
+    });
+    if (this._buildCardKey === key && !el.classList.contains('hidden')) return;
+    this._buildCardKey = key;
+    const keys = card.keys || {};
+    let body = '';
+    if (work) {
+      const verb = work.mode === 'repair' ? 'Repairing' : work.mode === 'rebuild' ? 'Rebuilding' : work.mode === 'upgrade' ? 'Upgrading' : 'Building';
+      const note = work.mode === 'upgrade' || work.mode === 'repair'
+        ? 'It keeps working until the timer ends.'
+        : 'It becomes active when the timer ends.';
+      body = `<div class="build-progress"><span style="width:${Math.round(progress * 100)}%"></span></div>
+        <p>${verb} · ${Math.max(0, Math.ceil(work.left))}s left · ${Math.ceil(work.cost)} gold paid. ${note}</p>
+        <button type="button" data-build-cancel data-plot="${card.plotId}">Cancel · ${keys.cancel || 'N'} · refund</button>`;
+    } else if (!card.offers?.length) {
+      body = '<p>Nothing further to build here.</p><button type="button" data-build-close>Close</button>';
+    } else {
+      body = card.offers.map((offer, index) => {
+        const affordable = card.gold + 1e-6 >= offer.cost;
+        const hotkey = index === 0 ? keys.confirm : index === 1 ? keys.alt : '';
+        const disabled = !card.near || !affordable;
+        const why = !card.near ? 'Move closer' : !affordable ? `Need ${Math.ceil(offer.cost)} gold` : `${offer.time.toFixed(1)}s`;
+        return `<button type="button" data-build-choice="${escapeHtml(offer.branch || offer.key)}" data-plot="${card.plotId}" ${disabled ? 'disabled' : ''}>
+          <span>${offer.icon || '🏗️'}</span>
+          <b>${escapeHtml(offer.label)}</b>
+          <small>${Math.ceil(offer.cost)} gold · ${why}${hotkey ? ` · ${hotkey}` : ''}</small>
+          <em>${escapeHtml(offer.blurb || '')}</em>
+        </button>`;
+      }).join('') + `<button type="button" class="build-close" data-build-close>Close</button>`;
+    }
+    el.innerHTML = `<header><b>${card.icon || ''} ${escapeHtml(card.title)}</b></header>${body}`;
+    el.classList.remove('hidden');
   }
 
   inspectUnit(game, unit, enemy = false) {
@@ -2706,8 +2749,7 @@ export class UI {
       this.root.querySelector('#builder-help').textContent=p!==0?'The host directs the shared colony crew.':(b.paused ? 'Crew is standing by — choose an order or Resume. The siege keeps running. ' : b.status==='No eligible work' ? 'Current order is complete. Choose another order or capture more ground. ' : '')+({maintain:'Repair and rebuild only.',develop:'Balance income, troops and defenses in existing holdings.',expand:'Secure reachable outposts on friendly ground.',fortify:'Build walls and gate defenses.',prosper:'Grow income before military spending.',mobilize:'Prioritize camps and troop production.'}[b.order]);
     }
     const q = (id) => this.root.querySelector(id);
-    const controlMode = controls.controlMode || 'build';
-    this.setControlMode(controlMode);
+    this.setControlMode();
     q('#r-gold').innerHTML = `🪙 <b>${Math.floor(game.gold)}</b><small class="income-rate">+${((game.incomeRate || 0) * 60).toFixed(1)}/min</small>`;
     q('#r-gold').title = 'Gold · automatic income every 4 seconds. Fractional gold carries forward. Building and repair spending reduces the balance.';
 
@@ -2742,7 +2784,6 @@ export class UI {
     // Active army stance chip — hidden in the labyrinth: there is no army,
     // and nothing to build means the ALT mode toggle is noise too.
     q('#stancebar').classList.toggle('hidden', labyrinth);
-    q('#mode-toggle').classList.toggle('hidden', labyrinth);
     this.showBlessings(game, p);
     if (this._stance !== game.stance) {
       this._stance = game.stance;
@@ -2871,34 +2912,19 @@ export class UI {
       }).join('');
       if (slots.innerHTML !== slotMarkup) slots.innerHTML = slotMarkup;
 
-      // The one big contextual button: found the city, build in Build mode, or cast.
+      // The one big contextual button: found the city, or cast the signature ability.
       const big = q('#bigaction');
       const ab = h.def.ability;
-      const paying = !!controls.paying;
       if (game.phase === 'found') {
         this._bigMode = 'found';
         const near = game.map.sites.some((s) => (h.x - s.x) ** 2 + (h.z - s.z) ** 2 < 64);
         this._paintBig(big, 'bigaction bell', `<span class="bicon">🏳️</span><span class="btext">${near ? 'Found the city HERE' : 'Found the city — return to the flag'}<small>${this._keyLabel('build')}</small></span>`, !!h.dead);
-      } else if (controlMode === 'build' && game.buildTargetFor) {
-        const target = game.buildTargetFor(h);
-        if (target) {
-          const { plot, act, nt } = target;
-          const paid = act.mode === 'repair' ? 0 : plot.paid;
-          const cost = Math.max(1, Math.ceil(act.cost - paid));
-          const verb = act.mode === 'repair' ? 'Repair' : act.mode === 'rebuild' ? 'Rebuild' : plot.tier > 0 ? 'Upgrade' : 'Build';
-          const name = act.mode === 'repair' ? PLOT_KINDS[plot.kind].name : (act.def || nt.def).name;
-          this._bigMode = 'build';
-          this._paintBig(big, `bigaction build ready${paying ? ' holding' : ''}`, `<span class="bicon">🏗️</span><span class="btext">${paying ? 'Working' : verb} ${name}<small>Click, or hold ${this._keyLabel('dodge')} or ${this._keyLabel('build')} · ${cost}🪙 · ${this._keyLabel('build_mode')} Fight</small></span>`, h.dead);
-        } else {
-          this._bigMode = 'idle';
-          this._paintBig(big, 'bigaction build', `<span class="bicon">🏗️</span><span class="btext">Build mode<small>Ride to a plot · hold ${this._keyLabel('dodge')} · ${this._keyLabel('build_mode')} Fight</small></span>`, true);
-        }
       } else {
         this._bigMode = 'cast';
         const cd = Math.max(0, h.abilCd);
         const rank = abilityRank(h.level, h.upgrades);
         const ultRank = (h.upgrades?.ult || 0);
-        this._paintBig(big, 'bigaction cast' + (cd > 0 || h.dead ? ' cooling' : ' ready'), `<span class="bicon">${ab.icon}</span><span class="btext">${ab.name} <small>${h.def.mana ? `${Math.floor(h.spells?.mana ?? h.def.mana)}/${h.def.mana} ${h.def.resource || 'MP'}${ab.charges ? ` · ${h.spells?.charges?.[0]?.count ?? ab.charges}/${ab.charges} charges` : ''}` : `${'●'.repeat(rank)}${'○'.repeat(3 - rank)} · ULT ${ultRank}/3`} · ${this._keyLabel('ability1')} · ${this._keyLabel('build_mode')} construction</small></span>` +
+        this._paintBig(big, 'bigaction cast' + (cd > 0 || h.dead ? ' cooling' : ' ready'), `<span class="bicon">${ab.icon}</span><span class="btext">${ab.name} <small>${h.def.mana ? `${Math.floor(h.spells?.mana ?? h.def.mana)}/${h.def.mana} ${h.def.resource || 'MP'}${ab.charges ? ` · ${h.spells?.charges?.[0]?.count ?? ab.charges}/${ab.charges} charges` : ''}` : `${'●'.repeat(rank)}${'○'.repeat(3 - rank)} · ULT ${ultRank}/3`} · ${this._keyLabel('ability1')}</small></span>` +
           (cd > 0 ? `<span class="bcd">${Math.ceil(cd)}</span>` : ''), h.dead || cd > 0 || h.spells?.charges?.[0]?.count===0 || (h.spells?.mana ?? h.def.mana ?? 0)<spellManaCost(h,0));
       }
     }

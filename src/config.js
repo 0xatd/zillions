@@ -18,7 +18,7 @@ export const SIM_DT = 1 / 30;          // fixed simulation timestep
 export const COIN_CAP = 360;           // max coin entities on the ground
 export const COIN_RADIUS = 3.0;        // heroes hoover coins within this range
 export const PAY_RADIUS = 1.7;         // stand this close to a pay plate to fund it
-export const PAY_RATE = 20;            // gold per second streamed into a plot (hold B)
+export const PAY_RATE = 20;            // reference gold/second used to scale repair timers
 // The dodge roll. Short, committed, and on a cooldown long enough that it is a
 // read rather than a movement key you hold. The invulnerable window is shorter
 // than the roll itself, so a badly-timed dodge still gets you hit at the end.
@@ -27,7 +27,20 @@ export const DODGE_TIME = 0.34;        // how long the roll lasts
 export const DODGE_IFRAMES = 0.24;     // untouchable for this much of it
 export const DODGE_SPEED = 3.1;        // multiplier on move speed while rolling
 export const WEAPON_SWAP_CD = 4;       // seconds between weapon-set swaps — a decision, not a toggle
-export const UPGRADE_PAY_RATE = 50;    // upgrades finish quickly; the cost, not a long hold, is the commitment
+export const UPGRADE_PAY_RATE = 50;    // kept so older balance checks still see the upgrade commitment rate
+
+// Pay the full price up front, then wait. Cheap openings sit near 3 seconds
+// and citadel-scale work sits near 8. Repair stays shorter so a breach can
+// still be answered. Gold costs themselves are unchanged.
+export function constructionSeconds(cost, mode = 'build') {
+  const c = Math.max(0, Number(cost) || 0);
+  if (mode === 'repair') {
+    const seconds = Math.min(5, Math.max(1.5, c / PAY_RATE));
+    return Math.round(seconds * 10) / 10;
+  }
+  const span = 3 + 5 * Math.min(1, Math.max(0, (c - 8) / 212));
+  return Math.round(Math.min(8, Math.max(3, span)) * 10) / 10;
+}
 export const CITY_WALL_R = 15.6;       // rampart ring radius around the Keep
 export const CITY_PAD_R = 27;         // the founders' pad: flat, buildable disc stamped at a city site
 export const OUTPOST_PAD_R = 8;       // a road keep's pad: small, round, on the war road itself
@@ -108,8 +121,8 @@ export const TILE_INFO = {
 };
 
 // ---------- Plots: the city is pre-designed; you buy it to life ----------
-// Every plot kind has tiers. Building/upgrading = standing next to the plot
-// while your gold streams into it. `income` pays out on the siege income tick.
+// Every plot kind has tiers. Select a plot and pay its price up front; it
+// finishes after a short construction timer. `income` pays out on the siege income tick.
 // Camps carry `count` + `every`: a squad of `count` every `every` seconds.
 
 export const PLOT_KINDS = {
