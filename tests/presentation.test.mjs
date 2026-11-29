@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import '../scripts/resolve-three.mjs';
 
 const THREE = await import('three');
-const { disposePresentationMaterial, dressMaterial, isPbrMaterial, shadowSpanFor } = await import('../src/presentation.js');
+const { disposePresentationMaterial, dressMaterial, isPbrMaterial, mirrorPresentationTwin, shadowSpanFor } = await import('../src/presentation.js');
 const { MARINE_ANIMATED_GROUPS } = await import('../src/marine-assembler.js');
 const { HEROES } = await import('../src/config.js');
 
@@ -68,6 +68,32 @@ test('a shared kit material stays when a mesh is disposed', () => {
   low.addEventListener('dispose', () => { disposed = true; });
   disposePresentationMaterial(low);
   assert.equal(disposed, false);
+});
+
+test('a tagged procedural Lambert promotes to Standard and comes back', () => {
+  const source = new THREE.MeshLambertMaterial({ color: 0x88aa66, flatShading: true });
+  source.userData.tiered = true;
+  source.userData.pbrRoughness = 0.58;
+  source.userData.pbrMetalness = 0.12;
+  source.userData.pbrEnv = 0.46;
+  source.onBeforeCompile = (shader) => { shader.fragmentShader += '\n// painted'; };
+  source.customProgramCacheKey = () => 'frontier-art-v5-building';
+  assert.equal(dressMaterial(source, false), source);
+  const high = dressMaterial(source, true);
+  assert.equal(high.isMeshStandardMaterial, true);
+  assert.equal(high.roughness, 0.58);
+  assert.equal(high.metalness, 0.12);
+  assert.equal(high.envMapIntensity, 0.46);
+  assert.equal(high.onBeforeCompile, source.onBeforeCompile);
+  assert.equal(high.customProgramCacheKey(), 'frontier-art-v5-building|std');
+  high.color.setHex(0x112233);
+  mirrorPresentationTwin(high);
+  assert.equal(source.color.getHex(), 0x112233);
+  const low = dressMaterial(high, false);
+  assert.equal(low, source);
+  assert.equal(low.isMeshLambertMaterial, true);
+  const again = dressMaterial(low, true);
+  assert.equal(again, high);
 });
 
 test('Lambert and basic materials are left alone', () => {

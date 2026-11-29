@@ -110,8 +110,48 @@ export function stepDownTier(tier) {
   return 'low';
 }
 
+// Privacy browsers replace the GPU string. Brave 1.93+ reports "Brave" for
+// both the unmasked vendor and the unmasked renderer. Chromium's masked
+// renderer (the value without WEBGL_debug_renderer_info) is "WebKit WebGL".
+// Neither string names the NVIDIA chip, and neither means the GPU is software.
+const PRIVACY_RENDERER = /^(brave|webkit|webkit webgl|google inc\.?( \(google\))?|mozilla)$/i;
+
+export function gpuStringIsMasked(renderer = '', vendor = '') {
+  const r = String(renderer || '').trim();
+  const v = String(vendor || '').trim();
+  if (!r) return false;
+  if (PRIVACY_RENDERER.test(r) && (!v || PRIVACY_RENDERER.test(v))) return true;
+  return false;
+}
+
+// The debug extension sometimes exists and returns an empty string when the
+// GPU name is hidden. Fall back to the masked renderer instead of treating
+// that blank as "no GPU".
+export function coalesceGpuStrings({
+  unmaskedRenderer = '',
+  unmaskedVendor = '',
+  renderer = '',
+  vendor = '',
+} = {}) {
+  const r = String(unmaskedRenderer || '').trim() || String(renderer || '').trim();
+  const v = String(unmaskedVendor || '').trim() || String(vendor || '').trim();
+  return { renderer: r, vendor: v, masked: gpuStringIsMasked(r, v) };
+}
+
+export function qualityStatusLabel(choice, tier) {
+  const names = { low: 'Low', medium: 'Medium', high: 'High', auto: 'Auto' };
+  const selected = names[choice] ? choice : 'auto';
+  if (selected === 'auto') {
+    if (!names[tier] || tier === 'auto') return 'Auto';
+    return `Auto: ${names[tier]}`;
+  }
+  return `${names[selected]} (active)`;
+}
+
 // Software and ancient integrated GPUs land on low. Modern integrated GPUs
-// land on medium. Discrete GPUs land on high. Missing info stays conservative.
+// land on medium. Discrete GPUs land on high. A blank probe stays low.
+// A privacy mask is not software: an 8-core laptop with the name hidden
+// (Brave's "Brave", or "WebKit WebGL") lands on high, same as a named NVIDIA.
 export function probeGraphicsTier({
   renderer = '',
   vendor = '',
@@ -119,10 +159,15 @@ export function probeGraphicsTier({
   hardwareConcurrency = 8,
 } = {}) {
   const text = `${renderer} ${vendor}`.toLowerCase();
-  const software = /swiftshader|llvmpipe|softpipe|software raster|microsoft basic|basic render|vmware svga|virtualbox|lavapipe/.test(text);
-  if (!text.trim() || software) return 'low';
   const memory = Number(deviceMemory) || 8;
   const cores = Number(hardwareConcurrency) || 8;
+  if (gpuStringIsMasked(renderer, vendor)) {
+    if (memory <= 2 || cores <= 2) return 'low';
+    if (memory <= 4 || cores <= 4) return 'medium';
+    return 'high';
+  }
+  const software = /swiftshader|llvmpipe|softpipe|software raster|microsoft basic|basic render|vmware svga|virtualbox|lavapipe/.test(text);
+  if (!text.trim() || software) return 'low';
   if (memory <= 2 || cores <= 2) return 'low';
   const integrated = /intel/.test(text) && /hd graphics|uhd|iris|hd graphics|hd\b/.test(text);
   if (integrated || memory <= 4) return cores <= 4 && integrated ? 'low' : 'medium';
@@ -186,8 +231,15 @@ export function probeGpuSignals() {
     return signals;
   }
   const ext = gl.getExtension('WEBGL_debug_renderer_info');
-  signals.renderer = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '') : String(gl.getParameter(gl.RENDERER) || '');
-  signals.vendor = ext ? String(gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) || '') : String(gl.getParameter(gl.VENDOR) || '');
+  const names = coalesceGpuStrings({
+    unmaskedRenderer: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '',
+    unmaskedVendor: ext ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) : '',
+    renderer: gl.getParameter(gl.RENDERER),
+    vendor: gl.getParameter(gl.VENDOR),
+  });
+  signals.renderer = names.renderer;
+  signals.vendor = names.vendor;
+  signals.masked = names.masked;
   const lose = gl.getExtension('WEBGL_lose_context');
   if (lose) lose.loseContext();
   return signals;

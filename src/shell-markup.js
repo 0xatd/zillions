@@ -477,7 +477,8 @@ export function shellMarkup() {
             </div>
             <div id="set-pane-video" class="setpane hidden">
               <div class="setrow"><span>Graphics quality</span><div class="modeseg" id="set-quality"><button class="diffbtn" data-q="low" type="button">Low</button><button class="diffbtn" data-q="medium" type="button">Medium</button><button class="diffbtn" data-q="high" type="button">High</button><button class="diffbtn" data-q="auto" type="button">Auto</button></div></div>
-              <div class="sethint">High gives the most detail. Medium and Low simplify distant units and effects for smoother play. Auto adjusts to your device.</div>
+              <div class="sethint" id="set-quality-active">Auto</div>
+              <div class="sethint">That line is the tier on screen right now. It changes as soon as you pick. High keeps shadows, reflections, and full materials on the city. Low stays on the fast matte path.</div>
             </div>
             <div id="set-pane-controls" class="setpane hidden">
               <div class="bindhead"><p>Click any key to rebind it. Two actions that can be used at the same time may not share a key — rebinding onto one hands it the key you replaced.</p><button class="tbtn" id="set-binds-reset" type="button">Restore defaults</button></div>
