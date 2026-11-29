@@ -877,7 +877,7 @@ button:disabled {cursor:not-allowed;}
 #command-deck.armored-console #herostats {display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:0;padding:0;background:none;border:0;}
 #command-deck.armored-console #herostats span {display:flex;flex-direction:row-reverse;justify-content:flex-end;gap:4px;align-items:center;min-width:0;padding:1px 0;height:15px;background:none;border:0;white-space:nowrap;}
 #command-deck.armored-console #herostats b {font-size:11px;color:#dce6c8;font-variant-numeric:tabular-nums;}
-#command-deck.armored-console #herostats small {font-size:11px;line-height:12px;color:#bccbca;opacity:1;margin:0;}
+#command-deck.armored-console #herostats small {font-size:10px;line-height:11px;letter-spacing:.6px;color:#96abaa;opacity:1;margin:0;}
 #command-deck.armored-console #herostats em {display:none;}
 #command-deck.armored-console #fight-kit {display:flex;grid-column:auto;grid-row:auto;gap:4px;margin:4px 0 0;}
 #command-deck.armored-console #fight-kit.hidden {display:none;}
@@ -887,10 +887,12 @@ button:disabled {cursor:not-allowed;}
 #command-deck.armored-console .hud-inventory {grid-column:2;grid-row:1;display:flex;flex-direction:column;justify-content:center;min-width:0;border-left:1px solid #52645f;padding-left:8px;}
 /* Each group keeps its own height: a shrunk #a-items overflowed its second row over the FIELD PACK header. */
 #command-deck.armored-console .hud-inventory>* {flex-shrink:0;min-height:0;}
-#command-deck.armored-console .hud-inventory .hud-kicker {font-size:11px;line-height:12px;letter-spacing:1px;text-align:left;}
-#command-deck.armored-console .hud-pack-label {margin-top:2px;}
-#command-deck.armored-console #a-items,#command-deck.armored-console #a-pack {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;margin:2px 0 0;max-height:none;overflow:visible;}
-#command-deck.armored-console .hud-item,#command-deck.armored-console #a-pack .pack-open {position:relative;display:block;width:100%;height:20px;min-height:0;min-width:0;padding:1px;margin:0;border:2px ridge #777c68;border-radius:0;background:#07171d;box-shadow:inset 0 0 8px #000;line-height:1;}
+#command-deck.armored-console .hud-inventory .hud-kicker {font-size:11px;line-height:11px;letter-spacing:1px;text-align:left;}
+#command-deck.armored-console .hud-pack-label {margin-top:1px;}
+#command-deck.armored-console #a-items,#command-deck.armored-console #a-pack {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;margin:1px 0 0;max-height:none;overflow:visible;}
+/* Slots stay 20px tall — the 164px desktop deck (761px+) has exactly this column's height to spare — but a transparent ::after, 4px over and under the 16px padding box, grows each hit area to 24px, the WCAG 2.2 AA target size (2.5.8). The 3px row gap (and the 1px kicker margins) keep a neighbour's hit area off a button face. */
+#command-deck.armored-console .hud-item,#command-deck.armored-console #a-pack .pack-open {position:relative;display:block;width:100%;height:20px;min-height:20px;min-width:0;padding:1px;margin:0;border:2px ridge #777c68;border-radius:0;background:#07171d;box-shadow:inset 0 0 8px #000;line-height:1;}
+#command-deck.armored-console .hud-item::after,#command-deck.armored-console #a-pack .pack-open::after {content:'';position:absolute;inset:-4px 0;}
 /* Empty slots stay readable: a dashed outline and a dim but visible glyph instead of a 55% ghost. */
 #command-deck.armored-console .hud-item.empty,#command-deck.armored-console #a-pack .pack-open.empty {border:2px dashed #5f7873;opacity:1;background:#0b1b21;box-shadow:none;}
 #command-deck.armored-console .hud-item.empty .hud-glyph,#command-deck.armored-console #a-pack .pack-open.empty .hud-glyph {--glyph:#6f8f96;--glow:transparent;}
@@ -969,9 +971,11 @@ button:disabled {cursor:not-allowed;}
  #command-deck.armored-console #herostats,#command-deck.armored-console #fight-kit{display:none!important;}
  #command-deck.armored-console .hud-inventory{grid-column:2;grid-row:1/3;padding:0;border:0;justify-content:flex-start;}
  #command-deck.armored-console .hud-inventory .hud-kicker{font-size:11px;line-height:13px;letter-spacing:.5px;}
- #command-deck.armored-console .hud-item,#command-deck.armored-console #a-pack .pack-open{height:18px;border-width:1px;padding:0;}
- #command-deck.armored-console #a-items,#command-deck.armored-console #a-pack{gap:2px;margin-top:2px;}
- #command-deck.armored-console .hud-pack-label{margin-top:2px;}
+ #command-deck.armored-console .hud-item,#command-deck.armored-console #a-pack .pack-open{height:18px;min-height:18px;border-width:1px;padding:0;}
+ /* A phone's 111px inventory column has no room for a 24px slot: a transparent ::after grows each hit area to 24px (4px over and under the 16px padding box), and the 3px row gap stops a neighbour's hit area from covering a button face. */
+ #command-deck.armored-console .hud-item::after,#command-deck.armored-console #a-pack .pack-open::after{content:'';position:absolute;inset:-4px 0;}
+ #command-deck.armored-console #a-items,#command-deck.armored-console #a-pack{gap:3px 2px;margin-top:2px;}
+ #command-deck.armored-console .hud-pack-label{margin-top:1px;}
  #command-deck.armored-console .hud-actions{grid-column:1;grid-row:2;grid-template-rows:1fr;gap:3px;}
  #command-deck.armored-console .hud-actions>.hud-kicker{display:none;}
  #command-deck.armored-console #bigaction.cast,#command-deck.armored-console #ability-slots button{grid-row:1;height:45px;max-height:none;padding:2px;border-width:1px;gap:0;}
@@ -1005,12 +1009,12 @@ button:disabled {cursor:not-allowed;}
  #command-deck.armored-console .hpinfo{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:6px;align-items:baseline;}
  #command-deck.armored-console .hpinfo>*:not(#a-name):not(#a-lvl){grid-column:1/-1;}
  #command-deck.armored-console #a-name{grid-column:1;grid-row:1;font-size:11px;line-height:13px;}#command-deck.armored-console #a-lvl{grid-column:2;grid-row:1;font-size:11px;line-height:13px;margin:0;}
- #command-deck.armored-console #herostats{grid-template-columns:repeat(3,minmax(0,1fr));}#command-deck.armored-console #herostats span{height:14px;}#command-deck.armored-console #herostats b{font-size:11px;}#command-deck.armored-console #herostats small{font-size:11px;line-height:12px;}
+ #command-deck.armored-console #herostats{grid-template-columns:repeat(3,minmax(0,1fr));}#command-deck.armored-console #herostats span{height:14px;}#command-deck.armored-console #herostats b{font-size:11px;}#command-deck.armored-console #herostats small{font-size:10px;line-height:11px;}
  #command-deck.armored-console #fight-kit{display:none!important;}
  #command-deck.armored-console #hud-vitals{font-size:11px;line-height:13px;}#command-deck.armored-console #heroplate .hpbar.herohp{height:5px;}#command-deck.armored-console .hud-resource{height:3px;}
  #command-deck.armored-console .hud-inventory{padding:0;border:0;}#command-deck.armored-console .hud-inventory .hud-kicker{font-size:11px;line-height:13px;}
  /* Short decks lay each slot group out as one row of four so both kickers keep their own row. */
- #command-deck.armored-console .hud-item,#command-deck.armored-console #a-pack .pack-open{height:20px;border-width:1px;padding:0;}#command-deck.armored-console #a-items,#command-deck.armored-console #a-pack{grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin-top:1px;}#command-deck.armored-console .hud-pack-label{margin-top:2px;}
+ #command-deck.armored-console .hud-item,#command-deck.armored-console #a-pack .pack-open{height:20px;min-height:20px;border-width:1px;padding:0;}#command-deck.armored-console #a-items,#command-deck.armored-console #a-pack{grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin-top:1px;}#command-deck.armored-console .hud-pack-label{margin-top:1px;}
  #command-deck.armored-console .hud-actions{grid-template-rows:13px 1fr;gap:3px;}#command-deck.armored-console .hud-actions>.hud-kicker{font-size:11px;line-height:13px;}
  #command-deck.armored-console #bigaction.cast,#command-deck.armored-console #ability-slots button{max-height:65px;padding:2px;gap:1px;border-width:1px;}
  #command-deck.armored-console .hud-actions .hud-glyph{height:34px;}#command-deck.armored-console .hud-ability-name{font-size:11px;line-height:13px;}
