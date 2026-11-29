@@ -36,6 +36,7 @@ import {
   ACTIONS, ACTIONS_BY_ID, BIND_CONTEXTS, keyLabel, abilityKeyLabel, bindKey, loadBinds, loadFeel,
   allConflicts, conflictsFor, setWasdCamera,
 } from './keybinds.js';
+import { qualityStatusLabel } from './graphics-quality.js';
 import {
   buildLattice, frontier, pathTo, canAllocate, canDeallocate, latticePoints,
   treeBonuses, originIdFor, SECTORS, DOCTRINES, rewireCost,
@@ -1339,8 +1340,9 @@ export class UI {
     this._feel = feel;
     const options = `<div class="bindgroup">
       <h3>Camera and comfort</h3>
-      <p class="bindgroupdesc">Right-click moves. Right-click an enemy attack-moves. These options stay on this machine.</p>
+      <p class="bindgroupdesc">Right-click moves. Right-click an enemy attack-moves. These options stay on this machine. Esc releases a locked mouse; the next click in the match locks it again.</p>
       <label class="setrow"><span>Edge pan</span><input type="checkbox" id="set-edge-pan" ${feel.edgePan !== false ? 'checked' : ''}></label>
+      <label class="setrow"><span>Lock mouse to game during matches</span><input type="checkbox" id="set-lock-mouse" ${feel.lockMouse !== false ? 'checked' : ''}></label>
       <label class="setrow"><span>WASD camera</span><input type="checkbox" id="set-wasd-camera" ${feel.wasdCamera ? 'checked' : ''}></label>
       <label class="setrow"><span>Reduce screen shake</span><input type="checkbox" id="set-reduce-shake" ${feel.reduceShake ? 'checked' : ''}></label>
       <p class="bindgroupdesc">WASD camera pan moves Ability II and attack-move off W and A. Arrow keys keep panning either way. Space centers on your hero.</p>
@@ -1351,9 +1353,11 @@ export class UI {
       button.onclick = () => this._listenForBind(button.dataset.action);
     }
     const edge = box.querySelector('#set-edge-pan');
+    const lockMouse = box.querySelector('#set-lock-mouse');
     const wasd = box.querySelector('#set-wasd-camera');
     const shake = box.querySelector('#set-reduce-shake');
     if (edge) edge.onchange = () => this.cb.onFeelChange?.({ ...feel, edgePan: edge.checked });
+    if (lockMouse) lockMouse.onchange = () => this.cb.onFeelChange?.({ ...feel, lockMouse: lockMouse.checked });
     if (shake) shake.onchange = () => this.cb.onFeelChange?.({ ...feel, reduceShake: shake.checked });
     if (wasd) wasd.onchange = () => {
       const next = setWasdCamera(this._binds || loadBinds(), feel, wasd.checked);
@@ -3289,14 +3293,17 @@ export class UI {
   }
 
   setQualityUI(quality, tier = quality) {
-    const button = this.root.querySelector('#b-quality');
-    if (!button) return;
     const names = { low: 'Low', medium: 'Medium', high: 'High', auto: 'Auto' };
     const choice = names[quality] ? quality : 'auto';
-    const resolved = choice === 'auto' && tier && tier !== 'auto' ? `Auto · ${names[tier] || tier}` : names[choice];
-    button.textContent = choice === 'high' ? '✨' : choice === 'medium' ? '◆' : choice === 'low' ? '▣' : '◐';
-    button.title = `Graphics: ${resolved}. Click to cycle Low, Medium, High, and Auto.`;
-    button.classList.toggle('active', choice === 'high' || (choice === 'auto' && tier === 'high'));
+    const active = qualityStatusLabel(choice, tier);
+    const status = this.root.querySelector('#set-quality-active');
+    if (status) status.textContent = active;
+    const button = this.root.querySelector('#b-quality');
+    if (button) {
+      button.textContent = choice === 'high' ? '✨' : choice === 'medium' ? '◆' : choice === 'low' ? '▣' : '◐';
+      button.title = `Graphics: ${active}. Click to cycle Low, Medium, High, and Auto.`;
+      button.classList.toggle('active', choice === 'high' || (choice === 'auto' && tier === 'high'));
+    }
     for (const b of this.root.querySelectorAll('#set-quality .diffbtn')) {
       b.classList.toggle('sel', b.dataset.q === choice);
     }

@@ -55,9 +55,26 @@ const functions = /* glsl */`
   }
 `;
 
+const TIER_PBR = {
+  ground: [0.94, 0, 0.28],
+  soil: [0.92, 0, 0.26],
+  rock: [0.88, 0.02, 0.3],
+  stone: [0.8, 0.04, 0.32],
+  building: [0.58, 0.12, 0.46],
+  armor: [0.38, 0.34, 0.55],
+  foliage: [0.96, 0, 0.22],
+};
+
 export function environmentMaterial(kind, options = {}) {
   const { control = null, size = 200, organic = 1, unlit = false, ...params } = options;
   const material = unlit ? new THREE.MeshBasicMaterial(params) : new THREE.MeshLambertMaterial(params);
+  if (!unlit) {
+    const [roughness, metalness, env] = TIER_PBR[kind] || TIER_PBR.stone;
+    material.userData.tiered = true;
+    material.userData.pbrRoughness = roughness;
+    material.userData.pbrMetalness = metalness;
+    material.userData.pbrEnv = env;
+  }
   if (control) material.addEventListener('dispose', () => control.dispose());
   material.onBeforeCompile = shader => {
     shader.uniforms.artAtlas = { value: atlas() };
@@ -191,6 +208,10 @@ export function waterMaterial(map) {
   const material=new THREE.MeshLambertMaterial({color:map.theme?.palette?.water??0x3f8fb0,
     transparent:true,opacity:lava ? .94 : .83,depthWrite:false,
     ...(lava?{emissive:0x7a1f08,emissiveIntensity:.8}:{})});
+  material.userData.tiered = true;
+  material.userData.pbrRoughness = lava ? 0.72 : 0.18;
+  material.userData.pbrMetalness = lava ? 0.04 : 0.08;
+  material.userData.pbrEnv = lava ? 0.2 : 0.48;
   material.userData.time=time;
   material.addEventListener('dispose',()=>control.dispose());
   material.onBeforeCompile=shader=>{

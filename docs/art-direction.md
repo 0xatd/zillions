@@ -216,7 +216,9 @@ asset CDNs); authored assets must be committed to the repo.
 The single biggest trap: judging art from a headless rasterizer or Blender
 viewport. The live renderer on High has AgX tone mapping, image-based lighting,
 hemisphere + directional light, soft 2048 px shadows, bloom, ambient
-occlusion, and fog. Low keeps the Lambert path. Flat previews systematically
+occlusion, and fog. Medium and High promote the procedural terrain,
+buildings, and units from Lambert to MeshStandard so that light lands on
+the city, not only on authored GLBs. Low keeps the Lambert path. Flat previews systematically
 undersell it and will steer you toward over-darkening and over-detailing.
 Use `tools/preview-shot.mjs`:
 

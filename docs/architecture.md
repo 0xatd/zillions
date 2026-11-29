@@ -67,6 +67,7 @@ module already owns that rule.
 | `src/crafting.js` | Pure crafting recipes, socket rules, revision checks, costs, and mutation proposals |
 | `src/skilltree.js` | The Lattice: sector table, seeded tree generation, allocation rules, and the resolved payload |
 | `src/keybinds.js` | The control scheme: every action, its default key, and rebinding |
+| `src/pointer-lock.js` | Match pointer lock, the software cursor, and retargeting of existing pointer input |
 | `src/lockstep-hash.js` | The per-window state hash every peer compares to detect divergence |
 | `src/share-replay.js` | Shareable replay document, simulation version gate, and headless playback |
 | `src/meta.js` | Guest (offline) Alloy ledger, the meta-upgrade tree, and threat tiers |

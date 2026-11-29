@@ -1,19 +1,29 @@
 // Toy style: the shared look of the Thronefall-style art pass.
 //
-// Procedural scenery stays matte Lambert so a picked hex still reads as that
-// hex under the Low preset (no tone mapping). Medium and High tone-map with
-// AgX and keep authored GLB materials; see src/presentation.js. Depth on
-// those tiers comes from a soft shadow, hemisphere fill and, on High, the
-// outline plus ambient occlusion in tactical-visuals.js.
+// Procedural scenery is built as matte Lambert so a picked hex still reads as
+// that hex on Low (no tone mapping, no image-based light). Medium and High
+// promote the tagged Lambert to MeshStandard, tone-map with AgX, and light it
+// from the room environment. See src/presentation.js. Depth on those tiers
+// comes from a soft shadow, a stronger key, and, on High, the outline plus
+// ambient occlusion in tactical-visuals.js.
 //
 // Presentation only. Nothing here reads or writes simulation state.
 import * as THREE from 'three';
 
-// Drop-in replacement for the old MeshStandardMaterial call sites. PBR-only
-// keys are swallowed so callers can stay terse.
+// Drop-in replacement for the old MeshStandardMaterial call sites. The map is
+// still swallowed: Low must keep the vertex-color Lambert these callers
+// shipped. Roughness and metalness are stored for the Medium/High twin.
 export function toyMat(params = {}) {
-  const { roughness, metalness, envMapIntensity, map, flatShading, ...rest } = params;
-  return new THREE.MeshLambertMaterial({ flatShading: flatShading !== false, ...rest });
+  const { roughness, metalness, envMapIntensity, map, flatShading, tiered, ...rest } = params;
+  const material = new THREE.MeshLambertMaterial({ flatShading: flatShading !== false, ...rest });
+  const overlay = material.transparent && (material.opacity < 0.98 || material.depthWrite === false);
+  if (tiered !== false && !overlay) {
+    material.userData.tiered = true;
+    material.userData.pbrRoughness = roughness ?? 0.66;
+    material.userData.pbrMetalness = metalness ?? 0.08;
+    if (envMapIntensity != null) material.userData.pbrEnv = envMapIntensity;
+  }
+  return material;
 }
 
 // Fallbacks for palettes that predate the shadow / skyTop keys.

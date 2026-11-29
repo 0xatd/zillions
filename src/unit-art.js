@@ -17,7 +17,10 @@ import { assembleCharacterHead } from './marine-assembler.js';
 
 // Warm daylight rim on friendly silhouettes (same grammar main.js used).
 const M = (c, e = 0) => applyRim(
-  toyMat({ color: c, emissive: e ? c : 0x000000, emissiveIntensity: e }),
+  toyMat({
+    color: c, emissive: e ? c : 0x000000, emissiveIntensity: e,
+    roughness: e ? 0.42 : 0.56, metalness: e ? 0.22 : 0.16,
+  }),
   { color: 0xfff3e0, power: 2.2, strength: 0.42 },
 );
 

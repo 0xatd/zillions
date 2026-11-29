@@ -62,7 +62,7 @@ import { highestUnlockedLevel, roomLevelEligibility } from './multiplayer-eligib
 import { adaptiveWindowTarget, consecutiveWindowCount, hasConsecutiveWindowBuffer, rememberWindow, stallRecovery } from './multiplayer-pacing.js';
 import { FrameGuard, recoverableRestore } from './runtime-guard.js';
 import { buildingArtState, unitArtState, unitPose } from './art-state.js';
-import { applyColorPipeline, createRoomEnvironment, disposePresentationMaterial, dressObject, shadowSpanFor } from './presentation.js';
+import { applyColorPipeline, createRoomEnvironment, disposePresentationMaterial, dressObject, mirrorPresentationTwin, shadowSpanFor } from './presentation.js';
 import { HordeArt, buildShardGeometry } from './horde-art.js';
 import { buildUnitModel } from './unit-art.js';
 import { buildBuildingMesh } from './building-art.js';
@@ -83,6 +83,7 @@ import {
 } from './share-replay.js';
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey } from './keybinds.js';
+import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta } from './pointer-lock.js';
 import { pointerOrder, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop, settleBuildToggle } from './combat-input.js';
 import {
   MMO_CLASSES, makeMmoCharacter, normalizeMmoCharacters, selectedMmoCharacter,
@@ -604,6 +605,7 @@ class App {
     this.menuMap = map;
     this.menuTerrain = map.buildTerrain();
     this.scene.add(this.menuTerrain);
+    this._applyPresentation();
     if (!this._menuProjV) this._menuProjV = new THREE.Vector3();
     this.menuShow = new MenuVignette({
       scene: this.scene, map, horde: this.horde,
@@ -1290,6 +1292,9 @@ class App {
     } else {
       this._clearNodeMarkers();
     }
+    // Terrain and the plaza are built after the boot presentation pass.
+    // Dress them for the tier that is already selected, including a hard refresh on High.
+    this._applyPresentation();
     this.map.drawMinimap(document.getElementById('minimap-base'));
     this.ui.hideStart();
     this.ui.initHUD(this.game, this.myPlayer,
@@ -1953,6 +1958,7 @@ class App {
       if (n.alive && !mesh) {
         mesh = this._makeNestMesh(n);
         this.scene.add(mesh);
+        dressObject(mesh, this.tacticalVisuals?.preset?.materials !== 'lambert');
         this.nestMeshes.set(n.id, mesh);
       } else if (!n.alive && mesh) {
         this.scene.remove(mesh);
@@ -2362,6 +2368,7 @@ class App {
     this.game = null;
     this.map = null;
     this.netMode = false;
+    this.pointerLock?.release();
     this.mpRole = null;
     this.ui.hideMatchChrome();
     this.ui.nav.leaveMatch('characters');
@@ -6347,7 +6354,7 @@ class App {
       const soft = preset.shadowType === 'pcfsoft' && preset.shadows;
       this.sun.shadow.bias = soft ? -0.00018 : -0.0006;
       this.sun.shadow.normalBias = soft ? 0.05 : 0.02;
-      this.sun.shadow.radius = soft ? 2.5 : 1;
+      this.sun.shadow.radius = soft ? (preset.tier === 'high' ? 1.15 : 2.5) : 1;
     }
     dressObject(this.scene, preset.materials !== 'lambert');
   }
@@ -6792,6 +6799,7 @@ class App {
           this.horde.dispose();
           this.horde = new HordeArt(this.scene, ZMAX, kitGeometry);
           this._applyShadowBudget();
+          this._applyPresentation();
         }
       });
     }
@@ -6837,6 +6845,7 @@ class App {
     this._zdummy = new THREE.Object3D();
     this._zcolor = new THREE.Color();
     this._applyShadowBudget();
+    this._applyPresentation();
   }
 
   _applyShadowBudget() {
@@ -7377,6 +7386,7 @@ class App {
       let rec = this.plotMeshes.get(plot.id);
       if (!rec) {
         const group = this._makePlotGroup(plot);
+        dressObject(group, this.tacticalVisuals?.preset?.materials !== 'lambert');
         this.scene.add(group);
         rec = { group, tier: -1 };
         this.plotMeshes.set(plot.id, rec);
@@ -8270,6 +8280,7 @@ class App {
   _setupInput() {
     const cv = this.canvas;
     window.addEventListener('keydown', (e) => {
+      queueMicrotask(() => this.pointerLock?.sync());
       if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open]')) return;
       const k = bindKey(e);
       if (e.repeat) {
@@ -8392,7 +8403,10 @@ class App {
       }
     });
     window.addEventListener('keyup', (e) => this.keys.delete(bindKey(e)));
-    window.addEventListener('blur', () => this._releaseBattleInput());
+    window.addEventListener('blur', () => {
+      this._releaseBattleInput();
+      this.pointerLock?.release();
+    });
     window.addEventListener('contextmenu', (e) => {
       if (!this.game || this.game.over) return;
       const tag = e.target?.tagName;
@@ -8424,8 +8438,36 @@ class App {
       if (this._replayDrag && e.pointerId === this._replayDrag.id) this._replayDrag = null;
     });
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
-    cv.addEventListener('pointermove', (e) => { this._pointer = { x: e.clientX, y: e.clientY, in: true }; });
-    cv.addEventListener('pointerleave', () => { if (this._pointer) this._pointer.in = false; });
+    cv.addEventListener('pointermove', (e) => {
+      if (this.pointerLock?.isLocked()) return;
+      this._pointer = { x: e.clientX, y: e.clientY, in: true };
+    });
+    cv.addEventListener('pointerleave', () => {
+      if (this.pointerLock?.isLocked()) return;
+      if (this._pointer) this._pointer.in = false;
+    });
+    this.pointerLock = createMatchPointerLock({
+      canvas: cv,
+      document,
+      window,
+      onCursor: (x, y, active) => {
+        if (!active) {
+          if (this._pointer) this._pointer.in = false;
+          return;
+        }
+        this._pointer = { x, y, in: true };
+      },
+      view: () => ({
+        enabled: this.feel().lockMouse !== false,
+        playing: battlefieldAllowsLock(document, {
+          inMatch: !!(this.game && !this._preparingBattlefield),
+          over: !!this.game?.over,
+          paused: !!this.paused,
+          preparing: !!this._preparingBattlefield,
+        }),
+        coarse: !!window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches,
+      }),
+    });
     cv.addEventListener('pointerdown', (e) => {
       if (this.replay && this.replay.follow === false && (e.button === 2 || e.button === 1)) {
         this._replayDrag = { x: e.clientX, y: e.clientY, dx: 0, dy: 0, id: e.pointerId };
@@ -8499,6 +8541,7 @@ class App {
   setFeel(next) {
     this._feel = saveFeel(next);
     this.ui.setFeel(this._feel);
+    this.pointerLock?.sync();
     if (this._coach) this._paintCoach();
     return this._feel;
   }
@@ -8508,6 +8551,7 @@ class App {
     this._feel = loadFeel({ force: true });
     this.ui.setKeybinds(this._binds);
     this.ui.setFeel(this._feel);
+    this.pointerLock?.sync();
     if (this._coach) this._paintCoach();
     return this._binds;
   }
@@ -8796,6 +8840,7 @@ class App {
     if (!this.netMode) this.pause();
     this.ui.setMatchExit(this.netMode ? this.mpRole : null);
     this.ui.showPause(this.netMode, help, this._questStatus());
+    this.pointerLock?.release();
   }
 
   // Live side-quest status for the pause menu (campaign only).
@@ -8812,6 +8857,7 @@ class App {
   closePauseMenu() {
     this.ui.hidePause();
     if (!this.netMode && this.game && !this.game.over) this.setSpeed(this.speed || 1);
+    this.pointerLock?.sync();
   }
 
   // setSpeed(0) toggles pause; 1/2 set speed and unpause.
@@ -8833,6 +8879,7 @@ class App {
     else if (this.netMode) { this.paused = false; }
     else { this.speed = s; this.paused = false; }
     this.ui.setSpeedUI(this.speed, this.paused);
+    this.pointerLock?.sync();
   }
 
   // Settings: apply immediately and persist to localStorage. Volume and mute
@@ -8864,6 +8911,7 @@ class App {
   pause() {
     this.paused = true;
     this.ui.setSpeedUI(this.speed, this.paused);
+    this.pointerLock?.sync();
   }
 
   // ---------------- frame ----------------
@@ -8928,13 +8976,9 @@ class App {
       if (held('left', 'camera_left')) panX -= 1;
       if (held('right', 'camera_right')) panX += 1;
       if (feel.edgePan !== false && this._pointer?.in) {
-        const edge = 18;
-        const w = window.innerWidth, h = window.innerHeight;
-        const x = this._pointer.x, y = this._pointer.y;
-        if (x < edge) panX -= (edge - x) / edge;
-        else if (x > w - edge) panX += (x - (w - edge)) / edge;
-        if (y < edge) panZ -= (edge - y) / edge;
-        else if (y > h - edge) panZ += (y - (h - edge)) / edge;
+        const pan = edgePanDelta(this._pointer.x, this._pointer.y, window.innerWidth, window.innerHeight);
+        panX += pan.panX;
+        panZ += pan.panZ;
       }
     }
     if (panX || panZ) this._cameraPinned = false;
@@ -9024,13 +9068,17 @@ class App {
     const top = _tmpColC.setHex(paletteSkyTop(pal));
     // Threat drains the warmth out of the light toward the shadow colour —
     // a late siege LOOKS late without any day/night clock.
-    const pbr = this.tacticalVisuals?.preset?.materials === 'pbr';
-    this.sun.intensity = lerp(1.2, pbr ? 2.65 : 2.3, b);
-    this.sun.color.setRGB(1, 0.93, 0.8).lerp(shadow, (1 - b) * 0.35);
-    this.hemi.intensity = lerp(0.48, pbr ? 0.58 : 0.75, b);
+    const preset = this.tacticalVisuals?.preset;
+    const pbr = preset?.materials === 'pbr';
+    const high = preset?.tier === 'high';
+    // Low keeps the previous fill. Medium and High drop the ambient floor so
+    // the key, the shadow, and the room reflection actually show on the city.
+    this.sun.intensity = lerp(1.2, pbr ? (high ? 3.35 : 2.85) : 2.3, b);
+    this.sun.color.setRGB(1, pbr ? 0.88 : 0.93, pbr ? (high ? 0.68 : 0.76) : 0.8).lerp(shadow, (1 - b) * 0.35);
+    this.hemi.intensity = lerp(0.48, pbr ? (high ? 0.34 : 0.5) : 0.75, b);
     this.hemi.color.setRGB(0.78, 0.88, 1).lerp(shadow, (1 - b) * 0.4);
     this.hemi.groundColor.copy(shadow);
-    this.amb.intensity = pbr ? 0.18 : 0.35;
+    this.amb.intensity = pbr ? (high ? 0.045 : 0.11) : 0.35;
     this.amb.color.copy(shadow).lerp(_tmpColD.setRGB(1, 1, 1), 0.45);
     horizon.lerp(shadow, (1 - b) * 0.6);
     top.lerp(shadow, (1 - b) * 0.7);
@@ -9390,6 +9438,7 @@ class App {
           if (this.plaza) this.scene.remove(this.plaza);
           this.plaza = this._buildPlaza(e.x, e.z);
           this.scene.add(this.plaza);
+          this._applyPresentation();
           this.map.drawMinimap(document.getElementById('minimap-base'));
           this._clearSiteMarkers();
           this.audio.build();
@@ -9682,6 +9731,7 @@ class App {
   }
 
   frame() {
+    this.pointerLock?.sync();
     if (this._preparingBattlefield && !this._warmupFrame) return;
     const dt = Math.min(this.clock.getDelta(), 0.1);
     const hit = tickHitStop(this._hitFeel, dt);
@@ -9839,6 +9889,7 @@ class App {
           material.emissiveIntensity = art.phase === 'critical' ? Math.max(0.5, baseIntensity) * flicker : baseIntensity;
           material.transparent = art.phase === 'constructing';
           material.opacity = art.phase === 'constructing' ? 0.48 + clamp(age / 0.7, 0, 1) * 0.52 : 1;
+          mirrorPresentationTwin(material);
         }
         if (rec.recoil > 0) {
           rec.recoil -= dt;

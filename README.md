@@ -285,8 +285,12 @@ enemy attack-moves onto that enemy and shows a red marker.
 | Esc | Open the game menu |
 
 The camera starts on the hero. Panning or edge-scrolling lets go of that
-follow; Space pins it again. Settings → Controls can also pan with WASD.
-That option moves Ability II and attack-move off W and A. Direct hero movement
+follow; Space pins it again. Settings → Controls can lock the mouse to the
+game during a match so it cannot slide off the screen. That lock is on by
+default. Esc, pause, a menu, the results screen, chat, or leaving the match
+releases it, and the next click in the match locks it again. The same screen
+can also pan with WASD, which moves Ability II and attack-move off W and A.
+Direct hero movement
 stays on the numpad (Num8, Num4, Num2, Num6) and always matches the minimap:
 north is north. Rebinding a key does not change the command it sends.
 
