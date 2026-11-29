@@ -140,10 +140,9 @@ export function dressMaterial(material, pbr) {
     return lambertStandIn(material);
   }
   if (material.userData.tiered && material.isMeshLambertMaterial) return standardPromotion(material);
-  if (material.userData.tieredSource) {
-    syncSurface(material.userData.tieredSource, material);
-    return material;
-  }
+  // Already on the Standard twin. A second Medium/High pass must not copy the
+  // idle Lambert back over a live fade, such as a stealth hero at opacity 0.3.
+  if (material.userData.tieredSource) return material;
   if (material.userData.pbrSource) {
     syncSurface(material, material.userData.pbrSource);
     configurePbrMaterial(material.userData.pbrSource);

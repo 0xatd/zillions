@@ -96,6 +96,25 @@ test('a tagged procedural Lambert promotes to Standard and comes back', () => {
   assert.equal(again, high);
 });
 
+test('reapplying PBR keeps a stealth fade written on the active material', () => {
+  const source = new THREE.MeshLambertMaterial({ color: 0x88aa66, opacity: 1 });
+  source.userData.tiered = true;
+  const high = dressMaterial(source, true);
+  high.transparent = true;
+  high.opacity = 0.3;
+  const reapplied = dressMaterial(high, true);
+  assert.equal(reapplied, high);
+  assert.equal(reapplied.opacity, 0.3);
+  assert.equal(reapplied.transparent, true);
+  assert.equal(source.opacity, 1);
+  const low = dressMaterial(reapplied, false);
+  assert.equal(low, source);
+  assert.equal(low.opacity, 0.3);
+  const back = dressMaterial(low, true);
+  assert.equal(back, high);
+  assert.equal(back.opacity, 0.3);
+});
+
 test('Lambert and basic materials are left alone', () => {
   const lambert = new THREE.MeshLambertMaterial({ color: 0xff0000 });
   const basic = new THREE.MeshBasicMaterial({ color: 0x00ff00 });
