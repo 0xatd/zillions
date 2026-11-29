@@ -5577,7 +5577,7 @@ class App {
       },
       onOnline: (map) => { clearTimeout(this._presenceBadgeExpiry); this.ui.customOnline(map instanceof Map ? map.size : null);
         if (map) this._presenceBadgeExpiry=setTimeout(()=>this.ui.customOnline(null),120000);
-        this.ui.lobbyOnline(map); this.ui.hubOnline(map ? map.size || Object.keys(map).length : 0); },
+        this.ui.lobbyOnline(map); this.ui.hubOnline(map?.size ?? null); },
       onFriends: (friends) => { if (this.authStatus?.signedIn) this.ui.lobbyFriends(friends); },
       onInvite: (inv) => this.ui.showInviteToast(inv, () => this.acceptInvite(inv)),
       onRoom: (game) => this._onRoomUpdate(game),

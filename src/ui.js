@@ -2384,7 +2384,7 @@ export class UI {
   // ----- living hub strip on the main menu -----
   hubOnline(n) {
     const el = this.root.querySelector('#hub-online');
-    if (el) el.textContent = `${n} online now`;
+    if (el) el.textContent = n==null ? '' : `${n>=100?'100+':n} online now`;
   }
   hubGames(rows) {
     const el = this.root.querySelector('#hub-games');
@@ -4306,15 +4306,15 @@ export class UI {
 
   lobbyOnline(players) {
     const entries = players instanceof Map ? [...players.entries()] : [];
-    const n = entries.length || Number(players) || 0;
-    this.root.querySelector('#l-online').textContent = `🟢 ${n} online`;
+    const n = players instanceof Map ? entries.length : null;
+    this.root.querySelector('#l-online').textContent = n==null ? 'Presence unavailable.' : `🟢 ${n>=100?'100+':n} online`;
     const box = this.root.querySelector('#l-players');
     const count = this.root.querySelector('#l-player-count');
     if (!box) return;
-    if (count) count.textContent = String(n);
+    if (count) count.textContent = n==null ? '—' : String(n);
     box.innerHTML = '';
     if (!entries.length) {
-      box.innerHTML = '<div class="mphint">No other commanders are visible.</div>';
+      box.textContent = n==null ? '' : 'No other commanders are visible.';
       return;
     }
     for (const [, name] of entries.sort((a, b) => a[1].localeCompare(b[1]))) {
