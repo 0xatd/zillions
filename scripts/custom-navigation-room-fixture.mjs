@@ -1,0 +1,51 @@
+// UI integration with a memory-only lobby transport. No accounts or published rooms.
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import {mkdirSync} from 'node:fs';
+import {startReviewServer} from './playability-static-server.mjs';
+const server=await startReviewServer(), out=process.env.QA_OUTPUT||'/tmp/zillions-custom-navigation';mkdirSync(out,{recursive:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--no-sandbox','--enable-unsafe-swiftshader']});
+try {
+ for(const role of ['host','guest']){
+  const p=await browser.newPage({viewport:{width:role==='host'?1366:390,height:role==='host'?768:844}});
+  const errors=[];p.on('pageerror',e=>errors.push(e.message));
+  await p.goto(server.url);await p.waitForFunction(()=>window.__app?.ui);
+  await p.evaluate(async role=>{
+   const a=window.__app,{roomCompatibility}=await import('/src/online.js');
+   const room={id:'test',host_id:'host',host_name:'Host fixture',name:'Practice',status:'open',custom:true,visibility:'public',protocol_version:roomCompatibility({}).expected,protocol_compatible:true,mode:'campaign',mapName:'Greenfall Marches',level:1,players:1,max_players:4,
+    _players:[{user_id:'host',display_name:'Host fixture',hero:'alexander',seat:1,ready:true}]};
+   const guest={user_id:'guest',display_name:'Guest fixture',hero:'danny',seat:2,ready:false};
+   a.lobby={connected:true,me:{id:role},refreshGames:async()=>{a._customGames=[room];},loadRoomChat:async()=>[],
+    createGame:async opts=>{window.fixtureHostOptions=opts;return a.lobby.game=room;},
+    joinGame:async()=>{room.players=2;room._players.push(guest);a.lobby.game=room;},
+    updateRoomPlayer:async opts=>{Object.assign(role==='guest'?guest:room._players[0],opts);a._onRoomUpdate(room);},
+    sendRoomChat:async()=>{}};
+   a._openLobby=async()=>a.lobby;
+   // Do not connect to real peers.
+   a._armLobbyConnectionWatchdog=()=>{};
+  },role);
+  await p.locator('#a-play').click();
+  if(role==='host'){
+   await p.locator('#cu-visibility').selectOption('private');await p.locator('#cu-create').click();
+  }else{
+   await p.locator('#cu-rooms-view').click();
+   await p.locator('.custom-live-row').click();await p.locator('#cu-join-live').click();
+  }
+  await p.locator('#screen-setup.custom-room').waitFor();
+  assert.equal(await p.locator('#room-roster .roomslot').count(),4);
+  if(role==='host'){
+   assert.equal(await p.evaluate(()=>window.fixtureHostOptions.visibility),'private');
+   await p.evaluate(()=>{const a=__app;a.lobby.game.players=2;a.lobby.game._players.push({seat:2,user_id:'guest',display_name:'Guest fixture',hero:'danny',ready:false});a.peerUserIds=['guest'];a.peers=[{open:true,send(){}}];a._onRoomUpdate(a.lobby.game);});
+   assert.ok(await p.locator('#s-start').isDisabled());
+   await p.evaluate(()=>{__app.lobby.game._players[1].ready=true;__app._onRoomUpdate(__app.lobby.game);});
+   assert.ok(await p.locator('#s-start').isEnabled());
+   await p.screenshot({path:out+'/host-ready-laptop.png'});
+   await p.locator('#s-start').click();await p.waitForFunction(()=>__app._launchCountdownActive);
+  }else{
+   await p.locator('#room-ready').click();await p.waitForFunction(()=>__app.lobby.game._players[1].ready);
+   assert.ok(await p.locator('#s-start').isDisabled());
+   await p.screenshot({path:out+'/guest-ready-phone.png'});
+  }
+  assert.deepEqual(errors,[]); console.log(role+': map/room → staging → readiness passed');await p.close();
+ }
+}finally{await browser.close();await server.close();}

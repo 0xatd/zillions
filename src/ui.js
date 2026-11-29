@@ -237,7 +237,22 @@ export class UI {
       });
     };
     // Back out of the browser to where you walked in from.
+    q('#cu-sign-in').onclick = () => {
+      this._showScreen('account');
+      q('#account-card').classList.remove('hidden');
+      q('#a-google').focus();
+    };
     q('#cu-back').onclick = () => this._backOverlay('title');
+    for (const view of ['maps', 'rooms']) q('#cu-'+view+'-view').onclick = () => {
+      const before = this._customView || 'maps';
+      this._customQueries ||= {};
+      this._customQueries[before] = q('#cu-search').value;
+      this._customView = view;
+      q('#cu-search').value = this._customQueries[view] || '';
+      this._detailFocus = view === 'rooms' ? 'game' : 'map';
+      this._renderCustomRows();
+      if (view === 'rooms') this.cb.onCustomRefresh?.();
+    };
     q('#cu-refresh').onclick = () => this.cb.onCustomRefresh && this.cb.onCustomRefresh();
     q('#cu-search').oninput = () => this._renderCustomRows();
     for (const filter of this.root.querySelectorAll('.custom-filter')) filter.onclick = () => {
@@ -253,11 +268,10 @@ export class UI {
     };
     q('#cu-invite').onclick = () => {
       const map = this._selectedArcadeMap;
-      if (map) {
-        this._customBattle = true;
-        this.selectedMode = map.mode;
-        this.selectedLevel = Number(map.level) || 1;
-      }
+      if (!map) return;
+      this._customBattle = true;
+      this.selectedMode = map.mode;
+      this.selectedLevel = Number(map.level) || 1;
       this.cb.onShareInvite?.();
     };
     q('#cu-create').onclick = () => {
@@ -787,10 +801,12 @@ export class UI {
     for (const button of this.root.querySelectorAll('#diffseg .diffbtn, #play-diff .diffbtn')) {
       button.classList.toggle('sel', button.dataset.diff === key);
     }
+    this._syncCustomPicks();
     this.cb.onDifficultyPick?.(key);
   }
 
   _markHero(key) {
+    this._syncCustomPicks();
     for (const card of this.root.querySelectorAll('.herocard')) card.classList.toggle('sel', card.dataset.key === key);
   }
 
@@ -879,13 +895,22 @@ export class UI {
     if (earth) this._renderChapter();
   }
 
-  showCustomBrowser({ games = [], offline = false, hostName = '' } = {}) {
+  showCustomBrowser({ games = [], offline = false, loading = false, signInRequired = false, hostName = '' } = {}) {
     // Custom Games hero picks must not create or rebind a saved world leader.
     this._customBattle = true;
     this._customHost = hostName;
-    this._customGames = games;
+    this._customGames = offline ? [] : games;
     this._customOffline = offline;
+    this._customLoading = loading;
+    this._customSignInRequired = signInRequired;
     this._customFilter = this._customFilter || 'all';
+    if (!this._customInitialized) {
+      this._customInitialized = true;
+      let last;
+      try { last = localStorage.getItem('zillions:last-custom-map'); } catch {}
+      const maps = this._arcadeMaps();
+      this._selectedArcadeMap = maps.find(m => m.id === last) || maps.find(m => m.id === 'campaign-1');
+    }
     this._renderCustomRows();
   }
 
@@ -917,6 +942,12 @@ export class UI {
   }
 
   _renderCustomRows() {
+    const rooms = this._customView === 'rooms';
+    this.root.querySelector('#screen-custom').classList.toggle('cu-rooms', rooms);
+    for (const view of ['maps', 'rooms']) this.root.querySelector('#cu-'+view+'-view').setAttribute('aria-pressed', String(view === (rooms ? 'rooms' : 'maps')));
+    this.root.querySelector('#cu-sign-in').hidden = !rooms || !this._customSignInRequired;
+    this.root.querySelector('#cu-search').placeholder = rooms ? 'Lobby or host' : 'Map name';
+    this._syncCustomPicks();
     const box = this.root.querySelector('#cu-list');
     const liveBox = this.root.querySelector('#cu-live');
     const note = this.root.querySelector('#cu-note');
@@ -925,9 +956,10 @@ export class UI {
     const host = this.root.querySelector('#cu-create');
     const join = this.root.querySelector('#cu-join-live');
     const query = (this.root.querySelector('#cu-search')?.value || '').trim().toLowerCase();
+    const mapQuery = rooms ? (this._customQueries?.maps || '').trim().toLowerCase() : query;
     const maps = this._arcadeMaps().filter((map) => {
       if (this._customFilter !== 'all' && map.mode !== this._customFilter) return false;
-      return !query || `${map.name} ${this._modeLabel(map.mode)}`.toLowerCase().includes(query);
+      return !mapQuery || `${map.name} ${this._modeLabel(map.mode)}`.toLowerCase().includes(mapQuery);
     });
     // A filtered-out map must not stay playable.
     this._selectedArcadeMap = maps.find((map) => map.id === this._selectedArcadeMap?.id) || null;
@@ -941,9 +973,8 @@ export class UI {
       box.appendChild(row);
     }
     const games = (this._customGames || []).filter((game) => {
-      if (this._customFilter !== 'all' && game.mode !== this._customFilter) return false;
       const open = game.status === 'open';
-      if (!open && game.status !== 'playing') return false;
+      if (!open && !['starting', 'in_game'].includes(game.status)) return false;
       return !query || `${game.name} ${game.host_name} ${game.mapName || ''} ${game.mode || ''}`.toLowerCase().includes(query);
     });
     // Refresh and search must drop a room that is no longer listed.
@@ -957,35 +988,43 @@ export class UI {
       row.disabled = incompatible;
       const setup = publicRoomSetup(game);
       const open = game.status === 'open';
-      row.innerHTML = `<span><b>${escapeHtml(game.name || `${game.host_name}'s game`)}</b><small>@${escapeHtml(game.host_name || 'unknown')}</small></span><span>${escapeHtml(setup.mapName || levelById(setup.level)?.name || 'Unknown map')}<small>${this._modeLabel(setup.mode || 'campaign')}</small></span><span>${game.players || 1}/${game.max_players || 4}</span><span class="custom-status ${open ? 'open' : 'playing'}">${incompatible ? 'Update' : open ? 'Open' : 'In progress'}</span>`;
+      const full = Number(game.players) >= Number(game.max_players || 4);
+      row.innerHTML = `<span><b>${escapeHtml(game.name || `${game.host_name}'s game`)}</b><small>@${escapeHtml(game.host_name || 'unknown')}</small></span><span>${escapeHtml(setup.mapName || levelById(setup.level)?.name || 'Unknown map')}<small>${this._modeLabel(setup.mode || 'campaign')}</small></span><span>${game.players || 1}/${game.max_players || 4}</span><span class="custom-status ${open ? 'open' : 'playing'}">${incompatible ? 'Update' : open ? (full ? 'Full' : 'Open') : game.status === 'starting' ? 'Starting' : 'In progress'}</span>`;
       row.onclick = () => { this._selectedCustomGame = game; this._detailFocus = 'game'; this._renderCustomRows(); };
       liveBox?.appendChild(row);
     }
     const map = this._selectedArcadeMap;
     const game = this._selectedCustomGame;
     if (detail) {
-      const showGame = this._detailFocus === 'game' && game;
+      const showGame = rooms && game;
       detail.innerHTML = showGame
-        ? `<span class="modeeyebrow">OPEN GAME</span><h2>${escapeHtml(game.name || 'Game')}</h2><p>${escapeHtml(publicRoomSetup(game).mapName || levelById(publicRoomSetup(game).level)?.name || 'Unknown map')}</p><dl><div><dt>HOST</dt><dd>@${escapeHtml(game.host_name || 'unknown')}</dd></div><div><dt>PLAYERS</dt><dd>${game.players || 1}/${game.max_players || 4}</dd></div></dl>`
-        : map
+        ? `<span class="modeeyebrow">LOBBY</span><h2>${escapeHtml(game.name || 'Game')}</h2><p>${escapeHtml(publicRoomSetup(game).mapName || levelById(publicRoomSetup(game).level)?.name || 'Unknown map')}</p><dl><div><dt>HOST</dt><dd>@${escapeHtml(game.host_name || 'unknown')}</dd></div><div><dt>PLAYERS</dt><dd>${game.players || 1}/${game.max_players || 4}</dd></div></dl>`
+        : rooms ? '<h2>Join a lobby</h2><p>Select a listed lobby, or use an invite code.</p>' : map
           ? `<span class="modeeyebrow">${this._modeLabel(map.mode)}</span><div class="custom-map-preview">${map.icon}</div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p><dl><div><dt>MODE</dt><dd>${this._modeLabel(map.mode)}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div></dl>`
           : '<span class="modeeyebrow">MAP</span><h2>Choose a map</h2><p>Pick a map and a mode, then play alone or with a friend.</p>';
     }
-    if (map) this._customMapPreview(map.level);
-    if (play) { play.textContent = 'Play'; play.disabled = !map; }
-    if (host) { host.textContent = 'Host'; host.disabled = !map; }
+    if (map && !rooms) this._customMapPreview(map.level);
+    this.root.querySelector('#cu-invite').disabled = !map;
+    if (play) { play.textContent = 'Play solo'; play.disabled = !map; }
+    if (host) { host.textContent = 'Host lobby'; host.disabled = !map; }
+    this.root.querySelector('#l-create-join').disabled = !!this._customOffline || !!this._customSignInRequired;
     if (join) {
       join.textContent = 'Join';
-      join.disabled = !game || game.status !== 'open' || game.protocol_compatible === false;
+      join.disabled = !game || Number(game.players) >= Number(game.max_players || 4) || game.status !== 'open' || game.protocol_compatible === false;
     }
     if (note) {
-      note.classList.toggle('offline', !!this._customOffline);
-      const mapCopy = maps.length ? `${maps.length} ${maps.length === 1 ? 'map' : 'maps'}` : 'No maps match.';
-      const gameCopy = this._customOffline
-        ? 'Open games need the lobby server.'
-        : games.length ? `${games.length} open ${games.length === 1 ? 'game' : 'games'}` : 'No open games.';
-      note.textContent = `${mapCopy} · ${gameCopy}`;
+      note.classList.toggle('offline', rooms && !this._customLoading && !!this._customOffline);
+      const mapCopy = maps.length ? '' : 'No maps match.';
+      const gameCopy = this._customLoading ? 'Looking for public lobbies…' : this._customSignInRequired ? 'Sign in to browse public lobbies.' : this._customOffline
+        ? 'Public lobbies are unavailable. Try Refresh, or play solo from Maps.'
+        : games.length ? '' : query ? 'No matching lobbies.' : 'No public lobbies yet.';
+      note.textContent = rooms ? gameCopy : mapCopy;
     }
+  }
+
+  _syncCustomPicks() {
+    this.root.querySelector('#cu-hero-name').textContent = HEROES[this.selectedHero]?.name || '';
+    this.root.querySelector('#cu-diff-name').textContent = DIFFICULTY[this.selectedDiff]?.label || this.selectedDiff || 'Normal';
   }
 
   _customMapPreview(level) {

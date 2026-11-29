@@ -6,9 +6,9 @@ Alex approved the six build/defend/conquer rules for this style only and chose *
 
 ## Play menu — Alex, 2026-11-29
 
-The title's primary action is **Play**. It opens one Custom Games screen. On that screen the player picks a map and a mode, sets difficulty and a hero, then chooses Play, Host, or Join. Open games and join-by-code sit on the same screen. Settings is on that screen and on the title. Back returns to the previous screen.
+**Play** opens **Custom Games**. Warcraft III Custom Games, StarCraft II Arcade, and Dota 2 custom games are the reference: browse maps and real public lobbies as peer views. Map selection shows its description and the selected hero and difficulty. The first visit selects Greenfall Marches; later visits default to the last Custom Games map actually started on this device. Host a public or private lobby or use **Play solo** to start directly. An offline lobby service does not block solo play.
 
-Enter World stays on the title, smaller than Play, disabled, and labelled Coming soon. It is not a second way into a match. Browse Games, Maps, and the old mode hub are not separate menus. Hosting or joining still opens the room so friends can ready.
+Public lobby rows show the map, host, occupied and total seats, and room status. Joining or hosting opens the existing staging room with real slots, readiness and host Start. Never simulate players or rooms. Keep joining by code, Settings and Back accessible. Enter World remains disabled.
 
 World code, the roster, hero abilities, and saves stay as they are. This does not build the shared overworld.
 

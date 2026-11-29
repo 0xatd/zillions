@@ -1206,6 +1206,9 @@ class App {
     await this.renderer.compileAsync(this.scene, this.camera);
     // Texture/buffer upload belongs to loading too, before startReady.
     this.tacticalVisuals.render();
+    if (this._customBattle && !snap && mp?.role !== 'spectator') {
+      try { localStorage.setItem('zillions:last-custom-map', mode + '-' + levelId); } catch {}
+    }
     this._netClockLast = performance.now();
     this.acc = 0;
     } catch (error) {
@@ -5559,7 +5562,7 @@ class App {
       this.lobby.refreshGames();
     } catch (e) {
       this.ui.lobbyStatus('❌ offline');
-      this.ui.showBanner('❌ Lobby unreachable — solo and manual invite codes still work.', 'bad', 6000);
+      if (this.ui._lastScreen !== 'custom') this.ui.showBanner('❌ Lobby unreachable — solo and manual invite codes still work.', 'bad', 6000);
     }
     return this.lobby;
   }
@@ -5887,17 +5890,22 @@ class App {
 
   _renderCustomBrowser() {
     const games = (this._customGames || []).filter(isCustomGame);
-    this.ui.showCustomBrowser({ games, offline: !this.lobby?.connected, hostName: this._publicName() });
+    this.ui.showCustomBrowser({ games, offline: !this.lobby?.connected || this._customRefreshFailed, signInRequired: this.authStatus?.enabled && !this.authStatus?.signedIn, loading: !!this._customRefreshPending, hostName: this._publicName() });
   }
 
-  _openCustomGames() {
+  _openCustomGames(refresh = false) {
     this._worldEncounter=null;
     this.ui._showScreen('custom');
+    if ((this.authStatus?.enabled && !this.authStatus.signedIn) || (!refresh && this.ui._customView !== 'rooms')) { this._renderCustomBrowser(); return; }
+    if (this._customRefreshPending) return;
+    this._customRefreshPending = true;
+    this._customRefreshFailed = false;
     this._renderCustomBrowser();
-    this._openLobby().then((lobby) => {
-      if (lobby?.connected) lobby.refreshGames().catch(() => this._renderCustomBrowser());
-      else this._renderCustomBrowser();
-    }).catch(() => this._renderCustomBrowser());
+    this._openLobby().then(lobby => lobby?.connected && lobby.refreshGames())
+      .catch(() => { this._customRefreshFailed = true; }).finally(() => {
+        this._customRefreshPending = false;
+        if (this.ui._lastScreen === 'custom') this._renderCustomBrowser();
+      });
   }
 
   playArcadeMap(map) {
@@ -5911,9 +5919,13 @@ class App {
 
   async createCustomGame({ name, mapId, mode, mapName, difficulty, maxPlayers, visibility = 'public' } = {}) {
     this._worldEncounter=null;
+    if (this.authStatus?.enabled && !this.authStatus.signedIn) {
+      this.ui.showBanner('Sign in from Account to host a lobby, or use Invite by link.', '', 4500);
+      return;
+    }
     const lobby = await this._openLobby();
     if (!lobby?.connected) {
-      this.ui.showBanner('📡 The lobby is unreachable — Custom Games needs the server.', 'bad', 4500);
+      this.ui.showBanner('Cannot reach the lobby server. Solo play still works.', 'bad', 4500);
       return;
     }
     if (lobby.game) {
