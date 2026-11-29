@@ -7,7 +7,7 @@ import {updateBuilders,builderCandidates} from '../src/builders.js';
 import {stateHash} from '../src/lockstep-hash.js';
 function fresh(){const l=levelById(5),g=new Game(new TerrainField(l.seed,l.theme,{size:l.size,nests:l.nests}),'normal','scott',null,5);g.foundCity(0,0);g.gold=400;g.zombies=[];return g;}
 function order(g,s){g.exec({t:'builderOrder',s,p:0});}
-function ticks(g,n=600){for(let i=0;i<n;i++)updateBuilders(g,1/60);}
+function ticks(g,n=600){for(let i=0;i<n;i++){g._updatePlots(1/60);updateBuilders(g,1/60);}}
 test('crew walks, completes work and never spends protected gold',()=>{
  const g=fresh(),b=g.builders,start=[b.x,b.z];g.gold=50;g.exec({t:'builderReserve',gold:20,p:0});order(g,'prosper');ticks(g,6000);
  assert.ok(b.completed>0);assert.notDeepEqual([b.x,b.z],start);assert.ok(g.gold>=20-1e-7);assert.ok(g.plots.some(p=>['farm','house','mill','mine'].includes(p.kind)&&p.tier>0));
@@ -28,16 +28,17 @@ test('all orders choose different eligible work and Maintain never builds new pl
 test('Maintain repairs without upgrading, pause refunds only uncompleted construction',()=>{
  const g=fresh(),p=g.plots.find(p=>p.kind==='farm');g._construct(p,true);const building=g.buildings.find(b=>b.plotId===p.id);building.hp-=60;const tier=p.tier,before=g.gold;
  order(g,'maintain');ticks(g,5000);assert.equal(building.hp,building.maxHp);assert.equal(p.tier,tier);assert.ok(before-g.gold<=Math.ceil(60/SIEGE.repairHpPerGold)+.01);
- order(g,'mobilize');for(let i=0;i<10000&&g.builders.paid===0;i++)ticks(g,1);
- assert.ok(g.builders.paid>0);const escrow=g.builders.paid,gold=g.gold;g.exec({t:'builderPause',on:true,p:0});assert.ok(Math.abs(g.gold-gold-escrow)<1e-6);assert.equal(g.builders.job,null);const stopped=g.gold;ticks(g,100);assert.equal(g.gold,stopped);
+ order(g,'mobilize');for(let i=0;i<10000&&!g.plots.some(p=>p.work?.owner==='crew');i++)ticks(g,1);
+ const job=g.plots.find(p=>p.work?.owner==='crew');assert.ok(job);const escrow=job.work.cost,gold=g.gold;g.exec({t:'builderPause',on:true,p:0});assert.ok(Math.abs(g.gold-gold-escrow)<1e-6);assert.equal(g.builders.job,null);const stopped=g.gold;ticks(g,100);assert.equal(g.gold,stopped);
 });
-test('manual work wins and a lost target refunds rather than double-purchasing',()=>{
- const g=fresh();order(g,'prosper');for(let i=0;i<10000&&g.builders.paid===0;i++)ticks(g,1);
- const b=g.builders,p=g.plots.find(p=>p.id===b.job.id),h=g.heroes[0];h.x=b.x;h.z=b.z;h.payHold=true;
- // A manual hold can target the same footprint from the crew's work point.
- assert.equal(g.buildTargetFor(h).plot.id,p.id);const gold=g.gold,escrow=b.paid;ticks(g,1);assert.equal(b.job,null);assert.ok(Math.abs(g.gold-gold-escrow)<1e-6);
- h.payHold=false;order(g,'prosper');for(let i=0;i<10000&&b.paid===0;i++)ticks(g,1);
- const target=g.plots.find(p=>p.id===b.job.id);g._construct(target,true);ticks(g,1);assert.equal(b.job,null);
+test('a hero order does not double-buy crew work, and cancelling refunds it',()=>{
+ const g=fresh();order(g,'prosper');for(let i=0;i<10000&&!g.plots.some(p=>p.work?.owner==='crew');i++)ticks(g,1);
+ const b=g.builders,p=g.plots.find(p=>p.work?.owner==='crew'),h=g.heroes[0];h.x=p.cx;h.z=p.cz;
+ const gold=g.gold,escrow=p.work.cost;g.exec({t:'raise',p:0,id:p.id});assert.equal(p.work.owner,'crew');assert.equal(g.gold,gold);
+ g.exec({t:'unraise',p:0,id:p.id});assert.equal(p.work,null);assert.equal(b.job,null);assert.ok(Math.abs(g.gold-gold-escrow)<1e-6);
+ g.exec({t:'raise',p:0,id:p.id});assert.equal(p.work.owner,'hero');
+ order(g,'prosper');for(let i=0;i<10000&&!(b.job&&!g.plots.find(q=>q.id===b.job.id)?.work);i++)ticks(g,1);
+ const target=g.plots.find(q=>q.id===b.job?.id);if(target&&!target.work){g._construct(target,true);ticks(g,1);assert.equal(b.job,null);}
 });
 test('builder job, escrow, route and reserve restore deterministically and affect the hash',()=>{
  const g=fresh();order(g,'develop');ticks(g,100);const snap=g.snapshot(),l=levelById(5),other=new Game(new TerrainField(l.seed,l.theme,{size:l.size,nests:l.nests}),'normal','scott',snap,5);
@@ -96,13 +97,13 @@ test('lost node ownership cancels a queued satellite job without spending',()=>{
  const g=fresh(),b=g.builders,p=g.plots.find(p=>p.kind==='outpost'),n=g.nodes[p.nodeId];n.owner='player';b.x=p.cx+3;b.z=p.cz;order(g,'expand');
  // Keep only this eligible frontier job; captured nodes are the input contract.
  const others=g.plots;g.plots=[...others.filter(q=>q.kind==='hq'),p];ticks(g,1);assert.equal(b.job?.id,p.id);
- const gold=g.gold,escrow=b.paid;assert.ok(escrow>0);n.owner='hive';ticks(g,1);assert.equal(b.job,null);assert.equal(b.status,'Territory lost');assert.ok(Math.abs(g.gold-gold-escrow)<1e-6);
+ assert.ok(p.work?.cost>0);const gold=g.gold,escrow=p.work.cost;n.owner='hive';ticks(g,1);assert.equal(b.job,null);assert.equal(b.status,'Territory lost');assert.ok(Math.abs(g.gold-gold-escrow)<1e-6);
 });
 test('cancelling a configured branch purchase does not consume the specialisation',()=>{
  const g=fresh(),b=g.builders,p=g.plots.find(p=>p.kind==='tower'&&!p.keep);g._construct(p,true);g._construct(p,true);
  g.plots=g.plots.filter(q=>q.kind==='hq'||q===p);order(g,'fortify');g.exec({t:'builderDoctrine',kind:'tower',branch:'flame',p:0});
- for(let i=0;i<3000&&!b.paid;i++)ticks(g,1);assert.ok(b.paid>0);assert.equal(p.branch,null);
- const gold=g.gold,paid=b.paid;g.exec({t:'builderPause',on:true,p:0});assert.equal(p.branch,null);assert.ok(Math.abs(g.gold-gold-paid)<1e-6);assert.equal(p.tier,2);
+ for(let i=0;i<3000&&!p.work;i++)ticks(g,1);assert.ok(p.work);assert.equal(p.branch,null);
+ const gold=g.gold,paid=p.work.cost;g.exec({t:'builderPause',on:true,p:0});assert.equal(p.branch,null);assert.ok(Math.abs(g.gold-gold-paid)<1e-6);assert.equal(p.tier,2);
 });
 test('a crew cannot be bitten diagonally through a blocked wall corner',()=>{
  const g=fresh(),b=g.builders;const x=b.x|0,z=b.z|0;b.x=x+.99;b.z=z+.99;

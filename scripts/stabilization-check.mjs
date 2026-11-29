@@ -40,24 +40,26 @@ assert.match(ui, /id="fight-kit"/, 'Fight mode must have a kit host');
 assert.match(uiCode, /d\.aura[\s\S]*d\.passives[\s\S]*heroAbilities\(d\)/, 'Fight mode must render the hero aura, passives, and active ability');
 assert.match(uiCode, /#fight-kit'\)\?\.classList\.toggle\('hidden', multi\)/, 'a single-ability kit stays visible in Build mode and Fight mode');
 
-// Build and Fight are explicit action contexts. Space builds in Build mode and
-// dodges in Fight mode. Q, W, E, and R cast in both modes. Movement stays shared.
+// One battlefield mode. Dodge always dodges. Build opens a card and sends a
+// lockstep order. Q, W, E, and R are never gated on a mode flag.
 const inputUpdate = main.slice(main.indexOf('_updateHeroInput()'), main.indexOf('\n  myHero()', main.indexOf('_updateHeroInput()')));
-assert.match(inputUpdate, /isHeld\(bindsNow, this\.keys, 'dodge'\)[\s\S]*controlMode === 'build'/, 'Build mode must let held Space fund construction');
-assert.match(inputUpdate, /isHeld\(bindsNow, this\.keys, 'build'\)/, 'B must remain a secondary Build-mode binding');
-assert.match(main, /case 'dodge':[\s\S]*controlMode !== 'fight'[\s\S]*case 'ability1'/, 'Space must be blocked from dodging in Build mode');
-assert.match(main, /case 'dodge':[\s\S]*issue\(\{ t: 'dodge'/, 'Space must dispatch dodge in Fight mode');
+assert.doesNotMatch(inputUpdate, /controlMode|t: 'pay'/, 'movement input must not fund construction');
+assert.match(main, /case 'dodge':[\s\S]*issue\(\{ t: 'dodge'/, 'V must dispatch a dodge');
+assert.doesNotMatch(main.slice(main.indexOf("case 'dodge'"), main.indexOf("case 'ability1'")), /controlMode/, 'dodge must not consult a build mode');
 assert.match(main, /case 'ability1':[\s\S]*tryCast\(/, 'Q must cast');
-assert.doesNotMatch(main.slice(main.indexOf("case 'ability1'"), main.indexOf("case 'attack_move'")), /controlMode === 'fight'/, 'Q must cast in Build mode as well as Fight mode');
-assert.doesNotMatch(main, /!buildMode && !built/, 'Fight mode must not hide unbuilt plots');
+assert.doesNotMatch(main.slice(main.indexOf("case 'ability1'"), main.indexOf("case 'attack_move'")), /controlMode === 'fight'/, 'Q must cast without a mode gate');
+assert.doesNotMatch(main, /!buildMode && !built/, 'unbuilt plots must stay visible');
 assert.match(main, /case 'build':[\s\S]*_tryFound\(\)/, 'Build must found the city');
-assert.match(keybinds, /Toggle Build \/ Fight mode/, 'Alt must describe the contextual mode switch');
+assert.match(main, /case 'build':[\s\S]*_onBuildKey\(false\)/, 'Build must open the construction card');
+assert.match(main, /case 'cancel_build':/, 'Cancel must be a battle action');
+assert.match(main, /t: 'raise'/, 'construction must be a lockstep command');
+assert.doesNotMatch(keybinds, /Toggle Build \/ Fight mode/, 'the Build/Fight toggle binding must be gone');
 
 for (const stale of ['SPACE/Q', 'Hold SPACE/B', 'Space fires the hero special', 'Space/B builds', 'ALT fight', 'Press <kbd>3</kbd>']) {
   assert.ok(!uiCode.includes(stale) && !read('src/shell-markup.js').includes(stale), `UI still advertises the removed control contract: ${stale}`);
 }
 assert.ok(!game.includes('press SPACE to found'), 'simulation messages still advertise Space as Build');
-for (const id of ['dodge', 'ability1', 'build', 'build_mode', 'stance_push', 'tower_priority']) {
+for (const id of ['dodge', 'ability1', 'build', 'cancel_build', 'stance_push', 'tower_priority']) {
   assert.ok(ui.includes(`data-bind-label="${id}"`) || ui.includes(`_keyLabel('${id}')`),
     `${id} is not rendered from the live binding table`);
 }
@@ -75,4 +77,4 @@ assert.match(uiCode, /creator-cancel[\s\S]*_backOverlay/, 'founder creation must
 assert.match(css, /\.endpanel \.startbtn \{[\s\S]*position: sticky; bottom: 0/,
   'retry/continue must remain reachable on short screens');
 
-console.log('stabilization check passed: one front door; Build/Fight contexts are explicit');
+console.log('stabilization check passed: one front door; combat and construction are available together');

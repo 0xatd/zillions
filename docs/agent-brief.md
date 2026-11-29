@@ -139,7 +139,7 @@ Day, night, dawn and the bell are gone. `game.phase` is only `found` or `live`.
   (lane graph, hive musters, the horde's walk to the walls). If you change map
   generation, run `node scripts/map-check.mjs --report` and read the numbers.
 - Nothing auto-repairs. `plotAction()` returns `build | branch | repair |
-  rebuild`, all funded with the same hold-to-build verb.
+  rebuild`, all funded through the same select-and-confirm card.
 - Hives have real health, spit defenders when damaged (`defendT`), and blight
   the ground within `NEST_BLIGHT_R`. Units siege a hive even while its garrison
   swarms, unless something is inside `SIEGE_GUARD_R`.
@@ -286,10 +286,9 @@ maps are built and shipped. A persistent shared world is out of scope.
   Space centers the camera on the hero. Arrow keys and edge pan move the camera.
   WASD camera pan is an option in Settings → Controls.
 - Camera yaw stays fixed during gameplay.
-- Alt toggles Build mode and Fight mode. In Build mode, hold V or B to build,
-  upgrade, repair, or rebuild. In Fight mode, V dodges and Q, W, E, R cast.
-  Auto-attacks still run. Fight mode hides vacant plot rings/dots so combat
-  stays clean, but actual buildings remain visible.
+- There is no Build/Fight toggle. V dodges. Q, W, E, and R cast. Select a plot
+  and press B to order construction: the price is paid up front and the
+  building finishes after a few seconds. N refunds it. Auto-attacks still run.
 - Army stances are F1, F2, and F3. They stay off the number row.
 - Upgrades must work from all sides of a building footprint.
 - City camps/barracks must stay visually road-connected. The balance check

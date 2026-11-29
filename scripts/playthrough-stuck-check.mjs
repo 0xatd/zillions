@@ -258,9 +258,15 @@ function play(targetLevel) {
         : (game.firstSiege?.stage === 'opening'
           ? ['tower', 'camp_militia', 'farm', 'house']
           : ['farm', 'house', 'camp_militia', 'tower', 'camp_ranger', 'wall', 'mill', 'hq']);
+      // Army orders and hero construction are independent. A full treasury
+      // must not keep a ready army at home while its leader buys another plot.
+      const readyToAttack = game.firstSiege?.stage === 'complete'
+        || (!game.firstSiege && game.time > 180 && builtCount('camp_militia') > 0);
+      if (readyToAttack) setStance('attack');
       const candidates = game.plots.filter((plot) => !plot.ruined
         && !game.plotLocked(plot)
         && !plot.kind.startsWith('outpost')
+        && !plot.work
         && game.firstSiegePlotActionable(plot)
         && game.plotAction(plot)?.mode !== 'branch');
       candidates.sort((a, b) => {
@@ -287,18 +293,16 @@ function play(targetLevel) {
           || null;
       }
       if (!underSiege && plan && game.gold > 0) {
-        // Stand ON an empty pad: districts pack pads close, and the nearest
-        // rectangle point of a neighbour can tie with the edge of this one.
+        // Select by id. Being in interaction range is sufficient; the hero
+        // no longer has to stand inside a plot or hold coins on the pay point.
         const [x, z] = plan.tier === 0 && !plan.ruined && plan.kind !== 'wall' ? [plan.cx, plan.cz] : game.payPoint(plan, hero);
-        if (moveHeroToward(hero, x, z, true, 1) < 1.6) {
+        if (game.heroInRange(hero, plan)) {
           command({ t: 'hdir', x: 0, z: 0, p: 0 });
-          command({ t: 'pay', on: true, p: 0 });
-        } else command({ t: 'pay', on: false, p: 0 });
+          if (!plan.work && (game.plotAction(plan)?.cost ?? Infinity) <= game.gold) {
+            command({ t: 'raise', id: plan.id, p: 0 });
+          }
+        } else moveHeroToward(hero, x, z, true, 1);
       } else {
-        command({ t: 'pay', on: false, p: 0 });
-        const readyToAttack = game.firstSiege?.stage === 'complete'
-          || (!game.firstSiege && game.time > 180 && builtCount('camp_militia') > 0);
-        if (readyToAttack) setStance('attack');
         const target = readyToAttack
           ? (game.nests.find((nest) => nest.alive) || game.zombies.find((zombie) => !zombie.dead && zombie.boss) || game.zombies.find((zombie) => !zombie.dead))
           : (game.zombies.find((zombie) => !zombie.dead) || game.hq);

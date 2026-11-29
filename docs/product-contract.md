@@ -186,13 +186,13 @@ Use continuous siege on a lane graph as the gameplay base:
 - The land's own chokepoints are buildable: a cheap fence across a natural gap,
   with a tower behind it, out on the approaches.
 - Pre-planned house, farm, mill, mine, camp, tower, and wall plots.
-- Hold the interact key to stream coins into a plot.
+- Select the plot and confirm the order. The full price is paid once and the building stands when its timer ends.
 - Economy must be level-balanced against gold the player can actually collect.
   A campaign level should start with enough gold for a real opening choice, and
   income upgrades should pay back inside a few minutes of siege.
 - No day, no night, no bell. Building is always available and never safe.
 - Income is credited automatically; ground coins come from combat and conquest.
-- Damage and ruins use the same hold-to-build input with distinct Repair and
+- Damage and ruins use the same order card with distinct Repair and
   Rebuild actions. Repair takes priority over upgrades; completing a repair
   requires a fresh press before upgrading. Paid support infrastructure may
   repair nearby structures; ruins still require rebuilding.
@@ -298,23 +298,25 @@ is free to pan, and Space brings it back to the hero.
 
 - Right-click on ground issues a move order. Right-click on an enemy issues an
   pursue-and-attack order onto that enemy. A shows a marker and the next click attack-moves.
-  An attack order enters Fight mode and releases held construction input.
   Orders are lockstep commands. Remapping keys does not change the command.
 - Direct hero movement remains bindable and is never camera-relative. The
   default keys are Num8, Num4, Num2, and Num6, so they do not take QWER.
 - The camera follows the hero until the player pans. Arrow keys pan. Edge pan
   is on by default. Space centers on the hero and follows again. Settings can
   turn on WASD camera pan; that parks Ability II and attack-move on free keys.
-- Build and Fight are explicit input contexts.
-- In Build mode, V and B build, upgrade, repair, or rebuild. V cannot dodge.
-  Ability keys still cast.
-- In Fight mode, V is the dodge roll. It is a committed burst with a short
-  invulnerable window and a cooldown longer than the roll, issued as a lockstep
-  command and carried in the snapshot. Construction input is disabled.
-- Q, W, E, and R cast ability slots one through four in Build mode and Fight
-  mode. Ctrl with Q or W reaches slots five and six when a kit has them.
+- There is one battlefield mode. Abilities, selection, and orders are always
+  available. V is the dodge roll: a committed burst with a short invulnerable
+  window and a cooldown longer than the roll, issued as a lockstep command and
+  carried in the snapshot.
+- Select a plot, or press B beside one, to open its build card. Starting an
+  option sends `raise`. The full price is paid immediately. The plot finishes
+  after a few seconds, scaled by cost from about 3 to 8. `unraise` refunds it.
+  A new building is inactive until the timer ends. An upgrade or repair keeps
+  working, and the improvement arrives when the timer ends.
+- Q, W, E, and R cast ability slots one through four. Ctrl with Q or W reaches
+  slots five and six when a kit has them.
 - X draws the other weapon set.
-- Alt toggles Build and Fight mode.
+- D starts the second build option. N cancels the selected construction.
 - Army stances take F1–F3. They stay off 1/2/3. 1 and 2 remain reserved for a
   consumable system that does not exist yet.
 - Screen shake can be reduced from Settings → Controls. That toggle is

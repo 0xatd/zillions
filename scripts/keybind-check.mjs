@@ -47,7 +47,7 @@ const EXPECTED = {
   swap_set: 'x',
   second_bar: 'control',
   consumable1: '1', consumable2: '2',
-  build: 'b', build_mode: 'alt',
+  build: 'b', build_alt: 'd', cancel_build: 'n',
   stance_defend: 'f1', stance_follow: 'f2', stance_push: 'f3',
   character_sheet: 'c', lattice_panel: 'g',
   menu: 'escape',
@@ -185,7 +185,7 @@ ok(/actionFor\(this\.binds\(\), k, 'hub'\)/.test(main), 'the hub dispatcher must
 // ---------- nothing dispatches on a literal any more ----------
 ok(!/this\.keys\.has\('[a-z ]'\)/.test(main), 'main.js still reads a hard-coded key');
 ok(/actionFor\(binds, k, 'battle'\)/.test(main), 'the keydown handler must dispatch through the binding table');
-for (const id of ['dodge', 'ability1', 'ability4', 'attack_move', 'camera_center', 'swap_set', 'stance_defend', 'build_mode', 'character_sheet', 'lattice_panel']) {
+for (const id of ['dodge', 'ability1', 'ability4', 'attack_move', 'camera_center', 'swap_set', 'stance_defend', 'build', 'cancel_build', 'character_sheet', 'lattice_panel']) {
   ok(main.includes(`case '${id}'`), `main.js does not handle the ${id} action`);
 }
 ok(/isHeld\(binds, this\.keys, 'move_up'\)/.test(main), 'movement must read the binding table');

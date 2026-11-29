@@ -47,7 +47,7 @@ test('wave 1 direction is known before the wave spawns and points to a screen ed
 });
 
 test('the keep-health change is part of the lockstep hash on purpose', () => {
-  assert.equal(SIM_HASH_SALT, 28);
+  assert.equal(SIM_HASH_SALT, 30);
   const base = { stance: 'defend', gold: 0, coins: [], zombies: [], units: [], buildings: [], stats: { kills: 0 }, heroes: [] };
   assert.equal(stateHash(base), stateHash({ ...base }));
   assert.notEqual(stateHash(base), stateHash({ ...base, gold: 1 }));

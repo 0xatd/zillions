@@ -20,7 +20,7 @@ export function shellMarkup() {
   return `
     <div id="toasts" aria-live="polite"></div><button type="button" id="social-toggle" aria-haspopup="dialog" aria-controls="social-panel" aria-expanded="false">Friends <span id="social-count">—</span></button><dialog id="social-panel" aria-labelledby="social-title"><header><div><small>YOUR NETWORK</small><h2 id="social-title">Friends &amp; Party</h2></div><button type="button" id="social-close" aria-label="Close friends">Close</button></header><p id="social-status" role="status">Sign in to see your friends.</p><button type="button" id="social-refresh">Refresh</button><div id="social-content"></div></dialog>
     <div id="topbar" class="hidden">
-      <div class="res gold" id="r-gold" title="Gold — income is paid automatically, coins drop from fighting. Hold your Build key at a foundation to spend"><b>0</b></div>
+      <div class="res gold" id="r-gold" title="Gold — income is paid automatically, coins drop from fighting. Select a plot and pay its price to build"><b>0</b></div>
       <div class="res" id="r-day" title="Threat — rises with the clock, with every hive still standing, and with every node you take"><b>Threat 1</b></div>
       <div class="res" id="r-front" title="Lane nodes you hold · hive nests still mustering"><b>0</b> · <b>0</b></div>
       <div class="res" id="r-army" title="Living troops in your shared army">Troops 0</div><div class="res" id="r-z" title="Enemies currently in allied sight">Visible 0</div>
@@ -69,10 +69,7 @@ export function shellMarkup() {
       <canvas id="minimap-top"></canvas>
     </div>
     <div id="actionbar" class="hidden">
-      <div class="commandtop">
-        <button class="mode-toggle build" id="mode-toggle" title="Switch between Build and Fight controls"><b data-bind-label="build_mode"></b><span>Build mode</span></button>
-
-      </div>
+      <div class="commandtop"></div>
       <div class="actionmain">
         <div id="heroplate">
           <span class="hpportrait" id="a-face"></span>
@@ -93,6 +90,7 @@ export function shellMarkup() {
       <div id="branchpanel" class="hidden"></div>
       <div id="blessingpanel" class="hidden"></div>
       <div id="buildhint" class="hidden"></div>
+      <div id="build-card" class="hidden"></div>
     </div>
 
     <aside id="command-orders" aria-label="Army and workers">
@@ -454,13 +452,13 @@ export function shellMarkup() {
       <div id="screen-help" class="shell-screen hidden">
         <div class="setuphead"><button class="tbtn" id="h-back" type="button">Back</button><h2>How to play</h2></div>
         <div class="howto glass">
-          <div><b>You are the hero.</b> Right-click ground to move or an enemy to pursue and attack. <kbd data-bind-label="attack_move"></kbd> + click attack-moves. <kbd data-bind-label="hero_stop"></kbd> stops; <kbd data-bind-label="hero_hold"></kbd> holds position. Move after your shot releases to kite; moving before release cancels the attack. <kbd data-bind-label="ability1"></kbd> <kbd data-bind-label="ability2"></kbd> <kbd data-bind-label="ability3"></kbd> <kbd data-bind-label="ability4"></kbd> cast in Build mode and Fight mode. In Fight mode, <kbd data-bind-label="dodge"></kbd> dodge-rolls. <kbd data-bind-label="camera_center"></kbd> centers the camera.</div>
+          <div><b>You are the hero.</b> Right-click ground to move or an enemy to pursue and attack. <kbd data-bind-label="attack_move"></kbd> + click attack-moves. <kbd data-bind-label="hero_stop"></kbd> stops; <kbd data-bind-label="hero_hold"></kbd> holds position. Move after your shot releases to kite; moving before release cancels the attack. <kbd data-bind-label="ability1"></kbd> <kbd data-bind-label="ability2"></kbd> <kbd data-bind-label="ability3"></kbd> <kbd data-bind-label="ability4"></kbd> cast your abilities. <kbd data-bind-label="dodge"></kbd> dodge-rolls. <kbd data-bind-label="camera_center"></kbd> centers the camera.</div>
           <div><b>One resource: gold.</b> Income is credited automatically; coins drop from kills, captured nodes and razed hives. Ride through them to collect.</div>
-          <div><b>The city is pre-planned.</b> Use <kbd data-bind-label="build_mode"></kbd> for Build mode, then hold <kbd data-bind-label="dodge"></kbd> or <kbd data-bind-label="build"></kbd> at a glowing foundation.</div>
+          <div><b>The city is pre-planned.</b> Left-click a foundation, or press <kbd data-bind-label="build"></kbd> beside one. The card lists the price. Click it, or press <kbd data-bind-label="build"></kbd> again, and the building rises after a few seconds. <kbd data-bind-label="cancel_build"></kbd> refunds it.</div>
           <div><b>Camps are faucets.</b> Every camp musters a fresh formation on a timer, forever. Press <kbd data-bind-label="stance_push"></kbd> and those squads push the lanes together — no unit micro.</div>
           <div><b>Take the lane nodes.</b> Stand on one with no enemies nearby and it flips to you. Held nodes pay income, and you can raise a Forward Camp on them so squads muster at the front.</div>
           <div><b>Hives are stronger factories.</b> One nest outproduces one human camp and accelerates as Threat climbs. Raze it to stop it.</div>
-          <div><b>Nothing repairs itself.</b> Build mode makes <kbd data-bind-label="dodge"></kbd> and <kbd data-bind-label="build"></kbd> build, repair, or rebuild. Fight mode makes dodge evade. Abilities stay on their own keys. Press <kbd data-bind-label="tower_priority"></kbd> beside a tower to change what it shoots first.</div>
+          <div><b>Nothing repairs itself.</b> Select a finished building to upgrade it, or a damaged one to repair it. Upgrades keep working while the timer runs. Press <kbd data-bind-label="tower_priority"></kbd> beside a tower to change what it shoots first. <kbd data-bind-label="build_alt"></kbd> picks a second build option.</div>
           <div><b>Your army uses blended control.</b> Squads fight automatically. You set the plan: <b>F1</b> DEFEND city, <b>F2</b> FOLLOW hero, <b>F3</b> HUNT hives.</div>
           <div><b>Level up</b> from nearby kills. Spend upgrade points on Aura, Passive I, Passive II, or Ult Damage.</div>
           <div><b>Two weapon sets.</b> Press <kbd>X</kbd> to draw the other one. Every key here can be rebound in Settings. The swap has a cooldown, and Lattice nodes can be pinned to one set.</div>

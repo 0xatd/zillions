@@ -4,6 +4,8 @@ import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { SIM_DT, levelById } from '../src/config.js';
 import { stateHash } from '../src/lockstep-hash.js';
+import { LOBBY_PROTOCOL_VERSION, roomCompatibility } from '../src/online.js';
+import { SIM_HASH_SALT } from '../src/lockstep-hash.js';
 import { dailyChallenge } from '../src/daily.js';
 import {
   SIM_VERSION, SHARE_LIMITS, boardReplayId, buildShareReplay, decideReplayPublish,
@@ -81,6 +83,12 @@ test('a daily recording uses the day and reproduces the hash', () => {
 test('a simulation version mismatch is refused before the log is played', () => {
   const game = play({ frames: 8 });
   const replay = buildShareReplay(game);
+  assert.equal(SIM_VERSION, SIM_HASH_SALT);
+  assert.equal(SIM_VERSION, LOBBY_PROTOCOL_VERSION);
+  for (const version of [28, 29]) {
+    assert.equal(roomCompatibility({ protocol_version: version }).compatible, false);
+    assert.equal(validateShareReplay({ ...replay, sim: version }).error, 'sim_version_mismatch');
+  }
   const stale = { ...replay, sim: SIM_VERSION + 7 };
   const checked = validateShareReplay(stale);
   assert.equal(checked.ok, false);

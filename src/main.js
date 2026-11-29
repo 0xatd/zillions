@@ -84,7 +84,7 @@ import {
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey } from './keybinds.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta } from './pointer-lock.js';
-import { pointerOrder, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop, settleBuildToggle } from './combat-input.js';
+import { pointerOrder, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop } from './combat-input.js';
 import {
   MMO_CLASSES, makeMmoCharacter, normalizeMmoCharacters, selectedMmoCharacter,
   addMmoCharacter, characterCamp, ensureDeployedLeader, recordMmoInstance, rewireLattice,
@@ -228,11 +228,9 @@ class App {
     this.keys = new Set();
     this.mouse = { x: 0, y: 0, gx: 0, gz: 0 };
     this.lastDir = { x: 0, z: 0, s: false };
-    // Build and fight are distinct action contexts. Right-click orders the hero.
-    // The dodge key funds construction in Build mode and dodges in Fight mode.
-    this.controlMode = 'build';
-    this.buttonPay = false;     // command-bar build button held state
-    this.lastPay = false;       // build pay held state, mirrored into the sim
+    // One control mode: move, cast, and order construction without a toggle.
+    this._buildPlotId = null;
+    this._buildCardOpen = false;
     this.payCoins = [];         // arcing purse-coins in flight (Thronefall build FX)
     this.projectiles = [];      // visible bullets/bolts/globs, slower than damage
     this.abilityFx = [];        // presentation-only hero ability telegraphs/shockwaves
@@ -283,12 +281,12 @@ class App {
         }
       },
       onCast: (slot = 0) => this.tryCast(slot),
-      onControlMode: () => this.toggleControlMode(),
-      onBuildHold: (on) => { this.buttonPay = !!on; if (on) this._payPressUsed = false; },
-      onBuildToggle: () => { this.buttonPay = !this.buttonPay; if (this.buttonPay) this._payPressUsed = false; },
+      onBuildOrder: (id, choice) => this._orderPlot(id, choice),
+      onBuildCancel: (id) => this.issue({ t: 'unraise', p: this.myPlayer, id }),
+      onBuildClose: () => { this._buildCardOpen = false; this._buildPlotId = null; },
       isMatchLive: () => !!(this.game && !this.game.over),
       onRally: (g) => { this.audio.init(); this.issue({ t: 'rally', g, p: this.myPlayer }); },
-      onBranch: (id, b) => this.issue({ t: 'choose', id, b, p: this.myPlayer }),
+      onBranch: (id, b) => this.issue({ t: 'raise', id, b, p: this.myPlayer }),
       onSpeed: (s) => this.setSpeed(s),
       onMute: () => { this.audio.setMuted(!this.audio.muted); this.ui.setMuteUI(this.audio.muted); },
       onSettings: (s) => this.applySettings(s),
@@ -1306,11 +1304,9 @@ class App {
     // left on the minimap. The menu can orbit, but a run must not inherit it.
     this.camYaw = 0;
     this.lastDir = { x: 0, z: 0, s: false };
-    // The labyrinth has nothing to build, so construction markers stay hidden.
-    if (mode === 'labyrinth') {
-      this.controlMode = 'fight';
-      if (this.ui.setControlMode) this.ui.setControlMode('fight');
-    }
+    this._buildPlotId = null;
+    this._buildCardOpen = false;
+    if (this.ui.setControlMode) this.ui.setControlMode();
     this.ui.showBanner(replay
       ? `${level.name} — replay. Pause, change speed, or scrub. Follow the leader, or fly the camera.`
       : mode === 'daily'
@@ -2067,7 +2063,7 @@ class App {
     const binds = this.binds();
     const labels = Object.fromEntries(Object.entries({ build: 'build', defend: 'stance_defend',
       push: 'stance_push', north: 'move_up', west: 'move_left', south: 'move_down', east: 'move_right',
-      mode: 'build_mode', ability: 'ability1', ability2: 'ability2', ability3: 'ability3', ability4: 'ability4',
+      ability: 'ability1', ability2: 'ability2', ability3: 'ability3', ability4: 'ability4',
       center: 'camera_center' }).map(([label, action]) => [label, keyLabel(binds[action])]));
     const step = coachStep(this._coach, labels);
     if(step.id==='move' && this.game?.phase!=='found'){step.title='Lead your hero';step.body='Right-click the ground to move. Right-click an enemy to attack-move. Your party has already established the outpost.';}
@@ -2094,12 +2090,12 @@ class App {
     const steps = [
       [1.5, '🕹️ Right-click the ground to move. Right-click an enemy to attack. Hold SHIFT to sprint.'],
       [5, `🏳️ This land is unclaimed! Ride to a flagged site and press ${build} to found your city.`],
-      [14, `💰 Walk to a glowing foundation and HOLD ${build} — your coins build it.`],
+      [14, `💰 Select a glowing foundation and press ${build}. Pay the price, then wait while it rises.`],
       [24, `⚔️ Every gate is a ward: towers to hold it and a camp to muster at it. Press ${push} and those squads push out along the lanes on their own.`],
       [30, '🧱 Crag, water and deep wood are already wall — you only pay for the gaps. Out on the approaches, a fence across a pass costs almost nothing and funnels them into your tower.'],
       [36, this.game?.ironRain ? '🚩 Capture ground, then build a Forward Camp to extract its resources. Defend it to keep the income.' : '🚩 Stand on a lane node with no enemies nearby to take it. Held nodes pay you and let you raise a Forward Camp.'],
       [48, this.game?.ironRain ? '🔥 Destroy bases to stop their reinforcements. The last base deploys its commander when attacked.' : '🔥 Every hive keeps mustering until you raze it. Raze them all, then break the counterattack.'],
-      [62, `🔧 Damage repairs before upgrades — hold ${build} to restore health. Press ${tower} beside a tower to change what it shoots.`],
+      [62, `🔧 Select a damaged building and choose Repair. Press ${tower} beside a tower to change what it shoots.`],
     ];
     this._tut = { steps, i: 0 };
   }
@@ -5445,7 +5441,7 @@ class App {
   async _openSocial() {
     const generation = this._socialGeneration = (this._socialGeneration || 0) + 1;
     clearInterval(this._socialTimer);
-    this.keys?.clear(); this.buttonPay = false;
+    this.keys?.clear();
     for (const id of ['l-friendcode','l-friendadd','m-party']) this.ui.root.querySelector('#'+id).disabled = !this.authStatus?.signedIn;
     if (!this.authStatus?.signedIn) { this.ui.lobbyFriends([]); this.ui.socialParty(null); this.ui.socialStatus('Sign in through Account to add friends and join parties.'); return; }
     const refresh = async () => {
@@ -7358,16 +7354,77 @@ class App {
     return g;
   }
 
+  _ensureScaffold(rec, plot) {
+    const ud = rec.group.userData;
+    if (ud.scaffold) return;
+    const scaffold = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: 0xf0c36a });
+    const reach = Math.max(0.9, (plot.size || 2) * 0.42);
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.4, 0.22), mat);
+      post.position.set(dx * reach, 1.2, dz * reach);
+      scaffold.add(post);
+    }
+    for (const rot of [0, Math.PI / 2]) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(reach * 2.1, 0.16, 0.16), mat);
+      beam.position.set(0, 2.35, 0);
+      beam.rotation.y = rot;
+      scaffold.add(beam);
+    }
+    const [mx, mz] = ud.labelPos || [plot.cx, plot.cz];
+    scaffold.position.set(mx, 0, mz);
+    rec.group.add(scaffold);
+    ud.scaffold = scaffold;
+  }
+
+  _showPlotWork(rec, plot) {
+    const ud = rec.group.userData;
+    const work = plot.work;
+    const rising = work.mode === 'build' || work.mode === 'rebuild';
+    rec.group.children.forEach((ch) => {
+      if (ch === ud.label || ch === ud.ring || ch === ud.prog || ch === ud.scaffold) return;
+      ch.visible = rising && (ch === ud.beacon || ch === ud.ghost);
+    });
+    if (rising) this._ensureScaffold(rec, plot);
+    if (ud.scaffold) ud.scaffold.visible = rising;
+    const frac = clamp(1 - work.left / Math.max(0.001, work.time), 0, 1);
+    const [px, pz] = ud.payPoint || [plot.cx, plot.cz];
+    ud.ring.visible = true;
+    ud.ring.position.set(px, 0.05, pz);
+    ud.ring.material.color.setHex(0xffe9a8);
+    ud.ring.material.opacity = 0.9;
+    ud.prog.visible = true;
+    ud.prog.position.set(px, 0.07, pz);
+    ud.prog.material.color.setHex(work.mode === 'repair' ? 0x75dfff : 0xffd75e);
+    if (Math.abs(frac - (ud.progFrac || 0)) > 0.02) {
+      ud.progFrac = frac;
+      ud.prog.geometry.dispose();
+      ud.prog.geometry = new THREE.RingGeometry(1.05, 1.32, 40, 1, -Math.PI / 2, Math.max(0.01, frac * Math.PI * 2));
+    }
+    const verb = work.mode === 'repair' ? 'Repair' : work.mode === 'rebuild' ? 'Rebuild' : work.mode === 'upgrade' ? 'Upgrade' : 'Building';
+    const sub = `${Math.max(0, Math.ceil(work.left))}s`;
+    const key = `${verb}|${sub}`;
+    if (ud.labelKey !== key) {
+      ud.labelKey = key;
+      const [lx, lz] = ud.labelPos;
+      rec.group.remove(ud.label);
+      ud.label = this._makeLabelSprite(work.mode === 'upgrade' ? '⬆️' : '🏗️', `${verb} ${sub}`);
+      ud.label.position.set(lx, 2.5, lz);
+      rec.group.add(ud.label);
+    }
+    ud.label.visible = true;
+    if (ud.pips) ud.pips.sprite.visible = false;
+    if (ud.tag) ud.tag.visible = false;
+  }
+
   _syncPlots(t) {
     const g = this.game;
     const mh = this.myHero();
-    const buildMode = this.controlMode !== 'fight';
     if (this._ghostMat) this._ghostMat.opacity = 0.42 + Math.sin(t * 1.8) * 0.08;
-    // Pips belong to the exact plot that Build would fund. A second nearest-
-    // ring search can disagree with game.buildTargetFor() and highlight one
-    // building while paying another.
-    let pipPlotId = -1;
-    if (buildMode && g.buildTargetFor && mh && !mh.dead) {
+    // The highlighted plot is the one the build card would order. A second
+    // nearest-ring search can disagree with game.buildTargetFor().
+    let pipPlotId = this._buildPlotId ?? -1;
+    if (!(pipPlotId >= 0) && g.buildTargetFor && mh && !mh.dead) {
       const target = g.buildTargetFor(mh);
       if (target) pipPlotId = target.plot.id;
     }
@@ -7399,14 +7456,17 @@ class App {
         : act.mode === 'branch' ? act.nt
         : { def: act.def || { name: act.label }, cost: act.cost, mode: act.mode };
       const built = plot.tier > 0 && !plot.ruined;
-      // Fight mode hides the pay rings below. The pad, ghost, and finished
-      // building stay, or a mode switch looks like the plot was destroyed.
-      // Foundation scenery (pad, posts, rubble, ghost) hides once built.
+      // Foundation scenery hides once the structure is standing.
       rec.group.children.forEach((ch) => {
-        if (ch !== ud.label && ch !== ud.ring && ch !== ud.prog && (!ud.pips || ch !== ud.pips.sprite)) ch.visible = !built;
+        if (ch !== ud.label && ch !== ud.ring && ch !== ud.prog && ch !== ud.scaffold && (!ud.pips || ch !== ud.pips.sprite)) ch.visible = !built;
       });
+      if (plot.work) {
+        this._showPlotWork(rec, plot);
+        continue;
+      }
+      if (ud.scaffold) ud.scaffold.visible = false;
 
-      if (!nt || !buildMode) { // fully built/maxed, or Fight mode hides build affordances.
+      if (!nt) { // fully built or maxed.
         ud.label.visible = false;
         if (ud.tag) ud.tag.visible = false;
         ud.ring.visible = false;
@@ -7465,37 +7525,12 @@ class App {
       }
       if (ud.label.visible) ud.label.position.y = (built ? 3.1 : 2.1) + Math.sin(t * 2 + plot.id) * 0.12;
 
-      // Coin pips: cost as slots, filling as gold streams in — shown only
-      // when you ride close (a city of floating rings is noise, not info).
-      if (ud.pips) {
-        ud.pips.sprite.visible = plot.id === pipPlotId && !nt.branch && nt.mode !== 'repair';
-        if (ud.pips.sprite.visible) {
-          const total = Math.max(1, Math.min(12, Math.ceil(nt.cost)));
-          const hp = nt.mode === 'repair' ? g.plotHpState(plot) : null;
-          const progress = hp ? hp.hp / hp.maxHp : plot.paid / nt.cost;
-          const filled = Math.min(total, Math.floor(progress * total + 1e-6));
-          this._drawPips(ud.pips, total, filled);
-          ud.pips.sprite.position.y = (built ? 4.1 : 3.0) + Math.sin(t * 2 + plot.id) * 0.12;
-        }
-      }
-
-      // Ring: pulse when affordable, glow bright while paying.
-      ud.ring.visible = true;
-      const affordable = !nt.branch && g.gold + plot.paid >= 1;
-      const paying = (plot.payFx || 0) > 0;
-      if (paying) plot.payFx -= 1 / 60;
-      ud.ring.material.color.setHex(nt.branch ? 0xb98fdc : nt.mode === 'repair' ? 0x75dfff : paying ? 0xfff2c8 : 0xffd75e);
-      ud.ring.material.opacity = paying ? 0.9 : affordable ? 0.35 + Math.sin(t * 3 + plot.id) * 0.15 : 0.12;
-
-      // Progress arc.
-      const health = nt.mode === 'repair' ? g.plotHpState(plot) : null;
-      const frac = nt.branch ? 0 : clamp(health ? health.hp / health.maxHp : plot.paid / nt.cost, 0, 1);
-      ud.prog.material.color.setHex(nt.mode === 'repair' ? 0x75dfff : 0xffd75e);
-      ud.prog.visible = frac > 0.002;
-      if (Math.abs(frac - ud.progFrac) > 0.02 || (frac === 1) !== (ud.progFrac === 1)) {
-        ud.progFrac = frac;
-        ud.prog.geometry.dispose();
-        ud.prog.geometry = new THREE.RingGeometry(1.05, 1.32, 40, 1, -Math.PI / 2, Math.max(0.01, frac * Math.PI * 2));
+      if (ud.pips) ud.pips.sprite.visible = false;
+      ud.ring.visible = !!active;
+      ud.prog.visible = false;
+      if (active) {
+        ud.ring.material.color.setHex(nt.branch ? 0xb98fdc : nt.mode === 'repair' ? 0x75dfff : 0xffd75e);
+        ud.ring.material.opacity = 0.55 + Math.sin(t * 3 + plot.id) * 0.15;
       }
 
       // (Coin flight itself rides the 'paycoin' event — see _spawnPayCoins.)
@@ -8336,12 +8371,6 @@ class App {
       switch (act) {
         case 'dodge': {
           e.preventDefault();
-          // The mode owns Space. Held-input turns it into payment in Build
-          // mode; only Fight mode may dispatch a dodge command.
-          if (this.controlMode !== 'fight') {
-            if (this.game.phase === 'found') this._tryFound();
-            break;
-          }
           if (this.game.phase === 'found') break;
           const dir = this.lastDir || { x: 0, z: 0 };
           this.issue({ t: 'dodge', p: this.myPlayer, x: dir.x, z: dir.z });
@@ -8373,12 +8402,18 @@ class App {
           e.preventDefault();
           this._lookAtKeep();
           break;
-        case 'build_mode':
-          e.preventDefault();
-          this.toggleControlMode();
-          break;
         case 'build':
+          e.preventDefault();
           if (this.game.phase === 'found') this._tryFound();
+          else this._onBuildKey(false);
+          break;
+        case 'build_alt':
+          e.preventDefault();
+          this._onBuildKey(true);
+          break;
+        case 'cancel_build':
+          e.preventDefault();
+          this._cancelBuildSelection();
           break;
         case 'stance_defend': e.preventDefault(); this._orderStance('defend'); break;
         case 'stance_follow': e.preventDefault(); this._orderStance('guard'); break;
@@ -8515,8 +8550,16 @@ class App {
         // Do not select an enemy through an occluding terrain ridge.
         const direction=best.world.clone().sub(this.camera.position),distance=direction.length();
         const ray=new THREE.Raycaster(this.camera.position,direction.normalize(),0,distance-.2);
-        if(!best.enemy||!ray.intersectObject(this.terrain,true).length)this.ui.inspectUnit(this.game,best.unit,best.enemy);
-      } else {this.ui._battlePanel=null;}
+        if(!best.enemy||!ray.intersectObject(this.terrain,true).length){
+          this._buildPlotId=null;this._buildCardOpen=false;
+          this.ui.inspectUnit(this.game,best.unit,best.enemy);
+        }
+      } else {
+        const plot=this._plotUnderPointer(e);
+        this.ui._battlePanel=null;
+        if(plot){this._buildPlotId=plot.id;this._buildCardOpen=true;}
+        else {this._buildPlotId=null;this._buildCardOpen=false;}
+      }
     });
   }
 
@@ -8582,12 +8625,7 @@ class App {
     if (!point) return;
     const q = quantizeOrder(point.x, point.z);
     const cmd = { t: 'horder', p: this.myPlayer, x: q.x, z: q.z, k: order.k };
-    if (order.k === 'attack') {
-      // An explicit attack order is an unambiguous combat intent. Do not leave
-      // the player paying for a plot with their abilities silently disabled.
-      if (this.controlMode !== 'fight') this.toggleControlMode();
-      if (picked.enemy) cmd.id = picked.unit.id;
-    }
+      if (order.k === 'attack' && picked.enemy) cmd.id = picked.unit.id;
     this.issue(cmd);
     this._showOrderMarker(q.x, q.z, order.k);
   }
@@ -8648,14 +8686,6 @@ class App {
   // aligned with the minimap: north is always north.
   _releaseBattleInput() {
     this.keys.clear();
-    this._payAck = false;
-    if (!this.buttonPay && !this.lastPay) return;
-    this.buttonPay = false;
-    this._payPressUsed = false;
-    if (this.lastPay && this.game && !this.game.over) {
-      this.lastPay = false;
-      this.issue({ t: 'pay', p: this.myPlayer, on: false });
-    } else this.lastPay = false;
   }
 
   _orderStance(stance) {
@@ -8683,18 +8713,6 @@ class App {
 
   _updateHeroInput() {
     if (!this.game || this.game.over || this.mpRole === 'spectator') return;
-    const heldHero = this.myHero();
-    // The simulation ends a completed hold itself. A latched on-screen button
-    // must not immediately start the next tier. In co-op the pay command is
-    // still in the outbox when payHold is false, so wait until the sim has
-    // acknowledged the start before treating a clear hold as completion.
-    const settled = settleBuildToggle({
-      buttonPay: this.buttonPay, lastPay: this.lastPay,
-      payHold: !!heldHero?.payHold, acked: !!this._payAck,
-    });
-    this.buttonPay = settled.buttonPay;
-    this.lastPay = settled.lastPay;
-    this._payAck = settled.acked;
     let dx = 0, dz = 0;
     const binds = this.binds();
     const active = document.activeElement;
@@ -8710,38 +8728,140 @@ class App {
       this.lastDir = { x: dx, z: dz, s };
       this.issue({ t: 'hdir', p: this.myPlayer, x: dx, z: dz, s });
     }
-    // Build mode owns construction input. Space is the mode-primary action;
-    // the configured Build key remains an accessible secondary binding.
-    const h = this.myHero();
-    const canPay = this.game && this.game.phase === 'live' && h && !h.dead && !!this.game.buildTargetFor(h);
-    if (this.buttonPay && !canPay) this.buttonPay = false;
-    const bindsNow = this.binds();
-    const buildHeld = isHeld(bindsNow, this.keys, 'build') || isHeld(bindsNow, this.keys, 'dodge');
-    const physicalPayHeld = buildHeld || !!this.buttonPay;
-    // Eligibility can disappear after repair (a specialisation is due), then
-    // return while the same key/button remains down. Only a physical release
-    // rearms that press; lastPay alone tracks eligibility, not release.
-    // A finished plot clears the sim hold. If another foundation is already
-    // in reach, that same press may fund it. Leaving range and coming back
-    // is not a new press.
-    const payTarget = canPay ? this.game.buildTargetFor(h)?.plot?.id ?? null : null;
-    if (physicalPayHeld && this._payPressUsed && payTarget != null && this._payTargetId != null && payTarget !== this._payTargetId) {
-      this._payPressUsed = false;
-      this.lastPay = false;
+  }
+
+  _plotForBuildKey() {
+    const selected = this._buildPlotId != null
+      ? this.game.plots.find((plot) => plot.id === this._buildPlotId)
+      : null;
+    if (selected && this.game.firstSiegePlotVisible(selected) && !this.game.plotLocked(selected)) return selected;
+    const hero = this.myHero();
+    if (!hero || hero.dead) return null;
+    let best = null;
+    let bestDist = PAY_RADIUS * PAY_RADIUS;
+    for (const plot of this.game.plots) {
+      if (!this.game.heroInRange(hero, plot)) continue;
+      if (!plot.work && !this.game.plotOffers(plot).length) continue;
+      const [px, pz] = this.game.payPoint(plot, hero);
+      const dist = (hero.x - px) ** 2 + (hero.z - pz) ** 2;
+      if (dist <= bestDist) { bestDist = dist; best = plot; }
     }
-    this._payTargetId = payTarget;
-    if (!physicalPayHeld) this._payPressUsed = false;
-    const pay = this.controlMode === 'build' && canPay && physicalPayHeld
-      && (!this._payPressUsed || this.lastPay);
-    if (pay !== this.lastPay) {
-      this.lastPay = pay;
-      if (pay) this._payPressUsed = true;
-      else this._payAck = false;
-      this.issue({ t: 'pay', p: this.myPlayer, on: pay });
-      // Solo applies the command before this returns. Co-op only acks once
-      // the lockstep window sets payHold.
-      if (pay && !this.netMode) this._payAck = !!this.myHero()?.payHold;
+    return best;
+  }
+
+  _onBuildKey(alt) {
+    if (!this.game || this.game.phase !== 'live' || this.replay) return;
+    const plot = this._plotForBuildKey();
+    if (!plot) {
+      this.ui.showBanner('Select a plot, or stand beside one.', 'info', 1200);
+      return;
     }
+    const already = this._buildCardOpen && this._buildPlotId === plot.id;
+    this._buildPlotId = plot.id;
+    this._buildCardOpen = true;
+    if (!already) return;
+    const hero = this.myHero();
+    if (!hero || !this.game.heroInRange(hero, plot)) {
+      this.ui.showBanner('Move closer to start construction.', 'info', 1400);
+      return;
+    }
+    if (plot.work) return;
+    const offers = this.game.plotOffers(plot);
+    const offer = alt ? offers[1] : offers[0];
+    if (!offer || (alt && offers.length < 2)) return;
+    this._orderPlot(plot.id, offer.branch || offer.key);
+  }
+
+  _orderPlot(id, choice) {
+    const plot = this.game?.plots.find((item) => item.id === id);
+    const hero = this.myHero();
+    if (!plot || !hero || !this.game.heroInRange(hero, plot)) {
+      this.ui.showBanner('Move closer to start construction.', 'info', 1400);
+      return;
+    }
+    this.issue({ t: 'raise', p: this.myPlayer, id, ...(choice ? { b: choice } : {}) });
+  }
+
+  _paintBuildCard(hero) {
+    if (this.replay || !this.game || this.game.over || this.game.phase !== 'live' || !this._buildCardOpen || this._buildPlotId == null) {
+      this.ui.showBuildCard(null);
+      this._paintBuildNudge(hero);
+      return;
+    }
+    const plot = this.game.plots.find((item) => item.id === this._buildPlotId);
+    if (!plot || this.game.plotLocked(plot) || !this.game.firstSiegePlotVisible(plot)) {
+      this._buildPlotId = null;
+      this._buildCardOpen = false;
+      this.ui.showBuildCard(null);
+      return;
+    }
+    const near = !!(hero && !hero.dead && this.game.heroInRange(hero, plot));
+    const binds = this.binds();
+    this.ui.showBuildHint(null);
+    this.ui.showBuildCard({
+      plotId: plot.id,
+      title: PLOT_KINDS[plot.kind].name,
+      icon: PLOT_KINDS[plot.kind].icon,
+      near,
+      gold: this.game.gold,
+      work: plot.work,
+      canCancel: this.game.canCancelWork(plot, this.myPlayer),
+      offers: plot.work ? [] : this.game.plotOffers(plot),
+      keys: {
+        confirm: keyLabel(binds.build),
+        alt: keyLabel(binds.build_alt),
+        cancel: keyLabel(binds.cancel_build),
+      },
+    });
+  }
+
+  _paintBuildNudge(hero) {
+    if (!hero || hero.dead || this.replay || this.game?.phase !== 'live' || this._buildCardOpen) {
+      this.ui.showBuildHint(null);
+      return;
+    }
+    const target = this.game.buildTargetFor?.(hero);
+    if (!target) { this.ui.showBuildHint(null); return; }
+    const { plot, act, nt } = target;
+    const name = act.mode === 'repair' ? PLOT_KINDS[plot.kind].name : (act.def || nt.def)?.name;
+    const verb = act.mode === 'repair' ? 'Repair' : act.mode === 'rebuild' ? 'Rebuild' : plot.tier > 0 ? 'Upgrade' : 'Build';
+    this.ui.showBuildHint(`<div>Press <kbd>${keyLabel(this.binds().build)}</kbd> to ${verb.toLowerCase()} <b>${name}</b> · ${Math.ceil(act.cost)} gold</div>`);
+  }
+
+  _cancelBuildSelection() {
+    const plot = this._buildPlotId != null
+      ? this.game?.plots.find((item) => item.id === this._buildPlotId)
+      : null;
+    if (plot?.work) this.issue({ t: 'unraise', p: this.myPlayer, id: plot.id });
+    else { this._buildCardOpen = false; this._buildPlotId = null; }
+  }
+
+  _plotUnderPointer(e) {
+    if (!this.game || !this.terrain || !this.camera) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    const pointer = new THREE.Vector2((e.clientX - rect.left) / rect.width * 2 - 1, 1 - (e.clientY - rect.top) / rect.height * 2);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(pointer, this.camera);
+    const hit = ray.intersectObject(this.terrain, true)[0];
+    if (!hit) return null;
+    const x = hit.point.x;
+    const z = hit.point.z;
+    let best = null;
+    let bestDist = Infinity;
+    for (const plot of this.game.plots) {
+      if (!this.game.firstSiegePlotVisible(plot) || this.game.plotLocked(plot)) continue;
+      let dist = Infinity;
+      if (plot.kind === 'wall') {
+        const anchor = plot.anchor || plot.gate || [plot.cx, plot.cz];
+        dist = Math.hypot(x - (anchor[0] + 0.5), z - (anchor[1] + 0.5));
+        const onTile = plot.tiles?.some(([tx, tz]) => Math.abs(x - tx - 0.5) < 0.75 && Math.abs(z - tz - 0.5) < 0.75);
+        if (!onTile && dist > 1.6) continue;
+      } else if (x < plot.x - 0.6 || x > plot.x + plot.size + 0.6 || z < plot.z - 0.6 || z > plot.z + plot.size + 0.6) {
+        continue;
+      } else dist = Math.hypot(x - plot.cx, z - plot.cz);
+      if (dist < bestDist) { bestDist = dist; best = plot; }
+    }
+    return best;
   }
 
   myHero() { return this.game ? this.game.heroes[this.myPlayer] : null; }
@@ -8802,19 +8922,6 @@ class App {
         this.blockFx.splice(i, 1);
       }
     }
-  }
-
-  toggleControlMode() {
-    this.pendingAbility = null;
-    this.controlMode = this.controlMode === 'build' ? 'fight' : 'build';
-    this._noteCoach({ type: 'mode' });
-    this.buttonPay = false;
-    if (this.lastPay && this.controlMode === 'fight') {
-      this.lastPay = false;
-      this.issue({ t: 'pay', p: this.myPlayer, on: false });
-    }
-    if (this.ui.setControlMode) this.ui.setControlMode(this.controlMode);
-    this.audio.click();
   }
 
   tryCast(slot = 0) {
@@ -9934,52 +10041,10 @@ class App {
         }
       }
 
-      // Branch choice UI when standing at a branch-ready plot.
       const mh = this.myHero();
-      const buildMode = this.controlMode !== 'fight';
-      let branchPlot = null;
-      if (!this.replay && buildMode && mh && !mh.dead && !mh.payHold) {
-        const funding = this.game.buildTargetFor(mh);
-        if (!funding) {
-        for (const plot of this.game.plots) {
-          const nt = this.game.nextTier(plot);
-          if (!nt || !nt.branch || this.game.plotAction(plot)?.mode !== 'branch') continue;
-          const [px, pz] = this.game.payPoint(plot, mh);
-          if ((mh.x - px) ** 2 + (mh.z - pz) ** 2 < (PAY_RADIUS + 1.5) ** 2) { branchPlot = { plot, options: nt.options }; break; }
-        }
-        }
-      }
-      this.ui.showBranch(branchPlot);
-
-      // Build prompt while parked on something fundable.
-      let hint = null;
-      if (mh && !mh.dead && this.game.phase === 'live' && !branchPlot) {
-        const target = this.game.buildTargetFor(mh);
-        if (target) {
-          const { plot, act, nt } = target;
-          const actualBuilding = plot.tier > 0 || act.mode === 'repair' || act.mode === 'rebuild';
-          if (buildMode || actualBuilding) {
-            const paid = act.mode === 'repair' ? 0 : plot.paid;
-            const cost = Math.max(1, Math.ceil(act.cost - paid));
-            const verb = act.mode === 'repair' ? 'repair' : act.mode === 'rebuild' ? 'rebuild' : plot.tier > 0 ? 'upgrade to' : 'build';
-            const name = act.mode === 'repair' ? PLOT_KINDS[plot.kind].name : (act.def || nt.def).name;
-            const health = this.game.plotHpState(plot);
-            const hpLabel = `${Math.ceil(health.hp)} / ${Math.ceil(health.maxHp)} HP`;
-            const role = act.mode === 'repair' ? 'Restores health; keeps the current tier.' : this._plotRole(plot, nt);
-            const buildKey = keyLabel(this.binds().dodge);
-            const buildAltKey = keyLabel(this.binds().build);
-            const overlayKey = keyLabel(this.binds().build_mode);
-            hint = mh.payHold
-              ? `<div><b>${act.mode === 'repair' ? '🔧 Repairing' : act.mode === 'rebuild' ? '🏗️ Rebuilding' : plot.tier > 0 ? '⬆️ Upgrading' : '🏗️ Building'} ${name}</b> · ${act.mode === 'repair' ? hpLabel + ' · ' : ''}${cost}🪙 remaining</div><div class="buildrole">${this.game.gold < 1 ? 'No gold — work paused.' : 'Release to stop.'}</div>`
-              : buildMode
-                ? `<div>Hold <kbd>${buildKey}</kbd> or <kbd>${buildAltKey}</kbd> — ${verb} <b>${name}</b> (${cost}🪙)${act.mode === 'repair' ? ' · ' + hpLabel : ''}</div><div class="buildrole">${role} · ${overlayKey} switches to Fight mode.</div>`
-                : `<div><kbd>${overlayKey}</kbd> Build mode — ${verb} <b>${name}</b> (${cost}🪙)${act.mode === 'repair' ? ' · ' + hpLabel : ''}</div><div class="buildrole">${role}</div>`;
-          }
-        }
-      }
-      this.ui.showBuildHint(this.replay ? null : hint);
-
-      this.ui.update(this.game, this.myPlayer, { controlMode: this.controlMode, paying: !!this.buttonPay || !!mh?.payHold });
+      this.ui.showBranch(null);
+      this._paintBuildCard(mh);
+      this.ui.update(this.game, this.myPlayer, {});
       if (this.game.over) this.ui.suppressPauseVeil();
       this._updateWaveApproach();
       this.ui.updateBoss(this.game);
