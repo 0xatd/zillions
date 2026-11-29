@@ -110,6 +110,7 @@ export function abilityBar(hero, labels = ['Q', 'W', 'E', 'R']) {
 }
 
 export const COACH_STEPS = Object.freeze([
+  { id: 'ride', title: 'Ride to a gold flag', body: 'Right-click the ground to move. A gold flag marks each place a city can stand — the rings blink on your minimap. Ride to the nearest flag and press {build} beside it. The Keep rises there.' },
   { id: 'move', title: 'Lead the landing', body: 'Right-click the ground to move. Right-click an enemy to attack-move. A marker shows the order. Ride toward a gold flag.' },
   { id: 'found', title: 'Establish your outpost', body: 'Stand by a gold flag and press {build}. The Keep rises here.' },
   { id: 'build', title: 'Prepare your first defense', body: 'Select a Tower or Militia Camp foundation and press {build}. Pay the price, then keep fighting while it rises. A Cottage or Field is the economy opening.' },
@@ -119,9 +120,25 @@ export const COACH_STEPS = Object.freeze([
   { id: 'push', title: 'Take the initiative', body: 'First siege broken. Choose Push lanes below or press {push}. Escort your squads to a node to claim income and new defenses.' },
 ]);
 
-export function freshCoach() {
-  return { index: 0, moved: false, founded: false, built: false, attacked: false,
-    defended: false, won: false, pushed: false };
+// The first siege (campaign level 1) is a scripted state machine, so only it
+// carries the "break the siege" and "take the initiative" lessons: every other
+// colony match opens with the same founding lessons and the coach steps aside
+// after the first real hit. Labyrinth trials have no colony and no flags, and
+// the Daily Siege is a clean leaderboard run — neither gets the coach.
+export const COACH_SIEGE_PLAN = Object.freeze({ kicker: 'FIRST SIEGE', steps: COACH_STEPS });
+export const COACH_COLONY_PLAN = Object.freeze({
+  kicker: 'FIRST LESSONS',
+  steps: Object.freeze(COACH_STEPS.filter((step) => !['victory', 'push'].includes(step.id))),
+});
+
+export function coachPlan(game) {
+  if (!game || game.mode === 'labyrinth' || game.mode === 'daily') return null;
+  return game.firstSiege ? COACH_SIEGE_PLAN : COACH_COLONY_PLAN;
+}
+
+export function freshCoach(plan = COACH_SIEGE_PLAN) {
+  return { kicker: plan.kicker, steps: plan.steps, index: 0, moved: false, founded: false, built: false,
+    attacked: false, defended: false, won: false, pushed: false };
 }
 
 export function coachAdvance(coach, event) {
@@ -135,9 +152,10 @@ export function coachAdvance(coach, event) {
     won: coach.won || event.type === 'firstsiege',
     pushed: coach.pushed || (coach.won && event.type === 'stance' && event.stance === 'attack'),
   };
-  const satisfied = { move: next.moved, found: next.founded, build: next.built,
+  const satisfied = { ride: next.founded, move: next.moved, found: next.founded, build: next.built,
     stances: next.defended, attack: next.attacked, victory: next.won, push: next.pushed };
-  while (next.index < COACH_STEPS.length && satisfied[COACH_STEPS[next.index].id]) next.index++;
+  const steps = next.steps || COACH_STEPS;
+  while (next.index < steps.length && satisfied[steps[next.index].id]) next.index++;
   return next;
 }
 
@@ -146,13 +164,41 @@ export function coachApply(coach, events) {
 }
 
 export function coachComplete(coach) {
-  return !coach || coach.index >= COACH_STEPS.length;
+  return !coach || coach.index >= (coach.steps || COACH_STEPS).length;
 }
 
 export function coachStep(coach, labels = {}) {
-  const step = COACH_STEPS[coach?.index];
+  const step = (coach?.steps || COACH_STEPS)[coach?.index];
   if (!step) return null;
   return { ...step, body: step.body.replace(/\{(\w+)\}/g, (_, key) => labels[key] || key) };
+}
+
+// The battlefield is north-up: the camera and the minimap both put -Z at the
+// top, so a bearing reads straight off the world axes.
+export function compassLabel(dx, dz) {
+  const sectors = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+  const deg = (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360;
+  return sectors[Math.round(deg / 45) % 8];
+}
+
+// The flag lesson points at the closest un-founded site so the rider can match
+// the coach to a world label and a blinking minimap ring. The key changes only
+// when the pointer text would, so the card repaints on a new nearest flag,
+// bearing or 10 m of distance — never every frame.
+export function ridePointer(sites = [], x, z) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+  let near = null;
+  sites.forEach((site, index) => {
+    const dist = Math.hypot(x - site.x, z - site.z);
+    if (!near || dist < near.dist) near = { index, site, dist };
+  });
+  if (!near) return null;
+  const dist = Math.max(10, Math.round(near.dist / 10) * 10);
+  const bearing = compassLabel(near.site.x - x, near.site.z - z);
+  return {
+    key: `${near.index}:${dist}:${bearing}`,
+    text: `Nearest flag: ${near.site.name || `Site ${near.index + 1}`} — about ${dist} m ${bearing}.`,
+  };
 }
 
 // Pause follows the bound action. The mode action (build / dodge) can resume

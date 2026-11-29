@@ -49,10 +49,10 @@ test('the leader grid preserves chapter recruitment and uses actual cast binding
 });
 
 test('the opening lesson rewards a real defense, never cycling unsafe orders', () => {
-  let coach = coachApply(freshCoach(), [{ type: 'founded' }, { type: 'attack' }]);
-  assert.equal(coach.index, 0);
-  coach = coachAdvance(coach, { type: 'move' });
-  assert.equal(coachStep(coach).id, 'build');
+  let coach = coachApply(freshCoach(), [{ type: 'attack' }, { type: 'move' }]);
+  assert.equal(coachStep(coach).id, 'ride', 'riding and swinging without founding keeps the flag lesson');
+  coach = coachAdvance(coach, { type: 'founded' });
+  assert.equal(coachStep(coach).id, 'build', 'founding a site advances past the landing lessons');
   coach = coachAdvance(coach, { type: 'built' });
   assert.equal(coachStep(coach).id, 'stances');
   coach = coachApply(coach, [{ type: 'stance', stance: 'guard' }, { type: 'stance', stance: 'attack' }]);
