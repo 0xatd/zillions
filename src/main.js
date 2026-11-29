@@ -81,6 +81,7 @@ import {
 } from './share-replay.js';
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey } from './keybinds.js';
+import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta } from './pointer-lock.js';
 import { pointerOrder, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop, settleBuildToggle } from './combat-input.js';
 import {
   MMO_CLASSES, makeMmoCharacter, normalizeMmoCharacters, selectedMmoCharacter,
@@ -2275,6 +2276,7 @@ class App {
     this.game = null;
     this.map = null;
     this.netMode = false;
+    this.pointerLock?.release();
     this.mpRole = null;
     this.ui.hideMatchChrome();
     this.ui.nav.leaveMatch('home');
@@ -8170,6 +8172,7 @@ class App {
   _setupInput() {
     const cv = this.canvas;
     window.addEventListener('keydown', (e) => {
+      queueMicrotask(() => this.pointerLock?.sync());
       if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open]')) return;
       const k = bindKey(e);
       if (e.repeat) {
@@ -8285,7 +8288,10 @@ class App {
       }
     });
     window.addEventListener('keyup', (e) => this.keys.delete(bindKey(e)));
-    window.addEventListener('blur', () => this._releaseBattleInput());
+    window.addEventListener('blur', () => {
+      this._releaseBattleInput();
+      this.pointerLock?.release();
+    });
     window.addEventListener('contextmenu', (e) => {
       if (!this.game || this.game.over) return;
       const tag = e.target?.tagName;
@@ -8317,8 +8323,36 @@ class App {
       if (this._replayDrag && e.pointerId === this._replayDrag.id) this._replayDrag = null;
     });
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
-    cv.addEventListener('pointermove', (e) => { this._pointer = { x: e.clientX, y: e.clientY, in: true }; });
-    cv.addEventListener('pointerleave', () => { if (this._pointer) this._pointer.in = false; });
+    cv.addEventListener('pointermove', (e) => {
+      if (this.pointerLock?.isLocked()) return;
+      this._pointer = { x: e.clientX, y: e.clientY, in: true };
+    });
+    cv.addEventListener('pointerleave', () => {
+      if (this.pointerLock?.isLocked()) return;
+      if (this._pointer) this._pointer.in = false;
+    });
+    this.pointerLock = createMatchPointerLock({
+      canvas: cv,
+      document,
+      window,
+      onCursor: (x, y, active) => {
+        if (!active) {
+          if (this._pointer) this._pointer.in = false;
+          return;
+        }
+        this._pointer = { x, y, in: true };
+      },
+      view: () => ({
+        enabled: this.feel().lockMouse !== false,
+        playing: battlefieldAllowsLock(document, {
+          inMatch: !!(this.game && !this._preparingBattlefield),
+          over: !!this.game?.over,
+          paused: !!this.paused,
+          preparing: !!this._preparingBattlefield,
+        }),
+        coarse: !!window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches,
+      }),
+    });
     cv.addEventListener('pointerdown', (e) => {
       if (this.replay && this.replay.follow === false && (e.button === 2 || e.button === 1)) {
         this._replayDrag = { x: e.clientX, y: e.clientY, dx: 0, dy: 0, id: e.pointerId };
@@ -8392,6 +8426,7 @@ class App {
   setFeel(next) {
     this._feel = saveFeel(next);
     this.ui.setFeel(this._feel);
+    this.pointerLock?.sync();
     if (this._coach) this._paintCoach();
     return this._feel;
   }
@@ -8401,6 +8436,7 @@ class App {
     this._feel = loadFeel({ force: true });
     this.ui.setKeybinds(this._binds);
     this.ui.setFeel(this._feel);
+    this.pointerLock?.sync();
     if (this._coach) this._paintCoach();
     return this._binds;
   }
@@ -8672,6 +8708,7 @@ class App {
     if (!this.netMode) this.pause();
     this.ui.setMatchExit(this.netMode ? this.mpRole : null);
     this.ui.showPause(this.netMode, help, this._questStatus());
+    this.pointerLock?.release();
   }
 
   // Live side-quest status for the pause menu (campaign only).
@@ -8688,6 +8725,7 @@ class App {
   closePauseMenu() {
     this.ui.hidePause();
     if (!this.netMode && this.game && !this.game.over) this.setSpeed(this.speed || 1);
+    this.pointerLock?.sync();
   }
 
   // setSpeed(0) toggles pause; 1/2 set speed and unpause.
@@ -8709,6 +8747,7 @@ class App {
     else if (this.netMode) { this.paused = false; }
     else { this.speed = s; this.paused = false; }
     this.ui.setSpeedUI(this.speed, this.paused);
+    this.pointerLock?.sync();
   }
 
   // Settings: apply immediately and persist to localStorage. Volume and mute
@@ -8740,6 +8779,7 @@ class App {
   pause() {
     this.paused = true;
     this.ui.setSpeedUI(this.speed, this.paused);
+    this.pointerLock?.sync();
   }
 
   // ---------------- frame ----------------
@@ -8804,13 +8844,9 @@ class App {
       if (held('left', 'camera_left')) panX -= 1;
       if (held('right', 'camera_right')) panX += 1;
       if (feel.edgePan !== false && this._pointer?.in) {
-        const edge = 36;
-        const w = window.innerWidth, h = window.innerHeight;
-        const x = this._pointer.x, y = this._pointer.y;
-        if (x < edge) panX -= (edge - x) / edge;
-        else if (x > w - edge) panX += (x - (w - edge)) / edge;
-        if (y < edge) panZ -= (edge - y) / edge;
-        else if (y > h - edge) panZ += (y - (h - edge)) / edge;
+        const pan = edgePanDelta(this._pointer.x, this._pointer.y, window.innerWidth, window.innerHeight);
+        panX += pan.panX;
+        panZ += pan.panZ;
       }
     }
     if (panX || panZ) this._cameraPinned = false;
@@ -9558,6 +9594,7 @@ class App {
   }
 
   frame() {
+    this.pointerLock?.sync();
     if (this._preparingBattlefield && !this._warmupFrame) return;
     const dt = Math.min(this.clock.getDelta(), 0.1);
     const hit = tickHitStop(this._hitFeel, dt);

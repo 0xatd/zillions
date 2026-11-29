@@ -20,6 +20,7 @@ export const DEFAULT_FEEL = Object.freeze({
   wasdCamera: false,
   edgePan: true,
   reduceShake: false,
+  lockMouse: true,
   parked: null,
 });
 
@@ -233,6 +234,7 @@ export function normalizeFeel(raw) {
     wasdCamera: !!src.wasdCamera,
     edgePan: src.edgePan !== false,
     reduceShake: !!src.reduceShake,
+    lockMouse: src.lockMouse !== false,
     parked,
   };
 }

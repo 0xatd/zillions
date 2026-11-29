@@ -1275,8 +1275,9 @@ export class UI {
     this._feel = feel;
     const options = `<div class="bindgroup">
       <h3>Camera and comfort</h3>
-      <p class="bindgroupdesc">Right-click moves. Right-click an enemy attack-moves. These options stay on this machine.</p>
+      <p class="bindgroupdesc">Right-click moves. Right-click an enemy attack-moves. These options stay on this machine. Esc releases a locked mouse; the next click in the match locks it again.</p>
       <label class="setrow"><span>Edge pan</span><input type="checkbox" id="set-edge-pan" ${feel.edgePan !== false ? 'checked' : ''}></label>
+      <label class="setrow"><span>Lock mouse to game during matches</span><input type="checkbox" id="set-lock-mouse" ${feel.lockMouse !== false ? 'checked' : ''}></label>
       <label class="setrow"><span>WASD camera</span><input type="checkbox" id="set-wasd-camera" ${feel.wasdCamera ? 'checked' : ''}></label>
       <label class="setrow"><span>Reduce screen shake</span><input type="checkbox" id="set-reduce-shake" ${feel.reduceShake ? 'checked' : ''}></label>
       <p class="bindgroupdesc">WASD camera pan moves Ability II and attack-move off W and A. Arrow keys keep panning either way. Space centers on your hero.</p>
@@ -1287,9 +1288,11 @@ export class UI {
       button.onclick = () => this._listenForBind(button.dataset.action);
     }
     const edge = box.querySelector('#set-edge-pan');
+    const lockMouse = box.querySelector('#set-lock-mouse');
     const wasd = box.querySelector('#set-wasd-camera');
     const shake = box.querySelector('#set-reduce-shake');
     if (edge) edge.onchange = () => this.cb.onFeelChange?.({ ...feel, edgePan: edge.checked });
+    if (lockMouse) lockMouse.onchange = () => this.cb.onFeelChange?.({ ...feel, lockMouse: lockMouse.checked });
     if (shake) shake.onchange = () => this.cb.onFeelChange?.({ ...feel, reduceShake: shake.checked });
     if (wasd) wasd.onchange = () => {
       const next = setWasdCamera(this._binds || loadBinds(), feel, wasd.checked);
