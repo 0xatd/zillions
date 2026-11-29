@@ -9,3 +9,5 @@ A clean browser profile opened Play, expanded the hero picker, chose Alexander, 
 - Canceling a pending 54-gold upgrade returned exactly the price: 450 → 396 → 450. Replaying cancellation left gold at 450 and branch unset.
 - Both branch options and the header were reachable at 1366×768, 390×844, and 844×390. No browser exceptions.
 - Run: `CHROME_PATH=/usr/bin/google-chrome node scripts/construction-browser-check.mjs --menu`. See the screenshots and browser-result.json in this directory.
+
+A separate connected two-browser run used `node scripts/coop-e2e.mjs --custom-roster --construction --startup-only --transport-only`. Host Axe and guest Sven loaded on both peers with no persistent character creation. The refreshed host invite still worked, the guest readied, and both started. Both saw the guest's 8-gold farm order, its cancellation/refund, and the tier-1 building on a second order. This is local relay coverage, with WebRTC blocked and GPU draws disabled for transport isolation; it is not public-room discovery or a production test.
