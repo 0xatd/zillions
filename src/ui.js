@@ -3,6 +3,7 @@ import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud
 import { battlefieldAwareness } from './battlefield-awareness.js';
 import { LEADER_ARCHETYPES } from './leader-archetypes.js';
 import { heroCopy, bearing } from './campaign-presentation.js';
+import { tilesLabel } from './hero-indicator.js';
 import { publicRoomSetup } from './lobby-reliability.js';
 import { spellManaCost } from './hero-spells.js';
 import { heroAbilities, abilityCooldown } from './hero-abilities.js';
@@ -497,6 +498,7 @@ export class UI {
     q('#b-quality').onclick = () => this.cb.onQuality && this.cb.onQuality();
     q('#b-menu').onclick = () => this.cb.onPause();
     q('#locate-keep').onclick = () => this.cb.onLocateKeep?.();
+    q('#hero-indicator').onclick = () => this.cb.onCenterHero?.();
     this.pings = [];
 
     this.tooltip = q('#tooltip');
@@ -2361,7 +2363,7 @@ export class UI {
     this.hideMissionIntro();
     this.setDeploymentLoading(false);
     this._hideTip();
-    for (const id of ['topbar', 'actionbar', 'minimap-wrap', 'bossbar', 'combat-alert', 'wave-approach', 'builder-controls', 'battle-details', 'gamechat', 'combat-locations']) {
+    for (const id of ['topbar', 'actionbar', 'minimap-wrap', 'bossbar', 'combat-alert', 'wave-approach', 'hero-indicator', 'builder-controls', 'battle-details', 'gamechat', 'combat-locations']) {
       this.root.querySelector('#' + id)?.classList.add('hidden');
     }
     this.pauseOpen = false;
@@ -3383,6 +3385,40 @@ export class UI {
     const label = el.querySelector('small');
     if (arrow) arrow.style.transform = `rotate(${marker.angle}rad)`;
     if (label && label.textContent !== marker.label) label.textContent = marker.label || '';
+  }
+
+  // The off-screen hero chip: one fixed element moved with transform only.
+  // Text, title, and arrow turn change only when the rounded distance does, so
+  // a frame where the camera merely pans writes one transform and nothing that
+  // could lay out the page.
+  setHeroIndicator(marker) {
+    const el = this.root.querySelector('#hero-indicator');
+    if (!el) return;
+    if (!marker) {
+      if (this._heroIndicatorShown) {
+        el.classList.add('hidden');
+        el.setAttribute('aria-hidden', 'true');
+        this._heroIndicatorShown = false;
+      }
+      return;
+    }
+    if (!this._heroIndicatorShown) {
+      el.classList.remove('hidden');
+      el.setAttribute('aria-hidden', 'false');
+      this._heroIndicatorShown = true;
+    }
+    el.style.transform = `translate(${marker.x}px, ${marker.y}px) translate(-50%, -50%)`;
+    if (this._heroIndicatorAngle !== marker.angle) {
+      this._heroIndicatorAngle = marker.angle;
+      el.querySelector('b').style.transform = `rotate(${marker.angle}rad)`;
+    }
+    if (this._heroIndicatorTiles !== marker.tiles) {
+      this._heroIndicatorTiles = marker.tiles;
+      const text = `${tilesLabel(marker.tiles)} away`;
+      el.querySelector('small').textContent = text;
+      el.title = `Your hero is ${text}. Click to center the camera (${this._keyLabel('camera_center')})`;
+      el.setAttribute('aria-label', el.title);
+    }
   }
 
   suppressPauseVeil() {
