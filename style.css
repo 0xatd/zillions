@@ -2339,6 +2339,7 @@ body::after { background: radial-gradient(ellipse at center, transparent 72%, rg
 button.is-pressed:not(:disabled) { transform:translateY(1px); filter:brightness(1.12); }
 button.is-busy { opacity:.72; pointer-events:none; }
 .speed-readout { min-width:72px; text-align:center; font-weight:800; letter-spacing:.08em; color:#f4ead2; }
+.speed-readout:empty { min-width:0; }
 .pause-veil { position:absolute; inset:0; z-index:30; display:flex; align-items:center; justify-content:center; background:rgba(3,8,14,.62); pointer-events:none; text-align:center; }
 #overlay:has(.endpanel) { background: rgba(4, 8, 14, 0.94); }
 .wave-approach { position:fixed; z-index:28; width:0; height:0; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#ffd75e; text-shadow:0 2px 8px #000; pointer-events:none; transform:translate(-50%,-50%); }

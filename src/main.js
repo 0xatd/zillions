@@ -2032,7 +2032,10 @@ class App {
       if (d < bd) { bd = d; best = i; }
     });
     if (best < 0) {
-      this.ui.showBanner('🏳️ Ride to a marked site to found your city there.', '', 2200);
+      const near = this.map.sites.some((s) => (h.x - s.x) ** 2 + (h.z - s.z) ** 2 < 12 * 12);
+      this.ui.showBanner(near
+        ? '🏳️ Step onto the flag and press B to found your city here.'
+        : '🏳️ No colony yet. Ride to a gold flag — the rings blink on the minimap — and press B beside it.', '', 2800);
       this.audio.deny();
       return;
     }
@@ -2093,7 +2096,7 @@ class App {
     const tower = keyLabel(binds.tower_priority);
     const steps = [
       [1.5, '🕹️ Right-click the ground to move. Right-click an enemy to attack. Hold SHIFT to sprint.'],
-      [5, `🏳️ This land is unclaimed! Ride to a flagged site and press ${build} to found your city.`],
+      [5, `🏳️ This land is unclaimed! Ride to a gold flag — the rings blink on your minimap — and press ${build} to found your city.`],
       [14, `💰 Walk to a glowing foundation and HOLD ${build} — your coins build it.`],
       [24, `⚔️ Every gate is a ward: towers to hold it and a camp to muster at it. Press ${push} and those squads push out along the lanes on their own.`],
       [30, '🧱 Crag, water and deep wood are already wall — you only pay for the gaps. Out on the approaches, a fence across a pass costs almost nothing and funnels them into your tower.'],
@@ -2101,7 +2104,15 @@ class App {
       [48, this.game?.ironRain ? '🔥 Destroy bases to stop their reinforcements. The last base deploys its commander when attacked.' : '🔥 Every hive keeps mustering until you raze it. Raze them all, then break the counterattack.'],
       [62, `🔧 Damage repairs before upgrades — hold ${build} to restore health. Press ${tower} beside a tower to change what it shoots.`],
     ];
-    this._tut = { steps, i: 0 };
+    // The labyrinth trials have no colony, no gold and no army: base-building
+    // advice there is noise. Give them their own three opening notes.
+    const center = keyLabel(binds.camera_center);
+    const labSteps = [
+      [1.5, '🕹️ Right-click the ground to move. Right-click an enemy to attack-move. Hold SHIFT to sprint.'],
+      [6, `🌀 No colony and no army in this trial — just you. Your abilities stay on their keys, and ${center} brings the camera back to you.`],
+      [16, '⚔️ Every brood chamber is guarded. Raze each one, take its blessing, and keep moving: the champion waits below.'],
+    ];
+    this._tut = { steps: this.game?.mode === 'labyrinth' ? labSteps : steps, i: 0 };
   }
 
   async _initAuth() {
@@ -8814,6 +8825,12 @@ class App {
       this.issue({ t: 'pay', p: this.myPlayer, on: false });
     }
     if (this.ui.setControlMode) this.ui.setControlMode(this.controlMode);
+    // Build mode has nothing to offer until there is a colony. Say so, and
+    // say where to go, instead of an empty palette under a "Build mode." chip.
+    if (this.controlMode === 'build' && this.game) {
+      if (this.game.mode === 'labyrinth') this.ui.showBanner('This trial has no colony, so there is nothing to build. Alt switches back to Fight mode.', 'info', 2600);
+      else if (this.game.phase === 'found') this.ui.showBanner('Nothing to build until the city is founded. Ride to a gold flag and hold B beside it.', 'info', 2600);
+    }
     this.audio.click();
   }
 
@@ -8950,7 +8967,13 @@ class App {
 
   _lookAtKeep() {
     const keep = this.game?.buildings.find((b) => b.kind === 'hq' && b.alive);
-    if (!keep) return;
+    if (!keep) {
+      // No Keep yet (before founding) or none at all (the labyrinth trials):
+      // the same button and key bring the camera back to the hero instead.
+      this._cameraPinned = true;
+      this._recenter = true;
+      return;
+    }
     this._cameraPinned = false;
     this._keepPeek = { x: keep.cx ?? keep.x, z: keep.cz ?? keep.z, until: performance.now() + 2500 };
   }

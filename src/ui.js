@@ -25,7 +25,11 @@ import { dailyScore, formatDailyStanding, modifierInfo } from './daily.js';
 import { combatAlert, firstWaveApproach, pauseVeilHidden, runReview } from './combat-readability.js';
 import { TERRAIN_SHAPES, TerrainField } from './terrain.js';
 import { CITY_PLANS } from './plots.js';
-import { FOG_DARKNESS, FOG_EDGE_SOFTNESS, fogVisionSources, visibleInFog } from './fog-of-war.js';
+import { FOG_EDGE_SOFTNESS, fogVisionSources, visibleInFog } from './fog-of-war.js';
+
+// The minimap's own unexplored-shroud alpha. The 3D fog (FOG_DARKNESS, 0.84)
+// is near-black; at map size that read as a blank square on the dark biomes.
+const MINIMAP_SHROUD = 0.74;
 import {
   MMO_CLASSES, MMO_RACES, CLASS_ATTRS, CREATOR_PARTS, APPEARANCES, xpToMmoLevel, STASH_SLOTS,
   allocateLatticeNode, deallocateLatticeNode, rewireLattice, normalizeEquipment, characterAttributes,
@@ -2906,7 +2910,8 @@ export class UI {
       }
       q('#r-z').title = nearest ? `Nearest visible enemy: ${bearing(hero, nearest)} · ${Math.round(distance)} tiles` : 'No enemies currently in allied sight. Scout the marked lanes.';
       q('#r-z').setAttribute('aria-label', q('#r-z').title);
-      this._nearestContact = nearest ? bearing(hero, nearest) : '';
+      // "Visible 3 · E" read as code; say what the letter and number are.
+      this._nearestContact = nearest ? `nearest ${bearing(hero, nearest)} ${Math.round(distance)}` : '';
     }
     if (this._nearestContact) q('#r-z').textContent += ` · ${this._nearestContact}`;
     const alert = combatAlert(game, p);
@@ -2930,9 +2935,13 @@ export class UI {
     if (keepLabel) keepLabel.textContent = keepStatus;
     const locate = q('#locate-keep');
     if (locate) {
+      // With a Keep the button peeks at it; without one (before founding, or in
+      // the no-colony labyrinth trials) it is the "back to my hero" button.
       const showKeep = !!(keep && game.phase !== 'found');
-      locate.classList.toggle('hidden', !showKeep);
-      if (showKeep) locate.title = `Jump to the Keep (K) · ${keepStatus}`;
+      const showHero = !keep && !game.over;
+      locate.classList.toggle('hidden', !(showKeep || showHero));
+      if (showKeep) { locate.textContent = 'Keep'; locate.title = `Jump to the Keep (${this._keyLabel('camera_keep')}) · ${keepStatus}`; }
+      else if (showHero) { locate.textContent = 'Hero'; locate.title = `Center the camera on your hero (${this._keyLabel('camera_center')})`; }
     }
 
     // Hero plate.
@@ -3000,7 +3009,7 @@ export class UI {
       if (game.phase === 'found') {
         this._bigMode = 'found';
         const near = game.map.sites.some((s) => (h.x - s.x) ** 2 + (h.z - s.z) ** 2 < 64);
-        this._paintBig(big, 'bigaction bell', `<span class="bicon">🏳️</span><span class="btext">${near ? 'Found the city HERE' : 'Found the city — return to the flag'}<small>${this._keyLabel('build')}</small></span>`, !!h.dead);
+        this._paintBig(big, 'bigaction bell', `<span class="bicon">🏳️</span><span class="btext">${near ? 'Found the city HERE' : 'Ride to a gold flag to found the city'}<small>${this._keyLabel('build')}</small></span>`, !!h.dead);
       } else if (controlMode === 'build' && game.buildTargetFor) {
         const target = game.buildTargetFor(h);
         if (target) {
@@ -3280,7 +3289,9 @@ export class UI {
     this.root.querySelector('#b-pause').setAttribute('aria-label', paused ? 'Resume battle' : 'Pause battle');
     this.root.querySelector('#b-pause').classList.toggle('active', paused);
     const readout = this.root.querySelector('#speed-readout');
-    if (readout) readout.textContent = paused ? 'PAUSED' : `${speed}×`;
+    // The 1× / 2× buttons already show which of them is active; the readout
+    // only needs to speak for states they cannot (paused, replay speeds).
+    if (readout) readout.textContent = paused ? 'PAUSED' : this.root.querySelector(`.speed[data-s="${speed}"]`) ? '' : `${speed}×`;
     const veil = this.root.querySelector('#pause-veil');
     const menusOpen = !this.root.querySelector('#overlay').classList.contains('hidden');
     if (veil) {
@@ -4569,17 +4580,8 @@ export class UI {
         ctx.stroke();
       }
     }
-    // Un-founded: candidate sites blink gold.
-    if (game.phase === 'found') {
-      const ph = (performance.now() / 600) % 1;
-      (game.map.sites || []).forEach((s) => {
-        ctx.strokeStyle = `rgba(255,215,94,${0.9 - ph * 0.6})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(s.x, s.z, 4 + ph * 6, 0, Math.PI * 2);
-        ctx.stroke();
-      });
-    }
+    // Un-founded: candidate sites blink gold. They are drawn again above the
+    // shroud below, so the rings show through unexplored ground too.
 
     // Explored memory: the minimap remembers where allied vision has been.
     // Unexplored ground is near-black; explored-but-not-currently-seen reads
@@ -4618,13 +4620,15 @@ export class UI {
     // colors onto the overlay where explored, so memory reads as terrain.
     ctx.save();
     ctx.globalCompositeOperation = 'source-over';
-    // Unexplored: the full shroud.
-    ctx.fillStyle = `rgba(1, 2, 5, ${FOG_DARKNESS})`;
+    // Unexplored: the shroud. Lighter than the 3D fog so the lifted terrain
+    // still reads as a map under it (the Black Vale and the Howling Depth
+    // opened on a near-black square); explored ground steps up, vision is clear.
+    ctx.fillStyle = `rgba(1, 2, 5, ${MINIMAP_SHROUD})`;
     ctx.fillRect(0, 0, N, N);
     // Explored: lift the shroud to a veil — half light, so remembered ground
     // is legible but obviously not live.
     ctx.globalCompositeOperation = 'destination-out';
-    ctx.globalAlpha = 0.55;
+    ctx.globalAlpha = 0.5;
     ctx.drawImage(this._mmExploredCanvas, 0, 0);
     ctx.globalAlpha = 1;
     // Current vision: fully clear.
@@ -4647,6 +4651,20 @@ export class UI {
       ctx.fill();
     }
     ctx.restore();
+
+    // Un-founded candidate sites blink gold above the shroud: the expedition
+    // scouted the landing ground before it landed, so a founder can always see
+    // which way to ride even before the hero has explored there.
+    if (game.phase === 'found') {
+      const ph = (performance.now() / 600) % 1;
+      (game.map.sites || []).forEach((s) => {
+        ctx.strokeStyle = `rgba(255,215,94,${0.95 - ph * 0.55})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(s.x, s.z, 4 + ph * 6, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+    }
 
     // Above the shroud — the things a commander can never lose track of.
     // Co-op allies share vision, so their heroes are always on the map, each
