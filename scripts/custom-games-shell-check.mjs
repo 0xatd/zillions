@@ -12,7 +12,7 @@ assert.match(shell, /id="a-world"[^>]*disabled[\s\S]*Coming soon/, 'Enter World 
 assert.match(shell, /cu-maps-view[\s\S]*cu-rooms-view/, 'maps and public lobbies are peers');
 assert.match(shell, /Public lobbies/, 'joining a friend stays on the play screen');
 assert.match(shell, /id="cu-join"[^>]*>Play solo</, 'solo play is on the play screen');
-assert.match(shell, /id="cu-create"[^>]*>Host lobby</, 'hosting is on the play screen');
+assert.match(shell, /id="cu-create"[^>]*>Host game</, 'hosting is on the play screen');
 assert.match(shell, /id="cu-join-live"[^>]*>Join</, 'joining a listed game is on the play screen');
 assert.match(shell, /id="cu-settings"/, 'settings opens from the play screen');
 assert.match(ui, /_arcadeMaps\(\)/, 'Play needs a real map catalog');

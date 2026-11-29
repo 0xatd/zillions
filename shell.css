@@ -1407,3 +1407,21 @@ body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
 
 #screen-custom .cu-no-room {visibility:hidden;}
 @media(max-width:760px){#screen-custom .cu-no-room {display:none;}}
+#cu-selected-preview {width:52px;height:52px;vertical-align:middle;margin-right:6px;border-radius:6px;background:radial-gradient(ellipse at center,#203243,#0a121b);}
+#screen-setup.custom-heroes #setup-preview-canvas {display:block;width:112px;height:110px;margin-block:6px;}
+#screen-setup.custom-heroes :is(.setup-leader-label,#setup-leaders) {display:none;}
+#play-heroes .herocard img.hface {display:block;width:42px;height:48px;object-fit:contain;margin:0 auto 4px;background:#101e2c;}
+#cu-pick-hero[open] #cu-selected-preview {width:84px;height:84px;}
+#screen-custom .custom-head {grid-template-columns:auto minmax(0,1fr) auto auto;padding:10px 16px;gap:12px;}
+#cu-social-area {display:flex;align-items:center;gap:8px;}
+#cu-social-area #cu-online:not([hidden]) {display:inline;color:#a3cbb7;letter-spacing:0;font-size:12px;white-space:nowrap;}
+#cu-social-area #cu-online[hidden],#cu-social-area #social-count {display:none;}
+#ui:has(#screen-custom:not(.hidden)) #cu-social-area #social-toggle {position:static;margin:0;font-size:13px;padding:7px 10px;}
+#screen-custom #cu-join,#screen-custom #cu-invite {background:none;border-color:transparent;min-width:0;color:#c1cfdb;box-shadow:none;}
+#screen-custom #cu-join:hover,#screen-custom #cu-invite:hover {text-decoration:underline;}
+@media(max-width:760px){
+ #screen-custom .custom-head {padding:7px 0;gap:5px;}
+ #cu-social-area {flex-direction:column-reverse;gap:0;}
+ #cu-social-area #cu-online:not([hidden]) {font-size:10px;}
+}
+#cu-join-live[hidden] {display:none !important;}

@@ -28,6 +28,7 @@ const profileRender = process.argv.includes('--profile-render');
 const profiledPages = [];
 const observedPages = [];
 const transportOnly = process.argv.includes('--transport-only');
+const customRoster = process.argv.includes('--custom-roster');
 async function configureRender(page) {
   if (!transportOnly && !profileRender) return;
   await page.waitForFunction(() => !!window.__app?.renderer);
@@ -197,6 +198,7 @@ async function context(label) {
       throw new Error('webrtc blocked');
     };
   }, mailbox?.url || '');
+  if(customRoster && mailbox)await ctx.addInitScript(base=>{window.ZILLIONS_ASSET_BASE=base;},origin);
   const page = await ctx.newPage();
   page.setDefaultTimeout(worldArmyFixture ? 80000 : 30000);
   const notes = watch(page, label);
@@ -219,10 +221,14 @@ try {
   const host = await context('host');
   await host.page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
   await configureRender(host.page);
-  if(!await host.page.locator('#a-invite').isVisible()){
+  if(customRoster || !await host.page.locator('#a-invite').isVisible()){
     await host.page.locator('#a-play').click();
     await host.page.locator('.custom-map-row').first().waitFor();
     await host.page.locator('.custom-map-row').first().click();
+    if (customRoster) {
+      await host.page.locator('#cu-pick-hero summary').click();
+      await host.page.locator('#play-heroes [data-key=axe]').click();
+    }
     await host.page.locator('#cu-invite').click();
   } else {
     await host.page.locator('#a-invite').click();
@@ -263,6 +269,12 @@ try {
   }, null, { timeout: worldArmyFixture ? 80000 : 20000 }).catch(async (error) => {
     throw new Error(`${error.message} host=${JSON.stringify(await dump(host.page, host.notes))} guest=${JSON.stringify(await dump(guest.page, guest.notes))}`);
   });
+  if(customRoster){
+    if(await host.page.evaluate(()=>__app.ui.selectedHero)!=='axe')throw Error('Host hero lost on invite refresh');
+    const heroes=guest.page.locator('#herorow .herocard:enabled:visible');
+    if(await heroes.count()!==11)throw Error('Custom guest cannot choose every implemented hero');
+    await guest.page.locator('#herorow [data-key=sven]').click();
+  }
   await guest.page.locator('#share-ready').click();
   console.log('co-op: guest explicitly ready');
   const hostSnap = await probe(host.page);
@@ -360,6 +372,14 @@ try {
   await host.page.locator('#s-start').click();
   await host.page.locator('#screen-setup').waitFor({ state: 'hidden', timeout: 90000 }).catch(async(error)=>{ throw new Error(`${error.message} host=${JSON.stringify(await dump(host.page,host.notes))} guest=${JSON.stringify(await dump(guest.page,guest.notes))}`); });
   await guest.page.locator('#screen-setup').waitFor({ state: 'hidden', timeout: 90000 });
+  if(customRoster){
+    for(const participant of [host,guest]){
+      await participant.page.waitForFunction(()=>__app.game?.heroes?.length===2,null,{timeout:90000});
+      const actual=await participant.page.evaluate(()=>({heroes:__app.game.heroes.map(h=>h.key),persistent:__app.profile.mmoCharacters.length}));
+      if(actual.heroes.join(',')!=='axe,sven'||actual.persistent!==0)throw Error('Custom hero mismatch or unwanted founder: '+JSON.stringify(actual));
+    }
+    console.log('Custom host Axe and guest Sven confirmed in both simulations, no persistent characters created.');
+  }
   let synced = null;
   const deadline = Date.now() + 90000;
   let last = null;

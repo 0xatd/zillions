@@ -785,7 +785,7 @@ class App {
     const titleCharacter = selectedMmoCharacter(this.profile);
     const heroKey = titleCharacter?.proxyHero || Object.keys(HEROES)[0];
     const heroDef = HEROES[heroKey] || HEROES[Object.keys(HEROES)[0]];
-    const titleHero = this._makeUnitMesh({ hero: true, key: heroKey, def: heroDef, auraRadius: 1.3 });
+    const titleHero = new THREE.Group();
     titleHero.scale.setScalar(2.65);
     titleHero.visible = !!titleCharacter;
     group.add(titleHero);
@@ -810,7 +810,21 @@ class App {
     if (!this.titleSpace) return;
     const { atmosphere, limb, constellations, orbitalGlobe, orbitalGlow, signals, ships, streaks, titleHero, heroPedestal, heroLight, system, planets } = this.titleSpace.userData;
     const systemView = this._systemViewActive();
-    const showTitleCharacter = !!selectedMmoCharacter(this.profile) && !systemView;
+    const selected = this.profile?.mmoCharacters?.find(c => c.id === this.profile.mmoCharacterId);
+    const showTitleCharacter = !!selected && !systemView;
+    if (showTitleCharacter) {
+      const key=selected.proxyHero||'scott';
+      const signature=JSON.stringify([selected.id,key,selected.chapterLeader,selected.classKey,selected.raceKey,selected.appearance,selected.customization,selected.equipment,this._appearanceRevision]);
+      if (titleHero.userData.signature!==signature) {
+        const old=titleHero.userData.body;
+        if(old){titleHero.remove(old);this._disposeObject3D(old);}
+        const resolved=this._heroBody({hero:true,key,def:HEROES[key]||HEROES.scott,characterStyle:characterCamp(selected,[]).characterStyle});
+        titleHero.add(resolved.node);titleHero.userData.body=resolved.node;
+        titleHero.userData.heroArt=resolved.kind;titleHero.userData.backFacing=resolved.kind==='marine'&&resolved.node.userData.twoHanded===true;titleHero.userData.signature=signature;
+        heroPedestal.material.color.setHex(HEROES[key]?.color||0x65a9ff);
+        heroLight.color.copy(heroPedestal.material.color);
+      }
+    }
     titleHero.visible = showTitleCharacter;
     heroPedestal.visible = showTitleCharacter;
     heroLight.visible = showTitleCharacter;
@@ -838,7 +852,7 @@ class App {
     const heroPos = cameraLocal(7.8, -4.5, -18);
     titleHero.position.copy(heroPos);
     titleHero.quaternion.copy(this.camera.quaternion);
-    titleHero.rotateY(-0.28);
+    titleHero.rotateY(titleHero.userData.backFacing ? Math.PI-.28 : -.28);
     const body = titleHero.userData.body;
     if (body) {
       body.position.y = Math.sin(t * 1.5) * 0.025;
@@ -943,44 +957,63 @@ class App {
     if (!canvas) return;
     this.characterPreviews ||= new Map();
     let p = this.characterPreviews.get(canvas.id);
-    if (!p || p.canvas !== canvas) {
-      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-      renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
-      const scene = new THREE.Scene();
-      const camera = new THREE.PerspectiveCamera(32, 1, .1, 20);
-      camera.position.set(1.65, 1.3, 3.6);
-      camera.lookAt(0, .8, 0);
-      scene.add(new THREE.HemisphereLight(0xcceaff, 0x10141c, 1.15));
-      const key = new THREE.DirectionalLight(0xffe2b5, 2.0); key.position.set(3, 4, 4); scene.add(key);
-      const rim = new THREE.DirectionalLight(0x8acbe7, 2.1); rim.position.set(-3, 2, -2); scene.add(rim);
-      const contact = new THREE.Mesh(new THREE.CircleGeometry(.28, 32), new THREE.MeshBasicMaterial({color:0x03090e,transparent:true,opacity:.24,depthWrite:false}));
-      contact.rotation.x = -Math.PI / 2; contact.position.y = -.035; contact.scale.y = .65; scene.add(contact);
-      p = { renderer, scene, camera, canvas, model: null };
-      this.characterPreviews.set(canvas.id, p);
+    if (p && p.canvas !== canvas) { this._disposeObject3D(p.model); p = null; }
+    if (!p) {
+      const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32,1,.05,30);
+      scene.add(new THREE.HemisphereLight(0xf1f6ff,0x303443,1.6));
+      const key = new THREE.DirectionalLight(0xffecd1,2.1);key.position.set(3,4,4);scene.add(key);
+      const rim = new THREE.DirectionalLight(0xa4d8ff,1.3);rim.position.set(-3,2,-2);scene.add(rim);
+      p = {canvas,scene,camera,model:null};
+      this.characterPreviews.set(canvas.id,p);
     }
-    p.style = style;
-    if (!marineKitReady() && !p.kitRequested) {
-      p.kitRequested = true;
-      loadMarineKit().then(ready => { if (ready && p.canvas.isConnected) this._setCharacterPreview(p.style); });
-    }
-    if (p.model) { p.scene.remove(p.model); this._disposeObject3D(p.model); }
-    const key = style.proxyHero || 'scott';
-    p.model = buildUnitModel({ hero: true, key, def: HEROES[key] || HEROES.scott, characterStyle: style.chapterLeader ? null : style }).node;
-    p.model.scale.setScalar(1.6);
-    p.model.position.y = -.02;
-    p.scene.add(p.model);
+    // Setters often run for hidden screens during auth hydration. No model
+    // allocation or GPU context until a player actually sees this preview.
+    p.style=style;
+    p.signature=JSON.stringify(style);
   }
 
-  _renderCharacterPreview(t) {
-    for (const [id, p] of this.characterPreviews || []) {
-      if (!p.canvas.isConnected) { p.renderer.dispose(); this.characterPreviews.delete(id); continue; }
-      if (!p.model || p.canvas.offsetParent === null) continue;
-      const w = Math.max(1, p.canvas.clientWidth), h = Math.max(1, p.canvas.clientHeight);
-      if (p.canvas.width !== Math.round(w * p.renderer.getPixelRatio()) || p.canvas.height !== Math.round(h * p.renderer.getPixelRatio())) {
-        p.renderer.setSize(w, h, false); p.camera.aspect = w / h; p.camera.updateProjectionMatrix();
-      }
-      p.model.rotation.y = matchMedia('(prefers-reduced-motion: reduce)').matches ? -.1 : -.1 + Math.sin(t * .35) * .12;
-      p.renderer.render(p.scene, p.camera);
+  _refreshPreviewModel(p) {
+    const style=p.style, key=style.proxyHero || 'scott';
+    const characterStyle = style.matchPick
+      ? null
+      : style.chapterLeader ? null : style;
+    if (characterStyle && !marineKitReady() && !this._previewKitRequest) {
+      this._previewKitRequest = loadMarineKit().then(ok=>{if(ok) this._appearanceRevision=(this._appearanceRevision||0)+1;}).catch(()=>{});
+    }
+    const {kind,node}=this._heroBody({hero:true,key,def:HEROES[key]||HEROES.scott,characterStyle});
+    if (p.model) {p.scene.remove(p.model);this._disposeObject3D(p.model);}
+    const bounds=new THREE.Box3().setFromObject(node),sz=bounds.getSize(new THREE.Vector3());
+    const center=bounds.getCenter(new THREE.Vector3());
+    const fit=1.65/Math.max(sz.y,sz.x*.82,sz.z*.82,.01);
+    node.scale.multiplyScalar(fit);
+    node.position.set(-center.x*fit,-bounds.min.y*fit,-center.z*fit);
+    p.model=node;p.kind=kind;p.key=key;p.scene.add(node);
+    // Orbit the camera instead of rotating/translating the object's origin.
+    const yaw=kind==='marine' && node.userData.twoHanded ? Math.PI+.25 : .45;
+    const midY=Math.max(.3,sz.y*fit*.5);
+    p.camera.position.set(Math.sin(yaw)*3.6,midY+.30,Math.cos(yaw)*3.6);
+    p.camera.lookAt(0,midY,0);
+  }
+
+  _renderCharacterPreview() {
+    for (const [id,p] of this.characterPreviews || []) {
+      if (!p.canvas.isConnected) {this._disposeObject3D(p.model);this.characterPreviews.delete(id);continue;}
+      if (!p.canvas.getClientRects().length || !p.canvas.clientWidth || !p.canvas.clientHeight) continue;
+      const w=p.canvas.clientWidth,h=p.canvas.clientHeight;
+      const version=p.signature+'|'+(this._appearanceRevision||0);
+      if (version===p.version && w===p.w && h===p.h) continue;
+      if (version!==p.version) this._refreshPreviewModel(p);
+      p.version=version;p.w=w;p.h=h;
+      // A single renderer stamps stills into visible 2D canvases on changes.
+      // No GL context per route, per hero card or per idle frame.
+      const renderer=this._portraitRenderer ||= new THREE.WebGLRenderer({antialias:true,alpha:true});
+      p.renderer=renderer;
+      const pixelRatio=Math.min(devicePixelRatio||1,1.5);
+      renderer.setPixelRatio(pixelRatio);renderer.setSize(w,h,false);
+      p.camera.aspect=w/h;p.camera.updateProjectionMatrix();
+      renderer.render(p.scene,p.camera);
+      p.canvas.width=renderer.domElement.width;p.canvas.height=renderer.domElement.height;
+      p.canvas.getContext('2d').drawImage(renderer.domElement,0,0);
     }
   }
 
@@ -1301,7 +1334,7 @@ class App {
     this.map.drawMinimap(document.getElementById('minimap-base'));
     this.ui.hideStart();
     this.ui.initHUD(this.game, this.myPlayer,
-      this.game.mode === 'campaign' && this.mpRole !== 'spectator' ? selectedMmoCharacter(this.profile) : null);
+      this.game.mode === 'campaign' && !this._customBattle && this.mpRole !== 'spectator' ? selectedMmoCharacter(this.profile) : null);
     this.ui.setGameChatEnabled(this.netMode);
     if (this.netMode) this.ui.gameChatFill([]);
     this.setSpeed(1);
@@ -2132,6 +2165,7 @@ class App {
 
   async _applyAuth(status) {
     this.authStatus = status;
+    if(!status.signedIn){clearTimeout(this._presenceBadgeExpiry);this.ui.customOnline(null);}
     if (status.signedIn) {
       // Auth emits USER_UPDATED while chapter/roster writes are in flight.
       // An older hydration must not replace the founder/companion being saved.
@@ -2146,7 +2180,7 @@ class App {
       for (const entry of this.profile.mmoCharacters || []) quarantineForAuthoritativeLoad(entry);
       const character = selectedMmoCharacter(this.profile);
       if (character) {
-        this.ui.selectedHero = character.proxyHero;
+        if (!this.ui._customBattle) this.ui.selectedHero = character.proxyHero;
         this.profile.lastHero = character.proxyHero;
         try { await this._ensureAuthoritativeEconomy(character, { persistProfile: false }); }
         catch { this.ui.showBanner('Online inventory is unavailable. Legacy gear remains archived and no changes were made.', 'bad', 3200); }
@@ -2161,7 +2195,7 @@ class App {
       this._storeProfileLocally();
       this.ui.setProfile(this.profile);
       this.ui.setCampaign(this.profile.campaign || 0);
-      if (this.profile.lastHero) this.ui.preselectHero(this.profile.lastHero);
+      if (this.profile.lastHero && !this.ui._customBattle) this.ui.preselectHero(this.profile.lastHero);
       const cloudSave = await this.auth.loadLatestSave();
       if (cloudSave?.snap) {
         try { localStorage.setItem('zillions_save', JSON.stringify(cloudSave)); } catch { /* ignore */ }
@@ -2849,7 +2883,10 @@ class App {
   campFor(key) {
     const character = selectedMmoCharacter(this.profile);
     if ((this.ui.selectedMode || 'campaign') === 'campaign' && character && key === character.proxyHero) {
-      return characterCamp(character, this.profile.relics || []);
+      const camp=characterCamp(character,this.profile.relics||[]);
+      // A named Custom Games pick stays that hero even if a persistent
+      // character shares its proxy key. Existing stats/equipment are untouched.
+      return this._isCustomBattle() ? {...camp,characterStyle:null} : camp;
     }
     const ch = (this.profile.campaignHeroes || {})[key] || {};
     return {
@@ -3774,7 +3811,7 @@ class App {
   async _enterShare(code) {
     let hostCode = '';
     try { hostCode = sessionStorage.getItem('zillions.share.host') || ''; } catch { /* private mode */ }
-    await this._ensureDefaultCommander();
+    if (new URLSearchParams(location.search).get('custom')!=='1') await this._ensureDefaultCommander();
     if (hostCode === code) {
       this._resumeShareHost(code);
       return;
@@ -3794,7 +3831,7 @@ class App {
     const lobby = saved?.lobby;
     if (lobby?.code === code && lobby.hostId === this._shareSelfId() && !lobby.closed) {
       this._shareCode = code;
-      this._shareUrl = shareUrl(location.origin, code);
+      this._shareUrl = shareUrl(location.origin, code, lobby.custom);
       this._shareLobby = { ...lobby, seats: lobby.seats.map((seat) => ({ ...seat, linked: !!seat.host, transport: '' })) };
       this._shareGuestSessions = new Map(lobby.seats.filter((seat) => !seat.host).map((seat) => [seat.id, seat.session]));
       this._shareSeen = new Set();
@@ -3802,6 +3839,7 @@ class App {
       this._shareFailed = false;
       this.mpRole = 'host';
       this.ui._shareLive = true;
+      if (lobby.custom) this.ui.preselectHero(lobby.seats.find(s=>s.host)?.hero);
       if (lobby.started) {
         // A saved lobby is not a running host simulation. End this invite
         // rather than advertise an unrejoinable match; keep the autosave
@@ -3813,7 +3851,7 @@ class App {
         this.ui.showBanner('The invite ended when the host refreshed. Resume your saved siege from Play Solo.', '', 8000);
         return;
       }
-      this.ui.showSetup({ mode: lobby.mode || 'campaign', share: true });
+      this.ui.showSetup({ mode: lobby.mode || 'campaign', share:true, custom:!!lobby.custom });
       this.ui.setRoomSettings({
         level: lobby.level || 1,
         difficulty: lobby.difficulty || 'casual',
@@ -3849,7 +3887,7 @@ class App {
       this.ui.noteGuestSession();
       this.ui._accountAccepted = true;
     }
-    await this._ensureDefaultCommander();
+    if (!this.ui._customBattle) await this._ensureDefaultCommander();
     if (!this.ui._diffPicked) this.ui.selectedDiff = QUICK_DEFAULTS.difficulty;
     if (!this.ui.selectedLevel) this.ui.selectedLevel = 1;
     this._openShareLobby();
@@ -3895,7 +3933,7 @@ class App {
     this.ui._clearBusy();
     if (this._shareLobby && !this._shareLobby.closed && !this._shareLobby.started) {
       this.ui._shareLive = true;
-      this.ui.showSetup({ mode: this._shareLobby.mode });
+      this.ui.showSetup({ mode: this._shareLobby.mode, share:true, custom:!!this._shareLobby.custom });
       this.ui.setRoomSettings({
         level: this._shareLobby.level,
         difficulty: this._shareLobby.difficulty,
@@ -3914,7 +3952,7 @@ class App {
     const id = this._shareSelfId();
     const code = existingCode || randomShareCode();
     this._shareCode = code;
-    this._shareUrl = shareUrl(location.origin, code);
+    this._shareUrl = shareUrl(location.origin, code, this.ui._customBattle);
     this._shareSeen = new Set();
     this._shareHands = new Map();
     this._shareFailed = false;
@@ -3923,6 +3961,7 @@ class App {
       code,
       hostId: id,
       hostName: this._publicName(),
+      custom: !!this.ui._customBattle,
       hero: this.ui.selectedHero || 'scott',
       unlockedLevel: highestUnlockedLevel(this.profile?.campaign),
       now: Date.now(),
@@ -3932,7 +3971,7 @@ class App {
     });
     this._rememberShareHost();
     this.ui._shareLive = true;
-    this.ui.showSetup({ mode: this._shareLobby.mode });
+    this.ui.showSetup({ mode: this._shareLobby.mode, share:true, custom:!!this._shareLobby.custom });
     this.ui.setRoomSettings({
       level: this._shareLobby.level,
       difficulty: this._shareLobby.difficulty,
@@ -4710,7 +4749,7 @@ class App {
     }
     if (!this._shareGuestShown) {
       this._shareGuestShown = true;
-      this.ui.showSetup({ mode: lobby.mode || 'campaign', share: true });
+      this.ui.showSetup({ mode: lobby.mode || 'campaign', share:true, custom:!!lobby.custom });
     }
     if (!this.netMode) {
       this.ui.selectedLevel = lobby.level || 1;
@@ -5536,7 +5575,9 @@ class App {
         this._customGames = g;
         if (this.ui._lastScreen === 'custom') this._renderCustomBrowser();
       },
-      onOnline: (map) => { this.ui.lobbyOnline(map); this.ui.hubOnline(map ? map.size || Object.keys(map).length : 0); },
+      onOnline: (map) => { clearTimeout(this._presenceBadgeExpiry); this.ui.customOnline(map instanceof Map ? map.size : null);
+        if (map) this._presenceBadgeExpiry=setTimeout(()=>this.ui.customOnline(null),120000);
+        this.ui.lobbyOnline(map); this.ui.hubOnline(map ? map.size || Object.keys(map).length : 0); },
       onFriends: (friends) => { if (this.authStatus?.signedIn) this.ui.lobbyFriends(friends); },
       onInvite: (inv) => this.ui.showInviteToast(inv, () => this.acceptInvite(inv)),
       onRoom: (game) => this._onRoomUpdate(game),
@@ -5890,7 +5931,8 @@ class App {
 
   _renderCustomBrowser() {
     const games = (this._customGames || []).filter(isCustomGame);
-    this.ui.showCustomBrowser({ games, offline: !this.lobby?.connected || this._customRefreshFailed, signInRequired: this.authStatus?.enabled && !this.authStatus?.signedIn, loading: !!this._customRefreshPending, hostName: this._publicName() });
+    const online=this.lobby?.connected && this.authStatus?.signedIn && Date.now()-(this.lobby.onlineSeenAt||0)<120000 ? this.lobby.online?.size ?? null : null;
+    this.ui.showCustomBrowser({ games, online, offline: !this.lobby?.connected || this._customRefreshFailed, signInRequired: this.authStatus?.enabled && !this.authStatus?.signedIn, loading: !!this._customRefreshPending, hostName: this._publicName() });
   }
 
   _openCustomGames(refresh = false) {
@@ -6804,6 +6846,7 @@ class App {
       this._marineHeroLod = marineHeroUsesLod(marineHeroQuality);
       this._artLoading = loadAssets({ marineHeroQuality }).then(() => marineKit).then(() => {
         this.assetsLoaded = true;
+        this._appearanceRevision=(this._appearanceRevision||0)+1;
         setMapKit(kitGeometry);
         const choiceNow = this.tacticalVisuals?.choice || 'auto';
         if (marineHeroUsesLod(choiceNow) !== this._marineHeroLod) this._syncMarineHeroDetail();
@@ -6830,6 +6873,7 @@ class App {
     const apply = () => reloadMarineHeroes(choice).then(() => {
       if (generation !== this._marineHeroGeneration) return;
       this._dropMarineHeroLodMeshes();
+      this._appearanceRevision=(this._appearanceRevision||0)+1;
     }).finally(() => {
       // Clones shared the retired template's albedo and normal map. Free both
       // only after those meshes are gone. A superseded reload leaves the
@@ -7629,9 +7673,9 @@ class App {
       const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
       for (const mat of mats) {
         const pair = mat?.userData?.pbrSource || mat?.userData?.lambertStandIn || null;
-        for (const texture of materialTextures(mat)) texture.dispose();
-        if (pair && pair !== mat) for (const texture of materialTextures(pair)) texture.dispose();
-        disposePresentationMaterial(mat);
+        if(!o.userData.templateTextures) for (const texture of materialTextures(mat)) texture.dispose();
+        if (!o.userData.templateTextures && pair && pair !== mat) for (const texture of materialTextures(pair)) texture.dispose();
+        disposePresentationMaterial(mat, new Set(), !!o.userData.templateTextures);
       }
     });
   }
@@ -7653,6 +7697,31 @@ class App {
     };
   }
 
+  // One appearance decision for the battlefield, account stage, Armory and
+  // Custom Games. A customized character never borrows a named hero's GLB.
+  _heroBody(u) {
+    if (!u.characterStyle) {
+      const marine = MARINE_FLAGS.heroes && assetClone('marineHero_' + u.key);
+      if (marine) {
+        marine.scale.setScalar(.6);
+        return {kind:'marine', node:marine, weapon:assetPart(marine,'weapon'), limbs:{
+          legL:assetPart(marine,'leg_l'),legR:assetPart(marine,'leg_r'),
+          armL:assetPart(marine,'arm_l'),armR:assetPart(marine,'arm_r'),
+        }};
+      }
+      const kit = this._kitFigure('hero_' + u.key);
+      if (kit) { kit.node.scale.multiplyScalar(.78); return {kind:'kit', ...kit}; }
+      const authored = u.key === 'scott' && assetClone('heroScott');
+      if (authored) {
+        authored.scale.setScalar(.6);
+        return {kind:'slice',node:authored,weapon:assetPart(authored,'weapon'),limbs:{
+          legL:assetPart(authored,'leg_l'),legR:assetPart(authored,'leg_r'),
+        }};
+      }
+    }
+    return {kind:u.characterStyle ? 'custom' : 'procedural', ...buildUnitModel(u)};
+  }
+
   _makeUnitMesh(u) {
     const g = new THREE.Group();
     const body = new THREE.Group();
@@ -7668,51 +7737,20 @@ class App {
 
     if (u.hero) {
       const d = u.def;
-      // Marine heroes (default on, ?marineHeroes=0 opts out): art-marines GLBs.
-      const marineHero = MARINE_FLAGS.heroes && !u.characterStyle ? assetClone(`marineHero_${u.key}`) : null;
-      const kit = !marineHero && !u.characterStyle ? this._kitFigure(`hero_${u.key}`) : null;
-      const authored = !marineHero && !kit && u.key === 'scott' && !u.characterStyle ? assetClone('heroScott') : null;
-      if (marineHero) {
-        marineHero.scale.setScalar(0.6);
-        body.add(marineHero);
-        const weapon = assetPart(marineHero, 'weapon');
-        if (weapon) trackWeapon(weapon);
-        g.userData.limbs = {
-          legL: assetPart(marineHero, 'leg_l'), legR: assetPart(marineHero, 'leg_r'),
-          armL: assetPart(marineHero, 'arm_l'), armR: assetPart(marineHero, 'arm_r'),
-        };
-        // twoHanded comes from asset_root.extras on the GLB, not from the hero key.
+      const model = this._heroBody(u);
+      body.add(model.node);
+      g.userData.heroArt = model.kind;
+      g.userData.limbs = model.limbs;
+      if (model.kind === 'marine') {
         g.userData.marineHero = true;
-        g.userData.twoHanded = marineHero.userData.twoHanded === true;
-      } else if (kit) {
-        // Toy-kit hero figurine on its hoverbike (Scott / Alexander / Daniel).
-        // Mounted heroes remain larger than infantry, not house-sized.
-        // The selection ring and outline carry readability at distance;
-        // the body no longer needs the old 1.25× enlargement.
-        kit.node.scale.multiplyScalar(0.78);
-        g.userData.outlines = addInkOutline(kit.node, d.color || 0x0e0b10);
-        body.add(kit.node);
-        g.userData.limbs = kit.limbs;
-        g.userData.bob = { node: kit.node, y: kit.node.position.y };
-      } else if (authored) {
-        // Authored source uses real art-pipeline units. Normalize it to the
-        // existing collision/readability scale; visual meshes never change
-        // the deterministic unit radius.
-        authored.scale.setScalar(0.6);
-        body.add(authored);
-        const weapon = assetPart(authored, 'weapon');
-        if (weapon) trackWeapon(weapon);
-        g.userData.limbs = {
-          legL: assetPart(authored, 'leg_l'), legR: assetPart(authored, 'leg_r'),
-          armL: assetPart(authored, 'arm_l'), armR: assetPart(authored, 'arm_r'),
-        };
-      } else {
-        // Bespoke procedural rig per hero — see unit-art.js.
-        const model = buildUnitModel(u);
-        body.add(model.node);
-        g.userData.limbs = model.limbs;
-        for (const part of model.weaponParts) weaponParts.push(part);
+        g.userData.twoHanded = model.node.userData.twoHanded === true;
       }
+      if (model.kind === 'kit') {
+        g.userData.outlines = addInkOutline(model.node, d.color || 0x0e0b10);
+        g.userData.bob = { node: model.node, y: model.node.position.y };
+      }
+      if (model.weapon) trackWeapon(model.weapon);
+      for (const part of model.weaponParts || []) weaponParts.push(part);
       // Hero marker: a bright gold ring on a dark backing disc, so the hero
       // reads against sand, grass and snow alike.
       const backGeo = new THREE.RingGeometry(0.46, 0.8, 32);

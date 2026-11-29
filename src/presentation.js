@@ -155,7 +155,7 @@ export function dressMaterial(material, pbr) {
 // A quality change keeps the other variant alive so the mesh can switch back.
 // Despawning has to release both, or the hidden PBR program (or the Lambert
 // stand-in) stays in the renderer. Shared kit materials are left in place.
-export function disposePresentationMaterial(material, seen = new Set()) {
+export function disposePresentationMaterial(material, seen = new Set(), keepTextures = false) {
   if (!material || seen.has(material)) return;
   seen.add(material);
   if (material.userData?.kitShared || material.userData?.ink) return;
@@ -168,12 +168,12 @@ export function disposePresentationMaterial(material, seen = new Set()) {
   // Promoted scenery shares its map with the Lambert twin and, for the
   // colony atlas, with every other building. Leave that texture allocated.
   const sharedMap = !!(material.userData?.tiered || material.userData?.tieredSource);
-  if (!sharedMap && material.map && !seen.has(material.map)) {
+  if (!keepTextures && !sharedMap && material.map && !seen.has(material.map)) {
     seen.add(material.map);
     material.map.dispose();
   }
   material.dispose();
-  if (pair && pair !== material) disposePresentationMaterial(pair, seen);
+  if (pair && pair !== material) disposePresentationMaterial(pair, seen, keepTextures);
 }
 
 export function dressObject(root, pbr) {

@@ -606,3 +606,8 @@ map generation, and combat authority are unchanged.
 ## Timed hero attack contract (2026-11-26)
 
 Hero attacks have a cancellable wind-up, release and movement-cancellable recovery. Movement never resets the attack cooldown. Ranged damage lands at projectile impact; released shots survive movement and shooter death. Attack orders retain the chosen enemy, attack-move resumes its ground goal after contact, Stop suppresses auto-attacks, and Hold attacks without pursuit. Wind-up, flight payload, cooldown and order state survive restore and enter the lockstep hash. Protocol and shared replay simulation version 23 reject mixed runtimes. No denies, last-hit economy or Dota items are introduced.
+
+### Custom roster and appearance
+Custom Games offers every implemented hero in `HEROES` to offline players, signed-in hosts, and joiners, independently of chapter recruitment. Asset-only models are not heroes. Choosing a custom hero must not create or permanently unlock a character, overwrite an invite seat with the campaign founder, or open up campaign rewards. Host refresh and guest readiness preserve the chosen kits. Named previews and battlefield meshes resolve the same model and fallback; persistent customized characters retain their appearance and gear.
+
+The browser has one Back control. Host game belongs to map selection; Join belongs to a selected open lobby. Play solo is secondary. The header shows only fresh signed-in account presence beside Friends; it excludes guests and does not estimate a total from room seats.

@@ -10,15 +10,12 @@ import { CHAPTER_CULTURES, recruitmentAllowed, CHAPTER_ROSTER_LIMIT, CHAPTER_LEA
 // to the lobby, while Play Solo contains Story Campaign and Survival. Both
 // paths reuse the same battle setup screen. In-game, the compact action bar
 // owns hero state, abilities, building actions, and army stance.
-const PORTRAITS = {
-  alexander: 'assets/heroes/portraits/alexander_256.webp',
-  scott: 'assets/heroes/portraits/scott_256.webp',
-  danny: 'assets/heroes/portraits/danny_256.webp',
-};
 import {
   PLOT_KINDS, DIFFICULTY, LEVELS, levelById, isGalaxyLevel, ITEMS, itemInfo, itemMods, PACK_SLOTS,
   HEROES, HERO_MAX_LEVEL, xpForLevel, abilityRank, LABYRINTH_LEVELS, CULTURE_ARMIES, cultureKey,
 } from './config.js';
+// These compact stills are generated from the same model used for each playable hero.
+const PORTRAITS = Object.fromEntries(Object.keys(HEROES).map(k => [k, 'assets/heroes/portraits/live_'+k+'.webp']));
 import {BUILDER_ORDERS,builderStatus} from './builders.js';
 import { formatTime } from './utils.js';
 import { dailyScore, formatDailyStanding, modifierInfo } from './daily.js';
@@ -398,6 +395,15 @@ export class UI {
         <span class="habils">${h.aura ? `${h.aura.icon} ${h.aura.name} · ` : ''}${(h.passives || []).map((p) => `${p.icon} ${p.name}`).join(' · ')} · ${h.ability.icon} ${h.ability.name}</span>`;
       card.onclick = () => {
         if (card.disabled) return;
+        if (this._customBattle) {
+          this._hideTip();
+          this.selectedLeader = null;
+          this.selectedHero = key;
+          this._markHero(key);
+          this._renderAbilityPreview('#setup-abilities',key);
+          this.cb.onHeroPick?.(key);
+          return;
+        }
         const choices = leaderRoster(this._profile).filter((entry) => entry.playable && leaderHeroKey(entry.key) === key);
         const leader = choices.find((entry) => entry.key === this.selectedLeader) || choices[0];
         if (leader) this._selectLeader(leader.key, { silent: true });
@@ -725,6 +731,10 @@ export class UI {
   }
 
   _paintScreen(name) {
+    // One Friends trigger, in the header while browsing, global elsewhere.
+    const social=this.root.querySelector('#social-toggle'), slot=this.root.querySelector('#cu-social-area');
+    if (name==='custom' && social && slot && social.parentNode!==slot) slot.append(social);
+    else if (name!=='custom' && social && slot && social.parentNode===slot) this.root.prepend(social);
     this.cb.onWorldVisibility?.(name === 'overworld');
     for (const id of ['account', 'main', 'home', 'overworld', 'character-create', 'character-sheet', 'custom', 'quick', 'setup', 'help', 'pause', 'settings', 'credits', 'daily', 'share', 'results']) {
       const el = this.root.querySelector('#screen-' + id);
@@ -894,10 +904,21 @@ export class UI {
     if (earth) this._renderChapter();
   }
 
-  showCustomBrowser({ games = [], offline = false, loading = false, signInRequired = false, hostName = '' } = {}) {
+  showCustomBrowser({ games = [], offline = false, loading = false, signInRequired = false, hostName = '', online = null } = {}) {
+    this.customOnline(signInRequired || offline ? null : online);
     // Custom Games hero picks must not create or rebind a saved world leader.
     this._customBattle = true;
+    // Retiring a campaign lock here must update the source cards too: the
+    // browser mirrors forward clicks to them.
+    for(const card of this.root.querySelectorAll('#herorow .herocard, #play-heroes .herocard')) {
+      card.disabled=false;card.classList.remove('hidden');
+      const h=HEROES[card.dataset.key];
+      card.querySelector('b').textContent=h.name;card.querySelector('small').textContent=h.tagline;
+      card.onmouseenter=e=>{if(!window.matchMedia('(hover: none)').matches)this._showTip(e,this._heroTip(h));};
+      card.querySelector('.hface')?.classList.remove('hidden');
+    }
     this._customHost = hostName;
+    this._loadHeroPortraits();
     this._customGames = offline ? [] : games;
     this._customOffline = offline;
     this._customLoading = loading;
@@ -911,6 +932,12 @@ export class UI {
       this._selectedArcadeMap = maps.find(m => m.id === last) || maps.find(m => m.id === 'campaign-1');
     }
     this._renderCustomRows();
+  }
+
+  customOnline(count) {
+    const badge=this.root.querySelector('#cu-online');
+    badge.hidden=!Number.isInteger(count)||count<0;
+    badge.textContent=badge.hidden?'':(count>=100?'100+':count)+' online';
   }
 
   _arcadeMaps() {
@@ -1009,11 +1036,12 @@ export class UI {
     if (map && !rooms) this._customMapPreview(map.level);
     this.root.querySelector('#cu-invite').disabled = !map;
     if (play) { play.textContent = 'Play solo'; play.disabled = !map; }
-    if (host) { host.textContent = 'Host lobby'; host.disabled = !map; }
+    if (host) { host.textContent = 'Host game'; host.disabled = !map; }
     this.root.querySelector('#l-create-join').disabled = !!this._customOffline || !!this._customSignInRequired;
     if (join) {
       join.textContent = 'Join';
       join.disabled = !game || Number(game.players) >= Number(game.max_players || 4) || game.status !== 'open' || game.protocol_compatible === false;
+      join.hidden = join.disabled;
     }
     if (note) {
       note.classList.toggle('offline', rooms && !this._customLoading && !!this._customOffline);
@@ -1026,6 +1054,10 @@ export class UI {
   }
 
   _syncCustomPicks() {
+    if (this._customBattle) {
+      this.cb.onCharacterPreview?.({matchPick:true,proxyHero:this.selectedHero,canvasId:'cu-selected-preview'});
+      if (this._lastScreen==='setup') this.cb.onCharacterPreview?.({matchPick:true,proxyHero:this.selectedHero,canvasId:'setup-preview-canvas'});
+    }
     this.root.querySelector('#cu-hero-name').textContent = HEROES[this.selectedHero]?.name || '';
     this.root.querySelector('#cu-diff-name').textContent = DIFFICULTY[this.selectedDiff]?.label || this.selectedDiff || 'Normal';
   }
@@ -2491,7 +2523,13 @@ export class UI {
       if (card && !card.disabled) card.click();
     }
     this.setStartButton({ text: this._startCopyFor(mode), disabled: false, title: '' });
-    const previewCharacter = this._sheetCharacter();
+    const previewCharacter = this._customBattle ? null : this._sheetCharacter();
+    const canvas = setupScreen.querySelector('#setup-preview-canvas');
+    if (this._customBattle) {
+      setupScreen.querySelector('#herorow').before(canvas);
+      this.cb.onCharacterPreview?.({matchPick:true,proxyHero:this.selectedHero,canvasId:'setup-preview-canvas'});
+    } else setupScreen.querySelector('.setup-stage').prepend(canvas);
+    setupScreen.classList.toggle('custom-heroes',this._customBattle);
     if (previewCharacter) {
       this.cb.onCharacterPreview?.({
         raceKey: previewCharacter.raceKey, appearance: previewCharacter.appearance,

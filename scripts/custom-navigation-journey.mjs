@@ -14,6 +14,10 @@ try {
   await page.locator('#a-play').click();
   assert.equal(await page.locator('.custom-map-row.selected b').innerText(),'Greenfall Marches');
   assert.equal(await page.locator('#play-heroes').isVisible(),false);
+  assert.equal(await page.locator('#cu-social-area #social-toggle').count(),1);
+  assert.ok(!await page.locator('#cu-online').isVisible());
+  assert.equal(await page.locator('#cu-create').innerText(),'Host game');
+  assert.ok(!await page.locator('#cu-join-live').isVisible());
   assert.equal(await page.locator('#cu-note').innerText(),'');
   const solo = await page.locator('#cu-join').boundingBox();
   assert.ok(solo && solo.y+solo.height <= height,'solo shortcut must be above the fold');
@@ -51,9 +55,11 @@ try {
    await page.locator('#cu-rooms-view').click();await page.waitForFunction(()=>!__app._customRefreshPending);
    assert.match(await page.locator('#cu-note').innerText(),/unavailable/);
    await page.screenshot({path:`${out}/offline-${name}.png`});
-   await page.evaluate(()=>__app.ui.showCustomBrowser({games:[{id:'qa-room',name:'Navigation fixture',host_name:'qa',status:'open',level:1,mode:'campaign',protocol_compatible:true}]}));
+   await page.evaluate(()=>__app.ui.showCustomBrowser({online:7,games:[{id:'qa-room',name:'Navigation fixture',host_name:'qa',status:'open',level:1,mode:'campaign',protocol_compatible:true}]}));
    await page.locator('.custom-live-row').click();assert.ok(await page.locator('.custom-live-row > span:nth-child(2)').isVisible());
    assert.match(await page.locator('.custom-live-row').innerText(),/1\/4/);
+   assert.equal(await page.locator('#cu-online').innerText(),'7 online');
+   assert.ok(!await page.locator('#cu-create').isVisible() && !await page.locator('#cu-join').isVisible());
    await page.screenshot({path:`${out}/rooms-${name}.png`});assert.equal(await page.locator('#cu-join-live').isEnabled(),true);
    await page.evaluate(()=>__app.ui.showCustomBrowser({games:[{id:'qa-room',name:'Updated fixture',host_name:'qa',status:'open',level:1,mode:'campaign',protocol_compatible:false}]}));
    assert.equal(await page.locator('#cu-join-live').isDisabled(),true,'refresh must apply new room compatibility');

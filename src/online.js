@@ -264,7 +264,8 @@ export class OnlineLobby {
       .select('id,handle,display_name,last_seen_at')
       .gt('last_seen_at', since)
       .limit(100);
-    if (error) throw error;
+    if (error) {this.onlineSeenAt=0;this.cb.onOnline?.(null);throw error;}
+    this.onlineSeenAt=Date.now();
     this.online.clear();
     for (const p of data || []) {
       const name = profileName(p);

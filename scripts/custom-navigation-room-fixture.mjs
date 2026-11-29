@@ -21,6 +21,7 @@ try {
     updateRoomPlayer:async opts=>{Object.assign(role==='guest'?guest:room._players[0],opts);a._onRoomUpdate(room);},
     sendRoomChat:async()=>{}};
    a._openLobby=async()=>a.lobby;
+   a.authStatus={ready:true,enabled:true,signedIn:true,needsUsername:false};
    // Do not connect to real peers.
    a._armLobbyConnectionWatchdog=()=>{};
   },role);
@@ -41,6 +42,12 @@ try {
   }
   await p.locator('#screen-setup.custom-room').waitFor();
   assert.equal(await p.locator('#room-roster .roomslot').count(),4);
+  const picks=p.locator('#herorow .herocard:visible:enabled');
+  assert.equal(await picks.count(),11);
+  const key=role==='host'?'axe':'sven';
+  await p.locator('#herorow [data-key='+key+']').click();
+  await p.waitForFunction(k=>__app.lobby.game._players.some(s=>s.user_id===__app.lobby.me.id && s.hero===k),key);
+  assert.equal(await p.evaluate(()=>__app.profile.mmoCharacters.length),0);
   if(role==='host'){
    assert.equal(await p.evaluate(()=>window.fixtureHostOptions.visibility),'private');
    await p.evaluate(()=>{const a=__app;a.lobby.game.players=2;a.lobby.game._players.push({seat:2,user_id:'guest',display_name:'Guest fixture',hero:'danny',ready:false});a.peerUserIds=['guest'];a.peers=[{open:true,send(){}}];a._onRoomUpdate(a.lobby.game);});
