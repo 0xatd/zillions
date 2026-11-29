@@ -14,3 +14,11 @@
 # These two compact assets total <2 MiB; do not serve LFS pointer text as GLB.
 assets/art-marines/kit/marine_kit.glb -filter -diff -merge -text
 assets/art-marines/kit/marine_kit_lo.glb -filter -diff -merge -text
+
+# Keep these existing runtime binaries in Git for static deployments.
+assets/pillar.glb -filter -diff -merge -text
+assets/torch.glb -filter -diff -merge -text
+assets/wall.glb -filter -diff -merge -text
+assets/wall_cracked.glb -filter -diff -merge -text
+assets/textures/colony-atlas.png -filter -diff -merge -text
+assets/textures/terrain-grain.png -filter -diff -merge -text

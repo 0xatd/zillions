@@ -2,24 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Game} from '../src/game.js';
 import {TerrainField} from '../src/terrain.js';
-import {levelById,SIEGE} from '../src/config.js';
+import {levelById,SIEGE,SIM_DT} from '../src/config.js';
 function fresh(heroes='scott'){const l=levelById(5),m=new TerrainField(l.seed,l.theme,{size:l.size,nests:l.nests});const g=new Game(m,'normal',heroes,null,5);g.foundCity(0,0);g.gold=10000;return g;}
-test('damaged upgradeable building repairs first; a held repair never buys its upgrade',()=>{
+function finish(g,plot){const steps=Math.ceil((plot.work?.time||0)/SIM_DT)+2;for(let i=0;i<steps;i++)g._updatePlots(SIM_DT);}
+test('one repair order heals when the timer ends and does not buy the upgrade',()=>{
  const g=fresh(),p=g.plots.find(p=>p.kind==='farm');g._construct(p,true);
  const b=g.buildings.find(b=>b.plotId===p.id);b.hp-=35;
  const h=g.heroes[0];h.x=p.cx;h.z=p.cz;
- assert.equal(g.buildTargetFor(h).plot.id,p.id);
  assert.equal(g.plotAction(p).mode,'repair');assert.ok(g.nextTier(p));
- const tier=p.tier,gold=g.gold;g.exec({t:'pay',p:0,on:true});
- for(let i=0;i<600;i++)g._updatePlots(1/60);
- assert.equal(b.hp,b.maxHp);assert.equal(p.tier,tier);assert.equal(h.payHold,false);
+ const tier=p.tier,gold=g.gold,hurt=b.hp;
+ g.exec({t:'raise',p:0,id:p.id});
+ assert.equal(p.work.mode,'repair');assert.equal(b.hp,hurt,'repair waits for the timer');
+ finish(g,p);
+ assert.equal(b.hp,b.maxHp);assert.equal(p.tier,tier);assert.equal(p.work,null);
  assert.ok(gold-g.gold<=Math.ceil(35/SIEGE.repairHpPerGold)+1e-6);
  assert.equal(g.plotAction(p).mode,'build');
  const restored=new Game(new TerrainField(g.map.seed,levelById(5).theme,{size:g.map.size,nests:levelById(5).nests}),'normal','scott',g.snapshot(),5);
- assert.equal(restored.heroes[0].payHold,false);
- g.exec({t:'pay',p:0,on:false});g.exec({t:'pay',p:0,on:true});
- for(let i=0;i<600;i++)g._updatePlots(1/60);
- assert.equal(p.tier,tier+1,'fresh press upgrades exactly once');
+ assert.equal(restored.plots.find(q=>q.id===p.id).tier,tier);
+ g.exec({t:'raise',p:0,id:p.id});
+ assert.equal(p.tier,tier,'the upgrade waits for its own timer');
+ finish(g,p);
+ assert.equal(p.tier,tier+1,'a new order upgrades exactly once');
 });
 test('wall repair distributes all purchased HP; breaches rebuild before upgrades',()=>{
  const g=fresh(),p=g.plots.find(p=>p.kind==='wall'&&p.tiles.length>5);g._construct(p,true);
@@ -31,18 +34,22 @@ test('wall repair distributes all purchased HP; breaches rebuild before upgrades
  g._rebuildPlot(p);assert.equal(g.plotHpState(p).missing,0);assert.equal(g.plotAction(p).mode,'repair');
 });
 
-test('co-op repair completion releases every payer before branch eligibility changes',()=>{
+test('a finished repair does not spend the next upgrade until a new order',()=>{
  const g=fresh(['scott','alexander']),p=g.plots.find(p=>p.kind==='tower');
  g._construct(p,true);g._construct(p,true);
- const b=g.buildings.find(b=>b.plotId===p.id);b.hp-=.6;
- for(const h of g.heroes){h.x=p.cx;h.z=p.cz;h.payHold=true;assert.equal(g.buildTargetFor(h).plot.id,p.id);}
- g._updatePlots(1/60);
+ const b=g.buildings.find(b=>b.plotId===p.id);b.hp-=40;
+ for (const hero of g.heroes) { hero.x = p.cx; hero.z = p.cz; }
+ g.exec({t:'raise',p:0,id:p.id});
+ assert.equal(p.work.mode,'repair');
+ finish(g,p);
  assert.equal(g.plotAction(p).mode,'branch');
- assert.deepEqual(g.heroes.map(h=>h.payHold),[false,false],'repair completion must stop all co-op payers');
- g.exec({t:'choose',id:p.id,b:'ballista',p:0});
- const gold=g.gold;for(let i=0;i<600;i++)g._updatePlots(1/60);
- assert.equal(g.gold,gold);assert.equal(p.tier,2,'neither held payer may silently fund the upgrade');
- g.exec({t:'pay',p:1,on:false});g.exec({t:'pay',p:1,on:true});
- for(let i=0;i<600;i++)g._updatePlots(1/60);
- assert.equal(p.tier,3,'guest fresh press can fund the specialization');
+ assert.equal(p.tier,2);
+ const gold=g.gold;
+ g._updatePlots(1);
+ assert.equal(g.gold,gold);assert.equal(p.tier,2,'repair completion must not buy the specialization');
+ g.exec({t:'raise',p:1,id:p.id,b:'ballista'});
+ assert.equal(p.branch,null,'the doctrine is committed when the timer ends');
+ assert.equal(p.work.branch,'ballista');
+ finish(g,p);
+ assert.equal(p.tier,3);assert.equal(p.branch,'ballista');
 });

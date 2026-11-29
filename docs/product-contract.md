@@ -6,9 +6,9 @@ Alex approved the six build/defend/conquer rules for this style only and chose *
 
 ## Play menu — Alex, 2026-11-29
 
-The title's primary action is **Play**. It opens one Custom Games screen. On that screen the player picks a map and a mode, sets difficulty and a hero, then chooses Play, Host, or Join. Open games and join-by-code sit on the same screen. Settings is on that screen and on the title. Back returns to the previous screen.
+**Play** opens **Custom Games**. Warcraft III Custom Games, StarCraft II Arcade, and Dota 2 custom games are the reference: browse maps and real public lobbies as peer views. Map selection shows its description and the selected hero and difficulty. The first visit selects Greenfall Marches; later visits default to the last Custom Games map actually started on this device. Host a public or private lobby or use **Play solo** to start directly. An offline lobby service does not block solo play.
 
-Enter World stays on the title, smaller than Play, disabled, and labelled Coming soon. It is not a second way into a match. Browse Games, Maps, and the old mode hub are not separate menus. Hosting or joining still opens the room so friends can ready.
+Public lobby rows show the map, host, occupied and total seats, and room status. Joining or hosting opens the existing staging room with real slots, readiness and host Start. Never simulate players or rooms. Keep joining by code, Settings and Back accessible. Enter World remains disabled.
 
 World code, the roster, hero abilities, and saves stay as they are. This does not build the shared overworld.
 
@@ -186,13 +186,13 @@ Use continuous siege on a lane graph as the gameplay base:
 - The land's own chokepoints are buildable: a cheap fence across a natural gap,
   with a tower behind it, out on the approaches.
 - Pre-planned house, farm, mill, mine, camp, tower, and wall plots.
-- Hold the interact key to stream coins into a plot.
+- Select the plot and confirm the order. The full price is paid once and the building stands when its timer ends.
 - Economy must be level-balanced against gold the player can actually collect.
   A campaign level should start with enough gold for a real opening choice, and
   income upgrades should pay back inside a few minutes of siege.
 - No day, no night, no bell. Building is always available and never safe.
 - Income is credited automatically; ground coins come from combat and conquest.
-- Damage and ruins use the same hold-to-build input with distinct Repair and
+- Damage and ruins use the same order card with distinct Repair and
   Rebuild actions. Repair takes priority over upgrades; completing a repair
   requires a fresh press before upgrading. Paid support infrastructure may
   repair nearby structures; ruins still require rebuilding.
@@ -257,7 +257,7 @@ sustained zombie flood. The run is won only by killing the final boss.
    number alone and continue without end. Campaign progress is server-owned
    for signed-in players.
 
-Survival mode is endless; the score is the Threat level reached. The backend's
+Survival mode is endless; the score is the Threat level reached. Razing the last hive does not end the run. Enemy columns keep arriving on reachable approaches even when Threat is capped. Push squads that have taken every flag screen those approaches; Defend, Guard and Rally keep their assigned positions or escort. The backend's
 `best_day` column carries that number.
 
 Daily Siege is a solo challenge, one per UTC day. The date hashes to a seed
@@ -298,23 +298,25 @@ is free to pan, and Space brings it back to the hero.
 
 - Right-click on ground issues a move order. Right-click on an enemy issues an
   pursue-and-attack order onto that enemy. A shows a marker and the next click attack-moves.
-  An attack order enters Fight mode and releases held construction input.
   Orders are lockstep commands. Remapping keys does not change the command.
 - Direct hero movement remains bindable and is never camera-relative. The
   default keys are Num8, Num4, Num2, and Num6, so they do not take QWER.
 - The camera follows the hero until the player pans. Arrow keys pan. Edge pan
   is on by default. Space centers on the hero and follows again. Settings can
   turn on WASD camera pan; that parks Ability II and attack-move on free keys.
-- Build and Fight are explicit input contexts.
-- In Build mode, V and B build, upgrade, repair, or rebuild. V cannot dodge.
-  Ability keys still cast.
-- In Fight mode, V is the dodge roll. It is a committed burst with a short
-  invulnerable window and a cooldown longer than the roll, issued as a lockstep
-  command and carried in the snapshot. Construction input is disabled.
-- Q, W, E, and R cast ability slots one through four in Build mode and Fight
-  mode. Ctrl with Q or W reaches slots five and six when a kit has them.
+- There is one battlefield mode. Abilities, selection, and orders are always
+  available. V is the dodge roll: a committed burst with a short invulnerable
+  window and a cooldown longer than the roll, issued as a lockstep command and
+  carried in the snapshot.
+- Select a plot, or press B beside one, to open its build card. Starting an
+  option sends `raise`. The full price is paid immediately. The plot finishes
+  after a few seconds, scaled by cost from about 3 to 8. `unraise` refunds it.
+  A new building is inactive until the timer ends. An upgrade or repair keeps
+  working, and the improvement arrives when the timer ends.
+- Q, W, E, and R cast ability slots one through four. Ctrl with Q or W reaches
+  slots five and six when a kit has them.
 - X draws the other weapon set.
-- Alt toggles Build and Fight mode.
+- D starts the second build option. N cancels the selected construction.
 - Army stances take F1–F3. They stay off 1/2/3. 1 and 2 remain reserved for a
   consumable system that does not exist yet.
 - Screen shake can be reduced from Settings → Controls. That toggle is
@@ -606,3 +608,11 @@ map generation, and combat authority are unchanged.
 ## Timed hero attack contract (2026-11-26)
 
 Hero attacks have a cancellable wind-up, release and movement-cancellable recovery. Movement never resets the attack cooldown. Ranged damage lands at projectile impact; released shots survive movement and shooter death. Attack orders retain the chosen enemy, attack-move resumes its ground goal after contact, Stop suppresses auto-attacks, and Hold attacks without pursuit. Wind-up, flight payload, cooldown and order state survive restore and enter the lockstep hash. Protocol and shared replay simulation version 23 reject mixed runtimes. No denies, last-hit economy or Dota items are introduced.
+
+### Custom roster and appearance
+Custom Games offers every implemented hero in `HEROES` to offline players, signed-in hosts, and joiners, independently of chapter recruitment. Asset-only models are not heroes. Choosing a custom hero must not create or permanently unlock a character, overwrite an invite seat with the campaign founder, or open up campaign rewards. Host refresh and guest readiness preserve the chosen kits. Named previews and battlefield meshes resolve the same model and fallback; persistent customized characters retain their appearance and gear.
+
+The browser has one Back control. Host game belongs to map selection; Join belongs to a selected open lobby. Play solo is secondary. The header shows only fresh signed-in account presence beside Friends; it excludes guests and does not estimate a total from room seats.
+
+### Custom Games map categories
+The five original missions appear under **Campaign**, including in rooms and setup. Standalone play remains available; it does not enable the campaign world or award campaign progress. **Iron Rain** is reserved for Custom Castle Defense and other expressly designated maps. Display it when a launchable map has an authored `customCategory: 'iron-rain'` tag; category labels do not change simulation modes, map IDs, or room eligibility.

@@ -22,12 +22,15 @@ const liveUrl = process.argv.find((arg, index) => process.argv[index - 1] === '-
 const liveRealtime = process.argv.includes('--live-realtime');
 // Local fixture supplies only match metadata. It does not fake an API,
 // authenticate users, or establish signed-in shared-world integration.
+const constructionProbe = process.argv.includes('--construction');
+if (constructionProbe && (liveUrl || liveRealtime)) throw Error('Construction QA is local-only');
 const worldArmyFixture = process.argv.includes('--world-army-fixture');
 if(worldArmyFixture && (liveUrl || liveRealtime))throw new Error('World army fixture is local-only');
 const profileRender = process.argv.includes('--profile-render');
 const profiledPages = [];
 const observedPages = [];
 const transportOnly = process.argv.includes('--transport-only');
+const customRoster = process.argv.includes('--custom-roster');
 async function configureRender(page) {
   if (!transportOnly && !profileRender) return;
   await page.waitForFunction(() => !!window.__app?.renderer);
@@ -161,7 +164,9 @@ function staticServer(authConfig = null) {
 }
 
 const authConfig = liveRealtime ? await productionAuthConfig() : null;
-const mailbox = liveUrl || liveRealtime ? null : await relay({ drop: 0.08 });
+// This probe measures ordered construction, not input packet loss. Other
+// co-op suites continue to exercise the lossy mailbox and its recovery.
+const mailbox = liveUrl || liveRealtime ? null : await relay({ drop: constructionProbe ? 0 : 0.08 });
 const site = liveUrl ? null : await staticServer(authConfig);
 const origin = liveUrl || site.origin;
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined,
@@ -187,7 +192,8 @@ function watch(page, label) {
 }
 
 async function context(label) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const ctx = await browser.newContext({ viewport: constructionProbe ? { width: 840, height: 620 } : { width: 1280, height: 900 } });
+  if(constructionProbe)await ctx.addInitScript(()=>{localStorage.setItem('zillions_graphics_quality','low');window.ZILLIONS_ASSET_BASE='';});
   await ctx.addInitScript((relayUrl) => {
     window.__zillionsProbeEnabled = true;
     if (relayUrl) window.__zillionsShareRelay = relayUrl;
@@ -197,8 +203,9 @@ async function context(label) {
       throw new Error('webrtc blocked');
     };
   }, mailbox?.url || '');
+  if(customRoster && mailbox)await ctx.addInitScript(base=>{window.ZILLIONS_ASSET_BASE=base;},origin);
   const page = await ctx.newPage();
-  page.setDefaultTimeout(worldArmyFixture ? 80000 : 30000);
+  page.setDefaultTimeout(worldArmyFixture || constructionProbe ? 80000 : 30000);
   const notes = watch(page, label);
   observedPages.push({page,label,notes});
   return { ctx, page, notes };
@@ -219,10 +226,14 @@ try {
   const host = await context('host');
   await host.page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
   await configureRender(host.page);
-  if(!await host.page.locator('#a-invite').isVisible()){
+  if(customRoster || !await host.page.locator('#a-invite').isVisible()){
     await host.page.locator('#a-play').click();
     await host.page.locator('.custom-map-row').first().waitFor();
     await host.page.locator('.custom-map-row').first().click();
+    if (customRoster) {
+      await host.page.locator('#cu-pick-hero summary').click();
+      await host.page.locator('#play-heroes [data-key=axe]').click();
+    }
     await host.page.locator('#cu-invite').click();
   } else {
     await host.page.locator('#a-invite').click();
@@ -247,7 +258,7 @@ try {
   console.log('co-op: host invite survived refresh; opening guest');
   const guest = await context('guest');
   await guest.page.goto(guestTarget, { waitUntil: 'domcontentloaded' });
-  await configureRender(guest.page);
+  await configureRender(guest.page).catch(error=>{throw Error(error.message+' '+JSON.stringify(guest.notes.slice(-12)));});
   await guest.page.getByText(/You're in as /).waitFor({ timeout: worldArmyFixture ? 80000 : 20000 }).catch(async (error) => {
     const body = await guest.page.locator('body').innerText().catch(() => '');
     throw new Error(`${error.message}\nGUEST BODY:\n${body.slice(0, 1500)}\n${JSON.stringify({ host: await dump(host.page, host.notes), guest: await dump(guest.page, guest.notes) }, null, 2)}`);
@@ -263,6 +274,12 @@ try {
   }, null, { timeout: worldArmyFixture ? 80000 : 20000 }).catch(async (error) => {
     throw new Error(`${error.message} host=${JSON.stringify(await dump(host.page, host.notes))} guest=${JSON.stringify(await dump(guest.page, guest.notes))}`);
   });
+  if(customRoster){
+    if(await host.page.evaluate(()=>__app.ui.selectedHero)!=='axe')throw Error('Host hero lost on invite refresh');
+    const heroes=guest.page.locator('#herorow .herocard:enabled:visible');
+    if(await heroes.count()!==11)throw Error('Custom guest cannot choose every implemented hero');
+    await guest.page.locator('#herorow [data-key=sven]').click();
+  }
   await guest.page.locator('#share-ready').click();
   console.log('co-op: guest explicitly ready');
   const hostSnap = await probe(host.page);
@@ -360,6 +377,14 @@ try {
   await host.page.locator('#s-start').click();
   await host.page.locator('#screen-setup').waitFor({ state: 'hidden', timeout: 90000 }).catch(async(error)=>{ throw new Error(`${error.message} host=${JSON.stringify(await dump(host.page,host.notes))} guest=${JSON.stringify(await dump(guest.page,guest.notes))}`); });
   await guest.page.locator('#screen-setup').waitFor({ state: 'hidden', timeout: 90000 });
+  if(customRoster){
+    for(const participant of [host,guest]){
+      await participant.page.waitForFunction(()=>__app.game?.heroes?.length===2,null,{timeout:90000});
+      const actual=await participant.page.evaluate(()=>({heroes:__app.game.heroes.map(h=>h.key),persistent:__app.profile.mmoCharacters.length}));
+      if(actual.heroes.join(',')!=='axe,sven'||actual.persistent!==0)throw Error('Custom hero mismatch or unwanted founder: '+JSON.stringify(actual));
+    }
+    console.log('Custom host Axe and guest Sven confirmed in both simulations, no persistent characters created.');
+  }
   let synced = null;
   const deadline = Date.now() + 90000;
   let last = null;
@@ -379,6 +404,61 @@ try {
     throw new Error(`sims did not tick together ${JSON.stringify(last)} host=${JSON.stringify(await dump(host.page, host.notes))} guest=${JSON.stringify(await dump(guest.page, guest.notes))}`);
   }
   console.log('co-op: both simulations running');
+  if(process.argv.includes('--fog-probe')){
+    await host.page.evaluate(()=>{if(__app.game.phase==='found')__app.issue({t:'found',s:0,p:0});});
+    const results=await Promise.all([host.page,guest.page].map(async page=>{
+      await page.waitForFunction(()=>__app.game?.buildings.some(b=>b.kind==='hq') && __app.game.heroes.length===2,null,{timeout:60000});
+      return page.evaluate(async()=>{
+        const {fogBuildingSources,visibleInFog}=await import('/src/fog-of-war.js'),g=__app.game;
+        const keep=g.buildings.find(b=>b.kind==='hq'),s=fogBuildingSources(g);
+        return {s,keep:visibleInFog(s,keep.cx,keep.cz),corner:visibleInFog(s,0,0)};
+      });
+    }));
+    if(!results[0].keep||results[0].corner||JSON.stringify(results[0])!==JSON.stringify(results[1]))throw Error('Co-op local structure sight mismatch '+JSON.stringify(results));
+    console.log('co-op fog: host and guest independently see the same owned keep, not the distant corner.');
+  }
+  if(constructionProbe){
+    // Production controls, real host and guest peers, local relay.
+    await host.page.evaluate(()=>{if(__app.game.phase==='found')__app.issue({t:'found',s:0,p:0});});
+    await guest.page.waitForFunction(()=>__app.game?.phase==='live');
+    const goal=await guest.page.evaluate(()=>{
+      const a=__app,g=a.game,h=a.myHero();
+      const choices=g.plots.flatMap(p=>{
+        const offer=g.plotOffers(p)[0];
+        return p.tier===0 && offer && offer.cost<=g.gold ? [{p,offer}] : [];
+      }).sort((a,b)=>Math.hypot(h.x-a.p.cx,h.z-a.p.cz)-Math.hypot(h.x-b.p.cx,h.z-b.p.cz));
+      const {p,offer}=choices[0]; a.issue({t:'horder',p:a.myPlayer,k:'move',x:p.cx,z:p.cz});
+      return {id:p.id,cost:offer.cost,kind:p.kind};
+    });
+    const pages=[host.page,guest.page];
+    await guest.page.waitForFunction(id=>__app.game.heroInRange(__app.myHero(),__app.game.plots.find(p=>p.id===id)),goal.id,{timeout:60000});
+    await Promise.all(pages.map(page=>page.evaluate(()=>{
+      const g=__app.game,exec=g.exec.bind(g);
+      window.__buildCommands=[];
+      g.exec=c=>{if(c.t==='raise'||c.t==='unraise')window.__buildCommands.push({step:g.steps,t:c.t,p:c.p,id:c.id,range:g.heroInRange(g.heroes[c.p],g.plots.find(p=>p.id===c.id)),gold:g.gold});exec(c);};
+    })));
+    console.log('co-op construction: guest beside',goal);
+    const waitJob=(active)=>Promise.all(pages.map(page=>page.waitForFunction(({id,active})=>{
+      const p=__app.game.plots.find(v=>v.id===id);
+      return active?p?.work?.player===1:!p.work&&p.tier===0;
+    },{id:goal.id,active},{timeout:30000}))).catch(async err=>{
+      const state=await Promise.all(pages.map(page=>page.evaluate(id=>{
+        const a=__app,g=a.game,p=g?.plots.find(p=>p.id===id);
+        return {role:a.mpRole,player:a.myPlayer,frame:g?.steps,error:a._frameError?.message,commands:window.__buildCommands,phase:g?.phase,plot:[p?.id,p?.tier,p?.work?.player],intro:!!a.missionIntro,paused:a.paused,net:a.netMode};
+      },goal.id)));
+      throw Error('Construction state '+JSON.stringify(state)+': '+err.message);
+    });
+    const order=t=>guest.page.evaluate(({id,t})=>__app.issue({t,p:__app.myPlayer,id}),{id:goal.id,t});
+    const startGold=await guest.page.evaluate(()=>__app.game.gold);
+    await order('raise'); await waitJob(true);
+    await order('unraise'); await waitJob(false);
+    const refund=await Promise.all(pages.map(page=>page.evaluate(()=>__app.game.gold)));
+    if(refund.some(gold=>gold!==startGold))throw Error('Guest-cancel refund mismatch: '+JSON.stringify({refund,startGold,goal}));
+    await order('raise');
+    await Promise.all(pages.map(page=>page.waitForFunction(id=>__app.game.plots.find(p=>p.id===id)?.tier===1,goal.id,{timeout:45000})));
+    console.log('co-op construction: guest ordered '+goal.kind+', both peers saw escrow, canceled for '+goal.cost+' gold, then both raised tier 1');
+  }
+
   const verifyWorldArmy=async(stage)=>{
     if(!worldArmyFixture)return;
     const end=Date.now()+90000;let evidence=null;
@@ -403,6 +483,28 @@ try {
     await mkdir(process.env.ZILLIONS_COOP_QA_DIR, {recursive:true});
     await host.page.screenshot({path:join(process.env.ZILLIONS_COOP_QA_DIR,'host-battlefield.png')});
     await guest.page.screenshot({path:join(process.env.ZILLIONS_COOP_QA_DIR,'guest-battlefield.png')});
+  }
+  if(process.argv.includes('--custom-exit')) {
+    if(!customRoster || !mailbox || !process.argv.includes('--startup-only'))throw Error('Use local --custom-roster --startup-only for exit QA');
+    // Leave through actual guest and host controls. Either page deliberately
+    // quitting must not boot its own stale invite URL or reopen Your Leaders.
+    const hostEnds=process.argv.includes('--host-ends');
+    for(const who of hostEnds?[host,guest]:[guest,host]) {
+      const p=who.page;
+      if(who===host || !hostEnds){
+        await p.waitForFunction(()=>window.__app?.game&&!__app._preparingBattlefield&&!__app.startBarrier&&__app.ui.nav.inMatch,null,{timeout:90000});
+        await p.locator('#b-menu').click();
+        console.log('Exit opened',who===host?'host':'guest',await p.evaluate(()=>({screen:__app.ui._lastScreen,paused:__app.ui.pauseOpen,over:__app.game?.over,overlay:__app.ui.overlayHidden()})));
+        await p.locator('#p-quit').click();
+        await p.locator('#room-confirm-leave').click();
+      }
+      await p.waitForFunction(()=>window.__app && !__app.game && !__app.netMode && __app.ui._lastScreen==='custom' && !new URLSearchParams(location.search).has('coop'),null,{timeout:100000});
+      const state=await p.evaluate(()=>({role:__app.mpRole,selected:__app.ui._selectedArcadeMap?.id,hostKey:sessionStorage.getItem('zillions.share.host')}));
+      if(state.role || state.hostKey || !state.selected)throw Error('Stale multiplayer return: '+JSON.stringify(state));
+    }
+    const closed=await host.page.evaluate(code=>JSON.parse(localStorage.getItem('zillions.share.'+code))?.lobby?.closed,code);
+    if(!closed)throw Error('Host left a stale started invite in share discovery');
+    console.log('Both participants returned to the map browser, no stale peer/host key or invite URL; invite closed; host ended first: '+hostEnds);
   }
   if (!process.argv.includes('--startup-only')) {
   if (!liveRealtime) {

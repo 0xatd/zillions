@@ -15,16 +15,29 @@ import { EQUIP_SLOTS, MOD_KEYS, hashString } from './items.js';
 // 28: main's Keep tier-0 health (5400, salt 27) plus Iron Rain preparation
 // in the hash. A protocol-27 peer builds the same Keep but ignores Iron Rain
 // income, so it cannot share a room or a replay with this build.
-export const SIM_HASH_SALT = 28;
+// 30: build orders charge up front; pending work is timed, restored and hashed.
+// 31: survival reinforcements and post-conquest squad objectives.
+export const SIM_HASH_SALT = 31;
 
 export function stateHash(g) {
   let h = (7 * 31 + SIM_HASH_SALT) | 0;
+  if (g.mode === 'survival') h = (h * 31 + (g.steps | 0)) | 0; // post-conquest reinforcement clock
   if (g.ironRain) h = (h * 31 + hashString(JSON.stringify([Math.round(g.ironRain.prep * 1000), g.ironRain.commanderReleased]))) | 0;
   h = (h * 31 + hashString(g.stance || '')) | 0;
   if (g.worldArmy?.length) h = (h*31 + hashString(JSON.stringify([g.worldArmy,g.expeditionLosses,g.worldArmyDeployed])))|0;
   if (g.armyRally) h = (h * 31 + hashString(JSON.stringify(g.armyRally))) | 0;
   if (g.firstSiege) h = (h * 31 + hashString(JSON.stringify(g.firstSiege))) | 0;
   if(g.builders) h = (h * 31 + hashString(JSON.stringify(g.builders))) | 0;
+  for (const plot of g.plots || []) {
+    const work = plot.work;
+    if (!work) continue;
+    h = (h * 31 + (plot.id | 0)) | 0;
+    h = (h * 31 + hashString(`${work.mode}:${work.branch || ''}:${work.owner}`)) | 0;
+    h = (h * 31 + Math.round((work.left || 0) * 1000)) | 0;
+    h = (h * 31 + (work.player | 0)) | 0;
+    h = (h * 31 + Math.round((work.hp || 0) * 1000)) | 0;
+    h = (h * 31 + Math.round((work.cost || 0) * 1000)) | 0;
+  }
   h = (h * 31 + Math.round(g.gold)) | 0;
   h = (h * 31 + g.coins.length) | 0;
   h = (h * 31 + g.zombies.length) | 0;

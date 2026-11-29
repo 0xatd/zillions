@@ -222,3 +222,14 @@ test('a relay hub delivers the lobby to a second client once it is subscribed', 
   assert.equal(seen[0]?.t, 'lobby');
   assert.equal(seen[0].lobby.code, CODE);
 });
+
+test('custom invite retains its scope and selected heroes without changing campaign links', () => {
+  const custom = lobby({custom: true, hero:'axe'});
+  const guests = seatGuest(custom,{id:GUEST,name:'Guest',hero:'sven'}, NOW + 10);
+  const view = publicShareLobby(guests.lobby);
+  assert.equal(view.custom,true);
+  assert.deepEqual(view.seats.map(s => s.hero),['axe','sven']);
+  assert.equal(new URL(shareUrl('https://test.invalid',CODE,view.custom)).searchParams.get('custom'),'1');
+  assert.equal(publicShareLobby(lobby()).custom,false);
+  assert.equal(new URL(shareUrl('https://test.invalid',CODE)).searchParams.has('custom'),false);
+});

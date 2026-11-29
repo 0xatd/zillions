@@ -9,7 +9,7 @@ import {visibleInFog} from './fog-of-war.js';
 import {eventHearingGain, hearingGain} from './audio-distance.js';
 import { spellTarget, spellManaCost } from './hero-spells.js';
 import { heroAbility, abilityCooldown } from './hero-abilities.js';
-import { chapterIdentity, chapterFounder, CHAPTER_LEADERS, leaderAvailable, leaderRecord, recruitmentAllowed } from './chapter.js';
+import { chapterLeaderStyle, chapterIdentity, chapterFounder, CHAPTER_LEADERS, leaderAvailable, leaderRecord, recruitmentAllowed } from './chapter.js';
 import { COACH_STEPS, QUICK_DEFAULTS, coachAdvance, coachApply, coachComplete, coachStep, freshCoach, leaderHeroKey, localRetryHeroes, normalizeQuickSetup, pauseIntent, randomizeQuickSetup, fittedLabel } from './first-run.js';
 import { guestCommand } from './multiplayer-command.js';
 import { gateSupports } from './rampart-art-plan.js';
@@ -85,7 +85,7 @@ import {
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey } from './keybinds.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta } from './pointer-lock.js';
-import { pointerOrder, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop, settleBuildToggle } from './combat-input.js';
+import { pointerOrder, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop } from './combat-input.js';
 import {
   MMO_CLASSES, makeMmoCharacter, normalizeMmoCharacters, selectedMmoCharacter,
   addMmoCharacter, characterCamp, ensureDeployedLeader, recordMmoInstance, rewireLattice,
@@ -94,7 +94,7 @@ import {
   FOG_DARKNESS,
   FOG_EDGE_SOFTNESS,
   FOG_INNER_VEIL,
-  fogVisionSources,
+  fogVisionSources, fogBuildingSources, fogMobileSources, paintBuildingSight,
   MAX_VISION_SOURCES,
 } from './fog-of-war.js';
 
@@ -234,11 +234,9 @@ class App {
     this.keys = new Set();
     this.mouse = { x: 0, y: 0, gx: 0, gz: 0 };
     this.lastDir = { x: 0, z: 0, s: false };
-    // Build and fight are distinct action contexts. Right-click orders the hero.
-    // The dodge key funds construction in Build mode and dodges in Fight mode.
-    this.controlMode = 'build';
-    this.buttonPay = false;     // command-bar build button held state
-    this.lastPay = false;       // build pay held state, mirrored into the sim
+    // One control mode: move, cast, and order construction without a toggle.
+    this._buildPlotId = null;
+    this._buildCardOpen = false;
     this.payCoins = [];         // arcing purse-coins in flight (Thronefall build FX)
     this.projectiles = [];      // visible bullets/bolts/globs, slower than damage
     this.abilityFx = [];        // presentation-only hero ability telegraphs/shockwaves
@@ -289,12 +287,12 @@ class App {
         }
       },
       onCast: (slot = 0) => this.tryCast(slot),
-      onControlMode: () => this.toggleControlMode(),
-      onBuildHold: (on) => { this.buttonPay = !!on; if (on) this._payPressUsed = false; },
-      onBuildToggle: () => { this.buttonPay = !this.buttonPay; if (this.buttonPay) this._payPressUsed = false; },
+      onBuildOrder: (id, choice) => this._orderPlot(id, choice),
+      onBuildCancel: (id) => this.issue({ t: 'unraise', p: this.myPlayer, id }),
+      onBuildClose: () => { this._buildCardOpen = false; this._buildPlotId = null; },
       isMatchLive: () => !!(this.game && !this.game.over),
       onRally: (g) => { this.audio.init(); this.issue({ t: 'rally', g, p: this.myPlayer }); },
-      onBranch: (id, b) => this.issue({ t: 'choose', id, b, p: this.myPlayer }),
+      onBranch: (id, b) => this.issue({ t: 'raise', id, b, p: this.myPlayer }),
       onSpeed: (s) => this.setSpeed(s),
       onMute: () => { this.audio.setMuted(!this.audio.muted); this.ui.setMuteUI(this.audio.muted); },
       onSettings: (s) => this.applySettings(s),
@@ -791,7 +789,7 @@ class App {
     const titleCharacter = selectedMmoCharacter(this.profile);
     const heroKey = titleCharacter?.proxyHero || Object.keys(HEROES)[0];
     const heroDef = HEROES[heroKey] || HEROES[Object.keys(HEROES)[0]];
-    const titleHero = this._makeUnitMesh({ hero: true, key: heroKey, def: heroDef, auraRadius: 1.3 });
+    const titleHero = new THREE.Group();
     titleHero.scale.setScalar(2.65);
     titleHero.visible = !!titleCharacter;
     group.add(titleHero);
@@ -816,7 +814,21 @@ class App {
     if (!this.titleSpace) return;
     const { atmosphere, limb, constellations, orbitalGlobe, orbitalGlow, signals, ships, streaks, titleHero, heroPedestal, heroLight, system, planets } = this.titleSpace.userData;
     const systemView = this._systemViewActive();
-    const showTitleCharacter = !!selectedMmoCharacter(this.profile) && !systemView;
+    const selected = this.profile?.mmoCharacters?.find(c => c.id === this.profile.mmoCharacterId);
+    const showTitleCharacter = !!selected && !systemView;
+    if (showTitleCharacter) {
+      const key=selected.proxyHero||'scott';
+      const signature=JSON.stringify([selected.id,key,selected.chapterLeader,selected.classKey,selected.raceKey,selected.appearance,selected.customization,selected.equipment,this._appearanceRevision]);
+      if (titleHero.userData.signature!==signature) {
+        const old=titleHero.userData.body;
+        if(old){titleHero.remove(old);this._disposeObject3D(old);}
+        const resolved=this._heroBody({hero:true,key,def:HEROES[key]||HEROES.scott,characterStyle:characterCamp(selected,[]).characterStyle});
+        titleHero.add(resolved.node);titleHero.userData.body=resolved.node;
+        titleHero.userData.heroArt=resolved.kind;titleHero.userData.backFacing=resolved.kind==='marine'&&resolved.node.userData.twoHanded===true;titleHero.userData.signature=signature;
+        heroPedestal.material.color.setHex(HEROES[key]?.color||0x65a9ff);
+        heroLight.color.copy(heroPedestal.material.color);
+      }
+    }
     titleHero.visible = showTitleCharacter;
     heroPedestal.visible = showTitleCharacter;
     heroLight.visible = showTitleCharacter;
@@ -844,7 +856,7 @@ class App {
     const heroPos = cameraLocal(7.8, -4.5, -18);
     titleHero.position.copy(heroPos);
     titleHero.quaternion.copy(this.camera.quaternion);
-    titleHero.rotateY(-0.28);
+    titleHero.rotateY(titleHero.userData.backFacing ? Math.PI-.28 : -.28);
     const body = titleHero.userData.body;
     if (body) {
       body.position.y = Math.sin(t * 1.5) * 0.025;
@@ -949,44 +961,63 @@ class App {
     if (!canvas) return;
     this.characterPreviews ||= new Map();
     let p = this.characterPreviews.get(canvas.id);
-    if (!p || p.canvas !== canvas) {
-      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-      renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
-      const scene = new THREE.Scene();
-      const camera = new THREE.PerspectiveCamera(32, 1, .1, 20);
-      camera.position.set(1.65, 1.3, 3.6);
-      camera.lookAt(0, .8, 0);
-      scene.add(new THREE.HemisphereLight(0xcceaff, 0x10141c, 1.15));
-      const key = new THREE.DirectionalLight(0xffe2b5, 2.0); key.position.set(3, 4, 4); scene.add(key);
-      const rim = new THREE.DirectionalLight(0x8acbe7, 2.1); rim.position.set(-3, 2, -2); scene.add(rim);
-      const contact = new THREE.Mesh(new THREE.CircleGeometry(.28, 32), new THREE.MeshBasicMaterial({color:0x03090e,transparent:true,opacity:.24,depthWrite:false}));
-      contact.rotation.x = -Math.PI / 2; contact.position.y = -.035; contact.scale.y = .65; scene.add(contact);
-      p = { renderer, scene, camera, canvas, model: null };
-      this.characterPreviews.set(canvas.id, p);
+    if (p && p.canvas !== canvas) { this._disposeObject3D(p.model); p = null; }
+    if (!p) {
+      const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32,1,.05,30);
+      scene.add(new THREE.HemisphereLight(0xf1f6ff,0x303443,1.6));
+      const key = new THREE.DirectionalLight(0xffecd1,2.1);key.position.set(3,4,4);scene.add(key);
+      const rim = new THREE.DirectionalLight(0xa4d8ff,1.3);rim.position.set(-3,2,-2);scene.add(rim);
+      p = {canvas,scene,camera,model:null};
+      this.characterPreviews.set(canvas.id,p);
     }
-    p.style = style;
-    if (!marineKitReady() && !p.kitRequested) {
-      p.kitRequested = true;
-      loadMarineKit().then(ready => { if (ready && p.canvas.isConnected) this._setCharacterPreview(p.style); });
-    }
-    if (p.model) { p.scene.remove(p.model); this._disposeObject3D(p.model); }
-    const key = style.proxyHero || 'scott';
-    p.model = buildUnitModel({ hero: true, key, def: HEROES[key] || HEROES.scott, characterStyle: style.chapterLeader ? null : style }).node;
-    p.model.scale.setScalar(1.6);
-    p.model.position.y = -.02;
-    p.scene.add(p.model);
+    // Setters often run for hidden screens during auth hydration. No model
+    // allocation or GPU context until a player actually sees this preview.
+    p.style=style;
+    p.signature=JSON.stringify(style);
   }
 
-  _renderCharacterPreview(t) {
-    for (const [id, p] of this.characterPreviews || []) {
-      if (!p.canvas.isConnected) { p.renderer.dispose(); this.characterPreviews.delete(id); continue; }
-      if (!p.model || p.canvas.offsetParent === null) continue;
-      const w = Math.max(1, p.canvas.clientWidth), h = Math.max(1, p.canvas.clientHeight);
-      if (p.canvas.width !== Math.round(w * p.renderer.getPixelRatio()) || p.canvas.height !== Math.round(h * p.renderer.getPixelRatio())) {
-        p.renderer.setSize(w, h, false); p.camera.aspect = w / h; p.camera.updateProjectionMatrix();
-      }
-      p.model.rotation.y = matchMedia('(prefers-reduced-motion: reduce)').matches ? -.1 : -.1 + Math.sin(t * .35) * .12;
-      p.renderer.render(p.scene, p.camera);
+  _refreshPreviewModel(p) {
+    const style=p.style, key=style.proxyHero || 'scott';
+    const characterStyle = style.matchPick
+      ? null
+      : chapterLeaderStyle(style) ? null : style;
+    if (characterStyle && !marineKitReady() && !this._previewKitRequest) {
+      this._previewKitRequest = loadMarineKit().then(ok=>{if(ok) this._appearanceRevision=(this._appearanceRevision||0)+1;}).catch(()=>{});
+    }
+    const {kind,node}=this._heroBody({hero:true,key,def:HEROES[key]||HEROES.scott,characterStyle});
+    if (p.model) {p.scene.remove(p.model);this._disposeObject3D(p.model);}
+    const bounds=new THREE.Box3().setFromObject(node),sz=bounds.getSize(new THREE.Vector3());
+    const center=bounds.getCenter(new THREE.Vector3());
+    const fit=1.65/Math.max(sz.y,sz.x*.82,sz.z*.82,.01);
+    node.scale.multiplyScalar(fit);
+    node.position.set(-center.x*fit,-bounds.min.y*fit,-center.z*fit);
+    p.model=node;p.kind=kind;p.key=key;p.scene.add(node);
+    // Orbit the camera instead of rotating/translating the object's origin.
+    const yaw=kind==='marine' && node.userData.twoHanded ? Math.PI+.25 : .45;
+    const midY=Math.max(.3,sz.y*fit*.5);
+    p.camera.position.set(Math.sin(yaw)*3.6,midY+.30,Math.cos(yaw)*3.6);
+    p.camera.lookAt(0,midY,0);
+  }
+
+  _renderCharacterPreview() {
+    for (const [id,p] of this.characterPreviews || []) {
+      if (!p.canvas.isConnected) {this._disposeObject3D(p.model);this.characterPreviews.delete(id);continue;}
+      if (!p.canvas.getClientRects().length || !p.canvas.clientWidth || !p.canvas.clientHeight) continue;
+      const w=p.canvas.clientWidth,h=p.canvas.clientHeight;
+      const version=p.signature+'|'+(this._appearanceRevision||0);
+      if (version===p.version && w===p.w && h===p.h) continue;
+      if (version!==p.version) this._refreshPreviewModel(p);
+      p.version=version;p.w=w;p.h=h;
+      // A single renderer stamps stills into visible 2D canvases on changes.
+      // No GL context per route, per hero card or per idle frame.
+      const renderer=this._portraitRenderer ||= new THREE.WebGLRenderer({antialias:true,alpha:true});
+      p.renderer=renderer;
+      const pixelRatio=Math.min(devicePixelRatio||1,1.5);
+      renderer.setPixelRatio(pixelRatio);renderer.setSize(w,h,false);
+      p.camera.aspect=w/h;p.camera.updateProjectionMatrix();
+      renderer.render(p.scene,p.camera);
+      p.canvas.width=renderer.domElement.width;p.canvas.height=renderer.domElement.height;
+      p.canvas.getContext('2d').drawImage(renderer.domElement,0,0);
     }
   }
 
@@ -1212,6 +1243,9 @@ class App {
     await this.renderer.compileAsync(this.scene, this.camera);
     // Texture/buffer upload belongs to loading too, before startReady.
     this.tacticalVisuals.render();
+    if (this._customBattle && !snap && mp?.role !== 'spectator') {
+      try { localStorage.setItem('zillions:last-custom-map', mode + '-' + levelId); } catch {}
+    }
     this._netClockLast = performance.now();
     this.acc = 0;
     } catch (error) {
@@ -1304,7 +1338,7 @@ class App {
     this.map.drawMinimap(document.getElementById('minimap-base'));
     this.ui.hideStart();
     this.ui.initHUD(this.game, this.myPlayer,
-      this.game.mode === 'campaign' && this.mpRole !== 'spectator' ? selectedMmoCharacter(this.profile) : null);
+      this.game.mode === 'campaign' && !this._customBattle && this.mpRole !== 'spectator' ? selectedMmoCharacter(this.profile) : null);
     this.ui.setGameChatEnabled(this.netMode);
     if (this.netMode) this.ui.gameChatFill([]);
     this.setSpeed(1);
@@ -1312,11 +1346,9 @@ class App {
     // left on the minimap. The menu can orbit, but a run must not inherit it.
     this.camYaw = 0;
     this.lastDir = { x: 0, z: 0, s: false };
-    // The labyrinth has nothing to build, so construction markers stay hidden.
-    if (mode === 'labyrinth') {
-      this.controlMode = 'fight';
-      if (this.ui.setControlMode) this.ui.setControlMode('fight');
-    }
+    this._buildPlotId = null;
+    this._buildCardOpen = false;
+    if (this.ui.setControlMode) this.ui.setControlMode();
     this.ui.showBanner(replay
       ? `${level.name} — replay. Pause, change speed, or scrub. Follow the leader, or fly the camera.`
       : mode === 'daily'
@@ -2076,7 +2108,7 @@ class App {
     const binds = this.binds();
     const labels = Object.fromEntries(Object.entries({ build: 'build', defend: 'stance_defend',
       push: 'stance_push', north: 'move_up', west: 'move_left', south: 'move_down', east: 'move_right',
-      mode: 'build_mode', ability: 'ability1', ability2: 'ability2', ability3: 'ability3', ability4: 'ability4',
+      ability: 'ability1', ability2: 'ability2', ability3: 'ability3', ability4: 'ability4',
       center: 'camera_center' }).map(([label, action]) => [label, keyLabel(binds[action])]));
     const step = coachStep(this._coach, labels);
     if(step.id==='move' && this.game?.phase!=='found'){step.title='Lead your hero';step.body='Right-click the ground to move. Right-click an enemy to attack-move. Your party has already established the outpost.';}
@@ -2103,12 +2135,12 @@ class App {
     const steps = [
       [1.5, '🕹️ Right-click the ground to move. Right-click an enemy to attack. Hold SHIFT to sprint.'],
       [5, `🏳️ This land is unclaimed! Ride to a gold flag — the rings blink on your minimap — and press ${build} to found your city.`],
-      [14, `💰 Walk to a glowing foundation and HOLD ${build} — your coins build it.`],
+      [14, `💰 Select a glowing foundation and press ${build}. Pay the price, then wait while it rises.`],
       [24, `⚔️ Every gate is a ward: towers to hold it and a camp to muster at it. Press ${push} and those squads push out along the lanes on their own.`],
       [30, '🧱 Crag, water and deep wood are already wall — you only pay for the gaps. Out on the approaches, a fence across a pass costs almost nothing and funnels them into your tower.'],
       [36, this.game?.ironRain ? '🚩 Capture ground, then build a Forward Camp to extract its resources. Defend it to keep the income.' : '🚩 Stand on a lane node with no enemies nearby to take it. Held nodes pay you and let you raise a Forward Camp.'],
       [48, this.game?.ironRain ? '🔥 Destroy bases to stop their reinforcements. The last base deploys its commander when attacked.' : '🔥 Every hive keeps mustering until you raze it. Raze them all, then break the counterattack.'],
-      [62, `🔧 Damage repairs before upgrades — hold ${build} to restore health. Press ${tower} beside a tower to change what it shoots.`],
+      [62, `🔧 Select a damaged building and choose Repair. Press ${tower} beside a tower to change what it shoots.`],
     ];
     // The labyrinth trials have no colony, no gold and no army: base-building
     // advice there is noise. Give them their own three opening notes.
@@ -2141,11 +2173,20 @@ class App {
         error: err.message || 'Cloud sign-in failed.',
       };
       this.ui.setAccount(this.authStatus);
+      if(this._returnCustom)this._resumeCustomBrowser();
     }
+  }
+
+  _resumeCustomBrowser() {
+    this._returnCustom=false;
+    try { sessionStorage.removeItem('zillions-return-custom'); } catch {}
+    this._authenticatedEntryHandled=true;
+    this._openCustomGames();
   }
 
   async _applyAuth(status) {
     this.authStatus = status;
+    if(!status.signedIn){clearTimeout(this._presenceBadgeExpiry);this.ui.customOnline(null);}
     if (status.signedIn) {
       // Auth emits USER_UPDATED while chapter/roster writes are in flight.
       // An older hydration must not replace the founder/companion being saved.
@@ -2160,7 +2201,7 @@ class App {
       for (const entry of this.profile.mmoCharacters || []) quarantineForAuthoritativeLoad(entry);
       const character = selectedMmoCharacter(this.profile);
       if (character) {
-        this.ui.selectedHero = character.proxyHero;
+        if (!this.ui._customBattle) this.ui.selectedHero = character.proxyHero;
         this.profile.lastHero = character.proxyHero;
         try { await this._ensureAuthoritativeEconomy(character, { persistProfile: false }); }
         catch { this.ui.showBanner('Online inventory is unavailable. Legacy gear remains archived and no changes were made.', 'bad', 3200); }
@@ -2175,7 +2216,7 @@ class App {
       this._storeProfileLocally();
       this.ui.setProfile(this.profile);
       this.ui.setCampaign(this.profile.campaign || 0);
-      if (this.profile.lastHero) this.ui.preselectHero(this.profile.lastHero);
+      if (this.profile.lastHero && !this.ui._customBattle) this.ui.preselectHero(this.profile.lastHero);
       const cloudSave = await this.auth.loadLatestSave();
       if (cloudSave?.snap) {
         try { localStorage.setItem('zillions_save', JSON.stringify(cloudSave)); } catch { /* ignore */ }
@@ -2198,8 +2239,7 @@ class App {
     // A shared replay owns the screen. Account hydration above still ran.
     if (this._replayBoot) return;
     if (this._returnCustom && status.ready && !status.needsUsername) {
-      this._returnCustom = false; sessionStorage.removeItem('zillions-return-custom');
-      this._authenticatedEntryHandled = true; this._openCustomGames(); return;
+      this._resumeCustomBrowser(); return;
     }
     const retry = this._consumeBootRetry(status);
     if (retry) {
@@ -2256,10 +2296,10 @@ class App {
   _restartOrReturn() {
     const game = this.game;
     if (this.netMode || this.onlineMode || this.lobby?.game) {
-      if (this._customBattle) { try { sessionStorage.setItem('zillions-return-custom','1'); } catch {} }
       if (!this._customBattle && game?.over && game.mode === 'campaign' && selectedMmoCharacter(this.profile)) {
         try { sessionStorage.setItem('zillions-return-to-world', '1'); } catch { /* blocked storage */ }
       }
+      if (this._customBattle) return this._leaveOnlineMatch();
       location.reload();
       return;
     }
@@ -2279,7 +2319,7 @@ class App {
     }
     const custom = this._customBattle;
     const campaign = !custom && !!(game?.over && game.mode === 'campaign' && selectedMmoCharacter(this.profile));
-    this._leaveSoloMatch();
+    this._leaveSoloMatch(custom ? 'custom' : 'characters');
     if (custom) { this._customBattle = false; this._openCustomGames(); }
     else if (campaign) this.ui.showOverworld();
     else {
@@ -2341,16 +2381,15 @@ class App {
   // A live room still reloads: WebRTC seats, the lockstep inbox, and the
   // host's ready barrier are not safe to reconstruct mid-page.
   _quitToMenu() {
-    if (this.netMode || this.onlineMode || this.lobby?.game) {
-      location.reload();
-      return;
-    }
-    this._leaveSoloMatch();
+    if (this.netMode || this.onlineMode || this.lobby?.game) return this._leaveOnlineMatch();
+    const custom = this._customBattle;
+    this._leaveSoloMatch(custom ? 'custom' : 'characters');
+    if (custom) { this._customBattle=false; return this._openCustomGames(); }
     this.ui._playTab = 'campaign';
     this.ui._showScreen('main');
   }
 
-  _leaveSoloMatch() {
+  _leaveSoloMatch(destination = 'characters') {
     this._loadingZoom = false;
     this.paused = false;
     this.missionIntro = null;
@@ -2373,6 +2412,7 @@ class App {
     if (this.fogOfWar) {
       this.scene.remove(this.fogOfWar.mesh);
       this.fogOfWar.mesh.geometry.dispose();
+      this.fogOfWar.buildingSight.dispose();
       this.fogOfWar.material.dispose();
       this.fogOfWar = null;
     }
@@ -2388,7 +2428,7 @@ class App {
     this.pointerLock?.release();
     this.mpRole = null;
     this.ui.hideMatchChrome();
-    this.ui.nav.leaveMatch('characters');
+    this.ui.nav.leaveMatch(destination);
     this.showLoginBackdrop();
   }
 
@@ -2863,7 +2903,10 @@ class App {
   campFor(key) {
     const character = selectedMmoCharacter(this.profile);
     if ((this.ui.selectedMode || 'campaign') === 'campaign' && character && key === character.proxyHero) {
-      return characterCamp(character, this.profile.relics || []);
+      const camp=characterCamp(character,this.profile.relics||[]);
+      // A named Custom Games pick stays that hero even if a persistent
+      // character shares its proxy key. Existing stats/equipment are untouched.
+      return this._isCustomBattle() ? {...camp,characterStyle:null} : camp;
     }
     const ch = (this.profile.campaignHeroes || {})[key] || {};
     return {
@@ -3605,6 +3648,7 @@ class App {
   }
 
   _onHostMsg(idx, m) {
+    if (m.t==='customHostEndedAck') { this._shareEnding?.ack(idx); return; }
     if (m.t === 'hero') {
       this.guestNames[idx] = m.name || this.guestNames[idx] || `Player ${idx + 2}`;
       if (this.netMode) return; // reconnecting player mid-game — roster is locked
@@ -3788,7 +3832,7 @@ class App {
   async _enterShare(code) {
     let hostCode = '';
     try { hostCode = sessionStorage.getItem('zillions.share.host') || ''; } catch { /* private mode */ }
-    await this._ensureDefaultCommander();
+    if (new URLSearchParams(location.search).get('custom')!=='1') await this._ensureDefaultCommander();
     if (hostCode === code) {
       this._resumeShareHost(code);
       return;
@@ -3808,7 +3852,7 @@ class App {
     const lobby = saved?.lobby;
     if (lobby?.code === code && lobby.hostId === this._shareSelfId() && !lobby.closed) {
       this._shareCode = code;
-      this._shareUrl = shareUrl(location.origin, code);
+      this._shareUrl = shareUrl(location.origin, code, lobby.custom);
       this._shareLobby = { ...lobby, seats: lobby.seats.map((seat) => ({ ...seat, linked: !!seat.host, transport: '' })) };
       this._shareGuestSessions = new Map(lobby.seats.filter((seat) => !seat.host).map((seat) => [seat.id, seat.session]));
       this._shareSeen = new Set();
@@ -3816,6 +3860,7 @@ class App {
       this._shareFailed = false;
       this.mpRole = 'host';
       this.ui._shareLive = true;
+      if (lobby.custom) this.ui.preselectHero(lobby.seats.find(s=>s.host)?.hero);
       if (lobby.started) {
         // A saved lobby is not a running host simulation. End this invite
         // rather than advertise an unrejoinable match; keep the autosave
@@ -3827,7 +3872,7 @@ class App {
         this.ui.showBanner('The invite ended when the host refreshed. Resume your saved siege from Play Solo.', '', 8000);
         return;
       }
-      this.ui.showSetup({ mode: lobby.mode || 'campaign', share: true });
+      this.ui.showSetup({ mode: lobby.mode || 'campaign', share:true, custom:!!lobby.custom });
       this.ui.setRoomSettings({
         level: lobby.level || 1,
         difficulty: lobby.difficulty || 'casual',
@@ -3863,7 +3908,7 @@ class App {
       this.ui.noteGuestSession();
       this.ui._accountAccepted = true;
     }
-    await this._ensureDefaultCommander();
+    if (!this.ui._customBattle) await this._ensureDefaultCommander();
     if (!this.ui._diffPicked) this.ui.selectedDiff = QUICK_DEFAULTS.difficulty;
     if (!this.ui.selectedLevel) this.ui.selectedLevel = 1;
     this._openShareLobby();
@@ -3909,7 +3954,7 @@ class App {
     this.ui._clearBusy();
     if (this._shareLobby && !this._shareLobby.closed && !this._shareLobby.started) {
       this.ui._shareLive = true;
-      this.ui.showSetup({ mode: this._shareLobby.mode });
+      this.ui.showSetup({ mode: this._shareLobby.mode, share:true, custom:!!this._shareLobby.custom });
       this.ui.setRoomSettings({
         level: this._shareLobby.level,
         difficulty: this._shareLobby.difficulty,
@@ -3928,7 +3973,7 @@ class App {
     const id = this._shareSelfId();
     const code = existingCode || randomShareCode();
     this._shareCode = code;
-    this._shareUrl = shareUrl(location.origin, code);
+    this._shareUrl = shareUrl(location.origin, code, this.ui._customBattle);
     this._shareSeen = new Set();
     this._shareHands = new Map();
     this._shareFailed = false;
@@ -3937,6 +3982,7 @@ class App {
       code,
       hostId: id,
       hostName: this._publicName(),
+      custom: !!this.ui._customBattle,
       hero: this.ui.selectedHero || 'scott',
       unlockedLevel: highestUnlockedLevel(this.profile?.campaign),
       now: Date.now(),
@@ -3946,7 +3992,7 @@ class App {
     });
     this._rememberShareHost();
     this.ui._shareLive = true;
-    this.ui.showSetup({ mode: this._shareLobby.mode });
+    this.ui.showSetup({ mode: this._shareLobby.mode, share:true, custom:!!this._shareLobby.custom });
     this.ui.setRoomSettings({
       level: this._shareLobby.level,
       difficulty: this._shareLobby.difficulty,
@@ -4724,7 +4770,7 @@ class App {
     }
     if (!this._shareGuestShown) {
       this._shareGuestShown = true;
-      this.ui.showSetup({ mode: lobby.mode || 'campaign', share: true });
+      this.ui.showSetup({ mode: lobby.mode || 'campaign', share:true, custom:!!lobby.custom });
     }
     if (!this.netMode) {
       this.ui.selectedLevel = lobby.level || 1;
@@ -5148,6 +5194,14 @@ class App {
   }
 
   async _onGuestMsg(m) {
+    // Only the established host peer can end this invitation. A temporary
+    // disconnect or public browser announcement must never eject a guest.
+    if(m.t==='customHostEnded') {
+      if(this.mpRole==='guest' && this.netMode && this._customBattle && this._shareCode && this._shareCode===m.code){
+        this.net?.send({t:'customHostEndedAck'});this._reloadAfterMatch();
+      }
+      return;
+    }
     if (m.t === 'countdown') {
       this.audio.init();
       this.audio.countdown(m.count);
@@ -5462,7 +5516,7 @@ class App {
   async _openSocial() {
     const generation = this._socialGeneration = (this._socialGeneration || 0) + 1;
     clearInterval(this._socialTimer);
-    this.keys?.clear(); this.buttonPay = false;
+    this.keys?.clear();
     for (const id of ['l-friendcode','l-friendadd','m-party']) this.ui.root.querySelector('#'+id).disabled = !this.authStatus?.signedIn;
     if (!this.authStatus?.signedIn) { this.ui.lobbyFriends([]); this.ui.socialParty(null); this.ui.socialStatus('Sign in through Account to add friends and join parties.'); return; }
     const refresh = async () => {
@@ -5550,7 +5604,9 @@ class App {
         this._customGames = g;
         if (this.ui._lastScreen === 'custom') this._renderCustomBrowser();
       },
-      onOnline: (map) => { this.ui.lobbyOnline(map); this.ui.hubOnline(map ? map.size || Object.keys(map).length : 0); },
+      onOnline: (map) => { clearTimeout(this._presenceBadgeExpiry); this.ui.customOnline(map instanceof Map ? map.size : null);
+        if (map) this._presenceBadgeExpiry=setTimeout(()=>this.ui.customOnline(null),120000);
+        this.ui.lobbyOnline(map); this.ui.hubOnline(map?.size ?? null); },
       onFriends: (friends) => { if (this.authStatus?.signedIn) this.ui.lobbyFriends(friends); },
       onInvite: (inv) => this.ui.showInviteToast(inv, () => this.acceptInvite(inv)),
       onRoom: (game) => this._onRoomUpdate(game),
@@ -5576,7 +5632,7 @@ class App {
       this.lobby.refreshGames();
     } catch (e) {
       this.ui.lobbyStatus('❌ offline');
-      this.ui.showBanner('❌ Lobby unreachable — solo and manual invite codes still work.', 'bad', 6000);
+      if (this.ui._lastScreen !== 'custom') this.ui.showBanner('❌ Lobby unreachable — solo and manual invite codes still work.', 'bad', 6000);
     }
     return this.lobby;
   }
@@ -5754,7 +5810,7 @@ class App {
     // Match state (lockstep, scene, ticket, input) must not survive room closure.
     // Use the same clean menu boot as the host's explicit end-match action.
     // The account and persistent friend party are restored on startup.
-    if (this.netMode) return location.reload();
+    if (this.netMode) return this._reloadAfterMatch();
     this.ui.showLobby();
     const message = reason === 'removed' ? 'You were removed from the lobby.'
       : reason === 'match_ended' ? 'The host ended the match.'
@@ -5783,15 +5839,44 @@ class App {
     }
   }
 
+  _reloadAfterMatch() {
+    if (this._customBattle) {
+      // Reload disposes the lockstep runtime; never consume the invite again
+      // on that boot. Keep unrelated URL options and the saved world identity.
+      try { sessionStorage.setItem('zillions-return-custom','1'); } catch {}
+      if (this._shareCode || new URLSearchParams(location.search).has('coop')) {
+        try { sessionStorage.removeItem('zillions.share.host'); } catch {}
+        const url=new URL(location.href);url.searchParams.delete('coop');url.searchParams.delete('custom');
+        history.replaceState(null,'',url);
+      }
+    }
+    location.reload();
+  }
+
   async _leaveOnlineMatch() {
-    if (!this.lobby?.game || !this.netMode) return location.reload();
+    if (!this.lobby?.game || !this.netMode) {
+      if (this._customBattle && this._shareCode && this.mpRole==='host' && this._shareLobby) {
+        if(this._shareEnding)return;
+        this._shareLobby=closeLobby(this._shareLobby,Date.now());this._sharePublishLobby();
+        const pending=new Set(this.peers.flatMap((peer,i)=>peer?.open?[i]:[]));
+        if(pending.size) await new Promise(resolve=>{
+          const timer=setTimeout(resolve,1200);
+          this._shareEnding={ack:i=>{pending.delete(i);if(!pending.size){clearTimeout(timer);resolve();}}};
+          this._broadcast({t:'customHostEnded',code:this._shareCode});
+        });
+        this._shareEnding=null;
+        if(this._tab?.ownsLease() && this._tab.lease()?.kind==='share'){this._tab.release();this._tab.touch();}
+      }
+      return this._reloadAfterMatch();
+    }
     try {
       if (this.mpRole === 'host') {
         try { await this.lobby.signal({ t: 'roomClosed', to: 'all', reason: 'match_ended' }); } catch { /* status update remains authoritative */ }
       }
       await this.lobby.endGame();
     } finally {
-      location.reload();
+      this._releaseRoomLease();
+      this._reloadAfterMatch();
     }
   }
 
@@ -5904,17 +5989,23 @@ class App {
 
   _renderCustomBrowser() {
     const games = (this._customGames || []).filter(isCustomGame);
-    this.ui.showCustomBrowser({ games, offline: !this.lobby?.connected, hostName: this._publicName() });
+    const online=this.lobby?.connected && this.authStatus?.signedIn && Date.now()-(this.lobby.onlineSeenAt||0)<120000 ? this.lobby.online?.size ?? null : null;
+    this.ui.showCustomBrowser({ games, online, offline: !this.lobby?.connected || this._customRefreshFailed, signInRequired: this.authStatus?.enabled && !this.authStatus?.signedIn, loading: !!this._customRefreshPending, hostName: this._publicName() });
   }
 
-  _openCustomGames() {
+  _openCustomGames(refresh = false) {
     this._worldEncounter=null;
     this.ui._showScreen('custom');
+    if ((this.authStatus?.enabled && !this.authStatus.signedIn) || (!refresh && this.ui._customView !== 'rooms')) { this._renderCustomBrowser(); return; }
+    if (this._customRefreshPending) return;
+    this._customRefreshPending = true;
+    this._customRefreshFailed = false;
     this._renderCustomBrowser();
-    this._openLobby().then((lobby) => {
-      if (lobby?.connected) lobby.refreshGames().catch(() => this._renderCustomBrowser());
-      else this._renderCustomBrowser();
-    }).catch(() => this._renderCustomBrowser());
+    this._openLobby().then(lobby => lobby?.connected && lobby.refreshGames())
+      .catch(() => { this._customRefreshFailed = true; }).finally(() => {
+        this._customRefreshPending = false;
+        if (this.ui._lastScreen === 'custom') this._renderCustomBrowser();
+      });
   }
 
   playArcadeMap(map) {
@@ -5928,9 +6019,13 @@ class App {
 
   async createCustomGame({ name, mapId, mode, mapName, difficulty, maxPlayers, visibility = 'public' } = {}) {
     this._worldEncounter=null;
+    if (this.authStatus?.enabled && !this.authStatus.signedIn) {
+      this.ui.showBanner('Sign in from Account to host a lobby, or use Invite by link.', '', 4500);
+      return;
+    }
     const lobby = await this._openLobby();
     if (!lobby?.connected) {
-      this.ui.showBanner('📡 The lobby is unreachable — Custom Games needs the server.', 'bad', 4500);
+      this.ui.showBanner('Cannot reach the lobby server. Solo play still works.', 'bad', 4500);
       return;
     }
     if (lobby.game) {
@@ -6809,6 +6904,7 @@ class App {
       this._marineHeroLod = marineHeroUsesLod(marineHeroQuality);
       this._artLoading = loadAssets({ marineHeroQuality }).then(() => marineKit).then(() => {
         this.assetsLoaded = true;
+        this._appearanceRevision=(this._appearanceRevision||0)+1;
         setMapKit(kitGeometry);
         const choiceNow = this.tacticalVisuals?.choice || 'auto';
         if (marineHeroUsesLod(choiceNow) !== this._marineHeroLod) this._syncMarineHeroDetail();
@@ -6835,6 +6931,7 @@ class App {
     const apply = () => reloadMarineHeroes(choice).then(() => {
       if (generation !== this._marineHeroGeneration) return;
       this._dropMarineHeroLodMeshes();
+      this._appearanceRevision=(this._appearanceRevision||0)+1;
     }).finally(() => {
       // Clones shared the retired template's albedo and normal map. Free both
       // only after those meshes are gone. A superseded reload leaves the
@@ -7141,14 +7238,15 @@ class App {
       const pixel=2*Math.tan(this.camera.fov*Math.PI/360)*distance/Math.max(1,this.renderer.domElement.clientHeight);
       add(b.cx,y,b.cz,b.hp/b.maxHp,Math.max(1.6,48*pixel),Math.max(1.5,(b.hp/b.maxHp<=.3?7:5)*pixel/.12),true);
     }
+    const vision=fogVisionSources(g);
     for (const n of g.nests) {
-      if (n.alive && n.hp < n.maxHp) add(n.x, gy(n.x, n.z) + 2.6, n.z, n.hp / n.maxHp, 2.2);
+      if (n.alive && n.hp < n.maxHp && visibleInFog(vision,n.x,n.z)) add(n.x, gy(n.x, n.z) + 2.6, n.z, n.hp / n.maxHp, 2.2);
     }
     for (const u of g.units) {
       if (u.hp < u.maxHp) add(u.x, gy(u.x, u.z) + 1.45, u.z, Math.max(0, u.hp / u.maxHp), 0.8);
     }
     for (const zb of g.zombies) {
-      if (zb.type === 'brute' && zb.hp < zb.maxHp && visibleInFog(fogVisionSources(g),zb.x,zb.z)) { add(zb.x, gy(zb.x, zb.z) + 2.1, zb.z, zb.hp / zb.maxHp, 1.1); if (i >= MAXB) break; }
+      if (zb.type === 'brute' && zb.hp < zb.maxHp && visibleInFog(vision,zb.x,zb.z)) { add(zb.x, gy(zb.x, zb.z) + 2.1, zb.z, zb.hp / zb.maxHp, 1.1); if (i >= MAXB) break; }
     }
     this.barBg.count = this.barFg.count = i;
     this.barBg.instanceMatrix.needsUpdate = true;
@@ -7375,16 +7473,79 @@ class App {
     return g;
   }
 
+  _ensureScaffold(rec, plot) {
+    const ud = rec.group.userData;
+    if (ud.scaffold) return;
+    const scaffold = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: 0xf0c36a });
+    const reach = Math.max(0.9, (plot.size || 2) * 0.42);
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.4, 0.22), mat);
+      post.position.set(dx * reach, 1.2, dz * reach);
+      scaffold.add(post);
+    }
+    for (const rot of [0, Math.PI / 2]) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(reach * 2.1, 0.16, 0.16), mat);
+      beam.position.set(0, 2.35, 0);
+      beam.rotation.y = rot;
+      scaffold.add(beam);
+    }
+    const [mx, mz] = ud.labelPos || [plot.cx, plot.cz];
+    scaffold.position.set(mx, 0, mz);
+    rec.group.add(scaffold);
+    ud.scaffold = scaffold;
+  }
+
+  _showPlotWork(rec, plot) {
+    const ud = rec.group.userData;
+    const work = plot.work;
+    const rising = work.mode === 'build' || work.mode === 'rebuild';
+    rec.group.children.forEach((ch) => {
+      if (ch === ud.label || ch === ud.ring || ch === ud.prog || ch === ud.scaffold) return;
+      ch.visible = rising && (ch === ud.beacon || ch === ud.ghost);
+    });
+    if (rising) this._ensureScaffold(rec, plot);
+    if (ud.scaffold) ud.scaffold.visible = rising;
+    const frac = clamp(1 - work.left / Math.max(0.001, work.time), 0, 1);
+    const [px, pz] = ud.payPoint || [plot.cx, plot.cz];
+    ud.ring.visible = true;
+    ud.ring.position.set(px, 0.05, pz);
+    ud.ring.material.color.setHex(0xffe9a8);
+    ud.ring.material.opacity = 0.9;
+    ud.prog.visible = true;
+    ud.prog.position.set(px, 0.07, pz);
+    ud.prog.material.color.setHex(work.mode === 'repair' ? 0x75dfff : 0xffd75e);
+    if (Math.abs(frac - (ud.progFrac || 0)) > 0.02) {
+      ud.progFrac = frac;
+      ud.prog.geometry.dispose();
+      ud.prog.geometry = new THREE.RingGeometry(1.05, 1.32, 40, 1, -Math.PI / 2, Math.max(0.01, frac * Math.PI * 2));
+    }
+    const verb = work.mode === 'repair' ? 'Repair' : work.mode === 'rebuild' ? 'Rebuild' : work.mode === 'upgrade' ? 'Upgrade' : 'Building';
+    const sub = `${Math.max(0, Math.ceil(work.left))}s`;
+    const key = `${verb}|${sub}`;
+    if (ud.labelKey !== key) {
+      ud.labelKey = key;
+      const [lx, lz] = ud.labelPos;
+      rec.group.remove(ud.label);
+      ud.label.material.map.dispose();
+        ud.label.material.dispose();
+      ud.label = this._makeLabelSprite(work.mode === 'upgrade' ? '⬆️' : '🏗️', `${verb} ${sub}`);
+      ud.label.position.set(lx, 2.5, lz);
+      rec.group.add(ud.label);
+    }
+    ud.label.visible = true;
+    if (ud.pips) ud.pips.sprite.visible = false;
+    if (ud.tag) ud.tag.visible = false;
+  }
+
   _syncPlots(t) {
     const g = this.game;
     const mh = this.myHero();
-    const buildMode = this.controlMode !== 'fight';
     if (this._ghostMat) this._ghostMat.opacity = 0.42 + Math.sin(t * 1.8) * 0.08;
-    // Pips belong to the exact plot that Build would fund. A second nearest-
-    // ring search can disagree with game.buildTargetFor() and highlight one
-    // building while paying another.
-    let pipPlotId = -1;
-    if (buildMode && g.buildTargetFor && mh && !mh.dead) {
+    // The highlighted plot is the one the build card would order. A second
+    // nearest-ring search can disagree with game.buildTargetFor().
+    let pipPlotId = this._buildPlotId ?? -1;
+    if (!(pipPlotId >= 0) && g.buildTargetFor && mh && !mh.dead) {
       const target = g.buildTargetFor(mh);
       if (target) pipPlotId = target.plot.id;
     }
@@ -7416,14 +7577,17 @@ class App {
         : act.mode === 'branch' ? act.nt
         : { def: act.def || { name: act.label }, cost: act.cost, mode: act.mode };
       const built = plot.tier > 0 && !plot.ruined;
-      // Fight mode hides the pay rings below. The pad, ghost, and finished
-      // building stay, or a mode switch looks like the plot was destroyed.
-      // Foundation scenery (pad, posts, rubble, ghost) hides once built.
+      // Foundation scenery hides once the structure is standing.
       rec.group.children.forEach((ch) => {
-        if (ch !== ud.label && ch !== ud.ring && ch !== ud.prog && (!ud.pips || ch !== ud.pips.sprite)) ch.visible = !built;
+        if (ch !== ud.label && ch !== ud.ring && ch !== ud.prog && ch !== ud.scaffold && (!ud.pips || ch !== ud.pips.sprite)) ch.visible = !built;
       });
+      if (plot.work) {
+        this._showPlotWork(rec, plot);
+        continue;
+      }
+      if (ud.scaffold) ud.scaffold.visible = false;
 
-      if (!nt || !buildMode) { // fully built/maxed, or Fight mode hides build affordances.
+      if (!nt) { // fully built or maxed.
         ud.label.visible = false;
         if (ud.tag) ud.tag.visible = false;
         ud.ring.visible = false;
@@ -7476,43 +7640,20 @@ class App {
         ud.labelKey = wantKey;
         const [lx, lz] = ud.labelPos;
         rec.group.remove(ud.label);
+        ud.label.material.map.dispose();
+        ud.label.material.dispose();
         ud.label = this._makeLabelSprite(actionIcon, wantSub);
         ud.label.position.set(lx, built ? 3.1 : 2.1, lz);
         rec.group.add(ud.label);
       }
       if (ud.label.visible) ud.label.position.y = (built ? 3.1 : 2.1) + Math.sin(t * 2 + plot.id) * 0.12;
 
-      // Coin pips: cost as slots, filling as gold streams in — shown only
-      // when you ride close (a city of floating rings is noise, not info).
-      if (ud.pips) {
-        ud.pips.sprite.visible = plot.id === pipPlotId && !nt.branch && nt.mode !== 'repair';
-        if (ud.pips.sprite.visible) {
-          const total = Math.max(1, Math.min(12, Math.ceil(nt.cost)));
-          const hp = nt.mode === 'repair' ? g.plotHpState(plot) : null;
-          const progress = hp ? hp.hp / hp.maxHp : plot.paid / nt.cost;
-          const filled = Math.min(total, Math.floor(progress * total + 1e-6));
-          this._drawPips(ud.pips, total, filled);
-          ud.pips.sprite.position.y = (built ? 4.1 : 3.0) + Math.sin(t * 2 + plot.id) * 0.12;
-        }
-      }
-
-      // Ring: pulse when affordable, glow bright while paying.
-      ud.ring.visible = true;
-      const affordable = !nt.branch && g.gold + plot.paid >= 1;
-      const paying = (plot.payFx || 0) > 0;
-      if (paying) plot.payFx -= 1 / 60;
-      ud.ring.material.color.setHex(nt.branch ? 0xb98fdc : nt.mode === 'repair' ? 0x75dfff : paying ? 0xfff2c8 : 0xffd75e);
-      ud.ring.material.opacity = paying ? 0.9 : affordable ? 0.35 + Math.sin(t * 3 + plot.id) * 0.15 : 0.12;
-
-      // Progress arc.
-      const health = nt.mode === 'repair' ? g.plotHpState(plot) : null;
-      const frac = nt.branch ? 0 : clamp(health ? health.hp / health.maxHp : plot.paid / nt.cost, 0, 1);
-      ud.prog.material.color.setHex(nt.mode === 'repair' ? 0x75dfff : 0xffd75e);
-      ud.prog.visible = frac > 0.002;
-      if (Math.abs(frac - ud.progFrac) > 0.02 || (frac === 1) !== (ud.progFrac === 1)) {
-        ud.progFrac = frac;
-        ud.prog.geometry.dispose();
-        ud.prog.geometry = new THREE.RingGeometry(1.05, 1.32, 40, 1, -Math.PI / 2, Math.max(0.01, frac * Math.PI * 2));
+      if (ud.pips) ud.pips.sprite.visible = false;
+      ud.ring.visible = !!active;
+      ud.prog.visible = false;
+      if (active) {
+        ud.ring.material.color.setHex(nt.branch ? 0xb98fdc : nt.mode === 'repair' ? 0x75dfff : 0xffd75e);
+        ud.ring.material.opacity = 0.55 + Math.sin(t * 3 + plot.id) * 0.15;
       }
 
       // (Coin flight itself rides the 'paycoin' event — see _spawnPayCoins.)
@@ -7634,9 +7775,9 @@ class App {
       const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
       for (const mat of mats) {
         const pair = mat?.userData?.pbrSource || mat?.userData?.lambertStandIn || null;
-        for (const texture of materialTextures(mat)) texture.dispose();
-        if (pair && pair !== mat) for (const texture of materialTextures(pair)) texture.dispose();
-        disposePresentationMaterial(mat);
+        if(!o.userData.templateTextures) for (const texture of materialTextures(mat)) texture.dispose();
+        if (!o.userData.templateTextures && pair && pair !== mat) for (const texture of materialTextures(pair)) texture.dispose();
+        disposePresentationMaterial(mat, new Set(), !!o.userData.templateTextures);
       }
     });
   }
@@ -7658,6 +7799,31 @@ class App {
     };
   }
 
+  // One appearance decision for the battlefield, account stage, Armory and
+  // Custom Games. A customized character never borrows a named hero's GLB.
+  _heroBody(u) {
+    if (!u.characterStyle) {
+      const marine = MARINE_FLAGS.heroes && assetClone('marineHero_' + u.key);
+      if (marine) {
+        marine.scale.setScalar(.6);
+        return {kind:'marine', node:marine, weapon:assetPart(marine,'weapon'), limbs:{
+          legL:assetPart(marine,'leg_l'),legR:assetPart(marine,'leg_r'),
+          armL:assetPart(marine,'arm_l'),armR:assetPart(marine,'arm_r'),
+        }};
+      }
+      const kit = this._kitFigure('hero_' + u.key);
+      if (kit) { kit.node.scale.multiplyScalar(.78); return {kind:'kit', ...kit}; }
+      const authored = u.key === 'scott' && assetClone('heroScott');
+      if (authored) {
+        authored.scale.setScalar(.6);
+        return {kind:'slice',node:authored,weapon:assetPart(authored,'weapon'),limbs:{
+          legL:assetPart(authored,'leg_l'),legR:assetPart(authored,'leg_r'),
+        }};
+      }
+    }
+    return {kind:u.characterStyle ? 'custom' : 'procedural', ...buildUnitModel(u)};
+  }
+
   _makeUnitMesh(u) {
     const g = new THREE.Group();
     const body = new THREE.Group();
@@ -7673,51 +7839,20 @@ class App {
 
     if (u.hero) {
       const d = u.def;
-      // Marine heroes (default on, ?marineHeroes=0 opts out): art-marines GLBs.
-      const marineHero = MARINE_FLAGS.heroes && !u.characterStyle ? assetClone(`marineHero_${u.key}`) : null;
-      const kit = !marineHero && !u.characterStyle ? this._kitFigure(`hero_${u.key}`) : null;
-      const authored = !marineHero && !kit && u.key === 'scott' && !u.characterStyle ? assetClone('heroScott') : null;
-      if (marineHero) {
-        marineHero.scale.setScalar(0.6);
-        body.add(marineHero);
-        const weapon = assetPart(marineHero, 'weapon');
-        if (weapon) trackWeapon(weapon);
-        g.userData.limbs = {
-          legL: assetPart(marineHero, 'leg_l'), legR: assetPart(marineHero, 'leg_r'),
-          armL: assetPart(marineHero, 'arm_l'), armR: assetPart(marineHero, 'arm_r'),
-        };
-        // twoHanded comes from asset_root.extras on the GLB, not from the hero key.
+      const model = this._heroBody(u);
+      body.add(model.node);
+      g.userData.heroArt = model.kind;
+      g.userData.limbs = model.limbs;
+      if (model.kind === 'marine') {
         g.userData.marineHero = true;
-        g.userData.twoHanded = marineHero.userData.twoHanded === true;
-      } else if (kit) {
-        // Toy-kit hero figurine on its hoverbike (Scott / Alexander / Daniel).
-        // Mounted heroes remain larger than infantry, not house-sized.
-        // The selection ring and outline carry readability at distance;
-        // the body no longer needs the old 1.25× enlargement.
-        kit.node.scale.multiplyScalar(0.78);
-        g.userData.outlines = addInkOutline(kit.node, d.color || 0x0e0b10);
-        body.add(kit.node);
-        g.userData.limbs = kit.limbs;
-        g.userData.bob = { node: kit.node, y: kit.node.position.y };
-      } else if (authored) {
-        // Authored source uses real art-pipeline units. Normalize it to the
-        // existing collision/readability scale; visual meshes never change
-        // the deterministic unit radius.
-        authored.scale.setScalar(0.6);
-        body.add(authored);
-        const weapon = assetPart(authored, 'weapon');
-        if (weapon) trackWeapon(weapon);
-        g.userData.limbs = {
-          legL: assetPart(authored, 'leg_l'), legR: assetPart(authored, 'leg_r'),
-          armL: assetPart(authored, 'arm_l'), armR: assetPart(authored, 'arm_r'),
-        };
-      } else {
-        // Bespoke procedural rig per hero — see unit-art.js.
-        const model = buildUnitModel(u);
-        body.add(model.node);
-        g.userData.limbs = model.limbs;
-        for (const part of model.weaponParts) weaponParts.push(part);
+        g.userData.twoHanded = model.node.userData.twoHanded === true;
       }
+      if (model.kind === 'kit') {
+        g.userData.outlines = addInkOutline(model.node, d.color || 0x0e0b10);
+        g.userData.bob = { node: model.node, y: model.node.position.y };
+      }
+      if (model.weapon) trackWeapon(model.weapon);
+      for (const part of model.weaponParts || []) weaponParts.push(part);
       // Hero marker: a bright gold ring on a dark backing disc, so the hero
       // reads against sand, grass and snow alike.
       const backGeo = new THREE.RingGeometry(0.46, 0.8, 32);
@@ -8353,12 +8488,6 @@ class App {
       switch (act) {
         case 'dodge': {
           e.preventDefault();
-          // The mode owns Space. Held-input turns it into payment in Build
-          // mode; only Fight mode may dispatch a dodge command.
-          if (this.controlMode !== 'fight') {
-            if (this.game.phase === 'found') this._tryFound();
-            break;
-          }
           if (this.game.phase === 'found') break;
           const dir = this.lastDir || { x: 0, z: 0 };
           this.issue({ t: 'dodge', p: this.myPlayer, x: dir.x, z: dir.z });
@@ -8390,12 +8519,18 @@ class App {
           e.preventDefault();
           this._lookAtKeep();
           break;
-        case 'build_mode':
-          e.preventDefault();
-          this.toggleControlMode();
-          break;
         case 'build':
+          e.preventDefault();
           if (this.game.phase === 'found') this._tryFound();
+          else this._onBuildKey(false);
+          break;
+        case 'build_alt':
+          e.preventDefault();
+          this._onBuildKey(true);
+          break;
+        case 'cancel_build':
+          e.preventDefault();
+          this._cancelBuildSelection();
           break;
         case 'stance_defend': e.preventDefault(); this._orderStance('defend'); break;
         case 'stance_follow': e.preventDefault(); this._orderStance('guard'); break;
@@ -8532,8 +8667,16 @@ class App {
         // Do not select an enemy through an occluding terrain ridge.
         const direction=best.world.clone().sub(this.camera.position),distance=direction.length();
         const ray=new THREE.Raycaster(this.camera.position,direction.normalize(),0,distance-.2);
-        if(!best.enemy||!ray.intersectObject(this.terrain,true).length)this.ui.inspectUnit(this.game,best.unit,best.enemy);
-      } else {this.ui._battlePanel=null;}
+        if(!best.enemy||!ray.intersectObject(this.terrain,true).length){
+          this._buildPlotId=null;this._buildCardOpen=false;
+          this.ui.inspectUnit(this.game,best.unit,best.enemy);
+        }
+      } else {
+        const plot=this._plotUnderPointer(e);
+        this.ui._battlePanel=null;
+        if(plot){this._buildPlotId=plot.id;this._buildCardOpen=true;}
+        else {this._buildPlotId=null;this._buildCardOpen=false;}
+      }
     });
   }
 
@@ -8599,12 +8742,7 @@ class App {
     if (!point) return;
     const q = quantizeOrder(point.x, point.z);
     const cmd = { t: 'horder', p: this.myPlayer, x: q.x, z: q.z, k: order.k };
-    if (order.k === 'attack') {
-      // An explicit attack order is an unambiguous combat intent. Do not leave
-      // the player paying for a plot with their abilities silently disabled.
-      if (this.controlMode !== 'fight') this.toggleControlMode();
-      if (picked.enemy) cmd.id = picked.unit.id;
-    }
+      if (order.k === 'attack' && picked.enemy) cmd.id = picked.unit.id;
     this.issue(cmd);
     this._showOrderMarker(q.x, q.z, order.k);
   }
@@ -8665,14 +8803,6 @@ class App {
   // aligned with the minimap: north is always north.
   _releaseBattleInput() {
     this.keys.clear();
-    this._payAck = false;
-    if (!this.buttonPay && !this.lastPay) return;
-    this.buttonPay = false;
-    this._payPressUsed = false;
-    if (this.lastPay && this.game && !this.game.over) {
-      this.lastPay = false;
-      this.issue({ t: 'pay', p: this.myPlayer, on: false });
-    } else this.lastPay = false;
   }
 
   _orderStance(stance) {
@@ -8700,18 +8830,6 @@ class App {
 
   _updateHeroInput() {
     if (!this.game || this.game.over || this.mpRole === 'spectator') return;
-    const heldHero = this.myHero();
-    // The simulation ends a completed hold itself. A latched on-screen button
-    // must not immediately start the next tier. In co-op the pay command is
-    // still in the outbox when payHold is false, so wait until the sim has
-    // acknowledged the start before treating a clear hold as completion.
-    const settled = settleBuildToggle({
-      buttonPay: this.buttonPay, lastPay: this.lastPay,
-      payHold: !!heldHero?.payHold, acked: !!this._payAck,
-    });
-    this.buttonPay = settled.buttonPay;
-    this.lastPay = settled.lastPay;
-    this._payAck = settled.acked;
     let dx = 0, dz = 0;
     const binds = this.binds();
     const active = document.activeElement;
@@ -8727,38 +8845,140 @@ class App {
       this.lastDir = { x: dx, z: dz, s };
       this.issue({ t: 'hdir', p: this.myPlayer, x: dx, z: dz, s });
     }
-    // Build mode owns construction input. Space is the mode-primary action;
-    // the configured Build key remains an accessible secondary binding.
-    const h = this.myHero();
-    const canPay = this.game && this.game.phase === 'live' && h && !h.dead && !!this.game.buildTargetFor(h);
-    if (this.buttonPay && !canPay) this.buttonPay = false;
-    const bindsNow = this.binds();
-    const buildHeld = isHeld(bindsNow, this.keys, 'build') || isHeld(bindsNow, this.keys, 'dodge');
-    const physicalPayHeld = buildHeld || !!this.buttonPay;
-    // Eligibility can disappear after repair (a specialisation is due), then
-    // return while the same key/button remains down. Only a physical release
-    // rearms that press; lastPay alone tracks eligibility, not release.
-    // A finished plot clears the sim hold. If another foundation is already
-    // in reach, that same press may fund it. Leaving range and coming back
-    // is not a new press.
-    const payTarget = canPay ? this.game.buildTargetFor(h)?.plot?.id ?? null : null;
-    if (physicalPayHeld && this._payPressUsed && payTarget != null && this._payTargetId != null && payTarget !== this._payTargetId) {
-      this._payPressUsed = false;
-      this.lastPay = false;
+  }
+
+  _plotForBuildKey() {
+    const selected = this._buildPlotId != null
+      ? this.game.plots.find((plot) => plot.id === this._buildPlotId)
+      : null;
+    if (selected && this.game.firstSiegePlotVisible(selected) && !this.game.plotLocked(selected)) return selected;
+    const hero = this.myHero();
+    if (!hero || hero.dead) return null;
+    let best = null;
+    let bestDist = PAY_RADIUS * PAY_RADIUS;
+    for (const plot of this.game.plots) {
+      if (!this.game.heroInRange(hero, plot)) continue;
+      if (!plot.work && !this.game.plotOffers(plot).length) continue;
+      const [px, pz] = this.game.payPoint(plot, hero);
+      const dist = (hero.x - px) ** 2 + (hero.z - pz) ** 2;
+      if (dist <= bestDist) { bestDist = dist; best = plot; }
     }
-    this._payTargetId = payTarget;
-    if (!physicalPayHeld) this._payPressUsed = false;
-    const pay = this.controlMode === 'build' && canPay && physicalPayHeld
-      && (!this._payPressUsed || this.lastPay);
-    if (pay !== this.lastPay) {
-      this.lastPay = pay;
-      if (pay) this._payPressUsed = true;
-      else this._payAck = false;
-      this.issue({ t: 'pay', p: this.myPlayer, on: pay });
-      // Solo applies the command before this returns. Co-op only acks once
-      // the lockstep window sets payHold.
-      if (pay && !this.netMode) this._payAck = !!this.myHero()?.payHold;
+    return best;
+  }
+
+  _onBuildKey(alt) {
+    if (!this.game || this.game.phase !== 'live' || this.replay) return;
+    const plot = this._plotForBuildKey();
+    if (!plot) {
+      this.ui.showBanner('Select a plot, or stand beside one.', 'info', 1200);
+      return;
     }
+    const already = this._buildCardOpen && this._buildPlotId === plot.id;
+    this._buildPlotId = plot.id;
+    this._buildCardOpen = true;
+    if (!already) return;
+    const hero = this.myHero();
+    if (!hero || !this.game.heroInRange(hero, plot)) {
+      this.ui.showBanner('Move closer to start construction.', 'info', 1400);
+      return;
+    }
+    if (plot.work) return;
+    const offers = this.game.plotOffers(plot);
+    const offer = alt ? offers[1] : offers[0];
+    if (!offer || (alt && offers.length < 2)) return;
+    this._orderPlot(plot.id, offer.branch || offer.key);
+  }
+
+  _orderPlot(id, choice) {
+    const plot = this.game?.plots.find((item) => item.id === id);
+    const hero = this.myHero();
+    if (!plot || !hero || !this.game.heroInRange(hero, plot)) {
+      this.ui.showBanner('Move closer to start construction.', 'info', 1400);
+      return;
+    }
+    this.issue({ t: 'raise', p: this.myPlayer, id, ...(choice ? { b: choice } : {}) });
+  }
+
+  _paintBuildCard(hero) {
+    if (this.replay || !this.game || this.game.over || this.game.phase !== 'live' || !this._buildCardOpen || this._buildPlotId == null) {
+      this.ui.showBuildCard(null);
+      this._paintBuildNudge(hero);
+      return;
+    }
+    const plot = this.game.plots.find((item) => item.id === this._buildPlotId);
+    if (!plot || this.game.plotLocked(plot) || !this.game.firstSiegePlotVisible(plot)) {
+      this._buildPlotId = null;
+      this._buildCardOpen = false;
+      this.ui.showBuildCard(null);
+      return;
+    }
+    const near = !!(hero && !hero.dead && this.game.heroInRange(hero, plot));
+    const binds = this.binds();
+    this.ui.showBuildHint(null);
+    this.ui.showBuildCard({
+      plotId: plot.id,
+      title: PLOT_KINDS[plot.kind].name,
+      icon: PLOT_KINDS[plot.kind].icon,
+      near,
+      gold: this.game.gold,
+      work: plot.work,
+      canCancel: this.game.canCancelWork(plot, this.myPlayer),
+      offers: plot.work ? [] : this.game.plotOffers(plot),
+      keys: {
+        confirm: keyLabel(binds.build),
+        alt: keyLabel(binds.build_alt),
+        cancel: keyLabel(binds.cancel_build),
+      },
+    });
+  }
+
+  _paintBuildNudge(hero) {
+    if (!hero || hero.dead || this.replay || this.game?.phase !== 'live' || this._buildCardOpen) {
+      this.ui.showBuildHint(null);
+      return;
+    }
+    const target = this.game.buildTargetFor?.(hero);
+    if (!target) { this.ui.showBuildHint(null); return; }
+    const { plot, act, nt } = target;
+    const name = act.mode === 'repair' ? PLOT_KINDS[plot.kind].name : (act.def || nt.def)?.name;
+    const verb = act.mode === 'repair' ? 'Repair' : act.mode === 'rebuild' ? 'Rebuild' : plot.tier > 0 ? 'Upgrade' : 'Build';
+    this.ui.showBuildHint(`<div>Press <kbd>${keyLabel(this.binds().build)}</kbd> to ${verb.toLowerCase()} <b>${name}</b> · ${Math.ceil(act.cost)} gold</div>`);
+  }
+
+  _cancelBuildSelection() {
+    const plot = this._buildPlotId != null
+      ? this.game?.plots.find((item) => item.id === this._buildPlotId)
+      : null;
+    if (plot?.work) this.issue({ t: 'unraise', p: this.myPlayer, id: plot.id });
+    else { this._buildCardOpen = false; this._buildPlotId = null; }
+  }
+
+  _plotUnderPointer(e) {
+    if (!this.game || !this.terrain || !this.camera) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    const pointer = new THREE.Vector2((e.clientX - rect.left) / rect.width * 2 - 1, 1 - (e.clientY - rect.top) / rect.height * 2);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(pointer, this.camera);
+    const hit = ray.intersectObject(this.terrain, true)[0];
+    if (!hit) return null;
+    const x = hit.point.x;
+    const z = hit.point.z;
+    let best = null;
+    let bestDist = Infinity;
+    for (const plot of this.game.plots) {
+      if (!this.game.firstSiegePlotVisible(plot) || this.game.plotLocked(plot)) continue;
+      let dist = Infinity;
+      if (plot.kind === 'wall') {
+        const anchor = plot.anchor || plot.gate || [plot.cx, plot.cz];
+        dist = Math.hypot(x - (anchor[0] + 0.5), z - (anchor[1] + 0.5));
+        const onTile = plot.tiles?.some(([tx, tz]) => Math.abs(x - tx - 0.5) < 0.75 && Math.abs(z - tz - 0.5) < 0.75);
+        if (!onTile && dist > 1.6) continue;
+      } else if (x < plot.x - 0.6 || x > plot.x + plot.size + 0.6 || z < plot.z - 0.6 || z > plot.z + plot.size + 0.6) {
+        continue;
+      } else dist = Math.hypot(x - plot.cx, z - plot.cz);
+      if (dist < bestDist) { bestDist = dist; best = plot; }
+    }
+    return best;
   }
 
   myHero() { return this.game ? this.game.heroes[this.myPlayer] : null; }
@@ -8819,25 +9039,6 @@ class App {
         this.blockFx.splice(i, 1);
       }
     }
-  }
-
-  toggleControlMode() {
-    this.pendingAbility = null;
-    this.controlMode = this.controlMode === 'build' ? 'fight' : 'build';
-    this._noteCoach({ type: 'mode' });
-    this.buttonPay = false;
-    if (this.lastPay && this.controlMode === 'fight') {
-      this.lastPay = false;
-      this.issue({ t: 'pay', p: this.myPlayer, on: false });
-    }
-    if (this.ui.setControlMode) this.ui.setControlMode(this.controlMode);
-    // Build mode has nothing to offer until there is a colony. Say so, and
-    // say where to go, instead of an empty palette under a "Build mode." chip.
-    if (this.controlMode === 'build' && this.game) {
-      if (this.game.mode === 'labyrinth') this.ui.showBanner('This trial has no colony, so there is nothing to build. Alt switches back to Fight mode.', 'info', 2600);
-      else if (this.game.phase === 'found') this.ui.showBanner('Nothing to build until the city is founded. Ride to a gold flag and hold B beside it.', 'info', 2600);
-    }
-    this.audio.click();
   }
 
   tryCast(slot = 0) {
@@ -9160,10 +9361,14 @@ class App {
     if (this.fogOfWar) {
       this.scene.remove(this.fogOfWar.mesh);
       this.fogOfWar.mesh.geometry.dispose();
+      this.fogOfWar.buildingSight.dispose();
       this.fogOfWar.material.dispose();
       this.fogOfWar = null;
     }
     if (!this.game || !this.map) return;
+    const size=this.map.size||MAP_SIZE;
+    const buildingSight=new THREE.DataTexture(new Uint8Array(size*size),size,size,THREE.RedFormat);
+    buildingSight.minFilter=buildingSight.magFilter=THREE.LinearFilter;
     const points = Array.from({ length: MAX_VISION_SOURCES }, () => new THREE.Vector3(-9999, -9999, 0));
     const material = new THREE.ShaderMaterial({
       transparent: true,
@@ -9172,6 +9377,7 @@ class App {
       uniforms: {
         uVisionCount: { value: 0 },
         uVision: { value: points },
+        uBuildingSight:{value:buildingSight}, uMapSize:{value:size},
         uDarkness: { value: FOG_DARKNESS },
         uInnerVeil: { value: FOG_INNER_VEIL },
         uSoftness: { value: FOG_EDGE_SOFTNESS },
@@ -9188,12 +9394,14 @@ class App {
         #define MAX_VISION ${MAX_VISION_SOURCES}
         uniform int uVisionCount;
         uniform vec3 uVision[MAX_VISION];
+        uniform sampler2D uBuildingSight;
+        uniform float uMapSize;
         uniform float uDarkness;
         uniform float uInnerVeil;
         uniform float uSoftness;
         varying vec2 vWorldXZ;
         void main() {
-          float visible = 0.0;
+          float visible = texture2D(uBuildingSight,vWorldXZ/uMapSize).r;
           for (int i = 0; i < MAX_VISION; i++) {
             if (i >= uVisionCount) break;
             float distanceToScout = distance(vWorldXZ, uVision[i].xy);
@@ -9209,7 +9417,6 @@ class App {
         }
       `,
     });
-    const size = this.map.size || MAP_SIZE;
     const geometry = new THREE.PlaneGeometry(size, size);
     geometry.rotateX(-Math.PI / 2);
     const mesh = new THREE.Mesh(geometry, material);
@@ -9217,13 +9424,18 @@ class App {
     mesh.renderOrder = 10000;
     mesh.frustumCulled = false;
     this.scene.add(mesh);
-    this.fogOfWar = { mesh, material, points };
+    this.fogOfWar = { mesh, material, points, buildingSight };
     this._updateFogOfWar();
   }
 
   _updateFogOfWar() {
     if (!this.fogOfWar) return;
-    const sources = fogVisionSources(this.game);
+    const sources = fogMobileSources(this.game);
+    const structures=fogBuildingSources(this.game),f=this.fogOfWar;
+    if (structures!==f.structures) {
+      paintBuildingSight(f.buildingSight.image.data,f.buildingSight.image.width,structures);
+      f.buildingSight.needsUpdate=true;f.structures=structures;
+    }
     for (let i = 0; i < this.fogOfWar.points.length; i++) {
       const source = sources[i];
       this.fogOfWar.points[i].set(
@@ -9258,7 +9470,7 @@ class App {
       this.audio.eventGain=eventHearingGain(this.myHero() || (this.isSpectator ? {x:this.focus.x,z:this.focus.z} : null),e);
       switch (e.type) {
         case 'groundstrike': {
-          if(fogVisionSources(g).some(v=>Math.hypot(v.x-e.x,v.z-e.z)<v.radius)) {
+          if(visibleInFog(vision,e.x,e.z)) {
             this._impactRing(e.x,e.z,{color:e.color||(e.kind==='acid'?0xdfff55:0xff7844),radius:e.radius,life:.28});
             this.burst(e.x, 0.35, e.z, { count: 16, color: e.color || 0xff7844, speed: 2.2, life: 0.4, size: 0.5, up: 1.6 });
           }
@@ -9990,52 +10202,10 @@ class App {
         }
       }
 
-      // Branch choice UI when standing at a branch-ready plot.
       const mh = this.myHero();
-      const buildMode = this.controlMode !== 'fight';
-      let branchPlot = null;
-      if (!this.replay && buildMode && mh && !mh.dead && !mh.payHold) {
-        const funding = this.game.buildTargetFor(mh);
-        if (!funding) {
-        for (const plot of this.game.plots) {
-          const nt = this.game.nextTier(plot);
-          if (!nt || !nt.branch || this.game.plotAction(plot)?.mode !== 'branch') continue;
-          const [px, pz] = this.game.payPoint(plot, mh);
-          if ((mh.x - px) ** 2 + (mh.z - pz) ** 2 < (PAY_RADIUS + 1.5) ** 2) { branchPlot = { plot, options: nt.options }; break; }
-        }
-        }
-      }
-      this.ui.showBranch(branchPlot);
-
-      // Build prompt while parked on something fundable.
-      let hint = null;
-      if (mh && !mh.dead && this.game.phase === 'live' && !branchPlot) {
-        const target = this.game.buildTargetFor(mh);
-        if (target) {
-          const { plot, act, nt } = target;
-          const actualBuilding = plot.tier > 0 || act.mode === 'repair' || act.mode === 'rebuild';
-          if (buildMode || actualBuilding) {
-            const paid = act.mode === 'repair' ? 0 : plot.paid;
-            const cost = Math.max(1, Math.ceil(act.cost - paid));
-            const verb = act.mode === 'repair' ? 'repair' : act.mode === 'rebuild' ? 'rebuild' : plot.tier > 0 ? 'upgrade to' : 'build';
-            const name = act.mode === 'repair' ? PLOT_KINDS[plot.kind].name : (act.def || nt.def).name;
-            const health = this.game.plotHpState(plot);
-            const hpLabel = `${Math.ceil(health.hp)} / ${Math.ceil(health.maxHp)} HP`;
-            const role = act.mode === 'repair' ? 'Restores health; keeps the current tier.' : this._plotRole(plot, nt);
-            const buildKey = keyLabel(this.binds().dodge);
-            const buildAltKey = keyLabel(this.binds().build);
-            const overlayKey = keyLabel(this.binds().build_mode);
-            hint = mh.payHold
-              ? `<div><b>${act.mode === 'repair' ? '🔧 Repairing' : act.mode === 'rebuild' ? '🏗️ Rebuilding' : plot.tier > 0 ? '⬆️ Upgrading' : '🏗️ Building'} ${name}</b> · ${act.mode === 'repair' ? hpLabel + ' · ' : ''}${cost}🪙 remaining</div><div class="buildrole">${this.game.gold < 1 ? 'No gold — work paused.' : 'Release to stop.'}</div>`
-              : buildMode
-                ? `<div>Hold <kbd>${buildKey}</kbd> or <kbd>${buildAltKey}</kbd> — ${verb} <b>${name}</b> (${cost}🪙)${act.mode === 'repair' ? ' · ' + hpLabel : ''}</div><div class="buildrole">${role} · ${overlayKey} switches to Fight mode.</div>`
-                : `<div><kbd>${overlayKey}</kbd> Build mode — ${verb} <b>${name}</b> (${cost}🪙)${act.mode === 'repair' ? ' · ' + hpLabel : ''}</div><div class="buildrole">${role}</div>`;
-          }
-        }
-      }
-      this.ui.showBuildHint(this.replay ? null : hint);
-
-      this.ui.update(this.game, this.myPlayer, { controlMode: this.controlMode, paying: !!this.buttonPay || !!mh?.payHold });
+      this.ui.showBranch(null);
+      this._paintBuildCard(mh);
+      this.ui.update(this.game, this.myPlayer, {});
       if (this.game.over) this.ui.suppressPauseVeil();
       this._updateWaveApproach();
       this.ui.updateBoss(this.game);

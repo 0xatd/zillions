@@ -14,7 +14,8 @@ import { dailyChallenge, validDay } from './daily.js';
 // 28: Keep tier-0 health is 5400 and Iron Rain changes income and the finale.
 // A replay from 27 would resolve that fight differently and is refused
 // before the first step.
-export const SIM_VERSION = 28;
+// 30: build orders charge up front; pending work is timed, restored and hashed.
+export const SIM_VERSION = 31;
 export const SHARE_REPLAY_VERSION = 1;
 
 export const SHARE_LIMITS = Object.freeze({

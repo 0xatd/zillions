@@ -78,8 +78,8 @@ export const ACTIONS = [
   { id: 'hero_hold', name: 'Hold position', scopes: ['battle'], context: 'combat', default: 'h' },
   // ---- combat ----
   {
-    id: 'dodge', name: 'Mode action: build / dodge', scopes: ['battle'], context: 'combat', default: 'v',
-    desc: 'Build mode: hold to build. Fight mode: dodge with brief invulnerability. Abilities stay on Q, W, E, and R in both modes.',
+    id: 'dodge', name: 'Dodge roll', scopes: ['battle'], context: 'combat', default: 'v',
+    desc: 'A short roll with brief invulnerability. Abilities stay on Q, W, E, and R.',
   },
   {
     id: 'ability1', name: 'Ability I', scopes: ['battle'], context: 'combat', default: 'q',
@@ -120,12 +120,16 @@ export const ACTIONS = [
 
   // ---- army and colony ----
   {
-    id: 'build', name: 'Build, upgrade, repair', scopes: ['battle'], context: 'army', default: 'b', held: true,
-    desc: 'Secondary Build-mode binding. Hold at a foundation until it rises.',
+    id: 'build', name: 'Build card', scopes: ['battle'], context: 'army', default: 'b',
+    desc: 'Open the build card for the selected plot, or the nearest plot in reach. Press again to start the first option.',
   },
   {
-    id: 'build_mode', name: 'Toggle Build / Fight mode', scopes: ['battle'], context: 'army', default: 'alt',
-    desc: 'Build mode shows construction and funds it. Abilities stay available. Fight mode dodges instead of building.',
+    id: 'build_alt', name: 'Second build option', scopes: ['battle'], context: 'army', default: 'd',
+    desc: 'Starts the second option on an open build card, such as a tower doctrine.',
+  },
+  {
+    id: 'cancel_build', name: 'Cancel construction', scopes: ['battle'], context: 'army', default: 'n',
+    desc: 'Refunds the selected plot and stops its construction or upgrade.',
   },
   {
     id: 'stance_defend', name: 'Stance: defend city', scopes: ['battle'], context: 'army', default: 'f1',

@@ -185,7 +185,7 @@ body.pointer-locked, body.pointer-locked * { cursor: none !important; }
 }
 .commandtop {
   display: grid;
-  grid-template-columns: minmax(300px, 450px) 132px minmax(260px, 1fr);
+  grid-template-columns: minmax(280px, 460px) minmax(180px, 1fr);
   gap: 8px;
   min-width: 0;
 }
@@ -363,7 +363,7 @@ body.pointer-locked, body.pointer-locked * { cursor: none !important; }
 @media (max-width: 900px), (max-height: 650px) {
   :root { --command-height: 132px; --command-gap: 8px; --minimap-size: 132px; }
   #actionbar { padding: 7px; grid-template-rows: 28px minmax(0, 1fr); gap: 6px; }
-  .commandtop { grid-template-columns: 1fr 112px; }
+  .commandtop { grid-template-columns: 1fr; }
   .armystatus { display: none; }
   .actionmain,
   .actionmain:has(#upgradepanel.hidden) {
@@ -418,6 +418,39 @@ body::after {
   border-radius: 5px; font-family: inherit; font-weight: 800; color: #ffd75e;
 }
 .buildrole { margin-top: 3px; color: #dfe8dd; font-size: 12px; }
+
+#build-card {
+  position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%);
+  width: min(440px, calc(100vw - 24px));
+  background: rgba(12, 16, 22, 0.94); border: 1px solid rgba(255, 215, 94, 0.55);
+  border-radius: 12px; padding: 10px 12px; color: #e8e6df;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55); z-index: 12;
+}
+@media (max-height: 520px), (max-width: 760px) {
+  #build-card {
+    position: fixed; top: max(64px, env(safe-area-inset-top)); bottom: auto;
+    z-index: 30; max-height: calc(100dvh - 74px); overflow-y: auto; box-sizing: border-box;
+  }
+}
+@media (max-width: 760px) and (min-height: 521px) {
+  /* Leave first-run prompts, the minimap and Friends above the card. */
+  #build-card { top: clamp(126px, 23dvh, 215px); max-height: calc(77dvh - 18px); }
+}
+#build-card header { text-align: center; margin-bottom: 8px; color: #ffe9a8; }
+#build-card p { margin: 6px 0; font-size: 12.5px; line-height: 1.35; }
+#build-card button {
+  display: flex; flex-direction: column; gap: 2px; width: 100%;
+  margin-top: 6px; padding: 8px 10px; text-align: left;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 215, 94, 0.35);
+  border-radius: 8px; color: inherit; font-family: inherit; cursor: pointer;
+}
+#build-card button:hover:not(:disabled) { background: rgba(255, 215, 94, 0.14); }
+#build-card button:disabled { opacity: 0.55; cursor: not-allowed; }
+#build-card button b { font-size: 13px; }
+#build-card button small, #build-card button em { font-size: 11px; font-style: normal; opacity: 0.8; }
+#build-card .build-close, #build-card [data-build-cancel] { align-items: center; text-align: center; }
+.build-progress { height: 8px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.build-progress span { display: block; height: 100%; background: #ffd75e; }
 
 /* branch doctrine picker */
 #branchpanel {
@@ -1882,7 +1915,7 @@ body::after { background: radial-gradient(ellipse at center, transparent 72%, rg
     border-color: rgba(255, 255, 255, 0.12);
     box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
   }
-  .commandtop { grid-template-columns: minmax(250px, 360px) 110px minmax(180px, 1fr); gap: 5px; }
+  .commandtop { grid-template-columns: minmax(220px, 1.2fr) minmax(160px, 1fr); gap: 5px; }
   .rallyhints, .armystatus, .mode-toggle span { font-size: 11px; }
   #stancebar .stance { padding: 3px 6px; }
   .actionmain { grid-template-columns: 176px 160px minmax(220px, 1fr) 170px; gap: 5px; }
@@ -1932,7 +1965,7 @@ body::after { background: radial-gradient(ellipse at center, transparent 72%, rg
 @media (max-height:650px) and (min-width:600px) {
   :root { --command-height:88px; --minimap-size:88px; --command-gap:6px; }
   #actionbar { padding:4px; gap:3px; grid-template-rows:26px minmax(0,1fr); background:#101b23d9; border-radius:4px; }
-  .commandtop { grid-template-columns:1fr 108px; gap:4px; }
+  .commandtop { grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:4px; }
   .rallyhints { gap:2px; font-size:11px; padding:0 3px; }
   #stancebar .stance { padding:4px; }
   .actionmain, .actionmain:has(#upgradepanel.hidden) { grid-template-columns:minmax(160px,1fr) minmax(170px,1fr); gap:4px; }
@@ -1960,7 +1993,7 @@ body::after { background: radial-gradient(ellipse at center, transparent 72%, rg
   #topbar .res { font-size:10px; padding:1px 3px; }
   #minimap-wrap { left:auto; right:6px; top:62px; bottom:auto; }
   #actionbar { left:6px; right:6px; padding:4px; gap:4px; grid-template-rows:30px minmax(0,1fr); border-radius:4px; }
-  .commandtop { grid-template-columns:minmax(0,1fr) 84px; gap:2px; }
+  .commandtop { grid-template-columns:minmax(0,1.1fr) minmax(0,0.9fr); gap:2px; }
   .rallyhints { font-size:9px; gap:0; padding:0; }
   #stancebar .stance { white-space:normal; padding:3px; }
   .mode-toggle { padding:2px; gap:2px; }

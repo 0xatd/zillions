@@ -81,7 +81,7 @@ Zillions uses a continuous siege loop. There is no day, night, or bell phase.
 
 1. Pick a hero and a city site.
 2. Found a colony that follows the local terrain.
-3. Hold the build input to fund plots with gold.
+3. Select a plot and order a building with gold. Keep fighting while it rises.
 4. Use camps to produce autonomous squads.
 5. Take lane nodes and build forward defenses.
 6. Destroy each hive and its final champion.
@@ -117,8 +117,8 @@ their soft vision circles is almost black, including the minimap.
   who is not on that Vercel team sees a sign-in page instead of the game.
   Test the invite on production, or with both browsers already allowed
   through that wall. The game does not add a bypass token to the link.
-- **Custom Games** separates Live Games (real rooms) from Arcade (prebuilt
-  campaign, Survival, and Labyrinth maps that can be played or hosted).
+- **Custom Games** opens from Play. Browse Maps to host a lobby or start solo, or
+  browse Public lobbies to join. Multiplayer retains its seat and Ready checks.
 
 ## Accounts and Progression
 
@@ -262,17 +262,18 @@ enemy attack-moves onto that enemy and shows a red marker.
 | A | Arm attack-move, then click |
 | S | Stop hero |
 | H | Hold position |
-| Q, W, E, R | Abilities I–IV, in Build mode and Fight mode |
+| Q, W, E, R | Abilities I–IV |
 | Space | Center the camera on your hero |
 | K | Jump the camera to the Keep |
 | ↑, ↓, ←, → | Pan the camera. Edge pan is on by default |
 | Shift | Gallop at full health |
-| V | Build mode: build/pay. Fight mode: dodge roll |
+| V | Dodge roll |
 | X | Draw the other weapon set |
 | Ctrl | Hold with Q or W for ability slots five and six |
 | 1, 2 | Consumable slots — reserved; Zillions has no flask system |
-| B | Build, upgrade, repair, or rebuild |
-| Alt | Switch between Build mode and Fight mode |
+| B | Open the build card, then start the first option |
+| D | Start the second build option, when the card shows a choice |
+| N | Cancel construction and refund the gold |
 | F1, F2, F3, F4 | Army: Defend, Follow, Push, or choose Rally point |
 | F5, F6, F7, F8 | Workers: Develop, Maintain, Fortify, Expand |
 | T | Change the nearest tower target rule |
@@ -299,12 +300,10 @@ for your hero only; **Clear attack focus** restores automatic targeting.
 Inspection alone never changes orders. Use **Items** to read carried gear.
 
 Army stances take F1–F4 rather than the number row, so 1 and 2 stay reserved
-for a future consumable system. Alt switches Build and Fight. Q, W, E, and R
-cast in both modes. In Build mode, V and B fund construction, and the on-screen
-build button toggles that same payment. In Fight mode, V dodges.
-
-Attack orders enter Fight mode and stop construction payment. Ability keys
-cast in Build mode and in Fight mode.
+for a future consumable system. Q, W, E, and R cast abilities. V dodges.
+Select a plot and press B to open its build card. The price is paid up front
+and the building finishes after a few seconds. N refunds that order. An
+upgrade keeps working until its timer ends.
 
 ## Local Development
 

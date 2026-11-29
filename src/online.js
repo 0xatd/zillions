@@ -27,7 +27,8 @@ const CURRENT_RULES = 'survival-plots';
 // v28: opening Keep tier-0 health is 5400, the lockstep hash salt is 28,
 // and Iron Rain preparation changes income. A protocol 27 tab hashes a
 // different fight and cannot share a room with this build.
-export const LOBBY_PROTOCOL_VERSION = 28;
+// 30: build orders charge up front; pending work is timed, restored and hashed.
+export const LOBBY_PROTOCOL_VERSION = 31;
 export const CLIENT_VERSION = '0.1.0';
 const CHAT_LIMIT = 500;
 const CHANNEL_READY_MS = 8000;
@@ -264,7 +265,8 @@ export class OnlineLobby {
       .select('id,handle,display_name,last_seen_at')
       .gt('last_seen_at', since)
       .limit(100);
-    if (error) throw error;
+    if (error) {this.onlineSeenAt=0;this.cb.onOnline?.(null);throw error;}
+    this.onlineSeenAt=Date.now();
     this.online.clear();
     for (const p of data || []) {
       const name = profileName(p);

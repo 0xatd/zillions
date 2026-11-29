@@ -337,6 +337,7 @@ export function assetClone(key, fit) {
   // template or another instance.
   g.traverse((o) => {
     if (!o.isMesh) return;
+    o.userData.templateTextures = true;
     if (o.geometry) o.geometry = o.geometry.clone();
     if (Array.isArray(o.material)) o.material = o.material.map((m) => m.clone());
     else if (o.material) o.material = o.material.clone();

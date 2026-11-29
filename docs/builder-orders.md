@@ -27,10 +27,12 @@ not safe work sites: escort the crew or push enemies back.
 ## Spending and choices
 
 The default protected reserve is 10 gold, adjustable from 0 to 1000. A new job
-requires its full price above the reserve; coins stream only while the crew is
-at a valid work position. If another player spends during work, the crew waits
-without violating the reserve. Pause, order changes, invalid targets, manual
-work on the same plot and retreat refund uncompleted construction escrow.
+requires its full price above the reserve. The crew pays that price on arrival
+and waits out the same construction timer a hero order uses. If another player
+spends during the wait, the crew stays on the job it already paid for. Pause,
+order changes, invalid targets, and retreat refund the whole price. A hero
+order cannot start on a plot the crew is already building; cancelling that job
+returns the gold so the hero can order it.
 Already restored health is never refunded. Completed work uses the same cost,
 repair budget, construction and rebuild methods as manual work.
 

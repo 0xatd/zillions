@@ -357,7 +357,7 @@ Each authored mission selects one landform and one colony plan.
 chokepoints. `src/plots.js` fits the colony plan to the selected site.
 `src/map.js` renders the resulting relief.
 
-`src/fog-of-war.js` selects living allied vision sources. `src/main.js`
+`src/fog-of-war.js` selects living allied heroes and troops plus standing colony structures, including the keep and ramparts (not scaffolds, ruins or distant objectives). `src/main.js`
 renders the presentation-only world shroud. `src/ui.js` applies the same
 source list to the minimap. Fog must not add simulation state or commands.
 
@@ -528,3 +528,5 @@ The roster and six-step creation flow live in `src/ui.js` and
 `src/shell-markup.js`. `src/nav/router.js` owns menu history and live-match
 guards. `src/leader-archetypes.js` is disabled roadmap metadata, not game kits.
 See `leader-navigation.md` for current boundaries.
+
+`src/custom-categories.js` assigns presentation categories to admitted maps; it does not register levels or alter simulation or online eligibility. Campaign and explicitly designated Iron Rain maps may share a simulation mode.

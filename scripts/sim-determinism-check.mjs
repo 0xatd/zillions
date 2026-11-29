@@ -76,7 +76,8 @@ function startFunding(game, kind) {
   hero.z = z;
   hero.mx = 0;
   hero.mz = 0;
-  game.exec({ t: 'pay', p: 0, on: true });
+  game.exec({ t: 'raise', p: 0, id: plot.id });
+  assert.ok(plot.work, `${kind} should start construction`);
   return plot.id;
 }
 
@@ -88,22 +89,19 @@ function applyScriptedCommand(game, tick, activeFunding) {
     case 8:
       activeFunding.id = startFunding(game, 'farm');
       break;
-    case 42:
-      game.exec({ t: 'pay', p: 0, on: false });
+    case 120:
       assert.ok(game.plots.find((p) => p.id === activeFunding.id)?.tier >= 1, 'farm should finish building');
       break;
-    case 58:
+    case 130:
       activeFunding.id = startFunding(game, 'camp_ranger');
       break;
-    case 116:
-      game.exec({ t: 'pay', p: 0, on: false });
+    case 250:
       assert.ok(game.units.some((u) => !u.hero && u.camp === activeFunding.id), 'camp should spawn troops');
       break;
-    case 132:
+    case 270:
       activeFunding.id = startFunding(game, 'tower');
       break;
-    case 205:
-      game.exec({ t: 'pay', p: 0, on: false });
+    case 400:
       assert.ok(game.buildings.some((b) => b.kind === 'tower'), 'tower should finish building');
       break;
     case 218: {
@@ -130,12 +128,11 @@ function applyScriptedCommand(game, tick, activeFunding) {
     case 365:
       game.exec({ t: 'cast', p: 0 });
       break;
-    case 384:
+    case 300:
       activeFunding.id = startFunding(game, 'house');
       assert.equal(game.phase, 'live', 'building should happen while the siege keeps running');
       break;
-    case 428:
-      game.exec({ t: 'pay', p: 0, on: false });
+    case 420:
       assert.ok(game.plots.find((p) => p.id === activeFunding.id)?.tier >= 1, 'house should finish building during the wave');
       break;
     case 430:

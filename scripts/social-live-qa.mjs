@@ -49,7 +49,7 @@ try{
  await log('real-party-invite-and-accept');
  await h.screenshot({path:out+'/friends-real-laptop.png'});
  await h.locator('#social-close').click();await h.evaluate(()=>__app._openCustomGames());
- await h.locator('#cu-create').click();await h.locator('#cu-name').fill('QA custom social');await h.locator('#cu-visibility').selectOption('private');await h.locator('#cu-map').selectOption('lv-1');await h.locator('#cu-confirm').click();
+ await h.locator('#cu-visibility').selectOption('private');await h.locator('#cu-create').click();
  await h.waitForFunction(()=>__app.lobby?.game?.custom);
  await h.locator('#social-toggle').click();await h.getByTitle('Invite to current battle lobby',{exact:true}).click();
  await g.getByRole('button',{name:'Join',exact:true}).click();await g.waitForFunction(()=>__app.net?.open,null,{timeout:60000});
