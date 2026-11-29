@@ -1169,8 +1169,22 @@ body::after {
 .setrow > span:first-child { flex: 0 0 130px; color: #cfcaba; }
 .setrow input[type="range"] { flex: 1; accent-color: #ffd75e; }
 .setrow b { width: 44px; text-align: right; font-size: 13px; color: var(--gold); }
-.setrow input[type="checkbox"] { transform: scale(1.3); accent-color: #ffd75e; }
-.sethint { font-size: 11.5px; opacity: 0.55; line-height: 1.5; max-width: 460px; }
+/* Checkboxes draw their own states: an outlined dark box reads as OFF, a gold
+   box with a tick reads as ON. The native light-scheme box read as ON when off. */
+.setrow input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; flex: none;
+  width: 20px; height: 20px; margin: 0; padding: 0; box-sizing: border-box;
+  border: 2px solid #7f8f9c; border-radius: 3px; background: #0f1a24;
+  display: inline-grid; place-content: center; cursor: pointer;
+}
+.setrow input[type="checkbox"]::before {
+  content: ''; width: 11px; height: 11px; transform: scale(0); transition: transform .1s;
+  background: #ffd75e; clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+}
+.setrow input[type="checkbox"]:checked { border-color: #ffd75e; background: #3a3420; }
+.setrow input[type="checkbox"]:checked::before { transform: scale(1); }
+.setrow input[type="checkbox"]:focus-visible { outline: 2px solid #8acbff; outline-offset: 2px; }
+.sethint { font-size: 13px; opacity: 0.85; color: #b9c6cf; line-height: 1.5; max-width: 460px; }
 @media (max-width: 700px) { .settingsgrid { grid-template-columns: 1fr; } .settingstabs { flex-direction: row; } }
 
 /* Join-code modal */
@@ -1803,11 +1817,16 @@ body::after {
 /* ---------- Settings: controls ---------- */
 
 .bindhead { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
-.bindhead p { margin: 0; flex: 1; font-size: 12px; opacity: 0.7; line-height: 1.5; }
-#set-binds { display: grid; gap: 18px; max-height: 58vh; overflow-y: auto; padding-right: 6px; }
+.bindhead p { margin: 0; flex: 1; font-size: 13px; opacity: 0.85; line-height: 1.5; }
+#set-binds { display: grid; gap: 18px; max-height: 58vh; overflow-y: auto; padding-right: 6px; padding-bottom: 28px; align-content: start; scrollbar-width: thin; scrollbar-color: #6f7778 #101a24; }
+#set-binds::-webkit-scrollbar { width: 8px; }
+#set-binds::-webkit-scrollbar-thumb { background: #6f7778; border-radius: 4px; }
+#set-binds::-webkit-scrollbar-track { background: #101a24; }
+/* A soft fade at the bottom edge says "more below" instead of a row cut in half. */
+#set-binds { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
 .bindgroup { display: grid; gap: 4px; }
 .bindgroup h3 { margin: 0; font-size: 11px; letter-spacing: 0.16em; opacity: 0.75; }
-.bindgroupdesc { margin: 0 0 6px; font-size: 11px; opacity: 0.45; }
+.bindgroupdesc { margin: 0 0 6px; font-size: 12px; opacity: 0.7; }
 .bindrow {
   display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px;
   padding: 7px 10px; background: rgba(16, 20, 28, 0.72);

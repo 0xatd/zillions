@@ -67,7 +67,7 @@ body { font-family: var(--font-display); }
 .menu-word {
   appearance: none; background: none; border: 0; color: var(--ink);
   font-family: var(--font-display); font-size: 28px; font-weight: 600; letter-spacing: 0.14em;
-  text-transform: uppercase; padding: 4px 2px; cursor: pointer;
+  text-transform: uppercase; padding: 4px 2px; cursor: pointer; text-align: left;
 }
 .menu-word:hover, .menu-word.is-focus, .menu-word:focus-visible {
   color: var(--accent); text-shadow: 0 0 16px var(--accent-glow);
@@ -1188,7 +1188,7 @@ button:disabled {cursor:not-allowed;}
 }
 
 /* Enter World stays on the title, smaller than Play, and clearly not available. */
-#screen-account .menu-word small { display: block; margin-top: 2px; font-size: 11px; letter-spacing: .18em; color: #9aa8b5; font-weight: 600; }
+#screen-account .menu-word small { display: block; margin-top: 3px; font-size: 12px; letter-spacing: .18em; color: #c3ccd5; font-weight: 600; }
 #screen-account .menu-soon,
 #screen-account .menu-soon:disabled,
 #screen-account .menu-soon:hover {

@@ -172,7 +172,16 @@ export class UI {
     q('#social-refresh').onclick = () => this.cb.onSocialOpen?.();
     social.addEventListener('close', () => { this.root.prepend(q('#toasts')); q('#social-toggle').setAttribute('aria-expanded','false'); this.cb.onSocialClose?.(); q('#social-toggle').focus(); });
     social.addEventListener('keydown', e => e.stopPropagation());
-    q('#nav-armory').onclick = () => this.showCharacterSheet('character');
+    q('#nav-armory').onclick = () => {
+      if (this._sheetCharacter()) return this.showCharacterSheet('character');
+      // Nothing to show yet: lead somewhere useful instead of a dead-end toast.
+      if (this._signedIn) {
+        this.showBanner('Create a character to open the Armory.', '', 2600);
+        return this.showCharacterCreator();
+      }
+      q('#account-card')?.classList.remove('hidden');
+      this.showBanner('Sign in to create a character and open the Armory.', '', 3200);
+    };
     q('#nav-account').onclick = () => q('#account-card')?.classList.toggle('hidden');
     q('#nav-home').onclick = () => this._playFromTitle();
     q('#leader-custom').onclick = () => this.cb.onCustomOpen?.();
@@ -345,6 +354,8 @@ export class UI {
       };
     }
     const vol = q('#set-vol'), mus = q('#set-music'), sfx = q('#set-sfx');
+    // Show the current state before the first toggle; the saved settings may never arrive.
+    q('#set-sfx-val').textContent = sfx.checked ? 'ON' : 'OFF';
     vol.oninput = () => {
       q('#set-vol-val').textContent = vol.value + '%';
       if (this.cb.onSettings) this.cb.onSettings({ volume: vol.value / 100 });
@@ -3499,6 +3510,7 @@ export class UI {
     const play = this.root.querySelector('#a-play');
     const titleInvite = this.root.querySelector('#a-invite');
     this._setAuthWait(!state.ready);
+    this._signedIn = !!state.signedIn;
     if (state.signedIn) this._guestSession = false;
     if (status && state.ready) {
       if (needsUsername) status.textContent = state.error || 'Choose a username for this Zillions account.';
