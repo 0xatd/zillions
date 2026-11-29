@@ -12,11 +12,11 @@ try {
   await p.goto(server.url);await p.waitForFunction(()=>window.__app?.ui);
   await p.evaluate(async role=>{
    const a=window.__app,{roomCompatibility}=await import('/src/online.js');
-   const room={id:'test',host_id:'host',host_name:'Host fixture',name:'Practice',status:'open',custom:true,visibility:'public',protocol_version:roomCompatibility({}).expected,protocol_compatible:true,mode:'campaign',mapName:'Greenfall Marches',level:1,players:1,max_players:4,
+   const room={id:'test',join_code:'ABC123',host_id:'host',host_name:'Host fixture',name:'Practice',status:'open',custom:true,visibility:'public',protocol_version:roomCompatibility({}).expected,protocol_compatible:true,mode:'campaign',mapName:'Greenfall Marches',level:1,players:1,max_players:4,
     _players:[{user_id:'host',display_name:'Host fixture',hero:'alexander',seat:1,ready:true}]};
    const guest={user_id:'guest',display_name:'Guest fixture',hero:'danny',seat:2,ready:false};
    a.lobby={connected:true,me:{id:role},refreshGames:async()=>{a._customGames=[room];},loadRoomChat:async()=>[],
-    createGame:async opts=>{window.fixtureHostOptions=opts;return a.lobby.game=room;},
+    createGame:async opts=>{window.fixtureHostOptions=opts;room.visibility=opts.visibility;return a.lobby.game=room;},
     joinGame:async()=>{room.players=2;room._players.push(guest);a.lobby.game=room;},
     updateRoomPlayer:async opts=>{Object.assign(role==='guest'?guest:room._players[0],opts);a._onRoomUpdate(room);},
     sendRoomChat:async()=>{}};

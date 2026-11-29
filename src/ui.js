@@ -249,7 +249,6 @@ export class UI {
       this._customQueries[before] = q('#cu-search').value;
       this._customView = view;
       q('#cu-search').value = this._customQueries[view] || '';
-      this._detailFocus = view === 'rooms' ? 'game' : 'map';
       this._renderCustomRows();
       if (view === 'rooms') this.cb.onCustomRefresh?.();
     };
@@ -956,6 +955,7 @@ export class UI {
     const host = this.root.querySelector('#cu-create');
     const join = this.root.querySelector('#cu-join-live');
     const query = (this.root.querySelector('#cu-search')?.value || '').trim().toLowerCase();
+    const roomQuery = rooms ? query : (this._customQueries?.rooms || '').trim().toLowerCase();
     const mapQuery = rooms ? (this._customQueries?.maps || '').trim().toLowerCase() : query;
     const maps = this._arcadeMaps().filter((map) => {
       if (this._customFilter !== 'all' && map.mode !== this._customFilter) return false;
@@ -969,13 +969,14 @@ export class UI {
       row.type = 'button';
       row.className = `custom-map-row${this._selectedArcadeMap?.id === map.id ? ' selected' : ''}`;
       row.innerHTML = `<span class="custom-map-icon">${map.icon}</span><span><b>${escapeHtml(map.name)}</b><small>${this._modeLabel(map.mode)}</small></span><span>${map.players}</span><span></span>`;
-      row.onclick = () => { this._selectedArcadeMap = map; this._detailFocus = 'map'; this._renderCustomRows(); };
+      row.setAttribute('aria-pressed', String(map.id === this._selectedArcadeMap?.id));
+      row.onclick = () => { this._selectedArcadeMap = map; this._renderCustomRows(); box.querySelector('.selected')?.focus({preventScroll:true}); };
       box.appendChild(row);
     }
     const games = (this._customGames || []).filter((game) => {
       const open = game.status === 'open';
       if (!open && !['starting', 'in_game'].includes(game.status)) return false;
-      return !query || `${game.name} ${game.host_name} ${game.mapName || ''} ${game.mode || ''}`.toLowerCase().includes(query);
+      return !roomQuery || `${game.name} ${game.host_name} ${game.mapName || ''} ${game.mode || ''}`.toLowerCase().includes(roomQuery);
     });
     // Refresh and search must drop a room that is no longer listed.
     this._selectedCustomGame = games.find((game) => game.id === this._selectedCustomGame?.id) || null;
@@ -990,11 +991,13 @@ export class UI {
       const open = game.status === 'open';
       const full = Number(game.players) >= Number(game.max_players || 4);
       row.innerHTML = `<span><b>${escapeHtml(game.name || `${game.host_name}'s game`)}</b><small>@${escapeHtml(game.host_name || 'unknown')}</small></span><span>${escapeHtml(setup.mapName || levelById(setup.level)?.name || 'Unknown map')}<small>${this._modeLabel(setup.mode || 'campaign')}</small></span><span>${game.players || 1}/${game.max_players || 4}</span><span class="custom-status ${open ? 'open' : 'playing'}">${incompatible ? 'Update' : open ? (full ? 'Full' : 'Open') : game.status === 'starting' ? 'Starting' : 'In progress'}</span>`;
-      row.onclick = () => { this._selectedCustomGame = game; this._detailFocus = 'game'; this._renderCustomRows(); };
+      row.setAttribute('aria-pressed', String(game.id === this._selectedCustomGame?.id));
+      row.onclick = () => { this._selectedCustomGame = game; this._renderCustomRows(); liveBox?.querySelector('.selected')?.focus({preventScroll:true}); };
       liveBox?.appendChild(row);
     }
     const map = this._selectedArcadeMap;
     const game = this._selectedCustomGame;
+    this.root.querySelector('#cu-detail').classList.toggle('cu-no-room', rooms && !game);
     if (detail) {
       const showGame = rooms && game;
       detail.innerHTML = showGame

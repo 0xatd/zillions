@@ -1404,3 +1404,6 @@ body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
 @media(max-width:760px){#screen-custom #cu-invite {order:4;} #screen-custom #cu-host-visibility {grid-column:auto;}}
 #cu-sign-in[hidden] {display:none;}
 #cu-sign-in {align-self:start;margin-top:8px;}
+
+#screen-custom .cu-no-room {visibility:hidden;}
+@media(max-width:760px){#screen-custom .cu-no-room {display:none;}}
