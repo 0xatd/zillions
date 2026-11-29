@@ -9,6 +9,7 @@ import { buildCliffCrown } from './cliff-art.js';
 import { buildForest, buildLandscapeEdges } from './landscape-art.js';
 import { TILE, TILE_INFO } from './config.js';
 import { TerrainField } from './terrain.js';
+import { paintMinimapBase } from './minimap.js';
 import { tileCorners, cliffSkirt, tileGroundY, tileTris } from './terrace-mesh.js';
 import { bridgeInstances, mergeStaticMeshes } from './static-batch.js';
 
@@ -37,35 +38,6 @@ export class GameMap extends TerrainField {
 
   isLava() {
     return this.theme?.liquid === 'lava';
-  }
-
-  colorOf(t) {
-    if (this.theme && this.theme.palette) {
-      const p = this.theme.palette;
-      // Streets read as pale graded roadbed, not dark stamps across the city:
-      // lift the authored path tone toward the biome's sand tone.
-      if (t === TILE.PATH && p.path !== undefined) {
-        if (this._pathBlend === undefined) {
-          this._pathBlend = new THREE.Color(p.path).lerp(new THREE.Color(p.sand ?? p.grass), 0.45).getHex();
-        }
-        return this._pathBlend;
-      }
-      // Impassable crag must never share a color family with walkable ground
-      // (the wastes' light mesa tone read as strollable rock): pull it toward
-      // dark slate so "can't walk there" is legible from the palette alone.
-      if (t === TILE.MOUNTAIN && p.mountain !== undefined) {
-        if (this._cragBlend === undefined) {
-          this._cragBlend = new THREE.Color(p.mountain).lerp(new THREE.Color(0x4e463f), 0.38).getHex();
-        }
-        return this._cragBlend;
-      }
-      const map = {
-        [TILE.GRASS]: p.grass, [TILE.FOREST]: p.forest, [TILE.WATER]: p.water,
-        [TILE.MOUNTAIN]: p.mountain, [TILE.SAND]: p.sand, [TILE.PATH]: p.path,
-      };
-      if (map[t] !== undefined) return map[t];
-    }
-    return TILE_INFO[t].color;
   }
 
   // ---------- Rendering ----------
@@ -905,26 +877,14 @@ export class GameMap extends TerrainField {
     return g;
   }
 
-  // Draw the base terrain onto a canvas for the minimap.
+  // Draw the base terrain onto a canvas for the minimap. The painting itself
+  // is pure (src/minimap.js) so the legibility test renders the same pixels.
   drawMinimap(canvas) {
     const N = this.size;
     canvas.width = N; canvas.height = N;
     const ctx = canvas.getContext('2d');
     const img = ctx.createImageData(N, N);
-    const c = new THREE.Color();
-    // Dark biomes (the Black Vale, the Howling Depth) painted a near-black map
-    // that nothing could be read off. Lift the shadows toward a legible floor
-    // while keeping each tile's hue, so crag, ground and water stay distinct.
-    for (let z = 0; z < N; z++) {
-      for (let x = 0; x < N; x++) {
-        c.setHex(this.colorOf(this.tiles[this.idx(x, z)]));
-        const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
-        const lifted = lum + 0.2 * (1 - lum) * (1 - lum);
-        const k = lum > 1e-4 ? lifted / lum : 1;
-        const o = (z * N + x) * 4;
-        img.data[o] = Math.min(255, c.r * k * 255); img.data[o + 1] = Math.min(255, c.g * k * 255); img.data[o + 2] = Math.min(255, c.b * k * 255); img.data[o + 3] = 255;
-      }
-    }
+    img.data.set(paintMinimapBase(this).data);
     ctx.putImageData(img, 0, 0);
   }
 }

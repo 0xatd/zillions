@@ -24,10 +24,9 @@ import { combatAlert, firstWaveApproach, pauseVeilHidden, runReview } from './co
 import { TERRAIN_SHAPES, TerrainField } from './terrain.js';
 import { CITY_PLANS } from './plots.js';
 import { FOG_EDGE_SOFTNESS, fogVisionSources, visibleInFog } from './fog-of-war.js';
-
-// The minimap's own unexplored-shroud alpha. The 3D fog (FOG_DARKNESS, 0.84)
-// is near-black; at map size that read as a blank square on the dark biomes.
-const MINIMAP_SHROUD = 0.74;
+// The minimap's own unexplored-shroud alpha lives with the base painter in
+// src/minimap.js, so the two halves of the minimap share one source.
+import { MINIMAP_SHROUD } from './minimap.js';
 import {
   MMO_CLASSES, MMO_RACES, CLASS_ATTRS, CREATOR_PARTS, APPEARANCES, xpToMmoLevel, STASH_SLOTS,
   allocateLatticeNode, deallocateLatticeNode, rewireLattice, normalizeEquipment, characterAttributes,
