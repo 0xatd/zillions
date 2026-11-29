@@ -16,6 +16,11 @@ test('the coach opens with the flag lesson and founding advances it on its own',
   assert.equal(coachStep(coach).id, 'ride', 'nothing but founding leaves step 1');
   coach = coachAdvance(coach, { type: 'founded' });
   assert.equal(coachStep(coach).id, 'build', 'founding skips the landing and outpost lessons already met');
+  // A rider who went straight to the flag and pressed build never moved first:
+  // founding counts as the move, so the landing lesson is not shown afterwards.
+  const direct = coachAdvance(freshCoach(), { type: 'founded' });
+  assert.equal(coachStep(direct).id, 'build', 'founding without moving skips the landing lesson');
+  assert.equal(direct.moved, false, 'the move flag itself is untouched');
 });
 
 test('the lesson plan is gated by mode: colony chains, Labyrinth and Daily get none', () => {
@@ -54,20 +59,26 @@ test('bearings read off the north-up battlefield', () => {
   assert.equal(compassLabel(-10, 10), 'south-west');
 });
 
-test('the flag lesson points at the nearest un-founded site and only repaints when the pointer moves', () => {
+test('the flag lesson points at the nearest site without a city, in tiles, and only repaints when the pointer moves', () => {
   const sites = [{ name: 'Old Crossroads', x: 0, z: -80 }, { name: 'Fen Shelf', x: 300, z: 300 }];
   const pointer = ridePointer(sites, 0, 0);
-  assert.equal(pointer.text, 'Nearest flag: Old Crossroads — about 80 m north.');
+  assert.equal(pointer.text, 'Nearest flag: Old Crossroads — about 80 tiles north.', 'world units are tiles, as the HUD reports them');
   assert.equal(pointer.key, '0:80:north');
   const closer = ridePointer(sites, 0, -8);
-  assert.equal(closer.key, '0:70:north', 'a 10 m bucket moves the key');
+  assert.equal(closer.key, '0:70:north', 'a 10-tile bucket moves the key');
   assert.equal(ridePointer(sites, 0, -4).key, '0:80:north', 'inside the bucket the card holds still');
   const far = ridePointer(sites, 290, 290);
   assert.equal(far.key, '1:10:south-east');
   assert.match(far.text, /Fen Shelf/);
   assert.equal(ridePointer([], 0, 0), null);
   assert.equal(ridePointer(sites), null, 'no hero yet, no pointer');
-  assert.equal(ridePointer([{ x: 5, z: 5 }], 0, 0).text, 'Nearest flag: Site 1 — about 10 m south-east.');
+  assert.equal(ridePointer([{ x: 5, z: 5 }], 0, 0).text, 'Nearest flag: Site 1 — about 10 tiles south-east.');
+  // The founded site is never the target; the key keeps the site's real index.
+  const founded = ridePointer(sites, 0, 0, 0);
+  assert.equal(founded.key, '1:420:south-east', 'Old Crossroads is skipped once it holds the city');
+  assert.match(founded.text, /Fen Shelf/);
+  assert.equal(ridePointer(sites, 0, 0, -1).key, '0:80:north', '-1 means nothing is founded yet');
+  assert.equal(ridePointer([{ x: 5, z: 5 }], 0, 0, 0).key, '0:10:south-east', 'a lone founded site falls back to every site');
 });
 
 test('the first lesson opens on arrival, for every colony mode, and never comes back', () => {
@@ -82,12 +93,16 @@ test('the first lesson opens on arrival, for every colony mode, and never comes 
     'the coach waits for the mission intro — or its Enter battlefield skip — to clear');
   const start = source.slice(source.indexOf('_startCoach(plan) {'), source.indexOf('_noteCoach(event) {'));
   assert.match(start, /freshCoach\(plan\)/);
-  assert.match(start, /this\.profile\.tutorialDone = true;\s*this\._saveProfile\(\);/, 'showing the lessons once marks the profile');
+  assert.doesNotMatch(start, /tutorialDone/, 'opening the card marks nothing: quitting in the first seconds keeps the lessons for next match');
   const paint = source.slice(source.indexOf('_paintCoach() {'), source.indexOf('_skipCoach() {'));
-  assert.match(paint, /step\.id === 'ride' \? ridePointer\(this\.map\?\.sites, hero\?\.x, hero\?\.z\)/);
+  assert.match(paint, /if \(this\._coach\.founded && !this\.profile\.tutorialDone\) \{\s*this\.profile\.tutorialDone = true;\s*this\._saveProfile\(\);\s*\}/,
+    'the first real progress (founding) marks the profile');
+  assert.match(paint, /coachComplete\(this\._coach\)\) \{\s*this\.profile\.tutorialDone = true;/, 'completion still marks the profile');
+  assert.match(paint, /step\.id === 'ride' \? ridePointer\(this\.map\?\.sites, hero\?\.x, hero\?\.z, this\.game\?\.site\)/,
+    'the flag lesson leaves the founded site out');
   assert.match(paint, /this\._coach\.steps\.length, pointer\?\.text \|\| '', this\._coach\.kicker/);
   const skip = source.slice(source.indexOf('_skipCoach() {'), source.indexOf('_startTutorial() {'));
-  assert.match(skip, /this\.ui\.hideCoach\(\)/, 'the skip button dismisses the card');
+  assert.match(skip, /this\.profile\.tutorialDone = true;\s*this\._saveProfile\(\);\s*this\.ui\.hideCoach\(\)/, 'skipping marks the profile and dismisses the card');
   const ui = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
   assert.match(ui, /setCoach\(step, index, total, extra = '', kicker = 'FIRST SIEGE'\)/);
   assert.match(ui, /\$\{kicker\} · \$\{index \+ 1\}\/\$\{total\}/);

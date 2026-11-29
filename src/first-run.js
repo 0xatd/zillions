@@ -152,7 +152,9 @@ export function coachAdvance(coach, event) {
     won: coach.won || event.type === 'firstsiege',
     pushed: coach.pushed || (coach.won && event.type === 'stance' && event.stance === 'attack'),
   };
-  const satisfied = { ride: next.founded, move: next.moved, found: next.founded, build: next.built,
+  // Founding a city is itself a move: a player who rode straight to the flag
+  // and pressed build never needs the "lead the landing" lesson afterwards.
+  const satisfied = { ride: next.founded, move: next.moved || next.founded, found: next.founded, build: next.built,
     stances: next.defended, attack: next.attacked, victory: next.won, push: next.pushed };
   const steps = next.steps || COACH_STEPS;
   while (next.index < steps.length && satisfied[steps[next.index].id]) next.index++;
@@ -181,23 +183,28 @@ export function compassLabel(dx, dz) {
   return sectors[Math.round(deg / 45) % 8];
 }
 
-// The flag lesson points at the closest un-founded site so the rider can match
-// the coach to a world label and a blinking minimap ring. The key changes only
-// when the pointer text would, so the card repaints on a new nearest flag,
-// bearing or 10 m of distance — never every frame.
-export function ridePointer(sites = [], x, z) {
+// The flag lesson points at the closest site without a city yet so the rider
+// can match the coach to a world label and a blinking minimap ring. `founded`
+// is the game's chosen site index (game.site, -1 before founding) and is left
+// out of the search; if that leaves nothing, every site is a candidate again.
+// The key changes only when the pointer text would, so the card repaints on a
+// new nearest flag, bearing or 10 tiles of distance — never every frame. World
+// units are tiles, the same measure the HUD reports for enemy distance.
+export function ridePointer(sites = [], x, z, founded = -1) {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+  const indexed = sites.map((site, index) => ({ site, index }));
+  const open = indexed.filter(({ index }) => index !== founded);
   let near = null;
-  sites.forEach((site, index) => {
-    const dist = Math.hypot(x - site.x, z - site.z);
-    if (!near || dist < near.dist) near = { index, site, dist };
+  (open.length ? open : indexed).forEach((candidate) => {
+    const dist = Math.hypot(x - candidate.site.x, z - candidate.site.z);
+    if (!near || dist < near.dist) near = { index: candidate.index, site: candidate.site, dist };
   });
   if (!near) return null;
   const dist = Math.max(10, Math.round(near.dist / 10) * 10);
   const bearing = compassLabel(near.site.x - x, near.site.z - z);
   return {
     key: `${near.index}:${dist}:${bearing}`,
-    text: `Nearest flag: ${near.site.name || `Site ${near.index + 1}`} — about ${dist} m ${bearing}.`,
+    text: `Nearest flag: ${near.site.name || `Site ${near.index + 1}`} — about ${dist} tiles ${bearing}.`,
   };
 }
 

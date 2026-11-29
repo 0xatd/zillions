@@ -2101,10 +2101,9 @@ class App {
     this._coachPaintKey = null;
     this._coachOrigin = null;
     this._coachSawAttack = false;
-    // Seen once is enough: the lessons never come back for this profile, however
-    // this match ends. Skip only hides the card.
-    this.profile.tutorialDone = true;
-    this._saveProfile();
+    // Opening the card marks nothing: a first-time player who quits in the first
+    // seconds still gets the lessons next match. The profile is marked only on
+    // real progress (founding — see _paintCoach), completion, or skip.
     this._paintCoach();
   }
 
@@ -2124,6 +2123,12 @@ class App {
       this.ui.hideCoach();
       return;
     }
+    // First real progress: once the city stands, the lessons have landed and
+    // never come back for this profile, however the match ends.
+    if (this._coach.founded && !this.profile.tutorialDone) {
+      this.profile.tutorialDone = true;
+      this._saveProfile();
+    }
     const binds = this.binds();
     const labels = Object.fromEntries(Object.entries({ build: 'build', defend: 'stance_defend',
       push: 'stance_push', north: 'move_up', west: 'move_left', south: 'move_down', east: 'move_right',
@@ -2136,10 +2141,11 @@ class App {
       if (siege?.stage === 'warning') step.title += ` · ${Math.max(0, Math.ceil(this.game.nests[siege.nestId]?.musterT || 0))}s`;
       if (siege?.stage === 'defend') step.title += ` · ${siege.waveIds.length} left`;
     }
-    // The flag lesson names the nearest un-founded site so the rider can match
-    // it to the world label and the blinking minimap ring.
+    // The flag lesson names the nearest site that has no city yet (the founded
+    // one is excluded) so the rider can match it to the world label and the
+    // blinking minimap ring.
     const hero = this.myHero();
-    const pointer = step.id === 'ride' ? ridePointer(this.map?.sites, hero?.x, hero?.z) : null;
+    const pointer = step.id === 'ride' ? ridePointer(this.map?.sites, hero?.x, hero?.z, this.game?.site) : null;
     this.ui.setCoach(step, this._coach.index, this._coach.steps.length, pointer?.text || '', this._coach.kicker);
   }
 
@@ -9986,7 +9992,7 @@ class App {
         if (this._coachSawAttack) { events.push({ type: 'attack' }); this._coachSawAttack = false; }
         if (events.length) this._coach = coachApply(this._coach, events);
         const siege = this.game.firstSiege;
-        const ride = coachStep(this._coach)?.id === 'ride' ? ridePointer(this.map?.sites, hero.x, hero.z) : null;
+        const ride = coachStep(this._coach)?.id === 'ride' ? ridePointer(this.map?.sites, hero.x, hero.z, this.game.site) : null;
         const paintKey = `${this._coach?.index}|${this.game.phase}|${siege?.stage}|${siege?.waveIds.length}|${Math.ceil(this.game.nests[siege?.nestId]?.musterT || 0)}|${ride?.key || ''}`;
         if (paintKey !== this._coachPaintKey) { this._coachPaintKey = paintKey; this._paintCoach(); }
       }
