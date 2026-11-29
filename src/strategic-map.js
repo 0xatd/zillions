@@ -15,7 +15,7 @@ export class StrategicMap {
   this.panel=el('aside','strategic-panel hidden');this.root.append(this.panel);
   this.status=el('p','strategic-status','Connecting to the world…');this.status.setAttribute('role','status');this.root.append(this.status);
   this.controls=el('nav','strategic-controls');for(const [name,fn] of [['Center fleet',()=>{const f=this.self();if(f){this.camera.x=f.x;this.camera.z=f.z;this.camera.zoom=1.6;}}],['Stop',()=>this.send('stop')],['−',()=>this.camera.zoom=Math.max(.65,this.camera.zoom/1.3)],['+',()=>this.camera.zoom=Math.min(4,this.camera.zoom*1.3)]]){const b=el('button','',name);b.onclick=fn;this.controls.append(b);}this.root.append(this.controls);
-  this.canvas.addEventListener('pointerdown',e=>{this.drag={x:e.clientX,y:e.clientY,cx:this.camera.x,cz:this.camera.z,moved:false};this.canvas.setPointerCapture(e.pointerId);});
+  this.canvas.addEventListener('pointerdown',e=>{this.drag={x:e.clientX,y:e.clientY,cx:this.camera.x,cz:this.camera.z,moved:false};try{this.canvas.setPointerCapture(e.pointerId);}catch{/* capture is optional */}});
   this.canvas.addEventListener('pointermove',e=>{if(!this.drag)return;const dx=e.clientX-this.drag.x,dy=e.clientY-this.drag.y;if(Math.hypot(dx,dy)>5)this.drag.moved=true;if(this.drag.moved){this.camera.x=this.drag.cx-dx/this.scale;this.camera.z=this.drag.cz-dy/this.scale;}});
   this.canvas.addEventListener('pointerup',e=>{const d=this.drag;this.drag=null;if(d&&!d.moved)this.pick(e);});
   this.canvas.addEventListener('pointercancel',()=>this.drag=null);

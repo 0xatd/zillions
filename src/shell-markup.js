@@ -351,7 +351,7 @@ export function shellMarkup() {
           <label>ROOM<select id="cu-visibility"><option value="public">Public</option><option value="private">Private</option></select></label>
         </aside>
         <main class="custom-list-panel">
-          <div class="custom-list-head"><span>MAP</span><span>MODE</span><span>PLAYERS</span><span></span></div>
+          <div class="custom-list-head"><span></span><span>MAP</span><span>MODE</span><span>PLAYERS</span><span>STATUS</span></div>
           <div class="play-scroll">
             <div id="cu-list" class="custom-game-list"></div>
             <section class="play-join" aria-label="Join a friend">
@@ -376,7 +376,7 @@ export function shellMarkup() {
           <button class="menubtn" id="cu-join-live" type="button" disabled>Join</button>
           <button class="menubtn" id="cu-invite" type="button">Invite</button>
           <button class="menubtn" id="l-create-join" type="button">Join by code</button>
-          <button class="diffbtn" id="cu-refresh" type="button">Refresh</button>
+          <button class="menubtn" id="cu-refresh" type="button">Refresh</button>
           <button class="menubtn" hidden id="l-create-pub" type="button">Public room</button>
           <button class="menubtn" hidden id="l-create-priv" type="button">Private room</button>
           <a href="#" hidden id="l-manual">Manual invite codes</a>
@@ -433,6 +433,7 @@ export function shellMarkup() {
           </div>
         </div>
         <div class="setup-options glass">
+          <div class="setup-scroll">
           <div id="modeseg" class="modeseg hidden"></div>
           <div class="steplabel field-label">Battlefield <span id="warstatus" class="warstatus"></span></div>
           <div class="levelrow" id="levelrow"></div>
@@ -447,6 +448,7 @@ export function shellMarkup() {
           <div class="steplabel diff-label">Difficulty</div>
           <div class="diffseg" id="diffseg"></div>
           <div id="mp-panel" class="staging hidden"></div>
+          </div>
           <button class="startbtn" id="s-start" type="button">Start the siege</button>
         </div>
       </div>

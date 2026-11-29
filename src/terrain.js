@@ -964,10 +964,14 @@ export class TerrainField {
     }
 
     const usedNames = new Set();
+    // Unlabelled ground falls back to the crossroads names. Rotate them by the
+    // map seed, or every biome's unnamed site is "Old Crossroads".
+    const rot = Math.abs(Math.floor(this.seed || 0)) % SITE_FLAVOR.crossroads.names.length;
     this.sites.forEach((s, i) => {
       const kind = kindOf[i] || 'crossroads';
       const flavor = SITE_FLAVOR[kind];
-      let name = flavor.names.find((n) => !usedNames.has(n)) || `${flavor.names[0]} ${i + 1}`;
+      const names = kind === 'crossroads' ? [...flavor.names.slice(rot), ...flavor.names.slice(0, rot)] : flavor.names;
+      let name = names.find((n) => !usedNames.has(n)) || `${flavor.names[0]} ${i + 1}`;
       usedNames.add(name);
       s.kind = kind;
       s.name = name;
