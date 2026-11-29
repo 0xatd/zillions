@@ -9,3 +9,5 @@ A clean local profile persisted and reloaded a custom human Recon named “a bea
 Run: `CHROME_PATH=/usr/bin/google-chrome node scripts/custom-exit-browser.mjs`.
 
 Two connected local browsers selected Axe and Sven, started a real match, and the host clicked Menu → End Match → Confirm. Both sessions returned to Custom Games; the invitation was closed and neither tab retained the host marker or its join URL. This used the local relay with WebRTC blocked and GPU draws disabled for transport isolation, not a signed-in production room.
+
+Guest-first was tested separately: the guest pressed Leave Match and confirmed, returned independently, and the host subsequently ended the match with the same clean outcome. Both runs used `scripts/coop-e2e.mjs --custom-roster --custom-exit --startup-only --transport-only`; add `--host-ends` for the automatic guest-return case.
