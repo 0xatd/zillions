@@ -124,12 +124,62 @@ export function battlefieldAllowsLock(doc, flags) {
   return true;
 }
 
+// A click belongs to the element that was pressed and released, or to their
+// nearest common ancestor when those differ. Releasing over a button the
+// press did not start on must not activate it.
+export function clickTarget(press, release) {
+  if (!press || !release) return null;
+  if (press === release) return press;
+  const releaseSet = new Set(hoverChain(release));
+  return hoverChain(press).find((node) => releaseSet.has(node)) || null;
+}
+
+export function wheelPixels(delta, mode, page, line = 16) {
+  if (mode === 1) return delta * line;
+  if (mode === 2) return delta * (page || 0);
+  return delta;
+}
+
+function overflowOn(node, axis, getStyle) {
+  const style = getStyle?.(node);
+  const named = axis === 'y' ? style?.overflowY : style?.overflowX;
+  const own = axis === 'y' ? (node?.overflowY || node?.overflow) : (node?.overflowX || node?.overflow);
+  return named || own || '';
+}
+
+// The nearest ancestor that can actually move. Untrusted wheel events do not
+// scroll on their own, so the lock applies this after listeners run.
+export function findScrollable(element, deltaX, deltaY, getStyle) {
+  if (!deltaX && !deltaY) return null;
+  for (let node = element; node; node = node.parentElement) {
+    const canY = (deltaY && (node.scrollHeight || 0) > (node.clientHeight || 0) + 1
+      && /^(auto|scroll|overlay)$/.test(overflowOn(node, 'y', getStyle)));
+    const canX = (deltaX && (node.scrollWidth || 0) > (node.clientWidth || 0) + 1
+      && /^(auto|scroll|overlay)$/.test(overflowOn(node, 'x', getStyle)));
+    if (canY || canX) return node;
+  }
+  return null;
+}
+
+export function scrollByWheel(element, deltaX, deltaY, deltaMode, getStyle) {
+  const target = findScrollable(element, deltaX, deltaY, getStyle);
+  if (!target) return null;
+  const dy = wheelPixels(Number(deltaY) || 0, deltaMode, target.clientHeight);
+  const dx = wheelPixels(Number(deltaX) || 0, deltaMode, target.clientWidth);
+  const maxY = Math.max(0, (target.scrollHeight || 0) - (target.clientHeight || 0));
+  const maxX = Math.max(0, (target.scrollWidth || 0) - (target.clientWidth || 0));
+  target.scrollTop = Math.min(maxY, Math.max(0, (target.scrollTop || 0) + dy));
+  target.scrollLeft = Math.min(maxX, Math.max(0, (target.scrollLeft || 0) + dx));
+  return target;
+}
+
 // Pure description of one locked event, so the DOM adapter and the tests share it.
 export function stepLockedPointer(state, event, hit) {
   const current = state || {};
   if (!event || event.syntheticCursor || !RETARGET_TYPES.has(event.type)) {
     return {
       cursor: current.cursor, hover: current.hover || null, lastMove: current.lastMove || null,
+      press: current.press || null,
       stop: false, dispatches: [], title: '', releaseForText: false, cursorMoved: false,
     };
   }
@@ -167,13 +217,23 @@ export function stepLockedPointer(state, event, hit) {
     hover = hit || null;
   }
   const blocked = ACTIVATION_TYPES.has(event.type) && controlBlocksActivation(hit);
-  if (!blocked) {
+  let press = current.press || null;
+  const button = event.button ?? 0;
+  if ((event.type === 'pointerdown' || event.type === 'mousedown') && !blocked) {
+    if (event.type === 'pointerdown' || !press || press.button !== button) press = { button, target: hit };
+  }
+  if (event.type === 'click' || event.type === 'auxclick') {
+    const pressed = press && press.button === button ? press.target : null;
+    if (press && press.button === button) press = null;
+    const target = clickTarget(pressed, blocked ? null : hit);
+    if (target && !controlBlocksActivation(target)) dispatches.push({ target, type: event.type, kind: 'mouse' });
+  } else if (!blocked) {
     const kind = event.type.startsWith('pointer') ? 'pointer' : event.type === 'wheel' ? 'wheel' : 'mouse';
     dispatches.push({ target: hit, type: event.type, kind });
   }
   const releaseForText = !blocked && isTextEntry(hit) && (event.type === 'pointerdown' || event.type === 'mousedown');
   return {
-    cursor, hover, lastMove, stop: true, dispatches, cursorMoved, releaseForText,
+    cursor, hover, lastMove, press, stop: true, dispatches, cursorMoved, releaseForText,
     title: MOVE_TYPES.has(event.type) ? titleText(hit) : (current.title || ''),
   };
 }
@@ -214,16 +274,17 @@ function dispatchSynthetic(win, step, source, x, y) {
   } else if (step.kind === 'wheel' && typeof win.WheelEvent === 'function') {
     ev = new win.WheelEvent(step.type, {
       ...init,
-      deltaX: source.deltaX || 0,
-      deltaY: source.deltaY || 0,
-      deltaZ: source.deltaZ || 0,
-      deltaMode: source.deltaMode || 0,
+      deltaX: source.deltaX ?? 0,
+      deltaY: source.deltaY ?? 0,
+      deltaZ: source.deltaZ ?? 0,
+      deltaMode: source.deltaMode ?? 0,
     });
   } else {
     ev = new win.MouseEvent(step.type, init);
   }
   ev.syntheticCursor = true;
   target.dispatchEvent(ev);
+  return ev;
 }
 
 function hitAt(doc, x, y) {
@@ -307,6 +368,7 @@ export function createMatchPointerLock({ canvas, document: doc, window: win, onC
   }
 
   function release() {
+    state.press = null;
     clearHover(win, state);
     if (doc.pointerLockElement) {
       try { doc.exitPointerLock(); } catch { /* already unlocked */ }
@@ -364,6 +426,7 @@ export function createMatchPointerLock({ canvas, document: doc, window: win, onC
       publish(true);
       return;
     }
+    state.press = null;
     clearHover(win, state);
     publish(false);
   }
@@ -394,9 +457,15 @@ export function createMatchPointerLock({ canvas, document: doc, window: win, onC
     state.cursor = step.cursor;
     state.hover = step.hover;
     state.lastMove = step.lastMove;
+    state.press = step.press;
     state.title = step.title;
+    let wheelHandled = false;
     for (const item of step.dispatches) {
-      dispatchSynthetic(win, item, event, state.cursor.x, state.cursor.y);
+      const sent = dispatchSynthetic(win, item, event, state.cursor.x, state.cursor.y);
+      if (item.type === 'wheel' && sent?.defaultPrevented) wheelHandled = true;
+    }
+    if (event.type === 'wheel' && !wheelHandled) {
+      scrollByWheel(hit, event.deltaX ?? 0, event.deltaY ?? 0, event.deltaMode ?? 0, (node) => win.getComputedStyle?.(node));
     }
     if (step.releaseForText) {
       try { hit?.focus?.(); } catch { /* the control can refuse focus */ }

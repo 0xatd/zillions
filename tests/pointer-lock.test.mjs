@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeFeel, setWasdCamera, defaultBinds } from '../src/keybinds.js';
 import {
-  absorbMovement, battlefieldAllowsLock, clampCursor, controlBlocksActivation,
+  absorbMovement, battlefieldAllowsLock, clampCursor, clickTarget, controlBlocksActivation,
   createMatchPointerLock, edgePanDelta, hoverDelta, isTextEntry, moveCursor,
-  pointerLockDecision, stepLockedPointer, tipPosition, titleText,
+  pointerLockDecision, scrollByWheel, stepLockedPointer, tipPosition, titleText,
 } from '../src/pointer-lock.js';
 
 const playing = { enabled: true, playing: true, api: true, coarse: false, locked: false, gesture: false, pointerType: 'mouse' };
@@ -126,6 +126,51 @@ test('hover, titles, and disabled controls follow the software cursor', () => {
   assert.equal(tipPosition(20, 20, 800, 600).left, 36);
 });
 
+test('a click follows the press, not whichever control the cursor is released over', () => {
+  const body = { parentElement: null, tagName: 'BODY' };
+  const canvas = { parentElement: body, tagName: 'CANVAS' };
+  const button = { parentElement: body, tagName: 'BUTTON' };
+  assert.equal(clickTarget(button, button), button);
+  assert.equal(clickTarget(canvas, button), body);
+  assert.equal(clickTarget(button, canvas), body);
+  assert.equal(clickTarget(null, button), null);
+  const pressed = stepLockedPointer(
+    { cursor: { x: 4, y: 4 }, hover: null, lastMove: null, press: null, width: 200, height: 100 },
+    { type: 'pointerdown', button: 0, timeStamp: 1 },
+    canvas,
+  );
+  const clicked = stepLockedPointer(
+    { ...pressed, cursor: { x: 40, y: 8 } },
+    { type: 'click', button: 0, timeStamp: 2 },
+    button,
+  );
+  assert.equal(clicked.dispatches.at(-1).target, body);
+  assert.equal(clicked.dispatches.some((item) => item.target === button && item.type === 'click'), false);
+  const same = stepLockedPointer(
+    { cursor: { x: 4, y: 4 }, hover: null, lastMove: null, press: { button: 0, target: button }, width: 200, height: 100 },
+    { type: 'click', button: 0, timeStamp: 3 },
+    button,
+  );
+  assert.equal(same.dispatches.at(-1).target, button);
+});
+
+test('a locked wheel scrolls an overflow panel and leaves a handled wheel alone', () => {
+  const panel = {
+    parentElement: null, overflowY: 'auto', scrollHeight: 400, clientHeight: 100,
+    scrollTop: 10, scrollWidth: 80, clientWidth: 80, scrollLeft: 0,
+  };
+  const row = { parentElement: panel };
+  const scrolled = scrollByWheel(row, 0, 36, 0);
+  assert.equal(scrolled, panel);
+  assert.equal(panel.scrollTop, 46);
+  const lines = scrollByWheel(row, 0, -1, 1);
+  assert.equal(lines.scrollTop, 30);
+  panel.scrollTop = 0;
+  const capped = scrollByWheel(row, 0, -20, 0);
+  assert.equal(capped.scrollTop, 0);
+  assert.equal(scrollByWheel({ parentElement: null, overflowY: 'visible', scrollHeight: 400, clientHeight: 100 }, 0, 10, 0), null);
+});
+
 test('mouse lock defaults on and survives the other comfort options', () => {
   assert.equal(normalizeFeel(null).lockMouse, true);
   assert.equal(normalizeFeel({}).lockMouse, true);
@@ -173,10 +218,14 @@ function element(id, tag = 'DIV') {
     dispatchEvent(event) {
       event.target = node;
       node.events.push({ type: event.type, clientX: event.clientX, clientY: event.clientY, button: event.button });
-      for (const fn of listeners.get(event.type) || []) fn(event);
+      for (let current = node; current; current = event.bubbles === false ? null : current.parentElement) {
+        for (const fn of current.listeners?.get(event.type) || []) fn(event);
+        if (event.bubbles === false) break;
+      }
       return true;
     },
     focus() { node.focused = true; },
+    listeners,
     append(...kids) {
       for (const kid of kids) kid.parentElement = node;
     },
@@ -219,7 +268,9 @@ function fakeBrowser() {
     constructor(type, init = {}) {
       Object.assign(this, init);
       this.type = type;
+      this.defaultPrevented = false;
     }
+    preventDefault() { this.defaultPrevented = true; }
   }
   const win = {
     innerWidth: 800,
@@ -309,4 +360,55 @@ test('clicking a text field while locked focuses it and drops the lock', () => {
   fire('pointerdown', { button: 0, timeStamp: 2 });
   assert.equal(field.focused, true);
   assert.equal(doc.pointerLockElement, null);
+});
+
+test('releasing a battlefield press over a HUD button does not activate that button', () => {
+  const { doc, win, canvas, fire, lockChange } = fakeBrowser();
+  const button = element('b-pause', 'BUTTON');
+  button.parentElement = doc.body;
+  canvas.parentElement = doc.body;
+  let clicks = 0;
+  button.addEventListener('click', () => { clicks += 1; });
+  createMatchPointerLock({
+    canvas, document: doc, window: win,
+    view: () => ({ enabled: true, playing: true, coarse: false }),
+  });
+  fire('pointerdown', { clientX: 20, clientY: 20 });
+  doc.pointerLockElement = canvas;
+  lockChange();
+  doc.hit = canvas;
+  fire('pointerdown', { button: 0, timeStamp: 1 });
+  doc.hit = button;
+  fire('pointerup', { button: 0, timeStamp: 2 });
+  fire('click', { button: 0, timeStamp: 3 });
+  assert.equal(clicks, 0);
+  assert.equal(button.events.some((event) => event.type === 'click'), false);
+  doc.hit = button;
+  fire('pointerdown', { button: 0, timeStamp: 4 });
+  fire('click', { button: 0, timeStamp: 5 });
+  assert.equal(clicks, 1);
+});
+
+test('a locked wheel scrolls an overflowing panel unless a listener handles it', () => {
+  const { doc, win, canvas, fire, lockChange } = fakeBrowser();
+  const panel = element('battle-details');
+  panel.overflowY = 'auto';
+  panel.scrollHeight = 500;
+  panel.clientHeight = 120;
+  panel.scrollTop = 0;
+  const row = element('row');
+  row.parentElement = panel;
+  createMatchPointerLock({
+    canvas, document: doc, window: win,
+    view: () => ({ enabled: true, playing: true, coarse: false }),
+  });
+  fire('pointerdown', { clientX: 8, clientY: 8 });
+  doc.pointerLockElement = canvas;
+  lockChange();
+  doc.hit = row;
+  fire('wheel', { deltaY: 40, deltaMode: 0, timeStamp: 1 });
+  assert.equal(panel.scrollTop, 40);
+  panel.addEventListener('wheel', (event) => event.preventDefault());
+  fire('wheel', { deltaY: 25, deltaMode: 0, timeStamp: 2 });
+  assert.equal(panel.scrollTop, 40);
 });
