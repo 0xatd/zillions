@@ -10,7 +10,7 @@ import { marineFlag } from './marine-recipe.js';
 import { configurePbrMaterial, isPbrMaterial } from './presentation.js';
 import {
   extrasAreTwoHanded, marineHeroAssetKey, marineHeroLoadUrls, marineHeroManifest,
-  MARINE_HERO_LOD_NAMES, materialTextures,
+  MARINE_HERO_LOD_NAMES, MARINE_HERO_NAMES, materialTextures,
 } from './marine-hero-art.js';
 
 const TEMPLATES = {};
@@ -45,6 +45,9 @@ const MANIFEST = {
 // Marine heroes (default on; ?marineHeroes=0 opts out): the art-marines hero
 // line. The manifest value is the full-detail GLB. Rykus, Tynor and Draco
 // also have a *_lod1.glb that loadAssets fetches only for the Low preset.
+// They are 0.3–10 MB each and the title screen shows none of them, so
+// loadAssets leaves them out; loadMarineHero loads one on demand and
+// loadAssets({ heroes }) names the few a screen needs up front.
 if (marineFlag('marineHeroes')) Object.assign(MANIFEST, marineHeroManifest());
 
 export const ART_SLICE_KEYS = Object.freeze([
@@ -287,18 +290,51 @@ function marineHeroFailed(key) {
   console.warn(`[assets] ${key} failed to parse; the existing hero model will be used`);
 }
 
+// Marine hero loads in flight or settled for this page. A failed hero stays
+// failed (its promise resolves false) so a missing file is not refetched on
+// every mesh build; reloadMarineHeroes is the retry path.
+const HERO_LOADING = {};
+let _heroLoader = null;
+
+export function marineHeroLoaded(name) {
+  return !!TEMPLATES[marineHeroAssetKey(name)];
+}
+
+// Load one marine hero GLB once. Resolves true when its template is in.
+export function loadMarineHero(name, quality = 'auto') {
+  const key = marineHeroAssetKey(name);
+  if (TEMPLATES[key]) return Promise.resolve(true);
+  if (HERO_LOADING[key]) return HERO_LOADING[key];
+  if (!Object.prototype.hasOwnProperty.call(MANIFEST, key)) return Promise.resolve(false);
+  _heroLoader = _heroLoader || new GLTFLoader();
+  HERO_LOADING[key] = loadMarineHeroScene(_heroLoader, name, quality).then((scene) => {
+    if (!storeTemplate(key, scene)) {
+      marineHeroFailed(key);
+      return false;
+    }
+    return true;
+  }).catch(() => {
+    marineHeroFailed(key);
+    return false;
+  });
+  return HERO_LOADING[key];
+}
+
 // `marineHeroQuality` is the graphics choice: low, medium, high, or auto.
 // Only 'low' selects *_lod1.glb, and only for heroes that have one.
+// `heroes` names the marine heroes to load with the rest (the title
+// character's, or a match's); every other marine hero waits for
+// loadMarineHero.
 export function loadAssets(options = {}) {
   const marineHeroQuality = options.marineHeroQuality ?? 'auto';
+  const heroes = (options.heroes || []).filter((n) => MARINE_HERO_NAMES.includes(n));
   const loader = new GLTFLoader();
   const kit = loadKit(loader);
   return Promise.all([kit, ...Object.entries(MANIFEST).map(async ([key, url]) => {
     try {
       if (key.startsWith('marineHero_')) {
-        const name = key.slice('marineHero_'.length);
-        const scene = await loadMarineHeroScene(loader, name, marineHeroQuality);
-        if (!storeTemplate(key, scene)) marineHeroFailed(key);
+        if (!heroes.includes(key.slice('marineHero_'.length))) return;
+        await loadMarineHero(key.slice('marineHero_'.length), marineHeroQuality);
         return;
       }
       const gltf = await loadGlb(loader, url);
@@ -310,12 +346,16 @@ export function loadAssets(options = {}) {
 }
 
 // Swap the Low-preset hero files when the graphics choice crosses Low.
-// Other marine heroes have no LOD file and stay as they were.
+// Other marine heroes have no LOD file and stay as they were. Only heroes
+// this page loaded (or is still loading) swap; an unloaded one is fetched
+// with the current choice when it is first needed.
 export function reloadMarineHeroes(quality) {
   const loader = new GLTFLoader();
   return Promise.all(MARINE_HERO_LOD_NAMES.map(async (name) => {
     const key = marineHeroAssetKey(name);
-    if (!Object.prototype.hasOwnProperty.call(MANIFEST, key) && !TEMPLATES[key]) return;
+    if (!Object.prototype.hasOwnProperty.call(MANIFEST, key)) return;
+    if (HERO_LOADING[key]) await HERO_LOADING[key];
+    if (!TEMPLATES[key]) return;
     try {
       const scene = await loadMarineHeroScene(loader, name, quality);
       if (!storeTemplate(key, scene)) marineHeroFailed(key);

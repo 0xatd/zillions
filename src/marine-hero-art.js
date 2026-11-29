@@ -49,6 +49,18 @@ export function marineHeroLoadUrls(name, quality) {
   return [full];
 }
 
+// The marine heroes a match fields, from the Game's heroKeys shape (one key
+// or an array of keys / { k } entries). Only these GLBs load for that match.
+export function fieldedHeroNames(heroKeys) {
+  const list = Array.isArray(heroKeys) ? heroKeys : [heroKeys];
+  const names = [];
+  for (const entry of list) {
+    const name = typeof entry === 'string' ? entry : entry?.k;
+    if (MARINE_HERO_NAMES.includes(name) && !names.includes(name)) names.push(name);
+  }
+  return names;
+}
+
 // glTF binary magic. A Git LFS pointer is ASCII ("version https://git-lfs...")
 // and must not be handed to the parser.
 export function isGlbBytes(bytes) {
