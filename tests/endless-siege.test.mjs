@@ -5,6 +5,7 @@ import { TerrainField } from '../src/terrain.js';
 import { levelById, SIM_DT, THREAT } from '../src/config.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { nodeRoute } from '../src/lanes.js';
+import { fogMobileSources, fogVisionSources, visibleInFog } from '../src/fog-of-war.js';
 
 function make(snap=null) {
   const level=levelById(1);
@@ -25,11 +26,17 @@ function conquered() {
 
 test('Endless Siege survives conquest: reinforcements continue at capped Threat, on reachable approaches',()=>{
   const g=conquered(), fronts=new Set(),waves=[];let bosses=0;
+  const rust=g.nodes.find(n=>n.name==='Rust Hollow'),keep=g.buildings.find(b=>b.kind==='hq');
+  g.hero.x=rust.x;g.hero.z=rust.z;
+  assert.equal(visibleInFog(fogMobileSources(g),keep.cx,keep.cz),false,'the absent hero cannot reveal the keep');
   for(let tick=0;tick<Math.round(145/SIM_DT);tick++){
     g.events.length=0;g.update(SIM_DT);
     const wave=g.events.find(e=>e.type==='horde');
     if(!wave)continue;
     assert.ok(!wave.final && wave.wave>0);
+    const sight=fogVisionSources(g);
+    assert.ok(visibleInFog(sight,keep.cx,keep.cz),'standing keep remains clear during each new siege');
+    assert.ok(!visibleInFog(sight,0,0),'reinforcements do not grant global reconnaissance');
     fronts.add(wave.x+','+wave.z);waves.push(g.steps);
     for(const z of g.zombies.filter(z=>!z.dead)){
       assert.ok(g.map.isWalkable(z.x|0,z.z|0) && Number.isFinite(g.flow.distAt(z.x|0,z.z|0)));
