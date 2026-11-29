@@ -14,7 +14,7 @@ import { heroAbility, abilityCooldown, abilityCooldowns, setAbilityCooldown, tic
 // Pure logic — rendering/audio consume `game.events` each frame.
 import {
   PLOT_KINDS, UNITS, ZOMBIES, TILE, DIFFICULTY, LEVELS,
-  SIEGE, THREAT, SURGE_MULT, TOWER_PRIORITY, NODE_KINDS, hiveInterval, hiveSquad,
+  SIM_DT, SIEGE, THREAT, SURGE_MULT, TOWER_PRIORITY, NODE_KINDS, hiveInterval, hiveSquad,
   bossWaveCount, hordeDamageScale, threatClockMult, hordeCountMult,
   DAMAGE_TYPES, RESIST_CAP, VOID_ARMOR_SHARE,
   DODGE_CD, DODGE_TIME, DODGE_IFRAMES, DODGE_SPEED,
@@ -45,6 +45,9 @@ const DIRECT_APPROACH_R = 24;     // inside this, walk straight at the objective
 const DIR4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const POCKET_CAP = 150;           // reachable-tile flood-fill cap: below this, it's a sealed pocket
 const FIRST_SIEGE_KINDS = new Set(['house', 'farm', 'tower', 'camp_militia']);
+// Survival does not end on conquest. Rotate attacks across the captured
+// approaches on a fixed tick so a restore cannot reset or double-spawn them.
+const SURVIVAL_ASSAULT_TICKS = Math.round(24 / SIM_DT);
 const FIRST_SIEGE_REWARD = 24;
 const FIRST_SIEGE_RELIEF = 180; // seconds after the opening build; no indefinite economy shelter
 
@@ -447,7 +450,7 @@ export class Game {
     this.threat = snap.threat || 0;
     this.threatLevel = snap.threatLevel || 1;
     this.phase = snap.phase === 'found' ? 'found' : 'live';
-    this.finalStand = !!snap.finalStand;
+    this.finalStand = this.mode !== 'survival' && !!snap.finalStand; // legacy Survival saves could set a campaign finale
     this.ironRain = snap.ironRain ? { ...snap.ironRain } : null;
     this.gold = snap.gold;
     this.site = snap.site ?? -1;
@@ -2068,7 +2071,8 @@ export class Game {
     if (this.mode === 'labyrinth' && !this.finalStand) this._updatePursuit(dt);
 
     // Campaign: raze every hive and the survivors call one last counterattack.
-    if (this.mode !== 'daily' && !this.finalStand && this.nests.length && !this.liveNests()) {
+    if (this.mode === 'survival' && !this.liveNests()) this._updateSurvivalFront();
+    if (this.mode !== 'survival' && this.mode !== 'daily' && !this.finalStand && this.nests.length && !this.liveNests()) {
       this.finalStand = true;
       if (this.ironRain) {
         this.msg('All enemy bases destroyed. Defeat their remaining commander to secure the field.', 'info');
@@ -2410,6 +2414,32 @@ export class Game {
     return 'walker';
   }
 
+  // These are invasion approaches, not restored hives. offMap was computed
+  // from the founded city's lane graph. Even if no hive lies on its island,
+  // reachable capture points still supply an approach.
+  _survivalFronts() {
+    const ruins = this.nests.filter(n => !n.offMap);
+    return ruins.length ? ruins : this.nodes.filter(n => !n.offMap);
+  }
+
+  _updateSurvivalFront() {
+    if (!this.steps || this.steps % SURVIVAL_ASSAULT_TICKS) return;
+    const fronts = this._survivalFronts();
+    if (!fronts.length) return;
+    const wave = this.steps / SURVIVAL_ASSAULT_TICKS;
+    const front = fronts[(wave - 1) % fronts.length];
+    const mult = hordeCountMult(this.diff.mult) * this.level.mult * this.economy.pressure * (1 + 0.4 * (this.heroKeys.length - 1));
+    const squad = hiveSquad(this.threat, mult, this._mixThreat());
+    const active = this.zombies.reduce((count, z) => count + (z.wave && !z.dead ? 1 : 0), 0);
+    const size = Math.min(squad.size, Math.max(0, Math.max(40, 4 * squad.size) - active));
+    const spawned = this._spawnHorde(size, [], squad.types, front);
+    if (spawned) {
+      this.emit({type:'horde', wave:spawned, x:front.x, z:front.z});
+      this.emit({type:'ping', x:front.x, z:front.z});
+    }
+    if (spawned && wave % 5 === 0 && !this.boss) this._spawnBoss(null, this.zombies.at(-1));
+  }
+
   // The final counterattack, once no hive is left to march from.
   _edgeAssault(size) {
     // The closer marches out of the hive ruins, not the map rim. A rim spawn
@@ -2711,7 +2741,12 @@ export class Game {
     }
     const gi = this._rank(u, liveNests(), 2);
     if (gi >= 0) return gi;
-    return this._rank(u, openNodes(), 3);
+    const capture = this._rank(u, openNodes(), 3);
+    if (capture >= 0 || this.mode !== 'survival') return capture;
+    // No enemy strongholds or uncaptured flags remain. Pushing units screen
+    // the reachable invasion approaches instead of parking on their last flag.
+    const fronts = this._survivalFronts();
+    return fronts.length ? fronts[u.id % fronts.length].gi : -1;
   }
 
   // ---------- coins ----------
@@ -4043,7 +4078,7 @@ export class Game {
     return zb;
   }
 
-  _spawnBoss(nestId) {
+  _spawnBoss(nestId, approach = null) {
     if (this.boss) return;
     const B = this.nightBossDef();
     this.bossDef = B;
@@ -4053,8 +4088,8 @@ export class Game {
     const fromNest = nest && (nest.alive || this.mode === 'labyrinth');
     const throne = this.mode === 'labyrinth' ? this.map.labyrinthLayout?.boss : null;
     let [x, z] = throne ? [throne.x + 0.5, throne.z + 0.5]
-      : fromNest ? [nest.x, nest.z] : this._edgeSpawnPoint();
-    for (let r = 0; r < 12; r++) {
+      : approach ? [approach.x, approach.z] : fromNest ? [nest.x, nest.z] : this._edgeSpawnPoint();
+    for (let r = 0; !approach && r < 12; r++) {
       if (this.map.isWalkable((x | 0) + r, z | 0)) { x = (x | 0) + r; break; }
       if (this.map.isWalkable((x | 0) - r, z | 0)) { x = (x | 0) - r; break; }
     }
@@ -4181,7 +4216,7 @@ export class Game {
     return [1 + depth, along];
   }
 
-  _spawnHorde(size, nestIds, types) {
+  _spawnHorde(size, nestIds, types, approach = null) {
     let spawned = 0, guard = 0;
     const pickType = () => {
       let roll = this.rng(), acc = 0;
@@ -4192,8 +4227,8 @@ export class Game {
     const playerNodes = this.nodes.filter((n) => !n.offMap && n.owner === 'player');
     while (spawned < size && guard++ < size * 30) {
       let x, z;
-      if (nestIds.length) {
-        const n = this.nests[nestIds[(this.rng() * nestIds.length) | 0]];
+      if (approach || nestIds.length) {
+        const n = approach || this.nests[nestIds[(this.rng() * nestIds.length) | 0]];
         const a = this.rng() * Math.PI * 2, r = 1.5 + this.rng() * 6;
         x = n.x + Math.cos(a) * r; z = n.z + Math.sin(a) * r;
       } else {
@@ -4202,7 +4237,8 @@ export class Game {
       if (!this.map.isWalkable(x | 0, z | 0)) continue;
       // Only spawn where the city is actually reachable, so the siege always
       // arrives and the map can always be cleared.
-      if (this.flow.distAt(x | 0, z | 0) === Infinity && guard < size * 25) continue;
+      if (this.flow.distAt(x | 0, z | 0) === Infinity && (approach || guard < size * 25)) continue;
+      if (approach && this.occ[(z | 0) * this.map.size + (x | 0)]) continue;
       const zb = this._spawnZombie(pickType(), x, z, true, true);
       if (!zb) continue;
       spawned++;
@@ -5318,7 +5354,8 @@ export class Game {
     const stale = u.targetGi < 0
       || (!holder && u.targetGi < this.nodes.length && this.nodes[u.targetGi].owner === 'player' && !u.route)
       || (u.targetGi >= this.nodes.length && u.targetGi < this.nodes.length + this.nests.length
-          && !this.nests[u.targetGi - this.nodes.length].alive);
+          && !this.nests[u.targetGi - this.nodes.length].alive
+          && !(this.mode === 'survival' && !this.liveNests()));
     u.repathT = (u.repathT || 0) - dt;
     if (stale || (!u.route && u.repathT <= 0)) {
       u.repathT = 1.5;
@@ -5395,7 +5432,7 @@ export class Game {
       }
       const left = this.liveNests();
       this.emit({ type: 'nestdown', x: n.x, z: n.z });
-      this.msg(`🔥 A hive nest is razed! ${left ? `${left} still mustering.` : 'The land holds its breath…'}`, 'info');
+      this.msg(`🔥 A hive nest is razed! ${left ? `${left} still mustering.` : this.mode === 'survival' ? 'Your squads can screen the approaches. Enemy reinforcements will keep coming.' : 'The land holds its breath…'}`, 'info');
       if (this.mode === 'labyrinth') {
         // A cleared chamber is the run's progress made physical: the fallen
         // now return here, and the chamber pays its blessing.
