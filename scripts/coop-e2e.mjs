@@ -479,7 +479,9 @@ try {
     for(const who of hostEnds?[host,guest]:[guest,host]) {
       const p=who.page;
       if(who===host || !hostEnds){
-        await p.evaluate(()=>__app.togglePauseMenu());
+        await p.waitForFunction(()=>window.__app?.game&&!__app._preparingBattlefield&&!__app.startBarrier&&__app.ui.nav.inMatch,null,{timeout:90000});
+        await p.locator('#b-menu').click();
+        console.log('Exit opened',who===host?'host':'guest',await p.evaluate(()=>({screen:__app.ui._lastScreen,paused:__app.ui.pauseOpen,over:__app.game?.over,overlay:__app.ui.overlayHidden()})));
         await p.locator('#p-quit').click();
         await p.locator('#room-confirm-leave').click();
       }

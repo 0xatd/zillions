@@ -7,3 +7,5 @@ A clean local profile persisted and reloaded a custom human Recon named “a bea
 - For invites, guest quit removes the stale invite from the URL; host end explicitly closes the invitation. Signed-in rooms keep the host's end/guest release operations before clean reboot. No production accounts used.
 
 Run: `CHROME_PATH=/usr/bin/google-chrome node scripts/custom-exit-browser.mjs`.
+
+Two connected local browsers selected Axe and Sven, started a real match, and the host clicked Menu → End Match → Confirm. Both sessions returned to Custom Games; the invitation was closed and neither tab retained the host marker or its join URL. This used the local relay with WebRTC blocked and GPU draws disabled for transport isolation, not a signed-in production room.
