@@ -1,3 +1,4 @@
+import { clampViewAxis } from './camera-footprint.js';
 import { WORLD_PLAY_ENABLED } from './modes.js';
 import {StrategicMap,settleLocalEncounter,reserveLocalEncounter} from './strategic-map.js';
 import { RoomRelay } from './room-relay.js';
@@ -9038,13 +9039,9 @@ class App {
     // terrain, so the map never ends in a hard line against the sky. The far
     // corners of a tilted view reach further than half a view — hence measure,
     // not estimate.
-    const edgePad = 1.2;
     const ext = this._viewGroundExtent();
-    const cap = mapSize / 2 - edgePad;
-    const extL = Math.min(ext.l, cap), extR = Math.min(ext.r, cap);
-    const extN = Math.min(ext.near, cap), extF = Math.min(ext.far, cap);
-    if (extL + extR > 0) this.focus.x = clamp(this.focus.x, extL + edgePad, mapSize - extR - edgePad);
-    if (extN + extF > 0) this.focus.z = clamp(this.focus.z, extN + edgePad, mapSize - extF - edgePad);
+    this.focus.x = clampViewAxis(this.focus.x, ext.l, ext.r, mapSize);
+    this.focus.z = clampViewAxis(this.focus.z, ext.near, ext.far, mapSize);
     // Ride the relief: the focus point tracks the ground under it (softly, so
     // cresting a hill tilts the view instead of jolting it).
     if (this.map) {
