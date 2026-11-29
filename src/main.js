@@ -17,6 +17,7 @@ import { terrainOccludesHero, structuresOccludeHero, installHeroOcclusionShell }
 // Rendering, input and orchestration — Thronefall-style direct hero control.
 import * as THREE from 'three';
 import { toyMat, SkyGradient, paletteShadow, paletteSkyTop } from './toy-style.js';
+import { buildSiteBeacon } from './site-beacon.js';
 import { environmentMaterial } from './environment-art.js';
 import { buildColonyStreets, buildFortressBoundary } from './colony-art.js';
 import {
@@ -1324,12 +1325,10 @@ class App {
       const s = this.map.sites[this.game.site];
       this.plaza = this._buildPlaza(s.x, s.z);
       this.scene.add(this.plaza);
-    } else if (this.game.mode !== 'labyrinth') {
-      // Labyrinth runs never found a city, so "claim this ground" flags would
-      // be a lie there — sanctuaries are just rooms.
-      this._makeSiteMarkers();
-      this._clearNodeMarkers();
     } else {
+      // Labyrinth runs never found a city, but their one safe room still
+      // flies the beacon — as a Sanctuary, not a claim on the ground.
+      this._makeSiteMarkers();
       this._clearNodeMarkers();
     }
     // Terrain and the plaza are built after the boot presentation pass.
@@ -1575,7 +1574,7 @@ class App {
         this.plaza = this._buildPlaza(site.x, site.z);
         this.scene.add(this.plaza);
       }
-    } else if (this.game.mode !== 'labyrinth') this._makeSiteMarkers();
+    } else this._makeSiteMarkers();
   }
 
   async _shareReplay() {
@@ -1844,42 +1843,34 @@ class App {
   // ---------------- city sites & hive nests ----------------
 
   _makeSiteMarkers() {
+    // One beacon per site: gold flag, ground glow, floating name plaque
+    // (src/site-beacon.js). The Labyrinth's single site is the one safe room
+    // behind the hero, so its plaque says so instead of promising a city.
+    const sanctuary = this.game?.mode === 'labyrinth';
     this.siteMarkers = [];
     for (let i = 0; i < this.map.sites.length; i++) {
       const s = this.map.sites[i];
-      const gr = new THREE.Group();
-      const ringGeo = new THREE.RingGeometry(5.4, 6.0, 48);
-      ringGeo.rotateX(-Math.PI / 2);
-      const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffd75e, transparent: true, opacity: 0.5, depthWrite: false }));
-      ring.position.set(s.x, 0.06, s.z);
-      gr.add(ring);
-      gr.userData.ring = ring;
-      const ox = 2.6;
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 6.4, 6), toyMat({ color: 0x3a3228 }));
-      pole.position.set(s.x + ox, 3.2, s.z);
-      gr.add(pole);
-      const flag = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 0.05), toyMat({ color: 0xc9a44a }));
-      flag.position.set(s.x + ox + 0.85, 5.8, s.z);
-      gr.add(flag);
-      gr.userData.flag = flag;
-      const label = this._makeLabelSprite('🏳️', (s.name || `SITE ${i + 1}`).toUpperCase());
-      label.position.set(s.x + ox, 7.6, s.z);
-      label.scale.set(4.2, 2.1, 1);
-      gr.add(label);
-      gr.position.y = this.map.groundY(s.x, s.z);
+      const beacon = buildSiteBeacon({
+        name: s.name || `SITE ${i + 1}`,
+        caption: sanctuary ? 'Sanctuary' : 'Founding site',
+      });
+      beacon.group.position.set(s.x, this.map.groundY(s.x, s.z), s.z);
       for (const path of s.switchbacks || []) {
         const entrance = path.reduce((low, p) => p[2] < low[2] ? p : low, path[0]);
         const marker = this._makeLabelSprite('↗', 'RAMP');
-        marker.position.set(entrance[0], entrance[2] + 1.3 - gr.position.y, entrance[1]);
-        gr.add(marker);
+        marker.position.set(entrance[0] - s.x, entrance[2] + 1.3 - beacon.group.position.y, entrance[1] - s.z);
+        beacon.group.add(marker);
       }
-      this.scene.add(gr);
-      this.siteMarkers.push(gr);
+      this.scene.add(beacon.group);
+      this.siteMarkers.push(beacon);
     }
   }
 
   _clearSiteMarkers() {
-    for (const m of this.siteMarkers || []) this.scene.remove(m);
+    for (const m of this.siteMarkers || []) {
+      this.scene.remove(m.group);
+      this._disposeObject3D(m.group); // also frees the promoted PBR twins and the plaque canvas
+    }
     this.siteMarkers = [];
     this._surveyed = null;
   }
@@ -1897,6 +1888,13 @@ class App {
       if (this._surveyed.has(i)) return;
       if ((h.x - s.x) ** 2 + (h.z - s.z) ** 2 > 10 * 10) return;
       this._surveyed.add(i);
+      const siteName = s.name || `Site ${i + 1}`;
+      // The Labyrinth's site is a Sanctuary: nothing to found there, so the
+      // banner names the room and stops short of a build prompt.
+      if (this.game.mode === 'labyrinth') {
+        this.ui.showLocationBanner(`🏳️ ${siteName}`, s.hint || 'The only safe ground behind you.', 4200);
+        return;
+      }
       // Survey the ground the way a real siege engineer would: how much of the
       // wall line does the land itself already close?
       const survey = surveySite(this.map, s, { levelId: this.game.levelId, siteIdx: i });
@@ -1907,7 +1905,6 @@ class App {
       // The survey is the authoritative claim about this ground, so drop the
       // generic "open on every side" flavour when the wall line says otherwise.
       const hint = s.switchbacks?.length ? 'Raised site — enter by the marked switchback ramps. ' : (s.kind === 'crossroads' && pct >= 30) ? '' : `${s.hint || ''} `;
-      const siteName = s.name || `Site ${i + 1}`;
       this.ui.showLocationBanner(
         `🏳️ ${siteName}`,
         `${hint}${wall} A ${survey.plan.label} would stand here · ${keyLabel(this.binds().build)} to found the city`,
@@ -10099,13 +10096,8 @@ class App {
       this._updateTacticalSelection();
       this._updateCombatCues();
 
-      // Site flags ripple until the city is founded.
-      for (const m of this.siteMarkers || []) {
-        m.userData.flag.rotation.y = Math.sin(t * 2.5) * 0.3;
-        const ph = (t * 0.8) % 1;
-        m.userData.ring.scale.setScalar(1 + ph * 0.25);
-        m.userData.ring.material.opacity = 0.55 * (1 - ph * 0.6);
-      }
+      // Site beacons ripple and pulse until the city is founded.
+      for (const m of this.siteMarkers || []) m.update(t);
       this._surveySites();
       this._updateBlockedHint(dt);
       this._updateBlockFx(dt);
