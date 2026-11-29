@@ -239,3 +239,33 @@ for (const lv of [...LEVELS, ...LABYRINTH_LEVELS]) {
   });
 }
 
+// --- QA reference measurements ---------------------------------------------
+// The numbers the QA pass took off these two maps. Everything above is an
+// invariant; this pins the baseline so any change to terrain generation on
+// either map is seen and re-QA'd, not slipped in. If the generator changes on
+// purpose, update these to the new measurement in the same commit.
+test('QA reference: The Black Vale and the Howling Depth measure as QA recorded them', () => {
+  const vale = LEVELS.find((l) => l.name === 'The Black Vale');
+  assert.ok(vale, 'The Black Vale is a campaign level');
+  const map = buildMap(vale);
+  const spawn = heroSpawn(vale);
+  const { seen: reach, count } = flood(map, spawn.x, spawn.z);
+  assert.equal(count, 23554, 'The Black Vale reachable tiles');
+  assert.deepEqual(map.sites.map((s) => [Math.round(s.x), Math.round(s.z)]),
+    [[120, 116], [60, 152], [68, 40]], 'The Black Vale founding sites');
+
+  const howl = LABYRINTH_LEVELS.find((l) => l.name.includes('Howling Depth'));
+  assert.ok(howl, 'Trial of the Howling Depth is a Labyrinth trial');
+  const dungeon = buildMap(howl);
+  const walkable = [...dungeon.tiles].filter((t) => TILE_INFO[t].walk).length;
+  assert.equal(walkable, 4562, 'Howling Depth walkable tiles');
+  const howlSpawn = heroSpawn(howl);
+  const { seen: dreach, count: dreached } = flood(dungeon, howlSpawn.x, howlSpawn.z);
+  assert.equal(dreached, 4562, 'Howling Depth walkable tiles reachable from the hero start');
+  assert.equal(dungeon.nestSpots.length, 6, 'Howling Depth brood chambers');
+  const start = dungeon.sites[0];
+  assert.equal(start.name, 'High Shelf', 'Howling Depth start site');
+  const ring = ringTiles(start.x, start.z);
+  assert.ok(ring.length === 113 && ring.every(([x, z]) => dungeon.isWalkable(x, z) && dreach[z * dungeon.size + x]),
+    'Howling Depth start site ring is 113/113 walkable and reached');
+});
