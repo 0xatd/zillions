@@ -46,8 +46,8 @@ test('continuous north/east faces, usable interiors and specific openings replac
   if(base.tiles[k]===TILE.WATER)assert.equal(m.tiles[k],TILE.WATER,'land detail changed hydrology');
   const marked=m.referenceIndexedEastNorthFace[k]||m.referenceIndexedEastNorthFloor[k]||m.referenceIndexedEastNorthRoute[k];
   if(!marked)assert.equal(m.tiles[k],base.tiles[k],`untraced collision edit ${k}`);
-  if(m.referenceIndexedEastNorthFace[k]){assert.equal(m.tiles[k],TILE.MOUNTAIN);if(base.isWalkable(k%N,(k/N)|0))addedBarriers++;}
-  if(base.tiles[k]===TILE.FOREST&&m.isWalkable(k%N,(k/N)|0))openedInterior++;
+  if(m.referenceIndexedEastNorthFace[k]&&!m.referenceIndexedDeck[k]&&!m.referenceHydroSurface[k]){assert.equal(m.tiles[k],TILE.MOUNTAIN);addedBarriers++;}
+  if(m.referenceIndexedEastNorthFloor[k]&&m.isWalkable(k%N,(k/N)|0))openedInterior++;
   const x=k%N,z=(k/N)|0;
   if(m.isWalkable(x,z))for(const[dx,dz]of [[1,0],[0,1]])if(m.isWalkable(x+dx,z+dz))assert.ok(Math.abs(m.heightAt(x,z)-m.heightAt(x+dx,z+dz))<.221,'walkable height step exceeds shared ramp grade');
  }

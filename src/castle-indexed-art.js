@@ -1,0 +1,144 @@
+// Source registered reconstruction dressing. Geometry follows the simulated
+// surfaces, never creates a second set of entrances or changes the tile graph.
+import * as THREE from 'three';
+import { TILE } from './config.js';
+import { environmentMaterial, waterMaterial } from './environment-art.js';
+import { mergeStaticMeshes } from './static-batch.js';
+
+const point=(map,p)=>{const H=map.size-4,W=H*190/238;return [(map.size-W)/2+p[0]*W,2+p[1]*H];};
+export function buildCastleIndexedWater(map){
+ const group=new THREE.Group();group.name='indexed-water-levels';
+ if(!map.referenceWaterY)return group;
+ const positions=[],colors=[],c=new THREE.Color();
+ const deep=new THREE.Color(0x286c84),shallow=new THREE.Color(0x668f91);
+ // Shared vertex colors soften the visual wet-bed edge over one tile without
+ // changing a single walkable cell or disguising the deep flanks as a route.
+ const wetColor=(x,z)=>{
+  let wet=0,n=0;for(let dz=-1;dz<=0;dz++)for(let dx=-1;dx<=0;dx++){
+   const X=x+dx,Z=z+dz;if(!map.inBounds(X,Z))continue;
+   const t=map.tiles[map.idx(X,Z)];if(t!==TILE.WATER&&t!==TILE.SHALLOW)continue;
+   n++;if(t===TILE.SHALLOW)wet++;
+  }
+  return c.copy(deep).lerp(shallow,n?wet/n:0);
+ };
+ for(let z=0;z<map.size;z++)for(let x=0;x<map.size;x++){
+  const k=map.idx(x,z),h=map.referenceWaterY[k];if(!Number.isFinite(h))continue;
+  if(map.tiles[k]!==TILE.WATER&&map.tiles[k]!==TILE.SHALLOW)continue;
+  for(const v of [[x,h,z],[x,h,z+1],[x+1,h,z],[x+1,h,z],[x,h,z+1],[x+1,h,z+1]]){positions.push(...v);wetColor(v[0],v[2]);colors.push(c.r,c.g,c.b);}
+ }
+ const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
+ const mat=waterMaterial(map);mat.vertexColors=true;mat.color.setHex(0xffffff);mat.opacity=.83;
+ const mesh=new THREE.Mesh(geo,mat);mesh.name='indexed-shallow-and-deep-water';mesh.onBeforeRender=()=>{mat.userData.time.value=performance.now()*.001;};group.add(mesh);
+ for(const fall of map.referenceHydroWaterfalls||[]){
+  const [a,b]=fall.lip.map(p=>point(map,p)),[c,d]=fall.foot.map(p=>point(map,p));
+  const pos=[...a.slice(0,1),fall.topY,a[1],c[0],fall.bottomY,c[1],b[0],fall.topY,b[1],b[0],fall.topY,b[1],c[0],fall.bottomY,c[1],d[0],fall.bottomY,d[1]];
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();
+  const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:0xb2e1de,transparent:true,opacity:.85,side:THREE.DoubleSide}));m.name=fall.id;group.add(m);
+  // Fine vertical ribbons and an impact foam band communicate flowing water,
+  // without a solid facade across the surrounding shallow route.
+  for(let i=0;i<7;i++){
+   const t=(i+.5)/7,top=new THREE.Vector3(a[0]*(1-t)+b[0]*t,fall.topY,a[1]*(1-t)+b[1]*t),bottom=new THREE.Vector3(c[0]*(1-t)+d[0]*t,fall.bottomY+.02,c[1]*(1-t)+d[1]*t);
+   const direction=top.clone().sub(bottom),r=new THREE.Mesh(new THREE.CylinderGeometry(.035,.06,direction.length(),4),new THREE.MeshBasicMaterial({color:0xd3eeeb,transparent:true,opacity:.65}));r.position.copy(top.add(bottom).multiplyScalar(.5));r.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction.normalize());group.add(r);
+  }
+ }
+ return group;
+}
+
+export function buildCastleIndexedBridge(map,b){
+ const group=new THREE.Group();group.name='indexed-supported-crossing';
+ const dx=b.x1-b.x0,dz=b.z1-b.z0,len=Math.hypot(dx,dz),nx=dz/len,nz=-dx/len;
+ const hull=new THREE.MeshLambertMaterial({color:0xa6b3b0}),edge=new THREE.MeshLambertMaterial({color:0x47545b}),light=new THREE.MeshBasicMaterial({color:0x64d1d2});
+ const deckAt=t=>map.deckY(b.x0+dx*t,b.z0+dz*t);
+ function bar(ax,ay,az,bx,by,bz,width,height,mat){const d=new THREE.Vector3(bx-ax,by-ay,bz-az),m=new THREE.Mesh(new THREE.BoxGeometry(width,height,d.length()),mat);m.position.set((ax+bx)/2,(ay+by)/2,(az+bz)/2);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),d.normalize());m.castShadow=m.receiveShadow=true;group.add(m);}
+ const count=Math.ceil(len*2),positions=[];
+ for(let i=0;i<count;i++){
+  const t=i/count,u=(i+1)/count,x=b.x0+dx*t,z=b.z0+dz*t,X=b.x0+dx*u,Z=b.z0+dz*u;
+  const a=[x-nx*b.hw,deckAt(t),z-nz*b.hw],b0=[x+nx*b.hw,deckAt(t),z+nz*b.hw],c=[X-nx*b.hw,deckAt(u),Z-nz*b.hw],d=[X+nx*b.hw,deckAt(u),Z+nz*b.hw];
+  for(const v of [a,c,b0,b0,c,d])positions.push(...v);
+  for(const [p,q]of[[a,c],[b0,d]])for(const v of [p,[p[0],p[1]-.22,p[2]],q,q,[p[0],p[1]-.22,p[2]],[q[0],q[1]-.22,q[2]]])positions.push(...v);
+  for(const side of[-1,1])bar(x+side*nx*(b.hw+.12),deckAt(t)+.20,z+side*nz*(b.hw+.12),X+side*nx*(b.hw+.12),deckAt(u)+.20,Z+side*nz*(b.hw+.12),.12,.15,edge);
+ }
+ const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.computeVertexNormals();
+ hull.side=THREE.DoubleSide;const deckMesh=new THREE.Mesh(geometry,hull);deckMesh.castShadow=deckMesh.receiveShadow=true;group.add(deckMesh);
+ for(const t of[.12,.5,.88]){
+  const x=b.x0+dx*t,z=b.z0+dz*t,h=deckAt(t);
+  for(const side of[-1,1]){
+   const px=x+side*nx*(b.hw-.2),pz=z+side*nz*(b.hw-.2),base=map.tiles[map.idx(Math.floor(px),Math.floor(pz))]===TILE.DECK?.08:map.heightAt(Math.floor(px),Math.floor(pz));
+   if(h>base+.15)bar(px,base-.05,pz,px,h-.1,pz,.28,.28,edge);
+  }
+ }
+ for(const t of[0,1]){const x=b.x0+dx*t,z=b.z0+dz*t;bar(x-nx*b.hw,deckAt(t)+.02,z-nz*b.hw,x+nx*b.hw,deckAt(t)+.02,z+nz*b.hw,.08,.03,light);}
+ return group;
+}
+
+export function buildCastleIndexedLandmarks(map){
+ const group=new THREE.Group();group.name='indexed-landmark-kit';
+ const hull=new THREE.MeshLambertMaterial({color:0xb6bdb5}),dark=new THREE.MeshLambertMaterial({color:0x455360}),solar=new THREE.MeshLambertMaterial({color:0x355a70}),glow=new THREE.MeshBasicMaterial({color:0x71d9d4}),amber=new THREE.MeshBasicMaterial({color:0xe6b95c});
+ const occupied=new Set();map._referenceDecorFootprints=[];
+ const box=(x,y,z,sx,sy,sz,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;group.add(m);return m;};
+ // Solid volumes only fit entirely on existing blocked dry ground. No visible
+ // house may mask a legal movement/build tile. Streets and actor paths win.
+ function fit(cx,cz,r=10,sx=2,sz=2){
+  const options=[];
+  for(let z=Math.floor(cz-r);z<=cz+r;z++)for(let x=Math.floor(cx-r);x<=cx+r;x++){
+   let valid=true;for(let zz=z;zz<z+sz&&valid;zz++)for(let xx=x;xx<x+sx;xx++){
+    const k=map.idx(xx,zz);if(!map.inBounds(xx,zz)||map.isWalkable(xx,zz)||map.tiles[k]===TILE.WATER||occupied.has(k))valid=false;
+   }if(valid)options.push({x,z,d:Math.hypot(x+sx/2-cx,z+sz/2-cz)});
+  }options.sort((a,b)=>a.d-b.d||a.z-b.z||a.x-b.x);const p=options[0];if(!p)return null;
+  for(let z=p.z;z<p.z+sz;z++)for(let x=p.x;x<p.x+sx;x++)occupied.add(map.idx(x,z));
+  map._referenceDecorFootprints.push({x:p.x,z:p.z,sx,sz});return [p.x+sx/2,p.z+sz/2];
+ }
+ // Source group05 shows paired rock/palm banks flanking the submerged mouth.
+ // Put their entire feet in already-impassable deep water, never on the ford.
+ for(const [u,v]of [[.306,.078],[.352,.078],[.299,.086],[.36,.086]]){
+  const [cx,cz]=point(map,[u,v]),x=Math.floor(cx),z=Math.floor(cz);
+  if(![[0,0],[1,0],[0,1],[1,1]].every(([dx,dz])=>map.tiles[map.idx(x+dx,z+dz)]===TILE.WATER))continue;
+  const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(.85,0),environmentMaterial('rock',{color:0x727f6c}));rock.position.set(x+1,.35,z+1);rock.scale.set(1,1.5,.8);rock.castShadow=true;group.add(rock);
+  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.08,.15,2.6,5),dark);trunk.position.set(x+1,1.9,z+1);trunk.rotation.z=.1;group.add(trunk);
+  for(let j=0;j<5;j++){
+   const leaf=new THREE.Mesh(new THREE.ConeGeometry(.24,1.8,4),new THREE.MeshLambertMaterial({color:0x557e54}));
+   const a=j*Math.PI*2/5;leaf.position.set(x+1+Math.cos(a)*.65,3.05,z+1+Math.sin(a)*.65);leaf.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(Math.cos(a),-.25,Math.sin(a)).normalize());group.add(leaf);
+  }
+ }
+ // The open-water frame also shows isolated angular rocks along both deep
+ // flanks. They remain off the single ford and do not imply extra land access.
+ for(const [u,v,r,h]of [[.301,.112,.5,1.4],[.351,.112,.6,1.8],[.308,.101,.4,1.3],[.356,.097,.7,2.2],[.290,.108,.7,1.7],[.367,.115,.4,1.5],[.304,.123,.35,.9],[.354,.125,.45,1.2]]){
+  const [x,z]=point(map,[u,v]);if(map.tiles[map.idx(Math.floor(x),Math.floor(z))]!==TILE.WATER)continue;
+  const rock=new THREE.Mesh(new THREE.ConeGeometry(r,h,5),environmentMaterial('rock',{color:0x727f6c}));
+  rock.position.set(x,h/2-.12,z);rock.rotation.z=.12;rock.castShadow=true;group.add(rock);
+ }
+ const descriptors=[...(map.referenceWestSouthLandmarks||[]),...(map.referenceIndexedEastNorthLandmarks||[])];
+ for(const f of descriptors){
+  if(f.kind==='raised-crossing'||f.kind==='camp-observation')continue;
+  if(f.kind==='settlement'){
+   const [cx,cz]=point(map,f.center||f.point),count=f.extent?5:3;
+   for(let i=0;i<count;i++){
+    const p=fit(cx+(i%3-1)*4,cz+(Math.floor(i/3)-.5)*4,7,2,2);if(!p)continue;
+    const[x,z]=p,y=map.groundY(x,z);box(x,y+.6,z,1.8,1.2,1.8,hull);box(x,y+1.25,z,2,.2,2,dark);box(x,y+1.4,z,1.5,.12,1.6,solar).rotation.z=.15;
+    box(x,y+.65,z+.91,.6,.16,.03,glow);
+   }
+  }else if(f.kind==='gate-complex'){
+   const route=f.passages[0].map(p=>point(map,p));
+   for(const idx of[0,2]){
+    const [cx,cz]=route[idx],next=route[1],dx=next[0]-cx,dz=next[1]-cz,l=Math.hypot(dx,dz),nx=dz/l,nz=-dx/l;
+    const a=fit(cx+nx*3,cz+nz*3,3,1,1),b=fit(cx-nx*3,cz-nz*3,3,1,1);if(!a||!b)continue;
+    const ay=map.groundY(...a),by=map.groundY(...b),top=Math.max(ay,by)+3.6;
+    for(const [p,y]of[[a,ay],[b,by]]){box(p[0],(y+top)/2,p[1],.8,top-y,.8,hull);box(p[0],top+.05,p[1],1,.18,1,glow);}
+    const dx2=b[0]-a[0],dz2=b[1]-a[1],length=Math.hypot(dx2,dz2),beam=box((a[0]+b[0])/2,top-.3,(a[1]+b[1])/2,.65,.45,length,dark);beam.rotation.y=Math.atan2(dx2,dz2);
+   }
+  }else if(f.kind==='shrine'){
+   const [cx,cz]=point(map,f.center),p=fit(cx,cz,5,2,2);if(!p)continue;
+   const[x,z]=p,y=map.groundY(x,z);const m=new THREE.Mesh(new THREE.TorusGeometry(.7,.16,6,12),dark);m.rotation.x=Math.PI/2;m.position.set(x,y+.2,z);group.add(m);box(x,y+.65,z,.4,1.2,.4,glow);
+  }else if(f.kind==='resource-pocket'||f.kind==='fenced-plot'){
+   const polys=f.footprints||[[[f.point[0]-.009,f.point[1]-.008],[f.point[0]+.009,f.point[1]-.008],[f.point[0]+.009,f.point[1]+.008],[f.point[0]-.009,f.point[1]+.008]]];
+   for(const poly of polys){
+    const ps=poly.map(p=>point(map,p)),cx=ps.reduce((s,p)=>s+p[0],0)/ps.length,cz=ps.reduce((s,p)=>s+p[1],0)/ps.length;
+    // Flat inset crop/collector beds: visible site identity, not a payout or
+    // a solid fence across a legal route. The original amount is unverified.
+    for(let i=-1;i<=1;i++)if(map.isBuildable(Math.floor(cx+i*.7),Math.floor(cz))){const y=map.groundY(cx+i*.7,cz);box(cx+i*.7,y+.025,cz,.35,.04,1.8,solar);}
+   }
+  }
+ }
+ map.referenceDecorMask=occupied;
+ mergeStaticMeshes(group);return group;
+}

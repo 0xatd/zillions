@@ -92,11 +92,13 @@ export const THREAT = {
 export const THREAT_PERIOD = 190;      // seconds per threat level at base rate
 
 export const TILE = {
-  GRASS: 0, FOREST: 1, WATER: 2, MOUNTAIN: 3, SAND: 4, GOLDORE: 5, STONEORE: 6, PATH: 7,
+  GRASS: 0, FOREST: 1, WATER: 2, MOUNTAIN: 3, SAND: 4, GOLDORE: 5, STONEORE: 6, PATH: 7, SHALLOW: 8, DECK: 9,
 };
 
 // Grimdark palette: ashen moorland, black pines, oily water, bone-dry ash.
 export const TILE_INFO = {
+  [TILE.DECK]: { walk: true, build: false, color: 0x929f98 },
+  [TILE.SHALLOW]: { walk: true, build: false, color: 0x86bfc0 },
   [TILE.GRASS]:    { walk: true,  build: true,  color: 0x5a8a52 },
   [TILE.FOREST]:   { walk: false, build: false, color: 0x35603c }, // woods are walls — hordes funnel around them
   [TILE.WATER]:    { walk: false, build: false, color: 0x3fa0a8 },
@@ -1028,7 +1030,7 @@ export const LEVELS = [
 // (1..1,000,000). Never append these to LEVELS: its length seeds the galaxy.
 export const CASTLE_RECONSTRUCTION_ID = 1000001;
 export const CUSTOM_LEVELS = [{
-  ...LEVELS[0], id: CASTLE_RECONSTRUCTION_ID, name: 'Castle Defense — Terrain Study',
+  ...LEVELS[0], id: CASTLE_RECONSTRUCTION_ID, name: 'Castle Defense — Terrain Study', layoutVersion: 3,
   seed: 281126, size: 384, nests: 0, balanceLevel: 1, localOnly: true, terrainStudy: true,
   reconstruction: true,
   blurb: 'Explore a first, coarse reconstruction from the recording. Choose a pocket and build on the existing terrain. Solo survey: no waves or rewards; boundaries still under review.',

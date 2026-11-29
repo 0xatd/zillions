@@ -92,9 +92,10 @@ test('actual hero traverses the two played-base regions and the north/southwest 
 import { CASTLE_RELIEF } from '../src/castle-reference-relief.js';
 import { TILE } from '../src/config.js';
 test('registered ledges have relief but preserve traversability and graded walkable approaches',()=>{
- const m=makeMap();assert.equal(CASTLE_RELIEF.length,34);
+ const m=makeMap();assert.equal(CASTLE_RELIEF.length,83);
  assert.equal(new Set(CASTLE_RELIEF.map(f=>f.id)).size,CASTLE_RELIEF.length,'duplicate quadrant relief');
- CASTLE_RELIEF.forEach((f,i)=>assert.ok(m.referenceRelief.some(x=>x===i+1),`${f.id} has no applied geometry`));
+ CASTLE_RELIEF.forEach((f,i)=>{if(f.id==='sw-plot-south-rock-spur')return; // superseded by the inspected SW pond terrace
+ assert.ok(m.referenceRelief.some(x=>x===i+1),`${f.id} has no applied geometry`);});
  let high=0,low=Infinity,cliffs=0,tagged=0;
  for(let z=1;z<m.size-1;z++)for(let x=1;x<m.size-1;x++){
   const k=m.idx(x,z),h=m.heightAt(x,z);
@@ -120,9 +121,23 @@ test('elevation pass preserves every source opening and impassable cell',()=>{
  for(let z=2;z<m.size-2;z++)for(let x=Math.ceil(left);x<left+width;x++){
   const sx=Math.min(189,Math.floor((x-left)/width*190)),sz=Math.min(237,Math.floor((z-2)/height*238));
   const observed=CASTLE_RASTER[sz][sx];
-  if(m.referenceNwSurface?.[m.idx(x,z)]){
+  const k=m.idx(x,z);
+  if(m.referenceIndexedDeck?.[k]){assert.equal(m.tiles[k],TILE.DECK);assert.equal(m.isBuildable(x,z),false);}
+  else if(m.referenceHydroSurface?.[k]||m.referenceHydroCliff?.[k]){
+   assert.ok([TILE.SHALLOW,TILE.WATER,TILE.GRASS,TILE.SAND,TILE.MOUNTAIN].includes(m.tiles[k]));
+   if(m.referenceShallow[k])assert.ok(m.isWalkable(x,z)&&!m.isBuildable(x,z));
+  }else if(m.referenceIndexedWestRoute?.[k]||m.referenceIndexedEastNorthRoute?.[k]){assert.equal(m.tiles[k],TILE.PATH);}
+  else if(m.referenceIndexedWestFace?.[k]||m.referenceIndexedEastNorthFace?.[k]){assert.equal(m.tiles[k],TILE.MOUNTAIN);}
+  else if(m.referenceIndexedWestClearing?.[k]||m.referenceIndexedEastNorthFloor?.[k]){assert.ok(m.isWalkable(x,z));}
+  else if(m.referenceNwSurface?.[k]){
    assert.equal(observed,'w','dry-platform correction may only replace raster water');
    assert.equal(m.tiles[m.idx(x,z)],TILE.GRASS,'filmed waygate platform stays dry ground');
+  }else if(m.referenceSwFace?.[m.idx(x,z)]){
+   assert.notEqual(observed,'w','filmed cliffs cannot fill water');
+   assert.equal(m.tiles[m.idx(x,z)],TILE.MOUNTAIN);
+  }else if(m.referenceSwRoute?.[m.idx(x,z)]){
+   assert.notEqual(observed,'w','filmed land route cannot bridge water');
+   assert.equal(m.tiles[m.idx(x,z)],TILE.PATH);
   }else assert.equal(m.isWalkable(x,z),!['f','w'].includes(observed),`relief changed source access at ${x},${z}`);
  }
 });

@@ -1,7 +1,11 @@
+import { CASTLE_HYDRO_RELIEF } from './castle-indexed-hydro.js';
+import { CASTLE_INDEXED_WEST_SOUTH_RELIEF } from './castle-indexed-west-south.js';
+import { CASTLE_INDEXED_EAST_NORTH_RELIEF } from './castle-indexed-east-north.js';
 // Relative relief traced from registered main-camera views. Horizontal bounds
 // are estimates inside the camera footprint; heights are art units, NOT WC3
 // recovered heights. No random noise or inferred world-wide terracing.
 import { TILE } from './config.js';
+import { CASTLE_SW_POND_RELIEF } from './castle-sw-pond.js';
 import { CASTLE_DETAIL_NE } from './castle-detail-ne.js';
 import { CASTLE_NW_RELIEF } from './castle-detail-nw.js';
 import { CASTLE_DETAIL_SE } from './castle-detail-se.js';
@@ -26,16 +30,22 @@ export const CASTLE_RELIEF = [
  ...CASTLE_NW_RELIEF,
  ...CASTLE_DETAIL_SE,
  ...CASTLE_DETAIL_SW,
+ ...CASTLE_SW_POND_RELIEF,
+ ...CASTLE_INDEXED_WEST_SOUTH_RELIEF,
+ ...CASTLE_INDEXED_EAST_NORTH_RELIEF,
+ ...CASTLE_HYDRO_RELIEF,
 ];
 const inside=(x,y,p)=>{let yes=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [a,b]=p[i],[c,d]=p[j];if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)yes=!yes;}return yes;};
 export function applyCastleRelief(map) {
  const N=map.size,height=N-4,width=height*190/238,left=(N-width)/2;
+ const bounds=CASTLE_RELIEF.map(f=>[Math.min(...f.polygon.map(p=>p[0])),Math.max(...f.polygon.map(p=>p[0])),Math.min(...f.polygon.map(p=>p[1])),Math.max(...f.polygon.map(p=>p[1]))]);
  map.ledgeH=new Float32Array(N*N);map.ledgeW=new Float32Array(N*N);
  map.referenceRelief=new Uint8Array(N*N);
  for(let z=0;z<N;z++)for(let x=0;x<N;x++){
   const k=z*N+x,t=map.tiles[k];let h=map._naturalHeight(k,t);
   const u=(x+.5-left)/width,v=(z+.5-2)/height;
   for(let i=0;i<CASTLE_RELIEF.length;i++){
+   const b=bounds[i];if(u<b[0]||u>b[1]||v<b[2]||v>b[3])continue;
    const f=CASTLE_RELIEF[i];if(!inside(u,v,f.polygon))continue;
    if(f.kind==='basin'){
     if(t===TILE.WATER)map.elev[k]=-.35;
@@ -53,7 +63,7 @@ export function applyCastleRelief(map) {
     map.referenceRelief[k]=i+1;
    }
   }
-  map.ledgeH[k]=h;if(t!==TILE.WATER)map.ledgeW[k]=1;
+  map.ledgeH[k]=h;map.ledgeW[k]=1; // water neighbors also need a closed cliff skirt
  }
  // Graded approaches: never leave a vertical height discontinuity between
  // two traversable cells. Lower only the patch's outer skirt; do not create

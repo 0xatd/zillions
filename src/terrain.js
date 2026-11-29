@@ -841,6 +841,10 @@ export class TerrainField {
       const px = x - b.x0, pz = z - b.z0;
       const along = (px * vx + pz * vz) / L, across = Math.abs((-px * vz + pz * vx) / L);
       if (along < 0 || along > L || across > b.hw + 0.15) continue;
+      if (b.indexed) {
+        if(b.profile){const p=(along/L)*(b.profile.length-1),i=Math.min(b.profile.length-2,Math.floor(p)),t=p-i;return b.profile[i]*(1-t)+b.profile[i+1]*t;}
+        return b.y0*(1-along/L)+b.y1*(along/L);
+      }
       if (b.base === null) b.base = this.bridgeBase(b);
       return b.base + 0.45 * Math.cos(Math.PI * (along - L / 2) / L);
     }

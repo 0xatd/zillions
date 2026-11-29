@@ -16,7 +16,7 @@ const original = [...CASTLE_RELIEF];
 CASTLE_RELIEF.splice(0, CASTLE_RELIEF.length, ...original.filter(f => !ids.has(f.id)));
 const baseline = make();
 CASTLE_RELIEF.push(...CASTLE_NW_RELIEF);
-const makeDetailed = () => { const m=make(); applyCastleNwSurfaceCorrections(m); applyCastleRelief(m); return m; };
+const makeDetailed = () => make();
 const detailed = makeDetailed();
 
 test('NW detail preserves existing openings and corrects only the filmed dry waygate platform', () => {

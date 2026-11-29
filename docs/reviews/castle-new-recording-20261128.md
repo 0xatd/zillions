@@ -117,3 +117,12 @@ complete at the stated sampling depth. **No runtime geometry or mechanics were
 changed** in this review: exact collision/entrance correction is not yet
 calibrated well enough to call safe. Existing tests/build results belong to the
 prior integrated baseline, not a new implementation. No push, merge or deploy.
+
+## Alex clarification — northern island access (2026-11-28)
+
+Alex confirms the northern island is accessible on foot through shallow water.
+Treat the crossing as traversable shallow water, not deep-water isolation; do not
+invent a bridge or teleport requirement. Exact crossing footprint still needs
+source registration. This overrides the earlier unresolved access assumption.
+
+Further clarification: ONLY a narrow shallow-water strip leading to the island entrance is walkable. Surrounding water is deep and impassable. Preserve this constrained approach/choke; do not make the whole surrounding water traversable.

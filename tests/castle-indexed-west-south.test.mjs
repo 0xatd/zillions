@@ -16,7 +16,7 @@ const original=CASTLE_RELIEF.filter(f=>!ids.has(f.id));
 CASTLE_RELIEF.splice(0,CASTLE_RELIEF.length,...original);
 const before=make();
 CASTLE_RELIEF.push(...relief);
-const detailed=()=>{const m=make();applyCastleIndexedWestSouth(m);applyCastleRelief(m);return m;};
+const detailed=()=>make();
 
 test('indexed west/south changes are source-local, preserve water, and form usable terraces with real cliff lips',()=>{
  const m=detailed(),N=m.size,H=N-4,W=H*190/238,L=(N-W)/2;let changed=0;

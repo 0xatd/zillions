@@ -1,6 +1,11 @@
+import { applyCastleIndexedCrossing, gradeCastleIndexedJoins } from './castle-indexed-crossing.js';
+import { applyCastleIndexedHydroSurface, applyCastleIndexedHydroHeights } from './castle-indexed-hydro.js';
+import { applyCastleIndexedWestSouth, CASTLE_INDEXED_WEST_SOUTH_SITES } from './castle-indexed-west-south.js';
+import { applyCastleIndexedEastNorthSurface } from './castle-indexed-east-north.js';
 // Source-registered *coarse study*, not recovered WC3 collision/trigger data.
 // Coordinates below are measured on the 760x952 enlarged minimap, x east/z south.
 import { TILE } from './config.js';
+import { applyCastleSwPondFaces } from './castle-sw-pond.js';
 import { applyCastleRelief } from './castle-reference-relief.js';
 import { applyCastleNwSurfaceCorrections } from './castle-detail-nw.js';
 import { CASTLE_RASTER, CASTLE_RASTER_META } from './castle-reference-raster.js';
@@ -50,7 +55,14 @@ export function buildCastleReference(map) {
     if(CASTLE_RASTER_META.maskedRects.some(([x0,y0,x1,y1])=>sx>=x0&&sx<x1&&sz>=y0&&sz<y1))map.referenceUnknown[k]=1;
   }
   applyCastleNwSurfaceCorrections(map);
+  applyCastleSwPondFaces(map);
+  applyCastleIndexedWestSouth(map);
+  applyCastleIndexedEastNorthSurface(map);
+  applyCastleIndexedHydroSurface(map);
   applyCastleRelief(map);
+  applyCastleIndexedHydroHeights(map);
+  applyCastleIndexedCrossing(map);
+  gradeCastleIndexedJoins(map);
   map.referenceCandidates=CASTLE_PING_CANDIDATES.map(p=>({...p,point:castlePoint(p.u,p.v,N)}));
   // No site pad, war-road, river carving or pocket connector is allowed to
   // silently replace the measured layout. A viable HQ is fitted to existing land.
@@ -66,13 +78,13 @@ export function buildCastleReference(map) {
   };
   // The played southeast pocket is the first initial spawn anchor. Temporal
   // sampling removes transient camera/ping overlays; permanent icons stay unknown.
-  const anchors=[{id:'played-SE',u:.67,v:.73},{id:'played-south',u:.79,v:.96},...CASTLE_PING_CANDIDATES];
+  const anchors=[{id:'played-SE',u:.67,v:.73},{id:'played-south',u:.79,v:.96},...CASTLE_PING_CANDIDATES,{id:'played-SW',u:.17,v:.57},...CASTLE_INDEXED_WEST_SOUTH_SITES];
   map.sites=[];
   for(const p of anchors) {
     const [px,pz]=castlePoint(p.u,p.v,N),f=fit(px,pz);
     if(!f||map.sites.some(q=>Math.hypot(q.x-f.x,q.z-f.z)<12))continue;
     map.sites.push({x:f.x,z:f.z,referenceId:p.id,referenceCenter:[px,pz],
-      name:p.id==='played-SE'?'Southeast ridge':p.id==='played-south'?'Southern desert pocket':`Survey pocket ${p.id}`,
+      name:p.id==='played-SE'?'Southeast ridge':p.id==='played-south'?'Southern desert pocket':p.id==='played-SW'?'Southwest pond shelf':`Survey pocket ${p.id}`,
       hint:'Coarse video study. Natural boundaries preserved; opening widths remain approximate.',kind:'woodland'});
   }
   if(!map.sites.length)throw new Error('Castle reference has no viable founding ground');

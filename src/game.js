@@ -86,7 +86,11 @@ function segOpen(x0, z0, x1, z1, pass) {
 // v14: timed hero attacks and released damage; older readers must not drop them.
 // v16: retain Iron Rain preparation and one-time commander deployment.
 export const SNAPSHOT_VERSION = 16;
-export const isCompatibleSnapshot = snap => snap?.v === SNAPSHOT_VERSION || snap?.v === 15 || snap?.v === 14 || snap?.v === 13 || snap?.v === 12;
+export const isCompatibleSnapshot = snap => {
+  if (![SNAPSHOT_VERSION,15,14,13,12].includes(snap?.v)) return false;
+  const level = levelById(snap.level || 1);
+  return !level?.reconstruction || snap.layoutVersion === level.layoutVersion;
+};
 
 export class Game {
   // heroKeys: a hero key string (solo) or an array of keys (co-op, one per player).
@@ -285,6 +289,7 @@ export class Game {
     return {
       v: SNAPSHOT_VERSION, seed: this.map.seed, diff: this.diffKey, heroKeys: this.heroKeys, level: this.levelId, mode: this.mode,
       culture: this.culture,
+      ...(this.level.reconstruction ? { layoutVersion: this.level.layoutVersion } : {}),
       ...(this.mode === 'daily' && this.daily ? { daily: this._dailySnap() } : {}),
       time: snapNum(this.time), threat: snapNum(this.threat), threatLevel: this.threatLevel,
       phase: this.phase, finalStand: this.finalStand ? 1 : 0,

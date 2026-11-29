@@ -79,7 +79,7 @@ export function buildForest(map){
   const base=new THREE.Color(map.theme?.palette?.canopy??map.colorOf(TILE.FOREST));
   const c=new THREE.Color();
   for(let z=1;z<map.size-1;z++)for(let x=1;x<map.size-1;x++){
-    if(map.tiles[map.idx(x,z)]!==TILE.FOREST)continue;
+    if(map.tiles[map.idx(x,z)]!==TILE.FOREST||map.referenceDecorMask?.has(map.idx(x,z)))continue;
     const grove=patch(x*.09,z*.09,2);
     if(rng()>profile.trees.density+grove*.3)continue;
     // Grove interiors form a taller silhouette while the route-facing fringe
