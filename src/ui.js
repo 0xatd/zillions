@@ -67,6 +67,14 @@ const escapeHtml = (value) => String(value == null ? '' : value)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
+// String.repeat throws on a negative count. A saved rank one past the choice
+// cap (or a negative rank) must not take the frame down with the pip row.
+export function upgradePipMarkup(rank, max) {
+  const cap = Math.max(0, max | 0);
+  const filled = Math.max(0, Math.min(rank | 0, cap));
+  return `${'●'.repeat(filled)}${'○'.repeat(cap - filled)}`;
+}
+
 export class UI {
   constructor(root, cb) {
     this.root = root;
@@ -2958,7 +2966,7 @@ export class UI {
         <span class="upicon">${choice.icon}</span>
         <b>${choice.name}</b>
         <small>${escapeHtml(heroCopy({ name: h.def.name, desc: choice.desc }, this._hudCharacter).desc)}</small>
-        <span class="uppips">${'●'.repeat(choice.rank)}${'○'.repeat(choice.max - choice.rank)}</span>`;
+        <span class="uppips">${upgradePipMarkup(choice.rank, choice.max)}</span>`;
       button.onclick = () => this.cb.onHeroUpgrade && this.cb.onHeroUpgrade(choice.key);
       row.appendChild(button);
     }

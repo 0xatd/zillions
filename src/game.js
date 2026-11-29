@@ -3021,7 +3021,20 @@ export class Game {
   }
 
   heroUpgradeChoices(h) {
-    if (h.def.abilities) return h.def.abilities.slice(0,4).map((ab,slot)=>({key:SPELL_UPGRADE_KEYS[slot],icon:ab.icon,name:ab.name,desc:ab.desc,rank:h.upgrades[SPELL_UPGRADE_KEYS[slot]]||0,max:2}));
+    // Spell kits reuse the four saved upgrade keys, but each rank stops at 2.
+    // Careers saved under the older ladder still hold 3 (HERO_UPGRADE_MAX).
+    // Publishing 3 against max 2 is what made the HUD call String.repeat(-1).
+    // The stored rank is left alone: aura size, passives, and the lockstep
+    // hash still read h.upgrades. Only the choice object is bounded.
+    const publish = (choice) => {
+      const max = Math.max(0, choice.max | 0);
+      const rank = Math.max(0, Math.min(choice.rank | 0, max));
+      return { ...choice, rank, max };
+    };
+    if (h.def.abilities) return h.def.abilities.slice(0, 4).map((ab, slot) => publish({
+      key: SPELL_UPGRADE_KEYS[slot], icon: ab.icon, name: ab.name, desc: ab.desc,
+      rank: h.upgrades[SPELL_UPGRADE_KEYS[slot]] || 0, max: 2,
+    }));
     const passives = h.def.passives || [];
     return [
       {
@@ -3042,7 +3055,7 @@ export class Game {
         key: 'ult', icon: h.def.ability.icon, name: `${h.def.ability.name} Rank`,
         desc: 'Unlocks a stronger tier of your special, and +25% damage per rank where it deals any.',
       },
-    ].map((choice) => ({ ...choice, rank: h.upgrades[choice.key] || 0, max: HERO_UPGRADE_MAX }));
+    ].map((choice) => publish({ ...choice, rank: h.upgrades[choice.key] || 0, max: HERO_UPGRADE_MAX }));
   }
 
   upgradeHero(p = 0, key) {
