@@ -1,3 +1,4 @@
+import { clampViewAxis } from './camera-footprint.js';
 import { WORLD_PLAY_ENABLED } from './modes.js';
 import {StrategicMap,settleLocalEncounter,reserveLocalEncounter} from './strategic-map.js';
 import { RoomRelay } from './room-relay.js';
@@ -107,6 +108,11 @@ const NET_PACE_SLOW = 0.94;  // guest sim rate when the bank is running dry
 const NET_PACE_FAST = 1.06;  // guest sim rate when the bank is overfull
 // Scratch colours for the per-frame sky/light update (no per-frame allocs).
 const _tmpColA = new THREE.Color();
+// Scratch for the camera's ground-footprint measurement (see _viewGroundExtent).
+const _ndc = new THREE.Vector2();
+const _cornerRay = new THREE.Raycaster();
+const _groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const _groundHit = new THREE.Vector3();
 const _tmpColB = new THREE.Color();
 const _tmpColC = new THREE.Color();
 const _tmpColD = new THREE.Color();
@@ -2064,7 +2070,10 @@ class App {
       if (d < bd) { bd = d; best = i; }
     });
     if (best < 0) {
-      this.ui.showBanner('🏳️ Ride to a marked site to found your city there.', '', 2200);
+      const near = this.map.sites.some((s) => (h.x - s.x) ** 2 + (h.z - s.z) ** 2 < 12 * 12);
+      this.ui.showBanner(near
+        ? '🏳️ Step onto the flag and press B to found your city here.'
+        : '🏳️ No colony yet. Ride to a gold flag — the rings blink on the minimap — and press B beside it.', '', 2800);
       this.audio.deny();
       return;
     }
@@ -2125,7 +2134,7 @@ class App {
     const tower = keyLabel(binds.tower_priority);
     const steps = [
       [1.5, '🕹️ Right-click the ground to move. Right-click an enemy to attack. Hold SHIFT to sprint.'],
-      [5, `🏳️ This land is unclaimed! Ride to a flagged site and press ${build} to found your city.`],
+      [5, `🏳️ This land is unclaimed! Ride to a gold flag — the rings blink on your minimap — and press ${build} to found your city.`],
       [14, `💰 Select a glowing foundation and press ${build}. Pay the price, then wait while it rises.`],
       [24, `⚔️ Every gate is a ward: towers to hold it and a camp to muster at it. Press ${push} and those squads push out along the lanes on their own.`],
       [30, '🧱 Crag, water and deep wood are already wall — you only pay for the gaps. Out on the approaches, a fence across a pass costs almost nothing and funnels them into your tower.'],
@@ -2133,7 +2142,15 @@ class App {
       [48, this.game?.ironRain ? '🔥 Destroy bases to stop their reinforcements. The last base deploys its commander when attacked.' : '🔥 Every hive keeps mustering until you raze it. Raze them all, then break the counterattack.'],
       [62, `🔧 Select a damaged building and choose Repair. Press ${tower} beside a tower to change what it shoots.`],
     ];
-    this._tut = { steps, i: 0 };
+    // The labyrinth trials have no colony, no gold and no army: base-building
+    // advice there is noise. Give them their own three opening notes.
+    const center = keyLabel(binds.camera_center);
+    const labSteps = [
+      [1.5, '🕹️ Right-click the ground to move. Right-click an enemy to attack-move. Hold SHIFT to sprint.'],
+      [6, `🌀 No colony and no army in this trial — just you. Your abilities stay on their keys, and ${center} brings the camera back to you.`],
+      [16, '⚔️ Every brood chamber is guarded. Raze each one, take its blessing, and keep moving: the champion waits below.'],
+    ];
+    this._tut = { steps: this.game?.mode === 'labyrinth' ? labSteps : steps, i: 0 };
   }
 
   async _initAuth() {
@@ -9157,7 +9174,13 @@ class App {
 
   _lookAtKeep() {
     const keep = this.game?.buildings.find((b) => b.kind === 'hq' && b.alive);
-    if (!keep) return;
+    if (!keep) {
+      // No Keep yet (before founding) or none at all (the labyrinth trials):
+      // the same button and key bring the camera back to the hero instead.
+      this._cameraPinned = true;
+      this._recenter = true;
+      return;
+    }
     this._cameraPinned = false;
     this._keepPeek = { x: keep.cx ?? keep.x, z: keep.cz ?? keep.z, until: performance.now() + 2500 };
   }
@@ -9212,9 +9235,14 @@ class App {
       this.focus.z += (panZ / len) * 30 * dt;
     }
     const mapSize = this.map?.size || MAP_SIZE;
-    const edgePad = 1.2;
-    this.focus.x = clamp(this.focus.x, edgePad, mapSize - edgePad);
-    this.focus.z = clamp(this.focus.z, edgePad, mapSize - edgePad);
+    // Keep the viewport on the map: the ground the camera shows either side of
+    // the focus (last frame's corners, projected to the ground) stays inside the
+    // terrain, so the map never ends in a hard line against the sky. The far
+    // corners of a tilted view reach further than half a view — hence measure,
+    // not estimate.
+    const ext = this._viewGroundExtent();
+    this.focus.x = clampViewAxis(this.focus.x, ext.l, ext.r, mapSize);
+    this.focus.z = clampViewAxis(this.focus.z, ext.near, ext.far, mapSize);
     // Ride the relief: the focus point tracks the ground under it (softly, so
     // cresting a hill tilts the view instead of jolting it).
     if (this.map) {
@@ -9253,6 +9281,28 @@ class App {
       Object.assign(this.sun.shadow.camera, { left: -shadowSpan, right: shadowSpan, top: shadowSpan, bottom: -shadowSpan });
       this.sun.shadow.camera.updateProjectionMatrix();
     }
+  }
+
+  // How much ground the camera shows either side of the focus: the four screen
+  // corners of the last rendered frame, dropped onto the ground plane. Returns
+  // zeros before the first frame (then the clamp is a no-op).
+  _viewGroundExtent() {
+    const out = { l: 0, r: 0, near: 0, far: 0 };
+    const cam = this.camera;
+    if (!cam?.isPerspectiveCamera || !this.focus || cam.position.lengthSq() < 1) return out;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (let i = 0; i < 4; i++) {
+      _ndc.set(i & 1 ? 1 : -1, i & 2 ? 1 : -1);
+      _cornerRay.setFromCamera(_ndc, cam);
+      if (!_cornerRay.ray.intersectPlane(_groundPlane, _groundHit)) return out;
+      minX = Math.min(minX, _groundHit.x); maxX = Math.max(maxX, _groundHit.x);
+      minZ = Math.min(minZ, _groundHit.z); maxZ = Math.max(maxZ, _groundHit.z);
+    }
+    const span = Math.max(maxX - minX, maxZ - minZ);
+    if (!Number.isFinite(span) || span > 6 * this.camDist * 4) return out;
+    out.l = this.focus.x - minX; out.r = maxX - this.focus.x;
+    out.near = this.focus.z - minZ; out.far = maxZ - this.focus.z;
+    return out;
   }
 
   // No day and no night any more — but the sky still tells you something. The

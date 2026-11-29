@@ -377,7 +377,7 @@ export function shellMarkup() {
           <button class="menubtn primary" id="cu-join-live" type="button" disabled>Join</button>
           <button class="menubtn" id="cu-invite" type="button">Invite by link</button>
           <button class="menubtn" id="l-create-join" type="button">Join by code</button>
-          <button class="diffbtn" id="cu-refresh" type="button">Refresh</button>
+          <button class="menubtn" id="cu-refresh" type="button">Refresh</button>
           <button class="menubtn" hidden id="l-create-pub" type="button">Public room</button>
           <button class="menubtn" hidden id="l-create-priv" type="button">Private room</button>
           <a href="#" hidden id="l-manual">Manual invite codes</a>
@@ -434,6 +434,7 @@ export function shellMarkup() {
           </div>
         </div>
         <div class="setup-options glass">
+          <div class="setup-scroll">
           <div id="modeseg" class="modeseg hidden"></div>
           <div class="steplabel field-label">Battlefield <span id="warstatus" class="warstatus"></span></div>
           <div class="levelrow" id="levelrow"></div>
@@ -448,6 +449,7 @@ export function shellMarkup() {
           <div class="steplabel diff-label">Difficulty</div>
           <div class="diffseg" id="diffseg"></div>
           <div id="mp-panel" class="staging hidden"></div>
+          </div>
           <button class="startbtn" id="s-start" type="button">Start the siege</button>
         </div>
       </div>

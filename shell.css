@@ -67,7 +67,7 @@ body { font-family: var(--font-display); }
 .menu-word {
   appearance: none; background: none; border: 0; color: var(--ink);
   font-family: var(--font-display); font-size: 28px; font-weight: 600; letter-spacing: 0.14em;
-  text-transform: uppercase; padding: 4px 2px; cursor: pointer;
+  text-transform: uppercase; padding: 4px 2px; cursor: pointer; text-align: left;
 }
 .menu-word:hover, .menu-word.is-focus, .menu-word:focus-visible {
   color: var(--accent); text-shadow: 0 0 16px var(--accent-glow);
@@ -133,7 +133,13 @@ body { font-family: var(--font-display); }
 .setup-stage { position: relative; min-height: 240px; display: flex; flex-direction: column; }
 .setup-stage .setuphead { order: -1; display: flex; gap: 12px; align-items: center; }
 #setup-preview-canvas { width: 100%; flex: 1; min-height: 280px; height: auto; }
-.setup-options { overflow: auto; padding: 16px; max-height: calc(100vh - 48px); }
+/* The options panel is a column: the steps scroll inside .setup-scroll and START
+   owns its own row underneath, so the CTA never sits on top of a step. */
+.setup-options { display: flex; flex-direction: column; overflow: hidden; padding: 16px; max-height: calc(100vh - 48px); }
+.setup-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: #6f7778 #101a24; }
+.setup-scroll::-webkit-scrollbar { width: 8px; }
+.setup-scroll::-webkit-scrollbar-thumb { background: #6f7778; border-radius: 4px; }
+.setup-scroll::-webkit-scrollbar-track { background: #101a24; }
 #screen-character-create, #screen-settings, #screen-help, #screen-custom, #screen-squad, #screen-daily, #screen-quick, #screen-credits, #screen-results, #screen-share {
   overflow: auto; padding: 24px;
 }
@@ -809,6 +815,7 @@ button:disabled {cursor:not-allowed;}
 #screen-setup .levelcard.sel {border-color:#ad9670;background:linear-gradient(120deg,#70624833,#1b2c3b);}
 #screen-setup .herocard.sel {border-color:#ad9670;background:#54482e44;}
 #screen-setup.campaign-encounter #setup-leaders,#screen-setup.campaign-encounter .setup-leader-label {display:none;}
+#screen-setup.no-colony :is(.culture-label,#cultureseg,#culture-detail) {display:none;}
 @media(max-width:760px){
  #screen-setup {padding:64px 12px 12px;}
  #screen-setup .setup-options {max-height:none;}
@@ -1039,11 +1046,11 @@ button:disabled {cursor:not-allowed;}
 #creator-steps{margin-bottom:10px;padding-bottom:6px;}
 #screen-character-create .creator-race{min-height:100px;padding:14px;}
 #screen-character-create .creator-race.sel,#screen-character-create .creator-class.sel{border:2px ridge #baa36d;background:linear-gradient(120deg,#7f704a44,#152b31);}
-#screen-setup .setup-options{padding:16px;scroll-padding-bottom:70px;}
+#screen-setup .setup-scroll{scroll-padding-bottom:16px;}
 #screen-setup .steplabel{margin-top:12px;margin-bottom:7px;font-size:11px;letter-spacing:.07em;color:#d0c49f;}
 #screen-setup .steplabel small{font-size:10px;letter-spacing:0;color:#9eafaf;}
 #screen-setup .levelcard,#screen-setup .herocard{border-radius:1px;}
-#screen-setup #s-start{position:sticky;bottom:0;z-index:2;margin-top:12px;min-height:46px;}
+#screen-setup #s-start{position:relative;flex:0 0 auto;margin-top:12px;min-height:46px;}
 #screen-character-sheet{background:linear-gradient(110deg,#08131df2,#0a1821f8),url('assets/menu/expedition-hangar.webp') center/cover;}
 #screen-character-sheet .sheet-head{padding-bottom:12px;border-bottom:2px ridge #6d7869;gap:16px;}
 #screen-character-sheet .sheet-head h1{color:#dfd4b5;}
@@ -1181,7 +1188,7 @@ button:disabled {cursor:not-allowed;}
 }
 
 /* Enter World stays on the title, smaller than Play, and clearly not available. */
-#screen-account .menu-word small { display: block; margin-top: 2px; font-size: 11px; letter-spacing: .18em; color: #9aa8b5; font-weight: 600; }
+#screen-account .menu-word small { display: block; margin-top: 3px; font-size: 12px; letter-spacing: .18em; color: #c3ccd5; font-weight: 600; }
 #screen-account .menu-soon,
 #screen-account .menu-soon:disabled,
 #screen-account .menu-soon:hover {
@@ -1193,8 +1200,12 @@ button:disabled {cursor:not-allowed;}
 #ui:has(#screen-custom:not(.hidden)) #social-toggle { top: 18px; right: 16px; bottom: auto; }
 #screen-custom .custom-head { padding-right: 124px; }
 
-/* Unavailable browser actions must not look like active primary buttons. */
-.custom-actions button:disabled { opacity: .4; filter: grayscale(1); cursor: not-allowed; box-shadow: none; }
+/* Unavailable browser actions must not look like active primary buttons, but
+   they stay readable: a muted label and border, no greyscale fade to invisible.
+   Enabled/disabled state is instant (no opacity or filter transition) so a
+   freshly enabled Play never lingers at the dimmed look. */
+.custom-actions button:disabled { opacity: 1; filter: none; color: #7f8c99; background: rgba(24,28,34,.5); border-color: rgba(255,255,255,.08); box-shadow: none; cursor: not-allowed; }
+.custom-actions button { transition-property: transform, border-color, background-color, box-shadow, color; white-space: nowrap; }
 /* The two-column browser must keep a real list track on short laptops/phones.
    A zero-height 1fr track lets the detail pane cover the map hit targets. */
 @media (min-width:761px) and (max-width:1100px) {
@@ -1441,4 +1452,8 @@ body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
    stack them below the roster, not on top of the selected name and class. */
 @media(max-width:760px) {
  #ui:has(#screen-main:not(.hidden)) #toasts {top:auto;bottom:max(12px,env(safe-area-inset-bottom));max-height:22dvh;overflow:auto;}
+
+@media (min-width: 761px) and (max-width: 1100px) {
+  #screen-custom .custom-detail { overflow-y: auto; }
+  #screen-custom .custom-detail > * { flex-shrink: 0; }
 }

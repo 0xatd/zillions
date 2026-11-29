@@ -23,7 +23,11 @@ import { dailyScore, formatDailyStanding, modifierInfo } from './daily.js';
 import { combatAlert, firstWaveApproach, pauseVeilHidden, runReview } from './combat-readability.js';
 import { TERRAIN_SHAPES, TerrainField } from './terrain.js';
 import { CITY_PLANS } from './plots.js';
-import { FOG_DARKNESS, FOG_EDGE_SOFTNESS, fogVisionSources, visibleInFog } from './fog-of-war.js';
+import { FOG_EDGE_SOFTNESS, fogVisionSources, visibleInFog } from './fog-of-war.js';
+
+// The minimap's own unexplored-shroud alpha. The 3D fog (FOG_DARKNESS, 0.84)
+// is near-black; at map size that read as a blank square on the dark biomes.
+const MINIMAP_SHROUD = 0.74;
 import {
   MMO_CLASSES, MMO_RACES, CLASS_ATTRS, CREATOR_PARTS, APPEARANCES, xpToMmoLevel, STASH_SLOTS,
   allocateLatticeNode, deallocateLatticeNode, rewireLattice, normalizeEquipment, characterAttributes,
@@ -115,7 +119,9 @@ export class UI {
       if (event.button !== 0) return;
       event.preventDefault();
       minimapPointer = event.pointerId;
-      minimap.setPointerCapture(event.pointerId);
+      // Synthetic pointers (tests, automation) have no active pointer to capture; a failed
+      // capture must never abort the camera jump.
+      try { minimap.setPointerCapture(event.pointerId); } catch { /* capture is optional */ }
       lookOnMinimap(event);
     });
     minimap.addEventListener('pointermove', event => { if (event.pointerId === minimapPointer) lookOnMinimap(event); });
@@ -168,7 +174,16 @@ export class UI {
     q('#social-refresh').onclick = () => this.cb.onSocialOpen?.();
     social.addEventListener('close', () => { this.root.prepend(q('#toasts')); q('#social-toggle').setAttribute('aria-expanded','false'); this.cb.onSocialClose?.(); q('#social-toggle').focus(); });
     social.addEventListener('keydown', e => e.stopPropagation());
-    q('#nav-armory').onclick = () => this.showCharacterSheet('character');
+    q('#nav-armory').onclick = () => {
+      if (this._sheetCharacter()) return this.showCharacterSheet('character');
+      // Nothing to show yet: lead somewhere useful instead of a dead-end toast.
+      if (this._signedIn) {
+        this.showBanner('Create a character to open the Armory.', '', 2600);
+        return this.showCharacterCreator();
+      }
+      q('#account-card')?.classList.remove('hidden');
+      this.showBanner('Sign in to create a character and open the Armory.', '', 3200);
+    };
     q('#nav-account').onclick = () => q('#account-card')?.classList.toggle('hidden');
     q('#nav-home').onclick = () => this._playFromTitle();
     q('#leader-custom').onclick = () => this.cb.onCustomOpen?.();
@@ -354,6 +369,8 @@ export class UI {
       };
     }
     const vol = q('#set-vol'), mus = q('#set-music'), sfx = q('#set-sfx');
+    // Show the current state before the first toggle; the saved settings may never arrive.
+    q('#set-sfx-val').textContent = sfx.checked ? 'ON' : 'OFF';
     vol.oninput = () => {
       q('#set-vol-val').textContent = vol.value + '%';
       if (this.cb.onSettings) this.cb.onSettings({ volume: vol.value / 100 });
@@ -2070,7 +2087,7 @@ export class UI {
     canvas.onpointerdown = (event) => {
       dragging = true; moved = false;
       lastX = event.clientX; lastY = event.clientY;
-      canvas.setPointerCapture(event.pointerId);
+      try { canvas.setPointerCapture(event.pointerId); } catch { /* capture is optional */ }
     };
     canvas.onpointermove = (event) => {
       if (dragging) {
@@ -2499,6 +2516,8 @@ export class UI {
     setupScreen.classList.toggle('custom-room', !!online && this._customBattle);
     setupScreen.classList.toggle('custom-map-setup', custom && !online && !coop && !share);
     setupScreen.classList.toggle('sharemode', !!share);
+    // The labyrinth has no colony, so the culture step (base look and camp troops) is noise there.
+    setupScreen.classList.toggle('no-colony', mode === 'labyrinth');
     setupScreen.classList.remove('room-host', 'room-guest');
     this._loadHeroPortraits();
     const title = online
@@ -2514,6 +2533,8 @@ export class UI {
     if (fieldLabel) fieldLabel.innerHTML = online ? 'MAP &amp; MISSION <span id="warstatus" class="warstatus"></span>' : 'Battlefield <span id="warstatus" class="warstatus"></span>';
     if (heroLabel) heroLabel.innerHTML = online ? 'YOUR HERO <small>Choose the character kit you bring into this room.</small>' : 'Your hero <small>— right-click to move or attack-move. Abilities are <span data-bind-label="ability1"></span> <span data-bind-label="ability2"></span> <span data-bind-label="ability3"></span> <span data-bind-label="ability4"></span>.</small>';
     if (heroLabel && mode === 'campaign' && !this._customBattle && this._sheetCharacter()) heroLabel.innerHTML = 'EXPEDITION LEADER <small>Selected in your chapter. Go back to change leader or equipment.</small>';
+    // The header was rebuilt above; fill the fresh key-name spans so the sentence does not end "Abilities are ."
+    this._refreshBindLabels();
     if (diffLabel) diffLabel.textContent = online ? 'ROOM DIFFICULTY' : 'Difficulty';
     // Multiplayer setups choose the war mode here; solo modes chose it on the
     // Play Solo card, so the chips would be a second, contradictory entrance.
@@ -2541,7 +2562,7 @@ export class UI {
     }
     const mp = this.root.querySelector('#mp-panel');
     if (online && this._customBattle) setupScreen.querySelector('.setup-stage').append(mp);
-    else setupScreen.querySelector('.setup-options').insertBefore(mp, this.root.querySelector('#s-start'));
+    else setupScreen.querySelector('.setup-scroll').append(mp);
     mp.classList.toggle('hidden', !coop && !online);
     if (online) {
       mp.dataset.init = '1';
@@ -3010,7 +3031,8 @@ export class UI {
       }
       q('#r-z').title = nearest ? `Nearest visible enemy: ${bearing(hero, nearest)} · ${Math.round(distance)} tiles` : 'No enemies currently in allied sight. Scout the marked lanes.';
       q('#r-z').setAttribute('aria-label', q('#r-z').title);
-      this._nearestContact = nearest ? bearing(hero, nearest) : '';
+      // "Visible 3 · E" read as code; say what the letter and number are.
+      this._nearestContact = nearest ? `nearest ${bearing(hero, nearest)} ${Math.round(distance)}` : '';
     }
     if (this._nearestContact) q('#r-z').textContent += ` · ${this._nearestContact}`;
     const alert = combatAlert(game, p);
@@ -3034,9 +3056,13 @@ export class UI {
     if (keepLabel) keepLabel.textContent = keepStatus;
     const locate = q('#locate-keep');
     if (locate) {
+      // With a Keep the button peeks at it; without one (before founding, or in
+      // the no-colony labyrinth trials) it is the "back to my hero" button.
       const showKeep = !!(keep && game.phase !== 'found');
-      locate.classList.toggle('hidden', !showKeep);
-      if (showKeep) locate.title = `Jump to the Keep (K) · ${keepStatus}`;
+      const showHero = !keep && !game.over;
+      locate.classList.toggle('hidden', !(showKeep || showHero));
+      if (showKeep) { locate.textContent = 'Keep'; locate.title = `Jump to the Keep (${this._keyLabel('camera_keep')}) · ${keepStatus}`; }
+      else if (showHero) { locate.textContent = 'Hero'; locate.title = `Center the camera on your hero (${this._keyLabel('camera_center')})`; }
     }
 
     // Hero plate.
@@ -3103,7 +3129,7 @@ export class UI {
       if (game.phase === 'found') {
         this._bigMode = 'found';
         const near = game.map.sites.some((s) => (h.x - s.x) ** 2 + (h.z - s.z) ** 2 < 64);
-        this._paintBig(big, 'bigaction bell', `<span class="bicon">🏳️</span><span class="btext">${near ? 'Found the city HERE' : 'Found the city — return to the flag'}<small>${this._keyLabel('build')}</small></span>`, !!h.dead);
+        this._paintBig(big, 'bigaction bell', `<span class="bicon">🏳️</span><span class="btext">${near ? 'Found the city HERE' : 'Ride to a gold flag to found the city'}<small>${this._keyLabel('build')}</small></span>`, !!h.dead);
       } else {
         this._bigMode = 'cast';
         const cd = Math.max(0, h.abilCd);
@@ -3369,7 +3395,9 @@ export class UI {
     this.root.querySelector('#b-pause').setAttribute('aria-label', paused ? 'Resume battle' : 'Pause battle');
     this.root.querySelector('#b-pause').classList.toggle('active', paused);
     const readout = this.root.querySelector('#speed-readout');
-    if (readout) readout.textContent = paused ? 'PAUSED' : `${speed}×`;
+    // The 1× / 2× buttons already show which of them is active; the readout
+    // only needs to speak for states they cannot (paused, replay speeds).
+    if (readout) readout.textContent = paused ? 'PAUSED' : this.root.querySelector(`.speed[data-s="${speed}"]`) ? '' : `${speed}×`;
     const veil = this.root.querySelector('#pause-veil');
     const menusOpen = !this.root.querySelector('#overlay').classList.contains('hidden');
     if (veil) {
@@ -3599,6 +3627,7 @@ export class UI {
     const play = this.root.querySelector('#a-play');
     const titleInvite = this.root.querySelector('#a-invite');
     this._setAuthWait(!state.ready);
+    this._signedIn = !!state.signedIn;
     if (state.signedIn) this._guestSession = false;
     if (status && state.ready) {
       if (needsUsername) status.textContent = state.error || 'Choose a username for this Zillions account.';
@@ -4658,17 +4687,8 @@ export class UI {
         ctx.stroke();
       }
     }
-    // Un-founded: candidate sites blink gold.
-    if (game.phase === 'found') {
-      const ph = (performance.now() / 600) % 1;
-      (game.map.sites || []).forEach((s) => {
-        ctx.strokeStyle = `rgba(255,215,94,${0.9 - ph * 0.6})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(s.x, s.z, 4 + ph * 6, 0, Math.PI * 2);
-        ctx.stroke();
-      });
-    }
+    // Un-founded: candidate sites blink gold. They are drawn again above the
+    // shroud below, so the rings show through unexplored ground too.
 
     // Explored memory: the minimap remembers where allied vision has been.
     // Unexplored ground is near-black; explored-but-not-currently-seen reads
@@ -4714,13 +4734,15 @@ export class UI {
     // colors onto the overlay where explored, so memory reads as terrain.
     ctx.save();
     ctx.globalCompositeOperation = 'source-over';
-    // Unexplored: the full shroud.
-    ctx.fillStyle = `rgba(1, 2, 5, ${FOG_DARKNESS})`;
+    // Unexplored: the shroud. Lighter than the 3D fog so the lifted terrain
+    // still reads as a map under it (the Black Vale and the Howling Depth
+    // opened on a near-black square); explored ground steps up, vision is clear.
+    ctx.fillStyle = `rgba(1, 2, 5, ${MINIMAP_SHROUD})`;
     ctx.fillRect(0, 0, N, N);
     // Explored: lift the shroud to a veil — half light, so remembered ground
     // is legible but obviously not live.
     ctx.globalCompositeOperation = 'destination-out';
-    ctx.globalAlpha = 0.55;
+    ctx.globalAlpha = 0.5;
     ctx.drawImage(this._mmExploredCanvas, 0, 0);
     ctx.globalAlpha = 1;
     // Current vision: fully clear.
@@ -4746,6 +4768,19 @@ export class UI {
 
     contactsCtx.drawImage(this._mmShroud,0,0);
     ctx=contactsCtx;
+    // Un-founded candidate sites blink gold above the shroud: the expedition
+    // scouted the landing ground before it landed, so a founder can always see
+    // which way to ride even before the hero has explored there.
+    if (game.phase === 'found') {
+      const ph = (performance.now() / 600) % 1;
+      (game.map.sites || []).forEach((s) => {
+        ctx.strokeStyle = `rgba(255,215,94,${0.95 - ph * 0.55})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(s.x, s.z, 4 + ph * 6, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+    }
 
     // Above the shroud — the things a commander can never lose track of.
     // Co-op allies share vision, so their heroes are always on the map, each

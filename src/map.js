@@ -912,11 +912,17 @@ export class GameMap extends TerrainField {
     const ctx = canvas.getContext('2d');
     const img = ctx.createImageData(N, N);
     const c = new THREE.Color();
+    // Dark biomes (the Black Vale, the Howling Depth) painted a near-black map
+    // that nothing could be read off. Lift the shadows toward a legible floor
+    // while keeping each tile's hue, so crag, ground and water stay distinct.
     for (let z = 0; z < N; z++) {
       for (let x = 0; x < N; x++) {
         c.setHex(this.colorOf(this.tiles[this.idx(x, z)]));
+        const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        const lifted = lum + 0.2 * (1 - lum) * (1 - lum);
+        const k = lum > 1e-4 ? lifted / lum : 1;
         const o = (z * N + x) * 4;
-        img.data[o] = c.r * 255; img.data[o + 1] = c.g * 255; img.data[o + 2] = c.b * 255; img.data[o + 3] = 255;
+        img.data[o] = Math.min(255, c.r * k * 255); img.data[o + 1] = Math.min(255, c.g * k * 255); img.data[o + 2] = Math.min(255, c.b * k * 255); img.data[o + 3] = 255;
       }
     }
     ctx.putImageData(img, 0, 0);
