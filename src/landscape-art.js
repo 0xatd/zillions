@@ -5,6 +5,7 @@ import { biomeKit } from './world-art-kit.js';
 import { TILE } from './config.js';
 import { makeRNG, makeNoise } from './utils.js';
 import { environmentMaterial } from './environment-art.js';
+import { propClear, seatY } from './prop-placement.js';
 
 // Bake a small sculpted kit into one geometry per material, then instance it.
 // No texture downloads, per-prop objects or changes to collision footprints.
@@ -97,16 +98,26 @@ export function buildForest(map){
     trunks.push({...spot,color:0xffffff});
     if(rng()<profile.trees.understory)shrubs.push({x:spot.x,z:spot.z,s:.45+rng()*.35,r:spot.r,color:base.clone().multiplyScalar(.7).getHex()});
   }
+  // Placement rules, after every draw: a tree whose crown would lean into a
+  // cliff face, over a terrace step, over the switchback kerb or across a
+  // wall footprint is dropped whole (crown, trunk and its shrub together), so
+  // no treetop pierces a wall and no trunk straddles a step.
+  const rooted=(s)=>propClear(map,s.x,s.z,{radius:.6*s.sx,road:.5,wall:.9});
+  const key=(s)=>s.x+','+s.z,ok=new Set();
+  for(const s of oaks)if(rooted(s))ok.add(key(s));
+  for(const s of pines)if(rooted(s))ok.add(key(s));
+  const oaks2=oaks.filter((s)=>ok.has(key(s))),pines2=pines.filter((s)=>ok.has(key(s)));
+  const trunks2=trunks.filter((s)=>ok.has(key(s))),shrubs2=shrubs.filter((s)=>ok.has(key(s)));
   const wood=joined([
     branch([0,0,0],[.06,2.15,0],.15,.06,0x71604b),
     branch([0,.9,0],[-.6,1.9,.1],.075,.025,0x8c7957),
     branch([.03,1.15,0],[.6,2,.3],.065,.02,0x8c7957),
     ...[0,2.1,4.2].map(a=>branch([Math.cos(a)*.38,.02,Math.sin(a)*.38],[0,.4,0],.045,.09,0x62533f)),
   ]);
-  instanced(group,'forest-trunks',wood,environmentMaterial('building',{vertexColors:true}),trunks,map);
-  instanced(group,'forest-broadleaf',broadleaf(),environmentMaterial('foliage',{vertexColors:true}),oaks,map);
-  instanced(group,'forest-conifers',pine(),environmentMaterial('foliage',{vertexColors:true}),pines,map);
-  instanced(group,'forest-understory',joined([ellipsoid(0,.3,0,.6,.4,.5,0xc6c9aa)]),environmentMaterial('foliage',{vertexColors:true}),shrubs,map,false);
+  instanced(group,'forest-trunks',wood,environmentMaterial('building',{vertexColors:true}),trunks2,map);
+  instanced(group,'forest-broadleaf',broadleaf(),environmentMaterial('foliage',{vertexColors:true}),oaks2,map);
+  instanced(group,'forest-conifers',pine(),environmentMaterial('foliage',{vertexColors:true}),pines2,map);
+  instanced(group,'forest-understory',joined([ellipsoid(0,.3,0,.6,.4,.5,0xc6c9aa)]),environmentMaterial('foliage',{vertexColors:true}),shrubs2,map,false);
   return group;
 }
 
@@ -135,10 +146,20 @@ export function buildLandscapeEdges(map){
       reeds.push({x:x+.25+rng()*.5,z:z+.25+rng()*.5,y:-.24,s:.7+rng()*.6,r:rng()*6.28,color:green.clone().lerp(new THREE.Color(0xa59e61),.45).getHex()});
     }
   }
-  instanced(group,'edge-outcrops',joined([
+  // Placement rules, after every draw: outcrops sit on crag rims and bushes
+  // and fallen trunks on the forest fringe, where the ground often steps —
+  // drop any that would straddle a step or lean into the road or a wall.
+  const boulders2=boulders.filter((s)=>propClear(map,s.x,s.z,{radius:.45,road:.6,wall:.9}));
+  const bushes2=bushes.filter((s)=>propClear(map,s.x,s.z,{radius:.4,road:.6,wall:.9}));
+  const logs2=logs.filter((s)=>propClear(map,s.x,s.z,{radius:.9,road:.6,wall:.9}));
+  const outcropGeo=joined([
     ellipsoid(-.2,.35,0,.55,.5,.5,0xb7b2a7,3),ellipsoid(.25,.6,.1,.5,.8,.48,0xe0d9c7,5),ellipsoid(.3,.13,-.4,.36,.23,.32,0xa5a18e,1),
-  ]),environmentMaterial('rock',{vertexColors:true}),boulders,map);
-  instanced(group,'edge-shrubs',joined([ellipsoid(-.25,.3,0,.48,.38,.4,0xaab99a),ellipsoid(.25,.45,.12,.44,.5,.4,0xd6d6ad,2)]),environmentMaterial('foliage',{vertexColors:true}),bushes,map,false);
+  ]);
+  // Seat each outcrop so its lowest lobe rests on the rim instead of sinking
+  // into it (the lobes are modelled around their own centres, not a base).
+  for(const s of boulders2)s.y=seatY(map,outcropGeo,s.x,s.z,s.sy,.05);
+  instanced(group,'edge-outcrops',outcropGeo,environmentMaterial('rock',{vertexColors:true}),boulders2,map);
+  instanced(group,'edge-shrubs',joined([ellipsoid(-.25,.3,0,.48,.38,.4,0xaab99a),ellipsoid(.25,.45,.12,.44,.5,.4,0xd6d6ad,2)]),environmentMaterial('foliage',{vertexColors:true}),bushes2,map,false);
   const blades=[];
   for(let i=0;i<7;i++){
     const a=i*2.399,x=Math.cos(a)*.18,z=Math.sin(a)*.18,h=.65+(i%3)*.16;
@@ -150,6 +171,6 @@ export function buildLandscapeEdges(map){
     branch([-.95,.2,0],[.95,.3,0],.22,.16,0x6e5840),
     branch([-.97,.2,0],[-.99,.2,0],.17,.17,0xc3a471),
     branch([.15,.24,0],[.4,.7,.2],.07,.03,0x816448),
-  ]),environmentMaterial('building',{vertexColors:true}),logs,map);
+  ]),environmentMaterial('building',{vertexColors:true}),logs2,map);
   return group;
 }
