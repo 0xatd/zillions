@@ -34,6 +34,7 @@ Default branch: main
 - src/terrain.js creates deterministic terrain and terrain-derived sites.
 - src/map.js renders terrain relief and set dressing.
 - src/graphics-quality.js owns the Low, Medium, High, and Auto graphics presets. They are render-only and stay out of the simulation.
+- src/presentation.js keeps GLB PBR materials on Medium and High, swaps them for Lambert on Low, and builds the room image-based light. It does not touch simulation state.
 - src/landscape-art.js owns the instanced forest and shoreline scenery kit.
 - src/environment-art.js owns terrain materials and animated water.
 - src/config.js also generates endless procedural campaign maps (levelById(n) for n > 5) from the level number alone.
@@ -70,6 +71,8 @@ Default branch: main
 - src/auth.js owns sign-in, profiles, and saves. It reads stats and character progress; it never writes them.
 - src/supabase.js provides the one shared Supabase client.
 - src/assets.js loads authored GLB assets and keeps procedural fallbacks.
+- src/asset-base.js is the GLB host. The default is the public R2 bucket. A failed or non-GLB response falls back to the same-origin path, then to the procedural mesh.
+- src/marine-hero-art.js chooses the marine-hero GLB (full file, or the Low-preset LOD) and the shared two-handed arm pose. A failed or non-GLB hero file falls back to the existing hero mesh.
 - src/horde-art.js owns per-type instanced zombie models (presentation only).
 - src/unit-art.js owns procedural troop and hero rigs (presentation only).
 - src/building-art.js owns building meshes, walls and gates (presentation only).

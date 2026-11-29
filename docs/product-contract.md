@@ -298,13 +298,13 @@ is free to pan, and Space brings it back to the hero.
   is on by default. Space centers on the hero and follows again. Settings can
   turn on WASD camera pan; that parks Ability II and attack-move on free keys.
 - Build and Fight are explicit input contexts.
-- In Build mode, V and B build, upgrade, repair, or rebuild. V cannot dodge
-  and the ability keys cannot cast.
+- In Build mode, V and B build, upgrade, repair, or rebuild. V cannot dodge.
+  Ability keys still cast.
 - In Fight mode, V is the dodge roll. It is a committed burst with a short
   invulnerable window and a cooldown longer than the roll, issued as a lockstep
   command and carried in the snapshot. Construction input is disabled.
-- Q, W, E, and R cast ability slots one through four in Fight mode. Ctrl with
-  Q or W reaches slots five and six when a kit has them.
+- Q, W, E, and R cast ability slots one through four in Build mode and Fight
+  mode. Ctrl with Q or W reaches slots five and six when a kit has them.
 - X draws the other weapon set.
 - Alt toggles Build and Fight mode.
 - Army stances take F1–F3. They stay off 1/2/3. 1 and 2 remain reserved for a

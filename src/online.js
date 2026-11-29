@@ -24,8 +24,10 @@ const CURRENT_RULES = 'survival-plots';
 // v18: click orders (`horder`) participate in movement and the lockstep hash.
 // A v17 tab drops the command and hashes a different hero, so it cannot share
 // a room or a Watch session with this build.
-// v29: Iron Rain preparation, physical resource income and source-bound finale.
-export const LOBBY_PROTOCOL_VERSION = 29;
+// v28: opening Keep tier-0 health is 5400, the lockstep hash salt is 28,
+// and Iron Rain preparation changes income. A protocol 27 tab hashes a
+// different fight and cannot share a room with this build.
+export const LOBBY_PROTOCOL_VERSION = 28;
 export const CLIENT_VERSION = '0.1.0';
 const CHAT_LIMIT = 500;
 const CHANNEL_READY_MS = 8000;
