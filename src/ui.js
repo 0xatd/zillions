@@ -34,6 +34,7 @@ import {
   ACTIONS, ACTIONS_BY_ID, BIND_CONTEXTS, keyLabel, abilityKeyLabel, bindKey, loadBinds, loadFeel,
   allConflicts, conflictsFor, setWasdCamera,
 } from './keybinds.js';
+import { qualityStatusLabel } from './graphics-quality.js';
 import {
   buildLattice, frontier, pathTo, canAllocate, canDeallocate, latticePoints,
   treeBonuses, originIdFor, SECTORS, DOCTRINES, rewireCost,
@@ -3189,14 +3190,17 @@ export class UI {
   }
 
   setQualityUI(quality, tier = quality) {
-    const button = this.root.querySelector('#b-quality');
-    if (!button) return;
     const names = { low: 'Low', medium: 'Medium', high: 'High', auto: 'Auto' };
     const choice = names[quality] ? quality : 'auto';
-    const resolved = choice === 'auto' && tier && tier !== 'auto' ? `Auto · ${names[tier] || tier}` : names[choice];
-    button.textContent = choice === 'high' ? '✨' : choice === 'medium' ? '◆' : choice === 'low' ? '▣' : '◐';
-    button.title = `Graphics: ${resolved}. Click to cycle Low, Medium, High, and Auto.`;
-    button.classList.toggle('active', choice === 'high' || (choice === 'auto' && tier === 'high'));
+    const active = qualityStatusLabel(choice, tier);
+    const status = this.root.querySelector('#set-quality-active');
+    if (status) status.textContent = active;
+    const button = this.root.querySelector('#b-quality');
+    if (button) {
+      button.textContent = choice === 'high' ? '✨' : choice === 'medium' ? '◆' : choice === 'low' ? '▣' : '◐';
+      button.title = `Graphics: ${active}. Click to cycle Low, Medium, High, and Auto.`;
+      button.classList.toggle('active', choice === 'high' || (choice === 'auto' && tier === 'high'));
+    }
     for (const b of this.root.querySelectorAll('#set-quality .diffbtn')) {
       b.classList.toggle('sel', b.dataset.q === choice);
     }

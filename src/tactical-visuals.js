@@ -141,6 +141,7 @@ const SsaoShader = {
     uRadiusPx: { value: 16 },
     uBias: { value: 0.03 },
     uIntensity: { value: 0.72 },
+    uFloor: { value: 0.58 },
   },
   vertexShader: /* glsl */`
     varying vec2 vUv;
@@ -157,6 +158,7 @@ const SsaoShader = {
     uniform float uRadiusPx;
     uniform float uBias;
     uniform float uIntensity;
+    uniform float uFloor;
     varying vec2 vUv;
     vec3 viewPos(vec2 uv, float depth) {
       vec4 clip = vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
@@ -189,7 +191,7 @@ const SsaoShader = {
         float dist2 = dot(diff, diff) + 0.02;
         occ += max(0.0, dot(n, diff) - uBias) / dist2;
       }
-      float ao = clamp(1.0 - occ * uIntensity / float(COUNT), 0.58, 1.0);
+      float ao = clamp(1.0 - occ * uIntensity / float(COUNT), uFloor, 1.0);
       gl_FragColor = vec4(base.rgb * ao, base.a);
     }`,
 };
@@ -420,7 +422,11 @@ export class TacticalVisuals {
   _applyPostLook() {
     const full = this.preset?.post === 'full';
     const premium = full && this.preset?.toneMapping === 'agx';
-    if (this.ao) this.ao.enabled = full && !!this.preset?.ao;
+    if (this.ao) {
+      this.ao.enabled = full && !!this.preset?.ao;
+      this.ao.uniforms.uIntensity.value = premium ? 1.15 : 0.72;
+      this.ao.uniforms.uFloor.value = premium ? 0.42 : 0.58;
+    }
     if (this.bloom) {
       this.bloom.enabled = full;
       this.bloom.strength = premium ? 0.4 : 0.3;

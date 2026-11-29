@@ -2,11 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   GRAPHICS_PRESETS,
+  coalesceGpuStrings,
   frameStats,
+  gpuStringIsMasked,
   nextQualityChoice,
   normalizeQualityChoice,
   gpuProbeReady,
   probeGraphicsTier,
+  qualityStatusLabel,
   resolveGraphics,
   stepDownTier,
 } from '../src/graphics-quality.js';
@@ -24,6 +27,10 @@ test('GPU probe sends software renderers to low and discrete GPUs to high', () =
   assert.equal(probeGraphicsTier({ renderer: 'llvmpipe (LLVM 15)', vendor: 'Mesa' }), 'low');
   assert.equal(probeGraphicsTier({ renderer: '', vendor: '' }), 'low');
   assert.equal(probeGraphicsTier({
+    renderer: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)',
+    vendor: 'Google Inc. (Google)', deviceMemory: 16, hardwareConcurrency: 16,
+  }), 'low');
+  assert.equal(probeGraphicsTier({
     renderer: 'Intel(R) UHD Graphics 620', vendor: 'Intel', deviceMemory: 8, hardwareConcurrency: 8,
   }), 'medium');
   assert.equal(probeGraphicsTier({
@@ -32,6 +39,47 @@ test('GPU probe sends software renderers to low and discrete GPUs to high', () =
   assert.equal(probeGraphicsTier({
     renderer: 'NVIDIA GeForce GTX 1050', vendor: 'NVIDIA', deviceMemory: 4, hardwareConcurrency: 4,
   }), 'medium');
+});
+
+test('a masked GPU name is not treated as software', () => {
+  assert.equal(gpuStringIsMasked('Brave', 'Brave'), true);
+  assert.equal(gpuStringIsMasked('WebKit WebGL', 'WebKit'), true);
+  assert.equal(gpuStringIsMasked('NVIDIA GeForce RTX 4070', 'NVIDIA'), false);
+  assert.equal(gpuStringIsMasked('', ''), false);
+  assert.equal(probeGraphicsTier({
+    renderer: 'Brave', vendor: 'Brave', deviceMemory: 16, hardwareConcurrency: 16,
+  }), 'high');
+  assert.equal(probeGraphicsTier({
+    renderer: 'WebKit WebGL', vendor: 'WebKit', deviceMemory: 16, hardwareConcurrency: 8,
+  }), 'high');
+  assert.equal(probeGraphicsTier({
+    renderer: 'WebKit WebGL', vendor: 'WebKit', deviceMemory: 8, hardwareConcurrency: 4,
+  }), 'medium');
+  assert.equal(probeGraphicsTier({
+    renderer: 'Brave', vendor: 'Brave', deviceMemory: 2, hardwareConcurrency: 8,
+  }), 'low');
+  const hidden = coalesceGpuStrings({
+    unmaskedRenderer: '', unmaskedVendor: '', renderer: 'WebKit WebGL', vendor: 'WebKit',
+  });
+  assert.equal(hidden.masked, true);
+  assert.equal(hidden.renderer, 'WebKit WebGL');
+  assert.equal(probeGraphicsTier({ ...hidden, deviceMemory: 16, hardwareConcurrency: 12 }), 'high');
+  const named = coalesceGpuStrings({
+    unmaskedRenderer: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060, OpenGL 4.5)',
+    unmaskedVendor: 'Google Inc. (NVIDIA)',
+    renderer: 'WebKit WebGL',
+    vendor: 'WebKit',
+  });
+  assert.equal(named.masked, false);
+  assert.match(named.renderer, /NVIDIA/);
+});
+
+test('settings name the tier that is actually rendering', () => {
+  assert.equal(qualityStatusLabel('high', 'high'), 'High (active)');
+  assert.equal(qualityStatusLabel('low', 'low'), 'Low (active)');
+  assert.equal(qualityStatusLabel('auto', 'low'), 'Auto: Low');
+  assert.equal(qualityStatusLabel('auto', 'high'), 'Auto: High');
+  assert.equal(qualityStatusLabel('auto', 'auto'), 'Auto');
 });
 
 test('an empty probe is not a GPU reading', () => {
