@@ -27,6 +27,24 @@ export const MINIMAP_MIN_MEAN_LUMA = 50;
 export const MINIMAP_MAX_DARK_SHARE = 0.1;
 export const MINIMAP_DARK_LUMA = 20;
 
+// Marker palette for the overlay. Each marker a commander tells apart at a
+// glance — sites, hives, your hero, an ally, the camera frame — gets its own
+// colour family; the test asserts every pair is far enough apart in CIELAB
+// that "which dot is me" is never a guess.
+export const MINIMAP_MARKERS = {
+  site: 0xffd75e,     // gold — founding candidates (rings)
+  hive: 0xb44dff,     // violet — living hive nests (diamonds)
+  hero: 0x35b9ff,     // azure — your hero (circle with a white core)
+  ally: 0xff6ec7,     // pink — a co-op partner's hero (circle)
+  camera: 0xffffff,   // white — the camera frame (outlined square)
+  outline: 0x0b0e13,  // near-black — every marker's contrast outline
+};
+
+// Every pair of marker colours must sit at least this far apart in CIELAB
+// (ΔE76), and each at least this far from the outline it is drawn on.
+export const MINIMAP_MARKER_MIN_DE = 40;
+export const MINIMAP_OUTLINE_MIN_DE = 60;
+
 export function hexToRgb(hex) {
   return [(hex >> 16 & 255) / 255, (hex >> 8 & 255) / 255, (hex & 255) / 255];
 }
@@ -55,10 +73,7 @@ export function liftHex(hex, lift = MINIMAP_LIFT) {
 
 // Paint the terrain into an RGBA buffer (N×N, row-major, same layout as
 // ImageData) using `field.colorOf(tile)`. GameMap puts this straight onto the
-// base canvas. Colours are handled as sRGB throughout: the previous painter
-// read them through THREE.Color, which converts to linear on setHex, so the
-// lifted values were written to the canvas as if they were sRGB and every map
-// came out DARKER than its palette (Greenfall 147 → 96 mean luminance).
+// base canvas; the test composites the shroud over it and measures.
 export function paintMinimapBase(field) {
   const N = field.size;
   const data = new Uint8ClampedArray(N * N * 4);
@@ -101,4 +116,36 @@ export function luminanceStats(image, dark = MINIMAP_DARK_LUMA) {
     n++;
   }
   return { meanLuma: sum / n, darkShare: darkCount / n, pixels: n };
+}
+
+// Render one map's worst case (base under the full shroud) and measure it.
+export function minimapLegibility(field) {
+  const base = paintMinimapBase(field);
+  const clear = luminanceStats(base);
+  applyMinimapShroud(base);
+  const shrouded = luminanceStats(base);
+  return {
+    size: field.size,
+    clearMeanLuma: clear.meanLuma,
+    meanLuma: shrouded.meanLuma,
+    darkShare: shrouded.darkShare,
+    passes: shrouded.meanLuma >= MINIMAP_MIN_MEAN_LUMA && shrouded.darkShare < MINIMAP_MAX_DARK_SHARE,
+  };
+}
+
+// sRGB -> CIELAB (D65), for the marker-distinctness check.
+export function hexToLab(hex) {
+  const lin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  const [r, g, b] = hexToRgb(hex).map(lin);
+  // Bradford-adapted sRGB matrix (three.js uses the same D65 primaries).
+  const x = (r * 0.4123908 + g * 0.3575843 + b * 0.1804808) / 0.95047;
+  const y = (r * 0.2126390 + g * 0.7151687 + b * 0.0721923) / 1.0;
+  const z = (r * 0.0193308 + g * 0.1191920 + b * 0.9505322) / 1.08883;
+  const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const fx = f(x), fy = f(y), fz = f(z);
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
+
+export function deltaE76(labA, labB) {
+  return Math.hypot(labA[0] - labB[0], labA[1] - labB[1], labA[2] - labB[2]);
 }
