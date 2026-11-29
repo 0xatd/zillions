@@ -25,14 +25,15 @@ Artifacts: `/home/atd/.openclaw/workspace/outputs/zillions-ccd-indexed-20261129/
 ## Remaining fidelity limits
 
 - This is a source-registered reconstruction, not a measured replica. Exact heights, narrow shelf widths, shoreline microcontours and crossing position remain estimates.
-- The tile-resolution shoreline is still angular; the source has finer erosion/bank detail.
+- The tile-resolution shoreline is still angular; the source has finer erosion/bank detail. The island ford is correctly narrow but its visual sides still read straighter than the filmed submerged bed.
+- Direct south-central comparison shows the reconstructed clearing is more open/clean than the reference: internal tree islands and small fenced/wooded edge recesses still need a tighter registered pass. Continuous northern ravine faces likewise need finer stepped erosion, not another change to overall connectivity.
 - Landmark styles are intentionally futuristic; settlement buildings are fitted inside their evidenced neighborhood rather than reproducing exact Warcraft footprints.
 - No hidden trigger/timer/spawn schedule is fabricated. The map remains a terrain exploration scenario, not a verified rules replica.
 - Visual tests do not imply every one of the 82 source screenshots has a pixel-aligned match. The reviewed areas are representative registered camera neighborhoods.
 
 ## Verification
 
-- Full `npm run check`: **passed, 372/372 tests**, zero skipped/failures. Includes syntax, assets, map checks, deterministic simulation, campaign playthrough stuck checks and full regression suite. Log `/tmp/indexed-full-check.log`.
+- Full `npm run check`: **passed, explicit exit0, 372/372 tests**, zero skipped/failures. Includes syntax, assets, map checks, deterministic simulation, campaign playthrough stuck checks and full regression suite. Confirming log `/tmp/indexed-final-check-confirm.log`, exit marker `/tmp/indexed-final-check-confirm.exit`. The first run also logged all passing tests but its exec wrapper later returned143; the complete repeat resolves that wrapper ambiguity.
 - Local production `vercel build --prod --yes`: **passed**. No deployment. Log `/tmp/indexed-production-build-final.log`.
 - Final strict hydrology-only run after removing the old isolated TILE fallback: **3/3 passed**.
 - Laptop and landscape-phone ten-area live render: passed, zero page errors. Render footprint assertion found **17** fitted solid landmark footprints, **0** overlapping walkable/buildable cells. Water/stone material final retakes are saved into the same artifact directories.
