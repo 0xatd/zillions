@@ -1,21 +1,31 @@
-// Minimap painting, free of three.js and the DOM so tooling and tests can
-// render the same pixels the browser puts on the base canvas.
+// Minimap painting and its legibility bar, free of three.js and the DOM so
+// `tests/minimap-legibility.test.mjs` can render every level's map in Node
+// and hold it to a measurable standard.
 //
 // The in-match minimap is two stacked canvases: `minimap-base` (the terrain,
 // painted once by GameMap.drawMinimap) under `minimap-top` (contacts, the
 // shroud, and the markers a commander must never lose — UI.drawMinimap). The
-// base is what the shroud dims, so the base is what any legibility bar
-// measures.
+// base is what the shroud dims, so the base is what the bar measures.
 
-// The minimap's own unexplored-shroud alpha. The 3D fog (FOG_DARKNESS, 0.84)
-// is near-black; at map size that read as a blank square on the dark biomes.
-export const MINIMAP_SHROUD = 0.74;
+// The unexplored-shroud alpha. The 3D fog (FOG_DARKNESS, 0.84) is near-black;
+// at map size that read as a blank square on the dark biomes. The minimap is a
+// reconnaissance chart, not the fog: unexplored ground is dimmed, never
+// blacked out. 0.55 keeps every authored map's worst case (nothing explored)
+// at a mean luminance above 50 — the test pins that.
+export const MINIMAP_SHROUD = 0.55;
 export const MINIMAP_SHROUD_RGB = [1, 2, 5];
 
 // Shadow lift from the live-site QA pass: pull each tile's luminance toward
 // a legible floor while keeping its hue, so crag, ground and water stay
 // distinct on the dark biomes (the Black Vale, the Howling Depth).
 export const MINIMAP_LIFT = 0.2;
+
+// The bar. Mean luminance (0-255 Rec. 709) of the fully-shrouded base must
+// reach MINIMAP_MIN_MEAN_LUMA, and fewer than MINIMAP_MAX_DARK_SHARE of its
+// pixels may be darker than MINIMAP_DARK_LUMA.
+export const MINIMAP_MIN_MEAN_LUMA = 50;
+export const MINIMAP_MAX_DARK_SHARE = 0.1;
+export const MINIMAP_DARK_LUMA = 20;
 
 export function hexToRgb(hex) {
   return [(hex >> 16 & 255) / 255, (hex >> 8 & 255) / 255, (hex & 255) / 255];
@@ -63,4 +73,32 @@ export function paintMinimapBase(field) {
     }
   }
   return { data, width: N, height: N };
+}
+
+// Composite the unexplored shroud over an opaque RGBA buffer in place — the
+// same flat fill UI.drawMinimap lays over the base before vision cuts holes.
+// With nothing explored this is the darkest the minimap ever gets.
+export function applyMinimapShroud(image, alpha = MINIMAP_SHROUD, rgb = MINIMAP_SHROUD_RGB) {
+  const d = image.data;
+  const keep = 1 - alpha;
+  for (let o = 0; o < d.length; o += 4) {
+    d[o] = keep * d[o] + alpha * rgb[0];
+    d[o + 1] = keep * d[o + 1] + alpha * rgb[1];
+    d[o + 2] = keep * d[o + 2] + alpha * rgb[2];
+    d[o + 3] = 255;
+  }
+  return image;
+}
+
+// Mean luminance and the share of pixels darker than `dark`.
+export function luminanceStats(image, dark = MINIMAP_DARK_LUMA) {
+  const d = image.data;
+  let sum = 0, darkCount = 0, n = 0;
+  for (let o = 0; o < d.length; o += 4) {
+    const lum = luminance(d[o], d[o + 1], d[o + 2]);
+    sum += lum;
+    if (lum < dark) darkCount++;
+    n++;
+  }
+  return { meanLuma: sum / n, darkShare: darkCount / n, pixels: n };
 }
