@@ -1,4 +1,5 @@
 import { clampViewAxis } from './camera-footprint.js';
+import { heroIndicator } from './hero-indicator.js';
 import { WORLD_PLAY_ENABLED } from './modes.js';
 import {StrategicMap,settleLocalEncounter,reserveLocalEncounter} from './strategic-map.js';
 import { RoomRelay } from './room-relay.js';
@@ -113,6 +114,8 @@ const _ndc = new THREE.Vector2();
 const _cornerRay = new THREE.Raycaster();
 const _groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const _groundHit = new THREE.Vector3();
+// Scratch for the off-screen hero chip's projection (see _updateHeroIndicator).
+const _heroNdc = new THREE.Vector3();
 const _tmpColB = new THREE.Color();
 const _tmpColC = new THREE.Color();
 const _tmpColD = new THREE.Color();
@@ -338,6 +341,7 @@ class App {
       onCharacterPreview: (style) => this._setCharacterPreview(style),
       onFound: () => this._tryFound(),
       onLocateKeep: () => this._lookAtKeep(),
+      onCenterHero: () => this._centerOnHero(),
       onHeroUpgrade: (key) => this.issue({ t: 'heroUpgrade', key, p: this.myPlayer }),
       onBlessing: (i) => this.issue({ t: 'blessing', i, p: this.myPlayer }),
       onLook: (x,z) => {this._cameraPinned=false;this._recenter=false;this.focus.x=x;this.focus.z=z;},
@@ -8512,8 +8516,7 @@ class App {
           break;
         case 'camera_center':
           e.preventDefault();
-          this._cameraPinned = true;
-          this._recenter = true;
+          this._centerOnHero();
           break;
         case 'camera_keep':
           e.preventDefault();
@@ -8812,6 +8815,48 @@ class App {
   _stanceBanner(stance) {
     const label = { defend: 'Defend Keep', guard: 'Follow heroes', attack: 'Push lanes' }[stance];
     if (label) this.ui.showBanner(label, 'info', 1400);
+  }
+
+  // Off-screen hero chip: whenever the player's hero is outside the view, pin
+  // a chevron on the inset screen edge pointing at it, with the distance in
+  // tiles. Clicking it runs the same recenter path as Space. Hidden while the
+  // hero is on screen, dead, absent (spectator, replay), or the menu is up.
+  _updateHeroIndicator() {
+    const g = this.game;
+    const show = g && !g.over && !this.replay && !this._preparingBattlefield && !this.missionIntro
+      && this.mpRole !== 'spectator' && this.ui.overlayHidden() && !this.paused;
+    const h = show ? this.myHero() : null;
+    if (!h || h.dead) { this.ui.setHeroIndicator(null); return; }
+    // The camera moved this frame; refresh its matrices so the projection is
+    // current rather than a frame behind.
+    this.camera.updateMatrixWorld();
+    const ndc = _heroNdc.set(h.x, (this.map?.groundY(h.x, h.z) || 0) + 1.3, h.z).project(this.camera);
+    const marker = heroIndicator(ndc, {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      inset: this._hudInsets(),
+      distance: Math.hypot(h.x - this.focus.x, h.z - this.focus.z),
+    });
+    this.ui.setHeroIndicator(marker);
+  }
+
+  // Room the HUD leaves around the viewport for the hero chip: the chip's
+  // center rides an inset rectangle, so each inset must exceed half the chip
+  // (about 110x30) plus its lane. The command bar's real height comes from its
+  // layout, read once per viewport size rather than every frame; the
+  // responsive custom properties are the fallback while the bar is hidden.
+  _hudInsets() {
+    const size = `${window.innerWidth}x${window.innerHeight}`;
+    if (this._hudInsetsCache?.size === size) return this._hudInsetsCache.inset;
+    const height = window.innerHeight;
+    const topOf = (id) => this.ui.root.querySelector(id)?.getBoundingClientRect().top;
+    const barTop = Math.min(topOf('#actionbar') ?? height, topOf('#minimap-wrap') ?? height);
+    const css = getComputedStyle(document.documentElement);
+    const px = (name, fallback) => parseFloat(css.getPropertyValue(name)) || fallback;
+    const estimate = height - Math.max(px('--command-height', 140), px('--minimap-size', 140)) - px('--command-gap', 12);
+    const inset = { top: 72, left: 72, right: 72, bottom: (barTop > 0 && barTop < height ? height - barTop : estimate) + 24 };
+    this._hudInsetsCache = { size, inset };
+    return inset;
   }
 
   _updateWaveApproach() {
@@ -9172,13 +9217,20 @@ class App {
     }
   }
 
+  // Snap the camera onto the hero and keep it there until the player pans or
+  // looks elsewhere. One path for Space, the Hero button when there is no
+  // Keep, and the off-screen hero chip.
+  _centerOnHero() {
+    this._cameraPinned = true;
+    this._recenter = true;
+  }
+
   _lookAtKeep() {
     const keep = this.game?.buildings.find((b) => b.kind === 'hq' && b.alive);
     if (!keep) {
       // No Keep yet (before founding) or none at all (the labyrinth trials):
       // the same button and key bring the camera back to the hero instead.
-      this._cameraPinned = true;
-      this._recenter = true;
+      this._centerOnHero();
       return;
     }
     this._cameraPinned = false;
@@ -10018,6 +10070,7 @@ class App {
       if (progress >= 1) this._finishMissionIntro();
     }
     this._updateCamera(dt);
+    this._updateHeroIndicator();
     this._beginCull();
     const hitVision=this.game ? fogVisionSources(this.game) : [];
     this.hitFeedback?.update(this._hitStop > 0 ? 0 : dt,(x,z)=>visibleInFog(hitVision,x,z));
