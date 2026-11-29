@@ -26,6 +26,14 @@ try {
   },role);
   await p.locator('#a-play').click();
   if(role==='host'){
+   await p.evaluate(()=>{const a=__app;window.previousAuth=a.authStatus;a.authStatus={enabled:true,signedIn:false};window.banners=[];window.savedBanner=a.ui.showBanner;a.ui.showBanner=msg=>window.banners.push(msg);});
+   await p.locator('#cu-create').click();
+   assert.deepEqual(await p.evaluate(()=>window.banners),['Sign in from Account to host a lobby, or use Invite by link.']);
+   assert.equal(await p.evaluate(()=>__app.lobby.game),undefined);
+   await p.locator('#cu-rooms-view').click();
+   assert.equal(await p.locator('#cu-note').innerText(),'Sign in to browse public lobbies.');
+   await p.evaluate(()=>{__app.authStatus=window.previousAuth;__app.ui.showBanner=window.savedBanner;});
+   await p.locator('#cu-maps-view').click();
    await p.locator('#cu-visibility').selectOption('private');await p.locator('#cu-create').click();
   }else{
    await p.locator('#cu-rooms-view').click();
