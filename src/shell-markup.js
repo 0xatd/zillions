@@ -343,7 +343,8 @@ export function shellMarkup() {
           <div class="custom-filter-group" id="cu-mode-filters">
             <span>MODE</span>
             <button class="custom-filter sel" data-filter="all" type="button">All</button>
-            <button class="custom-filter" data-filter="campaign" type="button">Iron Rain</button>
+            <button class="custom-filter" data-filter="campaign" type="button">Campaign</button>
+            <button class="custom-filter" data-filter="iron-rain" type="button" hidden>Iron Rain</button>
             <button class="custom-filter" data-filter="survival" type="button">Survival</button>
             <button class="custom-filter" data-filter="labyrinth" type="button">Labyrinth</button>
           </div>

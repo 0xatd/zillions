@@ -17,7 +17,7 @@ Terrain, entrances, resource positions/yields, starting budget, enemy positions/
 
 ## Boundaries and compatibility
 
-The simulation's legacy internal mode name remains `campaign` for standalone defense maps; player-facing browser/filter/setup labels say Iron Rain. Survival, Daily, Labyrinth and runs carrying expedition armies are not opted into these rules. No overworld expansion, progression migration, premium art claim, or exact reference-map parity claim.
+The five original missions are **Campaign** maps. They remain independently playable in Custom Games, with the same IDs, saves, progression boundaries, and simulation rules. **Iron Rain** is the browser category for Custom Castle Defense and explicitly designated similar maps only. Existing use of shared defense rules does not opt a map into that category. Do not launch a terrain study or enable the world to populate it. Survival, Daily, Labyrinth and runs carrying expedition armies are not opted into these rules. No overworld expansion, progression migration, premium art claim, or exact reference-map parity claim.
 
 Snapshot version 17 stores paid construction orders, preparation, and commander deployment. Versions 12–16 remain loadable; previously reserved construction gold is returned instead of lost. Protocol 30 rejects stale peers before joining. Commander-release state and preparation participate in lockstep hashing. An existing revival-timer underflow exposed by the new playthrough was clamped to zero to preserve reload equality.
 

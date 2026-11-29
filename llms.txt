@@ -138,3 +138,4 @@ Campaign loading of workbench exports is not implemented.
 - src/audio-beds.js: scene score, lazy CC0 music/ambience and ducking.
 
 - src/hero-attacks.js: deterministic hero attack timing and released projectile damage.
+- src/custom-categories.js — Custom Games browser/category labels, separate from simulation and admission.
