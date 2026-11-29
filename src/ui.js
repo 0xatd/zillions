@@ -2426,6 +2426,8 @@ export class UI {
     setupScreen.classList.toggle('custom-room', !!online && this._customBattle);
     setupScreen.classList.toggle('custom-map-setup', custom && !online && !coop && !share);
     setupScreen.classList.toggle('sharemode', !!share);
+    // The labyrinth has no colony, so the culture step (base look and camp troops) is noise there.
+    setupScreen.classList.toggle('no-colony', mode === 'labyrinth');
     setupScreen.classList.remove('room-host', 'room-guest');
     this._loadHeroPortraits();
     const title = online
@@ -2441,6 +2443,8 @@ export class UI {
     if (fieldLabel) fieldLabel.innerHTML = online ? 'MAP &amp; MISSION <span id="warstatus" class="warstatus"></span>' : 'Battlefield <span id="warstatus" class="warstatus"></span>';
     if (heroLabel) heroLabel.innerHTML = online ? 'YOUR HERO <small>Choose the character kit you bring into this room.</small>' : 'Your hero <small>— right-click to move or attack-move. Abilities are <span data-bind-label="ability1"></span> <span data-bind-label="ability2"></span> <span data-bind-label="ability3"></span> <span data-bind-label="ability4"></span>.</small>';
     if (heroLabel && mode === 'campaign' && !this._customBattle && this._sheetCharacter()) heroLabel.innerHTML = 'EXPEDITION LEADER <small>Selected in your chapter. Go back to change leader or equipment.</small>';
+    // The header was rebuilt above; fill the fresh key-name spans so the sentence does not end "Abilities are ."
+    this._refreshBindLabels();
     if (diffLabel) diffLabel.textContent = online ? 'ROOM DIFFICULTY' : 'Difficulty';
     // Multiplayer setups choose the war mode here; solo modes chose it on the
     // Play Solo card, so the chips would be a second, contradictory entrance.
@@ -2462,7 +2466,7 @@ export class UI {
     }
     const mp = this.root.querySelector('#mp-panel');
     if (online && this._customBattle) setupScreen.querySelector('.setup-stage').append(mp);
-    else setupScreen.querySelector('.setup-options').insertBefore(mp, this.root.querySelector('#s-start'));
+    else setupScreen.querySelector('.setup-scroll').append(mp);
     mp.classList.toggle('hidden', !coop && !online);
     if (online) {
       mp.dataset.init = '1';

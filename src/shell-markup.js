@@ -433,6 +433,7 @@ export function shellMarkup() {
           </div>
         </div>
         <div class="setup-options glass">
+          <div class="setup-scroll">
           <div id="modeseg" class="modeseg hidden"></div>
           <div class="steplabel field-label">Battlefield <span id="warstatus" class="warstatus"></span></div>
           <div class="levelrow" id="levelrow"></div>
@@ -447,6 +448,7 @@ export function shellMarkup() {
           <div class="steplabel diff-label">Difficulty</div>
           <div class="diffseg" id="diffseg"></div>
           <div id="mp-panel" class="staging hidden"></div>
+          </div>
           <button class="startbtn" id="s-start" type="button">Start the siege</button>
         </div>
       </div>
