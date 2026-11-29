@@ -1,0 +1,76 @@
+{
+  "screens": [
+    {
+      "name": "laptop",
+      "width": 1366,
+      "height": 768,
+      "box": {
+        "x": 326.5,
+        "y": 331,
+        "width": 440,
+        "height": 268
+      },
+      "hit": [
+        true,
+        true
+      ]
+    },
+    {
+      "name": "phone",
+      "width": 390,
+      "height": 844,
+      "box": {
+        "x": 12,
+        "y": 194.109375,
+        "width": 366,
+        "height": 268
+      },
+      "hit": [
+        true,
+        true
+      ]
+    },
+    {
+      "name": "landscape",
+      "width": 844,
+      "height": 390,
+      "box": {
+        "x": 202,
+        "y": 64,
+        "width": 440,
+        "height": 268
+      },
+      "hit": [
+        true,
+        true
+      ]
+    }
+  ],
+  "errors": [],
+  "menu": {
+    "hero": "alexander",
+    "level": 1
+  },
+  "hero": {
+    "tier": 1,
+    "heroShotDuringBuild": true
+  },
+  "restorePreflight": {
+    "firstDiff": [],
+    "hostSteps": 123,
+    "initialSteps": 123,
+    "peerSteps": 123
+  },
+  "upgrade": {
+    "towerShot": true,
+    "matchingFullSimulationHashes": 271
+  },
+  "refund": {
+    "before": 450,
+    "paid": 396,
+    "once": 450,
+    "twice": 450,
+    "branch": null,
+    "tier": 2
+  }
+}

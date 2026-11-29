@@ -19,10 +19,23 @@ try {
   await p.addInitScript(()=>localStorage.setItem('zillions_graphics_quality','low'));
   await p.goto(site.url+'/?assetBase=',{waitUntil:'domcontentloaded'});
   await p.waitForFunction(()=>window.__app?.ui);
-  await p.evaluate(async()=>{
+  const menu=process.argv.includes('--menu');
+  if (menu) {
+    await p.locator('#a-play').click();
+    await p.locator('#cu-pick-hero summary').click();
+    await p.locator('#play-heroes [data-key="alexander"]').click();
+    await p.screenshot({path:resolve(out,'hero-selection.png')});
+    await p.locator('#cu-pick-hero summary').click();
+    await p.locator('#cu-join').click();
+    await p.waitForFunction(()=>__app.game&&!__app._preparingBattlefield&&__app.unitMeshes?.has(__app.myHero().id),null,{timeout:120000});
+    if(await p.locator('#mission-intro-skip').isVisible())await p.locator('#mission-intro-skip').click();
+    report.menu=await p.evaluate(()=>({hero:__app.myHero().key,level:__app.game.snapshot().level}));
+    assert.deepEqual(report.menu,{hero:'alexander',level:1});
+    await p.screenshot({path:resolve(out,'greenfall-entry.png')});
+  }
+  await p.evaluate(async(menu)=>{
     const a=window.__app;
-    a.ui.selectedLevel=5;
-    await a.startGame('normal','scott');
+    if(!menu){a.ui.selectedLevel=5;await a.startGame('normal','scott');}
     const g=a.game;
     g.foundCity(0,0); g.gold=500; g.zombies=[]; if(g.builders)g.builders.paused=true;
     a._finishMissionIntro(); a._loadingZoom=null; a.paused=true;
@@ -30,8 +43,9 @@ try {
     const h=a.myHero(); h.x=plot.cx;h.z=plot.cz;
     a._buildPlotId=plot.id;a._buildCardOpen=true;a._paintBuildCard(h);
     window.fixture={p:plot.id};
-  });
+  },menu);
   await p.locator('[data-build-choice]').first().click();
+  if(menu)await p.screenshot({path:resolve(out,'greenfall-construction.png')});
   const s=await p.evaluate(()=>{
     const a=__app,g=a.game,q=g.plots.find(v=>v.id===fixture.p),h=a.myHero();
     if (!q.work || q.tier!==0) throw Error('Scaffold did not start');
@@ -72,7 +86,7 @@ try {
     const {Game}=await import('/src/game.js'),{TerrainField}=await import('/src/terrain.js');
     const {levelById}=await import('/src/config.js'), l=levelById(snap.level);
     const map=new TerrainField(snap.seed??l.seed,l.theme,{size:l.size,nests:l.nests,levelId:l.id});
-    window.replica=new Game(map,'normal','scott',snap,l.id,snap.mode);
+    window.replica=new Game(map,snap.diff||'normal',snap.heroKeys||'scott',snap,l.id,snap.mode);
   },snapshot);
   const originals=await p.evaluate(()=>__app.game.snapshot());
   const roundtrip=await peer.evaluate(()=>window.replica.snapshot());
