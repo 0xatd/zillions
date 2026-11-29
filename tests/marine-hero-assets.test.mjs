@@ -129,7 +129,7 @@ test('replacing a hero releases the normal map as well as the albedo', () => {
 
 test('the renderer reads two_handed from the loaded model', async () => {
   const src = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
-  assert.match(src, /g\.userData\.twoHanded = marineHero\.userData\.twoHanded === true/);
+  assert.match(src, /g\.userData\.twoHanded = model\.node\.userData\.twoHanded === true/);
   assert.match(src, /applyTwoHandArms\(limbs, twoHandArmCues\(/);
   assert.match(src, /allowsSeparateWeaponRecoil\(rec\.mesh\.userData\.twoHanded === true, attackPulse\)/);
   assert.match(src, /marineHeroUsesLod/);
