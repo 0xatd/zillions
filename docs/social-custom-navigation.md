@@ -1,5 +1,9 @@
 # Social and custom-battle navigation
 
+The active menu is the 2026-11-29 Play screen in `docs/product-contract.md`.
+The layout below is the earlier 2026-11-26 approval. It is not the current
+title or custom-game flow.
+
 Alex approved this layout on 2026-11-26. It supersedes the earlier suggestion
 that friends should be buried in Account.
 

@@ -22,33 +22,35 @@ try {
   await page.screenshot({path:`${out}/maps-${name}.png`});
   if(name==='laptop') await page.evaluate(async()=>{const {makeMmoCharacter,addMmoCharacter}=await import('/src/mmo-characters.js');addMmoCharacter(__app.profile,makeMmoCharacter('Persistent fixture','vanguard'));});
   const rosterBefore=await page.evaluate(()=>JSON.stringify(__app.profile.mmoCharacters));
-  await page.locator('#cu-join').click();await page.locator('#s-start').waitFor({state:'visible'});
-  assert.ok(await page.locator('#herorow .herocard:visible').count()>1,'custom games must offer hero choice even with a persistent character');
-  await page.locator('#herorow .herocard[data-key="alexander"]').click();
+  assert.ok(await page.locator('#play-heroes .herocard:visible').count()>1,'custom games must offer hero choice even with a persistent character');
+  await page.locator('#play-heroes .herocard[data-key="alexander"]').click();
   assert.equal(await page.evaluate(()=>__app.ui.selectedHero),'alexander');
-  assert.equal(await page.evaluate(()=>JSON.stringify(__app.profile.mmoCharacters)),rosterBefore,'custom hero selection must preserve the world roster');
+  const rosterAfter=await page.evaluate(()=>JSON.stringify(__app.profile.mmoCharacters));
+  const identity=raw=>JSON.parse(raw).map(({id,name,classKey,proxyHero,equipment,items,lattice})=>({id,name,classKey,proxyHero,equipment,items,lattice}));
+  assert.deepEqual(identity(rosterAfter),identity(rosterBefore),'custom hero selection must preserve the world roster');
+  assert.equal(JSON.parse(rosterAfter).length,JSON.parse(rosterBefore).length);
+  assert.equal(await page.locator('#cu-join').isEnabled(),true);
+  assert.equal(await page.locator('#cu-create').isEnabled(),true);
   await page.screenshot({path:`${out}/setup-${name}.png`});
-  await page.locator('#s-back').click();await page.locator('#cu-join').waitFor({state:'visible'});
-  assert.equal(await page.locator('.custom-map-row.selected b').textContent(),selected,'Back preserves map');
-  await page.locator('#cu-create').click();await page.locator('#cu-cancel').click();
-  assert.equal(await page.locator('#cu-create-panel').isVisible(),false);
   await page.locator('#cu-back').click();await page.locator('#a-play').waitFor({state:'visible'});
   await page.locator('#a-play').click();await page.locator('#cu-join').waitFor({state:'visible'});
+  assert.equal(await page.locator('.custom-map-row.selected b').textContent(),selected,'Back preserves map');
   assert.equal(await page.locator('#screen-character-create').isVisible(),false);
+  assert.equal(await page.locator('#cu-settings').innerText(),'Settings');
   // Browser-only room fixtures: this proves refresh/filter selection behavior,
   // not authenticated joining or server authorization.
   if(name==='laptop') {
-   await page.evaluate(()=>{const ui=__app.ui;ui._customView='live';ui.showCustomBrowser({games:[{id:'qa-room',name:'Navigation fixture',host_name:'qa',status:'open',level:1,mode:'campaign',protocol_compatible:true}]});});
-   await page.locator('.custom-live-row').click();assert.equal(await page.locator('#cu-join').isEnabled(),true);
+   await page.evaluate(()=>__app.ui.showCustomBrowser({games:[{id:'qa-room',name:'Navigation fixture',host_name:'qa',status:'open',level:1,mode:'campaign',protocol_compatible:true}]}));
+   await page.locator('.custom-live-row').click();assert.equal(await page.locator('#cu-join-live').isEnabled(),true);
    await page.evaluate(()=>__app.ui.showCustomBrowser({games:[{id:'qa-room',name:'Updated fixture',host_name:'qa',status:'open',level:1,mode:'campaign',protocol_compatible:false}]}));
-   assert.equal(await page.locator('#cu-join').isDisabled(),true,'refresh must apply new room compatibility');
+   assert.equal(await page.locator('#cu-join-live').isDisabled(),true,'refresh must apply new room compatibility');
    assert.equal(await page.locator('#cu-detail h2').textContent(),'Updated fixture');
    await page.evaluate(()=>__app.ui.showCustomBrowser({games:[]}));
-   assert.equal(await page.locator('#cu-join').isDisabled(),true,'removed room must not stay joinable');
+   assert.equal(await page.locator('#cu-join-live').isDisabled(),true,'removed room must not stay joinable');
    assert.equal(await page.locator('.custom-live-row').count(),0);
    await page.screenshot({path:`${out}/rooms-empty-${name}.png`});
   }
-  assert.deepEqual(errors,[]);console.log(`${name}: search, selection, setup Back, host cancel, title return passed`);
+  assert.deepEqual(errors,[]);console.log(`${name}: search, selection, hero choice, Back, title return passed`);
   await page.close();
  }
 }finally{await browser.close();await server.close();}

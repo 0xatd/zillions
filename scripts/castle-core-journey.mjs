@@ -18,16 +18,16 @@ try{
   const b=await page.locator('#cu-join').boundingBox();assert.ok(b&&b.y>=0&&b.y+b.height<=height&&b.x+b.width<=width,`map play button visible ${name}: ${JSON.stringify(b)}`);
  }
  await page.setViewportSize({width:1366,height:768});
- await page.locator('#cu-join').click();await page.locator('#s-start').waitFor({state:'visible'});for(const [name,width,height] of [['laptop',1366,768],['phone',390,844],['landscape',844,390]]){
-  await page.setViewportSize({width,height});await page.waitForTimeout(150);await page.screenshot({path:`${out}/prepare-${name}.png`});
-  const b=await page.locator('#s-start').boundingBox();assert.ok(b&&b.y>=0&&b.y+b.height<=height&&b.x+b.width<=width,`start visible ${name}: ${JSON.stringify(b)}`);
-  await page.locator('#diffseg button').first().scrollIntoViewIfNeeded();
-  await page.locator('#diffseg button').first().click();
+ for(const [name,width,height] of [['laptop',1366,768],['phone',390,844],['landscape',844,390]]){
+  await page.setViewportSize({width,height});await page.waitForTimeout(150);
+  await page.locator('#play-diff button').first().scrollIntoViewIfNeeded();
+  await page.locator('#play-diff button').first().click();
   assert.equal(await page.evaluate(()=>__app.ui.selectedDiff),'casual',`difficulty is operable ${name}`);
-  await page.locator('#diffseg button').nth(1).click();
+  await page.locator('#play-diff button').nth(1).click();
+  await page.screenshot({path:`${out}/prepare-${name}.png`});
  }
  await page.setViewportSize({width:1366,height:768});
- await page.locator('#s-start').click();await page.waitForFunction(()=>window.__app?.game?.phase==='found',null,{timeout:30000}).catch(async e=>{console.log(JSON.stringify({errors,state:await page.evaluate(()=>({phase:__app.game?.phase,over:__app.game?.over,loading:__app._preparingBattlefield,mode:__app.ui.selectedMode,hero:__app.ui.selectedHero,screen:__app.ui._lastScreen,toasts:document.querySelector('#toasts')?.textContent}))}));throw e;});
+ await page.locator('#cu-join').click();await page.waitForFunction(()=>window.__app?.game?.phase==='found',null,{timeout:30000}).catch(async e=>{console.log(JSON.stringify({errors,state:await page.evaluate(()=>({phase:__app.game?.phase,over:__app.game?.over,loading:__app._preparingBattlefield,mode:__app.ui.selectedMode,hero:__app.ui.selectedHero,screen:__app.ui._lastScreen,toasts:document.querySelector('#toasts')?.textContent}))}));throw e;});
  await page.evaluate(()=>{const a=__app;a.missionIntro=null;a.ui.hideMissionIntro();a._coach=null;a.ui.hideCoach();a.game.foundCity(0,0);a.controlMode='fight';});
  await page.waitForTimeout(400);assert.equal(await page.evaluate(()=>__app.game.units.filter(u=>!u.hero).length),5);
  if(process.env.QA_LEVEL && Number(process.env.QA_LEVEL)>1)assert.ok(await page.evaluate(()=>__app.game.ironRain?.prep>0),'later Iron Rain map starts with preparation');
@@ -50,10 +50,9 @@ try{
  if(process.env.QA_IRON_RAIN_STATES){
   await page.locator('#b-restart').click();
   await page.locator('#cu-join').waitFor({state:'visible'});
-  assert.equal(await page.locator('#screen-custom').isVisible(),true,'finished custom match returns to browser');
-  await page.locator('#cu-join').click();
-  await page.locator('#s-start').waitFor({state:'visible'});
+  assert.equal(await page.locator('#screen-custom').isVisible(),true,'finished custom match returns to Play');
   assert.equal(await page.evaluate(()=>__app.ui.selectedLevel),Number(process.env.QA_LEVEL||1),'next match retains selected map');
+  assert.equal(await page.locator('#cu-join').isEnabled(),true,'Play stays ready for the same map');
  }
  writeFileSync(`${out}/result.json`,JSON.stringify({errors,bounds,checks:['fresh title to map picker','no mandatory character','real start button','starter squad','no world encounter','three viewport captures']},null,2));console.log(JSON.stringify({out,errors,bounds}));
 }finally{await browser.close();await server.close();}

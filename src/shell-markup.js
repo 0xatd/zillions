@@ -151,9 +151,8 @@ export function shellMarkup() {
       <div id="screen-account" class="shell-screen title-screen">
         <header class="title-identity"><span>THE FRONTIER AWAITS</span><h1>ZILLIONS</h1></header>
         <nav class="menu-list" aria-label="Title menu">
-          <button type="button" class="menu-word is-focus" id="a-play"><b>Custom Games</b></button>
-          <button type="button" class="menu-word world-paused" id="a-world" disabled title="Overworld is paused">Enter World</button>
-          <button type="button" class="menu-word" id="nav-squad">Multiplayer</button>
+          <button type="button" class="menu-word is-focus" id="a-play"><b>Play</b><small>Custom Games</small></button>
+          <button type="button" class="menu-word menu-soon" id="a-world" disabled title="Coming soon"><span>Enter World</span><small>Coming soon</small></button>
           <button type="button" class="menu-word" id="nav-armory">Armory</button>
           <button type="button" class="menu-word" id="a-settings">Settings</button>
           <button type="button" class="menu-word" id="nav-account">Account</button>
@@ -199,8 +198,8 @@ export function shellMarkup() {
           <span class="roster-label">YOUR CHARACTERS</span>
           <div id="character-list" class="character-cards"></div>
           <button type="button" class="character-card new-card" id="m-create-character">+ Create Character</button>
-          <button type="button" class="menu-word" id="nav-home">Play a Map</button>
-          <button type="button" class="menubtn custom-entry" id="leader-custom">Custom Games</button><button type="button" class="character-sheet-open danger" id="m-delete-character">RETIRE LEGACY CHARACTER</button>
+          <button type="button" class="menu-word" id="nav-home">Play</button>
+          <button type="button" class="menubtn custom-entry hidden" id="leader-custom" hidden>Play</button><button type="button" class="character-sheet-open danger" id="m-delete-character">RETIRE LEGACY CHARACTER</button>
           <div id="first-hour-guide" class="first-hour-guide hidden" role="status"></div>
         </aside>
         <div class="leader-links"><button type="button" id="leader-back">Back</button><button type="button" id="leader-faction" aria-controls="chapter-identity" aria-expanded="false">Affiliation</button></div>
@@ -210,7 +209,7 @@ export function shellMarkup() {
       <div id="screen-home" class="shell-screen hidden">
         <div class="play-panels">
           <div data-panel="campaign" class="play-panel">
-            <article class="mode-card" data-mode="campaign">${icon('campaign')}<b>Enter the Overworld</b><p>Overworld is paused. Play a custom scenario.</p><small>1</small><button type="button" class="menu-word" id="m-enter-world" disabled title="Overworld is paused">Enter World</button></article>
+            <article class="mode-card soon" data-mode="campaign">${icon('campaign')}<b>Enter World</b><p>The overworld is not open.</p><small>Coming soon</small><button type="button" class="menu-word" id="m-enter-world" disabled title="Coming soon">Enter World</button></article>
           </div>
           <div data-panel="coop" class="play-panel hidden mode-grid">
             <article class="mode-card" data-mode="survival">${icon('coop')}<b>Survival</b><p>One city. Threat never stops.</p><small>1–4</small><div id="solo-survival-resume" class="moderesume"></div><button type="button" class="menu-word" id="solo-survival">Play</button></article>
@@ -223,7 +222,7 @@ export function shellMarkup() {
       </div>
 
       <div id="screen-overworld" class="shell-screen system-screen hidden">
-        <header class="sys-bar glass"><button type="button" id="world-back">← Characters</button>
+        <header class="sys-bar glass"><button type="button" id="world-back">Back</button>
           <span><small>Alloy</small><b id="sys-alloy">0</b></span>
           <span class="soon-inline"><small>Time</small><b>Coming soon</b></span>
           <span><small>Party</small><b id="sys-party">1</b></span>
@@ -339,40 +338,49 @@ export function shellMarkup() {
       </div>
 
       <div id="screen-custom" class="custom-browser shell-screen hidden">
-        <header class="custom-head"><button class="tbtn" id="cu-back" type="button">Back</button><div><span>CUSTOM</span><h1>CUSTOM GAMES</h1></div><div class="custom-identity"><b id="cu-character">COMMANDER</b><small id="cu-party">MULTIPLAYER</small></div></header>
+        <header class="custom-head"><button class="tbtn" id="cu-back" type="button">Back</button><div><span>CUSTOM GAMES</span><h1>Play</h1></div><button class="tbtn" id="cu-settings" type="button">Settings</button></header>
         <aside class="custom-nav">
-          <button class="custom-primary-tab sel" data-view="live" type="button">BROWSE GAMES</button>
-          <button class="custom-primary-tab" data-view="arcade" type="button">MAPS</button>
           <div class="custom-filter-group" id="cu-mode-filters">
             <span>MODE</span>
-            <button class="custom-filter sel" data-filter="all" type="button">ALL</button>
-            <button class="custom-filter" data-filter="campaign" type="button">IRON RAIN</button>
-            <button class="custom-filter" data-filter="survival" type="button">SURVIVAL</button>
-            <button class="custom-filter" data-filter="labyrinth" type="button">LABYRINTH</button>
+            <button class="custom-filter sel" data-filter="all" type="button">All</button>
+            <button class="custom-filter" data-filter="campaign" type="button">Iron Rain</button>
+            <button class="custom-filter" data-filter="survival" type="button">Survival</button>
+            <button class="custom-filter" data-filter="labyrinth" type="button">Labyrinth</button>
           </div>
-          <label id="cu-status-label">STATUS<select id="cu-status"><option value="open">JOINABLE</option><option value="all">ALL</option><option value="playing">IN PROGRESS</option></select></label>
-          <label>SEARCH<input id="cu-search" placeholder="Game, host, or map" autocomplete="off"></label>
-          <div class="custom-arcade-shortcuts hidden" id="cu-arcade-shortcuts"><button data-arcade="all" class="sel" type="button">ALL MAPS</button><button data-arcade="recent" type="button">RECENT</button><button data-arcade="favorites" type="button">FAVORITES</button></div>
+          <label>SEARCH<input id="cu-search" placeholder="Map or host" autocomplete="off"></label>
+          <label>ROOM<select id="cu-visibility"><option value="public">Public</option><option value="private">Private</option></select></label>
         </aside>
-        <main class="custom-list-panel"><div class="custom-list-head"><span>GAME</span><span>MAP / MODE</span><span>PLAYERS</span><span>STATUS</span></div><div id="cu-list" class="custom-game-list"></div><div class="mphint" id="cu-note"></div></main>
-        <aside class="custom-detail" id="cu-detail"><span class="modeeyebrow">SELECT A GAME</span><h2>NO GAME SELECTED</h2><p>Choose a game to inspect its map, rules, host, and party.</p></aside>
+        <main class="custom-list-panel">
+          <div class="custom-list-head"><span>MAP</span><span>MODE</span><span>PLAYERS</span><span></span></div>
+          <div class="play-scroll">
+            <div id="cu-list" class="custom-game-list"></div>
+            <section class="play-join" aria-label="Join a friend">
+              <h2>Join a friend</h2>
+              <div id="cu-live" class="custom-game-list"></div>
+            </section>
+          </div>
+          <div class="mphint" id="cu-note"></div>
+        </main>
+        <aside class="custom-detail" id="cu-detail">
+          <div id="cu-detail-copy"><span class="modeeyebrow">MAP</span><h2>Choose a map</h2><p>Pick a map and a mode, then play alone or with a friend.</p></div>
+          <div class="play-match" id="play-match">
+            <div class="steplabel">Difficulty</div>
+            <div class="diffseg" id="play-diff"></div>
+            <div class="steplabel">Hero</div>
+            <div class="herorow" id="play-heroes"></div>
+          </div>
+        </aside>
         <footer class="custom-actions">
+          <button class="menubtn primary" id="cu-join" type="button" disabled>Play</button>
+          <button class="menubtn" id="cu-create" type="button" disabled>Host</button>
+          <button class="menubtn" id="cu-join-live" type="button" disabled>Join</button>
+          <button class="menubtn" id="cu-invite" type="button">Invite</button>
+          <button class="menubtn" id="l-create-join" type="button">Join by code</button>
           <button class="diffbtn" id="cu-refresh" type="button">Refresh</button>
-          <button class="menubtn" id="cu-join" type="button" disabled>JOIN GAME</button>
-          <button class="menubtn primary" id="cu-create" type="button">CREATE GAME</button>
           <button class="menubtn" hidden id="l-create-pub" type="button">Public room</button>
           <button class="menubtn" hidden id="l-create-priv" type="button">Private room</button>
-          <button class="menubtn" id="l-create-join" type="button">Join by code</button>
           <a href="#" hidden id="l-manual">Manual invite codes</a>
         </footer>
-        <div id="cu-create-panel" class="charcreate custom-create-panel hidden">
-          <div class="cchead"><b>CREATE GAME</b><button class="tbtn" id="cu-cancel" type="button">Close</button></div>
-          <label class="field-label" for="cu-name">Game name</label><input id="cu-name" maxlength="32" placeholder="Friday night siege" autocomplete="off">
-          <label class="field-label">Map</label><select id="cu-map" class="cumap"></select>
-          <label class="field-label">Difficulty</label><div class="diffseg" id="cu-diff"></div>
-          <label class="field-label" for="cu-visibility">Visibility</label><select id="cu-visibility"><option value="public">Public — listed in browser</option><option value="private">Private — invite only</option></select><label class="field-label">Max players</label><div class="diffseg" id="cu-max"></div>
-          <button class="menubtn primary" id="cu-confirm" type="button">HOST GAME</button>
-        </div>
         <div id="screen-lobby" class="hidden"></div>
       </div>
 

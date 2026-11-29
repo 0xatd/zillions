@@ -223,8 +223,7 @@ try {
     await host.page.locator('#a-play').click();
     await host.page.locator('.custom-map-row').first().waitFor();
     await host.page.locator('.custom-map-row').first().click();
-    await host.page.locator('#cu-join').click();
-    await host.page.locator('#s-invite').click();
+    await host.page.locator('#cu-invite').click();
   } else {
     await host.page.locator('#a-invite').click();
   }

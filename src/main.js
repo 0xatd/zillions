@@ -2199,7 +2199,7 @@ class App {
       this._authenticatedEntryHandled = true;
       this.ui._accountAccepted = true;
       sessionStorage.removeItem('zillions-return-to-world');
-      if (!this.game && !this._preparingBattlefield) this._openCustomGames();
+      // The title stays up. Play is the way into a custom game.
       return;
     }
     if (status.signedIn && sessionStorage.getItem('zillions-return-to-world') === '1') {
@@ -5887,7 +5887,6 @@ class App {
     this._worldEncounter=null;
     this.ui._showScreen('custom');
     this._renderCustomBrowser();
-    if(this.ui._customView==='arcade')return;
     this._openLobby().then((lobby) => {
       if (lobby?.connected) lobby.refreshGames().catch(() => this._renderCustomBrowser());
       else this._renderCustomBrowser();
@@ -5900,13 +5899,7 @@ class App {
     this.ui._customBattle = true;
     this.ui.selectedMode = map.mode || 'campaign';
     this.ui.selectedLevel = Number(map.level) || 1;
-    this.ui.showSetup({ mode: this.ui.selectedMode, custom:true, level:Number(map.level)||1 });
-    this.ui.setRoomSettings({
-      level: this.ui.selectedLevel,
-      difficulty: 'normal',
-      isHost: true,
-      mode: this.ui.selectedMode,
-    });
+    this.startGame(this.ui.selectedDiff || 'normal', this.ui.selectedHero);
   }
 
   async createCustomGame({ name, mapId, mode, mapName, difficulty, maxPlayers, visibility = 'public' } = {}) {

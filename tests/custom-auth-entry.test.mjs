@@ -16,7 +16,8 @@ function fixture({character=null,replay=false,handled=false,username=false}={}) 
 }
 test('signed-in custom-only entry does not require creating or selecting a world character',async()=>{
  for(const character of [null,{id:'saved',proxyHero:'scott'}]) {
-  const f=fixture({character});await f.apply();assert.deepEqual(f.routes,['custom']);
+  const f=fixture({character});await f.apply();
+  assert.deepEqual(f.routes,[],'signed-in players stay on the title until they press Play');
   assert.equal(f.app._authenticatedEntryHandled,true);
   assert.equal(f.app.profile.mmoCharacters.length,character?1:0,'world roster is preserved');
  }

@@ -325,7 +325,7 @@ button:disabled {cursor:not-allowed;}
 @media(max-width:760px){
  #screen-custom {display:flex;flex-direction:column;padding:64px 12px 12px;gap:10px;}
  #screen-custom > * {flex-shrink:0;min-width:0;}
- #screen-custom .custom-head {grid-template-columns:auto 1fr;gap:12px;padding:12px;}
+ #screen-custom .custom-head {grid-template-columns:auto minmax(0,1fr) auto;gap:8px;padding:12px 118px 12px 12px;}
  #screen-custom .custom-head h1 {font-size:20px;}
  #screen-custom .custom-nav {display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px;}
  #screen-custom .custom-primary-tab {width:100%;min-width:0;padding:10px;}
@@ -336,7 +336,7 @@ button:disabled {cursor:not-allowed;}
  #screen-custom .custom-nav input,#screen-custom .custom-nav select {box-sizing:border-box;min-width:0;}
  #screen-custom .custom-list-panel {min-height:160px;display:block;}
  #screen-custom .custom-detail {max-height:none;}
- #screen-custom .custom-actions {position:static;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:10px;gap:6px;}
+ #screen-custom .custom-actions {position:static;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:10px;gap:6px;}
  #screen-custom .custom-actions button {min-width:0;font-size:11px;padding:10px 4px;}
  #screen-custom .custom-actions a {grid-column:1/-1;}
  #shell-tabs {gap:8px;left:12px;right:12px;}
@@ -1180,8 +1180,18 @@ button:disabled {cursor:not-allowed;}
  #screen-setup.custom-map-setup .herocard small{display:none;}
 }
 
-/* Paused world entry stays visible, but is never an active play path. */
-.menu-word.world-paused:disabled, #m-enter-world:disabled {color:#7d8289;opacity:.5;filter:grayscale(1);text-shadow:none;cursor:not-allowed;}
+/* Enter World stays on the title, smaller than Play, and clearly not available. */
+#screen-account .menu-word small { display: block; margin-top: 2px; font-size: 11px; letter-spacing: .18em; color: #9aa8b5; font-weight: 600; }
+#screen-account .menu-soon,
+#screen-account .menu-soon:disabled,
+#screen-account .menu-soon:hover {
+  margin-top: 22px; font-size: 15px; letter-spacing: .12em; color: #8d97a1;
+  opacity: 1; filter: none; text-shadow: none; box-shadow: none; cursor: not-allowed; padding-left: 0;
+}
+#screen-account .menu-soon small { color: #d7b478; }
+#m-enter-world:disabled { color: #7d8289; opacity: .55; filter: grayscale(1); text-shadow: none; cursor: not-allowed; }
+#ui:has(#screen-custom:not(.hidden)) #social-toggle { top: 18px; right: 16px; bottom: auto; }
+#screen-custom .custom-head { padding-right: 124px; }
 
 /* Unavailable browser actions must not look like active primary buttons. */
 .custom-actions button:disabled { opacity: .4; filter: grayscale(1); cursor: not-allowed; box-shadow: none; }
@@ -1191,29 +1201,146 @@ button:disabled {cursor:not-allowed;}
  #screen-custom {grid-template-rows:auto minmax(180px,1fr) auto auto;}
 }
 @media (min-width:761px) and (max-width:1100px) and (max-height:500px) {
- #screen-custom {display:grid;grid-template-columns:1fr;grid-template-rows:44px 68px minmax(0,1fr) 42px 54px;grid-template-areas:"head" "nav" "list" "detail" "actions";gap:4px;padding:4px 12px;}
- #screen-custom .custom-head {padding:4px 10px;grid-template-columns:80px 1fr;gap:10px;}
- #screen-custom .custom-head h1 {font-size:18px;}
- #screen-custom .custom-head > div > span,#screen-custom .custom-identity {display:none;}
- #screen-custom .custom-nav {display:grid;grid-template-columns:140px 100px 1fr;grid-template-rows:28px 28px;gap:4px;padding:4px 8px;}
- #screen-custom .custom-primary-tab {padding:4px 8px;font-size:11px;}
- #screen-custom .custom-filter-group {grid-column:3;grid-row:1;display:flex;gap:4px;margin:0;}
+ #screen-custom {display:flex;flex-direction:column;overflow:auto;height:100dvh;gap:6px;padding:8px 12px 12px;}
+ #screen-custom .custom-head {padding:4px 110px 4px 8px;grid-template-columns:auto 1fr auto;gap:8px;}
+ #screen-custom .custom-head h1 {font-size:18px;margin:0;}
+ #screen-custom .custom-head > div > span {display:none;}
+ #screen-custom .custom-nav {display:flex;flex-direction:row;flex-wrap:wrap;gap:6px;padding:4px 0;}
+ #screen-custom .custom-filter-group {display:flex;flex-wrap:wrap;gap:4px;margin:0;}
  #screen-custom .custom-filter-group > span {display:none;}
- #screen-custom .custom-filter {padding:4px 8px;font-size:10px;}
- #screen-custom .custom-nav label {margin:0;min-width:0;display:flex;align-items:center;gap:8px;grid-row:2;grid-column:1/-1;}
- #screen-custom .custom-nav label:has(#cu-status) {grid-column:1/3;}
- #screen-custom .custom-nav:has(#cu-status-label:not(.hidden)) label:has(#cu-search) {grid-column:3;}
- #screen-custom .custom-nav input,#screen-custom .custom-nav select {box-sizing:border-box;padding:4px 8px;min-width:0;}
- #screen-custom .custom-list-panel {min-height:0;padding:4px 8px;}
+ #screen-custom .custom-nav label {margin:0;min-width:140px;flex:1;}
+ #screen-custom .custom-list-panel {min-height:160px;padding:0;}
  #screen-custom .custom-list-head {display:none;}
- #screen-custom .custom-map-row,#screen-custom .custom-live-row {min-height:46px;padding:4px 8px;}
- #screen-custom .custom-list-panel #cu-note {font-size:10px;}
- #screen-custom .custom-detail {display:flex;align-items:center;gap:12px;overflow:auto;max-height:none;padding:4px 10px;}
- #screen-custom .custom-detail h2 {font-size:16px;margin:0;white-space:nowrap;}
- #screen-custom .custom-detail p {font-size:12px;margin:0;line-height:1.2;}
- #screen-custom .custom-map-preview,#screen-custom .custom-detail dl,#screen-custom .custom-detail .modeeyebrow {display:none;}
- #screen-custom .custom-actions {position:static;padding:5px 10px;gap:8px;}
- #screen-custom .custom-actions button {min-height:40px;padding:6px 14px;}
+ #screen-custom .custom-map-row,#screen-custom .custom-live-row {min-height:44px;}
+ #screen-custom .custom-detail {padding:8px;}
+ #screen-custom .custom-map-preview {display:none;}
+ #play-heroes .herocard small,#play-heroes .habils {display:none;}
+ #screen-custom .custom-actions {position:sticky;bottom:0;padding:6px 0;gap:6px;}
+ #screen-custom .custom-actions button {min-height:40px;min-width:0;flex:1;}
 }
 /* The global Friends shortcut must not cover the host-dialog Close control. */
 body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
+
+/* Centered match HUD. The minimap stays in a corner. Hero, abilities,
+   build mode and crew sit in one compact bar under the middle of the fight.
+   The resource bar stays a centered pill. */
+@media (min-width: 761px) {
+  #command-deck.armored-console {
+    left: 0;
+    right: 0;
+    bottom: 8px;
+    transform: none;
+    margin: 0 auto;
+    width: min(1080px, calc(100vw - 380px));
+    height: 164px;
+    --deck-height: 164px;
+    grid-template-columns: minmax(0, 1.5fr) minmax(220px, 268px);
+    padding: 8px 12px 6px;
+    border-radius: 6px 6px 0 0;
+  }
+  #command-deck.armored-console::before,
+  #command-deck.armored-console::after { display: none; }
+  #command-deck.armored-console #minimap-wrap {
+    position: fixed;
+    left: 12px;
+    bottom: 12px;
+    top: auto;
+    right: auto;
+    width: 156px;
+    height: 156px;
+    z-index: 22;
+  }
+  #command-deck.armored-console:has(#stancebar.hidden) {
+    width: min(820px, calc(100vw - 380px));
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #ui:has(#actionbar:not(.hidden)) #topbar {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100vw - 16px);
+    justify-content: center;
+    border-radius: 0 0 12px 12px;
+    flex-wrap: wrap;
+  }
+  #ui:has(#actionbar:not(.hidden)) #social-toggle {
+    top: 48px;
+    bottom: auto;
+    right: 14px;
+    left: auto;
+  }
+}
+@media (min-width: 761px) and (max-width: 1099px) {
+  #command-deck.armored-console {
+    width: min(760px, calc(100vw - 280px));
+    grid-template-columns: minmax(0, 1.3fr) 210px;
+  }
+  #command-deck.armored-console #minimap-wrap { width: 118px; height: 118px; }
+}
+@media (min-width: 1800px) {
+  #command-deck.armored-console { width: min(1120px, calc(100vw - 420px)); }
+}
+@media (max-width: 760px) {
+  #command-deck.armored-console {
+    left: 6px;
+    right: 6px;
+    bottom: 6px;
+    transform: none;
+    margin: 0;
+    width: auto;
+    height: auto;
+    --deck-height: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    padding: 8px 8px 6px;
+    gap: 6px;
+  }
+  #command-deck.armored-console::before,
+  #command-deck.armored-console::after { display: none; }
+  #command-deck.armored-console #minimap-wrap {
+    position: fixed;
+    left: auto;
+    right: 8px;
+    top: 58px;
+    bottom: auto;
+    width: 84px;
+    height: 84px;
+    z-index: 22;
+  }
+  #command-deck.armored-console #actionbar { grid-column: 1; grid-row: 1; }
+  #command-deck.armored-console #command-orders { grid-column: 1; grid-row: 2; }
+  #command-deck.armored-console:has(#stancebar.hidden) {
+    width: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    height: auto;
+  }
+  #ui:has(#actionbar:not(.hidden)) #topbar {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100vw - 12px);
+    justify-content: center;
+    border-radius: 0 0 10px 10px;
+    flex-wrap: wrap;
+    min-height: 0;
+    padding: 4px 8px;
+  }
+  #ui:has(#actionbar:not(.hidden)) #social-toggle {
+    top: 150px;
+    bottom: auto;
+    right: 8px;
+    left: auto;
+  }
+}
+@media (max-height: 500px) and (min-width: 761px) {
+  #command-deck.armored-console {
+    height: 112px;
+    --deck-height: 112px;
+    width: min(980px, calc(100vw - 280px));
+    padding: 4px 8px;
+  }
+  #command-deck.armored-console #minimap-wrap { width: 96px; height: 96px; left: 8px; bottom: 8px; }
+}

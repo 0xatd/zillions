@@ -164,10 +164,11 @@ is a menu of planets/sites. Preserve this existing encounter loop:
 The loop is continuous. Do not add a day, night, dawn, or bell phase.
 
 The menu is one Bannerlord-style shell over the live planet. Boot opens the
-title word list (Play, Squad, Armory, Settings, Account; Credits in the
-footer). Sign-in lives on Account. Character Select sets the active character.
-Enter World opens the campaign. Other battles is a secondary mode registry
-with Campaign, Co-op, Versus, and Custom.
+title word list. Play is the primary action and opens one Custom Games screen
+(map, mode, Play, Host, or Join, plus Settings). Enter World is on the title,
+disabled, and labelled Coming soon. Armory, Settings, and Account follow.
+Credits is in the footer. Sign-in lives on Account. The older mode hub remains
+in the page for existing routes, but it is not the way in.
 Campaign opens the star-system overworld; assaulting a site starts the siege.
 Co-op holds Survival, The Labyrinth, Daily Siege, and Arcade. Versus is visible
 and marked Coming soon until player-versus-player exists. Custom is the one
