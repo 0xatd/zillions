@@ -404,6 +404,19 @@ try {
     throw new Error(`sims did not tick together ${JSON.stringify(last)} host=${JSON.stringify(await dump(host.page, host.notes))} guest=${JSON.stringify(await dump(guest.page, guest.notes))}`);
   }
   console.log('co-op: both simulations running');
+  if(process.argv.includes('--fog-probe')){
+    await host.page.evaluate(()=>{if(__app.game.phase==='found')__app.issue({t:'found',s:0,p:0});});
+    const results=await Promise.all([host.page,guest.page].map(async page=>{
+      await page.waitForFunction(()=>__app.game?.buildings.some(b=>b.kind==='hq') && __app.game.heroes.length===2,null,{timeout:60000});
+      return page.evaluate(async()=>{
+        const {fogBuildingSources,visibleInFog}=await import('/src/fog-of-war.js'),g=__app.game;
+        const keep=g.buildings.find(b=>b.kind==='hq'),s=fogBuildingSources(g);
+        return {s,keep:visibleInFog(s,keep.cx,keep.cz),corner:visibleInFog(s,0,0)};
+      });
+    }));
+    if(!results[0].keep||results[0].corner||JSON.stringify(results[0])!==JSON.stringify(results[1]))throw Error('Co-op local structure sight mismatch '+JSON.stringify(results));
+    console.log('co-op fog: host and guest independently see the same owned keep, not the distant corner.');
+  }
   if(constructionProbe){
     // Production controls, real host and guest peers, local relay.
     await host.page.evaluate(()=>{if(__app.game.phase==='found')__app.issue({t:'found',s:0,p:0});});
