@@ -1242,7 +1242,7 @@ export class UI {
   _renderChapter() {
     const q = s => this.root.querySelector(s), p = this._profile || {};
     const identity = chapterIdentity(p.chapter), count = conquestCount(p);
-    q('#chapter-title').textContent = identity.name ? `${CHAPTER_EMBLEMS[identity.emblem]} ${identity.name}` : 'Your leaders';
+    q('#chapter-title').textContent = 'Your leaders';
     q('#screen-main').style.setProperty('--chapter-color', CHAPTER_COLORS[identity.color]);
     q('#chapter-territory').textContent = `${Math.min(count,5)}/5 Earth cities held${count>5 ? ` · ${count-5} frontier victories` : ''}`;
     q('#chapter-earth-status').textContent = count>=5 ? 'SECURED · FRONTIER OPEN' : 'LIBERATION CAMPAIGN';
@@ -1337,7 +1337,7 @@ export class UI {
     this.root.querySelector('#roster-preview-canvas').classList.remove('hidden');
     this.root.querySelector('#character-avatar').style.setProperty('--hero-color', appearance.color);
     this.cb.onCharacterPreview?.({ raceKey: character.raceKey, appearance: character.appearance,
-      customization: character.customization, equipment: character.equipment,
+      customization: character.customization, equipment: legalEquipment(character),
       chapterLeader: character.chapterLeader, proxyHero: character.proxyHero || klass.proxy, classKey: character.classKey, canvasId: 'roster-preview-canvas' });
     this.root.querySelector('#character-name').textContent = character.name;
     const corner = this.root.querySelector('#active-character');
@@ -1552,7 +1552,7 @@ export class UI {
       <section class="character-summary"><span class="modeeyebrow">CLASS ROLE</span><h2>${character.chapterLeader ? HEROES[character.proxyHero].tagline : klass.role}</h2><p>Equipment and skills stay with this leader between expeditions. Captured territory and Alloy belong to the chapter.</p><div class="character-attributes">${Object.values(ATTRIBUTES).map((attr) => `<div><span>${attr.icon} ${attr.name}</span><b>${Math.round(attrs[attr.key] || 0)}</b></div>`).join('')}</div></section>
       <section class="character-career"><span class="modeeyebrow">CAREER</span><div><span>Victories</span><b>${stats.victories || 0}</b></div><div><span>Sieges</span><b>${stats.instances || 0}</b></div><div><span>Kills</span><b>${stats.kills || 0}</b></div></section>`;
     this.cb.onCharacterPreview?.({ raceKey: character.raceKey, appearance: character.appearance,
-      customization: character.customization, equipment: character.equipment,
+      customization: character.customization, equipment: legalEquipment(character),
       chapterLeader: character.chapterLeader, proxyHero: character.proxyHero, classKey: character.classKey, canvasId: 'paperdoll-preview-canvas' });
   }
 
@@ -2533,7 +2533,7 @@ export class UI {
     if (previewCharacter) {
       this.cb.onCharacterPreview?.({
         raceKey: previewCharacter.raceKey, appearance: previewCharacter.appearance,
-        customization: previewCharacter.customization, equipment: previewCharacter.equipment,
+        customization: previewCharacter.customization, equipment: legalEquipment(previewCharacter),
         chapterLeader: previewCharacter.chapterLeader, proxyHero: previewCharacter.proxyHero,
         classKey: previewCharacter.classKey, canvasId: 'setup-preview-canvas',
       });

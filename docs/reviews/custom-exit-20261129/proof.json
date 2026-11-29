@@ -1,0 +1,449 @@
+{
+  "errors": [],
+  "views": [
+    {
+      "name": {
+        "x": 242.84375,
+        "y": 599.203125,
+        "w": 452,
+        "h": 41.796875,
+        "visible": true,
+        "text": "a beast"
+      },
+      "kind": "custom",
+      "proxy": "alexander",
+      "appearance": {
+        "race": "human",
+        "appearance": "iron",
+        "role": "skirmisher",
+        "identity": {
+          "face": {
+            "family": "sentinel",
+            "recipe": {
+              "primitive": "face",
+              "variant": "sentinel",
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "material": "primary"
+            }
+          },
+          "body": {
+            "family": "light",
+            "recipe": {
+              "primitive": "torso",
+              "variant": "field-light",
+              "scale": [
+                0.9,
+                1,
+                0.88
+              ],
+              "material": "primary"
+            }
+          },
+          "head": {
+            "family": "cropped",
+            "recipe": {
+              "primitive": "hair",
+              "variant": "cropped",
+              "scale": [
+                1,
+                0.65,
+                1
+              ],
+              "material": "hair"
+            }
+          },
+          "legs": {
+            "family": "field",
+            "recipe": {
+              "primitive": "legs",
+              "variant": "field",
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "material": "primary"
+            }
+          }
+        },
+        "gear": {
+          "head": "",
+          "chest": "",
+          "hands": "",
+          "legs": "",
+          "boots": ""
+        },
+        "gearInfo": {
+          "head": {
+            "family": "",
+            "rarity": 1
+          },
+          "chest": {
+            "family": "",
+            "rarity": 1
+          },
+          "hands": {
+            "family": "",
+            "rarity": 1
+          },
+          "legs": {
+            "family": "",
+            "rarity": 1
+          },
+          "boots": {
+            "family": "",
+            "rarity": 1
+          }
+        }
+      },
+      "expected": {
+        "race": "human",
+        "appearance": "iron",
+        "role": "skirmisher",
+        "identity": {
+          "face": {
+            "family": "sentinel",
+            "recipe": {
+              "primitive": "face",
+              "variant": "sentinel",
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "material": "primary"
+            }
+          },
+          "body": {
+            "family": "light",
+            "recipe": {
+              "primitive": "torso",
+              "variant": "field-light",
+              "scale": [
+                0.9,
+                1,
+                0.88
+              ],
+              "material": "primary"
+            }
+          },
+          "head": {
+            "family": "cropped",
+            "recipe": {
+              "primitive": "hair",
+              "variant": "cropped",
+              "scale": [
+                1,
+                0.65,
+                1
+              ],
+              "material": "hair"
+            }
+          },
+          "legs": {
+            "family": "field",
+            "recipe": {
+              "primitive": "legs",
+              "variant": "field",
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "material": "primary"
+            }
+          }
+        },
+        "gear": {
+          "head": "",
+          "chest": "",
+          "hands": "",
+          "legs": "",
+          "boots": ""
+        },
+        "gearInfo": {
+          "head": {
+            "family": "",
+            "rarity": 1
+          },
+          "chest": {
+            "family": "",
+            "rarity": 1
+          },
+          "hands": {
+            "family": "",
+            "rarity": 1
+          },
+          "legs": {
+            "family": "",
+            "rarity": 1
+          },
+          "boots": {
+            "family": "",
+            "rarity": 1
+          }
+        }
+      },
+      "back": {
+        "x": 1180,
+        "y": 12,
+        "w": 64,
+        "h": 42,
+        "visible": true,
+        "text": "Back"
+      },
+      "friends": {
+        "x": 1256.421875,
+        "y": 12,
+        "w": 97.578125,
+        "h": 42,
+        "visible": true,
+        "text": "Friends 0"
+      },
+      "level": {
+        "x": 242.84375,
+        "y": 645,
+        "w": 452,
+        "h": 18,
+        "visible": true,
+        "text": "Level 1 \u00b7 Recon \u00b7 0/193 XP"
+      },
+      "title": {
+        "x": 68.296875,
+        "y": 70.78125,
+        "w": 233.6875,
+        "h": 36.4375,
+        "visible": true,
+        "text": "Your leaders"
+      },
+      "viewport": "laptop"
+    },
+    {
+      "name": {
+        "x": 22,
+        "y": 228.3125,
+        "w": 346,
+        "h": 24.1875,
+        "visible": true,
+        "text": "a beast"
+      },
+      "kind": "custom",
+      "proxy": "alexander",
+      "appearance": {
+        "race": "human",
+        "appearance": "iron",
+        "role": "skirmisher",
+        "identity": {
+          "face": {
+            "family": "sentinel",
+            "recipe": {
+              "primitive": "face",
+              "variant": "sentinel",
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "material": "primary"
+            }
+          },
+          "body": {
+            "family": "light",
+            "recipe": {
+              "primitive": "torso",
+              "variant": "field-light",
+              "scale": [
+                0.9,
+                1,
+                0.88
+              ],
+              "material": "primary"
+            }
+          },
+          "head": {
+            "family": "cropped",
+            "recipe": {
+              "primitive": "hair",
+              "variant": "cropped",
+              "scale": [
+                1,
+                0.65,
+                1
+              ],
+              "material": "hair"
+            }
+          },
+          "legs": {
+            "family": "field",
+            "recipe": {
+              "primitive": "legs",
+              "variant": "field",
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "material": "primary"
+            }
+          }
+        },
+        "gear": {
+          "head": "",
+          "chest": "",
+          "hands": "",
+          "legs": "",
+          "boots": ""
+        },
+        "gearInfo": {
+          "head": {
+            "family": "",
+            "rarity": 1
+          },
+          "chest": {
+            "family": "",
+            "rarity": 1
+          },
+          "hands": {
+            "family": "",
+            "rarity": 1
+          },
+          "legs": {
+            "family": "",
+            "rarity": 1
+          },
+          "boots": {
+            "family": "",
+            "rarity": 1
+          }
+        }
+      },
+      "expected": {
+        "race": "human",
+        "appearance": "iron",
+        "role": "skirmisher",
+        "identity": {
+          "face": {
+            "family": "sentinel",
+            "recipe": {
+              "primitive": "face",
+              "variant": "sentinel",
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "material": "primary"
+            }
+          },
+          "body": {
+            "family": "light",
+            "recipe": {
+              "primitive": "torso",
+              "variant": "field-light",
+              "scale": [
+                0.9,
+                1,
+                0.88
+              ],
+              "material": "primary"
+            }
+          },
+          "head": {
+            "family": "cropped",
+            "recipe": {
+              "primitive": "hair",
+              "variant": "cropped",
+              "scale": [
+                1,
+                0.65,
+                1
+              ],
+              "material": "hair"
+            }
+          },
+          "legs": {
+            "family": "field",
+            "recipe": {
+              "primitive": "legs",
+              "variant": "field",
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "material": "primary"
+            }
+          }
+        },
+        "gear": {
+          "head": "",
+          "chest": "",
+          "hands": "",
+          "legs": "",
+          "boots": ""
+        },
+        "gearInfo": {
+          "head": {
+            "family": "",
+            "rarity": 1
+          },
+          "chest": {
+            "family": "",
+            "rarity": 1
+          },
+          "hands": {
+            "family": "",
+            "rarity": 1
+          },
+          "legs": {
+            "family": "",
+            "rarity": 1
+          },
+          "boots": {
+            "family": "",
+            "rarity": 1
+          }
+        }
+      },
+      "back": {
+        "x": 218,
+        "y": 12,
+        "w": 64,
+        "h": 42,
+        "visible": true,
+        "text": "Back"
+      },
+      "friends": {
+        "x": 288.421875,
+        "y": 12,
+        "w": 89.578125,
+        "h": 42,
+        "visible": true,
+        "text": "Friends 0"
+      },
+      "level": {
+        "x": 22,
+        "y": 256.5,
+        "w": 346,
+        "h": 19.5,
+        "visible": true,
+        "text": "Level 1 \u00b7 Recon \u00b7 0/193 XP"
+      },
+      "title": {
+        "x": 12,
+        "y": 64,
+        "w": 170.796875,
+        "h": 28.390625,
+        "visible": true,
+        "text": "Your leaders"
+      },
+      "viewport": "phone"
+    }
+  ],
+  "soloQuit": "custom:survival-1",
+  "resultsBack": "custom:survival-1"
+}

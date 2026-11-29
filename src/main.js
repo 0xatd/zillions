@@ -8,7 +8,7 @@ import {visibleInFog} from './fog-of-war.js';
 import {eventHearingGain, hearingGain} from './audio-distance.js';
 import { spellTarget, spellManaCost } from './hero-spells.js';
 import { heroAbility, abilityCooldown } from './hero-abilities.js';
-import { chapterIdentity, chapterFounder, CHAPTER_LEADERS, leaderAvailable, leaderRecord, recruitmentAllowed } from './chapter.js';
+import { chapterLeaderStyle, chapterIdentity, chapterFounder, CHAPTER_LEADERS, leaderAvailable, leaderRecord, recruitmentAllowed } from './chapter.js';
 import { COACH_STEPS, QUICK_DEFAULTS, coachAdvance, coachApply, coachComplete, coachStep, freshCoach, leaderHeroKey, localRetryHeroes, normalizeQuickSetup, pauseIntent, randomizeQuickSetup, fittedLabel } from './first-run.js';
 import { guestCommand } from './multiplayer-command.js';
 import { gateSupports } from './rampart-art-plan.js';
@@ -974,7 +974,7 @@ class App {
     const style=p.style, key=style.proxyHero || 'scott';
     const characterStyle = style.matchPick
       ? null
-      : style.chapterLeader ? null : style;
+      : chapterLeaderStyle(style) ? null : style;
     if (characterStyle && !marineKitReady() && !this._previewKitRequest) {
       this._previewKitRequest = loadMarineKit().then(ok=>{if(ok) this._appearanceRevision=(this._appearanceRevision||0)+1;}).catch(()=>{});
     }
@@ -2156,7 +2156,15 @@ class App {
         error: err.message || 'Cloud sign-in failed.',
       };
       this.ui.setAccount(this.authStatus);
+      if(this._returnCustom)this._resumeCustomBrowser();
     }
+  }
+
+  _resumeCustomBrowser() {
+    this._returnCustom=false;
+    try { sessionStorage.removeItem('zillions-return-custom'); } catch {}
+    this._authenticatedEntryHandled=true;
+    this._openCustomGames();
   }
 
   async _applyAuth(status) {
@@ -2214,8 +2222,7 @@ class App {
     // A shared replay owns the screen. Account hydration above still ran.
     if (this._replayBoot) return;
     if (this._returnCustom && status.ready && !status.needsUsername) {
-      this._returnCustom = false; sessionStorage.removeItem('zillions-return-custom');
-      this._authenticatedEntryHandled = true; this._openCustomGames(); return;
+      this._resumeCustomBrowser(); return;
     }
     const retry = this._consumeBootRetry(status);
     if (retry) {
@@ -2272,10 +2279,10 @@ class App {
   _restartOrReturn() {
     const game = this.game;
     if (this.netMode || this.onlineMode || this.lobby?.game) {
-      if (this._customBattle) { try { sessionStorage.setItem('zillions-return-custom','1'); } catch {} }
       if (!this._customBattle && game?.over && game.mode === 'campaign' && selectedMmoCharacter(this.profile)) {
         try { sessionStorage.setItem('zillions-return-to-world', '1'); } catch { /* blocked storage */ }
       }
+      if (this._customBattle) return this._leaveOnlineMatch();
       location.reload();
       return;
     }
@@ -2295,7 +2302,7 @@ class App {
     }
     const custom = this._customBattle;
     const campaign = !custom && !!(game?.over && game.mode === 'campaign' && selectedMmoCharacter(this.profile));
-    this._leaveSoloMatch();
+    this._leaveSoloMatch(custom ? 'custom' : 'characters');
     if (custom) { this._customBattle = false; this._openCustomGames(); }
     else if (campaign) this.ui.showOverworld();
     else {
@@ -2357,16 +2364,15 @@ class App {
   // A live room still reloads: WebRTC seats, the lockstep inbox, and the
   // host's ready barrier are not safe to reconstruct mid-page.
   _quitToMenu() {
-    if (this.netMode || this.onlineMode || this.lobby?.game) {
-      location.reload();
-      return;
-    }
-    this._leaveSoloMatch();
+    if (this.netMode || this.onlineMode || this.lobby?.game) return this._leaveOnlineMatch();
+    const custom = this._customBattle;
+    this._leaveSoloMatch(custom ? 'custom' : 'characters');
+    if (custom) { this._customBattle=false; return this._openCustomGames(); }
     this.ui._playTab = 'campaign';
     this.ui._showScreen('main');
   }
 
-  _leaveSoloMatch() {
+  _leaveSoloMatch(destination = 'characters') {
     this._loadingZoom = false;
     this.paused = false;
     this.missionIntro = null;
@@ -2404,7 +2410,7 @@ class App {
     this.pointerLock?.release();
     this.mpRole = null;
     this.ui.hideMatchChrome();
-    this.ui.nav.leaveMatch('characters');
+    this.ui.nav.leaveMatch(destination);
     this.showLoginBackdrop();
   }
 
@@ -3624,6 +3630,7 @@ class App {
   }
 
   _onHostMsg(idx, m) {
+    if (m.t==='customHostEndedAck') { this._shareEnding?.ack(idx); return; }
     if (m.t === 'hero') {
       this.guestNames[idx] = m.name || this.guestNames[idx] || `Player ${idx + 2}`;
       if (this.netMode) return; // reconnecting player mid-game — roster is locked
@@ -5169,6 +5176,14 @@ class App {
   }
 
   async _onGuestMsg(m) {
+    // Only the established host peer can end this invitation. A temporary
+    // disconnect or public browser announcement must never eject a guest.
+    if(m.t==='customHostEnded') {
+      if(this.mpRole==='guest' && this.netMode && this._customBattle && this._shareCode && this._shareCode===m.code){
+        this.net?.send({t:'customHostEndedAck'});this._reloadAfterMatch();
+      }
+      return;
+    }
     if (m.t === 'countdown') {
       this.audio.init();
       this.audio.countdown(m.count);
@@ -5777,7 +5792,7 @@ class App {
     // Match state (lockstep, scene, ticket, input) must not survive room closure.
     // Use the same clean menu boot as the host's explicit end-match action.
     // The account and persistent friend party are restored on startup.
-    if (this.netMode) return location.reload();
+    if (this.netMode) return this._reloadAfterMatch();
     this.ui.showLobby();
     const message = reason === 'removed' ? 'You were removed from the lobby.'
       : reason === 'match_ended' ? 'The host ended the match.'
@@ -5806,15 +5821,44 @@ class App {
     }
   }
 
+  _reloadAfterMatch() {
+    if (this._customBattle) {
+      // Reload disposes the lockstep runtime; never consume the invite again
+      // on that boot. Keep unrelated URL options and the saved world identity.
+      try { sessionStorage.setItem('zillions-return-custom','1'); } catch {}
+      if (this._shareCode || new URLSearchParams(location.search).has('coop')) {
+        try { sessionStorage.removeItem('zillions.share.host'); } catch {}
+        const url=new URL(location.href);url.searchParams.delete('coop');url.searchParams.delete('custom');
+        history.replaceState(null,'',url);
+      }
+    }
+    location.reload();
+  }
+
   async _leaveOnlineMatch() {
-    if (!this.lobby?.game || !this.netMode) return location.reload();
+    if (!this.lobby?.game || !this.netMode) {
+      if (this._customBattle && this._shareCode && this.mpRole==='host' && this._shareLobby) {
+        if(this._shareEnding)return;
+        this._shareLobby=closeLobby(this._shareLobby,Date.now());this._sharePublishLobby();
+        const pending=new Set(this.peers.flatMap((peer,i)=>peer?.open?[i]:[]));
+        if(pending.size) await new Promise(resolve=>{
+          const timer=setTimeout(resolve,1200);
+          this._shareEnding={ack:i=>{pending.delete(i);if(!pending.size){clearTimeout(timer);resolve();}}};
+          this._broadcast({t:'customHostEnded',code:this._shareCode});
+        });
+        this._shareEnding=null;
+        if(this._tab?.ownsLease() && this._tab.lease()?.kind==='share'){this._tab.release();this._tab.touch();}
+      }
+      return this._reloadAfterMatch();
+    }
     try {
       if (this.mpRole === 'host') {
         try { await this.lobby.signal({ t: 'roomClosed', to: 'all', reason: 'match_ended' }); } catch { /* status update remains authoritative */ }
       }
       await this.lobby.endGame();
     } finally {
-      location.reload();
+      this._releaseRoomLease();
+      this._reloadAfterMatch();
     }
   }
 
