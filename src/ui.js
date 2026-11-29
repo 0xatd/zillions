@@ -117,7 +117,9 @@ export class UI {
       if (event.button !== 0) return;
       event.preventDefault();
       minimapPointer = event.pointerId;
-      minimap.setPointerCapture(event.pointerId);
+      // Synthetic pointers (tests, automation) have no active pointer to capture; a failed
+      // capture must never abort the camera jump.
+      try { minimap.setPointerCapture(event.pointerId); } catch { /* capture is optional */ }
       lookOnMinimap(event);
     });
     minimap.addEventListener('pointermove', event => { if (event.pointerId === minimapPointer) lookOnMinimap(event); });
@@ -1995,7 +1997,7 @@ export class UI {
     canvas.onpointerdown = (event) => {
       dragging = true; moved = false;
       lastX = event.clientX; lastY = event.clientY;
-      canvas.setPointerCapture(event.pointerId);
+      try { canvas.setPointerCapture(event.pointerId); } catch { /* capture is optional */ }
     };
     canvas.onpointermove = (event) => {
       if (dragging) {
