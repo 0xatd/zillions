@@ -29,7 +29,7 @@ try{
    const f=g.nodes.find(n=>n.name==='Rust Hollow' && Math.hypot(n.x-keep.cx,n.z-keep.cz)>35)||
      g.nodes.reduce((a,n)=>Math.hypot(n.x-keep.cx,n.z-keep.cz)>Math.hypot(a.x-keep.cx,a.z-keep.cz)?n:a,g.nodes[0]);
    for(const u of g.units){u.x=f.x;u.z=f.z;}
-   a._recenter=false;a.focus.set(keep.cx,0,keep.cz);a.camDist=34;a._camDistTarget=34;
+   a._cameraPinned=false;a._recenter=false;a.focus.set(keep.cx,0,keep.cz);a.camDist=34;a._camDistTarget=34;
    window.sample={site:f.name,x:keep.cx,z:keep.cz};a._syncBuildings();a._updateFogOfWar();
   });
   await p.waitForTimeout(900);await p.screenshot({path:out+'/'+label+'.png'});
@@ -38,6 +38,7 @@ try{
    const a=__app,g=a.game,s=fogVisionSources(g),h=g.buildings.find(b=>b.kind==='hq');
    a.ui.drawMinimap(g,a.focus,20);
    const ctx=document.querySelector('#minimap-top').getContext('2d');
+   if(Math.hypot(a.focus.x-h.cx,a.focus.z-h.cz)>1)throw Error('camera left keep');
    return {...sample,keep:visibleInFog(s,h.cx,h.cz),allBuildings:g.buildings.every(b=>visibleInFog(s,b.cx,b.cz)),
     remote:visibleInFog(s,0,0),mobile:(await import('/src/fog-of-war.js')).fogMobileSources?.(g).length??s.length,sources:s.length,uniform:a.fogOfWar.material.uniforms.uVisionCount.value,
     marker:[...ctx.getImageData(h.x,h.z,1,1).data],snapshot:g.snapshot(),visibility:s};

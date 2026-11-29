@@ -29,7 +29,6 @@ const army = { units: Array.from({ length: MAX_VISION_SOURCES + 20 }, (_, i) => 
 assert.equal(fogVisionSources(army).length, MAX_VISION_SOURCES, 'fog source count must remain GPU-bounded');
 assert.deepEqual(fogVisionSources(null), [], 'fog must tolerate menu/no-game state');
 assert.ok(HERO_VISION_RADIUS > TROOP_VISION_RADIUS, 'heroes must scout farther than regular troops');
-console.log('Fog-of-war checks passed.');
 
 const colony={units:[{hero:true,x:80,z:80},...army.units],buildings:[
   {kind:'hq',cx:15,cz:15,size:4,alive:true,hp:500},
@@ -47,3 +46,4 @@ colony.units=[];colony.buildings[1].alive=false;colony.buildings[1].hp=0;colony.
 assert.ok(!fogVisionSources(colony).some(s=>s.x===30 && s.z===15));
 assert.ok(!visibleInFog(fogVisionSources(colony),30,4),'destroyed tower must stop revealing its frontier');
 assert.deepEqual(fogVisionSources(structuredClone(colony)),fogVisionSources(colony),'an independent restored peer sees the same colony');
+console.log('Fog-of-war checks passed.');
