@@ -7510,6 +7510,8 @@ class App {
       ud.labelKey = key;
       const [lx, lz] = ud.labelPos;
       rec.group.remove(ud.label);
+      ud.label.material.map.dispose();
+        ud.label.material.dispose();
       ud.label = this._makeLabelSprite(work.mode === 'upgrade' ? '⬆️' : '🏗️', `${verb} ${sub}`);
       ud.label.position.set(lx, 2.5, lz);
       rec.group.add(ud.label);
@@ -7621,6 +7623,8 @@ class App {
         ud.labelKey = wantKey;
         const [lx, lz] = ud.labelPos;
         rec.group.remove(ud.label);
+        ud.label.material.map.dispose();
+        ud.label.material.dispose();
         ud.label = this._makeLabelSprite(actionIcon, wantSub);
         ud.label.position.set(lx, built ? 3.1 : 2.1, lz);
         rec.group.add(ud.label);
