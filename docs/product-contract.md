@@ -6,9 +6,9 @@ Alex approved the six build/defend/conquer rules for this style only and chose *
 
 ## Play menu — Alex, 2026-11-29
 
-The title's primary action is **Play**. It opens one Custom Games screen. On that screen the player picks a map and a mode, sets difficulty and a hero, then chooses Play, Host, or Join. Open games and join-by-code sit on the same screen. Settings is on that screen and on the title. Back returns to the previous screen.
+**Play** opens **Custom Games**. Warcraft III Custom Games, StarCraft II Arcade, and Dota 2 custom games are the reference: browse maps and real public lobbies as peer views. Map selection shows its description and the selected hero and difficulty. The first visit selects Greenfall Marches; later visits default to the last Custom Games map actually started on this device. Host a public or private lobby or use **Play solo** to start directly. An offline lobby service does not block solo play.
 
-Enter World stays on the title, smaller than Play, disabled, and labelled Coming soon. It is not a second way into a match. Browse Games, Maps, and the old mode hub are not separate menus. Hosting or joining still opens the room so friends can ready.
+Public lobby rows show the map, host, occupied and total seats, and room status. Joining or hosting opens the existing staging room with real slots, readiness and host Start. Never simulate players or rooms. Keep joining by code, Settings and Back accessible. Enter World remains disabled.
 
 World code, the roster, hero abilities, and saves stay as they are. This does not build the shared overworld.
 
@@ -608,3 +608,8 @@ map generation, and combat authority are unchanged.
 ## Timed hero attack contract (2026-11-26)
 
 Hero attacks have a cancellable wind-up, release and movement-cancellable recovery. Movement never resets the attack cooldown. Ranged damage lands at projectile impact; released shots survive movement and shooter death. Attack orders retain the chosen enemy, attack-move resumes its ground goal after contact, Stop suppresses auto-attacks, and Hold attacks without pursuit. Wind-up, flight payload, cooldown and order state survive restore and enter the lockstep hash. Protocol and shared replay simulation version 23 reject mixed runtimes. No denies, last-hit economy or Dota items are introduced.
+
+### Custom roster and appearance
+Custom Games offers every implemented hero in `HEROES` to offline players, signed-in hosts, and joiners, independently of chapter recruitment. Asset-only models are not heroes. Choosing a custom hero must not create or permanently unlock a character, overwrite an invite seat with the campaign founder, or open up campaign rewards. Host refresh and guest readiness preserve the chosen kits. Named previews and battlefield meshes resolve the same model and fallback; persistent customized characters retain their appearance and gear.
+
+The browser has one Back control. Host game belongs to map selection; Join belongs to a selected open lobby. Play solo is secondary. The header shows only fresh signed-in account presence beside Friends; it excludes guests and does not estimate a total from room seats.

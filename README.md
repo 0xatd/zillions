@@ -117,8 +117,8 @@ their soft vision circles is almost black, including the minimap.
   who is not on that Vercel team sees a sign-in page instead of the game.
   Test the invite on production, or with both browsers already allowed
   through that wall. The game does not add a bypass token to the link.
-- **Custom Games** separates Live Games (real rooms) from Arcade (prebuilt
-  campaign, Survival, and Labyrinth maps that can be played or hosted).
+- **Custom Games** opens from Play. Browse Maps to host a lobby or start solo, or
+  browse Public lobbies to join. Multiplayer retains its seat and Ready checks.
 
 ## Accounts and Progression
 

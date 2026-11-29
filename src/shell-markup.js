@@ -336,7 +336,8 @@ export function shellMarkup() {
       </div>
 
       <div id="screen-custom" class="custom-browser shell-screen hidden">
-        <header class="custom-head"><button class="tbtn" id="cu-back" type="button">Back</button><div><span>CUSTOM GAMES</span><h1>Play</h1></div><button class="tbtn" id="cu-settings" type="button">Settings</button></header>
+        <header class="custom-head"><button class="tbtn" id="cu-back" type="button">Back</button><h1>Custom Games</h1><button class="tbtn" id="cu-settings" type="button">Settings</button><div id="cu-social-area"><span id="cu-online" hidden title="Signed-in commanders active in the last two minutes; guests are not counted."></span></div></header>
+        <nav class="cu-views" aria-label="Browse Custom Games"><button type="button" id="cu-maps-view" aria-pressed="true">Maps</button><button type="button" id="cu-rooms-view" aria-pressed="false">Public lobbies</button></nav>
         <aside class="custom-nav">
           <div class="custom-filter-group" id="cu-mode-filters">
             <span>MODE</span>
@@ -346,33 +347,33 @@ export function shellMarkup() {
             <button class="custom-filter" data-filter="labyrinth" type="button">Labyrinth</button>
           </div>
           <label>SEARCH<input id="cu-search" placeholder="Map or host" autocomplete="off"></label>
-          <label>ROOM<select id="cu-visibility"><option value="public">Public</option><option value="private">Private</option></select></label>
+
         </aside>
         <main class="custom-list-panel">
-          <div class="custom-list-head"><span>MAP</span><span>MODE</span><span>PLAYERS</span><span></span></div>
+          <div class="custom-list-head"><span>Available maps</span></div>
           <div class="play-scroll">
             <div id="cu-list" class="custom-game-list"></div>
             <section class="play-join" aria-label="Join a friend">
-              <h2>Join a friend</h2>
+              <h2>Public lobbies</h2>
               <div id="cu-live" class="custom-game-list"></div>
             </section>
           </div>
-          <div class="mphint" id="cu-note"></div>
+          <div class="mphint" id="cu-note" role="status"></div><button class="tbtn" id="cu-sign-in" type="button" hidden>Open Account</button>
         </main>
         <aside class="custom-detail" id="cu-detail">
           <div id="cu-detail-copy"><span class="modeeyebrow">MAP</span><h2>Choose a map</h2><p>Pick a map and a mode, then play alone or with a friend.</p></div>
           <div class="play-match" id="play-match">
-            <div class="steplabel">Difficulty</div>
-            <div class="diffseg" id="play-diff"></div>
-            <div class="steplabel">Hero</div>
-            <div class="herorow" id="play-heroes"></div>
+            <details id="cu-pick-diff"><summary>Difficulty · <b id="cu-diff-name">Normal</b></summary>
+            <div class="diffseg" id="play-diff"></div></details>
+            <details id="cu-pick-hero"><summary><canvas id="cu-selected-preview" aria-hidden="true"></canvas>Change hero · <b id="cu-hero-name"></b></summary><div class="herorow" id="play-heroes"></div></details>
           </div>
         </aside>
         <footer class="custom-actions">
-          <button class="menubtn primary" id="cu-join" type="button" disabled>Play</button>
-          <button class="menubtn" id="cu-create" type="button" disabled>Host</button>
-          <button class="menubtn" id="cu-join-live" type="button" disabled>Join</button>
-          <button class="menubtn" id="cu-invite" type="button">Invite</button>
+          <button class="menubtn" id="cu-join" type="button" disabled>Play solo</button>
+          <label id="cu-host-visibility">Lobby <select id="cu-visibility" aria-label="Host lobby visibility"><option value="public">Public</option><option value="private">Private</option></select></label>
+          <button class="menubtn primary" id="cu-create" type="button" disabled>Host game</button>
+          <button class="menubtn primary" id="cu-join-live" type="button" disabled>Join</button>
+          <button class="menubtn" id="cu-invite" type="button">Invite by link</button>
           <button class="menubtn" id="l-create-join" type="button">Join by code</button>
           <button class="diffbtn" id="cu-refresh" type="button">Refresh</button>
           <button class="menubtn" hidden id="l-create-pub" type="button">Public room</button>

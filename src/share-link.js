@@ -44,9 +44,9 @@ export function randomShareCode(cryptoObj = globalThis.crypto) {
   return createShareCode(bytes);
 }
 
-export function shareUrl(origin, code) {
+export function shareUrl(origin, code, custom = false) {
   const base = String(origin || '').replace(/\/$/, '');
-  return `${base}/?coop=${code}`;
+  return `${base}/?coop=${code}${custom ? '&custom=1' : ''}`;
 }
 
 // null when the page is not an invite. { ok:false } when the parameter is
@@ -79,7 +79,7 @@ export function shareMessageId(now = Date.now()) {
   return `${now.toString(36)}-${shareSeq}`;
 }
 
-export function createLobby({ code, hostId, hostName, hero, now, mode = 'campaign', level = 1, difficulty = 'normal', unlockedLevel = 1 }) {
+export function createLobby({ code, hostId, hostName, hero, now, mode = 'campaign', level = 1, difficulty = 'normal', unlockedLevel = 1, custom = false }) {
   if (!CODE_RE.test(code)) throw new Error('invalid_share_code');
   const id = shareId(hostId);
   if (!id) throw new Error('invalid_share_host');
@@ -94,6 +94,7 @@ export function createLobby({ code, hostId, hostName, hero, now, mode = 'campaig
     seenAt: at,
     started: false,
     closed: false,
+    custom: custom === true,
     mode: mode === 'survival' || mode === 'labyrinth' ? mode : 'campaign',
     level: Math.max(1, Number(level) || 1),
     difficulty: typeof difficulty === 'string' ? difficulty : 'normal',
@@ -118,6 +119,7 @@ export function publicShareLobby(lobby) {
     seenAt: lobby.seenAt,
     started: !!lobby.started,
     closed: !!lobby.closed,
+    custom: lobby.custom === true,
     cancelledStart: lobby.cancelledStart || null,
     mode: lobby.mode,
     level: lobby.level,

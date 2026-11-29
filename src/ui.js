@@ -10,15 +10,12 @@ import { CHAPTER_CULTURES, recruitmentAllowed, CHAPTER_ROSTER_LIMIT, CHAPTER_LEA
 // to the lobby, while Play Solo contains Story Campaign and Survival. Both
 // paths reuse the same battle setup screen. In-game, the compact action bar
 // owns hero state, abilities, building actions, and army stance.
-const PORTRAITS = {
-  alexander: 'assets/heroes/portraits/alexander_256.webp',
-  scott: 'assets/heroes/portraits/scott_256.webp',
-  danny: 'assets/heroes/portraits/danny_256.webp',
-};
 import {
   PLOT_KINDS, DIFFICULTY, LEVELS, levelById, isGalaxyLevel, ITEMS, itemInfo, itemMods, PACK_SLOTS,
   HEROES, HERO_MAX_LEVEL, xpForLevel, abilityRank, LABYRINTH_LEVELS, CULTURE_ARMIES, cultureKey,
 } from './config.js';
+// These compact stills are generated from the same model used for each playable hero.
+const PORTRAITS = Object.fromEntries(Object.keys(HEROES).map(k => [k, 'assets/heroes/portraits/live_'+k+'.webp']));
 import {BUILDER_ORDERS,builderStatus} from './builders.js';
 import { formatTime } from './utils.js';
 import { dailyScore, formatDailyStanding, modifierInfo } from './daily.js';
@@ -237,7 +234,21 @@ export class UI {
       });
     };
     // Back out of the browser to where you walked in from.
+    q('#cu-sign-in').onclick = () => {
+      this._showScreen('account');
+      q('#account-card').classList.remove('hidden');
+      q('#a-google').focus();
+    };
     q('#cu-back').onclick = () => this._backOverlay('title');
+    for (const view of ['maps', 'rooms']) q('#cu-'+view+'-view').onclick = () => {
+      const before = this._customView || 'maps';
+      this._customQueries ||= {};
+      this._customQueries[before] = q('#cu-search').value;
+      this._customView = view;
+      q('#cu-search').value = this._customQueries[view] || '';
+      this._renderCustomRows();
+      if (view === 'rooms') this.cb.onCustomRefresh?.();
+    };
     q('#cu-refresh').onclick = () => this.cb.onCustomRefresh && this.cb.onCustomRefresh();
     q('#cu-search').oninput = () => this._renderCustomRows();
     for (const filter of this.root.querySelectorAll('.custom-filter')) filter.onclick = () => {
@@ -253,11 +264,10 @@ export class UI {
     };
     q('#cu-invite').onclick = () => {
       const map = this._selectedArcadeMap;
-      if (map) {
-        this._customBattle = true;
-        this.selectedMode = map.mode;
-        this.selectedLevel = Number(map.level) || 1;
-      }
+      if (!map) return;
+      this._customBattle = true;
+      this.selectedMode = map.mode;
+      this.selectedLevel = Number(map.level) || 1;
       this.cb.onShareInvite?.();
     };
     q('#cu-create').onclick = () => {
@@ -385,6 +395,15 @@ export class UI {
         <span class="habils">${h.aura ? `${h.aura.icon} ${h.aura.name} · ` : ''}${(h.passives || []).map((p) => `${p.icon} ${p.name}`).join(' · ')} · ${h.ability.icon} ${h.ability.name}</span>`;
       card.onclick = () => {
         if (card.disabled) return;
+        if (this._customBattle) {
+          this._hideTip();
+          this.selectedLeader = null;
+          this.selectedHero = key;
+          this._markHero(key);
+          this._renderAbilityPreview('#setup-abilities',key);
+          this.cb.onHeroPick?.(key);
+          return;
+        }
         const choices = leaderRoster(this._profile).filter((entry) => entry.playable && leaderHeroKey(entry.key) === key);
         const leader = choices.find((entry) => entry.key === this.selectedLeader) || choices[0];
         if (leader) this._selectLeader(leader.key, { silent: true });
@@ -712,6 +731,10 @@ export class UI {
   }
 
   _paintScreen(name) {
+    // One Friends trigger, in the header while browsing, global elsewhere.
+    const social=this.root.querySelector('#social-toggle'), slot=this.root.querySelector('#cu-social-area');
+    if (name==='custom' && social && slot && social.parentNode!==slot) slot.append(social);
+    else if (name!=='custom' && social && slot && social.parentNode===slot) this.root.prepend(social);
     this.cb.onWorldVisibility?.(name === 'overworld');
     for (const id of ['account', 'main', 'home', 'overworld', 'character-create', 'character-sheet', 'custom', 'quick', 'setup', 'help', 'pause', 'settings', 'credits', 'daily', 'share', 'results']) {
       const el = this.root.querySelector('#screen-' + id);
@@ -787,10 +810,12 @@ export class UI {
     for (const button of this.root.querySelectorAll('#diffseg .diffbtn, #play-diff .diffbtn')) {
       button.classList.toggle('sel', button.dataset.diff === key);
     }
+    this._syncCustomPicks();
     this.cb.onDifficultyPick?.(key);
   }
 
   _markHero(key) {
+    this._syncCustomPicks();
     for (const card of this.root.querySelectorAll('.herocard')) card.classList.toggle('sel', card.dataset.key === key);
   }
 
@@ -879,14 +904,40 @@ export class UI {
     if (earth) this._renderChapter();
   }
 
-  showCustomBrowser({ games = [], offline = false, hostName = '' } = {}) {
+  showCustomBrowser({ games = [], offline = false, loading = false, signInRequired = false, hostName = '', online = null } = {}) {
+    this.customOnline(signInRequired || offline ? null : online);
     // Custom Games hero picks must not create or rebind a saved world leader.
     this._customBattle = true;
+    // Retiring a campaign lock here must update the source cards too: the
+    // browser mirrors forward clicks to them.
+    for(const card of this.root.querySelectorAll('#herorow .herocard, #play-heroes .herocard')) {
+      card.disabled=false;card.classList.remove('hidden');
+      const h=HEROES[card.dataset.key];
+      card.querySelector('b').textContent=h.name;card.querySelector('small').textContent=h.tagline;
+      card.onmouseenter=e=>{if(!window.matchMedia('(hover: none)').matches)this._showTip(e,this._heroTip(h));};
+      card.querySelector('.hface')?.classList.remove('hidden');
+    }
     this._customHost = hostName;
-    this._customGames = games;
+    this._loadHeroPortraits();
+    this._customGames = offline ? [] : games;
     this._customOffline = offline;
+    this._customLoading = loading;
+    this._customSignInRequired = signInRequired;
     this._customFilter = this._customFilter || 'all';
+    if (!this._customInitialized) {
+      this._customInitialized = true;
+      let last;
+      try { last = localStorage.getItem('zillions:last-custom-map'); } catch {}
+      const maps = this._arcadeMaps();
+      this._selectedArcadeMap = maps.find(m => m.id === last) || maps.find(m => m.id === 'campaign-1');
+    }
     this._renderCustomRows();
+  }
+
+  customOnline(count) {
+    const badge=this.root.querySelector('#cu-online');
+    badge.hidden=!Number.isInteger(count)||count<0;
+    badge.textContent=badge.hidden?'':(count>=100?'100+':count)+' online';
   }
 
   _arcadeMaps() {
@@ -917,6 +968,12 @@ export class UI {
   }
 
   _renderCustomRows() {
+    const rooms = this._customView === 'rooms';
+    this.root.querySelector('#screen-custom').classList.toggle('cu-rooms', rooms);
+    for (const view of ['maps', 'rooms']) this.root.querySelector('#cu-'+view+'-view').setAttribute('aria-pressed', String(view === (rooms ? 'rooms' : 'maps')));
+    this.root.querySelector('#cu-sign-in').hidden = !rooms || !this._customSignInRequired;
+    this.root.querySelector('#cu-search').placeholder = rooms ? 'Lobby or host' : 'Map name';
+    this._syncCustomPicks();
     const box = this.root.querySelector('#cu-list');
     const liveBox = this.root.querySelector('#cu-live');
     const note = this.root.querySelector('#cu-note');
@@ -925,9 +982,11 @@ export class UI {
     const host = this.root.querySelector('#cu-create');
     const join = this.root.querySelector('#cu-join-live');
     const query = (this.root.querySelector('#cu-search')?.value || '').trim().toLowerCase();
+    const roomQuery = rooms ? query : (this._customQueries?.rooms || '').trim().toLowerCase();
+    const mapQuery = rooms ? (this._customQueries?.maps || '').trim().toLowerCase() : query;
     const maps = this._arcadeMaps().filter((map) => {
       if (this._customFilter !== 'all' && map.mode !== this._customFilter) return false;
-      return !query || `${map.name} ${this._modeLabel(map.mode)}`.toLowerCase().includes(query);
+      return !mapQuery || `${map.name} ${this._modeLabel(map.mode)}`.toLowerCase().includes(mapQuery);
     });
     // A filtered-out map must not stay playable.
     this._selectedArcadeMap = maps.find((map) => map.id === this._selectedArcadeMap?.id) || null;
@@ -937,14 +996,14 @@ export class UI {
       row.type = 'button';
       row.className = `custom-map-row${this._selectedArcadeMap?.id === map.id ? ' selected' : ''}`;
       row.innerHTML = `<span class="custom-map-icon">${map.icon}</span><span><b>${escapeHtml(map.name)}</b><small>${this._modeLabel(map.mode)}</small></span><span>${map.players}</span><span></span>`;
-      row.onclick = () => { this._selectedArcadeMap = map; this._detailFocus = 'map'; this._renderCustomRows(); };
+      row.setAttribute('aria-pressed', String(map.id === this._selectedArcadeMap?.id));
+      row.onclick = () => { this._selectedArcadeMap = map; this._renderCustomRows(); box.querySelector('.selected')?.focus({preventScroll:true}); };
       box.appendChild(row);
     }
     const games = (this._customGames || []).filter((game) => {
-      if (this._customFilter !== 'all' && game.mode !== this._customFilter) return false;
       const open = game.status === 'open';
-      if (!open && game.status !== 'playing') return false;
-      return !query || `${game.name} ${game.host_name} ${game.mapName || ''} ${game.mode || ''}`.toLowerCase().includes(query);
+      if (!open && !['starting', 'in_game'].includes(game.status)) return false;
+      return !roomQuery || `${game.name} ${game.host_name} ${game.mapName || ''} ${game.mode || ''}`.toLowerCase().includes(roomQuery);
     });
     // Refresh and search must drop a room that is no longer listed.
     this._selectedCustomGame = games.find((game) => game.id === this._selectedCustomGame?.id) || null;
@@ -957,35 +1016,50 @@ export class UI {
       row.disabled = incompatible;
       const setup = publicRoomSetup(game);
       const open = game.status === 'open';
-      row.innerHTML = `<span><b>${escapeHtml(game.name || `${game.host_name}'s game`)}</b><small>@${escapeHtml(game.host_name || 'unknown')}</small></span><span>${escapeHtml(setup.mapName || levelById(setup.level)?.name || 'Unknown map')}<small>${this._modeLabel(setup.mode || 'campaign')}</small></span><span>${game.players || 1}/${game.max_players || 4}</span><span class="custom-status ${open ? 'open' : 'playing'}">${incompatible ? 'Update' : open ? 'Open' : 'In progress'}</span>`;
-      row.onclick = () => { this._selectedCustomGame = game; this._detailFocus = 'game'; this._renderCustomRows(); };
+      const full = Number(game.players) >= Number(game.max_players || 4);
+      row.innerHTML = `<span><b>${escapeHtml(game.name || `${game.host_name}'s game`)}</b><small>@${escapeHtml(game.host_name || 'unknown')}</small></span><span>${escapeHtml(setup.mapName || levelById(setup.level)?.name || 'Unknown map')}<small>${this._modeLabel(setup.mode || 'campaign')}</small></span><span>${game.players || 1}/${game.max_players || 4}</span><span class="custom-status ${open ? 'open' : 'playing'}">${incompatible ? 'Update' : open ? (full ? 'Full' : 'Open') : game.status === 'starting' ? 'Starting' : 'In progress'}</span>`;
+      row.setAttribute('aria-pressed', String(game.id === this._selectedCustomGame?.id));
+      row.onclick = () => { this._selectedCustomGame = game; this._renderCustomRows(); liveBox?.querySelector('.selected')?.focus({preventScroll:true}); };
       liveBox?.appendChild(row);
     }
     const map = this._selectedArcadeMap;
     const game = this._selectedCustomGame;
+    this.root.querySelector('#cu-detail').classList.toggle('cu-no-room', rooms && !game);
     if (detail) {
-      const showGame = this._detailFocus === 'game' && game;
+      const showGame = rooms && game;
       detail.innerHTML = showGame
-        ? `<span class="modeeyebrow">OPEN GAME</span><h2>${escapeHtml(game.name || 'Game')}</h2><p>${escapeHtml(publicRoomSetup(game).mapName || levelById(publicRoomSetup(game).level)?.name || 'Unknown map')}</p><dl><div><dt>HOST</dt><dd>@${escapeHtml(game.host_name || 'unknown')}</dd></div><div><dt>PLAYERS</dt><dd>${game.players || 1}/${game.max_players || 4}</dd></div></dl>`
-        : map
+        ? `<span class="modeeyebrow">LOBBY</span><h2>${escapeHtml(game.name || 'Game')}</h2><p>${escapeHtml(publicRoomSetup(game).mapName || levelById(publicRoomSetup(game).level)?.name || 'Unknown map')}</p><dl><div><dt>HOST</dt><dd>@${escapeHtml(game.host_name || 'unknown')}</dd></div><div><dt>PLAYERS</dt><dd>${game.players || 1}/${game.max_players || 4}</dd></div></dl>`
+        : rooms ? '<h2>Join a lobby</h2><p>Select a listed lobby, or use an invite code.</p>' : map
           ? `<span class="modeeyebrow">${this._modeLabel(map.mode)}</span><div class="custom-map-preview">${map.icon}</div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p><dl><div><dt>MODE</dt><dd>${this._modeLabel(map.mode)}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div></dl>`
           : '<span class="modeeyebrow">MAP</span><h2>Choose a map</h2><p>Pick a map and a mode, then play alone or with a friend.</p>';
     }
-    if (map) this._customMapPreview(map.level);
-    if (play) { play.textContent = 'Play'; play.disabled = !map; }
-    if (host) { host.textContent = 'Host'; host.disabled = !map; }
+    if (map && !rooms) this._customMapPreview(map.level);
+    this.root.querySelector('#cu-invite').disabled = !map;
+    if (play) { play.textContent = 'Play solo'; play.disabled = !map; }
+    if (host) { host.textContent = 'Host game'; host.disabled = !map; }
+    this.root.querySelector('#l-create-join').disabled = !!this._customOffline || !!this._customSignInRequired;
     if (join) {
       join.textContent = 'Join';
-      join.disabled = !game || game.status !== 'open' || game.protocol_compatible === false;
+      join.disabled = !game || Number(game.players) >= Number(game.max_players || 4) || game.status !== 'open' || game.protocol_compatible === false;
+      join.hidden = join.disabled;
     }
     if (note) {
-      note.classList.toggle('offline', !!this._customOffline);
-      const mapCopy = maps.length ? `${maps.length} ${maps.length === 1 ? 'map' : 'maps'}` : 'No maps match.';
-      const gameCopy = this._customOffline
-        ? 'Open games need the lobby server.'
-        : games.length ? `${games.length} open ${games.length === 1 ? 'game' : 'games'}` : 'No open games.';
-      note.textContent = `${mapCopy} · ${gameCopy}`;
+      note.classList.toggle('offline', rooms && !this._customLoading && !!this._customOffline);
+      const mapCopy = maps.length ? '' : 'No maps match.';
+      const gameCopy = this._customLoading ? 'Looking for public lobbies…' : this._customSignInRequired ? 'Sign in to browse public lobbies.' : this._customOffline
+        ? 'Public lobbies are unavailable. Try Refresh, or play solo from Maps.'
+        : games.length ? '' : query ? 'No matching lobbies.' : 'No public lobbies yet.';
+      note.textContent = rooms ? gameCopy : mapCopy;
     }
+  }
+
+  _syncCustomPicks() {
+    if (this._customBattle) {
+      this.cb.onCharacterPreview?.({matchPick:true,proxyHero:this.selectedHero,canvasId:'cu-selected-preview'});
+      if (this._lastScreen==='setup') this.cb.onCharacterPreview?.({matchPick:true,proxyHero:this.selectedHero,canvasId:'setup-preview-canvas'});
+    }
+    this.root.querySelector('#cu-hero-name').textContent = HEROES[this.selectedHero]?.name || '';
+    this.root.querySelector('#cu-diff-name').textContent = DIFFICULTY[this.selectedDiff]?.label || this.selectedDiff || 'Normal';
   }
 
   _customMapPreview(level) {
@@ -2310,7 +2384,7 @@ export class UI {
   // ----- living hub strip on the main menu -----
   hubOnline(n) {
     const el = this.root.querySelector('#hub-online');
-    if (el) el.textContent = `${n} online now`;
+    if (el) el.textContent = n==null ? '' : `${n>=100?'100+':n} online now`;
   }
   hubGames(rows) {
     const el = this.root.querySelector('#hub-games');
@@ -2449,7 +2523,13 @@ export class UI {
       if (card && !card.disabled) card.click();
     }
     this.setStartButton({ text: this._startCopyFor(mode), disabled: false, title: '' });
-    const previewCharacter = this._sheetCharacter();
+    const previewCharacter = this._customBattle ? null : this._sheetCharacter();
+    const canvas = setupScreen.querySelector('#setup-preview-canvas');
+    if (this._customBattle) {
+      setupScreen.querySelector('#herorow').before(canvas);
+      this.cb.onCharacterPreview?.({matchPick:true,proxyHero:this.selectedHero,canvasId:'setup-preview-canvas'});
+    } else setupScreen.querySelector('.setup-stage').prepend(canvas);
+    setupScreen.classList.toggle('custom-heroes',this._customBattle);
     if (previewCharacter) {
       this.cb.onCharacterPreview?.({
         raceKey: previewCharacter.raceKey, appearance: previewCharacter.appearance,
@@ -4252,15 +4332,15 @@ export class UI {
 
   lobbyOnline(players) {
     const entries = players instanceof Map ? [...players.entries()] : [];
-    const n = entries.length || Number(players) || 0;
-    this.root.querySelector('#l-online').textContent = `🟢 ${n} online`;
+    const n = players instanceof Map ? entries.length : null;
+    this.root.querySelector('#l-online').textContent = n==null ? 'Presence unavailable.' : `🟢 ${n>=100?'100+':n} online`;
     const box = this.root.querySelector('#l-players');
     const count = this.root.querySelector('#l-player-count');
     if (!box) return;
-    if (count) count.textContent = String(n);
+    if (count) count.textContent = n==null ? '—' : String(n);
     box.innerHTML = '';
     if (!entries.length) {
-      box.innerHTML = '<div class="mphint">No other commanders are visible.</div>';
+      box.textContent = n==null ? '' : 'No other commanders are visible.';
       return;
     }
     for (const [, name] of entries.sort((a, b) => a[1].localeCompare(b[1]))) {
