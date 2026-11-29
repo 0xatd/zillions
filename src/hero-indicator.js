@@ -40,3 +40,12 @@ export function heroIndicator(ndc, { width, height, margin = 48, inset = {}, dis
 export function tilesLabel(tiles) {
   return `${tiles} ${tiles === 1 ? 'tile' : 'tiles'}`;
 }
+
+/**
+ * Whether the chip may show at all this frame — the integration gate: a live
+ * match seen through the player's own eyes, with nothing covering the field.
+ * The hero's own state (dead, absent) is checked by the caller after this.
+ */
+export function heroChipAllowed({ game, replay, preparing, intro, role, overlayHidden, paused } = {}) {
+  return !!game && !game.over && !replay && !preparing && !intro && role !== 'spectator' && !!overlayHidden && !paused;
+}

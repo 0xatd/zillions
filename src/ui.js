@@ -3392,30 +3392,32 @@ export class UI {
   // a frame where the camera merely pans writes one transform and nothing that
   // could lay out the page.
   setHeroIndicator(marker) {
-    const el = this.root.querySelector('#hero-indicator');
+    // The chip and its two children are looked up once per connected element.
+    let el = this._heroIndicatorEl;
+    if (!el?.isConnected) {
+      el = this._heroIndicatorEl = this.root.querySelector('#hero-indicator');
+      this._heroIndicatorParts = el ? { arrow: el.querySelector('b'), label: el.querySelector('small') } : null;
+    }
     if (!el) return;
-    if (!marker) {
-      if (this._heroIndicatorShown) {
-        el.classList.add('hidden');
-        el.setAttribute('aria-hidden', 'true');
-        this._heroIndicatorShown = false;
-      }
-      return;
+    const { arrow, label } = this._heroIndicatorParts;
+    // Visibility follows the DOM rather than a flag: hideMatchChrome() hides
+    // the chip behind this method's back, and the next marker must bring it
+    // straight back instead of waiting for a hide/show cycle.
+    const hidden = !marker;
+    if (el.classList.contains('hidden') !== hidden) {
+      el.classList.toggle('hidden', hidden);
+      el.setAttribute('aria-hidden', String(hidden));
     }
-    if (!this._heroIndicatorShown) {
-      el.classList.remove('hidden');
-      el.setAttribute('aria-hidden', 'false');
-      this._heroIndicatorShown = true;
-    }
+    if (!marker) return;
     el.style.transform = `translate(${marker.x}px, ${marker.y}px) translate(-50%, -50%)`;
     if (this._heroIndicatorAngle !== marker.angle) {
       this._heroIndicatorAngle = marker.angle;
-      el.querySelector('b').style.transform = `rotate(${marker.angle}rad)`;
+      arrow.style.transform = `rotate(${marker.angle}rad)`;
     }
     if (this._heroIndicatorTiles !== marker.tiles) {
       this._heroIndicatorTiles = marker.tiles;
       const text = `${tilesLabel(marker.tiles)} away`;
-      el.querySelector('small').textContent = text;
+      label.textContent = text;
       el.title = `Your hero is ${text}. Click to center the camera (${this._keyLabel('camera_center')})`;
       el.setAttribute('aria-label', el.title);
     }

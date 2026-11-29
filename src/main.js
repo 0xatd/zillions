@@ -1,5 +1,5 @@
 import { clampViewAxis } from './camera-footprint.js';
-import { heroIndicator } from './hero-indicator.js';
+import { heroChipAllowed, heroIndicator } from './hero-indicator.js';
 import { WORLD_PLAY_ENABLED } from './modes.js';
 import {StrategicMap,settleLocalEncounter,reserveLocalEncounter} from './strategic-map.js';
 import { RoomRelay } from './room-relay.js';
@@ -8822,9 +8822,10 @@ class App {
   // tiles. Clicking it runs the same recenter path as Space. Hidden while the
   // hero is on screen, dead, absent (spectator, replay), or the menu is up.
   _updateHeroIndicator() {
-    const g = this.game;
-    const show = g && !g.over && !this.replay && !this._preparingBattlefield && !this.missionIntro
-      && this.mpRole !== 'spectator' && this.ui.overlayHidden() && !this.paused;
+    const show = heroChipAllowed({
+      game: this.game, replay: this.replay, preparing: this._preparingBattlefield, intro: this.missionIntro,
+      role: this.mpRole, overlayHidden: this.ui.overlayHidden(), paused: this.paused,
+    });
     const h = show ? this.myHero() : null;
     if (!h || h.dead) { this.ui.setHeroIndicator(null); return; }
     // The camera moved this frame; refresh its matrices so the projection is
@@ -8846,15 +8847,24 @@ class App {
   // layout, read once per viewport size rather than every frame; the
   // responsive custom properties are the fallback while the bar is hidden.
   _hudInsets() {
-    const size = `${window.innerWidth}x${window.innerHeight}`;
+    // A hidden bar has no box (top 0), so the estimate stands in until it is
+    // back — which makes the bar's visibility part of the cache key: without
+    // it the estimate would stick until the window resized. The class is read
+    // (no layout) every frame; the boxes only on a cache miss.
+    const barsUp = !this.ui.root.querySelector('#actionbar')?.classList.contains('hidden');
+    const size = `${window.innerWidth}x${window.innerHeight}|${barsUp ? 'bar' : 'nobar'}`;
     if (this._hudInsetsCache?.size === size) return this._hudInsetsCache.inset;
     const height = window.innerHeight;
-    const topOf = (id) => this.ui.root.querySelector(id)?.getBoundingClientRect().top;
-    const barTop = Math.min(topOf('#actionbar') ?? height, topOf('#minimap-wrap') ?? height);
+    const box = (id) => this.ui.root.querySelector(id)?.getBoundingClientRect();
+    // Only HUD boxes anchored in the lower half of the viewport bound the
+    // bottom lane: on phones the minimap sits top-right and must not count.
+    const laneTop = [box('#actionbar'), box('#minimap-wrap')]
+      .filter((r) => r && r.height > 0 && r.top > height / 2)
+      .reduce((top, r) => Math.min(top, r.top), height);
     const css = getComputedStyle(document.documentElement);
     const px = (name, fallback) => parseFloat(css.getPropertyValue(name)) || fallback;
     const estimate = height - Math.max(px('--command-height', 140), px('--minimap-size', 140)) - px('--command-gap', 12);
-    const inset = { top: 72, left: 72, right: 72, bottom: (barTop > 0 && barTop < height ? height - barTop : estimate) + 24 };
+    const inset = { top: 72, left: 72, right: 72, bottom: (laneTop < height ? height - laneTop : estimate) + 24 };
     this._hudInsetsCache = { size, inset };
     return inset;
   }
