@@ -11,7 +11,7 @@ try{const p=await b.newPage();await p.goto(s.url+'/?assetBase=',{waitUntil:'domc
   await p.locator('[data-filter="campaign"]').click();assert.deepEqual(await p.locator('.custom-map-row small').allTextContents(),Array(5).fill('Campaign'));
   assert.equal(await p.locator('[data-filter="iron-rain"]').isVisible(),false);assert.equal(await p.locator('.custom-map-row').count(),5);
   await p.screenshot({path:out+'/campaign-'+name+'.png'});
-  await p.locator('#cu-rooms-view').click();await p.evaluate(()=>__app.ui.showCustomBrowser({games:[{id:'local',status:'open',name:'Fixture',host_name:'QA',mode:'campaign',level:1,players:1,max_players:4}]}));
+  await p.evaluate(()=>{const a=__app;a.ui.cb.onCustomRefresh=()=>a.ui.showCustomBrowser({games:[{id:'local',status:'open',name:'Fixture',host_name:'QA',mode:'campaign',level:1,players:1,max_players:4}]});});await p.locator('#cu-rooms-view').click();
   assert.match(await p.locator('.custom-live-row').innerText(),/Greenfall Marches\nCampaign/);
  }console.log('Laptop and phone: five Campaign missions, Greenfall room labeled Campaign, unshipped Iron Rain category hidden.');
 }finally{await b.close();await s.close();}
