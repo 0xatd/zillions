@@ -12,13 +12,17 @@ import { EQUIP_SLOTS, MOD_KEYS, hashString } from './items.js';
 
 // Bump when a balance change can alter a result. Peers on this build agree;
 // an older build fails the window hash immediately instead of drifting later.
-// 27: opening Keep tier-0 health 4200 → 5400. Main was already at lobby
-// protocol 26 and replay sim 23, so this salt matches those gates at 27.
-export const SIM_HASH_SALT = 27;
+// 28: main's Keep tier-0 health (5400, salt 27) plus Iron Rain preparation
+// in the hash. A protocol-27 peer builds the same Keep but ignores Iron Rain
+// income, so it cannot share a room or a replay with this build.
+export const SIM_HASH_SALT = 28;
 
 export function stateHash(g) {
   let h = (7 * 31 + SIM_HASH_SALT) | 0;
+  if (g.ironRain) h = (h * 31 + hashString(JSON.stringify([Math.round(g.ironRain.prep * 1000), g.ironRain.commanderReleased]))) | 0;
   h = (h * 31 + hashString(g.stance || '')) | 0;
+  if (g.worldArmy?.length) h = (h*31 + hashString(JSON.stringify([g.worldArmy,g.expeditionLosses,g.worldArmyDeployed])))|0;
+  if (g.armyRally) h = (h * 31 + hashString(JSON.stringify(g.armyRally))) | 0;
   if (g.firstSiege) h = (h * 31 + hashString(JSON.stringify(g.firstSiege))) | 0;
   if(g.builders) h = (h * 31 + hashString(JSON.stringify(g.builders))) | 0;
   h = (h * 31 + Math.round(g.gold)) | 0;
@@ -36,6 +40,7 @@ export function stateHash(g) {
     }
   }
   for (const unit of g.units) if(!unit.hero && unit.spellBuffs) h=(h*31+hashString(JSON.stringify(unit.spellBuffs)))|0;
+  for (const unit of g.units) if(unit.expeditionOwner != null) h=(h*31+hashString(JSON.stringify([unit.id,unit.expeditionOwner,unit.hp])))|0;
   for (const hr of g.heroes) {
     if(hr.spellBuffs)h=(h*31+hashString(JSON.stringify(hr.spellBuffs)))|0;
     if (hr.spells) h = (h * 31 + hashString(JSON.stringify(hr.spells))) | 0;

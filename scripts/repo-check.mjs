@@ -216,7 +216,7 @@ assert.match(mainSource, /this\.ui\.setContinue\(null\)/, 'corrupt saves must be
 
 const uiSource = read('src/ui.js') + '\n' + read('src/shell-markup.js');
 assert.doesNotMatch(uiSource, /id="a-custom"/, 'the signed-out login screen must not expose account game modes');
-assert.match(uiSource, /id="a-play"[\s\S]*id="nav-squad"[\s\S]*id="nav-armory"[\s\S]*id="a-settings"[\s\S]*id="nav-account"/, 'the title is a word list: Play, Squad, Armory, Settings, Account');
+assert.match(uiSource, /id="a-play"[\s\S]*id="a-world"[\s\S]*id="nav-armory"[\s\S]*id="a-settings"[\s\S]*id="nav-account"/, 'the title is Play, a disabled Enter World, Armory, Settings, and Account');
 assert.match(uiSource, /id="a-credits"/, 'Credits stays a footer link on the title');
 assert.match(uiSource, /id="screen-main" class="mainmenu character-select/, 'character select must exist');
 assert.match(uiSource, /id="m-enter-world"/, 'Campaign must enter the overworld');

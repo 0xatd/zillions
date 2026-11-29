@@ -1,3 +1,21 @@
+
+## Iron Rain scenario style — 2026-11-27
+
+Alex approved the six build/defend/conquer rules for this style only and chose **Iron Rain** (planetary invasion / Red Rising inspiration). Implement against existing maps first. Shared rules and explicit exceptions: `docs/iron-rain.md`. A narrated playthrough/map tour is intended to reveal reusable mechanics and map-specific variation, not just support a one-to-one layout copy. Do not treat proposed reference timings as verified original-map rules.
+
+
+## Play menu — Alex, 2026-11-29
+
+The title's primary action is **Play**. It opens one Custom Games screen. On that screen the player picks a map and a mode, sets difficulty and a hero, then chooses Play, Host, or Join. Open games and join-by-code sit on the same screen. Settings is on that screen and on the title. Back returns to the previous screen.
+
+Enter World stays on the title, smaller than Play, disabled, and labelled Coming soon. It is not a second way into a match. Browse Games, Maps, and the old mode hub are not separate menus. Hosting or joining still opens the room so friends can ready.
+
+World code, the roster, hero abilities, and saves stay as they are. This does not build the shared overworld.
+
+## Custom Games-only direction — Alex, 2026-11-27 21:15 UTC
+
+Enter World stays gray and disabled. Custom Games is the only active play/development path. Start with the existing maps; then attempt to rebuild the Custom Castle Defense reference map in Three.js. Good, approved standalone scenarios may eventually be reused in the overworld; that integration is not current scope. Preserve world code and progression. The 2026-11-29 Play menu above is the current navigation.
+
 # Zillions Product Contract
 
 ## Social and Custom Battles (Alex, 2026-11-26)
@@ -381,10 +399,11 @@ implemented. A persistent shared world is out of scope.
 
 - Production must be account-first.
 - Boot opens the title. There is no logo delay. The title is a short left-aligned
-  word list over the live planet: Play, Squad, Armory, Settings, and Account.
-  Credits is a footer link. Account holds sign-in, the username claim, and log out.
-- Play with no character opens character creation. Play with a character opens
-  their roster. Enter World opens the current campaign destination.
+  word list over the live planet: Play, Armory, Settings, and Account. Enter
+  World is a smaller disabled line labelled Coming soon. Credits is a footer
+  link. Account holds sign-in, the username claim, and log out.
+- Play opens one Custom Games screen. It does not require a world character.
+  Enter World does not open the campaign.
 - Character Select shows a large character preview and a roster, plus Create
   Character. Picking a card sets the active character. The selected identity is shown where relevant. An account owns multiple characters. A character joins or
   creates games.
@@ -409,10 +428,9 @@ implemented. A persistent shared world is out of scope.
   drag an item between the stash and a compatible body slot, and drag items to
   reorder the stash. The model remains the authority for requirements and legal
   equipment.
-- Custom Games has two primary views inside the one browser. Live Games lists
-  real backend rooms that can be joined or watched. Arcade catalogs prebuilt
-  Zillions maps that a player can play immediately or use to host a room.
-  Recent and Favorites are filters inside Arcade, not separate product sections.
+- Custom Games is one screen. The player picks a map and a mode, then Plays,
+  Hosts, or Joins a real backend room. Join by code is on that screen. Recent
+  and Favorites are not separate sections.
 - Campaign and Survival own their saved runs. Resume stays on the matching
   mode surface. Do not label the title Play button Continue unless it actually
   resumes a compatible save.

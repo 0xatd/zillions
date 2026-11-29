@@ -1541,7 +1541,9 @@ body::after {
 .custom-map-icon { font-size: 23px; }
 .custom-status { font-size: 9px; font-weight: 900; letter-spacing: .1em; }
 .custom-status.open { color: #78e2a3; } .custom-status.playing { color: #e8c66e; }
-.custom-detail { grid-area: detail; overflow-y: auto; padding: 22px; border-left: 1px solid rgba(136,190,234,.18); background: #07101b; }
+.custom-detail { grid-area: detail; display: flex; flex-direction: column; overflow: hidden; padding: 16px 18px; border-left: 1px solid rgba(136,190,234,.18); background: #07101b; }
+#cu-detail-copy { flex: 1 1 160px; min-height: 148px; overflow: auto; }
+#screen-custom .custom-map-preview { height: 92px; margin: 8px 0; }
 .custom-detail h2 { margin: 8px 0; color: #fff; }
 .custom-detail p { color: #9fb7ca; line-height: 1.45; }
 .custom-map-preview { height: 150px; display: grid; place-items: center; margin: 14px 0; font-size: 58px; border: 1px solid rgba(136,190,234,.2); background: radial-gradient(circle, rgba(55,111,154,.3), #030810 70%); }
@@ -1549,7 +1551,18 @@ body::after {
 .custom-detail dl div { display: flex; justify-content: space-between; gap: 14px; padding-bottom: 7px; border-bottom: 1px solid rgba(136,190,234,.12); }
 .custom-detail dt { color: #6f8ca3; font-size: 9px; font-weight: 900; letter-spacing: .13em; }
 .custom-detail dd { margin: 0; color: #dcecff; font-size: 11px; font-weight: 800; }
-.custom-actions { grid-area: actions; display: flex; justify-content: flex-end; gap: 10px; padding: 12px 18px; border-top: 1px solid rgba(136,190,234,.18); background: #07101b; }
+.play-scroll { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+.play-join h2 { margin: 14px 0 6px; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: #8eb4d0; }
+#cu-live { display: flex; flex-direction: column; gap: 4px; }
+#cu-live:empty::before { content: "No open games."; color: #8aa0b3; font-size: 13px; }
+#play-match { flex: none; margin-top: 10px; display: grid; gap: 6px; }
+#play-match .steplabel { font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: #8eb4d0; }
+#play-diff { display: flex; flex-wrap: wrap; gap: 6px; }
+#play-heroes { display: flex; flex-wrap: wrap; gap: 6px; max-height: 168px; overflow: auto; padding-bottom: 4px; }
+#play-heroes .herocard { flex: 0 0 108px; min-width: 108px; padding: 8px; }
+#play-heroes .habils, #play-heroes .hface { display: none; }
+#play-heroes .herocard small { font-size: 10px; }
+.custom-actions { grid-area: actions; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding: 12px 18px; border-top: 1px solid rgba(136,190,234,.18); background: #07101b; }
 .custom-actions button { min-width: 150px; }
 .custom-create-panel { position: absolute; inset: 8% 20%; z-index: 5; overflow-y: auto; box-shadow: 0 30px 100px #000; }
 #cu-note.offline { color: #ffb08e; }
@@ -1708,6 +1721,13 @@ body::after {
 /* Narrow screens: one column, and the whole sheet scrolls as a page. The
    Lattice canvas has to be given a real height here — in a scrolling column a
    `1fr` row collapses to nothing and the tree disappears entirely. */
+@media (min-width: 2000px) {
+  #screen-custom {
+    grid-template-columns: 280px minmax(720px, 1fr) minmax(480px, 640px);
+  }
+  #screen-custom .custom-head h1 { font-size: 34px; }
+  #play-heroes .herocard { flex-basis: 128px; min-width: 128px; }
+}
 @media (max-width: 1100px) {
   #screen-custom {
     grid-template-columns: 190px minmax(0, 1fr);
