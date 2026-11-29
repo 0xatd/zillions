@@ -257,7 +257,7 @@ sustained zombie flood. The run is won only by killing the final boss.
    number alone and continue without end. Campaign progress is server-owned
    for signed-in players.
 
-Survival mode is endless; the score is the Threat level reached. The backend's
+Survival mode is endless; the score is the Threat level reached. Razing the last hive does not end the run. Enemy columns keep arriving on reachable approaches even when Threat is capped. Push squads that have taken every flag screen those approaches; Defend, Guard and Rally keep their assigned positions or escort. The backend's
 `best_day` column carries that number.
 
 Daily Siege is a solo challenge, one per UTC day. The date hashes to a seed

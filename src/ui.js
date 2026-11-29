@@ -955,7 +955,7 @@ export class UI {
       {
         id: 'survival-1', level: 1, mode: 'survival', name: 'Endless Siege', icon: '💀',
         author: 'Zillions', players: '1–4', difficulty: 'Scaling',
-        description: 'Hold the frontier while Threat rises without limit.',
+        description: 'Hold the Keep. Even after the last hive falls, enemy columns keep coming.',
       },
     ];
   }
