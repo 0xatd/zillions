@@ -4558,7 +4558,8 @@ export class UI {
     const top = this.root.querySelector('#minimap-top');
     const N = game.map.size;
     if (top.width !== N) { top.width = N; top.height = N; }
-    const ctx = top.getContext('2d');
+    const contactsCtx = top.getContext('2d');
+    let ctx = contactsCtx;
     ctx.clearRect(0, 0, N, N);
 
     // Plots: ghost outlines; built plots solid.
@@ -4684,7 +4685,7 @@ export class UI {
     }
     const explored = this._mmExplored;
     const exploredCtx = this._mmExploredCtx;
-    const visionSources = fogVisionSources(game);
+    const visionSources = contactVision;
     for (const source of visionSources) {
       const r = Math.ceil(source.radius);
       const x0 = Math.max(0, (source.x - r) | 0), x1 = Math.min(N - 1, (source.x + r) | 0);
@@ -4701,6 +4702,13 @@ export class UI {
         }
       }
     }
+    // Cut holes in a separate shroud, not the contacts canvas. Otherwise
+    // destination-out erases the very buildings and contacts in clear sight.
+    if (!this._mmShroud || this._mmShroud.width!==N) {
+      this._mmShroud=document.createElement('canvas');
+      this._mmShroud.width=this._mmShroud.height=N;
+    }
+    ctx=this._mmShroud.getContext('2d');ctx.clearRect(0,0,N,N);
     // Pre-render the explored veil once per redraw: dim the base canvas's
     // colors onto the overlay where explored, so memory reads as terrain.
     ctx.save();
@@ -4735,11 +4743,13 @@ export class UI {
     }
     ctx.restore();
 
+    contactsCtx.drawImage(this._mmShroud,0,0);
+    ctx=contactsCtx;
+
     // Above the shroud — the things a commander can never lose track of.
     // Co-op allies share vision, so their heroes are always on the map, each
     // in their own strong colour so "where is my partner" is one glance.
-    // The boss, once it walks, is a map-wide event: big pulsing ring, always
-    // visible, because it is the one blip hiding in fog would actually hurt.
+    // A boss contact is shown only inside current allied sight.
     ctx.fillStyle = '#7fd6ff';
     for (const u of game.units) {
       if (!u.hero || u.dead) continue;

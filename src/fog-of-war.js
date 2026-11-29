@@ -5,18 +5,60 @@ export const FOG_DARKNESS = 0.84;
 export const FOG_INNER_VEIL = 0.015;
 export const FOG_EDGE_SOFTNESS = 7;
 
-// Presentation-only visibility. The simulation stays authoritative and
-// unchanged; each client derives the shroud from its allied unit list.
-export function fogVisionSources(game, limit = MAX_VISION_SOURCES) {
+// Only actual standing colony buildings live in game.buildings. Empty plots,
+// scaffolds, neutral sites and hives never grant sight. The occupancy stamp is
+// invalidated by construction/destruction; restore uses a fresh Game object.
+const colonyCache = new WeakMap();
+const EMPTY=Object.freeze([]);
+export function fogBuildingSources(game) {
+  const list=game?.buildings;
+  if (!list?.length) return EMPTY;
+  const prior=colonyCache.get(game);
+  if (Number.isFinite(game._occStamp) && prior?.list===list && prior.stamp===game._occStamp) return prior.sources;
+  const sources=[];
+  for (const rank of ['keep','building','wall']) for (const b of list) {
+    if (!b.alive || !(b.hp>0) || !Number.isFinite(b.cx) || !Number.isFinite(b.cz)) continue;
+    if ((b.kind==='hq'?'keep':b.kind==='wall'?'wall':'building')!==rank) continue;
+    // Reserve enough clear ground for the whole footprint, plus a modest
+    // watch around it. Rampart tiles share sources only when already clear.
+    const halfDiagonal=(b.size||1)*Math.SQRT1_2;
+    if (rank==='wall' && sources.some(s=>Math.hypot(s.x-b.cx,s.z-b.cz)+halfDiagonal<=s.radius-FOG_EDGE_SOFTNESS)) continue;
+    sources.push({x:b.cx,z:b.cz,radius:Math.max(FOG_EDGE_SOFTNESS+halfDiagonal+1,rank==='keep'?16:rank==='wall'?10:12)});
+  }
+  colonyCache.set(game,{list,stamp:game._occStamp,sources});
+  return sources;
+}
+
+// Dynamic uniform budget belongs to mobile scouts alone.
+export function fogMobileSources(game, limit = MAX_VISION_SOURCES) {
   if (!game || !Array.isArray(game.units) || limit <= 0) return [];
-  const living = game.units.filter((unit) => unit && !unit.dead);
-  const heroes = living.filter((unit) => unit.hero);
-  const troops = living.filter((unit) => !unit.hero);
-  return [...heroes, ...troops].slice(0, limit).map((unit) => ({
-    x: Number(unit.x) || 0,
-    z: Number(unit.z) || 0,
-    radius: unit.hero ? HERO_VISION_RADIUS : TROOP_VISION_RADIUS,
-  }));
+  const sources=[];
+  const addUnit=u=>sources.push({x:Number(u.x)||0,z:Number(u.z)||0,radius:u.hero?HERO_VISION_RADIUS:TROOP_VISION_RADIUS});
+  for (const u of game.units) if (u?.hero && !u.dead) {addUnit(u);if(sources.length>=limit)return sources;}
+  for (const u of game.units) if (u && !u.hero && !u.dead) {addUnit(u);if(sources.length>=limit)return sources;}
+  return sources;
+}
+
+export function fogVisionSources(game,limit=MAX_VISION_SOURCES) {
+  const mobile=fogMobileSources(game,limit);
+  return limit>0 ? mobile.concat(fogBuildingSources(game)) : [];
+}
+
+// One byte per world tile. Static sight is rebuilt only when the standing
+// colony changes, not per-frame and not at the expense of mobile uniforms.
+export function paintBuildingSight(bytes,side,sources) {
+  bytes.fill(0);
+  for(const s of sources){
+    const outer=s.radius+FOG_EDGE_SOFTNESS,inner=s.radius-FOG_EDGE_SOFTNESS;
+    const left=Math.max(0,Math.floor(s.x-outer)),right=Math.min(side-1,Math.ceil(s.x+outer));
+    const top=Math.max(0,Math.floor(s.z-outer)),bottom=Math.min(side-1,Math.ceil(s.z+outer));
+    for(let z=top;z<=bottom;z++)for(let x=left;x<=right;x++){
+      const idx=z*side+x;
+      if(bytes[idx]===255)continue;
+      const t=Math.max(0,Math.min(1,(Math.hypot(x+.5-s.x,z+.5-s.z)-inner)/(outer-inner)));
+      bytes[idx]=Math.max(bytes[idx],Math.round(255*(1-t*t*(3-2*t))));
+    }
+  }
 }
 
 export function visibleInFog(sources,x,z) {

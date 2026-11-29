@@ -93,7 +93,7 @@ import {
   FOG_DARKNESS,
   FOG_EDGE_SOFTNESS,
   FOG_INNER_VEIL,
-  fogVisionSources,
+  fogVisionSources, fogBuildingSources, fogMobileSources, paintBuildingSight,
   MAX_VISION_SOURCES,
 } from './fog-of-war.js';
 
@@ -2389,6 +2389,7 @@ class App {
     if (this.fogOfWar) {
       this.scene.remove(this.fogOfWar.mesh);
       this.fogOfWar.mesh.geometry.dispose();
+      this.fogOfWar.buildingSight.dispose();
       this.fogOfWar.material.dispose();
       this.fogOfWar = null;
     }
@@ -7176,14 +7177,15 @@ class App {
       const pixel=2*Math.tan(this.camera.fov*Math.PI/360)*distance/Math.max(1,this.renderer.domElement.clientHeight);
       add(b.cx,y,b.cz,b.hp/b.maxHp,Math.max(1.6,48*pixel),Math.max(1.5,(b.hp/b.maxHp<=.3?7:5)*pixel/.12),true);
     }
+    const vision=fogVisionSources(g);
     for (const n of g.nests) {
-      if (n.alive && n.hp < n.maxHp) add(n.x, gy(n.x, n.z) + 2.6, n.z, n.hp / n.maxHp, 2.2);
+      if (n.alive && n.hp < n.maxHp && visibleInFog(vision,n.x,n.z)) add(n.x, gy(n.x, n.z) + 2.6, n.z, n.hp / n.maxHp, 2.2);
     }
     for (const u of g.units) {
       if (u.hp < u.maxHp) add(u.x, gy(u.x, u.z) + 1.45, u.z, Math.max(0, u.hp / u.maxHp), 0.8);
     }
     for (const zb of g.zombies) {
-      if (zb.type === 'brute' && zb.hp < zb.maxHp && visibleInFog(fogVisionSources(g),zb.x,zb.z)) { add(zb.x, gy(zb.x, zb.z) + 2.1, zb.z, zb.hp / zb.maxHp, 1.1); if (i >= MAXB) break; }
+      if (zb.type === 'brute' && zb.hp < zb.maxHp && visibleInFog(vision,zb.x,zb.z)) { add(zb.x, gy(zb.x, zb.z) + 2.1, zb.z, zb.hp / zb.maxHp, 1.1); if (i >= MAXB) break; }
     }
     this.barBg.count = this.barFg.count = i;
     this.barBg.instanceMatrix.needsUpdate = true;
@@ -9261,10 +9263,14 @@ class App {
     if (this.fogOfWar) {
       this.scene.remove(this.fogOfWar.mesh);
       this.fogOfWar.mesh.geometry.dispose();
+      this.fogOfWar.buildingSight.dispose();
       this.fogOfWar.material.dispose();
       this.fogOfWar = null;
     }
     if (!this.game || !this.map) return;
+    const size=this.map.size||MAP_SIZE;
+    const buildingSight=new THREE.DataTexture(new Uint8Array(size*size),size,size,THREE.RedFormat);
+    buildingSight.minFilter=buildingSight.magFilter=THREE.LinearFilter;
     const points = Array.from({ length: MAX_VISION_SOURCES }, () => new THREE.Vector3(-9999, -9999, 0));
     const material = new THREE.ShaderMaterial({
       transparent: true,
@@ -9273,6 +9279,7 @@ class App {
       uniforms: {
         uVisionCount: { value: 0 },
         uVision: { value: points },
+        uBuildingSight:{value:buildingSight}, uMapSize:{value:size},
         uDarkness: { value: FOG_DARKNESS },
         uInnerVeil: { value: FOG_INNER_VEIL },
         uSoftness: { value: FOG_EDGE_SOFTNESS },
@@ -9289,12 +9296,14 @@ class App {
         #define MAX_VISION ${MAX_VISION_SOURCES}
         uniform int uVisionCount;
         uniform vec3 uVision[MAX_VISION];
+        uniform sampler2D uBuildingSight;
+        uniform float uMapSize;
         uniform float uDarkness;
         uniform float uInnerVeil;
         uniform float uSoftness;
         varying vec2 vWorldXZ;
         void main() {
-          float visible = 0.0;
+          float visible = texture2D(uBuildingSight,vWorldXZ/uMapSize).r;
           for (int i = 0; i < MAX_VISION; i++) {
             if (i >= uVisionCount) break;
             float distanceToScout = distance(vWorldXZ, uVision[i].xy);
@@ -9310,7 +9319,6 @@ class App {
         }
       `,
     });
-    const size = this.map.size || MAP_SIZE;
     const geometry = new THREE.PlaneGeometry(size, size);
     geometry.rotateX(-Math.PI / 2);
     const mesh = new THREE.Mesh(geometry, material);
@@ -9318,13 +9326,18 @@ class App {
     mesh.renderOrder = 10000;
     mesh.frustumCulled = false;
     this.scene.add(mesh);
-    this.fogOfWar = { mesh, material, points };
+    this.fogOfWar = { mesh, material, points, buildingSight };
     this._updateFogOfWar();
   }
 
   _updateFogOfWar() {
     if (!this.fogOfWar) return;
-    const sources = fogVisionSources(this.game);
+    const sources = fogMobileSources(this.game);
+    const structures=fogBuildingSources(this.game),f=this.fogOfWar;
+    if (structures!==f.structures) {
+      paintBuildingSight(f.buildingSight.image.data,f.buildingSight.image.width,structures);
+      f.buildingSight.needsUpdate=true;f.structures=structures;
+    }
     for (let i = 0; i < this.fogOfWar.points.length; i++) {
       const source = sources[i];
       this.fogOfWar.points[i].set(
@@ -9359,7 +9372,7 @@ class App {
       this.audio.eventGain=eventHearingGain(this.myHero() || (this.isSpectator ? {x:this.focus.x,z:this.focus.z} : null),e);
       switch (e.type) {
         case 'groundstrike': {
-          if(fogVisionSources(g).some(v=>Math.hypot(v.x-e.x,v.z-e.z)<v.radius)) {
+          if(visibleInFog(vision,e.x,e.z)) {
             this._impactRing(e.x,e.z,{color:e.color||(e.kind==='acid'?0xdfff55:0xff7844),radius:e.radius,life:.28});
             this.burst(e.x, 0.35, e.z, { count: 16, color: e.color || 0xff7844, speed: 2.2, life: 0.4, size: 0.5, up: 1.6 });
           }
