@@ -107,6 +107,11 @@ const NET_PACE_SLOW = 0.94;  // guest sim rate when the bank is running dry
 const NET_PACE_FAST = 1.06;  // guest sim rate when the bank is overfull
 // Scratch colours for the per-frame sky/light update (no per-frame allocs).
 const _tmpColA = new THREE.Color();
+// Scratch for the camera's ground-footprint measurement (see _viewGroundExtent).
+const _ndc = new THREE.Vector2();
+const _cornerRay = new THREE.Raycaster();
+const _groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const _groundHit = new THREE.Vector3();
 const _tmpColB = new THREE.Color();
 const _tmpColC = new THREE.Color();
 const _tmpColD = new THREE.Color();
@@ -9028,9 +9033,18 @@ class App {
       this.focus.z += (panZ / len) * 30 * dt;
     }
     const mapSize = this.map?.size || MAP_SIZE;
+    // Keep the viewport on the map: the ground the camera shows either side of
+    // the focus (last frame's corners, projected to the ground) stays inside the
+    // terrain, so the map never ends in a hard line against the sky. The far
+    // corners of a tilted view reach further than half a view — hence measure,
+    // not estimate.
     const edgePad = 1.2;
-    this.focus.x = clamp(this.focus.x, edgePad, mapSize - edgePad);
-    this.focus.z = clamp(this.focus.z, edgePad, mapSize - edgePad);
+    const ext = this._viewGroundExtent();
+    const cap = mapSize / 2 - edgePad;
+    const extL = Math.min(ext.l, cap), extR = Math.min(ext.r, cap);
+    const extN = Math.min(ext.near, cap), extF = Math.min(ext.far, cap);
+    if (extL + extR > 0) this.focus.x = clamp(this.focus.x, extL + edgePad, mapSize - extR - edgePad);
+    if (extN + extF > 0) this.focus.z = clamp(this.focus.z, extN + edgePad, mapSize - extF - edgePad);
     // Ride the relief: the focus point tracks the ground under it (softly, so
     // cresting a hill tilts the view instead of jolting it).
     if (this.map) {
@@ -9069,6 +9083,28 @@ class App {
       Object.assign(this.sun.shadow.camera, { left: -shadowSpan, right: shadowSpan, top: shadowSpan, bottom: -shadowSpan });
       this.sun.shadow.camera.updateProjectionMatrix();
     }
+  }
+
+  // How much ground the camera shows either side of the focus: the four screen
+  // corners of the last rendered frame, dropped onto the ground plane. Returns
+  // zeros before the first frame (then the clamp is a no-op).
+  _viewGroundExtent() {
+    const out = { l: 0, r: 0, near: 0, far: 0 };
+    const cam = this.camera;
+    if (!cam?.isPerspectiveCamera || !this.focus || cam.position.lengthSq() < 1) return out;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (let i = 0; i < 4; i++) {
+      _ndc.set(i & 1 ? 1 : -1, i & 2 ? 1 : -1);
+      _cornerRay.setFromCamera(_ndc, cam);
+      if (!_cornerRay.ray.intersectPlane(_groundPlane, _groundHit)) return out;
+      minX = Math.min(minX, _groundHit.x); maxX = Math.max(maxX, _groundHit.x);
+      minZ = Math.min(minZ, _groundHit.z); maxZ = Math.max(maxZ, _groundHit.z);
+    }
+    const span = Math.max(maxX - minX, maxZ - minZ);
+    if (!Number.isFinite(span) || span > 6 * this.camDist * 4) return out;
+    out.l = this.focus.x - minX; out.r = maxX - this.focus.x;
+    out.near = this.focus.z - minZ; out.far = maxZ - this.focus.z;
+    return out;
   }
 
   // No day and no night any more — but the sky still tells you something. The
