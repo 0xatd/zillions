@@ -26,16 +26,17 @@ try{
  await p.evaluate(()=>{__app.ui._showScreen('main');__app.ui._buildCharacterSelect();});
  for(const [name,width,height] of [['laptop',1366,768],['phone',390,844]]){
   await p.setViewportSize({width,height});await p.waitForFunction(()=>__app.characterPreviews.get('roster-preview-canvas')?.kind==='custom');await p.waitForTimeout(350);
+  if(name==='phone')await p.evaluate(()=>{__app.ui.showBanner('Local test: lobby invitation received.','',10000);__app.ui.showBanner('Local test: saved leader selected.','good',10000);});
   const state=await p.evaluate(async()=>{const a=__app,rec=a.characterPreviews.get('roster-preview-canvas');
-    const rect=s=>{const e=document.querySelector(s),r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,visible:e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),text:e.textContent.trim()};};
+    const rect=s=>{const e=document.querySelector(s),r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,visible:e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),at:document.elementsFromPoint(r.x+r.width/2,r.y+r.height/2).slice(0,4).map(h=>h.id||h.className||h.tagName),text:e.textContent.trim()};};
     const {characterCamp}=await import('/src/mmo-characters.js'),{playerHeroVisualState}=await import('/src/unit-art.js');
     const c=a.profile.mmoCharacters.find(h=>h.id===a.profile.mmoCharacterId);
     const expected=playerHeroVisualState({characterStyle:characterCamp(c,[]).characterStyle});
     return {kind:rec.kind,proxy:rec.key,appearance:rec.model.userData.visualState,expected,back:rect('#leader-back'),friends:rect('#social-toggle'),name:rect('#character-name'),level:rect('#character-tagline'),title:rect('#chapter-title')};
-  });assert.equal(state.kind,'custom');assert.equal(state.proxy,'alexander');assert.deepEqual(state.appearance,state.expected);
+  });await p.screenshot({path:out+'/recon-'+name+'.png'});assert.equal(state.kind,'custom');assert.equal(state.proxy,'alexander');assert.deepEqual(state.appearance,state.expected);
   for(const id of ['back','friends','name','level','title'])assert.ok(state[id].visible,name+': concealed '+id+' '+JSON.stringify(state[id]));
   assert.equal(state.name.text,'a beast');assert.match(state.level.text,/Recon/);assert.equal(state.title.text,'Your leaders');assert.ok(state.back.y<50&&state.back.x+state.back.w<=state.friends.x);
-  await p.screenshot({path:out+'/recon-'+name+'.png'});evidence.views.push({viewport:name,...state});
+  evidence.views.push({viewport:name,...state});
  }
  await p.locator('#leader-back').click();await p.waitForFunction(()=>__app.ui._lastScreen==='account');assert.deepEqual(evidence.errors,[]);
  console.log('Custom solo Quit and results Back returned to Endless Siege; reloaded saved Recon model matches battle appearance; leader header/copy passed both viewports.');

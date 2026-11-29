@@ -1437,3 +1437,8 @@ body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
 #screen-main .character-copy p {color:#ecf1f5;margin:4px 0 0;}
 @media(max-width:760px) {#screen-main .leader-back {right:108px;} #screen-main .character-copy {padding:4px 10px;} #screen-main .character-copy p {font-size:13px;}}
 #cu-mode-filters [hidden] {display:none;}
+/* Notifications can arrive while viewing a saved leader. On a narrow screen
+   stack them below the roster, not on top of the selected name and class. */
+@media(max-width:760px) {
+ #ui:has(#screen-main:not(.hidden)) #toasts {top:auto;bottom:max(12px,env(safe-area-inset-bottom));max-height:22dvh;overflow:auto;}
+}
