@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   COACH_COLONY_PLAN, COACH_SIEGE_PLAN, COACH_STEPS, coachAdvance, coachApply, coachComplete,
@@ -67,4 +68,27 @@ test('the flag lesson points at the nearest un-founded site and only repaints wh
   assert.equal(ridePointer([], 0, 0), null);
   assert.equal(ridePointer(sites), null, 'no hero yet, no pointer');
   assert.equal(ridePointer([{ x: 5, z: 5 }], 0, 0).text, 'Nearest flag: Site 1 — about 10 m south-east.');
+});
+
+test('the first lesson opens on arrival, for every colony mode, and never comes back', () => {
+  const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /this\.game\.firstSiege\) this\._startCoach\(\)/, 'the first-siege gate no longer hides the coach');
+  const open = source.slice(source.indexOf('_openOpeningLessons() {'), source.indexOf('_clearWorldMeshes() {'));
+  assert.match(open, /coachPlan\(this\.game\)/, 'the mode gate lives in the lesson plan');
+  assert.match(open, /if \(plan\) this\._startCoach\(plan\)/);
+  assert.match(open, /else if \(this\.game\.mode !== 'daily'\) this\._startTutorial\(\)/, 'Labyrinth keeps its opening notes');
+  const frame = source.slice(source.indexOf('  frame() {'), source.indexOf('  frame() {') + 1600);
+  assert.match(frame, /if \(this\._pendingLessons && !this\.missionIntro\) this\._openOpeningLessons\(\)/,
+    'the coach waits for the mission intro — or its Enter battlefield skip — to clear');
+  const start = source.slice(source.indexOf('_startCoach(plan) {'), source.indexOf('_noteCoach(event) {'));
+  assert.match(start, /freshCoach\(plan\)/);
+  assert.match(start, /this\.profile\.tutorialDone = true;\s*this\._saveProfile\(\);/, 'showing the lessons once marks the profile');
+  const paint = source.slice(source.indexOf('_paintCoach() {'), source.indexOf('_skipCoach() {'));
+  assert.match(paint, /step\.id === 'ride' \? ridePointer\(this\.map\?\.sites, hero\?\.x, hero\?\.z\)/);
+  assert.match(paint, /this\._coach\.steps\.length, pointer\?\.text \|\| '', this\._coach\.kicker/);
+  const skip = source.slice(source.indexOf('_skipCoach() {'), source.indexOf('_startTutorial() {'));
+  assert.match(skip, /this\.ui\.hideCoach\(\)/, 'the skip button dismisses the card');
+  const ui = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
+  assert.match(ui, /setCoach\(step, index, total, extra = '', kicker = 'FIRST SIEGE'\)/);
+  assert.match(ui, /\$\{kicker\} · \$\{index \+ 1\}\/\$\{total\}/);
 });

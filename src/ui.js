@@ -3473,11 +3473,11 @@ export class UI {
     }, 1400);
   }
 
-  setCoach(step, index, total, extra = '') {
+  setCoach(step, index, total, extra = '', kicker = 'FIRST SIEGE') {
     const card = this.root.querySelector('#coach');
     if (!card || !step) { this.hideCoach(); return; }
     card.classList.remove('hidden');
-    this.root.querySelector('#coach-kicker').textContent = `FIRST SIEGE · ${index + 1}/${total}`;
+    this.root.querySelector('#coach-kicker').textContent = `${kicker} · ${index + 1}/${total}`;
     this.root.querySelector('#coach-title').textContent = step.title;
     this.root.querySelector('#coach-body').textContent = extra ? `${step.body} ${extra}` : step.body;
   }
