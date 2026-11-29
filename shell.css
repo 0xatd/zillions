@@ -1200,8 +1200,12 @@ button:disabled {cursor:not-allowed;}
 #ui:has(#screen-custom:not(.hidden)) #social-toggle { top: 18px; right: 16px; bottom: auto; }
 #screen-custom .custom-head { padding-right: 124px; }
 
-/* Unavailable browser actions must not look like active primary buttons. */
-.custom-actions button:disabled { opacity: .4; filter: grayscale(1); cursor: not-allowed; box-shadow: none; }
+/* Unavailable browser actions must not look like active primary buttons, but
+   they stay readable: a muted label and border, no greyscale fade to invisible.
+   Enabled/disabled state is instant (no opacity or filter transition) so a
+   freshly enabled Play never lingers at the dimmed look. */
+.custom-actions button:disabled { opacity: 1; filter: none; color: #7f8c99; background: rgba(24,28,34,.5); border-color: rgba(255,255,255,.08); box-shadow: none; cursor: not-allowed; }
+.custom-actions button { transition-property: transform, border-color, background-color, box-shadow, color; white-space: nowrap; }
 /* The two-column browser must keep a real list track on short laptops/phones.
    A zero-height 1fr track lets the detail pane cover the map hit targets. */
 @media (min-width:761px) and (max-width:1100px) {

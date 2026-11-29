@@ -938,7 +938,8 @@ export class UI {
       const row = document.createElement('button');
       row.type = 'button';
       row.className = `custom-map-row${this._selectedArcadeMap?.id === map.id ? ' selected' : ''}`;
-      row.innerHTML = `<span class="custom-map-icon">${map.icon}</span><span><b>${escapeHtml(map.name)}</b><small>${this._modeLabel(map.mode)}</small></span><span>${map.players}</span><span></span>`;
+      // Columns match the list header: icon · MAP · MODE · PLAYERS · STATUS.
+      row.innerHTML = `<span class="custom-map-icon">${map.icon}</span><span><b>${escapeHtml(map.name)}</b></span><span>${this._modeLabel(map.mode)}</span><span>${map.players}</span><span></span>`;
       row.onclick = () => { this._selectedArcadeMap = map; this._detailFocus = 'map'; this._renderCustomRows(); };
       box.appendChild(row);
     }
@@ -959,7 +960,7 @@ export class UI {
       row.disabled = incompatible;
       const setup = publicRoomSetup(game);
       const open = game.status === 'open';
-      row.innerHTML = `<span><b>${escapeHtml(game.name || `${game.host_name}'s game`)}</b><small>@${escapeHtml(game.host_name || 'unknown')}</small></span><span>${escapeHtml(setup.mapName || levelById(setup.level)?.name || 'Unknown map')}<small>${this._modeLabel(setup.mode || 'campaign')}</small></span><span>${game.players || 1}/${game.max_players || 4}</span><span class="custom-status ${open ? 'open' : 'playing'}">${incompatible ? 'Update' : open ? 'Open' : 'In progress'}</span>`;
+      row.innerHTML = `<span class="custom-map-icon">🌐</span><span><b>${escapeHtml(game.name || `${game.host_name}'s game`)}</b><small>@${escapeHtml(game.host_name || 'unknown')}</small></span><span>${this._modeLabel(setup.mode || 'campaign')}<small>${escapeHtml(setup.mapName || levelById(setup.level)?.name || 'Unknown map')}</small></span><span>${game.players || 1}/${game.max_players || 4}</span><span class="custom-status ${open ? 'open' : 'playing'}">${incompatible ? 'Update' : open ? 'Open' : 'In progress'}</span>`;
       row.onclick = () => { this._selectedCustomGame = game; this._detailFocus = 'game'; this._renderCustomRows(); };
       liveBox?.appendChild(row);
     }
@@ -984,7 +985,7 @@ export class UI {
       note.classList.toggle('offline', !!this._customOffline);
       const mapCopy = maps.length ? `${maps.length} ${maps.length === 1 ? 'map' : 'maps'}` : 'No maps match.';
       const gameCopy = this._customOffline
-        ? 'Open games need the lobby server.'
+        ? 'The open-games list is offline right now. Invite a friend with a code instead.'
         : games.length ? `${games.length} open ${games.length === 1 ? 'game' : 'games'}` : 'No open games.';
       note.textContent = `${mapCopy} · ${gameCopy}`;
     }

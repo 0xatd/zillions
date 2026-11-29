@@ -1531,19 +1531,22 @@ body::after {
 .custom-nav input, .custom-nav select { width: 100%; padding: 9px; border: 1px solid rgba(136,190,234,.2); background: #030912; color: #dcecff; }
 .custom-arcade-shortcuts { display: grid; gap: 3px; margin-top: 8px; }
 .custom-list-panel { grid-area: list; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; padding: 15px 17px 10px; background: #050c15; }
-.custom-list-head, .custom-live-row, .custom-map-row { display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(160px, 1fr) 82px 110px; gap: 10px; align-items: center; }
+/* Row columns mirror the header: icon · MAP · MODE · PLAYERS · STATUS. */
+.custom-list-head, .custom-live-row, .custom-map-row { display: grid; grid-template-columns: 34px minmax(150px, 1.2fr) minmax(120px, 1fr) 82px 110px; gap: 10px; align-items: center; }
 .custom-list-head { padding: 0 12px 9px; color: #66849c; font-size: 9px; font-weight: 900; letter-spacing: .15em; }
 .custom-game-list { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
 .custom-live-row, .custom-map-row { width: 100%; min-height: 58px; padding: 9px 12px; border: 1px solid rgba(136,190,234,.14); background: rgba(10,23,37,.82); color: #dcecff; text-align: left; cursor: pointer; }
 .custom-live-row:hover, .custom-map-row:hover, .custom-live-row.selected, .custom-map-row.selected { border-color: rgba(114,191,255,.65); background: rgba(21,54,81,.78); }
 .custom-live-row b, .custom-map-row b { display: block; color: #fff; }
 .custom-live-row small, .custom-map-row small { display: block; margin-top: 3px; color: #7898b2; font-size: 9px; letter-spacing: .08em; }
-.custom-map-icon { font-size: 23px; }
+.custom-map-icon { font-size: 23px; line-height: 1; }
 .custom-status { font-size: 9px; font-weight: 900; letter-spacing: .1em; }
 .custom-status.open { color: #78e2a3; } .custom-status.playing { color: #e8c66e; }
 .custom-detail { grid-area: detail; display: flex; flex-direction: column; overflow: hidden; padding: 16px 18px; border-left: 1px solid rgba(136,190,234,.18); background: #07101b; }
-#cu-detail-copy { flex: 1 1 160px; min-height: 148px; overflow: auto; }
-#screen-custom .custom-map-preview { height: 92px; margin: 8px 0; }
+#cu-detail-copy { flex: 0 0 auto; min-height: 0; }
+/* A square thumbnail sits beside the title instead of a squashed strip above it. */
+#screen-custom .custom-map-preview { width: 118px; height: 118px; margin: 8px 14px 6px 0; float: left; font-size: 44px; }
+#cu-detail-copy dl { clear: both; }
 .custom-detail h2 { margin: 8px 0; color: #fff; }
 .custom-detail p { color: #9fb7ca; line-height: 1.45; }
 .custom-map-preview { height: 150px; display: grid; place-items: center; margin: 14px 0; font-size: 58px; border: 1px solid rgba(136,190,234,.2); background: radial-gradient(circle, rgba(55,111,154,.3), #030810 70%); }
@@ -1552,13 +1555,15 @@ body::after {
 .custom-detail dt { color: #6f8ca3; font-size: 9px; font-weight: 900; letter-spacing: .13em; }
 .custom-detail dd { margin: 0; color: #dcecff; font-size: 11px; font-weight: 800; }
 .play-scroll { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+/* One scroll container for the list: the header and rows share the same width. */
+#cu-list { overflow: visible; }
 .play-join h2 { margin: 14px 0 6px; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: #8eb4d0; }
 #cu-live { display: flex; flex-direction: column; gap: 4px; }
 #cu-live:empty::before { content: "No open games."; color: #8aa0b3; font-size: 13px; }
-#play-match { flex: none; margin-top: 10px; display: grid; gap: 6px; }
+#play-match { flex: 1 1 auto; min-height: 0; margin-top: 10px; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); gap: 6px; }
 #play-match .steplabel { font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: #8eb4d0; }
 #play-diff { display: flex; flex-wrap: wrap; gap: 6px; }
-#play-heroes { display: flex; flex-wrap: wrap; gap: 6px; max-height: 168px; overflow: auto; padding-bottom: 4px; }
+#play-heroes { display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; min-height: 0; overflow: auto; padding-bottom: 4px; }
 #play-heroes .herocard { flex: 0 0 108px; min-width: 108px; padding: 8px; }
 #play-heroes .habils, #play-heroes .hface { display: none; }
 #play-heroes .herocard small { font-size: 10px; }
@@ -1736,7 +1741,7 @@ body::after {
     overflow-y: auto;
   }
   .custom-detail { max-height: 300px; border-left: 0; border-top: 1px solid rgba(136,190,234,.18); }
-  .custom-list-head, .custom-live-row, .custom-map-row { grid-template-columns: minmax(150px, 1.2fr) minmax(140px, 1fr) 64px 90px; }
+  .custom-list-head, .custom-live-row, .custom-map-row { grid-template-columns: 30px minmax(130px, 1.2fr) minmax(100px, 1fr) 64px 90px; }
   .custom-create-panel { inset: 5% 8%; }
   .sheet-screen {
     grid-template-rows: auto minmax(0, 1fr);
@@ -1777,8 +1782,8 @@ body::after {
   .custom-primary-tab { display: inline-block; width: calc(50% - 4px); }
   .custom-list-panel { min-height: 420px; }
   .custom-list-head { display: none; }
-  .custom-live-row, .custom-map-row { grid-template-columns: minmax(0, 1fr) auto; }
-  .custom-live-row > :nth-child(2), .custom-map-row > :nth-child(3) { display: none; }
+  .custom-live-row, .custom-map-row { grid-template-columns: 30px minmax(0, 1fr) auto; }
+  .custom-live-row > :nth-child(3), .custom-live-row > :nth-child(4), .custom-map-row > :nth-child(3), .custom-map-row > :nth-child(4) { display: none; }
   .custom-actions { position: sticky; bottom: 0; }
   .custom-actions button { min-width: 0; flex: 1; }
   .sheet-sigil { width: 44px; height: 44px; font-size: 22px; }
@@ -1903,7 +1908,7 @@ body::after { background: radial-gradient(ellipse at center, transparent 72%, rg
 .mission-intro-copy h2 { font-size:clamp(26px,4vw,50px); margin:8px 0; }
 .mission-intro-copy p { color:#bbcbd0; font-size:14px; }
 #mission-intro-skip { padding:12px 18px; white-space:nowrap; border-color:#86d9dc88; }
-.mission-arrival #actionbar, .mission-arrival #topbar, .mission-arrival #minimap-wrap, .mission-arrival #banner { visibility:hidden; }
+.mission-arrival #actionbar, .mission-arrival #topbar, .mission-arrival #minimap-wrap, .mission-arrival #banner, .mission-arrival #command-deck { visibility:hidden; }
 /* Compact landscape controls leave the fight visible. Upgrades remain usable. */
 @media (max-height:650px) and (min-width:600px) {
   :root { --command-height:88px; --minimap-size:88px; --command-gap:6px; }
