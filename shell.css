@@ -1425,3 +1425,15 @@ body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
  #cu-social-area #cu-online:not([hidden]) {font-size:10px;}
 }
 #cu-join-live[hidden] {display:none !important;}
+
+/* Saved leader shell: utilities stay together; labels sit on solid
+   surfaces rather than disappearing into the bright hangar artwork. */
+#ui:has(#screen-main:not(.hidden)) #social-toggle {top:12px;right:12px;bottom:auto;height:42px;box-sizing:border-box;}
+#screen-main .leader-back {position:fixed;z-index:151;top:12px;right:122px;min-width:64px;min-height:42px;border:1px solid #81909b;border-radius:5px;background:#142533;color:#fff;font:600 14px system-ui;cursor:pointer;}
+#screen-main .leader-back:focus-visible {outline:3px solid #ffd783;outline-offset:2px;}
+#screen-main .character-heading h1 {color:#fff4cf;background:#101921;border-left:3px solid #d6ad64;border-radius:3px;padding:5px 12px;margin:0;font:650 clamp(16px,2vw,23px)/1.15 system-ui;letter-spacing:.035em;}
+#screen-main .character-copy {position:relative;align-self:end;justify-self:center;max-width:min(100%,480px);padding:6px 14px;border-radius:6px;background:#0b1620f5;}
+#screen-main .character-copy h2 {color:#fff4d6;text-shadow:none;margin:0;line-height:1.1;overflow-wrap:anywhere;}
+#screen-main .character-copy p {color:#ecf1f5;margin:4px 0 0;}
+@media(max-width:760px) {#screen-main .leader-back {right:108px;} #screen-main .character-copy {padding:4px 10px;} #screen-main .character-copy p {font-size:13px;}}
+#cu-mode-filters [hidden] {display:none;}

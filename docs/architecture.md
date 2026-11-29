@@ -528,3 +528,5 @@ The roster and six-step creation flow live in `src/ui.js` and
 `src/shell-markup.js`. `src/nav/router.js` owns menu history and live-match
 guards. `src/leader-archetypes.js` is disabled roadmap metadata, not game kits.
 See `leader-navigation.md` for current boundaries.
+
+`src/custom-categories.js` assigns presentation categories to admitted maps; it does not register levels or alter simulation or online eligibility. Campaign and explicitly designated Iron Rain maps may share a simulation mode.

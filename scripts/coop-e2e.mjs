@@ -484,6 +484,28 @@ try {
     await host.page.screenshot({path:join(process.env.ZILLIONS_COOP_QA_DIR,'host-battlefield.png')});
     await guest.page.screenshot({path:join(process.env.ZILLIONS_COOP_QA_DIR,'guest-battlefield.png')});
   }
+  if(process.argv.includes('--custom-exit')) {
+    if(!customRoster || !mailbox || !process.argv.includes('--startup-only'))throw Error('Use local --custom-roster --startup-only for exit QA');
+    // Leave through actual guest and host controls. Either page deliberately
+    // quitting must not boot its own stale invite URL or reopen Your Leaders.
+    const hostEnds=process.argv.includes('--host-ends');
+    for(const who of hostEnds?[host,guest]:[guest,host]) {
+      const p=who.page;
+      if(who===host || !hostEnds){
+        await p.waitForFunction(()=>window.__app?.game&&!__app._preparingBattlefield&&!__app.startBarrier&&__app.ui.nav.inMatch,null,{timeout:90000});
+        await p.locator('#b-menu').click();
+        console.log('Exit opened',who===host?'host':'guest',await p.evaluate(()=>({screen:__app.ui._lastScreen,paused:__app.ui.pauseOpen,over:__app.game?.over,overlay:__app.ui.overlayHidden()})));
+        await p.locator('#p-quit').click();
+        await p.locator('#room-confirm-leave').click();
+      }
+      await p.waitForFunction(()=>window.__app && !__app.game && !__app.netMode && __app.ui._lastScreen==='custom' && !new URLSearchParams(location.search).has('coop'),null,{timeout:100000});
+      const state=await p.evaluate(()=>({role:__app.mpRole,selected:__app.ui._selectedArcadeMap?.id,hostKey:sessionStorage.getItem('zillions.share.host')}));
+      if(state.role || state.hostKey || !state.selected)throw Error('Stale multiplayer return: '+JSON.stringify(state));
+    }
+    const closed=await host.page.evaluate(code=>JSON.parse(localStorage.getItem('zillions.share.'+code))?.lobby?.closed,code);
+    if(!closed)throw Error('Host left a stale started invite in share discovery');
+    console.log('Both participants returned to the map browser, no stale peer/host key or invite URL; invite closed; host ended first: '+hostEnds);
+  }
   if (!process.argv.includes('--startup-only')) {
   if (!liveRealtime) {
     // CPU throttle slows the guest toward the 10 FPS the live retest saw.

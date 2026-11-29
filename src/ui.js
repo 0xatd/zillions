@@ -1,3 +1,4 @@
+import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
 import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud-art.js';
 import { battlefieldAwareness } from './battlefield-awareness.js';
 import { LEADER_ARCHETYPES } from './leader-archetypes.js';
@@ -632,7 +633,7 @@ export class UI {
     if (!seg.dataset.init) {
       seg.dataset.init = '1';
       seg.innerHTML = [
-        ['campaign', '⚔️ Iron Rain'], ['survival', '💀 Survival'], ['labyrinth', '🌀 Labyrinth'],
+        ['campaign', '⚔️ Campaign'], ['survival', '💀 Survival'], ['labyrinth', '🌀 Labyrinth'],
       ].map(([key, label]) => `<button class="tbtn modechip" data-mode="${key}">${label}</button>`).join('');
       for (const chip of seg.querySelectorAll('.modechip')) {
         chip.onclick = () => this.cb.onModePick && this.cb.onModePick(chip.dataset.mode);
@@ -960,11 +961,8 @@ export class UI {
     ];
   }
 
-  _modeLabel(mode) {
-    if (mode === 'campaign') return 'Iron Rain';
-    if (mode === 'survival') return 'Survival';
-    if (mode === 'labyrinth') return 'Labyrinth';
-    return 'Custom';
+  _modeLabel(mode,level) {
+    return CUSTOM_CATEGORY_LABEL[customCategory(mode, level ? levelById(level) : null)];
   }
 
   _renderCustomRows() {
@@ -984,9 +982,12 @@ export class UI {
     const query = (this.root.querySelector('#cu-search')?.value || '').trim().toLowerCase();
     const roomQuery = rooms ? query : (this._customQueries?.rooms || '').trim().toLowerCase();
     const mapQuery = rooms ? (this._customQueries?.maps || '').trim().toLowerCase() : query;
-    const maps = this._arcadeMaps().filter((map) => {
-      if (this._customFilter !== 'all' && map.mode !== this._customFilter) return false;
-      return !mapQuery || `${map.name} ${this._modeLabel(map.mode)}`.toLowerCase().includes(mapQuery);
+    const catalog=this._arcadeMaps();
+    // A reserved category is not a promise that CCD is available to launch.
+    this.root.querySelector('[data-filter="iron-rain"]').hidden=!catalog.some(map=>customCategory(map.mode,levelById(map.level))==='iron-rain');
+    const maps = catalog.filter((map) => {
+      if (this._customFilter !== 'all' && customCategory(map.mode,levelById(map.level)) !== this._customFilter) return false;
+      return !mapQuery || `${map.name} ${this._modeLabel(map.mode,map.level)}`.toLowerCase().includes(mapQuery);
     });
     // A filtered-out map must not stay playable.
     this._selectedArcadeMap = maps.find((map) => map.id === this._selectedArcadeMap?.id) || null;
@@ -995,7 +996,7 @@ export class UI {
       const row = document.createElement('button');
       row.type = 'button';
       row.className = `custom-map-row${this._selectedArcadeMap?.id === map.id ? ' selected' : ''}`;
-      row.innerHTML = `<span class="custom-map-icon">${map.icon}</span><span><b>${escapeHtml(map.name)}</b><small>${this._modeLabel(map.mode)}</small></span><span>${map.players}</span><span></span>`;
+      row.innerHTML = `<span class="custom-map-icon">${map.icon}</span><span><b>${escapeHtml(map.name)}</b><small>${this._modeLabel(map.mode,map.level)}</small></span><span>${map.players}</span><span></span>`;
       row.setAttribute('aria-pressed', String(map.id === this._selectedArcadeMap?.id));
       row.onclick = () => { this._selectedArcadeMap = map; this._renderCustomRows(); box.querySelector('.selected')?.focus({preventScroll:true}); };
       box.appendChild(row);
@@ -1017,7 +1018,7 @@ export class UI {
       const setup = publicRoomSetup(game);
       const open = game.status === 'open';
       const full = Number(game.players) >= Number(game.max_players || 4);
-      row.innerHTML = `<span><b>${escapeHtml(game.name || `${game.host_name}'s game`)}</b><small>@${escapeHtml(game.host_name || 'unknown')}</small></span><span>${escapeHtml(setup.mapName || levelById(setup.level)?.name || 'Unknown map')}<small>${this._modeLabel(setup.mode || 'campaign')}</small></span><span>${game.players || 1}/${game.max_players || 4}</span><span class="custom-status ${open ? 'open' : 'playing'}">${incompatible ? 'Update' : open ? (full ? 'Full' : 'Open') : game.status === 'starting' ? 'Starting' : 'In progress'}</span>`;
+      row.innerHTML = `<span><b>${escapeHtml(game.name || `${game.host_name}'s game`)}</b><small>@${escapeHtml(game.host_name || 'unknown')}</small></span><span>${escapeHtml(setup.mapName || levelById(setup.level)?.name || 'Unknown map')}<small>${this._modeLabel(setup.mode || 'campaign',setup.level)}</small></span><span>${game.players || 1}/${game.max_players || 4}</span><span class="custom-status ${open ? 'open' : 'playing'}">${incompatible ? 'Update' : open ? (full ? 'Full' : 'Open') : game.status === 'starting' ? 'Starting' : 'In progress'}</span>`;
       row.setAttribute('aria-pressed', String(game.id === this._selectedCustomGame?.id));
       row.onclick = () => { this._selectedCustomGame = game; this._renderCustomRows(); liveBox?.querySelector('.selected')?.focus({preventScroll:true}); };
       liveBox?.appendChild(row);
@@ -1030,7 +1031,7 @@ export class UI {
       detail.innerHTML = showGame
         ? `<span class="modeeyebrow">LOBBY</span><h2>${escapeHtml(game.name || 'Game')}</h2><p>${escapeHtml(publicRoomSetup(game).mapName || levelById(publicRoomSetup(game).level)?.name || 'Unknown map')}</p><dl><div><dt>HOST</dt><dd>@${escapeHtml(game.host_name || 'unknown')}</dd></div><div><dt>PLAYERS</dt><dd>${game.players || 1}/${game.max_players || 4}</dd></div></dl>`
         : rooms ? '<h2>Join a lobby</h2><p>Select a listed lobby, or use an invite code.</p>' : map
-          ? `<span class="modeeyebrow">${this._modeLabel(map.mode)}</span><div class="custom-map-preview">${map.icon}</div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p><dl><div><dt>MODE</dt><dd>${this._modeLabel(map.mode)}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div></dl>`
+          ? `<span class="modeeyebrow">${this._modeLabel(map.mode,map.level)}</span><div class="custom-map-preview">${map.icon}</div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p><dl><div><dt>MODE</dt><dd>${this._modeLabel(map.mode,map.level)}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div></dl>`
           : '<span class="modeeyebrow">MAP</span><h2>Choose a map</h2><p>Pick a map and a mode, then play alone or with a friend.</p>';
     }
     if (map && !rooms) this._customMapPreview(map.level);
@@ -1242,7 +1243,7 @@ export class UI {
   _renderChapter() {
     const q = s => this.root.querySelector(s), p = this._profile || {};
     const identity = chapterIdentity(p.chapter), count = conquestCount(p);
-    q('#chapter-title').textContent = identity.name ? `${CHAPTER_EMBLEMS[identity.emblem]} ${identity.name}` : 'Your leaders';
+    q('#chapter-title').textContent = 'Your leaders';
     q('#screen-main').style.setProperty('--chapter-color', CHAPTER_COLORS[identity.color]);
     q('#chapter-territory').textContent = `${Math.min(count,5)}/5 Earth cities held${count>5 ? ` · ${count-5} frontier victories` : ''}`;
     q('#chapter-earth-status').textContent = count>=5 ? 'SECURED · FRONTIER OPEN' : 'LIBERATION CAMPAIGN';
@@ -1337,7 +1338,7 @@ export class UI {
     this.root.querySelector('#roster-preview-canvas').classList.remove('hidden');
     this.root.querySelector('#character-avatar').style.setProperty('--hero-color', appearance.color);
     this.cb.onCharacterPreview?.({ raceKey: character.raceKey, appearance: character.appearance,
-      customization: character.customization, equipment: character.equipment,
+      customization: character.customization, equipment: legalEquipment(character),
       chapterLeader: character.chapterLeader, proxyHero: character.proxyHero || klass.proxy, classKey: character.classKey, canvasId: 'roster-preview-canvas' });
     this.root.querySelector('#character-name').textContent = character.name;
     const corner = this.root.querySelector('#active-character');
@@ -1552,7 +1553,7 @@ export class UI {
       <section class="character-summary"><span class="modeeyebrow">CLASS ROLE</span><h2>${character.chapterLeader ? HEROES[character.proxyHero].tagline : klass.role}</h2><p>Equipment and skills stay with this leader between expeditions. Captured territory and Alloy belong to the chapter.</p><div class="character-attributes">${Object.values(ATTRIBUTES).map((attr) => `<div><span>${attr.icon} ${attr.name}</span><b>${Math.round(attrs[attr.key] || 0)}</b></div>`).join('')}</div></section>
       <section class="character-career"><span class="modeeyebrow">CAREER</span><div><span>Victories</span><b>${stats.victories || 0}</b></div><div><span>Sieges</span><b>${stats.instances || 0}</b></div><div><span>Kills</span><b>${stats.kills || 0}</b></div></section>`;
     this.cb.onCharacterPreview?.({ raceKey: character.raceKey, appearance: character.appearance,
-      customization: character.customization, equipment: character.equipment,
+      customization: character.customization, equipment: legalEquipment(character),
       chapterLeader: character.chapterLeader, proxyHero: character.proxyHero, classKey: character.classKey, canvasId: 'paperdoll-preview-canvas' });
   }
 
@@ -2505,7 +2506,7 @@ export class UI {
       : coop ? 'Party battle — one hero each'
       : mode === 'survival' ? '💀 Survival — how high can you drive the Threat?'
       : mode === 'labyrinth' ? '🌀 The Labyrinth — no colony, no army, no way but through'
-      : this._campaignEncounter || custom ? `${levelById(Number(level))?.name || 'Battle'} — ${mode === 'campaign' ? 'Iron Rain' : 'Prepare for battle'}` : 'Custom battle setup';
+      : this._campaignEncounter || custom ? `${levelById(Number(level))?.name || 'Battle'} — ${mode === 'campaign' ? this._modeLabel(mode,level) : 'Prepare for battle'}` : 'Custom battle setup';
     this.root.querySelector('#s-title').textContent = title;
     const fieldLabel = setupScreen.querySelector('.field-label');
     const heroLabel = setupScreen.querySelector('.hero-label');
@@ -2533,7 +2534,7 @@ export class UI {
     if (previewCharacter) {
       this.cb.onCharacterPreview?.({
         raceKey: previewCharacter.raceKey, appearance: previewCharacter.appearance,
-        customization: previewCharacter.customization, equipment: previewCharacter.equipment,
+        customization: previewCharacter.customization, equipment: legalEquipment(previewCharacter),
         chapterLeader: previewCharacter.chapterLeader, proxyHero: previewCharacter.proxyHero,
         classKey: previewCharacter.classKey, canvasId: 'setup-preview-canvas',
       });
@@ -2911,7 +2912,7 @@ export class UI {
     const q = (id) => this.root.querySelector(id);
     this.setControlMode();
     q('#r-gold').innerHTML = `Gold <b>${Math.floor(game.gold)}</b><small class="income-rate">+${((game.incomeRate || 0) * 60).toFixed(1)}/min</small>`;
-    q('#r-gold').title = 'Gold · income from surviving buildings. Captured ground needs a Forward Camp in Iron Rain. Building and repair spending reduces the balance.';
+    q('#r-gold').title = 'Gold · income from surviving buildings. ' + (game.ironRain ? 'Captured ground needs a Forward Camp. ' : '') + 'Building and repair spending reduces the balance.';
 
     // Threat: the clock that replaced nightfall. The bar inside the chip fills
     // toward the next surge, so "something is coming" is always legible.
@@ -4516,7 +4517,7 @@ export class UI {
       row.innerHTML = `
         <span class="gamestate">${incompatible ? 'UPDATE' : activeGame ? 'LIVE' : 'OPEN'}</span>
         <span class="gmain"><b class="gname"></b><small class="gplayers"></small></span>
-        <span class="ginfo">${setup.mode === 'survival' ? '💀 Survival' : setup.mode === 'labyrinth' ? '🌀 Labyrinth' : '⚔️ Campaign'} · ${lv ? lv.name : '?'} · ${diffLabel} · ${g.players}/${g.max_players || 4}</span>
+        <span class="ginfo">${this._modeLabel(setup.mode,setup.level)} · ${lv ? lv.name : '?'} · ${diffLabel} · ${g.players}/${g.max_players || 4}</span>
         <button class="tbtn gjoin" ${incompatible ? 'disabled' : ''}>${incompatible ? 'Refresh required' : canRejoin ? 'Rejoin' : activeGame ? 'Watch' : 'Join'}</button>`;
       row.querySelector('.gname').textContent = `${g.host_name}'s war`;
       row.querySelector('.gplayers').textContent = incompatible
