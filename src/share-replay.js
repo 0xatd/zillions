@@ -17,7 +17,9 @@ import { dailyChallenge, validDay } from './daily.js';
 // 30: build orders charge up front; pending work is timed, restored and hashed.
 // 32: plot orders work from anywhere and troops take box-select orders; a 31
 // replay would refuse the distant raise and resolve a different fight.
-export const SIM_VERSION = 33;
+// 34: the landing purse carries the Keep's price (+40 gold at tick 0); a 33
+// replay starts 40 gold lighter and resolves a different opening.
+export const SIM_VERSION = 34;
 export const SHARE_REPLAY_VERSION = 1;
 
 export const SHARE_LIMITS = Object.freeze({
