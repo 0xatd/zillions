@@ -1,3 +1,4 @@
+import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
 import { castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellAttack, spellAfterAttack, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
@@ -145,7 +146,7 @@ export class Game {
 
     // Hive nests: the enemy's producing bases. Each musters squads on its own
     // timer — raze one and you can hear the pressure drop.
-    this.nests = (map.nestSpots || []).map((s, i) => {
+    this.nests = (this.level.castleTrial ? castleTrialNests(map) : map.nestSpots || []).map((s, i) => {
       const hp = Math.round(
         NEST_HP_BASE * (1 - NEST_HP_LEVEL_SHARE + NEST_HP_LEVEL_SHARE * this.level.mult)
         * Math.max(0.6, this.diff.mult),

@@ -867,7 +867,7 @@ export class UI {
         icon: '⚔️', author: 'Zillions', players: '1–4', difficulty: 'Normal',
         description: ({1:'Build a frontier fortress, hold the forest approaches, then lead your army against three hives.',3:'Defend an exposed industrial outpost. Shift your hero and reserves between separated enemy approaches.',2:'Fortify a river bend, then choose between safe nearby income and richer deposits farther from your defenses.'})[level.id] || level.blurb || level.desc || 'Build, defend, and lead the counterattack.',
       })),
-      ...CUSTOM_LEVELS.map(level => ({id:`study-${level.id}`,level:level.id,mode:'campaign',name:level.name,icon:'🗺️',author:'Zillions',players:'Solo',difficulty:'Explore',localOnly:true,description:level.blurb})),
+      ...CUSTOM_LEVELS.map(level => ({id:`study-${level.id}`,level:level.id,mode:'campaign',name:level.name,icon:'🗺️',author:'Zillions',players:level.castleTrial?'1–4':'Solo',difficulty:level.castleTrial?'Normal':'Explore',localOnly:!level.castleTrial,description:level.blurb})),
       ...LABYRINTH_LEVELS.map((level) => ({
         id: `labyrinth-${level.id}`, level: level.id, mode: 'labyrinth', name: level.name,
         icon: '🌀', author: 'Zillions', players: '1–4', difficulty: 'Normal',

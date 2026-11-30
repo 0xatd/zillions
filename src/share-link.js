@@ -14,7 +14,7 @@
 // the room limit. A guest decides the host left from its own receipt clock,
 // or from server presence, never by subtracting the host's wall clock.
 
-import { HEROES } from './config.js';
+import { HEROES,isLocalCastleTrial } from './config.js';
 import { CLIENT_VERSION, LOBBY_PROTOCOL_VERSION } from './online.js';
 
 export const SHARE_MAX_PLAYERS = 4;
@@ -158,7 +158,7 @@ export function shareClientMatch(lobby, guest = {}) {
 }
 
 export function shareBlockers(lobby) {
-  if ((lobby?.mode || 'campaign') !== 'campaign') return [];
+  if (isLocalCastleTrial(lobby?.level) || (lobby?.mode || 'campaign') !== 'campaign') return [];
   const level = Math.max(1, Math.floor(Number(lobby?.level) || 1));
   return (lobby?.seats || [])
     .filter((seat) => shareUnlocked(seat.unlockedLevel) < level)

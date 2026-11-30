@@ -1036,6 +1036,19 @@ export const CUSTOM_LEVELS = [{
   blurb: 'Explore a first, coarse reconstruction from the recording. Choose a pocket and build on the existing terrain. Solo survey: no waves or rewards; boundaries still under review.',
   theme: { ...LEVELS[0].theme, terrain: 'castle_reconstruction', city: 'bastion' },
 }];
+// The review server opts in before modules load. Do not expose this scenario
+// to the public room service, galaxy, profile progression or normal survey.
+export const CASTLE_TRIAL_ID=1000002;
+export function enableLocalCastleTrial(){
+ if(!CUSTOM_LEVELS.some(l=>l.id===CASTLE_TRIAL_ID)){
+  const study=CUSTOM_LEVELS.find(l=>l.id===CASTLE_RECONSTRUCTION_ID);
+  CUSTOM_LEVELS.push({...study,id:CASTLE_TRIAL_ID,name:'Castle Defense — Last Stand',
+   castleTrial:true,localOnly:false,terrainStudy:false,quests:[],
+   blurb:'Choose your ground and defend your Keep. Counterattack two enemy hives and defeat their commander. Local Iron Rain playtest; enemy placement is an original Zillions scenario.'});
+ }
+}
+if(globalThis.__castleThreeSeatPreview===true && ['127.0.0.1','localhost','[::1]'].includes(globalThis.location?.hostname))enableLocalCastleTrial();
+export const isLocalCastleTrial=id=>Number(id)===CASTLE_TRIAL_ID&&CUSTOM_LEVELS.some(l=>l.id===CASTLE_TRIAL_ID);
 export function isCustomLevel(id) { return CUSTOM_LEVELS.some(level => level.id === Number(id)); }
 
 // ---------- The galaxy: the campaign never runs out of planets ----------

@@ -20,7 +20,7 @@ import { toyMat, SkyGradient, paletteShadow, paletteSkyTop } from './toy-style.j
 import { environmentMaterial } from './environment-art.js';
 import { buildColonyStreets, buildFortressBoundary } from './colony-art.js';
 import {
-  PLOT_KINDS, SIM_DT, MAP_SIZE, LEVELS, levelById, PAY_RADIUS, THREAT, SIEGE, TOWER_PRIORITY,
+  PLOT_KINDS, SIM_DT, MAP_SIZE, LEVELS, levelById, isLocalCastleTrial, PAY_RADIUS, THREAT, SIEGE, TOWER_PRIORITY,
   ITEMS, BOSS_DROPS, UNITS, TILE, TILE_INFO, LABYRINTH_LEVELS, HEROES, cultureKey,
 } from './config.js';
 import { setActiveCulture, activeCulture } from './cultures.js';
@@ -985,7 +985,7 @@ class App {
 
   async _requestMatchTicket({ levelId, mode, difficulty, roomId = null, joinToken = null, manualCoop = false, hero = null, encounter = null }) {
     if (this._isCustomBattle() || !this.auth?.isSignedIn() || this.mpRole === 'spectator') return null;
-    if (levelById(levelId)?.localOnly) return null;
+    if (isLocalCastleTrial(levelId) || levelById(levelId)?.localOnly) return null;
     const character = selectedMmoCharacter(this.profile);
     if (!character) return null;
     try {
@@ -1146,6 +1146,7 @@ class App {
     const daily = mode === 'daily' ? (this._dailyChallenge || dailyChallenge(dailyKey())) : null;
     const levelId = snap ? snap.level || 1 : daily ? daily.levelId : mp ? mp.level || 1 : this.ui.selectedLevel || 1;
     const level = levelById(levelId);
+    if(level.castleTrial)this._customBattle=true; // never grant campaign progression or rewards
     const seed = snap ? snap.seed : daily ? daily.mapSeed : level.seed;
     const heroKeys = snap ? snap.heroKeys : daily ? daily.hero : mp ? mp.heroes : { k: heroKey, camp: this.campFor(heroKey) };
     // The base culture: a resumed run keeps its own, a guest takes the host's,
@@ -4722,7 +4723,7 @@ class App {
     if (this._shareGuestShown && sig === this._shareSig) return;
     this._shareSig = sig;
     const mine = lobby.seats.find((seat) => seat.id === this._shareSelf);
-    const locked = (lobby.mode || 'campaign') === 'campaign' && (mine?.unlockedLevel || 1) < (lobby.level || 1);
+    const locked = !isLocalCastleTrial(lobby.level) && (lobby.mode || 'campaign') === 'campaign' && (mine?.unlockedLevel || 1) < (lobby.level || 1);
     if (!this._shareSeatAskedAt) this._shareSeatAskedAt = Date.now();
     if (mine) this._shareSeatAskedAt = 0;
     const waitingForSeat = !mine && Date.now() - (this._shareSeatAskedAt || Date.now()) > 8000;
@@ -5913,6 +5914,7 @@ class App {
   }
 
   async createCustomGame({ name, mapId, mode, mapName, difficulty, maxPlayers, visibility = 'public' } = {}) {
+    if (isLocalCastleTrial(mapId)) { this.ui.showBanner('This preview supports local invite links only.', '', 3000); return; }
     if (levelById(mapId)?.localOnly) { this.ui.showBanner('This terrain study is solo only.', '', 3000); return; }
     this._worldEncounter=null;
     const lobby = await this._openLobby();
