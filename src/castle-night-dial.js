@@ -1,3 +1,4 @@
+import {syncDialLoomRoad} from './castle-dial-loom-road.js';
 import {landmarkInSight,landmarkPlots} from './castle-landmark-sight.js';
 // Original P16 story. Meridian observatory crews built a clock massive enough
 // to be read from orbit. When their sky went dark they broke its silvered
@@ -49,6 +50,7 @@ export function gradeDial(m){
 export function syncDial(a,T,sources){
  const sitePlots=landmarkPlots(a.game,a.map,'P16');
  if(!a.game.nightDial||!a.terrain)return;
+ syncDialLoomRoad(a,T,sources);
  const show=landmarkInSight(a.map,'P16',sources);let root=a.terrain.userData.nightDial;
  if(!root&&!show)return;if(!root){root=new T.Group();a.terrain.add(root);a.terrain.userData.nightDial=root;
  const m=a.map,Y=(x,z)=>m.groundY(x,z),mk=(c,metal=.18)=>new T.MeshStandardMaterial({color:c,roughness:.76,metalness:metal,side:T.DoubleSide}),

@@ -1,3 +1,4 @@
+import {occupationIntro} from './castle-capture-tutorial.js';
 import {ownedGate,setCastleGate} from './castle-gates.js';
 import {OCCUPATION_AWARD,captureStatus,tickOccupation} from './castle-occupation.js';
 import {CHARTER,expansionQuote,expansionAt,claimExpansion,loseExpansion} from './castle-expansions.js';
@@ -851,7 +852,7 @@ export class Game {
     this.heroSetups.forEach((e, i) => this._spawnHero(e.k, spawns[i][0], spawns[i][1], e.camp));
     this._scatterCreeps();
     this._scatterLoot();
-    this.msg('🏳️ The frontier is yours to claim. Ride to a marked site and use Build to found your city.', 'info');
+    this.msg(this.castleCapture ? occupationIntro : '🏳️ The frontier is yours to claim. Ride to a marked site and use Build to found your city.', 'info');
   }
 
   // ---------- labyrinth setup ----------
@@ -4417,7 +4418,14 @@ export class Game {
     this.stats.damageTaken[sourceKey] = (this.stats.damageTaken[sourceKey] || 0) + dmg;
     b.hitT = this.time;
     this.emit({ type: 'bhit', x: b.cx, z: b.cz, fromId: source?.id, fx: source?.x, fz: source?.z });
-    if (this.time - (this._uaT ?? -99) > 20) {
+    const outpost = this.castleRelations && b.expansionSite != null && this.expansionAt(b.expansionSite);
+    if (outpost && outpost.ownerSeat === b.ownerSeat) {
+      if (outpost.warnOwner !== b.ownerSeat || this.time - (outpost.warnAt ?? -99) > 20) {
+        outpost.warnOwner = b.ownerSeat;
+        outpost.warnAt = this.time;
+        this.emit({ type:'outpostAttack', player:b.ownerSeat, site:b.expansionSite, x:b.cx, z:b.cz });
+      }
+    } else if (this.time - (this._uaT ?? -99) > 20) {
       this._uaT = this.time;
       this.msg('⚔️ The city is under attack!', 'warn');
       this.emit({ type: 'ping', x: b.cx, z: b.cz });

@@ -37,3 +37,11 @@ test('aggressive raiders trigger elite and side objective before six minutes; wa
  assert.deepEqual(g.castleQuests.ops.map(q=>q.id),['blackbox','breaker']);
  at(g,1081);assert.equal(g.zombies.length,1);assert.equal(g.castleQuests.ops.length,2);
 });
+
+test('the optional order quotes its total reward without promising the full amount to every seat',()=>{
+ const g=make();at(g,360);
+ assert.match(list(g)[0].text,/Reward: 100 gold\./);
+ g.commanderBases=[{},{},{},{}];
+ assert.match(list(g)[0].text,/Reward: 100 gold split across 4 commanders\./);
+ assert.equal(g.gold,0);
+});

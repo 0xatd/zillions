@@ -3724,7 +3724,7 @@ export class UI {
     if (card) card.classList.toggle('bad', tone === 'bad');
   }
 
-  showShareHost({ url, status, players, relay, level = 1, mode = 'campaign', difficulty = 'normal', maxPlayers = 4, launchReady = true, startLabel = '' } = {}) {
+  showShareHost({ url, status, players, relay, level = 1, mode = 'campaign', difficulty = 'normal', maxPlayers = 4, launchReady = true, canCancelStart = false, startLabel = '' } = {}) {
     this._shareLive = true;
     this._clearBusy();
     this.root.querySelector('#screen-setup')?.classList.add('sharemode');
@@ -3742,6 +3742,7 @@ export class UI {
         <span class="modeeyebrow">BATTLE INVITE</span>
         <h3>Invite a friend</h3>
         <p class="mphint" id="share-status"></p>
+        ${canCancelStart ? '<button class="tbtn" id="share-cancel-start" type="button">Cancel start · keep lobby</button>' : ''}
         <textarea class="share-link" id="share-url" readonly rows="3" aria-label="Invite link"></textarea>
         <div class="share-actions"><button class="tbtn" id="share-copy" type="button">Copy invite link</button></div>
         <p class="mphint" id="share-relay"></p>
@@ -3750,6 +3751,8 @@ export class UI {
       <div id="room-roster" class="roomroster"></div>
       <div id="mp-sub"></div>`;
     mp.querySelector('#share-status').textContent = status || 'Link ready.';
+    const cancelStart=mp.querySelector('#share-cancel-start');
+    if(cancelStart)cancelStart.onclick=()=>this.cb.onShareCancelStart?.();
     mp.querySelector('#share-relay').textContent = relayCopy;
     const field = mp.querySelector('#share-url');
     field.value = url || '';

@@ -1,3 +1,4 @@
+import {occupationHint} from './castle-capture-tutorial.js';
 import {ownedGate} from './castle-gates.js';
 import {pondSurveyOwner} from './castle-pond-survey.js';
 import {syncCaisson} from './castle-pearl-bell.js';
@@ -118,7 +119,7 @@ import {
 } from './share-replay.js';
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey } from './keybinds.js';
-import { pointerOrder, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop, settleBuildToggle } from './combat-input.js';
+import { battlefieldTaps, pointerOrder, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop, settleBuildToggle } from './combat-input.js';
 import {
   MMO_CLASSES, makeMmoCharacter, normalizeMmoCharacters, selectedMmoCharacter,
   addMmoCharacter, characterCamp, ensureDeployedLeader, recordMmoInstance, rewireLattice,
@@ -410,6 +411,7 @@ class App {
       onShareInvite: () => this._requestShareInvite(),
       onShareCreate: () => this._openShareLobby(),
       onShareLeave: () => this._leaveShareLink(),
+      onShareCancelStart: () => { if (this.mpRole === 'host') this._cancelShareBegin(true); },
       onShareReady: (ready) => this._setShareReady(ready),
       onQuickRandom: () => this.ui.fillQuickSetup(randomizeQuickSetup()),
       onCoachSkip: () => this._skipCoach(),
@@ -1370,7 +1372,7 @@ class App {
       this.missionIntro = { elapsed: 0, distance: this.camDist };
       this.ui.showMissionIntro(level, () => this._finishMissionIntro());
     }
-    if (!level.terrainStudy && !replay && !this.profile.games && !this.profile.tutorialDone && this.mpRole !== 'spectator' && mode === 'campaign' && this.game.firstSiege) this._startCoach();
+    if (!level.terrainStudy && !replay && !this.profile.games && !this.profile.tutorialDone && this.mpRole !== 'spectator' && mode === 'campaign' && this.game.firstSiege && !this.game.castleCapture) this._startCoach();
     else if (!level.terrainStudy && !replay && !this.profile.games && this.mpRole !== 'spectator' && mode !== 'daily') this._startTutorial();
   }
 
@@ -2148,6 +2150,12 @@ class App {
   }
 
   _startTutorial() {
+    this._tutT=0;
+    if(this.game?.castleCapture){
+      const touch=matchMedia('(pointer: coarse)').matches;
+      this._tut={steps:[[1.5,'move'],[5,'found'],[23,'expand'],[45,'takeover']].map(([time,key])=>[time,()=>occupationHint(this.game,this.myPlayer,key,touch)]),i:0};
+      return;
+    }
     const binds = this.binds();
     const build = keyLabel(binds.build);
     const push = keyLabel(binds.stance_push);
@@ -4305,7 +4313,7 @@ class App {
     this.ui.showBanner('⚔️ All players loaded — the war begins.', '', 2600);
   }
 
-  _cancelShareBegin() {
+  _cancelShareBegin(byHost = false) {
     if (!this._shareBeginNeed || this._shareBeginFinished) return;
     const attempt = this._shareBeginPayload?.attempt;
     this._shareBeginNeed = null;
@@ -4316,7 +4324,7 @@ class App {
     this._shareSig = '';
     this._sharePublishLobby();
     this._renderShareHost();
-    this.ui.showBanner('Launch canceled: a player left. Wait for everyone to reconnect and mark Ready.', '', 6000);
+    this.ui.showBanner(byHost ? 'Back in the lobby. Players can ready up again.' : 'Launch canceled: a player left. Wait for everyone to reconnect and mark Ready.', '', 6000);
   }
 
   _sharePollBegin() {
@@ -4588,7 +4596,7 @@ class App {
     const soloLeft = this._shareSoloBlocked();
     const offline = this._shareReach === 'connecting' || this._shareReach === 'reconnecting';
     const status = entering
-      ? `Waiting for ${waitingOn.join(', ')} to acknowledge the start. The match has not begun.`
+      ? `Waiting for ${waitingOn.join(', ')} to load the battlefield.`
       : offline
       ? "Can't reach room, reconnecting…"
       : gate.blockers.length
@@ -4608,6 +4616,7 @@ class App {
     this.ui.showShareHost({
       url: this._shareUrl,
       status: soloLeft && !entering ? 'Your friend left this lobby. Press Start again to play alone.' : status,
+      canCancelStart: entering,
       launchReady: entering ? false : (soloLeft ? true : !blocked),
       startLabel,
       players,
@@ -4621,7 +4630,13 @@ class App {
 
   _reapShareSeats() {
     if (!this._shareLobby || this.mpRole !== 'host' || this._shareLobby.started || this.netMode) return;
-    const result = reapStaleSeats(this._shareLobby, Date.now(), {
+    // A guest constructing the battlefield can miss the ordinary lobby
+    // heartbeat window before it can send began. Keep the existing launch
+    // barrier (and explicit leave/cancel paths); defer inferred absence only.
+    const now = Date.now();
+    if (this._shareBeginNeed?.size && !this._shareBeginFinished &&
+        now - this._shareBeginAt < 90000) return;
+    const result = reapStaleSeats(this._shareLobby, now, {
       openIds: this._shareOpenIds(),
       presentIds: this._sharePresentIds || null,
     });
@@ -8466,7 +8481,7 @@ class App {
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
     cv.addEventListener('pointermove', (e) => { this._pointer = { x: e.clientX, y: e.clientY, in: true }; });
     cv.addEventListener('pointerleave', () => { if (this._pointer) this._pointer.in = false; });
-    cv.addEventListener('pointerdown', (e) => {
+    const activateBattlefield = (e, touchTap=false) => {
       if (this.replay && this.replay.follow === false && (e.button === 2 || e.button === 1)) {
         this._replayDrag = { x: e.clientX, y: e.clientY, dx: 0, dy: 0, id: e.pointerId };
         return;
@@ -8535,8 +8550,31 @@ class App {
         const direction=best.world.clone().sub(this.camera.position),distance=direction.length();
         const ray=new THREE.Raycaster(this.camera.position,direction.normalize(),0,distance-.2);
         if(!best.enemy||!ray.intersectObject(this.terrain,true).length)this.ui.inspectUnit(this.game,best.unit,best.enemy);
-      } else {this.ui._battlePanel=null;}
-    });
+      } else {
+        this.ui._battlePanel=null;
+        if(touchTap && !this.replay && !this.isSpectator && this.myHero() && !this.myHero().dead){
+          const pick=this._pickPointer(e),point=pick.ground;
+          if(!pick.enemy && point && this.map.isWalkable(Math.floor(point.x),Math.floor(point.z))){
+            const q=quantizeOrder(point.x,point.z);
+            this.issue({t:'horder',k:'move',p:this.myPlayer,...q});
+            this._showOrderMarker(q.x,q.z,'move');
+          }
+        }
+      }
+    };
+    const taps=battlefieldTaps();
+    const ironTouch=e=>e.pointerType==='touch' && !!this.game?.level?.castleFlagship && !this.replay;
+    // Track contacts at window level so pinching with one finger over the HUD
+    // cannot turn the other finger's release into an order or a repair.
+    window.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')taps.down(e,ironTouch(e)&&e.target===cv);},true);
+    window.addEventListener('pointermove',e=>{if(e.pointerType==='touch')taps.move(e);},true);
+    window.addEventListener('pointerup',e=>{
+      if(e.pointerType!=='touch')return;
+      if(taps.end(e,ironTouch(e)&&document.elementFromPoint(e.clientX,e.clientY)===cv))activateBattlefield(e,true);
+    },true);
+    window.addEventListener('pointercancel',e=>{if(e.pointerType==='touch')taps.end(e,false);},true);
+    window.addEventListener('blur',()=>taps.reset());
+    cv.addEventListener('pointerdown', e=>{if(!ironTouch(e))activateBattlefield(e);});
   }
 
   // The current scheme. Cached because the movement path asks every frame.
@@ -9216,7 +9254,7 @@ class App {
       // order acknowledgement, in their original order. Never replay old combat FX.
       const older = g.events.slice(0, g.events.length - 30);
       const lastOrder = older.findLastIndex(e => e.player === this.myPlayer && ['hold', 'rally', 'orderconfirmed'].includes(e.type));
-      const keep = older.filter((e, i) => e.type === 'founded' || e.type === 'firstsiege' || i === lastOrder);
+      const keep = older.filter((e, i) => e.type === 'founded' || e.type === 'firstsiege' || (e.type === 'outpostAttack' && e.player === this.myPlayer) || i === lastOrder);
       g.events.splice(0, g.events.length - 30, ...keep);
     }
     const vision=fogVisionSources(g);
@@ -9454,6 +9492,14 @@ class App {
             this.stream(muzzle.x, muzzle.y, muzzle.z, e.tx, e.targetKind === 'building' ? 1.0 : 0.65, e.tz, { count: 2, color: 0xc9d84e, size: 0.34, life: 0.22 });
           }
           break;
+        case 'outpostAttack': {
+          if(e.player !== this.myPlayer) break;
+          const site=g.map.sites[e.site], name=castleClaimNotes[site?.referenceId]?.[0] || site?.name || 'Your outpost';
+          this.ui.addPing(e.x,e.z);
+          this.audio.underattack();
+          this.ui.showBanner(name+' is under attack!', 'warn', 4000);
+          break;
+        }
         case 'gateState': if(e.player===this.myPlayer)this.ui.showBanner(e.blocked?'Gate still open — clear the crossing first.':e.open?'Gate open — anyone can pass.':'Gate shut.',e.blocked?'warn':'info',1600);break;
         case 'expansionLost': case 'expansionClaimed': {
           if(e.player===this.myPlayer){
@@ -9744,7 +9790,8 @@ class App {
     this._tutT = (this._tutT || 0) + dt;
     const step = this._tut.steps[this._tut.i];
     if (step && this._tutT >= step[0]) {
-      this.ui.showBanner(step[1], '', 5200);
+      const text=typeof step[1]==='function'?step[1]():step[1];
+      if(text)this.ui.showBanner(text, '', 5200);
       this._tut.i++;
       if (this._tut.i >= this._tut.steps.length) this._tut = null;
     }

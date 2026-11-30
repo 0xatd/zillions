@@ -88,7 +88,8 @@ export function castleQuestObjectives(g){
   const text=elite?({brute:'Intercept its march; dodge the ground smash.',caller:'Break its escort, then silence the caller.',sieger:'Intercept before it reaches colony buildings.'}[d.type]):
    q.stage==='return'?'Bring the cargo carrier back to the Keep.':d.kind==='cargo'?'Send a hero to retrieve the cargo.':
    d.kind==='hold'?'Keep a hero at the relay and clear nearby enemies.':'Station a hero at the skiff to repair it.';
-  return {title:d.title,text,x:p.x,z:p.z,originX:q.x,originZ:q.z,kind:elite?'miniboss':'quest',progress:elite?(zb?Math.ceil(zb.hp)+' HP':''):d.duration?q.work+'/'+d.duration+' s':q.stage==='return'?'Returning':'Uncollected'};
+  const payout=g.commanderBases?.length>1 ? d.reward+' gold split across '+g.commanderBases.length+' commanders.' : d.reward+' gold.';
+  return {title:d.title,text:text+' Reward: '+payout,x:p.x,z:p.z,originX:q.x,originZ:q.z,kind:elite?'miniboss':'quest',progress:elite?(zb?Math.ceil(zb.hp)+' HP':''):d.duration?q.work+'/'+d.duration+' s':q.stage==='return'?'Returning':'Uncollected'};
  }).sort((a,b)=>Number(b.kind==='miniboss')-Number(a.kind==='miniboss')||distance(g,a)-distance(g,b));
 }
 function distance(g,p){return Math.min(...g.heroes.filter(h=>!h.dead).map(h=>(h.x-p.x)**2+(h.z-p.z)**2),Infinity);}

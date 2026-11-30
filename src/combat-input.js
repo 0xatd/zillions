@@ -117,3 +117,18 @@ export function tickHitStop(state = {}, dt = 0) {
   }
   return { hold, gap, present };
 }
+
+// Distinguish a single deliberate battlefield tap from native scrolling,
+// pinch, press-and-hold or a cancelled gesture. Never prevent the native
+// gesture. A second contact anywhere disqualifies both fingers until lift.
+export function battlefieldTaps() {
+  const contacts=new Set();let candidate=null;
+  return {
+    down(e,allowed){contacts.add(e.pointerId);candidate=allowed && contacts.size===1 ?
+      {id:e.pointerId,x:e.clientX,y:e.clientY,t:e.timeStamp}:null;},
+    move(e){if(candidate?.id===e.pointerId && Math.hypot(e.clientX-candidate.x,e.clientY-candidate.y)>9)candidate=null;},
+    end(e,allowed){this.move(e);const tap=!!(allowed && candidate?.id===e.pointerId && e.timeStamp-candidate.t<=550);
+      contacts.delete(e.pointerId);if(candidate?.id===e.pointerId)candidate=null;return tap;},
+    reset(){contacts.clear();candidate=null;}
+  };
+}

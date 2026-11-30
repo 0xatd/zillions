@@ -71,6 +71,16 @@ export function syncCut(a,T,sources){
  const ore=new T.Group();g.add(ore);ore.userData.at=[178.8,48.8];const ot=m.groundY(178.8,48.8);
  for(const [x,z]of [[178.5,48.5],[179.1,48.5],[178.5,49.2],[179.1,49.2]])box(ore,x,ot+.23,z,.22,.45,.3,iron);
  box(ore,178.8,ot+.65,48.85,1.22,.62,1.55,ochre);box(ore,178.8,ot+.98,48.85,.98,.08,1.29,stone);
+ // End the westward visual line at its actual mine: timber terminal and
+ // worn strike plates sit on the track gauge, not across the access apron.
+ const stop=new T.Group();g.add(stop);stop.userData.at=[178.1,48.5];stop.name='ore-spur-stop';
+ stop.position.set(178.1,m.groundY(178.1,48.5),48.5);stop.rotation.y=Math.atan2(-2.5,-2);
+ for(const side of [-1,1]){
+   box(stop,side*.40,.53,0,.20,1.06,.24,iron);
+   box(stop,side*.40,.45,-.28,.18,.99,.19,ochre).rotation.x=.6;
+ }
+ box(stop,0,.91,0,1.54,.36,.28,ochre);
+ const face=make(0xc8a074);for(const side of [-1,1])box(stop,side*.4,.92,-.17,.30,.28,.09,face);
  for(const path of [[[187.3,47],[186.8,50],[186.7,54.7],[185.9,56],[186.4,58.5],[188.3,62.4],[190.6,65.8]],[[186.7,54.7],[184.3,55.2],[181.4,54.8],[180.6,50.5],[178.1,48.5]]]){
  for(let i=1;i<path.length;i++){const [x,z]=path[i-1],[u,v]=path[i],L=Math.hypot(u-x,v-z),N=Math.ceil(L/.74);for(let k=0;k<N;k++){
  const A=x+(u-x)*(k+.5)/N,B=z+(v-z)*(k+.5)/N;if(!m.isWalkable(A|0,B|0))continue;
