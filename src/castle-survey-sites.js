@@ -8,12 +8,12 @@ export const DEFENDED_CASTLE_SITES = [
   {id:'defended-west-cove', u:.101, v:.294},
 ];
 const names={
-  'played-SE':'Southeast ridge','played-south':'Southern desert pocket',
-  'played-SW':'Southwest pond shelf','played-south-central':'South-central forest pocket',
-  P01:'North bay island',P06:'North ravine shelf',P09:'Western mill terrace',
-  'defended-river-fortress':'River fortress peninsula',
-  'defended-east-shelf':'Eastern ridge complex',
-  'defended-west-cove':'Westwater cove',
+  "played-SE":"The Hart’s Table",'played-south':'The Rain Jar',
+  'played-SW':'Southwest pond shelf · The Pearl Bell','played-south-central':'Candlekeepers’ Hollow',
+  P27:'Ninth Descent',P23:'The Painted Giant',P21:'Violet Salt Stair',P18:'Bellwether Trench',P15:'Cinderwheel Cut',P11:'The White Ledger',P08:'Last Orchard',P03:'The Broken Choir',P25:'The Blue Lung',P19:'The Lantern Whale',P17:'The Mourning Loom',P14:'Siphon Crown',P10:'Starling Fold',P07:'Ember Vault',P04:'Stormglass Light',P26:'The Letterwing',P22:'The Unfinished Face',P20:'Red Salt Kilns',P16:'The Night Dial',P13:'The Last Grip',P12:'The Last Assembly',P05:'The Hollow Keel',P02:'Counterweight Cut',P01:'North bay island',P06:'North ravine shelf',P09:'Western mill terrace',
+  'defended-river-fortress':'Heron Ferry Fortress',
+  'defended-east-shelf':'Prism Break',
+  'defended-west-cove':'Westwater Cove · The Empty Saddle',
 };
 export function castleSiteName(id){return names[id]||`Survey pocket ${id}`;}
 

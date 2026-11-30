@@ -1046,10 +1046,10 @@ export function enableLocalCastleTrial(){
   CUSTOM_LEVELS.push({...study,id:CASTLE_TRIAL_ID,name:'Castle Defense — Last Stand',
    castleTrial:true,localOnly:false,terrainStudy:false,quests:[],
    blurb:'Choose your ground and defend your Keep. Counterattack two enemy hives and defeat their commander. Local Iron Rain playtest; enemy placement is an original Zillions scenario.'});
-  CUSTOM_LEVELS.push({...study,id:CASTLE_FLAGSHIP_ID,name:'Iron Rain — The Long Siege',
+  CUSTOM_LEVELS.push({...study,id:CASTLE_FLAGSHIP_ID,name:'Iron Rain — The Long Siege',theme:{...study.theme,castleStorySurfaces:true},
    castleFlagship:true,castleTrial:true,localOnly:false,terrainStudy:false,quests:[],
    boss:{...LEVELS[4].boss,name:'The Last Regent',hp:58000,desc:'Every signal nest has fallen. The Regent comes for your Keep.'},
-   blurb:'Found a stronghold. Break six invasion fronts, take optional field contracts, and hunt their captains. Raze the last front to face the Regent.'});
+   blurb:'Found a stronghold. Break twelve invasion fronts, take optional field contracts, and hunt their captains. Raze the last front to face the Regent.'});
  }
 }
 if(globalThis.__castleThreeSeatPreview===true && ['127.0.0.1','localhost','[::1]'].includes(globalThis.location?.hostname))enableLocalCastleTrial();

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {tideAnnexFooting,coastPoint} from './castle-coastal-ruins.js';
+import {tideAnnexFooting,coastPoint,appendNorthBaySalvage} from './castle-coastal-ruins.js';
 import {mergeStaticMeshes} from './static-batch.js';
 // The station's dry annex is contained in existing blocked forest. The
 // submerged winch house sits outside the playable coast in true deep water.
@@ -60,6 +60,36 @@ export function buildCoastalRuins(map){
  // sheared lifting tower on the western bank faces the eastern counterweight.
  // No intact overhead span or wall line crosses the traversable approach.
  const [mouthX,mouthZ]=coastPoint(map,.329,.079);
+ // Old footings sit on the future lock's tiles, not on a parallel decorative curtain.
+ const settlement=map.sites.find(s=>s.referenceId==='P01');
+ const lock=settlement&&appendNorthBaySalvage(map,settlement,[],true).find(p=>p.coastalLock);
+ if(lock){
+  const fragments=new THREE.Group();fragments.name='lowwater-lock-footings';root.add(fragments);root.userData.lockFootings=fragments;
+  for(const [x,z] of lock.tiles){
+   const foot=new THREE.Group();foot.userData.tile=x;fragments.add(foot);
+   const gate=lock.arch.some(([a,b])=>a===x&&b===z),y=map.groundY(x+.5,z+.5);
+   block(foot,x+.5,y+.1,z+.5,.89,.19,gate?.4:.69,masonry);
+   if(!gate){block(foot,x+.34,y+.39,z+.5,.53,.44,.57,masonry);block(foot,x+.23,y+.67,z+.54,.28,.16,.49,paint);}
+  }
+  // Water-worn ballast: feather the wheel ruts into the local sand rather
+  // than putting a line of rectangular plinths across the founding yard.
+  const [gx,gz]=lock.gate,verts=[],colors=[],indices=[];
+  const color=new THREE.Color(0x786951);
+  for(let i=0;i<=52;i++){
+   const t=i/52,cz=gz-.5-16*t,cx=gx+.5+3.85*Math.sin(t*2.3);
+   const court=Math.exp(-((t-.88)**2)/.009);
+   for(let j=0;j<=12;j++){
+    const u=(j-6)/6,w=(1.36+court*1.65)*(1+.09*Math.sin(i*.93+j*.25));
+    const x=cx+u*w,z=cz+.05*Math.cos(i*.7+j);
+    const wear=(.33+.30*Math.exp(-((Math.abs(u)-.46)**2)/.026))*(1-Math.abs(u)**2)*Math.min(1,i/3,(52-i)/5);
+    verts.push(x,map.groundY(x,z)+.065,z);colors.push(color.r,color.g,color.b,wear);
+    const n=i*13+j;if(i&&j)indices.push(n-14,n-13,n,n-14,n,n-1);
+   }
+  }
+  const track=new THREE.BufferGeometry();track.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));track.setAttribute('color',new THREE.Float32BufferAttribute(colors,4));track.setIndex(indices);track.computeVertexNormals();
+  const trackMat=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1});
+  const serviceTrack=new THREE.Mesh(track,trackMat);serviceTrack.name='weathered-slipway-track';root.add(serviceTrack);
+ }
  const seaWorks=new THREE.Group();seaWorks.name='broken-tidal-lock';root.add(seaWorks);
  const dark=new THREE.MeshStandardMaterial({color:0x334852,roughness:.82}),warning=new THREE.MeshStandardMaterial({color:0xc88a43,roughness:.78});
  const wetBox=(cx,cz,w,d)=>{for(let z=Math.floor(cz-d*.5);z<=Math.floor(cz+d*.5);z++)for(let x=Math.floor(cx-w*.5);x<=Math.floor(cx+w*.5);x++)if(map.tiles[map.idx(x,z)]!==TILE.WATER)return false;return true;};
@@ -116,6 +146,10 @@ export function buildCoastalRuins(map){
  site.position.set(bx,by,bz);
  return root;
 }
-export function updateCoastalRuins(group,siteId,rebuilt){
- if(!group)return;for(const g of group.children){const claimed=g.name==='ruin-'+siteId;if(g.userData.claim)g.userData.claim.visible=claimed;if(g.userData.rebuild)g.userData.rebuild.visible=claimed&&!!rebuilt;}
+export function updateCoastalRuins(group,siteId,rebuilt,lockBuilt=false,parts=[]){
+ if(!group)return;
+ const feet=group.userData.lockFootings;
+ if(feet){feet.visible=!lockBuilt;for(const f of feet.children){
+ const p=parts.find(p=>p.tiles.some(([x])=>x===f.userData.tile));f.visible=!p?.tier;f.userData.plotId=p?.ruinSection?p.id:null;}}
+ for(const g of group.children){const claimed=g.name==='ruin-'+siteId;if(g.userData.claim)g.userData.claim.visible=claimed;if(g.userData.rebuild)g.userData.rebuild.visible=claimed&&!!rebuilt;}
 }

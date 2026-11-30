@@ -11,7 +11,7 @@ import { Game } from './game.js';
 import { stateHash } from './lockstep-hash.js';
 import { dailyChallenge, validDay } from './daily.js';
 
-export const SIM_VERSION = 25;
+export const SIM_VERSION = 28;
 export const SHARE_REPLAY_VERSION = 1;
 
 export const SHARE_LIMITS = Object.freeze({
@@ -27,7 +27,7 @@ export const SHARE_LIMITS = Object.freeze({
 
 export const REPLAY_ID = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz]{8}$/;
 
-const MODES = new Set(['campaign', 'survival', 'labyrinth', 'daily']);
+const MODES = new Set(['campaign', 'survival', 'labyrinth', 'daily', 'battle-or-ally']);
 const isObj = (value) => value && typeof value === 'object' && !Array.isArray(value);
 
 const fail = (error, detail = null) => ({ ok: false, error, ...(detail ? { detail } : {}) });
@@ -142,6 +142,7 @@ export function validateShareReplay(raw) {
   if (!Number.isInteger(raw.hash)) return fail('invalid_replay', 'hash');
   const leaders = normalizeLeaders(raw.leaders);
   if (!leaders) return fail('invalid_replay', 'leaders');
+  if (raw.mode === 'battle-or-ally' && (!level.castleFlagship || leaders.length < 2)) return fail('invalid_replay', 'rival_setup');
   if (raw.worldArmy != null && (!Array.isArray(raw.worldArmy) || raw.worldArmy.length > leaders.length || raw.worldArmy.some(n => !Number.isInteger(n) || n < 0 || n > 40) || (raw.worldArmy.length && raw.mode !== 'campaign'))) return fail('invalid_replay', 'worldArmy');
   let day = null;
   if (raw.mode === 'daily') {

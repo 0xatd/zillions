@@ -25,7 +25,8 @@ const CURRENT_RULES = 'survival-plots';
 // A v17 tab drops the command and hashes a different hero, so it cannot share
 // a room or a Watch session with this build.
 // v29: Iron Rain preparation, physical resource income and source-bound finale.
-export const LOBBY_PROTOCOL_VERSION = 29;
+// v30: seeded, seat-specific Iron Rain scouting arrivals.
+export const LOBBY_PROTOCOL_VERSION = 32;
 export const CLIENT_VERSION = '0.1.0';
 const CHAT_LIMIT = 500;
 const CHANNEL_READY_MS = 8000;

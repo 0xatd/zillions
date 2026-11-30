@@ -1,3 +1,30 @@
+import {gradeCaisson} from './castle-pearl-bell.js';
+import {gradeSaddle} from './castle-empty-saddle.js';
+import {gradeDescent} from './castle-ninth-descent.js';
+import {gradeGiant} from './castle-painted-giant.js';
+import {gradeViolet} from './castle-violet-stair.js';
+import {gradeBell} from './castle-bellwether.js';
+import {gradeRotary} from './castle-rotary-yard.js';
+import {gradeFace} from './castle-unfinished-face.js';
+import {gradeWing} from './castle-letterwing.js';
+import {gradeHearth} from './castle-harts-table.js';
+import {gradeJar} from './castle-rain-jar.js';
+import {gradeKilns} from './castle-red-kilns.js';
+import {gradeDial} from './castle-night-dial.js';
+import {gradeGrip} from './castle-last-grip.js';
+import {gradeAssembly} from './castle-last-assembly.js';
+import {gradeLung} from './castle-blue-lung.js';
+import {gradeWhale} from './castle-lantern-whale.js';
+import {gradeLoom} from './castle-mourning-loom.js';
+import {gradeSiphon} from './castle-siphon-crown.js';
+import {gradeStarlingFold} from './castle-starling-fold.js';
+import {gradeEmberVault} from './castle-ember-vault.js';
+import {gradeKeel} from './castle-hollow-keel.js';
+import {gradeStormglass} from './castle-stormglass.js';
+import {gradeLedger} from './castle-white-ledger.js';
+import {gradeOrchard} from './castle-amber-orchard.js';
+import {gradeStormHarp} from './castle-stormharp.js';
+import {gradeCut} from './castle-counterweight-cut.js';
 import {gradeQuietLine,fitSignalBenches} from './castle-north-ravine.js';
 import { gradeWesternMillBench } from './castle-mill-haulroad.js';
 import { CASTLE_HYDRO_RELIEF } from './castle-indexed-hydro.js';
@@ -68,7 +95,7 @@ export function applyCastleRelief(map) {
   map.ledgeH[k]=h;map.ledgeW[k]=1; // water neighbors also need a closed cliff skirt
  }
  gradeQuietLine(map);fitSignalBenches(map);
- gradeWesternMillBench(map);
+ gradeCaisson(map);gradeSaddle(map);gradeDescent(map);gradeGiant(map);gradeViolet(map);gradeBell(map);gradeRotary(map);gradeLung(map);gradeWhale(map);gradeLoom(map);gradeSiphon(map);gradeStarlingFold(map);gradeEmberVault(map);gradeStormglass(map);gradeWesternMillBench(map);gradeCut(map);gradeKeel(map);gradeAssembly(map);gradeGrip(map);gradeDial(map);gradeKilns(map);gradeFace(map);gradeWing(map);gradeHearth(map);gradeJar(map);gradeStormHarp(map);gradeOrchard(map);gradeLedger(map);
  // Graded approaches: never leave a vertical height discontinuity between
  // two traversable cells. Lower only the patch's outer skirt; do not create
  // new paths or erase barriers. 0.22 units/tile is the study's adaptation,

@@ -1,3 +1,4 @@
+import {splitWardSections} from './castle-wall-walk.js';
 // Authored geology for the Quiet Line, NOT a claim about original elevations.
 // Aligned to P06's registered centre, not an inferred or relocated WC3 spawn.
 import {TILE} from './config.js';
@@ -50,7 +51,7 @@ export function quietLineDefenseBlueprint(site){
  return runs.flatMap(([ward,x,z,dx,dz,n,door])=>Array.from({length:n},(_,i)=>({ward,x:site.x+x+i*dx,z:site.z+z+i*dz,kind:(i===door||i===door+1)?'gate':'wall'})))
 }
 
-export function appendQuietLineGates(site,plots){
+export function appendQuietLineGates(site,plots,individual=false){
  const cells=quietLineDefenseBlueprint(site);
  for(const [ward,name,dx,dz] of [['signal-cut','High Signal Gate',0,1],['convoy-road','Convoy Road Gate',1,0],['east-saddle','Switchback Gate',-1,0]]){
   const run=cells.filter(c=>c.ward===ward);if(!run.length)continue;
@@ -58,5 +59,5 @@ export function appendQuietLineGates(site,plots){
   const wallWalk=run.filter(c=>c.kind==='wall').map(c=>[c.x,c.z,dx,dz]);
   plots.push({id:1+Math.max(...plots.map(p=>p.id)),kind:'wall',role:'rampart',name,x,z,size:1,cx:x+.5,cz:z+.5,anchor:gate,tiles,gate,arch,wallWalk,tier:0,paid:0,branch:null});
  }
- return plots;
+ return individual?splitWardSections(plots,3):plots;
 }

@@ -1,3 +1,4 @@
+import {claimSiteIndex,castleClaimNotes} from './castle-claim.js';
 import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud-art.js';
 import { castleQuestObjectives } from './castle-quests.js';
 import { battlefieldAwareness } from './battlefield-awareness.js';
@@ -26,7 +27,7 @@ import { dailyScore, formatDailyStanding, modifierInfo } from './daily.js';
 import { combatAlert, firstWaveApproach, pauseVeilHidden, runReview } from './combat-readability.js';
 import { TERRAIN_SHAPES, TerrainField } from './terrain.js';
 import { CITY_PLANS } from './plots.js';
-import { FOG_DARKNESS, FOG_EDGE_SOFTNESS, fogVisionSources, visibleInFog } from './fog-of-war.js';
+import { FOG_DARKNESS, FOG_EDGE_SOFTNESS, fogVisionSources, visibleInFog,rivalInView } from './fog-of-war.js';
 import {
   MMO_CLASSES, MMO_RACES, CLASS_ATTRS, CREATOR_PARTS, APPEARANCES, xpToMmoLevel, STASH_SLOTS,
   allocateLatticeNode, deallocateLatticeNode, rewireLattice, normalizeEquipment, characterAttributes,
@@ -629,6 +630,7 @@ export class UI {
   }
 
   _startCopyFor(mode) {
+    if (mode==='battle-or-ally')return 'START BATTLE OR ALLY';
     return mode === 'survival'
       ? '▶  START — SURVIVE AS LONG AS YOU CAN'
       : mode === 'labyrinth'
@@ -880,6 +882,7 @@ export class UI {
         description: ({1:'Build a frontier fortress, hold the forest approaches, then lead your army against three hives.',3:'Defend an exposed industrial outpost. Shift your hero and reserves between separated enemy approaches.',2:'Fortify a river bend, then choose between safe nearby income and richer deposits farther from your defenses.'})[level.id] || level.blurb || level.desc || 'Build, defend, and lead the counterattack.',
       })),
       ...CUSTOM_LEVELS.map(level => ({id:`study-${level.id}`,level:level.id,mode:'campaign',name:level.name,icon:'🗺️',author:'Zillions',players:level.castleTrial?'1–4':'Solo',difficulty:level.castleTrial?'Normal':'Explore',format:level.castleFlagship?'FULL SIEGE · ~2 HOURS':level.castleTrial?'SHORT TRIAL':'TERRAIN STUDY',localOnly:!level.castleTrial,description:level.blurb})),
+      ...CUSTOM_LEVELS.filter(l=>l.castleFlagship).map(l=>({id:'castle-battle-or-ally',level:l.id,mode:'battle-or-ally',name:'Iron Rain — Battle or Ally',icon:'⚔️',author:'Zillions',players:'2–4',format:'RIVAL KEEPS',difficulty:'Normal',description:'Hold a ruin for 15 seconds to establish your Keep. Fight rival Keeps or offer an alliance. The last side standing wins.'})),
       ...LABYRINTH_LEVELS.map((level) => ({
         id: `labyrinth-${level.id}`, level: level.id, mode: 'labyrinth', name: level.name,
         icon: '🌀', author: 'Zillions', players: '1–4', difficulty: 'Normal',
@@ -930,11 +933,12 @@ export class UI {
         ? `<span class="modeeyebrow">ARCADE MAP</span><div class="custom-map-preview">${map.icon}</div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p><dl><div><dt>MODE</dt><dd>${map.format || (map.mode === 'campaign' ? 'CAMPAIGN' : map.mode.toUpperCase())}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div><div><dt>DIFFICULTY</dt><dd>${map.difficulty}</dd></div><div><dt>AUTHOR</dt><dd>${map.author}</dd></div></dl>`
         : '<span class="modeeyebrow">ARCADE</span><h2>CHOOSE A MAP</h2><p>Browse Zillions maps, then play immediately or host a lobby.</p>';
       if (map) this._customMapPreview(map.level);
-      join.textContent = 'PLAY NOW';
+      join.textContent = map?.mode==='battle-or-ally' ? 'SET UP MATCH' : 'PLAY NOW';
       join.disabled = !map;
       create.textContent = 'HOST GAME';
-      create.disabled = !map || !!map.localOnly;
-      create.title = map?.localOnly ? 'This terrain study is solo only.' : '';
+      create.classList.toggle('hidden',map?.mode==='battle-or-ally');
+      create.disabled = !map || !!map.localOnly || map.mode==='battle-or-ally';
+      create.title = map?.mode==='battle-or-ally' ? 'Open match setup to invite commanders.' : map?.localOnly ? 'This terrain study is solo only.' : '';
       return;
     }
 
@@ -968,6 +972,7 @@ export class UI {
     if (game) this._customMapPreview(publicRoomSetup(game).level);
     join.textContent = !game || game.status === 'open' ? 'JOIN GAME' : 'WATCH GAME';
     join.disabled = !game || game.protocol_compatible === false;
+    create.classList.remove('hidden');
     create.textContent = 'CREATE GAME';
     create.disabled = false;
   }
@@ -2408,6 +2413,7 @@ export class UI {
     this._loadHeroPortraits();
     const title = online
       ? `🌐 ${online.visibility === 'private' ? 'Private' : 'Public'} game — code ${online.join_code}`
+      : mode === 'battle-or-ally' ? 'Battle or Ally — invite 2–4 commanders'
       : coop ? 'Party battle — one hero each'
       : mode === 'survival' ? '💀 Survival — how high can you drive the Threat?'
       : mode === 'labyrinth' ? '🌀 The Labyrinth — no colony, no army, no way but through'
@@ -2522,6 +2528,7 @@ export class UI {
         for (let id = LEVELS.length + 1; id <= Math.max(cleared + 1, LEVELS.length + 1); id++) ids.push(id);
       }
     }
+    if (mode==='battle-or-ally') { ids = CUSTOM_LEVELS.filter(l=>l.castleFlagship).map(l=>l.id); this.selectedLevel=ids[0]; }
     if (this._campaignEncounter && this._encounterLevel) ids = ids.filter(id => id === this._encounterLevel);
     for (const id of ids) {
       const lv = levelById(id);
@@ -2685,11 +2692,12 @@ export class UI {
       if (button && !button.disabled) this.cb.onCast(Number(button.dataset.abilitySlot));
     };
     big.onclick = () => {
-      if (this._bigMode === 'found') this.cb.onFound && this.cb.onFound();
+      if (this._bigMode === 'found') this.cb.onFound && this.cb.onFound(this._claimIndex);
       else if (this._bigMode === 'cast') this.cb.onCast();
       else if (this._bigMode === 'build') this.cb.onBuildToggle && this.cb.onBuildToggle();
     };
     big.onmouseenter = (e) => {
+      if (this._bigMode === 'found') return;
       const hh = this._game ? this._game.heroes[this._p] : null;
       if (hh) this._showTip(e, this._heroTip(heroCopy(hh.def, this._hudCharacter)));
     };
@@ -2733,7 +2741,7 @@ export class UI {
       const visible=!selection.enemy||fogVisionSources(game).some(s=>Math.hypot(s.x-unit?.x,s.z-unit?.z)<s.radius);
       if(selection.game!==game||!unit||unit.dead||unit.hp<=0||!visible){this._battlePanel=null;panel.classList.add('hidden');return;}
       const def=heroCopy(unit.def||{},unit===game.heroes[player]?this._hudCharacter:null),stats=unit.hero?game.heroStats(unit):null;
-      const activity=unit.windup?(unit.windup.kind==='acid'?'Aiming acid — move out of the ring':'Winding up a smash — move or interrupt'):unit.target?'Engaging a target':unit.moving?'Moving':selection.enemy?'Holding position':({defend:'Defending the city',guard:'Following the hero',attack:'Pushing the lanes'}[game.stance]||'Holding position');
+      const activity=unit.windup?(unit.windup.kind==='acid'?'Aiming acid — move out of the ring':'Winding up a smash — move or interrupt'):unit.target?'Engaging a target':unit.moving?'Moving':selection.enemy?'Holding position':({defend:'Defending the city',guard:'Following the hero',attack:'Pushing the lanes'}[game.stanceFor?.(unit.ownerSeat??p)??game.stance]||'Holding position');
       const hp=Math.max(0,Math.ceil(unit.hp)),max=Math.ceil(unit.maxHp);
       html=`<h3>${escapeHtml(def.name||(unit.type?unit.type[0].toUpperCase()+unit.type.slice(1):'Unit'))}</h3><p>${selection.enemy?'Enemy':unit.hero?'Allied hero':'Allied troop'} · ${escapeHtml(activity)}</p><div class="inspect-health"><span style="width:${Math.max(0,Math.min(100,unit.hp/unit.maxHp*100))}%"></span></div><b>${hp} / ${max} HP</b><dl><dt>Damage</dt><dd>${Math.round(stats?.damage??def.dmg??0)}</dd><dt>Range</dt><dd>${(stats?.range??def.ranged??def.range??.75).toFixed(1)}</dd><dt>Speed</dt><dd>${(stats?.speed??(selection.enemy?def.chase:def.speed)??0).toFixed(1)}</dd></dl>${def.desc?`<p>${escapeHtml(def.desc)}</p>`:''}`;
     }
@@ -2750,25 +2758,27 @@ export class UI {
   update(game, p = 0, controls = {}) {
     if(this._battleGame!==game){this._battleGame=game;this._battlePanel=null;}
     this._updateBattleDetails(game,p);
-    const builder=this.root.querySelector('#builder-controls'),b=game.builders;
+    const builder=this.root.querySelector('#builder-controls'),b=game.commanderBases?game.commanderBases[p]?.crew:game.builders,sharedGuest=!game.commanderBases&&p!==0;
     builder.classList.toggle('hidden',!b||game.mode==='labyrinth'||game.over||!!this._battlePanel);
     if(b){
       this._builderPaused=b.paused;
-      for (const button of this.root.querySelectorAll('[data-worker]')) {button.disabled=p!==0;button.classList.toggle('sel',!b.paused&&button.dataset.worker===b.order);}
+      for (const button of this.root.querySelectorAll('[data-worker]')) {button.disabled=sharedGuest;button.classList.toggle('sel',!b.paused&&button.dataset.worker===b.order);}
       this.root.querySelector('#builder-toggle').textContent='Builders · '+BUILDER_ORDERS[b.order];
-      this.root.querySelector('#builder-status').textContent=b.paused?'Paused · choose an order to start':builderStatus(game);
+      this.root.querySelector('#builder-status').textContent=b.paused?'Paused · choose an order to start':(game.commanderBases?b.status:builderStatus(game));
       const order=this.root.querySelector('#builder-order'),reserve=this.root.querySelector('#builder-reserve'),pause=this.root.querySelector('#builder-pause');
       if(document.activeElement!==order)order.value=b.order;
       if(document.activeElement!==reserve)reserve.value=b.reserve;
-      for(const control of [order,reserve,pause])control.disabled=p!==0;
+      for(const control of [order,reserve,pause])control.disabled=sharedGuest;
       pause.textContent=b.paused?'Resume':'Pause';
-      for(const kind of ['tower','wall']){const field=this.root.querySelector('#builder-'+kind);if(document.activeElement!==field)field.value=b.branches?.[kind]||'ask';field.disabled=p!==0;}
-      this.root.querySelector('#builder-help').textContent=p!==0?'The host directs the shared colony crew.':(b.paused ? 'Crew is standing by — choose an order or Resume. The siege keeps running. ' : b.status==='No eligible work' ? 'Current order is complete. Choose another order or capture more ground. ' : '')+({maintain:'Repair and rebuild only.',develop:'Balance income, troops and defenses in existing holdings.',expand:'Secure reachable outposts on friendly ground.',fortify:'Build walls and gate defenses.',prosper:'Grow income before military spending.',mobilize:'Prioritize camps and troop production.'}[b.order]);
+      for(const kind of ['tower','wall']){const field=this.root.querySelector('#builder-'+kind);if(document.activeElement!==field)field.value=b.branches?.[kind]||'ask';field.disabled=sharedGuest;}
+      this.root.querySelector('#builder-help').textContent=sharedGuest?'The host directs the shared colony crew.':(b.paused ? 'Crew is standing by — choose an order or Resume. The siege keeps running. ' : b.status==='No eligible work' ? 'Current order is complete. Choose another order or capture more ground. ' : '')+({maintain:'Repair and rebuild only.',develop:'Balance income, troops and defenses in existing holdings.',expand:'Secure reachable outposts on friendly ground.',fortify:'Build walls and gate defenses.',prosper:'Grow income before military spending.',mobilize:'Prioritize camps and troop production.'}[b.order]);
     }
     const q = (id) => this.root.querySelector(id);
+    const founding=game.commanderBases ? game.canFound(p) : game.phase==='found';
+    this._paintCapture(game,p);
     const controlMode = controls.controlMode || 'build';
     this.setControlMode(controlMode);
-    q('#r-gold').innerHTML = `Gold <b>${Math.floor(game.gold)}</b><small class="income-rate">+${((game.incomeRate || 0) * 60).toFixed(1)}/min</small>`;
+    q('#r-gold').innerHTML = `Gold <b>${Math.floor(game.commanderBases ? game.goldFor(p) : game.gold)}</b><small class="income-rate">+${((game.commanderBases?.[p]?.incomeRate ?? game.incomeRate ?? 0) * 60).toFixed(1)}/min</small>`;
     q('#r-gold').title = 'Gold · income from surviving buildings. Captured ground needs a Forward Camp in Iron Rain. Building and repair spending reduces the balance.';
 
     // Threat: the clock that replaced nightfall. The bar inside the chip fills
@@ -2777,8 +2787,8 @@ export class UI {
     const held = game.heldNodes ? game.heldNodes() : 0;
     const nests = game.liveNests ? game.liveNests() : 0;
     const frac = Math.max(0, Math.min(1, (game.threat || 0) % 1));
-    q('#r-day').innerHTML = game.level.terrainStudy ? '<b>Terrain exploration</b>' : game.phase === 'found'
-      ? '🏳️ <b>Claim your ground</b>'
+    q('#r-day').innerHTML = game.level.terrainStudy ? '<b>Terrain exploration</b>' : founding
+      ? game.castleCapture ? '<b>Scout a ruin</b>' : '🏳️ <b>Claim your ground</b>'
       : game.ironRain?.prep > 0
         ? `<b>Prepare ${Math.ceil(game.ironRain.prep)}s</b>`
       : game.finalStand
@@ -2809,13 +2819,33 @@ export class UI {
       const sites = game.nests.filter(n => !n.offMap);
       const remaining = sites.filter(n => n.alive);
       const ops = knownSiegeOrders(game), quest = ops[0];
-      const objective = remaining.length ? 'Destroy all enemy spawns to draw out the commander.' : 'All spawns destroyed. Defeat the commander to win.';
-      q('#siege-count').textContent = 'Spawns ' + (sites.length - remaining.length) + '/' + sites.length;
-      q('#siege-side').textContent = quest ? (quest.kind === 'miniboss' ? 'Miniboss' : 'Side quest') : 'Orders';
+      const relations=game.castleRelations, dip=q('#siege-diplomacy');
+      dip.hidden=!relations;
+      if(relations && orders.open){
+        const vision=fogVisionSources(game),targets=relations.sides.map((_,to)=>{const k=game.hqFor?.(to);return !!(k&&visibleInFog(vision,k.cx,k.cz));});
+        const key=JSON.stringify([p,relations,targets,game.commanderBases.map(b=>b.site),!!game.over]);
+        if(dip.dataset.key!==key){dip.dataset.key=key; dip.replaceChildren();
+          relations.sides.forEach((side,to)=>{
+            if(to===p)return;
+            const btn=document.createElement('button'), alive=Boolean(relations.alive & (1<<to)), allied=side===relations.sides[p];
+            const sent=Boolean(relations.offers[p] & (1<<to)), received=Boolean(relations.offers[to] & (1<<p));
+            const ready=Boolean(game.hqFor(p)&&game.hqFor(to));
+            btn.type='button';btn.textContent='Seat '+(to+1)+' · '+(!alive?'Defeated':allied?'Ally':!ready?'Awaiting Keeps':sent?'Offer sent':received?'Accept alliance':'Offer alliance');
+            btn.disabled=game.over||!ready||!alive||allied||sent||!(relations.alive & (1<<p));
+            btn.onclick=()=>this.cb.onAlliance?.(to);dip.appendChild(btn);
+            if(!game.over&&alive&&!allied&&targets[to]&&(relations.alive&(1<<p))){
+              const raid=document.createElement('button');raid.type='button';raid.textContent='Attack Seat '+(to+1)+' Keep';raid.onclick=()=>{orders.open=false;this.cb.onRaidKeep?.(to);};dip.appendChild(raid);
+            }
+          });
+        }
+      }
+      const objective = relations ? 'Defeat rival Keeps or ally. Every member must agree; alliances last the match.' : remaining.length ? 'Destroy all enemy spawns to draw out the commander.' : 'All spawns destroyed. Defeat the commander to win.';
+      q('#siege-count').textContent = relations ? 'Battle or Ally' : 'Spawns ' + (sites.length - remaining.length) + '/' + sites.length;
+      q('#siege-side').textContent = relations ? 'Diplomacy' : quest ? (quest.kind === 'miniboss' ? 'Miniboss' : 'Side quest') : 'Orders';
       if (orders.open) {
         q('#siege-instruction').textContent = objective;
-        q('#siege-targets').textContent = remaining.map(n => n.name).filter(Boolean).join(' · ');
-        const entries = ops.map(o => ({...o, direction:bearing(game.heroes[p],o)}));
+        q('#siege-targets').textContent = relations ? '' : remaining.map(n => n.name).filter(Boolean).join(' · ');
+        const entries = relations ? [] : ops.map(o => ({...o, direction:bearing(game.heroes[p],o)}));
         const list=q('#siege-quests');
         const key=JSON.stringify(entries.map(o=>[o.title,o.text,o.direction,o.progress]));
         // Retain focused buttons as time or health changes.
@@ -2836,11 +2866,12 @@ export class UI {
     q('#stancebar').classList.toggle('hidden', labyrinth);
     q('#mode-toggle').classList.toggle('hidden', labyrinth);
     this.showBlessings(game, p);
-    if (this._stance !== game.stance) {
-      this._stance = game.stance;
+    const localStance=game.stanceFor?.(p)??game.stance;
+    if (this._stance !== localStance) {
+      this._stance = localStance;
       for (const chip of this.root.querySelectorAll('#stancebar .stance')) {
-        chip.classList.toggle('sel', chip.dataset.st === game.stance);
-        chip.setAttribute('aria-pressed', String(chip.dataset.st === game.stance));
+        chip.classList.toggle('sel', chip.dataset.st === localStance);
+        chip.setAttribute('aria-pressed', String(chip.dataset.st === localStance));
       }
     }
     if (labyrinth) {
@@ -2855,14 +2886,15 @@ export class UI {
           : '❤️ <b>No lives left</b> — the next fall is final.';
     } else {
       const firstSiege = game.firstSiegeStatus?.();
-      const army = game.units.filter((u) => !u.hero && !u.dead).length;
-      const squads = new Set(game.units.filter((u) => !u.hero && !u.dead && u.squadId).map((u) => u.squadId)).size;
+      const localArmy=game.units.filter(u=>!u.hero&&!u.dead&&(!game.commanderBases||u.ownerSeat===p));
+      const army=localArmy.length;
+      const squads = new Set(localArmy.filter((u) => u.squadId).map((u) => u.squadId)).size;
       const stanceText = {
         defend: 'holding the city line',
         guard: 'escorting heroes · Keep not garrisoned',
         attack: 'pushing the lanes',
         rally: 'holding rally point',
-      }[game.stance] || 'awaiting orders';
+      }[localStance] || 'awaiting orders';
       const armyStatus = q('#army-status');
       const formationDetail = army
         ? `${army} troops in ${squads || army} formations · ${stanceText} · camps keep mustering`
@@ -2874,7 +2906,7 @@ export class UI {
     if (this._awarenessGame !== game || !this._awareness || game.time < this._awarenessTime || game.time - this._awarenessTime >= .25) {
       this._awarenessGame = game;
       this._awarenessTime = game.time;
-      this._awareness = battlefieldAwareness(game);
+      this._awareness = battlefieldAwareness(game,p);
     }
     const awareness = this._awareness;
     q('#r-z').textContent = `Visible ${awareness.enemies}`;
@@ -2903,14 +2935,14 @@ export class UI {
     if (this._nearestContact) q('#r-z').textContent += ` · ${this._nearestContact}`;
     const alert = combatAlert(game, p);
     const alertBox = q('#combat-alert');
-    const keep = game.buildings?.find(b => b.kind === 'hq' && b.alive);
+    const keep = game.commanderBases ? game.hqFor(p) : game.buildings?.find(b => b.kind === 'hq' && b.alive);
     const keepStatus = keep ? `${Math.ceil(keep.hp)} / ${keep.maxHp} HP · ${bearing(game.heroes[p], {x:keep.cx, z:keep.cz})}` : '';
-    const alertKey = (alert?.key || '') + (alert?.key.startsWith('keep') ? game.stance : '');
+    const alertKey = (alert?.key || '') + (alert?.key.startsWith('keep') ? localStance : '');
     if (alertKey !== this._combatAlertKey) {
       this._combatAlertKey = alertKey;
       if (alert) {
         alertBox.className = `combat-alert ${alert.tone}`;
-        alertBox.innerHTML = `<span>${alert.icon}</span><div><b>${alert.title}</b><small>${alert.detail}${alert.key.startsWith('keep') ? ' · <span data-keep-status></span>' : ''}</small>${keep && alert.key.startsWith('keep') && game.stance !== 'defend' ? '<button type="button" id="recall-army" class="tbtn">Recall army</button>' : ''}</div>`;
+        alertBox.innerHTML = `<span>${alert.icon}</span><div><b>${alert.title}</b><small>${alert.detail}${alert.key.startsWith('keep') ? ' · <span data-keep-status></span>' : ''}</small>${keep && alert.key.startsWith('keep') && localStance !== 'defend' ? '<button type="button" id="recall-army" class="tbtn">Recall army</button>' : ''}</div>`;
         alertBox.querySelector('#recall-army')?.addEventListener('click', () => this.cb.onStance?.('defend'));
       } else {
         alertBox.className = 'combat-alert hidden';
@@ -2989,12 +3021,15 @@ export class UI {
       const big = q('#bigaction');
       const ab = h.def.ability;
       const paying = !!controls.paying;
-      if (game.phase === 'found') {
+      if (founding && !game.castleCapture) {
         this._bigMode = 'found';
-        const near = game.map.sites.some((s) => (h.x - s.x) ** 2 + (h.z - s.z) ** 2 < 64);
-        big.className = 'bigaction bell';
-        big.innerHTML = `<span class="bicon">🏳️</span><span class="btext">${near ? 'Found the city HERE' : 'Found the city — return to the flag'}<small>${this._keyLabel('build')}</small></span>`;
-        big.disabled = !!h.dead;
+        const index = claimSiteIndex(game.map.sites, h);
+        this._claimIndex = index;
+        const site = game.map.sites[index];
+        const note = game.map.referenceStudy && game.castlePlanVersion >= 1 && castleClaimNotes[site?.referenceId];
+        const occupied=index>=0 && game.commanderBases?.some(b=>b.site===index);
+        const title = occupied ? 'Already claimed' : note ? 'Claim ' + note[0] : site ? 'Found the city HERE' : 'Found the city — return to the flag';
+        this._paintBig(big, 'bigaction bell' + (note ? ' fortress-claim' : ''), `<span class="btext">${escapeHtml(title)}<small>${escapeHtml(note ? note[1] : this._keyLabel('build'))}</small></span>`, h.dead || occupied || (!site && game.map.referenceStudy && game.castlePlanVersion >= 1));
       } else if (controlMode === 'build' && game.buildTargetFor) {
         const target = game.buildTargetFor(h);
         if (target) {
@@ -3038,6 +3073,20 @@ export class UI {
 
   // Rewriting the button every frame destroyed the element under the cursor
   // and cancelled a click before it could pay.
+  _paintCapture(game,p){
+    const box=this.root.querySelector('#site-capture'),state=game.captureStatus?.(p);
+    box.hidden=!state||game.over;if(box.hidden)return;
+    const site=game.map.sites[state.site],name=castleClaimNotes[site?.referenceId]?.[0]||site?.name||'Ruin';
+    const mine=state.claimant===p,total=state.seconds||15,elapsed=Math.max(0,Math.min(total,state.progress||0));
+    const enemy=state.state==='enemy', capturing=state.state==='capturing',contested=state.state==='contested'||state.contested;
+    const annex=game.expansionAt?.(state.site);
+    const ownership=state.ownerSeat===p?'Your':(game.castleRelations&&game.castleRelations.sides[state.ownerSeat]!==game.castleRelations.sides[p])?'Enemy':'Allied';
+    const stateText=enemy?'Enemy command center — destroy it to capture this site.':contested?'Contested · timer paused until enemies leave.':capturing?(mine||state.claimant==null?'Hold the site':'Another commander is capturing')+' · '+Math.ceil(total-elapsed)+'s':state.state==='held'?ownership+(annex?' outpost':' Keep'):(state.reason||'Capture unavailable');
+    box.querySelector('b').textContent=name;
+    box.querySelector('span').textContent=stateText;
+    const progress=box.querySelector('progress');progress.hidden=!capturing&&!contested;progress.max=total;progress.value=elapsed;
+    const raid=box.querySelector('button');raid.hidden=!enemy||!game.hqFor(p);raid.onclick=raid.hidden?null:()=>this.cb.onRaidKeep?.(state.ownerSeat,annex?state.site:null);
+  }
   _paintBig(big, className, html, disabled) {
     if (!big) return;
     if (big.className !== className) big.className = className;
@@ -4152,14 +4201,16 @@ export class UI {
     const standing = daily && game?.dailyResult ? game.dailyResult : null;
     const points = standing ? (extra?.dailyScore ?? dailyScore(standing)) : 0;
     const dailyLine = extra?.dailyLine || (standing ? formatDailyStanding(standing) : '');
-    const review = runReview({ won, stats, threat, mode, game });
+    const rivals=mode==='battle-or-ally' && game?.castleRelations;
+    const draw=rivals && !game.castleRelations.alive;
+    const review = rivals ? {cause:{title:draw?'No Keep survived':won?'Your side held the field':'Your side was defeated',detail:'This was a Battle or Ally match.',icon:'⚔️'},action:'Return to Custom Games for a rematch.'} : runReview({ won, stats, threat, mode, game });
     this._endMission = { won, mode, levelId: lv.id };
     ov.innerHTML = `
       <div class="panel endpanel ${won ? 'win' : 'lose'}">
-        <h1>${daily ? (won ? 'THE DAY IS HELD' : 'THE DAY IS LOST')
+        <h1>${draw ? 'DRAW' : daily ? (won ? 'THE DAY IS HELD' : 'THE DAY IS LOST')
           : labyrinth ? (won ? '🌀 THE TRIAL IS CLEARED' : '🌀 THE LABYRINTH KEEPS YOU')
           : survival ? `💀 THREAT ${threat}` : won ? 'VICTORY' : 'DEFEAT'}</h1>
-        <p class="tagline">${daily
+        <p class="tagline">${rivals ? review.cause.title : daily
           ? `${dailyLine}. Score <b>${points}</b>.`
           : labyrinth
           ? (won
@@ -4460,7 +4511,7 @@ export class UI {
     this._invT = setTimeout(() => { this.nav.dismissToast(item.id); this._paintToasts(); }, 30000);
   }
 
-  drawMinimap(game, camFocus, viewSize) {
+  drawMinimap(game, camFocus, viewSize,p=0) {
     this._minimapGame = game;
     const top = this.root.querySelector('#minimap-top');
     const N = game.map.size;
@@ -4468,14 +4519,16 @@ export class UI {
     const ctx = top.getContext('2d');
     ctx.clearRect(0, 0, N, N);
 
+    const contactVision=fogVisionSources(game);
     // Plots: ghost outlines; built plots solid.
     for (const p of game.plots) {
-      if (p.kind === 'wall') continue;
+      if (p.kind === 'wall' || rivalInView(game,p)) continue;
       if (!game.firstSiegePlotVisible(p)) continue;
       ctx.fillStyle = p.tier > 0 ? '#efeadb' : 'rgba(255,235,170,0.35)';
       ctx.fillRect(p.x, p.z, p.size, p.size);
     }
     for (const b of game.buildings) {
+      if(rivalInView(game,b)&&!visibleInFog(contactVision,b.cx,b.cz))continue;
       ctx.fillStyle = b.kind === 'hq' ? '#ffd75e' : b.kind === 'wall' ? '#c9b48a' : '#efeadb';
       ctx.fillRect(b.x, b.z, b.size, b.size);
     }
@@ -4492,12 +4545,11 @@ export class UI {
     }
     ctx.fillStyle = '#43d17c';
     for (const u of game.units) {
-      if (u.dead || u.hp <= 0) continue;
+      if (u.dead || u.hp <= 0 || (rivalInView(game,u)&&!visibleInFog(contactVision,u.x,u.z))) continue;
       if (u.hero) { ctx.fillStyle = '#7fd6ff'; ctx.fillRect(u.x - 1.5, u.z - 1.5, 3.5, 3.5); ctx.fillStyle = '#43d17c'; }
       else ctx.fillRect(u.x - 1, u.z - 1, 2, 2);
     }
     ctx.fillStyle = '#e6493a';
-    const contactVision=fogVisionSources(game);
     const openingWave = new Set(game.firstSiege?.stage === 'defend' ? game.firstSiege.waveIds : []);
     for (const zb of game.zombies) if (!zb.dead && visibleInFog(contactVision, zb.x, zb.z)) {
       const marked = openingWave.has(zb.id);
@@ -4511,13 +4563,15 @@ export class UI {
       ctx.strokeRect(game.boss.x - 3, game.boss.z - 3, 6, 6);
     }
 
-    if (game.builders && game.builders.hp > 0 && !game.builders.recover) {
-      ctx.fillStyle='#ffcb70';ctx.fillRect(game.builders.x-1.2,game.builders.z-1.2,2.4,2.4);
+    const crew=game.commanderBases ? game.commanderBases[p]?.crew : game.builders;
+    if (crew && crew.hp > 0 && !crew.recover) {
+      ctx.fillStyle='#ffcb70';ctx.fillRect(crew.x-1.2,crew.z-1.2,2.4,2.4);
     }
     for(const f of this._awareness?.fights || []) {
       ctx.strokeStyle='#ffb56b';ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(f.x,f.z,3+(performance.now()%900)/300,0,Math.PI*2);ctx.stroke();
     }
-    if(game.stance==='rally' && game.armyRally){ctx.strokeStyle='#7fd4ff';ctx.lineWidth=1.3;ctx.strokeRect(game.armyRally.x-2,game.armyRally.z-2,4,4);}
+    const seatRally=game.commanderBases ? game.commanderBases[p]?.rally : game.armyRally;
+    if((game.stanceFor?.(p)??game.stance)==='rally' && seatRally){ctx.strokeStyle='#7fd4ff';ctx.lineWidth=1.3;ctx.strokeRect(seatRally.x-2,seatRally.z-2,4,4);}
 
     const approach = firstWaveApproach(game);
     if (approach) {
@@ -4564,9 +4618,10 @@ export class UI {
       }
     }
     // Un-founded: candidate sites blink gold.
-    if (game.phase === 'found') {
+    if (game.commanderBases ? game.canFound(p) : game.phase === 'found') {
       const ph = (performance.now() / 600) % 1;
-      (game.map.sites || []).forEach((s) => {
+      (game.map.sites || []).forEach((s,i) => {
+        if (game.commanderBases?.some(b=>b.site===i)) return;
         ctx.strokeStyle = `rgba(255,215,94,${0.9 - ph * 0.6})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -4656,7 +4711,7 @@ export class UI {
     }
     ctx.fillStyle = '#7fd6ff';
     for (const u of game.units) {
-      if (!u.hero || u.dead) continue;
+      if (!u.hero || u.dead || (rivalInView(game,u)&&!visibleInFog(contactVision,u.x,u.z))) continue;
       const mine = game.heroes && game.heroes[this._p] === u;
       if (mine) {
         ctx.fillStyle = '#ffffff';
@@ -4665,7 +4720,7 @@ export class UI {
         ctx.lineWidth = 1.2;
         ctx.strokeRect(u.x - 2.4, u.z - 2.4, 5.3, 5.3);
       } else {
-        ctx.fillStyle = '#ffb347';
+        ctx.fillStyle = rivalInView(game,u)?'#ff6256':'#ffb347';
         ctx.fillRect(u.x - 1.8, u.z - 1.8, 4, 4);
         ctx.fillStyle = '#1b1408';
         ctx.fillRect(u.x - 0.7, u.z - 0.7, 1.6, 1.6);

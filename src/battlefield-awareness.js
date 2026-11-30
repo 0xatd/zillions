@@ -1,8 +1,8 @@
 import {fogVisionSources, visibleInFog} from './fog-of-war.js';
 // Presentation only. Enemy information is bounded by actual allied sight.
-export function battlefieldAwareness(game) {
+export function battlefieldAwareness(game,seat=0) {
  const vision=fogVisionSources(game),composition={},fights=[];
- const living=game.units.filter(u=>!u.dead&&u.hp>0);
+ const living=game.units.filter(u=>!u.dead&&u.hp>0&&(!game.commanderBases||(u.ownerSeat??game.heroes.indexOf(u))===seat));
  for(const u of living)if(!u.hero){const name=u.def?.name||u.key||'Troops';composition[name]=(composition[name]||0)+1;}
  const engagedIds = new Set(living.filter(u => u.target && Math.hypot(u.x-u.target.x,u.z-u.target.z)<(u.weapon?.range||u.def?.range||6)+1).map(u => u.target.id));
  const enemies=game.zombies.filter(e=>!e.dead&&e.hp>0&&visibleInFog(vision,e.x,e.z));

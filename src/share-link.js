@@ -14,7 +14,7 @@
 // the room limit. A guest decides the host left from its own receipt clock,
 // or from server presence, never by subtracting the host's wall clock.
 
-import { HEROES,isLocalCastleTrial } from './config.js';
+import { HEROES,CASTLE_FLAGSHIP_ID,isLocalCastleTrial } from './config.js';
 import { CLIENT_VERSION, LOBBY_PROTOCOL_VERSION } from './online.js';
 
 export const SHARE_MAX_PLAYERS = 4;
@@ -94,7 +94,7 @@ export function createLobby({ code, hostId, hostName, hero, now, mode = 'campaig
     seenAt: at,
     started: false,
     closed: false,
-    mode: mode === 'survival' || mode === 'labyrinth' ? mode : 'campaign',
+    mode: mode === 'battle-or-ally' && Number(level)===CASTLE_FLAGSHIP_ID && isLocalCastleTrial(level) ? mode : mode === 'survival' || mode === 'labyrinth' ? mode : 'campaign',
     level: Math.max(1, Number(level) || 1),
     difficulty: typeof difficulty === 'string' ? difficulty : 'normal',
     maxPlayers: mode === 'labyrinth' ? 3 : SHARE_MAX_PLAYERS,

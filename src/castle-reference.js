@@ -1,3 +1,23 @@
+import {caissonStory} from './castle-pearl-bell.js';
+import {saddleStory} from './castle-empty-saddle.js';
+import {descentStory} from './castle-ninth-descent.js';
+import {giantStory} from './castle-painted-giant.js';
+import {violetStory} from './castle-violet-stair.js';
+import {bellStory} from './castle-bellwether.js';
+import {rotaryStory} from './castle-rotary-yard.js';
+import {wickStory} from './castle-wick-oak.js';
+import {prismStory} from './castle-prism-shelf.js';
+import {heronStory} from './castle-heron-ferry.js';
+import {lungStory} from './castle-blue-lung.js';
+import {whaleStory} from './castle-lantern-whale.js';
+import {loomStory} from './castle-mourning-loom.js';
+import {siphonStory} from './castle-siphon-crown.js';
+import {starlingStory} from './castle-starling-fold.js';
+import {emberStory} from './castle-ember-vault.js';
+import {ledgerStory} from './castle-white-ledger.js';
+import {orchardStory} from './castle-amber-orchard.js';
+import {stormglassStory} from './castle-stormglass.js';
+import { applyCoastalRuinTerrain } from './castle-coastal-ruins.js';
 import { DEFENDED_CASTLE_SITES, RECOVERED_BASE_PINGS, castleSiteName } from './castle-survey-sites.js';
 import { applyCastleIndexedCrossing, gradeCastleIndexedJoins } from './castle-indexed-crossing.js';
 import { applyCastleIndexedHydroSurface, applyCastleIndexedHydroHeights } from './castle-indexed-hydro.js';
@@ -64,6 +84,8 @@ export function buildCastleReference(map) {
   applyCastleRelief(map);
   applyCastleIndexedHydroHeights(map);
   applyCastleIndexedCrossing(map);
+  // Coastal berms and pads must precede the final shared walkable-slope constraint.
+  applyCoastalRuinTerrain(map);
   gradeCastleIndexedJoins(map);
   map.referenceCandidates=[...CASTLE_PING_CANDIDATES,...RECOVERED_BASE_PINGS].map(p=>({...p,point:castlePoint(p.u,p.v,N)}));
   // No site pad, war-road, river carving or pocket connector is allowed to
@@ -93,7 +115,7 @@ export function buildCastleReference(map) {
     if(!f||map.sites.some(q=>Math.hypot(q.x-f.x,q.z-f.z)<12))continue;
     map.sites.push({x:f.x,z:f.z,referenceId:p.id,referenceCenter:[px,pz],
       name:castleSiteName(p.id),
-      hint:'Coarse video study. Natural boundaries preserved; opening widths remain approximate.',kind:'woodland'});
+      hint:p.id==='played-south'?'Caravans came for water until the great jar split. Its old clay gutters mark the walls. The northern mills still stand beyond the dry settling pan.':p.id==='played-south-central'?wickStory:p.id==='played-SE'?'The last refuge feast went cold beneath the ridge hall’s great antlers. Two pantry mills feed its sheltered hollow. Beyond the Feast Gate the old grazing field is open to raiders.':p.id==='defended-east-shelf'?prismStory:p.id==='played-SW'?caissonStory:p.id==='defended-west-cove'?saddleStory:p.id==='defended-river-fortress'?heronStory:p.id==='P26'?'The last courier crashed before reaching the sorting house. Follow the runners’ steps to its loading quay, or take the long freight ramp. The old sorting shutters can still seal the gates.':p.id==='P27'?descentStory:p.id==='P25'?lungStory:p.id==='P22'?'The stonecutters carved their lost founder into the western cliff. They vanished before cutting her second eye. Their scaffolding mills lie in the sheltered hollow.':p.id==='P23'?giantStory:p.id==='P20'?'For the convoy’s last winter ration the salt-rakers overfired the twin kilns. Their broken levees divide the white pans from the exposed fuel mills.':p.id==='P21'?violetStory:p.id==='P18'?bellStory:p.id==='P16'?'When the night swallowed the sky, the timekeepers broke their silver shutters into three gates. The brass foundry lies along the western meridian.':p.id==='P15'?rotaryStory:p.id==='P13'?'The shield-engine held the span until the last settlers crossed. Follow its torn wrist cables to the lower mills.':p.id==='P19'?whaleStory:p.id==='P17'?loomStory:p.id==='P14'?siphonStory:p.id==='P05'?'The refugees cut armor from their last landing barge to close the yard. Its hollow keel still points toward the convoy door.':p.id==='P12'?'The last evacuation vote sounded from this broken shell. The delegates slipped out by the clerks’ stair.':p.id==='P11'?ledgerStory:p.id==='P10'?starlingStory:p.id==='P08'?orchardStory:p.id==='P07'?emberStory:p.id==='P03'?'A white squall tore the copper sails from this wind station. Reopen a timber mill to restring the harp, or guard the exposed ore yard first.':p.id==='P04'?stormglassStory:p.id==='P02'?'The hoist crew dropped the last ore load to bar the Regent’s trains. Reopen the brake gates to reach their mills.':'Coarse video study. Natural boundaries preserved; opening widths remain approximate.',kind:'woodland'});
   }
   if(!map.sites.length)throw new Error('Castle reference has no viable founding ground');
   // Do not invent original enemy spawn locations. Terrain survey has no hives;

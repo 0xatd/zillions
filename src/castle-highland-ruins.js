@@ -2,6 +2,7 @@
 // Solid supports fit only on blocked shelf. Ground markings follow walkable tread.
 import * as T from 'three';
 import {civicPavers,makeSurveyPalette} from './castle-settlement-art.js';
+import {quietLineDefenseBlueprint} from './castle-north-ravine.js';
 import { HIGHLAND_RUINS } from './castle-highland-stories.js';
 const mat=(color)=>new T.MeshLambertMaterial({color});
 const palette=()=>({shoe:mat(0x8d8a76),iron:mat(0x524b43),oxide:mat(0xad7148),ceramic:mat(0xccc6ac),blue:mat(0x527478),wire:mat(0x343a36),signal:new T.MeshBasicMaterial({color:0x93eadb})});
@@ -52,6 +53,27 @@ function suspended(g,m,a,b,sag,broken=false){
 export function addNorthRavineScenery(g,map,fit){
  const site=map.sites.find(s=>s.referenceId==='P06');if(!site)return;
  const m=palette(),x=site.x,z=site.z,anchors=[];
+ // The convoy barricade survives as a broken sill on its actual defensible
+ // footprint. Open gate tiles remain empty. Dressing is nonblocking, below
+ // the rebuilt parapet, and fits under its stones rather than beside it.
+ const oldWall=quietLineDefenseBlueprint(site);
+ for(const cell of oldWall){
+  if(cell.kind!=='wall')continue;
+  const X=cell.x+.5,Z=cell.z+.5,Y=map.groundY(X,Z);
+  const across=cell.ward==='signal-cut',seed=(cell.x*13+cell.z*19)%5;
+  const sill=block(g,m.shoe,X,Y+.095,Z,across?.88:.52,.20,across?.52:.88);
+  sill.rotation.y=(seed-2)*.025;
+  const gateFlank=oldWall.some(c=>c.kind==='gate'&&Math.abs(c.x-cell.x)+Math.abs(c.z-cell.z)===1);
+  if(gateFlank){
+   block(g,m.shoe,X,Y+.48,Z,.65,.88,.65);
+   const crown=block(g,m.oxide,X,Y+.98,Z,.63,.20,.62);crown.rotation.z=.10;
+  }
+  if(seed!==2&&!gateFlank){
+   const off=(seed-2)*.072;
+   const fr=block(g,m.oxide,X+(across?off:0),Y+.32,Z+(across?0:off),across?.54:.34,.40+seed*.065,across?.34:.54);
+   fr.rotation.z=across?(seed-2)*.05:0;fr.rotation.x=across?0:(seed-2)*.05;
+  }
+ }
  // Supported pylons mark the two sides of the cliff below the final radio hut.
  // The western leg ends in a broken hook above stone, never across a hero lane.
  for(const [dx,dz,h] of [[-15,10,3.2],[-7,15,5.0],[1,24,3.6]]){

@@ -4,14 +4,14 @@ import {mkdirSync,writeFileSync} from 'node:fs';import assert from 'node:assert/
 const out=process.env.QA_OUTPUT||'/tmp/ravine-sortie';mkdirSync(out,{recursive:true});
 const server=await startReviewServer(),b=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try{
- const page=await b.newPage({viewport:{width:1100,height:650}}),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,180));});
+ const page=await b.newPage({viewport:{width:1366,height:768}}),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,180));});
  await page.addInitScript(()=>window.__castleThreeSeatPreview=true);await page.goto(server.url);await page.waitForFunction(()=>window.__app?.ui);
  await page.locator('#a-play').click();await page.locator('#cu-search').fill('Long Siege');await page.locator('.custom-map-row').click();await page.locator('#cu-join').click();await page.locator('#s-start').click();
  await page.waitForFunction(()=>__app.game?.levelId===1000003&&!__app._loadingZoom,null,{timeout:240000});
  const frame=async(n=3)=>{const f=await page.evaluate(()=>__app.renderer.info.render.frame);await page.waitForFunction(f=>__app.renderer.info.render.frame>f,f+n,{timeout:120000});};
  await page.evaluate(()=>{
  const a=__app,g=a.game,i=a.map.sites.findIndex(s=>s.referenceId==='P06'),s=a.map.sites[i],h=a.myHero();a.missionIntro=null;a.ui.hideMissionIntro();a.ui.hideCoach();h.x=s.x+.5;h.z=s.z+3.5;g.exec({t:'found',s:i,p:0});h.x=223.5;h.z=111.5;
- a.camYaw=.78;a.focus.set(222,0,109);a._recenter=false;a._cameraPinned=false;a.camDist=a._camDistTarget=49;
+ a.camYaw=1.23;a.focus.set(227,0,113);a._recenter=false;a._cameraPinned=false;a.camDist=a._camDistTarget=49;
  window.qa={shots:[],climb:false,towers:0};const emit=g.emit.bind(g);g.emit=e=>{if(e.type==='shot'){if(e.buildingId)qa.towers++;const u=g.units.find(o=>o.id===e.fromId);if(u?.deck?.climb===1)qa.shots.push({...e,step:g.steps});}emit(e);};
  });await frame();await page.screenshot({path:out+'/before.jpg'});console.log('before');
  await page.evaluate(()=>{

@@ -1,6 +1,15 @@
+import {caissonWear} from './castle-pearl-bell.js';
+import {saddleWear} from './castle-empty-saddle.js';
+import {descentWear} from './castle-ninth-descent.js';
+import {giantWear} from './castle-painted-giant.js';
+import {violetWear} from './castle-violet-stair.js';
+import {bellWear} from './castle-bellwether.js';
+import {rotaryWear} from './castle-rotary-yard.js';
 // Original painted RTS materials. Presentation only: world-space texturing
 // never changes the tile graph, building footprints, or simulation RNG.
 import * as THREE from 'three';
+import {ledgerWear} from './castle-white-ledger.js';
+import {orchardWear} from './castle-amber-orchard.js';
 import { TILE } from './config.js';
 let sharedAtlas;
 function atlas() {
@@ -20,10 +29,47 @@ export function groundControl(map) {
   const N = map.size, data = new Uint8Array(N * N * 4);
   // Survey sites are fitted test starts, not original roads or construction.
   // Painting a circular bare pad around every candidate erased filmed meadow.
+  const storySurfaces=!!map.theme?.castleStorySurfaces;
   const developedSites=map.referenceStudy ? [] : map.sites;
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
     const tile = map.tiles[z * N + x];
     let wear = tile === TILE.PATH ? 1 : tile === TILE.SAND ? (map.referenceStudy ? .68 : 1) : 0;
+    if(storySurfaces){
+    // P03's old raster has a squared patch of pure dirt beneath the flag.
+    // In the shader the control mask, not just vertex colour, sets soil.
+    // Replace only visual wear with a wind-scoured arc around a grassy core.
+    if(map.stormHarpYard && x>226&&x<260&&z>29&&z<60 && [TILE.PATH,TILE.SAND,TILE.GRASS].includes(tile)){
+      const X=x+.5-243,Z=z+.5-44,edge=Math.max(0,Math.min(1,(17-Math.abs(X))/5,(15-Math.abs(Z))/4));
+      const oval=Math.hypot((X+.8)/7,(Z-.3)/5.8);
+      const crescent=Math.exp(-((oval-.88)**2)/.045)*Math.max(.12,1-(X+Z)*.10);
+      const skid=Math.exp(-((Z+1.3-.22*X-1.2*Math.sin(.31*X))**2)/3.8);
+      wear+=(Math.min(.65,.10+.26*crescent+.24*skid)-wear)*edge;
+    }
+    if(map.starlingField?.[z*N+x]&&(tile===TILE.PATH||tile===TILE.SAND))wear*=1-map.starlingField[z*N+x]/255;
+    if(map.hearthField?.[z*N+x]&&(tile===TILE.PATH||tile===TILE.SAND))wear*=1-map.hearthField[z*N+x]/255*.92;
+    if(map.wingField?.[z*N+x]&&(tile===TILE.PATH||tile===TILE.SAND))wear*=1-map.wingField[z*N+x]/255*.89;
+    if(map.faceField?.[z*N+x]&&(tile===TILE.PATH||tile===TILE.SAND))wear*=1-map.faceField[z*N+x]/255*.86;
+    if(map.faceDust?.[z*N+x])wear=Math.max(wear,map.faceDust[z*N+x]/255*.69);
+    if(map.kilnDust?.[z*N+x]||map.kilnAsh?.[z*N+x])wear=Math.max(wear,(map.kilnDust[z*N+x]*.66+map.kilnAsh[z*N+x]*.28)/255);
+    if(map.lungFloor?.[z*N+x])wear=Math.max(wear,map.lungFloor[z*N+x]/255);
+    if(map.whaleField?.[z*N+x]&&(tile===TILE.PATH||tile===TILE.SAND))wear*=1-map.whaleField[z*N+x]/255;
+    if(map.whaleDust?.[z*N+x])wear=Math.max(wear,map.whaleDust[z*N+x]/255);
+    if(map.loomField?.[z*N+x]&&(tile===TILE.PATH||tile===TILE.SAND))wear*=1-map.loomField[z*N+x]/255;
+    if(map.loomWear?.[z*N+x])wear=Math.max(wear,map.loomWear[z*N+x]/255);
+    if(map.siphonField?.[z*N+x]&&(tile===TILE.PATH||tile===TILE.SAND))wear*=1-map.siphonField[z*N+x]/255;
+    if(map.siphonRelief?.[z*N+x])wear=Math.max(wear,map.siphonRelief[z*N+x]/255);
+    if(map.starlingWear?.[z*N+x]&&(tile===TILE.GRASS||tile===TILE.SAND||tile===TILE.PATH))wear=Math.max(wear,map.starlingWear[z*N+x]/255);
+    if(map.emberWear?.[z*N+x]&&tile===TILE.GRASS)wear=Math.max(wear,map.emberWear[z*N+x]/255);
+    if(map.pearlBell&&tile===TILE.GRASS)wear=caissonWear(x,z,wear);
+    if(map.emptySaddle && (tile===TILE.PATH||tile===TILE.SAND||tile===TILE.GRASS))wear=saddleWear(x,z,wear);
+    if(map.ninthDescent && (tile===TILE.PATH||tile===TILE.SAND||tile===TILE.GRASS))wear=descentWear(x,z,wear);
+    if(map.paintedGiant && (tile===TILE.PATH||tile===TILE.SAND||tile===TILE.GRASS))wear=giantWear(x,z,wear);
+    if(map.violetStair && (tile===TILE.PATH||tile===TILE.SAND||tile===TILE.GRASS))wear=violetWear(x,z,wear);
+    if(map.bellTrench && (tile===TILE.PATH||tile===TILE.SAND||tile===TILE.GRASS))wear=bellWear(x,z,wear);
+    if(map.rotaryYard && (tile===TILE.PATH||tile===TILE.SAND||tile===TILE.GRASS))wear=rotaryWear(x,z,wear);
+    if(map.whiteLedger && (tile===TILE.PATH||tile===TILE.SAND||tile===TILE.GRASS))wear=ledgerWear(x,z,wear);
+    if(map.orchard&&[TILE.PATH,TILE.SAND,TILE.GRASS].includes(tile))wear=orchardWear(x,z,wear);
+    if(map.stormglassWear?.[z*N+x]&&tile===TILE.GRASS)wear=Math.max(wear,map.stormglassWear[z*N+x]/255);
     if(map.quietLineCenter && (tile===TILE.PATH||tile===TILE.SAND||tile===TILE.GRASS)){
       const X=x-map.quietLineCenter.x,Z=z-map.quietLineCenter.z;
       if(Math.abs(X)<27 && Math.abs(Z)<24){
@@ -31,6 +77,7 @@ export function groundControl(map) {
         const central=.33+.25*Math.cos(X*.25+.46*Math.sin(Z*.44))*.55+.14*Math.cos(Z*.41-X*.24);
         wear += (central-wear)*edge;
       }
+    }
     }
     // Working ground around the keep, grassy shoulders around each district.
     for (const site of developedSites) {

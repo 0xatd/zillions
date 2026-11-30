@@ -12,6 +12,15 @@ import { EQUIP_SLOTS, MOD_KEYS, hashString } from './items.js';
 
 export function stateHash(g) {
   let h = 7;
+  if(g.castleRelations)h=(h*31+hashString(JSON.stringify([g.castleRelations,g.heroes.map(u=>u.raidSeat!=null?[u.raidSeat,u.raidSite??null]:null)])))|0;
+  if(g.commanderBases){
+    h=(h*31+hashString(JSON.stringify(g.commanderBases)))|0;
+    if(g.castleCapture)h=(h*31+hashString(JSON.stringify(g.castleCapture)))|0;
+    if(g.castleExpansions?.length)h=(h*31+hashString(JSON.stringify(g.castleExpansions)))|0;
+    for(const p of g.plots){if(p.gate && p.gateOpen)h=(h*31+527)|0;h=(h*31+p.id)|0;h=(h*31+(p.ownerSeat??-1))|0;}
+    for(const b of g.buildings){h=(h*31+b.plotId)|0;h=(h*31+Math.round(b.hp*256))|0;}
+    for(const u of g.units)if(!u.hero)h=(h*31+(u.ownerSeat??-1))|0;
+  }
   if (g.level?.castleFlagship) h=(h*31+hashString(JSON.stringify([g.ironRain?.lastStronghold??null,g.castleQuests??null])))|0;
   if (g.ironRain) h = (h * 31 + hashString(JSON.stringify([Math.round(g.ironRain.prep * 1000), g.ironRain.commanderReleased]))) | 0;
   h = (h * 31 + hashString(g.stance || '')) | 0;

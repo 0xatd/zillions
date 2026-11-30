@@ -1225,4 +1225,20 @@ body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
 #siege-orders p {margin:.25em 0 .55em;color:#bdcfc9;}
 #siege-orders :is(p,strong):empty {display:none;}
 #siege-orders section {max-height:min(50vh,24rem);overflow:auto;overscroll-behavior:contain;}
-#siege-quests button {display:block;width:100%;background:transparent;color:#eed593;border:0;border-top:1px solid #50605b;padding:.55rem 0;text-align:left;font:inherit;white-space:normal;cursor:pointer;}
+#siege-diplomacy button, #siege-quests button {display:block;width:100%;background:transparent;color:#eed593;border:0;border-top:1px solid #50605b;padding:.55rem 0;text-align:left;font:inherit;white-space:normal;cursor:pointer;}
+
+/* Let the long scouting decision breathe instead of clipping it inside a phone ability slot. */
+#command-deck.armored-console #bigaction.fortress-claim{position:fixed;left:50%;top:78px;transform:translateX(-50%);width:min(410px,calc(100vw - 24px));height:auto;max-height:none;z-index:12;padding:8px 14px;color:#fff5d6;background:#182c2df5;}
+#command-deck.armored-console #bigaction.fortress-claim .btext{font-size:15px;line-height:19px;}
+#command-deck.armored-console #bigaction.fortress-claim small{margin-top:3px;font-size:12px;line-height:16px;letter-spacing:0;color:#e4ece7;opacity:1;}
+
+#site-capture:not([hidden]) {position:fixed;z-index:8;left:50%;top:76px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;padding:7px 12px;background:#152322f0;border:1px solid #637463;border-radius:4px;display:grid;gap:3px;color:#f2edde;text-align:center;white-space:normal;pointer-events:none;}
+#site-capture span {font-size:12px;color:#e6e9d7;}
+#site-capture progress {width:100%;height:5px;accent-color:#e4c969;}
+#site-capture button:not([hidden]) {pointer-events:auto;min-height:34px;color:#fee9cf;background:#633c32;border:1px solid #ad8874;border-radius:3px;}
+#topbar:has(#siege-orders[open]) #site-capture {visibility:hidden;}
+/* Do not let a tutorial or production-loss toast cover the capture meter or
+   the attack control on a narrow playfield. */
+@media(max-width:720px){
+ #ui:has(#topbar:not(.hidden) #site-capture:not([hidden])) #toasts{top:188px;right:12px;max-width:min(340px,calc(100vw - 24px));}
+}

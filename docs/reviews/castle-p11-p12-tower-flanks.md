@@ -1,0 +1,7 @@
+# P11/P12 gate tower audit
+
+Deep Mine is a 48-gold **upgrade of the existing mine**. It is neither a tower nor a new footprint. P12's plot 18 (157,212) is on the approach side of the Assembly Portal. It remains an expansion. Flooding cardinal walkable tiles from the keep with every wall/gate blocked confirms all four original P12 tower footprints are outside the court; none could reach either gate with the first-tier 10-tile range. In the new layout 7 and 15 protect the Assembly Portal; 16 and 19 protect Clerks’ Stair from opposite sides. Their original numeric IDs, footprint sizes and costs are unchanged. Paid saves predating this correction retain their coordinates.
+
+P11's keep has a deliberately open northern approach. The mine, plot 19 at (195,181), is on this open lawn. Two towers (8,16) stood beyond the eastern gate and have moved to the inner face; 12 has moved nearer the west gate because its former site was beyond shot range. Interior reserve 18 was left alone. Do not describe P11 as sealed.
+
+The labeled diagrams in outputs/iron-rain-gate-towers distinguish the mine from the four towers, show actual terrain and recorded approach tracks. Reproduce with QA_OUTPUT set to an existing folder and run node scripts/gate-tower-review.mjs then python3 scripts/gate-tower-diagram.py. Assertions cover genuine payments (80 gold/four towers), old-save restoration, footprint and gate coverage. Stress waves can breach the curtain and then damage or destroy towers. Nine existing P11/P12 checks also passed.

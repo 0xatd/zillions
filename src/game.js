@@ -1,3 +1,9 @@
+import {ownedGate,setCastleGate} from './castle-gates.js';
+import {OCCUPATION_AWARD,captureStatus,tickOccupation} from './castle-occupation.js';
+import {CHARTER,expansionQuote,expansionAt,claimExpansion,loseExpansion} from './castle-expansions.js';
+import {newCastleRelations,offerCastleAlliance} from './castle-relations.js';
+import {seatAllied,unitSeat,raidTarget,rivalContact,strikeRival,finishCastleSides} from './castle-rival-combat.js';
+import {castleScoutArrivals} from './castle-scout-arrivals.js';
 import {station,tickDeck,wallHeight} from './castle-wall-walk.js';
 import { STRONGHOLDS, fortressTiles } from './castle-strongholds.js';
 import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
@@ -119,8 +125,44 @@ export class Game {
     this.levelId = snap ? snap.level : levelId;
     this.mode = snap ? snap.mode || 'campaign' : mode;
     this.level = levelById(this.levelId || 1);
+    this.baySections=!!this.level.castleFlagship&&(!snap||snap.baySections===true);
     this.northBayLock=!!this.level.castleFlagship&&(!snap||snap.northBayLock===true);
+    this.wickOak=!!this.level.castleFlagship&&(!snap||snap.wickOak===true);
+    this.prismShelf=!!this.level.castleFlagship&&(!snap||snap.prismShelf===true);
+    this.heronFerry=!!this.level.castleFlagship&&(!snap||snap.heronFerry===true);
+    this.blueLung=!!this.level.castleFlagship&&(!snap||snap.blueLung===true);
+    this.lanternWhale=!!this.level.castleFlagship&&(!snap||snap.lanternWhale===true);
+    this.mourningLoom=!!this.level.castleFlagship&&(!snap||snap.mourningLoom===true);
+    this.siphonCrown=!!this.level.castleFlagship&&(!snap||snap.siphonCrown===true);
+    this.starling=!!this.level.castleFlagship&&(!snap||snap.starling===true);
+    this.emberVault=!!this.level.castleFlagship&&(!snap||snap.emberVault===true);
+    this.stormglass=!!this.level.castleFlagship&&(!snap||snap.stormglass===true);
+    this.ravineSections=!!this.level.castleFlagship&&(!snap||snap.ravineSections===true);
     this.ravineGates=!!this.level.castleFlagship&&(!snap||snap.ravineGates===true);
+    this.millSections=!!this.level.castleFlagship&&(!snap||snap.millSections===true);
+    this.ledger=!!this.level.castleFlagship&&(!snap||snap.ledger===true);
+    this.orchard=!!this.level.castleFlagship&&(!snap||snap.orchard===true);
+    this.harpSections=!!this.level.castleFlagship&&(!snap||snap.harpSections===true);
+    this.cutNorthThroat=!!this.level.castleFlagship&&(!snap||snap.cutNorthThroat===true);
+    this.gripBastions=!!this.level.castleFlagship&&(!snap||snap.gripBastions===true);
+    this.rainJar=!!this.level.castleFlagship&&(!snap||snap.rainJar===true);
+    this.hartsTable=!!this.level.castleFlagship&&(!snap||snap.hartsTable===true);
+    this.letterwing=!!this.level.castleFlagship&&(!snap||snap.letterwing===true);
+    this.stoneFace=!!this.level.castleFlagship&&(!snap||snap.stoneFace===true);
+    this.redKilns=!!this.level.castleFlagship&&(!snap||snap.redKilns===true);
+    this.nightDial=!!this.level.castleFlagship&&(!snap||snap.nightDial===true);
+    this.gripWorks=!!this.level.castleFlagship&&(!snap||snap.gripWorks===true);
+    this.pearlBell=!!this.level.castleFlagship&&(!snap||snap.pearlBell===true);
+    this.emptySaddle=!!this.level.castleFlagship&&(!snap||snap.emptySaddle===true);
+    this.ninthDescent=!!this.level.castleFlagship&&(!snap||snap.ninthDescent===true);
+    this.paintedGiant=!!this.level.castleFlagship&&(!snap||snap.paintedGiant===true);
+    this.violetStair=!!this.level.castleFlagship&&(!snap||snap.violetStair===true);
+    this.bellTrench=!!this.level.castleFlagship&&(!snap||snap.bellTrench===true);
+    this.rotaryYard=!!this.level.castleFlagship&&(!snap||snap.rotaryYard===true);
+    this.protectedGateTowers=!!this.level.castleFlagship&&(!snap||snap.protectedGateTowers===true);
+    this.assemblySections=!!this.level.castleFlagship&&(!snap||snap.assemblySections===true);
+    this.keelSections=!!this.level.castleFlagship&&(!snap||snap.keelSections===true);
+    this.cutSections=!!this.level.castleFlagship&&(!snap||snap.cutSections===true);
     this.millGates=!!this.level.castleFlagship&&(!snap||snap.millGates===true);
     this.northBaySalvage=!!this.level.castleFlagship&&(!snap||snap.northBaySalvage===true);
     this.economy = { startGold: START_GOLD, income: 1, pressure: 1, ...(this.level.economy || {}) };
@@ -247,6 +289,13 @@ export class Game {
     this.dailyMods = null;
     this.dailyResult = null;
 
+    // Missing field on an older multiplayer save means one shared city, even after restore.
+    this.commanderBases = this.level.castleFlagship && this.heroKeys.length > 1
+      ? snap ? structuredClone(snap.commanderBases || null) : this.heroKeys.map(()=>({site:-1,gold:this.gold,incomeRate:0,incomeAcc:0,crew:null,stance:"defend",rally:null}))
+      : null;
+    this.castleCapture=this.commanderBases ? (snap?structuredClone(snap.castleCapture||null):{}) : null;
+    this.castleExpansions=this.commanderBases?structuredClone(snap?.castleExpansions||[]):null;
+    this.castleRelations=this.commanderBases && this.mode==='battle-or-ally' ? (snap ? structuredClone(snap.castleRelations||null) : newCastleRelations(this.mode,this.heroKeys.length)) : null;
     if (snap) this._restore(snap);
     else {
       if (this.mode === 'daily') this._installDaily(opts?.daily);
@@ -299,12 +348,16 @@ export class Game {
     return {
       v: SNAPSHOT_VERSION, seed: this.map.seed, diff: this.diffKey, heroKeys: this.heroKeys, level: this.levelId, mode: this.mode,
       culture: this.culture,
-      ...(this.level.reconstruction ? { layoutVersion: this.level.layoutVersion,...(this.ravineGates?{ravineGates:true}:{}),...(this.millGates?{millGates:true}:{}),castlePlanVersion:this.castlePlanVersion,...(this.northBayLock?{northBayLock:true}:{}),...(this.northBaySalvage?{northBaySalvage:true}:{}) } : {}),
+      ...(this.level.reconstruction ? { layoutVersion: this.level.layoutVersion,...(this.wickOak?{wickOak:true}:{}),...(this.prismShelf?{prismShelf:true}:{}),...(this.heronFerry?{heronFerry:true}:{}),...(this.blueLung?{blueLung:true}:{}),...(this.lanternWhale?{lanternWhale:true}:{}),...(this.mourningLoom?{mourningLoom:true}:{}),...(this.siphonCrown?{siphonCrown:true}:{}),...(this.starling?{starling:true}:{}),...(this.emberVault?{emberVault:true}:{}),...(this.stormglass?{stormglass:true}:{}),...(this.ravineSections?{ravineSections:true}:{}),...(this.ravineGates?{ravineGates:true}:{}),...(this.ledger?{ledger:true}:{}),...(this.orchard?{orchard:true}:{}),...(this.harpSections?{harpSections:true}:{}),...(this.cutNorthThroat?{cutNorthThroat:true}:{}),...(this.gripBastions?{gripBastions:true}:{}),...(this.rainJar?{rainJar:true}:{}),...(this.hartsTable?{hartsTable:true}:{}),...(this.letterwing?{letterwing:true}:{}),...(this.stoneFace?{stoneFace:true}:{}),...(this.redKilns?{redKilns:true}:{}),...(this.nightDial?{nightDial:true}:{}),...(this.gripWorks?{gripWorks:true}:{}),...(this.pearlBell?{pearlBell:true}:{}),...(this.emptySaddle?{emptySaddle:true}:{}),...(this.ninthDescent?{ninthDescent:true}:{}),...(this.paintedGiant?{paintedGiant:true}:{}),...(this.violetStair?{violetStair:true}:{}),...(this.bellTrench?{bellTrench:true}:{}),...(this.rotaryYard?{rotaryYard:true}:{}),...(this.protectedGateTowers?{protectedGateTowers:true}:{}),...(this.assemblySections?{assemblySections:true}:{}),...(this.keelSections?{keelSections:true}:{}),...(this.cutSections?{cutSections:true}:{}),...(this.millSections?{millSections:true}:{}),...(this.millGates?{millGates:true}:{}),castlePlanVersion:this.castlePlanVersion,...(this.baySections?{baySections:true}:{}),...(this.northBayLock?{northBayLock:true}:{}),...(this.northBaySalvage?{northBaySalvage:true}:{}) } : {}),
       ...(this.mode === 'daily' && this.daily ? { daily: this._dailySnap() } : {}),
       time: snapNum(this.time), threat: snapNum(this.threat), threatLevel: this.threatLevel,
       phase: this.phase, finalStand: this.finalStand ? 1 : 0,
       gold: snapNum(this.gold),
-      site: this.site,
+      ...(this.castleCapture?{castleCapture:structuredClone(this.castleCapture)}:{}),
+      ...(this.castleExpansions?.length?{castleExpansions:structuredClone(this.castleExpansions)}:{}),
+      ...(this.castleRelations ? {castleRelations:structuredClone(this.castleRelations)} : {}),
+      ...(this.commanderBases ? {commanderBases:structuredClone(this.commanderBases)} : {}),
+      site: this.site, ...(this.commanderBases ? {commandHqId:this.hq?.id??null}:{}),
       stance: this.stance,
       worldArmy: [...this.worldArmy], expeditionLosses:[...this.expeditionLosses], worldArmyDeployed:this.worldArmyDeployed,
       armyRally: this.armyRally ? {...this.armyRally} : null,
@@ -349,7 +402,7 @@ export class Game {
       },
       rng: this.rng.getState(), nextId: getNextId(), steps: this.steps, rngSeed: this.rngSeed, lootSerial: this._lootSerial || 0,
       plots: this.plots.map((p) => ({
-        id: p.id, tier: p.tier, paid: snapNum(p.paid), branch: p.branch,
+        id: p.id, ...(ownedGate(this,p)?{gateOpen:!!p.gateOpen}:{}), ...(p.kind==="outpost" && p.ownerSeat!=null?{ownerSeat:p.ownerSeat}:{}), tier: p.tier, paid: snapNum(p.paid), branch: p.branch,
         ruined: p.ruined ? 1 : 0, musterT: p.musterT != null ? snapNum(p.musterT) : null,
         musterSeq: p.musterSeq || 0,
       })),
@@ -359,7 +412,7 @@ export class Game {
       })),
       coins: this.coins.map((cn) => [cn.id, snapNum(cn.x), snapNum(cn.z), cn.v]),
       units: this.units.filter((u) => !u.hero).map((u) => ({
-        id: u.id, expeditionOwner:u.expeditionOwner ?? null, k: u.key, x: snapNum(u.x), z: snapNum(u.z),
+        id: u.id, ...(u.ownerSeat!=null?{ownerSeat:u.ownerSeat}:{}), expeditionOwner:u.expeditionOwner ?? null, k: u.key, x: snapNum(u.x), z: snapNum(u.z),
         order: this.units.indexOf(u),
         hp: snapNum(u.hp), camp: u.camp || 0,
         ...(u.deck?{deck:{...u.deck}}:{}),hx: snapNum(u.holdX || u.x), hz: snapNum(u.holdZ || u.z),
@@ -391,7 +444,7 @@ export class Game {
         atkCd: snapNum(h.cooldown || 0), rt: snapNum(h.retargetT || 0), facing: snapNum(h.facing || 0),
         moving: !!h.moving, mx: snapNum(h.mx || 0), mz: snapNum(h.mz || 0), sprint: !!h.sprint, pay: !!h.payHold,
         ox: h.orderX == null ? null : snapNum(h.orderX), oz: h.orderZ == null ? null : snapNum(h.orderZ),
-        ok: h.orderKind || null, oi: h.orderId ?? null,
+        ...(h.raidSeat!=null?{raidSeat:h.raidSeat,raidSite:h.raidSite??null}:{}), ok: h.orderKind || null, oi: h.orderId ?? null,
         attack: h.attack ? structuredClone(h.attack) : null, attackShots: structuredClone(h.attackShots || []),
         attackRecovery: h.attackRecovery || 0, attackSerial: h.attackSerial || 0,
         coinAcc: snapNum(h._coinAcc || 0), auraT: snapNum(h._auraT || 0),
@@ -471,9 +524,21 @@ export class Game {
       startedAt: Number.isFinite(snap.firstSiege.startedAt) ? snap.firstSiege.startedAt : snap.firstSiege.stage === 'opening' ? null : this.time,
     } : null;
     if (this.site >= 0) {
-      this.plots = generatePlots(this.map, this.map.sites[this.site], { levelId: this.levelId, siteIdx: this.site, castlePlanVersion:this.castlePlanVersion,ravineGates:this.ravineGates,millGates:this.millGates,northBaySalvage:this.northBaySalvage,northBayLock:this.northBayLock });
+      const primary=this.commanderBases?.findIndex(b=>b.site===this.site)??0;
+      const savedIds=new Set(snap.plots.map(q=>q.id));
+      this.plots=primary>=0?this._sitePlots(this.site,primary).filter(q=>!this.commanderBases||savedIds.has(q.id)):[];
       this._claimed = true; // ownership comes from the save, not a fresh roll
       this._buildLaneSystems(this.map.sites[this.site]);
+      if(this.commanderBases){
+        // Preserve original claim/iteration order even when the host claims last.
+        for(const group of new Set(snap.plots.map(q=>Math.floor(q.id/100000)))){
+          const seat=group-1,base=this.commanderBases[seat],annex=this.expansionAt(group-10);
+          if(base?.site>=0 && seat!==primary)this.plots.push(...this._sitePlots(base.site,seat).filter(q=>savedIds.has(q.id)));
+          else if(group>=10 && annex?.state==='held')this.plots.push(...this._sitePlots(annex.site,annex.ownerSeat,true).filter(q=>savedIds.has(q.id)));
+        }
+        const byId=new Map(this.plots.map(q=>[q.id,q]));this.plots=snap.plots.map(ps=>byId.get(ps.id)).filter(Boolean);
+        this.builders=this.commanderBases[0].crew;
+      }
     }
     this.relics = [...(snap.relics || [])];
     this.relicMods = itemMods(this.relics);
@@ -536,6 +601,8 @@ export class Game {
     for (const ps of snap.plots) {
       const p = this.plots.find((o) => o.id === ps.id);
       if (p) {
+        if(this.commanderBases && p.kind==="outpost")p.ownerSeat=ps.ownerSeat;
+        if(ownedGate(this,p))p.gateOpen=ps.gateOpen??true; // pre-door save: retain friendly passage
         p.tier = ps.tier; p.paid = ps.paid; p.branch = ps.branch;
         p.ruined = !!ps.ruined;
         if (ps.musterT != null) p.musterT = ps.musterT;
@@ -553,7 +620,7 @@ export class Game {
         b.stunT = bs.stun || 0;
       }
     }
-    this.hq = this.buildings.find((b) => b.kind === 'hq');
+    this.hq = (this.commanderBases && this.buildings.find(b=>b.id===snap.commandHqId)) || this.buildings.find((b) => b.kind === 'hq') || (this.commanderBases && this.buildings.find(b=>b.expansionHall));
     this.coins = (snap.coins || []).map((saved) => {
       const [id, x, z, v] = saved.length >= 4 ? saved : [nextId++, saved[0], saved[1], saved[2]];
       return { id, x, z, v };
@@ -568,7 +635,8 @@ export class Game {
     const pendingZombieTargets = [];
 
     for (const us of snap.units) {
-      const u = this._spawnUnit(us.k, us.x, us.z, us.camp || null);
+      const u = this._spawnUnit(us.k, us.x, us.z, us.camp || null,us.ownerSeat);
+      if(us.ownerSeat!=null)u.ownerSeat=us.ownerSeat;
       u.expeditionOwner = us.expeditionOwner ?? null;
       u.id = us.id; // keep saved ids so they can't collide with future spawns
       u.hp = us.hp;
@@ -647,6 +715,7 @@ export class Game {
       h.mz = hs.mz || 0;
       h.orderX = hs.ox == null ? null : hs.ox;
       h.orderZ = hs.oz == null ? null : hs.oz;
+      h.raidSeat=this.castleRelations?hs.raidSeat??null:null;h.raidSite=hs.raidSite??null;
       h.orderKind = ['attack','move','stop','hold'].includes(hs.ok) ? hs.ok : null;
       h.attack = hs.attack ? structuredClone(hs.attack) : null;
       h.attackShots = structuredClone(hs.attackShots || []);
@@ -776,7 +845,9 @@ export class Game {
   // city sites, lane nodes and hive nests. Claim a site to raise the city.
   _setupStart() {
     this.phase = 'found';
-    const spawns = this._frontierSpawnPoints(this.heroSetups.length);
+    const spawns = this.level.castleFlagship
+      ? castleScoutArrivals(this.map, this.nests, this.nodes, this.heroSetups.length, this.rngSeed)
+      : this._frontierSpawnPoints(this.heroSetups.length);
     this.heroSetups.forEach((e, i) => this._spawnHero(e.k, spawns[i][0], spawns[i][1], e.camp));
     this._scatterCreeps();
     this._scatterLoot();
@@ -940,49 +1011,100 @@ export class Game {
     throw new Error('Map has no connected walkable frontier spawn');
   }
 
-  foundCity(siteIdx, p = 0) {
-    if (this.phase !== 'found' || this.over) return;
+  canFound(p=0) {
+    return !this.over && (this.commanderBases ? Number.isInteger(p) && !!this.commanderBases[p] && !this.hqFor(p) && !this.heroes[p]?.dead : this.phase==='found');
+  }
+  hqFor(p=0) {
+    return this.commanderBases ? this.buildings.find(b=>b.kind==='hq' && b.alive && b.ownerSeat===p) || this.buildings.find(b=>b.expansionHall && b.alive && b.ownerSeat===p) || null : this.hq;
+  }
+  goldFor(p=0) { return this.commanderBases ? this.commanderBases[p]?.gold ?? 0 : this.gold; }
+  _creditSeat(p,v) {
+    if(this.commanderBases){const b=this.commanderBases[p];if(b)b.gold+=v;this.gold=this.commanderBases[0].gold;}
+    else this.gold+=v;
+  }
+  _partyReward(v) {
+    if(!this.commanderBases){this.gold+=v;return;}
+    this.commanderBases.forEach((_,i)=>this._creditSeat(i,v/this.commanderBases.length));
+  }
+  alliedUnits(a,b){return seatAllied(this,unitSeat(this,a),unitSeat(this,b));}
+  stanceFor(p=0){return this.commanderBases?.[p]?.stance ?? this.stance;}
+  _ownsPlot(p,plot){return !this.commanderBases || plot?.ownerSeat===p || (plot?.kind==='outpost' && plot.ownerSeat==null && this.hqFor(p));}
+  captureStatus(p){return captureStatus(this,p);}
+  _occupyExpansion(p,s,proof){if(proof===OCCUPATION_AWARD)return claimExpansion(this,p,s,proof);}
+  expansionAt(site){return expansionAt(this,site);}
+  expansionQuote(p,site){return expansionQuote(this,p,site);}
+  _sitePlots(siteIdx,p,expansion=false){
+    const site=this.map.sites[siteIdx];
+    const plots=generatePlots(this.map, site, { levelId: this.levelId, siteIdx: siteIdx, castlePlanVersion:this.castlePlanVersion,wickOak:this.wickOak,prismShelf:this.prismShelf,heronFerry:this.heronFerry,blueLung:this.blueLung,lanternWhale:this.lanternWhale,mourningLoom:this.mourningLoom,siphonCrown:this.siphonCrown,starling:this.starling,emberVault:this.emberVault,stormglass:this.stormglass,ravineSections:this.ravineSections,ravineGates:this.ravineGates,ledger:this.ledger,orchard:this.orchard,harpSections:this.harpSections,cutNorthThroat:this.cutNorthThroat,gripBastions:this.gripBastions,rainJar:this.rainJar,hartsTable:this.hartsTable,letterwing:this.letterwing,stoneFace:this.stoneFace,redKilns:this.redKilns,nightDial:this.nightDial,gripWorks:this.gripWorks,pearlBell:this.pearlBell,emptySaddle:this.emptySaddle,ninthDescent:this.ninthDescent,paintedGiant:this.paintedGiant,violetStair:this.violetStair,bellTrench:this.bellTrench,rotaryYard:this.rotaryYard,protectedGateTowers:this.protectedGateTowers,assemblySections:this.assemblySections,keelSections:this.keelSections,cutSections:this.cutSections,millGates:this.millGates,millSections:this.millSections,northBaySalvage:this.northBaySalvage,baySections:this.baySections,northBayLock:this.northBayLock });
+    if(!this.commanderBases)return plots;
+    // Adjacent authored layouts occasionally reuse the same masonry or farm.
+    // The first claim reserves that footprint, including its not-yet-built plots.
+    // Never put two owners into one occupancy cell or displace an existing plan.
+    const footprint=plot=>plot.tiles || Array.from({length:plot.size**2},(_,n)=>
+      [plot.x+n%plot.size,plot.z+Math.floor(n/plot.size)]);
+    const reserved=new Set();
+    for(const other of this.plots)if(other.ownerSeat!=null && other.kind!=='outpost'){
+      for(const [x,z] of footprint(other))reserved.add(z*this.map.size+x);
+    }
+    return plots.filter(plot=>!footprint(plot).some(([x,z])=>reserved.has(z*this.map.size+x)))
+      .map(plot=> expansion ? {...plot,expansionSite:siteIdx,ownerSeat:p,id:plot.id+100000*(siteIdx+10),
+        ...(plot.kind==='hq'?{kind:'outpost',expansionHall:true}:{} )} : {...plot,ownerSeat:p,id:plot.id+100000*(p+1)});
+  }
+
+  foundCity(siteIdx, p = 0, proof = null) {
+    if(this.castleCapture && proof!==OCCUPATION_AWARD)return;
+    if (!this.canFound(p)) return;
+    const first=this.site<0, firstForOwner=!this.commanderBases?.[p]?.crew;
     const site = this.map.sites[siteIdx];
     if (!site) return;
-    this.site = siteIdx;
-    this.plots = generatePlots(this.map, site, { levelId: this.levelId, siteIdx: siteIdx, castlePlanVersion:this.castlePlanVersion,ravineGates:this.ravineGates,millGates:this.millGates,northBaySalvage:this.northBaySalvage,northBayLock:this.northBayLock });
-    const hqPlot = this.plots.find((pl) => pl.kind === 'hq');
+    if(this.commanderBases && (this.commanderBases.some(b=>b.site===siteIdx) || this.expansionAt(siteIdx)?.state==='held' ||
+       !Number.isInteger(siteIdx) || Math.hypot(this.heroes[p].x-site.x,this.heroes[p].z-site.z)>=8))return;
+    const localPlots=this._sitePlots(siteIdx,p);
+    if(!localPlots.some(plot=>plot.kind==='hq'))return;
+    if(first)this.site=siteIdx;
+    this.plots.push(...localPlots);
+    if(this.commanderBases)this.commanderBases[p].site=siteIdx;
+
+    const hqPlot = localPlots.find((pl) => pl.kind === 'hq');
     this._construct(hqPlot, true); // the Keep rises with the founding
-    this.hq = this.buildings.find((b) => b.kind === 'hq');
-    this._buildLaneSystems(site);
+    const keep=this.buildings.find(b=>b.plotId===hqPlot.id);
+    if(first || !this.hq?.alive)this.hq=keep;
+    if(first)this._buildLaneSystems(site);
     this.heroes.forEach((h, i) => {
-      if (h.dead) return;
+      if (h.dead || (this.commanderBases && i!==p)) return;
       // Founding formation prefers the classic line south of the Keep, but
       // each hero falls back to the first free ring tile if their slot is
       // unwalkable (fen/crag at the site edge) or already footprinted.
-      const fx = this.hq.cx - 1 + i * 2, fz = this.hq.cz + 3.5;
+      const fx = keep.cx - 1 + i * 2, fz = keep.cz + 3.5;
       if (this.map.isWalkable(fx | 0, fz | 0) && this.occ[(fz | 0) * this.map.size + (fx | 0)] === 0) {
         h.x = fx; h.z = fz;
-      } else { h.x = this.hq.cx; h.z = this.hq.cz; this._ejectActor(h, this.hq); }
+      } else { h.x = keep.cx; h.z = keep.cz; this._ejectActor(h, keep); }
     });
     this.phase = 'live';
-    if (this.mode !== 'labyrinth') this.builders = createBuilders(this);
-    if (!this.worldArmyDeployed && this.mode === 'campaign') {
+    if(this.commanderBases){this.commanderBases[p].crew??=createBuilders(this,p);this.builders=this.commanderBases[0].crew;}
+    else if (this.mode !== 'labyrinth') this.builders = createBuilders(this);
+    if (firstForOwner && (!this.worldArmyDeployed || this.commanderBases) && this.mode === 'campaign') {
       this.worldArmyDeployed = true;
       this.worldArmy.forEach((count,player) => {
-        const hero=this.heroes[player];if(!hero)return;
+        const hero=this.heroes[player];if(!hero || (this.commanderBases && player!==p))return;
         for(let i=0;i<count;i++) {
           const seat=this._reseat(hero.x+(i%5)-2,hero.z+2+Math.floor(i/5)) || [hero.x,hero.z];
-          const unit=this._spawnUnit('soldier',seat[0],seat[1],null);unit.expeditionOwner=player;
+          const unit=this._spawnUnit('soldier',seat[0],seat[1],null,player);unit.expeditionOwner=player;
         }
       });
     }
     // A fresh defense starts with a small mixed squad per commander. Existing
     // expedition armies replace it; restoring a save never calls founding.
-    if(this.mode==='campaign'&&!this.worldArmy.length){
+    if(firstForOwner && (this.mode==='campaign'||this.castleRelations)&&!this.worldArmy.length){
       for(const hero of this.heroes){
+        if(this.commanderBases && hero!==this.heroes[p])continue;
         ['soldier','soldier','ranger','ranger','ranger'].forEach((key,i)=>{
           const seat=this._reseat(hero.x+i-2,hero.z+2)||[hero.x,hero.z];
-          this._spawnUnit(key,seat[0],seat[1],null);
+          this._spawnUnit(key,seat[0],seat[1],null,p);
         });
       }
     }
-    if (this.firstSiege) {
+    if (first && this.firstSiege) {
       const reachable = this.nests.filter((n) => n.alive && !n.offMap);
       const live = reachable.length ? reachable : this.nests.filter((n) => n.alive);
       const closest = live.sort((a, b) => dist2(a.x, a.z, site.x, site.z) - dist2(b.x, b.z, site.x, site.z))[0];
@@ -993,11 +1115,11 @@ export class Game {
       }
     }
     this.flowDirty = true;
-    this.emit({ type: 'founded', site: siteIdx, x: site.x, z: site.z });
+    this.emit({ type: 'founded', player:p, site: siteIdx, x: site.x, z: site.z });
     const founder = this.heroes[p];
     const plan = hqPlot && hqPlot.plan;
     const where = site.name ? ` at ${site.name}` : '';
-    const shape = plan ? ` The plan is a ${plan.label}: ${plan.blurb}` : '';
+    const shape = ['defended-west-cove','P27','P23','P21','P18','P15','P22','P20','P16','P13','P12','P02','P04','P05','P07','P08','P10','P11'].includes(site.referenceId) ? ' '+site.hint : plan ? ` The plan is a ${plan.label}: ${plan.blurb}` : '';
     this.msg(`🏰 ${founder ? founder.def.name : 'The company'} founds the city${where}!${shape} Choose your opening: Economy, Defense, or Army.`, 'info');
   }
 
@@ -1193,6 +1315,7 @@ export class Game {
   // Definition of a plot's tier (1-based). Handles wall per-tile cost & branches.
   tierDef(plot, tier) {
     const kind = PLOT_KINDS[plot.kind];
+    if(plot.expansionHall && tier===1)return {...kind.tiers[0],name:'Chartered Outpost',hp:CHARTER.hp,income:CHARTER.income,every:CHARTER.musterEvery,count:CHARTER.count};
     const t = kind.tiers[tier - 1];
     if (!t) return null;
     // A Forward Camp is shaped by the ground under it: stone makes it tough,
@@ -1223,6 +1346,7 @@ export class Game {
 
   // What the next purchase on this plot is, or null when maxed / awaiting a branch pick.
   nextTier(plot) {
+    if(plot.expansionHall)return null; // Specialist troops, defenses and economy use the adjacent plots.
     const kind = PLOT_KINDS[plot.kind];
     const idx = plot.tier + 1;
     if (idx > kind.tiers.length) return null;
@@ -1242,6 +1366,7 @@ export class Game {
   // Anything raised on a lane node — camp, tower or palisade — only exists on
   // ground you actually hold.
   plotLocked(plot) {
+    if(plot.expansionSite!=null && this.time<(this.expansionAt(plot.expansionSite)?.activeAt??0))return true;
     if (plot.nodeId == null) return false;
     const node = this.nodes[plot.nodeId];
     return !node || node.owner !== 'player';
@@ -1320,7 +1445,9 @@ export class Game {
   // into. Shared by the sim and by the HUD prompt.
   buildTargetFor(h) {
     let best = null, bd = PAY_RADIUS * PAY_RADIUS, bestAct = null, bestPoint = null;
+    const seat=this.heroes.indexOf(h);
     for (const plot of this.plots) {
+      if (!this._ownsPlot(seat,plot))continue;
       if (!this.firstSiegePlotActionable(plot)) continue;
       const act = this.plotAction(plot);
       if (!act || act.mode === 'branch') continue;
@@ -1353,9 +1480,10 @@ export class Game {
       }
       const need = act.cost - (act.mode === 'build' || act.mode === 'rebuild' ? plot.paid : 0);
       const rate = act.mode === 'build' && plot.tier > 0 ? UPGRADE_PAY_RATE : PAY_RATE;
-      const pay = Math.min(rate * dt, this.gold, need);
+      const seat=this.heroes.indexOf(h),pay = Math.min(rate * dt, this.goldFor(seat), need);
       if (pay <= 0) continue;
-      this.gold -= pay;
+      if(this.commanderBases && plot.kind==="outpost" && plot.ownerSeat==null)plot.ownerSeat=seat;
+      this._creditSeat(seat,-pay);
       this.stats.spent += pay;
       const [px, pz] = target.payPoint || this.payPoint(plot, h);
       h._coinAcc = (h._coinAcc || 0) + pay;
@@ -1387,7 +1515,7 @@ export class Game {
         if (act.mode === 'rebuild') this._rebuildPlot(plot);
         else this._construct(plot);
         h.payHold = false;
-      } else if (this.gold <= 1e-6) {
+      } else if (this.goldFor(seat) <= 1e-6) {
         // Thronefall rule: an incomplete purchase is not a savings account.
         // If the purse runs dry, cancel this hold and send every committed coin
         // back. The player must release and press again before another attempt.
@@ -1405,7 +1533,7 @@ export class Game {
     const amount = plot.paid;
     if (amount <= 1e-6) return;
     plot.paid = 0;
-    this.gold += amount;
+    this._creditSeat(plot.ownerSeat??0,amount);
     this.stats.spent = Math.max(0, this.stats.spent - amount);
     const h = this.heroes[plot.refundHero || 0] || this.heroes[0];
     if (h) h._coinAcc = 0;
@@ -1446,7 +1574,7 @@ export class Game {
     if (plot.kind === 'wall') {
       const arch = new Set((plot.arch || (plot.gate ? [plot.gate] : [])).map(([x, z]) => x + ',' + z));
       for (const [x, z] of plot.tiles) {
-        if (this.occ[z * this.map.size + x] === 0) {
+        if (this.occ[z * this.map.size + x] === 0 && !this.buildings.some(b=>b.alive && b.plotId===plot.id && b.x===x && b.z===z)) {
           this._addBuilding(plot, x, z, def, arch.has(x + ',' + z));
           this.emit({ type: 'build', kind: 'wall', plotId: plot.id, tier: plot.tier, x: x + 0.5, z: z + 0.5, quiet: true });
         }
@@ -1495,7 +1623,7 @@ export class Game {
       }
     }
 
-    if(plot.wallWalk && this.stance==='defend')this._anchorDefense();
+    if(plot.wallWalk && this.stanceFor(plot.ownerSeat)==='defend')this._anchorDefense(plot.ownerSeat);
     // Camps are faucets: they muster a squad now, then again on their timer.
     const unitKey = PLOT_KINDS[plot.kind].unit;
     if (unitKey) {
@@ -1539,7 +1667,7 @@ export class Game {
     const size = plot.kind === 'wall' ? 1 : plot.size;
     const maxHp = this._bhp(def, plot.kind);
     const b = {
-      id: id || nextId++, plotId: plot.id, kind: plot.kind, key: plot.kind,
+      id: id || nextId++, plotId: plot.id, ...(plot.expansionSite!=null?{expansionSite:plot.expansionSite,expansionHall:!!plot.expansionHall}:{}), ...(plot.ownerSeat!=null?{ownerSeat:plot.ownerSeat}:{}), kind: plot.kind, key: plot.kind,
       def, x, z, size,
       cx: x + size / 2, cz: z + size / 2,
       hp: hp != null ? hp : maxHp, maxHp, alive: true, cooldown: 0, gate, priority: 0,
@@ -1549,7 +1677,10 @@ export class Game {
       this.occ[(z + dz) * this.map.size + (x + dx)] = b.id;
     }
     this._occStamp = (this._occStamp || 0) + 1;
-    if (gate) this.gateIds.add(b.id);
+    if(gate && ownedGate(this,plot)){
+      plot.gateOpen??=false;
+      if(plot.gateOpen)this.occ[z*this.map.size+x]=0;
+    }else if(gate)this.gateIds.add(b.id);
     const N = this.map.size;
     // Eject anyone standing on the fresh foundation — you pay standing ON the
     // plot, so the new walls must not entomb you.
@@ -1765,6 +1896,7 @@ export class Game {
           const id = this.occ[nz * this.map.size + nx];
           if (id !== 0 && !this.gateIds.has(id)) continue;
           if (!this.map.isWalkable(nx, nz)) continue;
+          if (this.commanderBases && !segOpen(x+.5,z+.5,nx+.5,nz+.5,(a,b)=>this._safeTile(a,b))) continue;
           if (this.exitField.distAt(nx, nz) < here) return [nx, nz];
         }
       }
@@ -1800,6 +1932,7 @@ export class Game {
     const step = 0.5;
     this._campT = step;
     for (const plot of this.plots) {
+      if(plot.expansionSite!=null && this.plotLocked(plot))continue;
       const kd = PLOT_KINDS[plot.kind];
       if (!kd.unit || plot.tier === 0 || plot.ruined) continue;
       const def = this.tierDef(plot, plot.tier);
@@ -1826,7 +1959,7 @@ export class Game {
     for (const source of this.buildings) {
       if (!source.alive || !source.def.repairRate || !source.def.repairRadius) continue;
       const r2 = source.def.repairRadius * source.def.repairRadius;
-      const damaged = this.buildings.filter((b) => b.alive && b !== source && b.hp < b.maxHp - 0.5
+      const damaged = this.buildings.filter((b) => b.alive && seatAllied(this,b.ownerSeat,source.ownerSeat) && b !== source && b.hp < b.maxHp - 0.5
         && dist2(source.cx, source.cz, b.cx, b.cz) <= r2);
       if (!damaged.length) continue;
       const amount = source.def.repairRate * step / damaged.length;
@@ -1847,19 +1980,19 @@ export class Game {
       // Terrain-hugging districts put some camps' doorsteps on a cliff lip:
       // never muster a soldier into rock or a neighbour's walls.
       if (!this._safeTile(sx, sz)) [sx, sz] = this._reseat(sx, sz) || [sx, sz];
-      const u = this._spawnUnit(kindDef.unit, sx, sz, plot.id);
+      const u = this._spawnUnit(kindDef.unit, sx, sz, plot.id,plot.ownerSeat);
       u.homeNodeId = plot.nodeId != null ? plot.nodeId : null;
       u.squadId = squadId;
       u.squadIndex = i;
       u.squadSize = def.count;
     }
-    if (this.stance === 'defend') this._anchorDefense();
+    if (this.stanceFor(plot.ownerSeat) === 'defend') this._anchorDefense(plot.ownerSeat);
     this.emit({ type: 'muster', x: plot.cx, z: plot.cz, n: def.count, kind: plot.kind });
   }
 
   chooseBranch(plotId, branch, p = 0) {
     const plot = this.plots.find((o) => o.id === plotId);
-    if (!plot) return;
+    if (!plot || !this._ownsPlot(p,plot)) return;
     const nt = this.nextTier(plot);
     if (!nt || !nt.branch || !nt.options[branch]) return;
     plot.branch = branch;
@@ -1874,7 +2007,7 @@ export class Game {
     if (!h || h.dead) return;
     let best = null, bd = 9;
     for (const b of this.buildings) {
-      if (!b.alive || b.kind !== 'tower' || !b.def.dmg) continue;
+      if (!this._ownsPlot(p,b) || !b.alive || b.kind !== 'tower' || !b.def.dmg) continue;
       const d = dist2(h.x, h.z, b.cx, b.cz);
       if (d < bd) { bd = d; best = b; }
     }
@@ -1896,10 +2029,28 @@ export class Game {
     this.buildings = this.buildings.filter((o) => o !== b);
     if (b.kind === 'hero_forge') for (const h of this.heroes) this._refreshHeroDerived(h);
     this.flowDirty = true;
+    if (byZombie && b.expansionHall){
+      this.stats.lost++;loseExpansion(this,b.expansionSite);
+      if(this.hq===b)this.hq=this.buildings.find(k=>k.kind==='hq'||k.expansionHall)||null;
+      this._maybeLastCenterLost(b.ownerSeat);return;
+    }
     if (byZombie) {
       this.stats.lost++;
       this.stats.lostByKind[b.kind] = (this.stats.lostByKind[b.kind] || 0) + 1;
       this.emit({ type: 'bdestroyed', x: b.cx, z: b.cz });
+      if (b.kind === 'hq' && this.commanderBases) {
+        if(this.castleCapture){
+          const owner=b.ownerSeat,base=this.commanderBases[owner],site=base.site;
+          base.site=-1;
+          const e=this.expansionAt(site)||{site};if(!this.expansionAt(site))this.castleExpansions.push(e);
+          Object.assign(e,{ownerSeat:null,lastOwner:owner,state:'ruined',activeAt:null});
+          for(const rem of [...this.buildings])if(rem.ownerSeat===owner && rem.expansionSite==null && rem.kind!=='outpost')this._destroyBuilding(rem,false);
+          this.plots=this.plots.filter(q=>!(q.ownerSeat===owner&&q.expansionSite==null&&q.kind!=='outpost'));
+          this.emit({type:'expansionLost',site,player:owner,ownerSeat:owner});
+        }
+        if(this.hq===b)this.hq=this.buildings.find(k=>k.kind==='hq'||k.expansionHall)||null;
+        this._maybeLastCenterLost(b.ownerSeat);return;
+      }
       if (b.kind === 'hq') { this.defeatCause = 'keep_destroyed'; this._gameOver(false); return; }
       const plot = this.plots.find((p) => p.id === b.plotId);
       if (plot) plot.ruined = true;
@@ -1908,6 +2059,13 @@ export class Game {
         ? '🧱 The wall is breached! Hold B at the gate to raise it again.'
         : `${PLOT_KINDS[b.kind].icon} ${b.def.name} destroyed! Hold B on the ruin to rebuild it at half price.`, 'bad');
     }
+  }
+
+  _maybeLastCenterLost(p){
+    if(this.hqFor(p))return;
+    if(this.castleRelations){(this._fallenKeeps??=[]).push(p);return;}
+    if(this.commanderBases.some((b,i)=>this.hqFor(i)||(!b.crew && !this.heroes[i]?.fallen)))return;
+    this.defeatCause='keep_destroyed';this._gameOver(false);
   }
 
   // ---------- the siege clock ----------
@@ -1942,7 +2100,7 @@ export class Game {
     if (this.mode === 'labyrinth' && !this.finalStand) this._updatePursuit(dt);
 
     // Campaign: raze every hive and the survivors call one last counterattack.
-    if (this.mode !== 'daily' && !this.finalStand && this.nests.length && !this.liveNests()) {
+    if (!this.castleRelations && this.mode !== 'daily' && !this.finalStand && this.nests.length && !this.liveNests()) {
       this.finalStand = true;
       if(this.level.castleFlagship){
         this.ironRain.commanderReleased=true;
@@ -2168,6 +2326,18 @@ export class Game {
     // Learning time is free, not an unlimited resource farm. Both income and
     // enemy pressure begin with the first opening purchase.
     if(this.firstSiege?.stage==='opening'){this.incomeRate=0;return;}
+    if(this.commanderBases){
+      this.incomeT-=dt;const payout=this.incomeT<=0;if(payout)this.incomeT=SIEGE.incomeTick;
+      this.commanderBases.forEach((base,p)=>{
+        const sum=this.buildings.reduce((v,b)=>v+(b.alive&&b.ownerSeat===p&&(b.expansionSite==null||this.time>=this.expansionAt(b.expansionSite).activeAt)?(b.def.income||0):0),0);
+        let nodeRate=0;for(const building of this.buildings)if(building.ownerSeat===p && building.kind==='outpost' && building.alive){
+          const n=this.nodes[building.plotId-OUTPOST_PLOT_BASE];if(n?.owner==='player' && !n.offMap)nodeRate+=SIEGE.nodeIncome*(n.def.income||1);
+        }
+        base.incomeRate=(sum*this.economy.income*(1+this.relicMods.income)+nodeRate)/SIEGE.incomePeriod;
+        base.incomeAcc+=base.incomeRate*dt;
+        const pay=payout?Math.floor(base.incomeAcc):0;if(pay){base.incomeAcc-=pay;this._creditSeat(p,pay);this.stats.coins+=pay;}
+      });this.incomeRate=this.commanderBases[0].incomeRate;return;
+    }
     let rate = 0;
     for (const b of this.buildings) if (b.alive && b.def.income) rate += b.def.income;
     rate *= this.economy.income * (1 + this.relicMods.income);
@@ -2230,7 +2400,7 @@ export class Game {
     if (this.firstSiege?.stage === 'defend') {
       this.firstSiege.waveIds = this.firstSiege.waveIds.filter((id) => this.zombies.some((z) => z.id === id && !z.dead));
       if (!this.firstSiege.waveIds.length) {
-        this.gold += this.firstSiege.reward;
+        this._partyReward(this.firstSiege.reward);
         this.stats.coins += this.firstSiege.reward;
         this.firstSiege.stage = 'complete';
         // A short earned recovery before the full continuous siege resumes.
@@ -2352,7 +2522,7 @@ export class Game {
       const prize = node.def.firstClaim;
       if (prize && !node.looted) {
         node.looted = true;
-        this.gold += prize.gold;
+        this._partyReward(prize.gold);
         this.stats.coins += prize.gold;
         for (const h of this.heroes) if (!h.dead) this.addXp(h, prize.xp);
         this.msg(`${node.def.icon} You break open ${node.name}: ${prize.gold} gold and old knowledge.`, 'info');
@@ -2824,7 +2994,7 @@ export class Game {
         if (dist2(h.x, h.z, cn.x, cn.z) <= r * r) {
           cn.gone = true;
           collected = true;
-          this.gold += cn.v;
+          this._creditSeat(this.heroes.indexOf(h),cn.v);
           this.stats.coins += cn.v;
           this.emit({ type: 'coin', x: cn.x, z: cn.z, hx: h.x, hz: h.z, v: cn.v });
           break;
@@ -2839,10 +3009,10 @@ export class Game {
   // The definition this match's culture musters for a trade.
   unitDef(key) { return unitDefFor(this.culture, key); }
 
-  _spawnUnit(key, x, z, camp = null) {
+  _spawnUnit(key, x, z, camp = null, seat = null) {
     const d = this.unitDef(key);
     const u = {
-      id: nextId++, key, def: d, x, z, hp: d.hp, maxHp: d.hp,
+      id: nextId++, key, ...(this.commanderBases&&seat!=null?{ownerSeat:seat}:{}), def: d, x, z, hp: d.hp, maxHp: d.hp,
       camp, path: null, pathI: 0, cooldown: 0, target: null,
       facing: 0, holdX: x, holdZ: z, retargetT: 0,
       route: null, routeI: 0, targetNodeId: null, targetGi: -1,
@@ -2850,7 +3020,7 @@ export class Game {
     };
     // Born during a DEFEND order: take a slot on the Keep ring, not a freeze
     // at the barracks door.
-    if (this.stance === 'defend' || this.stance === 'rally') {
+    if (this.stanceFor(seat) === 'defend' || this.stanceFor(seat) === 'rally') {
       let n = 0;
       for (const o of this.units) if (!o.hero && !o.dead) n++;
       [u.holdX, u.holdZ] = this._defendSlot(u, n + 1, n);
@@ -2865,9 +3035,11 @@ export class Game {
   // Re-pressing DEFEND re-anchors the ring (guests spawn, walls go up, the
   // line should move) — the other stances stay no-ops on repeat presses.
   _defendSlot(u, n, i) {
-    if (!this.hq || !this.hq.alive) return [u.x, u.z];
-    const anchor = this.stance === 'rally' && this.armyRally ? this.armyRally : {x:this.hq.cx,z:this.hq.cz};
-    const radius = this.stance === 'rally' ? Math.min(5.5, 1.5 + Math.sqrt(n) * .4) : 5.5;
+    const home=this.hqFor(u.ownerSeat??u.expeditionOwner??0);
+    if (!home?.alive) return [u.x, u.z];
+    const rally=this.commanderBases ? this.commanderBases[u.ownerSeat]?.rally : this.armyRally;
+    const anchor=this.stanceFor(u.ownerSeat)==='rally' && rally ? rally : {x:home.cx,z:home.cz};
+    const radius = this.stanceFor(u.ownerSeat) === 'rally' ? Math.min(5.5, 1.5 + Math.sqrt(n) * .4) : 5.5;
     const base = n ? (i / n) * Math.PI * 2 : 0;
     for (let k = 0; k < 12; k++) {
       const a = base + (k / 12) * Math.PI * 2;
@@ -2879,8 +3051,8 @@ export class Game {
     return seat || [u.x, u.z];
   }
 
-  _anchorDefense() {
-    const troops = this.units.filter((u) => !u.hero && !u.dead)
+  _anchorDefense(p=null) {
+    const troops = this.units.filter((u) => !u.hero && !u.dead && (!this.commanderBases || p==null || u.ownerSeat===p))
       .sort((a, b) => {
         const as = String(a.squadId || ''), bs = String(b.squadId || '');
         return (as < bs ? -1 : as > bs ? 1 : 0)
@@ -2910,24 +3082,27 @@ export class Game {
   setRally(x, z, p = 0) {
     if (!this.heroes[p] || this.mode === 'labyrinth' || this.phase !== 'live' || this.over
       || !Number.isFinite(x) || !Number.isFinite(z) || !this._safeTile(x,z)) return;
-    this.armyRally = {x, z};
-    this.stance = 'rally';
-    this._anchorDefense();
-    for (const u of this.units) if (!u.hero) {u.route=null;u.targetGi=-1;u.gateExit=false;}
+    if(this.commanderBases){
+      if(!this.hqFor(p))return;
+      Object.assign(this.commanderBases[p],{rally:{x,z},stance:'rally'});
+    }else{this.armyRally={x,z};this.stance='rally';}
+    this._anchorDefense(p);
+    for (const u of this.units) if (!u.hero && (!this.commanderBases || u.ownerSeat===p)) {u.route=null;u.targetGi=-1;u.gateExit=false;}
     this.msg('Army rally point set. Troops will gather and hold.');
   }
 
   setStance(st, p = 0) {
     if (!['defend', 'guard', 'attack'].includes(st)) return;
     const h = this.heroes[p];
-    if (st === this.stance && st !== 'defend') {
+    if(this.commanderBases && !this.hqFor(p))return;
+    if (st === this.stanceFor(p) && st !== 'defend') {
       // A repeated order is acknowledged without resetting the squads' routes.
       this.emit({ type: 'orderconfirmed', stance: st, player: p });
       return;
     }
-    this.stance = st;
-    if (st === 'defend') this._anchorDefense();
-    if (st !== 'attack') for (const u of this.units) if (!u.hero) { u.route = null; u.targetGi = -1; u.gateExit = false; }
+    if(this.commanderBases)this.commanderBases[p].stance=st;else this.stance=st;
+    if (st === 'defend') this._anchorDefense(p);
+    if (st !== 'attack') for (const u of this.units) if (!u.hero && (!this.commanderBases || u.ownerSeat===p)) { u.route = null; u.targetGi = -1; u.gateExit = false; }
     const who = h && h.def ? h.def.name.split(' ')[0] : null;
     this.msg(st === 'defend'
       ? `🛡️ ${who ? who + ' anchors the defense' : 'The army falls back'} — hold the line at the Keep.`
@@ -2936,8 +3111,8 @@ export class Game {
       : `⚔️ ${who ? who + ' pushes' : 'The army pushes'} the lanes — take the nodes, then the hives!`, 'info');
     this.emit({
       type: st === 'defend' ? 'hold' : 'rally', stance: st, player: p,
-      x: st === 'defend' ? this.hq?.cx ?? h?.x ?? 0 : h?.x ?? 0,
-      z: st === 'defend' ? this.hq?.cz ?? h?.z ?? 0 : h?.z ?? 0,
+      x: st === 'defend' ? this.hqFor(p)?.cx ?? h?.x ?? 0 : h?.x ?? 0,
+      z: st === 'defend' ? this.hqFor(p)?.cz ?? h?.z ?? 0 : h?.z ?? 0,
     });
   }
 
@@ -3028,7 +3203,7 @@ export class Game {
       }
     }
     h.doctrines = latticeDoctrines(h.treeSets, h.activeSet || 0, h.doctrines);
-    const forge = this._heroForgeMods();
+    const forge = this._heroForgeMods(h);
     mods.dmg = (mods.dmg || 0) + forge.dmg;
     mods.hp = (mods.hp || 0) + forge.hp;
     mods.cdr = (mods.cdr || 0) + forge.cdr;
@@ -3045,9 +3220,10 @@ export class Game {
     else h.hp = Math.min(h.maxHp, previousHp + Math.max(0, h.maxHp - previousMax));
   }
 
-  _heroForgeMods() {
+  _heroForgeMods(hero) {
     let best = null;
     for (const plot of this.plots || []) {
+      if(this.commanderBases && plot.ownerSeat!==this.heroes.indexOf(hero))continue;
       if (plot.kind !== 'hero_forge' || plot.tier <= 0 || plot.ruined) continue;
       if (!this.buildings.some((b) => b.plotId === plot.id && b.alive)) continue;
       const def = this.tierDef(plot, plot.tier);
@@ -3166,26 +3342,39 @@ export class Game {
   // through here, so the sim stays deterministic under lockstep.
   exec(c) {
     if (this.inputLog && !this.over && c && typeof c === 'object') this.inputLog.push([this.steps, JSON.parse(JSON.stringify(c))]);
+    if(this.castleRelations && (this.over || !(this.castleRelations.alive & (1<<(c.p??0)))))return;
     switch (c.t) {
+      case 'expandBase':if(!this.castleCapture)claimExpansion(this,c.p??0,c.s);break;
+      case 'diplomacy':
+        if(c.action==='offer' && this.hqFor(c.p) && this.hqFor(c.to) && offerCastleAlliance(this.castleRelations,c.p,c.to))
+          this.msg('Diplomacy updated.','info');
+        break;
       case 'hdir': { // hero movement input: direction + sprint flag
         const h = this.heroes[c.p || 0];
         if (h) {
           h.mx = c.x; h.mz = c.z; h.sprint = !!c.s;
           // A real stick direction cancels a click order. Sprint alone does not.
-          if (c.x || c.z) { cancelHeroAttack(h); h.focusId=null; h.orderX = null; h.orderZ = null; h.orderKind = null; h.orderId = null; }
+          if (c.x || c.z) { h.raidSeat=null;cancelHeroAttack(h); h.focusId=null; h.orderX = null; h.orderZ = null; h.orderKind = null; h.orderId = null; }
         }
         break;
       }
       case 'hhalt': {
         const h = this.heroes[c.p || 0];
         if (!h || h.dead || !['stop','hold'].includes(c.k)) break;
-        cancelHeroAttack(h); h.orderKind=c.k; h.orderId=null; h.orderX=null; h.orderZ=null;
+        h.raidSeat=null;cancelHeroAttack(h); h.orderKind=c.k; h.orderId=null; h.orderX=null; h.orderZ=null;
         h.mx=0; h.mz=0; h.moving=false; h.focusId=null; h.target=null; h.targetNest=null; h.retargetT=0;
         break;
       }
       case 'horder': {
         const h = this.heroes[c.p || 0];
         if (!h || h.dead) break;
+        if(c.rival!=null){
+          const b=c.k==='attack' && raidTarget(this,c.p,c.rival,true,c.site);
+          if(!b)break;
+          h.raidSeat=c.rival;h.raidSite=c.site??null;cancelHeroAttack(h);h.target=null;h.targetNest=null;
+          h.orderKind='attack';h.orderId=null;h.focusId=null;h.orderX=b.cx;h.orderZ=b.cz;h.mx=h.mz=0;break;
+        }
+        h.raidSeat=null;
         const size = this.map?.size || 512;
         const q = (n) => Math.round(Number(n) * 64) / 64;
         const x = q(c.x), z = q(c.z);
@@ -3212,7 +3401,18 @@ export class Game {
       case 'rally': this.setRally(c.x,c.z,c.p || 0); break;
       case 'stance': this.setStance(c.s, c.p || 0); break;
       case 'choose': this.chooseBranch(c.id, c.b, c.p || 0); break;
+      case 'restoreRuin': {
+        const plot=this.plots.find(v=>v.id===c.id&&v.ruinSection),h=this.heroes[c.p??0];
+        const rebuild=plot?.clickRebuild&&plot.ruined?this.plotAction(plot):null;
+        if(!plot||!this._ownsPlot(c.p??0,plot)||(plot.tier&&rebuild?.mode!=='rebuild')||this.phase!=='live'||this.over||!h||h.dead)break;
+        if(Math.hypot(h.x-plot.cx,h.z-plot.cz)>5){this.msg('Move closer to repair the ruins.','info');break;}
+        const cost=rebuild?.cost??this.tierDef(plot,1).cost;
+        if(this.goldFor(c.p??0)<cost){this.msg('Restoration requires '+cost+' gold.','info');break;}
+        if(plot.paid>0)break;
+        this._creditSeat(c.p??0,-cost);this.stats.spent+=cost;if(rebuild)this._rebuildPlot(plot);else this._construct(plot);break;
+      }
       case 'towerpri': this.cycleTowerPriority(c.p || 0); break;
+      case 'setGate': setCastleGate(this,c.p,c.id,c.open);break;
       case 'found': this.foundCity(c.s, c.p || 0); break;
       case 'drop': this.dropItem(c.p || 0, c.i ?? -1); break;
       case 'swapset': this.swapWeaponSet(c.p || 0); break;
@@ -3252,7 +3452,7 @@ export class Game {
   }
 
   _spawnSentinel(h, stats, x, z) {
-    const u = this._spawnUnit('aaron_spirit', x, z, null);
+    const u = this._spawnUnit('aaron_spirit', x, z, null,this.heroes.indexOf(h));
     const hp = Math.max(1, Math.round(stats.hp));
     const dmg = Math.max(1, Math.round(stats.dmg));
     u.def = { ...UNITS.aaron_spirit, hp, dmg };
@@ -3376,7 +3576,7 @@ export class Game {
         for (let i = 0; i < count; i++) {
           const a = (i / Math.max(1, count)) * Math.PI * 2;
           const x = h.x + Math.cos(a) * 1.4, z = h.z + Math.sin(a) * 1.4;
-          const u = this._spawnUnit('tiger_clone', x, z, null);
+          const u = this._spawnUnit('tiger_clone', x, z, null,this.heroes.indexOf(h));
           const hp = Math.round(h.maxHp * mult);
           const hw = h.weapon || h.def;
           u.def = { ...UNITS.tiger_clone, hp, dmg: Math.round(baseDmg * mult * ultMult), range: hw.range, rof: hw.rof, speed: h.def.speed, color: h.def.color };
@@ -3494,7 +3694,7 @@ export class Game {
     tickAbilityCooldowns(h, dt);
     updateSpells(this,h,dt);
     if (h.dead) {
-      cancelHeroAttack(h);
+      h.raidSeat=null;cancelHeroAttack(h);
       h.orderX = null; h.orderZ = null; h.orderKind = null; h.orderId = null;
       if (h.fallen) return; // out of lives — this fall is final
       h.reviveT = Math.max(0, h.reviveT - dt);
@@ -3508,7 +3708,7 @@ export class Game {
           const at = this._walkableNear(this.checkpoint.x, this.checkpoint.z);
           h.x = at.x; h.z = at.z;
         } else if (this.hq) {
-          h.x = this.hq.cx; h.z = this.hq.cz; this._ejectActor(h, this.hq);
+          const home=this.hqFor(this.heroes.indexOf(h))||this.hq;h.x=home.cx;h.z=home.cz;this._ejectActor(h,home);
         } else {
           const [sx, sz] = this._frontierSpawnPoints(1)[0]; h.x = sx; h.z = sz;
         }
@@ -3582,7 +3782,11 @@ export class Game {
   // walks the same line. Attack-move onto a unit chases that id until it dies.
   _followHeroOrder(h, baseSpeed, dt) {
     let tx = h.orderX, tz = h.orderZ, stop = 0.45;
-    if (h.orderKind === 'attack' && h.orderId == null) {
+    if(h.raidSeat!=null){
+      const b=raidTarget(this,this.heroes.indexOf(h),h.raidSeat,false,h.raidSite);
+      if(!b){h.raidSeat=null;h.orderKind=null;h.orderX=h.orderZ=null;h.moving=false;return;}
+      tx=b.cx;tz=b.cz;stop=this.heroRange(h)+b.size*.48;
+    }else if (h.orderKind === 'attack' && h.orderId == null) {
       const range = this.heroRange(h);
       const target = this.zombies.filter(z => !z.dead && z.hp > 0 && dist2(h.x,h.z,z.x,z.z) <= range*range)
         .sort((a,b) => dist2(h.x,h.z,a.x,a.z)-dist2(h.x,h.z,b.x,b.z) || a.id-b.id)[0];
@@ -3603,7 +3807,7 @@ export class Game {
     const dist = Math.hypot(dx, dz);
     if (dist <= stop) {
       if (h.orderKind === 'attack' && h.orderId != null) h.focusId = h.orderId;
-      else { h.orderX = null; h.orderZ = null; h.orderKind = null; h.orderId = null; }
+      else if(h.raidSeat==null){ h.orderX = null; h.orderZ = null; h.orderKind = null; h.orderId = null; }
       h.moving = false;
       if (dist > 0.05) h.facing = Math.atan2(dx, dz);
       return;
@@ -4170,7 +4374,7 @@ export class Game {
           this._spawnCoin(zb.x + Math.cos(a) * 1.4, zb.z + Math.sin(a) * 1.4, Math.ceil(DROPS.bossCoins / 5), zb.x, zb.z);
         }
         // Campaign/labyrinth victory: the hives are ash and their champion is down.
-        if (this.mode !== 'survival' && this.finalStand) { this._gameOver(true); return; }
+        if (!this.castleRelations && this.mode !== 'survival' && this.finalStand) { this._gameOver(true); return; }
       }
       // Launch vector for corpse physics: away from the damage source.
       let ldx, ldz;
@@ -4324,13 +4528,16 @@ export class Game {
     if (this.over) return;
     this.steps++;
     this.time += dt;
+    tickOccupation(this,dt);
     this._armyPeakSampleAt = sampleArmyPeak(
       this.units, this.stats.armyPeak, this.time, this._armyPeakSampleAt,
     );
     this._updateSiege(dt);
     if (this.over) return;
     this._updatePlots(dt);
-    updateBuilders(this,dt);
+    if(this.commanderBases){
+      this.commanderBases.forEach((b,p)=>{if(b.crew && this.hqFor(p))updateBuilders(this,dt,b.crew);});
+    }else updateBuilders(this,dt);
     this._updateCamps(dt);
     this._updateSupport(dt);
     this._updateCoins();
@@ -4349,6 +4556,7 @@ export class Game {
     this._updateTowers(dt);
     this._updateHero(dt);
     this._cleanup();
+    if(this.castleRelations)finishCastleSides(this);
     if (this.mode === 'daily') this._tickDaily();
   }
 
@@ -4437,7 +4645,7 @@ export class Game {
       h.auraEnemies = 0;
       if (effect.dmgMult || effect.regen || effect.crit || effect.armor || effect.haste) {
         for (const u of nearbyBuckets(this._unitBuckets, this.units, h.x, h.z, radius)) {
-          if (u.dead || u === h) continue;
+          if (u.dead || u === h || !this.alliedUnits(h,u)) continue;
           if (dist2(h.x, h.z, u.x, u.z) > r2) continue;
           h.auraAllies++;
           u.auraSources.push(aura.key);
@@ -4520,6 +4728,7 @@ export class Game {
         const id = this.occ[i];
         if (id !== 0 && this.gateIds.has(id)) gateTiles.push(i);
       }
+      if(this.commanderBases)for(const b of this.buildings)if(b.gate && b.alive && !this.occ[b.z*this.map.size+b.x])gateTiles.push(b.z*this.map.size+b.x);
       this.exitField.compute(this.occ, gateTiles, this.gateIds, true);
       this._computeEnclosure();
       this.flowDirty = false;
@@ -4925,11 +5134,12 @@ export class Game {
       if (u.dead) continue;
 
       if (!u.hero) {
-        if(tickDeck(this,u,dt)){ /* Wall station owns movement; targeting below stays live. */ } else if (this.stance === 'guard') {
+        if(tickDeck(this,u,dt)){ /* Wall station owns movement; targeting below stays live. */ } else if (this.stanceFor(u.ownerSeat) === 'guard') {
           // GUARD: escort the nearest living hero, loosely fanned out by id.
           u.route = null;
           let h = null, hd = Infinity;
           for (const hh of this.heroes) {
+            if(this.commanderBases && hh!==this.heroes[u.ownerSeat])continue;
             if (hh.dead) continue;
             const d = dist2(u.x, u.z, hh.x, hh.z);
             if (d < hd) { hd = d; h = hh; }
@@ -4946,7 +5156,7 @@ export class Game {
               u.facing = Math.atan2(dx, dz);
             } else u.moving = false;
           }
-        } else if (this.stance === 'attack') {
+        } else if (this.stanceFor(u.ownerSeat) === 'attack') {
           // ATTACK: creep-wave. Fight what's in front of you; otherwise walk
           // the lanes to the next thing that isn't ours yet.
           this._pushLane(u, dt);
@@ -4976,6 +5186,18 @@ export class Game {
       // between worlds: no gunfire until the threads release him.
       if (u.hero && u.swapCd > 0) u.swapCd = Math.max(0, u.swapCd - dt);
       if (u.hero && u.weaveT > 0) { cancelHeroAttack(u); u.target = null; u.targetNest = null; continue; }
+      if(this.castleRelations){
+        const p=unitSeat(this,u),range=u.hero?this.heroRange(u):u.def.range;
+        const keep=u.hero && u.raidSeat!=null ? raidTarget(this,p,u.raidSeat,false,u.raidSite) : null;
+        const target=keep && Math.hypot(keep.cx-u.x,keep.cz-u.z)<=range+keep.size*.5 ? keep :
+          (this.hqFor(p) && rivalContact(this,p,u.x,u.z,range));
+        if(target){
+          u.target=null;u.targetNest=null;
+          if(u.cooldown<=0){const w=u.weapon||u.def;u.cooldown=1/Math.max(.1,w.rof||1);
+            strikeRival(this,u,target,u.hero?this.heroDmg(u):u.def.dmg*(u.auraDmg||1));}
+          continue;
+        }
+      }
       let focus=null;
       if(u.hero && u.focusId!=null) {
         focus=this.zombies.find(z=>z.id===u.focusId);
@@ -4985,7 +5207,7 @@ export class Game {
         u.retargetT = 0.25;
         // Pushing troops HUNT (see far beyond weapon range); everyone else
         // only engages what wanders into range.
-        const hunting = !u.hero && this.stance === 'attack';
+        const hunting = !u.hero && this.stanceFor(u.ownerSeat) === 'attack';
         const range = u.hero ? this.heroRange(u) : u.def.range;
         // A pushing squad only stops for what is actually on top of it.
         const seek = hunting ? Math.max(range + 2, 10) : range;
@@ -5313,6 +5535,10 @@ export class Game {
       b.cooldown -= dt;
       if (b.stunT > 0) { b.stunT -= dt; continue; }
       if (b.cooldown > 0) continue;
+      if(this.castleRelations && b.ownerSeat!=null){
+        const enemy=rivalContact(this,b.ownerSeat,b.cx,b.cz,b.def.range);
+        if(enemy){b.cooldown=1/b.def.rof;strikeRival(this,b,enemy,b.def.dmg);continue;}
+      }
       const best = this._towerPick(b);
       if (best) {
         b.cooldown = 1 / b.def.rof;

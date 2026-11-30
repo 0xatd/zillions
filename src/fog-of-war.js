@@ -7,9 +7,18 @@ export const FOG_EDGE_SOFTNESS = 7;
 
 // Presentation-only visibility. The simulation stays authoritative and
 // unchanged; each client derives the shroud from its allied unit list.
+// Keep the viewer out of serialized or lockstep state.
+const viewers=new WeakMap();
+export function setFogViewer(game,seat){if(game)viewers.set(game,seat);}
+export function rivalInView(game,unit){
+  const p=viewers.get(game),s=game?.castleRelations;
+  if(!s||!Number.isInteger(p))return false;
+  const owner=unit.ownerSeat??(unit.hero?game.heroes.indexOf(unit):-1);
+  return owner>=0 && s.sides[owner]!==s.sides[p];
+}
 export function fogVisionSources(game, limit = MAX_VISION_SOURCES) {
   if (!game || !Array.isArray(game.units) || limit <= 0) return [];
-  const living = game.units.filter((unit) => unit && !unit.dead);
+  const living = game.units.filter((unit) => unit && !unit.dead && !rivalInView(game,unit));
   const heroes = living.filter((unit) => unit.hero);
   const troops = living.filter((unit) => !unit.hero);
   return [...heroes, ...troops].slice(0, limit).map((unit) => ({

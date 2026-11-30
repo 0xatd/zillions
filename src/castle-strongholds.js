@@ -8,6 +8,12 @@ export const STRONGHOLDS = [
   {name:'Crownfall Array', uv:[.70,.06], hp:5, type:'caller'},
   {name:'Briar Signal Nest', uv:[.66,.21], hp:4, type:'spitter'},
   {name:'Eastern Breachworks', uv:[.94,.46], hp:4, type:'sieger'},
+  {name:'Westmere Crossing', uv:[.10,.52], hp:2, type:'runner'},
+  {name:'The Broken Weir', uv:[.60,.48], hp:3, type:'spitter'},
+  {name:'Kilnwatch', uv:[.30,.66], hp:3, type:'brute'},
+  {name:'Reedfall Beacon', uv:[.76,.68], hp:3, type:'caller'},
+  {name:'Saltwind Battery', uv:[.16,.87], hp:3, type:'sieger'},
+  {name:'Blackfen Causeway', uv:[.57,.89], hp:2, type:'runner'},
 ];
 
 // Never put a required objective on an island or on a selectable town lot.

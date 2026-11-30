@@ -72,6 +72,15 @@ export function castleSiteStrategy(map,site){
 
 const titles={ford:'Island redoubt',split:'Split watch',fan:'Broad front',expansion:'Outer works',switchback:'Switchback post',screen:'Gate watch'};
 export function castleChoiceCue(map,site){
+ if(site.referenceId==='played-south-central')return {title:'Candlekeepers’ Hollow',text:'Hold the north notch or guard the wick beds. Two mills shelter behind the firs.'};
+ if(site.referenceId==='defended-east-shelf')return {title:'Prism Break',text:'Hold the ridge bridge or escort the cutters to the exposed lens yard.'};
+ if(site.referenceId==='defended-river-fortress')return {title:'Heron Ferry Fortress',text:'Hold the falls shelf or escort a squad down the ferry stair to the landing mills.'};
+ if(site.referenceId==='P25')return {title:'The Blue Lung',text:'Hold three airlocks under the canopy or guard the Spore Garden beyond the east gate.'};
+ if(site.referenceId==='P19')return {title:'The Lantern Whale',text:'Rebuild beneath the ribs or push out through the Amber Gate to relight the quarry lamps.'};
+ if(site.referenceId==='P17')return {title:'The Mourning Loom',text:'Hold the cliff loom’s bolt gate or follow the dyed track to the madder yard.'};
+ if(site.referenceId==='P14')return {title:'Siphon Crown',text:'Hold the aqueduct wall or pass the tail gate to restore the filter beds.'};
+ if(site.referenceId==='P10')return {title:'Starling Fold',text:'Hold the crashed seed glider or push past its wing to defend the nursery.'};
+ if(site.referenceId==='P07')return {title:'Ember Vault',text:'The archivists fired their names into clay. Restore the charcoal yard to light the kilns.'};
  const {type,primary:a,secondary:b}=castleSiteStrategy(map,site),f=a.direction;
  const text=type==='ford'?'Cover the south ford. Keep your mills inland.':
    type==='expansion'?'Outer mills take longer to reach. Keep a patrol near them.':

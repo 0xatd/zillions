@@ -11,6 +11,7 @@ import { buildForest, buildLandscapeEdges } from './landscape-art.js';
 import { TILE, TILE_INFO } from './config.js';
 import { TerrainField } from './terrain.js';
 import { tileCorners, cliffSkirt, tileGroundY, tileTris } from './terrace-mesh.js';
+import { buildCoastalRuins } from './castle-coastal-ruin-art.js';
 import { bridgeInstances, mergeStaticMeshes } from './static-batch.js';
 
 // Toy-kit props (trees, rocks, cliffs) from the Blender kit, injected by the
@@ -147,6 +148,45 @@ export class GameMap extends TerrainField {
             // Exposed rock crests distinguish a cliff from walkable turf from either side.
             const tc = this.isLedgeRock(ti);
             col.setHex(this.colorOf(t));
+            if(this.theme?.castleStorySurfaces){
+            if(this.whiteLedger && tx>183&&tx<224&&tz>173&&tz<209&&(t===TILE.PATH||t===TILE.SAND||t===TILE.GRASS)){
+              const blend=Math.max(0,Math.min(1,(tx-183)/4,(224-tx)/5,(tz-173)/5,(209-tz)/4));
+              col.lerp(scratch.setHex(this.colorOf(TILE.GRASS)),blend*.98);
+              const chalk=Math.exp(-((tx-214)**2/52+(tz-195)**2/19)),paper=Math.exp(-((tx-190)**2/29+(tz-191)**2/12));
+              col.lerp(scratch.setHex(0xaeab90),blend*(.65*chalk+.39*paper));
+            }
+            if(this.stormHarpYard && tx>226&&tx<260&&tz>29&&tz<60 && (t===TILE.PATH||t===TILE.SAND||t===TILE.GRASS)){
+              // The surveyed founding pigment is rectangular, not its building
+              // surface. Paint a broad wind-scoured hollow into the surrounding
+              // turf instead: same heights, build room, deposits and traversal.
+              const X=tx-243,Z=tz-44,edge=Math.min(1,(17-Math.abs(X))/5,(15-Math.abs(Z))/4);
+              const wind=Math.sin(.26*X+.45*Z+Math.sin(.34*X)*1.37);
+              const sweep=Math.exp(-((Z-.18*X-2.8*Math.sin(.28*X))**2)/13);
+              col.lerp(scratch.setHex(this.colorOf(TILE.GRASS)),Math.max(0,edge));
+              col.lerp(scratch.setHex(wind>.24?0xa99a72:0x8b8f63),Math.min(.84,Math.max(0,edge)*(.16+.54*sweep+.16*(.5+.5*wind))));
+            }
+            if(this.starlingField?.[ti]&&(t===TILE.PATH||t===TILE.SAND))col.lerp(scratch.setHex(this.colorOf(TILE.GRASS)),this.starlingField[ti]/255*.97);
+            if(this.jarWear?.[ti]&&(t===TILE.SAND||t===TILE.PATH))col.lerp(scratch.setHex(0xc4b298),this.jarWear[ti]/255*.78);
+            if(this.hearthField?.[ti]&&(t===TILE.PATH||t===TILE.SAND))col.lerp(scratch.setHex(this.colorOf(TILE.GRASS)),this.hearthField[ti]/255*.92);
+            if(this.hearthWear?.[ti]&&(t===TILE.GRASS||t===TILE.PATH||t===TILE.SAND))col.lerp(scratch.setHex(0x9e9a70),this.hearthWear[ti]/255*.70);
+            if(this.wingField?.[ti]&&(t===TILE.GRASS||t===TILE.PATH||t===TILE.SAND))col.lerp(scratch.setHex(0x7c8a65),this.wingField[ti]/255*.90);
+            if(this.wingWear?.[ti]&&(t===TILE.GRASS||t===TILE.PATH||t===TILE.SAND))col.lerp(scratch.setHex(0xad9c7c),this.wingWear[ti]/255*.93);
+            if(this.faceField?.[ti]&&(t===TILE.GRASS||t===TILE.SAND||t===TILE.PATH||tc))col.lerp(scratch.setHex(tc?0x93948c:0x82936f),this.faceField[ti]/255*.82);
+            if(this.faceDust?.[ti]&&(t===TILE.GRASS||t===TILE.SAND||t===TILE.PATH))col.lerp(scratch.setHex(0xb9ad95),this.faceDust[ti]/255);
+            if(this.kilnDust?.[ti]&&(t===TILE.GRASS||t===TILE.PATH||t===TILE.SAND))col.lerp(scratch.setHex(0xc0b29b),this.kilnDust[ti]/255);
+            if(this.kilnAsh?.[ti]&&t!==TILE.WATER)col.lerp(scratch.setHex(tc?0x89817a:0x92806d),this.kilnAsh[ti]/255);
+            if(this.lungFloor?.[ti]&&(t===TILE.PATH||t===TILE.GRASS||t===TILE.SAND))col.lerp(scratch.setHex(0x586f63),this.lungFloor[ti]/255);
+            if(this.whaleField?.[ti]&&(t===TILE.PATH||t===TILE.SAND))col.lerp(scratch.setHex(this.colorOf(TILE.GRASS)),this.whaleField[ti]/255*.93);
+            if(this.whaleDust?.[ti]&&(t===TILE.GRASS||t===TILE.PATH||t===TILE.SAND))col.lerp(scratch.setHex(0xa49a82),this.whaleDust[ti]/255);
+            if(this.loomField?.[ti]&&(t===TILE.PATH||t===TILE.SAND))col.lerp(scratch.setHex(this.colorOf(TILE.GRASS)),this.loomField[ti]/255*.96);
+            if(this.loomWear?.[ti]&&(t===TILE.GRASS||t===TILE.PATH||t===TILE.SAND))col.lerp(scratch.setHex(0xb39c7e),this.loomWear[ti]/255);
+            if(this.siphonField?.[ti]&&(t===TILE.PATH||t===TILE.SAND))col.lerp(scratch.setHex(this.colorOf(TILE.GRASS)),this.siphonField[ti]/255*.94);
+            if(this.siphonRelief?.[ti]&&(t===TILE.GRASS||t===TILE.SAND||t===TILE.PATH))col.lerp(scratch.setHex(0x99997c),this.siphonRelief[ti]/255);
+            if(this.starlingWear?.[ti]&&(t===TILE.GRASS||t===TILE.PATH||t===TILE.SAND))col.lerp(scratch.setHex(0xb2a782),this.starlingWear[ti]/255);
+            if(this.emberWear?.[ti]&&(t===TILE.GRASS||t===TILE.SAND||t===TILE.PATH))col.lerp(scratch.setHex(tz>137?0x787070:0xa17f6c),this.emberWear[ti]/255);
+            if(this.stormglassWear?.[ti]&&t===TILE.GRASS){
+              const drift=this.stormglassWear[ti]/255;col.lerp(scratch.setHex(tx>327?0xbaac8c:0x918c74),drift*.93);
+            }
             if(this.quietLineCenter && (t===TILE.PATH||t===TILE.SAND||t===TILE.GRASS)){
               const X=tx-this.quietLineCenter.x,Z=tz-this.quietLineCenter.z;
               if(Math.abs(X)<27 && Math.abs(Z)<24){
@@ -156,6 +196,7 @@ export class GameMap extends TerrainField {
                 const chalk=.5+.5*Math.sin(.24*X+.18*Z+Math.sin(.36*Z)*.8);
                 col.lerp(scratch.setHex(chalk>.67?0x88936a:0x73865b),edge*(t===TILE.GRASS?.41:.87));
               }
+            }
             }
             if(tc)col.lerp(scratch.setHex(this.colorOf(TILE.GRASS)),.22);
             // The switchback bed is a darker shelf; the paved ribbon on top
@@ -345,6 +386,10 @@ export class GameMap extends TerrainField {
 
     group.add(this._buildRipples());
     if (this.referenceStudy) group.add(buildCastleIndexedLandmarks(this));
+    if (this.referenceStudy) {
+      group.userData.coastalRuins = buildCoastalRuins(this);
+      group.add(group.userData.coastalRuins);
+    }
     group.add(buildForest(this));
     group.add(buildLandscapeEdges(this));
     group.add(this._buildRocks());

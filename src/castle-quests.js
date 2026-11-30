@@ -12,12 +12,12 @@ export const CASTLE_OPERATIONS = [
 ];
 const byId=Object.fromEntries(CASTLE_OPERATIONS.map(q=>[q.id,q]));
 const near=(a,b,r)=>a&&!a.dead&&(a.x-b.x)**2+(a.z-b.z)**2<=r*r;
-function head(g){return {x:g.hq.cx,z:g.hq.cz};}
+function head(g,seat){const hq=g.hqFor?.(seat) || g.hq;return hq?{x:hq.cx,z:hq.cz}:null;}
 // One flood per activation. Avoid unreachable scenery even when a colony is
 // founded at an alternate site. Select the closest reachable tile to source UV.
 function placement(g,[u,v]){
  const n=g.map.size,h=n-4,w=h*190/238,cx=(n-w)/2+w*u,cz=2+h*v;
- const start=g.heroes.find(h=>!h.dead)||head(g),sx=start.x|0,sz=start.z|0;
+ const start=g.heroes.find(h=>!h.dead)||head(g)||g.map.sites?.[0];if(!start)return null;const sx=start.x|0,sz=start.z|0;
  const seen=new Uint8Array(n*n),queue=[sz*n+sx];seen[queue[0]]=1;
  let best,dist=Infinity;
  for(let i=0;i<queue.length;i++){
@@ -33,7 +33,7 @@ function placement(g,[u,v]){
 function spawn(g,q,type){return g._spawnZombie(type,q.x,q.z,true,true);}
 function complete(g,q){
  if(q.stage==='done')return;
- q.stage='done';const d=byId[q.id];g.gold+=d.reward;
+ q.stage='done';const d=byId[q.id];if(g._partyReward)g._partyReward(d.reward);else g.gold+=d.reward;
  g.msg(d.title+' complete · +'+d.reward+' colony credits','info');
 }
 export function onCastleQuestKill(g,z){
@@ -67,7 +67,7 @@ export function tickCastleQuests(g,dt){
    if(q.stage==='return'){
     const carrier=g.heroes[q.carrier];
     if(!carrier||carrier.dead){q.stage='field';delete q.carrier;}
-    else if(near(carrier,head(g),7))complete(g,q);
+    else if(head(g,q.carrier)&&near(carrier,head(g,q.carrier),7))complete(g,q);
    }else if(pilot){
     // Picking up the coil wakes a one-time ambush; carrying it again
     // after a defeat or restore must not duplicate the guards.
@@ -84,7 +84,7 @@ export function castleQuestObjectives(g){
  const ops=g.castleQuests?.ops||[];
  return ops.filter(q=>q.stage!=='done').map(q=>{
   const d=byId[q.id],elite=q.stage==='fight',zb=elite?g.zombies.find(z=>z.id===q.enemy&&!z.dead):null;
-  const p=q.stage==='return'?head(g):zb||q;
+  const p=q.stage==='return'?(head(g,q.carrier)||q):zb||q;
   const text=elite?({brute:'Intercept its march; dodge the ground smash.',caller:'Break its escort, then silence the caller.',sieger:'Intercept before it reaches colony buildings.'}[d.type]):
    q.stage==='return'?'Bring the cargo carrier back to the Keep.':d.kind==='cargo'?'Send a hero to retrieve the cargo.':
    d.kind==='hold'?'Keep a hero at the relay and clear nearby enemies.':'Station a hero at the skiff to repair it.';

@@ -29,3 +29,8 @@ Snapshot version 16 stores preparation and commander deployment; versions 12–1
 - Existing full check, terrain/exit/playthrough tests, local production build and local two-browser multiplayer gate remain required.
 
 Evidence: `/home/atd/.openclaw/workspace/outputs/zillions-iron-rain-20261127/`. Results and known limits belong in the review report, not normal player UI.
+
+### Ruined perimeter — per-site acceptance
+At gameplay zoom before construction, visible broken wall sections must trace the former perimeter. After claiming the site, the player clicks/taps a specific ruin to repair it in place; adjacent unrepaired sections stay broken. Prove this through normal input, then show Defense-mode troops standing on the restored section and firing. Decorative rubble or placing a new wall over it does not pass.
+
+Review every site with a matched gameplay-camera pair: first discovery during normal opening scouting (before claim, normal fog/HUD), then the same footprint fully built out, with economy, repaired perimeter, gates, towers and stationed defenders. Label staged captures; they do not substitute for a playable progression.

@@ -1,8 +1,8 @@
 import {CUSTOM_LEVELS,CASTLE_FLAGSHIP_ID,enableLocalCastleTrial,PLOT_KINDS} from '../src/config.js';
 import {TerrainField} from '../src/terrain.js';import {Game} from '../src/game.js';
-import {applyCoastalRuinTerrain,coastPoint} from '../src/castle-coastal-ruins.js';
+import {coastPoint} from '../src/castle-coastal-ruins.js';
 enableLocalCastleTrial();const l=CUSTOM_LEVELS.find(l=>l.id===CASTLE_FLAGSHIP_ID),m=new TerrainField(l.seed,l.theme,{size:l.size,nests:l.nests});
-applyCoastalRuinTerrain(m);const i=m.sites.findIndex(s=>s.referenceId==='P01'),s=m.sites[i],g=new Game(m,'normal','scott',null,l.id,'campaign');g.foundCity(i);
+const i=m.sites.findIndex(s=>s.referenceId==='P01'),s=m.sites[i],g=new Game(m,'normal','scott',null,l.id,'campaign');g.foundCity(i);
 const [cx,cz]=coastPoint(m,.329,.097),row=Math.floor(cz);
 function flood(cut){let q=[[s.x,s.z]],v=new Set([m.idx(s.x,s.z)]);for(let j=0;j<q.length;j++){const [x,z]=q[j];for(const [dx,dz]of[[1,0],[-1,0],[0,1],[0,-1]]){const X=x+dx,Z=z+dz,k=m.idx(X,Z);if(!m.inBounds(X,Z)||v.has(k)||!m.isWalkable(X,Z)||cut&&Z===row&&Math.abs(X-cx)<18)continue;v.add(k);q.push([X,Z]);}}return v;}
 const dry=flood(true),whole=flood(false);let runs=[],run=[];for(let x=Math.floor(cx)-18;x<=cx+18;x++){if(m.isWalkable(x,row))run.push(x);else if(run.length){runs.push(run);run=[];}}if(run.length)runs.push(run);

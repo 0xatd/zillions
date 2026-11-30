@@ -52,7 +52,7 @@ export function tideAnnexFooting(map){
 // Only opted-in *new flagship* saves receive these final two plots. A derelict
 // dredger's salvage cut lies west of the mainland landing. Neither pad seals
 // or even occupies the existing island ford. No free income on founding.
-export function appendNorthBaySalvage(map,site,plots,includeLock=false){
+export function appendNorthBaySalvage(map,site,plots,includeLock=false,sections=false){
  if(site?.referenceId!=='P01')return plots;
  const [mouthX,landingZ]=coastPoint(map,.329,.125);
  const list=[['mine',-10,4],['tower',-5,2]];
@@ -77,6 +77,15 @@ export function appendNorthBaySalvage(map,site,plots,includeLock=false){
    fitted.push({id:plots.length+fitted.length+1,kind:'wall',role:'rampart',name:'Lowwater Tide Gate',
     x:tiles[0][0],z,size:1,cx:gate[0]+.5,cz:z+.5,tiles,gate,arch:tiles.slice(mid,mid+2),anchor:gate,
     wallWalk:tiles.filter((_,i)=>i!==mid&&i!==mid+1).map(([x,z])=>[x,z,0,-1]),coastalLock:true,tier:0,paid:0,branch:null});
+   if(sections){
+    const whole=fitted.pop(),pieces=[whole.arch,...tiles.filter(t=>!whole.arch.includes(t)).map(t=>[t])];
+    for(const [i,part] of pieces.entries()){
+     const [x,z]=part[0];
+     fitted.push({...whole,id:whole.id+i,name:i?'Tide curtain '+(x<gate[0]?'west ':'east ')+Math.abs(x-gate[0]):whole.name,
+      tiles:part,gate:i?null:gate,arch:i?[]:part,anchor:[x,z],x,z,cx:x+.5,cz:z+.5,wardGate:gate,wardTiles:tiles,
+      wallWalk:i?[[x,z,0,-1]]:[],ruinSection:true});
+    }
+   }
   }
  }
  return [...plots,...fitted];
