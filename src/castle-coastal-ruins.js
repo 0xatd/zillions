@@ -1,5 +1,6 @@
 // Authored Zillions history, not a recovered Warcraft location or quest.
 import {TILE} from './config.js';
+import {castleStudyPlots} from './castle-study-plots.js';
 export const COASTAL_RUINS=Object.freeze({
  P01:{name:'Lowwater Signal Station',story:'The station used to mark a single safe crossing. A surge tore its warning dish off the mast; the old gauge still stands in the palms.',rebuildKind:'tower',rebuildText:'Finish a watchtower to relight the tide station.',choice:'Guard the ford from both shoulders, or leave one gun inland to cover the Keep.'}
 });
@@ -21,6 +22,18 @@ export function applyCoastalRuinTerrain(map){
   const berm=1.48*Math.exp(-((ellipse-.82)**2)/.062)*smooth((7-Z)/4),yard=smooth((Math.abs(X)+Math.max(0,-Z)-3.8)/5);
   const station=1.45*Math.exp(-((X-6)**2/33+(Z+6.7)**2/13));
   map.ledgeW[k]=1;map.ledgeH[k]=.30+berm*yard+station;
+ }
+ // Real construction pads are flat, even on a wind-cut coast. The general
+ // scene draws plot outlines as horizontal surfaces: a sloping prefab yard
+ // buries their downhill half. Grade the individual P01 footprints and a
+ // one-tile edge, not the entire island or the traveled ford.
+ const [ax,az]=coastPoint(map,250/760,45/952),anchor={referenceId:'P01',x:Math.round(ax),z:Math.round(az)};
+ for(const p of castleStudyPlots(map,anchor,2)){
+  const alt=map.ledgeH[map.idx(Math.floor(p.cx),Math.floor(p.cz))];
+  for(let z=p.z-1;z<=p.z+p.size;z++)for(let x=p.x-1;x<=p.x+p.size;x++){
+   const k=map.idx(x,z);if(map.tiles[k]!==TILE.SAND)continue;
+   map.ledgeW[k]=1;map.ledgeH[k]=alt;
+  }
  }
 }
 

@@ -6,7 +6,7 @@ import {coastPoint} from './castle-coastal-ruins.js';
 import {TILE} from './config.js';
 import {makeRNG} from './utils.js';
 export function dressBayStacks(group,map){
- const rng=makeRNG(238011),pos=[],cols=[],v=new THREE.Color(),up=new THREE.Color(0xb1aa82);
+ const rng=makeRNG(238011),pos=[],cols=[],v=new THREE.Color();
  const palette=[0x3b5054,0x48595b,0x586964,0x67716d,0x929280],cap=[0x799264,0x8b9a69,0x667d58];
  const write=(a,b,c,color,facet)=>{v.setHex(color).multiplyScalar(facet);for(const p of [a,b,c]){pos.push(...p);cols.push(v.r,v.g,v.b);}};
  function fit(u,v,rx,rz){

@@ -39,5 +39,17 @@ try {
   if(!target)throw Error('no legal tower position');const gold=g.gold;g.exec({t:'pay',on:true,p:0});let ticks=0;for(;ticks<1600&&!target.tier;ticks++)g.update(1/30);g.exec({t:'pay',on:false,p:0});if(!target.tier)throw Error('tower unfinished '+gold+' -> '+g.gold);
   return {plot:target.id,tier:target.tier,goldBefore:gold,goldAfter:g.gold,ticks};
  });
- await shot('03-rebuilt');if(!process.env.QA_BASELINE)assert.deepEqual(await state(),[true,true]);await page.evaluate(()=>window.__northZoom=52);await shot('04-wide-rebuilt');assert.deepEqual(errors,[]);writeFileSync(out+'/result.json',JSON.stringify({data,result,errors},null,2));console.log({data,result,errors});
+ await shot('03-rebuilt');if(!process.env.QA_BASELINE)assert.deepEqual(await state(),[true,true]);await page.evaluate(()=>window.__northZoom=52);await shot('04-wide-rebuilt');if(process.env.QA_COLUMN){
+    const wave=await page.evaluate(()=>{
+     const a=__app,g=a.game,h=a.myHero(),m=a.map,entered=[];
+     // A short staged wave for judging silhouette and lane legibility, not
+     // evidence of a natural invasion event or an additional full playthrough.
+     for(let j=0;j<10;j++){const x=138+(j%3),z=32+Math.floor(j/3);
+      if(!m.isWalkable(x,z))continue;const u=g._spawnZombie(j%4===0?'brute':'walker',x+.4,z+.5,true,true);if(u)entered.push(u);}
+     g.exec({t:'horder',k:'move',x:139.5,z:28.5,p:0});
+     for(let i=0;i<65;i++)g.update(1/30);
+     window.__northZoom=42;return {entered:entered.length,alive:entered.filter(z=>!z.dead).length,keep:g.hq.hp};});
+    await shot('05-staged-ford-defense');result.stagedWave=wave;
+   }
+   assert.deepEqual(errors,[]);writeFileSync(out+'/result.json',JSON.stringify({data,result,errors},null,2));console.log({data,result,errors});
 }finally{await browser.close();await server.close();}

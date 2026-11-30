@@ -42,7 +42,7 @@ export function northBayDunes(group,map){
   const base=pos.length/3;
   for(let j=0;j<=2;j++)for(let i=0;i<=2;i++){
    const X=x+i*.5,Z=z+j*.5,h=map.groundY(X,Z),c=surface(X,Z).color;
-   pos.push(X,h+.032,Z);uv.push(X/3.75,Z/3.75);cols.push(c.r,c.g,c.b);
+   pos.push(X,h+.004,Z);uv.push(X/3.75,Z/3.75);cols.push(c.r,c.g,c.b);
   }
   for(let j=0;j<2;j++)for(let i=0;i<2;i++){const a=base+j*3+i;idx.push(a,a+3,a+1,a+1,a+3,a+4);}
   for(let k=0;k<6;k++){
@@ -54,6 +54,6 @@ export function northBayDunes(group,map){
     gc.push(clr.r*.6,clr.g*.64,clr.b*.6,clr.r*.64,clr.g*.6,clr.b*.6,clr.r*1.19,clr.g*1.15,clr.b*.97);}
   }
  }
- const geo=new THREE.BufferGeometry();geo.setIndex(idx);geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.computeVertexNormals();const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:tex,vertexColors:true,roughness:1,polygonOffset:true,polygonOffsetFactor:-1}));mesh.name='north-bay-windward-berm';mesh.receiveShadow=true;group.add(mesh);
+ const geo=new THREE.BufferGeometry();geo.setIndex(idx);geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.computeVertexNormals();const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:tex,vertexColors:true,roughness:1,polygonOffset:true,polygonOffsetFactor:-.15}));mesh.name='north-bay-windward-berm';mesh.receiveShadow=true;group.add(mesh);
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(grass,3));g.setAttribute('color',new THREE.Float32BufferAttribute(gc,3));g.computeVertexNormals();const tuft=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}));tuft.name='north-bay-native-sedge';tuft.receiveShadow=true;group.add(tuft);
 }
