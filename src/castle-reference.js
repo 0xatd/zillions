@@ -1,3 +1,4 @@
+import { DEFENDED_CASTLE_SITES, RECOVERED_BASE_PINGS, castleSiteName } from './castle-survey-sites.js';
 import { applyCastleIndexedCrossing, gradeCastleIndexedJoins } from './castle-indexed-crossing.js';
 import { applyCastleIndexedHydroSurface, applyCastleIndexedHydroHeights } from './castle-indexed-hydro.js';
 import { applyCastleIndexedWestSouth, CASTLE_INDEXED_WEST_SOUTH_SITES } from './castle-indexed-west-south.js';
@@ -64,28 +65,34 @@ export function buildCastleReference(map) {
   applyCastleIndexedHydroHeights(map);
   applyCastleIndexedCrossing(map);
   gradeCastleIndexedJoins(map);
-  map.referenceCandidates=CASTLE_PING_CANDIDATES.map(p=>({...p,point:castlePoint(p.u,p.v,N)}));
+  map.referenceCandidates=[...CASTLE_PING_CANDIDATES,...RECOVERED_BASE_PINGS].map(p=>({...p,point:castlePoint(p.u,p.v,N)}));
   // No site pad, war-road, river carving or pocket connector is allowed to
   // silently replace the measured layout. A viable HQ is fitted to existing land.
-  const fit=(px,pz)=>{
+  const fit=(px,pz,compact=false)=>{
     const candidates=[];
     for(let dz=-10;dz<=10;dz++)for(let dx=-10;dx<=10;dx++) {
       const x=px+dx,z=pz+dz;
       let clear=true;
-      for(let zz=z-3;zz<=z+3&&clear;zz++)for(let xx=x-3;xx<=x+3;xx++)if(!map.isBuildable(xx,zz)){clear=false;break;}
+      const far=compact?2:3; // Four-tile HQ plus one full apron at tight P18.
+      if(compact&&!map.isWalkable(x,z+3))continue;
+      for(let zz=z-3;zz<=z+far&&clear;zz++)for(let xx=x-3;xx<=x+far;xx++)if(!map.isBuildable(xx,zz)){clear=false;break;}
       if(clear)candidates.push({x,z,d:dx*dx+dz*dz});
     }
     return candidates.sort((a,b)=>a.d-b.d||a.z-b.z||a.x-b.x)[0];
   };
   // The played southeast pocket is the first initial spawn anchor. Temporal
   // sampling removes transient camera/ping overlays; permanent icons stay unknown.
-  const anchors=[{id:'played-SE',u:.67,v:.73},{id:'played-south',u:.79,v:.96},...CASTLE_PING_CANDIDATES,{id:'played-SW',u:.17,v:.57},...CASTLE_INDEXED_WEST_SOUTH_SITES];
+  const anchors=[{id:'played-SE',u:.67,v:.73},{id:'played-south',u:.79,v:.96},...CASTLE_PING_CANDIDATES,{id:'played-SW',u:.17,v:.57},...CASTLE_INDEXED_WEST_SOUTH_SITES,...DEFENDED_CASTLE_SITES,...RECOVERED_BASE_PINGS.filter(p=>!p.representedBy),
+    // Legacy fit rejects P18. Try the smaller *apron*, not a smaller HQ, last
+    // so the first 26 save indexes do not change. Never carve the source cliff.
+    {...CASTLE_PING_CANDIDATES.find(p=>p.id==='P18'),compact:true}];
   map.sites=[];
   for(const p of anchors) {
-    const [px,pz]=castlePoint(p.u,p.v,N),f=fit(px,pz);
+    if(map.sites.some(q=>q.referenceId===p.id))continue;
+    const [px,pz]=castlePoint(p.u,p.v,N),f=fit(px,pz,p.compact);
     if(!f||map.sites.some(q=>Math.hypot(q.x-f.x,q.z-f.z)<12))continue;
     map.sites.push({x:f.x,z:f.z,referenceId:p.id,referenceCenter:[px,pz],
-      name:p.id==='played-SE'?'Southeast ridge':p.id==='played-south'?'Southern desert pocket':p.id==='played-SW'?'Southwest pond shelf':`Survey pocket ${p.id}`,
+      name:castleSiteName(p.id),
       hint:'Coarse video study. Natural boundaries preserved; opening widths remain approximate.',kind:'woodland'});
   }
   if(!map.sites.length)throw new Error('Castle reference has no viable founding ground');
