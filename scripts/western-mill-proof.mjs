@@ -35,5 +35,14 @@ try {
  if(!target)throw Error('could not approach mill');g.exec({t:'hhalt',k:'stop',p:0});g.exec({t:'pay',p:0,on:true});for(let i=0;i<30*12&&!p.tier;i++)g.update(1/30);g.exec({t:'pay',p:0,on:false});
  return {p:p.id,tier:p.tier,cost:g.stats.spent-before,phase:g.phase,site:g.map.sites[g.site].referenceId,ruin:g.castleRuin,location:[h.x,h.z]};});assert.equal(rebuild.tier,1);
  await photo('mill-restored');await photo('mill-restored-wide',65);
+ // Controlled short invasion (not a fresh full match). Track real walkers
+ // from both exterior tracks; no HP, speed or pathing override.
+ const approach=await page.evaluate(()=>{
+ const g=__app.game;g._updateFlow(0);const at=[[118.5,146.5],[119.5,145.5],[132.5,168.5],[133.5,169.5]];
+ const units=at.map(([x,z])=>g._spawnZombie('walker',x,z,true,true));
+ const initial=units.map(u=>[u.x,u.z]);for(let n=0;n<45;n++)g.update(1/30);
+ return {initial,moved:units.map(u=>[u.x,u.z]),fixture:'four injected walkers, 1.5 simulated seconds; all movement and attacks use live sim'};});
+ assert.ok(approach.moved.every(([x,z],j)=>Math.hypot(x-approach.initial[j][0],z-approach.initial[j][1])>.2));
+ await photo('mill-two-front-drill',58);writeFileSync(out+'/approach.json',JSON.stringify(approach,null,2));
  writeFileSync(out+'/build.json',JSON.stringify({rebuild,errors},null,2));assert.deepEqual(errors,[]);
 }finally{await browser.close();await server.close()}

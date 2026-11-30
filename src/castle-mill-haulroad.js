@@ -148,6 +148,18 @@ export function buildMillHaulroad(T,map,fit){
  if(A&&B){const [x,z]=A,[X,Z]=B;let high=0;for(let i=0;i<=24;i++)high=Math.max(high,ground(x+(X-x)*i/24,z+(Z-z)*i/24));
   const top=high+4.8;for(const[a,b]of [A,B]){let y=ground(a,b);box(stone,a,y+.44,b,1.74,.88,1.74);box(brick,a,(top+y+.68)/2,b,1.25,top-y-.68,1.32);box(verdigris,a,top-.07,b,1.82,.35,1.8);}
   for(const k of [-.43,.43])bar(iron,[x+k,top+.1,z],[X+k,top+.1,Z],.18,.38);
+  // Worn pulley dais, split masonry courses and surviving gussets distinguish
+  // the freight passage from two plain square towers.
+  for(const [u,v] of [A,B]){
+   const y=ground(u,v),height=top-y;for(const h of [.21,.59,.89])box(stone,u,y+h*height,v,1.54,.22,1.53);
+   for(const q of [-.51,.51]){box(coal,u+q,y+height*.58,v+.68,.13,height*.61,.08);box(stone,u+q,top-.68,v+.70,.24,.59,.12);}
+   bar(iron,[u-.72,top-.98,v],[u-.29,top+.03,v],.16,.18);bar(iron,[u+.72,top-.98,v],[u+.29,top+.03,v],.16,.18);
+  }
+  const t=.22,wx=x*(1-t)+X*t,wz=z*(1-t)+Z*t;
+  let winch=cyl(verdigris,wx,top+.16,wz,.55,.55,.92,10);winch.rotation.z=Math.PI/2;
+  for(const q of [-.41,.41]){const rim=cyl(coal,wx+q,top+.16,wz,.64,.64,.12,12);rim.rotation.z=Math.PI/2;}
+  for(const q of [-.31,.31])bar(coal,[wx+q,top+.10,wz],[wx+q,top-.97,wz],.045,.045);
+  bar(stone,[wx-.36,top-.98,wz],[wx+.36,top-.98,wz],.12,.15);
   const a=[x,top+1.13,z],b=[X,top+1.13,Z];bar(oak,a,b,.32,.30);
   for(let i=0;i<6;i++){const t=i/6,u=(i+1)/6;bar(iron,[x*(1-t)+X*t,top+(i%2?1.14:.2),z*(1-t)+Z*t],[x*(1-u)+X*u,top+(i%2?.2:1.14),z*(1-u)+Z*u],.13,.14);}
  }
