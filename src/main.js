@@ -832,7 +832,7 @@ class App {
         if(old){titleHero.remove(old);this._disposeObject3D(old);}
         const resolved=this._heroBody({hero:true,key,def:HEROES[key]||HEROES.scott,characterStyle:characterCamp(selected,[]).characterStyle});
         titleHero.add(resolved.node);titleHero.userData.body=resolved.node;
-        titleHero.userData.heroArt=resolved.kind;titleHero.userData.backFacing=resolved.kind==='marine'&&resolved.node.userData.twoHanded===true;titleHero.userData.signature=signature;
+        titleHero.userData.heroArt=resolved.kind;titleHero.userData.signature=signature;
         heroPedestal.material.color.setHex(HEROES[key]?.color||0x65a9ff);
         heroLight.color.copy(heroPedestal.material.color);
       }
@@ -864,7 +864,9 @@ class App {
     const heroPos = cameraLocal(7.8, -4.5, -18);
     titleHero.position.copy(heroPos);
     titleHero.quaternion.copy(this.camera.quaternion);
-    titleHero.rotateY(titleHero.userData.backFacing ? Math.PI-.28 : -.28);
+    // The marine template already faces +Z (marineHeroFacingYaw), like every
+    // other hero body, so one display yaw suits all of them.
+    titleHero.rotateY(-.28);
     const body = titleHero.userData.body;
     if (body) {
       body.position.y = Math.sin(t * 1.5) * 0.025;
@@ -1001,7 +1003,7 @@ class App {
     node.position.set(-center.x*fit,-bounds.min.y*fit,-center.z*fit);
     p.model=node;p.kind=kind;p.key=key;p.scene.add(node);
     // Orbit the camera instead of rotating/translating the object's origin.
-    const yaw=kind==='marine' && node.userData.twoHanded ? Math.PI+.25 : .45;
+    const yaw=.45;
     const midY=Math.max(.3,sz.y*fit*.5);
     p.camera.position.set(Math.sin(yaw)*3.6,midY+.30,Math.cos(yaw)*3.6);
     p.camera.lookAt(0,midY,0);
