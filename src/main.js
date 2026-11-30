@@ -1,3 +1,4 @@
+import {castleChoiceCue} from './castle-site-strategy.js';
 import { WORLD_PLAY_ENABLED } from './modes.js';
 import {StrategicMap,settleLocalEncounter,reserveLocalEncounter} from './strategic-map.js';
 import { RoomRelay } from './room-relay.js';
@@ -1850,6 +1851,11 @@ class App {
       if (this._surveyed.has(i)) return;
       if ((h.x - s.x) ** 2 + (h.z - s.z) ** 2 > 10 * 10) return;
       this._surveyed.add(i);
+      if(this.map.referenceStudy&&this.game.castlePlanVersion===1){
+        const cue=castleChoiceCue(this.map,s);
+        this.ui.showLocationBanner(s.name,`${cue.text} · ${keyLabel(this.binds().build)} to found`,5600);
+        return;
+      }
       // Survey the ground the way a real siege engineer would: how much of the
       // wall line does the land itself already close?
       const survey = surveySite(this.map, s, { levelId: this.game.levelId, siteIdx: i });

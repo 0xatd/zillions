@@ -99,6 +99,8 @@ export class Game {
   constructor(map, difficulty = 'normal', heroKeys = 'alexander', snap = null, levelId = 1, mode = 'campaign', opts = {}) {
     if (snap && !isCompatibleSnapshot(snap)) throw new Error('This saved siege uses an older colony layout. Start a new siege; account progression is unchanged.');
     this.map = map;
+    // Old study saves replay the exact original plot-id/kind assignment.
+    if(map.referenceStudy)this.castlePlanVersion=snap?(snap.castlePlanVersion??0):1;
     // Entity ids are part of the simulated state. A fresh match always starts
     // from the same id, so a second match in one tab (or a server replay in a
     // warm function) runs exactly like the first. Restores set it below.
@@ -289,7 +291,7 @@ export class Game {
     return {
       v: SNAPSHOT_VERSION, seed: this.map.seed, diff: this.diffKey, heroKeys: this.heroKeys, level: this.levelId, mode: this.mode,
       culture: this.culture,
-      ...(this.level.reconstruction ? { layoutVersion: this.level.layoutVersion } : {}),
+      ...(this.level.reconstruction ? { layoutVersion: this.level.layoutVersion,castlePlanVersion:this.castlePlanVersion } : {}),
       ...(this.mode === 'daily' && this.daily ? { daily: this._dailySnap() } : {}),
       time: snapNum(this.time), threat: snapNum(this.threat), threatLevel: this.threatLevel,
       phase: this.phase, finalStand: this.finalStand ? 1 : 0,
@@ -459,7 +461,7 @@ export class Game {
       startedAt: Number.isFinite(snap.firstSiege.startedAt) ? snap.firstSiege.startedAt : snap.firstSiege.stage === 'opening' ? null : this.time,
     } : null;
     if (this.site >= 0) {
-      this.plots = generatePlots(this.map, this.map.sites[this.site], { levelId: this.levelId, siteIdx: this.site });
+      this.plots = generatePlots(this.map, this.map.sites[this.site], { levelId: this.levelId, siteIdx: this.site, castlePlanVersion:this.castlePlanVersion });
       this._claimed = true; // ownership comes from the save, not a fresh roll
       this._buildLaneSystems(this.map.sites[this.site]);
     }
@@ -933,7 +935,7 @@ export class Game {
     const site = this.map.sites[siteIdx];
     if (!site) return;
     this.site = siteIdx;
-    this.plots = generatePlots(this.map, site, { levelId: this.levelId, siteIdx: siteIdx });
+    this.plots = generatePlots(this.map, site, { levelId: this.levelId, siteIdx: siteIdx, castlePlanVersion:this.castlePlanVersion });
     const hqPlot = this.plots.find((pl) => pl.kind === 'hq');
     this._construct(hqPlot, true); // the Keep rises with the founding
     this.hq = this.buildings.find((b) => b.kind === 'hq');

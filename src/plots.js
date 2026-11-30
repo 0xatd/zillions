@@ -154,7 +154,7 @@ const angDiff = (a, b) => {
 };
 
 export function generatePlots(map, anchor = null, opts = {}) {
-  if (map.referenceStudy) return castleStudyPlots(map, anchor || map.sites[0]);
+  if (map.referenceStudy) return castleStudyPlots(map, anchor || map.sites[0], opts.castlePlanVersion);
   const N = map.size;
   const cx = anchor ? anchor.x : N / 2;
   const cz = anchor ? anchor.z : N / 2;
