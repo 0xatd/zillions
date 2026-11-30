@@ -8673,7 +8673,9 @@ class App {
         this._pointer = { x, y, in: true };
       },
       view: () => ({
-        enabled: this.feel().lockMouse !== false,
+        // Free cursor by default: the mouse is only captured when the player
+        // turned "Lock mouse" on in Settings.
+        enabled: this.feel().lockMouse === true,
         playing: battlefieldAllowsLock(document, {
           inMatch: !!(this.game && !this._preparingBattlefield),
           over: !!this.game?.over,

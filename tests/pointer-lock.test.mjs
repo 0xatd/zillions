@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeFeel, setWasdCamera, defaultBinds } from '../src/keybinds.js';
+import { normalizeFeel, setWasdCamera, defaultBinds, migrateFeel, FEEL_VERSION } from '../src/keybinds.js';
 import {
   absorbMovement, battlefieldAllowsLock, clampCursor, clickTarget, controlBlocksActivation,
   createMatchPointerLock, edgePanDelta, hoverDelta, isTextEntry, moveCursor,
@@ -171,15 +171,29 @@ test('a locked wheel scrolls an overflow panel and leaves a handled wheel alone'
   assert.equal(scrollByWheel({ parentElement: null, overflowY: 'visible', scrollHeight: 400, clientHeight: 100 }, 0, 10, 0), null);
 });
 
-test('mouse lock defaults on and survives the other comfort options', () => {
-  assert.equal(normalizeFeel(null).lockMouse, true);
-  assert.equal(normalizeFeel({}).lockMouse, true);
-  assert.equal(normalizeFeel({ lockMouse: false }).lockMouse, false);
-  assert.equal(normalizeFeel({ edgePan: false }).lockMouse, true);
-  const parked = setWasdCamera(defaultBinds(), { lockMouse: false, edgePan: true }, true);
-  assert.equal(parked.feel.lockMouse, false);
+test('the mouse stays free by default and locking is an opt-in comfort option', () => {
+  assert.equal(normalizeFeel(null).lockMouse, false);
+  assert.equal(normalizeFeel({}).lockMouse, false);
+  assert.equal(normalizeFeel({ lockMouse: true }).lockMouse, true);
+  assert.equal(normalizeFeel({ edgePan: false }).lockMouse, false, 'camera options never turn the lock on');
+  const parked = setWasdCamera(defaultBinds(), { lockMouse: true, edgePan: true }, true);
+  assert.equal(parked.feel.lockMouse, true, 'an explicit lock survives the WASD swap');
   assert.equal(parked.feel.edgePan, true);
   assert.equal(parked.feel.wasdCamera, true);
+});
+
+test('a save from before the free-cursor default drops its inherited lock, nothing else', () => {
+  const old = { v: 2, binds: {}, feel: { wasdCamera: true, edgePan: false, reduceShake: true, lockMouse: true, parked: null } };
+  const moved = migrateFeel(old);
+  assert.equal(moved.lockMouse, undefined, 'the old default lock is not the player\'s choice');
+  assert.equal(moved.wasdCamera, true);
+  assert.equal(moved.edgePan, false);
+  assert.equal(moved.reduceShake, true);
+  assert.equal(normalizeFeel(moved).lockMouse, false);
+  const fresh = { ...old, feelV: FEEL_VERSION };
+  assert.equal(migrateFeel(fresh).lockMouse, true, 'a lock chosen on the new build is kept');
+  assert.equal(migrateFeel(null), null);
+  assert.equal(migrateFeel({ v: 2, binds: {} }), null);
 });
 
 function element(id, tag = 'DIV') {

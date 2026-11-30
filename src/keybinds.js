@@ -15,12 +15,18 @@
 
 export const KEYBIND_KEY = 'zillions_keybinds';
 export const KEYBIND_VERSION = 2;
+// Comfort options have their own version. Bumping it lets a flipped default
+// reach returning players whose saved copy still carries the old value.
+export const FEEL_VERSION = 2;
 
+// Matches start with a FREE cursor: the mouse is never captured by default,
+// so clicking plots, buildings and units works the way it does in a desktop
+// RTS. Locking the mouse stays available as an opt-in comfort setting.
 export const DEFAULT_FEEL = Object.freeze({
   wasdCamera: false,
   edgePan: true,
   reduceShake: false,
-  lockMouse: true,
+  lockMouse: false,
   parked: null,
 });
 
@@ -243,7 +249,7 @@ export function normalizeFeel(raw) {
     wasdCamera: !!src.wasdCamera,
     edgePan: src.edgePan !== false,
     reduceShake: !!src.reduceShake,
-    lockMouse: src.lockMouse !== false,
+    lockMouse: src.lockMouse === true,
     parked,
   };
 }
@@ -389,6 +395,17 @@ function readStore() {
   return null;
 }
 
+// A saved feel from before the free-cursor default (no feelV) carried
+// lockMouse:true only because the old default said so. Drop that one field so
+// the new default reaches the player; every other comfort choice survives.
+export function migrateFeel(raw) {
+  const saved = raw && typeof raw === 'object' && raw.feel && typeof raw.feel === 'object' ? raw.feel : null;
+  if (!saved) return null;
+  if (raw.feelV === FEEL_VERSION) return saved;
+  const { lockMouse, ...rest } = saved;
+  return rest;
+}
+
 function hydrate(force = false) {
   if (_cache && _feel && !force) return;
   const raw = readStore();
@@ -402,7 +419,7 @@ function hydrate(force = false) {
     if(conflictsFor(candidate,id,candidate[id]).length)requested[id]=firstFree(candidate,id);
   }
   _cache = normalizeBinds(requested);
-  _feel = normalizeFeel(current ? raw.feel : null);
+  _feel = normalizeFeel(current ? migrateFeel(raw) : null);
   // Existing WASD users predate Stop; keep S owned by camera pan on upgrade.
   if (_feel.wasdCamera && !raw?.binds?.hero_stop) {
     const migrated = setWasdCamera(_cache, _feel, true);
@@ -411,7 +428,7 @@ function hydrate(force = false) {
 }
 
 function persist() {
-  const payload = { v: KEYBIND_VERSION, binds: _cache, feel: _feel };
+  const payload = { v: KEYBIND_VERSION, feelV: FEEL_VERSION, binds: _cache, feel: _feel };
   try {
     if (_backend) _backend.save(payload);
     else if (typeof localStorage !== 'undefined') localStorage.setItem(KEYBIND_KEY, JSON.stringify(payload));

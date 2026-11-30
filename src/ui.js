@@ -1438,9 +1438,9 @@ export class UI {
     this._feel = feel;
     const options = `<div class="bindgroup">
       <h3>Camera and comfort</h3>
-      <p class="bindgroupdesc">Right-click moves. Right-click an enemy attack-moves. These options stay on this machine. Esc releases a locked mouse; the next click in the match locks it again.</p>
+      <p class="bindgroupdesc">Left-click selects a unit or building; drag to box-select your troops. Right-click moves the selection; right-click an enemy attack-moves. These options stay on this machine. Esc clears the selection, then opens the menu.</p>
       <label class="setrow"><span>Edge pan</span><input type="checkbox" id="set-edge-pan" ${feel.edgePan !== false ? 'checked' : ''}></label>
-      <label class="setrow"><span>Lock mouse to game during matches</span><input type="checkbox" id="set-lock-mouse" ${feel.lockMouse !== false ? 'checked' : ''}></label>
+      <label class="setrow"><span>Lock mouse to game during matches (off: free cursor)</span><input type="checkbox" id="set-lock-mouse" ${feel.lockMouse === true ? 'checked' : ''}></label>
       <label class="setrow"><span>WASD camera</span><input type="checkbox" id="set-wasd-camera" ${feel.wasdCamera ? 'checked' : ''}></label>
       <label class="setrow"><span>Reduce screen shake</span><input type="checkbox" id="set-reduce-shake" ${feel.reduceShake ? 'checked' : ''}></label>
       <p class="bindgroupdesc">WASD camera pan moves Ability II and attack-move off W and A. Arrow keys keep panning either way. Space centers on your hero.</p>
