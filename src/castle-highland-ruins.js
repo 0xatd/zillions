@@ -113,6 +113,48 @@ export function addNorthRavineScenery(g,map,fit){
   const canopy=block(st,m.blue,.18,2.6,-.28,2.95,.24,2.33);canopy.rotation.z=-.17;
   for(let i=-1;i<2;i++){block(st,m.oxide,i*.9,1.28,-.6,.22,1.83,.55);block(st,m.ceramic,i*.9,1.48,-.71,.56,.38,.40)}
  }
+ // The ruined long-baseline receiver projects over the shelf from bedrock.
+ // Two steel backstays and a box girder physically connect the hanging
+ // antenna to the concrete head-house. The space below stays passable.
+ if(head){
+  const ax=head[0],az=head[1],base=map.groundY(ax,az),bx=x+7.4,bz=z+1.8;
+  const foot=[ax,base+.8,az],tip=[bx,Math.max(base+3.45,map.groundY(bx,bz)+5.95),bz];
+  for(const off of [-.57,.57]){
+   const a=[foot[0],foot[1]+2.3,foot[2]+off],b=[tip[0],tip[1],tip[2]+off];
+   const at=(t,up)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t+up,a[2]+(b[2]-a[2])*t];
+   rod(g,m.iron,a,b,.14);rod(g,m.oxide,at(0,1.18),at(1,1.18),.13);
+   for(let i=0;i<6;i++)rod(g,m.ceramic,at(i/6,i%2?1.18:0),at((i+1)/6,i%2?0:1.18),.105);
+   rod(g,m.iron,[foot[0]+.8,foot[1],foot[2]+off],at(.46,0),.19);
+  }
+  const dish=new T.Group();dish.position.set(tip[0],tip[1]-.60,tip[2]);dish.rotation.set(.71,-.70,-.26);g.add(dish);
+  const R=2.48,pt=(r,t)=>[R*r*Math.cos(t),r*r*.90,R*r*Math.sin(t)];
+  for(let k=0;k<14;k++){
+   if(k===2||k===3||k===4)continue;
+   let a=k*Math.PI/7,b=(k+.95)*Math.PI/7,V=[];
+   for(let j=0;j<3;j++)for(const P of [pt(j/3,a),pt((j+1)/3,a),pt((j+1)/3,b),pt(j/3,a),pt((j+1)/3,b),pt(j/3,b)])V.push(...P);
+   let geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(V,3));geo.computeVertexNormals();
+   let paint=k%4===0?m.blue:m.ceramic;paint.side=T.DoubleSide;piece(dish,geo,paint,0,0,0);
+   rod(dish,m.iron,pt(.18,a),pt(1,a),.065);rod(dish,m.oxide,pt(1,a),pt(1,b),.09);
+   let back=pt(.67,a);back[1]-=.31;
+   rod(dish,m.iron,[0,-.47,0],back,.073);rod(dish,m.iron,back,pt(1,a),.084);
+   rod(dish,m.blue,pt(.63,a),pt(.63,b),.045);
+  }
+  for(const t of [0,Math.PI*.68,Math.PI*1.34])rod(dish,m.oxide,pt(.90,t),[0,1.93,0],.075);
+  piece(dish,new T.CylinderGeometry(.26,.39,.44,9),m.iron,0,1.85,0);
+  piece(dish,new T.CylinderGeometry(.57,.33,.59,12),m.oxide,0,-.30,0);
+  for(const u of [-.41,.41]){let pivot=piece(dish,new T.CylinderGeometry(.34,.34,.21,12),m.blue,u,-.30,0);pivot.rotation.z=Math.PI/2}
+  // A remnant of the cliffward convoy checkpoint. The large pale lintel
+  // and two blast shutters face the player, not hidden toward the rock.
+  const bunk=fit(x-11,z-14,6,4,3);
+  if(bunk){const X=bunk[0],Z=bunk[1],Y=map.groundY(X,Z);
+   block(g,m.shoe,X,Y+.51,Z,3.87,1.04,2.81);
+   const west=block(g,m.shoe,X-1.40,Y+1.91,Z-.10,.79,2.53,2.38);west.rotation.z=.05;
+   block(g,m.iron,X+.34,Y+1.82,Z-.36,2.39,1.88,1.48);
+   for(const n of [-.48,.48])block(g,m.blue,X+.30+n,Y+1.79,Z+.43,.83,1.14,.19);
+   block(g,m.oxide,X+.10,Y+2.75,Z-.04,3.59,.41,2.01);
+   for(const n of [-1,0,1])block(g,m.ceramic,X+n*.8,Y+3.03,Z-.22,.55,.17,1.63);
+  }
+ }
  const traces=[
  [[-26,-.3],[-19,-.6],[-13,2.1],[-8,3.2],[-3.5,3.7],[.4,4.1],[4.1,2.8],[5.1,-.4],[5.3,-4.2],[3.5,-8.5],[1.05,-12.2],[.4,-19.5]],
  [[5.1,-.4],[9.1,-.7],[12.7,-2.6],[15.2,-3.5]],
