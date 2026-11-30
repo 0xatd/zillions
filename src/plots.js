@@ -1,3 +1,4 @@
+import {appendQuietLineGates} from './castle-north-ravine.js';
 import {appendMillGates} from './castle-wall-walk.js';
 // The pre-designed city.
 //
@@ -158,6 +159,7 @@ const angDiff = (a, b) => {
 export function generatePlots(map, anchor = null, opts = {}) {
   if (map.referenceStudy) {
     const site=anchor || map.sites[0],plots=castleStudyPlots(map,site,opts.castlePlanVersion);
+    if(opts.ravineGates && site.referenceId==='P06')return appendQuietLineGates(site,plots);
     if(opts.millGates && site.referenceId==='P09')return appendMillGates(plots);
     return opts.northBaySalvage ? appendNorthBaySalvage(map,site,plots,opts.northBayLock) : plots;
   }

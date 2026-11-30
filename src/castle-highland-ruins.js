@@ -186,6 +186,11 @@ export function addNorthRavineScenery(g,map,fit){
  // traces do not read as competing asphalt roads or new collision.
  const road=makeSurveyPalette();
  for(const r of traces)civicPavers(g,map,r.map(([dx,dz])=>[x+dx,z+dz]),.79,road);
+ // Make the eastern haul-road hairpin legible from inside the gate. The
+ // inner trail wraps the signal shelf; outside, it turns north between
+ // two stone spurs rather than pointing uselessly into their cliff faces.
+ const switchback=[[216.5,106.5],[219.5,108.3],[222.8,107.3],[224.5,108.75],[224.55,110.5],[225.6,111.8],[227.65,113.7],[230.7,114.0],[232.7,112.5],[231.9,110.0],[230.5,108.2],[231.3,106.6]];
+ civicPavers(g,map,switchback,2.55,road);
  const verts=[],colors=[];
  const plate=(coords,color)=>{
    if(!coords.every(([dx,dz])=>map.isWalkable(Math.floor(x+dx),Math.floor(z+dz))))return;

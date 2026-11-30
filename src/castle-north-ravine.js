@@ -49,3 +49,14 @@ export function quietLineDefenseBlueprint(site){
  const runs=[['signal-cut',-2,-17,1,0,3,1],['convoy-road',-20,-8,0,1,10,4],['east-saddle',14,5,0,1,8,3]];
  return runs.flatMap(([ward,x,z,dx,dz,n,door])=>Array.from({length:n},(_,i)=>({ward,x:site.x+x+i*dx,z:site.z+z+i*dz,kind:(i===door||i===door+1)?'gate':'wall'})))
 }
+
+export function appendQuietLineGates(site,plots){
+ const cells=quietLineDefenseBlueprint(site);
+ for(const [ward,name,dx,dz] of [['signal-cut','High Signal Gate',0,1],['convoy-road','Convoy Road Gate',1,0],['east-saddle','Switchback Gate',-1,0]]){
+  const run=cells.filter(c=>c.ward===ward);if(!run.length)continue;
+  const tiles=run.map(c=>[c.x,c.z]),arch=run.filter(c=>c.kind==='gate').map(c=>[c.x,c.z]),gate=arch[0],[x,z]=gate;
+  const wallWalk=run.filter(c=>c.kind==='wall').map(c=>[c.x,c.z,dx,dz]);
+  plots.push({id:1+Math.max(...plots.map(p=>p.id)),kind:'wall',role:'rampart',name,x,z,size:1,cx:x+.5,cz:z+.5,anchor:gate,tiles,gate,arch,wallWalk,tier:0,paid:0,branch:null});
+ }
+ return plots;
+}
