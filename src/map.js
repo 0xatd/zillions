@@ -147,6 +147,16 @@ export class GameMap extends TerrainField {
             // Exposed rock crests distinguish a cliff from walkable turf from either side.
             const tc = this.isLedgeRock(ti);
             col.setHex(this.colorOf(t));
+            if(this.quietLineCenter && (t===TILE.PATH||t===TILE.SAND||t===TILE.GRASS)){
+              const X=tx-this.quietLineCenter.x,Z=tz-this.quietLineCenter.z;
+              if(Math.abs(X)<27 && Math.abs(Z)<24){
+                // The original low-resolution path masks leave an almost rectangular
+                // tan patch here. Erode its edges into the authored alpine yard.
+                const edge=Math.min(1,(27-Math.abs(X))/7,(24-Math.abs(Z))/7);
+                const chalk=.5+.5*Math.sin(.24*X+.18*Z+Math.sin(.36*Z)*.8);
+                col.lerp(scratch.setHex(chalk>.67?0x88936a:0x73865b),edge*(t===TILE.GRASS?.41:.87));
+              }
+            }
             if(tc)col.lerp(scratch.setHex(this.colorOf(TILE.GRASS)),.22);
             // The switchback bed is a darker shelf; the paved ribbon on top
             // carries the road colour, so the zig-zag stands out.

@@ -1,3 +1,4 @@
+import { addNorthRavineScenery } from './castle-highland-ruins.js';
 import { CASTLE_INDEXED_WEST_SOUTH_ROUTES } from './castle-indexed-west-south.js';
 import { CASTLE_INDEXED_EAST_NORTH_ROUTES } from './castle-indexed-east-north.js';
 import { buildMillHaulroad } from './castle-mill-haulroad.js';
@@ -182,6 +183,7 @@ export function buildCastleIndexedLandmarks(map){
  }
  addIslandGrove(group,map,occupied,shorePalms);
  landmarkId='mill-haulroad';group.add(buildMillHaulroad(THREE,map,fit));
+ landmarkId='quiet-line-ravine';addNorthRavineScenery(group,map,fit);
  map.referenceDecorMask=occupied;
  mergeStaticMeshes(group);return group;
 }

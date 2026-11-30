@@ -1,0 +1,143 @@
+// The Quiet Line: iron towers carried the convoy signal over the natural neck.
+// Solid supports fit only on blocked shelf. Ground markings follow walkable tread.
+import * as T from 'three';
+import {civicPavers,makeSurveyPalette} from './castle-settlement-art.js';
+import { HIGHLAND_RUINS } from './castle-highland-stories.js';
+const mat=(color)=>new T.MeshLambertMaterial({color});
+const palette=()=>({shoe:mat(0x8d8a76),iron:mat(0x524b43),oxide:mat(0xad7148),ceramic:mat(0xccc6ac),blue:mat(0x527478),wire:mat(0x343a36),signal:new T.MeshBasicMaterial({color:0x93eadb})});
+function piece(g,geo,m,x,y,z){let a=new T.Mesh(geo,m);a.position.set(x,y,z);a.castShadow=a.receiveShadow=true;g.add(a);return a}
+function block(g,m,x,y,z,w,h,d){return piece(g,new T.BoxGeometry(w,h,d),m,x,y,z)}
+function rod(g,m,a,b,r=.06){let p=new T.Vector3(...a),q=new T.Vector3(...b),v=q.sub(p),l=v.length();let o=piece(g,new T.CylinderGeometry(r,r,l,5),m,0,0,0);o.position.copy(p).addScaledVector(v,.5);o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.normalize());return o}
+function lattice(g,m,h,w){
+ for(let i=0;i<4;i++){let x=i&1?1:-1,z=i&2?1:-1;
+ block(g,m.shoe,x*w,.12,z*w,.37,.24,.37);rod(g,m.iron,[x*w,.24,z*w],[x*w*.36,h,z*w*.36],.085);
+ for(let j=0;j<3;j++){let u=j/3,v=(j+1)/3,a=w*(1-.64*u),b=w*(1-.64*v);
+ rod(g,m.oxide,[x*a,.24+(h-.24)*u,z*a],[(i&1?x:-x)*b,.24+(h-.24)*v,(i&1?-z:z)*b],.047)}
+ }
+ block(g,m.iron,0,h,0,1.5,.16,.63);
+}
+export function makeHighlandRuin(id,stage='ruin'){
+ if(!HIGHLAND_RUINS[id])return null;
+ const g=new T.Group(),m=palette(),live=['rebuilt','restored'].includes(stage);
+ g.name='quiet-line-'+stage;lattice(g,m,live?3.9:2.05,.58);
+ // Cracked porcelain, snapped aerial lying against the base, and a cable drum.
+ for(let i=-1;i<2;i++){let x=i*.54,h=live?4.09:2.22;
+ piece(g,new T.CylinderGeometry(.12,.15,.28,8),m.ceramic,x,h,0);
+ rod(g,live?m.signal:m.iron,[x,h,0],[x+(live?0:i*.21),h+(live?.98:.18),0],.035)}
+ if(!live){rod(g,m.oxide,[-.64,.16,-.7],[.63,1.85,.25],.10);for(let i=0;i<3;i++)block(g,m.ceramic,-.48+i*.50,.17,-.68,.24,.18,.26)}
+ // Receivers have a real open parabolic face; the sheared sector faces
+ // the keeper's approach. Diameter above the support never blocks a lane.
+ const dish=new T.Group();dish.position.set(0,live?4.88:2.67,0);dish.rotation.set(live?.61:1.06,-.48,live?0:-.24);g.add(dish);
+ const rr=live?1.42:1.32,pt=(q,t)=>[q*rr*Math.cos(t),q*q*.55,q*rr*Math.sin(t)];
+ for(let i=0;i<14;i++){
+  if(!live&&i>=1&&i<=4)continue;
+  let a=i*Math.PI/7,b=(i+1)*Math.PI/7;
+  const V=[];for(let j=0;j<3;j++){
+   let r=j/3,R=(j+1)/3;
+   for(const P of [pt(r,a),pt(R,a),pt(R,b),pt(r,a),pt(R,b),pt(r,b)])V.push(...P);
+  }
+  let geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(V,3));geo.computeVertexNormals();
+  const surface=i%4?m.ceramic:m.blue;surface.side=T.DoubleSide;piece(dish,geo,surface,0,0,0);
+  rod(dish,m.iron,pt(0,a),pt(1,a),.035);rod(dish,m.oxide,pt(1,a),pt(1,b),.045)
+ }
+ for(const t of [0,Math.PI*.67,Math.PI*1.33])rod(dish,m.oxide,pt(1,t),[0,1.47,0],.041);
+ piece(dish,new T.SphereGeometry(.18,8,6),live?m.signal:m.iron,0,1.47,0);
+ if(!['ruin','abandoned'].includes(stage)){let flag=block(g,live?m.signal:m.blue,.39,1.37,-.37,.86,.36,.05);flag.rotation.z=-.12}
+ return g
+}
+function suspended(g,m,a,b,sag,broken=false){
+ const at=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t-4*sag*t*(1-t),a[2]+(b[2]-a[2])*t];
+ for(let i=0;i<8;i++){if(broken&&i>=5)break;rod(g,m,at(i/8),at((i+1)/8),.053)}
+}
+export function addNorthRavineScenery(g,map,fit){
+ const site=map.sites.find(s=>s.referenceId==='P06');if(!site)return;
+ const m=palette(),x=site.x,z=site.z,anchors=[];
+ // Supported pylons mark the two sides of the cliff below the final radio hut.
+ // The western leg ends in a broken hook above stone, never across a hero lane.
+ for(const [dx,dz,h] of [[-15,10,3.2],[-7,15,5.0],[1,24,3.6]]){
+  const p=fit(x+dx,z+dz,5,3,3);if(!p)continue;
+  const station=new T.Group(),y=map.groundY(...p);
+  station.position.set(p[0],y,p[1]);g.add(station);lattice(station,m,h,.83);
+  for(let j=-1;j<=1;j+=2){
+   piece(station,new T.CylinderGeometry(.17,.21,.25,8),m.ceramic,j*.59,h+.19,0);
+   piece(station,new T.CylinderGeometry(.24,.16,.12,8),m.ceramic,j*.59,h+.35,0)
+  }
+  anchors.push([p[0],y+h+.4,p[1]]);
+ }
+ for(let i=1;i<anchors.length;i++)for(const side of [-.59,.59]){
+  let a=[...anchors[i-1]],b=[...anchors[i]];a[0]+=side;b[0]+=side;suspended(g,m.wire,a,b,.87,i===1)
+ }
+ // Basalt foliation on existing crag reads along, not across, the switchback.
+ for(const [dx,dz,yaw,n] of [[-19,8,-.64,3],[-11,13,-.77,3],[-4,18,-.5,2],[12,-13,-1.18,2]]){
+  const p=fit(x+dx,z+dz,4,3,3);if(!p)continue;
+  for(let i=0;i<n;i++){let X=p[0]+(i-1)*.62,Z=p[1]+i*.17;const h=1.25+(2-i)*.28;
+   const stone=piece(g,new T.CylinderGeometry(.53,.67,h,5),i%2?m.shoe:m.iron,X,map.groundY(X,Z)+h*.42,Z);stone.scale.z=.70;stone.rotation.set(.10,yaw+i*.13,-.16)}
+ }
+ // Entrance to the discarded relay yard: raised head-house embedded in the east
+ // shoulder. Northern lead and bell towers can be seen from the natural apron.
+ const crown=[];
+ for(const [dx,dz,h]of [[-8,-14,5.2],[6,-14,6.8],[13,-6,5.1]]){
+  const p=fit(x+dx,z+dz,5,3,3);if(!p)continue;
+  const st=new T.Group();st.position.set(p[0],map.groundY(...p),p[1]);g.add(st);
+  block(st,m.shoe,0,.25,0,2.82,.65,2.58);lattice(st,m,h,1.12);
+  block(st,m.oxide,0,h-.64,0,2.42,.55,1.12);
+  for(const j of [-1,0,1]){
+   const ins=piece(st,new T.CylinderGeometry(.23,.31,.56,7),m.ceramic,j*.87,h+.13,0);
+   ins.rotation.z=j*.14;
+  }
+  crown.push([p[0],st.position.y+h+.4,p[1]]);
+ }
+ // A relay gallery crosses the old convoy gate overhead. Its spine is
+ // deliberately incomplete: lantern housings and diagonal steel continue
+ // to the sheared edge, the broken span never masquerades as a bridge.
+ if(crown.length>=2){
+  const [a,b]=crown,at=(t,off=0,dy=0)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t+dy,a[2]+(b[2]-a[2])*t+off];
+  for(const [u,v]of [[0,.55],[.72,1]])for(const side of [-.52,.52]){
+   rod(g,m.iron,at(u,side,-.55),at(v,side,-.55),.18);rod(g,m.oxide,at(u,side,.74),at(v,side,.74),.18);
+   for(let i=0;i<4;i++){const f=u+(v-u)*i/4,F=u+(v-u)*(i+1)/4;
+    rod(g,m.ceramic,at(f,side,.72),at(F,side,-.55),.09);
+    rod(g,m.iron,at(f,side,-.55),at(f,side,.72),.095);
+   }
+  }
+  for(const t of [.12,.31,.44,.86]){let [X,Y,Z]=at(t);block(g,m.blue,X,Y+.87,Z,1.04,.22,1.43);block(g,m.shoe,X,Y-.68,Z,.88,.37,1.33)}
+ }
+ for(let i=1;i<crown.length;i++)for(const d of [-.83,.83]){
+  let a=crown[i-1].slice(),b=crown[i].slice();a[0]+=d;b[0]+=d;suspended(g,m.wire,a,b,1.65,i===2)
+ }
+ const head=fit(x+14,z-3,6,4,4);
+ if(head){
+  const st=new T.Group();st.position.set(head[0],map.groundY(...head),head[1]);g.add(st);
+  block(st,m.shoe,0,.42,0,3.9,.86,3.75);
+  block(st,m.shoe,0,1.48,-1.42,3.75,2.34,.53);
+  for(const i of [-1,1])block(st,m.shoe,i*1.58,1.28,0,.58,1.8,3.31);
+  const canopy=block(st,m.blue,.18,2.6,-.28,2.95,.24,2.33);canopy.rotation.z=-.17;
+  for(let i=-1;i<2;i++){block(st,m.oxide,i*.9,1.28,-.6,.22,1.83,.55);block(st,m.ceramic,i*.9,1.48,-.71,.56,.38,.40)}
+ }
+ const traces=[
+ [[-26,-.3],[-19,-.6],[-13,2.1],[-8,3.2],[-3.5,3.7],[.4,4.1],[4.1,2.8],[5.1,-.4],[5.3,-4.2],[3.5,-8.5],[1.05,-12.2],[.4,-19.5]],
+ [[5.1,-.4],[9.1,-.7],[12.7,-2.6],[15.2,-3.5]],
+ [[.4,4.1],[4.2,8.4],[8.5,10.5],[15.4,11.3],[20.0,9.8]]
+ ];
+
+ // A torn field cable and pale oxide rim in the wheel ruts; intermittent
+ // traces do not read as competing asphalt roads or new collision.
+ const road=makeSurveyPalette();
+ for(const r of traces)civicPavers(g,map,r.map(([dx,dz])=>[x+dx,z+dz]),.79,road);
+ const verts=[],colors=[];
+ const plate=(coords,color)=>{
+   if(!coords.every(([dx,dz])=>map.isWalkable(Math.floor(x+dx),Math.floor(z+dz))))return;
+   const c=new T.Color(color);for(const i of [0,2,1,0,3,2]){let [dx,dz]=coords[i];verts.push(x+dx,map.groundY(x+dx,z+dz)+.078,z+dz);colors.push(c.r,c.g,c.b);}
+ };
+ // The shelter was cut INTO the station apron: its flush circular vault
+ // door becomes the Keep's foundation when claimed. No tall blockers inside
+ // the playable floor. Cantilevered stud/rib fragments survive where the
+ // old arc banked against the cliff.
+ for(let k=0;k<29;k++){let a=k*Math.PI*2/29,b=(k+.94)*Math.PI*2/29;if(k===3||k===8||k===21)continue;
+  const ring=(r,R,c)=>plate([[Math.cos(a)*r,Math.sin(a)*r],[Math.cos(b)*r,Math.sin(b)*r],[Math.cos(b)*R,Math.sin(b)*R],[Math.cos(a)*R,Math.sin(a)*R]],c);
+  ring(3.45,3.78,k%5?0x4e5e5a:0x886b48);ring(3.80,4.48,k%7?0x929185:0x777963);
+  if(k%4!==1)ring(4.51,4.61,0xad8c55);
+  if(k%4===1)ring(1.2,3.3,0x6a7770)
+ }
+ const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.computeVertexNormals();const emblem=new T.Mesh(geo,road.street);emblem.receiveShadow=true;g.add(emblem);
+ return anchors
+}

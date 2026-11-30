@@ -1667,7 +1667,7 @@ class App {
       [[cx, cz], [cx + Math.cos(a) * (plan?.reach || 14), cz + Math.sin(a) * (plan?.reach || 14)]]);
     if (plan?.roads) g.add(buildColonyStreets(this.map, plan.roads, this.game?.culture));
     if (plan?.kit) g.add(buildFortressBoundary(this.map, plan, cx, cz));
-    for (const [[ax, az], [bx, bz]] of (plan?.roads ? [] : streets)) {
+    for (const [[ax, az], [bx, bz]] of (plan?.roads || this.map.sites?.[this.game.site]?.referenceId==='P06' ? [] : streets)) {
       const len = Math.hypot(bx - ax, bz - az);
       if (len < 0.1) continue;
       const a = Math.atan2(bz - az, bx - ax);

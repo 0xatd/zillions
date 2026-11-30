@@ -24,6 +24,14 @@ export function groundControl(map) {
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
     const tile = map.tiles[z * N + x];
     let wear = tile === TILE.PATH ? 1 : tile === TILE.SAND ? (map.referenceStudy ? .68 : 1) : 0;
+    if(map.quietLineCenter && (tile===TILE.PATH||tile===TILE.SAND||tile===TILE.GRASS)){
+      const X=x-map.quietLineCenter.x,Z=z-map.quietLineCenter.z;
+      if(Math.abs(X)<27 && Math.abs(Z)<24){
+        const edge=Math.min(1,(27-Math.abs(X))/7,(24-Math.abs(Z))/7);
+        const central=.33+.25*Math.cos(X*.25+.46*Math.sin(Z*.44))*.55+.14*Math.cos(Z*.41-X*.24);
+        wear += (central-wear)*edge;
+      }
+    }
     // Working ground around the keep, grassy shoulders around each district.
     for (const site of developedSites) {
       const d = Math.hypot(x + .5 - site.x, z + .5 - site.z);
