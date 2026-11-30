@@ -1030,7 +1030,7 @@ export const LEVELS = [
 // (1..1,000,000). Never append these to LEVELS: its length seeds the galaxy.
 export const CASTLE_RECONSTRUCTION_ID = 1000001;
 export const CUSTOM_LEVELS = [{
-  ...LEVELS[0], id: CASTLE_RECONSTRUCTION_ID, name: 'Castle Defense — Terrain Study', layoutVersion: 3,
+  ...LEVELS[0], id: CASTLE_RECONSTRUCTION_ID, name: 'Castle Defense — Terrain Study', layoutVersion: 4,
   seed: 281126, size: 384, nests: 0, balanceLevel: 1, localOnly: true, terrainStudy: true,
   reconstruction: true,
   blurb: 'Explore a first, coarse reconstruction from the recording. Choose a pocket and build on the existing terrain. Solo survey: no waves or rewards; boundaries still under review.',

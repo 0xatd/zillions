@@ -22,5 +22,5 @@ test('live combined map connects island, west and eastern raised crossing; deck 
  let count=0;for(let k=0;k<m.tiles.length;k++)if(m.tiles[k]===TILE.DECK||m.tiles[k]===TILE.SHALLOW){assert.ok(!m.isBuildable(k%m.size,(k/m.size)|0));count++;}
  assert.ok(count>500);assert.ok(Number.isFinite(m.deckY((b.x0+b.x1)/2,(b.z0+b.z1)/2)));
  const restored=new Game(make(),'normal','scott',g.snapshot(),l.id,'campaign');assert.deepEqual(restored.map.tiles,m.tiles);assert.deepEqual(restored.map.bridges,m.bridges);assert.deepEqual(restored.map.ledgeH,m.ledgeH);
- assert.equal(isCompatibleSnapshot({v:SNAPSHOT_VERSION,level:l.id,layoutVersion:2}),false);assert.equal(isCompatibleSnapshot({v:SNAPSHOT_VERSION,level:1}),true);
+ assert.equal(isCompatibleSnapshot({v:SNAPSHOT_VERSION,level:l.id,layoutVersion:3}),false);assert.equal(isCompatibleSnapshot({v:SNAPSHOT_VERSION,level:1}),true);
 });
