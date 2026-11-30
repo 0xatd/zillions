@@ -185,6 +185,7 @@ body.pointer-locked, body.pointer-locked * { cursor: none !important; }
   border-radius: 10px;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
   z-index: 10;
+  container: commandbar / inline-size;
 }
 .commandtop {
   display: grid;
@@ -425,7 +426,9 @@ body::after {
 /* The building panel. On a wide screen it is not a popup: it takes over the
    command bar (the :has() rules below), so a selected building shows its
    orders where the hero's were — over the bar, not over the battlefield.
-   Narrow screens keep it as a drop-down from the top bar. */
+   Only while the bar itself is at least 480px wide (a container query: the
+   army orders take a fixed slice, so the viewport is not the measure); below
+   that the drop-down card stays. */
 #build-card {
   position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%);
   width: min(440px, calc(100vw - 24px)); box-sizing: border-box;
@@ -433,20 +436,20 @@ body::after {
   border-radius: 12px; padding: 10px 12px; color: #e8e6df;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55); z-index: 12;
 }
-@media (min-width: 761px) {
+@container commandbar (min-width: 480px) {
   #actionbar:has(#build-card:not(.hidden)) > :is(.actionmain, #branchpanel, #blessingpanel, #buildhint) { display: none; }
   #actionbar:has(#build-card:not(.hidden)) #build-card {
     position: static; transform: none; width: auto; min-width: 0; min-height: 0;
-    grid-row: 2; grid-column: 1 / -1; overflow: hidden;
+    grid-row: 2; grid-column: 1 / -1;
     background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0 4px; z-index: auto;
-    display: grid; grid-template-columns: minmax(200px, 1.1fr) minmax(280px, 2.6fr) auto; gap: 14px; align-items: center;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr) auto; gap: 12px; align-items: center;
   }
   #actionbar #build-card .bc-head { min-width: 0; }
-  #actionbar #build-card .bc-head header { text-align: left; margin-bottom: 4px; }
+  #actionbar #build-card .bc-head header { text-align: left; margin-bottom: 4px; overflow-wrap: anywhere; }
   #actionbar #build-card .bc-head header b { font-size: 15px; }
   #actionbar #build-card .bc-body { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-height: 100%; overflow: auto; }
   #actionbar #build-card .bc-body > p, #actionbar #build-card .build-progress { flex: 1 0 100%; margin: 0; }
-  #actionbar #build-card .bc-body > button { flex: 1 1 0; min-width: 170px; max-width: 260px; margin: 0; padding: 6px 9px; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+  #actionbar #build-card .bc-body > button { flex: 1 1 0; min-width: 120px; max-width: 260px; margin: 0; padding: 6px 9px; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
   #actionbar #build-card .bc-body > button small { flex: 1 0 100%; }
   #actionbar #build-card .bc-body > button em { display: none; }
   #actionbar #build-card .bc-close { width: auto; margin: 0; padding: 8px 12px; min-height: 34px; white-space: nowrap; }
