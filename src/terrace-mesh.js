@@ -479,12 +479,16 @@ export function cliffSkirt(map, tileCH, rockHex, grassHex, shadowHex) {
   for (let z = 0; z < N; z++) {
     for (let x = 0; x < N; x++) {
       const t = z * N + x;
+      // Either side on the landform is enough: a fade-ring tile shares the
+      // smooth corner heights while its flattened neighbour does not, so
+      // that seam steps too. Requiring both sides "full" left those seams
+      // open, and the map-wide water plane showed through as blue wedges.
       const full = map.ledgeW[t] >= 0.999;
-      if (x + 1 < N && full && map.ledgeW[t + 1] >= 0.999) {
+      if (x + 1 < N && (full || map.ledgeW[t + 1] >= 0.999)) {
         lit = 0.8;
         edge(x + 1, z, x + 1, z + 1, t, 1, 3, t + 1, 0, 2);
       }
-      if (z + 1 < N && full && map.ledgeW[t + N] >= 0.999) {
+      if (z + 1 < N && (full || map.ledgeW[t + N] >= 0.999)) {
         lit = 0.94;
         edge(x, z + 1, x + 1, z + 1, t, 2, 3, t + N, 0, 1);
       }
