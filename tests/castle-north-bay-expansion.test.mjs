@@ -9,13 +9,32 @@ test('flagship mainland salvage is optional, matched on restore, and absent from
  const geometry=ps=>ps.map(p=>[p.id,p.kind,p.x,p.z,p.size,p.tier]);
  assert.deepEqual(geometry(g.plots),geometry(restored.plots));
  delete snap.northBaySalvage;snap.plots=snap.plots.filter(p=>!front.some(f=>f.id===p.id));
- const legacy=new Game(m,'normal','scott',snap,level.id,'campaign');assert.deepEqual(geometry(legacy.plots),geometry(g.plots.slice(0,-2)));
+ const legacy=new Game(m,'normal','scott',snap,level.id,'campaign');assert.deepEqual(geometry(legacy.plots),geometry(g.plots.filter(p=>!p.coastalSalvage&&!p.coastalLock)));
 });
 test('packed North Bay keeps an open road to both salvage plots, isolated by cutting one natural ford',()=>{
  const g=starter(),m=g.map;
  for(const p of g.plots)if(p.kind!=='hq')g._construct(p,true);
  const [mouthX,mouthZ]=coastPoint(m,.329,.097);
- function reach(cut){const h=g.heroes[0],x=Math.floor(h.x),z=Math.floor(h.z),q=[[x,z]],v=new Map([[m.idx(x,z),0]]);for(let i=0;i<q.length;i++){const [X,Z]=q[i],t=v.get(m.idx(X,Z));if(t>105)continue;for(const [dx,dz]of [[1,0],[-1,0],[0,1],[0,-1]]){const a=X+dx,b=Z+dz,k=m.idx(a,b);if(v.has(k)||!m.inBounds(a,b)||g.occ[k]||!m.isWalkable(a,b)||cut&&b===Math.floor(mouthZ)&&Math.abs(a-mouthX)<18)continue;q.push([a,b]);v.set(k,t+1);}}return v;}
+ function reach(cut){const h=g.heroes[0],x=Math.floor(h.x),z=Math.floor(h.z),q=[[x,z]],v=new Map([[m.idx(x,z),0]]);for(let i=0;i<q.length;i++){const [X,Z]=q[i],t=v.get(m.idx(X,Z));if(t>105)continue;for(const [dx,dz]of [[1,0],[-1,0],[0,1],[0,-1]]){const a=X+dx,b=Z+dz,k=m.idx(a,b);if(v.has(k)||!m.inBounds(a,b)||(g.occ[k]&&!g.gateIds.has(g.occ[k]))||!m.isWalkable(a,b)||cut&&b===Math.floor(mouthZ)&&Math.abs(a-mouthX)<18)continue;q.push([a,b]);v.set(k,t+1);}}return v;}
  const withFord=reach(false),without=reach(true);
  for(const p of g.plots.filter(p=>p.coastalSalvage)){const approach=[];for(let i=0;i<p.size;i++)approach.push([p.x-1,p.z+i],[p.x+p.size,p.z+i],[p.x+i,p.z-1],[p.x+i,p.z+p.size]);assert.ok(approach.some(([x,z])=>withFord.has(m.idx(x,z))));assert.ok(approach.every(([x,z])=>!without.has(m.idx(x,z))));}
+});
+test('North Bay tidal curtain purchases native walls with a two-tile friendly arch; both dry guns fire at a walker approaching it',()=>{
+ const g=starter(),m=g.map,w=g.plots.find(p=>p.coastalLock);assert.equal(w.tier,0);
+ assert.equal(w.tiles.length,8);assert.equal(w.arch.length,2);assert.equal(m.isWalkable(w.tiles[0][0]-1,w.z),false);assert.equal(m.isWalkable(w.tiles.at(-1)[0]+1,w.z),false);
+ const h=g.heroes[0];h.x=w.cx;h.z=w.cz-.9;assert.equal(g.buildTargetFor(h)?.plot.id,w.id);const before=g.gold;
+ g.exec({t:'pay',on:true,p:0});for(let i=0;i<360&&!w.tier;i++)g.update(1/30);g.exec({t:'pay',on:false,p:0});
+ assert.equal(w.tier,1);assert.ok(g.gold<before);const blocks=g.buildings.filter(b=>b.plotId===w.id);assert.equal(blocks.length,8);assert.equal(blocks.filter(b=>g.gateIds.has(b.id)).length,2);
+ const guns=g.plots.filter(p=>p.kind==='tower').slice(0,2);for(const p of guns)g._construct(p,true);
+ const t=g._spawnZombie('walker',w.cx,w.cz+3,true,true);t.hp=t.maxHp=1000;g.events=[];g._updateTowers(1/30);
+ const shots=new Set(g.events.filter(e=>e.type==='shot').map(e=>e.buildingId));for(const p of guns)assert.ok(shots.has(g.buildings.find(b=>b.plotId===p.id).id));
+ const snap=g.snapshot();delete snap.northBayLock;const old=new Game(m,'normal','scott',snap,g.levelId,'campaign');assert.equal(old.plots.some(p=>p.coastalLock),false);
+});
+test('North Bay rangers board the curtain and shoot over the ford without towers',()=>{
+ const g=starter(),w=g.plots.find(p=>p.coastalLock);
+ for(const p of [w,g.plots.find(p=>p.kind==='camp_ranger')])g._construct(p,true);
+ let u;for(let i=0;i<1200&&!u;i++){g.update(1/30);u=g.units.find(v=>v.deck?.climb===1);}
+ assert.ok(u,'ranger reached crest');const z=g._spawnZombie('brute',u.x,w.cz+3,true,true),hp=z.hp;let fired;
+ for(let i=0;i<120&&!fired;i++){g.events=[];g.update(1/30);fired=g.events.find(e=>e.type==='shot'&&e.fromId===u.id&&e.fy>2&&u.deck?.climb===1);}
+ assert.ok(fired);assert.ok(z.hp<hp);assert.ok(!g.buildings.some(b=>b.kind==='tower'));
 });

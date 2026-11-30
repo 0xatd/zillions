@@ -159,7 +159,7 @@ export function generatePlots(map, anchor = null, opts = {}) {
   if (map.referenceStudy) {
     const site=anchor || map.sites[0],plots=castleStudyPlots(map,site,opts.castlePlanVersion);
     if(opts.millGates && site.referenceId==='P09')return appendMillGates(plots);
-    return opts.northBaySalvage ? appendNorthBaySalvage(map,site,plots) : plots;
+    return opts.northBaySalvage ? appendNorthBaySalvage(map,site,plots,opts.northBayLock) : plots;
   }
   const N = map.size;
   const cx = anchor ? anchor.x : N / 2;

@@ -14,3 +14,8 @@
 - `node --test tests/castle-island-art-footing.test.mjs tests/castle-north-bay-expansion.test.mjs tests/castle-indexed-hydro.test.mjs tests/castle-site-strategy.test.mjs`
 - `node scripts/north-bay-defense-audit.mjs` — layout, height bands, ford cut, paid-building footprint stress, real moving hero.
 - `node scripts/north-bay-exposure-drill.mjs` — two bearings × two defensive investments.
+
+### Player-built tidal curtain
+Fresh flagship saves add **one purchasable defense** (ID 22) in addition to the 19 protected and two exposed footprints. The gate is at the island end of the ford, not in the four-cell mid-channel neck. At the lip the span is eight tiles wide (x136–143, z30): six sections and a two-tile friendly arch at x139–140. Dry tier-one gun pads centered at (136,29) and (145,29) both hit the approaching enemy. A gate is not free on settlement; testing uses the normal hero payment command. Legacy saves without the lock flag retain their exact layout. With the entire base occupied, Scott still reaches the exposed mine through this gate in 7.27 simulation seconds.
+
+Six wall segments advertise boarding from the island side. Defend-mode ranged units can mount accessible positions and shoot into the channel. The focused behavior test requires a crest-height shot **from a stationed soldier** and damage to the enemy with no towers present. The tower crossfire test is separate. Run `scripts/north-bay-tide-gate-proof.mjs` for placement, or set `QA_TROOPS=1` for a staged, fixed-step wall-defense sequence: no live prolonged match or natural spawn claim.
