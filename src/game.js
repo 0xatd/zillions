@@ -1,3 +1,5 @@
+import { STRONGHOLDS, fortressTiles } from './castle-strongholds.js';
+import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
@@ -146,12 +148,12 @@ export class Game {
 
     // Hive nests: the enemy's producing bases. Each musters squads on its own
     // timer — raze one and you can hear the pressure drop.
-    this.nests = (this.level.castleTrial ? castleTrialNests(map) : map.nestSpots || []).map((s, i) => {
+    this.nests = (this.level.castleFlagship ? fortressTiles(map) : this.level.castleTrial ? castleTrialNests(map) : map.nestSpots || []).map((s, i) => {
       const hp = Math.round(
-        NEST_HP_BASE * (1 - NEST_HP_LEVEL_SHARE + NEST_HP_LEVEL_SHARE * this.level.mult)
+        NEST_HP_BASE * (this.level.castleFlagship ? STRONGHOLDS[i].hp : 1) * (1 - NEST_HP_LEVEL_SHARE + NEST_HP_LEVEL_SHARE * this.level.mult)
         * Math.max(0.6, this.diff.mult),
       );
-      return { id: i, x: s[0] + 0.5, z: s[1] + 0.5, hp, maxHp: hp, alive: true, musterT: 8 + i * 4, defendT: 0 };
+      return { id: i, x: s[0] + 0.5, z: s[1] + 0.5, hp, maxHp: hp, alive: true, musterT: this.level.castleFlagship ? 30+i*28 : 8 + i * 4, defendT: 0, ...(this.level.castleFlagship ? {name:STRONGHOLDS[i].name} : {}) };
     });
 
     // Lane nodes: the ground worth holding.
@@ -168,13 +170,13 @@ export class Game {
 
     this.builders = null;
     this.armyRally = null;
-    this.worldArmy = Array.isArray(opts.worldArmy) ? opts.worldArmy.slice(0,4).map(n=>Math.max(0,Math.min(40,Math.floor(Number(n)||0)))) : [];
+    this.worldArmy = !this.level.castleFlagship && Array.isArray(opts.worldArmy) ? opts.worldArmy.slice(0,4).map(n=>Math.max(0,Math.min(40,Math.floor(Number(n)||0)))) : [];
     this.expeditionLosses = this.worldArmy.map(()=>0);
     this.worldArmyDeployed = false;
     // Iron Rain is the standalone build/defend/conquer style. Expedition armies
     // and other custom modes keep their existing rules. Older saves opt out.
     this.ironRain = this.mode === 'campaign' && !this.worldArmy.length && !this.level.terrainStudy
-      ? { prep: this.levelId === 1 ? 0 : ({casual:45, normal:30, brutal:20}[difficulty] ?? 30), commanderReleased: false }
+      ? { prep: this.level.castleFlagship ? 80 : this.levelId === 1 ? 0 : ({casual:45, normal:30, brutal:20}[difficulty] ?? 30), commanderReleased: false }
       : null;
     this.stance = 'defend';      // army stance: defend | guard | attack (no micro)
     this.time = 0;
@@ -302,6 +304,7 @@ export class Game {
       worldArmy: [...this.worldArmy], expeditionLosses:[...this.expeditionLosses], worldArmyDeployed:this.worldArmyDeployed,
       armyRally: this.armyRally ? {...this.armyRally} : null,
       ironRain: this.ironRain ? { ...this.ironRain, prep: snapNum(this.ironRain.prep) } : null,
+      ...(this.level.castleFlagship && this.castleQuests ? {castleQuests:structuredClone(this.castleQuests)} : {}),
       builders: this.builders ? JSON.parse(JSON.stringify(this.builders)) : null,
       firstSiege: this.firstSiege ? {
         stage: this.firstSiege.stage, nestId: this.firstSiege.nestId,
@@ -450,6 +453,7 @@ export class Game {
     this.phase = snap.phase === 'found' ? 'found' : 'live';
     this.finalStand = !!snap.finalStand;
     this.ironRain = snap.ironRain ? { ...snap.ironRain } : null;
+    if(this.level.castleFlagship && snap.castleQuests)this.castleQuests=structuredClone(snap.castleQuests);
     this.gold = snap.gold;
     this.site = snap.site ?? -1;
     this.stance = snap.stance || 'defend';
@@ -1918,12 +1922,13 @@ export class Game {
     // sieges, not a faster clock on top of more sieges. Razing below three
     // still visibly slows it, which is the reward for pushing.
     if (pressureDt > 0 && !this.firstSiegeRelief()) this.threat = Math.min(THREAT.max, this.threat
-      + (THREAT.perSecond + THREAT.perNest * Math.min(3, this.liveNests())) * pressureDt * threatClockMult(this.diff.mult));
+      + (THREAT.perSecond + THREAT.perNest * Math.min(3, this.liveNests())) * pressureDt * (this.level.castleFlagship ? .31 : 1) * threatClockMult(this.diff.mult));
     this.threatLevel = Math.max(1, Math.floor(this.threat) + 1);
     if (this.threatLevel > before) this._surge();
 
     this._updateIncome(dt);
     this._updateScouting();
+    if(this.level.castleFlagship)tickCastleQuests(this,dt);
     if (pressureDt > 0) this._updateHives(pressureDt);
     this._updateNodeBlight(dt);
     this._updateNodes(dt);
@@ -1933,7 +1938,10 @@ export class Game {
     // Campaign: raze every hive and the survivors call one last counterattack.
     if (this.mode !== 'daily' && !this.finalStand && this.nests.length && !this.liveNests()) {
       this.finalStand = true;
-      if (this.ironRain) {
+      if(this.level.castleFlagship){
+        this.ironRain.commanderReleased=true;
+        this._spawnBoss(this.ironRain.lastStronghold ?? 0);
+      } else if (this.ironRain) {
         this.msg('All enemy bases destroyed. Defeat their remaining commander to secure the field.', 'info');
       } else if (this.mode === 'labyrinth') {
         // No Keep to hold. The champion rises from the deepest razed chamber
@@ -1953,7 +1961,7 @@ export class Game {
         this._edgeAssault(count);
       }
     }
-    if (this.ironRain && this.finalStand && !this.boss) this._gameOver(true);
+    if (!this.level.castleFlagship && this.ironRain && this.finalStand && !this.boss) this._gameOver(true);
   }
 
   _updateLabyrinthEncounters(dt) {
@@ -2207,7 +2215,7 @@ export class Game {
       if (!n.alive) continue;
       n.musterT -= dt;
       if (n.musterT <= 0) {
-        n.musterT = hiveInterval(this.threat);
+        n.musterT = this.level.castleFlagship ? 120 + n.id*6 - Math.min(62, this.threat*3) : hiveInterval(this.threat);
         if (this.dailyMods?.has('eager_nests')) n.musterT *= 0.8;
         const first = this.firstSiege?.stage === 'warning' && n.id === this.firstSiege.nestId;
         this._hiveMuster(n, 1, first);
@@ -3904,7 +3912,7 @@ export class Game {
     const nest = nestId != null ? this.nests[nestId] : null;
     // The labyrinth's champion rises from a razed chamber; everywhere else a
     // dead nest cannot spawn and the boss walks in from the rim.
-    const fromNest = nest && (nest.alive || this.mode === 'labyrinth');
+    const fromNest = nest && (nest.alive || this.level.castleFlagship || this.mode === 'labyrinth');
     const throne = this.mode === 'labyrinth' ? this.map.labyrinthLayout?.boss : null;
     let [x, z] = throne ? [throne.x + 0.5, throne.z + 0.5]
       : fromNest ? [nest.x, nest.z] : this._edgeSpawnPoint();
@@ -4144,6 +4152,7 @@ export class Game {
     if (zb.hp <= 0) {
       zb.dead = true;
       this.stats.kills++;
+      if(this.level.castleFlagship)onCastleQuestKill(this,zb);
       if (zb.boss) {
         this.boss = null;
         this.stats.bossKillT = Math.round(this.time - (this.bossSpawnT || 0));
@@ -5216,11 +5225,18 @@ export class Game {
       }
     }
     // The final commander deploys from a still-living base, never its ruins.
-    if (this.ironRain && !this.ironRain.commanderReleased && this.liveNests() === 1) {
+    if (!this.level.castleFlagship && this.ironRain && !this.ironRain.commanderReleased && this.liveNests() === 1) {
       this.ironRain.commanderReleased = true;
       this._spawnBoss(n.id);
     }
+    const beforeHp=n.hp;
     n.hp -= dmg;
+    if(this.level.castleFlagship && n.hp>0){
+      for(const fraction of [.67,.34])if(beforeHp>n.maxHp*fraction && n.hp<=n.maxHp*fraction){
+        this.msg(n.name+' deploys its reserve!', 'bad');
+        this._spawnHorde(4+n.id,[n.id],{[STRONGHOLDS[n.id].type]:1});
+      }
+    }
     this.emit({ type: 'bhit', x: n.x, z: n.z });
     // A hive under the knife spits defenders. Razing one is a siege you have
     // to commit to, not a speed bump you walk over.
@@ -5234,6 +5250,7 @@ export class Game {
       n.alive = false;
       n.hp = 0;
       this.stats.nests++;
+      if(this.level.castleFlagship)this.ironRain.lastStronghold=n.id;
       if (!this.ironRain) this.threat = Math.min(THREAT.max, this.threat + THREAT.perNestRazed);
       // Razing a hive pays: a fountain of gold from the corpse-hoard.
       for (let i = 0; i < 6; i++) {

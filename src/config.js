@@ -1039,16 +1039,21 @@ export const CUSTOM_LEVELS = [{
 // The review server opts in before modules load. Do not expose this scenario
 // to the public room service, galaxy, profile progression or normal survey.
 export const CASTLE_TRIAL_ID=1000002;
+export const CASTLE_FLAGSHIP_ID=1000003;
 export function enableLocalCastleTrial(){
  if(!CUSTOM_LEVELS.some(l=>l.id===CASTLE_TRIAL_ID)){
   const study=CUSTOM_LEVELS.find(l=>l.id===CASTLE_RECONSTRUCTION_ID);
   CUSTOM_LEVELS.push({...study,id:CASTLE_TRIAL_ID,name:'Castle Defense — Last Stand',
    castleTrial:true,localOnly:false,terrainStudy:false,quests:[],
    blurb:'Choose your ground and defend your Keep. Counterattack two enemy hives and defeat their commander. Local Iron Rain playtest; enemy placement is an original Zillions scenario.'});
+  CUSTOM_LEVELS.push({...study,id:CASTLE_FLAGSHIP_ID,name:'Iron Rain — The Long Siege',
+   castleFlagship:true,castleTrial:true,localOnly:false,terrainStudy:false,quests:[],
+   boss:{...LEVELS[4].boss,name:'The Last Regent',hp:58000,desc:'Every signal nest has fallen. The Regent comes for your Keep.'},
+   blurb:'Found a stronghold. Break six invasion fronts, take optional field contracts, and hunt their captains. Raze the last front to face the Regent.'});
  }
 }
 if(globalThis.__castleThreeSeatPreview===true && ['127.0.0.1','localhost','[::1]'].includes(globalThis.location?.hostname))enableLocalCastleTrial();
-export const isLocalCastleTrial=id=>Number(id)===CASTLE_TRIAL_ID&&CUSTOM_LEVELS.some(l=>l.id===CASTLE_TRIAL_ID);
+export const isLocalCastleTrial=id=>[CASTLE_TRIAL_ID,CASTLE_FLAGSHIP_ID].includes(Number(id))&&CUSTOM_LEVELS.some(l=>l.id===Number(id));
 export function isCustomLevel(id) { return CUSTOM_LEVELS.some(level => level.id === Number(id)); }
 
 // ---------- The galaxy: the campaign never runs out of planets ----------
