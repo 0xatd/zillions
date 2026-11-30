@@ -9,8 +9,8 @@ import { culture, CULTURES, DEFAULT_CULTURE, SHARED_KIT, activeCulture } from '.
 import { marineFlag } from './marine-recipe.js';
 import { configurePbrMaterial, isPbrMaterial } from './presentation.js';
 import {
-  extrasAreTwoHanded, marineHeroAssetKey, marineHeroLoadUrls, marineHeroManifest,
-  MARINE_HERO_LOD_NAMES, MARINE_HERO_NAMES, materialTextures,
+  extrasAreTwoHanded, marineHeroAssetKey, marineHeroDropsNormalMap, marineHeroFacingYaw,
+  marineHeroLoadUrls, marineHeroManifest, MARINE_HERO_LOD_NAMES, MARINE_HERO_NAMES, materialTextures,
 } from './marine-hero-art.js';
 
 const TEMPLATES = {};
@@ -165,17 +165,21 @@ function sceneIsTwoHanded(root) {
   return found;
 }
 
-// Textured marine heroes keep their painted albedo and normal map on Lambert.
-// Untextured kit heroes stay flat-shaded, matching the KayKit prop path.
-function applyMarineHeroMaterial(mesh) {
+// Textured marine heroes keep their painted albedo on Lambert. The TRELLIS
+// normal maps are not tangent-space (see MARINE_HERO_DROP_NORMAL_MAP) and
+// render the back of the model unlit, so they are dropped. Untextured kit
+// heroes stay flat-shaded, matching the KayKit prop path.
+function applyMarineHeroMaterial(mesh, heroName) {
   const sources = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  const dropNormalMap = marineHeroDropsNormalMap(heroName);
   const convert = (src) => {
     if (!src) return src;
-    const textured = !!(src.map || src.normalMap);
+    const normalMap = dropNormalMap ? null : (src.normalMap || null);
+    const textured = !!(src.map || normalMap);
     const mat = new THREE.MeshLambertMaterial({
       flatShading: !textured,
       map: src.map || null,
-      normalMap: src.normalMap || null,
+      normalMap,
       color: textured ? new THREE.Color(0xffffff) : (src.color || new THREE.Color(0x8a8478)),
     });
     if (src.normalScale?.isVector2) mat.normalScale.copy(src.normalScale);
@@ -219,6 +223,7 @@ export function releaseRetiredHeroTextures() {
 function adoptTemplate(key, root) {
   const authored = ART_SLICE_KEYS.includes(key);
   const marineHero = key.startsWith('marineHero_');
+  const heroName = marineHero ? key.slice('marineHero_'.length) : null;
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true;
@@ -228,11 +233,17 @@ function adoptTemplate(key, root) {
     // dressing and can use the cheaper material path.
     // MeshStandard / MeshPhysical stay on the template. Low swaps in a Lambert
     // stand-in later. Marine heroes that are not PBR keep the Lambert path
-    // that preserves their normal map. Legacy KayKit props stay Lambert.
+    // that preserves their albedo. Legacy KayKit props stay Lambert.
     const mats = Array.isArray(o.material) ? o.material : [o.material];
+    // The TRELLIS.2 bakes (sniper, tynor, draco) ship a normal map that is not
+    // tangent-space (see MARINE_HERO_DROP_NORMAL_MAP). Drop it on every tier:
+    // here on the Standard material, and again in applyMarineHeroMaterial.
+    if (marineHero && marineHeroDropsNormalMap(heroName)) {
+      for (const m of mats) if (m && m.normalMap) { m.normalMap = null; m.needsUpdate = true; }
+    }
     if (mats.some((m) => isPbrMaterial(m))) {
       for (const m of mats) if (isPbrMaterial(m)) configurePbrMaterial(m);
-    } else if (marineHero) applyMarineHeroMaterial(o);
+    } else if (marineHero) applyMarineHeroMaterial(o, heroName);
     else if (!authored && o.material && !o.material.isMeshBasicMaterial) {
       const src = Array.isArray(o.material) ? o.material[0] : o.material;
       o.material = new THREE.MeshLambertMaterial({
@@ -248,6 +259,10 @@ function adoptTemplate(key, root) {
   // Normalize: sit on y=0, remember footprint for scaling at clone time.
   const box = new THREE.Box3().setFromObject(root);
   root.position.y -= box.min.y;
+  // Face the runtime's +Z forward on the template, so every clone (battlefield,
+  // title stage, Armory, previews) is corrected once and the heading rotation
+  // needs no per-hero special case.
+  if (marineHero) root.rotation.y = marineHeroFacingYaw(heroName);
   const holder = new THREE.Group();
   holder.add(root);
   holder.userData.size = box.getSize(new THREE.Vector3());

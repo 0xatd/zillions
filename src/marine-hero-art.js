@@ -27,6 +27,34 @@ export function marineHeroHasLod(name) {
   return MARINE_HERO_LOD_NAMES.includes(name);
 }
 
+// glTF forward axis of each exported file, as authored. The runtime's heading
+// rotation (`mesh.rotation.y = atan2(dx, dz)`) points a model's local +Z along
+// its travel direction, so a hero file must face +Z. The build_hero_marines.py
+// exports do. The TRELLIS exports (Rykus, Tynor, Draco) were authored -Z
+// forward and walked backwards on the battlefield.
+export const MARINE_HERO_FORWARD_Z = Object.freeze({ sniper: -1, tynor: -1, draco: -1 });
+
+export function marineHeroForwardZ(name) {
+  return MARINE_HERO_FORWARD_Z[name] ?? 1;
+}
+
+// Yaw to bake into a marine template so every clone faces +Z like the rest.
+export function marineHeroFacingYaw(name) {
+  return marineHeroForwardZ(name) < 0 ? Math.PI : 0;
+}
+
+// The TRELLIS exports ship one baked normal map that is not a tangent-space
+// map: across the model its blue channel tracks the NEGATIVE of the surface's
+// object-space Z, so on the back, the top and the left flank it points into
+// the surface. Three.js reads blue as "outward", which flips the shading normal
+// inward there and renders the whole back side unlit. Drop the map; the painted
+// albedo already carries the detail.
+export const MARINE_HERO_DROP_NORMAL_MAP = Object.freeze(['sniper', 'tynor', 'draco']);
+
+export function marineHeroDropsNormalMap(name) {
+  return MARINE_HERO_DROP_NORMAL_MAP.includes(name);
+}
+
 // Canonical manifest entries. The full-detail file is the registered asset.
 // Low-preset loading swaps in the LOD url at fetch time.
 export function marineHeroManifest() {
