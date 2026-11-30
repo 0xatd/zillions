@@ -118,6 +118,7 @@ export class Game {
     this.levelId = snap ? snap.level : levelId;
     this.mode = snap ? snap.mode || 'campaign' : mode;
     this.level = levelById(this.levelId || 1);
+    this.northBaySalvage=!!this.level.castleFlagship&&(!snap||snap.northBaySalvage===true);
     this.economy = { startGold: START_GOLD, income: 1, pressure: 1, ...(this.level.economy || {}) };
     this.boss = null;
     this.rngSeed = Number.isInteger(opts?.rngSeed) ? opts.rngSeed >>> 0 : 999;
@@ -294,7 +295,7 @@ export class Game {
     return {
       v: SNAPSHOT_VERSION, seed: this.map.seed, diff: this.diffKey, heroKeys: this.heroKeys, level: this.levelId, mode: this.mode,
       culture: this.culture,
-      ...(this.level.reconstruction ? { layoutVersion: this.level.layoutVersion,castlePlanVersion:this.castlePlanVersion } : {}),
+      ...(this.level.reconstruction ? { layoutVersion: this.level.layoutVersion,castlePlanVersion:this.castlePlanVersion,...(this.northBaySalvage?{northBaySalvage:true}:{}) } : {}),
       ...(this.mode === 'daily' && this.daily ? { daily: this._dailySnap() } : {}),
       time: snapNum(this.time), threat: snapNum(this.threat), threatLevel: this.threatLevel,
       phase: this.phase, finalStand: this.finalStand ? 1 : 0,
@@ -466,7 +467,7 @@ export class Game {
       startedAt: Number.isFinite(snap.firstSiege.startedAt) ? snap.firstSiege.startedAt : snap.firstSiege.stage === 'opening' ? null : this.time,
     } : null;
     if (this.site >= 0) {
-      this.plots = generatePlots(this.map, this.map.sites[this.site], { levelId: this.levelId, siteIdx: this.site, castlePlanVersion:this.castlePlanVersion });
+      this.plots = generatePlots(this.map, this.map.sites[this.site], { levelId: this.levelId, siteIdx: this.site, castlePlanVersion:this.castlePlanVersion,northBaySalvage:this.northBaySalvage });
       this._claimed = true; // ownership comes from the save, not a fresh roll
       this._buildLaneSystems(this.map.sites[this.site]);
     }
@@ -940,7 +941,7 @@ export class Game {
     const site = this.map.sites[siteIdx];
     if (!site) return;
     this.site = siteIdx;
-    this.plots = generatePlots(this.map, site, { levelId: this.levelId, siteIdx: siteIdx, castlePlanVersion:this.castlePlanVersion });
+    this.plots = generatePlots(this.map, site, { levelId: this.levelId, siteIdx: siteIdx, castlePlanVersion:this.castlePlanVersion,northBaySalvage:this.northBaySalvage });
     const hqPlot = this.plots.find((pl) => pl.kind === 'hq');
     this._construct(hqPlot, true); // the Keep rises with the founding
     this.hq = this.buildings.find((b) => b.kind === 'hq');

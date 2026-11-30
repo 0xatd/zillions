@@ -1,7 +1,9 @@
+import {northBayDunes} from './castle-island-dunes.js';
 // An original wind-bent frond silhouette for the grove in the north-bay
 // screenshots. This module consumes the blocked grove mask; never places trees
 // or a decorative hut in player territory just because a tower was filmed there.
 import * as THREE from 'three';
+import { tideAnnexFooting } from './castle-coastal-ruins.js';
 import { ISLAND_SHORE } from './castle-island-shore.js';
 import { TILE } from './config.js';
 import { environmentMaterial } from './environment-art.js';
@@ -28,12 +30,13 @@ function fronds(){
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));g.computeVertexNormals();return g;
 }
 export function addIslandGrove(group,map,occupied,shorePalms=[]){
- const rng=makeRNG(82401),spots=[];
+ const rng=makeRNG(82401),spots=[],annex=tideAnnexFooting(map);
  for(let k=0;k<map.referenceHydroSurface.length;k++){
   if(map.referenceHydroSurface[k]!==1||map.tiles[k]!==TILE.FOREST)continue;
   occupied.add(k);
   const x=k%map.size+.5,z=Math.floor(k/map.size)+.5;
   if(spots.some(p=>Math.hypot(p.x-x,p.z-z)<1.7)||rng()<.32)continue;
+  if(annex && Math.abs(x-annex.x)<2.75 && Math.abs(z-annex.z-.5)<2.2)continue;
   spots.push({x,z});
  }
  spots.push(...shorePalms);
@@ -53,7 +56,7 @@ export function addIslandGrove(group,map,occupied,shorePalms=[]){
  palms.add(trunks,crowns);
  palms.name='north-island-palm-grove';palms.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true;});
  group.add(palms);
- dressTidalLanding(group,map);
+ northBayDunes(group,map);dressTidalLanding(group,map);
 }
 
 // Low-tide cart road. The fork follows the two dry shoulders of the ford;
@@ -69,17 +72,17 @@ function dressTidalLanding(group,map){
  const pos=[],colors=[];
  function tri(a,b,c,color){
   const col=new THREE.Color(color);
-  for(const [x,z] of [a,b,c]){pos.push(x,map.groundY(x,z)+.035,z);colors.push(col.r,col.g,col.b);}
+  for(const [x,z] of [a,b,c]){pos.push(x,map.groundY(x,z)+.063,z);colors.push(col.r,col.g,col.b);}
  }
  for(const chain of profiles){
   let last=null;
   for(let i=1;i<chain.length;i++){
    const [x,z]=world(chain[i-1]),[X,Z]=world(chain[i]),d=Math.hypot(X-x,Z-z),nx=(Z-z)/d,nz=(x-X)/d,n=Math.ceil(d/.45);
    for(let j=(i===1?0:1);j<=n;j++){
-    const t=j/n,cx=x+(X-x)*t,cz=z+(Z-z)*t,w=.88+.18*Math.sin(i+t)+.08*rng();
+    const t=j/n,cx=x+(X-x)*t,cz=z+(Z-z)*t,w=(.70+.13*Math.sin(i+t)+.09*rng())*(i===chain.length-1?1-t*.78:1);
     const row=[-1.2,-.82,-.60,.61,.83,1.2].map(m=>[cx+nx*w*m,cz+nz*w*m]);
     if(last&&row.concat(last).every(([a,b])=>map.isWalkable(Math.floor(a),Math.floor(b)))){
-     for(let k=0;k<5;k++){if(k===0||k===4)continue;const color=k===2?0xa89a7a:(rng()<.4?0x776f60:0x837961);tri(last[k],row[k],row[k+1],color);tri(last[k],row[k+1],last[k+1],color);}
+     for(let k=0;k<5;k++){if(k===0||k===4)continue;const color=k===2?(rng()<.5?0x8e8677:0x928976):(rng()<.4?0x72695b:0x756e60);tri(last[k],row[k],row[k+1],color);tri(last[k],row[k+1],last[k+1],color);}
     }last=row;
    }
   }
@@ -122,5 +125,29 @@ function dressTidalLanding(group,map){
    if(i===0&&u===.281){for(let q=0;q<3;q++){const mast=new THREE.Mesh(box,metal);mast.scale.set(q===0?.23:1.8,q===0?4.6:.19,.24);mast.rotation.z=-.33;mast.position.set(x+.26*q,2+q*.9,z);group.add(mast);}}
   }
  }
+
+ // A wave-broken survey launch lies along the northwest reef. Keep the
+ // entire plated hull in already impassable sea, never over a gun shoulder.
+ const [hx,hz]=world([.277,.027]),hull=new THREE.Group(),ribs=[],plating=[];
+ const hullRings=[[-4,.12,.65],[-2.8,.86,.78],[-1.1,1.12,.66],[1.2,1.04,.52],[2.7,.74,.39],[3.2,.34,.29]];
+ for(let i=1;i<hullRings.length;i++){const [za,wa,ha]=hullRings[i-1],[zb,wb,hb]=hullRings[i];
+  for(const sign of [-1,1]){const a=[sign*wa,ha,za],b=[sign*wb,hb,zb],c=[sign*wb*.38,-.22,zb],d=[sign*wa*.38,-.22,za];
+   plating.push(...a,...b,...c,...a,...c,...d);}
+  if(i!==3){const rib=new THREE.Mesh(box,metal);rib.scale.set(wb*1.98,.13,.16);rib.position.set(0,hb,zb);ribs.push(rib);}
+ }
+ const skin=new THREE.BufferGeometry();skin.setAttribute('position',new THREE.Float32BufferAttribute(plating,3));skin.computeVertexNormals();
+ const shell=new THREE.Mesh(skin,new THREE.MeshStandardMaterial({color:0xb8bfa8,roughness:.83,side:THREE.DoubleSide}));hull.add(shell,...ribs);
+ for(const sign of [-1,1]){const skid=new THREE.Mesh(box,metal);skid.scale.set(.24,.36,3.8);skid.position.set(sign*.92,.5,-.38);hull.add(skid);}
+ const bridge=new THREE.Mesh(box,new THREE.MeshStandardMaterial({color:0x5f8e91,roughness:.62}));bridge.position.set(0,.78,-1.38);bridge.scale.set(.96,.68,1.34);bridge.rotation.x=.18;hull.add(bridge);
+ hull.position.set(hx,.21,hz);hull.rotation.set(-.035,.58,-.17);hull.updateMatrixWorld(true);
+ let best=null;
+ for(let oz=-6;oz<=6;oz++)for(let ox=-6;ox<=6;ox++){
+  const d=ox*ox+oz*oz;if(best&&d>=best.d)continue;
+  hull.position.set(hx+ox,.21,hz+oz);hull.updateMatrixWorld(true);
+  const bounds=new THREE.Box3().setFromObject(hull);
+  let fits=true;for(let z=Math.floor(bounds.min.z);z<=Math.floor(bounds.max.z)&&fits;z++)for(let x=Math.floor(bounds.min.x);x<=Math.floor(bounds.max.x);x++)if(map.tiles[map.idx(x,z)]!==TILE.WATER){fits=false;break;}
+  if(fits)best={d,x:hx+ox,z:hz+oz};
+ }
+ if(best){hull.position.set(best.x,.21,best.z);hull.name='north-bay-grounded-launch';hull.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true;});group.add(hull);}
  if(stones.length){const mesh=new THREE.InstancedMesh(basalt,reef,stones.length);stones.forEach((mat,i)=>mesh.setMatrixAt(i,mat));mesh.name='north-bay-basalt-ribs';mesh.castShadow=true;group.add(mesh);}
 }

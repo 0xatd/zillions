@@ -29,6 +29,7 @@
 // Deterministic from the map, the site and the level alone, so every peer in a
 // lockstep match generates the identical city.
 import { TILE, CITY_WALL_R } from './config.js';
+import { appendNorthBaySalvage } from './castle-coastal-ruins.js';
 import { castleStudyPlots } from './castle-study-plots.js';
 import { makeRNG } from './utils.js';
 import { composeFortress } from './fortress-plan.js';
@@ -154,7 +155,10 @@ const angDiff = (a, b) => {
 };
 
 export function generatePlots(map, anchor = null, opts = {}) {
-  if (map.referenceStudy) return castleStudyPlots(map, anchor || map.sites[0], opts.castlePlanVersion);
+  if (map.referenceStudy) {
+    const site=anchor || map.sites[0],plots=castleStudyPlots(map,site,opts.castlePlanVersion);
+    return opts.northBaySalvage ? appendNorthBaySalvage(map,site,plots) : plots;
+  }
   const N = map.size;
   const cx = anchor ? anchor.x : N / 2;
   const cz = anchor ? anchor.z : N / 2;
