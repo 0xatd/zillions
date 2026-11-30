@@ -17,7 +17,9 @@ import { EQUIP_SLOTS, MOD_KEYS, hashString } from './items.js';
 // income, so it cannot share a room or a replay with this build.
 // 30: build orders charge up front; pending work is timed, restored and hashed.
 // 31: survival reinforcements and post-conquest squad objectives.
-export const SIM_HASH_SALT = 31;
+// 32: plot orders no longer need the hero beside the plot (a protocol-31 peer
+// drops a distant `raise` and diverges), and box-selected troops take `uorder`.
+export const SIM_HASH_SALT = 32;
 
 export function stateHash(g) {
   let h = (7 * 31 + SIM_HASH_SALT) | 0;

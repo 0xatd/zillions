@@ -4,6 +4,7 @@ import { battlefieldAwareness } from './battlefield-awareness.js';
 import { LEADER_ARCHETYPES } from './leader-archetypes.js';
 import { heroCopy, bearing } from './campaign-presentation.js';
 import { tilesLabel } from './hero-indicator.js';
+import { buildCardHtml } from './build-panel.js';
 import { publicRoomSetup } from './lobby-reliability.js';
 import { spellManaCost } from './hero-spells.js';
 import { heroAbilities, abilityCooldown } from './hero-abilities.js';
@@ -2819,6 +2820,8 @@ export class UI {
     }
     const card = this.root.querySelector('#build-card');
     if (card) card.onclick = (event) => {
+      const found = event.target.closest('[data-build-found]');
+      if (found) { this.cb.onBuildFound?.(Number(found.dataset.site)); return; }
       const choice = event.target.closest('[data-build-choice]');
       if (choice && !choice.disabled) this.cb.onBuildOrder?.(Number(choice.dataset.plot), choice.dataset.buildChoice || null);
       const cancel = event.target.closest('[data-build-cancel]');
@@ -2874,6 +2877,8 @@ export class UI {
     this.root.querySelector('#herostats')?.classList.remove('hidden');
   }
 
+  // The building panel. Content comes from build-panel.js; this only diffs
+  // the paint key so a steady panel is not rebuilt every frame.
   showBuildCard(card) {
     const el = this.root.querySelector('#build-card');
     if (!el) return;
@@ -2883,43 +2888,16 @@ export class UI {
       return;
     }
     const work = card.work;
-    const progress = work ? Math.max(0, Math.min(1, 1 - work.left / Math.max(0.001, work.time))) : 0;
     const key = JSON.stringify({
-      id: card.plotId,
-      near: card.near, canCancel: card.canCancel,
-      gold: Math.floor(card.gold),
+      id: card.plotId, site: card.siteIndex, kind: card.kind, canCancel: card.canCancel,
+      gold: Math.floor(card.gold), tier: card.tier, hp: card.hp && Math.ceil(card.hp), maxHp: card.maxHp,
+      blurb: card.blurb,
       work: work ? `${work.mode}:${Math.ceil(work.left)}:${work.cost}` : '',
       offers: (card.offers || []).map((offer) => offer.key + offer.cost).join(','),
     });
     if (this._buildCardKey === key && !el.classList.contains('hidden')) return;
     this._buildCardKey = key;
-    const keys = card.keys || {};
-    let body = '';
-    if (work) {
-      const verb = work.mode === 'repair' ? 'Repairing' : work.mode === 'rebuild' ? 'Rebuilding' : work.mode === 'upgrade' ? 'Upgrading' : 'Building';
-      const note = work.mode === 'upgrade' || work.mode === 'repair'
-        ? 'It keeps working until the timer ends.'
-        : 'It becomes active when the timer ends.';
-      body = `<div class="build-progress"><span style="width:${Math.round(progress * 100)}%"></span></div>
-        <p>${verb} · ${Math.max(0, Math.ceil(work.left))}s left · ${Math.ceil(work.cost)} gold paid. ${note}</p>
-        ${card.canCancel ? `<button type="button" data-build-cancel data-plot="${card.plotId}">Cancel · ${keys.cancel || 'N'} · refund</button>` : '<button type="button" data-build-close>Close</button>'}`;
-    } else if (!card.offers?.length) {
-      body = '<p>Nothing further to build here.</p><button type="button" data-build-close>Close</button>';
-    } else {
-      body = card.offers.map((offer, index) => {
-        const affordable = card.gold + 1e-6 >= offer.cost;
-        const hotkey = index === 0 ? keys.confirm : index === 1 ? keys.alt : '';
-        const disabled = !card.near || !affordable;
-        const why = !card.near ? 'Move closer' : !affordable ? `Need ${Math.ceil(offer.cost)} gold` : `${offer.time.toFixed(1)}s`;
-        return `<button type="button" data-build-choice="${escapeHtml(offer.branch || offer.key)}" data-plot="${card.plotId}" ${disabled ? 'disabled' : ''}>
-          <span>${offer.icon || '🏗️'}</span>
-          <b>${escapeHtml(offer.label)}</b>
-          <small>${Math.ceil(offer.cost)} gold · ${why}${hotkey ? ` · ${hotkey}` : ''}</small>
-          <em>${escapeHtml(offer.blurb || '')}</em>
-        </button>`;
-      }).join('') + `<button type="button" class="build-close" data-build-close>Close</button>`;
-    }
-    el.innerHTML = `<header><b>${card.icon || ''} ${escapeHtml(card.title)}</b></header>${body}`;
+    el.innerHTML = buildCardHtml(card);
     el.classList.remove('hidden');
   }
 
@@ -3172,7 +3150,7 @@ export class UI {
       if (game.phase === 'found') {
         this._bigMode = 'found';
         const near = game.map.sites.some((s) => (h.x - s.x) ** 2 + (h.z - s.z) ** 2 < 64);
-        this._paintBig(big, 'bigaction bell', `<span class="bicon">🏳️</span><span class="btext">${near ? 'Found the city HERE' : 'Ride to a gold flag to found the city'}<small>${this._keyLabel('build')}</small></span>`, !!h.dead);
+        this._paintBig(big, 'bigaction bell', `<span class="bicon">🏳️</span><span class="btext">${near ? 'Found the city HERE' : 'Found the city at the nearest flag'}<small>${this._keyLabel('build')}</small></span>`, !!h.dead);
       } else {
         this._bigMode = 'cast';
         const cd = Math.max(0, h.abilCd);

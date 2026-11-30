@@ -58,7 +58,10 @@ export function guestCommand(input, player, playerCount) {
       if (input.id !== undefined && !integer(input.id)) return null;
       if ((input.x !== undefined || input.z !== undefined) && !(Number.isFinite(input.x) && Number.isFinite(input.z) && input.x >= 0 && input.z >= 0)) return null;
       return {...command, ...(input.slot !== undefined ? {slot:input.slot} : {}), ...(input.id !== undefined ? {id:input.id} : {}), ...(input.x !== undefined ? {x:input.x,z:input.z} : {})};
-    case 'towerpri': case 'swapset':
+    case 'towerpri':
+      // The tower picked in the building panel, if any; else the nearest.
+      return input.id === undefined || integer(input.id) ? { ...command, ...(input.id !== undefined ? { id: input.id } : {}) } : null;
+    case 'swapset':
       return command;
     // Builder strategy spends the shared treasury: only the host can set it.
     // Guest packets, including forged p:0 packets, cannot enter those commands.

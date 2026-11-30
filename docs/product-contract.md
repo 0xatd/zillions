@@ -308,7 +308,8 @@ is free to pan, and Space brings it back to the hero.
   available. V is the dodge roll: a committed burst with a short invulnerable
   window and a cooldown longer than the roll, issued as a lockstep command and
   carried in the snapshot.
-- Select a plot, or press B beside one, to open its build card. Starting an
+- Click a plot or building, from anywhere on the map, to open its build card
+  (B opens the nearest one). Starting an
   option sends `raise`. The full price is paid immediately. The plot finishes
   after a few seconds, scaled by cost from about 3 to 8. `unraise` refunds it.
   A new building is inactive until the timer ends. An upgrade or repair keeps

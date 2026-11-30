@@ -1357,6 +1357,18 @@ export class Game {
     return { plot: best, act: bestAct, nt: bestAct.nt || { def: bestAct.def, cost: bestAct.cost }, payPoint: bestPoint };
   }
 
+  // Centre of a plot: the Keep's heart, a wall stretch's anchor.
+  plotCenter(plot) {
+    if (plot.kind === 'wall') {
+      const [ax, az] = plot.anchor || plot.gate || [plot.cx, plot.cz];
+      return [ax + 0.5, az + 0.5];
+    }
+    return [plot.cx, plot.cz];
+  }
+
+  // Is the hero standing at this plot's pay plate? Drives the "press B" nudge
+  // and the bots. It is NOT a requirement: a plot order arrives from the
+  // building panel and works from anywhere on the map.
   heroInRange(h, plot) {
     if (!h || h.dead || !plot) return false;
     const [px, pz] = this.payPoint(plot, h);
@@ -1476,12 +1488,15 @@ export class Game {
     return true;
   }
 
+  // A plot order from the building panel. The hero can be anywhere on the
+  // map — the panel is the verb, not the walk. Only the plot's own state
+  // (visible, unlocked, idle) and the purse decide.
   orderRaise(c) {
     if (this.phase !== 'live' || this.over) return;
     const player = c.p || 0;
     const hero = this.heroes[player];
     const plot = this.plots.find((item) => item.id === c.id);
-    if (!hero || hero.dead || !plot || plot.work || !this.heroInRange(hero, plot)) return;
+    if (!hero || hero.dead || !plot || plot.work || !this.firstSiegePlotActionable(plot)) return;
     const offers = this.plotOffers(plot);
     const offer = c.b
       ? offers.find((item) => item.branch === c.b || item.key === c.b)
@@ -1998,16 +2013,20 @@ export class Game {
     this.emit({ type: 'muster', x: plot.cx, z: plot.cz, n: def.count, kind: plot.kind });
   }
 
-  // Cycle a nearby tower's targeting doctrine. Free, instant, and the cheapest
-  // real decision on the board.
-  cycleTowerPriority(p = 0) {
+  // Cycle a tower's targeting doctrine. Free, instant, and the cheapest real
+  // decision on the board — and it works from anywhere: the tower picked in
+  // the building panel if any, else the one nearest the hero, however far.
+  cycleTowerPriority(p = 0, id = null) {
     const h = this.heroes[p];
     if (!h || h.dead) return;
-    let best = null, bd = 9;
-    for (const b of this.buildings) {
-      if (!b.alive || b.kind !== 'tower' || !b.def.dmg) continue;
-      const d = dist2(h.x, h.z, b.cx, b.cz);
-      if (d < bd) { bd = d; best = b; }
+    const towers = this.buildings.filter((b) => b.alive && b.kind === 'tower' && b.def.dmg);
+    let best = id != null ? towers.find((b) => b.plotId === id) : null;
+    if (!best) {
+      let bd = Infinity;
+      for (const b of towers) {
+        const d = dist2(h.x, h.z, b.cx, b.cz);
+        if (d < bd) { bd = d; best = b; }
+      }
     }
     if (!best) { this.emit({ type: 'deny' }); return; }
     best.priority = ((best.priority || 0) + 1) % TOWER_PRIORITY.length;
@@ -3378,7 +3397,7 @@ export class Game {
       case 'builderOrder': case 'builderPause': case 'builderReserve': case 'builderDoctrine': builderCommand(this,c); break;
       case 'rally': this.setRally(c.x,c.z,c.p || 0); break;
       case 'stance': this.setStance(c.s, c.p || 0); break;
-      case 'towerpri': this.cycleTowerPriority(c.p || 0); break;
+      case 'towerpri': this.cycleTowerPriority(c.p || 0, c.id ?? null); break;
       case 'found': this.foundCity(c.s, c.p || 0); break;
       case 'drop': this.dropItem(c.p || 0, c.i ?? -1); break;
       case 'swapset': this.swapWeaponSet(c.p || 0); break;

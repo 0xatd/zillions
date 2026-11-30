@@ -301,7 +301,8 @@ Inspection alone never changes orders. Use **Items** to read carried gear.
 
 Army stances take F1–F4 rather than the number row, so 1 and 2 stay reserved
 for a future consumable system. Q, W, E, and R cast abilities. V dodges.
-Select a plot and press B to open its build card. The price is paid up front
+Select a plot or building — from anywhere — to open its build card, or press B
+for the nearest one. The price is paid up front
 and the building finishes after a few seconds. N refunds that order. An
 upgrade keeps working until its timer ends.
 

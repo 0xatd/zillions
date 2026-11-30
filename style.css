@@ -437,6 +437,8 @@ body::after {
   #build-card { top: clamp(126px, 23dvh, 215px); max-height: calc(77dvh - 18px); }
 }
 #build-card header { text-align: center; margin-bottom: 8px; color: #ffe9a8; }
+#build-card header small { display: block; font-size: 11px; color: #b9c4c9; letter-spacing: 0.04em; text-transform: uppercase; }
+#build-card b { font-variant-numeric: tabular-nums; }
 #build-card p { margin: 6px 0; font-size: 12.5px; line-height: 1.35; }
 #build-card button {
   display: flex; flex-direction: column; gap: 2px; width: 100%;

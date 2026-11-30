@@ -13,16 +13,14 @@ function fresh(){
  return {g,p,b,h};
 }
 
-test('an out-of-range repair order does nothing, and walking away does not cancel it',()=>{
+test('a repair order works from anywhere, and walking away does not cancel it',()=>{
  const {g,p,h}=fresh();
- const x=h.x,z=h.z;h.x=0;h.z=0;
- g.exec({t:'raise',p:0,id:p.id});
- assert.ok(!p.work);
- h.x=x;h.z=z;
+ // The base runs without the hero: a repair from across the map starts.
+ h.x=0;h.z=0;
  g.exec({t:'raise',p:0,id:p.id});
  assert.equal(p.work.mode,'repair');
  const left=p.work.left;
- h.x=0;h.z=0;
+ h.x=p.cx+150;h.z=p.cz;
  g._updatePlots(SIM_DT);
  assert.ok(p.work);assert.ok(p.work.left<left);
 });

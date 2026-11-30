@@ -28,7 +28,9 @@ const CURRENT_RULES = 'survival-plots';
 // and Iron Rain preparation changes income. A protocol 27 tab hashes a
 // different fight and cannot share a room with this build.
 // 30: build orders charge up front; pending work is timed, restored and hashed.
-export const LOBBY_PROTOCOL_VERSION = 31;
+// 32: plot orders work from anywhere (no hero-proximity gate) and box-selected
+// troops take move orders; a protocol-31 peer drops both and diverges.
+export const LOBBY_PROTOCOL_VERSION = 32;
 export const CLIENT_VERSION = '0.1.0';
 const CHAT_LIMIT = 500;
 const CHANNEL_READY_MS = 8000;
