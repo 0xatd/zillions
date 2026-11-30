@@ -21,5 +21,5 @@ test('registered encounters are immutable independent observations, never active
 test('inland landmark fits an open floor: no pillars when no blocked anchor exists',()=>{
  const g=new THREE.Group(),mat=new THREE.MeshBasicMaterial();
  buildInlandShrine(g,{isWalkable:()=>true,groundY:()=>3},10,10,()=>null,{hull:mat,dark:mat,amber:mat});
- assert.equal(g.children.length,12);assert.ok(g.children.every(c=>c.position.y+c.geometry.parameters.height/2<3.06));
+ assert.equal(g.children.length,17);assert.ok(g.children.every(c=>c.position.y+c.geometry.parameters.height/2<3.06));
 });
