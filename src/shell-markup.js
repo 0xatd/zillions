@@ -50,6 +50,7 @@ export function shellMarkup() {
     <div id="bossbar" class="hidden"><b id="boss-name"></b><div class="bossfillwrap"><div id="boss-fill"></div></div></div>
     <div id="combat-alert" class="combat-alert hidden" role="status" aria-live="polite"></div>
     <div id="wave-approach" class="wave-approach hidden" aria-hidden="true"><b>➤</b><small></small></div>
+    <button type="button" id="hero-indicator" class="hero-indicator hidden" aria-hidden="true" title="Center the camera on your hero"><b>➤</b><small></small></button>
     <div id="messages"></div><nav id="combat-locations" class="hidden" aria-label="Active battles"></nav>
     <aside id="battle-details" class="battle-details hidden" aria-label="Battlefield details">
       <button id="battle-details-close" aria-label="Close details">×</button>

@@ -3,6 +3,7 @@ import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud
 import { battlefieldAwareness } from './battlefield-awareness.js';
 import { LEADER_ARCHETYPES } from './leader-archetypes.js';
 import { heroCopy, bearing } from './campaign-presentation.js';
+import { tilesLabel } from './hero-indicator.js';
 import { publicRoomSetup } from './lobby-reliability.js';
 import { spellManaCost } from './hero-spells.js';
 import { heroAbilities, abilityCooldown } from './hero-abilities.js';
@@ -497,6 +498,7 @@ export class UI {
     q('#b-quality').onclick = () => this.cb.onQuality && this.cb.onQuality();
     q('#b-menu').onclick = () => this.cb.onPause();
     q('#locate-keep').onclick = () => this.cb.onLocateKeep?.();
+    q('#hero-indicator').onclick = () => this.cb.onCenterHero?.();
     this.pings = [];
 
     this.tooltip = q('#tooltip');
@@ -2361,7 +2363,7 @@ export class UI {
     this.hideMissionIntro();
     this.setDeploymentLoading(false);
     this._hideTip();
-    for (const id of ['topbar', 'actionbar', 'minimap-wrap', 'bossbar', 'combat-alert', 'wave-approach', 'builder-controls', 'battle-details', 'gamechat', 'combat-locations']) {
+    for (const id of ['topbar', 'actionbar', 'minimap-wrap', 'bossbar', 'combat-alert', 'wave-approach', 'hero-indicator', 'builder-controls', 'battle-details', 'gamechat', 'combat-locations']) {
       this.root.querySelector('#' + id)?.classList.add('hidden');
     }
     this.pauseOpen = false;
@@ -3383,6 +3385,42 @@ export class UI {
     const label = el.querySelector('small');
     if (arrow) arrow.style.transform = `rotate(${marker.angle}rad)`;
     if (label && label.textContent !== marker.label) label.textContent = marker.label || '';
+  }
+
+  // The off-screen hero chip: one fixed element moved with transform only.
+  // Text, title, and arrow turn change only when the rounded distance does, so
+  // a frame where the camera merely pans writes one transform and nothing that
+  // could lay out the page.
+  setHeroIndicator(marker) {
+    // The chip and its two children are looked up once per connected element.
+    let el = this._heroIndicatorEl;
+    if (!el?.isConnected) {
+      el = this._heroIndicatorEl = this.root.querySelector('#hero-indicator');
+      this._heroIndicatorParts = el ? { arrow: el.querySelector('b'), label: el.querySelector('small') } : null;
+    }
+    if (!el) return;
+    const { arrow, label } = this._heroIndicatorParts;
+    // Visibility follows the DOM rather than a flag: hideMatchChrome() hides
+    // the chip behind this method's back, and the next marker must bring it
+    // straight back instead of waiting for a hide/show cycle.
+    const hidden = !marker;
+    if (el.classList.contains('hidden') !== hidden) {
+      el.classList.toggle('hidden', hidden);
+      el.setAttribute('aria-hidden', String(hidden));
+    }
+    if (!marker) return;
+    el.style.transform = `translate(${marker.x}px, ${marker.y}px) translate(-50%, -50%)`;
+    if (this._heroIndicatorAngle !== marker.angle) {
+      this._heroIndicatorAngle = marker.angle;
+      arrow.style.transform = `rotate(${marker.angle}rad)`;
+    }
+    if (this._heroIndicatorTiles !== marker.tiles) {
+      this._heroIndicatorTiles = marker.tiles;
+      const text = `${tilesLabel(marker.tiles)} away`;
+      label.textContent = text;
+      el.title = `Your hero is ${text}. Click to center the camera (${this._keyLabel('camera_center')})`;
+      el.setAttribute('aria-label', el.title);
+    }
   }
 
   suppressPauseVeil() {
