@@ -6,10 +6,11 @@ import { SIM_DT, TILE, ZOMBIES, levelById } from '../src/config.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { processDailySubmit } from '../api/daily.js';
 import {
-  DAILY_HEROES, DAILY_MODIFIERS, DAILY_WAVE_COUNT, acceptDailyBoardPaint, acceptableDay, buildDailyReplay,
+  DAILY_HEROES, DAILY_MODIFIERS, DAILY_REPLAY_VERSION, DAILY_WAVE_COUNT, acceptDailyBoardPaint, acceptableDay, buildDailyReplay,
   dailyChallenge, dailyKey, dailyScore, dailySeed, replayDaily, validateDailyReplay, verifyDailySubmission,
 } from '../src/daily.js';
 import { claimTown, walkAndClaim } from './helpers/claim.mjs';
+import { DAILY_UNCLAIMED_SECONDS } from '../src/claim.js';
 
 const DAY = '2026-11-25';
 const NOW = new Date('2026-11-25T15:00:00Z');
@@ -174,6 +175,14 @@ test('replaying a daily log is deterministic and a forged hash is refused', () =
   assert.equal(restored.over, true);
   assert.equal(stateHash(restored), stateHash(mid));
   assert.deepEqual(restored.dailyResult, mid.dailyResult);
+});
+
+test('a full-cap day that walked to its flag still fits the replay limit', () => {
+  const challenge = dailyChallenge(DAY);
+  const walked = Math.ceil((challenge.timeCap + DAILY_UNCLAIMED_SECONDS) / SIM_DT); // the cap plus the longest walk
+  const base = { v: DAILY_REPLAY_VERSION, day: DAY, seed: challenge.seed, hero: challenge.hero, culture: challenge.culture, levelId: challenge.levelId, hash: 1, log: [[1, { t: 'stance', s: 'defend', p: 0 }]] };
+  assert.equal(validateDailyReplay({ ...base, frames: walked }).ok, true);
+  assert.deepEqual(validateDailyReplay({ ...base, frames: walked + 61 }), { ok: false, error: 'invalid_replay', detail: 'frames' }, 'the limit is the cap plus the walk, not anything goes');
 });
 
 test('the server challenge rejects a different hero or a closed day before storing', async () => {

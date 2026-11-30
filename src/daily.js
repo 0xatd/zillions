@@ -9,6 +9,7 @@
 // module and the final lockstep hash matches. The client's claimed numbers
 // are not stored.
 import { SIM_DT, HEROES, LEVELS, levelById, CULTURE_ARMIES, cultureKey } from './config.js';
+import { DAILY_UNCLAIMED_SECONDS } from './claim.js';
 import { hashString } from './items.js';
 import { makeRNG } from './utils.js';
 import { TerrainField } from './terrain.js';
@@ -18,7 +19,9 @@ import { stateHash } from './lockstep-hash.js';
 export const DAILY_REPLAY_VERSION = 1;
 export const DAILY_TIME_CAP = 600;
 export const DAILY_WAVE_COUNT = 8;
-export const DAILY_MAX_STEPS = Math.ceil(DAILY_TIME_CAP / SIM_DT) + 60;
+// The day's clock starts when the Keep rises, so a recording also carries the
+// walk to the flag and the claim: allow the whole unclaimed span on top.
+export const DAILY_MAX_STEPS = Math.ceil((DAILY_TIME_CAP + DAILY_UNCLAIMED_SECONDS) / SIM_DT) + 60;
 export const DAILY_MAX_LOG = 20000;
 export const PENDING_DAILY_KEY = 'zillions_pending_daily';
 

@@ -2133,22 +2133,28 @@ class App {
   // ground. Any other order the player gives drops the intent.
   _rideAndClaim(siteIdx) {
     const site = this.map.sites[siteIdx];
-    this._claimRide = siteIdx;
+    // In a networked match the move order is applied at a lockstep window, so
+    // the intent waits for it instead of reading as "steered elsewhere".
+    this._claimRide = { site: siteIdx, since: this.game ? this.game.time : 0, applied: false };
     this.issue({ t: 'horder', x: site.x, z: site.z, p: this.myPlayer });
     this.ui.showBanner(`🏳️ Riding to ${site.name || 'the flag'} — the claim starts when you arrive · ${KEEP_PRICE} gold`, '', 2800);
   }
 
   _updateRideClaim() {
-    if (this._claimRide == null) return;
+    const ride = this._claimRide;
+    if (!ride) return;
     const drop = () => { this._claimRide = null; };
     if (this.replay || !this.game || this.game.phase !== 'found' || this.missionIntro) { drop(); return; }
     const h = this.myHero();
-    if (!h || h.dead || h.orderKind !== 'move' || h.orderX == null) { drop(); return; } // steered elsewhere
-    const state = claimState(this.game, this._claimRide, this.myPlayer);
+    if (!h || h.dead) { drop(); return; }
+    const moving = h.orderKind === 'move' && h.orderX != null;
+    if (moving) ride.applied = true;
+    else if (ride.applied || this.game.time - ride.since > 3) { drop(); return; } // steered elsewhere, or the move never started
+    if (!ride.applied) return;
+    const state = claimState(this.game, ride.site, this.myPlayer);
     if (!state.near || state.progress > 0) return;
-    const site = this._claimRide;
     drop();
-    this.issue({ t: 'found', s: site, p: this.myPlayer });
+    this.issue({ t: 'found', s: ride.site, p: this.myPlayer });
   }
 
   _startCoach(plan) {
