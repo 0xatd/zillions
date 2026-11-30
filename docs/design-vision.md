@@ -18,12 +18,14 @@ The tactical game must stay direct and readable:
 
 - control one hero
 - use one gold resource
-- hold one input to build, upgrade, repair, or rebuild
+- click a building or flag to build, upgrade, repair, or rebuild — from anywhere
+- select troops or buildings with a free cursor; right-click sends them
 - direct autonomous squads with global stances
 - move the front line across a terrain-derived map
 
 Future systems must strengthen this loop. Future systems must not turn
-Zillions into a unit-micro RTS or a blank-canvas city builder.
+Zillions into a blank-canvas city builder. Squads stay autonomous: a selection
+only sends them somewhere, and the base runs without the hero beside it.
 
 ## Three Nested Loops
 

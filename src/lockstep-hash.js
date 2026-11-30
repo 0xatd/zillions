@@ -56,6 +56,11 @@ export function stateHash(g) {
   }
   for (const unit of g.units) if(!unit.hero && unit.spellBuffs) h=(h*31+hashString(JSON.stringify(unit.spellBuffs)))|0;
   for (const unit of g.units) if(unit.expeditionOwner != null) h=(h*31+hashString(JSON.stringify([unit.id,unit.expeditionOwner,unit.hp])))|0;
+  // Box-selected troop orders (uorder) participate like hero orders do: a peer
+  // that dropped one walks a different army and fails the check early.
+  for (const unit of g.units) if (!unit.hero && (unit.holdOrder || unit.focusId != null)) {
+    h = (h * 31 + hashString(JSON.stringify([unit.id, Math.round(unit.holdX * 64), Math.round(unit.holdZ * 64), unit.holdOrder ? 1 : 0, unit.focusId ?? 0]))) | 0;
+  }
   for (const hr of g.heroes) {
     if(hr.spellBuffs)h=(h*31+hashString(JSON.stringify(hr.spellBuffs)))|0;
     if (hr.spells) h = (h * 31 + hashString(JSON.stringify(hr.spells))) | 0;

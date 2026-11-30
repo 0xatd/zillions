@@ -139,7 +139,7 @@ export class UI {
       const button=event.target.closest('[data-focus-enemy]');
       if(button && !button.disabled)this.cb.onFocusEnemy?.(button.dataset.focusEnemy==='clear'?null:Number(button.dataset.focusEnemy));
     };
-    q('#battle-details-close').onclick = () => { this._battlePanel = null; q('#battle-details').classList.add('hidden'); };
+    q('#battle-details-close').onclick = () => { this._battlePanel = null; q('#battle-details').classList.add('hidden'); this.cb.onDetailsClose?.(); };
     q('#builder-toggle').onclick = () => {const open=q('#builder-options').classList.toggle('hidden')===false;q('#builder-toggle').setAttribute('aria-expanded',String(open));};
     for (const button of this.root.querySelectorAll('[data-worker]')) button.onclick = () => this.cb.onBuilder?.({t:'builderOrder',s:button.dataset.worker});
     q('#builder-order').onchange = e => this.cb.onBuilder?.({t:'builderOrder',s:e.target.value});
@@ -2905,12 +2905,25 @@ export class UI {
     this._battlePanel = {mode:'unit',game,id:unit.id,enemy};
   }
 
+  // Several own units selected: a summary card, not one unit's sheet.
+  inspectSelection(game, ids) {
+    this._battlePanel = {mode:'units',game,ids:[...ids]};
+  }
+
   _updateBattleDetails(game, player) {
     const panel=this.root.querySelector('#battle-details'),body=this.root.querySelector('#battle-details-content');
     const selection=this._battlePanel;
     if(!selection){panel.classList.add('hidden');return;}
     let html='';
-    if(selection.mode==='items') {
+    if(selection.mode==='units') {
+      const units=selection.ids.map(id=>game.units.find(u=>u.id===id)).filter(u=>u&&!u.dead&&u.hp>0);
+      if(selection.game!==game||!units.length){this._battlePanel=null;panel.classList.add('hidden');return;}
+      const counts={};
+      for(const u of units){const name=u.def?.name||(u.hero?'Hero':'Troop');counts[name]=(counts[name]||0)+1;}
+      const heroIn=units.some(u=>u.hero);
+      const order=heroIn?'Right-click ground to move them (the hero included); right-click an enemy to attack.':'Right-click ground to move them; right-click an enemy to attack. The hero keeps his own orders.';
+      html=`<h3>${units.length} selected</h3><p>${Object.entries(counts).map(([n,c])=>`${c}× ${escapeHtml(n)}`).join(' · ')}</p><p>${order} <kbd>${escapeHtml(this._keyLabel('menu'))}</kbd> clears.</p>`;
+    } else if(selection.mode==='items') {
       const hero=game.heroes[player];
       const rows=keys=>keys.map(key=>{const item=itemInfo(key);return item ? `<article class="battle-item"><b>${escapeHtml(item.icon||'')} ${escapeHtml(item.name)}</b><p>${escapeHtml(item.desc||itemLines(item).join(' · '))}</p></article>`:'';}).join('');
       html=`<h3>Carried items</h3><h4>Field pack · ${(hero?.pack||[]).length}/${PACK_SLOTS}</h4>${rows(hero?.pack||[])||'<p>No field finds yet. Walk over loot to collect it.</p>'}<h4>Automatic signature bonuses</h4>${rows(hero?.items||[])||'<p>No signature bonuses yet.</p>'}<h4>Equipped gear</h4>${rows(Object.values(hero?.equipment||{}).filter(Boolean))||'<p>No additional gear equipped.</p>'}`;

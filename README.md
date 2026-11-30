@@ -306,6 +306,10 @@ for the nearest one. The price is paid up front
 and the building finishes after a few seconds. N refunds that order. An
 upgrade keeps working until its timer ends.
 
+Left-click selects a unit or building; drag a box to select troops; Shift-click
+adds. Right-click orders the selection: troops move as one (`uorder`), the hero
+moves when he is in it or when nothing else is. Esc clears the selection.
+
 ## Local Development
 
 Requirements:

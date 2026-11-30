@@ -448,6 +448,9 @@ body::after {
 }
 #build-card button:hover:not(:disabled) { background: rgba(255, 215, 94, 0.14); }
 #build-card button:disabled { opacity: 0.55; cursor: not-allowed; }
+/* Box-select drag frame: a thin dashed rectangle in screen space. */
+#select-box { position: fixed; z-index: 60; pointer-events: none; border: 1px dashed #83e8ff; background: rgba(131, 232, 255, 0.08); }
+#select-box.hidden { display: none; }
 #build-card button b { font-size: 13px; }
 #build-card button small, #build-card button em { font-size: 11px; font-style: normal; opacity: 0.8; }
 #build-card .build-close, #build-card [data-build-cancel] { align-items: center; text-align: center; }

@@ -87,7 +87,7 @@ import {
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey } from './keybinds.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta } from './pointer-lock.js';
-import { pointerOrder, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop } from './combat-input.js';
+import { pointerOrder, selectionOrders, unitsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop } from './combat-input.js';
 import {
   MMO_CLASSES, makeMmoCharacter, normalizeMmoCharacters, selectedMmoCharacter,
   addMmoCharacter, characterCamp, ensureDeployedLeader, recordMmoInstance, rewireLattice,
@@ -243,6 +243,12 @@ class App {
     this._buildPlotId = null;
     this._buildSiteIdx = null;
     this._buildCardOpen = false;
+    // RTS selection: unit ids (the hero only when shift-clicked). Drives the
+    // rings, the HUD card and what a right-click orders. Presentation state;
+    // the orders themselves are lockstep commands.
+    this._selection = new Set();
+    this._selectionRings = new Map();
+    this._boxDrag = null;
     this.payCoins = [];         // arcing purse-coins in flight (Thronefall build FX)
     this.projectiles = [];      // visible bullets/bolts/globs, slower than damage
     this.abilityFx = [];        // presentation-only hero ability telegraphs/shockwaves
@@ -296,6 +302,7 @@ class App {
       onBuildOrder: (id, choice) => this._orderPlot(id, choice),
       onBuildCancel: (id) => this.issue({ t: 'unraise', p: this.myPlayer, id }),
       onBuildClose: () => this._closeBuildPanel(),
+      onDetailsClose: () => this._clearSelection(),
       onBuildFound: (site) => this._tryFound(site),
       isMatchLive: () => !!(this.game && !this.game.over),
       onRally: (g) => { this.audio.init(); this.issue({ t: 'rally', g, p: this.myPlayer }); },
@@ -1364,6 +1371,8 @@ class App {
     this._buildPlotId = null;
     this._buildSiteIdx = null;
     this._buildCardOpen = false;
+    this._selection.clear();
+    this._boxDrag = null;
     if (this.ui.setControlMode) this.ui.setControlMode();
     this.ui.showBanner(replay
       ? `${level.name} — replay. Pause, change speed, or scrub. Follow the leader, or fly the camera.`
@@ -8409,26 +8418,39 @@ class App {
     }
   }
 
-  // Outline the one object the local hero can act on. This is presentation
-  // state only; it must never enter commands, snapshots, or lockstep hashes.
+  // Outline what the player selected: own units with a ring each, an
+  // inspected enemy with a red one, else the plot the panel is about. This
+  // is presentation state only; it never enters commands, snapshots, or
+  // lockstep hashes.
   _updateTacticalSelection() {
     if(this._inspectRing)this._inspectRing.visible=false;
+    let enemyShown=false;
     const selected=this.ui._battlePanel;
-    if(selected?.mode==='unit' && selected.game===this.game) {
-      const unit=(selected.enemy?this.game.zombies:this.game.units).find(u=>u.id===selected.id);
-      const visible=unit && !unit.dead && unit.hp>0 && (!selected.enemy || fogVisionSources(this.game).some(v=>Math.hypot(v.x-unit.x,v.z-unit.z)<v.radius));
+    if(selected?.mode==='unit' && selected.enemy && selected.game===this.game) {
+      const unit=this.game.zombies.find(u=>u.id===selected.id);
+      const visible=unit && !unit.dead && unit.hp>0 && fogVisionSources(this.game).some(v=>Math.hypot(v.x-unit.x,v.z-unit.z)<v.radius);
       if(visible) {
         if(!this._inspectRing){
           const geometry=new THREE.RingGeometry(.62,.73,32);geometry.rotateX(-Math.PI/2);
-          this._inspectRing=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0x83e8ff,transparent:true,opacity:.9,depthWrite:false}));
+          this._inspectRing=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0xff7777,transparent:true,opacity:.9,depthWrite:false}));
         }
         if(!this._inspectRing.parent)this.scene.add(this._inspectRing);
         this._inspectRing.visible=true;this._inspectRing.position.set(unit.x,this.map.groundY(unit.x,unit.z)+.1,unit.z);
-        this._inspectRing.material.color.setHex(selected.enemy?0xff7777:0x83e8ff);
-        this.tacticalVisuals.setSelection(selected.enemy?[]:[this.unitMeshes.get(unit.id)?.mesh],0x83e8ff);
-        return;
+        enemyShown=true;
       }
     }
+    // The selection: a ring under every own unit in it (gold for the hero).
+    const alive=[],meshes=[];
+    if(this.game && !this.replay) for(const id of this._selection){
+      const unit=this.game.units.find(u=>u.id===id);
+      if(!unit||unit.dead||unit.hp<=0)continue;
+      alive.push(unit);
+      const mesh=this.unitMeshes.get(unit.id)?.mesh;
+      if(mesh)meshes.push(mesh);
+    }
+    this._paintSelectionRings(alive);
+    if(alive.length){this.tacticalVisuals.setSelection(meshes,0x83e8ff);return;}
+    if(enemyShown){this.tacticalVisuals.setSelection([]);return;}
     const h = this.myHero();
     if (!this.game || !h || h.dead || this.game.phase !== 'live') {
       this.tacticalVisuals.setSelection([]);
@@ -8454,6 +8476,25 @@ class App {
     const color = target.act.mode === 'repair' || target.act.mode === 'rebuild' ? 0x75dfff
       : target.act.mode === 'branch' ? 0xd49aff : 0xffdf72;
     this.tacticalVisuals.setSelection([building ? building.mesh : plot?.group], color);
+  }
+
+  // Rings under the selected units, pooled per unit id and capped like the
+  // combat cues so a full army never costs a frame.
+  _paintSelectionRings(units) {
+    const seen=new Set();
+    for(const unit of units.slice(0,48)){
+      seen.add(unit.id);
+      let ring=this._selectionRings.get(unit.id);
+      if(!ring){
+        const geometry=new THREE.RingGeometry(.62,.73,32);geometry.rotateX(-Math.PI/2);
+        ring=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0x83e8ff,transparent:true,opacity:.9,depthWrite:false}));
+        this.scene.add(ring);
+        this._selectionRings.set(unit.id,ring);
+      }
+      ring.visible=true;ring.position.set(unit.x,this.map.groundY(unit.x,unit.z)+.1,unit.z);
+      ring.material.color.setHex(unit.hero?0xffdf72:0x83e8ff);
+    }
+    for(const [id,ring] of this._selectionRings)if(!seen.has(id))ring.visible=false;
   }
 
 
@@ -8628,7 +8669,12 @@ class App {
         case 'lattice_panel': e.preventDefault(); this.ui.showCharacterSheet('lattice'); break;
         case 'mute': this.audio.setMuted(!this.audio.muted); this.ui.setMuteUI(this.audio.muted); break;
         case 'pause': e.preventDefault(); this.setSpeed(0); break;
-        case 'menu': if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed) {this.pendingAbility=null;this._attackMoveArmed=false;this._rallyArmed=false;break;} if(this.ui._battlePanel){this.ui._battlePanel=null;this.ui.root.querySelector('#battle-details').classList.add('hidden');}else this.togglePauseMenu(); break;
+        case 'menu': if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed) {this.pendingAbility=null;this._attackMoveArmed=false;this._rallyArmed=false;break;}
+          // Esc peels one layer at a time: the selection, then the building
+          // panel, then an inspected enemy, then the menu.
+          if (this._selection.size) { this._clearSelection(); break; }
+          if (this._buildCardOpen) { this._closeBuildPanel(); break; }
+          if(this.ui._battlePanel){this.ui._battlePanel=null;this.ui.root.querySelector('#battle-details').classList.add('hidden');}else this.togglePauseMenu(); break;
         default:
           break;
       }
@@ -8744,27 +8790,107 @@ class App {
         }
         this.pendingAbility=null;return;
       }
-      if(best){
-        // Do not select an enemy through an occluding terrain ridge.
-        const direction=best.world.clone().sub(this.camera.position),distance=direction.length();
-        const ray=new THREE.Raycaster(this.camera.position,direction.normalize(),0,distance-.2);
-        if(!best.enemy||!ray.intersectObject(this.terrain,true).length){
-          this._closeBuildPanel();
-          this.ui.inspectUnit(this.game,best.unit,best.enemy);
-        }
-      } else {
-        // Nothing under the pointer: a plot, else a founding flag, else clear.
-        const plot=this._plotUnderPointer(e);
-        this.ui._battlePanel=null;
-        this._buildSiteIdx=null;
-        if(plot){this._buildPlotId=plot.id;this._buildCardOpen=true;}
-        else {
-          const site=this._siteUnderPointer(e);
-          if(site!=null){this._buildSiteIdx=site;this._buildPlotId=null;this._buildCardOpen=true;}
-          else this._closeBuildPanel();
-        }
-      }
+      // A press is always a potential box. What it means is decided on
+      // release: no movement makes it a click (unit, plot, flag or clear
+      // ground), movement makes it a box-select.
+      this._boxDrag={id:e.pointerId,x:e.clientX,y:e.clientY,shift:e.shiftKey,moved:false,
+        enemy:!!best?.enemy,unit:best?.unit||null,world:best?.world||null};
     });
+    cv.addEventListener('pointermove', (e) => {
+      if (!this._boxDrag || e.pointerId !== this._boxDrag.id) return;
+      if (!this._boxDrag.moved && Math.hypot(e.clientX - this._boxDrag.x, e.clientY - this._boxDrag.y) < 5) return;
+      this._boxDrag.moved = true;
+      this._paintSelectBox(this._boxDrag.x, this._boxDrag.y, e.clientX, e.clientY);
+    });
+    cv.addEventListener('pointerup', (e) => {
+      if (!this._boxDrag || e.pointerId !== this._boxDrag.id) return;
+      const drag = this._boxDrag;
+      this._boxDrag = null;
+      this._paintSelectBox(null);
+      if (drag.moved) { this._boxSelect(drag, e); return; }
+      this._clickSelect(drag, e);
+    });
+    cv.addEventListener('pointercancel', () => {
+      this._boxDrag = null;
+      this._paintSelectBox(null);
+    });
+  }
+
+  // A press that did not move: a unit under the pointer is selected (an
+  // enemy is only inspected; shift toggles an own unit), else the plot or
+  // founding flag under it opens its panel, else everything is cleared.
+  _clickSelect(drag, e) {
+    if (drag.unit) {
+      if (drag.enemy) {
+        // Do not inspect an enemy through an occluding terrain ridge.
+        const direction = drag.world.clone().sub(this.camera.position), distance = direction.length();
+        const ray = new THREE.Raycaster(this.camera.position, direction.normalize(), 0, distance - .2);
+        if (!ray.intersectObject(this.terrain, true).length) this.ui.inspectUnit(this.game, drag.unit, true);
+      } else this._selectUnits([drag.unit.id], { shift: drag.shift, toggle: true });
+      return;
+    }
+    this.ui._battlePanel = null;
+    const plot = this._plotUnderPointer(e);
+    if (plot) { this._buildSiteIdx = null; this._buildPlotId = plot.id; this._buildCardOpen = true; this._clearSelection(); return; }
+    const site = this._siteUnderPointer(e);
+    if (site != null) { this._buildSiteIdx = site; this._buildPlotId = null; this._buildCardOpen = true; this._clearSelection(); return; }
+    this._closeBuildPanel();
+    this._clearSelection();
+  }
+
+  // Select own units by id: replace the selection, or with shift add (box) or
+  // toggle (click). The HUD card follows: one unit shows its card, several a
+  // summary.
+  _selectUnits(ids, { shift = false, toggle = false } = {}) {
+    const live = (ids || []).filter((id) => this.game?.units.some((u) => u.id === id && !u.dead && u.hp > 0));
+    this._selection = new Set(applySelection(this._selection, live, { shift, toggle }));
+    this._closeBuildPanel();
+    this._refreshSelectionPanel();
+  }
+
+  _clearSelection() {
+    this._selection.clear();
+    this.ui._battlePanel = null;
+  }
+
+  _refreshSelectionPanel() {
+    const ids = [...this._selection].filter((id) => this.game?.units.some((u) => u.id === id && !u.dead && u.hp > 0));
+    if (!ids.length) { this.ui._battlePanel = null; return; }
+    if (ids.length === 1) { this.ui.inspectUnit(this.game, this.game.units.find((u) => u.id === ids[0]), false); return; }
+    this.ui.inspectSelection(this.game, ids);
+  }
+
+  // A finished drag: every own troop whose on-screen point is inside the
+  // rectangle joins the selection (shift keeps what was there).
+  _boxSelect(drag, e) {
+    const rect = this.canvas.getBoundingClientRect();
+    const project = (u) => {
+      const world = new THREE.Vector3(u.x, this.map.groundY(u.x, u.z) + .9, u.z);
+      const screen = world.project(this.camera);
+      return { x: rect.left + (screen.x + 1) * rect.width / 2, y: rect.top + (1 - screen.y) * rect.height / 2, behind: screen.z < -1 || screen.z > 1 };
+    };
+    const ids = unitsInBox(this.game.units, { x0: drag.x, y0: drag.y, x1: e.clientX, y1: e.clientY }, project);
+    if (!ids.length) { if (!drag.shift) { this._closeBuildPanel(); this._clearSelection(); } return; }
+    this._selectUnits(ids, { shift: drag.shift });
+    this.audio.init();
+  }
+
+  // The drag rectangle, a thin dashed frame in screen space. Null hides it.
+  _paintSelectBox(x0, y0, x1, y1) {
+    let box = document.getElementById('select-box');
+    if (x0 == null) { if (box) box.classList.add('hidden'); return; }
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'select-box';
+      box.className = 'hidden';
+      box.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(box);
+    }
+    box.style.left = `${Math.min(x0, x1)}px`;
+    box.style.top = `${Math.min(y0, y1)}px`;
+    box.style.width = `${Math.abs(x1 - x0)}px`;
+    box.style.height = `${Math.abs(y1 - y0)}px`;
+    box.classList.remove('hidden');
   }
 
   // The current scheme. Cached because the movement path asks every frame.
@@ -8828,9 +8954,11 @@ class App {
     const point = picked.enemy ? picked.unit : picked.ground;
     if (!point) return;
     const q = quantizeOrder(point.x, point.z);
-    const cmd = { t: 'horder', p: this.myPlayer, x: q.x, z: q.z, k: order.k };
-      if (order.k === 'attack' && picked.enemy) cmd.id = picked.unit.id;
-    this.issue(cmd);
+    // The selection takes the order: troops move as one, the hero when he is
+    // in it — or when nothing else is, which is the classic hero-only flow.
+    const troops = [...this._selection].filter((id) => this.game.units.some((u) => u.id === id && !u.hero && !u.dead && u.hp > 0));
+    const hero = this.game.heroes[this.myPlayer];
+    for (const cmd of selectionOrders({ troops, hero: !!hero && !hero.dead && this._selection.has(hero.id), k: order.k, x: point.x, z: point.z, id: picked.enemy ? picked.unit.id : null })) this.issue(cmd);
     this._showOrderMarker(q.x, q.z, order.k);
   }
 
@@ -8890,6 +9018,8 @@ class App {
   // aligned with the minimap: north is always north.
   _releaseBattleInput() {
     this.keys.clear();
+    this._boxDrag = null;
+    this._paintSelectBox(null);
   }
 
   _orderStance(stance) {
@@ -9154,6 +9284,26 @@ class App {
     const pointer = new THREE.Vector2((e.clientX - rect.left) / rect.width * 2 - 1, 1 - (e.clientY - rect.top) / rect.height * 2);
     const ray = new THREE.Raycaster();
     ray.setFromCamera(pointer, this.camera);
+    // A building is tall: the ground behind its footprint is not it. Ask the
+    // meshes first (buildings, then plot markers), then fall back to the ground.
+    const candidates = [];
+    for (const [id, rec] of this.plotMeshes) if (rec.group?.visible) candidates.push({ id, object: rec.group });
+    for (const rec of this.buildingMeshes.values()) if (rec.b?.plotId != null && rec.mesh?.visible) candidates.push({ id: rec.b.plotId, object: rec.mesh, building: true });
+    if (candidates.length) {
+      const hits = ray.intersectObjects(candidates.map((c) => c.object), true);
+      for (const hit of hits) {
+        let node = hit.object;
+        while (node) {
+          const found = candidates.find((c) => c.object === node);
+          if (found) {
+            const plot = this.game.plots.find((p) => p.id === found.id);
+            if (plot && this.game.firstSiegePlotVisible(plot) && !this.game.plotLocked(plot)) return plot;
+            break;
+          }
+          node = node.parent;
+        }
+      }
+    }
     const hit = ray.intersectObject(this.terrain, true)[0];
     if (!hit) return null;
     const x = hit.point.x;

@@ -17,6 +17,51 @@ export function pointerOrder({ button = -1, armed = false, enemy = false } = {})
   return { t: 'horder', k: enemy || armed ? 'attack' : 'move' };
 }
 
+// What a right-click orders, given the selection: troops in it take one
+// `uorder`; the hero takes his own `horder` when he is selected too, or when
+// nothing else is (the classic hero-only flow). Pure: callers issue the list.
+export function selectionOrders({ troops = [], hero = false, k = 'move', x, z, id = null } = {}) {
+  const q = quantizeOrder(x, z);
+  const out = [];
+  if (troops.length) {
+    const order = { t: 'uorder', k, x: q.x, z: q.z, ids: [...new Set(troops)].sort((a, b) => a - b) };
+    if (k === 'attack' && id != null) order.id = id;
+    out.push(order);
+  }
+  if (hero || !troops.length) {
+    const order = { t: 'horder', k, x: q.x, z: q.z };
+    if (k === 'attack' && id != null) order.id = id;
+    out.push(order);
+  }
+  return out;
+}
+
+// Box selection: own living troops whose on-screen point falls inside the
+// rectangle. The hero is never boxed in — his control stays direct — and a
+// shift-click adds him by hand. `project(unit)` returns {x, y, behind}.
+export function unitsInBox(units, rect, project) {
+  const x0 = Math.min(rect.x0, rect.x1), x1 = Math.max(rect.x0, rect.x1);
+  const y0 = Math.min(rect.y0, rect.y1), y1 = Math.max(rect.y0, rect.y1);
+  const out = [];
+  for (const u of units || []) {
+    if (u.hero || u.dead || u.hp <= 0) continue;
+    const p = project(u);
+    if (!p || p.behind) continue;
+    if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) out.push(u.id);
+  }
+  return out.sort((a, b) => a - b);
+}
+
+// Apply a selection gesture: replace, or with shift add (a box) or toggle
+// (a click). Returns the new selection, sorted, without duplicates.
+export function applySelection(current, ids, { shift = false, toggle = false } = {}) {
+  const next = new Set(shift ? current : []);
+  for (const id of ids) {
+    if (shift && toggle && next.has(id)) next.delete(id); else next.add(id);
+  }
+  return [...next].sort((a, b) => a - b);
+}
+
 // Slots 0–3 are the four ability keys. The secondary bar shifts the first two
 // into slots 4 and 5. Rebinding the key does not change the slot.
 export function castSlot(action, secondBar = false) {
