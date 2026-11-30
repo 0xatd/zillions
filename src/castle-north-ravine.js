@@ -41,3 +41,11 @@ export function fitSignalBenches(map){
   for(let i=0;i<size;i++)for(let j=0;j<size;j++)map.ledgeH[map.idx(x+i,z+j)]=top;
  }
 }
+
+// Candidate build line only. The simulation must explicitly opt into these
+// cells as individually paid, destructible sections; never bake them into rock.
+export function quietLineDefenseBlueprint(site){
+ if(site?.referenceId!=='P06')return [];
+ const runs=[['signal-cut',-2,-17,1,0,3,1],['convoy-road',-20,-8,0,1,10,4],['east-saddle',14,5,0,1,8,3]];
+ return runs.flatMap(([ward,x,z,dx,dz,n,door])=>Array.from({length:n},(_,i)=>({ward,x:site.x+x+i*dx,z:site.z+z+i*dz,kind:(i===door||i===door+1)?'gate':'wall'})))
+}

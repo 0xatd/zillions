@@ -67,6 +67,27 @@ export function addNorthRavineScenery(g,map,fit){
  for(let i=1;i<anchors.length;i++)for(const side of [-.59,.59]){
   let a=[...anchors[i-1]],b=[...anchors[i]];a[0]+=side;b[0]+=side;suspended(g,m.wire,a,b,.87,i===1)
  }
+ // The last freight carriage stopped halfway over the switchback. The
+ // suspension clamps sit on the intact cable pair, with a high clear span;
+ // no collision-free lane is dressed with a solid object at troop height.
+ if(anchors.length>=3){
+  const [a,b]=anchors.slice(-2),u=.48,px=a[0]+(b[0]-a[0])*u,pz=a[2]+(b[2]-a[2])*u;
+  const cy=a[1]+(b[1]-a[1])*u-4*.87*u*(1-u),floor=cy-2.39;
+  if(floor>map.groundY(px,pz)+2.2){
+   const car=new T.Group();car.position.set(px,floor,pz);car.rotation.y=Math.atan2(b[0]-a[0],b[2]-a[2]);g.add(car);
+   block(car,m.iron,0,.12,0,1.78,.22,3.20);
+   for(const side of [-1,1]){
+    block(car,m.oxide,side*.80,.48,0,.15,.63,3.08);
+    for(const end of [-1,1])rod(car,m.iron,[side*.78,.20,end*1.47],[side*.49,2.34,end*.58],.078);
+    block(car,m.ceramic,side*.875,.55,-.42,.045,.19,1.04);
+    piece(car,new T.CylinderGeometry(.26,.26,.16,8),m.iron,side*.49,2.32,0).rotation.z=Math.PI/2;
+   }
+   block(car,m.blue,0,.41,-1.48,1.52,.53,.14);
+   for(const end of [-1,1])block(car,m.iron,0,2.33,end*.56,1.14,.14,.18);
+   const spool=piece(car,new T.CylinderGeometry(.43,.43,1.06,12),m.oxide,0,.65,.42);spool.rotation.z=Math.PI/2;
+   for(const side of [-1,1])piece(car,new T.CylinderGeometry(.56,.56,.10,12),m.iron,side*.54,.65,.42).rotation.z=Math.PI/2;
+  }
+ }
  // Basalt foliation on existing crag reads along, not across, the switchback.
  for(const [dx,dz,yaw,n] of [[-19,8,-.64,3],[-11,13,-.77,3],[-4,18,-.5,2],[12,-13,-1.18,2]]){
   const p=fit(x+dx,z+dz,4,3,3);if(!p)continue;
@@ -179,6 +200,32 @@ export function addNorthRavineScenery(g,map,fit){
   ring(3.45,3.78,k%5?0x4e5e5a:0x886b48);ring(3.80,4.48,k%7?0x929185:0x777963);
   if(k%4!==1)ring(4.51,4.61,0xad8c55);
   if(k%4===1)ring(1.2,3.3,0x6a7770)
+ }
+ // The convoy once brought receiver sections up the bend on a two-rail
+ // transfer carriage. Broken sleepers and sunken twin rails follow the
+ // actual paved approach; no prop narrows the live firing/traffic apron.
+ const track=[[-20,-.65],[-15,.92],[-10,2.42],[-5,3.38],[-1,4.04],[2,3.75],[4.2,2.6],[5.1,-.45],[5.25,-3.7],[4.3,-6.8],[2.24,-10.5]];
+ let cumulative=0;
+ for(let i=1;i<track.length;i++){
+  const [ax,az]=track[i-1],[bx,bz]=track[i],len=Math.hypot(bx-ax,bz-az),dx=(bx-ax)/len,dz=(bz-az)/len;
+  const at=(d,t)=>[ax+dx*d-dz*t,az+dz*d+dx*t];
+  const rect=(a,b,l,r,color)=>plate([at(a,l),at(b,l),at(b,r),at(a,r)],color);
+  for(let d=.45-(cumulative%1.07);d<len-.16;d+=1.07){
+   if(d<0||((Math.round((d+cumulative)/1.07)+3)%9===0))continue;
+   rect(d,d+.17,-.77,.77,0x6d6556);
+  }
+  for(const o of [-.52,.52]){
+   rect(.06,len-.08,o-.077,o+.077,0x645044);
+   rect(.08,len-.12,o-.027,o+.023,0xb6ac94);
+  }
+  cumulative+=len;
+ }
+ // Slabs of the abandoned motor court stop at the salvage track. Broken
+ // corners and plant-filled gaps interrupt the grid as it approaches turf.
+ for(let row=0;row<4;row++)for(let col=0;col<6;col++){
+  if((row+col*7)%13===0||row===3&&col>3)continue;
+  let X=-13.25+col*1.62+row*.11,Z=-5.8+row*1.38,cr=(row+col)%4;
+  plate([[X+.10,Z],[X+1.53,Z+.07],[X+1.47,Z+1.27],[X+(cr===1?.41:.05),Z+1.25]],cr===1?0x7c8173:cr===2?0x9c9a86:0x8c9080);
  }
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.computeVertexNormals();const emblem=new T.Mesh(geo,road.street);emblem.receiveShadow=true;g.add(emblem);
  return anchors
