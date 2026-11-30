@@ -8,6 +8,14 @@
   <meta name="zillions-asset-base" content="">
   <title>ZILLIONS — survive the horde</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧟</text></svg>">
+  <!-- The title screen's own bytes: the menu face (three latin weights, 47 KB)
+       and the hangar backdrop. Without these hints both wait for the CSS to
+       parse and the first layout, which shows a fallback face and an empty
+       menu for a moment. Fonts must carry crossorigin to match @font-face. -->
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/rajdhani-latin-600-normal.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/rajdhani-latin-700-normal.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/rajdhani-latin-500-normal.woff2">
+  <link rel="preload" as="image" href="assets/menu/expedition-hangar.webp">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="shell.css">
   <script type="importmap">

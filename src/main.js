@@ -29,8 +29,8 @@ import { surveySite } from './plots.js';
 import { Game, runScore, isCompatibleSnapshot } from './game.js';
 import { UI } from './ui.js';
 import { AudioSys } from './audio.js';
-import { loadAssets, reloadMarineHeroes, releaseRetiredHeroTextures, loadKitCulture, assetClone, assetPart, hasKit, kitClone, kitMaterials, kitGeometry } from './assets.js';
-import { allowsSeparateWeaponRecoil, applyTwoHandArms, marineHeroHasLod, marineHeroUsesLod, materialTextures, twoHandArmCues } from './marine-hero-art.js';
+import { loadAssets, loadMarineHero, marineHeroLoaded, reloadMarineHeroes, releaseRetiredHeroTextures, loadKitCulture, assetClone, assetPart, hasKit, kitClone, kitMaterials, kitGeometry } from './assets.js';
+import { allowsSeparateWeaponRecoil, applyTwoHandArms, fieldedHeroNames, marineHeroHasLod, marineHeroUsesLod, materialTextures, twoHandArmCues } from './marine-hero-art.js';
 import { loadMarineKit, marineKitReady, marineForUnit, setMarineLod, MARINE_FLAGS } from './marine-assembler.js';
 import { NetSession } from './net.js';
 import { getSupabaseClient } from './supabase.js';
@@ -594,7 +594,10 @@ class App {
     this._presentationReady = true;
     const started = performance.now();
     this._setupZombieMeshes();
-    this._loadArt().catch(() => {});
+    // The title stage shows a marine hero only for a selected character; that
+    // one model loads with the art, the rest wait for the match that fields them.
+    const titleHero = selectedMmoCharacter(this.profile)?.proxyHero;
+    this._loadArt({ heroes: titleHero ? [titleHero] : [] }).catch(() => {});
     this._boot = { ...(this._boot || {}), hordeMs: Math.round(performance.now() - started) };
     window.__zillionsBoot = this._boot;
   }
@@ -1197,8 +1200,12 @@ class App {
     // muster (sim) and which kit the base is built from (art).
     const cultureId = cultureKey(daily ? daily.culture : snap ? snap.culture : mp ? mp.culture : this.ui.selectedCulture);
     setActiveCulture(cultureId);
-    this.ui.setDeploymentLoading(true, null, 'Loading colony kit');
-    await loadKitCulture(cultureId);
+    // The colony kit and the fielded heroes' models load under one honest
+    // label, so the first battlefield frame shows the painted heroes rather
+    // than the kit stand-ins.
+    const fieldedHeroes = fieldedHeroNames(heroKeys).filter((n) => !marineHeroLoaded(n));
+    this.ui.setDeploymentLoading(true, null, fieldedHeroes.length ? 'Loading colony kit and heroes' : 'Loading colony kit');
+    await Promise.all([loadKitCulture(cultureId), this._loadArt({ heroes: fieldedHeroes })]);
     // A seed run uses the shared match seed and does not take a reward ticket.
     const forcedSeed = Number.isInteger(this._forcedSeed) ? this._forcedSeed >>> 0 : null;
     this._forcedSeed = null;
@@ -1472,7 +1479,10 @@ class App {
         await this._loadArt();
       }
       setActiveCulture(cultureKey(opened.replay.culture));
-      await loadKitCulture(cultureKey(opened.replay.culture));
+      // The recorded heroes' models load under the same label as the kit.
+      const replayHeroes = fieldedHeroNames(opened.replay.heroes).filter((n) => !marineHeroLoaded(n));
+      if (replayHeroes.length) this.ui.setDeploymentLoading(true, null, 'Loading replay heroes');
+      await Promise.all([loadKitCulture(cultureKey(opened.replay.culture)), this._loadArt({ heroes: replayHeroes })]);
       this._match = null;
       this.netMode = false;
       this.mpRole = null;
@@ -6895,14 +6905,18 @@ class App {
 
   // Load GLB art once; when the toy kit lands, hand it to the map props and
   // rebuild the horde pools on kit geometry. Presentation only.
-  _loadArt() {
+  // `heroes` names the marine heroes the caller needs in place before it
+  // goes on: the title character's at boot, a match's fielded heroes at
+  // deployment. Other marine heroes load when a mesh first asks for them.
+  _loadArt(options = {}) {
     // Seeded kit marines for colony troops (default on; ?marines=0 opts out).
     // The kit loads alongside the art so the first troops already use it.
     const marineKit = MARINE_FLAGS.units ? loadMarineKit().catch(() => false) : null;
+    const quality = () => this.tacticalVisuals?.choice || 'auto';
     if (!this._artLoading) {
-      const marineHeroQuality = this.tacticalVisuals?.choice || 'auto';
+      const marineHeroQuality = quality();
       this._marineHeroLod = marineHeroUsesLod(marineHeroQuality);
-      this._artLoading = loadAssets({ marineHeroQuality }).then(() => marineKit).then(() => {
+      this._artLoading = loadAssets({ marineHeroQuality, heroes: options.heroes }).then(() => marineKit).then(() => {
         this.assetsLoaded = true;
         this._appearanceRevision=(this._appearanceRevision||0)+1;
         setMapKit(kitGeometry);
@@ -6915,8 +6929,22 @@ class App {
           this._applyPresentation();
         }
       });
+      return this._artLoading;
     }
-    return this._artLoading;
+    const heroes = (options.heroes || []).filter((n) => !marineHeroLoaded(n));
+    if (!heroes.length) return this._artLoading;
+    return Promise.all([this._artLoading, ...heroes.map((n) => loadMarineHero(n, quality()))]).then(() => this._artLoading);
+  }
+
+  // A marine hero GLB the screen wants but does not have yet (a character
+  // picked after boot, a preview). The kit stand-in shows meanwhile; the
+  // appearance revision re-resolves the title stage and previews when it lands.
+  _requestHeroModel(name) {
+    if (!MARINE_FLAGS.heroes || marineHeroLoaded(name) || this._heroModelRequests?.has(name)) return;
+    (this._heroModelRequests = this._heroModelRequests || new Set()).add(name);
+    loadMarineHero(name, this.tacticalVisuals?.choice || 'auto').then((ok) => {
+      if (ok) this._appearanceRevision = (this._appearanceRevision || 0) + 1;
+    });
   }
 
   // Low uses the hero LOD file. Medium, High, and Auto keep the full GLB.
@@ -7811,6 +7839,9 @@ class App {
           armL:assetPart(marine,'arm_l'),armR:assetPart(marine,'arm_r'),
         }};
       }
+      // Not loaded yet: show a stand-in below and fetch the model for the
+      // next resolve (title stage and previews re-resolve on the revision).
+      this._requestHeroModel(u.key);
       const kit = this._kitFigure('hero_' + u.key);
       if (kit) { kit.node.scale.multiplyScalar(.78); return {kind:'kit', ...kit}; }
       const authored = u.key === 'scott' && assetClone('heroScott');
