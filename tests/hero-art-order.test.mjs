@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { HEROES } from '../src/config.js';
 import { leaderHeroKey, leaderRoster } from '../src/first-run.js';
 import {
@@ -73,4 +74,20 @@ test('heroesByArtQuality sorts other selection lists by hero key and drops unkno
   assert.equal(grid[0].key, 'sniper');
   assert.equal(grid.length, leaderRoster({}).length);
   assert.ok(grid.findIndex((leader) => leader.key === 'vanguard') < grid.findIndex((leader) => leader.key === 'sven'));
+});
+
+test('every hero selection surface lists heroes through heroesByArtQuality', async () => {
+  const ui = await readFile(new URL('../src/ui.js', import.meta.url), 'utf8');
+  assert.match(ui, /import \{ heroesByArtQuality \} from '\.\/marine-hero-art\.js';/);
+  // Setup hero cards (#herorow); #play-heroes mirrors that row in the Custom Games picker.
+  assert.match(ui, /for \(const \[key, h\] of heroesByArtQuality\(\)\) \{/);
+  // Leader chips on the setup and quick-setup screens (#setup-leaders, #q-leaders).
+  assert.match(ui, /heroesByArtQuality\(leaderRoster\(this\._profile\), \(leader\) => leaderHeroKey\(leader\.key\)\)/);
+  // No selection list falls back to raw roster order.
+  assert.doesNotMatch(ui, /Object\.(entries|keys)\(HEROES\)\s*\)\s*\{/);
+  assert.match(ui, /this\._mirrorHeroRow\('#play-heroes'\)/);
+  // The helper itself is the only place the tier table is read for ordering.
+  const art = await readFile(new URL('../src/marine-hero-art.js', import.meta.url), 'utf8');
+  assert.match(art, /export function heroesByArtQuality\(/);
+  assert.match(art, /export const MARINE_HERO_ART_TIER = Object\.freeze\(\{/);
 });
