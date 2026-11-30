@@ -406,12 +406,7 @@ export class UI {
       const card = document.createElement('button');
       card.className = 'herocard' + (key === this.selectedHero ? ' sel' : '');
       card.dataset.key = key;
-      card.innerHTML = `
-        ${PORTRAITS[key] ? `<img class="hface" data-src="${PORTRAITS[key]}" loading="lazy" decoding="async" onerror="this.remove()" alt="">` : ''}
-        <span class="hicon">${h.icon}</span>
-        <b>${h.name}</b>
-        <small>${h.tagline}</small>
-        <span class="habils">${h.aura ? `${h.aura.icon} ${h.aura.name} · ` : ''}${(h.passives || []).map((p) => `${p.icon} ${p.name}`).join(' · ')} · ${h.ability.icon} ${h.ability.name}</span>`;
+      card.innerHTML = this._heroCardHtml(key, h);
       card.onclick = () => {
         if (card.disabled) return;
         if (this._customBattle) {
@@ -442,6 +437,7 @@ export class UI {
     }
     this._buildCharacterCreator();
     this._buildCharacterSelect();
+    this._watchSetupFold();
 
     // ----- setup: levels & difficulty -----
     this.selectedLevel = 1;
@@ -2471,6 +2467,47 @@ export class UI {
     this.setQualityUI(q);
   }
 
+  // One face box per hero card: the painted portrait when one ships, otherwise the
+  // kit emoji as a large emblem on a dark gradient. The box is the same size either
+  // way, so a row of portrait cards and a row of emblem cards come out identical.
+  // The emblem sits inside the box after the img so the onerror fallback (which
+  // removes the img) fills the same box instead of leaving a bare 26px glyph.
+  _heroCardHtml(key, h = HEROES[key]) {
+    const portrait = PORTRAITS[key];
+    return `
+      <span class="hface-box">${portrait ? `<img class="hface" data-src="${portrait}" decoding="async" onerror="this.remove()" alt="">` : ''}<span class="hicon" aria-hidden="true">${h.icon}</span></span>
+      <b>${h.name}</b>
+      <small>${h.tagline}</small>
+      <span class="habils">${h.aura ? `${h.aura.icon} ${h.aura.name} · ` : ''}${(h.passives || []).map((p) => `${p.icon} ${p.name}`).join(' · ')} · ${h.ability.icon} ${h.ability.name}</span>`;
+  }
+
+  // Leader chips show the same face as the hero cards (portrait, else emblem) so the
+  // chapter roster and the kit roster read as one cast. Locked chips keep their copy
+  // legible; the lock is a badge on the face, not a dim over the whole chip.
+  _leaderChipHtml(leader, on) {
+    const heroKey = leaderHeroKey(leader.key);
+    const portrait = PORTRAITS[heroKey];
+    const icon = HEROES[heroKey]?.icon || '✦';
+    const why = leader.playable ? leader.role : leader.status;
+    return `<button type="button" class="leaderchip${leader.playable ? ' playable' : ' locked'}${on ? ' sel' : ''}" data-leader="${escapeHtml(leader.key)}" ${leader.playable ? '' : 'disabled'} title="${escapeHtml([leader.role, why].filter(Boolean).join(' — '))}"><span class="lface">${portrait ? `<img src="${portrait}" decoding="async" onerror="this.remove()" alt="">` : ''}<span class="licon" aria-hidden="true">${icon}</span></span><b>${escapeHtml(leader.name)}</b><small>${escapeHtml(why)}</small></button>`;
+  }
+
+  // The setup steps scroll inside .setup-scroll. Flag "more below" so CSS can fade the
+  // fold and keep the scrollbar obvious instead of hiding LEADERS/DIFFICULTY behind a
+  // thin track. Pure class toggling: no layout reads beyond the three scroll metrics.
+  _watchSetupFold() {
+    const scroller = this.root.querySelector('#screen-setup .setup-scroll');
+    if (!scroller || this._setupFold) return;
+    const update = () => {
+      const more = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > 8;
+      scroller.classList.toggle('more-below', more);
+    };
+    scroller.addEventListener('scroll', update, { passive: true });
+    if (typeof ResizeObserver === 'function') new ResizeObserver(update).observe(scroller);
+    this._setupFold = update;
+    update();
+  }
+
   _loadHeroPortraits() {
     for (const img of this.root.querySelectorAll('#herorow img[data-src], #play-heroes img[data-src]')) {
       img.src = img.dataset.src;
@@ -2608,6 +2645,10 @@ export class UI {
       mp.querySelector('#mp-host').onclick = () => { this.mpStatus('Creating invite code…'); this.cb.onHost(); };
       mp.querySelector('#mp-join').onclick = () => this.mpShowJoinInput();
     }
+    // The steps are all in the DOM now: refresh the fold flag synchronously (a hidden
+    // tab runs neither rAF nor scroll events) and once more when late layout settles.
+    this._setupFold?.();
+    requestAnimationFrame(() => this._setupFold?.());
   }
 
   _buildLevelRow(cleared, allUnlocked = false, mode = 'campaign') {
@@ -3549,10 +3590,7 @@ export class UI {
     if (!host) return;
     this._hideTip();
     const selected = this.selectedLeader;
-    host.innerHTML = leaderRoster(this._profile).map((leader) => {
-      const on = leader.playable && leader.key === selected;
-      return `<button type="button" class="leaderchip${leader.playable ? ' playable' : ' locked'}${on ? ' sel' : ''}" data-leader="${escapeHtml(leader.key)}" ${leader.playable ? '' : 'disabled'}><b>${escapeHtml(leader.name)}</b><small>${leader.playable ? escapeHtml(leader.role) : escapeHtml(leader.status)}</small></button>`;
-    }).join('');
+    host.innerHTML = leaderRoster(this._profile).map((leader) => this._leaderChipHtml(leader, leader.playable && leader.key === selected)).join('');
     host.onmouseleave = () => this._hideTip();
     for (const button of host.querySelectorAll('.leaderchip')) {
       const leader = leaderRoster(this._profile).find((entry) => entry.key === button.dataset.leader);

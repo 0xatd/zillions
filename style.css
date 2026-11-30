@@ -718,8 +718,7 @@ body::after {
   gap: 6px; overflow: visible;
 }
 .setup.roommode .herocard { min-width: 0; padding: 5px 4px; gap: 1px; }
-.setup.roommode .herocard .hface { width: 44px; height: 44px; border-radius: 7px; }
-.setup.roommode .herocard .hicon { font-size: 21px; }
+.setup.roommode .herocard .hface-box { width: 44px; height: 44px; --emblem: 22px; border-radius: 7px; }
 .setup.roommode .herocard small { display: none; }
 .setup.roommode .herocard .habils { display: none; }
 .setup.roommode .diff-label { grid-area: difflabel; }
@@ -829,11 +828,21 @@ body::after {
 .herocard b { font-size: 13px; }
 .herocard small { font-size: 10.5px; opacity: 0.65; line-height: 1.35; }
 .herocard .habils { font-size: 12px; margin-top: 2px; color: #9fd6ff; }
-.herocard .hface {
-  width: 84px; height: 84px; object-fit: cover; object-position: top;
+/* One face box per card: the painted portrait when one ships, otherwise the kit
+   emoji as a large emblem on a dark gradient. Same box either way, so a row of
+   portrait cards and a row of emblem cards come out the same size. Contexts that
+   shrink the face set --emblem too so the glyph scales with the box. */
+.herocard .hface-box {
+  flex: 0 0 auto; width: 84px; height: 84px; --emblem: 40px;
+  display: grid; place-items: center; overflow: hidden;
   border-radius: 10px; border: 1px solid var(--panel-border);
+  background: radial-gradient(ellipse at 50% 28%, #2c4a68 0%, #17293c 55%, #0a141d 100%);
 }
+.herocard .hface { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
 .herocard .hface + .hicon { display: none; }
+/* A portrait hidden for a proxy character falls back to the emblem, not an empty box. */
+.herocard .hface.hidden + .hicon { display: block; }
+.herocard .hface-box .hicon { font-size: var(--emblem); line-height: 1; text-shadow: 0 2px 6px #000c; }
 
 /* campaign level picker */
 .warstatus { margin-left: 10px; font-size: 11px; color: #a8e6ff; letter-spacing: 0.02em; text-transform: none; }
@@ -1612,7 +1621,9 @@ body::after {
 #play-diff { display: flex; flex-wrap: wrap; gap: 6px; }
 #play-heroes { display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; min-height: 0; overflow: auto; padding-bottom: 4px; }
 #play-heroes .herocard { flex: 0 0 108px; min-width: 108px; padding: 8px; }
-#play-heroes .habils, #play-heroes .hface { display: none; }
+#play-heroes .habils { display: none; }
+#play-heroes .herocard .hface-box { display: grid; width: 42px; height: 48px; --emblem: 26px; margin: 0 auto 4px; background: #101e2c; border-radius: 6px; }
+#play-heroes .herocard .hface { object-fit: contain; }
 #play-heroes .herocard small { font-size: 10px; }
 .custom-actions { grid-area: actions; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding: 12px 18px; border-top: 1px solid rgba(136,190,234,.18); background: #07101b; }
 .custom-actions button { min-width: 150px; }
@@ -2393,26 +2404,38 @@ button.is-busy { opacity:.72; pointer-events:none; }
 .coach p { margin:0 0 8px; color:#d5e2ea; font-size:14px; line-height:1.4; }
 .culture-detail { margin:8px 0 14px; padding:10px 12px; background:#0d1b24cc; border:1px solid #3c5564; font-size:13px; line-height:1.45; color:#d5e2ea; }
 .culture-detail b { color:#f4ead2; }
-.leader-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; max-height:132px; overflow:auto; margin-bottom:10px; }
-.leaderchip { min-height:52px; padding:6px; background:#132430; border:1px solid #3d5564; color:#e7eef2; text-align:left; }
+.leader-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; margin-bottom:10px; }
+/* Chips carry the same face as the hero cards (portrait, else emblem). The face and
+   the name share the first row; the role/status copy spans the second so it keeps
+   its width and stays readable in narrow columns. No nested scroll: the screen scrolls. */
+.leaderchip { display:grid; grid-template-columns:32px minmax(0,1fr); grid-template-areas:"face name" "status status"; gap:3px 7px; align-items:center; min-height:52px; padding:6px 8px; background:#132430; border:1px solid #3d5564; color:#e7eef2; text-align:left; }
+.leaderchip .lface { position:relative; grid-area:face; width:32px; height:32px; display:grid; place-items:center; overflow:hidden; border-radius:4px; border:1px solid #3d5564; background:radial-gradient(ellipse at 50% 28%,#2c4a68 0%,#17293c 55%,#0a141d 100%); font-size:18px; line-height:1; }
+.leaderchip .lface img { width:100%; height:100%; object-fit:cover; object-position:top; display:block; }
+.leaderchip .lface img + .licon { display:none; }
 .leaderchip b, .leaderchip small { display:block; }
-.leaderchip b { white-space:normal; line-height:1.15; font-size:12px; }
-.leaderchip small { color:#9fb0ba; font-size:10px; }
+.leaderchip b { grid-area:name; white-space:normal; line-height:1.15; font-size:12px; }
+.leaderchip small { grid-area:status; color:#aebbc4; font-size:11px; line-height:1.25; }
 .leaderchip.playable { border-color:#e0b15a; }
 .leaderchip.sel { background:#1c3344; box-shadow:inset 0 0 0 2px #e0b15a; }
-.leaderchip.locked { opacity:.62; }
+/* Locked leaders keep their copy legible: a badge on the face and a muted tile,
+   never an opacity dim over the words that say how to unlock. */
+.leaderchip.locked { background:#0f1a24; border-color:#2c3f4c; color:#cfd8de; cursor:not-allowed; }
+.leaderchip.locked .lface img { filter:grayscale(1) brightness(.85); }
+.leaderchip.locked .lface::after { content:'🔒'; position:absolute; right:1px; bottom:0; font-size:11px; line-height:1; }
 .qwer-bar { display:flex; gap:8px; margin:8px 0 14px; }
 .qslot { flex:1; min-width:0; padding:8px; background:#101c26; border:1px solid #456070; }
 .qslot kbd { display:inline-block; min-width:18px; margin-right:4px; color:#e0b15a; font-weight:800; }
 .qslot.reserved { opacity:.55; }
-.quick-form { display:flex; flex-direction:column; gap:8px; max-width:920px; }
+/* The quick-setup panel is centred in the viewport, not parked on the left third. */
+.quick-form { display:flex; flex-direction:column; gap:8px; width:min(960px,100%); max-width:960px; margin:0 auto; }
+#screen-quick .setuphead { width:min(960px,100%); max-width:960px; margin:0 auto 12px; }
 .quick-row { display:flex; gap:12px; flex-wrap:wrap; }
 .quick-row label { flex:1; min-width:140px; }
 .quick-actions { display:flex; gap:12px; align-items:center; position:sticky; bottom:0; background:#071018ee; padding:8px 0; }
 .quick-actions .startbtn { flex:1; }
 .textlink { background:none; border:0; color:#9ec4d6; text-align:left; padding:4px 0; cursor:pointer; }
 #screen-setup .startbtn { position:sticky; bottom:0; z-index:3; }
-@media(max-width:800px){ .leader-grid { grid-template-columns:repeat(3,minmax(0,1fr)); max-height:168px; } .coach { bottom:120px; } }
+@media(max-width:800px){ .leader-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } .coach { bottom:120px; } }
 
 body:has(.friend-party-dialog[open]){overflow:hidden}
 @media(min-width:601px) and (max-height:500px){
