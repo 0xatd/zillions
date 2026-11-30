@@ -45,7 +45,7 @@ function workHtml(card, keys) {
     : 'It becomes active when the timer ends.';
   return `<div class="build-progress"><span style="width:${Math.round(progress * 100)}%"></span></div>
         <p>${verb} · ${Math.max(0, Math.ceil(work.left))}s left · ${Math.ceil(work.cost)} gold paid. ${note}</p>
-        ${card.canCancel ? `<button type="button" data-build-cancel data-plot="${card.plotId}">Cancel · ${esc(keys.cancel || 'N')} · refund</button>` : '<button type="button" data-build-close>Close</button>'}`;
+        ${card.canCancel ? `<button type="button" data-build-cancel data-plot="${card.plotId}">Cancel · ${esc(keys.cancel || 'N')} · refund</button>` : ''}`;
 }
 
 function siteHtml(card) {
@@ -55,7 +55,7 @@ function siteHtml(card) {
           <b>Found the city here</b>
           <small>The Keep rises at once · ${esc(card.keys?.found || 'B')}</small>
           <em>Works from anywhere — no need to ride there first.</em>
-        </button><button type="button" class="build-close" data-build-close>Close</button>`;
+        </button>`;
 }
 
 // The whole panel. `card.keys` carries the live key labels; `card.gold` is
@@ -69,8 +69,12 @@ export function buildCardHtml(card) {
   let body;
   if (card.kind === 'site') body = siteHtml(card);
   else if (card.work) body = workHtml(card, keys);
-  else if (!card.offers?.length) body = '<p>Nothing further to build here.</p><button type="button" data-build-close>Close</button>';
-  else body = card.offers.map((offer, index) => offerHtml(card, offer, index, keys)).join('') + '<button type="button" class="build-close" data-build-close>Close</button>';
+  else if (!card.offers?.length) body = '<p>Nothing further to build here.</p>';
+  else body = card.offers.map((offer, index) => offerHtml(card, offer, index, keys)).join('');
   const icon = card.icon || PLOT_KINDS[card.plotKind]?.icon || '';
-  return `<header><b>${icon} ${esc(card.title)}</b><small>${esc(levelLabel(card))}</small></header>${hp}${body}`;
+  // Three parts so the command bar can lay them out sideways: what it is,
+  // what it accepts, and the way out (Escape does the same).
+  return `<div class="bc-head"><header><b>${icon} ${esc(card.title)}</b><small>${esc(levelLabel(card))}</small></header>${hp}</div>
+    <div class="bc-body">${body}</div>
+    <button type="button" class="build-close bc-close" data-build-close>Close · Esc</button>`;
 }

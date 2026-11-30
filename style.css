@@ -422,12 +422,34 @@ body::after {
 }
 .buildrole { margin-top: 3px; color: #dfe8dd; font-size: 12px; }
 
+/* The building panel. On a wide screen it is not a popup: it takes over the
+   command bar (the :has() rules below), so a selected building shows its
+   orders where the hero's were — over the bar, not over the battlefield.
+   Narrow screens keep it as a drop-down from the top bar. */
 #build-card {
   position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%);
-  width: min(440px, calc(100vw - 24px));
+  width: min(440px, calc(100vw - 24px)); box-sizing: border-box;
   background: rgba(12, 16, 22, 0.94); border: 1px solid rgba(255, 215, 94, 0.55);
   border-radius: 12px; padding: 10px 12px; color: #e8e6df;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55); z-index: 12;
+}
+@media (min-width: 761px) {
+  #actionbar:has(#build-card:not(.hidden)) > :is(.actionmain, #branchpanel, #blessingpanel, #buildhint) { display: none; }
+  #actionbar:has(#build-card:not(.hidden)) #build-card {
+    position: static; transform: none; width: auto; min-width: 0; min-height: 0;
+    grid-row: 2; grid-column: 1 / -1; overflow: hidden;
+    background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0 4px; z-index: auto;
+    display: grid; grid-template-columns: minmax(200px, 1.1fr) minmax(280px, 2.6fr) auto; gap: 14px; align-items: center;
+  }
+  #actionbar #build-card .bc-head { min-width: 0; }
+  #actionbar #build-card .bc-head header { text-align: left; margin-bottom: 4px; }
+  #actionbar #build-card .bc-head header b { font-size: 15px; }
+  #actionbar #build-card .bc-body { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-height: 100%; overflow: auto; }
+  #actionbar #build-card .bc-body > p, #actionbar #build-card .build-progress { flex: 1 0 100%; margin: 0; }
+  #actionbar #build-card .bc-body > button { flex: 1 1 0; min-width: 170px; max-width: 260px; margin: 0; padding: 6px 9px; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+  #actionbar #build-card .bc-body > button small { flex: 1 0 100%; }
+  #actionbar #build-card .bc-body > button em { display: none; }
+  #actionbar #build-card .bc-close { width: auto; margin: 0; padding: 8px 12px; min-height: 34px; white-space: nowrap; }
 }
 @media (max-height: 520px), (max-width: 760px) {
   #build-card {
