@@ -2901,6 +2901,7 @@ export class UI {
       blurb: card.blurb,
       work: work ? `${work.mode}:${Math.ceil(work.left)}:${work.cost}` : '',
       offers: (card.offers || []).map((offer) => offer.key + offer.cost).join(','),
+      claim: card.claim ? `${card.claim.near}:${card.claim.afford}:${card.claim.rival}:${Math.ceil(card.claim.progress * 20)}` : '',
     });
     if (this._buildCardKey === key && !el.classList.contains('hidden')) return;
     this._buildCardKey = key;

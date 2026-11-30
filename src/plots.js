@@ -141,6 +141,19 @@ function pickPlan(map, opts) {
   return CITY_PLANS[PLAN_ORDER[key % PLAN_ORDER.length]];
 }
 
+// How far a site's rampart line reaches from its flag (the widest point of
+// the wall ring). The claim radius for a town is built on this, so a hero
+// standing at any gate counts as standing on the town's ground.
+export function rampartReach(map, anchor = null, opts = {}) {
+  const plan = pickPlan(map, opts);
+  const rim = anchor && anchor.rim && anchor.rim.key === plan.key ? anchor.rim : null;
+  const R = rim ? rim.R : CITY_WALL_R * plan.scale;
+  const radiusAt = rim ? (t) => rimRadius(rim, t) + 1.0 : (t) => plan.radius(t, R);
+  let reach = 0;
+  for (let i = 0; i < 64; i++) reach = Math.max(reach, radiusAt((i / 64) * TAU));
+  return reach;
+}
+
 // Which way is the war? The plan turns its face toward the hives, so the heavy
 // gate, the towers and the camps end up on the side that gets hit.
 const cityFacing = siteFacing;
@@ -170,8 +183,7 @@ export function generatePlots(map, anchor = null, opts = {}) {
 
   const radiusAt = rim ? (t) => rimRadius(rim, t) + 1.0 : (t) => plan.radius(t, R);
   const planGates = form ? form.gates : plan.gates;
-  let reach = 0;
-  for (let i = 0; i < 64; i++) reach = Math.max(reach, radiusAt((i / 64) * TAU));
+  const reach = rampartReach(map, anchor, opts);
 
   // --- Found the city: level the INTERIOR to clean ground. The rampart band
   // itself is left exactly as the land made it — that band is where crag,

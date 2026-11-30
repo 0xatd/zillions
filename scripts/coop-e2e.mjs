@@ -405,7 +405,7 @@ try {
   }
   console.log('co-op: both simulations running');
   if(process.argv.includes('--fog-probe')){
-    await host.page.evaluate(()=>{if(__app.game.phase==='found')__app.issue({t:'found',s:0,p:0});});
+    await host.page.evaluate(()=>{if(__app.game.phase==='found'){const s=__app.game.map.sites[0],hero=__app.game.heroes[0];hero.x=s.x;hero.z=s.z;hero.route=null;__app.issue({t:'found',s:0,p:0});}});
     const results=await Promise.all([host.page,guest.page].map(async page=>{
       await page.waitForFunction(()=>__app.game?.buildings.some(b=>b.kind==='hq') && __app.game.heroes.length===2,null,{timeout:60000});
       return page.evaluate(async()=>{
@@ -419,7 +419,7 @@ try {
   }
   if(constructionProbe){
     // Production controls, real host and guest peers, local relay.
-    await host.page.evaluate(()=>{if(__app.game.phase==='found')__app.issue({t:'found',s:0,p:0});});
+    await host.page.evaluate(()=>{if(__app.game.phase==='found'){const s=__app.game.map.sites[0],hero=__app.game.heroes[0];hero.x=s.x;hero.z=s.z;hero.route=null;__app.issue({t:'found',s:0,p:0});}});
     await guest.page.waitForFunction(()=>__app.game?.phase==='live');
     const goal=await guest.page.evaluate(()=>{
       const a=__app,g=a.game,h=a.myHero();
@@ -477,7 +477,7 @@ try {
     console.log(`co-op world fixture ${stage}: army [5,7] and encounter metadata preserved; ${evidence.agreedFrames.length} identical sampled hashes`);
     if(process.env.ZILLIONS_COOP_QA_DIR){await mkdir(process.env.ZILLIONS_COOP_QA_DIR,{recursive:true});await writeFile(join(process.env.ZILLIONS_COOP_QA_DIR,`world-${stage}.json`),JSON.stringify(evidence,null,2));}
   };
-  if(worldArmyFixture){await host.page.evaluate(()=>{if(__app.game.phase==='found')__app.issue({t:'found',s:0,p:0});});await verifyWorldArmy('startup');}
+  if(worldArmyFixture){await host.page.evaluate(()=>{if(__app.game.phase==='found'){const s=__app.game.map.sites[0],hero=__app.game.heroes[0];hero.x=s.x;hero.z=s.z;hero.route=null;__app.issue({t:'found',s:0,p:0});}});await verifyWorldArmy('startup');}
 
   if (process.env.ZILLIONS_COOP_QA_DIR) {
     await mkdir(process.env.ZILLIONS_COOP_QA_DIR, {recursive:true});

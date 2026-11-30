@@ -33,6 +33,7 @@ import {
 import {createBuilders, updateBuilders, builderCommand} from './builders.js';
 import { FlowField } from './flowfield.js';
 import { generatePlots } from './plots.js';
+import { CLAIM_SECONDS, CLAIM_RADIUS, DAILY_UNCLAIMED_SECONDS, KEEP_PRICE, claimRadius, heroOnSite } from './claim.js';
 import { buildLaneGraph, nodeRoute, reachableFrom, routeWaypoints } from './lanes.js';
 import { clamp, dist2, makeRNG } from './utils.js';
 
@@ -184,6 +185,8 @@ export class Game {
       ? { stage: 'opening', nestId: null, waveIds: [], reward: FIRST_SIEGE_REWARD, startedAt: null }
       : null;
     this.phase = 'found';
+    this.claims = [];            // live claims { p, site, t, r } — the one order that needs the hero on the ground
+    this.foundedAt = null;       // when the Keep rose — the daily clock counts from here
     this.finalStand = false;     // every hive razed — the counterattack is coming
     this.over = false;
     this.won = false;
@@ -292,6 +295,8 @@ export class Game {
       ...(this.mode === 'daily' && this.daily ? { daily: this._dailySnap() } : {}),
       time: snapNum(this.time), threat: snapNum(this.threat), threatLevel: this.threatLevel,
       phase: this.phase, finalStand: this.finalStand ? 1 : 0,
+      claims: this.claims.map((c) => ({ p: c.p, site: c.site, t: snapNum(c.t), r: c.r })),
+      foundedAt: this.foundedAt == null ? null : snapNum(this.foundedAt),
       gold: snapNum(this.gold),
       site: this.site,
       stance: this.stance,
@@ -453,6 +458,8 @@ export class Game {
     this.finalStand = this.mode !== 'survival' && !!snap.finalStand; // legacy Survival saves could set a campaign finale
     this.ironRain = snap.ironRain ? { ...snap.ironRain } : null;
     this.gold = snap.gold;
+    this.claims = Array.isArray(snap.claims) ? snap.claims.map((c) => ({ p: c.p | 0, site: c.site | 0, t: +c.t || 0, r: +c.r || CLAIM_RADIUS })) : [];
+    this.foundedAt = snap.foundedAt == null ? null : +snap.foundedAt;
     this.site = snap.site ?? -1;
     this.stance = snap.stance || 'defend';
     this.worldArmy = [...(snap.worldArmy || [])]; this.expeditionLosses=[...(snap.expeditionLosses||[])];this.worldArmyDeployed=!!snap.worldArmyDeployed;
@@ -789,6 +796,8 @@ export class Game {
   // city sites, lane nodes and hive nests. Claim a site to raise the city.
   _setupStart() {
     this.phase = 'found';
+    this.claims = [];
+    this.foundedAt = null;
     const spawns = this._frontierSpawnPoints(this.heroSetups.length);
     this.heroSetups.forEach((e, i) => this._spawnHero(e.k, spawns[i][0], spawns[i][1], e.camp));
     this._scatterCreeps();
@@ -953,11 +962,56 @@ export class Game {
     throw new Error('Map has no connected walkable frontier spawn');
   }
 
+  // Claim a town: the player's `found` order. The hero must be standing on the
+  // town's ground and the Keep's price must be in the purse; the claim then
+  // settles over CLAIM_SECONDS (see _updateClaims), during which leaving the
+  // ground breaks it. `foundCity` itself stays immediate — it is what a
+  // settled claim (and a restore) runs.
+  claimTown(siteIdx, p = 0) {
+    if (this.phase !== 'found' || this.over) return;
+    const site = this.map.sites[siteIdx];
+    if (!site) return;
+    const hero = this.heroes[p];
+    const r = claimRadius(this.map, site, { levelId: this.levelId, siteIdx });
+    if (!heroOnSite(hero, site, r)) { this.emit({ type: 'claimDenied', p, site: siteIdx, reason: 'far' }); return; }
+    if (this.gold + 1e-6 < KEEP_PRICE) { this.emit({ type: 'claimDenied', p, site: siteIdx, reason: 'gold' }); return; }
+    if (this.claims.some((c) => c.p === p && c.site === siteIdx)) return; // pressing B again does not restart the count
+    this.claims = this.claims.filter((c) => c.p !== p); // a claim on another town replaces this hero's old one
+    this.claims.push({ p, site: siteIdx, t: 0, r });
+    this.emit({ type: 'claimStarted', p, site: siteIdx });
+  }
+
+  _updateClaims(dt) {
+    if (!this.claims.length || this.phase !== 'found' || this.over) return;
+    const done = [];
+    for (const c of this.claims) {
+      const hero = this.heroes[c.p], site = this.map.sites[c.site];
+      if (!heroOnSite(hero, site, c.r)) { done.push([c, 'left']); continue; }
+      c.t += dt;
+      if (c.t + 1e-9 < CLAIM_SECONDS) continue;
+      if (this.gold + 1e-6 < KEEP_PRICE) { done.push([c, 'gold']); continue; }
+      // First claim to settle owns the town; everyone else's claim falls away.
+      this.gold -= KEEP_PRICE;
+      done.push([c, 'founded']);
+      this.claims = this.claims.filter((o) => o !== c);
+      this.claims.forEach((o) => done.push([o, 'beaten']));
+      this.claims = [];
+      this.foundCity(c.site, c.p);
+      break;
+    }
+    if (!done.length) return;
+    for (const [c, reason] of done) {
+      this.claims = this.claims.filter((o) => o !== c);
+      this.emit({ type: 'claimEnded', p: c.p, site: c.site, reason });
+    }
+  }
+
   foundCity(siteIdx, p = 0) {
     if (this.phase !== 'found' || this.over) return;
     const site = this.map.sites[siteIdx];
     if (!site) return;
     this.site = siteIdx;
+    this.foundedAt = this.time;
     this.plots = generatePlots(this.map, site, { levelId: this.levelId, siteIdx: siteIdx });
     const hqPlot = this.plots.find((pl) => pl.kind === 'hq');
     this._construct(hqPlot, true); // the Keep rises with the founding
@@ -1011,7 +1065,7 @@ export class Game {
     const plan = hqPlot && hqPlot.plan;
     const where = site.name ? ` at ${site.name}` : '';
     const shape = plan ? ` The plan is a ${plan.label}: ${plan.blurb}` : '';
-    this.msg(`🏰 ${founder ? founder.def.name : 'The company'} founds the city${where}!${shape} Choose your opening: Economy, Defense, or Army.`, 'info');
+    this.msg(`🏰 ${founder ? founder.def.name : 'The company'} claims the town${where} for ${KEEP_PRICE} gold!${shape} Choose your opening: Economy, Defense, or Army.`, 'info');
   }
 
   firstSiegeRelief() {
@@ -3446,7 +3500,7 @@ export class Game {
       case 'rally': this.setRally(c.x,c.z,c.p || 0); break;
       case 'stance': this.setStance(c.s, c.p || 0); break;
       case 'towerpri': this.cycleTowerPriority(c.p || 0, c.id ?? null); break;
-      case 'found': this.foundCity(c.s, c.p || 0); break;
+      case 'found': this.claimTown(c.s, c.p || 0); break;
       case 'drop': this.dropItem(c.p || 0, c.i ?? -1); break;
       case 'swapset': this.swapWeaponSet(c.p || 0); break;
       case 'dodge': this.dodgeRoll(c.p || 0, c.x, c.z); break;
@@ -4581,6 +4635,10 @@ export class Game {
     this._updateUnits(dt);
     this._updateTowers(dt);
     this._updateHero(dt);
+    // Claims settle after the hero has moved this tick, and a settled claim
+    // does not also tick the siege clock — the first siege counts from the
+    // next tick, as if the Keep rose on the boundary.
+    this._updateClaims(dt);
     this._cleanup();
     if (this.mode === 'daily') this._tickDaily();
   }
@@ -4628,9 +4686,12 @@ export class Game {
   // Scripted waves are the daily clock. Razing every hive does not end the day.
   _tickDaily() {
     if (!this.daily || this.over) return;
+    // The day's clock starts when the Keep rises, so the walk to the flag is
+    // not charged against the player; a day nobody claims still ends.
+    const clock = this.phase === 'live' && this.foundedAt != null ? this.time - this.foundedAt : null;
     if (this.phase === 'live') {
       const waves = this.daily.waves;
-      while (this.dailyWave < waves.length && this.time >= waves[this.dailyWave].at) {
+      while (this.dailyWave < waves.length && clock >= waves[this.dailyWave].at) {
         this._spawnDailyWave(waves[this.dailyWave], this.dailyWave);
         this.dailyWave++;
       }
@@ -4641,7 +4702,7 @@ export class Game {
         return;
       }
     }
-    if (this.time >= this.daily.timeCap) {
+    if ((clock != null && clock >= this.daily.timeCap) || (clock == null && this.time >= DAILY_UNCLAIMED_SECONDS)) {
       this.msg('The day is spent. The siege is scored where it stands.', 'bad');
       this._gameOver(false);
     }

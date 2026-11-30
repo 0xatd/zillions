@@ -290,6 +290,16 @@ maps are built and shipped. A persistent shared world is out of scope.
   or building from anywhere to open its panel and order construction (B opens
   the nearest one): the price is paid up front and the
   building finishes after a few seconds. N refunds it. Auto-attacks still run.
+- Founding is the one order that needs the hero on the ground (decided by Alex,
+  2026-11-30): the `found` command claims a town only while the hero stands
+  on the town's ground — within `claimRadius(site)`, the site's rampart reach
+  (src/plots.js `rampartReach`) — and the purse holds KEEP_PRICE; the claim
+  settles over CLAIM_SECONDS and breaks if the hero leaves, dies, or loses the
+  gold (src/claim.js, game.js `claimTown`/`_updateClaims`). The first claim to
+  settle owns the town. Claims are part of the lockstep hash. The client may
+  ride the hero to the flag and press the claim on arrival (main.js
+  `_rideAndClaim`), but the sim never claims from afar. Everything else on the
+  base stays proximity-free.
 - Army stances are F1, F2, and F3. They stay off the number row.
 - Upgrades must work from all sides of a building footprint.
 - City camps/barracks must stay visually road-connected. The balance check

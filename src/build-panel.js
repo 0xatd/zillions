@@ -6,6 +6,7 @@
 // purse (and the plot's own state, which the caller has already resolved into
 // `offers`). Nothing here touches the simulation; the panel describes it.
 import { PLOT_KINDS } from './config.js';
+import { CLAIM_SECONDS, KEEP_PRICE } from './claim.js';
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
@@ -48,13 +49,27 @@ function workHtml(card, keys) {
         ${card.canCancel ? `<button type="button" data-build-cancel data-plot="${card.plotId}">Cancel · ${esc(keys.cancel || 'N')} · refund</button>` : ''}`;
 }
 
+// The claim button. Founding is the one order that needs the hero on the
+// ground, so `card.claim` (claimState) says whether this hero is near the flag
+// and can pay. Far away, the button sends the hero riding and presses the
+// claim on arrival; on the ground without the gold, it is disabled and says so.
 function siteHtml(card) {
+  const c = card.claim || { near: true, afford: true, price: KEEP_PRICE, seconds: CLAIM_SECONDS, progress: 0, rival: false };
+  const price = Math.ceil(c.price);
+  const disabled = c.near && !c.afford ? ' disabled' : '';
+  const title = c.near && !c.afford ? `Need ${price} gold` : '';
+  const claiming = c.progress > 0;
+  const note = claiming
+    ? `Claiming · ${Math.max(0, c.seconds * (1 - c.progress)).toFixed(1)}s · hold your ground`
+    : !c.near ? `Ride to the flag and claim it · ${price} gold`
+      : !c.afford ? `Need ${price} gold`
+        : `Stand here ${c.seconds}s · ${price} gold${c.rival ? ' · a rival is claiming too!' : ''}`;
   return `<p>${esc(card.blurb || '')}</p>
-        <button type="button" data-build-found data-site="${card.siteIndex}">
+        <button type="button" data-build-found data-site="${card.siteIndex}"${disabled}${title ? ` title="${esc(title)}"` : ''}>
           <span>🏳️</span>
-          <b>Found the city here</b>
-          <small>The Keep rises at once · ${esc(card.keys?.found || 'B')}</small>
-          <em>Works from anywhere — no need to ride there first.</em>
+          <b>${claiming ? 'Claiming…' : c.near ? 'Claim the town' : 'Ride there and claim'}</b>
+          <small>${note} · ${esc(card.keys?.found || 'B')}</small>
+          <em>${c.near ? 'First hero on the ground owns it' : 'The claim starts when your hero arrives'} — the Keep rises when the claim settles.</em>
         </button>`;
 }
 

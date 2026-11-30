@@ -66,7 +66,8 @@ const stance=s=>{if(lastStance!==s){command({t:'stance',s,p:0});lastStance=s;}};
 while(!game.over&&game.time<cap){
  if(game.time>=nextThink){nextThink=game.time+SIM_DT*.5;const h=game.hero;
   if(game.phase==='found'){
-   const site=map.sites[0];if(moveHeroToward(h,site.x,site.z,true,1.8)<2.2){command({t:'hdir',x:0,z:0,p:0});command({t:'found',s:0,p:0});command({t:'builderOrder',s:opening,p:0});command({t:'builderDoctrine',kind:'tower',branch:'flame',p:0});command({t:'builderDoctrine',kind:'wall',branch:'bastion',p:0});}
+   const site=map.sites[0];if(moveHeroToward(h,site.x,site.z,true,1.8)<2.2){command({t:'hdir',x:0,z:0,p:0});command({t:'found',s:0,p:0});}
+  }else if(game.builders&&!game.builders.ordered){game.builders.ordered=true;command({t:'builderOrder',s:opening,p:0});command({t:'builderDoctrine',kind:'tower',branch:'flame',p:0});command({t:'builderDoctrine',kind:'wall',branch:'bastion',p:0});
   }else if(!h.dead){
    if(game.time>60&&!switched){command({t:'builderOrder',s:'develop',p:0});switched=true;}
    const choice=game.heroUpgradeChoices(h).filter(c=>c.rank<c.max).sort((a,b)=>a.rank-b.rank)[0];if(h.skillPoints&&choice)command({t:'heroUpgrade',key:choice.key,p:0});

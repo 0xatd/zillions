@@ -12,6 +12,7 @@ import { buildMatchReport } from '../src/match-report.js';
 import { MATCH_LIMITS } from '../src/match-rewards.js';
 import { REPLAY_VERSION, verifyReplay } from '../src/match-replay.js';
 import { makeRNG } from '../src/utils.js';
+import { claimTown } from './helpers/claim.mjs';
 
 const SECRET = 'unit-test-secret-unit-test-secret-0123';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -92,7 +93,7 @@ function recorded(seed = 4242, steps = 3600) {
   const game = new Game(map, 'normal', 'alexander', null, 1, 'campaign', { rngSeed: seed });
   game.inputLog = [];
   const rng = makeRNG(3);
-  game.exec({ t: 'found', s: 0, p: 0 });
+  claimTown(game);
   while (game.steps < steps && !game.over) {
     if (rng() < 0.3) game.exec({ t: 'hdir', p: 0, x: Math.floor(rng() * 3) - 1, z: Math.floor(rng() * 3) - 1 });
     game.update(SIM_DT);

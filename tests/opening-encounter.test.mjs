@@ -4,6 +4,7 @@ import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { levelById, SIM_DT } from '../src/config.js';
 import { stateHash } from '../src/lockstep-hash.js';
+import { claimTown } from './helpers/claim.mjs';
 
 const make = (snapshot = null, heroes = 'scott', difficulty = 'normal', levelId = 1) => {
   const l = levelById(levelId);
@@ -12,7 +13,7 @@ const make = (snapshot = null, heroes = 'scott', difficulty = 'normal', levelId 
 const ticks = (g, count) => { for (let i = 0; i < count; i++) { g.update(SIM_DT); g.events.length = 0; } };
 
 test('first paid build launches a bounded mixed encounter after ten seconds on real terrain', () => {
-  const g = make(); g.exec({ t: 'found', s: 0, p: 0 });
+  const g = claimTown(make());
   ticks(g, 600);
   assert.equal(g.firstSiege.stage, 'opening', 'the choice remains untimed');
   g._construct(g.plots.find(p => p.kind === 'tower'));
@@ -31,7 +32,7 @@ test('first paid build launches a bounded mixed encounter after ten seconds on r
 });
 
 test('co-op adds pressure without dropping the readable heavy and ranged roles', () => {
-  const g = make(null, ['scott', 'alexander']);g.exec({t:'found',s:0,p:0});
+  const g = claimTown(make(null, ['scott', 'alexander']));
   g._construct(g.plots.find(p => p.kind === 'camp_militia'));ticks(g,330);
   const ids = new Set(g.firstSiege.waveIds), wave=g.zombies.filter(z=>ids.has(z.id));
   assert.ok(wave.length > 15);assert.ok(wave.some(z=>z.type==='brute'));assert.ok(wave.some(z=>z.type==='spitter'));
@@ -42,7 +43,7 @@ test('later campaign missions do not gain the opening encounter', () => {
 });
 
 test('Sniper co-op opening restores after a shelled structure falls without enemy drift',()=>{
- const g=make(null,['sniper','alexander']);g.exec({t:'found',s:0,p:0});g._construct(g.plots.find(p=>p.kind==='camp_militia'));
+ const g=claimTown(make(null,['sniper','alexander']));g._construct(g.plots.find(p=>p.kind==='camp_militia'));
  for(let batch=0;batch<5;batch++){
   const c=batch%3===0?{t:'hhalt',k:batch%2?'stop':'hold',p:1}:{t:'horder',k:batch%2?'attack':'move',x:95+batch,z:95,p:1};
   g.exec(c);ticks(g,300);

@@ -4,11 +4,12 @@ import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { levelById, SIM_DT } from '../src/config.js';
 import { stateHash } from '../src/lockstep-hash.js';
+import { claimTown } from './helpers/claim.mjs';
 const make = ({level=2,difficulty='normal',mode='campaign',snap=null,opts={}}={}) => {
  const l=levelById(level);
  const map=new TerrainField(l.seed,l.theme,{size:l.size,nests:l.nests});
  const g=new Game(map,difficulty,'scott',snap,level,mode,opts);
- if(!snap) g.exec({t:'found',s:0,p:0});
+ if(!snap) claimTown(g);
  return g;
 };
 

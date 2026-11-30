@@ -61,7 +61,7 @@ try{
  await g.evaluate(()=>__app.net.destroy());await g.waitForFunction(()=>__app.net?.open&&__app.simFrame>200&&!__app.desynced,null,{timeout:60000});
  await log('party-match-start-reconnect');
  // Play the siege to a real defeat; do not manufacture a room/result row.
- await h.evaluate(()=>__app.issue({t:'found',s:0,p:0}));
+ await h.evaluate(()=>{const a=__app,s=a.game.map.sites[0],hero=a.game.heroes[0];hero.x=s.x;hero.z=s.z;hero.route=null;a.issue({t:'found',s:0,p:0});});
  await h.waitForFunction(()=>__app.game.phase==='live');
  await h.evaluate(()=>{const a=__app,p=a.game.plots.find(p=>p.kind==='house'&&p.tier===0);if(!p)throw Error('No opening house');window.__qaOpening=p.id;a.issue({t:'horder',k:'move',x:p.cx,z:p.cz,p:0});});
  await h.waitForFunction(()=>__app.game.buildTargetFor(__app.myHero())?.plot?.id===window.__qaOpening,null,{timeout:60000});

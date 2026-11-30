@@ -13,6 +13,7 @@ import {
 } from '../src/share-replay.js';
 import { processReplayPublish, processReplayRead } from '../api/replay.js';
 import { replayPageHtml, replayPageModel } from '../api/replay-page.js';
+import { walkAndClaim } from './helpers/claim.mjs';
 
 function play({ heroes = [{ k: 'scott', camp: { level: 2, xp: 0, items: [], upgrades: { aura: 1 }, relics: [] } }], mode = 'campaign', levelId = 1, difficulty = 'normal', culture = 'european', seed = 123456, frames = 36, daily = null } = {}) {
   const level = levelById(levelId);
@@ -22,7 +23,7 @@ function play({ heroes = [{ k: 'scott', camp: { level: 2, xp: 0, items: [], upgr
     rngSeed: seed, culture, ...(daily ? { daily } : {}),
   });
   game.inputLog = [];
-  game.exec({ t: 'found', s: 0, p: 0 });
+  walkAndClaim(game);
   while (game.steps < frames && !game.over) {
     if (game.steps === 4) game.exec({ t: 'hdir', p: 0, x: 1, z: 0, s: false });
     if (game.steps === 8) game.exec({ t: 'hdir', p: 1, x: 0, z: -1, s: true });

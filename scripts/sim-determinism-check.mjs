@@ -83,25 +83,34 @@ function startFunding(game, kind) {
 
 function applyScriptedCommand(game, tick, activeFunding) {
   switch (tick) {
-    case 0:
+    case 0: {
+      // Claiming a town needs the hero on its ground and settles over three
+      // seconds (90 ticks), so the funding chain below starts at tick 98.
+      const site = game.map.sites[0], hero = game.heroes[0];
+      hero.x = site.x; hero.z = site.z; hero.route = null;
       game.exec({ t: 'found', s: 0, p: 0 });
+      assert.equal(game.claims.length, 1, 'the claim should be live');
       break;
-    case 8:
+    }
+    case 91:
+      assert.equal(game.phase, 'live', 'the claim should have settled');
+      break;
+    case 98:
       activeFunding.id = startFunding(game, 'farm');
       break;
-    case 120:
+    case 210:
       assert.ok(game.plots.find((p) => p.id === activeFunding.id)?.tier >= 1, 'farm should finish building');
       break;
-    case 130:
+    case 220:
       activeFunding.id = startFunding(game, 'camp_ranger');
       break;
-    case 250:
+    case 340:
       assert.ok(game.units.some((u) => !u.hero && u.camp === activeFunding.id), 'camp should spawn troops');
       break;
-    case 270:
+    case 362:
       activeFunding.id = startFunding(game, 'tower');
       break;
-    case 400:
+    case 492:
       assert.ok(game.buildings.some((b) => b.kind === 'tower'), 'tower should finish building');
       break;
     case 218: {
@@ -128,11 +137,11 @@ function applyScriptedCommand(game, tick, activeFunding) {
     case 365:
       game.exec({ t: 'cast', p: 0 });
       break;
-    case 300:
+    case 390:
       activeFunding.id = startFunding(game, 'house');
       assert.equal(game.phase, 'live', 'building should happen while the siege keeps running');
       break;
-    case 420:
+    case 510:
       assert.ok(game.plots.find((p) => p.id === activeFunding.id)?.tier >= 1, 'house should finish building during the wave');
       break;
     case 430:

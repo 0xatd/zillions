@@ -9,6 +9,7 @@ import {
   DAILY_HEROES, DAILY_MODIFIERS, DAILY_WAVE_COUNT, acceptDailyBoardPaint, acceptableDay, buildDailyReplay,
   dailyChallenge, dailyKey, dailyScore, dailySeed, replayDaily, validateDailyReplay, verifyDailySubmission,
 } from '../src/daily.js';
+import { claimTown, walkAndClaim } from './helpers/claim.mjs';
 
 const DAY = '2026-11-25';
 const NOW = new Date('2026-11-25T15:00:00Z');
@@ -30,12 +31,13 @@ function play(challenge) {
     rngSeed: challenge.seed, culture: challenge.culture, daily: challenge,
   });
   game.inputLog = [];
-  game.exec({ t: 'found', s: 0, p: 0 });
+  walkAndClaim(game); // the walk is recorded too — a replay must reproduce the claim
+  const base = game.steps; // the day's clock (and this script) counts from the claim
   let moves = 0;
-  while (!game.over && game.steps < 200) {
-    if (game.steps === 6) game.exec({ t: 'hdir', p: 0, x: 1, z: 0, s: false });
-    if (game.steps === 12) game.exec({ t: 'stance', s: 'defend', p: 0 });
-    if (moves < 2 && game.steps === 18) {
+  while (!game.over && game.steps < base + 200) {
+    if (game.steps === base + 6) game.exec({ t: 'hdir', p: 0, x: 1, z: 0, s: false });
+    if (game.steps === base + 12) game.exec({ t: 'stance', s: 'defend', p: 0 });
+    if (moves < 2 && game.steps === base + 18) {
       game.exec({ t: 'hdir', p: 0, x: 0, z: 1, s: false });
       moves++;
     }
@@ -124,8 +126,8 @@ test('daily modifiers change only a daily run', () => {
     rngSeed: 1, daily: { ...spec, modifiers: [] },
   });
   assert.ok(modified.gold > plain.gold, 'fat purse adds starting gold');
-  modified.exec({ t: 'found', s: 0, p: 0 });
-  plain.exec({ t: 'found', s: 0, p: 0 });
+  claimTown(modified); // a fake map the hero cannot walk — no replay involved
+  claimTown(plain);
   assert.ok(modified.hq.maxHp < plain.hq.maxHp, 'brittle keep lowers Keep health');
   modified._spawnZombie('walker', 12, 12, true, true);
   plain._spawnZombie('walker', 12, 12, true, true);
@@ -160,7 +162,7 @@ test('replaying a daily log is deterministic and a forged hash is refused', () =
     'normal', challenge.hero, null, challenge.levelId, 'daily',
     { rngSeed: challenge.seed, culture: challenge.culture, daily: challenge },
   );
-  mid.exec({ t: 'found', s: 0, p: 0 });
+  walkAndClaim(mid);
   while (!mid.over && mid.steps < 20) mid.update(SIM_DT);
   const snap = mid.snapshot();
   while (!mid.over && mid.steps < 200) mid.update(SIM_DT);

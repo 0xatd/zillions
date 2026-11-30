@@ -71,7 +71,7 @@ for (let tick = 0; tick < maxTicks && !game.over; tick++) {
     const site = game.map.sites[targetSite];
     if (moveHeroToward(hero, site.x, site.z, true, 1.8) < 2.2) {
       command({ t: 'hdir', x: 0, z: 0, p: 0 });
-      command({ t: 'found', s: targetSite, p: 0 });
+      command({ t: 'found', s: targetSite, p: 0 }); // settles three seconds later; re-pressing does not restart it
     }
   } else if (!hero.dead) {
     if (hero.skillPoints > 0) command({ t: 'heroUpgrade', key: 'damage', p: 0 });
@@ -123,8 +123,11 @@ for (let tick = 0; tick < maxTicks && !game.over; tick++) {
         }
       }
     } else {
+      // A militia camp that already fell to ruin must not pin the army at home
+      // forever: a standing army is reason enough to march.
+      const armySize = game.units.filter((u) => !u.dead && !u.hero).length;
       const readyToAttack = game.firstSiege?.stage === 'complete'
-        || (!game.firstSiege && game.time > 180 && builtCount('camp_militia') > 0);
+        || (!game.firstSiege && game.time > 180 && (builtCount('camp_militia') > 0 || armySize >= 8));
       if (readyToAttack) setStance('attack');
       const target = readyToAttack
         ? (game.nests.find((nest) => nest.alive) || game.zombies.find((zombie) => !zombie.dead))
