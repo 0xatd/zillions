@@ -10,7 +10,7 @@ const log=(data)=>appendFileSync(file(who+'-events.jsonl'),JSON.stringify({at:Da
 const net=JSON.parse(readFileSync(file('network.json'),'utf8'));if(new URL(net.origin).hostname!=='127.0.0.1'||new URL(net.relay).hostname!=='127.0.0.1')throw Error('local-only');
 const browser=await chromium.launch({args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
 if(host)mkdirSync(file('capture'),{recursive:true});
-const context=await browser.newContext({viewport:host?{width:960,height:540}:{width:640,height:360},...(host?{recordVideo:{dir:file('capture'),size:{width:960,height:540}}}:{})});
+const context=await browser.newContext({viewport:host?{width:1152,height:648}:{width:640,height:360},...(host?{recordVideo:{dir:file('capture'),size:{width:1152,height:648}}}:{})});
 await context.addInitScript(({endpoint})=>{window.__zillionsProbeEnabled=true;window.__zillionsShareRelay=endpoint;window.__castleThreeSeatPreview=true;window.RTCPeerConnection=function(){throw Error('local mailbox transport');};},{endpoint:net.relay});
 const start=Date.now(),page=await context.newPage(),video=page.video();json(who+'-clock.json',{recordStart:start});page.on('pageerror',err=>log({pageerror:err.message}));page.setDefaultTimeout(120000);
 try{
@@ -22,11 +22,13 @@ try{
  if(!host){await page.evaluate(()=>{const r=__app.renderer;if(r)r.render=()=>{};});}
  if(host){
   await page.locator('#a-play').click();await page.locator('#cu-search').fill('Castle Defense — Last Stand');
-  await page.locator('.custom-map-row').first().click();await page.locator('#cu-join').click();await page.locator('#s-invite').click();
+  await page.locator('.custom-map-row').first().click();await page.locator('#cu-join').click();if(process.env.CCD_DIFFICULTY){const d=page.locator('#diffseg .diffbtn').filter({hasText:/^Normal/});if(await d.isVisible())await d.click();}await page.locator('#s-invite').click();
   const field=page.locator('#share-url');await field.waitFor({state:'visible'});const invite=await field.inputValue();if(!new URL(invite).searchParams.get('coop'))throw Error('invite missing');
   json('invite.json',{invite,at:Date.now()});log({stage:'lobby'});
  }else{
-  await page.getByText(/You're in as /).waitFor({timeout:170000});await page.locator('#share-ready').click();json(who+'-joined.json',{at:Date.now(),self:(await page.evaluate(()=>__zillionsProbe())).self});log({stage:'guest-ready'});
+  await page.getByText(/You're in as /).waitFor({timeout:170000});const hero=process.env.CCD_HERO;if(hero&&/^[a-z]+$/.test(hero)){const card=page.locator('#herorow .herocard[data-key="'+hero+'"]');
+   if(await card.isVisible()&&await card.isEnabled()){await card.click();log({heroPicked:hero});}else log({heroUnavailable:hero});}
+  await page.locator('#share-ready').click();json(who+'-joined.json',{at:Date.now(),self:(await page.evaluate(()=>__zillionsProbe())).self});log({stage:'guest-ready'});
  }
  if(host){
   await page.waitForFunction(()=>{const b=document.querySelector('#s-start'),r=__zillionsProbe()?.roster||[];return r.length===3&&r.every(x=>x.ready&&x.state==='connected')&&b&&!b.disabled&&/START/i.test(b.textContent)&&! /WAITING/i.test(b.textContent);},null,{timeout:300000});
@@ -36,7 +38,10 @@ try{
  }
  await page.waitForFunction(()=>__app.game?.levelId===1000002&&!__app._loadingZoom,null,{timeout:220000});
  if(await page.locator('#mission-intro-skip').isVisible())await page.locator('#mission-intro-skip').click();
- const identity=await page.evaluate(()=>({level:__app.game.level.name,roster:__app.game.heroKeys,slot:__app.myPlayer,net:__app.netMode,role:__app.mpRole}));
+ // Start and intro buttons disappear under the gameplay HUD. Move the real
+ // pointer off the HUD and explicitly clear the menu tooltip before recording.
+ await page.mouse.move(576,170);await page.evaluate(()=>{__app.ui._hideTip();});
+ const identity=await page.evaluate(()=>({level:__app.game.level.name,difficulty:__app.game.diffKey,roster:__app.game.heroKeys,slot:__app.myPlayer,net:__app.netMode,role:__app.mpRole}));
  if(identity.slot!==seatNo||identity.roster.length!==3||!identity.net)throw Error('invalid seat '+JSON.stringify(identity));json(who+'-start.json',{...identity,at:Date.now(),recordStart:start});log({stage:'founding',...identity});
  let n=0,last='';const orders=file(who+'-orders.jsonl');
  for(;;){const state=await page.evaluate(()=>{const a=__app,g=a.game,h=g?.heroes?.[a.myPlayer];if(!g||!h)return null;
