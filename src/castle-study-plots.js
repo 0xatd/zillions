@@ -1,7 +1,8 @@
-import {assignCastleRoles} from './castle-site-strategy.js';
+import {PLOT_KINDS} from './config.js';
+import {assignCastleRoles,castleSiteStrategy} from './castle-site-strategy.js';
 // Study-only colony fitting: NEVER flatten/clear the registered reference.
 // These are Zillions playtest plots, not claims about WC3 building placement.
-export function castleStudyPlots(map,site,version=1) {
+export function castleStudyPlots(map,site,version=2) {
   const N=map.size,cx=site.x,cz=site.z,taken=new Set(),streets=[];
   const key=(x,z)=>z*N+x;
   const reserve=(x,z,size,pad=1)=>{
@@ -57,7 +58,9 @@ export function castleStudyPlots(map,site,version=1) {
     return null;
   }
   const kinds=['camp_militia','camp_ranger','camp_sniper','house','farm','mill','house','farm','tower','tower','mine','house','farm','mill','tower','tower','house','farm'];
-  const shoreline=version===1&&site.referenceId==='P01';
+  const shoreline=version>=1&&site.referenceId==='P01';
+  const ford=shoreline&&version>=2?castleSiteStrategy(map,site).primary:null;
+  const gunReach=PLOT_KINDS.tower.tiers[0].range;
   if(shoreline){kinds.splice(kinds.indexOf('tower'),2);kinds.unshift('tower','tower');}
   for(const kind of kinds) {
     const size=kind.startsWith('camp_')?3:2,candidates=[];
@@ -65,7 +68,14 @@ export function castleStudyPlots(map,site,version=1) {
       const d=Math.hypot(x+size/2-cx,z+size/2-cz);if(d>22||d<6||!canFit(x,z,size))continue;
       const ideal=kind==='tower'?17:kind.startsWith('camp_')?10:13;
       const shorePost=shoreline&&plots.length<=2;
-      const score=shorePost?Math.hypot(x+size/2-(cx+(plots.length===1?-5:5)),z+size/2-(cz+10)):Math.abs(d-ideal);
+      let score=shorePost?Math.hypot(x+size/2-(cx+(plots.length===1?-5:5)),z+size/2-(cz+10)):Math.abs(d-ideal);
+      if(shorePost&&ford){
+        // Both legal, dry shoulders must cover the actual traversable ford
+        // sample. Never adjust terrain, weapon range or route reservations.
+        const X=x+size/2,Z=z+size/2,dx=X-ford.x-.5,dz=Z-ford.z-.5;
+        if(Math.hypot(dx,dz)>=gunReach)score+=100;
+        if((plots.length===1?dx:-dx)>=0)score+=30;
+      }
       candidates.push({x,z,score});
     }
     candidates.sort((a,b)=>a.score-b.score||a.z-b.z||a.x-b.x);
@@ -80,5 +90,5 @@ export function castleStudyPlots(map,site,version=1) {
     plots.push({id:plots.length+1,kind,x:p.x,z:p.z,size,cx:p.x+size/2,cz:p.z+size/2,tier:0,paid:0,branch:null});reserve(p.x,p.z,size);
   }
   plots[0].plan={key:'terrain-study',label:'Terrain-fitted study',blurb:'Existing ground is preserved.',facing:0,reach:22,gates:[],streets,entrances:null,perimeters:[],natural:0,naturalShare:0,inner:false,outerWorks:0};
-  return version===1?assignCastleRoles(map,site,plots):plots;
+  return version>=1?assignCastleRoles(map,site,plots):plots;
 }

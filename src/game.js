@@ -101,7 +101,7 @@ export class Game {
     if (snap && !isCompatibleSnapshot(snap)) throw new Error('This saved siege uses an older colony layout. Start a new siege; account progression is unchanged.');
     this.map = map;
     // Old study saves replay the exact original plot-id/kind assignment.
-    if(map.referenceStudy)this.castlePlanVersion=snap?(snap.castlePlanVersion??0):1;
+    if(map.referenceStudy)this.castlePlanVersion=snap?(snap.castlePlanVersion??0):2;
     // Entity ids are part of the simulated state. A fresh match always starts
     // from the same id, so a second match in one tab (or a server replay in a
     // warm function) runs exactly like the first. Restores set it below.

@@ -9,7 +9,7 @@ Run `node scripts/castle-strategy-audit.mjs`. For each site, found the keep and 
 |--|--|--:|--:|--|--|
 |played-SE|fan|554|19|8, 10|east: 27 / 1; northwest: 41 / 0|
 |played-south|expansion|891|19|24, 25|northeast: 36 / 0; northwest: 41 / 0|
-|P01|ford|679|19|19, 19|south: 15 / 2 / 2.7s|
+|P01|ford|614|19|19, 15|south: 15 / 2 / 2.7s|
 |P02|split|339|19|10, 4|northeast: 40 / 0; southeast: 31 / 2|
 |P03|fan|661|19|12, 13|northwest: 35 / 0; south: 20 / 0|
 |P04|expansion|841|19|24, 25|northwest: 35 / 0; east: 31 / 0|
@@ -20,7 +20,7 @@ Run `node scripts/castle-strategy-audit.mjs`. For each site, found the keep and 
 |P09|split|541|19|11, 15|west: 30 / 2 / 4.4s; south: 21 / 2 / 3.4s|
 |P10|fan|707|19|14, 12|southeast: 29 / 0; northwest: 100 / 0|
 |P11|split|693|19|18, 14|east: 31 / 2; south: 65 / 0|
-|P12|split|789|19|13, 13|northwest: 32 / 2; northeast: 36 / 1|
+|P12|expansion|791|19|24, 25|northwest: 32 / 3; northeast: 36 / 0|
 |P13|switchback|696|19|12, 9|east: 88 / 2; northwest: 36 / 1|
 |P14|fan|608|19|13, 14|north: 31 / 0; south: 25 / 0|
 |P15|split|928|19|19, 18|south: 17 / 2; northeast: 39 / 0|
@@ -32,11 +32,13 @@ Run `node scripts/castle-strategy-audit.mjs`. For each site, found the keep and 
 |P22|split|752|19|11, 8|east: 26 / 1; north: 26 / 2|
 |P23|screen|600|19|12, 9|northwest: 33 / 1|
 |played-SW|fan|661|19|9, 8|northwest: 39 / 1; south: 19 / 0|
-|played-south-central|screen|328|17|3, 1|north: 28 / 4 / 4.7s|
-|defended-river-fortress|fan|621|19|13, 13|west: 45 / 2; northeast: 35 / 0|
+|played-south-central|screen|375|19|6, 7|north: 31 / 4 / 5.1s|
+|defended-river-fortress|fan|644|19|13, 13|west: 45 / 1; northeast: 35 / 0|
 |defended-east-shelf|split|730|19|18, 14|south: 25 / 1; northeast: 35 / 1|
 |defended-west-cove|fan|713|19|11, 8|northwest: 36 / 0; east: 27 / 0|
 |P25|expansion|861|19|24, 25|southwest: 30 / 0; east: 24 / 0|
 |P26|expansion|836|19|25, 19|south: 25 / 0; northeast: 34 / 0|
 |P27|split|532|19|20, 9|southwest: 36 / 0; northwest: 50 / 0|
 |P18|fan|490|19|18, 14|south: 22 / 0; east: 104 / 0|
+
+These results use the *combined* shoreline and relief. The previous west island pad was 10.124 tiles from the ford probe, outside the standard watchtower’s ten-tile range. New island saves fit both pads on legal dry ground within range; old save versions retain their placements.
