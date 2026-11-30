@@ -12,6 +12,7 @@ import { TerrainField } from './terrain.js';
 import { paintMinimapBase } from './minimap.js';
 import { tileCorners, cliffSkirt, tileGroundY, tileTris } from './terrace-mesh.js';
 import { bridgeInstances, mergeStaticMeshes } from './static-batch.js';
+import { keepClear, propClear, seatY } from './prop-placement.js';
 
 // Toy-kit props (trees, rocks, cliffs) from the Blender kit, injected by the
 // renderer once assets load (setMapKit). Null in headless tooling, where the
@@ -511,7 +512,7 @@ export class GameMap extends TerrainField {
     const N = this.size;
     const g = new THREE.Group();
     const rng = makeRNG(888);
-    const teeth = [], boulders = [], scree = [];
+    const allTeeth = [], allBoulders = [], allScree = [];
     for (let z = 0; z < N; z++) {
       for (let x = 0; x < N; x++) {
         if (this.tiles[this.idx(x, z)] !== TILE.MOUNTAIN) {
@@ -522,7 +523,7 @@ export class GameMap extends TerrainField {
             && rng() < (this.ledgeW && this.ledgeW[this.idx(x, z)] >= 0.999 ? 0.12 : 0.5)) {
             const n = 1 + (rng() < 0.4 ? 1 : 0);
             for (let i = 0; i < n; i++) {
-              scree.push({ x: x + 0.15 + rng() * 0.7, z: z + 0.15 + rng() * 0.7, s: 0.6 + rng() * 0.9, r: rng() * Math.PI * 2 });
+              allScree.push({ x: x + 0.15 + rng() * 0.7, z: z + 0.15 + rng() * 0.7, s: 0.6 + rng() * 0.9, r: rng() * Math.PI * 2 });
             }
           }
           continue;
@@ -532,23 +533,31 @@ export class GameMap extends TerrainField {
         // Terrace steps inside the city are drawn by the strata face; only an
         // odd boulder sits on their lip so the streets stay readable.
         if (this.isLedgeRock(this.idx(x, z))) {
-          if (rim && rng() < 0.08) boulders.push({ x: x + 0.3 + rng() * 0.4, z: z + 0.3 + rng() * 0.4, s: 0.45 + rng() * 0.3, r: rng() * Math.PI * 2 });
+          if (rim && rng() < 0.08) allBoulders.push({ x: x + 0.3 + rng() * 0.4, z: z + 0.3 + rng() * 0.4, s: 0.45 + rng() * 0.3, r: rng() * Math.PI * 2 });
           continue;
         }
         if (rim) {
           const n = 1 + (rng() < 0.55 ? 1 : 0);
           for (let i = 0; i < n; i++) {
-            teeth.push({
+            allTeeth.push({
               x: x + 0.2 + rng() * 0.6, z: z + 0.2 + rng() * 0.6,
               s: 0.8 + rng() * 0.8, r: rng() * Math.PI * 2, tilt: (rng() - 0.5) * 0.3,
               shade: 0.72 + rng() * 0.34,
             });
           }
         } else if (rng() < 0.35) {
-          boulders.push({ x: x + 0.15 + rng() * 0.7, z: z + 0.15 + rng() * 0.7, s: 0.75 + rng() * 0.55, r: rng() * Math.PI * 2 });
+          allBoulders.push({ x: x + 0.15 + rng() * 0.7, z: z + 0.15 + rng() * 0.7, s: 0.75 + rng() * 0.55, r: rng() * Math.PI * 2 });
         }
       }
     }
+    // Placement rules, after every draw (the seed's layout never moves):
+    // nothing straddles a terrace step, stands on a chamfered corner, leans
+    // over the switchback kerb or sits inside a wall or gate footprint.
+    // Scree keeps clear of the road bed by a wider berth so the graded ramp
+    // and the gate shelf read as swept.
+    const teeth = keepClear(this, allTeeth, (s) => ({ radius: 0.3 * s.s, road: 0.5, wall: 0.6 }));
+    const boulders = keepClear(this, allBoulders, (s) => ({ radius: 0.4 * s.s, road: 0.7, wall: 0.9 }));
+    const scree = keepClear(this, allScree, (s) => ({ radius: 0.25 * s.s, road: 0.9, wall: 0.9 }));
     const cragCol = this.colorOf(TILE.MOUNTAIN);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
     const eul = new THREE.Euler();
@@ -590,7 +599,7 @@ export class GameMap extends TerrainField {
         eul.set(0, s.r, 0);
         q.setFromEuler(eul);
         sc.set(s.s, s.s * 0.65, s.s);
-        pos.set(s.x, this.groundY(s.x, s.z) + 0.05, s.z);
+        pos.set(s.x, seatY(this, mesh.geometry, s.x, s.z, s.s * 0.65, 0.03), s.z);
         m.compose(pos, q, sc);
         mesh.setMatrixAt(i, m);
       });
@@ -609,7 +618,7 @@ export class GameMap extends TerrainField {
         eul.set(0, s.r, 0);
         q.setFromEuler(eul);
         sc.set(s.s, s.s * 0.8, s.s);
-        pos.set(s.x, this.groundY(s.x, s.z) + (mesh.userData.kit ? -0.02 : 0.15), s.z);
+        pos.set(s.x, seatY(this, mesh.geometry, s.x, s.z, s.s * 0.8, 0.05), s.z);
         m.compose(pos, q, sc);
         mesh.setMatrixAt(i, m);
       });
@@ -621,7 +630,7 @@ export class GameMap extends TerrainField {
   _buildOre() {
     const g = new THREE.Group();
     for (const [tile, color] of [[TILE.GOLDORE, 0xf3c53d], [TILE.STONEORE, 0xb8ccd8]]) {
-      const spots = this._scatter(tile, (rng) => 1 + (rng() < 0.5 ? 1 : 0));
+      const spots = keepClear(this, this._scatter(tile, (rng) => 1 + (rng() < 0.5 ? 1 : 0)), { radius: 0.2, wall: 0 });
       if (!spots.length) continue;
       const geo = new THREE.OctahedronGeometry(0.16, 0);
       const mat = toyMat({ color, emissive: color, emissiveIntensity: 0.25 });
@@ -732,6 +741,7 @@ export class GameMap extends TerrainField {
           x: x + Math.cos(a) * radius, z: z + Math.sin(a) * radius,
           sx: 0.34, sy: 0.9 + rng() * 0.7, sz: 0.26,
           ry: a + rng() * 0.4, tilt: (rng() - 0.5) * 0.22, weather: 0.75 + rng() * 0.2,
+          g: 'ruin' + placed, gx: x, gz: z, gr: radius + 0.35,
         });
       }
       placed++;
@@ -744,19 +754,21 @@ export class GameMap extends TerrainField {
       for (const [tx, tz] of [t0, t1]) {
         const ry = c.axis === 'x' ? 0 : Math.PI / 2;
         const sy = 1.6 + rng() * 0.5;
+        const g = 'mono' + tx + ',' + tz;
         slabs.push({
           x: tx + 0.5, z: tz + 0.5,
           sx: 0.5, sy, sz: 0.4,
           ry, tilt: (rng() - 0.5) * 0.14, weather: 0.9,
+          g, gx: tx + 0.5, gz: tz + 0.5, gr: 0.4,
         });
         // Precursor glyph: a live seam of light on each monolith face — whoever
         // raised these markers wired them to something that still has power.
-        glyphs.push({ x: tx + 0.5, z: tz + 0.5, y: sy * 0.55, ry });
+        glyphs.push({ x: tx + 0.5, z: tz + 0.5, y: sy * 0.55, ry, g, gx: tx + 0.5, gz: tz + 0.5, gr: 0.4 });
       }
     }
 
     // --- node monuments: each kind of ground worth holding gets a silhouette ---
-    for (const n of this.nodeSpots || []) {
+    for (const [ni, n] of (this.nodeSpots || []).entries()) {
       if (n.kind === 'ford') {
         // Crossing markers: two pairs of leaning timber posts.
         for (const [ox, oz] of [[-1.4, -0.8], [1.3, -0.6], [-1.2, 1.0], [1.5, 0.9]]) {
@@ -769,6 +781,7 @@ export class GameMap extends TerrainField {
             x: n.x + (rng() - 0.5) * 0.3, z: n.z + (rng() - 0.5) * 0.3, lift: i * 0.34,
             sx: 0.9 - i * 0.24, sy: 0.4, sz: 0.8 - i * 0.22,
             ry: rng() * Math.PI, tilt: 0, weather: 0.8,
+            g: 'cairn' + ni, gx: n.x, gz: n.z, gr: 0.7,
           });
         }
       } else if (n.kind === 'clearing') {
@@ -778,16 +791,42 @@ export class GameMap extends TerrainField {
           slabs.push({
             x: n.x + Math.cos(a) * 1.5, z: n.z + Math.sin(a) * 1.5,
             sx: 0.5, sy: 0.34, sz: 0.42, ry: a, tilt: 0, weather: 0.85,
+            g: 'moot' + ni, gx: n.x, gz: n.z, gr: 1.8,
           });
         }
       } else if (n.kind === 'quarry') {
         // Cut blocks left mid-haul.
         for (const [ox, oz, s] of [[-1.2, 0.4, 0.7], [0.9, -0.9, 0.55], [1.1, 1.0, 0.45]]) {
-          slabs.push({ x: n.x + ox, z: n.z + oz, sx: s, sy: s * 0.8, sz: s * 0.9, ry: rng() * Math.PI, tilt: 0, weather: 1.0 });
+          slabs.push({ x: n.x + ox, z: n.z + oz, sx: s, sy: s * 0.8, sz: s * 0.9, ry: rng() * Math.PI, tilt: 0, weather: 1.0, g: 'quarry' + ni, gx: n.x, gz: n.z, gr: 1.6 });
         }
       }
       // ore: the glowing crystals are already the monument.
     }
+
+    // --- placement rules, after every draw (prop-placement.js): open-ground
+    // dressing never straddles a terrace step, floats over a chamfered
+    // corner or stands inside a wall or gate footprint. A monument (a ruin
+    // ring, a cairn, a moot, a monolith and its glyph) is tested once at its
+    // centre so it is either whole or gone. ---
+    const groupOK = new Map();
+    const wholeGroup = (s) => {
+      if (!s.g) return true;
+      if (!groupOK.has(s.g)) groupOK.set(s.g, propClear(this, s.gx, s.gz, { radius: s.gr, road: 0.3, wall: 1.2 }));
+      return groupOK.get(s.g);
+    };
+    const dressed = (list, opts) => list.filter((s) => (s.g ? wholeGroup(s) : propClear(this, s.x, s.z, typeof opts === 'function' ? opts(s) : opts)));
+    const tufts2 = dressed(tufts, { radius: 0.15, road: 0.5 });
+    const pebbles2 = dressed(pebbles, { radius: 0.12, road: 0.5 });
+    const boulders2 = dressed(boulders, (s) => ({ radius: 0.45 * s.s }));
+    const slabs2 = dressed(slabs, (s) => ({ radius: 0.3 * s.sx, road: 0.3 }));
+    const posts2 = dressed(posts, { radius: 0.12, road: 0.3 });
+    const polyps2 = dressed(polyps, { radius: 0.1, road: 0 });
+    const pustules2 = dressed(pustules, { radius: 0.1, road: 0 });
+    const glyphs2 = glyphs.filter((s) => wholeGroup(s) && slabs2.some((b) => b.g === s.g));
+    tufts.length = pebbles.length = boulders.length = slabs.length = posts.length = 0;
+    polyps.length = pustules.length = glyphs.length = 0;
+    tufts.push(...tufts2); pebbles.push(...pebbles2); boulders.push(...boulders2); slabs.push(...slabs2);
+    posts.push(...posts2); polyps.push(...polyps2); pustules.push(...pustules2); glyphs.push(...glyphs2);
 
     // --- bake the five instanced meshes ---
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
@@ -824,11 +863,12 @@ export class GameMap extends TerrainField {
         pos.set(s.x, this.groundY(s.x, s.z) + 0.04, s.z);
       });
 
-    bake(boulders, new THREE.DodecahedronGeometry(0.5, 0),
+    const boulderGeo = new THREE.DodecahedronGeometry(0.5, 0);
+    bake(boulders, boulderGeo,
       toyMat({ color: stoneHex }), (s) => {
         eul.set(0, s.ry, 0); q.setFromEuler(eul);
         sc.set(s.s, s.s * 0.75, s.s);
-        pos.set(s.x, this.groundY(s.x, s.z) + 0.2 * s.s, s.z);
+        pos.set(s.x, seatY(this, boulderGeo, s.x, s.z, s.s * 0.75, 0.06), s.z);
       });
 
     const slabMesh = bake(slabs, new THREE.BoxGeometry(1, 1, 1),

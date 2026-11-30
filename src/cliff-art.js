@@ -11,15 +11,19 @@ export function buildCliffCrown(map,tileCH) {
   const group=new THREE.Group();group.name='cliff-crown-kit';
   if(!tileCH||!map.ledgeW)return group;
   const positions=[],edges=new Map(),N=map.size,profile=biomeKit(map).cliffs;
-  const raised=([x,z,y])=>[x,y+profile.lift+profile.relief*Math.sin(x*.63+z*.41)+profile.relief*.58*Math.sin(z*1.13-x*.39),z];
+  const crest=([x,z,y])=>[x,y+profile.lift+profile.relief*Math.sin(x*.63+z*.41)+profile.relief*.58*Math.sin(z*1.13-x*.39),z];
+  // A graded-ramp neighbour gets the same stone, but as a flat cap a hair
+  // above its tile: the crest must never read as an obstruction across the
+  // only climb onto a plateau, yet a bare tile top beside the kerb reads as
+  // an untextured plane behind the gate.
+  const flat=([x,z,y])=>[x,y+.03,z];
   const key=v=>v.map(n=>n.toFixed(4)).join(',');
   const emit=(a,b,c)=>positions.push(...a,...b,...c);
   for(let z=1;z<N-1;z++)for(let x=1;x<N-1;x++){
     const k=z*N+x;if(map.tiles[k]!==TILE.MOUNTAIN||map.ledgeW[k]<.999)continue;
-    // Leave graded ramp edges open and quiet. A crown must never read as an
-    // obstruction across the only climb onto a plateau.
+    // Leave graded ramp edges open and quiet.
     let ramp=false;for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++)if(map.swRoad?.[(z+dz)*N+x+dx])ramp=true;
-    if(ramp)continue;
+    const raised=ramp?flat:crest;
     for(const tri of tileTris(map,tileCH,x,z)){
       const h=map.heightAt(x,z);
       if(tri.some(v=>v[2]<h-.5))continue; // the lowered half of a clipped rock is not its crest
@@ -29,12 +33,20 @@ export function buildCliffCrown(map,tileCH) {
       for(let i=0;i<3;i++){
         emit(top[i],top[(i+1)%3],center);
         const a=tri[i],b=tri[(i+1)%3],ak=key(a),bk=key(b),edge=ak<bk?`${ak}|${bk}`:`${bk}|${ak}`;
-        if(edges.has(edge))edges.delete(edge);else edges.set(edge,[a,b]);
+        // 0: skirt down to the tile top at a crest edge; 1: a flat cap's own
+        // edge (a hairline skirt); 2: shared by two like tiles, no skirt.
+        const e=edges.get(edge);
+        if(e===undefined)edges.set(edge,{a,b,kind:ramp?1:0});
+        // Two like tiles (crest+crest or cap+cap) share the edge with no face;
+        // only where a crest meets a flat cap does a skirt hang between them.
+        else e.kind=(e.kind===1)===!!ramp?2:0;
       }
     }
   }
-  for(const [a,b] of edges.values()){
-    const A=[a[0],a[2]-.04,a[1]],B=[b[0],b[2]-.04,b[1]],at=raised(a),bt=raised(b);
+  for(const {a,b,kind} of edges.values()){
+    if(kind===2)continue;
+    const A=[a[0],a[2]-.04,a[1]],B=[b[0],b[2]-.04,b[1]];
+    const at=kind===1?flat(a):crest(a),bt=kind===1?flat(b):crest(b);
     emit(A,B,bt);emit(A,bt,at);
   }
   if(!positions.length)return group;
