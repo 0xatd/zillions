@@ -11,7 +11,7 @@ import {eventHearingGain, hearingGain} from './audio-distance.js';
 import { spellTarget, spellManaCost } from './hero-spells.js';
 import { heroAbility, abilityCooldown } from './hero-abilities.js';
 import { chapterLeaderStyle, chapterIdentity, chapterFounder, CHAPTER_LEADERS, leaderAvailable, leaderRecord, recruitmentAllowed } from './chapter.js';
-import { COACH_STEPS, QUICK_DEFAULTS, coachAdvance, coachApply, coachComplete, coachStep, freshCoach, leaderHeroKey, localRetryHeroes, normalizeQuickSetup, pauseIntent, randomizeQuickSetup, fittedLabel } from './first-run.js';
+import { QUICK_DEFAULTS, coachAdvance, coachApply, coachComplete, coachPlan, coachStep, freshCoach, leaderHeroKey, localRetryHeroes, normalizeQuickSetup, pauseIntent, randomizeQuickSetup, ridePointer, fittedLabel } from './first-run.js';
 import { guestCommand } from './multiplayer-command.js';
 import { gateSupports } from './rampart-art-plan.js';
 import { terrainOccludesHero, structuresOccludeHero, installHeroOcclusionShell } from './hero-visibility.js';
@@ -1379,8 +1379,23 @@ class App {
       this.missionIntro = { elapsed: 0, distance: this.camDist };
       this.ui.showMissionIntro(level, () => this._finishMissionIntro());
     }
-    if (!replay && !this.profile.games && !this.profile.tutorialDone && this.mpRole !== 'spectator' && mode === 'campaign' && this.game.firstSiege) this._startCoach();
-    else if (!replay && !this.profile.games && this.mpRole !== 'spectator' && mode !== 'daily') this._startTutorial();
+    // Opening lessons open on arrival, not on the first wave: the frame loop
+    // starts them on the first frame the mission intro is gone.
+    this._pendingLessons = !replay && this.mpRole !== 'spectator';
+  }
+
+  // The first lesson fires on 'Enter battlefield' (or the intro's own end).
+  // Lessons are for a profile that has never seen them, and showing them once
+  // marks the profile however this match ends — the skip button only hides
+  // the card. Labyrinth trials and the Daily Siege have no coach: the trial
+  // keeps its own opening notes.
+  _openOpeningLessons() {
+    if (!this._pendingLessons || this.missionIntro || !this.game) return;
+    this._pendingLessons = false;
+    if (this.profile.games || this.profile.tutorialDone) return;
+    const plan = coachPlan(this.game);
+    if (plan) this._startCoach(plan);
+    else if (this.game.mode !== 'daily') this._startTutorial();
   }
 
   _clearWorldMeshes() {
@@ -2095,11 +2110,14 @@ class App {
     this.issue({ t: 'found', s: best, p: this.myPlayer });
   }
 
-  _startCoach() {
-    this._coach = freshCoach();
+  _startCoach(plan) {
+    this._coach = freshCoach(plan);
     this._coachPaintKey = null;
     this._coachOrigin = null;
     this._coachSawAttack = false;
+    // Opening the card marks nothing: a first-time player who quits in the first
+    // seconds still gets the lessons next match. The profile is marked only on
+    // real progress (founding — see _paintCoach), completion, or skip.
     this._paintCoach();
   }
 
@@ -2119,6 +2137,12 @@ class App {
       this.ui.hideCoach();
       return;
     }
+    // First real progress: once the city stands, the lessons have landed and
+    // never come back for this profile, however the match ends.
+    if (this._coach.founded && !this.profile.tutorialDone) {
+      this.profile.tutorialDone = true;
+      this._saveProfile();
+    }
     const binds = this.binds();
     const labels = Object.fromEntries(Object.entries({ build: 'build', defend: 'stance_defend',
       push: 'stance_push', north: 'move_up', west: 'move_left', south: 'move_down', east: 'move_right',
@@ -2131,7 +2155,12 @@ class App {
       if (siege?.stage === 'warning') step.title += ` · ${Math.max(0, Math.ceil(this.game.nests[siege.nestId]?.musterT || 0))}s`;
       if (siege?.stage === 'defend') step.title += ` · ${siege.waveIds.length} left`;
     }
-    this.ui.setCoach(step, this._coach.index, COACH_STEPS.length);
+    // The flag lesson names the nearest site that has no city yet (the founded
+    // one is excluded) so the rider can match it to the world label and the
+    // blinking minimap ring.
+    const hero = this.myHero();
+    const pointer = step.id === 'ride' ? ridePointer(this.map?.sites, hero?.x, hero?.z, this.game?.site) : null;
+    this.ui.setCoach(step, this._coach.index, this._coach.steps.length, pointer?.text || '', this._coach.kicker);
   }
 
   _skipCoach() {
@@ -2407,6 +2436,7 @@ class App {
     this._loadingZoom = false;
     this.paused = false;
     this.missionIntro = null;
+    this._pendingLessons = false;
     this._coach = null;
     this._tut = null;
     this._attackMoveArmed = false;
@@ -10075,12 +10105,11 @@ class App {
         if (this.game.plots.some(plot => plot.kind !== 'hq' && plot.tier > 0)) events.push({ type: 'built' });
         if (this.game.firstSiege?.stage === 'complete') events.push({ type: 'firstsiege' });
         if (this._coachSawAttack) { events.push({ type: 'attack' }); this._coachSawAttack = false; }
-        if (events.length) {
-          this._coach = coachApply(this._coach, events);
-          const siege = this.game.firstSiege;
-          const paintKey = `${this._coach.index}|${this.game.phase}|${siege?.stage}|${siege?.waveIds.length}|${Math.ceil(this.game.nests[siege?.nestId]?.musterT || 0)}`;
-          if (paintKey !== this._coachPaintKey) { this._coachPaintKey = paintKey; this._paintCoach(); }
-        }
+        if (events.length) this._coach = coachApply(this._coach, events);
+        const siege = this.game.firstSiege;
+        const ride = coachStep(this._coach)?.id === 'ride' ? ridePointer(this.map?.sites, hero.x, hero.z, this.game.site) : null;
+        const paintKey = `${this._coach?.index}|${this.game.phase}|${siege?.stage}|${siege?.waveIds.length}|${Math.ceil(this.game.nests[siege?.nestId]?.musterT || 0)}|${ride?.key || ''}`;
+        if (paintKey !== this._coachPaintKey) { this._coachPaintKey = paintKey; this._paintCoach(); }
       }
       return;
     }
@@ -10132,6 +10161,7 @@ class App {
       if (!this.missionIntro.held) this.camDist = this.missionIntro.distance + 16 * (1 - eased);
       if (progress >= 1) this._finishMissionIntro();
     }
+    if (this._pendingLessons && !this.missionIntro) this._openOpeningLessons();
     this._updateCamera(dt);
     this._updateHeroIndicator();
     this._beginCull();
