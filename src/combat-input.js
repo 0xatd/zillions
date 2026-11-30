@@ -9,6 +9,45 @@ export function quantizeOrder(x, z) {
   return { x: q(x), z: q(z) };
 }
 
+// Screen-pixel tolerance for picking a plot or building: about ten pixels
+// wide, clamped to between 0.6 and 2.5 tiles so a close camera never grabs
+// the neighbouring plot and a far one still takes the click.
+export function pickPadForPixels(pxPerTile) {
+  const px = Number(pxPerTile);
+  if (!Number.isFinite(px) || px <= 0) return 2.5;
+  return Math.min(2.5, Math.max(0.6, 10 / px));
+}
+
+// The kind a unit is selected by: its definition name, else its type token.
+export function unitKind(unit) {
+  return unit?.def?.name || unit?.type || 'unit';
+}
+
+// Double-click selects every unit of the clicked kind near it, as in Warcraft 3.
+// `prev` is the last click record {t, kind, id}; two clicks within 350 ms on
+// the same kind count, even on two different units of that kind.
+export function isDoubleClick(prev, now, kind) {
+  return !!prev && now - prev.t <= DOUBLE_CLICK_MS && prev.kind === kind;
+}
+const DOUBLE_CLICK_MS = 350;
+
+export const SAME_KIND_RADIUS = 25;
+
+// Own units of the same kind within the radius of the clicked one, alive and
+// on the field. The clicked unit is always first.
+export function sameKindNearby(units, unit, radius = SAME_KIND_RADIUS) {
+  const kind = unitKind(unit);
+  const r2 = radius * radius;
+  const out = [];
+  for (const u of units || []) {
+    if (!u || u.dead || u.hp <= 0 || unitKind(u) !== kind) continue;
+    if (u === unit) continue;
+    if ((u.x - unit.x) ** 2 + (u.z - unit.z) ** 2 > r2) continue;
+    out.push(u);
+  }
+  return [unit, ...out];
+}
+
 // Right-click is a smart order. An armed attack-move click is always an attack.
 // A plain left click inspects and does not order.
 export function pointerOrder({ button = -1, armed = false, enemy = false } = {}) {

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game.js';
+import { pickPadForPixels, isDoubleClick, sameKindNearby, unitKind } from '../src/combat-input.js';
 import { TILE } from '../src/config.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { guestCommand } from '../src/multiplayer-command.js';
@@ -229,4 +230,35 @@ test('adding Stop/Hold preserves legacy explicit S/H combat bindings',()=>{
   assert.notEqual(migrated[added],key);assert.ok(migrated[added]);assert.equal(allConflicts(migrated).length,0);
  }
  setKeybindBackend(null);
+});
+
+test('pickPadForPixels: about ten screen pixels, clamped between 0.6 and 2.5 tiles', () => {
+  assert.equal(pickPadForPixels(100), 0.6, 'close camera: a tight pad so the neighbour is not taken');
+  assert.equal(pickPadForPixels(10), 1);
+  assert.equal(pickPadForPixels(2), 2.5, 'far camera: a generous pad');
+  assert.equal(pickPadForPixels(0), 2.5);
+  assert.equal(pickPadForPixels(NaN), 2.5);
+});
+
+test('isDoubleClick: two clicks on the same kind within 350 ms', () => {
+  assert.equal(isDoubleClick(null, 1000, 'Archer'), false);
+  assert.equal(isDoubleClick({ t: 800, kind: 'Archer' }, 1000, 'Archer'), true);
+  assert.equal(isDoubleClick({ t: 600, kind: 'Archer' }, 1000, 'Archer'), false, 'too slow');
+  assert.equal(isDoubleClick({ t: 900, kind: 'Knight' }, 1000, 'Archer'), false, 'different kind');
+});
+
+test('sameKindNearby: every living unit of the kind within the radius, the clicked one first', () => {
+  const unit = (id, name, x, z, extra = {}) => ({ id, def: { name }, x, z, hp: 10, ...extra });
+  const clicked = unit(1, 'Archer', 10, 10);
+  const units = [
+    clicked,
+    unit(2, 'Archer', 12, 10),
+    unit(3, 'Archer', 10 + 30, 10),      // beyond 25 tiles
+    unit(4, 'Knight', 11, 10),           // another kind
+    unit(5, 'Archer', 11, 11, { dead: true }),
+    unit(6, 'Archer', 11, 12, { hp: 0 }),
+  ];
+  assert.deepEqual(sameKindNearby(units, clicked).map((u) => u.id), [1, 2]);
+  assert.equal(unitKind({ type: 'militia' }), 'militia');
+  assert.equal(unitKind(null), 'unit');
 });

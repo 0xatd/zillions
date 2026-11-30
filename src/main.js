@@ -86,8 +86,8 @@ import {
 } from './share-replay.js';
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey } from './keybinds.js';
-import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta } from './pointer-lock.js';
-import { pointerOrder, selectionOrders, unitsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop } from './combat-input.js';
+import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
+import { pointerOrder, selectionOrders, unitsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop, pickPadForPixels, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
 import {
   MMO_CLASSES, makeMmoCharacter, normalizeMmoCharacters, selectedMmoCharacter,
   addMmoCharacter, characterCamp, ensureDeployedLeader, recordMmoInstance, rewireLattice,
@@ -120,6 +120,7 @@ const _heroNdc = new THREE.Vector3();
 const _tmpColB = new THREE.Color();
 const _tmpColC = new THREE.Color();
 const _tmpColD = new THREE.Color();
+const _padProbe = new THREE.Vector3();
 const _tmpColE = new THREE.Color();
 
 
@@ -8479,22 +8480,32 @@ class App {
   }
 
   // Rings under the selected units, pooled per unit id and capped like the
-  // combat cues so a full army never costs a frame.
+  // combat cues so a full army never costs a frame. A thick bright halo over a
+  // faint disc, breathing slowly: the answer to "what have I selected" should be
+  // readable from across the battlefield, not only from the HUD card.
   _paintSelectionRings(units) {
     const seen=new Set();
+    const t=this.game?.time||0;
     for(const unit of units.slice(0,48)){
       seen.add(unit.id);
       let ring=this._selectionRings.get(unit.id);
       if(!ring){
-        const geometry=new THREE.RingGeometry(.62,.73,32);geometry.rotateX(-Math.PI/2);
-        ring=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0x83e8ff,transparent:true,opacity:.9,depthWrite:false}));
-        this.scene.add(ring);
+        const group=new THREE.Group();
+        const geometry=new THREE.RingGeometry(.58,.86,40);geometry.rotateX(-Math.PI/2);
+        const halo=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0x83e8ff,transparent:true,opacity:.95,depthWrite:false}));
+        const disc=new THREE.Mesh(new THREE.CircleGeometry(.58,32).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x83e8ff,transparent:true,opacity:.16,depthWrite:false}));
+        group.add(halo,disc);
+        this.scene.add(group);
+        ring={group,halo,disc};
         this._selectionRings.set(unit.id,ring);
       }
-      ring.visible=true;ring.position.set(unit.x,this.map.groundY(unit.x,unit.z)+.1,unit.z);
-      ring.material.color.setHex(unit.hero?0xffdf72:0x83e8ff);
+      const color=unit.hero?0xffdf72:0x83e8ff;
+      ring.halo.material.color.setHex(color);
+      ring.disc.material.color.setHex(color);
+      ring.group.scale.setScalar(1+Math.sin(t*4+unit.id)*.05);
+      ring.group.visible=true;ring.group.position.set(unit.x,this.map.groundY(unit.x,unit.z)+.1,unit.z);
     }
-    for(const [id,ring] of this._selectionRings)if(!seen.has(id))ring.visible=false;
+    for(const [id,ring] of this._selectionRings)if(!seen.has(id))ring.group.visible=false;
   }
 
 
@@ -8715,12 +8726,13 @@ class App {
       if (this._replayDrag && e.pointerId === this._replayDrag.id) this._replayDrag = null;
     });
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
-    cv.addEventListener('pointermove', (e) => {
+    // Edge panning follows the pointer over the whole window: the top bar and
+    // the command bar cover the screen edges, so the canvas alone never sees
+    // the moves that matter. Leaving the window (or blurring it) stops the pan.
+    trackWindowPointer(window, (x, y) => {
       if (this.pointerLock?.isLocked()) return;
-      this._pointer = { x: e.clientX, y: e.clientY, in: true };
-    });
-    cv.addEventListener('pointerleave', () => {
-      if (this.pointerLock?.isLocked()) return;
+      this._pointer = { x, y, in: true };
+    }, () => {
       if (this._pointer) this._pointer.in = false;
     });
     this.pointerLock = createMatchPointerLock({
@@ -8826,7 +8838,19 @@ class App {
         const direction = drag.world.clone().sub(this.camera.position), distance = direction.length();
         const ray = new THREE.Raycaster(this.camera.position, direction.normalize(), 0, distance - .2);
         if (!ray.intersectObject(this.terrain, true).length) this.ui.inspectUnit(this.game, drag.unit, true);
-      } else this._selectUnits([drag.unit.id], { shift: drag.shift, toggle: true });
+      } else {
+        // Double-click takes every unit of that kind nearby, as Warcraft 3 does.
+        const now = performance.now();
+        const kind = unitKind(drag.unit);
+        if (!drag.shift && isDoubleClick(this._lastUnitClick, now, kind)) {
+          this._lastUnitClick = null;
+          this._selectUnits(sameKindNearby(this.game.units, drag.unit).map((u) => u.id));
+          this.audio.click();
+          return;
+        }
+        this._lastUnitClick = { t: now, kind };
+        this._selectUnits([drag.unit.id], { shift: drag.shift, toggle: true });
+      }
       return;
     }
     this.ui._battlePanel = null;
@@ -9308,6 +9332,9 @@ class App {
     if (!hit) return null;
     const x = hit.point.x;
     const z = hit.point.z;
+    // Zoomed out, a plot is a dozen pixels wide: a click a little off its ring
+    // should still take it. The pad stays about ten screen pixels.
+    const pad = this._plotPickPad(hit.point);
     let best = null;
     let bestDist = Infinity;
     for (const plot of this.game.plots) {
@@ -9317,13 +9344,23 @@ class App {
         const anchor = plot.anchor || plot.gate || [plot.cx, plot.cz];
         dist = Math.hypot(x - (anchor[0] + 0.5), z - (anchor[1] + 0.5));
         const onTile = plot.tiles?.some(([tx, tz]) => Math.abs(x - tx - 0.5) < 0.75 && Math.abs(z - tz - 0.5) < 0.75);
-        if (!onTile && dist > 1.6) continue;
-      } else if (x < plot.x - 0.6 || x > plot.x + plot.size + 0.6 || z < plot.z - 0.6 || z > plot.z + plot.size + 0.6) {
+        if (!onTile && dist > Math.max(1.6, pad)) continue;
+      } else if (x < plot.x - pad || x > plot.x + plot.size + pad || z < plot.z - pad || z > plot.z + plot.size + pad) {
         continue;
       } else dist = Math.hypot(x - plot.cx, z - plot.cz);
       if (dist < bestDist) { bestDist = dist; best = plot; }
     }
     return best;
+  }
+
+  // How many world tiles ten screen pixels cover at a ground point. Used as
+  // the pick pad so a zoomed-out camera keeps plots clickable.
+  _plotPickPad(point) {
+    const rect = this.canvas.getBoundingClientRect();
+    const a = point.clone().project(this.camera);
+    const b = point.clone().add(_padProbe.set(1, 0, 0)).project(this.camera);
+    const pxPerTile = Math.hypot((b.x - a.x) * rect.width / 2, (b.y - a.y) * rect.height / 2);
+    return pickPadForPixels(pxPerTile);
   }
 
   myHero() { return this.game ? this.game.heroes[this.myPlayer] : null; }
