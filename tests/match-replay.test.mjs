@@ -8,6 +8,7 @@ import {
   REPLAY_VERSION, diffReports, isFlagged, replayMatch, reviewReasons, validateReplayPayload, rebuildOwnCamp,
 } from '../src/match-replay.js';
 import { makeRNG } from '../src/utils.js';
+import { claimTown } from './helpers/claim.mjs';
 
 // Play a match the way the browser does: commands land between frames, and a
 // frame runs a variable number of sim steps.
@@ -17,7 +18,7 @@ function playRecordedMatch({ levelId = 1, seed = 4242, steps = 2400, heroes = 'a
   const game = new Game(map, 'normal', heroes, null, levelId, 'campaign', { rngSeed: seed });
   game.inputLog = [];
   const rng = makeRNG(script);
-  game.exec({ t: 'found', s: 0, p: 0 });
+  claimTown(game);
   while (game.steps < steps && !game.over) {
     if (rng() < 0.3) {
       const dirs = [-1, 0, 1];

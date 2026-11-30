@@ -9,6 +9,7 @@ import { TerrainField } from '../src/terrain.js';
 import { levelById, SIM_DT } from '../src/config.js';
 import { guestCommand } from '../src/multiplayer-command.js';
 import { buildCardHtml, levelLabel, offerState } from '../src/build-panel.js';
+import { claimTown } from './helpers/claim.mjs';
 
 function fresh(seedLevel = 5) {
   const level = levelById(seedLevel);
@@ -34,7 +35,9 @@ function parkFar(game, plot) {
   return hero;
 }
 
-test('founding works with the hero nowhere near any flag', () => {
+test('founding is the one order that needs the hero on the ground', () => {
+  // Everything else on the base works from anywhere (the tests below); the
+  // claim itself is a purchase made in person — see claim-town.test.mjs.
   const level = levelById(5);
   const map = () => new TerrainField(level.seed, level.theme, { size: level.size, nests: level.nests });
   const game = new Game(map(), 'normal', 'scott', null, 5);
@@ -42,9 +45,10 @@ test('founding works with the hero nowhere near any flag', () => {
   hero.x = 2; hero.z = 2;
   for (const s of game.map.sites) assert.ok(Math.hypot(hero.x - s.x, hero.z - s.z) > 50);
   game.exec({ t: 'found', p: 0, s: 0 });
-  assert.equal(game.phase, 'live');
-  assert.ok(game.hq, 'the Keep rises on the order, not on the walk');
-  assert.equal(game.site, 0);
+  assert.equal(game.phase, 'found', 'no claim from afar');
+  assert.equal(game.hq, undefined);
+  assert.equal(game.claims.length, 0);
+  assert.equal(game.events.filter((e) => e.type === 'claimDenied' && e.reason === 'far').length, 1);
 });
 
 test('the founding flag accepts its command straight from the validator', () => {
@@ -154,7 +158,8 @@ test('the founding flag panel offers Found with its site index', () => {
   assert.match(html, /Crag Shelf/);
   assert.match(html, /Founding site/);
   assert.match(html, /<button type="button" data-build-found data-site="2">/);
-  assert.match(html, /Found the city here/);
-  assert.doesNotMatch(html, /disabled/, 'Found is never gated by distance');
+  assert.match(html, /Claim the town/);
+  assert.match(html, /40 gold · B/, 'the price and the hotkey are on the button');
+  assert.doesNotMatch(html, /disabled/, 'nothing but distance or gold gates the claim');
   assert.equal(buildCardHtml(null), '');
 });

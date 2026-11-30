@@ -88,6 +88,7 @@ import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey } from './keybinds.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
 import { pointerOrder, selectionOrders, unitsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop, pickPadForPixels, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
+import { CLAIM_SECONDS, KEEP_PRICE, claimState } from './claim.js';
 import {
   MMO_CLASSES, makeMmoCharacter, normalizeMmoCharacters, selectedMmoCharacter,
   addMmoCharacter, characterCamp, ensureDeployedLeader, recordMmoInstance, rewireLattice,
@@ -1952,7 +1953,7 @@ class App {
       const hint = s.switchbacks?.length ? 'Raised site — enter by the marked switchback ramps. ' : (s.kind === 'crossroads' && pct >= 30) ? '' : `${s.hint || ''} `;
       this.ui.showLocationBanner(
         `🏳️ ${siteName}`,
-        `${hint}${wall} A ${survey.plan.label} would stand here · click the flag, then Found (or ${keyLabel(this.binds().build)})`,
+        `${hint}${wall} A ${survey.plan.label} would stand here · stand on this ground and press Claim (or ${keyLabel(this.binds().build)}) · ${KEEP_PRICE} gold`,
         5600,
       );
     });
@@ -2102,8 +2103,9 @@ class App {
     this.nestMeshes = new Map();
   }
 
-  // Found the city at a site: the flag clicked in its panel, or the nearest
-  // flag when B is pressed. Founding works from anywhere — no walk required.
+  // Claim a town: the flag clicked in its panel, or the nearest flag when B is
+  // pressed. The simulation insists the hero stands on the ground (claimTown)
+  // and answers a denied claim with an event the HUD explains.
   _tryFound(siteIdx = null) {
     const h = this.myHero();
     if (!h || h.dead || !this.game || this.game.phase !== 'found') return;
@@ -2117,11 +2119,42 @@ class App {
       });
     }
     if (best < 0 || !this.map.sites[best]) {
-      this.ui.showBanner('🏳️ No colony yet. Click a gold flag, then press Found.', '', 2800);
+      this.ui.showBanner('🏳️ No town chosen. Click a gold flag, then press Claim.', '', 2800);
       this.audio.deny();
       return;
     }
-    this.issue({ t: 'found', s: best, p: this.myPlayer });
+    const state = claimState(this.game, best, this.myPlayer);
+    if (state.near) { this.issue({ t: 'found', s: best, p: this.myPlayer }); return; }
+    this._rideAndClaim(best);
+  }
+
+  // Claim while far: ride to the flag first, through the player's own move
+  // order, and press the claim the moment the hero stands on the town's
+  // ground. Any other order the player gives drops the intent.
+  _rideAndClaim(siteIdx) {
+    const site = this.map.sites[siteIdx];
+    // In a networked match the move order is applied at a lockstep window, so
+    // the intent waits for it instead of reading as "steered elsewhere".
+    this._claimRide = { site: siteIdx, since: this.game ? this.game.time : 0, applied: false };
+    this.issue({ t: 'horder', x: site.x, z: site.z, p: this.myPlayer });
+    this.ui.showBanner(`🏳️ Riding to ${site.name || 'the flag'} — the claim starts when you arrive · ${KEEP_PRICE} gold`, '', 2800);
+  }
+
+  _updateRideClaim() {
+    const ride = this._claimRide;
+    if (!ride) return;
+    const drop = () => { this._claimRide = null; };
+    if (this.replay || !this.game || this.game.phase !== 'found' || this.missionIntro) { drop(); return; }
+    const h = this.myHero();
+    if (!h || h.dead) { drop(); return; }
+    const moving = h.orderKind === 'move' && h.orderX != null;
+    if (moving) ride.applied = true;
+    else if (ride.applied || this.game.time - ride.since > 3) { drop(); return; } // steered elsewhere, or the move never started
+    if (!ride.applied) return;
+    const state = claimState(this.game, ride.site, this.myPlayer);
+    if (!state.near || state.progress > 0) return;
+    drop();
+    this.issue({ t: 'found', s: ride.site, p: this.myPlayer });
   }
 
   _startCoach(plan) {
@@ -2191,7 +2224,7 @@ class App {
     const tower = keyLabel(binds.tower_priority);
     const steps = [
       [1.5, '🕹️ Right-click the ground to move. Right-click an enemy to attack. Hold SHIFT to sprint.'],
-      [5, `🏳️ This land is unclaimed! Click a gold flag — the rings blink on your minimap — then press Found (or ${build} for the nearest flag) to found your city.`],
+      [5, `🏳️ This land is unclaimed! Ride to a gold flag — the rings blink on your minimap — stand on its ground and press Claim (or ${build} for the nearest flag). Hold it ${CLAIM_SECONDS}s: the first hero there owns the town · ${KEEP_PRICE} gold.`],
       [14, `💰 Click a glowing foundation and choose Build — it works from anywhere (or press ${build} for the nearest one). Pay the price, then wait while it rises.`],
       [24, `⚔️ Every gate is a ward: towers to hold it and a camp to muster at it. Press ${push} and those squads push out along the lanes on their own.`],
       [30, '🧱 Crag, water and deep wood are already wall — you only pay for the gaps. Out on the approaches, a fence across a pass costs almost nothing and funnels them into your tower.'],
@@ -9194,6 +9227,7 @@ class App {
   }
 
   _paintBuildCard(hero) {
+    this._updateRideClaim();
     if (this.replay || !this.game || this.game.over || !this._buildCardOpen) {
       this.ui.showBuildCard(null);
       this._paintBuildNudge(hero);
@@ -9236,8 +9270,8 @@ class App {
     });
   }
 
-  // A founding flag's panel: what the ground offers, and Found — which
-  // works from anywhere, so the rider can choose before setting out.
+  // A founding flag's panel: what the ground offers, and Claim — enabled
+  // only while this hero stands on the ground and can pay (claimState).
   _paintSiteCard(hero) {
     const index = this._buildSiteIdx;
     const site = this.map?.sites?.[index];
@@ -9258,6 +9292,7 @@ class App {
       icon: '🏳️',
       blurb,
       keys: { found: keyLabel(this.binds().build) },
+      claim: claimState(this.game, index, this.myPlayer),
     });
   }
 
@@ -10106,6 +10141,25 @@ class App {
             this.stream(muzzle.x, muzzle.y, muzzle.z, e.tx, e.targetKind === 'building' ? 1.0 : 0.65, e.tz, { count: 2, color: 0xc9d84e, size: 0.34, life: 0.22 });
           }
           break;
+        case 'claimStarted': {
+          const site = this.map?.sites?.[e.site];
+          this.ui.showBanner(`🏳️ Claiming ${site?.name || 'the town'} — hold your ground · ${CLAIM_SECONDS}s`, '', 2600);
+          this.audio.click();
+          break;
+        }
+        case 'claimDenied': {
+          if (e.p !== this.myPlayer) break;
+          if (e.reason === 'gold') this.ui.showBanner(`💰 Claiming a town costs ${KEEP_PRICE} gold.`, '', 2800);
+          else this.ui.showBanner('🚩 Your hero must stand on the town\'s ground to claim it — ride to the flag.', '', 3200);
+          this.audio.deny();
+          break;
+        }
+        case 'claimEnded': {
+          if (e.reason === 'left') this.ui.showBanner('The claim broke — your hero left the town\'s ground.', '', 2800);
+          else if (e.reason === 'gold') this.ui.showBanner(`💰 The Keep\'s price (${KEEP_PRICE} gold) left the purse — claim again.`, '', 3000);
+          else if (e.reason === 'beaten') this.ui.showBanner('🏳️ A rival claimed that town first — choose another.', '', 3200);
+          break;
+        }
         case 'founded': {
           // The chosen ground is levelled and the city plan appears — rebuild
           // the terrain mesh (tiles changed), plant the plaza, redraw the map.

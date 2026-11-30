@@ -19,7 +19,7 @@ import { EQUIP_SLOTS, MOD_KEYS, hashString } from './items.js';
 // 31: survival reinforcements and post-conquest squad objectives.
 // 32: plot orders no longer need the hero beside the plot (a protocol-31 peer
 // drops a distant `raise` and diverges), and box-selected troops take `uorder`.
-export const SIM_HASH_SALT = 32;
+export const SIM_HASH_SALT = 33;
 
 export function stateHash(g) {
   let h = (7 * 31 + SIM_HASH_SALT) | 0;
@@ -29,6 +29,8 @@ export function stateHash(g) {
   if (g.worldArmy?.length) h = (h*31 + hashString(JSON.stringify([g.worldArmy,g.expeditionLosses,g.worldArmyDeployed])))|0;
   if (g.armyRally) h = (h * 31 + hashString(JSON.stringify(g.armyRally))) | 0;
   if (g.firstSiege) h = (h * 31 + hashString(JSON.stringify(g.firstSiege))) | 0;
+  // A claim in progress: a peer that lost it (hero driven off) must fail the check here.
+  if (g.claims?.length) h = (h * 31 + hashString(JSON.stringify(g.claims.map((c) => [c.p, c.site, Math.round(c.t * 1000)])))) | 0;
   if(g.builders) h = (h * 31 + hashString(JSON.stringify(g.builders))) | 0;
   for (const plot of g.plots || []) {
     const work = plot.work;

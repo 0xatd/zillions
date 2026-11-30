@@ -226,13 +226,14 @@ function play(targetLevel) {
     if(BUILDERS&&process.env.BUILDER_TRACE&&tick%Math.round(30/SIM_DT)===0&&game.builders)console.error(JSON.stringify({trace:true,time:Math.round(game.time),gold:Math.round(game.gold),crew:{status:game.builders.status,hp:game.builders.hp,job:game.builders.job?.id},hq:game.hq?.hp,hero:hero&&{hp:hero.hp,x:hero.x,z:hero.z},built:game.plots.filter(p=>p.tier>0).reduce((a,p)=>(a[p.kind]=(a[p.kind]||[]).concat(p.tier),a),{}),threat:game.hq&&game.zombies.filter(z=>!z.dead&&Math.hypot(z.x-game.hq.cx,z.z-game.hq.cz)<12).length}));
     if (!hero) break;
     if (game.phase === 'found') {
+      // Stand on the ground and claim; the claim settles three seconds later.
       const site = game.map.sites[targetSite];
       if (moveHeroToward(hero, site.x, site.z, true, 1.8) < 2.2) {
         command({ t: 'hdir', x: 0, z: 0, p: 0 });
         command({ t: 'found', s: targetSite, p: 0 });
-        if(BUILDERS){command({t:'builderOrder',s:'develop',p:0});command({t:'builderDoctrine',kind:'tower',branch:'flame',p:0});command({t:'builderDoctrine',kind:'wall',branch:'bastion',p:0});}
       }
     } else if (!hero.dead) {
+      if(BUILDERS&&!game.builders?.ordered&&game.builders){command({t:'builderOrder',s:'develop',p:0});command({t:'builderDoctrine',kind:'tower',branch:'flame',p:0});command({t:'builderDoctrine',kind:'wall',branch:'bastion',p:0});if(game.builders)game.builders.ordered=true;}
       for (let player = 0; player < game.heroes.length; player++) {
         const ally = game.heroes[player];
         if (ally.dead) continue;
@@ -260,8 +261,11 @@ function play(targetLevel) {
           : ['farm', 'house', 'camp_militia', 'tower', 'camp_ranger', 'wall', 'mill', 'hq']);
       // Army orders and hero construction are independent. A full treasury
       // must not keep a ready army at home while its leader buys another plot.
+      // A militia camp that already fell to ruin must not pin the army at home
+      // forever: a standing army is reason enough to march.
+      const armySize = game.units.filter((u) => !u.dead && !u.hero).length;
       const readyToAttack = game.firstSiege?.stage === 'complete'
-        || (!game.firstSiege && game.time > 180 && builtCount('camp_militia') > 0);
+        || (!game.firstSiege && game.time > 180 && (builtCount('camp_militia') > 0 || armySize >= 8));
       if (readyToAttack) setStance('attack');
       const candidates = game.plots.filter((plot) => !plot.ruined
         && !game.plotLocked(plot)

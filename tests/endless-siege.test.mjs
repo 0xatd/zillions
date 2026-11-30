@@ -6,6 +6,7 @@ import { levelById, SIM_DT, THREAT } from '../src/config.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { nodeRoute } from '../src/lanes.js';
 import { fogMobileSources, fogVisionSources, visibleInFog } from '../src/fog-of-war.js';
+import { claimTown } from './helpers/claim.mjs';
 
 function make(snap=null) {
   const level=levelById(1);
@@ -14,7 +15,7 @@ function make(snap=null) {
 }
 
 function conquered() {
-  const g=make();g.exec({t:'found',s:0,p:0});
+  const g=claimTown(make());
   for(const n of g.nests.filter(n=>n.alive))g._damageNest(n,n.hp+1);
   for(const n of g.activeNodes())n.owner='player';
   // Controlled late game: all initial enemies/defenders gone, threat capped,

@@ -6,9 +6,11 @@ import { SIM_DT, TILE, ZOMBIES, levelById } from '../src/config.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { processDailySubmit } from '../api/daily.js';
 import {
-  DAILY_HEROES, DAILY_MODIFIERS, DAILY_WAVE_COUNT, acceptDailyBoardPaint, acceptableDay, buildDailyReplay,
+  DAILY_HEROES, DAILY_MODIFIERS, DAILY_REPLAY_VERSION, DAILY_WAVE_COUNT, acceptDailyBoardPaint, acceptableDay, buildDailyReplay,
   dailyChallenge, dailyKey, dailyScore, dailySeed, replayDaily, validateDailyReplay, verifyDailySubmission,
 } from '../src/daily.js';
+import { claimTown, walkAndClaim } from './helpers/claim.mjs';
+import { DAILY_UNCLAIMED_SECONDS } from '../src/claim.js';
 
 const DAY = '2026-11-25';
 const NOW = new Date('2026-11-25T15:00:00Z');
@@ -30,12 +32,13 @@ function play(challenge) {
     rngSeed: challenge.seed, culture: challenge.culture, daily: challenge,
   });
   game.inputLog = [];
-  game.exec({ t: 'found', s: 0, p: 0 });
+  walkAndClaim(game); // the walk is recorded too — a replay must reproduce the claim
+  const base = game.steps; // the day's clock (and this script) counts from the claim
   let moves = 0;
-  while (!game.over && game.steps < 200) {
-    if (game.steps === 6) game.exec({ t: 'hdir', p: 0, x: 1, z: 0, s: false });
-    if (game.steps === 12) game.exec({ t: 'stance', s: 'defend', p: 0 });
-    if (moves < 2 && game.steps === 18) {
+  while (!game.over && game.steps < base + 200) {
+    if (game.steps === base + 6) game.exec({ t: 'hdir', p: 0, x: 1, z: 0, s: false });
+    if (game.steps === base + 12) game.exec({ t: 'stance', s: 'defend', p: 0 });
+    if (moves < 2 && game.steps === base + 18) {
       game.exec({ t: 'hdir', p: 0, x: 0, z: 1, s: false });
       moves++;
     }
@@ -124,8 +127,8 @@ test('daily modifiers change only a daily run', () => {
     rngSeed: 1, daily: { ...spec, modifiers: [] },
   });
   assert.ok(modified.gold > plain.gold, 'fat purse adds starting gold');
-  modified.exec({ t: 'found', s: 0, p: 0 });
-  plain.exec({ t: 'found', s: 0, p: 0 });
+  claimTown(modified); // a fake map the hero cannot walk — no replay involved
+  claimTown(plain);
   assert.ok(modified.hq.maxHp < plain.hq.maxHp, 'brittle keep lowers Keep health');
   modified._spawnZombie('walker', 12, 12, true, true);
   plain._spawnZombie('walker', 12, 12, true, true);
@@ -160,7 +163,7 @@ test('replaying a daily log is deterministic and a forged hash is refused', () =
     'normal', challenge.hero, null, challenge.levelId, 'daily',
     { rngSeed: challenge.seed, culture: challenge.culture, daily: challenge },
   );
-  mid.exec({ t: 'found', s: 0, p: 0 });
+  walkAndClaim(mid);
   while (!mid.over && mid.steps < 20) mid.update(SIM_DT);
   const snap = mid.snapshot();
   while (!mid.over && mid.steps < 200) mid.update(SIM_DT);
@@ -172,6 +175,14 @@ test('replaying a daily log is deterministic and a forged hash is refused', () =
   assert.equal(restored.over, true);
   assert.equal(stateHash(restored), stateHash(mid));
   assert.deepEqual(restored.dailyResult, mid.dailyResult);
+});
+
+test('a full-cap day that walked to its flag still fits the replay limit', () => {
+  const challenge = dailyChallenge(DAY);
+  const walked = Math.ceil((challenge.timeCap + DAILY_UNCLAIMED_SECONDS) / SIM_DT); // the cap plus the longest walk
+  const base = { v: DAILY_REPLAY_VERSION, day: DAY, seed: challenge.seed, hero: challenge.hero, culture: challenge.culture, levelId: challenge.levelId, hash: 1, log: [[1, { t: 'stance', s: 'defend', p: 0 }]] };
+  assert.equal(validateDailyReplay({ ...base, frames: walked }).ok, true);
+  assert.deepEqual(validateDailyReplay({ ...base, frames: walked + 61 }), { ok: false, error: 'invalid_replay', detail: 'frames' }, 'the limit is the cap plus the walk, not anything goes');
 });
 
 test('the server challenge rejects a different hero or a closed day before storing', async () => {

@@ -48,7 +48,7 @@ test('wave 1 direction is known before the wave spawns and points to a screen ed
 
 test('the keep-health change is part of the lockstep hash on purpose', () => {
   // 32: plot orders work from anywhere and troops take box-select orders.
-  assert.equal(SIM_HASH_SALT, 32);
+  assert.equal(SIM_HASH_SALT, 33);
   const base = { stance: 'defend', gold: 0, coins: [], zombies: [], units: [], buildings: [], stats: { kills: 0 }, heroes: [] };
   assert.equal(stateHash(base), stateHash({ ...base }));
   assert.notEqual(stateHash(base), stateHash({ ...base, gold: 1 }));

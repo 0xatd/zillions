@@ -30,7 +30,7 @@ const CURRENT_RULES = 'survival-plots';
 // 30: build orders charge up front; pending work is timed, restored and hashed.
 // 32: plot orders work from anywhere (no hero-proximity gate) and box-selected
 // troops take move orders; a protocol-31 peer drops both and diverges.
-export const LOBBY_PROTOCOL_VERSION = 32;
+export const LOBBY_PROTOCOL_VERSION = 33;
 export const CLIENT_VERSION = '0.1.0';
 const CHAT_LIMIT = 500;
 const CHANNEL_READY_MS = 8000;
