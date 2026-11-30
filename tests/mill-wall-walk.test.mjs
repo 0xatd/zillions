@@ -24,3 +24,12 @@ test('both freight-road gates retain ladders, army passages and legal tower cove
 test('old mill flagship without the gate schema restores its original plots',()=>{
  const g=new Game(m,'normal','scott',null,l.id,'campaign');g.millGates=false;g.foundCity(site);const save=g.snapshot();assert.ok(!save.millGates);const r=new Game(m,'normal','scott',save,l.id,'campaign');assert.deepEqual(r.plots.map(p=>p.kind),g.plots.map(p=>p.kind));assert.ok(!r.plots.some(p=>p.wallWalk));
 });
+test('hero buys western tollgate via live pay order',()=>{
+ const g=new Game(m,'normal','scott',null,l.id,'campaign');g.foundCity(site);
+ const p=g.plots.find(p=>p.name==='Haul Road Tollgate'),cost=g.tierDef(p,1).cost,h=g.heroes[0];
+ g.exec({t:'horder',k:'move',x:p.cx,z:p.cz,p:0});
+ for(let n=0;n<800&&g.buildTargetFor(h)?.plot.id!==p.id;n++)g.update(1/30);
+ assert.equal(g.buildTargetFor(h)?.plot.id,p.id);g.exec({t:'hhalt',k:'stop',p:0});const before=g.stats.spent;
+ g.exec({t:'pay',p:0,on:true});for(let n=0;n<500&&!p.tier;n++)g.update(1/30);g.exec({t:'pay',p:0,on:false});
+ assert.equal(p.tier,1);assert.equal(g.stats.spent-before,cost);assert.equal(g.buildings.filter(b=>b.plotId===p.id).length,4);
+});

@@ -1,7 +1,12 @@
 // Each authored slot has one inner boarding tile. The curtain remains solid
 // to ground pathfinding; occupying a deck never opens a hole for the horde.
-export const DECK_HEIGHT=2.68;
-export function wallHeight(u){return (u.deck?.climb||0)*DECK_HEIGHT;}
+export const DECK_HEIGHT=3.62;
+// T3 canopy reaches 3.58 above the gate's tile, which can be higher
+// than either curtain tile on a graded slope. Feet must clear both roofs.
+export function deckHeight(map,p,x,z){
+ const [gx,gz]=p.gate||[x,z];return DECK_HEIGHT+Math.max(0,map.groundY(gx+.5,gz+.5)-map.groundY(x+.5,z+.5));
+}
+export function wallHeight(u){return (u.deck?.climb||0)*(u.deck?.height||DECK_HEIGHT);}
 export function appendMillGates(plots){
  function ward(name,tiles,gate,arch,slots){
  const [x,z]=gate;plots.push({id:1+Math.max(...plots.map(p=>p.id)),kind:'wall',role:'rampart',name,x,z,size:1,cx:x+.5,cz:z+.5,anchor:gate,tiles,gate,arch,wallWalk:slots,tier:0,paid:0,branch:null});}
@@ -14,7 +19,7 @@ export function station(g,u){
  const slots=[];for(const p of g.plots)for(const [x,z,dx,dz]of p.wallWalk||[]){
  const id=g.occ[g.map.idx(x,z)],ax=x+.5+dx,az=z+.5+dz;
  if(!id||!g._safeTile(ax,az)||g.units.some(o=>!o.dead&&o.deck?.id===id))continue;
- slots.push({x,z,dx,dz,id,climb:0,dist:Math.hypot(ax-u.x,az-u.z)});
+ slots.push({x,z,dx,dz,id,height:deckHeight(g.map,p,x,z),climb:0,dist:Math.hypot(ax-u.x,az-u.z)});
  }
  slots.sort((a,b)=>a.dist-b.dist||a.id-b.id);
  for(const d of slots){if(g._fieldReach(u,d.x+.5+d.dx,d.z+.5+d.dz)<0)continue;delete d.dist;u.deck=d;return;}

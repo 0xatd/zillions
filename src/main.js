@@ -1,4 +1,4 @@
-import {wallHeight,DECK_HEIGHT} from './castle-wall-walk.js';
+import {wallHeight,deckHeight} from './castle-wall-walk.js';
 import {castleChoiceCue} from './castle-site-strategy.js';
 import { WORLD_PLAY_ENABLED } from './modes.js';
 import {StrategicMap,settleLocalEncounter,reserveLocalEncounter} from './strategic-map.js';
@@ -7482,12 +7482,14 @@ class App {
       [frontageTile % this.map.size + .5, Math.floor(frontageTile / this.map.size) + .5];
     const mesh = buildBuildingMesh(b, { mapSize: this.game.map.size, wallTiles: this._wallTiles,
       archTiles: this._archTiles, gateMain: this._gateMain, gateSupports: this._gateSupports, liveWallTiles: b.gate ? new Set(this.game.buildings.filter(o=>o.kind==='wall'&&o.alive).map(o=>o.z*this.map.size+o.x)) : null, center, frontage, fortressKit: !!plan?.kit, armoredWalls: this.game.culture === 'european' });
-    const station=b.kind==='wall'&&plots.find(p=>p.id===b.plotId)?.wallWalk?.find(([x,z])=>x===b.x&&z===b.z);
-    if(station){const [,,dx,dz]=station;const iron=new THREE.MeshLambertMaterial({color:0x535956}),timber=new THREE.MeshLambertMaterial({color:0xb08b60});
+    const ownedWard=b.kind==='wall'&&plots.find(p=>p.id===b.plotId);
+    const station=ownedWard?.wallWalk?.find(([x,z])=>x===b.x&&z===b.z);
+    if(station){const [,,dx,dz]=station,H=deckHeight(this.map,ownedWard,b.x,b.z);const iron=new THREE.MeshLambertMaterial({color:0x535956}),timber=new THREE.MeshLambertMaterial({color:0xb08b60});
       const add=(w,h,d,x,y,z,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;mesh.add(m);};
-      add(.98,.15,.98,0,DECK_HEIGHT-.075,0,iron);
-      for(const side of [-1,1])add(.065,DECK_HEIGHT,.065,dx*.55+dz*side*.22,DECK_HEIGHT/2,dz*.55-dx*side*.22,timber);
-      for(let i=1;i<=8;i++)add(dx?.08:.5,.07,dx?.5:.08,dx*.58,i*.31,dz*.58,timber);
+      add(.98,.18,.98,0,H-.09,0,iron);
+      for(const a of [-.39,.39])for(const b of [-.39,.39])add(.13,H,.13,a,H/2,b,iron);
+      for(const side of [-1,1])add(.065,H,.065,dx*.55+dz*side*.22,H/2,dz*.55-dx*side*.22,timber);
+      for(let i=1;i<=Math.floor(H/.31);i++)add(dx ? .08 : .5,.07,dx ? .5 : .08,dx*.58,i*.31,dz*.58,timber);
     }
     const painted = new Map();
     mesh.traverse(part => {
