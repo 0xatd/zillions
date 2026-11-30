@@ -33,6 +33,28 @@ export function castleStudyPlots(map,site) {
     // Camps/builders must have a walkable apron in the same local component.
     return parents.has(key(x-1,z))||parents.has(key(x+size,z))||parents.has(key(x,z-1))||parents.has(key(x,z+size));
   };
+  // P18 has a single-cell neck between fitted buildings. Preserve a walking
+  // route to each plot before placing the next one. This is a reservation of
+  // EXISTING dry tiles, never a paved road or a carve through the source ridge.
+  // Older layouts retain their original plot IDs and arrangement.
+  function compactAccess(p,size) {
+    const solid=(x,z)=>plots.some(b=>x>=b.x&&x<b.x+b.size&&z>=b.z&&z<b.z+b.size)
+      ||(x>=p.x&&x<p.x+size&&z>=p.z&&z<p.z+size);
+    const first=key(...start),q=[start],prev=new Map([[first,null]]);
+    for(let i=0;i<q.length;i++){
+      const [x,z]=q[i],k=key(x,z);
+      if((x===p.x-1||x===p.x+size)&&z>=p.z&&z<p.z+size ||
+         (z===p.z-1||z===p.z+size)&&x>=p.x&&x<p.x+size){
+        const path=[];for(let j=k;j!=null;j=prev.get(j))path.push(j);return path;
+      }
+      for(const [dx,dz]of [[1,0],[0,1],[-1,0],[0,-1]]){
+        const X=x+dx,Z=z+dz,K=key(X,Z);
+        if(prev.has(K)||!parents.has(K)||solid(X,Z))continue;
+        prev.set(K,k);q.push([X,Z]);
+      }
+    }
+    return null;
+  }
   const kinds=['camp_militia','camp_ranger','camp_sniper','house','farm','mill','house','farm','tower','tower','mine','house','farm','mill','tower','tower','house','farm'];
   for(const kind of kinds) {
     const size=kind.startsWith('camp_')?3:2,candidates=[];
@@ -42,7 +64,14 @@ export function castleStudyPlots(map,site) {
       candidates.push({x,z,score:Math.abs(d-ideal)});
     }
     candidates.sort((a,b)=>a.score-b.score||a.z-b.z||a.x-b.x);
-    const p=candidates[0];if(!p)continue;
+    let p=candidates[0];
+    if(site.referenceId==='P18') {
+      p=null;
+      for(const c of candidates){const route=compactAccess(c,size);if(!route)continue;
+        p=c;for(const k of route)taken.add(k);break;
+      }
+    }
+    if(!p)continue;
     plots.push({id:plots.length+1,kind,x:p.x,z:p.z,size,cx:p.x+size/2,cz:p.z+size/2,tier:0,paid:0,branch:null});reserve(p.x,p.z,size);
   }
   plots[0].plan={key:'terrain-study',label:'Terrain-fitted study',blurb:'Existing ground is preserved.',facing:0,reach:22,gates:[],streets,entrances:null,perimeters:[],natural:0,naturalShare:0,inner:false,outerWorks:0};

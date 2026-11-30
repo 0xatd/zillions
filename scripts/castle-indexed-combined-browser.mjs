@@ -14,7 +14,7 @@ try {
  await page.waitForFunction(()=>__app.game?.levelId===1000001&&!__app._loadingZoom,{timeout:120000});
  if(await page.locator('#mission-intro-skip').isVisible())await page.locator('#mission-intro-skip').click();
  await page.evaluate(()=>__app.game.exec({t:'found',s:0,p:0}));
- for(const [name,u,v] of [['island-mouth',.329,.09],['mideast-fortress',.583,.379],['midwest-mill',.30,.38],['west-gates',.108,.372],['sw-pond',.17,.57],['southcentral',.40,.65],['cn-cleft',.61,.252],['east-inset',.773,.279],['east-crossing',.707,.284],['east-village',.715,.324]]){
+ for(const [name,u,v] of [['island-mouth',.329,.09],['mideast-fortress',.583,.379],['midwest-mill',.30,.38],['west-gates',.108,.372],['sw-pond',.17,.57],['southcentral',.40,.65],['cn-cleft',.61,.252],['east-inset',.773,.279],['east-crossing',.707,.284],['east-village',.715,.324],['midwest-village',.285,.329],['west-habs',.042,.423],['east-frontage',.739,.314]]){
   if(process.env.QA_SCENES&&!process.env.QA_SCENES.split(',').includes(name))continue;
   await page.evaluate(({u,v})=>{
    const a=__app,m=a.map,N=m.size,H=N-4,W=H*190/238,L=(N-W)/2;
@@ -27,7 +27,7 @@ try {
   await page.waitForFunction(f=>__app.renderer.info.render.frame>f+10,frame,{timeout:60000});
   await page.screenshot({path:`${out}/${name}.png`});
  }
- const decor=await page.evaluate(()=>{const m=__app.map,fp=m._referenceDecorFootprints||[];return {count:fp.length,invalid:fp.filter(f=>{for(let z=f.z;z<f.z+f.sz;z++)for(let x=f.x;x<f.x+f.sx;x++)if(m.isWalkable(x,z)||m.isBuildable(x,z))return true;return false;})};});
+ const decor=await page.evaluate(()=>{const m=__app.map,fp=m._referenceDecorFootprints||[];return {count:fp.length,byLandmark:Object.fromEntries([...new Set(fp.map(f=>f.landmarkId))].map(id=>[id,fp.filter(f=>f.landmarkId===id).length])),invalid:fp.filter(f=>{for(let z=f.z;z<f.z+f.sz;z++)for(let x=f.x;x<f.x+f.sx;x++)if(m.isWalkable(x,z)||m.isBuildable(x,z))return true;return false;})};});
  assert.ok(decor.count>0);assert.deepEqual(decor.invalid,[]);
  assert.deepEqual(errors,[]);writeFileSync(`${out}/result.json`,JSON.stringify({errors,decor,note:'Combined runtime. Review-only camera/hero placement; normal fog, no source injection. Movement verified separately.'},null,2));
  console.log('Combined quadrant render passed');

@@ -1,3 +1,6 @@
+import { CASTLE_INDEXED_WEST_SOUTH_ROUTES } from './castle-indexed-west-south.js';
+import { CASTLE_INDEXED_EAST_NORTH_ROUTES } from './castle-indexed-east-north.js';
+import { civicPavers, habitat, makeSurveyPalette, transitArch } from './castle-settlement-art.js';
 // Source registered reconstruction dressing. Geometry follows the simulated
 // surfaces, never creates a second set of entrances or changes the tile graph.
 import * as THREE from 'three';
@@ -74,6 +77,8 @@ export function buildCastleIndexedBridge(map,b){
 export function buildCastleIndexedLandmarks(map){
  const group=new THREE.Group();group.name='indexed-landmark-kit';
  const hull=new THREE.MeshLambertMaterial({color:0xb6bdb5}),dark=new THREE.MeshLambertMaterial({color:0x455360}),solar=new THREE.MeshLambertMaterial({color:0x355a70}),glow=new THREE.MeshBasicMaterial({color:0x71d9d4}),amber=new THREE.MeshBasicMaterial({color:0xe6b95c});
+ const civicPalette=makeSurveyPalette();
+ let landmarkId=null;
  const occupied=new Set();map._referenceDecorFootprints=[];
  const box=(x,y,z,sx,sy,sz,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;group.add(m);return m;};
  // Solid volumes only fit entirely on existing blocked dry ground. No visible
@@ -86,7 +91,7 @@ export function buildCastleIndexedLandmarks(map){
    }if(valid)options.push({x,z,d:Math.hypot(x+sx/2-cx,z+sz/2-cz)});
   }options.sort((a,b)=>a.d-b.d||a.z-b.z||a.x-b.x);const p=options[0];if(!p)return null;
   for(let z=p.z;z<p.z+sz;z++)for(let x=p.x;x<p.x+sx;x++)occupied.add(map.idx(x,z));
-  map._referenceDecorFootprints.push({x:p.x,z:p.z,sx,sz});return [p.x+sx/2,p.z+sz/2];
+  map._referenceDecorFootprints.push({x:p.x,z:p.z,sx,sz,landmarkId});return [p.x+sx/2,p.z+sz/2];
  }
  // Source group05 shows paired rock/palm banks flanking the submerged mouth.
  // Put their entire feet in already-impassable deep water, never on the ford.
@@ -107,24 +112,41 @@ export function buildCastleIndexedLandmarks(map){
   const rock=new THREE.Mesh(new THREE.ConeGeometry(r,h,5),environmentMaterial('rock',{color:0x727f6c}));
   rock.position.set(x,h/2-.12,z);rock.rotation.z=.12;rock.castShadow=true;group.add(rock);
  }
+ for(const r of [...CASTLE_INDEXED_WEST_SOUTH_ROUTES,...CASTLE_INDEXED_EAST_NORTH_ROUTES]){
+  if(['indexed-west-village-street','indexed-village-east-approach'].includes(r.id))civicPavers(group,map,r.points.map(p=>point(map,p)),r.width,civicPalette);
+ }
  const descriptors=[...(map.referenceWestSouthLandmarks||[]),...(map.referenceIndexedEastNorthLandmarks||[])];
  for(const f of descriptors){
+  landmarkId=f.id;
   if(f.kind==='raised-crossing'||f.kind==='camp-observation')continue;
   if(f.kind==='settlement'){
-   const [cx,cz]=point(map,f.center||f.point),count=f.extent?5:3;
-   for(let i=0;i<count;i++){
-    const p=fit(cx+(i%3-1)*4,cz+(Math.floor(i/3)-.5)*4,7,2,2);if(!p)continue;
-    const[x,z]=p,y=map.groundY(x,z);box(x,y+.6,z,1.8,1.2,1.8,hull);box(x,y+1.25,z,2,.2,2,dark);box(x,y+1.4,z,1.5,.12,1.6,solar).rotation.z=.15;
-    box(x,y+.65,z+.91,.6,.16,.03,glow);
-   }
+   const [cx,cz]=point(map,f.center||f.point);
+   // A clustered main hall and smaller wings address a street, rather than a
+   // uniform field of two-tile solar cubes. All inhabited volume still fits
+   // onto pre-blocked dry terrain. Never obstruct a player's founding plot.
+   const west=f.id==='west-gunship-village',east=f.id==='indexed-east-village';
+   const pads=west?[[-3,5,3],[1,1,4],[4,-4,3],[-3,-4,3]]:
+     east?[[-4,-3,4],[0,-4,3],[4,1,3],[-2,3,3],[5,5,3]]:
+       [[-4,-2,4],[0,-3,3],[4,-3,3],[-2,3,3],[3,2,3]];
+   pads.forEach(([ox,oz,side],i)=>{
+    let p=fit(cx+ox,cz+oz,6,side,side);
+    if(!p){side=2;p=fit(cx+ox,cz+oz,5,2,2);}if(!p)return;
+    const yaw=Math.round(Math.atan2(cx-p[0],cz-p[1])/(Math.PI/2))*Math.PI/2;
+    habitat(group,map,p,side,yaw,i+(east?1:0),civicPalette);
+   });
   }else if(f.kind==='gate-complex'){
    const route=f.passages[0].map(p=>point(map,p));
    for(const idx of[0,2]){
     const [cx,cz]=route[idx],next=route[1],dx=next[0]-cx,dz=next[1]-cz,l=Math.hypot(dx,dz),nx=dz/l,nz=-dx/l;
-    const a=fit(cx+nx*3,cz+nz*3,3,1,1),b=fit(cx-nx*3,cz-nz*3,3,1,1);if(!a||!b)continue;
-    const ay=map.groundY(...a),by=map.groundY(...b),top=Math.max(ay,by)+3.6;
-    for(const [p,y]of[[a,ay],[b,by]]){box(p[0],(y+top)/2,p[1],.8,top-y,.8,hull);box(p[0],top+.05,p[1],1,.18,1,glow);}
-    const dx2=b[0]-a[0],dz2=b[1]-a[1],length=Math.hypot(dx2,dz2),beam=box((a[0]+b[0])/2,top-.3,(a[1]+b[1])/2,.65,.45,length,dark);beam.rotation.y=Math.atan2(dx2,dz2);
+    const post=(sign)=>{const x=cx+sign*nx*3,z=cz+sign*nz*3;
+      for(const size of [2,1]){const p=fit(x,z,3,size,size);if(p)return {p,size};}return null;};
+    const a=post(1),b=post(-1);
+    if(a&&b)transitArch(group,map,a.p,b.p,a.size,b.size,civicPalette);
+    else if(a||b){
+     // Never suppress trees for an unpaired post that will not be rendered.
+     const prev=map._referenceDecorFootprints.pop();
+     for(let z=prev.z;z<prev.z+prev.sz;z++)for(let x=prev.x;x<prev.x+prev.sx;x++)occupied.delete(map.idx(x,z));
+    }
    }
   }else if(f.kind==='shrine'){
    const [cx,cz]=point(map,f.center),p=fit(cx,cz,5,2,2);if(!p)continue;
