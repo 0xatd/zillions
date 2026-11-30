@@ -6,25 +6,36 @@
 // three.js — composites the full shroud (the darkest the map ever gets, before
 // the hero has explored anything) and holds it to:
 //   mean luminance >= 50  and  < 10% of pixels darker than 20.
+// The old painter (linear-sRGB values pushed straight onto the canvas, no
+// lift) put the Black Vale at a mean of 22.4 with 14.9% of pixels darker than
+// 20 — the dark biomes were the failure, and they are the ones to watch.
 // It also pins the marker palette: sites, hives, your hero, an ally and the
 // camera frame must each be their own colour, far from each other and from
-// the outline they are drawn on, so "which dot is me" is never a guess.
+// the outline they are drawn on, so "which dot is me" is never a guess — for
+// normal vision and under Machado-2009 simulations of protanopia,
+// deuteranopia and tritanopia (severity 1.0, i.e. dichromacy).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LEVELS, LABYRINTH_LEVELS, levelById, galaxyWorldKind } from '../src/config.js';
+import { LEVELS, LABYRINTH_LEVELS, GALAXY_WORLD_KINDS, levelById, galaxyWorldKind } from '../src/config.js';
 import { TerrainField } from '../src/terrain.js';
 import {
   MINIMAP_SHROUD, MINIMAP_MIN_MEAN_LUMA, MINIMAP_MAX_DARK_SHARE, MINIMAP_DARK_LUMA,
-  MINIMAP_MARKERS, MINIMAP_MARKER_MIN_DE, MINIMAP_OUTLINE_MIN_DE,
+  MINIMAP_MARKERS, MINIMAP_MARKER_MIN_DE, MINIMAP_OUTLINE_MIN_DE, MINIMAP_CVD_MIN_DE,
   paintMinimapBase, applyMinimapShroud, luminanceStats, liftHex, hexToRgb, luminance, hexToLab, deltaE76,
 } from '../src/minimap.js';
+
+// The galaxy past the authored front: ids are LEVELS.length + 1 .., and the
+// world kind repeats on an 8-planet cycle (galaxyWorldKind: cycle = n % 8 —
+// five standard worlds, two holdouts, one derelict). One full cycle from the
+// first galaxy id therefore samples every kind; the test below asserts that
+// so a change to the cycle length fails here instead of sampling silently short.
+const GALAXY_KIND_CYCLE = 8;
+const GALAXY_SAMPLE_IDS = Array.from({ length: GALAXY_KIND_CYCLE }, (_, i) => LEVELS.length + 1 + i);
 
 const MAPS = [
   ...LEVELS.map((l) => ({ id: l.id, name: l.name, level: l })),
   ...LABYRINTH_LEVELS.map((l) => ({ id: l.id, name: l.name, level: l })),
-  // The galaxy past the authored front: every world kind in the 8-planet cycle
-  // (standard, holdout, derelict) with its hue-shifted palettes.
-  ...[6, 7, 8, 9, 10, 11, 12, 13].map((id) => ({ id, name: `Galaxy ${id} (${galaxyWorldKind(id)})`, level: levelById(id) })),
+  ...GALAXY_SAMPLE_IDS.map((id) => ({ id, name: `Galaxy ${id} (${galaxyWorldKind(id)})`, level: levelById(id) })),
 ];
 
 function render(level) {
@@ -59,21 +70,64 @@ for (const { id, name, level } of MAPS) {
   });
 }
 
-test('minimap markers are distinct colours, each far from its outline', (t) => {
-  const names = ['site', 'hive', 'hero', 'ally', 'camera'];
-  const labs = Object.fromEntries(Object.entries(MINIMAP_MARKERS).map(([k, v]) => [k, hexToLab(v)]));
-  for (const a of names) {
-    const d = deltaE76(labs[a], labs.outline);
-    t.diagnostic(`${a} vs outline: dE ${d.toFixed(1)}`);
-    assert.ok(d >= MINIMAP_OUTLINE_MIN_DE, `${a} marker is only dE ${d.toFixed(1)} from its outline (bar ${MINIMAP_OUTLINE_MIN_DE})`);
-    for (const b of names) {
-      if (a >= b) continue;
-      const de = deltaE76(labs[a], labs[b]);
-      t.diagnostic(`${a} vs ${b}: dE ${de.toFixed(1)}`);
-      assert.ok(de >= MINIMAP_MARKER_MIN_DE, `${a} and ${b} markers are only dE ${de.toFixed(1)} apart (bar ${MINIMAP_MARKER_MIN_DE})`);
-    }
+test('the galaxy sample covers every world kind', (t) => {
+  const kinds = new Set(GALAXY_SAMPLE_IDS.map((id) => galaxyWorldKind(id)));
+  t.diagnostic(`sampled ids ${GALAXY_SAMPLE_IDS.join(', ')}: kinds ${[...kinds].sort().join(', ')}`);
+  for (const kind of Object.keys(GALAXY_WORLD_KINDS)) {
+    assert.ok(kinds.has(kind), `galaxy sample ${GALAXY_SAMPLE_IDS.join('..')} never reaches a '${kind}' world — the ${GALAXY_KIND_CYCLE}-planet cycle in galaxyWorldKind moved`);
   }
 });
+
+// Machado, Oliveira & Fernandes (2009), "A Physiologically-based Model for
+// Simulation of Color Vision Deficiency", IEEE TVCG 15(6), Table 1 — the
+// severity-1.0 matrices (dichromacy, the worst case). They act on linear sRGB.
+const MACHADO_2009_SEVERITY_1 = {
+  protanopia: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+  deuteranopia: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]],
+  tritanopia: [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.303900]],
+};
+
+// What a commander with that deficiency sees: sRGB -> linear -> matrix ->
+// clamp -> back to an 8-bit sRGB hex, the same rounding a canvas would show.
+function simulateCvd(hex, matrix) {
+  const lin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  const enc = (c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
+  const rgb = hexToRgb(hex).map(lin);
+  const q = (v) => Math.max(0, Math.min(255, Math.round(enc(Math.max(0, Math.min(1, v))) * 255)));
+  const out = matrix.map((row) => row[0] * rgb[0] + row[1] * rgb[1] + row[2] * rgb[2]);
+  return (q(out[0]) << 16) | (q(out[1]) << 8) | q(out[2]);
+}
+
+const MARKER_NAMES = ['site', 'hive', 'hero', 'ally', 'camera'];
+
+// One pass over every marker pair and every marker-vs-outline distance under
+// one view of the palette, holding each to its bar.
+function checkMarkerDistances(t, label, labs, pairBar, outlineBar) {
+  for (const a of MARKER_NAMES) {
+    const d = deltaE76(labs[a], labs.outline);
+    t.diagnostic(`${label}: ${a} vs outline dE ${d.toFixed(1)}`);
+    assert.ok(d >= outlineBar, `${label}: ${a} marker is only dE ${d.toFixed(1)} from its outline (bar ${outlineBar})`);
+    for (const b of MARKER_NAMES) {
+      if (a >= b) continue;
+      const de = deltaE76(labs[a], labs[b]);
+      t.diagnostic(`${label}: ${a} vs ${b} dE ${de.toFixed(1)}`);
+      assert.ok(de >= pairBar, `${label}: ${a} and ${b} markers are only dE ${de.toFixed(1)} apart (bar ${pairBar})`);
+    }
+  }
+}
+
+test('minimap markers are distinct colours, each far from its outline', (t) => {
+  const labs = Object.fromEntries(Object.entries(MINIMAP_MARKERS).map(([k, v]) => [k, hexToLab(v)]));
+  checkMarkerDistances(t, 'normal vision', labs, MINIMAP_MARKER_MIN_DE, MINIMAP_OUTLINE_MIN_DE);
+});
+
+for (const [kind, matrix] of Object.entries(MACHADO_2009_SEVERITY_1)) {
+  test(`minimap markers stay distinct under ${kind} (Machado 2009, severity 1.0)`, (t) => {
+    const labs = Object.fromEntries(
+      Object.entries(MINIMAP_MARKERS).map(([k, v]) => [k, hexToLab(simulateCvd(v, matrix))]));
+    checkMarkerDistances(t, kind, labs, MINIMAP_CVD_MIN_DE, MINIMAP_CVD_MIN_DE);
+  });
+}
 
 test('liftHex brightens dark tiles most and leaves white alone', () => {
   const lum = (hex) => luminance(...hexToRgb(hex));

@@ -30,20 +30,26 @@ export const MINIMAP_DARK_LUMA = 20;
 // Marker palette for the overlay. Each marker a commander tells apart at a
 // glance — sites, hives, your hero, an ally, the camera frame — gets its own
 // colour family; the test asserts every pair is far enough apart in CIELAB
-// that "which dot is me" is never a guess.
+// that "which dot is me" is never a guess — under normal vision and under a
+// Machado-2009 simulation of protanopia, deuteranopia and tritanopia. The
+// previous pink ally (#ff6ec7) sat only ΔE 15.8 from the azure hero under
+// protanopia; mint against a deeper azure clears the bar on all three.
 export const MINIMAP_MARKERS = {
   site: 0xffd75e,     // gold — founding candidates (rings)
-  hive: 0xb44dff,     // violet — living hive nests (diamonds)
-  hero: 0x35b9ff,     // azure — your hero (circle with a white core)
-  ally: 0xff6ec7,     // pink — a co-op partner's hero (circle)
+  hive: 0x9500ff,     // violet — living hive nests (diamonds)
+  hero: 0x0694f9,     // azure — your hero (circle with a white core)
+  ally: 0x74fba1,     // mint — a co-op partner's hero (circle)
   camera: 0xffffff,   // white — the camera frame (outlined square)
   outline: 0x0b0e13,  // near-black — every marker's contrast outline
 };
 
 // Every pair of marker colours must sit at least this far apart in CIELAB
-// (ΔE76), and each at least this far from the outline it is drawn on.
+// (ΔE76), and each at least this far from the outline it is drawn on. The
+// CVD bar is the same distance measured after simulating each deficiency at
+// severity 1.0 (dichromacy — the worst case).
 export const MINIMAP_MARKER_MIN_DE = 40;
 export const MINIMAP_OUTLINE_MIN_DE = 60;
+export const MINIMAP_CVD_MIN_DE = 25;
 
 export function hexToRgb(hex) {
   return [(hex >> 16 & 255) / 255, (hex >> 8 & 255) / 255, (hex & 255) / 255];
@@ -54,7 +60,12 @@ export function rgbToHex(r, g, b) {
   return (q(r) << 16) | (q(g) << 8) | q(b);
 }
 
-// Rec. 709 luminance of an sRGB triple in 0..1.
+// Rec. 709 luma of an sRGB triple: 0.2126 R + 0.7152 G + 0.0722 B on the
+// gamma-encoded values, not the linearised light. Unit-agnostic — it returns
+// whatever scale it is given, and both callers rely on that: liftHex feeds it
+// the 0..1 floats from hexToRgb (and gets 0..1 back), while luminanceStats
+// feeds it raw 0..255 ImageData bytes (and gets 0..255 back, the scale the
+// bar above — MINIMAP_MIN_MEAN_LUMA, MINIMAP_DARK_LUMA — is written in).
 export function luminance(r, g, b) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
