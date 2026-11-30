@@ -1,3 +1,4 @@
+import {appendMillGates} from './castle-wall-walk.js';
 // The pre-designed city.
 //
 // Every level raises a city with a PLAN: a silhouette, a number of gates, a
@@ -157,6 +158,7 @@ const angDiff = (a, b) => {
 export function generatePlots(map, anchor = null, opts = {}) {
   if (map.referenceStudy) {
     const site=anchor || map.sites[0],plots=castleStudyPlots(map,site,opts.castlePlanVersion);
+    if(opts.millGates && site.referenceId==='P09')return appendMillGates(plots);
     return opts.northBaySalvage ? appendNorthBaySalvage(map,site,plots) : plots;
   }
   const N = map.size;

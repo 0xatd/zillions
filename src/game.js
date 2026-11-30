@@ -1,3 +1,4 @@
+import {station,tickDeck,wallHeight} from './castle-wall-walk.js';
 import { STRONGHOLDS, fortressTiles } from './castle-strongholds.js';
 import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
@@ -118,6 +119,7 @@ export class Game {
     this.levelId = snap ? snap.level : levelId;
     this.mode = snap ? snap.mode || 'campaign' : mode;
     this.level = levelById(this.levelId || 1);
+    this.millGates=!!this.level.castleFlagship&&(!snap||snap.millGates===true);
     this.northBaySalvage=!!this.level.castleFlagship&&(!snap||snap.northBaySalvage===true);
     this.economy = { startGold: START_GOLD, income: 1, pressure: 1, ...(this.level.economy || {}) };
     this.boss = null;
@@ -295,7 +297,7 @@ export class Game {
     return {
       v: SNAPSHOT_VERSION, seed: this.map.seed, diff: this.diffKey, heroKeys: this.heroKeys, level: this.levelId, mode: this.mode,
       culture: this.culture,
-      ...(this.level.reconstruction ? { layoutVersion: this.level.layoutVersion,castlePlanVersion:this.castlePlanVersion,...(this.northBaySalvage?{northBaySalvage:true}:{}) } : {}),
+      ...(this.level.reconstruction ? { layoutVersion: this.level.layoutVersion,...(this.millGates?{millGates:true}:{}),castlePlanVersion:this.castlePlanVersion,...(this.northBaySalvage?{northBaySalvage:true}:{}) } : {}),
       ...(this.mode === 'daily' && this.daily ? { daily: this._dailySnap() } : {}),
       time: snapNum(this.time), threat: snapNum(this.threat), threatLevel: this.threatLevel,
       phase: this.phase, finalStand: this.finalStand ? 1 : 0,
@@ -358,7 +360,7 @@ export class Game {
         id: u.id, expeditionOwner:u.expeditionOwner ?? null, k: u.key, x: snapNum(u.x), z: snapNum(u.z),
         order: this.units.indexOf(u),
         hp: snapNum(u.hp), camp: u.camp || 0,
-        hx: snapNum(u.holdX || u.x), hz: snapNum(u.holdZ || u.z),
+        ...(u.deck?{deck:{...u.deck}}:{}),hx: snapNum(u.holdX || u.x), hz: snapNum(u.holdZ || u.z),
         cd: snapNum(u.cooldown || 0), rt: snapNum(u.retargetT || 0), facing: snapNum(u.facing || 0),
         target: u.target ? u.target.id : null, targetNest: u.targetNest ? u.targetNest.id : null,
         node: u.targetNodeId != null ? u.targetNodeId : -1, gi: u.targetGi ?? -1,
@@ -467,7 +469,7 @@ export class Game {
       startedAt: Number.isFinite(snap.firstSiege.startedAt) ? snap.firstSiege.startedAt : snap.firstSiege.stage === 'opening' ? null : this.time,
     } : null;
     if (this.site >= 0) {
-      this.plots = generatePlots(this.map, this.map.sites[this.site], { levelId: this.levelId, siteIdx: this.site, castlePlanVersion:this.castlePlanVersion,northBaySalvage:this.northBaySalvage });
+      this.plots = generatePlots(this.map, this.map.sites[this.site], { levelId: this.levelId, siteIdx: this.site, castlePlanVersion:this.castlePlanVersion,millGates:this.millGates,northBaySalvage:this.northBaySalvage });
       this._claimed = true; // ownership comes from the save, not a fresh roll
       this._buildLaneSystems(this.map.sites[this.site]);
     }
@@ -568,7 +570,7 @@ export class Game {
       u.expeditionOwner = us.expeditionOwner ?? null;
       u.id = us.id; // keep saved ids so they can't collide with future spawns
       u.hp = us.hp;
-      u.holdX = us.hx; u.holdZ = us.hz;
+      u.deck=us.deck?{...us.deck}:null;u.holdX = us.hx; u.holdZ = us.hz;
       u.cooldown = us.cd || 0;
       u._restoreOrder = us.order ?? Number.MAX_SAFE_INTEGER;
       u.retargetT = us.rt || 0;
@@ -941,7 +943,7 @@ export class Game {
     const site = this.map.sites[siteIdx];
     if (!site) return;
     this.site = siteIdx;
-    this.plots = generatePlots(this.map, site, { levelId: this.levelId, siteIdx: siteIdx, castlePlanVersion:this.castlePlanVersion,northBaySalvage:this.northBaySalvage });
+    this.plots = generatePlots(this.map, site, { levelId: this.levelId, siteIdx: siteIdx, castlePlanVersion:this.castlePlanVersion,millGates:this.millGates,northBaySalvage:this.northBaySalvage });
     const hqPlot = this.plots.find((pl) => pl.kind === 'hq');
     this._construct(hqPlot, true); // the Keep rises with the founding
     this.hq = this.buildings.find((b) => b.kind === 'hq');
@@ -1491,6 +1493,7 @@ export class Game {
       }
     }
 
+    if(plot.wallWalk && this.stance==='defend')this._anchorDefense();
     // Camps are faucets: they muster a squad now, then again on their timer.
     const unitKey = PLOT_KINDS[plot.kind].unit;
     if (unitKey) {
@@ -2850,7 +2853,7 @@ export class Game {
       for (const o of this.units) if (!o.hero && !o.dead) n++;
       [u.holdX, u.holdZ] = this._defendSlot(u, n + 1, n);
     }
-    this.units.push(u);
+    this.units.push(u);station(this,u);
     return u;
   }
 
@@ -2882,6 +2885,7 @@ export class Game {
           || (a.squadIndex ?? 0) - (b.squadIndex ?? 0) || a.id - b.id;
       });
     for (let i = 0; i < troops.length; i++) {
+      station(this,troops[i]);
       [troops[i].holdX, troops[i].holdZ] = this._defendSlot(troops[i], troops.length, i);
     }
   }
@@ -4919,7 +4923,7 @@ export class Game {
       if (u.dead) continue;
 
       if (!u.hero) {
-        if (this.stance === 'guard') {
+        if(tickDeck(this,u,dt)){ /* Wall station owns movement; targeting below stays live. */ } else if (this.stance === 'guard') {
           // GUARD: escort the nearest living hero, loosely fanned out by id.
           u.route = null;
           let h = null, hd = Infinity;
@@ -5062,7 +5066,7 @@ export class Game {
             }
           }
           const kind = u.hero ? (w.melee ? 'melee' : w.shotgun ? 'shotgun' : 'hero') : u.key;
-          this.emit({ type: 'shot', kind, fromId: u.id, heroKey: u.hero ? u.key : null, fx: u.x, fz: u.z, tx: zb.x, tz: zb.z, fy: u.hero ? 0.9 : 0.7, targetScale: zb.def.scale, damage: hitDamage, crit: attackCrit });
+          this.emit({ type: 'shot', kind, fromId: u.id, heroKey: u.hero ? u.key : null, fx: u.x, fz: u.z, tx: zb.x, tz: zb.z, fy: u.hero ? 0.9 : 0.7+wallHeight(u), targetScale: zb.def.scale, damage: hitDamage, crit: attackCrit });
           if (w.noise > 0) this.wakeZombies(u.x, u.z, w.noise);
         }
       } else if (u.targetNest && u.targetNest.alive && u.cooldown <= 0) {
@@ -5072,7 +5076,7 @@ export class Game {
           u.facing = Math.atan2(n.x - u.x, n.z - u.z);
           this._damageNest(n, hitDmg());
           const kind = u.hero ? (w.melee ? 'melee' : w.shotgun ? 'shotgun' : 'hero') : u.key;
-          this.emit({ type: 'shot', kind, fromId: u.id, heroKey: u.hero ? u.key : null, fx: u.x, fz: u.z, tx: n.x, tz: n.z, fy: u.hero ? 0.9 : 0.7, targetKind: 'nest' });
+          this.emit({ type: 'shot', kind, fromId: u.id, heroKey: u.hero ? u.key : null, fx: u.x, fz: u.z, tx: n.x, tz: n.z, fy: u.hero ? 0.9 : 0.7+wallHeight(u), targetKind: 'nest' });
           if (w.noise > 0) this.wakeZombies(u.x, u.z, w.noise);
         }
       }

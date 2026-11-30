@@ -1,6 +1,6 @@
 // Original local history, not a recovered WC3 mission. No bonuses/free builds.
 export const SETTLEMENT_RUINS={
- P09:{name:'The Last Grist',rebuildText:'Finish a mill to repair the old gristwheel.',title:'The Last Grist',story:'When the valley roads closed, the millers sent their last grain sled south. The broken wheel still faces the western haul road.',rebuildKind:'mill',choice:'Cover the west haul road or hold the southern sled road. One patrol cannot watch both.'},
+ P09:{name:'The Last Grist',rebuildText:'Finish a mill to repair the old gristwheel.',title:'The Last Grist',story:'The millers cut the west crane’s counterweight to stop the convoy. Their last grain sled escaped through the south notch; its tracks still cross the yard.',rebuildKind:'mill',choice:'Cover the west haul road or hold the southern sled road. One patrol cannot watch both.'},
 };
 export function makeSettlementRuin(T,id,state='abandoned'){
  if(!SETTLEMENT_RUINS[id])return null;

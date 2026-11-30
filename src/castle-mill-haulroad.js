@@ -146,22 +146,25 @@ export function buildMillHaulroad(T,map,fit){
  // Weathered freight crane crowns the two rock shoulders of the west cut.
  const A=fit?.(s.x-14.5,s.z-7.5,2,2,2),B=fit?.(s.x-14.5,s.z+1.8,2,2,2);
  if(A&&B){const [x,z]=A,[X,Z]=B;let high=0;for(let i=0;i<=24;i++)high=Math.max(high,ground(x+(X-x)*i/24,z+(Z-z)*i/24));
-  const top=high+4.8;for(const[a,b]of [A,B]){let y=ground(a,b);box(stone,a,y+.44,b,1.74,.88,1.74);box(brick,a,(top+y+.68)/2,b,1.25,top-y-.68,1.32);box(verdigris,a,top-.07,b,1.82,.35,1.8);}
-  for(const k of [-.43,.43])bar(iron,[x+k,top+.1,z],[X+k,top+.1,Z],.18,.38);
-  // Worn pulley dais, split masonry courses and surviving gussets distinguish
-  // the freight passage from two plain square towers.
-  for(const [u,v] of [A,B]){
-   const y=ground(u,v),height=top-y;for(const h of [.21,.59,.89])box(stone,u,y+h*height,v,1.54,.22,1.53);
-   for(const q of [-.51,.51]){box(coal,u+q,y+height*.58,v+.68,.13,height*.61,.08);box(stone,u+q,top-.68,v+.70,.24,.59,.12);}
-   bar(iron,[u-.72,top-.98,v],[u-.29,top+.03,v],.16,.18);bar(iron,[u+.72,top-.98,v],[u+.29,top+.03,v],.16,.18);
-  }
+  // The dropped counterweight sheared the south pier. Keeping the broken
+  // foreground half low exposes the real bought parapet, rather than hiding
+  // defenders behind two enormous intact columns at the default camera yaw.
+  const top=high+3.25,nearY=ground(X,Z),endX=x+.45*(X-x),endZ=z+.45*(Z-z);
+  const y=ground(x,z);box(stone,x,y+.32,z,1.45,.64,1.45);box(brick,x,(top+y+.42)/2,z,.88,top-y-.42,.92);box(verdigris,x,top-.07,z,1.43,.26,1.2);
+  for(const h of [.21,.59,.89])box(stone,x,y+h*(top-y),z,1.08,.16,1.07);
+  box(stone,X,nearY+.27,Z,1.65,.54,1.72);box(brick,X-.19,nearY+.73,Z+.03,1.09,.43,1.12,-.12);
+  for(let i=0;i<3;i++)box(stone,X-.47+i*.31,nearY+.97-i*.09,Z+.16,.26,.23,.53,.14*i);
+  for(const q of [-.38,.38])bar(iron,[x+q,top+.1,z],[endX+q,top-.21,endZ],.14,.28);
+  bar(iron,[x,top-1.05,z],[endX,top-.18,endZ],.14,.20);
+  const hub=cyl(coal,X+.29,nearY+.64,Z-.33,.42,.42,.40,10);hub.rotation.z=1.15;
   const t=.22,wx=x*(1-t)+X*t,wz=z*(1-t)+Z*t;
   let winch=cyl(verdigris,wx,top+.16,wz,.55,.55,.92,10);winch.rotation.z=Math.PI/2;
   for(const q of [-.41,.41]){const rim=cyl(coal,wx+q,top+.16,wz,.64,.64,.12,12);rim.rotation.z=Math.PI/2;}
   for(const q of [-.31,.31])bar(coal,[wx+q,top+.10,wz],[wx+q,top-.97,wz],.045,.045);
   bar(stone,[wx-.36,top-.98,wz],[wx+.36,top-.98,wz],.12,.15);
-  const a=[x,top+1.13,z],b=[X,top+1.13,Z];bar(oak,a,b,.32,.30);
-  for(let i=0;i<6;i++){const t=i/6,u=(i+1)/6;bar(iron,[x*(1-t)+X*t,top+(i%2?1.14:.2),z*(1-t)+Z*t],[x*(1-u)+X*u,top+(i%2?.2:1.14),z*(1-u)+Z*u],.13,.14);}
+  const a=[x,top+.78,z],b=[endX,top+.27,endZ];bar(oak,a,b,.22,.21);
+  for(let i=0;i<4;i++){const t=i/4,u=(i+1)/4;bar(iron,[x*(1-t)+endX*t,top+(i%2?.63:.08)-t*.38,z*(1-t)+endZ*t],[x*(1-u)+endX*u,top+(i%2?.08:.63)-u*.38,z*(1-u)+endZ*u],.11,.13);}
+
  }
  return g;
 }

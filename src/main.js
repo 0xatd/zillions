@@ -1,3 +1,4 @@
+import {wallHeight,DECK_HEIGHT} from './castle-wall-walk.js';
 import {castleChoiceCue} from './castle-site-strategy.js';
 import { WORLD_PLAY_ENABLED } from './modes.js';
 import {StrategicMap,settleLocalEncounter,reserveLocalEncounter} from './strategic-map.js';
@@ -7075,7 +7076,7 @@ class App {
       if (n.alive && n.hp < n.maxHp) add(n.x, gy(n.x, n.z) + 2.6, n.z, n.hp / n.maxHp, 2.2);
     }
     for (const u of g.units) {
-      if (u.hp < u.maxHp) add(u.x, gy(u.x, u.z) + 1.45, u.z, Math.max(0, u.hp / u.maxHp), 0.8);
+      if (u.hp < u.maxHp) add(u.x, gy(u.x, u.z)+wallHeight(u) + 1.45, u.z, Math.max(0, u.hp / u.maxHp), 0.8);
     }
     for (const zb of g.zombies) {
       if (zb.type === 'brute' && zb.hp < zb.maxHp && visibleInFog(fogVisionSources(g),zb.x,zb.z)) { add(zb.x, gy(zb.x, zb.z) + 2.1, zb.z, zb.hp / zb.maxHp, 1.1); if (i >= MAXB) break; }
@@ -7481,6 +7482,13 @@ class App {
       [frontageTile % this.map.size + .5, Math.floor(frontageTile / this.map.size) + .5];
     const mesh = buildBuildingMesh(b, { mapSize: this.game.map.size, wallTiles: this._wallTiles,
       archTiles: this._archTiles, gateMain: this._gateMain, gateSupports: this._gateSupports, liveWallTiles: b.gate ? new Set(this.game.buildings.filter(o=>o.kind==='wall'&&o.alive).map(o=>o.z*this.map.size+o.x)) : null, center, frontage, fortressKit: !!plan?.kit, armoredWalls: this.game.culture === 'european' });
+    const station=b.kind==='wall'&&plots.find(p=>p.id===b.plotId)?.wallWalk?.find(([x,z])=>x===b.x&&z===b.z);
+    if(station){const [,,dx,dz]=station;const iron=new THREE.MeshLambertMaterial({color:0x535956}),timber=new THREE.MeshLambertMaterial({color:0xb08b60});
+      const add=(w,h,d,x,y,z,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;mesh.add(m);};
+      add(.98,.15,.98,0,DECK_HEIGHT-.075,0,iron);
+      for(const side of [-1,1])add(.065,DECK_HEIGHT,.065,dx*.55+dz*side*.22,DECK_HEIGHT/2,dz*.55-dx*side*.22,timber);
+      for(let i=1;i<=8;i++)add(dx?.08:.5,.07,dx?.5:.08,dx*.58,i*.31,dz*.58,timber);
+    }
     const painted = new Map();
     mesh.traverse(part => {
       if (part.isMesh && part.material?.isMeshLambertMaterial && part.geometry.getAttribute('color')) {
@@ -7788,7 +7796,7 @@ class App {
       const teamRing = rec.mesh.userData.teamRing;
       if (teamRing) teamRing.material.color.setHex(rec.hit ? 0xfff6ee : teamRing.userData.teamColor);
       rec.lastHp = u.hp;
-      const ground = this.map.groundY(u.x, u.z);
+      const ground = this.map.groundY(u.x, u.z)+wallHeight(u);
       const preset = this.tacticalVisuals?.preset;
       const lod = preset?.impostorDistance || 0;
       const dx = u.x - this.focus.x;
@@ -8130,7 +8138,7 @@ class App {
           this._inspectRing=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0x83e8ff,transparent:true,opacity:.9,depthWrite:false}));
         }
         if(!this._inspectRing.parent)this.scene.add(this._inspectRing);
-        this._inspectRing.visible=true;this._inspectRing.position.set(unit.x,this.map.groundY(unit.x,unit.z)+.1,unit.z);
+        this._inspectRing.visible=true;this._inspectRing.position.set(unit.x,this.map.groundY(unit.x,unit.z)+wallHeight(unit)+.1,unit.z);
         this._inspectRing.material.color.setHex(selected.enemy?0xff7777:0x83e8ff);
         this.tacticalVisuals.setSelection(selected.enemy?[]:[this.unitMeshes.get(unit.id)?.mesh],0x83e8ff);
         return;
@@ -8383,7 +8391,7 @@ class App {
       for(const [actors,enemy] of [[this.game.units,false],[this.game.zombies,true]])for(const unit of actors){
         if(unit.dead||unit.hp<=0)continue;
         if(enemy&&!vision.some(v=>Math.hypot(v.x-unit.x,v.z-unit.z)<v.radius))continue;
-        const world=new THREE.Vector3(unit.x,this.map.groundY(unit.x,unit.z)+(unit.hero?1.3:.9),unit.z);
+        const world=new THREE.Vector3(unit.x,this.map.groundY(unit.x,unit.z)+wallHeight(unit)+(unit.hero?1.3:.9),unit.z);
         const screen=world.clone().project(this.camera);
         if(screen.z< -1||screen.z>1)continue;
         const distance=Math.hypot(rect.left+(screen.x+1)*rect.width/2-e.clientX,rect.top+(1-screen.y)*rect.height/2-e.clientY);
@@ -8495,7 +8503,7 @@ class App {
     for (const unit of this.game.zombies) {
       if (unit.dead || unit.hp <= 0) continue;
       if (!vision.some((v) => Math.hypot(v.x - unit.x, v.z - unit.z) < v.radius)) continue;
-      const world = new THREE.Vector3(unit.x, this.map.groundY(unit.x, unit.z) + 0.9, unit.z);
+      const world = new THREE.Vector3(unit.x, this.map.groundY(unit.x, unit.z)+wallHeight(unit) + 0.9, unit.z);
       const screen = world.clone().project(this.camera);
       if (screen.z < -1 || screen.z > 1) continue;
       const distance = Math.hypot(rect.left + (screen.x + 1) * rect.width / 2 - e.clientX, rect.top + (1 - screen.y) * rect.height / 2 - e.clientY);

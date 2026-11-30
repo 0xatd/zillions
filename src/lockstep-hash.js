@@ -33,6 +33,7 @@ export function stateHash(g) {
       for(const v of [enemy.id,w.x,w.z,w.r,w.t,w.duration,w.damage])h=(h*31+Math.round(v*1000))|0;
     }
   }
+  for(const unit of g.units) if(unit.deck) h=(h*31+hashString(JSON.stringify([unit.id,unit.deck.id,Math.round(unit.deck.climb*10000)])))|0;
   for (const unit of g.units) if(!unit.hero && unit.spellBuffs) h=(h*31+hashString(JSON.stringify(unit.spellBuffs)))|0;
   for (const unit of g.units) if(unit.expeditionOwner != null) h=(h*31+hashString(JSON.stringify([unit.id,unit.expeditionOwner,unit.hp])))|0;
   for (const hr of g.heroes) {
