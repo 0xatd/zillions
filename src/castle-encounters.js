@@ -26,3 +26,11 @@ export const CASTLE_ENCOUNTERS = Object.freeze([
   entry('ne-wooded-corridor','observed-engagement',22,10670,[sample(21,.66,.21)],
     'Elongated north/south grassy clearing, broken western rock and dense eastern tree bank.'),
 ]);
+
+// Text explicitly locates the event but not a unique map pixel. Quest targets
+// are not necessarily spawned: preserve the distinction from the named summon.
+export const CASTLE_UNLOCATED_ENCOUNTERS = Object.freeze([
+  Object.freeze({id:'royalty-summon',kind:'announced-summon',place:'inside Royalty Base at the camping villagers',clip:29,second:15,uv:null}),
+  Object.freeze({id:'northern-forest-quest',kind:'quest-target',place:'northern forest',clip:25,second:10,uv:null}),
+  Object.freeze({id:'southern-forest-quest',kind:'alternate-quest-target',place:'southern forest',clip:25,second:10,uv:null}),
+]);

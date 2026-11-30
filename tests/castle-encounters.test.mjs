@@ -8,6 +8,8 @@ import { buildInlandShrine } from '../src/castle-shrine-art.js';
 test('registered encounters are immutable independent observations, never active hives',()=>{
  const level=levelById(CASTLE_RECONSTRUCTION_ID),m=new TerrainField(level.seed,level.theme,{size:level.size,nests:level.nests});
  assert.equal(m.referenceEncounters,CASTLE_ENCOUNTERS);assert.deepEqual(m.nestSpots,[]);
+ assert.deepEqual(m.referenceUnlocatedEncounters.map(e=>e.uv),[null,null,null]);
+ assert.equal(m.referenceUnlocatedEncounters.filter(e=>e.kind==='announced-summon').length,1);
  assert.equal(new Set(CASTLE_ENCOUNTERS.map(r=>r.id)).size,7);
  for(const r of CASTLE_ENCOUNTERS){
   assert.ok(r.landmark && r.samples.length);

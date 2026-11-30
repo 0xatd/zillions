@@ -4,7 +4,7 @@ import { applyCastleIndexedWestSouth, CASTLE_INDEXED_WEST_SOUTH_SITES } from './
 import { applyCastleIndexedEastNorthSurface } from './castle-indexed-east-north.js';
 // Source-registered *coarse study*, not recovered WC3 collision/trigger data.
 // Coordinates below are measured on the 760x952 enlarged minimap, x east/z south.
-import { CASTLE_ENCOUNTERS } from './castle-encounters.js';
+import { CASTLE_ENCOUNTERS, CASTLE_UNLOCATED_ENCOUNTERS } from './castle-encounters.js';
 import { TILE } from './config.js';
 import { applyCastleSwPondFaces } from './castle-sw-pond.js';
 import { applyCastleRelief } from './castle-reference-relief.js';
@@ -94,5 +94,6 @@ export function buildCastleReference(map) {
   map.nestSpots=[];map.nodeSpots=[];map.chokeSpots=[];map.roadPaths=[];map.outpostSpots=[];
   // Source-registered sightings for comparison tools; no AI consumes these.
   map.referenceEncounters=CASTLE_ENCOUNTERS;
+  map.referenceUnlocatedEncounters=CASTLE_UNLOCATED_ENCOUNTERS;
   map.referenceStudy=true;
 }
