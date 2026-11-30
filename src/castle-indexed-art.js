@@ -1,5 +1,6 @@
 import { CASTLE_INDEXED_WEST_SOUTH_ROUTES } from './castle-indexed-west-south.js';
 import { CASTLE_INDEXED_EAST_NORTH_ROUTES } from './castle-indexed-east-north.js';
+import { buildMillHaulroad } from './castle-mill-haulroad.js';
 import { civicPavers, habitat, makeSurveyPalette, transitArch } from './castle-settlement-art.js';
 // Source registered reconstruction dressing. Geometry follows the simulated
 // surfaces, never creates a second set of entrances or changes the tile graph.
@@ -180,6 +181,7 @@ export function buildCastleIndexedLandmarks(map){
   }
  }
  addIslandGrove(group,map,occupied,shorePalms);
+ landmarkId='mill-haulroad';group.add(buildMillHaulroad(THREE,map,fit));
  map.referenceDecorMask=occupied;
  mergeStaticMeshes(group);return group;
 }

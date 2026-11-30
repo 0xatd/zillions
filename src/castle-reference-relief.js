@@ -1,3 +1,5 @@
+import {gradeQuietLine,fitSignalBenches} from './castle-north-ravine.js';
+import { gradeWesternMillBench } from './castle-mill-haulroad.js';
 import { CASTLE_HYDRO_RELIEF } from './castle-indexed-hydro.js';
 import { CASTLE_INDEXED_WEST_SOUTH_RELIEF } from './castle-indexed-west-south.js';
 import { CASTLE_INDEXED_EAST_NORTH_RELIEF } from './castle-indexed-east-north.js';
@@ -65,6 +67,8 @@ export function applyCastleRelief(map) {
   }
   map.ledgeH[k]=h;map.ledgeW[k]=1; // water neighbors also need a closed cliff skirt
  }
+ gradeQuietLine(map);fitSignalBenches(map);
+ gradeWesternMillBench(map);
  // Graded approaches: never leave a vertical height discontinuity between
  // two traversable cells. Lower only the patch's outer skirt; do not create
  // new paths or erase barriers. 0.22 units/tile is the study's adaptation,
