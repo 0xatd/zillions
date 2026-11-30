@@ -22,7 +22,7 @@ try{
  const f=await page.evaluate(i=>{const a=__app,g=a.game,w=g.plots.find(p=>p.coastalLock);
  if(i===35){const u=g.units.find(u=>u.deck?.climb===1);if(!u)throw Error('ranger not on wall at arrival');const z=g._spawnZombie('brute',u.x,w.cz+4,true,true);window.__tideTarget=z;window.__beforeHp=z.hp;}
  for(let t=0;t<8;t++)g.update(1/30);a.focus.set(w.cx,0,w.cz+3.4);a.camDist=a._camDistTarget=31;a._recenter=false;return a.renderer.info.render.frame;},i);
- await page.waitForFunction(f=>__app.renderer.info.render.frame>f+1,f);await page.screenshot({path:out+'/frames/'+String(i).padStart(3,'0')+'.jpg',quality:87});}
+ await page.waitForFunction(f=>__app.renderer.info.render.frame>f+1,f,{timeout:120000});await page.screenshot({path:out+'/frames/'+String(i).padStart(3,'0')+'.jpg',quality:87});}
  const proof=await page.evaluate(()=>({shots:__clipShots.length,damage:__beforeHp-__tideTarget.hp,towers:__app.game.buildings.filter(b=>b.kind==='tower').length}));
  assert.ok(proof.shots>0&&proof.damage>0&&!proof.towers);writeFileSync(out+'/troop-proof.json',JSON.stringify(proof));}
  for(const [name,w,h] of [['laptop',1366,768],['landscape',844,390]]){
