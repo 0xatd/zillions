@@ -9,6 +9,7 @@ import {castlePoint} from '../src/castle-reference.js';
 
 const level=CUSTOM_LEVELS.find(l=>l.reconstruction);
 const STEP=1/30;
+const KEEP_RADIUS=8;
 export const SIEGE_TRIALS={
  P01:{name:'North bay island',choke:[.329,.079],fronts:[[.318,.142],[.346,.152]],gather:[[.329,.111],[.329,.091]]},
  'defended-river-fortress':{name:'River fortress peninsula',choke:[.555,.342],fronts:[[.553,.301],[.658,.433]],gather:[[.556,.337],[.628,.418]]},
@@ -47,19 +48,22 @@ export function runCastleSiegeTrial(site,strategy){
   g.exec({t:'horder',k:'move',x:target.x,z:target.z,p:0});issued.push([g.steps,kind,target.x,target.z]);
  };
  if(strategy==='hold')order('hold',choke);else order('mobile',rally[0]);
- const tracked=[],crossed=new Set(),hero=g.heroes[0];let largestStep=0,firstBreach=null,firstKill=null,clearTime=null,heroDistance=0,minHeroHp=hero.hp;
+ const tracked=[],hero=g.heroes[0];let largestStep=0,firstKill=null,clearTime=null,heroDistance=0,minHeroHp=hero.hp;
  let at115=null,elapsed=0;
  const status=()=>({kills:g.stats.kills,living:tracked.filter(a=>!a.b.dead&&a.b.hp>0).length,keepHp:Math.max(0,Math.round(g.hq.hp)),defeat:!!g.over&&!g.won});
  for(let tick=0;tick<30*210&&!g.over;tick++){
   const at=tick/30,w=TIMES.indexOf(at);
   if(strategy==='mobile'&&[22,36,50].includes(at))order('mobile',rally[([22,36,50].indexOf(at)+1)%2]);
   if(w!==-1)for(const [i,type]of ROSTER.entries()){
-   const {x,z}=formation[w%2][i],b=g._spawnZombie(type,x,z,true,true);assert.ok(b);tracked.push({b,oldX:x,oldZ:z});
+   const {x,z}=formation[w%2][i],b=g._spawnZombie(type,x,z,true,true);assert.ok(b);const closest=Math.hypot(x-g.hq.cx,z-g.hq.cz);
+   tracked.push({b,oldX:x,oldZ:z,closest,crossedAt:closest<KEEP_RADIUS?at:null,done:false});
   }
   const hx=hero.x,hz=hero.z;g.update(STEP);elapsed=rounded(at+STEP);
   heroDistance+=Math.hypot(hero.x-hx,hero.z-hz);minHeroHp=Math.min(minHeroHp,hero.hp);
-  for(const a of tracked){const b=a.b;largestStep=Math.max(largestStep,Math.hypot(b.x-a.oldX,b.z-a.oldZ));a.oldX=b.x;a.oldZ=b.z;
-   if(Math.hypot(b.x-g.hq.cx,b.z-g.hq.cz)<8){crossed.add(b.id);if(firstBreach===null)firstBreach=rounded(at+STEP);}
+  for(const a of tracked){if(a.done)continue;const b=a.b;largestStep=Math.max(largestStep,Math.hypot(b.x-a.oldX,b.z-a.oldZ));a.oldX=b.x;a.oldZ=b.z;
+   const distance=Math.hypot(b.x-g.hq.cx,b.z-g.hq.cz);a.closest=Math.min(a.closest,distance);
+   if(distance<KEEP_RADIUS&&a.crossedAt===null)a.crossedAt=rounded(at+STEP);
+   a.done=b.dead||b.hp<=0; // final movement tick counts; never resample corpses
   }
   if(firstKill===null&&g.stats.kills)firstKill=rounded(at+STEP);
   if(tick+1===30*115)at115=status();
@@ -68,11 +72,13 @@ export function runCastleSiegeTrial(site,strategy){
  if(!at115 && (g.over || clearTime))at115=status(); // terminal result persists at the comparison horizon
  assert.ok(at115,'missing matched-time sample');
  const soldiers=g.units.filter(u=>!u.hero&&!u.dead);
+ const crossed=tracked.filter(a=>a.crossedAt!==null);
+ const closestKeepDistance=Math.min(...tracked.map(a=>a.closest));
  return{site,name:s.name,strategy,spend,towerId:tower.id,ambientOmitted,startingArmy:initial,waves:TIMES.length,injected:tracked.length,enemyKills:g.stats.kills,
-  living:tracked.filter(a=>!a.b.dead&&a.b.hp>0).length,insideKeepRadius:crossed.size,firstBreach,firstKill,clearTime,
+  living:tracked.filter(a=>!a.b.dead&&a.b.hp>0).length,keepRadius:KEEP_RADIUS,closestKeepDistance,insideKeepRadius:crossed.length,firstBreach:crossed.length?Math.min(...crossed.map(a=>a.crossedAt)):null,firstKill,clearTime,
   keepHpLost:rounded(maxHp-Math.max(0,g.hq.hp)),towerHpLost:rounded(initialTowerHp-Math.max(0,watch.hp)),survivingSquad:soldiers.length,
   at115,elapsed,minHeroHp:Math.max(0,rounded(minHeroHp)),heroDistance:rounded(heroDistance),maxEnemyStep:rounded(largestStep),
-  launchPoints:fronts.map(({x,z})=>[x,z]),orders:issued,defeat:g.over&&!g.won};
+  assaultTimes:[...TIMES],enemyComposition:[...ROSTER],launchFormation:formation.map(w=>w.map(({x,z})=>[x,z])),launchPoints:fronts.map(({x,z})=>[x,z]),orders:issued,defeat:g.over&&!g.won};
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
  const sites=process.argv[2]?[process.argv[2]]:Object.keys(SIEGE_TRIALS);const out=[];
