@@ -1,3 +1,4 @@
+import {dressBayStacks} from './castle-island-stacks.js';
 import {northBayDunes} from './castle-island-dunes.js';
 // An original wind-bent frond silhouette for the grove in the north-bay
 // screenshots. This module consumes the blocked grove mask; never places trees
@@ -56,7 +57,7 @@ export function addIslandGrove(group,map,occupied,shorePalms=[]){
  palms.add(trunks,crowns);
  palms.name='north-island-palm-grove';palms.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true;});
  group.add(palms);
- northBayDunes(group,map);dressTidalLanding(group,map);
+ northBayDunes(group,map);dressBayStacks(group,map);dressTidalLanding(group,map);
 }
 
 // Low-tide cart road. The fork follows the two dry shoulders of the ford;
@@ -64,28 +65,10 @@ export function addIslandGrove(group,map,occupied,shorePalms=[]){
 function dressTidalLanding(group,map){
  const H=map.size-4,W=H*190/238,L=(map.size-W)/2;
  const world=([u,v])=>[L+W*u,2+H*v],rng=makeRNG(19025);
- const profiles=[
-  [[.329,.077],[.327,.067],[.318,.058],[.313,.048],[.308,.041],[.299,.036],[.293,.034]],
-  [[.318,.058],[.329,.055],[.345,.053],[.356,.049],[.367,.047],[.382,.040]],
-  [[.313,.048],[.323,.039],[.330,.033],[.336,.030]]
- ];
  const pos=[],colors=[];
  function tri(a,b,c,color){
   const col=new THREE.Color(color);
   for(const [x,z] of [a,b,c]){pos.push(x,map.groundY(x,z)+.063,z);colors.push(col.r,col.g,col.b);}
- }
- for(const chain of profiles){
-  let last=null;
-  for(let i=1;i<chain.length;i++){
-   const [x,z]=world(chain[i-1]),[X,Z]=world(chain[i]),d=Math.hypot(X-x,Z-z),nx=(Z-z)/d,nz=(x-X)/d,n=Math.ceil(d/.45);
-   for(let j=(i===1?0:1);j<=n;j++){
-    const t=j/n,cx=x+(X-x)*t,cz=z+(Z-z)*t,w=(.70+.13*Math.sin(i+t)+.09*rng())*(i===chain.length-1?1-t*.78:1);
-    const row=[-1.2,-.82,-.60,.61,.83,1.2].map(m=>[cx+nx*w*m,cz+nz*w*m]);
-    if(last&&row.concat(last).every(([a,b])=>map.isWalkable(Math.floor(a),Math.floor(b)))){
-     for(let k=0;k<5;k++){if(k===0||k===4)continue;const color=k===2?(rng()<.5?0x8e8677:0x928976):(rng()<.4?0x72695b:0x756e60);tri(last[k],row[k],row[k+1],color);tri(last[k],row[k+1],last[k+1],color);}
-    }last=row;
-   }
-  }
  }
  // Irregular pale wrack line inside the high-water edge; compact walked sand
  // contrasts with the untracked yard and the deep-water basalt banks.

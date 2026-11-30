@@ -9,6 +9,15 @@ const clamp=x=>Math.max(0,Math.min(1,x));
 export function northBayDunes(group,map){
  const [cx,cz]=coastPoint(map,.329,.045),[x0,z0]=coastPoint(map,.271,.006),[x1,z1]=coastPoint(map,.404,.080);
  const pos=[],cols=[],uv=[],idx=[],grass=[],gc=[],rng=makeRNG(48323);
+ // The damage pattern of the old service tracks is blended into the dune
+ // surface itself. Soft curving edges feather into sand rather than floating
+ // polygon strips with hard square ends.
+ const ways=[
+  [[.329,.078],[.328,.067],[.317,.058],[.314,.048],[.306,.040],[.294,.034]],
+  [[.317,.058],[.327,.055],[.341,.054],[.353,.050],[.370,.046],[.383,.040]],
+  [[.314,.048],[.321,.042],[.327,.037],[.338,.030]]
+ ].map(chain=>new THREE.CatmullRomCurve3(chain.map(([u,v])=>{const [x,z]=coastPoint(map,u,v);return new THREE.Vector3(x,0,z);})).getPoints(64));
+ const track=new THREE.Color(0x8e8069),underTree=new THREE.Color(0x81945d),[groveX,groveZ]=coastPoint(map,.350,.026);
  const peat=new THREE.Color(0x778555),damp=new THREE.Color(0x7e816b),sand=new THREE.Color(0xc7b58d),shingle=new THREE.Color(0x909988);
  function surface(x,z){
   const X=x-cx,Z=z-cz,ell=Math.hypot((X-1.9)/16.4,(Z+.4)/10.4);
@@ -18,13 +27,18 @@ export function northBayDunes(group,map){
   const inland=clamp((4-Z)/6);
   const moss=clamp(ridge*(.7+.3*Math.cos(x*.35-z*.16))*inland*1.65+wild-.22);
   const silt=clamp((.9+Math.sin(x*.35+z*.57+Math.sin(z*.22)))*.26+wet*.4);
-  return {color:sand.clone().lerp(damp,wet*.92).lerp(shingle,silt*.33).lerp(peat,moss*.94),moss,wet};
+  const floor=sand.clone().lerp(damp,wet*.92).lerp(shingle,silt*.33).lerp(peat,moss*.94);
+  const grove=Math.exp(-(((x-groveX)/5.1)**2+((z-groveZ)/3.75)**2));floor.lerp(underTree,grove*.84);
+  let wear=0;
+  for(const chain of ways){for(let i=0;i<chain.length;i++){const p=chain[i],r=Math.hypot(p.x-x,p.z-z),fade=clamp((chain.length-i)/12);
+   if(r<1.8){const soft=Math.exp(-r*r/.62),wheel=Math.exp(-((r-.62)**2)/.035);wear=Math.max(wear,(.52*soft+.28*wheel)*fade);}}}
+  floor.lerp(track,clamp(wear*(1+wild*1.8)));return {color:floor,moss:moss*(1-wear*.8),wet};
  }
  const grain=new Uint8Array(64*64*4);
- for(let j=0;j<64;j++)for(let i=0;i<64;i++){const k=4*(j*64+i),w=Math.cos(.40*i+.69*j+Math.sin(.27*j))*.045+(rng()-.5)*.13,v=Math.min(255,Math.round(247*(1+w)));grain[k]=grain[k+1]=grain[k+2]=v;grain[k+3]=255;}
+ for(let j=0;j<64;j++)for(let i=0;i<64;i++){const k=4*(j*64+i),w=Math.cos(.40*i+.69*j+Math.sin(.27*j))*.018+(rng()-.5)*.11,v=Math.min(255,Math.round(247*(1+w)));grain[k]=grain[k+1]=grain[k+2]=v;grain[k+3]=255;}
  const tex=new THREE.DataTexture(grain,64,64,THREE.RGBAFormat);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.magFilter=THREE.LinearFilter;tex.minFilter=THREE.LinearMipmapLinearFilter;tex.generateMipmaps=true;tex.colorSpace=THREE.SRGBColorSpace;tex.needsUpdate=true;
  for(let z=Math.floor(z0);z<=z1;z++)for(let x=Math.floor(x0);x<=x1;x++){
-  if(map.tiles[map.idx(x,z)]!==TILE.SAND)continue;
+  const k=map.idx(x,z);if(map.tiles[k]!==TILE.SAND&&!(map.tiles[k]===TILE.FOREST&&map.referenceHydroSurface?.[k]===1))continue;
   const base=pos.length/3;
   for(let j=0;j<=2;j++)for(let i=0;i<=2;i++){
    const X=x+i*.5,Z=z+j*.5,h=map.groundY(X,Z),c=surface(X,Z).color;

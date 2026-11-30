@@ -31,6 +31,20 @@ export function buildCoastalRuins(map){
  // Abandoned yard has one intact mast leg and a twisted crossbeam.
  beam(wreck,[-1.1,.4,-.72],[-1.3,4.47,-.38],.23,.24,iron);beam(wreck,[-1.3,4.47,-.38],[.19,4.10,-.27],.24,.32,iron);
  beam(wreck,[-1.28,3.49,-.45],[-.37,4.23,-.33],.1,.12,paint);
+
+ // The fractured receiver still crowns the old pump hall. Each curved radial
+ // plate is original geometry; missing sectors expose the truss underneath.
+ // The new signal grid fills precisely those missing petals when a tower
+ // brings the station back online.
+ const oldDish=new THREE.MeshStandardMaterial({color:0xa89b80,side:THREE.DoubleSide,roughness:.9}),
+       newDish=new THREE.MeshStandardMaterial({color:0x508781,side:THREE.DoubleSide,roughness:.68});
+ const dishW=new THREE.Group(),dishR=new THREE.Group();wreck.add(dishW);powered.add(dishR);
+ const hub=[-.45,4.88,-.45],at=(r,a)=>[hub[0]+Math.cos(a)*r,hub[1]+Math.sin(a)*r*.60+.32*r*r*.34,hub[2]+Math.sin(a)*r*.72-.1*r*r];
+ for(let n=0;n<14;n++){const lost=[2,3,4,9].includes(n),dst=lost?dishR:dishW,lo=(n+.07)*Math.PI/7,hi=(n+.93)*Math.PI/7,points=[];
+  for(let j=0;j<3;j++){const r=.22+j*.67,R=r+.64,a=at(r,lo),b=at(r,hi),c=at(R,lo),d=at(R,hi);points.push(...a,...c,...b,...b,...c,...d);}
+  const plate=new THREE.BufferGeometry();plate.setAttribute('position',new THREE.Float32BufferAttribute(points,3));plate.computeVertexNormals();dst.add(new THREE.Mesh(plate,lost?newDish:oldDish));
+  beam(dishW,hub,at(lost?1.3:2.24,lo),.10,.09,steel);if(!lost)beam(dishW,at(2.2,lo),at(2.2,hi),.10,.10,iron);}
+ beam(dishW,[-.45,2.15,-.65],hub,.4,.44,iron);
  // Claim hoists a signal pennant. Repair builds a distinctly taller gantry,
  // winch motor and illuminated dial; no new collision or free weapon.
  beam(flag,[-1.29,4.34,-.38],[-1.29,5.72,-.38],.06,.06,steel);
@@ -49,6 +63,10 @@ export function buildCoastalRuins(map){
  const seaWorks=new THREE.Group();seaWorks.name='broken-tidal-lock';root.add(seaWorks);
  const dark=new THREE.MeshStandardMaterial({color:0x334852,roughness:.82}),warning=new THREE.MeshStandardMaterial({color:0xc88a43,roughness:.78});
  const wetBox=(cx,cz,w,d)=>{for(let z=Math.floor(cz-d*.5);z<=Math.floor(cz+d*.5);z++)for(let x=Math.floor(cx-w*.5);x<=Math.floor(cx+w*.5);x++)if(map.tiles[map.idx(x,z)]!==TILE.WATER)return false;return true;};
+ const pier=(g,x,y,z,w,h,d,color)=>{
+  const obj=new THREE.Mesh(new THREE.CylinderGeometry(.93,1.06,h,8,1),color);
+  obj.geometry.rotateY(Math.PI/8);obj.scale.set(w*.5,1,d*.5);obj.position.set(x,y,z);g.add(obj);return obj;
+ };
  for(const sign of [-1,1]){
   let pick=null;
   for(let iz=-2;iz<=5;iz++)for(let ix=0;ix<7;ix++){
@@ -57,9 +75,16 @@ export function buildCoastalRuins(map){
   }
   if(!pick)continue;
   const {x,z}=pick,high=sign<0?3.75:2.5;
+  if(sign<0){
+   // The receiver belonged to the western lock-house, not the distant
+   // grove; its damaged crown and repaired petals are visible at the ford.
+   dishW.position.set(x-bx+.45,1.59-by,z-bz-.16);dishR.position.copy(dishW.position);
+   beam(powered,[x-bx-.45,5.85-by,z-bz-.44],[x-bx+.64,6.96-by,z-bz+.34],.15,.17,paint);
+   const beacon=new THREE.Mesh(new THREE.OctahedronGeometry(.32),light);beacon.position.set(x-bx+.64,6.96-by,z-bz+.34);powered.add(beacon);
+  }
   // Poured, stepped seawalls; deep-set rusted sluice slot and guide rails.
-  block(seaWorks,x,.39,z,2.9,1.24,4.02,masonry);
-  block(seaWorks,x,1.09,z-.12,2.62,.34,3.62,paint);
+  pier(seaWorks,x,.39,z,2.9,1.24,4.02,masonry);
+  pier(seaWorks,x,1.09,z-.12,2.62,.34,3.62,paint);
   block(seaWorks,x,1.68,z-.65,2.25,1.12,1.90,masonry);
   for(const side of [-1,1]){
    block(seaWorks,x+side*.87,1.33+high/2,z-.72,.34,high,.41,iron);
@@ -78,8 +103,9 @@ export function buildCoastalRuins(map){
    const X=x+sign*(1.35*n),Z=z-.72-n*.68;
    if(!wetBox(X,Z,1.34,1.32))continue;
    const ht=n===3?.32:1.17+n%2*.25;
-   const q=block(seaWorks,X,ht*.5-.14,Z,1.32,ht,1.28,masonry);q.rotation.y=sign*.09;
-   if(n!==3)block(seaWorks,X,ht-.10,Z,1.33,.13,1.29,paint);
+   const q=pier(seaWorks,X,ht*.5-.14,Z,1.32,ht,1.28,masonry);q.rotation.y=sign*.09;
+   if(n!==3)pier(seaWorks,X,ht-.10,Z,1.27,.12,1.24,masonry);
+   if(n!==3)beam(seaWorks,[X,ht-.14,Z],[X-sign*.72,ht-.20,Z+.27],.14,.18,iron);
    if(n===4)cylinder(seaWorks,X,1.32,Z,.15,.22,.65,iron);
   }
   // Repowered bar lights face the approaching army across the narrows.
