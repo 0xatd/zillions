@@ -45,6 +45,18 @@ export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const dist2 = (ax, az, bx, bz) => { const dx = ax - bx, dz = az - bz; return dx * dx + dz * dz; };
 
+// Blend two 0xRRGGBB colours in the linear-sRGB working space, standing in
+// for THREE.Color(hex).lerp(other, t).getHex() with colour management on so
+// the renderer's tile colours can be computed without three.js. It matches
+// THREE.Color.lerp on every shipped palette pair; within 1/255 otherwise.
+export function lerpHexLinear(a, b, t) {
+  const toLin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  const toSrgb = (c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
+  const ch = (hex, sh) => toLin((hex >> sh & 255) / 255);
+  const q = (v) => Math.max(0, Math.min(255, Math.round(toSrgb(v) * 255)));
+  return (q(lerp(ch(a, 16), ch(b, 16), t)) << 16) | (q(lerp(ch(a, 8), ch(b, 8), t)) << 8) | q(lerp(ch(a, 0), ch(b, 0), t));
+}
+
 export function formatTime(sec) {
   sec = Math.max(0, Math.ceil(sec));
   const m = Math.floor(sec / 60), s = sec % 60;

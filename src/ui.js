@@ -24,10 +24,10 @@ import { combatAlert, firstWaveApproach, pauseVeilHidden, runReview } from './co
 import { TERRAIN_SHAPES, TerrainField } from './terrain.js';
 import { CITY_PLANS } from './plots.js';
 import { FOG_EDGE_SOFTNESS, fogVisionSources, visibleInFog } from './fog-of-war.js';
-
-// The minimap's own unexplored-shroud alpha. The 3D fog (FOG_DARKNESS, 0.84)
-// is near-black; at map size that read as a blank square on the dark biomes.
-const MINIMAP_SHROUD = 0.74;
+// The minimap's own unexplored-shroud alpha and marker palette. The 3D fog
+// (FOG_DARKNESS, 0.84) is near-black; at map size that read as a blank square
+// on the dark biomes. src/minimap.js holds the bar the legibility test pins.
+import { MINIMAP_SHROUD, MINIMAP_MARKERS as MM } from './minimap.js';
 import {
   MMO_CLASSES, MMO_RACES, CLASS_ATTRS, CREATOR_PARTS, APPEARANCES, xpToMmoLevel, STASH_SLOTS,
   allocateLatticeNode, deallocateLatticeNode, rewireLattice, normalizeEquipment, characterAttributes,
@@ -4617,7 +4617,7 @@ export class UI {
     ctx.fillStyle = '#43d17c';
     for (const u of game.units) {
       if (u.dead || u.hp <= 0) continue;
-      if (u.hero) { ctx.fillStyle = '#7fd6ff'; ctx.fillRect(u.x - 1.5, u.z - 1.5, 3.5, 3.5); ctx.fillStyle = '#43d17c'; }
+      if (u.hero) { ctx.fillStyle = `#${MM.hero.toString(16).padStart(6, '0')}`; ctx.fillRect(u.x - 1.5, u.z - 1.5, 3.5, 3.5); ctx.fillStyle = '#43d17c'; }
       else ctx.fillRect(u.x - 1, u.z - 1, 2, 2);
     }
     ctx.fillStyle = '#e6493a';
@@ -4656,18 +4656,10 @@ export class UI {
       ctx.arc(approach.x, approach.z, 3.4, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Hive nests: living hives glow violet; tonight's spawners pulse red.
+    // Hive nests are drawn above the shroud (below) as diamonds: the hive's
+    // lairs are the objective, and a commander reads them off the chart even
+    // over ground the hero has not walked yet.
     const firstSiegeNest = game.firstSiegeStatus?.()?.nest;
-    for (const n of game.nests || []) {
-      if (!n.alive) continue;
-      const warned = firstSiegeNest?.id === n.id;
-      ctx.fillStyle = warned ? '#ff3c2e' : '#b44dff';
-      ctx.fillRect(n.x - (warned ? 3 : 2), n.z - (warned ? 3 : 2), warned ? 6 : 4, warned ? 6 : 4);
-      if (warned) {
-        ctx.strokeStyle = '#ffd75e';
-        ctx.strokeRect(n.x - 4, n.z - 4, 8, 8);
-      }
-    }
     // Lane nodes: yours green, the hive's red, unclaimed amber. Contested
     // nodes pulse — this is the front line, read at a glance.
     const nodePulse = (performance.now() / 500) % 1;
@@ -4768,6 +4760,13 @@ export class UI {
 
     contactsCtx.drawImage(this._mmShroud,0,0);
     ctx=contactsCtx;
+    // Markers above the shroud. Each has its own SHAPE and colour family so
+    // "which dot is me" is never a guess: sites are gold rings, hives are
+    // violet diamonds, your hero is an azure circle, the camera is a white frame.
+    const outline = `#${MM.outline.toString(16).padStart(6, '0')}`;
+    const diamond = (x, z, r) => { ctx.beginPath(); ctx.moveTo(x, z - r); ctx.lineTo(x + r, z); ctx.lineTo(x, z + r); ctx.lineTo(x - r, z); ctx.closePath(); };
+    const circle = (x, z, r) => { ctx.beginPath(); ctx.arc(x, z, r, 0, Math.PI * 2); };
+
     // Un-founded candidate sites blink gold above the shroud: the expedition
     // scouted the landing ground before it landed, so a founder can always see
     // which way to ride even before the hero has explored there.
@@ -4776,32 +4775,52 @@ export class UI {
       (game.map.sites || []).forEach((s) => {
         ctx.strokeStyle = `rgba(255,215,94,${0.95 - ph * 0.55})`;
         ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(s.x, s.z, 4 + ph * 6, 0, Math.PI * 2);
+        circle(s.x, s.z, 4 + ph * 6);
         ctx.stroke();
+        ctx.fillStyle = `#${MM.site.toString(16).padStart(6, '0')}`;
+        circle(s.x, s.z, 2.2);
+        ctx.fill();
       });
+    }
+
+    // Hive nests: living hives are violet diamonds; tonight's spawners turn
+    // red inside a gold ring.
+    for (const n of game.nests || []) {
+      if (!n.alive) continue;
+      const warned = firstSiegeNest?.id === n.id;
+      const r = warned ? 3.6 : 2.8;
+      diamond(n.x, n.z, r + 1.2);
+      ctx.fillStyle = outline;
+      ctx.fill();
+      diamond(n.x, n.z, r);
+      ctx.fillStyle = warned ? '#ff3c2e' : `#${MM.hive.toString(16).padStart(6, '0')}`;
+      ctx.fill();
+      if (warned) {
+        ctx.strokeStyle = `#${MM.site.toString(16).padStart(6, '0')}`;
+        ctx.lineWidth = 1.5;
+        diamond(n.x, n.z, r + 3.2);
+        ctx.stroke();
+      }
     }
 
     // Above the shroud — the things a commander can never lose track of.
     // Co-op allies share vision, so their heroes are always on the map, each
     // in their own strong colour so "where is my partner" is one glance.
     // A boss contact is shown only inside current allied sight.
-    ctx.fillStyle = '#7fd6ff';
     for (const u of game.units) {
       if (!u.hero || u.dead) continue;
       const mine = game.heroes && game.heroes[this._p] === u;
-      if (mine) {
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(u.x - 2, u.z - 2, 4.5, 4.5);
-        ctx.strokeStyle = '#7fd6ff';
-        ctx.lineWidth = 1.2;
-        ctx.strokeRect(u.x - 2.4, u.z - 2.4, 5.3, 5.3);
-      } else {
-        ctx.fillStyle = '#ffb347';
-        ctx.fillRect(u.x - 1.8, u.z - 1.8, 4, 4);
-        ctx.fillStyle = '#1b1408';
-        ctx.fillRect(u.x - 0.7, u.z - 0.7, 1.6, 1.6);
-      }
+      // A dark outline ring under every hero dot: the dot reads on the pale
+      // Barrow Hills chart as well as on the Black Vale.
+      circle(u.x, u.z, mine ? 3.6 : 3.2);
+      ctx.fillStyle = outline;
+      ctx.fill();
+      circle(u.x, u.z, mine ? 2.6 : 2.2);
+      ctx.fillStyle = `#${(mine ? MM.hero : MM.ally).toString(16).padStart(6, '0')}`;
+      ctx.fill();
+      circle(u.x, u.z, 1);
+      ctx.fillStyle = mine ? '#ffffff' : outline;
+      ctx.fill();
     }
     if (game.boss && !game.boss.dead && visibleInFog(contactVision,game.boss.x,game.boss.z)) {
       const bossPulse = (performance.now() / 700) % 1;
@@ -4809,8 +4828,7 @@ export class UI {
       ctx.fillRect(game.boss.x - 3, game.boss.z - 3, 6, 6);
       ctx.strokeStyle = `rgba(255,215,94,${0.95 - bossPulse * 0.6})`;
       ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(game.boss.x, game.boss.z, 4 + bossPulse * 10, 0, Math.PI * 2);
+      circle(game.boss.x, game.boss.z, 4 + bossPulse * 10);
       ctx.stroke();
       ctx.strokeStyle = '#ffd75e';
       ctx.lineWidth = 1.5;
@@ -4823,14 +4841,20 @@ export class UI {
       const phase = 1 - ((p.t * 2) % 1);
       ctx.strokeStyle = `rgba(255,60,50,${Math.max(0, 1 - phase)})`;
       ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(p.x, p.z, 3 + phase * 9, 0, Math.PI * 2);
+      circle(p.x, p.z, 3 + phase * 9);
       ctx.stroke();
     }
     this.pings = this.pings.filter((p) => p.t > 0);
 
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    // The camera frame: a white outline over a dark one, so it reads as a
+    // frame on light and dark charts alike — and never as another marker.
+    const cx = camFocus.x - viewSize / 2, cz = camFocus.z - viewSize / 2;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 3.5;
+    ctx.strokeRect(cx, cz, viewSize, viewSize);
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(camFocus.x - viewSize / 2, camFocus.z - viewSize / 2, viewSize, viewSize);
+    ctx.strokeRect(cx, cz, viewSize, viewSize);
   }
 }

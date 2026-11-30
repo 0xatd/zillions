@@ -13,7 +13,7 @@
 // matter how the noise landed.
 import { MAP_SIZE, SIEGE, TILE, TILE_INFO, CITY_PAD_R, OUTPOST_PAD_R, CITY_WALL_R } from './config.js';
 import { SITE_FORMS, LEDGE, makeRim, rimRadius, rimOpen, rimMaxRadius, cityFacing, angDiff } from './site-plan.js';
-import { makeRNG, makeNoise, clamp } from './utils.js';
+import { makeRNG, makeNoise, clamp, lerpHexLinear } from './utils.js';
 
 // ---------------------------------------------------------------------------
 // Landform archetypes
@@ -180,6 +180,35 @@ export class TerrainField {
   tileAt(x, z) { return this.inBounds(x, z) ? this.tiles[this.idx(x, z)] : TILE.WATER; }
   isWalkable(x, z) { return this.inBounds(x, z) && TILE_INFO[this.tiles[this.idx(x, z)]].walk; }
   isBuildable(x, z) { return this.inBounds(x, z) && TILE_INFO[this.tiles[this.idx(x, z)]].build; }
+
+  // Tile colour for the terrain mesh and the minimap. Lives here, not in the
+  // renderer, so Node tooling (map-check, the minimap legibility test) paints
+  // the same map the browser does. The two blends match what the renderer
+  // did with THREE.Color: linear-sRGB lerp, rounded back to sRGB.
+  colorOf(t) {
+    if (this.theme && this.theme.palette) {
+      const p = this.theme.palette;
+      // Streets read as pale graded roadbed, not dark stamps across the city:
+      // lift the authored path tone toward the biome's sand tone.
+      if (t === TILE.PATH && p.path !== undefined) {
+        if (this._pathBlend === undefined) this._pathBlend = lerpHexLinear(p.path, p.sand ?? p.grass, 0.45);
+        return this._pathBlend;
+      }
+      // Impassable crag must never share a color family with walkable ground
+      // (the wastes' light mesa tone read as strollable rock): pull it toward
+      // dark slate so "can't walk there" is legible from the palette alone.
+      if (t === TILE.MOUNTAIN && p.mountain !== undefined) {
+        if (this._cragBlend === undefined) this._cragBlend = lerpHexLinear(p.mountain, 0x4e463f, 0.38);
+        return this._cragBlend;
+      }
+      const map = {
+        [TILE.GRASS]: p.grass, [TILE.FOREST]: p.forest, [TILE.WATER]: p.water,
+        [TILE.MOUNTAIN]: p.mountain, [TILE.SAND]: p.sand, [TILE.PATH]: p.path,
+      };
+      if (map[t] !== undefined) return map[t];
+    }
+    return TILE_INFO[t].color;
+  }
 
   // Name for impassable terrain, for the blocked-movement banner. Walkable
   // ground returns null: a block there came from a building, not the land.
