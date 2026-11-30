@@ -8,7 +8,7 @@ function solid(parent,geo,mat,x,y,z) {
 const box=(g,m,x,y,z,w,h,d)=>solid(g,new THREE.BoxGeometry(w,h,d),m,x,y,z);
 function roof(g,m,w,d,rise,y) {
   // Folded metal roof: low eaves, sloped shoulders and broad flat spine.
-  const section=[[-w/2,0],[-w/2+.23,rise*.6],[-w*.3,rise],[w*.3,rise],[w/2-.23,rise*.6],[w/2,0]];
+  const section=[[-w/2,0],[-w/2+.23,rise*.6],[-w*.24,rise],[w*.24,rise],[w/2-.23,rise*.6],[w/2,0]];
   const p=[],tri=(a,b,c)=>p.push(...a,...b,...c);
   for(let i=0;i<section.length;i++){
     const j=(i+1)%section.length,[x,h]=section[i],[X,H]=section[j];
@@ -35,7 +35,8 @@ export function habitat(group,map,p,side,yaw,variant,mt) {
   const [x,z]=p,r=side*.39,c=Math.cos(yaw),s=Math.sin(yaw);
   const heights=[[-r,-r],[r,-r],[-r,r],[r,r]].map(([a,b])=>({a,b,h:map.groundY(x+a*c+b*s,z-a*s+b*c)}));
   const y=Math.max(...heights.map(v=>v.h))+.04,g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=yaw;group.add(g);
-  const w=side*.86,d=side*.91,h=side*.50,roofH=side*.24;
+  const hall=side>=4,w=side*(hall?.68:.61),d=side*(hall?.84:.73);
+  const h=side*(hall?.52:.40),roofH=side*(hall?.31:.28);
   for(const {a,b,h:ground}of heights)box(g,mt.sill,a,-(y-ground)/2-.02,b,.22,y-ground+.08,.22);
   box(g,mt.frame,0,.13,0,w+.09,.26,d+.07);
   box(g,mt.wall,0,h/2+.2,0,w,h,d);
@@ -43,7 +44,32 @@ export function habitat(group,map,p,side,yaw,variant,mt) {
   for(const xx of [-.30,-.075,.15,.37])box(g,mt.sill,w*xx,h*.72+.2,d*.517,.055,h*.33,.07);
   box(g,mt.frame,-w*.29,h*.29+.18,d*.512,w*.25,h*.58,.05);
   box(g,mt.lamp,-w*.29,h*.57+.21,d*.526,w*.19,.065,.05);
+  // The camera often sees the back of the row. Rear windows and side
+  // pressure-door ribs keep the architecture readable from either end.
+  for(const sign of [-1,1]){
+    box(g,mt.windows,sign*w*.504,h*.66+.19,0,.035,h*.30,d*.78);
+    for(const z of [-.26,0,.26])box(g,mt.sill,sign*w*.517,h*.66+.19,z*d,.055,h*.36,.07);
+  }
+  box(g,mt.windows,0,h*.68+.19,-d*.506,w*.68,h*.26,.04);
+  for(const xx of [-.21,.07,.26])box(g,mt.sill,w*xx,h*.68+.19,-d*.517,.06,h*.31,.06);
   roof(g,mt.caps[variant%3],w+.12,d+.10,roofH,h+.18);
+  // Spine glazing on the folded roof. Broken frames and strips remain
+  // legible at the normal RTS camera, rather than reading as one blank box.
+  const top=h+roofH+.20;
+  box(g,mt.frame,-w*.08,top,0,w*.25,.07,d*.77);
+  for(let i=-1;i<=1;i++)box(g,mt.windows,-w*.08,top+.05,i*d*.25,w*.19,.04,d*.19);
+  for(const j of [-1,1])box(g,mt.sill,j*w*.288,top-.045,0,.06,.065,d*.95);
+  // Narrow service drum beside the living bay, without enlarging the
+  // registered blocked pad. Raised collars and capped ends give this a
+  // turning silhouette distinct from the main pitched-roof hall.
+  const R=side*.096,xx=side*.387,yy=.24+R;
+  const drum=solid(g,new THREE.CylinderGeometry(R,R,d*.57,10),mt.sill,xx,yy,0);drum.rotation.x=Math.PI/2;
+  for(const j of [-1,0,1]){const hoop=solid(g,new THREE.CylinderGeometry(R*1.07,R*1.07,.08,10),mt.frame,xx,yy,j*d*.27);hoop.rotation.x=Math.PI/2;}
+  box(g,mt.frame,xx,.11,0,R*1.50,.2,d*.49);
+  if(hall){box(g,mt.frame,0,.45,d*.43,w*.60,.9,d*.15);
+    box(g,mt.sill,0,.96,d*.43,w*.66,.15,d*.20);
+    box(g,mt.lamp,0,.82,d*.51,w*.38,.10,.04);}
+
   box(g,mt.frame,w*.17,h+roofH+.24,-d*.21,w*.22,.18,d*.30);
   for(const off of [-.08,0,.08])box(g,mt.sill,w*.17,h+roofH+.34,d*(-.21+off),w*.19,.035,.035);
   if(variant%3===0){
