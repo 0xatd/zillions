@@ -373,9 +373,9 @@ export function shellMarkup() {
           </div>
         </aside>
         <footer class="custom-actions">
-          <button class="menubtn" id="cu-join" type="button" disabled>Play solo</button>
+          <button class="menubtn primary" id="cu-join" type="button" disabled>Play solo</button>
           <label id="cu-host-visibility">Lobby <select id="cu-visibility" aria-label="Host lobby visibility"><option value="public">Public</option><option value="private">Private</option></select></label>
-          <button class="menubtn primary" id="cu-create" type="button" disabled>Host game</button>
+          <button class="menubtn" id="cu-create" type="button" disabled>Host game</button>
           <button class="menubtn primary" id="cu-join-live" type="button" disabled>Join</button>
           <button class="menubtn" id="cu-invite" type="button">Invite by link</button>
           <button class="menubtn" id="l-create-join" type="button">Join by code</button>
