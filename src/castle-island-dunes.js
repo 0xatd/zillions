@@ -2,6 +2,7 @@
 // surfaces: wet swale, an old shingle berm, and grassy back-dunes. Only fine
 // grass is planted on buildable ground. Actor and road ownership stay in sim.
 import * as THREE from 'three';
+import {tileTris} from './terrace-mesh.js';
 import {TILE} from './config.js';
 import {coastPoint} from './castle-coastal-ruins.js';
 import {makeRNG} from './utils.js';
@@ -17,6 +18,7 @@ export function northBayDunes(group,map){
   [[.317,.058],[.327,.055],[.341,.054],[.353,.050],[.370,.046],[.383,.040]],
   [[.314,.048],[.321,.042],[.327,.037],[.338,.030]]
  ].map(chain=>new THREE.CatmullRomCurve3(chain.map(([u,v])=>{const [x,z]=coastPoint(map,u,v);return new THREE.Vector3(x,0,z);})).getPoints(64));
+ const paintSamples=new Map();
  const track=new THREE.Color(0x8e8069),underTree=new THREE.Color(0x81945d),[groveX,groveZ]=coastPoint(map,.350,.026);
  const peat=new THREE.Color(0x778555),damp=new THREE.Color(0x7e816b),sand=new THREE.Color(0xc7b58d),shingle=new THREE.Color(0x909988);
  function surface(x,z){
@@ -39,12 +41,17 @@ export function northBayDunes(group,map){
  const tex=new THREE.DataTexture(grain,64,64,THREE.RGBAFormat);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.magFilter=THREE.LinearFilter;tex.minFilter=THREE.LinearMipmapLinearFilter;tex.generateMipmaps=true;tex.colorSpace=THREE.SRGBColorSpace;tex.needsUpdate=true;
  for(let z=Math.floor(z0);z<=z1;z++)for(let x=Math.floor(x0);x<=x1;x++){
   const k=map.idx(x,z);if(map.tiles[k]!==TILE.SAND&&!(map.tiles[k]===TILE.FOREST&&map.referenceHydroSurface?.[k]===1))continue;
-  const base=pos.length/3;
-  for(let j=0;j<=2;j++)for(let i=0;i<=2;i++){
-   const X=x+i*.5,Z=z+j*.5,h=map.groundY(X,Z),c=surface(X,Z).color;
-   pos.push(X,h+.004,Z);uv.push(X/3.75,Z/3.75);cols.push(c.r,c.g,c.b);
+  // These are the exact rendered tile triangles, including chamfers; a
+  // bilinear sample of groundY crosses these planes on a steep dune edge
+  // and produces polka-dot depth holes. Split each triangle in its plane.
+  const C=(a,b)=>[a,b,map.cornerHeight(a,b)],triangles=map._tileCH?tileTris(map,map._tileCH,x,z):[[C(x,z),C(x,z+1),C(x+1,z)],[C(x+1,z),C(x,z+1),C(x+1,z+1)]];
+  const mid=(a,b)=>a.map((v,i)=>(v+b[i])*.5);
+  for(const [a,b,c] of triangles){
+   const ab=mid(a,b),bc=mid(b,c),ca=mid(c,a);
+   for(const [X,Z,Y] of [a,ab,ca,ab,b,bc,ca,bc,c,ca,ab,bc]){
+    const key=X+':'+Z;let color=paintSamples.get(key);if(!color){color=surface(X,Z).color;paintSamples.set(key,color);}idx.push(pos.length/3);pos.push(X,Y+.004,Z);uv.push(X/3.75,Z/3.75);cols.push(color.r,color.g,color.b);
+   }
   }
-  for(let j=0;j<2;j++)for(let i=0;i<2;i++){const a=base+j*3+i;idx.push(a,a+3,a+1,a+1,a+3,a+4);}
   for(let k=0;k<6;k++){
    const X=x+rng(),Z=z+rng(),s=surface(X,Z),mass=s.moss;
    if(rng()>mass*.85)continue;
