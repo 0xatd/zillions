@@ -2,6 +2,8 @@
 // surfaces, never creates a second set of entrances or changes the tile graph.
 import * as THREE from 'three';
 import { TILE } from './config.js';
+import { buildCascade } from './castle-cascade-art.js';
+import { addIslandGrove } from './castle-island-art.js';
 import { environmentMaterial, waterMaterial } from './environment-art.js';
 import { mergeStaticMeshes } from './static-batch.js';
 
@@ -10,7 +12,7 @@ export function buildCastleIndexedWater(map){
  const group=new THREE.Group();group.name='indexed-water-levels';
  if(!map.referenceWaterY)return group;
  const positions=[],colors=[],c=new THREE.Color();
- const deep=new THREE.Color(0x286c84),shallow=new THREE.Color(0x668f91);
+ const deep=new THREE.Color(0x285478),shallow=new THREE.Color(0x667f87);
  // Shared vertex colors soften the visual wet-bed edge over one tile without
  // changing a single walkable cell or disguising the deep flanks as a route.
  const wetColor=(x,z)=>{
@@ -19,7 +21,7 @@ export function buildCastleIndexedWater(map){
    const t=map.tiles[map.idx(X,Z)];if(t!==TILE.WATER&&t!==TILE.SHALLOW)continue;
    n++;if(t===TILE.SHALLOW)wet++;
   }
-  return c.copy(deep).lerp(shallow,n?wet/n:0);
+  const bed=n?wet/n:0;return c.copy(deep).lerp(shallow,bed).multiplyScalar(.97+.045*Math.sin(.7*x+.8*z)*Math.cos(.4*z-.8*x));
  };
  for(let z=0;z<map.size;z++)for(let x=0;x<map.size;x++){
   const k=map.idx(x,z),h=map.referenceWaterY[k];if(!Number.isFinite(h))continue;
@@ -31,15 +33,7 @@ export function buildCastleIndexedWater(map){
  const mesh=new THREE.Mesh(geo,mat);mesh.name='indexed-shallow-and-deep-water';mesh.onBeforeRender=()=>{mat.userData.time.value=performance.now()*.001;};group.add(mesh);
  for(const fall of map.referenceHydroWaterfalls||[]){
   const [a,b]=fall.lip.map(p=>point(map,p)),[c,d]=fall.foot.map(p=>point(map,p));
-  const pos=[...a.slice(0,1),fall.topY,a[1],c[0],fall.bottomY,c[1],b[0],fall.topY,b[1],b[0],fall.topY,b[1],c[0],fall.bottomY,c[1],d[0],fall.bottomY,d[1]];
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();
-  const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:0xb2e1de,transparent:true,opacity:.85,side:THREE.DoubleSide}));m.name=fall.id;group.add(m);
-  // Fine vertical ribbons and an impact foam band communicate flowing water,
-  // without a solid facade across the surrounding shallow route.
-  for(let i=0;i<7;i++){
-   const t=(i+.5)/7,top=new THREE.Vector3(a[0]*(1-t)+b[0]*t,fall.topY,a[1]*(1-t)+b[1]*t),bottom=new THREE.Vector3(c[0]*(1-t)+d[0]*t,fall.bottomY+.02,c[1]*(1-t)+d[1]*t);
-   const direction=top.clone().sub(bottom),r=new THREE.Mesh(new THREE.CylinderGeometry(.035,.06,direction.length(),4),new THREE.MeshBasicMaterial({color:0xd3eeeb,transparent:true,opacity:.65}));r.position.copy(top.add(bottom).multiplyScalar(.5));r.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction.normalize());group.add(r);
-  }
+  group.add(buildCascade(a,b,c,d,fall.topY,fall.bottomY,fall.id));
  }
  return group;
 }
@@ -104,8 +98,8 @@ export function buildCastleIndexedLandmarks(map){
  // flanks. They remain off the single ford and do not imply extra land access.
  for(const [u,v,r,h]of [[.301,.112,.5,1.4],[.351,.112,.6,1.8],[.308,.101,.4,1.3],[.356,.097,.7,2.2],[.290,.108,.7,1.7],[.367,.115,.4,1.5],[.304,.123,.35,.9],[.354,.125,.45,1.2]]){
   const [x,z]=point(map,[u,v]);if(map.tiles[map.idx(Math.floor(x),Math.floor(z))]!==TILE.WATER)continue;
-  const rock=new THREE.Mesh(new THREE.ConeGeometry(r,h,5),environmentMaterial('rock',{color:0x727f6c}));
-  rock.position.set(x,h/2-.12,z);rock.rotation.z=.12;rock.castShadow=true;group.add(rock);
+  const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(1,0),environmentMaterial('rock',{color:0x727f6c}));
+  rock.position.set(x,h*.36-.12,z);rock.scale.set(r*.94,h*.55,r*.74);rock.rotation.set(.18+x%1,.38+z%2,.15+x%1*.42);rock.castShadow=true;group.add(rock);
  }
  const descriptors=[...(map.referenceWestSouthLandmarks||[]),...(map.referenceIndexedEastNorthLandmarks||[])];
  for(const f of descriptors){
@@ -139,6 +133,7 @@ export function buildCastleIndexedLandmarks(map){
    }
   }
  }
+ addIslandGrove(group,map,occupied);
  map.referenceDecorMask=occupied;
  mergeStaticMeshes(group);return group;
 }

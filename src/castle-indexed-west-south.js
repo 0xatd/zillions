@@ -100,6 +100,16 @@ export const CASTLE_INDEXED_WEST_SOUTH_CLEARINGS = [
  {id:'indexed-south-central-open-floor',source:S.start,
   polygon:[[.35,.636],[.369,.628],[.384,.63],[.394,.638],[.407,.642],[.416,.658],[.409,.675],[.391,.679],[.376,.669],[.356,.662]],
   note:'Directly visible broad open grass left of the tree-lined ditch; keep wooded perimeter/fingers outside this inset trace.'},
+ // Pocket01 and Inn-complete02 show daylight/grass running BEHIND the
+ // central fir clump. The coarse raster instead joins it to a continuous
+ // western wall. Reopen only that photographed grass: keep the clump, the
+ // southern main floor and the dense trees along the outside of the fork.
+ {id:'south-start-west-of-firs',source:'01/ccd-south-central-start-inn-complete-02_10-14-36.png',
+  polygon:[[.326,.636],[.332,.632],[.338,.633],[.336,.638],[.338,.643],[.348,.647],[.361,.646],[.363,.651],[.345,.652],[.333,.649],[.326,.644]],
+  note:'Grass at west/south sides of the freestanding group. Local strip only; not a new map-wide route.'},
+ {id:'south-start-north-of-firs',source:'01/ccd-south-central-start-pocket-01_10-14-26.png',
+  polygon:[[.329,.635],[.330,.629],[.338,.625],[.349,.622],[.359,.623],[.369,.627],[.370,.633],[.361,.633],[.353,.629],[.346,.628],[.340,.630],[.336,.635]],
+  note:'Branching grass slot between the central trees and the dense wooded north perimeter.'},
  {id:'indexed-shrine-open-center',source:S.shrine,
   polygon:[[.126,.199],[.142,.19],[.159,.191],[.173,.198],[.18,.209],[.167,.217],[.149,.214],[.134,.207]],
   note:'Open circular shrine interior between north/south trees. No claim about structure collision or spawning.'},

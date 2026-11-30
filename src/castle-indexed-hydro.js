@@ -1,6 +1,7 @@
 // Source-derived hydrology from CCD screenshot groups 02 and 05 (2026-11-28).
 // u/v are normalized minimap coordinates, north at v=0. Bounds and heights are
 // registered adaptations, not recovered Warcraft mesh coordinates.
+import { ISLAND_SHORE, ISLAND_GROVE, inIslandWindow } from './castle-island-shore.js';
 import { TILE, TILE_INFO } from './config.js';
 
 const islandSource='05/ccd-north-bay-open-water-rocks-02_12-35-40.png';
@@ -10,17 +11,16 @@ const sideSource='02/ccd-mid-east-river-fortress-west-angle-03_11-52-38.png';
 export const CASTLE_HYDRO_ANCHORS = Object.freeze({
  islandFloor:[.329,.045], islandMouth:[.329,.077], islandStrip:[.329,.099], islandShore:[.329,.122],
  fortressFloor:[.578,.359], fortressNorthApproach:[.554,.329], fortressLowerTongue:[.608,.413],
- easternShallowApproach:[.652,.423], waterfallLip:[.635,.364], waterfallPool:[.635,.383],
+ easternShallowApproach:[.652,.423], waterfallLip:[.636,.3635], waterfallPool:[.635,.383],
 });
 
 // Explicit surface ownership, in painting order: the main channel, then dry
 // shelves, then isolated deep pools. No untagged bay water becomes traversable.
 export const CASTLE_HYDRO_SURFACES = [
- {id:'north-island-sand',kind:'sand',source:'05/ccd-north-bay-island-towers-overview-03_12-35-42.png',existingLandOnly:true,
-  polygon:[[.268,.012],[.302,.005],[.351,.008],[.384,.029],[.387,.054],[.366,.071],[.340,.080],[.313,.079],[.287,.066],[.271,.044]],
-  note:'Low oval beach floor; preserve pre-existing shoreline rather than filling the entire enclosing polygon.'},
+ {id:'north-island-sand',kind:'sand',source:'05/ccd-north-bay-island-towers-overview-03_12-35-42.png',polygon:ISLAND_SHORE,
+  note:'Open oval island beach and curved south-facing mouth; clip 10 shows no dry islet to its southeast.'},
  {id:'north-island-shallow-strip',kind:'shallow',source:islandSource,
-  polygon:[[.320,.074],[.338,.074],[.340,.089],[.338,.104],[.342,.119],[.338,.125],[.321,.125],[.318,.115],[.321,.101],[.319,.086]],
+  polygon:[[.320,.074],[.337,.074],[.340,.079],[.338,.086],[.335,.095],[.336,.102],[.340,.111],[.345,.119],[.339,.124],[.319,.125],[.317,.119],[.322,.110],[.323,.101],[.321,.093],[.317,.084]],
   note:'Only narrow south-facing submerged approach is traversable. Alex confirms deep water on both sides.'},
  {id:'mideast-channel-shallows',kind:'shallow',source:fortressSource,
   polygon:[[.505,.323],[.529,.325],[.552,.330],[.578,.329],[.604,.334],[.630,.340],[.649,.360],[.660,.386],[.663,.411],[.656,.434],[.637,.447],[.605,.450],[.579,.441],[.554,.434],[.533,.417],[.516,.395],[.503,.374],[.498,.346]],
@@ -31,6 +31,18 @@ export const CASTLE_HYDRO_SURFACES = [
  {id:'mideast-lower-tongue',kind:'grass',source:shoreSource,
   polygon:[[.605,.386],[.617,.390],[.631,.395],[.638,.408],[.635,.426],[.622,.436],[.608,.432],[.595,.437],[.580,.429],[.578,.416],[.586,.406],[.598,.401]],
   note:'Connected southern/eastern defended tongue, clearly distinct from upper floor and outer shallows.'},
+ // Clip 04 +10s: water falls FROM a rock-and-tree back into a small
+ // enclosed pool. The previous broad shallow-channel stamp put the lip
+ // two units above walkable water and made the entire bank a submerged ford.
+ {id:'mideast-pool-bank',kind:'grass',source:'clip04 +10s; group02 overview02',
+  polygon:[[.621,.357],[.639,.355],[.651,.363],[.655,.375],[.652,.391],[.645,.398],[.632,.400],[.622,.395],[.617,.384],[.616,.370]],
+  note:'Dry walkable southern/eastern apron around the lower pool; outer channel still open.'},
+ {id:'mideast-fall-headwall',kind:'bedrock',source:'clip04 +10s; group02 overview02',
+  polygon:[[.625,.354],[.634,.349],[.644,.353],[.651,.360],[.651,.368],[.646,.372],[.641,.369],[.630,.366],[.625,.364]],
+  note:'Blocked rock carries the high fall lip; not a floating sheet above a walkable floor.'},
+ {id:'mideast-fall-east-evergreens',kind:'forest',source:'clip04 +10s; group02 overview02',
+  polygon:[[.647,.365],[.652,.362],[.655,.366],[.655,.376],[.653,.382],[.649,.385],[.648,.380],[.650,.375]],
+  note:'Dense tree strip alongside the eastern pool edge; southern margin stays open.'},
  {id:'mideast-waterfall-pool',kind:'deep',source:sideSource,
   polygon:[[.629,.365],[.643,.367],[.649,.377],[.645,.389],[.634,.393],[.624,.386],[.624,.375]],
   note:'Dark-blue receiving pool below the eastern waterfall. Not the pale walkable river approach.'},
@@ -69,7 +81,7 @@ export const CASTLE_HYDRO_WATER = [
  {id:'mideast-shallows',polygon:CASTLE_HYDRO_SURFACES[2].polygon,surfaceY:.10,shallowBedY:-.04,deepBedY:-.65},
 ];
 export const CASTLE_HYDRO_WATERFALLS = [
- {id:'mideast-fall',source:fortressSource,lip:[[.630,.364],[.642,.367]],foot:[[.629,.378],[.642,.382]],topY:2.0,bottomY:.10,
+ {id:'mideast-fall',source:fortressSource,lip:[[.630,.362],[.642,.365]],foot:[[.629,.378],[.642,.382]],topY:2.0,bottomY:.10,
   note:'Steep eastern cascade into explicit deep pool; visual water sheet does not create a walkable connection.'},
 ];
 
@@ -103,17 +115,28 @@ export function applyCastleIndexedHydroSurface(map,{shallowTile=TILE.SHALLOW}={}
  const N=map.size,H=N-4,W=H*190/238,L=(N-W)/2;
  map.referenceHydroSurface=new Uint8Array(N*N);
  map.referenceHydroCliff=new Uint8Array(N*N);
+ map.referenceIslandRecoveredSea=new Set();
  map.referenceShallow=new Uint8Array(N*N);
  map.referenceWaterY=new Float32Array(N*N);map.referenceWaterY.fill(NaN);
  for(let z=2;z<N-2;z++)for(let x=Math.ceil(L);x<L+W;x++){
   const k=z*N+x,u=(x+.5-L)/W,v=(z+.5-2)/H;
+  // Clear the jagged northwest/east raster pixels only in the filmed island
+  // window. The primary shoreline and the explicit ford are stamped next.
+  if(inIslandWindow(u,v)){
+   if(map.tiles[k]!==TILE.WATER&&!castleHydroContains(u,v,ISLAND_SHORE)
+      &&!castleHydroContains(u,v,CASTLE_HYDRO_SURFACES[1].polygon))map.referenceIslandRecoveredSea.add(k);
+   map.tiles[k]=TILE.WATER;map.elev[k]=.12;
+  }
   for(let i=0;i<CASTLE_HYDRO_SURFACES.length;i++){
    const f=CASTLE_HYDRO_SURFACES[i];if(!castleHydroContains(u,v,f.polygon))continue;
    if(f.existingLandOnly&&(map.tiles[k]===TILE.WATER||map.tiles[k]===TILE.FOREST||map.tiles[k]===TILE.MOUNTAIN))continue;
-   map.tiles[k]=f.kind==='shallow'?shallowTile:f.kind==='deep'?TILE.WATER:f.kind==='sand'?TILE.SAND:TILE.GRASS;
+   map.tiles[k]=f.kind==='shallow'?shallowTile:f.kind==='deep'?TILE.WATER:f.kind==='sand'?TILE.SAND:f.kind==='bedrock'?TILE.MOUNTAIN:f.kind==='forest'?TILE.FOREST:TILE.GRASS;
    map.elev[k]=f.kind==='deep'?-.35:f.kind==='shallow'?.18:.43;
    map.referenceHydroSurface[k]=i+1;map.referenceShallow[k]=f.kind==='shallow'?1:0;
   }
+  // The persistent northeastern stand is clearly present before and after the
+  // south tower rows. Only its dense core is impassable; keep a clear apron.
+  if(map.referenceHydroSurface[k]===1 && castleHydroContains(u,v,ISLAND_GROVE))map.tiles[k]=TILE.FOREST;
   for(let i=0;i<CASTLE_HYDRO_CLIFFS.length;i++){
    const f=CASTLE_HYDRO_CLIFFS[i];
    if(lineDistance(u,v,f.points)>f.width)continue;
@@ -138,6 +161,8 @@ export function applyCastleIndexedHydroHeights(map) {
   const k=z*N+x,u=(x+.5-L)/W,v=(z+.5-2)/H;
   if(map.referenceShallow[k]){
    map.ledgeH[k]=v<.13?-.10:-.04;map.ledgeW[k]=1;
+  }else if(map.referenceHydroSurface[k] && CASTLE_HYDRO_SURFACES[map.referenceHydroSurface[k]-1].kind==='bedrock'){
+   map.ledgeH[k]=2.0;map.ledgeW[k]=1;
   }else if(map.referenceHydroCliff[k]){
    map.ledgeH[k]=CASTLE_HYDRO_CLIFFS[map.referenceHydroCliff[k]-1].top;map.ledgeW[k]=1;
   }else if(map.referenceHydroSurface[k]===1){

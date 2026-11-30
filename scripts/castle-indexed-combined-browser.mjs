@@ -8,13 +8,14 @@ const server=await startReviewServer(),browser=await chromium.launch({headless:t
 try {
  const page=await browser.newPage({viewport:process.env.QA_PHONE?{width:844,height:390}:{width:1366,height:768}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
+ page.on('console',msg=>{if(msg.type()==='error' && /shader error|error validating program|VALIDATE_STATUS/i.test(msg.text()))errors.push(msg.text());});
  await page.goto(server.url);await page.waitForFunction(()=>window.__app?.ui);
  await page.locator('#a-play').click();await page.locator('#cu-search').fill('Terrain Study');
  await page.locator('.custom-map-row').click();await page.locator('#cu-join').click();await page.locator('#s-start').click();
  await page.waitForFunction(()=>__app.game?.levelId===1000001&&!__app._loadingZoom,{timeout:120000});
  if(await page.locator('#mission-intro-skip').isVisible())await page.locator('#mission-intro-skip').click();
  await page.evaluate(()=>__app.game.exec({t:'found',s:0,p:0}));
- for(const [name,u,v] of [['island-mouth',.329,.09],['mideast-fortress',.583,.379],['midwest-mill',.30,.38],['west-gates',.108,.372],['sw-pond',.17,.57],['southcentral',.40,.65],['cn-cleft',.61,.252],['east-inset',.773,.279],['east-crossing',.707,.284],['east-village',.715,.324]]){
+ for(const [name,u,v] of [['island-mouth',.329,.09],['island-grove',.337,.039],['waterfall',.627,.376],['mideast-fortress',.583,.379],['midwest-mill',.30,.38],['west-gates',.108,.372],['sw-pond',.17,.57],['southcentral',.40,.65],['south-fir-fork',.346,.643],['cn-cleft',.61,.252],['east-inset',.773,.279],['east-crossing',.707,.284],['east-village',.715,.324]]){
   if(process.env.QA_SCENES&&!process.env.QA_SCENES.split(',').includes(name))continue;
   await page.evaluate(({u,v})=>{
    const a=__app,m=a.map,N=m.size,H=N-4,W=H*190/238,L=(N-W)/2;

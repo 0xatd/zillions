@@ -1,3 +1,4 @@
+import {CASTLE_HYDRO_SURFACES} from '../src/castle-indexed-hydro.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CASTLE_RECONSTRUCTION_ID,CUSTOM_LEVELS,LEVELS,levelById,isGalaxyLevel,hordeDamageScale,bossWaveCount,worldItemLevel} from '../src/config.js';
@@ -123,7 +124,9 @@ test('elevation pass preserves every source opening and impassable cell',()=>{
   const observed=CASTLE_RASTER[sz][sx];
   const k=m.idx(x,z);
   if(m.referenceIndexedDeck?.[k]){assert.equal(m.tiles[k],TILE.DECK);assert.equal(m.isBuildable(x,z),false);}
+  else if(m.referenceIslandRecoveredSea?.has(k)){assert.equal(m.tiles[k],TILE.WATER);assert.equal(m.isWalkable(x,z),false);}
   else if(m.referenceHydroSurface?.[k]||m.referenceHydroCliff?.[k]){
+   if(m.tiles[k]===TILE.FOREST){assert.ok(['north-island-sand','mideast-fall-east-evergreens'].includes(CASTLE_HYDRO_SURFACES[m.referenceHydroSurface[k]-1]?.id));continue;}
    assert.ok([TILE.SHALLOW,TILE.WATER,TILE.GRASS,TILE.SAND,TILE.MOUNTAIN].includes(m.tiles[k]));
    if(m.referenceShallow[k])assert.ok(m.isWalkable(x,z)&&!m.isBuildable(x,z));
   }else if(m.referenceIndexedWestRoute?.[k]||m.referenceIndexedEastNorthRoute?.[k]){assert.equal(m.tiles[k],TILE.PATH);}

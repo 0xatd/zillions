@@ -517,7 +517,7 @@ export function cliffSkirt(map, tileCH, rockHex, grassHex, shadowHex) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, environmentMaterial('rock', { vertexColors: true, side: THREE.DoubleSide, unlit: true }));
+  const mesh = new THREE.Mesh(geo, environmentMaterial('rock', { vertexColors: true, study: !!map.referenceStudy, side: THREE.DoubleSide, unlit: true }));
   // Faces cast the drop shadow onto the terrace below; they do not receive
   // (a sheer face self-shadows to black under the steep sun).
   mesh.receiveShadow = false;

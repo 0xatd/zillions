@@ -313,7 +313,7 @@ export class GameMap extends TerrainField {
     geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     geo.computeVertexNormals();
     // Painted terrain retains biome vertex colours beneath world-space materials.
-    const mat = environmentMaterial('ground', { vertexColors: true, control: groundControl(this), size: N, organic: this.terrainKind === 'hills' ? .12 : this.terrainKind === 'wastes' ? .24 : 1 });
+    const mat = environmentMaterial('ground', { vertexColors: true, control: groundControl(this), size: N, study: !!this.referenceStudy, organic: this.terrainKind === 'hills' ? .12 : this.terrainKind === 'wastes' ? .24 : 1 });
     const terrain = new THREE.Mesh(geo, mat);
     terrain.receiveShadow = true;
     terrain.name = 'terrain';
@@ -493,7 +493,7 @@ export class GameMap extends TerrainField {
         if (this.tiles[this.idx(x, z)] !== TILE.WATER) continue;
         const shore = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => {
           const t = this.tiles[this.idx(x + dx, z + dz)];
-          return t !== TILE.WATER;
+          return t !== TILE.WATER && !(this.referenceStudy && t === TILE.SHALLOW);
         });
         if (shore && rng() < .6) {
           const vertical = this.tiles[this.idx(x+1,z)] !== TILE.WATER || this.tiles[this.idx(x-1,z)] !== TILE.WATER;
