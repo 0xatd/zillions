@@ -106,11 +106,12 @@ for (const name of MARINE_HERO_NAMES) {
 
 test('every marine hero GLB faces the declared forward axis (+Z after the loader yaw)', async (t) => {
   let checked = 0;
+  let skipped = 0;
   for (const [name, url] of files) {
     const bytes = await readGlb(url);
-    if (!bytes) { t.diagnostic(`skip (missing): ${url}`); continue; }
+    if (!bytes) { t.diagnostic(`skip (missing): ${url}`); skipped++; continue; }
     const gltf = glbJson(bytes);
-    if (!gltf) { t.diagnostic(`skip (LFS pointer, not a GLB): ${url}`); continue; }
+    if (!gltf) { t.diagnostic(`skip (LFS pointer, not a GLB): ${url}`); skipped++; continue; }
     const { muzzleZ, toeZ, hasNormalMap } = forwardEvidence(gltf);
     const declared = marineHeroForwardZ(name);
     assert.ok(muzzleZ !== null && Math.abs(muzzleZ) > 0.1, `${url}: no socket_muzzle to read the forward axis from`);
@@ -119,6 +120,13 @@ test('every marine hero GLB faces the declared forward axis (+Z after the loader
     if (hasNormalMap) assert.equal(marineHeroDropsNormalMap(name), true, `${url}: ships a normal map that is not on the drop list`);
     checked++;
   }
+  if (checked === 0) {
+    // A checkout without Git LFS content (CI) holds pointers only; the loader
+    // tables are still pinned by the other tests in this file.
+    t.diagnostic(`no hero GLB content in this checkout; skipped ${skipped} pointer files`);
+    return;
+  }
+  assert.equal(skipped, 0, `${skipped} hero files are LFS pointers next to real GLBs: run git lfs pull`);
   assert.ok(checked >= MARINE_HERO_NAMES.length, `expected to inspect ${MARINE_HERO_NAMES.length} hero files, inspected ${checked}`);
 });
 
