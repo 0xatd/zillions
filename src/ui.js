@@ -2885,6 +2885,10 @@ export class UI {
   showBuildCard(card) {
     const el = this.root.querySelector('#build-card');
     if (!el) return;
+    // The panel docks into the command bar in place of the hero, so the bar's
+    // kicker names what it now shows.
+    const kicker = this.root.querySelector('.commandtop .hud-console-title');
+    if (kicker) kicker.textContent = card ? (card.kind === 'site' ? 'Founding site' : 'Building') : 'Commander';
     if (!card) {
       if (!el.classList.contains('hidden')) el.classList.add('hidden');
       this._buildCardKey = null;
