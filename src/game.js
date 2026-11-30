@@ -356,7 +356,7 @@ export class Game {
         id: u.id, expeditionOwner:u.expeditionOwner ?? null, k: u.key, x: snapNum(u.x), z: snapNum(u.z),
         order: this.units.indexOf(u),
         hp: snapNum(u.hp), camp: u.camp || 0,
-        hx: snapNum(u.holdX || u.x), hz: snapNum(u.holdZ || u.z),
+        hx: snapNum(u.holdX || u.x), hz: snapNum(u.holdZ || u.z), ho: u.holdOrder ? 1 : 0, fi: u.focusId ?? null,
         cd: snapNum(u.cooldown || 0), rt: snapNum(u.retargetT || 0), facing: snapNum(u.facing || 0),
         target: u.target ? u.target.id : null, targetNest: u.targetNest ? u.targetNest.id : null,
         node: u.targetNodeId != null ? u.targetNodeId : -1, gi: u.targetGi ?? -1,
@@ -585,7 +585,7 @@ export class Game {
       u.expeditionOwner = us.expeditionOwner ?? null;
       u.id = us.id; // keep saved ids so they can't collide with future spawns
       u.hp = us.hp;
-      u.holdX = us.hx; u.holdZ = us.hz;
+      u.holdX = us.hx; u.holdZ = us.hz; u.holdOrder = !!us.ho; u.focusId = us.fi ?? null;
       u.cooldown = us.cd || 0;
       u._restoreOrder = us.order ?? Number.MAX_SAFE_INTEGER;
       u.retargetT = us.rt || 0;
@@ -1357,6 +1357,18 @@ export class Game {
     return { plot: best, act: bestAct, nt: bestAct.nt || { def: bestAct.def, cost: bestAct.cost }, payPoint: bestPoint };
   }
 
+  // Centre of a plot: the Keep's heart, a wall stretch's anchor.
+  plotCenter(plot) {
+    if (plot.kind === 'wall') {
+      const [ax, az] = plot.anchor || plot.gate || [plot.cx, plot.cz];
+      return [ax + 0.5, az + 0.5];
+    }
+    return [plot.cx, plot.cz];
+  }
+
+  // Is the hero standing at this plot's pay plate? Drives the "press B" nudge
+  // and the bots. It is NOT a requirement: a plot order arrives from the
+  // building panel and works from anywhere on the map.
   heroInRange(h, plot) {
     if (!h || h.dead || !plot) return false;
     const [px, pz] = this.payPoint(plot, h);
@@ -1476,12 +1488,15 @@ export class Game {
     return true;
   }
 
+  // A plot order from the building panel. The hero can be anywhere on the
+  // map — the panel is the verb, not the walk. Only the plot's own state
+  // (visible, unlocked, idle) and the purse decide.
   orderRaise(c) {
     if (this.phase !== 'live' || this.over) return;
     const player = c.p || 0;
     const hero = this.heroes[player];
     const plot = this.plots.find((item) => item.id === c.id);
-    if (!hero || hero.dead || !plot || plot.work || !this.heroInRange(hero, plot)) return;
+    if (!hero || hero.dead || !plot || plot.work || !this.firstSiegePlotActionable(plot)) return;
     const offers = this.plotOffers(plot);
     const offer = c.b
       ? offers.find((item) => item.branch === c.b || item.key === c.b)
@@ -1998,16 +2013,20 @@ export class Game {
     this.emit({ type: 'muster', x: plot.cx, z: plot.cz, n: def.count, kind: plot.kind });
   }
 
-  // Cycle a nearby tower's targeting doctrine. Free, instant, and the cheapest
-  // real decision on the board.
-  cycleTowerPriority(p = 0) {
+  // Cycle a tower's targeting doctrine. Free, instant, and the cheapest real
+  // decision on the board — and it works from anywhere: the tower picked in
+  // the building panel if any, else the one nearest the hero, however far.
+  cycleTowerPriority(p = 0, id = null) {
     const h = this.heroes[p];
     if (!h || h.dead) return;
-    let best = null, bd = 9;
-    for (const b of this.buildings) {
-      if (!b.alive || b.kind !== 'tower' || !b.def.dmg) continue;
-      const d = dist2(h.x, h.z, b.cx, b.cz);
-      if (d < bd) { bd = d; best = b; }
+    const towers = this.buildings.filter((b) => b.alive && b.kind === 'tower' && b.def.dmg);
+    let best = id != null ? towers.find((b) => b.plotId === id) : null;
+    if (!best) {
+      let bd = Infinity;
+      for (const b of towers) {
+        const d = dist2(h.x, h.z, b.cx, b.cz);
+        if (d < bd) { bd = d; best = b; }
+      }
     }
     if (!best) { this.emit({ type: 'deny' }); return; }
     best.priority = ((best.priority || 0) + 1) % TOWER_PRIORITY.length;
@@ -3017,7 +3036,7 @@ export class Game {
     return u;
   }
 
-  // Army stance — one order for the whole army, no unit micro. DEFEND holds
+  // Army stance — one order for the whole army. DEFEND holds
   // the line AT THE KEEP (a deterministic ring — the toast has meant this
   // since the beginning), GUARD escorts the heroes, ATTACK walks the lanes.
   // Re-pressing DEFEND re-anchors the ring (guests spawn, walls go up, the
@@ -3037,8 +3056,53 @@ export class Game {
     return seat || [u.x, u.z];
   }
 
+  // A move or attack order for box-selected troops. The picked units take a
+  // compact formation around the point (facing the direction they came from)
+  // and hold it until the next stance or rally order. An attack order also
+  // focuses the named enemy while it lives. Everything is deterministic:
+  // ids are sorted so packet order never matters.
+  orderUnits(c) {
+    if (this.phase !== 'live' || this.over || this.mode === 'labyrinth') return;
+    const size = this.map?.size || 512;
+    const x = Math.round(Number(c.x) * 64) / 64, z = Math.round(Number(c.z) * 64) / 64;
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+    const tx = Math.max(0, Math.min(size - 0.01, x)), tz = Math.max(0, Math.min(size - 0.01, z));
+    const picked = [...new Set(Array.isArray(c.ids) ? c.ids : [])]
+      .filter((id) => Number.isSafeInteger(id))
+      .sort((a, b) => a - b)
+      .map((id) => this.units.find((u) => u.id === id && !u.dead && !u.hero && u.hp > 0))
+      .filter(Boolean);
+    if (!picked.length) return;
+    const focus = c.k === 'attack' && Number.isSafeInteger(c.id) ? c.id : null;
+    let cx = 0, cz = 0;
+    for (const u of picked) { cx += u.x; cz += u.z; }
+    cx /= picked.length; cz /= picked.length;
+    let dx = tx - cx, dz = tz - cz;
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-3) { dx = 0; dz = 1; } else { dx /= len; dz /= len; }
+    picked.forEach((u, i) => {
+      const [ox, oz] = this._formationOffset({ squadIndex: i, squadSize: picked.length }, dx, dz, 1.0);
+      const seat = this._safeTile(tx + ox, tz + oz) ? [tx + ox, tz + oz] : this._reseat(tx + ox, tz + oz);
+      if (!seat) return;
+      u.holdX = seat[0]; u.holdZ = seat[1];
+      u.route = null; u.targetGi = -1; u.gateExit = false;
+      u.holdOrder = true;
+      u.focusId = focus;
+    });
+    this.emit({ type: 'unitorder', x: tx, z: tz, n: picked.length, k: focus != null ? 'attack' : 'move' });
+  }
+
+  // Stance and rally orders re-plan every hold point: an explicit move order
+  // is spent by then, and so is a focus.
+  _clearUnitOrders() {
+    for (const u of this.units) if (!u.hero) { u.holdOrder = false; u.focusId = null; }
+  }
+
+  // Re-plan the hold points of every troop without an explicit move order: a
+  // muster or a stance change re-seats the rest of the army, but troops the
+  // player sent somewhere stay where they were sent until the next order.
   _anchorDefense() {
-    const troops = this.units.filter((u) => !u.hero && !u.dead)
+    const troops = this.units.filter((u) => !u.hero && !u.dead && !u.holdOrder)
       .sort((a, b) => {
         const as = String(a.squadId || ''), bs = String(b.squadId || '');
         return (as < bs ? -1 : as > bs ? 1 : 0)
@@ -3069,6 +3133,7 @@ export class Game {
       || !Number.isFinite(x) || !Number.isFinite(z) || !this._safeTile(x,z)) return;
     this.armyRally = {x, z};
     this.stance = 'rally';
+    this._clearUnitOrders();
     this._anchorDefense();
     for (const u of this.units) if (!u.hero) {u.route=null;u.targetGi=-1;u.gateExit=false;}
     this.msg('Army rally point set. Troops will gather and hold.');
@@ -3083,6 +3148,7 @@ export class Game {
       return;
     }
     this.stance = st;
+    this._clearUnitOrders();
     if (st === 'defend') this._anchorDefense();
     if (st !== 'attack') for (const u of this.units) if (!u.hero) { u.route = null; u.targetGi = -1; u.gateExit = false; }
     const who = h && h.def ? h.def.name.split(' ')[0] : null;
@@ -3370,6 +3436,7 @@ export class Game {
         h.focusId = h.orderKind === 'attack' ? h.orderId : null;
         break;
       }
+      case 'uorder': this.orderUnits(c); break;
       case 'cast': this.castAbility(c.p ?? 0, c.slot ?? 0, c); break;
       case 'focus': this.focusEnemy(c.p ?? 0, c.id); break;
       case 'raise': this.orderRaise(c); break;
@@ -3378,7 +3445,7 @@ export class Game {
       case 'builderOrder': case 'builderPause': case 'builderReserve': case 'builderDoctrine': builderCommand(this,c); break;
       case 'rally': this.setRally(c.x,c.z,c.p || 0); break;
       case 'stance': this.setStance(c.s, c.p || 0); break;
-      case 'towerpri': this.cycleTowerPriority(c.p || 0); break;
+      case 'towerpri': this.cycleTowerPriority(c.p || 0, c.id ?? null); break;
       case 'found': this.foundCity(c.s, c.p || 0); break;
       case 'drop': this.dropItem(c.p || 0, c.i ?? -1); break;
       case 'swapset': this.swapWeaponSet(c.p || 0); break;
@@ -5091,7 +5158,17 @@ export class Game {
       if (u.dead) continue;
 
       if (!u.hero) {
-        if (this.stance === 'guard') {
+        if (u.holdOrder && (this.stance === 'guard' || this.stance === 'attack')) {
+          // An explicit move order outranks the stance until the troop
+          // arrives; then the army's plan takes over again.
+          u.route = null;
+          const dx = u.holdX - u.x, dz = u.holdZ - u.z;
+          const d = Math.hypot(dx, dz);
+          if (d > 1.4 && this._safeTile(u.holdX, u.holdZ)) {
+            u.moving = this._moveActor(u, dx / d, dz / d, u.def.speed, dt, u.holdX, u.holdZ);
+            u.facing = Math.atan2(dx, dz);
+          } else { u.moving = false; u.holdOrder = false; }
+        } else if (this.stance === 'guard') {
           // GUARD: escort the nearest living hero, loosely fanned out by id.
           u.route = null;
           let h = null, hd = Infinity;
@@ -5146,6 +5223,11 @@ export class Game {
       if(u.hero && u.focusId!=null) {
         focus=this.zombies.find(z=>z.id===u.focusId);
         if(!this.canFocusEnemy(u,focus)){u.focusId=null;focus=null;u.retargetT=0;}
+      }
+      // A box-selected attack order keeps its target while it lives.
+      if(!u.hero && u.focusId!=null) {
+        focus=this.zombies.find(z=>z.id===u.focusId&&!z.dead&&z.hp>0)||null;
+        if(!focus)u.focusId=null;
       }
       if (u.retargetT <= 0 || (u.target && u.target.dead) || (u.hero && !u.target && !u.targetNest)) {
         u.retargetT = 0.25;

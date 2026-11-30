@@ -53,12 +53,25 @@ export function guestCommand(input, player, playerCount) {
       return integer(input.i) ? { ...command, i: input.i } : null;
     case 'focus':
       return input.id === null || integer(input.id) ? { ...command, id: input.id } : null;
+    case 'uorder': {
+      // Box-selected troops: ids are plain integers, at most a squad's worth.
+      const coord = (value) => Number.isFinite(value) && value >= 0 && value <= 512;
+      if (!coord(input.x) || !coord(input.z) || !Array.isArray(input.ids) || !input.ids.length || input.ids.length > 64) return null;
+      if (!input.ids.every((id) => integer(id))) return null;
+      const kind = input.k === 'attack' ? 'attack' : 'move';
+      const order = { ...command, x: Math.round(input.x * 64) / 64, z: Math.round(input.z * 64) / 64, k: kind, ids: [...new Set(input.ids)].sort((a, b) => a - b) };
+      if (kind === 'attack' && input.id != null) { if (!integer(input.id)) return null; order.id = input.id; }
+      return order;
+    }
     case 'cast':
       if (input.slot !== undefined && !validAbilitySlot(input.slot)) return null;
       if (input.id !== undefined && !integer(input.id)) return null;
       if ((input.x !== undefined || input.z !== undefined) && !(Number.isFinite(input.x) && Number.isFinite(input.z) && input.x >= 0 && input.z >= 0)) return null;
       return {...command, ...(input.slot !== undefined ? {slot:input.slot} : {}), ...(input.id !== undefined ? {id:input.id} : {}), ...(input.x !== undefined ? {x:input.x,z:input.z} : {})};
-    case 'towerpri': case 'swapset':
+    case 'towerpri':
+      // The tower picked in the building panel, if any; else the nearest.
+      return input.id === undefined || integer(input.id) ? { ...command, ...(input.id !== undefined ? { id: input.id } : {}) } : null;
+    case 'swapset':
       return command;
     // Builder strategy spends the shared treasury: only the host can set it.
     // Guest packets, including forged p:0 packets, cannot enter those commands.

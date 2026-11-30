@@ -308,11 +308,18 @@ is free to pan, and Space brings it back to the hero.
   available. V is the dodge roll: a committed burst with a short invulnerable
   window and a cooldown longer than the roll, issued as a lockstep command and
   carried in the snapshot.
-- Select a plot, or press B beside one, to open its build card. Starting an
+- Click a plot or building, from anywhere on the map, to open its build card
+  (B opens the nearest one). Starting an
   option sends `raise`. The full price is paid immediately. The plot finishes
   after a few seconds, scaled by cost from about 3 to 8. `unraise` refunds it.
   A new building is inactive until the timer ends. An upgrade or repair keeps
   working, and the improvement arrives when the timer ends.
+- Left-click selects a unit or building; a left-drag box-selects own troops
+  (never the hero); Shift-click adds. Right-click orders the selection: picked
+  troops take one `uorder` (formation hold point, optional enemy focus), the
+  hero takes `horder` when he is in the selection or when nothing else is. A
+  stance or rally order spends the troops' explicit order. Esc clears the
+  selection before anything else.
 - Q, W, E, and R cast ability slots one through four. Ctrl with Q or W reaches
   slots five and six when a kit has them.
 - X draws the other weapon set.

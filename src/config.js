@@ -17,7 +17,11 @@ export const MAP_SIZE = 120;
 export const SIM_DT = 1 / 30;          // fixed simulation timestep
 export const COIN_CAP = 360;           // max coin entities on the ground
 export const COIN_RADIUS = 3.0;        // heroes hoover coins within this range
-export const PAY_RADIUS = 1.7;         // stand this close to a pay plate to fund it
+export const PAY_RADIUS = 1.7;         // the "press B" nudge appears this close to a pay plate
+// B with nothing selected opens the panel of the nearest actionable plot
+// within this many tiles. A shortcut for the keyboard, never a requirement:
+// every plot order works from anywhere on the map.
+export const PLOT_PICK_RADIUS = 6;
 export const PAY_RATE = 20;            // reference gold/second used to scale repair timers
 // The dodge roll. Short, committed, and on a cooldown long enough that it is a
 // read rather than a movement key you hold. The invulnerable window is shorter
@@ -197,7 +201,7 @@ export const PLOT_KINDS = {
         },
       },
     ],
-    desc: 'Automated defense. Press T beside one to change what it shoots first.',
+    desc: 'Automated defense. Select a tower and press T (or press T for the nearest one) to change what it shoots first.',
   },
   wall: {
     name: 'Barrier', icon: '🧱',
@@ -418,7 +422,7 @@ export const ZOMBIES = {
   },
 };
 
-// Tower targeting doctrine — the free tactical toggle (press T beside a tower).
+// Tower targeting doctrine — the free tactical toggle (select a tower and press T).
 export const TOWER_PRIORITY = [
   { key: 'nearest', name: 'Nearest', icon: '🎯', desc: 'Shoots whatever is closest.' },
   { key: 'strongest', name: 'Strongest', icon: '💀', desc: 'Shoots the biggest health pool in range.' },

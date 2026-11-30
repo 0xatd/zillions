@@ -116,20 +116,21 @@ test('a branch is applied when construction finishes and cancel does not consume
   assert.equal(plot.tier, 3);
 });
 
-test('raise is rejected out of range or without enough gold', () => {
+test('raise is refused only by the purse — distance no longer matters', () => {
   const { game } = fresh();
   const plot = game.plots.find((item) => item.kind === 'house' && item.tier === 0 && !game.plotLocked(item));
   const hero = game.heroes[0];
   hero.x = 0; hero.z = 0;
+  assert.equal(game.heroInRange(hero, plot), false, 'the hero is nowhere near the plot');
   const gold = game.gold;
-  game.exec({ t: 'raise', p: 0, id: plot.id });
-  assert.ok(!plot.work);
-  assert.equal(game.gold, gold);
-  stand(game, plot);
   game.gold = 1;
   game.exec({ t: 'raise', p: 0, id: plot.id });
-  assert.ok(!plot.work);
+  assert.ok(!plot.work, 'no gold, no order');
   assert.equal(game.gold, 1);
+  game.gold = gold;
+  game.exec({ t: 'raise', p: 0, id: plot.id });
+  assert.ok(plot.work, 'with gold, the same distant order starts — the base runs without the hero');
+  assert.equal(game.gold, gold - plot.work.cost);
 });
 
 test('two peers with the same build orders stay in lockstep, including a mid-build restore', () => {

@@ -4,6 +4,7 @@ import { battlefieldAwareness } from './battlefield-awareness.js';
 import { LEADER_ARCHETYPES } from './leader-archetypes.js';
 import { heroCopy, bearing } from './campaign-presentation.js';
 import { tilesLabel } from './hero-indicator.js';
+import { buildCardHtml } from './build-panel.js';
 import { publicRoomSetup } from './lobby-reliability.js';
 import { spellManaCost } from './hero-spells.js';
 import { heroAbilities, abilityCooldown } from './hero-abilities.js';
@@ -138,7 +139,7 @@ export class UI {
       const button=event.target.closest('[data-focus-enemy]');
       if(button && !button.disabled)this.cb.onFocusEnemy?.(button.dataset.focusEnemy==='clear'?null:Number(button.dataset.focusEnemy));
     };
-    q('#battle-details-close').onclick = () => { this._battlePanel = null; q('#battle-details').classList.add('hidden'); };
+    q('#battle-details-close').onclick = () => { this._battlePanel = null; q('#battle-details').classList.add('hidden'); this.cb.onDetailsClose?.(); };
     q('#builder-toggle').onclick = () => {const open=q('#builder-options').classList.toggle('hidden')===false;q('#builder-toggle').setAttribute('aria-expanded',String(open));};
     for (const button of this.root.querySelectorAll('[data-worker]')) button.onclick = () => this.cb.onBuilder?.({t:'builderOrder',s:button.dataset.worker});
     q('#builder-order').onchange = e => this.cb.onBuilder?.({t:'builderOrder',s:e.target.value});
@@ -1438,9 +1439,9 @@ export class UI {
     this._feel = feel;
     const options = `<div class="bindgroup">
       <h3>Camera and comfort</h3>
-      <p class="bindgroupdesc">Right-click moves. Right-click an enemy attack-moves. These options stay on this machine. Esc releases a locked mouse; the next click in the match locks it again.</p>
+      <p class="bindgroupdesc">Left-click selects a unit or building; drag to box-select your troops. Right-click moves the selection; right-click an enemy attack-moves. These options stay on this machine. Esc clears the selection, then opens the menu.</p>
       <label class="setrow"><span>Edge pan</span><input type="checkbox" id="set-edge-pan" ${feel.edgePan !== false ? 'checked' : ''}></label>
-      <label class="setrow"><span>Lock mouse to game during matches</span><input type="checkbox" id="set-lock-mouse" ${feel.lockMouse !== false ? 'checked' : ''}></label>
+      <label class="setrow"><span>Lock mouse to game during matches (off: free cursor)</span><input type="checkbox" id="set-lock-mouse" ${feel.lockMouse === true ? 'checked' : ''}></label>
       <label class="setrow"><span>WASD camera</span><input type="checkbox" id="set-wasd-camera" ${feel.wasdCamera ? 'checked' : ''}></label>
       <label class="setrow"><span>Reduce screen shake</span><input type="checkbox" id="set-reduce-shake" ${feel.reduceShake ? 'checked' : ''}></label>
       <p class="bindgroupdesc">WASD camera pan moves Ability II and attack-move off W and A. Arrow keys keep panning either way. Space centers on your hero.</p>
@@ -2819,6 +2820,8 @@ export class UI {
     }
     const card = this.root.querySelector('#build-card');
     if (card) card.onclick = (event) => {
+      const found = event.target.closest('[data-build-found]');
+      if (found) { this.cb.onBuildFound?.(Number(found.dataset.site)); return; }
       const choice = event.target.closest('[data-build-choice]');
       if (choice && !choice.disabled) this.cb.onBuildOrder?.(Number(choice.dataset.plot), choice.dataset.buildChoice || null);
       const cancel = event.target.closest('[data-build-cancel]');
@@ -2874,6 +2877,8 @@ export class UI {
     this.root.querySelector('#herostats')?.classList.remove('hidden');
   }
 
+  // The building panel. Content comes from build-panel.js; this only diffs
+  // the paint key so a steady panel is not rebuilt every frame.
   showBuildCard(card) {
     const el = this.root.querySelector('#build-card');
     if (!el) return;
@@ -2883,43 +2888,16 @@ export class UI {
       return;
     }
     const work = card.work;
-    const progress = work ? Math.max(0, Math.min(1, 1 - work.left / Math.max(0.001, work.time))) : 0;
     const key = JSON.stringify({
-      id: card.plotId,
-      near: card.near, canCancel: card.canCancel,
-      gold: Math.floor(card.gold),
+      id: card.plotId, site: card.siteIndex, kind: card.kind, canCancel: card.canCancel,
+      gold: Math.floor(card.gold), tier: card.tier, hp: card.hp && Math.ceil(card.hp), maxHp: card.maxHp,
+      blurb: card.blurb,
       work: work ? `${work.mode}:${Math.ceil(work.left)}:${work.cost}` : '',
       offers: (card.offers || []).map((offer) => offer.key + offer.cost).join(','),
     });
     if (this._buildCardKey === key && !el.classList.contains('hidden')) return;
     this._buildCardKey = key;
-    const keys = card.keys || {};
-    let body = '';
-    if (work) {
-      const verb = work.mode === 'repair' ? 'Repairing' : work.mode === 'rebuild' ? 'Rebuilding' : work.mode === 'upgrade' ? 'Upgrading' : 'Building';
-      const note = work.mode === 'upgrade' || work.mode === 'repair'
-        ? 'It keeps working until the timer ends.'
-        : 'It becomes active when the timer ends.';
-      body = `<div class="build-progress"><span style="width:${Math.round(progress * 100)}%"></span></div>
-        <p>${verb} · ${Math.max(0, Math.ceil(work.left))}s left · ${Math.ceil(work.cost)} gold paid. ${note}</p>
-        ${card.canCancel ? `<button type="button" data-build-cancel data-plot="${card.plotId}">Cancel · ${keys.cancel || 'N'} · refund</button>` : '<button type="button" data-build-close>Close</button>'}`;
-    } else if (!card.offers?.length) {
-      body = '<p>Nothing further to build here.</p><button type="button" data-build-close>Close</button>';
-    } else {
-      body = card.offers.map((offer, index) => {
-        const affordable = card.gold + 1e-6 >= offer.cost;
-        const hotkey = index === 0 ? keys.confirm : index === 1 ? keys.alt : '';
-        const disabled = !card.near || !affordable;
-        const why = !card.near ? 'Move closer' : !affordable ? `Need ${Math.ceil(offer.cost)} gold` : `${offer.time.toFixed(1)}s`;
-        return `<button type="button" data-build-choice="${escapeHtml(offer.branch || offer.key)}" data-plot="${card.plotId}" ${disabled ? 'disabled' : ''}>
-          <span>${offer.icon || '🏗️'}</span>
-          <b>${escapeHtml(offer.label)}</b>
-          <small>${Math.ceil(offer.cost)} gold · ${why}${hotkey ? ` · ${hotkey}` : ''}</small>
-          <em>${escapeHtml(offer.blurb || '')}</em>
-        </button>`;
-      }).join('') + `<button type="button" class="build-close" data-build-close>Close</button>`;
-    }
-    el.innerHTML = `<header><b>${card.icon || ''} ${escapeHtml(card.title)}</b></header>${body}`;
+    el.innerHTML = buildCardHtml(card);
     el.classList.remove('hidden');
   }
 
@@ -2927,12 +2905,25 @@ export class UI {
     this._battlePanel = {mode:'unit',game,id:unit.id,enemy};
   }
 
+  // Several own units selected: a summary card, not one unit's sheet.
+  inspectSelection(game, ids) {
+    this._battlePanel = {mode:'units',game,ids:[...ids]};
+  }
+
   _updateBattleDetails(game, player) {
     const panel=this.root.querySelector('#battle-details'),body=this.root.querySelector('#battle-details-content');
     const selection=this._battlePanel;
     if(!selection){panel.classList.add('hidden');return;}
     let html='';
-    if(selection.mode==='items') {
+    if(selection.mode==='units') {
+      const units=selection.ids.map(id=>game.units.find(u=>u.id===id)).filter(u=>u&&!u.dead&&u.hp>0);
+      if(selection.game!==game||!units.length){this._battlePanel=null;panel.classList.add('hidden');return;}
+      const counts={};
+      for(const u of units){const name=u.def?.name||(u.hero?'Hero':'Troop');counts[name]=(counts[name]||0)+1;}
+      const heroIn=units.some(u=>u.hero);
+      const order=heroIn?'Right-click ground to move them (the hero included); right-click an enemy to attack.':'Right-click ground to move them; right-click an enemy to attack. The hero keeps his own orders.';
+      html=`<h3>${units.length} selected</h3><p>${Object.entries(counts).map(([n,c])=>`${c}× ${escapeHtml(n)}`).join(' · ')}</p><p>${order} <kbd>${escapeHtml(this._keyLabel('menu'))}</kbd> clears.</p>`;
+    } else if(selection.mode==='items') {
       const hero=game.heroes[player];
       const rows=keys=>keys.map(key=>{const item=itemInfo(key);return item ? `<article class="battle-item"><b>${escapeHtml(item.icon||'')} ${escapeHtml(item.name)}</b><p>${escapeHtml(item.desc||itemLines(item).join(' · '))}</p></article>`:'';}).join('');
       html=`<h3>Carried items</h3><h4>Field pack · ${(hero?.pack||[]).length}/${PACK_SLOTS}</h4>${rows(hero?.pack||[])||'<p>No field finds yet. Walk over loot to collect it.</p>'}<h4>Automatic signature bonuses</h4>${rows(hero?.items||[])||'<p>No signature bonuses yet.</p>'}<h4>Equipped gear</h4>${rows(Object.values(hero?.equipment||{}).filter(Boolean))||'<p>No additional gear equipped.</p>'}`;
@@ -3172,7 +3163,7 @@ export class UI {
       if (game.phase === 'found') {
         this._bigMode = 'found';
         const near = game.map.sites.some((s) => (h.x - s.x) ** 2 + (h.z - s.z) ** 2 < 64);
-        this._paintBig(big, 'bigaction bell', `<span class="bicon">🏳️</span><span class="btext">${near ? 'Found the city HERE' : 'Ride to a gold flag to found the city'}<small>${this._keyLabel('build')}</small></span>`, !!h.dead);
+        this._paintBig(big, 'bigaction bell', `<span class="bicon">🏳️</span><span class="btext">${near ? 'Found the city HERE' : 'Found the city at the nearest flag'}<small>${this._keyLabel('build')}</small></span>`, !!h.dead);
       } else {
         this._bigMode = 'cast';
         const cd = Math.max(0, h.abilCd);

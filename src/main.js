@@ -22,7 +22,7 @@ import { buildSiteBeacon } from './site-beacon.js';
 import { environmentMaterial } from './environment-art.js';
 import { buildColonyStreets, buildFortressBoundary } from './colony-art.js';
 import {
-  PLOT_KINDS, SIM_DT, MAP_SIZE, LEVELS, levelById, PAY_RADIUS, THREAT, SIEGE, TOWER_PRIORITY,
+  PLOT_KINDS, SIM_DT, MAP_SIZE, LEVELS, levelById, PAY_RADIUS, PLOT_PICK_RADIUS, THREAT, SIEGE, TOWER_PRIORITY,
   ITEMS, BOSS_DROPS, UNITS, TILE, TILE_INFO, LABYRINTH_LEVELS, HEROES, cultureKey,
 } from './config.js';
 import { setActiveCulture, activeCulture } from './cultures.js';
@@ -87,7 +87,7 @@ import {
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey } from './keybinds.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta } from './pointer-lock.js';
-import { pointerOrder, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop } from './combat-input.js';
+import { pointerOrder, selectionOrders, unitsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop } from './combat-input.js';
 import {
   MMO_CLASSES, makeMmoCharacter, normalizeMmoCharacters, selectedMmoCharacter,
   addMmoCharacter, characterCamp, ensureDeployedLeader, recordMmoInstance, rewireLattice,
@@ -239,8 +239,16 @@ class App {
     this.mouse = { x: 0, y: 0, gx: 0, gz: 0 };
     this.lastDir = { x: 0, z: 0, s: false };
     // One control mode: move, cast, and order construction without a toggle.
+    // The building panel follows the selected plot or founding flag.
     this._buildPlotId = null;
+    this._buildSiteIdx = null;
     this._buildCardOpen = false;
+    // RTS selection: unit ids (the hero only when shift-clicked). Drives the
+    // rings, the HUD card and what a right-click orders. Presentation state;
+    // the orders themselves are lockstep commands.
+    this._selection = new Set();
+    this._selectionRings = new Map();
+    this._boxDrag = null;
     this.payCoins = [];         // arcing purse-coins in flight (Thronefall build FX)
     this.projectiles = [];      // visible bullets/bolts/globs, slower than damage
     this.abilityFx = [];        // presentation-only hero ability telegraphs/shockwaves
@@ -293,7 +301,9 @@ class App {
       onCast: (slot = 0) => this.tryCast(slot),
       onBuildOrder: (id, choice) => this._orderPlot(id, choice),
       onBuildCancel: (id) => this.issue({ t: 'unraise', p: this.myPlayer, id }),
-      onBuildClose: () => { this._buildCardOpen = false; this._buildPlotId = null; },
+      onBuildClose: () => this._closeBuildPanel(),
+      onDetailsClose: () => this._clearSelection(),
+      onBuildFound: (site) => this._tryFound(site),
       isMatchLive: () => !!(this.game && !this.game.over),
       onRally: (g) => { this.audio.init(); this.issue({ t: 'rally', g, p: this.myPlayer }); },
       onBranch: (id, b) => this.issue({ t: 'raise', id, b, p: this.myPlayer }),
@@ -1359,7 +1369,10 @@ class App {
     this.camYaw = 0;
     this.lastDir = { x: 0, z: 0, s: false };
     this._buildPlotId = null;
+    this._buildSiteIdx = null;
     this._buildCardOpen = false;
+    this._selection.clear();
+    this._boxDrag = null;
     if (this.ui.setControlMode) this.ui.setControlMode();
     this.ui.showBanner(replay
       ? `${level.name} — replay. Pause, change speed, or scrub. Follow the leader, or fly the camera.`
@@ -1938,7 +1951,7 @@ class App {
       const hint = s.switchbacks?.length ? 'Raised site — enter by the marked switchback ramps. ' : (s.kind === 'crossroads' && pct >= 30) ? '' : `${s.hint || ''} `;
       this.ui.showLocationBanner(
         `🏳️ ${siteName}`,
-        `${hint}${wall} A ${survey.plan.label} would stand here · ${keyLabel(this.binds().build)} to found the city`,
+        `${hint}${wall} A ${survey.plan.label} would stand here · click the flag, then Found (or ${keyLabel(this.binds().build)})`,
         5600,
       );
     });
@@ -2088,24 +2101,25 @@ class App {
     this.nestMeshes = new Map();
   }
 
-  // Found the city at the nearest site — if the hero is standing on one.
-  _tryFound() {
+  // Found the city at a site: the flag clicked in its panel, or the nearest
+  // flag when B is pressed. Founding works from anywhere — no walk required.
+  _tryFound(siteIdx = null) {
     const h = this.myHero();
     if (!h || h.dead || !this.game || this.game.phase !== 'found') return;
-    let best = -1, bd = 8 * 8;
-    this.map.sites.forEach((s, i) => {
-      const d = (h.x - s.x) ** 2 + (h.z - s.z) ** 2;
-      if (d < bd) { bd = d; best = i; }
-    });
-    if (best < 0) {
-      const near = this.map.sites.some((s) => (h.x - s.x) ** 2 + (h.z - s.z) ** 2 < 12 * 12);
-      this.ui.showBanner(near
-        ? '🏳️ Step onto the flag and press B to found your city here.'
-        : '🏳️ No colony yet. Ride to a gold flag — the rings blink on the minimap — and press B beside it.', '', 2800);
+    let best = -1;
+    if (Number.isInteger(siteIdx) && this.map.sites[siteIdx]) best = siteIdx;
+    else {
+      let bd = Infinity;
+      this.map.sites.forEach((s, i) => {
+        const d = (h.x - s.x) ** 2 + (h.z - s.z) ** 2;
+        if (d < bd) { bd = d; best = i; }
+      });
+    }
+    if (best < 0 || !this.map.sites[best]) {
+      this.ui.showBanner('🏳️ No colony yet. Click a gold flag, then press Found.', '', 2800);
       this.audio.deny();
       return;
     }
-    this._payPressUsed = true; // Founding consumes this press; release before buying an upgrade.
     this.issue({ t: 'found', s: best, p: this.myPlayer });
   }
 
@@ -2176,13 +2190,13 @@ class App {
     const tower = keyLabel(binds.tower_priority);
     const steps = [
       [1.5, '🕹️ Right-click the ground to move. Right-click an enemy to attack. Hold SHIFT to sprint.'],
-      [5, `🏳️ This land is unclaimed! Ride to a gold flag — the rings blink on your minimap — and press ${build} to found your city.`],
-      [14, `💰 Select a glowing foundation and press ${build}. Pay the price, then wait while it rises.`],
+      [5, `🏳️ This land is unclaimed! Click a gold flag — the rings blink on your minimap — then press Found (or ${build} for the nearest flag) to found your city.`],
+      [14, `💰 Click a glowing foundation and choose Build — it works from anywhere (or press ${build} for the nearest one). Pay the price, then wait while it rises.`],
       [24, `⚔️ Every gate is a ward: towers to hold it and a camp to muster at it. Press ${push} and those squads push out along the lanes on their own.`],
       [30, '🧱 Crag, water and deep wood are already wall — you only pay for the gaps. Out on the approaches, a fence across a pass costs almost nothing and funnels them into your tower.'],
       [36, this.game?.ironRain ? '🚩 Capture ground, then build a Forward Camp to extract its resources. Defend it to keep the income.' : '🚩 Stand on a lane node with no enemies nearby to take it. Held nodes pay you and let you raise a Forward Camp.'],
       [48, this.game?.ironRain ? '🔥 Destroy bases to stop their reinforcements. The last base deploys its commander when attacked.' : '🔥 Every hive keeps mustering until you raze it. Raze them all, then break the counterattack.'],
-      [62, `🔧 Select a damaged building and choose Repair. Press ${tower} beside a tower to change what it shoots.`],
+      [62, `🔧 Click a damaged building and choose Repair. Select a tower and press ${tower} to change what it shoots.`],
     ];
     // The labyrinth trials have no colony, no gold and no army: base-building
     // advice there is noise. Give them their own three opening notes.
@@ -8404,30 +8418,53 @@ class App {
     }
   }
 
-  // Outline the one object the local hero can act on. This is presentation
-  // state only; it must never enter commands, snapshots, or lockstep hashes.
+  // Outline what the player selected: own units with a ring each, an
+  // inspected enemy with a red one, else the plot the panel is about. This
+  // is presentation state only; it never enters commands, snapshots, or
+  // lockstep hashes.
   _updateTacticalSelection() {
     if(this._inspectRing)this._inspectRing.visible=false;
+    let enemyShown=false;
     const selected=this.ui._battlePanel;
-    if(selected?.mode==='unit' && selected.game===this.game) {
-      const unit=(selected.enemy?this.game.zombies:this.game.units).find(u=>u.id===selected.id);
-      const visible=unit && !unit.dead && unit.hp>0 && (!selected.enemy || fogVisionSources(this.game).some(v=>Math.hypot(v.x-unit.x,v.z-unit.z)<v.radius));
+    if(selected?.mode==='unit' && selected.enemy && selected.game===this.game) {
+      const unit=this.game.zombies.find(u=>u.id===selected.id);
+      const visible=unit && !unit.dead && unit.hp>0 && fogVisionSources(this.game).some(v=>Math.hypot(v.x-unit.x,v.z-unit.z)<v.radius);
       if(visible) {
         if(!this._inspectRing){
           const geometry=new THREE.RingGeometry(.62,.73,32);geometry.rotateX(-Math.PI/2);
-          this._inspectRing=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0x83e8ff,transparent:true,opacity:.9,depthWrite:false}));
+          this._inspectRing=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0xff7777,transparent:true,opacity:.9,depthWrite:false}));
         }
         if(!this._inspectRing.parent)this.scene.add(this._inspectRing);
         this._inspectRing.visible=true;this._inspectRing.position.set(unit.x,this.map.groundY(unit.x,unit.z)+.1,unit.z);
-        this._inspectRing.material.color.setHex(selected.enemy?0xff7777:0x83e8ff);
-        this.tacticalVisuals.setSelection(selected.enemy?[]:[this.unitMeshes.get(unit.id)?.mesh],0x83e8ff);
-        return;
+        enemyShown=true;
       }
     }
+    // The selection: a ring under every own unit in it (gold for the hero).
+    const alive=[],meshes=[];
+    if(this.game && !this.replay) for(const id of this._selection){
+      const unit=this.game.units.find(u=>u.id===id);
+      if(!unit||unit.dead||unit.hp<=0)continue;
+      alive.push(unit);
+      const mesh=this.unitMeshes.get(unit.id)?.mesh;
+      if(mesh)meshes.push(mesh);
+    }
+    this._paintSelectionRings(alive);
+    if(alive.length){this.tacticalVisuals.setSelection(meshes,0x83e8ff);return;}
+    if(enemyShown){this.tacticalVisuals.setSelection([]);return;}
     const h = this.myHero();
     if (!this.game || !h || h.dead || this.game.phase !== 'live') {
       this.tacticalVisuals.setSelection([]);
       return;
+    }
+    // A selected plot outranks the plot underfoot: the panel is about it.
+    // Gold regardless of where the hero stands — its orders work from anywhere.
+    if (this._buildCardOpen && this._buildPlotId != null) {
+      const plot = this.game.plots.find((p) => p.id === this._buildPlotId);
+      if (plot && !this.game.plotLocked(plot) && this.game.firstSiegePlotVisible(plot)) {
+        const building = [...this.buildingMeshes.values()].find((rec) => rec.b.plotId === plot.id);
+        this.tacticalVisuals.setSelection([building ? building.mesh : this.plotMeshes.get(plot.id)?.group], 0xffdf72);
+        return;
+      }
     }
     const target = this.game.buildTargetFor(h);
     if (!target) {
@@ -8440,6 +8477,26 @@ class App {
       : target.act.mode === 'branch' ? 0xd49aff : 0xffdf72;
     this.tacticalVisuals.setSelection([building ? building.mesh : plot?.group], color);
   }
+
+  // Rings under the selected units, pooled per unit id and capped like the
+  // combat cues so a full army never costs a frame.
+  _paintSelectionRings(units) {
+    const seen=new Set();
+    for(const unit of units.slice(0,48)){
+      seen.add(unit.id);
+      let ring=this._selectionRings.get(unit.id);
+      if(!ring){
+        const geometry=new THREE.RingGeometry(.62,.73,32);geometry.rotateX(-Math.PI/2);
+        ring=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0x83e8ff,transparent:true,opacity:.9,depthWrite:false}));
+        this.scene.add(ring);
+        this._selectionRings.set(unit.id,ring);
+      }
+      ring.visible=true;ring.position.set(unit.x,this.map.groundY(unit.x,unit.z)+.1,unit.z);
+      ring.material.color.setHex(unit.hero?0xffdf72:0x83e8ff);
+    }
+    for(const [id,ring] of this._selectionRings)if(!seen.has(id))ring.visible=false;
+  }
+
 
   // Lane nodes: a capture ring and a banner in your colour, the hive's, or
   // nobody's. This is the front line made visible.
@@ -8605,14 +8662,19 @@ class App {
           else if (this.game.builders) this.issue({t:'builderOrder',s:act.slice(8),p:0});
           else this.ui.showBanner('Found your colony before directing workers.', 'info', 1600);
           break;
-        case 'tower_priority': this.issue({ t: 'towerpri', p: this.myPlayer }); break;
+        case 'tower_priority': this.issue({ t: 'towerpri', p: this.myPlayer, ...(this._buildCardOpen && this._buildPlotId != null ? { id: this._buildPlotId } : {}) }); break;
         case 'drop_item': this.issue({ t: 'drop', p: this.myPlayer, i: -1 }); break;
         case 'swap_set': this.issue({ t: 'swapset', p: this.myPlayer }); break;
         case 'character_sheet': e.preventDefault(); this.ui.showCharacterSheet('gear'); break;
         case 'lattice_panel': e.preventDefault(); this.ui.showCharacterSheet('lattice'); break;
         case 'mute': this.audio.setMuted(!this.audio.muted); this.ui.setMuteUI(this.audio.muted); break;
         case 'pause': e.preventDefault(); this.setSpeed(0); break;
-        case 'menu': if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed) {this.pendingAbility=null;this._attackMoveArmed=false;this._rallyArmed=false;break;} if(this.ui._battlePanel){this.ui._battlePanel=null;this.ui.root.querySelector('#battle-details').classList.add('hidden');}else this.togglePauseMenu(); break;
+        case 'menu': if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed) {this.pendingAbility=null;this._attackMoveArmed=false;this._rallyArmed=false;break;}
+          // Esc peels one layer at a time: the selection, then the building
+          // panel, then an inspected enemy, then the menu.
+          if (this._selection.size) { this._clearSelection(); break; }
+          if (this._buildCardOpen) { this._closeBuildPanel(); break; }
+          if(this.ui._battlePanel){this.ui._battlePanel=null;this.ui.root.querySelector('#battle-details').classList.add('hidden');}else this.togglePauseMenu(); break;
         default:
           break;
       }
@@ -8673,7 +8735,9 @@ class App {
         this._pointer = { x, y, in: true };
       },
       view: () => ({
-        enabled: this.feel().lockMouse !== false,
+        // Free cursor by default: the mouse is only captured when the player
+        // turned "Lock mouse" on in Settings.
+        enabled: this.feel().lockMouse === true,
         playing: battlefieldAllowsLock(document, {
           inMatch: !!(this.game && !this._preparingBattlefield),
           over: !!this.game?.over,
@@ -8726,21 +8790,107 @@ class App {
         }
         this.pendingAbility=null;return;
       }
-      if(best){
-        // Do not select an enemy through an occluding terrain ridge.
-        const direction=best.world.clone().sub(this.camera.position),distance=direction.length();
-        const ray=new THREE.Raycaster(this.camera.position,direction.normalize(),0,distance-.2);
-        if(!best.enemy||!ray.intersectObject(this.terrain,true).length){
-          this._buildPlotId=null;this._buildCardOpen=false;
-          this.ui.inspectUnit(this.game,best.unit,best.enemy);
-        }
-      } else {
-        const plot=this._plotUnderPointer(e);
-        this.ui._battlePanel=null;
-        if(plot){this._buildPlotId=plot.id;this._buildCardOpen=true;}
-        else {this._buildPlotId=null;this._buildCardOpen=false;}
-      }
+      // A press is always a potential box. What it means is decided on
+      // release: no movement makes it a click (unit, plot, flag or clear
+      // ground), movement makes it a box-select.
+      this._boxDrag={id:e.pointerId,x:e.clientX,y:e.clientY,shift:e.shiftKey,moved:false,
+        enemy:!!best?.enemy,unit:best?.unit||null,world:best?.world||null};
     });
+    cv.addEventListener('pointermove', (e) => {
+      if (!this._boxDrag || e.pointerId !== this._boxDrag.id) return;
+      if (!this._boxDrag.moved && Math.hypot(e.clientX - this._boxDrag.x, e.clientY - this._boxDrag.y) < 5) return;
+      this._boxDrag.moved = true;
+      this._paintSelectBox(this._boxDrag.x, this._boxDrag.y, e.clientX, e.clientY);
+    });
+    cv.addEventListener('pointerup', (e) => {
+      if (!this._boxDrag || e.pointerId !== this._boxDrag.id) return;
+      const drag = this._boxDrag;
+      this._boxDrag = null;
+      this._paintSelectBox(null);
+      if (drag.moved) { this._boxSelect(drag, e); return; }
+      this._clickSelect(drag, e);
+    });
+    cv.addEventListener('pointercancel', () => {
+      this._boxDrag = null;
+      this._paintSelectBox(null);
+    });
+  }
+
+  // A press that did not move: a unit under the pointer is selected (an
+  // enemy is only inspected; shift toggles an own unit), else the plot or
+  // founding flag under it opens its panel, else everything is cleared.
+  _clickSelect(drag, e) {
+    if (drag.unit) {
+      if (drag.enemy) {
+        // Do not inspect an enemy through an occluding terrain ridge.
+        const direction = drag.world.clone().sub(this.camera.position), distance = direction.length();
+        const ray = new THREE.Raycaster(this.camera.position, direction.normalize(), 0, distance - .2);
+        if (!ray.intersectObject(this.terrain, true).length) this.ui.inspectUnit(this.game, drag.unit, true);
+      } else this._selectUnits([drag.unit.id], { shift: drag.shift, toggle: true });
+      return;
+    }
+    this.ui._battlePanel = null;
+    const plot = this._plotUnderPointer(e);
+    if (plot) { this._buildSiteIdx = null; this._buildPlotId = plot.id; this._buildCardOpen = true; this._clearSelection(); return; }
+    const site = this._siteUnderPointer(e);
+    if (site != null) { this._buildSiteIdx = site; this._buildPlotId = null; this._buildCardOpen = true; this._clearSelection(); return; }
+    this._closeBuildPanel();
+    this._clearSelection();
+  }
+
+  // Select own units by id: replace the selection, or with shift add (box) or
+  // toggle (click). The HUD card follows: one unit shows its card, several a
+  // summary.
+  _selectUnits(ids, { shift = false, toggle = false } = {}) {
+    const live = (ids || []).filter((id) => this.game?.units.some((u) => u.id === id && !u.dead && u.hp > 0));
+    this._selection = new Set(applySelection(this._selection, live, { shift, toggle }));
+    this._closeBuildPanel();
+    this._refreshSelectionPanel();
+  }
+
+  _clearSelection() {
+    this._selection.clear();
+    this.ui._battlePanel = null;
+  }
+
+  _refreshSelectionPanel() {
+    const ids = [...this._selection].filter((id) => this.game?.units.some((u) => u.id === id && !u.dead && u.hp > 0));
+    if (!ids.length) { this.ui._battlePanel = null; return; }
+    if (ids.length === 1) { this.ui.inspectUnit(this.game, this.game.units.find((u) => u.id === ids[0]), false); return; }
+    this.ui.inspectSelection(this.game, ids);
+  }
+
+  // A finished drag: every own troop whose on-screen point is inside the
+  // rectangle joins the selection (shift keeps what was there).
+  _boxSelect(drag, e) {
+    const rect = this.canvas.getBoundingClientRect();
+    const project = (u) => {
+      const world = new THREE.Vector3(u.x, this.map.groundY(u.x, u.z) + .9, u.z);
+      const screen = world.project(this.camera);
+      return { x: rect.left + (screen.x + 1) * rect.width / 2, y: rect.top + (1 - screen.y) * rect.height / 2, behind: screen.z < -1 || screen.z > 1 };
+    };
+    const ids = unitsInBox(this.game.units, { x0: drag.x, y0: drag.y, x1: e.clientX, y1: e.clientY }, project);
+    if (!ids.length) { if (!drag.shift) { this._closeBuildPanel(); this._clearSelection(); } return; }
+    this._selectUnits(ids, { shift: drag.shift });
+    this.audio.init();
+  }
+
+  // The drag rectangle, a thin dashed frame in screen space. Null hides it.
+  _paintSelectBox(x0, y0, x1, y1) {
+    let box = document.getElementById('select-box');
+    if (x0 == null) { if (box) box.classList.add('hidden'); return; }
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'select-box';
+      box.className = 'hidden';
+      box.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(box);
+    }
+    box.style.left = `${Math.min(x0, x1)}px`;
+    box.style.top = `${Math.min(y0, y1)}px`;
+    box.style.width = `${Math.abs(x1 - x0)}px`;
+    box.style.height = `${Math.abs(y1 - y0)}px`;
+    box.classList.remove('hidden');
   }
 
   // The current scheme. Cached because the movement path asks every frame.
@@ -8804,9 +8954,11 @@ class App {
     const point = picked.enemy ? picked.unit : picked.ground;
     if (!point) return;
     const q = quantizeOrder(point.x, point.z);
-    const cmd = { t: 'horder', p: this.myPlayer, x: q.x, z: q.z, k: order.k };
-      if (order.k === 'attack' && picked.enemy) cmd.id = picked.unit.id;
-    this.issue(cmd);
+    // The selection takes the order: troops move as one, the hero when he is
+    // in it — or when nothing else is, which is the classic hero-only flow.
+    const troops = [...this._selection].filter((id) => this.game.units.some((u) => u.id === id && !u.hero && !u.dead && u.hp > 0));
+    const hero = this.game.heroes[this.myPlayer];
+    for (const cmd of selectionOrders({ troops, hero: !!hero && !hero.dead && this._selection.has(hero.id), k: order.k, x: point.x, z: point.z, id: picked.enemy ? picked.unit.id : null })) this.issue(cmd);
     this._showOrderMarker(q.x, q.z, order.k);
   }
 
@@ -8866,6 +9018,8 @@ class App {
   // aligned with the minimap: north is always north.
   _releaseBattleInput() {
     this.keys.clear();
+    this._boxDrag = null;
+    this._paintSelectBox(null);
   }
 
   _orderStance(stance) {
@@ -8962,6 +9116,9 @@ class App {
     }
   }
 
+  // B with nothing selected: the nearest actionable plot within
+  // PLOT_PICK_RADIUS of the hero — a keyboard shortcut, not a requirement.
+  // With the panel open on a plot, that plot.
   _plotForBuildKey() {
     const selected = this._buildPlotId != null
       ? this.game.plots.find((plot) => plot.id === this._buildPlotId)
@@ -8970,13 +9127,12 @@ class App {
     const hero = this.myHero();
     if (!hero || hero.dead) return null;
     let best = null;
-    let bestDist = PAY_RADIUS * PAY_RADIUS;
+    let bestDist = PLOT_PICK_RADIUS * PLOT_PICK_RADIUS;
     for (const plot of this.game.plots) {
-      if (!this.game.heroInRange(hero, plot)) continue;
       if (!plot.work && !this.game.plotOffers(plot).length) continue;
-      const [px, pz] = this.game.payPoint(plot, hero);
-      const dist = (hero.x - px) ** 2 + (hero.z - pz) ** 2;
-      if (dist <= bestDist) { bestDist = dist; best = plot; }
+      const [cx, cz] = this.game.plotCenter(plot);
+      const dist = (hero.x - cx) ** 2 + (hero.z - cz) ** 2;
+      if (dist < bestDist) { bestDist = dist; best = plot; }
     }
     return best;
   }
@@ -8985,18 +9141,14 @@ class App {
     if (!this.game || this.game.phase !== 'live' || this.replay) return;
     const plot = this._plotForBuildKey();
     if (!plot) {
-      this.ui.showBanner('Select a plot, or stand beside one.', 'info', 1200);
+      this.ui.showBanner('Click any plot or building to open its panel — building works from anywhere.', 'info', 1800);
       return;
     }
     const already = this._buildCardOpen && this._buildPlotId === plot.id;
+    this._buildSiteIdx = null;
     this._buildPlotId = plot.id;
     this._buildCardOpen = true;
     if (!already) return;
-    const hero = this.myHero();
-    if (!hero || !this.game.heroInRange(hero, plot)) {
-      this.ui.showBanner('Move closer to start construction.', 'info', 1400);
-      return;
-    }
     if (plot.work) return;
     const offers = this.game.plotOffers(plot);
     const offer = alt ? offers[1] : offers[0];
@@ -9004,37 +9156,50 @@ class App {
     this._orderPlot(plot.id, offer.branch || offer.key);
   }
 
+  // A plot order from the panel. No walk: the hero can be anywhere.
   _orderPlot(id, choice) {
     const plot = this.game?.plots.find((item) => item.id === id);
-    const hero = this.myHero();
-    if (!plot || !hero || !this.game.heroInRange(hero, plot)) {
-      this.ui.showBanner('Move closer to start construction.', 'info', 1400);
-      return;
-    }
+    if (!plot || this.game.phase !== 'live' || this.game.over) return;
     this.issue({ t: 'raise', p: this.myPlayer, id, ...(choice ? { b: choice } : {}) });
   }
 
+  _closeBuildPanel() {
+    this._buildCardOpen = false;
+    this._buildPlotId = null;
+    this._buildSiteIdx = null;
+  }
+
   _paintBuildCard(hero) {
-    if (this.replay || !this.game || this.game.over || this.game.phase !== 'live' || !this._buildCardOpen || this._buildPlotId == null) {
+    if (this.replay || !this.game || this.game.over || !this._buildCardOpen) {
       this.ui.showBuildCard(null);
       this._paintBuildNudge(hero);
       return;
     }
-    const plot = this.game.plots.find((item) => item.id === this._buildPlotId);
-    if (!plot || this.game.plotLocked(plot) || !this.game.firstSiegePlotVisible(plot)) {
-      this._buildPlotId = null;
-      this._buildCardOpen = false;
+    if (this._buildSiteIdx != null) { this._paintSiteCard(hero); return; }
+    if (this._buildPlotId == null || this.game.phase !== 'live') {
+      this._closeBuildPanel();
       this.ui.showBuildCard(null);
       return;
     }
-    const near = !!(hero && !hero.dead && this.game.heroInRange(hero, plot));
+    const plot = this.game.plots.find((item) => item.id === this._buildPlotId);
+    if (!plot || this.game.plotLocked(plot) || !this.game.firstSiegePlotVisible(plot)) {
+      this._closeBuildPanel();
+      this.ui.showBuildCard(null);
+      return;
+    }
+    const state = this.game.plotHpState(plot);
+    const current = plot.tier > 0 ? this.game.tierDef(plot, plot.tier) : null;
     const binds = this.binds();
     this.ui.showBuildHint(null);
     this.ui.showBuildCard({
+      kind: 'plot',
       plotId: plot.id,
-      title: PLOT_KINDS[plot.kind].name,
+      plotKind: plot.kind,
+      title: current?.name || PLOT_KINDS[plot.kind].name,
       icon: PLOT_KINDS[plot.kind].icon,
-      near,
+      tier: plot.tier,
+      hp: state.hp,
+      maxHp: state.maxHp,
       gold: this.game.gold,
       work: plot.work,
       canCancel: this.game.canCancelWork(plot, this.myPlayer),
@@ -9044,6 +9209,31 @@ class App {
         alt: keyLabel(binds.build_alt),
         cancel: keyLabel(binds.cancel_build),
       },
+    });
+  }
+
+  // A founding flag's panel: what the ground offers, and Found — which
+  // works from anywhere, so the rider can choose before setting out.
+  _paintSiteCard(hero) {
+    const index = this._buildSiteIdx;
+    const site = this.map?.sites?.[index];
+    if (!site || this.game.phase !== 'found') {
+      this._closeBuildPanel();
+      this.ui.showBuildCard(null);
+      return;
+    }
+    this._siteSurvey = this._siteSurvey || {};
+    const survey = this._siteSurvey[index] || (this._siteSurvey[index] = surveySite(this.map, site, { levelId: this.game.levelId, siteIdx: index }));
+    const pct = Math.round(survey.natural * 100);
+    const blurb = `${site.switchbacks?.length ? 'Raised site — enter by the marked switchback ramps. ' : ''}${site.hint || ''} The land itself closes ${pct}% of the wall line; a ${survey.plan.label} would stand here.`;
+    this.ui.showBuildHint(null);
+    this.ui.showBuildCard({
+      kind: 'site',
+      siteIndex: index,
+      title: site.name || `Site ${index + 1}`,
+      icon: '🏳️',
+      blurb,
+      keys: { found: keyLabel(this.binds().build) },
     });
   }
 
@@ -9065,7 +9255,27 @@ class App {
       ? this.game?.plots.find((item) => item.id === this._buildPlotId)
       : null;
     if (plot?.work) this.issue({ t: 'unraise', p: this.myPlayer, id: plot.id });
-    else { this._buildCardOpen = false; this._buildPlotId = null; }
+    else this._closeBuildPanel();
+  }
+
+  // A founding flag under the pointer: anywhere inside its gold ring counts,
+  // so the flag is easy to hit from the usual camera distance.
+  _siteUnderPointer(e) {
+    if (!this.game || this.game.phase !== 'found' || !this.terrain || !this.camera) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    const pointer = new THREE.Vector2((e.clientX - rect.left) / rect.width * 2 - 1, 1 - (e.clientY - rect.top) / rect.height * 2);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(pointer, this.camera);
+    const hit = ray.intersectObject(this.terrain, true)[0];
+    if (!hit) return null;
+    // The site marker's ring is 6 tiles across.
+    let best = -1;
+    let bestDist = 6 * 6;
+    this.map.sites.forEach((s, i) => {
+      const d = (hit.point.x - s.x) ** 2 + (hit.point.z - s.z) ** 2;
+      if (d <= bestDist) { bestDist = d; best = i; }
+    });
+    return best < 0 ? null : best;
   }
 
   _plotUnderPointer(e) {
@@ -9074,6 +9284,26 @@ class App {
     const pointer = new THREE.Vector2((e.clientX - rect.left) / rect.width * 2 - 1, 1 - (e.clientY - rect.top) / rect.height * 2);
     const ray = new THREE.Raycaster();
     ray.setFromCamera(pointer, this.camera);
+    // A building is tall: the ground behind its footprint is not it. Ask the
+    // meshes first (buildings, then plot markers), then fall back to the ground.
+    const candidates = [];
+    for (const [id, rec] of this.plotMeshes) if (rec.group?.visible) candidates.push({ id, object: rec.group });
+    for (const rec of this.buildingMeshes.values()) if (rec.b?.plotId != null && rec.mesh?.visible) candidates.push({ id: rec.b.plotId, object: rec.mesh, building: true });
+    if (candidates.length) {
+      const hits = ray.intersectObjects(candidates.map((c) => c.object), true);
+      for (const hit of hits) {
+        let node = hit.object;
+        while (node) {
+          const found = candidates.find((c) => c.object === node);
+          if (found) {
+            const plot = this.game.plots.find((p) => p.id === found.id);
+            if (plot && this.game.firstSiegePlotVisible(plot) && !this.game.plotLocked(plot)) return plot;
+            break;
+          }
+          node = node.parent;
+        }
+      }
+    }
     const hit = ray.intersectObject(this.terrain, true)[0];
     if (!hit) return null;
     const x = hit.point.x;

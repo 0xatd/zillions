@@ -17,7 +17,9 @@ import { EQUIP_SLOTS, MOD_KEYS, hashString } from './items.js';
 // income, so it cannot share a room or a replay with this build.
 // 30: build orders charge up front; pending work is timed, restored and hashed.
 // 31: survival reinforcements and post-conquest squad objectives.
-export const SIM_HASH_SALT = 31;
+// 32: plot orders no longer need the hero beside the plot (a protocol-31 peer
+// drops a distant `raise` and diverges), and box-selected troops take `uorder`.
+export const SIM_HASH_SALT = 32;
 
 export function stateHash(g) {
   let h = (7 * 31 + SIM_HASH_SALT) | 0;
@@ -54,6 +56,11 @@ export function stateHash(g) {
   }
   for (const unit of g.units) if(!unit.hero && unit.spellBuffs) h=(h*31+hashString(JSON.stringify(unit.spellBuffs)))|0;
   for (const unit of g.units) if(unit.expeditionOwner != null) h=(h*31+hashString(JSON.stringify([unit.id,unit.expeditionOwner,unit.hp])))|0;
+  // Box-selected troop orders (uorder) participate like hero orders do: a peer
+  // that dropped one walks a different army and fails the check early.
+  for (const unit of g.units) if (!unit.hero && (unit.holdOrder || unit.focusId != null)) {
+    h = (h * 31 + hashString(JSON.stringify([unit.id, Math.round(unit.holdX * 64), Math.round(unit.holdZ * 64), unit.holdOrder ? 1 : 0, unit.focusId ?? 0]))) | 0;
+  }
   for (const hr of g.heroes) {
     if(hr.spellBuffs)h=(h*31+hashString(JSON.stringify(hr.spellBuffs)))|0;
     if (hr.spells) h = (h * 31 + hashString(JSON.stringify(hr.spells))) | 0;

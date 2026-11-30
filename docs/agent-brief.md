@@ -286,8 +286,9 @@ maps are built and shipped. A persistent shared world is out of scope.
   Space centers the camera on the hero. Arrow keys and edge pan move the camera.
   WASD camera pan is an option in Settings → Controls.
 - Camera yaw stays fixed during gameplay.
-- There is no Build/Fight toggle. V dodges. Q, W, E, and R cast. Select a plot
-  and press B to order construction: the price is paid up front and the
+- There is no Build/Fight toggle. V dodges. Q, W, E, and R cast. Click a plot
+  or building from anywhere to open its panel and order construction (B opens
+  the nearest one): the price is paid up front and the
   building finishes after a few seconds. N refunds it. Auto-attacks still run.
 - Army stances are F1, F2, and F3. They stay off the number row.
 - Upgrades must work from all sides of a building footprint.

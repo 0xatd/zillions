@@ -112,8 +112,8 @@ export function abilityBar(hero, labels = ['Q', 'W', 'E', 'R']) {
 export const COACH_STEPS = Object.freeze([
   { id: 'ride', title: 'Ride to a gold flag', body: 'Right-click the ground to move. A gold flag marks each place a city can stand — the rings blink on your minimap. Ride to the nearest flag and press {build} beside it. The Keep rises there.' },
   { id: 'move', title: 'Lead the landing', body: 'Right-click the ground to move. Right-click an enemy to attack-move. A marker shows the order. Ride toward a gold flag.' },
-  { id: 'found', title: 'Establish your outpost', body: 'Stand by a gold flag and press {build}. The Keep rises here.' },
-  { id: 'build', title: 'Prepare your first defense', body: 'Select a Tower or Militia Camp foundation and press {build}. Pay the price, then keep fighting while it rises. A Cottage or Field is the economy opening.' },
+  { id: 'found', title: 'Establish your outpost', body: 'Click a gold flag, then press Found (or {build}). The Keep rises there — no need to ride to it first.' },
+  { id: 'build', title: 'Prepare your first defense', body: 'Click a Tower or Militia Camp foundation to open its panel, then choose Build. It works from anywhere. Pay the price, then keep fighting while it rises. A Cottage or Field is the economy opening.' },
   { id: 'stances', title: 'Hold the Keep', body: 'Choose Defend Keep below or press {defend}. Your squads stay home while you intercept the attackers.' },
   { id: 'attack', title: 'Meet the incoming wave', body: 'Right-click an enemy to attack. Pick off the acid spitters; step out of the brute’s orange ring. {ability}, {ability2}, {ability3} and {ability4} are your four abilities. {center} recenters the camera. You can cast while a building is under construction.' },
   { id: 'victory', title: 'Break the first siege', body: 'Protect the Keep and defeat the marked wave. Select a damaged defense and choose Repair.' },
