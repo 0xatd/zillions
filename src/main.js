@@ -9235,14 +9235,6 @@ class App {
       this.focus.z += (panZ / len) * 30 * dt;
     }
     const mapSize = this.map?.size || MAP_SIZE;
-    // Keep the viewport on the map: the ground the camera shows either side of
-    // the focus (last frame's corners, projected to the ground) stays inside the
-    // terrain, so the map never ends in a hard line against the sky. The far
-    // corners of a tilted view reach further than half a view — hence measure,
-    // not estimate.
-    const ext = this._viewGroundExtent();
-    this.focus.x = clampViewAxis(this.focus.x, ext.l, ext.r, mapSize);
-    this.focus.z = clampViewAxis(this.focus.z, ext.near, ext.far, mapSize);
     // Ride the relief: the focus point tracks the ground under it (softly, so
     // cresting a hill tilts the view instead of jolting it).
     if (this.map) {
@@ -9254,6 +9246,36 @@ class App {
     // steeper still as you pull back.
     const elev = lerp(0.82, 1.05, clamp((this.camDist - 22) / 73, 0, 1));
     const hx = Math.cos(elev) * this.camDist, hy = Math.sin(elev) * this.camDist;
+    // Pose the camera and refresh its world matrix at once: the renderer only
+    // does that after this function returns, so a footprint measured from the
+    // camera before `pose()` is last frame's.
+    const pose = () => {
+      this.camera.position.set(
+        this.focus.x + Math.sin(this.camYaw) * hx,
+        this.focus.y + hy,
+        this.focus.z + Math.cos(this.camYaw) * hx,
+      );
+      this.camera.lookAt(this.focus.x, this.focus.y, this.focus.z);
+      this.camera.updateMatrixWorld();
+    };
+    // Keep the viewport on the map: the ground the camera shows either side of
+    // the focus (the screen corners dropped onto the ground) stays inside the
+    // terrain, so the map never ends in a hard line against the sky. Measured
+    // from THIS frame's pose — on flat ground the extents do not depend on
+    // where the focus is, so measuring after posing is exact. Measured from
+    // the previous frame's pose instead, the clamp lagged the pan by one step:
+    // the focus slipped that step past the edge each frame and was pulled back
+    // the next, a half-tile shimmer against any map edge (and a walking hero
+    // dragged the focus off the map). When the clamp moves the focus, re-pose.
+    pose();
+    const ext = this._viewGroundExtent();
+    const cx = clampViewAxis(this.focus.x, ext.l, ext.r, mapSize);
+    const cz = clampViewAxis(this.focus.z, ext.near, ext.far, mapSize);
+    if (cx !== this.focus.x || cz !== this.focus.z) {
+      this.focus.x = cx; this.focus.z = cz;
+      pose();
+    }
+
     let sx = 0, sz = 0;
     if (this.shake > 0) {
       this.shake -= dt;
@@ -9264,12 +9286,11 @@ class App {
       const s = Math.max(0, Math.min(this.shake, 0.25)) * scale;
       sx = (Math.random() - 0.5) * s; sz = (Math.random() - 0.5) * s;
     }
-    this.camera.position.set(
-      this.focus.x + Math.sin(this.camYaw) * hx + sx,
-      this.focus.y + hy,
-      this.focus.z + Math.cos(this.camYaw) * hx + sz,
-    );
-    this.camera.lookAt(this.focus.x + sx, this.focus.y, this.focus.z + sz);
+    if (sx || sz) {
+      // The shake slides the whole rig (position and target) together.
+      this.camera.position.x += sx; this.camera.position.z += sz;
+      this.camera.lookAt(this.focus.x + sx, this.focus.y, this.focus.z + sz);
+    }
 
     // Sun high and over the camera's left shoulder: the faces you look at
     // are lit, and shadows fall up-screen to the right like a lit tabletop.
@@ -9284,8 +9305,9 @@ class App {
   }
 
   // How much ground the camera shows either side of the focus: the four screen
-  // corners of the last rendered frame, dropped onto the ground plane. Returns
-  // zeros before the first frame (then the clamp is a no-op).
+  // corners, dropped onto the ground plane. The caller poses the camera first
+  // (see _updateCamera), so this is the current frame's view. Returns zeros
+  // when it cannot measure (then clampViewAxis falls back to the hard clamp).
   _viewGroundExtent() {
     const out = { l: 0, r: 0, near: 0, far: 0 };
     const cam = this.camera;
