@@ -1,6 +1,7 @@
 // Source registered reconstruction dressing. Geometry follows the simulated
 // surfaces, never creates a second set of entrances or changes the tile graph.
 import * as THREE from 'three';
+import { buildInlandShrine } from './castle-shrine-art.js';
 import { TILE } from './config.js';
 import { environmentMaterial, waterMaterial } from './environment-art.js';
 import { mergeStaticMeshes } from './static-batch.js';
@@ -127,8 +128,8 @@ export function buildCastleIndexedLandmarks(map){
     const dx2=b[0]-a[0],dz2=b[1]-a[1],length=Math.hypot(dx2,dz2),beam=box((a[0]+b[0])/2,top-.3,(a[1]+b[1])/2,.65,.45,length,dark);beam.rotation.y=Math.atan2(dx2,dz2);
    }
   }else if(f.kind==='shrine'){
-   const [cx,cz]=point(map,f.center),p=fit(cx,cz,5,2,2);if(!p)continue;
-   const[x,z]=p,y=map.groundY(x,z);const m=new THREE.Mesh(new THREE.TorusGeometry(.7,.16,6,12),dark);m.rotation.x=Math.PI/2;m.position.set(x,y+.2,z);group.add(m);box(x,y+.65,z,.4,1.2,.4,glow);
+   const [cx,cz]=point(map,f.center);
+   buildInlandShrine(group,map,cx,cz,fit,{hull,dark,amber});
   }else if(f.kind==='resource-pocket'||f.kind==='fenced-plot'){
    const polys=f.footprints||[[[f.point[0]-.009,f.point[1]-.008],[f.point[0]+.009,f.point[1]-.008],[f.point[0]+.009,f.point[1]+.008],[f.point[0]-.009,f.point[1]+.008]]];
    for(const poly of polys){
