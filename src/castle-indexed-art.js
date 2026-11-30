@@ -45,7 +45,7 @@ export function buildCastleIndexedWater(map){
 export function buildCastleIndexedBridge(map,b){
  const group=new THREE.Group();group.name='indexed-supported-crossing';
  const dx=b.x1-b.x0,dz=b.z1-b.z0,len=Math.hypot(dx,dz),nx=dz/len,nz=-dx/len;
- const hull=new THREE.MeshLambertMaterial({color:0xa6b3b0}),edge=new THREE.MeshLambertMaterial({color:0x47545b}),light=new THREE.MeshBasicMaterial({color:0x64d1d2});
+ const hull=new THREE.MeshLambertMaterial({color:0x859898}),edge=new THREE.MeshLambertMaterial({color:0x47545b}),light=new THREE.MeshBasicMaterial({color:0x64d1d2});
  const deckAt=t=>map.deckY(b.x0+dx*t,b.z0+dz*t);
  function bar(ax,ay,az,bx,by,bz,width,height,mat){const d=new THREE.Vector3(bx-ax,by-ay,bz-az),m=new THREE.Mesh(new THREE.BoxGeometry(width,height,d.length()),mat);m.position.set((ax+bx)/2,(ay+by)/2,(az+bz)/2);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),d.normalize());m.castShadow=m.receiveShadow=true;group.add(m);}
  const count=Math.ceil(len*2),positions=[];
@@ -66,6 +66,31 @@ export function buildCastleIndexedBridge(map,b){
   }
  }
  for(const t of[0,1]){const x=b.x0+dx*t,z=b.z0+dz*t;bar(x-nx*b.hw,deckAt(t)+.02,z-nz*b.hw,x+nx*b.hw,deckAt(t)+.02,z+nz*b.hw,.08,.03,light);}
+ // The source crossing reads as a supported arch at normal camera scale.
+ // Draw two repeating bow ribs BELOW the deck, rather than adding upright
+ // obstacles or suggesting an unverified route under the span.
+ for(const side of [-1,1]){
+  const ribbon=t=>{const x=b.x0+dx*t+side*nx*(b.hw-.08),z=b.z0+dz*t+side*nz*(b.hw-.08);
+   return [x,deckAt(t)-.27-Math.min(1.65,len*.22)*(2*t-1)**2,z];};
+  for(let i=0;i<8;i++){const a=ribbon(i/8),b0=ribbon((i+1)/8);bar(...a,...b0,.16,.23,edge);}
+  for(const t of [.16,.32,.68,.84]){
+   const [x,y,z]=ribbon(t);bar(x,y,z,x,deckAt(t)-.11,z,.1,.09,edge);
+  }
+ }
+ // Flush panel seams and low threshold lamps distinguish the usable ramp
+ // from cliff lips with the same underlying pale color. Nothing touches AI
+ // collision or obscures a unit standing on the span.
+ const seam=new THREE.MeshLambertMaterial({color:0x4f656a});
+ for(let i=1;i<8;i++){
+  const t=i/8,x=b.x0+dx*t,z=b.z0+dz*t,y=deckAt(t)+.016;
+  bar(x-nx*b.hw*.88,y,z-nz*b.hw*.88,x+nx*b.hw*.88,y,z+nz*b.hw*.88,.047,.018,seam);
+ }
+ for(const t of [.07,.93])for(const k of [-1,1]){
+  const x=b.x0+dx*t+k*nx*b.hw*.80,z=b.z0+dz*t+k*nz*b.hw*.80;
+  const ux=dx/len,uz=dz/len,y=deckAt(t)+.046;
+  bar(x-.28*ux,y,z-.28*uz,x+.28*ux,y,z+.28*uz,.13,.032,light);
+ }
+ mergeStaticMeshes(group);
  return group;
 }
 
