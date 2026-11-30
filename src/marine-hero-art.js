@@ -1,6 +1,8 @@
 // Presentation rules for the art-marines hero GLBs. No Three.js and no
 // simulation state: the loader and the renderer both call these, and the
-// tests can import them without a GPU.
+// tests can import them without a GPU. The only config it reads is the
+// static HEROES roster, for the default selection order.
+import { HEROES } from './config.js';
 
 export const MARINE_HERO_NAMES = Object.freeze([
   'scott', 'alexander', 'danny', 'turtle', 'john', 'tiger', 'aaron',
@@ -10,6 +12,49 @@ export const MARINE_HERO_NAMES = Object.freeze([
 // Only these exports ship a separate Low-preset file. The other marine
 // heroes keep a single GLB at every graphics setting.
 export const MARINE_HERO_LOD_NAMES = Object.freeze(['sniper', 'tynor', 'draco']);
+
+// Art-quality tier per selectable hero, from what actually ships in
+// assets/art-marines (measured from the GLBs; see assets/art-marines/
+// hero_stats.json and README_rykus.md). Every character-selection list
+// shows tier 1 first, then 2, then 3, keeping the roster order inside a tier
+// so unlock and progression order do not move (heroesByArtQuality).
+//   1 = sculpted, textured hero GLB with its own Low-preset LOD file.
+//   2 = dedicated hero GLB assembled from the shared modular marine kit
+//       (one file, flat-shaded vertex colours, no textures, no LOD).
+//   3 = no hero model at all: the renderer falls through to the procedural
+//       stand-in rig in unit-art.js.
+export const MARINE_HERO_ART_TIER = Object.freeze({
+  sniper: 1, // Rykus: hero_sniper.glb, 48,743 tris, 2x 2048² textures, 10.4 MB, + hero_sniper_lod1.glb
+  scott: 2, // hero_scott.glb: kit build, 6,912 tris, no textures, no LOD
+  alexander: 2, // hero_alexander.glb: kit build, 6,832 tris, no textures, no LOD
+  danny: 2, // hero_danny.glb: kit build, 6,866 tris, no textures, no LOD
+  turtle: 2, // hero_turtle.glb: kit build, 6,564 tris, no textures, no LOD
+  john: 2, // hero_john.glb: kit build, 7,040 tris, no textures, no LOD
+  tiger: 2, // hero_tiger.glb: kit build, 5,268 tris, no textures, no LOD
+  aaron: 2, // hero_aaron.glb: kit build, 7,132 tris, no textures, no LOD
+  lina: 3, // not in MARINE_HERO_NAMES: no GLB, procedural stand-in on the field
+  axe: 3, // not in MARINE_HERO_NAMES: no GLB, procedural stand-in on the field
+  sven: 3, // not in MARINE_HERO_NAMES: no GLB, procedural stand-in on the field
+});
+
+// A hero missing from the table (a future roster entry with no art record
+// yet) sorts after every known tier instead of failing the list.
+export const UNKNOWN_HERO_ART_TIER = 9;
+
+export function heroArtTier(key) {
+  return MARINE_HERO_ART_TIER[key] ?? UNKNOWN_HERO_ART_TIER;
+}
+
+// Best art first: tier ascending, then the input order within a tier. The
+// default is the HEROES roster as [key, hero] entries. Pass any other
+// selection list (leader chips, lobby picks) and a `heroKeyOf` accessor to
+// order it the same way. Returns a new array; the input is not mutated.
+export function heroesByArtQuality(items = Object.entries(HEROES), heroKeyOf = ([key]) => key) {
+  return items
+    .map((item, index) => ({ item, index, tier: heroArtTier(heroKeyOf(item)) }))
+    .sort((a, b) => a.tier - b.tier || a.index - b.index)
+    .map((entry) => entry.item);
+}
 
 export function marineHeroAssetKey(name) {
   return `marineHero_${name}`;

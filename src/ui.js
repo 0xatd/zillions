@@ -57,6 +57,7 @@ import { runEconomyMutation } from './economy.js';
 import { COMPONENTS, CRAFTING_MATERIALS, RECIPES, componentMods } from './crafting.js';
 import { firstHourStep, equipmentPreview, compactDeltas, missionRewardSummary } from './first-hour.js';
 import { QUICK_DEFAULTS, abilityBar, cultureExplain, leaderHeroKey, leaderRoster } from './first-run.js';
+import { heroesByArtQuality } from './marine-hero-art.js';
 
 const CRAFT_VENDOR_PRICES = { alloy_shard: 8, phase_flux: 18, prism_dust: 32, ascendant_core: 120 };
 const modImpact = (mods = {}) => Object.entries(mods).filter(([, value]) => value).map(([key, value]) =>
@@ -400,10 +401,12 @@ export class UI {
     q('#p-invite').onclick = () => this.cb.onShareInvite?.();
 
     // ----- setup: hero cards -----
+    // Best art first (sculpted GLB with LOD, kit GLB, no model); the roster
+    // order is kept inside each tier so unlock order does not move.
     this.selectedHero = 'alexander';
     this.selectedLeader = 'alexander';
     const herorow = q('#herorow');
-    for (const [key, h] of Object.entries(HEROES)) {
+    for (const [key, h] of heroesByArtQuality()) {
       const card = document.createElement('button');
       card.className = 'herocard' + (key === this.selectedHero ? ' sel' : '');
       card.dataset.key = key;
@@ -3581,10 +3584,13 @@ export class UI {
     if (!host) return;
     this._hideTip();
     const selected = this.selectedLeader;
-    host.innerHTML = leaderRoster(this._profile).map((leader) => this._leaderChipHtml(leader, leader.playable && leader.key === selected)).join('');
+    // Same art-first order as the hero cards. Only the order changes: the
+    // playable/locked state and the sel mark are computed per chip as before.
+    const leaders = heroesByArtQuality(leaderRoster(this._profile), (leader) => leaderHeroKey(leader.key));
+    host.innerHTML = leaders.map((leader) => this._leaderChipHtml(leader, leader.playable && leader.key === selected)).join('');
     host.onmouseleave = () => this._hideTip();
     for (const button of host.querySelectorAll('.leaderchip')) {
-      const leader = leaderRoster(this._profile).find((entry) => entry.key === button.dataset.leader);
+      const leader = leaders.find((entry) => entry.key === button.dataset.leader);
       const tip = [leader?.role, leader?.kit, leader?.status].filter(Boolean).join(' — ');
       button.onmouseenter = (event) => { if (tip) this._showTip(event, escapeHtml(tip)); };
       button.onmousemove = (event) => this._moveTip(event);
