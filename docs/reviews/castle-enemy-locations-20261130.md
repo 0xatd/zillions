@@ -23,3 +23,9 @@ Baseline ea4dd68 already models the NW ring, central recessed camp, and NE fores
 **Seven distinct telemetry records, not seven independently proven spawns:** one landing, two marker trajectories, one later engagement on the northern-boss excursion, and three ground encounters. Do not use sourceStart (one playthrough), camera centers or marker dots as wave timers, collision, or enemy production triggers. Native scenario regions/triggers or sustained corroborating first-emergence views would be needed for those. West/south gates, towers and player's constructed settlements are not spawn evidence.
 
 Private working evidence under workspace outputs/zillions-ccd-source-20261130/enemy-frame-audit (16 montage JPGs, filenames are clip numbers). Neither media nor Drive auth belongs in the game bundle.
+
+### Follow-up across all 41 clips
+Decoded 70,650 frames; inspected a timecoded image for each second and 157 additional cuts/transients. Clips cover 39:00 distinct time (39:15 gross, 15 seconds repeated). This is not the full 4:07:57 recording. No additional exact birth cell was established. Local per-clip ledger: outputs/zillions-ccd-source-20261130/continuous/coverage.json.
+
+- Clip 20 +20s and +26–31s: the northern structure erupts, and the central fixture has a health bar, then explodes and leaves rubble. The shrine compound is not permanent impassable terrain; the Zillions marker should not acquire hard collision.
+- Clip 22 +34–43s: bare ground changes, a small blue effect appears and grows into a luminous surface. Do not interpret that surface alone as a permanent pond, build a water barrier from it, or treat it as an enemy birth tile.
