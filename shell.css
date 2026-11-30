@@ -1217,3 +1217,12 @@ button:disabled {cursor:not-allowed;}
 }
 /* The global Friends shortcut must not cover the host-dialog Close control. */
 body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
+
+/* Full siege only: orders replace the front counter, not the playfield. */
+#siege-orders summary {cursor:pointer;color:#e5eada;padding:4px 6px;border:1px solid #667872;border-radius:4px;font-size:12px;}
+#siege-orders summary:focus-visible {outline:2px solid #ffe48f;}
+#siege-orders section {position:absolute;top:100%;left:50%;transform:translateX(-50%);width:min(22rem,calc(100vw - 24px));white-space:normal;padding:.8rem 1rem;box-sizing:border-box;background:#122228;color:#e9efde;border:1px solid #7e9384;border-radius:0 0 6px 6px;font-size:13px;line-height:1.45;}
+#siege-orders p {margin:.25em 0 .55em;color:#bdcfc9;}
+#siege-orders :is(p,strong):empty {display:none;}
+#siege-orders section {max-height:min(50vh,24rem);overflow:auto;overscroll-behavior:contain;}
+#siege-quests button {display:block;width:100%;background:transparent;color:#eed593;border:0;border-top:1px solid #50605b;padding:.55rem 0;text-align:left;font:inherit;white-space:normal;cursor:pointer;}

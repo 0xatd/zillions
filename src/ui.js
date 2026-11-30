@@ -1,4 +1,5 @@
 import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud-art.js';
+import { castleQuestObjectives } from './castle-quests.js';
 import { battlefieldAwareness } from './battlefield-awareness.js';
 import { LEADER_ARCHETYPES } from './leader-archetypes.js';
 import { heroCopy, bearing } from './campaign-presentation.js';
@@ -67,6 +68,17 @@ const recipeCost = (recipe) => [
 const escapeHtml = (value) => String(value == null ? '' : value)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+// Orders reveal announced destinations, not a tracking feed for unseen enemies.
+function knownSiegeOrders(game) {
+  const objectives = castleQuestObjectives(game);
+  if(!objectives.some(o => o.kind === 'miniboss')) return objectives;
+  const vision = fogVisionSources(game);
+  return objectives.map(o=>{
+    if(o.kind!=='miniboss'||visibleInFog(vision,o.x,o.z))return o;
+    return {...o,x:o.originX,z:o.originZ,progress:'Reported landing site'};
+  });
+}
 
 export class UI {
   constructor(root, cb) {
@@ -867,7 +879,7 @@ export class UI {
         icon: '⚔️', author: 'Zillions', players: '1–4', difficulty: 'Normal',
         description: ({1:'Build a frontier fortress, hold the forest approaches, then lead your army against three hives.',3:'Defend an exposed industrial outpost. Shift your hero and reserves between separated enemy approaches.',2:'Fortify a river bend, then choose between safe nearby income and richer deposits farther from your defenses.'})[level.id] || level.blurb || level.desc || 'Build, defend, and lead the counterattack.',
       })),
-      ...CUSTOM_LEVELS.map(level => ({id:`study-${level.id}`,level:level.id,mode:'campaign',name:level.name,icon:'🗺️',author:'Zillions',players:level.castleTrial?'1–4':'Solo',difficulty:level.castleTrial?'Normal':'Explore',localOnly:!level.castleTrial,description:level.blurb})),
+      ...CUSTOM_LEVELS.map(level => ({id:`study-${level.id}`,level:level.id,mode:'campaign',name:level.name,icon:'🗺️',author:'Zillions',players:level.castleTrial?'1–4':'Solo',difficulty:level.castleTrial?'Normal':'Explore',format:level.castleFlagship?'FULL SIEGE · ~2 HOURS':level.castleTrial?'SHORT TRIAL':'TERRAIN STUDY',localOnly:!level.castleTrial,description:level.blurb})),
       ...LABYRINTH_LEVELS.map((level) => ({
         id: `labyrinth-${level.id}`, level: level.id, mode: 'labyrinth', name: level.name,
         icon: '🌀', author: 'Zillions', players: '1–4', difficulty: 'Normal',
@@ -909,13 +921,13 @@ export class UI {
       for (const map of maps) {
         const row = document.createElement('button');
         row.className = `custom-map-row${this._selectedArcadeMap?.id === map.id ? ' selected' : ''}`;
-        row.innerHTML = `<span class="custom-map-icon">${map.icon}</span><span><b>${escapeHtml(map.name)}</b><small>${map.localOnly ? 'EXPLORE' : map.mode === 'campaign' ? 'IRON RAIN' : map.mode.toUpperCase()} · BY ${map.author.toUpperCase()}</small></span><span>${map.players}</span><span>PREBUILT</span>`;
+        row.innerHTML = `<span class="custom-map-icon">${map.icon}</span><span><b>${escapeHtml(map.name)}</b><small>${map.format || (map.mode === 'campaign' ? 'CAMPAIGN' : map.mode.toUpperCase())} · BY ${map.author.toUpperCase()}</small></span><span>${map.players}</span><span>PREBUILT</span>`;
         row.onclick = () => { this._selectedArcadeMap = map; this._selectedCustomGame = null; this._renderCustomRows(); };
         box.appendChild(row);
       }
       const map = this._selectedArcadeMap;
       detail.innerHTML = map
-        ? `<span class="modeeyebrow">ARCADE MAP</span><div class="custom-map-preview">${map.icon}</div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p><dl><div><dt>MODE</dt><dd>${map.localOnly ? 'EXPLORE' : map.mode === 'campaign' ? 'IRON RAIN' : map.mode.toUpperCase()}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div><div><dt>DIFFICULTY</dt><dd>${map.difficulty}</dd></div><div><dt>AUTHOR</dt><dd>${map.author}</dd></div></dl>`
+        ? `<span class="modeeyebrow">ARCADE MAP</span><div class="custom-map-preview">${map.icon}</div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p><dl><div><dt>MODE</dt><dd>${map.format || (map.mode === 'campaign' ? 'CAMPAIGN' : map.mode.toUpperCase())}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div><div><dt>DIFFICULTY</dt><dd>${map.difficulty}</dd></div><div><dt>AUTHOR</dt><dd>${map.author}</dd></div></dl>`
         : '<span class="modeeyebrow">ARCADE</span><h2>CHOOSE A MAP</h2><p>Browse Zillions maps, then play immediately or host a lobby.</p>';
       if (map) this._customMapPreview(map.level);
       join.textContent = 'PLAY NOW';
@@ -2789,6 +2801,34 @@ export class UI {
       q('#r-front').classList.toggle('danger', held === 0 && game.phase !== 'found');
     }
 
+    const orders = q('#siege-orders');
+    const flagship = !!game.level.castleFlagship;
+    orders.classList.toggle('hidden', !flagship);
+    q('#r-front').classList.toggle('hidden', flagship);
+    if (flagship) {
+      const sites = game.nests.filter(n => !n.offMap);
+      const remaining = sites.filter(n => n.alive);
+      const ops = knownSiegeOrders(game), quest = ops[0];
+      const objective = remaining.length ? 'Destroy all enemy spawns to draw out the commander.' : 'All spawns destroyed. Defeat the commander to win.';
+      q('#siege-count').textContent = 'Spawns ' + (sites.length - remaining.length) + '/' + sites.length;
+      q('#siege-side').textContent = quest ? (quest.kind === 'miniboss' ? 'Miniboss' : 'Side quest') : 'Orders';
+      if (orders.open) {
+        q('#siege-instruction').textContent = objective;
+        q('#siege-targets').textContent = remaining.map(n => n.name).filter(Boolean).join(' · ');
+        const entries = ops.map(o => ({...o, direction:bearing(game.heroes[p],o)}));
+        const list=q('#siege-quests');
+        const key=JSON.stringify(entries.map(o=>[o.title,o.text,o.direction,o.progress]));
+        // Retain focused buttons as time or health changes.
+        entries.forEach((o,i)=>{
+          let button=list.children[i];
+          if(!button){button=document.createElement('button');button.type='button';list.append(button);}
+          if (key!==this._siegeJournalKey) button.textContent=[o.title,o.direction,o.text,o.progress].filter(Boolean).join(' · ');
+          button.onclick=()=>{orders.open=false;this.cb.onLook?.(o.x,o.z);};
+        });
+        while(list.children.length>entries.length)list.lastElementChild.remove();
+        this._siegeJournalKey=key;
+      }
+    } else orders.open = false;
     if (game.level.terrainStudy) { q('#r-front').textContent = 'No enemy waves'; q('#r-front').classList.remove('danger'); }
 
     // Active army stance chip — hidden in the labyrinth: there is no army,
@@ -4607,6 +4647,13 @@ export class UI {
     // in their own strong colour so "where is my partner" is one glance.
     // The boss, once it walks, is a map-wide event: big pulsing ring, always
     // visible, because it is the one blip hiding in fog would actually hurt.
+    if (game.level.castleFlagship) {
+      for (const o of knownSiegeOrders(game)) {
+        const {x,z}=o;
+        ctx.beginPath();ctx.moveTo(x,z-4.8);ctx.lineTo(x+4.8,z);ctx.lineTo(x,z+4.8);ctx.lineTo(x-4.8,z);ctx.closePath();
+        ctx.fillStyle=o.kind==='miniboss'?'#f09984':'#ffdc74';ctx.fill();ctx.strokeStyle='#282317';ctx.lineWidth=1.2;ctx.stroke();
+      }
+    }
     ctx.fillStyle = '#7fd6ff';
     for (const u of game.units) {
       if (!u.hero || u.dead) continue;

@@ -23,6 +23,7 @@ export function shellMarkup() {
       <div class="res gold" id="r-gold" title="Gold — income is paid automatically, coins drop from fighting. Hold your Build key at a foundation to spend"><b>0</b></div>
       <div class="res" id="r-day" title="Threat — rises with the clock, with every hive still standing, and with every node you take"><b>Threat 1</b></div>
       <div class="res" id="r-front" title="Lane nodes you hold · hive nests still mustering"><b>0</b> · <b>0</b></div>
+      <details id="siege-orders" class="hidden"><summary><b id="siege-count"></b> · <span id="siege-side">Orders</span></summary><section aria-label="Siege objectives"><strong id="siege-instruction"></strong><p id="siege-targets"></p><div id="siege-quests" aria-label="Side objectives — select to locate"></div></section></details>
       <div class="res" id="r-army" title="Living troops in your shared army">Troops 0</div><div class="res" id="r-z" title="Enemies currently in allied sight">Visible 0</div>
       <div class="netdiag hidden" id="netdiag" title="Live multiplayer route, latency, jitter buffer, and device frame rate"></div>
       <div class="sep"></div>
