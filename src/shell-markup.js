@@ -27,11 +27,12 @@ export function shellMarkup() {
       <div class="netdiag hidden" id="netdiag" title="Live multiplayer route, latency, jitter buffer, and device frame rate"></div>
       <div class="sep"></div>
       <button class="tbtn" id="b-pause" title="Pause (P)">Pause</button>
-      <span class="speed-readout" id="speed-readout">1×</span>
-      <button class="tbtn speed" data-s="1">1×</button>
-      <button class="tbtn speed" data-s="2">2×</button>
-      <button class="tbtn" id="b-mute" title="Mute sound (M)">Snd</button>
-      <button class="tbtn" id="b-quality" title="Toggle graphics quality">Gfx</button>
+      <span class="speed-readout" id="speed-readout" title="Game speed"></span>
+      <span class="tlabel" title="Game speed: normal or double">Speed</span>
+      <button class="tbtn speed" data-s="1" title="Normal speed" aria-label="Game speed: normal (1×)">1×</button>
+      <button class="tbtn speed" data-s="2" title="Double speed" aria-label="Game speed: double (2×)">2×</button>
+      <button class="tbtn" id="b-mute" title="Sound is on. Click to mute (M)" aria-pressed="true">Sound</button>
+      <button class="tbtn" id="b-quality" title="Graphics quality. Click to change">Graphics</button>
       <button type="button" class="tbtn hidden" id="locate-keep" title="Jump to the Keep (K)">Keep</button><button class="tbtn" id="b-menu" title="Menu (Esc)">Menu</button>
     </div>
 

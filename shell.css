@@ -580,7 +580,7 @@ button:disabled {cursor:not-allowed;}
 #screen-results .runreview {padding:14px;background:#152433;border:0;}
 @media(max-width:760px){
  #topbar {max-width:calc(100vw - 12px);gap:4px;font-size:12px;}
- #topbar .speed,#topbar #b-mute,#topbar #b-quality {display:none;}
+ #topbar .speed,#topbar .tlabel,#topbar #b-mute,#topbar #b-quality {display:none;}
  #builder-controls {width:270px;right:6px;padding:7px;}
  #combat-locations {top:50px;gap:4px;}
  #combat-locations button {font-size:12px;padding:6px;}

@@ -4,7 +4,7 @@ import { normalizeFeel, setWasdCamera, defaultBinds, migrateFeel, FEEL_VERSION }
 import {
   absorbMovement, battlefieldAllowsLock, clampCursor, clickTarget, controlBlocksActivation,
   createMatchPointerLock, edgePanDelta, hoverDelta, isTextEntry, moveCursor,
-  pointerLockDecision, scrollByWheel, stepLockedPointer, tipPosition, titleText,
+  pointerLockDecision, scrollByWheel, stepLockedPointer, tipPosition, titleText, trackWindowPointer,
 } from '../src/pointer-lock.js';
 
 const playing = { enabled: true, playing: true, api: true, coarse: false, locked: false, gesture: false, pointerType: 'mouse' };
@@ -425,4 +425,44 @@ test('a locked wheel scrolls an overflowing panel unless a listener handles it',
   panel.addEventListener('wheel', (event) => event.preventDefault());
   fire('wheel', { deltaY: 25, deltaMode: 0, timeStamp: 2 });
   assert.equal(panel.scrollTop, 40);
+});
+
+// A fake window: an EventTarget whose listeners can be fired by hand.
+class FakeWindow extends EventTarget {
+  fire(type, init = {}) { this.dispatchEvent(Object.assign(new Event(type), init)); }
+}
+
+test('trackWindowPointer: a move over the HUD still reports the pointer (the bars cover the pan edges)', () => {
+  const win = new FakeWindow();
+  const moves = [];
+  trackWindowPointer(win, (x, y) => moves.push([x, y, true]), () => moves.push('leave'));
+  // The top bar sits on the top edge; its buttons are HUD, not canvas.
+  win.fire('pointermove', { clientX: 400, clientY: 4 });
+  win.fire('pointermove', { clientX: 400, clientY: 896 });
+  assert.deepEqual(moves, [[400, 4, true], [400, 896, true]]);
+  const pan = edgePanDelta(400, 4, 1440, 900);
+  assert.ok(pan.panZ < 0, 'a pointer on the top bar pans up');
+});
+
+test('trackWindowPointer: moving between HUD elements is not a leave; leaving the window is', () => {
+  const win = new FakeWindow();
+  const leaves = [];
+  trackWindowPointer(win, () => {}, () => leaves.push(1));
+  win.fire('pointerout', { relatedTarget: {} }); // canvas -> top bar button
+  assert.equal(leaves.length, 0);
+  win.fire('pointerout', { relatedTarget: null }); // window -> outside
+  assert.equal(leaves.length, 1);
+  win.fire('blur');
+  assert.equal(leaves.length, 2);
+});
+
+test('trackWindowPointer: dispose removes every listener', () => {
+  const win = new FakeWindow();
+  let n = 0;
+  const dispose = trackWindowPointer(win, () => n++, () => n++);
+  dispose();
+  win.fire('pointermove', { clientX: 1, clientY: 1 });
+  win.fire('pointerout', { relatedTarget: null });
+  win.fire('blur');
+  assert.equal(n, 0);
 });

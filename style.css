@@ -100,6 +100,9 @@ body.pointer-locked, body.pointer-locked * { cursor: none !important; }
 }
 .tbtn:hover { background: rgba(255, 255, 255, 0.16); }
 .tbtn.active { background: var(--gold); color: #1c1608; border-color: transparent; }
+.tbtn[aria-pressed="false"] { opacity: 0.55; }
+/* A plain word in front of the speed buttons: "Speed 1× 2×" reads as one control. */
+.tlabel { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #cfc6ad; align-self: center; white-space: nowrap; }
 
 /* ---------- banner + messages ---------- */
 #banner {

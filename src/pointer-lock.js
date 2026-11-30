@@ -46,6 +46,31 @@ export function edgePanDelta(x, y, width, height, margin = LOCK_MARGIN) {
   return { panX, panZ };
 }
 
+// Follow the pointer across the whole window, not just the canvas. The top bar
+// and the command bar sit on top of the screen edges, so a move over them must
+// still count for edge panning; only leaving the window stops it. The HUD keeps
+// its own clicks — this only observes moves as they bubble past.
+export function trackWindowPointer(win, onMove, onLeave) {
+  const move = (event) => {
+    const x = Number(event?.clientX);
+    const y = Number(event?.clientY);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    onMove(x, y);
+  };
+  const leave = (event) => {
+    if (!event || event.relatedTarget == null) onLeave();
+  };
+  const blur = () => onLeave();
+  win.addEventListener('pointermove', move, { passive: true });
+  win.addEventListener('pointerout', leave);
+  win.addEventListener('blur', blur);
+  return () => {
+    win.removeEventListener('pointermove', move);
+    win.removeEventListener('pointerout', leave);
+    win.removeEventListener('blur', blur);
+  };
+}
+
 export function absorbMovement(previous, event) {
   const dx = Number(event?.movementX) || 0;
   const dy = Number(event?.movementY) || 0;

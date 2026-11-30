@@ -2910,7 +2910,12 @@ export class UI {
 
   // Several own units selected: a summary card, not one unit's sheet.
   inspectSelection(game, ids) {
-    this._battlePanel = {mode:'units',game,ids:[...ids]};
+    const list = [...ids];
+    // One selected unit gets its full sheet (name, health, damage, range,
+    // speed), not a "1 selected" summary — the sheet is what tells the player
+    // what they picked.
+    if (list.length === 1) { this._battlePanel = { mode: 'unit', game, id: list[0], enemy: false }; return; }
+    this._battlePanel = { mode: 'units', game, ids: list };
   }
 
   _updateBattleDetails(game, player) {
@@ -2925,7 +2930,8 @@ export class UI {
       for(const u of units){const name=u.def?.name||(u.hero?'Hero':'Troop');counts[name]=(counts[name]||0)+1;}
       const heroIn=units.some(u=>u.hero);
       const order=heroIn?'Right-click ground to move them (the hero included); right-click an enemy to attack.':'Right-click ground to move them; right-click an enemy to attack. The hero keeps his own orders.';
-      html=`<h3>${units.length} selected</h3><p>${Object.entries(counts).map(([n,c])=>`${c}× ${escapeHtml(n)}`).join(' · ')}</p><p>${order} <kbd>${escapeHtml(this._keyLabel('menu'))}</kbd> clears.</p>`;
+      const hp=units.reduce((s,u)=>s+Math.max(0,u.hp),0),maxHp=units.reduce((s,u)=>s+u.maxHp,0);
+      html=`<h3>${units.length} selected</h3><p>${Object.entries(counts).map(([n,c])=>`${c}× ${escapeHtml(n)}`).join(' · ')}</p><div class="inspect-health"><span style="width:${maxHp?Math.max(0,Math.min(100,hp/maxHp*100)):0}%"></span></div><b>${Math.ceil(hp)} / ${Math.ceil(maxHp)} HP</b><p>${order} <kbd>${escapeHtml(this._keyLabel('menu'))}</kbd> clears. Double-click a unit to take every unit of its kind nearby.</p>`;
     } else if(selection.mode==='items') {
       const hero=game.heroes[player];
       const rows=keys=>keys.map(key=>{const item=itemInfo(key);return item ? `<article class="battle-item"><b>${escapeHtml(item.icon||'')} ${escapeHtml(item.name)}</b><p>${escapeHtml(item.desc||itemLines(item).join(' · '))}</p></article>`:'';}).join('');
@@ -3469,8 +3475,9 @@ export class UI {
     this.root.querySelector('#b-pause').classList.toggle('active', paused);
     const readout = this.root.querySelector('#speed-readout');
     // The 1× / 2× buttons already show which of them is active; the readout
-    // only needs to speak for states they cannot (paused, replay speeds).
-    if (readout) readout.textContent = paused ? 'PAUSED' : this.root.querySelector(`.speed[data-s="${speed}"]`) ? '' : `${speed}×`;
+    // only needs to speak for states they cannot (paused, replay speeds, and
+    // narrow screens where the buttons are hidden).
+    if (readout) readout.textContent = paused ? 'PAUSED' : this.root.querySelector(`.speed[data-s="${speed}"]`) ? '' : `Speed ${speed}×`;
     const veil = this.root.querySelector('#pause-veil');
     const menusOpen = !this.root.querySelector('#overlay').classList.contains('hidden');
     if (veil) {
@@ -3487,7 +3494,15 @@ export class UI {
     }
   }
 
-  setMuteUI(m) { this.root.querySelector('#b-mute').textContent = m ? '🔇' : '🔊'; }
+  // Plain words on the button; the state lives in aria-pressed, the title, and
+  // a dimmed look. Icons alone (🔊 / ✨) read as decoration, not as controls.
+  setMuteUI(m) {
+    const button = this.root.querySelector('#b-mute');
+    if (!button) return;
+    button.textContent = 'Sound';
+    button.setAttribute('aria-pressed', m ? 'false' : 'true');
+    button.title = m ? 'Sound is off. Click to unmute (M)' : 'Sound is on. Click to mute (M)';
+  }
 
   // Sync the settings controls to persisted values (startup restore).
   setSettingsUI(s = {}) {
@@ -3516,8 +3531,9 @@ export class UI {
     if (status) status.textContent = active;
     const button = this.root.querySelector('#b-quality');
     if (button) {
-      button.textContent = choice === 'high' ? '✨' : choice === 'medium' ? '◆' : choice === 'low' ? '▣' : '◐';
+      button.textContent = 'Graphics';
       button.title = `Graphics: ${active}. Click to cycle Low, Medium, High, and Auto.`;
+      button.setAttribute('aria-label', button.title);
       button.classList.toggle('active', choice === 'high' || (choice === 'auto' && tier === 'high'));
     }
     for (const b of this.root.querySelectorAll('#set-quality .diffbtn')) {
