@@ -52,3 +52,30 @@ test('buildCliffCrown: a rock tile beside the ramp is capped flat at its own top
   assert.ok(crestTiles>rampTiles,'most crest tiles are away from the ramp and keep the raised silhouette');
   mesh.geometry.dispose();mesh.material.dispose();
 });
+
+// An edge shared by two like tiles (crest+crest, cap+cap) must not grow a face.
+// The first cut only suppressed cap+cap edges, so every internal crest edge was
+// welded with a vertical strip: the Barrow Hills crown jumped from 8,214 to
+// 15,738 triangles and its normals were dragged into a grid pattern.
+test('buildCliffCrown: edges shared by two crest tiles (or two caps) carry no skirt; the crown stays lean',()=>{
+  const m=new GameMap(barrow.seed,barrow.theme,{size:barrow.size,nests:barrow.nests});
+  const N=m.size,cw=N+1,cornerH=new Float32Array(cw*cw);
+  for(let z=0;z<=N;z++)for(let x=0;x<=N;x++)cornerH[z*cw+x]=m.cornerHeight(x,z);
+  const root=buildCliffCrown(m,tileCorners(m,cornerH,cw));
+  const mesh=root.children.find(o=>o.isMesh),g=mesh.geometry;
+  const tris=(g.index?g.index.count:g.getAttribute('position').count)/3;
+  // main before the caps: 8,214; the caps and their hairline edges add ~3,900.
+  assert.ok(tris<=12200,`crown has ${tris} triangles; internal crest edges are growing skirts again`);
+  const p=g.getAttribute('position'),n=g.getAttribute('normal');
+  let checked=0,minY=1;
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),z=p.getZ(i),tx=Math.floor(x),tz=Math.floor(z),k=tz*N+tx;
+    if(x===tx||z===tz||x===tx+1||z===tz+1)continue; // tile lines: corners and skirt feet
+    if(m.tiles[k]!==TILE.MOUNTAIN||m.ledgeW[k]<.999)continue;
+    if(Math.abs((x%1)-.5)>.25||Math.abs((z%1)-.5)>.25)continue; // triangle centres only
+    checked++;minY=Math.min(minY,n.getY(i));
+  }
+  assert.ok(checked>500,`read ${checked} interior crest vertices`);
+  assert.ok(minY>.9,`an interior crest vertex points sideways (normal Y ${minY.toFixed(3)}): a welded skirt is bending the normals`);
+  mesh.geometry.dispose();mesh.material.dispose();
+});

@@ -37,7 +37,9 @@ export function buildCliffCrown(map,tileCH) {
         // edge (a hairline skirt); 2: shared by two like tiles, no skirt.
         const e=edges.get(edge);
         if(e===undefined)edges.set(edge,{a,b,kind:ramp?1:0});
-        else e.kind=e.kind===1&&ramp?2:0;
+        // Two like tiles (crest+crest or cap+cap) share the edge with no face;
+        // only where a crest meets a flat cap does a skirt hang between them.
+        else e.kind=(e.kind===1)===!!ramp?2:0;
       }
     }
   }
