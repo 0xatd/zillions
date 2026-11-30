@@ -114,7 +114,13 @@ export class Game {
     this.levelId = snap ? snap.level : levelId;
     this.mode = snap ? snap.mode || 'campaign' : mode;
     this.level = levelById(this.levelId || 1);
-    this.economy = { startGold: START_GOLD, income: 1, pressure: 1, ...(this.level.economy || {}) };
+    // The Keep's price is a gate, not a budget cut: every town now costs
+    // KEEP_PRICE (src/claim.js), so the purse that lands starts with that much
+    // more. After the claim a player holds exactly the gold the level was
+    // tuned around — enough for any of the three openings (Cottage/Field,
+    // Tower, Militia Camp) the first siege asks them to choose between.
+    const economy = { startGold: START_GOLD, income: 1, pressure: 1, ...(this.level.economy || {}) };
+    this.economy = { ...economy, startGold: economy.startGold + KEEP_PRICE };
     this.boss = null;
     this.rngSeed = Number.isInteger(opts?.rngSeed) ? opts.rngSeed >>> 0 : 999;
     // The base culture: the castle's look and which army its camps muster

@@ -1458,8 +1458,12 @@ body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
 #cu-social-area #cu-online:not([hidden]) {display:inline;color:#a3cbb7;letter-spacing:0;font-size:12px;white-space:nowrap;}
 #cu-social-area #cu-online[hidden],#cu-social-area #social-count {display:none;}
 #ui:has(#screen-custom:not(.hidden)) #cu-social-area #social-toggle {position:static;margin:0;font-size:13px;padding:7px 10px;}
-#screen-custom #cu-join,#screen-custom #cu-invite {background:none;border-color:transparent;min-width:0;color:#c1cfdb;box-shadow:none;}
-#screen-custom #cu-join:hover,#screen-custom #cu-invite:hover {text-decoration:underline;}
+/* Play solo is the first thing a new player does from this screen, so it
+   wears the primary gold; hosting stays a plain button beside it. */
+#screen-custom #cu-join {min-width:150px;justify-content:center;}
+#screen-custom #cu-invite {background:none;border-color:transparent;min-width:0;color:#c1cfdb;box-shadow:none;}
+#screen-custom #cu-invite:hover {text-decoration:underline;}
+@media(max-width:760px){#screen-custom #cu-join {min-width:0;}}
 @media(max-width:760px){
  #screen-custom .custom-head {padding:7px 0;gap:5px;}
  #cu-social-area {flex-direction:column-reverse;gap:0;}

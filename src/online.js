@@ -30,7 +30,9 @@ const CURRENT_RULES = 'survival-plots';
 // 30: build orders charge up front; pending work is timed, restored and hashed.
 // 32: plot orders work from anywhere (no hero-proximity gate) and box-selected
 // troops take move orders; a protocol-31 peer drops both and diverges.
-export const LOBBY_PROTOCOL_VERSION = 33;
+// 34: the landing purse carries the Keep's price (+40 gold at tick 0), so the
+// state hash differs from a protocol-33 tab from the first window.
+export const LOBBY_PROTOCOL_VERSION = 34;
 export const CLIENT_VERSION = '0.1.0';
 const CHAT_LIMIT = 500;
 const CHANNEL_READY_MS = 8000;
