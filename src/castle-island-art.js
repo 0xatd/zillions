@@ -26,7 +26,7 @@ function fronds(){
  }
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));g.computeVertexNormals();return g;
 }
-export function addIslandGrove(group,map,occupied){
+export function addIslandGrove(group,map,occupied,shorePalms=[]){
  const rng=makeRNG(82401),spots=[];
  for(let k=0;k<map.referenceHydroSurface.length;k++){
   if(map.referenceHydroSurface[k]!==1||map.tiles[k]!==TILE.FOREST)continue;
@@ -35,17 +35,18 @@ export function addIslandGrove(group,map,occupied){
   if(spots.some(p=>Math.hypot(p.x-x,p.z-z)<1.7)||rng()<.32)continue;
   spots.push({x,z});
  }
+ spots.push(...shorePalms);
  const palms=new THREE.Group(),leaf=fronds(),wood=new THREE.CylinderGeometry(.10,.21,1,7);
  const bark=environmentMaterial('rock',{color:0x776e52}),foliage=environmentMaterial('foliage',{vertexColors:true,side:THREE.DoubleSide});
  const trunks=new THREE.InstancedMesh(wood,bark,spots.length),crowns=new THREE.InstancedMesh(leaf,foliage,spots.length);
  const transform=new THREE.Object3D();
- for(const [index,{x,z}] of spots.entries()){
-  const y=map.groundY(x,z),height=1.85+rng()*1.35,lean=.12+rng()*.22,rot=rng()*6.283;
+ for(const [index,{x,z,rootY,scale=1}] of spots.entries()){
+  const y=rootY??map.groundY(x,z),height=(1.85+rng()*1.35)*scale,lean=.12+rng()*.22,rot=rng()*6.283;
   const v=new THREE.Vector3(Math.cos(rot)*lean,height,Math.sin(rot)*lean);
   transform.position.set(x+v.x/2,y+height/2,z+v.z/2);
   transform.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.clone().normalize());
   transform.scale.set(1,v.length(),1);transform.updateMatrix();trunks.setMatrixAt(index,transform.matrix);
-  transform.position.set(x+v.x,y+height,z+v.z);transform.rotation.set(0,rot,0);transform.scale.setScalar(.76+rng()*.32);
+  transform.position.set(x+v.x,y+height,z+v.z);transform.rotation.set(0,rot,0);transform.scale.setScalar((.76+rng()*.32)*scale);
   transform.updateMatrix();crowns.setMatrixAt(index,transform.matrix);
  }
  palms.add(trunks,crowns);

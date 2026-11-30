@@ -82,17 +82,15 @@ export function buildCastleIndexedLandmarks(map){
   for(let z=p.z;z<p.z+sz;z++)for(let x=p.x;x<p.x+sx;x++)occupied.add(map.idx(x,z));
   map._referenceDecorFootprints.push({x:p.x,z:p.z,sx,sz});return [p.x+sx/2,p.z+sz/2];
  }
+ const shorePalms=[];
  // Source group05 shows paired rock/palm banks flanking the submerged mouth.
  // Put their entire feet in already-impassable deep water, never on the ford.
  for(const [u,v]of [[.306,.078],[.352,.078],[.299,.086],[.36,.086]]){
   const [cx,cz]=point(map,[u,v]),x=Math.floor(cx),z=Math.floor(cz);
   if(![[0,0],[1,0],[0,1],[1,1]].every(([dx,dz])=>map.tiles[map.idx(x+dx,z+dz)]===TILE.WATER))continue;
   const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(.85,0),environmentMaterial('rock',{color:0x727f6c}));rock.position.set(x+1,.35,z+1);rock.scale.set(1,1.5,.8);rock.castShadow=true;group.add(rock);
-  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.08,.15,2.6,5),dark);trunk.position.set(x+1,1.9,z+1);trunk.rotation.z=.1;group.add(trunk);
-  for(let j=0;j<5;j++){
-   const leaf=new THREE.Mesh(new THREE.ConeGeometry(.24,1.8,4),new THREE.MeshLambertMaterial({color:0x557e54}));
-   const a=j*Math.PI*2/5;leaf.position.set(x+1+Math.cos(a)*.65,3.05,z+1+Math.sin(a)*.65);leaf.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(Math.cos(a),-.25,Math.sin(a)).normalize());group.add(leaf);
-  }
+  shorePalms.push({x:x+1,z:z+1,rootY:.95,scale:1.16});
+
  }
  // The open-water frame also shows isolated angular rocks along both deep
  // flanks. They remain off the single ford and do not imply extra land access.
@@ -133,7 +131,7 @@ export function buildCastleIndexedLandmarks(map){
    }
   }
  }
- addIslandGrove(group,map,occupied);
+ addIslandGrove(group,map,occupied,shorePalms);
  map.referenceDecorMask=occupied;
  mergeStaticMeshes(group);return group;
 }
