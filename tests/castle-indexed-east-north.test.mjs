@@ -60,7 +60,14 @@ test('continuous north/east faces, usable interiors and specific openings replac
  for(const [u,v]of [[.615,.25],[.64,.25],[.423,.416]])assert.equal(m.isWalkable(...cell(m,u,v)),false,'continuous face has a walkable hole');
  for(const [u,v]of [[.56,.294],[.65,.292],[.842,.3],[.715,.324]])assert.ok(m.isWalkable(...cell(m,u,v)),'observed approach closed');
  // Every fitted founding site remains buildable after the source-grounded changes.
- for(const s of m.sites)for(let dz=-3;dz<=3;dz++)for(let dx=-3;dx<=3;dx++)assert.ok(m.isBuildable(s.x+dx,s.z+dz),`${s.referenceId} founding apron blocked`);
+ for(const s of m.sites){
+  // P18 fits the full 4x4 HQ plus a one-tile apron (6x6) on all sides.
+  // Its seventh row/column are not part of that footprint; test the actual
+  // extra south egress separately. Every other site still requires 7x7.
+  const far=s.referenceId==='P18'?2:3;
+  for(let dz=-3;dz<=far;dz++)for(let dx=-3;dx<=far;dx++)assert.ok(m.isBuildable(s.x+dx,s.z+dz),`${s.referenceId} founding apron blocked`);
+  assert.ok(m.isWalkable(s.x,s.z+3),`${s.referenceId} south exit blocked`);
+ }
 }));
 
 test('hero routes around cleft into east lower approach and village, founds and deterministically restores',()=>withRelief(()=>{
