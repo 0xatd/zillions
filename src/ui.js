@@ -105,6 +105,7 @@ export class UI {
 
     // ----- main menu -----
     const q = (s) => this.root.querySelector(s);
+    q('#retry-guest-sync').onclick = () => this.cb.onRetryGuestSync?.();
     // Minimap input is camera-only: never turn looking around into a hero order.
     const minimap = q('#minimap-top');
     minimap.title = 'Click or drag to move the camera';
@@ -2361,6 +2362,7 @@ export class UI {
   }
 
   hideMatchChrome() {
+    this.setWaiting(false);
     this.hideCoach();
     this.hideMissionIntro();
     this.setDeploymentLoading(false);
@@ -3833,10 +3835,17 @@ export class UI {
     row.querySelector('#b-continue').onclick = () => this.cb.onContinue();
   }
 
-  setWaiting(on, text = '⏳ Syncing battle…') {
+  setWaiting(on, text = '⏳ Syncing battle…', { retry = false, retryPending = false } = {}) {
     const el = this.root.querySelector('#waitind');
     if (!el) return;
-    if (text && el.textContent !== text) el.textContent = text;
+    const status = el.querySelector('#waitind-status');
+    if (text && status.textContent !== text) status.textContent = text;
+    const button = el.querySelector('#retry-guest-sync');
+    button.classList.toggle('hidden', !on || !retry);
+    button.disabled = retryPending;
+    const label = retryPending ? 'Request sent' : 'Retry sync';
+    if (button.textContent !== label) button.textContent = label;
+    el.classList.toggle('has-retry', on && retry);
     el.classList.toggle('hidden', !on);
   }
 

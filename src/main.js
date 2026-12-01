@@ -327,6 +327,7 @@ class App {
       },
       onHost: () => this.hostGame(),
       onJoin: (code) => this.joinGame(code),
+      onRetryGuestSync: () => this._retryGuestSync(),
       onHostAccept: (code) => this.pendingPeer && this.pendingPeer.acceptReply(code).catch(() => this.ui.mpStatus('❌ Bad reply code.')),
       onAddPeer: () => this._newInvite(),
       onHeroPick: (k) => this._pickHero(k),
@@ -5360,9 +5361,11 @@ class App {
       // A rebuild that never finishes used to leave this flag set, which then
       // refused every later snapshot and froze the guest on the same window.
       if (this._resyncing && (this._preparingBattlefield || performance.now() - (this._resyncStarted || 0) < 8000)) return;
+      const rejoining = !this.game || this._reconnectSince || this._shareLostAt;
       this._resyncing = true;
       this._resyncStarted = performance.now();
       this._resyncBuffer = new Map();
+      this.ui.setWaiting(true, 'Restoring the battlefield from the host…');
       for (const [pw, pc] of m.recent || []) if (pw != null && pc) this._resyncBuffer.set(pw, pc);
       this.startGame(m.snap.diff, null, { myPlayer: m.you, role: 'guest', match: this._sharedMatch(m.match) }, m.snap)
         .then(() => {
@@ -5380,7 +5383,7 @@ class App {
           clearTimeout(this._reconnectT);
           this.ui.setWaiting(false);
           if (m.awaitStart && this.net?.open) this.net.send({ t: 'startReady' });
-          this.ui.showBanner(m.reason === 'desync' ? 'Battlefield restored from the host.' : '🔌 Reconnected — back in the war.', '', 3500);
+          this.ui.showBanner(rejoining ? 'Reconnected to the battle.' : 'Battlefield synced.', '', 3500);
         })
         .catch(() => {})
         .finally(() => { this._resyncing = false; this._resyncBuffer = null; });
@@ -5443,24 +5446,65 @@ class App {
     });
   }
 
-  _askForSnapshot(force) {
-    if (this.mpRole !== 'guest' || !this._shareCode) return;
+  _canAskForSnapshot() {
+    return this.mpRole === 'guest' && (this.net?.open || !!this._shareCode);
+  }
+
+  _askForSnapshot(force, { manual = false } = {}) {
+    if (!this._canAskForSnapshot()) return false;
     if (this._resyncing) {
-      if (performance.now() - (this._resyncStarted || 0) < 8000) return;
+      if (this._preparingBattlefield || performance.now() - (this._resyncStarted || 0) < 8000) return false;
       this._resyncing = false;
       this._resyncBuffer = null;
     }
     const now = Date.now();
-    if (this._snapAskAt && now - this._snapAskAt < (force ? 800 : 1000)) return;
+    if (!manual && this._snapAskAt && now - this._snapAskAt < (force ? 800 : 1000)) return false;
     this._snapAskAt = now;
-    this._sharePublish({ t: 'snap' });
-    try { this.net?.send?.({ t: 'snap' }); } catch { /* the share publish is enough */ }
+    this._guestSyncRequested = true;
+    if (this._shareCode) this._sharePublish({ t: 'snap' });
+    try { this.net?.send?.({ t: 'snap' }); } catch { /* The share route can still deliver it. */ }
+    return true;
+  }
+
+  _canRetryGuestSync(stallAge) {
+    return stallAge >= 3000 && this.netMode && this.game && !this.game.over
+      && !this.paused && !this._preparingBattlefield && !this._resyncing
+      && !this._shareLobby?.closed && this._canAskForSnapshot();
+  }
+
+  _retryGuestSync() {
+    const stallAge = this._stallSince ? performance.now() - this._stallSince : 0;
+    const now = Date.now();
+    if (!this._canRetryGuestSync(stallAge) || now - (this._manualSyncAt || 0) < 2000) return;
+    if (this._askForSnapshot(true, { manual: true })) {
+      this._manualSyncAt = now;
+      this._showGuestWait(true, '', stallAge);
+    }
+  }
+
+  _showGuestWait(visible, fallback, stallAge) {
+    if (!visible || this.mpRole !== 'guest' || this._shareLobby?.closed) {
+      this.ui.setWaiting(visible, fallback);
+      return;
+    }
+    const awaitingHost = this._guestSyncRequested
+      ? 'Waiting for a battlefield update from the host…'
+      : 'Waiting for the next host update…';
+    const reconnecting = !this.net?.open && (this._reconnectSince || this._shareRejoinArmed);
+    const text = this._resyncing ? 'Restoring the battlefield from the host…'
+      : reconnecting ? 'Reconnecting to the host…' : awaitingHost;
+    this.ui.setWaiting(true, text, {
+      retry: !reconnecting && this._canRetryGuestSync(stallAge),
+      retryPending: Date.now() - (this._manualSyncAt || 0) < 2000,
+    });
   }
 
   _trackStall(stalled, windowId) {
     if (this.mpRole !== 'guest') return;
     if (!stalled || windowId < 0) {
       this._stallSince = 0;
+      this._guestSyncRequested = false;
+      this._manualSyncAt = 0;
       this._stallWindow = -1;
       this._stallRetried = false;
       return;
@@ -5469,6 +5513,7 @@ class App {
     if (this._stallWindow !== windowId || !this._stallSince) {
       this._stallWindow = windowId;
       this._stallSince = now;
+      this._guestSyncRequested = false;
       this._stallRetried = false;
       this._missingRequestAt = 0;
       this._requestMissingWindow(windowId);
@@ -5589,7 +5634,7 @@ class App {
       : this.netStallT > 1.2
         ? `⏳ Network catch-up — waiting for window ${Math.ceil(this.simFrame / NET_STEP)}…`
         : '⏳ Syncing battle…';
-    this.ui.setWaiting(visibleStall, stallText);
+    this._showGuestWait(visibleStall, stallText, stallAge);
     this._refreshDiagnosticsUI(visibleStall);
   }
 

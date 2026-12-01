@@ -47,7 +47,10 @@ export function shellMarkup() {
     </aside>
     <div id="banner"></div>
     <div id="invitetoast" class="hidden"></div>
-    <div id="waitind" class="hidden">Syncing battle…</div>
+    <div id="waitind" class="hidden">
+      <span id="waitind-status" role="status">Syncing battle…</span>
+      <button type="button" class="tbtn hidden" id="retry-guest-sync">Retry sync</button>
+    </div>
     <div id="bossbar" class="hidden"><b id="boss-name"></b><div class="bossfillwrap"><div id="boss-fill"></div></div></div>
     <div id="combat-alert" class="combat-alert hidden" role="status" aria-live="polite"></div>
     <div id="wave-approach" class="wave-approach hidden" aria-hidden="true"><b>➤</b><small></small></div>
