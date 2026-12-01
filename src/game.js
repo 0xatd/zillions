@@ -39,6 +39,7 @@ import { clamp, dist2, makeRNG } from './utils.js';
 
 const IDLE = 0, WANDER = 1, AGGRO = 2;
 const OUTPOST_PLOT_BASE = 5000;   // outpost plot ids never collide with city plots
+const CINDER_MUSTER_RECOVERY = 8; // extra seconds before a Cinder hive repeats
 const NEST_BLIGHT_R = 7.5;        // the poisoned ground around a living hive
 const NEST_BLIGHT_DPS = 6;        // damage per second to anything standing in it
 const SIEGE_GUARD_R = 3.6;        // closer than this and you deal with the guard first
@@ -2457,7 +2458,10 @@ export class Game {
       if (!n.alive) continue;
       n.musterT -= dt;
       if (n.musterT <= 0) {
-        n.musterT = hiveInterval(this.threat);
+        // Cinder's four hives overlap from both sides. Give the fort a
+        // recovery window between repeat pushes without delaying the opener.
+        const recovery = this.ironRain && this.levelId === 3 ? CINDER_MUSTER_RECOVERY : 0;
+        n.musterT = hiveInterval(this.threat) + recovery;
         if (this.dailyMods?.has('eager_nests')) n.musterT *= 0.8;
         const first = this.firstSiege?.stage === 'warning' && n.id === this.firstSiege.nestId;
         this._hiveMuster(n, 1, first);

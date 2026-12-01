@@ -19,7 +19,7 @@ import { dailyChallenge, validDay } from './daily.js';
 // replay would refuse the distant raise and resolve a different fight.
 // 34: the landing purse carries the Keep's price (+40 gold at tick 0); a 33
 // replay starts 40 gold lighter and resolves a different opening.
-export const SIM_VERSION = 35;
+export const SIM_VERSION = 36;
 export const SHARE_REPLAY_VERSION = 1;
 
 export const SHARE_LIMITS = Object.freeze({

@@ -1,12 +1,16 @@
 // Bounded command-only core playtest. No currency, health or kill mutations.
-// node scripts/core-defense-playtest.mjs [develop|mobilize] [seconds=600] [levelId=1] [defensive]
+// node scripts/core-defense-playtest.mjs [develop|mobilize|fortify|prosper] [seconds=600] [levelId=1] [defensive]
+// Override match inputs with HERO, DIFF, and SEED. The map terrain seed is authored.
 import {Game} from '../src/game.js';
 import {TerrainField} from '../src/terrain.js';
 import {levelById,SIM_DT} from '../src/config.js';
 const opening=process.argv[2]||'develop',cap=Number(process.argv[3]||600),levelId=Number(process.argv[4]||1);
 const defensive=process.argv[5]==='defensive';
 const level=levelById(levelId),map=new TerrainField(level.seed,level.theme,{size:level.size,nests:level.nests});
-const game=new Game(map,'normal','scott',null,levelId,'campaign',{rngSeed:43});
+const difficulty = process.env.DIFF || 'normal';
+const heroKey = process.env.HERO || 'scott';
+const seed = Number(process.env.SEED ?? 43);
+const game = new Game(map, difficulty, heroKey, null, levelId, 'campaign', { rngSeed: seed });
 const heroRoutes=new Map(),command=c=>game.exec(c),events=[],checkpoints=[];
   function findRoute(hero, goalX, goalZ, stopRadius = 1) {
     const size = game.map.size;
@@ -61,15 +65,24 @@ const heroRoutes=new Map(),command=c=>game.exec(c),events=[],checkpoints=[];
     heroRoutes.set(hero.id,{route,routeGoal});
     return Math.hypot(x - hero.x, z - hero.z);
   }
+let ordered = false;
 let switched=false,lastStance=null,nextThink=0,nextLog=0;const start=Date.now();
+let foundedAt = null;
+let firstMusterAt = null;
+let firstContactAt = null;
+let firstKeepDamageAt = null;
+let lastKeepHp = null;
+let keepDamage = 0;
+let minKeepHealth = 1;
+let keepDamage180 = 0;
 const stance=s=>{if(lastStance!==s){command({t:'stance',s,p:0});lastStance=s;}};
 while(!game.over&&game.time<cap){
  if(game.time>=nextThink){nextThink=game.time+SIM_DT*.5;const h=game.hero;
   if(game.phase==='found'){
    const site=map.sites[0];if(moveHeroToward(h,site.x,site.z,true,1.8)<2.2){command({t:'hdir',x:0,z:0,p:0});command({t:'found',s:0,p:0});}
-  }else if(game.builders&&!game.builders.ordered){game.builders.ordered=true;command({t:'builderOrder',s:opening,p:0});command({t:'builderDoctrine',kind:'tower',branch:'flame',p:0});command({t:'builderDoctrine',kind:'wall',branch:'bastion',p:0});
+  }else if(game.builders&&!ordered){ordered=true;command({t:'builderOrder',s:opening,p:0});command({t:'builderDoctrine',kind:'tower',branch:'flame',p:0});command({t:'builderDoctrine',kind:'wall',branch:'bastion',p:0});
   }else if(!h.dead){
-   if(game.time>60&&!switched){command({t:'builderOrder',s:'develop',p:0});switched=true;}
+   if(game.time>(foundedAt ?? 0)+60&&!switched&&opening!=='develop'){command({t:'builderOrder',s:'develop',p:0});switched=true;}
    const choice=game.heroUpgradeChoices(h).filter(c=>c.rank<c.max).sort((a,b)=>a.rank-b.rank)[0];if(h.skillPoints&&choice)command({t:'heroUpgrade',key:choice.key,p:0});
    const live=game.zombies.filter(z=>!z.dead),near=live.filter(z=>Math.hypot(z.x-h.x,z.z-h.z)<15).sort((a,b)=>Math.hypot(a.x-h.x,a.z-h.z)-Math.hypot(b.x-h.x,b.z-h.z));
    const atBase=live.filter(z=>Math.hypot(z.x-game.hq.cx,z.z-game.hq.cz)<12);
@@ -91,8 +104,38 @@ while(!game.over&&game.time<cap){
   }
  }
  game.update(SIM_DT);
- for(const e of game.events)if(['firstsiege','nestdown','bossdown','victory','defeat','founded'].includes(e.type))events.push({at:Math.round(game.time),...e});
+ for (const e of game.events) {
+   if (e.type === 'founded') foundedAt = game.time;
+   if (e.type === 'hivemuster') firstMusterAt ??= game.time;
+   if (['firstsiege','nestdown','bossdown','victory','defeat','founded'].includes(e.type)) {
+     events.push({ at: Math.round(game.time), ...e });
+   }
+ }
+ if (game.hq) {
+   const { hp, maxHp, cx, cz } = game.hq;
+   if (firstContactAt === null && game.zombies.some(z => z.wave && !z.dead && (z.x - cx) ** 2 + (z.z - cz) ** 2 <= 20 ** 2)) {
+     firstContactAt = game.time;
+   }
+   if (lastKeepHp !== null && hp < lastKeepHp) {
+     firstKeepDamageAt ??= game.time;
+     const damage = lastKeepHp - Math.max(hp, 0);
+     keepDamage += damage;
+     if (game.time - foundedAt <= 180) keepDamage180 += damage;
+   }
+   minKeepHealth = Math.min(minKeepHealth, Math.max(hp, 0) / maxHp);
+   lastKeepHp = hp;
+ }
  game.events=[];
  if(game.time>=nextLog){nextLog+=60;const sample={seconds:Math.round(game.time),gold:Math.round(game.gold),hq:Math.round(game.hq?.hp||0),heroHp:Math.round(game.hero?.hp||0),heroLevel:game.hero?.level,heroX:game.hero?.x,heroZ:game.hero?.z,first:game.firstSiege?.stage,nests:game.liveNests(),kills:game.stats.kills,built:game.stats.built,crew:game.builders?.status,troops:game.units.filter(u=>!u.hero&&!u.dead).length};checkpoints.push(sample);console.log(JSON.stringify({checkpoint:sample}));}
 }
-console.log(JSON.stringify({result:{levelId,opening,defensive,seconds:Math.round(game.time),wallSeconds:Math.round((Date.now()-start)/1000),over:game.over,won:game.won,hives:game.nests.map(n=>({id:n.id,alive:n.alive,hp:Math.round(n.hp),offMap:!!n.offMap})),boss:game.boss?{hp:game.boss.hp}:null,heroDeaths:game.stats.heroDeaths,stats:game.stats,crew:game.builders?{jobs:game.builders.completed,spent:game.builders.spent,status:game.builders.status}:null,events,checkpoints}}));
+const sinceFounding = at => at === null || foundedAt === null ? null : +(at - foundedAt).toFixed(1);
+const pressure = {
+  foundedAt: foundedAt === null ? null : +foundedAt.toFixed(1),
+  firstMuster: sinceFounding(firstMusterAt),
+  firstContact: sinceFounding(firstContactAt),
+  firstKeepDamage: sinceFounding(firstKeepDamageAt),
+  keepDamage: Math.round(keepDamage),
+  keepDamage180: Math.round(keepDamage180),
+  minKeepHealthPct: +(minKeepHealth * 100).toFixed(1),
+};
+console.log(JSON.stringify({result:{levelId,opening,defensive,difficulty,heroKey,seed,pressure,seconds:Math.round(game.time),wallSeconds:Math.round((Date.now()-start)/1000),over:game.over,won:game.won,hives:game.nests.map(n=>({id:n.id,alive:n.alive,hp:Math.round(n.hp),offMap:!!n.offMap})),boss:game.boss?{hp:game.boss.hp}:null,heroDeaths:game.stats.heroDeaths,stats:game.stats,crew:game.builders?{jobs:game.builders.completed,spent:game.builders.spent,status:game.builders.status}:null,events,checkpoints}}));

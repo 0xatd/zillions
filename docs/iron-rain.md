@@ -13,9 +13,11 @@ Alex approved these rules on 2026-11-27 and chose the Iron Rain name, inspired b
 
 ## What varies per map
 
-Terrain, entrances, resource positions/yields, starting budget, enemy positions/compositions and map-specific tuning. Existing level IDs, seeds and authored geography are retained. - **Greenfall** points out the first wave's source and prompts the player to use a tower, the Defend order, and a hero ability.
+Terrain, entrances, resource positions/yields, starting budget, enemy positions/compositions and map-specific tuning. Existing level IDs, seeds and authored geography are retained.
+
+- **Greenfall** points out the first wave's source and prompts the player to use a tower, the Defend order, and a hero ability.
 - **Rotmire** marks the nearest reachable quarry and ore by walking distance during preparation. A quarry camp is tougher and fits a shorter trip. Ore pays twice the resource yield.
-- **Cinder Wastes** opens with simultaneous musters from its west and east hives. Its southern hives join later.
+- **Cinder Wastes** opens with simultaneous musters from its west and east hives. Its southern hives join later. Each hive waits eight extra seconds between repeat musters so the fort has time to recover.
 
 The minimap rings the next live sources and draws likely approaches along walkable lanes. The HUD countdown shows time to muster. Marching time depends on the route.
 
@@ -23,7 +25,7 @@ The minimap rings the next live sources and draws likely approaches along walkab
 
 The five original missions are **Campaign** maps. They remain independently playable in Custom Games, with the same IDs, saves, progression boundaries, and simulation rules. **Iron Rain** is the browser category for Custom Castle Defense and explicitly designated similar maps only. Existing use of shared defense rules does not opt a map into that category. Do not launch a terrain study or enable the world to populate it. Survival, Daily, Labyrinth and runs carrying expedition armies are not opted into these rules. No overworld expansion, progression migration, premium art claim, or exact reference-map parity claim.
 
-Snapshot version 17 stores paid construction orders, preparation, and commander deployment. Versions 12–16 remain loadable; previously reserved construction gold is returned instead of lost. Protocol 30 rejects stale peers before joining. Commander-release state and preparation participate in lockstep hashing. An existing revival-timer underflow exposed by the new playthrough was clamped to zero to preserve reload equality.
+Snapshot version 17 stores paid construction orders, preparation, and commander deployment. Versions 12–16 remain loadable; previously reserved construction gold is returned instead of lost. Protocol 36 rejects stale peers before joining. Commander-release state and preparation participate in lockstep hashing. An existing revival-timer underflow exposed by the new playthrough was clamped to zero to preserve reload equality.
 
 ## Verification
 
