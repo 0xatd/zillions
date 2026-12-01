@@ -31,7 +31,13 @@ function hit(g,h,e,z) {
   if(z.dead||z.hp<=0)return;
   if(e.stun)z.stunT=Math.max(z.stunT||0,e.stun);
   if(e.slow){z.slowT=Math.max(z.slowT||0,.6);z.slowMul=Math.min(z.slowMul??1,e.slow);}
-  g.damageZombie(z,e.damage,h.x,h.z,e.types||null,null,!!e.pure);
+  const fractures = h.spells?.fractures;
+  const fractured = e.fractureBonus && (fractures?.[z.id] || 0) > g.time;
+  if (fractured) {
+    delete fractures[z.id];
+    g.emit({ type: 'fractureburst', fromId: h.id, targetId: z.id, x: z.x, z: z.z });
+  }
+  g.damageZombie(z,e.damage+(fractured ? e.fractureBonus : 0),h.x,h.z,e.types||null,null,!!e.pure);
   if(h.def.fierySoul){const s=spellState(h);s.soul=Math.min(7,s.soul+1);s.soulT=16;}
 }
 export function castSpell(g,h,slot,input={}) {
@@ -51,6 +57,7 @@ export function castSpell(g,h,slot,input={}) {
     damage:value(ab.damage,rank),stun:value(ab.stun,rank),radius:ab.radius||0,
     slow:ab.slow||0,heal:value(ab.heal,rank),types:ab.types||null,pure:!!ab.pure,
     t:ab.duration||0,hit:[],kills:target.killCount||0,key:ab.key,color:ab.color||0};
+  if (ab.fractureBonus) effect.fractureBonus = value(ab.fractureBonus, rank);
   if(ab.projectileSpeed)effect.delay+=Math.sqrt(d2(h,target))/ab.projectileSpeed;
   if(ab.spell==='taunt'){effect.targets=g.zombies.filter(z=>!z.dead&&d2(h,z)<=ab.radius**2).map(z=>z.id);}
   if(ab.spell==='wave') {
@@ -69,6 +76,9 @@ export function castSpell(g,h,slot,input={}) {
   if(ab.spell==='aim'){s.aimT=ab.duration;s.aimRange=value(ab.rangeBonus,rank);s.aimRate=value(ab.attackSpeed,rank)||0;}
   setAbilityCooldown(h,slot,value(ab.cd,rank)*Math.max(.15,1-h.mods.cdr));
   if(!['aim','buff'].includes(ab.spell))s.effects.push(effect);
+  if (ab.key === 'phase_brake' || ab.key === 'compression_well') {
+    g.emit({ type: 'fractureset', x: target.x, z: target.z, radius: ab.radius, duration: ab.delay, color: ab.color });
+  }
   g.emit({type:'cast',heroId:h.id,x:h.x,z:h.z,radius:ab.radius||3,icon:ab.icon,key:ab.key});
   return true;
 }
@@ -85,6 +95,9 @@ export function updateSpells(g,h,dt) {
     if(charge.count===ab.charges)charge.t=0;
   }
   s.soulT=Math.max(0,s.soulT-dt);if(!s.soulT)s.soul=0;
+  if (s.fractures) {
+    for (const id of Object.keys(s.fractures)) if (s.fractures[id] <= g.time) delete s.fractures[id];
+  }
   const keep=[],zoneHits=new Map();
   for(const e of s.effects) {
     if(e.channel&&(h.dead||h.mx!==0||h.mz!==0||h.dodgeT>0))continue;
@@ -192,6 +205,13 @@ export function spellOnAttackTaken(g,h,attacker) {
 }
 
 export function spellAfterAttack(g,h,target,damage) {
+  if (h.def.fractureDuration && !target.dead && target.hp > 0) {
+    const state = spellState(h);
+    const fractures = state.fractures ||= {};
+    const isNew = (fractures[target.id] || 0) <= g.time;
+    fractures[target.id] = g.time + value(h.def.fractureDuration, spellRank(h, 3));
+    if (isNew) g.emit({ type: 'fracturemark', fromId: h.id, targetId: target.id, x: target.x, z: target.z });
+  }
   const cleave=h.def.cleave;if(!cleave)return;
   const distance=Math.sqrt(d2(h,target));if(distance<.001)return;
   const dx=(target.x-h.x)/distance,dz=(target.z-h.z)/distance;

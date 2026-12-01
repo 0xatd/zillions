@@ -64,3 +64,37 @@ export const SVEN_KIT = {
   ],
 };
 SVEN_KIT.ability=SVEN_KIT.abilities[0];
+
+export const TYNOR_KIT = {
+  kitStatus: 'core', key: 'tynor', name: 'Tynor', icon: '◈', color: 0x544899, trim: 0xe3bbff,
+  tagline: 'Fracture priority targets with pulse fire, then line up a burst through the advance.',
+  hp: 355, dmg: 38, range: 7.8, rof: 0.92, speed: 4.55, noise: 9,
+  levelHp: 33, levelDmg: 4, regen: 2, mana: 440, manaRegen: 5.2,
+  attackWindup: 0.24, projectileSpeed: 24, fractureDuration: [6, 8, 10],
+  aura: null, passives: [],
+  abilities: [
+    {
+      key: 'faultline', name: 'Faultline', icon: '◆', spell: 'wave', target: 'point',
+      cd: [5.8, 5.3, 4.8], mana: [48, 52, 56], range: 13, radius: 1.25, speed: 23,
+      damage: [40, 64, 90], fractureBonus: [65, 90, 120], color: 0xa970ff, types: { void: 1 },
+      desc: 'Send a narrow pulse in the aimed direction. It consumes your fracture mark on each target it hits for bonus damage.',
+    },
+    {
+      key: 'phase_brake', name: 'Phase Brake', icon: '◉', spell: 'blast', target: 'point',
+      cd: [12, 11, 10], mana: 62, range: 9.5, radius: 2.8, delay: 0.55,
+      damage: [36, 53, 74], stun: [0.55, 0.7, 0.85], color: 0x807aff, types: { shock: 1 },
+      desc: 'Mark a point for a delayed pulse that briefly stops enemies in its circle. Use the opening to line up Faultline.',
+    },
+    {
+      key: 'compression_well', name: 'Compression Well', icon: '✷', spell: 'ward', target: 'point',
+      cd: [31, 27, 23], mana: [110, 115, 120], range: 11, radius: 4.2, delay: 0.5, duration: 4,
+      damage: [23, 28, 35], slow: 0.54, color: 0xc879ff, types: { void: 1 },
+      desc: 'Hold a section of the lane in a four-second gravity well. Enemies inside move slowly and take damage over time.',
+    },
+    {
+      key: 'fracture_rounds', name: 'Fracture Rounds', icon: '◇', passive: true,
+      desc: 'Primary hits mark enemies for 6, 8, or 10 seconds by rank. Faultline consumes only your marks.',
+    },
+  ],
+};
+TYNOR_KIT.ability = TYNOR_KIT.abilities[0];
