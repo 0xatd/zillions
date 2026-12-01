@@ -17,12 +17,13 @@ const SHAPES = {
  grenade:'<path d="m25 17 17 1 11 23-12 13-20-3-10-17Z"/><path d="m28 18 2-10h14l5 9M18 30l27 14M22 45l19-18" class="edge"/>',
  wave:'<path d="M7 43Q17 12 27 34T57 19v21Q44 59 32 46T7 54Z"/><path d="M8 27Q20 3 31 19t25-9" class="edge"/>',
  weapon:'<path d="m9 38 30-22 10 2 7-6 5 7-8 6-3 9-19 8-6 14-8-4 5-14-7 5Z"/><path d="m16 36 24-16M36 35l9-6" class="cut"/>',
+ flight:'<path d="M32 5 38 24 56 39 56 45 38 39 36 51 43 56 43 60 32 56 21 60 21 56 28 51 26 39 8 45 8 39 26 24Z"/><path d="M32 15v35" class="cut"/>',
  armor:'<path d="M21 9 9 20l6 13 8-4v24h24V29l7 4 4-13-13-11-5 8H27Z"/><path d="M27 27h14v17H27Z" class="cut"/>',
  heal:'<path d="M24 9h16v15h15v16H40v15H24V40H9V24h15Z"/><path d="M30 14h4v20h15v3H30Z" class="shine"/>',
  crystal:'<path d="m32 5 20 18-7 27-13 10-13-10-7-27Z"/><path d="m32 5-8 21 8 34 8-34Z M12 23l12 3h16l12-3" class="cut"/>',
  empty:'<path d="M17 12h30v40H17Z" class="ring"/><path d="M24 21h16M24 32h16M24 43h10" class="edge"/>',
 };
-const COLORS={defend:'blue',guard:'teal',attack:'red',rally:'gold',develop:'gold',maintain:'teal',fortify:'blue',expand:'violet',bolt:'gold',aim:'blue',scope:'teal',railshot:'gold',grenade:'red',hammer:'gold',wave:'teal',weapon:'gold',armor:'blue',heal:'teal',crystal:'violet',empty:'dim'};
+const COLORS={defend:'blue',guard:'teal',attack:'red',rally:'gold',develop:'gold',maintain:'teal',fortify:'blue',expand:'violet',bolt:'gold',aim:'blue',scope:'teal',railshot:'gold',grenade:'red',hammer:'gold',wave:'teal',weapon:'gold',flight:'teal',armor:'blue',heal:'teal',crystal:'violet',empty:'dim'};
 export function hudGlyph(kind='bolt') {
  const key=SHAPES[kind]?kind:'bolt';
  return `<span class="hud-glyph hue-${COLORS[key]}" aria-hidden="true"><svg viewBox="0 0 64 64"><g class="glyph-shadow" transform="translate(1 3)">${SHAPES[key]}</g><g>${SHAPES[key]}</g></svg></span>`;

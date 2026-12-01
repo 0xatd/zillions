@@ -1,3 +1,4 @@
+import { plotPresentationRole } from './plot-presentation.js';
 import { plotUnderPointer, siteUnderPointer } from './battlefield-picking.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { clampViewAxis } from './camera-footprint.js';
@@ -7780,9 +7781,7 @@ class App {
     const anchor = plot.anchor || plot.gate;
     const [mx, mz] = plot.kind === 'wall' && anchor ? [anchor[0] + 0.5, anchor[1] + 0.5] : [plot.cx, plot.cz];
     const padR = plot.kind === 'wall' ? 0.5 : plot.kind === 'hq' ? 2.3 : 1.2;
-    const role = plot.kind === 'motor_pool' ? 'armor' : plot.kind === 'airfield' ? 'air'
-      : kind.unit ? 'army' : ['house','farm','mill','mine'].includes(plot.kind) ? 'economy'
-      : ['workshop','hero_forge'].includes(plot.kind) ? 'support' : 'defense';
+    const role = plotPresentationRole(plot.kind);
     const beacon = this._makeBeacon(mx, mz, padR, role);
     g.add(beacon);
     g.userData.beacon = beacon;
