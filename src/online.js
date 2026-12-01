@@ -32,7 +32,7 @@ const CURRENT_RULES = 'survival-plots';
 // troops take move orders; a protocol-31 peer drops both and diverges.
 // 34: the landing purse carries the Keep's price (+40 gold at tick 0), so the
 // state hash differs from a protocol-33 tab from the first window.
-export const LOBBY_PROTOCOL_VERSION = 34;
+export const LOBBY_PROTOCOL_VERSION = 35;
 export const CLIENT_VERSION = '0.1.0';
 const CHAT_LIMIT = 500;
 const CHANNEL_READY_MS = 8000;

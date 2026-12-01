@@ -29,6 +29,7 @@ import { FOG_EDGE_SOFTNESS, fogVisionSources, visibleInFog } from './fog-of-war.
 // The minimap's own unexplored-shroud alpha and marker palette. The 3D fog
 // (FOG_DARKNESS, 0.84) is near-black; at map size that read as a blank square
 // on the dark biomes. src/minimap.js holds the bar the legibility test pins.
+import { nodeRoute, routeWaypoints } from './lanes.js';
 import { MINIMAP_SHROUD, MINIMAP_MARKERS as MM } from './minimap.js';
 import {
   MMO_CLASSES, MMO_RACES, CLASS_ATTRS, CREATOR_PARTS, APPEARANCES, xpToMmoLevel, STASH_SLOTS,
@@ -2989,18 +2990,26 @@ export class UI {
     const held = game.heldNodes ? game.heldNodes() : 0;
     const nests = game.liveNests ? game.liveNests() : 0;
     const frac = Math.max(0, Math.min(1, (game.threat || 0) % 1));
+    const siege = game.upcomingSiege();
+    const launch = siege.length ? Math.min(...siege.map(({ seconds }) => seconds)) : null;
+    const baseCount = siege.length > 1 ? ` · ${siege.length} fronts` : '';
     q('#r-day').innerHTML = game.phase === 'found'
       ? '🏳️ <b>Claim your ground</b>'
       : game.ironRain?.prep > 0
-        ? `<b>Prepare ${Math.ceil(game.ironRain.prep)}s</b>`
+        ? `<b>Prepare ${Math.ceil(game.ironRain.prep)}s${baseCount}</b>`
       : game.finalStand
         ? labyrinth ? '👑 <b>The champion walks</b>' : game.ironRain ? '<b>Defeat the commander</b>' : '☠️ <b>Final counterattack</b>'
         : labyrinth
           ? `${['🕯️ <b>Quiet</b>', '👣 <b>Something follows</b>', '☠️ <b>The pursuit</b>', '🚨 <b>The flood</b>'][game.pursuitStage || 0]}<i class="threatbar" style="--f:${Math.min(100, ((game.pursuitTime || 0) / 360) * 100).toFixed(0)}%"></i>`
           : game.mode === 'daily'
             ? `⚔️ <b>Wave ${game.dailyCleared || 0}/${game.daily?.waves?.length || 0}</b>`
-            : `<b>Threat ${game.threatLevel}</b><i class="threatbar" style="--f:${(frac * 100).toFixed(0)}%"></i>`;
-    q('#r-day').classList.toggle('danger', !!game.finalStand || frac > 0.85);
+            : launch !== null && launch <= 15
+              ? `<b>Muster ${launch}s${baseCount}</b>`
+              : `<b>Threat ${game.threatLevel}</b><i class="threatbar" style="--f:${(frac * 100).toFixed(0)}%"></i>`;
+    q('#r-day').title = siege.length
+      ? 'Marked hives are next to muster. Dashed lines show likely approaches.'
+      : '';
+    q('#r-day').classList.toggle('danger', !!game.finalStand || frac > 0.85 || (launch !== null && launch <= 10));
     // In the labyrinth the front is chambers and lives, not nodes and camps.
     if (labyrinth) {
       const chambers = game.nests.filter((n) => !n.offMap).length;
@@ -4738,7 +4747,7 @@ export class UI {
     if(game.stance==='rally' && game.armyRally){ctx.strokeStyle='#7fd4ff';ctx.lineWidth=1.3;ctx.strokeRect(game.armyRally.x-2,game.armyRally.z-2,4,4);}
 
     const approach = firstWaveApproach(game);
-    if (approach) {
+    if (approach && !game.ironRain) {
       ctx.strokeStyle = '#ffd75e';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -4753,7 +4762,10 @@ export class UI {
     // Hive nests are drawn above the shroud (below) as diamonds: the hive's
     // lairs are the objective, and a commander reads them off the chart even
     // over ground the hero has not walked yet.
+    const siege = game.upcomingSiege();
+    const warnedHives = new Set(siege.map(({ nest }) => nest.id));
     const firstSiegeNest = game.firstSiegeStatus?.()?.nest;
+    if (firstSiegeNest?.alive) warnedHives.add(firstSiegeNest.id);
     // Lane nodes: yours green, the hive's red, unclaimed amber. Contested
     // nodes pulse — this is the front line, read at a glance.
     const nodePulse = (performance.now() / 500) % 1;
@@ -4877,11 +4889,33 @@ export class UI {
       });
     }
 
+    // Show a walkable approach as a guide. Enemies can peel off to raid
+    // captured ground, and the live path can change as defenses go up.
+    let cache = this._siegeGuideCache;
+    if (!cache || cache.game !== game || cache.graph !== game.laneGraph || cache.city !== game.cityGi) {
+      cache = this._siegeGuideCache = { game, graph: game.laneGraph, city: game.cityGi, routes: new Map() };
+    }
+    for (const { nest } of siege) {
+      if (!cache.routes.has(nest.gi)) {
+        cache.routes.set(nest.gi, routeWaypoints(cache.graph, nodeRoute(cache.graph, nest.gi, cache.city)));
+      }
+      const points = cache.routes.get(nest.gi);
+      if (!points.length) continue;
+      ctx.strokeStyle = '#ffd75e';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([2.5, 2]);
+      ctx.beginPath();
+      ctx.moveTo(...points[0]);
+      for (const [x, z] of points.slice(1)) ctx.lineTo(x, z);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
     // Hive nests: living hives are violet diamonds; tonight's spawners turn
     // red inside a gold ring.
     for (const n of game.nests || []) {
       if (!n.alive) continue;
-      const warned = firstSiegeNest?.id === n.id;
+      const warned = warnedHives.has(n.id);
       const r = warned ? 3.6 : 2.8;
       diamond(n.x, n.z, r + 1.2);
       ctx.fillStyle = outline;
@@ -4894,6 +4928,18 @@ export class UI {
         ctx.lineWidth = 1.5;
         diamond(n.x, n.z, r + 3.2);
         ctx.stroke();
+      }
+    }
+
+    if (game.ironRain?.prep > 0) {
+      for (const { node } of (cache.openings ??= game.rotmireOpenings())) {
+        ctx.fillStyle = '#ffd75e';
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 2.5;
+        ctx.font = 'bold 5px sans-serif';
+        const label = node.kind === 'quarry' ? 'Quarry' : 'Rich ore';
+        ctx.strokeText(label, node.x + 4, node.z - 3);
+        ctx.fillText(label, node.x + 4, node.z - 3);
       }
     }
 

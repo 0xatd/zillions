@@ -8359,7 +8359,10 @@ class App {
   }
 
   _clearWaveMarkers() {
-    for (const m of this.waveMarkers) this.scene.remove(m);
+    for (const m of this.waveMarkers) {
+      this.scene.remove(m);
+      this._disposeObject3D(m);
+    }
     this.waveMarkers = [];
   }
 
@@ -10638,11 +10641,13 @@ class App {
 
       // Wave marker pulse.
       const firstSiege = this.game.firstSiegeStatus?.();
-      const markerNest = firstSiege?.nest;
-      const markerKey = markerNest ? `${markerNest.id}:${this.game.firstSiege.stage}` : '';
-      if (markerKey !== this._firstSiegeMarkerKey) {
+      const warning = this.game.upcomingSiege();
+      const sources = warning.length ? warning.map(({ nest }) => nest)
+        : firstSiege?.nest?.alive ? [firstSiege.nest] : [];
+      const markerKey = sources.map(nest => nest.id).join(',');
+      if (markerKey !== this._firstSiegeMarkerKey || sources.length !== this.waveMarkers.length) {
         this._firstSiegeMarkerKey = markerKey;
-        this._setWaveMarkers(markerNest ? [[markerNest.x, markerNest.z]] : []);
+        this._setWaveMarkers(sources.map(nest => [nest.x, nest.z]));
       }
       for (const m of this.waveMarkers) {
         const ring = m.userData.ring;

@@ -21,7 +21,7 @@ import { EQUIP_SLOTS, MOD_KEYS, hashString } from './items.js';
 // drops a distant `raise` and diverges), and box-selected troops take `uorder`.
 // 34: the landing purse carries the Keep's price (+40 gold at tick 0); a
 // salt-33 peer starts 40 gold lighter and hashes differently from window one.
-export const SIM_HASH_SALT = 34;
+export const SIM_HASH_SALT = 35;
 
 export function stateHash(g) {
   let h = (7 * 31 + SIM_HASH_SALT) | 0;
