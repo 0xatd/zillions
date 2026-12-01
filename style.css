@@ -2519,6 +2519,7 @@ body:has(.friend-party-dialog[open]){overflow:hidden}
 .coach { top:64px; bottom:auto; left:auto; right:16px; padding:9px 12px; background:#10202b; }
 .coach b { font-size:15px; }
 .coach p { font-size:12px; }
+body:has(#build-card:not(.hidden)) .coach,
 body:has(#upgradepanel .uprow:not(.hidden)) .coach,
 body:has(#battle-details:not(.hidden)) .coach,
 body:has(#combat-alert:not(.hidden)) .coach { display:none; }
@@ -2532,6 +2533,7 @@ body:has(#combat-alert:not(.hidden)) .coach { display:none; }
 
 /* One compact objective, with a quiet dismiss action instead of a second panel. */
 .coach p { margin-bottom:0; }
+#coach-action { min-height:32px; margin-top:6px; }
 #coach-skip { position:absolute; top:7px; right:8px; padding:4px 6px; border:0; background:transparent; color:#aebfc9; font:inherit; font-size:11px; cursor:pointer; }
 #coach-skip:hover, #coach-skip:focus-visible { color:#fff; text-decoration:underline; }
 #coach-kicker { display:block; padding-right:70px; }

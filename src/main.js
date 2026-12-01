@@ -11,7 +11,7 @@ import {eventHearingGain, hearingGain} from './audio-distance.js';
 import { spellTarget, spellManaCost } from './hero-spells.js';
 import { heroAbility, abilityCooldown } from './hero-abilities.js';
 import { chapterLeaderStyle, chapterIdentity, chapterFounder, CHAPTER_LEADERS, leaderAvailable, leaderRecord, recruitmentAllowed } from './chapter.js';
-import { QUICK_DEFAULTS, coachAdvance, coachApply, coachComplete, coachPlan, coachStep, freshCoach, leaderHeroKey, localRetryHeroes, normalizeQuickSetup, pauseIntent, randomizeQuickSetup, ridePointer, fittedLabel } from './first-run.js';
+import { QUICK_DEFAULTS, coachAdvance, coachApply, coachComplete, coachPlan, coachStep, firstSiegeRecovery, freshCoach, leaderHeroKey, localRetryHeroes, normalizeQuickSetup, pauseIntent, randomizeQuickSetup, ridePointer, fittedLabel } from './first-run.js';
 import { guestCommand } from './multiplayer-command.js';
 import { gateSupports } from './rampart-art-plan.js';
 import { terrainOccludesHero, structuresOccludeHero, installHeroOcclusionShell } from './hero-visibility.js';
@@ -362,7 +362,7 @@ class App {
       onCenterHero: () => this._centerOnHero(),
       onHeroUpgrade: (key) => this.issue({ t: 'heroUpgrade', key, p: this.myPlayer }),
       onBlessing: (i) => this.issue({ t: 'blessing', i, p: this.myPlayer }),
-      onLook: (x,z) => {this._cameraPinned=false;this._recenter=false;this.focus.x=x;this.focus.z=z;},
+      onLook: (x, z) => this._lookAt(x, z),
       onBuilder: (c) => this.issue({...c,p:this.myPlayer}),
       onFocusEnemy: (id) => this.issue({t:'focus',p:this.myPlayer,id}),
       onStance: (s) => s === 'rally' ? this._armRally() : this._orderStance(s),
@@ -407,6 +407,7 @@ class App {
       onShareReady: (ready) => this._setShareReady(ready),
       onQuickRandom: () => this.ui.fillQuickSetup(randomizeQuickSetup()),
       onCoachSkip: () => this._skipCoach(),
+      onCoachAction: action => this._useCoachAction(action),
       onSignIn: () => this._signIn(),
       onEmailSignIn: (email) => this._signInWithEmail(email),
       onSignOut: () => this._signOut(),
@@ -2183,6 +2184,8 @@ class App {
   _startCoach(plan) {
     this._coach = freshCoach(plan);
     this._coachPaintKey = null;
+    this._coachRecoveryTick = null;
+    this._coachRecovery = null;
     this._coachOrigin = null;
     this._coachSawAttack = false;
     // Opening the card marks nothing: a first-time player who quits in the first
@@ -2218,7 +2221,7 @@ class App {
       push: 'stance_push', north: 'move_up', west: 'move_left', south: 'move_down', east: 'move_right',
       ability: 'ability1', ability2: 'ability2', ability3: 'ability3', ability4: 'ability4',
       center: 'camera_center' }).map(([label, action]) => [label, keyLabel(binds[action])]));
-    const step = coachStep(this._coach, labels);
+    const step = this._coachRecovery || coachStep(this._coach, labels);
     if(step.id==='move' && this.game?.phase!=='found'){step.title='Lead your hero';step.body='Right-click the ground to move. Right-click an enemy to attack-move. Your party has already established the outpost.';}
     const siege = this.game?.firstSiege;
     if (['stances', 'attack', 'victory'].includes(step.id)) {
@@ -2231,6 +2234,30 @@ class App {
     const hero = this.myHero();
     const pointer = step.id === 'ride' ? ridePointer(this.map?.sites, hero?.x, hero?.z, this.game?.site) : null;
     this.ui.setCoach(step, this._coach.index, this._coach.steps.length, pointer?.text || '', this._coach.kicker);
+  }
+
+  _lookAt(x, z) {
+    this._cameraPinned = false;
+    this._recenter = false;
+    this.focus.x = x;
+    this.focus.z = z;
+  }
+
+  _useCoachAction(expected) {
+    if (!this._coach || this.replay || this.mpRole === 'spectator') return;
+    const action = firstSiegeRecovery(this.game)?.action;
+    if (!action || action.kind !== expected.kind || action.id !== expected.id) return;
+    if (action.kind === 'plot') {
+      const plot = this.game.plots.find(plot => plot.id === action.id);
+      this._buildSiteIdx = null;
+      this._buildPlotId = plot.id;
+      this._buildCardOpen = true;
+      this._lookAt(...this.game.plotCenter(plot));
+      this._paintBuildCard(this.myHero());
+      this.ui.focusBuildCard();
+    } else {
+      this._lookAt(action.x, action.z);
+    }
   }
 
   _skipCoach() {
@@ -10492,7 +10519,12 @@ class App {
         if (events.length) this._coach = coachApply(this._coach, events);
         const siege = this.game.firstSiege;
         const ride = coachStep(this._coach)?.id === 'ride' ? ridePointer(this.map?.sites, hero.x, hero.z, this.game.site) : null;
-        const paintKey = `${this._coach?.index}|${this.game.phase}|${siege?.stage}|${siege?.waveIds.length}|${Math.ceil(this.game.nests[siege?.nestId]?.musterT || 0)}|${ride?.key || ''}`;
+        const recoveryTick = `${siege?.stage}:${Math.floor(this.game.time * 4)}`;
+        if (recoveryTick !== this._coachRecoveryTick) {
+          this._coachRecoveryTick = recoveryTick;
+          this._coachRecovery = firstSiegeRecovery(this.game);
+        }
+        const paintKey = `${this._coach?.index}|${this.game.phase}|${siege?.stage}|${siege?.waveIds.length}|${Math.ceil(this.game.nests[siege?.nestId]?.musterT || 0)}|${ride?.key || ''}|${this._coachRecovery?.key || ''}`;
         if (paintKey !== this._coachPaintKey) { this._coachPaintKey = paintKey; this._paintCoach(); }
       }
       return;

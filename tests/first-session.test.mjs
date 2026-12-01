@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { edgeMarker, firstWaveApproach, pauseVeilHidden, retryAllowed } from '../src/combat-readability.js';
-import { localRetryHeroes } from '../src/first-run.js';
+import { firstSiegeRecovery, localRetryHeroes } from '../src/first-run.js';
+import { Game } from '../src/game.js';
+import { TerrainField } from '../src/terrain.js';
+import { levelById } from '../src/config.js';
 import { matchBlocksShell } from '../src/shell-state.js';
 import { SIM_HASH_SALT, stateHash } from '../src/lockstep-hash.js';
 
@@ -52,4 +55,71 @@ test('the keep-health change is part of the lockstep hash on purpose', () => {
   const base = { stance: 'defend', gold: 0, coins: [], zombies: [], units: [], buildings: [], stats: { kills: 0 }, heroes: [] };
   assert.equal(stateHash(base), stateHash({ ...base }));
   assert.notEqual(stateHash(base), stateHash({ ...base, gold: 1 }));
+});
+
+function greenfallDefense() {
+  const level = levelById(1);
+  const map = new TerrainField(level.seed, level.theme, { size: level.size, nests: level.nests });
+  const game = new Game(map, 'normal', 'scott', null, 1, 'campaign');
+  game.foundCity(0, 0);
+  return game;
+}
+
+test('Greenfall recovery uses the real repair and rebuild offers without spending gold', () => {
+  const game = greenfallDefense();
+  const keep = game.hq;
+  const tower = game.plots.find(plot => plot.kind === 'tower');
+  keep.hp *= 0.70;
+  assert.equal(firstSiegeRecovery(game), null, 'the safe opening still requires an opening build');
+  assert.ok(game._construct(tower));
+  const building = game.buildings.find(building => building.plotId === tower.id);
+  building.hp *= 0.40;
+  const repair = game.plotOffers(game.plots[0]).find(offer => offer.mode === 'repair');
+  game.gold = repair.cost;
+  const hash = stateHash(game);
+  const guidance = firstSiegeRecovery(game);
+  assert.deepEqual(guidance.action, { kind: 'plot', id: keep.plotId, label: 'Open Repair' });
+  assert.ok(guidance.body.includes(`${repair.cost} gold`));
+  assert.equal(stateHash(game), hash);
+
+  game.gold = 0;
+  assert.equal(firstSiegeRecovery(game).action.label, 'Inspect defense');
+  game.gold = repair.cost;
+  game.exec({ t: 'raise', p: 0, id: keep.plotId, b: 'repair' });
+  assert.equal(firstSiegeRecovery(game).title, 'Work underway');
+  assert.equal(firstSiegeRecovery(game).action, undefined);
+  game._finishWork(game.plots[0]);
+  assert.equal(firstSiegeRecovery(game).action.id, tower.id);
+
+  game._destroyBuilding(building, true);
+  game.gold = 500;
+  assert.deepEqual(firstSiegeRecovery(game).action, { kind: 'plot', id: tower.id, label: 'Open Rebuild' });
+  game.firstSiege.stage = 'complete';
+  assert.equal(firstSiegeRecovery(game), null);
+});
+
+test('the stalled siege coach uses only visible contacts and the previously marked approach', () => {
+  const game = greenfallDefense();
+  game._construct(game.plots.find(plot => plot.kind === 'tower'));
+  const siege = game.firstSiege;
+  const nest = game.nests[siege.nestId];
+  nest.musterT = 0;
+  game._updateHives(0.1);
+  const attacker = game.zombies.find(zombie => siege.waveIds.includes(zombie.id));
+  siege.waveIds = [attacker.id];
+  game.time = siege.startedAt + 59;
+  assert.equal(firstSiegeRecovery(game), null);
+  game.time = siege.startedAt + 60;
+  const hash = stateHash(game);
+  assert.deepEqual(firstSiegeRecovery(game).action, {
+    kind: 'approach', id: nest.id, label: 'View approach', x: nest.x, z: nest.z,
+  });
+  assert.equal(stateHash(game), hash);
+  attacker.x = game.hq.cx + 5;
+  attacker.z = game.hq.cz;
+  assert.deepEqual(firstSiegeRecovery(game).action, {
+    kind: 'attacker', id: attacker.id, label: 'View attacker', x: attacker.x, z: attacker.z,
+  });
+  game.levelId = 2;
+  assert.equal(firstSiegeRecovery(game), null, 'Greenfall coaching stays on its authored lesson');
 });

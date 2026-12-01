@@ -2911,6 +2911,10 @@ export class UI {
     el.classList.remove('hidden');
   }
 
+  focusBuildCard() {
+    this.root.querySelector('#build-card')?.focus({ preventScroll: true });
+  }
+
   inspectUnit(game, unit, enemy = false) {
     this._battlePanel = {mode:'unit',game,id:unit.id,enemy};
   }
@@ -3093,7 +3097,9 @@ export class UI {
       this._nearestContact = nearest ? `nearest ${bearing(hero, nearest)} ${Math.round(distance)}` : '';
     }
     if (this._nearestContact) q('#r-z').textContent += ` · ${this._nearestContact}`;
-    const alert = combatAlert(game, p);
+    const currentAlert = combatAlert(game, p);
+    const coachCoversKeep = this._coachKeepRecovery && !this._battlePanel && !this._buildCardKey;
+    const alert = coachCoversKeep && currentAlert?.key.startsWith('keep') ? null : currentAlert;
     const alertBox = q('#combat-alert');
     const keep = game.buildings?.find(b => b.kind === 'hq' && b.alive);
     const keepStatus = keep ? `${Math.ceil(keep.hp)} / ${keep.maxHp} HP · ${bearing(game.heroes[p], {x:keep.cx, z:keep.cz})}` : '';
@@ -3581,12 +3587,20 @@ export class UI {
     const card = this.root.querySelector('#coach');
     if (!card || !step) { this.hideCoach(); return; }
     card.classList.remove('hidden');
+    this._coachKeepRecovery = !!step.keepRecovery;
     this.root.querySelector('#coach-kicker').textContent = `${kicker} · ${index + 1}/${total}`;
     this.root.querySelector('#coach-title').textContent = step.title;
     this.root.querySelector('#coach-body').textContent = extra ? `${step.body} ${extra}` : step.body;
+    const button = this.root.querySelector('#coach-action');
+    button.classList.toggle('hidden', !step.action);
+    button.textContent = step.action?.label || '';
+    button.onclick = step.action ? () => this.cb.onCoachAction?.(step.action) : null;
   }
 
-  hideCoach() { this.root.querySelector('#coach')?.classList.add('hidden'); }
+  hideCoach() {
+    this._coachKeepRecovery = false;
+    this.root.querySelector('#coach')?.classList.add('hidden');
+  }
 
   _busy(button) { button?.classList?.add('is-busy'); }
 
