@@ -49,3 +49,20 @@ test('shoreline strokes trace the wet edge and stay scoped to Rotmire', () => {
     assert.deepEqual(rotmireShoreSegments(other), []);
   }
 });
+
+test('Rotmire decorations allow ground orders through to the original terrain', async () => {
+  await import('../scripts/resolve-three.mjs');
+  const { Raycaster, Vector3 } = await import('three');
+  const { GameMap } = await import('../src/map.js');
+  const level = LEVELS[1];
+  const map = new GameMap(level.seed, level.theme, level);
+  const terrain = map.buildTerrain();
+  terrain.updateMatrixWorld(true);
+  const scenery = terrain.getObjectByName('rotmire-landmarks');
+  const { quarry, seam } = rotmireLandmarkPlan(map);
+  for (const { x, z } of [quarry, seam]) {
+    const ray = new Raycaster(new Vector3(x + 0.3, 8, z), new Vector3(-0.04, -1, 0).normalize());
+    assert.deepEqual(ray.intersectObject(scenery, true), []);
+    assert.equal(ray.intersectObject(terrain, true)[0]?.object.name, 'terrain');
+  }
+});

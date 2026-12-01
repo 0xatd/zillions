@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { rotmireLandmarkPlan, rotmireShoreSegments } from './rotmire-landmark-plan.js';
 import { mergeStaticMeshes } from './static-batch.js';
 
+function ignoreGroundPicking() {}
+
 function panel(parent, material, size, position, tilt = 0) {
   const object = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
   object.position.set(...position);
@@ -175,5 +177,7 @@ export function buildRotmireLandmarks(map) {
   if (plan.seam) giltSeam(opaque, map, plan.seam, m);
   mergeStaticMeshes(opaque);
   scene.add(opaque, banks(map));
+  // Ground orders raycast the whole terrain group. Keep scenery out of picks.
+  scene.traverse(object => { if (object.isMesh) object.raycast = ignoreGroundPicking; });
   return scene;
 }
