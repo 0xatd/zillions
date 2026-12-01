@@ -4770,6 +4770,7 @@ export class UI {
     // Lane nodes: yours green, the hive's red, unclaimed amber. Contested
     // nodes pulse — this is the front line, read at a glance.
     const nodePulse = (performance.now() / 500) % 1;
+    const cinderResources = game.levelId === 3 && game.mode === 'campaign';
     for (const n of game.nodes || []) {
       if (n.offMap) continue;
       // Unsurveyed ground shows that it EXISTS but not who holds it — you can
@@ -4777,14 +4778,14 @@ export class UI {
       const col = !n.seen ? '#6f7b86'
         : n.owner === 'player' ? '#59ff9c' : n.owner === 'hive' ? '#ff5a4a' : '#d8c07a';
       ctx.fillStyle = col;
-      if (game.levelId === 3 && n.seen && n.kind === 'ore') {
+      if (cinderResources && n.seen && n.kind === 'ore') {
         ctx.beginPath();
         ctx.moveTo(n.x, n.z - 3);
         ctx.lineTo(n.x + 3, n.z + 2);
         ctx.lineTo(n.x - 3, n.z + 2);
         ctx.closePath();
         ctx.fill();
-      } else if (game.levelId === 3 && n.seen && n.kind === 'quarry') {
+      } else if (cinderResources && n.seen && n.kind === 'quarry') {
         ctx.fillRect(n.x - 3, n.z, 6, 2);
         ctx.fillRect(n.x - 1.6, n.z - 2, 3.2, 2);
       } else {
