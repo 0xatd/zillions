@@ -18,8 +18,8 @@ export const LINA_KIT = {
 LINA_KIT.ability=LINA_KIT.abilities[0];
 
 export const SNIPER_KIT = {
-  kitStatus:'core',key:'sniper',name:'Sniper',icon:'🎯',color:0x637c46,trim:0xcdbb87,
-  tagline:'Slow the lane with a microdrone field, then pick enemies off at range.',
+  kitStatus:'core',key:'sniper',name:'Rykus',icon:'🎯',color:0x637c46,trim:0xcdbb87,
+  tagline:'Long-range sniper. Slow the lane with a microdrone field, then pick enemies off at range.',
   hp:320,dmg:32,range:11,rof:1.2,speed:4.2,noise:16,two_handed:true,
   levelHp:30,levelDmg:4,regen:2,mana:500,manaRegen:4,
   aura:null,passives:[],
@@ -70,7 +70,7 @@ export const TYNOR_KIT = {
   tagline: 'Fracture priority targets with pulse fire, then line up a burst through the advance.',
   hp: 355, dmg: 38, range: 7.8, rof: 0.92, speed: 4.55, noise: 9,
   levelHp: 33, levelDmg: 4, regen: 2, mana: 440, manaRegen: 5.2,
-  attackWindup: 0.24, projectileSpeed: 24, fractureDuration: [6, 8, 10],
+  attackWindup: 0.24, projectileSpeed: 24, projectileColor: 0xcba0ff, fractureDuration: [6, 8, 10],
   aura: null, passives: [],
   abilities: [
     {

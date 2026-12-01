@@ -8828,13 +8828,26 @@ class App {
       const ab=heroAbility(hero.def,this.pendingAbility);if(ab?.range)cue(hero.x,hero.z,ab.range,0x7edac1,.4);
     }
     for(const caster of g.heroes)for(const e of caster.spells?.effects||[]){
-      if((e.kind==='blast'||e.kind==='zone')&&visible(e.x,e.z))cue(e.x,e.z,e.radius,e.delay>0?0xffce68:0x7edac1,.65);
+      if ((e.kind === 'blast' || e.kind === 'zone' || e.kind === 'ward') && e.key !== 'shrapnel' && visible(e.x, e.z)) {
+        cue(e.x, e.z, e.radius, e.color || (e.delay > 0 ? 0xffce68 : 0x7edac1), .65);
+        if (e.key === 'phase_brake' || e.key === 'compression_well') {
+          const delay = caster.def.abilities[e.slot].delay;
+          if (e.delay > 0) cue(e.x, e.z, Math.max(.15, e.radius * (1 - e.delay / delay)), 0xf0d6ff, .7);
+        }
+      }
       if ((e.kind === 'reinforce' || e.kind === 'redeploy') && visible(e.x, e.z)) {
         cue(e.x, e.z, e.radius, e.color, .9);
       }
     }
     if(hero&&!hero.dead&&target&&!target.dead&&visible(target.x,target.z)) {
       cue(target.x,target.z,.45,(hero.orderId===target.id||hero.focusId===target.id)?0xffc44c:0xff7777,.9);
+    }
+    const fractures = hero?.spells?.fractures;
+    if (fractures) for (const enemy of g.zombies) {
+      const remaining = (fractures[enemy.id] || 0) - g.time;
+      if (remaining > 0 && !enemy.dead && visible(enemy.x, enemy.z)) {
+        cue(enemy.x, enemy.z, .72, 0xcba0ff, Math.min(.9, .4 + remaining * .2));
+      }
     }
   }
 
@@ -10763,6 +10776,8 @@ class App {
           const CAST_COLORS = {
             hammer: 0x7a9cf0, grenade: 0xd8b45e, weave: 0x7fd85e, fortify: 0x8fd0ff, brew: 0xffb347, clone: 0xffa64d, summon: 0x8fd6ff, choir: 0xf0d060,
             shrapnel: 0x66e8ff, take_aim: 0xabbdff, assassinate: 0x9ef5ff,
+            faultline: 0xcba0ff, phase_brake: 0xb593ff, compression_well: 0x866ad1,
+            relay_field: 0x69e6d2, relief_column: 0x69e6d2, relay_step: 0x69e6d2,
             trueflight: 0xf3c53d, glass_sight: 0x9dffc2, meridian: 0xfff1c2,
             rift_lance: 0xd8721f, stillpoint: 0xffd27a, dread_well: 0x6a4fae, unmake: 0xfff1c9,
             mending_pulse: 0xb7f0c8, still_ward: 0x8fd6ff,
@@ -10808,6 +10823,16 @@ class App {
         case 'shieldproc':
           this.burst(e.x, 1.0, e.z, { count: 10, color: 0x9fd6ff, speed: 1.0, life: 0.4, size: 0.42, up: 1.4 });
           break;
+        case 'fracturemark':
+        case 'fractureburst': {
+          if (!visibleInFog(vision, e.x, e.z)) break;
+          const burst = e.type === 'fractureburst';
+          this._spawnAbilityRing(e.x, e.z, {
+            color: 0xcba0ff, radius: .28, to: burst ? 1.2 : .72, life: .24, opacity: .8, width: .16,
+          });
+          if (burst) this.burst(e.x, .7, e.z, { count: 9, color: 0xe9c6ff, speed: 2.4, life: .24, size: .38 });
+          break;
+        }
         case 'brewzone':
           this.burst(e.x, 0.2, e.z, { count: 6, color: e.color || 0xffb347, speed: 0.4, life: 0.5, size: 0.6, spread: 1.6, up: 0.4 });
           break;

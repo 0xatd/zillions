@@ -61,7 +61,7 @@ test('Relief Column requires clear visible ground, saves its drop, and expires a
     const squad = sim.units.filter(unit => unit.temp && unit.key === 'ranger');
     assert.equal(squad.length, 2);
     assert.equal(squad[0].squadId, squad[1].squadId);
-    assert.ok(squad.every(unit => unit.expireT === 22 && unit.ownerHeroId === caster.id));
+    assert.ok(squad.every(unit => unit.expireT === 25 && unit.ownerHeroId === caster.id));
     assert.ok(squad.every(unit => Math.hypot(unit.x - point.x, unit.z - point.z) < 1.2));
     return squad.map(({ id, x, z }) => [id, x, z]);
   };
@@ -75,7 +75,7 @@ test('Relief Column requires clear visible ground, saves its drop, and expires a
   updateSpells(restored, restored.heroes[0], 0.6);
   assert.ok(original.every(unit => unit.dead));
   assert.equal(restored.units.filter(unit => unit.temp && !unit.dead).length, 2);
-  restored._updateUnits(22.01);
+  restored._updateUnits(25.01);
   assert.ok(restored.units.every(unit => !unit.temp || unit.dead));
 });
 

@@ -33,7 +33,7 @@ export function buildRykusTellRig() {
 
 export function rykusChannel(hero) {
   if (hero.dead) return null;
-  return hero.spells?.effects.find(effect => effect.key === 'assassinate' && effect.delay > 0) || null;
+  return hero.spells?.effects?.find(effect => effect.key === 'assassinate' && effect.delay > 0) || null;
 }
 
 export function rykusChannelPose(delay) {
@@ -111,7 +111,7 @@ function writeField(mesh, field, groundY, t) {
 
 export function syncRykusTells(rig, mesh, hero, { channel, target, source, visible, groundY, time }) {
   const opticActive = !hero.dead && hero.spells?.aimT > 0;
-  const zoneActive = hero.spells?.effects.some(field => field.key === 'shrapnel') || false;
+  const zoneActive = hero.spells?.effects?.some(field => field.key === 'shrapnel') || false;
   rig.rail.visible = !!(channel && target && source);
   rig.optic.visible = opticActive;
   for (const fieldMesh of rig.fields) fieldMesh.visible = false;

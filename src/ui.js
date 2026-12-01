@@ -3291,9 +3291,11 @@ export class UI {
       this._updateUpgradePanel(game, h);
 
       const slots = q('#ability-slots');
+      const foundingWithKit = founding && !game.castleCapture && !!h.def.abilities;
+      slots.closest('.hud-actions')?.classList.toggle('founding-with-kit', foundingWithKit);
       slots.hidden = false;
       const slotMarkup = heroAbilities(h.def).map((ability, slot) => {
-        if (!ability || ability.passive || slot === 0) return '';
+        if (!ability || ability.passive || (slot === 0 && !foundingWithKit)) return '';
         const cd = abilityCooldown(h, slot);
         const charge=h.spells?.charges?.[slot];
         const empty=charge?.count===0;

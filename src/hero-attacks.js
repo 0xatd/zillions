@@ -43,7 +43,8 @@ export function tickHeroProjectiles(g, h, dt) {
 
 export function updateHeroAttack(g, h, dt, rofMult) {
   if (h.moving || h.mx || h.mz || h.orderKind === 'move' || h.orderKind === 'stop'
-    || h.dodgeT > 0 || h.weaveT > 0 || h.stunT > 0) {
+    || h.dodgeT > 0 || h.weaveT > 0 || h.stunT > 0
+    || h.spells?.effects?.some(effect => effect.channel && effect.delay > 0)) {
     cancelHeroAttack(h); return;
   }
   const w = h.weapon || h.def;

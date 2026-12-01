@@ -928,7 +928,7 @@ button:disabled {cursor:not-allowed;}
 #command-deck.armored-console .hud-actions button small,#command-deck.armored-console .bcd {position:absolute;top:20px;left:0;right:0;text-align:center;font:bold 13px system-ui;color:#fff;text-shadow:0 1px 4px #000;}
 #command-deck.armored-console .hud-actions button:disabled .hud-glyph{filter:saturate(.25) brightness(.65);}
 #command-deck.armored-console #bigaction:not(.cast) {grid-column:1/-1;grid-row:2;font-size:12px;max-height:110px;min-width:0;border:2px ridge #b4a474;background:linear-gradient(#3d4d42,#172c2d);padding:8px;}
-#command-deck.armored-console #bigaction:not(.cast)~#ability-slots button {display:none;}
+#command-deck.armored-console .hud-actions:not(.founding-with-kit) #bigaction:not(.cast)~#ability-slots button {display:none;}
 #command-deck.armored-console #bigaction:not(.cast) .btext{min-width:0;white-space:normal;}
 #command-deck.armored-console #command-orders {padding:0 0 0 12px;background:none;border:0;border-radius:0;box-shadow:none;}
 #command-deck.armored-console #army-status {height:18px;margin:0 0 4px;line-height:15px;font-size:11px;color:#c0cdc6;}
@@ -1639,4 +1639,10 @@ body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
 #build-card :is(button, summary):focus-visible {
   outline: 2px solid #efd18a;
   outline-offset: 2px;
+}
+
+#command-deck.armored-console .hud-actions.founding-with-kit {position:relative;}
+#command-deck.armored-console .hud-actions.founding-with-kit #bigaction:not(.cast) {
+ position:absolute;grid-column:auto;grid-row:auto;bottom:calc(100% + 10px);left:0;
+ width:max-content;max-width:min(240px, 80vw);height:auto;min-height:36px;padding:6px 8px;
 }

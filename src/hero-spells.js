@@ -69,6 +69,7 @@ export function castSpell(g,h,slot,input={}) {
     slow:ab.slow||0,heal:value(ab.heal,rank),types:ab.types||null,pure:!!ab.pure,
     t:ab.duration||0,hit:[],kills:target.killCount||0,key:ab.key,color:ab.color||0};
   if (ab.count) effect.count = value(ab.count, rank);
+  if (ab.spell === 'reinforce') effect.t += value(h.def.reliefExtension, spellRank(h, 3));
   if (ab.fractureBonus) effect.fractureBonus = value(ab.fractureBonus, rank);
   if(ab.projectileSpeed)effect.delay+=Math.sqrt(d2(h,target))/ab.projectileSpeed;
   if(ab.spell==='taunt'){effect.targets=g.zombies.filter(z=>!z.dead&&d2(h,z)<=ab.radius**2).map(z=>z.id);}
@@ -112,7 +113,7 @@ export function updateSpells(g,h,dt) {
   }
   const keep=[],zoneHits=new Map();
   for(const e of s.effects) {
-    if(e.channel&&(h.dead||h.mx!==0||h.mz!==0||h.dodgeT>0))continue;
+    if (e.channel && (h.dead || h.mx || h.mz || h.moving || h.orderKind === 'move' || h.dodgeT > 0)) continue;
     // Spend only the portion of this tick after the wind-up ends.
     let activeDt=dt;
     if(e.delay>0){const delay=e.delay;e.delay=Math.max(0,delay-dt);activeDt=Math.max(0,dt-delay);if(!activeDt){keep.push(e);continue;}}
