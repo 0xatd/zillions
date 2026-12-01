@@ -246,8 +246,23 @@ async function context(label) {
   return { ctx, page, notes };
 }
 
+// A crashed or wedged renderer can leave page.evaluate pending past the
+// enclosing polling deadline. Bound each observation so the runner can
+// still report the failing peer and the last stage it completed.
+async function readPage(page, read) {
+  let timer;
+  try {
+    return await Promise.race([
+      page.evaluate(read).catch(() => null),
+      new Promise(resolve => { timer = setTimeout(() => resolve(null), 5000); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function dump(page, notes) {
-  const fields = await page.evaluate(() => {
+  const fields = await readPage(page, () => {
     const textOf = selector => document.querySelector(selector)?.textContent || '';
     const app = window.__app;
     return {
@@ -263,7 +278,7 @@ async function dump(page, notes) {
         army: app?.game?.worldArmy,
       },
     };
-  }).catch(() => null);
+  });
   return { url: page.url(), ...fields, notes };
 }
 
@@ -381,7 +396,8 @@ try {
     const body = await guest.page.locator('body').innerText().catch(() => '');
     throw new Error(`${error.message}\nGUEST BODY:\n${body.slice(0, 1500)}\n${JSON.stringify({ host: await dump(host.page, host.notes), guest: await dump(guest.page, guest.notes) }, null, 2)}`);
   });
-  const probe = (page) => page.evaluate(() => globalThis.__zillionsProbe?.() || null);
+  const readProbe = () => globalThis.__zillionsProbe?.() || null;
+  const probe = page => siegePlayers ? readPage(page, readProbe) : page.evaluate(readProbe);
   const guestSeat = async () => {
     const snap = await probe(host.page);
     return (snap?.roster || []).find((seat) => !seat.host) || null;
@@ -706,6 +722,7 @@ try {
   if (await guest.page.evaluate(() => window.__earlyBeginAck)) throw new Error('guest acknowledged begin during battlefield loading');
   const beforeDrop = await probe(host.page);
   await guest.page.reload({ waitUntil: 'domcontentloaded' });
+  if (siegePlayers) console.log('co-op: guest document reloaded');
   await configureRender(guest.page);
   let rejoined = null;
   let lastRejoin = null;
@@ -724,7 +741,7 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 400));
   }
   if (!rejoined) {
-    const body = await guest.page.locator('body').innerText().catch(() => '');
+    const body = await guest.page.locator('body').innerText({ timeout: 5000 }).catch(() => '');
     throw new Error(`guest did not rejoin the running sim ${JSON.stringify(lastRejoin)}\nGUEST:\n${body.slice(0, 800)}`);
   }
   console.log(`co-op: reload recovered in ${120000 - (rejoinDeadline - Date.now())}ms after page load; frame gap ${Math.abs(rejoined.hostProbe.frame - rejoined.guestProbe.frame)}`);
@@ -754,6 +771,7 @@ try {
   console.log(`${process.argv.includes('--startup-only') ? 'coop startup diagnostic' : 'coop e2e'} passed against ${via} with WebRTC blocked${transportOnly ? ' (transport isolation: GPU draws disabled)' : ''}`);
   }
 } catch(error) {
+  console.error(error.message);
   if(process.env.ZILLIONS_COOP_QA_DIR){
     await mkdir(process.env.ZILLIONS_COOP_QA_DIR,{recursive:true});
     for(const {page,label,notes} of observedPages){
