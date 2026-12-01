@@ -116,6 +116,7 @@ import { buildUnitModel } from './unit-art.js';
 import { animateArsenal, arsenalHeight, buildArsenalModel, hasArsenalModel } from './arsenal-art.js';
 import { buildRykusTellRig, rykusChannel, rykusChannelPose, syncRykusTells } from './rykus-presentation.js';
 import { rykusRiflePose } from './rykus-animation.js';
+import { bindRykusRig } from './rykus-rig.js';
 import { buildBuildingMesh } from './building-art.js';
 import { MenuVignette } from './menu-vignette.js';
 import { loadMeta, awardRun } from './meta.js';
@@ -8197,6 +8198,7 @@ class App {
       // Toy-kit geometry is shared with its template — never free it here.
       if (o.geometry && !o.geometry.userData.kitShared && !o.userData.sharedGeometry) o.geometry.dispose();
       if (o.isInstancedMesh) o.dispose();
+      o.userData.rykusSkeleton?.dispose();
       if (o.userData.ink) return; // shared ink-outline material
       const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
       for (const mat of mats) {
@@ -8269,6 +8271,10 @@ class App {
     if (u.hero) {
       const d = u.def;
       const model = this._heroBody(u);
+      if (u.key === 'sniper' && model.kind === 'marine') {
+        const rig = bindRykusRig(model.node);
+        if (rig) Object.assign(model, rig);
+      }
       body.add(model.node);
       if (u.key === 'sniper') {
         g.userData.rykusMuzzle = assetPart(model.node, 'socket_muzzle');
