@@ -73,6 +73,7 @@ import { buildingArtState, unitArtState, unitPose } from './art-state.js';
 import { applyColorPipeline, createRoomEnvironment, disposePresentationMaterial, dressObject, mirrorPresentationTwin, shadowSpanFor } from './presentation.js';
 import { HordeArt, buildShardGeometry } from './horde-art.js';
 import { buildUnitModel } from './unit-art.js';
+import { animateArsenal, arsenalHeight, buildArsenalModel, hasArsenalModel } from './arsenal-art.js';
 import { buildBuildingMesh } from './building-art.js';
 import { MenuVignette } from './menu-vignette.js';
 import { loadMeta, awardRun } from './meta.js';
@@ -6803,6 +6804,10 @@ class App {
       flame: { color: 0xff7a2e, trail: 0xffd75e, speed: 11, size: 0.3, tail: 0.16, arc: 0.12 },
       shotgun: { color: 0xfff2b0, trail: 0xffd75e, speed: 18, size: 0.18, tail: 0.1, arc: 0.08 },
       grenade: { color: 0xffb84d, trail: 0xd8b45e, speed: 10, size: 0.34, tail: 0.18, arc: 2.2 },
+      siege_tank: { color: 0xffbc6f, trail: 0xffe4a9, speed: 20, size: 0.34, tail: 0.23, arc: 0.16 },
+      gunship: { color: 0x9af4ff, trail: 0xe2fbff, speed: 27, size: 0.20, tail: 0.17, arc: 0.08 },
+      anti_air: { color: 0xffbd75, trail: 0xfff3c9, speed: 21, size: 0.23, tail: 0.23, arc: 0.8 },
+      strike_plane: { color: 0xff9957, trail: 0xffe4a9, speed: 20, size: 0.37, tail: 0.21, arc: 0.12 },
       spit: { color: 0xc9d84e, trail: 0xefff7a, speed: 9, size: 0.28, tail: 0.16, arc: 0.42 },
     };
     return specs[kind] || specs.soldier;
@@ -6830,6 +6835,12 @@ class App {
     } else if (e.fromId) {
       const rec = this.unitMeshes.get(e.fromId);
       const u = rec && rec.u;
+      const rig = rec?.mesh.userData.arsenal;
+      if (rig?.muzzle) {
+        if (rig.turret) rig.turret.rotation.y = Math.atan2(v.sx, v.sz) - rec.mesh.rotation.y;
+        const point = rig.muzzle.getWorldPosition(new THREE.Vector3());
+        return { x: point.x + fx - u.x, y: point.y, z: point.z + fz - u.z };
+      }
       if (u && u.hero) {
         side = u.key === 'scott' ? 0.26 : 0.3;
         forward = u.def.melee ? 0.55 : 0.58;
@@ -6842,7 +6853,7 @@ class App {
     }
     return {
       x: fx + v.sx * forward + v.rx * side,
-      y: y + this.map.groundY(fx, fz),
+      y: y + (e.sourceAirHeight || 0) + this.map.groundY(fx, fz),
       z: fz + v.sz * forward + v.rz * side,
     };
   }
@@ -6856,7 +6867,7 @@ class App {
       else if (e.targetKind === 'building') y = 1.0;
       else y = kind === 'ballista' ? 0.75 : Math.max(0.52, 0.62 * (e.targetScale || 1));
     }
-    return { x: tx, y: y + this.map.groundY(tx, tz), z: tz };
+    return { x: tx, y: y + (e.targetAirHeight || 0) + this.map.groundY(tx, tz), z: tz };
   }
 
   _ensureProjectiles() {
@@ -7179,6 +7190,7 @@ class App {
       for (const set of Object.values(this.horde.sets)) {
         set.body.castShadow = !!preset.hordeShadows;
         set.arms.castShadow = !!preset.hordeShadows;
+        if (set.otherWing) set.otherWing.castShadow = !!preset.hordeShadows;
         set.eyes.castShadow = false;
       }
     }
@@ -7231,15 +7243,21 @@ class App {
       if(!visibleInFog(vision,zb.x,zb.z))continue;
       const ground = this.map.groundY(zb.x, zb.z);
       const s0 = zb.def.scale || 1;
-      if (cull && !sphereVisible(this._frustum, zb.x, ground + 0.8, zb.z, 1.5 * s0)) continue;
+      const air = arsenalHeight(zb);
+      if (cull && !sphereVisible(this._frustum, zb.x, ground + air + 0.8, zb.z, 1.5 * s0)) continue;
       const dx = zb.x - this.focus.x;
       const dz = zb.z - this.focus.z;
       if (this._impostorOpen && lod > 0 && !combatSilhouette(zb, this.myHero()) && (dx * dx + dz * dz) > lod * lod) {
         const yaw = Math.atan2(zb.dirX, zb.dirZ);
-        this.impostors.write(zb.x, ground, zb.z, yaw, s0, s0, s0, zb.def.color || 0x9aa87a);
+        this.impostors.write(zb.x, ground + air, zb.z, yaw, s0, s0, s0, zb.def.color || 0x9aa87a);
         continue;
       }
-      const bob = ground + Math.sin(t * 7 + zb.phase) * 0.05;
+      const windup = zb.windup?.duration > 0
+        ? clamp(1 - zb.windup.t / zb.windup.duration, 0, 1) : 0;
+      const dive = zb.windup?.kind === 'dive' ? windup * 1.5 : 0;
+      const emergence = zb.windup?.kind === 'ambush' ? Math.sin(Math.PI * windup) * -0.24 : 0;
+      const bob = ground + air - dive + emergence
+        + Math.sin(t * 7 + zb.phase) * (air ? 0.16 : 0.05);
       const yaw = Math.atan2(zb.dirX, zb.dirZ);
       // Hit pulse: a fast, meaty squash on damage.
       const pulse = zb.hitFlash > 0 ? 1 + zb.hitFlash * 1.4 : 1;
@@ -7266,9 +7284,10 @@ class App {
       this.horde.write(
         zb.boss ? 'brute' : zb.type, // bosses ride the hulk silhouette
         zb.x + (ax / ad) * lunge, bob, zb.z + (az / ad) * lunge,
-        (zb.state === 2 ? 0.22 : 0.05) + lunge * 0.8, yaw, Math.sin(t * 5 + zb.phase) * 0.06,
+        (zb.state === 2 ? 0.22 : 0.05) + lunge * 0.8 + dive * 0.27
+          - (zb.windup?.kind === 'breach' ? windup * 0.23 : 0), yaw, Math.sin(t * 5 + zb.phase) * 0.06,
         s * (pulse + lunge * 0.25), s * (2 - pulse - lunge * 0.2), s * (pulse + lunge * 0.25),
-        t, zb.phase, lunge, c, eyeHex,
+        t, zb.phase, lunge, c, eyeHex, windup,
       );
     }
     this.horde.commit();
@@ -7453,7 +7472,7 @@ class App {
       if (n.alive && n.hp < n.maxHp && visibleInFog(vision,n.x,n.z)) add(n.x, gy(n.x, n.z) + 2.6, n.z, n.hp / n.maxHp, 2.2);
     }
     for (const u of g.units) {
-      if (u.hp < u.maxHp) add(u.x, gy(u.x, u.z) + 1.45, u.z, Math.max(0, u.hp / u.maxHp), 0.8);
+      if (u.hp < u.maxHp) add(u.x, gy(u.x, u.z) + arsenalHeight(u) + 1.45, u.z, Math.max(0, u.hp / u.maxHp), 0.8);
     }
     for (const zb of g.zombies) {
       if (zb.type === 'brute' && zb.hp < zb.maxHp && visibleInFog(vision,zb.x,zb.z)) { add(zb.x, gy(zb.x, zb.z) + 2.1, zb.z, zb.hp / zb.maxHp, 1.1); if (i >= MAXB) break; }
@@ -7466,7 +7485,7 @@ class App {
 
   _buildingHeight(kind) {
     return { hq: 4.2, mill: 3.4, tower: 3.2, camp_militia: 2.2, camp_ranger: 2.2, camp_sniper: 2.2,
-      outpost: 3.1, workshop: 2.8, hero_forge: 3.4, wall: 1.2 }[kind] || 2.0;
+      outpost: 3.1, workshop: 2.8, hero_forge: 3.4, wall: 1.2, motor_pool: 2.4, airfield: 2 }[kind] || 2.0;
   }
 
   // ---------------- plot foundations ----------------
@@ -7585,11 +7604,11 @@ class App {
       };
     }
     this._rolePadMats ||= {};
-    const colors = { economy: 0xe0be68, army: 0x83c6eb, defense: 0xe3997b, support: 0xb8a4e5 };
+    const colors = { economy: 0xe0be68, army: 0x83c6eb, defense: 0xe3997b, support: 0xb8a4e5, armor: 0xe7ac61, air: 0x8ff3ff };
     const m = this._rolePadMats[role] ||= Object.fromEntries(Object.entries(this._padMats).map(([key,mat])=>{
       const copy=mat.clone(); if(key!=='plate')copy.color.setHex(colors[role]); return [key,copy];
     }));
-    const segments = { economy: 4, army: 3, defense: 6, support: 8 }[role];
+    const segments = { economy: 4, army: 3, defense: 6, support: 8, armor: 4, air: 12 }[role];
     const plate = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.98, r * 1.04, 0.08, segments), m.plate);
     plate.position.set(x, 0.04, z);
     plate.rotation.y = Math.PI / 6;
@@ -7623,7 +7642,9 @@ class App {
     const anchor = plot.anchor || plot.gate;
     const [mx, mz] = plot.kind === 'wall' && anchor ? [anchor[0] + 0.5, anchor[1] + 0.5] : [plot.cx, plot.cz];
     const padR = plot.kind === 'wall' ? 0.5 : plot.kind === 'hq' ? 2.3 : 1.2;
-    const role = kind.unit ? 'army' : ['house','farm','mill','mine'].includes(plot.kind) ? 'economy' : ['workshop','hero_forge'].includes(plot.kind) ? 'support' : 'defense';
+    const role = plot.kind === 'motor_pool' ? 'armor' : plot.kind === 'airfield' ? 'air'
+      : kind.unit ? 'army' : ['house','farm','mill','mine'].includes(plot.kind) ? 'economy'
+      : ['workshop','hero_forge'].includes(plot.kind) ? 'support' : 'defense';
     const beacon = this._makeBeacon(mx, mz, padR, role);
     g.add(beacon);
     g.userData.beacon = beacon;
@@ -7993,6 +8014,7 @@ class App {
     obj.traverse((o) => {
       // Toy-kit geometry is shared with its template — never free it here.
       if (o.geometry && !o.geometry.userData.kitShared && !o.userData.sharedGeometry) o.geometry.dispose();
+      if (o.isInstancedMesh) o.dispose();
       if (o.userData.ink) return; // shared ink-outline material
       const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
       for (const mat of mats) {
@@ -8138,6 +8160,10 @@ class App {
         g.userData.weave = weave;
       }
       g.scale.setScalar(1.18);
+    } else if (hasArsenalModel(u.key)) {
+      const rig = buildArsenalModel(u);
+      body.add(rig.node);
+      g.userData.arsenal = rig;
     } else {
       // Colony troops: one corps, three trades. The authored art-slice
       // rifleman stays on for the line trooper it was modeled as; rangers,
@@ -8232,11 +8258,14 @@ class App {
       const dx = u.x - this.focus.x;
       const dz = u.z - this.focus.z;
       const far = this._impostorOpen && lod > 0 && !u.hero && (dx * dx + dz * dz) > lod * lod;
-      const hidden = this._impostorOpen && preset?.frustumCull && !sphereVisible(this._frustum, u.x, ground + 0.8, u.z, u.hero ? 2.4 : 1.3);
+      const rig = rec.mesh.userData.arsenal;
+      const air = arsenalHeight(u);
+      const hidden = this._impostorOpen && preset?.frustumCull
+        && !sphereVisible(this._frustum, u.x, ground + air + 0.8, u.z, u.hero || rig ? 2.4 : 1.3);
       if (far || hidden) {
         rec.mesh.visible = false;
         if (far && !hidden) {
-          this.impostors.write(u.x, ground, u.z, u.facing, u.def.scale || 1, u.def.scale || 1, u.def.scale || 1, u.def.color || 0xd8c7a2);
+          this.impostors.write(u.x, ground + air, u.z, u.facing, u.def.scale || 1, u.def.scale || 1, u.def.scale || 1, u.def.color || 0xd8c7a2);
         }
         continue;
       }
@@ -8315,7 +8344,12 @@ class App {
       // The renderer owns this pose state machine. Simulation state remains
       // untouched, so animation can never affect multiplayer determinism.
       const body = rec.mesh.userData.body;
-      if (body) {
+      if (rig) {
+        animateArsenal(rig, u, {
+          time: t, dt, attack: attackPulse, hit: artState === 'hit' ? cuePulse : 0,
+          aim: rec.attack?.aim,
+        });
+      } else if (body) {
         body.position.x = 0;
         body.position.y = pose.y;
         body.position.z = pose.z;
@@ -8440,6 +8474,14 @@ class App {
     this._marineCount = marinesSeen;
     for (const [id, rec] of this.unitMeshes) {
       if (!seen.has(id)) {
+        const rig = rec.mesh.userData.arsenal;
+        if (rec.destroyT > 0 && rig) {
+          rec.destroyT -= dt;
+          animateArsenal(rig, { ...rec.u, dead: true, moving: false }, {
+            time: t, dt, attack: 0, hit: Math.max(0, rec.destroyT),
+          });
+          if (rec.destroyT > 0) continue;
+        }
         this.scene.remove(rec.mesh);
         this._disposeObject3D(rec.mesh);
         this.unitMeshes.delete(id);
@@ -8956,7 +8998,7 @@ class App {
       for(const [actors,enemy] of [[this.game.units,false],[this.game.zombies,true]])for(const unit of actors){
         if(unit.dead||unit.hp<=0)continue;
         if(enemy&&!vision.some(v=>Math.hypot(v.x-unit.x,v.z-unit.z)<v.radius))continue;
-        const world=new THREE.Vector3(unit.x,this.map.groundY(unit.x,unit.z)+(unit.hero?1.3:.9),unit.z);
+        const world=new THREE.Vector3(unit.x,this.map.groundY(unit.x,unit.z)+arsenalHeight(unit)+(unit.hero?1.3:.9),unit.z);
         const screen=world.clone().project(this.camera);
         if(screen.z< -1||screen.z>1)continue;
         const distance=Math.hypot(rect.left+(screen.x+1)*rect.width/2-e.clientX,rect.top+(1-screen.y)*rect.height/2-e.clientY);
@@ -9204,7 +9246,7 @@ class App {
     for (const unit of this.game.zombies) {
       if (unit.dead || unit.hp <= 0) continue;
       if (!vision.some((v) => Math.hypot(v.x - unit.x, v.z - unit.z) < v.radius)) continue;
-      const world = new THREE.Vector3(unit.x, this.map.groundY(unit.x, unit.z) + 0.9, unit.z);
+      const world = new THREE.Vector3(unit.x, this.map.groundY(unit.x, unit.z) + arsenalHeight(unit) + (unit.def.air ? 0.1 : 0.9), unit.z);
       const screen = world.clone().project(this.camera);
       if (screen.z < -1 || screen.z > 1) continue;
       const distance = Math.hypot(rect.left + (screen.x + 1) * rect.width / 2 - e.clientX, rect.top + (1 - screen.y) * rect.height / 2 - e.clientY);
@@ -10228,10 +10270,17 @@ class App {
           if (e.fx !== undefined) this.stream(e.fx, 0.72, e.fz, e.x, 0.65, e.z, { count: 3, color: 0xff4636, size: 0.34, life: 0.18 });
           this.burst(e.x, 0.7, e.z, { count: 4, color: 0xffb070, speed: 1.2, life: 0.3, size: 0.35, up: 1 });
           break;
-        case 'udeath':
+        case 'udeath': {
+          const rec = this.unitMeshes.get(e.fromId);
+          if (rec?.mesh.userData.arsenal) {
+            rec.destroyT = rec.u.def.air ? 0.85 : 0.5;
+            this.burst(e.x, arsenalHeight(rec.u) + 0.45, e.z,
+              { count: 15, color: 0xffbe79, speed: 2.5, life: 0.52, size: 0.62, up: 1.3 });
+          }
           this.burst(e.x, 0.5, e.z, { count: 20, color: 0xbfe0ff, speed: 2.5, life: 0.6, size: 0.55, up: 2 });
           this.audio.zombieDeath();
           break;
+        }
         case 'build':
           if (!e.quiet) {
             this.audio.build();
@@ -10326,7 +10375,9 @@ class App {
           });
           {
             const muzzle = this._muzzlePoint(e, 'spit', { fy: 0.92 });
-            this.stream(muzzle.x, muzzle.y, muzzle.z, e.tx, e.targetKind === 'building' ? 1.0 : 0.65, e.tz, { count: 2, color: 0xc9d84e, size: 0.34, life: 0.22 });
+            const hit = this._targetPoint(e, 'spit', { ty: e.targetKind === 'building' ? 1 : 0.65 });
+            this.stream(muzzle.x, muzzle.y, muzzle.z, hit.x, hit.y, hit.z,
+              { count: 2, color: 0xc9d84e, size: 0.34, life: 0.22 });
           }
           break;
         case 'claimStarted': {
@@ -10574,7 +10625,7 @@ class App {
     const rec = this.unitMeshes.get(e.fromId);
     if (!rec) return;
     const dur = e.kind === 'melee' ? 0.44 : e.kind === 'shotgun' ? 0.34 : e.heroKey ? 0.3 : 0.22;
-    rec.attack = { t: dur, dur, kind: e.kind || 'shot' };
+    rec.attack = { t: dur, dur, kind: e.kind || 'shot', aim: { x: e.tx, z: e.tz } };
   }
 
   // Kick the nearest tower head toward its target with a little recoil.
@@ -10819,7 +10870,7 @@ class App {
           if (head) head.position.z = -Math.max(0, rec.recoil) * 0.8;
         }
         const ud = rec.mesh.userData;
-        if (ud.rotor) ud.rotor.rotation.z = t * 1.5;
+        if (ud.rotor) ud.rotor.rotation[ud.rotorAxis || 'z'] = t * 1.5;
         if (ud.flag) ud.flag.rotation.y = Math.sin(t * 3) * 0.25;
         if (ud.flame) ud.flame.scale.y = 1 + Math.sin(t * 9 + rec.b.id) * 0.25;
       }

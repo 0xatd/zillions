@@ -1091,6 +1091,64 @@ export function buildBuildingMesh(b, ctx = {}) {
       g.userData.rotor = ring;
       break;
     }
+    case 'motor_pool': {
+      g.name = 'motor_pool';
+      B.box(PAD, 2.15, 0.14, 2.07, 0, 0.07, 0);
+      B.box(DARK, 0.76, 0.035, 1.46, 0, 0.15, 0.26);
+      hazard(B, 0, 0.17, 0.99, 0.71, 0, 0.07);
+      for (const x of [-0.68, 0.68]) {
+        B.frustum(HULL, 0.38, 1.5, 0.94, 0.83, x, 0.61, -0.20);
+        B.box(STEEL, 0.41, 0.12, 0.2, x, 0.95, 0.52);
+        G.box(GLOW, 0.16, 0.075, 0.035, x, 0.62, 0.57);
+      }
+      B.box(HULL2, 1.7, 0.20, 0.96, 0, 1.12, -0.47);
+      B.box(STEEL, 0.62, 0.71, 0.12, 0, 0.49, -0.97);
+      B.box(TRIM, 1.68, 0.07, 0.06, 0, 1.13, -0.01);
+      for (const x of [-0.23, 0.23]) G.box(GLOW, 0.041, 0.02, 1.15, x, 0.17, 0.42);
+      if (tier >= 2) {
+        B.frustum(HULL3, 0.59, 0.65, 0.57, 0.82, -0.51, 1.46, -0.49);
+        B.box(DARK, 0.16, 0.19, 1.01, -0.51, 1.63, -0.09);
+        B.box(TRIM, 0.21, 0.28, 0.14, -0.51, 1.47, 0.36);
+        B.box(STEEL, 0.035, 0.48, 0.035, -0.51, 1.26, 0.36);
+      }
+      if (tier >= 3) {
+        B.frustum(HULL, 0.52, 0.48, 0.79, 0.76, 0.57, 1.57, -0.46);
+        B.cyl(STEEL, 0.16, 0.20, 0.2, 0.57, 2.05, -0.46, 8);
+        G.box(GLOW, 0.18, 0.12, 0.18, 0.57, 2.24, -0.46);
+      }
+      break;
+    }
+    case 'airfield': {
+      g.name = 'airfield';
+      B.box(PAD, 2.19, 0.12, 2.24, 0, 0.06, 0);
+      B.cyl(STEEL, 0.83, 0.91, 0.15, 0.12, 0.18, 0.07, 8);
+      B.cyl(PAD, 0.74, 0.74, 0.06, 0.12, 0.28, 0.07, 8);
+      const runway = tier >= 3 ? TRIM : GLOW;
+      for (const x of [-0.11, 0.35]) G.box(runway, 0.074, 0.021, 0.53, x, 0.32, 0.07);
+      G.box(runway, 0.46, 0.021, 0.073, 0.12, 0.32, 0.07);
+      padLights(G, 0.12, 0.07, 0.79, 8, 0.30, runway);
+      B.frustum(HULL2, 0.46, 0.48, 0.61 + tier * 0.21, 0.74, -0.74, 0.52, -0.64);
+      const towerY = 0.81 + tier * 0.15;
+      B.frustum(HULL, 0.66, 0.58, 0.30, 0.92, -0.74, towerY, -0.64);
+      W.box(WINDOW, 0.43, 0.11, 0.015, -0.74, towerY, -0.34);
+      if (tier >= 2) {
+        B.box(HULL2, 0.80, 0.65, 0.41, 0.50, 0.42, -0.86);
+        G.box(GLOW, 0.51, 0.13, 0.037, 0.50, 0.59, -0.64);
+      }
+      if (tier >= 3) {
+        const rotor = new THREE.Group();
+        rotor.name = 'part_rotor';
+        g.userData.rotorAxis = 'y';
+        rotor.position.set(-0.74, towerY + 0.32, -0.64);
+        const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.14, 0.12, 10), M(HULL2));
+        dish.rotation.x = Math.PI / 3;
+        dish.castShadow = true;
+        rotor.add(dish);
+        g.add(rotor);
+        g.userData.rotor = rotor;
+      }
+      break;
+    }
     case 'camp_militia':
     case 'camp_ranger':
     case 'camp_sniper': {
