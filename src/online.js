@@ -33,7 +33,10 @@ const CURRENT_RULES = 'survival-plots';
 // 34: the landing purse carries the Keep's price (+40 gold at tick 0), so the
 // state hash differs from a protocol-33 tab from the first window.
 // 36: Cinder Wastes allows a longer recovery between Iron Rain musters.
-export const LOBBY_PROTOCOL_VERSION = 37; // Independent commander keeps, occupation and alliance state.
+// 37: independent commander keeps, occupation, alliances and wall-deck
+// positions are hashed. The removed build-mode `choose` command is rejected
+// before it can enter a lockstep queue. A protocol-36 tab cannot share a room.
+export const LOBBY_PROTOCOL_VERSION = 37;
 export const CLIENT_VERSION = '0.1.0';
 const CHAT_LIMIT = 500;
 const CHANNEL_READY_MS = 8000;

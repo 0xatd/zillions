@@ -5871,7 +5871,7 @@ export class Game {
       n.alive = false;
       n.hp = 0;
       this.stats.nests++;
-      if(this.level.castleFlagship)this.ironRain.lastStronghold=n.id;
+      if(this.ironRain && this.level.castleFlagship)this.ironRain.lastStronghold=n.id;
       if (!this.ironRain) this.threat = Math.min(THREAT.max, this.threat + THREAT.perNestRazed);
       // Razing a hive pays: a fountain of gold from the corpse-hoard.
       for (let i = 0; i < 6; i++) {

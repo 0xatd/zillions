@@ -58,8 +58,7 @@ export function guestCommand(input, player, playerCount, game=null) {
       return ['defend', 'guard', 'attack'].includes(input.s) ? { ...command, s: input.s } : null;
     case 'heroUpgrade':
       return text(input.key) ? { ...command, key: input.key } : null;
-    case 'choose':
-      return integer(input.id) && text(input.b) ? { ...command, id: input.id, b: input.b } : null;
+    // `choose` was the removed build-mode branch and is not a lockstep command.
     case 'setGate':return game?.commanderBases && integer(input.id) && typeof input.open==='boolean' && game.plots.some(q=>q.id===input.id && q.ownerSeat===player && q.gate)?{...command,id:input.id,open:input.open}:null;
     case 'restoreRuin': return integer(input.id)?{...command,id:input.id}:null;
     case 'found':

@@ -34,7 +34,9 @@ export function tickDeck(g,u,dt){
  if(!live||!g._safeTile(ax,az)){
  if(d.climb){[u.x,u.z]=g._reseat(ax,az)||[ax,az];}delete u.deck;return false;
  }
- const want=(g.stanceFor?.(u.ownerSeat)??g.stance)==='defend';
+ // An explicit move or attack order outranks Defend. Climb down, then
+ // let the hold point run; staying aboard ignored the order forever.
+ const want=!u.holdOrder && (g.stanceFor?.(u.ownerSeat)??g.stance)==='defend';
  if(!d.climb&&!want){delete u.deck;return false;}
  if(!d.climb){
  const dx=ax-u.x,dz=az-u.z,n=Math.hypot(dx,dz);

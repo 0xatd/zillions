@@ -19,7 +19,9 @@ import { dailyChallenge, validDay } from './daily.js';
 // replay would refuse the distant raise and resolve a different fight.
 // 34: the landing purse carries the Keep's price (+40 gold at tick 0); a 33
 // replay starts 40 gold lighter and resolves a different opening.
-export const SIM_VERSION = 37; // Independent commander keeps, occupation and alliance state.
+// 37: commander keeps, occupation, alliances and wall decks change the result.
+// A simulation-36 replay is refused before the first step.
+export const SIM_VERSION = 37;
 export const SHARE_REPLAY_VERSION = 1;
 
 export const SHARE_LIMITS = Object.freeze({

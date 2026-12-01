@@ -2586,15 +2586,23 @@ export class UI {
     setupScreen.classList.toggle('no-colony', mode === 'labyrinth');
     setupScreen.classList.remove('room-host', 'room-guest');
     this._loadHeroPortraits();
+    // Invite and share setup already stored the chosen map on the screen.
+    // levelById(null) is Greenfall, so a missing argument must not relabel
+    // The Long Siege as that mission.
+    const mapLevel = level != null ? Number(level) : this.selectedLevel;
+    const mapInfo = levelById(mapLevel);
+    const category = mode === 'campaign' ? this._modeLabel(mode, mapLevel) : 'Prepare for battle';
+    const named = mapInfo?.name || 'Battle';
+    const customTitle = named.startsWith(`${category} —`) ? named : `${named} — ${category}`;
     const title = online
       ? `🌐 ${online.visibility === 'private' ? 'Private' : 'Public'} game — code ${online.join_code}`
       : mode === 'battle-or-ally' ? 'Battle or Ally — invite 2–4 commanders'
       : coop ? 'Party battle — one hero each'
       : mode === 'survival' ? '💀 Survival — how high can you drive the Threat?'
       : mode === 'labyrinth' ? '🌀 The Labyrinth — no colony, no army, no way but through'
-      : this._campaignEncounter || custom ? `${levelById(Number(level))?.name || 'Battle'} — ${mode === 'campaign' ? this._modeLabel(mode,level) : 'Prepare for battle'}` : 'Custom battle setup';
+      : this._campaignEncounter || custom ? customTitle : 'Custom battle setup';
     this.root.querySelector('#s-title').textContent = title;
-    this.root.querySelector('#s-invite').disabled = !!levelById(Number(level))?.localOnly;
+    this.root.querySelector('#s-invite').disabled = !!mapInfo?.localOnly;
     const fieldLabel = setupScreen.querySelector('.field-label');
     const heroLabel = setupScreen.querySelector('.hero-label');
     const diffLabel = setupScreen.querySelector('.diff-label');
@@ -2612,7 +2620,7 @@ export class UI {
       const card = this.root.querySelector(`#levelrow [data-level="${Number(level)}"]`);
       if (card && !card.disabled) card.click();
     }
-    this.setStartButton({ text: levelById(Number(level))?.terrainStudy ? '▶ EXPLORE TERRAIN' : this._startCopyFor(mode), disabled: false, title: '' });
+    this.setStartButton({ text: mapInfo?.terrainStudy ? '▶ EXPLORE TERRAIN' : this._startCopyFor(mode), disabled: false, title: '' });
     const previewCharacter = this._customBattle ? null : this._sheetCharacter();
     const canvas = setupScreen.querySelector('#setup-preview-canvas');
     if (this._customBattle) {
@@ -2978,7 +2986,7 @@ export class UI {
       const visible=!selection.enemy||fogVisionSources(game).some(s=>Math.hypot(s.x-unit?.x,s.z-unit?.z)<s.radius);
       if(selection.game!==game||!unit||unit.dead||unit.hp<=0||!visible){this._battlePanel=null;panel.classList.add('hidden');return;}
       const def=heroCopy(unit.def||{},unit===game.heroes[player]?this._hudCharacter:null),stats=unit.hero?game.heroStats(unit):null;
-      const activity=unit.windup?(unit.windup.kind==='acid'?'Aiming acid — move out of the ring':'Winding up a smash — move or interrupt'):unit.target?'Engaging a target':unit.moving?'Moving':selection.enemy?'Holding position':({defend:'Defending the city',guard:'Following the hero',attack:'Pushing the lanes'}[game.stanceFor?.(unit.ownerSeat??p)??game.stance]||'Holding position');
+      const activity=unit.windup?(unit.windup.kind==='acid'?'Aiming acid — move out of the ring':'Winding up a smash — move or interrupt'):unit.target?'Engaging a target':unit.moving?'Moving':selection.enemy?'Holding position':({defend:'Defending the city',guard:'Following the hero',attack:'Pushing the lanes'}[game.stanceFor?.(unit.ownerSeat??player)??game.stance]||'Holding position');
       const hp=Math.max(0,Math.ceil(unit.hp)),max=Math.ceil(unit.maxHp);
       html=`<h3>${escapeHtml(def.name||(unit.type?unit.type[0].toUpperCase()+unit.type.slice(1):'Unit'))}</h3><p>${selection.enemy?'Enemy':unit.hero?'Allied hero':'Allied troop'} · ${escapeHtml(activity)}</p><div class="inspect-health"><span style="width:${Math.max(0,Math.min(100,unit.hp/unit.maxHp*100))}%"></span></div><b>${hp} / ${max} HP</b><dl><dt>Damage</dt><dd>${Math.round(stats?.damage??def.dmg??0)}</dd><dt>Range</dt><dd>${(stats?.range??def.ranged??def.range??.75).toFixed(1)}</dd><dt>Speed</dt><dd>${(stats?.speed??(selection.enemy?def.chase:def.speed)??0).toFixed(1)}</dd></dl>${def.desc?`<p>${escapeHtml(def.desc)}</p>`:''}`;
     }

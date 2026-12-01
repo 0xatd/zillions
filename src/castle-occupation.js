@@ -1,10 +1,12 @@
 // Scouting and diplomacy use the same immutable eight-tile site circles as
 // the map markers. Only the simulation clock accrues progress (never UI time).
 export const CASTLE_OCCUPATION_SECONDS=15;
+export const CASTLE_OCCUPATION_RADIUS=8;
 export const OCCUPATION_AWARD=Symbol('verified continuous occupation');
-const near=(u,site)=>!!u&&!u.dead&&(u.x-site.x)**2+(u.z-site.z)**2<64;
+const OCCUPATION_RADIUS_SQ=CASTLE_OCCUPATION_RADIUS*CASTLE_OCCUPATION_RADIUS;
+const near=(u,site)=>!!u&&!u.dead&&(u.x-site.x)**2+(u.z-site.z)**2<OCCUPATION_RADIUS_SQ;
 function nearbySite(g,h){
- let best=-1,d=64;if(!h||h.dead)return -1;
+ let best=-1,d=OCCUPATION_RADIUS_SQ;if(!h||h.dead)return -1;
  for(const [s,point] of g.map.sites.entries()){
    const n=(h.x-point.x)**2+(h.z-point.z)**2;if(n<d){best=s;d=n;}
  }

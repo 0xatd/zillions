@@ -12,6 +12,17 @@ test('Mill rifle troop walks to boardwalk, climbs, shoots outside; save and with
  rest.setStance('guard');for(let i=0;i<35;i++)rest._updateUnits(1/30);assert.ok(!r.deck);assert.ok(rest._safeTile(r.x,r.z));
  g._destroyBuilding(g.buildings.find(b=>b.id===u.deck.id));g._updateUnits(1/30);assert.ok(!u.deck);assert.ok(g._safeTile(u.x,u.z));
 });
+test('an explicit move order withdraws a boarded defender',()=>{
+ const {g,u}=setup();
+ for(let n=0;n<800&&u.deck?.climb!==1;n++)g._updateUnits(1/30);
+ assert.equal(u.deck.climb,1);
+ const home=u.deck.id;
+ g.orderUnits({k:'move',x:u.x+14,z:u.z+8,ids:[u.id],p:0});
+ assert.equal(u.holdOrder,true);
+ for(let n=0;n<90;n++)g._updateUnits(1/30);
+ assert.ok(!u.deck,`troop stayed on building ${home}`);
+ assert.ok(Math.hypot(u.holdX-u.x,u.holdZ-u.z)<12,'the order starts after the climb down');
+});
 test('both freight-road gates retain ladders, army passages and legal tower coverage at full build',()=>{
  const {g}=setup();for(const p of g.plots)if(!p.tier)g._construct(p,true);
  const w=g.plots.filter(p=>p.wallWalk);assert.equal(w.length,6);

@@ -41,7 +41,11 @@ test('four seat-owned fortresses: first guest claim leaves others scouting, cont
 test('rival sim: out-of-sight raid denied, damage only in range, no allied fire, restore during raid, defeat and coalition victory',()=>{
  enableLocalCastleTrial();const l=levelById(CASTLE_FLAGSHIP_ID),map=new TerrainField(l.seed,l.theme,{size:l.size,nests:0});
  const party=['scott','danny','alexander'],make=s=>new Game(map,'normal',party,s,l.id,'battle-or-ally',{rngSeed:836});
- let g=make();g.zombies=[];for(const [p,ref] of ['P01','played-SW','P14'].entries()){
+ let g=make();
+ assert.equal(g.ironRain,null,'Battle or Ally has no campaign Regent book');
+ assert.doesNotThrow(()=>g._damageNest(g.nests[0],1e9));
+ assert.equal(g.nests[0].alive,false);assert.equal(g.boss,null);
+ g.zombies=[];for(const [p,ref] of ['P01','played-SW','P14'].entries()){
    const i=map.sites.findIndex(s=>s.referenceId===ref),s=map.sites[i];g.heroes[p].x=s.x;g.heroes[p].z=s.z+4;g.exec({t:'found',s:i,p});tickOccupation(g,15);assert.ok(g.hqFor(p));
  }
  const raid=(p,to)=>g.exec({t:'horder',k:'attack',p,rival:to,x:0,z:0}),offer=(p,to)=>g.exec({t:'diplomacy',action:'offer',p,to});

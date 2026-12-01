@@ -5497,7 +5497,9 @@ class App {
           const buf = this._resyncBuffer || new Map();
           const next = Math.ceil(m.frame / NET_STEP);
           for (const k of [...buf.keys()]) { if (k < next) buf.delete(k); }
-          this._finishRecovery();
+          // A recovery receipt must not swallow the loaded acknowledgment.
+          // The empty catch below used to drop startReady when bookkeeping threw.
+          try { this._finishRecovery?.(); } catch { /* loss of the receipt is safe */ }
           this.simFrame = m.frame;
           this.inbox = buf;
           this.netPrimed = false;
@@ -5607,9 +5609,12 @@ class App {
     if (!manual && this._snapAskAt && now - this._snapAskAt < (force ? 800 : 1000)) return false;
     this._snapAskAt = now;
     this._guestSyncRequested = true;
-    const recovery=this._recoveryId();
-    if (this._shareCode) this._sharePublish({ t: 'snap', recovery });
-    try { this.net?.send?.({ t: 'snap', recovery }); } catch { /* The share route can still deliver it. */ }
+    // Account-room guests have no share code. Omit recovery so the packet
+    // stays the classic `{ t: 'snap' }` those peers already accept.
+    const recovery = this._shareCode ? this._recoveryId() : undefined;
+    const snap = recovery ? { t: 'snap', recovery } : { t: 'snap' };
+    if (this._shareCode) this._sharePublish(snap);
+    try { this.net?.send?.(snap); } catch { /* The share route can still deliver it. */ }
     return true;
   }
 
