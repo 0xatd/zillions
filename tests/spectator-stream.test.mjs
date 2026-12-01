@@ -28,7 +28,7 @@ function method(name){
 function game(snap=null){const l=levelById(1);const g=new Game(new TerrainField(l.seed,l.theme,{size:l.size,nests:l.nests}),'normal','scott',snap,1);if(!snap){g.foundCity(0,0);for(let i=0;i<60;i++)g.update(SIM_DT);}return g;}
 function app(role,g=game()){
  const a={mpRole:role,netMode:true,game:g,paused:false,startBarrier:false,simFrame:0,acc:0,_netClockLast:clock,outbox:[],guestCmdQueues:[],peers:[],spectators:[],pendingSpectators:[],onlinePending:new Map(),inbox:new Map(),_recentWindows:[],_windowHistory:new Map(),hashes:{local:new Map()},netPrimed:true,netBufferTarget:1,netStallT:0,netDiagnostics:{},ui:{setWaiting(){},showBanner(){},setNetworkDiagnostics(){}},lobby:{iceServers:[{urls:'turn:qa.invalid'}],async signal(){}},_refreshDiagnosticsUI(){},_attachNetDiagnostics(){},_stateHash(){return stateHash(this.game);}};
- for(const name of ['_acceptSpectator','_broadcastSpectators','_advanceNetSim','_windowsBuffered','_broadcastFast','_requestMissingWindow','issue'])a[name]=method(name);
+ for(const name of ['_acceptSpectator','_broadcastSpectators','_advanceNetSim','_windowsBuffered','_broadcastFast','_requestMissingWindow','_showGuestWait','_canRetryGuestSync','_canAskForSnapshot','_askForSnapshot','issue'])a[name]=method(name);
  // This hook only exists after the production regression is fixed.
  if(source.includes('  _startPendingSpectators('))a._startPendingSpectators=method('_startPendingSpectators');
  return a;
@@ -95,4 +95,18 @@ test('reloaded guest drains a loading backlog promptly without skipping commands
  assert.ok(shared.length>=3,'compare multiple actual simulation boundaries');
  for(const [frame,hash] of shared)assert.equal(hash,hostHashes.get(frame),`state diverged at ${frame}`);
  assert.ok(guest.simFrame<=host.simFrame,'catch-up cannot overtake the host');
+});
+
+
+test('an established guest can ask its peer for a snapshot without a share link', () => {
+ const guest = app('guest');
+ const sent = [];
+ guest.net = { open: true, send: message => sent.push(message) };
+ assert.equal(guest._askForSnapshot(false), true);
+ assert.deepEqual(sent, [{ t: 'snap' }]);
+ assert.equal(guest._askForSnapshot(false), false, 'automatic retries are throttled');
+ guest._resyncing = true;
+ guest._preparingBattlefield = true;
+ assert.equal(guest._askForSnapshot(true, { manual: true }), false, 'an in-flight restore keeps its window buffer');
+ assert.equal(sent.length, 1);
 });

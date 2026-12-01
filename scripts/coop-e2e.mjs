@@ -7,6 +7,7 @@
 //
 // Cinder stress: `node scripts/coop-e2e.mjs --siege-stress=2` or `--siege-stress=3`.
 // Uses isolated profiles with Cinder unlocked and a seeded, lossy local relay.
+// Directed local outage: `node scripts/coop-e2e.mjs --guest-sync-recovery`.
 // Live signaling: `node scripts/coop-e2e.mjs --live-realtime` serves this
 // branch locally and points it at production Supabase Realtime. The anon key
 // comes from the public auth-config response. It is not printed.
@@ -33,8 +34,12 @@ const profiledPages = [];
 const observedPages = [];
 const transportOnly = process.argv.includes('--transport-only');
 const customRoster = process.argv.includes('--custom-roster');
+const guestSyncRecovery = process.argv.includes('--guest-sync-recovery');
 const stressArg = process.argv.find(arg => arg.startsWith('--siege-stress='));
 const siegePlayers = stressArg ? Number(stressArg.split('=')[1]) : 0;
+if (guestSyncRecovery && (liveUrl || liveRealtime || stressArg)) {
+  throw Error('Guest sync recovery QA uses its own local relay outage.');
+}
 const lossSeed = Number(process.env.ZILLIONS_COOP_LOSS_SEED ?? 193);
 const lossRate = Number(process.env.ZILLIONS_COOP_LOSS_RATE ?? 0.18);
 if (stressArg && (![2, 3].includes(siegePlayers) || liveUrl || liveRealtime || customRoster
@@ -95,6 +100,8 @@ function relay({ drop = 0, random = Math.random } = {}) {
   const boxes = new Map();
   const presence = new Map();
   let seq = 0;
+  const recovery = guestSyncRecovery
+    ? { guestId: '', allowRestore: false, blocked: 0, snapshotRequests: 0 } : null;
   const readBody = async (req) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -114,6 +121,14 @@ function relay({ drop = 0, random = Math.random } = {}) {
     const url = new URL(req.url, 'http://relay.local');
     if (req.method === 'POST' && url.pathname === '/pub') {
       const body = await readBody(req);
+      const message = body.message;
+      if (recovery?.guestId && message?.from === recovery.guestId
+        && message.t === 'link' && message.body?.t === 'snap') recovery.snapshotRequests++;
+      if (recovery?.guestId && message?.to === recovery?.guestId && message.t === 'link'
+        && (!recovery.allowRestore || message.body?.t === 'w')) {
+        recovery.blocked++;
+        res.writeHead(204); res.end(); return;
+      }
       // Window and snapshot bodies travel as link messages. Dropping some of
       // them is the loss a slow guest sees. Lobby traffic is not a link.
       // Drop whole window packets. Snapshot chunks stay, so a missed window
@@ -159,7 +174,7 @@ function relay({ drop = 0, random = Math.random } = {}) {
     server.listen(0, '127.0.0.1', () => resolve({
       server,
       url: `http://127.0.0.1:${server.address().port}`,
-      linkTraffic,
+      linkTraffic, recovery,
     }));
   });
 }
@@ -197,7 +212,7 @@ const authConfig = liveRealtime ? await productionAuthConfig() : null;
 // co-op suites continue to exercise the lossy mailbox and its recovery.
 const mailbox = liveUrl || liveRealtime ? null : await relay(siegePlayers
   ? { drop: lossRate, random: makeLossRng(lossSeed) }
-  : { drop: constructionProbe ? 0 : 0.08 });
+  : { drop: constructionProbe || guestSyncRecovery ? 0 : 0.08 });
 const site = liveUrl ? null : await staticServer(authConfig);
 const origin = liveUrl || site.origin;
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined,
@@ -235,13 +250,14 @@ async function context(label) {
       throw new Error('webrtc blocked');
     };
   }, mailbox?.url || '');
-  if (siegePlayers) await ctx.addInitScript(base => {
+  if (siegePlayers || guestSyncRecovery) await ctx.addInitScript(({ base, unlockCinder }) => {
     if (location.origin !== base) return;
     window.ZILLIONS_ASSET_BASE = base;
     localStorage.setItem('zillions_graphics_quality', 'low');
+    if (!unlockCinder) return;
     const profile = JSON.parse(localStorage.getItem('zillions_profile') || '{}');
     localStorage.setItem('zillions_profile', JSON.stringify({ ...profile, campaign: Math.max(profile.campaign || 0, 2) }));
-  }, origin);
+  }, { base: origin, unlockCinder: !!siegePlayers });
   if(customRoster && mailbox)await ctx.addInitScript(base=>{window.ZILLIONS_ASSET_BASE=base;},origin);
   const page = await ctx.newPage();
   page.setDefaultTimeout(worldArmyFixture || constructionProbe ? 80000 : 30000);
@@ -286,7 +302,7 @@ async function dump(page, notes) {
   return { url: page.url(), ...fields, notes };
 }
 
-async function collectSiegeHashes(participants, probe, firstFrame) {
+async function collectLiveHashes(participants, probe, firstFrame, label = 'Cinder') {
   const deadline = Date.now() + 90000;
   let agreed = [];
   let worstStallMs = 0;
@@ -300,7 +316,7 @@ async function collectSiegeHashes(participants, probe, firstFrame) {
     for (const [frame, hash] of logs[0]) {
       if (frame < firstFrame || logs.slice(1).some(log => !log.has(frame))) continue;
       const hashes = logs.map(log => log.get(frame));
-      if (hashes.some(value => value !== hash)) throw Error(`Cinder diverged at frame ${frame}: ${hashes.join(', ')}`);
+      if (hashes.some(value => value !== hash)) throw Error(`${label} diverged at frame ${frame}: ${hashes.join(', ')}`);
       agreed.push({ frame, hash });
     }
     if (agreed.length >= 3) {
@@ -309,22 +325,19 @@ async function collectSiegeHashes(participants, probe, firstFrame) {
         return { phase: game.phase, hives: game.nests.map(nest => nest.alive), over: game.over };
       })));
       if (states.some(state => state.phase !== 'live' || state.over || JSON.stringify(state) !== JSON.stringify(states[0]))) {
-        throw Error(`Unexpected Cinder siege state: ${JSON.stringify(states)}`);
+        throw Error(`Unexpected ${label} match state: ${JSON.stringify(states)}`);
       }
       return { agreed, objectives: states[0], worstStallMs, worstResyncMs };
     }
     await new Promise(resolve => setTimeout(resolve, 500));
   }
-  throw Error(`Cinder did not agree on three hashes since frame ${firstFrame}: ${JSON.stringify(agreed)}`);
+  throw Error(`${label} did not agree on three hashes since frame ${firstFrame}: ${JSON.stringify(agreed)}`);
 }
 
-async function exerciseCinder(participants, probe) {
-  const [host, guest] = participants;
-  await host.page.waitForFunction(players => window.__app?.game?.heroes.length === players, participants.length);
+async function claimKeep(host) {
   await host.page.evaluate(() => {
     const app = window.__app;
     const site = app.game.map.sites[0];
-    if (app.game.levelId !== 3 || !app.game.ironRain) throw Error('Expected Cinder defense');
     app.issue({ t: 'horder', k: 'move', p: 0, x: site.x, z: site.z });
   });
   await host.page.waitForFunction(() => {
@@ -334,6 +347,15 @@ async function exerciseCinder(participants, probe) {
     return Math.hypot(hero.x - site.x, hero.z - site.z) < 2;
   }, null, { timeout: 60000 });
   await host.page.evaluate(() => window.__app.issue({ t: 'found', s: 0, p: 0 }));
+}
+
+async function exerciseCinder(participants, probe) {
+  const [host, guest] = participants;
+  await host.page.waitForFunction(players => {
+    const game = window.__app?.game;
+    return game?.levelId === 3 && game.ironRain && game.heroes.length === players;
+  }, participants.length);
+  await claimKeep(host);
   await Promise.all(participants.map(({ page }) => page.waitForFunction(() => {
     const game = window.__app?.game;
     return game?.phase === 'live' && game.upcomingSiege().map(({ nest }) => nest.id).join(',') === '0,1'
@@ -348,12 +370,99 @@ async function exerciseCinder(participants, probe) {
     const battleFrame = (await probe(host.page)).frame;
     const simSeed = await host.page.evaluate(() => window.__app.game.rngSeed);
     console.log(`Cinder: wave active at frame ${battleFrame}`);
-    const activeSiege = await collectSiegeHashes(participants, probe, battleFrame);
+    const activeSiege = await collectLiveHashes(participants, probe, battleFrame);
     console.log(`Cinder: ${activeSiege.agreed.length} live-siege hashes agree across ${participants.length} browsers`);
     return { players: participants.length, simSeed, battleFrame, activeSiege };
   } finally {
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     await cdp.detach();
+  }
+}
+
+async function exerciseGuestSync(host, guest, probe) {
+  await claimKeep(host);
+  await guest.page.waitForFunction(() => window.__app?.game?.phase === 'live', null, { timeout: 60000 });
+  const claimFrame = (await probe(guest.page)).frame;
+  await guest.page.waitForFunction(frame => {
+    const state = window.__zillionsProbe?.();
+    return state?.frame >= frame + 120 && !state.resyncMs && !state.stallMs;
+  }, claimFrame, { timeout: 45000 });
+
+  // The peer-only route uses the same established connection API as room
+  // co-op. Exercise its request without detaching the actual relay match.
+  const peerRoute = await guest.page.evaluate(() => {
+    const app = window.__app;
+    const { net, _shareCode, _snapAskAt, _guestSyncRequested } = app;
+    const requests = [];
+    try {
+      app._shareCode = null;
+      app.net = { open: true, send: message => requests.push(message) };
+      app._snapAskAt = 0;
+      return app._askForSnapshot(true) && requests.length === 1 && requests[0].t === 'snap';
+    } finally {
+      Object.assign(app, { net, _shareCode, _snapAskAt, _guestSyncRequested });
+    }
+  });
+  if (!peerRoute) throw Error('Established guest peers cannot request a snapshot without a share code');
+
+  await guest.page.evaluate(() => {
+    const label = document.querySelector('#waitind-status');
+    window.guestSyncMessages = [];
+    const observer = new MutationObserver(() => window.guestSyncMessages.push(label.textContent));
+    observer.observe(label, { childList: true, characterData: true, subtree: true });
+  });
+  const before = await probe(guest.page);
+  mailbox.recovery.guestId = before.self;
+  const retry = guest.page.getByRole('button', { name: 'Retry sync' });
+  const waiting = 'Waiting for a battlefield update from the host…';
+  await guest.page.waitForFunction(text => {
+    const status = document.querySelector('#waitind-status');
+    const action = document.querySelector('#retry-guest-sync');
+    return status?.textContent === text && !!action?.getClientRects().length
+      && !action.disabled && !window.__zillionsProbe?.()?.resyncMs;
+  }, waiting, { timeout: 30000 });
+  if (process.env.ZILLIONS_COOP_QA_DIR) {
+    await mkdir(process.env.ZILLIONS_COOP_QA_DIR, { recursive: true });
+    await guest.page.screenshot({ path: join(process.env.ZILLIONS_COOP_QA_DIR, 'guest-waiting.png') });
+    await guest.page.setViewportSize({ width: 390, height: 844 });
+    const box = await guest.page.locator('#waitind').boundingBox();
+    const minimap = await guest.page.locator('#minimap-wrap').boundingBox();
+    if (!box || box.x < 0 || box.x + box.width > 390) throw Error('Guest recovery panel is clipped on phone');
+    if (minimap && box.x < minimap.x + minimap.width && box.x + box.width > minimap.x
+      && box.y < minimap.y + minimap.height && box.y + box.height > minimap.y) {
+      throw Error('Guest recovery panel overlaps the phone minimap');
+    }
+    await guest.page.screenshot({ path: join(process.env.ZILLIONS_COOP_QA_DIR, 'guest-waiting-phone.png') });
+    await guest.page.setViewportSize({ width: 1280, height: 900 });
+  }
+  const requestsBeforeRetry = mailbox.recovery.snapshotRequests;
+  await retry.click();
+  const pending = guest.page.getByRole('button', { name: 'Request sent' });
+  if (!await pending.isDisabled()) throw Error('Snapshot retry did not apply its debounce');
+  const dispatchDeadline = Date.now() + 3000;
+  while (mailbox.recovery.snapshotRequests <= requestsBeforeRetry && Date.now() < dispatchDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  if (mailbox.recovery.snapshotRequests <= requestsBeforeRetry) throw Error('Retry produced no snapshot request at the relay');
+  const stageStart = await guest.page.evaluate(() => window.guestSyncMessages.length);
+  mailbox.recovery.allowRestore = true;
+  await guest.page.waitForFunction(start => window.guestSyncMessages.slice(start)
+    .includes('Restoring the battlefield from the host…'), stageStart, { timeout: 30000 });
+  mailbox.recovery.guestId = '';
+
+  await guest.page.waitForFunction(() => {
+    const app = window.__app;
+    return app?.game && !app._resyncing && !app._preparingBattlefield;
+  }, null, { timeout: 30000 });
+  const restoredFrame = (await probe(guest.page)).frame;
+  const { agreed: matching } = await collectLiveHashes([host, guest], probe, restoredFrame + 1, 'Guest recovery');
+  await guest.page.locator('#waitind').waitFor({ state: 'hidden', timeout: 30000 });
+  const restoreStages = await guest.page.evaluate(start => [...new Set(window.guestSyncMessages.slice(start))], stageStart);
+  const evidence = { restoredFrame, matching, waiting, restoreStages, blocked: mailbox.recovery.blocked,
+    snapshotRequests: mailbox.recovery.snapshotRequests, peerRoute };
+  console.log(JSON.stringify(evidence));
+  if (process.env.ZILLIONS_COOP_QA_DIR) {
+    await writeFile(join(process.env.ZILLIONS_COOP_QA_DIR, 'guest-sync-recovery.json'), JSON.stringify(evidence, null, 2));
   }
 }
 
@@ -401,7 +510,7 @@ try {
     throw new Error(`${error.message}\nGUEST BODY:\n${body.slice(0, 1500)}\n${JSON.stringify({ host: await dump(host.page, host.notes), guest: await dump(guest.page, guest.notes) }, null, 2)}`);
   });
   const readProbe = () => globalThis.__zillionsProbe?.() || null;
-  const probe = page => siegePlayers ? readPage(page, readProbe) : page.evaluate(readProbe);
+  const probe = page => siegePlayers || guestSyncRecovery ? readPage(page, readProbe) : page.evaluate(readProbe);
   const guestSeat = async () => {
     const snap = await probe(host.page);
     return (snap?.roster || []).find((seat) => !seat.host) || null;
@@ -558,6 +667,7 @@ try {
   console.log('co-op: both simulations running');
   let siegeEvidence;
   if (siegePlayers) siegeEvidence = await exerciseCinder(participants, probe);
+  if (guestSyncRecovery) await exerciseGuestSync(host, guest, probe);
   if(process.argv.includes('--fog-probe')){
     await host.page.evaluate(()=>{if(__app.game.phase==='found'){const s=__app.game.map.sites[0],hero=__app.game.heroes[0];hero.x=s.x;hero.z=s.z;hero.route=null;__app.issue({t:'found',s:0,p:0});}});
     const results=await Promise.all([host.page,guest.page].map(async page=>{
@@ -660,7 +770,7 @@ try {
     if(!closed)throw Error('Host left a stale started invite in share discovery');
     console.log('Both participants returned to the map browser, no stale peer/host key or invite URL; invite closed; host ended first: '+hostEnds);
   }
-  if (!process.argv.includes('--startup-only')) {
+  if (!process.argv.includes('--startup-only') && !guestSyncRecovery) {
   if (!liveRealtime && !siegePlayers) {
     // CPU throttle slows the guest toward the 10 FPS the live retest saw.
     // One long frame can make a single sample look older than 5s; a guest
@@ -751,7 +861,7 @@ try {
   console.log(`co-op: reload recovered in ${120000 - (rejoinDeadline - Date.now())}ms after page load; frame gap ${Math.abs(rejoined.hostProbe.frame - rejoined.guestProbe.frame)}`);
   await verifyWorldArmy('reload');
   if (siegeEvidence) {
-    const restored = await collectSiegeHashes(participants, probe, beforeDrop.frame);
+    const restored = await collectLiveHashes(participants, probe, beforeDrop.frame);
     siegeEvidence.reconnect = { frameGap: Math.abs(rejoined.hostProbe.frame - rejoined.guestProbe.frame), ...restored };
   }
   await host.page.reload({ waitUntil: 'domcontentloaded' });
