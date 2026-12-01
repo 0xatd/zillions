@@ -43,6 +43,20 @@ export const MINIMAP_MARKERS = {
   outline: 0x0b0e13,  // near-black — every marker's contrast outline
 };
 
+// The silhouettes echo Cinder's low west blast gate and the east gate's
+// paired sensor pylons. The symbols retain their distinction in grayscale.
+export function drawCinderGate(ctx, { side, x, z }, outline) {
+  const shapes = side === 'west'
+    ? [[x - 5.5, z - 2, 11, 4]]
+    : [[x - 4, z - 4.5, 3, 9], [x + 1, z - 4.5, 3, 9]];
+  ctx.fillStyle = outline;
+  for (const [left, top, width, height] of shapes) {
+    ctx.fillRect(left - 1, top - 1, width + 2, height + 2);
+  }
+  ctx.fillStyle = '#f4ecd9';
+  for (const shape of shapes) ctx.fillRect(...shape);
+}
+
 // Every pair of marker colours must sit at least this far apart in CIELAB
 // (ΔE76), and each at least this far from the outline it is drawn on. The
 // CVD bar is the same distance measured after simulating each deficiency at
