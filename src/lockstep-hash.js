@@ -68,7 +68,7 @@ export function stateHash(g) {
   h = (h * 31 + g.buildings.length) | 0;
   h = (h * 31 + g.stats.kills) | 0;
   for (const enemy of g.zombies) {
-    for (const value of [enemy.hp,enemy.stunT||0,enemy.slowT||0,enemy.slowMul??1,enemy.killCount||0]) h=(h*31+Math.round(value*1000))|0;
+    for (const value of [enemy.hp,enemy.stunT||0,enemy.slowT||0,enemy.slowMul??1,enemy.killCount||0,enemy.state??0,enemy.targetU?.id||0]) h=(h*31+Math.round(value*1000))|0;
     const w=enemy.windup;
     if(w) {
       h=(h*31+hashString(w.kind))|0;

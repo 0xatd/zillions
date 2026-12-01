@@ -100,3 +100,32 @@ test('Rykus alerts nearby creeps at release and near the target at contact, even
  assert.equal(elsewhere.state, 0);
  assert.equal(g.events.filter(event => event.type === 'heroimpact').length, 1);
 });
+
+test('creeps hold their target until terrain cuts the chase, then immediately pick a reachable unit', () => {
+ for (const type of ['walker', 'spitter']) {
+  const g = fresh(), hero = g.heroes[0];
+  hero.x = 31; hero.z = 20.5;
+  const creep = enemy(g, type, 21.5, 20.5);
+  const guard = g._spawnUnit('soldier', 20.5, 20.5);
+  g.map.isWalkable = x => x !== 25;
+  g._updateZombies(.05);
+  assert.equal(creep.targetU, guard, type);
+  g.map.isWalkable = () => true;
+  hero.x = creep.x + .1;
+  g._updateZombies(.05);
+  assert.equal(creep.targetU, guard, 'a closer hero should not steal an active chase');
+ }
+});
+
+test('a raider returns to its lane after losing its only reachable target', () => {
+ const g = fresh(), hero = g.heroes[0];
+ hero.x = 29.5; hero.z = 20.5;
+ const creep = enemy(g, 'walker', 21.5, 20.5);
+ creep.route = [[21.5, 25.5]];
+ g.map.isWalkable = x => x !== 25;
+ let resumed = false;
+ g._followRoute = actor => { resumed = actor === creep; return true; };
+ g._updateZombies(.05);
+ assert.equal(creep.targetU, null);
+ assert.equal(resumed, true);
+});

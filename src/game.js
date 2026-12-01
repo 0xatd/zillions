@@ -5424,28 +5424,28 @@ export class Game {
       // rest of the horde instead of trailing the heroes inertly.
       if (zb.def.siege && this.buildings.length && !forcedTaunt) { this._updateSieger(zb, dt, dmgMul); continue; }
 
-      // 1) Chase a nearby living unit if close. Veiled heroes are invisible.
-      if (zb.targetU && (zb.targetU.dead || zb.targetU.stealth || !this._enemyCanTarget(zb, zb.targetU)
-        || dist2(zb.x, zb.z, zb.targetU.x, zb.targetU.z) > Math.max(130, (range + 2) ** 2))) zb.targetU = null;
-      // A target can move behind terrain after acquisition. Axis sliding
-      // still reports motion there, so the zero-motion escape never fires.
-      // Ordinary melee chases release that stale lock and resume the siege.
-      if (zb.targetU && !range && !forcedTaunt
-        && !this._walkLine(zb.x, zb.z, zb.targetU.x, zb.targetU.z)) {
-        zb.targetU = null; zb.retarget = 0.6;
+      // Keep a valid target through a fight. When it leaves the chase radius
+      // or goes behind terrain, look for a reachable replacement this tick.
+      const acquireRadius = Math.max(10, range + 2);
+      if (zb.targetU && !forcedTaunt) {
+        const target = zb.targetU;
+        const distance = dist2(zb.x, zb.z, target.x, target.z);
+        if (distance > Math.max(130, acquireRadius ** 2)
+          || !this._enemyCanReach(zb, target, distance, range)) {
+          zb.targetU = null;
+          zb.retarget = 0;
+        }
       }
       zb.retarget = (zb.retarget || 0) - dt;
       if (!zb.targetU && zb.retarget <= 0) {
         zb.retarget = 0.4 + this.rng() * 0.3;
         let best = null, bestScore = Infinity;
-        const radius = Math.max(10, range + 2);
-        for (const u of nearbyBuckets(this._unitBuckets, this.units, zb.x, zb.z, radius)) {
-          if (u.dead || (u.hero && u.stealth) || !this._enemyCanTarget(zb, u)) continue;
+        for (const u of nearbyBuckets(this._unitBuckets, this.units, zb.x, zb.z, acquireRadius)) {
           const distance = dist2(zb.x, zb.z, u.x, u.z);
-          if (distance >= radius * radius) continue;
+          if (distance >= acquireRadius ** 2) continue;
           const score = distance * this._enemyTargetWeight(zb, u, specialistCombat);
-          // Ground chases across cliffs cannot reach a target at the top.
-          if (score < bestScore && (zb.def.air || (range && distance <= range * range) || this._walkLine(zb.x, zb.z, u.x, u.z))) {
+          if ((score < bestScore || (score === bestScore && u.id < best.id))
+            && this._enemyCanReach(zb, u, distance, range)) {
             bestScore = score;
             best = u;
           }
@@ -5537,6 +5537,12 @@ export class Game {
 
   _enemyCanTarget(zb, unit) {
     return unit.def.air ? !!zb.def.antiAir : !zb.def.airOnly;
+  }
+
+  _enemyCanReach(zb, unit, distance, range) {
+    return !unit.dead && !unit.stealth && this._enemyCanTarget(zb, unit)
+      && (zb.def.air || (range > 0 && distance <= range ** 2)
+        || this._walkLine(zb.x, zb.z, unit.x, unit.z));
   }
 
   _enemyTargetWeight(zb, unit, specialistCombat) {
