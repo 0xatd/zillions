@@ -12,7 +12,16 @@ export const CASTLE_OPERATIONS = [
 ];
 const byId=Object.fromEntries(CASTLE_OPERATIONS.map(q=>[q.id,q]));
 const near=(a,b,r)=>a&&!a.dead&&(a.x-b.x)**2+(a.z-b.z)**2<=r*r;
-function head(g,seat){const hq=g.hqFor?.(seat) || g.hq;return hq?{x:hq.cx,z:hq.cz}:null;}
+function turnInKeep(g,seat){return g.hqFor?.(seat) || g.hq;}
+function headPoint(keep){return keep?{x:keep.cx,z:keep.cz}:null;}
+function head(g,seat){return headPoint(turnInKeep(g,seat));}
+function cargoInstruction(g,seat,keep){
+ const carrier=g.heroes[seat]?.def?.name || 'Commander '+(seat+1);
+ if(!keep)return carrier+' has the cargo. No Keep is available for delivery.';
+ const idx=keep.expansionSite ?? g.commanderBases?.[keep.ownerSeat]?.site ?? g.site;
+ const site=g.map?.sites?.[idx]?.name, kind=keep.expansionHall?'outpost':'Keep';
+ return 'Bring '+carrier+' to the '+kind+(site?' at '+site:'')+'.';
+}
 // One flood per activation. Avoid unreachable scenery even when a colony is
 // founded at an alternate site. Select the closest reachable tile to source UV.
 function placement(g,[u,v]){
@@ -84,9 +93,10 @@ export function castleQuestObjectives(g){
  const ops=g.castleQuests?.ops||[];
  return ops.filter(q=>q.stage!=='done').map(q=>{
   const d=byId[q.id],elite=q.stage==='fight',zb=elite?g.zombies.find(z=>z.id===q.enemy&&!z.dead):null;
-  const p=q.stage==='return'?(head(g,q.carrier)||q):zb||q;
+  const keep=q.stage==='return'?turnInKeep(g,q.carrier):null;
+  const p=q.stage==='return'?(headPoint(keep)||q):zb||q;
   const text=elite?({brute:'Intercept its march; dodge the ground smash.',caller:'Break its escort, then silence the caller.',sieger:'Intercept before it reaches colony buildings.'}[d.type]):
-   q.stage==='return'?'Bring the cargo carrier back to the Keep.':d.kind==='cargo'?'Send a hero to retrieve the cargo.':
+   q.stage==='return'?cargoInstruction(g,q.carrier,keep):d.kind==='cargo'?'Send a hero to retrieve the cargo.':
    d.kind==='hold'?'Keep a hero at the relay and clear nearby enemies.':'Station a hero at the skiff to repair it.';
   const payout=g.commanderBases?.length>1 ? d.reward+' gold split across '+g.commanderBases.length+' commanders.' : d.reward+' gold.';
   return {title:d.title,text:text+' Reward: '+payout,x:p.x,z:p.z,originX:q.x,originZ:q.z,kind:elite?'miniboss':'quest',progress:elite?(zb?Math.ceil(zb.hp)+' HP':''):d.duration?q.work+'/'+d.duration+' s':q.stage==='return'?'Returning':'Uncollected'};

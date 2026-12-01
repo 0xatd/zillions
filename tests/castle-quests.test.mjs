@@ -45,3 +45,15 @@ test('the optional order quotes its total reward without promising the full amou
  assert.match(list(g)[0].text,/Reward: 100 gold split across 4 commanders\./);
  assert.equal(g.gold,0);
 });
+
+test('cargo instruction and locate marker follow the same carrier and receiving center after loss',()=>{
+ const g=make();g.heroes[1].def={name:'Alexander Thomas'};
+ g.map.sites=[{name:'Last Grip'},{name:'Counterweight Cut'},{name:'Blue Lung'}];g.commanderBases=[{site:0},{site:1}];
+ const own={ownerSeat:1,cx:40,cz:24},alternate={ownerSeat:0,cx:16,cz:12};
+ g.hq=alternate;g.hqFor=()=>own;g.castleQuests={ops:[{id:'blackbox',stage:'return',carrier:1,x:9,z:8}]};
+ const check=(line,x,z)=>{const o=list(g)[0];assert.ok(o.text.startsWith(line),o.text);assert.deepEqual([o.x,o.z],[x,z]);};
+ check('Bring Alexander Thomas to the Keep at Counterweight Cut.',40,24);
+ g.hqFor=()=>null;check('Bring Alexander Thomas to the Keep at Last Grip.',16,12);
+ g.hqFor=()=>({ownerSeat:1,expansionSite:2,expansionHall:true,cx:28,cz:44});check('Bring Alexander Thomas to the outpost at Blue Lung.',28,44);
+ g.hq=null;g.hqFor=()=>null;check('Alexander Thomas has the cargo. No Keep is available for delivery.',9,8);
+});

@@ -3707,9 +3707,13 @@ class App {
         peer.sendFast({ t: 'w', w: recent[0][0], c: recent[0][1], p: recent.slice(1) });
         return;
       }
-      this._sendGuestResync(idx);
+      this._sendGuestResync(idx, m.recovery);
     }
-    else if (m.t === 'snap') this._sendGuestResync(idx);
+    else if (m.t === 'snap') this._sendGuestResync(idx, m.recovery);
+    else if (m.t === 'snapDone') {
+      const peer = this.peers[idx];
+      if (peer && m.recovery && peer._sentRecovery === m.recovery) peer._doneRecovery = m.recovery;
+    }
     else if (m.t === 'h') this._checkGuestHash(m.w, m.h, idx);
     else if (m.t === 'chat') {
       this.ui.gameChatAdd(m);
@@ -4702,7 +4706,7 @@ class App {
     }
     else if ((message.t === 'catchup' || message.t === 'snap') && this.mpRole === 'host' && message.from && this.game && !this.game.over && this.netMode) {
       const idx = this.peers.findIndex((peer) => peer.shareId === message.from);
-      if (idx >= 0) this._sendGuestResync(idx);
+      if (idx >= 0) this._sendGuestResync(idx, message.t === 'snap' ? message.recovery : null);
     }
     else if (message.t === 'ping') {
       if (message.to && message.to !== this._shareSelf) return;
@@ -5255,6 +5259,7 @@ class App {
       // that rebuild is in flight would restart it and drop the banked windows.
       // A rebuild that never finishes used to leave this flag set, which then
       // refused every later snapshot and froze the guest on the same window.
+      if (m.recovery && m.recovery !== this._pendingRecovery) return;
       if (this._resyncing && (this._preparingBattlefield || performance.now() - (this._resyncStarted || 0) < 8000)) return;
       this._resyncing = true;
       this._resyncStarted = performance.now();
@@ -5265,6 +5270,7 @@ class App {
           const buf = this._resyncBuffer || new Map();
           const next = Math.ceil(m.frame / NET_STEP);
           for (const k of [...buf.keys()]) { if (k < next) buf.delete(k); }
+          this._finishRecovery();
           this.simFrame = m.frame;
           this.inbox = buf;
           this.netPrimed = false;
@@ -5316,41 +5322,62 @@ class App {
     });
   }
 
+  // A missing window, its fallback snapshots and both signaling paths share
+  // one identity. A reload creates a fresh page; late responses cannot match.
+  _recoveryId() {
+    if (this.mpRole !== 'guest' || !this._shareCode) return undefined;
+    return this._pendingRecovery ||= crypto.randomUUID();
+  }
+
+  _finishRecovery() {
+    const recovery = this._pendingRecovery;
+    if (!recovery) return;
+    this._pendingRecovery = null;
+    try { this.net?.send?.({ t: 'snapDone', recovery }); } catch { /* loss is safe */ }
+  }
+
   _requestMissingWindow(w) {
     if (this._resyncing || !this.net || !['guest', 'spectator'].includes(this.mpRole)) return;
     const now = performance.now();
     if (this._missingWindow === w && now - this._missingRequestAt < 180) return;
     this._missingWindow = w;
     this._missingRequestAt = now;
-    this.net.send({ t: 'needWindow', w });
+    this.net.send({ t: 'needWindow', w, recovery: this.mpRole === 'guest' ? this._recoveryId() : undefined });
   }
 
   // Host snapshot, same message a reload receives when its relay peer opens.
-  _sendGuestResync(idx) {
+  _sendGuestResync(idx, recovery) {
     const peer = this.peers[idx];
     if (!peer || !this.game || this.game.over || !this.netMode) return;
     const now = Date.now();
-    if (peer._resyncAt && now - peer._resyncAt < 1000) return;
+    // Legacy/unsolicited reloads keep their old behavior. A tagged request
+    // can be retransmitted after loss, but not on every redundant window.
+    recovery = typeof recovery === 'string' && /^[0-9a-f-]{36}$/i.test(recovery) ? recovery : undefined;
+    if (recovery && peer._doneRecovery === recovery) return;
+    const retryMs = recovery && peer._sentRecovery === recovery ? 6000 : 1000;
+    if (peer._resyncAt && now - peer._resyncAt < retryMs) return;
+    peer._sentRecovery = recovery;
     peer._resyncAt = now;
     const recent = [...this._windowHistory.entries()].slice(-32);
     peer.send({
       t: 'resync', snap: this.game.snapshot(), you: idx + 1, frame: this.simFrame,
-      match: this._sharedMatchFields(), recent,
+      match: this._sharedMatchFields(), recent, recovery,
     });
   }
 
   _askForSnapshot(force) {
     if (this.mpRole !== 'guest' || !this._shareCode) return;
     if (this._resyncing) {
-      if (performance.now() - (this._resyncStarted || 0) < 8000) return;
+      if (this._preparingBattlefield || performance.now() - (this._resyncStarted || 0) < 8000) return;
       this._resyncing = false;
       this._resyncBuffer = null;
     }
     const now = Date.now();
     if (this._snapAskAt && now - this._snapAskAt < (force ? 800 : 1000)) return;
     this._snapAskAt = now;
-    this._sharePublish({ t: 'snap' });
-    try { this.net?.send?.({ t: 'snap' }); } catch { /* the share publish is enough */ }
+    const recovery = this._recoveryId();
+    this._sharePublish({ t: 'snap', recovery });
+    try { this.net?.send?.({ t: 'snap', recovery }); } catch { /* the share publish is enough */ }
   }
 
   _trackStall(stalled, windowId) {
@@ -5457,6 +5484,7 @@ class App {
             if (!hasBuffer) { stalled = true; break; }
             this.netPrimed = true;
           }
+          if (this._pendingRecovery) this._finishRecovery();
           this.inbox.delete(w);
         }
         for (const c of bundle) this.game.exec(c);
