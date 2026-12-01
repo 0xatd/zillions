@@ -330,6 +330,21 @@ function play(targetLevel) {
         if (!openingStarted && (!within || Math.hypot(hero.x - opening.x, hero.z - opening.z) > 6)) {
           moveHeroToward(hero, opening.x, opening.z, true, 4);
         } else command({ t: 'hdir', x: 0, z: 0, p: 0 });
+      } else if (combinedOpening) {
+        if (plan && (game.plotAction(plan)?.cost ?? Infinity) <= game.gold) {
+          command({ t: 'raise', id: plan.id, p: 0 });
+        }
+        const { cx, cz } = game.hq;
+        const front = game.zombies.filter(zombie => !zombie.dead
+          && Math.hypot(zombie.x - (readyToAttack ? hero.x : cx), zombie.z - (readyToAttack ? hero.z : cz)) < 18)
+          .sort((a, b) => Math.hypot(a.x - hero.x, a.z - hero.z) - Math.hypot(b.x - hero.x, b.z - hero.z))[0];
+        const target = front || (readyToAttack ? game.nests.find(nest => nest.alive) : game.hq);
+        const range = Math.max(2, game.heroRange(hero) * 0.8);
+        if (!target || Math.hypot((target.x ?? target.cx) - hero.x, (target.z ?? target.cz) - hero.z) <= range) {
+          command({ t: 'hdir', x: 0, z: 0, p: 0 });
+        } else {
+          moveHeroToward(hero, target.x ?? target.cx, target.z ?? target.cz, true, range);
+        }
       } else if (!underSiege && plan && game.gold > 0) {
         // Select by id. Being in interaction range is sufficient; the hero
         // no longer has to stand inside a plot or hold coins on the pay point.
