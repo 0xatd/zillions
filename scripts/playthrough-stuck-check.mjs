@@ -111,6 +111,20 @@ function play(targetLevel) {
   const origMove = game._moveActor.bind(game);
   const origZ = game._moveZombie.bind(game);
   const intent = new WeakMap();
+  const enemyAttacks = new WeakMap();
+  const damageBuilding = game._damageBuilding.bind(game);
+  const damageUnit = game._damageUnit.bind(game);
+  function trackEnemyAttack(source) {
+    if (source && typeof source.state === 'number') enemyAttacks.set(source, (enemyAttacks.get(source) || 0) + 1);
+  }
+  game._damageBuilding = (target, damage, source) => {
+    trackEnemyAttack(source);
+    return damageBuilding(target, damage, source);
+  };
+  game._damageUnit = (target, damage, attacker, source = attacker) => {
+    trackEnemyAttack(source);
+    return damageUnit(target, damage, attacker, source);
+  };
   const TMV = process.env.TRACEMV ? process.env.TRACEMV.split(',').map(Number) : null;
   game._moveActor = (a, ...r) => {
     intent.set(a, (intent.get(a) || 0) + 1);
@@ -141,11 +155,14 @@ function play(targetLevel) {
       }
       let rec = track.get(a);
       const n = intent.get(a) || 0;
-      if (!rec) { track.set(a, { x: a.x, z: a.z, t, n, atk: a.atkT ?? a.cooldown ?? 0, attacked: false, flag: false }); continue; }
-      // Did it strike since the window opened? (attack timers jump up on a hit)
       const atk = isZ ? a.atkT : a.cooldown;
-      if (atk > rec.atk + 0.05) rec.attacked = true;
+      const strikeCount = enemyAttacks.get(a) || 0;
+      if (!rec) { track.set(a, { x: a.x, z: a.z, t, n, atk, strikeCount, attacked: false, flag: false }); continue; }
+      // Sampling cooldowns can miss even active siege enemies when the live
+      // simulation advances 20 seconds for the mid-match restore comparison.
+      if ((isZ && strikeCount > rec.strikeCount) || atk > rec.atk + 0.05) rec.attacked = true;
       rec.atk = atk;
+      rec.strikeCount = strikeCount;
       if (!isZ && !a.hero) rec.mv = (rec.mv || 0) + (a.moving ? SAMPLE : 0);
       // Furthest it got from where the window opened: a squad that marches
       // off and comes back (a legitimate retarget) is not stuck.
@@ -183,7 +200,7 @@ function play(targetLevel) {
               const o = game.occ[k]; return o ? (game.gateIds.has(o) ? 'G' : '#') : (game.map.isWalkable(x, z) ? '.' : 'X');
             }).join('')).join('|') } : {}) });
       }
-      track.set(a, { x: a.x, z: a.z, t, n, atk, attacked: false, flag: rec.flag && moved < 0.75 });
+      track.set(a, { x: a.x, z: a.z, t, n, atk, strikeCount, attacked: false, flag: rec.flag && moved < 0.75 });
     }
   }
 
