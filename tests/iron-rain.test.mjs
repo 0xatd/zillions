@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
-import { levelById, SIM_DT } from '../src/config.js';
+import { hiveInterval, levelById, SIM_DT } from '../src/config.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { claimTown } from './helpers/claim.mjs';
 const make = ({level=2,difficulty='normal',mode='campaign',snap=null,opts={}}={}) => {
@@ -109,6 +109,26 @@ test('Cinder marks two opening hives and removes a fallen source after restore',
  assert.equal(stateHash(restored), stateHash(game));
  restored.nests[0].alive = false;
  assert.deepEqual(read(restored), [[1, 42]]);
+});
+
+test('Cinder gives the fort time between repeat musters and restores the active timer', () => {
+ const cinder = make({ level: 3 });
+ const [west, east] = cinder.nests;
+ west.musterT = east.musterT = SIM_DT;
+ cinder._updateHives(SIM_DT);
+ const repeat = hiveInterval(cinder.threat) + 8;
+ assert.equal(west.musterT, repeat);
+ assert.equal(east.musterT, repeat);
+ const restored = make({ level: 3, snap: cinder.snapshot() });
+ assert.equal(restored.nests[0].musterT, repeat);
+ assert.equal(stateHash(restored), stateHash(cinder));
+
+ for (const game of [make(), make({ level: 3, mode: 'survival' })]) {
+  const nest = game.nests[0];
+  nest.musterT = SIM_DT;
+  game._updateHives(SIM_DT);
+  assert.equal(nest.musterT, hiveInterval(game.threat));
+ }
 });
 
 test('Rotmire highlights the nearest reachable quarry and ore by walking distance', () => {
