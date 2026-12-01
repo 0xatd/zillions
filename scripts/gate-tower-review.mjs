@@ -14,7 +14,7 @@ const book={};for(const ref of ['P12','P11']){
  if(ref==='P12'&&version==='after')for(let i=0;i<2;i++)assert.equal(ts.filter(t=>t.distance[i]<=t.range).length,2);
  if(ref==='P12')assert.equal(ts.filter(t=>t.keepConnected).length,version==='before'?0:4);
  if(version==='after')for(const p of towers)for(let x=p.x;x<p.x+p.size;x++)for(let z=p.z;z<p.z+p.size;z++){assert.ok(m.isBuildable(x,z),'unbuildable '+[ref,x,z]);assert.ok(!g.plots.some(o=>o!==p&&(o.tiles?o.tiles.some(([a,b])=>a===x&&b===z):x>=o.x&&x<o.x+o.size&&z>=o.z&&z<o.z+o.size)),'overlap '+[ref,x,z]);}
- 
+
  const baseSpend=g.stats.spent;
  for(const p of towers){
  const cost=g.tierDef(p,1).cost;let t=0;while(g.gold<cost&&t++<18000)g.update(1/30);

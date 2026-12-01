@@ -23,7 +23,7 @@ for ref,s in data.items():
   for t in r['ts']:
    tile(t['x'],t['z'],2,2,'#1b6192');d.text(P(t['x']+.2,t['z']+.24),str(t['id']),font=f(13),fill='white')
   for raid in r['drills']:
-   pts=[P(*pair) for pair in raid['track']]; 
+   pts=[P(*pair) for pair in raid['track']];
    if len(pts)>1:d.line(pts,fill='#f08979',width=4)
    x,y=P(*raid['from']);d.ellipse([x-4,y-4,x+4,y+4],fill='#ff7169')
  d.text((25,620),'P12: both gates closed; mine is an outside expansion.' if ref=='P12' else 'P11: two directional defenses, not an enclosure. The northern mine remains accessible around the walls.',font=f(18),fill='#eee7ce')

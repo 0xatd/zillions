@@ -89,7 +89,7 @@ export function syncWing(a,T,vision){
  const roof=box(g,x-.23,h+hh+.42,z,1.77,.19,sz+.38,iron);roof.rotation.z=.44;
  const rear=box(g,x+1.28,h+hh+.42,z,1.61,.17,sz+.38,copper);rear.rotation.z=-.44;
  rod(g,[x+.53,h+hh+.75,z-1.15],[x+.53,h+hh+.75,z+1.14],.084,.084,brass);
- // The roof of the dispatch branch lost two panels; postal spar and 
+ // The roof of the dispatch branch lost two panels; postal spar and
  // pale envelope flap run on the camera-facing roof, not only end-on.
  for(const v of [-.97,0,.98])rod(g,[x-1.06,h+hh+.08,z+v],[x+.52,h+hh+.79,z+v],.052,.050,brass);
  if(j===1){const pp=(q,v)=>[x+q,h+hh+.17+(q+1.03)*.45,z+v];
@@ -114,7 +114,7 @@ export function syncWing(a,T,vision){
  // to the keep. Fabric fragments diminish downwind from the severed joint.
  {const x=286.45,z=177.0,h=Y(x,z),g=patch(x,z),A=[x-1.9,h+.19,z-.25],B=[x+1.3,h+.52,z+.54],C=[x+.24,h+.70,z-.83],D=[x-1.72,h+.22,z-.77],v=[...A,...B,...C,...A,...C,...D],geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(v,3));geo.computeVertexNormals();mesh(g,geo,red,0,0,0);rod(g,D,C,.07,.055,cable);rod(g,B,[x+1.72,h+.54,z+.58],.071,.042,oak);}
  for(let i=0;i<8;i++){const x=286.4+i*.59,z=178.4+i*.28+.64*Math.sin(i*1.77),p=patch(x,z),h=Y(x,z);const b=box(p,x,h+.13,z,.46-.016*i,.11,.22,i%3?oak:red,-.63+.21*i);b.rotation.z=.12*Math.cos(i);}
- // Dashed threshold bars and runway number deliberately weathered; the 
+ // Dashed threshold bars and runway number deliberately weathered; the
  // rutted, curving mine service lane has no airfield paint.
  for(let i=0;i<5;i++){const x=298.05+i*.36,z=174.15,p=patch(x,z);box(p,x,Y(x,z)+.11,z,.19,.09,1.18-.12*(i%3),i===0?red:ivory,.05);}
  for(const p of wingWorks([]).filter(v=>v.ruinSection)){const S=patch(p.cx,p.cz);S.userData.name=p.name;const vert=p.wardGate[0]===285;for(const [j,[x,z]]of p.tiles.entries()){
