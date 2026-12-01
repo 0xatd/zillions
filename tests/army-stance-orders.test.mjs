@@ -39,7 +39,7 @@ test('an older Barrow save releases the previous direct order to resume the army
   unit.focusId = 8100;
   unit.holdX = 0;
   unit.holdZ = 0;
-  const restored = foundedBattle(4, game.snapshot());
+  const restored = foundedBattle(4, { ...game.snapshot(), v: 17 });
   const troop = restored.units.find(candidate => candidate.id === unit.id);
   assert.equal(troop.holdOrder, false);
   assert.equal(troop.focusId, null);

@@ -92,8 +92,9 @@ function segOpen(x0, z0, x1, z1, pass) {
 // v14: timed hero attacks and released damage; older readers must not drop them.
 // v16: retain Iron Rain preparation and one-time commander deployment.
 // v17: preserve a paid order and its remaining work; v16 readers lose both.
-export const SNAPSHOT_VERSION = 17;
-export const isCompatibleSnapshot = snap => snap?.v === SNAPSHOT_VERSION || snap?.v === 16 || snap?.v === 15 || snap?.v === 14 || snap?.v === 13 || snap?.v === 12;
+// v18: preserve combined-arms muster and specialist combat state.
+export const SNAPSHOT_VERSION = 18;
+export const isCompatibleSnapshot = snap => snap?.v === SNAPSHOT_VERSION || snap?.v === 17 || snap?.v === 16 || snap?.v === 15 || snap?.v === 14 || snap?.v === 13 || snap?.v === 12;
 
 export class Game {
   // heroKeys: a hero key string (solo) or an array of keys (co-op, one per player).

@@ -51,7 +51,7 @@ test('wave 1 direction is known before the wave spawns and points to a screen ed
 
 test('the keep-health change is part of the lockstep hash on purpose', () => {
   // 34: the landing purse carries the Keep's price (+40 gold at tick 0).
-  assert.equal(SIM_HASH_SALT, 36);
+  assert.equal(SIM_HASH_SALT, 37);
   const base = { stance: 'defend', gold: 0, coins: [], zombies: [], units: [], buildings: [], stats: { kills: 0 }, heroes: [] };
   assert.equal(stateHash(base), stateHash({ ...base }));
   assert.notEqual(stateHash(base), stateHash({ ...base, gold: 1 }));
