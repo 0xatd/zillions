@@ -10310,6 +10310,18 @@ class App {
           if(e.fromId===this.myHero()?.id)this._coachSawAttack=true;
           if(!visibleInFog(vision,e.fx,e.fz)&&!visibleInFog(vision,e.tx,e.tz))break;
           if(e.kind==='melee')break; // melee sound and flash belong at contact
+          if (e.heroKey === 'sniper' && e.kind === 'hero') {
+            const muzzle = this._muzzlePoint(e, 'sniper');
+            this.audio.shoot('sniper');
+            this._spawnProjectile(e, {
+              kind: 'sniper', dur: e.duration, arc: 0,
+              color: 0xffeaba, trail: 0xffcd70, impact: null,
+            });
+            this.burst(muzzle.x, muzzle.y, muzzle.z, {
+              count: 7, color: 0xffeaba, speed: 1.5, life: 0.1, size: 0.58,
+            });
+            break;
+          }
           this.audio.shoot(e.kind==='shotgun'?'shotgun':'soldier');
           this._spawnProjectile(e,{dur:e.duration,impact:null});
           const muzzle=this._muzzlePoint(e,e.kind);
@@ -10321,6 +10333,17 @@ class App {
           this.hitFeedback ||= new HitFeedback(this.scene,(x,z)=>this.map.groundY(x,z));
           this.hitFeedback.show(e);
           if(e.fromId===this.myHero()?.id&&e.damage>0)this.audio.hitConfirm(e.crit);
+          if (e.heroKey === 'sniper' && e.kind === 'hero') {
+            if (e.damage > 0) {
+              const hit = this._targetPoint(e, 'sniper');
+              const color = e.crit ? 0xffcc75 : 0xffeaba;
+              this.burst(hit.x, hit.y, hit.z, {
+                count: e.crit ? 12 : 6, color, speed: 2.6, life: 0.18,
+                size: 0.38, spread: 0.25, up: 0.6,
+              });
+            }
+            break;
+          }
           if(e.kind==='melee')this.audio.melee();
           this._impactRing(e.tx,e.tz,{color:e.kind==='melee'?0xffd27a:0xffefb0,radius:e.kind==='melee'?1:.55,life:.18,count:8});
           this.burst(e.tx,this.map.groundY(e.tx,e.tz)+.7,e.tz,{count:8,color:0xffd27a,speed:1.8,life:.22,size:.32,up:1});
