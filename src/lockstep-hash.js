@@ -45,6 +45,10 @@ export function stateHash(g) {
     h = (h * 31 + Math.round((work.hp || 0) * 1000)) | 0;
     h = (h * 31 + Math.round((work.cost || 0) * 1000)) | 0;
   }
+  for (const nest of g.nests || []) if (nest.specialistReadyAt != null) {
+    h = (h * 31 + nest.id) | 0;
+    h = (h * 31 + Math.round(nest.specialistReadyAt * 1000)) | 0;
+  }
   h = (h * 31 + Math.round(g.gold)) | 0;
   h = (h * 31 + g.coins.length) | 0;
   h = (h * 31 + g.zombies.length) | 0;

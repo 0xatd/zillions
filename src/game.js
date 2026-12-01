@@ -341,7 +341,8 @@ export class Game {
         x: snapNum(b.x), z: snapNum(b.z), r: snapNum(b.r),
         t: snapNum(b.t), slow: snapNum(b.slow), tickT: snapNum(b.tickT || 0),
       })),
-      nests: this.nests.map((n) => [snapNum(n.hp), n.alive ? 1 : 0, snapNum(n.musterT), snapNum(n.defendT || 0)]),
+      nests: this.nests.map((n) => [snapNum(n.hp), n.alive ? 1 : 0, snapNum(n.musterT), snapNum(n.defendT || 0),
+        ...(n.specialistReadyAt != null ? [snapNum(n.specialistReadyAt)] : [])]),
       nodes: this.nodes.map((n) => [n.owner, snapNum(n.cap), n.capOwner || '', n.seen ? 1 : 0, n.empty ? 1 : 0, n.looted ? 1 : 0]),
       stats: {
         ...this.stats,
@@ -514,12 +515,13 @@ export class Game {
     this._supportT = timers.supportT ?? 0;
     this._armyPeakSampleAt = timers.armyPeakSampleAt ?? 0;
     this.bossSpawnT = timers.bossSpawnT ?? null;
-    (snap.nests || []).forEach(([hp, alive, musterT, defendT], i) => {
+    (snap.nests || []).forEach(([hp, alive, musterT, defendT, specialistReadyAt], i) => {
       if (this.nests[i]) {
         this.nests[i].hp = hp;
         this.nests[i].alive = !!alive;
         if (musterT != null) this.nests[i].musterT = musterT;
         if (defendT != null) this.nests[i].defendT = defendT;
+        if (specialistReadyAt != null) this.nests[i].specialistReadyAt = specialistReadyAt;
       }
     });
     (snap.nodes || []).forEach(([owner, cap, capOwner, seen, empty, looted], i) => {
@@ -1152,7 +1154,7 @@ export class Game {
     const fronts = live.map(nest => ({
       nest,
       seconds: Math.ceil(prep + nest.musterT),
-      roster: hiveRoster(this.levelId, this.mode, nest.id, this.time - (this.foundedAt || 0) + prep + nest.musterT),
+      roster: hiveRoster(this.levelId, this.mode, nest.id, this.time - (this.foundedAt || 0) + prep + nest.musterT, nest.specialistReadyAt),
     }));
     if (!this.ironRain) return fronts.filter(front => front.roster && front.seconds <= 7);
     const next = Math.min(...fronts.map(front => front.seconds));
@@ -1165,13 +1167,12 @@ export class Game {
     const prep = this.ironRain?.prep || 0;
     let best = null;
     for (const nest of this.nests) {
-      if (!nest.alive || nest.offMap) continue;
+      if (!nest.alive || nest.offMap || nest.specialistReadyAt != null) continue;
       const roster = hiveRoster(this.levelId, this.mode, nest.id);
       if (!roster) continue;
       // Show a composition advisory before the first exact launch is known.
       // The clock stays accurate when another ordinary wave is mustering.
-      const hintAt = Math.max(0, roster.at - 26);
-      if (age < hintAt || age >= roster.at + 12) continue;
+      if (age < Math.max(0, roster.at - 26)) continue;
       const delay = prep + nest.musterT;
       const seconds = age + delay >= roster.at ? Math.max(0, Math.ceil(delay)) : null;
       if (!best || roster.at < best.roster.at || (roster.at === best.roster.at && (seconds ?? Infinity) < (best.seconds ?? Infinity))) {
@@ -2503,10 +2504,12 @@ export class Game {
         // Cinder's four hives overlap from both sides. Give the fort a
         // recovery window between repeat pushes without delaying the opener.
         const recovery = this.ironRain && this.levelId === 3 ? CINDER_MUSTER_RECOVERY : 0;
-        const roster = hiveRoster(this.levelId, this.mode, n.id, this.time - (this.foundedAt || 0) + n.musterT);
+        const launchAge = this.time - (this.foundedAt || 0) + n.musterT;
+        const roster = hiveRoster(this.levelId, this.mode, n.id, launchAge, n.specialistReadyAt);
         n.musterT = hiveInterval(this.threat) + recovery;
         if (this.dailyMods?.has('eager_nests')) n.musterT *= 0.8;
         const first = this.firstSiege?.stage === 'warning' && n.id === this.firstSiege.nestId;
+        if (!first && roster) n.specialistReadyAt = Math.round((launchAge + roster.every) * 1000) / 1000;
         this._hiveMuster(n, 1, first, roster);
       }
     }
