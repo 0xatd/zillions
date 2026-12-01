@@ -225,9 +225,10 @@ Use continuous siege on a lane graph as the gameplay base:
   strike sorties. Sorties launch under Push Lanes near a scouted advance. Set
   an army stance or rally point to direct the whole force.
 - Barrow hives alternate between ambush and armor specialties by location.
-  Cinder hives muster flying broods or spore launchers. Specialists join timed
-  detachments with a recovery interval. The first introductions warn players
-  and name the unit that can counter the threat.
+  Rotmire hives field runner screens and acid patrols. Cinder hives muster
+  flying broods or spore launchers. Black Vale introduces all five specialist
+  detachments. Each one has a recovery interval. The first introductions warn
+  players and name the unit that can counter the threat.
 - Each human muster is one persistent formation. Its troops keep stable slots
   while defending, escorting, and marching. Zombies never use formation slots;
   their identity is an irregular flood.
