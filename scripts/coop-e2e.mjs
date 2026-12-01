@@ -371,19 +371,22 @@ async function exerciseCinder(participants, probe) {
     await host.page.evaluate(() => {
       const app = window.__app;
       const pool = app.game.plots.find(plot => plot.kind === 'motor_pool');
-      if (!pool) throw Error('Cinder has no Motor Pool foundation.');
+      const pad = app.game.plots.find(plot => plot.kind === 'airfield');
+      if (!pool || !pad) throw Error('Cinder is missing an arsenal foundation.');
       app.issue({ t: 'raise', id: pool.id, b: 'recon', p: 0 });
+      app.issue({ t: 'raise', id: pad.id, p: 0 });
     });
     await Promise.all(participants.map(({ page }) => page.waitForFunction(() => {
       const game = window.__app?.game;
-      return game?.units.some(unit => unit.def.key === 'scout_jeep' && !unit.dead);
+      const roster = new Set(game?.units.filter(unit => !unit.dead).map(unit => unit.key));
+      return roster.has('scout_jeep') && roster.has('anti_air');
     }, null, { timeout: 45000 })));
     await host.page.evaluate(() => window.__app.issue({ t: 'stance', s: 'attack', p: 0 }));
     await Promise.all(participants.map(({ page }) => page.waitForFunction(() => {
       const game = window.__app?.game;
       return game?.stance === 'attack' && game.units.some(unit => unit.def.key === 'scout_jeep' && unit.moving);
     }, null, { timeout: 45000 })));
-    console.log('Cinder: each peer mustered a scout jeep and saw it advance under Push Lanes');
+    console.log('Cinder: each peer mustered anti-air and saw a scout jeep advance under Push Lanes');
   }
   const cdp = await guest.ctx.newCDPSession(guest.page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
