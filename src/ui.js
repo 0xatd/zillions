@@ -3492,7 +3492,8 @@ export class UI {
     this.root.querySelector('#pause-veil')?.classList.add('hidden');
   }
 
-  setSpeedUI(speed, paused) {
+  setSpeedUI(speed, paused, liveMatch = false) {
+    this.root.querySelector('#topbar').classList.toggle('live-match-clock', liveMatch);
     this.root.querySelector('#b-pause').textContent = paused ? 'Play' : 'Pause';
     this.root.querySelector('#b-pause').setAttribute('aria-label', paused ? 'Resume battle' : 'Pause battle');
     this.root.querySelector('#b-pause').classList.toggle('active', paused);
@@ -4192,7 +4193,7 @@ export class UI {
   }
 
   showPause(netMode, help = false, quests = null) {
-    this.root.querySelector('#p-restart')?.classList.toggle('hidden',!!this.cb.isWorldBattle?.());
+    this.root.querySelector('#p-restart')?.classList.toggle('hidden', netMode || !!this.cb.isWorldBattle?.());
     this.pauseOpen = true;
     this._showScreen(help ? 'help' : 'pause');
     const note = this.root.querySelector('#p-note');

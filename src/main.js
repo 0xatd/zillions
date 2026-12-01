@@ -2436,6 +2436,8 @@ class App {
 
   _restartOrReturn() {
     const game = this.game;
+    // Active shared matches use the confirmed End Match or Leave action.
+    if (this.netMode && game && !game.over) return;
     if (this.netMode || this.onlineMode || this.lobby?.game) {
       if (!this._customBattle && game?.over && game.mode === 'campaign' && selectedMmoCharacter(this.profile)) {
         try { sessionStorage.setItem('zillions-return-to-world', '1'); } catch { /* blocked storage */ }
@@ -9652,10 +9654,13 @@ class App {
       this.ui.setReplayBar(this._replayBarState());
       return;
     }
+    if (s === 0 && this.netMode && !this.paused) {
+      if (this.game && !this.game.over) this.togglePauseMenu();
+      return;
+    }
     if (s === 0) this.paused = !this.paused;
-    else if (this.netMode) { this.paused = false; }
-    else { this.speed = s; this.paused = false; }
-    this.ui.setSpeedUI(this.speed, this.paused);
+    else { this.speed = this.netMode ? 1 : s; this.paused = false; }
+    this.ui.setSpeedUI(this.speed, this.paused, this.netMode);
     this.pointerLock?.sync();
   }
 
@@ -9687,7 +9692,7 @@ class App {
 
   pause() {
     this.paused = true;
-    this.ui.setSpeedUI(this.speed, this.paused);
+    this.ui.setSpeedUI(this.speed, this.paused, this.netMode);
     this.pointerLock?.sync();
   }
 
