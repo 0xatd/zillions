@@ -250,6 +250,10 @@ actual configured cast keys, Q W E R by default. See
 
 ## Controls
 
+On a touchscreen, tap open ground to move the hero or selected troops. Tap
+flags, buildings, or units to inspect them. After tapping a visible enemy,
+choose **Attack** to pursue it.
+
 Right-click orders the hero. Q, W, E, and R are the four abilities. Every key
 below can be rebound in **Settings → Controls**, which reads the same table
 the game dispatches through and stores the scheme in localStorage.
