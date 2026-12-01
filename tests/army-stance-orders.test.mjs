@@ -12,8 +12,8 @@ function foundedBattle(levelId, snapshot = null) {
   return game;
 }
 
-test('combined-arms armies follow stances while individual move orders drive the hero', () => {
-  const game = foundedBattle(4);
+for (const levelId of [2, 3, 4, 5]) test(`level ${levelId} army follows stances while move orders drive the hero`, () => {
+  const game = foundedBattle(levelId);
   const hero = game.heroes[0];
   const unit = game._spawnUnit('soldier', hero.x + 0.5, hero.z);
   const oldHold = [unit.holdX, unit.holdZ];
