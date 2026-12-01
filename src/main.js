@@ -6808,6 +6808,7 @@ class App {
       gunship: { color: 0x9af4ff, trail: 0xe2fbff, speed: 27, size: 0.20, tail: 0.17, arc: 0.08 },
       anti_air: { color: 0xffbd75, trail: 0xfff3c9, speed: 21, size: 0.23, tail: 0.23, arc: 0.8 },
       strike_plane: { color: 0xff9957, trail: 0xffe4a9, speed: 20, size: 0.37, tail: 0.21, arc: 0.12 },
+      spore: { color: 0xa6df77, trail: 0xddfbb1, speed: 10, size: 0.34, tail: 0.25, arc: 0.7 },
       spit: { color: 0xc9d84e, trail: 0xefff7a, speed: 9, size: 0.28, tail: 0.16, arc: 0.42 },
     };
     return specs[kind] || specs.soldier;
@@ -6829,7 +6830,7 @@ class App {
     if (kind === 'tower' || kind === 'ballista' || kind === 'flame' || kind === 'outpost' || kind === 'outpostSiege') {
       forward = kind === 'ballista' ? 0.85 : 0.68;
       y = extra.fy ?? e.fy ?? 3.1;
-    } else if (kind === 'spit') {
+    } else if (kind === 'spit' || kind === 'spore') {
       forward = 0.42;
       y = extra.fy ?? e.fy ?? 0.92;
     } else if (e.fromId) {
@@ -7249,7 +7250,7 @@ class App {
       const dz = zb.z - this.focus.z;
       if (this._impostorOpen && lod > 0 && !combatSilhouette(zb, this.myHero()) && (dx * dx + dz * dz) > lod * lod) {
         const yaw = Math.atan2(zb.dirX, zb.dirZ);
-        this.impostors.write(zb.x, ground + air, zb.z, yaw, s0, s0, s0, zb.def.color || 0x9aa87a);
+        this.impostors.write(zb.x, ground + air, zb.z, yaw, s0, s0, s0, zb.def.color || 0x9aa87a, zb.type);
         continue;
       }
       const windup = zb.windup?.duration > 0
@@ -8265,7 +8266,7 @@ class App {
       if (far || hidden) {
         rec.mesh.visible = false;
         if (far && !hidden) {
-          this.impostors.write(u.x, ground + air, u.z, u.facing, u.def.scale || 1, u.def.scale || 1, u.def.scale || 1, u.def.color || 0xd8c7a2);
+          this.impostors.write(u.x, ground + air, u.z, u.facing, u.def.scale || 1, u.def.scale || 1, u.def.scale || 1, u.def.color || 0xd8c7a2, u.key);
         }
         continue;
       }
@@ -8998,7 +8999,7 @@ class App {
       for(const [actors,enemy] of [[this.game.units,false],[this.game.zombies,true]])for(const unit of actors){
         if(unit.dead||unit.hp<=0)continue;
         if(enemy&&!vision.some(v=>Math.hypot(v.x-unit.x,v.z-unit.z)<v.radius))continue;
-        const world=new THREE.Vector3(unit.x,this.map.groundY(unit.x,unit.z)+arsenalHeight(unit)+(unit.hero?1.3:.9),unit.z);
+        const world=new THREE.Vector3(unit.x,this.map.groundY(unit.x,unit.z)+arsenalHeight(unit)+(unit.def.air?0.1:unit.hero?1.3:.9),unit.z);
         const screen=world.clone().project(this.camera);
         if(screen.z< -1||screen.z>1)continue;
         const distance=Math.hypot(rect.left+(screen.x+1)*rect.width/2-e.clientX,rect.top+(1-screen.y)*rect.height/2-e.clientY);
@@ -10204,6 +10205,20 @@ class App {
             this.shake = Math.max(this.shake, 0.12);
             break;
           }
+          if (e.kind === 'siege_tank' || e.kind === 'strike_plane') {
+            const plane = e.kind === 'strike_plane';
+            const muzzle = this._muzzlePoint(e, e.kind);
+            this.audio.shoot(plane ? 'tower' : 'shotgun');
+            this.burst(muzzle.x, muzzle.y, muzzle.z,
+              { count: plane ? 7 : 10, color: 0xffd299, speed: 1.3, life: 0.27, size: 0.74 });
+            this._spawnProjectile(e, {
+              ty: plane ? 0.17 : undefined,
+              impact: { kind: e.kind, color: plane ? 0xffa268 : 0xffd590,
+                count: plane ? 24 : 14, radius: plane ? 4.2 : 1.25,
+                burst: plane ? 16 : 10, speed: 3.2, life: 0.44, size: 0.58, up: 1.3, spread: 0.55 },
+            });
+            break;
+          }
           if (e.kind === 'shotgun') {
             // Point-blank thunder: pellets now travel to the actual hit volume
             // before the impact VFX fires, so the eye can track the shot.
@@ -10378,23 +10393,26 @@ class App {
           this.audio.click();
           this.burst(e.x, 2.8, e.z, { count: 8, color: 0xffe9a8, speed: 1.2, life: 0.4, size: 0.36, up: 1.2 });
           break;
-        case 'spit':
+        case 'spit': {
+          const shot = e.enemyShot === 'spore' ? 'spore' : 'spit';
+          const color = shot === 'spore' ? 0xa6df77 : 0xc9d84e;
           this.bhitSfxT -= 1;
           if (this.bhitSfxT <= 0) { this.audio.hitBuilding(); this.bhitSfxT = 4; }
           if (e.fromId) this.zombieAttacks.set(e.fromId, { t: 0.36, dur: 0.36, tx: e.x, tz: e.z });
           this._spawnProjectile(e, {
-            kind: 'spit',
+            kind: shot,
             fy: 0.92,
             ty: e.targetKind === 'building' ? 1.0 : 0.62,
-            impact: { kind: 'spit', color: 0xc9d84e, count: 10, radius: 0.75, burst: 8, speed: 1.4, life: 0.28, size: 0.34, up: 0.9, spread: 0.2 },
+            impact: { kind: shot, color, count: 10, radius: 0.75, burst: 8, speed: 1.4, life: 0.28, size: 0.34, up: 0.9, spread: 0.2 },
           });
           {
-            const muzzle = this._muzzlePoint(e, 'spit', { fy: 0.92 });
-            const hit = this._targetPoint(e, 'spit', { ty: e.targetKind === 'building' ? 1 : 0.65 });
+            const muzzle = this._muzzlePoint(e, shot, { fy: 0.92 });
+            const hit = this._targetPoint(e, shot, { ty: e.targetKind === 'building' ? 1 : 0.65 });
             this.stream(muzzle.x, muzzle.y, muzzle.z, hit.x, hit.y, hit.z,
-              { count: 2, color: 0xc9d84e, size: 0.34, life: 0.22 });
+              { count: 2, color, size: 0.34, life: 0.22 });
           }
           break;
+        }
         case 'claimStarted': {
           const site = this.map?.sites?.[e.site];
           this.ui.showBanner(`🏳️ Claiming ${site?.name || 'the town'} — hold your ground · ${CLAIM_SECONDS}s`, '', 2600);

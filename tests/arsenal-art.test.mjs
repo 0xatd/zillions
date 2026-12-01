@@ -5,6 +5,7 @@ const { Box3, Matrix4, Scene, Vector3 } = await import('three');
 const { animateArsenal, arsenalHeight, buildArsenalModel } = await import('../src/arsenal-art.js');
 const { buildBuildingMesh } = await import('../src/building-art.js');
 const { HordeArt } = await import('../src/horde-art.js');
+const { UnitImpostors } = await import('../src/unit-impostors.js');
 
 test('arsenal models retain unique silhouettes, a weapon socket and shared geometry', () => {
   const bounds = new Set();
@@ -89,4 +90,30 @@ test('arsenal production tiers have their own grounded models and grow verticall
     }
     assert.ok(heights[0] < heights[1] && heights[1] < heights[2], heights.join(' < '));
   }
+});
+
+
+test('distant hardware keeps separate silhouettes in low-cost instance batches', () => {
+  const scene = new Scene();
+  const impostors = new UnitImpostors(scene, 6);
+  impostors.begin();
+  for (const key of ['scout_jeep', 'siege_tank', 'gunship', 'anti_air', 'strike_plane', 'breaker', 'brood', 'spore', 'walker']) {
+    impostors.write(0, key === 'gunship' ? 3.2 : 0, 0, 0, 1, 1, 1, 0xff00ff, key);
+    impostors.write(1, 0, 0, 0, 1, 1, 1, 0xff00ff, key);
+  }
+  impostors.commit();
+  assert.equal(impostors.batches.size, 9);
+  for (const { mesh } of impostors.batches.values()) {
+    assert.equal(mesh.count, 2);
+    assert.ok(mesh.geometry.attributes.position.count / 3 < 260);
+  }
+  const matrix = new Matrix4();
+  const gunship = impostors.batches.get('gunship').mesh;
+  gunship.getMatrixAt(0, matrix);
+  assert.ok(Math.abs(matrix.elements[13] - 3.2) < 1e-6);
+  impostors.begin();
+  impostors.commit();
+  assert.equal(gunship.count, 0);
+  impostors.dispose();
+  assert.equal(scene.children.length, 0);
 });
