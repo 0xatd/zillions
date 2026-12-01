@@ -1,4 +1,4 @@
-import { combinedArmsFor } from './combined-arms.js';
+import { alliedMatchup, combinedArmsFor, plotMusterRoster, upgradeAlliedDef } from './combined-arms.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
 import { castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellAttack, spellAfterAttack, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
@@ -370,6 +370,7 @@ export class Game {
         id: u.id, expeditionOwner:u.expeditionOwner ?? null, k: u.key, x: snapNum(u.x), z: snapNum(u.z),
         order: this.units.indexOf(u),
         hp: snapNum(u.hp), camp: u.camp || 0,
+        ...(u.rosterUpgrade ? { rosterUpgrade: u.rosterUpgrade } : {}),
         hx: snapNum(u.holdX || u.x), hz: snapNum(u.holdZ || u.z), ho: u.holdOrder ? 1 : 0, fi: u.focusId ?? null,
         cd: snapNum(u.cooldown || 0), rt: snapNum(u.retargetT || 0), facing: snapNum(u.facing || 0),
         target: u.target ? u.target.id : null, targetNest: u.targetNest ? u.targetNest.id : null,
@@ -480,7 +481,7 @@ export class Game {
       startedAt: Number.isFinite(snap.firstSiege.startedAt) ? snap.firstSiege.startedAt : snap.firstSiege.stage === 'opening' ? null : this.time,
     } : null;
     if (this.site >= 0) {
-      this.plots = generatePlots(this.map, this.map.sites[this.site], { levelId: this.levelId, siteIdx: this.site });
+      this.plots = generatePlots(this.map, this.map.sites[this.site], { levelId: this.levelId, siteIdx: this.site, mode: this.mode });
       this._claimed = true; // ownership comes from the save, not a fresh roll
       this._buildLaneSystems(this.map.sites[this.site]);
     }
@@ -599,7 +600,7 @@ export class Game {
     let hadDirectArmyOrders = false;
 
     for (const us of snap.units) {
-      const u = this._spawnUnit(us.k, us.x, us.z, us.camp || null);
+      const u = this._spawnUnit(us.k, us.x, us.z, us.camp || null, us.rosterUpgrade);
       u.expeditionOwner = us.expeditionOwner ?? null;
       u.id = us.id; // keep saved ids so they can't collide with future spawns
       u.hp = us.hp;
@@ -1029,7 +1030,7 @@ export class Game {
     if (!site) return;
     this.site = siteIdx;
     this.foundedAt = this.time;
-    this.plots = generatePlots(this.map, site, { levelId: this.levelId, siteIdx: siteIdx });
+    this.plots = generatePlots(this.map, site, { levelId: this.levelId, siteIdx, mode: this.mode });
     const hqPlot = this.plots.find((pl) => pl.kind === 'hq');
     this._construct(hqPlot, true); // the Keep rises with the founding
     this.hq = this.buildings.find((b) => b.kind === 'hq');
@@ -1337,6 +1338,7 @@ export class Game {
       if (kind.perTile) def.cost = Math.ceil(def.cost * plot.tiles.length);
       return def;
     }
+    if (t.lines) return Object.hasOwn(t.lines, plot.branch) ? t.lines[plot.branch] : null;
     if (kind.perTile) {
       return { ...t, cost: Math.ceil(t.cost * plot.tiles.length) };
     }
@@ -1505,6 +1507,7 @@ export class Game {
   _offerBlurb(plot, def, mode) {
     if (mode === 'repair') return 'Pays for the missing health. The building keeps fighting, and the health returns when the timer ends.';
     if (mode === 'rebuild') return 'Raises the ruin at half price. It stands when the timer ends.';
+    if (def?.roster && def.blurb) return def.blurb;
     const current = plot.tier > 0 ? this.tierDef(plot, plot.tier) : null;
     if (mode === 'upgrade' && current && def) {
       const bits = [];
@@ -1714,7 +1717,7 @@ export class Game {
       this.emit({ type: 'build', kind: plot.kind, plotId: plot.id, tier: plot.tier, x: plot.cx, z: plot.cz });
     }
     plot.ruined = false;
-    if (PLOT_KINDS[plot.kind].unit) plot.musterT = this._campEvery(def.every);
+    if (plotMusterRoster(PLOT_KINDS[plot.kind], def).length) plot.musterT = this._campEvery(def.every);
     this.msg(`${PLOT_KINDS[plot.kind].icon} ${def.name} stands again.`, 'info');
   }
 
@@ -1754,8 +1757,8 @@ export class Game {
     }
 
     // Camps are faucets: they muster a squad now, then again on their timer.
-    const unitKey = PLOT_KINDS[plot.kind].unit;
-    if (unitKey) {
+    const roster = plotMusterRoster(PLOT_KINDS[plot.kind], def);
+    if (roster.length) {
       plot.musterT = this._campEvery(def.every);
       this._muster(plot, def);
     }
@@ -1766,10 +1769,10 @@ export class Game {
 
     this.emit({ type: 'build', kind: plot.kind, plotId: plot.id, tier: plot.tier, x: plot.cx, z: plot.cz });
     if (!free) {
-      if (unitKey) {
-        const unit = this.unitDef(unitKey);
+      if (roster.length) {
+        const troops = roster.map(({ key, count }) => `${count} ${this.unitDef(key).name}${count === 1 ? '' : 's'}`).join(' · ');
         const guard = def.dmg ? ` Short-range guns add ${def.dmg} damage at ${def.range} tiles.` : '';
-        this.msg(`${PLOT_KINDS[plot.kind].icon} ${def.name} raised: ${def.count} ${unit.name}${def.count === 1 ? '' : 's'} every ${def.every}s.${guard} Defend holds the Keep; Follow escorts heroes; Push takes the lanes.`, 'info');
+        this.msg(`${PLOT_KINDS[plot.kind].icon} ${def.name} raised: ${troops} every ${def.every}s.${guard} Defend holds the Keep; Follow escorts heroes; Push takes the lanes.`, 'info');
       } else {
         this.msg(`${PLOT_KINDS[plot.kind].icon} ${def.name} ${plot.tier > 1 ? 'upgraded' : 'raised'}!`, 'info');
       }
@@ -2057,10 +2060,9 @@ export class Game {
     const step = 0.5;
     this._campT = step;
     for (const plot of this.plots) {
-      const kd = PLOT_KINDS[plot.kind];
-      if (!kd.unit || plot.tier === 0 || plot.ruined) continue;
+      if (plot.tier === 0 || plot.ruined) continue;
       const def = this.tierDef(plot, plot.tier);
-      if (!def || !def.every) continue;
+      if (!def?.every || !plotMusterRoster(PLOT_KINDS[plot.kind], def).length) continue;
       const standing = this.buildings.some((b) => b.plotId === plot.id && b.alive);
       if (!standing) continue;
       const every = this._campEvery(def.every);
@@ -2093,25 +2095,26 @@ export class Game {
   }
 
   _muster(plot, def) {
-    const kindDef = PLOT_KINDS[plot.kind];
-    // A living producer is an uncapped faucet. It musters its full squad on
-    // every cycle until the building is destroyed or the plot is ruined.
-    const squadId = `${plot.id}:${plot.musterSeq || 0}`;
-    plot.musterSeq = (plot.musterSeq || 0) + 1;
-    for (let i = 0; i < def.count; i++) {
-      const a = (i / Math.max(1, def.count)) * Math.PI * 2;
-      let sx = plot.cx + Math.cos(a) * 1.6, sz = plot.cz + 1.4 + Math.sin(a) * 0.8;
-      // Terrain-hugging districts put some camps' doorsteps on a cliff lip:
-      // never muster a soldier into rock or a neighbour's walls.
-      if (!this._safeTile(sx, sz)) [sx, sz] = this._reseat(sx, sz) || [sx, sz];
-      const u = this._spawnUnit(kindDef.unit, sx, sz, plot.id);
-      u.homeNodeId = plot.nodeId != null ? plot.nodeId : null;
-      u.squadId = squadId;
-      u.squadIndex = i;
-      u.squadSize = def.count;
+    const roster = plotMusterRoster(PLOT_KINDS[plot.kind], def);
+    let total = 0;
+    for (const { key, count, upgrade } of roster) {
+      const squadId = `${plot.id}:${plot.musterSeq || 0}`;
+      plot.musterSeq = (plot.musterSeq || 0) + 1;
+      for (let i = 0; i < count; i++) {
+        const a = (i / Math.max(1, count)) * Math.PI * 2;
+        let sx = plot.cx + Math.cos(a) * 1.6, sz = plot.cz + 1.4 + Math.sin(a) * 0.8;
+        // Terrain-hugging districts put some doorsteps on a cliff lip.
+        if (!this._safeTile(sx, sz)) [sx, sz] = this._reseat(sx, sz) || [sx, sz];
+        const u = this._spawnUnit(key, sx, sz, plot.id, upgrade);
+        u.homeNodeId = plot.nodeId != null ? plot.nodeId : null;
+        u.squadId = squadId;
+        u.squadIndex = i;
+        u.squadSize = count;
+      }
+      total += count;
     }
     if (this.stance === 'defend') this._anchorDefense();
-    this.emit({ type: 'muster', x: plot.cx, z: plot.cz, n: def.count, kind: plot.kind });
+    this.emit({ type: 'muster', x: plot.cx, z: plot.cz, n: total, kind: plot.kind });
   }
 
   // Cycle a tower's targeting doctrine. Free, instant, and the cheapest real
@@ -3120,8 +3123,9 @@ export class Game {
   // The definition this match's culture musters for a trade.
   unitDef(key) { return unitDefFor(this.culture, key); }
 
-  _spawnUnit(key, x, z, camp = null) {
-    const d = this.unitDef(key);
+  _spawnUnit(key, x, z, camp = null, upgrade = null) {
+    const base = this.unitDef(key);
+    const d = upgradeAlliedDef(base, upgrade);
     const u = {
       id: nextId++, key, def: d, x, z, hp: d.hp, maxHp: d.hp,
       camp, path: null, pathI: 0, cooldown: 0, target: null,
@@ -3129,6 +3133,7 @@ export class Game {
       route: null, routeI: 0, targetNodeId: null, targetGi: -1,
       squadId: null, squadIndex: -1, squadSize: 0,
     };
+    if (d !== base) u.rosterUpgrade = upgrade;
     // Born during a DEFEND order: take a slot on the Keep ring, not a freeze
     // at the barracks door.
     if (this.stance === 'defend' || this.stance === 'rally') {
@@ -5250,6 +5255,7 @@ export class Game {
   }
 
   _updateUnits(dt) {
+    const combinedArms = combinedArmsFor(this.levelId, this.mode);
     for (const u of this.units) {
       // Temporary allies (Tiger's clones, Aaron's spirit sentinel) expire on
       // their own clock instead of dying to damage. No XP/coins either way —
@@ -5349,11 +5355,14 @@ export class Game {
         const range = u.hero ? this.heroRange(u) : u.def.range;
         // A pushing squad only stops for what is actually on top of it.
         const seek = hunting ? Math.max(range + 2, 10) : range;
-        let best = null, bd = seek * seek;
+        let best = null, bd = seek * seek, bestScore = Infinity;
         for (const zb of nearbyBuckets(this._zombieBuckets, this.zombies, u.x, u.z, seek)) {
           if (zb.dead) continue;
           const d = dist2(u.x, u.z, zb.x, zb.z);
-          if (d < bd) { bd = d; best = zb; }
+          if (d >= seek * seek) continue;
+          const matchup = combinedArms && !u.hero ? alliedMatchup(u.key, zb.type) : 1;
+          const score = d / (matchup * matchup);
+          if (score < bestScore) { bd = d; bestScore = score; best = zb; }
         }
         // Hunting troops do not acquire contacts through stone: a squad
         // sealed behind its own rampart would stand at the wall firing at a
@@ -5414,7 +5423,8 @@ export class Game {
         if (dist2(u.x, u.z, zb.x, zb.z) <= attackRange * attackRange) {
           u.cooldown = 1 / (w.rof * rofMult);
           u.facing = Math.atan2(zb.x - u.x, zb.z - u.z);
-          const dmg = u.hero ? spellAttack(this,u,zb,hitDmg()) : hitDmg();
+          const rolled = hitDmg();
+          const dmg = combinedArms ? rolled * alliedMatchup(u.key, zb.type) : rolled;
           const hpBefore = zb.hp;
           this.damageZombie(zb, dmg, u.x, u.z, w.types || null, u.hero ? u.mods : null);
           const hitDamage = Math.max(0, hpBefore - zb.hp);
@@ -5424,11 +5434,14 @@ export class Game {
             const s2 = w.splash * w.splash;
             for (const zb2 of nearbyBuckets(this._zombieBuckets, this.zombies, zb.x, zb.z, w.splash)) {
               if (zb2 === zb || zb2.dead) continue;
-              if (dist2(zb.x, zb.z, zb2.x, zb2.z) <= s2) this.damageZombie(zb2, dmg * 0.55, u.x, u.z, w.types || null, u.hero ? u.mods : null);
+              if (dist2(zb.x, zb.z, zb2.x, zb2.z) <= s2) {
+                const matchup = combinedArms ? alliedMatchup(u.key, zb2.type) : 1;
+                this.damageZombie(zb2, rolled * matchup * 0.55, u.x, u.z, w.types || null);
+              }
             }
           }
           const kind = u.hero ? (w.melee ? 'melee' : w.shotgun ? 'shotgun' : 'hero') : u.key;
-          this.emit({ type: 'shot', kind, fromId: u.id, heroKey: u.hero ? u.key : null, fx: u.x, fz: u.z, tx: zb.x, tz: zb.z, fy: u.hero ? 0.9 : 0.7, targetScale: zb.def.scale, damage: hitDamage, crit: attackCrit });
+          this.emit({ type: 'shot', kind, fromId: u.id, heroKey: u.hero ? u.key : null, fx: u.x, fz: u.z, tx: zb.x, tz: zb.z, fy: w.muzzleHeight || 0.7, targetScale: zb.def.scale, damage: hitDamage, crit: attackCrit });
           if (w.noise > 0) this.wakeZombies(u.x, u.z, w.noise);
         }
       } else if (u.targetNest && u.targetNest.alive && u.cooldown <= 0) {

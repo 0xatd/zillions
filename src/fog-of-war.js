@@ -33,9 +33,10 @@ export function fogBuildingSources(game) {
 export function fogMobileSources(game, limit = MAX_VISION_SOURCES) {
   if (!game || !Array.isArray(game.units) || limit <= 0) return [];
   const sources=[];
-  const addUnit=u=>sources.push({x:Number(u.x)||0,z:Number(u.z)||0,radius:u.hero?HERO_VISION_RADIUS:TROOP_VISION_RADIUS});
+  const addUnit=u=>sources.push({x:Number(u.x)||0,z:Number(u.z)||0,radius:u.hero?HERO_VISION_RADIUS:(u.def?.vision || TROOP_VISION_RADIUS)});
   for (const u of game.units) if (u?.hero && !u.dead) {addUnit(u);if(sources.length>=limit)return sources;}
-  for (const u of game.units) if (u && !u.hero && !u.dead) {addUnit(u);if(sources.length>=limit)return sources;}
+  for (const u of game.units) if (u && !u.hero && !u.dead && u.def?.vision) {addUnit(u);if(sources.length>=limit)return sources;}
+  for (const u of game.units) if (u && !u.hero && !u.dead && !u.def?.vision) {addUnit(u);if(sources.length>=limit)return sources;}
   return sources;
 }
 
