@@ -132,9 +132,24 @@ export const COACH_COLONY_PLAN = Object.freeze({
   steps: Object.freeze(COACH_STEPS.filter((step) => !['victory', 'push'].includes(step.id))),
 });
 
-export function coachPlan(game) {
+const TOUCH_COACH_COPY = {
+  ride: 'Tap a gold flag, then choose Ride there and claim. You can also tap open ground to move. Claiming costs 40 gold and takes 3 seconds.',
+  move: 'Tap open ground to move. Tap a visible enemy to inspect it, then choose Attack to pursue.',
+  found: 'Tap a gold flag and choose Claim. Hold your ground for 3 seconds.',
+  build: 'Tap a Tower or Militia Camp foundation, then choose Build. You can build from anywhere. A Cottage or Field is the economy opening.',
+  stances: 'Tap Defend Keep below. Your squads stay home while you intercept the attackers.',
+  attack: 'Tap a visible enemy, then choose Attack. Pick off acid spitters and move out of the brute’s orange ring. Use your abilities while construction continues.',
+  push: 'First siege broken. Tap Push lanes below. Escort your squads to a node to claim income and new defenses.',
+};
+
+export function coachPlan(game, { touch = false } = {}) {
   if (!game || game.mode === 'labyrinth' || game.mode === 'daily') return null;
-  return game.firstSiege ? COACH_SIEGE_PLAN : COACH_COLONY_PLAN;
+  const plan = game.firstSiege ? COACH_SIEGE_PLAN : COACH_COLONY_PLAN;
+  if (!touch) return plan;
+  return {
+    ...plan,
+    steps: plan.steps.map(step => ({ ...step, body: TOUCH_COACH_COPY[step.id] || step.body })),
+  };
 }
 
 export function freshCoach(plan = COACH_SIEGE_PLAN) {

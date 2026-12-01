@@ -139,6 +139,8 @@ export class UI {
     minimap.addEventListener('pointercancel', releaseMinimap);
     minimap.addEventListener('lostpointercapture', () => { minimapPointer = null; });
     q('#battle-details-content').onclick = event => {
+      const attack = event.target.closest('[data-attack-enemy]');
+      if (attack && !attack.disabled) this.cb.onAttackEnemy?.(Number(attack.dataset.attackEnemy));
       const button=event.target.closest('[data-focus-enemy]');
       if(button && !button.disabled)this.cb.onFocusEnemy?.(button.dataset.focusEnemy==='clear'?null:Number(button.dataset.focusEnemy));
     };
@@ -2915,8 +2917,8 @@ export class UI {
     this.root.querySelector('#build-card')?.focus({ preventScroll: true });
   }
 
-  inspectUnit(game, unit, enemy = false) {
-    this._battlePanel = {mode:'unit',game,id:unit.id,enemy};
+  inspectUnit(game, unit, enemy = false, { touch = false } = {}) {
+    this._battlePanel = { mode: 'unit', game, id: unit.id, enemy, touch };
   }
 
   // Several own units selected: a summary card, not one unit's sheet.
@@ -2960,7 +2962,10 @@ export class UI {
       const hero=game.heroes[player],enemy=game.zombies.find(z=>z.id===selection.id);
       const focused=hero?.focusId===enemy?.id,canFocus=game.canFocusEnemy(hero,enemy);
       const focusAction=`<button class="focus-enemy" data-focus-enemy="${focused?'clear':enemy?.id}" ${!focused&&!canFocus?'disabled':''}>${focused?'Clear attack focus':'Focus attacks'}</button><p>${focused?'Your hero prioritizes this enemy.':canFocus?'Prioritize this enemy; movement stays manual.':'Move your hero into weapon range to focus.'}</p>`;
-      html=html.replace('<dl>',focusAction+'<dl>');
+      const action = selection.touch
+        ? `<button type="button" class="focus-enemy" data-attack-enemy="${enemy.id}">Attack</button>`
+        : focusAction;
+      html = html.replace('<dl>', action + '<dl>');
     }
     panel.classList.remove('hidden');
     if(body.innerHTML!==html)body.innerHTML=html;

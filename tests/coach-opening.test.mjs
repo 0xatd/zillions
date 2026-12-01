@@ -85,7 +85,7 @@ test('the first lesson opens on arrival, for every colony mode, and never comes 
   const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /this\.game\.firstSiege\) this\._startCoach\(\)/, 'the first-siege gate no longer hides the coach');
   const open = source.slice(source.indexOf('_openOpeningLessons() {'), source.indexOf('_clearWorldMeshes() {'));
-  assert.match(open, /coachPlan\(this\.game\)/, 'the mode gate lives in the lesson plan');
+  assert.match(open, /coachPlan\(this\.game, \{ touch \}\)/, 'the mode gate lives in the lesson plan');
   assert.match(open, /if \(plan\) this\._startCoach\(plan\)/);
   assert.match(open, /else if \(this\.game\.mode !== 'daily'\) this\._startTutorial\(\)/, 'Labyrinth keeps its opening notes');
   const frame = source.slice(source.indexOf('  frame() {'), source.indexOf('  frame() {') + 1600);

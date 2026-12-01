@@ -365,6 +365,7 @@ class App {
       onLook: (x, z) => this._lookAt(x, z),
       onBuilder: (c) => this.issue({...c,p:this.myPlayer}),
       onFocusEnemy: (id) => this.issue({t:'focus',p:this.myPlayer,id}),
+      onAttackEnemy: id => this._attackInspectedEnemy(id),
       onStance: (s) => s === 'rally' ? this._armRally() : this._orderStance(s),
       onRestart: () => this._restartOrReturn(),
       isWorldBattle: () => !!this._match?.world,
@@ -1416,7 +1417,8 @@ class App {
     if (!this._pendingLessons || this.missionIntro || !this.game) return;
     this._pendingLessons = false;
     if (this.profile.games || this.profile.tutorialDone) return;
-    const plan = coachPlan(this.game);
+    const touch = !!window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches;
+    const plan = coachPlan(this.game, { touch });
     if (plan) this._startCoach(plan);
     else if (this.game.mode !== 'daily') this._startTutorial();
   }
@@ -8890,6 +8892,11 @@ class App {
       }
       this.audio.init();
       if (!this.game || this.game.over || !this.ui.root.querySelector('#overlay').classList.contains('hidden')) return;
+      if (e.pointerType === 'touch' && !e.isPrimary) {
+        this._boxDrag = null;
+        this._paintSelectBox(null);
+        return;
+      }
       if (e.button === 2 && this.pendingAbility != null) { this.pendingAbility = null; return; }
       if (e.button === 2 || (e.button === 0 && (this._attackMoveArmed || this._rallyArmed))) {
         this._issuePointerOrder(e);
@@ -8954,14 +8961,17 @@ class App {
 
   // A press that did not move: a unit under the pointer is selected (an
   // enemy is only inspected; shift toggles an own unit), else the plot or
-  // founding flag under it opens its panel, else everything is cleared.
+  // founding flag under it opens its panel. Open ground moves on touch and
+  // clears the selection on mouse.
   _clickSelect(drag, e) {
     if (drag.unit) {
       if (drag.enemy) {
         // Do not inspect an enemy through an occluding terrain ridge.
         const direction = drag.world.clone().sub(this.camera.position), distance = direction.length();
         const ray = new THREE.Raycaster(this.camera.position, direction.normalize(), 0, distance - .2);
-        if (!ray.intersectObject(this.terrain, true).length) this.ui.inspectUnit(this.game, drag.unit, true);
+        if (!ray.intersectObject(this.terrain, true).length) {
+          this.ui.inspectUnit(this.game, drag.unit, true, { touch: e.pointerType === 'touch' });
+        }
       } else {
         // Double-click takes every unit of that kind nearby, as Warcraft 3 does.
         const now = performance.now();
@@ -8983,6 +8993,12 @@ class App {
     const site = this._siteUnderPointer(e);
     if (site != null) { this._buildSiteIdx = site; this._buildPlotId = null; this._buildCardOpen = true; this._clearSelection(); return; }
     this._closeBuildPanel();
+    if (e.pointerType === 'touch') {
+      const ground = this._groundUnderPointer(e);
+      if (ground) this._issueWorldOrder('move', ground);
+      this._refreshSelectionPanel();
+      return;
+    }
     this._clearSelection();
   }
 
@@ -9101,13 +9117,28 @@ class App {
     if (!order) return;
     const point = picked.enemy ? picked.unit : picked.ground;
     if (!point) return;
-    const q = quantizeOrder(point.x, point.z);
+    this._issueWorldOrder(order.k, point, picked.enemy ? picked.unit.id : null);
+  }
+
+  _attackInspectedEnemy(id) {
+    if (!this.game || this.game.over || this.replay || this.mpRole === 'spectator') return;
+    const unit = this.game.zombies.find(enemy => enemy.id === id && !enemy.dead && enemy.hp > 0);
+    if (!unit || !visibleInFog(fogVisionSources(this.game), unit.x, unit.z)) return;
+    this._issueWorldOrder('attack', unit, id);
+  }
+
+  _issueWorldOrder(kind, point, target = null) {
+    if (!this.game || this.game.over || this.replay || this.mpRole === 'spectator' || this.missionIntro) return;
     // The selection takes the order: troops move as one, the hero when he is
     // in it — or when nothing else is, which is the classic hero-only flow.
-    const troops = [...this._selection].filter((id) => this.game.units.some((u) => u.id === id && !u.hero && !u.dead && u.hp > 0));
+    const troops = [...this._selection].filter(id => this.game.units.some(unit =>
+      unit.id === id && !unit.hero && !unit.dead && unit.hp > 0));
     const hero = this.game.heroes[this.myPlayer];
-    for (const cmd of selectionOrders({ troops, hero: !!hero && !hero.dead && this._selection.has(hero.id), k: order.k, x: point.x, z: point.z, id: picked.enemy ? picked.unit.id : null })) this.issue(cmd);
-    this._showOrderMarker(q.x, q.z, order.k);
+    const heroSelected = !!hero && !hero.dead && this._selection.has(hero.id);
+    const orders = selectionOrders({ troops, hero: heroSelected, k: kind, x: point.x, z: point.z, id: target });
+    for (const cmd of orders) this.issue(cmd);
+    const marker = orders[0];
+    if (marker) this._showOrderMarker(marker.x, marker.z, kind);
   }
 
   _pickPointer(e) {
@@ -9124,11 +9155,19 @@ class App {
       const distance = Math.hypot(rect.left + (screen.x + 1) * rect.width / 2 - e.clientX, rect.top + (1 - screen.y) * rect.height / 2 - e.clientY);
       if (distance < closest) { closest = distance; best = unit; }
     }
-    const pointer = new THREE.Vector2((e.clientX - rect.left) / rect.width * 2 - 1, 1 - (e.clientY - rect.top) / rect.height * 2);
+    return { enemy: !!best, unit: best, ground: this._groundUnderPointer(e, rect) };
+  }
+
+  _groundUnderPointer(e, rect = this.canvas.getBoundingClientRect()) {
+    if (!this.terrain || !this.camera) return null;
+    const pointer = new THREE.Vector2(
+      (e.clientX - rect.left) / rect.width * 2 - 1,
+      1 - (e.clientY - rect.top) / rect.height * 2,
+    );
     const ray = new THREE.Raycaster();
     ray.setFromCamera(pointer, this.camera);
-    const hit = this.terrain ? ray.intersectObject(this.terrain, true)[0] : null;
-    return { enemy: !!best, unit: best, ground: hit ? { x: hit.point.x, z: hit.point.z } : null };
+    const hit = ray.intersectObject(this.terrain, true)[0];
+    return hit ? { x: hit.point.x, z: hit.point.z } : null;
   }
 
   _showOrderMarker(x, z, kind) {

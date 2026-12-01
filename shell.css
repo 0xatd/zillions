@@ -173,6 +173,19 @@ body { font-family: var(--font-display); }
 #combat-alert, .combat-alert { position: absolute; top: 52px; left: 12px; right: auto; max-width: 280px; z-index: var(--z-hud-float); }
 #messages { top: auto; left: auto; right: 308px; bottom: calc(var(--command-height) + 16px); max-width: 340px; z-index: var(--z-hud); }
 .battle-details { top: 52px; right: 12px; z-index: var(--z-hud-float); max-height: calc(100vh - var(--command-height) - 150px); }
+/* Leave the inspector's close control below Friends on touch screens. */
+@media (hover: none) and (pointer: coarse) {
+  .battle-details {
+    top: 90px;
+    max-height: calc(100dvh - max(var(--command-height), 140px) - 108px);
+  }
+}
+@media (hover: none) and (pointer: coarse) and (max-width: 760px) and (min-height: 540px) {
+  .battle-details {
+    top: 190px;
+    max-height: calc(100dvh - max(var(--command-height), 240px) - 205px);
+  }
+}
 .builder-controls { top: auto; left: calc(var(--minimap-size) + 20px); bottom: calc(var(--command-height) + 16px); z-index: var(--z-hud-float); max-width: 280px; }
 .coach { top: auto !important; right: auto !important; left: calc(var(--minimap-size) + 20px) !important; bottom: calc(var(--command-height) + 92px) !important; z-index: var(--z-hud); width: min(320px, 28vw); }
 #invitetoast, #waitind { top: 108px; left: 50%; right: auto; transform: translateX(-50%); z-index: var(--z-toast); }

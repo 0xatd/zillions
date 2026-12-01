@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game.js';
+import { coachPlan } from '../src/first-run.js';
 import { pickPadForPixels, isDoubleClick, sameKindNearby, unitKind } from '../src/combat-input.js';
 import { TILE } from '../src/config.js';
 import { stateHash } from '../src/lockstep-hash.js';
@@ -64,6 +65,17 @@ test('right-click orders move or attack-move and a plain left click does not', (
   const q = quantizeOrder(10.006, 12.004);
   assert.equal(q.x, 10);
   assert.equal(q.z, 12);
+});
+
+test('touch coaching explains tap orders while mouse coaching keeps the keyboard shortcuts', () => {
+  const game = { mode: 'campaign', firstSiege: {} };
+  const desktop = coachPlan(game);
+  const touch = coachPlan(game, { touch: true });
+  assert.match(desktop.steps[0].body, /Right-click/);
+  assert.match(touch.steps[0].body, /tap open ground to move/i);
+  assert.match(touch.steps.find(step => step.id === 'attack').body, /choose Attack/);
+  assert.deepEqual(touch.steps.map(step => step.id), desktop.steps.map(step => step.id));
+  assert.equal(coachPlan({ mode: 'daily' }, { touch: true }), null);
 });
 
 test('WASD camera pan is optional and still leaves one owner per key', () => {
