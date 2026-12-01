@@ -1,3 +1,4 @@
+import { clearTynorCues, syncTynorCues } from './tynor-visuals.js';
 import { plotPresentationRole } from './plot-presentation.js';
 import { plotUnderPointer, siteUnderPointer } from './battlefield-picking.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
@@ -1486,6 +1487,7 @@ class App {
   }
 
   _clearWorldMeshes() {
+    clearTynorCues(this);
     for (const rec of this.buildingMeshes?.values() || []) {
       this.scene.remove(rec.mesh);
       this._disposeObject3D(rec.mesh);
@@ -8849,13 +8851,7 @@ class App {
     if(hero&&!hero.dead&&target&&!target.dead&&visible(target.x,target.z)) {
       cue(target.x,target.z,.45,(hero.orderId===target.id||hero.focusId===target.id)?0xffc44c:0xff7777,.9);
     }
-    const fractures = hero?.spells?.fractures;
-    if (fractures) for (const enemy of g.zombies) {
-      const remaining = (fractures[enemy.id] || 0) - g.time;
-      if (remaining > 0 && !enemy.dead && visible(enemy.x, enemy.z)) {
-        cue(enemy.x, enemy.z, .72, 0xcba0ff, Math.min(.9, .4 + remaining * .2));
-      }
-    }
+    syncTynorCues(this, g, hero, visible);
   }
 
   // Outline what the player selected: own units with a ring each, an

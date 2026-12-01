@@ -135,7 +135,7 @@ export function updateSpells(g,h,dt) {
         const along=Math.max(0,Math.min(travel,(z.x-ax)*e.dx+(z.z-az)*e.dz));
         if((z.x-ax-e.dx*along)**2+(z.z-az-e.dz*along)**2<=e.radius**2){e.hit.push(z.id);hit(g,h,e,z);}
       }
-      g.emit({type:'brewzone',x:e.x,z:e.z,r:e.radius,color:e.color||0xffb347});
+      if (e.key !== 'faultline') g.emit({type:'brewzone',x:e.x,z:e.z,r:e.radius,color:e.color||0xffb347});
       if(e.remaining>0)keep.push(e);
     } else if(e.kind==='mend') {
       for(const ally of g.units)if((!g.alliedUnits||g.alliedUnits(h,ally))&&!ally.dead&&ally.hp>0&&d2(e,ally)<=e.radius**2)ally.hp=Math.min(ally.maxHp,ally.hp+e.heal);
