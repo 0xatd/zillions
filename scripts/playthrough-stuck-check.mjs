@@ -11,7 +11,8 @@
 // game (real terrain, mid-fight — the flat-map determinism check cannot see
 // field, pocket or spit-target state).
 //
-// Combine with --combined-arms-opening=infantry|recon|armor on Barrow and Cinder.
+// Compare --combined-arms-opening=infantry|recon|armor on Barrow and Cinder.
+// Use --combined-arms-opening=air on Black Vale to exercise a paid air-and-ground force.
 //
 // Debug env: DIFF=casual|normal|brutal, BOTLOG=1, TRACE=id,t0,t1 (unit or
 // zombie), TRACEMV=id,t0,t1, GRID=x,z,t (occupancy map), RDIFF=1 (first
@@ -25,12 +26,13 @@ const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const BUILDERS = process.argv.includes('--builders');
 const rotmireOpening = process.argv.find(arg => arg.startsWith('--rotmire-opening='))?.split('=')[1];
 const combinedOpening = process.argv.find(arg => arg.startsWith('--combined-arms-opening='))?.split('=')[1];
-if (combinedOpening && (!['infantry', 'recon', 'armor'].includes(combinedOpening) || BUILDERS)) {
-  throw Error('Choose infantry, recon, or armor for a manual combined-arms opening.');
+if (combinedOpening && (!['infantry', 'recon', 'armor', 'air'].includes(combinedOpening) || BUILDERS)) {
+  throw Error('Choose infantry, recon, armor, or air for a manual combined-arms opening.');
 }
 const HERO_KEYS = (process.env.HEROES || process.env.HERO || 'scott').split(',');
 const REPORT = process.argv.includes('--report');
 const IDS = (args[0] || '1,2,3,4,5').split(',').map(Number);
+if (combinedOpening === 'air' && IDS.some(id => id !== 5)) throw Error('The air opening is benchmarked on Black Vale (level 5).');
 const MAX_MIN = Number(args[1] || 30);
 const WINDOW = 12;       // seconds of no progress that count as stuck
 const SAMPLE = 0.5;      // seconds between watcher samples
@@ -41,6 +43,14 @@ const BARROW_RECON_BUILD_ORDER = [
   ['camp_ranger', 1, 2], ['camp_militia', 2, 2], ['camp_sniper', 2, 1],
   ['house', 1, 2], ['camp_ranger', 2, 2], ['camp_militia', 1, 4],
 ];
+const BLACK_VALE_AIR_BUILD_ORDER = [
+  ['farm', 1, 3], ['house', 1, 1], ['camp_militia', 1, 2],
+  ['tower', 1, 2], ['camp_sniper', 1, 1], ['hq', 2, 1], ['airfield', 2, 1],
+  ['tower', 2, 2], ['motor_pool', 1, 1, 'armor'], ['camp_militia', 2, 2],
+  ['camp_ranger', 1, 2], ['tower', 3, 1, 'flame'], ['airfield', 3, 1],
+  ['camp_sniper', 2, 1], ['farm', 2, 3], ['camp_ranger', 2, 2],
+  ['camp_militia', 1, 4], ['house', 2, 2], ['hq', 3, 1],
+];
 
 function play(targetLevel) {
   const level = levelById(targetLevel);
@@ -48,6 +58,11 @@ function play(targetLevel) {
   const game = new Game(map, process.env.DIFF || 'normal', HERO_KEYS, null, targetLevel, 'campaign', { culture: process.env.CULTURE || 'european' });
   const targetSite = 0;
   const barrowRecon = targetLevel === 4 && combinedOpening === 'recon';
+  const blackValeAir = combinedOpening === 'air';
+  const plannedOpening = barrowRecon ? BARROW_RECON_BUILD_ORDER : blackValeAir ? BLACK_VALE_AIR_BUILD_ORDER : null;
+  const milestones = barrowRecon ? [['sensorsAt', unit => unit.rosterUpgrade === 'sensors']]
+    : blackValeAir ? [['aaAt', unit => unit.key === 'anti_air'], ['gunshipAt', unit => unit.key === 'gunship'],
+      ['strikeAt', unit => unit.key === 'strike_plane']] : [];
   let restoreSame = null;
   let openingStarted = false;
   let openingMuster = null;
@@ -298,16 +313,17 @@ function play(targetLevel) {
       // A militia camp that already fell to ruin must not pin the army at home
       // forever: a standing army is reason enough to march.
       const armySize = game.units.filter((u) => !u.dead && !u.hero).length;
-      const protectKeep = barrowRecon && closeThreat && game.hq.hp / game.hq.maxHp < 0.7;
-      const infantry = barrowRecon ? game.units.filter(unit => !unit.hero && !unit.dead && !unit.def.vehicle).length : 0;
-      const readyArmy = barrowRecon ? infantry >= 16 || (!closeThreat && infantry >= 12)
+      const protectKeep = plannedOpening && closeThreat && game.hq.hp / game.hq.maxHp < 0.7;
+      const infantry = plannedOpening ? game.units.filter(unit => !unit.hero && !unit.dead && !unit.def.vehicle && !unit.def.air).length : 0;
+      const readyArmy = plannedOpening ? infantry >= (blackValeAir ? 18 : 16) || (!closeThreat && infantry >= 12)
         : builtCount('camp_militia') > 0 || armySize >= 8;
+      const pushAfter = blackValeAir ? 195 : barrowRecon ? 150 : 180;
       const readyToAttack = !protectKeep && (game.firstSiege?.stage === 'complete'
-        || (!game.firstSiege && game.time > (barrowRecon ? 150 : 180) && readyArmy));
+        || (!game.firstSiege && game.time > pushAfter && readyArmy));
       if (readyToAttack) setStance('attack');
-      else if (barrowRecon) setStance('defend');
+      else if (plannedOpening) setStance('defend');
       if (combinedOpening && !openingMuster) {
-        const kind = combinedOpening === 'infantry' ? 'camp_militia' : 'motor_pool';
+        const kind = combinedOpening === 'infantry' ? 'camp_militia' : blackValeAir ? 'airfield' : 'motor_pool';
         const plot = game.plots.find(candidate => candidate.kind === kind);
         assert.ok(plot, `${level.name} has no opening ${kind} plot`);
         const branch = kind === 'motor_pool' ? combinedOpening : null;
@@ -352,15 +368,17 @@ function play(targetLevel) {
           || candidates.find((plot) => (game.plotAction(plot)?.cost ?? Infinity) <= game.gold)
           || null;
       }
-      if (barrowRecon) {
-        if (openingMuster.sensorsAt == null && game.units.some(unit => !unit.dead && unit.rosterUpgrade === 'sensors')) {
-          openingMuster.sensorsAt = Math.round(game.time);
+      if (plannedOpening) {
+        for (const [field, matches] of milestones) {
+          if (openingMuster[field] == null && game.units.some(unit => !unit.dead && matches(unit))) {
+            openingMuster[field] = Math.round(game.time);
+          }
         }
-        // A recon opening needs rifle cover and sensors before committing
-        // scouts to the pass. Save for that upgrade before optional plots.
-        for (const [kind, tier, count] of BARROW_RECON_BUILD_ORDER) {
+        // Build a ground screen before the specialist upgrades. Reserve
+        // gold for the next priority instead of spending it on spare plots.
+        for (const [kind, tier, count, branch] of plannedOpening) {
           const matching = game.plots.filter(plot => plot.kind === kind
-            && (kind !== 'motor_pool' || plot.id === openingMuster.plot));
+            && (!barrowRecon || kind !== 'motor_pool' || plot.id === openingMuster.plot));
           const standing = matching.filter(plot => !plot.ruined
             && (plot.tier >= tier || (plot.work && plot.tier >= tier - 1))).length;
           if (standing >= count) continue;
@@ -368,7 +386,11 @@ function play(targetLevel) {
             .sort((a, b) => b.tier - a.tier
               || Math.hypot(a.cx - game.hq.cx, a.cz - game.hq.cz) - Math.hypot(b.cx - game.hq.cx, b.cz - game.hq.cz))[0];
           if (!next) continue;
-          plan = game.plotAction(next)?.cost <= game.gold ? next : null;
+          const action = game.plotAction(next);
+          if (action?.mode === 'branch' && branch && action.nt.options[branch]?.cost <= game.gold) {
+            command({ t: 'raise', id: next.id, b: branch, p: 0 });
+          }
+          plan = action?.cost <= game.gold ? next : null;
           break;
         }
       }
