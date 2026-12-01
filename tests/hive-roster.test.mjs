@@ -155,3 +155,42 @@ test('Rotmire teaches the ground matchups and Black Vale gives each hive a disti
   }
   assert.equal(hiveRoster(1, 'campaign', 0), null);
 });
+
+test('authored campaign counters fit the starting purse and intercept the first Black Vale flyers', () => {
+  const expected = [
+    [2, [['motor_pool', 'recon'], ['camp_militia']], 'scout_jeep'],
+    [2, [['camp_sniper'], ['camp_militia']], 'sniper'],
+    [5, [['airfield'], ['camp_militia'], ['tower']], 'anti_air'],
+  ];
+  for (const [level, opening, counter] of expected) {
+    const game = createGame(level);
+    game.foundCity(0, 0);
+    const purse = game.gold;
+    let spent = 0;
+    assert.equal(game.stats.coins, 0);
+    for (const [kind, branch = null] of opening) {
+      const plot = game.plots.find(plot => plot.kind === kind);
+      assert.ok(plot, kind);
+      const offer = game.plotOffers(plot).find(offer => offer.branch === branch);
+      assert.ok(offer && offer.cost <= game.gold, kind);
+      game.exec({ t: 'raise', id: plot.id, b: branch, p: 0 });
+      assert.ok(plot.work, kind);
+      spent += offer.cost;
+    }
+    assert.equal(game.gold, purse - spent);
+    const advance = seconds => {
+      for (let tick = 0; tick < seconds / SIM_DT && !game.over; tick++) game.update(SIM_DT);
+    };
+    advance(5);
+    assert.ok(game.units.some(unit => unit.key === counter && !unit.dead));
+    if (level === 5) {
+      // A paid tier-one battery can engage the actual first brood, with no
+      // extra spending or loot pickups required to unlock an interceptor.
+      advance(170);
+      assert.ok(game.events.some(event => event.type === 'hivemuster' && event.specialist === 'brood'));
+      const interceptors = new Set(game.units.filter(unit => unit.key === 'anti_air').map(unit => unit.id));
+      assert.ok(game.events.some(event => event.type === 'shot' && event.targetAirHeight > 0 && interceptors.has(event.fromId)));
+      assert.ok(!game.over);
+    }
+  }
+});
