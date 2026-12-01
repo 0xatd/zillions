@@ -4891,9 +4891,15 @@ export class UI {
 
     // Show a walkable approach as a guide. Enemies can peel off to raid
     // captured ground, and the live path can change as defenses go up.
+    let cache = this._siegeGuideCache;
+    if (!cache || cache.game !== game || cache.graph !== game.laneGraph || cache.city !== game.cityGi) {
+      cache = this._siegeGuideCache = { game, graph: game.laneGraph, city: game.cityGi, routes: new Map() };
+    }
     for (const { nest } of siege) {
-      const route = nodeRoute(game.laneGraph, nest.gi, game.cityGi);
-      const points = routeWaypoints(game.laneGraph, route);
+      if (!cache.routes.has(nest.gi)) {
+        cache.routes.set(nest.gi, routeWaypoints(cache.graph, nodeRoute(cache.graph, nest.gi, cache.city)));
+      }
+      const points = cache.routes.get(nest.gi);
       if (!points.length) continue;
       ctx.strokeStyle = '#ffd75e';
       ctx.lineWidth = 1.2;
@@ -4926,7 +4932,7 @@ export class UI {
     }
 
     if (game.ironRain?.prep > 0) {
-      for (const { node } of game.rotmireOpenings()) {
+      for (const { node } of (cache.openings ??= game.rotmireOpenings())) {
         ctx.fillStyle = '#ffd75e';
         ctx.strokeStyle = outline;
         ctx.lineWidth = 2.5;
