@@ -10265,11 +10265,17 @@ class App {
           this.deathSfxT -= 1;
           if (this.deathSfxT <= 0) { this.audio.zombieDeath(); this.deathSfxT = 2; }
           break;
-        case 'bite':
+        case 'bite': {
           if (e.fromId) this.zombieAttacks.set(e.fromId, { t: 0.34, dur: 0.34, tx: e.tx ?? e.x, tz: e.tz ?? e.z });
-          if (e.fx !== undefined) this.stream(e.fx, 0.72, e.fz, e.x, 0.65, e.z, { count: 3, color: 0xff4636, size: 0.34, life: 0.18 });
-          this.burst(e.x, 0.7, e.z, { count: 4, color: 0xffb070, speed: 1.2, life: 0.3, size: 0.35, up: 1 });
+          const aerial = e.sourceAirHeight > 0 || e.targetAirHeight > 0;
+          const targetY = aerial ? this.map.groundY(e.x, e.z) + (e.targetAirHeight || 0) + 0.65 : 0.65;
+          if (e.fx !== undefined) {
+            const sourceY = aerial ? this.map.groundY(e.fx, e.fz) + (e.sourceAirHeight || 0) + 0.72 : 0.72;
+            this.stream(e.fx, sourceY, e.fz, e.x, targetY, e.z, { count: 3, color: 0xff4636, size: 0.34, life: 0.18 });
+          }
+          this.burst(e.x, targetY + 0.05, e.z, { count: 4, color: 0xffb070, speed: 1.2, life: 0.3, size: 0.35, up: 1 });
           break;
+        }
         case 'udeath': {
           const rec = this.unitMeshes.get(e.fromId);
           if (rec?.mesh.userData.arsenal) {
