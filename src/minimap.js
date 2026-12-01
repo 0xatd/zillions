@@ -96,15 +96,31 @@ export function liftHex(hex, lift = MINIMAP_LIFT) {
   return rgbToHex(Math.min(1, r * k), Math.min(1, g * k), Math.min(1, b * k));
 }
 
+// Barrow's pale ramps blend with the snow at minimap size. Use the existing
+// cut mask to give the paved center and edges a contrasting landform color.
+// Keep these marks under the ordinary shroud, like every other terrain tile.
+function barrowRampColor(field, x, z) {
+  const road = (rx, rz) => field.inBounds(rx, rz)
+    && field.swRoad[field.idx(rx, rz)]
+    && field.isWalkable(rx, rz);
+  if (!road(x, z)) return null;
+  const neighbors = Number(!!road(x - 1, z)) + Number(!!road(x + 1, z))
+    + Number(!!road(x, z - 1)) + Number(!!road(x, z + 1));
+  return neighbors >= 3 ? 0xa7754b : 0x554238;
+}
+
 // Paint the terrain into an RGBA buffer (N×N, row-major, same layout as
 // ImageData) using `field.colorOf(tile)`. GameMap puts this straight onto the
 // base canvas; the test composites the shroud over it and measures.
 export function paintMinimapBase(field) {
   const N = field.size;
   const data = new Uint8ClampedArray(N * N * 4);
+  const barrowRamps = field.seed === 20404 && field.terrainKind === 'hills' ? field.swRoad : null;
   for (let z = 0; z < N; z++) {
     for (let x = 0; x < N; x++) {
-      const hex = liftHex(field.colorOf(field.tiles[field.idx(x, z)]));
+      const i = field.idx(x, z);
+      const ramp = barrowRamps?.[i] ? barrowRampColor(field, x, z) : null;
+      const hex = liftHex(ramp ?? field.colorOf(field.tiles[i]));
       const o = (z * N + x) * 4;
       data[o] = (hex >> 16 & 255);
       data[o + 1] = (hex >> 8 & 255);
