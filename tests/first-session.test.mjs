@@ -6,6 +6,7 @@ import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { levelById } from '../src/config.js';
 import { matchBlocksShell } from '../src/shell-state.js';
+import { BATTLE_VERSION } from '../src/battle-versions.js';
 import { SIM_HASH_SALT, stateHash } from '../src/lockstep-hash.js';
 import { UI } from '../src/ui.js';
 
@@ -52,7 +53,7 @@ test('wave 1 direction is known before the wave spawns and points to a screen ed
 
 test('the keep-health change is part of the lockstep hash on purpose', () => {
   // 34: the landing purse carries the Keep's price (+40 gold at tick 0).
-  assert.equal(SIM_HASH_SALT, 39);
+  assert.equal(SIM_HASH_SALT, BATTLE_VERSION);
   const base = { stance: 'defend', gold: 0, coins: [], zombies: [], units: [], buildings: [], stats: { kills: 0 }, heroes: [] };
   assert.equal(stateHash(base), stateHash({ ...base }));
   assert.notEqual(stateHash(base), stateHash({ ...base, gold: 1 }));

@@ -37,6 +37,9 @@ const profiledPages = [];
 const observedPages = [];
 const transportOnly = process.argv.includes('--transport-only');
 const customRoster = process.argv.includes('--custom-roster');
+const heroCombat = process.argv.includes('--hero-combat');
+const customHostKey = heroCombat ? 'sniper' : 'tynor';
+if (heroCombat && (!customRoster || liveUrl || liveRealtime)) throw Error('Hero combat QA needs a local --custom-roster match.');
 const guestSyncRecovery = process.argv.includes('--guest-sync-recovery');
 const combinedArms = process.argv.includes('--combined-arms');
 const stressArg = process.argv.find(arg => arg.startsWith('--siege-stress='));
@@ -504,7 +507,7 @@ try {
     await (siegePlayers ? maps.filter({ hasText: 'Cinder Wastes' }) : maps.first()).click();
     if (customRoster) {
       await host.page.locator('#cu-pick-hero summary').click();
-      await host.page.locator('#play-heroes [data-key=tynor]').click();
+      await host.page.locator('#play-heroes [data-key='+customHostKey+']').click();
     }
     await host.page.locator('#cu-invite').click();
   } else {
@@ -548,7 +551,7 @@ try {
     throw new Error(`${error.message} host=${JSON.stringify(await dump(host.page, host.notes))} guest=${JSON.stringify(await dump(guest.page, guest.notes))}`);
   });
   if(customRoster){
-    if(await host.page.evaluate(()=>__app.ui.selectedHero)!=='tynor')throw Error('Host hero lost on invite refresh');
+    if(await host.page.evaluate(()=>__app.ui.selectedHero)!==customHostKey)throw Error('Host hero lost on invite refresh');
     const heroes=guest.page.locator('#herorow .herocard:enabled:visible');
     const roster = await guest.page.evaluate(async () => Object.keys((await import('/src/config.js')).HEROES));
     const enabledHeroes = await heroes.evaluateAll(cards => cards.map(card => card.dataset.key));
@@ -672,9 +675,9 @@ try {
     for(const participant of [host,guest]){
       await participant.page.waitForFunction(()=>__app.game?.heroes?.length===2,null,{timeout:90000});
       const actual=await participant.page.evaluate(()=>({heroes:__app.game.heroes.map(h=>h.key),persistent:__app.profile.mmoCharacters.length}));
-      if(actual.heroes.join(',')!=='tynor,draco'||actual.persistent!==0)throw Error('Custom hero mismatch or unwanted founder: '+JSON.stringify(actual));
+      if(actual.heroes.join(',')!==[customHostKey, 'draco'].join(',')||actual.persistent!==0)throw Error('Custom hero mismatch or unwanted founder: '+JSON.stringify(actual));
     }
-    console.log('Custom host Tynor and guest Draco confirmed in both simulations, no persistent characters created.');
+    console.log('Custom heroes confirmed on both peers without creating persistent characters:', customHostKey, 'draco');
   }
   let synced = null;
   const deadline = Date.now() + 90000;
@@ -695,6 +698,10 @@ try {
     throw new Error(`sims did not tick together ${JSON.stringify(last)} host=${JSON.stringify(await dump(host.page, host.notes))} guest=${JSON.stringify(await dump(guest.page, guest.notes))}`);
   }
   console.log('co-op: both simulations running');
+  if (heroCombat) {
+    const { verifyCoopHeroCombat } = await import('./coop-hero-combat-case.mjs');
+    console.log('Co-op hero shot and cancelled channel:', await verifyCoopHeroCombat(host, guest));
+  }
   let siegeEvidence;
   if (siegePlayers) siegeEvidence = await exerciseCinder(participants, probe);
   if (guestSyncRecovery) await exerciseGuestSync(host, guest, probe);

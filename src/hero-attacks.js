@@ -24,7 +24,7 @@ function impact(g, h, shot, target) {
         g.damageZombie(z, shot.damage * .55, shot.fx, shot.fz, shot.types, shot.mods);
     }
   }
-  g.emit({ type: 'heroimpact', kind: shot.kind, fromId: h.id, heroKey: h.key,
+  g.emit({ type: 'heroimpact', kind: shot.kind, fromId: h.id, heroKey: h.key, serial: shot.serial, targetId: shot.id,
     fx: shot.fx, fz: shot.fz, tx: target.x, tz: target.z,
     damage: Math.max(0, before - target.hp), crit: shot.crit, precision: !!shot.onHit && isRykusRifle(h, shot.kind), targetAirHeight: target.def?.airHeight, targetKind: shot.nest ? 'nest' : undefined });
 }
