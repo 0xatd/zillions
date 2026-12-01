@@ -1646,3 +1646,11 @@ body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
  position:absolute;grid-column:auto;grid-row:auto;bottom:calc(100% + 10px);left:0;
  width:max-content;max-width:min(240px, 80vw);height:auto;min-height:36px;padding:6px 8px;
 }
+#command-deck.armored-console .hud-actions.founding-with-kit #ability-slots button:nth-child(n+4) {
+ grid-row:2;max-height:98px;
+}
+@media(max-width:760px) {
+ #command-deck.armored-console .hud-actions.founding-with-kit #ability-slots button:nth-child(n+4) {
+  grid-row:1;max-height:none;
+ }
+}
