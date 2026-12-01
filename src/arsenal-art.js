@@ -192,8 +192,14 @@ function interceptor(root, add, team) {
       m.box(FRAME, 0.14, 0.14, 0.03, x, 0.12, 0.37, -0.22);
     }
   });
+  const upgrade = add(gun, 'interceptor_cassettes', [0, 0.21, -0.14], m => {
+    for (const x of [-0.28, 0.28]) {
+      m.bevel(CAUTION, 0.26, 0.16, 0.40, 0.045, x, 0.05, 0.01, -0.22);
+      m.box(FRAME, 0.12, 0.09, 0.02, x, 0.091, 0.21, -0.22);
+    }
+  });
   socket(gun, 0.27, 0.12, 0.39);
-  return { legs, turret, gun };
+  return { legs, turret, gun, upgrade };
 }
 
 function plane(root, add, team) {
