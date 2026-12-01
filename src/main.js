@@ -22,6 +22,8 @@ import { buildSiteBeacon } from './site-beacon.js';
 import { environmentMaterial } from './environment-art.js';
 import { buildCinderCampBeacon, buildCinderDeposit, buildCinderHive, cinderLandmarkPosition, usesCinderSiegeArt } from './cinder-siege-art.js';
 import { buildColonyStreets, buildFortressBoundary } from './colony-art.js';
+import { buildCinderCourtyard } from './cinder-fortress-art.js';
+import { cinderGateLandmarks } from './cinder-fortress-plan.js';
 import {
   PLOT_KINDS, SIM_DT, MAP_SIZE, LEVELS, levelById, PAY_RADIUS, PLOT_PICK_RADIUS, THREAT, SIEGE, TOWER_PRIORITY,
   ITEMS, BOSS_DROPS, UNITS, TILE, TILE_INFO, LABYRINTH_LEVELS, HEROES, cultureKey,
@@ -1294,6 +1296,7 @@ class App {
     this.autoQualityDropped = false;
     this._wallTiles = null; // wall adjacency cache is per-map
     this._gateSupports = null;
+    this._cinderGates = null;
     for (const c of this.payCoins) this.scene.remove(c.mesh);
     this.payCoins = [];
     for (const p of this.projectiles) this._destroyProjectile(p);
@@ -1613,6 +1616,7 @@ class App {
     this._clearNodeMarkers();
     this._wallTiles = null;
     this._gateSupports = null;
+    this._cinderGates = null;
     if (!this.game || !this.map) return;
     if (this.game.site >= 0) {
       const site = this.map.sites[this.game.site];
@@ -1730,26 +1734,30 @@ class App {
       mesh.position.set(0, 0, 0); mesh.rotation.set(0, 0, 0); mesh.scale.set(1, 1, 1);
       return mesh;
     };
-    const disc = new THREE.Mesh(
-      squarePlaza ? new THREE.PlaneGeometry(plan?.kit ? 8 : 9.2, plan?.kit ? 8 : 9.2, 24, 24) : new THREE.RingGeometry(0.01, 4.6, 48, 16),
-      environmentMaterial(this.game.culture === 'european' ? 'armor' : 'stone', { color: 0xa6a091 }),
-    );
-    disc.rotation.x = -Math.PI / 2;
-    if (squarePlaza && plan.key === 'fort') disc.rotation.z = -plan.facing;
     const plazaY = this.map.groundY(cx, cz);
-    disc.position.set(cx, plazaY + 0.015, cz);
-    drape(disc, 0.03);
-    disc.receiveShadow = true;
-    g.add(disc);
-    const ringGeo = new THREE.RingGeometry(4.38, 4.58, 64);
-    ringGeo.rotateX(-Math.PI / 2);
-    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
-      color: 0x736d5c, transparent: true, opacity: 0.7, depthWrite: false,
-    }));
-    ring.position.set(cx, plazaY + 0.03, cz);
-    drape(ring, 0.05);
-    if (!squarePlaza) g.add(ring);
-    else { ring.geometry.dispose(); ring.material.dispose(); }
+    if (this.game.levelId === 3) {
+      g.add(buildCinderCourtyard(this.map, cx, cz));
+    } else {
+      const disc = new THREE.Mesh(
+        squarePlaza ? new THREE.PlaneGeometry(plan?.kit ? 8 : 9.2, plan?.kit ? 8 : 9.2, 24, 24) : new THREE.RingGeometry(0.01, 4.6, 48, 16),
+        environmentMaterial(this.game.culture === 'european' ? 'armor' : 'stone', { color: 0xa6a091 }),
+      );
+      disc.rotation.x = -Math.PI / 2;
+      if (squarePlaza && plan.key === 'fort') disc.rotation.z = -plan.facing;
+      disc.position.set(cx, plazaY + 0.015, cz);
+      drape(disc, 0.03);
+      disc.receiveShadow = true;
+      g.add(disc);
+      const ringGeo = new THREE.RingGeometry(4.38, 4.58, 64);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
+        color: 0x736d5c, transparent: true, opacity: 0.7, depthWrite: false,
+      }));
+      ring.position.set(cx, plazaY + 0.03, cz);
+      drape(ring, 0.05);
+      if (!squarePlaza) g.add(ring);
+      else { ring.geometry.dispose(); ring.material.dispose(); }
+    }
     const laneMat = environmentMaterial(this.game.culture === 'european' ? 'armor' : 'stone', { color: 0x9e998b });
     // Render the reserved streets, including bent approaches through an inner
     // ward, rather than guessing radial strips from a generic city radius.
@@ -7789,6 +7797,7 @@ class App {
     // supplies the wall-plot occupancy (the rampart line), the arch tiles,
     // each gate's principal tile and the keep (walls face away from it).
     const plots = this.game.plots;
+    const cinderFortress = this.game.levelId === 3;
     if (!this._wallTiles || this._wallTilesFor !== plots.length) {
       const N = this.game.map.size;
       this._wallTilesFor = plots.length;
@@ -7796,6 +7805,9 @@ class App {
       this._archTiles = new Set();
       this._gateMain = new Set();
       this._gateSupports = new Map();
+      this._cinderGates = cinderFortress
+        ? new Map(cinderGateLandmarks(plots).map(({ plotId, side }) => [plotId, side]))
+        : null;
       for (const p of plots) {
         if (p.kind !== 'wall') continue;
         for (const [x, z] of p.tiles) this._wallTiles.add(z * N + x);
@@ -7813,8 +7825,16 @@ class App {
     const frontageTile = plan?.roads?.connections?.find(c=>c.plotId===b.plotId)?.tile;
     const frontage = frontageTile == null ? null :
       [frontageTile % this.map.size + .5, Math.floor(frontageTile / this.map.size) + .5];
-    const mesh = buildBuildingMesh(b, { mapSize: this.game.map.size, wallTiles: this._wallTiles,
-      archTiles: this._archTiles, gateMain: this._gateMain, gateSupports: this._gateSupports, liveWallTiles: b.gate ? new Set(this.game.buildings.filter(o=>o.kind==='wall'&&o.alive).map(o=>o.z*this.map.size+o.x)) : null, center, frontage, fortressKit: !!plan?.kit, armoredWalls: this.game.culture === 'european' });
+    const mesh = buildBuildingMesh(b, {
+      mapSize: this.game.map.size, wallTiles: this._wallTiles,
+      archTiles: this._archTiles, gateMain: this._gateMain, gateSupports: this._gateSupports,
+      liveWallTiles: b.gate ? new Set(this.game.buildings.filter(o=>o.kind==='wall'&&o.alive).map(o=>o.z*this.map.size+o.x)) : null,
+      center, frontage, fortressKit: !!plan?.kit, armoredWalls: this.game.culture === 'european',
+      cinderFortress,
+      gateSide: this._cinderGates?.get(b.plotId),
+      gatePlot: cinderFortress && b.gate ? plots.find(plot => plot.id === b.plotId) : null,
+      groundY: (x, z) => this.map.groundY(x, z),
+    });
     const painted = new Map();
     mesh.traverse(part => {
       if (part.isMesh && part.material?.isMeshLambertMaterial && part.geometry.getAttribute('color')) {
