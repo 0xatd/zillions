@@ -43,10 +43,16 @@ try {
       await page.waitForFunction(() => window.__app.pendingAbility === null);
       const combat = await page.evaluate(async () => {
         const app = window.__app;
-        const { updateHeroAttack, tickHeroProjectiles } = await import('/src/hero-attacks.js');
+        const { cancelHeroAttack, updateHeroAttack, tickHeroProjectiles } = await import('/src/hero-attacks.js');
         const { game } = app;
         const hero = app.myHero();
         app.paused = true;
+        cancelHeroAttack(hero);
+        hero.attackShots = [];
+        hero.orderKind = hero.orderId = null;
+        hero.mx = hero.mz = 0;
+        hero.moving = false;
+        game.events.length = 0;
         const target = game._spawnZombie('walker', hero.x + 4, hero.z, false);
         target.hp = target.maxHp = 1000;
         hero.target = target;
@@ -71,7 +77,7 @@ try {
       assert.ok(combat.windup > 0 && combat.releaseTiming > 0, key);
       assert.equal(combat.tracerTiming, combat.releaseTiming, key);
       assert.equal(combat.before, combat.atRelease, key);
-      assert.ok(combat.after < combat.before, key);
+      assert.ok(combat.after < combat.before, `${key}: ${JSON.stringify(combat)}`);
       assert.deepEqual(errors, [], key);
       await page.screenshot({ path: `${destination}/${key}${phone ? '-phone' : ''}.png` });
       console.log(key, combat);
