@@ -260,5 +260,10 @@ export function buildCinderApproaches(map) {
     group.add(east);
   }
   approachGround(group, map, plan);
+  // Ground orders raycast the terrain group recursively. Decoration must
+  // leave picking to the ground, even where a prop sits above it.
+  group.traverse(object => {
+    if (object.isMesh || object.isPoints) object.raycast = () => {};
+  });
   return group;
 }

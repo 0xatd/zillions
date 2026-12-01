@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import '../scripts/resolve-three.mjs';
 import { cinderApproachPlan, cinderRavineLight } from '../src/cinder-approach-plan.js';
 import { LEVELS } from '../src/config.js';
 import { onRampart } from '../src/prop-placement.js';
 import { TerrainField } from '../src/terrain.js';
+
+const THREE = await import('three');
+const { buildCinderApproaches } = await import('../src/cinder-approaches-art.js');
 
 const makeMap = level => new TerrainField(level.seed, level.theme, level);
 
@@ -50,4 +54,14 @@ test('the Cinder presentation is scoped to its authored map and local ravine', (
   assert.deepEqual(cinderRavineLight(92, 128), { shade: 0, warmth: 0 });
   assert.equal(cinderRavineLight(133, 120).shade, 1);
   assert.equal(cinderRavineLight(121, 122).warmth, 1);
+});
+
+test('Cinder scenery leaves ground-order raycasts to the terrain', () => {
+  const map = makeMap(LEVELS[2]);
+  const scenery = buildCinderApproaches(map);
+  const { x, z } = cinderApproachPlan(map).wrecks[0];
+  scenery.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster(new THREE.Vector3(x, 80, z), new THREE.Vector3(0, -1, 0));
+  assert.ok(scenery.getObjectByName('cinder-west-hauler-wrecks').children.length);
+  assert.deepEqual(ray.intersectObject(scenery, true), []);
 });
