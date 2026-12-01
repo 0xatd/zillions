@@ -1,7 +1,10 @@
-import { alliedMatchup, combinedArmsFor, plotMusterRoster, upgradeAlliedDef } from './combined-arms.js';
+import {
+  canShootEnemy, combinedArmsFor, plotMusterRoster, troopDamageMultiplier, upgradeAlliedDef,
+} from './combined-arms.js';
+import { fogVisionSources, visibleInFog } from './fog-of-war.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
-import { castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellAttack, spellAfterAttack, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
+import { castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
 import { heroAbility, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
 // Core simulation — continuous siege.
 //
@@ -373,6 +376,10 @@ export class Game {
         order: this.units.indexOf(u),
         hp: snapNum(u.hp), camp: u.camp || 0,
         ...(u.rosterUpgrade ? { rosterUpgrade: u.rosterUpgrade } : {}),
+        ...(u.sortiePhase ? {
+          sortiePhase: u.sortiePhase, sortieTarget: u.sortieTarget.map(snapNum),
+          sortieExit: u.sortieExit.map(snapNum),
+        } : {}),
         hx: snapNum(u.holdX || u.x), hz: snapNum(u.holdZ || u.z), ho: u.holdOrder ? 1 : 0, fi: u.focusId ?? null,
         cd: snapNum(u.cooldown || 0), rt: snapNum(u.retargetT || 0), facing: snapNum(u.facing || 0),
         target: u.target ? u.target.id : null, targetNest: u.targetNest ? u.targetNest.id : null,
@@ -605,6 +612,11 @@ export class Game {
     for (const us of snap.units) {
       const u = this._spawnUnit(us.k, us.x, us.z, us.camp || null, us.rosterUpgrade);
       u.expeditionOwner = us.expeditionOwner ?? null;
+      if (us.k === 'strike_plane') {
+        u.sortiePhase = us.sortiePhase;
+        u.sortieTarget = us.sortieTarget;
+        u.sortieExit = us.sortieExit;
+      }
       u.id = us.id; // keep saved ids so they can't collide with future spawns
       u.hp = us.hp;
       u.holdX = us.hx; u.holdZ = us.hz; u.holdOrder = !!us.ho; u.focusId = us.fi ?? null;
@@ -2146,7 +2158,81 @@ export class Game {
       total += count;
     }
     if (this.stance === 'defend') this._anchorDefense();
+    if (def.sortie && this.stance === 'attack') this._launchSortie(plot);
     this.emit({ type: 'muster', x: plot.cx, z: plot.cz, n: total, kind: plot.kind });
+  }
+
+  // Strike sorties use a scouted target near the current advance. Choosing a
+  // point at launch lets enemy anti-air intercept the aircraft on approach.
+  _launchSortie(plot) {
+    if (this.units.some(unit => !unit.dead && unit.camp === plot.id && unit.sortiePhase)) return;
+    const fronts = this.units.filter(unit => !unit.dead && !unit.def.air && !unit.hero
+      && unit.def.range > 0 && unit.targetGi >= 0 && dist2(unit.x, unit.z, plot.cx, plot.cz) > 14 ** 2);
+    if (!fronts.length) return;
+
+    const vision = fogVisionSources(this);
+    const scouted = (target) => visibleInFog(vision, target.x, target.z)
+      && fronts.some(unit => dist2(unit.x, unit.z, target.x, target.z) <= 18 ** 2);
+    const contacts = this.zombies.filter(enemy => !enemy.dead && !enemy.def.air && scouted(enemy));
+    let target = null;
+    let score = 2;
+    const buckets = combatBuckets(contacts, new Map());
+    for (const enemy of contacts) {
+      let clustered = 0;
+      for (const other of nearbyBuckets(buckets, contacts, enemy.x, enemy.z, 4.2)) {
+        if (dist2(enemy.x, enemy.z, other.x, other.z) <= 4.2 ** 2) clustered++;
+      }
+      if (clustered > score) { target = enemy; score = clustered; }
+    }
+    if (!target) target = this.nests.find(nest => nest.alive && scouted(nest));
+    if (!target) return;
+
+    const dx = target.x - plot.cx, dz = target.z - plot.cz;
+    const distance = Math.hypot(dx, dz);
+    if (distance <= 0.1) return;
+    const plane = this._spawnUnit('strike_plane', plot.cx, plot.cz, plot.id);
+    const limit = this.map.size - 0.5;
+    plane.sortiePhase = 'approach';
+    plane.sortieTarget = [target.x, target.z];
+    plane.sortieExit = [target.x + dx / distance * 14, target.z + dz / distance * 14]
+      .map(value => Math.max(0.5, Math.min(limit, value)));
+    plane.facing = Math.atan2(dx, dz);
+    plane.moving = true;
+    this.msg('Strike plane inbound on the scouted front.', 'info');
+  }
+
+  _updateSortie(plane, dt) {
+    const [x, z] = plane.sortiePhase === 'approach' ? plane.sortieTarget : plane.sortieExit;
+    const dx = x - plane.x, dz = z - plane.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance > plane.def.speed * dt) {
+      plane.moving = this._moveActor(plane, dx / distance, dz / distance, plane.def.speed, dt);
+      plane.facing = Math.atan2(dx, dz);
+      return;
+    }
+    plane.x = x;
+    plane.z = z;
+    if (plane.sortiePhase === 'egress') {
+      plane.dead = true;
+      this.emit({ type: 'sortie-exit', fromId: plane.id, x, z });
+      return;
+    }
+    plane.sortiePhase = 'egress';
+    const radius2 = plane.def.splash ** 2;
+    for (const enemy of nearbyBuckets(this._zombieBuckets, this.zombies, x, z, plane.def.splash)) {
+      if (enemy.dead || enemy.def.air) continue;
+      const distance2 = dist2(enemy.x, enemy.z, x, z);
+      if (distance2 <= radius2) this.damageZombie(enemy, plane.def.dmg * (1 - 0.55 * distance2 / radius2), x, z);
+    }
+    for (const nest of this.nests) {
+      if (nest.alive && dist2(nest.x, nest.z, x, z) <= radius2) this._damageNest(nest, plane.def.dmg);
+    }
+    const headingX = Math.sin(plane.facing), headingZ = Math.cos(plane.facing);
+    this.emit({
+      type: 'shot', kind: plane.key, fromId: plane.id,
+      fx: x - headingX * 1.75, fz: z - headingZ * 1.75, tx: x, tz: z, fy: plane.def.muzzleHeight,
+    });
+    this.wakeZombies(x, z, plane.def.noise);
   }
 
   // Cycle a tower's targeting doctrine. Free, instant, and the cheapest real
@@ -2629,11 +2715,11 @@ export class Game {
       if (node.offMap) continue;
       let friendly = 0, hostile = 0;
       for (const u of this.units) {
-        if (u.dead) continue;
+        if (u.dead || u.def.air) continue;
         if (dist2(u.x, u.z, node.x, node.z) <= r2) friendly++;
       }
       for (const zb of this.zombies) {
-        if (zb.dead) continue;
+        if (zb.dead || zb.def.air) continue;
         if (dist2(zb.x, zb.z, node.x, node.z) <= r2) { hostile++; if (hostile > 2) break; }
       }
       node.friendly = friendly;
@@ -2884,7 +2970,7 @@ export class Game {
   // deterministic. HOLDERS take a node and stay on it — ground you do not sit
   // on does not stay yours. PUSHERS march on a hive, capturing whatever the
   // holders are already standing on as the front line moves up.
-  _isHolder(u) { return (u.id % 3) === 0; }
+  _isHolder(u) { return !u.def?.air && (u.id % 3) === 0; }
 
   _rank(u, list, spread) {
     if (!list.length) return -1;
@@ -3533,7 +3619,7 @@ export class Game {
   // Optional hero-only attack priority. Inspection never issues this command.
   // The hero does not chase: movement remains entirely player controlled.
   canFocusEnemy(h, enemy) {
-    return !!h && !h.dead && !!enemy && !enemy.dead && enemy.hp > 0
+    return !!h && !h.dead && !!enemy && !enemy.dead && enemy.hp > 0 && canShootEnemy(h, enemy)
       && dist2(h.x,h.z,enemy.x,enemy.z) < 19 ** 2
       && dist2(h.x,h.z,enemy.x,enemy.z) <= this.heroRange(h) ** 2;
   }
@@ -3967,12 +4053,12 @@ export class Game {
     let tx = h.orderX, tz = h.orderZ, stop = 0.45;
     if (h.orderKind === 'attack' && h.orderId == null) {
       const range = this.heroRange(h);
-      const target = this.zombies.filter(z => !z.dead && z.hp > 0 && dist2(h.x,h.z,z.x,z.z) <= range*range)
+      const target = this.zombies.filter(z => !z.dead && z.hp > 0 && canShootEnemy(h, z) && dist2(h.x,h.z,z.x,z.z) <= range*range)
         .sort((a,b) => dist2(h.x,h.z,a.x,a.z)-dist2(h.x,h.z,b.x,b.z) || a.id-b.id)[0];
       if (target) { h.target=target; h.targetNest=null; h.moving=false; return; }
     }
     if (h.orderKind === 'attack' && h.orderId != null) {
-      const target = this.zombies.find((z) => z.id === h.orderId && !z.dead && z.hp > 0);
+      const target = this.zombies.find((z) => z.id === h.orderId && !z.dead && z.hp > 0 && canShootEnemy(h, z));
       if (!target) {
         h.orderX = null; h.orderZ = null; h.orderKind = null; h.orderId = null;
         h.focusId = null;
@@ -4010,6 +4096,15 @@ export class Game {
   // Shared friendly movement: walkable check + axis slide, gates passable.
   _moveActor(a, dx, dz, speed, dt, gx = null, gz = null, laneWaypoint = false) {
     const step = speed * (1 + unitBuffMod(a,'speed')) * dt;
+    if (a.def?.air) {
+      const limit = this.map.size - 0.5;
+      const x = Math.max(0.5, Math.min(limit, a.x + dx * step));
+      const z = Math.max(0.5, Math.min(limit, a.z + dz * step));
+      const moving = x !== a.x || z !== a.z;
+      a.x = x; a.z = z;
+      return moving;
+    }
+
     // A held direction still slides. A click order names a goal, so the hero
     // uses the same walk-distance field as a squad and goes around the wall.
     const directHero = a.hero && gx == null;
@@ -4649,7 +4744,7 @@ export class Game {
       if (!u.hero && u.expeditionOwner != null) this.expeditionLosses[u.expeditionOwner] = (this.expeditionLosses[u.expeditionOwner] || 0) + 1;
       if (!u.hero) this.stats.troopsLost = (this.stats.troopsLost || 0) + 1;
       if(attackSource)attackSource.killCount=(attackSource.killCount||0)+1;
-      this.emit({ type: 'udeath', x: u.x, z: u.z });
+      this.emit({ type: 'udeath', x: u.x, z: u.z, fromId: u.id, kind: u.key, airHeight: u.def.airHeight });
       if (u.hero) {
         this.stats.heroDeaths++;
         this.emit({ type: 'herodown' });
@@ -5391,6 +5486,10 @@ export class Game {
         u.retargetT -= dt;
       }
       if (u.dead) continue;
+      if (u.sortiePhase) {
+        this._updateSortie(u, dt);
+        continue;
+      }
 
       if (!u.hero) {
         if (u.holdOrder && (this.stance === 'guard' || this.stance === 'attack')) {
@@ -5435,7 +5534,7 @@ export class Game {
           // ends on adjacent open tiles: a defender already there has arrived.
           // Trying to reach the occupied point oscillates through fallback
           // detours, reporting movement forever without making progress.
-          if (!this._safeTile(u.holdX, u.holdZ)
+          if (!u.def.air && !this._safeTile(u.holdX, u.holdZ)
             && this._fieldReach(u, u.holdX, u.holdZ) === 0) {
             u.holdX = u.x; u.holdZ = u.z;
           }
@@ -5472,21 +5571,30 @@ export class Game {
         const range = u.hero ? this.heroRange(u) : u.def.range;
         // A pushing squad only stops for what is actually on top of it.
         const seek = hunting ? Math.max(range + 2, 10) : range;
-        let best = null, bd = seek * seek, bestScore = Infinity;
+        let best = null, bd = seek * seek, bestScore = Infinity, bestInRange = false;
+        const tactical = combinedArms && !u.hero;
         for (const zb of nearbyBuckets(this._zombieBuckets, this.zombies, u.x, u.z, seek)) {
-          if (zb.dead) continue;
+          if (zb.dead || !canShootEnemy(u, zb)) continue;
           const d = dist2(u.x, u.z, zb.x, zb.z);
           if (d >= seek * seek) continue;
-          const matchup = combinedArms && !u.hero ? alliedMatchup(u.key, zb.type) : 1;
+          const matchup = tactical ? troopDamageMultiplier(u, zb) : 1;
           const score = d / (matchup * matchup);
-          if (score < bestScore) { bd = d; bestScore = score; best = zb; }
+          // Always prefer an immediate shot to a better match we must chase.
+          const inRange = d <= range * range;
+          if (tactical && bestInRange && !inRange) continue;
+          if (score >= bestScore && (!tactical || bestInRange || !inRange)) continue;
+          if (tactical && hunting && !u.def.air && !zb.def.air && this._wallBetween(u.x, u.z, zb.x, zb.z)) continue;
+          bd = d;
+          bestScore = score;
+          bestInRange = inRange;
+          best = zb;
         }
         // Hunting troops do not acquire contacts through stone: a squad
         // sealed behind its own rampart would stand at the wall firing at a
         // zombie it can never reach on foot, looking stuck in base forever
         // (QA 2026-08-17). Wall-less sight stays for defenders — firing over
         // the rampart from a hold point is legal defense, not a trap.
-        if (hunting && best && this._wallBetween(u.x, u.z, best.x, best.z)) best = null;
+        if (!tactical && hunting && best && this._wallBetween(u.x, u.z, best.x, best.z)) best = null;
         u.target = best;
         // Siege priority. A squad that has marched all the way to a hive must
         // shoot the HIVE, not the endless garrison around it — otherwise the
@@ -5499,85 +5607,65 @@ export class Game {
           const d = dist2(u.x, u.z, n.x, n.z);
           if (d < bnd) { bnd = d; bn = n; }
         }
-        if (bn && (!best || bd > SIEGE_GUARD_R * SIEGE_GUARD_R)) {
+        const intercept = u.def.antiAir && best?.def.air && bestInRange;
+        if (bn && !intercept && (!best || bd > SIEGE_GUARD_R * SIEGE_GUARD_R)) {
           u.targetNest = bn;
           u.target = null;
         }
       }
       if(focus){u.target=focus;u.targetNest=null;}
-      if(u.hero && u.orderKind==='attack' && u.orderId!=null){u.target=this.zombies.find(z=>z.id===u.orderId&&!z.dead)||null;u.targetNest=null;}
-      // hasteT/hasteMult now apply to any unit (Aaron's Warding Field buffs
-      // squad troops too), not just heroes self-buffing.
-      const rofMult = (u.hero ? spellAttackSpeed(u) : 1) * (u.hasteT > 0 ? (u.hasteMult || 1) : 1) * (u.hero ? 1 + u.mods.rof : 1);
-      // A hero swings their equipped weapon; a squad trooper swings their unit
-      // definition. Both answer the same questions, so one accessor serves.
-      if (u.hero) { updateHeroAttack(this, u, dt, rofMult); continue; }
-      const w = u.weapon || u.def;
-      const attackRange = u.hero ? this.heroRange(u) : u.def.range;
-      // Crit: a hero's own chance (base + passives) plus whatever an aura is
-      // granting right now (John's Reckless Bravado reaches squad troops too).
-      // Rolled here — the actual attack execution, not heroStats()/heroDmg()
-      // display math — so the shared RNG stream stays identical across peers
-      // regardless of how often each client's HUD happens to re-render.
-      let attackCrit = false;
-      const hitDmg = () => {
-        let dmg = u.hero ? this.heroDmg(u) : u.def.dmg * (u.auraDmg || 1) * (1 + this.relicMods.troopDmg);
-        const critChance = (u.hero ? (w.critChance || 0) + (u.mods.critChance || 0) : 0) + (u.auraCrit || 0);
-        if (critChance > 0 && this.rng() < critChance) {
-          // Critical damage comes from the weapon AND from everything the hero
-          // is carrying or has allocated. Reading only the weapon made every
-          // relay and doctrine that grants critical damage do nothing.
-          const critMult = u.hero
-            ? (w.critMult || 1.75) + ((u.mods && u.mods.critMult) || 0)
-            : 1.75;
-          attackCrit = true;
-          dmg *= critMult;
-        }
-        return dmg;
-      };
-      if (u.target && !u.target.dead && u.cooldown <= 0) {
-        const zb = u.target;
-        if (dist2(u.x, u.z, zb.x, zb.z) <= attackRange * attackRange) {
-          u.cooldown = 1 / (w.rof * rofMult);
-          u.facing = Math.atan2(zb.x - u.x, zb.z - u.z);
-          const rolled = hitDmg();
-          const dmg = combinedArms ? rolled * alliedMatchup(u.key, zb.type) : rolled;
-          const hpBefore = zb.hp;
-          this.damageZombie(zb, dmg, u.x, u.z, w.types || null, u.hero ? u.mods : null);
-          const hitDamage = Math.max(0, hpBefore - zb.hp);
-          if(u.hero)spellAfterAttack(this,u,zb,dmg);
-          // Shotgun spread: the blast mauls everything packed around the target.
-          if (w.splash) {
-            const s2 = w.splash * w.splash;
-            for (const zb2 of nearbyBuckets(this._zombieBuckets, this.zombies, zb.x, zb.z, w.splash)) {
-              if (zb2 === zb || zb2.dead) continue;
-              if (dist2(zb.x, zb.z, zb2.x, zb2.z) <= s2) {
-                const matchup = combinedArms ? alliedMatchup(u.key, zb2.type) : 1;
-                this.damageZombie(zb2, rolled * matchup * 0.55, u.x, u.z, w.types || null);
-              }
-            }
-          }
-          const kind = u.hero ? (w.melee ? 'melee' : w.shotgun ? 'shotgun' : 'hero') : u.key;
-          this.emit({ type: 'shot', kind, fromId: u.id, heroKey: u.hero ? u.key : null, fx: u.x, fz: u.z, tx: zb.x, tz: zb.z, fy: w.muzzleHeight || 0.7, targetScale: zb.def.scale, damage: hitDamage, crit: attackCrit });
-          if (w.noise > 0) this.wakeZombies(u.x, u.z, w.noise);
-        }
-      } else if (u.targetNest && u.targetNest.alive && u.cooldown <= 0) {
-        const n = u.targetNest;
-        if (dist2(u.x, u.z, n.x, n.z) <= (attackRange + 2.5) ** 2) {
-          u.cooldown = 1 / (w.rof * rofMult);
-          u.facing = Math.atan2(n.x - u.x, n.z - u.z);
-          this._damageNest(n, hitDmg());
-          const kind = u.hero ? (w.melee ? 'melee' : w.shotgun ? 'shotgun' : 'hero') : u.key;
-          this.emit({ type: 'shot', kind, fromId: u.id, heroKey: u.hero ? u.key : null, fx: u.x, fz: u.z, tx: n.x, tz: n.z, fy: u.hero ? 0.9 : 0.7, targetKind: 'nest' });
-          if (w.noise > 0) this.wakeZombies(u.x, u.z, w.noise);
-        }
+      if(u.hero && u.orderKind==='attack' && u.orderId!=null){u.target=this.zombies.find(z=>z.id===u.orderId&&!z.dead&&canShootEnemy(u,z))||null;u.targetNest=null;}
+      const haste = u.hasteT > 0 ? (u.hasteMult || 1) : 1;
+      if (u.hero) {
+        updateHeroAttack(this, u, dt, spellAttackSpeed(u) * haste * (1 + u.mods.rof));
+        continue;
       }
+
+      if (u.cooldown > 0) continue;
+      const weapon = u.def;
+      const enemy = u.target && !u.target.dead && canShootEnemy(u, u.target) ? u.target : null;
+      const nest = u.targetNest?.alive ? u.targetNest : null;
+      const target = enemy || nest;
+      if (!target) continue;
+      const range = weapon.range + (enemy ? 0 : 2.5);
+      if (dist2(u.x, u.z, target.x, target.z) > range * range) continue;
+
+      u.cooldown = 1 / (weapon.rof * haste);
+      u.facing = Math.atan2(target.x - u.x, target.z - u.z);
+      const critChance = u.auraCrit || 0;
+      const crit = critChance > 0 && this.rng() < critChance;
+      const damage = weapon.dmg * (u.auraDmg || 1) * (1 + this.relicMods.troopDmg) * (crit ? 1.75 : 1);
+      const hpBefore = target.hp;
+      if (enemy) {
+        const multiplier = combinedArms ? troopDamageMultiplier(u, enemy) : 1;
+        this.damageZombie(enemy, damage * multiplier, u.x, u.z, weapon.types || null);
+        if (weapon.splash) {
+          const radius2 = weapon.splash ** 2;
+          for (const other of nearbyBuckets(this._zombieBuckets, this.zombies, enemy.x, enemy.z, weapon.splash)) {
+            if (other === enemy || other.dead || !canShootEnemy(u, other)) continue;
+            if (dist2(enemy.x, enemy.z, other.x, other.z) > radius2) continue;
+            const m = combinedArms ? troopDamageMultiplier(u, other) : 1;
+            this.damageZombie(other, damage * m * 0.55, u.x, u.z, weapon.types || null);
+          }
+        }
+      } else {
+        this._damageNest(nest, damage * (weapon.groundDamage || 1));
+      }
+      this.emit({
+        type: 'shot', kind: u.key, fromId: u.id, heroKey: null,
+        fx: u.x, fz: u.z, tx: target.x, tz: target.z, fy: weapon.muzzleHeight || 0.7,
+        ...(enemy ? { targetScale: enemy.def.scale, targetAirHeight: enemy.def.airHeight }
+          : { targetKind: 'nest' }),
+        damage: Math.max(0, hpBefore - target.hp), crit,
+      });
+      if (weapon.noise > 0) this.wakeZombies(u.x, u.z, weapon.noise);
     }
   }
 
   // One squad's push: engage what's in front, else walk the lane to the next
   // piece of ground that isn't ours. No micro — the player only chose a stance.
   _pushLane(u, dt) {
+    if (u.def.air) { this._pushAircraft(u, dt); return; }
     // Something in weapon reach? Stand and fight.
     if (u.target && !u.target.dead) {
       const d = Math.hypot(u.target.x - u.x, u.target.z - u.z);
@@ -5712,6 +5800,26 @@ export class Game {
     u.moving = false;
   }
 
+  _pushAircraft(unit, dt) {
+    const enemy = unit.target && !unit.target.dead && canShootEnemy(unit, unit.target) ? unit.target : null;
+    const nest = unit.targetNest?.alive ? unit.targetNest : null;
+    const contact = enemy || nest;
+    unit.repathT = (unit.repathT || 0) - dt;
+    if (!contact && unit.repathT <= 0) {
+      unit.repathT = 1.5;
+      unit.targetGi = this._pickPushTarget(unit);
+    }
+    const goal = contact ? [contact.x, contact.z] : unit.targetGi >= 0 ? this._giPoint(unit.targetGi) : null;
+    const stop = contact ? unit.def.range * 0.84 : 4;
+    unit.moving = false;
+    if (!goal) return;
+    const dx = goal[0] - unit.x, dz = goal[1] - unit.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance <= stop) return;
+    unit.moving = this._moveActor(unit, dx / distance, dz / distance, unit.def.speed, dt);
+    unit.facing = Math.atan2(dx, dz);
+  }
+
   _damageNest(n, dmg) {
     if (!n.alive) return;
     if (this.mode === 'labyrinth') {
@@ -5772,7 +5880,7 @@ export class Game {
     const mode = TOWER_PRIORITY[b.priority || 0].key;
     let best = null, bd = r2, bestScore = -Infinity;
     for (const zb of this.zombies) {
-      if (zb.dead) continue;
+      if (zb.dead || (zb.def.air && b.def.branch === 'flame')) continue;
       const d = dist2(b.cx, b.cz, zb.x, zb.z);
       if (d > r2) continue;
       if (mode === 'nearest') {
@@ -5799,7 +5907,7 @@ export class Game {
       const best = this._towerPick(b);
       if (best) {
         b.cooldown = 1 / b.def.rof;
-        const tdmg = b.def.dmg * (1 + this.relicMods.towerDmg);
+        const tdmg = b.def.dmg * (1 + this.relicMods.towerDmg) * (best.def.air ? 0.55 : 1);
         const plot = this.plots.find((p) => p.id === b.plotId);
         const shotY = b.kind === 'outpost'
           ? 1.75 + (((plot && plot.tier) || 1) - 1) * 0.28
@@ -5810,12 +5918,12 @@ export class Game {
         if (b.def.splash) {
           const s2 = b.def.splash * b.def.splash;
           for (const zb of this.zombies) {
-            if (!zb.dead && dist2(best.x, best.z, zb.x, zb.z) <= s2) this.damageZombie(zb, tdmg, b.cx, b.cz);
+            if (!zb.dead && !!best.def.air === !!zb.def.air && dist2(best.x, best.z, zb.x, zb.z) <= s2) this.damageZombie(zb, tdmg, b.cx, b.cz);
           }
-          this.emit({ type: 'shot', kind: b.kind === 'outpost' ? shotKind : 'flame', buildingId: b.id, fx: b.cx, fz: b.cz, tx: best.x, tz: best.z, fy: shotY, targetScale: best.def.scale });
+          this.emit({ type: 'shot', kind: b.kind === 'outpost' ? shotKind : 'flame', buildingId: b.id, fx: b.cx, fz: b.cz, tx: best.x, tz: best.z, fy: shotY, targetScale: best.def.scale, targetAirHeight: best.def.airHeight });
         } else {
           this.damageZombie(best, tdmg, b.cx, b.cz);
-          this.emit({ type: 'shot', kind: shotKind, buildingId: b.id, fx: b.cx, fz: b.cz, tx: best.x, tz: best.z, fy: shotY, targetScale: best.def.scale });
+          this.emit({ type: 'shot', kind: shotKind, buildingId: b.id, fx: b.cx, fz: b.cz, tx: best.x, tz: best.z, fy: shotY, targetScale: best.def.scale, targetAirHeight: best.def.airHeight });
         }
         b.lastTx = best.x; b.lastTz = best.z;
         this.wakeZombies(b.cx, b.cz, b.kind === 'outpost' ? 7 : 9);

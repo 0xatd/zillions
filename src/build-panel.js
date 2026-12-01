@@ -86,6 +86,10 @@ export function buildCardHtml(card) {
   else if (card.work) body = workHtml(card, keys);
   else if (!card.offers?.length) body = '<p>Nothing further to build here.</p>';
   else body = card.offers.map((offer, index) => offerHtml(card, offer, index, keys)).join('');
+  if (card.muster) {
+    const { names, every, sortie } = card.muster;
+    body = `<p>Musters ${esc(names.join(' + '))} every ${Math.round(every)}s.${sortie ? ' Strike sorties launch under Push Lanes.' : ''}</p>${body}`;
+  }
   const icon = card.icon || PLOT_KINDS[card.plotKind]?.icon || '';
   // Three parts so the command bar can lay them out sideways: what it is,
   // what it accepts, and the way out (Escape does the same).

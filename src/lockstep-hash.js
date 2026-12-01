@@ -63,7 +63,15 @@ export function stateHash(g) {
       for(const v of [enemy.id,w.x,w.z,w.r,w.t,w.duration,w.damage,w.targetId||0])h=(h*31+Math.round(v*1000))|0;
     }
   }
-  for (const unit of g.units) if (unit.rosterUpgrade) h = (h * 31 + hashString(`${unit.id}:${unit.rosterUpgrade}`)) | 0;
+  for (const unit of g.units) {
+    if (!unit.def?.air && !unit.def?.vehicle && !unit.def?.antiAir) continue;
+    h = (h * 31 + hashString(`${unit.id}:${unit.key}:${unit.rosterUpgrade || ''}`)) | 0;
+    for (const value of [unit.x, unit.z, unit.hp, unit.cooldown]) h = (h * 31 + Math.round(value * 64)) | 0;
+    if (unit.sortiePhase) {
+      h = (h * 31 + hashString(unit.sortiePhase)) | 0;
+      for (const value of [...unit.sortieTarget, ...unit.sortieExit]) h = (h * 31 + Math.round(value * 64)) | 0;
+    }
+  }
   for (const unit of g.units) if(!unit.hero && unit.spellBuffs) h=(h*31+hashString(JSON.stringify(unit.spellBuffs)))|0;
   for (const unit of g.units) if(unit.expeditionOwner != null) h=(h*31+hashString(JSON.stringify([unit.id,unit.expeditionOwner,unit.hp])))|0;
   // Box-selected troop orders (uorder) participate like hero orders do: a peer

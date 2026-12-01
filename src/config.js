@@ -1,4 +1,4 @@
-import { ALLIED_GROUND_UNITS, MOTOR_POOL } from './combined-arms.js';
+import { AIRFIELD, COMBINED_ARMS_UNITS, MOTOR_POOL } from './combined-arms.js';
 import { LINA_KIT, SNIPER_KIT, AXE_KIT, SVEN_KIT } from './hero-kits.js';
 // Game balance & static definitions — continuous-siege conquest.
 // The planet is a lane graph: your camps emit squads that walk out and take
@@ -132,6 +132,7 @@ export const TILE_INFO = {
 
 export const PLOT_KINDS = {
   motor_pool: MOTOR_POOL,
+  airfield: AIRFIELD,
   hq: {
     name: 'The Keep', icon: '🏰',
     tiers: [
@@ -289,7 +290,7 @@ export const PLOT_KINDS = {
 export const START_GOLD = 58;
 
 export const UNITS = {
-  ...ALLIED_GROUND_UNITS,
+  ...COMBINED_ARMS_UNITS,
   ranger: {
     key: 'ranger', name: 'Ranger', icon: '🏹',
     hp: 70, dmg: 7, range: 7, rof: 1.4, speed: 4.6, noise: 6, color: 0x5f9e56,

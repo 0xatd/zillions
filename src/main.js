@@ -1,4 +1,4 @@
-import { combinedArmsFor } from './combined-arms.js';
+import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { clampViewAxis } from './camera-footprint.js';
 import { heroChipAllowed, heroIndicator } from './hero-indicator.js';
 import { WORLD_PLAY_ENABLED } from './modes.js';
@@ -9231,6 +9231,10 @@ class App {
     const troops = combinedArmsFor(this.game.levelId, this.game.mode) ? [] : [...this._selection].filter(id =>
       this.game.units.some(unit => unit.id === id && !unit.hero && !unit.dead && unit.hp > 0));
     const hero = this.game.heroes[this.myPlayer];
+    if (target != null && hero && !canShootEnemy(hero, point)) {
+      this.ui.showBanner('Equip a ranged weapon or muster anti-air troops to engage flyers.', 'info');
+      return;
+    }
     const heroSelected = !!hero && !hero.dead && this._selection.has(hero.id);
     const orders = selectionOrders({ troops, hero: heroSelected, k: kind, x: point.x, z: point.z, id: target });
     for (const cmd of orders) this.issue(cmd);
@@ -9487,6 +9491,11 @@ class App {
       maxHp: state.maxHp,
       gold: this.game.gold,
       work: plot.work,
+      muster: current?.roster && !plot.ruined ? {
+        names: current.roster.map(({ key, count }) => `${count} ${this.game.unitDef(key).name}${count === 1 ? '' : 's'}`),
+        every: this.game._campEvery(current.every),
+        sortie: !!current.sortie,
+      } : null,
       canCancel: this.game.canCancelWork(plot, this.myPlayer),
       offers: plot.work ? [] : this.game.plotOffers(plot),
       keys: {

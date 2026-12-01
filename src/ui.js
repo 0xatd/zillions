@@ -1,3 +1,4 @@
+import { canShootEnemy } from './combined-arms.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
 import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud-art.js';
 import { battlefieldAwareness } from './battlefield-awareness.js';
@@ -2904,7 +2905,7 @@ export class UI {
     const key = JSON.stringify({
       id: card.plotId, site: card.siteIndex, kind: card.kind, canCancel: card.canCancel,
       gold: Math.floor(card.gold), tier: card.tier, hp: card.hp && Math.ceil(card.hp), maxHp: card.maxHp,
-      blurb: card.blurb,
+      blurb: card.blurb, muster: card.muster,
       work: work ? `${work.mode}:${Math.ceil(work.left)}:${work.cost}` : '',
       offers: (card.offers || []).map((offer) => offer.key + offer.cost).join(','),
       claim: card.claim ? `${card.claim.near}:${card.claim.afford}:${card.claim.rival}:${Math.ceil(card.claim.progress * 20)}` : '',
@@ -2971,9 +2972,11 @@ export class UI {
     if(selection.mode==='unit' && selection.enemy) {
       const hero=game.heroes[player],enemy=game.zombies.find(z=>z.id===selection.id);
       const focused=hero?.focusId===enemy?.id,canFocus=game.canFocusEnemy(hero,enemy);
-      const focusAction=`<button class="focus-enemy" data-focus-enemy="${focused?'clear':enemy?.id}" ${!focused&&!canFocus?'disabled':''}>${focused?'Clear attack focus':'Focus attacks'}</button><p>${focused?'Your hero prioritizes this enemy.':canFocus?'Prioritize this enemy; movement stays manual.':'Move your hero into weapon range to focus.'}</p>`;
+      const airLimited = !!hero && !canShootEnemy(hero, enemy);
+      const airNote = 'Equip a ranged weapon or muster anti-air troops to engage flyers.';
+      const focusAction=`<button class="focus-enemy" data-focus-enemy="${focused?'clear':enemy?.id}" ${!focused&&!canFocus?'disabled':''}>${focused?'Clear attack focus':'Focus attacks'}</button><p>${airLimited?airNote:focused?'Your hero prioritizes this enemy.':canFocus?'Prioritize this enemy; movement stays manual.':'Move your hero into weapon range to focus.'}</p>`;
       const action = selection.touch
-        ? `<button type="button" class="focus-enemy" data-attack-enemy="${enemy.id}">Attack</button>`
+        ? `<button type="button" class="focus-enemy" data-attack-enemy="${enemy.id}"${airLimited ? ' disabled' : ''}>Attack</button>${airLimited ? `<p>${airNote}</p>` : ''}`
         : focusAction;
       html = html.replace('<dl>', action + '<dl>');
     }
