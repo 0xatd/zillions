@@ -8,6 +8,7 @@ import { environmentMaterial, groundControl, waterMaterial } from './environment
 import { buildCliffCrown } from './cliff-art.js';
 import { buildCinderApproaches } from './cinder-approaches-art.js';
 import { cinderRavineLight, isCinderApproachMap } from './cinder-approach-plan.js';
+import { buildRotmireLandmarks } from './rotmire-landmarks-art.js';
 import { buildForest, buildLandscapeEdges } from './landscape-art.js';
 import { TILE, TILE_INFO } from './config.js';
 import { TerrainField } from './terrain.js';
@@ -314,6 +315,8 @@ export class GameMap extends TerrainField {
     group.add(this._buildOre());
     group.add(this._buildDetail());
     if (this.bridges && this.bridges.length) group.add(this._buildBridges());
+    const rotmireLandmarks = buildRotmireLandmarks(this);
+    if (rotmireLandmarks) group.add(rotmireLandmarks);
     if (this.labyrinthLayout) group.add(this._buildLabyrinthLandmarks());
     if (cinder) group.add(buildCinderApproaches(this));
     return group;
