@@ -319,7 +319,10 @@ moves when he is in it or when nothing else is. Esc clears the selection.
 
 On Barrow and Cinder, ground and attack orders control your hero. Inspect an
 allied unit to see its role. The army fights on its own under your army stance
-or rally point.
+or rally point. Build a Motor Pool for scout jeeps or siege tanks. On Cinder,
+an Airfield adds anti-air troops and upgrades to gunships and strike support.
+Under Push Lanes, strike planes fly automatically toward scouted targets
+near your advancing squads.
 
 ## Local Development
 

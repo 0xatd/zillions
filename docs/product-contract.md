@@ -220,8 +220,14 @@ Use continuous siege on a lane graph as the gameplay base:
   stance: Defend city, Follow hero, or Push the lanes. The stances sit on
   F1–F3, not the number row — see Controls below.
 - Barrow and Cinder campaign and Survival battles use hero-only move and
-  attack orders. Motor Pools offer recurring scout or armor formations. Set
+  attack orders. Motor Pools offer recurring scout or armor formations. Cinder
+  Airfields start with anti-air squads and can add gunships and autonomous
+  strike sorties. Sorties launch under Push Lanes near a scouted advance. Set
   an army stance or rally point to direct the whole force.
+- Barrow hives alternate between ambush and armor specialties by location.
+  Cinder hives muster flying broods or spore launchers. Specialists join timed
+  detachments with a recovery interval. The first introductions warn players
+  and name the unit that can counter the threat.
 - Each human muster is one persistent formation. Its troops keep stable slots
   while defending, escorting, and marching. Zombies never use formation slots;
   their identity is an irregular flood.
