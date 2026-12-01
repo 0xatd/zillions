@@ -5560,8 +5560,9 @@ class App {
     this._trackStall?.(stalled, missingWindow);
     const stallAge = this._stallSince ? performance.now() - this._stallSince : 0;
     const visibleStall = stalled && (this.netStallT > 0.25 || stallAge > 250);
+    const closedInvite = this.mpRole === 'guest' && this._shareLobby?.closed;
     const stallText = stallAge >= 10000
-      ? '⏳ Resyncing…'
+      ? closedInvite ? 'This invite has closed. Use Menu to leave the siege.' : '⏳ Resyncing…'
       : this.netStallT > 1.2
         ? `⏳ Network catch-up — waiting for window ${Math.ceil(this.simFrame / NET_STEP)}…`
         : '⏳ Syncing battle…';
