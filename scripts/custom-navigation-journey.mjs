@@ -34,6 +34,12 @@ try {
   assert.equal(await page.locator('#cu-note').innerText(),'');
   const solo = await page.locator('#cu-join').boundingBox();
   assert.ok(solo && solo.y+solo.height <= height,'solo shortcut must be above the fold');
+  const rowCanvas = page.locator('.custom-map-row').first().locator('canvas');
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector('.custom-map-row canvas');
+    return canvas?.getContext('2d').getImageData(0, 0, 1, 1).data[3] === 255;
+  });
+  const freshThumbnail = await rowCanvas.evaluate(canvas => canvas.toDataURL());
   await page.screenshot({path:`${out}/default-${name}.png`});
   await page.locator('#cu-search').fill('no such map xyz');
   assert.equal(await page.locator('.custom-map-row').count(),0);
@@ -41,6 +47,8 @@ try {
   assert.equal(await page.locator('#cu-create').isDisabled(),true,'hidden map must not remain hostable');
   await page.screenshot({path:`${out}/empty-${name}.png`});
   await page.locator('#cu-search').fill('');await page.locator('.custom-map-row').first().click();
+  assert.equal(await rowCanvas.evaluate(canvas => canvas.toDataURL()), freshThumbnail,
+    'fresh and cached map previews must show the same full terrain');
   const selected=await page.locator('.custom-map-row.selected b').textContent();
   await page.screenshot({path:`${out}/maps-${name}.png`});
   if(name==='laptop') await page.evaluate(async()=>{const {makeMmoCharacter,addMmoCharacter}=await import('/src/mmo-characters.js');addMmoCharacter(__app.profile,makeMmoCharacter('Persistent fixture','vanguard'));});

@@ -2824,7 +2824,7 @@ export class UI {
     ctx.fillStyle = '#ff4a3c';
     for (const [x, z] of map.nestSpots) ctx.fillRect(x / sx - 1.5, z / sz - 1.5, 3, 3);
     this._thumbCache.set(lv.id, off);
-    canvas.getContext('2d').drawImage(off, 0, 0);
+    canvas.getContext('2d').drawImage(off, 0, 0, canvas.width, canvas.height);
     if (locked) this._dimThumb(canvas);
   }
 
