@@ -67,7 +67,7 @@ try {
         updateHeroAttack(game, hero, windup, 1);
         const release = game.events.find(event => event.type === 'herorelease' && event.fromId === hero.id);
         app._consumeEvents();
-        const tracer = app.projectiles.find(projectile => projectile.sourceHero === hero.id);
+        const tracer = app.projectiles.find(projectile => projectile.sourceHero === hero.id && projectile.serial === release.serial);
         const atRelease = target.hp;
         tickHeroProjectiles(game, hero, release.duration);
         const after = target.hp;
