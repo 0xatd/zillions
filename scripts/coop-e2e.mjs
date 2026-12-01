@@ -72,7 +72,11 @@ async function configureRender(page) {
     });
   }
   if (!transportOnly) return;
-  await page.evaluate(() => { window.__app.renderer.render = () => {}; });
+  const configured = await readPage(page, () => {
+    window.__app.renderer.render = () => {};
+    return true;
+  });
+  if (!configured) throw Error('Browser stopped responding while configuring transport-only rendering');
 }
 const root = new URL('..', import.meta.url).pathname;
 
