@@ -2637,6 +2637,7 @@ export class Game {
     const staging = this.ironRain ? [] : this.nodes.filter((n) => !n.offMap && n.owner === 'hive');
     let fromNest = w.size;
     let spawned = 0;
+    let specialist = null;
     if (staging.length && !firstSiege) {
       const forward = Math.floor(w.size * 0.4);
       fromNest -= forward;
@@ -2658,7 +2659,9 @@ export class Game {
       spawned += this._spawnHorde(Math.max(1, Math.round(2 * scale)), [nest.id], { spitter: 1 });
       spawned += this._spawnHorde(Math.max(1, Math.round(coopMult)), [nest.id], { brute: 1 });
     } else if (roster) {
-      spawned += this._spawnHorde(1, [nest.id], { [roster.specialist]: 1 });
+      const reinforcement = this._spawnHorde(1, [nest.id], { [roster.specialist]: 1 });
+      if (reinforcement) specialist = roster.specialist;
+      spawned += reinforcement;
       const support = roster.support.slice(0, fromNest - 1);
       for (const type of support) spawned += this._spawnHorde(1, [nest.id], { [type]: 1 });
       spawned += this._spawnHorde(Math.max(0, fromNest - 1 - support.length), [nest.id], w.types);
@@ -2668,7 +2671,7 @@ export class Game {
       this.firstSiege.stage = 'defend';
       this.msg(`⚔️ FIRST SIEGE · ${this.firstSiege.waveIds.length} enemies marching on the city. Hold the gate!`, 'bad');
     }
-    if (spawned) this.emit({ type: 'hivemuster', x: nest.x, z: nest.z, n: spawned });
+    if (spawned) this.emit({ type: 'hivemuster', x: nest.x, z: nest.z, n: spawned, ...(specialist && { specialist, nestId: nest.id }) });
   }
 
   _pickHiveType(types) {
@@ -5025,6 +5028,7 @@ export class Game {
   }
 
   _updateZombies(dt) {
+    const specialistCombat = hiveRoster(this.levelId, this.mode, 0) != null;
     // Taunts are derived from snapshotted spell effects, never a second timer.
     const taunted = new Map();
     for(const h of this.heroes) if(!h.dead) for(const e of h.spells?.effects||[]) {
@@ -5181,7 +5185,7 @@ export class Game {
           if (u.dead || (u.hero && u.stealth) || !this._enemyCanTarget(zb, u)) continue;
           const distance = dist2(zb.x, zb.z, u.x, u.z);
           if (distance >= radius * radius) continue;
-          const score = distance * this._enemyTargetWeight(zb, u);
+          const score = distance * this._enemyTargetWeight(zb, u, specialistCombat);
           // Ground chases across cliffs cannot reach a target at the top.
           if (score < bestScore && (zb.def.air || (range && distance <= range * range) || this._walkLine(zb.x, zb.z, u.x, u.z))) {
             bestScore = score;
@@ -5208,7 +5212,7 @@ export class Game {
               const duration = range ? 0.8 : 0.6;
               zb.windup={x:u.x,z:u.z,r:range?1.25:1.4,t:duration,duration,
                 damage:this._zombieDmg(zb)*dmgMul,kind:range?'acid':'slam'};
-            } else if (zb.type === 'burrower' && this.levelId === 4 && ['campaign', 'survival'].includes(this.mode)) {
+            } else if (zb.type === 'burrower' && specialistCombat) {
               this._windupAmbush(zb, u, dmgMul);
             } else if (zb.type === 'brood' || zb.type === 'spore') {
               const duration = zb.type === 'brood' ? 0.52 : 0.78;
@@ -5277,9 +5281,9 @@ export class Game {
     return unit.def.air ? !!zb.def.antiAir : !zb.def.airOnly;
   }
 
-  _enemyTargetWeight(zb, unit) {
+  _enemyTargetWeight(zb, unit, specialistCombat) {
     if (zb.type === 'brood' && unit.def.air) return 0.2;
-    if (this.levelId !== 4 || !['campaign', 'survival'].includes(this.mode)) return 1;
+    if (!specialistCombat) return 1;
     if (zb.type === 'runner' && (unit.key === 'sniper' || unit.key === 'scout_jeep')) return 0.55;
     if (zb.type === 'burrower' && unit.key === 'siege_tank') return 0.4;
     return 1;

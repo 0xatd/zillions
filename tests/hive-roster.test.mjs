@@ -127,3 +127,31 @@ test('flyers cross unwalkable ground and spore shots require an airborne target'
   game._resolveEnemyWindup(spore, 0.4);
   assert.equal(target.hp, 90);
 });
+
+test('Rotmire teaches the ground matchups and Black Vale gives each hive a distinct role', () => {
+  const roles = [
+    [2, ['runner', 'spitter', 'runner']],
+    [5, ['breaker', 'burrower', 'brood', 'spore', 'caller']],
+  ];
+  for (const [level, specialists] of roles) {
+    const live = createGame(level);
+    live.foundCity(0, 0);
+    live.update(SIM_DT);
+    assert.equal(live.nests.length, specialists.length);
+    for (const [index, specialist] of specialists.entries()) {
+      const roster = hiveRoster(level, 'campaign', index);
+      assert.equal(roster.specialist, specialist);
+      assert.equal(hiveRoster(level, 'survival', index), roster);
+      assert.equal(hiveRoster(level, 'daily', index), null);
+      assert.equal(hiveRoster(level, 'campaign', index, roster.at - 1), null);
+      const nest = live.nests[index];
+      live.time = live.foundedAt + roster.at;
+      for (const front of live.nests) front.musterT = front === nest ? SIM_DT : 100;
+      live.events.length = 0;
+      live._updateHives(SIM_DT);
+      assert.equal(live.events.find(event => event.type === 'hivemuster')?.specialist, specialist);
+      assert.ok(nest.specialistReadyAt > roster.at + 30);
+    }
+  }
+  assert.equal(hiveRoster(1, 'campaign', 0), null);
+});
