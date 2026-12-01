@@ -5,6 +5,7 @@
 // storage, and both talk to that relay. This machine's CI job has no Supabase
 // key, so it cannot open the production websocket.
 //
+// Live match controls: pass --live-coop-controls with --custom-roster --startup-only.
 // Cinder stress: `node scripts/coop-e2e.mjs --siege-stress=2` or `--siege-stress=3`.
 // Uses isolated profiles with Cinder unlocked and a seeded, lossy local relay.
 // Live signaling: `node scripts/coop-e2e.mjs --live-realtime` serves this
@@ -29,6 +30,7 @@ if (constructionProbe && (liveUrl || liveRealtime)) throw Error('Construction QA
 const worldArmyFixture = process.argv.includes('--world-army-fixture');
 if(worldArmyFixture && (liveUrl || liveRealtime))throw new Error('World army fixture is local-only');
 const profileRender = process.argv.includes('--profile-render');
+const liveControls = process.argv.includes('--live-coop-controls');
 const profiledPages = [];
 const observedPages = [];
 const transportOnly = process.argv.includes('--transport-only');
@@ -120,7 +122,7 @@ function relay({ drop = 0, random = Math.random } = {}) {
       // can still be rebuilt once the guest asks.
       if (body.message?.t === 'link' && !body.message.chunk) {
         linkTraffic.eligible++;
-        if (drop && random() < drop) {
+        if (drop && !liveControls && random() < drop) {
           linkTraffic.dropped++;
           res.writeHead(204); res.end(); return;
         }
@@ -637,6 +639,18 @@ try {
     await mkdir(process.env.ZILLIONS_COOP_QA_DIR, {recursive:true});
     await host.page.screenshot({path:join(process.env.ZILLIONS_COOP_QA_DIR,'host-battlefield.png')});
     await guest.page.screenshot({path:join(process.env.ZILLIONS_COOP_QA_DIR,'guest-battlefield.png')});
+  }
+  if (liveControls) {
+    if (!customRoster || !mailbox || !process.argv.includes('--startup-only')) {
+      throw Error('Use a local --custom-roster --startup-only match for the live controls case.');
+    }
+    const { verifyLiveCoopControls } = await import('./coop-live-controls-case.mjs');
+    const evidence = await verifyLiveCoopControls({ host, guest, probe,
+      guestLeaves: process.argv.includes('--guest-leaves') });
+    console.log(JSON.stringify(evidence));
+    if (process.env.ZILLIONS_COOP_QA_DIR) {
+      await writeFile(join(process.env.ZILLIONS_COOP_QA_DIR, 'live-controls.json'), JSON.stringify(evidence, null, 2));
+    }
   }
   if(process.argv.includes('--custom-exit')) {
     if(!customRoster || !mailbox || !process.argv.includes('--startup-only'))throw Error('Use local --custom-roster --startup-only for exit QA');

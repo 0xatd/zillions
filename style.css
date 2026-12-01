@@ -103,6 +103,8 @@ body.pointer-locked, body.pointer-locked * { cursor: none !important; }
 .tbtn[aria-pressed="false"] { opacity: 0.55; }
 /* A plain word in front of the speed buttons: "Speed 1× 2×" reads as one control. */
 .tlabel { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #cfc6ad; align-self: center; white-space: nowrap; }
+#topbar.live-match-clock :is(.speed, .tlabel, #b-pause:not(.active)) { display: none; }
+
 
 /* ---------- banner + messages ---------- */
 #banner {
