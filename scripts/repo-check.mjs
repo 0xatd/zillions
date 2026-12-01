@@ -140,7 +140,7 @@ const canonicalHeroes = {
   tiger: { name: 'Tiger Reyes', color: 0xd8721f, trim: 0x1c1a18 },
   aaron: { name: 'Aaron Whitlock', color: 0x6a4fae, trim: 0xf0d060 },
 };
-const prototypeKits = new Set(['lina', 'sniper', 'axe', 'sven']);
+const prototypeKits = new Set(['lina', 'sniper', 'axe', 'sven', 'tynor', 'draco']);
 assert.deepEqual(Object.keys(HEROES).filter((key) => !prototypeKits.has(key)), Object.keys(canonicalHeroes), 'canonical hero roster or order changed');
 for (const [key, expected] of Object.entries(canonicalHeroes)) {
   assert.equal(HEROES[key]?.name, expected.name, `${key} canonical hero name changed`);

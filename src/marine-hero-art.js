@@ -25,6 +25,8 @@ export const MARINE_HERO_LOD_NAMES = Object.freeze(['sniper', 'tynor', 'draco'])
 //       stand-in rig in unit-art.js.
 export const MARINE_HERO_ART_TIER = Object.freeze({
   sniper: 1, // Rykus: hero_sniper.glb, 48,743 tris, 2x 2048² textures, 10.4 MB, + hero_sniper_lod1.glb
+  tynor: 1,
+  draco: 1,
   scott: 2, // hero_scott.glb: kit build, 6,912 tris, no textures, no LOD
   alexander: 2, // hero_alexander.glb: kit build, 6,832 tris, no textures, no LOD
   danny: 2, // hero_danny.glb: kit build, 6,866 tris, no textures, no LOD
