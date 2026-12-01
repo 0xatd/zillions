@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game.js';
-import { levelById, SIM_DT } from '../src/config.js';
+import { levelById, SIM_DT, TILE } from '../src/config.js';
 import { TerrainField } from '../src/terrain.js';
 import { generatePlots } from '../src/plots.js';
 import { fogMobileSources } from '../src/fog-of-war.js';
@@ -34,8 +34,12 @@ test('combined arms pads preserve the original plans and are available from ever
       const plan = generatePlots(pilot, pilot.sites[siteIdx], { levelId: id, siteIdx, mode: 'campaign' });
       const signature = plot => [plot.id, plot.kind, plot.x, plot.z, plot.size];
       assert.deepEqual(plan.slice(0, legacy.length).map(signature), legacy.map(signature));
-      assert.deepEqual(pilot.tiles, original.tiles);
-      assert.equal(plan.filter(plot => plot.kind === 'motor_pool').length, 2);
+      // Paving may move around the new frontage. The underlying movement
+      // terrain and every original building slot stay compatible with saves.
+      const terrainType = tile => tile === TILE.PATH ? TILE.GRASS : tile;
+      assert.deepEqual(pilot.tiles.map(terrainType), original.tiles.map(terrainType));
+      assert.equal(plan.filter(plot => plot.kind === 'motor_pool').length, 2, `motor pools at ${id}/${siteIdx}`);
+      assert.equal(plan.filter(plot => plot.kind === 'airfield').length, id === 3 ? 1 : 0, `airfield at ${id}/${siteIdx}`);
     }
   }
   const normal = gameFor(1);
