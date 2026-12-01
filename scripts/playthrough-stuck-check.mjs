@@ -34,12 +34,20 @@ const IDS = (args[0] || '1,2,3,4,5').split(',').map(Number);
 const MAX_MIN = Number(args[1] || 30);
 const WINDOW = 12;       // seconds of no progress that count as stuck
 const SAMPLE = 0.5;      // seconds between watcher samples
+const BARROW_RECON_BUILD_ORDER = [
+  ['farm', 1, 3], ['house', 1, 1], ['camp_militia', 1, 2],
+  ['tower', 1, 2], ['camp_sniper', 1, 1], ['motor_pool', 2, 1],
+  ['hq', 2, 1], ['tower', 2, 2],
+  ['camp_ranger', 1, 2], ['camp_militia', 2, 2], ['camp_sniper', 2, 1],
+  ['house', 1, 2], ['camp_ranger', 2, 2], ['camp_militia', 1, 4],
+];
 
 function play(targetLevel) {
   const level = levelById(targetLevel);
   const map = new TerrainField(level.seed, level.theme, { size: level.size, nests: level.nests });
   const game = new Game(map, process.env.DIFF || 'normal', HERO_KEYS, null, targetLevel, 'campaign', { culture: process.env.CULTURE || 'european' });
   const targetSite = 0;
+  const barrowRecon = targetLevel === 4 && combinedOpening === 'recon';
   let restoreSame = null;
   let openingStarted = false;
   let openingMuster = null;
@@ -290,20 +298,26 @@ function play(targetLevel) {
       // A militia camp that already fell to ruin must not pin the army at home
       // forever: a standing army is reason enough to march.
       const armySize = game.units.filter((u) => !u.dead && !u.hero).length;
-      const readyToAttack = game.firstSiege?.stage === 'complete'
-        || (!game.firstSiege && game.time > 180 && (builtCount('camp_militia') > 0 || armySize >= 8));
+      const protectKeep = barrowRecon && closeThreat && game.hq.hp / game.hq.maxHp < 0.7;
+      const infantry = barrowRecon ? game.units.filter(unit => !unit.hero && !unit.dead && !unit.def.vehicle).length : 0;
+      const readyArmy = barrowRecon ? infantry >= 16 || (!closeThreat && infantry >= 12)
+        : builtCount('camp_militia') > 0 || armySize >= 8;
+      const readyToAttack = !protectKeep && (game.firstSiege?.stage === 'complete'
+        || (!game.firstSiege && game.time > (barrowRecon ? 150 : 180) && readyArmy));
       if (readyToAttack) setStance('attack');
+      else if (barrowRecon) setStance('defend');
       if (combinedOpening && !openingMuster) {
         const kind = combinedOpening === 'infantry' ? 'camp_militia' : 'motor_pool';
         const plot = game.plots.find(candidate => candidate.kind === kind);
         assert.ok(plot, `${level.name} has no opening ${kind} plot`);
         const branch = kind === 'motor_pool' ? combinedOpening : null;
         const action = game.plotAction(plot);
+        const purse = game.gold;
         const cost = branch ? action?.nt?.options?.[branch]?.cost : action?.cost;
         assert.ok(Number.isFinite(cost) && cost <= game.gold, `${combinedOpening} exceeds the opening purse`);
         command({ t: 'raise', id: plot.id, p: 0, ...(branch ? { b: branch } : {}) });
         assert.ok(plot.work || plot.tier > 0, `${combinedOpening} construction was rejected`);
-        openingMuster = { plot: plot.id, cost, force: combinedOpening };
+        openingMuster = { plot: plot.id, purse, cost, force: combinedOpening };
       }
       const candidates = game.plots.filter((plot) => !plot.ruined
         && !game.plotLocked(plot)
@@ -337,6 +351,26 @@ function play(targetLevel) {
           && (game.plotAction(plot)?.cost ?? Infinity) <= game.gold) : null)
           || candidates.find((plot) => (game.plotAction(plot)?.cost ?? Infinity) <= game.gold)
           || null;
+      }
+      if (barrowRecon) {
+        if (openingMuster.sensorsAt == null && game.units.some(unit => !unit.dead && unit.rosterUpgrade === 'sensors')) {
+          openingMuster.sensorsAt = Math.round(game.time);
+        }
+        // A recon opening needs rifle cover and sensors before committing
+        // scouts to the pass. Save for that upgrade before optional plots.
+        for (const [kind, tier, count] of BARROW_RECON_BUILD_ORDER) {
+          const matching = game.plots.filter(plot => plot.kind === kind
+            && (kind !== 'motor_pool' || plot.id === openingMuster.plot));
+          const standing = matching.filter(plot => !plot.ruined
+            && (plot.tier >= tier || (plot.work && plot.tier >= tier - 1))).length;
+          if (standing >= count) continue;
+          const next = matching.filter(plot => !plot.work && !game.plotLocked(plot) && (plot.ruined || plot.tier < tier))
+            .sort((a, b) => b.tier - a.tier
+              || Math.hypot(a.cx - game.hq.cx, a.cz - game.hq.cz) - Math.hypot(b.cx - game.hq.cx, b.cz - game.hq.cz))[0];
+          if (!next) continue;
+          plan = game.plotAction(next)?.cost <= game.gold ? next : null;
+          break;
+        }
       }
       if (openingCamp && !openingStarted && game.ironRain.prep > 0) {
         const within = game.heroInRange(hero, openingCamp);
