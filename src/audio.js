@@ -195,6 +195,12 @@ export class AudioSys {
     } else if (kind === 'sniper') {
       this._noise(0.25, { freq: 700, q: 0.8, gain: 0.30, sweep: -500 });
       this._tone(0.18, { freq: 160, type: 'square', gain: 0.10, slide: -110 });
+    } else if (kind === 'tynor') {
+      this._noise(0.09, { freq: 1600, q: 2.4, gain: 0.13, sweep: 500 });
+      this._tone(0.13, { freq: 230, type: 'triangle', gain: 0.10, slide: -150 });
+    } else if (kind === 'draco') {
+      this._noise(0.09, { freq: 1100, q: 1.2, gain: 0.16, sweep: -700 });
+      this._tone(0.07, { freq: 440, type: 'triangle', gain: 0.06, slide: -240 });
     } else if (kind === 'shotgun') {
       this._noise(0.3, { freq: 420, q: 0.7, gain: 0.34, sweep: -300 });
       this._tone(0.2, { freq: 110, type: 'square', gain: 0.12, slide: -70 });
