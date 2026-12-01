@@ -1,7 +1,8 @@
 // First-run presentation rules. This module never touches the simulation,
 // the lockstep hash, or the seeded sim random source.
-import { CULTURE_ARMIES, cultureKey, HEROES } from './config.js';
+import { CULTURE_ARMIES, cultureKey, HEROES, PLOT_KINDS } from './config.js';
 import { heroAbilities } from './hero-abilities.js';
+import { fogVisionSources, visibleInFog } from './fog-of-war.js';
 import { CHAPTER_COLORS, CHAPTER_EMBLEMS, CHAPTER_LEADERS, leaderRecord, recruitmentAllowed } from './chapter.js';
 
 export const PLAYABLE_LEADER_KEYS = Object.freeze(['vanguard', 'alexander', 'aaron', 'tiger']);
@@ -173,6 +174,75 @@ export function coachStep(coach, labels = {}) {
   const step = (coach?.steps || COACH_STEPS)[coach?.index];
   if (!step) return null;
   return { ...step, body: step.body.replace(/\{(\w+)\}/g, (_, key) => labels[key] || key) };
+}
+
+// Recovery guidance takes precedence over the current lesson. The order
+// itself stays in the normal building panel, with its own price and confirm.
+function damagedDefense(game) {
+  let target = null;
+  for (const plot of game.plots) {
+    const keep = plot.kind === 'hq';
+    const defensive = keep || plot.kind === 'tower' || plot.kind === 'wall' || plot.kind.startsWith('camp_');
+    if (!plot.tier || !defensive) continue;
+    const { hp, maxHp } = game.plotHpState(plot);
+    const fraction = maxHp > 0 ? hp / maxHp : 0;
+    if (!plot.ruined && fraction > (keep ? 0.75 : 0.60)) continue;
+    const pending = ['repair', 'rebuild'].includes(plot.work?.mode);
+    const offer = pending ? null : game.plotOffers(plot).find(offer => ['repair', 'rebuild'].includes(offer.mode));
+    if (!offer && !pending) continue;
+    const priority = (keep ? 2 : 0) + 1 - fraction;
+    if (!target || priority > target.priority) target = { plot, keep, pending, offer, priority, fraction };
+  }
+  if (!target) return null;
+
+  const { plot, keep, pending, offer, fraction } = target;
+  const name = keep ? 'The Keep' : PLOT_KINDS[plot.kind].name;
+  if (pending) return {
+    key: `repair:${plot.id}:pending`, keepRecovery: keep, title: 'Work underway',
+    body: `${name} is being restored. Hold the line while the timer runs.`,
+  };
+  const rebuild = offer.mode === 'rebuild';
+  const canPay = game.gold >= offer.cost;
+  const label = rebuild ? 'Rebuild' : 'Repair';
+  const critical = keep && fraction <= 0.35;
+  return {
+    key: `repair:${plot.id}:${offer.mode}:${offer.cost}:${canPay}:${critical}`,
+    keepRecovery: keep,
+    title: rebuild ? `${name} has fallen` : critical ? `${name} is critical` : `${name} needs repairs`,
+    body: canPay
+      ? `${label} for ${offer.cost} gold from anywhere. Keep your squads on Defend while the work finishes.`
+      : `${label} costs ${offer.cost} gold. Hold with your army and hero abilities while you save up.`,
+    action: { kind: 'plot', id: plot.id, label: canPay ? `Open ${label}` : 'Inspect defense' },
+  };
+}
+
+export function firstSiegeRecovery(game) {
+  const siege = game?.firstSiege;
+  if (game?.levelId !== 1 || game.phase !== 'live' || game.over
+    || (siege?.stage !== 'warning' && siege?.stage !== 'defend')) return null;
+  const repair = damagedDefense(game);
+  if (repair) return repair;
+  if (siege.stage !== 'defend' || !Number.isFinite(siege.startedAt) || !siege.waveIds.length) return null;
+
+  // A small remainder is a cleanup problem. A larger force gets more time
+  // to reach the city before the coach interrupts the normal defense lesson.
+  const remaining = siege.waveIds.length;
+  if (game.time - siege.startedAt < (remaining <= 3 ? 60 : 90)) return null;
+  const wave = new Set(siege.waveIds);
+  const vision = fogVisionSources(game);
+  const enemy = game.zombies.find(unit => !unit.dead && wave.has(unit.id)
+    && visibleInFog(vision, unit.x, unit.z));
+  const approach = game.nests[siege.nestId];
+  return {
+    key: `search:${remaining}:${enemy?.id ?? 'approach'}`,
+    title: remaining === 1 ? 'Find the last attacker' : `Find the first wave · ${remaining} left`,
+    body: enemy
+      ? 'Follow the gold contact on the minimap. Leave your squads on Defend while your hero pursues it.'
+      : 'Scout toward the first hive with your hero. Gold contacts appear on the minimap when you spot them.',
+    action: enemy
+      ? { kind: 'attacker', id: enemy.id, label: 'View attacker', x: enemy.x, z: enemy.z }
+      : approach && { kind: 'approach', id: siege.nestId, label: 'View approach', x: approach.x, z: approach.z },
+  };
 }
 
 // The battlefield is north-up: the camera and the minimap both put -Z at the

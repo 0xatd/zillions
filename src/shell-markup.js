@@ -43,6 +43,7 @@ export function shellMarkup() {
       <span id="coach-kicker">FIRST SIEGE</span>
       <b id="coach-title"></b>
       <p id="coach-body"></p>
+      <button type="button" class="tbtn hidden" id="coach-action"></button>
       <button type="button" id="coach-skip">Skip lesson</button>
     </aside>
     <div id="banner"></div>
@@ -92,7 +93,7 @@ export function shellMarkup() {
       <div id="branchpanel" class="hidden"></div>
       <div id="blessingpanel" class="hidden"></div>
       <div id="buildhint" class="hidden"></div>
-      <div id="build-card" class="hidden"></div>
+      <div id="build-card" class="hidden" tabindex="-1" role="region" aria-label="Building orders"></div>
     </div>
 
     <aside id="command-orders" aria-label="Army and workers">
