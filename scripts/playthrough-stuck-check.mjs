@@ -11,6 +11,8 @@
 // game (real terrain, mid-fight — the flat-map determinism check cannot see
 // field, pocket or spit-target state).
 //
+// Combine with --combined-arms-opening=infantry|recon|armor on Barrow and Cinder.
+//
 // Debug env: DIFF=casual|normal|brutal, BOTLOG=1, TRACE=id,t0,t1 (unit or
 // zombie), TRACEMV=id,t0,t1, GRID=x,z,t (occupancy map), RDIFF=1 (first
 // restore divergence).
@@ -22,6 +24,10 @@ import { TerrainField } from '../src/terrain.js';
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const BUILDERS = process.argv.includes('--builders');
 const rotmireOpening = process.argv.find(arg => arg.startsWith('--rotmire-opening='))?.split('=')[1];
+const combinedOpening = process.argv.find(arg => arg.startsWith('--combined-arms-opening='))?.split('=')[1];
+if (combinedOpening && (!['infantry', 'recon', 'armor'].includes(combinedOpening) || BUILDERS)) {
+  throw Error('Choose infantry, recon, or armor for a manual combined-arms opening.');
+}
 const HERO_KEYS = (process.env.HEROES || process.env.HERO || 'scott').split(',');
 const REPORT = process.argv.includes('--report');
 const IDS = (args[0] || '1,2,3,4,5').split(',').map(Number);
@@ -36,6 +42,7 @@ function play(targetLevel) {
   const targetSite = 0;
   let restoreSame = null;
   let openingStarted = false;
+  let openingMuster = null;
   let plan = null, lastStance = null;
   const heroRoutes=new Map();
   const command = (value) => game.exec(value);
@@ -269,6 +276,18 @@ function play(targetLevel) {
       const readyToAttack = game.firstSiege?.stage === 'complete'
         || (!game.firstSiege && game.time > 180 && (builtCount('camp_militia') > 0 || armySize >= 8));
       if (readyToAttack) setStance('attack');
+      if (combinedOpening && !openingMuster) {
+        const kind = combinedOpening === 'infantry' ? 'camp_militia' : 'motor_pool';
+        const plot = game.plots.find(candidate => candidate.kind === kind);
+        assert.ok(plot, `${level.name} has no opening ${kind} plot`);
+        const branch = kind === 'motor_pool' ? combinedOpening : null;
+        const action = game.plotAction(plot);
+        const cost = branch ? action?.nt?.options?.[branch]?.cost : action?.cost;
+        assert.ok(Number.isFinite(cost) && cost <= game.gold, `${combinedOpening} exceeds the opening purse`);
+        command({ t: 'raise', id: plot.id, p: 0, ...(branch ? { b: branch } : {}) });
+        assert.ok(plot.work || plot.tier > 0, `${combinedOpening} construction was rejected`);
+        openingMuster = { plot: plot.id, cost, force: combinedOpening };
+      }
       const candidates = game.plots.filter((plot) => !plot.ruined
         && !game.plotLocked(plot)
         && !plot.kind.startsWith('outpost')
@@ -373,6 +392,7 @@ function play(targetLevel) {
     assert.ok(game.won, `Rotmire ${rotmireOpening} opening did not win`);
   }
   return { ...(BUILDERS?{builderJobs:game.builders?.completed,builderSpent:game.builders?.spent,workerMinGold}:{}),
+    ...(openingMuster ? { openingMuster } : {}),
     heroes: HERO_KEYS, culture: game.culture, difficulty: game.diffKey,
     level: `${level.id} ${level.name}`, over: game.over, won: game.won,
     minutes: +(game.time / 60).toFixed(1), wallSec: +((Date.now() - wall0) / 1000).toFixed(0),
