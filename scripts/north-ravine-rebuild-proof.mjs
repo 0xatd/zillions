@@ -1,0 +1,41 @@
+// Local browser proof. Actual founding, actual paid tower through the regular hold-to-build payment path;
+// camera placement only; no reveal, shader changes, or injected ruin meshes.
+import {chromium} from 'playwright';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {startReviewServer} from './playability-static-server.mjs';
+const out=process.env.QA_OUTPUT||'/tmp/north-ravine-proof';mkdirSync(out,{recursive:true});
+const server=await startReviewServer(),browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+try{
+ const page=await browser.newPage({viewport:{width:1366,height:768}}),errors=[],log=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(()=>window.__castleThreeSeatPreview=true);
+ await page.goto(server.url);await page.waitForFunction(()=>window.__app?.ui);
+ await page.locator('#a-play').click();await page.locator('#cu-search').fill('Long Siege');
+ await page.locator('.custom-map-row').click();await page.locator('#cu-join').click();await page.locator('#s-start').click();
+ await page.waitForFunction(()=>__app.game?.levelId===1000003&&!__app._loadingZoom,null,{timeout:180000});
+ if(await page.locator('#mission-intro-skip').isVisible())await page.locator('#mission-intro-skip').click();
+ const site=await page.evaluate(()=>__app.map.sites.find(s=>s.referenceId==='P06'));
+ async function capture(stage,where=site){
+  await page.evaluate(({x,z})=>{const a=__app;a.focus.set(x,0,z);a._recenter=false;a._cameraPinned=false;a.camDist=a._camDistTarget=52;},where);
+  const f=await page.evaluate(()=>__app.renderer.info.render.frame);await page.waitForFunction(f=>__app.renderer.info.render.frame>f+6,f);
+  await page.screenshot({path:out+'/'+stage+'.jpg',quality:93});log.push(await page.evaluate(stage=>({stage,level:__app.game.levelId,phase:__app.game.phase,site:__app.game.site,keep:__app.game.hq?.hp,coins:__app.game.gold,steps:__app.game.steps}),stage));
+ }
+ await page.evaluate(s=>{const a=__app,h=a.myHero();h.x=s.x+.5;h.z=s.z+3.5;a.missionIntro=null;a.ui.hideMissionIntro();a.ui.hideCoach();},site);
+ await capture('approach');
+ await page.evaluate(()=>{const a=__app;a.game.exec({t:'found',s:a.map.sites.findIndex(s=>s.referenceId==='P06'),p:0});});await capture('claim');
+ const built=await page.evaluate(()=>{
+  const a=__app,g=a.game,h=a.myHero(),p=g.plots.find(p=>p.kind==='tower');
+  let found=false;
+  for(let dz=-1;dz<=p.size;dz++)for(let dx=-1;dx<=p.size;dx++){
+   const X=p.x+dx,Z=p.z+dz;if(found||!g.map.isWalkable(X,Z)||g.occ[g.map.idx(X,Z)])continue;
+   h.x=X+.5;h.z=Z+.5;if(g.buildTargetFor(h)?.plot.id===p.id)found=true;
+  }
+  if(!found)throw new Error('No legal interaction apron for the watchtower');
+  const old=g.gold;g.exec({t:'raise',p:0,id:p.id});
+  for(let i=0;i<600&&p.tier===0;i++)g._updatePlots(1/30);
+  return {spent:old-g.gold,tier:p.tier,gold:g.gold};
+ });
+ assert.ok(built.spent>0&&built.tier===1,JSON.stringify(built));await capture('restore');
+ assert.deepEqual(errors,[]);writeFileSync(out+'/proof.json',JSON.stringify({errors,log,built},null,2));
+}finally{await browser.close();await server.close()}

@@ -1,5 +1,43 @@
 import { clampViewAxis } from './camera-footprint.js';
 import { heroChipAllowed, heroIndicator } from './hero-indicator.js';
+import {occupationHint} from './castle-capture-tutorial.js';
+import {ownedGate} from './castle-gates.js';
+import {pondSurveyOwner} from './castle-pond-survey.js';
+import {syncCaisson} from './castle-pearl-bell.js';
+import {syncSaddle} from './castle-empty-saddle.js';
+import {syncDescent} from './castle-ninth-descent.js';
+import {syncGiant} from './castle-painted-giant.js';
+import {syncViolet} from './castle-violet-stair.js';
+import {syncBell} from './castle-bellwether.js';
+import {syncRotary} from './castle-rotary-yard.js';
+import {syncFace} from './castle-unfinished-face.js';
+import {syncWing} from './castle-letterwing.js';
+import {syncHearth} from './castle-harts-table.js';
+import {syncJar} from './castle-rain-jar.js';
+import {syncKilns} from './castle-red-kilns.js';
+import {syncDial} from './castle-night-dial.js';
+import {syncGrip} from './castle-last-grip.js';
+import {syncAssembly} from './castle-last-assembly.js';
+import {syncWick} from './castle-wick-oak.js';
+import {syncPrism} from './castle-prism-shelf.js';
+import {syncHeron} from './castle-heron-ferry.js';
+import {syncLung} from './castle-blue-lung.js';
+import {syncWhale} from './castle-lantern-whale.js';
+import {syncLoom} from './castle-mourning-loom.js';
+import {syncSiphon} from './castle-siphon-crown.js';
+import {syncStarling} from './castle-starling-fold.js';
+import {syncEmberVault} from './castle-ember-vault.js';
+import {syncKeel} from './castle-hollow-keel.js';
+import {syncStormglass} from './castle-stormglass.js';
+import {syncLedger} from './castle-white-ledger.js';
+import {syncOrchard} from './castle-amber-orchard.js';
+import {syncHarp} from './castle-stormharp.js';
+import {syncCut} from './castle-counterweight-cut.js';
+import { updateCoastalRuins } from './castle-coastal-ruin-art.js';
+import {syncMillPerimeter} from './castle-mill-perimeter.js';
+import {wallHeight,deckHeight} from './castle-wall-walk.js';
+import {castleSideResult,castleCanAttackSeat} from './castle-relations.js';
+import {castleClaimNotes} from './castle-claim.js';
 import { WORLD_PLAY_ENABLED } from './modes.js';
 import {StrategicMap,settleLocalEncounter,reserveLocalEncounter} from './strategic-map.js';
 import { RoomRelay } from './room-relay.js';
@@ -25,7 +63,7 @@ import { buildColonyStreets, buildFortressBoundary } from './colony-art.js';
 import { buildCinderCourtyard } from './cinder-fortress-art.js';
 import { cinderGateLandmarks } from './cinder-fortress-plan.js';
 import {
-  PLOT_KINDS, SIM_DT, MAP_SIZE, LEVELS, levelById, PAY_RADIUS, PLOT_PICK_RADIUS, THREAT, SIEGE, TOWER_PRIORITY,
+  PLOT_KINDS, SIM_DT, MAP_SIZE, LEVELS, levelById, isLocalCastleTrial, PAY_RADIUS, PLOT_PICK_RADIUS, THREAT, SIEGE, TOWER_PRIORITY,
   ITEMS, BOSS_DROPS, UNITS, TILE, TILE_INFO, LABYRINTH_LEVELS, HEROES, cultureKey,
 } from './config.js';
 import { setActiveCulture, activeCulture } from './cultures.js';
@@ -42,7 +80,7 @@ import { NetSession } from './net.js';
 import { getSupabaseClient } from './supabase.js';
 import {
   admitGuest, clearGuestReady, closeLobby, createLobby, hostStillHere, markStarted, parseShareLocation, publicShareLobby,
-  randomShareCode, reapStaleSeats, releaseGuest, seatDisplayName, seatGuest, setSeatReady, shareFailureCopy, shareGuestName, shareHero, shareId, shareLaunchReady, shareMessageId, shareSeatState,
+  randomShareCode, reapStaleSeats, releaseGuest, seatDisplayName, seatGuest, setSeatReady, shareBlockers, shareFailureCopy, shareGuestName, shareHero, shareId, shareLaunchReady, shareMessageId, shareSeatState,
   shareName, shareRoster, shareStartLabel, shareUrl, SHARE_DISCOVER_MS, SHARE_HEARTBEAT_MS, SHARE_LINK_FALLBACK_MS, touchLobby, touchSeatActivity, withSeatHero,
 } from './share-link.js';
 import { createTabSession } from './tab-session.js';
@@ -101,7 +139,7 @@ import {
   FOG_DARKNESS,
   FOG_EDGE_SOFTNESS,
   FOG_INNER_VEIL,
-  fogVisionSources, fogBuildingSources, fogMobileSources, paintBuildingSight,
+  fogVisionSources, fogBuildingSources, fogMobileSources, paintBuildingSight, setFogViewer,rivalInView,
   MAX_VISION_SOURCES,
 } from './fog-of-war.js';
 
@@ -272,6 +310,7 @@ class App {
         }
         this._launchCountdownComplete = false;
         const mode = this.ui.selectedMode || 'campaign';
+        if (mode === 'battle-or-ally' && !this.peers?.length) { this.ui._clearBusy(); this.ui.showBanner('Invite another commander before starting Battle or Ally.', '', 3500); return; }
         if (this.mpRole === 'host' && this._shareLobby && !this._shareLobby.started && this._shareSoloBlocked()) {
           if (!this._shareSoloConfirm) {
             this._shareSoloConfirm = true;
@@ -358,7 +397,7 @@ class App {
       onKeybindReset: () => this.resetKeybinds(),
       onCharacterCreate: (draft) => this._createMmoCharacter(draft),
       onCharacterPreview: (style) => this._setCharacterPreview(style),
-      onFound: () => this._tryFound(),
+      onFound: index => this._tryFound(index),
       onLocateKeep: () => this._lookAtKeep(),
       onCenterHero: () => this._centerOnHero(),
       onHeroUpgrade: (key) => this.issue({ t: 'heroUpgrade', key, p: this.myPlayer }),
@@ -367,6 +406,8 @@ class App {
       onBuilder: (c) => this.issue({...c,p:this.myPlayer}),
       onFocusEnemy: (id) => this.issue({t:'focus',p:this.myPlayer,id}),
       onAttackEnemy: id => this._attackInspectedEnemy(id),
+      onRaidKeep: (to,site) => this._raidKeep(to,site),
+      onAlliance: to => this.issue({t:'diplomacy',p:this.myPlayer,to,action:'offer'}),
       onStance: (s) => s === 'rally' ? this._armRally() : this._orderStance(s),
       onRestart: () => this._restartOrReturn(),
       isWorldBattle: () => !!this._match?.world,
@@ -406,6 +447,7 @@ class App {
       onShareInvite: () => this._requestShareInvite(),
       onShareCreate: () => this._openShareLobby(),
       onShareLeave: () => this._leaveShareLink(),
+      onShareCancelStart: () => { if (this.mpRole === 'host') this._cancelShareBegin(true); },
       onShareReady: (ready) => this._setShareReady(ready),
       onQuickRandom: () => this.ui.fillQuickSetup(randomizeQuickSetup()),
       onCoachSkip: () => this._skipCoach(),
@@ -1060,6 +1102,7 @@ class App {
 
   async _requestMatchTicket({ levelId, mode, difficulty, roomId = null, joinToken = null, manualCoop = false, hero = null, encounter = null }) {
     if (this._isCustomBattle() || !this.auth?.isSignedIn() || this.mpRole === 'spectator') return null;
+    if (isLocalCastleTrial(levelId) || levelById(levelId)?.localOnly) return null;
     const character = selectedMmoCharacter(this.profile);
     if (!character) return null;
     try {
@@ -1102,7 +1145,7 @@ class App {
       const match = {
         world:ticket?.world||null,
         ticket: ticket?.ok ? ticket.ticket : null,
-        seed: ticket?.ok ? ticket.seed : null,
+        seed: ticket?.ok ? ticket.seed : (levelById(level).castleFlagship ? crypto.getRandomValues(new Uint32Array(1))[0] : null),
         roomId: ticket?.ok ? ticket.roomId : lobbyRoom,
         joinToken: ticket?.ok ? ticket.joinToken || null : null,
         error: ticket && !ticket.ok ? ticket.error : null,
@@ -1220,6 +1263,7 @@ class App {
     const daily = mode === 'daily' ? (this._dailyChallenge || dailyChallenge(dailyKey())) : null;
     const levelId = snap ? snap.level || 1 : daily ? daily.levelId : mp ? mp.level || 1 : this.ui.selectedLevel || 1;
     const level = levelById(levelId);
+    if(level.castleTrial)this._customBattle=true; // never grant campaign progression or rewards
     const seed = snap ? snap.seed : daily ? daily.mapSeed : level.seed;
     const heroKeys = snap ? snap.heroKeys : daily ? daily.hero : mp ? mp.heroes : { k: heroKey, camp: this.campFor(heroKey) };
     // The base culture: a resumed run keeps its own, a guest takes the host's,
@@ -1245,6 +1289,8 @@ class App {
       return;
     }
     this._match = this._beginMatchRecord({ snap, mp, heroKeys, levelId, mode, difficulty, soloTicket });
+    // Host broadcasts the seed in its start payload; an offline solo run owns its own.
+    if (!snap && !mp && level.castleFlagship && this._match.seed == null) this._match.seed = forcedSeed ?? crypto.getRandomValues(new Uint32Array(1))[0];
     if(snap&&this.auth?.isSignedIn()&&this._match.world&&!this._match.ticket){
       const restoredTicket=await this._requestMatchTicket({levelId,mode,difficulty,roomId:this._match.roomId,encounter:this._match.world.encounter});
       if(!restoredTicket?.ok){this.ui.showBanner('Battle recovery is temporarily unavailable. Your saved battle is unchanged; retry or return to the world.','bad',7000);return false;}
@@ -1312,6 +1358,7 @@ class App {
     this._endExtras = null;
     if (!replay && !snap && heroKey && mode !== 'daily') { this.profile.lastHero = heroKey; this._saveProfile(); }
     this.myPlayer = mp ? mp.myPlayer : 0;
+    setFogViewer(this.game,mp?.role==='spectator'?null:this.myPlayer);
     this.netMode = !!mp;
     this._netPumpStop();
     if (this.netMode) {
@@ -1356,8 +1403,13 @@ class App {
     this._clearNodeMarkers();
     this.hitFeedback?.clear();
     if(this._builderMesh){this.scene.remove(this._builderMesh);this._disposeObject3D(this._builderMesh);this._builderMesh=null;}
-    if (this.game.site >= 0) {
-      const s = this.map.sites[this.game.site];
+    const localSite=this.game.site;
+    if(this.game.commanderBases){
+      this._syncCommanderPlazas();
+      this._makeSiteMarkers();
+    } else
+    if (localSite >= 0) {
+      const s = this.map.sites[localSite];
       this.plaza = this._buildPlaza(s.x, s.z);
       this.scene.add(this.plaza);
     } else {
@@ -1387,6 +1439,8 @@ class App {
     if (this.ui.setControlMode) this.ui.setControlMode();
     this.ui.showBanner(replay
       ? `${level.name} — replay. Pause, change speed, or scrub. Follow the leader, or fly the camera.`
+      : level.terrainStudy
+      ? `${level.name} — explore the landscape and choose a founding pocket. No enemy waves in this pass.`
       : mode === 'daily'
       ? `${level.name} — DAILY SIEGE. Same map, same waves, same modifiers for every commander today.`
       : mode === 'survival'
@@ -1419,7 +1473,8 @@ class App {
     this._pendingLessons = false;
     if (this.profile.games || this.profile.tutorialDone) return;
     const touch = !!window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches;
-    const plan = coachPlan(this.game, { touch });
+    if(this.game.level.terrainStudy)return;
+    const plan = !this.game.castleCapture && coachPlan(this.game, { touch });
     if (plan) this._startCoach(plan);
     else if (this.game.mode !== 'daily') this._startTutorial();
   }
@@ -1717,12 +1772,22 @@ class App {
   // city looks designed even before anything is built, and it looks like ITS
   // plan: a square fort gets a square plaza, a crescent gets two lanes, not
   // four. Falls back to a plain ring if the plan is not known yet.
-  _buildPlaza(cx, cz) {
+  _syncCommanderPlazas(){
+    if(this.plaza){this.scene.remove(this.plaza);this._disposeObject3D(this.plaza);}
+    this.plaza=new THREE.Group();
+    this.game.commanderBases.forEach((b,p)=>{
+      const site=this.map.sites[b.site];
+      if(site)this.plaza.add(this._buildPlaza(site.x,site.z,p,b.site));
+    });
+    this.scene.add(this.plaza);
+  }
+
+  _buildPlaza(cx, cz,seat=null,siteIdx=this.game?.site) {
     // The colony's landing terrace: light poured-pad concrete with an amber
     // guide ring, and paved walkways out to the gates a shade lighter than
     // the ground — markings on a pad, not dark bars stamped across the city.
     const g = new THREE.Group();
-    const hq = (this.game && this.game.plots || []).find((p) => p.kind === 'hq');
+    const hq = (this.game && this.game.plots || []).find((p) => p.kind === 'hq' && (seat==null || p.ownerSeat===seat));
     const plan = hq && hq.plan;
     const squarePlaza = plan && ['fort', 'keyhole'].includes(plan.key);
     // On a terraced site the pad and walkways are draped over the ground so
@@ -1771,7 +1836,7 @@ class App {
       [[cx, cz], [cx + Math.cos(a) * (plan?.reach || 14), cz + Math.sin(a) * (plan?.reach || 14)]]);
     if (plan?.roads) g.add(buildColonyStreets(this.map, plan.roads, this.game?.culture));
     if (plan?.kit) g.add(buildFortressBoundary(this.map, plan, cx, cz));
-    for (const [[ax, az], [bx, bz]] of (plan?.roads ? [] : streets)) {
+    for (const [[ax, az], [bx, bz]] of (plan?.roads || ['defended-west-cove','P27','P23','P21','P18','P15','played-south','played-SE','P26','P22','P20','P16','P13','P12','P02','P03','P04','P05','P06','P08','P09','P10','P11'].includes(this.map.sites?.[siteIdx]?.referenceId) ? [] : streets)) {
       const len = Math.hypot(bx - ax, bz - az);
       if (len < 0.1) continue;
       const a = Math.atan2(bz - az, bx - ax);
@@ -1911,7 +1976,7 @@ class App {
     for (let i = 0; i < this.map.sites.length; i++) {
       const s = this.map.sites[i];
       const beacon = buildSiteBeacon({
-        name: s.name || `SITE ${i + 1}`,
+        name: (this.game.level.castleFlagship && castleClaimNotes[s.referenceId]?.[0]) || s.name || `SITE ${i + 1}`,
         caption: sanctuary ? 'Sanctuary' : 'Founding site',
       });
       beacon.group.position.set(s.x, this.map.groundY(s.x, s.z), s.z);
@@ -1921,6 +1986,7 @@ class App {
         marker.position.set(entrance[0] - s.x, entrance[2] + 1.3 - beacon.group.position.y, entrance[1] - s.z);
         beacon.group.add(marker);
       }
+      beacon.group.userData.siteRef=s.referenceId;beacon.group.userData.siteIdx=i;
       this.scene.add(beacon.group);
       this.siteMarkers.push(beacon);
     }
@@ -1940,9 +2006,10 @@ class App {
   // crag shelf, ore inside the walls — so the player needs to be told which is
   // which before they commit the run to one.
   _surveySites() {
-    if (!this.game || this.game.phase !== 'found') return;
+    if (!this._canFoundHere()) return;
     const h = this.myHero();
     if (!h || h.dead) return;
+    if (this.map.referenceStudy && this.game.castlePlanVersion >= 1) return; // The persistent claim button now carries this scout report.
     this._surveyed = this._surveyed || new Set();
     this.map.sites.forEach((s, i) => {
       if (this._surveyed.has(i)) return;
@@ -2130,12 +2197,17 @@ class App {
     this.nestMeshes = new Map();
   }
 
+  // Found the city at the nearest site — if the hero is standing on one.
+  _canFoundHere() {
+    return !!this.game && (this.game.commanderBases ? this.game.canFound(this.myPlayer) : this.game.phase === 'found');
+  }
+
   // Claim a town: the flag clicked in its panel, or the nearest flag when B is
   // pressed. The simulation insists the hero stands on the ground (claimTown)
   // and answers a denied claim with an event the HUD explains.
   _tryFound(siteIdx = null) {
     const h = this.myHero();
-    if (!h || h.dead || !this.game || this.game.phase !== 'found') return;
+    if (!h || h.dead || this.game?.castleCapture || !this._canFoundHere()) return;
     let best = -1;
     if (Number.isInteger(siteIdx) && this.map.sites[siteIdx]) best = siteIdx;
     else {
@@ -2271,6 +2343,12 @@ class App {
   }
 
   _startTutorial() {
+    this._tutT=0;
+    if(this.game?.castleCapture){
+      const touch=matchMedia('(pointer: coarse)').matches;
+      this._tut={steps:[[1.5,'move'],[5,'found'],[23,'expand'],[45,'takeover']].map(([time,key])=>[time,()=>occupationHint(this.game,this.myPlayer,key,touch)]),i:0};
+      return;
+    }
     const binds = this.binds();
     const build = keyLabel(binds.build);
     const push = keyLabel(binds.stance_push);
@@ -3830,7 +3908,7 @@ class App {
       }
     }
     else if (m.t === 'cmd') {
-      const command = guestCommand(m.c, idx + 1, this.game?.heroes.length || 0);
+      const command = guestCommand(m.c, idx + 1, this.game?.heroes.length || 0,this.game);
       if (command && this.guestCmdQueues[idx]) this.guestCmdQueues[idx].push(command);
     }
     else if (m.t === 'needWindow') {
@@ -3846,9 +3924,13 @@ class App {
         peer.sendFast({ t: 'w', w: recent[0][0], c: recent[0][1], p: recent.slice(1) });
         return;
       }
-      this._sendGuestResync(idx);
+      this._sendGuestResync(idx, m.recovery);
     }
-    else if (m.t === 'snap') this._sendGuestResync(idx);
+    else if (m.t === 'snap') this._sendGuestResync(idx, m.recovery);
+    else if (m.t === 'snapDone') {
+      const peer = this.peers[idx];
+      if (peer && m.recovery && peer._sentRecovery === m.recovery) peer._doneRecovery = m.recovery;
+    }
     else if (m.t === 'h') this._checkGuestHash(m.w, m.h, idx);
     else if (m.t === 'chat') {
       this.ui.gameChatAdd(m);
@@ -4018,7 +4100,7 @@ class App {
         this.ui.showBanner('The invite ended when the host refreshed. Resume your saved siege from Play Solo.', '', 8000);
         return;
       }
-      this.ui.showSetup({ mode: lobby.mode || 'campaign', share:true, custom:!!lobby.custom });
+      this.ui.showSetup({ mode: lobby.mode || 'campaign', share:true, custom:!!lobby.custom || isLocalCastleTrial(lobby.level) });
       this.ui.setRoomSettings({
         level: lobby.level || 1,
         difficulty: lobby.difficulty || 'casual',
@@ -4036,6 +4118,7 @@ class App {
   }
 
   async _requestShareInvite() {
+    if (levelById(this.ui.selectedLevel)?.localOnly) { this.ui.showBanner('This terrain study is solo only.', '', 3000); return; }
     this.ui._clearBusy();
     if (this.game && !this.game.over) {
       this.ui.showBanner(shareFailureCopy('started'), 'bad', 5200);
@@ -4054,7 +4137,7 @@ class App {
       this.ui.noteGuestSession();
       this.ui._accountAccepted = true;
     }
-    if (!this.ui._customBattle) await this._ensureDefaultCommander();
+    if (!this.ui._customBattle && !isLocalCastleTrial(this.ui.selectedLevel)) await this._ensureDefaultCommander();
     if (!this.ui._diffPicked) this.ui.selectedDiff = QUICK_DEFAULTS.difficulty;
     if (!this.ui.selectedLevel) this.ui.selectedLevel = 1;
     this._openShareLobby();
@@ -4100,7 +4183,7 @@ class App {
     this.ui._clearBusy();
     if (this._shareLobby && !this._shareLobby.closed && !this._shareLobby.started) {
       this.ui._shareLive = true;
-      this.ui.showSetup({ mode: this._shareLobby.mode, share:true, custom:!!this._shareLobby.custom });
+      this.ui.showSetup({ mode: this._shareLobby.mode, share:true, custom:!!this._shareLobby.custom || isLocalCastleTrial(this._shareLobby.level) });
       this.ui.setRoomSettings({
         level: this._shareLobby.level,
         difficulty: this._shareLobby.difficulty,
@@ -4138,7 +4221,7 @@ class App {
     });
     this._rememberShareHost();
     this.ui._shareLive = true;
-    this.ui.showSetup({ mode: this._shareLobby.mode, share:true, custom:!!this._shareLobby.custom });
+    this.ui.showSetup({ mode: this._shareLobby.mode, share:true, custom:!!this._shareLobby.custom || isLocalCastleTrial(this._shareLobby.level) });
     this.ui.setRoomSettings({
       level: this._shareLobby.level,
       difficulty: this._shareLobby.difficulty,
@@ -4451,7 +4534,7 @@ class App {
     this.ui.showBanner('⚔️ All players loaded — the war begins.', '', 2600);
   }
 
-  _cancelShareBegin() {
+  _cancelShareBegin(byHost = false) {
     if (!this._shareBeginNeed || this._shareBeginFinished) return;
     const attempt = this._shareBeginPayload?.attempt;
     this._shareBeginNeed = null;
@@ -4462,7 +4545,7 @@ class App {
     this._shareSig = '';
     this._sharePublishLobby();
     this._renderShareHost();
-    this.ui.showBanner('Launch canceled: a player left. Wait for everyone to reconnect and mark Ready.', '', 6000);
+    this.ui.showBanner(byHost ? 'Back in the lobby. Players can ready up again.' : 'Launch canceled: a player left. Wait for everyone to reconnect and mark Ready.', '', 6000);
   }
 
   _sharePollBegin() {
@@ -4734,7 +4817,7 @@ class App {
     const soloLeft = this._shareSoloBlocked();
     const offline = this._shareReach === 'connecting' || this._shareReach === 'reconnecting';
     const status = entering
-      ? `Waiting for ${waitingOn.join(', ')} to acknowledge the start. The match has not begun.`
+      ? `Waiting for ${waitingOn.join(', ')} to load the battlefield.`
       : offline
       ? "Can't reach room, reconnecting…"
       : gate.blockers.length
@@ -4754,6 +4837,7 @@ class App {
     this.ui.showShareHost({
       url: this._shareUrl,
       status: soloLeft && !entering ? 'Your friend left this lobby. Press Start again to play alone.' : status,
+      canCancelStart: entering,
       launchReady: entering ? false : (soloLeft ? true : !blocked),
       startLabel,
       players,
@@ -4767,7 +4851,13 @@ class App {
 
   _reapShareSeats() {
     if (!this._shareLobby || this.mpRole !== 'host' || this._shareLobby.started || this.netMode) return;
-    const result = reapStaleSeats(this._shareLobby, Date.now(), {
+    // A guest constructing the battlefield can miss the ordinary lobby
+    // heartbeat window before it can send began. Keep the existing launch
+    // barrier (and explicit leave/cancel paths); defer inferred absence only.
+    const now = Date.now();
+    if (this._shareBeginNeed?.size && !this._shareBeginFinished &&
+        now - this._shareBeginAt < 90000) return;
+    const result = reapStaleSeats(this._shareLobby, now, {
       openIds: this._shareOpenIds(),
       presentIds: this._sharePresentIds || null,
     });
@@ -4833,7 +4923,7 @@ class App {
     }
     else if ((message.t === 'catchup' || message.t === 'snap') && this.mpRole === 'host' && message.from && this.game && !this.game.over && this.netMode) {
       const idx = this.peers.findIndex((peer) => peer.shareId === message.from);
-      if (idx >= 0) this._sendGuestResync(idx);
+      if (idx >= 0) this._sendGuestResync(idx, message.t === 'snap' ? message.recovery : null);
     }
     else if (message.t === 'ping') {
       if (message.to && message.to !== this._shareSelf) return;
@@ -4902,6 +4992,9 @@ class App {
     if (!this._shareAnnounced) {
       this._shareAnnounced = true;
       this._shareJoinedAt = Date.now();
+      // A running match owns this seat; a refreshed tab may still show its default founder.
+      const returning = lobby.started && lobby.seats?.find(seat => seat.id === this._shareSelf);
+      if (returning?.hero) this.ui.selectedHero = returning.hero;
       this.audio?.init();
       this._sharePublish({
         t: 'join', name: this._shareDisplayName(), hero: this.ui.selectedHero || 'scott', claim: true,
@@ -4916,7 +5009,7 @@ class App {
     }
     if (!this._shareGuestShown) {
       this._shareGuestShown = true;
-      this.ui.showSetup({ mode: lobby.mode || 'campaign', share:true, custom:!!lobby.custom });
+      this.ui.showSetup({ mode: lobby.mode || 'campaign', share:true, custom:!!lobby.custom || isLocalCastleTrial(lobby.level) });
     }
     if (!this.netMode) {
       this.ui.selectedLevel = lobby.level || 1;
@@ -4935,7 +5028,7 @@ class App {
     if (this._shareGuestShown && sig === this._shareSig) return;
     this._shareSig = sig;
     const mine = lobby.seats.find((seat) => seat.id === this._shareSelf);
-    const locked = (lobby.mode || 'campaign') === 'campaign' && (mine?.unlockedLevel || 1) < (lobby.level || 1);
+    const locked = !!mine && shareBlockers(lobby).some(seat=>seat.id===mine.id);
     if (!this._shareSeatAskedAt) this._shareSeatAskedAt = Date.now();
     if (mine) this._shareSeatAskedAt = 0;
     const waitingForSeat = !mine && Date.now() - (this._shareSeatAskedAt || Date.now()) > 8000;
@@ -5391,6 +5484,7 @@ class App {
       // that rebuild is in flight would restart it and drop the banked windows.
       // A rebuild that never finishes used to leave this flag set, which then
       // refused every later snapshot and froze the guest on the same window.
+      if (m.recovery && m.recovery !== this._pendingRecovery) return;
       if (this._resyncing && (this._preparingBattlefield || performance.now() - (this._resyncStarted || 0) < 8000)) return;
       const rejoining = !this.game || this._reconnectSince || this._shareLostAt;
       this._resyncing = true;
@@ -5403,6 +5497,7 @@ class App {
           const buf = this._resyncBuffer || new Map();
           const next = Math.ceil(m.frame / NET_STEP);
           for (const k of [...buf.keys()]) { if (k < next) buf.delete(k); }
+          this._finishRecovery();
           this.simFrame = m.frame;
           this.inbox = buf;
           this.netPrimed = false;
@@ -5454,26 +5549,46 @@ class App {
     });
   }
 
+  // A missing window, its fallback snapshots and both signaling paths share
+  // one identity. A reload creates a fresh page; late responses cannot match.
+  _recoveryId() {
+    if (this.mpRole !== 'guest' || !this._shareCode) return undefined;
+    return this._pendingRecovery ||= crypto.randomUUID();
+  }
+
+  _finishRecovery() {
+    const recovery = this._pendingRecovery;
+    if (!recovery) return;
+    this._pendingRecovery = null;
+    try { this.net?.send?.({ t: 'snapDone', recovery }); } catch { /* loss is safe */ }
+  }
+
   _requestMissingWindow(w) {
     if (this._resyncing || !this.net || !['guest', 'spectator'].includes(this.mpRole)) return;
     const now = performance.now();
     if (this._missingWindow === w && now - this._missingRequestAt < 180) return;
     this._missingWindow = w;
     this._missingRequestAt = now;
-    this.net.send({ t: 'needWindow', w });
+    this.net.send({ t: 'needWindow', w, recovery: this.mpRole === 'guest' ? this._recoveryId() : undefined });
   }
 
   // Host snapshot, same message a reload receives when its relay peer opens.
-  _sendGuestResync(idx) {
+  _sendGuestResync(idx, recovery) {
     const peer = this.peers[idx];
     if (!peer || !this.game || this.game.over || !this.netMode) return;
     const now = Date.now();
-    if (peer._resyncAt && now - peer._resyncAt < 1000) return;
+    // Legacy/unsolicited reloads keep their old behavior. A tagged request
+    // can be retransmitted after loss, but not on every redundant window.
+    recovery = typeof recovery === 'string' && /^[0-9a-f-]{36}$/i.test(recovery) ? recovery : undefined;
+    if (recovery && peer._doneRecovery === recovery) return;
+    const retryMs = recovery && peer._sentRecovery === recovery ? 6000 : 1000;
+    if (peer._resyncAt && now - peer._resyncAt < retryMs) return;
+    peer._sentRecovery = recovery;
     peer._resyncAt = now;
     const recent = [...this._windowHistory.entries()].slice(-32);
     peer.send({
       t: 'resync', snap: this.game.snapshot(), you: idx + 1, frame: this.simFrame,
-      match: this._sharedMatchFields(), recent,
+      match: this._sharedMatchFields(), recent, recovery,
     });
   }
 
@@ -5492,8 +5607,9 @@ class App {
     if (!manual && this._snapAskAt && now - this._snapAskAt < (force ? 800 : 1000)) return false;
     this._snapAskAt = now;
     this._guestSyncRequested = true;
-    if (this._shareCode) this._sharePublish({ t: 'snap' });
-    try { this.net?.send?.({ t: 'snap' }); } catch { /* The share route can still deliver it. */ }
+    const recovery=this._recoveryId();
+    if (this._shareCode) this._sharePublish({ t: 'snap', recovery });
+    try { this.net?.send?.({ t: 'snap', recovery }); } catch { /* The share route can still deliver it. */ }
     return true;
   }
 
@@ -5637,6 +5753,7 @@ class App {
             if (!hasBuffer) { stalled = true; break; }
             this.netPrimed = true;
           }
+          if (this._pendingRecovery) this._finishRecovery();
           this.inbox.delete(w);
         }
         for (const c of bundle) this.game.exec(c);
@@ -6209,6 +6326,8 @@ class App {
   }
 
   async createCustomGame({ name, mapId, mode, mapName, difficulty, maxPlayers, visibility = 'public' } = {}) {
+    if (isLocalCastleTrial(mapId) && !levelById(mapId)?.castleFlagship) { this.ui.showBanner('This preview supports local invite links only.', '', 3000); return; }
+    if (levelById(mapId)?.localOnly) { this.ui.showBanner('This terrain study is solo only.', '', 3000); return; }
     this._worldEncounter=null;
     if (this.authStatus?.enabled && !this.authStatus.signedIn) {
       this.ui.showBanner('Sign in from Account to host a lobby, or use Invite by link.', '', 4500);
@@ -7433,7 +7552,8 @@ class App {
     // World-space bars retain a readable pixel size at normal play zoom.
     // Wall arcs show their weakest damaged section, not dozens of overlapping
     // bars or an average that hides the section about to fall.
-    const damaged = g.buildings.filter(b=>b.alive && b.hp < b.maxHp - .5);
+    const vision=fogVisionSources(g);
+    const damaged = g.buildings.filter(b=>b.alive && b.hp < b.maxHp - .5 && (!vision||!rivalInView(g,b)||visibleInFog(vision,b.cx,b.cz)));
     const wallWorst = new Map();
     for(const b of damaged)if(b.kind==='wall') {
       const prior=wallWorst.get(b.plotId);
@@ -7447,12 +7567,11 @@ class App {
       const pixel=2*Math.tan(this.camera.fov*Math.PI/360)*distance/Math.max(1,this.renderer.domElement.clientHeight);
       add(b.cx,y,b.cz,b.hp/b.maxHp,Math.max(1.6,48*pixel),Math.max(1.5,(b.hp/b.maxHp<=.3?7:5)*pixel/.12),true);
     }
-    const vision=fogVisionSources(g);
     for (const n of g.nests) {
       if (n.alive && n.hp < n.maxHp && visibleInFog(vision,n.x,n.z)) add(n.x, gy(n.x, n.z) + 2.6, n.z, n.hp / n.maxHp, 2.2);
     }
     for (const u of g.units) {
-      if (u.hp < u.maxHp) add(u.x, gy(u.x, u.z) + 1.45, u.z, Math.max(0, u.hp / u.maxHp), 0.8);
+      if (u.hp < u.maxHp && (!rivalInView(g,u)||visibleInFog(fogVisionSources(g),u.x,u.z))) add(u.x, gy(u.x, u.z)+wallHeight(u) + 1.45, u.z, Math.max(0, u.hp / u.maxHp), 0.8);
     }
     for (const zb of g.zombies) {
       if (zb.type === 'brute' && zb.hp < zb.maxHp && visibleInFog(vision,zb.x,zb.z)) { add(zb.x, gy(zb.x, zb.z) + 2.1, zb.z, zb.hp / zb.maxHp, 1.1); if (i >= MAXB) break; }
@@ -7759,7 +7878,7 @@ class App {
       if (target) pipPlotId = target.plot.id;
     }
     for (const plot of g.plots) {
-      if (!g.firstSiegePlotVisible(plot)) {
+      if (rivalInView(g,plot) || !g.firstSiegePlotVisible(plot)) {
         const hidden = this.plotMeshes.get(plot.id);
         if (hidden) hidden.group.visible = false;
         continue;
@@ -7796,6 +7915,7 @@ class App {
       }
       if (ud.scaffold) ud.scaffold.visible = false;
 
+      if(plot.ruinSection&&!plot.tier)ud.beacon.visible=false;
       if (!nt) { // fully built or maxed.
         ud.label.visible = false;
         if (ud.tag) ud.tag.visible = false;
@@ -7838,7 +7958,7 @@ class App {
         }
       }
       if (ud.tag) ud.tag.visible = !built && !nt.branch && plot.id !== pipPlotId;
-      const wantSub = nt.branch ? 'choose!'
+      const wantSub = plot.ruinSection&&!plot.tier ? 'Tap to repair' : nt.branch ? 'choose!'
         : nt.mode === 'repair' ? 'repair'
         : nt.mode === 'rebuild' ? 'rebuild'
         : this._plotRole(plot, nt, true);
@@ -7894,7 +8014,7 @@ class App {
         if (p.gate) {
           const key=p.gate[1]*N+p.gate[0];
           this._gateMain.add(key);
-          this._gateSupports.set(key,gateSupports(p,this.game.map));
+          this._gateSupports.set(key,gateSupports(p.wardTiles?{...p,tiles:p.wardTiles}:p,this.game.map));
         }
       }
     }
@@ -7914,6 +8034,29 @@ class App {
       gatePlot: cinderFortress && b.gate ? plots.find(plot => plot.id === b.plotId) : null,
       groundY: (x, z) => this.map.groundY(x, z),
     });
+    const ownedWard=b.kind==='wall'&&plots.find(p=>p.id===b.plotId);
+    if(b.gate && ownedGate(this.game,ownedWard)){
+      // One shutter per surviving arch tile: never draw a closed door across a breach.
+      const [A,B]=this._gateSupports.get(ownedWard.gate[1]*this.map.size+ownedWard.gate[0])||[];
+      const door=new THREE.Group(),open=!!ownedWard.gateOpen;
+      door.rotation.y=A&&B?-Math.atan2(B[1]-A[1],B[0]-A[0]):0;
+      const slab=new THREE.Mesh(new THREE.BoxGeometry(1.05,open?.34:2.12,.39),new THREE.MeshLambertMaterial({color:open?0x437e77:0x634733}));
+      slab.position.y=open?2.35:1.06;door.add(slab);
+      for(const sign of [-1,1]){
+        const trim=new THREE.Mesh(new THREE.BoxGeometry(.91,.12,.05),new THREE.MeshLambertMaterial({color:open?0x94e0b4:0xe4ae61}));
+        trim.position.set(0,open?2.35:1.39,sign*.21);door.add(trim);
+      }
+      const target=new THREE.Mesh(new THREE.BoxGeometry(1.12,2.6,.6),new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false}));target.position.y=1.30;target.castShadow=false;door.add(target);
+      mesh.add(door);mesh.userData.gatePlot=ownedWard.id;
+    }
+    const station=ownedWard?.wallWalk?.find(([x,z])=>x===b.x&&z===b.z);
+    if(station){const [,,dx,dz]=station,H=deckHeight(this.map,ownedWard,b.x,b.z);const iron=new THREE.MeshLambertMaterial({color:0x535956}),timber=new THREE.MeshLambertMaterial({color:0xb08b60});
+      const add=(w,h,d,x,y,z,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;mesh.add(m);};
+      add(.98,.18,.98,0,H-.09,0,iron);
+      for(const a of [-.39,.39])for(const b of [-.39,.39])add(.13,H,.13,a,H/2,b,iron);
+      for(const side of [-1,1])add(.065,H,.065,dx*.55+dz*side*.22,H/2,dz*.55-dx*side*.22,timber);
+      for(let i=1;i<=Math.floor(H/.31);i++)add(dx ? .08 : .5,.07,dx ? .5 : .08,dx*.58,i*.31,dz*.58,timber);
+    }
     const painted = new Map();
     mesh.traverse(part => {
       if (part.isMesh && part.material?.isMeshLambertMaterial && part.geometry.getAttribute('color')) {
@@ -7933,13 +8076,18 @@ class App {
 
   _syncBuildings() {
     const g = this.game;
+    const coast = this.terrain?.userData.coastalRuins;
+    if (coast) {
+      const id = this.map.sites[g.site]?.referenceId;
+      updateCoastalRuins(coast, id, id === 'P01' && g.buildings.some(b => b.kind === 'tower' && !b.dead && b.hp > 0), !g.northBayLock, id==='P01'?g.plots.filter(p=>p.coastalLock):[]);
+    }
     const seen = new Set();
     for (const b of g.buildings) {
       seen.add(b.id);
       const plot = g.plots.find((p) => p.id === b.plotId);
       const artTier = (plot ? plot.tier : 1) + ':' + (plot ? plot.branch || '' : '');
       const supportKey = b.gate ? (this._gateSupports?.get(b.z*this.map.size+b.x)||[]).map(([x,z])=>!this._wallTiles.has(z*this.map.size+x)||!!g.occ[z*this.map.size+x]).join(',') : '';
-      const tierKey = artTier + ':' + supportKey;
+      const tierKey = artTier + ':' + supportKey + (b.gate && plot?.gateOpen?':open':'');
       let rec = this.buildingMeshes.get(b.id);
       const priorSpawnT = rec?.artTier === artTier ? rec.spawnT : undefined;
       if (rec && rec.tierKey !== tierKey) { // upgraded in place — rebuild the mesh
@@ -7970,6 +8118,7 @@ class App {
         rec = { mesh, b, tierKey, artTier, healthHeight, occlusionBounds, spawnT: priorSpawnT ?? this.clock.elapsedTime, materials };
         this.buildingMeshes.set(b.id, rec);
       }
+      rec.mesh.visible=!rivalInView(g,b)||visibleInFog(fogVisionSources(g),b.cx,b.cz);
     }
     for (const [id, rec] of this.buildingMeshes) {
       if (!seen.has(id)) {
@@ -8210,7 +8359,7 @@ class App {
     const lodFactor = marineCount > 120 ? 1.0 : marineCount > 45 ? 1.12 : 1.35;
     const marineLodFar = this.camDist > 78 ? 0 : this.camDist * lodFactor;
     let marinesSeen = 0;
-    const g = this.game;
+    const g = this.game,vision=g.castleRelations?fogVisionSources(g):null;
     const seen = new Set();
     for (const u of g.units) {
       seen.add(u.id);
@@ -8221,11 +8370,12 @@ class App {
         rec = { mesh, u, lastHp: u.hp };
         this.unitMeshes.set(u.id, rec);
       }
+      if(vision && rivalInView(g,u) && !visibleInFog(vision,u.x,u.z)){rec.mesh.visible=false;continue;}
       if (u.hp < rec.lastHp && !u.dead) rec.hit = { t: 0.22, dur: 0.22 };
       const teamRing = rec.mesh.userData.teamRing;
       if (teamRing) teamRing.material.color.setHex(rec.hit ? 0xfff6ee : teamRing.userData.teamColor);
       rec.lastHp = u.hp;
-      const ground = this.map.groundY(u.x, u.z);
+      const ground = this.map.groundY(u.x, u.z)+wallHeight(u);
       const preset = this.tacticalVisuals?.preset;
       const lod = preset?.impostorDistance || 0;
       const dx = u.x - this.focus.x;
@@ -8500,7 +8650,7 @@ class App {
 
   // Small amber construction rig, distinct from armed troops.
   _syncBuilder(t) {
-    const b=this.game?.builders;
+    const b=this.game?.commanderBases ? this.game.commanderBases[this.myPlayer]?.crew : this.game?.builders;
     if(!b||b.recover>0){if(this._builderMesh)this._builderMesh.visible=false;return;}
     if(!this._builderMesh){
       const crew=new THREE.Group();crew.name='colony-builder';
@@ -8587,7 +8737,7 @@ class App {
           this._inspectRing=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0xff7777,transparent:true,opacity:.9,depthWrite:false}));
         }
         if(!this._inspectRing.parent)this.scene.add(this._inspectRing);
-        this._inspectRing.visible=true;this._inspectRing.position.set(unit.x,this.map.groundY(unit.x,unit.z)+.1,unit.z);
+        this._inspectRing.visible=true;this._inspectRing.position.set(unit.x,this.map.groundY(unit.x,unit.z)+wallHeight(unit)+.1,unit.z);
         enemyShown=true;
       }
     }
@@ -8793,7 +8943,7 @@ class App {
       switch (act) {
         case 'dodge': {
           e.preventDefault();
-          if (this.game.phase === 'found') break;
+          if (this._canFoundHere()) break;
           const dir = this.lastDir || { x: 0, z: 0 };
           this.issue({ t: 'dodge', p: this.myPlayer, x: dir.x, z: dir.z });
           break;
@@ -8825,7 +8975,7 @@ class App {
           break;
         case 'build':
           e.preventDefault();
-          if (this.game.phase === 'found') this._tryFound();
+          if (this._canFoundHere()) this._tryFound();
           else this._onBuildKey(false);
           break;
         case 'build_alt':
@@ -8842,8 +8992,8 @@ class App {
         case 'stance_rally': e.preventDefault(); this._armRally(); break;
         case 'workers_develop': case 'workers_maintain': case 'workers_fortify': case 'workers_expand':
           e.preventDefault();
-          if (this.myPlayer !== 0) this.ui.showBanner('The host directs the shared colony crew.', 'info', 1600);
-          else if (this.game.builders) this.issue({t:'builderOrder',s:act.slice(8),p:0});
+          if (!this.game.commanderBases && this.myPlayer !== 0) this.ui.showBanner('The host directs the shared colony crew.', 'info', 1600);
+          else if (this.game.commanderBases?.[this.myPlayer]?.crew || this.game.builders) this.issue({t:'builderOrder',s:act.slice(8),p:this.myPlayer});
           else this.ui.showBanner('Found your colony before directing workers.', 'info', 1600);
           break;
         case 'tower_priority': this.issue({ t: 'towerpri', p: this.myPlayer, ...(this._buildCardOpen && this._buildPlotId != null ? { id: this._buildPlotId } : {}) }); break;
@@ -8954,8 +9104,8 @@ class App {
       let best=null,closest=26;
       for(const [actors,enemy] of [[this.game.units,false],[this.game.zombies,true]])for(const unit of actors){
         if(unit.dead||unit.hp<=0)continue;
-        if(enemy&&!vision.some(v=>Math.hypot(v.x-unit.x,v.z-unit.z)<v.radius))continue;
-        const world=new THREE.Vector3(unit.x,this.map.groundY(unit.x,unit.z)+(unit.hero?1.3:.9),unit.z);
+        if((enemy||rivalInView(this.game,unit))&&!vision.some(v=>Math.hypot(v.x-unit.x,v.z-unit.z)<v.radius))continue;
+        const world=new THREE.Vector3(unit.x,this.map.groundY(unit.x,unit.z)+wallHeight(unit)+(unit.hero?1.3:.9),unit.z);
         const screen=world.clone().project(this.camera);
         if(screen.z< -1||screen.z>1)continue;
         const distance=Math.hypot(rect.left+(screen.x+1)*rect.width/2-e.clientX,rect.top+(1-screen.y)*rect.height/2-e.clientY);
@@ -9011,6 +9161,29 @@ class App {
   // founding flag under it opens its panel. Open ground moves on touch and
   // clears the selection on mouse.
   _clickSelect(drag, e) {
+    const rect=this.canvas.getBoundingClientRect();
+      if(!this.replay && this.game.commanderBases && this.game.phase==='live'){
+        const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),this.camera);
+        const objects=[...this.buildingMeshes.values()].filter(r=>r.mesh.visible).map(r=>r.mesh);
+        const hit=ray.intersectObjects(objects,true)[0];
+        let root=hit?.object;while(root && root.userData.gatePlot==null)root=root.parent;
+        if(root && (ray.intersectObject(this.terrain.getObjectByName('terrain')||this.terrain,false)[0]?.distance??Infinity)>=hit.distance-.04){
+          const plot=this.game.plots.find(q=>q.id===root.userData.gatePlot);
+          if(plot?.ownerSeat===this.myPlayer)this.issue({t:'setGate',p:this.myPlayer,id:plot.id,open:!plot.gateOpen});
+          else this.ui.showBanner('Only the owner can operate this gate.','info',1500);
+          return;
+        }
+      }
+      const ownedRef=this.map.sites[this.game.commanderBases?.[this.myPlayer]?.site??this.game.site]?.referenceId;
+      const perimeter=ownedRef==='played-south'?this.terrain?.userData.rainJar:ownedRef==='played-south-central'?this.terrain?.userData.wickOak:ownedRef==='played-SE'?this.terrain?.userData.hartsTable:ownedRef==='defended-east-shelf'?this.terrain?.userData.prismShelf:ownedRef==='played-SW'?this.terrain?.userData.pearlBell:ownedRef==='defended-west-cove'?this.terrain?.userData.emptySaddle:ownedRef==='defended-river-fortress'?this.terrain?.userData.heronFerry:ownedRef==='P26'?this.terrain?.userData.letterwing:ownedRef==='P27'?this.terrain?.userData.ninthDescent:ownedRef==='P25'?this.terrain?.userData.blueLung:ownedRef==='P22'?this.terrain?.userData.stoneFace:ownedRef==='P23'?this.terrain?.userData.paintedGiant:ownedRef==='P20'?this.terrain?.userData.redKilns:ownedRef==='P21'?this.terrain?.userData.violetStair:ownedRef==='P19'?this.terrain?.userData.lanternWhale:ownedRef==='P18'?this.terrain?.userData.bellTrench:ownedRef==='P16'?this.terrain?.userData.nightDial:ownedRef==='P17'?this.terrain?.userData.mourningLoom:ownedRef==='P15'?this.terrain?.userData.rotaryYard:ownedRef==='P13'?this.terrain?.userData.lastGrip:ownedRef==='P14'?this.terrain?.userData.siphonCrown:ownedRef==='P12'?this.terrain?.userData.lastAssembly:ownedRef==='P11'?this.terrain?.userData.ledger:ownedRef==='P10'?this.terrain?.userData.starling:ownedRef==='P08'?this.terrain?.userData.orchard:ownedRef==='P07'?this.terrain?.userData.emberVault:ownedRef==='P05'?this.terrain?.userData.hollowKeel:ownedRef==='P04'?this.terrain?.userData.stormglass:ownedRef==='P03'?this.terrain?.userData.harp:ownedRef==='P02'?this.terrain?.userData.cutRuin:ownedRef==='P01'?this.terrain?.userData.coastalRuins?.userData.lockFootings:ownedRef==='P06'?this.terrain?.userData.ravinePerimeter:this.terrain?.userData.millPerimeter;
+      if(!this.replay&&perimeter?.visible&&this.game.phase==='live'){
+        const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),this.camera);
+        const sections=perimeter.children.filter(s=>s.visible&&s.userData.plotId!=null);
+        const hit=ray.intersectObjects(sections,true)[0];
+        const land=this.terrain.getObjectByName('terrain');
+        if(hit&&(!land||(ray.intersectObject(land,false)[0]?.distance??Infinity)>=hit.distance-.04)){this.issue({t:'restoreRuin',p:this.myPlayer,id:hit.object.parent.userData.plotId});return;}
+      }
+
     if (drag.unit) {
       if (drag.enemy) {
         // Do not inspect an enemy through an occluding terrain ridge.
@@ -9053,7 +9226,8 @@ class App {
   // toggle (click). The HUD card follows: one unit shows its card, several a
   // summary.
   _selectUnits(ids, { shift = false, toggle = false } = {}) {
-    const live = (ids || []).filter((id) => this.game?.units.some((u) => u.id === id && !u.dead && u.hp > 0));
+    const live = (ids || []).filter(id => this.game?.units.some(u => u.id===id && !u.dead && u.hp>0 &&
+      (!this.game.commanderBases || (u.hero ? this.game.heroes.indexOf(u) : u.ownerSeat) === this.myPlayer)));
     this._selection = new Set(applySelection(this._selection, live, { shift, toggle }));
     this._closeBuildPanel();
     this._refreshSelectionPanel();
@@ -9148,6 +9322,14 @@ class App {
     this.ui.showBanner(this._rallyArmed ? 'Choose a rally point. Left-click to confirm, right-click to cancel.' : 'Rally cancelled.', 'info', 2400);
   }
 
+  _raidKeep(to,site=null){
+    const g=this.game,keep=site==null ? g?.hqFor?.(to) : g?.buildings.find(b=>b.alive && b.ownerSeat===to && b.expansionSite===site);
+
+    if(!keep || !castleCanAttackSeat(g.castleRelations,this.myPlayer,to) || !visibleInFog(fogVisionSources(g),keep.cx,keep.cz))return;
+    const q=quantizeOrder(keep.cx,keep.cz);
+    this.issue({t:'horder',p:this.myPlayer,k:'attack',rival:to,...(site!=null?{site}:{}),...q});this._showOrderMarker(q.x,q.z,'attack');
+  }
+
   _issuePointerOrder(e) {
     const picked = this._pickPointer(e);
     if (this._rallyArmed) {
@@ -9159,6 +9341,7 @@ class App {
       }
       return;
     }
+    if (Number.isInteger(picked.rival)) { this._attackMoveArmed=false; this._raidKeep(picked.rival,picked.site);return; }
     const order = pointerOrder({ button: e.button, armed: this._attackMoveArmed, enemy: !!picked.enemy });
     this._attackMoveArmed = false;
     if (!order) return;
@@ -9183,7 +9366,7 @@ class App {
     const hero = this.game.heroes[this.myPlayer];
     const heroSelected = !!hero && !hero.dead && this._selection.has(hero.id);
     const orders = selectionOrders({ troops, hero: heroSelected, k: kind, x: point.x, z: point.z, id: target });
-    for (const cmd of orders) this.issue(cmd);
+    for (const cmd of orders) this.issue({...cmd,p:this.myPlayer});
     const marker = orders[0];
     if (marker) this._showOrderMarker(marker.x, marker.z, kind);
   }
@@ -9196,11 +9379,22 @@ class App {
     for (const unit of this.game.zombies) {
       if (unit.dead || unit.hp <= 0) continue;
       if (!vision.some((v) => Math.hypot(v.x - unit.x, v.z - unit.z) < v.radius)) continue;
-      const world = new THREE.Vector3(unit.x, this.map.groundY(unit.x, unit.z) + 0.9, unit.z);
+      const world = new THREE.Vector3(unit.x, this.map.groundY(unit.x, unit.z)+wallHeight(unit) + 0.9, unit.z);
       const screen = world.clone().project(this.camera);
       if (screen.z < -1 || screen.z > 1) continue;
       const distance = Math.hypot(rect.left + (screen.x + 1) * rect.width / 2 - e.clientX, rect.top + (1 - screen.y) * rect.height / 2 - e.clientY);
       if (distance < closest) { closest = distance; best = unit; }
+    }
+    if(!best && this.game.castleRelations){
+      const ray=new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),this.camera);
+      const landHit=this.terrain ? ray.intersectObject(this.terrain,true)[0] : null;
+      for(const b of this.game.buildings){
+        if(!b.alive || (b.kind!=='hq' && !b.expansionHall) || !castleCanAttackSeat(this.game.castleRelations,this.myPlayer,b.ownerSeat) || !visibleInFog(vision,b.cx,b.cz)) continue;
+        const mesh=this.buildingMeshes.get(b.id)?.mesh;
+        const target=mesh&&ray.intersectObject(mesh,true)[0];
+        if(target && (!landHit || landHit.distance+.04>=target.distance))return {enemy:true,rival:b.ownerSeat,site:b.expansionSite,ground:null};
+      }
     }
     return { enemy: !!best, unit: best, ground: this._groundUnderPointer(e, rect) };
   }
@@ -9357,13 +9551,13 @@ class App {
     const selected = this._buildPlotId != null
       ? this.game.plots.find((plot) => plot.id === this._buildPlotId)
       : null;
-    if (selected && this.game.firstSiegePlotVisible(selected) && !this.game.plotLocked(selected)) return selected;
+    if (selected && this.game._ownsPlot(this.myPlayer,selected) && this.game.firstSiegePlotVisible(selected) && !this.game.plotLocked(selected)) return selected;
     const hero = this.myHero();
     if (!hero || hero.dead) return null;
     let best = null;
     let bestDist = PLOT_PICK_RADIUS * PLOT_PICK_RADIUS;
     for (const plot of this.game.plots) {
-      if (!plot.work && !this.game.plotOffers(plot).length) continue;
+      if (!this.game._ownsPlot(this.myPlayer,plot) || (!plot.work && !this.game.plotOffers(plot).length)) continue;
       const [cx, cz] = this.game.plotCenter(plot);
       const dist = (hero.x - cx) ** 2 + (hero.z - cz) ** 2;
       if (dist < bestDist) { bestDist = dist; best = plot; }
@@ -9417,7 +9611,7 @@ class App {
       return;
     }
     const plot = this.game.plots.find((item) => item.id === this._buildPlotId);
-    if (!plot || this.game.plotLocked(plot) || !this.game.firstSiegePlotVisible(plot)) {
+    if (!plot || !this.game._ownsPlot(this.myPlayer,plot) || this.game.plotLocked(plot) || !this.game.firstSiegePlotVisible(plot)) {
       this._closeBuildPanel();
       this.ui.showBuildCard(null);
       return;
@@ -9435,7 +9629,7 @@ class App {
       tier: plot.tier,
       hp: state.hp,
       maxHp: state.maxHp,
-      gold: this.game.gold,
+      gold: this.game.goldFor(this.myPlayer),
       work: plot.work,
       canCancel: this.game.canCancelWork(plot, this.myPlayer),
       offers: plot.work ? [] : this.game.plotOffers(plot),
@@ -9452,7 +9646,7 @@ class App {
   _paintSiteCard(hero) {
     const index = this._buildSiteIdx;
     const site = this.map?.sites?.[index];
-    if (!site || this.game.phase !== 'found') {
+    if (!site || this.game.castleCapture || this.game.phase !== 'found') {
       this._closeBuildPanel();
       this.ui.showBuildCard(null);
       return;
@@ -9497,7 +9691,7 @@ class App {
   // A founding flag under the pointer: anywhere inside its gold ring counts,
   // so the flag is easy to hit from the usual camera distance.
   _siteUnderPointer(e) {
-    if (!this.game || this.game.phase !== 'found' || !this.terrain || !this.camera) return null;
+    if (!this.game || this.game.castleCapture || this.game.phase !== 'found' || !this.terrain || !this.camera) return null;
     const rect = this.canvas.getBoundingClientRect();
     const pointer = new THREE.Vector2((e.clientX - rect.left) / rect.width * 2 - 1, 1 - (e.clientY - rect.top) / rect.height * 2);
     const ray = new THREE.Raycaster();
@@ -9533,7 +9727,7 @@ class App {
           const found = candidates.find((c) => c.object === node);
           if (found) {
             const plot = this.game.plots.find((p) => p.id === found.id);
-            if (plot && this.game.firstSiegePlotVisible(plot) && !this.game.plotLocked(plot)) return plot;
+            if (plot && this.game._ownsPlot(this.myPlayer,plot) && this.game.firstSiegePlotVisible(plot) && !this.game.plotLocked(plot)) return plot;
             break;
           }
           node = node.parent;
@@ -9550,7 +9744,7 @@ class App {
     let best = null;
     let bestDist = Infinity;
     for (const plot of this.game.plots) {
-      if (!this.game.firstSiegePlotVisible(plot) || this.game.plotLocked(plot)) continue;
+      if (!this.game._ownsPlot(this.myPlayer,plot) || !this.game.firstSiegePlotVisible(plot) || this.game.plotLocked(plot)) continue;
       let dist = Infinity;
       if (plot.kind === 'wall') {
         const anchor = plot.anchor || plot.gate || [plot.cx, plot.cz];
@@ -9778,7 +9972,7 @@ class App {
   }
 
   _lookAtKeep() {
-    const keep = this.game?.buildings.find((b) => b.kind === 'hq' && b.alive);
+    const keep = this.game?.commanderBases ? this.game.hqFor(this.myPlayer) : this.game?.buildings.find((b) => b.kind === 'hq' && b.alive);
     if (!keep) {
       // No Keep yet (before founding) or none at all (the labyrinth trials):
       // the same button and key bring the camera back to the hero instead.
@@ -10083,7 +10277,7 @@ class App {
       // order acknowledgement, in their original order. Never replay old combat FX.
       const older = g.events.slice(0, g.events.length - 30);
       const lastOrder = older.findLastIndex(e => e.player === this.myPlayer && ['hold', 'rally', 'orderconfirmed'].includes(e.type));
-      const keep = older.filter((e, i) => e.type === 'founded' || e.type === 'firstsiege' || i === lastOrder);
+      const keep = older.filter((e, i) => e.type === 'founded' || e.type === 'firstsiege' || (e.type === 'outpostAttack' && e.player === this.myPlayer) || i === lastOrder);
       g.events.splice(0, g.events.length - 30, ...keep);
     }
     const vision=fogVisionSources(g);
@@ -10340,6 +10534,22 @@ class App {
           else if (e.reason === 'beaten') this.ui.showBanner('🏳️ A rival claimed that town first — choose another.', '', 3200);
           break;
         }
+        case 'outpostAttack': {
+          if(e.player !== this.myPlayer) break;
+          const site=g.map.sites[e.site], name=castleClaimNotes[site?.referenceId]?.[0] || site?.name || 'Your outpost';
+          this.ui.addPing(e.x,e.z);
+          this.audio.underattack();
+          this.ui.showBanner(name+' is under attack!', 'warn', 4000);
+          break;
+        }
+        case 'gateState': if(e.player===this.myPlayer)this.ui.showBanner(e.blocked?'Gate still open — clear the crossing first.':e.open?'Gate open — anyone can pass.':'Gate shut.',e.blocked?'warn':'info',1600);break;
+        case 'expansionLost': case 'expansionClaimed': {
+          if(e.player===this.myPlayer){
+            const site=g.map.sites[e.site],name=castleClaimNotes[site?.referenceId]?.[0]||site?.name||'Your outpost';
+            this.ui.showBanner(e.type==='expansionLost'?name+' lost — gold and troop production stopped.':name+' claimed as an outpost.',e.type==='expansionLost'?'bad':'good',3800);
+          }
+          break;
+        }
         case 'founded': {
           // The chosen ground is levelled and the city plan appears — rebuild
           // the terrain mesh (tiles changed), plant the plaza, redraw the map.
@@ -10348,12 +10558,13 @@ class App {
           this.terrain = this.map.buildTerrain();
           this.scene.add(this.terrain);
           this._rememberCulledProps(this.terrain);
-          if (this.plaza) this.scene.remove(this.plaza);
-          this.plaza = this._buildPlaza(e.x, e.z);
-          this.scene.add(this.plaza);
+          if(this.game.commanderBases)this._syncCommanderPlazas();
+          else {if (this.plaza) this.scene.remove(this.plaza);
+          this.plaza = this._buildPlaza(e.x, e.z);this.scene.add(this.plaza);}
           this._applyPresentation();
           this.map.drawMinimap(document.getElementById('minimap-base'));
-          this._clearSiteMarkers();
+          if (!this.game.commanderBases && !this._canFoundHere()) this._clearSiteMarkers();
+          else this.siteMarkers?.forEach((m,i)=>{m.group.visible=!this.game.commanderBases.some(b=>b.site===i);});
           this.audio.build();
           this.shake = Math.max(this.shake, 0.3);
           this.burst(e.x, 0.5, e.z, { count: 40, color: 0xffd75e, speed: 3, life: 0.9, size: 0.7, up: 3 });
@@ -10539,21 +10750,25 @@ class App {
           this.audio.revive();
           this.burst(e.x, 0.3, e.z, { count: 24, color: 0x9fd6ff, speed: 1.4, life: 0.8, size: 0.55, up: 2.8 });
           break;
-        case 'victory':
+        case 'victory': case 'defeat': {
+          if(g.castleRelations){
+            if(this.replay){this._noteReplayEnd();break;}
+            const result=castleSideResult(g.castleRelations),won=result?.winners.includes(this.myPlayer)??false;
+            if(won)this.audio.victory();else this.audio.defeat();this.pause();this._recordGameEnd(won);
+            this.ui.showEnd(won,g.stats,g.threatLevel,g.levelId,g.mode,0,this._endExtras,g);break;
+          }
+          if(e.type==='defeat'){
+            if(this.replay){this._noteReplayEnd();break;}
+            this.audio.defeat();this.shake=1.5;this.pause();this._recordGameEnd(false);
+            this.ui.showEnd(false,g.stats,g.threatLevel,g.levelId,g.mode,this.profile.bestSurvival||0,this._endExtras,g);break;
+          }
           if (this.replay) { this._noteReplayEnd(); break; }
           this.audio.victory();
           this.pause();
           this._recordGameEnd(true);
           this.ui.showEnd(true, g.stats, g.threatLevel, g.levelId, g.mode, this.profile.bestSurvival || 0, this._endExtras, g);
           break;
-        case 'defeat':
-          if (this.replay) { this._noteReplayEnd(); break; }
-          this.audio.defeat();
-          this.shake = 1.5;
-          this.pause();
-          this._recordGameEnd(false);
-          this.ui.showEnd(false, g.stats, g.threatLevel, g.levelId, g.mode, this.profile.bestSurvival || 0, this._endExtras, g);
-          break;
+        }
       }
     }
     this.audio.eventGain=1;
@@ -10622,7 +10837,8 @@ class App {
     this._tutT = (this._tutT || 0) + dt;
     const step = this._tut.steps[this._tut.i];
     if (step && this._tutT >= step[0]) {
-      this.ui.showBanner(step[1], '', 5200);
+      const text=typeof step[1]==='function'?step[1]():step[1];
+      if(text)this.ui.showBanner(text, '', 5200);
       this._tut.i++;
       if (this._tut.i >= this._tut.steps.length) this._tut = null;
     }
@@ -10747,11 +10963,67 @@ class App {
       this._syncNests(t);
       this._syncLoot(t);
       this._syncPlots(t);
+      if(this.game.pearlBell)syncCaisson(this,THREE,fogVisionSources(this.game));
+      if(this.game.emptySaddle)syncSaddle(this,THREE,fogVisionSources(this.game));
+      if(this.game.ninthDescent)syncDescent(this,THREE,fogVisionSources(this.game));
+      if(this.game.paintedGiant)syncGiant(this,THREE,fogVisionSources(this.game));
+      if(this.game.violetStair)syncViolet(this,THREE,fogVisionSources(this.game));
+      if(this.game.bellTrench)syncBell(this,THREE,fogVisionSources(this.game));
+      if(this.game.rotaryYard)syncRotary(this,THREE,fogVisionSources(this.game));
+      if(this.game.ledger)syncLedger(this,THREE,fogVisionSources(this.game));
+      if(this.game.orchard)syncOrchard(this,THREE,fogVisionSources(this.game));
+      if(this.game.harpSections)syncHarp(this,THREE,fogVisionSources(this.game));
+      if(this.game.wickOak)syncWick(this,THREE,fogVisionSources(this.game));
+      if(this.game.prismShelf)syncPrism(this,THREE,fogVisionSources(this.game));
+      if(this.game.heronFerry)syncHeron(this,THREE,fogVisionSources(this.game));
+      if(this.game.blueLung)syncLung(this,THREE,fogVisionSources(this.game));
+      if(this.game.lanternWhale)syncWhale(this,THREE,fogVisionSources(this.game));
+      if(this.game.mourningLoom)syncLoom(this,THREE,fogVisionSources(this.game));
+      if(this.game.siphonCrown)syncSiphon(this,THREE,fogVisionSources(this.game));
+      if(this.game.starling)syncStarling(this,THREE,fogVisionSources(this.game));
+      if(this.game.emberVault)syncEmberVault(this,THREE,fogVisionSources(this.game));
+      if(this.game.stormglass)syncStormglass(this,THREE,fogVisionSources(this.game));
+      if(this.game.rainJar)syncJar(this,THREE,fogVisionSources(this.game));
+      if(this.game.hartsTable)syncHearth(this,THREE,fogVisionSources(this.game));
+      if(this.game.letterwing)syncWing(this,THREE,fogVisionSources(this.game));
+      if(this.game.stoneFace)syncFace(this,THREE,fogVisionSources(this.game));
+      if(this.game.redKilns)syncKilns(this,THREE,fogVisionSources(this.game));
+      if(this.game.nightDial)syncDial(this,THREE,fogVisionSources(this.game));
+      if(this.game.gripWorks)syncGrip(this,THREE,fogVisionSources(this.game));
+      if(this.game.assemblySections)syncAssembly(this,THREE,fogVisionSources(this.game));
+      if(this.game.keelSections)syncKeel(this,THREE,fogVisionSources(this.game));
+      if(this.game.cutSections)syncCut(this,THREE,fogVisionSources(this.game));
+      if(this.game.ravineSections)syncMillPerimeter(this,THREE,fogVisionSources(this.game),true);
+      if(this.game.millSections)syncMillPerimeter(this,THREE,fogVisionSources(this.game));
       this._updateTacticalSelection();
       this._updateCombatCues();
 
-      // Site beacons ripple and pulse until the city is founded.
-      for (const m of this.siteMarkers || []) m.update(t);
+      // The two pond schemes share an approach. Only flag the near one;
+      // the far proposal is not a second settlement inside this ruin.
+      const pondOwner=this.game.pearlBell&&this.siteMarkers?.length?pondSurveyOwner(this.game,this.map.sites,this.myHero()):null;
+      for(const beacon of this.siteMarkers||[]){
+        beacon.update(t);
+        const group=beacon.group, idx=group.userData.siteIdx;
+        const owner=this.game.commanderBases?.some((base,p)=>base.site===idx && this.game.hqFor(p)?.kind==='hq');
+        const hero=this.myHero(), site=this.map.sites[idx];
+        const post=this.game.commanderBases && this.game.expansionAt(idx);
+        if(post && beacon.label){
+          const visible=!this.game.castleRelations || !rivalInView(this.game,post) || visibleInFog(fogVisionSources(this.game),site.x,site.z);
+          const state=!visible?'':post.state==='ruined'?'Ruined outpost':post.ownerSeat===this.myPlayer?'Your outpost':rivalInView(this.game,post)?'Enemy outpost':'Allied outpost';
+          if(group.userData.status!==state){
+            group.userData.status=state;
+            if(group.userData.stateLabel){this._disposeObject3D(group.userData.stateLabel);group.remove(group.userData.stateLabel);group.userData.stateLabel=null;}
+            beacon.label.visible=!state;
+            if(state){
+              const label=this._makeLabelSprite('⚑',state);
+              label.position.copy(beacon.label.position);label.scale.copy(beacon.label.scale);
+              group.add(label);group.userData.stateLabel=label;
+            }
+          }
+        }
+        group.visible=!owner && (!this.game.commanderBases || this._canFoundHere() || hero&&Math.hypot(hero.x-site.x,hero.z-site.z)<24)
+          && (!this.game.pearlBell || !['played-SW','P13'].includes(site.referenceId) || site.referenceId===pondOwner);
+      }
       this._surveySites();
       this._updateBlockedHint(dt);
       this._updateBlockFx(dt);
@@ -10868,7 +11140,7 @@ class App {
       if (this.minimapT <= 0) {
         this.minimapT = 0.15;
         const viewSize = this.camDist * 0.62;
-        this.ui.drawMinimap(this.game, this.focus, viewSize);
+        this.ui.drawMinimap(this.game, this.focus, viewSize,this.myPlayer);
       }
     }
 

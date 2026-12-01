@@ -21,11 +21,21 @@ import { EQUIP_SLOTS, MOD_KEYS, hashString } from './items.js';
 // drops a distant `raise` and diverges), and box-selected troops take `uorder`.
 // 34: the landing purse carries the Keep's price (+40 gold at tick 0); a
 // salt-33 peer starts 40 gold lighter and hashes differently from window one.
-export const SIM_HASH_SALT = 36;
+export const SIM_HASH_SALT = 37;
 
 export function stateHash(g) {
   let h = (7 * 31 + SIM_HASH_SALT) | 0;
   if (g.mode === 'survival') h = (h * 31 + (g.steps | 0)) | 0; // post-conquest reinforcement clock
+  if(g.castleRelations)h=(h*31+hashString(JSON.stringify([g.castleRelations,g.heroes.map(u=>u.raidSeat!=null?[u.raidSeat,u.raidSite??null]:null)])))|0;
+  if(g.commanderBases){
+    h=(h*31+hashString(JSON.stringify(g.commanderBases)))|0;
+    if(g.castleCapture)h=(h*31+hashString(JSON.stringify(g.castleCapture)))|0;
+    if(g.castleExpansions?.length)h=(h*31+hashString(JSON.stringify(g.castleExpansions)))|0;
+    for(const p of g.plots){if(p.gate && p.gateOpen)h=(h*31+527)|0;h=(h*31+p.id)|0;h=(h*31+(p.ownerSeat??-1))|0;}
+    for(const b of g.buildings){h=(h*31+b.plotId)|0;h=(h*31+Math.round(b.hp*256))|0;}
+    for(const u of g.units)if(!u.hero)h=(h*31+(u.ownerSeat??-1))|0;
+  }
+  if (g.level?.castleFlagship) h=(h*31+hashString(JSON.stringify([g.ironRain?.lastStronghold??null,g.castleQuests??null])))|0;
   if (g.ironRain) h = (h * 31 + hashString(JSON.stringify([Math.round(g.ironRain.prep * 1000), g.ironRain.commanderReleased]))) | 0;
   h = (h * 31 + hashString(g.stance || '')) | 0;
   if (g.worldArmy?.length) h = (h*31 + hashString(JSON.stringify([g.worldArmy,g.expeditionLosses,g.worldArmyDeployed])))|0;
@@ -58,6 +68,7 @@ export function stateHash(g) {
       for(const v of [enemy.id,w.x,w.z,w.r,w.t,w.duration,w.damage])h=(h*31+Math.round(v*1000))|0;
     }
   }
+  for(const unit of g.units) if(unit.deck) h=(h*31+hashString(JSON.stringify([unit.id,unit.deck.id,Math.round(unit.deck.climb*10000)])))|0;
   for (const unit of g.units) if(!unit.hero && unit.spellBuffs) h=(h*31+hashString(JSON.stringify(unit.spellBuffs)))|0;
   for (const unit of g.units) if(unit.expeditionOwner != null) h=(h*31+hashString(JSON.stringify([unit.id,unit.expeditionOwner,unit.hp])))|0;
   // Box-selected troop orders (uorder) participate like hero orders do: a peer

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { WORLD_PLAY_ENABLED } from '../src/modes.js';
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -128,13 +129,19 @@ try {
     app.ui.showCharacterCreator();
     await app._createMmoCharacter({name:'Journey Test',appearance:'iron',raceKey:'human'});
     const selected = !document.querySelector('#screen-main').classList.contains('hidden');
-    document.querySelector('#m-enter-world').click();
+    const worldButton=document.querySelector('#m-enter-world');
+    worldButton.click();
+    if(!${WORLD_PLAY_ENABLED}){
+      app._openOverworld(); // exercise the runtime guard as well as the disabled control
+      return founderScreen && canResumeFounder && selected && worldButton.disabled && !app.strategicMap?.active
+        && document.querySelector('#screen-overworld').classList.contains('hidden');
+    }
     for(let i=0;i<100 && !app.strategicMap?.view?.self;i++)await new Promise(r=>setTimeout(r,50));
     const world=app.strategicMap;
     return founderScreen && canResumeFounder && selected && world?.active && !!world.self()
       && !document.querySelector('#screen-overworld').classList.contains('hidden')
       && !!document.querySelector('.strategic-canvas') && !app.ow && !app.owMap;
-  })()`), true, 'new account creates its founder and enters the persistent strategic map');
+  })()`), true, 'new account creates its founder; World entry honors the active mode policy');
   await evaluate("window.__app.ui._showScreen('character-create')");
   for (const [width, height] of [[390, 844], [844, 390], [1366, 768]]) {
     await command('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
@@ -206,6 +213,7 @@ try {
     app.ui._showScreen('custom');
     const live = [...document.querySelectorAll('.custom-primary-tab')].find((button) => button.dataset.view === 'live');
     const arcade = [...document.querySelectorAll('.custom-primary-tab')].find((button) => button.dataset.view === 'arcade');
+    live.click();
     const liveEmpty = document.querySelector('#cu-note').textContent.includes('Offline');
     arcade.click();
     const maps = document.querySelectorAll('.custom-map-row');
@@ -225,8 +233,9 @@ try {
     return !!model && model.userData.visualState?.role === 'frontline'
       && preview.renderer.info.render.calls > 0 && canvas.clientWidth >= 100 && canvas.clientHeight >= 100
       && !canvas.classList.contains('hidden') && name.textContent.includes('Journey Test')
-      && !document.querySelector('#m-enter-world').disabled;
-  })()`), true, 'Character Select must render the selected gameplay model with its name and usable Deploy action');
+      && document.querySelector('#m-enter-world').disabled===!${WORLD_PLAY_ENABLED};
+  })()`), true, 'Character Select must render the selected gameplay model with its name and mode-appropriate World action');
+  if(WORLD_PLAY_ENABLED){
   // World navigation is a moving map, not the retired chapter mission picker.
   for (const [width, height] of [[390, 844], [844, 390], [1200, 655]]) {
     await command('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
@@ -277,6 +286,7 @@ try {
     const valid=!document.querySelector('#screen-setup').classList.contains('hidden')&&choices.length===1&&choices[0].querySelector('b').textContent==='Journey Test';
     await w.send('retreat');return valid;
   })()`),true,'colony encounter prepares the selected founder, not an arbitrary hero or site');
+  }
   await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   assert.equal(await evaluate(`(() => {
     const ui = window.__app.ui;

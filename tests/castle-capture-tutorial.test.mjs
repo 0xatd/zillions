@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {occupationHint,occupationIntro} from '../src/castle-capture-tutorial.js';
+const fake={castleCapture:{},heroes:[{},{}],hqFor:p=>p===1,castleRelations:{}};
+test('timed hints respect the viewer and actual founding state',()=>{assert.equal(occupationHint(fake,0,'found'),occupationIntro);assert.match(occupationIntro,/15 uncontested seconds/);assert.equal(occupationHint(fake,1,'found'),null);assert.equal(occupationHint(fake,0,'expand'),null);assert.match(occupationHint(fake,1,'expand'),/another empty ruin/);assert.equal(occupationHint({...fake,castleRelations:null},1,'takeover'),null);assert.equal(occupationHint({...fake,castleCapture:null},0,'found'),null);});
+test('desktop and phone teach matching inputs',()=>{assert.match(occupationHint(fake,0,'move',true),/^Tap clear/);assert.match(occupationHint(fake,0,'move',false),/^Right-click/);});

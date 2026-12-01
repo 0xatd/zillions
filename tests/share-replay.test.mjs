@@ -161,3 +161,12 @@ test('publish limits reject an oversized body and a full hour, and keep a duplic
   assert.equal(boardReplayId(new Map([['u', 'ABCDEFGH']]), 'u'), 'ABCDEFGH');
   assert.equal(boardReplayId(new Map([['u', 'nope']]), 'u'), null);
 });
+test('battle-or-ally replays require a registered Iron Rain map and multiple commanders',async()=>{
+ const {CASTLE_FLAGSHIP_ID,enableLocalCastleTrial}=await import('../src/config.js');
+ enableLocalCastleTrial();
+ const leaders=['scott','danny'],game=play({heroes:leaders,levelId:CASTLE_FLAGSHIP_ID,mode:'battle-or-ally',frames:8});
+ const replay=buildShareReplay(game,{leaders,difficulty:'normal'});assert.ok(replay);
+ assert.equal(replayShare(replay).status,'verified');
+ assert.equal(validateShareReplay({...replay,levelId:1}).ok,false);
+ assert.equal(validateShareReplay({...replay,leaders:['scott']}).ok,false);
+});

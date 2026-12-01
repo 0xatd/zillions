@@ -3,7 +3,7 @@
 // lives in Supabase.
 
 import { getSupabaseClient, loadSupabaseConfig } from './supabase.js';
-import { committedSetupPatch, mergeRefreshedRoom, noteSeatReceipts, ROOM_HEARTBEAT_MS, staleOpenSeatIds } from './lobby-reliability.js';
+import { publicRoomMapAllowed, committedSetupPatch, mergeRefreshedRoom, noteSeatReceipts, ROOM_HEARTBEAT_MS, staleOpenSeatIds } from './lobby-reliability.js';
 const FRESH_MS = 2 * 60 * 1000;
 const CURRENT_RULES = 'survival-plots';
 // Increment this only when two browser builds cannot safely share a room.
@@ -33,7 +33,7 @@ const CURRENT_RULES = 'survival-plots';
 // 34: the landing purse carries the Keep's price (+40 gold at tick 0), so the
 // state hash differs from a protocol-33 tab from the first window.
 // 36: Cinder Wastes allows a longer recovery between Iron Rain musters.
-export const LOBBY_PROTOCOL_VERSION = 36;
+export const LOBBY_PROTOCOL_VERSION = 37; // Independent commander keeps, occupation and alliance state.
 export const CLIENT_VERSION = '0.1.0';
 const CHAT_LIMIT = 500;
 const CHANNEL_READY_MS = 8000;
@@ -95,7 +95,7 @@ function roomToGame(row) {
     metadata,
     protocol_version: Number(metadata.protocolVersion || 0),
     client_version: String(metadata.clientVersion || 'legacy'),
-    protocol_compatible: Number(metadata.protocolVersion || 0) === LOBBY_PROTOCOL_VERSION,
+    protocol_compatible: roomCompatibility(row).compatible,
     difficulty: row.difficulty || 'normal',
     // Custom games (the WC3 browser) ride the same rooms with a kind tag.
     custom: metadata.kind === 'custom',
@@ -112,11 +112,13 @@ function roomToGame(row) {
 
 export function roomCompatibility(game) {
   const protocol = Number(game?.protocol_version ?? game?.metadata?.protocolVersion ?? 0);
+  const md = game?.metadata || {};
+  const allowed = publicRoomMapAllowed(md.level ?? game?.level ?? 1, md.mode ?? game?.mode ?? 'campaign', md.kind === 'custom' || game?.custom);
   return {
-    compatible: protocol === LOBBY_PROTOCOL_VERSION,
+    compatible: protocol === LOBBY_PROTOCOL_VERSION && allowed,
     expected: LOBBY_PROTOCOL_VERSION,
     actual: protocol,
-    reason: protocol
+    reason: !allowed ? 'Unsupported map or game mode in this room.' : protocol
       ? `This room uses multiplayer protocol ${protocol}; your game uses ${LOBBY_PROTOCOL_VERSION}. Refresh both players and create a new room.`
       : 'This room was created by an older game build. Refresh both players and create a new room.',
   };
@@ -534,6 +536,7 @@ export class OnlineLobby {
 
   async createGame({ visibility = 'public', level = 1, mode = 'campaign', difficulty = 'normal', unlockedLevel = 1,
     name = null, maxPlayers = 4, kind = null, mapName = null } = {}) {
+    if (!publicRoomMapAllowed(level, mode, kind === 'custom')) throw new Error('This map and mode cannot be hosted together.');
     const metadata = {
       level,
       mode,

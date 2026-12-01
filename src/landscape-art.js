@@ -78,9 +78,10 @@ export function buildForest(map){
   const rng=makeRNG((map.seed*47+183)>>>0),patch=makeNoise(makeRNG((map.seed*11+7)>>>0));
   const oaks=[],pines=[],trunks=[],shrubs=[],profile=biomeKit(map);
   const base=new THREE.Color(map.theme?.palette?.canopy??map.colorOf(TILE.FOREST));
+  if(map.referenceStudy)base.lerp(new THREE.Color(0x3c765e),.65);
   const c=new THREE.Color();
   for(let z=1;z<map.size-1;z++)for(let x=1;x<map.size-1;x++){
-    if(map.tiles[map.idx(x,z)]!==TILE.FOREST)continue;
+    if(map.tiles[map.idx(x,z)]!==TILE.FOREST||map.referenceDecorMask?.has(map.idx(x,z)))continue;
     const grove=patch(x*.09,z*.09,2);
     if(rng()>profile.trees.density+grove*.3)continue;
     // Grove interiors form a taller silhouette while the route-facing fringe
@@ -92,8 +93,11 @@ export function buildForest(map){
     const spot={x:x+.25+rng()*.5,z:z+.25+rng()*.5,sx:s,sy:s*(.9+rng()*.3)*profile.trees.height*crownLift,sz:s,r:rng()*Math.PI*2};
     c.copy(base).offsetHSL((grove-.5)*.04,.025,(grove-.5)*.085);
     if(interior)c.multiplyScalar(.88);
-    const conifer=rng()<profile.trees.conifers;
-    if(conifer)c.multiplyScalar(.85);
+    // Filmed mainland groves read as dense, dark conifers; retain occasional
+    // broadleaf breaks rather than stamping the moor's yellow crowns everywhere.
+    const conifer=rng()<(map.referenceStudy?.82:profile.trees.conifers);
+    if(conifer)c.multiplyScalar(map.referenceStudy?.82:.85);
+    if(map.referenceStudy && conifer){spot.sy*=1.15+grove*.12;spot.sx*=.89;spot.sz*=.89;}
     spot.color=c.getHex();(conifer?pines:oaks).push(spot);
     trunks.push({...spot,color:0xffffff});
     if(rng()<profile.trees.understory)shrubs.push({x:spot.x,z:spot.z,s:.45+rng()*.35,r:spot.r,color:base.clone().multiplyScalar(.7).getHex()});
@@ -135,6 +139,13 @@ export function buildLandscapeEdges(map){
     // Keep a margin to paths and retain all switchback/ledge surfaces exactly.
     if(tile===TILE.MOUNTAIN&&!map.isLedgeRock(i)&&neighbors.some(t=>t!==TILE.MOUNTAIN)&&rng()<.24){
       boulders.push({x:x+.5,z:z+.5,sx:.55+rng()*.3,sy:(.6+rng()*.7)*profile.rocks.height,sz:.55+rng()*.3,r:rng()*6.28,color:color.clone().multiplyScalar(.85+rng()*.3).getHex()});
+    }
+    if(map.referenceStudy && tile===TILE.MOUNTAIN && map.isLedgeRock(i)
+       && dirs.some(([dx,dz])=>map.heightAt(x,z)-map.heightAt(x+dx,z+dz)>.65)
+       && rng()<.26){
+      // Fractured capstones sit within the blocked brow. No new obstacle
+      // on the higher terrace or across an approach; no per-prop draw call.
+      boulders.push({x:x+.5,z:z+.5,sx:.46,sy:.36+rng()*.36,sz:.43,r:rng()*6.28,color:0xa3ac9d});
     }
     if(tile===TILE.FOREST&&neighbors.some(t=>t===TILE.GRASS)&&rng()<.26){
       bushes.push({x:x+.5,z:z+.5,s:.5+rng()*.4,r:rng()*6.28,color:green.clone().multiplyScalar(.8+rng()*.22).getHex()});

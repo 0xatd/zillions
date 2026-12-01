@@ -1,7 +1,8 @@
 import { validAbilitySlot } from './hero-abilities.js';
 // The transport identifies a guest seat; packet payloads never choose it.
 // Return a minimal command or null before anything enters the lockstep queue.
-export function guestCommand(input, player, playerCount) {
+export function guestCommand(input, player, playerCount, game=null) {
+  if (!Number.isInteger(playerCount) || playerCount < 2 || playerCount > 4) return null;
   if (!Number.isInteger(player) || player < 1 || player >= playerCount) return null;
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   if (input.p !== undefined && input.p !== player) return null;
@@ -10,6 +11,12 @@ export function guestCommand(input, player, playerCount) {
   const text = value => typeof value === 'string' && value.length > 0 && value.length <= 64;
   const axis = value => Number.isFinite(value) && Math.abs(value) <= 1;
   switch (input.t) {
+    case 'expandBase':return game?.commanderBases && integer(input.s) && input.s<game.map.sites.length?{...command,s:input.s}:null;
+    case 'diplomacy':return game?.castleRelations && input.action==='offer' && integer(input.to) && input.to<playerCount && input.to!==player ? {...command,to:input.to,action:'offer'} : null;
+    case 'builderOrder':return game?.commanderBases && ['maintain','develop','expand','fortify','prosper','mobilize'].includes(input.s)?{...command,s:input.s}:null;
+    case 'builderReserve':return game?.commanderBases && integer(input.gold)&&input.gold<=1000?{...command,gold:input.gold}:null;
+    case 'builderPause':return game?.commanderBases && typeof input.on==='boolean'?{...command,on:input.on}:null;
+    case 'builderDoctrine':return game?.commanderBases && ['tower','wall'].includes(input.kind) && (input.kind==='tower'?['ask','ballista','flame']:['ask','shock','bastion']).includes(input.branch)?{...command,kind:input.kind,branch:input.branch}:null;
     case 'hdir':
       return axis(input.x) && axis(input.z) && typeof input.s === 'boolean'
         ? { ...command, x: input.x, z: input.z, s: input.s } : null;
@@ -26,11 +33,18 @@ export function guestCommand(input, player, playerCount) {
         z: Math.round(input.z * 64) / 64,
         k: kind,
       };
+      if(input.rival!=null){
+        if(!game?.castleRelations || !integer(input.rival) || input.rival>=playerCount || input.rival===player || input.id!=null || kind!=='attack')return null;
+        if(input.site!=null){if(!integer(input.site)||input.site>=game.map.sites.length)return null;order.site=input.site;}
+        order.rival=input.rival;
+      }
       if (input.id != null) order.id = input.id;
       return order;
     }
     case 'dodge':
       return axis(input.x) && axis(input.z) ? { ...command, x: input.x, z: input.z } : null;
+    case 'pay':
+      return typeof input.on === 'boolean' ? { ...command, on: input.on } : null;
     case 'rally':
       return Number.isFinite(input.x) && Number.isFinite(input.z) && input.x >= 0 && input.z >= 0 && input.x <= 512 && input.z <= 512 ? {...command,x:Math.round(input.x*64)/64,z:Math.round(input.z*64)/64} : null;
     case 'raise': {
@@ -44,6 +58,10 @@ export function guestCommand(input, player, playerCount) {
       return ['defend', 'guard', 'attack'].includes(input.s) ? { ...command, s: input.s } : null;
     case 'heroUpgrade':
       return text(input.key) ? { ...command, key: input.key } : null;
+    case 'choose':
+      return integer(input.id) && text(input.b) ? { ...command, id: input.id, b: input.b } : null;
+    case 'setGate':return game?.commanderBases && integer(input.id) && typeof input.open==='boolean' && game.plots.some(q=>q.id===input.id && q.ownerSeat===player && q.gate)?{...command,id:input.id,open:input.open}:null;
+    case 'restoreRuin': return integer(input.id)?{...command,id:input.id}:null;
     case 'found':
       return integer(input.s) ? { ...command, s: input.s } : null;
     case 'drop':

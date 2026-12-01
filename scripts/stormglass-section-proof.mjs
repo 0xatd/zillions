@@ -1,0 +1,56 @@
+import {chromium} from 'playwright';
+import {startReviewServer} from './playability-static-server.mjs';
+import {mkdirSync,writeFileSync} from 'node:fs';import assert from 'node:assert/strict';
+const out=process.env.QA_OUTPUT||'/tmp/stormglass-proof';mkdirSync(out,{recursive:true});
+const server=await startReviewServer(),b=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+try{
+ const page=await b.newPage({viewport:{width:1100,height:650}}),errors=[];page.on('pageerror',e=>{errors.push(e.message);console.log(e.stack)});page.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,180));});
+ await page.addInitScript(()=>window.__castleThreeSeatPreview=true);await page.goto(server.url);await page.waitForFunction(()=>window.__app?.ui,null,{timeout:160000});
+ await page.locator('#a-play').click();await page.locator('#cu-search').fill('Long Siege');await page.locator('.custom-map-row').click();await page.locator('#cu-join').click();await page.locator('#s-start').click();
+ await page.waitForFunction(()=>__app.game?.levelId===1000003&&!__app._loadingZoom,null,{timeout:240000});
+ const frame=async(n=2)=>{const f=await page.evaluate(()=>__app.renderer.info.render.frame);await page.waitForFunction(f=>__app.renderer.info.render.frame>f,f+n,{timeout:120000});};
+
+ const drive=async(x,z)=>page.evaluate(({x,z})=>{
+ const a=__app,g=a.game,h=a.myHero();a.issue({t:'horder',p:0,k:'move',x,z});let n=0;
+ while(Math.hypot(h.x-x,h.z-z)>1.2&&n++<5000&&!g.over)g.update(1/30);
+ return {x:h.x,z:h.z,n,dist:Math.hypot(h.x-x,h.z-z)};
+ },{x,z});
+ const site=await page.evaluate(()=>{const a=__app;a.missionIntro=null;a.ui.hideMissionIntro();a.ui.hideCoach();return a.map.sites.find(s=>s.referenceId==='P04');});
+ const origin=await page.evaluate(()=>[__app.myHero().x,__app.myHero().z]);console.log('start',origin,site.x,site.z);
+ const arrived=await drive(site.x+.5,site.z+.5);console.log('arrived',arrived);assert.ok(arrived.dist<8);
+ const camera=async(x=326,z=76,d=64)=>page.evaluate(({x,z,d})=>{const a=__app;a.camYaw=d<40&&x>325?1.45:-.35;a.focus.set(x,0,z);a.camDist=a._camDistTarget=d;a._recenter=false;a._cameraPinned=false;},{x,z,d});
+ await drive(328.5,75.5);await camera();await frame(5);await page.screenshot({path:out+'/01-scouting.jpg'});
+ await drive(site.x+.5,site.z+.5);await page.evaluate(()=>__app._tryFound());await page.waitForFunction(()=>__app.game.phase==='live');await frame();
+ const names=await page.evaluate(()=>__app.game.plots.filter(p=>p.ruinSection).sort((a,b)=>a.id-b.id).map(p=>[p.name,p.cx,p.cz,p.id]));
+ assert.equal(names.length,11);const receipts=[];
+ for(const [name,x,z,id]of names){
+  const pos=await drive(x,z);assert.ok(pos.dist<4);
+  await camera(x,z+2,27);await frame();
+  await page.evaluate(id=>{const g=__app.game,c=g.tierDef(g.plots.find(p=>p.id===id),1).cost;let i=0;while(!g.over&&g.gold<c&&i++<20000)g.update(1/30);},id);
+  let hit;for(const idx of [1,2,0]){hit=await page.evaluate(async({id,idx})=>{const a=__app,s=a.terrain.userData.stormglass.children.find(s=>s.userData.plotId===id);
+   if(!s?.visible)return null;const b=s.children[idx],v=b.getWorldPosition(b.position.clone());v.y+=.08;v.project(a.camera);const T=await import("three"),ray=new T.Raycaster();ray.setFromCamera(v,a.camera);if(ray.intersectObjects(a.terrain.userData.stormglass.children.filter(n=>n.visible&&n.userData.plotId!=null),true)[0]?.object.parent!==s)return null;const r=a.renderer.domElement.getBoundingClientRect();return {x:r.left+(v.x+1)*r.width/2,y:r.top+(1-v.y)*r.height/2,gold:a.game.gold,spent:a.game.stats.spent};},{id,idx});
+  if(!hit)continue;await page.mouse.click(hit.x,hit.y);await frame();if(await page.evaluate(id=>__app.game.plots.find(p=>p.id===id).tier,id))break;}
+  assert.ok(hit,'visible click target '+name);const receipt=await page.evaluate(id=>{const g=__app.game;return {id,tier:g.plots.find(p=>p.id===id).tier,gold:g.gold,spent:g.stats.spent,cost:g.tierDef(g.plots.find(p=>p.id===id),1).cost,remaining:g.plots.filter(p=>p.ruinSection&&!p.tier).length};},id);
+  console.log(name,hit,receipt);receipts.push(receipt);assert.equal(receipt.tier,1);assert.equal(receipt.remaining,names.length-receipts.length);assert.equal(receipt.spent-hit.spent,receipt.cost);
+  if(receipts.length===1)await page.screenshot({path:out+'/02-partial.jpg'});
+ }
+ await camera();await frame();await page.screenshot({path:out+'/03-restored-perimeter.jpg'});
+ const built=await page.evaluate(()=>{
+ const a=__app,g=a.game,h=a.myHero(),logs=[];g.exec({t:'stance',s:'defend',p:0});
+ function tick(n){while(n--&&!g.over)g.update(1/30);}
+ const targets=g.plots.filter(p=>!p.ruinSection&&!p.tier).sort((a,b)=>({mill:0,tower:1,farm:2,house:3}[a.kind]??4)-({mill:0,tower:1,farm:2,house:3}[b.kind]??4));
+ for(const p of targets){
+ const cost=g.tierDef(p,1)?.cost;if(!cost)continue;
+ let wait=0;while(g.gold<cost+.01&&wait++<12000&&!g.over)tick(1);
+ if(g.over)break;
+ g.exec({t:'horder',k:'move',x:p.cx,z:p.cz,p:0});
+ let n=0;while(g.buildTargetFor(h)?.plot!==p&&n++<900&&!g.over)tick(1);
+ if(g.buildTargetFor(h)?.plot!==p){logs.push({id:p.id,kind:p.kind,reason:'unreached'});continue;}
+ g.exec({t:'hhalt',k:'stop',p:0});g.exec({t:'raise',p:0,id:g.buildTargetFor(g.heroes[0])?.plot.id});
+ n=0;while(!p.tier&&n++<600&&!g.over)tick(1);
+ logs.push({id:p.id,kind:p.kind,tier:p.tier});
+ }
+ return {logs,t:g.time,over:g.over,staged:false,missing:g.plots.filter(p=>!p.tier).map(p=>p.id),deck:g.units.filter(u=>u.deck?.climb===1).map(u=>u.id)};
+ });console.log('full',built);await camera();await frame(6);await page.screenshot({path:out+'/04-colony.jpg'});
+ writeFileSync(out+'/report.json',JSON.stringify({origin,arrived,receipts,built,errors},null,2));assert.deepEqual(errors,[]);assert.deepEqual(built.missing,[]);
+}finally{await b.close();await server.close();}

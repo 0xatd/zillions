@@ -14,7 +14,7 @@
 // the room limit. A guest decides the host left from its own receipt clock,
 // or from server presence, never by subtracting the host's wall clock.
 
-import { HEROES } from './config.js';
+import { HEROES,CASTLE_FLAGSHIP_ID,isLocalCastleTrial } from './config.js';
 import { CLIENT_VERSION, LOBBY_PROTOCOL_VERSION } from './online.js';
 
 export const SHARE_MAX_PLAYERS = 4;
@@ -95,7 +95,7 @@ export function createLobby({ code, hostId, hostName, hero, now, mode = 'campaig
     started: false,
     closed: false,
     custom: custom === true,
-    mode: mode === 'survival' || mode === 'labyrinth' ? mode : 'campaign',
+    mode: mode === 'battle-or-ally' && Number(level)===CASTLE_FLAGSHIP_ID && isLocalCastleTrial(level) ? mode : mode === 'survival' || mode === 'labyrinth' ? mode : 'campaign',
     level: Math.max(1, Number(level) || 1),
     difficulty: typeof difficulty === 'string' ? difficulty : 'normal',
     maxPlayers: mode === 'labyrinth' ? 3 : SHARE_MAX_PLAYERS,
@@ -160,7 +160,7 @@ export function shareClientMatch(lobby, guest = {}) {
 }
 
 export function shareBlockers(lobby) {
-  if ((lobby?.mode || 'campaign') !== 'campaign') return [];
+  if (isLocalCastleTrial(lobby?.level) || (lobby?.mode || 'campaign') !== 'campaign') return [];
   const level = Math.max(1, Math.floor(Number(lobby?.level) || 1));
   return (lobby?.seats || [])
     .filter((seat) => shareUnlocked(seat.unlockedLevel) < level)

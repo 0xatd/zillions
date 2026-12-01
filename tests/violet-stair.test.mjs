@@ -1,0 +1,12 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {enableLocalCastleTrial,CASTLE_FLAGSHIP_ID as id,levelById} from '../src/config.js';import{Game}from'../src/game.js';import{TerrainField}from'../src/terrain.js';
+enableLocalCastleTrial();const l=levelById(id);
+test('Violet Salt Stair: pay one crib and keep the original neighboring breaches; restore both modern and old founding layouts',()=>{const m=new TerrainField(l.seed,l.theme,{size:l.size,nests:l.nests}),g=new Game(m,'normal','scott',null,id,'campaign');g.foundCity(m.sites.findIndex(s=>s.referenceId==='P21'));const walls=g.plots.filter(p=>p.ruinSection),p=walls.find(p=>p.name.startsWith('Rake')&&p.wallWalk.length);assert.equal(walls.length,18);const h=g.heroes[0];h.x=p.cx;h.z=p.cz+.5;const before=g.gold;g.exec({t:'restoreRuin',p:0,id:p.id});assert.equal(g.gold,before-g.tierDef(p,1).cost);let snap=g.snapshot(),r=new Game(m,'normal','scott',snap,id,'campaign');assert.deepEqual(r.plots.filter(p=>p.ruinSection&&p.tier).map(p=>p.id),[p.id]);delete snap.violetStair;snap.plots=snap.plots.filter(p=>p.id<20);const legacy=new Game(m,'normal','scott',snap,id,'campaign');assert.equal(legacy.plots.length,19);});
+test('Violet Salt Stair: closed passes shelter all four tower footprints but not the resource spurs; all three doors are in range',()=>{
+ const m=new TerrainField(l.seed,l.theme,{size:l.size,nests:l.nests}),g=new Game(m,'normal','scott',null,id,'campaign');g.foundCity(m.sites.findIndex(s=>s.referenceId==='P21'));
+ const wards=g.plots.filter(p=>p.ruinSection),busy=new Set(wards.flatMap(p=>p.tiles.map(String))),inside=new Set(),q=[[58,351]];
+ for(let i=0;i<q.length;i++){const [x,z]=q[i],k=String(q[i]);if(inside.has(k)||busy.has(k)||!m.isWalkable(x,z)||Math.abs(x-58)>30||Math.abs(z-351)>30)continue;inside.add(k);q.push([x+1,z],[x-1,z],[x,z+1],[x,z-1]);}
+ const towers=g.plots.filter(p=>p.kind==='tower');for(const t of towers)for(let x=t.x;x<t.x+t.size;x++)for(let z=t.z;z<t.z+t.size;z++)assert.ok(inside.has(String([x,z])));
+ for(const p of wards.filter(p=>p.gate))assert.ok(towers.filter(t=>Math.hypot(t.cx-p.cx,t.cz-p.cz)<=g.tierDef(t,1).range).length>=1,p.name);
+ for(const p of g.plots.filter(p=>['mill','mine'].includes(p.kind)))assert.ok(!inside.has(String([p.x,p.z])));
+});
