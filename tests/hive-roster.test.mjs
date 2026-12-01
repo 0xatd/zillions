@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { levelById, SIM_DT } from '../src/config.js';
+import { CLAIM_SECONDS, KEEP_PRICE } from '../src/claim.js';
 import { Game } from '../src/game.js';
 import { hiveRoster } from '../src/hive-rosters.js';
 import { stateHash } from '../src/lockstep-hash.js';
@@ -164,8 +165,14 @@ test('authored campaign counters fit the starting purse and intercept the first 
   ];
   for (const [level, opening, counter] of expected) {
     const game = createGame(level);
-    game.foundCity(0, 0);
+    const landingGold = game.gold;
+    const { x, z } = game.map.sites[0];
+    Object.assign(game.heroes[0], { x, z });
+    game.exec({ t: 'found', s: 0, p: 0 });
+    for (let tick = 0; tick < Math.ceil(CLAIM_SECONDS / SIM_DT); tick++) game.update(SIM_DT);
+    assert.equal(game.phase, 'live');
     const purse = game.gold;
+    assert.equal(purse, landingGold - KEEP_PRICE);
     let spent = 0;
     assert.equal(game.stats.coins, 0);
     for (const [kind, branch = null] of opening) {
