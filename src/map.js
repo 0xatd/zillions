@@ -10,6 +10,7 @@ import { buildCinderApproaches } from './cinder-approaches-art.js';
 import { cinderRavineLight, isCinderApproachMap } from './cinder-approach-plan.js';
 import { buildRotmireLandmarks } from './rotmire-landmarks-art.js';
 import { buildForest, buildLandscapeEdges } from './landscape-art.js';
+import { buildGreenfallApproach } from './greenfall-approach-art.js';
 import { TILE, TILE_INFO } from './config.js';
 import { TerrainField } from './terrain.js';
 import { paintMinimapBase } from './minimap.js';
@@ -319,6 +320,8 @@ export class GameMap extends TerrainField {
     if (rotmireLandmarks) group.add(rotmireLandmarks);
     if (this.labyrinthLayout) group.add(this._buildLabyrinthLandmarks());
     if (cinder) group.add(buildCinderApproaches(this));
+    const greenfallApproach = buildGreenfallApproach(this);
+    if (greenfallApproach) group.add(greenfallApproach);
     return group;
   }
 
