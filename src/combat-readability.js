@@ -12,10 +12,11 @@ export function combatAlert(game, player = 0) {
   if (keepHealth != null && keepHealth <= 0.75) return { key: 'keep-damaged', tone: 'warning', icon: '🏰', title: 'KEEP UNDER PRESSURE', detail: 'Check the city line now. Siegers can bypass your army.' };
   const specialist = game.specialistAlert?.();
   if (specialist) {
-    const { roster, seconds } = specialist;
-    return { key: `hive-${roster.specialist}-${seconds ?? 'scouting'}`, tone: 'warning', icon: '⚠️',
-      title: `${roster.warning.toUpperCase()}${seconds != null ? ` · ${seconds}s` : ' APPROACHING'}`,
-      detail: roster.response };
+    const { roster } = specialist;
+    // The HUD clock handles the exact countdown. Announce the advisory once
+    // per specialist so the live region doesn't repeat it every second.
+    return { key: `hive-${roster.specialist}`, tone: 'warning', icon: '⚠️',
+      title: `${roster.warning.toUpperCase()} APPROACHING`, detail: roster.response };
   }
   return null;
 }
