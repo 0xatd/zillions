@@ -5,7 +5,7 @@ Alex approved these rules on 2026-11-27 and chose the Iron Rain name, inspired b
 ## Shared rules
 
 1. **Defend the economy.** Living, upgradeable buildings produce income. Resource ground requires ownership plus a living Forward Camp. Taking the flag alone does not pay periodic income. Losing the camp removes both building income and the ground's yield. One-time capture rewards and combat bounty remain.
-2. **Prepare before reinforcement pressure.** Later maps pause enemy muster timers and threat escalation for 45/30/20 seconds after founding on Casual/Normal/Brutal. Existing field enemies still exist; attacking a base can provoke defenders. Greenfall retains its safe opening choice with no passive income until the first building finishes, then a 15/10/7-second first-muster countdown. Marching time is additional. This is not a global invulnerability window.
+2. **Prepare before reinforcement pressure.** Later maps pause enemy muster timers and threat escalation for 45/30/20 seconds after founding on Casual/Normal/Brutal. Rotmire adds 20 seconds for the opening sortie. Existing field enemies still exist; attacking a base can provoke defenders. Greenfall retains its safe opening choice with no passive income until the first building finishes, then a 15/10/7-second first-muster countdown. Marching time is additional. This is not a global invulnerability window.
 3. **Choose what to fund.** Economy, troop camps, defenses, upgrades and repairs share the budget. Existing camps automatically replenish squads; no new troop-buying interface was added. Hero abilities and army orders remain available.
 4. **Fight through terrain and fortifications.** Existing walls block movement; friendly troops use gates. Preserve actual traversable routes and army exits. No decorative wall replacement or terrain rewrite.
 5. **Destroy reinforcement sources.** Living bases muster their troops at the base, not arbitrary captured flags. Razing a base stops its production and does not apply the legacy conquest threat increase. Existing troops remain. The last living base releases its commander when attacked. No new final army appears from destroyed bases.
@@ -13,7 +13,11 @@ Alex approved these rules on 2026-11-27 and chose the Iron Rain name, inspired b
 
 ## What varies per map
 
-Terrain, entrances, resource positions/yields, starting budget, enemy positions/compositions and map-specific tuning. Existing level IDs, seeds and authored geography are retained. Balance is not proof that every automated strategy wins.
+Terrain, entrances, resource positions/yields, starting budget, enemy positions/compositions and map-specific tuning. Existing level IDs, seeds and authored geography are retained. - **Greenfall** points out the first wave's source and prompts the player to use a tower, the Defend order, and a hero ability.
+- **Rotmire** marks the nearest reachable quarry and ore by walking distance during preparation. A quarry camp is tougher and fits a shorter trip. Ore pays twice the resource yield.
+- **Cinder Wastes** opens with simultaneous musters from its west and east hives. Its southern hives join later.
+
+The minimap rings the next live sources and draws likely approaches along walkable lanes. The HUD countdown shows time to muster. Marching time depends on the route.
 
 ## Boundaries and compatibility
 

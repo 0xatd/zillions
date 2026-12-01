@@ -178,7 +178,7 @@ export class Game {
     // Iron Rain is the standalone build/defend/conquer style. Expedition armies
     // and other custom modes keep their existing rules. Older saves opt out.
     this.ironRain = this.mode === 'campaign' && !this.worldArmy.length
-      ? { prep: this.levelId === 1 ? 0 : ({casual:45, normal:30, brutal:20}[difficulty] ?? 30), commanderReleased: false }
+      ? { prep: this.levelId === 1 ? 0 : ({casual:45, normal:30, brutal:20}[difficulty] ?? 30) + (this.levelId === 2 ? 20 : 0), commanderReleased: false }
       : null;
     this.stance = 'defend';      // army stance: defend | guard | attack (no micro)
     this.time = 0;
@@ -1065,6 +1065,11 @@ export class Game {
         if (this.dailyMods?.has('eager_nests')) nest.musterT *= 0.8;
       }
     }
+    if (this.ironRain && this.levelId === 3) {
+      // The opposed west/east hives launch together. The southern hives
+      // arrive later so players can see and respond to the first split.
+      for (const nest of this.nests) nest.musterT = nest.id < 2 ? 12 : 26 + (nest.id - 2) * 8;
+    }
     this.flowDirty = true;
     this.emit({ type: 'founded', site: siteIdx, x: site.x, z: site.z });
     const founder = this.heroes[p];
@@ -1109,7 +1114,7 @@ export class Game {
       const nest = this.nests[this.firstSiege.nestId];
       return {
         title: `FIRST SIEGE · ${Math.max(0, Math.ceil(nest?.musterT || 0))}s`,
-        detail: 'Walkers screen a brute and acid spitters. Prepare the marked approach.',
+        detail: 'Walkers screen a brute and acid spitters. Build a tower, set the army to Defend, and use your hero ability when the wave reaches the gate.',
         nest,
       };
     }
@@ -1118,6 +1123,31 @@ export class Game {
       detail: this.firstSiegeRelief()?'Gold contacts mark the first attack. Hunt down the remaining spitters.':'New attacks are arriving. Clear the gold-marked enemies to finish the first defense.',
     };
     return null;
+  }
+
+  upcomingSiege() {
+    if (!this.ironRain || this.phase !== 'live' || this.over) return [];
+    const stage = this.firstSiege?.stage;
+    const live = this.nests.filter(nest => nest.alive && !nest.offMap);
+    if (stage === 'opening' || (stage === 'defend' && this.firstSiegeRelief())) return [];
+    if (stage === 'warning') {
+      const source = live.find(nest => nest.id === this.firstSiege.nestId);
+      if (source) return [{ nest: source, seconds: Math.ceil(source.musterT) }];
+    }
+    const next = Math.min(...live.map(nest => nest.musterT));
+    return live.filter(nest => nest.musterT <= next + 2).map(nest => ({
+      nest, seconds: Math.ceil(this.ironRain.prep + nest.musterT),
+    }));
+  }
+
+  rotmireOpenings() {
+    if (!this.ironRain || this.levelId !== 2 || !this.laneGraph) return [];
+    const candidates = this.nodes.filter(node => !node.offMap && ['quarry', 'ore'].includes(node.kind)).map(node => {
+      const route = nodeRoute(this.laneGraph, this.cityGi, node.gi);
+      const distance = route ? route.slice(1).reduce((sum, next, i) => sum + this.laneGraph.cost.get(`${route[i]}:${next}`), 0) : Infinity;
+      return { node, distance };
+    }).filter(({ distance }) => Number.isFinite(distance)).sort((a, b) => a.distance - b.distance);
+    return ['quarry', 'ore'].map(kind => candidates.find(({ node }) => node.kind === kind)).filter(Boolean);
   }
 
   // Wire the planet's lane graph: capture nodes, then the hives, then the city.

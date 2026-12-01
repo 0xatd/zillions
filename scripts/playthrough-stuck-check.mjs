@@ -21,6 +21,7 @@ import { TerrainField } from '../src/terrain.js';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const BUILDERS = process.argv.includes('--builders');
+const rotmireOpening = process.argv.find(arg => arg.startsWith('--rotmire-opening='))?.split('=')[1];
 const HERO_KEYS = (process.env.HEROES || process.env.HERO || 'scott').split(',');
 const REPORT = process.argv.includes('--report');
 const IDS = (args[0] || '1,2,3,4,5').split(',').map(Number);
@@ -34,6 +35,7 @@ function play(targetLevel) {
   const game = new Game(map, process.env.DIFF || 'normal', HERO_KEYS, null, targetLevel, 'campaign', { culture: process.env.CULTURE || 'european' });
   const targetSite = 0;
   let restoreSame = null;
+  let openingStarted = false;
   let plan = null, lastStance = null;
   const heroRoutes=new Map();
   const command = (value) => game.exec(value);
@@ -282,6 +284,10 @@ function play(targetLevel) {
           ? ((pa < 0 ? 99 : pa) - (pb < 0 ? 99 : pb) || a.tier - b.tier || da - db)
           : (a.tier - b.tier || (pa < 0 ? 99 : pa) - (pb < 0 ? 99 : pb) || da - db);
       });
+      const opening = targetLevel === 2 && rotmireOpening
+        ? game.rotmireOpenings().find(({ node }) => node.kind === rotmireOpening)?.node
+        : null;
+      const openingCamp = opening && game.plots.find(plot => plot.nodeId === opening.id);
       if (BUILDERS || underSiege) plan = null;
       else if (!plan || !candidates.includes(plan) || !game.plotAction(plan)) {
         const desired = game.firstSiege?.stage === 'opening' ? 'camp_militia'
@@ -296,7 +302,16 @@ function play(targetLevel) {
           || candidates.find((plot) => (game.plotAction(plot)?.cost ?? Infinity) <= game.gold)
           || null;
       }
-      if (!underSiege && plan && game.gold > 0) {
+      if (openingCamp && !openingStarted && game.ironRain.prep > 0) {
+        const within = game.heroInRange(hero, openingCamp);
+        if (opening.owner === 'player' && within && game.gold >= game.plotAction(openingCamp)?.cost) {
+          command({ t: 'raise', id: openingCamp.id, p: 0 });
+          openingStarted = !!openingCamp.work || openingCamp.tier > 0;
+        }
+        if (!openingStarted && (!within || Math.hypot(hero.x - opening.x, hero.z - opening.z) > 6)) {
+          moveHeroToward(hero, opening.x, opening.z, true, 4);
+        } else command({ t: 'hdir', x: 0, z: 0, p: 0 });
+      } else if (!underSiege && plan && game.gold > 0) {
         // Select by id. Being in interaction range is sufficient; the hero
         // no longer has to stand inside a plot or hold coins on the pay point.
         const [x, z] = plan.tier === 0 && !plan.ruined && plan.kind !== 'wall' ? [plan.cx, plan.cz] : game.payPoint(plan, hero);
@@ -352,6 +367,10 @@ function play(targetLevel) {
       const u = game.time >= t0 && game.time <= t1 && game.units.find((q) => q.id === id);
       if (u && tick % 3 === 0) console.error(game.time.toFixed(1), u.x.toFixed(2), u.z.toFixed(2), 'mv', u.moving, 'gx', u.gateExit, 'gc', (u.gateCool || 0).toFixed(1), 'ex', u.exitDx, u.exitDz, 'route', u.route ? u.routeI + '/' + u.route.length : '-', 'gi', u.targetGi, 'tgt', !!u.target, 'nest', !!u.targetNest, 'rp', (u.repathT || 0).toFixed(1), 'wp', u.route ? u.route[u.routeI].map((v) => v.toFixed(1)).join(',') : '', 'reach', u.route ? game._fieldReach(u, u.route[u.routeI][0], u.route[u.routeI][1]) : '', 'fd', u.route ? JSON.stringify(game._fieldDir(u, u.route[u.routeI][0], u.route[u.routeI][1])) : '');
     }
+  }
+  if (targetLevel === 2 && rotmireOpening) {
+    assert.ok(openingStarted, `Failed to build at the Rotmire ${rotmireOpening}`);
+    assert.ok(game.won, `Rotmire ${rotmireOpening} opening did not win`);
   }
   return { ...(BUILDERS?{builderJobs:game.builders?.completed,builderSpent:game.builders?.spent,workerMinGold}:{}),
     heroes: HERO_KEYS, culture: game.culture, difficulty: game.diffKey,

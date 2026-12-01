@@ -14,7 +14,7 @@ const make = ({level=2,difficulty='normal',mode='campaign',snap=null,opts={}}={}
 };
 
 test('Iron Rain preparation varies by difficulty and survives save/load without restarting',()=>{
- for(const [difficulty,seconds] of [['casual',45],['normal',30],['brutal',20]]){
+ for(const [difficulty,seconds] of [['casual',65],['normal',50],['brutal',40]]){
   const g=make({difficulty});
   assert.equal(g.ironRain.prep,seconds);
   const timers=g.nests.map(n=>n.musterT), threat=g.threat, count=g.zombies.length;
@@ -98,4 +98,49 @@ test('hero revival consumes the timer without retaining a negative remainder',()
  assert.equal(hero.dead,false);assert.equal(hero.reviveT,0);
  const restored=make({snap:g.snapshot()});
  assert.equal(restored.hero.reviveT,hero.reviveT);
+});
+
+test('Cinder marks two opening hives and removes a fallen source after restore', () => {
+ const game = make({ level: 3 });
+ const read = game => game.upcomingSiege().map(({ nest, seconds }) => [nest.id, seconds]);
+ assert.deepEqual(read(game), [[0, 42], [1, 42]]);
+ const restored = make({ level: 3, snap: game.snapshot() });
+ assert.deepEqual(read(restored), read(game));
+ assert.equal(stateHash(restored), stateHash(game));
+ restored.nests[0].alive = false;
+ assert.deepEqual(read(restored), [[1, 42]]);
+});
+
+test('Rotmire highlights the nearest reachable quarry and ore by walking distance', () => {
+ const game = make();
+ const choices = game.rotmireOpenings().map(({ node, distance }) => [node.kind, node.name, distance]);
+ assert.deepEqual(choices, [['quarry', 'The Quarry', 33], ['ore', 'Gilt Seam', 63.5]]);
+ assert.deepEqual(make({ level: 3 }).rotmireOpenings(), []);
+});
+
+test('Cinder opening attacks reach opposite sides of the fort close together', () => {
+ const game = make({ level: 3, opts: { rngSeed: 43 } });
+ const sources = new Map();
+ const arrivals = new Map();
+ while (game.time < 85 && arrivals.size < 2) {
+  game.events.length = 0;
+  game.update(SIM_DT);
+  if (game.time < 49 && game.events.some(event => event.type === 'hivemuster')) {
+   for (const zombie of game.zombies.filter(zombie => zombie.wave)) {
+    const source = game.nests.slice(0, 2).find(nest => Math.hypot(zombie.x - nest.x, zombie.z - nest.z) < 9);
+    if (source) sources.set(zombie.id, source.id);
+   }
+  }
+  for (const zombie of game.zombies) {
+   const source = sources.get(zombie.id);
+   if (zombie.dead || source == null || arrivals.has(source)) continue;
+   if (Math.hypot(zombie.x - game.hq.cx, zombie.z - game.hq.cz) < 20) {
+    arrivals.set(source, { x: zombie.x, time: game.time });
+   }
+  }
+ }
+ assert.equal(arrivals.size, 2);
+ assert.ok(arrivals.get(0).x < game.hq.cx - 15);
+ assert.ok(arrivals.get(1).x > game.hq.cx + 15);
+ assert.ok(Math.abs(arrivals.get(0).time - arrivals.get(1).time) < 8);
 });
