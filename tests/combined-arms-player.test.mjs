@@ -26,7 +26,7 @@ function build(game, plot, branch) {
 }
 
 test('combined arms pads preserve the original plans and are available from every pilot site', () => {
-  for (const id of [3, 4]) {
+  for (const id of [2, 3, 4, 5]) {
     for (let siteIdx = 0; siteIdx < terrain(id).sites.length; siteIdx++) {
       const original = terrain(id);
       const pilot = terrain(id);
@@ -39,7 +39,7 @@ test('combined arms pads preserve the original plans and are available from ever
       const terrainType = tile => tile === TILE.PATH ? TILE.GRASS : tile;
       assert.deepEqual(pilot.tiles.map(terrainType), original.tiles.map(terrainType));
       assert.equal(plan.filter(plot => plot.kind === 'motor_pool').length, 2, `motor pools at ${id}/${siteIdx}`);
-      assert.equal(plan.filter(plot => plot.kind === 'airfield').length, id === 3 ? 1 : 0, `airfield at ${id}/${siteIdx}`);
+      assert.equal(plan.filter(plot => plot.kind === 'airfield').length, (id === 3 || id === 5) ? 1 : 0, `airfield at ${id}/${siteIdx}`);
     }
   }
   const normal = gameFor(1);

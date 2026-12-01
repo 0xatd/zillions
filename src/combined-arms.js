@@ -3,8 +3,8 @@ const AIR = Object.freeze({ ground: true, air: true });
 
 export function combinedArmsFor(levelId, mode) {
   if (mode !== 'campaign' && mode !== 'survival') return null;
-  if (levelId === 4) return GROUND;
-  if (levelId === 3) return AIR;
+  if (levelId === 2 || levelId === 4) return GROUND;
+  if (levelId === 3 || levelId === 5) return AIR;
   return null;
 }
 
