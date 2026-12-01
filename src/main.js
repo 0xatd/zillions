@@ -114,6 +114,7 @@ import { applyColorPipeline, createRoomEnvironment, disposePresentationMaterial,
 import { HordeArt, buildShardGeometry } from './horde-art.js';
 import { buildUnitModel } from './unit-art.js';
 import { animateArsenal, arsenalHeight, buildArsenalModel, hasArsenalModel } from './arsenal-art.js';
+import { buildRykusTellRig, rykusChannel, rykusChannelPose, syncRykusTells } from './rykus-presentation.js';
 import { buildBuildingMesh } from './building-art.js';
 import { MenuVignette } from './menu-vignette.js';
 import { loadMeta, awardRun } from './meta.js';
@@ -6967,6 +6968,15 @@ class App {
         const point = rig.muzzle.getWorldPosition(new THREE.Vector3());
         return { x: point.x + fx - u.x, y: point.y, z: point.z + fz - u.z };
       }
+      const rykusMuzzle = u?.hero && u.key === 'sniper' && rec.mesh.userData.rykusMuzzle;
+      if (rykusMuzzle && rec.mesh.visible) {
+        const offset = rykusMuzzle.getWorldPosition(new THREE.Vector3()).sub(rec.mesh.position);
+        const yaw = Math.atan2(v.sx, v.sz) - rec.mesh.rotation.y;
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        return { x: fx + offset.x * c + offset.z * s,
+          y: this.map.groundY(fx, fz) + wallHeight(u) + offset.y,
+          z: fz + offset.z * c - offset.x * s };
+      }
       if (u && u.hero) {
         side = u.key === 'scott' ? 0.26 : 0.3;
         forward = u.def.melee ? 0.55 : 0.58;
@@ -8259,6 +8269,11 @@ class App {
       const d = u.def;
       const model = this._heroBody(u);
       body.add(model.node);
+      if (u.key === 'sniper') {
+        g.userData.rykusMuzzle = assetPart(model.node, 'socket_muzzle');
+        g.userData.rykusTells = buildRykusTellRig();
+        g.add(g.userData.rykusTells.node);
+      }
       g.userData.heroArt = model.kind;
       g.userData.limbs = model.limbs;
       if (model.kind === 'marine') {
@@ -8409,6 +8424,7 @@ class App {
     const marineLodFar = this.camDist > 78 ? 0 : this.camDist * lodFactor;
     let marinesSeen = 0;
     const g = this.game,vision=g.castleRelations?fogVisionSources(g):null;
+    let rykusVision = vision;
     const seen = new Set();
     for (const u of g.units) {
       seen.add(u.id);
@@ -8502,7 +8518,22 @@ class App {
       const pose = unitPose(artState, t * (artState === 'run' ? 10 : 1.8) + u.id, {
         pulse: cuePulse, melee: attackKind === 'melee',
       });
-      if(u.hero && u.attack && !rec.hit && !rec.cast){
+      const rykus = rec.mesh.userData.rykusTells;
+      const channel = rykus ? rykusChannel(u) : null;
+      let railTarget = null;
+      if (channel) {
+        rykusVision ||= fogVisionSources(g);
+        railTarget = g.zombies.find(target => target.id === channel.targetId && !target.dead
+          && visibleInFog(rykusVision, target.x, target.z)) || null;
+        if (railTarget) rec.mesh.rotation.y = Math.atan2(railTarget.x - u.x, railTarget.z - u.z);
+      }
+      if (rykus && rec.railKick > 0) {
+        const kick = (rec.railKick / 0.34) ** 2;
+        rec.railKick = Math.max(0, rec.railKick - dt);
+        Object.assign(pose, { y: 0.05 * kick, z: -0.23 * kick, pitch: -0.40 * kick, roll: 0.075 * kick });
+      } else if (channel && !rec.hit) {
+        Object.assign(pose, rykusChannelPose(channel.delay));
+      } else if(u.hero && u.attack && !rec.hit && !rec.cast){
         const prep=1-u.attack.t/u.attack.duration;
         Object.assign(pose,{y:0,z:-.1*prep,pitch:.18*prep,roll:-.08*prep});
         if (u.key === 'sniper' && attackKind === 'hero') {
@@ -8580,6 +8611,18 @@ class App {
             part.rotation.x = rr.x - 0.2 * attackPulse;
           }
         }
+      }
+      if (rykus) {
+        const hasField = u.spells?.effects.some(effect => effect.key === 'shrapnel');
+        if (hasField) rykusVision ||= fogVisionSources(g);
+        const source = railTarget ? this._muzzlePoint({
+          fromId: u.id, fx: u.x, fz: u.z, tx: railTarget.x, tz: railTarget.z,
+        }, 'sniper') : null;
+        syncRykusTells(rykus, rec.mesh, u, {
+          channel, target: railTarget, source, time: t,
+          groundY: (x, z) => this.map.groundY(x, z),
+          visible: (x, z) => visibleInFog(rykusVision, x, z),
+        });
       }
       if (u.hero) {
         if (u === this.myHero()) {
@@ -10373,6 +10416,9 @@ class App {
           }
           this._unitAttackCue(e);
           if (e.abilityKey === 'assassinate') {
+            const rec = this.unitMeshes.get(e.fromId);
+            if (rec) rec.railKick = 0.34;
+            if (e.fromId === this.myHero()?.id) this.shake = Math.max(this.shake, 0.28);
             const muzzle = this._muzzlePoint(e, 'sniper');
             const hit = this._targetPoint(e, 'sniper');
             this.audio.shoot('sniper');
@@ -10705,6 +10751,10 @@ class App {
         case 'cast': {
           this._presentCue(e);
           const caster = this.unitMeshes.get(e.heroId);
+          if (e.key === 'assassinate') {
+            this.audio.cast(e.key);
+            break;
+          }
           if (caster) caster.cast = { t: 0.52, dur: 0.52, kind: e.key };
           this.audio.cast({ weave: 'smoke', grenade: 'shrapnel', hammer: 'sunstrike', fortify: 'shieldup', brew: 'splash', clone: 'shimmer', summon: 'shimmer' }[e.key] || e.key);
           const CAST_COLORS = {
