@@ -1165,11 +1165,13 @@ export class Game {
     if (this.phase !== 'live' || this.over) return null;
     const age = this.time - (this.foundedAt || 0);
     const prep = this.ironRain?.prep || 0;
+    const launched = new Set(this.nests.filter(nest => nest.specialistReadyAt != null)
+      .map(nest => hiveRoster(this.levelId, this.mode, nest.id)));
     let best = null;
     for (const nest of this.nests) {
-      if (!nest.alive || nest.offMap || nest.specialistReadyAt != null) continue;
+      if (!nest.alive || nest.offMap) continue;
       const roster = hiveRoster(this.levelId, this.mode, nest.id);
-      if (!roster) continue;
+      if (!roster || launched.has(roster)) continue;
       // Show a composition advisory before the first exact launch is known.
       // The clock stays accurate when another ordinary wave is mustering.
       if (age < Math.max(0, roster.at - 26)) continue;

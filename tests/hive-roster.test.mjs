@@ -36,7 +36,7 @@ test('Barrow and Cinder telegraph their specialized rosters before the armies mu
         // The general threat mix can raise a conventional burrower too.
         if (enemy.type !== 'burrower') {
           assert.ok(warnings.has(enemy.type), enemy.type);
-          assert.ok(game.time - firstAdvisoryAt.get(enemy.type) >= 12, enemy.type);
+          assert.ok(game.time - firstAdvisoryAt.get(enemy.type) >= 20, enemy.type);
         }
         arrivals.add(enemy.type);
       }
@@ -46,6 +46,27 @@ test('Barrow and Cinder telegraph their specialized rosters before the armies mu
   }
   assert.equal(hiveRoster(4, 'survival', 0, 1000).specialist, 'burrower');
   assert.equal(hiveRoster(1, 'campaign', 0, 1000), null);
+});
+
+test('elite detachment recovery lasts across save and restore', () => {
+  const game = createGame(4);
+  game.foundCity(0, 0);
+  const eligible = game.nests[0];
+  game.time = 49;
+  for (const nest of game.nests) nest.musterT = nest === eligible ? 0 : 100;
+  game.ironRain.prep = 0;
+  game._updateHives(SIM_DT);
+  assert.ok(eligible.specialistReadyAt >= 82, eligible.specialistReadyAt);
+  const restored = createGame(4, game.snapshot());
+  assert.equal(restored.nests[0].specialistReadyAt, eligible.specialistReadyAt);
+  assert.equal(stateHash(game), stateHash(restored));
+  for (const match of [game, restored]) {
+    const nest = match.nests[0];
+    nest.musterT = 2;
+    assert.ok(!match.upcomingSiege().find(front => front.nest === nest)?.roster);
+    match.time = nest.specialistReadyAt;
+    assert.equal(match.upcomingSiege().find(front => front.nest === nest)?.roster?.specialist, 'burrower');
+  }
 });
 
 test('a breaker telegraphs structural damage and restores that pending strike', () => {
