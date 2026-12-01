@@ -3200,12 +3200,25 @@ export class Game {
   }
 
   _pickPushTarget(u) {
+    const relief = this._isReliefTroop(u);
+    const targetDistance = target => relief
+      ? dist2(u.holdX, u.holdZ, target.x, target.z)
+      : dist2(u.x, u.z, target.x, target.z);
     const openNodes = () => this.nodes
       .filter((n) => !n.offMap && n.owner !== 'player')
-      .map((n) => [dist2(u.x, u.z, n.x, n.z), n.gi]);
+      .map((n) => [targetDistance(n), n.gi]);
     const liveNests = () => this.nests
-      .filter((n) => n.alive)
-      .map((n) => [dist2(u.x, u.z, n.x, n.z), n.gi]);
+      .filter((n) => n.alive && (!relief || !n.offMap))
+      .map((n) => [targetDistance(n), n.gi]);
+
+    // A relief squad enters on the lane Draco picked. Keep it together
+    // instead of scattering its rifles by ID across neighboring objectives.
+    if (relief) {
+      const hive = this._rank(u, liveNests(), 1);
+      if (hive >= 0) return hive;
+      const flag = this._rank(u, openNodes(), 1);
+      if (flag >= 0) return flag;
+    }
 
     if (this._isHolder(u)) {
       const gi = this._rank(u, openNodes(), 6);
@@ -3529,7 +3542,7 @@ export class Game {
     const picked = [...new Set(Array.isArray(c.ids) ? c.ids : [])]
       .filter((id) => Number.isSafeInteger(id))
       .sort((a, b) => a - b)
-      .map((id) => this.units.find((u) => u.id === id && (!this.commanderBases || u.ownerSeat===(c.p??0)) && !u.dead && !u.hero && u.hp > 0))
+      .map((id) => this.units.find((u) => u.id === id && (!this.commanderBases || u.ownerSeat===(c.p??0)) && !u.dead && !u.hero && u.hp > 0 && !this._isReliefTroop(u)))
       .filter(Boolean);
     if (!picked.length) return;
     const focus = c.k === 'attack' && Number.isSafeInteger(c.id) ? c.id : null;
@@ -3560,8 +3573,10 @@ export class Game {
   // Re-plan the hold points of every troop without an explicit move order: a
   // muster or a stance change re-seats the rest of the army, but troops the
   // player sent somewhere stay where they were sent until the next order.
-  _anchorDefense(p=null) {
-    const troops = this.units.filter((u) => !u.hero && !u.dead && !u.holdOrder && (!this.commanderBases || p==null || u.ownerSeat===p))
+  _anchorDefense(p = null, regroup = false) {
+    const troops = this.units.filter(u => !u.hero && !u.dead && !u.holdOrder
+      && (!this.commanderBases || p == null || u.ownerSeat === p)
+      && (regroup || !this._isReliefTroop(u)))
       .sort((a, b) => {
         const as = String(a.squadId || ''), bs = String(b.squadId || '');
         return (as < bs ? -1 : as > bs ? 1 : 0)
@@ -3596,7 +3611,7 @@ export class Game {
       if(!this.hqFor(p))return;
       Object.assign(this.commanderBases[p],{rally:{x,z},stance:'rally'});
     }else{this.armyRally={x,z};this.stance='rally';}
-    this._anchorDefense(p);
+    this._anchorDefense(p, true);
     for (const u of this.units) if (!u.hero && (!this.commanderBases || u.ownerSeat===p)) {u.route=null;u.targetGi=-1;u.gateExit=false;}
     this.msg('Army rally point set. Troops will gather and hold.');
   }
@@ -3612,7 +3627,7 @@ export class Game {
     }
     this._clearUnitOrders(p);
     if(this.commanderBases)this.commanderBases[p].stance=st;else this.stance=st;
-    if (st === 'defend') this._anchorDefense(p);
+    if (st === 'defend') this._anchorDefense(p, true);
     if (st !== 'attack') for (const u of this.units) if (!u.hero && (!this.commanderBases || u.ownerSeat===p)) { u.route = null; u.targetGi = -1; u.gateExit = false; }
     const who = h && h.def ? h.def.name.split(' ')[0] : null;
     this.msg(st === 'defend'
@@ -3991,10 +4006,15 @@ export class Game {
     return u;
   }
 
+  _isReliefTroop(unit) {
+    return unit.temp && unit.key === 'ranger' && typeof unit.squadId === 'string' && unit.squadId.startsWith('relay:');
+  }
+
   _deployRelaySquad(hero, { x, z, count, t }) {
     const seat = this.heroes.indexOf(hero);
+    const stationed = this.stanceFor(seat) !== 'rally';
     for (const unit of this.units) {
-      if (unit.temp && unit.ownerHeroId === hero.id && unit.key === 'ranger' && !unit.dead) {
+      if (this._isReliefTroop(unit) && unit.ownerHeroId === hero.id && !unit.dead) {
         unit.dead = true;
         this.emit({ type: 'expire', x: unit.x, z: unit.z });
       }
@@ -4011,6 +4031,11 @@ export class Game {
       unit.temp = true;
       unit.expireT = t;
       unit.ownerHeroId = hero.id;
+      if (stationed) {
+        unit.deck = null;
+        unit.holdX = x;
+        unit.holdZ = z;
+      }
     }
   }
 

@@ -103,3 +103,59 @@ test('Relay Field sustains a front and movement interrupts Relay Step', () => {
   updateSpells(game, hero, 0.7);
   assert.deepEqual([hero.x, hero.z], [point.x, point.z]);
 });
+
+test('Relief Column holds the threatened drop through a regular muster and pushes together on order', () => {
+  const game = makeGame();
+  game.foundCity(0, 0);
+  game.zombies.length = 0;
+  const point = clearGround(game, 13);
+  assert.ok(Math.hypot(point.x - game.hq.cx, point.z - game.hq.cz) > 8);
+  const camp = game.plots.find(plot => plot.kind === 'camp_militia');
+  game.exec({ t: 'raise', id: camp.id, p: 0 });
+  game.exec({ t: 'cast', p: 0, slot: 1, ...point });
+  for (let tick = 0; tick < 25; tick++) game.update(SIM_DT);
+  const relief = game.units.filter(unit => unit.temp);
+  assert.equal(relief.length, 2);
+  const enemy = game._spawnZombie('walker', point.x, point.z, true);
+  for (let tick = 0; tick < 150; tick++) game.update(SIM_DT);
+  assert.ok(game.events.some(event => event.type === 'muster' && event.kind === 'camp_militia'));
+  assert.ok(game.events.some(event => event.type === 'shot' && relief.some(unit => unit.id === event.fromId)));
+  assert.ok(enemy.dead || enemy.hp < enemy.maxHp);
+  assert.ok(relief.every(unit => Math.hypot(unit.x - point.x, unit.z - point.z) < 2));
+
+  game.zombies.length = 0;
+  for (const unit of relief) { unit.target = null; unit.targetNest = null; }
+  game.exec({ t: 'stance', p: 0, s: 'attack' });
+  for (let tick = 0; tick < 20; tick++) game.update(SIM_DT);
+  const nearest = game.nests.filter(nest => nest.alive && !nest.offMap)
+    .sort((a, b) => Math.hypot(a.x - point.x, a.z - point.z) - Math.hypot(b.x - point.x, b.z - point.z))[0];
+  assert.ok(relief.every(unit => unit.targetGi === nearest.gi && unit.moving));
+  game.exec({ t: 'stance', p: 0, s: 'defend' });
+  assert.ok(relief.every(unit => unit.targetGi < 0
+    && Math.hypot(unit.holdX - game.hq.cx, unit.holdZ - game.hq.cz) < 7));
+});
+
+test('Relay Step completes under nonlethal fire but a stun breaks the channel', () => {
+  const game = makeGame();
+  game.foundCity(0, 0);
+  const hero = game.heroes[0];
+  const point = clearGround(game, 5);
+  const origin = [hero.x, hero.z];
+  const attacker = game._spawnZombie('runner', hero.x, hero.z, true);
+
+  game.exec({ t: 'cast', p: 0, slot: 2, ...point });
+  game._damageUnit(hero, 16, attacker);
+  hero.stunT = 1;
+  updateSpells(game, hero, 0.7);
+  assert.deepEqual([hero.x, hero.z], origin);
+  assert.ok(abilityCooldown(hero, 2) > 0);
+  hero.stunT = 0;
+  setAbilityCooldown(hero, 2, 0);
+
+  game.exec({ t: 'cast', p: 0, slot: 2, ...point });
+  const health = hero.hp;
+  game._damageUnit(hero, 16, attacker);
+  updateSpells(game, hero, 0.7);
+  assert.ok(hero.hp < health);
+  assert.deepEqual([hero.x, hero.z], [point.x, point.z]);
+});

@@ -113,6 +113,7 @@ export function updateSpells(g,h,dt) {
   }
   const keep=[],zoneHits=new Map();
   for(const e of s.effects) {
+    if (e.kind === 'redeploy' && h.stunT > 0) continue;
     if (e.channel && (h.dead || h.mx || h.mz || h.moving || h.orderKind === 'move' || h.dodgeT > 0)) continue;
     // Spend only the portion of this tick after the wind-up ends.
     let activeDt=dt;
