@@ -30,6 +30,7 @@ import { GameMap, setMapKit } from './map.js';
 import { surveySite } from './plots.js';
 import { Game, runScore, isCompatibleSnapshot } from './game.js';
 import { UI } from './ui.js';
+import { CastleScoreDirector } from './castle-score.js';
 import { AudioSys } from './audio.js';
 import { loadAssets, loadMarineHero, marineHeroLoaded, reloadMarineHeroes, releaseRetiredHeroTextures, loadKitCulture, assetClone, assetPart, hasKit, kitClone, kitMaterials, kitGeometry } from './assets.js';
 import { allowsSeparateWeaponRecoil, applyTwoHandArms, fieldedHeroNames, marineHeroHasLod, marineHeroUsesLod, materialTextures, twoHandArmCues } from './marine-hero-art.js';
@@ -258,6 +259,7 @@ class App {
     this.payTickT = 0;
 
     this.audio = new AudioSys();
+    this.castleScore = new CastleScoreDirector();
     this.ui = new UI(document.getElementById('ui'), {
       onStart: (d, hero) => {
         if (this.mpRole === 'guest') return; // host launches the match
@@ -10498,7 +10500,7 @@ class App {
       const nearby=g?.zombies?.filter(z=>!z.dead && hearingGain(listener,z)>0).length || 0;
       if (nearby >= 2) this._audioCombatUntil=t+5;
       this.audio.updateScene({inMatch:!!g,over:g?.over,won:g?.won,phase:g?.phase,
-        biome:g?.level?.theme?.terrain,combat:!!g && t<(this._audioCombatUntil || 0),
+        castleCue:this.castleScore.update(g,nearby),biome:g?.level?.theme?.terrain,combat:!!g && t<(this._audioCombatUntil || 0),
         select:!!document.querySelector('#screen-setup:not(.hidden)')});
     }
 

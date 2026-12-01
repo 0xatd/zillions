@@ -1,4 +1,6 @@
-// Presentation-only score, reusing the licensed music/ambience from PR #132.
+import { CastleScorePlayer } from './castle-score-player.js';
+
+// Legacy score and ambience also cover other modes and unavailable streams.
 export function scoreFor(scene = {}) {
   if (!scene.inMatch) return { music: scene.select ? 'select' : 'menu', ambient: null };
   if (scene.over) return { music: scene.won ? 'victory' : 'defeat', ambient: null };
@@ -18,12 +20,20 @@ export class AudioBeds {
     this.slots = {music:null,ambient:null};
     this.desired = {music:null,ambient:null};
     this.disposed = false;
+    this.castleScore = new CastleScorePlayer(ctx, this.output, active => {
+      if (active) {
+        this.desired.music = null;
+        this._stop('music');
+      }
+      this.onMusic(active || !!this.slots.music);
+    });
   }
   setVolume(volume) { this.output.gain.value = Math.max(0, Math.min(1, Number(volume) || 0)); }
   setScene(scene) {
     const score = scoreFor(scene);
+    this.castleScore.setCue(scene.castleCue);
     for (const kind of ['music','ambient']) {
-      const id = score[kind];
+      const id = kind === 'music' && this.castleScore.active ? null : score[kind];
       this.desired[kind] = id;
       if (!id) { this._stop(kind); continue; }
       const key = `${kind}/${id}`;
@@ -82,6 +92,7 @@ export class AudioBeds {
     const now=this.ctx.currentTime;
     if (now-(this.lastDuck ?? -Infinity)<0.65) return;
     this.lastDuck=now;
+    if (this.castleScore.active) this.castleScore.duck(now);
     // Duck only beds: combat SFX and the global warning remain unchanged.
     for (const kind of ['music','ambient']) {
       const slot=this.slots[kind];if(!slot)continue;
@@ -95,6 +106,7 @@ export class AudioBeds {
   }
   dispose() {
     this.disposed=true;
+    this.castleScore.dispose();
     for(const kind of ['music','ambient'])this._stop(kind);
     this.buffers.clear();
     this.onMusic(false);
