@@ -9919,7 +9919,7 @@ class App {
     if ((h.spells?.mana ?? h.def.mana ?? 0) < spellManaCost(h,slot) || h.spells?.charges?.[slot]?.count === 0) {this.audio.deny();return;}
     if (ab.target==='point' || ab.target==='enemy') {
       this.pendingAbility=slot;
-      this.ui.showBanner(`${ab.name}: select ${ab.target==='enemy'?'an enemy':'a point'} · ${keyLabel(this.binds().menu)} cancels`, 'info');
+      this.ui.showBanner(`${ab.name}: select ${ab.target==='enemy'?'an enemy':'a point'}. Select the ability again to cancel.`, 'info');
       return;
     }
     if (Math.random() < 0.4) this.audio.bark(h.key, 'attack');
