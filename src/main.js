@@ -8829,6 +8829,9 @@ class App {
     }
     for(const caster of g.heroes)for(const e of caster.spells?.effects||[]){
       if((e.kind==='blast'||e.kind==='zone')&&visible(e.x,e.z))cue(e.x,e.z,e.radius,e.delay>0?0xffce68:0x7edac1,.65);
+      if ((e.kind === 'reinforce' || e.kind === 'redeploy') && visible(e.x, e.z)) {
+        cue(e.x, e.z, e.radius, e.color, .9);
+      }
     }
     if(hero&&!hero.dead&&target&&!target.dead&&visible(target.x,target.z)) {
       cue(target.x,target.z,.45,(hero.orderId===target.id||hero.focusId===target.id)?0xffc44c:0xff7777,.9);
@@ -10373,9 +10376,9 @@ class App {
             break;
           }
           this.audio.shoot(e.kind==='shotgun'?'shotgun':'soldier');
-          this._spawnProjectile(e,{dur:e.duration,impact:null});
+          this._spawnProjectile(e,{dur:e.duration,impact:null,...(e.color ? { color: e.color, trail: e.color } : {})});
           const muzzle=this._muzzlePoint(e,e.kind);
-          this.burst(muzzle.x,muzzle.y,muzzle.z,{count:e.kind==='shotgun'?10:5,color:0xffdf8a,speed:1,life:.12,size:.5});
+          this.burst(muzzle.x,muzzle.y,muzzle.z,{count:e.kind==='shotgun'?10:5,color:e.color || 0xffdf8a,speed:1,life:.12,size:.5});
           break;
         }
         case 'heroimpact': {

@@ -65,7 +65,8 @@ export function updateHeroAttack(g, h, dt, rofMult) {
   if (!h.attack) {
     if (h.cooldown > 1e-8) return;
     const cycle = 1 / Math.max(.01, w.rof * rofMult);
-    const windup = kind === 'hero' ? (h.def.attackWindup ?? (rykusRifle ? .24 : .18)) : w.melee ? .28 : .18;
+    const signatureWindup = w.signature ? h.def.attackWindup : null;
+    const windup = signatureWindup ?? (w.melee ? .28 : rykusRifle ? .24 : .18);
     const duration = Math.min(windup, cycle * .3);
     h.attack = { id: target.id, nest, t: duration, duration, cycle };
     return;
@@ -83,7 +84,7 @@ export function updateHeroAttack(g, h, dt, rofMult) {
   }
   const spell = nest ? {damage,onHit:null} : rollSpellAttack(g, h, target, damage);
   damage = spell.damage;
-  const projectileSpeed = kind === 'hero' ? (h.def.projectileSpeed ?? 30) : 30;
+  const projectileSpeed = (w.signature && h.def.projectileSpeed) || 30;
   const duration = w.melee ? 0 : Math.max(.08, Math.min(.45, distance(h, target) / projectileSpeed));
   const serial = h.attackSerial = (h.attackSerial || 0) + 1;
   const shot = { serial, id: target.id, nest, t: duration, damage, crit, kind, onHit: spell.onHit,
@@ -91,6 +92,7 @@ export function updateHeroAttack(g, h, dt, rofMult) {
     mods: { ...h.mods }, splash: w.splash || 0 };
   g.emit({ type: 'herorelease', kind, fromId: h.id, heroKey: h.key,
     fx: h.x, fz: h.z, tx: target.x, tz: target.z, fy: .9,
+    ...(w.signature && h.def.projectileColor ? { color: h.def.projectileColor } : {}),
     serial, targetId: target.id, targetKind: nest ? 'nest' : 'enemy', targetAirHeight: target.def?.airHeight, duration });
   if (duration) (h.attackShots ||= []).push(shot);
   else impact(g, h, shot, target);

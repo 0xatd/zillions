@@ -2,7 +2,7 @@ import { applyUnitBuff } from './combat-buffs.js';
 // Deterministic multi-slot spell runtime. Pending casts are plain data and
 // belong to the hero snapshot, never to renderer timers or DOM callbacks.
 import {heroAbility, abilityCooldown, setAbilityCooldown} from './hero-abilities.js';
-import {fogVisionSources} from './fog-of-war.js';
+import {fogVisionSources, visibleInFog} from './fog-of-war.js';
 const d2=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
 const value=(v,rank)=>Array.isArray(v)?v[Math.min(v.length-1,rank)]:v||0;
 export const SPELL_UPGRADE_KEYS = ['aura','passive1','ult','passive2'];
@@ -12,6 +12,16 @@ export function spellManaCost(h,slot) { return value(heroAbility(h.def,slot)?.ma
 export function spellState(h) {
   return h.spells ||= {mana:h.def.mana||0,effects:[],soul:0,soulT:0,charges:{},aimT:0,aimRange:0,helixHits:0,helixCd:0,cullArmor:0};
 }
+function validRelayGround(g, h, x, z) {
+  if (!g._safeTile(x, z)) return false;
+  const allied = actor => !g.alliedUnits || g.alliedUnits(h, actor);
+  const sight = fogVisionSources({
+    units: g.units.filter(allied),
+    buildings: g.buildings.filter(allied),
+  });
+  return visibleInFog(sight, x, z);
+}
+
 export function spellTarget(g,h,ab,input={}) {
   if(ab.target==='self')return {x:h.x,z:h.z};
   const range=ab.range||12;
@@ -25,6 +35,7 @@ export function spellTarget(g,h,ab,input={}) {
   const z=input.z??h.z+Math.cos(h.facing)*range;
   if(!Number.isFinite(x)||!Number.isFinite(z)||x<0||z<0||x>=g.map.size||z>=g.map.size)return null;
   if(d2(h,{x,z})>range**2+.01)return null;
+  if (ab.requiresFooting && (!Number.isFinite(input.x) || !Number.isFinite(input.z) || !validRelayGround(g, h, x, z))) return null;
   return {x,z};
 }
 function hit(g,h,e,z) {
@@ -57,6 +68,7 @@ export function castSpell(g,h,slot,input={}) {
     damage:value(ab.damage,rank),stun:value(ab.stun,rank),radius:ab.radius||0,
     slow:ab.slow||0,heal:value(ab.heal,rank),types:ab.types||null,pure:!!ab.pure,
     t:ab.duration||0,hit:[],kills:target.killCount||0,key:ab.key,color:ab.color||0};
+  if (ab.count) effect.count = value(ab.count, rank);
   if (ab.fractureBonus) effect.fractureBonus = value(ab.fractureBonus, rank);
   if(ab.projectileSpeed)effect.delay+=Math.sqrt(d2(h,target))/ab.projectileSpeed;
   if(ab.spell==='taunt'){effect.targets=g.zombies.filter(z=>!z.dead&&d2(h,z)<=ab.radius**2).map(z=>z.id);}
@@ -126,6 +138,22 @@ export function updateSpells(g,h,dt) {
     } else if(e.kind==='mend') {
       for(const ally of g.units)if((!g.alliedUnits||g.alliedUnits(h,ally))&&!ally.dead&&ally.hp>0&&d2(e,ally)<=e.radius**2)ally.hp=Math.min(ally.maxHp,ally.hp+e.heal);
       g.emit({type:'mend',x:e.x,z:e.z,radius:e.radius,color:e.color||0xb7f0c8});
+    } else if (e.kind === 'reinforce' || e.kind === 'redeploy') {
+      if (h.dead || !validRelayGround(g, h, e.x, e.z)) continue;
+      if (e.kind === 'reinforce') {
+        g._deployRelaySquad(h, e);
+        g.emit({ type: 'summon', x: e.x, z: e.z, count: e.count });
+      } else {
+        g.emit({ type: 'mend', x: h.x, z: h.z, radius: e.radius, color: e.color });
+        h.x = e.x;
+        h.z = e.z;
+        h.raidSeat = null;
+        h.orderX = h.orderZ = h.orderId = h.orderKind = null;
+        h.focusId = null;
+        h.target = h.targetNest = null;
+        h.moving = false;
+        g.emit({ type: 'mend', x: h.x, z: h.z, radius: e.radius, color: e.color });
+      }
     } else if(e.kind==='ward') {
       const duration=Math.min(activeDt,e.t);e.t-=duration;
       for(const z of g.zombies)if(!z.dead&&d2(e,z)<=e.radius**2){

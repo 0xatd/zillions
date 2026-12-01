@@ -1,4 +1,5 @@
 import { AIRFIELD, COMBINED_ARMS_UNITS, MOTOR_POOL } from './combined-arms.js';
+import { DRACO_KIT } from './hero-draco.js';
 import { LINA_KIT, SNIPER_KIT, AXE_KIT, SVEN_KIT, TYNOR_KIT } from './hero-kits.js';
 // Game balance & static definitions — continuous-siege conquest.
 // The planet is a lane graph: your camps emit squads that walk out and take
@@ -790,6 +791,7 @@ HEROES.sniper = SNIPER_KIT;
 HEROES.axe = AXE_KIT;
 HEROES.sven = SVEN_KIT;
 HEROES.tynor = TYNOR_KIT;
+HEROES.draco = DRACO_KIT;
 
 // Coin drops. Coins are no longer paid by the calendar — income is credited
 // automatically and physical coins fall from combat and conquest only.

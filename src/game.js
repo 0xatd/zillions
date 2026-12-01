@@ -3991,6 +3991,29 @@ export class Game {
     return u;
   }
 
+  _deployRelaySquad(hero, { x, z, count, t }) {
+    const seat = this.heroes.indexOf(hero);
+    for (const unit of this.units) {
+      if (unit.temp && unit.ownerHeroId === hero.id && unit.key === 'ranger' && !unit.dead) {
+        unit.dead = true;
+        this.emit({ type: 'expire', x: unit.x, z: unit.z });
+      }
+    }
+    const squadId = `relay:${hero.id}:${this.steps}`;
+    for (let index = 0; index < count; index++) {
+      const angle = 2 * Math.PI * index / count;
+      const sx = x + Math.cos(angle) * 1.1, sz = z + Math.sin(angle) * 1.1;
+      const spawn = this._safeTile(sx, sz) && this._walkLine(x, z, sx, sz) ? [sx, sz] : [x, z];
+      const unit = this._spawnUnit('ranger', spawn[0], spawn[1], null, seat);
+      unit.squadId = squadId;
+      unit.squadIndex = index;
+      unit.squadSize = count;
+      unit.temp = true;
+      unit.expireT = t;
+      unit.ownerHeroId = hero.id;
+    }
+  }
+
   castAbility(p = 0, slot = 0, input = {}) {
     if (!Number.isInteger(p) || p < 0) return;
     const h = this.heroes[p];
