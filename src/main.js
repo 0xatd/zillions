@@ -9908,6 +9908,10 @@ class App {
 
   tryCast(slot = 0) {
     if (!this.game) return;
+    if (this.pendingAbility === slot) {
+      this.pendingAbility = null;
+      return;
+    }
     const h = this.myHero();
     if (!h || h.dead) return;
     if (!heroAbility(h.def, slot) || heroAbility(h.def, slot).passive || abilityCooldown(h, slot) > 0) { this.audio.deny(); return; }

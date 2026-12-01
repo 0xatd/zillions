@@ -16,7 +16,11 @@ const browser = await chromium.launch({
 
 try {
   for (const key of heroes) {
-    const page = await browser.newPage({ viewport: phone ? { width: 390, height: 844 } : { width: 1366, height: 768 } });
+    const page = await browser.newPage({
+      viewport: phone ? { width: 390, height: 844 } : { width: 1366, height: 768 },
+      hasTouch: phone,
+      isMobile: phone,
+    });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     try {
@@ -37,9 +41,11 @@ try {
       await firstAbility.waitFor({ state: 'visible' });
       const firstAbilityBox = await firstAbility.boundingBox();
       assert.ok(firstAbilityBox.width >= 24 && firstAbilityBox.height >= 24, key);
-      await firstAbility.click();
+      if (phone) await firstAbility.tap();
+      else await firstAbility.click();
       await page.waitForFunction(() => window.__app.pendingAbility === 0);
-      await page.keyboard.press('Escape');
+      if (phone) await firstAbility.tap();
+      else await page.keyboard.press('Escape');
       await page.waitForFunction(() => window.__app.pendingAbility === null);
       const combat = await page.evaluate(async () => {
         const app = window.__app;
