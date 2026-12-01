@@ -153,3 +153,17 @@ mechanical gatehouses and restrained amber/cyan functional lights. No crenellate
 castle crowns, half-timbered homes or slate roofs in the default human kit.
 Keep recognisable building roles and the hero-led siege loop. The default kit
 is the first migration; other culture kits remain legacy until authored.
+
+## Shared battlefield states
+
+Reserve gold for available actions and selected friendly orders. Use cool blue
+for friendly territory and warm red for enemy pressure. Pair color with a shape,
+label or progress indicator. Foundations keep their role beacon at a distance.
+Nearby foundations add their price, and the current order shows its action.
+Construction progress, damage, and ruins use the same state names in the
+world, building card, and help text.
+
+Cinder Wastes is the reference for comparing menus and a live battlefield.
+Capture the same camera during preparation, a specialist warning, and a busy
+battle. Include phone framing and High and Low graphics so silhouettes and
+critical cues can be compared independently of material quality.

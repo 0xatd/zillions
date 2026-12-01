@@ -1,3 +1,4 @@
+import { customMapCatalog } from './custom-map-catalog.js';
 import { canShootEnemy } from './combined-arms.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
 import {claimSiteIndex,castleClaimNotes} from './castle-claim.js';
@@ -291,18 +292,21 @@ export class UI {
     q('#cu-search').oninput = () => this._renderCustomRows();
     for (const filter of this.root.querySelectorAll('.custom-filter')) filter.onclick = () => {
       this._customFilter = filter.dataset.filter;
-      for (const other of this.root.querySelectorAll('.custom-filter')) other.classList.toggle('sel', other === filter);
+      for (const other of this.root.querySelectorAll('.custom-filter')) {
+        other.classList.toggle('sel', other === filter);
+        other.setAttribute('aria-pressed', String(other === filter));
+      }
       this._renderCustomRows();
     };
     q('#cu-join').onclick = () => {
-      if (this._selectedArcadeMap) this.cb.onCustomPlay?.(this._selectedArcadeMap);
+      if (this._selectedArcadeMap?.supportsSolo) this.cb.onCustomPlay?.(this._selectedArcadeMap);
     };
     q('#cu-join-live').onclick = () => {
       if (this._selectedCustomGame) this.cb.onCustomJoin?.(this._selectedCustomGame);
     };
     q('#cu-invite').onclick = () => {
       const map = this._selectedArcadeMap;
-      if (!map) return;
+      if (!map?.supportsHosting) return;
       this._customBattle = true;
       this.selectedMode = map.mode;
       this.selectedLevel = Number(map.level) || 1;
@@ -310,7 +314,7 @@ export class UI {
     };
     q('#cu-create').onclick = () => {
       const map = this._selectedArcadeMap;
-      if (!map) return;
+      if (!map?.supportsHosting) return;
       this._customBattle = true;
       this.selectedMode = map.mode;
       this.selectedLevel = Number(map.level) || 1;
@@ -981,25 +985,9 @@ export class UI {
   }
 
   _arcadeMaps() {
-    return [
-      ...[...LEVELS].sort((a,b)=>[1,3,2,4,5].indexOf(a.id)-[1,3,2,4,5].indexOf(b.id)).map((level) => ({
-        id: `campaign-${level.id}`, level: level.id, mode: 'campaign', name: level.name,
-        icon: '⚔️', author: 'Zillions', players: '1–4', difficulty: 'Normal',
-        description: ({1:'Build a frontier fortress, hold the forest approaches, then lead your army against three hives.',3:'Defend an exposed industrial outpost. Shift your hero and reserves between separated enemy approaches.',2:'Fortify a river bend, then choose between safe nearby income and richer deposits farther from your defenses.'})[level.id] || level.blurb || level.desc || 'Build, defend, and lead the counterattack.',
-      })),
-      ...CUSTOM_LEVELS.filter(level=>level.castleFlagship || (globalThis.__castleThreeSeatPreview===true && ['localhost','127.0.0.1','[::1]'].includes(globalThis.location?.hostname))).map(level => ({id:`study-${level.id}`,level:level.id,mode:'campaign',name:level.name,icon:level.castleFlagship?'◆':'🗺️',author:'Zillions',players:level.castleTrial?'1–4':'Solo',difficulty:level.castleTrial?'Normal':'Explore',format:level.castleFlagship?'FULL SIEGE · ~2 HOURS':level.castleTrial?'SHORT TRIAL':'TERRAIN STUDY',localOnly:!level.castleTrial,description:level.blurb})),
-      ...CUSTOM_LEVELS.filter(l=>l.castleFlagship).map(l=>({id:'castle-battle-or-ally',level:l.id,mode:'battle-or-ally',name:'Iron Rain — Battle or Ally',icon:'⚔️',author:'Zillions',players:'2–4',format:'RIVAL KEEPS',difficulty:'Normal',description:'Hold a ruin for 15 seconds to establish your Keep. Fight rival Keeps or offer an alliance. The last side standing wins.'})),
-      ...LABYRINTH_LEVELS.map((level) => ({
-        id: `labyrinth-${level.id}`, level: level.id, mode: 'labyrinth', name: level.name,
-        icon: '🌀', author: 'Zillions', players: '1–4', difficulty: 'Normal',
-        description: level.blurb || level.desc || 'Descend into a compact hero trial.',
-      })),
-      {
-        id: 'survival-1', level: 1, mode: 'survival', name: 'Endless Siege', icon: '💀',
-        author: 'Zillions', players: '1–4', difficulty: 'Scaling',
-        description: 'Hold the Keep. Even after the last hive falls, enemy columns keep coming.',
-      },
-    ];
+    const includeLocal = globalThis.__castleThreeSeatPreview === true
+      && ['localhost', '127.0.0.1', '[::1]'].includes(globalThis.location?.hostname);
+    return customMapCatalog({ includeLocal });
   }
 
   _modeLabel(mode,level) {
@@ -1032,15 +1020,31 @@ export class UI {
     });
     // A filtered-out map must not stay playable.
     this._selectedArcadeMap = maps.find((map) => map.id === this._selectedArcadeMap?.id) || null;
+    this._customThumbObserver?.disconnect();
+    if (!this._customThumbObserver && typeof IntersectionObserver === 'function') {
+      this._customThumbObserver = new IntersectionObserver((entries, observer) => {
+        for (const { target, isIntersecting } of entries) {
+          if (!isIntersecting) continue;
+          observer.unobserve(target);
+          this._queueLevelThumb(levelById(Number(target.dataset.level)), target, false);
+        }
+      });
+    }
     box.replaceChildren();
     for (const map of maps) {
       const row = document.createElement('button');
       row.type = 'button';
       row.className = `custom-map-row${this._selectedArcadeMap?.id === map.id ? ' selected' : ''}`;
-      row.innerHTML = `<span class="custom-map-icon">${map.icon}</span><span><b>${escapeHtml(map.name)}</b><small>${this._modeLabel(map.mode,map.level)}</small></span><span>${map.players}</span><span></span>`;
+      row.innerHTML = `<span class="custom-map-icon" aria-hidden="true"><canvas width="48" height="48"></canvas></span><span><b>${escapeHtml(map.name)}</b><small>${this._modeLabel(map.mode,map.level)}</small></span><span class="custom-player-count" aria-label="Players ${map.players}">${map.players}</span>`;
       row.setAttribute('aria-pressed', String(map.id === this._selectedArcadeMap?.id));
       row.onclick = () => { this._selectedArcadeMap = map; this._renderCustomRows(); box.querySelector('.selected')?.focus({preventScroll:true}); };
       box.appendChild(row);
+      if (!rooms) {
+        const thumbnail = row.querySelector('canvas');
+        thumbnail.dataset.level = map.level;
+        if (this._customThumbObserver) this._customThumbObserver.observe(thumbnail);
+        else this._queueLevelThumb(levelById(map.level), thumbnail, false);
+      }
     }
     const games = (this._customGames || []).filter((game) => {
       const open = game.status === 'open';
@@ -1059,7 +1063,7 @@ export class UI {
       const setup = publicRoomSetup(game);
       const open = game.status === 'open';
       const full = Number(game.players) >= Number(game.max_players || 4);
-      row.innerHTML = `<span><b>${escapeHtml(game.name || `${game.host_name}'s game`)}</b><small>@${escapeHtml(game.host_name || 'unknown')}</small></span><span>${escapeHtml(setup.mapName || levelById(setup.level)?.name || 'Unknown map')}<small>${this._modeLabel(setup.mode || 'campaign',setup.level)}</small></span><span>${game.players || 1}/${game.max_players || 4}</span><span class="custom-status ${open ? 'open' : 'playing'}">${incompatible ? 'Update' : open ? (full ? 'Full' : 'Open') : game.status === 'starting' ? 'Starting' : 'In progress'}</span>`;
+      row.innerHTML = `<span><b>${escapeHtml(game.name || `${game.host_name}'s game`)}</b><small>@${escapeHtml(game.host_name || 'unknown')}</small></span><span>${escapeHtml(setup.mapName || levelById(setup.level)?.name || 'Unknown map')}<small>${this._modeLabel(setup.mode || 'campaign',setup.level)}</small></span><span class="custom-player-count" aria-label="${game.players || 1} of ${game.max_players || 4} players">${game.players || 1}/${game.max_players || 4}</span><span class="custom-status ${open ? 'open' : 'playing'}">${incompatible ? 'Update' : open ? (full ? 'Full' : 'Open') : game.status === 'starting' ? 'Starting' : 'In progress'}</span>`;
       row.setAttribute('aria-pressed', String(game.id === this._selectedCustomGame?.id));
       row.onclick = () => { this._selectedCustomGame = game; this._renderCustomRows(); liveBox?.querySelector('.selected')?.focus({preventScroll:true}); };
       liveBox?.appendChild(row);
@@ -1072,13 +1076,13 @@ export class UI {
       detail.innerHTML = showGame
         ? `<span class="modeeyebrow">LOBBY</span><h2>${escapeHtml(game.name || 'Game')}</h2><p>${escapeHtml(publicRoomSetup(game).mapName || levelById(publicRoomSetup(game).level)?.name || 'Unknown map')}</p><dl><div><dt>HOST</dt><dd>@${escapeHtml(game.host_name || 'unknown')}</dd></div><div><dt>PLAYERS</dt><dd>${game.players || 1}/${game.max_players || 4}</dd></div></dl>`
         : rooms ? '<h2>Join a lobby</h2><p>Select a listed lobby, or use an invite code.</p>' : map
-          ? `<span class="modeeyebrow">${this._modeLabel(map.mode,map.level)}</span><div class="custom-map-preview">${map.icon}</div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p><dl><div><dt>MODE</dt><dd>${this._modeLabel(map.mode,map.level)}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div></dl>`
+          ? `<span class="modeeyebrow">${this._modeLabel(map.mode,map.level)}</span><div class="custom-map-preview"></div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p>${map.rules ? `<p class="custom-map-rules">${escapeHtml(map.rules)}</p>` : ''}<dl><div><dt>MODE</dt><dd>${this._modeLabel(map.mode,map.level)}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div></dl>`
           : '<span class="modeeyebrow">MAP</span><h2>Choose a map</h2><p>Pick a map and a mode, then play alone or with a friend.</p>';
     }
     if (map && !rooms) this._customMapPreview(map.level);
-    this.root.querySelector('#cu-invite').disabled = !map || !!map.localOnly;
-    if (play) { play.textContent = 'Play solo'; play.disabled = !map || map.mode === 'battle-or-ally'; }
-    if (host) { host.textContent = 'Host game'; host.disabled = !map || !!map.localOnly; }
+    this.root.querySelector('#cu-invite').disabled = !map?.supportsHosting;
+    if (play) { play.textContent = 'Play solo'; play.disabled = !map?.supportsSolo; }
+    if (host) { host.textContent = 'Host game'; host.disabled = !map?.supportsHosting; }
     this.root.querySelector('#l-create-join').disabled = !!this._customOffline || !!this._customSignInRequired;
     if (join) {
       join.textContent = 'Join';
@@ -2592,11 +2596,11 @@ export class UI {
     // The Long Siege as that mission.
     const mapLevel = level != null ? Number(level) : this.selectedLevel;
     const mapInfo = levelById(mapLevel);
-    const category = mode === 'campaign' ? this._modeLabel(mode, mapLevel) : 'Prepare for battle';
+    const category = this._modeLabel(mode, mapLevel);
     const named = mapInfo?.name || 'Battle';
     const customTitle = named.startsWith(`${category} —`) ? named : `${named} — ${category}`;
     const title = online
-      ? `🌐 ${online.visibility === 'private' ? 'Private' : 'Public'} game — code ${online.join_code}`
+      ? `${online.visibility === 'private' ? 'Private' : 'Public'} lobby · code ${online.join_code}`
       : mode === 'battle-or-ally' ? 'Battle or Ally — invite 2–4 commanders'
       : coop ? 'Party battle — one hero each'
       : mode === 'survival' ? '💀 Survival — how high can you drive the Threat?'
@@ -2776,7 +2780,13 @@ export class UI {
       const job = (this._thumbQueue || []).shift();
       if (!job) { this._thumbTimer = null; return; }
       if (job.canvas.isConnected) {
-        try { this._drawLevelThumb(job.lv, job.canvas, job.locked); } catch { /* a thumb is decoration */ }
+        try {
+          const ready = this._thumbCache.get(job.lv.id);
+          if (ready) {
+            job.canvas.getContext('2d').drawImage(ready, 0, 0, job.canvas.width, job.canvas.height);
+            if (job.locked) this._dimThumb(job.canvas);
+          } else this._drawLevelThumb(job.lv, job.canvas, job.locked);
+        } catch { /* a thumb is decoration */ }
       }
       this._thumbTimer = setTimeout(step, 30);
     };
@@ -2787,7 +2797,7 @@ export class UI {
     const map = new TerrainField(lv.seed, lv.theme, { size: lv.size, nests: lv.nests });
     const N = map.size;
     const off = document.createElement('canvas');
-    off.width = canvas.width; off.height = canvas.height;
+    off.width = 160; off.height = 160;
     const ctx = off.getContext('2d');
     const img = ctx.createImageData(off.width, off.height);
     const pal = lv.theme.palette;
@@ -3214,7 +3224,7 @@ export class UI {
       this._combatAlertKey = alertKey;
       if (alert) {
         alertBox.className = `combat-alert ${alert.tone}`;
-        alertBox.innerHTML = `<span>${alert.icon}</span><div><b>${alert.title}</b><small>${alert.detail}${alert.key.startsWith('keep') ? ' · <span data-keep-status></span>' : ''}</small>${keep && alert.key.startsWith('keep') && localStance !== 'defend' ? '<button type="button" id="recall-army" class="tbtn">Recall army</button>' : ''}</div>`;
+        alertBox.innerHTML = `<span aria-hidden="true">${alert.icon}</span><div><b>${alert.title}</b><small>${alert.detail}${alert.key.startsWith('keep') ? ' · <span data-keep-status></span>' : ''}</small>${keep && alert.key.startsWith('keep') && localStance !== 'defend' ? '<button type="button" id="recall-army" class="tbtn">Recall army</button>' : ''}</div>`;
         alertBox.querySelector('#recall-army')?.addEventListener('click', () => this.cb.onStance?.('defend'));
       } else {
         alertBox.className = 'combat-alert hidden';
@@ -3503,7 +3513,7 @@ export class UI {
     if (skip) { skip.onclick = null; skip.blur(); }
   }
 
-  setDeploymentLoading(on, level = null, phase = 'Preparing the battlefield') {
+  setDeploymentLoading(on, level = null, phase = 'Preparing the battlefield…') {
     const el = this.root.querySelector('#deployment-screen');
     if (!el) return;
     if (level) {
@@ -3956,8 +3966,6 @@ export class UI {
 
   setContinue(snap) {
     this._continueSnap = snap || null;
-    const playLabel = this.root.querySelector('#a-play b');
-    if (playLabel) playLabel.textContent = 'Play';
     for (const row of this.root.querySelectorAll('.moderesume')) row.innerHTML = '';
     if (!snap) return;
     const mode = snap.mode === 'survival' ? 'survival' : snap.mode === 'labyrinth' ? 'labyrinth' : 'campaign';
@@ -4245,7 +4253,7 @@ export class UI {
     const launchCopy = launchText || (isHost
       ? 'Use the gold START button below to launch this room for everyone.'
       : 'Pick your hero here. The host starts the match when the room is ready.');
-    const modeCopy = this._customBattle && mode === 'campaign' ? 'Custom siege' : mode === 'survival' ? 'Survival' : mode === 'labyrinth' ? 'Labyrinth' : 'Campaign';
+    const modeCopy = this._modeLabel(mode, level || 1);
     const levelDef = levelById(level || 1);
     const difficultyDef = DIFFICULTY[difficulty] || DIFFICULTY.normal;
     const host = players.find((p) => p.host);
@@ -4287,7 +4295,7 @@ export class UI {
       <div class="roomlaunch ${isHost ? 'host' : 'guest'}">
         <div>
           <span class="roomeyebrow">Host's game setup${safeCode ? ` · ${safeCode}` : ''}</span>
-          <b>${modeCopy} · ${levelDef.name}</b>
+          <b>${escapeHtml(levelDef.name.startsWith(modeCopy + ' —') ? levelDef.name : `${levelDef.name} · ${modeCopy}`)}</b>
           <span class="roomsettings">${difficultyDef.label} · ${escapeHtml(host?.name || hostHero?.name || 'Host')} · ${filled}/${maxPlayers} players</span>
           <small>${launchCopy}</small>
         </div>
@@ -4536,9 +4544,10 @@ export class UI {
     this._endMission = { won, mode, levelId: lv.id };
     ov.innerHTML = `
       <div class="panel endpanel ${won ? 'win' : 'lose'}">
+        <p class="result-map">${escapeHtml(lv.name)}</p>
         <h1>${draw ? 'DRAW' : daily ? (won ? 'THE DAY IS HELD' : 'THE DAY IS LOST')
-          : labyrinth ? (won ? '🌀 THE TRIAL IS CLEARED' : '🌀 THE LABYRINTH KEEPS YOU')
-          : survival ? `💀 THREAT ${threat}` : won ? 'VICTORY' : 'DEFEAT'}</h1>
+          : labyrinth ? (won ? 'TRIAL CLEARED' : 'TRIAL LOST')
+          : survival ? `THREAT ${threat}` : won ? 'VICTORY' : 'DEFEAT'}</h1>
         <p class="tagline">${rivals ? review.cause.title : daily
           ? `${dailyLine}. Score <b>${points}</b>.`
           : labyrinth

@@ -57,7 +57,7 @@ export function shellMarkup() {
     <div id="bossbar" class="hidden"><b id="boss-name"></b><div class="bossfillwrap"><div id="boss-fill"></div></div></div>
     <div id="combat-alert" class="combat-alert hidden" role="status" aria-live="polite"></div>
     <div id="wave-approach" class="wave-approach hidden" aria-hidden="true"><b>➤</b><small></small></div>
-    <button type="button" id="hero-indicator" class="hero-indicator hidden" aria-hidden="true" title="Center the camera on your hero"><b>➤</b><small></small></button>
+    <button type="button" id="hero-indicator" class="hero-indicator hidden" aria-hidden="true" aria-label="Center the camera on your hero" title="Center the camera on your hero"><b>➤</b><small></small></button>
     <div id="messages"></div><nav id="combat-locations" class="hidden" aria-label="Active battles"></nav>
     <aside id="battle-details" class="battle-details hidden" aria-label="Battlefield details">
       <button id="battle-details-close" aria-label="Close details">×</button>
@@ -66,7 +66,7 @@ export function shellMarkup() {
     <div id="gamechat" class="gamechat hidden">
       <div class="gamechatlog" id="gamechat-log"></div>
       <div class="gamechatrow hidden" id="gamechat-row">
-        <input id="gamechat-input" maxlength="500" placeholder="Team chat…">
+        <input id="gamechat-input" aria-label="Team chat message" maxlength="500" placeholder="Team chat…">
         <button class="tbtn" id="gamechat-send">Send</button>
       </div>
     </div>
@@ -126,7 +126,7 @@ export function shellMarkup() {
     <div id="tooltip" class="hidden"></div>
 
     <div id="deployment-screen" class="deployment-screen hidden" role="status" aria-live="polite" aria-label="Preparing mission">
-      <div class="deployment-card glass"><span class="deployment-kicker">EXPEDITION</span><h2 id="deployment-title"></h2><p id="deployment-detail"></p><div class="deployment-track" aria-hidden="true"><span id="deployment-bar"></span></div><small id="deployment-phase">Preparing the battlefield</small></div>
+      <div class="deployment-card glass"><span class="deployment-kicker">DEPLOYING</span><h2 id="deployment-title"></h2><p id="deployment-detail"></p><div class="deployment-track" aria-hidden="true"><span id="deployment-bar"></span></div><small id="deployment-phase">Preparing the battlefield</small></div>
     </div>
     <section id="mission-intro" class="mission-intro hidden" aria-label="Mission introduction">
       <div class="mission-intro-copy"><span>EXPEDITION / ARRIVAL</span><h2 id="mission-intro-title"></h2><p>Establish your colony. Secure the lanes. Destroy the hives.</p></div>
@@ -157,8 +157,8 @@ export function shellMarkup() {
       <div id="screen-account" class="shell-screen title-screen">
         <header class="title-identity"><span>THE FRONTIER AWAITS</span><h1>ZILLIONS</h1></header>
         <nav class="menu-list" aria-label="Title menu">
-          <button type="button" class="menu-word is-focus" id="a-play"><b>Play</b><small>Custom Games</small></button>
-          <button type="button" class="menu-word menu-soon" id="a-world" disabled title="Coming soon"><span>Enter World</span><small>Coming soon</small></button>
+          <button type="button" class="menu-word menu-soon" id="a-world" disabled><span>Overworld</span><small>Coming soon</small></button>
+          <button type="button" class="menu-word is-focus" id="a-play">Custom Games</button>
           <button type="button" class="menu-word" id="nav-armory">Armory</button>
           <button type="button" class="menu-word" id="a-settings">Settings</button>
           <button type="button" class="menu-word" id="nav-account">Account</button>
@@ -216,7 +216,7 @@ export function shellMarkup() {
       <div id="screen-home" class="shell-screen hidden">
         <div class="play-panels">
           <div data-panel="campaign" class="play-panel">
-            <article class="mode-card soon" data-mode="campaign">${icon('campaign')}<b>Enter World</b><p>The overworld is not open.</p><small>Coming soon</small><button type="button" class="menu-word" id="m-enter-world" disabled title="Coming soon">Enter World</button></article>
+            <article class="mode-card soon" data-mode="campaign">${icon('campaign')}<b>Overworld</b><small>Coming soon</small><button type="button" class="menu-word" id="m-enter-world" disabled>Enter Overworld</button></article>
           </div>
           <div data-panel="coop" class="play-panel hidden mode-grid">
             <article class="mode-card" data-mode="survival">${icon('coop')}<b>Survival</b><p>One city. Threat never stops.</p><small>1–4</small><div id="solo-survival-resume" class="moderesume"></div><button type="button" class="menu-word" id="solo-survival">Play</button></article>
@@ -350,11 +350,11 @@ export function shellMarkup() {
         <aside class="custom-nav">
           <div class="custom-filter-group" id="cu-mode-filters">
             <span>MODE</span>
-            <button class="custom-filter sel" data-filter="all" type="button">All</button>
-            <button class="custom-filter" data-filter="campaign" type="button">Campaign</button>
-            <button class="custom-filter" data-filter="iron-rain" type="button" hidden>Iron Rain</button>
-            <button class="custom-filter" data-filter="survival" type="button">Survival</button>
-            <button class="custom-filter" data-filter="labyrinth" type="button">Labyrinth</button>
+            <button class="custom-filter sel" aria-pressed="true" data-filter="all" type="button">All</button>
+            <button class="custom-filter" aria-pressed="false" data-filter="campaign" type="button">Campaign</button>
+            <button class="custom-filter" aria-pressed="false" data-filter="iron-rain" type="button" hidden>Iron Rain</button>
+            <button class="custom-filter" aria-pressed="false" data-filter="survival" type="button">Survival</button>
+            <button class="custom-filter" aria-pressed="false" data-filter="labyrinth" type="button">Labyrinth</button>
           </div>
           <label>SEARCH<input id="cu-search" placeholder="Map or host" autocomplete="off"></label>
 
@@ -380,8 +380,8 @@ export function shellMarkup() {
         </aside>
         <footer class="custom-actions">
           <button class="menubtn primary" id="cu-join" type="button" disabled>Play solo</button>
-          <label id="cu-host-visibility">Lobby <select id="cu-visibility" aria-label="Host lobby visibility"><option value="public">Public</option><option value="private">Private</option></select></label>
           <button class="menubtn" id="cu-create" type="button" disabled>Host game</button>
+          <label id="cu-host-visibility">Visibility <select id="cu-visibility" aria-label="Host lobby visibility"><option value="public">Public</option><option value="private">Private</option></select></label>
           <button class="menubtn primary" id="cu-join-live" type="button" disabled>Join</button>
           <button class="menubtn" id="cu-invite" type="button">Invite by link</button>
           <button class="menubtn" id="l-create-join" type="button">Join by code</button>

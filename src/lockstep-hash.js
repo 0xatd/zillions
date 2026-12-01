@@ -1,3 +1,4 @@
+import { BATTLE_VERSION } from './battle-versions.js';
 import { abilityCooldowns } from './hero-abilities.js';
 // The lockstep state hash.
 //
@@ -23,7 +24,7 @@ import { EQUIP_SLOTS, MOD_KEYS, hashString } from './items.js';
 // salt-33 peer starts 40 gold lighter and hashes differently from window one.
 // 37: Iron Rain commander keeps, occupation, alliances and wall decks.
 // 39: combine the live Iron Rain rules with autonomous roster battles.
-export const SIM_HASH_SALT = 39;
+export const SIM_HASH_SALT = BATTLE_VERSION;
 
 export function stateHash(g) {
   let h = (7 * 31 + SIM_HASH_SALT) | 0;

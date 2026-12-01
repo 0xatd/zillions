@@ -11,7 +11,20 @@ try {
   const page=await browser.newPage({viewport:{width,height}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(server.url);await page.waitForFunction(()=>window.__app?.ui);
+  const overworld = page.locator('#a-world');
+  assert.equal(await overworld.isDisabled(), true);
+  assert.match(await overworld.innerText(), /Overworld\s+Coming soon/i);
+  const [worldPosition, customPosition] = await Promise.all([overworld.boundingBox(), page.locator('#a-play').boundingBox()]);
+  assert.ok(worldPosition.y < customPosition.y);
   await page.locator('#a-play').click();
+  assert.deepEqual((await page.locator('.custom-map-row b').allTextContents()).slice(0, 3),
+    ['Greenfall Marches', 'Rotmire', 'Cinder Wastes']);
+  if (name === 'phone') {
+    const [listPosition, detailPosition] = await Promise.all([
+      page.locator('.custom-list-panel').boundingBox(), page.locator('#cu-detail').boundingBox(),
+    ]);
+    assert.ok(listPosition.height > 90 && listPosition.y < detailPosition.y);
+  }
   assert.equal(await page.locator('.custom-map-row.selected b').innerText(),'Greenfall Marches');
   assert.equal(await page.locator('#play-heroes').isVisible(),false);
   assert.equal(await page.locator('#cu-social-area #social-toggle').count(),1);
@@ -81,7 +94,7 @@ try {
    await page.screenshot({path:`${out}/rooms-empty-${name}.png`});
    await page.locator('#cu-maps-view').click();
    if(name==='laptop') {
-    await page.locator('.custom-map-row').nth(1).click();
+    await page.locator('.custom-map-row').filter({ hasText: 'Cinder Wastes' }).click();
     assert.equal(await page.evaluate(()=>localStorage.getItem('zillions:last-custom-map')),null);
     await page.locator('#cu-join').click();
     await page.waitForFunction(()=>localStorage.getItem('zillions:last-custom-map')==='campaign-3',null,{timeout:120000});

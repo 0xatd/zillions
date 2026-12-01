@@ -6,7 +6,7 @@ Alex approved the six build/defend/conquer rules for this style only and chose *
 
 ## Play menu — Alex, 2026-11-29
 
-**Play** opens **Custom Games**. Warcraft III Custom Games, StarCraft II Arcade, and Dota 2 custom games are the reference: browse maps and real public lobbies as peer views. Map selection shows its description and the selected hero and difficulty. The first visit selects Greenfall Marches; later visits default to the last Custom Games map actually started on this device. Host a public or private lobby or use **Play solo** to start directly. An offline lobby service does not block solo play.
+**Overworld** is a separate destination at the top of the title menu, shown disabled with **Coming soon**. **Custom Games** is directly below and opens the active standalone game browser. Warcraft III Custom Games, StarCraft II Arcade, and Dota 2 custom games are the reference: browse maps and real public lobbies as peer views. Map selection shows its description and the selected hero and difficulty. The first visit selects Greenfall Marches; later visits default to the last Custom Games map actually started on this device. Host a public or private lobby or use **Play solo** to start directly. An offline lobby service does not block solo play.
 
 Public lobby rows show the map, host, occupied and total seats, and room status. Joining or hosting opens the existing staging room with real slots, readiness and host Start. Never simulate players or rooms. Keep joining by code, Settings and Back accessible. Enter World remains disabled.
 
@@ -14,7 +14,7 @@ World code, the roster, hero abilities, and saves stay as they are. This does no
 
 ## Custom Games-only direction — Alex, 2026-11-27 21:15 UTC
 
-Enter World stays gray and disabled. Custom Games is the only active play/development path. Start with the existing maps; then attempt to rebuild the Custom Castle Defense reference map in Three.js. Good, approved standalone scenarios may eventually be reused in the overworld; that integration is not current scope. Preserve world code and progression. The 2026-11-29 Play menu above is the current navigation.
+Enter World stays gray and disabled. Custom Games is the only active play/development path. Start with the existing maps; then attempt to rebuild the Custom Castle Defense reference map in Three.js. Good, approved standalone scenarios may eventually be reused in the overworld; that integration is not current scope. Preserve world code and progression. The title menu above defines the current navigation.
 
 # Zillions Product Contract
 

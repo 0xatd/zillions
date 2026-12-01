@@ -1,3 +1,4 @@
+import { BATTLE_VERSION } from './battle-versions.js';
 // Online lobby: Zillions production account + room/social model.
 // Supabase config is loaded from /api/auth-config; signed-in social state
 // lives in Supabase.
@@ -35,7 +36,7 @@ const CURRENT_RULES = 'survival-plots';
 // 36: Cinder Wastes allows a longer recovery between Iron Rain musters.
 // 37: Iron Rain commander keeps, occupation, alliances and wall decks.
 // 39: combine the live Iron Rain rules with autonomous roster battles.
-export const LOBBY_PROTOCOL_VERSION = 39;
+export const LOBBY_PROTOCOL_VERSION = BATTLE_VERSION;
 export const CLIENT_VERSION = '0.1.0';
 const CHAT_LIMIT = 500;
 const CHANNEL_READY_MS = 8000;
