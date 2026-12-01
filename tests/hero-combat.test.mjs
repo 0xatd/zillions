@@ -121,11 +121,11 @@ test('a raider returns to its lane after losing its only reachable target', () =
  const g = fresh(), hero = g.heroes[0];
  hero.x = 29.5; hero.z = 20.5;
  const creep = enemy(g, 'walker', 21.5, 20.5);
- creep.route = [[21.5, 25.5]];
- g.map.isWalkable = x => x !== 25;
- let resumed = false;
- g._followRoute = actor => { resumed = actor === creep; return true; };
+ creep.route = [[21.5, 25.5], [26.5, 25.5]];
+ creep.routeI = 0;
+ g.map.isWalkable = (x, z) => x !== 25 || z >= 24;
  g._updateZombies(.05);
  assert.equal(creep.targetU, null);
- assert.equal(resumed, true);
+ assert.equal(creep.x, 21.5, 'must follow the lane instead of pressing into the cliff');
+ assert.ok(creep.z > 20.5, 'must physically move toward the open end of the lane');
 });
