@@ -7661,6 +7661,7 @@ class App {
       const preview = {
         kind: plot.kind, branch: null, plotTier: 1, gate: false,
         size: plot.size, x: plot.x, z: plot.z, cx: plot.cx, cz: plot.cz, id: 0,
+        plotId: plot.kind === 'motor_pool' || plot.kind === 'airfield' ? plot.id : undefined,
       };
       const ghost = this._makeBuildingMesh(preview);
       if (!this._ghostMat) {

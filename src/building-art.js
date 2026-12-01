@@ -487,6 +487,11 @@ export function buildBuildingMesh(b, ctx = {}) {
   }
 
   const g = new THREE.Group();
+  if (ctx.frontage && (b.kind === 'motor_pool' || b.kind === 'airfield')) {
+    const dx = ctx.frontage[0] - b.cx, dz = ctx.frontage[1] - b.cz;
+    g.rotation.y = Math.abs(dx) > Math.abs(dz)
+      ? Math.sign(dx) * Math.PI / 2 : dz < 0 ? Math.PI : 0;
+  }
   const B = merger();          // hull, steel, concrete — Lambert, shadowed
   const G = merger();          // marker lights, lenses — always lit
   const W = merger();          // habitation glass — glows at night

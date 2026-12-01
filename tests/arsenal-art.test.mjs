@@ -89,6 +89,9 @@ test('arsenal production tiers have their own grounded models and grow verticall
       assert.ok(box.max.y < 2.5);
     }
     assert.ok(heights[0] < heights[1] && heights[1] < heights[2], heights.join(' < '));
+    const pad = { kind, plotTier: 1, cx: 0, cz: 0, x: 0, z: 0, size: 2 };
+    assert.equal(buildBuildingMesh(pad, { frontage: [3, 0] }).rotation.y, Math.PI / 2);
+    assert.equal(buildBuildingMesh(pad, { frontage: [0, -3] }).rotation.y, Math.PI);
   }
 });
 
