@@ -1,3 +1,4 @@
+import { combinedArmsFor } from './combined-arms.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
 import { castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellAttack, spellAfterAttack, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
@@ -593,6 +594,8 @@ export class Game {
     const zombiesById = new Map();
     const pendingActorTargets = [];
     const pendingZombieTargets = [];
+    const autonomousArmy = combinedArmsFor(this.levelId, this.mode);
+    let hadDirectArmyOrders = false;
 
     for (const us of snap.units) {
       const u = this._spawnUnit(us.k, us.x, us.z, us.camp || null);
@@ -619,6 +622,11 @@ export class Game {
       u.squadId = us.squad || null;
       u.squadIndex = us.squadI ?? -1;
       u.squadSize = us.squadN || 0;
+      if (autonomousArmy && (u.holdOrder || u.focusId != null)) {
+        hadDirectArmyOrders = true;
+        u.holdOrder = false; u.focusId = null;
+        u.route = null; u.targetGi = -1; u.gateExit = false;
+      }
       if (us.temp) {
         u.temp = true;
         u.expireT = us.expire;
@@ -756,6 +764,7 @@ export class Game {
     }
     this.units.sort((a, b) => (a._restoreOrder ?? 0) - (b._restoreOrder ?? 0));
     for (const u of this.units) delete u._restoreOrder;
+    if (hadDirectArmyOrders && (this.stance === 'defend' || this.stance === 'rally')) this._anchorDefense();
     if (timers.bossSpawnT != null) this.bossSpawnT = timers.bossSpawnT;
 
     this.rng.setState(snap.rng);
@@ -3156,7 +3165,8 @@ export class Game {
   // focuses the named enemy while it lives. Everything is deterministic:
   // ids are sorted so packet order never matters.
   orderUnits(c) {
-    if (this.phase !== 'live' || this.over || this.mode === 'labyrinth') return;
+    if (this.phase !== 'live' || this.over || this.mode === 'labyrinth'
+      || combinedArmsFor(this.levelId, this.mode)) return;
     const size = this.map?.size || 512;
     const x = Math.round(Number(c.x) * 64) / 64, z = Math.round(Number(c.z) * 64) / 64;
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;

@@ -1,3 +1,4 @@
+import { combinedArmsFor } from './combined-arms.js';
 import { clampViewAxis } from './camera-footprint.js';
 import { heroChipAllowed, heroIndicator } from './hero-indicator.js';
 import { WORLD_PLAY_ENABLED } from './modes.js';
@@ -8990,6 +8991,7 @@ class App {
       if (!this._boxDrag || e.pointerId !== this._boxDrag.id) return;
       if (!this._boxDrag.moved && Math.hypot(e.clientX - this._boxDrag.x, e.clientY - this._boxDrag.y) < 5) return;
       this._boxDrag.moved = true;
+      if (combinedArmsFor(this.game?.levelId, this.game?.mode)) return;
       this._paintSelectBox(this._boxDrag.x, this._boxDrag.y, e.clientX, e.clientY);
     });
     cv.addEventListener('pointerup', (e) => {
@@ -8997,7 +8999,10 @@ class App {
       const drag = this._boxDrag;
       this._boxDrag = null;
       this._paintSelectBox(null);
-      if (drag.moved) { this._boxSelect(drag, e); return; }
+      if (drag.moved) {
+        if (!combinedArmsFor(this.game?.levelId, this.game?.mode)) this._boxSelect(drag, e);
+        return;
+      }
       this._clickSelect(drag, e);
     });
     cv.addEventListener('pointercancel', () => {
@@ -9019,6 +9024,9 @@ class App {
         if (!ray.intersectObject(this.terrain, true).length) {
           this.ui.inspectUnit(this.game, drag.unit, true, { touch: e.pointerType === 'touch' });
         }
+      } else if (combinedArmsFor(this.game.levelId, this.game.mode)) {
+        this._closeBuildPanel();
+        this.ui.inspectUnit(this.game, drag.unit);
       } else {
         // Double-click takes every unit of that kind nearby, as Warcraft 3 does.
         const now = performance.now();
@@ -9178,8 +9186,8 @@ class App {
     if (!this.game || this.game.over || this.replay || this.mpRole === 'spectator' || this.missionIntro) return;
     // The selection takes the order: troops move as one, the hero when he is
     // in it — or when nothing else is, which is the classic hero-only flow.
-    const troops = [...this._selection].filter(id => this.game.units.some(unit =>
-      unit.id === id && !unit.hero && !unit.dead && unit.hp > 0));
+    const troops = combinedArmsFor(this.game.levelId, this.game.mode) ? [] : [...this._selection].filter(id =>
+      this.game.units.some(unit => unit.id === id && !unit.hero && !unit.dead && unit.hp > 0));
     const hero = this.game.heroes[this.myPlayer];
     const heroSelected = !!hero && !hero.dead && this._selection.has(hero.id);
     const orders = selectionOrders({ troops, hero: heroSelected, k: kind, x: point.x, z: point.z, id: target });

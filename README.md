@@ -317,6 +317,10 @@ Left-click selects a unit or building; drag a box to select troops; Shift-click
 adds. Right-click orders the selection: troops move as one (`uorder`), the hero
 moves when he is in it or when nothing else is. Esc clears the selection.
 
+On Barrow and Cinder, ground and attack orders control your hero. Inspect an
+allied unit to see its role. The army fights on its own under your army stance
+or rally point.
+
 ## Local Development
 
 Requirements:
