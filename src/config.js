@@ -423,6 +423,24 @@ export const ZOMBIES = {
     resist: { void: -0.35, kinetic: 0.2 },
     desc: 'Goads everything nearby into a frenzy. Kill it first.',
   },
+  breaker: {
+    name: 'Armored Breaker', hp: 205, dmg: 30, speed: 0.82, chase: 1.62,
+    color: 0xf0814e, scale: 1.48, score: 8, siege: true,
+    resist: { kinetic: 0.44, shock: -0.35 },
+    desc: 'Braces before smashing fortifications. Siege tanks can break its armor.',
+  },
+  brood: {
+    name: 'Flying Brood', hp: 78, dmg: 12, speed: 2.2, chase: 4.05,
+    color: 0xa77cdf, scale: 1.05, score: 5, air: true, airHeight: 3.2, antiAir: true,
+    ranged: 2.35, rof: 0.9,
+    desc: 'Flies over barriers and hunts aircraft. Anti-air squads can stop its dive.',
+  },
+  spore: {
+    name: 'Spore Launcher', hp: 105, dmg: 21, speed: 0.92, chase: 1.72,
+    color: 0xd9d653, scale: 1.26, score: 6, antiAir: true, airOnly: true,
+    ranged: 13, rof: 0.62,
+    desc: 'Launches long-range spores at aircraft. Ground troops can close on it.',
+  },
 };
 
 // Tower targeting doctrine — the free tactical toggle (select a tower and press T).

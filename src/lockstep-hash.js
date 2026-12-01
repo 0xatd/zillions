@@ -56,7 +56,7 @@ export function stateHash(g) {
     const w=enemy.windup;
     if(w) {
       h=(h*31+hashString(w.kind))|0;
-      for(const v of [enemy.id,w.x,w.z,w.r,w.t,w.duration,w.damage])h=(h*31+Math.round(v*1000))|0;
+      for(const v of [enemy.id,w.x,w.z,w.r,w.t,w.duration,w.damage,w.targetId||0])h=(h*31+Math.round(v*1000))|0;
     }
   }
   for (const unit of g.units) if (unit.rosterUpgrade) h = (h * 31 + hashString(`${unit.id}:${unit.rosterUpgrade}`)) | 0;

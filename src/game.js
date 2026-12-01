@@ -33,6 +33,7 @@ import {
 } from './config.js';
 import {createBuilders, updateBuilders, builderCommand} from './builders.js';
 import { FlowField } from './flowfield.js';
+import { hiveRoster } from './hive-rosters.js';
 import { generatePlots } from './plots.js';
 import { CLAIM_SECONDS, CLAIM_RADIUS, DAILY_UNCLAIMED_SECONDS, KEEP_PRICE, claimRadius, heroOnSite } from './claim.js';
 import { buildLaneGraph, nodeRoute, reachableFrom, routeWaypoints } from './lanes.js';
@@ -1138,18 +1139,46 @@ export class Game {
   }
 
   upcomingSiege() {
-    if (!this.ironRain || this.phase !== 'live' || this.over) return [];
+    if (this.phase !== 'live' || this.over) return [];
     const stage = this.firstSiege?.stage;
+    if (!this.ironRain && stage) return [];
     const live = this.nests.filter(nest => nest.alive && !nest.offMap);
     if (stage === 'opening' || (stage === 'defend' && this.firstSiegeRelief())) return [];
     if (stage === 'warning') {
       const source = live.find(nest => nest.id === this.firstSiege.nestId);
       if (source) return [{ nest: source, seconds: Math.ceil(source.musterT) }];
     }
-    const next = Math.min(...live.map(nest => nest.musterT));
-    return live.filter(nest => nest.musterT <= next + 2).map(nest => ({
-      nest, seconds: Math.ceil(this.ironRain.prep + nest.musterT),
+    const prep = this.ironRain?.prep || 0;
+    const fronts = live.map(nest => ({
+      nest,
+      seconds: Math.ceil(prep + nest.musterT),
+      roster: hiveRoster(this.levelId, this.mode, nest.id, this.time - (this.foundedAt || 0) + prep + nest.musterT),
     }));
+    if (!this.ironRain) return fronts.filter(front => front.roster && front.seconds <= 7);
+    const next = Math.min(...fronts.map(front => front.seconds));
+    return fronts.filter(front => front.seconds <= next + 2 || (front.roster && front.seconds <= 7));
+  }
+
+  specialistAlert() {
+    if (this.phase !== 'live' || this.over) return null;
+    const age = this.time - (this.foundedAt || 0);
+    const prep = this.ironRain?.prep || 0;
+    let best = null;
+    for (const nest of this.nests) {
+      if (!nest.alive || nest.offMap) continue;
+      const roster = hiveRoster(this.levelId, this.mode, nest.id);
+      if (!roster) continue;
+      // Show a composition advisory before the first exact launch is known.
+      // The clock stays accurate when another ordinary wave is mustering.
+      const hintAt = Math.max(0, roster.at - 26);
+      if (age < hintAt || age >= roster.at + 12) continue;
+      const delay = prep + nest.musterT;
+      const seconds = age + delay >= roster.at ? Math.max(0, Math.ceil(delay)) : null;
+      if (!best || roster.at < best.roster.at || (roster.at === best.roster.at && (seconds ?? Infinity) < (best.seconds ?? Infinity))) {
+        best = { nest, roster, seconds };
+      }
+    }
+    return best;
   }
 
   rotmireOpenings() {
@@ -2447,7 +2476,7 @@ export class Game {
     for (const n of this.nests) {
       if (!n.alive) continue;
       for (const u of this.units) {
-        if (u.dead) continue;
+        if (u.dead || u.def.air) continue;
         if (dist2(u.x, u.z, n.x, n.z) > r2) continue;
         this._damageUnit(u, dps * dt * (u.hero ? 0.45 : 1));
       }
@@ -2474,10 +2503,11 @@ export class Game {
         // Cinder's four hives overlap from both sides. Give the fort a
         // recovery window between repeat pushes without delaying the opener.
         const recovery = this.ironRain && this.levelId === 3 ? CINDER_MUSTER_RECOVERY : 0;
+        const roster = hiveRoster(this.levelId, this.mode, n.id, this.time - (this.foundedAt || 0) + n.musterT);
         n.musterT = hiveInterval(this.threat) + recovery;
         if (this.dailyMods?.has('eager_nests')) n.musterT *= 0.8;
         const first = this.firstSiege?.stage === 'warning' && n.id === this.firstSiege.nestId;
-        this._hiveMuster(n, 1, first);
+        this._hiveMuster(n, 1, first, roster);
       }
     }
     if (this.firstSiege?.stage === 'defend') {
@@ -2494,7 +2524,7 @@ export class Game {
     }
   }
 
-  _hiveMuster(nest, mult, firstSiege = false) {
+  _hiveMuster(nest, mult, firstSiege = false, roster = null) {
     if (!nest.alive || nest.offMap) return;
     const coopMult = 1 + 0.4 * (this.heroKeys.length - 1);
     const share = 3 / Math.max(3, this.nests.length);
@@ -2514,7 +2544,7 @@ export class Game {
         const x = node.x + Math.cos(a) * r, z = node.z + Math.sin(a) * r;
         if (!this.map.isWalkable(x | 0, z | 0)) continue;
         const zombie = this._spawnZombie(this._pickHiveType(w.types), x, z, true, true);
-        if (zombie) { spawned++; if (firstSiege) this.firstSiege.waveIds.push(zombie.id); }
+        if (zombie) spawned++;
       }
     }
     const before = new Set(this.zombies.map((z) => z.id));
@@ -2525,6 +2555,11 @@ export class Game {
       spawned += this._spawnHorde(Math.max(6, Math.round(12 * scale)), [nest.id], { walker: 1 });
       spawned += this._spawnHorde(Math.max(1, Math.round(2 * scale)), [nest.id], { spitter: 1 });
       spawned += this._spawnHorde(Math.max(1, Math.round(coopMult)), [nest.id], { brute: 1 });
+    } else if (roster) {
+      spawned += this._spawnHorde(1, [nest.id], { [roster.specialist]: 1 });
+      const support = roster.support.slice(0, fromNest - 1);
+      for (const type of support) spawned += this._spawnHorde(1, [nest.id], { [type]: 1 });
+      spawned += this._spawnHorde(Math.max(0, fromNest - 1 - support.length), [nest.id], w.types);
     } else spawned += this._spawnHorde(Math.max(0, fromNest), [nest.id], w.types);
     if (firstSiege) {
       for (const zombie of this.zombies) if (!before.has(zombie.id)) this.firstSiege.waveIds.push(zombie.id);
@@ -4251,6 +4286,7 @@ export class Game {
       zb.maxHp = zb.hp;
     }
     if (this.dailyMods?.has('long_stride')) zb.stride = 1.12;
+    if (type === 'breaker') zb.armor = 0.22;
     this.zombies.push(zb);
     return zb;
   }
@@ -4526,7 +4562,7 @@ export class Game {
         ldx = Math.cos(a); ldz = Math.sin(a);
       }
       const force = dmg >= 150 ? 2.4 : dmg >= 60 ? 1.4 : 0.8;
-      this.emit({ type: 'zdeath', x: zb.x, z: zb.z, big: zb.type === 'brute' || zb.type === 'sieger', dx: ldx, dz: ldz, force });
+      this.emit({ type: 'zdeath', fromId: zb.id, enemyType: zb.type, x: zb.x, z: zb.z, big: zb.type === 'brute' || zb.type === 'sieger', dx: ldx, dz: ldz, force });
       // Shared XP for kills near any hero.
       for (const h of this.heroes) {
         if (!h.dead && dist2(h.x, h.z, zb.x, zb.z) < XP_RADIUS * XP_RADIUS) {
@@ -4891,7 +4927,7 @@ export class Game {
     const sep = this._sepMap;
     sep.clear();
     for (const zb of this.zombies) {
-      if (zb.dead) continue;
+      if (zb.dead || zb.def.air) continue;
       const k = ((zb.z | 0) * N + (zb.x | 0));
       const arr = sep.get(k);
       if (arr) arr.push(zb); else sep.set(k, [zb]);
@@ -4929,8 +4965,9 @@ export class Game {
 
     for (const zb of this.zombies) {
       if (zb.dead) continue;
-      const forcedTaunt=taunted.get(zb.id);
-      if(forcedTaunt){zb.targetU=forcedTaunt;zb.state=AGGRO;}
+      const tauntTarget = taunted.get(zb.id);
+      const forcedTaunt = tauntTarget && this._enemyCanTarget(zb, tauntTarget) ? tauntTarget : null;
+      if (forcedTaunt) { zb.targetU = forcedTaunt; zb.state = AGGRO; }
       if (zb.hitFlash > 0) zb.hitFlash -= dt;
       zb.timer -= dt;
       zb.atkT -= dt;
@@ -4977,7 +5014,7 @@ export class Game {
         zb.px = zb.x; zb.pz = zb.z;
         // Marooned on ground the city can't be reached from? Relocate the
         // horde zombie so every siege can always be finished.
-        if (zb.wave && !zb.route && this.flow.distAt(zb.x | 0, zb.z | 0) === Infinity) {
+        if (zb.wave && !zb.def.air && !zb.route && this.flow.distAt(zb.x | 0, zb.z | 0) === Infinity) {
           const aliveNests = this.nests.filter((n) => n.alive);
           for (let tries = 0; tries < 60; tries++) {
             let x, z;
@@ -5015,7 +5052,8 @@ export class Game {
       if (zb.def.siege && this.buildings.length && !forcedTaunt) { this._updateSieger(zb, dt, dmgMul); continue; }
 
       // 1) Chase a nearby living unit if close. Veiled heroes are invisible.
-      if (zb.targetU && (zb.targetU.dead || zb.targetU.stealth || dist2(zb.x, zb.z, zb.targetU.x, zb.targetU.z) > 130)) zb.targetU = null;
+      if (zb.targetU && (zb.targetU.dead || zb.targetU.stealth || !this._enemyCanTarget(zb, zb.targetU)
+        || dist2(zb.x, zb.z, zb.targetU.x, zb.targetU.z) > Math.max(130, (range + 2) ** 2))) zb.targetU = null;
       // A target can move behind terrain after acquisition. Axis sliding
       // still reports motion there, so the zero-motion escape never fires.
       // Ordinary melee chases release that stale lock and resume the siege.
@@ -5026,14 +5064,18 @@ export class Game {
       zb.retarget = (zb.retarget || 0) - dt;
       if (!zb.targetU && zb.retarget <= 0) {
         zb.retarget = 0.4 + this.rng() * 0.3;
-        let best = null, bd = Math.max(100, (range + 2) * (range + 2)); // within 10 tiles, or weapon reach
-        for (const u of nearbyBuckets(this._unitBuckets, this.units, zb.x, zb.z, Math.sqrt(bd))) {
-          if (u.dead || (u.hero && u.stealth)) continue;
-          const d = dist2(zb.x, zb.z, u.x, u.z);
-          // Never lock on across a cliff or water: the chase is a straight
-          // line, and a zombie pressed into a rock face below a hero on the
-          // plateau was the commonest stuck figure in the playthrough check.
-          if (d < bd && ((range && d <= range * range) || this._walkLine(zb.x, zb.z, u.x, u.z))) { bd = d; best = u; }
+        let best = null, bestScore = Infinity;
+        const radius = Math.max(10, range + 2);
+        for (const u of nearbyBuckets(this._unitBuckets, this.units, zb.x, zb.z, radius)) {
+          if (u.dead || (u.hero && u.stealth) || !this._enemyCanTarget(zb, u)) continue;
+          const distance = dist2(zb.x, zb.z, u.x, u.z);
+          if (distance >= radius * radius) continue;
+          const score = distance * this._enemyTargetWeight(zb, u);
+          // Ground chases across cliffs cannot reach a target at the top.
+          if (score < bestScore && (zb.def.air || (range && distance <= range * range) || this._walkLine(zb.x, zb.z, u.x, u.z))) {
+            bestScore = score;
+            best = u;
+          }
         }
         zb.targetU = best;
       }
@@ -5055,6 +5097,13 @@ export class Game {
               const duration = range ? 0.8 : 0.6;
               zb.windup={x:u.x,z:u.z,r:range?1.25:1.4,t:duration,duration,
                 damage:this._zombieDmg(zb)*dmgMul,kind:range?'acid':'slam'};
+            } else if (zb.type === 'burrower' && this.levelId === 4 && ['campaign', 'survival'].includes(this.mode)) {
+              this._windupAmbush(zb, u, dmgMul);
+            } else if (zb.type === 'brood' || zb.type === 'spore') {
+              const duration = zb.type === 'brood' ? 0.52 : 0.78;
+              zb.dirX = dx; zb.dirZ = dz;
+              zb.windup = { kind: zb.type === 'brood' ? 'dive' : 'spore', targetId: u.id,
+                x: u.x, z: u.z, r: 0.9, t: duration, duration, damage: this._zombieDmg(zb) * dmgMul };
             } else {
               this._damageUnit(u, this._zombieDmg(zb) * dmgMul, range ? null : zb, zb);
               this.emit({ type: range ? 'spit' : 'bite', fromId: zb.id, fx: zb.x, fz: zb.z, tx: u.x, tz: u.z, x: u.x, z: u.z, targetScale: u.hero ? 1.18 : 1 });
@@ -5072,14 +5121,14 @@ export class Game {
       }
 
       // 2) Raiders walk their lane to the ground you took.
-      if (zb.route && this._followRoute(zb, zb.def.chase * zb.speedMul, dt, true)) continue;
+      if (!zb.def.air && zb.route && this._followRoute(zb, zb.def.chase * zb.speedMul, dt, true)) continue;
 
       // 3) Spitters shell whatever structure is in reach before closing.
-      if (range && this._spitAtBuilding(zb, range, dmgMul)) continue;
+      if (range && !zb.def.airOnly && this._spitAtBuilding(zb, range, dmgMul)) continue;
 
       // 4) Follow the flow field toward the city (or, in the labyrinth, the
       // heroes — the field is seeded on them there).
-      const dir = this.flow.dirAt(zb.x | 0, zb.z | 0);
+      const dir = !zb.def.air && this.flow.dirAt(zb.x | 0, zb.z | 0);
       if (dir) {
         this._moveZombie(zb, dir[0], dir[1], zb.def.chase * zb.speedMul, dt, true);
         continue;
@@ -5091,7 +5140,14 @@ export class Game {
       if (anchor) {
         const dx = anchor.x - zb.x, dz = anchor.z - zb.z;
         const d = Math.hypot(dx, dz) || 1;
-        this._moveZombie(zb, dx / d, dz / d, zb.def.chase * 0.7 * zb.speedMul, dt, true);
+        if (zb.def.air && d < 2.2 && this.hq?.alive && zb.atkT <= 0) {
+          zb.atkT = 1.4;
+          this._damageBuilding(this.hq, this._zombieDmg(zb) * dmgMul, zb);
+          this.emit({ type: 'bite', fromId: zb.id, fx: zb.x, fz: zb.z, tx: anchor.x, tz: anchor.z,
+            x: anchor.x, z: anchor.z, targetKind: 'building' });
+        } else if (!zb.def.air || d >= 2.2) {
+          this._moveZombie(zb, dx / d, dz / d, zb.def.chase * (zb.def.air ? 1 : 0.7) * zb.speedMul, dt, true);
+        }
         if (!zb.wave) {
           zb.stuckT = (zb.stuckT || 0) + dt;
           if (zb.stuckT > 6) { // ambient zombies do give up eventually
@@ -5106,11 +5162,52 @@ export class Game {
     }
   }
 
+  _enemyCanTarget(zb, unit) {
+    return unit.def.air ? !!zb.def.antiAir : !zb.def.airOnly;
+  }
+
+  _enemyTargetWeight(zb, unit) {
+    if (zb.type === 'brood' && unit.def.air) return 0.2;
+    if (this.levelId !== 4 || !['campaign', 'survival'].includes(this.mode)) return 1;
+    if (zb.type === 'runner' && (unit.key === 'sniper' || unit.key === 'scout_jeep')) return 0.55;
+    if (zb.type === 'burrower' && unit.key === 'siege_tank') return 0.4;
+    return 1;
+  }
+
+  _windupAmbush(zb, target, damageMultiplier) {
+    const sensors = nearbyBuckets(this._unitBuckets, this.units, zb.x, zb.z, 12).some(unit => {
+      const radius = unit.def.detectRadius || 0;
+      return !unit.dead && unit.rosterUpgrade === 'sensors' && dist2(unit.x, unit.z, zb.x, zb.z) < radius * radius;
+    });
+    zb.dirX = target.x - zb.x; zb.dirZ = target.z - zb.z;
+    const duration = sensors ? 1.24 : 0.73;
+    const armorBonus = target.key === 'siege_tank' && !sensors ? 2.1 : 1;
+    zb.atkT = 2.1;
+    zb.windup = { kind: 'ambush', x: target.x, z: target.z, r: 1.15, t: duration, duration,
+      damage: this._zombieDmg(zb) * damageMultiplier * armorBonus };
+  }
+
   _resolveEnemyWindup(zb, dt) {
     const hit=zb.windup;
     hit.t-=dt;
     if(hit.t>1e-8)return;
     zb.windup=null;
+    if (hit.kind === 'breach') {
+      const target = this.buildings.find(building => building.id === hit.targetId && building.alive);
+      if (target) this._damageBuilding(target, hit.damage, zb);
+      this.emit({ type: 'groundstrike', kind: hit.kind, x: hit.x, z: hit.z, radius: hit.r, fromId: zb.id });
+      return;
+    }
+    if (hit.kind === 'dive' || hit.kind === 'spore') {
+      const target = this.units.find(unit => unit.id === hit.targetId && !unit.dead);
+      if (!target || !this._enemyCanTarget(zb, target) || dist2(target.x, target.z, zb.x, zb.z) > (zb.def.ranged + 1) ** 2) return;
+      this._damageUnit(target, hit.damage, null, zb);
+      this.emit({ type: hit.kind === 'spore' ? 'spit' : 'bite', enemyShot: hit.kind,
+        fromId: zb.id, fx: zb.x, fz: zb.z, tx: target.x, tz: target.z,
+        x: target.x, z: target.z, sourceAirHeight: zb.def.airHeight,
+        targetAirHeight: target.def.airHeight, targetScale: target.hero ? 1.18 : 1 });
+      return;
+    }
     const groundOpen=(x,z)=>{
       const id=this.occ[z*this.map.size+x];
       return this.map.isWalkable(x,z)&&(!id||this.gateIds.has(id));
@@ -5119,7 +5216,7 @@ export class Game {
     // across a blocked diagonal corner. Acid is an intentional arcing lob.
     if(hit.kind==='slam'&&!segOpen(zb.x,zb.z,hit.x,hit.z,groundOpen))return;
     const victims=this.units.filter(u=>{
-      if(u.dead || dist2(u.x,u.z,hit.x,hit.z)>hit.r*hit.r)return false;
+      if(u.dead || u.def.air || dist2(u.x,u.z,hit.x,hit.z)>hit.r*hit.r)return false;
       // Fixed ground impact cannot pass through a cliff or an intact wall.
       return segOpen(hit.x,hit.z,u.x,u.z,groundOpen);
     }).sort((a,b)=>dist2(a.x,a.z,hit.x,hit.z)-dist2(b.x,b.z,hit.x,hit.z)||a.id-b.id);
@@ -5173,6 +5270,15 @@ export class Game {
     const d = Math.hypot(dx, dz) || 1;
     if (d < best.size / 2 + 1.1) {
       if (zb.atkT <= 0) {
+        if (zb.type === 'breaker') {
+          const duration = 0.9;
+          zb.atkT = 1.65;
+          zb.windup = { kind: 'breach', targetId: best.id, x: best.cx, z: best.cz, r: best.size / 2 + 0.7,
+            t: duration, duration, damage: this._zombieDmg(zb) * dmgMul };
+          zb.dirX = dx / d;
+          zb.dirZ = dz / d;
+          return;
+        }
         zb.atkT = 1.1;
         this._damageBuilding(best, this._zombieDmg(zb) * dmgMul, zb);
         this.emit({ type: 'bite', fromId: zb.id, fx: zb.x, fz: zb.z, tx: best.cx, tz: best.cz, x: best.cx, z: best.cz, targetKind: 'building' });
@@ -5197,6 +5303,12 @@ export class Game {
     const nx = zb.x + dx * speed * dt;
     const nz = zb.z + dz * speed * dt;
     const tx = nx | 0, tz = nz | 0;
+    if (zb.def.air) {
+      if (this.map.inBounds(Math.floor(nx), Math.floor(nz))) {
+        zb.x = nx; zb.z = nz; zb.dirX = dx; zb.dirZ = dz;
+      }
+      return;
+    }
     const occId = this.occ[tz * this.map.size + tx];
     // Burrowers bypass barriers, not economic/production buildings. Tunneling
     // into a building source left them circling its zero-distance flow tiles.

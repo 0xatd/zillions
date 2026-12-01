@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { levelById, SIM_DT } from '../src/config.js';
+import { Game } from '../src/game.js';
+import { hiveRoster } from '../src/hive-rosters.js';
+import { stateHash } from '../src/lockstep-hash.js';
+import { TerrainField } from '../src/terrain.js';
+
+function createGame(levelId, snapshot = null) {
+  const level = levelById(levelId);
+  const map = new TerrainField(level.seed, level.theme, level);
+  return new Game(map, 'normal', 'scott', snapshot, levelId, 'campaign', { rngSeed: 123 });
+}
+
+test('Barrow and Cinder telegraph their specialized rosters before the armies muster', () => {
+  for (const [level, expected] of [[4, ['burrower', 'breaker']], [3, ['brood', 'spore']]]) {
+    const game = createGame(level);
+    game.foundCity(0, 0);
+    const warnings = new Set();
+    const arrivals = new Set();
+    const firstAdvisoryAt = new Map();
+    for (let tick = 0; tick < 175 / SIM_DT && !game.over && arrivals.size < expected.length; tick++) {
+      game.update(SIM_DT);
+      const advisory = game.specialistAlert();
+      if (advisory && !firstAdvisoryAt.has(advisory.roster.specialist)) {
+        firstAdvisoryAt.set(advisory.roster.specialist, game.time);
+      }
+      for (const warning of game.upcomingSiege()) {
+        if (warning.roster && warning.seconds <= 7) {
+          assert.ok(warning.roster.response.length > 10);
+          warnings.add(warning.roster.specialist);
+        }
+      }
+      for (const enemy of game.zombies) {
+        if (!expected.includes(enemy.type) || arrivals.has(enemy.type)) continue;
+        // The general threat mix can raise a conventional burrower too.
+        if (enemy.type !== 'burrower') {
+          assert.ok(warnings.has(enemy.type), enemy.type);
+          assert.ok(game.time - firstAdvisoryAt.get(enemy.type) >= 12, enemy.type);
+        }
+        arrivals.add(enemy.type);
+      }
+    }
+    assert.deepEqual([...warnings].filter(type => expected.includes(type)), expected);
+    assert.deepEqual([...arrivals], expected);
+  }
+  assert.equal(hiveRoster(4, 'survival', 0, 1000).specialist, 'burrower');
+  assert.equal(hiveRoster(1, 'campaign', 0, 1000), null);
+});
+
+test('a breaker telegraphs structural damage and restores that pending strike', () => {
+  const live = createGame(4);
+  live.foundCity(0, 0);
+  const keep = live.hq;
+  const breaker = live._spawnZombie('breaker', keep.cx + 0.9, keep.cz, true);
+  live._updateSieger(breaker, SIM_DT, 1);
+  assert.equal(breaker.windup.kind, 'breach');
+  assert.equal(breaker.windup.targetId, keep.id);
+  const health = keep.hp;
+  const restored = createGame(4, live.snapshot());
+  assert.equal(stateHash(live), stateHash(restored));
+  const savedBreaker = restored.zombies.find(enemy => enemy.id === breaker.id);
+  for (const [game, enemy] of [[live, breaker], [restored, savedBreaker]]) {
+    assert.equal(game.hq.hp, health);
+    game._resolveEnemyWindup(enemy, 0.4);
+    assert.equal(game.hq.hp, health);
+    game._resolveEnemyWindup(enemy, 0.6);
+    assert.ok(game.hq.hp < health);
+  }
+  assert.equal(live.hq.hp, restored.hq.hp);
+  assert.equal(stateHash(live), stateHash(restored));
+});
+
+test('scout sensors warn of ambushes early and remove the burrower damage bonus against tanks', () => {
+  const game = createGame(4);
+  const burrower = game._spawnZombie('burrower', 80, 80, true);
+  const tank = { key: 'siege_tank', x: 80.5, z: 80 };
+  game._windupAmbush(burrower, tank, 1);
+  const exposed = burrower.windup;
+  game.units.push({ x: 82, z: 80, rosterUpgrade: 'sensors', def: { detectRadius: 6 } });
+  game._windupAmbush(burrower, tank, 1);
+  assert.ok(burrower.windup.duration > exposed.duration);
+  assert.ok(burrower.windup.damage < exposed.damage);
+  assert.equal(burrower.windup.kind, 'ambush');
+});
+
+test('flyers cross unwalkable ground and spore shots require an airborne target', () => {
+  const game = createGame(3);
+  const brood = game._spawnZombie('brood', 2, 3, true);
+  const spore = game._spawnZombie('spore', 2, 3, true);
+  const runner = game._spawnZombie('runner', 2, 3, true);
+  game.map.isWalkable = () => false;
+  game._moveZombie(runner, 1, 0, 3, SIM_DT, false);
+  game._moveZombie(brood, 1, 0, 3, SIM_DT, false);
+  assert.equal(runner.x, 2);
+  assert.ok(brood.x > 2);
+  assert.equal(game._enemyCanTarget(runner, { def: { air: true } }), false);
+  assert.equal(game._enemyCanTarget(spore, { def: { air: false } }), false);
+  const target = { id: 50000, x: 7, z: 3, hp: 100, def: { air: true } };
+  game.units.push(target);
+  spore.windup = { targetId: target.id, kind: 'spore', damage: 10, t: 0.3 };
+  game._resolveEnemyWindup(spore, 0.4);
+  assert.equal(target.hp, 90);
+  target.x = 20;
+  spore.windup = { targetId: target.id, kind: 'spore', damage: 10, t: 0.3 };
+  game._resolveEnemyWindup(spore, 0.4);
+  assert.equal(target.hp, 90);
+});

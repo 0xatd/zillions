@@ -10,6 +10,13 @@ export function combatAlert(game, player = 0) {
   if ((game.finalStand || game.ironRain) && game.boss && !game.boss.dead) return { key: game.boss.enraged ? 'boss-enraged' : 'boss-walking', tone: 'boss', icon: '☠️', title: game.boss.enraged ? 'BOSS ENRAGED' : 'CHAMPION AT LARGE', detail: game.boss.enraged ? 'Break contact if needed; focus the champion before it reaches the Keep.' : 'Regroup at the city and focus the marked champion.' };
   if (heroHealth != null && heroHealth <= 0.25) return { key: 'hero-critical', tone: 'warning', icon: '❤️', title: 'HERO WOUNDED', detail: 'Disengage, dodge, and let regeneration work before re-entering the horde.' };
   if (keepHealth != null && keepHealth <= 0.75) return { key: 'keep-damaged', tone: 'warning', icon: '🏰', title: 'KEEP UNDER PRESSURE', detail: 'Check the city line now. Siegers can bypass your army.' };
+  const specialist = game.specialistAlert?.();
+  if (specialist) {
+    const { roster, seconds } = specialist;
+    return { key: `hive-${roster.specialist}-${seconds ?? 'scouting'}`, tone: 'warning', icon: '⚠️',
+      title: `${roster.warning.toUpperCase()}${seconds != null ? ` · ${seconds}s` : ' APPROACHING'}`,
+      detail: roster.response };
+  }
   return null;
 }
 
