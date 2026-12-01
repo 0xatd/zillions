@@ -2170,22 +2170,30 @@ export class Game {
       && unit.def.range > 0 && unit.targetGi >= 0 && dist2(unit.x, unit.z, plot.cx, plot.cz) > 14 ** 2);
     if (!fronts.length) return;
 
-    const vision = fogVisionSources(this);
     const frontBuckets = combatBuckets(fronts);
-    const supportRange = 18;
-    const scouted = (target) => nearbyBuckets(frontBuckets, fronts, target.x, target.z, supportRange)
-      .some(unit => dist2(unit.x, unit.z, target.x, target.z) <= supportRange ** 2)
-      && visibleInFog(vision, target.x, target.z);
+    const vision = fogVisionSources(this);
+    const scouted = ({ x, z }) => {
+      if (!visibleInFog(vision, x, z)) return false;
+      for (const unit of nearbyBuckets(frontBuckets, fronts, x, z, 18)) {
+        if (dist2(unit.x, unit.z, x, z) <= 18 ** 2) return true;
+      }
+      return false;
+    };
     const contacts = this.zombies.filter(enemy => !enemy.dead && !enemy.def.air && scouted(enemy));
     let target = null;
     let score = 2;
+    // A full target footprint is already worth a sortie. Bounding the search
+    // keeps dense late-game swarms from making a muster frame expensive.
+    const fullCluster = 12;
     const buckets = combatBuckets(contacts);
     for (const enemy of contacts) {
       let clustered = 0;
       for (const other of nearbyBuckets(buckets, contacts, enemy.x, enemy.z, 4.2)) {
         if (dist2(enemy.x, enemy.z, other.x, other.z) <= 4.2 ** 2) clustered++;
+        if (clustered === fullCluster) break;
       }
       if (clustered > score) { target = enemy; score = clustered; }
+      if (score === fullCluster) break;
     }
     if (!target) target = this.nests.find(nest => nest.alive && scouted(nest));
     if (!target) return;

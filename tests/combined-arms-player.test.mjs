@@ -183,6 +183,10 @@ test('a scouted Push Lanes advance launches one sortie that resumes midflight an
 
   game.exec({ t: 'stance', s: 'attack' });
   front.targetGi = 0;
+  for (const enemy of targets) enemy.x += 20;
+  game._muster(airfield, def);
+  assert.ok(game.units.every(unit => unit.key !== 'strike_plane'), 'Push does not launch at unseen enemies');
+  for (const enemy of targets) enemy.x -= 20;
   game._muster(airfield, def);
   const plane = game.units.find(unit => unit.key === 'strike_plane');
   assert.equal(plane.sortiePhase, 'approach');
