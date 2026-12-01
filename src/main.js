@@ -20,7 +20,10 @@ import * as THREE from 'three';
 import { toyMat, SkyGradient, paletteShadow, paletteSkyTop } from './toy-style.js';
 import { buildSiteBeacon } from './site-beacon.js';
 import { environmentMaterial } from './environment-art.js';
+import { buildCinderCampBeacon, buildCinderDeposit, buildCinderHive, cinderLandmarkPosition, usesCinderSiegeArt } from './cinder-siege-art.js';
 import { buildColonyStreets, buildFortressBoundary } from './colony-art.js';
+import { buildCinderCourtyard } from './cinder-fortress-art.js';
+import { cinderGateLandmarks } from './cinder-fortress-plan.js';
 import {
   PLOT_KINDS, SIM_DT, MAP_SIZE, LEVELS, levelById, PAY_RADIUS, PLOT_PICK_RADIUS, THREAT, SIEGE, TOWER_PRIORITY,
   ITEMS, BOSS_DROPS, UNITS, TILE, TILE_INFO, LABYRINTH_LEVELS, HEROES, cultureKey,
@@ -1293,6 +1296,7 @@ class App {
     this.autoQualityDropped = false;
     this._wallTiles = null; // wall adjacency cache is per-map
     this._gateSupports = null;
+    this._cinderGates = null;
     for (const c of this.payCoins) this.scene.remove(c.mesh);
     this.payCoins = [];
     for (const p of this.projectiles) this._destroyProjectile(p);
@@ -1344,6 +1348,7 @@ class App {
     this._clearSiteMarkers();
     this._clearNestMeshes();
     this._clearLootMeshes();
+    this._clearNodeMarkers();
     this.hitFeedback?.clear();
     if(this._builderMesh){this.scene.remove(this._builderMesh);this._disposeObject3D(this._builderMesh);this._builderMesh=null;}
     if (this.game.site >= 0) {
@@ -1354,7 +1359,6 @@ class App {
       // Labyrinth runs never found a city, but their one safe room still
       // flies the beacon — as a Sanctuary, not a claim on the ground.
       this._makeSiteMarkers();
-      this._clearNodeMarkers();
     }
     // Terrain and the plaza are built after the boot presentation pass.
     // Dress them for the tier that is already selected, including a hard refresh on High.
@@ -1609,10 +1613,10 @@ class App {
 
   _flushReplayPresentation() {
     this._clearWorldMeshes();
-    for (const marker of this.nodeMarkers || []) this._disposeObject3D(marker);
     this._clearNodeMarkers();
     this._wallTiles = null;
     this._gateSupports = null;
+    this._cinderGates = null;
     if (!this.game || !this.map) return;
     if (this.game.site >= 0) {
       const site = this.map.sites[this.game.site];
@@ -1730,26 +1734,30 @@ class App {
       mesh.position.set(0, 0, 0); mesh.rotation.set(0, 0, 0); mesh.scale.set(1, 1, 1);
       return mesh;
     };
-    const disc = new THREE.Mesh(
-      squarePlaza ? new THREE.PlaneGeometry(plan?.kit ? 8 : 9.2, plan?.kit ? 8 : 9.2, 24, 24) : new THREE.RingGeometry(0.01, 4.6, 48, 16),
-      environmentMaterial(this.game.culture === 'european' ? 'armor' : 'stone', { color: 0xa6a091 }),
-    );
-    disc.rotation.x = -Math.PI / 2;
-    if (squarePlaza && plan.key === 'fort') disc.rotation.z = -plan.facing;
     const plazaY = this.map.groundY(cx, cz);
-    disc.position.set(cx, plazaY + 0.015, cz);
-    drape(disc, 0.03);
-    disc.receiveShadow = true;
-    g.add(disc);
-    const ringGeo = new THREE.RingGeometry(4.38, 4.58, 64);
-    ringGeo.rotateX(-Math.PI / 2);
-    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
-      color: 0x736d5c, transparent: true, opacity: 0.7, depthWrite: false,
-    }));
-    ring.position.set(cx, plazaY + 0.03, cz);
-    drape(ring, 0.05);
-    if (!squarePlaza) g.add(ring);
-    else { ring.geometry.dispose(); ring.material.dispose(); }
+    if (this.game.levelId === 3) {
+      g.add(buildCinderCourtyard(this.map, cx, cz));
+    } else {
+      const disc = new THREE.Mesh(
+        squarePlaza ? new THREE.PlaneGeometry(plan?.kit ? 8 : 9.2, plan?.kit ? 8 : 9.2, 24, 24) : new THREE.RingGeometry(0.01, 4.6, 48, 16),
+        environmentMaterial(this.game.culture === 'european' ? 'armor' : 'stone', { color: 0xa6a091 }),
+      );
+      disc.rotation.x = -Math.PI / 2;
+      if (squarePlaza && plan.key === 'fort') disc.rotation.z = -plan.facing;
+      disc.position.set(cx, plazaY + 0.015, cz);
+      drape(disc, 0.03);
+      disc.receiveShadow = true;
+      g.add(disc);
+      const ringGeo = new THREE.RingGeometry(4.38, 4.58, 64);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
+        color: 0x736d5c, transparent: true, opacity: 0.7, depthWrite: false,
+      }));
+      ring.position.set(cx, plazaY + 0.03, cz);
+      drape(ring, 0.05);
+      if (!squarePlaza) g.add(ring);
+      else { ring.geometry.dispose(); ring.material.dispose(); }
+    }
     const laneMat = environmentMaterial(this.game.culture === 'european' ? 'armor' : 'stone', { color: 0x9e998b });
     // Render the reserved streets, including bent approaches through an inner
     // ward, rather than guessing radial strips from a generic city radius.
@@ -1960,6 +1968,12 @@ class App {
   }
 
   _makeNestMesh(n) {
+    if (usesCinderSiegeArt(this.game)) {
+      const hive = buildCinderHive(n.id, n.alive);
+      hive.position.set(n.x, this.map.groundY(n.x, n.z), n.z);
+      hive.userData.cinderAlive = n.alive;
+      return hive;
+    }
     // The hive: a breathing chitin boil, not a rock. Layered mounds under a
     // ribcage of grown spines, egg sacs glued to the flanks, glowing brood
     // fissures, and a ring of churned dead earth so it stains the map around
@@ -2033,22 +2047,29 @@ class App {
 
   _syncNests(t) {
     if (!this.game) return;
+    const cinder = usesCinderSiegeArt(this.game);
     this.nestMeshes = this.nestMeshes || new Map();
     for (const n of this.game.nests) {
       let mesh = this.nestMeshes.get(n.id);
-      if (n.alive && !mesh) {
+      const drawNest = n.alive || (cinder && !n.offMap);
+      if (mesh && (!drawNest || (cinder && mesh.userData.cinderAlive !== n.alive))) {
+        this.scene.remove(mesh);
+        this._disposeObject3D(mesh);
+        this.nestMeshes.delete(n.id);
+        mesh = null;
+      }
+      if (drawNest && !mesh) {
         mesh = this._makeNestMesh(n);
         this.scene.add(mesh);
         dressObject(mesh, this.tacticalVisuals?.preset?.materials !== 'lambert');
         this.nestMeshes.set(n.id, mesh);
-      } else if (!n.alive && mesh) {
-        this.scene.remove(mesh);
-        this._disposeObject3D(mesh);
-        this.nestMeshes.delete(n.id);
       }
-      if (mesh) {
-        const beat = 1 + Math.sin(t * 2.2 + n.id * 2) * 0.05;
+      const pulse = Math.sin(t * 2.2 + n.id * 2);
+      if (mesh?.userData.mound) {
+        const beat = 1 + pulse * 0.05;
         mesh.userData.mound.scale.set(beat, 0.55 * beat, beat);
+      } else if (mesh?.userData.organ) {
+        mesh.userData.organ.material.emissiveIntensity = 0.85 + pulse * 0.16;
       }
     }
   }
@@ -7777,6 +7798,7 @@ class App {
     // supplies the wall-plot occupancy (the rampart line), the arch tiles,
     // each gate's principal tile and the keep (walls face away from it).
     const plots = this.game.plots;
+    const cinderFortress = this.game.levelId === 3;
     if (!this._wallTiles || this._wallTilesFor !== plots.length) {
       const N = this.game.map.size;
       this._wallTilesFor = plots.length;
@@ -7784,6 +7806,9 @@ class App {
       this._archTiles = new Set();
       this._gateMain = new Set();
       this._gateSupports = new Map();
+      this._cinderGates = cinderFortress
+        ? new Map(cinderGateLandmarks(plots).map(({ plotId, side }) => [plotId, side]))
+        : null;
       for (const p of plots) {
         if (p.kind !== 'wall') continue;
         for (const [x, z] of p.tiles) this._wallTiles.add(z * N + x);
@@ -7801,8 +7826,16 @@ class App {
     const frontageTile = plan?.roads?.connections?.find(c=>c.plotId===b.plotId)?.tile;
     const frontage = frontageTile == null ? null :
       [frontageTile % this.map.size + .5, Math.floor(frontageTile / this.map.size) + .5];
-    const mesh = buildBuildingMesh(b, { mapSize: this.game.map.size, wallTiles: this._wallTiles,
-      archTiles: this._archTiles, gateMain: this._gateMain, gateSupports: this._gateSupports, liveWallTiles: b.gate ? new Set(this.game.buildings.filter(o=>o.kind==='wall'&&o.alive).map(o=>o.z*this.map.size+o.x)) : null, center, frontage, fortressKit: !!plan?.kit, armoredWalls: this.game.culture === 'european' });
+    const mesh = buildBuildingMesh(b, {
+      mapSize: this.game.map.size, wallTiles: this._wallTiles,
+      archTiles: this._archTiles, gateMain: this._gateMain, gateSupports: this._gateSupports,
+      liveWallTiles: b.gate ? new Set(this.game.buildings.filter(o=>o.kind==='wall'&&o.alive).map(o=>o.z*this.map.size+o.x)) : null,
+      center, frontage, fortressKit: !!plan?.kit, armoredWalls: this.game.culture === 'european',
+      cinderFortress,
+      gateSide: this._cinderGates?.get(b.plotId),
+      gatePlot: cinderFortress && b.gate ? plots.find(plot => plot.id === b.plotId) : null,
+      groundY: (x, z) => this.map.groundY(x, z),
+    });
     const painted = new Map();
     mesh.traverse(part => {
       if (part.isMesh && part.material?.isMeshLambertMaterial && part.geometry.getAttribute('color')) {
@@ -8368,7 +8401,10 @@ class App {
   }
 
   _clearNodeMarkers() {
-    for (const m of this.nodeMarkers || []) this.scene.remove(m);
+    for (const m of this.nodeMarkers || []) {
+      this.scene.remove(m);
+      this._disposeObject3D(m);
+    }
     this.nodeMarkers = null;
   }
 
@@ -8553,6 +8589,7 @@ class App {
     if (!g || !g.nodes || !g.nodes.length || g.phase === 'found') return;
     if (!this.nodeMarkers) {
       this.nodeMarkers = [];
+      const cinder = usesCinderSiegeArt(g);
       for (const node of g.nodes) {
         if (node.offMap) continue;
         const gr = new THREE.Group();
@@ -8577,22 +8614,43 @@ class App {
         gr.add(label);
         gr.userData = { ring, flag, label, node };
         gr.position.y = this.map.groundY(node.x, node.z);
+        if (cinder) {
+          const beacon = buildCinderCampBeacon();
+          beacon.position.set(node.x - 0.85, 4.6, node.z + 0.65);
+          gr.add(beacon);
+          gr.userData.beacon = beacon;
+          gr.userData.campPlot = g.plots.find(plot => plot.nodeId === node.id);
+          if (node.kind === 'ore' || node.kind === 'quarry') {
+            const site = cinderLandmarkPosition(this.map, node);
+            if (site) {
+              const deposit = buildCinderDeposit(node.kind);
+              deposit.position.set(site.x, site.y - gr.position.y, site.z);
+              gr.add(deposit);
+            }
+          }
+          dressObject(gr, this.tacticalVisuals?.preset?.materials !== 'lambert');
+        }
         this.scene.add(gr);
         this.nodeMarkers.push(gr);
       }
     }
     for (const gr of this.nodeMarkers) {
-      const node = gr.userData.node;
+      const { node, beacon, campPlot, ring, flag, label } = gr.userData;
+      const powered = beacon && node.seen && node.owner === 'player' && campPlot?.tier > 0 && !campPlot.ruined;
+      if (beacon) {
+        beacon.visible = powered;
+        label.position.y = powered ? 6.05 : 5.4;
+      }
       // Grey until surveyed: the banner is there, but whose banner is not known.
       const col = !node.seen ? 0x76828d
         : node.owner === 'player' ? 0x59ff9c : node.owner === 'hive' ? 0xff3c2e : 0xd8c07a;
-      gr.userData.ring.material.color.setHex(col);
-      gr.userData.flag.material.color.setHex(col);
       const contested = node.cap > 0.05;
-      gr.userData.ring.material.opacity = contested
+      ring.material.color.setHex(powered && !contested ? 0x7deaff : col);
+      flag.material.color.setHex(col);
+      ring.material.opacity = contested
         ? 0.3 + 0.5 * (0.5 + 0.5 * Math.sin(t * 9))
         : (node.owner === 'player' ? 0.34 : 0.2);
-      gr.userData.flag.rotation.y = Math.sin(t * 2.2 + node.id) * 0.28;
+      flag.rotation.y = Math.sin(t * 2.2 + node.id) * 0.28;
     }
   }
 

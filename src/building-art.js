@@ -14,6 +14,7 @@
 // keyed off plot ids and tile coords — deterministic, so peers agree.
 import * as THREE from 'three';
 import { rampartPanels } from './rampart-art-plan.js';
+import { buildCinderKeep, buildCinderRampart } from './cinder-fortress-art.js';
 import { toyMat } from './toy-style.js';
 import { assetClone, assetPart, hasKit, kitClone, kitGeometry, kitMaterials } from './assets.js';
 import { culture, kitBuildingKey } from './cultures.js';
@@ -479,8 +480,11 @@ function kitWall(b, ctx, tier, K, KG) {
 }
 
 export function buildBuildingMesh(b, ctx = {}) {
-  const authored = authoredBuildingMesh(b) || kitBuildingMesh(b,ctx);
-  if (authored) return authored;
+  const cinderDefense = ctx.cinderFortress && (b.kind === 'hq' || b.kind === 'wall');
+  if (!cinderDefense) {
+    const authored = authoredBuildingMesh(b) || kitBuildingMesh(b, ctx);
+    if (authored) return authored;
+  }
 
   const g = new THREE.Group();
   const B = merger();          // hull, steel, concrete — Lambert, shadowed
@@ -508,6 +512,11 @@ export function buildBuildingMesh(b, ctx = {}) {
 
   switch (b.kind) {
     case 'hq': {
+      if (cinderDefense) {
+        g.name = 'cinder-armored-keep';
+        buildCinderKeep(B, G, tier);
+        break;
+      }
       // COLONY COMMAND: a terraced firebase. Octagonal landing terrace with
       // ring lights and hazard rim, sloped bunker tiers with ribbed glacis,
       // an ops hall with a glass band, tank farm, pipe runs, floodlit
@@ -822,6 +831,11 @@ export function buildBuildingMesh(b, ctx = {}) {
       break;
     }
     case 'wall': {
+      if (cinderDefense) {
+        g.name = b.gate ? `cinder-${ctx.gateSide || 'service'}-gate` : 'cinder-rampart';
+        buildCinderRampart(b, ctx, B, G, tier);
+        break;
+      }
       if (hasKit('wall_t1_seg') && kitWall(b, ctx, tier, K, KG)) break;
       // THE RAMPART — still a smoothed polyline (piers chamfer toward their
       // neighbors, curtains meet at shared midpoints; the sim's tile grid is
@@ -1130,6 +1144,7 @@ export function buildBuildingMesh(b, ctx = {}) {
   if (!G.empty()) {
     const glow = G.build(new THREE.MeshBasicMaterial({ vertexColors: true }));
     glow.castShadow = false;
+    if (cinderDefense) glow.userData.noOutline = true;
     g.add(glow);
   }
   if (!W.empty()) {
@@ -1145,7 +1160,7 @@ export function buildBuildingMesh(b, ctx = {}) {
     const a = assetClone(assetKey, fit);
     if (a) { a.position.set(x, 0, z); a.rotation.y = ry; g.add(a); }
   };
-  if (b.kind === 'hq') {
+  if (b.kind === 'hq' && !cinderDefense) {
     dress('banner', 0.85, -1.7, 0.6);
     dress('banner', 0.85, 1.7, 0.6, Math.PI);
     dress('crates', 1.1, -1.4, 1.5, 0.4);

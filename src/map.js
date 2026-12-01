@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { toyMat } from './toy-style.js';
 import { environmentMaterial, groundControl, waterMaterial } from './environment-art.js';
 import { buildCliffCrown } from './cliff-art.js';
+import { buildCinderApproaches } from './cinder-approaches-art.js';
+import { cinderRavineLight, isCinderApproachMap } from './cinder-approach-plan.js';
 import { buildForest, buildLandscapeEdges } from './landscape-art.js';
 import { TILE, TILE_INFO } from './config.js';
 import { TerrainField } from './terrain.js';
@@ -45,6 +47,7 @@ export class GameMap extends TerrainField {
 
   buildTerrain() {
     const N = this.size;
+    const cinder = isCinderApproachMap(this);
     const group = new THREE.Group();
     this._cornerH = null; // invalidate: recompute against the current tiles
     this._tileCH = null;
@@ -163,6 +166,11 @@ export class GameMap extends TerrainField {
           // and greener under the water plane, giving the water visible depth.
           scratch.setHex(this.isLava() ? 0xd8742e : 0x74c8b8);
           col.lerp(scratch, 0.4);
+        }
+        if (cinder && waterN === 0) {
+          const { shade, warmth } = cinderRavineLight(x, z);
+          col.lerp(scratch.setHex(0x635564), shade * (0.08 + 0.28 * shadeC));
+          col.lerp(scratch.setHex(0xffb874), warmth * (0.14 + 0.18 * shadeC));
         }
         // Cliff shading: steep faces darken hard, so the crag boundary reads
         // as a wall you cannot walk up, while gentle walkable rolls (small
@@ -307,6 +315,7 @@ export class GameMap extends TerrainField {
     group.add(this._buildDetail());
     if (this.bridges && this.bridges.length) group.add(this._buildBridges());
     if (this.labyrinthLayout) group.add(this._buildLabyrinthLandmarks());
+    if (cinder) group.add(buildCinderApproaches(this));
     return group;
   }
 

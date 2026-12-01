@@ -30,7 +30,8 @@ import { FOG_EDGE_SOFTNESS, fogVisionSources, visibleInFog } from './fog-of-war.
 // (FOG_DARKNESS, 0.84) is near-black; at map size that read as a blank square
 // on the dark biomes. src/minimap.js holds the bar the legibility test pins.
 import { nodeRoute, routeWaypoints } from './lanes.js';
-import { MINIMAP_SHROUD, MINIMAP_MARKERS as MM } from './minimap.js';
+import { drawCinderGate, MINIMAP_SHROUD, MINIMAP_MARKERS as MM } from './minimap.js';
+import { cinderGateLandmarks } from './cinder-fortress-plan.js';
 import {
   MMO_CLASSES, MMO_RACES, CLASS_ATTRS, CREATOR_PARTS, APPEARANCES, xpToMmoLevel, STASH_SLOTS,
   allocateLatticeNode, deallocateLatticeNode, rewireLattice, normalizeEquipment, characterAttributes,
@@ -4769,6 +4770,7 @@ export class UI {
     // Lane nodes: yours green, the hive's red, unclaimed amber. Contested
     // nodes pulse — this is the front line, read at a glance.
     const nodePulse = (performance.now() / 500) % 1;
+    const cinderResources = game.levelId === 3 && game.mode === 'campaign';
     for (const n of game.nodes || []) {
       if (n.offMap) continue;
       // Unsurveyed ground shows that it EXISTS but not who holds it — you can
@@ -4776,7 +4778,19 @@ export class UI {
       const col = !n.seen ? '#6f7b86'
         : n.owner === 'player' ? '#59ff9c' : n.owner === 'hive' ? '#ff5a4a' : '#d8c07a';
       ctx.fillStyle = col;
-      ctx.fillRect(n.x - 1.6, n.z - 1.6, 3.2, 3.2);
+      if (cinderResources && n.seen && n.kind === 'ore') {
+        ctx.beginPath();
+        ctx.moveTo(n.x, n.z - 3);
+        ctx.lineTo(n.x + 3, n.z + 2);
+        ctx.lineTo(n.x - 3, n.z + 2);
+        ctx.closePath();
+        ctx.fill();
+      } else if (cinderResources && n.seen && n.kind === 'quarry') {
+        ctx.fillRect(n.x - 3, n.z, 6, 2);
+        ctx.fillRect(n.x - 1.6, n.z - 2, 3.2, 2);
+      } else {
+        ctx.fillRect(n.x - 1.6, n.z - 1.6, 3.2, 3.2);
+      }
       if (n.cap > 0.05) {
         ctx.strokeStyle = `rgba(255,255,255,${0.9 - nodePulse * 0.7})`;
         ctx.lineWidth = 1.5;
@@ -4909,6 +4923,10 @@ export class UI {
       for (const [x, z] of points.slice(1)) ctx.lineTo(x, z);
       ctx.stroke();
       ctx.setLineDash([]);
+    }
+
+    if (game.levelId === 3 && game.phase === 'live') {
+      for (const gate of (cache.gates ??= cinderGateLandmarks(game.plots))) drawCinderGate(ctx, gate, outline);
     }
 
     // Hive nests: living hives are violet diamonds; tonight's spawners turn
