@@ -1545,3 +1545,98 @@ body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
 @media(max-width:720px){
  #ui:has(#topbar:not(.hidden) #site-capture:not([hidden])) #toasts{top:188px;right:12px;max-width:min(340px,calc(100vw - 24px));}
 }
+
+/* Shared focus and hierarchy for the title, browser, and match setup. */
+#screen-account .menu-soon,
+#screen-account .menu-soon:disabled,
+#screen-account .menu-soon:hover { margin-top: 0; }
+:is(#screen-account, #screen-custom, #screen-setup) :is(button, input, select, summary, a):focus-visible {
+  outline: 2px solid #efd18a;
+  outline-offset: 2px;
+}
+#screen-custom .custom-map-row {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 12px;
+}
+#screen-custom .custom-map-icon {
+  display: block;
+  width: 44px;
+  height: 36px;
+  border: 1px solid #496276;
+  background: #192b36;
+  overflow: hidden;
+}
+#screen-custom .custom-map-icon canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+#screen-custom .custom-map-rules { color: #edcb83; font-size: .93em; font-weight: 600; }
+#screen-custom .custom-map-row small { color: #9eb3c8; }
+#screen-custom .custom-map-row, #screen-custom .custom-live-row { margin-inline: 3px; }
+#screen-custom .custom-filter { min-height: 34px; }
+#screen-custom .custom-actions :is(#cu-join, #cu-create) { min-height: 44px; }
+#screen-custom .custom-actions :is(#cu-invite, #cu-host-visibility) { font-size: .83rem; }
+#topbar #r-day { font-variant-numeric: tabular-nums; color: #ebd299; }
+#topbar #r-day.danger { color: #ffb6a1; }
+#topbar :is(#r-army, #r-z) { color: #a9bed0; font-size: .86em; }
+@media (max-width: 760px) {
+  #screen-custom .custom-nav { order: 2; }
+  #screen-custom .custom-list-panel { order: 3; }
+  #screen-custom:not(.cu-rooms) .custom-list-panel {
+    max-height: 34dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  #screen-custom .custom-detail { order: 4; overflow: visible; }
+  #screen-custom .custom-actions {
+    order: 5;
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  #screen-custom #cu-join { grid-column: auto; }
+  #screen-custom .cu-views button, #screen-custom .custom-filter { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(#screen-account, #screen-custom, #screen-setup) :is(button, summary) {
+    transition: none;
+  }
+}
+.endpanel .result-map {
+  margin: 0 0 .4rem;
+  color: #c2d3e1;
+  font-size: .9rem;
+  font-weight: 600;
+  letter-spacing: .08em;
+}
+.endpanel .result-summary strong { font-variant-numeric: tabular-nums; }
+#screen-custom .custom-live-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+}
+#screen-custom .custom-player-count {
+  display: block;
+  color: #c5d7e7;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#screen-custom .custom-map-row, #screen-custom .custom-live-row {
+  width: calc(100% - 6px);
+}
+@media (max-width: 760px) {
+  #screen-custom .custom-live-row { grid-template-columns: minmax(0, 1fr) auto; }
+  #screen-custom .custom-live-row > .custom-status { display: block; }
+}
+#command-deck.armored-console #build-card .build-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#command-deck.armored-console #build-card .hud-glyph {
+  display: inline-flex;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  background: none;
+}
+#command-deck.armored-console #build-card .bc-body > button {
+  min-height: 44px;
+}
+#build-card :is(button, summary):focus-visible {
+  outline: 2px solid #efd18a;
+  outline-offset: 2px;
+}

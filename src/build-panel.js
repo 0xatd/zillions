@@ -5,7 +5,8 @@
 // the map — the panel is the verb, not the walk — so the only gate is the
 // purse (and the plot's own state, which the caller has already resolved into
 // `offers`). Nothing here touches the simulation; the panel describes it.
-import { PLOT_KINDS } from './config.js';
+import { hudGlyph } from './battle-hud-art.js';
+import { plotGlyph } from './plot-presentation.js';
 import { CLAIM_SECONDS, KEEP_PRICE } from './claim.js';
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => (
@@ -30,7 +31,7 @@ function offerHtml(card, offer, index, keys) {
   const hotkey = index === 0 ? keys.confirm : index === 1 ? keys.alt : '';
   const attrs = [state.disabled ? 'disabled' : '', state.title ? `title="${esc(state.title)}"` : ''].filter(Boolean).join(' ');
   return `<button type="button" data-build-choice="${esc(offer.branch || offer.key)}" data-plot="${card.plotId}"${attrs ? ` ${attrs}` : ''}>
-          <span>${offer.icon || '🏗️'}</span>
+          ${hudGlyph(offer.mode === 'repair' ? 'maintain' : plotGlyph(card.plotKind))}
           <b>${esc(offer.label)}</b>
           <small>${Math.ceil(offer.cost)} gold · ${esc(state.note)}${hotkey ? ` · ${esc(hotkey)}` : ''}</small>
           <em>${esc(offer.blurb || '')}</em>
@@ -44,7 +45,7 @@ function workHtml(card, keys) {
   const note = work.mode === 'upgrade' || work.mode === 'repair'
     ? 'It keeps working until the timer ends.'
     : 'It becomes active when the timer ends.';
-  return `<div class="build-progress"><span style="width:${Math.round(progress * 100)}%"></span></div>
+  return `<div class="build-progress" role="progressbar" aria-label="${verb}" aria-valuenow="${Math.round(progress * 100)}"><span style="width:${Math.round(progress * 100)}%"></span></div>
         <p>${verb} · ${Math.max(0, Math.ceil(work.left))}s left · ${Math.ceil(work.cost)} gold paid. ${note}</p>
         ${card.canCancel ? `<button type="button" data-build-cancel data-plot="${card.plotId}">Cancel · ${esc(keys.cancel || 'N')} · refund</button>` : ''}`;
 }
@@ -66,7 +67,7 @@ function siteHtml(card) {
         : `Stand here ${c.seconds}s · ${price} gold${c.rival ? ' · a rival is claiming too!' : ''}`;
   return `<p>${esc(card.blurb || '')}</p>
         <button type="button" data-build-found data-site="${card.siteIndex}"${disabled}${title ? ` title="${esc(title)}"` : ''}>
-          <span>🏳️</span>
+          ${hudGlyph('rally')}
           <b>${claiming ? 'Claiming…' : c.near ? 'Claim the town' : 'Ride there and claim'}</b>
           <small>${note} · ${esc(card.keys?.found || 'B')}</small>
           <em>${c.near ? 'First hero on the ground owns it' : 'The claim starts when your hero arrives'} — the Keep rises when the claim settles.</em>
@@ -90,10 +91,10 @@ export function buildCardHtml(card) {
     const { names, every, sortie } = card.muster;
     body = `<p>Musters ${esc(names.join(' + '))} every ${Math.round(every)}s.${sortie ? ' Strike sorties launch under Push Lanes.' : ''}</p>${body}`;
   }
-  const icon = card.icon || PLOT_KINDS[card.plotKind]?.icon || '';
+  const icon = hudGlyph(card.kind === 'site' ? 'rally' : plotGlyph(card.plotKind));
   // Three parts so the command bar can lay them out sideways: what it is,
   // what it accepts, and the way out (Escape does the same).
-  return `<div class="bc-head"><header><b>${icon} ${esc(card.title)}</b><small>${esc(levelLabel(card))}</small></header>${hp}</div>
+  return `<div class="bc-head"><header><b class="build-title">${icon}<span>${esc(card.title)}</span></b><small>${esc(levelLabel(card))}</small></header>${hp}</div>
     <div class="bc-body">${body}</div>
     <button type="button" class="build-close bc-close" data-build-close>Close · Esc</button>`;
 }

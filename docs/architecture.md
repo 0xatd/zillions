@@ -538,3 +538,23 @@ guards. `src/leader-archetypes.js` is disabled roadmap metadata, not game kits.
 See `leader-navigation.md` for current boundaries.
 
 `src/custom-categories.js` assigns presentation categories to admitted maps; it does not register levels or alter simulation or online eligibility. Campaign and explicitly designated Iron Rain maps may share a simulation mode.
+
+## Standalone game presentation
+
+The title keeps Overworld as a disabled, separate destination. Custom Games
+browses standalone maps and real rooms. The catalog in
+`src/custom-map-catalog.js` supplies the map order, availability and published
+match rules to the browser. The simulation remains the authority on launch and
+match rules. Plot and founding picks use `src/battlefield-picking.js`. The room
+protocol, replay format gate and lockstep salt use the battle release version
+in `src/battle-versions.js`. Saved battles use their own schema version.
+
+For a presentation release, exercise opening the title, selecting a map,
+changing hero or difficulty, starting a match, using hero and build controls,
+and returning to Custom Games. Cover both phone and desktop. Use
+`scripts/custom-navigation-journey.mjs` for the browser, `scripts/coop-e2e.mjs`
+for room and reconnect, and `scripts/playability-production-pad-check.mjs` for
+phone construction. For the Iron Rain flagship,
+`scripts/castle-coop-four-arrivals.mjs` verifies four distinct heroes and
+post-refresh orders through the current menu. Use Cinder Wastes to compare the same gameplay camera
+during preparation, a hive advisory and a busy fight on High and Low graphics.

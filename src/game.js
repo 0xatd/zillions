@@ -1,3 +1,4 @@
+import { BATTLE_SNAPSHOT_VERSION } from './battle-versions.js';
 import {
   canShootEnemy, combinedArmsFor, plotMusterRoster, troopDamageMultiplier, upgradeAlliedDef,
 } from './combined-arms.js';
@@ -109,7 +110,7 @@ function segOpen(x0, z0, x1, z1, pass) {
 // v17: preserve paid construction and the authored Iron Rain layout.
 // v18: preserve combined-arms musters and specialist combat state.
 // v19: preserve both ownership and combined-arms state in one save.
-export const SNAPSHOT_VERSION = 19;
+export const SNAPSHOT_VERSION = BATTLE_SNAPSHOT_VERSION;
 export const isCompatibleSnapshot = snap => {
   if (![SNAPSHOT_VERSION, 18, 17, 16, 15, 14, 13, 12].includes(snap?.v)) return false;
   const level = levelById(snap.level || 1);

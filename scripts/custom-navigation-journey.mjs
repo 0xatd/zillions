@@ -11,7 +11,20 @@ try {
   const page=await browser.newPage({viewport:{width,height}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(server.url);await page.waitForFunction(()=>window.__app?.ui);
+  const overworld = page.locator('#a-world');
+  assert.equal(await overworld.isDisabled(), true);
+  assert.match(await overworld.innerText(), /Overworld\s+Coming soon/i);
+  const [worldPosition, customPosition] = await Promise.all([overworld.boundingBox(), page.locator('#a-play').boundingBox()]);
+  assert.ok(worldPosition.y < customPosition.y);
   await page.locator('#a-play').click();
+  assert.deepEqual((await page.locator('.custom-map-row b').allTextContents()).slice(0, 3),
+    ['Greenfall Marches', 'Rotmire', 'Cinder Wastes']);
+  if (name === 'phone') {
+    const [listPosition, detailPosition] = await Promise.all([
+      page.locator('.custom-list-panel').boundingBox(), page.locator('#cu-detail').boundingBox(),
+    ]);
+    assert.ok(listPosition.height > 90 && listPosition.y < detailPosition.y);
+  }
   assert.equal(await page.locator('.custom-map-row.selected b').innerText(),'Greenfall Marches');
   assert.equal(await page.locator('#play-heroes').isVisible(),false);
   assert.equal(await page.locator('#cu-social-area #social-toggle').count(),1);
@@ -21,6 +34,12 @@ try {
   assert.equal(await page.locator('#cu-note').innerText(),'');
   const solo = await page.locator('#cu-join').boundingBox();
   assert.ok(solo && solo.y+solo.height <= height,'solo shortcut must be above the fold');
+  const rowCanvas = page.locator('.custom-map-row').first().locator('canvas');
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector('.custom-map-row canvas');
+    return canvas?.getContext('2d').getImageData(0, 0, 1, 1).data[3] === 255;
+  });
+  const freshThumbnail = await rowCanvas.evaluate(canvas => canvas.toDataURL());
   await page.screenshot({path:`${out}/default-${name}.png`});
   await page.locator('#cu-search').fill('no such map xyz');
   assert.equal(await page.locator('.custom-map-row').count(),0);
@@ -28,6 +47,8 @@ try {
   assert.equal(await page.locator('#cu-create').isDisabled(),true,'hidden map must not remain hostable');
   await page.screenshot({path:`${out}/empty-${name}.png`});
   await page.locator('#cu-search').fill('');await page.locator('.custom-map-row').first().click();
+  assert.equal(await rowCanvas.evaluate(canvas => canvas.toDataURL()), freshThumbnail,
+    'fresh and cached map previews must show the same full terrain');
   const selected=await page.locator('.custom-map-row.selected b').textContent();
   await page.screenshot({path:`${out}/maps-${name}.png`});
   if(name==='laptop') await page.evaluate(async()=>{const {makeMmoCharacter,addMmoCharacter}=await import('/src/mmo-characters.js');addMmoCharacter(__app.profile,makeMmoCharacter('Persistent fixture','vanguard'));});
@@ -81,7 +102,7 @@ try {
    await page.screenshot({path:`${out}/rooms-empty-${name}.png`});
    await page.locator('#cu-maps-view').click();
    if(name==='laptop') {
-    await page.locator('.custom-map-row').nth(1).click();
+    await page.locator('.custom-map-row').filter({ hasText: 'Cinder Wastes' }).click();
     assert.equal(await page.evaluate(()=>localStorage.getItem('zillions:last-custom-map')),null);
     await page.locator('#cu-join').click();
     await page.waitForFunction(()=>localStorage.getItem('zillions:last-custom-map')==='campaign-3',null,{timeout:120000});

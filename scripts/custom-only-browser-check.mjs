@@ -9,7 +9,7 @@ try {
   const page=await browser.newPage({viewport:{width,height}});
   await page.goto(process.env.QA_URL || 'http://127.0.0.1:8175/');
   await page.locator('#a-play').waitFor({state:'visible'});
-  assert.equal((await page.locator('#a-play b').textContent()).trim(),'Play');
+  assert.equal((await page.locator('#a-play').textContent()).trim(),'Custom Games');
   assert.match(await page.locator('#a-world').textContent(),/Coming soon/);
   assert.equal(await page.locator('#a-world').isDisabled(),true);
   assert.equal(await page.locator('#m-enter-world').isDisabled(),true);

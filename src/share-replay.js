@@ -1,3 +1,4 @@
+import { BATTLE_VERSION } from './battle-versions.js';
 // Shareable match replays.
 //
 // A replay is the seed, the leaders, and the commands the simulation executed,
@@ -21,7 +22,7 @@ import { dailyChallenge, validDay } from './daily.js';
 // replay starts 40 gold lighter and resolves a different opening.
 // 37: Iron Rain commander keeps, occupation, alliances and wall decks.
 // 39: combine the live Iron Rain rules with autonomous roster battles.
-export const SIM_VERSION = 39;
+export const SIM_VERSION = BATTLE_VERSION;
 export const SHARE_REPLAY_VERSION = 1;
 
 export const SHARE_LIMITS = Object.freeze({

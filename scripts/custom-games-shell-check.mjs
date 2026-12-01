@@ -7,8 +7,8 @@ const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
 const screen = `${ui}\n${shell}`;
 
-assert.match(shell, /id="a-play"[\s\S]*<b>Play<\/b>/, 'the title primary action is Play');
-assert.match(shell, /id="a-world"[^>]*disabled[\s\S]*Coming soon/, 'Enter World stays disabled and labelled Coming soon');
+assert.match(shell, /id="a-play"[^>]*>Custom Games</, 'the title primary action is Play');
+assert.match(shell, /id="a-world"[^>]*disabled[\s\S]*Coming soon[\s\S]*id="a-play"/, 'Overworld is separate, disabled, and above Custom Games');
 assert.match(shell, /cu-maps-view[\s\S]*cu-rooms-view/, 'maps and public lobbies are peers');
 assert.match(shell, /Public lobbies/, 'joining a friend stays on the play screen');
 assert.match(shell, /class="menubtn primary" id="cu-join"[^>]*>Play solo</, 'solo play is the primary action on the play screen');

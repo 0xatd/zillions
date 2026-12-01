@@ -1,3 +1,5 @@
+import { plotPresentationRole } from './plot-presentation.js';
+import { plotUnderPointer, siteUnderPointer } from './battlefield-picking.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { clampViewAxis } from './camera-footprint.js';
 import { heroChipAllowed, heroIndicator } from './hero-indicator.js';
@@ -131,7 +133,7 @@ import {
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey } from './keybinds.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
-import { pointerOrder, selectionOrders, unitsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop, pickPadForPixels, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
+import { pointerOrder, selectionOrders, unitsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
 import { CLAIM_SECONDS, KEEP_PRICE, claimState } from './claim.js';
 import {
   MMO_CLASSES, makeMmoCharacter, normalizeMmoCharacters, selectedMmoCharacter,
@@ -165,7 +167,6 @@ const _heroNdc = new THREE.Vector3();
 const _tmpColB = new THREE.Color();
 const _tmpColC = new THREE.Color();
 const _tmpColD = new THREE.Color();
-const _padProbe = new THREE.Vector3();
 const _tmpColE = new THREE.Color();
 
 
@@ -7617,16 +7618,27 @@ class App {
 
   // ---------------- plot foundations ----------------
 
-  _makeLabelSprite(text, sub = '') {
-    const wide = String(sub || '').length > 10;
+  _makeLabelSprite(text, sub = '', textLabel = false) {
+    const wide = String(sub || '').length > 10 || (textLabel && text.length > 10);
     const fitted = fittedLabel(sub || '', wide ? 496 : 240);
     const cnv = document.createElement('canvas');
     cnv.width = wide ? 512 : 256;
     cnv.height = 128;
     const ctx = cnv.getContext('2d');
     ctx.textAlign = 'center';
-    ctx.font = '64px serif';
-    ctx.fillText(text, cnv.width / 2, 62);
+    if (textLabel) {
+      const title = fittedLabel(text, cnv.width - 32);
+      ctx.font = `700 ${Math.min(36, title.size)}px system-ui, sans-serif`;
+      ctx.strokeStyle = '#111d2a';
+      ctx.fillStyle = '#e4edf4';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 7;
+      ctx.strokeText(text, cnv.width / 2, 66);
+      ctx.fillText(text, cnv.width / 2, 66);
+    } else {
+      ctx.font = '64px serif';
+      ctx.fillText(text, cnv.width / 2, 62);
+    }
     if (sub) {
       ctx.font = `bold ${fitted.size}px system-ui, sans-serif`;
       ctx.fillStyle = '#ffd75e';
@@ -7769,9 +7781,7 @@ class App {
     const anchor = plot.anchor || plot.gate;
     const [mx, mz] = plot.kind === 'wall' && anchor ? [anchor[0] + 0.5, anchor[1] + 0.5] : [plot.cx, plot.cz];
     const padR = plot.kind === 'wall' ? 0.5 : plot.kind === 'hq' ? 2.3 : 1.2;
-    const role = plot.kind === 'motor_pool' ? 'armor' : plot.kind === 'airfield' ? 'air'
-      : kind.unit ? 'army' : ['house','farm','mill','mine'].includes(plot.kind) ? 'economy'
-      : ['workshop','hero_forge'].includes(plot.kind) ? 'support' : 'defense';
+    const role = plotPresentationRole(plot.kind);
     const beacon = this._makeBeacon(mx, mz, padR, role);
     g.add(beacon);
     g.userData.beacon = beacon;
@@ -7975,26 +7985,28 @@ class App {
         gem.rotation.y = t * 2;
         gem.position.y = 0.75 + Math.sin(t * 2.4 + plot.id) * 0.08;
       }
-      // Pad tag: what goes here + what it costs, on every free spot.
-      if (!built && !nt.branch) {
-        const tagKey = PLOT_KINDS[plot.kind].icon + '|' + Math.ceil(nt.cost);
+      // Keep the role beacons on the field. Near the hero, add names and prices.
+      const showPrice = heroNear && !built && !nt.branch && !active;
+      const plotName = PLOT_KINDS[plot.kind].name;
+      if (showPrice) {
+        const tagKey = plotName + '|' + Math.ceil(nt.cost);
         if (ud.tagKey !== tagKey) {
           ud.tagKey = tagKey;
           if (ud.tag) { rec.group.remove(ud.tag); ud.tag.material.map.dispose(); ud.tag.material.dispose(); }
-          ud.tag = this._makeLabelSprite(PLOT_KINDS[plot.kind].icon, `${Math.ceil(nt.cost)}`);
+          ud.tag = this._makeLabelSprite(plotName, `${Math.ceil(nt.cost)} gold`, true);
           ud.tag.scale.set(2.0, 1.0, 1);
           const [tx, tz] = ud.labelPos;
           ud.tag.position.set(tx, 1.7, tz);
           rec.group.add(ud.tag);
         }
       }
-      if (ud.tag) ud.tag.visible = !built && !nt.branch && plot.id !== pipPlotId;
-      const wantSub = plot.ruinSection&&!plot.tier ? 'Tap to repair' : nt.branch ? 'choose!'
+      if (ud.tag) ud.tag.visible = showPrice;
+      const wantSub = plot.ruinSection&&!plot.tier ? 'Repair this ruin' : nt.branch ? 'Choose an option'
         : nt.mode === 'repair' ? 'repair'
         : nt.mode === 'rebuild' ? 'rebuild'
         : this._plotRole(plot, nt, true);
-      const actionIcon = nt.mode === 'repair' ? '🔧' : nt.mode === 'rebuild' ? '🏗️' : built ? '⬆️' : PLOT_KINDS[plot.kind].icon;
-      const wantKey = actionIcon + '|' + wantSub;
+      const actionLabel = nt.mode === 'repair' ? 'Repair' : nt.mode === 'rebuild' ? 'Rebuild' : built ? 'Upgrade' : plotName;
+      const wantKey = actionLabel + '|' + wantSub;
       ud.label.visible = active;
       if (ud.label.visible && ud.labelKey !== wantKey) {
         ud.labelKey = wantKey;
@@ -8002,11 +8014,12 @@ class App {
         rec.group.remove(ud.label);
         ud.label.material.map.dispose();
         ud.label.material.dispose();
-        ud.label = this._makeLabelSprite(actionIcon, wantSub);
+        ud.label = this._makeLabelSprite(actionLabel, wantSub, true);
         ud.label.position.set(lx, built ? 3.1 : 2.1, lz);
         rec.group.add(ud.label);
       }
-      if (ud.label.visible) ud.label.position.y = (built ? 3.1 : 2.1) + Math.sin(t * 2 + plot.id) * 0.12;
+      if (ud.label.visible) ud.label.position.y = (built ? 3.1 : 2.1)
+        + (this.motionPreference.matches ? 0 : Math.sin(t * 2 + plot.id) * 0.12);
 
       if (ud.pips) ud.pips.sprite.visible = false;
       ud.ring.visible = !!active;
@@ -9758,101 +9771,12 @@ class App {
     else this._closeBuildPanel();
   }
 
-  // A founding flag under the pointer: anywhere inside its gold ring counts,
-  // so the flag is easy to hit from the usual camera distance.
-  _siteUnderPointer(e) {
-    if (!this.game || this.game.castleCapture || this.game.phase !== 'found' || !this.terrain || !this.camera) return null;
-    const rect = this.canvas.getBoundingClientRect();
-    const pointer = new THREE.Vector2((e.clientX - rect.left) / rect.width * 2 - 1, 1 - (e.clientY - rect.top) / rect.height * 2);
-    const ray = new THREE.Raycaster();
-    ray.setFromCamera(pointer, this.camera);
-    const hit = ray.intersectObject(this.terrain, true)[0];
-    if (!hit) return null;
-    // The site marker's ring is 6 tiles across.
-    let best = -1;
-    let bestDist = 6 * 6;
-    this.map.sites.forEach((s, i) => {
-      const d = (hit.point.x - s.x) ** 2 + (hit.point.z - s.z) ** 2;
-      if (d <= bestDist) { bestDist = d; best = i; }
-    });
-    return best < 0 ? null : best;
+  _siteUnderPointer(event) {
+    return siteUnderPointer(this, event);
   }
 
-  _plotUnderPointer(e) {
-    if (!this.game || !this.terrain || !this.camera) return null;
-    const rect = this.canvas.getBoundingClientRect();
-    const pointer = new THREE.Vector2((e.clientX - rect.left) / rect.width * 2 - 1, 1 - (e.clientY - rect.top) / rect.height * 2);
-    const ray = new THREE.Raycaster();
-    ray.setFromCamera(pointer, this.camera);
-    // Tall visible buildings take precedence over the ground behind them.
-    const game = this.game;
-    const combinedArms = combinedArmsFor(game.levelId, game.mode);
-    const eligible = plot => plot && game._ownsPlot(this.myPlayer, plot)
-      && game.firstSiegePlotVisible(plot) && !game.plotLocked(plot);
-    const candidates = new Map();
-    for (const [id, rec] of this.plotMeshes) {
-      if (rec.group?.visible) candidates.set(rec.group, { id, building: false });
-    }
-    for (const rec of this.buildingMeshes.values()) {
-      if (rec.b?.plotId != null && rec.mesh?.visible) candidates.set(rec.mesh, { id: rec.b.plotId, building: true });
-    }
-    let marker = null;
-    const hits = ray.intersectObjects([...candidates.keys()], true);
-    findMarker: for (const hit of hits) {
-      for (let node = hit.object; node; node = node.parent) {
-        if (combinedArms && !node.visible) break;
-        const found = candidates.get(node);
-        if (!found) continue;
-        const plot = game.plots.find(item => item.id === found.id);
-        if (!eligible(plot)) break;
-        if (found.building || !combinedArms) return plot;
-        marker = plot;
-        break findMarker;
-      }
-    }
-
-    const hit = ray.intersectObject(this.terrain, true)[0];
-    if (!hit) return marker;
-    const { x, z } = hit.point;
-    if (combinedArms) {
-      // A neighboring cost sprite can project over a production pad at phone
-      // zoom. A tap inside the foundation's footprint selects that pad.
-      const pad = game.plots.find(plot => plot.tier === 0
-        && (plot.kind === 'motor_pool' || plot.kind === 'airfield')
-        && x >= plot.x && x < plot.x + plot.size && z >= plot.z && z < plot.z + plot.size
-        && eligible(plot));
-      if (pad) return pad;
-    }
-    if (marker) return marker;
-    // Zoomed out, a plot is a dozen pixels wide: a click a little off its ring
-    // should still take it. The pad stays about ten screen pixels.
-    const pad = this._plotPickPad(hit.point);
-    let best = null;
-    let bestDist = Infinity;
-    for (const plot of this.game.plots) {
-      if (!eligible(plot)) continue;
-      let dist = Infinity;
-      if (plot.kind === 'wall') {
-        const anchor = plot.anchor || plot.gate || [plot.cx, plot.cz];
-        dist = Math.hypot(x - (anchor[0] + 0.5), z - (anchor[1] + 0.5));
-        const onTile = plot.tiles?.some(([tx, tz]) => Math.abs(x - tx - 0.5) < 0.75 && Math.abs(z - tz - 0.5) < 0.75);
-        if (!onTile && dist > Math.max(1.6, pad)) continue;
-      } else if (x < plot.x - pad || x > plot.x + plot.size + pad || z < plot.z - pad || z > plot.z + plot.size + pad) {
-        continue;
-      } else dist = Math.hypot(x - plot.cx, z - plot.cz);
-      if (dist < bestDist) { bestDist = dist; best = plot; }
-    }
-    return best;
-  }
-
-  // How many world tiles ten screen pixels cover at a ground point. Used as
-  // the pick pad so a zoomed-out camera keeps plots clickable.
-  _plotPickPad(point) {
-    const rect = this.canvas.getBoundingClientRect();
-    const a = point.clone().project(this.camera);
-    const b = point.clone().add(_padProbe.set(1, 0, 0)).project(this.camera);
-    const pxPerTile = Math.hypot((b.x - a.x) * rect.width / 2, (b.y - a.y) * rect.height / 2);
-    return pickPadForPixels(pxPerTile);
+  _plotUnderPointer(event) {
+    return plotUnderPointer(this, event);
   }
 
   myHero() { return this.game ? this.game.heroes[this.myPlayer] : null; }
