@@ -1,6 +1,15 @@
+import {caissonWear} from './castle-pearl-bell.js';
+import {saddleWear} from './castle-empty-saddle.js';
+import {descentWear} from './castle-ninth-descent.js';
+import {giantWear} from './castle-painted-giant.js';
+import {violetWear} from './castle-violet-stair.js';
+import {bellWear} from './castle-bellwether.js';
+import {rotaryWear} from './castle-rotary-yard.js';
 // Original painted RTS materials. Presentation only: world-space texturing
 // never changes the tile graph, building footprints, or simulation RNG.
 import * as THREE from 'three';
+import {ledgerWear} from './castle-white-ledger.js';
+import {orchardWear} from './castle-amber-orchard.js';
 import { TILE } from './config.js';
 let sharedAtlas;
 function atlas() {
@@ -18,11 +27,60 @@ function atlas() {
 
 export function groundControl(map) {
   const N = map.size, data = new Uint8Array(N * N * 4);
+  // Survey sites are fitted test starts, not original roads or construction.
+  // Painting a circular bare pad around every candidate erased filmed meadow.
+  const storySurfaces=!!map.theme?.castleStorySurfaces;
+  const developedSites=map.referenceStudy ? [] : map.sites;
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
     const tile = map.tiles[z * N + x];
-    let wear = tile === TILE.PATH || tile === TILE.SAND ? 1 : 0;
+    let wear = tile === TILE.PATH ? 1 : tile === TILE.SAND ? (map.referenceStudy ? .68 : 1) : 0;
+    if(storySurfaces){
+    // P03's old raster has a squared patch of pure dirt beneath the flag.
+    // In the shader the control mask, not just vertex colour, sets soil.
+    // Replace only visual wear with a wind-scoured arc around a grassy core.
+    if(map.stormHarpYard && x>226&&x<260&&z>29&&z<60 && [TILE.PATH,TILE.SAND,TILE.GRASS].includes(tile)){
+      const X=x+.5-243,Z=z+.5-44,edge=Math.max(0,Math.min(1,(17-Math.abs(X))/5,(15-Math.abs(Z))/4));
+      const oval=Math.hypot((X+.8)/7,(Z-.3)/5.8);
+      const crescent=Math.exp(-((oval-.88)**2)/.045)*Math.max(.12,1-(X+Z)*.10);
+      const skid=Math.exp(-((Z+1.3-.22*X-1.2*Math.sin(.31*X))**2)/3.8);
+      wear+=(Math.min(.65,.10+.26*crescent+.24*skid)-wear)*edge;
+    }
+    if(map.starlingField?.[z*N+x]&&(tile===TILE.PATH||tile===TILE.SAND))wear*=1-map.starlingField[z*N+x]/255;
+    if(map.hearthField?.[z*N+x]&&(tile===TILE.PATH||tile===TILE.SAND))wear*=1-map.hearthField[z*N+x]/255*.92;
+    if(map.wingField?.[z*N+x]&&(tile===TILE.PATH||tile===TILE.SAND))wear*=1-map.wingField[z*N+x]/255*.89;
+    if(map.faceField?.[z*N+x]&&(tile===TILE.PATH||tile===TILE.SAND))wear*=1-map.faceField[z*N+x]/255*.86;
+    if(map.faceDust?.[z*N+x])wear=Math.max(wear,map.faceDust[z*N+x]/255*.69);
+    if(map.kilnDust?.[z*N+x]||map.kilnAsh?.[z*N+x])wear=Math.max(wear,(map.kilnDust[z*N+x]*.66+map.kilnAsh[z*N+x]*.28)/255);
+    if(map.lungFloor?.[z*N+x])wear=Math.max(wear,map.lungFloor[z*N+x]/255);
+    if(map.whaleField?.[z*N+x]&&(tile===TILE.PATH||tile===TILE.SAND))wear*=1-map.whaleField[z*N+x]/255;
+    if(map.whaleDust?.[z*N+x])wear=Math.max(wear,map.whaleDust[z*N+x]/255);
+    if(map.loomField?.[z*N+x]&&(tile===TILE.PATH||tile===TILE.SAND))wear*=1-map.loomField[z*N+x]/255;
+    if(map.loomWear?.[z*N+x])wear=Math.max(wear,map.loomWear[z*N+x]/255);
+    if(map.siphonField?.[z*N+x]&&(tile===TILE.PATH||tile===TILE.SAND))wear*=1-map.siphonField[z*N+x]/255;
+    if(map.siphonRelief?.[z*N+x])wear=Math.max(wear,map.siphonRelief[z*N+x]/255);
+    if(map.starlingWear?.[z*N+x]&&(tile===TILE.GRASS||tile===TILE.SAND||tile===TILE.PATH))wear=Math.max(wear,map.starlingWear[z*N+x]/255);
+    if(map.emberWear?.[z*N+x]&&tile===TILE.GRASS)wear=Math.max(wear,map.emberWear[z*N+x]/255);
+    if(map.pearlBell&&tile===TILE.GRASS)wear=caissonWear(x,z,wear);
+    if(map.emptySaddle && (tile===TILE.PATH||tile===TILE.SAND||tile===TILE.GRASS))wear=saddleWear(x,z,wear);
+    if(map.ninthDescent && (tile===TILE.PATH||tile===TILE.SAND||tile===TILE.GRASS))wear=descentWear(x,z,wear);
+    if(map.paintedGiant && (tile===TILE.PATH||tile===TILE.SAND||tile===TILE.GRASS))wear=giantWear(x,z,wear);
+    if(map.violetStair && (tile===TILE.PATH||tile===TILE.SAND||tile===TILE.GRASS))wear=violetWear(x,z,wear);
+    if(map.bellTrench && (tile===TILE.PATH||tile===TILE.SAND||tile===TILE.GRASS))wear=bellWear(x,z,wear);
+    if(map.rotaryYard && (tile===TILE.PATH||tile===TILE.SAND||tile===TILE.GRASS))wear=rotaryWear(x,z,wear);
+    if(map.whiteLedger && (tile===TILE.PATH||tile===TILE.SAND||tile===TILE.GRASS))wear=ledgerWear(x,z,wear);
+    if(map.orchard&&[TILE.PATH,TILE.SAND,TILE.GRASS].includes(tile))wear=orchardWear(x,z,wear);
+    if(map.stormglassWear?.[z*N+x]&&tile===TILE.GRASS)wear=Math.max(wear,map.stormglassWear[z*N+x]/255);
+    if(map.quietLineCenter && (tile===TILE.PATH||tile===TILE.SAND||tile===TILE.GRASS)){
+      const X=x-map.quietLineCenter.x,Z=z-map.quietLineCenter.z;
+      if(Math.abs(X)<27 && Math.abs(Z)<24){
+        const edge=Math.min(1,(27-Math.abs(X))/7,(24-Math.abs(Z))/7);
+        const central=.33+.25*Math.cos(X*.25+.46*Math.sin(Z*.44))*.55+.14*Math.cos(Z*.41-X*.24);
+        wear += (central-wear)*edge;
+      }
+    }
+    }
     // Working ground around the keep, grassy shoulders around each district.
-    for (const site of map.sites) {
+    for (const site of developedSites) {
       const d = Math.hypot(x + .5 - site.x, z + .5 - site.z);
       wear = Math.max(wear, Math.max(0, 1 - d / 20) * .92);
     }
@@ -30,7 +88,7 @@ export function groundControl(map) {
     data[k] = Math.round(wear * 255);
     data[k + 1] = tile === TILE.FOREST ? 255 : 0;
     data[k + 2] = tile === TILE.MOUNTAIN ? 255 : 0;
-    data[k + 3] = tile === TILE.WATER ? 255 : 0;
+    data[k + 3] = tile === TILE.WATER ? 255 : map.referenceStudy && tile === TILE.SHALLOW ? 90 : 0;
   }
   const texture = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
   texture.magFilter = texture.minFilter = THREE.LinearFilter;
@@ -66,7 +124,7 @@ const TIER_PBR = {
 };
 
 export function environmentMaterial(kind, options = {}) {
-  const { control = null, size = 200, organic = 1, unlit = false, ...params } = options;
+  const { control = null, size = 200, organic = 1, study = false, unlit = false, ...params } = options;
   const material = unlit ? new THREE.MeshBasicMaterial(params) : new THREE.MeshLambertMaterial(params);
   if (!unlit) {
     const [roughness, metalness, env] = TIER_PBR[kind] || TIER_PBR.stone;
@@ -115,6 +173,19 @@ export function environmentMaterial(kind, options = {}) {
       diffuseColor.rgb=mix(diffuseColor.rgb,painted*1.25,.90);
       diffuseColor.rgb*=mix(.94,1.06,macro)*mix(.98,1.02,noise);
     `;
+    const surveyGround = /* glsl */`
+      // Large irregular earthen patches and forest litter break up grazing
+      // fields. Keep material transitions low-contrast; never imply a road.
+      float moss = artNoise(p*.145+vec2(9.7,2.1));
+      float mottling = artNoise(p*.31+macro*.85);
+      float edges=smoothstep(.17,.86,control.g);
+      diffuseColor.rgb *= mix(vec3(.91,.95,.90),vec3(1.06,1.05,.96),mottling);
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.77,.89,.65),smoothstep(.47,.83,moss)*.45);
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.76,.88,.77),edges*.32);
+      float sand=smoothstep(.57,.66,control.r)*(1.-smoothstep(.70,.78,control.r));
+      float beachGrain=artNoise(p*.76+vec2(6.,9.));
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.18,.20,.166),vec3(.24,.24,.196),moss)*(.92+.13*beachGrain),sand*.73);
+    `;
     const stone = /* glsl */`
       vec3 face=abs(normalize(cross(dFdx(artWorld),dFdy(artWorld))));
       vec2 stoneUV=face.y>.65?artWorld.xz:vec2(face.x>face.z?artWorld.z:artWorld.x,artWorld.y);
@@ -146,6 +217,15 @@ export function environmentMaterial(kind, options = {}) {
       float fracture=pow(1.-abs(sin(horizontal*2.2+warp*1.4+artWorld.y*.16)),9.);
       float ledge=artNoise(vec2(horizontal*.4,artWorld.y*.8));
       diffuseColor.rgb*= (.64+grain*1.8)*mix(mix(.86,1.1,bedding),.9+artNoise(artWorld.xz*.9)*.2,top)*(1.-seam*.26*(1.-top))*(1.-fracture*.24*(1.-top))*mix(.91,1.1,ledge);
+    `;
+    const surveyRock = /* glsl */`
+      // Vertical weathering joints interrupt horizontal strata on exposed
+      // faces. Shared world coordinates keep seams continuous around corners.
+      float fault=artNoise(vec2(horizontal*.49+artWorld.y*.08,artWorld.y*.12)+vec2(11.,4.));
+      float cleavage=1.-smoothstep(.016,.087,abs(fault-.49));
+      float lichen=smoothstep(.51,.75,artNoise(artWorld.xz*.29+artWorld.y*.22));
+      diffuseColor.rgb*=1.-cleavage*(1.-top)*.21;
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.91,1.07,.86),lichen*.4);
     `;
     const building = /* glsl */`
       vec3 n=abs(normalize(cross(dFdx(artWorld),dFdy(artWorld))));
@@ -195,16 +275,16 @@ export function environmentMaterial(kind, options = {}) {
       vec3 shade=mix(vec3(.72,.85,.88),vec3(1.12,1.08,.86),plane);
       diffuseColor.rgb*=shade*(.78+leaves*.14+clumps*.24);
     `;
-    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + (kind === 'ground' ? terrain : kind === 'rock' ? rock : kind === 'soil' ? soil : kind === 'armor' ? armor : kind === 'deck' ? deck : kind === 'building' ? building : kind === 'foliage' ? foliage : stone));
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + (kind === 'ground' ? terrain+(study?surveyGround:'') : kind === 'rock' ? rock+(study?surveyRock:'') : kind === 'soil' ? soil : kind === 'armor' ? armor : kind === 'deck' ? deck : kind === 'building' ? building : kind === 'foliage' ? foliage : stone));
   };
-  material.customProgramCacheKey = () => 'frontier-art-v6-' + kind;
+  material.customProgramCacheKey = () => 'frontier-art-v7-' + kind + '-' + study;
   return material;
 }
 
 // One animated surface, no extra render target or water geometry subdivision.
 // The same control texture gives shallow shores a different value from depth.
 export function waterMaterial(map) {
-  const control=groundControl(map),time={value:0},lava=map.isLava();
+  const study=!!map.referenceStudy,control=groundControl(map),time={value:0},lava=map.isLava();
   const material=new THREE.MeshLambertMaterial({color:map.theme?.palette?.water??0x3f8fb0,
     transparent:true,opacity:lava ? .94 : .83,depthWrite:false,
     ...(lava?{emissive:0x7a1f08,emissiveIntensity:.8}:{})});
@@ -231,8 +311,21 @@ export function waterMaterial(map) {
       float ripple=sin(p.x*2.2+p.y*.7+flow*4.+artNoise(p*.8)*2.+waterTime*.65)*.5+.5;
       diffuseColor.rgb*=mix(1.45,.72,depth)*(.92+flow*.15);
       diffuseColor.rgb+=vec3(${lava?'0.06,0.014,0.003':'0.008,0.018,0.016'})*smoothstep(.91,.99,ripple)*(.4+flow*.6);
+      ${study?`
+      // Sample the *wet* mask independently of depth: a shallow/deep transition
+      // is submerged, NOT a hard white breaking wave down each side of the ford.
+      vec2 warp=vec2(flow-.5,artNoise(p*.39+vec2(3,6))-.5)*.62;
+      float centre=texture2D(artControl,(p+warp)/artMapSize).a;
+      float dry=1.-smoothstep(.04,.18,min(min(texture2D(artControl,(p+warp+vec2(.8,0.))/artMapSize).a,texture2D(artControl,(p+warp-vec2(.8,0.))/artMapSize).a),min(texture2D(artControl,(p+warp+vec2(0.,.8))/artMapSize).a,texture2D(artControl,(p+warp-vec2(0.,.8))/artMapSize).a)));
+      float lip=dry*smoothstep(.01,.21,centre);
+      float broken=smoothstep(.38,.71,artNoise(p*.95+warp+waterTime*.035));
+      diffuseColor.rgb+=vec3(.095,.12,.112)*lip*broken;
+      // Quiet desaturated stones below shallow water. No fake islands or sprites.
+      float silt=artNoise(p*.57+warp*2.);
+      diffuseColor.rgb*=1.+(silt-.5)*.21*(1.-depth);
+      `:''}
     `);
   };
-  material.customProgramCacheKey=()=> 'landscape-water-v1-'+lava;
+  material.customProgramCacheKey=()=> 'landscape-water-v2-'+lava+'-'+study;
   return material;
 }

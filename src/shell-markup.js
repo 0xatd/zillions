@@ -20,9 +20,11 @@ export function shellMarkup() {
   return `
     <div id="toasts" aria-live="polite"></div><button type="button" id="social-toggle" aria-haspopup="dialog" aria-controls="social-panel" aria-expanded="false">Friends <span id="social-count">—</span></button><dialog id="social-panel" aria-labelledby="social-title"><header><div><small>YOUR NETWORK</small><h2 id="social-title">Friends &amp; Party</h2></div><button type="button" id="social-close" aria-label="Close friends">Close</button></header><p id="social-status" role="status">Sign in to see your friends.</p><button type="button" id="social-refresh">Refresh</button><div id="social-content"></div></dialog>
     <div id="topbar" class="hidden">
+      <aside id="site-capture" hidden aria-label="Territory"><b></b><span></span><progress aria-label="Time held" max="15" value="0"></progress><button type="button" hidden>Attack defenses</button></aside>
       <div class="res gold" id="r-gold" title="Gold — income is paid automatically, coins drop from fighting. Select a plot and pay its price to build"><b>0</b></div>
       <div class="res" id="r-day" title="Threat — rises with the clock, with every hive still standing, and with every node you take"><b>Threat 1</b></div>
       <div class="res" id="r-front" title="Lane nodes you hold · hive nests still mustering"><b>0</b> · <b>0</b></div>
+      <details id="siege-orders" class="hidden"><summary><b id="siege-count"></b> · <span id="siege-side">Orders</span></summary><section aria-label="Siege objectives"><strong id="siege-instruction"></strong><div id="siege-diplomacy" hidden aria-label="Alliance offers"></div><p id="siege-targets"></p><div id="siege-quests" aria-label="Side objectives — select to locate"></div></section></details>
       <div class="res" id="r-army" title="Living troops in your shared army">Troops 0</div><div class="res" id="r-z" title="Enemies currently in allied sight">Visible 0</div>
       <div class="netdiag hidden" id="netdiag" title="Live multiplayer route, latency, jitter buffer, and device frame rate"></div>
       <div class="sep"></div>

@@ -1,0 +1,22 @@
+# P25 · The Blue Lung
+
+Authored Iron Rain fiction. The original reference confirms a base marker, not the fungi, miners, clay beds, gates or raid spawns.
+
+The miners kept a giant blue lung alive above their settlement to filter the black dust. Its failed copper intake lies below a cluster of pleated fruiting bodies. The ridge carries the canopy; the low, moist soil forks below it into eastern and southern beds. The east fork leads outside to a regrowing Spore Garden. The colony is discovered as masonry footings on the approaches, not a gratis perimeter.
+
+- **Bellows Gate (west):** short, cheaper neck between forest outcrops. The intake and nearest mill are on its friendly side. Two interior tower plots cover the outside mouth.
+- **Spore Gate (east):** longer curtain, real two-tile opening; its guns protect the gate rather than automatically securing the distant garden. The small house beyond the southeastern return wall is also exposed.
+- **Ash Gate (south):** low southern bed and a road between rocky shoulders. The gun terraces and ranger camp occupy separate, reachable pads. The west and south avenues do not funnel through the eastern gate.
+- **Room and resources:** within 18 tiles the survey finds 861 reachable buildable terrain cells (not free building slots). The authored economic plots are three mills including the outside garden, four farms, a mine and four houses. Six paid towers, three camps and the HQ occupy the other plots. Twenty-one physical repair pieces close the envelope. The upper ridge measures 5.14; the low bed 1.12; the founding court 1.86. Values use the game's world-space relief. Saves without the P25 layout flag retain the old 19 plots.
+- **Expansion decision:** the outside garden costs 20, adds 16.5 gold/min at tier one, and took 6.03 seconds of actual first-scout movement to enter purchase range. In two identically timed seven-walker openings from the same paid save, guarding forward with five troops retained 380/380 HP and income; holding those five at the keep lost the garden.
+- **Defense tests:** twelve controlled walkers at each of the three real exterior mouths. The two assigned towers at each mouth both fired within the opening two seconds. All 36 attackers died; exterior melee never hit a gun before breach, **not** immunity after breach. Separate no-tower drill: a defender on a single purchased parapet fired five times; six walkers were killed. A real browser click bought Filter bay 8 for five gold and left all 20 other breaches open. Full construction used normal repair and payment commands in the live simulation, not staged tiers or bonus funds. Fifteen troops were on the decks when the complete paid save was taken.
+
+Evidence: workspace `outputs/blue-lung/final/`. `01-scout.jpg` and `02-colony.jpg` show the ridge from the same camera. `03-east-scout.jpg` and `04-east-colony.jpg` show the outer garden and gate; `05-paid-section.jpg` shows the first individual click. Gate/tower placement: `plan.svg`. Control results: `gates.json`, `rampart.json`, `garden.json`, `capacity.json`, `paid-game.json`, `browser-click.json`, `tests.log`. These are local game captures and scenario drills, not a full-duration flagship playthrough or release claim.
+
+For the complete footprint in one frame, use `06-whole-scout.jpg` / `07-whole-colony.jpg`. A landscape phone overview is `08-phone-colony.jpg`. The placement drawing is also provided as `plan.png`. Six blue-lung tests passed; the combined blue-lung, neighbor fossil-site and flagship gate suite passed 16/16 locally.
+
+### Eastern garden revision
+
+The original breathing bed competed with the walking route. Its top layer now follows a narrow ochre track; three asymmetrical cultivation benches and broken retaining edges climb the north shoulder rather than painting over the gate mouth or mill. Actual terrain rises from 0.95 on the approach to 1.57 and 2.00 on the lower and middle shelves. The scout now travels just outside the eastern threshold before capture, keeping the ruined opening and the garden in genuine sight. No walls, plots, tower positions or costs changed.
+
+For this revision use **`outputs/blue-lung/garden-terrace/gate-and-garden.jpg`** (matched gameplay), or its full-resolution originals `03-east-scout.jpg` / `04-east-colony.jpg`. The wide canopy views, paid snapshots, one-click receipt and seven local tests are in the same directory. In a fresh guard comparison, the garden again survived at 380/380 with a squad and was lost when the same squad stayed home.

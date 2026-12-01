@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {extname,resolve,sep} from 'node:path';
 const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.glb':'model/gltf-binary','.woff2':'font/woff2','.ogg':'audio/ogg'};
 export async function startReviewServer(){
- const root=resolve(new URL('..',import.meta.url).pathname);
+ const root=resolve(process.env.QA_SERVED_ROOT || new URL('..',import.meta.url).pathname);
  const server=createServer(async(req,res)=>{
   try {
    const path = new URL(req.url, 'http://local').pathname;

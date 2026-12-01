@@ -1,0 +1,9 @@
+# Castle Defense — Last Stand: local three-seat playtest
+
+This opt-in **original Zillions Iron Rain scenario** shares the surveyed castle terrain but is not the no-waves study or a claim about WC3 trigger coordinates. It uses ordinary founding, income, troop orders, automatic hive musters, Keep defeat, destruction of two live enemy bases and the commander victory check. No scripted deadline or forced ending. It pays no campaign rewards and never goes through the backend room or match-ticket services. Launch in three isolated clients with the local mailbox only; none may control the other seats.
+
+The existing solo study is unchanged at 1000001. The test launcher explicitly enables a separate 1000002 on loopback before the app loads. Browser → Arcade → Castle Defense — Last Stand → Play → Invite uses standard guest links and three distinct peer IDs. The host stays rendered; the guest seats omit WebGL drawing to keep the shared test box usable while each runs a full client and its own lockstep simulation. Only the host is recorded.
+
+1. Pick a fresh private evidence directory and export CCD_RUN_DIR in all four shells.
+2. Run node scripts/castle-coop-loopback.mjs. Have **three different operators** run node scripts/castle-coop-seat.mjs host, guest2 and guest3 respectively. The host starts only when all three seats are ready/connected. Room and seat files stay local.
+3. Each operator reads their own -state.json and appends one command per completed line to their own -orders.jsonl. Example: {"t":"horder","k":"move","x":216.5,"z":136.5}. The client supplies its own player index. Do not set or mutate game state. The three input logs and final states document who played which seat. Video is an uninterrupted real-time capture of host presentation; an accelerated copy may omit pre-game setup, not gameplay.

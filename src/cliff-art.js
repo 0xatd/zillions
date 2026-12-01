@@ -10,7 +10,7 @@ import { environmentMaterial } from './environment-art.js';
 export function buildCliffCrown(map,tileCH) {
   const group=new THREE.Group();group.name='cliff-crown-kit';
   if(!tileCH||!map.ledgeW)return group;
-  const positions=[],edges=new Map(),N=map.size,profile=biomeKit(map).cliffs;
+  const positions=[],edges=new Map(),N=map.size,profile=map.referenceStudy?{...biomeKit(map).cliffs,lift:.045,relief:.025}:biomeKit(map).cliffs;
   const crest=([x,z,y])=>[x,y+profile.lift+profile.relief*Math.sin(x*.63+z*.41)+profile.relief*.58*Math.sin(z*1.13-x*.39),z];
   // A graded-ramp neighbour gets the same stone, but as a flat cap a hair
   // above its tile: the crest must never read as an obstruction across the
@@ -57,8 +57,23 @@ export function buildCliffCrown(map,tileCH) {
     const p=positions.slice(i,i+3),id=p.map(n=>n.toFixed(4)).join(',');
     if(!vertices.has(id)){vertices.set(id,unique.length/3);unique.push(...p);}indices.push(vertices.get(id));
   }
+  // The grass crown rolls into an exposed mineral lip. Reuse the real welded
+  // topological perimeter; interior triangle seams are not geological seams.
+  const rockRim=new Set();
+  if(map.referenceStudy)for(const {a,b,kind} of edges.values())if(kind!==2)for(const v of [a,b])rockRim.add(key((kind===1?flat:crest)(v)));
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(unique,3));geometry.setIndex(indices);geometry.computeVertexNormals();
-  const material=environmentMaterial('rock',{color:new THREE.Color(map.colorOf(TILE.MOUNTAIN)).lerp(new THREE.Color(profile.tint),.42),side:THREE.DoubleSide});
+  if(map.referenceStudy){
+    const colors=[],grass=new THREE.Color(map.colorOf(TILE.GRASS)).multiplyScalar(.85);
+    const rock=new THREE.Color(0x889382),moss=grass.clone().lerp(new THREE.Color(0x637b50),.38);
+    for(let i=0;i<unique.length;i+=3){
+      const x=unique[i],y=unique[i+1],z=unique[i+2],n=(Math.sin(x*1.18+z*.41)+Math.cos(z*.73-x*.41)+2)*.25;
+      const c=moss.clone().lerp(grass,n);
+      if(rockRim.has(key([x,y,z])))c.lerp(rock,.28+.46*n);
+      colors.push(c.r,c.g,c.b);
+    }
+    geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  }
+  const material=environmentMaterial(map.referenceStudy?'foliage':'rock',{vertexColors:!!map.referenceStudy,color:map.referenceStudy?0xffffff:new THREE.Color(map.colorOf(TILE.MOUNTAIN)).lerp(new THREE.Color(profile.tint),.42),side:THREE.DoubleSide});
   const mesh=new THREE.Mesh(geometry,material);mesh.name='exposed-cliff-crown';mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);
   return group;
 }

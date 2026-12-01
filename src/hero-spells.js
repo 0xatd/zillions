@@ -64,7 +64,7 @@ export function castSpell(g,h,slot,input={}) {
   if(ab.spell==='taunt'){h.fortifyT=ab.duration;h.fortifyArmor=ab.armor;h.fortifyThorns=0;for(const z of g.zombies)if(effect.targets.includes(z.id)){z.targetU=h;z.retarget=.3;z.state=2;z.windup=null;}}
   if(ab.spell==='buff'){
     const mods=Object.fromEntries(Object.entries(ab.mods).map(([key,v])=>[key,value(v,rank)]));
-    for(const ally of g.units)if(!ally.dead&&(ab.selfOnly?ally.id===h.id:d2(h,ally)<=ab.radius**2))applyUnitBuff(ally,ab.key,h.id,ab.duration,mods);
+    for(const ally of g.units)if((!g.alliedUnits||g.alliedUnits(h,ally))&&!ally.dead&&(ab.selfOnly?ally.id===h.id:d2(h,ally)<=ab.radius**2))applyUnitBuff(ally,ab.key,h.id,ab.duration,mods);
   }
   if(ab.spell==='aim'){s.aimT=ab.duration;s.aimRange=value(ab.rangeBonus,rank);s.aimRate=value(ab.attackSpeed,rank)||0;}
   setAbilityCooldown(h,slot,value(ab.cd,rank)*Math.max(.15,1-h.mods.cdr));
@@ -111,7 +111,7 @@ export function updateSpells(g,h,dt) {
       g.emit({type:'brewzone',x:e.x,z:e.z,r:e.radius,color:e.color||0xffb347});
       if(e.remaining>0)keep.push(e);
     } else if(e.kind==='mend') {
-      for(const ally of g.units)if(!ally.dead&&ally.hp>0&&d2(e,ally)<=e.radius**2)ally.hp=Math.min(ally.maxHp,ally.hp+e.heal);
+      for(const ally of g.units)if((!g.alliedUnits||g.alliedUnits(h,ally))&&!ally.dead&&ally.hp>0&&d2(e,ally)<=e.radius**2)ally.hp=Math.min(ally.maxHp,ally.hp+e.heal);
       g.emit({type:'mend',x:e.x,z:e.z,radius:e.radius,color:e.color||0xb7f0c8});
     } else if(e.kind==='ward') {
       const duration=Math.min(activeDt,e.t);e.t-=duration;
@@ -119,7 +119,7 @@ export function updateSpells(g,h,dt) {
         if(e.slow){z.slowT=Math.max(z.slowT||0,.6);z.slowMul=Math.min(z.slowMul??1,e.slow);}
         if(e.damage)hit(g,h,{...e,damage:e.damage*duration,stun:0},z);
       }
-      if(e.heal)for(const ally of g.units)if(!ally.dead&&ally.hp>0&&d2(e,ally)<=e.radius**2)ally.hp=Math.min(ally.maxHp,ally.hp+e.heal*duration);
+      if(e.heal)for(const ally of g.units)if((!g.alliedUnits||g.alliedUnits(h,ally))&&!ally.dead&&ally.hp>0&&d2(e,ally)<=e.radius**2)ally.hp=Math.min(ally.maxHp,ally.hp+e.heal*duration);
       if(e.t>0)keep.push(e);
       g.emit({type:'brewzone',x:e.x,z:e.z,r:e.radius,color:e.color||0x8fd6ff});
     } else if(e.kind==='zone') {

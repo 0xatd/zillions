@@ -10,7 +10,7 @@ import { generatePlots, CITY_PLANS } from '../src/plots.js';
 import { Game } from '../src/game.js';
 import { SITE_FORMS, rimRadius, rimMaxRadius } from '../src/site-plan.js';
 const landShares = [];
-import { LEVELS, LABYRINTH_LEVELS, levelById, galaxyLevel, TILE, TILE_INFO, ITEMS, PACK_SLOTS, SIEGE, itemInfo } from '../src/config.js';
+import { LEVELS, LABYRINTH_LEVELS, CUSTOM_LEVELS, levelById, galaxyLevel, TILE, TILE_INFO, ITEMS, PACK_SLOTS, SIEGE, itemInfo } from '../src/config.js';
 
 const REPORT = process.argv.includes('--report');
 
@@ -561,8 +561,11 @@ const usedTerrain = new Set(LEVELS.map((l) => l.theme.terrain));
   console.log(`map-check: rim closed by land ${landShares.map((v) => Math.round(v * 100) + '%').join(' ')}`);
 }
 const labyrinthTerrain = new Set(LABYRINTH_LEVELS.map((l) => l.theme.terrain));
+// Isolated reconstruction studies have their own geometry/restore tests; they
+// must never be appended to campaign LEVELS just to satisfy registry coverage.
+const studyTerrain = new Set(CUSTOM_LEVELS.map(l => l.theme.terrain));
 for (const key of Object.keys(TERRAIN_SHAPES)) {
-  assert.ok(usedTerrain.has(key) || labyrinthTerrain.has(key), `landform "${key}" is not used by any level`);
+  assert.ok(usedTerrain.has(key) || labyrinthTerrain.has(key) || studyTerrain.has(key), `landform "${key}" is not used by any level`);
 }
 // The star crag is a galaxy-only landform since the badlands outpost took L3.
 const usedPlans = new Set([...LEVELS.map((l) => l.theme.city),
