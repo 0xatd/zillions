@@ -3303,7 +3303,10 @@ export class UI {
         const label = abilityKeyLabel(this._binds || loadBinds(), slot);
         return `<button class="hud-ability" data-ability-slot="${slot}" ${h.dead || cd > 0 || empty || noMana || ability.passive ? 'disabled' : ''} aria-label="${escapeHtml(ability.name)}" title="${escapeHtml(`${ability.name} — ${ability.desc || ''}`)}"><kbd>${label}</kbd>${abilityGlyph(ability)}<span class="hud-ability-name">${escapeHtml(ability.name)}</span><small>${noMana ? 'Low mana' : empty ? Math.ceil(charge.t)+'s' : cd > 0 ? Math.ceil(cd) + 's' : ''}</small></button>`;
       }).join('');
-      if (slots.innerHTML !== slotMarkup) slots.innerHTML = slotMarkup;
+      if (this._abilitySlotMarkup !== slotMarkup) {
+        this._abilitySlotMarkup = slotMarkup;
+        slots.innerHTML = slotMarkup;
+      }
 
       // The one big contextual button: found the city, or cast the signature ability.
       const big = q('#bigaction');
