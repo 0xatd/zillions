@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {tickHeroProjectiles, updateHeroAttack} from '../src/hero-attacks.js';
 import {Game} from '../src/game.js';
 import {TILE,XP_RADIUS} from '../src/config.js';
 import {stateHash} from '../src/lockstep-hash.js';
@@ -65,4 +66,37 @@ test('brute windup cannot finish through a newly blocked corner',()=>{
  const g=fresh(),h=g.heroes[0];h.x=21.1;h.z=21.1;const e=enemy(g,'brute',20.9,20.9);
  const hp=h.hp;ticks(g,1);assert.ok(e.windup);g.occ[20*g.map.size+21]=999;
  ticks(g,6);assert.equal(h.hp,hp,'melee smash crossed an intact corner');assert.equal(e.windup,null);
+});
+
+
+test('Rykus alerts nearby creeps at release and near the target at contact, even when moving afterward', () => {
+ const g = fresh('sniper'), h = g.heroes[0];
+ const nearMuzzle = g._spawnZombie('walker', 16, 20, false);
+ const target = g._spawnZombie('walker', 30, 20, false);
+ const nearImpact = g._spawnZombie('walker', 33, 20, false);
+ const elsewhere = g._spawnZombie('walker', 20, 31, false);
+ const originalHp = target.hp;
+ h.target = target;
+ h.cooldown = 0;
+ updateHeroAttack(g, h, .01, 1);
+ assert.equal(h.attack.duration, .24);
+ h.mx = 1;
+ updateHeroAttack(g, h, .24, 1);
+ assert.equal(h.attack, null);
+ assert.equal(nearMuzzle.state, 0);
+ assert.equal(h.attackShots.length, 0);
+
+ h.mx = 0;
+ updateHeroAttack(g, h, .01, 1);
+ updateHeroAttack(g, h, .24, 1);
+ assert.equal(nearMuzzle.state, 2);
+ assert.equal(nearImpact.state, 0);
+ assert.equal(target.hp, originalHp);
+ h.mx = 1;
+ updateHeroAttack(g, h, .01, 1);
+ tickHeroProjectiles(g, h, .5);
+ assert.ok(target.hp < originalHp);
+ assert.equal(nearImpact.state, 2);
+ assert.equal(elsewhere.state, 0);
+ assert.equal(g.events.filter(event => event.type === 'heroimpact').length, 1);
 });

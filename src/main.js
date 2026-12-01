@@ -8505,6 +8505,13 @@ class App {
       if(u.hero && u.attack && !rec.hit && !rec.cast){
         const prep=1-u.attack.t/u.attack.duration;
         Object.assign(pose,{y:0,z:-.1*prep,pitch:.18*prep,roll:-.08*prep});
+        if (u.key === 'sniper' && attackKind === 'hero') {
+          const aim = prep * prep * (3 - 2 * prep);
+          Object.assign(pose, { y: -0.045 * aim, z: 0.10 * aim, pitch: 0.14 * aim, roll: -0.045 * aim });
+        }
+      } else if (u.key === 'sniper' && attackKind === 'hero' && artState === 'attack') {
+        const kick = attackPulse ** 3;
+        Object.assign(pose, { y: 0.025 * kick, z: -0.14 * kick, pitch: -0.31 * kick, roll: 0.045 * kick });
       }
       const weaponParts = rec.mesh.userData.weaponParts || [];
       for (const part of weaponParts) {
@@ -10332,13 +10339,14 @@ class App {
           if(!visibleInFog(vision,e.tx,e.tz))break;
           this.hitFeedback ||= new HitFeedback(this.scene,(x,z)=>this.map.groundY(x,z));
           this.hitFeedback.show(e);
-          if(e.fromId===this.myHero()?.id&&e.damage>0)this.audio.hitConfirm(e.crit);
+          if(e.fromId===this.myHero()?.id&&e.damage>0)this.audio.hitConfirm(e.crit || e.precision);
           if (e.heroKey === 'sniper' && e.kind === 'hero') {
             if (e.damage > 0) {
               const hit = this._targetPoint(e, 'sniper');
-              const color = e.crit ? 0xffcc75 : 0xffeaba;
+              const strongHit = e.crit || e.precision;
+              const color = strongHit ? 0xffcc75 : 0xffeaba;
               this.burst(hit.x, hit.y, hit.z, {
-                count: e.crit ? 12 : 6, color, speed: 2.6, life: 0.18,
+                count: strongHit ? 12 : 6, color, speed: 2.6, life: 0.18,
                 size: 0.38, spread: 0.25, up: 0.6,
               });
             }
@@ -10364,6 +10372,16 @@ class App {
             }
           }
           this._unitAttackCue(e);
+          if (e.abilityKey === 'assassinate') {
+            const muzzle = this._muzzlePoint(e, 'sniper');
+            const hit = this._targetPoint(e, 'sniper');
+            this.audio.shoot('sniper');
+            this.stream(muzzle.x, muzzle.y, muzzle.z, hit.x, hit.y, hit.z,
+              { count: 12, color: 0x9ef5ff, size: 0.64, life: 0.2 });
+            this.burst(hit.x, hit.y, hit.z,
+              { count: 16, color: 0x9ef5ff, speed: 3, life: 0.26, size: 0.48 });
+            break;
+          }
           if (e.kind === 'melee') {
             this.audio.melee();
             this._impactRing(e.tx, e.tz, { color: 0xffd27a, count: 18, radius: 1.25, life: 0.26, size: 0.42 });
@@ -10691,6 +10709,7 @@ class App {
           this.audio.cast({ weave: 'smoke', grenade: 'shrapnel', hammer: 'sunstrike', fortify: 'shieldup', brew: 'splash', clone: 'shimmer', summon: 'shimmer' }[e.key] || e.key);
           const CAST_COLORS = {
             hammer: 0x7a9cf0, grenade: 0xd8b45e, weave: 0x7fd85e, fortify: 0x8fd0ff, brew: 0xffb347, clone: 0xffa64d, summon: 0x8fd6ff, choir: 0xf0d060,
+            shrapnel: 0x66e8ff, take_aim: 0xabbdff, assassinate: 0x9ef5ff,
             trueflight: 0xf3c53d, glass_sight: 0x9dffc2, meridian: 0xfff1c2,
             rift_lance: 0xd8721f, stillpoint: 0xffd27a, dread_well: 0x6a4fae, unmake: 0xfff1c9,
             mending_pulse: 0xb7f0c8, still_ward: 0x8fd6ff,

@@ -4770,7 +4770,7 @@ export class Game {
   wakeZombies(x, z, r) {
     const r2 = r * r;
     for (const zb of this.zombies) {
-      if (zb.state === AGGRO) continue;
+      if (zb.dead || zb.state === AGGRO) continue;
       if (dist2(zb.x, zb.z, x, z) < r2) zb.state = AGGRO;
     }
   }

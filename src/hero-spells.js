@@ -137,7 +137,7 @@ export function updateSpells(g,h,dt) {
       const z=g.zombies.find(z=>z.id===e.targetId&&!z.dead);
       if(z){
         if(e.radius){for(const other of g.zombies)if(d2(z,other)<=e.radius**2)hit(g,h,e,other);}else hit(g,h,e,z);
-        if(e.kind==='cull'&&z.boss&&z.dead){setAbilityCooldown(h,e.slot,0);s.cullArmor=(s.cullArmor||0)+.015;}g.emit({type:'shot',kind:'hero',heroKey:h.key,fromId:h.id,fx:h.x,fz:h.z,tx:z.x,tz:z.z,fy:1});}
+        if(e.kind==='cull'&&z.boss&&z.dead){setAbilityCooldown(h,e.slot,0);s.cullArmor=(s.cullArmor||0)+.015;}g.emit({type:'shot',kind:'hero',heroKey:h.key,abilityKey:e.key,fromId:h.id,fx:h.x,fz:h.z,tx:z.x,tz:z.z,fy:1,targetAirHeight:z.def?.airHeight});}
     }
   }
   for(const {effect,target} of zoneHits.values())hit(g,h,effect,target);
