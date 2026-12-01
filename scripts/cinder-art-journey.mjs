@@ -41,6 +41,8 @@ try {
     app._camDistTarget = null;
     app.camDist = 42;
     game.foundCity(0, 0);
+    app._consumeEvents();
+    app.shake = 0;
     // Arrange a completed perimeter for a visual test. Run the actual opening
     // waves and movement from that fixture without changing unit positions.
     for (const plot of game.plots.filter(plot => plot.kind === 'wall')) game._construct(plot, true);
@@ -62,12 +64,14 @@ try {
       waveCount: wave.length,
       westWave: nearbyWave(west), eastWave: nearbyWave(east),
       stateHash: app._stateHash(),
+      hasLandingCourt: !!app.plaza?.getObjectByName('cinder-landing-court'),
     };
   });
   assert.equal(initial.mapSeed, 20303);
   assert.equal(initial.matchSeed, 774488);
   assert.ok(initial.westWave > 0 && initial.eastWave > 0, 'both first waves are present');
   if (process.env.QA_BASELINE) {
+    assert.ok(initial.hasLandingCourt, 'the actual founding event mounted the Cinder landing court');
     const baseline = JSON.parse(await readFile(process.env.QA_BASELINE, 'utf8'));
     for (const key of ['keep', 'west', 'east', 'matchSeed', 'waveCount', 'westWave', 'eastWave', 'stateHash']) {
       assert.deepEqual(initial[key], baseline[key], `art preserves seeded match ${key}`);
