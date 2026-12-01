@@ -9580,30 +9580,45 @@ class App {
     const pointer = new THREE.Vector2((e.clientX - rect.left) / rect.width * 2 - 1, 1 - (e.clientY - rect.top) / rect.height * 2);
     const ray = new THREE.Raycaster();
     ray.setFromCamera(pointer, this.camera);
-    // A building is tall: the ground behind its footprint is not it. Ask the
-    // meshes first (buildings, then plot markers), then fall back to the ground.
-    const candidates = [];
-    for (const [id, rec] of this.plotMeshes) if (rec.group?.visible) candidates.push({ id, object: rec.group });
-    for (const rec of this.buildingMeshes.values()) if (rec.b?.plotId != null && rec.mesh?.visible) candidates.push({ id: rec.b.plotId, object: rec.mesh, building: true });
-    if (candidates.length) {
-      const hits = ray.intersectObjects(candidates.map((c) => c.object), true);
-      for (const hit of hits) {
-        let node = hit.object;
-        while (node) {
-          const found = candidates.find((c) => c.object === node);
-          if (found) {
-            const plot = this.game.plots.find((p) => p.id === found.id);
-            if (plot && this.game.firstSiegePlotVisible(plot) && !this.game.plotLocked(plot)) return plot;
-            break;
-          }
-          node = node.parent;
-        }
+    // Tall visible buildings take precedence over the ground behind them.
+    const game = this.game;
+    const combinedArms = combinedArmsFor(game.levelId, game.mode);
+    const eligible = plot => plot && game.firstSiegePlotVisible(plot) && !game.plotLocked(plot);
+    const candidates = new Map();
+    for (const [id, rec] of this.plotMeshes) {
+      if (rec.group?.visible) candidates.set(rec.group, { id, building: false });
+    }
+    for (const rec of this.buildingMeshes.values()) {
+      if (rec.b?.plotId != null && rec.mesh?.visible) candidates.set(rec.mesh, { id: rec.b.plotId, building: true });
+    }
+    let marker = null;
+    const hits = ray.intersectObjects([...candidates.keys()], true);
+    findMarker: for (const hit of hits) {
+      for (let node = hit.object; node; node = node.parent) {
+        if (combinedArms && !node.visible) break;
+        const found = candidates.get(node);
+        if (!found) continue;
+        const plot = game.plots.find(item => item.id === found.id);
+        if (!eligible(plot)) break;
+        if (found.building || !combinedArms) return plot;
+        marker = plot;
+        break findMarker;
       }
     }
+
     const hit = ray.intersectObject(this.terrain, true)[0];
-    if (!hit) return null;
-    const x = hit.point.x;
-    const z = hit.point.z;
+    if (!hit) return marker;
+    const { x, z } = hit.point;
+    if (combinedArms) {
+      // A neighboring cost sprite can project over a production pad at phone
+      // zoom. A tap inside the foundation's footprint selects that pad.
+      const pad = game.plots.find(plot => plot.tier === 0
+        && (plot.kind === 'motor_pool' || plot.kind === 'airfield')
+        && x >= plot.x && x < plot.x + plot.size && z >= plot.z && z < plot.z + plot.size
+        && eligible(plot));
+      if (pad) return pad;
+    }
+    if (marker) return marker;
     // Zoomed out, a plot is a dozen pixels wide: a click a little off its ring
     // should still take it. The pad stays about ten screen pixels.
     const pad = this._plotPickPad(hit.point);
