@@ -1,3 +1,4 @@
+import { canShootEnemy } from './combined-arms.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
 import {claimSiteIndex,castleClaimNotes} from './castle-claim.js';
 import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud-art.js';
@@ -1463,7 +1464,7 @@ export class UI {
     this._feel = feel;
     const options = `<div class="bindgroup">
       <h3>Camera and comfort</h3>
-      <p class="bindgroupdesc">Left-click selects a unit or building; drag to box-select your troops. Right-click moves the selection; right-click an enemy attack-moves. These options stay on this machine. Esc clears the selection, then opens the menu.</p>
+      <p class="bindgroupdesc">Click a unit or building to inspect it. On maps with a Motor Pool, right-click orders your hero and your army follows its stance. On other maps, drag to select troops and right-click to order them. Esc clears the selection, then opens the menu.</p>
       <label class="setrow"><span>Edge pan</span><input type="checkbox" id="set-edge-pan" ${feel.edgePan !== false ? 'checked' : ''}></label>
       <label class="setrow"><span>Lock mouse to game during matches (off: free cursor)</span><input type="checkbox" id="set-lock-mouse" ${feel.lockMouse === true ? 'checked' : ''}></label>
       <label class="setrow"><span>WASD camera</span><input type="checkbox" id="set-wasd-camera" ${feel.wasdCamera ? 'checked' : ''}></label>
@@ -2934,7 +2935,7 @@ export class UI {
     const key = JSON.stringify({
       id: card.plotId, site: card.siteIndex, kind: card.kind, canCancel: card.canCancel,
       gold: Math.floor(card.gold), tier: card.tier, hp: card.hp && Math.ceil(card.hp), maxHp: card.maxHp,
-      blurb: card.blurb,
+      blurb: card.blurb, muster: card.muster,
       work: work ? `${work.mode}:${Math.ceil(work.left)}:${work.cost}` : '',
       offers: (card.offers || []).map((offer) => offer.key + offer.cost).join(','),
       claim: card.claim ? `${card.claim.near}:${card.claim.afford}:${card.claim.rival}:${Math.ceil(card.claim.progress * 20)}` : '',
@@ -2986,16 +2987,26 @@ export class UI {
       const visible=!selection.enemy||fogVisionSources(game).some(s=>Math.hypot(s.x-unit?.x,s.z-unit?.z)<s.radius);
       if(selection.game!==game||!unit||unit.dead||unit.hp<=0||!visible){this._battlePanel=null;panel.classList.add('hidden');return;}
       const def=heroCopy(unit.def||{},unit===game.heroes[player]?this._hudCharacter:null),stats=unit.hero?game.heroStats(unit):null;
-      const activity=unit.windup?(unit.windup.kind==='acid'?'Aiming acid — move out of the ring':'Winding up a smash — move or interrupt'):unit.target?'Engaging a target':unit.moving?'Moving':selection.enemy?'Holding position':({defend:'Defending the city',guard:'Following the hero',attack:'Pushing the lanes'}[game.stanceFor?.(unit.ownerSeat??player)??game.stance]||'Holding position');
+      const windup = {
+        acid: 'Aiming acid. Move out of the ring.',
+        slam: 'Winding up a smash. Move or interrupt.',
+        ambush: 'About to erupt. Move away or interrupt.',
+        breach: 'Bracing to break the wall. Interrupt before impact.',
+        dive: 'Lining up a dive. Break range or interrupt.',
+        spore: 'Tracking aircraft. Break range or interrupt.',
+      }[unit.windup?.kind];
+      const activity=windup?windup:unit.target?'Engaging a target':unit.moving?'Moving':selection.enemy?'Holding position':({defend:'Defending the city',guard:'Following the hero',attack:'Pushing the lanes'}[game.stanceFor?.(unit.ownerSeat ?? player) ?? game.stance]||'Holding position');
       const hp=Math.max(0,Math.ceil(unit.hp)),max=Math.ceil(unit.maxHp);
       html=`<h3>${escapeHtml(def.name||(unit.type?unit.type[0].toUpperCase()+unit.type.slice(1):'Unit'))}</h3><p>${selection.enemy?'Enemy':unit.hero?'Allied hero':'Allied troop'} · ${escapeHtml(activity)}</p><div class="inspect-health"><span style="width:${Math.max(0,Math.min(100,unit.hp/unit.maxHp*100))}%"></span></div><b>${hp} / ${max} HP</b><dl><dt>Damage</dt><dd>${Math.round(stats?.damage??def.dmg??0)}</dd><dt>Range</dt><dd>${(stats?.range??def.ranged??def.range??.75).toFixed(1)}</dd><dt>Speed</dt><dd>${(stats?.speed??(selection.enemy?def.chase:def.speed)??0).toFixed(1)}</dd></dl>${def.desc?`<p>${escapeHtml(def.desc)}</p>`:''}`;
     }
     if(selection.mode==='unit' && selection.enemy) {
       const hero=game.heroes[player],enemy=game.zombies.find(z=>z.id===selection.id);
       const focused=hero?.focusId===enemy?.id,canFocus=game.canFocusEnemy(hero,enemy);
-      const focusAction=`<button class="focus-enemy" data-focus-enemy="${focused?'clear':enemy?.id}" ${!focused&&!canFocus?'disabled':''}>${focused?'Clear attack focus':'Focus attacks'}</button><p>${focused?'Your hero prioritizes this enemy.':canFocus?'Prioritize this enemy; movement stays manual.':'Move your hero into weapon range to focus.'}</p>`;
+      const airLimited = !!hero && !canShootEnemy(hero, enemy);
+      const airNote = 'Equip a ranged weapon or muster anti-air troops to engage flyers.';
+      const focusAction=`<button class="focus-enemy" data-focus-enemy="${focused?'clear':enemy?.id}" ${!focused&&!canFocus?'disabled':''}>${focused?'Clear attack focus':'Focus attacks'}</button><p>${airLimited?airNote:focused?'Your hero prioritizes this enemy.':canFocus?'Prioritize this enemy; movement stays manual.':'Move your hero into weapon range to focus.'}</p>`;
       const action = selection.touch
-        ? `<button type="button" class="focus-enemy" data-attack-enemy="${enemy.id}">Attack</button>`
+        ? `<button type="button" class="focus-enemy" data-attack-enemy="${enemy.id}"${airLimited ? ' disabled' : ''}>Attack</button>${airLimited ? `<p>${airNote}</p>` : ''}`
         : focusAction;
       html = html.replace('<dl>', action + '<dl>');
     }
@@ -3038,6 +3049,7 @@ export class UI {
     const siege = game.upcomingSiege();
     const launch = siege.length ? Math.min(...siege.map(({ seconds }) => seconds)) : null;
     const baseCount = siege.length > 1 ? ` · ${siege.length} fronts` : '';
+    const specialist = siege.filter(front => front.roster && front.seconds <= 7).sort((a, b) => a.seconds - b.seconds)[0];
     q('#r-day').innerHTML = game.level.terrainStudy ? '<b>Terrain exploration</b>' : founding
       ? game.castleCapture ? '<b>Scout a ruin</b>' : '🏳️ <b>Claim your ground</b>'
       : game.ironRain?.prep > 0
@@ -3048,12 +3060,14 @@ export class UI {
           ? `${['🕯️ <b>Quiet</b>', '👣 <b>Something follows</b>', '☠️ <b>The pursuit</b>', '🚨 <b>The flood</b>'][game.pursuitStage || 0]}<i class="threatbar" style="--f:${Math.min(100, ((game.pursuitTime || 0) / 360) * 100).toFixed(0)}%"></i>`
           : game.mode === 'daily'
             ? `⚔️ <b>Wave ${game.dailyCleared || 0}/${game.daily?.waves?.length || 0}</b>`
-            : launch !== null && launch <= 15
-              ? `<b>Muster ${launch}s${baseCount}</b>`
+            : specialist
+              ? `<b>${specialist.roster.warning} ${specialist.seconds}s</b>`
+              : launch !== null && launch <= 15
+                ? `<b>Muster ${launch}s${baseCount}</b>`
               : `<b>Threat ${game.threatLevel}</b><i class="threatbar" style="--f:${(frac * 100).toFixed(0)}%"></i>`;
-    q('#r-day').title = siege.length
-      ? 'Marked hives are next to muster. Dashed lines show likely approaches.'
-      : '';
+    q('#r-day').title = specialist
+      ? specialist.roster.response
+      : siege.length ? 'Marked hives are next to muster. Dashed lines show likely approaches.' : '';
     q('#r-day').classList.toggle('danger', !!game.finalStand || frac > 0.85 || (launch !== null && launch <= 10));
     // In the labyrinth the front is chambers and lives, not nodes and camps.
     if (labyrinth) {

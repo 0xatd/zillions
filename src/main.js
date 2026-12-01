@@ -1,3 +1,4 @@
+import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { clampViewAxis } from './camera-footprint.js';
 import { heroChipAllowed, heroIndicator } from './hero-indicator.js';
 import {occupationHint} from './castle-capture-tutorial.js';
@@ -110,6 +111,7 @@ import { buildingArtState, unitArtState, unitPose } from './art-state.js';
 import { applyColorPipeline, createRoomEnvironment, disposePresentationMaterial, dressObject, mirrorPresentationTwin, shadowSpanFor } from './presentation.js';
 import { HordeArt, buildShardGeometry } from './horde-art.js';
 import { buildUnitModel } from './unit-art.js';
+import { animateArsenal, arsenalHeight, buildArsenalModel, hasArsenalModel } from './arsenal-art.js';
 import { buildBuildingMesh } from './building-art.js';
 import { MenuVignette } from './menu-vignette.js';
 import { loadMeta, awardRun } from './meta.js';
@@ -6926,6 +6928,11 @@ class App {
       flame: { color: 0xff7a2e, trail: 0xffd75e, speed: 11, size: 0.3, tail: 0.16, arc: 0.12 },
       shotgun: { color: 0xfff2b0, trail: 0xffd75e, speed: 18, size: 0.18, tail: 0.1, arc: 0.08 },
       grenade: { color: 0xffb84d, trail: 0xd8b45e, speed: 10, size: 0.34, tail: 0.18, arc: 2.2 },
+      siege_tank: { color: 0xffbc6f, trail: 0xffe4a9, speed: 20, size: 0.34, tail: 0.23, arc: 0.16 },
+      gunship: { color: 0x9af4ff, trail: 0xe2fbff, speed: 27, size: 0.20, tail: 0.17, arc: 0.08 },
+      anti_air: { color: 0xffbd75, trail: 0xfff3c9, speed: 21, size: 0.23, tail: 0.23, arc: 0.8 },
+      strike_plane: { color: 0xff9957, trail: 0xffe4a9, speed: 20, size: 0.37, tail: 0.21, arc: 0.12 },
+      spore: { color: 0xa6df77, trail: 0xddfbb1, speed: 10, size: 0.34, tail: 0.25, arc: 0.7 },
       spit: { color: 0xc9d84e, trail: 0xefff7a, speed: 9, size: 0.28, tail: 0.16, arc: 0.42 },
     };
     return specs[kind] || specs.soldier;
@@ -6947,12 +6954,18 @@ class App {
     if (kind === 'tower' || kind === 'ballista' || kind === 'flame' || kind === 'outpost' || kind === 'outpostSiege') {
       forward = kind === 'ballista' ? 0.85 : 0.68;
       y = extra.fy ?? e.fy ?? 3.1;
-    } else if (kind === 'spit') {
+    } else if (kind === 'spit' || kind === 'spore') {
       forward = 0.42;
       y = extra.fy ?? e.fy ?? 0.92;
     } else if (e.fromId) {
       const rec = this.unitMeshes.get(e.fromId);
       const u = rec && rec.u;
+      const rig = rec?.mesh.userData.arsenal;
+      if (rig?.muzzle && rec.mesh.visible) {
+        if (rig.turret) rig.turret.rotation.y = Math.atan2(v.sx, v.sz) - rec.mesh.rotation.y;
+        const point = rig.muzzle.getWorldPosition(new THREE.Vector3());
+        return { x: point.x + fx - u.x, y: point.y, z: point.z + fz - u.z };
+      }
       if (u && u.hero) {
         side = u.key === 'scott' ? 0.26 : 0.3;
         forward = u.def.melee ? 0.55 : 0.58;
@@ -6965,7 +6978,7 @@ class App {
     }
     return {
       x: fx + v.sx * forward + v.rx * side,
-      y: y + this.map.groundY(fx, fz),
+      y: y + (e.sourceAirHeight || 0) + this.map.groundY(fx, fz),
       z: fz + v.sz * forward + v.rz * side,
     };
   }
@@ -6979,7 +6992,7 @@ class App {
       else if (e.targetKind === 'building') y = 1.0;
       else y = kind === 'ballista' ? 0.75 : Math.max(0.52, 0.62 * (e.targetScale || 1));
     }
-    return { x: tx, y: y + this.map.groundY(tx, tz), z: tz };
+    return { x: tx, y: y + (e.targetAirHeight || 0) + this.map.groundY(tx, tz), z: tz };
   }
 
   _ensureProjectiles() {
@@ -7302,6 +7315,7 @@ class App {
       for (const set of Object.values(this.horde.sets)) {
         set.body.castShadow = !!preset.hordeShadows;
         set.arms.castShadow = !!preset.hordeShadows;
+        if (set.otherWing) set.otherWing.castShadow = !!preset.hordeShadows;
         set.eyes.castShadow = false;
       }
     }
@@ -7354,15 +7368,21 @@ class App {
       if(!visibleInFog(vision,zb.x,zb.z))continue;
       const ground = this.map.groundY(zb.x, zb.z);
       const s0 = zb.def.scale || 1;
-      if (cull && !sphereVisible(this._frustum, zb.x, ground + 0.8, zb.z, 1.5 * s0)) continue;
+      const air = arsenalHeight(zb);
+      if (cull && !sphereVisible(this._frustum, zb.x, ground + air + 0.8, zb.z, 1.5 * s0)) continue;
       const dx = zb.x - this.focus.x;
       const dz = zb.z - this.focus.z;
       if (this._impostorOpen && lod > 0 && !combatSilhouette(zb, this.myHero()) && (dx * dx + dz * dz) > lod * lod) {
         const yaw = Math.atan2(zb.dirX, zb.dirZ);
-        this.impostors.write(zb.x, ground, zb.z, yaw, s0, s0, s0, zb.def.color || 0x9aa87a);
+        this.impostors.write(zb.x, ground + air, zb.z, yaw, s0, s0, s0, zb.def.color || 0x9aa87a, zb.type);
         continue;
       }
-      const bob = ground + Math.sin(t * 7 + zb.phase) * 0.05;
+      const windup = zb.windup?.duration > 0
+        ? clamp(1 - zb.windup.t / zb.windup.duration, 0, 1) : 0;
+      const dive = zb.windup?.kind === 'dive' ? windup * 1.5 : 0;
+      const emergence = zb.windup?.kind === 'ambush' ? Math.sin(Math.PI * windup) * -0.24 : 0;
+      const bob = ground + air - dive + emergence
+        + Math.sin(t * 7 + zb.phase) * (air ? 0.16 : 0.05);
       const yaw = Math.atan2(zb.dirX, zb.dirZ);
       // Hit pulse: a fast, meaty squash on damage.
       const pulse = zb.hitFlash > 0 ? 1 + zb.hitFlash * 1.4 : 1;
@@ -7389,9 +7409,10 @@ class App {
       this.horde.write(
         zb.boss ? 'brute' : zb.type, // bosses ride the hulk silhouette
         zb.x + (ax / ad) * lunge, bob, zb.z + (az / ad) * lunge,
-        (zb.state === 2 ? 0.22 : 0.05) + lunge * 0.8, yaw, Math.sin(t * 5 + zb.phase) * 0.06,
+        (zb.state === 2 ? 0.22 : 0.05) + lunge * 0.8 + dive * 0.27
+          - (zb.windup?.kind === 'breach' ? windup * 0.23 : 0), yaw, Math.sin(t * 5 + zb.phase) * 0.06,
         s * (pulse + lunge * 0.25), s * (2 - pulse - lunge * 0.2), s * (pulse + lunge * 0.25),
-        t, zb.phase, lunge, c, eyeHex,
+        t, zb.phase, lunge, c, eyeHex, windup,
       );
     }
     this.horde.commit();
@@ -7576,7 +7597,9 @@ class App {
       if (n.alive && n.hp < n.maxHp && visibleInFog(vision,n.x,n.z)) add(n.x, gy(n.x, n.z) + 2.6, n.z, n.hp / n.maxHp, 2.2);
     }
     for (const u of g.units) {
-      if (u.hp < u.maxHp && (!rivalInView(g,u)||visibleInFog(fogVisionSources(g),u.x,u.z))) add(u.x, gy(u.x, u.z)+wallHeight(u) + 1.45, u.z, Math.max(0, u.hp / u.maxHp), 0.8);
+      if (u.hp < u.maxHp && (!rivalInView(g, u) || visibleInFog(vision, u.x, u.z))) {
+        add(u.x, gy(u.x, u.z) + wallHeight(u) + arsenalHeight(u) + 1.45, u.z, Math.max(0, u.hp / u.maxHp), 0.8);
+      }
     }
     for (const zb of g.zombies) {
       if (zb.type === 'brute' && zb.hp < zb.maxHp && visibleInFog(vision,zb.x,zb.z)) { add(zb.x, gy(zb.x, zb.z) + 2.1, zb.z, zb.hp / zb.maxHp, 1.1); if (i >= MAXB) break; }
@@ -7589,7 +7612,7 @@ class App {
 
   _buildingHeight(kind) {
     return { hq: 4.2, mill: 3.4, tower: 3.2, camp_militia: 2.2, camp_ranger: 2.2, camp_sniper: 2.2,
-      outpost: 3.1, workshop: 2.8, hero_forge: 3.4, wall: 1.2 }[kind] || 2.0;
+      outpost: 3.1, workshop: 2.8, hero_forge: 3.4, wall: 1.2, motor_pool: 2.4, airfield: 2 }[kind] || 2.0;
   }
 
   // ---------------- plot foundations ----------------
@@ -7708,11 +7731,11 @@ class App {
       };
     }
     this._rolePadMats ||= {};
-    const colors = { economy: 0xe0be68, army: 0x83c6eb, defense: 0xe3997b, support: 0xb8a4e5 };
+    const colors = { economy: 0xe0be68, army: 0x83c6eb, defense: 0xe3997b, support: 0xb8a4e5, armor: 0xe7ac61, air: 0x8ff3ff };
     const m = this._rolePadMats[role] ||= Object.fromEntries(Object.entries(this._padMats).map(([key,mat])=>{
       const copy=mat.clone(); if(key!=='plate')copy.color.setHex(colors[role]); return [key,copy];
     }));
-    const segments = { economy: 4, army: 3, defense: 6, support: 8 }[role];
+    const segments = { economy: 4, army: 3, defense: 6, support: 8, armor: 4, air: 12 }[role];
     const plate = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.98, r * 1.04, 0.08, segments), m.plate);
     plate.position.set(x, 0.04, z);
     plate.rotation.y = Math.PI / 6;
@@ -7746,7 +7769,9 @@ class App {
     const anchor = plot.anchor || plot.gate;
     const [mx, mz] = plot.kind === 'wall' && anchor ? [anchor[0] + 0.5, anchor[1] + 0.5] : [plot.cx, plot.cz];
     const padR = plot.kind === 'wall' ? 0.5 : plot.kind === 'hq' ? 2.3 : 1.2;
-    const role = kind.unit ? 'army' : ['house','farm','mill','mine'].includes(plot.kind) ? 'economy' : ['workshop','hero_forge'].includes(plot.kind) ? 'support' : 'defense';
+    const role = plot.kind === 'motor_pool' ? 'armor' : plot.kind === 'airfield' ? 'air'
+      : kind.unit ? 'army' : ['house','farm','mill','mine'].includes(plot.kind) ? 'economy'
+      : ['workshop','hero_forge'].includes(plot.kind) ? 'support' : 'defense';
     const beacon = this._makeBeacon(mx, mz, padR, role);
     g.add(beacon);
     g.userData.beacon = beacon;
@@ -7762,6 +7787,7 @@ class App {
       const preview = {
         kind: plot.kind, branch: null, plotTier: 1, gate: false,
         size: plot.size, x: plot.x, z: plot.z, cx: plot.cx, cz: plot.cz, id: 0,
+        plotId: plot.kind === 'motor_pool' || plot.kind === 'airfield' ? plot.id : undefined,
       };
       const ghost = this._makeBuildingMesh(preview);
       if (!this._ghostMat) {
@@ -8146,6 +8172,7 @@ class App {
     obj.traverse((o) => {
       // Toy-kit geometry is shared with its template — never free it here.
       if (o.geometry && !o.geometry.userData.kitShared && !o.userData.sharedGeometry) o.geometry.dispose();
+      if (o.isInstancedMesh) o.dispose();
       if (o.userData.ink) return; // shared ink-outline material
       const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
       for (const mat of mats) {
@@ -8291,6 +8318,10 @@ class App {
         g.userData.weave = weave;
       }
       g.scale.setScalar(1.18);
+    } else if (hasArsenalModel(u.key)) {
+      const rig = buildArsenalModel(u);
+      body.add(rig.node);
+      g.userData.arsenal = rig;
     } else {
       // Colony troops: one corps, three trades. The authored art-slice
       // rifleman stays on for the line trooper it was modeled as; rangers,
@@ -8386,11 +8417,14 @@ class App {
       const dx = u.x - this.focus.x;
       const dz = u.z - this.focus.z;
       const far = this._impostorOpen && lod > 0 && !u.hero && (dx * dx + dz * dz) > lod * lod;
-      const hidden = this._impostorOpen && preset?.frustumCull && !sphereVisible(this._frustum, u.x, ground + 0.8, u.z, u.hero ? 2.4 : 1.3);
+      const rig = rec.mesh.userData.arsenal;
+      const air = arsenalHeight(u);
+      const hidden = this._impostorOpen && preset?.frustumCull
+        && !sphereVisible(this._frustum, u.x, ground + air + 0.8, u.z, u.hero || rig ? 2.4 : 1.3);
       if (far || hidden) {
         rec.mesh.visible = false;
         if (far && !hidden) {
-          this.impostors.write(u.x, ground, u.z, u.facing, u.def.scale || 1, u.def.scale || 1, u.def.scale || 1, u.def.color || 0xd8c7a2);
+          this.impostors.write(u.x, ground + air, u.z, u.facing, u.def.scale || 1, u.def.scale || 1, u.def.scale || 1, u.def.color || 0xd8c7a2, u.key);
         }
         continue;
       }
@@ -8469,7 +8503,12 @@ class App {
       // The renderer owns this pose state machine. Simulation state remains
       // untouched, so animation can never affect multiplayer determinism.
       const body = rec.mesh.userData.body;
-      if (body) {
+      if (rig) {
+        animateArsenal(rig, u, {
+          time: t, dt, attack: attackPulse, hit: artState === 'hit' ? cuePulse : 0,
+          aim: rec.attack?.aim,
+        });
+      } else if (body) {
         body.position.x = 0;
         body.position.y = pose.y;
         body.position.z = pose.z;
@@ -8594,6 +8633,14 @@ class App {
     this._marineCount = marinesSeen;
     for (const [id, rec] of this.unitMeshes) {
       if (!seen.has(id)) {
+        const rig = rec.mesh.userData.arsenal;
+        if (rec.destroyT > 0 && rig) {
+          rec.destroyT -= dt;
+          animateArsenal(rig, { ...rec.u, dead: true, moving: false }, {
+            time: t, dt, attack: 0, hit: Math.max(0, rec.destroyT),
+          });
+          if (rec.destroyT > 0) continue;
+        }
         this.scene.remove(rec.mesh);
         this._disposeObject3D(rec.mesh);
         this.unitMeshes.delete(id);
@@ -9109,8 +9156,9 @@ class App {
       let best=null,closest=26;
       for(const [actors,enemy] of [[this.game.units,false],[this.game.zombies,true]])for(const unit of actors){
         if(unit.dead||unit.hp<=0)continue;
-        if((enemy||rivalInView(this.game,unit))&&!vision.some(v=>Math.hypot(v.x-unit.x,v.z-unit.z)<v.radius))continue;
-        const world=new THREE.Vector3(unit.x,this.map.groundY(unit.x,unit.z)+wallHeight(unit)+(unit.hero?1.3:.9),unit.z);
+        if ((enemy || rivalInView(this.game, unit)) && !visibleInFog(vision, unit.x, unit.z)) continue;
+        const height = this.map.groundY(unit.x, unit.z) + wallHeight(unit) + arsenalHeight(unit);
+        const world = new THREE.Vector3(unit.x, height + (unit.def.air ? 0.1 : unit.hero ? 1.3 : 0.9), unit.z);
         const screen=world.clone().project(this.camera);
         if(screen.z< -1||screen.z>1)continue;
         const distance=Math.hypot(rect.left+(screen.x+1)*rect.width/2-e.clientX,rect.top+(1-screen.y)*rect.height/2-e.clientY);
@@ -9145,6 +9193,7 @@ class App {
       if (!this._boxDrag || e.pointerId !== this._boxDrag.id) return;
       if (!this._boxDrag.moved && Math.hypot(e.clientX - this._boxDrag.x, e.clientY - this._boxDrag.y) < 5) return;
       this._boxDrag.moved = true;
+      if (combinedArmsFor(this.game?.levelId, this.game?.mode)) return;
       this._paintSelectBox(this._boxDrag.x, this._boxDrag.y, e.clientX, e.clientY);
     });
     cv.addEventListener('pointerup', (e) => {
@@ -9152,7 +9201,10 @@ class App {
       const drag = this._boxDrag;
       this._boxDrag = null;
       this._paintSelectBox(null);
-      if (drag.moved) { this._boxSelect(drag, e); return; }
+      if (drag.moved) {
+        if (!combinedArmsFor(this.game?.levelId, this.game?.mode)) this._boxSelect(drag, e);
+        return;
+      }
       this._clickSelect(drag, e);
     });
     cv.addEventListener('pointercancel', () => {
@@ -9197,6 +9249,9 @@ class App {
         if (!ray.intersectObject(this.terrain, true).length) {
           this.ui.inspectUnit(this.game, drag.unit, true, { touch: e.pointerType === 'touch' });
         }
+      } else if (combinedArmsFor(this.game.levelId, this.game.mode)) {
+        this._closeBuildPanel();
+        this.ui.inspectUnit(this.game, drag.unit);
       } else {
         // Double-click takes every unit of that kind nearby, as Warcraft 3 does.
         const now = performance.now();
@@ -9366,9 +9421,13 @@ class App {
     if (!this.game || this.game.over || this.replay || this.mpRole === 'spectator' || this.missionIntro) return;
     // The selection takes the order: troops move as one, the hero when he is
     // in it — or when nothing else is, which is the classic hero-only flow.
-    const troops = [...this._selection].filter(id => this.game.units.some(unit =>
-      unit.id === id && !unit.hero && !unit.dead && unit.hp > 0));
+    const troops = combinedArmsFor(this.game.levelId, this.game.mode) ? [] : [...this._selection].filter(id =>
+      this.game.units.some(unit => unit.id === id && !unit.hero && !unit.dead && unit.hp > 0));
     const hero = this.game.heroes[this.myPlayer];
+    if (target != null && hero && !canShootEnemy(hero, point)) {
+      this.ui.showBanner('Equip a ranged weapon or muster anti-air troops to engage flyers.', 'info');
+      return;
+    }
     const heroSelected = !!hero && !hero.dead && this._selection.has(hero.id);
     const orders = selectionOrders({ troops, hero: heroSelected, k: kind, x: point.x, z: point.z, id: target });
     for (const cmd of orders) this.issue({...cmd,p:this.myPlayer});
@@ -9384,7 +9443,8 @@ class App {
     for (const unit of this.game.zombies) {
       if (unit.dead || unit.hp <= 0) continue;
       if (!vision.some((v) => Math.hypot(v.x - unit.x, v.z - unit.z) < v.radius)) continue;
-      const world = new THREE.Vector3(unit.x, this.map.groundY(unit.x, unit.z)+wallHeight(unit) + 0.9, unit.z);
+      const height = this.map.groundY(unit.x, unit.z) + wallHeight(unit) + arsenalHeight(unit);
+      const world = new THREE.Vector3(unit.x, height + (unit.def.air ? 0.1 : 0.9), unit.z);
       const screen = world.clone().project(this.camera);
       if (screen.z < -1 || screen.z > 1) continue;
       const distance = Math.hypot(rect.left + (screen.x + 1) * rect.width / 2 - e.clientX, rect.top + (1 - screen.y) * rect.height / 2 - e.clientY);
@@ -9636,6 +9696,11 @@ class App {
       maxHp: state.maxHp,
       gold: this.game.goldFor(this.myPlayer),
       work: plot.work,
+      muster: current?.roster && !plot.ruined ? {
+        names: current.roster.map(({ key, count }) => `${count} ${this.game.unitDef(key).name}${count === 1 ? '' : 's'}`),
+        every: this.game._campEvery(current.every),
+        sortie: !!current.sortie,
+      } : null,
       canCancel: this.game.canCancelWork(plot, this.myPlayer),
       offers: plot.work ? [] : this.game.plotOffers(plot),
       keys: {
@@ -9719,37 +9784,53 @@ class App {
     const pointer = new THREE.Vector2((e.clientX - rect.left) / rect.width * 2 - 1, 1 - (e.clientY - rect.top) / rect.height * 2);
     const ray = new THREE.Raycaster();
     ray.setFromCamera(pointer, this.camera);
-    // A building is tall: the ground behind its footprint is not it. Ask the
-    // meshes first (buildings, then plot markers), then fall back to the ground.
-    const candidates = [];
-    for (const [id, rec] of this.plotMeshes) if (rec.group?.visible) candidates.push({ id, object: rec.group });
-    for (const rec of this.buildingMeshes.values()) if (rec.b?.plotId != null && rec.mesh?.visible) candidates.push({ id: rec.b.plotId, object: rec.mesh, building: true });
-    if (candidates.length) {
-      const hits = ray.intersectObjects(candidates.map((c) => c.object), true);
-      for (const hit of hits) {
-        let node = hit.object;
-        while (node) {
-          const found = candidates.find((c) => c.object === node);
-          if (found) {
-            const plot = this.game.plots.find((p) => p.id === found.id);
-            if (plot && this.game._ownsPlot(this.myPlayer,plot) && this.game.firstSiegePlotVisible(plot) && !this.game.plotLocked(plot)) return plot;
-            break;
-          }
-          node = node.parent;
-        }
+    // Tall visible buildings take precedence over the ground behind them.
+    const game = this.game;
+    const combinedArms = combinedArmsFor(game.levelId, game.mode);
+    const eligible = plot => plot && game._ownsPlot(this.myPlayer, plot)
+      && game.firstSiegePlotVisible(plot) && !game.plotLocked(plot);
+    const candidates = new Map();
+    for (const [id, rec] of this.plotMeshes) {
+      if (rec.group?.visible) candidates.set(rec.group, { id, building: false });
+    }
+    for (const rec of this.buildingMeshes.values()) {
+      if (rec.b?.plotId != null && rec.mesh?.visible) candidates.set(rec.mesh, { id: rec.b.plotId, building: true });
+    }
+    let marker = null;
+    const hits = ray.intersectObjects([...candidates.keys()], true);
+    findMarker: for (const hit of hits) {
+      for (let node = hit.object; node; node = node.parent) {
+        if (combinedArms && !node.visible) break;
+        const found = candidates.get(node);
+        if (!found) continue;
+        const plot = game.plots.find(item => item.id === found.id);
+        if (!eligible(plot)) break;
+        if (found.building || !combinedArms) return plot;
+        marker = plot;
+        break findMarker;
       }
     }
+
     const hit = ray.intersectObject(this.terrain, true)[0];
-    if (!hit) return null;
-    const x = hit.point.x;
-    const z = hit.point.z;
+    if (!hit) return marker;
+    const { x, z } = hit.point;
+    if (combinedArms) {
+      // A neighboring cost sprite can project over a production pad at phone
+      // zoom. A tap inside the foundation's footprint selects that pad.
+      const pad = game.plots.find(plot => plot.tier === 0
+        && (plot.kind === 'motor_pool' || plot.kind === 'airfield')
+        && x >= plot.x && x < plot.x + plot.size && z >= plot.z && z < plot.z + plot.size
+        && eligible(plot));
+      if (pad) return pad;
+    }
+    if (marker) return marker;
     // Zoomed out, a plot is a dozen pixels wide: a click a little off its ring
     // should still take it. The pad stays about ten screen pixels.
     const pad = this._plotPickPad(hit.point);
     let best = null;
     let bestDist = Infinity;
     for (const plot of this.game.plots) {
-      if (!this.game._ownsPlot(this.myPlayer,plot) || !this.game.firstSiegePlotVisible(plot) || this.game.plotLocked(plot)) continue;
+      if (!eligible(plot)) continue;
       let dist = Infinity;
       if (plot.kind === 'wall') {
         const anchor = plot.anchor || plot.gate || [plot.cx, plot.cz];
@@ -10344,6 +10425,20 @@ class App {
             this.shake = Math.max(this.shake, 0.12);
             break;
           }
+          if (e.kind === 'siege_tank' || e.kind === 'strike_plane') {
+            const plane = e.kind === 'strike_plane';
+            const muzzle = this._muzzlePoint(e, e.kind);
+            this.audio.shoot(plane ? 'tower' : 'shotgun');
+            this.burst(muzzle.x, muzzle.y, muzzle.z,
+              { count: plane ? 7 : 10, color: 0xffd299, speed: 1.3, life: 0.27, size: 0.74 });
+            this._spawnProjectile(e, {
+              ty: plane ? 0.17 : undefined,
+              impact: { kind: e.kind, color: plane ? 0xffa268 : 0xffd590,
+                count: plane ? 24 : 14, radius: plane ? 4.2 : 1.25,
+                burst: plane ? 16 : 10, speed: 3.2, life: 0.44, size: 0.58, up: 1.3, spread: 0.55 },
+            });
+            break;
+          }
           if (e.kind === 'shotgun') {
             // Point-blank thunder: pellets now travel to the actual hit volume
             // before the impact VFX fires, so the eye can track the shot.
@@ -10414,15 +10509,28 @@ class App {
           this.deathSfxT -= 1;
           if (this.deathSfxT <= 0) { this.audio.zombieDeath(); this.deathSfxT = 2; }
           break;
-        case 'bite':
+        case 'bite': {
           if (e.fromId) this.zombieAttacks.set(e.fromId, { t: 0.34, dur: 0.34, tx: e.tx ?? e.x, tz: e.tz ?? e.z });
-          if (e.fx !== undefined) this.stream(e.fx, 0.72, e.fz, e.x, 0.65, e.z, { count: 3, color: 0xff4636, size: 0.34, life: 0.18 });
-          this.burst(e.x, 0.7, e.z, { count: 4, color: 0xffb070, speed: 1.2, life: 0.3, size: 0.35, up: 1 });
+          const aerial = e.sourceAirHeight > 0 || e.targetAirHeight > 0;
+          const targetY = aerial ? this.map.groundY(e.x, e.z) + (e.targetAirHeight || 0) + 0.65 : 0.65;
+          if (e.fx !== undefined) {
+            const sourceY = aerial ? this.map.groundY(e.fx, e.fz) + (e.sourceAirHeight || 0) + 0.72 : 0.72;
+            this.stream(e.fx, sourceY, e.fz, e.x, targetY, e.z, { count: 3, color: 0xff4636, size: 0.34, life: 0.18 });
+          }
+          this.burst(e.x, targetY + 0.05, e.z, { count: 4, color: 0xffb070, speed: 1.2, life: 0.3, size: 0.35, up: 1 });
           break;
-        case 'udeath':
+        }
+        case 'udeath': {
+          const rec = this.unitMeshes.get(e.fromId);
+          if (rec?.mesh.userData.arsenal) {
+            rec.destroyT = rec.u.def.air ? 0.85 : 0.5;
+            this.burst(e.x, arsenalHeight(rec.u) + 0.45, e.z,
+              { count: 15, color: 0xffbe79, speed: 2.5, life: 0.52, size: 0.62, up: 1.3 });
+          }
           this.burst(e.x, 0.5, e.z, { count: 20, color: 0xbfe0ff, speed: 2.5, life: 0.6, size: 0.55, up: 2 });
           this.audio.zombieDeath();
           break;
+        }
         case 'build':
           if (!e.quiet) {
             this.audio.build();
@@ -10505,21 +10613,26 @@ class App {
           this.audio.click();
           this.burst(e.x, 2.8, e.z, { count: 8, color: 0xffe9a8, speed: 1.2, life: 0.4, size: 0.36, up: 1.2 });
           break;
-        case 'spit':
+        case 'spit': {
+          const shot = e.enemyShot === 'spore' ? 'spore' : 'spit';
+          const color = shot === 'spore' ? 0xa6df77 : 0xc9d84e;
           this.bhitSfxT -= 1;
           if (this.bhitSfxT <= 0) { this.audio.hitBuilding(); this.bhitSfxT = 4; }
           if (e.fromId) this.zombieAttacks.set(e.fromId, { t: 0.36, dur: 0.36, tx: e.x, tz: e.z });
           this._spawnProjectile(e, {
-            kind: 'spit',
+            kind: shot,
             fy: 0.92,
             ty: e.targetKind === 'building' ? 1.0 : 0.62,
-            impact: { kind: 'spit', color: 0xc9d84e, count: 10, radius: 0.75, burst: 8, speed: 1.4, life: 0.28, size: 0.34, up: 0.9, spread: 0.2 },
+            impact: { kind: shot, color, count: 10, radius: 0.75, burst: 8, speed: 1.4, life: 0.28, size: 0.34, up: 0.9, spread: 0.2 },
           });
           {
-            const muzzle = this._muzzlePoint(e, 'spit', { fy: 0.92 });
-            this.stream(muzzle.x, muzzle.y, muzzle.z, e.tx, e.targetKind === 'building' ? 1.0 : 0.65, e.tz, { count: 2, color: 0xc9d84e, size: 0.34, life: 0.22 });
+            const muzzle = this._muzzlePoint(e, shot, { fy: 0.92 });
+            const hit = this._targetPoint(e, shot, { ty: e.targetKind === 'building' ? 1 : 0.65 });
+            this.stream(muzzle.x, muzzle.y, muzzle.z, hit.x, hit.y, hit.z,
+              { count: 2, color, size: 0.34, life: 0.22 });
           }
           break;
+        }
         case 'claimStarted': {
           const site = this.map?.sites?.[e.site];
           this.ui.showBanner(`🏳️ Claiming ${site?.name || 'the town'} — hold your ground · ${CLAIM_SECONDS}s`, '', 2600);
@@ -10786,7 +10899,7 @@ class App {
     const rec = this.unitMeshes.get(e.fromId);
     if (!rec) return;
     const dur = e.kind === 'melee' ? 0.44 : e.kind === 'shotgun' ? 0.34 : e.heroKey ? 0.3 : 0.22;
-    rec.attack = { t: dur, dur, kind: e.kind || 'shot' };
+    rec.attack = { t: dur, dur, kind: e.kind || 'shot', aim: { x: e.tx, z: e.tz } };
   }
 
   // Kick the nearest tower head toward its target with a little recoil.
@@ -11088,7 +11201,7 @@ class App {
           if (head) head.position.z = -Math.max(0, rec.recoil) * 0.8;
         }
         const ud = rec.mesh.userData;
-        if (ud.rotor) ud.rotor.rotation.z = t * 1.5;
+        if (ud.rotor) ud.rotor.rotation[ud.rotorAxis || 'z'] = t * 1.5;
         if (ud.flag) ud.flag.rotation.y = Math.sin(t * 3) * 0.25;
         if (ud.flame) ud.flame.scale.y = 1 + Math.sin(t * 9 + rec.b.id) * 0.25;
       }

@@ -219,6 +219,16 @@ Use continuous siege on a lane graph as the gameplay base:
 - No individual squad micro. Squads are autonomous; the player sets the global
   stance: Defend city, Follow hero, or Push the lanes. The stances sit on
   F1–F3, not the number row — see Controls below.
+- Rotmire, Cinder, Barrow, and Black Vale campaign and Survival battles use
+  hero-only move and attack orders. Motor Pools offer recurring scout or armor
+  formations. Cinder and Black Vale Airfields start with anti-air squads and can add gunships and autonomous
+  strike sorties. Sorties launch under Push Lanes near a scouted advance. Set
+  an army stance or rally point to direct the whole force.
+- Barrow hives alternate between ambush and armor specialties by location.
+  Rotmire hives field runner screens and acid patrols. Cinder hives muster
+  flying broods or spore launchers. Black Vale introduces all five specialist
+  detachments. Each one has a recovery interval. The first introductions warn
+  players and name the unit that can counter the threat.
 - Each human muster is one persistent formation. Its troops keep stable slots
   while defending, escorting, and marching. Zombies never use formation slots;
   their identity is an irregular flood.

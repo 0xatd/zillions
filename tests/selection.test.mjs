@@ -10,7 +10,8 @@ import { stateHash } from '../src/lockstep-hash.js';
 import { guestCommand } from '../src/multiplayer-command.js';
 import { selectionOrders, unitsInBox, applySelection, pointerOrder } from '../src/combat-input.js';
 
-function fresh(seedLevel = 5) {
+// Greenfall retains the direct squad orders covered by these legacy tests.
+function fresh(seedLevel = 1) {
   const level = levelById(seedLevel);
   const map = () => new TerrainField(level.seed, level.theme, { size: level.size, nests: level.nests });
   const game = new Game(map(), 'normal', 'scott', null, seedLevel);
@@ -164,7 +165,7 @@ test('troop orders ride in the snapshot and the lockstep hash', () => {
   const snap = game.snapshot();
   const saved = snap.units.find((u) => u.id === a.id);
   assert.equal(saved.ho, 1);
-  const reloaded = new Game(new TerrainField(level.seed, level.theme, { size: level.size, nests: level.nests }), 'normal', 'scott', snap, 5);
+  const reloaded = new Game(new TerrainField(level.seed, level.theme, { size: level.size, nests: level.nests }), 'normal', 'scott', snap, level.id);
   const back = reloaded.units.find((u) => u.id === a.id);
   assert.equal(back.holdOrder, true);
   assert.ok(Math.hypot(back.holdX - a.holdX, back.holdZ - a.holdZ) < 1e-6);

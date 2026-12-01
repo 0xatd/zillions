@@ -1,3 +1,4 @@
+import { canShootEnemy } from './combined-arms.js';
 // Hero-only attack clock. Squads retain their autonomous combat behavior.
 import { rollSpellAttack, applySpellAttackImpact, spellAfterAttack } from './hero-spells.js';
 
@@ -15,13 +16,13 @@ function impact(g, h, shot, target) {
     g.damageZombie(target, shot.damage, shot.fx, shot.fz, shot.types, shot.mods);
     spellAfterAttack(g, h, target, shot.damage);
     if (shot.splash) for (const z of g.zombies) {
-      if (z !== target && !z.dead && distance(z, target) <= shot.splash)
+      if (z !== target && !z.dead && !!z.def.air === !!target.def.air && distance(z, target) <= shot.splash)
         g.damageZombie(z, shot.damage * .55, shot.fx, shot.fz, shot.types, shot.mods);
     }
   }
   g.emit({ type: 'heroimpact', kind: shot.kind, fromId: h.id, heroKey: h.key,
     fx: shot.fx, fz: shot.fz, tx: target.x, tz: target.z,
-    damage: Math.max(0, before - target.hp), crit: shot.crit, targetKind: shot.nest ? 'nest' : undefined });
+    damage: Math.max(0, before - target.hp), crit: shot.crit, targetAirHeight: target.def?.airHeight, targetKind: shot.nest ? 'nest' : undefined });
 }
 
 // Released shots survive movement, weapon swaps and the shooter's death.
@@ -51,7 +52,7 @@ export function updateHeroAttack(g, h, dt, rofMult) {
   }
   if (h.attack) { target = targetOf(g, h.attack); nest = h.attack.nest; }
   const range = g.heroRange(h) + (nest ? 2.5 : 0);
-  if (!target || target.dead || target.hp <= 0 || distance(h, target) > range) {
+  if (!target || target.dead || target.hp <= 0 || (!nest && !canShootEnemy(h, target)) || distance(h, target) > range) {
     h.attack = null; return;
   }
   h.facing = Math.atan2(target.x - h.x, target.z - h.z);
@@ -83,7 +84,7 @@ export function updateHeroAttack(g, h, dt, rofMult) {
     mods: { ...h.mods }, splash: w.splash || 0 };
   g.emit({ type: 'herorelease', kind, fromId: h.id, heroKey: h.key,
     fx: h.x, fz: h.z, tx: target.x, tz: target.z, fy: .9,
-    serial, targetId: target.id, targetKind: nest ? 'nest' : 'enemy', duration });
+    serial, targetId: target.id, targetKind: nest ? 'nest' : 'enemy', targetAirHeight: target.def?.airHeight, duration });
   if (duration) (h.attackShots ||= []).push(shot);
   else impact(g, h, shot, target);
   if (w.noise > 0) g.wakeZombies(h.x, h.z, w.noise);

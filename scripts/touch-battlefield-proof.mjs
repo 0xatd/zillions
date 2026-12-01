@@ -1,11 +1,13 @@
 // Developer smoke test with real Chromium touch input against the local game.
 // CHROME_PATH=/usr/bin/chromium node scripts/touch-battlefield-proof.mjs
+// Set TOUCH_COMBINED_ARMS=1 to exercise Barrow hero-only orders.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { startReviewServer } from './playability-static-server.mjs';
 
+const combinedArms = process.env.TOUCH_COMBINED_ARMS === '1';
 const out = process.env.QA_OUTPUT || '/tmp/zillions-touch-battlefield';
 const viewport = process.env.TOUCH_PORTRAIT ? { width: 390, height: 844 } : { width: 844, height: 390 };
 await mkdir(out, { recursive: true });
@@ -29,9 +31,9 @@ try {
   }
   await page.goto(server.url + '/?quality=low', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__app?.ui);
-  const opened = await page.evaluate(async () => {
+  const opened = await page.evaluate(async (level) => {
     const app = window.__app;
-    app.ui.selectedLevel = 1;
+    app.ui.selectedLevel = level;
     app.ui.selectedMode = 'campaign';
     app._forcedSeed = 43;
     app._skipMissionIntro = true;
@@ -90,7 +92,7 @@ try {
     center(game.hero.x, game.hero.z);
     window.touchProof = { center, screenAt, blank, canvas, eventAt, clear };
     return { start: [game.hero.x, game.hero.z], point: blank(), coarse: matchMedia('(pointer: coarse)').matches };
-  });
+  }, combinedArms ? 4 : 1);
   assert.ok(opened.coarse, 'proof must use a coarse touch pointer');
   const orders = () => page.evaluate(() => __app.game.inputLog.map(([, command]) => command)
     .filter(command => ['horder', 'uorder'].includes(command.t)));
@@ -220,27 +222,37 @@ try {
     assert.equal(pursuit.id, enemy.id);
     await page.locator('#battle-details-close').tap();
 
-    const troop = await page.evaluate(() => {
-      const { screenAt, canvas } = touchProof;
+    const troop = await page.evaluate(isPilot => {
+      const { center, screenAt, blank, canvas } = touchProof;
       const { game, map } = __app;
+      if (isPilot) {
+        center(game.hq.cx, game.hq.cz);
+        const { x, z } = blank().ground;
+        game._spawnUnit('soldier', x, z);
+      }
       for (const unit of game.units.filter(unit => !unit.hero && !unit.dead)) {
         const point = screenAt(unit.x, unit.z, 0.9);
         if (document.elementFromPoint(point.x, point.y) === canvas
           && map.isWalkable(Math.floor(unit.x), Math.floor(unit.z))) return { id: unit.id, point };
       }
       throw Error('No troop is exposed to touch');
-    });
+    }, combinedArms);
     await tap(troop.point);
-    assert.ok(await page.evaluate(id => __app._selection.has(id), troop.id));
+    assert.equal(await page.evaluate(id => __app._selection.has(id), troop.id), !combinedArms);
     await page.locator('#battle-details').waitFor({ state: 'visible' });
     const squadDestination = await page.evaluate(() => touchProof.blank());
     await tap(squadDestination);
     const squadMove = (await orders()).at(-1);
-    assert.deepEqual({ type: squadMove.t, kind: squadMove.k, targets: squadMove.ids }, {
-      type: 'uorder', kind: 'move', targets: [troop.id],
-    }, JSON.stringify({ squadDestination, events: await page.evaluate(() => touchEvents.slice(-8)) }));
-    assert.ok(await page.locator('#battle-details').isVisible(), 'the moved selection remains visible');
-    await page.locator('#battle-details-close').tap();
+    if (combinedArms) {
+      assert.equal(squadMove.t, 'horder', 'an inspected troop does not take direct movement orders');
+      assert.ok((await orders()).every(command => command.t !== 'uorder'));
+    } else {
+      assert.deepEqual({ type: squadMove.t, kind: squadMove.k, targets: squadMove.ids }, {
+        type: 'uorder', kind: 'move', targets: [troop.id],
+      }, JSON.stringify({ squadDestination, events: await page.evaluate(() => touchEvents.slice(-8)) }));
+      assert.ok(await page.locator('#battle-details').isVisible(), 'the moved selection remains visible');
+      await page.locator('#battle-details-close').tap();
+    }
 
     const mousePoint = await page.evaluate(() => touchProof.blank());
     const beforeMouse = (await orders()).length;

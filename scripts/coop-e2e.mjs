@@ -6,6 +6,7 @@
 // key, so it cannot open the production websocket.
 //
 // Live match controls: pass --live-coop-controls with --custom-roster --startup-only.
+// Combine Cinder stress with --combined-arms to verify co-op mustering.
 // Cinder stress: `node scripts/coop-e2e.mjs --siege-stress=2` or `--siege-stress=3`.
 // Uses isolated profiles with Cinder unlocked and a seeded, lossy local relay.
 // Directed local outage: `node scripts/coop-e2e.mjs --guest-sync-recovery`.
@@ -37,8 +38,10 @@ const observedPages = [];
 const transportOnly = process.argv.includes('--transport-only');
 const customRoster = process.argv.includes('--custom-roster');
 const guestSyncRecovery = process.argv.includes('--guest-sync-recovery');
+const combinedArms = process.argv.includes('--combined-arms');
 const stressArg = process.argv.find(arg => arg.startsWith('--siege-stress='));
 const siegePlayers = stressArg ? Number(stressArg.split('=')[1]) : 0;
+if (combinedArms && !stressArg) throw Error('Run --combined-arms with --siege-stress=2 or --siege-stress=3.');
 if (guestSyncRecovery && (liveUrl || liveRealtime || stressArg)) {
   throw Error('Guest sync recovery QA uses its own local relay outage.');
 }
@@ -364,6 +367,27 @@ async function exerciseCinder(participants, probe) {
       && document.querySelector('#r-day').textContent.includes('2 fronts');
   }, null, { timeout: 60000 })));
   console.log('Cinder: both fronts marked after the Keep claim');
+  if (combinedArms) {
+    await host.page.evaluate(() => {
+      const app = window.__app;
+      const pool = app.game.plots.find(plot => plot.kind === 'motor_pool');
+      const pad = app.game.plots.find(plot => plot.kind === 'airfield');
+      if (!pool || !pad) throw Error('Cinder is missing an arsenal foundation.');
+      app.issue({ t: 'raise', id: pool.id, b: 'recon', p: 0 });
+      app.issue({ t: 'raise', id: pad.id, p: 0 });
+    });
+    await Promise.all(participants.map(({ page }) => page.waitForFunction(() => {
+      const game = window.__app?.game;
+      const roster = new Set(game?.units.filter(unit => !unit.dead).map(unit => unit.key));
+      return roster.has('scout_jeep') && roster.has('anti_air');
+    }, null, { timeout: 45000 })));
+    await host.page.evaluate(() => window.__app.issue({ t: 'stance', s: 'attack', p: 0 }));
+    await Promise.all(participants.map(({ page }) => page.waitForFunction(() => {
+      const game = window.__app?.game;
+      return game?.stance === 'attack' && game.units.some(unit => unit.def.key === 'scout_jeep' && unit.moving);
+    }, null, { timeout: 45000 })));
+    console.log('Cinder: each peer mustered anti-air and saw a scout jeep advance under Push Lanes');
+  }
   const cdp = await guest.ctx.newCDPSession(guest.page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   try {

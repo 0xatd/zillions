@@ -21,9 +21,9 @@ import { EQUIP_SLOTS, MOD_KEYS, hashString } from './items.js';
 // drops a distant `raise` and diverges), and box-selected troops take `uorder`.
 // 34: the landing purse carries the Keep's price (+40 gold at tick 0); a
 // salt-33 peer starts 40 gold lighter and hashes differently from window one.
-// 37: commander keeps, occupation, alliances and wall-deck positions are hashed.
-// A salt-36 peer ignores that state and diverges on The Long Siege.
-export const SIM_HASH_SALT = 37;
+// 37: Iron Rain commander keeps, occupation, alliances and wall decks.
+// 39: combine the live Iron Rain rules with autonomous roster battles.
+export const SIM_HASH_SALT = 39;
 
 export function stateHash(g) {
   let h = (7 * 31 + SIM_HASH_SALT) | 0;
@@ -56,6 +56,10 @@ export function stateHash(g) {
     h = (h * 31 + Math.round((work.hp || 0) * 1000)) | 0;
     h = (h * 31 + Math.round((work.cost || 0) * 1000)) | 0;
   }
+  for (const nest of g.nests || []) if (nest.specialistReadyAt != null) {
+    h = (h * 31 + nest.id) | 0;
+    h = (h * 31 + Math.round(nest.specialistReadyAt * 1000)) | 0;
+  }
   h = (h * 31 + Math.round(g.gold)) | 0;
   h = (h * 31 + g.coins.length) | 0;
   h = (h * 31 + g.zombies.length) | 0;
@@ -67,7 +71,16 @@ export function stateHash(g) {
     const w=enemy.windup;
     if(w) {
       h=(h*31+hashString(w.kind))|0;
-      for(const v of [enemy.id,w.x,w.z,w.r,w.t,w.duration,w.damage])h=(h*31+Math.round(v*1000))|0;
+      for(const v of [enemy.id,w.x,w.z,w.r,w.t,w.duration,w.damage,w.targetId||0])h=(h*31+Math.round(v*1000))|0;
+    }
+  }
+  for (const unit of g.units) {
+    if (!unit.def?.air && !unit.def?.vehicle && !unit.def?.antiAir) continue;
+    h = (h * 31 + hashString(`${unit.id}:${unit.key}:${unit.rosterUpgrade || ''}`)) | 0;
+    for (const value of [unit.x, unit.z, unit.hp, unit.cooldown]) h = (h * 31 + Math.round(value * 64)) | 0;
+    if (unit.sortiePhase) {
+      h = (h * 31 + hashString(unit.sortiePhase)) | 0;
+      for (const value of [...unit.sortieTarget, ...unit.sortieExit]) h = (h * 31 + Math.round(value * 64)) | 0;
     }
   }
   for(const unit of g.units) if(unit.deck) h=(h*31+hashString(JSON.stringify([unit.id,unit.deck.id,Math.round(unit.deck.climb*10000)])))|0;

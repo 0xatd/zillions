@@ -11,6 +11,9 @@
 // game (real terrain, mid-fight — the flat-map determinism check cannot see
 // field, pocket or spit-target state).
 //
+// Compare --combined-arms-opening=infantry|recon|armor on Barrow and Cinder.
+// Use --combined-arms-opening=air on Black Vale to exercise a paid air-and-ground force.
+//
 // Debug env: DIFF=casual|normal|brutal, BOTLOG=1, TRACE=id,t0,t1 (unit or
 // zombie), TRACEMV=id,t0,t1, GRID=x,z,t (occupancy map), RDIFF=1 (first
 // restore divergence).
@@ -22,20 +25,47 @@ import { TerrainField } from '../src/terrain.js';
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const BUILDERS = process.argv.includes('--builders');
 const rotmireOpening = process.argv.find(arg => arg.startsWith('--rotmire-opening='))?.split('=')[1];
+const combinedOpening = process.argv.find(arg => arg.startsWith('--combined-arms-opening='))?.split('=')[1];
+if (combinedOpening && (!['infantry', 'recon', 'armor', 'air'].includes(combinedOpening) || BUILDERS)) {
+  throw Error('Choose infantry, recon, armor, or air for a manual combined-arms opening.');
+}
 const HERO_KEYS = (process.env.HEROES || process.env.HERO || 'scott').split(',');
 const REPORT = process.argv.includes('--report');
 const IDS = (args[0] || '1,2,3,4,5').split(',').map(Number);
+if (combinedOpening === 'air' && IDS.some(id => id !== 5)) throw Error('The air opening is benchmarked on Black Vale (level 5).');
 const MAX_MIN = Number(args[1] || 30);
 const WINDOW = 12;       // seconds of no progress that count as stuck
 const SAMPLE = 0.5;      // seconds between watcher samples
+const BARROW_RECON_BUILD_ORDER = [
+  ['farm', 1, 3], ['house', 1, 1], ['camp_militia', 1, 2],
+  ['tower', 1, 2], ['camp_sniper', 1, 1], ['motor_pool', 2, 1],
+  ['hq', 2, 1], ['tower', 2, 2],
+  ['camp_ranger', 1, 2], ['camp_militia', 2, 2], ['camp_sniper', 2, 1],
+  ['house', 1, 2], ['camp_ranger', 2, 2], ['camp_militia', 1, 4],
+];
+const BLACK_VALE_AIR_BUILD_ORDER = [
+  ['farm', 1, 3], ['house', 1, 1], ['camp_militia', 1, 2],
+  ['tower', 1, 2], ['camp_sniper', 1, 1], ['hq', 2, 1], ['airfield', 2, 1],
+  ['tower', 2, 2], ['motor_pool', 1, 1, 'armor'], ['camp_militia', 2, 2],
+  ['camp_ranger', 1, 2], ['tower', 3, 1, 'flame'], ['airfield', 3, 1],
+  ['camp_sniper', 2, 1], ['farm', 2, 3], ['camp_ranger', 2, 2],
+  ['camp_militia', 1, 4], ['house', 2, 2], ['hq', 3, 1],
+];
 
 function play(targetLevel) {
   const level = levelById(targetLevel);
   const map = new TerrainField(level.seed, level.theme, { size: level.size, nests: level.nests });
   const game = new Game(map, process.env.DIFF || 'normal', HERO_KEYS, null, targetLevel, 'campaign', { culture: process.env.CULTURE || 'european' });
   const targetSite = 0;
+  const barrowRecon = targetLevel === 4 && combinedOpening === 'recon';
+  const blackValeAir = combinedOpening === 'air';
+  const plannedOpening = barrowRecon ? BARROW_RECON_BUILD_ORDER : blackValeAir ? BLACK_VALE_AIR_BUILD_ORDER : null;
+  const milestones = barrowRecon ? [['sensorsAt', unit => unit.rosterUpgrade === 'sensors']]
+    : blackValeAir ? [['aaAt', unit => unit.key === 'anti_air'], ['gunshipAt', unit => unit.key === 'gunship'],
+      ['strikeAt', unit => unit.key === 'strike_plane']] : [];
   let restoreSame = null;
   let openingStarted = false;
+  let openingMuster = null;
   let plan = null, lastStance = null;
   const heroRoutes=new Map();
   const command = (value) => game.exec(value);
@@ -104,6 +134,20 @@ function play(targetLevel) {
   const origMove = game._moveActor.bind(game);
   const origZ = game._moveZombie.bind(game);
   const intent = new WeakMap();
+  const enemyAttacks = new WeakMap();
+  const damageBuilding = game._damageBuilding.bind(game);
+  const damageUnit = game._damageUnit.bind(game);
+  function trackEnemyAttack(source) {
+    if (source && typeof source.state === 'number') enemyAttacks.set(source, (enemyAttacks.get(source) || 0) + 1);
+  }
+  game._damageBuilding = (target, damage, source) => {
+    trackEnemyAttack(source);
+    return damageBuilding(target, damage, source);
+  };
+  game._damageUnit = (target, damage, attacker, source = attacker) => {
+    trackEnemyAttack(source);
+    return damageUnit(target, damage, attacker, source);
+  };
   const TMV = process.env.TRACEMV ? process.env.TRACEMV.split(',').map(Number) : null;
   game._moveActor = (a, ...r) => {
     intent.set(a, (intent.get(a) || 0) + 1);
@@ -134,11 +178,14 @@ function play(targetLevel) {
       }
       let rec = track.get(a);
       const n = intent.get(a) || 0;
-      if (!rec) { track.set(a, { x: a.x, z: a.z, t, n, atk: a.atkT ?? a.cooldown ?? 0, attacked: false, flag: false }); continue; }
-      // Did it strike since the window opened? (attack timers jump up on a hit)
       const atk = isZ ? a.atkT : a.cooldown;
-      if (atk > rec.atk + 0.05) rec.attacked = true;
+      const strikeCount = enemyAttacks.get(a) || 0;
+      if (!rec) { track.set(a, { x: a.x, z: a.z, t, n, atk, strikeCount, attacked: false, flag: false }); continue; }
+      // Sampling cooldowns can miss even active siege enemies when the live
+      // simulation advances 20 seconds for the mid-match restore comparison.
+      if ((isZ && strikeCount > rec.strikeCount) || atk > rec.atk + 0.05) rec.attacked = true;
       rec.atk = atk;
+      rec.strikeCount = strikeCount;
       if (!isZ && !a.hero) rec.mv = (rec.mv || 0) + (a.moving ? SAMPLE : 0);
       // Furthest it got from where the window opened: a squad that marches
       // off and comes back (a legitimate retarget) is not stuck.
@@ -176,7 +223,7 @@ function play(targetLevel) {
               const o = game.occ[k]; return o ? (game.gateIds.has(o) ? 'G' : '#') : (game.map.isWalkable(x, z) ? '.' : 'X');
             }).join('')).join('|') } : {}) });
       }
-      track.set(a, { x: a.x, z: a.z, t, n, atk, attacked: false, flag: rec.flag && moved < 0.75 });
+      track.set(a, { x: a.x, z: a.z, t, n, atk, strikeCount, attacked: false, flag: rec.flag && moved < 0.75 });
     }
   }
 
@@ -266,9 +313,28 @@ function play(targetLevel) {
       // A militia camp that already fell to ruin must not pin the army at home
       // forever: a standing army is reason enough to march.
       const armySize = game.units.filter((u) => !u.dead && !u.hero).length;
-      const readyToAttack = game.firstSiege?.stage === 'complete'
-        || (!game.firstSiege && game.time > 180 && (builtCount('camp_militia') > 0 || armySize >= 8));
+      const protectKeep = plannedOpening && closeThreat && game.hq.hp / game.hq.maxHp < 0.7;
+      const infantry = plannedOpening ? game.units.filter(unit => !unit.hero && !unit.dead && !unit.def.vehicle && !unit.def.air).length : 0;
+      const readyArmy = plannedOpening ? infantry >= (blackValeAir ? 18 : 16) || (!closeThreat && infantry >= 12)
+        : builtCount('camp_militia') > 0 || armySize >= 8;
+      const pushAfter = blackValeAir ? 195 : barrowRecon ? 150 : 180;
+      const readyToAttack = !protectKeep && (game.firstSiege?.stage === 'complete'
+        || (!game.firstSiege && game.time > pushAfter && readyArmy));
       if (readyToAttack) setStance('attack');
+      else if (plannedOpening) setStance('defend');
+      if (combinedOpening && !openingMuster) {
+        const kind = combinedOpening === 'infantry' ? 'camp_militia' : blackValeAir ? 'airfield' : 'motor_pool';
+        const plot = game.plots.find(candidate => candidate.kind === kind);
+        assert.ok(plot, `${level.name} has no opening ${kind} plot`);
+        const branch = kind === 'motor_pool' ? combinedOpening : null;
+        const action = game.plotAction(plot);
+        const purse = game.gold;
+        const cost = branch ? action?.nt?.options?.[branch]?.cost : action?.cost;
+        assert.ok(Number.isFinite(cost) && cost <= game.gold, `${combinedOpening} exceeds the opening purse`);
+        command({ t: 'raise', id: plot.id, p: 0, ...(branch ? { b: branch } : {}) });
+        assert.ok(plot.work || plot.tier > 0, `${combinedOpening} construction was rejected`);
+        openingMuster = { plot: plot.id, purse, cost, force: combinedOpening };
+      }
       const candidates = game.plots.filter((plot) => !plot.ruined
         && !game.plotLocked(plot)
         && !plot.kind.startsWith('outpost')
@@ -302,6 +368,32 @@ function play(targetLevel) {
           || candidates.find((plot) => (game.plotAction(plot)?.cost ?? Infinity) <= game.gold)
           || null;
       }
+      if (plannedOpening) {
+        for (const [field, matches] of milestones) {
+          if (openingMuster[field] == null && game.units.some(unit => !unit.dead && matches(unit))) {
+            openingMuster[field] = Math.round(game.time);
+          }
+        }
+        // Build a ground screen before the specialist upgrades. Reserve
+        // gold for the next priority instead of spending it on spare plots.
+        for (const [kind, tier, count, branch] of plannedOpening) {
+          const matching = game.plots.filter(plot => plot.kind === kind
+            && (!barrowRecon || kind !== 'motor_pool' || plot.id === openingMuster.plot));
+          const standing = matching.filter(plot => !plot.ruined
+            && (plot.tier >= tier || (plot.work && plot.tier >= tier - 1))).length;
+          if (standing >= count) continue;
+          const next = matching.filter(plot => !plot.work && !game.plotLocked(plot) && (plot.ruined || plot.tier < tier))
+            .sort((a, b) => b.tier - a.tier
+              || Math.hypot(a.cx - game.hq.cx, a.cz - game.hq.cz) - Math.hypot(b.cx - game.hq.cx, b.cz - game.hq.cz))[0];
+          if (!next) continue;
+          const action = game.plotAction(next);
+          if (action?.mode === 'branch' && branch && action.nt.options[branch]?.cost <= game.gold) {
+            command({ t: 'raise', id: next.id, b: branch, p: 0 });
+          }
+          plan = action?.cost <= game.gold ? next : null;
+          break;
+        }
+      }
       if (openingCamp && !openingStarted && game.ironRain.prep > 0) {
         const within = game.heroInRange(hero, openingCamp);
         if (opening.owner === 'player' && within && game.gold >= game.plotAction(openingCamp)?.cost) {
@@ -311,6 +403,21 @@ function play(targetLevel) {
         if (!openingStarted && (!within || Math.hypot(hero.x - opening.x, hero.z - opening.z) > 6)) {
           moveHeroToward(hero, opening.x, opening.z, true, 4);
         } else command({ t: 'hdir', x: 0, z: 0, p: 0 });
+      } else if (combinedOpening) {
+        if (plan && (game.plotAction(plan)?.cost ?? Infinity) <= game.gold) {
+          command({ t: 'raise', id: plan.id, p: 0 });
+        }
+        const { cx, cz } = game.hq;
+        const front = game.zombies.filter(zombie => !zombie.dead
+          && Math.hypot(zombie.x - (readyToAttack ? hero.x : cx), zombie.z - (readyToAttack ? hero.z : cz)) < 18)
+          .sort((a, b) => Math.hypot(a.x - hero.x, a.z - hero.z) - Math.hypot(b.x - hero.x, b.z - hero.z))[0];
+        const target = front || (readyToAttack ? game.nests.find(nest => nest.alive) : game.hq);
+        const range = Math.max(2, game.heroRange(hero) * 0.8);
+        if (!target || Math.hypot((target.x ?? target.cx) - hero.x, (target.z ?? target.cz) - hero.z) <= range) {
+          command({ t: 'hdir', x: 0, z: 0, p: 0 });
+        } else {
+          moveHeroToward(hero, target.x ?? target.cx, target.z ?? target.cz, true, range);
+        }
       } else if (!underSiege && plan && game.gold > 0) {
         // Select by id. Being in interaction range is sufficient; the hero
         // no longer has to stand inside a plot or hold coins on the pay point.
@@ -373,6 +480,7 @@ function play(targetLevel) {
     assert.ok(game.won, `Rotmire ${rotmireOpening} opening did not win`);
   }
   return { ...(BUILDERS?{builderJobs:game.builders?.completed,builderSpent:game.builders?.spent,workerMinGold}:{}),
+    ...(openingMuster ? { openingMuster } : {}),
     heroes: HERO_KEYS, culture: game.culture, difficulty: game.diffKey,
     level: `${level.id} ${level.name}`, over: game.over, won: game.won,
     minutes: +(game.time / 60).toFixed(1), wallSec: +((Date.now() - wall0) / 1000).toFixed(0),

@@ -2,7 +2,7 @@
 // Fixed neighbour order; no simulation RNG or new walkability.
 import { TILE } from './config.js';
 
-export function colonyRoads(map, plots) {
+export function colonyRoads(map, plots, { paint = true } = {}) {
   const hq = plots.find(p => p.kind === 'hq');
   if (!hq?.plan) return null;
   const N = map.size, blocked = new Uint8Array(N * N);
@@ -57,6 +57,6 @@ export function colonyRoads(map, plots) {
   const buildings=plots.filter(p=>p.kind!=='wall'&&p!==hq&&Math.hypot(p.cx-hq.cx,p.cz-hq.cz)<hq.plan.reach)
     .sort((a,b)=>Math.hypot(a.cx-hq.cx,a.cz-hq.cz)-Math.hypot(b.cx-hq.cx,b.cz-hq.cz)||a.id-b.id);
   buildings.forEach(p=>connect(margin(p),p.id));
-  for(const k of network)if(map.tiles[k]===TILE.GRASS)map.tiles[k]=TILE.PATH;
+  if(paint)for(const k of network)if(map.tiles[k]===TILE.GRASS)map.tiles[k]=TILE.PATH;
   return {kit:hq.plan.kit||null,routes,connections,tiles:[...network].map(k=>[k%N,Math.floor(k/N)])};
 }

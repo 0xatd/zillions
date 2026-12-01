@@ -317,6 +317,14 @@ Left-click selects a unit or building; drag a box to select troops; Shift-click
 adds. Right-click orders the selection: troops move as one (`uorder`), the hero
 moves when he is in it or when nothing else is. Esc clears the selection.
 
+On Rotmire, Cinder, Barrow, and Black Vale, ground and attack orders control
+your hero. Inspect an
+allied unit to see its role. The army fights on its own under your army stance
+or rally point. Build a Motor Pool for scout jeeps or siege tanks. On Cinder and Black Vale,
+an Airfield adds anti-air troops and upgrades to gunships and strike support.
+Under Push Lanes, strike planes fly automatically toward scouted targets
+near your advancing squads.
+
 ## Local Development
 
 Requirements:

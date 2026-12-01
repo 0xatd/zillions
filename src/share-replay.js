@@ -19,9 +19,9 @@ import { dailyChallenge, validDay } from './daily.js';
 // replay would refuse the distant raise and resolve a different fight.
 // 34: the landing purse carries the Keep's price (+40 gold at tick 0); a 33
 // replay starts 40 gold lighter and resolves a different opening.
-// 37: commander keeps, occupation, alliances and wall decks change the result.
-// A simulation-36 replay is refused before the first step.
-export const SIM_VERSION = 37;
+// 37: Iron Rain commander keeps, occupation, alliances and wall decks.
+// 39: combine the live Iron Rain rules with autonomous roster battles.
+export const SIM_VERSION = 39;
 export const SHARE_REPLAY_VERSION = 1;
 
 export const SHARE_LIMITS = Object.freeze({

@@ -1,3 +1,7 @@
+import {
+  canShootEnemy, combinedArmsFor, plotMusterRoster, troopDamageMultiplier, upgradeAlliedDef,
+} from './combined-arms.js';
+import { fogVisionSources, visibleInFog } from './fog-of-war.js';
 import {occupationIntro} from './castle-capture-tutorial.js';
 import {ownedGate,setCastleGate} from './castle-gates.js';
 import {OCCUPATION_AWARD,captureStatus,tickOccupation} from './castle-occupation.js';
@@ -11,7 +15,7 @@ import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
-import { castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellAttack, spellAfterAttack, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
+import { castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
 import { heroAbility, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
 // Core simulation — continuous siege.
 //
@@ -43,6 +47,7 @@ import {
 } from './config.js';
 import {createBuilders, updateBuilders, builderCommand} from './builders.js';
 import { FlowField } from './flowfield.js';
+import { hiveRoster } from './hive-rosters.js';
 import { generatePlots } from './plots.js';
 import { CLAIM_SECONDS, CLAIM_RADIUS, DAILY_UNCLAIMED_SECONDS, KEEP_PRICE, claimRadius, heroOnSite } from './claim.js';
 import { buildLaneGraph, nodeRoute, reachableFrom, routeWaypoints } from './lanes.js';
@@ -101,9 +106,12 @@ function segOpen(x0, z0, x1, z1, pass) {
 // v12: colony crew, corrected escort routing and committed combat windups.
 // v14: timed hero attacks and released damage; older readers must not drop them.
 // v16: retain Iron Rain preparation and one-time commander deployment.
-export const SNAPSHOT_VERSION = 17;
+// v17: preserve paid construction and the authored Iron Rain layout.
+// v18: preserve combined-arms musters and specialist combat state.
+// v19: preserve both ownership and combined-arms state in one save.
+export const SNAPSHOT_VERSION = 19;
 export const isCompatibleSnapshot = snap => {
-  if (![SNAPSHOT_VERSION,16,15,14,13,12].includes(snap?.v)) return false;
+  if (![SNAPSHOT_VERSION, 18, 17, 16, 15, 14, 13, 12].includes(snap?.v)) return false;
   const level = levelById(snap.level || 1);
   return !level?.reconstruction || snap.layoutVersion === level.layoutVersion;
 };
@@ -407,7 +415,8 @@ export class Game {
         x: snapNum(b.x), z: snapNum(b.z), r: snapNum(b.r),
         t: snapNum(b.t), slow: snapNum(b.slow), tickT: snapNum(b.tickT || 0),
       })),
-      nests: this.nests.map((n) => [snapNum(n.hp), n.alive ? 1 : 0, snapNum(n.musterT), snapNum(n.defendT || 0)]),
+      nests: this.nests.map((n) => [snapNum(n.hp), n.alive ? 1 : 0, snapNum(n.musterT), snapNum(n.defendT || 0),
+        ...(n.specialistReadyAt != null ? [snapNum(n.specialistReadyAt)] : [])]),
       nodes: this.nodes.map((n) => [n.owner, snapNum(n.cap), n.capOwner || '', n.seen ? 1 : 0, n.empty ? 1 : 0, n.looted ? 1 : 0]),
       stats: {
         ...this.stats,
@@ -437,7 +446,13 @@ export class Game {
         id: u.id, ...(u.ownerSeat!=null?{ownerSeat:u.ownerSeat}:{}), expeditionOwner:u.expeditionOwner ?? null, k: u.key, x: snapNum(u.x), z: snapNum(u.z),
         order: this.units.indexOf(u),
         hp: snapNum(u.hp), camp: u.camp || 0,
-        ...(u.deck?{deck:{...u.deck}}:{}),hx: snapNum(u.holdX || u.x), hz: snapNum(u.holdZ || u.z), ho: u.holdOrder ? 1 : 0, fi: u.focusId ?? null,
+        ...(u.rosterUpgrade ? { rosterUpgrade: u.rosterUpgrade } : {}),
+        ...(u.sortiePhase ? {
+          sortiePhase: u.sortiePhase, sortieTarget: u.sortieTarget.map(snapNum),
+          sortieExit: u.sortieExit.map(snapNum),
+        } : {}),
+        ...(u.deck ? { deck: { ...u.deck } } : {}),
+        hx: snapNum(u.holdX || u.x), hz: snapNum(u.holdZ || u.z), ho: u.holdOrder ? 1 : 0, fi: u.focusId ?? null,
         cd: snapNum(u.cooldown || 0), rt: snapNum(u.retargetT || 0), facing: snapNum(u.facing || 0),
         target: u.target ? u.target.id : null, targetNest: u.targetNest ? u.targetNest.id : null,
         node: u.targetNodeId != null ? u.targetNodeId : -1, gi: u.targetGi ?? -1,
@@ -592,12 +607,13 @@ export class Game {
     this._supportT = timers.supportT ?? 0;
     this._armyPeakSampleAt = timers.armyPeakSampleAt ?? 0;
     this.bossSpawnT = timers.bossSpawnT ?? null;
-    (snap.nests || []).forEach(([hp, alive, musterT, defendT], i) => {
+    (snap.nests || []).forEach(([hp, alive, musterT, defendT, specialistReadyAt], i) => {
       if (this.nests[i]) {
         this.nests[i].hp = hp;
         this.nests[i].alive = !!alive;
         if (musterT != null) this.nests[i].musterT = musterT;
         if (defendT != null) this.nests[i].defendT = defendT;
+        if (specialistReadyAt != null) this.nests[i].specialistReadyAt = specialistReadyAt;
       }
     });
     (snap.nodes || []).forEach(([owner, cap, capOwner, seen, empty, looted], i) => {
@@ -678,11 +694,18 @@ export class Game {
     const zombiesById = new Map();
     const pendingActorTargets = [];
     const pendingZombieTargets = [];
+    const autonomousArmy = combinedArmsFor(this.levelId, this.mode);
+    let hadDirectArmyOrders = false;
 
     for (const us of snap.units) {
-      const u = this._spawnUnit(us.k, us.x, us.z, us.camp || null,us.ownerSeat);
-      if(us.ownerSeat!=null)u.ownerSeat=us.ownerSeat;
+      const u = this._spawnUnit(us.k, us.x, us.z, us.camp || null, us.ownerSeat, us.rosterUpgrade);
+      if (us.ownerSeat != null) u.ownerSeat = us.ownerSeat;
       u.expeditionOwner = us.expeditionOwner ?? null;
+      if (us.k === 'strike_plane') {
+        u.sortiePhase = us.sortiePhase;
+        u.sortieTarget = us.sortieTarget;
+        u.sortieExit = us.sortieExit;
+      }
       u.id = us.id; // keep saved ids so they can't collide with future spawns
       u.hp = us.hp;
       u.deck=us.deck?{...us.deck}:null;u.holdX = us.hx; u.holdZ = us.hz; u.holdOrder = !!us.ho; u.focusId = us.fi ?? null;
@@ -705,6 +728,11 @@ export class Game {
       u.squadId = us.squad || null;
       u.squadIndex = us.squadI ?? -1;
       u.squadSize = us.squadN || 0;
+      if (autonomousArmy && (u.holdOrder || u.focusId != null)) {
+        hadDirectArmyOrders = true;
+        u.holdOrder = false; u.focusId = null;
+        u.route = null; u.targetGi = -1; u.gateExit = false;
+      }
       if (us.temp) {
         u.temp = true;
         u.expireT = us.expire;
@@ -843,6 +871,7 @@ export class Game {
     }
     this.units.sort((a, b) => (a._restoreOrder ?? 0) - (b._restoreOrder ?? 0));
     for (const u of this.units) delete u._restoreOrder;
+    if (hadDirectArmyOrders && (this.stance === 'defend' || this.stance === 'rally')) this._anchorDefense();
     if (timers.bossSpawnT != null) this.bossSpawnT = timers.bossSpawnT;
 
     this.rng.setState(snap.rng);
@@ -1126,7 +1155,7 @@ export class Game {
   expansionQuote(p,site){return expansionQuote(this,p,site);}
   _sitePlots(siteIdx,p,expansion=false){
     const site=this.map.sites[siteIdx];
-    const plots=generatePlots(this.map, site, { levelId: this.levelId, siteIdx: siteIdx, castlePlanVersion:this.castlePlanVersion,wickOak:this.wickOak,prismShelf:this.prismShelf,heronFerry:this.heronFerry,blueLung:this.blueLung,lanternWhale:this.lanternWhale,mourningLoom:this.mourningLoom,siphonCrown:this.siphonCrown,starling:this.starling,emberVault:this.emberVault,stormglass:this.stormglass,ravineSections:this.ravineSections,ravineGates:this.ravineGates,ledger:this.ledger,orchard:this.orchard,harpSections:this.harpSections,cutNorthThroat:this.cutNorthThroat,gripBastions:this.gripBastions,rainJar:this.rainJar,hartsTable:this.hartsTable,letterwing:this.letterwing,stoneFace:this.stoneFace,redKilns:this.redKilns,nightDial:this.nightDial,gripWorks:this.gripWorks,pearlBell:this.pearlBell,emptySaddle:this.emptySaddle,ninthDescent:this.ninthDescent,paintedGiant:this.paintedGiant,violetStair:this.violetStair,bellTrench:this.bellTrench,rotaryYard:this.rotaryYard,protectedGateTowers:this.protectedGateTowers,assemblySections:this.assemblySections,keelSections:this.keelSections,cutSections:this.cutSections,millGates:this.millGates,millSections:this.millSections,northBaySalvage:this.northBaySalvage,baySections:this.baySections,northBayLock:this.northBayLock });
+    const plots=generatePlots(this.map, site, { levelId: this.levelId, siteIdx, mode: this.mode, castlePlanVersion:this.castlePlanVersion,wickOak:this.wickOak,prismShelf:this.prismShelf,heronFerry:this.heronFerry,blueLung:this.blueLung,lanternWhale:this.lanternWhale,mourningLoom:this.mourningLoom,siphonCrown:this.siphonCrown,starling:this.starling,emberVault:this.emberVault,stormglass:this.stormglass,ravineSections:this.ravineSections,ravineGates:this.ravineGates,ledger:this.ledger,orchard:this.orchard,harpSections:this.harpSections,cutNorthThroat:this.cutNorthThroat,gripBastions:this.gripBastions,rainJar:this.rainJar,hartsTable:this.hartsTable,letterwing:this.letterwing,stoneFace:this.stoneFace,redKilns:this.redKilns,nightDial:this.nightDial,gripWorks:this.gripWorks,pearlBell:this.pearlBell,emptySaddle:this.emptySaddle,ninthDescent:this.ninthDescent,paintedGiant:this.paintedGiant,violetStair:this.violetStair,bellTrench:this.bellTrench,rotaryYard:this.rotaryYard,protectedGateTowers:this.protectedGateTowers,assemblySections:this.assemblySections,keelSections:this.keelSections,cutSections:this.cutSections,millGates:this.millGates,millSections:this.millSections,northBaySalvage:this.northBaySalvage,baySections:this.baySections,northBayLock:this.northBayLock });
     if(!this.commanderBases)return plots;
     // Adjacent authored layouts occasionally reuse the same masonry or farm.
     // The first claim reserves that footprint, including its not-yet-built plots.
@@ -1268,18 +1297,47 @@ export class Game {
   }
 
   upcomingSiege() {
-    if (!this.ironRain || this.phase !== 'live' || this.over) return [];
+    if (this.phase !== 'live' || this.over) return [];
     const stage = this.firstSiege?.stage;
+    if (!this.ironRain && stage) return [];
     const live = this.nests.filter(nest => nest.alive && !nest.offMap);
     if (stage === 'opening' || (stage === 'defend' && this.firstSiegeRelief())) return [];
     if (stage === 'warning') {
       const source = live.find(nest => nest.id === this.firstSiege.nestId);
       if (source) return [{ nest: source, seconds: Math.ceil(source.musterT) }];
     }
-    const next = Math.min(...live.map(nest => nest.musterT));
-    return live.filter(nest => nest.musterT <= next + 2).map(nest => ({
-      nest, seconds: Math.ceil(this.ironRain.prep + nest.musterT),
+    const prep = this.ironRain?.prep || 0;
+    const fronts = live.map(nest => ({
+      nest,
+      seconds: Math.ceil(prep + nest.musterT),
+      roster: hiveRoster(this.levelId, this.mode, nest.id, this.time - (this.foundedAt || 0) + prep + nest.musterT, nest.specialistReadyAt),
     }));
+    if (!this.ironRain) return fronts.filter(front => front.roster && front.seconds <= 7);
+    const next = Math.min(...fronts.map(front => front.seconds));
+    return fronts.filter(front => front.seconds <= next + 2 || (front.roster && front.seconds <= 7));
+  }
+
+  specialistAlert() {
+    if (this.phase !== 'live' || this.over) return null;
+    const age = this.time - (this.foundedAt || 0);
+    const prep = this.ironRain?.prep || 0;
+    const launched = new Set(this.nests.filter(nest => nest.specialistReadyAt != null)
+      .map(nest => hiveRoster(this.levelId, this.mode, nest.id)));
+    let best = null;
+    for (const nest of this.nests) {
+      if (!nest.alive || nest.offMap) continue;
+      const roster = hiveRoster(this.levelId, this.mode, nest.id);
+      if (!roster || launched.has(roster)) continue;
+      // Show a composition advisory before the first exact launch is known.
+      // The clock stays accurate when another ordinary wave is mustering.
+      if (age < Math.max(0, roster.at - 26)) continue;
+      const delay = prep + nest.musterT;
+      const seconds = age + delay >= roster.at ? Math.max(0, Math.ceil(delay)) : null;
+      if (!best || roster.at < best.roster.at || (roster.at === best.roster.at && (seconds ?? Infinity) < (best.seconds ?? Infinity))) {
+        best = { nest, roster, seconds };
+      }
+    }
+    return best;
   }
 
   rotmireOpenings() {
@@ -1469,6 +1527,7 @@ export class Game {
       if (kind.perTile) def.cost = Math.ceil(def.cost * plot.tiles.length);
       return def;
     }
+    if (t.lines) return Object.hasOwn(t.lines, plot.branch) ? t.lines[plot.branch] : null;
     if (kind.perTile) {
       return { ...t, cost: Math.ceil(t.cost * plot.tiles.length) };
     }
@@ -1641,6 +1700,7 @@ export class Game {
   _offerBlurb(plot, def, mode) {
     if (mode === 'repair') return 'Pays for the missing health. The building keeps fighting, and the health returns when the timer ends.';
     if (mode === 'rebuild') return 'Raises the ruin at half price. It stands when the timer ends.';
+    if (def?.roster && def.blurb) return def.blurb;
     const current = plot.tier > 0 ? this.tierDef(plot, plot.tier) : null;
     if (mode === 'upgrade' && current && def) {
       const bits = [];
@@ -1856,7 +1916,7 @@ export class Game {
       this.emit({ type: 'build', kind: plot.kind, plotId: plot.id, tier: plot.tier, x: plot.cx, z: plot.cz });
     }
     plot.ruined = false;
-    if (PLOT_KINDS[plot.kind].unit) plot.musterT = this._campEvery(def.every);
+    if (plotMusterRoster(PLOT_KINDS[plot.kind], def).length) plot.musterT = this._campEvery(def.every);
     this.msg(`${PLOT_KINDS[plot.kind].icon} ${def.name} stands again.`, 'info');
   }
 
@@ -1897,8 +1957,8 @@ export class Game {
 
     if(plot.wallWalk && this.stanceFor(plot.ownerSeat)==='defend')this._anchorDefense(plot.ownerSeat);
     // Camps are faucets: they muster a squad now, then again on their timer.
-    const unitKey = PLOT_KINDS[plot.kind].unit;
-    if (unitKey) {
+    const roster = plotMusterRoster(PLOT_KINDS[plot.kind], def);
+    if (roster.length) {
       plot.musterT = this._campEvery(def.every);
       this._muster(plot, def);
     }
@@ -1909,10 +1969,10 @@ export class Game {
 
     this.emit({ type: 'build', kind: plot.kind, plotId: plot.id, tier: plot.tier, x: plot.cx, z: plot.cz });
     if (!free) {
-      if (unitKey) {
-        const unit = this.unitDef(unitKey);
+      if (roster.length) {
+        const troops = roster.map(({ key, count }) => `${count} ${this.unitDef(key).name}${count === 1 ? '' : 's'}`).join(' · ');
         const guard = def.dmg ? ` Short-range guns add ${def.dmg} damage at ${def.range} tiles.` : '';
-        this.msg(`${PLOT_KINDS[plot.kind].icon} ${def.name} raised: ${def.count} ${unit.name}${def.count === 1 ? '' : 's'} every ${def.every}s.${guard} Defend holds the Keep; Follow escorts heroes; Push takes the lanes.`, 'info');
+        this.msg(`${PLOT_KINDS[plot.kind].icon} ${def.name} raised: ${troops} every ${def.every}s.${guard} Defend holds the Keep; Follow escorts heroes; Push takes the lanes.`, 'info');
       } else {
         this.msg(`${PLOT_KINDS[plot.kind].icon} ${def.name} ${plot.tier > 1 ? 'upgraded' : 'raised'}!`, 'info');
       }
@@ -2204,11 +2264,10 @@ export class Game {
     const step = 0.5;
     this._campT = step;
     for (const plot of this.plots) {
-      if(plot.expansionSite!=null && this.plotLocked(plot))continue;
-      const kd = PLOT_KINDS[plot.kind];
-      if (!kd.unit || plot.tier === 0 || plot.ruined) continue;
+      if (plot.expansionSite != null && this.plotLocked(plot)) continue;
+      if (plot.tier === 0 || plot.ruined) continue;
       const def = this.tierDef(plot, plot.tier);
-      if (!def || !def.every) continue;
+      if (!def?.every || !plotMusterRoster(PLOT_KINDS[plot.kind], def).length) continue;
       const standing = this.buildings.some((b) => b.plotId === plot.id && b.alive);
       if (!standing) continue;
       const every = this._campEvery(def.every);
@@ -2241,25 +2300,112 @@ export class Game {
   }
 
   _muster(plot, def) {
-    const kindDef = PLOT_KINDS[plot.kind];
-    // A living producer is an uncapped faucet. It musters its full squad on
-    // every cycle until the building is destroyed or the plot is ruined.
-    const squadId = `${plot.id}:${plot.musterSeq || 0}`;
-    plot.musterSeq = (plot.musterSeq || 0) + 1;
-    for (let i = 0; i < def.count; i++) {
-      const a = (i / Math.max(1, def.count)) * Math.PI * 2;
-      let sx = plot.cx + Math.cos(a) * 1.6, sz = plot.cz + 1.4 + Math.sin(a) * 0.8;
-      // Terrain-hugging districts put some camps' doorsteps on a cliff lip:
-      // never muster a soldier into rock or a neighbour's walls.
-      if (!this._safeTile(sx, sz)) [sx, sz] = this._reseat(sx, sz) || [sx, sz];
-      const u = this._spawnUnit(kindDef.unit, sx, sz, plot.id,plot.ownerSeat);
-      u.homeNodeId = plot.nodeId != null ? plot.nodeId : null;
-      u.squadId = squadId;
-      u.squadIndex = i;
-      u.squadSize = def.count;
+    const roster = plotMusterRoster(PLOT_KINDS[plot.kind], def);
+    let total = 0;
+    for (const { key, count, upgrade } of roster) {
+      const squadId = `${plot.id}:${plot.musterSeq || 0}`;
+      plot.musterSeq = (plot.musterSeq || 0) + 1;
+      for (let i = 0; i < count; i++) {
+        const a = (i / Math.max(1, count)) * Math.PI * 2;
+        let sx = plot.cx + Math.cos(a) * 1.6, sz = plot.cz + 1.4 + Math.sin(a) * 0.8;
+        // Terrain-hugging districts put some doorsteps on a cliff lip.
+        if (!this._safeTile(sx, sz)) [sx, sz] = this._reseat(sx, sz) || [sx, sz];
+        const u = this._spawnUnit(key, sx, sz, plot.id, plot.ownerSeat, upgrade);
+        u.homeNodeId = plot.nodeId != null ? plot.nodeId : null;
+        u.squadId = squadId;
+        u.squadIndex = i;
+        u.squadSize = count;
+      }
+      total += count;
     }
     if (this.stanceFor(plot.ownerSeat) === 'defend') this._anchorDefense(plot.ownerSeat);
-    this.emit({ type: 'muster', x: plot.cx, z: plot.cz, n: def.count, kind: plot.kind });
+    if (def.sortie && this.stanceFor(plot.ownerSeat) === 'attack') this._launchSortie(plot);
+    this.emit({ type: 'muster', x: plot.cx, z: plot.cz, n: total, kind: plot.kind });
+  }
+
+  // Strike sorties use a scouted target near the current advance. Choosing a
+  // point at launch lets enemy anti-air intercept the aircraft on approach.
+  _launchSortie(plot) {
+    if (this.units.some(unit => !unit.dead && unit.camp === plot.id && unit.sortiePhase)) return;
+    const fronts = this.units.filter(unit => !unit.dead && !unit.def.air && !unit.hero
+      && (!this.commanderBases || unit.ownerSeat === plot.ownerSeat)
+      && unit.def.range > 0 && unit.targetGi >= 0 && dist2(unit.x, unit.z, plot.cx, plot.cz) > 14 ** 2);
+    if (!fronts.length) return;
+
+    const frontBuckets = combatBuckets(fronts);
+    const vision = fogVisionSources(this);
+    const scouted = ({ x, z }) => {
+      if (!visibleInFog(vision, x, z)) return false;
+      for (const unit of nearbyBuckets(frontBuckets, fronts, x, z, 18)) {
+        if (dist2(unit.x, unit.z, x, z) <= 18 ** 2) return true;
+      }
+      return false;
+    };
+    const contacts = this.zombies.filter(enemy => !enemy.dead && !enemy.def.air && scouted(enemy));
+    let target = null;
+    let score = 2;
+    // A full target footprint is already worth a sortie. Bounding the search
+    // keeps dense late-game swarms from making a muster frame expensive.
+    const fullCluster = 12;
+    const buckets = combatBuckets(contacts);
+    for (const enemy of contacts) {
+      let clustered = 0;
+      for (const other of nearbyBuckets(buckets, contacts, enemy.x, enemy.z, 4.2)) {
+        if (dist2(enemy.x, enemy.z, other.x, other.z) <= 4.2 ** 2) clustered++;
+        if (clustered === fullCluster) break;
+      }
+      if (clustered > score) { target = enemy; score = clustered; }
+      if (score === fullCluster) break;
+    }
+    if (!target) target = this.nests.find(nest => nest.alive && scouted(nest));
+    if (!target) return;
+
+    const dx = target.x - plot.cx, dz = target.z - plot.cz;
+    const distance = Math.hypot(dx, dz);
+    if (distance <= 0.1) return;
+    const plane = this._spawnUnit('strike_plane', plot.cx, plot.cz, plot.id, plot.ownerSeat);
+    const limit = this.map.size - 0.5;
+    plane.sortiePhase = 'approach';
+    plane.sortieTarget = [target.x, target.z];
+    plane.sortieExit = [target.x + dx / distance * 14, target.z + dz / distance * 14]
+      .map(value => Math.max(0.5, Math.min(limit, value)));
+    plane.facing = Math.atan2(dx, dz);
+    plane.moving = true;
+    this.msg('Strike plane inbound on the scouted front.', 'info');
+  }
+
+  _updateSortie(plane, dt) {
+    const [x, z] = plane.sortiePhase === 'approach' ? plane.sortieTarget : plane.sortieExit;
+    const dx = x - plane.x, dz = z - plane.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance > plane.def.speed * dt) {
+      plane.moving = this._moveActor(plane, dx / distance, dz / distance, plane.def.speed, dt);
+      plane.facing = Math.atan2(dx, dz);
+      return;
+    }
+    plane.x = x;
+    plane.z = z;
+    if (plane.sortiePhase === 'egress') {
+      plane.dead = true;
+      this.emit({ type: 'sortie-exit', fromId: plane.id, x, z });
+      return;
+    }
+    plane.sortiePhase = 'egress';
+    const radius2 = plane.def.splash ** 2;
+    for (const enemy of nearbyBuckets(this._zombieBuckets, this.zombies, x, z, plane.def.splash)) {
+      if (enemy.dead || enemy.def.air) continue;
+      const distance2 = dist2(enemy.x, enemy.z, x, z);
+      if (distance2 <= radius2) this.damageZombie(enemy, plane.def.dmg * (1 - 0.55 * distance2 / radius2), x, z);
+    }
+    for (const nest of this.nests) {
+      if (nest.alive && dist2(nest.x, nest.z, x, z) <= radius2) this._damageNest(nest, plane.def.dmg);
+    }
+    const headingX = Math.sin(plane.facing), headingZ = Math.cos(plane.facing);
+    this.emit({
+      type: 'shot', kind: plane.key, fromId: plane.id,
+      fx: x - headingX * 1.75, fz: z - headingZ * 1.75, tx: x, tz: z, fy: plane.def.muzzleHeight,
+    });
+    this.wakeZombies(x, z, plane.def.noise);
   }
 
   // Cycle a tower's targeting doctrine. Free, instant, and the cheapest real
@@ -2634,7 +2780,7 @@ export class Game {
     for (const n of this.nests) {
       if (!n.alive) continue;
       for (const u of this.units) {
-        if (u.dead) continue;
+        if (u.dead || u.def.air) continue;
         if (dist2(u.x, u.z, n.x, n.z) > r2) continue;
         this._damageUnit(u, dps * dt * (u.hero ? 0.45 : 1));
       }
@@ -2661,10 +2807,15 @@ export class Game {
         // Cinder's four hives overlap from both sides. Give the fort a
         // recovery window between repeat pushes without delaying the opener.
         const recovery = this.ironRain && this.levelId === 3 ? CINDER_MUSTER_RECOVERY : 0;
-        n.musterT = this.level.castleFlagship ? 120 + n.id*6 - Math.min(62,this.threat*3) : hiveInterval(this.threat) + recovery;
+        const launchAge = this.time - (this.foundedAt || 0) + n.musterT;
+        const roster = hiveRoster(this.levelId, this.mode, n.id, launchAge, n.specialistReadyAt);
+        n.musterT = this.level.castleFlagship
+          ? 120 + n.id * 6 - Math.min(62, this.threat * 3)
+          : hiveInterval(this.threat) + recovery;
         if (this.dailyMods?.has('eager_nests')) n.musterT *= 0.8;
         const first = this.firstSiege?.stage === 'warning' && n.id === this.firstSiege.nestId;
-        this._hiveMuster(n, 1, first);
+        if (!first && roster) n.specialistReadyAt = Math.round((launchAge + roster.every) * 1000) / 1000;
+        this._hiveMuster(n, 1, first, roster);
       }
     }
     if (this.firstSiege?.stage === 'defend') {
@@ -2681,7 +2832,7 @@ export class Game {
     }
   }
 
-  _hiveMuster(nest, mult, firstSiege = false) {
+  _hiveMuster(nest, mult, firstSiege = false, roster = null) {
     if (!nest.alive || nest.offMap) return;
     const coopMult = 1 + 0.4 * (this.heroKeys.length - 1);
     const share = 3 / Math.max(3, this.nests.length);
@@ -2692,6 +2843,7 @@ export class Game {
     const staging = this.ironRain ? [] : this.nodes.filter((n) => !n.offMap && n.owner === 'hive');
     let fromNest = w.size;
     let spawned = 0;
+    let specialist = null;
     if (staging.length && !firstSiege) {
       const forward = Math.floor(w.size * 0.4);
       fromNest -= forward;
@@ -2701,7 +2853,7 @@ export class Game {
         const x = node.x + Math.cos(a) * r, z = node.z + Math.sin(a) * r;
         if (!this.map.isWalkable(x | 0, z | 0)) continue;
         const zombie = this._spawnZombie(this._pickHiveType(w.types), x, z, true, true);
-        if (zombie) { spawned++; if (firstSiege) this.firstSiege.waveIds.push(zombie.id); }
+        if (zombie) spawned++;
       }
     }
     const before = new Set(this.zombies.map((z) => z.id));
@@ -2712,13 +2864,20 @@ export class Game {
       spawned += this._spawnHorde(Math.max(6, Math.round(12 * scale)), [nest.id], { walker: 1 });
       spawned += this._spawnHorde(Math.max(1, Math.round(2 * scale)), [nest.id], { spitter: 1 });
       spawned += this._spawnHorde(Math.max(1, Math.round(coopMult)), [nest.id], { brute: 1 });
+    } else if (roster) {
+      const reinforcement = this._spawnHorde(1, [nest.id], { [roster.specialist]: 1 });
+      if (reinforcement) specialist = roster.specialist;
+      spawned += reinforcement;
+      const support = roster.support.slice(0, fromNest - 1);
+      for (const type of support) spawned += this._spawnHorde(1, [nest.id], { [type]: 1 });
+      spawned += this._spawnHorde(Math.max(0, fromNest - 1 - support.length), [nest.id], w.types);
     } else spawned += this._spawnHorde(Math.max(0, fromNest), [nest.id], w.types);
     if (firstSiege) {
       for (const zombie of this.zombies) if (!before.has(zombie.id)) this.firstSiege.waveIds.push(zombie.id);
       this.firstSiege.stage = 'defend';
       this.msg(`⚔️ FIRST SIEGE · ${this.firstSiege.waveIds.length} enemies marching on the city. Hold the gate!`, 'bad');
     }
-    if (spawned) this.emit({ type: 'hivemuster', x: nest.x, z: nest.z, n: spawned });
+    if (spawned) this.emit({ type: 'hivemuster', x: nest.x, z: nest.z, n: spawned, ...(specialist && { specialist, nestId: nest.id }) });
   }
 
   _pickHiveType(types) {
@@ -2776,11 +2935,11 @@ export class Game {
       if (node.offMap) continue;
       let friendly = 0, hostile = 0;
       for (const u of this.units) {
-        if (u.dead) continue;
+        if (u.dead || u.def.air) continue;
         if (dist2(u.x, u.z, node.x, node.z) <= r2) friendly++;
       }
       for (const zb of this.zombies) {
-        if (zb.dead) continue;
+        if (zb.dead || zb.def.air) continue;
         if (dist2(zb.x, zb.z, node.x, node.z) <= r2) { hostile++; if (hostile > 2) break; }
       }
       node.friendly = friendly;
@@ -3031,7 +3190,7 @@ export class Game {
   // deterministic. HOLDERS take a node and stay on it — ground you do not sit
   // on does not stay yours. PUSHERS march on a hive, capturing whatever the
   // holders are already standing on as the front line moves up.
-  _isHolder(u) { return (u.id % 3) === 0; }
+  _isHolder(u) { return !u.def?.air && (u.id % 3) === 0; }
 
   _rank(u, list, spread) {
     if (!list.length) return -1;
@@ -3310,8 +3469,9 @@ export class Game {
   // The definition this match's culture musters for a trade.
   unitDef(key) { return unitDefFor(this.culture, key); }
 
-  _spawnUnit(key, x, z, camp = null, seat = null) {
-    const d = this.unitDef(key);
+  _spawnUnit(key, x, z, camp = null, seat = null, upgrade = null) {
+    const base = this.unitDef(key);
+    const d = upgradeAlliedDef(base, upgrade);
     const u = {
       id: nextId++, key, ...(this.commanderBases&&seat!=null?{ownerSeat:seat}:{}), def: d, x, z, hp: d.hp, maxHp: d.hp,
       camp, path: null, pathI: 0, cooldown: 0, target: null,
@@ -3319,6 +3479,7 @@ export class Game {
       route: null, routeI: 0, targetNodeId: null, targetGi: -1,
       squadId: null, squadIndex: -1, squadSize: 0,
     };
+    if (d !== base) u.rosterUpgrade = upgrade;
     // Born during a DEFEND order: take a slot on the Keep ring, not a freeze
     // at the barracks door.
     if (this.stanceFor(seat) === 'defend' || this.stanceFor(seat) === 'rally') {
@@ -3358,7 +3519,8 @@ export class Game {
   // focuses the named enemy while it lives. Everything is deterministic:
   // ids are sorted so packet order never matters.
   orderUnits(c) {
-    if (this.phase !== 'live' || this.over || this.mode === 'labyrinth') return;
+    if (this.phase !== 'live' || this.over || this.mode === 'labyrinth'
+      || combinedArmsFor(this.levelId, this.mode)) return;
     const size = this.map?.size || 512;
     const x = Math.round(Number(c.x) * 64) / 64, z = Math.round(Number(c.z) * 64) / 64;
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
@@ -3684,7 +3846,7 @@ export class Game {
   // Optional hero-only attack priority. Inspection never issues this command.
   // The hero does not chase: movement remains entirely player controlled.
   canFocusEnemy(h, enemy) {
-    return !!h && !h.dead && !!enemy && !enemy.dead && enemy.hp > 0
+    return !!h && !h.dead && !!enemy && !enemy.dead && enemy.hp > 0 && canShootEnemy(h, enemy)
       && dist2(h.x,h.z,enemy.x,enemy.z) < 19 ** 2
       && dist2(h.x,h.z,enemy.x,enemy.z) <= this.heroRange(h) ** 2;
   }
@@ -4149,12 +4311,12 @@ export class Game {
       tx=b.cx;tz=b.cz;stop=this.heroRange(h)+b.size*.48;
     }else if (h.orderKind === 'attack' && h.orderId == null) {
       const range = this.heroRange(h);
-      const target = this.zombies.filter(z => !z.dead && z.hp > 0 && dist2(h.x,h.z,z.x,z.z) <= range*range)
+      const target = this.zombies.filter(z => !z.dead && z.hp > 0 && canShootEnemy(h, z) && dist2(h.x,h.z,z.x,z.z) <= range*range)
         .sort((a,b) => dist2(h.x,h.z,a.x,a.z)-dist2(h.x,h.z,b.x,b.z) || a.id-b.id)[0];
       if (target) { h.target=target; h.targetNest=null; h.moving=false; return; }
     }
     if (h.orderKind === 'attack' && h.orderId != null) {
-      const target = this.zombies.find((z) => z.id === h.orderId && !z.dead && z.hp > 0);
+      const target = this.zombies.find((z) => z.id === h.orderId && !z.dead && z.hp > 0 && canShootEnemy(h, z));
       if (!target) {
         h.orderX = null; h.orderZ = null; h.orderKind = null; h.orderId = null;
         h.focusId = null;
@@ -4192,6 +4354,15 @@ export class Game {
   // Shared friendly movement: walkable check + axis slide, gates passable.
   _moveActor(a, dx, dz, speed, dt, gx = null, gz = null, laneWaypoint = false) {
     const step = speed * (1 + unitBuffMod(a,'speed')) * dt;
+    if (a.def?.air) {
+      const limit = this.map.size - 0.5;
+      const x = Math.max(0.5, Math.min(limit, a.x + dx * step));
+      const z = Math.max(0.5, Math.min(limit, a.z + dz * step));
+      const moving = x !== a.x || z !== a.z;
+      a.x = x; a.z = z;
+      return moving;
+    }
+
     // A held direction still slides. A click order names a goal, so the hero
     // uses the same walk-distance field as a squad and goes around the wall.
     const directHero = a.hero && gx == null;
@@ -4473,6 +4644,7 @@ export class Game {
       zb.maxHp = zb.hp;
     }
     if (this.dailyMods?.has('long_stride')) zb.stride = 1.12;
+    if (type === 'breaker') zb.armor = 0.22;
     this.zombies.push(zb);
     return zb;
   }
@@ -4749,7 +4921,7 @@ export class Game {
         ldx = Math.cos(a); ldz = Math.sin(a);
       }
       const force = dmg >= 150 ? 2.4 : dmg >= 60 ? 1.4 : 0.8;
-      this.emit({ type: 'zdeath', x: zb.x, z: zb.z, big: zb.type === 'brute' || zb.type === 'sieger', dx: ldx, dz: ldz, force });
+      this.emit({ type: 'zdeath', fromId: zb.id, enemyType: zb.type, x: zb.x, z: zb.z, big: zb.type === 'brute' || zb.type === 'sieger', dx: ldx, dz: ldz, force });
       // Shared XP for kills near any hero.
       for (const h of this.heroes) {
         if (!h.dead && dist2(h.x, h.z, zb.x, zb.z) < XP_RADIUS * XP_RADIUS) {
@@ -4838,7 +5010,7 @@ export class Game {
       if (!u.hero && u.expeditionOwner != null) this.expeditionLosses[u.expeditionOwner] = (this.expeditionLosses[u.expeditionOwner] || 0) + 1;
       if (!u.hero) this.stats.troopsLost = (this.stats.troopsLost || 0) + 1;
       if(attackSource)attackSource.killCount=(attackSource.killCount||0)+1;
-      this.emit({ type: 'udeath', x: u.x, z: u.z });
+      this.emit({ type: 'udeath', x: u.x, z: u.z, fromId: u.id, kind: u.key, airHeight: u.def.airHeight });
       if (u.hero) {
         this.stats.heroDeaths++;
         this.emit({ type: 'herodown' });
@@ -5113,6 +5285,7 @@ export class Game {
   }
 
   _updateZombies(dt) {
+    const specialistCombat = hiveRoster(this.levelId, this.mode, 0) != null;
     // Taunts are derived from snapshotted spell effects, never a second timer.
     const taunted = new Map();
     for(const h of this.heroes) if(!h.dead) for(const e of h.spells?.effects||[]) {
@@ -5126,7 +5299,7 @@ export class Game {
     const sep = this._sepMap;
     sep.clear();
     for (const zb of this.zombies) {
-      if (zb.dead) continue;
+      if (zb.dead || zb.def.air) continue;
       const k = ((zb.z | 0) * N + (zb.x | 0));
       const arr = sep.get(k);
       if (arr) arr.push(zb); else sep.set(k, [zb]);
@@ -5164,8 +5337,9 @@ export class Game {
 
     for (const zb of this.zombies) {
       if (zb.dead) continue;
-      const forcedTaunt=taunted.get(zb.id);
-      if(forcedTaunt){zb.targetU=forcedTaunt;zb.state=AGGRO;}
+      const tauntTarget = taunted.get(zb.id);
+      const forcedTaunt = tauntTarget && this._enemyCanTarget(zb, tauntTarget) ? tauntTarget : null;
+      if (forcedTaunt) { zb.targetU = forcedTaunt; zb.state = AGGRO; }
       if (zb.hitFlash > 0) zb.hitFlash -= dt;
       zb.timer -= dt;
       zb.atkT -= dt;
@@ -5212,7 +5386,7 @@ export class Game {
         zb.px = zb.x; zb.pz = zb.z;
         // Marooned on ground the city can't be reached from? Relocate the
         // horde zombie so every siege can always be finished.
-        if (zb.wave && !zb.route && this.flow.distAt(zb.x | 0, zb.z | 0) === Infinity) {
+        if (zb.wave && !zb.def.air && !zb.route && this.flow.distAt(zb.x | 0, zb.z | 0) === Infinity) {
           const aliveNests = this.nests.filter((n) => n.alive);
           for (let tries = 0; tries < 60; tries++) {
             let x, z;
@@ -5250,7 +5424,8 @@ export class Game {
       if (zb.def.siege && this.buildings.length && !forcedTaunt) { this._updateSieger(zb, dt, dmgMul); continue; }
 
       // 1) Chase a nearby living unit if close. Veiled heroes are invisible.
-      if (zb.targetU && (zb.targetU.dead || zb.targetU.stealth || dist2(zb.x, zb.z, zb.targetU.x, zb.targetU.z) > 130)) zb.targetU = null;
+      if (zb.targetU && (zb.targetU.dead || zb.targetU.stealth || !this._enemyCanTarget(zb, zb.targetU)
+        || dist2(zb.x, zb.z, zb.targetU.x, zb.targetU.z) > Math.max(130, (range + 2) ** 2))) zb.targetU = null;
       // A target can move behind terrain after acquisition. Axis sliding
       // still reports motion there, so the zero-motion escape never fires.
       // Ordinary melee chases release that stale lock and resume the siege.
@@ -5261,14 +5436,18 @@ export class Game {
       zb.retarget = (zb.retarget || 0) - dt;
       if (!zb.targetU && zb.retarget <= 0) {
         zb.retarget = 0.4 + this.rng() * 0.3;
-        let best = null, bd = Math.max(100, (range + 2) * (range + 2)); // within 10 tiles, or weapon reach
-        for (const u of nearbyBuckets(this._unitBuckets, this.units, zb.x, zb.z, Math.sqrt(bd))) {
-          if (u.dead || (u.hero && u.stealth)) continue;
-          const d = dist2(zb.x, zb.z, u.x, u.z);
-          // Never lock on across a cliff or water: the chase is a straight
-          // line, and a zombie pressed into a rock face below a hero on the
-          // plateau was the commonest stuck figure in the playthrough check.
-          if (d < bd && ((range && d <= range * range) || this._walkLine(zb.x, zb.z, u.x, u.z))) { bd = d; best = u; }
+        let best = null, bestScore = Infinity;
+        const radius = Math.max(10, range + 2);
+        for (const u of nearbyBuckets(this._unitBuckets, this.units, zb.x, zb.z, radius)) {
+          if (u.dead || (u.hero && u.stealth) || !this._enemyCanTarget(zb, u)) continue;
+          const distance = dist2(zb.x, zb.z, u.x, u.z);
+          if (distance >= radius * radius) continue;
+          const score = distance * this._enemyTargetWeight(zb, u, specialistCombat);
+          // Ground chases across cliffs cannot reach a target at the top.
+          if (score < bestScore && (zb.def.air || (range && distance <= range * range) || this._walkLine(zb.x, zb.z, u.x, u.z))) {
+            bestScore = score;
+            best = u;
+          }
         }
         zb.targetU = best;
       }
@@ -5290,6 +5469,13 @@ export class Game {
               const duration = range ? 0.8 : 0.6;
               zb.windup={x:u.x,z:u.z,r:range?1.25:1.4,t:duration,duration,
                 damage:this._zombieDmg(zb)*dmgMul,kind:range?'acid':'slam'};
+            } else if (zb.type === 'burrower' && specialistCombat) {
+              this._windupAmbush(zb, u, dmgMul);
+            } else if (zb.type === 'brood' || zb.type === 'spore') {
+              const duration = zb.type === 'brood' ? 0.52 : 0.78;
+              zb.dirX = dx; zb.dirZ = dz;
+              zb.windup = { kind: zb.type === 'brood' ? 'dive' : 'spore', targetId: u.id,
+                x: u.x, z: u.z, r: 0.9, t: duration, duration, damage: this._zombieDmg(zb) * dmgMul };
             } else {
               this._damageUnit(u, this._zombieDmg(zb) * dmgMul, range ? null : zb, zb);
               this.emit({ type: range ? 'spit' : 'bite', fromId: zb.id, fx: zb.x, fz: zb.z, tx: u.x, tz: u.z, x: u.x, z: u.z, targetScale: u.hero ? 1.18 : 1 });
@@ -5307,14 +5493,14 @@ export class Game {
       }
 
       // 2) Raiders walk their lane to the ground you took.
-      if (zb.route && this._followRoute(zb, zb.def.chase * zb.speedMul, dt, true)) continue;
+      if (!zb.def.air && zb.route && this._followRoute(zb, zb.def.chase * zb.speedMul, dt, true)) continue;
 
       // 3) Spitters shell whatever structure is in reach before closing.
-      if (range && this._spitAtBuilding(zb, range, dmgMul)) continue;
+      if (range && !zb.def.airOnly && this._spitAtBuilding(zb, range, dmgMul)) continue;
 
       // 4) Follow the flow field toward the city (or, in the labyrinth, the
       // heroes — the field is seeded on them there).
-      const dir = this.flow.dirAt(zb.x | 0, zb.z | 0);
+      const dir = !zb.def.air && this.flow.dirAt(zb.x | 0, zb.z | 0);
       if (dir) {
         this._moveZombie(zb, dir[0], dir[1], zb.def.chase * zb.speedMul, dt, true);
         continue;
@@ -5326,7 +5512,14 @@ export class Game {
       if (anchor) {
         const dx = anchor.x - zb.x, dz = anchor.z - zb.z;
         const d = Math.hypot(dx, dz) || 1;
-        this._moveZombie(zb, dx / d, dz / d, zb.def.chase * 0.7 * zb.speedMul, dt, true);
+        if (zb.def.air && d < 2.2 && this.hq?.alive && zb.atkT <= 0) {
+          zb.atkT = 1.4;
+          this._damageBuilding(this.hq, this._zombieDmg(zb) * dmgMul, zb);
+          this.emit({ type: 'bite', fromId: zb.id, fx: zb.x, fz: zb.z, tx: anchor.x, tz: anchor.z,
+            x: anchor.x, z: anchor.z, targetKind: 'building' });
+        } else if (!zb.def.air || d >= 2.2) {
+          this._moveZombie(zb, dx / d, dz / d, zb.def.chase * (zb.def.air ? 1 : 0.7) * zb.speedMul, dt, true);
+        }
         if (!zb.wave) {
           zb.stuckT = (zb.stuckT || 0) + dt;
           if (zb.stuckT > 6) { // ambient zombies do give up eventually
@@ -5341,11 +5534,52 @@ export class Game {
     }
   }
 
+  _enemyCanTarget(zb, unit) {
+    return unit.def.air ? !!zb.def.antiAir : !zb.def.airOnly;
+  }
+
+  _enemyTargetWeight(zb, unit, specialistCombat) {
+    if (zb.type === 'brood' && unit.def.air) return 0.2;
+    if (!specialistCombat) return 1;
+    if (zb.type === 'runner' && (unit.key === 'sniper' || unit.key === 'scout_jeep')) return 0.55;
+    if (zb.type === 'burrower' && unit.key === 'siege_tank') return 0.4;
+    return 1;
+  }
+
+  _windupAmbush(zb, target, damageMultiplier) {
+    const sensors = nearbyBuckets(this._unitBuckets, this.units, zb.x, zb.z, 12).some(unit => {
+      const radius = unit.def.detectRadius || 0;
+      return !unit.dead && unit.rosterUpgrade === 'sensors' && dist2(unit.x, unit.z, zb.x, zb.z) < radius * radius;
+    });
+    zb.dirX = target.x - zb.x; zb.dirZ = target.z - zb.z;
+    const duration = sensors ? 1.24 : 0.73;
+    const armorBonus = target.key === 'siege_tank' && !sensors ? 2.1 : 1;
+    zb.atkT = 2.1;
+    zb.windup = { kind: 'ambush', x: target.x, z: target.z, r: 1.15, t: duration, duration,
+      damage: this._zombieDmg(zb) * damageMultiplier * armorBonus };
+  }
+
   _resolveEnemyWindup(zb, dt) {
     const hit=zb.windup;
     hit.t-=dt;
     if(hit.t>1e-8)return;
     zb.windup=null;
+    if (hit.kind === 'breach') {
+      const target = this.buildings.find(building => building.id === hit.targetId && building.alive);
+      if (target) this._damageBuilding(target, hit.damage, zb);
+      this.emit({ type: 'groundstrike', kind: hit.kind, x: hit.x, z: hit.z, radius: hit.r, fromId: zb.id });
+      return;
+    }
+    if (hit.kind === 'dive' || hit.kind === 'spore') {
+      const target = this.units.find(unit => unit.id === hit.targetId && !unit.dead);
+      if (!target || !this._enemyCanTarget(zb, target) || dist2(target.x, target.z, zb.x, zb.z) > (zb.def.ranged + 1) ** 2) return;
+      this._damageUnit(target, hit.damage, null, zb);
+      this.emit({ type: hit.kind === 'spore' ? 'spit' : 'bite', enemyShot: hit.kind,
+        fromId: zb.id, fx: zb.x, fz: zb.z, tx: target.x, tz: target.z,
+        x: target.x, z: target.z, sourceAirHeight: zb.def.airHeight,
+        targetAirHeight: target.def.airHeight, targetScale: target.hero ? 1.18 : 1 });
+      return;
+    }
     const groundOpen=(x,z)=>{
       const id=this.occ[z*this.map.size+x];
       return this.map.isWalkable(x,z)&&(!id||this.gateIds.has(id));
@@ -5354,7 +5588,7 @@ export class Game {
     // across a blocked diagonal corner. Acid is an intentional arcing lob.
     if(hit.kind==='slam'&&!segOpen(zb.x,zb.z,hit.x,hit.z,groundOpen))return;
     const victims=this.units.filter(u=>{
-      if(u.dead || dist2(u.x,u.z,hit.x,hit.z)>hit.r*hit.r)return false;
+      if(u.dead || u.def.air || dist2(u.x,u.z,hit.x,hit.z)>hit.r*hit.r)return false;
       // Fixed ground impact cannot pass through a cliff or an intact wall.
       return segOpen(hit.x,hit.z,u.x,u.z,groundOpen);
     }).sort((a,b)=>dist2(a.x,a.z,hit.x,hit.z)-dist2(b.x,b.z,hit.x,hit.z)||a.id-b.id);
@@ -5408,6 +5642,15 @@ export class Game {
     const d = Math.hypot(dx, dz) || 1;
     if (d < best.size / 2 + 1.1) {
       if (zb.atkT <= 0) {
+        if (zb.type === 'breaker') {
+          const duration = 0.9;
+          zb.atkT = 1.65;
+          zb.windup = { kind: 'breach', targetId: best.id, x: best.cx, z: best.cz, r: best.size / 2 + 0.7,
+            t: duration, duration, damage: this._zombieDmg(zb) * dmgMul };
+          zb.dirX = dx / d;
+          zb.dirZ = dz / d;
+          return;
+        }
         zb.atkT = 1.1;
         this._damageBuilding(best, this._zombieDmg(zb) * dmgMul, zb);
         this.emit({ type: 'bite', fromId: zb.id, fx: zb.x, fz: zb.z, tx: best.cx, tz: best.cz, x: best.cx, z: best.cz, targetKind: 'building' });
@@ -5432,6 +5675,12 @@ export class Game {
     const nx = zb.x + dx * speed * dt;
     const nz = zb.z + dz * speed * dt;
     const tx = nx | 0, tz = nz | 0;
+    if (zb.def.air) {
+      if (this.map.inBounds(Math.floor(nx), Math.floor(nz))) {
+        zb.x = nx; zb.z = nz; zb.dirX = dx; zb.dirZ = dz;
+      }
+      return;
+    }
     const occId = this.occ[tz * this.map.size + tx];
     // Burrowers bypass barriers, not economic/production buildings. Tunneling
     // into a building source left them circling its zero-distance flow tiles.
@@ -5490,6 +5739,7 @@ export class Game {
   }
 
   _updateUnits(dt) {
+    const combinedArms = combinedArmsFor(this.levelId, this.mode);
     for (const u of this.units) {
       // Temporary allies (Tiger's clones, Aaron's spirit sentinel) expire on
       // their own clock instead of dying to damage. No XP/coins either way —
@@ -5508,6 +5758,10 @@ export class Game {
         u.retargetT -= dt;
       }
       if (u.dead) continue;
+      if (u.sortiePhase) {
+        this._updateSortie(u, dt);
+        continue;
+      }
 
       if (!u.hero) {
         if(tickDeck(this,u,dt)){} else if (u.holdOrder && (this.stanceFor(u.ownerSeat) === 'guard' || this.stanceFor(u.ownerSeat) === 'attack')) {
@@ -5553,7 +5807,7 @@ export class Game {
           // ends on adjacent open tiles: a defender already there has arrived.
           // Trying to reach the occupied point oscillates through fallback
           // detours, reporting movement forever without making progress.
-          if (!this._safeTile(u.holdX, u.holdZ)
+          if (!u.def.air && !this._safeTile(u.holdX, u.holdZ)
             && this._fieldReach(u, u.holdX, u.holdZ) === 0) {
             u.holdX = u.x; u.holdZ = u.z;
           }
@@ -5602,18 +5856,30 @@ export class Game {
         const range = u.hero ? this.heroRange(u) : u.def.range;
         // A pushing squad only stops for what is actually on top of it.
         const seek = hunting ? Math.max(range + 2, 10) : range;
-        let best = null, bd = seek * seek;
+        let best = null, bd = seek * seek, bestScore = Infinity, bestInRange = false;
+        const tactical = combinedArms && !u.hero;
         for (const zb of nearbyBuckets(this._zombieBuckets, this.zombies, u.x, u.z, seek)) {
-          if (zb.dead) continue;
+          if (zb.dead || !canShootEnemy(u, zb)) continue;
           const d = dist2(u.x, u.z, zb.x, zb.z);
-          if (d < bd) { bd = d; best = zb; }
+          if (d >= seek * seek) continue;
+          const matchup = tactical ? troopDamageMultiplier(u, zb) : 1;
+          const score = d / (matchup * matchup);
+          // Always prefer an immediate shot to a better match we must chase.
+          const inRange = d <= range * range;
+          if (tactical && bestInRange && !inRange) continue;
+          if (score >= bestScore && (!tactical || bestInRange || !inRange)) continue;
+          if (tactical && hunting && !u.def.air && !zb.def.air && this._wallBetween(u.x, u.z, zb.x, zb.z)) continue;
+          bd = d;
+          bestScore = score;
+          bestInRange = inRange;
+          best = zb;
         }
         // Hunting troops do not acquire contacts through stone: a squad
         // sealed behind its own rampart would stand at the wall firing at a
         // zombie it can never reach on foot, looking stuck in base forever
         // (QA 2026-08-17). Wall-less sight stays for defenders — firing over
         // the rampart from a hold point is legal defense, not a trap.
-        if (hunting && best && this._wallBetween(u.x, u.z, best.x, best.z)) best = null;
+        if (!tactical && hunting && best && this._wallBetween(u.x, u.z, best.x, best.z)) best = null;
         u.target = best;
         // Siege priority. A squad that has marched all the way to a hive must
         // shoot the HIVE, not the endless garrison around it — otherwise the
@@ -5626,81 +5892,65 @@ export class Game {
           const d = dist2(u.x, u.z, n.x, n.z);
           if (d < bnd) { bnd = d; bn = n; }
         }
-        if (bn && (!best || bd > SIEGE_GUARD_R * SIEGE_GUARD_R)) {
+        const intercept = u.def.antiAir && best?.def.air && bestInRange;
+        if (bn && !intercept && (!best || bd > SIEGE_GUARD_R * SIEGE_GUARD_R)) {
           u.targetNest = bn;
           u.target = null;
         }
       }
       if(focus){u.target=focus;u.targetNest=null;}
-      if(u.hero && u.orderKind==='attack' && u.orderId!=null){u.target=this.zombies.find(z=>z.id===u.orderId&&!z.dead)||null;u.targetNest=null;}
-      // hasteT/hasteMult now apply to any unit (Aaron's Warding Field buffs
-      // squad troops too), not just heroes self-buffing.
-      const rofMult = (u.hero ? spellAttackSpeed(u) : 1) * (u.hasteT > 0 ? (u.hasteMult || 1) : 1) * (u.hero ? 1 + u.mods.rof : 1);
-      // A hero swings their equipped weapon; a squad trooper swings their unit
-      // definition. Both answer the same questions, so one accessor serves.
-      if (u.hero) { updateHeroAttack(this, u, dt, rofMult); continue; }
-      const w = u.weapon || u.def;
-      const attackRange = u.hero ? this.heroRange(u) : u.def.range;
-      // Crit: a hero's own chance (base + passives) plus whatever an aura is
-      // granting right now (John's Reckless Bravado reaches squad troops too).
-      // Rolled here — the actual attack execution, not heroStats()/heroDmg()
-      // display math — so the shared RNG stream stays identical across peers
-      // regardless of how often each client's HUD happens to re-render.
-      let attackCrit = false;
-      const hitDmg = () => {
-        let dmg = u.hero ? this.heroDmg(u) : u.def.dmg * (u.auraDmg || 1) * (1 + this.relicMods.troopDmg);
-        const critChance = (u.hero ? (w.critChance || 0) + (u.mods.critChance || 0) : 0) + (u.auraCrit || 0);
-        if (critChance > 0 && this.rng() < critChance) {
-          // Critical damage comes from the weapon AND from everything the hero
-          // is carrying or has allocated. Reading only the weapon made every
-          // relay and doctrine that grants critical damage do nothing.
-          const critMult = u.hero
-            ? (w.critMult || 1.75) + ((u.mods && u.mods.critMult) || 0)
-            : 1.75;
-          attackCrit = true;
-          dmg *= critMult;
-        }
-        return dmg;
-      };
-      if (u.target && !u.target.dead && u.cooldown <= 0) {
-        const zb = u.target;
-        if (dist2(u.x, u.z, zb.x, zb.z) <= attackRange * attackRange) {
-          u.cooldown = 1 / (w.rof * rofMult);
-          u.facing = Math.atan2(zb.x - u.x, zb.z - u.z);
-          const dmg = u.hero ? spellAttack(this,u,zb,hitDmg()) : hitDmg();
-          const hpBefore = zb.hp;
-          this.damageZombie(zb, dmg, u.x, u.z, w.types || null, u.hero ? u.mods : null);
-          const hitDamage = Math.max(0, hpBefore - zb.hp);
-          if(u.hero)spellAfterAttack(this,u,zb,dmg);
-          // Shotgun spread: the blast mauls everything packed around the target.
-          if (w.splash) {
-            const s2 = w.splash * w.splash;
-            for (const zb2 of nearbyBuckets(this._zombieBuckets, this.zombies, zb.x, zb.z, w.splash)) {
-              if (zb2 === zb || zb2.dead) continue;
-              if (dist2(zb.x, zb.z, zb2.x, zb2.z) <= s2) this.damageZombie(zb2, dmg * 0.55, u.x, u.z, w.types || null, u.hero ? u.mods : null);
-            }
-          }
-          const kind = u.hero ? (w.melee ? 'melee' : w.shotgun ? 'shotgun' : 'hero') : u.key;
-          this.emit({ type: 'shot', kind, fromId: u.id, heroKey: u.hero ? u.key : null, fx: u.x, fz: u.z, tx: zb.x, tz: zb.z, fy: u.hero ? 0.9 : 0.7+wallHeight(u), targetScale: zb.def.scale, damage: hitDamage, crit: attackCrit });
-          if (w.noise > 0) this.wakeZombies(u.x, u.z, w.noise);
-        }
-      } else if (u.targetNest && u.targetNest.alive && u.cooldown <= 0) {
-        const n = u.targetNest;
-        if (dist2(u.x, u.z, n.x, n.z) <= (attackRange + 2.5) ** 2) {
-          u.cooldown = 1 / (w.rof * rofMult);
-          u.facing = Math.atan2(n.x - u.x, n.z - u.z);
-          this._damageNest(n, hitDmg());
-          const kind = u.hero ? (w.melee ? 'melee' : w.shotgun ? 'shotgun' : 'hero') : u.key;
-          this.emit({ type: 'shot', kind, fromId: u.id, heroKey: u.hero ? u.key : null, fx: u.x, fz: u.z, tx: n.x, tz: n.z, fy: u.hero ? 0.9 : 0.7+wallHeight(u), targetKind: 'nest' });
-          if (w.noise > 0) this.wakeZombies(u.x, u.z, w.noise);
-        }
+      if(u.hero && u.orderKind==='attack' && u.orderId!=null){u.target=this.zombies.find(z=>z.id===u.orderId&&!z.dead&&canShootEnemy(u,z))||null;u.targetNest=null;}
+      const haste = u.hasteT > 0 ? (u.hasteMult || 1) : 1;
+      if (u.hero) {
+        updateHeroAttack(this, u, dt, spellAttackSpeed(u) * haste * (1 + u.mods.rof));
+        continue;
       }
+
+      if (u.cooldown > 0) continue;
+      const weapon = u.def;
+      const enemy = u.target && !u.target.dead && canShootEnemy(u, u.target) ? u.target : null;
+      const nest = u.targetNest?.alive ? u.targetNest : null;
+      const target = enemy || nest;
+      if (!target) continue;
+      const range = weapon.range + (enemy ? 0 : 2.5);
+      if (dist2(u.x, u.z, target.x, target.z) > range * range) continue;
+
+      u.cooldown = 1 / (weapon.rof * haste);
+      u.facing = Math.atan2(target.x - u.x, target.z - u.z);
+      const critChance = u.auraCrit || 0;
+      const crit = critChance > 0 && this.rng() < critChance;
+      const damage = weapon.dmg * (u.auraDmg || 1) * (1 + this.relicMods.troopDmg) * (crit ? 1.75 : 1);
+      const hpBefore = target.hp;
+      if (enemy) {
+        const multiplier = combinedArms ? troopDamageMultiplier(u, enemy) : 1;
+        this.damageZombie(enemy, damage * multiplier, u.x, u.z, weapon.types || null);
+        if (weapon.splash) {
+          const radius2 = weapon.splash ** 2;
+          for (const other of nearbyBuckets(this._zombieBuckets, this.zombies, enemy.x, enemy.z, weapon.splash)) {
+            if (other === enemy || other.dead || !canShootEnemy(u, other)) continue;
+            if (dist2(enemy.x, enemy.z, other.x, other.z) > radius2) continue;
+            const m = combinedArms ? troopDamageMultiplier(u, other) : 1;
+            this.damageZombie(other, damage * m * 0.55, u.x, u.z, weapon.types || null);
+          }
+        }
+      } else {
+        this._damageNest(nest, damage * (weapon.groundDamage || 1));
+      }
+      this.emit({
+        type: 'shot', kind: u.key, fromId: u.id, heroKey: null,
+        fx: u.x, fz: u.z, tx: target.x, tz: target.z, fy: (weapon.muzzleHeight || 0.7) + wallHeight(u),
+        ...(enemy ? { targetScale: enemy.def.scale, targetAirHeight: enemy.def.airHeight }
+          : { targetKind: 'nest' }),
+        damage: Math.max(0, hpBefore - target.hp), crit,
+      });
+      if (weapon.noise > 0) this.wakeZombies(u.x, u.z, weapon.noise);
     }
   }
 
   // One squad's push: engage what's in front, else walk the lane to the next
   // piece of ground that isn't ours. No micro — the player only chose a stance.
   _pushLane(u, dt) {
+    if (u.def.air) { this._pushAircraft(u, dt); return; }
     // Something in weapon reach? Stand and fight.
     if (u.target && !u.target.dead) {
       const d = Math.hypot(u.target.x - u.x, u.target.z - u.z);
@@ -5835,6 +6085,26 @@ export class Game {
     u.moving = false;
   }
 
+  _pushAircraft(unit, dt) {
+    const enemy = unit.target && !unit.target.dead && canShootEnemy(unit, unit.target) ? unit.target : null;
+    const nest = unit.targetNest?.alive ? unit.targetNest : null;
+    const contact = enemy || nest;
+    unit.repathT = (unit.repathT || 0) - dt;
+    if (!contact && unit.repathT <= 0) {
+      unit.repathT = 1.5;
+      unit.targetGi = this._pickPushTarget(unit);
+    }
+    const goal = contact ? [contact.x, contact.z] : unit.targetGi >= 0 ? this._giPoint(unit.targetGi) : null;
+    const stop = contact ? unit.def.range * 0.84 : 4;
+    unit.moving = false;
+    if (!goal) return;
+    const dx = goal[0] - unit.x, dz = goal[1] - unit.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance <= stop) return;
+    unit.moving = this._moveActor(unit, dx / distance, dz / distance, unit.def.speed, dt);
+    unit.facing = Math.atan2(dx, dz);
+  }
+
   _damageNest(n, dmg) {
     if (!n.alive) return;
     if (this.mode === 'labyrinth') {
@@ -5903,7 +6173,7 @@ export class Game {
     const mode = TOWER_PRIORITY[b.priority || 0].key;
     let best = null, bd = r2, bestScore = -Infinity;
     for (const zb of this.zombies) {
-      if (zb.dead) continue;
+      if (zb.dead || (zb.def.air && b.def.branch === 'flame')) continue;
       const d = dist2(b.cx, b.cz, zb.x, zb.z);
       if (d > r2) continue;
       if (mode === 'nearest') {
@@ -5934,7 +6204,7 @@ export class Game {
       const best = this._towerPick(b);
       if (best) {
         b.cooldown = 1 / b.def.rof;
-        const tdmg = b.def.dmg * (1 + this.relicMods.towerDmg);
+        const tdmg = b.def.dmg * (1 + this.relicMods.towerDmg) * (best.def.air ? 0.55 : 1);
         const plot = this.plots.find((p) => p.id === b.plotId);
         const shotY = b.kind === 'outpost'
           ? 1.75 + (((plot && plot.tier) || 1) - 1) * 0.28
@@ -5945,12 +6215,12 @@ export class Game {
         if (b.def.splash) {
           const s2 = b.def.splash * b.def.splash;
           for (const zb of this.zombies) {
-            if (!zb.dead && dist2(best.x, best.z, zb.x, zb.z) <= s2) this.damageZombie(zb, tdmg, b.cx, b.cz);
+            if (!zb.dead && !!best.def.air === !!zb.def.air && dist2(best.x, best.z, zb.x, zb.z) <= s2) this.damageZombie(zb, tdmg, b.cx, b.cz);
           }
-          this.emit({ type: 'shot', kind: b.kind === 'outpost' ? shotKind : 'flame', buildingId: b.id, fx: b.cx, fz: b.cz, tx: best.x, tz: best.z, fy: shotY, targetScale: best.def.scale });
+          this.emit({ type: 'shot', kind: b.kind === 'outpost' ? shotKind : 'flame', buildingId: b.id, fx: b.cx, fz: b.cz, tx: best.x, tz: best.z, fy: shotY, targetScale: best.def.scale, targetAirHeight: best.def.airHeight });
         } else {
           this.damageZombie(best, tdmg, b.cx, b.cz);
-          this.emit({ type: 'shot', kind: shotKind, buildingId: b.id, fx: b.cx, fz: b.cz, tx: best.x, tz: best.z, fy: shotY, targetScale: best.def.scale });
+          this.emit({ type: 'shot', kind: shotKind, buildingId: b.id, fx: b.cx, fz: b.cz, tx: best.x, tz: best.z, fy: shotY, targetScale: best.def.scale, targetAirHeight: best.def.airHeight });
         }
         b.lastTx = best.x; b.lastTz = best.z;
         this.wakeZombies(b.cx, b.cz, b.kind === 'outpost' ? 7 : 9);

@@ -1,3 +1,4 @@
+import { combinedArmsFor } from './combined-arms.js';
 import {caissonPlots} from './castle-pearl-bell.js';
 import {saddlePlots} from './castle-empty-saddle.js';
 import {descentPlots} from './castle-ninth-descent.js';
@@ -1046,6 +1047,47 @@ function makeLayoutPlots(map, anchor, opts) {
     raiseTerraces(map, plots, interior, { cx, cz, facing, radiusAt, seed: map.seed + (opts.siteIdx || 0) * 31 });
   }
 
+  // Append pilot infrastructure without renumbering existing plots. Site
+  // terraces already exist, so fit pads next to the finished street network
+  // instead of carving a new road through a rampart or onto a lower ledge.
+  const roster = combinedArmsFor(opts.levelId, opts.mode);
+  if (roster?.ground && hq) {
+    const baseRoads = colonyRoads(map, plots, { paint: false });
+    const streetTiles = new Set(baseRoads.tiles.map(([x, z]) => z * N + x));
+    const isStreet = (x, z) => streetTiles.has(z * N + x);
+    const padSlots = [];
+    const reserveSlots = [];
+    for (let z = Math.max(2, Math.floor(cz - reach)); z <= Math.min(N - 4, cz + reach); z++) {
+      for (let x = Math.max(2, Math.floor(cx - reach)); x <= Math.min(N - 4, cx + reach); x++) {
+        if (Math.hypot(x + 1 - cx, z + 1 - cz) >= reach || !free(x, z, 2)) continue;
+        reserveSlots.push([x, z]);
+        if ([0, 1].some(dx => [0, 1].some(dz => isStreet(x + dx, z + dz)))) continue;
+        const fronts = [-1, 0, 1, 2].some(d => isStreet(x - 1, z + d) || isStreet(x + 2, z + d)
+          || isStreet(x + d, z - 1) || isStreet(x + d, z + 2));
+        if (fronts) padSlots.push([x, z]);
+      }
+    }
+    const addPad = (kind, angle) => {
+      const [x, z] = spot(9, angle);
+      const score = ([tx, tz]) => Math.hypot(tx - x, tz - z);
+      const rank = (slots) => slots.filter(([tx, tz]) => free(tx, tz, 2))
+        .sort((a, b) => score(a) - score(b));
+      const nearest = rank(padSlots)[0] || rank(reserveSlots).find(([tx, tz]) => {
+        // A cramped hilltop can still use a spot off the main streets when
+        // there is room to join it without disconnecting existing frontage.
+        const trial = { id: nextId, kind, x: tx, z: tz, cx: tx + 1, cz: tz + 1, size: 2 };
+        const roads = colonyRoads(map, [...plots, trial], { paint: false });
+        const connected = new Set(roads.connections.map(connection => connection.plotId));
+        const priorPads = plots.filter(plot => plot.kind === 'motor_pool' || plot.kind === 'airfield');
+        return connected.has(nextId) && priorPads.every(plot => connected.has(plot.id))
+          && baseRoads.connections.every(connection => connected.has(connection.plotId));
+      });
+      if (nearest) add(kind, ...nearest, 2, {}, 0);
+    };
+    addPad('motor_pool', -Math.PI / 3);
+    addPad('motor_pool', 2 * Math.PI / 3);
+    if (roster.air) addPad('airfield', Math.PI / 2);
+  }
   if (hq) hq.plan.roads = colonyRoads(map, plots);
   return plots;
 }
