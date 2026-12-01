@@ -2171,12 +2171,15 @@ export class Game {
     if (!fronts.length) return;
 
     const vision = fogVisionSources(this);
-    const scouted = (target) => visibleInFog(vision, target.x, target.z)
-      && fronts.some(unit => dist2(unit.x, unit.z, target.x, target.z) <= 18 ** 2);
+    const frontBuckets = combatBuckets(fronts);
+    const supportRange = 18;
+    const scouted = (target) => nearbyBuckets(frontBuckets, fronts, target.x, target.z, supportRange)
+      .some(unit => dist2(unit.x, unit.z, target.x, target.z) <= supportRange ** 2)
+      && visibleInFog(vision, target.x, target.z);
     const contacts = this.zombies.filter(enemy => !enemy.dead && !enemy.def.air && scouted(enemy));
     let target = null;
     let score = 2;
-    const buckets = combatBuckets(contacts, new Map());
+    const buckets = combatBuckets(contacts);
     for (const enemy of contacts) {
       let clustered = 0;
       for (const other of nearbyBuckets(buckets, contacts, enemy.x, enemy.z, 4.2)) {

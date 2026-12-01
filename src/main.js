@@ -6837,7 +6837,7 @@ class App {
       const rec = this.unitMeshes.get(e.fromId);
       const u = rec && rec.u;
       const rig = rec?.mesh.userData.arsenal;
-      if (rig?.muzzle) {
+      if (rig?.muzzle && rec.mesh.visible) {
         if (rig.turret) rig.turret.rotation.y = Math.atan2(v.sx, v.sz) - rec.mesh.rotation.y;
         const point = rig.muzzle.getWorldPosition(new THREE.Vector3());
         return { x: point.x + fx - u.x, y: point.y, z: point.z + fz - u.z };
