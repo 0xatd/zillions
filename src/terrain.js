@@ -14,6 +14,7 @@
 import { MAP_SIZE, SIEGE, TILE, TILE_INFO, CITY_PAD_R, OUTPOST_PAD_R, CITY_WALL_R } from './config.js';
 import { SITE_FORMS, LEDGE, makeRim, rimRadius, rimOpen, rimMaxRadius, cityFacing, angDiff } from './site-plan.js';
 import { makeRNG, makeNoise, clamp, lerpHexLinear } from './utils.js';
+import { buildCastleReference } from './castle-reference.js';
 
 // ---------------------------------------------------------------------------
 // Landform archetypes
@@ -22,6 +23,7 @@ import { makeRNG, makeNoise, clamp, lerpHexLinear } from './utils.js';
 // up water / mountain / forest, applied as quantiles over that pattern. Pattern
 // gives identity, coverage gives playability.
 export const TERRAIN_SHAPES = {
+  castle_reconstruction: { label: 'video-registered terrain study', cover: {}, rivers: 0, ore: {}, nodes: {}, elev: () => .43 },
   // Open rolling moorland: room to manoeuvre, a river to cross, copses of pine.
   // The teaching map — you can see what is coming and there is space to answer.
   moor: {
@@ -220,6 +222,7 @@ export class TerrainField {
   }
 
   generate() {
+    if (this.terrainKind === 'castle_reconstruction') { buildCastleReference(this); return; }
     const shape = this.shape;
     const elev = this._elevationField(shape);
     // The elevation field survives generation: tiles decide walkability, but
@@ -867,6 +870,10 @@ export class TerrainField {
       const px = x - b.x0, pz = z - b.z0;
       const along = (px * vx + pz * vz) / L, across = Math.abs((-px * vz + pz * vx) / L);
       if (along < 0 || along > L || across > b.hw + 0.15) continue;
+      if (b.indexed) {
+        if(b.profile){const p=(along/L)*(b.profile.length-1),i=Math.min(b.profile.length-2,Math.floor(p)),t=p-i;return b.profile[i]*(1-t)+b.profile[i+1]*t;}
+        return b.y0*(1-along/L)+b.y1*(along/L);
+      }
       if (b.base === null) b.base = this.bridgeBase(b);
       return b.base + 0.45 * Math.cos(Math.PI * (along - L / 2) / L);
     }

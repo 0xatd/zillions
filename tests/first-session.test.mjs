@@ -7,6 +7,7 @@ import { TerrainField } from '../src/terrain.js';
 import { levelById } from '../src/config.js';
 import { matchBlocksShell } from '../src/shell-state.js';
 import { SIM_HASH_SALT, stateHash } from '../src/lockstep-hash.js';
+import { UI } from '../src/ui.js';
 
 test('abilities stay available: shell navigation cannot cover a live match with the title', () => {
   assert.equal(matchBlocksShell('account'), true);
@@ -51,7 +52,7 @@ test('wave 1 direction is known before the wave spawns and points to a screen ed
 
 test('the keep-health change is part of the lockstep hash on purpose', () => {
   // 34: the landing purse carries the Keep's price (+40 gold at tick 0).
-  assert.equal(SIM_HASH_SALT, 38);
+  assert.equal(SIM_HASH_SALT, 39);
   const base = { stance: 'defend', gold: 0, coins: [], zombies: [], units: [], buildings: [], stats: { kills: 0 }, heroes: [] };
   assert.equal(stateHash(base), stateHash({ ...base }));
   assert.notEqual(stateHash(base), stateHash({ ...base, gold: 1 }));
@@ -64,6 +65,22 @@ function greenfallDefense() {
   game.foundCity(0, 0);
   return game;
 }
+
+test('inspecting a Greenfall allied troop does not throw', () => {
+  const game = greenfallDefense();
+  const troop = game.units.find((unit) => !unit.hero && !unit.dead);
+  assert.ok(troop);
+  assert.equal(troop.ownerSeat, undefined);
+  const panel = { classList: { add() {}, remove() {} }, innerHTML: '' };
+  const ui = {
+    root: { querySelector: () => panel },
+    _battlePanel: { mode: 'unit', game, id: troop.id, enemy: false },
+    _hudCharacter: null,
+    _keyLabel: () => 'Esc',
+  };
+  assert.doesNotThrow(() => UI.prototype._updateBattleDetails.call(ui, game, 0));
+  assert.match(panel.innerHTML, /Allied troop/);
+});
 
 test('Greenfall recovery uses the real repair and rebuild offers without spending gold', () => {
   const game = greenfallDefense();

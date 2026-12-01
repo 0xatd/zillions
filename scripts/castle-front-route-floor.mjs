@@ -1,0 +1,6 @@
+// Unobstructed-by-enemies route lower bound; not match duration.
+import {CASTLE_FLAGSHIP_ID,enableLocalCastleTrial,levelById} from '../src/config.js';
+import {TerrainField} from '../src/terrain.js';import {fortressTiles} from '../src/castle-strongholds.js';
+enableLocalCastleTrial();const l=levelById(CASTLE_FLAGSHIP_ID),m=new TerrainField(l.seed,l.theme,{size:l.size,nests:0}),n=m.size,f=fortressTiles(m),s=m.sites.find(a=>a.referenceId==='defended-river-fortress');
+const pts=[[s.x|0,s.z|0],...f],edges=pts.map(([x,z])=>{const a=new Int32Array(n*n).fill(-1),q=[x+n*z];a[q[0]]=0;for(let i=0;i<q.length;i++){const k=q[i],x=k%n,z=k/n|0;for(const [dx,dz]of [[0,1],[0,-1],[1,0],[-1,0]]){const xx=x+dx,zz=z+dz,j=xx+zz*n;if(m.inBounds(xx,zz)&&m.isWalkable(xx,zz)&&a[j]<0){a[j]=a[k]+1;q.push(j);}}}return pts.map(([x,z])=>a[x+z*n]);});if(edges.flat().some(d=>d<0))throw Error('unreachable');
+for(const c of [6,12]){const dp=Array.from({length:1<<c},()=>Array(c).fill(Infinity));for(let j=0;j<c;j++)dp[1<<j][j]=edges[0][j+1];for(let mask=1;mask<1<<c;mask++)for(let i=0;i<c;i++)if(mask&(1<<i))for(let j=0;j<c;j++)if(!(mask&(1<<j))){const b=mask|(1<<j);dp[b][j]=Math.min(dp[b][j],dp[mask][i]+edges[i+1][j+1]);}console.log(c,Math.min(...dp.at(-1)));}

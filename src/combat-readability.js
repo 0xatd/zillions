@@ -3,7 +3,7 @@ const n = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
 export function combatAlert(game, player = 0) {
   if (!game || game.over || game.phase === 'found') return null;
   const hero = game.heroes?.[player];
-  const keep = game.buildings?.find((b) => b.kind === 'hq' && b.alive);
+  const keep = game.commanderBases ? game.hqFor(player) : game.buildings?.find((b) => b.kind === 'hq' && b.alive);
   const keepHealth = keep && n(keep.maxHp) > 0 ? n(keep.hp) / n(keep.maxHp) : null;
   const heroHealth = hero && !hero.dead && n(hero.maxHp) > 0 ? n(hero.hp) / n(hero.maxHp) : null;
   if (keepHealth != null && keepHealth <= 0.35) return { key: 'keep-critical', tone: 'critical', icon: '🏰', title: 'KEEP CRITICAL', detail: 'Return to the city. Set the army to Defend and repair the inner line.' };

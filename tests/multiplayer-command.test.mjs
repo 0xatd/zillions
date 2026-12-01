@@ -13,6 +13,7 @@ test('valid existing guest controls preserve payloads',()=>{
   {t:'hdir',x:.6,z:-.8,s:true},{t:'dodge',x:0,z:1},
   {t:'raise',id:4},{t:'raise',id:4,b:'flame'},{t:'unraise',id:4},{t:'stance',s:'attack'},{t:'heroUpgrade',key:'damage'},
   {t:'found',s:2},{t:'drop',i:-1},
+  {t:'restoreRuin',id:23},
   {t:'blessing',i:1},{t:'focus',id:27},{t:'focus',id:null},
   {t:'cast'},{t:'towerpri'},{t:'swapset'},
  ]) assert.deepEqual(guestCommand(input,1,2),{...input,p:1});
@@ -24,5 +25,16 @@ test('malformed or host-only commands cannot enter deterministic simulation',()=
   {t:'hdir',x:Infinity,z:0,s:false},{t:'hdir',x:2,z:0,s:false},
   {t:'hdir',x:0,z:0,s:'true'},{t:'raise',id:-1},{t:'raise',id:1,b:''},{t:'unraise',id:'x'},{t:'stance',s:'teleport'},
   {t:'choose',id:9,b:'defense'},{t:'choose',id:-1,b:'x'},{t:'focus',id:NaN},{t:'focus',id:'8'},
+  {t:'restoreRuin',id:2.5},{t:'restoreRuin',id:'23'},{t:'restoreRuin',id:23,p:0},
  ]) assert.equal(guestCommand(input,1,2),null,JSON.stringify(input));
+});
+test('four seats only; rivals and personal crew commands depend on match rules',()=>{
+ const co={commanderBases:[{},{},{},{}]},vs={...co,castleRelations:{}};
+ const order={t:'horder',k:'attack',rival:2,x:3,z:4},offer={t:'diplomacy',action:'offer',to:3};
+ for(const packet of [offer,order]){
+   assert.deepEqual(guestCommand(packet,1,4,vs),{...packet,p:1});
+   assert.equal(guestCommand(packet,1,4,co),null);assert.equal(guestCommand(packet,1,5,vs),null);
+ }
+ const crew={t:'builderDoctrine',kind:'wall',branch:'shock'};assert.deepEqual(guestCommand(crew,1,4,co),{...crew,p:1});
+ assert.equal(guestCommand({...crew,branch:'ballista'},1,4,co),null);
 });

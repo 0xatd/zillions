@@ -32,6 +32,7 @@ Default branch: main
 - src/game.js owns deterministic simulation state.
 - src/config.js owns balance, heroes, levels, plots, and items.
 - src/terrain.js creates deterministic terrain and terrain-derived sites.
+- src/castle-reference.js and src/castle-reference-relief.js compose the local-only video terrain study; castle-detail-* modules own quadrant evidence and relief.
 - src/map.js renders terrain relief and set dressing.
 - src/graphics-quality.js owns the Low, Medium, High, and Auto graphics presets. They are render-only and stay out of the simulation.
 - src/presentation.js keeps GLB PBR materials on Medium and High, swaps them for Lambert on Low, and builds the room image-based light. It does not touch simulation state.

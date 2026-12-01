@@ -23,9 +23,9 @@ The minimap rings the next live sources and draws likely approaches along walkab
 
 ## Boundaries and compatibility
 
-The five original missions are **Campaign** maps. They remain independently playable in Custom Games, with the same IDs, saves, progression boundaries, and simulation rules. **Iron Rain** is the browser category for Custom Castle Defense and explicitly designated similar maps only. Existing use of shared defense rules does not opt a map into that category. Do not launch a terrain study or enable the world to populate it. Survival, Daily, Labyrinth and runs carrying expedition armies are not opted into these rules. No overworld expansion, progression migration, premium art claim, or exact reference-map parity claim.
+The five original missions are **Campaign** maps. They remain independently playable in Custom Games, with the same IDs, saves, progression boundaries, and simulation rules. **Iron Rain** is the browser category for Custom Castle Defense and explicitly designated similar maps only. Shared input and guest recovery apply across maps: Greenfall supports touch orders, but standing on a free Greenfall flag does not automatically found a Keep. Use its Claim action. Commander-specific treasuries, diplomacy and the timed occupation rule belong to the flagship variants, not existing Campaign missions. Existing use of shared defense rules does not opt a map into that category. Do not launch a terrain study or enable the world to populate it. Survival, Daily, Labyrinth and runs carrying expedition armies are not opted into these rules. No overworld expansion, progression migration, premium art claim, or exact reference-map parity claim.
 
-Snapshot version 17 stores paid construction orders, preparation, and commander deployment. Versions 12–16 remain loadable; previously reserved construction gold is returned instead of lost. Protocol 36 rejects stale peers before joining. Commander-release state and preparation participate in lockstep hashing. An existing revival-timer underflow exposed by the new playthrough was clamped to zero to preserve reload equality.
+Snapshot version 17 stores paid construction orders, preparation, and commander deployment. Versions 12–16 remain loadable; previously reserved construction gold is returned instead of lost. The versioned room protocol rejects stale peers before joining. Commander-release state and preparation participate in lockstep hashing. Protocol 37 also hashes independent commander keeps, occupation, alliances and wall-deck positions, and it rejects the removed build-mode `choose` command before lockstep. A protocol-36 room cannot join. An existing revival-timer underflow exposed by the new playthrough was clamped to zero to preserve reload equality.
 
 ## Verification
 
@@ -44,3 +44,8 @@ once at the start. New structures are inactive until finished; an upgrading
 structure continues its previous output. Cancel before completion for a full
 refund. A doctrine applies only on completion. No-building scenarios such as
 Labyrinth do not gain plots or construction.
+
+### Ruined perimeter — per-site acceptance
+At gameplay zoom before construction, visible broken wall sections must trace the former perimeter. After claiming the site, the player clicks/taps a specific ruin to repair it in place; adjacent unrepaired sections stay broken. Prove this through normal input, then show Defense-mode troops standing on the restored section and firing. Decorative rubble or placing a new wall over it does not pass.
+
+Review every site with a matched gameplay-camera pair: first discovery during normal opening scouting (before claim, normal fog/HUD), then the same footprint fully built out, with economy, repaired perimeter, gates, towers and stationed defenders. Label staged captures; they do not substitute for a playable progression.

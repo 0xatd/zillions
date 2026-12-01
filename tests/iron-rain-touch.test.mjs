@@ -1,0 +1,4 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {battlefieldTaps} from '../src/combat-input.js';
+const e=(id,x,t)=>({pointerId:id,clientX:x,clientY:100,timeStamp:t});
+test('short primary ground tap, not a drag, long press, cancelled touch or UI release',()=>{let t=battlefieldTaps();t.down(e(1,10,0),true);assert.ok(t.end(e(1,13,100),true));for(const [drift,ms,allowed] of [[12,100,true],[0,560,true],[0,100,false]]){t.down(e(1,10,0),true);assert.equal(t.end(e(1,10+drift,ms),allowed),false);}t.down(e(1,10,0),true);t.move(e(1,25,10));assert.equal(t.end(e(1,10,30),true),false);});
+test('second finger, including one starting on HUD, suppresses both releases; next tap still works',()=>{const t=battlefieldTaps();t.down(e(1,10,0),true);t.down(e(2,80,20),false);assert.equal(t.end(e(2,80,60),false),false);assert.equal(t.end(e(1,10,80),true),false);t.down(e(3,30,100),true);assert.ok(t.end(e(3,30,150),true));});

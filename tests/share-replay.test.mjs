@@ -15,6 +15,17 @@ import { processReplayPublish, processReplayRead } from '../api/replay.js';
 import { replayPageHtml, replayPageModel } from '../api/replay-page.js';
 import { walkAndClaim } from './helpers/claim.mjs';
 
+function openingSite(game) {
+  if (!game.castleCapture) return 0;
+  const hero = game.heroes[0];
+  let best = 0, bestD = Infinity;
+  game.map.sites.forEach((site, index) => {
+    const d = (hero.x - site.x) ** 2 + (hero.z - site.z) ** 2;
+    if (d < bestD) { bestD = d; best = index; }
+  });
+  return best;
+}
+
 function play({ heroes = [{ k: 'scott', camp: { level: 2, xp: 0, items: [], upgrades: { aura: 1 }, relics: [] } }], mode = 'campaign', levelId = 1, difficulty = 'normal', culture = 'european', seed = 123456, frames = 36, daily = null } = {}) {
   const level = levelById(levelId);
   const mapSeed = daily ? daily.mapSeed : level.seed;
@@ -23,7 +34,7 @@ function play({ heroes = [{ k: 'scott', camp: { level: 2, xp: 0, items: [], upgr
     rngSeed: seed, culture, ...(daily ? { daily } : {}),
   });
   game.inputLog = [];
-  walkAndClaim(game);
+  walkAndClaim(game, openingSite(game));
   while (game.steps < frames && !game.over) {
     if (game.steps === 4) game.exec({ t: 'hdir', p: 0, x: 1, z: 0, s: false });
     if (game.steps === 8) game.exec({ t: 'hdir', p: 1, x: 0, z: -1, s: true });
@@ -160,4 +171,13 @@ test('publish limits reject an oversized body and a full hour, and keep a duplic
   assert.equal(decideReplayPublish({ bytes: SHARE_LIMITS.maxBytes + 1, recentUser: 0, recentIp: 0, existingId: 'ABCDEFGH' }).id, 'ABCDEFGH');
   assert.equal(boardReplayId(new Map([['u', 'ABCDEFGH']]), 'u'), 'ABCDEFGH');
   assert.equal(boardReplayId(new Map([['u', 'nope']]), 'u'), null);
+});
+test('battle-or-ally replays require a registered Iron Rain map and multiple commanders',async()=>{
+ const {CASTLE_FLAGSHIP_ID,enableLocalCastleTrial}=await import('../src/config.js');
+ enableLocalCastleTrial();
+ const leaders=['scott','danny'],game=play({heroes:leaders,levelId:CASTLE_FLAGSHIP_ID,mode:'battle-or-ally',frames:8});
+ const replay=buildShareReplay(game,{leaders,difficulty:'normal'});assert.ok(replay);
+ assert.equal(replayShare(replay).status,'verified');
+ assert.equal(validateShareReplay({...replay,levelId:1}).ok,false);
+ assert.equal(validateShareReplay({...replay,leaders:['scott']}).ok,false);
 });

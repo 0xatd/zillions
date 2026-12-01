@@ -1,4 +1,37 @@
 import { combinedArmsFor } from './combined-arms.js';
+import {caissonPlots} from './castle-pearl-bell.js';
+import {saddlePlots} from './castle-empty-saddle.js';
+import {descentPlots} from './castle-ninth-descent.js';
+import {giantPlots} from './castle-painted-giant.js';
+import {violetPlots} from './castle-violet-stair.js';
+import {bellPlots} from './castle-bellwether.js';
+import {rotaryPlots} from './castle-rotary-yard.js';
+import {fitGateFlanks} from './castle-protected-towers.js';
+import {faceWorks} from './castle-unfinished-face.js';
+import {wingWorks} from './castle-letterwing.js';
+import {hearthWorks} from './castle-harts-table.js';
+import {jarWorks} from './castle-rain-jar.js';
+import {kilnWorks} from './castle-red-kilns.js';
+import {dialWorks} from './castle-night-dial.js';
+import {gripWorks} from './castle-last-grip.js';
+import {assemblySections} from './castle-last-assembly.js';
+import {wickPlots} from './castle-wick-oak.js';
+import {prismPlots} from './castle-prism-shelf.js';
+import {heronPlots} from './castle-heron-ferry.js';
+import {lungPlots} from './castle-blue-lung.js';
+import {whalePlots} from './castle-lantern-whale.js';
+import {loomPlots} from './castle-mourning-loom.js';
+import {siphonPlots} from './castle-siphon-crown.js';
+import {starlingPlots} from './castle-starling-fold.js';
+import {emberPlots} from './castle-ember-vault.js';
+import {keelSections} from './castle-hollow-keel.js';
+import {stormglassPlots} from './castle-stormglass.js';
+import {ledgerPlots} from './castle-white-ledger.js';
+import {orchardPlots} from './castle-amber-orchard.js';
+import {stormSections} from './castle-stormharp.js';
+import {cutSections} from './castle-counterweight-cut.js';
+import {appendQuietLineGates} from './castle-north-ravine.js';
+import {appendMillGates} from './castle-wall-walk.js';
 // The pre-designed city.
 //
 // Every level raises a city with a PLAN: a silhouette, a number of gates, a
@@ -30,6 +63,8 @@ import { combinedArmsFor } from './combined-arms.js';
 // Deterministic from the map, the site and the level alone, so every peer in a
 // lockstep match generates the identical city.
 import { TILE, CITY_WALL_R } from './config.js';
+import { appendNorthBaySalvage } from './castle-coastal-ruins.js';
+import { castleStudyPlots } from './castle-study-plots.js';
 import { makeRNG } from './utils.js';
 import { composeFortress } from './fortress-plan.js';
 import { colonyRoads } from './colony-roads.js';
@@ -167,6 +202,51 @@ const angDiff = (a, b) => {
 };
 
 export function generatePlots(map, anchor = null, opts = {}) {
+  const plots = makeLayoutPlots(map, anchor, opts);
+  // A pristine founding must match a restored founding. Three skips a subtree
+  // only on strict false; an absent damage flag can leave purchased rubble drawn.
+  if (map.referenceStudy) for (const p of plots) p.ruined = !!p.ruined;
+  return plots;
+}
+
+function makeLayoutPlots(map, anchor, opts) {
+  if (map.referenceStudy) {
+    const site=anchor || map.sites[0],plots=castleStudyPlots(map,site,opts.castlePlanVersion);
+    if(opts.pearlBell&&site.referenceId==='played-SW')return caissonPlots(map,plots);
+    if(opts.emptySaddle&&site.referenceId==='defended-west-cove')return saddlePlots(map,plots);
+    if(opts.ninthDescent&&site.referenceId==='P27')return descentPlots(map,plots);
+    if(opts.paintedGiant&&site.referenceId==='P23')return giantPlots(map,plots);
+    if(opts.violetStair&&site.referenceId==='P21')return violetPlots(map,plots);
+    if(opts.bellTrench&&site.referenceId==='P18')return bellPlots(map,plots);
+    if(opts.rotaryYard&&site.referenceId==='P15')return rotaryPlots(map,plots);
+    if(opts.protectedGateTowers)fitGateFlanks(plots,site.referenceId);
+    if(opts.wickOak&&site.referenceId==='played-south-central')return wickPlots(map,plots);
+    if(opts.prismShelf&&site.referenceId==='defended-east-shelf')return prismPlots(map,plots);
+    if(opts.heronFerry&&site.referenceId==='defended-river-fortress')return heronPlots(map,plots);
+    if(opts.blueLung&&site.referenceId==='P25')return lungPlots(map,plots);
+    if(opts.lanternWhale && site.referenceId==='P19')return whalePlots(map,plots);
+    if(opts.mourningLoom && site.referenceId==='P17')return loomPlots(map,plots);
+    if(opts.siphonCrown && site.referenceId==='P14')return siphonPlots(map,plots);
+    if(opts.starling && site.referenceId==='P10')return starlingPlots(map,plots);
+    if(opts.emberVault && site.referenceId==='P07')return emberPlots(plots);
+    if(opts.stormglass && site.referenceId==='P04')return stormglassPlots(plots);
+    if(opts.ravineGates && site.referenceId==='P06')return appendQuietLineGates(site,plots,opts.ravineSections);
+    if(opts.ledger&&site.referenceId==='P11')return ledgerPlots(plots);
+    if(opts.orchard&&site.referenceId==='P08')return orchardPlots(plots);
+    if(opts.harpSections && site.referenceId==='P03')return stormSections(plots);
+    if(opts.rainJar&&site.referenceId==='played-south')return jarWorks(plots);
+    if(opts.hartsTable&&site.referenceId==='played-SE')return hearthWorks(plots);
+    if(opts.letterwing&&site.referenceId==='P26')return wingWorks(plots);
+    if(opts.stoneFace&&site.referenceId==='P22')return faceWorks(plots);
+    if(opts.redKilns&&site.referenceId==='P20')return kilnWorks(plots);
+    if(opts.nightDial&&site.referenceId==='P16')return dialWorks(plots);
+    if(opts.gripWorks && site.referenceId==='P13')return gripWorks(plots,opts.gripBastions);
+    if(opts.assemblySections && site.referenceId==='P12')return assemblySections(plots);
+    if(opts.keelSections && site.referenceId==='P05')return keelSections(plots);
+    if(opts.cutSections && site.referenceId==='P02')return cutSections(plots,!opts.cutNorthThroat);
+    if(opts.millGates && site.referenceId==='P09')return appendMillGates(plots,opts.millSections);
+    return opts.northBaySalvage ? appendNorthBaySalvage(map,site,plots,opts.northBayLock,opts.baySections) : plots;
+  }
   const N = map.size;
   const cx = anchor ? anchor.x : N / 2;
   const cz = anchor ? anchor.z : N / 2;

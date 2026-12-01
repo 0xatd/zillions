@@ -129,16 +129,35 @@ try {
     await drag.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     assert.equal((await orders()).length, 1, 'a drag must never become a move order');
 
+    // Greenfall uses shared touch movement, not Iron Rain's automatic
+    // occupation. Stage the hero on a free site for longer than its hold.
+    const beforeClaim = await page.evaluate(() => {
+      const g = __app.game, h = g.hero, s = g.map.sites[0];
+      const previous = [h.x, h.z];
+      g.exec({ t: 'horder', k: 'stop', p: 0 });
+      h.x = s.x; h.z = s.z;
+      for (let i = 0; i < 16 * 30; i++) g.update(1 / 30);
+      const result = { level: g.levelId, phase: g.phase, held: !!g.hq,
+        occupation: !!g.castleCapture, distance: Math.hypot(h.x - s.x, h.z - s.z) };
+      [h.x, h.z] = previous; // Do not occlude the flag in the next actual tap.
+      return result;
+    });
+    assert.equal(beforeClaim.level, 1);
+    assert.ok(beforeClaim.distance < 8, 'hero remained at the free Greenfall site');
+    assert.equal(beforeClaim.occupation, false);
+    assert.equal(beforeClaim.phase, 'found');
+    assert.equal(beforeClaim.held, false, 'holding the Greenfall site must not found a town');
     const flag = await page.evaluate(() => {
       const { center, screenAt } = touchProof;
       const site = __app.game.map.sites[0];
       center(site.x, site.z);
       return screenAt(site.x, site.z);
     });
+    const beforeFlagOrders = (await orders()).length;
     await tap(flag);
     const claim = page.locator('#build-card [data-build-found]');
     await claim.waitFor({ state: 'visible' });
-    assert.equal((await orders()).length, 1, 'tapping a flag must open its panel');
+    assert.equal((await orders()).length, beforeFlagOrders, 'tapping a flag must open its panel');
     await claim.tap();
     await page.evaluate(() => {
       const app = __app;
@@ -242,7 +261,7 @@ try {
     await page.mouse.click(mousePoint.x, mousePoint.y, { button: 'right' });
     assert.equal((await orders()).length, beforeMouse + 1, 'right-click still sends a move order');
     assert.deepEqual(errors, []);
-    await writeFile(`${out}/report.json`, JSON.stringify({ viewport, opened, move, arrived, pursuit, squadMove, pan, errors }, null, 2));
+    await writeFile(`${out}/report.json`, JSON.stringify({ viewport, opened, move, arrived, beforeClaim, pursuit, squadMove, pan, errors }, null, 2));
   }
 } finally {
   await browser.close();

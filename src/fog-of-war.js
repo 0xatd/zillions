@@ -5,6 +5,17 @@ export const FOG_DARKNESS = 0.84;
 export const FOG_INNER_VEIL = 0.015;
 export const FOG_EDGE_SOFTNESS = 7;
 
+// Presentation-only visibility. The simulation stays authoritative and
+// unchanged; each client derives the shroud from its allied unit list.
+// Keep the viewer out of serialized or lockstep state.
+const viewers=new WeakMap();
+export function setFogViewer(game,seat){if(game)viewers.set(game,seat);}
+export function rivalInView(game,unit){
+  const p=viewers.get(game),s=game?.castleRelations;
+  if(!s||!Number.isInteger(p))return false;
+  const owner=unit.ownerSeat??(unit.hero?game.heroes.indexOf(unit):-1);
+  return owner>=0 && s.sides[owner]!==s.sides[p];
+}
 // Only actual standing colony buildings live in game.buildings. Empty plots,
 // scaffolds, neutral sites and hives never grant sight. The occupancy stamp is
 // invalidated by construction/destruction; restore uses a fresh Game object.
@@ -13,11 +24,12 @@ const EMPTY=Object.freeze([]);
 export function fogBuildingSources(game) {
   const list=game?.buildings;
   if (!list?.length) return EMPTY;
+  const visionKey=game.castleRelations ? [viewers.get(game),...game.castleRelations.sides].join(':') : 'coop';
   const prior=colonyCache.get(game);
-  if (Number.isFinite(game._occStamp) && prior?.list===list && prior.stamp===game._occStamp) return prior.sources;
+  if (Number.isFinite(game._occStamp) && prior?.list===list && prior.visionKey===visionKey && prior.stamp===game._occStamp) return prior.sources;
   const sources=[];
   for (const rank of ['keep','building','wall']) for (const b of list) {
-    if (!b.alive || !(b.hp>0) || !Number.isFinite(b.cx) || !Number.isFinite(b.cz)) continue;
+    if (rivalInView(game,b) || !b.alive || !(b.hp>0) || !Number.isFinite(b.cx) || !Number.isFinite(b.cz)) continue;
     if ((b.kind==='hq'?'keep':b.kind==='wall'?'wall':'building')!==rank) continue;
     // Reserve enough clear ground for the whole footprint, plus a modest
     // watch around it. Rampart tiles share sources only when already clear.
@@ -25,7 +37,7 @@ export function fogBuildingSources(game) {
     if (rank==='wall' && sources.some(s=>Math.hypot(s.x-b.cx,s.z-b.cz)+halfDiagonal<=s.radius-FOG_EDGE_SOFTNESS)) continue;
     sources.push({x:b.cx,z:b.cz,radius:Math.max(FOG_EDGE_SOFTNESS+halfDiagonal+1,rank==='keep'?16:rank==='wall'?10:12)});
   }
-  colonyCache.set(game,{list,stamp:game._occStamp,sources});
+  colonyCache.set(game,{list,stamp:game._occStamp,sources,visionKey});
   return sources;
 }
 
@@ -33,10 +45,15 @@ export function fogBuildingSources(game) {
 export function fogMobileSources(game, limit = MAX_VISION_SOURCES) {
   if (!game || !Array.isArray(game.units) || limit <= 0) return [];
   const sources=[];
-  const addUnit=u=>sources.push({x:Number(u.x)||0,z:Number(u.z)||0,radius:u.hero?HERO_VISION_RADIUS:(u.def?.vision || TROOP_VISION_RADIUS)});
-  for (const u of game.units) if (u?.hero && !u.dead) {addUnit(u);if(sources.length>=limit)return sources;}
-  for (const u of game.units) if (u && !u.hero && !u.dead && u.def?.vision) {addUnit(u);if(sources.length>=limit)return sources;}
-  for (const u of game.units) if (u && !u.hero && !u.dead && !u.def?.vision) {addUnit(u);if(sources.length>=limit)return sources;}
+  const visibleFriend = (u) => u && !u.dead && !rivalInView(game, u);
+  const addUnit = (u) => sources.push({
+    x: Number(u.x) || 0, z: Number(u.z) || 0,
+    radius: u.hero ? HERO_VISION_RADIUS : (u.def?.vision || TROOP_VISION_RADIUS),
+  });
+  // Give heroes and dedicated scouts first claim on the mobile source budget.
+  for (const u of game.units) if (u?.hero && visibleFriend(u)) { addUnit(u); if (sources.length >= limit) return sources; }
+  for (const u of game.units) if (!u?.hero && u?.def?.vision && visibleFriend(u)) { addUnit(u); if (sources.length >= limit) return sources; }
+  for (const u of game.units) if (!u?.hero && !u?.def?.vision && visibleFriend(u)) { addUnit(u); if (sources.length >= limit) return sources; }
   return sources;
 }
 

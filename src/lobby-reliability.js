@@ -1,3 +1,4 @@
+import { CASTLE_FLAGSHIP_ID } from './config.js';
 // Pure lobby rules shared by the room browser and the match recovery path.
 // Nothing here reads the clock of another machine or the simulation RNG.
 
@@ -7,12 +8,21 @@ export const REJOIN_GRACE_MS = 90000;
 export const DESYNC_RECOVERY_LIMIT = 3;
 export const DESYNC_RECOVERY_WINDOW_MS = 60000;
 
+// Public rooms use service metadata, not campaign tickets. Only this authored
+// high-numbered scenario is admitted; survey/trial IDs never enter a room.
+export function publicRoomMapAllowed(level, mode, custom) {
+  const n = Number(level);
+  if (!Number.isSafeInteger(n) || n < 1) return false;
+  if (n === CASTLE_FLAGSHIP_ID) return !!custom && (mode === 'campaign' || mode === 'battle-or-ally');
+  return n <= 1000000 && ['campaign','survival','labyrinth'].includes(mode);
+}
+
 export function roomSetupFromRow(game) {
   const metadata = game?.metadata || {};
   const mode = metadata.mode || game?.mode || 'campaign';
   return {
     level: Math.max(1, Number(metadata.level || game?.level || 1) || 1),
-    mode: mode === 'survival' || mode === 'labyrinth' ? mode : 'campaign',
+    mode: ['survival','labyrinth','battle-or-ally'].includes(mode) ? mode : 'campaign',
     difficulty: game?.difficulty || metadata.difficulty || 'normal',
     mapName: metadata.mapName || game?.mapName || null,
     setupRevision: Number(metadata.setupRevision || game?._setupRevision || 0) || 0,
@@ -37,9 +47,10 @@ export function committedSetupPatch(game, fields = {}, revision = 1) {
   const metadata = {
     ...(game?.metadata || {}),
     level: Math.max(1, Number(fields.level || current.level) || 1),
-    mode: mode === 'survival' || mode === 'labyrinth' ? mode : 'campaign',
+    mode: ['survival','labyrinth','battle-or-ally'].includes(mode) ? mode : 'campaign',
     setupRevision: Number(revision) || 1,
   };
+  if (!publicRoomMapAllowed(metadata.level,metadata.mode,game?.custom || metadata.kind === 'custom')) throw new Error('This map and mode cannot be hosted together.');
   const difficulty = fields.difficulty || current.difficulty || 'normal';
   return {
     metadata,
