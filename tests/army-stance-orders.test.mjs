@@ -15,7 +15,7 @@ function foundedBattle(levelId, snapshot = null) {
 test('combined-arms armies follow stances while individual move orders drive the hero', () => {
   const game = foundedBattle(4);
   const hero = game.heroes[0];
-  const unit = game._spawnUnit('militia', hero.x + 0.5, hero.z);
+  const unit = game._spawnUnit('soldier', hero.x + 0.5, hero.z);
   const oldHold = [unit.holdX, unit.holdZ];
   const command = { t: 'uorder', k: 'move', x: hero.x + 3, z: hero.z + 2, ids: [unit.id], p: 0 };
 
@@ -34,7 +34,7 @@ test('combined-arms armies follow stances while individual move orders drive the
 test('an older Barrow save releases the previous direct order to resume the army stance', () => {
   const game = foundedBattle(4);
   const hero = game.heroes[0];
-  const unit = game._spawnUnit('militia', hero.x + 0.5, hero.z);
+  const unit = game._spawnUnit('soldier', hero.x + 0.5, hero.z);
   unit.holdOrder = true;
   unit.focusId = 8100;
   unit.holdX = 0;
