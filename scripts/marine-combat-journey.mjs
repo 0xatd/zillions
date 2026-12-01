@@ -37,6 +37,10 @@ try {
       await firstAbility.waitFor({ state: 'visible' });
       const firstAbilityBox = await firstAbility.boundingBox();
       assert.ok(firstAbilityBox.width >= 24 && firstAbilityBox.height >= 24, key);
+      await firstAbility.click();
+      await page.waitForFunction(() => window.__app.pendingAbility === 0);
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => window.__app.pendingAbility === null);
       const combat = await page.evaluate(async () => {
         const app = window.__app;
         const { updateHeroAttack, tickHeroProjectiles } = await import('/src/hero-attacks.js');
