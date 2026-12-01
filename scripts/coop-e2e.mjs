@@ -674,7 +674,7 @@ try {
       const actual=await participant.page.evaluate(()=>({heroes:__app.game.heroes.map(h=>h.key),persistent:__app.profile.mmoCharacters.length}));
       if(actual.heroes.join(',')!=='tynor,draco'||actual.persistent!==0)throw Error('Custom hero mismatch or unwanted founder: '+JSON.stringify(actual));
     }
-    console.log('Custom host Axe and guest Sven confirmed in both simulations, no persistent characters created.');
+    console.log('Custom host Tynor and guest Draco confirmed in both simulations, no persistent characters created.');
   }
   let synced = null;
   const deadline = Date.now() + 90000;

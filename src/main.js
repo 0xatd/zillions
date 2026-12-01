@@ -115,6 +115,7 @@ import { HordeArt, buildShardGeometry } from './horde-art.js';
 import { buildUnitModel } from './unit-art.js';
 import { animateArsenal, arsenalHeight, buildArsenalModel, hasArsenalModel } from './arsenal-art.js';
 import { buildRykusTellRig, rykusChannel, rykusChannelPose, syncRykusTells } from './rykus-presentation.js';
+import { rykusRiflePose } from './rykus-animation.js';
 import { buildBuildingMesh } from './building-art.js';
 import { MenuVignette } from './menu-vignette.js';
 import { loadMeta, awardRun } from './meta.js';
@@ -8528,21 +8529,18 @@ class App {
         if (railTarget) rec.mesh.rotation.y = Math.atan2(railTarget.x - u.x, railTarget.z - u.z);
       }
       if (rykus && rec.railKick > 0) {
-        const kick = (rec.railKick / 0.34) ** 2;
+        const progress = 1 - rec.railKick / 0.34;
         rec.railKick = Math.max(0, rec.railKick - dt);
-        Object.assign(pose, { y: 0.05 * kick, z: -0.23 * kick, pitch: -0.40 * kick, roll: 0.075 * kick });
+        if (!u.moving && !rec.hit) Object.assign(pose, rykusRiflePose('rail', progress));
       } else if (channel && !rec.hit) {
         Object.assign(pose, rykusChannelPose(channel.delay));
-      } else if(u.hero && u.attack && !rec.hit && !rec.cast){
-        const prep=1-u.attack.t/u.attack.duration;
-        Object.assign(pose,{y:0,z:-.1*prep,pitch:.18*prep,roll:-.08*prep});
-        if (u.key === 'sniper' && attackKind === 'hero') {
-          const aim = prep * prep * (3 - 2 * prep);
-          Object.assign(pose, { y: -0.045 * aim, z: 0.10 * aim, pitch: 0.14 * aim, roll: -0.045 * aim });
-        }
-      } else if (u.key === 'sniper' && attackKind === 'hero' && artState === 'attack') {
-        const kick = attackPulse ** 3;
-        Object.assign(pose, { y: 0.025 * kick, z: -0.14 * kick, pitch: -0.31 * kick, roll: 0.045 * kick });
+        pose.armPitch = -0.18 * clamp((2 - channel.delay) / .34, 0, 1);
+      } else if (u.hero && u.attack && !rec.hit && !rec.cast) {
+        const prep = 1 - u.attack.t / u.attack.duration;
+        if (rykus && attackKind === 'hero') Object.assign(pose, rykusRiflePose('aim', prep));
+        else Object.assign(pose, { y: 0, z: -.1 * prep, pitch: .18 * prep, roll: -.08 * prep });
+      } else if (rykus && attackKind === 'hero' && artState === 'attack') {
+        Object.assign(pose, rykusRiflePose('recoil', 1 - attackPulse));
       }
       const weaponParts = rec.mesh.userData.weaponParts || [];
       for (const part of weaponParts) {
@@ -8572,7 +8570,10 @@ class App {
         if (limbs.legL) limbs.legL.rotation.x = stride;
         if (limbs.legR) limbs.legR.rotation.x = -stride;
         if (rec.mesh.userData.twoHanded) {
-          applyTwoHandArms(limbs, twoHandArmCues({
+          if (pose.armPitch != null) {
+            if (limbs.armL) limbs.armL.rotation.x = pose.armPitch;
+            if (limbs.armR) limbs.armR.rotation.x = pose.armPitch;
+          } else applyTwoHandArms(limbs, twoHandArmCues({
             stride,
             attacking: !!(u.hero && u.attack),
             attackT: u.attack?.t ?? 0,

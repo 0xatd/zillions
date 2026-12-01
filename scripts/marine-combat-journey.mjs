@@ -64,20 +64,31 @@ try {
         updateHeroAttack(game, hero, .01, 1);
         const windup = hero.attack.duration;
         const before = target.hp;
-        updateHeroAttack(game, hero, windup, 1);
+        updateHeroAttack(game, hero, windup * .75, 1);
+        const model = app.unitMeshes.get(hero.id);
+        model.hit = model.cast = null;
+        app._syncUnits(performance.now() / 1000);
+        const aimPitch = model.mesh.userData.body.rotation.x;
+        updateHeroAttack(game, hero, windup * .25, 1);
         const release = game.events.find(event => event.type === 'herorelease' && event.fromId === hero.id);
         app._consumeEvents();
         const tracer = app.projectiles.find(projectile => projectile.sourceHero === hero.id && projectile.serial === release.serial);
         const atRelease = target.hp;
+        app._syncUnits(performance.now() / 1000);
+        const recoilPitch = model.mesh.userData.body.rotation.x;
         tickHeroProjectiles(game, hero, release.duration);
         const after = target.hp;
         app._consumeEvents();
-        return { windup, before, atRelease, after, tracerTiming: tracer?.dur, releaseTiming: release.duration };
+        return { windup, before, atRelease, after, aimPitch, recoilPitch, tracerTiming: tracer?.dur, releaseTiming: release.duration };
       });
       assert.ok(combat.windup > 0 && combat.releaseTiming > 0, key);
       assert.equal(combat.tracerTiming, combat.releaseTiming, key);
       assert.equal(combat.before, combat.atRelease, key);
       assert.ok(combat.after < combat.before, `${key}: ${JSON.stringify(combat)}`);
+      if (key === 'sniper') {
+        assert.ok(combat.aimPitch > .1, 'Rykus should brace before release');
+        assert.ok(combat.recoilPitch < -.2, 'Rykus should kick back at release');
+      }
       assert.deepEqual(errors, [], key);
       await page.screenshot({ path: `${destination}/${key}${phone ? '-phone' : ''}.png` });
       console.log(key, combat);
