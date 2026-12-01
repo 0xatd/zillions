@@ -20,7 +20,8 @@ import { dailyChallenge, validDay } from './daily.js';
 // 34: the landing purse carries the Keep's price (+40 gold at tick 0); a 33
 // replay starts 40 gold lighter and resolves a different opening.
 // 37: combined-arms musters, targeting and autonomous army orders.
-export const SIM_VERSION = 37;
+// 38: extend combined arms to Rotmire and Black Vale.
+export const SIM_VERSION = 38;
 export const SHARE_REPLAY_VERSION = 1;
 
 export const SHARE_LIMITS = Object.freeze({

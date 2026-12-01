@@ -219,9 +219,9 @@ Use continuous siege on a lane graph as the gameplay base:
 - No individual squad micro. Squads are autonomous; the player sets the global
   stance: Defend city, Follow hero, or Push the lanes. The stances sit on
   F1–F3, not the number row — see Controls below.
-- Barrow and Cinder campaign and Survival battles use hero-only move and
-  attack orders. Motor Pools offer recurring scout or armor formations. Cinder
-  Airfields start with anti-air squads and can add gunships and autonomous
+- Rotmire, Cinder, Barrow, and Black Vale campaign and Survival battles use
+  hero-only move and attack orders. Motor Pools offer recurring scout or armor
+  formations. Cinder and Black Vale Airfields start with anti-air squads and can add gunships and autonomous
   strike sorties. Sorties launch under Push Lanes near a scouted advance. Set
   an army stance or rally point to direct the whole force.
 - Barrow hives alternate between ambush and armor specialties by location.

@@ -34,7 +34,8 @@ const CURRENT_RULES = 'survival-plots';
 // state hash differs from a protocol-33 tab from the first window.
 // 36: Cinder Wastes allows a longer recovery between Iron Rain musters.
 // 37: combined-arms musters, targeting and autonomous army orders.
-export const LOBBY_PROTOCOL_VERSION = 37;
+// 38: extend combined arms to Rotmire and Black Vale.
+export const LOBBY_PROTOCOL_VERSION = 38;
 export const CLIENT_VERSION = '0.1.0';
 const CHAT_LIMIT = 500;
 const CHANNEL_READY_MS = 8000;

@@ -1448,7 +1448,7 @@ export class UI {
     this._feel = feel;
     const options = `<div class="bindgroup">
       <h3>Camera and comfort</h3>
-      <p class="bindgroupdesc">Click a unit or building to inspect it. On Barrow and Cinder, right-click orders your hero and your army follows its stance. On other maps, drag to select troops and right-click to order them. Esc clears the selection, then opens the menu.</p>
+      <p class="bindgroupdesc">Click a unit or building to inspect it. On maps with a Motor Pool, right-click orders your hero and your army follows its stance. On other maps, drag to select troops and right-click to order them. Esc clears the selection, then opens the menu.</p>
       <label class="setrow"><span>Edge pan</span><input type="checkbox" id="set-edge-pan" ${feel.edgePan !== false ? 'checked' : ''}></label>
       <label class="setrow"><span>Lock mouse to game during matches (off: free cursor)</span><input type="checkbox" id="set-lock-mouse" ${feel.lockMouse === true ? 'checked' : ''}></label>
       <label class="setrow"><span>WASD camera</span><input type="checkbox" id="set-wasd-camera" ${feel.wasdCamera ? 'checked' : ''}></label>
