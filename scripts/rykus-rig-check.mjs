@@ -47,7 +47,7 @@ try {
       app._recenter = false;
       app.camDist = app._camDistTarget = 12;
       app.focus.set(hero.x + 1, app.map.groundY(hero.x, hero.z), hero.z);
-      const draw = (time = 0) => app._syncUnits(time);
+      const draw = (time = 0, dt = 0) => app._syncUnits(time, dt);
       draw();
       const model = app.unitMeshes.get(hero.id).mesh;
       const limbs = model.userData.limbs;
@@ -86,26 +86,45 @@ try {
 
       hero.moving = true;
       updateHeroAttack(game, hero, 0.016, 1);
-      draw((Math.PI / 2 - hero.id) / 10);
-      const runPitch = limbs.legL.rotation.x;
-      const strideSymmetry = limbs.legL.rotation.x + limbs.legR.rotation.x;
+      const walk = model.userData.rykusWalk;
+      const fullBend = [0, 0];
+      const swingTravel = [0, 0];
+      const boot = new Vector3();
+      const start = walk.legJoints.map(({ ankle }) => ankle.getWorldPosition(new Vector3()).y);
+      for (let frame = 1; frame <= 75; frame++) {
+        hero.x += hero.def.speed / 60;
+        draw(frame / 60, 1 / 60);
+        model.updateMatrixWorld(true);
+        walk.legJoints.forEach(({ knee, ankle }, i) => {
+          fullBend[i] = Math.min(fullBend[i], knee.rotation.x);
+          swingTravel[i] = Math.max(swingTravel[i], ankle.getWorldPosition(boot).y - start[i]);
+        });
+      }
+      hero.moving = false;
+      for (let frame = 76; frame <= 120; frame++) draw(frame / 60, 1 / 60);
+      const settledKnees = walk.legJoints.map(({ knee }) => knee.rotation.x);
       app.frame();
       return {
         parts: parts.length, bones: skeleton.bones.map(bone => bone.name),
         sharedSkeleton: parts.every(part => part.skeleton === skeleton),
         bindError, aimPitch, aimMotion, recoilPitch, muzzleDelta, hasImpact: !!impact,
-        healthAtRelease, healthAfter, runPitch, strideSymmetry,
+        healthAtRelease, healthAfter, fullBend, swingTravel, settledKnees,
       };
     });
     assert.ok(requests.has('/assets/art-marines/hero_sniper' + (quality === 'low' ? '_lod1' : '') + '.glb'), quality);
     assert.equal(shot.parts, 6, quality);
-    assert.deepEqual(shot.bones, ['body', 'leg_l', 'leg_r', 'arm_l', 'arm_r', 'weapon'], quality);
+    assert.deepEqual(shot.bones, [
+      'rykus_chest', 'leg_l', 'leg_r', 'arm_l', 'arm_r', 'weapon',
+      'leg_l_knee', 'leg_l_ankle', 'leg_r_knee', 'leg_r_ankle',
+    ], quality);
     assert.ok(shot.sharedSkeleton && shot.bindError < 1e-5, JSON.stringify(shot));
     assert.ok(shot.aimPitch < -0.12 && shot.aimMotion > 0.05, JSON.stringify(shot));
     assert.ok(shot.recoilPitch > 0.16 && shot.muzzleDelta < 0.06, JSON.stringify(shot));
     assert.equal(shot.healthAtRelease, 1000, quality);
     assert.ok(shot.hasImpact && shot.healthAfter < shot.healthAtRelease, JSON.stringify(shot));
-    assert.ok(shot.runPitch > 0.45 && Math.abs(shot.strideSymmetry) < 0.01, JSON.stringify(shot));
+    assert.ok(shot.fullBend.every(angle => angle < -1), JSON.stringify(shot));
+    assert.ok(shot.swingTravel.every(height => height > .07), JSON.stringify(shot));
+    assert.ok(shot.settledKnees.every(angle => Math.abs(angle) < .03), JSON.stringify(shot));
     assert.deepEqual(errors, []);
     console.log('Rykus ' + quality + ' LOD', shot);
     await page.close();

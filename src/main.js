@@ -124,8 +124,8 @@ import { HordeArt, buildShardGeometry } from './horde-art.js';
 import { buildUnitModel } from './unit-art.js';
 import { animateArsenal, arsenalHeight, buildArsenalModel, hasArsenalModel } from './arsenal-art.js';
 import { buildRykusTellRig, clearRykusFields, rykusChannel, rykusChannelPose, syncRykusFields, syncRykusTells } from './rykus-presentation.js';
-import { rykusCarryPose, rykusRiflePose } from './rykus-animation.js';
-import { bindRykusRig } from './rykus-rig.js';
+import { rykusCarryPose, rykusRiflePose, rykusWalkPose } from './rykus-animation.js';
+import { applyRykusWalk, bindRykusRig } from './rykus-rig.js';
 import { buildBuildingMesh } from './building-art.js';
 import { MenuVignette } from './menu-vignette.js';
 import { loadMeta, awardRun } from './meta.js';
@@ -8563,6 +8563,7 @@ class App {
       body.add(model.node);
       if (u.key === 'sniper') {
         g.userData.rykusChest = model.chest;
+        g.userData.rykusWalk = model.walk;
         g.userData.rykusMuzzle = assetPart(model.node, 'socket_muzzle');
         g.userData.rykusTells = buildRykusTellRig();
         g.add(g.userData.rykusTells.node);
@@ -8826,13 +8827,16 @@ class App {
         rec.mesh.rotation.y = gait.yaw;
       }
       const chest = rec.mesh.userData.rykusChest;
-      if (chest) {
+      const walkRig = rec.mesh.userData.rykusWalk;
+      const walk = walkRig && gait ? rykusWalkPose(gait, reduced) : null;
+      if (chest && gait) {
+        const combat = !!(rec.attack || channel || rec.cast || rec.hit || rec.railKick > 0 || u.dead);
         const carry = rykusCarryPose(gait, {
-          combat: !!(rec.attack || channel || rec.cast || rec.hit || rec.railKick > 0 || u.dead), reduced,
+          combat, reduced,
         });
         chest.position.set(0, carry.y, -carry.z);
         // These two Trellis axes are authored opposite the battlefield.
-        chest.rotation.set(-carry.pitch, carry.yaw, -carry.roll);
+        chest.rotation.set(-carry.pitch, carry.yaw, -carry.roll + (combat ? 0 : gait.pose.roll));
       }
       let railTarget = null;
       if (channel) {
@@ -8858,12 +8862,13 @@ class App {
       if (gait && !serpent) {
         const step = gait.pose;
         if (artState === 'run' || artState === 'idle') {
-          pose.y = (artState === 'idle' ? pose.y * (1 - gait.blend) * .45 : 0) + step.y;
-          pose.pitch = step.pitch;
-          pose.roll = step.roll;
+          const idle = artState === 'idle' ? pose.y * (1 - gait.blend) * .45 : 0;
+          pose.y = idle + (walk ? -walk.drop * walkRig.scale : step.y);
+          pose.pitch = walk ? 0 : step.pitch;
+          pose.roll = walk ? 0 : step.roll;
         } else {
           // Keep planted legs under recoil without erasing the weapon pose.
-          pose.y += step.y * .60;
+          pose.y += walk ? -walk.drop * walkRig.scale : step.y * .60;
           pose.roll += step.roll * .35;
         }
         pose.stride = step.stride;
@@ -8907,7 +8912,8 @@ class App {
       }
       if (limbs) {
         const stride = pose.stride;
-        if (gait) applyHeroLegPose(limbs, gait.legs, rec.mesh.userData.marineHero ? marineHeroForwardZ(u.key) : 1);
+        if (walk) applyRykusWalk(walkRig, walk);
+        else if (gait) applyHeroLegPose(limbs, gait.legs, rec.mesh.userData.marineHero ? marineHeroForwardZ(u.key) : 1);
         else {
           if (limbs.legL) limbs.legL.rotation.x = stride;
           if (limbs.legR) limbs.legR.rotation.x = -stride;
