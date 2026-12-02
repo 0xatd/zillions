@@ -8864,8 +8864,8 @@ class App {
         const source = railTarget ? this._muzzlePoint({
           fromId: u.id, fx: u.x, fz: u.z, tx: railTarget.x, tz: railTarget.z,
         }, 'sniper') : null;
-        syncRykusTells(rykus, rec.mesh, u, {
-          channel, target: railTarget, source, time: t,
+        syncRykusTells(rykus, rec.mesh, {
+          channel, target: railTarget, source,
           groundY: (x, z) => this.map.groundY(x, z),
         });
       }

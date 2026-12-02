@@ -124,7 +124,8 @@ export function applySelection(current, ids, { shift = false, toggle = false } =
 export function castSlot(action, secondBar = false, heroDef) {
   const base = { ability1: 0, ability2: 1, ability3: 2, ability4: 3 }[action];
   if (base == null) return null;
-  return heroAbilitySlot(heroDef, secondBar && base < 2 ? base + 4 : base);
+  const slot = heroAbilitySlot(heroDef, secondBar && base < 2 ? base + 4 : base);
+  return heroDef?.abilities && !heroDef.abilities[slot] ? null : slot;
 }
 
 const WASD = { w: 'up', a: 'left', s: 'down', d: 'right' };

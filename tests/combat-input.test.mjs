@@ -88,7 +88,7 @@ test('Rykus primary keys route to stable simulation slots in both camera profile
     assert.equal(def.abilities[3].passive, true);
     assert.equal(cast('e'), 1);
     assert.equal(cast('r'), 2);
-    assert.equal(cast('q', true), 4);
+    assert.equal(cast('q', true), null);
     assert.equal(cast('r', true), 2);
   }
   const custom = normalizeBinds({ ability4: 'y' });

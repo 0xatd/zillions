@@ -30,7 +30,7 @@ export function hudGlyph(kind='bolt') {
 }
 export function abilityGlyph(ab) {
  const s=`${ab?.key||''} ${ab?.spell||''} ${ab?.cast||''}`;
- if(ab?.key==='glass_sight'||ab?.key==='keen_scope')return hudGlyph('scope');
+ if(ab?.key==='glass_sight'||ab?.key==='take_aim')return hudGlyph('scope');
  if(ab?.key==='meridian'||ab?.key==='assassinate')return hudGlyph('railshot');
  if(ab?.key==='shrapnel'||ab?.key==='compression_well')return hudGlyph('expand');
  if(ab?.key==='relief_column')return hudGlyph('flight');

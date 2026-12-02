@@ -57,11 +57,25 @@ test('Shrapnel charges limit casts, regenerate sequentially and preserve delayed
  assert.equal(stateHash(restored),stateHash(g));
  updateSpells(g,h,34);assert.equal(h.spells.charges[0].count,1);assert.ok(h.spells.charges[0].t>34);
 });
-test('Take Aim trades movement for range and guaranteed headshots then expires',()=>{
- const g=fresh(),h=g.heroes[0];h.def=SNIPER_KIT;h.spells=null;spellState(h);const e=enemy(g,24,20);
- const range=g.heroRange(h);g.exec({t:'cast',slot:1});assert.equal(g.heroRange(h),range+1);assert.equal(spellMoveSpeed(h),.35);
- assert.ok(spellAttack(g,h,e,30)>50);assert.ok(e.stunT>0);assert.ok(e.x>24);
- updateSpells(g,h,3.1);assert.equal(g.heroRange(h),range);assert.equal(spellMoveSpeed(h),1);
+test('Longglass grants ranked attack range and Concussive Shells only procs on a roll', () => {
+ const g=fresh(),h=g.heroes[0];h.def=SNIPER_KIT;h.spells=null;spellState(h);
+ const target=enemy(g,24,20), base=h.weapon.range;
+ for(let rank=0;rank<=2;rank++){
+  h.upgrades.passive1=rank;
+  assert.equal(g.heroRange(h),base+rank+1);
+ }
+ const mana=h.spells.mana;
+ for(const slot of [1,3,4,5]) g.exec({t:'cast',slot});
+ assert.equal(h.spells.mana,mana);
+ assert.equal(h.spells.effects.length,0);
+ h.spells.aimT=3; // An old snapshot may still carry the retired active buff.
+ g.rng=()=>.95;
+ assert.equal(spellAttack(g,h,target,30),30);
+ assert.equal(spellMoveSpeed(h),1);
+ g.rng=()=>.1;
+ assert.equal(spellAttack(g,h,target,30),50);
+ assert.ok(target.stunT>0);
+ assert.equal(target.x,24);
 });
 test('Assassinate aim is interrupted by movement and death, never silently retargets',()=>{
  for(const interrupt of ['move','click-move','death','target-death','none']){

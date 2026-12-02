@@ -54,11 +54,11 @@ const heroKeys = Object.keys(HEROES);
       h.level = level;
       game._refreshHeroDerived(h, false);
       const expectedDmg = (def.dmg + def.levelDmg * heroGrowthUnits(level)) * (1 + h.mods.dmg);
-      const expectedRange = def.range + (h.mods.range || 0);
+      const expectedRange = def.range + (h.mods.range || 0) + (h.key === 'sniper' ? 1 : 0);
       ok(Math.abs(game.heroDmg(h) - expectedDmg) < 1e-9,
         `${h.key} L${level}: bare damage ${game.heroDmg(h)} != pre-weapon ${expectedDmg}`);
       ok(Math.abs(game.heroRange(h) - expectedRange) < 1e-9,
-        `${h.key} L${level}: bare range ${game.heroRange(h)} != pre-weapon ${expectedRange}`);
+        `${h.key} L${level}: bare range ${game.heroRange(h)} != expected ${expectedRange}`);
       ok(Math.abs(game.heroStats(h).rate - def.rof * (1 + h.mods.rof)) < 1e-9,
         `${h.key} L${level}: bare attack rate drifted`);
     }
