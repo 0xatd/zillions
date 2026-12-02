@@ -78,4 +78,3 @@ export function commandLaneComputer(game, seat) {
   if (distance(hero, rally) > 2.5) order({ t: 'horder', k: 'move', ...rally });
   else if (hero.orderKind !== 'hold') order({ t: 'hhalt', k: 'hold' });
 }
-
