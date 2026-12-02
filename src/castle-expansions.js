@@ -1,16 +1,21 @@
 import {SIEGE} from './config.js';
 // A charter competes directly with the 56-gold Stone Keep upgrade. Instead of
 // 2300 extra home HP, it buys vulnerable local income and a delayed muster.
+export const EXPANSION_RADIUS = 8;
 export const CHARTER={goldCost:56,income:12,musterEvery:30,activationSeconds:20,count:1,hp:900};
 export function expansionAt(g,s){return g.castleExpansions?.find(e=>e.site===s)??null;}
 export function expansionQuote(g,p,s){
  const site=g.map.sites[s],h=g.heroes[p];
- if(!Number.isInteger(s)||!site||!g.commanderBases||g.over||!g.hqFor(p)||!h||h.dead ||
-   g.commanderBases.some(b=>b.site===s)||Math.hypot(h.x-site.x,h.z-site.z)>=8)return null;
- const e=expansionAt(g,s),remaining=g.map.sites.length-g.commanderBases.filter(b=>b.site>=0).length-g.castleExpansions.filter(e=>e.state==='held').length;
+ if (!Number.isInteger(s) || !site || (!g.commanderBases && !(g.soloCastleExpansion && p === 0))
+   || g.over || !g.hqFor(p)?.alive || !h || h.dead
+   || (g.commanderBases ? g.commanderBases.some(base => base.site === s) : g.site === s)
+   || Math.hypot(h.x - site.x, h.z - site.z) >= EXPANSION_RADIUS) return null;
+ const e = expansionAt(g, s);
+ const remaining = g.map.sites.length - (g.commanderBases?.filter(b => b.site >= 0).length ?? 1)
+   - g.castleExpansions.filter(post => post.state === 'held').length;
  let blockedReason=null;
  if(e?.state==='held')blockedReason=e.ownerSeat===p?'Your outpost':!g.castleRelations||g.castleRelations.sides[e.ownerSeat]===g.castleRelations.sides[p]?'Allied outpost':'Enemy outpost — defeat its defenses';
- else if(remaining<=g.commanderBases.filter(b=>b.site<0).length)blockedReason='Reserved for commanders still scouting';
+ else if(g.commanderBases && remaining<=g.commanderBases.filter(b=>b.site<0).length)blockedReason='Reserved for commanders still scouting';
  else if(g.zombies.some(u=>!u.dead&&Math.hypot(u.x-site.x,u.z-site.z)<8)||
    (g.castleRelations&&g.units.some(u=>!u.dead&&!g.alliedUnits(h,u)&&Math.hypot(u.x-site.x,u.z-site.z)<8)))blockedReason='Contested — clear nearby enemies';
  const {musterEvery,activationSeconds}=CHARTER,goldCost=g.castleCapture?0:CHARTER.goldCost;
@@ -18,7 +23,8 @@ export function expansionQuote(g,p,s){
 }
 export function claimExpansion(g,p,s){
  const quote=expansionQuote(g,p,s);if(!quote||quote.blockedReason||!quote.affordable)return false;
- const plots=g._sitePlots(s,p,true),hall=plots.find(q=>q.expansionHall);if(!hall)return false;
+ const plots=g._sitePlots(s,p,true),hall=plots.find(q=>q.expansionHall);if(!hall || (g.soloCastleExpansion && Array.from({ length: hall.size ** 2 }, (_, i) =>
+   g.occ[(hall.z + Math.floor(i / hall.size)) * g.map.size + hall.x + i % hall.size]).some(Boolean))) return false;
  const existing=expansionAt(g,s),e=existing||{site:s};if(!existing)g.castleExpansions.push(e);
  Object.assign(e,{state:'held',ownerSeat:p,lastOwner:existing?.lastOwner??null,activeAt:g.time+CHARTER.activationSeconds});
  g._creditSeat(p,-quote.goldCost);g.stats.spent+=quote.goldCost;g.plots.push(...plots);

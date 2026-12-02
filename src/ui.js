@@ -5,6 +5,7 @@ import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlot
 import { customMapCatalog, scriptedOpponent } from './custom-map-catalog.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
+import { EXPANSION_RADIUS } from './castle-expansions.js';
 import { claimState, nearbyTownClaim } from './claim.js';
 import {claimSiteIndex,castleClaimNotes} from './castle-claim.js';
 import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud-art.js';
@@ -3278,7 +3279,7 @@ export class UI {
     const founding=game.commanderBases ? game.canFound(p) : game.phase==='found';
     this._paintCapture(game,p);
     const instantTownClaim = game.instantTownClaim && !game.commanderBases;
-    this._paintTownClaim(game, p, instantTownClaim && controls.canClaim);
+    this._paintTownClaim(game, p, (instantTownClaim || game.soloCastleExpansion) && controls.canClaim);
     const controlMode = controls.controlMode || 'build';
     this.setControlMode(controlMode);
     q('#r-gold').innerHTML = `Gold <b>${Math.floor(game.commanderBases ? game.goldFor(p) : game.gold)}</b><small class="income-rate">+${((game.commanderBases?.[p]?.incomeRate ?? game.incomeRate ?? 0) * 60).toFixed(1)}/min</small>`;
@@ -3319,6 +3320,11 @@ export class UI {
       q('#r-front').innerHTML = `🌀 <b>${chambers - nests}</b>/${chambers} · ❤️ <b>${game.lives}</b>`;
       q('#r-front').title = 'Brood chambers razed · shared lives left';
       q('#r-front').classList.toggle('danger', game.lives === 0);
+    } else if (game.soloCastleExpansion) {
+      const count = game.castleExpansions.filter(post => post.state === 'held').length;
+      q('#r-front').innerHTML = `Outposts <b>${count}</b> · Hives <b>${nests}</b>`;
+      q('#r-front').title = 'Ride to a gold outpost marker to expand';
+      q('#r-front').classList.remove('danger');
     } else {
       const total = game.activeNodes ? game.activeNodes().length : game.nodes.length;
       q('#r-front').innerHTML = `Nodes <b>${held}</b>/${total} · Hives <b>${nests}</b>`;
@@ -3594,18 +3600,40 @@ export class UI {
   // and cancelled a click before it could pay.
   _paintTownClaim(game, p, enabled) {
     const box = this.root.querySelector('#site-claim');
-    const index = enabled ? nearbyTownClaim(game, p) : -1;
+    const expanding = game.soloCastleExpansion && game.phase === 'live';
+    let index = -1, quote = null;
+    if (enabled && expanding) {
+      const hero = game.heroes[p];
+      let nearest = EXPANSION_RADIUS;
+      for (const [candidate, site] of game.map.sites.entries()) {
+        if (!hero || candidate === game.site || game.expansionAt(candidate)?.state === 'held') continue;
+        const distance = Math.hypot(hero.x - site.x, hero.z - site.z);
+        if (distance >= nearest) continue;
+        const offer = game.expansionQuote(p, candidate);
+        if (!offer) continue;
+        index = candidate;
+        nearest = distance;
+        quote = offer;
+      }
+    } else if (enabled) index = nearbyTownClaim(game, p);
     box.hidden = index < 0;
     if (box.hidden) return;
     const site = game.map.sites[index];
-    const claim = claimState(game, index, p);
     box.querySelector('b').textContent = castleClaimNotes[site.referenceId]?.[0] || site.name || `Site ${index + 1}`;
-    box.querySelector('span').textContent = claim.afford
-      ? `Build your Keep now · ${claim.price} gold`
-      : `You need ${claim.price} gold to claim this site`;
     const button = box.querySelector('button');
-    button.disabled = !claim.can;
-    button.onclick = () => this.cb.onFound?.(index, false);
+    button.textContent = expanding ? 'Establish outpost' : 'Claim';
+    if (expanding) {
+      box.querySelector('span').textContent = quote.blockedReason || `${quote.goldCost} gold · unlocks local buildings after ${quote.activationSeconds}s`;
+      button.disabled = !quote.affordable || !!quote.blockedReason;
+      button.onclick = () => this.cb.onExpandBase?.(index);
+    } else {
+      const claim = claimState(game, index, p);
+      box.querySelector('span').textContent = claim.afford
+        ? `Build your Keep now · ${claim.price} gold`
+        : `You need ${claim.price} gold to claim this site`;
+      button.disabled = !claim.can;
+      button.onclick = () => this.cb.onFound?.(index, false);
+    }
   }
 
   _paintCapture(game,p){
@@ -5414,10 +5442,16 @@ export class UI {
     // Un-founded candidate sites blink gold above the shroud: the expedition
     // scouted the landing ground before it landed, so a founder can always see
     // which way to ride even before the hero has explored there.
-    if (game.commanderBases ? game.canFound(p) : game.phase === 'found') {
+    if (game.commanderBases ? game.canFound(p) : game.phase === 'found' || game.soloCastleExpansion) {
       const ph = (performance.now() / 600) % 1;
       (game.map.sites || []).forEach((s,i) => {
-        if(game.commanderBases?.some(b=>b.site===i))return;
+        if (game.commanderBases?.some(b => b.site === i) || (game.soloCastleExpansion && (i === game.site || game.expansionAt(i)?.state === 'held'))) return;
+        if (game.soloCastleExpansion && game.phase === 'live') {
+          ctx.fillStyle = '#ffd75e';
+          circle(s.x, s.z, 1.9);
+          ctx.fill();
+          return;
+        }
         ctx.strokeStyle = `rgba(255,215,94,${0.95 - ph * 0.55})`;
         ctx.lineWidth = 2;
         circle(s.x, s.z, 4 + ph * 6);

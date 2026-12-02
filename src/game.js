@@ -334,7 +334,8 @@ export class Game {
     this.instantTownClaim = (snap ? snap.instantTownClaim === true : opts.instantTownClaim === true)
       && !this.commanderBases && !opts.worldArmy?.length && supportsInstantTownClaim(this.level, this.mode);
     this.castleCapture=this.commanderBases && !this.level.laneDuel ? (snap?structuredClone(snap.castleCapture||null):{}) : null;
-    this.castleExpansions=this.commanderBases?structuredClone(snap?.castleExpansions||[]):null;
+    this.soloCastleExpansion = this.level.castleFlagship && this.mode === 'campaign' && this.heroKeys.length === 1;
+    this.castleExpansions = this.commanderBases || this.soloCastleExpansion ? structuredClone(snap?.castleExpansions || []) : null;
     this.castleRelations=this.commanderBases && (this.mode==='battle-or-ally' || this.level.laneDuel) ? (snap ? structuredClone(snap.castleRelations||null) : newCastleRelations('battle-or-ally',this.heroKeys.length)) : null;
     if (!snap && this.castleRelations && this.mode === 'battle-or-ally') {
       this.castleRelations.sides = this.heroSetups.map((hero, seat) => hero.team ?? seat);
@@ -594,15 +595,15 @@ export class Game {
       this.plots=primary>=0?this._sitePlots(this.site,primary).filter(q=>!this.commanderBases||savedIds.has(q.id)):[];
       this._claimed = true; // ownership comes from the save, not a fresh roll
       this._buildLaneSystems(this.map.sites[this.site]);
-      if(this.commanderBases){
+      if(this.commanderBases || this.soloCastleExpansion){
         // Preserve original claim/iteration order even when the host claims last.
         for(const group of new Set(snap.plots.map(q=>Math.floor(q.id/100000)))){
-          const seat=group-1,base=this.commanderBases[seat],annex=this.expansionAt(group-10);
+          const seat=group-1,base=this.commanderBases?.[seat],annex=this.expansionAt(group-10);
           if(base?.site>=0 && seat!==primary)this.plots.push(...this._sitePlots(base.site,seat).filter(q=>savedIds.has(q.id)));
           else if(group>=10 && annex?.state==='held')this.plots.push(...this._sitePlots(annex.site,annex.ownerSeat,true).filter(q=>savedIds.has(q.id)));
         }
         const byId=new Map(this.plots.map(q=>[q.id,q]));this.plots=snap.plots.map(ps=>byId.get(ps.id)).filter(Boolean);
-        this.builders=this.commanderBases[0].crew;
+        if (this.commanderBases) this.builders=this.commanderBases[0].crew;
       }
     }
     this.relics = [...(snap.relics || [])];
@@ -1230,18 +1231,18 @@ export class Game {
     if (this.level.laneTest) return laneTestPlots(this.level.laneDuel ? p : null, this.map.size);
     const site=this.map.sites[siteIdx];
     const plots=generatePlots(this.map, site, { levelId: this.levelId, siteIdx, mode: this.mode, castlePlanVersion:this.castlePlanVersion,wickOak:this.wickOak,prismShelf:this.prismShelf,heronFerry:this.heronFerry,blueLung:this.blueLung,lanternWhale:this.lanternWhale,mourningLoom:this.mourningLoom,siphonCrown:this.siphonCrown,starling:this.starling,emberVault:this.emberVault,stormglass:this.stormglass,ravineSections:this.ravineSections,ravineGates:this.ravineGates,ledger:this.ledger,orchard:this.orchard,harpSections:this.harpSections,cutNorthThroat:this.cutNorthThroat,gripBastions:this.gripBastions,rainJar:this.rainJar,hartsTable:this.hartsTable,letterwing:this.letterwing,stoneFace:this.stoneFace,redKilns:this.redKilns,nightDial:this.nightDial,gripWorks:this.gripWorks,pearlBell:this.pearlBell,emptySaddle:this.emptySaddle,ninthDescent:this.ninthDescent,paintedGiant:this.paintedGiant,violetStair:this.violetStair,bellTrench:this.bellTrench,rotaryYard:this.rotaryYard,protectedGateTowers:this.protectedGateTowers,protectedEconomy:this.protectedEconomy,assemblySections:this.assemblySections,keelSections:this.keelSections,cutSections:this.cutSections,millGates:this.millGates,millSections:this.millSections,northBaySalvage:this.northBaySalvage,baySections:this.baySections,northBayLock:this.northBayLock });
-    if(!this.commanderBases)return plots;
+    if (!this.commanderBases && !expansion) return plots;
     // Adjacent authored layouts occasionally reuse the same masonry or farm.
     // The first claim reserves that footprint, including its not-yet-built plots.
     // Never put two owners into one occupancy cell or displace an existing plan.
     const footprint=plot=>plot.tiles || Array.from({length:plot.size**2},(_,n)=>
       [plot.x+n%plot.size,plot.z+Math.floor(n/plot.size)]);
     const reserved=new Set();
-    for(const other of this.plots)if(other.ownerSeat!=null && other.kind!=='outpost'){
+    for(const other of this.plots)if(this.soloCastleExpansion || (other.ownerSeat!=null && other.kind!=='outpost')){
       for(const [x,z] of footprint(other))reserved.add(z*this.map.size+x);
     }
     return plots.filter(plot=>!footprint(plot).some(([x,z])=>reserved.has(z*this.map.size+x)))
-      .map(plot=> expansion ? {...plot,expansionSite:siteIdx,ownerSeat:p,id:plot.id+100000*(siteIdx+10),
+      .map(plot=> expansion ? {...plot,expansionSite:siteIdx,...(this.commanderBases ? { ownerSeat: p } : {}),id:plot.id+100000*(siteIdx+10),
         ...(plot.kind==='hq'?{kind:'outpost',expansionHall:true}:{} )} : {...plot,ownerSeat:p,id:plot.id+100000*(p+1)});
   }
 
@@ -2920,7 +2921,10 @@ export class Game {
       });this.incomeRate=this.commanderBases[0].incomeRate;return;
     }
     let rate = 0;
-    for (const b of this.buildings) if (b.alive && b.def.income) rate += b.def.income;
+    for (const b of this.buildings) {
+      if (!b.alive || !b.def.income || (b.expansionSite != null && this.time < this.expansionAt(b.expansionSite)?.activeAt)) continue;
+      rate += b.def.income;
+    }
     rate *= this.economy.income * (1 + this.relicMods.income);
     for (const n of this.nodes) {
       const supplied = !this.ironRain || this.buildings.some(b => b.alive && b.kind === 'outpost' && b.plotId === OUTPOST_PLOT_BASE + n.id);
@@ -4152,7 +4156,9 @@ export class Game {
     if (record && this.inputLog && !this.over && c && typeof c === 'object') this.inputLog.push([this.steps, JSON.parse(JSON.stringify(c))]);
     if(this.castleRelations && (this.over || !(this.castleRelations.alive & (1<<(c.p??0)))))return;
     switch (c.t) {
-      case 'expandBase':if(!this.castleCapture)claimExpansion(this,c.p??0,c.s);break;
+      case 'expandBase':
+        if (!this.castleCapture && !claimExpansion(this, c.p ?? 0, c.s)) this.emit({ type: 'deny' });
+        break;
       case 'diplomacy':
         if(c.action==='offer' && this.hqFor(c.p) && this.hqFor(c.to) && offerCastleAlliance(this.castleRelations,c.p,c.to))
           this.msg('Diplomacy updated.','info');

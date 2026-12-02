@@ -1,6 +1,7 @@
 import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
+import { EXPANSION_RADIUS } from './castle-expansions.js';
 import { clearTynorCues, syncTynorCues } from './tynor-visuals.js';
 import { clearNightshedEffects, queueNightshedEssence, queueNightshedImpact, syncNightshedEffects } from './nightshed-visuals.js';
 import { constructionTimeLeft, plotPresentationRole } from './plot-presentation.js';
@@ -424,6 +425,7 @@ class App {
       onCharacterCreate: (draft) => this._createMmoCharacter(draft),
       onCharacterPreview: (style) => this._setCharacterPreview(style),
       onFound: (index, rideToSite) => this._tryFound(index, rideToSite),
+      onExpandBase: s => this.issue({ t: 'expandBase', p: this.myPlayer, s }),
       onLocateKeep: () => this._lookAtKeep(),
       onCenterHero: () => this._centerOnHero(),
       onHeroUpgrade: (key) => this.issue({ t: 'heroUpgrade', key, p: this.myPlayer }),
@@ -1460,6 +1462,7 @@ class App {
       const s = this.map.sites[localSite];
       this.plaza = this._buildPlaza(s.x, s.z);
       this.scene.add(this.plaza);
+      if (this.game.soloCastleExpansion) this._makeSiteMarkers();
     } else {
       // Labyrinth runs never found a city, but their one safe room still
       // flies the beacon — as a Sanctuary, not a claim on the ground.
@@ -2045,11 +2048,12 @@ class App {
       const s = this.map.sites[i];
       const beacon = buildSiteBeacon({
         name: (this.game.level.castleFlagship && castleClaimNotes[s.referenceId]?.[0]) || s.name || `SITE ${i + 1}`,
-        caption: sanctuary ? 'Sanctuary' : 'Founding site',
+        caption: sanctuary ? 'Sanctuary' : this.game.soloCastleExpansion && this.game.phase === 'live' ? 'Outpost site' : 'Founding site',
       });
       beacon.group.position.set(s.x, this.map.groundY(s.x, s.z), s.z);
-      if (this.game.instantTownClaim && !this.game.commanderBases) {
-        const radius = townClaimRadius(this.game, i);
+      const expansion = this.game.soloCastleExpansion && this.game.phase === 'live';
+      if (expansion || (this.game.instantTownClaim && !this.game.commanderBases)) {
+        const radius = expansion ? EXPANSION_RADIUS : townClaimRadius(this.game, i);
         const geometry = new THREE.RingGeometry(radius - 0.22, radius, 96).rotateX(-Math.PI / 2);
         const positions = geometry.attributes.position;
         for (let j = 0; j < positions.count; j++) {
@@ -2067,6 +2071,7 @@ class App {
         beacon.group.add(marker);
       }
       beacon.group.userData.siteRef=s.referenceId;beacon.group.userData.siteIdx=i;
+      if (expansion) beacon.group.visible = false;
       this.scene.add(beacon.group);
       this.siteMarkers.push(beacon);
     }
@@ -11281,7 +11286,8 @@ class App {
           this.plaza = this._buildPlaza(e.x, e.z);this.scene.add(this.plaza);}
           this._applyPresentation();
           this.map.drawMinimap(document.getElementById('minimap-base'));
-          if (!this.game.commanderBases && !this._canFoundHere()) this._clearSiteMarkers();
+          if (this.game.soloCastleExpansion) { this._clearSiteMarkers(); this._makeSiteMarkers(); }
+          else if (!this.game.commanderBases && !this._canFoundHere()) this._clearSiteMarkers();
           else this.siteMarkers?.forEach((m,i)=>{m.group.visible=!this.game.commanderBases.some(b=>b.site===i);});
           this.audio.build();
           this.shake = Math.max(this.shake, 0.3);
@@ -11765,9 +11771,9 @@ class App {
       for(const beacon of this.siteMarkers||[]){
         beacon.update(t);
         const group=beacon.group, idx=group.userData.siteIdx;
-        const owner=this.game.commanderBases?.some((base,p)=>base.site===idx && this.game.hqFor(p)?.kind==='hq');
+        const owner = this.game.soloCastleExpansion ? this.game.site === idx : this.game.commanderBases?.some((base,p)=>base.site===idx && this.game.hqFor(p)?.kind==='hq');
         const hero=this.myHero(), site=this.map.sites[idx];
-        const post=this.game.commanderBases && this.game.expansionAt(idx);
+        const post=this.game.expansionAt(idx);
         if(post && beacon.label){
           const visible=!this.game.castleRelations || !rivalInView(this.game,post) || visibleInFog(fogVisionSources(this.game),site.x,site.z);
           const state=!visible?'':post.state==='ruined'?'Ruined outpost':post.ownerSeat===this.myPlayer?'Your outpost':rivalInView(this.game,post)?'Enemy outpost':'Allied outpost';
@@ -11782,7 +11788,7 @@ class App {
             }
           }
         }
-        group.visible=!owner && (!this.game.commanderBases || this._canFoundHere() || hero&&Math.hypot(hero.x-site.x,hero.z-site.z)<24)
+        group.visible=!owner && ((!this.game.commanderBases && !this.game.soloCastleExpansion) || this._canFoundHere() || hero&&Math.hypot(hero.x-site.x,hero.z-site.z)<24)
           && (!this.game.pearlBell || !['played-SW','P13'].includes(site.referenceId) || site.referenceId===pondOwner);
       }
       this._surveySites();
