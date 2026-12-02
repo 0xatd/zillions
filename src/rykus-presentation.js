@@ -4,6 +4,8 @@ import * as THREE from 'three';
 
 const CYAN = 0x72efff;
 const FIELD_EDGES = 24;
+const FIELD_LIMIT = 12;
+const STRIKE_COUNT = 5;
 
 function lines(name, vertices, color) {
   const geometry = new THREE.BufferGeometry();
@@ -107,11 +109,75 @@ export function syncRykusTells(rig, mesh, { channel, target, source, groundY }) 
   if (rig.rail.visible) writeRail(rig.rail, source, target, groundY, channel.delay);
 }
 
+function fieldInstances(name, geometry, color, opacity) {
+  const material = new THREE.MeshBasicMaterial({
+    color, opacity, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const mesh = new THREE.InstancedMesh(geometry, material, STRIKE_COUNT);
+  mesh.name = name;
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  return mesh;
+}
+
+function fieldActivity(boundary) {
+  const shaft = new THREE.ConeGeometry(.14, 1, 5);
+  shaft.rotateZ(Math.PI);
+  const disk = new THREE.RingGeometry(.28, .55, 8);
+  disk.rotateX(-Math.PI / 2);
+  const strikes = fieldInstances('microdrone-descent', shaft, 0x99f7ff, .86);
+  const flashes = fieldInstances('microdrone-ground-flash', disk, 0xc8ffff, .83);
+  boundary.add(strikes, flashes);
+  return { strikes, flashes, pose: new THREE.Object3D() };
+}
+
+function writeFieldActivity(activity, effect, groundY, visible, reduced) {
+  const { strikes, flashes, pose } = activity;
+  strikes.count = flashes.count = 0;
+  if (effect.delay > 0 || effect.t <= 0) return;
+  const count = reduced ? 2 : STRIKE_COUNT;
+  const cycle = reduced ? .70 : .53;
+  for (let i = 0; i < count; i++) {
+    const clock = -effect.t + i * cycle / count;
+    const sequence = Math.floor(clock / cycle);
+    const age = clock - sequence * cycle;
+    const seed = sequence * 3 + i * 11 + effect.x * .11 + effect.z * .17;
+    const angle = seed * 2.4;
+    const radius = effect.radius * (.48 + .31 * Math.sin(seed * .79));
+    const x = effect.x + Math.cos(angle) * radius;
+    const z = effect.z + Math.sin(angle) * radius;
+    if (!visible(x, z)) continue;
+    const y = groundY(x, z);
+    const travel = .25;
+    if (age < travel && !reduced) {
+      const p = age / travel;
+      pose.position.set(x + .38 * (1 - p), y + 3.9 * (1 - p) + .33, z - .24 * (1 - p));
+      pose.rotation.set(-.14, 0, -.14);
+      pose.scale.set(.78 + .3 * p, .72 + p * .38, 1);
+      pose.updateMatrix();
+      strikes.setMatrixAt(strikes.count++, pose.matrix);
+    } else if (age >= travel && age < .47) {
+      const p = (age - travel) / .22;
+      pose.position.set(x, y + .24, z);
+      pose.rotation.set(0, angle, 0);
+      pose.scale.setScalar(reduced ? .9 : 1.15 + .75 * Math.sin(p * Math.PI));
+      pose.updateMatrix();
+      flashes.setMatrixAt(flashes.count++, pose.matrix);
+    }
+  }
+  if (strikes.count) strikes.instanceMatrix.needsUpdate = true;
+  if (flashes.count) flashes.instanceMatrix.needsUpdate = true;
+}
+
 export function clearRykusFields(app) {
   for (const field of app._rykusFields || []) {
     field.removeFromParent();
-    field.geometry.dispose();
-    field.material.dispose();
+    field.traverse(mesh => {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+      if (mesh.isInstancedMesh) mesh.dispose();
+    });
   }
   app._rykusFields = null;
 }
@@ -119,16 +185,19 @@ export function clearRykusFields(app) {
 export function syncRykusFields(app, heroes, visible, time) {
   let index = 0;
   for (const hero of heroes) for (const effect of hero.spells?.effects || []) {
-    if (effect.key !== 'shrapnel' || !visible(effect.x, effect.z)) continue;
+    if (index >= FIELD_LIMIT || effect.key !== 'shrapnel' || !visible(effect.x, effect.z)) continue;
     const boundaries = app._rykusFields ||= [];
     if (!boundaries[index]) {
       const field = lines('microdrone-field', FIELD_EDGES * 2 + FIELD_EDGES / 2, CYAN);
+      field.userData.activity = fieldActivity(field);
       app.scene.add(field);
       boundaries.push(field);
     }
     const boundary = boundaries[index++];
     boundary.visible = true;
-    writeField(boundary, effect, (x, z) => app.map.groundY(x, z), time);
+    const groundY = (x, z) => app.map.groundY(x, z);
+    writeField(boundary, effect, groundY, time);
+    writeFieldActivity(boundary.userData.activity, effect, groundY, visible, app.motionPreference?.matches);
   }
   for (let i = index; i < (app._rykusFields?.length || 0); i++) app._rykusFields[i].visible = false;
 }
