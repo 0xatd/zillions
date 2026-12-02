@@ -3919,8 +3919,8 @@ export class Game {
 
   // Central command entry point — local input and remote co-op players both go
   // through here, so the sim stays deterministic under lockstep.
-  exec(c) {
-    if (this.inputLog && !this.over && c && typeof c === 'object') this.inputLog.push([this.steps, JSON.parse(JSON.stringify(c))]);
+  exec(c, { record = true } = {}) {
+    if (record && this.inputLog && !this.over && c && typeof c === 'object') this.inputLog.push([this.steps, JSON.parse(JSON.stringify(c))]);
     if(this.castleRelations && (this.over || !(this.castleRelations.alive & (1<<(c.p??0)))))return;
     switch (c.t) {
       case 'expandBase':if(!this.castleCapture)claimExpansion(this,c.p??0,c.s);break;

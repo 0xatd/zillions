@@ -1,6 +1,7 @@
 import { TROOP_VISION_RADIUS, HERO_VISION_RADIUS } from './fog-of-war.js';
 import { LANE_Z } from './lane-test.js';
 
+const computerOrder = Object.freeze({ record: false });
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 const policies = {
@@ -18,7 +19,7 @@ function buy(game, seat, priorities, keepThreatened) {
     const offer = (keepThreatened && choices.find(choice => choice.mode === 'repair'))
       || choices.find(choice => ['build', 'rebuild', 'upgrade'].includes(choice.mode));
     if (!offer || offer.cost > gold) continue;
-    game.exec({ t: 'raise', p: seat, id: plot.id, b: offer.key || offer.branch });
+    game.exec({ t: 'raise', p: seat, id: plot.id, b: offer.key || offer.branch }, computerOrder);
     if (plot.work) return true;
   }
   return false;
@@ -39,7 +40,7 @@ export function commandLaneComputer(game, seat) {
   const defend = homeThreat && (home.hp < home.maxHp * .7 || enemies.length > front.length * 1.4);
   const attack = !defend && game.time >= 5;
   const stance = attack ? 'attack' : 'defend';
-  if (game.stanceFor(seat) !== stance) game.exec({ t: 'stance', p: seat, s: stance });
+  if (game.stanceFor(seat) !== stance) game.exec({ t: 'stance', p: seat, s: stance }, computerOrder);
 
   const priority = defend ? ['hq', 'tower', 'camp_militia'] : [];
   priority.push(...(game.time < 80 ? policy.opening : ['camp_militia', 'camp_ranger', 'camp_sniper', 'hero_forge']),
@@ -48,16 +49,16 @@ export function commandLaneComputer(game, seat) {
 
   if (hero.skillPoints > 0) {
     const choice = game.heroUpgradeChoices(hero).find(item => (hero.upgrades[item.key] || 0) < item.max);
-    if (choice) game.exec({ t: 'heroUpgrade', p: seat, key: choice.key });
+    if (choice) game.exec({ t: 'heroUpgrade', p: seat, key: choice.key }, computerOrder);
   }
   if (fragile || defend) {
     const cover = { x: home.cx + (seat ? -6 : 6), z: LANE_Z };
     if (distance(hero, cover) > 1) {
-      if (!fragile || hero.orderKind !== 'move') game.exec({ t: 'horder', k: 'move', p: seat, ...cover });
-    } else if (hero.orderKind !== 'hold') game.exec({ t: 'hhalt', k: 'hold', p: seat });
+      if (!fragile || hero.orderKind !== 'move') game.exec({ t: 'horder', k: 'move', p: seat, ...cover }, computerOrder);
+    } else if (hero.orderKind !== 'hold') game.exec({ t: 'hhalt', k: 'hold', p: seat }, computerOrder);
     return;
   }
-  const order = fields => game.exec({ p: seat, ...fields });
+  const order = fields => game.exec({ p: seat, ...fields }, computerOrder);
   const direction = seat ? -1 : 1;
   const tip = front.reduce((best, unit) => direction * (unit.x - best.x) > 0 ? unit : best, hero);
   if (policy.hero === 'draco' && front.length) {

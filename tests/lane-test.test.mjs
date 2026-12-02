@@ -5,6 +5,7 @@ import { levelById, SIM_DT } from '../src/config.js';
 import { LANE_DUEL_ID, LANE_TEST_ID } from '../src/lane-test.js';
 import { castleSideResult } from '../src/castle-relations.js';
 import { Game } from '../src/game.js';
+import { buildShareReplay, replayShare } from '../src/share-replay.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { TerrainField } from '../src/terrain.js';
 
@@ -77,4 +78,19 @@ test('computer duel starts equal, resumes the computer seat, and can end by dest
   for (let tick = 0; tick < 360 / SIM_DT && !game.over; tick++) game.update(SIM_DT);
   assert.deepEqual(castleSideResult(game.castleRelations).winners, [1]);
   assert.equal(game.hqFor(0), null);
+});
+
+
+test('a duel replay regenerates computer orders instead of playing them twice', () => {
+  const level = levelById(LANE_DUEL_ID);
+  const game = new Game(new TerrainField(level.seed, level.theme, level),
+    'normal', ['tynor', 'sniper'], null, level.id);
+  game.inputLog = [];
+  game.exec({ t: 'stance', p: 0, s: 'defend' });
+  for (let tick = 0; tick < 12 / SIM_DT && !game.over; tick++) game.update(SIM_DT);
+  assert.ok(game.stats.spent > 0, 'computer should have purchased an upgrade');
+  assert.equal(game.inputLog.length, 1);
+  const replay = buildShareReplay(game);
+  assert.ok(replay);
+  assert.equal(replayShare(replay).status, 'verified');
 });
