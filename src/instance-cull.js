@@ -13,9 +13,24 @@ export function rememberInstances(mesh) {
   mesh.userData.fullCount = mesh.count;
   if (mesh.instanceColor) mesh.userData.fullColors = new Float32Array(mesh.instanceColor.array);
   if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
-  const center = mesh.geometry.boundingSphere?.center;
-  mesh.userData.baseRadius = mesh.geometry.boundingSphere?.radius || 1;
-  mesh.userData.boundsCenter = center ? [center.x, center.y, center.z] : [0, 0, 0];
+  const { center, radius } = mesh.geometry.boundingSphere;
+  const full = mesh.userData.fullMatrices;
+  const bounds = new Float64Array(mesh.count * 4);
+  const visible = new Uint32Array(mesh.count);
+  for (let i = 0; i < mesh.count; i++) {
+    const o = i * 16, b = i * 4;
+    bounds[b] = full[o] * center.x + full[o + 4] * center.y + full[o + 8] * center.z + full[o + 12];
+    bounds[b + 1] = full[o + 1] * center.x + full[o + 5] * center.y + full[o + 9] * center.z + full[o + 13];
+    bounds[b + 2] = full[o + 2] * center.x + full[o + 6] * center.y + full[o + 10] * center.z + full[o + 14];
+    bounds[b + 3] = Math.max(0.001,
+      Math.hypot(full[o], full[o + 1], full[o + 2]),
+      Math.hypot(full[o + 4], full[o + 5], full[o + 6]),
+      Math.hypot(full[o + 8], full[o + 9], full[o + 10]));
+    visible[i] = i;
+  }
+  mesh.userData.baseRadius = radius || 1;
+  mesh.userData.instanceBounds = bounds;
+  mesh.userData.visibleInstances = visible;
   mesh.frustumCulled = false;
 }
 
@@ -25,21 +40,15 @@ export function cullInstances(mesh, frustum, { maxDistance = 0, focusX = 0, focu
   const colors = mesh.userData.fullColors;
   const dst = mesh.instanceMatrix.array;
   const colorDst = mesh.instanceColor?.array;
-    const base = (mesh.userData.baseRadius || 1) + pad;
-    const [lx, ly, lz] = mesh.userData.boundsCenter || [0, 0, 0];
-    const total = mesh.userData.fullCount;
-    const limitSq = maxDistance > 0 ? maxDistance * maxDistance : 0;
-    let n = 0;
-    for (let i = 0; i < total; i++) {
-      const o = i * 16;
-      const x = full[o] * lx + full[o + 4] * ly + full[o + 8] * lz + full[o + 12];
-      const y = full[o + 1] * lx + full[o + 5] * ly + full[o + 9] * lz + full[o + 13];
-      const z = full[o + 2] * lx + full[o + 6] * ly + full[o + 10] * lz + full[o + 14];
-      const sx = Math.hypot(full[o], full[o + 1], full[o + 2]);
-      const sy = Math.hypot(full[o + 4], full[o + 5], full[o + 6]);
-      const sz = Math.hypot(full[o + 8], full[o + 9], full[o + 10]);
-      const radius = base * Math.max(sx, sy, sz, 0.001);
-    if (limitSq) {
+  const { instanceBounds: bounds, visibleInstances: visible, fullCount } = mesh.userData;
+  const base = mesh.userData.baseRadius + pad;
+  let changed = false;
+  let n = 0;
+  for (let i = 0; i < fullCount; i++) {
+    const b = i * 4;
+    const x = bounds[b], y = bounds[b + 1], z = bounds[b + 2];
+    const radius = base * bounds[b + 3];
+    if (maxDistance > 0) {
       const dx = x - focusX;
       const dz = z - focusZ;
       const reach = maxDistance + radius;
@@ -48,11 +57,18 @@ export function cullInstances(mesh, frustum, { maxDistance = 0, focusX = 0, focu
     _sphere.center.set(x, y, z);
     _sphere.radius = radius;
     if (!frustum.intersectsSphere(_sphere)) continue;
-    dst.set(full.subarray(o, o + 16), n * 16);
-    if (colors && colorDst) colorDst.set(colors.subarray(i * 3, i * 3 + 3), n * 3);
+    // Each slot retains its last transform even when a smaller draw count hides it.
+    if (visible[n] !== i) {
+      visible[n] = i;
+      dst.set(full.subarray(i * 16, i * 16 + 16), n * 16);
+      if (colors && colorDst) colorDst.set(colors.subarray(i * 3, i * 3 + 3), n * 3);
+      changed = true;
+    }
     n++;
   }
   mesh.count = n;
-  mesh.instanceMatrix.needsUpdate = n > 0;
-  if (n > 0 && mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  if (changed) {
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }
 }
