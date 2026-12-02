@@ -1,3 +1,5 @@
+import { TILE } from './config.js';
+
 // Minimap painting and its legibility bar, free of three.js and the DOM so
 // `tests/minimap-legibility.test.mjs` can render every level's map in Node
 // and hold it to a measurable standard.
@@ -133,6 +135,25 @@ function barrowRampColor(field, x, z) {
   return neighbors >= 3 ? 0xa7754b : 0x554238;
 }
 
+// These two authored maps have routes or barriers that blend into their
+// surrounding terrain at minimap scale. Use the actual terrain masks so
+// the chart never paints a pass through a cliff.
+const CINDER_ROAD = 0x805a46;
+const BLACK_VALE_CLIFF = 0x41444a;
+
+function cinderWarRoads(field) {
+  const tiles = new Set();
+  for (const road of field.roadPaths || []) {
+    for (const [x, z] of road.pts) {
+      for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const tx = x + dx, tz = z + dz;
+        if (field.isWalkable(tx, tz)) tiles.add(field.idx(tx, tz));
+      }
+    }
+  }
+  return tiles;
+}
+
 // Paint the terrain into an RGBA buffer (N×N, row-major, same layout as
 // ImageData) using `field.colorOf(tile)`. GameMap puts this straight onto the
 // base canvas; the test composites the shroud over it and measures.
@@ -140,11 +161,16 @@ export function paintMinimapBase(field) {
   const N = field.size;
   const data = new Uint8ClampedArray(N * N * 4);
   const barrowRamps = field.seed === 20404 && field.terrainKind === 'hills' ? field.swRoad : null;
+  const cinderRoads = field.seed === 20303 && field.terrainKind === 'wastes' ? cinderWarRoads(field) : null;
+  const blackVale = field.seed === 20505 && field.terrainKind === 'vale';
   for (let z = 0; z < N; z++) {
     for (let x = 0; x < N; x++) {
       const i = field.idx(x, z);
       const ramp = barrowRamps?.[i] ? barrowRampColor(field, x, z) : null;
-      const hex = liftHex(ramp ?? field.colorOf(field.tiles[i]));
+      const tile = field.tiles[i];
+      const routeColor = cinderRoads && (tile === TILE.PATH || cinderRoads.has(i)) ? CINDER_ROAD
+        : blackVale && tile === TILE.MOUNTAIN ? BLACK_VALE_CLIFF : null;
+      const hex = liftHex(ramp ?? routeColor ?? field.colorOf(tile));
       const o = (z * N + x) * 4;
       data[o] = (hex >> 16 & 255);
       data[o + 1] = (hex >> 8 & 255);
