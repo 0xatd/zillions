@@ -78,3 +78,10 @@ QA_OUTPUT=/tmp/zillions-squad-routes.json QA_REVISION="$(git rev-parse HEAD)" no
 ```
 
 Optional `QA_RESUME=1` continues a result file from the same revision. Use a new result path after any runtime change.
+
+For an actual render clip of the P14→P26 route, capture frames from Chromium after the minimap click. Keep clips and image outputs outside the repository.
+
+```sh
+QA_RECORD_ROUTE='P14>P26' QA_ROUTES_JSON=/tmp/zillions-squad-routes.json QA_OUTPUT=/tmp/zillions-aqueduct node scripts/map-site-minimap-check.mjs
+ffmpeg -framerate 8 -i /tmp/zillions-aqueduct/frames/%04d.jpg -vf 'fps=24,format=yuv420p' -c:v libx264 /tmp/zillions-aqueduct/route.mp4
+```
