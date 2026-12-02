@@ -71,3 +71,16 @@ test('Long Siege restores the timers of a previously founded save', () => {
   const restored = new Game(map, 'normal', 'sniper', snapshot, level.id, 'campaign');
   assert.deepEqual(forecast(restored), [[0, 110]]);
 });
+
+test('preparing fixed lane fields preserves the exact founded graph', async () => {
+  const site = map.sites.findIndex(point => point.referenceId === 'played-SW');
+  const cold = new Game(map, 'normal', 'sniper', null, level.id, 'campaign', { rngSeed: 148 });
+  const prepared = new Game(map, 'normal', 'sniper', null, level.id, 'campaign', { rngSeed: 148 });
+  let yields = 0;
+  await prepared.primeFoundingRoutes(async () => { yields++; });
+  assert.equal(yields, prepared.nodes.length + prepared.nests.length);
+  cold.foundCity(site);
+  prepared.foundCity(site);
+  assert.deepEqual(prepared.laneGraph, cold.laneGraph);
+  assert.deepEqual(forecast(prepared), forecast(cold));
+});
