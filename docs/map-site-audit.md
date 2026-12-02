@@ -22,9 +22,9 @@ Baseline revision `c2061a1`. The inventory records the implemented Zillions layo
 | Castle Defense — Terrain Study | 1000001 | Local preview, same 33 pads. Survey without invasion waves or rewards. |
 | Castle Defense — Last Stand | 1000002 | Local preview, same 33 pads. Short invasion trial with its own enemy placement. |
 
-The campaign frontier generates maps from the level ID beyond the authored campaign. It cycles through 25 combinations of moor, fen, wastes, hills and vale with bastion, fort, star, crescent and keyhole plans. Its standard, holdout and derelict rules repeat independently of that cycle. The terrain seed is `77000 + 613 × level ID` reduced to an unsigned 32-bit integer. The finite Special and Labyrinth IDs take precedence. The current Custom Games catalog lists the authored maps. The procedural frontier is a separate campaign family.
+The campaign frontier generates maps from the level ID beyond the authored campaign. It cycles through 25 combinations of moor, fen, wastes, hills and vale with bastion, fort, star, crescent and keyhole plans. Its standard, holdout and derelict rules repeat independently of that cycle. The terrain seed is `77000 + 613 × level ID` reduced to an unsigned 32-bit integer. The finite Special and Labyrinth IDs take precedence. The current Custom Games catalog lists 11 cards and 13 playable choices with the ruleset selectors included. The procedural frontier is a separate campaign family with no entry in that catalog.
 
-Daily selects one eligible Earth landform and regenerates it with the UTC date-derived seed. It can found a colony. Its generated site names and coordinates belong to that date. Overworld is disabled in the title menu and has no playable layout in this audit.
+Daily has an implemented internal entry outside the public Custom Games catalog. Daily selects one eligible Earth landform and regenerates it with the UTC date-derived seed. It can found a colony. Its generated site names and coordinates belong to that date. Overworld is disabled in the title menu and has no playable layout in this audit.
 
 ## Iron Rain site index
 

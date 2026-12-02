@@ -69,7 +69,7 @@ The fixed campaign plans and their Survival reuse each allocate two Workshop foo
 | Duel 1000005 site 1 | West Keep | Same defensible west apron. The center lane enters from the east. The rival commands the East Keep. |
 | Duel 1000005 site 2 | East Keep | Mirrored east apron with tower and camp by the lane. Approach from the west. No claim flag. |
 
-Check the rally patch between the tower and camp on both Keeps. The scripted East Outpost in Practice is a hostile objective at tile (39, 23). The Duel capture shows misleading Practice tutorial copy that says to destroy the East Outpost. The Duel objective is to destroy the rival Keep. The Labyrinth entries have no yard, rally or fortress checks.
+Check the rally patch between the tower and camp on both Keeps. The scripted East Outpost in Practice is a hostile objective at tile (39, 23). The Duel objective is to destroy the rival Keep. Some original batch frames carry Practice’s transient feed while switching directly into Duel. The batch now clears the previous fixture’s feed at that boundary. The Labyrinth entries have no yard, rally or fortress checks.
 
 ## Squad and minimap proof
 

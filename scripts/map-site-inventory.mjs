@@ -140,7 +140,9 @@ export function inventoryMap(row) {
   return {
     ...descriptor, sites,
     ...(level.laneTest && !level.laneDuel ? {
-      objectives: map.nestSpots.map(at => ({ id: 'east-outpost', name: 'East Outpost', at, controllable: false })),
+      objectives: map.nestSpots.map(tile => ({
+        id: 'east-outpost', name: 'East Outpost', tile, center: tile.map(value => value + 0.5), controllable: false,
+      })),
     } : {}),
   };
 }

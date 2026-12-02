@@ -66,6 +66,8 @@ async function start(page, { level, mode, custom }) {
     app.ui.selectedLevel = level;
     app.ui.selectedMode = mode;
     app.ui._customBattle = !!custom;
+    // A batch skips the return to menu that clears the last match's feed.
+    app.ui.root.querySelector('#messages')?.replaceChildren();
     await app.startGame('normal', 'scott');
     if (app.game?.levelId !== level || app.game?.mode !== mode) throw Error(`wrong deployment ${mode}-${level}`);
     app.paused = true;
@@ -113,6 +115,8 @@ async function prepare(page, site, focus) {
       }
       game.events.length = 0;
       app.game = game;
+      app.ui.root.querySelector('#messages')?.replaceChildren();
+      app.ui.msgSeen = 0;
       app._clearWorldMeshes();
       app._clearNodeMarkers();
       const pad = app.map.sites[site.index];
