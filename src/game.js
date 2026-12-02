@@ -20,7 +20,7 @@ import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
-import { applyRivalSpellControl, applySpellAttackImpact, rollSpellAttack, spellAfterAttack, spellOpponents, castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
+import { applyRivalSpellControl, spellOpponents, castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
 import { heroAbility, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
 // Core simulation — continuous siege.
 //
@@ -4101,7 +4101,7 @@ export class Game {
     h.upgrades[key]++;
     this._refreshHeroDerived(h);
     const choice = this.heroUpgradeChoices(h).find((c) => c.key === key);
-    this.emit({ type: key === 'aura' ? 'auraupgrade' : 'levelup', x: h.x, z: h.z });
+    this.emit({ type: key === 'aura' ? 'auraupgrade' : 'heroupgrade', heroId: h.id, x: h.x, z: h.z });
     this.msg(`⭐ ${h.def.name} upgraded ${choice ? `${choice.icon} ${choice.name}` : key} to rank ${h.upgrades[key]}.`, 'info');
   }
 
@@ -4216,14 +4216,21 @@ export class Game {
 
   addXp(h, amount) {
     if (!h || h.dead || h.level >= HERO_MAX_LEVEL) return;
+    const oldLevel = h.level;
+    const oldPoints = h.skillPoints || 0;
     h.xp += amount;
     while (h.level < HERO_MAX_LEVEL && h.xp >= xpForLevel(h.level)) {
       h.xp -= xpForLevel(h.level);
       h.level++;
       this._refreshHeroDerived(h);
       h.hp = h.maxHp; // full heal on level up
-      this.emit({ type: 'levelup', x: h.x, z: h.z });
-      this.msg(`⭐ ${h.def.name} reached level ${h.level}! Choose an upgrade in the hero panel.`, 'info');
+    }
+    if (h.level > oldLevel) {
+      this.emit({
+        type: 'levelup', heroId: h.id, level: h.level, x: h.x, z: h.z,
+        pointsEarned: Math.max(0, (h.skillPoints || 0) - oldPoints), skillPoints: h.skillPoints || 0,
+      });
+      this.msg(`⭐ ${h.def.name} reached level ${h.level}!`, 'info');
     }
     if (h.level >= HERO_MAX_LEVEL) h.xp = 0;
   }
@@ -6143,6 +6150,7 @@ export class Game {
       // between worlds: no gunfire until the threads release him.
       if (u.hero && u.swapCd > 0) u.swapCd = Math.max(0, u.swapCd - dt);
       if (u.hero && u.weaveT > 0) { cancelHeroAttack(u); u.target = null; u.targetNest = null; continue; }
+      const haste = u.hasteT > 0 ? (u.hasteMult || 1) : 1;
       if(this.castleRelations){
         const p=unitSeat(this,u),range=u.hero?this.heroRange(u):u.def.range;
         const keep=u.hero && u.raidSeat!=null ? raidTarget(this,p,u.raidSeat,false,u.raidSite) : null;
@@ -6150,14 +6158,15 @@ export class Game {
           (this.hqFor(p) && rivalContact(this,p,u.x,u.z,range));
         if(target){
           u.target=null;u.targetNest=null;
-          if(u.cooldown<=0){const w=u.weapon||u.def;u.cooldown=1/Math.max(.1,w.rof||1);
-            const damage = u.hero ? this.heroDmg(u) : u.def.dmg * (u.auraDmg || 1);
-            if (this.level.laneDuel && u.hero && target.plotId == null) {
-              const shot = rollSpellAttack(this, u, target, damage);
-              applySpellAttackImpact(this, target, shot.onHit, u.x, u.z, u);
-              strikeRival(this, u, target, shot.damage);
-              spellAfterAttack(this, u, target, shot.damage);
-            } else strikeRival(this, u, target, damage);
+          if (this.level.laneDuel && u.hero && target.plotId == null) {
+            updateHeroAttack(this, u, dt, spellAttackSpeed(u) * haste * (1 + u.mods.rof), target);
+          } else {
+            if (u.attack?.rival) cancelHeroAttack(u);
+            if (u.cooldown <= 0) {
+              const weapon = u.weapon || u.def;
+              u.cooldown = 1 / Math.max(.1, weapon.rof || 1);
+              strikeRival(this, u, target, u.hero ? this.heroDmg(u) : u.def.dmg * (u.auraDmg || 1));
+            }
           }
           continue;
         }
@@ -6224,7 +6233,6 @@ export class Game {
       }
       if(focus){u.target=focus;u.targetNest=null;}
       if(u.hero && u.orderKind==='attack' && u.orderId!=null){u.target=this.zombies.find(z=>z.id===u.orderId&&!z.dead&&canShootEnemy(u,z))||null;u.targetNest=null;}
-      const haste = u.hasteT > 0 ? (u.hasteMult || 1) : 1;
       if (u.hero) {
         updateHeroAttack(this, u, dt, spellAttackSpeed(u) * haste * (1 + u.mods.rof));
         continue;

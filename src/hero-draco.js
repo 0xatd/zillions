@@ -1,7 +1,7 @@
 // Draco commands the front through short-lived reinforcements and field relays.
 export const DRACO_KIT = {
   key: 'draco', name: 'Draco', icon: '◈', color: 0x467e79, trim: 0x98f6dc,
-  tagline: 'Reinforce an exposed lane and redeploy to the foothold your army holds.',
+  tagline: 'Reinforce an exposed lane and redeploy across the map to a foothold your army holds.',
   hp: 400, dmg: 32, range: 8, rof: 0.95, speed: 4.5, noise: 12,
   levelHp: 36, levelDmg: 4, regen: 2.4, mana: 480, manaRegen: 5,
   attackWindup: 0.23, projectileSpeed: 23, projectileColor: 0x89eadb,
@@ -22,9 +22,9 @@ export const DRACO_KIT = {
     },
     {
       key: 'relay_step', name: 'Relay Step', icon: '↗', spell: 'redeploy', target: 'point',
-      requiresFooting: true, cd: [32, 28, 24], mana: 90, range: 18, radius: 1.6,
+      requiresFooting: true, cd: [32, 28, 24], mana: 90, range: 18, friendlyRelay: true, radius: 1.6,
       delay: 0.65, channel: true, color: 0x69e6d2,
-      desc: 'Stand still briefly to redeploy to visible, open ground. Moving or being stunned interrupts the relay.',
+      desc: 'Channel to visible open ground nearby, or jump across the map to a friendly Keep or outpost. Moving or being stunned interrupts the relay.',
     },
     { key: 'extended_supply', name: 'Extended Supply', icon: '▣', passive: true,
       desc: 'Relief Column scouts stay in the field for an additional 3, 5, or 8 seconds.' },

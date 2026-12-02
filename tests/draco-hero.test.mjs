@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Game } from '../src/game.js';
-import { HEROES, SIM_DT, levelById } from '../src/config.js';
+import { CASTLE_FLAGSHIP_ID, HEROES, SIM_DT, enableLocalCastleTrial, levelById } from '../src/config.js';
 import { TerrainField } from '../src/terrain.js';
 import { abilityCooldown, setAbilityCooldown } from '../src/hero-abilities.js';
 import { spellState, updateSpells } from '../src/hero-spells.js';
 import { tickHeroProjectiles, updateHeroAttack } from '../src/hero-attacks.js';
 import { stateHash } from '../src/lockstep-hash.js';
+import { tickOccupation } from '../src/castle-occupation.js';
 
 function makeGame(snapshot = null) {
   const level = levelById(4);
@@ -158,4 +159,60 @@ test('Relay Step completes under nonlethal fire but a stun breaks the channel', 
   updateSpells(game, hero, 0.7);
   assert.ok(hero.hp < health);
   assert.deepEqual([hero.x, hero.z], [point.x, point.z]);
+});
+
+test('Relay Step can reach a distant friendly Keep and expires if it falls before arrival', () => {
+  const game = makeGame();
+  game.foundCity(0);
+  const hero = game.heroes[0];
+  const home = game.hq;
+  const safe = game._reseat(home.cx + 4, home.cz, 4);
+  assert.ok(safe);
+  const [x, z] = safe;
+  assert.ok(Math.hypot(x - home.cx, z - home.cz) < 8);
+  const origin = clearGround(game, 44);
+  Object.assign(hero, origin);
+
+  game.castAbility(0, 2, { x, z });
+  assert.ok(hero.spells.effects.some(effect => effect.kind === 'redeploy'));
+  const restored = makeGame(game.snapshot());
+
+  updateSpells(game, hero, 0.7);
+  assert.deepEqual([hero.x, hero.z], [x, z]);
+
+  const returning = restored.heroes[0];
+  restored._destroyBuilding(restored.hq, false);
+  updateSpells(restored, returning, 0.7);
+  assert.deepEqual([returning.x, returning.z], [origin.x, origin.z]);
+});
+
+
+test('Relay Step uses an independently owned allied Keep and rejects the same hostile Keep', () => {
+  enableLocalCastleTrial();
+  const level = levelById(CASTLE_FLAGSHIP_ID);
+  const map = new TerrainField(level.seed, level.theme, { size: level.size, nests: 0 });
+  const game = new Game(map, 'normal', ['draco', 'tynor'], null, level.id, 'battle-or-ally', { rngSeed: 836 });
+  for (const [seat, referenceId] of ['P01', 'played-SW'].entries()) {
+    const index = map.sites.findIndex(site => site.referenceId === referenceId);
+    const site = map.sites[index];
+    Object.assign(game.heroes[seat], { x: site.x, z: site.z + 4 });
+    game.exec({ t: 'found', s: index, p: seat });
+    tickOccupation(game, 15);
+    assert.ok(game.hqFor(seat));
+  }
+  const [draco, rival] = game.heroes;
+  const keep = game.hqFor(1);
+  const [x, z] = game._reseat(keep.cx + 4, keep.cz, 4);
+  assert.equal(keep.ownerSeat, 1);
+  assert.ok(Math.hypot(draco.x - x, draco.z - z) > 18);
+  assert.ok(Math.hypot(rival.x - x, rival.z - z) < 18);
+
+  game.castAbility(0, 2, { x, z });
+  assert.equal(abilityCooldown(draco, 2), 0);
+  game.exec({ t: 'diplomacy', action: 'offer', p: 0, to: 1 });
+  game.exec({ t: 'diplomacy', action: 'offer', p: 1, to: 0 });
+  game.castAbility(0, 2, { x, z });
+  assert.ok(abilityCooldown(draco, 2) > 0);
+  updateSpells(game, draco, 0.7);
+  assert.deepEqual([draco.x, draco.z], [x, z]);
 });

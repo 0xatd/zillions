@@ -108,3 +108,21 @@ test('Phase Brake warns before stopping enemies and Compression Well slows traff
   until(game, () => target.slowMul === 0.54);
   assert.ok(target.slowT > 0);
 });
+
+test('changing range before Faultline strengthens a pulse-rifle fracture', () => {
+  const game = fresh();
+  const hero = game.heroes[0];
+  const target = enemy(game, 26, 20);
+  attack(game, target);
+  until(game, () => !!hero.spells?.fractures?.[target.id]);
+  holdFire(game);
+  assert.equal(hero.spells.fractureBands[target.id], 1);
+
+  hero.x = 23;
+  const before = target.hp;
+  cast(game, 0, 30, 20);
+  until(game, () => target.hp < before);
+  assert.equal(before - target.hp, 140);
+  assert.equal(hero.spells.fractureBands[target.id], undefined);
+  assert.equal(game.events.find(event => event.type === 'fractureburst').crossedBand, true);
+});

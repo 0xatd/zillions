@@ -72,6 +72,9 @@ export function shellMarkup() {
     </div>
 
     <div id="command-deck" aria-label="Battle commands">
+    <div id="hero-level-up" class="hidden" role="status" aria-atomic="true">
+      <b class="hero-level-up-number"></b><span class="hero-level-up-points"></span>
+    </div>
     <div id="minimap-wrap" class="hidden">
       <canvas id="minimap-base"></canvas>
       <canvas id="minimap-top" aria-label="Battlefield minimap" title="Clear: visible terrain · Dim: explored terrain · Dark: unexplored terrain"></canvas>

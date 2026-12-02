@@ -7274,9 +7274,11 @@ class App {
     let n = 0;
     for (let i = 0; i < this.projectiles.length; i++) {
       const p = this.projectiles[i];
-      if(p.targetId!=null){
-        const target=p.targetKind==='nest'?this.game?.nests.find(n=>n.id===p.targetId):this.game?.zombies.find(z=>z.id===p.targetId);
-        if(target)p.to.set(target.x,this.map.groundY(target.x,target.z)+.7,target.z);
+      if (p.targetId != null) {
+        const targets = p.targetKind === 'nest' ? this.game?.nests
+          : p.targetKind === 'rival' ? this.game?.units : this.game?.zombies;
+        const target = targets?.find(unit => unit.id === p.targetId);
+        if (target) p.to.set(target.x, this.map.groundY(target.x, target.z) + .7, target.z);
       }
       if(p.sourceHero!=null){
         const hero=this.game?.heroes.find(h=>h.id===p.sourceHero);
@@ -9027,7 +9029,12 @@ class App {
       cue(hero.x,hero.z,g.heroRange(hero),0x7edac1,.25);
     if(hero?.attack)cue(hero.x,hero.z,.65,0xffd27a,.35+.6*(1-hero.attack.t/hero.attack.duration));
     if(hero&&!hero.dead&&this.pendingAbility!=null){
-      const ab=heroAbility(hero.def,this.pendingAbility);if(ab?.range)cue(hero.x,hero.z,ab.range,0x7edac1,.4);
+      const ab = heroAbility(hero.def, this.pendingAbility);
+      if (ab?.range) cue(hero.x, hero.z, ab.range, 0x7edac1, .4);
+      if (ab?.crossBandBonus) {
+        cue(hero.x, hero.z, 4, 0xcba0ff, .45);
+        cue(hero.x, hero.z, 7, 0xffcf8a, .45);
+      }
     }
     for(const caster of g.heroes)for(const e of caster.spells?.effects||[]){
       if ((e.kind === 'blast' || e.kind === 'zone' || e.kind === 'ward') && e.key !== 'shrapnel' && visible(e.x, e.z)) {
@@ -9548,7 +9555,11 @@ class App {
           const hit=ray.intersectObject(this.terrain,true)[0];
           if (!hit) return;
           const target={x:hit.point.x,z:hit.point.z};
-          if (!spellTarget(this.game,h,ab,target)) {this.ui.showBanner('Choose a point closer to your hero.', 'info');return;}
+          if (!spellTarget(this.game, h, ab, target)) {
+            const hint = ab.friendlyRelay ? 'Choose visible, open ground nearby or at a friendly base.' : 'Choose a point your hero can reach with this ability.';
+            this.ui.showBanner(hint, 'info');
+            return;
+          }
           this.issue({t:'cast',p:this.myPlayer,slot,...target});
         }
         this.pendingAbility=null;return;
@@ -10312,7 +10323,9 @@ class App {
     if ((h.spells?.mana ?? h.def.mana ?? 0) < spellManaCost(h,slot) || h.spells?.charges?.[slot]?.count === 0) {this.audio.deny();return;}
     if (ab.target==='point' || ab.target==='enemy') {
       this.pendingAbility=slot;
-      this.ui.showBanner(`${ab.name}: select ${ab.target==='enemy'?'an enemy':'a point'}. Select the ability again to cancel.`, 'info');
+      const targetHint = ab.friendlyRelay ? 'nearby ground or a friendly Keep or outpost'
+        : ab.target === 'enemy' ? 'an enemy' : 'a point';
+      this.ui.showBanner(`${ab.name} · Select ${targetHint}. Select the ability again to cancel.`, 'info');
       return;
     }
     if (Math.random() < 0.4) this.audio.bark(h.key, 'attack');
@@ -10772,7 +10785,9 @@ class App {
       // order acknowledgement, in their original order. Never replay old combat FX.
       const older = g.events.slice(0, g.events.length - 30);
       const lastOrder = older.findLastIndex(e => e.player === this.myPlayer && ['hold', 'rally', 'orderconfirmed'].includes(e.type));
-      const keep = older.filter((e, i) => e.type === 'founded' || e.type === 'firstsiege' || (e.type === 'outpostAttack' && e.player === this.myPlayer) || i === lastOrder);
+      const lastLevel = older.findLastIndex(e => e.type === 'levelup' && e.heroId === this.myHero()?.id);
+      const keep = older.filter((e, i) => e.type === 'founded' || e.type === 'firstsiege'
+        || (e.type === 'outpostAttack' && e.player === this.myPlayer) || i === lastOrder || i === lastLevel);
       g.events.splice(0, g.events.length - 30, ...keep);
     }
     const vision=fogVisionSources(g);
@@ -11259,7 +11274,8 @@ class App {
           this._spawnAbilityRing(e.x, e.z, {
             color: 0xcba0ff, radius: .28, to: burst ? 1.2 : .72, life: .24, opacity: .8, width: .16,
           });
-          if (burst) this.burst(e.x, .7, e.z, { count: 9, color: 0xe9c6ff, speed: 2.4, life: .24, size: .38 });
+          if (burst) this.burst(e.x, .7, e.z, { count: e.crossedBand ? 15 : 9,
+            color: e.crossedBand ? 0xffcf8a : 0xe9c6ff, speed: 2.4, life: .24, size: .38 });
           break;
         }
         case 'brewzone':
@@ -11324,15 +11340,32 @@ class App {
         case 'brood':
           this.burst(e.x, 0.4, e.z, { count: 14, color: 0x8fae3a, speed: 2, life: 0.6, size: 0.55, up: 2 });
           break;
-        case 'levelup':
-          this.audio.levelup();
-          this.burst(e.x, 0.3, e.z, { count: 30, color: 0xffd75e, speed: 1.6, life: 0.9, size: 0.55, up: 3.2 });
+        case 'levelup': {
+          const local = !this.replay && this.mpRole !== 'spectator' && e.heroId === this.myHero()?.id;
+          if (local) {
+            this.audio.eventGain = 1;
+            this.audio.levelup();
+            this.ui.showHeroLevelUp(e.level, e.pointsEarned, e.skillPoints);
+          }
+          if (!local && !visibleInFog(vision, e.x, e.z)) break;
+          const reduced = this.motionPreference.matches;
+          this._spawnAbilityRing(e.x, e.z, { color: 0xffdd81, radius: reduced ? 1.6 : .7,
+            to: reduced ? 1.6 : 3.5, life: reduced ? .45 : .68, width: .22 });
+          if (reduced) break;
+          this._spawnAbilityRing(e.x, e.z, { color: 0xfff3bf, radius: .5, to: 2.5, life: .5, delay: .1, width: .14 });
+          const floor = this.map.groundY(e.x, e.z);
+          this.burst(e.x, floor + .4, e.z, { count: 24, color: 0xffd75e, speed: 1.8, life: .82, size: .46, up: 4 });
+          this.burst(e.x, floor + 1.1, e.z, { count: 10, color: 0xfff4c6, speed: .9, life: .58, size: .31, up: 2.8 });
           break;
-        case 'auraupgrade':
-          this.audio.levelup();
-          this.burst(e.x, 0.18, e.z, { count: 36, color: 0x9fd6ff, speed: 1.2, life: 0.8, size: 0.5, up: 1.8, spread: 2.6 });
-          this._impactRing(e.x, e.z, { color: 0x9fd6ff, count: 32, radius: 3.2, life: 0.5, size: 0.5 });
+        }
+        case 'heroupgrade':
+        case 'auraupgrade': {
+          if (e.heroId === this.myHero()?.id && !this.replay && this.mpRole !== 'spectator') this.audio.click();
+          if (this.motionPreference.matches || !visibleInFog(vision, e.x, e.z)) break;
+          const floor = this.map.groundY(e.x, e.z);
+          this.burst(e.x, floor + .3, e.z, { count: 12, color: 0x9fd6ff, speed: 1.2, life: .45, size: .4, up: 1.8 });
           break;
+        }
         case 'herodown':
           this.audio.herodown();
           this.shake = Math.max(this.shake, 0.5);

@@ -3197,8 +3197,25 @@ export class UI {
     }
   }
 
+  showHeroLevelUp(level, earned, available) {
+    const notice = this.root.querySelector('#hero-level-up');
+    if (!notice) return;
+    window.clearTimeout(this._heroLevelTimer);
+    notice.querySelector('.hero-level-up-number').textContent = `Level ${level}`;
+    const pointLabel = earned === 1 ? 'skill point' : 'skill points';
+    notice.querySelector('.hero-level-up-points').textContent = earned
+      ? `+${earned} ${pointLabel} · ${available} available` : 'Health restored';
+    notice.classList.remove('hidden');
+    this._heroLevelTimer = window.setTimeout(() => this.clearHeroLevelUp(), 4600);
+  }
+
+  clearHeroLevelUp() {
+    window.clearTimeout(this._heroLevelTimer);
+    this.root.querySelector('#hero-level-up')?.classList.add('hidden');
+  }
+
   update(game, p = 0, controls = {}) {
-    if(this._battleGame!==game){this._battleGame=game;this._battlePanel=null;}
+    if(this._battleGame!==game){this._battleGame=game;this._battlePanel=null;this.clearHeroLevelUp();}
     this._updateBattleDetails(game, p, controls);
     const builder=this.root.querySelector('#builder-controls'),b=game.commanderBases?game.commanderBases[p]?.crew:game.builders,sharedGuest=!game.commanderBases&&p!==0;
     builder.classList.toggle('hidden',!b||game.mode==='labyrinth'||game.over||!!this._battlePanel);
@@ -4806,6 +4823,7 @@ export class UI {
   }
 
   showEnd(won, stats, threat, levelId, mode = 'campaign', best = 0, extra = null, game = null) {
+    this.clearHeroLevelUp();
     this._matchOver = true;
     this.hideMatchChrome();
     this.pauseOpen = false;

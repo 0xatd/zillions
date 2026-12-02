@@ -4,6 +4,10 @@ import { applyUnitBuff, unitBuffMod } from './combat-buffs.js';
 import {heroAbility, abilityCooldown, setAbilityCooldown} from './hero-abilities.js';
 import {fogVisionSources, visibleInFog} from './fog-of-war.js';
 const d2=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
+const fractureBand = (origin, target) => {
+  const distance = d2(origin, target);
+  return distance < 16 ? 0 : distance < 49 ? 1 : 2;
+};
 const value=(v,rank)=>Array.isArray(v)?v[Math.min(v.length-1,rank)]:v||0;
 export const SPELL_UPGRADE_KEYS = ['aura','passive1','ult','passive2'];
 export const spellRank=(h,slot=0)=>Math.min(2,Math.max(0,h.upgrades?.[SPELL_UPGRADE_KEYS[slot]]||0));
@@ -29,9 +33,13 @@ export function applyRivalSpellControl(unit, caster, stun, slow) {
   if (slow) applyUnitBuff(unit, 'rival_slow', caster.id, .6, { speed: slow - 1 });
 }
 
-function validRelayGround(g, h, x, z) {
+function validRelayGround(g, h, x, z, localRange = Infinity) {
   if (!g._safeTile(x, z)) return false;
   const allied = actor => !g.alliedUnits || g.alliedUnits(h, actor);
+  const point = { x, z };
+  if (d2(h, point) > localRange ** 2 + .01 && !g.buildings.some(building =>
+    building.alive && allied(building) && (building.kind === 'hq' || building.kind === 'outpost')
+    && d2(point, { x: building.cx, z: building.cz }) <= 8 ** 2)) return false;
   const sight = fogVisionSources({
     units: g.units.filter(allied),
     buildings: g.buildings.filter(allied),
@@ -51,8 +59,8 @@ export function spellTarget(g,h,ab,input={}) {
   const x=input.x??h.x+Math.sin(h.facing)*range;
   const z=input.z??h.z+Math.cos(h.facing)*range;
   if(!Number.isFinite(x)||!Number.isFinite(z)||x<0||z<0||x>=g.map.size||z>=g.map.size)return null;
-  if(d2(h,{x,z})>range**2+.01)return null;
-  if (ab.requiresFooting && (!Number.isFinite(input.x) || !Number.isFinite(input.z) || !validRelayGround(g, h, x, z))) return null;
+  if(!ab.friendlyRelay && d2(h,{x,z})>range**2+.01)return null;
+  if (ab.requiresFooting && (!Number.isFinite(input.x) || !Number.isFinite(input.z) || !validRelayGround(g, h, x, z, ab.friendlyRelay ? range : Infinity))) return null;
   return {x,z};
 }
 function hit(g,h,e,z) {
@@ -64,11 +72,14 @@ function hit(g,h,e,z) {
   }
   const fractures = h.spells?.fractures;
   const fractured = e.fractureBonus && (fractures?.[z.id] || 0) > g.time;
+  const band = h.spells?.fractureBands?.[z.id];
+  const crossedBand = fractured && band != null && band !== fractureBand({ x: e.sx, z: e.sz }, z);
   if (fractured) {
     delete fractures[z.id];
-    g.emit({ type: 'fractureburst', fromId: h.id, targetId: z.id, x: z.x, z: z.z });
+    if (h.spells.fractureBands) delete h.spells.fractureBands[z.id];
+    g.emit({ type: 'fractureburst', fromId: h.id, targetId: z.id, x: z.x, z: z.z, crossedBand });
   }
-  const damage = e.damage + (fractured ? e.fractureBonus : 0);
+  const damage = e.damage + (fractured ? e.fractureBonus : 0) + (crossedBand ? e.crossBandBonus || 0 : 0);
   if (g.level?.laneDuel) g._damageUnit(z, damage, null, h);
   else g.damageZombie(z, damage, h.x, h.z, e.types || null, null, !!e.pure);
   if(h.def.fierySoul){const s=spellState(h);s.soul=Math.min(7,s.soul+1);s.soulT=16;}
@@ -92,7 +103,11 @@ export function castSpell(g,h,slot,input={}) {
     t:ab.duration||0,hit:[],kills:target.killCount||0,key:ab.key,color:ab.color||0};
   if (ab.count) effect.count = value(ab.count, rank);
   if (ab.spell === 'reinforce') effect.t += value(h.def.reliefExtension, spellRank(h, 3));
-  if (ab.fractureBonus) effect.fractureBonus = value(ab.fractureBonus, rank);
+  if (ab.fractureBonus) {
+    effect.fractureBonus = value(ab.fractureBonus, rank);
+    effect.crossBandBonus = value(ab.crossBandBonus, rank);
+  }
+  if (ab.friendlyRelay) effect.relayRange = ab.range;
   if(ab.projectileSpeed)effect.delay+=Math.sqrt(d2(h,target))/ab.projectileSpeed;
   if(ab.spell==='taunt'){effect.targets=g.zombies.filter(z=>!z.dead&&d2(h,z)<=ab.radius**2).map(z=>z.id);}
   if(ab.spell==='wave') {
@@ -131,7 +146,10 @@ export function updateSpells(g,h,dt) {
   }
   s.soulT=Math.max(0,s.soulT-dt);if(!s.soulT)s.soul=0;
   if (s.fractures) {
-    for (const id of Object.keys(s.fractures)) if (s.fractures[id] <= g.time) delete s.fractures[id];
+    for (const id of Object.keys(s.fractures)) if (s.fractures[id] <= g.time) {
+      delete s.fractures[id];
+      if (s.fractureBands) delete s.fractureBands[id];
+    }
   }
   const keep=[],zoneHits=new Map();
   const opponents = s.effects.length ? spellOpponents(g, h) : [];
@@ -164,7 +182,7 @@ export function updateSpells(g,h,dt) {
       for(const ally of g.units)if((!g.alliedUnits||g.alliedUnits(h,ally))&&!ally.dead&&ally.hp>0&&d2(e,ally)<=e.radius**2)ally.hp=Math.min(ally.maxHp,ally.hp+e.heal);
       g.emit({type:'mend',x:e.x,z:e.z,radius:e.radius,color:e.color||0xb7f0c8});
     } else if (e.kind === 'reinforce' || e.kind === 'redeploy') {
-      if (h.dead || !validRelayGround(g, h, e.x, e.z)) continue;
+      if (h.dead || !validRelayGround(g, h, e.x, e.z, e.relayRange)) continue;
       if (e.kind === 'reinforce') {
         g._deployRelaySquad(h, e);
         g.emit({ type: 'summon', x: e.x, z: e.z, count: e.count });
@@ -259,11 +277,12 @@ export function spellOnAttackTaken(g,h,attacker) {
   g.emit({type:'cast',heroId:h.id,x:h.x,z:h.z,radius:ab.radius,icon:'↻',key:'counter_helix'});
 }
 
-export function spellAfterAttack(g,h,target,damage) {
+export function spellAfterAttack(g,h,target,damage, origin = h) {
   if (h.def.fractureDuration && !target.dead && target.hp > 0) {
     const state = spellState(h);
     const fractures = state.fractures ||= {};
     const isNew = (fractures[target.id] || 0) <= g.time;
+    if (isNew) (state.fractureBands ||= {})[target.id] = fractureBand(origin, target);
     fractures[target.id] = g.time + value(h.def.fractureDuration, spellRank(h, 3));
     if (isNew) g.emit({ type: 'fracturemark', fromId: h.id, targetId: target.id, x: target.x, z: target.z });
   }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Game} from '../src/game.js';
-import {HEROES,TILE} from '../src/config.js';
+import {HEROES,TILE,xpForLevel} from '../src/config.js';
 import {stateHash} from '../src/lockstep-hash.js';
 import {guestCommand} from '../src/multiplayer-command.js';
 import {heroAbility,abilityCooldown} from '../src/hero-abilities.js';
@@ -40,4 +40,24 @@ test('legacy saves retain the original active cooldown and leave other slots emp
  const restored=new Game(map(),'normal','scott',snap,1);
  assert.equal(restored.heroes[0].abilCd,g.heroes[0].abilCd);
  assert.equal(abilityCooldown(restored.heroes[0],1),0);
+});
+
+
+test('a real level gain emits a hero-specific celebration and perks stay distinct', () => {
+  const game = fresh();
+  const hero = game.heroes[0];
+  const pointsBefore = hero.skillPoints;
+  hero.hp = 3;
+  const before = game.events.length;
+  game.addXp(hero, xpForLevel(hero.level) + xpForLevel(hero.level + 1));
+  assert.equal(hero.level, 3);
+  assert.equal(hero.hp, hero.maxHp);
+  assert.deepEqual(game.events.slice(before).filter(event => event.type === 'levelup'), [{
+    type: 'levelup', heroId: hero.id, level: 3, x: hero.x, z: hero.z,
+    pointsEarned: hero.skillPoints - pointsBefore, skillPoints: hero.skillPoints,
+  }]);
+  game.events.length = 0;
+  game.upgradeHero(0, 'passive1');
+  assert.ok(game.events.some(event => event.type === 'heroupgrade' && event.heroId === hero.id));
+  assert.equal(game.events.some(event => event.type === 'levelup'), false);
 });
