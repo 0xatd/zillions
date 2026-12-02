@@ -175,6 +175,7 @@ function merger() {
       mesh.receiveShadow = true;
       return mesh;
     },
+    vertexCount: () => pos.length / 3,
     empty: () => pos.length === 0,
   };
   return api;
@@ -405,7 +406,7 @@ function kitBuildingMesh(b,ctx={}) {
 // junctions and every few tiles, and ONE gatehouse per gate, centred on the
 // plot's principal gate tile and aligned with the local wall run. The other
 // arch tiles draw nothing: they are the gatehouse's open passage.
-function kitWall(b, ctx, tier, K, KG) {
+function kitWall(b, ctx, tier, K, KG, signalRanges) {
   const t = Math.min(3, Math.max(ctx.armoredWalls || ctx.fortressKit ? 2 : 1, tier | 0));
   const seg = kitGeometry(`wall_t${t}_seg`, 'body');
   const post = kitGeometry(`wall_t${t}_post`, 'body');
@@ -442,7 +443,11 @@ function kitWall(b, ctx, tier, K, KG) {
           KG.box(TRIM,.25,.09,.03,x,.45,z+side*.36);
         }
       }
-      if(ends.length<2)return true; // A breached abutment cannot hold a ghost canopy.
+      if (ends.length < 2) {
+        // The surviving jamb gets a break marker. Nothing spans the open gap.
+        for (const [x, z] of ends) KG.box(0xf08349, .48, .055, .32, x, height + .52, z);
+        return true;
+      }
       const [[ax,az],[bx,bz]]=ends,dx=bx-ax,dz=bz-az;
       const len=Math.hypot(dx,dz),ry=-Math.atan2(dz,dx),x=(ax+bx)/2,z=(az+bz)/2;
       // Entire horizontal assembly is overhead; no lintel teeth, doors or
@@ -453,7 +458,15 @@ function kitWall(b, ctx, tier, K, KG) {
       for(const side of [-1,1]){
         const nx=Math.sin(ry)*side,nz=Math.cos(ry)*side;
         K.box(DARK,len*.55,.20,.025,x+nx*.424,height+.23,z+nz*.424,0,ry);
-        KG.box(GLOW,Math.min(1.4,len*.35),.065,.028,x+nx*.442,height+.25,z+nz*.442,0,ry);
+        if (!ctx.controlledGate) {
+          KG.box(GLOW,Math.min(1.4,len*.35),.065,.028,x+nx*.442,height+.25,z+nz*.442,0,ry);
+        } else {
+          const first = KG.vertexCount(), width = Math.min(1.6, len * .56);
+          KG.box(GLOW, width, .15, .035, x + nx * .448, height + .25, z + nz * .448, 0, ry);
+          // The approach and the elevated camera can both read the same bar.
+          KG.box(GLOW, width, .034, .13, x + nx * .36, height + .636, z + nz * .36, 0, ry);
+          signalRanges.push([first, KG.vertexCount()]);
+        }
         K.box(TRIM,.52,.10,.03,x+nx*.49,height-.10,z+nz*.49,0,ry);
       }
       return true;
@@ -512,6 +525,17 @@ function kitWall(b, ctx, tier, K, KG) {
   return true;
 }
 
+export function setGateFrameSignal(root, open) {
+  const signal = root.userData.gateFrameSignal;
+  if (!signal || signal.open === open) return;
+  signal.open = open;
+  _col.setHex(open ? 0x8af2d8 : 0xffba62);
+  for (const [first, end] of signal.ranges) {
+    for (let i = first; i < end; i++) signal.colors.setXYZ(i, _col.r, _col.g, _col.b);
+  }
+  signal.colors.needsUpdate = true;
+}
+
 export function buildCastleShutter(yaw, open) {
   const root = new THREE.Group();
   root.rotation.y = yaw;
@@ -556,6 +580,7 @@ export function buildBuildingMesh(b, ctx = {}) {
   const W = merger();          // habitation glass — glows at night
   const K = merger();          // toy-kit pieces with their own vertex colours
   const KG = merger();         // toy-kit glow parts
+  const signalRanges = [];
   const M = (color, e = 0) => toyMat({ color, emissive: e ? color : 0x000000, emissiveIntensity: e });
   // Separate-mesh helpers for ANIMATED parts only.
   const liveBox = (w, h, dep, color, x = 0, y = 0, z = 0, e = 0) => {
@@ -900,7 +925,7 @@ export function buildBuildingMesh(b, ctx = {}) {
         buildCinderRampart(b, ctx, B, G, tier);
         break;
       }
-      if (hasKit('wall_t1_seg') && kitWall(b, ctx, tier, K, KG)) break;
+      if (hasKit('wall_t1_seg') && kitWall(b, ctx, tier, K, KG, signalRanges)) break;
       // THE RAMPART — still a smoothed polyline (piers chamfer toward their
       // neighbors, curtains meet at shared midpoints; the sim's tile grid is
       // untouched) — but each curtain is now real fortification: a sloped
@@ -1259,6 +1284,10 @@ export function buildBuildingMesh(b, ctx = {}) {
     m.castShadow = false;
     m.userData.noOutline = true;
     g.add(m);
+    if (signalRanges.length) {
+      g.userData.gateFrameSignal = { ranges: signalRanges, colors: m.geometry.getAttribute('color') };
+      setGateFrameSignal(g, !!ctx.gateOpen);
+    }
   }
   if (!B.empty()) {
     g.add(B.build(toyMat({ vertexColors: true, map: colonyAtlas() }), true));
