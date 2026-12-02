@@ -317,7 +317,9 @@ seconds. N refunds that order. An upgrade keeps working until its timer ends.
 
 Left-click selects a unit or building; drag a box to select troops; Shift-click
 adds. Right-click orders the selection: troops move as one (`uorder`), the hero
-moves when he is in it or when nothing else is. Esc clears the selection.
+moves when he is in it or when nothing else is. Right-click a connected wall
+deck to send selected troops up its ramp or along the top. Alt-click selects
+a wall section when a troop overlaps it. Esc clears the selection.
 
 On Rotmire, Cinder, Barrow, and Black Vale, ground and attack orders control
 your hero. Inspect an

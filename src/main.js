@@ -46,7 +46,7 @@ import {syncHarp} from './castle-stormharp.js';
 import {syncCut} from './castle-counterweight-cut.js';
 import { updateCoastalRuins } from './castle-coastal-ruin-art.js';
 import {syncMillPerimeter} from './castle-mill-perimeter.js';
-import {wallHeight,deckHeight} from './castle-wall-walk.js';
+import {wallHeight,deckHeight,deckPlot,wallRamp} from './castle-wall-walk.js';
 import {castleSideResult,castleCanAttackSeat} from './castle-relations.js';
 import {castleClaimNotes} from './castle-claim.js';
 import { WORLD_PLAY_ENABLED } from './modes.js';
@@ -8381,13 +8381,28 @@ class App {
       mesh.userData.gatePlot = ownedWard.id;
       mesh.userData.gateShutter = panel;
     }
-    const station=ownedWard?.wallWalk?.find(([x,z])=>x===b.x&&z===b.z);
-    if(station){const [,,dx,dz]=station,H=deckHeight(this.map,ownedWard,b.x,b.z);const iron=new THREE.MeshLambertMaterial({color:0x535956}),timber=new THREE.MeshLambertMaterial({color:0xb08b60});
-      const add=(w,h,d,x,y,z,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;mesh.add(m);};
-      add(.98,.18,.98,0,H-.09,0,iron);
-      for(const a of [-.39,.39])for(const b of [-.39,.39])add(.13,H,.13,a,H/2,b,iron);
-      for(const side of [-1,1])add(.065,H,.065,dx*.55+dz*side*.22,H/2,dz*.55-dx*side*.22,timber);
-      for(let i=1;i<=Math.floor(H/.31);i++)add(dx ? .08 : .5,.07,dx ? .5 : .08,dx*.58,i*.31,dz*.58,timber);
+    if (deckPlot(ownedWard)) {
+      const height = deckHeight(this.map, ownedWard, b.x, b.z);
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(1.02, .14, 1.02),
+        new THREE.MeshLambertMaterial({ color: 0x737d78 }));
+      plate.name = 'wall-deck';
+      plate.position.y = height - .07;
+      plate.castShadow = true;
+      mesh.add(plate);
+      const ramp = wallRamp(this.game, b.x, b.z);
+      if (ramp) {
+        const { dx, dz } = ramp;
+        const rise = height + this.map.groundY(b.cx, b.cz) - this.map.groundY(b.cx + dx, b.cz + dz);
+        const run = Math.hypot(dx, dz);
+        const slope = new THREE.Mesh(new THREE.BoxGeometry(.78, .09, Math.hypot(rise, run)),
+          new THREE.MeshLambertMaterial({ color: 0x808a80 }));
+        slope.rotation.order = 'YXZ';
+        slope.rotation.y = Math.atan2(dx, dz);
+        slope.rotation.x = Math.atan2(rise, run);
+        slope.position.set(dx * .5, height - rise * .5, dz * .5);
+        slope.castShadow = true;
+        mesh.add(slope);
+      }
     }
     const painted = new Map();
     mesh.traverse(part => {
@@ -8419,7 +8434,9 @@ class App {
       const plot = g.plots.find((p) => p.id === b.plotId);
       const artTier = (plot ? plot.tier : 1) + ':' + (plot ? plot.branch || '' : '');
       const supportKey = b.gate ? (this._gateSupports?.get(b.z*this.map.size+b.x)||[]).map(([x,z])=>!this._wallTiles.has(z*this.map.size+x)||!!g.occ[z*this.map.size+x]).join(',') : '';
-      const tierKey = artTier + ':' + supportKey;
+      const ramp = deckPlot(plot) ? wallRamp(g, b.x, b.z) : null;
+      const tierKey = artTier + ':' + supportKey
+        + (ramp ? `:ramp:${ramp.dx},${ramp.dz}` : '');
       let rec = this.buildingMeshes.get(b.id);
       const priorSpawnT = rec?.artTier === artTier ? rec.spawnT : undefined;
       if (rec && rec.tierKey !== tierKey) { // upgraded in place — rebuild the mesh
@@ -9784,8 +9801,10 @@ class App {
       // A press is always a potential box. What it means is decided on
       // release: no movement makes it a click (unit, plot, flag or clear
       // ground), movement makes it a box-select.
+      const exactPlot = best && (closest > 8 || e.altKey)
+        ? this._plotUnderPointer(e, { exactOnly: true }) : null;
       const startPlot = best
-        ? (closest > 13 ? this._plotUnderPointer(e, { exactOnly: true }) : null)
+        ? (closest > 13 || exactPlot?.kind === 'wall' || e.altKey ? exactPlot : null)
         : this._plotUnderPointer(e);
       if (startPlot) best = null;
       this._boxDrag={id:e.pointerId,x:e.clientX,y:e.clientY,shift:e.shiftKey,moved:false,
@@ -10184,7 +10203,26 @@ class App {
         if(target && (!landHit || landHit.distance+.04>=target.distance))return {enemy:true,rival:b.ownerSeat,site:b.expansionSite,ground:null};
       }
     }
-    return { enemy: !!best, unit: best, ground: this._groundUnderPointer(e, rect) };
+    const ground = this._groundUnderPointer(e, rect);
+    if (!best && ground && this._selection.size
+      && this.game.units.some(unit => !unit.hero && this._selection.has(unit.id))) {
+      const point = new THREE.Vector2((e.clientX - rect.left) / rect.width * 2 - 1,
+        1 - (e.clientY - rect.top) / rect.height * 2);
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(point, this.camera);
+      const decks = [...this.buildingMeshes.values()].filter(({ b, mesh }) => mesh.visible
+        && b.kind === 'wall' && mesh.getObjectByName('wall-deck'));
+      const hits = ray.intersectObjects(decks.map(({ mesh }) => mesh.getObjectByName('wall-deck')), false);
+      const land = this.terrain.getObjectByName('terrain');
+      const landHit = land && ray.intersectObject(land, false)[0];
+      if (hits.length && (!landHit || hits[0].distance < landHit.distance + .04)) {
+        const building = decks.find(({ mesh }) => hits[0].object.parent === mesh)?.b;
+        if (building && this.game._ownsPlot(this.myPlayer, this.game.plots.find(plot => plot.id === building.plotId))) {
+          return { enemy: false, unit: null, ground: { x: building.cx, z: building.cz } };
+        }
+      }
+    }
+    return { enemy: !!best, unit: best, ground };
   }
 
   _groundUnderPointer(e, rect = this.canvas.getBoundingClientRect(), { terrainOnly = false } = {}) {

@@ -14,7 +14,7 @@ import {CHARTER,expansionQuote,expansionAt,claimExpansion,loseExpansion} from '.
 import {newCastleRelations,offerCastleAlliance} from './castle-relations.js';
 import {seatAllied,unitSeat,raidTarget,rivalContact,strikeRival,finishCastleSides} from './castle-rival-combat.js';
 import {castleScoutArrivals} from './castle-scout-arrivals.js';
-import {station,tickDeck,wallHeight} from './castle-wall-walk.js';
+import {station,tickDeck,wallHeight,orderDeck} from './castle-wall-walk.js';
 import { STRONGHOLDS, fortressTiles, scheduleCastleOpening } from './castle-strongholds.js';
 import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
@@ -3831,6 +3831,12 @@ export class Game {
     const len = Math.hypot(dx, dz);
     if (len < 1e-3) { dx = 0; dz = 1; } else { dx /= len; dz /= len; }
     picked.forEach((u, i) => {
+      if (orderDeck(this, u, tx, tz)) {
+        u.holdOrder = true;
+        u.focusId = focus;
+        u.route = null;
+        return;
+      }
       const [ox, oz] = this._formationOffset({ squadIndex: i, squadSize: picked.length }, dx, dz, 1.0);
       const seat = this._safeTile(tx + ox, tz + oz) ? [tx + ox, tz + oz] : this._reseat(tx + ox, tz + oz);
       if (!seat) return;
