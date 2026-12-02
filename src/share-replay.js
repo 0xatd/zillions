@@ -1,4 +1,5 @@
 import { supportsBuilderOpening } from './builders.js';
+import { normalizeRaiseGroup } from './fortification-group.js';
 import { BATTLE_VERSION } from './battle-versions.js';
 // Shareable match replays.
 //
@@ -63,11 +64,14 @@ export function shareReplayPath(id) {
 
 function validCommand(cmd) {
   if (!isObj(cmd) || typeof cmd.t !== 'string' || cmd.t.length < 1 || cmd.t.length > 24) return false;
+  const group = cmd.t === 'raiseGroup' ? normalizeRaiseGroup(cmd) : null;
+  if (cmd.t === 'raiseGroup' && !group) return false;
   const keys = Object.keys(cmd);
   if (keys.length > 8) return false;
   for (const key of keys) {
     if (key.length > 16) return false;
     const value = cmd[key];
+    if (group && key === 'ids') continue;
     if (value == null) continue;
     if (typeof value === 'string') {
       if (value.length > 64) return false;

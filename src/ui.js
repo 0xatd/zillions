@@ -1,7 +1,8 @@
+import { fortificationFamily } from './fortification-group.js';
 import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
 import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { customMapCatalog, scriptedOpponent } from './custom-map-catalog.js';
-import { canShootEnemy } from './combined-arms.js';
+import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
 import {claimSiteIndex,castleClaimNotes} from './castle-claim.js';
 import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud-art.js';
@@ -158,6 +159,12 @@ export class UI {
       if (drop && !drop.disabled) this.cb.onDropFieldItem?.(Number(drop.dataset.fieldDrop), drop.dataset.itemKey);
       const moveToLoot = event.target.closest('[data-move-to-loot]');
       if (moveToLoot && !moveToLoot.disabled) this.cb.onMoveToLoot?.(Number(moveToLoot.dataset.moveToLoot));
+      const group = event.target.closest('[data-build-group]');
+      if (group && !group.disabled) this.cb.onBuildGroup?.({
+        b: group.dataset.buildGroup, mode: group.dataset.mode, cost: Number(group.dataset.cost),
+      });
+      const building = event.target.closest('[data-inspect-building]');
+      if (building) this.cb.onInspectBuilding?.(Number(building.dataset.inspectBuilding));
       const attack = event.target.closest('[data-attack-enemy]');
       if (attack && !attack.disabled) this.cb.onAttackEnemy?.(Number(attack.dataset.attackEnemy));
       const button=event.target.closest('[data-focus-enemy]');
@@ -3085,6 +3092,19 @@ export class UI {
     this._battlePanel = { mode: 'loot', game, id: loot.id, touch };
   }
 
+  inspectBuildings(game, ids) {
+    this._battlePanel = { mode: 'buildings', game, ids: [...ids] };
+  }
+
+  showBattleSelection(label, detail = '') {
+    const summary = this.root.querySelector('#battle-selection-summary');
+    if (!summary) return;
+    const copy = [label, detail].filter(Boolean).join(' · ');
+    if (summary.textContent !== copy) summary.textContent = copy;
+    summary.title = copy;
+    summary.classList.toggle('hidden', !label);
+  }
+
   _updateBattleDetails(game, player, { canOrder = true } = {}) {
     const panel=this.root.querySelector('#battle-details'),body=this.root.querySelector('#battle-details-content');
     const selection=this._battlePanel;
@@ -3096,9 +3116,33 @@ export class UI {
       const counts={};
       for(const u of units){const name=u.def?.name||(u.hero?'Hero':'Troop');counts[name]=(counts[name]||0)+1;}
       const heroIn=units.some(u=>u.hero);
-      const order=heroIn?'Right-click ground to move them (the hero included); right-click an enemy to attack.':'Right-click ground to move them; right-click an enemy to attack. The hero keeps his own orders.';
+      const order = combinedArmsFor(game.levelId, game.mode)
+        ? 'These squads follow their army stance. Right-click commands your hero.'
+        : heroIn ? 'Right-click to move or attack with the selected troops and hero.'
+        : 'Right-click to order the selected troops. Your hero keeps their current order.';
       const hp=units.reduce((s,u)=>s+Math.max(0,u.hp),0),maxHp=units.reduce((s,u)=>s+u.maxHp,0);
       html=`<h3>${units.length} selected</h3><p>${Object.entries(counts).map(([n,c])=>`${c}× ${escapeHtml(n)}`).join(' · ')}</p><div class="inspect-health"><span style="width:${maxHp?Math.max(0,Math.min(100,hp/maxHp*100)):0}%"></span></div><b>${Math.ceil(hp)} / ${Math.ceil(maxHp)} HP</b><p>${order} <kbd>${escapeHtml(this._keyLabel('menu'))}</kbd> clears. Double-click a unit to take every unit of its kind nearby.</p>`;
+    } else if (selection.mode === 'buildings') {
+      const built = new Set(game.buildings.filter(building => building.alive).map(building => building.plotId));
+      const plots = game.plots.filter(plot => selection.ids.includes(plot.id) && (fortificationFamily(plot) || built.has(plot.id))
+        && game._ownsPlot(player, plot) && !game.plotLocked(plot) && game.firstSiegePlotVisible(plot));
+      if (selection.game !== game || !plots.length) { this._battlePanel = null; panel.classList.add('hidden'); return; }
+      const family = fortificationFamily(plots[0]);
+      const groupName = family && plots.every(plot => fortificationFamily(plot) === family)
+        ? family === 'gate' ? 'gates' : 'wall sections' : 'buildings';
+      const offers = game.fortificationGroupOffers(plots.map(plot => plot.id), player);
+      const purchasable = offers.map(offer => {
+        const verb = { build: 'Build', upgrade: 'Upgrade', repair: 'Repair', rebuild: 'Rebuild' }[offer.mode];
+        const action = `${verb} ${plots.length} ${groupName}${offer.branch ? ' · ' + offer.branch : ''}`;
+        return `<button type="button" class="tbtn" data-build-group="${escapeHtml(offer.key)}" data-mode="${offer.mode}" data-cost="${offer.cost}" ${game.goldFor(player) >= offer.cost - 1e-6 ? '' : 'disabled'}><span>${escapeHtml(action)}</span><small>${offer.cost} gold</small></button>`;
+      });
+      const rows = plots.map(plot => {
+        const name = plot.name || (fortificationFamily(plot) === 'gate' ? 'Gate' : PLOT_KINDS[plot.kind].name);
+        const hp = game.plotHpState(plot);
+        const status = plot.work ? 'In progress' : hp.maxHp ? `${Math.ceil(hp.hp)} / ${Math.ceil(hp.maxHp)} HP` : plot.ruined ? 'Ruined' : 'Unbuilt';
+        return `<li><button type="button" class="tbtn" data-inspect-building="${plot.id}"><span>${escapeHtml(name)}</span><small>${status}</small></button></li>`;
+      });
+      html = `<h3>${plots.length} ${groupName} selected</h3>${purchasable.length ? `<div class="inspect-building-orders">${purchasable.join('')}</div>` : ''}<ul class="inspect-building-list">${rows.join('')}</ul>`;
     } else if(selection.mode==='items') {
       const hero=game.heroes[player];
       const rows = (keys, fieldPack = false) => keys.map((key, index) => {
@@ -3147,7 +3191,10 @@ export class UI {
       html = html.replace('<dl>', action + '<dl>');
     }
     panel.classList.remove('hidden');
-    if(body.innerHTML!==html)body.innerHTML=html;
+    if (body.battleDetailsMarkup !== html) {
+      body.battleDetailsMarkup = html;
+      body.innerHTML = html;
+    }
   }
 
   update(game, p = 0, controls = {}) {

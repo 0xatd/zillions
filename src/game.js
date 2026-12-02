@@ -1,3 +1,4 @@
+import { fortificationFamily, normalizeRaiseGroup, validFortificationIds } from './fortification-group.js';
 import { pushLaneDuel } from './lane-rival.js';
 import { advanceLaneTest, LANE_Z, laneTestPlots } from './lane-test.js';
 import { commandLaneComputer, commandScenarioComputer } from './lane-computer.js';
@@ -1886,6 +1887,49 @@ export class Game {
       : (offers.length === 1 ? offers[0] : null);
     if (!offer) return;
     this.beginWork(plot, offer, { owner: 'hero', player });
+  }
+
+  fortificationGroupOffers(ids, player = 0) {
+    if (!validFortificationIds(ids) || this.phase !== 'live' || this.over
+      || !this.heroes[player] || this.heroes[player].dead) return [];
+    const byId = new Map(this.plots.map(plot => [plot.id, plot]));
+    const plots = [...ids].sort((a, b) => a - b).map(id => byId.get(id));
+    const family = fortificationFamily(plots[0]);
+    if (!family || plots.some(plot => fortificationFamily(plot) !== family || !this._ownsPlot(player, plot))) return [];
+    const offers = plots.map(plot => this.plotOffers(plot));
+    return offers[0].flatMap(first => {
+      const orders = offers.map((available, index) => {
+        const offer = available.find(item => item.key === first.key && item.mode === first.mode);
+        return offer ? { plot: plots[index], offer } : null;
+      });
+      return orders.every(Boolean) ? [{
+        key: first.key,
+        mode: first.mode,
+        family,
+        branch: first.branch ? first.label : '',
+        cost: orders.reduce((total, order) => total + order.offer.cost, 0),
+        orders,
+      }] : [];
+    });
+  }
+
+  orderRaiseGroup(command) {
+    const request = normalizeRaiseGroup(command);
+    if (!request) return false;
+    const player = command.p ?? 0;
+    const purchase = this.fortificationGroupOffers(request.ids, player)
+      .find(offer => offer.key === request.b && offer.mode === request.mode && offer.cost === request.cost);
+    if (!purchase) {
+      this.msg('Selected defenses changed. Check their current cost.', 'info');
+      return false;
+    }
+    if (this.goldFor(player) < purchase.cost - 1e-6) {
+      this.msg('Not enough gold for the selected defenses.', 'info');
+      return false;
+    }
+    // All orders are validated before the treasury or any plot changes.
+    for (const { plot, offer } of purchase.orders) this.beginWork(plot, offer, { owner: 'hero', player });
+    return true;
   }
 
   orderCancel(c) {
@@ -4134,6 +4178,7 @@ export class Game {
       case 'cast': this.castAbility(c.p ?? 0, c.slot ?? 0, c); break;
       case 'focus': this.focusEnemy(c.p ?? 0, c.id); break;
       case 'raise': this.orderRaise(c); break;
+      case 'raiseGroup': this.orderRaiseGroup(c); break;
       case 'unraise': this.orderCancel(c); break;
       case 'heroUpgrade': this.upgradeHero(c.p || 0, c.key); break;
       case 'builderOrder': case 'builderPause': case 'builderReserve': case 'builderDoctrine': builderCommand(this,c); break;

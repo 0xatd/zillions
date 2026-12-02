@@ -1,3 +1,4 @@
+import { fortificationFamily } from './fortification-group.js';
 import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { clearTynorCues, syncTynorCues } from './tynor-visuals.js';
 import { plotPresentationRole } from './plot-presentation.js';
@@ -138,7 +139,7 @@ import {
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey } from './keybinds.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
-import { pointerOrder, selectionOrders, unitsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
+import { pointerOrder, selectionOrders, unitsInBox, plotsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
 import { CLAIM_SECONDS, KEEP_PRICE, claimState } from './claim.js';
 import {
   MMO_CLASSES, makeMmoCharacter, normalizeMmoCharacters, selectedMmoCharacter,
@@ -300,6 +301,7 @@ class App {
     // rings, the HUD card and what a right-click orders. Presentation state;
     // the orders themselves are lockstep commands.
     this._selection = new Set();
+    this._buildingSelection = new Set();
     this._selectionRings = new Map();
     this._boxDrag = null;
     this.payCoins = [];         // arcing purse-coins in flight (Thronefall build FX)
@@ -368,6 +370,8 @@ class App {
       onBuildCancel: (id) => this.issue({ t: 'unraise', p: this.myPlayer, id }),
       onBuildClose: () => this._closeBuildPanel(),
       onDetailsClose: () => this._clearSelection(),
+      onInspectBuilding: (id) => this._selectBuildings([id]),
+      onBuildGroup: (offer) => this._orderFortificationGroup(offer),
       onBuildFound: (site) => this._tryFound(site),
       isMatchLive: () => !!(this.game && !this.game.over),
       onRally: (g) => { this.audio.init(); this.issue({ t: 'rally', g, p: this.myPlayer }); },
@@ -1483,6 +1487,8 @@ class App {
     this._buildSiteIdx = null;
     this._buildCardOpen = false;
     this._selection.clear();
+    this._buildingSelection.clear();
+    this._lastBuildingClick = null;
     this._boxDrag = null;
     if (this.ui.setControlMode) this.ui.setControlMode();
     this.ui.showBanner(replay
@@ -9047,6 +9053,8 @@ class App {
   // is presentation state only; it never enters commands, snapshots, or
   // lockstep hashes.
   _updateTacticalSelection() {
+    this._paintBattleSelectionSummary();
+    this._paintBuildingFootprints();
     if(this._inspectRing)this._inspectRing.visible=false;
     let enemyShown=false;
     const selected=this.ui._battlePanel;
@@ -9075,6 +9083,14 @@ class App {
     this._paintSelectionRings(alive);
     if(alive.length){this.tacticalVisuals.setSelection(meshes,0x83e8ff);return;}
     if(enemyShown){this.tacticalVisuals.setSelection([]);return;}
+    if (this._buildingSelection.size) {
+      const meshes = [...this.buildingMeshes.values()]
+        .filter(({ b, mesh }) => b.alive && mesh.visible && this._buildingSelection.has(b.plotId))
+        .map(({ mesh }) => mesh);
+      const markers = [...this._buildingSelection].map(id => this.plotMeshes.get(id)?.group).filter(group => group?.visible);
+      this.tacticalVisuals.setSelection([...meshes, ...markers], 0xffdf72);
+      return;
+    }
     const h = this.myHero();
     if (!this.game || !h || h.dead || this.game.phase !== 'live') {
       this.tacticalVisuals.setSelection([]);
@@ -9100,6 +9116,91 @@ class App {
     const color = target.act.mode === 'repair' || target.act.mode === 'rebuild' ? 0x75dfff
       : target.act.mode === 'branch' ? 0xd49aff : 0xffdf72;
     this.tacticalVisuals.setSelection([building ? building.mesh : plot?.group], color);
+  }
+
+  _paintBuildingFootprints() {
+    const game = this.game;
+    const ids = !this.replay && game && !game.over ? [...this._buildingSelection] : [];
+    const key = ids.join(',');
+    if (this._buildingFootprints?.game === game && this._buildingFootprints.key === key) return;
+    if (this._buildingFootprints) {
+      const { mesh } = this._buildingFootprints;
+      if (mesh) {
+        this.scene.remove(mesh);
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      }
+      this._buildingFootprints = null;
+    }
+    if (!ids.length) return;
+    const segments = [];
+    const tile = (x, z, size = 1) => {
+      const points = [[x, z], [x + size, z], [x + size, z + size], [x, z + size]];
+      const vertices = points.map(([px, pz]) => [px, this.map.groundY(px, pz) + .18, pz]);
+      for (let i = 0; i < 4; i++) segments.push(...vertices[i], ...vertices[(i + 1) % 4]);
+    };
+    for (const plot of game.plots) {
+      if (!this._buildingSelection.has(plot.id)) continue;
+      if (plot.kind === 'wall') plot.tiles.forEach(([x, z]) => tile(x, z));
+      else tile(plot.x - .12, plot.z - .12, plot.size + .24);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(segments, 3));
+    const material = new THREE.LineBasicMaterial({ color: 0xffd471, transparent: true, opacity: .9 });
+    const mesh = new THREE.LineSegments(geometry, material);
+    this.scene.add(mesh);
+    this._buildingFootprints = { game, key, mesh };
+  }
+
+  _paintBattleSelectionSummary() {
+    const game = this.game;
+    if (!game || game.over || this.replay) { this.ui.showBattleSelection(''); return; }
+    if (this._buildingSelection.size || (this._buildCardOpen && this._buildPlotId != null)) {
+      const grouped = this._buildingSelection.size > 0;
+      const plots = game.plots.filter(plot => grouped ? this._buildingSelection.has(plot.id) : plot.id === this._buildPlotId);
+      if (grouped) {
+        const built = new Set(game.buildings.filter(building => building.alive).map(building => building.plotId));
+        const live = plots.filter(plot => this._isSelectableBuilding(plot, built));
+        if (live.length !== this._buildingSelection.size) {
+          this._selectBuildings(live.map(plot => plot.id));
+          this._paintBattleSelectionSummary();
+          return;
+        }
+        const label = plot => fortificationFamily(plot) === 'gate' ? 'Gate'
+          : fortificationFamily(plot) === 'wall' ? 'Wall section' : PLOT_KINDS[plot.kind].name;
+        const family = fortificationFamily(live[0]);
+        const unit = family && live.every(plot => fortificationFamily(plot) === family)
+          ? family === 'gate' ? 'gates' : 'wall sections' : 'buildings';
+        this.ui.showBattleSelection(`${live.length} ${unit}`, this._summarizeSelected(live, label));
+      } else if (plots[0] && game._ownsPlot(this.myPlayer, plots[0]) && !game.plotLocked(plots[0]) && game.firstSiegePlotVisible(plots[0])) {
+        const plot = plots[0];
+        this.ui.showBattleSelection(plot.name || PLOT_KINDS[plot.kind].name, plot.tier ? 'Building' : 'Build site');
+      } else this.ui.showBattleSelection('');
+      return;
+    }
+    if (this._buildCardOpen && this._buildSiteIdx != null) {
+      this.ui.showBattleSelection(game.map.sites[this._buildSiteIdx]?.name || 'Founding site');
+      return;
+    }
+    const inspected = this.ui._battlePanel;
+    if (inspected?.mode === 'unit' && inspected.enemy && inspected.game === game) {
+      const enemy = game.zombies.find(unit => unit.id === inspected.id && !unit.dead && unit.hp > 0);
+      this.ui.showBattleSelection(enemy && visibleInFog(fogVisionSources(game), enemy.x, enemy.z) ? enemy.def.name || 'Enemy' : '');
+      return;
+    }
+    if (!this._selection.size) { this.ui.showBattleSelection(''); return; }
+    const units = game.units.filter(unit => this._selection.has(unit.id) && !unit.dead && unit.hp > 0);
+    if (units.length > 1) this.ui.showBattleSelection(`${units.length} units`, this._summarizeSelected(units, unit => unit.def.name));
+    else this.ui.showBattleSelection(units[0]?.def.name || '', units[0]?.hero ? 'Hero' : units.length ? 'Troop' : '');
+  }
+
+  _summarizeSelected(entries, labelFor) {
+    const counts = new Map();
+    for (const entry of entries) {
+      const label = labelFor(entry);
+      counts.set(label, (counts.get(label) || 0) + 1);
+    }
+    return [...counts].map(([label, count]) => `${count}× ${label}`).join(' · ');
   }
 
   // Rings under the selected units, pooled per unit id and capped like the
@@ -9328,7 +9429,7 @@ class App {
         case 'menu': if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed) {this.pendingAbility=null;this._attackMoveArmed=false;this._rallyArmed=false;break;}
           // Esc peels one layer at a time: the selection, then the building
           // panel, then an inspected enemy, then the menu.
-          if (this._selection.size) { this._clearSelection(); break; }
+          if (this._selection.size || this._buildingSelection.size) { this._clearSelection(); break; }
           if (this._buildCardOpen) { this._closeBuildPanel(); break; }
           if(this.ui._battlePanel){this.ui._battlePanel=null;this.ui.root.querySelector('#battle-details').classList.add('hidden');}else this.togglePauseMenu(); break;
         default:
@@ -9420,7 +9521,7 @@ class App {
         this._issuePointerOrder(e);
         return;
       }
-      if (e.button !== 0) return;
+      if (e.button !== 0 || this.replay || this.mpRole === 'spectator') return;
       const rect=cv.getBoundingClientRect(),vision=fogVisionSources(this.game);
       let best=null,closest=26;
       for(const [actors,enemy] of [[this.game.units,false],[this.game.zombies,true]])for(const unit of actors){
@@ -9455,14 +9556,19 @@ class App {
       // A press is always a potential box. What it means is decided on
       // release: no movement makes it a click (unit, plot, flag or clear
       // ground), movement makes it a box-select.
+      const startPlot = best
+        ? (closest > 13 ? this._plotUnderPointer(e, { exactOnly: true }) : null)
+        : this._plotUnderPointer(e);
+      if (startPlot) best = null;
       this._boxDrag={id:e.pointerId,x:e.clientX,y:e.clientY,shift:e.shiftKey,moved:false,
-        enemy:!!best?.enemy,unit:best?.unit||null,world:best?.world||null};
+        enemy:!!best?.enemy,unit:best?.unit||null,world:best?.world||null,
+        structure: startPlot && this._isSelectableBuilding(startPlot) ? startPlot : null};
+      if (e.isTrusted && !this.pointerLock?.isLocked()) cv.setPointerCapture?.(e.pointerId);
     });
     cv.addEventListener('pointermove', (e) => {
       if (!this._boxDrag || e.pointerId !== this._boxDrag.id) return;
       if (!this._boxDrag.moved && Math.hypot(e.clientX - this._boxDrag.x, e.clientY - this._boxDrag.y) < 5) return;
       this._boxDrag.moved = true;
-      if (combinedArmsFor(this.game?.levelId, this.game?.mode)) return;
       this._paintSelectBox(this._boxDrag.x, this._boxDrag.y, e.clientX, e.clientY);
     });
     cv.addEventListener('pointerup', (e) => {
@@ -9471,7 +9577,7 @@ class App {
       this._boxDrag = null;
       this._paintSelectBox(null);
       if (drag.moved) {
-        if (!combinedArmsFor(this.game?.levelId, this.game?.mode)) this._boxSelect(drag, e);
+        this._boxSelect(drag, e);
         return;
       }
       this._clickSelect(drag, e);
@@ -9500,27 +9606,18 @@ class App {
           return;
         }
       }
-      const ownedRef=this.map.sites[this.game.commanderBases?.[this.myPlayer]?.site??this.game.site]?.referenceId;
-      const perimeter=ownedRef==='played-south'?this.terrain?.userData.rainJar:ownedRef==='played-south-central'?this.terrain?.userData.wickOak:ownedRef==='played-SE'?this.terrain?.userData.hartsTable:ownedRef==='defended-east-shelf'?this.terrain?.userData.prismShelf:ownedRef==='played-SW'?this.terrain?.userData.pearlBell:ownedRef==='defended-west-cove'?this.terrain?.userData.emptySaddle:ownedRef==='defended-river-fortress'?this.terrain?.userData.heronFerry:ownedRef==='P26'?this.terrain?.userData.letterwing:ownedRef==='P27'?this.terrain?.userData.ninthDescent:ownedRef==='P25'?this.terrain?.userData.blueLung:ownedRef==='P22'?this.terrain?.userData.stoneFace:ownedRef==='P23'?this.terrain?.userData.paintedGiant:ownedRef==='P20'?this.terrain?.userData.redKilns:ownedRef==='P21'?this.terrain?.userData.violetStair:ownedRef==='P19'?this.terrain?.userData.lanternWhale:ownedRef==='P18'?this.terrain?.userData.bellTrench:ownedRef==='P16'?this.terrain?.userData.nightDial:ownedRef==='P17'?this.terrain?.userData.mourningLoom:ownedRef==='P15'?this.terrain?.userData.rotaryYard:ownedRef==='P13'?this.terrain?.userData.lastGrip:ownedRef==='P14'?this.terrain?.userData.siphonCrown:ownedRef==='P12'?this.terrain?.userData.lastAssembly:ownedRef==='P11'?this.terrain?.userData.ledger:ownedRef==='P10'?this.terrain?.userData.starling:ownedRef==='P08'?this.terrain?.userData.orchard:ownedRef==='P07'?this.terrain?.userData.emberVault:ownedRef==='P05'?this.terrain?.userData.hollowKeel:ownedRef==='P04'?this.terrain?.userData.stormglass:ownedRef==='P03'?this.terrain?.userData.harp:ownedRef==='P02'?this.terrain?.userData.cutRuin:ownedRef==='P01'?this.terrain?.userData.coastalRuins?.userData.lockFootings:ownedRef==='P06'?this.terrain?.userData.ravinePerimeter:this.terrain?.userData.millPerimeter;
-      if(!this.replay&&perimeter?.visible&&this.game.phase==='live'){
-        const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),this.camera);
-        const sections=perimeter.children.filter(s=>s.visible&&s.userData.plotId!=null);
-        const hit=ray.intersectObjects(sections,true)[0];
-        const land=this.terrain.getObjectByName('terrain');
-        if(hit&&(!land||(ray.intersectObject(land,false)[0]?.distance??Infinity)>=hit.distance-.04)){this.issue({t:'restoreRuin',p:this.myPlayer,id:hit.object.parent.userData.plotId});return;}
-      }
 
     if (drag.unit) {
+      this._lastBuildingClick = null;
       if (drag.enemy) {
         // Do not inspect an enemy through an occluding terrain ridge.
         const direction = drag.world.clone().sub(this.camera.position), distance = direction.length();
         const ray = new THREE.Raycaster(this.camera.position, direction.normalize(), 0, distance - .2);
         if (!ray.intersectObject(this.terrain, true).length) {
+          this._closeBuildPanel();
+          this._clearSelection();
           this.ui.inspectUnit(this.game, drag.unit, true, { touch: e.pointerType === 'touch' });
         }
-      } else if (combinedArmsFor(this.game.levelId, this.game.mode)) {
-        this._closeBuildPanel();
-        this.ui.inspectUnit(this.game, drag.unit);
       } else {
         // Double-click takes every unit of that kind nearby, as Warcraft 3 does.
         const now = performance.now();
@@ -9537,8 +9634,32 @@ class App {
       return;
     }
     this.ui._battlePanel = null;
-    const plot = this._plotUnderPointer(e);
-    if (plot) { this._buildSiteIdx = null; this._buildPlotId = plot.id; this._buildCardOpen = true; this._clearSelection(); return; }
+    const plot = drag.structure || this._plotUnderPointer(e);
+    if (plot) {
+      const hero = this.myHero();
+      if (plot.ruinSection && (!plot.tier || (plot.ruined && plot.clickRebuild)) && !drag.shift
+        && hero && !hero.dead && Math.hypot(hero.x - plot.cx, hero.z - plot.cz) <= 5) {
+        this.issue({ t: 'restoreRuin', p: this.myPlayer, id: plot.id });
+      }
+      if (this._isSelectableBuilding(plot)) {
+        const now = performance.now();
+        const kind = fortificationFamily(plot) || plot.kind;
+        const sameKind = !drag.shift && isDoubleClick(this._lastBuildingClick, now, kind);
+        this._lastBuildingClick = sameKind ? null : { t: now, kind };
+        const ids = sameKind ? this._buildingsInBox({
+          x0: rect.left, y0: rect.top, x1: rect.right, y1: rect.bottom,
+        }, kind) : [plot.id];
+        this._selectBuildings([...new Set([...ids, plot.id])], { shift: drag.shift, toggle: true });
+      } else {
+        this._lastBuildingClick = null;
+        this._clearSelection();
+        this._buildSiteIdx = null;
+        this._buildPlotId = plot.id;
+        this._buildCardOpen = true;
+      }
+      return;
+    }
+    this._lastBuildingClick = null;
     const site = this._siteUnderPointer(e);
     if (site != null) { this._buildSiteIdx = site; this._buildPlotId = null; this._buildCardOpen = true; this._clearSelection(); return; }
     this._closeBuildPanel();
@@ -9564,13 +9685,72 @@ class App {
     const live = (ids || []).filter(id => this.game?.units.some(u => u.id===id && !u.dead && u.hp>0 &&
       (!this.game.commanderBases || (u.hero ? this.game.heroes.indexOf(u) : u.ownerSeat) === this.myPlayer)));
     this._selection = new Set(applySelection(this._selection, live, { shift, toggle }));
+    this._buildingSelection.clear();
     this._closeBuildPanel();
     this._refreshSelectionPanel();
   }
 
   _clearSelection() {
     this._selection.clear();
+    this._buildingSelection.clear();
     this.ui._battlePanel = null;
+  }
+
+  _isSelectableBuilding(plot, built) {
+    return !!plot && this.game.phase === 'live'
+      && this.game._ownsPlot(this.myPlayer, plot) && !this.game.plotLocked(plot)
+      && this.game.firstSiegePlotVisible(plot)
+      && (fortificationFamily(plot) || (built ? built.has(plot.id)
+        : this.game.buildings.some(building => building.alive && building.plotId === plot.id)));
+  }
+
+  _selectBuildings(ids, { shift = false, toggle = false } = {}) {
+    const built = new Set(this.game.buildings.filter(building => building.alive).map(building => building.plotId));
+    const valid = this.game.plots.filter(plot => ids.includes(plot.id) && this._isSelectableBuilding(plot, built)).map(plot => plot.id);
+    const current = this._buildingSelection.size ? this._buildingSelection : new Set([this._buildPlotId]);
+    const kept = this.game.plots.filter(plot => current.has(plot.id))
+      .filter(plot => this._isSelectableBuilding(plot, built)).map(plot => plot.id);
+    const next = applySelection(kept, valid, { shift, toggle });
+    this._clearSelection();
+    this._closeBuildPanel();
+    if (next.length === 1) {
+      this._buildPlotId = next[0];
+      this._buildCardOpen = true;
+    } else if (next.length > 1) {
+      this._buildingSelection = new Set(next);
+      this.ui.inspectBuildings(this.game, next);
+    }
+  }
+
+  _projectSelectionPoint(x, z, height, rect) {
+    const world = new THREE.Vector3(x, this.map.groundY(x, z) + height, z);
+    const screen = world.project(this.camera);
+    return {
+      x: rect.left + (screen.x + 1) * rect.width / 2,
+      y: rect.top + (1 - screen.y) * rect.height / 2,
+      behind: screen.z < -1 || screen.z > 1,
+    };
+  }
+
+  _buildingsInBox(bounds, kind = null) {
+    const plots = new Map(this.game.plots.map(plot => [plot.id, plot]));
+    const visibleBuildings = [...this.buildingMeshes.values()]
+      .filter(({ b, mesh }) => b.alive && mesh.visible)
+      .map(({ b }) => b);
+    const built = new Set(visibleBuildings.map(building => building.plotId));
+    const candidates = visibleBuildings.flatMap(building => {
+      const plot = plots.get(building.plotId);
+      return this._isSelectableBuilding(plot, built)
+        ? [{ plotId: plot.id, kind: fortificationFamily(plot) || plot.kind, x: building.cx, z: building.cz, height: .9 }]
+        : [];
+    });
+    for (const plot of plots.values()) {
+      const family = fortificationFamily(plot);
+      if (!family || (kind && kind !== family) || built.has(plot.id) || !this._isSelectableBuilding(plot, built)) continue;
+      for (const [x, z] of plot.tiles) candidates.push({ plotId: plot.id, kind: family, x: x + .5, z: z + .5, height: .12 });
+    }
+    const rect = this.canvas.getBoundingClientRect();
+    return plotsInBox(candidates, bounds, point => this._projectSelectionPoint(point.x, point.z, point.height, rect), kind);
   }
 
   _refreshSelectionPanel() {
@@ -9580,19 +9760,30 @@ class App {
     this.ui.inspectSelection(this.game, ids);
   }
 
-  // A finished drag: every own troop whose on-screen point is inside the
-  // rectangle joins the selection (shift keeps what was there).
+  // A drag from a building limits the box to its type. From the ground,
+  // troops take precedence and an empty troop box can select structures.
   _boxSelect(drag, e) {
+    this._lastBuildingClick = null;
+    const bounds = { x0: drag.x, y0: drag.y, x1: e.clientX, y1: e.clientY };
+    if (drag.structure && this._isSelectableBuilding(drag.structure)) {
+      const ids = this._buildingsInBox(bounds, fortificationFamily(drag.structure) || drag.structure.kind);
+      this._selectBuildings([...new Set([drag.structure.id, ...ids])], { shift: drag.shift });
+      return;
+    }
     const rect = this.canvas.getBoundingClientRect();
-    const project = (u) => {
-      const world = new THREE.Vector3(u.x, this.map.groundY(u.x, u.z) + .9, u.z);
-      const screen = world.project(this.camera);
-      return { x: rect.left + (screen.x + 1) * rect.width / 2, y: rect.top + (1 - screen.y) * rect.height / 2, behind: screen.z < -1 || screen.z > 1 };
-    };
-    const ids = unitsInBox(this.game.units, { x0: drag.x, y0: drag.y, x1: e.clientX, y1: e.clientY }, project);
-    if (!ids.length) { if (!drag.shift) { this._closeBuildPanel(); this._clearSelection(); } return; }
-    this._selectUnits(ids, { shift: drag.shift });
-    this.audio.init();
+    const units = this.game.commanderBases ? this.game.units.filter(unit => unit.ownerSeat === this.myPlayer) : this.game.units;
+    const ids = unitsInBox(units, bounds, unit => this._projectSelectionPoint(unit.x, unit.z, .9, rect));
+    if (ids.length) {
+      this._selectUnits(ids, { shift: drag.shift });
+      this.audio.init();
+      return;
+    }
+    const buildings = this._buildingsInBox(bounds);
+    if (buildings.length) this._selectBuildings(buildings, { shift: drag.shift });
+    else if (!drag.shift) {
+      this._closeBuildPanel();
+      this._clearSelection();
+    }
   }
 
   // The drag rectangle, a thin dashed frame in screen space. Null hides it.
@@ -9913,6 +10104,7 @@ class App {
       return;
     }
     const already = this._buildCardOpen && this._buildPlotId === plot.id;
+    this._clearSelection();
     this._buildSiteIdx = null;
     this._buildPlotId = plot.id;
     this._buildCardOpen = true;
@@ -9929,6 +10121,11 @@ class App {
     const plot = this.game?.plots.find((item) => item.id === id);
     if (!plot || this.game.phase !== 'live' || this.game.over) return;
     this.issue({ t: 'raise', p: this.myPlayer, id, ...(choice ? { b: choice } : {}) });
+  }
+
+  _orderFortificationGroup({ b, mode, cost }) {
+    if (this._buildingSelection.size < 2 || this.replay || !this.game || this.game.over) return;
+    this.issue({ t: 'raiseGroup', p: this.myPlayer, ids: [...this._buildingSelection], b, mode, cost });
   }
 
   _closeBuildPanel() {
@@ -10038,8 +10235,8 @@ class App {
     return siteUnderPointer(this, event);
   }
 
-  _plotUnderPointer(event) {
-    return plotUnderPointer(this, event);
+  _plotUnderPointer(event, options) {
+    return plotUnderPointer(this, event, options);
   }
 
   myHero() { return this.game ? this.game.heroes[this.myPlayer] : null; }

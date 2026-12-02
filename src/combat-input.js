@@ -91,6 +91,22 @@ export function unitsInBox(units, rect, project) {
   return out.sort((a, b) => a - b);
 }
 
+// Built wall sections share a plot ID. A rectangle selects each structure once
+// even when several visible sections fall inside it.
+export function plotsInBox(buildings, rect, project, kind = null) {
+  const left = Math.min(rect.x0, rect.x1), right = Math.max(rect.x0, rect.x1);
+  const top = Math.min(rect.y0, rect.y1), bottom = Math.max(rect.y0, rect.y1);
+  const ids = new Set();
+  for (const building of buildings) {
+    if (kind != null && building.kind !== kind) continue;
+    const point = project(building);
+    if (point && !point.behind && point.x >= left && point.x <= right && point.y >= top && point.y <= bottom) {
+      ids.add(building.plotId);
+    }
+  }
+  return [...ids].sort((a, b) => a - b);
+}
+
 // Apply a selection gesture: replace, or with shift add (a box) or toggle
 // (a click). Returns the new selection, sorted, without duplicates.
 export function applySelection(current, ids, { shift = false, toggle = false } = {}) {

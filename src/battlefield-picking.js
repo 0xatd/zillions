@@ -24,7 +24,7 @@ export function siteUnderPointer(view, e) {
   return best < 0 ? null : best;
 }
 
-export function plotUnderPointer(view, e) {
+export function plotUnderPointer(view, e, { exactOnly = false } = {}) {
   if (!view.game || !view.terrain || !view.camera) return null;
   const rect = view.canvas.getBoundingClientRect();
   const pointer = new THREE.Vector2((e.clientX - rect.left) / rect.width * 2 - 1, 1 - (e.clientY - rect.top) / rect.height * 2);
@@ -35,6 +35,7 @@ export function plotUnderPointer(view, e) {
   const combinedArms = combinedArmsFor(game.levelId, game.mode);
   const eligible = plot => plot && game._ownsPlot(view.myPlayer, plot)
     && game.firstSiegePlotVisible(plot) && !game.plotLocked(plot);
+  const plotsById = new Map(game.plots.map(plot => [plot.id, plot]));
   const candidates = new Map();
   for (const [id, rec] of view.plotMeshes) {
     if (rec.group?.visible) candidates.set(rec.group, { id, building: false });
@@ -42,24 +43,44 @@ export function plotUnderPointer(view, e) {
   for (const rec of view.buildingMeshes.values()) {
     if (rec.b?.plotId != null && rec.mesh?.visible) candidates.set(rec.mesh, { id: rec.b.plotId, building: true });
   }
+
+  const land = view.terrain.getObjectByName('terrain');
+  const landHit = land ? ray.intersectObject(land, false)[0] : null;
+  const terrainHits = ray.intersectObject(view.terrain, true);
+  const groundHit = landHit || terrainHits[0];
+  const landDistance = landHit?.distance ?? Infinity;
+  let builtHit = null;
   let marker = null;
-  const hits = ray.intersectObjects([...candidates.keys()], true);
-  findMarker: for (const hit of hits) {
-    for (let node = hit.object; node; node = node.parent) {
-      if (combinedArms && !node.visible) break;
+  for (const hit of ray.intersectObjects([...candidates.keys()], true)) {
+    if (hit.distance > landDistance + .04) break;
+    for (let node = hit.object; node?.visible; node = node.parent) {
       const found = candidates.get(node);
       if (!found) continue;
-      const plot = game.plots.find(item => item.id === found.id);
-      if (!eligible(plot)) break;
-      if (found.building || !combinedArms) return plot;
-      marker = plot;
-      break findMarker;
+      const plot = plotsById.get(found.id);
+      if (eligible(plot)) {
+        if (found.building) builtHit = { plot, distance: hit.distance };
+        else marker ??= plot;
+      }
+      break;
     }
+    if (builtHit) break;
   }
 
-  const hit = ray.intersectObject(view.terrain, true)[0];
-  if (!hit) return marker;
-  const { x, z } = hit.point;
+  // Authored fortifications sit in the terrain scene, outside the regular
+  // building mesh pool. Walk up from the actual mesh to its section tag.
+  for (const hit of terrainHits) {
+    if (hit.distance > Math.min(landDistance + .04, builtHit?.distance ?? Infinity)) break;
+    let plot = null;
+    let visible = true;
+    for (let node = hit.object; node && node !== view.terrain; node = node.parent) {
+      if (!node.visible) { visible = false; break; }
+      if (node.userData.plotId != null && !plot) plot = plotsById.get(node.userData.plotId);
+    }
+    if (visible && plot?.ruinSection && eligible(plot)) return plot;
+  }
+  if (builtHit) return builtHit.plot;
+  if (!groundHit) return exactOnly ? null : marker;
+  const { x, z } = groundHit.point;
   if (combinedArms) {
     // A neighboring cost sprite can project over a production pad at phone
     // zoom. A tap inside the foundation's footprint selects that pad.
@@ -69,26 +90,31 @@ export function plotUnderPointer(view, e) {
       && eligible(plot));
     if (pad) return pad;
   }
-  if (marker) return marker;
-  // Zoomed out, a plot is a dozen pixels wide: a click a little off its ring
-  // should still take it. The pad stays about ten screen pixels.
-  const pad = plotPickPad(view, hit.point);
-  let best = null;
-  let bestDist = Infinity;
-  for (const plot of view.game.plots) {
+  // Prefer the footprint under the cursor to a nearby glow or cost marker.
+  // A wall segment at the end of a long plot uses the clicked tile, not the
+  // plot's central banner, when resolving nearby structures.
+  const pad = plotPickPad(view, groundHit.point);
+  let exact = null, exactDist = Infinity, nearby = null, nearbyDist = Infinity;
+  for (const plot of game.plots) {
     if (!eligible(plot)) continue;
     let dist = Infinity;
+    let inside = false;
     if (plot.kind === 'wall') {
-      const anchor = plot.anchor || plot.gate || [plot.cx, plot.cz];
-      dist = Math.hypot(x - (anchor[0] + 0.5), z - (anchor[1] + 0.5));
-      const onTile = plot.tiles?.some(([tx, tz]) => Math.abs(x - tx - 0.5) < 0.75 && Math.abs(z - tz - 0.5) < 0.75);
-      if (!onTile && dist > Math.max(1.6, pad)) continue;
-    } else if (x < plot.x - pad || x > plot.x + plot.size + pad || z < plot.z - pad || z > plot.z + plot.size + pad) {
-      continue;
-    } else dist = Math.hypot(x - plot.cx, z - plot.cz);
-    if (dist < bestDist) { bestDist = dist; best = plot; }
+      for (const [tx, tz] of plot.tiles || []) {
+        const dx = Math.abs(x - tx - .5), dz = Math.abs(z - tz - .5);
+        dist = Math.min(dist, Math.hypot(dx, dz));
+        if (dx <= .5 && dz <= .5) inside = true;
+      }
+      if (!inside && dist > Math.max(1.6, pad)) continue;
+    } else {
+      if (x < plot.x - pad || x > plot.x + plot.size + pad || z < plot.z - pad || z > plot.z + plot.size + pad) continue;
+      inside = x >= plot.x && x < plot.x + plot.size && z >= plot.z && z < plot.z + plot.size;
+      dist = Math.hypot(x - plot.cx, z - plot.cz);
+    }
+    if (inside && dist < exactDist) { exact = plot; exactDist = dist; }
+    if (dist < nearbyDist) { nearby = plot; nearbyDist = dist; }
   }
-  return best;
+  return exact || (exactOnly ? null : marker || nearby);
 }
 
 // How many world tiles ten screen pixels cover at a ground point. Used as

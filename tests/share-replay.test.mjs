@@ -191,3 +191,19 @@ test('builder-opening replays reproduce an active crew and no free army', () => 
   assert.equal(verified.status, 'verified');
   assert.equal(verified.hash, stateHash(game));
 });
+
+test('a grouped construction order validates and reproduces its lockstep hash', () => {
+  const game = play({ levelId: 2, heroes: ['scott'], frames: 24 });
+  const gates = game.plots.filter(plot => plot.kind === 'wall' && plot.gate).slice(0, 2);
+  const ids = gates.map(plot => plot.id);
+  const [offer] = game.fortificationGroupOffers(ids);
+  assert.ok(offer && game.gold >= offer.cost);
+  game.exec({ t: 'raiseGroup', p: 0, ids, b: offer.key, mode: offer.mode, cost: offer.cost });
+  assert.ok(gates.every(gate => gate.work));
+  game.update(SIM_DT);
+  const replay = buildShareReplay(game);
+  assert.ok(replay);
+  const verified = replayShare(replay);
+  assert.equal(verified.status, 'verified');
+  assert.equal(verified.hash, stateHash(game));
+});
