@@ -1,5 +1,5 @@
 // Rooms, replays, and lockstep hashes describe the same simulation release.
-export const BATTLE_VERSION = 49;
+export const BATTLE_VERSION = 50;
 
 // Change when a release alters the Daily Siege simulation.
 export const DAILY_SIM_VERSION = 44;

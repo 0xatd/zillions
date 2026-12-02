@@ -36,7 +36,7 @@ test('legacy and current study saves restore original site, plot identities, geo
 test('fresh island shoulders cover the crossing from opposite dry banks at unmodified range',()=>{
  const l=CUSTOM_LEVELS.find(l=>l.reconstruction),m=new TerrainField(l.seed,l.theme,{size:l.size,nests:l.nests});
  const i=m.sites.findIndex(s=>s.referenceId==='P01'),g=new Game(m,'normal','scott',null,l.id,'campaign');
- assert.equal(g.castlePlanVersion,2);g.foundCity(i);
+ assert.equal(g.castlePlanVersion,3);g.foundCity(i);
  const f=castleSiteStrategy(m,m.sites[i]).primary,X=f.x+.5,Z=f.z+.5,range=PLOT_KINDS.tower.tiers[0].range;
  assert.ok(m.isWalkable(f.x,f.z)&&!m.isBuildable(f.x,f.z));
  const cover=g.plots.filter(p=>p.kind==='tower'&&Math.hypot(X-p.cx,Z-p.cz)<range);
