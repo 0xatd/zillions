@@ -124,7 +124,7 @@ import { HordeArt, buildShardGeometry } from './horde-art.js';
 import { buildUnitModel } from './unit-art.js';
 import { animateArsenal, arsenalHeight, buildArsenalModel, hasArsenalModel } from './arsenal-art.js';
 import { buildRykusTellRig, clearRykusFields, rykusChannel, rykusChannelPose, syncRykusFields, syncRykusTells } from './rykus-presentation.js';
-import { rykusRiflePose } from './rykus-animation.js';
+import { rykusCarryPose, rykusRiflePose } from './rykus-animation.js';
 import { bindRykusRig } from './rykus-rig.js';
 import { buildBuildingMesh } from './building-art.js';
 import { MenuVignette } from './menu-vignette.js';
@@ -8562,6 +8562,7 @@ class App {
       }
       body.add(model.node);
       if (u.key === 'sniper') {
+        g.userData.rykusChest = model.chest;
         g.userData.rykusMuzzle = assetPart(model.node, 'socket_muzzle');
         g.userData.rykusTells = buildRykusTellRig();
         g.add(g.userData.rykusTells.node);
@@ -8824,6 +8825,15 @@ class App {
         rec.locomotion = gait;
         rec.mesh.rotation.y = gait.yaw;
       }
+      const chest = rec.mesh.userData.rykusChest;
+      if (chest) {
+        const carry = rykusCarryPose(gait, {
+          combat: !!(rec.attack || channel || rec.cast || rec.hit || rec.railKick > 0 || u.dead), reduced,
+        });
+        chest.position.set(0, carry.y, -carry.z);
+        // These two Trellis axes are authored opposite the battlefield.
+        chest.rotation.set(-carry.pitch, carry.yaw, -carry.roll);
+      }
       let railTarget = null;
       if (channel) {
         rykusVision ||= fogVisionSources(g);
@@ -8907,7 +8917,7 @@ class App {
             if (limbs.armL) limbs.armL.rotation.x = pose.armPitch;
             if (limbs.armR) limbs.armR.rotation.x = pose.armPitch;
           } else applyTwoHandArms(limbs, twoHandArmCues({
-            stride,
+            stride: chest ? 0 : stride,
             attacking: !!(u.hero && u.attack),
             attackT: u.attack?.t ?? 0,
             attackDuration: u.attack?.duration ?? 0,

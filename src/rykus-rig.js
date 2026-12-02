@@ -31,6 +31,17 @@ export function bindRykusRig(model) {
     return bone;
   });
 
+  // Keep the waist/pelvis parent neutral. A separate chest bone carries the
+  // upper armor, both shoulders, rifle and socket as one rigid assembly.
+  const [pelvis, legL, legR, armL, armR, weapon] = bones;
+  const chest = new THREE.Bone();
+  chest.name = 'rykus_chest';
+  for (const child of [...pelvis.children]) {
+    if (child !== legL && child !== legR) chest.add(child);
+  }
+  pelvis.add(chest);
+  bones[0] = chest;
+
   const skin = [];
   for (const { mesh, joint, vertices } of parts) {
     // assetClone already owns these geometry and material instances.
@@ -57,6 +68,5 @@ export function bindRykusRig(model) {
   const skeleton = new THREE.Skeleton(bones);
   for (const mesh of skin) mesh.bind(skeleton, mesh.matrixWorld);
   model.userData.rykusSkeleton = skeleton;
-  const [, legL, legR, armL, armR, weapon] = bones;
-  return { limbs: { legL, legR, armL, armR }, weapon };
+  return { limbs: { legL, legR, armL, armR }, weapon, chest };
 }
