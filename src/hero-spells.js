@@ -138,8 +138,13 @@ export function castSpell(g,h,slot,input={}) {
     const mods=Object.fromEntries(Object.entries(ab.mods).map(([key,v])=>[key,value(v,rank)]));
     for(const ally of g.units)if((!g.alliedUnits||g.alliedUnits(h,ally))&&!ally.dead&&(ab.selfOnly?ally.id===h.id:d2(h,ally)<=ab.radius**2))applyUnitBuff(ally,ab.key,h.id,ab.duration,mods);
   }
+  if (ab.spell === 'aim') {
+    s.aimT = ab.duration;
+    s.aimRange = value(ab.rangeBonus, rank);
+    s.aimRate = value(ab.attackSpeed, rank);
+  }
   setAbilityCooldown(h,slot,value(ab.cd,rank)*Math.max(.15,1-h.mods.cdr));
-  if(ab.spell!=='buff')s.effects.push(effect);
+  if (ab.spell !== 'aim' && ab.spell !== 'buff') s.effects.push(effect);
   if (ab.key === 'phase_brake' || ab.key === 'compression_well') {
     g.emit({ type: 'fractureset', x: target.x, z: target.z, radius: ab.radius, duration: ab.delay, color: ab.color });
   }
@@ -244,15 +249,20 @@ export function updateSpells(g,h,dt) {
 }
 export function spellRangeBonus(h) {
   return (h.def.abilities || []).reduce((bonus, ability, slot) =>
-    bonus + value(ability?.attackRangeBonus, spellRank(h, slot)), 0);
+    bonus + value(ability?.attackRangeBonus, spellRank(h, slot)), activeAim(h) ? h.spells.aimRange || 0 : 0);
+}
+
+function activeAim(h) {
+  return h.spells?.aimT > 0 && h.def.abilities?.some(ability => ability.spell === 'aim');
 }
 
 export function spellAttackSpeed(h) {
   const soul=h.def.fierySoul?1+(h.spells?.soul||0)*value(h.def.fierySoul.attackSpeed,spellRank(h,3)):1;
-  return soul;
+  return soul * (activeAim(h) ? 1 + (h.spells.aimRate || 0) : 1);
 }
 export function spellMoveSpeed(h) {
-  return h.def.fierySoul ? 1 + (h.spells?.soul || 0) * value(h.def.fierySoul.moveSpeed, spellRank(h, 3)) : 1;
+  const soul = h.def.fierySoul ? 1 + (h.spells?.soul || 0) * value(h.def.fierySoul.moveSpeed, spellRank(h, 3)) : 1;
+  return soul * (activeAim(h) ? .35 : 1);
 }
 
 // Resolve randomness and damage at release, but never mutate the target here.
