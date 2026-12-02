@@ -11,7 +11,7 @@ const selectedRoutes = new Set((process.env.QA_ROUTES || '').split(',').filter(B
 const mapFilter = new Set((process.env.QA_MAPS || '').split(',').filter(Boolean));
 const cases = finiteMapFixtures().filter(row => row.mode !== 'labyrinth'
   && (!mapFilter.size || mapFilter.has(String(row.level)) || mapFilter.has(`${row.mode}-${row.level}`)));
-const evidence = { seed, revision: process.env.QA_REVISION || null, fixture: 'Real T1 camp roster and constructed walls, production squad movement, enemy and economy schedules paused', results: [] };
+const evidence = { seed, revision: process.env.QA_REVISION || null, fixture: 'Real T1 camp roster and constructed walls, production squad movement and assigned-slot arrival, enemy and economy schedules paused', results: [] };
 const output = process.env.QA_OUTPUT || '/tmp/zillions-squad-routes.json';
 if (process.env.QA_RESUME === '1') {
   const prior = JSON.parse(await readFile(output, 'utf8'));
@@ -38,36 +38,49 @@ function exercise(row, from, to, neighbor, fixedTerrain) {
   const troops = game.units.filter(unit => unit.camp === camp.id && !unit.hero && !unit.dead);
   if (!troops.length) throw Error('The camp mustered no live ground troops');
   game.zombies.length = 0;
+  if (level.laneDuel) {
+    game.units = game.units.filter(unit => unit.ownerSeat === seat);
+    game._updateTowers = () => {};
+  }
   game._updateSiege = () => {};
   game._updateCamps = () => {};
   game.exec({ t: 'builderPause', p: seat, on: true });
   const goal = game._reseat(to.apron[0] + 0.5, to.apron[1] + 0.5);
   if (!goal) throw Error('No free destination near the destination apron');
   const [x, z] = goal;
-  const arrivalRadius = Math.max(3, troops.length);
+  const arrivalTolerance = 1.42;
   const starts = troops.map(unit => ({ id: unit.id, kind: unit.key, at: [round(unit.x), round(unit.z)] }));
   const strategic = Boolean(combinedArmsFor(level.id, row.mode));
   const command = strategic ? { t: 'rally', p: seat, x, z }
     : { t: 'uorder', p: seat, k: 'move', ids: troops.map(unit => unit.id), x, z };
   game.exec(command);
   if (strategic ? game.stanceFor(seat) !== 'rally' : troops.some(unit => !unit.holdOrder)) throw Error('Route order was rejected');
+  const slots = new Map(troops.map(unit => [unit.id, [unit.holdX, unit.holdZ]]));
+  for (const slot of slots.values()) {
+    if (Math.hypot(slot[0] - x, slot[1] - z) > 8) throw Error('Assigned formation slot is outside the destination apron');
+  }
+  const arrival = unit => !unit.dead && Math.hypot(unit.x - slots.get(unit.id)[0], unit.z - slots.get(unit.id)[1]) <= arrivalTolerance;
   const steps = Math.ceil((25 + neighbor.steps / 0.65) / SIM_DT);
   const closest = new Map();
   const trace = [];
+  let settledSamples = 0;
   for (let i = 0; i <= steps && !game.over; i++) {
     game.update(SIM_DT);
     game.events.length = 0;
     if (i % 15 !== 0) continue;
     for (const unit of troops) {
-      const distance = Math.hypot(unit.x - x, unit.z - z);
+      const [slotX, slotZ] = slots.get(unit.id);
+      const distance = Math.hypot(unit.x - slotX, unit.z - slotZ);
       closest.set(unit.id, Math.min(distance, closest.get(unit.id) ?? Infinity));
     }
     if (i % 90 === 0) trace.push(troops.map(unit => [round(unit.x), round(unit.z)]));
-    if (troops.every(unit => !unit.dead && Math.hypot(unit.x - x, unit.z - z) <= arrivalRadius)) break;
+    settledSamples = troops.every(arrival) ? settledSamples + 1 : 0;
+    if (settledSamples >= 7) break;
   }
   const finish = troops.map(unit => ({
-    id: unit.id, at: [round(unit.x), round(unit.z)], closest: round(closest.get(unit.id) ?? Infinity),
-    arrived: !unit.dead && Math.hypot(unit.x - x, unit.z - z) <= arrivalRadius, dead: unit.dead,
+    id: unit.id, at: [round(unit.x), round(unit.z)], closestToSlot: round(closest.get(unit.id) ?? Infinity),
+    slot: slots.get(unit.id).map(round), centerDistance: round(Math.hypot(unit.x - x, unit.z - z)),
+    arrived: arrival(unit), dead: unit.dead,
   }));
   const minimap = paintMinimapBase(map);
   const pixel = ([x, z]) => {
@@ -76,12 +89,12 @@ function exercise(row, from, to, neighbor, fixedTerrain) {
     return { column, row, walkable: map.isWalkable(column, row), rgba: Array.from(minimap.data.subarray(i, i + 4)) };
   };
   return {
-    roster: starts, command, goal, arrivalRadius, seconds: round(game.time), finish, trace,
+    roster: starts, command, goal, arrivalTolerance, settledSeconds: Math.max(0, settledSamples - 1) / 2, seconds: round(game.time), finish, trace,
     minimap: {
       size: [minimap.width, minimap.height], start: starts.map(unit => pixel(unit.at)), goal: pixel(goal),
       terrainRoute: neighbor.routeSamples.map(([x, z]) => pixel([x, z])),
     },
-    pass: finish.every(unit => unit.arrived),
+    pass: settledSamples >= 7,
   };
 }
 
