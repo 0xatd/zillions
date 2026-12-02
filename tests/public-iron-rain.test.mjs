@@ -5,11 +5,26 @@ import {customCategory} from '../src/custom-categories.js';
 import {publicRoomMapAllowed,publicRoomSetup,committedSetupPatch} from '../src/lobby-reliability.js';
 import {OnlineLobby,LOBBY_PROTOCOL_VERSION as protocolVersion,roomCompatibility} from '../src/online.js';
 import {UI} from '../src/ui.js';
-test('ordinary map browser lists flagship and rival variant, not review maps',()=>{
- const maps=UI.prototype._arcadeMaps();
- assert.deepEqual(maps.filter(m=>[id,trial,study].includes(m.level)).map(m=>[m.level,m.mode]),[[id,'campaign'],[id,'battle-or-ally']]);
- assert.equal(customCategory('campaign',levelById(id)),'iron-rain');
- assert.equal(LEVELS.some(l=>l.id===id),false);
+test('the ordinary map browser lists one Iron Rain row with two rules and leaves out review maps', () => {
+  const maps = UI.prototype._arcadeMaps();
+  const [flagship] = maps.filter(map => map.level === id);
+  assert.deepEqual(maps.filter(map => [id, trial, study].includes(map.level)), [flagship]);
+  assert.ok(flagship);
+  assert.deepEqual(flagship.rulesets.map(rule => [rule.key, rule.label]), [
+    ['siege', 'The Long Siege'],
+    ['battle-or-ally', 'Battle or Ally'],
+  ]);
+  const select = key => UI.prototype.selectedLobbyMap.call({
+    _selectedArcadeMap: flagship,
+    _pickedMapRules: { [flagship.id]: key },
+  });
+  assert.equal(select('siege').mode, 'campaign');
+  assert.equal(select('siege').supportsSolo, true);
+  assert.equal(select('battle-or-ally').mode, 'battle-or-ally');
+  assert.equal(select('battle-or-ally').supportsSolo, false);
+  assert.equal(select('battle-or-ally').supportsHosting, true);
+  assert.equal(customCategory('campaign', levelById(id)), 'iron-rain');
+  assert.equal(LEVELS.some(level => level.id === id), false);
 });
 test('both flagship configurations survive persisted public room read and updates',()=>{
  for(const mode of ['campaign','battle-or-ally']){
