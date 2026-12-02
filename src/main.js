@@ -1272,7 +1272,8 @@ class App {
     const level = levelById(levelId);
     if(level.castleTrial || level.laneTest)this._customBattle=true; // never grant campaign progression or rewards
     const seed = snap ? snap.seed : daily ? daily.mapSeed : level.seed;
-    const heroKeys = snap ? snap.heroKeys : daily ? daily.hero : mp ? mp.heroes : { k: heroKey, camp: this.campFor(heroKey) };
+    const heroKeys = snap ? snap.heroKeys : daily ? daily.hero : mp ? mp.heroes
+      : level.laneDuel ? [{ k: heroKey }, this.ui.selectedComputerHero() || 'sniper'] : { k: heroKey, camp: this.campFor(heroKey) };
     // The base culture: a resumed run keeps its own, a guest takes the host's,
     // a fresh solo/host run uses the setup pick. It sets which army the camps
     // muster (sim) and which kit the base is built from (art).
@@ -1446,6 +1447,8 @@ class App {
     if (this.ui.setControlMode) this.ui.setControlMode();
     this.ui.showBanner(replay
       ? `${level.name} — replay. Pause, change speed, or scrub. Follow the leader, or fly the camera.`
+      : level.laneDuel
+      ? 'Computer Duel — lead your troops and destroy the rival Keep.'
       : level.laneTest
       ? 'Twin Outposts — fight beside your troops, upgrade the West Keep, and destroy the East Outpost.'
       : level.terrainStudy
@@ -9246,7 +9249,7 @@ class App {
         const screen=world.clone().project(this.camera);
         if(screen.z< -1||screen.z>1)continue;
         const distance=Math.hypot(rect.left+(screen.x+1)*rect.width/2-e.clientX,rect.top+(1-screen.y)*rect.height/2-e.clientY);
-        if(distance<closest){closest=distance;best={unit,enemy,world};}
+        if(distance<closest){closest=distance;best={unit,enemy:enemy || rivalInView(this.game, unit),world};}
       }
       if (this.pendingAbility != null) {
         const slot=this.pendingAbility,h=this.myHero(),ab=heroAbility(h?.def,slot);

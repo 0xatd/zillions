@@ -1654,3 +1654,13 @@ body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
   grid-row:1;max-height:none;
  }
 }
+
+#cu-opponent:not([hidden]) {
+ display:flex;align-items:center;justify-content:space-between;gap:8px;
+ padding:8px 0;min-height:42px;color:#d8e2e5;
+}
+#cu-computer {
+ min-height:38px;max-width:100%;padding:4px 8px;
+ color:#e4edf0;background:#15242e;border:1px solid #78939b;border-radius:4px;
+}
+#cu-computer:focus-visible {outline:2px solid #f0cd79;outline-offset:2px;}

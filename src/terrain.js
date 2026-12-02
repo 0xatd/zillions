@@ -224,7 +224,7 @@ export class TerrainField {
   }
 
   generate() {
-    if (this.terrainKind === 'lane_test') { buildLaneTestTerrain(this, TILE); return; }
+    if (this.terrainKind === 'lane_test') { buildLaneTestTerrain(this, TILE, this.theme?.laneDuel); return; }
     if (this.terrainKind === 'castle_reconstruction') { buildCastleReference(this); return; }
     const shape = this.shape;
     const elev = this._elevationField(shape);

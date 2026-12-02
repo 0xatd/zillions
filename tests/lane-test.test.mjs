@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { customMapCatalog } from '../src/custom-map-catalog.js';
 import { levelById, SIM_DT } from '../src/config.js';
-import { LANE_TEST_ID } from '../src/lane-test.js';
+import { LANE_DUEL_ID, LANE_TEST_ID } from '../src/lane-test.js';
+import { castleSideResult } from '../src/castle-relations.js';
 import { Game } from '../src/game.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { TerrainField } from '../src/terrain.js';
@@ -53,4 +54,27 @@ test('both waves reach combat quickly and a paid troop upgrade survives restore'
   game.update(SIM_DT);
   assert.equal(game.won, true);
   assert.equal(game.boss, null);
+});
+
+
+test('computer duel starts equal, resumes the computer seat, and can end by destroying a Keep', () => {
+  const duel = levelById(LANE_DUEL_ID);
+  const startDuel = snapshot => new Game(new TerrainField(duel.seed, duel.theme, duel),
+    'normal', ['tynor', 'sniper'], snapshot, duel.id);
+  const game = startDuel(null);
+  assert.deepEqual(game.heroKeys, ['tynor', 'sniper']);
+  assert.equal(game.goldFor(0), game.goldFor(1));
+  assert.equal(game.hqFor(0).hp, game.hqFor(1).hp);
+  for (let tick = 0; tick < 8 / SIM_DT; tick++) game.update(SIM_DT);
+  assert.ok(game.plots.some(plot => plot.ownerSeat === 1 && (plot.work || plot.tier > 1)));
+  const resumed = startDuel(game.snapshot());
+  assert.equal(stateHash(resumed), stateHash(game));
+  for (let tick = 0; tick < 3 / SIM_DT; tick++) {
+    game.update(SIM_DT);
+    resumed.update(SIM_DT);
+  }
+  assert.equal(stateHash(resumed), stateHash(game));
+  for (let tick = 0; tick < 360 / SIM_DT && !game.over; tick++) game.update(SIM_DT);
+  assert.deepEqual(castleSideResult(game.castleRelations).winners, [1]);
+  assert.equal(game.hqFor(0), null);
 });

@@ -376,6 +376,13 @@ export function shellMarkup() {
             <details id="cu-pick-diff"><summary>Difficulty · <b id="cu-diff-name">Normal</b></summary>
             <div class="diffseg" id="play-diff"></div></details>
             <details id="cu-pick-hero"><summary><canvas id="cu-selected-preview" aria-hidden="true"></canvas>Change hero · <b id="cu-hero-name"></b></summary><div class="herorow" id="play-heroes"></div></details>
+            <label id="cu-opponent" hidden>Opponent seat
+              <select id="cu-computer" aria-label="Opponent seat">
+                <option value="">Empty</option>
+                <option value="sniper">Computer — Rykus</option>
+                <option value="draco">Computer — Draco</option>
+              </select>
+            </label>
           </div>
         </aside>
         <footer class="custom-actions">

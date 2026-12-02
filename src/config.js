@@ -1,4 +1,4 @@
-import { LANE_TEST_ID, LANE_TEST_SIZE } from './lane-test.js';
+import { LANE_DUEL_ID, LANE_TEST_ID, LANE_TEST_SIZE } from './lane-test.js';
 import { AIRFIELD, COMBINED_ARMS_UNITS, MOTOR_POOL } from './combined-arms.js';
 import { DRACO_KIT } from './hero-draco.js';
 import { LINA_KIT, SNIPER_KIT, AXE_KIT, SVEN_KIT, TYNOR_KIT } from './hero-kits.js';
@@ -1093,6 +1093,13 @@ CUSTOM_LEVELS.push({
   economy: { startGold: 240, income: 1, pressure: 1 },
   theme: { ...LEVELS[2].theme, terrain: 'lane_test', city: 'bastion' },
   blurb: 'A prebuilt Keep faces an enemy outpost across one short lane. Test heroes, automatic troop waves, and upgrades immediately.',
+});
+CUSTOM_LEVELS.push({
+  ...CUSTOM_LEVELS.find(level => level.id === LANE_TEST_ID),
+  id: LANE_DUEL_ID, name: 'Twin Outposts — vs Computer',
+  nests: 0, laneDuel: true,
+  theme: { ...CUSTOM_LEVELS.find(level => level.id === LANE_TEST_ID).theme, laneDuel: true },
+  blurb: 'Face a computer commander in a one-lane duel. Both sides start with a Keep, camp, tower and farm. Destroy the rival Keep to win.',
 });
 export function enableLocalCastleTrial(){
  if(!CUSTOM_LEVELS.some(l=>l.id===CASTLE_TRIAL_ID)){

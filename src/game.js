@@ -1,4 +1,6 @@
-import { advanceLaneTest, laneTestPlots } from './lane-test.js';
+import { pushLaneDuel } from './lane-rival.js';
+import { advanceLaneTest, LANE_Z, laneTestPlots } from './lane-test.js';
+import { commandLaneComputer } from './lane-computer.js';
 import { BATTLE_SNAPSHOT_VERSION } from './battle-versions.js';
 import {
   canShootEnemy, combinedArmsFor, plotMusterRoster, troopDamageMultiplier, upgradeAlliedDef,
@@ -284,7 +286,8 @@ export class Game {
 
     // heroKeys entries: 'scott' (fresh) or { k, camp: { level, xp, items, relics } }
     // — the WC3-style persistent campaign hero each player brings along.
-    this.heroSetups = (Array.isArray(heroKeys) ? heroKeys : [heroKeys])
+    const roster = Array.isArray(heroKeys) ? heroKeys : [heroKeys];
+    this.heroSetups = (this.level.laneDuel && roster.length === 1 ? [...roster, 'sniper'] : roster)
       .map((e) => (typeof e === 'string' ? { k: e, camp: null } : { k: e.k, camp: e.camp || null }));
     this.heroKeys = this.heroSetups.map((e) => e.k);
     this.relics = [];
@@ -314,12 +317,12 @@ export class Game {
     this.dailyResult = null;
 
     // Missing field on an older multiplayer save means one shared city, even after restore.
-    this.commanderBases = this.level.castleFlagship && this.heroKeys.length > 1
+    this.commanderBases = (this.level.castleFlagship || this.level.laneDuel) && this.heroKeys.length > 1
       ? snap ? structuredClone(snap.commanderBases || null) : this.heroKeys.map(()=>({site:-1,gold:this.gold,incomeRate:0,incomeAcc:0,crew:null,stance:"defend",rally:null}))
       : null;
-    this.castleCapture=this.commanderBases ? (snap?structuredClone(snap.castleCapture||null):{}) : null;
+    this.castleCapture=this.commanderBases && !this.level.laneDuel ? (snap?structuredClone(snap.castleCapture||null):{}) : null;
     this.castleExpansions=this.commanderBases?structuredClone(snap?.castleExpansions||[]):null;
-    this.castleRelations=this.commanderBases && this.mode==='battle-or-ally' ? (snap ? structuredClone(snap.castleRelations||null) : newCastleRelations(this.mode,this.heroKeys.length)) : null;
+    this.castleRelations=this.commanderBases && (this.mode==='battle-or-ally' || this.level.laneDuel) ? (snap ? structuredClone(snap.castleRelations||null) : newCastleRelations('battle-or-ally',this.heroKeys.length)) : null;
     if (snap) this._restore(snap);
     else {
       if (this.mode === 'daily') this._installDaily(opts?.daily);
@@ -921,6 +924,23 @@ export class Game {
   // The run opens un-founded: heroes ride a wild frontier dotted with marked
   // city sites, lane nodes and hive nests. Claim a site to raise the city.
   _setupLaneTest() {
+    if (this.level.laneDuel) {
+      this.heroSetups.forEach((hero, seat) => this._spawnHero(hero.k, seat ? 34 : 14, LANE_Z, hero.camp));
+      for (const [seat, hero] of this.heroes.entries()) {
+        this.foundCity(seat, seat);
+        hero.x = seat ? 29 : 19;
+        hero.z = LANE_Z;
+        this._creditSeat(seat, this.level.economy.startGold - this.goldFor(seat));
+        for (const plot of this.plots) {
+          if (plot.ownerSeat === seat && ['camp_militia', 'tower', 'farm'].includes(plot.kind)) this._construct(plot, true);
+        }
+        this.setStance('attack', seat);
+      }
+      this.messages.length = 0;
+      this.msg('Destroy the rival Keep. Your troops push the lane while you lead your hero and upgrade the base.', 'info');
+      return;
+    }
+
     this.heroSetups.forEach((hero, i) => this._spawnHero(hero.k, 14, 22 + i, hero.camp));
     this.stance = 'attack';
     this.foundCity(0);
@@ -1172,7 +1192,7 @@ export class Game {
   expansionAt(site){return expansionAt(this,site);}
   expansionQuote(p,site){return expansionQuote(this,p,site);}
   _sitePlots(siteIdx,p,expansion=false){
-    if (this.level.laneTest) return laneTestPlots();
+    if (this.level.laneTest) return laneTestPlots(this.level.laneDuel ? p : null, this.map.size);
     const site=this.map.sites[siteIdx];
     const plots=generatePlots(this.map, site, { levelId: this.levelId, siteIdx, mode: this.mode, castlePlanVersion:this.castlePlanVersion,wickOak:this.wickOak,prismShelf:this.prismShelf,heronFerry:this.heronFerry,blueLung:this.blueLung,lanternWhale:this.lanternWhale,mourningLoom:this.mourningLoom,siphonCrown:this.siphonCrown,starling:this.starling,emberVault:this.emberVault,stormglass:this.stormglass,ravineSections:this.ravineSections,ravineGates:this.ravineGates,ledger:this.ledger,orchard:this.orchard,harpSections:this.harpSections,cutNorthThroat:this.cutNorthThroat,gripBastions:this.gripBastions,rainJar:this.rainJar,hartsTable:this.hartsTable,letterwing:this.letterwing,stoneFace:this.stoneFace,redKilns:this.redKilns,nightDial:this.nightDial,gripWorks:this.gripWorks,pearlBell:this.pearlBell,emptySaddle:this.emptySaddle,ninthDescent:this.ninthDescent,paintedGiant:this.paintedGiant,violetStair:this.violetStair,bellTrench:this.bellTrench,rotaryYard:this.rotaryYard,protectedGateTowers:this.protectedGateTowers,assemblySections:this.assemblySections,keelSections:this.keelSections,cutSections:this.cutSections,millGates:this.millGates,millSections:this.millSections,northBaySalvage:this.northBaySalvage,baySections:this.baySections,northBayLock:this.northBayLock });
     if(!this.commanderBases)return plots;
@@ -5144,6 +5164,9 @@ export class Game {
     );
     this._updateSiege(dt);
     if (this.over) return;
+    if (this.level.laneDuel && this.steps % (this.diffKey === 'casual' ? 45 : this.diffKey === 'brutal' ? 9 : 15) === 0) {
+      commandLaneComputer(this, 1);
+    }
     this._updatePlots(dt);
     if(this.commanderBases){
       this.commanderBases.forEach((b,p)=>{if(b.crew && this.hqFor(p))updateBuilders(this,dt,b.crew);});
@@ -6025,6 +6048,7 @@ export class Game {
   // One squad's push: engage what's in front, else walk the lane to the next
   // piece of ground that isn't ours. No micro — the player only chose a stance.
   _pushLane(u, dt) {
+    if (this.level.laneDuel) { pushLaneDuel(this, u, dt); return; }
     if (u.def.air) { this._pushAircraft(u, dt); return; }
     // Something in weapon reach? Stand and fight.
     if (u.target && !u.target.dead) {

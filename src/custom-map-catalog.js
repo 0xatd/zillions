@@ -22,9 +22,10 @@ export function customMapCatalog({ includeLocal = false } = {}) {
       level: level.id,
       mode: 'campaign',
       name: level.name,
-      players: level.castleTrial ? '1–4' : 'Solo',
-      format: level.laneTest ? 'One lane · prebuilt bases' : level.castleFlagship ? 'Full siege · about 2 hours' : level.castleTrial ? 'Short trial' : 'Terrain study',
+      players: level.laneDuel ? '1vCPU' : level.castleTrial ? '1–4' : 'Solo',
+      format: level.laneDuel ? '1v1 · Computer opponent' : level.laneTest ? 'One lane · prebuilt bases' : level.castleFlagship ? 'Full siege · about 2 hours' : level.castleTrial ? 'Short trial' : 'Terrain study',
       localOnly: !!level.localOnly || !level.castleTrial,
+      computerSeat: !!level.laneDuel,
       description: level.blurb,
     })),
     ...CUSTOM_LEVELS.filter(level => level.castleFlagship).map(level => ({
