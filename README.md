@@ -519,8 +519,10 @@ fully built footprints. Terrain barriers and each map's unique perimeter remain.
 After founding, choose a builder order beside the battlefield controls. Use the
 number row to focus on a building type or return to Balanced. Maintain,
 Expand, Fortify, Prosper, and Mobilize remain in the order list. Open **Builders**
-to pause the crew or set a protected gold reserve. Tower/wall preferences authorise crew
-specialisations; Ask me leaves those choices manual. See
+to pause automatic work, set a protected reserve, or jump to the Workshop or
+Keep that grows your crew. Paid upgrades wait for the crew to arrive and
+continue while automatic work is paused. Tower and wall preferences authorize
+crew specialisations. See
 [Builder orders](docs/builder-orders.md).
 
 ### Play with friends

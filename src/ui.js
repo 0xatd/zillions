@@ -30,7 +30,7 @@ import {
 } from './config.js';
 // These compact stills are generated from the same model used for each playable hero.
 const PORTRAITS = Object.fromEntries(Object.keys(HEROES).map(k => [k, 'assets/heroes/portraits/live_'+k+'.webp']));
-import { builderStatus } from './builders.js';
+import { builderStatus, builderGrowth } from './builders.js';
 import { BUILDER_FOCUS, BUILDER_ORDERS } from './builder-orders.js';
 import { formatTime } from './utils.js';
 import { dailyScore, formatDailyStanding, modifierInfo } from './daily.js';
@@ -218,6 +218,12 @@ export class UI {
     for (const kind of ['tower', 'wall']) {
       q('#builder-' + kind).onchange = event => this.cb.onBuilder?.({ t: 'builderDoctrine', kind, branch: event.target.value });
     }
+    q('#builder-growth').onclick = event => {
+      const id = Number(event.currentTarget.dataset.facility);
+      if (!Number.isInteger(id)) return;
+      showBuilderMenu(builderToggle, builderOptions, false);
+      this.cb.onBuilderFacility?.(id);
+    };
     q('#builder-pause').onclick = () => this.cb.onBuilder?.({t:'builderPause',on:!this._builderPaused});
     q('#builder-reserve').onchange = e => {const gold=Number(e.target.value);if(Number.isInteger(gold)&&gold>=0&&gold<=1000)this.cb.onBuilder?.({t:'builderReserve',gold});};
     const fieldPack = q('#a-pack');
@@ -3106,7 +3112,7 @@ export class UI {
       id: card.plotId, site: card.siteIndex, kind: card.kind, canCancel: card.canCancel,
       gold: Math.floor(card.gold), tier: card.tier, hp: card.hp && Math.ceil(card.hp), maxHp: card.maxHp,
       blurb: card.blurb, muster: card.muster,
-      work: work ? `${work.mode}:${work.cost}` : '',
+      work: work ? `${work.mode}:${work.cost}:${card.workStatus || ''}` : '',
       offers: (card.offers || []).map((offer) => offer.key + offer.cost).join(','),
       claim: card.claim ? `${card.claim.near}:${card.claim.afford}:${card.claim.rival}:${Math.ceil(card.claim.progress * 20)}` : '',
     });
@@ -3198,7 +3204,7 @@ export class UI {
           : `${plots.length} ${groupName}`;
         const action = `${verb} ${target}${offer.branch ? ' · ' + offer.branch : ''}`;
         const time = Math.max(...offer.orders.map(({ offer }) => offer.time));
-        return `<button type="button" class="tbtn" data-build-group="${escapeHtml(offer.key)}" data-mode="${offer.mode}" data-cost="${offer.cost}" ${game.goldFor(player) >= offer.cost - 1e-6 ? '' : 'disabled'}><span>${escapeHtml(action)}</span><small>${offer.cost} gold · ${time.toFixed(1)}s</small></button>`;
+        return `<button type="button" class="tbtn" data-build-group="${escapeHtml(offer.key)}" data-mode="${offer.mode}" data-cost="${offer.cost}" ${game.goldFor(player) >= offer.cost - 1e-6 ? '' : 'disabled'}><span>${escapeHtml(action)}</span><small>${offer.cost} gold · ${game.builderOpening && offer.mode === 'upgrade' ? 'Crew queue' : `${time.toFixed(1)}s`}</small></button>`;
       });
       const gates = canOrder ? plots.filter(plot => ownedGate(game, plot)
         && game.buildings.some(building => building.alive && building.plotId === plot.id && building.gate)) : [];
@@ -3296,11 +3302,17 @@ export class UI {
     builder.classList.toggle('hidden',!b||game.mode==='labyrinth'||game.over||!!this._battlePanel);
     if(b){
       this._builderPaused=b.paused;
-      this.root.querySelector('#builder-toggle').textContent='Builders';
-      const builderState=b.paused?'Paused · choose an order to start':builderStatus(game,b);
-      const workforce=b.workers>1 ? ` · ${b.workers} builders · +${Math.round((b.rate-1)*100)}% work rate` : '';
+      this.root.querySelector('#builder-toggle').textContent = game.builderOpening ? `Builders · ${b.workers ?? 1}` : 'Builders';
+      const builderState = b.paused && !b.manualQueue?.length ? 'Automatic work paused' : builderStatus(game, b);
+      const workforce = b.workers > 1 ? ` · +${Math.round((b.rate - 1) * 100)}% work rate` : '';
+      const growth = builderGrowth(game, p, b), growthButton = this.root.querySelector('#builder-growth');
+      growthButton.classList.toggle('hidden', !growth);
+      if (growth) {
+        growthButton.dataset.facility = growth.id;
+        if (growthButton.textContent !== growth.label) growthButton.textContent = growth.label;
+      }
       this.root.querySelector('#builder-status').textContent=builderState+workforce;
-      this.root.querySelector('#builder-toggle').title=builderState+workforce;
+      this.root.querySelector('#builder-toggle').title = builderState + workforce + (growth ? ` · ${growth.label}` : '');
       const focusTitle = BUILDER_ORDERS[b.order] || BUILDER_ORDERS.develop;
       const order=this.root.querySelector('#builder-order'),reserve=this.root.querySelector('#builder-reserve'),pause=this.root.querySelector('#builder-pause');
       const label = focusTitle + ' ▾';
@@ -3315,14 +3327,15 @@ export class UI {
       }
       if(document.activeElement!==reserve)reserve.value=b.reserve;
       for(const control of [order,reserve,pause])control.disabled=sharedGuest;
-      pause.textContent=b.paused?'Resume':'Pause';
+      pause.textContent = b.paused ? 'Resume automatic work' : 'Pause automatic work';
       for(const kind of ['tower','wall']){const field=this.root.querySelector('#builder-'+kind);if(document.activeElement!==field)field.value=b.branches?.[kind]||'ask';field.disabled=sharedGuest;}
       const description = Object.hasOwn(BUILDER_FOCUS, b.order)
         ? 'Build and upgrade ' + focusTitle.toLowerCase() + '. The crew still handles emergency repairs.'
         : { maintain: 'Repair and rebuild only.', develop: 'Balance income, troops and defenses in existing holdings.',
             expand: 'Develop secured holdings on the frontier.', fortify: 'Build walls and gate defenses.',
             prosper: 'Grow income before military spending.', mobilize: 'Prioritize camps and troop production.' }[b.order] || '';
-      const prefix = b.paused ? 'Choose an order or Resume to start the crew. '
+      const prefix = b.paused ? (game.builderOpening
+        ? 'Paid upgrades still run while automatic work is paused. ' : 'Automatic work is paused. ')
         : b.status === 'No eligible work' ? 'No eligible work for this order. ' : '';
       this.root.querySelector('#builder-help').textContent = sharedGuest ? 'The host directs the shared colony crew.' : prefix + description;
     }

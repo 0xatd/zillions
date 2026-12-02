@@ -5,7 +5,7 @@ import {TerrainField} from '../src/terrain.js';
 import {CASTLE_FLAGSHIP_ID,levelById,PLOT_KINDS,SIEGE,SIM_DT} from '../src/config.js';
 import {LANE_DUEL_ID,LANE_TEST_ID} from '../src/lane-test.js';
 import {OCCUPATION_AWARD} from '../src/castle-occupation.js';
-import {updateBuilders,builderCandidates} from '../src/builders.js';
+import {updateBuilders,builderCandidates,builderGrowth} from '../src/builders.js';
 import {BUILDER_FOCUS} from '../src/builder-orders.js';
 import {stateHash} from '../src/lockstep-hash.js';
 function fresh(){const l=levelById(5),g=new Game(new TerrainField(l.seed,l.theme,{size:l.size,nests:l.nests}),'normal','scott',null,5);g.foundCity(0,0);g.gold=400;g.zombies=[];return g;}
@@ -249,4 +249,99 @@ test('building focus filters discretionary jobs while retaining critical repairs
   assert.equal(stateHash(restored), stateHash(game));
   order(restored, 'develop');
   assert.ok(builderCandidates(restored, restored.builders).choices.some(({ p }) => p.kind !== 'tower'));
+});
+
+
+test('paid manual upgrades queue behind the current job and require an on-site crew', () => {
+  const game = customOpening(2);
+  game.zombies = [];
+  game.gold = 500;
+  game.exec({ t: 'builderPause', on: true, p: 0 });
+  const [first, second] = game.plots.filter(plot => plot.kind === 'house');
+  for (const plot of [first, second]) game._construct(plot, true);
+  const cost = game.plotOffers(first)[0].cost;
+  for (const plot of [first, second]) game.exec({ t: 'raise', id: plot.id, p: 0 });
+  assert.equal(game.gold, 500 - cost * 2);
+  assert.deepEqual(game.builders.manualQueue, [first.id, second.id]);
+  assert.match(game.crewUpgradeStatus(first), /Queued/);
+  const initial = first.work.left;
+  game._updatePlots(1);
+  assert.equal(first.work.left, initial);
+  assert.equal(second.work.left, initial);
+
+  const restored = customOpening(2, 'campaign', { snapshot: game.snapshot() });
+  assert.equal(stateHash(restored), stateHash(game));
+  for (let tick = 0; tick < 3600 && first.tier < 2; tick++) {
+    ticks(game, 1);
+    ticks(restored, 1);
+  }
+  assert.equal(stateHash(restored), stateHash(game));
+  assert.equal(first.tier, 2);
+  assert.equal(second.tier, 1);
+  assert.equal(second.work.left, initial);
+  assert.equal(game.builders.paused, true);
+  const reserved = game.gold;
+  game.exec({ t: 'unraise', id: second.id, p: 0 });
+  assert.equal(game.gold, reserved + cost);
+  assert.deepEqual(game.builders.manualQueue, []);
+  assert.equal(second.work, null);
+});
+
+test('manual upgrade escrow remains intact during retreat and follows the growth facility', () => {
+  const game = customOpening(2);
+  game.gold = 500;
+  game.zombies = [];
+  game.exec({ t: 'builderPause', on: true, p: 0 });
+  const crew = game.builders, next = builderGrowth(game, 0, crew);
+  assert.match(next.label, /Build Workshop .*2 builders/);
+  const workshop = game.plots.find(plot => plot.id === next.id);
+  game._construct(workshop, true);
+  assert.match(builderGrowth(game, 0, crew).label, /Upgrade Workshop .*3 builders/);
+  game.exec({ t: 'raise', id: workshop.id, p: 0 });
+  ticks(game, 1);
+  assert.equal(crew.job.id, workshop.id);
+  const gold = game.gold, left = workshop.work.left;
+  const zombie = game._spawnZombie('runner', crew.x, crew.z, true);
+  ticks(game, 12);
+  assert.equal(game.gold, gold);
+  assert.equal(workshop.work.left, left);
+  assert.deepEqual(crew.manualQueue, [workshop.id]);
+  zombie.dead = true;
+  ticks(game, 3000);
+  assert.equal(workshop.tier, 2);
+  assert.equal(crew.workers, 3);
+});
+
+test('unsupported builder runs retain independent hero upgrades', () => {
+  const game = fresh();
+  const house = game.plots.find(plot => plot.kind === 'house');
+  game._construct(house, true);
+  game.exec({ t: 'raise', id: house.id, p: 0 });
+  assert.equal(house.work.owner, 'hero');
+  assert.equal(game.builders.manualQueue, undefined);
+  game._updatePlots(house.work.left + 0.1);
+  assert.equal(house.tier, 2);
+});
+
+
+test("a shared guest's grouped upgrades retain requester and refund ownership", () => {
+  const game = customOpening(2, 'campaign', { heroes: ['sniper', 'scott'] });
+  game.gold = 500;
+  game.zombies = [];
+  const sections = game.plots.filter(plot => plot.kind === 'wall' && plot.gate).slice(0, 2);
+  for (const plot of sections) game._construct(plot, true);
+  const ids = sections.map(plot => plot.id).sort((a, b) => a - b);
+  const offer = game.fortificationGroupOffers(ids, 1).find(item => item.mode === 'upgrade');
+  assert.ok(offer);
+  game.exec({ t: 'raiseGroup', ids, mode: 'upgrade', b: offer.key, cost: offer.cost, p: 1 });
+  assert.equal(game.gold, 500 - offer.cost);
+  assert.deepEqual(game.builders.manualQueue, ids);
+  for (const section of sections) {
+    assert.equal(section.work.player, 1);
+    assert.equal(section.work.manualCrew, true);
+    assert.equal(game.canCancelWork(section, 0), false);
+    game.exec({ t: 'unraise', id: section.id, p: 1 });
+  }
+  assert.equal(game.gold, 500);
+  assert.deepEqual(game.builders.manualQueue, []);
 });

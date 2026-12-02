@@ -119,6 +119,7 @@ export function shellMarkup() {
         ${Object.entries(BUILDER_ORDERS).map(([key, name]) => `<button type="button" data-builder-order="${key}" aria-pressed="false"><span>${name}</span><kbd data-bind-label="workers_${key}"></kbd></button>`).join('')}
       </div>
       <div id="builder-options" class="hidden">
+        <button type="button" id="builder-growth" class="hidden"></button>
         <button id="builder-pause">Resume</button>
         <label>Keep gold <input id="builder-reserve" type="number" min="0" max="1000" step="5" value="10"></label>
         <label>Towers <select id="builder-tower"><option value="ask">Ask me</option><option value="ballista">Long range</option><option value="flame">Anti-horde</option></select></label>

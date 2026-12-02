@@ -441,6 +441,16 @@ class App {
       onLook: (x, z) => this._lookAt(x, z),
       onMinimapOrder: (x, z, button) => this._issueMinimapOrder(x, z, button),
       onBuilder: (c) => this.issue({...c,p:this.myPlayer}),
+      onBuilderFacility: id => {
+        const plot = this.game?.plots.find(candidate => candidate.id === id);
+        if (!plot || !['workshop', 'hq'].includes(plot.kind) || !this.game._ownsPlot(this.myPlayer, plot)) return;
+        this._clearSelection();
+        this._closeBuildPanel();
+        this._buildPlotId = id;
+        this._buildCardOpen = true;
+        this._paintBuildCard(this.myHero());
+        this.ui.focusBuildCard();
+      },
       onFocusEnemy: (id) => this.issue({t:'focus',p:this.myPlayer,id}),
       onAttackEnemy: id => this._attackInspectedEnemy(id),
       onRaidKeep: (to,site) => this._raidKeep(to,site),
@@ -10485,6 +10495,7 @@ class App {
       gold: this.game.goldFor(this.myPlayer),
       work: plot.work,
       workRate: this.game.workRate(plot.work),
+      workStatus: this.game.crewUpgradeStatus(plot),
       muster: current?.roster && !plot.ruined ? {
         names: current.roster.map(({ key, count }) => `${count} ${this.game.unitDef(key).name}${count === 1 ? '' : 's'}`),
         every: this.game._campEvery(current.every),

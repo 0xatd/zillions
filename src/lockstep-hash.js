@@ -61,6 +61,7 @@ export function stateHash(g) {
     if (!work) continue;
     h = (h * 31 + (plot.id | 0)) | 0;
     h = (h * 31 + hashString(`${work.mode}:${work.branch || ''}:${work.owner}`)) | 0;
+    if (work.manualCrew) h = (h * 31 + 1) | 0;
     h = (h * 31 + Math.round((work.left || 0) * 1000)) | 0;
     h = (h * 31 + (work.player | 0)) | 0;
     h = (h * 31 + Math.round((work.hp || 0) * 1000)) | 0;
