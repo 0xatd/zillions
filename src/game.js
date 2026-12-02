@@ -6185,15 +6185,20 @@ export class Game {
 
       if (!u.hero) {
         if(tickDeck(this,u,dt)){} else if (u.holdOrder && (this.stanceFor(u.ownerSeat) === 'guard' || this.stanceFor(u.ownerSeat) === 'attack')) {
-          // An explicit move order outranks the stance until the troop
-          // arrives; then the army's plan takes over again.
+          // Long Siege lets the player detach a squad to hold an approach.
+          // A new stance spends the order, or a later click replaces it.
           u.route = null;
           const dx = u.holdX - u.x, dz = u.holdZ - u.z;
           const d = Math.hypot(dx, dz);
-          if (d > 1.4 && this._safeTile(u.holdX, u.holdZ)) {
+          const open = this._safeTile(u.holdX, u.holdZ);
+          if (d > 1.4 && open) {
             u.moving = this._moveActor(u, dx / d, dz / d, u.def.speed, dt, u.holdX, u.holdZ);
             u.facing = Math.atan2(dx, dz);
-          } else { u.moving = false; u.holdOrder = false; }
+          } else {
+            u.moving = false;
+            const holdPosition = this.level.castleFlagship && this.ironRain && !this.commanderBases;
+            if (!open || !holdPosition) u.holdOrder = false;
+          }
         } else if (this.stanceFor(u.ownerSeat) === 'guard') {
           // GUARD: escort the nearest living hero, loosely fanned out by id.
           u.route = null;

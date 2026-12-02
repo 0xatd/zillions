@@ -1957,7 +1957,8 @@ class App {
       [[cx, cz], [cx + Math.cos(a) * (plan?.reach || 14), cz + Math.sin(a) * (plan?.reach || 14)]]);
     if (plan?.roads) g.add(buildColonyStreets(this.map, plan.roads, this.game?.culture));
     if (plan?.kit) g.add(buildFortressBoundary(this.map, plan, cx, cz));
-    for (const [[ax, az], [bx, bz]] of (plan?.roads || ['defended-west-cove','P27','P23','P21','P18','P15','played-south','played-SE','P26','P22','P20','P16','P13','P12','P02','P03','P04','P05','P06','P08','P09','P10','P11'].includes(this.map.sites?.[siteIdx]?.referenceId) ? [] : streets)) {
+    const pearlWear = this.game.pearlBell && this.map.sites?.[siteIdx]?.referenceId === 'played-SW';
+    for (const [[ax, az], [bx, bz]] of (plan?.roads || pearlWear || ['defended-west-cove','P27','P23','P21','P18','P15','played-south','played-SE','P26','P22','P20','P16','P13','P12','P02','P03','P04','P05','P06','P08','P09','P10','P11'].includes(this.map.sites?.[siteIdx]?.referenceId) ? [] : streets)) {
       const len = Math.hypot(bx - ax, bz - az);
       if (len < 0.1) continue;
       const a = Math.atan2(bz - az, bx - ax);
