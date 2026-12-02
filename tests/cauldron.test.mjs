@@ -6,6 +6,9 @@ import { CAULDRON_ID, levelById } from '../src/config.js';
 import { CITY_PLANS, generatePlots, rampartReach } from '../src/plots.js';
 import { TerrainField } from '../src/terrain.js';
 import { Game } from '../src/game.js';
+import { rampartLayer, rampartStep, deckSegment, rampartY, RAMPART_RANGE } from '../src/rampart.js';
+import { setCastleGate, ownedGate } from '../src/castle-gates.js';
+import { levelById as lv } from '../src/config.js';
 import { customMapCatalog } from '../src/custom-map-catalog.js';
 import { publicRoomMapAllowed, roomSetupFromRow } from '../src/lobby-reliability.js';
 import { lobbySeatLimit } from '../src/lobby-computers.js';
@@ -82,7 +85,7 @@ test('The Cauldron is a survival-only custom level on the Cauldron plan, outside
   }
 });
 
-test('The plan: four corner gates, a ward turned half a ring from them, towers on every lobe', () => {
+test('The plan: a square hold, a gate on every side, a ward that opens east and west', () => {
   const map = buildMap();
   const { s: site, idx } = centralSite(map);
   assert.ok(rampartReach(map, site, { levelId: level.id }) > 0);
@@ -92,26 +95,20 @@ test('The plan: four corner gates, a ward turned half a ring from them, towers o
   const ward = walls.filter((p) => p.role === 'inner');
   assert.equal(rampart.filter((p) => p.gate).length, 4, 'four outer gates');
   assert.equal(ward.filter((p) => p.gate).length, 2, 'two ward gates');
-  // Outer gates sit on the diagonals of the plan frame, ward gates on the axes:
-  // the angle from any outer gate to the nearest ward gate is a quarter turn.
-  const cx = plots.find((p) => p.kind === 'hq').cx, cz = plots.find((p) => p.kind === 'hq').cz;
-  const angleOf = (g) => Math.atan2(g[1] + 0.5 - cz, g[0] + 0.5 - cx);
-  const wardAngles = ward.filter((p) => p.gate).map((p) => angleOf(p.gate));
-  for (const g of rampart.filter((p) => p.gate)) {
-    const a = angleOf(g.gate);
-    const nearest = Math.min(...wardAngles.map((w) => Math.abs(Math.atan2(Math.sin(w - a), Math.cos(w - a)))));
-    assert.ok(nearest > 0.6 && nearest < 1.0, `outer gate at ${a.toFixed(2)} is a quarter turn (${nearest.toFixed(2)}) from the nearest ward gate`);
-  }
+  const hq = plots.find((p) => p.kind === 'hq');
+  const angleOf = (g) => Math.atan2(g[1] + 0.5 - hq.cz, g[0] + 0.5 - hq.cx);
+  // Outer gates on the four compass axes; ward gates east and west only.
+  const axis = (a) => Math.min(...[0, Math.PI / 2, Math.PI, -Math.PI / 2, -Math.PI].map((t) => Math.abs(a - t)));
+  for (const g of rampart.filter((p) => p.gate)) assert.ok(axis(angleOf(g.gate)) < 0.1, 'outer gate on an axis');
+  for (const g of ward.filter((p) => p.gate)) assert.ok(Math.abs(Math.sin(angleOf(g.gate))) < 0.1, 'ward gate east or west');
   const towers = plots.filter((p) => p.kind === 'tower');
-  assert.equal(towers.filter((p) => p.bastion).length, 4, 'a bastion tower on every lobe');
+  assert.equal(towers.filter((p) => p.bastion).length, 4, 'a bastion tower in every cut corner');
   assert.equal(towers.filter((p) => p.innerGate).length, 4, 'two towers outside each ward gate');
-  // The town lives inside the ward; the farms are out in the yard.
   const R = CITY_PLANS.cauldron.inner.radius;
-  const inside = (p) => Math.hypot(p.cx - cx, p.cz - cz) < R;
+  const inside = (p) => Math.max(Math.abs(p.cx - hq.cx), Math.abs(p.cz - hq.cz)) < R;
   assert.ok(plots.filter((p) => p.kind === 'house' && inside(p)).length >= 6, 'houses behind the inner wall');
   assert.ok(plots.filter((p) => p.kind === 'mill' && inside(p)).length >= 2, 'mills behind the inner wall');
-  assert.ok(plots.filter((p) => p.kind === 'farm' && !inside(p) && Math.hypot(p.cx - cx, p.cz - cz) < 20).length >= 2, 'farms in the yard');
-  // Every hive can march to the Keep: the gates are open and the lanes connect.
+  assert.ok(plots.filter((p) => p.kind === 'farm' && !inside(p)).length >= 2, 'farms in the yard');
   const seen = floodFromKeep(map, plots);
   for (const [nx, nz] of map.nestSpots) assert.ok(near(seen, nx, nz), `nest at ${nx},${nz} reaches the Keep`);
 });
@@ -186,4 +183,137 @@ test('Lobby, catalog and reward rules admit the Cauldron as a survival map only'
   assert.notEqual(fresh.error, 'invalid_level');
   const campaign = validateMatchReport(report({ mode: 'campaign' }), { campaignCleared: 0, lootTable: null });
   assert.equal(campaign.error, 'invalid_level', 'no campaign report on the survival hold');
+});
+
+// ---- the rampart walk --------------------------------------------------------
+
+// Breadth-first over the climber step rule from one tile; returns the path
+// (tile keys) to a goal tile, or null.
+function climbPath(g, from, to) {
+  const L = rampartLayer(g), N = L.N;
+  const prev = new Map([[from, -1]]), q = [from];
+  for (let i = 0; i < q.length; i++) {
+    const c = q[i];
+    if (c === to) break;
+    for (const d of [1, -1, N, -N]) {
+      const n = c + d;
+      if (prev.has(n) || !rampartStep(g, L, c, n)) continue;
+      prev.set(n, c); q.push(n);
+    }
+  }
+  if (!prev.has(to)) return null;
+  const path = [];
+  for (let k = to; k !== -1; k = prev.get(k)) path.unshift(k);
+  return path;
+}
+
+function liveGame(seed = 5, heroes = 'scott') {
+  return new Game(buildMap(), 'normal', heroes, null, level.id, 'survival', { rngSeed: seed });
+}
+
+test('Every wall section is its own walk with a ramp; ramps join the courtyard to the deck', () => {
+  const g = liveGame();
+  const L = rampartLayer(g);
+  assert.ok(L, 'the Cauldron has a rampart walk');
+  const segs = g.plots.find((p) => p.kind === 'hq').rampart.segments;
+  assert.equal(segs.length, 6, 'four outer sections and two ward sections');
+  const keep = (Math.round(g.hq.cz) + 4) * L.N + Math.round(g.hq.cx);
+  for (const s of segs) {
+    assert.ok(s.ramps.length >= 1, `section ${s.id} has a ramp`);
+    for (const [x, z, dx, dz] of s.ramps) {
+      const foot = (z - 2 * dz) * L.N + (x - 2 * dx), deck = z * L.N + x;
+      assert.equal(L.seg[deck], s.id);
+      assert.ok(climbPath(g, foot, deck), 'the ramp climbs onto its own section');
+    }
+    // And from the courtyard by the Keep a climber reaches every section.
+    const [x, z] = s.tiles[s.tiles.length >> 1];
+    if (s.ramps.length && g.map.isWalkable(Math.round(g.hq.cx), Math.round(g.hq.cz) + 4)) {
+      assert.ok(climbPath(g, keep, z * L.N + x), `section ${s.id} reachable from the Keep`);
+    }
+  }
+});
+
+test('No rampart path crosses a gate: section to section runs through the courtyard', () => {
+  const g = liveGame();
+  const L = rampartLayer(g), N = L.N;
+  const segs = g.plots.find((p) => p.kind === 'hq').rampart.segments;
+  for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
+    const a = segs[i].tiles[0], b = segs[j].tiles[0];
+    const path = climbPath(g, a[1] * N + a[0], b[1] * N + b[0]);
+    assert.ok(path, `section ${i} to ${j} has a route`);
+    // The route has to come down: some step of it is ground (no section).
+    assert.ok(path.some((k) => L.seg[k] < 0), `section ${i} to ${j} goes down to the ground`);
+    // And the deck never steps directly from one section onto another.
+    for (let s = 1; s < path.length; s++) {
+      const p0 = L.seg[path[s - 1]], p1 = L.seg[path[s]];
+      assert.ok(!(p0 >= 0 && p1 >= 0 && p0 !== p1), 'no deck step across a gate');
+    }
+  }
+  // Gate tiles themselves are never deck.
+  for (const p of g.plots.filter((q) => q.kind === 'wall' && q.arch)) {
+    for (const [x, z] of p.arch) assert.equal(L.seg[z * N + x], -1);
+  }
+});
+
+test('Bugs never path onto the walk; a hero climbs it, stands high and reaches further', () => {
+  const g = liveGame(9);
+  const L = rampartLayer(g), N = L.N;
+  // The horde flow treats every standing deck tile as wall.
+  g._recomputeFlow?.();
+  const deckTiles = g.plots.find((p) => p.kind === 'hq').rampart.segments.flatMap((s) => s.tiles);
+  for (const [x, z] of deckTiles) assert.notEqual(g.occ[z * N + x], 0, 'deck sits on a solid wall tile');
+  for (let i = 0; i < 30 * 30; i++) g.update(1 / 30);
+  for (const zb of g.zombies) assert.ok(deckSegment(g, zb) < 0, 'no bug on the walk');
+  // Order the hero up a ramp onto the deck.
+  const h = g.heroes[0];
+  const [x, z, dx, dz] = g.plots.find((p) => p.kind === 'hq').rampart.segments[0].ramps[0];
+  const ground = h.weapon || h.def;
+  const before = g.heroRange(h);
+  h.x = x + 0.5 - 3 * dx; h.z = z + 0.5 - 3 * dz;
+  for (let i = 0; i < 30 * 6 && deckSegment(g, h) < 0; i++) g._moveActor(h, dx, dz, 4, 1 / 30, x + 0.5, z + 0.5);
+  assert.equal(deckSegment(g, h), 0, 'the hero is up on the walk');
+  assert.ok(rampartY(g, h) > 2, 'and stands at deck height');
+  assert.ok(Math.abs(g.heroRange(h) - before - RAMPART_RANGE) < 1e-9, 'height adds reach');
+  void ground;
+  // Walking straight off the wall face is not allowed; it is a drop.
+  const sx = h.x, sz = h.z;
+  for (let i = 0; i < 60; i++) g._moveActor(h, -dz || dx, -dx || dz, 4, 1 / 30);
+  assert.ok(deckSegment(g, h) === 0 || rampartY(g, h) > 0, 'still on the walk or its ramp');
+  void sx; void sz;
+});
+
+test('Blast doors: shut blocks everyone, open lets everyone through, state survives a snapshot', () => {
+  const g = liveGame(3);
+  const outer = g.plots.filter((p) => p.kind === 'wall' && p.gate && p.role === 'rampart');
+  const ward = g.plots.filter((p) => p.kind === 'wall' && p.gate && p.role === 'inner');
+  assert.ok(outer.every((p) => ownedGate(g, p) && p.gateOpen === false), 'outer gates start shut');
+  assert.ok(ward.every((p) => p.gateOpen === true), 'ward gates start open');
+  const N = g.map.size, gate = outer[0];
+  const archK = gate.arch.map(([x, z]) => z * N + x);
+  assert.ok(archK.every((k) => g.occ[k] !== 0 && !g.gateIds.has(g.occ[k])), 'shut: the arch is solid to all');
+  assert.equal(setCastleGate(g, 0, gate.id, true), true);
+  assert.ok(archK.every((k) => g.occ[k] === 0), 'open: the arch is clear for all');
+  const snap = JSON.parse(JSON.stringify(g.snapshot()));
+  const g2 = new Game(buildMap(), 'normal', 'scott', snap, level.id, 'survival', { rngSeed: 3 });
+  assert.equal(g2.plots.find((p) => p.id === gate.id).gateOpen, true, 'open survives restore');
+  assert.ok(archK.every((k) => g2.occ[k] === 0));
+  assert.equal(setCastleGate(g2, 0, gate.id, false), true);
+  assert.ok(archK.every((k) => g2.occ[k] !== 0), 'and shuts again');
+  // Same seed, same run with the walk in play.
+  const a = liveGame(21);
+  for (let i = 0; i < 30 * 60; i++) a.update(1 / 30);
+  const sa = a.snapshot();
+  const b = liveGame(21);
+  for (let i = 0; i < 30 * 60; i++) b.update(1 / 30);
+  assert.deepEqual(b.snapshot(), sa, 'same seed, same run');
+});
+
+test('Levels without the flags keep their old walls and gates', () => {
+  const stock = lv(1);
+  assert.ok(!stock.rampartWalls && !stock.gateDoors);
+  const m = new TerrainField(stock.seed, stock.theme, { size: stock.size, nests: stock.nests });
+  const g = new Game(m, 'normal', 'scott', null, 1, 'campaign', { rngSeed: 2 });
+  assert.equal(rampartLayer(g), null);
+  assert.ok(g.plots.filter((p) => p.kind === 'wall' && p.gate).every((p) => !ownedGate(g, p)));
+  assert.ok(!g.plots.some((p) => p.rampart));
 });

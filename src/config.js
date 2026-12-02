@@ -1111,10 +1111,12 @@ CUSTOM_LEVELS.push({
   ...LEVELS[0], id: CAULDRON_ID, name: 'The Cauldron',
   seed: 120606, size: 144, nests: 4, mult: 0.9, rewardMult: 1.3, balanceLevel: 2,
   cauldron: true, survivalOnly: true, localOnly: false, quests: [],
+  rampartWalls: true, gateDoors: true,
   economy: { startGold: 110, income: 0.9, pressure: 0.95 },
   theme: { terrain: 'moor', city: 'cauldron', liquidName: 'Black water',
-    palette: { grass: 0x5b6650, forest: 0x3a4a44, canopy: 0x6f8a72, water: 0x1d3340, mountain: 0x7a7f84, sand: 0x8b8a7a, path: 0x9a927c, sky: 0x6f7f8c, skyTop: 0x1c2630, shadow: 0x0b1018 } },
-  blurb: 'A ringed hold under a sunless sky. Four corner gates, an inner ward turned half a ring from them, and the dead coming down every lane. Hold the Cauldron.',
+    night: true,
+    palette: { grass: 0x343b44, forest: 0x1d242b, canopy: 0x2c3a44, water: 0x0c1a2e, mountain: 0x22272e, sand: 0x3e4248, path: 0x5f656e, sky: 0x1e2a3a, skyTop: 0x05080e, shadow: 0x04060a } },
+  blurb: 'A square bulkhead hold under a sunless sky. Four blast-door gates, a rampart walk your heroes can climb by its ramps, an inner ward that only opens east and west, and a swarm coming down every lane. Hold the Cauldron.',
 });
 export function enableLocalCastleTrial(){
  if(!CUSTOM_LEVELS.some(l=>l.id===CASTLE_TRIAL_ID)){

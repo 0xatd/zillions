@@ -15,6 +15,8 @@ import { clampViewAxis } from './camera-footprint.js';
 import { heroChipAllowed, heroIndicator } from './hero-indicator.js';
 import {occupationHint} from './castle-capture-tutorial.js';
 import {ownedGate} from './castle-gates.js';
+import { bulkheadContext, buildBulkheadTile, buildRampartDress } from './rampart-art.js';
+import { rampartY } from './rampart.js';
 import {pondSurveyOwner} from './castle-pond-survey.js';
 import {syncCaisson} from './castle-pearl-bell.js';
 import {syncSaddle} from './castle-empty-saddle.js';
@@ -7248,7 +7250,7 @@ class App {
         const yaw = Math.atan2(v.sx, v.sz) - rec.mesh.rotation.y;
         const c = Math.cos(yaw), s = Math.sin(yaw);
         return { x: fx + offset.x * c + offset.z * s,
-          y: this.map.groundY(fx, fz) + wallHeight(u) + offset.y,
+          y: this.map.groundY(fx, fz) + this._lift(u) + offset.y,
           z: fz + offset.z * c - offset.x * s };
       }
       if (u && u.hero) {
@@ -7885,7 +7887,7 @@ class App {
     }
     for (const u of g.units) {
       if (u.hp < u.maxHp && (!rivalInView(g, u) || visibleInFog(vision, u.x, u.z))) {
-        add(u.x, gy(u.x, u.z) + wallHeight(u) + arsenalHeight(u) + 1.45, u.z, Math.max(0, u.hp / u.maxHp), 0.8);
+        add(u.x, gy(u.x, u.z) + this._lift(u) + arsenalHeight(u) + 1.45, u.z, Math.max(0, u.hp / u.maxHp), 0.8);
       }
     }
     for (const zb of g.zombies) {
@@ -8381,7 +8383,9 @@ class App {
       [frontageTile % this.map.size + .5, Math.floor(frontageTile / this.map.size) + .5];
     const ownedWard = b.kind === 'wall' ? plots.find(p => p.id === b.plotId) : null;
     const controlledGate = ownedGate(this.game, ownedWard);
-    const mesh = buildBuildingMesh(b, {
+    // Bulkhead walls (a level with rampart walks) draw their own wall pieces.
+    const bulkhead = b.kind === 'wall' && this._bulkhead && this._bulkhead.wall.has(b.z * this.map.size + b.x);
+    const mesh = bulkhead ? buildBulkheadTile(b, this._bulkhead) : buildBuildingMesh(b, {
       controlledGate, gateOpen: ownedWard?.gateOpen,
       mapSize: this.game.map.size, wallTiles: this._wallTiles,
       archTiles: this._archTiles, gateMain: this._gateMain, gateSupports: this._gateSupports,
@@ -8392,7 +8396,7 @@ class App {
       gatePlot: cinderFortress && b.gate ? plots.find(plot => plot.id === b.plotId) : null,
       groundY: (x, z) => this.map.groundY(x, z),
     });
-    if (b.gate && controlledGate) {
+    if (!bulkhead && b.gate && controlledGate) {
       // One shutter per surviving arch tile: never draw a closed door across a breach.
       const [A,B]=this._gateSupports.get(ownedWard.gate[1]*this.map.size+ownedWard.gate[0])||[];
       const yaw = A && B ? -Math.atan2(B[1] - A[1], B[0] - A[0]) : 0;
@@ -8401,7 +8405,7 @@ class App {
       mesh.userData.gatePlot = ownedWard.id;
       mesh.userData.gateShutter = panel;
     }
-    if (deckPlot(ownedWard)) {
+    if (!bulkhead && deckPlot(ownedWard)) {
       const height = deckHeight(this.map, ownedWard, b.x, b.z);
       const plate = new THREE.Mesh(new THREE.BoxGeometry(1.02, .14, 1.02),
         new THREE.MeshLambertMaterial({ color: 0x737d78 }));
@@ -8443,6 +8447,7 @@ class App {
 
   _syncBuildings(dt = 0) {
     const g = this.game;
+    this._syncRampartDress();
     const coast = this.terrain?.userData.coastalRuins;
     if (coast) {
       const id = this.map.sites[g.site]?.referenceId;
@@ -8455,8 +8460,10 @@ class App {
       const artTier = (plot ? plot.tier : 1) + ':' + (plot ? plot.branch || '' : '');
       const supportKey = b.gate ? (this._gateSupports?.get(b.z*this.map.size+b.x)||[]).map(([x,z])=>!this._wallTiles.has(z*this.map.size+x)||!!g.occ[z*this.map.size+x]).join(',') : '';
       const ramp = deckPlot(plot) ? wallRamp(g, b.x, b.z) : null;
+      // A bulkhead wall's pylons and doors both show their gate's state.
+      const bk = this._bulkhead?.wall.has(b.z*this.map.size+b.x) && (b.gate || this._bulkhead.gateOf.has(b.z*this.map.size+b.x));
       const tierKey = artTier + ':' + supportKey
-        + (ramp ? `:ramp:${ramp.dx},${ramp.dz}` : '');
+        + (ramp ? `:ramp:${ramp.dx},${ramp.dz}` : '') + (bk && plot?.gateOpen ? ':open' : '');
       let rec = this.buildingMeshes.get(b.id);
       const priorSpawnT = rec?.artTier === artTier ? rec.spawnT : undefined;
       if (rec && rec.tierKey !== tierKey) { // upgraded in place — rebuild the mesh
@@ -8515,6 +8522,25 @@ class App {
   // for it. Every despawn path that drops a dynamically-built mesh (unit,
   // loot, nest) must dispose it explicitly or those buffers leak for the
   // rest of the session.
+  // The rampart walk's scenery (plated floor, curbs, ramps), once per match.
+  _syncRampartDress() {
+    const g = this.game;
+    const key = g?.level?.rampartWalls ? g.plots.find(p => p.kind === 'hq' && p.rampart) : null;
+    if (this._rampartDressFor === key && (key || !this._rampartDress)) return;
+    if (this._rampartDress) { this.scene.remove(this._rampartDress); this._disposeObject3D(this._rampartDress); this._rampartDress = null; }
+    this._rampartDressFor = key;
+    this._bulkhead = key ? bulkheadContext(g, (x, z) => this.map.groundY(x, z)) : null;
+    if (!key) return;
+    const N = this.map.size;
+    const isPath = (x, z) => this.map.tiles[z * N + x] === TILE.PATH;
+    this._rampartDress = buildRampartDress(g, this._bulkhead, isPath);
+    dressObject(this._rampartDress, this.tacticalVisuals?.preset?.materials !== 'lambert');
+    this.scene.add(this._rampartDress);
+  }
+
+  // Height of a unit above the ground: a castle deck station or a rampart walk.
+  _lift(u) { return wallHeight(u) + rampartY(this.game, u); }
+
   _disposeObject3D(obj) {
     if (!obj) return;
     obj.traverse((o) => {
@@ -8777,7 +8803,7 @@ class App {
       const teamRing = rec.mesh.userData.teamRing;
       if (teamRing) teamRing.material.color.setHex(rec.hit ? 0xfff6ee : teamRing.userData.teamColor);
       rec.lastHp = u.hp;
-      const ground = this.map.groundY(u.x, u.z)+wallHeight(u);
+      const ground = this.map.groundY(u.x, u.z)+this._lift(u);
       const preset = this.tacticalVisuals?.preset;
       const lod = preset?.impostorDistance || 0;
       const dx = u.x - this.focus.x;
@@ -9334,7 +9360,7 @@ class App {
           this._inspectRing=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0xff7777,transparent:true,opacity:.9,depthWrite:false}));
         }
         if(!this._inspectRing.parent)this.scene.add(this._inspectRing);
-        this._inspectRing.visible=true;this._inspectRing.position.set(unit.x,this.map.groundY(unit.x,unit.z)+wallHeight(unit)+.1,unit.z);
+        this._inspectRing.visible=true;this._inspectRing.position.set(unit.x,this.map.groundY(unit.x,unit.z)+this._lift(unit)+.1,unit.z);
         enemyShown=true;
       }
     }
@@ -9842,7 +9868,7 @@ class App {
       for(const [actors,enemy] of actorsBySide)for(const unit of actors){
         if(unit.dead||unit.hp<=0)continue;
         if (!railTargeting && (enemy || rivalInView(this.game, unit)) && !visibleInFog(vision, unit.x, unit.z)) continue;
-        const height = this.map.groundY(unit.x, unit.z) + wallHeight(unit) + arsenalHeight(unit);
+        const height = this.map.groundY(unit.x, unit.z) + this._lift(unit) + arsenalHeight(unit);
         const world = new THREE.Vector3(unit.x, height + (unit.def.air ? 0.1 : unit.hero ? 1.3 : 0.9), unit.z);
         const screen=world.clone().project(this.camera);
         if(screen.z< -1||screen.z>1)continue;
@@ -10265,7 +10291,7 @@ class App {
     for (const unit of this.game.zombies) {
       if (unit.dead || unit.hp <= 0) continue;
       if (!vision.some((v) => Math.hypot(v.x - unit.x, v.z - unit.z) < v.radius)) continue;
-      const height = this.map.groundY(unit.x, unit.z) + wallHeight(unit) + arsenalHeight(unit);
+      const height = this.map.groundY(unit.x, unit.z) + this._lift(unit) + arsenalHeight(unit);
       const world = new THREE.Vector3(unit.x, height + (unit.def.air ? 0.1 : 0.9), unit.z);
       const screen = world.clone().project(this.camera);
       if (screen.z < -1 || screen.z > 1) continue;
@@ -10383,7 +10409,7 @@ class App {
     }
     // The camera moved this frame; refresh its matrices so the projection is current.
     this.camera.updateMatrixWorld();
-    const head = (this.map?.groundY(h.x, h.z) || 0) + wallHeight(h) + arsenalHeight(h) + 2.6;
+    const head = (this.map?.groundY(h.x, h.z) || 0) + this._lift(h) + arsenalHeight(h) + 2.6;
     const ndc = _heroNdc.set(h.x, head, h.z).project(this.camera);
     const width = window.innerWidth, height = window.innerHeight;
     const x = (ndc.x + 1) * width / 2, y = (1 - ndc.y) * height / 2;
@@ -11052,6 +11078,12 @@ class App {
     this.hemi.color.setRGB(0.78, 0.88, 1).lerp(shadow, (1 - b) * 0.4);
     this.hemi.groundColor.copy(shadow);
     this.amb.intensity = pbr ? (high ? 0.045 : 0.11) : 0.35;
+    if (g.level?.theme?.night) {
+      // A cool night: a dim blue key, so beacons and light strips carry the scene.
+      this.sun.intensity *= 0.5;
+      this.sun.color.lerp(_tmpColD.setRGB(0.62, 0.74, 1), 0.65);
+      this.hemi.intensity *= 0.75;
+    }
     this.amb.color.copy(shadow).lerp(_tmpColD.setRGB(1, 1, 1), 0.45);
     horizon.lerp(shadow, (1 - b) * 0.6);
     top.lerp(shadow, (1 - b) * 0.7);

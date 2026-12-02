@@ -15,6 +15,7 @@ import {newCastleRelations,offerCastleAlliance} from './castle-relations.js';
 import {seatAllied,unitSeat,raidTarget,rivalContact,strikeRival,finishCastleSides} from './castle-rival-combat.js';
 import {castleScoutArrivals} from './castle-scout-arrivals.js';
 import {station,tickDeck,wallHeight,orderDeck} from './castle-wall-walk.js';
+import {rampartLayer,rampartStep,rampartStand,deckSegment,RAMPART_RANGE} from './rampart.js';
 import { STRONGHOLDS, fortressTiles, scheduleCastleOpening } from './castle-strongholds.js';
 import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
@@ -1007,6 +1008,8 @@ export class Game {
       .sort((a, b) => a.d - b.d)[0];
     this.heroSetups.forEach((e, i) => this._spawnHero(e.k, site.s.x - 2 + (i % 2) * 3, site.s.z + 7 + Math.floor(i / 2) * 2, e.camp));
     this.foundCity(site.idx, 0);
+    // Blast doors: the outer gates open shut, the ward gates open.
+    for (const plot of this.plots) if (plot.kind === 'wall' && plot.gate) plot.gateOpen = plot.role === 'inner';
     for (const plot of this.plots) {
       if (plot.kind === 'wall' || (plot.kind === 'tower' && (plot.bastion || plot.innerGate))) this._construct(plot, true);
     }
@@ -4122,7 +4125,8 @@ export class Game {
 
   heroRange(h) {
     const w = h.weapon || h.def;
-    return w.range + ((h.mods && h.mods.range) || 0) + spellRangeBonus(h);
+    return w.range + ((h.mods && h.mods.range) || 0) + spellRangeBonus(h)
+      + (deckSegment(this, h) >= 0 ? RAMPART_RANGE : 0); // the wall top sees further
   }
 
   heroUltDamageMult(h) {
@@ -4797,9 +4801,18 @@ export class Game {
     const directHero = a.hero && gx == null;
     // If somehow inside a building footprint, any walkable step out is legal.
     const occupied = this.occ[(a.z | 0) * this.map.size + (a.x | 0)];
-    const trapped = (occupied > 0 && !this.gateIds.has(occupied))
-      || !this.map.isWalkable(a.x | 0, a.z | 0);
+    // A hero on a rampart walk stands on a wall tile by right: the walk has its
+    // own step rule (rampart.js) — along the segment, or down its own ramps.
+    const walk = a.hero ? rampartLayer(this) : null;
+    const fromK = (a.z | 0) * this.map.size + (a.x | 0);
+    const decked = !!walk && deckSegment(this, a) >= 0;
+    const trapped = !decked && ((occupied > 0 && !this.gateIds.has(occupied))
+      || !this.map.isWalkable(a.x | 0, a.z | 0));
     const pass = (x, z) => {
+      if (walk && !trapped) {
+        const tx = x | 0, tz = z | 0;
+        return tx >= 0 && tz >= 0 && tx < walk.N && tz < walk.N && rampartStep(this, walk, fromK, tz * walk.N + tx);
+      }
       if (!this.map.isWalkable(x | 0, z | 0)) return false;
       if (trapped) return true;
       const id = this.occ[(z | 0) * this.map.size + (x | 0)];
@@ -4882,21 +4895,27 @@ export class Game {
   // `full` floods the whole map instead of the planner's window — used only
   // for a route's destination (a handful of distinct tiles), never per
   // waypoint, so the cost stays a few floods per building change.
-  _goalField(gx, gz, full = false) {
+  _goalField(gx, gz, full = false, climber = false) {
     const N = this.map.size, R = 36;
+    const walk = climber ? rampartLayer(this) : null;
     const W = full ? N : R * 2 + 1;
     const cx = Math.max(0, Math.min(N - 1, gx | 0)), cz = Math.max(0, Math.min(N - 1, gz | 0));
     const stamp = this._occStamp || 0;
     if (!this._goalFields || this._goalStamp !== stamp) { this._goalFields = new Map(); this._goalStamp = stamp; }
-    const key = cz * N + cx + (full ? N * N : 0);
+    const key = cz * N + cx + (full ? N * N : 0) + (walk ? 2 * N * N : 0);
     let f = this._goalFields.get(key);
     if (f) return f;
     const ox = full ? 0 : cx - R, oz = full ? 0 : cz - R;
     const d = new Int16Array(W * W).fill(-1);
     const q = new Int32Array(W * W);
     const occ = this.occ;
-    const pass = (x, z) => x >= 0 && z >= 0 && x < N && z < N && this.map.isWalkable(x, z)
-      && (occ[z * N + x] === 0 || this.gateIds.has(occ[z * N + x]));
+    const pass = walk
+      ? (x, z) => x >= 0 && z >= 0 && x < N && z < N && rampartStand(this, walk, z * N + x)
+      : (x, z) => x >= 0 && z >= 0 && x < N && z < N && this.map.isWalkable(x, z)
+        && (occ[z * N + x] === 0 || this.gateIds.has(occ[z * N + x]));
+    // A climber's field follows the rampart step rule: the walk joins the
+    // ground only at its ramps. Flood from the goal, so test the step INTO c.
+    const edge = walk ? (x0, z0, x1, z1) => rampartStep(this, walk, z0 * N + x0, z1 * N + x1) : null;
     let head = 0, tail = 0;
     // Seed the goal, or, when it sits in a building or on rock, the open
     // ground hugging it.
@@ -4917,11 +4936,12 @@ export class Game {
         if (nx < 0 || nz < 0 || nx >= W || nz >= W) continue;
         const nc = nz * W + nx;
         if (d[nc] >= 0 || !pass(ox + nx, oz + nz)) continue;
+        if (edge && !edge(ox + nx, oz + nz, ox + lx, oz + lz)) continue;
         d[nc] = d[c] + 1;
         q[tail++] = nc;
       }
     }
-    f = { ox, oz, W, d, pass };
+    f = { ox, oz, W, d, pass, edge };
     if (this._goalFields.size > 96) this._goalFields.delete(this._goalFields.keys().next().value);
     this._goalFields.set(key, f);
     return f;
@@ -4930,7 +4950,7 @@ export class Game {
   // Walk distance from the actor's tile to a goal: -2 outside the planner's
   // window (unknown), -1 cut off, else tiles.
   _fieldReach(a, gx, gz, full = false) {
-    const f = this._goalField(gx, gz, full);
+    const f = this._goalField(gx, gz, full, !!a.hero);
     const lx = (a.x | 0) - f.ox, lz = (a.z | 0) - f.oz;
     if (lx < 0 || lz < 0 || lx >= f.W || lz >= f.W) return -2;
     return f.d[lz * f.W + lx];
@@ -4939,7 +4959,7 @@ export class Game {
   // Heading down a goal field from an actor's tile; null when the actor is
   // outside the window or cut off from the goal.
   _fieldDir(a, gx, gz, full = false) {
-    const f = this._goalField(gx, gz, full);
+    const f = this._goalField(gx, gz, full, !!a.hero);
     const at = (x, z) => {
       const lx = x - f.ox, lz = z - f.oz;
       return lx < 0 || lz < 0 || lx >= f.W || lz >= f.W ? -1 : f.d[lz * f.W + lx];
@@ -4956,6 +4976,7 @@ export class Game {
         const v = at(x + ox, z + oz);
         if (v < 0 || v >= bd) continue;
         if (ox && oz && (!f.pass(x + ox, z) || !f.pass(x, z + oz))) continue;
+        if (f.edge && (!f.edge(x, z, x + ox, z + oz) || (ox && oz && (!f.edge(x, z, x + ox, z) || !f.edge(x, z, x, z + oz))))) continue;
         bd = v; bx = ox; bz = oz;
       }
       if (!bx && !bz) break;
@@ -4966,6 +4987,7 @@ export class Game {
       // actor and aimed it into a notch wall.
       const open = segOpen(a.x, a.z, px, pz, f.pass);
       if (!open && aimX != null) break;
+      if (f.edge && aimX != null) break; // a climber aims one tile ahead: the step rule is per tile
       aimX = px; aimZ = pz;
       if (here === 0) break;
     }
@@ -5979,6 +6001,8 @@ export class Game {
 
   _enemyCanReach(zb, unit, distance, range) {
     return !unit.dead && !unit.stealth && this._enemyCanTarget(zb, unit)
+      // Biters cannot climb: a hero up on the rampart walk is out of their reach.
+      && (zb.def.air || range > 0 || !unit.hero || deckSegment(this, unit) < 0)
       && (zb.def.air || (range > 0 && distance <= range ** 2)
         || this._walkLine(zb.x, zb.z, unit.x, unit.z));
   }

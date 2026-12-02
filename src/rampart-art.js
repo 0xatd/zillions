@@ -1,0 +1,445 @@
+// Bulkhead walls: the renderer side of the rampart walk (rampart.js).
+//
+// Armored plasteel wall blocks a tile and a half thick, with a flat walkable
+// deck, a toothed parapet lip on the outer edge, panel seams, rivets and a
+// light strip on both faces, a lighter curb and a dark contact shadow at the
+// foot. Gate pylons and corner turret housings stand taller and wider than the
+// wall and carry energy beacons; every gate has a blast door that reads at a
+// glance: shut and red, or sunk into the floor and green. Grated ramps climb
+// to the deck; the courtyard is a plated floor with curbed streets.
+//
+// Procedural geometry and vertex colour only: no textures from disk.
+import * as THREE from 'three';
+import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
+
+export const BULKHEAD = {
+  top: 0xaab4c0, topAlt: 0x97a2ae, side: 0x434c58, foot: 0x14181e, seam: 0x1b2027,
+  trim: 0x8d97a2, tooth: 0xbcc6d0, strip: 0x5fcfff, stripIn: 0x3e8fc0,
+  beacon: 0x52b9ff, locked: 0xff3d2e, open: 0x37f2a4,
+  steel: 0x2b323b, steelLight: 0x56606c, grate: 0x66717d, grateDark: 0x20262d,
+  hazard: 0xe9b237, curb: 0x9ea7b1, rivet: 0x7d8792,
+};
+
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const _c0 = new THREE.Color(), _c1 = new THREE.Color(), _c2 = new THREE.Color(), _c3 = new THREE.Color();
+
+// A bag of geometries that merge into one mesh per material.
+function bag() {
+  const list = [];
+  const push = (geo, color, shade) => {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    if (geo !== g) geo.dispose();
+    g.deleteAttribute('uv');
+    const pos = g.getAttribute('position'), nor = g.getAttribute('normal');
+    const col = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      shade(i, pos, nor, _c3.setHex(color));
+      col[i * 3] = _c3.r; col[i * 3 + 1] = _c3.g; col[i * 3 + 2] = _c3.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    list.push(g);
+    return g;
+  };
+  return {
+    list,
+    // An axis box, centre (x, y, z), shaded light on top and dark at the foot.
+    box(w, h, d, x, y, z, top, side = top, foot = side, ry = 0) {
+      const geo = new THREE.BoxGeometry(w, h, d);
+      _c0.setHex(top); _c1.setHex(side); _c2.setHex(foot);
+      const g = push(geo, top, (i, pos, nor, out) => {
+        const ny = nor.getY(i);
+        if (ny > 0.5) out.copy(_c0);
+        else if (ny < -0.5) out.copy(_c2);
+        else out.copy(_c2).lerp(_c1, Math.min(1, Math.max(0, (pos.getY(i) + h / 2) / h)));
+      });
+      if (ry) g.rotateY(ry);
+      g.translate(x, y, z);
+      return g;
+    },
+    flat(geo, color) { return push(geo, color, (i, pos, nor, out) => out); },
+    mesh(material) {
+      if (!list.length) return null;
+      const merged = mergeGeometries(list, false);
+      for (const g of list) g.dispose();
+      list.length = 0;
+      const m = new THREE.Mesh(merged, material);
+      return m;
+    },
+  };
+}
+
+const bodyMat = () => new THREE.MeshLambertMaterial({ vertexColors: true });
+const glowMat = () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+const addMat = (opacity) => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity,
+  blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+const shadeMat = () => new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.42, depthWrite: false });
+
+function finish(group, B, G, A, S) {
+  const body = B.mesh(bodyMat());
+  if (body) { body.castShadow = true; body.receiveShadow = true; group.add(body); }
+  const glow = G.mesh(glowMat());
+  if (glow) { glow.userData.ink = true; group.add(glow); }
+  const add = A.mesh(addMat(0.24));
+  if (add) { add.userData.ink = true; add.renderOrder = 2; group.add(add); }
+  const shade = S?.mesh(shadeMat());
+  if (shade) { shade.userData.ink = true; shade.renderOrder = 1; group.add(shade); }
+  return group;
+}
+
+// Soft light pool on the ground (or a deck): a disc that fades to nothing.
+function pool(A, x, y, z, r, color) {
+  const geo = new THREE.CircleGeometry(r, 28);
+  geo.rotateX(-Math.PI / 2);
+  _c0.setHex(color);
+  const g = A.flat(geo, color);
+  const pos = g.getAttribute('position'), col = g.getAttribute('color');
+  for (let i = 0; i < pos.count; i++) {
+    const f = Math.max(0, 1 - Math.hypot(pos.getX(i), pos.getZ(i)) / r);
+    col.setXYZ(i, _c0.r * f * f, _c0.g * f * f, _c0.b * f * f);
+  }
+  g.translate(x, y, z);
+}
+function halo(A, x, y, z, r, color) {
+  const g = A.flat(new THREE.SphereGeometry(r, 12, 8), color);
+  g.translate(x, y, z);
+}
+function beacon(G, A, x, y, z, color, size = 1) {
+  const cap = G.flat(new THREE.CylinderGeometry(0.15 * size, 0.19 * size, 0.42 * size, 10), color);
+  cap.translate(x, y + 0.21 * size, z);
+  halo(A, x, y + 0.24 * size, z, 0.42 * size, color);
+}
+
+// Per-map facts the wall pieces need, computed once by the renderer.
+export function bulkheadContext(game, groundY) {
+  const N = game.map.size;
+  const hq = game.plots.find((p) => p.kind === 'hq' && p.rampart);
+  const walk = hq?.rampart;
+  const wall = new Set(), outer = new Set(), arch = new Set(), deck = new Set(), pylon = new Set(), rampHead = new Set();
+  const gateOf = new Map();
+  for (const p of game.plots) {
+    if (p.kind !== 'wall' || (p.role !== 'rampart' && p.role !== 'inner')) continue;
+    for (const [x, z] of p.tiles) { wall.add(z * N + x); if (p.role === 'rampart') outer.add(z * N + x); }
+    for (const [x, z] of p.arch || []) { arch.add(z * N + x); gateOf.set(z * N + x, p); }
+  }
+  for (const s of walk?.segments || []) {
+    for (const [x, z] of s.tiles) deck.add(z * N + x);
+    for (const [x, z] of s.ramps) rampHead.add(z * N + x);
+  }
+  for (const [x, z] of walk?.pylons || []) {
+    const k = z * N + x;
+    pylon.add(k);
+    let best = null, bd = Infinity;
+    for (const [ak, p] of gateOf) {
+      const d = Math.hypot(ak % N - x, ((ak / N) | 0) - z);
+      if (d < bd) { bd = d; best = p; }
+    }
+    if (best) gateOf.set(k, best);
+  }
+  const cx = hq ? hq.cx : N / 2, cz = hq ? hq.cz : N / 2;
+  // Corner turrets: on each ring, the deck tile furthest along each diagonal.
+  const corner = new Map();
+  for (const role of ['rampart', 'inner']) {
+    const tiles = game.plots.filter((p) => p.kind === 'wall' && p.role === role).flatMap((p) => p.tiles)
+      .filter(([x, z]) => deck.has(z * N + x));
+    for (const [ox, oz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      let best = null, bd = -Infinity;
+      for (const [x, z] of tiles) {
+        const d = (x + 0.5 - cx) * ox + (z + 0.5 - cz) * oz;
+        if (d > bd) { bd = d; best = [x, z]; }
+      }
+      if (best) corner.set(best[1] * N + best[0], [ox, oz, role === 'rampart' ? 1 : 0.8]);
+    }
+  }
+  // Rhythm beacons along the outer parapet, every sixth tile of a straight run.
+  const beaconTile = new Set();
+  for (const k of deck) {
+    const x = k % N, z = (k / N) | 0;
+    if (corner.has(k) || rampHead.has(k)) continue;
+    const straightX = wall.has(k - 1) && wall.has(k + 1), straightZ = wall.has(k - N) && wall.has(k + N);
+    if ((straightX && x % 6 === 0) || (straightZ && z % 6 === 0)) beaconTile.add(k);
+  }
+  return { N, H: walk?.height ?? 2.2, wall, outer, arch, deck, pylon, rampHead, gateOf, corner, beaconTile, cx, cz, groundY };
+}
+
+// One wall building (one tile): deck block, gate pylon, or gate door.
+export function buildBulkheadTile(b, ctx) {
+  const { N, H, wall, arch, pylon, cx, cz } = ctx;
+  const k = b.z * N + b.x, x = b.x, z = b.z;
+  const group = new THREE.Group();
+  const B = bag(), G = bag(), A = bag(), S = bag();
+  const rx = x + 0.5 - cx, rz = z + 0.5 - cz;
+  const out = [], inn = [];
+  for (const [dx, dz] of DIRS) {
+    if (wall.has((z + dz) * N + x + dx)) continue;
+    (dx * rx + dz * rz > 0 ? out : inn).push([dx, dz]);
+  }
+  const gatePlot = ctx.gateOf.get(k);
+  const stateColor = gatePlot ? (gatePlot.gateOpen ? BULKHEAD.open : BULKHEAD.locked) : BULKHEAD.beacon;
+  const footing = () => {
+    // Contact shadow and curb along the courtyard foot.
+    for (const [dx, dz] of inn) {
+      const along = dx ? [0.16, 1.02] : [1.02, 0.16];
+      const sh = S.flat(new THREE.PlaneGeometry(dx ? 0.5 : 1.0, dx ? 1.0 : 0.5).rotateX(-Math.PI / 2), 0);
+      sh.translate(dx * 0.74, 0.035, dz * 0.74);
+      B.box(along[0], 0.06, along[1], dx * 1.08, 0.03, dz * 1.08, BULKHEAD.curb, BULKHEAD.trim);
+    }
+    for (const [dx, dz] of out) {
+      const sh = S.flat(new THREE.PlaneGeometry(dx ? 0.7 : 1.0, dx ? 1.0 : 0.7).rotateX(-Math.PI / 2), 0);
+      sh.translate(dx * 1.27, 0.035, dz * 1.27);
+    }
+  };
+
+  if (arch.has(k)) {
+    // The gate: threshold plate with hazard bands, and the blast door.
+    const alongX = wall.has(k - 1) || wall.has(k + 1);
+    const ry = alongX ? 0 : Math.PI / 2;
+    const open = !!gatePlot?.gateOpen;
+    B.box(1.0, 0.07, 1.6, 0, 0.035, 0, BULKHEAD.steelLight, BULKHEAD.steel, BULKHEAD.steel, ry);
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+      B.box(0.14, 0.02, 0.14, -0.375 + i * 0.25, 0.08, s * 0.72, i % 2 ? BULKHEAD.steel : BULKHEAD.hazard, BULKHEAD.steel, BULKHEAD.steel, ry);
+    }
+    if (open) {
+      // Sunk into the floor: a slot with green guide lights both sides.
+      B.box(1.0, 0.1, 0.36, 0, 0.05, 0, BULKHEAD.steel, BULKHEAD.steel, BULKHEAD.foot, ry);
+      for (const s of [-1, 1]) {
+        const g = G.box(0.96, 0.04, 0.05, 0, 0.12, s * 0.2, BULKHEAD.open, BULKHEAD.open, BULKHEAD.open, ry);
+        void g;
+      }
+      const p = new THREE.Vector3(0, 0, 0);
+      pool(A, p.x, 0.06, p.z, 1.4, BULKHEAD.open);
+    } else {
+      // Shut: an armored slab the full height of the wall, red bands across
+      // both faces and along its top so it reads from straight above.
+      B.box(1.02, H * 0.94, 0.42, 0, H * 0.47, 0, BULKHEAD.steelLight, BULKHEAD.steel, BULKHEAD.foot, ry);
+      for (const s of [-1, 1]) {
+        for (const y of [0.3, 0.62]) G.box(0.86, 0.07, 0.03, 0, H * y, s * 0.225, BULKHEAD.locked, BULKHEAD.locked, BULKHEAD.locked, ry);
+        for (let i = 0; i < 4; i++) {
+          B.box(0.12, 0.12, 0.03, -0.36 + i * 0.24, H * 0.12, s * 0.225, i % 2 ? BULKHEAD.foot : BULKHEAD.hazard, i % 2 ? BULKHEAD.foot : BULKHEAD.hazard, BULKHEAD.foot, ry);
+        }
+      }
+      G.box(1.0, 0.04, 0.16, 0, H * 0.94 + 0.02, 0, BULKHEAD.locked, BULKHEAD.locked, BULKHEAD.locked, ry);
+      pool(A, 0, 0.06, 0, 1.5, BULKHEAD.locked);
+    }
+    group.userData.gatePlot = gatePlot?.id;
+    return finish(group, B, G, A, S);
+  }
+
+  if (pylon.has(k)) {
+    // Gate pylon: taller and wider than the wall, pushed out past its face.
+    const [ox, oz] = out.length ? out.reduce((s, d) => [s[0] + d[0], s[1] + d[1]], [0, 0]) : [0, 0];
+    const px = ox * 0.32, pz = oz * 0.32, T = H + 1.35, W = 1.8;
+    B.box(W, T, W, px, T / 2, pz, BULKHEAD.top, BULKHEAD.side, BULKHEAD.foot);
+    B.box(W + 0.16, 0.22, W + 0.16, px, T - 0.11, pz, BULKHEAD.tooth, BULKHEAD.trim, BULKHEAD.side);
+    B.box(W - 0.6, 0.3, W - 0.6, px, T + 0.15, pz, BULKHEAD.topAlt, BULKHEAD.side, BULKHEAD.side);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      G.box(0.06, T - 0.7, 0.06, px + sx * (W / 2 + 0.01), T / 2, pz + sz * (W / 2 + 0.01), BULKHEAD.beacon);
+    }
+    // A state band round the pylon: red while the door is shut, green open.
+    for (const [dx, dz] of DIRS) {
+      G.box(dx ? 0.03 : W * 0.8, 0.12, dx ? W * 0.8 : 0.03, px + dx * (W / 2 + 0.02), H * 0.55, pz + dz * (W / 2 + 0.02), stateColor);
+    }
+    for (const y of [0.25, 0.8]) for (const [dx, dz] of DIRS) {
+      B.box(dx ? 0.03 : W * 0.96, 0.05, dx ? W * 0.96 : 0.03, px + dx * (W / 2 + 0.01), T * y, pz + dz * (W / 2 + 0.01), BULKHEAD.seam);
+    }
+    beacon(G, A, px, T + 0.3, pz, stateColor, 1.3);
+    pool(A, px, 0.05, pz, 2.4, stateColor);
+    footing();
+    return finish(group, B, G, A, S);
+  }
+
+  // A deck tile: the wall block, thickened outward to about a tile and a half.
+  const ext = (dx, dz) => (out.some(([a, c]) => a === dx && c === dz) ? 0.45 : 0);
+  const x0 = -0.5 - ext(-1, 0), x1 = 0.5 + ext(1, 0), z0 = -0.5 - ext(0, -1), z1 = 0.5 + ext(0, 1);
+  const alt = (x + z) % 2 ? BULKHEAD.top : BULKHEAD.topAlt;
+  B.box(x1 - x0, H, z1 - z0, (x0 + x1) / 2, H / 2, (z0 + z1) / 2, alt, BULKHEAD.side, BULKHEAD.foot);
+  // Deck plate seams.
+  B.box(0.03, 0.012, 0.9, 0.5, H + 0.006, 0, BULKHEAD.seam);
+  B.box(0.9, 0.012, 0.03, 0, H + 0.006, 0.5, BULKHEAD.seam);
+  for (const [dx, dz] of out) {
+    const face = dx ? (dx > 0 ? x1 : x0) : (dz > 0 ? z1 : z0);
+    const along = (w, h, y, a = 0, depth = 0.03) => (dx
+      ? [depth, h, w, face + dx * depth / 2, y, a]
+      : [w, h, depth, a, y, face + dz * depth / 2]);
+    // Parapet lip and its teeth.
+    const lipIn = 0.22;
+    const L = dx ? (z1 - z0) : (x1 - x0), la = dx ? (z0 + z1) / 2 : (x0 + x1) / 2;
+    const lip = dx ? [lipIn, 0.3, L, face - dx * lipIn / 2, H + 0.15, la] : [L, 0.3, lipIn, la, H + 0.15, face - dz * lipIn / 2];
+    B.box(...lip, BULKHEAD.tooth, BULKHEAD.trim, BULKHEAD.side);
+    for (const t of [-0.25, 0.25]) {
+      const tooth = dx ? [lipIn + 0.02, 0.32, 0.28, face - dx * lipIn / 2, H + 0.46, t] : [0.28, 0.32, lipIn + 0.02, t, H + 0.46, face - dz * lipIn / 2];
+      B.box(...tooth, BULKHEAD.tooth, BULKHEAD.trim, BULKHEAD.trim);
+    }
+    // Seams, rivets, the light strip on the outer face.
+    B.box(...along(L, 0.05, H * 0.42, la), BULKHEAD.seam);
+    B.box(...along(0.04, H * 0.86, H * 0.47, la - L / 2 + 0.02), BULKHEAD.seam);
+    for (const t of [-0.3, 0.3]) for (const y of [0.2, 0.68]) B.box(...along(0.06, 0.06, H * y, la + t, 0.05), BULKHEAD.rivet);
+    G.box(...along(L * 0.82, 0.07, H * 0.8, la), BULKHEAD.strip, BULKHEAD.strip, BULKHEAD.strip);
+  }
+  for (const [dx, dz] of inn) {
+    if (ctx.rampHead.has(k)) continue;
+    const face = dx ? 0.5 * dx : 0.5 * dz;
+    // A low inner rail, and a dimmer strip on the courtyard face.
+    B.box(dx ? 0.1 : 1, 0.12, dx ? 1 : 0.1, dx ? face - dx * 0.05 : 0, H + 0.06, dz ? face - dz * 0.05 : 0, BULKHEAD.trim, BULKHEAD.trim);
+    G.box(dx ? 0.03 : 0.8, 0.05, dx ? 0.8 : 0.03, dx ? face + dx * 0.015 : 0, H * 0.66, dz ? face + dz * 0.015 : 0, BULKHEAD.stripIn, BULKHEAD.stripIn, BULKHEAD.stripIn);
+    B.box(dx ? 0.03 : 1, 0.05, dx ? 1 : 0.03, dx ? face + dx * 0.015 : 0, H * 0.38, dz ? face + dz * 0.015 : 0, BULKHEAD.seam);
+  }
+  const c = ctx.corner.get(k);
+  if (c) {
+    // Corner turret housing, out past the corner so the deck runs on.
+    const [ox, oz, s] = c, W = 2.1 * s, T = H + 1.0 * s;
+    const px = ox * 1.05 * s, pz = oz * 1.05 * s;
+    B.box(W, T, W, px, T / 2, pz, BULKHEAD.top, BULKHEAD.side, BULKHEAD.foot);
+    B.box(W + 0.14, 0.2, W + 0.14, px, T - 0.1, pz, BULKHEAD.tooth, BULKHEAD.trim, BULKHEAD.side);
+    B.box(W * 0.5, 0.36, W * 0.5, px, T + 0.18, pz, BULKHEAD.topAlt, BULKHEAD.side);
+    for (const [dx, dz] of DIRS) {
+      G.box(dx ? 0.03 : W * 0.7, 0.08, dx ? W * 0.7 : 0.03, px + dx * (W / 2 + 0.02), T * 0.72, pz + dz * (W / 2 + 0.02), BULKHEAD.strip);
+    }
+    beacon(G, A, px, T + 0.36, pz, BULKHEAD.beacon, 1.2);
+    pool(A, px, 0.05, pz, 2.8, BULKHEAD.beacon);
+  } else if (ctx.beaconTile.has(k) && out.length) {
+    const [dx, dz] = out[0];
+    const bx = dx * 0.62, bz = dz * 0.62;
+    B.box(0.34, 0.5, 0.34, bx, H + 0.55, bz, BULKHEAD.trim, BULKHEAD.side);
+    beacon(G, A, bx, H + 0.8, bz, BULKHEAD.beacon, 0.8);
+    pool(A, dx * 2.2, 0.05, dz * 2.2, 2.4, BULKHEAD.beacon);
+    pool(A, -dx * 0.2, H + 0.03, -dz * 0.2, 1.1, BULKHEAD.beacon);
+  }
+  footing();
+  return finish(group, B, G, A, S);
+}
+
+// The plated courtyard floor: a diagonal plate pattern drawn once to a canvas.
+let _plateTexture = null;
+function plateTexture() {
+  if (_plateTexture) return _plateTexture;
+  const S = 256, cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#7d8590'; g.fillRect(0, 0, S, S);
+  // Diagonal plates: alternate tones, dark seams, rivets at the crossings.
+  const step = S / 4;
+  for (let i = -4; i < 8; i++) for (let j = -4; j < 8; j++) {
+    g.save();
+    g.translate(S / 2, S / 2); g.rotate(Math.PI / 4); g.translate(-S / 2, -S / 2);
+    const shade = ((i * 7 + j * 3) % 5 + 5) % 5;
+    g.fillStyle = ['#7a828d', '#838b96', '#757d88', '#8a929c', '#7f8792'][shade];
+    g.fillRect(i * step * 0.75, j * step * 0.75, step * 0.75 - 2, step * 0.75 - 2);
+    g.restore();
+  }
+  g.strokeStyle = 'rgba(20,24,30,0.65)'; g.lineWidth = 2;
+  for (let i = -S; i < 2 * S; i += step * 0.75 * Math.SQRT2 / 1) {
+    g.beginPath(); g.moveTo(i, 0); g.lineTo(i + S, S); g.stroke();
+    g.beginPath(); g.moveTo(i, S); g.lineTo(i + S, 0); g.stroke();
+  }
+  g.fillStyle = 'rgba(210,218,226,0.5)';
+  for (let y = 0; y < S; y += S / 8) for (let x = (y / (S / 8)) % 2 ? S / 16 : 0; x < S; x += S / 8) g.fillRect(x - 1, y - 1, 2, 2);
+  g.strokeStyle = 'rgba(16,20,26,0.8)'; g.lineWidth = 3; g.strokeRect(0, 0, S, S);
+  _plateTexture = new THREE.CanvasTexture(cv);
+  _plateTexture.wrapS = _plateTexture.wrapT = THREE.RepeatWrapping;
+  _plateTexture.colorSpace = THREE.SRGBColorSpace;
+  _plateTexture.anisotropy = 4;
+  return _plateTexture;
+}
+
+// Scenery that is not a building: the plated floor, curbs, and the ramps.
+export function buildRampartDress(game, ctx, isPath) {
+  const { N, H, wall, outer, cx, cz, groundY } = ctx;
+  const group = new THREE.Group();
+  group.name = 'rampart-dress';
+  const map = game.map;
+  // The courtyard: everything the outer ring encloses.
+  const inside = new Uint8Array(N * N);
+  const sx = Math.round(cx), sz = Math.round(cz), stack = [[sx, sz]];
+  inside[sz * N + sx] = 1;
+  const reach = Math.max(...[...outer].map((k) => Math.hypot(k % N + 0.5 - cx, ((k / N) | 0) + 0.5 - cz))) + 1;
+  while (stack.length) {
+    const [x, z] = stack.pop();
+    for (const [dx, dz] of DIRS) {
+      const nx = x + dx, nz = z + dz, nk = nz * N + nx;
+      if (nx < 1 || nz < 1 || nx >= N - 1 || nz >= N - 1 || inside[nk] || outer.has(nk)) continue;
+      if (Math.hypot(nx + 0.5 - cx, nz + 0.5 - cz) > reach) continue;
+      inside[nk] = 1; stack.push([nx, nz]);
+    }
+  }
+  const pos = [], uv = [], col = [], idx = [];
+  const tint = new THREE.Color();
+  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+    const k = z * N + x;
+    if (!inside[k] && !wall.has(k)) continue;
+    if (!inside[k] && wall.has(k)) continue;
+    if (!map.isWalkable(x, z)) continue;
+    const base = pos.length / 3;
+    tint.setHex(isPath(x, z) ? 0x9aa2ab : 0x6c737c);
+    for (const [ox, oz] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      pos.push(x + ox, groundY(x + ox, z + oz) + 0.022, z + oz);
+      uv.push((x + ox) / 2, (z + oz) / 2);
+      col.push(tint.r, tint.g, tint.b);
+    }
+    idx.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+  }
+  const floorGeo = new THREE.BufferGeometry();
+  floorGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  floorGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  floorGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  floorGeo.setIndex(idx);
+  floorGeo.computeVertexNormals();
+  const floor = new THREE.Mesh(floorGeo, new THREE.MeshLambertMaterial({ map: plateTexture(), vertexColors: true }));
+  floor.receiveShadow = true;
+  floor.name = 'rampart-floor';
+  group.add(floor);
+
+  // Curbs: a lighter trim strip along every street edge.
+  const C = bag();
+  for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
+    if (!inside[z * N + x] || !isPath(x, z)) continue;
+    for (const [dx, dz] of DIRS) {
+      const nx = x + dx, nz = z + dz;
+      if (!inside[nz * N + nx] || isPath(nx, nz) || wall.has(nz * N + nx)) continue;
+      const y = groundY(x + 0.5, z + 0.5) + 0.05;
+      C.box(dx ? 0.12 : 1.0, 0.07, dx ? 1.0 : 0.12, x + 0.5 + dx * 0.44, y, z + 0.5 + dz * 0.44, BULKHEAD.curb, BULKHEAD.trim);
+    }
+  }
+  const curbs = C.mesh(bodyMat());
+  if (curbs) { curbs.receiveShadow = true; group.add(curbs); }
+
+  // Ramps: two tiles of grated deck from the courtyard floor to the walk.
+  const hq = game.plots.find((p) => p.kind === 'hq' && p.rampart);
+  for (const s of hq?.rampart.segments || []) for (const [x, z, dx, dz] of s.ramps) {
+    const R = new THREE.Group();
+    const B = bag(), G = bag(), A = bag();
+    const run = 2, slope = Math.atan2(H, run), len = Math.hypot(run, H);
+    const along = (t, y, w, h, d, color, side = color) => {
+      // A box laid along the slope at fraction t of the run (local +X runs up).
+      const g = B.box(d, h, w, 0, 0, 0, color, side, side);
+      g.rotateZ(slope);
+      g.translate(t * run, t * H + y, 0);
+      return g;
+    };
+    along(0.5, -0.02, 0.94, 0.12, len, BULKHEAD.grate, BULKHEAD.steel);
+    for (let i = 1; i < 12; i++) {
+      const g = B.box(0.05, 0.03, 0.86, 0, 0, 0, BULKHEAD.grateDark);
+      g.rotateZ(slope); g.translate((i / 12) * run, (i / 12) * H + 0.05, 0);
+    }
+    for (const side of [-1, 1]) {
+      const rail = B.box(len, 0.06, 0.06, 0, 0, 0, BULKHEAD.trim);
+      rail.rotateZ(slope); rail.translate(run / 2, H / 2 + 0.55, side * 0.5);
+      for (const t of [0.1, 0.55, 0.95]) B.box(0.06, 0.55, 0.06, t * run, t * H + 0.27, side * 0.5, BULKHEAD.trim, BULKHEAD.side);
+      // The side skirt: a triangle of plate under the slope.
+      const shape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(run, 0), new THREE.Vector2(run, H)]);
+      const skirt = new THREE.ExtrudeGeometry(shape, { depth: 0.06, bevelEnabled: false });
+      skirt.translate(0, 0, side * 0.47 - 0.03);
+      _c0.setHex(BULKHEAD.side);
+      B.flat(skirt, BULKHEAD.side);
+      const glow = G.box(len * 0.92, 0.035, 0.035, 0, 0, 0, BULKHEAD.strip);
+      glow.rotateZ(slope); glow.translate(run / 2, H / 2 + 0.06, side * 0.44);
+    }
+    for (let i = 0; i < 5; i++) B.box(0.14, 0.03, 0.18, 0.06, 0.02, -0.4 + i * 0.2, i % 2 ? BULKHEAD.foot : BULKHEAD.hazard);
+    pool(A, 0.2, 0.04, 0, 1.2, BULKHEAD.strip);
+    finish(R, B, G, A, null);
+    const fx = x + 0.5 - dx * 2.5, fz = z + 0.5 - dz * 2.5;
+    R.position.set(fx, groundY(fx, fz), fz);
+    R.rotation.y = -Math.atan2(dz, dx);
+    group.add(R);
+  }
+  return group;
+}

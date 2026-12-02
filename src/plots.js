@@ -1,3 +1,4 @@
+import { RAMPART_HEIGHT } from './rampart.js';
 import { placement, protectCastleEconomy } from './castle-protected-economy.js';
 import { combinedArmsFor } from './combined-arms.js';
 import {caissonPlots} from './castle-pearl-bell.js';
@@ -80,6 +81,8 @@ const CAMP_KINDS = ['camp_ranger', 'camp_militia', 'camp_sniper'];
 // still allowed to lean on its mountain — is authored by hand instead.
 
 // A square silhouette, clamped so the corners cannot run away to infinity.
+// A square with its corners cut at 45 degrees: the chamfer line is |x|+|z| = c*R.
+const chamferSquare = (t, R, c) => R / Math.max(Math.abs(Math.cos(t)), Math.abs(Math.sin(t)), (Math.abs(Math.cos(t)) + Math.abs(Math.sin(t))) / c);
 const square = (t, R) => Math.min(R * 1.33, R / Math.max(Math.abs(Math.cos(t)), Math.abs(Math.sin(t))));
 
 // ---------------------------------------------------------------------------
@@ -165,19 +168,21 @@ export const CITY_PLANS = {
     radius: (t, R) => R * SITE_FORMS.outpost.base(t),
     layout: layoutOutpost,
   },
-  // The survival hold: a four-lobed ring with its gates sunk in the reentrants
-  // between the lobes, and an inner ward whose two gates sit on the lobe axes
-  // — a half-turn from the outer gates. Nothing walks straight in: every surge
-  // enters at a corner, then crosses the yard under the bastion towers to find
-  // the ward gate, and the Keep is one ring further in.
+  // The survival hold: a square bulkhead hold, its corners cut at 45 degrees,
+  // with a gate on every side and an inner ward whose two gates face east and
+  // west. Surges from the north and south gates have to cross the yard and
+  // come round to a ward gate; every wall section carries a rampart walk,
+  // split at the gates, that heroes reach by its own ramps.
   cauldron: {
     key: 'cauldron',
-    label: 'crater hold',
-    blurb: 'Four lobes, four corner gates, and an inner ward turned half a ring from them. Every surge crosses the yard under fire.',
-    scale: 1.28,
-    gates: [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4],
-    radius: (t, R) => R * (1 + 0.07 * Math.cos(4 * t)),
-    inner: { radius: 10.6, gates: [0, Math.PI] },
+    label: 'bulkhead hold',
+    blurb: 'A square plated hold: four gates, a walkable rampart on every wall section, and an inner ward that only opens east and west.',
+    scale: 1.18,
+    facing: 0,
+    gates: [0, Math.PI / 2, Math.PI, -Math.PI / 2],
+    radius: (t, R) => chamferSquare(t, R, 1.66),
+    inner: { radius: 8.6, gates: [0, Math.PI], shape: (t, r) => chamferSquare(t, r, 1.6) },
+    ramparts: true,
     layout: layoutCauldron,
   },
 };
@@ -277,7 +282,7 @@ function makeLayoutPlots(map, anchor, opts) {
   const form = rim ? rimForm(rim) : null;
   const rimOpenAt = (t) => !!rim && rimOpen(rim, t);
   const R = rim ? rim.R : CITY_WALL_R * plan.scale;
-  const facing = rim ? rim.facing : cityFacing(map, cx, cz);
+  const facing = rim ? rim.facing : (plan.facing ?? cityFacing(map, cx, cz));
   let plots = [];
   const taken = new Set(); // tile keys reserved by already-placed plots
 
@@ -639,8 +644,9 @@ function makeLayoutPlots(map, anchor, opts) {
     // A plan may turn its ward gates off the outer gates' axis (the Cauldron
     // puts them a half-ring away); the default keeps the classic bent approach.
     const innerGates = plan.inner.gates || [plan.gates[0], plan.gates[0] + Math.PI];
-    inner = traceRing(() => ir, innerGates,
+    inner = traceRing(plan.inner.shape ? (t) => plan.inner.shape(t, ir) : () => ir, innerGates,
       { role: 'inner', useTerrain: false });
+    if (plan.ramparts) hq.rampart = planRampartWalk(map, plots, taken, cx, cz);
     // Towers stand OUTSIDE the inner gates, in the yard between the two walls:
     // whatever gets through the outer line has to cross that yard under fire.
     for (const g of inner.gates) {
@@ -1308,19 +1314,110 @@ function layoutOutpost(C) {
 
 // The Cauldron: the town lives inside the ward, the yard between the rings is
 // killing ground. Houses and mills hug the Keep behind the inner wall; a tower
-// stands on every lobe just inside the rampart; the farms sit out in the yard
-// on the two lobes that carry no ward gate — exposed, and worth defending.
+// stands in every cut corner just inside the rampart; the farms sit out in the
+// yard north and south of the ward — exposed, and worth defending.
 function layoutCauldron(C) {
   const { add, spot, radiusAt, plan } = C;
   const ward = plan.inner ? plan.inner.radius : C.R * 0.5;
-  for (let i = 0; i < 6; i++) add('house', ...spot(ward - 2.3, (i / 6) * TAU + Math.PI / 6), 2);
-  add('mill', ...spot(ward - 2.3, Math.PI / 2 - 0.62), 2);
-  add('mill', ...spot(ward - 2.3, -Math.PI / 2 + 0.62), 2);
-  for (const t of [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2]) {
-    add('tower', ...spot(radiusAt(t) - 3.4, t), 2, { bastion: true });
+  for (let i = 0; i < 6; i++) add('house', ...spot(ward - 2.6, (i / 6) * TAU + Math.PI / 6), 2);
+  // The ward's own corners, inside the cut walls.
+  add('mill', ...spot(ward - 3.2, (3 * Math.PI) / 4), 2, {}, 4);
+  add('mill', ...spot(ward - 3.2, (-3 * Math.PI) / 4), 2, {}, 4);
+  for (const t of [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4]) {
+    add('tower', ...spot(radiusAt(t) - 3.6, t), 2, { bastion: true });
   }
-  for (const t of [Math.PI / 2, (3 * Math.PI) / 2]) add('farm', ...spot(ward + 3.4, t), 2);
-  for (const t of [0, Math.PI]) add('house', ...spot(ward + 4.6, t + 0.5), 2);
+  for (const t of [Math.PI / 2, (3 * Math.PI) / 2]) add('farm', ...spot(ward + 3.6, t + 0.35), 2);
+  for (const t of [0, Math.PI]) add('house', ...spot(ward + 4.6, t + 0.55), 2);
+}
+
+// The rampart walk for a plan that has one. Deck tiles are the wall tiles
+// clear of every gate: the arch and the tile either side of it (where the gate
+// pylons stand) are not walkable, so each section of wall between two gates is
+// its own segment. Every segment gets a ramp near each gate it runs to: two
+// ground tiles running straight in from a straight run of wall, reserved here
+// so nothing is ever built on them. Ramps are [deckX, deckZ, dx, dz], with
+// (dx, dz) pointing from the ramp up onto the deck.
+function planRampartWalk(map, plots, taken, cx, cz) {
+  const N = map.size;
+  const walls = plots.filter((p) => p.kind === 'wall' && (p.role === 'rampart' || p.role === 'inner'));
+  const wallK = new Set(), arch = new Set(), gates = [];
+  for (const p of walls) {
+    for (const [x, z] of p.tiles) wallK.add(z * N + x);
+    for (const [x, z] of p.arch || []) arch.add(z * N + x);
+    if (p.gate) gates.push(p.gate);
+  }
+  const pylon = new Set();
+  for (const k of arch) {
+    const x = k % N, z = (k / N) | 0;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const n = (z + dz) * N + x + dx;
+      if (wallK.has(n) && !arch.has(n)) pylon.add(n);
+    }
+  }
+  const deck = [...wallK].filter((k) => !arch.has(k) && !pylon.has(k)).sort((a, b) => a - b);
+  const deckK = new Set(deck);
+  const segOf = new Map();
+  const segments = [];
+  for (const start of deck) {
+    if (segOf.has(start)) continue;
+    const id = segments.length, tiles = [], stack = [start];
+    segOf.set(start, id);
+    while (stack.length) {
+      const k = stack.pop();
+      tiles.push(k);
+      const x = k % N, z = (k / N) | 0;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const n = (z + dz) * N + x + dx;
+        if (deckK.has(n) && !segOf.has(n)) { segOf.set(n, id); stack.push(n); }
+      }
+    }
+    tiles.sort((a, b) => a - b);
+    segments.push({ id, keys: tiles });
+  }
+  const open = (x, z) => x > 1 && z > 1 && x < N - 2 && z < N - 2 && map.isWalkable(x, z)
+    && !wallK.has(z * N + x) && !taken.has(z * N + x);
+  const rampTiles = new Set();
+  for (const s of segments) {
+    const cands = [];
+    for (const k of s.keys) {
+      const x = k % N, z = (k / N) | 0;
+      // Inward: the axis step toward the Keep.
+      const vx = cx - (x + 0.5), vz = cz - (z + 0.5);
+      const [dx, dz] = Math.abs(vx) >= Math.abs(vz) ? [Math.sign(vx), 0] : [0, Math.sign(vz)];
+      // A straight run: both neighbours along the wall are deck of this segment.
+      const along = [[x + dz, z + dx], [x - dz, z - dx]];
+      if (!along.every(([ax, az]) => segOf.get(az * N + ax) === s.id)) continue;
+      const foot = [[x + dx, z + dz], [x + 2 * dx, z + 2 * dz], [x + 3 * dx, z + 3 * dz]];
+      if (!foot.every(([fx, fz]) => open(fx, fz))) continue;
+      // The ramp's sides stay ground: never wall a ramp in.
+      if (foot.slice(0, 2).some(([fx, fz]) => [[fx + dz, fz + dx], [fx - dz, fz - dx]].some(([ax, az]) => wallK.has(az * N + ax)))) continue;
+      cands.push({ x, z, dx: -dx, dz: -dz });
+    }
+    const picked = [];
+    // One ramp beside each gate the section runs to, a few tiles past the
+    // gate pylons; a section that touches no gate gets one in its middle.
+    const near = gates.filter(([gx, gz]) => s.keys.some((k) => Math.hypot(k % N - gx, ((k / N) | 0) - gz) <= 3));
+    const goals = near.length ? near.map(([gx, gz]) => (c) => Math.abs(Math.hypot(c.x - gx, c.z - gz) - 6.5))
+      : [(c) => -Math.min(...gates.map(([gx, gz]) => Math.hypot(c.x - gx, c.z - gz)))];
+    for (const score of goals) {
+      const best = cands
+        .filter((c) => picked.every((p) => Math.hypot(p.x - c.x, p.z - c.z) >= 4))
+        .filter((c) => ![1, 2].some((i) => rampTiles.has((c.z - i * c.dz) * N + c.x - i * c.dx)))
+        .sort((a, b) => score(a) - score(b) || a.z - b.z || a.x - b.x)[0];
+      if (!best) continue;
+      picked.push(best);
+      for (const i of [1, 2]) {
+        const k = (best.z - i * best.dz) * N + best.x - i * best.dx;
+        rampTiles.add(k); taken.add(k);
+      }
+    }
+    s.ramps = picked.map((c) => [c.x, c.z, c.dx, c.dz]);
+  }
+  return {
+    height: RAMPART_HEIGHT,
+    segments: segments.map((s) => ({ id: s.id, tiles: s.keys.map((k) => [k % N, (k / N) | 0]), ramps: s.ramps })),
+    pylons: [...pylon].sort((a, b) => a - b).map((k) => [k % N, (k / N) | 0]),
+  };
 }
 
 // Find clusters of gold-ore tiles, nearest-to-the-city first.
