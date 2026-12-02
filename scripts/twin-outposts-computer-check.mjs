@@ -24,6 +24,15 @@ try {
   assert.equal(await teamStart.isDisabled(), true);
   await teams.getByRole('combobox', { name: 'Player 3 slot' }).selectOption('computer');
   assert.equal(await teamStart.isEnabled(), true);
+  await teams.locator('#s-back').click();
+  await teams.locator('.custom-map-row').filter({ hasText: 'Twin Outposts' }).click();
+  await teams.getByRole('combobox', { name: 'Twin Outposts rules' }).selectOption('practice');
+  await teams.getByRole('button', { name: 'Set up game' }).click();
+  await teams.getByRole('combobox', { name: 'Player 2 slot' }).selectOption('computer');
+  assert.equal(await teams.locator('#s-invite').isEnabled(), true);
+  await teams.locator('#s-invite').click();
+  await teams.locator('#share-url').waitFor({ state: 'visible' });
+  assert.equal(await teams.getByRole('combobox', { name: 'Player 2 slot' }).inputValue(), 'computer');
   await teams.close();
 
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
