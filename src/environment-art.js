@@ -31,6 +31,12 @@ export function groundControl(map) {
   // Painting a circular bare pad around every candidate erased filmed meadow.
   const storySurfaces=!!map.theme?.castleStorySurfaces;
   const developedSites=map.referenceStudy ? [] : map.sites;
+  // East of Kingsford Bend, the cut between two rock ribs is already
+  // traversable. Carry the worn surface through that short mapped approach.
+  const cinderCut = map.seed === 20303 && map.terrainKind === 'wastes'
+    ? map.roadPaths?.find(({ nest }) => nest[0] === 171 && nest[1] === 129)
+      ?.pts.filter(([x]) => x >= 120 && x <= 144)
+    : null;
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
     const tile = map.tiles[z * N + x];
     let wear = tile === TILE.PATH ? 1 : tile === TILE.SAND ? (map.referenceStudy ? .68 : 1) : 0;
@@ -78,6 +84,13 @@ export function groundControl(map) {
         wear += (central-wear)*edge;
       }
     }
+    }
+    if (cinderCut && x > 120 && x < 144 && z > 124 && z < 134 && map.isWalkable(x, z)) {
+      const edge = Math.min(1, (x - 120) / 4, (144 - x) / 4);
+      for (const [px, pz] of cinderCut) {
+        const distance = (x - px) ** 2 + (z - pz) ** 2;
+        wear = Math.max(wear, .68 * edge * Math.exp(-distance / 2.6));
+      }
     }
     // Working ground around the keep, grassy shoulders around each district.
     for (const site of developedSites) {
