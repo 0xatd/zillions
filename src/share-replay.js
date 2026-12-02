@@ -133,6 +133,7 @@ export function canonicalReplay(replay) {
   };
   if (replay.worldArmy?.length) body.worldArmy = [...replay.worldArmy];
   if (replay.builderOpening) body.builderOpening = true;
+  if (replay.protectedEconomy === false) body.protectedEconomy = false;
   if (replay.mode === 'daily') body.day = replay.day;
   return body;
 }
@@ -166,6 +167,9 @@ export function validateShareReplay(raw) {
     || (raw.builderOpening && (raw.worldArmy?.length || !supportsBuilderOpening(level, raw.mode))))) {
     return fail('invalid_replay', 'builderOpening');
   }
+  if (raw.protectedEconomy != null && (!level.castleFlagship || typeof raw.protectedEconomy !== 'boolean')) {
+    return fail('invalid_replay', 'protectedEconomy');
+  }
   let day = null;
   if (raw.mode === 'daily') {
     if (!validDay(raw.day)) return fail('invalid_replay', 'day');
@@ -191,7 +195,8 @@ export function validateShareReplay(raw) {
   }
   const replay = canonicalReplay({
     seed, mode: raw.mode, levelId, difficulty: raw.difficulty, culture: raw.culture,
-    leaders, worldArmy: raw.worldArmy, builderOpening: raw.builderOpening, frames, hash: raw.hash | 0, won: !!raw.won, day, log: cleanLog,
+    leaders, worldArmy: raw.worldArmy, builderOpening: raw.builderOpening, protectedEconomy: raw.protectedEconomy,
+    frames, hash: raw.hash | 0, won: !!raw.won, day, log: cleanLog,
   });
   if (shareReplayBytes(replay) > SHARE_LIMITS.maxBytes) return fail('replay_too_large');
   return { ok: true, replay };
@@ -212,6 +217,7 @@ export function buildShareReplay(game, { leaders, difficulty } = {}) {
     leaders: normalized,
     worldArmy: game.worldArmy,
     builderOpening: game.builderOpening,
+    protectedEconomy: game.level.castleFlagship && !game.protectedEconomy ? false : undefined,
     frames: game.steps,
     hash: stateHash(game),
     won: !!game.won,
@@ -281,6 +287,7 @@ export function createReplayGame(replay, snap = null, map = null, mapFactory = d
     culture: replay.culture,
     worldArmy: replay.worldArmy,
     builderOpening: replay.builderOpening,
+    protectedEconomy: replay.protectedEconomy,
     ...(daily ? { daily } : {}),
   });
   return { game, map: field };
