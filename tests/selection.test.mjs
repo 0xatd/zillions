@@ -9,6 +9,7 @@ import { TerrainField } from '../src/terrain.js';
 import { CASTLE_FLAGSHIP_ID, levelById, SIM_DT } from '../src/config.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { guestCommand } from '../src/multiplayer-command.js';
+import { authoredWardKey, sharedAuthoredWard } from '../src/fortification-group.js';
 import { selectionOrders, unitsInBox, plotsInBox, applySelection, pointerOrder } from '../src/combat-input.js';
 
 // Greenfall retains the direct squad orders covered by these legacy tests.
@@ -261,4 +262,44 @@ test('group construction cannot charge for another commander’s walls', () => {
   game.exec({ t: 'raiseGroup', p: 0, ids, b: quote.key, mode: quote.mode, cost: quote.cost });
   assert.equal(game.goldFor(0), before);
   assert.ok(walls.every(plot => !plot.work));
+});
+
+
+test('a single authored section buys its gate and curbs, including after partial restoration', () => {
+  const level = levelById(CASTLE_FLAGSHIP_ID);
+  const map = new TerrainField(level.seed, level.theme, { size: level.size, nests: level.nests });
+  const game = new Game(map, 'normal', 'scott', null, level.id, 'campaign');
+  game.foundCity(map.sites.findIndex(site => site.referenceId === 'P21'));
+  const gate = game.plots.find(plot => plot.ruinSection && plot.gate && plot.name.startsWith('Rake'));
+  const group = game.plots.filter(plot => authoredWardKey(plot) === authoredWardKey(gate));
+  assert.ok(sharedAuthoredWard(group));
+  assert.ok(group.some(plot => !plot.gate && plot.tiles.length === 1));
+  assert.ok(group.every(plot => plot.name.startsWith('Rake')));
+  const ids = group.map(plot => plot.id);
+
+  const [whole] = game.fortificationGroupOffers(ids);
+  assert.equal(whole.mode, 'build');
+  assert.equal(whole.orders.length, group.length);
+  const action = { t: 'raiseGroup', p: 0, ids, b: whole.key, mode: whole.mode, cost: whole.cost };
+  game.gold = whole.cost - 1;
+  game.exec(action);
+  assert.ok(group.every(plot => !plot.work));
+
+  game._construct(group.find(plot => !plot.gate), true);
+  const partial = game.fortificationGroupOffers(ids).find(offer => offer.mode === 'build');
+  assert.equal(partial.orders.length, group.length - 1);
+  assert.ok(partial.orders.some(({ plot }) => !!plot.gate));
+  game.gold = whole.cost + 100;
+  game.exec(action);
+  assert.ok(group.every(plot => !plot.work), 'a stale total cannot charge');
+  game.exec({ ...action, cost: partial.cost });
+  assert.equal(game.gold, whole.cost + 100 - partial.cost);
+  assert.ok(group.every(plot => plot.tier === 1 || plot.work?.mode === 'build'));
+  assert.ok(gate.work?.mode === 'build');
+
+  const restore = new Game(map, 'normal', 'scott', game.snapshot(), level.id, 'campaign');
+  assert.equal(stateHash(restore), stateHash(game));
+  assert.deepEqual(game.fortificationGroupOffers([gate.id, game.plots.find(plot =>
+    plot.kind === 'wall' && !plot.gate && plot.name.startsWith('Ash')).id]), []);
+  assert.equal(authoredWardKey({ ...gate, tiles: [[0, 0]] }), null, 'a fallback anchor cannot pull in remote ruins');
 });

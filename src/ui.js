@@ -1,4 +1,5 @@
-import { fortificationFamily } from './fortification-group.js';
+import { ownedGate } from './castle-gates.js';
+import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
 import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { customMapCatalog, scriptedOpponent } from './custom-map-catalog.js';
@@ -172,6 +173,8 @@ export class UI {
       if (group && !group.disabled) this.cb.onBuildGroup?.({
         b: group.dataset.buildGroup, mode: group.dataset.mode, cost: Number(group.dataset.cost),
       });
+      const gate = event.target.closest('[data-toggle-gate]');
+      if (gate) this.cb.onToggleGate?.(Number(gate.dataset.toggleGate), gate.dataset.open === 'true');
       const building = event.target.closest('[data-inspect-building]');
       if (building) this.cb.onInspectBuilding?.(Number(building.dataset.inspectBuilding));
       const attack = event.target.closest('[data-attack-enemy]');
@@ -2996,6 +2999,8 @@ export class UI {
       if (found) { this.cb.onBuildFound?.(Number(found.dataset.site)); return; }
       const choice = event.target.closest('[data-build-choice]');
       if (choice && !choice.disabled) this.cb.onBuildOrder?.(Number(choice.dataset.plot), choice.dataset.buildChoice || null);
+      const gate = event.target.closest('[data-toggle-gate]');
+      if (gate) this.cb.onToggleGate?.(Number(gate.dataset.toggleGate), gate.dataset.open === 'true');
       const cancel = event.target.closest('[data-build-cancel]');
       if (cancel) this.cb.onBuildCancel?.(Number(cancel.dataset.plot));
       if (event.target.closest('[data-build-close]')) this.cb.onBuildClose?.();
@@ -3150,21 +3155,33 @@ export class UI {
         && game._ownsPlot(player, plot) && !game.plotLocked(plot) && game.firstSiegePlotVisible(plot));
       if (selection.game !== game || !plots.length) { this._battlePanel = null; panel.classList.add('hidden'); return; }
       const family = fortificationFamily(plots[0]);
+      const ward = game.isWholeFortificationWard(plots, player);
       const groupName = family && plots.every(plot => fortificationFamily(plot) === family)
         ? family === 'gate' ? 'gates' : 'wall sections' : 'buildings';
+      const title = ward ? wardLabel(plots) : `${plots.length} ${groupName} selected`;
       const offers = game.fortificationGroupOffers(plots.map(plot => plot.id), player);
       const purchasable = offers.map(offer => {
         const verb = { build: 'Build', upgrade: 'Upgrade', repair: 'Repair', rebuild: 'Rebuild' }[offer.mode];
-        const action = `${verb} ${plots.length} ${groupName}${offer.branch ? ' · ' + offer.branch : ''}`;
-        return `<button type="button" class="tbtn" data-build-group="${escapeHtml(offer.key)}" data-mode="${offer.mode}" data-cost="${offer.cost}" ${game.goldFor(player) >= offer.cost - 1e-6 ? '' : 'disabled'}><span>${escapeHtml(action)}</span><small>${offer.cost} gold</small></button>`;
+        const target = ward ? (offer.orders.length === plots.length ? 'whole section' : `${offer.orders.length} of ${plots.length} parts`)
+          : `${plots.length} ${groupName}`;
+        const action = `${verb} ${target}${offer.branch ? ' · ' + offer.branch : ''}`;
+        const time = Math.max(...offer.orders.map(({ offer }) => offer.time));
+        return `<button type="button" class="tbtn" data-build-group="${escapeHtml(offer.key)}" data-mode="${offer.mode}" data-cost="${offer.cost}" ${game.goldFor(player) >= offer.cost - 1e-6 ? '' : 'disabled'}><span>${escapeHtml(action)}</span><small>${offer.cost} gold · ${time.toFixed(1)}s</small></button>`;
       });
+      const gates = canOrder ? plots.filter(plot => ownedGate(game, plot)
+        && game.buildings.some(building => building.alive && building.plotId === plot.id && building.gate)) : [];
+      for (const gate of gates) {
+        const action = gate.gateOpen ? 'Close gate' : 'Open gate';
+        purchasable.push(`<button type="button" class="tbtn" data-toggle-gate="${gate.id}" data-open="${!gate.gateOpen}"><span>${action}</span></button>`);
+      }
       const rows = plots.map(plot => {
         const name = plot.name || (fortificationFamily(plot) === 'gate' ? 'Gate' : PLOT_KINDS[plot.kind].name);
         const hp = game.plotHpState(plot);
-        const status = plot.work ? 'In progress' : hp.maxHp ? `${Math.ceil(hp.hp)} / ${Math.ceil(hp.maxHp)} HP` : plot.ruined ? 'Ruined' : 'Unbuilt';
+        const status = plot.work ? 'In progress' : plot.ruined ? 'Ruined' : hp.maxHp ? `${Math.ceil(hp.hp)} / ${Math.ceil(hp.maxHp)} HP` : 'Unbuilt';
         return `<li><button type="button" class="tbtn" data-inspect-building="${plot.id}"><span>${escapeHtml(name)}</span><small>${status}</small></button></li>`;
       });
-      html = `<h3>${plots.length} ${groupName} selected</h3>${purchasable.length ? `<div class="inspect-building-orders">${purchasable.join('')}</div>` : ''}<ul class="inspect-building-list">${rows.join('')}</ul>`;
+      const scope = ward ? `<p>${plots.reduce((sum, plot) => sum + plot.tiles.length, 0)} tiles across ${plots.length} parts</p>` : '';
+      html = `<h3>${escapeHtml(title)}</h3>${scope}${purchasable.length ? `<div class="inspect-building-orders">${purchasable.join('')}</div>` : ''}<ul class="inspect-building-list">${rows.join('')}</ul>`;
     } else if(selection.mode==='items') {
       const hero=game.heroes[player];
       const rows = (keys, fieldPack = false) => keys.map((key, index) => {

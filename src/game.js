@@ -1,4 +1,4 @@
-import { fortificationFamily, normalizeRaiseGroup, validFortificationIds } from './fortification-group.js';
+import { authoredWardKey, fortificationFamily, normalizeRaiseGroup, sharedAuthoredWard, validFortificationIds } from './fortification-group.js';
 import { pushLaneDuel } from './lane-rival.js';
 import { advanceLaneTest, LANE_Z, laneTestPlots } from './lane-test.js';
 import { commandLaneComputer, commandScenarioComputer } from './lane-computer.js';
@@ -1896,28 +1896,44 @@ export class Game {
     this.beginWork(plot, offer, { owner: 'hero', player });
   }
 
+  fortificationWardFor(plot, player) {
+    const key = authoredWardKey(plot);
+    if (key == null) return [];
+    return this.plots.filter(candidate => authoredWardKey(candidate) === key
+      && this._ownsPlot(player, candidate) && !this.plotLocked(candidate) && this.firstSiegePlotVisible(candidate));
+  }
+
+  isWholeFortificationWard(plots, player) {
+    if (!sharedAuthoredWard(plots)) return false;
+    const ward = this.fortificationWardFor(plots[0], player);
+    return ward.length === plots.length && ward.every(plot => plots.includes(plot));
+  }
+
   fortificationGroupOffers(ids, player = 0) {
     if (!validFortificationIds(ids) || this.phase !== 'live' || this.over
       || !this.heroes[player] || this.heroes[player].dead) return [];
     const byId = new Map(this.plots.map(plot => [plot.id, plot]));
     const plots = [...ids].sort((a, b) => a - b).map(id => byId.get(id));
     const family = fortificationFamily(plots[0]);
-    if (!family || plots.some(plot => fortificationFamily(plot) !== family || !this._ownsPlot(player, plot))) return [];
-    const offers = plots.map(plot => this.plotOffers(plot));
-    return offers[0].flatMap(first => {
-      const orders = offers.map((available, index) => {
-        const offer = available.find(item => item.key === first.key && item.mode === first.mode);
-        return offer ? { plot: plots[index], offer } : null;
-      });
-      return orders.every(Boolean) ? [{
-        key: first.key,
-        mode: first.mode,
-        family,
-        branch: first.branch ? first.label : '',
-        cost: orders.reduce((total, order) => total + order.offer.cost, 0),
-        orders,
-      }] : [];
-    });
+    if (!family || plots.some(plot => !plot || !this._ownsPlot(player, plot))) return [];
+    const ward = this.isWholeFortificationWard(plots, player);
+    if (!ward && plots.some(plot => fortificationFamily(plot) !== family)) return [];
+    const grouped = new Map();
+    for (const plot of plots) {
+      for (const offer of this.plotOffers(plot)) {
+        const key = `${offer.mode}:${offer.key}`;
+        if (!grouped.has(key)) grouped.set(key, {
+          key: offer.key, mode: offer.mode, family: ward ? 'ward' : family,
+          branch: offer.branch ? offer.label : '', cost: 0, orders: [],
+        });
+        const group = grouped.get(key);
+        group.cost += offer.cost;
+        group.orders.push({ plot, offer });
+      }
+    }
+    // An authored section can contain already intact or damaged pieces.
+    // The chosen action applies to every selected piece that can take it.
+    return [...grouped.values()].filter(group => ward || group.orders.length === plots.length);
   }
 
   orderRaiseGroup(command) {
