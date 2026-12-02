@@ -24,12 +24,13 @@ test('every selectable hero has exactly one art tier, taken from what ships', ()
       assert.ok(MARINE_HERO_NAMES.includes(key), `${key} must be a marine hero GLB`);
       assert.ok(MARINE_HERO_LOD_NAMES.includes(key), `${key} must ship a LOD file`);
     }
-    // A tier-2 hero still has a dedicated marine hero GLB; tier 3 has none.
-    if (heroArtTier(key) === 2) assert.ok(MARINE_HERO_NAMES.includes(key), `${key} needs a marine hero GLB`);
+    // Tier 2 uses a dedicated GLB or the articulated serpent renderer.
+    if (heroArtTier(key) === 2) assert.ok(MARINE_HERO_NAMES.includes(key) || key === 'nightshed', `${key} needs dedicated art`);
     if (heroArtTier(key) === 3) assert.ok(!MARINE_HERO_NAMES.includes(key), `${key} must not claim a GLB`);
   }
   assert.equal(heroArtTier('tynor'), 1);
   assert.equal(heroArtTier('draco'), 1);
+  assert.equal(heroArtTier('nightshed'), 2);
 });
 
 test('heroesByArtQuality puts the best art first and keeps roster order inside a tier', () => {
@@ -37,7 +38,7 @@ test('heroesByArtQuality puts the best art first and keeps roster order inside a
   const roster = Object.keys(HEROES);
   assert.deepEqual(ordered, [
     ...roster.filter(key => ['sniper', 'tynor', 'draco'].includes(key)),
-    'scott', 'alexander', 'danny', 'turtle', 'john', 'tiger', 'aaron',
+    'scott', 'alexander', 'danny', 'turtle', 'john', 'tiger', 'aaron', 'nightshed',
     'lina', 'axe', 'sven',
   ]);
   // Every hero appears exactly once.
