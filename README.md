@@ -317,7 +317,9 @@ seconds. N refunds that order. An upgrade keeps working until its timer ends.
 
 Left-click selects a unit or building; drag a box to select troops; Shift-click
 adds. Right-click orders the selection: troops move as one (`uorder`), the hero
-moves when he is in it or when nothing else is. Esc clears the selection.
+moves when he is in it or when nothing else is. Right-click a connected wall
+deck to send selected troops up its ramp or along the top. Alt-click selects
+a wall section when a troop overlaps it. Esc clears the selection.
 
 On Rotmire, Cinder, Barrow, and Black Vale, ground and attack orders control
 your hero. Inspect an
@@ -517,8 +519,10 @@ fully built footprints. Terrain barriers and each map's unique perimeter remain.
 After founding, choose a builder order beside the battlefield controls. Use the
 number row to focus on a building type or return to Balanced. Maintain,
 Expand, Fortify, Prosper, and Mobilize remain in the order list. Open **Builders**
-to pause the crew or set a protected gold reserve. Tower/wall preferences authorise crew
-specialisations; Ask me leaves those choices manual. See
+to pause automatic work, set a protected reserve, or jump to the Workshop or
+Keep that grows your crew. Paid upgrades wait for the crew to arrive and
+continue while automatic work is paused. Tower and wall preferences authorize
+crew specialisations. See
 [Builder orders](docs/builder-orders.md).
 
 ### Play with friends

@@ -10,9 +10,17 @@ for(const [ci,corners]of chains.entries()){
  const door=gates[ci],gi=door?L.findIndex(p=>key(p)===key(door)):-1;for(let i=0;i<L.length;){const s=i,isGate=i===gi;i+=isGate?2:1;if(!isGate){const dx=L[i]?.[0]-L[s][0],dz=L[i]?.[1]-L[s][1];while(i<L.length&&i!==gi&&i-s<6&&L[i][0]-L[i-1][0]===dx&&L[i][1]-L[i-1][1]===dz)i++;}
  const tiles=L.slice(s,i);tiles.forEach(p=>all.add(key(p)));parts.push({tiles,gate:isGate?door:null,label:isGate?(['Bellows Gate','Spore Gate','','Ash Gate'][ci]):(['Intake','Filter','Duct','Ash'][ci])+' bay '+(parts.length+1),wardGate:door||gates[1],wardTiles:L.slice(Math.max(0,gi-5),Math.max(8,gi+8))});}
 }
-export function lungPlots(m,p){
+export function lungPlots(m,p,planVersion){
  let id=1+Math.max(0,...p.map(t=>t.id));for(const [kind,name,x,z]of [['tower','Lower filter tower',174,185],['tower','Upper filter tower',173,182],['mill','Spore Garden',185,186]])p.push({id:id++,kind,name,x,z,cx:x+1,cz:z+1,size:2,sporeGarden:kind==='mill',tier:0,paid:0,branch:null});
  const t=p.find(t=>t.kind==='tower'&&t.x===150&&t.z===201);Object.assign(t,{x:149,z:191,cx:150,cz:192});
+ if (planVersion >= 3) {
+  // Fit two guns behind each barricade with space for the apron and ramp.
+  const positions = { 8:[145,191], 12:[155,208], 14:[147,189], 15:[159,208], 20:[174,185], 21:[177,184] };
+  for (const tower of p.filter(plot => plot.kind === 'tower')) {
+   const [x, z] = positions[tower.id] || [tower.x, tower.z];
+   Object.assign(tower, { x, z, cx: x + 1, cz: z + 1, watchRangeBonus: 3 });
+  }
+ }
  const Q=[[162,191]],seen=new Set([key(Q[0])]);for(let i=0;i<Q.length;i++){const [x,z]=Q[i];for(const [dx,dz]of [[0,1],[0,-1],[-1,0],[1,0]]){const X=x+dx,Z=z+dz,k=key([X,Z]);if(Math.abs(X-162)>38||Math.abs(Z-195)>34||seen.has(k)||all.has(k)||!m.isWalkable(X,Z))continue;seen.add(k);Q.push([X,Z]);}}
  const busy=(X,Z)=>p.some(t=>!t.ruinSection&&X>=t.x&&X<t.x+t.size&&Z>=t.z&&Z<t.z+t.size);
  for(const a of parts){const [x,z]=a.gate||a.tiles[a.tiles.length>>1],wallWalk=[];if(!a.gate)for(const [X,Z]of a.tiles){const d=[[0,1],[0,-1],[1,0],[-1,0]].find(([dx,dz])=>seen.has(key([X+dx,Z+dz]))&&!busy(X+dx,Z+dz));if(d)wallWalk.push([X,Z,...d]);}

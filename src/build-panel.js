@@ -23,7 +23,8 @@ export function levelLabel(card) {
 export function offerState(card, offer) {
   const cost = Math.ceil(offer.cost);
   if (card.gold + 1e-6 < offer.cost) return { disabled: true, note: `Need ${cost} gold`, title: `Need ${cost} gold` };
-  return { disabled: false, note: `${(offer.time || 0).toFixed(1)}s`, title: '' };
+  const time = `${(offer.time || 0).toFixed(1)}s`;
+  return { disabled: false, note: offer.crewUpgrade ? `Crew · ${time} on site` : time, title: '' };
 }
 
 function offerHtml(card, offer, index, keys) {
@@ -34,6 +35,7 @@ function offerHtml(card, offer, index, keys) {
           ${hudGlyph(offer.mode === 'repair' ? 'maintain' : plotGlyph(card.plotKind))}
           <b>${esc(card.tileCount > 1 ? `${{ build: 'Build', upgrade: 'Upgrade', repair: 'Repair', rebuild: 'Rebuild' }[offer.mode]} whole section` : offer.label)}</b>
           <small>${Math.ceil(offer.cost)} gold · ${esc(state.note)}${hotkey ? ` · ${esc(hotkey)}` : ''}</small>
+          ${offer.workforce ? `<small data-builder-capacity>${offer.workforce.workers} builders · +${Math.round((offer.workforce.rate - 1) * 100)}% work rate</small>` : ''}
           <em>${esc(offer.blurb || '')}</em>
         </button>`;
 }
@@ -42,11 +44,14 @@ function workHtml(card, keys) {
   const work = card.work;
   const progress = constructionPercent(work);
   const verb = work.mode === 'repair' ? 'Repairing' : work.mode === 'rebuild' ? 'Rebuilding' : work.mode === 'upgrade' ? 'Upgrading' : 'Building';
-  const note = work.mode === 'upgrade' || work.mode === 'repair'
-    ? 'It keeps working until the timer ends.'
-    : 'It becomes active when the timer ends.';
-  return `<div class="build-progress" role="progressbar" aria-label="${verb}" aria-valuenow="${progress}"><span style="width:${progress}%"></span></div>
-        <p>${verb} · <span data-build-time>${esc(constructionTimeLeft(work, card.workRate))}</span> left · ${Math.ceil(work.cost)} gold paid. ${note}</p>
+  const note = work.manualCrew ? 'The building stays active while the crew works.'
+    : work.mode === 'upgrade' || work.mode === 'repair'
+      ? 'It keeps working until the timer ends.'
+      : 'It becomes active when the timer ends.';
+  const title = card.workStatus || verb;
+  const timing = card.workStatus && card.workStatus !== 'Upgrading' ? ' hidden' : '';
+  return `<div class="build-progress" role="progressbar" aria-label="${esc(title)}" aria-valuenow="${progress}"><span style="width:${progress}%"></span></div>
+        <p>${esc(title)}<span${timing}> · <span data-build-time>${esc(constructionTimeLeft(work, card.workRate))}</span> left</span> · ${Math.ceil(work.cost)} gold paid. ${note}</p>
         ${card.canCancel ? `<button type="button" data-build-cancel data-plot="${card.plotId}">Cancel · ${esc(keys.cancel || 'N')} · refund</button>` : ''}`;
 }
 

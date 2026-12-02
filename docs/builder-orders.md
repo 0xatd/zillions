@@ -27,19 +27,24 @@ not safe work sites: escort the crew or push enemies back.
 
 ## Spending and choices
 
-The default protected reserve is 10 gold, adjustable from 0 to 1000. A new job
-requires its full price above the reserve. The crew pays that price on arrival
-and works against the normal construction timer. Each completed Auto-Workshop
-tier adds one worker and 25% crew work speed, up to four workers. At sites without
-a Workshop plot, Keep upgrades provide the same increase. The best eligible
-structure sets the crew size. If that structure falls, paid work continues at the
-available rate. Manual construction runs at the standard rate. If another player
-spends during the wait, the crew stays on the job it already paid for. Pause,
-order changes, invalid targets, and retreat refund the whole price. A hero
-order cannot start on a plot the crew is already building; cancelling that job
-returns the gold so the hero can order it.
-Already restored health is never refunded. Completed work uses the same cost,
-repair budget, construction and rebuild methods as manual work.
+The default protected reserve is 10 gold, adjustable from 0 to 1000. Automatic
+jobs require their full price above that reserve. The crew pays on arrival.
+Pausing automation, changing its order, or retreating refunds unfinished
+automatic work.
+
+Open **Builders** and select the Workshop or Keep shortcut to see how many
+builders the next purchase unlocks. Each Workshop tier adds one builder and
+25% crew work speed, up to four builders. On maps without a Workshop, Keep
+upgrades provide the same increase. The best standing eligible structure sets
+workforce size.
+
+In builder-led matches, an upgrade bought from a building card is paid when
+ordered and waits for the crew to reach the building. The crew completes paid
+upgrades in the order placed, including while automatic work is paused.
+Upgrades wait safely in the queue during a retreat or recovery. Cancel from
+the building card for a full refund, or clear the path for the crew. Group
+upgrades use the same queue. Initial construction and repairs ordered from a
+building card keep their standard timers.
 
 Tower and wall specialisations default to Ask me. Set Long range / Anti-horde
 and Armor / Shock to authorise future crew choices. Existing choices never

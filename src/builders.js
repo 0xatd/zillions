@@ -39,7 +39,7 @@ function balance(g,b){return g.commanderBases?g.goldFor(b.ownerSeat):g.gold;}
 function credit(g,b,v){if(g.commanderBases)g._creditSeat(b.ownerSeat,v);else g.gold+=v;}
 function cancel(g,b) {
  const p=b.job&&g.plots.find(q=>q.id===b.job.id);
- if(p?.work?.owner==='crew')g.cancelWork(p,'Replanning');
+ if(p?.work?.owner==='crew'&&!p.work.manualCrew)g.cancelWork(p,'Replanning');
  b.paid=0;b.job=null;b.route=[];
 }
 export function builderCommand(g,c) {
@@ -153,6 +153,59 @@ function walk(g,b,dt){
  const dx=target[0]-b.x,dz=target[1]-b.z,d=Math.hypot(dx,dz),step=Math.min(d,3.4*dt);
  b.x+=dx/d*step;b.z+=dz/d*step;
 }
+export function crewUpgradeReady(game, crew, plot) {
+ return !!crew && !crew.recover && crew.hp > 0 && crew.job?.id === plot.id
+  && crew.job.manual === true && atWork(game, plot, crew.x, crew.z)
+  && !threat(game, crew.x, crew.z) && !threat(game, plot.cx, plot.cz, 5);
+}
+
+export function builderGrowth(game, player, crew) {
+ if (!game.builderOpening || !crew) return null;
+ const owned = game.plots.filter(plot => game._ownsPlot(player, plot));
+ const workshops = owned.filter(plot => plot.kind === 'workshop');
+ const facility = (workshops.length ? workshops : owned.filter(plot => plot.kind === 'hq'))
+  .sort((a, b) => b.tier - a.tier || Number(a.ruined) - Number(b.ruined) || a.id - b.id)
+  .find(plot => !game.plotLocked(plot) && game.firstSiegePlotVisible(plot));
+ if (!facility) return null;
+ const tier = facility.ruined ? facility.tier : facility.tier + 1;
+ const workforce = workforceForBuilding(facility.kind, tier, workshops.length > 0);
+ if (workforce.workers <= (crew.workers ?? 1)) return null;
+ const name = facility.kind === 'hq' ? 'Keep' : 'Workshop';
+ const action = facility.ruined ? 'Rebuild' : facility.tier ? 'Upgrade' : 'Build';
+ return { id: facility.id, label: `${action} ${name} · ${workforce.workers} builders` };
+}
+
+// The plot holds the paid work. The queue records its order and survives retreat.
+function updateManualUpgrade(g, b, dt) {
+ const id = b.manualQueue?.[0];
+ if (id == null) return false;
+ const plot = g.plots.find(candidate => candidate.id === id);
+ if (!plot?.work?.manualCrew) return false;
+ if (b.job?.id !== id || !b.job.manual) {
+  if (b.job) cancel(g, b);
+  b.job = { id, manual: true, mode: 'upgrade', cost: plot.work.cost };
+  b.replan = 0;
+ }
+ if (threat(g, plot.cx, plot.cz, 5)) {
+  b.route = [];
+  b.status = 'Waiting for a clear worksite';
+  return true;
+ }
+ if (!atWork(g, plot, b.x, b.z)) {
+  if (!b.route.length && !b.replan) {
+   b.route = routeTo(g, b, (x, z) => atWork(g, plot, x, z)) || [];
+   if (b.route.some(([x, z]) => threat(g, x, z, 4))) b.route = [];
+   if (!b.route.length) b.replan = 2;
+  }
+  b.status = b.route.length ? 'Travelling' : 'Route blocked';
+  walk(g, b, dt);
+  return true;
+ }
+ b.route = [];
+ b.status = 'Upgrading';
+ return true;
+}
+
 export function updateBuilders(g,dt,b=g.builders) {
  const home=g.commanderBases?g.hqFor(b?.ownerSeat):g.hq;if(!b||g.mode==='labyrinth'||g.phase!=='live'||g.over)return;
  b.replan=Math.max(0,b.replan-dt);
@@ -175,6 +228,7 @@ export function updateBuilders(g,dt,b=g.builders) {
   if(b.replan===0){b.route=routeTo(g,b,(x,z)=>Math.hypot(x-home.cx,z-home.cz)<5&&!threat(g,x,z))||[];b.replan=2;}
   walk(g,b,dt);return;
  }
+ if (updateManualUpgrade(g, b, dt)) return;
  if(b.paused){b.status='Paused';return;}
  if(b.hp<b.maxHp&&Math.hypot(b.x-home.cx,b.z-home.cz)<6)b.hp=Math.min(b.maxHp,b.hp+8*dt);
  const heroWork=new Set(g.plots.filter(p=>p.work?.owner==='hero').map(p=>p.id));
@@ -223,8 +277,8 @@ export function builderStatus(game, crew = game.builders) {
   const plot = crew.job && game.plots.find(candidate => candidate.id === crew.job.id);
   if (!plot) return crew.status;
   const work = plot.work?.owner === 'crew' ? plot.work : null;
-  const detail = work
+  const detail = work && (!work.manualCrew || crewUpgradeReady(game, crew, plot))
     ? constructionTimeLeft(work, game.workRate(work))
-    : `${Math.ceil(crew.job.cost)} gold`;
+    : `${Math.ceil(crew.job.cost)} gold${work?.manualCrew ? ' paid' : ''}`;
   return `${crew.status} ${PLOT_KINDS[plot.kind]?.name || plot.kind} · ${detail}`;
 }

@@ -2073,3 +2073,4 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
 #builder-order-list button[aria-pressed="true"] { background:#493f2b; border-color:#d9b879; color:#ffe3a4; }
 #command-deck.armored-console #builder-order-list kbd { position:static; padding:1px 3px; }
 @media (pointer:coarse) { #builder-order-list button { min-height:40px; } }
+#builder-options #builder-growth {width:100%;margin-bottom:8px;text-align:left;font-weight:700;color:#c8ead8;border-color:#739b87;}

@@ -14,7 +14,7 @@ import {CHARTER,expansionQuote,expansionAt,claimExpansion,loseExpansion} from '.
 import {newCastleRelations,offerCastleAlliance} from './castle-relations.js';
 import {seatAllied,unitSeat,raidTarget,rivalContact,strikeRival,finishCastleSides} from './castle-rival-combat.js';
 import {castleScoutArrivals} from './castle-scout-arrivals.js';
-import {station,tickDeck,wallHeight} from './castle-wall-walk.js';
+import {station,tickDeck,wallHeight,orderDeck} from './castle-wall-walk.js';
 import { STRONGHOLDS, fortressTiles, scheduleCastleOpening } from './castle-strongholds.js';
 import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
@@ -50,7 +50,7 @@ import {
   LABYRINTH_LIVES, BLESSING_KEYS,
   cultureKey, unitDefFor,
 } from './config.js';
-import {createBuilders, updateBuilders, builderCommand, supportsBuilderOpening, refreshBuilderWorkforce, workforceForBuilding} from './builders.js';
+import {createBuilders, updateBuilders, builderCommand, supportsBuilderOpening, refreshBuilderWorkforce, crewUpgradeReady, workforceForBuilding} from './builders.js';
 import { FlowField } from './flowfield.js';
 import { hiveRoster } from './hive-rosters.js';
 import { generatePlots } from './plots.js';
@@ -129,7 +129,7 @@ export class Game {
     if (snap && !isCompatibleSnapshot(snap)) throw new Error('This saved siege uses an older colony layout. Start a new siege; account progression is unchanged.');
     this.map = map;
     // Old study saves replay the exact original plot-id/kind assignment.
-    if(map.referenceStudy)this.castlePlanVersion=snap?(snap.castlePlanVersion??0):2;
+    if(map.referenceStudy)this.castlePlanVersion=snap?(snap.castlePlanVersion??0):3;
     // Entity ids are part of the simulated state. A fresh match always starts
     // from the same id, so a second match in one tab (or a server replay in a
     // warm function) runs exactly like the first. Restores set it below.
@@ -459,6 +459,7 @@ export class Game {
           mode: p.work.mode, cost: snapNum(p.work.cost), time: snapNum(p.work.time),
           left: snapNum(p.work.left), branch: p.work.branch || null,
           owner: p.work.owner === 'crew' ? 'crew' : 'hero', player: p.work.player | 0,
+          ...(p.work.manualCrew ? { manualCrew: true } : {}),
           hp: snapNum(p.work.hp || 0),
         } : null,
         ruined: p.ruined ? 1 : 0, musterT: p.musterT != null ? snapNum(p.musterT) : null,
@@ -679,13 +680,14 @@ export class Game {
       const p = this.plots.find((o) => o.id === ps.id);
       if (p) {
         if(this.commanderBases && p.kind==="outpost")p.ownerSeat=ps.ownerSeat;
-        if(ownedGate(this,p))p.gateOpen=ps.gateOpen??true; // pre-door save: retain friendly passage
+        if(ownedGate(this,p))p.gateOpen=ps.gateOpen??!!this.commanderBases;
         p.tier = ps.tier; p.paid = 0; p.branch = ps.branch;
         p.work = ps.work && ps.work.mode ? {
           mode: ps.work.mode, cost: ps.work.cost, time: ps.work.time, left: ps.work.left,
           branch: ps.work.branch || null,
           owner: ps.work.owner === 'crew' ? 'crew' : 'hero',
           player: ps.work.player | 0, hp: ps.work.hp || 0,
+          ...(ps.work.manualCrew ? { manualCrew: true } : {}),
         } : null;
         // Older snapshots parked a partial hold on the plot. Return it.
         if (!p.work && ps.paid > 0) {
@@ -1626,6 +1628,7 @@ export class Game {
     if (kind.perTile) {
       return { ...t, cost: Math.ceil(t.cost * plot.tiles.length) };
     }
+    if (plot.watchRangeBonus && t.range) return { ...t, range: t.range + plot.watchRangeBonus };
     return t;
   }
 
@@ -1778,18 +1781,29 @@ export class Game {
         key, mode: plot.tier > 0 ? 'upgrade' : 'build', branch: key,
         label: opt.name, icon: opt.icon || PLOT_KINDS[plot.kind].icon,
         cost: opt.cost, time: constructionSeconds(opt.cost, 'upgrade'),
-        blurb: opt.blurb || '',
+        blurb: opt.blurb || '', ...(this.builderOpening && plot.tier > 0 ? { crewUpgrade: true } : {}),
       }));
     }
     const mode = act.mode === 'build' && plot.tier > 0 ? 'upgrade' : act.mode;
     const def = act.def;
+    const capacity = mode === 'repair' ? null : this.workforceForPlot(plot, plot.tier + (mode === 'rebuild' ? 0 : 1));
     return [{
       key: mode, mode, branch: null,
+      ...(capacity ? { workforce: capacity } : {}),
       label: act.label || def?.name || PLOT_KINDS[plot.kind].name,
       icon: mode === 'repair' ? '🔧' : mode === 'rebuild' ? '🏗️' : mode === 'upgrade' ? '⬆️' : PLOT_KINDS[plot.kind].icon,
       cost: act.cost, time: constructionSeconds(act.cost, mode),
       blurb: this._offerBlurb(plot, def, mode),
+      ...(this.builderOpening && mode === 'upgrade' ? { crewUpgrade: true } : {}),
     }];
+  }
+
+  workforceForPlot(plot, tier) {
+    if (!this.builderOpening || (plot.kind !== 'workshop' && plot.kind !== 'hq')) return null;
+    const seat = plot.ownerSeat ?? 0;
+    const hasWorkshop = this.plots.some(candidate => candidate.kind === 'workshop' && this._ownsPlot(seat, candidate));
+    const workforce = workforceForBuilding(plot.kind, tier, hasWorkshop);
+    return workforce.workers > 1 ? workforce : null;
   }
 
   _offerBlurb(plot, def, mode) {
@@ -1798,15 +1812,11 @@ export class Game {
     if (def?.roster && def.blurb) return def.blurb;
     const current = plot.tier > 0 ? this.tierDef(plot, plot.tier) : null;
     let workforce = '';
-    if (this.builderOpening && (plot.kind === 'workshop' || plot.kind === 'hq')) {
-      const seat = plot.ownerSeat ?? 0;
-      const hasWorkshop = this.plots.some(candidate => candidate.kind === 'workshop' && this._ownsPlot(seat,candidate));
-      const crew = workforceForBuilding(plot.kind, plot.tier + 1, hasWorkshop);
-      if (crew.workers > 1) {
-        const rate = Math.round((crew.rate - 1) * 100);
-        const repair = def?.repairRate ? ' Auto-repairs nearby structures.' : '';
-        workforce = ` Staffs up to ${crew.workers} builders and speeds crew work by ${rate}%.${repair}`;
-      }
+    const crew = this.workforceForPlot(plot, plot.tier + 1);
+    if (crew) {
+      const rate = Math.round((crew.rate - 1) * 100);
+      const repair = def?.repairRate ? ' Auto-repairs nearby structures.' : '';
+      workforce = ` Staffs up to ${crew.workers} builders and speeds crew work by ${rate}%.${repair}`;
     }
     if (mode === 'upgrade' && current && def) {
       const bits = [];
@@ -1851,9 +1861,14 @@ export class Game {
       mode, cost, time, left: time,
       branch: action.branch || null,
       owner: owner.owner === 'crew' ? 'crew' : 'hero',
-      player: owner.player | 0,
+      player: payer,
+      ...(owner.manualCrew ? { manualCrew: true } : {}),
       hp: mode === 'repair' ? cost * SIEGE.repairHpPerGold : 0,
     };
+    if (owner.manualCrew) {
+      (crew.manualQueue ||= []).push(plot.id);
+      this.msg(`Crew upgrade queued · ${action.label || PLOT_KINDS[plot.kind].name}`, 'info');
+    }
     plot.payFx = 0.35;
     const h = this.heroes[owner.player | 0] || this.heroes[0];
     const [px, pz] = this.payPoint(plot, h);
@@ -1878,6 +1893,7 @@ export class Game {
     const crew=this.commanderBases?.[work.player]?.crew ?? this.builders;
     if (work.owner === 'crew' && crew) {
       crew.spent = Math.max(0, crew.spent - work.cost);
+      if (work.manualCrew) crew.manualQueue = crew.manualQueue?.filter(id => id !== plot.id) || [];
       if (crew.job?.id === plot.id) {
         crew.job = null;
         crew.route = [];
@@ -1911,7 +1927,24 @@ export class Game {
       ? offers.find((item) => item.branch === c.b || item.key === c.b)
       : (offers.length === 1 ? offers[0] : null);
     if (!offer) return;
-    this.beginWork(plot, offer, { owner: 'hero', player });
+    this.requestPlotWork(plot, offer, player);
+  }
+
+  requestPlotWork(plot, offer, player) {
+    const crew = this.commanderBases?.[player]?.crew ?? this.builders;
+    const manualCrew = offer.mode === 'upgrade' && this.builderOpening && !!crew;
+    return this.beginWork(plot, offer, { owner: manualCrew ? 'crew' : 'hero', player, manualCrew });
+  }
+
+  crewUpgradeStatus(plot) {
+    const work = plot?.work;
+    if (!work?.manualCrew) return null;
+    const crew = this.commanderBases?.[work.player]?.crew ?? this.builders;
+    if (crewUpgradeReady(this, crew, plot)) return 'Upgrading';
+    if (crew?.job?.id === plot.id) return crew.status;
+    if (crew?.recover > 0) return 'Crew recovering';
+    if (crew?.status === 'Retreating') return 'Crew retreating';
+    return 'Queued for builders';
   }
 
   fortificationWardFor(plot, player) {
@@ -1969,7 +2002,7 @@ export class Game {
       return false;
     }
     // All orders are validated before the treasury or any plot changes.
-    for (const { plot, offer } of purchase.orders) this.beginWork(plot, offer, { owner: 'hero', player });
+    for (const { plot, offer } of purchase.orders) this.requestPlotWork(plot, offer, player);
     return true;
   }
 
@@ -1986,7 +2019,7 @@ export class Game {
   }
 
   _workInvalid(plot, work) {
-    if (this.plotLocked(plot)) return 'Territory lost';
+    if (this.plotLocked(plot) || (work.manualCrew && !this._ownsPlot(work.player, plot))) return 'Territory lost';
     if (work.mode === 'rebuild') return plot.ruined ? null : 'Already rebuilt';
     if (plot.ruined) return 'Structure lost';
     if (work.mode === 'build' && plot.tier > 0) return 'Already built';
@@ -1999,6 +2032,7 @@ export class Game {
     plot.work = null;
     plot.paid = 0;
     const crew=this.commanderBases?.[work.player]?.crew ?? this.builders;
+    if (work.manualCrew && crew) crew.manualQueue = crew.manualQueue?.filter(id => id !== plot.id) || [];
     if (work.owner === 'crew' && crew?.job?.id === plot.id) {
       crew.completed++;
       crew.job = null;
@@ -2045,6 +2079,7 @@ export class Game {
         this.cancelWork(plot, invalid);
         continue;
       }
+      if (work.manualCrew && !crewUpgradeReady(this, this.commanderBases?.[work.player]?.crew ?? this.builders, plot)) continue;
       work.left = Math.max(0, Math.round((work.left - dt * this.workRate(work)) * 1000) / 1000);
       plot.payFx = 0.3;
       if (work.left > 0) continue;
@@ -2188,6 +2223,7 @@ export class Game {
     if(gate && ownedGate(this,plot)){
       plot.gateOpen??=false;
       if(plot.gateOpen)this.occ[z*this.map.size+x]=0;
+      if(!this.commanderBases)this.gateIds.add(b.id);
     }else if(gate)this.gateIds.add(b.id);
     const N = this.map.size;
     // Eject anyone standing on the fresh foundation — you pay standing ON the
@@ -3829,6 +3865,12 @@ export class Game {
     const len = Math.hypot(dx, dz);
     if (len < 1e-3) { dx = 0; dz = 1; } else { dx /= len; dz /= len; }
     picked.forEach((u, i) => {
+      if (orderDeck(this, u, tx, tz)) {
+        u.holdOrder = true;
+        u.focusId = focus;
+        u.route = null;
+        return;
+      }
       const [ox, oz] = this._formationOffset({ squadIndex: i, squadSize: picked.length }, dx, dz, 1.0);
       const seat = this._safeTile(tx + ox, tz + oz) ? [tx + ox, tz + oz] : this._reseat(tx + ox, tz + oz);
       if (!seat) return;

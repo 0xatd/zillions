@@ -1,17 +1,20 @@
-// Only independently owned Iron Rain gates have doors. Shared co-op keeps
-// retain the old friendly-passable arch and all other maps are untouched.
+// Shared Iron Rain gates admit allies while defended. A commander-owned
+// gate can close against every seat, including its owner.
 export function ownedGate(g,plot){
-  return !!(g.level?.castleFlagship && g.commanderBases && plot?.kind==='wall' && plot.gate && Number.isInteger(plot.ownerSeat));
+  return !!(g.level?.castleFlagship && plot?.kind==='wall' && plot.gate
+    && (!g.commanderBases || Number.isInteger(plot.ownerSeat)));
 }
 export function setCastleGate(g,seat,id,open){
   if(g.over || !Number.isInteger(seat) || !Number.isSafeInteger(id) || typeof open!=='boolean')return false;
   const plot=g.plots.find(p=>p.id===id);
-  if(!ownedGate(g,plot)||plot.ownerSeat!==seat||!g.hqFor(seat))return false;
+  const owner = g.commanderBases ? plot?.ownerSeat : 0;
+  if(!ownedGate(g,plot)||owner!==seat||!g.hqFor(seat))return false;
   const arch=g.buildings.filter(b=>b.alive&&b.plotId===id&&b.gate);
   if(!arch.length)return false;
   if(plot.gateOpen===open)return true; // explicit desired state; retries cannot invert it
   if(!open){
-    const crossing=[...g.units,...g.zombies,...g.commanderBases.map(b=>b.crew).filter(Boolean)];
+    const crews = g.commanderBases ? g.commanderBases.map(base => base.crew).filter(Boolean) : [];
+    const crossing = g.commanderBases ? [...g.units, ...g.zombies, ...crews] : g.zombies;
     if(arch.some(b=>crossing.some(u=>!u.dead && u.hp>0 && !u.recover && u.x>=b.x-.2 && u.x<b.x+1.2 && u.z>=b.z-.2 && u.z<b.z+1.2))){
       g.emit({type:'gateState',player:seat,blocked:true});return false;
     }
