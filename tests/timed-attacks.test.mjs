@@ -64,7 +64,7 @@ test('released projectile survives shooter death; cancelled melee never damages'
 });
 
 test('Concussive Shells commits its roll at release but staggers only on impact, including restore',()=>{
- const {g,h,z}=fresh('sniper');z.x=30;g.rng.setState(0);order(g,z);
+ const {g,h,z}=fresh('sniper');h.level=2;z.x=30;g.rng.setState(0);order(g,z);
  until(g,()=>h.attackShots.length>0);
  assert.equal(z.hp,10000);assert.equal(z.stunT||0,0,'Headshot must not stun during projectile flight');assert.equal(z.x,30);
  const restored=new Game(map(),'normal','sniper',g.snapshot(),1);

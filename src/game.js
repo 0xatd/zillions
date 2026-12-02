@@ -21,7 +21,7 @@ import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
 import { applyRivalSpellControl, collectEssence, isRivalSpellTarget, spellOpponents, castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellRangeBonus, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
-import { heroAbility, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
+import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
 // Core simulation — continuous siege.
 //
 // There is no day, no night and no bell. Both sides run an economy: your camps
@@ -4113,6 +4113,7 @@ export class Game {
     if (h.def.abilities) return h.def.abilities.slice(0, 4).map((ab, slot) => publish({
       key: SPELL_UPGRADE_KEYS[slot], icon: ab.icon, name: ab.name, desc: ab.desc,
       rank: h.upgrades[SPELL_UPGRADE_KEYS[slot]] || 0, max: 2,
+      requiredLevel: abilityRequiredLevel(ab, (h.upgrades[SPELL_UPGRADE_KEYS[slot]] || 0) + 1),
     }));
     const passives = h.def.passives || [];
     return [
@@ -4141,7 +4142,8 @@ export class Game {
     const h = this.heroes[p];
     if (!h || h.dead || !HERO_UPGRADE_KEYS.includes(key)) { this.emit({ type: 'deny' }); return; }
     this._refreshHeroDerived(h);
-    if (h.skillPoints <= 0 || (h.upgrades[key] || 0) >= (this.heroUpgradeChoices(h).find(c=>c.key===key)?.max ?? 0)) { this.emit({ type: 'deny' }); return; }
+    const invested = this.heroUpgradeChoices(h).find(choice => choice.key === key);
+    if (h.skillPoints <= 0 || !invested || invested.rank >= invested.max || h.level < (invested.requiredLevel || 1)) { this.emit({ type: 'deny' }); return; }
     h.upgrades[key]++;
     this._refreshHeroDerived(h);
     const choice = this.heroUpgradeChoices(h).find((c) => c.key === key);
@@ -4344,7 +4346,7 @@ export class Game {
     const h = this.heroes[p];
     if (!h || h.dead) return;
     const ab = heroAbility(h.def, slot);
-    if (!ab || ab.passive) return;
+    if (!ab || ab.passive || !heroAbilityUnlocked(h, slot)) return;
     if (ab.spell) { if (!castSpell(this,h,slot,input)) this.emit({type:'deny'}); else cancelHeroAttack(h); return; }
     if (!ab.cast) return;
     if (abilityCooldown(h, slot) > 0) { this.emit({ type: 'deny' }); return; }

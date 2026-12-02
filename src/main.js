@@ -56,7 +56,7 @@ import {showFriendParty} from './friend-party-ui.js';
 import {visibleInFog} from './fog-of-war.js';
 import {eventHearingGain, hearingGain} from './audio-distance.js';
 import { spellOpponents, spellTarget, spellManaCost } from './hero-spells.js';
-import { heroAbility, abilityCooldown } from './hero-abilities.js';
+import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
 import { chapterLeaderStyle, chapterIdentity, chapterFounder, CHAPTER_LEADERS, leaderAvailable, leaderRecord, recruitmentAllowed } from './chapter.js';
 import { QUICK_DEFAULTS, customGameHero, coachAdvance, coachApply, coachComplete, coachPlan, coachStep, firstSiegeRecovery, freshCoach, leaderHeroKey, localRetryHeroes, normalizeQuickSetup, pauseIntent, randomizeQuickSetup, ridePointer, fittedLabel } from './first-run.js';
 import { guestCommand } from './multiplayer-command.js';
@@ -10508,6 +10508,10 @@ class App {
     if (!h || h.dead) return;
     if (!heroAbility(h.def, slot) || heroAbility(h.def, slot).passive || abilityCooldown(h, slot) > 0) { this.audio.deny(); return; }
     const ab=heroAbility(h.def,slot);
+    if (!heroAbilityUnlocked(h, slot)) {
+      this.ui.showBanner(`${ab.name} unlocks at level ${abilityRequiredLevel(ab)}.`, 'info');
+      return;
+    }
     if ((h.spells?.mana ?? h.def.mana ?? 0) < spellManaCost(h,slot) || h.spells?.charges?.[slot]?.count === 0) {this.audio.deny();return;}
     if (ab.target==='point' || ab.target==='enemy') {
       this._attackMoveArmed = false;

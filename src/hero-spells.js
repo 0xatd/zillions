@@ -3,7 +3,7 @@ import { castleCanAttackSeat } from './castle-relations.js';
 import { unitSeat } from './castle-rival-combat.js';
 // Deterministic multi-slot spell runtime. Pending casts are plain data and
 // belong to the hero snapshot, never to renderer timers or DOM callbacks.
-import {heroAbility, abilityCooldown, setAbilityCooldown} from './hero-abilities.js';
+import {heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, setAbilityCooldown} from './hero-abilities.js';
 import {fogVisionSources, visibleInFog} from './fog-of-war.js';
 const d2=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
 const fractureBand = (origin, target) => {
@@ -12,7 +12,12 @@ const fractureBand = (origin, target) => {
 };
 const value=(v,rank)=>Array.isArray(v)?v[Math.min(v.length-1,rank)]:v||0;
 export const SPELL_UPGRADE_KEYS = ['aura','passive1','ult','passive2'];
-export const spellRank=(h,slot=0)=>Math.min(2,Math.max(0,h.upgrades?.[SPELL_UPGRADE_KEYS[slot]]||0));
+export function spellRank(h, slot = 0) {
+  let rank = Math.min(2, Math.max(0, h.upgrades?.[SPELL_UPGRADE_KEYS[slot]] || 0));
+  const ability = heroAbility(h.def, slot);
+  while (rank > 0 && (h.level || 1) < abilityRequiredLevel(ability, rank)) rank--;
+  return rank;
+}
 export function spellCooldownBase(h,slot=0) { return value(heroAbility(h.def,slot)?.cd,spellRank(h,slot)); }
 export function spellManaCost(h,slot) { return value(heroAbility(h.def,slot)?.mana,spellRank(h,slot)); }
 export function spellState(h) {
@@ -111,7 +116,7 @@ function hit(g,h,e,z) {
 }
 export function castSpell(g,h,slot,input={}) {
   const ab=heroAbility(h.def,slot);
-  if(!ab?.spell||h.dead||abilityCooldown(h,slot)>0)return false;
+  if(!ab?.spell||!heroAbilityUnlocked(h,slot)||h.dead||abilityCooldown(h,slot)>0)return false;
   const s=spellState(h),rank=spellRank(h,slot),mana=value(ab.mana,rank);
   if(s.mana<mana)return false;
   let charge=null;
@@ -271,7 +276,7 @@ export function updateSpells(g,h,dt) {
 }
 export function spellRangeBonus(h) {
   return (h.def.abilities || []).reduce((bonus, ability, slot) =>
-    bonus + value(ability?.attackRangeBonus, spellRank(h, slot)), activeAim(h) ? h.spells.aimRange || 0 : 0);
+    bonus + (ability?.attackRangeBonus && heroAbilityUnlocked(h, slot) ? value(ability.attackRangeBonus, spellRank(h, slot)) : 0), activeAim(h) ? h.spells.aimRange || 0 : 0);
 }
 
 function activeAim(h) {
@@ -291,7 +296,7 @@ export function spellMoveSpeed(h) {
 export function rollSpellAttack(g,h,target,damage) {
   if(h.def.distanceDamage)damage*=1+Math.sqrt(d2(h,target))*h.def.distanceDamage;
   let onHit=null;
-  if(h.def.headshot&&g.rng()<h.def.headshot.chance) {
+  if(h.def.headshot&&heroAbilityUnlocked(h,3)&&g.rng()<h.def.headshot.chance) {
     damage+=value(h.def.headshot.damage,spellRank(h,3));
     onHit={stun:value(h.def.headshot.stun,spellRank(h,3))};
   }

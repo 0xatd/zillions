@@ -20,6 +20,15 @@ export function heroAbilityEntries(def) {
 export function heroAbility(def, slot = 0) {
   return validAbilitySlot(slot) ? heroAbilities(def)[slot] || null : null;
 }
+export function abilityRequiredLevel(ability, rank = 0) {
+  return ability?.rankLevels?.[rank] || 1;
+}
+
+export function heroAbilityUnlocked(hero, slot = 0) {
+  const ability = heroAbility(hero?.def, slot);
+  return !!ability && (hero.level || 1) >= abilityRequiredLevel(ability);
+}
+
 export function abilityCooldown(hero, slot = 0) {
   const value = slot === 0 ? hero.abilCd : hero.abilityCds?.[slot];
   return Number.isFinite(value) ? Math.max(0, value) : 0;

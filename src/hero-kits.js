@@ -27,10 +27,10 @@ export const SNIPER_KIT = {
   // Q/W/E/R positions map to stable simulation slot IDs.
   abilitySlots: [0, 3, 1, 2],
   abilities:[
-    {key:'shrapnel',name:'Microdrone Field',icon:'💥',spell:'zone',target:'point',cd:.2,mana:75,range:18,radius:4,delay:1.2,duration:10,damage:[30,45,75],slow:.75,charges:3,recharge:35,types:{thermal:1},color:0x66e8ff,desc:'Three charges. Aim a delayed ten-second zone that damages and slows enemies. One charge returns every 35 seconds.'},
-    {key:'take_aim',name:'Longglass',icon:'🔭',passive:true,attackRangeBonus:[1,2,3],desc:'Basic attacks reach 1, 2, or 3 tiles farther, based on rank.'},
-    {key:'assassinate',name:'Rail Lance',icon:'🎯',spell:'bolt',target:'enemy',cd:[20,15,10],mana:175,range:30,delay:2,channel:true,damage:[300,400,500],stun:.1,types:{kinetic:1},desc:'Select a visible enemy and stand still for two seconds to fire a powerful long-range shot. Moving cancels the aim.'},
-    {key:'headshot',name:'Concussive Shells',icon:'✦',passive:true,desc:'Attacks have a 40% chance to deal bonus damage, briefly stagger the target.'},
+    {key:'shrapnel',name:'Microdrone Field',rankLevels:[1,2,4],icon:'💥',spell:'zone',target:'point',cd:.2,mana:75,range:18,radius:4,delay:1.2,duration:10,damage:[30,45,75],slow:.75,charges:3,recharge:35,types:{thermal:1},color:0x66e8ff,desc:'Three charges. Aim a delayed ten-second zone that damages and slows enemies. One charge returns every 35 seconds.'},
+    {key:'take_aim',name:'Longglass',rankLevels:[3,5,8],icon:'🔭',passive:true,attackRangeBonus:[1,2,3],desc:'Basic attacks reach 1, 2, or 3 tiles farther, based on rank.'},
+    {key:'assassinate',name:'Rail Lance',rankLevels:[6,9,12],icon:'🎯',spell:'bolt',target:'enemy',cd:[20,15,10],mana:175,range:30,delay:2,channel:true,damage:[300,400,500],stun:.1,types:{kinetic:1},desc:'Select a visible enemy and stand still for two seconds to fire a powerful long-range shot. Moving cancels the aim.'},
+    {key:'headshot',name:'Concussive Shells',rankLevels:[2,4,7],icon:'✦',passive:true,desc:'Attacks have a 40% chance to deal bonus damage, briefly stagger the target.'},
   ],
 };
 SNIPER_KIT.ability=SNIPER_KIT.abilities[0];
