@@ -154,12 +154,12 @@ try {
             app._clearWorldMeshes();
             app._clearNodeMarkers();
             app._setupFogOfWar();
-            const site = app.map.sites.find(site => Math.hypot(site.x - x, site.z - z) > 60);
-            app.focus.set(site.x, 0, site.z);
           }
           const game = app.game;
           const hero = app.myHero();
-          const away = game._reseat(app.focus.x, app.focus.z);
+          const site = app.map.sites.find(site => Math.hypot(site.x - x, site.z - z) > 60);
+          const away = game._reseat(site.x, site.z);
+          app.focus.set(away[0], 0, away[1]);
           const nearby = [[12, 0], [0, 12], [-12, 0], [0, -12]].map(([dx, dz]) => game._reseat(x + dx, z + dz))
             .find(point => point && Math.hypot(point[0] - x, point[1] - z) >= 10 && Math.hypot(point[0] - x, point[1] - z) < 16);
           [hero.x, hero.z] = stage === 'visible' ? nearby : away;
@@ -174,12 +174,12 @@ try {
         probes.push(probe);
         await page.locator('#minimap-top').screenshot({ path: join(directory, `minimap-${stage}.png`) });
       }
-      assert.deepEqual(probes.map(({ visible, memory }) => [visible, memory]), [[false, 0], [true, 255], [false, 255]]);
-      assert.notDeepEqual(probes[0].pixel, probes[2].pixel, 'Explored minimap pixel must differ from unknown');
-      assert.notDeepEqual(probes[1].pixel, probes[2].pixel, 'Explored minimap pixel must differ from visible');
       await writeFile(join(directory, 'minimap-fog.json'), JSON.stringify({
         link: route.link, sample, probes, revision: process.env.QA_REVISION || null,
       }, null, 2) + '\n');
+      assert.deepEqual(probes.map(({ visible, memory }) => [visible, memory]), [[false, 0], [true, 255], [false, 255]]);
+      assert.notDeepEqual(probes[0].pixel, probes[2].pixel, 'Explored minimap pixel must differ from unknown');
+      assert.notDeepEqual(probes[1].pixel, probes[2].pixel, 'Explored minimap pixel must differ from visible');
     }
     console.log('PASS', route.link, 'goal pixel', route.minimap.goal.rgba.join(','), 'order', order.x, order.z);
   }

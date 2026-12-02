@@ -63,6 +63,13 @@ function siteDetails(map, game, site, index) {
     name, at: gate, walkable: game.map.isWalkable(...gate), ...(arch?.length ? { footprint: arch } : {}),
   }));
   const route = game.level.castleFlagship ? castleSiteStrategy(map, site) : null;
+  const lane = game.level.laneTest && (index === 0 ? {
+    approach: 'Approach from the east through the level lane between north and south crags.',
+    landmark: 'West Keep round apron, masonry guard tower north of the lane and militia camp south of it.',
+  } : {
+    approach: 'Approach from the west through the same crag-lined lane.',
+    landmark: 'Mirrored East Keep round apron behind its tower and militia camp.',
+  });
   const x = Math.floor(site.x), z = Math.floor(site.z);
   const apron = [[x, z + 3], [x, z], [x, z - 3]]
     .find(([x, z]) => map.isWalkable(x, z));
@@ -72,7 +79,8 @@ function siteDetails(map, game, site, index) {
     workshops: plots.filter(plot => plot.kind === 'workshop').map(plot => ({
       name: plot.name ?? 'Workshop', at: [plot.cx, plot.cz], size: plot.size,
     })),
-    definingFeature: site.hint ?? null,
+    definingFeature: lane?.landmark ?? site.hint ?? null,
+    ...(lane ? { claimFlag: false, prebuilt: true, routeNote: lane.approach } : {}),
     gates: exits,
     ...(route ? { approaches: { primary: route.primary, secondary: route.secondary, terrain: route.type, nearbyBuildableTiles: route.room },
       routeNote: castleChoiceCue(map, site).text } : {}),
@@ -129,7 +137,12 @@ export function inventoryMap(row) {
     site.unreachable = sites.filter(other => other !== site && (!other.apron || distance[map.idx(...other.apron)] < 0))
       .map(({ id }) => id);
   }
-  return { ...descriptor, sites };
+  return {
+    ...descriptor, sites,
+    ...(level.laneTest && !level.laneDuel ? {
+      objectives: map.nestSpots.map(at => ({ id: 'east-outpost', name: 'East Outpost', at, controllable: false })),
+    } : {}),
+  };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
