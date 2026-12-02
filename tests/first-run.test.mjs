@@ -48,10 +48,10 @@ test('the leader grid preserves chapter recruitment and uses actual cast binding
   }
 });
 
-test('Rykus preview places the passive among his four primary keys', () => {
+test('Rykus preview labels his passive abilities without a hotkey', () => {
   const bar = abilityBar(HEROES.sniper, ['Q', 'W', 'E', 'R', 'Ctrl+Q']);
   assert.deepEqual(bar.slice(1).map(({ key, name }) => [key, name]), [
-    ['Q', 'Microdrone Field'], ['W', 'Concussive Shells'], ['E', 'Longglass'], ['R', 'Rail Lance'],
+    ['Q', 'Microdrone Field'], ['Passive', 'Concussive Shells'], ['Passive', 'Longglass'], ['R', 'Rail Lance'],
   ]);
   assert.equal(bar[2].state, 'passive');
   assert.equal(bar[3].state, 'passive');
@@ -60,7 +60,7 @@ test('Rykus preview places the passive among his four primary keys', () => {
 test('Nightshed has two setup casts, a passive, and Compression Well on R', () => {
   const bar = abilityBar(HEROES.nightshed).slice(1);
   assert.deepEqual(bar.map(({ key, name }) => [key, name]), [
-    ['Q', 'Faultline'], ['W', 'Phase Brake'], ['E', 'Fracture Fangs'], ['R', 'Compression Well'],
+    ['Q', 'Faultline'], ['W', 'Phase Brake'], ['Passive', 'Fracture Fangs'], ['R', 'Compression Well'],
   ]);
   assert.equal(bar[2].state, 'passive');
 });

@@ -33,3 +33,19 @@ export function rykusRiflePose(phase, progress) {
   const ease = blend * blend * (3 - 2 * blend);
   return Object.fromEntries(channels.map((name, i) => [name, lerp(from[i + 1], to[i + 1], ease)]));
 }
+
+// The chest counterturns the stride while the two hands keep their authored
+// spacing on the held rifle. Walk weight goes to zero for committed combat.
+export function rykusCarryPose(gait, { combat = false, reduced = false } = {}) {
+  const weight = combat ? 0 : (gait?.blend || 0) * (reduced ? .5 : 1);
+  const phase = (gait?.phase || 0) * Math.PI * 2;
+  const transfer = Math.sin(phase);
+  const footfall = Math.cos(phase * 2 - .5);
+  return {
+    y: weight * (.028 * footfall - .022),
+    z: weight * .048 * footfall,
+    pitch: weight * (.065 + .07 * footfall),
+    yaw: weight * .22 * transfer,
+    roll: weight * (-.115 * transfer + (gait?.bank || 0) * .35),
+  };
+}

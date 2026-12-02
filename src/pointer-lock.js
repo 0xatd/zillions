@@ -8,7 +8,7 @@ const MOVE_TYPES = new Set(['pointermove', 'mousemove']);
 const RETARGET_TYPES = new Set([
   'pointermove', 'mousemove',
   'pointerdown', 'mousedown',
-  'pointerup', 'mouseup',
+  'pointerup', 'mouseup', 'pointercancel',
   'click', 'auxclick', 'contextmenu', 'wheel',
 ]);
 const ACTIVATION_TYPES = new Set([
@@ -138,7 +138,7 @@ export function pointerLockDecision(state) {
 
 export function battlefieldAllowsLock(doc, flags) {
   if (!flags?.inMatch || flags.over || flags.paused || flags.preparing) return false;
-  if (!doc || doc.hidden || doc.visibilityState === 'hidden') return false;
+  if (!doc || doc.hidden || doc.visibilityState === 'hidden' || doc.hasFocus?.() === false) return false;
   const blocking = ['#overlay', '#mission-intro', '#deployment-screen', '#replay-gate', '#room-confirm'];
   for (const id of blocking) {
     const el = doc.querySelector(id);
@@ -241,11 +241,20 @@ export function stepLockedPointer(state, event, hit) {
     }
     hover = hit || null;
   }
-  const blocked = ACTIVATION_TYPES.has(event.type) && controlBlocksActivation(hit);
   let press = current.press || null;
+  // Canvas and minimap keep the pointer stream until release, even when
+  // the virtual cursor crosses the HUD. Hover and click still use hit testing.
   const button = event.button ?? 0;
-  if ((event.type === 'pointerdown' || event.type === 'mousedown') && !blocked) {
-    if (event.type === 'pointerdown' || !press || press.button !== button) press = { button, target: hit };
+  const captured = press?.captured && (event.pointerId == null || press.pointerId === event.pointerId);
+  const released = captured && button === press.button && (event.type === 'pointerup' || event.type === 'mouseup');
+  const receiver = captured && (released || event.type === 'pointermove' || event.type === 'pointercancel')
+    ? press.target : hit;
+  const blocked = ACTIVATION_TYPES.has(event.type) && controlBlocksActivation(receiver);
+  if ((event.type === 'pointerdown' || event.type === 'mousedown') && !blocked && !press?.captured) {
+    if (event.type === 'pointerdown' || !press || press.button !== button) {
+      press = { button, target: hit, pointerId: event.pointerId,
+        captured: event.type === 'pointerdown' && !!current.captureOnPress?.(hit) };
+    }
   }
   if (event.type === 'click' || event.type === 'auxclick') {
     const pressed = press && press.button === button ? press.target : null;
@@ -253,9 +262,16 @@ export function stepLockedPointer(state, event, hit) {
     const target = clickTarget(pressed, blocked ? null : hit);
     if (target && !controlBlocksActivation(target)) dispatches.push({ target, type: event.type, kind: 'mouse' });
   } else if (!blocked) {
+    // Pointer Events only release once all mouse buttons are up. Supply the
+    // original drag's pointerup when its own button releases first.
+    if (released && event.type === 'mouseup') {
+      dispatches.push({ target: receiver, type: 'pointerup', kind: 'pointer', pointerId: press.pointerId });
+    }
     const kind = event.type.startsWith('pointer') ? 'pointer' : event.type === 'wheel' ? 'wheel' : 'mouse';
-    dispatches.push({ target: hit, type: event.type, kind });
+    dispatches.push({ target: receiver, type: event.type, kind });
   }
+  if (event.type === 'pointercancel' && (captured || !press?.captured)) press = null;
+  else if (released) press = { ...press, captured: false };
   const releaseForText = !blocked && isTextEntry(hit) && (event.type === 'pointerdown' || event.type === 'mousedown');
   return {
     cursor, hover, lastMove, press, stop: true, dispatches, cursorMoved, releaseForText,
@@ -291,7 +307,7 @@ function dispatchSynthetic(win, step, source, x, y) {
   if (step.kind === 'pointer' && typeof win.PointerEvent === 'function') {
     ev = new win.PointerEvent(step.type, {
       ...init,
-      pointerId: source.pointerId ?? 1,
+      pointerId: step.pointerId ?? source.pointerId ?? 1,
       pointerType: 'mouse',
       movementX: Number(source.movementX) || 0,
       movementY: Number(source.movementY) || 0,
@@ -332,12 +348,13 @@ function clearHover(win, state) {
   state.title = '';
 }
 
-export function createMatchPointerLock({ canvas, document: doc, window: win, onCursor, view }) {
+export function createMatchPointerLock({ canvas, minimap, document: doc, window: win, onCursor, view }) {
   const state = {
     cursor: { x: 0, y: 0 },
     hover: null,
     lastMove: null,
     title: '',
+    captureOnPress: target => target === canvas || (!!minimap && target === minimap),
   };
   let lastClient = null;
   let pressedPointer = null;
@@ -393,10 +410,21 @@ export function createMatchPointerLock({ canvas, document: doc, window: win, onC
     onCursor?.(state.cursor.x, state.cursor.y, !!active && isLocked());
   }
 
-  function release() {
+  function clearGesture() {
+    const press = state.press;
     state.press = null;
+    state.lastMove = null;
+    pressedPointer = null;
+    if (press?.captured) {
+      dispatchSynthetic(win, { target: press.target, type: 'pointercancel', kind: 'pointer' },
+        press, state.cursor.x, state.cursor.y);
+    }
+  }
+
+  function release() {
+    clearGesture();
     clearHover(win, state);
-    if (doc.pointerLockElement) {
+    if (isLocked()) {
       try { doc.exitPointerLock(); } catch { /* already unlocked */ }
     }
     publish(false);
@@ -440,6 +468,7 @@ export function createMatchPointerLock({ canvas, document: doc, window: win, onC
   }
 
   function onLockChange() {
+    clearGesture();
     if (isLocked()) {
       const box = size();
       const seed = lastClient || { x: box.width / 2, y: box.height / 2 };
@@ -452,7 +481,6 @@ export function createMatchPointerLock({ canvas, document: doc, window: win, onC
       publish(true);
       return;
     }
-    state.press = null;
     clearHover(win, state);
     publish(false);
   }
@@ -462,13 +490,15 @@ export function createMatchPointerLock({ canvas, document: doc, window: win, onC
     if (!isLocked()) {
       remember(event);
       if (event.type === 'pointerdown') {
-        pressedPointer = event.isTrusted ? event.pointerType || 'mouse' : null;
+        pressedPointer = event.isTrusted && event.target === canvas ? event.pointerType || 'mouse' : null;
+      } else if (event.type === 'pointercancel') {
+        pressedPointer = null;
       } else if ((event.type === 'click' || event.type === 'auxclick') && event.isTrusted && event.detail > 0) {
         // Send the native click to its original target before the next press
         // becomes virtual. Locking on pointerdown can swallow the first click.
-        const pointerType = event.pointerType || pressedPointer;
+        const pointerType = pressedPointer;
         pressedPointer = null;
-        if (pointerType && !isTextEntry(event.target)) sync({ gesture: true, pointerType });
+        if (pointerType && event.target === canvas) sync({ gesture: true, pointerType });
       }
       return;
     }
@@ -505,7 +535,7 @@ export function createMatchPointerLock({ canvas, document: doc, window: win, onC
     if (pointerLockDecision(snapshot()) === 'release') release();
   }
 
-  const listened = ['pointermove', 'mousemove', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'auxclick', 'contextmenu', 'wheel'];
+  const listened = ['pointermove', 'mousemove', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'pointercancel', 'click', 'auxclick', 'contextmenu', 'wheel'];
   for (const type of listened) {
     win.addEventListener(type, onNative, { capture: true, passive: false });
   }
