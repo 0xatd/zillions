@@ -3555,11 +3555,13 @@ class App {
       return result;
     } catch (error) {
       const code = error?.message || 'daily_unverified';
-      if (code === 'daily_unverified' || code === 'daily_closed' || code === 'invalid_replay') {
+      if (code === 'daily_unverified' || code === 'daily_closed' || code === 'invalid_replay' || code === 'unsupported_replay_version') {
         this._dropStashedDaily(stashed);
       }
-      const text = code === 'daily_unverified'
-        ? 'The server replay did not match this run, so the score was not saved.'
+      const text = code === 'unsupported_replay_version'
+        ? 'This Daily Siege was played on an earlier version. Play today’s siege again to submit a score.'
+        : code === 'daily_unverified'
+          ? 'The server replay did not match this run, so the score was not saved.'
         : code === 'daily_timeout'
           ? 'The server could not finish checking this run in time. It is still saved on this browser.'
           : code === 'sign_in_required'
