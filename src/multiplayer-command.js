@@ -64,8 +64,9 @@ export function guestCommand(input, player, playerCount, game=null) {
     case 'found':
       return integer(input.s) ? { ...command, s: input.s } : null;
     case 'drop':
-      return input.i === undefined || (Number.isSafeInteger(input.i) && input.i >= -1)
-        ? { ...command, i: input.i ?? -1 } : null;
+      if (input.i !== undefined && (!Number.isSafeInteger(input.i) || input.i < -1)) return null;
+      if (input.key !== undefined && !text(input.key)) return null;
+      return { ...command, i: input.i ?? -1, ...(input.key === undefined ? {} : { key: input.key }) };
     case 'blessing':
       return integer(input.i) ? { ...command, i: input.i } : null;
     case 'focus':

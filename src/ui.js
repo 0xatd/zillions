@@ -157,6 +157,10 @@ export class UI {
     minimap.addEventListener('pointercancel', releaseMinimap);
     minimap.addEventListener('lostpointercapture', () => { minimapPointer = null; });
     q('#battle-details-content').onclick = event => {
+      const drop = event.target.closest('[data-field-drop]');
+      if (drop && !drop.disabled) this.cb.onDropFieldItem?.(Number(drop.dataset.fieldDrop), drop.dataset.itemKey);
+      const moveToLoot = event.target.closest('[data-move-to-loot]');
+      if (moveToLoot && !moveToLoot.disabled) this.cb.onMoveToLoot?.(Number(moveToLoot.dataset.moveToLoot));
       const attack = event.target.closest('[data-attack-enemy]');
       if (attack && !attack.disabled) this.cb.onAttackEnemy?.(Number(attack.dataset.attackEnemy));
       const button=event.target.closest('[data-focus-enemy]');
@@ -169,7 +173,18 @@ export class UI {
     for(const kind of ['tower','wall'])q('#builder-'+kind).onchange=e=>this.cb.onBuilder?.({t:'builderDoctrine',kind,branch:e.target.value});
     q('#builder-pause').onclick = () => this.cb.onBuilder?.({t:'builderPause',on:!this._builderPaused});
     q('#builder-reserve').onchange = e => {const gold=Number(e.target.value);if(Number.isInteger(gold)&&gold>=0&&gold<=1000)this.cb.onBuilder?.({t:'builderReserve',gold});};
-    q('#a-pack').onclick = () => { this._battlePanel = {mode:'items'}; };
+    const fieldPack = q('#a-pack');
+    fieldPack.onclick = () => {
+      this.showItemTooltip('field-pack');
+      this._battlePanel = { mode: 'items' };
+    };
+    fieldPack.onpointermove = event => {
+      if (event.pointerType === 'touch') return;
+      const slot = event.target.closest('[data-pack-slot]');
+      const key = slot && this._game?.heroes[this._p]?.pack?.[Number(slot.dataset.packSlot)];
+      this.showItemTooltip('field-pack', key, event.clientX, event.clientY);
+    };
+    fieldPack.onpointerleave = () => this.showItemTooltip('field-pack');
     q('#a-items').onclick = () => { this._battlePanel = {mode:'items'}; };
     q('#account-close').onclick=()=>q('#account-card').classList.add('hidden');
     const closeAffiliation = () => { q('#chapter-identity').classList.add('hidden'); q('#leader-faction').setAttribute('aria-expanded','false'); q('#leader-faction').focus(); };
@@ -3069,7 +3084,11 @@ export class UI {
     this._battlePanel = { mode: 'units', game, ids: list };
   }
 
-  _updateBattleDetails(game, player) {
+  inspectLoot(game, loot, touch) {
+    this._battlePanel = { mode: 'loot', game, id: loot.id, touch };
+  }
+
+  _updateBattleDetails(game, player, { canOrder = true } = {}) {
     const panel=this.root.querySelector('#battle-details'),body=this.root.querySelector('#battle-details-content');
     const selection=this._battlePanel;
     if(!selection){panel.classList.add('hidden');return;}
@@ -3085,8 +3104,23 @@ export class UI {
       html=`<h3>${units.length} selected</h3><p>${Object.entries(counts).map(([n,c])=>`${c}× ${escapeHtml(n)}`).join(' · ')}</p><div class="inspect-health"><span style="width:${maxHp?Math.max(0,Math.min(100,hp/maxHp*100)):0}%"></span></div><b>${Math.ceil(hp)} / ${Math.ceil(maxHp)} HP</b><p>${order} <kbd>${escapeHtml(this._keyLabel('menu'))}</kbd> clears. Double-click a unit to take every unit of its kind nearby.</p>`;
     } else if(selection.mode==='items') {
       const hero=game.heroes[player];
-      const rows=keys=>keys.map(key=>{const item=itemInfo(key);return item ? `<article class="battle-item"><b>${escapeHtml(item.icon||'')} ${escapeHtml(item.name)}</b><p>${escapeHtml(item.desc||itemLines(item).join(' · '))}</p></article>`:'';}).join('');
-      html=`<h3>Carried items</h3><h4>Field pack · ${(hero?.pack||[]).length}/${PACK_SLOTS}</h4>${rows(hero?.pack||[])||'<p>No field finds yet. Walk over loot to collect it.</p>'}<h4>Automatic signature bonuses</h4>${rows(hero?.items||[])||'<p>No signature bonuses yet.</p>'}<h4>Equipped gear</h4>${rows(Object.values(hero?.equipment||{}).filter(Boolean))||'<p>No additional gear equipped.</p>'}`;
+      const rows = (keys, fieldPack = false) => keys.map((key, index) => {
+        const item = itemInfo(key);
+        if (!item) return '';
+        const drop = fieldPack && canOrder
+          ? `<button type="button" class="field-item-action" data-field-drop="${index}" data-item-key="${escapeHtml(key)}" aria-label="Drop ${escapeHtml(item.name)}"${hero.dead ? ' disabled' : ''}>Drop</button>` : '';
+        return `<article class="battle-item">${this._itemSummary(item)}${drop}</article>`;
+      }).join('');
+      const dropKey = this._keyLabel('drop_item');
+      const tip = canOrder && hero?.pack?.length && dropKey !== '—' ? `<p><kbd>${escapeHtml(dropKey)}</kbd> drops the newest find.</p>` : '';
+      html = `<h3>Carried items</h3><h4>Field pack · ${(hero?.pack || []).length}/${PACK_SLOTS}</h4>${tip}${rows(hero?.pack || [], true) || '<p>No field finds yet. Walk over loot to collect it.</p>'}<h4>Automatic signature bonuses</h4>${rows(hero?.items || []) || '<p>No signature bonuses yet.</p>'}<h4>Equipped gear</h4>${rows(Object.values(hero?.equipment || {}).filter(Boolean)) || '<p>No additional gear equipped.</p>'}`;
+    } else if (selection.mode === 'loot') {
+      const loot = selection.game === game && game.loot.find(item => item.id === selection.id && !item.hidden);
+      const item = loot && itemInfo(loot.key);
+      const visible = item && fogVisionSources(game).some(s => Math.hypot(s.x - loot.x, s.z - loot.z) < s.radius);
+      if (!visible) { this._battlePanel = null; panel.classList.add('hidden'); return; }
+      html = `<h3>Field loot</h3>${this._itemSummary(item)}<p>Walk over this item to collect it.</p>
+        ${selection.touch && canOrder ? `<button class="field-item-action" type="button" data-move-to-loot="${loot.id}">Move to item</button>` : ''}`;
     } else {
       const unit=(selection.enemy?game.zombies:game.units).find(u=>u.id===selection.id);
       const visible=!selection.enemy||fogVisionSources(game).some(s=>Math.hypot(s.x-unit?.x,s.z-unit?.z)<s.radius);
@@ -3121,7 +3155,7 @@ export class UI {
 
   update(game, p = 0, controls = {}) {
     if(this._battleGame!==game){this._battleGame=game;this._battlePanel=null;}
-    this._updateBattleDetails(game,p);
+    this._updateBattleDetails(game, p, controls);
     const builder=this.root.querySelector('#builder-controls'),b=game.commanderBases?game.commanderBases[p]?.crew:game.builders,sharedGuest=!game.commanderBases&&p!==0;
     builder.classList.toggle('hidden',!b||game.mode==='labyrinth'||game.over||!!this._battlePanel);
     if(b){
@@ -3363,12 +3397,15 @@ export class UI {
         q('#a-items').onclick=()=>{this._battlePanel={mode:'items'};};
       }
 
-      // Pack: what this hero has picked up off the field, and how much room is
-      // left. Walking over loot fills it; G empties the newest slot.
+      // The field pack contains only finds from this battle.
       const packKey = (h.pack || []).join(',');
       if (this._packKey !== packKey) {
         this._packKey = packKey;
-        q('#a-pack').innerHTML = Array.from({length:PACK_SLOTS},(_,i)=>{const k=(h.pack||[])[i],it=k&&itemInfo(k);return `<button type="button" class="pack-open hud-item${it?'':' empty'}" aria-label="${escapeHtml(it?`View ${it.name}`:`Empty field pack slot ${i+1}`)}" title="${escapeHtml(it?`${it.name} — ${it.desc||itemLines(it).join(', ')}`:'Empty field pack slot · Pick up field loot')}">${it?itemGlyph(it):hudGlyph('empty')}</button>`;}).join('');
+        this.showItemTooltip('field-pack');
+        q('#a-pack').innerHTML = Array.from({ length: PACK_SLOTS }, (_, index) => {
+          const item = itemInfo(h.pack?.[index]);
+          return `<button type="button" class="pack-open hud-item${item ? '' : ' empty'}" data-pack-slot="${index}" aria-label="${escapeHtml(item ? `View ${item.name}` : `Empty field pack slot ${index + 1}`)}">${item ? itemGlyph(item) : hudGlyph('empty')}</button>`;
+        }).join('');
       }
 
       const stats = game.heroStats ? game.heroStats(h) : null;
@@ -3582,7 +3619,33 @@ export class UI {
 
   // ---------- tooltips / banners / small UI ----------
 
+  _itemSummary(item) {
+    const modifiers = itemLines(item);
+    const rarity = escapeHtml(item.rarityName || 'Item');
+    return `<b>${escapeHtml(item.icon || '')} ${escapeHtml(item.name)}</b>
+      <small class="field-item-rarity">${rarity}${item.ilvl ? ` · Item level ${escapeHtml(item.ilvl)}` : ''}</small>
+      ${modifiers.length ? `<span class="field-item-modifiers">${modifiers.map(escapeHtml).join('<br>')}</span>` : ''}
+      ${item.desc ? `<span class="tdesc field-item-description">${escapeHtml(item.desc)}</span>` : ''}`;
+  }
+
+  showItemTooltip(source, key, clientX, clientY) {
+    const item = key && itemInfo(key);
+    if (!item) {
+      if (this._tipItemSource === source) this._hideTip();
+      return;
+    }
+    const pointer = { clientX, clientY };
+    if (this._tipItemSource === source && this._tipItemKey === key) {
+      this._moveTip(pointer);
+      return;
+    }
+    this._showTip(pointer, this._itemSummary(item));
+    this._tipItemSource = source;
+    this._tipItemKey = key;
+  }
+
   _showTip(e, html) {
+    this._tipItemSource = null;
     this.tooltip.innerHTML = html;
     this.tooltip.classList.remove('hidden');
     this._moveTip(e);
@@ -3593,10 +3656,15 @@ export class UI {
     let x = e.clientX - w / 2;
     x = Math.max(8, Math.min(winW - w - 8, x));
     t.style.left = x + 'px';
-    t.style.bottom = (window.innerHeight - e.clientY + 18) + 'px';
-    t.style.top = 'auto';
+    const height = t.offsetHeight;
+    const y = e.clientY - height - 18;
+    t.style.top = (y >= 8 ? y : Math.max(8, Math.min(window.innerHeight - height - 8, e.clientY + 18))) + 'px';
+    t.style.bottom = 'auto';
   }
-  _hideTip() { this.tooltip?.classList.add('hidden'); }
+  _hideTip() {
+    this._tipItemSource = null;
+    this.tooltip?.classList.add('hidden');
+  }
 
   showMissionIntro(level, onSkip) {
     this.root.querySelector('#mission-intro-title').textContent = level.name;

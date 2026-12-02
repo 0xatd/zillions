@@ -2270,6 +2270,11 @@ body::after { background: radial-gradient(ellipse at center, transparent 72%, rg
 .battle-details dd { margin:0; font-weight:700; }
 .battle-item { border-top:1px solid #ffffff20; padding:8px 0; }
 .battle-item b { font-size:14px; }
+.field-item-rarity,.field-item-modifiers,.field-item-description {display:block;}
+.field-item-rarity {color:#e7c57c;}
+.field-item-modifiers {color:#a9d5e8;}
+
+
 .inspect-health { height:9px; background:#10151d; border:1px solid #adbdc9; margin:10px 0 5px; }
 .inspect-health span { display:block; height:100%; background:#69dca4; }
 .pack-open,.battle-gear { border:1px solid #b49d62; background:#293641; color:#ffe5a5; border-radius:4px; padding:4px 8px; font:600 11px system-ui; cursor:pointer; }
@@ -2284,9 +2289,9 @@ body::after { background: radial-gradient(ellipse at center, transparent 72%, rg
 #builder-options input { width:58px; }
 #builder-options p { flex-basis:100%; margin:0; color:#cbd8df; }
 @media(max-width:600px) { .builder-controls { top:64px; left:8px; max-width:calc(100vw - 16px); font-size:11px; } #builder-status { display:block; margin:4px 0 0; } }
-.focus-enemy { width:100%; margin-top:8px; padding:8px; border:1px solid #dfb45c; border-radius:4px; background:#423623; color:#ffe4a0; cursor:pointer; }
-.focus-enemy:disabled { opacity:.55; cursor:default; }
-.focus-enemy[data-attack-enemy] { min-height:44px; }
+:is(.focus-enemy,.field-item-action) { width:100%; margin-top:8px; padding:8px; border:1px solid #dfb45c; border-radius:4px; background:#423623; color:#ffe4a0; cursor:pointer; }
+:is(.focus-enemy,.field-item-action):disabled { opacity:.55; cursor:default; }
+:is(.focus-enemy[data-attack-enemy],.field-item-action) { min-height:44px; }
 
 /* Chapter-first campaign: the conquest map is the primary content. */
 #screen-main.character-select { grid-template-columns:minmax(0,1fr) 300px; grid-template-rows:auto auto minmax(280px,1fr) 130px auto; gap:12px 22px; padding:16px 24px; }

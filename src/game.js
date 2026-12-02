@@ -3411,6 +3411,7 @@ export class Game {
     const l = { id: nextId++, key, x: spot[0], z: spot[1], hidden: false, cool: LOOT_DROP_COOLDOWN };
     this.loot.push(l);
     this.emit({ type: 'lootdrop', x: l.x, z: l.z, key, id: l.id });
+    return l;
   }
 
   // Walk over it and it is yours. A full pack is the only thing that stops you,
@@ -3434,9 +3435,9 @@ export class Game {
         if (l.cool > 0) continue;
         if (d2 > LOOT_PICKUP_RADIUS * LOOT_PICKUP_RADIUS) continue;
         if ((h.pack || []).length >= PACK_SLOTS) {
-          if (this.time - (h._packFullT || -99) > 6) {
+          if (this.time - (h._packFullT ?? -99) > 6) {
             h._packFullT = this.time;
-            this.msg(`🎒 Your pack is full — press G to drop something.`, 'bad');
+            this.emit({ type: 'packFull', player: this.heroes.indexOf(h) });
           }
           continue;
         }
@@ -3465,17 +3466,24 @@ export class Game {
     return true;
   }
 
-  // Drop the newest thing in the pack. Lockstep-safe: the index comes over the
-  // wire, and an out-of-range index is simply ignored.
-  dropItem(p = 0, index = -1) {
+  // A delayed slot command must still name the same item when it executes.
+  // Place it before changing the pack so a blocked drop cannot lose anything.
+  dropItem(p = 0, index = -1, expectedKey = null) {
     const h = this.heroes[p];
-    if (!h || h.dead || !h.pack || !h.pack.length) return;
-    const i = index >= 0 && index < h.pack.length ? index : h.pack.length - 1;
-    const [key] = h.pack.splice(i, 1);
+    if (!h || h.dead || !h.pack?.length) return false;
+    const i = index === -1 ? h.pack.length - 1 : index;
+    if (!Number.isInteger(i) || i < 0 || i >= h.pack.length) return false;
+    const key = h.pack[i];
+    if (expectedKey != null && key !== expectedKey) return false;
+    if (!this.dropLoot(h.x, h.z, key)) {
+      this.emit({ type: 'dropBlocked', player: p });
+      return false;
+    }
+    h.pack.splice(i, 1);
     this._refreshPackMods(h);
-    this.dropLoot(h.x, h.z, key);
     const it = itemInfo(key);
     this.msg(`${it ? it.icon : '📦'} Dropped the ${it ? it.name : 'find'}.`, 'info');
+    return true;
   }
 
   // Throw yourself out of the way. A command like any other, so every peer
@@ -4119,7 +4127,7 @@ export class Game {
         if(this.commanderBases && !this.castleCapture)this.foundCity(c.s,c.p||0);
         else this.claimTown(c.s,c.p||0);
         break;
-      case 'drop': this.dropItem(c.p || 0, c.i ?? -1); break;
+      case 'drop': this.dropItem(c.p || 0, c.i ?? -1, c.key); break;
       case 'swapset': this.swapWeaponSet(c.p || 0); break;
       case 'dodge': this.dodgeRoll(c.p || 0, c.x, c.z); break;
       case 'blessing': this.chooseBlessing(c.p || 0, c.i ?? -1); break;

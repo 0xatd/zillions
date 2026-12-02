@@ -69,7 +69,7 @@ import { buildCinderCourtyard } from './cinder-fortress-art.js';
 import { cinderGateLandmarks } from './cinder-fortress-plan.js';
 import {
   PLOT_KINDS, SIM_DT, MAP_SIZE, LEVELS, levelById, isLocalCastleTrial, PAY_RADIUS, PLOT_PICK_RADIUS, THREAT, SIEGE, TOWER_PRIORITY,
-  ITEMS, BOSS_DROPS, UNITS, TILE, TILE_INFO, LABYRINTH_LEVELS, HEROES, cultureKey,
+  ITEMS, itemInfo, BOSS_DROPS, UNITS, TILE, TILE_INFO, LABYRINTH_LEVELS, HEROES, cultureKey,
 } from './config.js';
 import { setActiveCulture, activeCulture } from './cultures.js';
 import { GameMap, setMapKit } from './map.js';
@@ -419,6 +419,11 @@ class App {
       onLocateKeep: () => this._lookAtKeep(),
       onCenterHero: () => this._centerOnHero(),
       onHeroUpgrade: (key) => this.issue({ t: 'heroUpgrade', key, p: this.myPlayer }),
+      onDropFieldItem: (i, key) => this.issue({ t: 'drop', p: this.myPlayer, i, key }),
+      onMoveToLoot: (id) => {
+        const loot = this.game?.loot.find(item => item.id === id && !item.hidden);
+        if (loot && visibleInFog(fogVisionSources(this.game), loot.x, loot.z)) this._issueWorldOrder('move', loot);
+      },
       onBlessing: (i) => this.issue({ t: 'blessing', i, p: this.myPlayer }),
       onLook: (x, z) => this._lookAt(x, z),
       onBuilder: (c) => this.issue({...c,p:this.myPlayer}),
@@ -2199,12 +2204,15 @@ class App {
     if (!this.game) return;
     this.lootMeshes = this.lootMeshes || new Map();
     const live = new Set();
+    const vision = this.game.loot.length ? fogVisionSources(this.game) : [];
     for (const l of this.game.loot) {
-      if (l.hidden) continue;
+      const visible = !l.hidden && visibleInFog(vision, l.x, l.z);
       live.add(l.id);
       let mesh = this.lootMeshes.get(l.id);
+      if (mesh) mesh.visible = visible;
+      if (!visible) continue;
       if (!mesh) {
-        const it = ITEMS[l.key];
+        const it = itemInfo(l.key);
         mesh = new THREE.Group();
         const gem = new THREE.Mesh(
           new THREE.OctahedronGeometry(0.34, 0),
@@ -2217,6 +2225,7 @@ class App {
         label.position.y = 1.5;
         label.scale.set(2.2, 1.1, 1);
         mesh.add(label);
+        mesh.userData.label = label;
         mesh.userData.gy = this.map.groundY(l.x, l.z);
         mesh.position.set(l.x, mesh.userData.gy, l.z);
         this.scene.add(mesh);
@@ -2231,11 +2240,42 @@ class App {
       this._disposeObject3D(mesh);
       this.lootMeshes.delete(id);
     }
+    const pointer = this._pointer;
+    const browsing = this.lootMeshes.size && pointer?.in && !this.paused && !this.game.over && this.ui.overlayHidden()
+      && !document.querySelector('dialog[open]') && document.elementFromPoint(pointer.x, pointer.y) === this.canvas;
+    const loot = browsing ? this._lootUnderPointer(pointer.x, pointer.y) : null;
+    this.ui.showItemTooltip('field-loot', loot?.key, pointer?.x, pointer?.y);
+  }
+
+  _lootUnderPointer(x, y) {
+    if (!this.lootMeshes?.size) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    const point = new THREE.Vector3();
+    let best = null, distance = 20;
+    for (const item of this.game.loot) {
+      const mesh = this.lootMeshes.get(item.id);
+      if (item.hidden || !mesh?.visible) continue;
+      for (const height of [0, mesh.userData.label.position.y]) {
+        point.copy(mesh.position);
+        point.y += height;
+        point.project(this.camera);
+        if (point.z < -1 || point.z > 1) continue;
+        const dx = rect.left + (point.x + 1) * rect.width / 2 - x;
+        const dy = rect.top + (1 - point.y) * rect.height / 2 - y;
+        const radius = Math.hypot(dx, dy);
+        if (radius < distance) {
+          best = item;
+          distance = radius;
+        }
+      }
+    }
+    return best;
   }
 
   _clearLootMeshes() {
     for (const m of (this.lootMeshes || new Map()).values()) { this.scene.remove(m); this._disposeObject3D(m); }
     this.lootMeshes = new Map();
+    this.ui.showItemTooltip('field-loot');
   }
 
   _clearNestMeshes() {
@@ -9486,6 +9526,12 @@ class App {
     const site = this._siteUnderPointer(e);
     if (site != null) { this._buildSiteIdx = site; this._buildPlotId = null; this._buildCardOpen = true; this._clearSelection(); return; }
     this._closeBuildPanel();
+    const loot = this._lootUnderPointer(e.clientX, e.clientY);
+    if (loot) {
+      this._clearSelection();
+      this.ui.inspectLoot(this.game, loot, e.pointerType === 'touch');
+      return;
+    }
     if (e.pointerType === 'touch') {
       const ground = this._groundUnderPointer(e);
       if (ground) this._issueWorldOrder('move', ground);
@@ -10735,10 +10781,20 @@ class App {
         case 'lootdrop':
           this.burst(e.x, 0.6, e.z, { count: 6, color: 0xcfd8dc, speed: 1.0, life: 0.5, size: 0.35, up: 1.2 });
           break;
+        case 'packFull':
+          if (e.player === this.myPlayer) {
+            const key = this.binds().drop_item;
+            this.ui.showBanner(key ? `Field pack full. Open it to choose a find, or press ${keyLabel(key)} to drop the newest.`
+              : 'Field pack full. Open it to choose a find to drop.', 'bad', 4000);
+          }
+          break;
+        case 'dropBlocked':
+          if (e.player === this.myPlayer) this.ui.showBanner('No clear ground nearby. Your item stayed in the field pack.', 'bad', 3200);
+          break;
         case 'loot': {
           this.audio.build();
           this.burst(e.x, 1.0, e.z, { count: 18, color: 0xffe38a, speed: 2.0, life: 0.8, size: 0.5, up: 2.2 });
-          const it = ITEMS[e.key];
+          const it = itemInfo(e.key);
           if (it) this.ui.showBanner(`${it.icon} ${it.name}`, it.desc, 2600);
           break;
         }
@@ -11429,7 +11485,7 @@ class App {
       const mh = this.myHero();
       this.ui.showBranch(null);
       this._paintBuildCard(mh);
-      this.ui.update(this.game, this.myPlayer, {});
+      this.ui.update(this.game, this.myPlayer, { canOrder: !this.replay && this.mpRole !== 'spectator' });
       if (this.game.over) this.ui.suppressPauseVeil();
       this._updateWaveApproach();
       this.ui.updateBoss(this.game);
