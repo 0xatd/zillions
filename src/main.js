@@ -8204,6 +8204,10 @@ class App {
       const target = g.buildTargetFor(mh);
       if (target) pipPlotId = target.plot.id;
     }
+    // An Iron Rain claim can reveal dozens of foundations at once. Stage
+    // their first GPU uploads across frames instead of presenting them all
+    // in the same frame as the Keep and plaza.
+    let newFoundations = this.map.referenceStudy && !this._warmupFrame ? 10 : Infinity;
     for (const plot of g.plots) {
       if (rivalInView(g,plot) || !g.firstSiegePlotVisible(plot)) {
         const hidden = this.plotMeshes.get(plot.id);
@@ -8218,6 +8222,8 @@ class App {
       }
       let rec = this.plotMeshes.get(plot.id);
       if (!rec) {
+        if (newFoundations <= 0 && !plot.work && plot.id !== pipPlotId) continue;
+        newFoundations--;
         const group = this._makePlotGroup(plot);
         dressObject(group, this.tacticalVisuals?.preset?.materials !== 'lambert');
         this.scene.add(group);
