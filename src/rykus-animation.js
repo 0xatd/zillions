@@ -3,6 +3,9 @@
 import { clamp, lerp } from './utils.js';
 
 const channels = ['y', 'z', 'pitch', 'roll', 'armPitch'];
+export const RYKUS_THIGH = .36;
+export const RYKUS_SHIN = .24;
+const STANCE = .60;
 const aim = [
   [0,    0,      0,     0,     0,       0],
   [.35, -.015,   .02,   .045, -.015,   -.09],
@@ -48,4 +51,27 @@ export function rykusCarryPose(gait, { combat = false, reduced = false } = {}) {
     yaw: weight * .22 * transfer,
     roll: weight * (-.115 * transfer + (gait?.bank || 0) * .35),
   };
+}
+
+// In model space the hips are at y=.72 and the soles at y=0. Move the
+// ankle along a level support arc, then lift and roll the boot in swing.
+export function rykusWalkPose(gait, reduced = false) {
+  const weight = clamp(gait.blend, 0, 1) * (reduced ? .48 : 1);
+  const phase = gait.phase;
+  const settle = .5 + .5 * Math.cos((phase - .05) * Math.PI * 4);
+  const drop = weight * (.080 + .035 * settle);
+  function leg(step) {
+    const planted = step < STANCE;
+    const progress = planted ? step / STANCE : (step - STANCE) / (1 - STANCE);
+    const forward = weight * .30 * (planted ? 1 - 2 * progress : -Math.cos(Math.PI * progress));
+    const lift = planted ? 0 : Math.sin(Math.PI * progress) ** 1.5 * .17 * weight;
+    const down = RYKUS_THIGH + RYKUS_SHIN - drop - lift;
+    const length = clamp(Math.hypot(forward, down), RYKUS_THIGH - RYKUS_SHIN, RYKUS_THIGH + RYKUS_SHIN);
+    const hipOffset = Math.acos(clamp((RYKUS_THIGH ** 2 + length ** 2 - RYKUS_SHIN ** 2) / (2 * RYKUS_THIGH * length), -1, 1));
+    const bend = Math.acos(clamp((length ** 2 - RYKUS_THIGH ** 2 - RYKUS_SHIN ** 2) / (2 * RYKUS_THIGH * RYKUS_SHIN), -1, 1));
+    const hip = Math.atan2(forward, down) + hipOffset;
+    const boot = planted ? 0 : -.36 * Math.sin(2 * Math.PI * progress) * weight;
+    return { hip, knee: -bend, ankle: boot - hip + bend };
+  }
+  return { drop, left: leg(phase), right: leg((phase + .5) % 1) };
 }
