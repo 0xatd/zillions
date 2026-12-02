@@ -2644,7 +2644,7 @@ export class UI {
       : mode === 'labyrinth' ? '🌀 The Labyrinth — no colony, no army, no way but through'
       : this._campaignEncounter || custom ? customTitle : 'Custom battle setup';
     this.root.querySelector('#s-title').textContent = title;
-    this.root.querySelector('#s-invite').disabled = !!mapInfo?.localOnly && !mapInfo.laneDuel;
+    this.root.querySelector('#s-invite').disabled = !!mapInfo?.localOnly && !mapInfo.laneTest;
     const fieldLabel = setupScreen.querySelector('.field-label');
     const heroLabel = setupScreen.querySelector('.hero-label');
     const diffLabel = setupScreen.querySelector('.diff-label');
