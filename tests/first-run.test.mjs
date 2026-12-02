@@ -57,8 +57,8 @@ test('Rykus preview places the passive among his four primary keys', () => {
   assert.equal(bar[2].state, 'passive');
 });
 
-test('Tynor has two setup casts, a passive, and Compression Well on R', () => {
-  const bar = abilityBar(HEROES.tynor).slice(1);
+test('Nightshed has two setup casts, a passive, and Compression Well on R', () => {
+  const bar = abilityBar(HEROES.nightshed).slice(1);
   assert.deepEqual(bar.map(({ key, name }) => [key, name]), [
     ['Q', 'Faultline'], ['W', 'Phase Brake'], ['E', 'Fracture Fangs'], ['R', 'Compression Well'],
   ]);

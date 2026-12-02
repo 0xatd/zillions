@@ -1315,7 +1315,7 @@ class App {
     // The colony kit and the fielded heroes' models load under one honest
     // label, so the first battlefield frame shows the painted heroes rather
     // than the kit stand-ins.
-    const fieldedHeroes = fieldedHeroNames(heroKeys).filter((name) => name !== 'tynor' && !marineHeroLoaded(name));
+    const fieldedHeroes = fieldedHeroNames(heroKeys).filter((name) => name !== 'nightshed' && !marineHeroLoaded(name));
     this.ui.setDeploymentLoading(true, null, fieldedHeroes.length ? 'Loading colony kit and heroes' : 'Loading colony kit');
     await Promise.all([loadKitCulture(cultureId), this._loadArt({ heroes: fieldedHeroes })]);
     // A seed run uses the shared match seed and does not take a reward ticket.
@@ -1646,7 +1646,7 @@ class App {
       }
       setActiveCulture(cultureKey(opened.replay.culture));
       // The recorded heroes' models load under the same label as the kit.
-      const replayHeroes = fieldedHeroNames(opened.replay.heroes).filter((name) => name !== 'tynor' && !marineHeroLoaded(name));
+      const replayHeroes = fieldedHeroNames(opened.replay.heroes).filter((name) => name !== 'nightshed' && !marineHeroLoaded(name));
       if (replayHeroes.length) this.ui.setDeploymentLoading(true, null, 'Loading replay heroes');
       await Promise.all([loadKitCulture(cultureKey(opened.replay.culture)), this._loadArt({ heroes: replayHeroes })]);
       this._match = null;
@@ -8452,7 +8452,7 @@ class App {
   // One appearance decision for the battlefield, account stage, Armory and
   // Custom Games. A customized character never borrows a named hero's GLB.
   _heroBody(u) {
-    if (u.key === 'tynor' && !u.characterStyle) {
+    if (u.key === 'nightshed' && !u.characterStyle) {
       const rig = buildTynorSerpent();
       return { kind: 'serpent', node: rig.node, rig };
     }

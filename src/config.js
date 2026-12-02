@@ -1,7 +1,7 @@
 import { LANE_DUEL_ID, LANE_TEST_ID, LANE_TEST_SIZE } from './lane-test.js';
 import { AIRFIELD, COMBINED_ARMS_UNITS, MOTOR_POOL } from './combined-arms.js';
 import { DRACO_KIT } from './hero-draco.js';
-import { LINA_KIT, SNIPER_KIT, AXE_KIT, SVEN_KIT, TYNOR_KIT } from './hero-kits.js';
+import { LINA_KIT, SNIPER_KIT, AXE_KIT, SVEN_KIT, TYNOR_KIT, NIGHTSHED_KIT } from './hero-kits.js';
 // Game balance & static definitions — continuous-siege conquest.
 // The planet is a lane graph: your camps emit squads that walk out and take
 // nodes, the hives emit squads that walk in. There is no day, no night, and
@@ -792,6 +792,7 @@ HEROES.sniper = SNIPER_KIT;
 HEROES.axe = AXE_KIT;
 HEROES.sven = SVEN_KIT;
 HEROES.tynor = TYNOR_KIT;
+HEROES.nightshed = NIGHTSHED_KIT;
 HEROES.draco = DRACO_KIT;
 
 // Coin drops. Coins are no longer paid by the calendar — income is credited

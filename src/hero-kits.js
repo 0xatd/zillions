@@ -69,8 +69,7 @@ SVEN_KIT.ability=SVEN_KIT.abilities[0];
 
 export const TYNOR_KIT = {
   kitStatus: 'core', key: 'tynor', name: 'Tynor', icon: '◈', color: 0x544899, trim: 0xe3bbff,
-  tagline: 'A serpent caster who marks prey, coils out of reach, and shatters the line from a new distance.',
-  abilitySlots: [0, 1, 3, 2],
+  tagline: 'Mark priority targets with pulse fire, change your distance, then burst the line.',
   hp: 355, dmg: 38, range: 7.8, rof: 0.92, speed: 4.55, noise: 9,
   levelHp: 33, levelDmg: 4, regen: 2, mana: 440, manaRegen: 5.2,
   attackWindup: 0.24, projectileSpeed: 24, projectileColor: 0xcba0ff, fractureDuration: [6, 8, 10],
@@ -95,9 +94,45 @@ export const TYNOR_KIT = {
       desc: 'Hold a section of the lane in a four-second gravity well. Enemies inside move slowly and take damage over time.',
     },
     {
-      key: 'fracture_rounds', name: 'Fracture Fangs', icon: '◇', passive: true,
-      desc: 'Tynor’s venom bolts mark enemies for 6, 8 or 10 seconds and record the shot’s range. Move to a different range before using Faultline for a stronger burst.',
+      key: 'fracture_rounds', name: 'Fracture Rounds', icon: '◇', passive: true,
+      desc: 'Pulse rifle hits mark enemies for 6, 8 or 10 seconds and record the shot’s range. Move to a different range before using Faultline for a stronger burst.',
     },
   ],
 };
 TYNOR_KIT.ability = TYNOR_KIT.abilities[0];
+
+export const NIGHTSHED_KIT = {
+  kitStatus: 'core', key: 'nightshed', name: 'Nightshed', icon: '◈', color: 0x544899, trim: 0xe3bbff,
+  tagline: 'A serpent caster who marks prey, coils out of reach, and shatters the line from a new distance.',
+  abilitySlots: [0, 1, 3, 2],
+  hp: 355, dmg: 38, range: 7.8, rof: 0.92, speed: 4.55, noise: 9,
+  levelHp: 33, levelDmg: 4, regen: 2, mana: 440, manaRegen: 5.2,
+  attackWindup: 0.24, projectileSpeed: 24, projectileColor: 0xcba0ff, fractureDuration: [6, 8, 10],
+  essenceCapacity: 6,
+  aura: null, passives: [],
+  abilities: [
+    {
+      key: 'faultline', name: 'Faultline', icon: '◆', spell: 'wave', target: 'point',
+      cd: [5.8, 5.3, 4.8], mana: [48, 52, 56], range: 13, radius: 1.25, speed: 23, essenceDamage: 9,
+      damage: [40, 64, 90], fractureBonus: [65, 90, 120], crossBandBonus: [35, 50, 70], color: 0xa970ff, types: { void: 1 },
+      desc: 'Rupture the ground in a line. Detonate venom marks for extra damage after changing range, and spend up to three essence for more damage.',
+    },
+    {
+      key: 'phase_brake', name: 'Phase Brake', icon: '◉', spell: 'blast', target: 'point',
+      cd: [12, 11, 10], mana: 62, range: 9.5, radius: 2.8, delay: 0.55,
+      damage: [36, 53, 74], stun: [0.55, 0.7, 0.85], color: 0x807aff, types: { shock: 1 },
+      desc: 'Mark a point for a delayed pulse that briefly stops enemies in its circle. Use the opening to line up Faultline.',
+    },
+    {
+      key: 'compression_well', name: 'Compression Well', icon: '✷', spell: 'ward', target: 'point',
+      cd: [31, 27, 23], mana: [110, 115, 120], range: 11, radius: 4.2, delay: 0.5, duration: 4,
+      damage: [23, 28, 35], slow: 0.54, color: 0xc879ff, types: { void: 1 },
+      desc: 'Hold a section of the lane in a four-second gravity well. Enemies inside move slowly and take damage over time.',
+    },
+    {
+      key: 'fracture_rounds', name: 'Fracture Fangs', icon: '◇', passive: true,
+      desc: 'Nightshed’s venom bolts mark enemies for 6, 8 or 10 seconds and record the shot’s range. Move to a different range before using Faultline for a stronger burst. Nearby enemy deaths yield up to six essence.',
+    },
+  ],
+};
+NIGHTSHED_KIT.ability = NIGHTSHED_KIT.abilities[0];
