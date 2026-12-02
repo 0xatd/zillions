@@ -52,7 +52,7 @@ must not represent that art as meeting the requested Dota-quality hero target.
 ## Implemented slice and acceptance evidence
 
 - Centered command deck with minimap camera navigation, hero controls, army
-  F1–F4 and worker F5–F8. Edge pan/Space and overlay input isolation are checked
+  F1–F4 and builder focus 1–0. Edge pan/Space and overlay input isolation are checked
   with real browser events. Worker construction and reserve behavior are
   exercised, not inferred from button highlighting.
 - Title → six-step creation → character → world, contextual preparation,

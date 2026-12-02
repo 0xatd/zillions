@@ -2,7 +2,8 @@
 // only travel, prioritisation and the refundable construction escrow live here.
 import {PLOT_KINDS, PAY_RADIUS} from './config.js';
 import { constructionTimeLeft } from './plot-presentation.js';
-export const BUILDER_ORDERS = Object.freeze({maintain:'Maintain',develop:'Develop',expand:'Expand',fortify:'Fortify',prosper:'Prosper',mobilize:'Mobilize'});
+import { BUILDER_FOCUS, BUILDER_ORDERS } from './builder-orders.js';
+export { BUILDER_ORDERS } from './builder-orders.js';
 const ECON = new Set(['house','farm','mill','mine']);
 const MILITARY = k => k.startsWith('camp_');
 export function supportsBuilderOpening(level, mode) {
@@ -81,6 +82,7 @@ function actionKey(p,a){return `${p.id}:${p.tier}:${a.mode}:${p.branch||''}`;}
 // reports that the player must choose a specialisation when no other job exists.
 export function builderCandidates(g,b) {
  const choices=[];let branches=false;
+ const focus = Object.hasOwn(BUILDER_FOCUS, b.order) ? BUILDER_FOCUS[b.order] : null;
  const owned=g.commanderBases?g.plots.filter(plot=>g._ownsPlot(b.ownerSeat,plot)):g.plots;
  const roster=g.builderOpening?owned:g.plots;
  const built=roster.filter(plot=>plot.tier>0);
@@ -89,18 +91,21 @@ export function builderCandidates(g,b) {
  const towers=built.filter(plot=>plot.kind==='tower').length;
  for(const p of owned){
   if(!g.firstSiegePlotActionable(p))continue;
-  const a=crewAction(g,p,b.branches?.[p.kind]);if(!a)continue;if(a.mode==='branch'){branches=true;continue;}
+  const selectedType = !focus || focus.kinds.includes(p.kind);
+  const a=crewAction(g,p,b.branches?.[p.kind]);if(!a)continue;
+  if(a.mode==='branch'){if(selectedType)branches=true;continue;}
   const inBase=local(g,p),inHolding=inBase||established(g,p),damage=a.mode==='repair'||a.mode==='rebuild';
   if(!inHolding&&!maintenance(p,a)&&!frontierSafe(g,p))continue;
   if(threat(g,p.cx,p.cz,5))continue;
   const hp=g.plotHpState(p),ratio=hp.hp/Math.max(1,hp.maxHp);
   const critical=damage&&(p.ruined||ratio<(p.kind==='hq'?.65:.35));
+  if (!selectedType && !critical) continue;
   if(a.mode==='repair'&&b.order!=='maintain'&&!critical&&hp.maxHp-hp.hp<Math.max(30,hp.maxHp*.15))continue;
   let score=0;
   if(damage)score=critical?1000:200;
   else {
    if(b.order==='maintain')continue;
-   if(!inHolding&&b.order!=='expand')continue;
+   if(!inHolding&&b.order!=='expand'&&b.order!=='outposts')continue;
    if(b.order==='fortify'&&!['wall','tower','hq'].includes(p.kind))continue;
    if(b.order==='prosper'&&!ECON.has(p.kind)&&p.kind!=='hq')continue;
    if(b.order==='mobilize'&&!MILITARY(p.kind)&&p.kind!=='hq')continue;
@@ -114,6 +119,7 @@ export function builderCandidates(g,b) {
    else if(b.order==='fortify')score=p.kind==='wall'?500:p.kind==='tower'?450:100;
    else if(b.order==='prosper')score=400+((a.def?.income||0)-(g.tierDef(p,p.tier)?.income||0))*100/Math.max(1,a.cost);
    else if(b.order==='mobilize')score=MILITARY(p.kind)?500:100;
+   else if(focus)score=400;
    else {
     // Start income, then a camp, then balanced development; don't build every
     // house before fielding the first squad.

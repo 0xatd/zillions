@@ -1,3 +1,4 @@
+import { BUILDER_FOCUS } from './builder-orders.js';
 // Keybindings — one source of truth for every action the player can take.
 //
 // Before this, keys were literals scattered through the keydown handler, so
@@ -14,7 +15,7 @@
 // Headless and three-free — `scripts/keybind-check.mjs` drives it in Node.
 
 export const KEYBIND_KEY = 'zillions_keybinds';
-export const KEYBIND_VERSION = 2;
+export const KEYBIND_VERSION = 3;
 // Comfort options have their own version. Bumping it lets a flipped default
 // reach returning players whose saved copy still carries the old value.
 export const FEEL_VERSION = 3;
@@ -115,11 +116,11 @@ export const ACTIONS = [
     desc: 'Hold with Ability I or II for slots five and six.',
   },
   {
-    id: 'consumable1', name: 'Consumable I', scopes: ['battle'], context: 'combat', default: '1', reserved: true,
+    id: 'consumable1', name: 'Consumable I', scopes: ['battle'], context: 'combat', default: '', reserved: true,
     desc: 'Reserved for a future item.',
   },
   {
-    id: 'consumable2', name: 'Consumable II', scopes: ['battle'], context: 'combat', default: '2', reserved: true,
+    id: 'consumable2', name: 'Consumable II', scopes: ['battle'], context: 'combat', default: '', reserved: true,
     desc: 'Reserved for a future item.',
   },
 
@@ -149,10 +150,14 @@ export const ACTIONS = [
     desc: 'Squads take lane nodes, then siege the hives.',
   },
   { id: 'stance_rally', name: 'Army: rally at point', scopes: ['battle'], context: 'army', default: 'f4', desc: 'Choose a point for the army to gather and hold.' },
-  { id: 'workers_develop', name: 'Workers: develop', scopes: ['battle'], context: 'army', default: 'f5', desc: 'Balance income, camps and defenses.' },
-  { id: 'workers_maintain', name: 'Workers: maintain', scopes: ['battle'], context: 'army', default: 'f6', desc: 'Repair and rebuild existing structures.' },
-  { id: 'workers_fortify', name: 'Workers: fortify', scopes: ['battle'], context: 'army', default: 'f7', desc: 'Build and upgrade defenses.' },
-  { id: 'workers_expand', name: 'Workers: expand', scopes: ['battle'], context: 'army', default: 'f8', desc: 'Develop secured frontier holdings.' },
+  { id: 'workers_develop', name: 'Builders: balanced', scopes: ['battle'], context: 'army', default: '0', builderNumber: true, desc: 'Balance income, camps and defenses.' },
+  ...Object.entries(BUILDER_FOCUS).map(([order, focus]) => ({
+    id: 'workers_' + order, name: 'Builders: ' + focus.label, scopes: ['battle'], context: 'army',
+    default: focus.key, builderNumber: true, desc: 'Focus construction on ' + focus.label.toLowerCase() + '.',
+  })),
+  { id: 'workers_maintain', name: 'Builders: maintain', scopes: ['battle'], context: 'army', default: '', desc: 'Repair and rebuild existing structures.' },
+  { id: 'workers_fortify', name: 'Builders: fortify', scopes: ['battle'], context: 'army', default: '', desc: 'Build and upgrade defenses.' },
+  { id: 'workers_expand', name: 'Builders: expand', scopes: ['battle'], context: 'army', default: '', desc: 'Develop secured frontier holdings.' },
   { id: 'tower_priority', name: 'Cycle tower targeting', scopes: ['battle'], context: 'army', default: 't' },
   { id: 'drop_item', name: 'Drop newest field item', scopes: ['battle'], context: 'army', default: 'z' },
 
@@ -342,8 +347,11 @@ export function normalizeBinds(raw) {
   // Declaration order decides who keeps a contested key, so the same stored
   // scheme always normalises to the same result on every machine.
   for (const action of ACTIONS) {
-    const wanted = action.fixed ? action.default : (requested[action.id] || action.default);
-    for (const candidate of [wanted, action.default, '']) {
+    const keepExisting = action.builderNumber && requested[action.id] !== action.default
+      && conflictsFor(requested, action.id, action.default).length > 0;
+    const fallback = keepExisting ? '' : action.default;
+    const wanted = action.fixed ? fallback : (requested[action.id] || fallback);
+    for (const candidate of [wanted, fallback, '']) {
       if (candidate && conflictsFor(out, action.id, candidate).length) continue;
       out[action.id] = candidate;
       break;
@@ -405,8 +413,13 @@ export function migrateFeel(raw) {
 function hydrate(force = false) {
   if (_cache && _feel && !force) return;
   const raw = readStore();
-  const current = !!(raw && raw.v === KEYBIND_VERSION);
+  const current = !!(raw && (raw.v === KEYBIND_VERSION || raw.v === 2));
   const requested = current ? {...(raw.binds || {})} : null;
+  if (requested && raw.v === 2) {
+    const previousDefaults = { consumable1: '1', consumable2: '2', workers_develop: 'f5',
+      workers_maintain: 'f6', workers_fortify: 'f7', workers_expand: 'f8' };
+    for (const [id, key] of Object.entries(previousDefaults)) if (requested[id] === key) delete requested[id];
+  }
   // New default actions must yield to keys the player explicitly chose before
   // this version introduced Stop/Hold. Keep both actions usable after upgrade.
   if(requested)for(const id of ['hero_stop','hero_hold','camera_keep']){

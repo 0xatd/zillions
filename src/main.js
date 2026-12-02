@@ -9616,10 +9616,15 @@ class App {
         case 'stance_push': e.preventDefault(); this._orderStance('attack'); break;
         case 'stance_rally': e.preventDefault(); this._armRally(); break;
         case 'workers_develop': case 'workers_maintain': case 'workers_fortify': case 'workers_expand':
+        case 'workers_keep': case 'workers_houses': case 'workers_farms': case 'workers_industry':
+        case 'workers_camps': case 'workers_towers': case 'workers_walls': case 'workers_support': case 'workers_outposts':
           e.preventDefault();
           if (!this.game.commanderBases && this.myPlayer !== 0) this.ui.showBanner('The host directs the shared colony crew.', 'info', 1600);
-          else if (this.game.commanderBases?.[this.myPlayer]?.crew || this.game.builders) this.issue({t:'builderOrder',s:act.slice(8),p:this.myPlayer});
-          else this.ui.showBanner('Found your colony before directing workers.', 'info', 1600);
+          else {
+            const crew = this.game.commanderBases ? this.game.commanderBases[this.myPlayer]?.crew : this.game.builders;
+            if (crew) this.issue({ t: 'builderOrder', s: act.slice(8), p: this.myPlayer });
+            else this.ui.showBanner('Found your colony before directing workers.', 'info', 1600);
+          }
           break;
         case 'tower_priority': this.issue({ t: 'towerpri', p: this.myPlayer, ...(this._buildCardOpen && this._buildPlotId != null ? { id: this._buildPlotId } : {}) }); break;
         case 'drop_item': this.issue({ t: 'drop', p: this.myPlayer, i: -1 }); break;

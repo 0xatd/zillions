@@ -207,7 +207,8 @@ and sites today; it does not yet implement the shared-overworld target.
   action listens, not the group it is displayed under. Alternates count.
 - Update the README controls table with any binding change. `keybind-check`
   compares them and fails on a mismatch in either direction.
-- Army stances stay off the number row. 1 and 2 are reserved for consumables.
+- Army stances use F1–F4 by default. The 1–0 number row defaults to builder
+  focus. Consumable slots have no default shortcuts.
 
 ### Gear and the Lattice
 

@@ -30,7 +30,8 @@ import {
 } from './config.js';
 // These compact stills are generated from the same model used for each playable hero.
 const PORTRAITS = Object.fromEntries(Object.keys(HEROES).map(k => [k, 'assets/heroes/portraits/live_'+k+'.webp']));
-import {BUILDER_ORDERS,builderStatus} from './builders.js';
+import { builderStatus } from './builders.js';
+import { BUILDER_FOCUS, BUILDER_ORDERS } from './builder-orders.js';
 import { formatTime } from './utils.js';
 import { dailyScore, formatDailyStanding, modifierInfo } from './daily.js';
 import { combatAlert, firstWaveApproach, pauseVeilHidden, runReview } from './combat-readability.js';
@@ -186,10 +187,37 @@ export class UI {
       if(button && !button.disabled)this.cb.onFocusEnemy?.(button.dataset.focusEnemy==='clear'?null:Number(button.dataset.focusEnemy));
     };
     q('#battle-details-close').onclick = () => { this._battlePanel = null; q('#battle-details').classList.add('hidden'); this.cb.onDetailsClose?.(); };
-    q('#builder-toggle').onclick = () => {const open=q('#builder-options').classList.toggle('hidden')===false;q('#builder-toggle').setAttribute('aria-expanded',String(open));};
-    for (const button of this.root.querySelectorAll('[data-worker]')) button.onclick = () => this.cb.onBuilder?.({t:'builderOrder',s:button.dataset.worker});
-    q('#builder-order').onchange = e => this.cb.onBuilder?.({t:'builderOrder',s:e.target.value});
-    for(const kind of ['tower','wall'])q('#builder-'+kind).onchange=e=>this.cb.onBuilder?.({t:'builderDoctrine',kind,branch:e.target.value});
+    const orderToggle = q('#builder-order'), orderList = q('#builder-order-list');
+    const builderToggle = q('#builder-toggle'), builderOptions = q('#builder-options');
+    const showBuilderMenu = (toggle, content, open) => {
+      content.classList.toggle('hidden', !open);
+      toggle.setAttribute('aria-expanded', String(open));
+    };
+    builderToggle.onclick = () => {
+      showBuilderMenu(orderToggle, orderList, false);
+      showBuilderMenu(builderToggle, builderOptions, builderOptions.classList.contains('hidden'));
+    };
+    orderToggle.onclick = () => {
+      showBuilderMenu(builderToggle, builderOptions, false);
+      showBuilderMenu(orderToggle, orderList, orderList.classList.contains('hidden'));
+    };
+    orderList.onclick = event => {
+      const choice = event.target.closest('[data-builder-order]');
+      if (!choice || orderToggle.disabled) return;
+      this.cb.onBuilder?.({ t: 'builderOrder', s: choice.dataset.builderOrder });
+      showBuilderMenu(orderToggle, orderList, false);
+      orderToggle.focus();
+    };
+    orderList.onkeydown = orderToggle.onkeydown = event => {
+      if (event.key !== 'Escape' || orderList.classList.contains('hidden')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      showBuilderMenu(orderToggle, orderList, false);
+      orderToggle.focus();
+    };
+    for (const kind of ['tower', 'wall']) {
+      q('#builder-' + kind).onchange = event => this.cb.onBuilder?.({ t: 'builderDoctrine', kind, branch: event.target.value });
+    }
     q('#builder-pause').onclick = () => this.cb.onBuilder?.({t:'builderPause',on:!this._builderPaused});
     q('#builder-reserve').onchange = e => {const gold=Number(e.target.value);if(Number.isInteger(gold)&&gold>=0&&gold<=1000)this.cb.onBuilder?.({t:'builderReserve',gold});};
     const fieldPack = q('#a-pack');
@@ -1536,7 +1564,9 @@ export class UI {
       if (slot) slot.textContent = keyLabel(binds[el.dataset.bind]);
     }
     for (const el of this.root.querySelectorAll('[data-bind-label]')) {
-      el.textContent = keyLabel(binds[el.dataset.bindLabel]);
+      const key = binds[el.dataset.bindLabel];
+      el.textContent = keyLabel(key);
+      if (el.closest('#builder-order-list')) el.hidden = !key;
     }
   }
 
@@ -3256,25 +3286,45 @@ export class UI {
   }
 
   update(game, p = 0, controls = {}) {
-    if(this._battleGame!==game){this._battleGame=game;this._battlePanel=null;this.clearHeroLevelUp();}
+    if(this._battleGame!==game){
+      this._battleGame=game;this._battlePanel=null;this.clearHeroLevelUp();
+      this.root.querySelector('#builder-order-list').classList.add('hidden');
+      this.root.querySelector('#builder-order').setAttribute('aria-expanded', 'false');
+    }
     this._updateBattleDetails(game, p, controls);
     const builder=this.root.querySelector('#builder-controls'),b=game.commanderBases?game.commanderBases[p]?.crew:game.builders,sharedGuest=!game.commanderBases&&p!==0;
     builder.classList.toggle('hidden',!b||game.mode==='labyrinth'||game.over||!!this._battlePanel);
     if(b){
       this._builderPaused=b.paused;
-      for (const button of this.root.querySelectorAll('[data-worker]')) {button.disabled=sharedGuest;button.classList.toggle('sel',!b.paused&&button.dataset.worker===b.order);}
-      this.root.querySelector('#builder-toggle').textContent='Builders · '+BUILDER_ORDERS[b.order];
+      this.root.querySelector('#builder-toggle').textContent='Builders';
       const builderState=b.paused?'Paused · choose an order to start':builderStatus(game,b);
       const workforce=b.workers>1 ? ` · ${b.workers} builders · +${Math.round((b.rate-1)*100)}% work rate` : '';
       this.root.querySelector('#builder-status').textContent=builderState+workforce;
       this.root.querySelector('#builder-toggle').title=builderState+workforce;
+      const focusTitle = BUILDER_ORDERS[b.order] || BUILDER_ORDERS.develop;
       const order=this.root.querySelector('#builder-order'),reserve=this.root.querySelector('#builder-reserve'),pause=this.root.querySelector('#builder-pause');
-      if(document.activeElement!==order)order.value=b.order;
+      const label = focusTitle + ' ▾';
+      if (order.textContent !== label) order.textContent = label;
+      order.title = `Current order: ${focusTitle}. Number-row shortcuts appear beside the orders.`;
+      if (!this.root.querySelector('#builder-order-list').classList.contains('hidden')) {
+        for (const option of this.root.querySelectorAll('[data-builder-order]')) {
+          option.disabled = sharedGuest;
+          const pressed = String(option.dataset.builderOrder === b.order);
+          if (option.getAttribute('aria-pressed') !== pressed) option.setAttribute('aria-pressed', pressed);
+        }
+      }
       if(document.activeElement!==reserve)reserve.value=b.reserve;
       for(const control of [order,reserve,pause])control.disabled=sharedGuest;
       pause.textContent=b.paused?'Resume':'Pause';
       for(const kind of ['tower','wall']){const field=this.root.querySelector('#builder-'+kind);if(document.activeElement!==field)field.value=b.branches?.[kind]||'ask';field.disabled=sharedGuest;}
-      this.root.querySelector('#builder-help').textContent=sharedGuest?'The host directs the shared colony crew.':(b.paused ? 'Crew is standing by — choose an order or Resume. The siege keeps running. ' : b.status==='No eligible work' ? 'Current order is complete. Choose another order or capture more ground. ' : '')+({maintain:'Repair and rebuild only.',develop:'Balance income, troops and defenses in existing holdings.',expand:'Secure reachable outposts on friendly ground.',fortify:'Build walls and gate defenses.',prosper:'Grow income before military spending.',mobilize:'Prioritize camps and troop production.'}[b.order]);
+      const description = Object.hasOwn(BUILDER_FOCUS, b.order)
+        ? 'Build and upgrade ' + focusTitle.toLowerCase() + '. The crew still handles emergency repairs.'
+        : { maintain: 'Repair and rebuild only.', develop: 'Balance income, troops and defenses in existing holdings.',
+            expand: 'Develop secured holdings on the frontier.', fortify: 'Build walls and gate defenses.',
+            prosper: 'Grow income before military spending.', mobilize: 'Prioritize camps and troop production.' }[b.order] || '';
+      const prefix = b.paused ? 'Choose an order or Resume to start the crew. '
+        : b.status === 'No eligible work' ? 'No eligible work for this order. ' : '';
+      this.root.querySelector('#builder-help').textContent = sharedGuest ? 'The host directs the shared colony crew.' : prefix + description;
     }
     const q = (id) => this.root.querySelector(id);
     const founding=game.commanderBases ? game.canFound(p) : game.phase==='found';

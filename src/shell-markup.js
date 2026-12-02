@@ -1,4 +1,4 @@
-import { BUILDER_ORDERS } from './builders.js';
+import { BUILDER_ORDERS } from './builder-orders.js';
 import { icon } from './ui-kit.js';
 import { modesForTab } from './modes.js';
 
@@ -114,13 +114,11 @@ export function shellMarkup() {
         </div>
     <section id="builder-controls" class="builder-controls hidden" aria-label="Builder orders">
       <button id="builder-toggle" aria-expanded="false">Builders</button><span id="builder-status"></span>
-      <div class="worker-orders">
-        <button type="button" data-worker="develop" data-bind="workers_develop"><b></b> Develop</button>
-        <button type="button" data-worker="maintain" data-bind="workers_maintain"><b></b> Maintain</button>
-        <button type="button" data-worker="fortify" data-bind="workers_fortify"><b></b> Fortify</button>
-        <button type="button" data-worker="expand" data-bind="workers_expand"><b></b> Expand</button>
-      </div><div id="builder-options" class="hidden">
-        <label>Order <select id="builder-order">${Object.entries(BUILDER_ORDERS).map(([key, name]) => `<option value="${key}">${name}</option>`).join('')}</select></label>
+      <button type="button" class="builder-order-picker" id="builder-order" aria-expanded="false" aria-controls="builder-order-list" aria-label="Builder order">Balanced</button>
+      <div id="builder-order-list" class="hidden" role="group" aria-label="Builder orders">
+        ${Object.entries(BUILDER_ORDERS).map(([key, name]) => `<button type="button" data-builder-order="${key}" aria-pressed="false"><span>${name}</span><kbd data-bind-label="workers_${key}"></kbd></button>`).join('')}
+      </div>
+      <div id="builder-options" class="hidden">
         <button id="builder-pause">Resume</button>
         <label>Keep gold <input id="builder-reserve" type="number" min="0" max="1000" step="5" value="10"></label>
         <label>Towers <select id="builder-tower"><option value="ask">Ask me</option><option value="ballista">Long range</option><option value="flame">Anti-horde</option></select></label>
@@ -459,7 +457,7 @@ export function shellMarkup() {
           <div class="levelrow" id="levelrow"></div>
           <div class="steplabel hero-label">Your hero <small>— right-click to move or attack-move. Active abilities display their hotkeys. <span data-bind-label="camera_center"></span> centers the camera.</small></div>
           <div class="herorow" id="herorow"></div>
-          <div class="steplabel culture-label">Colony culture <small>— the look of your base and the army your camps train</small></div>
+          <div class="steplabel culture-label">Colony culture <small>— changes your base and troops. After founding, the Builder order picker shows its shortcuts.</small></div>
           <div class="diffseg cultureseg" id="cultureseg"></div>
           <div id="culture-detail" class="culture-detail"></div>
           <div class="steplabel setup-leader-label">Leaders <small>— Recruit more leaders through your chapter.</small></div>
