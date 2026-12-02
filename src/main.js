@@ -1,7 +1,7 @@
 import { fortificationFamily } from './fortification-group.js';
 import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { clearTynorCues, syncTynorCues } from './tynor-visuals.js';
-import { plotPresentationRole } from './plot-presentation.js';
+import { constructionTimeLeft, plotPresentationRole } from './plot-presentation.js';
 import { plotUnderPointer, siteUnderPointer } from './battlefield-picking.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { clampViewAxis } from './camera-footprint.js';
@@ -8098,7 +8098,7 @@ class App {
       ud.prog.geometry = new THREE.RingGeometry(1.05, 1.32, 40, 1, -Math.PI / 2, Math.max(0.01, frac * Math.PI * 2));
     }
     const verb = work.mode === 'repair' ? 'Repair' : work.mode === 'rebuild' ? 'Rebuild' : work.mode === 'upgrade' ? 'Upgrade' : 'Building';
-    const sub = `${Math.max(0, Math.ceil(work.left))}s`;
+    const sub = constructionTimeLeft(work, this.game.workRate(work));
     const key = `${verb}|${sub}`;
     if (ud.labelKey !== key) {
       ud.labelKey = key;
