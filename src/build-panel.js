@@ -104,7 +104,8 @@ export function buildCardHtml(card) {
     body = `<p>Breached · ${card.breach} missing ${card.breach === 1 ? 'tile' : 'tiles'}</p>${body}`;
   }
   if (typeof card.gateOpen === 'boolean') {
-    body += `<button type="button" data-toggle-gate="${card.plotId}" data-open="${!card.gateOpen}"><b>${card.gateOpen ? 'Close gate' : 'Open gate'}</b><small>${card.gateOpen ? 'Gate open' : 'Gate closed'}</small></button>`;
+    const gateState = card.gateOpen ? 'Gate open' : card.gateAdmitsAllies ? 'Gate defended · allies can pass' : 'Gate closed';
+    body += `<button type="button" data-toggle-gate="${card.plotId}" data-open="${!card.gateOpen}"><b>${card.gateOpen ? 'Close gate' : 'Open gate'}</b><small>${gateState}</small></button>`;
   }
   if (card.muster) {
     const { names, every, sortie } = card.muster;

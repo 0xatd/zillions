@@ -128,7 +128,7 @@ import { animateArsenal, arsenalHeight, buildArsenalModel, hasArsenalModel } fro
 import { buildRykusTellRig, clearRykusFields, rykusChannel, rykusChannelPose, syncRykusFields, syncRykusTells } from './rykus-presentation.js';
 import { rykusCarryPose, rykusRiflePose, rykusWalkPose } from './rykus-animation.js';
 import { applyRykusWalk, bindRykusRig } from './rykus-rig.js';
-import { buildBuildingMesh, buildCastleShutter } from './building-art.js';
+import { buildBuildingMesh, buildCastleShutter, setGateFrameSignal } from './building-art.js';
 import { MenuVignette } from './menu-vignette.js';
 import { loadMeta, awardRun } from './meta.js';
 import { buildMatchReport } from './match-report.js';
@@ -8377,7 +8377,10 @@ class App {
     const frontageTile = plan?.roads?.connections?.find(c=>c.plotId===b.plotId)?.tile;
     const frontage = frontageTile == null ? null :
       [frontageTile % this.map.size + .5, Math.floor(frontageTile / this.map.size) + .5];
+    const ownedWard = b.kind === 'wall' ? plots.find(p => p.id === b.plotId) : null;
+    const controlledGate = ownedGate(this.game, ownedWard);
     const mesh = buildBuildingMesh(b, {
+      controlledGate, gateOpen: ownedWard?.gateOpen,
       mapSize: this.game.map.size, wallTiles: this._wallTiles,
       archTiles: this._archTiles, gateMain: this._gateMain, gateSupports: this._gateSupports,
       liveWallTiles: b.gate ? new Set(this.game.buildings.filter(o=>o.kind==='wall'&&o.alive).map(o=>o.z*this.map.size+o.x)) : null,
@@ -8387,8 +8390,7 @@ class App {
       gatePlot: cinderFortress && b.gate ? plots.find(plot => plot.id === b.plotId) : null,
       groundY: (x, z) => this.map.groundY(x, z),
     });
-    const ownedWard=b.kind==='wall'&&plots.find(p=>p.id===b.plotId);
-    if(b.gate && ownedGate(this.game,ownedWard)){
+    if (b.gate && controlledGate) {
       // One shutter per surviving arch tile: never draw a closed door across a breach.
       const [A,B]=this._gateSupports.get(ownedWard.gate[1]*this.map.size+ownedWard.gate[0])||[];
       const yaw = A && B ? -Math.atan2(B[1] - A[1], B[0] - A[0]) : 0;
@@ -8486,6 +8488,7 @@ class App {
       rec.mesh.visible=!rivalInView(g,b)||visibleInFog(fogVisionSources(g),b.cx,b.cz);
       const shutter = rec.mesh.userData.gateShutter;
       if (shutter && rec.mesh.visible) {
+        setGateFrameSignal(rec.mesh, !!plot.gateOpen);
         const allyCrossing = !g.commanderBases && g.units.some(unit =>
           !unit.dead && !unit.deck && Math.abs(unit.x - b.cx) < 1.3 && Math.abs(unit.z - b.cz) < 1.3);
         const target = plot.gateOpen || allyCrossing ? .16 : 1;
@@ -10509,6 +10512,7 @@ class App {
       tileCount: fortificationFamily(plot) ? plot.tiles.length : 0,
       gateOpen: ownedGate(this.game, plot) && this.game.buildings.some(b => b.alive && b.plotId === plot.id && b.gate)
         ? !!plot.gateOpen : null,
+      gateAdmitsAllies: !this.game.commanderBases,
       breach: plot.kind === 'wall' && plot.tier > 0 ? state.missing : 0,
       icon: PLOT_KINDS[plot.kind].icon,
       tier: plot.tier,
