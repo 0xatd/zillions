@@ -2,6 +2,7 @@ import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
 import { clearTynorCues, syncTynorCues } from './tynor-visuals.js';
+import { clearNightshedEffects, queueNightshedEssence, queueNightshedImpact, syncNightshedEffects } from './nightshed-visuals.js';
 import { constructionTimeLeft, plotPresentationRole } from './plot-presentation.js';
 import { plotUnderPointer, siteUnderPointer } from './battlefield-picking.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
@@ -1545,6 +1546,7 @@ class App {
 
   _clearWorldMeshes() {
     clearTynorCues(this);
+    clearNightshedEffects(this);
     clearRykusFields(this);
     for (const rec of this.buildingMeshes?.values() || []) {
       this.scene.remove(rec.mesh);
@@ -9042,7 +9044,7 @@ class App {
   }
 
   // Outline the one object the local hero can act on; presentation only.
-  _updateCombatCues() {
+  _updateCombatCues(dt = 0) {
     const g=this.game;
     if(this._combatCueGame!==g) {
       for(const mesh of this._combatCues||[]) {
@@ -9103,6 +9105,7 @@ class App {
       cue(target.x,target.z,.45,(hero.orderId===target.id||hero.focusId===target.id)?0xffc44c:0xff7777,.9);
     }
     syncTynorCues(this, g, hero, visible);
+    syncNightshedEffects(this, g, visible, dt);
     syncRykusFields(this, g.heroes, visible, performance.now() / 1000);
   }
 
@@ -11393,10 +11396,17 @@ class App {
         case 'shieldproc':
           this.burst(e.x, 1.0, e.z, { count: 10, color: 0x9fd6ff, speed: 1.0, life: 0.4, size: 0.42, up: 1.4 });
           break;
+        case 'nightshedEssence':
+          queueNightshedEssence(this, g, e, (x, z) => visibleInFog(vision, x, z));
+          break;
         case 'fracturemark':
         case 'fractureburst': {
           if (!visibleInFog(vision, e.x, e.z)) break;
           const burst = e.type === 'fractureburst';
+          if (burst && g.heroes.some(hero => hero.id === e.fromId && hero.key === 'nightshed')) {
+            queueNightshedImpact(this, e, (x, z) => visibleInFog(vision, x, z));
+            break;
+          }
           this._spawnAbilityRing(e.x, e.z, {
             color: 0xcba0ff, radius: .28, to: burst ? 1.2 : .72, life: .24, opacity: .8, width: .16,
           });
@@ -11747,7 +11757,7 @@ class App {
       if(this.game.ravineSections)syncMillPerimeter(this,THREE,fogVisionSources(this.game),true);
       if(this.game.millSections)syncMillPerimeter(this,THREE,fogVisionSources(this.game));
       this._updateTacticalSelection();
-      this._updateCombatCues();
+      this._updateCombatCues(dt);
 
       // The two pond schemes share an approach. Only flag the near one;
       // the far proposal is not a second settlement inside this ruin.
