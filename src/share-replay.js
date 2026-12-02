@@ -77,7 +77,8 @@ function validCommand(cmd) {
     if (typeof value === 'string') {
       if (value.length > 64) return false;
     } else if (typeof value === 'number') {
-      if (!Number.isFinite(value) || Math.abs(value) > 1e6) return false;
+      const plotId = key === 'id' && ['raise', 'unraise', 'setGate'].includes(cmd.t);
+      if (!Number.isFinite(value) || Math.abs(value) > (plotId ? 1e7 : 1e6)) return false;
     } else if (typeof value !== 'boolean') return false;
   }
   return true;

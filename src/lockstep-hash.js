@@ -41,6 +41,7 @@ export function stateHash(g) {
     for(const b of g.buildings){h=(h*31+b.plotId)|0;h=(h*31+Math.round(b.hp*256))|0;}
     for(const u of g.units)if(!u.hero)h=(h*31+(u.ownerSeat??-1))|0;
   }
+  if (!g.commanderBases && g.castleExpansions?.length) h = (h * 31 + hashString(JSON.stringify(g.castleExpansions))) | 0;
   if (g.level?.castleFlagship) h=(h*31+hashString(JSON.stringify([g.ironRain?.lastStronghold??null,g.castleQuests??null])))|0;
   if (g.ironRain) h = (h * 31 + hashString(JSON.stringify([Math.round(g.ironRain.prep * 1000), g.ironRain.commanderReleased]))) | 0;
   h = (h * 31 + hashString(g.stance || '')) | 0;

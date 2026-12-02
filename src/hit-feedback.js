@@ -3,7 +3,14 @@ import * as THREE from 'three';
 // Bounded, presentation-only hero hit numbers. Inspired by the useful portion
 // of PR #124; no HUD rewrite, hidden indicators, or simulation hit-stop.
 export class HitFeedback {
-  constructor(scene, groundY = () => 0) { this.scene=scene;this.groundY=groundY;this.active=[]; }
+  constructor(scene, groundY = () => 0) { this.scene=scene;this.groundY=groundY;this.active=[];this.spellTicks=new Map(); }
+  addSpellHit(event) {
+    if (!event.continuous) { this.show(event); return; }
+    const key = event.fromId + ':' + event.targetId;
+    const previous = this.spellTicks.get(key);
+    if (!previous && this.spellTicks.size >= 24) this.spellTicks.delete(this.spellTicks.keys().next().value);
+    this.spellTicks.set(key, { event: { ...event, damage: (previous?.event.damage || 0) + event.damage }, age: previous?.age ?? 0 });
+  }
   show(event) {
     if (!(event.damage>0) || !Number.isFinite(event.damage)) return;
     while(this.active.length>=24)this._remove(this.active[0]);
@@ -11,7 +18,9 @@ export class HitFeedback {
     const ctx=canvas.getContext('2d');
     ctx.font='bold 52px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
     const hero=!!event.heroKey;
-    ctx.lineWidth=7;ctx.strokeStyle='#111820';ctx.fillStyle=event.crit?'#ffd75e':hero?'#edf3ff':'#ffd0c4';
+    ctx.lineWidth=7;ctx.strokeStyle='#111820';
+    const spellColor = { faultline: '#9fffe1', phase_brake: '#d1f9ff', compression_well: '#eac7ff' }[event.abilityKey];
+    ctx.fillStyle=event.crit?'#ffd75e':spellColor || (hero?'#edf3ff':'#ffd0c4');
     const amount=Math.round(event.damage);
     const text=`${amount>9999 ? (amount/1000).toFixed(1)+'k' : Math.max(1,amount)}${event.crit?'!':''}`;
     ctx.strokeText(text,128,48);ctx.fillText(text,128,48);
@@ -20,12 +29,20 @@ export class HitFeedback {
     const sprite=new THREE.Sprite(material);
     const scale=event.crit?1.35:hero?1:0.82;
     sprite.scale.set(2.4*scale,.9*scale,1);
-    const y=this.groundY(event.tx,event.tz)+1.8;
+    const y=this.groundY(event.tx,event.tz)+1.8+(event.targetAirHeight || 0);
     sprite.position.set(event.tx,y,event.tz);
     this.scene.add(sprite);
     this.active.push({sprite,age:0,x:event.tx,z:event.tz,y});
   }
   update(dt,visible=()=>true) {
+    for (const [key, pending] of this.spellTicks) {
+      if (!visible(pending.event.tx, pending.event.tz)) { this.spellTicks.delete(key); continue; }
+      pending.age += dt;
+      if (pending.age >= .36) {
+        this.spellTicks.delete(key);
+        this.show(pending.event);
+      }
+    }
     for(const item of [...this.active]) {
       item.age+=dt;
       if(item.age>=.65 || !visible(item.x,item.z)){this._remove(item);continue;}
@@ -38,5 +55,5 @@ export class HitFeedback {
     item.sprite.material.map.dispose();item.sprite.material.dispose();
     this.active.splice(this.active.indexOf(item),1);
   }
-  clear() { for(const item of [...this.active])this._remove(item); }
+  clear() { this.spellTicks.clear(); for(const item of [...this.active])this._remove(item); }
 }

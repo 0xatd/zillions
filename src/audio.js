@@ -272,11 +272,19 @@ export class AudioSys {
     this._later(() => this._tone(0.16, { freq: 440, type: 'square', gain: 0.09 }), 180);
   }
 
+  railLance() {
+    this.shoot('sniper');
+    this._noise(0.28, { freq: 440, q: 0.65, gain: 0.24, type: 'lowpass', sweep: -280 });
+    this._tone(0.22, { freq: 168, slide: -105, type: 'triangle', gain: 0.16, attack: 0.007 });
+  }
+
   cast(key) {
     switch (key) {
       case 'hook':
+        return; // handled by its hit sound
       case 'assassinate':
-        return; // handled by their own hit/shot sounds
+        this._tone(0.26, { freq: 390, slide: 250, type: 'triangle', gain: 0.10, attack: 0.015 });
+        return;
       case 'shrapnel':
         this._noise(0.35, { freq: 350, q: 0.8, gain: 0.3, type: 'lowpass', sweep: -220 });
         this._tone(0.25, { freq: 110, type: 'square', gain: 0.1, slide: -70 });

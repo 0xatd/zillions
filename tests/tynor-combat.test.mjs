@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game.js';
-import { HEROES, SIM_DT, TILE, weaponFor } from '../src/config.js';
+import { CASTLE_FLAGSHIP_ID, HEROES, SIM_DT, TILE, enableLocalCastleTrial, levelById, weaponFor } from '../src/config.js';
 import { stateHash } from '../src/lockstep-hash.js';
+import { TerrainField } from '../src/terrain.js';
+import { spellOpponents, updateSpells } from '../src/hero-spells.js';
+import { unitBuffMod } from '../src/combat-buffs.js';
+import { tickOccupation } from '../src/castle-occupation.js';
 
 const arena = () => {
   const size = 48;
@@ -144,4 +148,48 @@ test('Nightshed banks nearby essence and spends it on a rupture without changing
   assert.equal(serpent.spells.essence, 3);
   assert.equal(serpent.spells.effects[0].damage, 67);
   assert.equal(stateHash(game), stateHash(restored));
+});
+
+
+test('Nightshed spells hit hostile Iron Rain commanders and PvE enemies while excluding allies', () => {
+  enableLocalCastleTrial();
+  const level = levelById(CASTLE_FLAGSHIP_ID);
+  const map = new TerrainField(level.seed, level.theme, { size: level.size, nests: 0 });
+  const game = new Game(map, 'normal', ['nightshed', 'draco', 'tynor'], null, level.id, 'battle-or-ally');
+  game.zombies = [];
+  for (const [seat, reference] of ['P01', 'played-SW', 'P14'].entries()) {
+    const index = map.sites.findIndex(site => site.referenceId === reference);
+    const site = map.sites[index];
+    Object.assign(game.heroes[seat], { x: site.x, z: site.z + 4 });
+    game.exec({ t: 'found', s: index, p: seat });
+    tickOccupation(game, 15);
+    assert.ok(game.hqFor(seat));
+  }
+  game.exec({ t: 'diplomacy', action: 'offer', p: 0, to: 2 });
+  game.exec({ t: 'diplomacy', action: 'offer', p: 2, to: 0 });
+  const [caster, rival, ally] = game.heroes;
+  game.zombies = [];
+  Object.assign(caster, { x: 22, z: 24 });
+  Object.assign(rival, { x: 28, z: 24, hp: 1000, maxHp: 1000 });
+  Object.assign(ally, { x: 28, z: 24, hp: 1000, maxHp: 1000 });
+  const zombie = enemy(game, 28, 24);
+  assert.ok(spellOpponents(game, caster).includes(rival));
+  assert.ok(spellOpponents(game, caster).includes(zombie));
+  assert.ok(!spellOpponents(game, caster).includes(ally));
+
+  cast(game, 0, 28, 24);
+  updateSpells(game, caster, .4);
+  const afterQ = rival.hp;
+  assert.ok(afterQ < 1000 && zombie.hp < 1000);
+  cast(game, 1, 28, 24);
+  updateSpells(game, caster, .54);
+  assert.equal(rival.hp, afterQ);
+  updateSpells(game, caster, .03);
+  assert.ok(rival.hp < afterQ && unitBuffMod(rival, 'stun') > 0);
+  const afterW = rival.hp;
+  cast(game, 2, 28, 24);
+  updateSpells(game, caster, 1);
+  assert.ok(rival.hp < afterW && unitBuffMod(rival, 'speed') < 0);
+  assert.equal(ally.hp, 1000);
+  assert.ok(game.events.some(event => event.type === 'spellhit' && event.abilityKey === 'compression_well'));
 });

@@ -1,6 +1,7 @@
 import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
+import { EXPANSION_RADIUS } from './castle-expansions.js';
 import { clearTynorCues, syncTynorCues } from './tynor-visuals.js';
 import { clearNightshedEffects, queueNightshedEssence, queueNightshedImpact, syncNightshedEffects } from './nightshed-visuals.js';
 import { constructionTimeLeft, plotPresentationRole } from './plot-presentation.js';
@@ -424,6 +425,7 @@ class App {
       onCharacterCreate: (draft) => this._createMmoCharacter(draft),
       onCharacterPreview: (style) => this._setCharacterPreview(style),
       onFound: (index, rideToSite) => this._tryFound(index, rideToSite),
+      onExpandBase: s => this.issue({ t: 'expandBase', p: this.myPlayer, s }),
       onLocateKeep: () => this._lookAtKeep(),
       onCenterHero: () => this._centerOnHero(),
       onHeroUpgrade: (key) => this.issue({ t: 'heroUpgrade', key, p: this.myPlayer }),
@@ -1460,6 +1462,7 @@ class App {
       const s = this.map.sites[localSite];
       this.plaza = this._buildPlaza(s.x, s.z);
       this.scene.add(this.plaza);
+      if (this.game.soloCastleExpansion) this._makeSiteMarkers();
     } else {
       // Labyrinth runs never found a city, but their one safe room still
       // flies the beacon — as a Sanctuary, not a claim on the ground.
@@ -2045,11 +2048,12 @@ class App {
       const s = this.map.sites[i];
       const beacon = buildSiteBeacon({
         name: (this.game.level.castleFlagship && castleClaimNotes[s.referenceId]?.[0]) || s.name || `SITE ${i + 1}`,
-        caption: sanctuary ? 'Sanctuary' : 'Founding site',
+        caption: sanctuary ? 'Sanctuary' : this.game.soloCastleExpansion && this.game.phase === 'live' ? 'Outpost site' : 'Founding site',
       });
       beacon.group.position.set(s.x, this.map.groundY(s.x, s.z), s.z);
-      if (this.game.instantTownClaim && !this.game.commanderBases) {
-        const radius = townClaimRadius(this.game, i);
+      const expansion = this.game.soloCastleExpansion && this.game.phase === 'live';
+      if (expansion || (this.game.instantTownClaim && !this.game.commanderBases)) {
+        const radius = expansion ? EXPANSION_RADIUS : townClaimRadius(this.game, i);
         const geometry = new THREE.RingGeometry(radius - 0.22, radius, 96).rotateX(-Math.PI / 2);
         const positions = geometry.attributes.position;
         for (let j = 0; j < positions.count; j++) {
@@ -2067,6 +2071,7 @@ class App {
         beacon.group.add(marker);
       }
       beacon.group.userData.siteRef=s.referenceId;beacon.group.userData.siteIdx=i;
+      if (expansion) beacon.group.visible = false;
       this.scene.add(beacon.group);
       this.siteMarkers.push(beacon);
     }
@@ -8794,8 +8799,12 @@ class App {
           aim: rec.attack?.aim,
         });
       } else if (serpent) {
+        if (!u.moving && rec.cast?.targetX != null) {
+          rec.mesh.rotation.y = Math.atan2(rec.cast.targetX - u.x, rec.cast.targetZ - u.z);
+        }
         const { x, y, z } = rec.mesh.position;
-        const cos = Math.cos(u.facing), sin = Math.sin(u.facing), scale = rec.mesh.scale.x;
+        const heading = rec.mesh.rotation.y;
+        const cos = Math.cos(heading), sin = Math.sin(heading), scale = rec.mesh.scale.x;
         poseTynorSerpent(serpent, {
           dt, moving: u.moving, windup: u.attack ? 1 - u.attack.t / u.attack.duration : 0,
           recoil: Math.max(0, attackPulse), cast: rec.cast?.kind,
@@ -9083,10 +9092,23 @@ class App {
     if(hero?.attack)cue(hero.x,hero.z,.65,0xffd27a,.35+.6*(1-hero.attack.t/hero.attack.duration));
     if(hero&&!hero.dead&&this.pendingAbility!=null){
       const ab = heroAbility(hero.def, this.pendingAbility);
-      if (ab?.range) cue(hero.x, hero.z, ab.range, 0x7edac1, .4);
+      if (ab?.range && ab.key !== 'assassinate') cue(hero.x, hero.z, ab.range, 0x7edac1, .4);
       if (ab?.crossBandBonus) {
         cue(hero.x, hero.z, 4, 0xcba0ff, .45);
         cue(hero.x, hero.z, 7, 0xffcf8a, .45);
+      }
+      if (hero.key === 'nightshed' && this._pointer?.in && ab?.target === 'point') {
+        const point = this._groundUnderPointer({ clientX: this._pointer.x, clientY: this._pointer.y },
+          this.canvas.getBoundingClientRect(), { terrainOnly: true });
+        if (point && spellTarget(g, hero, ab, point)) {
+          if (ab.spell === 'wave') {
+            const yaw = Math.atan2(point.x - hero.x, point.z - hero.z);
+            for (let distance = 2; distance <= ab.range; distance += 1.8) {
+              const x = hero.x + Math.sin(yaw) * distance, z = hero.z + Math.cos(yaw) * distance;
+              if (visible(x, z)) cue(x, z, .3, 0x98ffdf, .8);
+            }
+          } else cue(point.x, point.z, ab.radius, ab.color, .9);
+        }
       }
     }
     for(const caster of g.heroes)for(const e of caster.spells?.effects||[]){
@@ -9094,7 +9116,11 @@ class App {
         cue(e.x, e.z, e.radius, e.color || (e.delay > 0 ? 0xffce68 : 0x7edac1), .65);
         if (e.key === 'phase_brake' || e.key === 'compression_well') {
           const delay = caster.def.abilities[e.slot].delay;
-          if (e.delay > 0) cue(e.x, e.z, Math.max(.15, e.radius * (1 - e.delay / delay)), 0xf0d6ff, .7);
+          if (e.delay > 0) {
+            cue(e.x, e.z, Math.max(.15, e.radius * (1 - e.delay / delay)), 0xf0d6ff, .7);
+            if (caster.key === 'nightshed') cue(e.x, e.z, Math.max(.38, e.radius * e.delay / delay),
+              e.key === 'phase_brake' ? 0xa8f1ff : 0xd8a7ff, .96);
+          }
         }
       }
       if ((e.kind === 'reinforce' || e.kind === 'redeploy') && visible(e.x, e.z)) {
@@ -9600,37 +9626,49 @@ class App {
         return;
       }
       if (e.button === 2 && this.pendingAbility != null) { this.pendingAbility = null; return; }
-      if (e.button === 2 || (e.button === 0 && (this._attackMoveArmed || this._rallyArmed))) {
+      if (e.button === 2 || (e.button === 0 && this.pendingAbility == null && (this._attackMoveArmed || this._rallyArmed))) {
         this._issuePointerOrder(e);
         return;
       }
       if (e.button !== 0 || this.replay || this.mpRole === 'spectator') return;
       const rect=cv.getBoundingClientRect(),vision=fogVisionSources(this.game);
-      let best=null,closest=26;
-      for(const [actors,enemy] of [[this.game.units,false],[this.game.zombies,true]])for(const unit of actors){
+      const caster = this.myHero();
+      const pending = heroAbility(caster?.def, this.pendingAbility);
+      const railTargeting = pending?.key === 'assassinate';
+      const actorsBySide = railTargeting
+        ? [[spellOpponents(this.game, caster), true]]
+        : [[this.game.units, false], [this.game.zombies, true]];
+      let best=null,closest=railTargeting ? 30 : 26;
+      for(const [actors,enemy] of actorsBySide)for(const unit of actors){
         if(unit.dead||unit.hp<=0)continue;
-        if ((enemy || rivalInView(this.game, unit)) && !visibleInFog(vision, unit.x, unit.z)) continue;
+        if (!railTargeting && (enemy || rivalInView(this.game, unit)) && !visibleInFog(vision, unit.x, unit.z)) continue;
         const height = this.map.groundY(unit.x, unit.z) + wallHeight(unit) + arsenalHeight(unit);
         const world = new THREE.Vector3(unit.x, height + (unit.def.air ? 0.1 : unit.hero ? 1.3 : 0.9), unit.z);
         const screen=world.clone().project(this.camera);
         if(screen.z< -1||screen.z>1)continue;
         const distance=Math.hypot(rect.left+(screen.x+1)*rect.width/2-e.clientX,rect.top+(1-screen.y)*rect.height/2-e.clientY);
-        if(distance<closest){closest=distance;best={unit,enemy:enemy || rivalInView(this.game, unit),world};}
+        if (distance >= closest) continue;
+        if (railTargeting && !spellTarget(this.game, caster, pending, { id: unit.id })) continue;
+        closest = distance;
+        best = { unit, enemy: enemy || rivalInView(this.game, unit), world };
       }
       if (this.pendingAbility != null) {
         const slot=this.pendingAbility,h=this.myHero(),ab=heroAbility(h?.def,slot);
         if (!h || h.dead || !ab) {this.pendingAbility=null;return;}
         if (ab.target==='enemy') {
-          if (!best?.enemy) {this.ui.showBanner('Select a visible enemy.', 'info');return;}
+          if (!best?.enemy) {
+            this.ui.showBanner(railTargeting ? 'Rail Lance · Select one visible enemy in range.' : 'Select a visible enemy.', 'info');
+            return;
+          }
           const target={id:best.unit.id};
           if (!spellTarget(this.game,h,ab,target)) {this.ui.showBanner('Target is out of range or hidden.', 'info');return;}
           this.issue({t:'cast',p:this.myPlayer,slot,...target});
         } else {
-          const pointer=new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);
-          const ray=new THREE.Raycaster();ray.setFromCamera(pointer,this.camera);
-          const hit=ray.intersectObject(this.terrain,true)[0];
-          if (!hit) return;
-          const target={x:hit.point.x,z:hit.point.z};
+          const castOnEnemy = h.key === 'nightshed' && best?.enemy && closest < 18
+            && spellOpponents(this.game, h).includes(best.unit);
+          const target = castOnEnemy ? { x: best.unit.x, z: best.unit.z }
+            : this._groundUnderPointer(e, rect, { terrainOnly: true });
+          if (!target) return;
           if (!spellTarget(this.game, h, ab, target)) {
             const hint = ab.friendlyRelay ? 'Choose visible, open ground nearby or at a friendly base.' : 'Choose a point your hero can reach with this ability.';
             this.ui.showBanner(hint, 'info');
@@ -10046,7 +10084,7 @@ class App {
     return { enemy: !!best, unit: best, ground: this._groundUnderPointer(e, rect) };
   }
 
-  _groundUnderPointer(e, rect = this.canvas.getBoundingClientRect()) {
+  _groundUnderPointer(e, rect = this.canvas.getBoundingClientRect(), { terrainOnly = false } = {}) {
     if (!this.terrain || !this.camera) return null;
     const pointer = new THREE.Vector2(
       (e.clientX - rect.left) / rect.width * 2 - 1,
@@ -10054,7 +10092,8 @@ class App {
     );
     const ray = new THREE.Raycaster();
     ray.setFromCamera(pointer, this.camera);
-    const hit = ray.intersectObject(this.terrain, true)[0];
+    const ground = terrainOnly && this.terrain.getObjectByName('terrain');
+    const hit = ground ? ray.intersectObject(ground, false)[0] : ray.intersectObject(this.terrain, true)[0];
     return hit ? { x: hit.point.x, z: hit.point.z } : null;
   }
 
@@ -10451,7 +10490,15 @@ class App {
     const ab=heroAbility(h.def,slot);
     if ((h.spells?.mana ?? h.def.mana ?? 0) < spellManaCost(h,slot) || h.spells?.charges?.[slot]?.count === 0) {this.audio.deny();return;}
     if (ab.target==='point' || ab.target==='enemy') {
+      this._attackMoveArmed = false;
+      this._rallyArmed = false;
       this.pendingAbility=slot;
+      if (ab.key === 'assassinate') {
+        this._attackMoveArmed = false;
+        this._rallyArmed = false;
+        this.ui.showBanner('Rail Lance · Click one visible enemy. Hold still while aiming.', 'info', 3500);
+        return;
+      }
       const targetHint = ab.friendlyRelay ? 'nearby ground or a friendly Keep or outpost'
         : ab.target === 'enemy' ? 'an enemy' : 'a point';
       this.ui.showBanner(`${ab.name} · Select ${targetHint}. Select the ability again to cancel.`, 'info');
@@ -10930,6 +10977,12 @@ class App {
       switch (e.type) {
         case 'groundstrike': {
           if(visibleInFog(vision,e.x,e.z)) {
+            if (e.heroKey === 'nightshed' && e.abilityKey === 'phase_brake') {
+              this._spawnAbilityRing(e.x, e.z, { color: 0xb9f5ff, radius: .3, to: e.radius, width: .28, life: .38, opacity: .95 });
+              this._spawnAbilityRing(e.x, e.z, { color: 0x8a83ff, radius: e.radius, to: e.radius * 1.18, width: .2, life: .4, opacity: .72 });
+              this.burst(e.x, .55, e.z, { count: this.motionPreference.matches ? 7 : 24, color: 0xc8f8ff, speed: 3.5, life: .55, size: .45, up: 3.7 });
+              break;
+            }
             this._impactRing(e.x,e.z,{color:e.color||(e.kind==='acid'?0xdfff55:0xff7844),radius:e.radius,life:.28});
             this.burst(e.x, 0.35, e.z, { count: 16, color: e.color || 0xff7844, speed: 2.2, life: 0.4, size: 0.5, up: 1.6 });
           }
@@ -10955,6 +11008,16 @@ class App {
           this._spawnProjectile(e,{dur:e.duration,impact:null,...(e.color ? { color: e.color, trail: e.color } : {})});
           const muzzle=this._muzzlePoint(e,e.kind);
           this.burst(muzzle.x,muzzle.y,muzzle.z,{count:e.kind==='shotgun'?10:5,color:e.color || 0xffdf8a,speed:1,life:.12,size:.5});
+          break;
+        }
+        case 'spellhit': {
+          if (!visibleInFog(vision, e.tx, e.tz)) break;
+          this.hitFeedback ||= new HitFeedback(this.scene, (x,z) => this.map.groundY(x,z));
+          this.hitFeedback.addSpellHit(e);
+          if (!e.continuous && e.fromId === this.myHero()?.id) this.audio.hitConfirm(e.crit);
+          if (e.abilityKey === 'faultline') {
+            this._spawnAbilityRing(e.tx, e.tz, { color: e.crit ? 0xffcd81 : 0xaeffda, radius: .18, to: .94, life: .26, opacity: .88, width: .19 });
+          }
           break;
         }
         case 'heroimpact': {
@@ -11000,11 +11063,18 @@ class App {
             if (e.fromId === this.myHero()?.id) this.shake = Math.max(this.shake, 0.28);
             const muzzle = this._muzzlePoint(e, 'sniper');
             const hit = this._targetPoint(e, 'sniper');
-            this.audio.shoot('sniper');
-            this.stream(muzzle.x, muzzle.y, muzzle.z, hit.x, hit.y, hit.z,
-              { count: 12, color: 0x9ef5ff, size: 0.64, life: 0.2 });
-            this.burst(hit.x, hit.y, hit.z,
-              { count: 16, color: 0x9ef5ff, speed: 3, life: 0.26, size: 0.48 });
+            this.audio.railLance();
+            if (visibleInFog(vision, e.fx, e.fz)) {
+              this.burst(muzzle.x, muzzle.y, muzzle.z,
+                { count: 10, color: 0xffe3ac, speed: 3.5, life: 0.18, size: 0.94, spread: 0.55, up: 0.35 });
+            }
+            if (visibleInFog(vision, e.tx, e.tz)) {
+              this.stream(muzzle.x, muzzle.y, muzzle.z, hit.x, hit.y, hit.z,
+                { count: 22, color: 0x9ef5ff, size: 0.85, life: 0.26 });
+              this.burst(hit.x, hit.y, hit.z,
+                { count: 20, color: 0xe6fbff, speed: 4.1, life: 0.32, size: 0.64, up: 1 });
+              this._impactRing(e.tx, e.tz, { color: 0x9ef5ff, radius: 1.45, count: 12, life: 0.26 });
+            }
             break;
           }
           if (e.kind === 'melee') {
@@ -11281,7 +11351,8 @@ class App {
           this.plaza = this._buildPlaza(e.x, e.z);this.scene.add(this.plaza);}
           this._applyPresentation();
           this.map.drawMinimap(document.getElementById('minimap-base'));
-          if (!this.game.commanderBases && !this._canFoundHere()) this._clearSiteMarkers();
+          if (this.game.soloCastleExpansion) { this._clearSiteMarkers(); this._makeSiteMarkers(); }
+          else if (!this.game.commanderBases && !this._canFoundHere()) this._clearSiteMarkers();
           else this.siteMarkers?.forEach((m,i)=>{m.group.visible=!this.game.commanderBases.some(b=>b.site===i);});
           this.audio.build();
           this.shake = Math.max(this.shake, 0.3);
@@ -11344,7 +11415,10 @@ class App {
             this.audio.cast(e.key);
             break;
           }
-          if (caster) caster.cast = { t: 0.52, dur: 0.52, kind: e.key };
+          if (caster) {
+            const duration = e.key === 'phase_brake' && e.targetX != null ? .70 : .52;
+            caster.cast = { t: duration, dur: duration, kind: e.key, targetX: e.targetX, targetZ: e.targetZ };
+          }
           this.audio.cast({ weave: 'smoke', grenade: 'shrapnel', hammer: 'sunstrike', fortify: 'shieldup', brew: 'splash', clone: 'shimmer', summon: 'shimmer' }[e.key] || e.key);
           const CAST_COLORS = {
             hammer: 0x7a9cf0, grenade: 0xd8b45e, weave: 0x7fd85e, fortify: 0x8fd0ff, brew: 0xffb347, clone: 0xffa64d, summon: 0x8fd6ff, choir: 0xf0d060,
@@ -11765,9 +11839,9 @@ class App {
       for(const beacon of this.siteMarkers||[]){
         beacon.update(t);
         const group=beacon.group, idx=group.userData.siteIdx;
-        const owner=this.game.commanderBases?.some((base,p)=>base.site===idx && this.game.hqFor(p)?.kind==='hq');
+        const owner = this.game.soloCastleExpansion ? this.game.site === idx : this.game.commanderBases?.some((base,p)=>base.site===idx && this.game.hqFor(p)?.kind==='hq');
         const hero=this.myHero(), site=this.map.sites[idx];
-        const post=this.game.commanderBases && this.game.expansionAt(idx);
+        const post=this.game.expansionAt(idx);
         if(post && beacon.label){
           const visible=!this.game.castleRelations || !rivalInView(this.game,post) || visibleInFog(fogVisionSources(this.game),site.x,site.z);
           const state=!visible?'':post.state==='ruined'?'Ruined outpost':post.ownerSeat===this.myPlayer?'Your outpost':rivalInView(this.game,post)?'Enemy outpost':'Allied outpost';
@@ -11782,7 +11856,7 @@ class App {
             }
           }
         }
-        group.visible=!owner && (!this.game.commanderBases || this._canFoundHere() || hero&&Math.hypot(hero.x-site.x,hero.z-site.z)<24)
+        group.visible=!owner && ((!this.game.commanderBases && !this.game.soloCastleExpansion) || this._canFoundHere() || hero&&Math.hypot(hero.x-site.x,hero.z-site.z)<24)
           && (!this.game.pearlBell || !['played-SW','P13'].includes(site.referenceId) || site.referenceId===pondOwner);
       }
       this._surveySites();

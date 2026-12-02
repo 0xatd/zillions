@@ -1,4 +1,6 @@
 import { applyUnitBuff, unitBuffMod } from './combat-buffs.js';
+import { castleCanAttackSeat } from './castle-relations.js';
+import { unitSeat } from './castle-rival-combat.js';
 // Deterministic multi-slot spell runtime. Pending casts are plain data and
 // belong to the hero snapshot, never to renderer timers or DOM callbacks.
 import {heroAbility, abilityCooldown, setAbilityCooldown} from './hero-abilities.js';
@@ -25,14 +27,20 @@ export function collectEssence(game, hero, enemy) {
   game.emit({ type: 'nightshedEssence', heroId: hero.id, x: enemy.x, z: enemy.z, count: state.essence });
 }
 
+export function isRivalSpellTarget(game, hero, target) {
+  if (!game.castleRelations) return false;
+  const from = unitSeat(game, hero), to = unitSeat(game, target);
+  return castleCanAttackSeat(game.castleRelations, from, to)
+    && !!game.hqFor(from) && !!game.hqFor(to);
+}
+
 export function spellOpponents(game, hero) {
-  return game.level?.laneDuel
-    ? game.units.filter(unit => !game.alliedUnits(hero, unit))
-    : game.zombies;
+  if (!game.castleRelations) return game.zombies;
+  return [...game.zombies, ...game.units.filter(unit => isRivalSpellTarget(game, hero, unit))];
 }
 
 function spellVision(game, hero) {
-  if (!game.level?.laneDuel) return fogVisionSources(game);
+  if (!game.castleRelations) return fogVisionSources(game);
   const allied = unit => game.alliedUnits(hero, unit);
   return fogVisionSources({ units: game.units.filter(allied), buildings: game.buildings.filter(allied) });
 }
@@ -74,7 +82,8 @@ export function spellTarget(g,h,ab,input={}) {
 }
 function hit(g,h,e,z) {
   if(z.dead||z.hp<=0)return;
-  if (g.level?.laneDuel) applyRivalSpellControl(z, h, e.stun, e.slow);
+  const rival = isRivalSpellTarget(g, h, z);
+  if (rival) applyRivalSpellControl(z, h, e.stun, e.slow);
   else {
     if(e.stun)z.stunT=Math.max(z.stunT||0,e.stun);
     if(e.slow){z.slowT=Math.max(z.slowT||0,.6);z.slowMul=Math.min(z.slowMul??1,e.slow);}
@@ -89,8 +98,15 @@ function hit(g,h,e,z) {
     g.emit({ type: 'fractureburst', fromId: h.id, targetId: z.id, x: z.x, z: z.z, crossedBand });
   }
   const damage = e.damage + (fractured ? e.fractureBonus : 0) + (crossedBand ? e.crossBandBonus || 0 : 0);
-  if (g.level?.laneDuel) g._damageUnit(z, damage, null, h);
+  const before = z.hp;
+  if (rival) g._damageUnit(z, damage, null, h);
   else g.damageZombie(z, damage, h.x, h.z, e.types || null, null, !!e.pure);
+  const applied = before - Math.max(0, z.hp);
+  if (h.key === 'nightshed' && applied > 0) {
+    g.emit({ type: 'spellhit', heroKey: h.key, fromId: h.id, targetId: z.id,
+      abilityKey: e.key, tx: z.x, tz: z.z, damage: applied, crit: !!crossedBand,
+      targetAirHeight: z.def?.airHeight || 0, continuous: e.kind === 'ward' });
+  }
   if(h.def.fierySoul){const s=spellState(h);s.soul=Math.min(7,s.soul+1);s.soulT=16;}
 }
 export function castSpell(g,h,slot,input={}) {
@@ -131,6 +147,10 @@ export function castSpell(g,h,slot,input={}) {
     effect.damage += spent * ab.essenceDamage;
     effect.essenceSpent = spent;
   }
+  if (ab.key === 'assassinate' && (h.orderKind === 'move' || h.orderKind === 'attack')) {
+    h.orderX = h.orderZ = h.orderId = h.orderKind = h.raidSeat = h.raidSite = h.focusId = null;
+    h.moving = false;
+  }
   s.mana-=mana;
   if(charge){charge.count--;if(!charge.t)charge.t=ab.recharge;}
   if(ab.spell==='taunt'){h.fortifyT=ab.duration;h.fortifyArmor=ab.armor;h.fortifyThorns=0;for(const z of g.zombies)if(effect.targets.includes(z.id)){z.targetU=h;z.retarget=.3;z.state=2;z.windup=null;}}
@@ -138,12 +158,18 @@ export function castSpell(g,h,slot,input={}) {
     const mods=Object.fromEntries(Object.entries(ab.mods).map(([key,v])=>[key,value(v,rank)]));
     for(const ally of g.units)if((!g.alliedUnits||g.alliedUnits(h,ally))&&!ally.dead&&(ab.selfOnly?ally.id===h.id:d2(h,ally)<=ab.radius**2))applyUnitBuff(ally,ab.key,h.id,ab.duration,mods);
   }
+  if (ab.spell === 'aim') {
+    s.aimT = ab.duration;
+    s.aimRange = value(ab.rangeBonus, rank);
+    s.aimRate = value(ab.attackSpeed, rank);
+  }
   setAbilityCooldown(h,slot,value(ab.cd,rank)*Math.max(.15,1-h.mods.cdr));
-  if(ab.spell!=='buff')s.effects.push(effect);
+  if (ab.spell !== 'aim' && ab.spell !== 'buff') s.effects.push(effect);
   if (ab.key === 'phase_brake' || ab.key === 'compression_well') {
     g.emit({ type: 'fractureset', x: target.x, z: target.z, radius: ab.radius, duration: ab.delay, color: ab.color });
   }
-  g.emit({type:'cast',heroId:h.id,x:h.x,z:h.z,radius:ab.radius||3,icon:ab.icon,key:ab.key});
+  g.emit({type:'cast',heroId:h.id,x:h.x,z:h.z,radius:ab.radius||3,icon:ab.icon,key:ab.key,
+    ...(h.key === 'nightshed' ? { targetX: target.x, targetZ: target.z } : {}) });
   return true;
 }
 export function updateSpells(g,h,dt) {
@@ -169,7 +195,7 @@ export function updateSpells(g,h,dt) {
   const opponents = s.effects.length ? spellOpponents(g, h) : [];
   for(const e of s.effects) {
     if (e.kind === 'redeploy' && h.stunT > 0) continue;
-    if (e.channel && (h.dead || h.mx || h.mz || h.moving || h.orderKind === 'move' || h.dodgeT > 0 || (g.level?.laneDuel && unitBuffMod(h, 'stun')))) continue;
+    if (e.channel && (h.dead || h.mx || h.mz || h.moving || h.orderKind === 'move' || h.dodgeT > 0 || (g.castleRelations && unitBuffMod(h, 'stun')))) continue;
     // Spend only the portion of this tick after the wind-up ends.
     let activeDt=dt;
     if(e.delay>0){const delay=e.delay;e.delay=Math.max(0,delay-dt);activeDt=Math.max(0,dt-delay);if(!activeDt){keep.push(e);continue;}}
@@ -214,7 +240,7 @@ export function updateSpells(g,h,dt) {
     } else if(e.kind==='ward') {
       const duration=Math.min(activeDt,e.t);e.t-=duration;
       for(const z of opponents)if(!z.dead&&d2(e,z)<=e.radius**2){
-        if (g.level?.laneDuel) applyRivalSpellControl(z, h, 0, e.slow);
+        if (isRivalSpellTarget(g, h, z)) applyRivalSpellControl(z, h, 0, e.slow);
         else if(e.slow){z.slowT=Math.max(z.slowT||0,.6);z.slowMul=Math.min(z.slowMul??1,e.slow);}
         if(e.damage)hit(g,h,{...e,damage:e.damage*duration,stun:0},z);
       }
@@ -231,7 +257,8 @@ export function updateSpells(g,h,dt) {
       g.emit({type:'brewzone',x:e.x,z:e.z,r:e.radius,color:e.color||0xffb347});
     } else if(e.kind==='blast') {
       for(const z of opponents)if(d2(e,z)<=e.radius**2)hit(g,h,e,z);
-      g.emit({type:'groundstrike',x:e.x,z:e.z,radius:e.radius,color:e.color||0xff7844});
+      g.emit({type:'groundstrike',x:e.x,z:e.z,radius:e.radius,color:e.color||0xff7844,
+        ...(h.key === 'nightshed' ? { abilityKey:e.key, heroKey:h.key } : {}) });
     } else if(e.kind==='bolt'||e.kind==='cull') {
       const z=opponents.find(z=>z.id===e.targetId&&!z.dead);
       if(z){
@@ -244,15 +271,20 @@ export function updateSpells(g,h,dt) {
 }
 export function spellRangeBonus(h) {
   return (h.def.abilities || []).reduce((bonus, ability, slot) =>
-    bonus + value(ability?.attackRangeBonus, spellRank(h, slot)), 0);
+    bonus + value(ability?.attackRangeBonus, spellRank(h, slot)), activeAim(h) ? h.spells.aimRange || 0 : 0);
+}
+
+function activeAim(h) {
+  return h.spells?.aimT > 0 && h.def.abilities?.some(ability => ability.spell === 'aim');
 }
 
 export function spellAttackSpeed(h) {
   const soul=h.def.fierySoul?1+(h.spells?.soul||0)*value(h.def.fierySoul.attackSpeed,spellRank(h,3)):1;
-  return soul;
+  return soul * (activeAim(h) ? 1 + (h.spells.aimRate || 0) : 1);
 }
 export function spellMoveSpeed(h) {
-  return h.def.fierySoul ? 1 + (h.spells?.soul || 0) * value(h.def.fierySoul.moveSpeed, spellRank(h, 3)) : 1;
+  const soul = h.def.fierySoul ? 1 + (h.spells?.soul || 0) * value(h.def.fierySoul.moveSpeed, spellRank(h, 3)) : 1;
+  return soul * (activeAim(h) ? .35 : 1);
 }
 
 // Resolve randomness and damage at release, but never mutate the target here.

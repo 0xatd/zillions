@@ -21,7 +21,7 @@ export function buildRykusTellRig() {
   const node = new THREE.Group();
   node.name = 'rykus-combat-tells';
   node.matrixAutoUpdate = false;
-  const rail = lines('rail-target-lock', 22, CYAN);
+  const rail = lines('rail-target-lock', 30, CYAN);
   node.add(rail);
   return { node, rail };
 }
@@ -48,9 +48,9 @@ function writer(mesh) {
 
 function writeRail(mesh, source, target, groundY, delay) {
   const out = writer(mesh);
-  const targetY = groundY(target.x, target.z) + (target.def?.airHeight || 0) + 0.58;
+  const targetY = groundY(target.x, target.z) + (target.def?.airHeight || 0) + (target.hero ? 1.1 : 0.72);
   const focus = Math.max(0, Math.min(1, (2 - delay) / 2));
-  const radius = 0.64 - focus * 0.26;
+  const radius = 0.95 - focus * 0.36;
   out.point(source.x, source.y, source.z);
   out.point(target.x, targetY, target.z);
   for (let i = 0; i < 5; i++) {
@@ -62,8 +62,16 @@ function writeRail(mesh, source, target, groundY, delay) {
       out.point(target.x + Math.cos(b) * radius, targetY, target.z + Math.sin(b) * radius);
     }
   }
+  for (const sign of [-1, 1]) {
+    const markerY = targetY + sign * radius;
+    out.point(target.x, markerY, target.z);
+    out.point(target.x, markerY + sign * 0.28, target.z);
+    const muzzleY = source.y + sign * (0.21 + focus * 0.16);
+    out.point(source.x, source.y, source.z);
+    out.point(source.x, muzzleY, source.z);
+  }
   out.finish();
-  mesh.material.opacity = 0.32 + focus * 0.48;
+  mesh.material.opacity = 0.46 + focus * 0.48;
 }
 
 function writeField(mesh, field, groundY, t) {
