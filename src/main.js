@@ -1,7 +1,9 @@
+import { LiveHeroPortrait } from './live-hero-portrait.js';
+import { CASTLE_OCCUPATION_RADIUS } from './castle-occupation.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
-import { EXPANSION_RADIUS } from './castle-expansions.js';
+import { expansionRadius } from './castle-expansions.js';
 import { clearTynorCues, syncTynorCues } from './tynor-visuals.js';
 import { clearNightshedEffects, queueNightshedEssence, queueNightshedImpact, syncNightshedEffects } from './nightshed-visuals.js';
 import { constructionTimeLeft, plotPresentationRole } from './plot-presentation.js';
@@ -56,7 +58,7 @@ import {showFriendParty} from './friend-party-ui.js';
 import {visibleInFog} from './fog-of-war.js';
 import {eventHearingGain, hearingGain} from './audio-distance.js';
 import { spellOpponents, spellTarget, spellManaCost } from './hero-spells.js';
-import { heroAbility, abilityCooldown } from './hero-abilities.js';
+import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
 import { chapterLeaderStyle, chapterIdentity, chapterFounder, CHAPTER_LEADERS, leaderAvailable, leaderRecord, recruitmentAllowed } from './chapter.js';
 import { QUICK_DEFAULTS, customGameHero, coachAdvance, coachApply, coachComplete, coachPlan, coachStep, firstSiegeRecovery, freshCoach, leaderHeroKey, localRetryHeroes, normalizeQuickSetup, pauseIntent, randomizeQuickSetup, ridePointer, fittedLabel } from './first-run.js';
 import { guestCommand } from './multiplayer-command.js';
@@ -83,7 +85,7 @@ import { UI } from './ui.js';
 import { CastleScoreDirector } from './castle-score.js';
 import { AudioSys } from './audio.js';
 import { loadAssets, loadMarineHero, marineHeroLoaded, reloadMarineHeroes, releaseRetiredHeroTextures, loadKitCulture, assetClone, assetPart, hasKit, kitClone, kitMaterials, kitGeometry } from './assets.js';
-import { allowsSeparateWeaponRecoil, applyTwoHandArms, fieldedHeroNames, marineHeroHasLod, marineHeroUsesLod, materialTextures, twoHandArmCues } from './marine-hero-art.js';
+import { allowsSeparateWeaponRecoil, applyTwoHandArms, fieldedHeroNames, marineHeroForwardZ, marineHeroHasLod, marineHeroUsesLod, materialTextures, twoHandArmCues } from './marine-hero-art.js';
 import { loadMarineKit, marineKitReady, marineForUnit, setMarineLod, MARINE_FLAGS } from './marine-assembler.js';
 import { NetSession } from './net.js';
 import { getSupabaseClient } from './supabase.js';
@@ -116,6 +118,7 @@ import { highestUnlockedLevel, roomLevelEligibility } from './multiplayer-eligib
 import { adaptiveWindowTarget, consecutiveWindowCount, hasConsecutiveWindowBuffer, rememberWindow, stallRecovery } from './multiplayer-pacing.js';
 import { FrameGuard, recoverableRestore } from './runtime-guard.js';
 import { buildingArtState, unitArtState, unitPose } from './art-state.js';
+import { advanceHeroLocomotion, applyHeroLegPose } from './hero-locomotion.js';
 import { applyColorPipeline, createRoomEnvironment, disposePresentationMaterial, dressObject, mirrorPresentationTwin, shadowSpanFor } from './presentation.js';
 import { HordeArt, buildShardGeometry } from './horde-art.js';
 import { buildUnitModel } from './unit-art.js';
@@ -143,7 +146,7 @@ import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey } from './keybinds.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
 import { pointerOrder, selectionOrders, unitsInBox, plotsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
-import { CLAIM_SECONDS, KEEP_PRICE, townClaimRadius, claimState, nearbyTownClaim } from './claim.js';
+import { CLAIM_SECONDS, KEEP_PRICE, townClaimRadius, claimState, heroOnSite, nearbyTownClaim } from './claim.js';
 import {
   MMO_CLASSES, makeMmoCharacter, normalizeMmoCharacters, selectedMmoCharacter,
   addMmoCharacter, characterCamp, ensureDeployedLeader, recordMmoInstance, rewireLattice,
@@ -1119,7 +1122,8 @@ class App {
       p.version=version;p.w=w;p.h=h;
       // A single renderer stamps stills into visible 2D canvases on changes.
       // No GL context per route, per hero card or per idle frame.
-      const renderer=this._portraitRenderer ||= new THREE.WebGLRenderer({antialias:true,alpha:true});
+      const renderer = this._getPortraitRenderer();
+      if (!renderer) return;
       p.renderer=renderer;
       const pixelRatio=Math.min(devicePixelRatio||1,1.5);
       renderer.setPixelRatio(pixelRatio);renderer.setSize(w,h,false);
@@ -1128,6 +1132,40 @@ class App {
       p.canvas.width=renderer.domElement.width;p.canvas.height=renderer.domElement.height;
       p.canvas.getContext('2d').drawImage(renderer.domElement,0,0);
     }
+  }
+
+  _getPortraitRenderer() {
+    if (this._portraitRendererFailed) return null;
+    try {
+      return this._portraitRenderer ||= new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    } catch {
+      this._portraitRendererFailed = true;
+      return null;
+    }
+  }
+
+  _renderBattlePortrait() {
+    const hero = !this.replay && this.mpRole !== 'spectator' ? this.myHero() : null;
+    this._portraitMotion ||= window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (!hero || this._portraitMotion.matches || this.game?.over) {
+      if (this._battlePortrait?.hero) this._battlePortrait.clear();
+      return;
+    }
+    if (document.hidden) return;
+    if (!this._battlePortrait) {
+      const canvas = this.ui.root.querySelector('#a-face .hud-portrait-canvas');
+      if (!canvas) return;
+      this._battlePortrait = new LiveHeroPortrait(canvas, {
+        makeModel: (unit) => this._heroBody(unit),
+        disposeModel: (model) => this._disposeObject3D(model),
+        renderer: () => this._getPortraitRenderer(),
+      });
+    }
+    this._battlePortrait.render(hero, {
+      now: performance.now(),
+      revision: this._appearanceRevision,
+      paused: this.paused || !this.ui.overlayHidden(),
+    });
   }
 
   // ---------------- match tickets ----------------
@@ -1362,6 +1400,7 @@ class App {
     }
     this._preparingBattlefield = true;
     this._mountMatchView({ mode, level, snap, mp, heroKey, matchInbox });
+    await this.game.primeFoundingRoutes(() => new Promise(resolve => setTimeout(resolve, 0)));
     // Build the initial visible actors without advancing combat or drawing.
     // Await shader compilation while heartbeats and loading UI remain live.
     this.ui.setDeploymentLoading(true, null, 'Preparing battlefield graphics');
@@ -1548,6 +1587,7 @@ class App {
   }
 
   _clearWorldMeshes() {
+    this._battlePortrait?.clear();
     clearTynorCues(this);
     clearNightshedEffects(this);
     clearRykusFields(this);
@@ -2048,22 +2088,10 @@ class App {
       const s = this.map.sites[i];
       const beacon = buildSiteBeacon({
         name: (this.game.level.castleFlagship && castleClaimNotes[s.referenceId]?.[0]) || s.name || `SITE ${i + 1}`,
-        caption: sanctuary ? 'Sanctuary' : this.game.soloCastleExpansion && this.game.phase === 'live' ? 'Outpost site' : 'Founding site',
+        caption: sanctuary ? 'Sanctuary' : this.game.soloCastleExpansion ? 'Base site' : 'Founding site',
       });
       beacon.group.position.set(s.x, this.map.groundY(s.x, s.z), s.z);
-      const expansion = this.game.soloCastleExpansion && this.game.phase === 'live';
-      if (expansion || (this.game.instantTownClaim && !this.game.commanderBases)) {
-        const radius = expansion ? EXPANSION_RADIUS : townClaimRadius(this.game, i);
-        const geometry = new THREE.RingGeometry(radius - 0.22, radius, 96).rotateX(-Math.PI / 2);
-        const positions = geometry.attributes.position;
-        for (let j = 0; j < positions.count; j++) {
-          const y = this.map.groundY(s.x + positions.getX(j), s.z + positions.getZ(j));
-          positions.setY(j, y - beacon.group.position.y + 0.16);
-        }
-        beacon.group.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
-          color: 0xe8c873, transparent: true, opacity: .65, depthWrite: false,
-        })));
-      }
+      beacon.groundAt = (x, z) => this.map.groundY(s.x + x, s.z + z) - beacon.group.position.y;
       for (const path of s.switchbacks || []) {
         const entrance = path.reduce((low, p) => p[2] < low[2] ? p : low, path[0]);
         const marker = this._makeLabelSprite('↗', 'RAMP');
@@ -2071,7 +2099,6 @@ class App {
         beacon.group.add(marker);
       }
       beacon.group.userData.siteRef=s.referenceId;beacon.group.userData.siteIdx=i;
-      if (expansion) beacon.group.visible = false;
       this.scene.add(beacon.group);
       this.siteMarkers.push(beacon);
     }
@@ -8111,7 +8138,7 @@ class App {
     const work = plot.work;
     const rising = work.mode === 'build' || work.mode === 'rebuild';
     rec.group.children.forEach((ch) => {
-      if (ch === ud.label || ch === ud.ring || ch === ud.prog || ch === ud.scaffold) return;
+      if (ch === ud.label || ch === ud.workLabel || ch === ud.ring || ch === ud.prog || ch === ud.scaffold) return;
       ch.visible = rising && (ch === ud.beacon || ch === ud.ghost);
     });
     if (rising) this._ensureScaffold(rec, plot);
@@ -8133,24 +8160,42 @@ class App {
     const verb = work.mode === 'repair' ? 'Repair' : work.mode === 'rebuild' ? 'Rebuild' : work.mode === 'upgrade' ? 'Upgrade' : 'Building';
     const sub = constructionTimeLeft(work, this.game.workRate(work));
     const key = `${verb}|${sub}`;
-    if (ud.labelKey !== key) {
-      ud.labelKey = key;
+    if (ud.workLabelKey !== key) {
+      this._clearPlotWorkLabel(ud);
+      ud.workLabelKey = key;
       const [lx, lz] = ud.labelPos;
-      rec.group.remove(ud.label);
-      ud.label.material.map.dispose();
-        ud.label.material.dispose();
-      ud.label = this._makeLabelSprite(work.mode === 'upgrade' ? '⬆️' : '🏗️', `${verb} ${sub}`);
-      ud.label.position.set(lx, 2.5, lz);
-      rec.group.add(ud.label);
+      ud.workLabel = this._makeLabelSprite(work.mode === 'upgrade' ? '⬆️' : '🏗️', `${verb} ${sub}`);
+      ud.workLabel.position.set(lx, 2.5, lz);
+      rec.group.add(ud.workLabel);
     }
-    ud.label.visible = true;
+    ud.label.visible = false;
+    ud.workLabel.visible = true;
     if (ud.pips) ud.pips.sprite.visible = false;
     if (ud.tag) ud.tag.visible = false;
+  }
+
+  _clearPlotWorkLabel(data) {
+    if (!data.workLabel) return;
+    data.workLabel.removeFromParent();
+    this._disposeObject3D(data.workLabel);
+    data.workLabel = null;
+    data.workLabelKey = null;
   }
 
   _syncPlots(t) {
     const g = this.game;
     const mh = this.myHero();
+    if (this._lastPlotList !== g.plots || this._lastPlotCount !== g.plots.length) {
+      this._lastPlotList = g.plots;
+      this._lastPlotCount = g.plots.length;
+      const live = new Set(g.plots.map(plot => plot.id));
+      for (const [id, rec] of this.plotMeshes) {
+        if (live.has(id)) continue;
+        rec.group.removeFromParent();
+        this._disposeObject3D(rec.group);
+        this.plotMeshes.delete(id);
+      }
+    }
     if (this._ghostMat) this._ghostMat.opacity = 0.42 + Math.sin(t * 1.8) * 0.08;
     // The highlighted plot is the one the build card would order. A second
     // nearest-ring search can disagree with game.buildTargetFor().
@@ -8159,6 +8204,10 @@ class App {
       const target = g.buildTargetFor(mh);
       if (target) pipPlotId = target.plot.id;
     }
+    // An Iron Rain claim can reveal dozens of foundations at once. Stage
+    // their first GPU uploads across frames instead of presenting them all
+    // in the same frame as the Keep and plaza.
+    let newFoundations = this.map.referenceStudy && !this._warmupFrame ? 10 : Infinity;
     for (const plot of g.plots) {
       if (rivalInView(g,plot) || !g.firstSiegePlotVisible(plot)) {
         const hidden = this.plotMeshes.get(plot.id);
@@ -8173,6 +8222,8 @@ class App {
       }
       let rec = this.plotMeshes.get(plot.id);
       if (!rec) {
+        if (newFoundations <= 0 && !plot.work && plot.id !== pipPlotId) continue;
+        newFoundations--;
         const group = this._makePlotGroup(plot);
         dressObject(group, this.tacticalVisuals?.preset?.materials !== 'lambert');
         this.scene.add(group);
@@ -8195,6 +8246,7 @@ class App {
         this._showPlotWork(rec, plot);
         continue;
       }
+      this._clearPlotWorkLabel(ud);
       if (ud.scaffold) ud.scaffold.visible = false;
 
       if(plot.ruinSection&&!plot.tier)ud.beacon.visible=false;
@@ -8762,6 +8814,16 @@ class App {
       });
       const rykus = rec.mesh.userData.rykusTells;
       const channel = rykus ? rykusChannel(u) : null;
+      const limbs = rec.mesh.userData.limbs;
+      const reduced = this.motionPreference.matches;
+      const groundedHero = u.hero && !bob && (serpent || (limbs?.legL && limbs?.legR));
+      const gait = groundedHero ? advanceHeroLocomotion(rec.locomotion, u, dt, {
+        aim: !!(u.attack || u.attackRecovery > 0 || channel || rec.cast), reduced,
+      }) : null;
+      if (gait) {
+        rec.locomotion = gait;
+        rec.mesh.rotation.y = gait.yaw;
+      }
       let railTarget = null;
       if (channel) {
         rykusVision ||= fogVisionSources(g);
@@ -8782,6 +8844,19 @@ class App {
         else Object.assign(pose, { y: 0, z: -.1 * prep, pitch: .18 * prep, roll: -.08 * prep });
       } else if (rykus && attackKind === 'hero' && artState === 'attack') {
         Object.assign(pose, rykusRiflePose('recoil', 1 - attackPulse));
+      }
+      if (gait && !serpent) {
+        const step = gait.pose;
+        if (artState === 'run' || artState === 'idle') {
+          pose.y = (artState === 'idle' ? pose.y * (1 - gait.blend) * .45 : 0) + step.y;
+          pose.pitch = step.pitch;
+          pose.roll = step.roll;
+        } else {
+          // Keep planted legs under recoil without erasing the weapon pose.
+          pose.y += step.y * .60;
+          pose.roll += step.roll * .35;
+        }
+        pose.stride = step.stride;
       }
       const weaponParts = rec.mesh.userData.weaponParts || [];
       for (const part of weaponParts) {
@@ -8806,25 +8881,27 @@ class App {
         const heading = rec.mesh.rotation.y;
         const cos = Math.cos(heading), sin = Math.sin(heading), scale = rec.mesh.scale.x;
         poseTynorSerpent(serpent, {
-          dt, moving: u.moving, windup: u.attack ? 1 - u.attack.t / u.attack.duration : 0,
+          dt, moving: u.moving, drive: gait?.blend, windup: u.attack ? 1 - u.attack.t / u.attack.duration : 0,
           recoil: Math.max(0, attackPulse), cast: rec.cast?.kind,
           charge: rec.cast && !rec.hit ? cuePulse : 0, hit: rec.hit ? cuePulse : 0,
-          reduced: this.motionPreference.matches,
+          reduced,
           terrainOffset: (localX, localZ) =>
             (this.map.groundY(x + scale * (localX * cos + localZ * sin), z + scale * (localZ * cos - localX * sin)) - y) / scale,
         });
       } else if (body) {
-        body.position.x = 0;
+        body.position.x = gait?.pose.x || 0;
         body.position.y = pose.y;
         body.position.z = pose.z;
         body.rotation.x = pose.pitch;
         body.rotation.z = pose.roll;
       }
-      const limbs = rec.mesh.userData.limbs;
       if (limbs) {
         const stride = pose.stride;
-        if (limbs.legL) limbs.legL.rotation.x = stride;
-        if (limbs.legR) limbs.legR.rotation.x = -stride;
+        if (gait) applyHeroLegPose(limbs, gait.legs, rec.mesh.userData.marineHero ? marineHeroForwardZ(u.key) : 1);
+        else {
+          if (limbs.legL) limbs.legL.rotation.x = stride;
+          if (limbs.legR) limbs.legR.rotation.x = -stride;
+        }
         if (rec.mesh.userData.twoHanded) {
           if (pose.armPitch != null) {
             if (limbs.armL) limbs.armL.rotation.x = pose.armPitch;
@@ -10488,6 +10565,10 @@ class App {
     if (!h || h.dead) return;
     if (!heroAbility(h.def, slot) || heroAbility(h.def, slot).passive || abilityCooldown(h, slot) > 0) { this.audio.deny(); return; }
     const ab=heroAbility(h.def,slot);
+    if (!heroAbilityUnlocked(h, slot)) {
+      this.ui.showBanner(`${ab.name} unlocks at level ${abilityRequiredLevel(ab)}.`, 'info');
+      return;
+    }
     if ((h.spells?.mana ?? h.def.mana ?? 0) < spellManaCost(h,slot) || h.spells?.charges?.[slot]?.count === 0) {this.audio.deny();return;}
     if (ab.target==='point' || ab.target==='enemy') {
       this._attackMoveArmed = false;
@@ -11339,21 +11420,26 @@ class App {
           break;
         }
         case 'founded': {
-          // The chosen ground is levelled and the city plan appears — rebuild
-          // the terrain mesh (tiles changed), plant the plaza, redraw the map.
-          this.scene.remove(this.terrain);
-          this._disposeObject3D(this.terrain);
-          this.terrain = this.map.buildTerrain();
-          this.scene.add(this.terrain);
-          this._rememberCulledProps(this.terrain);
-          if(this.game.commanderBases)this._syncCommanderPlazas();
-          else {if (this.plaza) this.scene.remove(this.plaza);
-          this.plaza = this._buildPlaza(e.x, e.z);this.scene.add(this.plaza);}
-          this._applyPresentation();
-          this.map.drawMinimap(document.getElementById('minimap-base'));
-          if (this.game.soloCastleExpansion) { this._clearSiteMarkers(); this._makeSiteMarkers(); }
-          else if (!this.game.commanderBases && !this._canFoundHere()) this._clearSiteMarkers();
-          else this.siteMarkers?.forEach((m,i)=>{m.group.visible=!this.game.commanderBases.some(b=>b.site===i);});
+          // Procedural plots grade their footprint. Authored Castle sites
+          // reuse the existing terrain, minimap and beacon scene objects.
+          const terrainChanged = !this.map.referenceStudy;
+          if (terrainChanged) {
+            this.scene.remove(this.terrain);
+            this._disposeObject3D(this.terrain);
+            this.terrain = this.map.buildTerrain();
+            this.scene.add(this.terrain);
+            this._rememberCulledProps(this.terrain);
+            this.map.drawMinimap(document.getElementById('minimap-base'));
+          }
+          if (this.game.commanderBases) this._syncCommanderPlazas();
+          else {
+            if (this.plaza) this.scene.remove(this.plaza);
+            this.plaza = this._buildPlaza(e.x, e.z);
+            this.scene.add(this.plaza);
+          }
+          if (terrainChanged) this._applyPresentation();
+          else if (this.tacticalVisuals?.preset) dressObject(this.plaza, this.tacticalVisuals.preset.materials !== 'lambert');
+          if (!this.game.soloCastleExpansion && !this.game.commanderBases && !this._canFoundHere()) this._clearSiteMarkers();
           this.audio.build();
           this.shake = Math.max(this.shake, 0.3);
           this.burst(e.x, 0.5, e.z, { count: 40, color: 0xffd75e, speed: 3, life: 0.9, size: 0.7, up: 3 });
@@ -11409,6 +11495,9 @@ class App {
 
         case 'deny': this.audio.deny(); break;
         case 'cast': {
+          if (!this.replay && this.mpRole !== 'spectator' && e.heroId === this.myHero()?.id) {
+            this._battlePortrait?.noteCast(this.myHero(), e.key, performance.now());
+          }
           this._presentCue(e);
           const caster = this.unitMeshes.get(e.heroId);
           if (e.key === 'assassinate') {
@@ -11837,7 +11926,6 @@ class App {
       // the far proposal is not a second settlement inside this ruin.
       const pondOwner=this.game.pearlBell&&this.siteMarkers?.length?pondSurveyOwner(this.game,this.map.sites,this.myHero()):null;
       for(const beacon of this.siteMarkers||[]){
-        beacon.update(t);
         const group=beacon.group, idx=group.userData.siteIdx;
         const owner = this.game.soloCastleExpansion ? this.game.site === idx : this.game.commanderBases?.some((base,p)=>base.site===idx && this.game.hqFor(p)?.kind==='hq');
         const hero=this.myHero(), site=this.map.sites[idx];
@@ -11856,8 +11944,22 @@ class App {
             }
           }
         }
-        group.visible=!owner && ((!this.game.commanderBases && !this.game.soloCastleExpansion) || this._canFoundHere() || hero&&Math.hypot(hero.x-site.x,hero.z-site.z)<24)
+        const distance = hero && !hero.dead ? Math.hypot(hero.x - site.x, hero.z - site.z) : Infinity;
+        group.visible=!owner && ((!this.game.commanderBases && !this.game.soloCastleExpansion) || this._canFoundHere() || distance < 24)
           && (!this.game.pearlBell || !['played-SW','P13'].includes(site.referenceId) || site.referenceId===pondOwner);
+        if (!group.visible) continue;
+        let radius = 0;
+        const founding = this.game.phase === 'found';
+        const occupation = !!this.game.castleCapture;
+        if (post?.state !== 'held') {
+          if (occupation) radius = CASTLE_OCCUPATION_RADIUS;
+          else if (!founding && this.game.soloCastleExpansion) radius = expansionRadius(this.game);
+          else if (founding && this.game.instantTownClaim) radius = townClaimRadius(this.game, idx);
+        }
+        const inside = founding && !occupation ? heroOnSite(hero, site, radius) : distance < radius;
+        beacon.setBoundary(radius, inside, beacon.groundAt);
+        if (post?.state === 'held') beacon.glow.visible = beacon.pulse.visible = false;
+        beacon.update(t);
       }
       this._surveySites();
       this._updateBlockedHint(dt);
@@ -12003,6 +12105,7 @@ class App {
       });
     }
     this._renderCharacterPreview(t);
+    this._renderBattlePortrait();
   }
 }
 

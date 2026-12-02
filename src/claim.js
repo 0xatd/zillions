@@ -17,7 +17,9 @@ export function claimRadius(map, site, opts = {}) {
   if (!site) return CLAIM_RADIUS;
   let reach = 0;
   try { reach = rampartReach(map, site, opts); } catch { reach = 0; }
-  return Math.max(CLAIM_RADIUS, Math.ceil(reach + 3));
+  return opts.compact
+    ? Math.max(CLAIM_RADIUS - 1, Math.ceil(reach + 2), site.compactClaimFloor ?? 0)
+    : Math.max(CLAIM_RADIUS, Math.ceil(reach + 3));
 }
 
 export function heroOnSite(hero, site, radius = CLAIM_RADIUS) {
@@ -41,7 +43,7 @@ export function townClaimRadius(game, siteIndex) {
   }
   if (!radii.has(siteIndex)) {
     const site = game.map.sites[siteIndex];
-    radii.set(siteIndex, claimRadius(game.map, site, { levelId: game.levelId, siteIdx: siteIndex }));
+    radii.set(siteIndex, claimRadius(game.map, site, { levelId: game.levelId, siteIdx: siteIndex, compact: game.instantTownClaim }));
   }
   return radii.get(siteIndex);
 }

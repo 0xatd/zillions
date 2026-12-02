@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CASTLE_FLAGSHIP_ID, levelById } from '../src/config.js';
-import { CHARTER, EXPANSION_RADIUS } from '../src/castle-expansions.js';
+import { CHARTER, expansionRadius } from '../src/castle-expansions.js';
 import { Game } from '../src/game.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { TerrainField } from '../src/terrain.js';
@@ -16,11 +16,14 @@ test('solo Long Siege can build and restore a paid outpost with permanent local 
   game.gold = 200;
   const [hero] = game.heroes;
   const site = game.map.sites[expansion];
-  hero.x = site.x + EXPANSION_RADIUS + 1;
+  assert.equal(expansionRadius(game), 7);
+  hero.x = site.x + expansionRadius(game);
   hero.z = site.z;
   game.exec({ t: 'expandBase', s: expansion, p: 0 });
   assert.equal(game.gold, 200);
   assert.equal(game.expansionAt(expansion), null);
+  hero.x = site.x + expansionRadius(game) - 0.01;
+  assert.ok(game.expansionQuote(0, expansion)?.affordable);
   hero.x = site.x;
   game.exec({ t: 'expandBase', s: expansion, p: 0 });
   const hall = game.buildings.find(building => building.expansionHall);

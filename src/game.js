@@ -21,7 +21,7 @@ import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
 import { applyRivalSpellControl, collectEssence, isRivalSpellTarget, spellOpponents, castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellRangeBonus, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
-import { heroAbility, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
+import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
 // Core simulation — continuous siege.
 //
 // There is no day, no night and no bell. Both sides run an economy: your camps
@@ -55,7 +55,7 @@ import { FlowField } from './flowfield.js';
 import { hiveRoster } from './hive-rosters.js';
 import { generatePlots } from './plots.js';
 import { CLAIM_SECONDS, CLAIM_RADIUS, DAILY_UNCLAIMED_SECONDS, KEEP_PRICE, townClaimRadius, heroOnSite, supportsInstantTownClaim } from './claim.js';
-import { buildLaneGraph, nodeRoute, reachableFrom, routeWaypoints } from './lanes.js';
+import { buildLaneGraph, createLaneFieldReader, nodeRoute, reachableFrom, routeWaypoints } from './lanes.js';
 import { clamp, dist2, makeRNG } from './utils.js';
 
 const IDLE = 0, WANDER = 1, AGGRO = 2;
@@ -1436,6 +1436,17 @@ export class Game {
   // Wire the planet's lane graph: capture nodes, then the hives, then the city.
   // Also drops a Forward Camp plot on every capture node — you can only fund it
   // once that node is yours.
+  // Iron Rain's authored ground is immutable during founding. Stage the
+  // fixed spawn fields under the deployment screen rather than on Claim.
+  async primeFoundingRoutes(yieldFrame) {
+    if (!this.map.referenceStudy || this.phase !== 'found') return;
+    const read = this._foundingLaneField = createLaneFieldReader(this.map);
+    for (const point of [...this.nodes, ...this.nests]) {
+      await yieldFrame();
+      read(point.x | 0, point.z | 0);
+    }
+  }
+
   _buildLaneSystems(site) {
     const points = [
       ...this.nodes.map((n) => ({ x: n.x, z: n.z })),
@@ -1445,7 +1456,8 @@ export class Game {
     this.nodes.forEach((n, i) => { n.gi = i; });
     this.nests.forEach((n, i) => { n.gi = this.nodes.length + i; });
     this.cityGi = this.nodes.length + this.nests.length;
-    this.laneGraph = buildLaneGraph(this.map, points, SIEGE);
+    this.laneGraph = buildLaneGraph(this.map, points, SIEGE, this._foundingLaneField);
+    this._foundingLaneField = null;
 
     // Anything the city cannot walk to is marooned — an island, a lake-locked
     // shelf. Leaving it on the map would be content the player can see and
@@ -4101,6 +4113,7 @@ export class Game {
     if (h.def.abilities) return h.def.abilities.slice(0, 4).map((ab, slot) => publish({
       key: SPELL_UPGRADE_KEYS[slot], icon: ab.icon, name: ab.name, desc: ab.desc,
       rank: h.upgrades[SPELL_UPGRADE_KEYS[slot]] || 0, max: 2,
+      requiredLevel: abilityRequiredLevel(ab, (h.upgrades[SPELL_UPGRADE_KEYS[slot]] || 0) + 1),
     }));
     const passives = h.def.passives || [];
     return [
@@ -4129,7 +4142,8 @@ export class Game {
     const h = this.heroes[p];
     if (!h || h.dead || !HERO_UPGRADE_KEYS.includes(key)) { this.emit({ type: 'deny' }); return; }
     this._refreshHeroDerived(h);
-    if (h.skillPoints <= 0 || (h.upgrades[key] || 0) >= (this.heroUpgradeChoices(h).find(c=>c.key===key)?.max ?? 0)) { this.emit({ type: 'deny' }); return; }
+    const invested = this.heroUpgradeChoices(h).find(choice => choice.key === key);
+    if (h.skillPoints <= 0 || !invested || invested.rank >= invested.max || h.level < (invested.requiredLevel || 1)) { this.emit({ type: 'deny' }); return; }
     h.upgrades[key]++;
     this._refreshHeroDerived(h);
     const choice = this.heroUpgradeChoices(h).find((c) => c.key === key);
@@ -4332,7 +4346,7 @@ export class Game {
     const h = this.heroes[p];
     if (!h || h.dead) return;
     const ab = heroAbility(h.def, slot);
-    if (!ab || ab.passive) return;
+    if (!ab || ab.passive || !heroAbilityUnlocked(h, slot)) return;
     if (ab.spell) { if (!castSpell(this,h,slot,input)) this.emit({type:'deny'}); else cancelHeroAttack(h); return; }
     if (!ab.cast) return;
     if (abilityCooldown(h, slot) > 0) { this.emit({ type: 'deny' }); return; }

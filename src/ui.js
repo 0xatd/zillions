@@ -5,7 +5,7 @@ import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlot
 import { customMapCatalog, scriptedOpponent } from './custom-map-catalog.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
-import { EXPANSION_RADIUS } from './castle-expansions.js';
+import { expansionRadius } from './castle-expansions.js';
 import { claimState, nearbyTownClaim } from './claim.js';
 import {claimSiteIndex,castleClaimNotes} from './castle-claim.js';
 import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud-art.js';
@@ -18,7 +18,7 @@ import { buildCardHtml } from './build-panel.js';
 import { constructionPercent, constructionTimeLeft } from './plot-presentation.js';
 import { publicRoomSetup } from './lobby-reliability.js';
 import { spellManaCost } from './hero-spells.js';
-import { heroAbilities, heroAbility, heroAbilityEntries, heroAbilitySlot, abilityCooldown } from './hero-abilities.js';
+import { heroAbilities, heroAbility, heroAbilityEntries, heroAbilitySlot, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
 import { CHAPTER_CULTURES, recruitmentAllowed, CHAPTER_ROSTER_LIMIT, CHAPTER_LEADERS, CHAPTER_COLORS, CHAPTER_EMBLEMS, chapterIdentity, chapterFounder, chapterCities, conquestCount, leaderAvailable, leaderRecord } from './chapter.js';
 // DOM HUD and menus. The outer shell is multiplayer-first: Play Online leads
 // to the lobby, while Play Solo contains Story Campaign and Survival. Both
@@ -3026,7 +3026,7 @@ export class UI {
       </div>`).join('');
       kit.classList.toggle('hidden', entries.length === 0);
     }
-    const face = this.root.querySelector('#a-face');
+    const face = this.root.querySelector('#a-face .hud-portrait-static');
     const klass = character ? MMO_CLASSES[character.classKey] : null;
     face.innerHTML = character && !character.chapterLeader ? klass.icon : PORTRAITS[d.key] ? `<img src="${PORTRAITS[d.key]}" loading="lazy" decoding="async" onerror="this.parentElement.textContent='${d.icon}'" alt="">` : d.icon;
     this.root.querySelector('#a-name').textContent = character ? (character.chapterLeader ? character.name : `${character.name} · ${klass.name}`) : d.name;
@@ -3545,16 +3545,18 @@ export class UI {
       const slotMarkup = heroAbilityEntries(h.def).map(({ ability, slot, position }) => {
         if (!ability || (slot === 0 && !foundingWithKit)) return '';
         const label = this._abilityPositionLabel(h.def, position);
+        const locked = !heroAbilityUnlocked(h, slot);
+        const requirement = locked ? `Level ${abilityRequiredLevel(ability)}` : '';
         if (ability.passive) {
           if (!h.def.abilitySlots || position >= 4) return '';
-          return `<button type="button" disabled class="hud-ability hud-passive" aria-label="${escapeHtml(ability.name + ', passive')}" title="${escapeHtml(ability.desc || '')}"><kbd>${escapeHtml(label)}</kbd>${abilityGlyph(ability)}<span class="hud-ability-name">${escapeHtml(ability.name)}</span><span class="hud-ability-meta">Passive</span></button>`;
+          return `<button type="button" disabled class="hud-ability hud-passive" aria-label="${escapeHtml(ability.name + ', passive')}" title="${escapeHtml(ability.desc || '')}"><kbd>${escapeHtml(label)}</kbd>${abilityGlyph(ability)}<span class="hud-ability-name">${escapeHtml(ability.name)}</span><span class="hud-ability-meta">${requirement || 'Passive'}</span></button>`;
         }
         const cd = abilityCooldown(h, slot);
         const aiming = ability.key === 'assassinate' && h.spells?.effects?.some(effect => effect.key === ability.key && effect.delay > 0);
         const charge=h.spells?.charges?.[slot];
         const empty=charge?.count===0;
         const noMana=(h.spells?.mana ?? h.def.mana ?? 0)<spellManaCost(h,slot);
-        return `<button class="hud-ability${position >= 4 ? ' hud-secondary-ability' : ''}" data-ability-slot="${slot}" ${h.dead || cd > 0 || empty || noMana ? 'disabled' : ''} aria-label="${escapeHtml(ability.name)}" title="${escapeHtml(`${ability.name} — ${ability.desc || ''}`)}"><kbd>${label}</kbd>${abilityGlyph(ability)}<span class="hud-ability-name">${escapeHtml(ability.name)}</span><small>${aiming ? 'Aiming' : noMana ? 'Low mana' : empty ? Math.ceil(charge.t)+'s' : cd > 0 ? Math.ceil(cd) + 's' : ''}</small></button>`;
+        return `<button class="hud-ability${position >= 4 ? ' hud-secondary-ability' : ''}" data-ability-slot="${slot}" ${h.dead || locked || cd > 0 || empty || noMana ? 'disabled' : ''} aria-label="${escapeHtml(ability.name)}" title="${escapeHtml(`${ability.name} — ${ability.desc || ''}`)}"><kbd>${label}</kbd>${abilityGlyph(ability)}<span class="hud-ability-name">${escapeHtml(ability.name)}</span><small>${requirement || (aiming ? 'Aiming' : noMana ? 'Low mana' : empty ? Math.ceil(charge.t)+'s' : cd > 0 ? Math.ceil(cd) + 's' : '')}</small></button>`;
       }).join('');
       if (this._abilitySlotMarkup !== slotMarkup) {
         this._abilitySlotMarkup = slotMarkup;
@@ -3610,7 +3612,7 @@ export class UI {
     let index = -1, quote = null;
     if (enabled && expanding) {
       const hero = game.heroes[p];
-      let nearest = EXPANSION_RADIUS;
+      let nearest = expansionRadius(game);
       for (const [candidate, site] of game.map.sites.entries()) {
         if (!hero || candidate === game.site || game.expansionAt(candidate)?.state === 'held') continue;
         const distance = Math.hypot(hero.x - site.x, hero.z - site.z);
@@ -3672,7 +3674,7 @@ export class UI {
     if (!panel || !game.heroUpgradeChoices) return;
     const choices = game.heroUpgradeChoices(h);
     const points = h.skillPoints || 0;
-    const key = `${h.id}:${points}:${choices.map((c) => `${c.key}${c.rank}`).join('|')}`;
+    const key = `${h.id}:${h.level}:${points}:${choices.map((c) => `${c.key}${c.rank}`).join('|')}`;
     panel.classList.toggle('hidden', points <= 0);
     if (points <= 0) {
       this._upgradePanelKey = key;
@@ -3687,11 +3689,12 @@ export class UI {
       const button = document.createElement('button');
       const capped = choice.rank >= choice.max;
       button.className = 'upbtn' + (capped ? ' capped' : '');
-      button.disabled = capped;
+      const locked = h.level < (choice.requiredLevel || 1);
+      button.disabled = capped || locked;
       button.innerHTML = `
         <span class="upicon">${choice.icon}</span>
         <b>${choice.name}</b>
-        <small>${escapeHtml(heroCopy({ name: h.def.name, desc: choice.desc }, this._hudCharacter).desc)}</small>
+        <small>${locked ? `Rank requires level ${choice.requiredLevel}` : escapeHtml(heroCopy({ name: h.def.name, desc: choice.desc }, this._hudCharacter).desc)}</small>
         <span class="uppips">${upgradePipMarkup(choice.rank, choice.max)}</span>`;
       button.onclick = () => this.cb.onHeroUpgrade && this.cb.onHeroUpgrade(choice.key);
       row.appendChild(button);
@@ -4729,6 +4732,7 @@ export class UI {
   addPing(x, z) { this.pings.push({ x, z, t: 4 }); }
 
   hideStart() {
+    this._clearBusy();
     this._matchOver = false;
     this.root.querySelector('#replay-gate')?.classList.add('hidden');
     this.root.querySelector('#overlay').classList.add('hidden');

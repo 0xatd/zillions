@@ -118,6 +118,7 @@ test('duel abilities damage and disable visible rivals without hitting friendly 
 
   // Let the control wear off before checking the targeted Rail Lance.
   rykus.spellBuffs = {};
+  rykus.level = 6;
   const before = tynor.hp;
   game.exec({ t: 'cast', p: 1, slot: 2, id: tynor.id });
   assert.ok(rykus.spells.effects.some(effect => effect.key === 'assassinate'));

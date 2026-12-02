@@ -48,7 +48,7 @@ test('empty casts, invalid points and insufficient mana cannot generate buffs or
 });
 
 test('Shrapnel charges limit casts, regenerate sequentially and preserve delayed zones',()=>{
- const g=fresh(),h=g.heroes[0];h.def=SNIPER_KIT;h.spells=null;spellState(h);const e=enemy(g,24,20);
+ const g=fresh(),h=g.heroes[0];h.def=SNIPER_KIT;h.level=12;h.spells=null;spellState(h);const e=enemy(g,24,20);
  for(let i=0;i<3;i++){h.abilCd=0;g.exec({t:'cast',slot:0,x:24,z:20});}
  assert.equal(h.spells.charges[0].count,0);const mana=h.spells.mana;h.abilCd=0;
  g.exec({t:'cast',slot:0,x:24,z:20});assert.equal(h.spells.mana,mana);
@@ -58,7 +58,7 @@ test('Shrapnel charges limit casts, regenerate sequentially and preserve delayed
  updateSpells(g,h,34);assert.equal(h.spells.charges[0].count,1);assert.ok(h.spells.charges[0].t>34);
 });
 test('Longglass grants ranked attack range and Concussive Shells only procs on a roll', () => {
- const g=fresh(),h=g.heroes[0];h.def=SNIPER_KIT;h.spells=null;spellState(h);
+ const g=fresh(),h=g.heroes[0];h.def=SNIPER_KIT;h.level=12;h.spells=null;spellState(h);
  const target=enemy(g,24,20), base=h.weapon.range;
  for(let rank=0;rank<=2;rank++){
   h.upgrades.passive1=rank;
@@ -79,7 +79,7 @@ test('Longglass grants ranked attack range and Concussive Shells only procs on a
 });
 test('Assassinate aim is interrupted by movement and death, never silently retargets',()=>{
  for(const interrupt of ['move','click-move','death','target-death','none']){
-  const g=fresh(),h=g.heroes[0];h.def=SNIPER_KIT;h.spells=null;spellState(h);const e=enemy(g,24,20),other=enemy(g,25,20);
+  const g=fresh(),h=g.heroes[0];h.def=SNIPER_KIT;h.level=12;h.spells=null;spellState(h);const e=enemy(g,24,20),other=enemy(g,25,20);
   g.exec({t:'cast',slot:2,id:e.id});updateSpells(g,h,1);assert.equal(e.hp,5000);
   if(interrupt==='move')h.mx=1;
   if(interrupt==='click-move')g.exec({t:'horder',k:'move',x:21,z:20});
@@ -147,4 +147,27 @@ test('Great Cleave hits behind the primary target, never beside or behind the at
  const g=fresh(),h=g.heroes[0];h.def=SVEN_KIT;
  const primary=enemy(g,22,20),behind=enemy(g,25,20),side=enemy(g,22,24),back=enemy(g,18,20);
  spellAfterAttack(g,h,primary,100);assert.equal(primary.hp,5000);assert.ok(behind.hp<5000);assert.equal(side.hp,5000);assert.equal(back.hp,5000);
+});
+
+test('Rykus learns the field, shells, optics and rail shot at levels 1, 2, 3 and 6', () => {
+ const g = new Game(map(), 'normal', 'sniper', null, 1), h = g.heroes[0];
+ h.x=20;h.z=20;
+ const target = enemy(g,24,20);
+ assert.equal(g.heroRange(h),11);
+ g.exec({t:'cast',slot:2,id:target.id});
+ assert.equal(h.spells?.effects.length ?? 0,0);
+ g.exec({t:'cast',slot:0,x:24,z:20});
+ assert.equal(h.spells.effects[0].key,'shrapnel');
+ h.level=2;
+ g.upgradeHero(0,'passive1');
+ assert.equal(h.upgrades.passive1,0,'Longglass remains locked');
+ g.upgradeHero(0,'aura');
+ assert.equal(h.upgrades.aura,1);
+ h.level=3;
+ assert.equal(g.heroRange(h),12);
+ g.upgradeHero(0,'aura');
+ assert.equal(h.upgrades.aura,1,'second skill rank has a minimum level');
+ h.level=6;
+ g.exec({t:'cast',slot:2,id:target.id});
+ assert.ok(h.spells.effects.some(effect=>effect.key==='assassinate'));
 });

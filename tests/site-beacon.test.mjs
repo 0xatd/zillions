@@ -155,3 +155,27 @@ test('the plaque sprite flags its geometry as shared so the app-wide disposer le
   assert.ok(b.label && b.label.isSprite);
   assert.equal(b.label.geometry.userData.sharedGeometry, true);
 });
+
+test('the terrain-following boundary stays on the claim edge and brightens inside', () => {
+  const beacon = buildSiteBeacon();
+  const ground = (x, z) => x / 10 + z / 20;
+  beacon.setBoundary(19, false, ground);
+  const boundary = beacon.group.getObjectByName('claim-boundary');
+  const { position } = boundary.geometry.attributes;
+  let outer = 0;
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    assert.ok(Math.abs(y - ground(x, z) - 0.14) < 1e-5);
+    outer = Math.max(outer, Math.hypot(x, z));
+  }
+  assert.ok(Math.abs(outer - 19) < 1e-5);
+  assert.equal(beacon.glow.visible, false);
+  assert.equal(beacon.pulse.visible, false);
+  const opacity = boundary.material.opacity, geometry = boundary.geometry;
+  beacon.setBoundary(19, true, ground);
+  assert.equal(boundary.geometry, geometry);
+  assert.ok(boundary.material.opacity > opacity);
+  beacon.setBoundary(7, false, ground);
+  assert.notEqual(boundary.geometry, geometry);
+  assert.equal(beacon.group.getObjectByName('claim-boundary'), boundary);
+});

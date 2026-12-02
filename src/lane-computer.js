@@ -48,7 +48,7 @@ export function commandLaneComputer(game, seat) {
   buy(game, seat, priority, defend);
 
   if (hero.skillPoints > 0) {
-    const choice = game.heroUpgradeChoices(hero).find(item => (hero.upgrades[item.key] || 0) < item.max);
+    const choice = game.heroUpgradeChoices(hero).find(item => item.rank < item.max && hero.level >= (item.requiredLevel || 1));
     if (choice) game.exec({ t: 'heroUpgrade', p: seat, key: choice.key }, computerOrder);
   }
   if (fragile || defend) {
@@ -67,9 +67,6 @@ export function commandLaneComputer(game, seat) {
     }
     const drop = { x: Math.max(6, Math.min(42, tip.x + direction * 2)), z: LANE_Z };
     if (attack && enemies.length && game._safeTile(drop.x, drop.z)) order({ t: 'cast', slot: 1, ...drop });
-  }
-  if (policy.hero === 'sniper' && enemies.length && distance(hero, enemies[0]) <= game.heroRange(hero)) {
-    order({ t: 'cast', slot: 1 });
   }
   if (attack && allies.length >= 2 && front.length >= enemies.length * policy.riskyPush) {
     if (hero.raidSeat !== 1 - seat) order({ t: 'horder', k: 'attack', rival: 1 - seat });
@@ -121,7 +118,6 @@ export function commandScenarioComputer(game, seat) {
   if (foe && hero.hp > hero.maxHp * .35) {
     if (hero.key === 'sniper') {
       order({ t: 'cast', slot: 0, x: foe.x, z: foe.z });
-      if (distance(hero, foe) < game.heroRange(hero)) order({ t: 'cast', slot: 1 });
     } else if (hero.key === 'draco' && partner && distance(hero, partner) < 10) {
       order({ t: 'cast', slot: 0, x: partner.x, z: partner.z });
       if (game.phase === 'live') order({ t: 'cast', slot: 1, x: hero.x, z: hero.z });

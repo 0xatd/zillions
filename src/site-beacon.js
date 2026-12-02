@@ -211,6 +211,36 @@ export function buildSiteBeacon({ name = 'SITE', caption = '', canvasFactory = n
     group.add(label);
   }
 
+  let boundary = null, boundaryRadius = 0;
+  function setBoundary(radius, inside, groundAt) {
+    glow.visible = pulse.visible = !radius;
+    if (!radius) {
+      if (boundary) boundary.visible = false;
+      return;
+    }
+    if (radius !== boundaryRadius) {
+      const geometry = new THREE.RingGeometry(radius - 0.28, radius, 128).rotateX(-Math.PI / 2);
+      const positions = geometry.attributes.position;
+      for (let i = 0; i < positions.count; i++) {
+        positions.setY(i, groundAt(positions.getX(i), positions.getZ(i)) + 0.14);
+      }
+      if (boundary) {
+        boundary.geometry.dispose();
+        boundary.geometry = geometry;
+      } else {
+        boundary = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+          color: 0xe8c873, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+        }));
+        boundary.name = 'claim-boundary';
+        group.add(boundary);
+      }
+      boundaryRadius = radius;
+    }
+    boundary.visible = true;
+    boundary.material.opacity = inside ? 0.88 : 0.53;
+    boundary.material.color.setHex(inside ? 0xffe7a3 : 0xe8c873);
+  }
+
   const pos = flagGeo.attributes.position;
   const base = flagGeo.userData.base;
 
@@ -239,5 +269,5 @@ export function buildSiteBeacon({ name = 'SITE', caption = '', canvasFactory = n
     });
   }
 
-  return { group, update, dispose, glow, pulse, mast, flag, label };
+  return { group, update, dispose, setBoundary, glow, pulse, mast, flag, label };
 }
