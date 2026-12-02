@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { finiteMapFixtures, inventoryMap } from './map-site-inventory.mjs';
@@ -21,6 +21,16 @@ const rows = finiteMapFixtures({ local: process.env.QA_LOCAL === '1' }).filter((
   && (!built || mode !== 'labyrinth'));
 assert.ok(rows.length, 'No maps selected');
 
+const key = ({ level, mode, site }) => `${mode}-${level}-${site}`;
+const reference = process.env.QA_ANCHORS_JSON
+  ? JSON.parse(await readFile(process.env.QA_ANCHORS_JSON, 'utf8')) : null;
+if (reference) {
+  assert.equal(reference.device, device, 'Reference viewport device must match');
+  assert.deepEqual(reference.viewport, viewport, 'Reference viewport must match');
+  assert.equal(reference.view, view, 'Reference view must match');
+  assert.equal(reference.built, built, 'Reference build state must match');
+}
+const referenceAnchors = new Map(reference?.images.map(item => [key(item), item]) || []);
 const directory = join(output, device);
 await mkdir(directory, { recursive: true });
 const server = await startReviewServer();
@@ -29,7 +39,7 @@ const browser = await chromium.launch({
   args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
 const evidence = {
-  revision: process.env.QA_REVISION || null, seed, device, viewport, view, built,
+  revision: process.env.QA_REVISION || null, referenceRevision: reference?.revision ?? null, seed, device, viewport, view, built,
   attempted: [], images: [], failures: [], errors: [],
 };
 const save = () => writeFile(join(directory, 'index.json'), JSON.stringify(evidence, null, 2) + '\n');
@@ -154,7 +164,9 @@ try {
         evidence.attempted.push(item);
         try {
           const planned = inventory.sites.find(({ id }) => id === site.id);
-          const { focus, anchor } = anchorFor(planned, inventory, site);
+          const prior = referenceAnchors.get(key(item));
+          if (reference && !prior) throw Error('Reference capture did not record this site');
+          const { focus, anchor } = prior || anchorFor(planned, inventory, site);
           const state = await prepare(page, site, focus);
           await page.waitForFunction(frame => window.__app.renderer.info.render.frame >= frame + 3, state.frame,
             { timeout: 90_000, polling: 100 });
