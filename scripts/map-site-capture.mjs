@@ -36,7 +36,7 @@ await mkdir(directory, { recursive: true });
 const server = await startReviewServer();
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH || '/usr/bin/chromium',
-  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
 const evidence = {
   revision: process.env.QA_REVISION || null, referenceRevision: reference?.revision ?? null, seed, device, viewport, view, built,
