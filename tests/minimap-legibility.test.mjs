@@ -16,7 +16,7 @@
 // deuteranopia and tritanopia (severity 1.0, i.e. dichromacy).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LEVELS, LABYRINTH_LEVELS, GALAXY_WORLD_KINDS, levelById, galaxyWorldKind } from '../src/config.js';
+import { TILE, LEVELS, LABYRINTH_LEVELS, GALAXY_WORLD_KINDS, levelById, galaxyWorldKind } from '../src/config.js';
 import { TerrainField } from '../src/terrain.js';
 import {
   MINIMAP_SHROUD, MINIMAP_MIN_MEAN_LUMA, MINIMAP_MAX_DARK_SHARE, MINIMAP_DARK_LUMA,
@@ -152,4 +152,27 @@ test('the controlled hero uses a screen-scaled directional arrow and a white edg
   assert.equal(calls.filter(([name]) => name === 'stroke').length, 2);
   assert.equal(ctx.strokeStyle, '#ffffff');
   assert.deepEqual(calls.at(-1), ['restore']);
+});
+
+test('Cinder roads stand apart from crags and Black Vale crags stand apart from walkable shelves', () => {
+  for (const levelId of [3, 5]) {
+    const level = levelById(levelId);
+    const field = new TerrainField(level.seed, level.theme, level);
+    const base = paintMinimapBase(field);
+    const shrouded = applyMinimapShroud(base, MINIMAP_SHROUD / 2);
+    const shade = index => {
+      assert.notEqual(index, -1);
+      return luminance(...shrouded.data.subarray(index * 4, index * 4 + 3));
+    };
+    const crag = shade(field.tiles.indexOf(TILE.MOUNTAIN));
+    const ground = shade(field.tiles.indexOf(TILE.GRASS));
+    if (levelId === 3) {
+      const [x, z] = field.roadPaths[0].pts.find(([x, z]) => field.isWalkable(x, z));
+      const road = shade(field.idx(x, z));
+      assert.ok(Math.abs(road - ground) >= 29 && Math.abs(road - crag) >= 29,
+        `${level.name}: road ${road}, ground ${ground}, crag ${crag}`);
+    } else {
+      assert.ok(ground - crag >= 29, `${level.name}: ground ${ground}, crag ${crag}`);
+    }
+  }
 });
