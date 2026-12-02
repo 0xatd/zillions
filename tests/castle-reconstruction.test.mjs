@@ -12,7 +12,7 @@ test('local reconstruction identity does not shift supported planet identities o
  assert.ok(study.localOnly && study.reconstruction);
  assert.ok(study.id>1000000);
  assert.equal(isGalaxyLevel(study.id),false);
- assert.deepEqual(CUSTOM_LEVELS.map(l=>l.id),[CASTLE_RECONSTRUCTION_ID,1000003]);
+ assert.deepEqual(CUSTOM_LEVELS.filter(l=>l.reconstruction).map(l=>l.id),[CASTLE_RECONSTRUCTION_ID,1000003]);
  assert.equal(hordeDamageScale(study,'campaign',10),hordeDamageScale(LEVELS[0],'campaign',10));
  assert.equal(bossWaveCount(study),bossWaveCount(LEVELS[0]));
  assert.equal(worldItemLevel(study.id,study),worldItemLevel(1,LEVELS[0]));

@@ -4447,7 +4447,7 @@ export class Game {
 
   // Shared friendly movement: walkable check + axis slide, gates passable.
   _moveActor(a, dx, dz, speed, dt, gx = null, gz = null, laneWaypoint = false) {
-    if (this.level.laneDuel && unitBuffMod(a, 'stun')) return false;
+    if (this.level?.laneDuel && unitBuffMod(a, 'stun')) return false;
     const step = speed * (1 + unitBuffMod(a,'speed')) * dt;
     if (a.def?.air) {
       const limit = this.map.size - 0.5;
