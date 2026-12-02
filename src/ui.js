@@ -3162,7 +3162,10 @@ export class UI {
       this._builderPaused=b.paused;
       for (const button of this.root.querySelectorAll('[data-worker]')) {button.disabled=sharedGuest;button.classList.toggle('sel',!b.paused&&button.dataset.worker===b.order);}
       this.root.querySelector('#builder-toggle').textContent='Builders · '+BUILDER_ORDERS[b.order];
-      this.root.querySelector('#builder-status').textContent=b.paused?'Paused · choose an order to start':(game.commanderBases?b.status:builderStatus(game));
+      const builderState=b.paused?'Paused · choose an order to start':builderStatus(game,b);
+      const workforce=b.workers>1 ? ` · ${b.workers} builders · +${Math.round((b.rate-1)*100)}% work rate` : '';
+      this.root.querySelector('#builder-status').textContent=builderState+workforce;
+      this.root.querySelector('#builder-toggle').title=builderState+workforce;
       const order=this.root.querySelector('#builder-order'),reserve=this.root.querySelector('#builder-reserve'),pause=this.root.querySelector('#builder-pause');
       if(document.activeElement!==order)order.value=b.order;
       if(document.activeElement!==reserve)reserve.value=b.reserve;

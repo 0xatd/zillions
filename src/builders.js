@@ -4,9 +4,33 @@ import {PLOT_KINDS, PAY_RADIUS} from './config.js';
 export const BUILDER_ORDERS = Object.freeze({maintain:'Maintain',develop:'Develop',expand:'Expand',fortify:'Fortify',prosper:'Prosper',mobilize:'Mobilize'});
 const ECON = new Set(['house','farm','mill','mine']);
 const MILITARY = k => k.startsWith('camp_');
+export function supportsBuilderOpening(level, mode) {
+ return (mode==='campaign'||mode==='survival'||mode==='battle-or-ally') && !level.laneTest && !level.terrainStudy;
+}
+
+export function workforceForBuilding(kind, tier, hasWorkshop) {
+ if(kind==='workshop')return {workers:Math.min(4, tier+1),rate:1+Math.min(3,tier)*.25};
+ if(kind==='hq'&&!hasWorkshop)return {workers:Math.min(4,tier),rate:1+Math.min(3,tier-1)*.25};
+ return {workers:1,rate:1};
+}
+
+export function refreshBuilderWorkforce(g, seat=0) {
+ const crew=g.commanderBases?g.commanderBases[seat]?.crew:g.builders;
+ if(!crew||!g.builderOpening)return;
+ const hasWorkshop=g.plots.some(plot=>plot.kind==='workshop'&&g._ownsPlot(seat,plot));
+ const best=g.buildings.reduce((result,building)=>{
+  if(!building.alive||!g._ownsPlot(seat,building))return result;
+  if(building.kind!=='workshop'&&(building.kind!=='hq'||hasWorkshop))return result;
+  const plot=g.plots.find(plot=>plot.id===building.plotId);
+  const workforce=workforceForBuilding(building.kind,plot?.tier||1,hasWorkshop);
+  return workforce.workers>result.workers?workforce:result;
+ },{workers:1,rate:1});
+ Object.assign(crew,best);
+}
+
 export function createBuilders(g,p=0) {
- const h=g.heroes[p];
- return {...(g.commanderBases?{ownerSeat:p}:{}),order:'maintain',paused:true,reserve:10,x:h.x,z:h.z,hp:180,maxHp:180,job:null,route:[],paid:0,replan:0,recover:0,status:'Paused',frontier:null,branches:{tower:'ask',wall:'ask'},completed:0,spent:0};
+ const h=g.heroes[p], active=g.builderOpening===true;
+ return {...(g.commanderBases?{ownerSeat:p}:{}),...(active?{workers:1,rate:1}:{}),order:active?'develop':'maintain',paused:!active,reserve:10,x:h.x,z:h.z,hp:180,maxHp:180,job:null,route:[],paid:0,replan:0,recover:0,status:active?'Planning':'Paused',frontier:null,branches:{tower:'ask',wall:'ask'},completed:0,spent:0};
 }
 function open(g,x,z) {const n=g.map.size;return x>=0&&z>=0&&x<n&&z<n&&g.map.isWalkable(x,z)&&(!g.occ[z*n+x]||g.gateIds.has(g.occ[z*n+x]));}
 function balance(g,b){return g.commanderBases?g.goldFor(b.ownerSeat):g.gold;}
@@ -25,7 +49,13 @@ export function builderCommand(g,c) {
  if(c.t==='builderReserve'&&Number.isInteger(c.gold)&&c.gold>=0&&c.gold<=1000){b.reserve=c.gold;if(balance(g,b)<b.reserve){cancel(g,b);b.status=b.paused?'Paused':'Saving gold';}}
 }
 function threat(g,x,z,r=7) {return g.zombies.some(e=>!e.dead&&e.hp>0&&Math.hypot(e.x-x,e.z-z)<r);}
-function local(g,p) {const base=g.plots.find(q=>q.kind==='hq'&&q.ownerSeat===p.ownerSeat)?.plan?.perimeters?.find(q=>q.kind==='base');return base&&Math.hypot(p.cx-base.cx,p.cz-base.cz)<base.radius+2&&p.role!=='outer'&&p.outerDefense==null&&p.nodeId==null;}
+function local(g,p) {
+ if(p.role==='outer'||p.outerDefense!=null||p.nodeId!=null)return false;
+ const plan=g.plots.find(q=>q.kind==='hq'&&q.ownerSeat===p.ownerSeat)?.plan;
+ const base=plan?.perimeters?.find(q=>q.kind==='base');
+ if(base)return Math.hypot(p.cx-base.cx,p.cz-base.cz)<base.radius+2;
+ return g.builderOpening&&g.level.castleFlagship&&p.expansionSite==null;
+}
 function holdingKey(p){return p.keep?`fort:${p.keep.join(',')}`:p.nodeId!=null?`node:${p.nodeId}`:null;}
 function established(g,p){
  if(p.nodeId!=null)return p.tier>0&&!p.ruined;
@@ -50,8 +80,13 @@ function actionKey(p,a){return `${p.id}:${p.tier}:${a.mode}:${p.branch||''}`;}
 // reports that the player must choose a specialisation when no other job exists.
 export function builderCandidates(g,b) {
  const choices=[];let branches=false;
- for(const p of g.plots){
-  if(g.commanderBases&&!g._ownsPlot(b.ownerSeat,p))continue;
+ const owned=g.commanderBases?g.plots.filter(plot=>g._ownsPlot(b.ownerSeat,plot)):g.plots;
+ const roster=g.builderOpening?owned:g.plots;
+ const built=roster.filter(plot=>plot.tier>0);
+ const econ=built.filter(plot=>ECON.has(plot.kind)).length;
+ const camps=built.filter(plot=>MILITARY(plot.kind)).length;
+ const towers=built.filter(plot=>plot.kind==='tower').length;
+ for(const p of owned){
   if(!g.firstSiegePlotActionable(p))continue;
   const a=crewAction(g,p,b.branches?.[p.kind]);if(!a)continue;if(a.mode==='branch'){branches=true;continue;}
   const inBase=local(g,p),inHolding=inBase||established(g,p),damage=a.mode==='repair'||a.mode==='rebuild';
@@ -79,9 +114,6 @@ export function builderCandidates(g,b) {
    else if(b.order==='prosper')score=400+((a.def?.income||0)-(g.tierDef(p,p.tier)?.income||0))*100/Math.max(1,a.cost);
    else if(b.order==='mobilize')score=MILITARY(p.kind)?500:100;
    else {
-    const econ=g.plots.filter(q=>ECON.has(q.kind)&&q.tier>0).length;
-    const camps=g.plots.filter(q=>MILITARY(q.kind)&&q.tier>0).length;
-    const towers=g.plots.filter(q=>q.kind==='tower'&&q.tier>0).length;
     // Start income, then a camp, then balanced development; don't build every
     // house before fielding the first squad.
     score=ECON.has(p.kind)?(econ===0?600:econ<3?390:250):MILITARY(p.kind)?(camps===0?550:camps<2?420:240):p.kind==='tower'?(towers===0?500:towers<3?380:230):p.kind==='wall'?150:100;
@@ -179,4 +211,4 @@ export function updateBuilders(g,dt,b=g.builders) {
  if(!g.beginWork(p,{mode:a.mode,cost:a.cost,branch:a.branch||b.job.branch||null,label:a.def?.name},{owner:'crew',player:b.ownerSeat??0})){b.status='Saving gold';return;}
  b.status=a.mode==='repair'?'Repairing':a.mode==='rebuild'?'Rebuilding':p.tier?'Upgrading':'Building';
 }
-export function builderStatus(g){const b=g.builders;if(!b)return '';const p=b.job&&g.plots.find(p=>p.id===b.job.id);if(!p)return b.status;const w=p.work?.owner==='crew'?p.work:null;return `${b.status} ${PLOT_KINDS[p.kind]?.name||p.kind} · ${w?Math.ceil(w.left)+'s':Math.ceil(b.job.cost)+' gold'}`;}
+export function builderStatus(g,b=g.builders){if(!b)return '';const p=b.job&&g.plots.find(p=>p.id===b.job.id);if(!p)return b.status;const w=p.work?.owner==='crew'?p.work:null;return `${b.status} ${PLOT_KINDS[p.kind]?.name||p.kind} · ${w?Math.ceil(w.left/(b.rate||1))+'s':Math.ceil(b.job.cost)+' gold'}`;}

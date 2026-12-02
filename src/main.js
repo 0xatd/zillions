@@ -1334,7 +1334,9 @@ class App {
     this.pal = level.theme.palette; // drives sky/fog grading
     const matchSeed = daily ? daily.seed : (forcedSeed != null ? forcedSeed : this._match.seed);
     this.game = new Game(this.map, daily ? 'normal' : difficulty, heroKeys, snap, levelId, mode,
-      { ...(Number.isInteger(matchSeed) ? {rngSeed:matchSeed} : {}),culture:cultureId,...(daily?{daily}:{}),worldArmy:this._match.world ? this._match.world.army || [this._match.world.troops] : [] });
+      { ...(Number.isInteger(matchSeed) ? {rngSeed:matchSeed} : {}), culture:cultureId, ...(daily?{daily}:{}),
+        worldArmy:this._match.world ? this._match.world.army || [this._match.world.troops] : [],
+        builderOpening:this._customBattle });
     // Every played run keeps an input log so it can be shared. A resumed run
     // continues the log it saved. A resume without one, and a spectator, cannot
     // be replayed from the first step.
@@ -8949,20 +8951,32 @@ class App {
     if(!b||b.recover>0){if(this._builderMesh)this._builderMesh.visible=false;return;}
     if(!this._builderMesh){
       const crew=new THREE.Group();crew.name='colony-builder';
+      const rig=new THREE.Group();
       const armor=new THREE.MeshStandardMaterial({color:0xe7b44c,roughness:.75});
       const dark=new THREE.MeshStandardMaterial({color:0x293c4b,roughness:.8});
       const light=new THREE.MeshBasicMaterial({color:0x8eeaff});
-      const box=(w,h,d,x,y,z,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;crew.add(m);return m;};
+      const box=(w,h,d,x,y,z,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;rig.add(m);return m;};
       box(.7,.75,.5,0,.85,0,armor);box(.46,.4,.43,0,1.43,0,armor);box(.4,.12,.04,0,1.46,.23,light);
       box(.23,.55,.27,-.22,.27,0,dark);box(.23,.55,.27,.22,.27,0,dark);
       box(.23,.6,.23,-.49,.88,0,armor);box(.23,.6,.23,.49,.88,0,armor);
-      box(.5,.48,.27,0,.94,-.4,dark);crew.userData.tool=box(.2,.18,.7,.5,.62,.3,dark);
-      const ring=new THREE.Mesh(new THREE.RingGeometry(.65,.76,24),new THREE.MeshBasicMaterial({color:0xe7b44c,side:THREE.DoubleSide,transparent:true,opacity:.65,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.05;crew.add(ring);
+      box(.5,.48,.27,0,.94,-.4,dark);
+      box(.2,.18,.7,.5,.62,.3,dark).name='construction-tool';
+      const ring=new THREE.Mesh(new THREE.RingGeometry(.65,.76,24),new THREE.MeshBasicMaterial({color:0xe7b44c,side:THREE.DoubleSide,transparent:true,opacity:.65,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.05;rig.add(ring);
+      crew.add(rig);
+      for (const [x,z] of [[-.95,-.85],[.95,-.85],[0,-1.7]]) {
+        const assistant=rig.clone();
+        assistant.position.set(x,0,z);
+        crew.add(assistant);
+      }
       this._builderMesh=crew;
     }
     const m=this._builderMesh;if(!m.parent)this.scene.add(m);m.visible=true;
     m.position.set(b.x,this.map.groundY(b.x,b.z)+(b.status==='Travelling'?Math.abs(Math.sin(t*9))*.06:0),b.z);
-    m.userData.tool.rotation.x=['Building','Repairing','Rebuilding','Upgrading'].includes(b.status)?Math.sin(t*14)*.2:0;
+    const working=['Building','Repairing','Rebuilding','Upgrading'].includes(b.status);
+    m.children.forEach((rig,i)=>{
+      rig.visible=i<(b.workers||1);
+      rig.getObjectByName('construction-tool').rotation.x=working?Math.sin(t*14+i)*.2:0;
+    });
     if(b.route[0])m.rotation.y=Math.atan2(b.route[0][0]-b.x,b.route[0][1]-b.z);
   }
 
@@ -9955,6 +9969,7 @@ class App {
       maxHp: state.maxHp,
       gold: this.game.goldFor(this.myPlayer),
       work: plot.work,
+      workRate: this.game.workRate(plot.work),
       muster: current?.roster && !plot.ruined ? {
         names: current.roster.map(({ key, count }) => `${count} ${this.game.unitDef(key).name}${count === 1 ? '' : 's'}`),
         every: this.game._campEvery(current.every),

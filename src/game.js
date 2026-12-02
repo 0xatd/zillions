@@ -49,7 +49,7 @@ import {
   LABYRINTH_LIVES, BLESSING_KEYS,
   cultureKey, unitDefFor,
 } from './config.js';
-import {createBuilders, updateBuilders, builderCommand} from './builders.js';
+import {createBuilders, updateBuilders, builderCommand, supportsBuilderOpening, refreshBuilderWorkforce, workforceForBuilding} from './builders.js';
 import { FlowField } from './flowfield.js';
 import { hiveRoster } from './hive-rosters.js';
 import { generatePlots } from './plots.js';
@@ -240,6 +240,8 @@ export class Game {
     this.cityGi = -1;
 
     this.builders = null;
+    this.builderOpening = (snap ? snap.builderOpening === true : opts.builderOpening === true)
+      && !opts.worldArmy?.length && supportsBuilderOpening(this.level, this.mode);
     this.armyRally = null;
     this.worldArmy = !this.level.castleFlagship && Array.isArray(opts.worldArmy) ? opts.worldArmy.slice(0,4).map(n=>Math.max(0,Math.min(40,Math.floor(Number(n)||0)))) : [];
     this.expeditionLosses = this.worldArmy.map(()=>0);
@@ -404,6 +406,7 @@ export class Game {
       ironRain: this.ironRain ? { ...this.ironRain, prep: snapNum(this.ironRain.prep) } : null,
       ...(this.level.castleFlagship && this.castleQuests ? {castleQuests:structuredClone(this.castleQuests)} : {}),
       builders: this.builders ? JSON.parse(JSON.stringify(this.builders)) : null,
+      ...(this.builderOpening ? { builderOpening: true } : {}),
       firstSiege: this.firstSiege ? {
         stage: this.firstSiege.stage, nestId: this.firstSiege.nestId,
         waveIds: [...this.firstSiege.waveIds], reward: this.firstSiege.reward, startedAt: this.firstSiege.startedAt,
@@ -1263,6 +1266,7 @@ export class Game {
     this.phase = 'live';
     if(this.commanderBases){this.commanderBases[p].crew??=createBuilders(this,p);this.builders=this.commanderBases[0].crew;}
     else if (this.mode !== 'labyrinth') this.builders = createBuilders(this);
+    if (this.builderOpening) refreshBuilderWorkforce(this,p);
     if (firstForOwner && (!this.worldArmyDeployed || this.commanderBases) && this.mode === 'campaign') {
       this.worldArmyDeployed = true;
       this.worldArmy.forEach((count,player) => {
@@ -1275,7 +1279,7 @@ export class Game {
     }
     // A fresh defense starts with a small mixed squad per commander. Existing
     // expedition armies replace it; restoring a save never calls founding.
-    if(firstForOwner && !this.level.laneTest && (this.mode==='campaign'||this.castleRelations)&&!this.worldArmy.length){
+    if(firstForOwner && !this.builderOpening && !this.level.laneTest && (this.mode==='campaign'||this.castleRelations)&&!this.worldArmy.length){
       for(const hero of this.heroes){
         if(this.commanderBases && hero!==this.heroes[p])continue;
         ['soldier','soldier','ranger','ranger','ranger'].forEach((key,i)=>{
@@ -1333,7 +1337,7 @@ export class Game {
       const job = this.plots.find((plot) => plot.work && plot.tier === 0 && FIRST_SIEGE_KINDS.has(plot.kind));
       if (job) return {
         title: 'OPENING UNDER CONSTRUCTION',
-        detail: `${PLOT_KINDS[job.kind].name} is rising · ${Math.max(0, Math.ceil(job.work.left))}s. The marked hive waits until it stands.`,
+        detail: `${PLOT_KINDS[job.kind].name} is rising · ${Math.max(0, Math.ceil(job.work.left / this.workRate(job.work)))}s. The marked hive waits until it stands.`,
         nest: this.nests[this.firstSiege.nestId] || null,
       };
       return {
@@ -1764,6 +1768,17 @@ export class Game {
     if (mode === 'rebuild') return 'Raises the ruin at half price. It stands when the timer ends.';
     if (def?.roster && def.blurb) return def.blurb;
     const current = plot.tier > 0 ? this.tierDef(plot, plot.tier) : null;
+    let workforce = '';
+    if (this.builderOpening && (plot.kind === 'workshop' || plot.kind === 'hq')) {
+      const seat = plot.ownerSeat ?? 0;
+      const hasWorkshop = this.plots.some(candidate => candidate.kind === 'workshop' && this._ownsPlot(seat,candidate));
+      const crew = workforceForBuilding(plot.kind, plot.tier + 1, hasWorkshop);
+      if (crew.workers > 1) {
+        const rate = Math.round((crew.rate - 1) * 100);
+        const repair = def?.repairRate ? ' Auto-repairs nearby structures.' : '';
+        workforce = ` Staffs up to ${crew.workers} builders and speeds crew work by ${rate}%.${repair}`;
+      }
+    }
     if (mode === 'upgrade' && current && def) {
       const bits = [];
       if (def.hp && def.hp !== current.hp) bits.push(`HP ${current.hp} → ${def.hp}`);
@@ -1771,15 +1786,16 @@ export class Game {
       if ((def.dmg || 0) !== (current.dmg || 0)) bits.push(`damage ${current.dmg || 0} → ${def.dmg || 0}`);
       if ((def.count || 0) !== (current.count || 0)) bits.push(`squad ${current.count || 0} → ${def.count || 0}`);
       const change = bits.join(' · ');
-      return `${change || def.name}. Keeps working until the upgrade finishes.`;
+      return `${change || def.name}. Keeps working until the upgrade finishes.${workforce}`;
     }
-    if (def?.blurb) return def.blurb;
+    if (def?.blurb) return def.blurb + workforce;
     const parts = [];
     if (def?.income) parts.push(`income ${def.income}`);
     if (def?.dmg) parts.push(`${def.dmg} damage`);
     if (def?.count) parts.push(`${def.count} troops every ${def.every}s`);
     if (def?.hp) parts.push(`${def.hp} HP`);
-    return parts.join(' · ') || 'Rises when the timer ends.';
+    const details = parts.length ? parts.join(' · ') : 'Rises when the timer ends.';
+    return details + (workforce && parts.length ? '.' : '') + workforce;
   }
 
   // Shared by the hero order and the colony crew. The price leaves the purse
@@ -1924,6 +1940,12 @@ export class Game {
     }
   }
 
+  workRate(work) {
+    if (work?.owner !== 'crew') return 1;
+    const crew = this.commanderBases?.[work.player]?.crew ?? this.builders;
+    return crew?.rate ?? 1;
+  }
+
   // Construction runs on its own. The hero can leave, fight, and cast.
   _updatePlots(dt) {
     if (this.over || this.phase !== 'live') return;
@@ -1935,7 +1957,7 @@ export class Game {
         this.cancelWork(plot, invalid);
         continue;
       }
-      work.left = Math.max(0, Math.round((work.left - dt) * 1000) / 1000);
+      work.left = Math.max(0, Math.round((work.left - dt * this.workRate(work)) * 1000) / 1000);
       plot.payFx = 0.3;
       if (work.left > 0) continue;
       this._finishWork(plot);
@@ -1978,6 +2000,7 @@ export class Game {
       this.emit({ type: 'build', kind: plot.kind, plotId: plot.id, tier: plot.tier, x: plot.cx, z: plot.cz });
     }
     plot.ruined = false;
+    if (plot.kind === 'workshop' || plot.kind === 'hq') refreshBuilderWorkforce(this,plot.ownerSeat ?? 0);
     if (plotMusterRoster(PLOT_KINDS[plot.kind], def).length) plot.musterT = this._campEvery(def.every);
     this.msg(`${PLOT_KINDS[plot.kind].icon} ${def.name} stands again.`, 'info');
   }
@@ -2031,6 +2054,7 @@ export class Game {
       this.msg(`⚛️ ${def.name}: all heroes gain +${Math.round(def.heroDmg * 100)}% damage, +${def.heroHp} HP, and ${Math.round(def.heroCdr * 100)}% cooldown reduction.`, 'info');
     }
 
+    if (plot.kind === 'workshop' || plot.kind === 'hq') refreshBuilderWorkforce(this,plot.ownerSeat ?? 0);
     this.emit({ type: 'build', kind: plot.kind, plotId: plot.id, tier: plot.tier, x: plot.cx, z: plot.cz });
     if (!free) {
       if (roster.length) {
@@ -2502,6 +2526,7 @@ export class Game {
     }
     this.gateIds.delete(b.id);
     this.buildings = this.buildings.filter((o) => o !== b);
+    if (b.kind === 'workshop' || b.kind === 'hq') refreshBuilderWorkforce(this,b.ownerSeat ?? 0);
     if (b.kind === 'hero_forge') for (const h of this.heroes) this._refreshHeroDerived(h);
     this.flowDirty = true;
     if (byZombie && b.expansionHall){

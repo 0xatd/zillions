@@ -1,3 +1,4 @@
+import { supportsBuilderOpening } from './builders.js';
 import { BATTLE_VERSION } from './battle-versions.js';
 // Shareable match replays.
 //
@@ -131,6 +132,7 @@ export function canonicalReplay(replay) {
     log: replay.log,
   };
   if (replay.worldArmy?.length) body.worldArmy = [...replay.worldArmy];
+  if (replay.builderOpening) body.builderOpening = true;
   if (replay.mode === 'daily') body.day = replay.day;
   return body;
 }
@@ -160,6 +162,10 @@ export function validateShareReplay(raw) {
   if (level.laneDuel && (raw.mode !== 'campaign' || leaders.length !== 2)) return fail('invalid_replay', 'rival_setup');
   if (raw.mode === 'battle-or-ally' && (!level.castleFlagship || leaders.length < 2)) return fail('invalid_replay', 'rival_setup');
   if (raw.worldArmy != null && (!Array.isArray(raw.worldArmy) || raw.worldArmy.length > leaders.length || raw.worldArmy.some(n => !Number.isInteger(n) || n < 0 || n > 40) || (raw.worldArmy.length && raw.mode !== 'campaign'))) return fail('invalid_replay', 'worldArmy');
+  if (raw.builderOpening != null && (typeof raw.builderOpening !== 'boolean'
+    || (raw.builderOpening && (raw.worldArmy?.length || !supportsBuilderOpening(level, raw.mode))))) {
+    return fail('invalid_replay', 'builderOpening');
+  }
   let day = null;
   if (raw.mode === 'daily') {
     if (!validDay(raw.day)) return fail('invalid_replay', 'day');
@@ -185,7 +191,7 @@ export function validateShareReplay(raw) {
   }
   const replay = canonicalReplay({
     seed, mode: raw.mode, levelId, difficulty: raw.difficulty, culture: raw.culture,
-    leaders, worldArmy: raw.worldArmy, frames, hash: raw.hash | 0, won: !!raw.won, day, log: cleanLog,
+    leaders, worldArmy: raw.worldArmy, builderOpening: raw.builderOpening, frames, hash: raw.hash | 0, won: !!raw.won, day, log: cleanLog,
   });
   if (shareReplayBytes(replay) > SHARE_LIMITS.maxBytes) return fail('replay_too_large');
   return { ok: true, replay };
@@ -205,6 +211,7 @@ export function buildShareReplay(game, { leaders, difficulty } = {}) {
     culture: game.culture,
     leaders: normalized,
     worldArmy: game.worldArmy,
+    builderOpening: game.builderOpening,
     frames: game.steps,
     hash: stateHash(game),
     won: !!game.won,
@@ -273,6 +280,7 @@ export function createReplayGame(replay, snap = null, map = null, mapFactory = d
     rngSeed: replay.seed,
     culture: replay.culture,
     worldArmy: replay.worldArmy,
+    builderOpening: replay.builderOpening,
     ...(daily ? { daily } : {}),
   });
   return { game, map: field };

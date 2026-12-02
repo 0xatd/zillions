@@ -47,6 +47,7 @@ export function stateHash(g) {
   if (g.firstSiege) h = (h * 31 + hashString(JSON.stringify(g.firstSiege))) | 0;
   // A claim in progress: a peer that lost it (hero driven off) must fail the check here.
   if (g.claims?.length) h = (h * 31 + hashString(JSON.stringify(g.claims.map((c) => [c.p, c.site, Math.round(c.t * 1000)])))) | 0;
+  if (g.builderOpening) h = (h * 31 + 1) | 0;
   if(g.builders) h = (h * 31 + hashString(JSON.stringify(g.builders))) | 0;
   for (const plot of g.plots || []) {
     const work = plot.work;
