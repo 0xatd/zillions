@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CASTLE_FLAGSHIP_ID, SIM_DT, levelById } from '../src/config.js';
-import { deckPlot, wallRamp } from '../src/castle-wall-walk.js';
+import { deckPlot, orderDeck, wallRamp } from '../src/castle-wall-walk.js';
 import { Game } from '../src/game.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { TerrainField } from '../src/terrain.js';
@@ -60,4 +60,16 @@ test('a breach breaks crest travel without changing ground collision', () => {
   assert.equal(troop.deck.climb, 1);
   assert.equal(game._safeTile(79.5, 217.5), false);
   assert.equal(game._safeTile(79.5, 218.5), true);
+});
+
+test('opening a live shutter keeps the gatehouse deck walkable', () => {
+  const game = southwest();
+  const troop = game._spawnUnit('ranger', 80.5, 216.5);
+  const gate = game.plots.find(plot => plot.gate && orderDeck(game, troop, plot.cx, plot.cz));
+  assert.ok(gate);
+  game.exec({ t: 'setGate', p: 0, id: gate.id, open: true });
+  assert.equal(gate.gateOpen, true);
+  game.exec({ t: 'uorder', k: 'move', x: gate.cx, z: gate.cz, ids: [troop.id], p: 0 });
+  stepUntil(game, () => troop.deck?.climb === 1 && troop.deck.x === gate.gate[0] && troop.deck.z === gate.gate[1], 900);
+  assert.equal(game.occ[game.map.idx(...gate.gate)], 0);
 });

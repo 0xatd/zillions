@@ -31,14 +31,21 @@ function deckNetwork(g) {
   const tiles = new Map(), authored = new Map();
   const walls = new Map(g.buildings.filter(building => building.kind === 'wall' && building.alive)
     .map(building => [building.id, building]));
+  const gateDecks = new Map();
+  for (const building of walls.values()) {
+    if (building.gate) gateDecks.set(g.map.idx(building.x, building.z), building);
+  }
   for (const plot of g.plots) {
     if (!deckPlot(plot)) continue;
     for (const [x, z, dx, dz] of plot.wallWalk || []) authored.set(g.map.idx(x, z), [dx, dz]);
     for (const [x, z] of plot.tiles || []) {
-      const key = g.map.idx(x, z), id = g.occ[key];
-      if (walls.get(id)?.plotId !== plot.id) continue;
+      const key = g.map.idx(x, z);
+      // Raising the shutter clears the lane at ground level. The gatehouse
+      // still carries the deck until the structure itself is destroyed.
+      const building = walls.get(g.occ[key]) || gateDecks.get(key);
+      if (building?.plotId !== plot.id) continue;
       const height = deckHeight(g.map, plot, x, z);
-      tiles.set(key, { id, x, z, height, top: g.map.groundY(x + .5, z + .5) + height,
+      tiles.set(key, { id: building.id, x, z, height, top: g.map.groundY(x + .5, z + .5) + height,
         seat: plot.ownerSeat ?? 0, expansion: plot.expansionSite });
     }
   }
@@ -112,7 +119,7 @@ function reserved(g, u, target) {
 }
 
 export function station(g, u, forward = null) {
-  if (!g.hq || u.hero || u.def.air || u.def.range < 4 || (g.stanceFor?.(u.ownerSeat) ?? g.stance) !== 'defend' || u.deck) return;
+  if (!g.hqFor(u.ownerSeat) || u.hero || u.def.air || u.def.range < 4 || g.stanceFor(u.ownerSeat) !== 'defend' || u.deck) return;
   if (forward && forward.expansionSite == null) return;
   const full = new Set();
   for (const ramp of safeRamps(g, u)) {
@@ -163,7 +170,7 @@ export function tickDeck(g, u, dt) {
   const d = u.deck;
   if (!d) return false;
   const net = deckNetwork(g), key = g.map.idx(d.x, d.z), current = net.tiles.get(key);
-  if (g.occ[key] !== d.id || !current) {
+  if (current?.id !== d.id) {
     if (d.climb) [u.x, u.z] = g._reseat(u.x, u.z) || [u.x, u.z];
     delete u.deck;
     return false;
