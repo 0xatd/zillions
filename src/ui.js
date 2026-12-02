@@ -18,7 +18,7 @@ import { buildCardHtml } from './build-panel.js';
 import { constructionPercent, constructionTimeLeft } from './plot-presentation.js';
 import { publicRoomSetup } from './lobby-reliability.js';
 import { spellManaCost } from './hero-spells.js';
-import { heroAbilities, heroAbility, heroAbilityEntries, heroAbilitySlot, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
+import { heroAbilities, heroAbilityEntries, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
 import { CHAPTER_CULTURES, recruitmentAllowed, CHAPTER_ROSTER_LIMIT, CHAPTER_LEADERS, CHAPTER_COLORS, CHAPTER_EMBLEMS, chapterIdentity, chapterFounder, chapterCities, conquestCount, leaderAvailable, leaderRecord } from './chapter.js';
 // DOM HUD and menus. The outer shell is multiplayer-first: Play Online leads
 // to the lobby, while Play Solo contains Story Campaign and Survival. Both
@@ -2733,9 +2733,8 @@ export class UI {
     const heroLabel = setupScreen.querySelector('.hero-label');
     const diffLabel = setupScreen.querySelector('.diff-label');
     if (fieldLabel) fieldLabel.innerHTML = online ? 'MAP &amp; MISSION <span id="warstatus" class="warstatus"></span>' : 'Battlefield <span id="warstatus" class="warstatus"></span>';
-    if (heroLabel) heroLabel.innerHTML = online ? 'YOUR HERO <small>Choose the character kit you bring into this room.</small>' : 'Your hero <small>— right-click to move or attack-move. Abilities are <span data-bind-label="ability1"></span> <span data-bind-label="ability2"></span> <span data-bind-label="ability3"></span> <span data-bind-label="ability4"></span>.</small>';
+    if (heroLabel) heroLabel.innerHTML = online ? 'YOUR HERO <small>Choose the character kit you bring into this room.</small>' : 'Your hero <small>— right-click to move or attack-move. Active abilities display their hotkeys.</small>';
     if (heroLabel && mode === 'campaign' && !this._customBattle && this._sheetCharacter()) heroLabel.innerHTML = 'EXPEDITION LEADER <small>Selected in your chapter. Go back to change leader or equipment.</small>';
-    // The header was rebuilt above; fill the fresh key-name spans so the sentence does not end "Abilities are ."
     this._refreshBindLabels();
     if (diffLabel) diffLabel.textContent = online ? 'ROOM DIFFICULTY' : 'Difficulty';
     // Multiplayer setups choose the war mode here; solo modes chose it on the
@@ -3544,13 +3543,13 @@ export class UI {
       slots.hidden = false;
       const slotMarkup = heroAbilityEntries(h.def).map(({ ability, slot, position }) => {
         if (!ability || (slot === 0 && !foundingWithKit)) return '';
-        const label = this._abilityPositionLabel(h.def, position);
         const locked = !heroAbilityUnlocked(h, slot);
         const requirement = locked ? `Level ${abilityRequiredLevel(ability)}` : '';
         if (ability.passive) {
           if (!h.def.abilitySlots || position >= 4) return '';
-          return `<button type="button" disabled class="hud-ability hud-passive" aria-label="${escapeHtml(ability.name + ', passive')}" title="${escapeHtml(ability.desc || '')}"><kbd>${escapeHtml(label)}</kbd>${abilityGlyph(ability)}<span class="hud-ability-name">${escapeHtml(ability.name)}</span><span class="hud-ability-meta">${requirement || 'Passive'}</span></button>`;
+          return `<button type="button" disabled class="hud-ability hud-passive" aria-label="${escapeHtml(ability.name + ', passive')}" title="${escapeHtml(ability.desc || '')}">${abilityGlyph(ability)}<span class="hud-ability-name">${escapeHtml(ability.name)}</span><span class="hud-ability-meta">${requirement || 'Passive'}</span></button>`;
         }
+        const label = abilityKeyLabel(this._binds || loadBinds(), position);
         const cd = abilityCooldown(h, slot);
         const aiming = ability.key === 'assassinate' && h.spells?.effects?.some(effect => effect.key === ability.key && effect.delay > 0);
         const charge=h.spells?.charges?.[slot];
@@ -4135,22 +4134,14 @@ export class UI {
     if (!silent) this.cb.onHeroPick?.(heroKey);
   }
 
-  _abilityPositionLabel(hero, position) {
-    const binds = this._binds || loadBinds();
-    // An automatically parked W still identifies the passive position for
-    // Rykus while the key itself is free to pan the camera.
-    const parked = this._feel?.parked?.ability2;
-    if (position === 1 && heroAbility(hero, heroAbilitySlot(hero, position))?.passive && parked?.to === binds.ability2) {
-      return keyLabel(parked.from);
-    }
-    return abilityKeyLabel(binds, position);
-  }
-
   _renderAbilityPreview(selector, heroKey) {
     const host = this.root.querySelector(selector);
     if (!host) return;
     const hero = HEROES[heroKey] || HEROES.scott;
-    host.innerHTML = abilityBar(hero, [0, 1, 2, 3, 4, 5].map((position) => this._abilityPositionLabel(hero, position))).map((slot) => `<div class="qslot ${slot.state}" title="${escapeHtml(slot.detail)}"><kbd>${slot.key}</kbd><span>${slot.icon}</span><b>${escapeHtml(slot.name)}</b></div>`).join('');
+    const binds = this._binds || loadBinds();
+    host.innerHTML = abilityBar(hero, [0, 1, 2, 3, 4, 5].map(position => abilityKeyLabel(binds, position)))
+      .map(slot => `<div class="qslot ${slot.state}" title="${escapeHtml(slot.detail)}">${slot.state === 'passive'
+        ? '<small>Passive</small>' : `<kbd>${escapeHtml(slot.key)}</kbd>`}<span>${slot.icon}</span><b>${escapeHtml(slot.name)}</b></div>`).join('');
   }
 
   _wireQuickSetup() {

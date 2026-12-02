@@ -2478,6 +2478,7 @@ button.is-busy { opacity:.72; pointer-events:none; }
 .qwer-bar { display:flex; gap:8px; margin:8px 0 14px; }
 .qslot { flex:1; min-width:0; padding:8px; background:#101c26; border:1px solid #456070; }
 .qslot kbd { display:inline-block; min-width:18px; margin-right:4px; color:#e0b15a; font-weight:800; }
+.qslot.passive small { display:block; margin-bottom:2px; }
 .qslot.reserved { opacity:.55; }
 /* The quick-setup panel is centred in the viewport, not parked on the left third. */
 .quick-form { display:flex; flex-direction:column; gap:8px; width:min(960px,100%); max-width:960px; margin:0 auto; }

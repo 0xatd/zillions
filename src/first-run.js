@@ -110,8 +110,7 @@ export function abilityBar(hero, labels = ['Q', 'W', 'E', 'R']) {
   return [
     { key: 'Auto', name: 'Weapon', icon: '🎯', detail: 'Attacks automatically in range. Right-click to move or attack-move.', state: 'ready' },
     ...heroAbilityEntries(hero).map(({ ability, position }) => ability && ({
-      key: ability.passive && (!hero.abilitySlots || position >= 4)
-        ? 'Passive' : labels[position] || `Slot ${position + 1}`, name: ability.name,
+      key: ability.passive ? 'Passive' : labels[position] || `Slot ${position + 1}`, name: ability.name,
       icon: ability.icon || '✦', detail: ability.desc || '', state: ability.passive ? 'passive' : 'ready',
     })).filter(Boolean),
   ];
