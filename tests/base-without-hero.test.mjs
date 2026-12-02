@@ -153,6 +153,17 @@ test('the building panel shows name, level and health, and gates orders on gold 
   assert.deepEqual(offerState({ gold: 40 }, { cost: 40, time: 4 }), { disabled: false, note: '4.0s', title: '' });
 });
 
+test('the building panel uses the crew rate and shows completion only after active work ends', () => {
+  const card = {
+    kind: 'plot', plotId: 4, plotKind: 'tower', title: 'Watchtower', tier: 1,
+    work: { mode: 'upgrade', cost: 40, time: 4, left: 1.25 },
+  };
+  assert.match(buildCardHtml(card), /data-build-time>2s<\/span>/);
+  assert.match(buildCardHtml({ ...card, workRate: 1.5 }), /data-build-time>&lt;1s<\/span>/);
+  assert.match(buildCardHtml({ ...card, work: { ...card.work, left: 0.01 } }), /aria-valuenow="99"/);
+  assert.doesNotMatch(buildCardHtml({ ...card, tier: 2, work: null }), /build-progress|data-build-time/);
+});
+
 test('the founding flag panel offers Found with its site index', () => {
   const html = buildCardHtml({ kind: 'site', siteIndex: 2, title: 'Crag Shelf', icon: '🏳️', blurb: 'Ore inside the walls.', keys: { found: 'B' } });
   assert.match(html, /Crag Shelf/);

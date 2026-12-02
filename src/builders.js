@@ -1,6 +1,7 @@
 // Deterministic colony crew. Jobs use the existing plot actions and costs;
 // only travel, prioritisation and the refundable construction escrow live here.
 import {PLOT_KINDS, PAY_RADIUS} from './config.js';
+import { constructionTimeLeft } from './plot-presentation.js';
 export const BUILDER_ORDERS = Object.freeze({maintain:'Maintain',develop:'Develop',expand:'Expand',fortify:'Fortify',prosper:'Prosper',mobilize:'Mobilize'});
 const ECON = new Set(['house','farm','mill','mine']);
 const MILITARY = k => k.startsWith('camp_');
@@ -211,4 +212,13 @@ export function updateBuilders(g,dt,b=g.builders) {
  if(!g.beginWork(p,{mode:a.mode,cost:a.cost,branch:a.branch||b.job.branch||null,label:a.def?.name},{owner:'crew',player:b.ownerSeat??0})){b.status='Saving gold';return;}
  b.status=a.mode==='repair'?'Repairing':a.mode==='rebuild'?'Rebuilding':p.tier?'Upgrading':'Building';
 }
-export function builderStatus(g,b=g.builders){if(!b)return '';const p=b.job&&g.plots.find(p=>p.id===b.job.id);if(!p)return b.status;const w=p.work?.owner==='crew'?p.work:null;return `${b.status} ${PLOT_KINDS[p.kind]?.name||p.kind} · ${w?Math.ceil(w.left/(b.rate||1))+'s':Math.ceil(b.job.cost)+' gold'}`;}
+export function builderStatus(game, crew = game.builders) {
+  if (!crew) return '';
+  const plot = crew.job && game.plots.find(candidate => candidate.id === crew.job.id);
+  if (!plot) return crew.status;
+  const work = plot.work?.owner === 'crew' ? plot.work : null;
+  const detail = work
+    ? constructionTimeLeft(work, game.workRate(work))
+    : `${Math.ceil(crew.job.cost)} gold`;
+  return `${crew.status} ${PLOT_KINDS[plot.kind]?.name || plot.kind} · ${detail}`;
+}

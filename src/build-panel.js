@@ -6,7 +6,7 @@
 // purse (and the plot's own state, which the caller has already resolved into
 // `offers`). Nothing here touches the simulation; the panel describes it.
 import { hudGlyph } from './battle-hud-art.js';
-import { plotGlyph } from './plot-presentation.js';
+import { constructionPercent, constructionTimeLeft, plotGlyph } from './plot-presentation.js';
 import { CLAIM_SECONDS, KEEP_PRICE } from './claim.js';
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => (
@@ -40,13 +40,13 @@ function offerHtml(card, offer, index, keys) {
 
 function workHtml(card, keys) {
   const work = card.work;
-  const progress = Math.max(0, Math.min(1, 1 - work.left / Math.max(0.001, work.time)));
+  const progress = constructionPercent(work);
   const verb = work.mode === 'repair' ? 'Repairing' : work.mode === 'rebuild' ? 'Rebuilding' : work.mode === 'upgrade' ? 'Upgrading' : 'Building';
   const note = work.mode === 'upgrade' || work.mode === 'repair'
     ? 'It keeps working until the timer ends.'
     : 'It becomes active when the timer ends.';
-  return `<div class="build-progress" role="progressbar" aria-label="${verb}" aria-valuenow="${Math.round(progress * 100)}"><span style="width:${Math.round(progress * 100)}%"></span></div>
-        <p>${verb} · ${Math.max(0, Math.ceil(work.left / (card.workRate || 1)))}s left · ${Math.ceil(work.cost)} gold paid. ${note}</p>
+  return `<div class="build-progress" role="progressbar" aria-label="${verb}" aria-valuenow="${progress}"><span style="width:${progress}%"></span></div>
+        <p>${verb} · <span data-build-time>${esc(constructionTimeLeft(work, card.workRate))}</span> left · ${Math.ceil(work.cost)} gold paid. ${note}</p>
         ${card.canCancel ? `<button type="button" data-build-cancel data-plot="${card.plotId}">Cancel · ${esc(keys.cancel || 'N')} · refund</button>` : ''}`;
 }
 

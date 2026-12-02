@@ -12,6 +12,7 @@ import { LEADER_ARCHETYPES } from './leader-archetypes.js';
 import { heroCopy, bearing } from './campaign-presentation.js';
 import { tilesLabel } from './hero-indicator.js';
 import { buildCardHtml } from './build-panel.js';
+import { constructionPercent, constructionTimeLeft } from './plot-presentation.js';
 import { publicRoomSetup } from './lobby-reliability.js';
 import { spellManaCost } from './hero-spells.js';
 import { heroAbilities, abilityCooldown } from './hero-abilities.js';
@@ -3067,11 +3068,24 @@ export class UI {
       id: card.plotId, site: card.siteIndex, kind: card.kind, canCancel: card.canCancel,
       gold: Math.floor(card.gold), tier: card.tier, hp: card.hp && Math.ceil(card.hp), maxHp: card.maxHp,
       blurb: card.blurb, muster: card.muster,
-      work: work ? `${work.mode}:${Math.ceil(work.left)}:${work.cost}` : '',
+      work: work ? `${work.mode}:${work.cost}` : '',
       offers: (card.offers || []).map((offer) => offer.key + offer.cost).join(','),
       claim: card.claim ? `${card.claim.near}:${card.claim.afford}:${card.claim.rival}:${Math.ceil(card.claim.progress * 20)}` : '',
     });
-    if (this._buildCardKey === key && !el.classList.contains('hidden')) return;
+    if (this._buildCardKey === key && !el.classList.contains('hidden')) {
+      if (work) {
+        const time = el.querySelector('[data-build-time]');
+        const remaining = constructionTimeLeft(work, card.workRate);
+        if (time.textContent !== remaining) time.textContent = remaining;
+        const progress = el.querySelector('.build-progress');
+        const percent = String(constructionPercent(work));
+        if (progress.getAttribute('aria-valuenow') !== percent) {
+          progress.setAttribute('aria-valuenow', percent);
+          progress.firstElementChild.style.width = percent + '%';
+        }
+      }
+      return;
+    }
     this._buildCardKey = key;
     el.innerHTML = buildCardHtml(card);
     el.classList.remove('hidden');
