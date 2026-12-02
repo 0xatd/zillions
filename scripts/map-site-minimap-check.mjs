@@ -15,16 +15,10 @@ assert.ok(routes.length, 'Provide the three Iron Rain priority route results');
 const server = await startReviewServer();
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH || '/usr/bin/chromium',
-  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
 try {
-  const viewport = { width: 1280, height: 800 };
-  const captureStarted = performance.now();
-  const page = await browser.newPage({
-    viewport,
-    ...(recording ? { recordVideo: { dir: directory, size: viewport } } : {}),
-  });
-  let clip;
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(server.url + '/?assetBase=');
@@ -88,7 +82,15 @@ try {
       };
     }, { link: route.link, goal: route.goal, seed });
     assert.deepEqual(expected.rgba, route.minimap.goal.rgba, `${route.link} base minimap pixel`);
-    const clipStart = (performance.now() - captureStarted) / 1000;
+    const frames = [];
+    const screencast = recording ? await page.context().newCDPSession(page) : null;
+    if (screencast) {
+      screencast.on('Page.screencastFrame', ({ data, sessionId }) => {
+        frames.push(data);
+        void screencast.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
+      });
+      await screencast.send('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: 1152, maxHeight: 720 });
+    }
     await page.mouse.click(expected.x, expected.y, { button: 'right' });
     const order = await page.evaluate(() => window.__app.auditCommands.find(command => command.t === 'uorder'));
     assert.ok(order, `${route.link} minimap click sent no squad order`);
@@ -123,20 +125,19 @@ try {
         };
       }, { ids: expected.ids, goal: route.goal });
       assert.ok(movement.settled >= 14, `${route.link} did not settle at its assigned slots: ${JSON.stringify(movement)}`);
-      clip = {
-        link: route.link, clipStart, clipEnd: (performance.now() - captureStarted) / 1000,
-        revision: process.env.QA_REVISION || null, movement,
-      };
+      await screencast.send('Page.stopScreencast');
+      assert.ok(frames.length >= 12, `Only ${frames.length} rendered route frames`);
+      const framesDir = join(directory, 'frames');
+      await mkdir(framesDir, { recursive: true });
+      await Promise.all(frames.map((data, index) =>
+        writeFile(join(framesDir, `${String(index).padStart(4, '0')}.jpg`), Buffer.from(data, 'base64'))));
+      await writeFile(join(directory, 'route-recording.json'), JSON.stringify({
+        link: route.link, revision: process.env.QA_REVISION || null, frames: frames.length, movement,
+      }, null, 2) + '\n');
     }
     console.log('PASS', route.link, 'goal pixel', route.minimap.goal.rgba.join(','), 'order', order.x, order.z);
   }
   assert.deepEqual(errors, []);
-  if (recording) {
-    const video = page.video();
-    await page.close();
-    await video.saveAs(join(directory, `${recording.replace('>', '-to-')}.webm`));
-    await writeFile(join(directory, 'route-recording.json'), JSON.stringify(clip, null, 2) + '\n');
-  }
 } finally {
   await browser.close();
   await server.close();
