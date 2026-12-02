@@ -278,7 +278,7 @@ enemy attack-moves onto that enemy and shows a red marker.
 | D | Start the second build option, when the card shows a choice |
 | N | Cancel construction and refund the gold |
 | F1, F2, F3, F4 | Army: Defend, Follow, Push, or choose Rally point |
-| 1, 2, 3, 4, 5, 6, 7, 8, 9, 0 | Builder orders: Keep, Houses, Farms, Industry, Camps, Towers, Walls and gates, Support, Outposts, Balanced |
+| 1, 2, 3, 4, 5, 6, 7, 8, 9, 0 | Builder orders: Keep, Houses, Farms, Industry, Military, Towers, Walls and gates, Support, Outposts, Balanced |
 | T | Change the nearest tower target rule |
 | Z | Drop the newest field item |
 | C | Character and equipment screen |

@@ -3,7 +3,7 @@ export const BUILDER_FOCUS = Object.freeze({
   houses: { key: '2', label: 'Houses', kinds: ['house'] },
   farms: { key: '3', label: 'Farms', kinds: ['farm'] },
   industry: { key: '4', label: 'Industry', kinds: ['mill', 'mine'] },
-  camps: { key: '5', label: 'Camps', kinds: ['camp_militia', 'camp_ranger', 'camp_sniper'] },
+  camps: { key: '5', label: 'Military', kinds: ['camp_militia', 'camp_ranger', 'camp_sniper', 'motor_pool', 'airfield'] },
   towers: { key: '6', label: 'Towers', kinds: ['tower'] },
   walls: { key: '7', label: 'Walls & gates', kinds: ['wall'] },
   support: { key: '8', label: 'Support', kinds: ['workshop', 'hero_forge'] },
