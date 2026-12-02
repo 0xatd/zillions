@@ -1,3 +1,4 @@
+import { buildCrewYard, crewYardTiles } from './crew-yard-art.js';
 import { buildPlotOutline, hudRevealDistance, plotOutlineEdges } from './plot-footprints.js';
 import { LiveHeroPortrait } from './live-hero-portrait.js';
 import { CASTLE_OCCUPATION_RADIUS } from './castle-occupation.js';
@@ -1600,6 +1601,7 @@ class App {
 
   _clearWorldMeshes() {
     this._clearBuildingFootprints();
+    this._clearCrewYard();
     this._plotRevealKey = null;
     this._battlePortrait?.clear();
     clearTynorCues(this);
@@ -9150,6 +9152,43 @@ class App {
     this.tacticalVisuals.pulse(x, z, { color: 0xff493d, radius: 4.2, life: 1.5 });
   }
 
+  _clearCrewYard() {
+    if (this._crewYardMesh) {
+      this._crewYardMesh.removeFromParent();
+      this._disposeObject3D(this._crewYardMesh);
+      this._crewYardMesh = null;
+    }
+    this._crewYardKey = null;
+  }
+
+  _syncCrewYard() {
+    const g = this.game, seat = this.myPlayer;
+    if (!g?.builderOpening) return;
+    const hq = g.hqFor(seat);
+    if (!hq?.alive) {
+      this._clearCrewYard();
+      return;
+    }
+    const keep = g.plots.find(plot => plot.id === hq.plotId);
+    if (!keep) {
+      this._clearCrewYard();
+      return;
+    }
+    const workshops = g.plots.filter(plot => plot.kind === 'workshop' && g._ownsPlot(seat, plot));
+    const facilities = workshops.length ? workshops.filter(plot => plot.tier > 0) : [keep];
+    const rally = g.stanceFor(seat) === 'rally' && (g.commanderBases ? g.commanderBases[seat]?.rally : g.armyRally);
+    const rallyTile = rally && (Math.floor(rally.z) * this.map.size + Math.floor(rally.x));
+    const key = [hq.id, g.plots.length, rallyTile, ...facilities.map(plot => plot.id)].join(':');
+    if (key === this._crewYardKey) return;
+    this._clearCrewYard();
+    this._crewYardKey = key;
+    const tiles = facilities.flatMap(plot => crewYardTiles(this.map, g.plots, keep, plot))
+      .filter(({x, z}) => z * this.map.size + x !== rallyTile);
+    if (!tiles.length) return;
+    this._crewYardMesh = buildCrewYard(this.map, tiles, g.level.theme.terrain);
+    this.scene.add(this._crewYardMesh);
+  }
+
   // Small amber construction rig, distinct from armed troops.
   _syncBuilder(t) {
     const b=this.game?.commanderBases ? this.game.commanderBases[this.myPlayer]?.crew : this.game?.builders;
@@ -11986,6 +12025,7 @@ class App {
       }
       this._syncUnits(t, dt);
       this._syncBuilder(t);
+      this._syncCrewYard();
       this._syncNests(t);
       this._syncLoot(t);
       this._syncPlots(t);
