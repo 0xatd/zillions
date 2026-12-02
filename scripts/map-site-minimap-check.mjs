@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { startReviewServer } from './playability-static-server.mjs';
 
 const routeFile = process.env.QA_ROUTES_JSON || '/tmp/zillions-squad-routes.json';
 const { seed, results } = JSON.parse(await readFile(routeFile, 'utf8'));
-const routes = results.filter(result => result.level === 1000003 && result.command?.t === 'uorder');
+const recording = process.env.QA_RECORD_ROUTE;
+const directory = process.env.QA_OUTPUT || '/tmp/zillions-map-route-clips';
+const routes = results.filter(result => result.level === 1000003 && result.command?.t === 'uorder'
+  && (!recording || result.link === recording));
+if (recording) await mkdir(directory, { recursive: true });
 assert.ok(routes.length, 'Provide the three Iron Rain priority route results');
 const server = await startReviewServer();
 const browser = await chromium.launch({
@@ -13,7 +18,13 @@ const browser = await chromium.launch({
   args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
 try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const viewport = { width: 1280, height: 800 };
+  const captureStarted = performance.now();
+  const page = await browser.newPage({
+    viewport,
+    ...(recording ? { recordVideo: { dir: directory, size: viewport } } : {}),
+  });
+  let clip;
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(server.url + '/?assetBase=');
@@ -43,12 +54,18 @@ try {
       const { levelId, mode, culture } = app.game;
       const game = new Game(app.map, 'normal', 'scott', null, levelId, mode, { builderOpening: true, culture, rngSeed: seed });
       game.foundCity(app.map.sites.findIndex(site => site.referenceId === link.split('>')[0]));
+      for (const wall of game.plots.filter(plot => plot.kind === 'wall' && plot.tier === 0)) game._construct(wall, true);
       const camp = game.plots.find(plot => plot.kind === 'camp_militia') || game.plots.find(plot => plot.kind === 'camp_ranger');
       game._construct(camp, true);
       game.zombies.length = 0;
       game._updateSiege = () => {};
+      game._updateCamps = () => {};
+      game.exec({ t: 'builderPause', p: 0, on: true });
       game.events.length = 0;
       app.game = game;
+      app._clearWorldMeshes();
+      app._clearNodeMarkers();
+      app._setupFogOfWar();
       app.paused = false;
       app.ui._minimapGame = game;
       app.auditCommands.length = 0;
@@ -59,21 +76,67 @@ try {
       const rect = top.getBoundingClientRect();
       const [x, z] = goal;
       const rgba = Array.from(base.getContext('2d').getImageData(Math.floor(x), Math.floor(z), 1, 1).data);
+      const unit = game.units.find(unit => ids.includes(unit.id));
+      app.focus.set(unit.x, 0, unit.z);
+      app.camDist = 42;
+      app._camDistTarget = null;
+      app._cameraPinned = true;
+      app._recenter = false;
       return {
         ids, rgba, x: rect.left + rect.width * x / app.map.size, y: rect.top + rect.height * z / app.map.size,
         tolerance: Math.max(app.map.size / rect.width, app.map.size / rect.height),
       };
     }, { link: route.link, goal: route.goal, seed });
     assert.deepEqual(expected.rgba, route.minimap.goal.rgba, `${route.link} base minimap pixel`);
+    const clipStart = (performance.now() - captureStarted) / 1000;
     await page.mouse.click(expected.x, expected.y, { button: 'right' });
     const order = await page.evaluate(() => window.__app.auditCommands.find(command => command.t === 'uorder'));
     assert.ok(order, `${route.link} minimap click sent no squad order`);
     assert.deepEqual(order.ids, expected.ids, route.link);
     assert.ok(Math.abs(order.x - route.goal[0]) <= expected.tolerance
       && Math.abs(order.z - route.goal[1]) <= expected.tolerance, `${route.link} minimap order went to ${order.x},${order.z}`);
+    if (recording) {
+      const movement = await page.evaluate(async ({ ids, goal }) => {
+        const { SIM_DT } = await import('/src/config.js');
+        const app = window.__app, game = app.game;
+        const squad = game.units.filter(unit => ids.includes(unit.id));
+        app.paused = true;
+        const slots = squad.map(unit => [unit.holdX, unit.holdZ]);
+        const initial = squad.map(unit => [unit.x, unit.z]);
+        const [x, z] = goal;
+        let settled = 0;
+        for (let frame = 0; frame < 240; frame++) {
+          await new Promise(requestAnimationFrame);
+          for (let tick = 0; tick < 4; tick++) game.update(SIM_DT);
+          const n = squad.length;
+          const cx = squad.reduce((sum, unit) => sum + unit.x, 0) / n;
+          const cz = squad.reduce((sum, unit) => sum + unit.z, 0) / n;
+          app.focus.x += (cx - app.focus.x) * 0.18;
+          app.focus.z += (cz - app.focus.z) * 0.18;
+          if (squad.every((unit, i) => !unit.dead && Math.hypot(unit.x - slots[i][0], unit.z - slots[i][1]) <= 1.42)) settled++;
+          else settled = 0;
+          if (settled >= 14) break;
+        }
+        return {
+          initial, slots, finish: squad.map(unit => [unit.x, unit.z]),
+          seconds: game.time, settled, exactGoal: [x, z],
+        };
+      }, { ids: expected.ids, goal: route.goal });
+      assert.ok(movement.settled >= 14, `${route.link} did not settle at its assigned slots: ${JSON.stringify(movement)}`);
+      clip = {
+        link: route.link, clipStart, clipEnd: (performance.now() - captureStarted) / 1000,
+        revision: process.env.QA_REVISION || null, movement,
+      };
+    }
     console.log('PASS', route.link, 'goal pixel', route.minimap.goal.rgba.join(','), 'order', order.x, order.z);
   }
   assert.deepEqual(errors, []);
+  if (recording) {
+    const video = page.video();
+    await page.close();
+    await video.saveAs(join(directory, `${recording.replace('>', '-to-')}.webm`));
+    await writeFile(join(directory, 'route-recording.json'), JSON.stringify(clip, null, 2) + '\n');
+  }
 } finally {
   await browser.close();
   await server.close();

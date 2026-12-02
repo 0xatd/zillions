@@ -40,6 +40,8 @@ function exercise(row, from, to, neighbor, fixedTerrain) {
   game.zombies.length = 0;
   if (level.laneDuel) {
     game.units = game.units.filter(unit => unit.ownerSeat === seat);
+    game.computerSeats = {};
+    game._updateHero = () => {};
     game._updateTowers = () => {};
   }
   game._updateSiege = () => {};
