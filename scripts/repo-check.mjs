@@ -113,6 +113,13 @@ const contract = read('docs/product-contract.md');
 assert.ok(contract.includes('Use continuous siege on a lane graph'), 'product contract must own the continuous-siege direction');
 assert.ok(contract.includes('No day, no night, no bell'), 'product contract must keep day/night/bell removed from the shipped loop');
 assert.ok(read('src/ui.js').includes('assets/heroes/portraits/'), 'runtime hero UI must use small portrait assets');
+for (const key of Object.keys(HEROES)) {
+  const portrait = join(root, 'assets/heroes/portraits', `live_${key}.webp`);
+  assert.ok(existsSync(portrait), `${key} is missing its Custom Games portrait`);
+  const bytes = readFileSync(portrait);
+  assert.equal(bytes.toString('ascii', 0, 4), 'RIFF', `${key} portrait container`);
+  assert.equal(bytes.toString('ascii', 8, 12), 'WEBP', `${key} portrait format`);
+}
 
 const schema = read('supabase/schema.sql');
 assert.ok(schema.includes('public.lobby_chat'), 'schema must define Supabase-backed global lobby chat');
