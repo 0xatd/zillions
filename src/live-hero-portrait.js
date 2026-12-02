@@ -38,6 +38,7 @@ export class LiveHeroPortrait {
       this.model = null;
     }
     this.hero = null;
+    this.limbs = [];
     this.cast = null;
     this.lastDraw = null;
     this.canvas.classList.remove('portrait-live');
