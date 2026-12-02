@@ -7,10 +7,11 @@ import { startReviewServer } from './playability-static-server.mjs';
 const routeFile = process.env.QA_ROUTES_JSON || '/tmp/zillions-squad-routes.json';
 const { seed, results } = JSON.parse(await readFile(routeFile, 'utf8'));
 const recording = process.env.QA_RECORD_ROUTE;
+const fogProof = process.env.QA_FOG_PROOF;
 const directory = process.env.QA_OUTPUT || '/tmp/zillions-map-route-clips';
 const routes = results.filter(result => result.level === 1000003 && result.command?.t === 'uorder'
-  && (!recording || result.link === recording));
-if (recording) await mkdir(directory, { recursive: true });
+  && (!(recording || fogProof) || result.link === (recording || fogProof)));
+if (recording || fogProof) await mkdir(directory, { recursive: true });
 assert.ok(routes.length, 'Provide the three Iron Rain priority route results');
 const server = await startReviewServer();
 const browser = await chromium.launch({
@@ -133,6 +134,51 @@ try {
         writeFile(join(framesDir, `${String(index).padStart(4, '0')}.jpg`), Buffer.from(data, 'base64'))));
       await writeFile(join(directory, 'route-recording.json'), JSON.stringify({
         link: route.link, revision: process.env.QA_REVISION || null, frames: frames.length, movement,
+      }, null, 2) + '\n');
+    }
+    if (fogProof) {
+      const sample = route.minimap.terrainRoute[Math.floor(route.minimap.terrainRoute.length / 2)];
+      const probes = [];
+      // Stage a lone scout in a clean game to isolate map memory from colony
+      // vision. Leave the viewport fixed so the map pixels line up.
+      for (const stage of ['unknown', 'visible', 'explored']) {
+        const probe = await page.evaluate(async ({ stage, sample, seed }) => {
+          const app = window.__app;
+          const { Game } = await import('/src/game.js');
+          const { fogVisionSources, rememberFog, visibleInFog } = await import('/src/fog-of-war.js');
+          const x = sample.column + 0.5, z = sample.row + 0.5;
+          if (stage === 'unknown') {
+            const { levelId, mode, culture } = app.game;
+            app.game = new Game(app.map, 'normal', 'scott', null, levelId, mode, { culture, rngSeed: seed });
+            app.paused = true;
+            app._clearWorldMeshes();
+            app._clearNodeMarkers();
+            app._setupFogOfWar();
+            const site = app.map.sites.find(site => Math.hypot(site.x - x, site.z - z) > 60);
+            app.focus.set(site.x, 0, site.z);
+          }
+          const game = app.game;
+          const hero = app.myHero();
+          const away = game._reseat(app.focus.x, app.focus.z);
+          const nearby = [[12, 0], [0, 12], [-12, 0], [0, -12]].map(([dx, dz]) => game._reseat(x + dx, z + dz))
+            .find(point => point && Math.hypot(point[0] - x, point[1] - z) >= 10 && Math.hypot(point[0] - x, point[1] - z) < 16);
+          [hero.x, hero.z] = stage === 'visible' ? nearby : away;
+          app._updateFogOfWar();
+          app.ui.drawMinimap(game, app.focus, app.camDist, app.myPlayer);
+          const sources = fogVisionSources(game);
+          const memory = rememberFog(game, sources).tiles[sample.row * game.map.size + sample.column];
+          const top = document.querySelector('#minimap-top');
+          const pixel = Array.from(top.getContext('2d').getImageData(sample.column, sample.row, 1, 1).data);
+          return { stage, scout: [hero.x, hero.z], visible: visibleInFog(sources, x, z), memory, pixel };
+        }, { stage, sample, seed });
+        probes.push(probe);
+        await page.locator('#minimap-top').screenshot({ path: join(directory, `minimap-${stage}.png`) });
+      }
+      assert.deepEqual(probes.map(({ visible, memory }) => [visible, memory]), [[false, 0], [true, 255], [false, 255]]);
+      assert.notDeepEqual(probes[0].pixel, probes[2].pixel, 'Explored minimap pixel must differ from unknown');
+      assert.notDeepEqual(probes[1].pixel, probes[2].pixel, 'Explored minimap pixel must differ from visible');
+      await writeFile(join(directory, 'minimap-fog.json'), JSON.stringify({
+        link: route.link, sample, probes, revision: process.env.QA_REVISION || null,
       }, null, 2) + '\n');
     }
     console.log('PASS', route.link, 'goal pixel', route.minimap.goal.rgba.join(','), 'order', order.x, order.z);
