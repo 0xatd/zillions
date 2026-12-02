@@ -47,8 +47,8 @@ try {
   assert.equal(await page.locator('#cu-create').isDisabled(),true,'hidden map must not remain hostable');
   await page.screenshot({path:`${out}/empty-${name}.png`});
   await page.locator('#cu-search').fill('');await page.locator('.custom-map-row').first().click();
-  assert.equal(await rowCanvas.evaluate(canvas => canvas.toDataURL()), freshThumbnail,
-    'fresh and cached map previews must show the same full terrain');
+  await page.waitForFunction(expected => document.querySelector('.custom-map-row canvas')?.toDataURL() === expected, freshThumbnail);
+  assert.match(await page.locator('#cu-detail .scripted-opponent').innerText(), /Hive Forces/);
   const selected=await page.locator('.custom-map-row.selected b').textContent();
   await page.screenshot({path:`${out}/maps-${name}.png`});
   if(name==='laptop') await page.evaluate(async()=>{const {makeMmoCharacter,addMmoCharacter}=await import('/src/mmo-characters.js');addMmoCharacter(__app.profile,makeMmoCharacter('Persistent fixture','vanguard'));});

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {relay} from './coop-test-relay.mjs';
 import {startReviewServer} from './playability-static-server.mjs';
-const site=await startReviewServer(), mail=await relay(), browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
+const site=await startReviewServer(), mail=await relay(), browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
 const picks=['scott','alexander','danny'], pages=[];
 const wait=(p,fn,arg)=>p.waitForFunction(fn,arg,{timeout:110000});
 async function open(url){
@@ -24,8 +24,10 @@ async function order(i,goal){
  await Promise.all(pages.map(q=>wait(q,([i,x])=>__app.game?.heroes[i]?.orderKind===x,[i,goal])));console.log('order acknowledged on all three:',i,picks[i],goal);
 }
 try{
- const h=await open(site.url);await h.locator('#a-play').click();await h.locator('#cu-search').fill('The Long Siege');await h.locator('.custom-map-row').first().click();await h.locator('#cu-join').click();
- await pick(h,picks[0]);await h.locator('#s-invite').click();await h.locator('#share-url').waitFor({state:'visible'});const invite=await h.locator('#share-url').inputValue();
+ const h=await open(site.url);await h.locator('#a-play').click();await h.locator('#cu-search').fill('The Long Siege');await h.locator('.custom-map-row').first().click();await h.locator('#cu-invite').click();
+ await pick(h,picks[0]);await h.locator('#share-url').waitFor({state:'visible'});const invite=await h.locator('#share-url').inputValue();
+ const mapCard=h.locator('#levelrow [data-level="1000003"]');
+ assert.equal(await mapCard.locator('.lvnum').count(),0,'the map card must not expose the internal ID');
  for(const key of picks.slice(1)){
    const g=await open(invite);await g.getByText(/You're in as /).waitFor();await pick(g,key);
    await wait(h,k=>__app._shareLobby.seats.some(s=>s.hero===k),key);

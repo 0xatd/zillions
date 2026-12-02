@@ -1,6 +1,6 @@
 import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
 import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
-import { customMapCatalog } from './custom-map-catalog.js';
+import { customMapCatalog, scriptedOpponent } from './custom-map-catalog.js';
 import { canShootEnemy } from './combined-arms.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
 import {claimSiteIndex,castleClaimNotes} from './castle-claim.js';
@@ -1097,10 +1097,15 @@ export class UI {
     this.root.querySelector('#cu-detail').classList.toggle('cu-no-room', rooms && !game);
     if (detail) {
       const showGame = rooms && game;
+      const roomSetup = showGame ? publicRoomSetup(game) : null;
+      const scenario = roomSetup || (!rooms && map);
+      const enemy = scenario ? scriptedOpponent(levelById(scenario.level), scenario.mode) : null;
+      const opponent = enemy ? `<span class="scripted-opponent"><span>Computer opponent</span><strong>${escapeHtml(enemy)}</strong></span>` : '';
+      const overline = label => `<div class="custom-detail-overline"><span class="modeeyebrow">${label}</span>${opponent}</div>`;
       detail.innerHTML = showGame
-        ? `<span class="modeeyebrow">LOBBY</span><h2>${escapeHtml(game.name || 'Game')}</h2><p>${escapeHtml(publicRoomSetup(game).mapName || levelById(publicRoomSetup(game).level)?.name || 'Unknown map')}</p><dl><div><dt>HOST</dt><dd>@${escapeHtml(game.host_name || 'unknown')}</dd></div><div><dt>PLAYERS</dt><dd>${game.players || 1}/${game.max_players || 4}</dd></div></dl>`
+        ? `${overline('LOBBY')}<h2>${escapeHtml(game.name || 'Game')}</h2><p>${escapeHtml(roomSetup.mapName || levelById(roomSetup.level)?.name || 'Unknown map')}</p><dl><div><dt>HOST</dt><dd>@${escapeHtml(game.host_name || 'unknown')}</dd></div><div><dt>PLAYERS</dt><dd>${game.players || 1}/${game.max_players || 4}</dd></div></dl>`
         : rooms ? '<h2>Join a lobby</h2><p>Select a listed lobby, or use an invite code.</p>' : map
-          ? `<span class="modeeyebrow">${this._modeLabel(map.mode,map.level)}</span><div class="custom-map-preview"></div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p>${map.rules ? `<p class="custom-map-rules">${escapeHtml(map.rules)}</p>` : ''}<dl><div><dt>MODE</dt><dd>${this._modeLabel(map.mode,map.level)}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div></dl>`
+          ? `${overline(this._modeLabel(map.mode,map.level))}<div class="custom-map-preview"></div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p>${map.rules ? `<p class="custom-map-rules">${escapeHtml(map.rules)}</p>` : ''}<dl><div><dt>MODE</dt><dd>${this._modeLabel(map.mode,map.level)}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div></dl>`
           : '<span class="modeeyebrow">MAP</span><h2>Choose a map</h2><p>Pick a map and a mode, then play alone or with a friend.</p>';
     }
     if (map && !rooms) this._customMapPreview(map.level);
@@ -2739,6 +2744,7 @@ export class UI {
       const worlds = Math.max(0, cleared - LEVELS.length);
       status.textContent = labyrinth
         ? `🌀 ${LABYRINTH_LEVELS.length} trials, each deeper than the last`
+        : this._customBattle ? ''
         : cleared >= LEVELS.length
         ? `🌍 Earth retaken · ${worlds ? `${worlds} frontier world${worlds === 1 ? '' : 's'} liberated` : 'the galaxy awaits'}`
         : `🌍 The war for Earth: ${cleared}/${LEVELS.length} fronts won`;
@@ -2776,7 +2782,7 @@ export class UI {
       card.disabled = locked;
       card.innerHTML = `
         <canvas class="lvmap" width="80" height="80"></canvas>
-        <span class="lvnum">${done ? '✅' : locked ? '🔒' : lv.galaxy ? '🌌' : lv.id}</span>
+        ${lv.castleTrial || lv.laneTest || lv.terrainStudy ? '' : `<span class="lvnum">${done ? '✅' : locked ? '🔒' : lv.galaxy ? '🌌' : lv.id}</span>`}
         <b>${lv.name}</b>
         <small>${lv.blurb}</small>
         <span class="lvland">🗺️ ${land} · 🏰 ${city}</span>
@@ -4320,6 +4326,7 @@ export class UI {
       : 'Pick your hero here. The host starts the match when the room is ready.');
     const modeCopy = this._modeLabel(mode, level || 1);
     const levelDef = levelById(level || 1);
+    const enemy = scriptedOpponent(levelDef, mode);
     const difficultyDef = DIFFICULTY[difficulty] || DIFFICULTY.normal;
     const host = players.find((p) => p.host);
     const self = players.find((p) => p.you);
@@ -4385,6 +4392,7 @@ export class UI {
           <small>${launchCopy}</small>
         </div>
       </div>
+      ${enemy ? `<div class="scripted-opponent"><span>Computer opponent</span><strong>${escapeHtml(enemy)}</strong></div>` : ''}
       <div class="roomslots">${slots.join('')}</div>`;
     const selfName = box.querySelector('.roomself b');
     if (selfName) selfName.textContent = `PLAYER ${Math.max(1, Number(self.seat || 1))} · @${self.name || 'you'}`;

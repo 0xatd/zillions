@@ -1680,3 +1680,29 @@ body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
   #screen-custom:not(.cu-rooms) #cu-create {order: 2;}
   #screen-custom:not(.cu-rooms) #cu-host-visibility {grid-column: span 2;}
 }
+
+.scripted-opponent {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:2px 8px;
+  margin:4px 0;
+  padding:2px 8px;
+  border-inline-start:2px solid #ae7f5c;
+  color:#c7d3e0;
+  line-height:1.4;
+  font-size:.83rem;
+}
+.scripted-opponent strong {color:#f2d4b3;}
+
+#cu-detail .custom-detail-overline {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:2px 10px;
+}
+#cu-detail .scripted-opponent {margin:0;padding-block:0;}
+@media (max-width:760px) {
+  #cu-detail .custom-detail-overline {column-gap:6px;}
+  #cu-detail .scripted-opponent {font-size:.72rem;}
+}

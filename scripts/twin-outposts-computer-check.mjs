@@ -11,8 +11,12 @@ try {
   const teams = await browser.newPage({ viewport: { width: 1366, height: 768 } });
   await teams.goto(server.url + '/?assetBase=');
   await teams.locator('#a-play').click();
+  await teams.locator('.custom-map-row').filter({ hasText: 'The Long Siege' }).click();
+  assert.match(await teams.locator('#cu-detail .scripted-opponent').innerText(), /Invasion Forces/);
   await teams.locator('.custom-map-row').filter({ hasText: 'Battle or Ally' }).click();
   await teams.getByRole('button', { name: 'Set up game' }).click();
+  assert.match(await teams.locator('#room-roster > .scripted-opponent').innerText(), /Invasion Forces/);
+  assert.match(await teams.locator('#room-roster .roomsettings').innerText(), /1\/4 commanders/);
   await teams.getByRole('combobox', { name: 'Player 2 slot' }).selectOption('computer');
   const teamStart = teams.locator('#s-start');
   assert.equal(await teamStart.isEnabled(), true);
@@ -30,7 +34,9 @@ try {
   const map = page.locator('.custom-map-row').filter({ hasText: 'Twin Outposts' });
   assert.equal(await map.count(), 1);
   await map.click();
+  assert.match(await page.locator('#cu-detail .scripted-opponent').innerText(), /East Outpost/);
   await page.getByRole('combobox', { name: 'Twin Outposts rules' }).selectOption('duel');
+  assert.equal(await page.locator('#cu-detail .scripted-opponent').count(), 0);
   await page.getByRole('button', { name: 'Set up duel' }).click();
   const opponent = page.getByRole('combobox', { name: 'Player 2 slot' });
   const start = page.locator('#s-start');

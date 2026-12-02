@@ -7,6 +7,16 @@ const CAMPAIGN_DESCRIPTIONS = {
   3: 'Defend an exposed industrial outpost. Shift your hero and reserves between separated enemy approaches.',
 };
 
+// Scripted scenario forces are separate from the computer commanders a host can seat.
+export function scriptedOpponent(level, mode) {
+  if (level.terrainStudy || level.laneDuel) return null;
+  if (level.laneTest) return 'East Outpost';
+  if (level.castleFlagship) return 'Invasion Forces';
+  if (mode === 'survival') return 'Endless Horde';
+  if (level.labyrinth) return 'Labyrinth Brood';
+  return level.castleTrial || level.nests > 0 ? 'Hive Forces' : null;
+}
+
 export function customMapCatalog({ includeLocal = false } = {}) {
   const maps = [
     ...LEVELS.map(level => ({

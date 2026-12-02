@@ -213,12 +213,9 @@ Use continuous siege on a lane graph as the gameplay base:
 - What a node IS may be readable from the map. Who HOLDS it must not be, until
   the player has scouted it.
 - Camps are faucets that muster squads forever.
-- No individual army micro. Squads are autonomous, but the player sets the
-  global army stance: defend bases, follow the hero, or hunt outward toward
-  enemies and hive nests.
-- No individual squad micro. Squads are autonomous; the player sets the global
-  stance: Defend bases, Follow hero, or Push the lanes. Defending squads guard wall and gate approaches at the Keep or forward outpost that mustered them. The stances sit on
-  F1–F3, not the number row — see Controls below.
+- Squads are autonomous. F1–F3 set the global stance to Defend bases,
+  Follow hero, or Push the lanes. Defending squads guard wall and gate
+  approaches at the Keep or forward outpost that mustered them.
 - Rotmire, Cinder, Barrow, and Black Vale campaign and Survival battles use
   hero-only move and attack orders. Motor Pools offer recurring scout or armor
   formations. Cinder and Black Vale Airfields start with anti-air squads and can add gunships and autonomous

@@ -1264,8 +1264,8 @@ class App {
     this._finishMissionIntro();
     const deploymentLevel = levelById(snap?.level || mp?.level || this.ui.selectedLevel || 1);
     this.ui.setDeploymentLoading(true, deploymentLevel);
-    this._ensurePresentation();
     try {
+    this._ensurePresentation();
     // The host can finish startup first and send window zero while this guest
     // is still loading assets. Keep the existing Map alive across every await
     // so early windows are not discarded when the sim is initialized.
@@ -3134,6 +3134,7 @@ class App {
   async _launchPrepared(difficulty, hero, mode, hostMatch) {
     if (this._startLock) return;
     this._startLock = true;
+    const mapName = levelById(this.ui.selectedLevel || 1).name;
     try {
       if (mode === 'campaign' && !this._isCustomBattle() && this.ui.selectedLeader) {
         const character = await this._bindDeployedLeader(this.ui.selectedLeader);
@@ -3151,8 +3152,8 @@ class App {
       }
     } catch (err) {
       this.ui._clearBusy();
-      this.ui.showBanner('That leader could not be readied.', 'bad', 3000);
-      console.warn('leader deploy failed', err);
+      this.ui.showBanner(`${mapName} could not start. Try starting the battle again.`, 'bad', 6000);
+      console.warn('battle launch failed', err);
     } finally {
       this._startLock = false;
     }
@@ -6428,13 +6429,13 @@ class App {
   }
 
   playArcadeMap(map) {
-    this._worldEncounter=null;
-    if (!map) return;
+    if (!map || this._startLock) return;
+    this._worldEncounter = null;
     this.ui._localHostSetup = false;
     this.ui._customBattle = true;
     this.ui.selectedMode = map.mode || 'campaign';
     this.ui.selectedLevel = Number(map.level) || 1;
-    this.startGame(this.ui.selectedDiff || 'normal', this.ui.selectedHero);
+    return this._launchPrepared(this.ui.selectedDiff || 'normal', this.ui.selectedHero, this.ui.selectedMode, false);
   }
 
   async createCustomGame({ name, mapId, mode, mapName, difficulty, maxPlayers, visibility = 'public' } = {}) {
