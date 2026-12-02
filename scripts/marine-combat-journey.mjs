@@ -5,6 +5,7 @@ import { startReviewServer } from './playability-static-server.mjs';
 
 const destination = process.env.QA_OUTPUT || '/tmp/zillions-marine-combat';
 const phone = process.env.QA_VIEWPORT === 'phone';
+const mapName = process.env.QA_MAP || 'Cinder Wastes';
 const heroes = (process.env.QA_HEROES || 'sniper,tynor,draco').split(',');
 mkdirSync(destination, { recursive: true });
 
@@ -26,7 +27,7 @@ try {
     try {
       await page.goto(server.url + '/?assetBase=');
       await page.locator('#a-play').click();
-      await page.locator('.custom-map-row').filter({ hasText: 'Cinder Wastes' }).click();
+      await page.locator('.custom-map-row').filter({ hasText: mapName }).click();
       await page.locator('#cu-pick-hero summary').click();
       await page.locator(`#play-heroes .herocard[data-key="${key}"]`).click();
       await page.locator('#cu-pick-hero summary').click();
@@ -37,7 +38,7 @@ try {
           && app.unitMeshes.get(app.myHero().id)?.mesh.userData.heroArt === 'marine';
       }, key, { timeout: 90000 });
       if (await page.locator('#mission-intro-skip').isVisible()) await page.locator('#mission-intro-skip').click();
-      const firstAbility = page.locator('#ability-slots [data-ability-slot="0"]');
+      const firstAbility = page.locator('#bigaction.cast, #ability-slots [data-ability-slot="0"]');
       await firstAbility.waitFor({ state: 'visible' });
       const firstAbilityBox = await firstAbility.boundingBox();
       assert.ok(firstAbilityBox.width >= 24 && firstAbilityBox.height >= 24, key);

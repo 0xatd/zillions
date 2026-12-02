@@ -1,3 +1,4 @@
+import { LANE_TEST_ID, LANE_TEST_SIZE } from './lane-test.js';
 import { AIRFIELD, COMBINED_ARMS_UNITS, MOTOR_POOL } from './combined-arms.js';
 import { DRACO_KIT } from './hero-draco.js';
 import { LINA_KIT, SNIPER_KIT, AXE_KIT, SVEN_KIT, TYNOR_KIT } from './hero-kits.js';
@@ -1086,6 +1087,13 @@ CUSTOM_LEVELS.push({...CUSTOM_LEVELS[0],id:CASTLE_FLAGSHIP_ID,name:'Iron Rain �
    customCategory:'iron-rain',castleFlagship:true,castleTrial:true,localOnly:false,terrainStudy:false,quests:[],
    boss:{...LEVELS[4].boss,name:'The Last Regent',hp:58000,desc:'Every signal nest has fallen. The Regent comes for your Keep.'},
    blurb:'Custom Castle Defense for 1–4 players. Found a stronghold. Break twelve invasion fronts, take optional field contracts, and hunt their captains. Raze the last front to face the Regent.'});
+CUSTOM_LEVELS.push({
+  ...LEVELS[0], id: LANE_TEST_ID, name: 'Lane Test — Twin Outposts',
+  seed: 8048, size: LANE_TEST_SIZE, nests: 1, balanceLevel: 1, laneTest: true, localOnly: true, quests: [],
+  economy: { startGold: 240, income: 1, pressure: 1 },
+  theme: { ...LEVELS[2].theme, terrain: 'lane_test', city: 'bastion' },
+  blurb: 'A prebuilt Keep faces an enemy outpost across one short lane. Test heroes, automatic troop waves, and upgrades immediately.',
+});
 export function enableLocalCastleTrial(){
  if(!CUSTOM_LEVELS.some(l=>l.id===CASTLE_TRIAL_ID)){
   const study=CUSTOM_LEVELS.find(l=>l.id===CASTLE_RECONSTRUCTION_ID);

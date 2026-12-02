@@ -1270,7 +1270,7 @@ class App {
     const daily = mode === 'daily' ? (this._dailyChallenge || dailyChallenge(dailyKey())) : null;
     const levelId = snap ? snap.level || 1 : daily ? daily.levelId : mp ? mp.level || 1 : this.ui.selectedLevel || 1;
     const level = levelById(levelId);
-    if(level.castleTrial)this._customBattle=true; // never grant campaign progression or rewards
+    if(level.castleTrial || level.laneTest)this._customBattle=true; // never grant campaign progression or rewards
     const seed = snap ? snap.seed : daily ? daily.mapSeed : level.seed;
     const heroKeys = snap ? snap.heroKeys : daily ? daily.hero : mp ? mp.heroes : { k: heroKey, camp: this.campFor(heroKey) };
     // The base culture: a resumed run keeps its own, a guest takes the host's,
@@ -1446,6 +1446,8 @@ class App {
     if (this.ui.setControlMode) this.ui.setControlMode();
     this.ui.showBanner(replay
       ? `${level.name} — replay. Pause, change speed, or scrub. Follow the leader, or fly the camera.`
+      : level.laneTest
+      ? 'Twin Outposts — fight beside your troops, upgrade the West Keep, and destroy the East Outpost.'
       : level.terrainStudy
       ? `${level.name} — explore the landscape and choose a founding pocket. No enemy waves in this pass.`
       : mode === 'daily'
@@ -1459,7 +1461,7 @@ class App {
       : `${level.name} — raze every hive, then break the counterattack. ${level.boss.icon} ${level.boss.name} leads it.`, '', 4500);
     const h = this.myHero();
     if (h) this.focus.set(h.x, 0, h.z);
-    const skipIntro = replay || this._skipMissionIntro || (this.profile.games > 0);
+    const skipIntro = replay || level.laneTest || this._skipMissionIntro || (this.profile.games > 0);
     this._skipMissionIntro = false;
     if (!replay && !snap && !mp && mode === 'campaign' && !skipIntro && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.missionIntro = { elapsed: 0, distance: this.camDist };
@@ -1467,7 +1469,7 @@ class App {
     }
     // Opening lessons open on arrival, not on the first wave: the frame loop
     // starts them on the first frame the mission intro is gone.
-    this._pendingLessons = !replay && this.mpRole !== 'spectator';
+    this._pendingLessons = !replay && !level.laneTest && this.mpRole !== 'spectator';
   }
 
   // The first lesson fires on 'Enter battlefield' (or the intro's own end).
@@ -4126,7 +4128,7 @@ class App {
   }
 
   async _requestShareInvite() {
-    if (levelById(this.ui.selectedLevel)?.localOnly) { this.ui.showBanner('This terrain study is solo only.', '', 3000); return; }
+    if (levelById(this.ui.selectedLevel)?.localOnly) { this.ui.showBanner('This map is solo only.', '', 3000); return; }
     this.ui._clearBusy();
     if (this.game && !this.game.over) {
       this.ui.showBanner(shareFailureCopy('started'), 'bad', 5200);
@@ -6340,7 +6342,7 @@ class App {
 
   async createCustomGame({ name, mapId, mode, mapName, difficulty, maxPlayers, visibility = 'public' } = {}) {
     if (isLocalCastleTrial(mapId) && !levelById(mapId)?.castleFlagship) { this.ui.showBanner('This preview supports local invite links only.', '', 3000); return; }
-    if (levelById(mapId)?.localOnly) { this.ui.showBanner('This terrain study is solo only.', '', 3000); return; }
+    if (levelById(mapId)?.localOnly) { this.ui.showBanner('This map is solo only.', '', 3000); return; }
     this._worldEncounter=null;
     if (this.authStatus?.enabled && !this.authStatus.signedIn) {
       this.ui.showBanner('Sign in from Account to host a lobby, or use Invite by link.', '', 4500);

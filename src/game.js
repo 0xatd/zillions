@@ -1,3 +1,4 @@
+import { advanceLaneTest, laneTestPlots } from './lane-test.js';
 import { BATTLE_SNAPSHOT_VERSION } from './battle-versions.js';
 import {
   canShootEnemy, combinedArmsFor, plotMusterRoster, troopDamageMultiplier, upgradeAlliedDef,
@@ -217,11 +218,11 @@ export class Game {
     // Hive nests: the enemy's producing bases. Each musters squads on its own
     // timer — raze one and you can hear the pressure drop.
     this.nests = (this.level.castleFlagship ? fortressTiles(map) : this.level.castleTrial ? castleTrialNests(map) : map.nestSpots || []).map((s, i) => {
-      const hp = Math.round(
+      const hp = this.level.laneTest ? 3000 : Math.round(
         NEST_HP_BASE * (this.level.castleFlagship ? STRONGHOLDS[i].hp : 1) * (1 - NEST_HP_LEVEL_SHARE + NEST_HP_LEVEL_SHARE * this.level.mult)
         * Math.max(0.6, this.diff.mult),
       );
-      return { id: i, x: s[0] + 0.5, z: s[1] + 0.5, hp, maxHp: hp, alive: true, musterT: this.level.castleFlagship ? 30+i*28 : 8 + i * 4, defendT: 0, ...(this.level.castleFlagship ? {name:STRONGHOLDS[i].name} : {}) };
+      return { id: i, x: s[0] + 0.5, z: s[1] + 0.5, hp, maxHp: hp, alive: true, musterT: this.level.castleFlagship ? 30+i*28 : 8 + i * 4, defendT: 0, ...(this.level.laneTest ? {name:'East Outpost'} : this.level.castleFlagship ? {name:STRONGHOLDS[i].name} : {}) };
     });
 
     // Lane nodes: the ground worth holding.
@@ -243,7 +244,7 @@ export class Game {
     this.worldArmyDeployed = false;
     // Iron Rain is the standalone build/defend/conquer style. Expedition armies
     // and other custom modes keep their existing rules. Older saves opt out.
-    this.ironRain = this.mode === 'campaign' && !this.worldArmy.length && !this.level.terrainStudy
+    this.ironRain = this.mode === 'campaign' && !this.worldArmy.length && !this.level.terrainStudy && !this.level.laneTest
       ? { prep: this.level.castleFlagship ? 80 : this.levelId === 1 ? 0 : ({casual:45, normal:30, brutal:20}[difficulty] ?? 30) + (this.levelId === 2 ? 20 : 0), commanderReleased: false }
       : null;
     this.stance = 'defend';      // army stance: defend | guard | attack (no micro)
@@ -323,6 +324,7 @@ export class Game {
     else {
       if (this.mode === 'daily') this._installDaily(opts?.daily);
       if (this.mode === 'labyrinth') this._setupLabyrinth();
+      else if (this.level.laneTest) this._setupLaneTest();
       else this._setupStart();
     }
   }
@@ -918,6 +920,21 @@ export class Game {
 
   // The run opens un-founded: heroes ride a wild frontier dotted with marked
   // city sites, lane nodes and hive nests. Claim a site to raise the city.
+  _setupLaneTest() {
+    this.heroSetups.forEach((hero, i) => this._spawnHero(hero.k, 14, 22 + i, hero.camp));
+    this.stance = 'attack';
+    this.foundCity(0);
+    this.hero.x = 19;
+    this.hero.z = 23.5;
+    for (const plot of this.plots) {
+      if (['camp_militia', 'tower', 'farm'].includes(plot.kind)) this._construct(plot, true);
+    }
+    this.nests[0].musterT = 1;
+    this.gold = this.level.economy.startGold;
+    this.messages.length = 0;
+    this.msg('Twin Outposts: troops push by default. Upgrade your base or fight beside the wave. Destroy the East Outpost to win.', 'info');
+  }
+
   _setupStart() {
     this.phase = 'found';
     this.claims = [];
@@ -1155,6 +1172,7 @@ export class Game {
   expansionAt(site){return expansionAt(this,site);}
   expansionQuote(p,site){return expansionQuote(this,p,site);}
   _sitePlots(siteIdx,p,expansion=false){
+    if (this.level.laneTest) return laneTestPlots();
     const site=this.map.sites[siteIdx];
     const plots=generatePlots(this.map, site, { levelId: this.levelId, siteIdx, mode: this.mode, castlePlanVersion:this.castlePlanVersion,wickOak:this.wickOak,prismShelf:this.prismShelf,heronFerry:this.heronFerry,blueLung:this.blueLung,lanternWhale:this.lanternWhale,mourningLoom:this.mourningLoom,siphonCrown:this.siphonCrown,starling:this.starling,emberVault:this.emberVault,stormglass:this.stormglass,ravineSections:this.ravineSections,ravineGates:this.ravineGates,ledger:this.ledger,orchard:this.orchard,harpSections:this.harpSections,cutNorthThroat:this.cutNorthThroat,gripBastions:this.gripBastions,rainJar:this.rainJar,hartsTable:this.hartsTable,letterwing:this.letterwing,stoneFace:this.stoneFace,redKilns:this.redKilns,nightDial:this.nightDial,gripWorks:this.gripWorks,pearlBell:this.pearlBell,emptySaddle:this.emptySaddle,ninthDescent:this.ninthDescent,paintedGiant:this.paintedGiant,violetStair:this.violetStair,bellTrench:this.bellTrench,rotaryYard:this.rotaryYard,protectedGateTowers:this.protectedGateTowers,assemblySections:this.assemblySections,keelSections:this.keelSections,cutSections:this.cutSections,millGates:this.millGates,millSections:this.millSections,northBaySalvage:this.northBaySalvage,baySections:this.baySections,northBayLock:this.northBayLock });
     if(!this.commanderBases)return plots;
@@ -1216,7 +1234,7 @@ export class Game {
     }
     // A fresh defense starts with a small mixed squad per commander. Existing
     // expedition armies replace it; restoring a save never calls founding.
-    if(firstForOwner && (this.mode==='campaign'||this.castleRelations)&&!this.worldArmy.length){
+    if(firstForOwner && !this.level.laneTest && (this.mode==='campaign'||this.castleRelations)&&!this.worldArmy.length){
       for(const hero of this.heroes){
         if(this.commanderBases && hero!==this.heroes[p])continue;
         ['soldier','soldier','ranger','ranger','ranger'].forEach((key,i)=>{
@@ -1313,6 +1331,7 @@ export class Game {
       seconds: Math.ceil(prep + nest.musterT),
       roster: hiveRoster(this.levelId, this.mode, nest.id, this.time - (this.foundedAt || 0) + prep + nest.musterT, nest.specialistReadyAt),
     }));
+    if (this.level.laneTest) return fronts;
     if (!this.ironRain) return fronts.filter(front => front.roster && front.seconds <= 7);
     const next = Math.min(...fronts.map(front => front.seconds));
     return fronts.filter(front => front.seconds <= next + 2 || (front.roster && front.seconds <= 7));
@@ -2484,6 +2503,7 @@ export class Game {
   // ---------- the siege clock ----------
 
   _updateSiege(dt) {
+    if (this.level.laneTest) { advanceLaneTest(this, dt); return; }
     if (this.level.terrainStudy) { this._updateIncome(dt); this._updateScouting(); return; }
     if (this.phase !== 'live' || this.over) return;
 
@@ -6186,7 +6206,7 @@ export class Game {
     this.emit({ type: 'bhit', x: n.x, z: n.z });
     // A hive under the knife spits defenders. Razing one is a siege you have
     // to commit to, not a speed bump you walk over.
-    if ((n.defendT || 0) <= this.time && (!this.ironRain || n.hp > 0)) {
+    if (!this.level.laneTest && (n.defendT || 0) <= this.time && (!this.ironRain || n.hp > 0)) {
       n.defendT = this.time + 9;
       const w = hiveSquad(this.threat, hordeCountMult(this.diff.mult) * this.level.mult, this._mixThreat());
       this._spawnHorde(Math.max(4, Math.round(w.size * 0.8)), [n.id], w.types);
