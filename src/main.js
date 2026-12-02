@@ -1362,6 +1362,7 @@ class App {
     }
     this._preparingBattlefield = true;
     this._mountMatchView({ mode, level, snap, mp, heroKey, matchInbox });
+    await this.game.primeFoundingRoutes(() => new Promise(resolve => setTimeout(resolve, 0)));
     // Build the initial visible actors without advancing combat or drawing.
     // Await shader compilation while heartbeats and loading UI remain live.
     this.ui.setDeploymentLoading(true, null, 'Preparing battlefield graphics');
@@ -8111,7 +8112,7 @@ class App {
     const work = plot.work;
     const rising = work.mode === 'build' || work.mode === 'rebuild';
     rec.group.children.forEach((ch) => {
-      if (ch === ud.label || ch === ud.ring || ch === ud.prog || ch === ud.scaffold) return;
+      if (ch === ud.label || ch === ud.workLabel || ch === ud.ring || ch === ud.prog || ch === ud.scaffold) return;
       ch.visible = rising && (ch === ud.beacon || ch === ud.ghost);
     });
     if (rising) this._ensureScaffold(rec, plot);
@@ -8133,24 +8134,42 @@ class App {
     const verb = work.mode === 'repair' ? 'Repair' : work.mode === 'rebuild' ? 'Rebuild' : work.mode === 'upgrade' ? 'Upgrade' : 'Building';
     const sub = constructionTimeLeft(work, this.game.workRate(work));
     const key = `${verb}|${sub}`;
-    if (ud.labelKey !== key) {
-      ud.labelKey = key;
+    if (ud.workLabelKey !== key) {
+      this._clearPlotWorkLabel(ud);
+      ud.workLabelKey = key;
       const [lx, lz] = ud.labelPos;
-      rec.group.remove(ud.label);
-      ud.label.material.map.dispose();
-        ud.label.material.dispose();
-      ud.label = this._makeLabelSprite(work.mode === 'upgrade' ? '⬆️' : '🏗️', `${verb} ${sub}`);
-      ud.label.position.set(lx, 2.5, lz);
-      rec.group.add(ud.label);
+      ud.workLabel = this._makeLabelSprite(work.mode === 'upgrade' ? '⬆️' : '🏗️', `${verb} ${sub}`);
+      ud.workLabel.position.set(lx, 2.5, lz);
+      rec.group.add(ud.workLabel);
     }
-    ud.label.visible = true;
+    ud.label.visible = false;
+    ud.workLabel.visible = true;
     if (ud.pips) ud.pips.sprite.visible = false;
     if (ud.tag) ud.tag.visible = false;
+  }
+
+  _clearPlotWorkLabel(data) {
+    if (!data.workLabel) return;
+    data.workLabel.removeFromParent();
+    this._disposeObject3D(data.workLabel);
+    data.workLabel = null;
+    data.workLabelKey = null;
   }
 
   _syncPlots(t) {
     const g = this.game;
     const mh = this.myHero();
+    if (this._lastPlotList !== g.plots || this._lastPlotCount !== g.plots.length) {
+      this._lastPlotList = g.plots;
+      this._lastPlotCount = g.plots.length;
+      const live = new Set(g.plots.map(plot => plot.id));
+      for (const [id, rec] of this.plotMeshes) {
+        if (live.has(id)) continue;
+        rec.group.removeFromParent();
+        this._disposeObject3D(rec.group);
+        this.plotMeshes.delete(id);
+      }
+    }
     if (this._ghostMat) this._ghostMat.opacity = 0.42 + Math.sin(t * 1.8) * 0.08;
     // The highlighted plot is the one the build card would order. A second
     // nearest-ring search can disagree with game.buildTargetFor().
@@ -8195,6 +8214,7 @@ class App {
         this._showPlotWork(rec, plot);
         continue;
       }
+      this._clearPlotWorkLabel(ud);
       if (ud.scaffold) ud.scaffold.visible = false;
 
       if(plot.ruinSection&&!plot.tier)ud.beacon.visible=false;

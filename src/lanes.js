@@ -16,11 +16,10 @@ const DIRS = [
 // Flood the walkable terrain outward from one tile, returning step distance
 // per tile (Infinity where unreachable). Diagonals cost slightly more so the
 // extracted paths hug real ground instead of zig-zagging.
-function floodFrom(map, sx, sz) {
-  const N = map.size;
+function floodFrom(N, walkable, sx, sz) {
   const dist = new Float32Array(N * N).fill(Infinity);
   const start = sz * N + sx;
-  if (!map.isWalkable(sx, sz)) return dist;
+  if (!walkable[start]) return dist;
   dist[start] = 0;
   // Simple bucket queue: costs are 1 or 1.5, so a plain FIFO with relaxation
   // is close enough for path extraction and much cheaper than a heap.
@@ -33,13 +32,13 @@ function floodFrom(map, sx, sz) {
       for (let k = 0; k < DIRS.length; k++) {
         const nx = x + DIRS[k][0], nz = z + DIRS[k][1];
         if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
-        if (!map.isWalkable(nx, nz)) continue;
+        const ni = nz * N + nx;
+        if (!walkable[ni]) continue;
         // No squeezing diagonally between two blocked tiles: nothing that
         // walks can follow that (the flow field and movement refuse it too),
         // and lanes threaded through such pinches left squads on the shore.
-        if (k >= 4 && (!map.isWalkable(nx, z) || !map.isWalkable(x, nz))) continue;
+        if (k >= 4 && (!walkable[z * N + nx] || !walkable[nz * N + x])) continue;
         const nd = d + (k < 4 ? 1 : 1.5);
-        const ni = nz * N + nx;
         if (nd < dist[ni] - 1e-6) {
           dist[ni] = nd;
           next.push(ni);
@@ -49,6 +48,19 @@ function floodFrom(map, sx, sz) {
     frontier = next;
   }
   return dist;
+}
+
+export function createLaneFieldReader(map) {
+  const walkable = new Uint8Array(map.size * map.size);
+  for (let z = 0; z < map.size; z++) {
+    for (let x = 0; x < map.size; x++) walkable[z * map.size + x] = map.isWalkable(x, z);
+  }
+  const fields = new Map();
+  return (x, z) => {
+    const tile = z * map.size + x;
+    if (!fields.has(tile)) fields.set(tile, floodFrom(map.size, walkable, x, z));
+    return fields.get(tile);
+  };
 }
 
 // Walk down a flood field from `to` back to its source, then reverse — giving
@@ -92,7 +104,7 @@ function downsample(path, step = 1) {
 // points: [{ x, z }] — index in this array becomes the node id.
 // Returns { adj, lanes, cost } where lanes is keyed "a:b" (both directions
 // stored) and cost is the walked length of that lane.
-export function buildLaneGraph(map, points, opts = {}) {
+export function buildLaneGraph(map, points, opts = {}, readField) {
   const maxDist = opts.laneMaxDist ?? 46;
   const neighbors = opts.laneNeighbors ?? 3;
   const n = points.length;
@@ -102,7 +114,8 @@ export function buildLaneGraph(map, points, opts = {}) {
   if (!n) return { adj, lanes, cost, size: 0 };
 
   const tiles = points.map((p) => [Math.max(0, Math.min(map.size - 1, p.x | 0)), Math.max(0, Math.min(map.size - 1, p.z | 0))]);
-  const fields = tiles.map(([x, z]) => floodFrom(map, x, z));
+  const fieldFor = readField ?? createLaneFieldReader(map);
+  const fields = tiles.map(([x, z]) => fieldFor(x, z));
 
   const walk = (i, j) => fields[i][tiles[j][1] * map.size + tiles[j][0]];
 

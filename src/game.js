@@ -55,7 +55,7 @@ import { FlowField } from './flowfield.js';
 import { hiveRoster } from './hive-rosters.js';
 import { generatePlots } from './plots.js';
 import { CLAIM_SECONDS, CLAIM_RADIUS, DAILY_UNCLAIMED_SECONDS, KEEP_PRICE, townClaimRadius, heroOnSite, supportsInstantTownClaim } from './claim.js';
-import { buildLaneGraph, nodeRoute, reachableFrom, routeWaypoints } from './lanes.js';
+import { buildLaneGraph, createLaneFieldReader, nodeRoute, reachableFrom, routeWaypoints } from './lanes.js';
 import { clamp, dist2, makeRNG } from './utils.js';
 
 const IDLE = 0, WANDER = 1, AGGRO = 2;
@@ -1436,6 +1436,17 @@ export class Game {
   // Wire the planet's lane graph: capture nodes, then the hives, then the city.
   // Also drops a Forward Camp plot on every capture node — you can only fund it
   // once that node is yours.
+  // Iron Rain's authored ground is immutable during founding. Stage the
+  // fixed spawn fields under the deployment screen rather than on Claim.
+  async primeFoundingRoutes(yieldFrame) {
+    if (!this.map.referenceStudy || this.phase !== 'found') return;
+    const read = this._foundingLaneField = createLaneFieldReader(this.map);
+    for (const point of [...this.nodes, ...this.nests]) {
+      await yieldFrame();
+      read(point.x | 0, point.z | 0);
+    }
+  }
+
   _buildLaneSystems(site) {
     const points = [
       ...this.nodes.map((n) => ({ x: n.x, z: n.z })),
@@ -1445,7 +1456,8 @@ export class Game {
     this.nodes.forEach((n, i) => { n.gi = i; });
     this.nests.forEach((n, i) => { n.gi = this.nodes.length + i; });
     this.cityGi = this.nodes.length + this.nests.length;
-    this.laneGraph = buildLaneGraph(this.map, points, SIEGE);
+    this.laneGraph = buildLaneGraph(this.map, points, SIEGE, this._foundingLaneField);
+    this._foundingLaneField = null;
 
     // Anything the city cannot walk to is marooned — an island, a lake-locked
     // shelf. Leaving it on the map would be content the player can see and
