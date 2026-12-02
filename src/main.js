@@ -6036,6 +6036,7 @@ class App {
     this.ui.roomRoster(this._roomRosterFromGame(game), {
       maxPlayers: Math.min(game.max_players || 4, lobbySeatLimit(game.level, game.mode)),
       hostSlots: game.custom ? game.metadata?.hostSlots || {} : null,
+      savingSlots: this._hostSlotsPending,
       isHost,
       code: game.join_code,
       mode: game.mode || this.ui.selectedMode || 'campaign',
@@ -6442,8 +6443,7 @@ class App {
       const room = this.lobby.game;
       const slots = normalizeHostSlots({ ...room.metadata?.hostSlots, [seat]: slot }, limit, room._players?.map(player => player.seat) || [1]);
       this._hostSlotsPending = true;
-      this.ui.setStartButton({ text: 'Saving lobby setup', disabled: true });
-      for (const control of this.ui.root.querySelectorAll('#room-roster select')) control.disabled = true;
+      this._onRoomUpdate(room);
       try { await this.lobby.updateGameSettings({ hostSlots: slots }); }
       catch (error) {
         this.ui.showBanner(error.message, 'bad', 4000);

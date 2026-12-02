@@ -4364,6 +4364,7 @@ export class UI {
     difficulty = 'normal',
     launchText = '',
     hostSlots = null,
+    savingSlots = false,
   } = {}) {
     const box = this.root.querySelector('#room-roster');
     if (!box) return;
@@ -4396,7 +4397,7 @@ export class UI {
       if (mode !== 'battle-or-ally' || hostSlots == null) return '';
       const team = hostSlots[seat]?.team ?? seat - 1;
       if (!isHost) return `<small>Team ${team + 1}</small>`;
-      return `<label>Team <select data-host-team="${seat}" aria-label="Player ${seat} team">${Array.from({ length: maxPlayers }, (_, i) => option(i, 'Team ' + (i + 1), team)).join('')}</select></label>`;
+      return `<label>Team <select ${savingSlots ? 'disabled' : ''} data-host-team="${seat}" aria-label="Player ${seat} team">${Array.from({ length: maxPlayers }, (_, i) => option(i, 'Team ' + (i + 1), team)).join('')}</select></label>`;
     };
     const slots = [];
     for (let seat = 1; seat <= maxPlayers; seat++) {
@@ -4438,9 +4439,9 @@ export class UI {
               <b>${type === 'computer' ? `Computer · ${escapeHtml(HEROES[configured.hero].name)}` : type === 'closed' ? 'Closed' : 'Open seat'}</b>
               ${type === 'computer' ? `<small>${role} · ${DIFFICULTY[configured.difficulty].label}</small>` : ''}
             </div>
-            ${editable ? `<label>Slot <select data-host-slot="${seat}" aria-label="Player ${seat} slot">${option('open', 'Open', type)}${option('computer', 'Computer', type)}${option('closed', 'Closed', type)}</select></label>
-              ${type === 'computer' ? `<label>Hero <select data-computer-hero="${seat}" aria-label="Player ${seat} computer hero">${Object.entries(HEROES).map(([key, hero]) => option(key, escapeHtml(hero.name), configured.hero)).join('')}</select></label>
-              <label>Difficulty <select data-computer-diff="${seat}" aria-label="Player ${seat} computer difficulty">${Object.entries(DIFFICULTY).map(([key, value]) => option(key, value.label, configured.difficulty)).join('')}</select></label>` : ''}` : ''}
+            ${editable ? `<label>Slot <select ${savingSlots ? 'disabled' : ''} data-host-slot="${seat}" aria-label="Player ${seat} slot">${option('open', 'Open', type)}${option('computer', 'Computer', type)}${option('closed', 'Closed', type)}</select></label>
+              ${type === 'computer' ? `<label>Hero <select ${savingSlots ? 'disabled' : ''} data-computer-hero="${seat}" aria-label="Player ${seat} computer hero">${Object.entries(HEROES).map(([key, hero]) => option(key, escapeHtml(hero.name), configured.hero)).join('')}</select></label>
+              <label>Difficulty <select ${savingSlots ? 'disabled' : ''} data-computer-diff="${seat}" aria-label="Player ${seat} computer difficulty">${Object.entries(DIFFICULTY).map(([key, value]) => option(key, value.label, configured.difficulty)).join('')}</select></label>` : ''}` : ''}
             ${type === 'computer' ? teamLabel(seat) : ''}
           </div>`);
       }
