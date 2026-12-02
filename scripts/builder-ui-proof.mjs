@@ -2,7 +2,7 @@
 export async function proveBuilderUI() {
  const a=window.__app,g=a?.game;if(!g?.builders)throw Error('Found a siege city first');
  a.paused=true;g.gold=100;g.zombies=[];a.frame();
- const select=document.querySelector('#builder-order');select.value='prosper';select.dispatchEvent(new Event('change'));a.frame();
+ document.querySelector('#builder-order').click();document.querySelector('[data-builder-order=prosper]').click();a.frame();
  if(g.builders.order!=='prosper'||g.builders.paused)throw Error('Builder order did not reach simulation');
  const reserve=document.querySelector('#builder-reserve');reserve.value='30';reserve.dispatchEvent(new Event('change'));a.frame();
  if(g.builders.reserve!==30)throw Error('Reserve did not reach simulation');

@@ -225,3 +225,25 @@ test('authored Iron Rain bases use Keep upgrades for independently owned crews',
   const restored = customOpening(CASTLE_FLAGSHIP_ID, 'battle-or-ally', { snapshot: game.snapshot(), heroes: ['sniper', 'scott'] });
   assert.equal(stateHash(restored), stateHash(game));
 });
+
+test('building focus filters discretionary jobs while retaining critical repairs and old saves', () => {
+  const game = fresh(), crew = game.builders;
+  const keep = game.hq;
+  keep.hp = keep.maxHp / 3;
+  order(game, 'towers');
+  const candidates = builderCandidates(game, crew).choices;
+  assert.equal(candidates[0].p.kind, 'hq');
+  assert.equal(candidates[0].a.mode, 'repair');
+  assert.ok(candidates.some(({ p }) => p.kind === 'tower'));
+  assert.ok(candidates.every(({ p }) => ['hq', 'tower'].includes(p.kind)));
+  game.exec({ t: 'builderReserve', gold: 60, p: 0 });
+  ticks(game, 1800);
+  assert.ok(game.gold >= 60);
+
+  const level = levelById(5);
+  const restored = new Game(new TerrainField(level.seed, level.theme, level), 'normal', 'scott', game.snapshot(), 5);
+  assert.equal(restored.builders.order, 'towers');
+  assert.equal(stateHash(restored), stateHash(game));
+  order(restored, 'develop');
+  assert.ok(builderCandidates(restored, restored.builders).choices.some(({ p }) => p.kind !== 'tower'));
+});

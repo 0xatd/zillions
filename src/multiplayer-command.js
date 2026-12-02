@@ -1,3 +1,4 @@
+import { BUILDER_ORDERS } from './builder-orders.js';
 import { normalizeRaiseGroup } from './fortification-group.js';
 import { validAbilitySlot } from './hero-abilities.js';
 // The transport identifies a guest seat; packet payloads never choose it.
@@ -14,7 +15,7 @@ export function guestCommand(input, player, playerCount, game=null) {
   switch (input.t) {
     case 'expandBase':return game?.commanderBases && integer(input.s) && input.s<game.map.sites.length?{...command,s:input.s}:null;
     case 'diplomacy':return game?.castleRelations && input.action==='offer' && integer(input.to) && input.to<playerCount && input.to!==player ? {...command,to:input.to,action:'offer'} : null;
-    case 'builderOrder':return game?.commanderBases && ['maintain','develop','expand','fortify','prosper','mobilize'].includes(input.s)?{...command,s:input.s}:null;
+    case 'builderOrder':return game?.commanderBases && typeof input.s==='string' && Object.hasOwn(BUILDER_ORDERS,input.s)?{...command,s:input.s}:null;
     case 'builderReserve':return game?.commanderBases && integer(input.gold)&&input.gold<=1000?{...command,gold:input.gold}:null;
     case 'builderPause':return game?.commanderBases && typeof input.on==='boolean'?{...command,on:input.on}:null;
     case 'builderDoctrine':return game?.commanderBases && ['tower','wall'].includes(input.kind) && (input.kind==='tower'?['ask','ballista','flame']:['ask','shock','bastion']).includes(input.branch)?{...command,kind:input.kind,branch:input.branch}:null;

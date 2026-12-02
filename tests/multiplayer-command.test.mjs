@@ -38,3 +38,12 @@ test('four seats only; rivals and personal crew commands depend on match rules',
  const crew={t:'builderDoctrine',kind:'wall',branch:'shock'};assert.deepEqual(guestCommand(crew,1,4,co),{...crew,p:1});
  assert.equal(guestCommand({...crew,branch:'ballista'},1,4,co),null);
 });
+
+test('builder focus accepts known orders on personal crews only', () => {
+  const focus = { t: 'builderOrder', s: 'towers' };
+  const game = { commanderBases: [{}, {}] };
+  assert.deepEqual(guestCommand(focus, 1, 2, game), { ...focus, p: 1 });
+  assert.equal(guestCommand(focus, 1, 2), null);
+  assert.equal(guestCommand({ ...focus, p: 0 }, 1, 2, game), null);
+  assert.equal(guestCommand({ ...focus, s: '__proto__' }, 1, 2, game), null);
+});

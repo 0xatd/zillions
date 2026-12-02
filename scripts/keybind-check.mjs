@@ -21,9 +21,9 @@ const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 for (const action of ACTIONS) {
   ok(action.id && action.name, `${action.id}: needs an id and a name`);
   ok(BIND_CONTEXTS[action.context], `${action.id}: unknown context "${action.context}"`);
-  ok(typeof action.default === 'string' && action.default, `${action.id}: no default key`);
+  ok(typeof action.default === 'string', `${action.id}: no default key`);
   ok(action.default === action.default.toLowerCase(), `${action.id}: default key must be lower case`);
-  ok(keyLabel(action.default) !== '—', `${action.id}: default key has no label`);
+  ok(!action.default || keyLabel(action.default) !== '—', `${action.id}: default key has no label`);
 }
 ok(new Set(ACTIONS.map((a) => a.id)).size === ACTIONS.length, 'duplicate action id');
 
@@ -46,7 +46,9 @@ const EXPECTED = {
   attack_move: 'a',
   swap_set: 'x',
   second_bar: 'control',
-  consumable1: '1', consumable2: '2',
+  consumable1: '', consumable2: '',
+  workers_keep: '1', workers_houses: '2', workers_farms: '3', workers_industry: '4', workers_camps: '5',
+  workers_towers: '6', workers_walls: '7', workers_support: '8', workers_outposts: '9', workers_develop: '0',
   build: 'b', build_alt: 'd', cancel_build: 'n',
   stance_defend: 'f1', stance_follow: 'f2', stance_push: 'f3',
   character_sheet: 'c', lattice_panel: 'g',
@@ -55,7 +57,7 @@ const EXPECTED = {
 for (const [id, key] of Object.entries(EXPECTED)) {
   ok(defaults[id] === key, `${id} defaults to "${defaults[id]}", expected "${key}"`);
 }
-// Stances moved off 1/2/3 to free them for consumables. If they come back,
+// Stances leave the number row free for builder focus. If they come back,
 // the product contract has to change with them.
 ok(!['1', '2', '3'].includes(defaults.stance_defend), 'stances must not sit on the number row');
 
@@ -137,7 +139,7 @@ ok(!isHeld(defaults, new Set(['j']), 'move_up'), 'isHeld matched the wrong key')
 // check would miss half of these.
 for (const a of ACTIONS) {
   for (const b of ACTIONS) {
-    if (a.id === b.id) continue;
+    if (a.id === b.id || !defaults[b.id]) continue;
     if (!(a.scopes || []).some((sc) => (b.scopes || []).includes(sc))) continue;
     const probe = { ...defaults, [a.id]: defaults[b.id] };
     ok(conflictsFor(probe, a.id, defaults[b.id]).some((c) => c.id === b.id),
@@ -211,7 +213,7 @@ for (const line of controlsSection.split('\n')) {
   for (const part of match[1].split(',')) documentedKeys.add(part.trim());
 }
 for (const action of ACTIONS) {
-  if (action.reserved || action.context === 'movement') continue;
+  if (action.reserved || action.context === 'movement' || !defaults[action.id]) continue;
   const label = keyLabel(defaults[action.id]);
   ok(documentedKeys.has(label), `README controls table is missing ${label} (${action.name})`);
 }
