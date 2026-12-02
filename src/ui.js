@@ -2919,12 +2919,14 @@ export class UI {
         ...(d.passives || []).map((passive, index) => ({
           kind: `PASSIVE ${index + 1}`, icon: passive.icon, name: passive.name, desc: passive.desc,
         })),
-        ...heroAbilities(d).filter(ability => ability && !ability.passive).map(ability => ({kind:'ACTIVE',name:ability.name,desc:ability.desc,active:true})),
+        ...heroAbilities(d).filter(ability => ability?.passive).map(ability => ({
+          kind: 'PASSIVE', name: ability.name, desc: ability.desc, ability,
+        })),
       ].filter(Boolean);
-      // Active skills live in the command slots, not duplicated in the status strip.
-      kit.innerHTML = entries.filter(entry => !entry.active).map((entry) => `<div class="fight-ability${entry.active ? ' active' : ''}" title="${escapeHtml(entry.desc || '')}">
-        <span>${hudGlyph(entry.kind==='AURA'?'wave':'armor')}</span><b>${escapeHtml(entry.name)}</b><small>${entry.kind}</small>
+      kit.innerHTML = entries.map((entry) => `<div class="fight-ability" title="${escapeHtml(entry.name + ' · ' + (entry.desc || ''))}">
+        <span>${entry.ability ? abilityGlyph(entry.ability) : hudGlyph(entry.kind === 'AURA' ? 'wave' : 'armor')}</span><b>${escapeHtml(entry.name)}</b><small>${entry.kind}</small>
       </div>`).join('');
+      kit.classList.toggle('hidden', entries.length === 0);
     }
     const face = this.root.querySelector('#a-face');
     const klass = character ? MMO_CLASSES[character.classKey] : null;
@@ -2953,8 +2955,6 @@ export class UI {
   setControlMode() {
     const multi = !!this._game?.heroes[this._p]?.def.abilities;
     this.root.querySelector('#actionbar')?.classList.toggle('multi-kit', multi);
-    // Multi-ability leaders use the slot bar. Single-ability leaders use the kit.
-    this.root.querySelector('#fight-kit')?.classList.toggle('hidden', multi);
     this.root.querySelector('#herostats')?.classList.remove('hidden');
   }
 
@@ -3350,12 +3350,14 @@ export class UI {
         const note = game.map.referenceStudy && game.castlePlanVersion >= 1 && castleClaimNotes[site?.referenceId];
         const occupied=index>=0 && game.commanderBases?.some(b=>b.site===index);
         const title = occupied ? 'Already claimed' : note ? 'Claim ' + note[0] : site ? 'Found the city HERE' : 'Found the city — return to the flag';
+        big.removeAttribute('aria-label');
         this._paintBig(big, 'bigaction bell' + (note ? ' fortress-claim' : ''), `<span class="btext">${escapeHtml(title)}<small>${escapeHtml(note ? note[1] : this._keyLabel('build'))}</small></span>`, h.dead || occupied || (!site && game.map.referenceStudy && game.castlePlanVersion >= 1));
       } else {
         this._bigMode = 'cast';
         const cd = Math.max(0, h.abilCd);
         const rank = abilityRank(h.level, h.upgrades);
         const ultRank = (h.upgrades?.ult || 0);
+        big.setAttribute('aria-label', ab.name);
         this._paintBig(big, 'bigaction cast' + (cd > 0 || h.dead ? ' cooling' : ' ready'), `<kbd>${this._keyLabel('ability1')}</kbd>${abilityGlyph(ab)}<span class="hud-ability-name">${escapeHtml(ab.name)}</span><span class="hud-ability-meta">${ab.charges ? `${h.spells?.charges?.[0]?.count ?? ab.charges}/${ab.charges} charges` : !h.def.mana ? `Rank ${rank} · Ult ${ultRank}` : ''}</span>` +
           (cd > 0 ? `<span class="bcd">${Math.ceil(cd)}</span>` : ''), h.dead || cd > 0 || h.spells?.charges?.[0]?.count===0 || (h.spells?.mana ?? h.def.mana ?? 0)<spellManaCost(h,0));
       }
@@ -4335,7 +4337,9 @@ export class UI {
       const p = bySeat.get(seat);
       if (p) {
         const label = p.host ? 'HOST' : `P${seat}`;
-        const who = p.name || this._heroName(p.hero);
+        const hero = HEROES[typeof p.hero === 'object' ? p.hero?.k : p.hero];
+        const heroLabel = hero ? escapeHtml(hero.name) + ' · ' : '';
+        const name = p.you ? `${p.name || 'You'} (you)` : p.name || `Player ${seat}`;
         const state = p.state === 'connected' ? (p.ready ? 'ready · connected' : 'connected')
           : p.state === 'reconnecting' ? 'reconnecting'
           : p.state === 'offline' ? 'offline'
@@ -4347,8 +4351,8 @@ export class UI {
         slots.push(`
           <div class="roomslot ${p.host ? 'host' : ''} ${p.you ? 'you' : ''} state-${p.state || 'connecting'}">
             <span class="roomseat">${label}</span>
-            <b></b>
-            <small>${escapeHtml(who)} · ${state}${unlock}</small>
+            <b>${escapeHtml(name)}</b>
+            <small>${heroLabel}${state}${unlock}</small>
             ${teamLabel(seat)}
             ${isHost && !p.host && p.userId && (hostSlots != null || p.state !== 'connected') ? `<span class="roomslotactions">
               ${code && p.state !== 'connected' ? `<button class="tbtn room-retry" data-user="${escapeHtml(p.userId)}">Reconnect</button>` : ''}
@@ -4384,15 +4388,6 @@ export class UI {
       <div class="roomslots">${slots.join('')}</div>`;
     const selfName = box.querySelector('.roomself b');
     if (selfName) selfName.textContent = `PLAYER ${Math.max(1, Number(self.seat || 1))} · @${self.name || 'you'}`;
-    const names = box.querySelectorAll('.roomslot:not(.open) b');
-    let i = 0;
-    for (let seat = 1; seat <= maxPlayers; seat++) {
-      const p = bySeat.get(seat);
-      if (p && names[i]) {
-        names[i].textContent = p.you ? `${p.name || 'You'} (you)` : (p.name || `Player ${seat}`);
-        i++;
-      }
-    }
     for (const select of box.querySelectorAll('[data-host-slot], [data-computer-hero], [data-computer-diff], [data-host-team]')) {
       select.onchange = () => {
         const seat = Number(select.dataset.hostSlot || select.dataset.computerHero || select.dataset.computerDiff || select.dataset.hostTeam);

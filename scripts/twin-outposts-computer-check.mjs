@@ -42,12 +42,43 @@ try {
   assert.equal(await start.isDisabled(), true);
   await opponent.selectOption('computer');
   await page.getByRole('combobox', { name: 'Player 2 computer hero' }).selectOption('sniper');
-  await page.locator('#herorow .herocard[data-key="tynor"]').click();
+  await page.locator('#herorow .herocard[data-key="sniper"]').click();
   await start.click();
   await page.waitForFunction(() => {
     const app = window.__app;
     return app?.game?.level?.laneDuel && !app._preparingBattlefield && app.game.stats.spent > 0;
   }, null, { timeout: 90000 });
+  assert.equal(await page.locator('#a-name').innerText(), 'Rykus');
+  const abilityNames = ['Microdrone Field', 'Optic Overclock', 'Rail Lance', 'Repulsor Charge'];
+  const verifyAbilityLabels = async () => {
+    for (const name of abilityNames) {
+      const button = page.getByRole('button', { name, exact: true });
+      assert.equal(await button.isVisible(), true);
+      const fits = await button.evaluate(element => {
+        const label = element.querySelector('.hud-ability-name');
+        const text = label.getBoundingClientRect(), frame = element.getBoundingClientRect();
+        return label.scrollWidth <= label.clientWidth + 1 && text.bottom <= frame.bottom + 1;
+      });
+      assert.equal(fits, true, name + ' text fits its command button');
+    }
+  };
+  await verifyAbilityLabels();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await verifyAbilityLabels();
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const passives = page.locator('#fight-kit');
+  assert.equal(await passives.isVisible(), true);
+  assert.deepEqual(await passives.locator('b').allTextContents(), ['Precision Shock', 'Rangefinder']);
+  await page.mouse.move(700, 250);
+  const focus = await page.evaluate(() => __app.focus.x);
+  await page.mouse.move(1364, 250);
+  await page.waitForFunction(x => __app.focus.x > x + 4, focus);
+  await page.mouse.move(700, 250);
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => Math.abs(__app.focus.x - __app.myHero().x) < 1);
+  await page.keyboard.down('ArrowRight');
+  await page.waitForFunction(x => __app.focus.x > x + 4, focus);
+  await page.keyboard.up('ArrowRight');
   const result = await page.evaluate(async () => {
     const { SIM_DT } = await import('/src/config.js');
     const { castleSideResult } = await import('/src/castle-relations.js');
@@ -59,11 +90,11 @@ try {
     app._consumeEvents();
     return { lineup, player, winner: castleSideResult(game.castleRelations)?.winners, time: game.time };
   });
-  assert.deepEqual(result.lineup, ['tynor', 'sniper']);
+  assert.deepEqual(result.lineup, ['sniper', 'sniper']);
   assert.equal(result.player, 0);
   assert.deepEqual(result.winner, [1]);
   assert.deepEqual(errors, []);
-  console.log('Host seat controls and computer victory verified', result);
+  console.log('Host seat controls, camera panning, Rykus HUD, and computer victory verified', result);
 } finally {
   await browser.close();
   await server.close();

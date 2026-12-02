@@ -115,7 +115,7 @@ function segOpen(x0, z0, x1, z1, pass) {
 // v19: preserve both ownership and combined-arms state in one save.
 export const SNAPSHOT_VERSION = BATTLE_SNAPSHOT_VERSION;
 export const isCompatibleSnapshot = snap => {
-  if (![SNAPSHOT_VERSION, 18, 17, 16, 15, 14, 13, 12].includes(snap?.v)) return false;
+  if (![SNAPSHOT_VERSION, 19, 18, 17, 16, 15, 14, 13, 12].includes(snap?.v)) return false;
   const level = levelById(snap.level || 1);
   return !level?.reconstruction || snap.layoutVersion === level.layoutVersion;
 };
@@ -888,6 +888,17 @@ export class Game {
     this.units.sort((a, b) => (a._restoreOrder ?? 0) - (b._restoreOrder ?? 0));
     for (const u of this.units) delete u._restoreOrder;
     if (hadDirectArmyOrders && (this.stance === 'defend' || this.stance === 'rally')) this._anchorDefense();
+    if (snap.v < 20) {
+      const defenders = this.units.filter(unit => !unit.hero && this.stanceFor(unit.ownerSeat) === 'defend'
+        && !unit.holdOrder);
+      for (const unit of defenders) {
+        if (!unit.deck || !this._forwardDefensePost(unit)) continue;
+        const { x, z, dx, dz } = unit.deck;
+        if (unit.deck.climb) [unit.x, unit.z] = this._reseat(x + .5 + dx, z + .5 + dz) || [unit.x, unit.z];
+        unit.deck = null;
+      }
+      if (defenders.length) this._anchorDefense(null, false, defenders);
+    }
     if (timers.bossSpawnT != null) this.bossSpawnT = timers.bossSpawnT;
 
     this.rng.setState(snap.rng);
@@ -1273,6 +1284,7 @@ export class Game {
         });
       }
     }
+    if (firstForOwner && this.stanceFor(p) === 'defend') this._anchorDefense(p);
     if (first && this.firstSiege) {
       const reachable = this.nests.filter((n) => n.alive && !n.offMap);
       const live = reachable.length ? reachable : this.nests.filter((n) => n.alive);
@@ -2005,7 +2017,9 @@ export class Game {
       }
     }
 
-    if(plot.wallWalk && this.stanceFor(plot.ownerSeat)==='defend')this._anchorDefense(plot.ownerSeat);
+    if (plot.kind === 'wall' && plot.role !== 'outer' && this.stanceFor(plot.ownerSeat) === 'defend') {
+      this._anchorDefense(plot.ownerSeat);
+    }
     // Camps are faucets: they muster a squad now, then again on their timer.
     const roster = plotMusterRoster(PLOT_KINDS[plot.kind], def);
     if (roster.length) {
@@ -2022,7 +2036,7 @@ export class Game {
       if (roster.length) {
         const troops = roster.map(({ key, count }) => `${count} ${this.unitDef(key).name}${count === 1 ? '' : 's'}`).join(' · ');
         const guard = def.dmg ? ` Short-range guns add ${def.dmg} damage at ${def.range} tiles.` : '';
-        this.msg(`${PLOT_KINDS[plot.kind].icon} ${def.name} raised: ${troops} every ${def.every}s.${guard} Defend holds the Keep; Follow escorts heroes; Push takes the lanes.`, 'info');
+        this.msg(`${PLOT_KINDS[plot.kind].icon} ${def.name} raised: ${troops} every ${def.every}s.${guard} Defend holds each base; Follow escorts heroes; Push takes the lanes.`, 'info');
       } else {
         this.msg(`${PLOT_KINDS[plot.kind].icon} ${def.name} ${plot.tier > 1 ? 'upgraded' : 'raised'}!`, 'info');
       }
@@ -2361,7 +2375,6 @@ export class Game {
         // Terrain-hugging districts put some doorsteps on a cliff lip.
         if (!this._safeTile(sx, sz)) [sx, sz] = this._reseat(sx, sz) || [sx, sz];
         const u = this._spawnUnit(key, sx, sz, plot.id, plot.ownerSeat, upgrade);
-        u.homeNodeId = plot.nodeId != null ? plot.nodeId : null;
         u.squadId = squadId;
         u.squadIndex = i;
         u.squadSize = count;
@@ -2494,9 +2507,18 @@ export class Game {
     if (byZombie && b.expansionHall){
       this.stats.lost++;loseExpansion(this,b.expansionSite);
       if(this.hq===b)this.hq=this.buildings.find(k=>k.kind==='hq'||k.expansionHall)||null;
+      if (this.stanceFor(b.ownerSeat) === 'defend') this._anchorDefense(b.ownerSeat);
       this._maybeLastCenterLost(b.ownerSeat);return;
     }
     if (byZombie) {
+      // A line can lose several cells in one combat tick. Keep its remaining
+      // defenders posted until the entire section falls.
+      const sectionLost = b.kind === 'wall'
+        && !this.buildings.some(building => building.plotId === b.plotId)
+        && this.plots.some(plot => plot.id === b.plotId && plot.role !== 'outer');
+      if ((b.kind === 'outpost' || sectionLost) && this.stanceFor(b.ownerSeat) === 'defend') {
+        this._anchorDefense(b.ownerSeat);
+      }
       this.stats.lost++;
       this.stats.lostByKind[b.kind] = (this.stats.lostByKind[b.kind] || 0) + 1;
       this.emit({ type: 'bdestroyed', x: b.cx, z: b.cz });
@@ -3544,28 +3566,108 @@ export class Game {
       squadId: null, squadIndex: -1, squadSize: 0,
     };
     if (d !== base) u.rosterUpgrade = upgrade;
-    // Born during a DEFEND order: take a slot on the Keep ring, not a freeze
-    // at the barracks door.
-    if (this.stanceFor(seat) === 'defend' || this.stanceFor(seat) === 'rally') {
+    const stance = this.stanceFor(seat);
+    const forward = stance === 'defend' ? this._forwardDefensePost(u) : null;
+    if (stance === 'defend' || stance === 'rally') {
       let n = 0;
       for (const o of this.units) if (!o.hero && !o.dead) n++;
-      [u.holdX, u.holdZ] = this._defendSlot(u, n + 1, n);
+      [u.holdX, u.holdZ] = this._defendSlot(u, n + 1, n, forward);
     }
-    this.units.push(u);station(this,u);
+    this.units.push(u);
+    station(this, u, forward);
     return u;
   }
 
-  // Army stance — one order for the whole army. DEFEND holds
-  // the line AT THE KEEP (a deterministic ring — the toast has meant this
-  // since the beginning), GUARD escorts the heroes, ATTACK walks the lanes.
-  // Re-pressing DEFEND re-anchors the ring (guests spawn, walls go up, the
-  // line should move) — the other stances stay no-ops on repeat presses.
-  _defendSlot(u, n, i) {
-    const home=this.hqFor(u.ownerSeat??u.expeditionOwner??0);
+  _forwardDefensePost(unit) {
+    if (unit.camp == null) return null;
+    const source = this.plots.find(plot => plot.id === unit.camp);
+    if (!source || source.ownerSeat !== unit.ownerSeat) return null;
+    if (source.expansionSite != null) {
+      return this.buildings.find(building => building.alive && building.expansionHall
+        && building.expansionSite === source.expansionSite && building.ownerSeat === unit.ownerSeat) || null;
+    }
+    if (source.nodeId != null && this.nodes[source.nodeId]?.owner === 'player') {
+      return this.buildings.find(building => building.alive && building.plotId === source.id) || null;
+    }
+    return null;
+  }
+
+  _defensePerimeter(home) {
+    if (!home?.alive) return [];
+    const tiles = new Set();
+    const slots = [];
+    const add = (x, z) => {
+      const tx = Math.floor(x), tz = Math.floor(z);
+      if (!this.map.isWalkable(tx, tz)) return false;
+      const index = tz * this.map.size + tx;
+      // Keep gate apertures clear and spread posts along the walls.
+      if (this.occ[index] || tiles.has(index)) return false;
+      tiles.add(index);
+      slots.push([tx + .5, tz + .5]);
+      return true;
+    };
+
+    if (home.kind === 'outpost' && !home.expansionHall) {
+      // Native Forward Camps have a compact sandbag perimeter. The upgraded
+      // camp's curtains sit 3.35 tiles from the center.
+      const tier = this.plots.find(plot => plot.id === home.plotId)?.tier;
+      const edge = tier >= 2 ? 2.6 : 1.6;
+      for (const offset of [-edge, 0, edge]) {
+        add(home.cx + offset, home.cz - edge);
+        add(home.cx - edge, home.cz + offset);
+        add(home.cx + edge, home.cz + offset);
+        if (offset) add(home.cx + offset, home.cz + edge);
+      }
+      return slots;
+    }
+
+    const walls = this.plots.filter(plot => plot.kind === 'wall' && plot.role !== 'outer'
+      && plot.ownerSeat === home.ownerSeat && plot.expansionSite === home.expansionSite);
+    const live = new Map(this.buildings.filter(building => building.kind === 'wall' && building.alive)
+      .map(building => [building.id, building.plotId]));
+    for (const wall of walls) {
+      for (const [x, z] of wall.tiles || []) {
+        if (live.get(this.occ[z * this.map.size + x]) !== wall.id) continue;
+        const dx = home.cx - (x + .5), dz = home.cz - (z + .5);
+        const length = Math.hypot(dx, dz);
+        if (length < 2) continue;
+        const nx = dx / length, nz = dz / length;
+        const gate = wall.gate?.[0] === x && wall.gate?.[1] === z;
+        if (gate) {
+          for (const side of [-1, 1]) {
+            for (const depth of [1.5, 2.5]) {
+              if (add(x + .5 + nx * depth - nz * side * 2, z + .5 + nz * depth + nx * side * 2)) break;
+            }
+          }
+        } else if (!(wall.arch || []).some(([gx, gz]) => gx === x && gz === z)) {
+          const deck = wall.wallWalk?.find(([wx, wz]) => wx === x && wz === z);
+          if (deck && add(x + .5 + deck[2], z + .5 + deck[3])) continue;
+          for (const depth of [1.5, 2.5]) {
+            if (add(x + .5 + nx * depth, z + .5 + nz * depth)) break;
+          }
+        }
+      }
+    }
+    const angle = ([x, z]) => Math.atan2(z - home.cz, x - home.cx);
+    return slots.sort((a, b) => angle(a) - angle(b));
+  }
+
+  // Defend posts troops along built walls. Rally keeps the whole force
+  // together around the chosen point.
+  _defendSlot(u, n, i, forward = null, perimeter = []) {
+    const home = forward || this.hqFor(u.ownerSeat ?? u.expeditionOwner ?? 0);
     if (!home?.alive) return [u.x, u.z];
-    const rally=this.commanderBases ? this.commanderBases[u.ownerSeat]?.rally : this.armyRally;
-    const anchor=this.stanceFor(u.ownerSeat)==='rally' && rally ? rally : {x:home.cx,z:home.cz};
-    const radius = this.stanceFor(u.ownerSeat) === 'rally' ? Math.min(5.5, 1.5 + Math.sqrt(n) * .4) : 5.5;
+    const rally = this.commanderBases ? this.commanderBases[u.ownerSeat]?.rally : this.armyRally;
+    const rallying = this.stanceFor(u.ownerSeat) === 'rally';
+    if (!rallying && perimeter.length) {
+      const start = Math.floor(i * perimeter.length / Math.max(n, 1));
+      for (let offset = 0; offset < Math.min(perimeter.length, 4); offset++) {
+        const slot = perimeter[(start + offset) % perimeter.length];
+        if (u.def.air || this._fieldReach(u, ...slot) !== -1) return slot;
+      }
+    }
+    const anchor = rallying && rally ? rally : { x: home.cx, z: home.cz };
+    const radius = rallying ? Math.min(5.5, 1.5 + Math.sqrt(n) * .4) : forward ? 4 : 5.5;
     const base = n ? (i / n) * Math.PI * 2 : 0;
     for (let k = 0; k < 12; k++) {
       const a = base + (k / 12) * Math.PI * 2;
@@ -3623,8 +3725,8 @@ export class Game {
   // Re-plan the hold points of every troop without an explicit move order: a
   // muster or a stance change re-seats the rest of the army, but troops the
   // player sent somewhere stay where they were sent until the next order.
-  _anchorDefense(p = null, regroup = false) {
-    const troops = this.units.filter(u => !u.hero && !u.dead && !u.holdOrder
+  _anchorDefense(p = null, regroup = false, units = this.units) {
+    const troops = units.filter(u => !u.hero && !u.dead && !u.holdOrder
       && (!this.commanderBases || p == null || u.ownerSeat === p)
       && (regroup || !this._isReliefTroop(u)))
       .sort((a, b) => {
@@ -3632,9 +3734,23 @@ export class Game {
         return (as < bs ? -1 : as > bs ? 1 : 0)
           || (a.squadIndex ?? 0) - (b.squadIndex ?? 0) || a.id - b.id;
       });
-    for (let i = 0; i < troops.length; i++) {
-      station(this,troops[i]);
-      [troops[i].holdX, troops[i].holdZ] = this._defendSlot(troops[i], troops.length, i);
+    const origins = new Map();
+    const groups = new Map();
+    for (const troop of troops) {
+      if (!origins.has(troop.camp)) {
+        origins.set(troop.camp, this.stanceFor(troop.ownerSeat) === 'defend' ? this._forwardDefensePost(troop) : null);
+      }
+      const forward = origins.get(troop.camp);
+      const home = forward || this.hqFor(troop.ownerSeat ?? troop.expeditionOwner ?? 0);
+      if (!groups.has(home)) groups.set(home, { forward, troops: [] });
+      groups.get(home).troops.push(troop);
+    }
+    for (const [home, { forward, troops: group }] of groups) {
+      const perimeter = this.stanceFor(group[0].ownerSeat) === 'defend' ? this._defensePerimeter(home) : [];
+      group.forEach((troop, index) => {
+        station(this, troop, forward);
+        [troop.holdX, troop.holdZ] = this._defendSlot(troop, group.length, index, forward, perimeter);
+      });
     }
   }
 
@@ -3681,7 +3797,7 @@ export class Game {
     if (st !== 'attack') for (const u of this.units) if (!u.hero && (!this.commanderBases || u.ownerSeat===p)) { u.route = null; u.targetGi = -1; u.gateExit = false; }
     const who = h && h.def ? h.def.name.split(' ')[0] : null;
     this.msg(st === 'defend'
-      ? `🛡️ ${who ? who + ' anchors the defense' : 'The army falls back'} — hold the line at the Keep.`
+      ? `🛡️ ${who ? who + ' anchors the defense' : 'The army falls back'} — hold the line at the Keep and forward posts.`
       : st === 'guard'
       ? `🚩 ${who ? who + ' forms the army around ' + h.def.name : 'The army forms up around the heroes'}.`
       : `⚔️ ${who ? who + ' pushes' : 'The army pushes'} the lanes — take the nodes, then the hives!`, 'info');

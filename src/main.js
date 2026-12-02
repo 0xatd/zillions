@@ -1448,6 +1448,17 @@ class App {
     // Gameplay uses a fixed world/minimap orientation: left in the viewport is
     // left on the minimap. The menu can orbit, but a run must not inherit it.
     this.camYaw = 0;
+    if (level.laneTest) {
+      if (this._worldCameraDistance == null) this._worldCameraDistance = this.camDist;
+      this.camDist = 32;
+      this._camDistTarget = null;
+    } else if (this._worldCameraDistance != null) {
+      this.camDist = this._worldCameraDistance;
+      this._worldCameraDistance = null;
+      this._camDistTarget = null;
+    }
+    this._cameraPinned = true;
+    this._recenter = false;
     this.lastDir = { x: 0, z: 0, s: false };
     this._buildPlotId = null;
     this._buildSiteIdx = null;
@@ -1458,7 +1469,7 @@ class App {
     this.ui.showBanner(replay
       ? `${level.name} — replay. Pause, change speed, or scrub. Follow the leader, or fly the camera.`
       : level.laneDuel
-      ? 'Computer Duel — lead your troops and destroy the rival Keep.'
+      ? 'Twin Outposts Duel — lead your troops and destroy the rival Keep.'
       : level.laneTest
       ? 'Twin Outposts — fight beside your troops, upgrade the West Keep, and destroy the East Outpost.'
       : level.terrainStudy
@@ -3215,6 +3226,7 @@ class App {
     const msg = this._heroPayload(key);
     if (this.mpRole === 'guest' && this.net?.open) this.net.send(msg);
     if (this.mpRole === 'host') this._syncSetupRoster();
+    else if (this.ui._localHostSetup) this.ui.renderLocalHostRoster(this._localHostSlots);
     if (this._shareLobby && this.mpRole === 'host') {
       this._shareLobby = withSeatHero(this._shareLobby, this._shareSelf, key, this._publicName(), Date.now());
       this._sharePublishLobby();
@@ -9289,8 +9301,7 @@ class App {
         this._pointer = { x, y, in: true };
       },
       view: () => ({
-        // Free cursor by default: the mouse is only captured when the player
-        // turned "Lock mouse" on in Settings.
+        // The browser requires a battlefield click before capturing the mouse.
         enabled: this.feel().lockMouse === true,
         playing: battlefieldAllowsLock(document, {
           inMatch: !!(this.game && !this._preparingBattlefield),
@@ -9687,7 +9698,7 @@ class App {
   }
 
   _stanceBanner(stance) {
-    const label = { defend: 'Defend Keep', guard: 'Follow heroes', attack: 'Push lanes' }[stance];
+    const label = { defend: 'Defend bases', guard: 'Follow heroes', attack: 'Push lanes' }[stance];
     if (label) this.ui.showBanner(label, 'info', 1400);
   }
 
@@ -10235,8 +10246,11 @@ class App {
     // dragged the focus off the map). When the clamp moves the focus, re-pose.
     pose();
     const ext = this._viewGroundExtent();
-    const cx = clampViewAxis(this.focus.x, ext.l, ext.r, mapSize);
-    const cz = clampViewAxis(this.focus.z, ext.near, ext.far, mapSize);
+    // Reserve enough camera travel to follow either base in Twin Outposts,
+    // even on a wide display or at maximum zoom.
+    const travel = this.game.level?.laneTest ? mapSize * 0.56 : 0;
+    const cx = clampViewAxis(this.focus.x, ext.l, ext.r, mapSize, undefined, travel);
+    const cz = clampViewAxis(this.focus.z, ext.near, ext.far, mapSize, undefined, travel);
     if (cx !== this.focus.x || cz !== this.focus.z) {
       this.focus.x = cx; this.focus.z = cz;
       pose();

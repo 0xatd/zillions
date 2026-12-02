@@ -1,5 +1,5 @@
 // Rooms, replays, and lockstep hashes describe the same simulation release.
-export const BATTLE_VERSION = 41;
+export const BATTLE_VERSION = 42;
 
 // Saved battles have a separate schema and migration path.
-export const BATTLE_SNAPSHOT_VERSION = 19;
+export const BATTLE_SNAPSHOT_VERSION = 20;

@@ -17,10 +17,11 @@ export function appendMillGates(plots,individual=false){
  }
  return plots;
 }
-export function station(g,u){
+export function station(g,u,forward=null){
  if(!g.hq||u.hero||u.def.range<4||(g.stanceFor?.(u.ownerSeat)??g.stance)!=='defend'||u.deck)return;
  const slots=[];for(const p of g.plots)for(const [x,z,dx,dz]of p.wallWalk||[]){
  if(g.commanderBases&&p.ownerSeat!==u.ownerSeat)continue;
+ if(p.role==='outer'||p.expansionSite!==forward?.expansionSite||(forward&&forward.expansionSite==null))continue;
  const id=g.occ[g.map.idx(x,z)],ax=x+.5+dx,az=z+.5+dz;
  if(!id||!g._safeTile(ax,az)||g.units.some(o=>!o.dead&&o.deck?.id===id))continue;
  slots.push({x,z,dx,dz,id,height:deckHeight(g.map,p,x,z),climb:0,dist:Math.hypot(ax-u.x,az-u.z)});
