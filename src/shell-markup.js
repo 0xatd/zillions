@@ -457,7 +457,7 @@ export function shellMarkup() {
           <div id="modeseg" class="modeseg hidden"></div>
           <div class="steplabel field-label">Battlefield <span id="warstatus" class="warstatus"></span></div>
           <div class="levelrow" id="levelrow"></div>
-          <div class="steplabel hero-label">Your hero <small>— right-click to move or attack-move. Abilities are <span data-bind-label="ability1"></span> <span data-bind-label="ability2"></span> <span data-bind-label="ability3"></span> <span data-bind-label="ability4"></span>. <span data-bind-label="camera_center"></span> centers the camera.</small></div>
+          <div class="steplabel hero-label">Your hero <small>— right-click to move or attack-move. Active abilities display their hotkeys. <span data-bind-label="camera_center"></span> centers the camera.</small></div>
           <div class="herorow" id="herorow"></div>
           <div class="steplabel culture-label">Colony culture <small>— the look of your base and the army your camps train</small></div>
           <div class="diffseg cultureseg" id="cultureseg"></div>
@@ -481,7 +481,7 @@ export function shellMarkup() {
       <div id="screen-help" class="shell-screen hidden">
         <div class="setuphead"><button class="tbtn" id="h-back" type="button">Back</button><h2>How to play</h2></div>
         <div class="howto glass">
-          <div><b>You are the hero.</b> Right-click ground to move or an enemy to pursue and attack. <kbd data-bind-label="attack_move"></kbd> + click attack-moves. <kbd data-bind-label="hero_stop"></kbd> stops; <kbd data-bind-label="hero_hold"></kbd> holds position. Move after your shot releases to kite; moving before release cancels the attack. <kbd data-bind-label="ability1"></kbd> <kbd data-bind-label="ability2"></kbd> <kbd data-bind-label="ability3"></kbd> <kbd data-bind-label="ability4"></kbd> cast your abilities. <kbd data-bind-label="dodge"></kbd> dodge-rolls. <kbd data-bind-label="camera_center"></kbd> centers the camera.</div>
+          <div><b>You are the hero.</b> Right-click ground to move or an enemy to pursue and attack. <kbd data-bind-label="attack_move"></kbd> + click attack-moves. <kbd data-bind-label="hero_stop"></kbd> stops; <kbd data-bind-label="hero_hold"></kbd> holds position. Move after your shot releases to kite; moving before release cancels the attack. Use the hotkeys shown on active ability cards to cast them. <kbd data-bind-label="dodge"></kbd> dodge-rolls. <kbd data-bind-label="camera_center"></kbd> centers the camera.</div>
           <div><b>Select like an RTS.</b> Left-click to select a unit or building. Drag from the ground to select troops. Drag from a building or double-click it to select matching structures. Shift adds to the selection. Right-click moves the selection (the hero when he is in it, or when nothing else is). <kbd data-bind-label="menu"></kbd> clears the selection.</div>
           <div><b>One resource: gold.</b> Income is credited automatically; coins drop from kills, captured nodes and razed hives. Ride through them to collect.</div>
           <div><b>The city is pre-planned.</b> Click any foundation or building — from anywhere on the map — to open its panel, or press <kbd data-bind-label="build"></kbd> for the nearest one. The card lists the price. Click the order, or press <kbd data-bind-label="build"></kbd> again, and the building rises after a few seconds. <kbd data-bind-label="cancel_build"></kbd> refunds it.</div>
