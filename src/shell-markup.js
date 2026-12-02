@@ -86,7 +86,7 @@ export function shellMarkup() {
         <span id="battle-selection-summary" class="hidden" role="status"></span></div>
       <div class="actionmain">
         <div id="heroplate">
-          <span class="hpportrait" id="a-face"></span>
+          <span class="hpportrait" id="a-face"><span class="hud-portrait-static"></span><canvas class="hud-portrait-canvas" aria-hidden="true"></canvas></span>
           <div class="hpinfo">
             <b id="a-name"></b> <span class="hplvl" id="a-lvl">Lv 1</span>
             <div class="hpbar herohp"><div class="hpfill" id="a-hp"></div></div>

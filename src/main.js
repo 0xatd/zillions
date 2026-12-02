@@ -1,3 +1,4 @@
+import { LiveHeroPortrait } from './live-hero-portrait.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
@@ -1119,7 +1120,8 @@ class App {
       p.version=version;p.w=w;p.h=h;
       // A single renderer stamps stills into visible 2D canvases on changes.
       // No GL context per route, per hero card or per idle frame.
-      const renderer=this._portraitRenderer ||= new THREE.WebGLRenderer({antialias:true,alpha:true});
+      const renderer = this._getPortraitRenderer();
+      if (!renderer) return;
       p.renderer=renderer;
       const pixelRatio=Math.min(devicePixelRatio||1,1.5);
       renderer.setPixelRatio(pixelRatio);renderer.setSize(w,h,false);
@@ -1128,6 +1130,40 @@ class App {
       p.canvas.width=renderer.domElement.width;p.canvas.height=renderer.domElement.height;
       p.canvas.getContext('2d').drawImage(renderer.domElement,0,0);
     }
+  }
+
+  _getPortraitRenderer() {
+    if (this._portraitRendererFailed) return null;
+    try {
+      return this._portraitRenderer ||= new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    } catch {
+      this._portraitRendererFailed = true;
+      return null;
+    }
+  }
+
+  _renderBattlePortrait() {
+    const hero = !this.replay && this.mpRole !== 'spectator' ? this.myHero() : null;
+    this._portraitMotion ||= window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (!hero || this._portraitMotion.matches || this.game?.over) {
+      if (this._battlePortrait?.hero) this._battlePortrait.clear();
+      return;
+    }
+    if (document.hidden) return;
+    if (!this._battlePortrait) {
+      const canvas = this.ui.root.querySelector('#a-face .hud-portrait-canvas');
+      if (!canvas) return;
+      this._battlePortrait = new LiveHeroPortrait(canvas, {
+        makeModel: (unit) => this._heroBody(unit),
+        disposeModel: (model) => this._disposeObject3D(model),
+        renderer: () => this._getPortraitRenderer(),
+      });
+    }
+    this._battlePortrait.render(hero, {
+      now: performance.now(),
+      revision: this._appearanceRevision,
+      paused: this.paused || !this.ui.overlayHidden(),
+    });
   }
 
   // ---------------- match tickets ----------------
@@ -1549,6 +1585,7 @@ class App {
   }
 
   _clearWorldMeshes() {
+    this._battlePortrait?.clear();
     clearTynorCues(this);
     clearNightshedEffects(this);
     clearRykusFields(this);
@@ -11433,6 +11470,9 @@ class App {
 
         case 'deny': this.audio.deny(); break;
         case 'cast': {
+          if (!this.replay && this.mpRole !== 'spectator' && e.heroId === this.myHero()?.id) {
+            this._battlePortrait?.noteCast(this.myHero(), e.key, performance.now());
+          }
           this._presentCue(e);
           const caster = this.unitMeshes.get(e.heroId);
           if (e.key === 'assassinate') {
@@ -12027,6 +12067,7 @@ class App {
       });
     }
     this._renderCharacterPreview(t);
+    this._renderBattlePortrait();
   }
 }
 

@@ -2054,3 +2054,12 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
 @media(max-width:760px),(max-height:500px) {
  #command-deck.armored-console #ability-slots .hud-secondary-ability {grid-row:2;}
 }
+
+.hud-portrait-static {display:contents;}
+.hud-portrait-canvas {position:absolute;inset:0;display:block;width:100%;height:100%;opacity:0;pointer-events:none;}
+.hpportrait:has(.portrait-live) .hud-portrait-static {visibility:hidden;}
+.hud-portrait-canvas.portrait-live {opacity:1;}
+@media(prefers-reduced-motion:reduce) {
+ .hpportrait:has(.portrait-live) .hud-portrait-static {visibility:visible;}
+ .hud-portrait-canvas.portrait-live {opacity:0;}
+}

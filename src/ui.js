@@ -3026,7 +3026,7 @@ export class UI {
       </div>`).join('');
       kit.classList.toggle('hidden', entries.length === 0);
     }
-    const face = this.root.querySelector('#a-face');
+    const face = this.root.querySelector('#a-face .hud-portrait-static');
     const klass = character ? MMO_CLASSES[character.classKey] : null;
     face.innerHTML = character && !character.chapterLeader ? klass.icon : PORTRAITS[d.key] ? `<img src="${PORTRAITS[d.key]}" loading="lazy" decoding="async" onerror="this.parentElement.textContent='${d.icon}'" alt="">` : d.icon;
     this.root.querySelector('#a-name').textContent = character ? (character.chapterLeader ? character.name : `${character.name} · ${klass.name}`) : d.name;
