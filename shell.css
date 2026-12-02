@@ -156,11 +156,11 @@ body { font-family: var(--font-display); }
 .character-cards { display: flex; gap: 8px; }
 .character-row, .new-card { min-width: 160px; min-height: 72px; padding: 8px; background: var(--glass); border: 1px solid var(--line); color: var(--ink); text-align: left; }
 #toasts { position: absolute; top: 72px; right: 16px; left: auto; z-index: var(--z-toast); display: flex; flex-direction: column; gap: 8px; width: min(320px, 32vw); pointer-events: none; }
-.toast { pointer-events: auto; display: flex; gap: 8px; align-items: center; padding: 10px 12px; background: var(--glass-strong); border: 1px solid var(--line); color: var(--ink); animation: toast-in 0.28s ease-out; }
+.toast { pointer-events: none; display: flex; gap: 8px; align-items: center; padding: 10px 12px; background: var(--glass-strong); border: 1px solid var(--line); color: var(--ink); animation: toast-in 0.28s ease-out; }
 .toast-bad, .toast-danger { border-color: var(--danger); }
 .toast-good { border-color: var(--good); }
 .toast-text { flex: 1; }
-.toast-action, .toast-close { background: transparent; border: 1px solid var(--line); color: var(--ink); cursor: pointer; }
+.toast-action, .toast-close { pointer-events: auto; background: transparent; border: 1px solid var(--line); color: var(--ink); cursor: pointer; }
 @keyframes toast-in { from { transform: translateY(-12px); opacity: 0; } }
 .confirm-sheet { position: absolute; inset: 0; z-index: var(--z-confirm); display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.45); }
 .confirm-card { width: min(440px, 90vw); padding: 20px; }
@@ -1967,4 +1967,81 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
   #screen-setup.match-lobby .roomslot select {min-height:44px;}
   #screen-setup.match-lobby .match-options summary small {display:block; margin:2px 0 0;}
   #screen-setup.match-lobby :is(#s-start,.match-ready-actions:not(:empty)) {margin-inline:12px;}
+}
+
+/* Current battlefield selection keeps its own readout beside hero commands. */
+#battle-selection-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #cde5ec;
+  font-size: 12px;
+  line-height: 1.2;
+}
+#command-deck .commandtop:has(#battle-selection-summary:not(.hidden)) .hud-console-title { display: none; }
+.inspect-building-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.inspect-building-list button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  text-align: start;
+}
+.inspect-building-list button small { flex-shrink: 0; opacity: .8; }
+.inspect-building-orders {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #4a6575;
+}
+.inspect-building-orders button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  text-align: start;
+  border-color: #ba9b63;
+}
+.inspect-building-orders small { flex-shrink: 0; color: #f6d990; }
+/* Level gains light the battlefield and give the commander a clear readout. */
+#hero-level-up {
+  position: absolute;
+  z-index: var(--z-hud-float);
+  bottom: calc(100% + 14px);
+  left: 50%;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  max-width: calc(100vw - 24px);
+  padding: 7px 18px;
+  border: 1px solid #dbb46a;
+  border-left: 4px solid #ffe29c;
+  background: linear-gradient(102deg, #3b2c1d, #12202c 72%);
+  box-shadow: 0 4px 20px #080e16b3, 0 0 14px #ffc76933;
+  color: #fff0c4;
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: hero-level-up-appear 220ms ease-out both;
+}
+#hero-level-up.hidden,
+#ui:has(#overlay:not(.hidden)) #hero-level-up {display: none;}
+.hero-level-up-number {font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap;}
+.hero-level-up-points {color: #ecdbc0; font-size: 13px;}
+@keyframes hero-level-up-appear {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+@media (max-width: 600px) {
+  #hero-level-up {width:max-content; padding-inline:12px; gap:8px;}
+  .hero-level-up-number {font-size: 18px;}
+  .hero-level-up-points {font-size: 12px;}
+}
+@media (prefers-reduced-motion: reduce) {
+  #hero-level-up {animation: none;}
 }

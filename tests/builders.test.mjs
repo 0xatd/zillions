@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Game} from '../src/game.js';
 import {TerrainField} from '../src/terrain.js';
-import {levelById,SIEGE} from '../src/config.js';
+import {CASTLE_FLAGSHIP_ID,levelById,SIEGE,SIM_DT} from '../src/config.js';
+import {LANE_DUEL_ID,LANE_TEST_ID} from '../src/lane-test.js';
+import {OCCUPATION_AWARD} from '../src/castle-occupation.js';
 import {updateBuilders,builderCandidates} from '../src/builders.js';
 import {stateHash} from '../src/lockstep-hash.js';
 function fresh(){const l=levelById(5),g=new Game(new TerrainField(l.seed,l.theme,{size:l.size,nests:l.nests}),'normal','scott',null,5);g.foundCity(0,0);g.gold=400;g.zombies=[];return g;}
@@ -144,4 +146,82 @@ test('Maintain rebuilds a safe previously built fort without recalling its escor
  order(g,'develop');assert.ok(!builderCandidates(g,b).choices.some(c=>c.p.id===other.id));
  const rebuilt=g.buildings.find(x=>x.plotId===wall.id);g._damageBuilding(rebuilt,rebuilt.maxHp+1);g.buildings=g.buildings.filter(x=>x.alive);
  g.zombies=[{x:wall.cx,z:wall.cz,hp:100,dead:false}];order(g,'maintain');assert.ok(!builderCandidates(g,b).choices.some(c=>c.p.id===wall.id),'hostile work site remains unsafe');
+});
+
+function customOpening(id, mode = 'campaign', { snapshot = null, heroes = 'sniper' } = {}) {
+  const level = levelById(id);
+  const map = new TerrainField(level.seed, level.theme, level);
+  const game = new Game(map, 'normal', heroes, snapshot, id, mode, { rngSeed: 47, builderOpening: true });
+  if (!snapshot && game.phase === 'found' && mode !== 'labyrinth') {
+    for (let player = 0; player < game.heroes.length; player++) {
+      const site = map.sites[player];
+      Object.assign(game.heroes[player], { x: site.x, z: site.z + 3 });
+      game.foundCity(player, player, OCCUPATION_AWARD);
+    }
+  }
+  return game;
+}
+
+test('new Custom Games fund the first Develop jobs without granting a free army', () => {
+  for (const [id, mode] of [[1, 'campaign'], [2, 'campaign'], [1, 'survival'], [CASTLE_FLAGSHIP_ID, 'campaign']]) {
+    const game = customOpening(id, mode);
+    assert.equal(game.builders.paused, false);
+    assert.equal(game.builders.order, 'develop');
+    assert.equal(game.units.filter(unit => !unit.hero).length, 0);
+    for (let tick = 0; tick < 19 / SIM_DT; tick++) game.update(SIM_DT);
+    assert.ok(game.builders.completed >= 2, `map ${id} ${mode} completes construction`);
+    assert.ok(game.plots.some(plot => plot.kind.startsWith('camp_') && plot.tier), `map ${id} ${mode} musters its first squad`);
+    assert.ok(game.units.some(unit => !unit.hero));
+  }
+  for (const id of [LANE_TEST_ID, LANE_DUEL_ID, 9001]) {
+    const game = customOpening(id, id === 9001 ? 'labyrinth' : 'campaign');
+    assert.equal(game.builderOpening, false);
+  }
+  const old = fresh();
+  const restoredOld = customOpening(5,'campaign',{snapshot:old.snapshot(),heroes:'scott'});
+  assert.equal(restoredOld.builderOpening, false);
+  assert.equal(restoredOld.builders.paused, true);
+});
+
+test('Auto-Workshop tiers grow the crew, speed paid work and survive restore', () => {
+  const game = customOpening(2);
+  game.gold = 400;
+  const workshop = game.plots.find(plot => plot.kind === 'workshop');
+  const job = game.plots.find(plot => plot.kind === 'house');
+  const work = { mode: 'build', cost: game.tierDef(job, 1).cost };
+  assert.match(game.plotOffers(workshop)[0].blurb, /2 builders/);
+  assert.ok(game.beginWork(job, work, { owner: 'crew', player: 0 }));
+  game._updatePlots(0.5);
+  const remaining = job.work.left;
+  game._construct(workshop, true);
+  assert.deepEqual([game.builders.workers, game.builders.rate], [2, 1.25]);
+  game._updatePlots(0.5);
+  assert.equal(remaining - job.work.left, 0.625);
+  game._construct(workshop, true);
+  assert.deepEqual([game.builders.workers, game.builders.rate], [3, 1.5]);
+  game._construct(workshop, true);
+  assert.deepEqual([game.builders.workers, game.builders.rate], [4, 1.75]);
+  const restored = customOpening(2, 'campaign', { snapshot: game.snapshot() });
+  assert.deepEqual(restored.builders, game.builders);
+  assert.equal(stateHash(restored), stateHash(game));
+
+  const workshopBuilding = game.buildings.find(building => building.plotId === workshop.id);
+  game._destroyBuilding(workshopBuilding, true);
+  assert.deepEqual([game.builders.workers, game.builders.rate], [1, 1]);
+  assert.ok(job.work?.left > 0, 'work remains paid when the crew shrinks');
+  game._rebuildPlot(workshop);
+  assert.deepEqual([game.builders.workers, game.builders.rate], [4, 1.75]);
+});
+
+test('authored Iron Rain bases use Keep upgrades for independently owned crews', () => {
+  const game = customOpening(CASTLE_FLAGSHIP_ID, 'battle-or-ally', { heroes: ['sniper', 'scott'] });
+  assert.ok(game.commanderBases.every(base => base.crew && !base.crew.paused));
+  assert.ok(!game.plots.some(plot => plot.kind === 'workshop'));
+  assert.equal(game.units.filter(unit => !unit.hero).length, 0);
+  const keep = game.plots.find(plot => plot.kind === 'hq' && plot.ownerSeat === 1);
+  assert.match(game.plotOffers(keep)[0].blurb, /2 builders/);
+  game._construct(keep, true);
+  assert.deepEqual(game.commanderBases.map(base => [base.crew.workers, base.crew.rate]), [[1, 1], [2, 1.25]]);
+  const restored = customOpening(CASTLE_FLAGSHIP_ID, 'battle-or-ally', { snapshot: game.snapshot(), heroes: ['sniper', 'scott'] });
+  assert.equal(stateHash(restored), stateHash(game));
 });

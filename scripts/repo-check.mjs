@@ -244,8 +244,8 @@ assert.match(mainSource, /!this\.game && actionFor\(this\.binds\(\), k, 'hub'\) 
 assert.match(uiSource, /toggleCharacterScreen\(\)[\s\S]*characterOpen[\s\S]*this\._showScreen\('main'\)/, 'the character-screen shortcut must toggle back to the world');
 assert.match(uiSource, /id="m-logout">LOG OUT/, 'the signed-in character screen must expose logout');
 assert.match(mainSource, /async _signOut\(\)[\s\S]*this\.auth\.signOut\(\)/, 'logout must terminate the account session');
-assert.match(uiSource, /this\._mmExploredGame !== game[\s\S]*document\.createElement\('canvas'\)/, 'minimap exploration memory must reset per match and use a cached mask');
-assert.match(uiSource, /game\.heroes\[this\._p\] === u/, 'the minimap must identify the local co-op hero, not always player one');
+assert.match(uiSource, /rememberFog\(game, visionSources, N\)[\s\S]*this\._mmExploredRevision !== memory\.revision/, 'minimap exploration must use the shared match mask and update only on revision changes');
+assert.match(uiSource, /controlledHero = controlling \? game\.heroes\[p\] : null/, 'the minimap identifies the controlled seat and omits its marker in Watch');
 
 const architecture = read('docs/architecture.md');
 for (const rel of [

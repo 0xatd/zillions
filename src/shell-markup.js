@@ -57,6 +57,7 @@ export function shellMarkup() {
     <div id="bossbar" class="hidden"><b id="boss-name"></b><div class="bossfillwrap"><div id="boss-fill"></div></div></div>
     <div id="combat-alert" class="combat-alert hidden" role="status" aria-live="polite"></div>
     <div id="wave-approach" class="wave-approach hidden" aria-hidden="true"><b>➤</b><small></small></div>
+    <span id="hero-locator" class="hero-locator hidden" aria-hidden="true">YOU</span>
     <button type="button" id="hero-indicator" class="hero-indicator hidden" aria-hidden="true" aria-label="Center the camera on your hero" title="Center the camera on your hero"><b>➤</b><small></small></button>
     <div id="messages"></div><nav id="combat-locations" class="hidden" aria-label="Active battles"></nav>
     <aside id="battle-details" class="battle-details hidden" aria-label="Battlefield details">
@@ -72,12 +73,16 @@ export function shellMarkup() {
     </div>
 
     <div id="command-deck" aria-label="Battle commands">
+    <div id="hero-level-up" class="hidden" role="status" aria-atomic="true">
+      <b class="hero-level-up-number"></b><span class="hero-level-up-points"></span>
+    </div>
     <div id="minimap-wrap" class="hidden">
       <canvas id="minimap-base"></canvas>
-      <canvas id="minimap-top"></canvas>
+      <canvas id="minimap-top" aria-label="Battlefield minimap" title="Clear: visible terrain · Dim: explored terrain · Dark: unexplored terrain"></canvas>
     </div>
     <div id="actionbar" class="hidden">
-      <div class="commandtop"></div>
+      <div class="commandtop">
+        <span id="battle-selection-summary" class="hidden" role="status"></span></div>
       <div class="actionmain">
         <div id="heroplate">
           <span class="hpportrait" id="a-face"></span>
@@ -476,7 +481,7 @@ export function shellMarkup() {
         <div class="setuphead"><button class="tbtn" id="h-back" type="button">Back</button><h2>How to play</h2></div>
         <div class="howto glass">
           <div><b>You are the hero.</b> Right-click ground to move or an enemy to pursue and attack. <kbd data-bind-label="attack_move"></kbd> + click attack-moves. <kbd data-bind-label="hero_stop"></kbd> stops; <kbd data-bind-label="hero_hold"></kbd> holds position. Move after your shot releases to kite; moving before release cancels the attack. <kbd data-bind-label="ability1"></kbd> <kbd data-bind-label="ability2"></kbd> <kbd data-bind-label="ability3"></kbd> <kbd data-bind-label="ability4"></kbd> cast your abilities. <kbd data-bind-label="dodge"></kbd> dodge-rolls. <kbd data-bind-label="camera_center"></kbd> centers the camera.</div>
-          <div><b>Select like an RTS.</b> Left-click selects a unit or building; drag a box to select your troops; Shift-click adds. Right-click moves the selection (the hero when he is in it, or when nothing else is). <kbd data-bind-label="menu"></kbd> clears the selection.</div>
+          <div><b>Select like an RTS.</b> Left-click to select a unit or building. Drag from the ground to select troops. Drag from a building or double-click it to select matching structures. Shift adds to the selection. Right-click moves the selection (the hero when he is in it, or when nothing else is). <kbd data-bind-label="menu"></kbd> clears the selection.</div>
           <div><b>One resource: gold.</b> Income is credited automatically; coins drop from kills, captured nodes and razed hives. Ride through them to collect.</div>
           <div><b>The city is pre-planned.</b> Click any foundation or building — from anywhere on the map — to open its panel, or press <kbd data-bind-label="build"></kbd> for the nearest one. The card lists the price. Click the order, or press <kbd data-bind-label="build"></kbd> again, and the building rises after a few seconds. <kbd data-bind-label="cancel_build"></kbd> refunds it.</div>
           <div><b>Camps muster automatically.</b> Each camp sends out a fresh squad on a timer. Press <kbd data-bind-label="stance_push"></kbd> to send the army down the lanes. If the colony has a Motor Pool, choose which vehicles it musters.</div>

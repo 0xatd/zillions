@@ -1,10 +1,11 @@
 # Colony builder orders
 
-A siege has one shared, visible crew. It starts paused when the city is founded.
-The host chooses an order beside the army controls. Other players see its work
-but cannot change the shared spending policy. The host may still pause or
-change policy while their hero is down. Manual construction still works.
-Labyrinth has no crew or builder controls.
+In a fresh Custom Game with base construction, a visible crew starts on Develop
+as soon as its Keep rises. Camps provide the first combat squads. Choose another
+order beside the army controls, pause, or protect part of the treasury. In co-op,
+the host directs the shared crew. In games with separate Keeps, each commander
+directs their own crew. Story battles keep their paused opening crew. Twin
+Outposts keeps its scripted opening and Labyrinth has no crew.
 
 ## Orders
 
@@ -28,7 +29,11 @@ not safe work sites: escort the crew or push enemies back.
 
 The default protected reserve is 10 gold, adjustable from 0 to 1000. A new job
 requires its full price above the reserve. The crew pays that price on arrival
-and waits out the same construction timer a hero order uses. If another player
+and works against the normal construction timer. Each completed Auto-Workshop
+tier adds one worker and 25% crew work speed, up to four workers. At sites without
+a Workshop plot, Keep upgrades provide the same increase. The best eligible
+structure sets the crew size. If that structure falls, paid work continues at the
+available rate. Manual construction runs at the standard rate. If another player
 spends during the wait, the crew stays on the job it already paid for. Pause,
 order changes, invalid targets, and retreat refund the whole price. A hero
 order cannot start on a plot the crew is already building; cancelling that job

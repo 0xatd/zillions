@@ -13,6 +13,12 @@ test('hero on screen: no chip, even right at the edge', () => {
   assert.equal(heroIndicator({ x: 1, y: 1, z: 0.5 }, opts), null);
 });
 
+test('a projected hero covered by HUD still gets a recenter chip', () => {
+  const marker = heroIndicator({ x: 0.1, y: -0.8, z: 0.5 }, { ...opts, covered: true });
+  assert.equal(marker.y, 520);
+  assert.ok(marker.x > 640);
+});
+
 test('hero off to the right: chip on the right inset edge, pointing right', () => {
   const m = heroIndicator({ x: 1.4, y: 0, z: 0.5 }, opts);
   assert.equal(m.x, 1280 - 40);

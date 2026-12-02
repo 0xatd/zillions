@@ -46,7 +46,7 @@ function workHtml(card, keys) {
     ? 'It keeps working until the timer ends.'
     : 'It becomes active when the timer ends.';
   return `<div class="build-progress" role="progressbar" aria-label="${verb}" aria-valuenow="${Math.round(progress * 100)}"><span style="width:${Math.round(progress * 100)}%"></span></div>
-        <p>${verb} · ${Math.max(0, Math.ceil(work.left))}s left · ${Math.ceil(work.cost)} gold paid. ${note}</p>
+        <p>${verb} · ${Math.max(0, Math.ceil(work.left / (card.workRate || 1)))}s left · ${Math.ceil(work.cost)} gold paid. ${note}</p>
         ${card.canCancel ? `<button type="button" data-build-cancel data-plot="${card.plotId}">Cancel · ${esc(keys.cancel || 'N')} · refund</button>` : ''}`;
 }
 

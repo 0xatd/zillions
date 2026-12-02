@@ -393,6 +393,13 @@ to open ground; secondary war-road crossings can add side gates. Their towers
 sit on gate flanks with reserved courtyard routes, not in the middle of transit.
 Compact flag-centered satellites remain open positions, not enclosed bases.
 
+Fresh Iron Rain layouts move ordinary income plots onto buildable ground on the
+Keep side of existing walls and within a tier-one tower's range. The placement
+pass keeps existing access to gates and buildings. It preserves authored
+resource spurs and bonus annexes, including the exposed southwest pearl mill.
+Counterweight Cut and Bellwether retain their narrow approaches and room limits.
+Saved layouts retain their original registered plot coordinates.
+
 `tests/perimeter.test.mjs` checks all 15 founding sites at every wall tier:
 closure with gates blocked, reachability with gates open, and outer defenders'
 position/range. Movement regressions cover gate-jamb collision and diagonal

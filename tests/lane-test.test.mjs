@@ -137,3 +137,53 @@ test('two human commanders in Duel remain human after snapshot restore', () => {
   assert.deepEqual(restored.computerSeats, {});
   assert.equal(stateHash(restored), stateHash(game));
 });
+
+test('duel rifle attacks use a cancellable windup and deterministic rival projectiles', () => {
+  const duel = levelById(LANE_DUEL_ID);
+  const make = (snapshot = null) => new Game(new TerrainField(duel.seed, duel.theme, duel),
+    'normal', [{ k: 'sniper' }, { k: 'tynor', human: true }], snapshot, duel.id);
+  const game = make();
+  const [rykus, tynor] = game.heroes;
+  const step = sim => {
+    sim.time += SIM_DT;
+    sim._updateUnits(SIM_DT);
+    sim._updateHero(SIM_DT);
+  };
+  game.units = [rykus, tynor];
+  rykus.x = 21;
+  tynor.x = 27;
+  tynor.z = rykus.z = 24;
+  game.exec({ t: 'hhalt', k: 'stop', p: 1 });
+  const health = tynor.hp;
+
+  step(game);
+  assert.equal(rykus.attack.id, tynor.id);
+  assert.equal(rykus.attack.rival, true);
+  assert.equal(tynor.hp, health);
+  assert.equal(rykus.attackShots.length, 0);
+  game.exec({ t: 'hhalt', k: 'stop', p: 0 });
+  step(game);
+  assert.equal(rykus.attack, null);
+  assert.equal(rykus.attackShots.length, 0);
+  game.exec({ t: 'hhalt', k: 'hold', p: 0 });
+  for (let frame = 0; frame < 20 && !rykus.attackShots.length; frame++) step(game);
+  assert.equal(tynor.hp, health);
+  assert.equal(rykus.attackShots[0]?.rival, true);
+  assert.ok(game.events.some(event => event.type === 'herorelease'
+    && event.heroKey === 'sniper' && event.targetId === tynor.id && event.targetKind === 'rival'));
+
+  game.exec({ t: 'hhalt', k: 'stop', p: 0 });
+  const restored = make(game.snapshot());
+  const allied = make(game.snapshot());
+  allied.castleRelations.sides[1] = allied.castleRelations.sides[0];
+  for (let frame = 0; frame < 6; frame++) {
+    step(game);
+    step(restored);
+    step(allied);
+    assert.equal(stateHash(restored), stateHash(game));
+  }
+  assert.ok(tynor.hp < health);
+  assert.equal(allied.heroes[1].hp, health);
+  assert.ok(game.events.some(event => event.type === 'heroimpact'
+    && event.heroKey === 'sniper' && event.targetId === tynor.id && event.damage > 0));
+});

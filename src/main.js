@@ -1,3 +1,4 @@
+import { fortificationFamily } from './fortification-group.js';
 import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { clearTynorCues, syncTynorCues } from './tynor-visuals.js';
 import { plotPresentationRole } from './plot-presentation.js';
@@ -69,7 +70,7 @@ import { buildCinderCourtyard } from './cinder-fortress-art.js';
 import { cinderGateLandmarks } from './cinder-fortress-plan.js';
 import {
   PLOT_KINDS, SIM_DT, MAP_SIZE, LEVELS, levelById, isLocalCastleTrial, PAY_RADIUS, PLOT_PICK_RADIUS, THREAT, SIEGE, TOWER_PRIORITY,
-  ITEMS, BOSS_DROPS, UNITS, TILE, TILE_INFO, LABYRINTH_LEVELS, HEROES, cultureKey,
+  ITEMS, itemInfo, BOSS_DROPS, UNITS, TILE, TILE_INFO, LABYRINTH_LEVELS, HEROES, cultureKey,
 } from './config.js';
 import { setActiveCulture, activeCulture } from './cultures.js';
 import { GameMap, setMapKit } from './map.js';
@@ -138,7 +139,7 @@ import {
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey } from './keybinds.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
-import { pointerOrder, selectionOrders, unitsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
+import { pointerOrder, selectionOrders, unitsInBox, plotsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
 import { CLAIM_SECONDS, KEEP_PRICE, claimState } from './claim.js';
 import {
   MMO_CLASSES, makeMmoCharacter, normalizeMmoCharacters, selectedMmoCharacter,
@@ -146,9 +147,10 @@ import {
 } from './mmo-characters.js';
 import {
   FOG_DARKNESS,
-  FOG_EDGE_SOFTNESS,
+  FOG_BOUNDARY_FEATHER,
+  FOG_EXPLORED_VEIL,
   FOG_INNER_VEIL,
-  fogVisionSources, fogBuildingSources, fogMobileSources, paintBuildingSight, setFogViewer,rivalInView,
+  fogVisionSources, fogBuildingSources, fogMobileSources, paintBuildingSight, rememberFog, carryFogExploration, setFogViewer,rivalInView,
   MAX_VISION_SOURCES,
 } from './fog-of-war.js';
 
@@ -299,6 +301,7 @@ class App {
     // rings, the HUD card and what a right-click orders. Presentation state;
     // the orders themselves are lockstep commands.
     this._selection = new Set();
+    this._buildingSelection = new Set();
     this._selectionRings = new Map();
     this._boxDrag = null;
     this.payCoins = [];         // arcing purse-coins in flight (Thronefall build FX)
@@ -367,6 +370,8 @@ class App {
       onBuildCancel: (id) => this.issue({ t: 'unraise', p: this.myPlayer, id }),
       onBuildClose: () => this._closeBuildPanel(),
       onDetailsClose: () => this._clearSelection(),
+      onInspectBuilding: (id) => this._selectBuildings([id]),
+      onBuildGroup: (offer) => this._orderFortificationGroup(offer),
       onBuildFound: (site) => this._tryFound(site),
       isMatchLive: () => !!(this.game && !this.game.over),
       onRally: (g) => { this.audio.init(); this.issue({ t: 'rally', g, p: this.myPlayer }); },
@@ -419,8 +424,14 @@ class App {
       onLocateKeep: () => this._lookAtKeep(),
       onCenterHero: () => this._centerOnHero(),
       onHeroUpgrade: (key) => this.issue({ t: 'heroUpgrade', key, p: this.myPlayer }),
+      onDropFieldItem: (i, key) => this.issue({ t: 'drop', p: this.myPlayer, i, key }),
+      onMoveToLoot: (id) => {
+        const loot = this.game?.loot.find(item => item.id === id && !item.hidden);
+        if (loot && visibleInFog(fogVisionSources(this.game), loot.x, loot.z)) this._issueWorldOrder('move', loot);
+      },
       onBlessing: (i) => this.issue({ t: 'blessing', i, p: this.myPlayer }),
       onLook: (x, z) => this._lookAt(x, z),
+      onMinimapOrder: (x, z, button) => this._issueMinimapOrder(x, z, button),
       onBuilder: (c) => this.issue({...c,p:this.myPlayer}),
       onFocusEnemy: (id) => this.issue({t:'focus',p:this.myPlayer,id}),
       onAttackEnemy: id => this._attackInspectedEnemy(id),
@@ -1259,6 +1270,8 @@ class App {
   // ---------------- game start ----------------
 
   async startGame(difficulty, heroKey, mp = null, snap = null) {
+    const previousFogGame = snap && mp?.preserveFog && this.netMode && this.mpRole === 'guest'
+      && mp.myPlayer === this.myPlayer ? this.game : null;
     this._customBattle = this._isCustomBattle();
     if(this._customBattle)this._worldEncounter=null;
     this._seedRun = !!this._startingSeedRun;
@@ -1329,7 +1342,10 @@ class App {
     this.pal = level.theme.palette; // drives sky/fog grading
     const matchSeed = daily ? daily.seed : (forcedSeed != null ? forcedSeed : this._match.seed);
     this.game = new Game(this.map, daily ? 'normal' : difficulty, heroKeys, snap, levelId, mode,
-      { ...(Number.isInteger(matchSeed) ? {rngSeed:matchSeed} : {}),culture:cultureId,...(daily?{daily}:{}),worldArmy:this._match.world ? this._match.world.army || [this._match.world.troops] : [] });
+      { ...(Number.isInteger(matchSeed) ? {rngSeed:matchSeed} : {}), culture:cultureId, ...(daily?{daily}:{}),
+        worldArmy:this._match.world ? this._match.world.army || [this._match.world.troops] : [],
+        builderOpening:this._customBattle });
+    if (previousFogGame) carryFogExploration(previousFogGame, this.game, mp.myPlayer);
     // Every played run keeps an input log so it can be shared. A resumed run
     // continues the log it saved. A resume without one, and a spectator, cannot
     // be replayed from the first step.
@@ -1475,6 +1491,8 @@ class App {
     this._buildSiteIdx = null;
     this._buildCardOpen = false;
     this._selection.clear();
+    this._buildingSelection.clear();
+    this._lastBuildingClick = null;
     this._boxDrag = null;
     if (this.ui.setControlMode) this.ui.setControlMode();
     this.ui.showBanner(replay
@@ -2199,12 +2217,15 @@ class App {
     if (!this.game) return;
     this.lootMeshes = this.lootMeshes || new Map();
     const live = new Set();
+    const vision = this.game.loot.length ? fogVisionSources(this.game) : [];
     for (const l of this.game.loot) {
-      if (l.hidden) continue;
+      const visible = !l.hidden && visibleInFog(vision, l.x, l.z);
       live.add(l.id);
       let mesh = this.lootMeshes.get(l.id);
+      if (mesh) mesh.visible = visible;
+      if (!visible) continue;
       if (!mesh) {
-        const it = ITEMS[l.key];
+        const it = itemInfo(l.key);
         mesh = new THREE.Group();
         const gem = new THREE.Mesh(
           new THREE.OctahedronGeometry(0.34, 0),
@@ -2217,6 +2238,7 @@ class App {
         label.position.y = 1.5;
         label.scale.set(2.2, 1.1, 1);
         mesh.add(label);
+        mesh.userData.label = label;
         mesh.userData.gy = this.map.groundY(l.x, l.z);
         mesh.position.set(l.x, mesh.userData.gy, l.z);
         this.scene.add(mesh);
@@ -2231,11 +2253,42 @@ class App {
       this._disposeObject3D(mesh);
       this.lootMeshes.delete(id);
     }
+    const pointer = this._pointer;
+    const browsing = this.lootMeshes.size && pointer?.in && !this.paused && !this.game.over && this.ui.overlayHidden()
+      && !document.querySelector('dialog[open]') && document.elementFromPoint(pointer.x, pointer.y) === this.canvas;
+    const loot = browsing ? this._lootUnderPointer(pointer.x, pointer.y) : null;
+    this.ui.showItemTooltip('field-loot', loot?.key, pointer?.x, pointer?.y);
+  }
+
+  _lootUnderPointer(x, y) {
+    if (!this.lootMeshes?.size) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    const point = new THREE.Vector3();
+    let best = null, distance = 20;
+    for (const item of this.game.loot) {
+      const mesh = this.lootMeshes.get(item.id);
+      if (item.hidden || !mesh?.visible) continue;
+      for (const height of [0, mesh.userData.label.position.y]) {
+        point.copy(mesh.position);
+        point.y += height;
+        point.project(this.camera);
+        if (point.z < -1 || point.z > 1) continue;
+        const dx = rect.left + (point.x + 1) * rect.width / 2 - x;
+        const dy = rect.top + (1 - point.y) * rect.height / 2 - y;
+        const radius = Math.hypot(dx, dy);
+        if (radius < distance) {
+          best = item;
+          distance = radius;
+        }
+      }
+    }
+    return best;
   }
 
   _clearLootMeshes() {
     for (const m of (this.lootMeshes || new Map()).values()) { this.scene.remove(m); this._disposeObject3D(m); }
     this.lootMeshes = new Map();
+    this.ui.showItemTooltip('field-loot');
   }
 
   _clearNestMeshes() {
@@ -2684,6 +2737,7 @@ class App {
       this.scene.remove(this.fogOfWar.mesh);
       this.fogOfWar.mesh.geometry.dispose();
       this.fogOfWar.buildingSight.dispose();
+      this.fogOfWar.exploredSight.dispose();
       this.fogOfWar.material.dispose();
       this.fogOfWar = null;
     }
@@ -3501,11 +3555,13 @@ class App {
       return result;
     } catch (error) {
       const code = error?.message || 'daily_unverified';
-      if (code === 'daily_unverified' || code === 'daily_closed' || code === 'invalid_replay') {
+      if (code === 'daily_unverified' || code === 'daily_closed' || code === 'invalid_replay' || code === 'unsupported_replay_version') {
         this._dropStashedDaily(stashed);
       }
-      const text = code === 'daily_unverified'
-        ? 'The server replay did not match this run, so the score was not saved.'
+      const text = code === 'unsupported_replay_version'
+        ? 'This Daily Siege was played on an earlier version. Play today’s siege again to submit a score.'
+        : code === 'daily_unverified'
+          ? 'The server replay did not match this run, so the score was not saved.'
         : code === 'daily_timeout'
           ? 'The server could not finish checking this run in time. It is still saved on this browser.'
           : code === 'sign_in_required'
@@ -5551,7 +5607,9 @@ class App {
       this._resyncBuffer = new Map();
       this.ui.setWaiting(true, 'Restoring the battlefield from the host…');
       for (const [pw, pc] of m.recent || []) if (pw != null && pc) this._resyncBuffer.set(pw, pc);
-      this.startGame(m.snap.diff, null, { myPlayer: m.you, role: 'guest', match: this._sharedMatch(m.match) }, m.snap)
+      this.startGame(m.snap.diff, null, {
+        myPlayer: m.you, role: 'guest', preserveFog: true, match: this._sharedMatch(m.match),
+      }, m.snap)
         .then(() => {
           const buf = this._resyncBuffer || new Map();
           const next = Math.ceil(m.frame / NET_STEP);
@@ -7224,9 +7282,11 @@ class App {
     let n = 0;
     for (let i = 0; i < this.projectiles.length; i++) {
       const p = this.projectiles[i];
-      if(p.targetId!=null){
-        const target=p.targetKind==='nest'?this.game?.nests.find(n=>n.id===p.targetId):this.game?.zombies.find(z=>z.id===p.targetId);
-        if(target)p.to.set(target.x,this.map.groundY(target.x,target.z)+.7,target.z);
+      if (p.targetId != null) {
+        const targets = p.targetKind === 'nest' ? this.game?.nests
+          : p.targetKind === 'rival' ? this.game?.units : this.game?.zombies;
+        const target = targets?.find(unit => unit.id === p.targetId);
+        if (target) p.to.set(target.x, this.map.groundY(target.x, target.z) + .7, target.z);
       }
       if(p.sourceHero!=null){
         const hero=this.game?.heroes.find(h=>h.id===p.sourceHero);
@@ -8909,20 +8969,32 @@ class App {
     if(!b||b.recover>0){if(this._builderMesh)this._builderMesh.visible=false;return;}
     if(!this._builderMesh){
       const crew=new THREE.Group();crew.name='colony-builder';
+      const rig=new THREE.Group();
       const armor=new THREE.MeshStandardMaterial({color:0xe7b44c,roughness:.75});
       const dark=new THREE.MeshStandardMaterial({color:0x293c4b,roughness:.8});
       const light=new THREE.MeshBasicMaterial({color:0x8eeaff});
-      const box=(w,h,d,x,y,z,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;crew.add(m);return m;};
+      const box=(w,h,d,x,y,z,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;rig.add(m);return m;};
       box(.7,.75,.5,0,.85,0,armor);box(.46,.4,.43,0,1.43,0,armor);box(.4,.12,.04,0,1.46,.23,light);
       box(.23,.55,.27,-.22,.27,0,dark);box(.23,.55,.27,.22,.27,0,dark);
       box(.23,.6,.23,-.49,.88,0,armor);box(.23,.6,.23,.49,.88,0,armor);
-      box(.5,.48,.27,0,.94,-.4,dark);crew.userData.tool=box(.2,.18,.7,.5,.62,.3,dark);
-      const ring=new THREE.Mesh(new THREE.RingGeometry(.65,.76,24),new THREE.MeshBasicMaterial({color:0xe7b44c,side:THREE.DoubleSide,transparent:true,opacity:.65,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.05;crew.add(ring);
+      box(.5,.48,.27,0,.94,-.4,dark);
+      box(.2,.18,.7,.5,.62,.3,dark).name='construction-tool';
+      const ring=new THREE.Mesh(new THREE.RingGeometry(.65,.76,24),new THREE.MeshBasicMaterial({color:0xe7b44c,side:THREE.DoubleSide,transparent:true,opacity:.65,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.05;rig.add(ring);
+      crew.add(rig);
+      for (const [x,z] of [[-.95,-.85],[.95,-.85],[0,-1.7]]) {
+        const assistant=rig.clone();
+        assistant.position.set(x,0,z);
+        crew.add(assistant);
+      }
       this._builderMesh=crew;
     }
     const m=this._builderMesh;if(!m.parent)this.scene.add(m);m.visible=true;
     m.position.set(b.x,this.map.groundY(b.x,b.z)+(b.status==='Travelling'?Math.abs(Math.sin(t*9))*.06:0),b.z);
-    m.userData.tool.rotation.x=['Building','Repairing','Rebuilding','Upgrading'].includes(b.status)?Math.sin(t*14)*.2:0;
+    const working=['Building','Repairing','Rebuilding','Upgrading'].includes(b.status);
+    m.children.forEach((rig,i)=>{
+      rig.visible=i<(b.workers||1);
+      rig.getObjectByName('construction-tool').rotation.x=working?Math.sin(t*14+i)*.2:0;
+    });
     if(b.route[0])m.rotation.y=Math.atan2(b.route[0][0]-b.x,b.route[0][1]-b.z);
   }
 
@@ -8965,7 +9037,12 @@ class App {
       cue(hero.x,hero.z,g.heroRange(hero),0x7edac1,.25);
     if(hero?.attack)cue(hero.x,hero.z,.65,0xffd27a,.35+.6*(1-hero.attack.t/hero.attack.duration));
     if(hero&&!hero.dead&&this.pendingAbility!=null){
-      const ab=heroAbility(hero.def,this.pendingAbility);if(ab?.range)cue(hero.x,hero.z,ab.range,0x7edac1,.4);
+      const ab = heroAbility(hero.def, this.pendingAbility);
+      if (ab?.range) cue(hero.x, hero.z, ab.range, 0x7edac1, .4);
+      if (ab?.crossBandBonus) {
+        cue(hero.x, hero.z, 4, 0xcba0ff, .45);
+        cue(hero.x, hero.z, 7, 0xffcf8a, .45);
+      }
     }
     for(const caster of g.heroes)for(const e of caster.spells?.effects||[]){
       if ((e.kind === 'blast' || e.kind === 'zone' || e.kind === 'ward') && e.key !== 'shrapnel' && visible(e.x, e.z)) {
@@ -8991,6 +9068,8 @@ class App {
   // is presentation state only; it never enters commands, snapshots, or
   // lockstep hashes.
   _updateTacticalSelection() {
+    this._paintBattleSelectionSummary();
+    this._paintBuildingFootprints();
     if(this._inspectRing)this._inspectRing.visible=false;
     let enemyShown=false;
     const selected=this.ui._battlePanel;
@@ -9019,6 +9098,14 @@ class App {
     this._paintSelectionRings(alive);
     if(alive.length){this.tacticalVisuals.setSelection(meshes,0x83e8ff);return;}
     if(enemyShown){this.tacticalVisuals.setSelection([]);return;}
+    if (this._buildingSelection.size) {
+      const meshes = [...this.buildingMeshes.values()]
+        .filter(({ b, mesh }) => b.alive && mesh.visible && this._buildingSelection.has(b.plotId))
+        .map(({ mesh }) => mesh);
+      const markers = [...this._buildingSelection].map(id => this.plotMeshes.get(id)?.group).filter(group => group?.visible);
+      this.tacticalVisuals.setSelection([...meshes, ...markers], 0xffdf72);
+      return;
+    }
     const h = this.myHero();
     if (!this.game || !h || h.dead || this.game.phase !== 'live') {
       this.tacticalVisuals.setSelection([]);
@@ -9044,6 +9131,91 @@ class App {
     const color = target.act.mode === 'repair' || target.act.mode === 'rebuild' ? 0x75dfff
       : target.act.mode === 'branch' ? 0xd49aff : 0xffdf72;
     this.tacticalVisuals.setSelection([building ? building.mesh : plot?.group], color);
+  }
+
+  _paintBuildingFootprints() {
+    const game = this.game;
+    const ids = !this.replay && game && !game.over ? [...this._buildingSelection] : [];
+    const key = ids.join(',');
+    if (this._buildingFootprints?.game === game && this._buildingFootprints.key === key) return;
+    if (this._buildingFootprints) {
+      const { mesh } = this._buildingFootprints;
+      if (mesh) {
+        this.scene.remove(mesh);
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      }
+      this._buildingFootprints = null;
+    }
+    if (!ids.length) return;
+    const segments = [];
+    const tile = (x, z, size = 1) => {
+      const points = [[x, z], [x + size, z], [x + size, z + size], [x, z + size]];
+      const vertices = points.map(([px, pz]) => [px, this.map.groundY(px, pz) + .18, pz]);
+      for (let i = 0; i < 4; i++) segments.push(...vertices[i], ...vertices[(i + 1) % 4]);
+    };
+    for (const plot of game.plots) {
+      if (!this._buildingSelection.has(plot.id)) continue;
+      if (plot.kind === 'wall') plot.tiles.forEach(([x, z]) => tile(x, z));
+      else tile(plot.x - .12, plot.z - .12, plot.size + .24);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(segments, 3));
+    const material = new THREE.LineBasicMaterial({ color: 0xffd471, transparent: true, opacity: .9 });
+    const mesh = new THREE.LineSegments(geometry, material);
+    this.scene.add(mesh);
+    this._buildingFootprints = { game, key, mesh };
+  }
+
+  _paintBattleSelectionSummary() {
+    const game = this.game;
+    if (!game || game.over || this.replay) { this.ui.showBattleSelection(''); return; }
+    if (this._buildingSelection.size || (this._buildCardOpen && this._buildPlotId != null)) {
+      const grouped = this._buildingSelection.size > 0;
+      const plots = game.plots.filter(plot => grouped ? this._buildingSelection.has(plot.id) : plot.id === this._buildPlotId);
+      if (grouped) {
+        const built = new Set(game.buildings.filter(building => building.alive).map(building => building.plotId));
+        const live = plots.filter(plot => this._isSelectableBuilding(plot, built));
+        if (live.length !== this._buildingSelection.size) {
+          this._selectBuildings(live.map(plot => plot.id));
+          this._paintBattleSelectionSummary();
+          return;
+        }
+        const label = plot => fortificationFamily(plot) === 'gate' ? 'Gate'
+          : fortificationFamily(plot) === 'wall' ? 'Wall section' : PLOT_KINDS[plot.kind].name;
+        const family = fortificationFamily(live[0]);
+        const unit = family && live.every(plot => fortificationFamily(plot) === family)
+          ? family === 'gate' ? 'gates' : 'wall sections' : 'buildings';
+        this.ui.showBattleSelection(`${live.length} ${unit}`, this._summarizeSelected(live, label));
+      } else if (plots[0] && game._ownsPlot(this.myPlayer, plots[0]) && !game.plotLocked(plots[0]) && game.firstSiegePlotVisible(plots[0])) {
+        const plot = plots[0];
+        this.ui.showBattleSelection(plot.name || PLOT_KINDS[plot.kind].name, plot.tier ? 'Building' : 'Build site');
+      } else this.ui.showBattleSelection('');
+      return;
+    }
+    if (this._buildCardOpen && this._buildSiteIdx != null) {
+      this.ui.showBattleSelection(game.map.sites[this._buildSiteIdx]?.name || 'Founding site');
+      return;
+    }
+    const inspected = this.ui._battlePanel;
+    if (inspected?.mode === 'unit' && inspected.enemy && inspected.game === game) {
+      const enemy = game.zombies.find(unit => unit.id === inspected.id && !unit.dead && unit.hp > 0);
+      this.ui.showBattleSelection(enemy && visibleInFog(fogVisionSources(game), enemy.x, enemy.z) ? enemy.def.name || 'Enemy' : '');
+      return;
+    }
+    if (!this._selection.size) { this.ui.showBattleSelection(''); return; }
+    const units = game.units.filter(unit => this._selection.has(unit.id) && !unit.dead && unit.hp > 0);
+    if (units.length > 1) this.ui.showBattleSelection(`${units.length} units`, this._summarizeSelected(units, unit => unit.def.name));
+    else this.ui.showBattleSelection(units[0]?.def.name || '', units[0]?.hero ? 'Hero' : units.length ? 'Troop' : '');
+  }
+
+  _summarizeSelected(entries, labelFor) {
+    const counts = new Map();
+    for (const entry of entries) {
+      const label = labelFor(entry);
+      counts.set(label, (counts.get(label) || 0) + 1);
+    }
+    return [...counts].map(([label, count]) => `${count}× ${label}`).join(' · ');
   }
 
   // Rings under the selected units, pooled per unit id and capped like the
@@ -9229,7 +9401,7 @@ class App {
         case 'attack_move':
           e.preventDefault();
           this._attackMoveArmed = !this._attackMoveArmed;
-          this.ui.showBanner(this._attackMoveArmed ? 'Attack-move armed. Click the ground or an enemy.' : 'Attack-move cancelled.', 'info', 1600);
+          this.ui.showBanner(this._attackMoveArmed ? 'Attack-move armed. Click the ground, an enemy, or the minimap.' : 'Attack-move cancelled.', 'info', 1600);
           break;
         case 'camera_center':
           e.preventDefault();
@@ -9272,7 +9444,7 @@ class App {
         case 'menu': if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed) {this.pendingAbility=null;this._attackMoveArmed=false;this._rallyArmed=false;break;}
           // Esc peels one layer at a time: the selection, then the building
           // panel, then an inspected enemy, then the menu.
-          if (this._selection.size) { this._clearSelection(); break; }
+          if (this._selection.size || this._buildingSelection.size) { this._clearSelection(); break; }
           if (this._buildCardOpen) { this._closeBuildPanel(); break; }
           if(this.ui._battlePanel){this.ui._battlePanel=null;this.ui.root.querySelector('#battle-details').classList.add('hidden');}else this.togglePauseMenu(); break;
         default:
@@ -9364,7 +9536,7 @@ class App {
         this._issuePointerOrder(e);
         return;
       }
-      if (e.button !== 0) return;
+      if (e.button !== 0 || this.replay || this.mpRole === 'spectator') return;
       const rect=cv.getBoundingClientRect(),vision=fogVisionSources(this.game);
       let best=null,closest=26;
       for(const [actors,enemy] of [[this.game.units,false],[this.game.zombies,true]])for(const unit of actors){
@@ -9391,7 +9563,11 @@ class App {
           const hit=ray.intersectObject(this.terrain,true)[0];
           if (!hit) return;
           const target={x:hit.point.x,z:hit.point.z};
-          if (!spellTarget(this.game,h,ab,target)) {this.ui.showBanner('Choose a point closer to your hero.', 'info');return;}
+          if (!spellTarget(this.game, h, ab, target)) {
+            const hint = ab.friendlyRelay ? 'Choose visible, open ground nearby or at a friendly base.' : 'Choose a point your hero can reach with this ability.';
+            this.ui.showBanner(hint, 'info');
+            return;
+          }
           this.issue({t:'cast',p:this.myPlayer,slot,...target});
         }
         this.pendingAbility=null;return;
@@ -9399,14 +9575,19 @@ class App {
       // A press is always a potential box. What it means is decided on
       // release: no movement makes it a click (unit, plot, flag or clear
       // ground), movement makes it a box-select.
+      const startPlot = best
+        ? (closest > 13 ? this._plotUnderPointer(e, { exactOnly: true }) : null)
+        : this._plotUnderPointer(e);
+      if (startPlot) best = null;
       this._boxDrag={id:e.pointerId,x:e.clientX,y:e.clientY,shift:e.shiftKey,moved:false,
-        enemy:!!best?.enemy,unit:best?.unit||null,world:best?.world||null};
+        enemy:!!best?.enemy,unit:best?.unit||null,world:best?.world||null,
+        structure: startPlot && this._isSelectableBuilding(startPlot) ? startPlot : null};
+      if (e.isTrusted && !this.pointerLock?.isLocked()) cv.setPointerCapture?.(e.pointerId);
     });
     cv.addEventListener('pointermove', (e) => {
       if (!this._boxDrag || e.pointerId !== this._boxDrag.id) return;
       if (!this._boxDrag.moved && Math.hypot(e.clientX - this._boxDrag.x, e.clientY - this._boxDrag.y) < 5) return;
       this._boxDrag.moved = true;
-      if (combinedArmsFor(this.game?.levelId, this.game?.mode)) return;
       this._paintSelectBox(this._boxDrag.x, this._boxDrag.y, e.clientX, e.clientY);
     });
     cv.addEventListener('pointerup', (e) => {
@@ -9415,7 +9596,7 @@ class App {
       this._boxDrag = null;
       this._paintSelectBox(null);
       if (drag.moved) {
-        if (!combinedArmsFor(this.game?.levelId, this.game?.mode)) this._boxSelect(drag, e);
+        this._boxSelect(drag, e);
         return;
       }
       this._clickSelect(drag, e);
@@ -9444,27 +9625,18 @@ class App {
           return;
         }
       }
-      const ownedRef=this.map.sites[this.game.commanderBases?.[this.myPlayer]?.site??this.game.site]?.referenceId;
-      const perimeter=ownedRef==='played-south'?this.terrain?.userData.rainJar:ownedRef==='played-south-central'?this.terrain?.userData.wickOak:ownedRef==='played-SE'?this.terrain?.userData.hartsTable:ownedRef==='defended-east-shelf'?this.terrain?.userData.prismShelf:ownedRef==='played-SW'?this.terrain?.userData.pearlBell:ownedRef==='defended-west-cove'?this.terrain?.userData.emptySaddle:ownedRef==='defended-river-fortress'?this.terrain?.userData.heronFerry:ownedRef==='P26'?this.terrain?.userData.letterwing:ownedRef==='P27'?this.terrain?.userData.ninthDescent:ownedRef==='P25'?this.terrain?.userData.blueLung:ownedRef==='P22'?this.terrain?.userData.stoneFace:ownedRef==='P23'?this.terrain?.userData.paintedGiant:ownedRef==='P20'?this.terrain?.userData.redKilns:ownedRef==='P21'?this.terrain?.userData.violetStair:ownedRef==='P19'?this.terrain?.userData.lanternWhale:ownedRef==='P18'?this.terrain?.userData.bellTrench:ownedRef==='P16'?this.terrain?.userData.nightDial:ownedRef==='P17'?this.terrain?.userData.mourningLoom:ownedRef==='P15'?this.terrain?.userData.rotaryYard:ownedRef==='P13'?this.terrain?.userData.lastGrip:ownedRef==='P14'?this.terrain?.userData.siphonCrown:ownedRef==='P12'?this.terrain?.userData.lastAssembly:ownedRef==='P11'?this.terrain?.userData.ledger:ownedRef==='P10'?this.terrain?.userData.starling:ownedRef==='P08'?this.terrain?.userData.orchard:ownedRef==='P07'?this.terrain?.userData.emberVault:ownedRef==='P05'?this.terrain?.userData.hollowKeel:ownedRef==='P04'?this.terrain?.userData.stormglass:ownedRef==='P03'?this.terrain?.userData.harp:ownedRef==='P02'?this.terrain?.userData.cutRuin:ownedRef==='P01'?this.terrain?.userData.coastalRuins?.userData.lockFootings:ownedRef==='P06'?this.terrain?.userData.ravinePerimeter:this.terrain?.userData.millPerimeter;
-      if(!this.replay&&perimeter?.visible&&this.game.phase==='live'){
-        const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),this.camera);
-        const sections=perimeter.children.filter(s=>s.visible&&s.userData.plotId!=null);
-        const hit=ray.intersectObjects(sections,true)[0];
-        const land=this.terrain.getObjectByName('terrain');
-        if(hit&&(!land||(ray.intersectObject(land,false)[0]?.distance??Infinity)>=hit.distance-.04)){this.issue({t:'restoreRuin',p:this.myPlayer,id:hit.object.parent.userData.plotId});return;}
-      }
 
     if (drag.unit) {
+      this._lastBuildingClick = null;
       if (drag.enemy) {
         // Do not inspect an enemy through an occluding terrain ridge.
         const direction = drag.world.clone().sub(this.camera.position), distance = direction.length();
         const ray = new THREE.Raycaster(this.camera.position, direction.normalize(), 0, distance - .2);
         if (!ray.intersectObject(this.terrain, true).length) {
+          this._closeBuildPanel();
+          this._clearSelection();
           this.ui.inspectUnit(this.game, drag.unit, true, { touch: e.pointerType === 'touch' });
         }
-      } else if (combinedArmsFor(this.game.levelId, this.game.mode)) {
-        this._closeBuildPanel();
-        this.ui.inspectUnit(this.game, drag.unit);
       } else {
         // Double-click takes every unit of that kind nearby, as Warcraft 3 does.
         const now = performance.now();
@@ -9481,11 +9653,41 @@ class App {
       return;
     }
     this.ui._battlePanel = null;
-    const plot = this._plotUnderPointer(e);
-    if (plot) { this._buildSiteIdx = null; this._buildPlotId = plot.id; this._buildCardOpen = true; this._clearSelection(); return; }
+    const plot = drag.structure || this._plotUnderPointer(e);
+    if (plot) {
+      const hero = this.myHero();
+      if (plot.ruinSection && (!plot.tier || (plot.ruined && plot.clickRebuild)) && !drag.shift
+        && hero && !hero.dead && Math.hypot(hero.x - plot.cx, hero.z - plot.cz) <= 5) {
+        this.issue({ t: 'restoreRuin', p: this.myPlayer, id: plot.id });
+      }
+      if (this._isSelectableBuilding(plot)) {
+        const now = performance.now();
+        const kind = fortificationFamily(plot) || plot.kind;
+        const sameKind = !drag.shift && isDoubleClick(this._lastBuildingClick, now, kind);
+        this._lastBuildingClick = sameKind ? null : { t: now, kind };
+        const ids = sameKind ? this._buildingsInBox({
+          x0: rect.left, y0: rect.top, x1: rect.right, y1: rect.bottom,
+        }, kind) : [plot.id];
+        this._selectBuildings([...new Set([...ids, plot.id])], { shift: drag.shift, toggle: true });
+      } else {
+        this._lastBuildingClick = null;
+        this._clearSelection();
+        this._buildSiteIdx = null;
+        this._buildPlotId = plot.id;
+        this._buildCardOpen = true;
+      }
+      return;
+    }
+    this._lastBuildingClick = null;
     const site = this._siteUnderPointer(e);
     if (site != null) { this._buildSiteIdx = site; this._buildPlotId = null; this._buildCardOpen = true; this._clearSelection(); return; }
     this._closeBuildPanel();
+    const loot = this._lootUnderPointer(e.clientX, e.clientY);
+    if (loot) {
+      this._clearSelection();
+      this.ui.inspectLoot(this.game, loot, e.pointerType === 'touch');
+      return;
+    }
     if (e.pointerType === 'touch') {
       const ground = this._groundUnderPointer(e);
       if (ground) this._issueWorldOrder('move', ground);
@@ -9502,13 +9704,72 @@ class App {
     const live = (ids || []).filter(id => this.game?.units.some(u => u.id===id && !u.dead && u.hp>0 &&
       (!this.game.commanderBases || (u.hero ? this.game.heroes.indexOf(u) : u.ownerSeat) === this.myPlayer)));
     this._selection = new Set(applySelection(this._selection, live, { shift, toggle }));
+    this._buildingSelection.clear();
     this._closeBuildPanel();
     this._refreshSelectionPanel();
   }
 
   _clearSelection() {
     this._selection.clear();
+    this._buildingSelection.clear();
     this.ui._battlePanel = null;
+  }
+
+  _isSelectableBuilding(plot, built) {
+    return !!plot && this.game.phase === 'live'
+      && this.game._ownsPlot(this.myPlayer, plot) && !this.game.plotLocked(plot)
+      && this.game.firstSiegePlotVisible(plot)
+      && (fortificationFamily(plot) || (built ? built.has(plot.id)
+        : this.game.buildings.some(building => building.alive && building.plotId === plot.id)));
+  }
+
+  _selectBuildings(ids, { shift = false, toggle = false } = {}) {
+    const built = new Set(this.game.buildings.filter(building => building.alive).map(building => building.plotId));
+    const valid = this.game.plots.filter(plot => ids.includes(plot.id) && this._isSelectableBuilding(plot, built)).map(plot => plot.id);
+    const current = this._buildingSelection.size ? this._buildingSelection : new Set([this._buildPlotId]);
+    const kept = this.game.plots.filter(plot => current.has(plot.id))
+      .filter(plot => this._isSelectableBuilding(plot, built)).map(plot => plot.id);
+    const next = applySelection(kept, valid, { shift, toggle });
+    this._clearSelection();
+    this._closeBuildPanel();
+    if (next.length === 1) {
+      this._buildPlotId = next[0];
+      this._buildCardOpen = true;
+    } else if (next.length > 1) {
+      this._buildingSelection = new Set(next);
+      this.ui.inspectBuildings(this.game, next);
+    }
+  }
+
+  _projectSelectionPoint(x, z, height, rect) {
+    const world = new THREE.Vector3(x, this.map.groundY(x, z) + height, z);
+    const screen = world.project(this.camera);
+    return {
+      x: rect.left + (screen.x + 1) * rect.width / 2,
+      y: rect.top + (1 - screen.y) * rect.height / 2,
+      behind: screen.z < -1 || screen.z > 1,
+    };
+  }
+
+  _buildingsInBox(bounds, kind = null) {
+    const plots = new Map(this.game.plots.map(plot => [plot.id, plot]));
+    const visibleBuildings = [...this.buildingMeshes.values()]
+      .filter(({ b, mesh }) => b.alive && mesh.visible)
+      .map(({ b }) => b);
+    const built = new Set(visibleBuildings.map(building => building.plotId));
+    const candidates = visibleBuildings.flatMap(building => {
+      const plot = plots.get(building.plotId);
+      return this._isSelectableBuilding(plot, built)
+        ? [{ plotId: plot.id, kind: fortificationFamily(plot) || plot.kind, x: building.cx, z: building.cz, height: .9 }]
+        : [];
+    });
+    for (const plot of plots.values()) {
+      const family = fortificationFamily(plot);
+      if (!family || (kind && kind !== family) || built.has(plot.id) || !this._isSelectableBuilding(plot, built)) continue;
+      for (const [x, z] of plot.tiles) candidates.push({ plotId: plot.id, kind: family, x: x + .5, z: z + .5, height: .12 });
+    }
+    const rect = this.canvas.getBoundingClientRect();
+    return plotsInBox(candidates, bounds, point => this._projectSelectionPoint(point.x, point.z, point.height, rect), kind);
   }
 
   _refreshSelectionPanel() {
@@ -9518,19 +9779,30 @@ class App {
     this.ui.inspectSelection(this.game, ids);
   }
 
-  // A finished drag: every own troop whose on-screen point is inside the
-  // rectangle joins the selection (shift keeps what was there).
+  // A drag from a building limits the box to its type. From the ground,
+  // troops take precedence and an empty troop box can select structures.
   _boxSelect(drag, e) {
+    this._lastBuildingClick = null;
+    const bounds = { x0: drag.x, y0: drag.y, x1: e.clientX, y1: e.clientY };
+    if (drag.structure && this._isSelectableBuilding(drag.structure)) {
+      const ids = this._buildingsInBox(bounds, fortificationFamily(drag.structure) || drag.structure.kind);
+      this._selectBuildings([...new Set([drag.structure.id, ...ids])], { shift: drag.shift });
+      return;
+    }
     const rect = this.canvas.getBoundingClientRect();
-    const project = (u) => {
-      const world = new THREE.Vector3(u.x, this.map.groundY(u.x, u.z) + .9, u.z);
-      const screen = world.project(this.camera);
-      return { x: rect.left + (screen.x + 1) * rect.width / 2, y: rect.top + (1 - screen.y) * rect.height / 2, behind: screen.z < -1 || screen.z > 1 };
-    };
-    const ids = unitsInBox(this.game.units, { x0: drag.x, y0: drag.y, x1: e.clientX, y1: e.clientY }, project);
-    if (!ids.length) { if (!drag.shift) { this._closeBuildPanel(); this._clearSelection(); } return; }
-    this._selectUnits(ids, { shift: drag.shift });
-    this.audio.init();
+    const units = this.game.commanderBases ? this.game.units.filter(unit => unit.ownerSeat === this.myPlayer) : this.game.units;
+    const ids = unitsInBox(units, bounds, unit => this._projectSelectionPoint(unit.x, unit.z, .9, rect));
+    if (ids.length) {
+      this._selectUnits(ids, { shift: drag.shift });
+      this.audio.init();
+      return;
+    }
+    const buildings = this._buildingsInBox(bounds);
+    if (buildings.length) this._selectBuildings(buildings, { shift: drag.shift });
+    else if (!drag.shift) {
+      this._closeBuildPanel();
+      this._clearSelection();
+    }
   }
 
   // The drag rectangle, a thin dashed frame in screen space. Null hides it.
@@ -9621,6 +9893,25 @@ class App {
     const point = picked.enemy ? picked.unit : picked.ground;
     if (!point) return;
     this._issueWorldOrder(order.k, point, picked.enemy ? picked.unit.id : null);
+  }
+
+  _issueMinimapOrder(x, z, button) {
+    if (!this.game || this.game.over || this.replay || this.mpRole === 'spectator'
+      || this.paused || this.missionIntro || this._preparingBattlefield || !this.ui.overlayHidden()) return false;
+    if (this.pendingAbility != null || this._rallyArmed) {
+      if (button === 2) {
+        if (this.pendingAbility != null) this.pendingAbility = null;
+        else this._rallyArmed = false;
+        return true;
+      }
+      return false;
+    }
+    const order = pointerOrder({ button, armed: this._attackMoveArmed });
+    if (!order) return false;
+    this._attackMoveArmed = false;
+    const limit = this.map.size - 1 / 64;
+    this._issueWorldOrder(order.k, { x: clamp(x, 0, limit), z: clamp(z, 0, limit) });
+    return true;
   }
 
   _attackInspectedEnemy(id) {
@@ -9747,18 +10038,25 @@ class App {
       role: this.mpRole, overlayHidden: this.ui.overlayHidden(), paused: this.paused,
     });
     const h = show ? this.myHero() : null;
-    if (!h || h.dead) { this.ui.setHeroIndicator(null); return; }
-    // The camera moved this frame; refresh its matrices so the projection is
-    // current rather than a frame behind.
+    if (!h || h.dead) {
+      this.ui.setHeroIndicator(null);
+      this.ui.setHeroLocator(null);
+      return;
+    }
+    // The camera moved this frame; refresh its matrices so the projection is current.
     this.camera.updateMatrixWorld();
-    const ndc = _heroNdc.set(h.x, (this.map?.groundY(h.x, h.z) || 0) + 1.3, h.z).project(this.camera);
-    const marker = heroIndicator(ndc, {
-      width: window.innerWidth,
-      height: window.innerHeight,
-      inset: this._hudInsets(),
-      distance: Math.hypot(h.x - this.focus.x, h.z - this.focus.z),
-    });
+    const head = (this.map?.groundY(h.x, h.z) || 0) + wallHeight(h) + arsenalHeight(h) + 2.6;
+    const ndc = _heroNdc.set(h.x, head, h.z).project(this.camera);
+    const width = window.innerWidth, height = window.innerHeight;
+    const x = (ndc.x + 1) * width / 2, y = (1 - ndc.y) * height / 2;
+    const inset = this._hudInsets();
+    const covered = this._hudInsetsCache.bounds.some(box =>
+      x >= box.left && x <= box.right && y + 18 >= box.top && y - 18 <= box.bottom);
+    const marker = heroIndicator(ndc, { width, height, inset, covered,
+      distance: Math.hypot(h.x - this.focus.x, h.z - this.focus.z) });
     this.ui.setHeroIndicator(marker);
+    const inView = Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z)) <= 1;
+    this.ui.setHeroLocator(!marker && inView ? { x, y: Math.max(22, y) } : null);
   }
 
   // Room the HUD leaves around the viewport for the hero chip: the chip's
@@ -9778,14 +10076,15 @@ class App {
     const box = (id) => this.ui.root.querySelector(id)?.getBoundingClientRect();
     // Only HUD boxes anchored in the lower half of the viewport bound the
     // bottom lane: on phones the minimap sits top-right and must not count.
-    const laneTop = [box('#actionbar'), box('#minimap-wrap')]
+    const bounds = [box('#actionbar'), box('#minimap-wrap'), box('#topbar')].filter(r => r?.height > 0);
+    const laneTop = bounds
       .filter((r) => r && r.height > 0 && r.top > height / 2)
       .reduce((top, r) => Math.min(top, r.top), height);
     const css = getComputedStyle(document.documentElement);
     const px = (name, fallback) => parseFloat(css.getPropertyValue(name)) || fallback;
     const estimate = height - Math.max(px('--command-height', 140), px('--minimap-size', 140)) - px('--command-gap', 12);
     const inset = { top: 72, left: 72, right: 72, bottom: (laneTop < height ? height - laneTop : estimate) + 24 };
-    this._hudInsetsCache = { size, inset };
+    this._hudInsetsCache = { size, inset, bounds };
     return inset;
   }
 
@@ -9851,6 +10150,7 @@ class App {
       return;
     }
     const already = this._buildCardOpen && this._buildPlotId === plot.id;
+    this._clearSelection();
     this._buildSiteIdx = null;
     this._buildPlotId = plot.id;
     this._buildCardOpen = true;
@@ -9867,6 +10167,11 @@ class App {
     const plot = this.game?.plots.find((item) => item.id === id);
     if (!plot || this.game.phase !== 'live' || this.game.over) return;
     this.issue({ t: 'raise', p: this.myPlayer, id, ...(choice ? { b: choice } : {}) });
+  }
+
+  _orderFortificationGroup({ b, mode, cost }) {
+    if (this._buildingSelection.size < 2 || this.replay || !this.game || this.game.over) return;
+    this.issue({ t: 'raiseGroup', p: this.myPlayer, ids: [...this._buildingSelection], b, mode, cost });
   }
 
   _closeBuildPanel() {
@@ -9909,6 +10214,7 @@ class App {
       maxHp: state.maxHp,
       gold: this.game.goldFor(this.myPlayer),
       work: plot.work,
+      workRate: this.game.workRate(plot.work),
       muster: current?.roster && !plot.ruined ? {
         names: current.roster.map(({ key, count }) => `${count} ${this.game.unitDef(key).name}${count === 1 ? '' : 's'}`),
         every: this.game._campEvery(current.every),
@@ -9975,8 +10281,8 @@ class App {
     return siteUnderPointer(this, event);
   }
 
-  _plotUnderPointer(event) {
-    return plotUnderPointer(this, event);
+  _plotUnderPointer(event, options) {
+    return plotUnderPointer(this, event, options);
   }
 
   myHero() { return this.game ? this.game.heroes[this.myPlayer] : null; }
@@ -10052,7 +10358,9 @@ class App {
     if ((h.spells?.mana ?? h.def.mana ?? 0) < spellManaCost(h,slot) || h.spells?.charges?.[slot]?.count === 0) {this.audio.deny();return;}
     if (ab.target==='point' || ab.target==='enemy') {
       this.pendingAbility=slot;
-      this.ui.showBanner(`${ab.name}: select ${ab.target==='enemy'?'an enemy':'a point'}. Select the ability again to cancel.`, 'info');
+      const targetHint = ab.friendlyRelay ? 'nearby ground or a friendly Keep or outpost'
+        : ab.target === 'enemy' ? 'an enemy' : 'a point';
+      this.ui.showBanner(`${ab.name} · Select ${targetHint}. Select the ability again to cancel.`, 'info');
       return;
     }
     if (Math.random() < 0.4) this.audio.bark(h.key, 'attack');
@@ -10399,6 +10707,7 @@ class App {
       this.scene.remove(this.fogOfWar.mesh);
       this.fogOfWar.mesh.geometry.dispose();
       this.fogOfWar.buildingSight.dispose();
+      this.fogOfWar.exploredSight.dispose();
       this.fogOfWar.material.dispose();
       this.fogOfWar = null;
     }
@@ -10406,6 +10715,8 @@ class App {
     const size=this.map.size||MAP_SIZE;
     const buildingSight=new THREE.DataTexture(new Uint8Array(size*size),size,size,THREE.RedFormat);
     buildingSight.minFilter=buildingSight.magFilter=THREE.LinearFilter;
+    const exploredSight = new THREE.DataTexture(new Uint8Array(size * size), size, size, THREE.RedFormat);
+    exploredSight.minFilter = exploredSight.magFilter = THREE.LinearFilter;
     const points = Array.from({ length: MAX_VISION_SOURCES }, () => new THREE.Vector3(-9999, -9999, 0));
     const material = new THREE.ShaderMaterial({
       transparent: true,
@@ -10414,10 +10725,13 @@ class App {
       uniforms: {
         uVisionCount: { value: 0 },
         uVision: { value: points },
-        uBuildingSight:{value:buildingSight}, uMapSize:{value:size},
+        uBuildingSight: { value: buildingSight },
+        uExploredSight: { value: exploredSight },
+        uMapSize: { value: size },
         uDarkness: { value: FOG_DARKNESS },
+        uExploredVeil: { value: FOG_EXPLORED_VEIL },
         uInnerVeil: { value: FOG_INNER_VEIL },
-        uSoftness: { value: FOG_EDGE_SOFTNESS },
+        uSoftness: { value: FOG_BOUNDARY_FEATHER },
       },
       vertexShader: `
         varying vec2 vWorldXZ;
@@ -10432,25 +10746,30 @@ class App {
         uniform int uVisionCount;
         uniform vec3 uVision[MAX_VISION];
         uniform sampler2D uBuildingSight;
+        uniform sampler2D uExploredSight;
         uniform float uMapSize;
         uniform float uDarkness;
+        uniform float uExploredVeil;
         uniform float uInnerVeil;
         uniform float uSoftness;
         varying vec2 vWorldXZ;
         void main() {
-          float visible = texture2D(uBuildingSight,vWorldXZ/uMapSize).r;
+          vec2 fogUV = vWorldXZ / uMapSize;
+          float visible = texture2D(uBuildingSight, fogUV).r;
+          float explored = texture2D(uExploredSight, fogUV).r;
           for (int i = 0; i < MAX_VISION; i++) {
             if (i >= uVisionCount) break;
             float distanceToScout = distance(vWorldXZ, uVision[i].xy);
             float sourceVisibility = 1.0 - smoothstep(
               uVision[i].z - uSoftness,
-              uVision[i].z + uSoftness,
+              uVision[i].z,
               distanceToScout
             );
             visible = max(visible, sourceVisibility);
           }
-          float alpha = mix(uDarkness, uInnerVeil, visible);
-          gl_FragColor = vec4(0.006, 0.009, 0.018, alpha);
+          float alpha = mix(mix(uDarkness, uExploredVeil, explored), uInnerVeil, visible);
+          vec3 tone = mix(vec3(0.006, 0.009, 0.018), vec3(0.028, 0.047, 0.065), explored);
+          gl_FragColor = vec4(tone, alpha);
         }
       `,
     });
@@ -10461,7 +10780,7 @@ class App {
     mesh.renderOrder = 10000;
     mesh.frustumCulled = false;
     this.scene.add(mesh);
-    this.fogOfWar = { mesh, material, points, buildingSight };
+    this.fogOfWar = { mesh, material, points, buildingSight, exploredSight };
     this._updateFogOfWar();
   }
 
@@ -10470,8 +10789,15 @@ class App {
     const sources = fogMobileSources(this.game);
     const structures=fogBuildingSources(this.game),f=this.fogOfWar;
     if (structures!==f.structures) {
-      paintBuildingSight(f.buildingSight.image.data,f.buildingSight.image.width,structures);
+      paintBuildingSight(f.buildingSight.image.data, f.buildingSight.image.width, structures);
       f.buildingSight.needsUpdate=true;f.structures=structures;
+    }
+    const memory = rememberFog(this.game, sources.concat(structures));
+    if (f.exploration !== memory || f.explorationRevision !== memory.revision) {
+      f.exploredSight.image.data = memory.tiles;
+      f.exploredSight.needsUpdate = true;
+      f.exploration = memory;
+      f.explorationRevision = memory.revision;
     }
     for (let i = 0; i < this.fogOfWar.points.length; i++) {
       const source = sources[i];
@@ -10494,7 +10820,9 @@ class App {
       // order acknowledgement, in their original order. Never replay old combat FX.
       const older = g.events.slice(0, g.events.length - 30);
       const lastOrder = older.findLastIndex(e => e.player === this.myPlayer && ['hold', 'rally', 'orderconfirmed'].includes(e.type));
-      const keep = older.filter((e, i) => e.type === 'founded' || e.type === 'firstsiege' || (e.type === 'outpostAttack' && e.player === this.myPlayer) || i === lastOrder);
+      const lastLevel = older.findLastIndex(e => e.type === 'levelup' && e.heroId === this.myHero()?.id);
+      const keep = older.filter((e, i) => e.type === 'founded' || e.type === 'firstsiege'
+        || (e.type === 'outpostAttack' && e.player === this.myPlayer) || i === lastOrder || i === lastLevel);
       g.events.splice(0, g.events.length - 30, ...keep);
     }
     const vision=fogVisionSources(g);
@@ -10735,10 +11063,20 @@ class App {
         case 'lootdrop':
           this.burst(e.x, 0.6, e.z, { count: 6, color: 0xcfd8dc, speed: 1.0, life: 0.5, size: 0.35, up: 1.2 });
           break;
+        case 'packFull':
+          if (e.player === this.myPlayer) {
+            const key = this.binds().drop_item;
+            this.ui.showBanner(key ? `Field pack full. Open it to choose a find, or press ${keyLabel(key)} to drop the newest.`
+              : 'Field pack full. Open it to choose a find to drop.', 'bad', 4000);
+          }
+          break;
+        case 'dropBlocked':
+          if (e.player === this.myPlayer) this.ui.showBanner('No clear ground nearby. Your item stayed in the field pack.', 'bad', 3200);
+          break;
         case 'loot': {
           this.audio.build();
           this.burst(e.x, 1.0, e.z, { count: 18, color: 0xffe38a, speed: 2.0, life: 0.8, size: 0.5, up: 2.2 });
-          const it = ITEMS[e.key];
+          const it = itemInfo(e.key);
           if (it) this.ui.showBanner(`${it.icon} ${it.name}`, it.desc, 2600);
           break;
         }
@@ -10971,7 +11309,8 @@ class App {
           this._spawnAbilityRing(e.x, e.z, {
             color: 0xcba0ff, radius: .28, to: burst ? 1.2 : .72, life: .24, opacity: .8, width: .16,
           });
-          if (burst) this.burst(e.x, .7, e.z, { count: 9, color: 0xe9c6ff, speed: 2.4, life: .24, size: .38 });
+          if (burst) this.burst(e.x, .7, e.z, { count: e.crossedBand ? 15 : 9,
+            color: e.crossedBand ? 0xffcf8a : 0xe9c6ff, speed: 2.4, life: .24, size: .38 });
           break;
         }
         case 'brewzone':
@@ -11036,15 +11375,32 @@ class App {
         case 'brood':
           this.burst(e.x, 0.4, e.z, { count: 14, color: 0x8fae3a, speed: 2, life: 0.6, size: 0.55, up: 2 });
           break;
-        case 'levelup':
-          this.audio.levelup();
-          this.burst(e.x, 0.3, e.z, { count: 30, color: 0xffd75e, speed: 1.6, life: 0.9, size: 0.55, up: 3.2 });
+        case 'levelup': {
+          const local = !this.replay && this.mpRole !== 'spectator' && e.heroId === this.myHero()?.id;
+          if (local) {
+            this.audio.eventGain = 1;
+            this.audio.levelup();
+            this.ui.showHeroLevelUp(e.level, e.pointsEarned, e.skillPoints);
+          }
+          if (!local && !visibleInFog(vision, e.x, e.z)) break;
+          const reduced = this.motionPreference.matches;
+          this._spawnAbilityRing(e.x, e.z, { color: 0xffdd81, radius: reduced ? 1.6 : .7,
+            to: reduced ? 1.6 : 3.5, life: reduced ? .45 : .68, width: .22 });
+          if (reduced) break;
+          this._spawnAbilityRing(e.x, e.z, { color: 0xfff3bf, radius: .5, to: 2.5, life: .5, delay: .1, width: .14 });
+          const floor = this.map.groundY(e.x, e.z);
+          this.burst(e.x, floor + .4, e.z, { count: 24, color: 0xffd75e, speed: 1.8, life: .82, size: .46, up: 4 });
+          this.burst(e.x, floor + 1.1, e.z, { count: 10, color: 0xfff4c6, speed: .9, life: .58, size: .31, up: 2.8 });
           break;
-        case 'auraupgrade':
-          this.audio.levelup();
-          this.burst(e.x, 0.18, e.z, { count: 36, color: 0x9fd6ff, speed: 1.2, life: 0.8, size: 0.5, up: 1.8, spread: 2.6 });
-          this._impactRing(e.x, e.z, { color: 0x9fd6ff, count: 32, radius: 3.2, life: 0.5, size: 0.5 });
+        }
+        case 'heroupgrade':
+        case 'auraupgrade': {
+          if (e.heroId === this.myHero()?.id && !this.replay && this.mpRole !== 'spectator') this.audio.click();
+          if (this.motionPreference.matches || !visibleInFog(vision, e.x, e.z)) break;
+          const floor = this.map.groundY(e.x, e.z);
+          this.burst(e.x, floor + .3, e.z, { count: 12, color: 0x9fd6ff, speed: 1.2, life: .45, size: .4, up: 1.8 });
           break;
+        }
         case 'herodown':
           this.audio.herodown();
           this.shake = Math.max(this.shake, 0.5);
@@ -11429,7 +11785,7 @@ class App {
       const mh = this.myHero();
       this.ui.showBranch(null);
       this._paintBuildCard(mh);
-      this.ui.update(this.game, this.myPlayer, {});
+      this.ui.update(this.game, this.myPlayer, { canOrder: !this.replay && this.mpRole !== 'spectator' });
       if (this.game.over) this.ui.suppressPauseVeil();
       this._updateWaveApproach();
       this.ui.updateBoss(this.game);
@@ -11444,7 +11800,7 @@ class App {
       if (this.minimapT <= 0) {
         this.minimapT = 0.15;
         const viewSize = this.camDist * 0.62;
-        this.ui.drawMinimap(this.game, this.focus, viewSize,this.myPlayer);
+        this.ui.drawMinimap(this.game, this.focus, viewSize, this.myPlayer, !this.replay && this.mpRole !== 'spectator');
       }
     }
 

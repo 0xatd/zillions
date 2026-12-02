@@ -29,6 +29,7 @@ export const SIM_HASH_SALT = BATTLE_VERSION;
 export function stateHash(g) {
   let h = (7 * 31 + SIM_HASH_SALT) | 0;
   if (g.mode === 'survival') h = (h * 31 + (g.steps | 0)) | 0; // post-conquest reinforcement clock
+  if (g.protectedEconomy) h = (h * 31 + 1) | 0;
   if (g.computerSeats && Object.keys(g.computerSeats).length) h = (h * 31 + hashString(JSON.stringify(g.computerSeats))) | 0;
   if(g.castleRelations)h=(h*31+hashString(JSON.stringify([g.castleRelations,g.heroes.map(u=>u.raidSeat!=null?[u.raidSeat,u.raidSite??null]:null)])))|0;
   if(g.commanderBases){
@@ -47,6 +48,7 @@ export function stateHash(g) {
   if (g.firstSiege) h = (h * 31 + hashString(JSON.stringify(g.firstSiege))) | 0;
   // A claim in progress: a peer that lost it (hero driven off) must fail the check here.
   if (g.claims?.length) h = (h * 31 + hashString(JSON.stringify(g.claims.map((c) => [c.p, c.site, Math.round(c.t * 1000)])))) | 0;
+  if (g.builderOpening) h = (h * 31 + 1) | 0;
   if(g.builders) h = (h * 31 + hashString(JSON.stringify(g.builders))) | 0;
   for (const plot of g.plots || []) {
     const work = plot.work;

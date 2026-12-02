@@ -26,12 +26,12 @@ function openingSite(game) {
   return best;
 }
 
-function play({ heroes = [{ k: 'scott', camp: { level: 2, xp: 0, items: [], upgrades: { aura: 1 }, relics: [] } }], mode = 'campaign', levelId = 1, difficulty = 'normal', culture = 'european', seed = 123456, frames = 36, daily = null } = {}) {
+function play({ heroes = [{ k: 'scott', camp: { level: 2, xp: 0, items: [], upgrades: { aura: 1 }, relics: [] } }], mode = 'campaign', levelId = 1, difficulty = 'normal', culture = 'european', seed = 123456, frames = 36, daily = null, builderOpening = false } = {}) {
   const level = levelById(levelId);
   const mapSeed = daily ? daily.mapSeed : level.seed;
   const map = new TerrainField(mapSeed, level.theme, { size: level.size, nests: level.nests });
   const game = new Game(map, difficulty, heroes, null, levelId, mode, {
-    rngSeed: seed, culture, ...(daily ? { daily } : {}),
+    rngSeed: seed, culture, builderOpening, ...(daily ? { daily } : {}),
   });
   game.inputLog = [];
   walkAndClaim(game, openingSite(game));
@@ -180,4 +180,30 @@ test('battle-or-ally replays require a registered Iron Rain map and multiple com
  assert.equal(replayShare(replay).status,'verified');
  assert.equal(validateShareReplay({...replay,levelId:1}).ok,false);
  assert.equal(validateShareReplay({...replay,leaders:['scott']}).ok,false);
+});
+
+test('builder-opening replays reproduce an active crew and no free army', () => {
+  const game = play({ builderOpening: true });
+  const replay = buildShareReplay(game);
+  assert.equal(replay.builderOpening, true);
+  assert.equal(game.units.filter(unit => !unit.hero).length, 0);
+  const verified = replayShare(replay);
+  assert.equal(verified.status, 'verified');
+  assert.equal(verified.hash, stateHash(game));
+});
+
+test('a grouped construction order validates and reproduces its lockstep hash', () => {
+  const game = play({ levelId: 2, heroes: ['scott'], frames: 24 });
+  const gates = game.plots.filter(plot => plot.kind === 'wall' && plot.gate).slice(0, 2);
+  const ids = gates.map(plot => plot.id);
+  const [offer] = game.fortificationGroupOffers(ids);
+  assert.ok(offer && game.gold >= offer.cost);
+  game.exec({ t: 'raiseGroup', p: 0, ids, b: offer.key, mode: offer.mode, cost: offer.cost });
+  assert.ok(gates.every(gate => gate.work));
+  game.update(SIM_DT);
+  const replay = buildShareReplay(game);
+  assert.ok(replay);
+  const verified = replayShare(replay);
+  assert.equal(verified.status, 'verified');
+  assert.equal(verified.hash, stateHash(game));
 });

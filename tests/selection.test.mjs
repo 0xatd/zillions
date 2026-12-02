@@ -1,3 +1,4 @@
+import { tickOccupation } from '../src/castle-occupation.js';
 // RTS selection: box-select own troops, right-click moves them as one, the
 // hero keeps his own flow when nothing else is selected. The pure helpers are
 // tested directly; the sim side through `uorder` on a real game.
@@ -5,10 +6,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
-import { levelById, SIM_DT } from '../src/config.js';
+import { CASTLE_FLAGSHIP_ID, levelById, SIM_DT } from '../src/config.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { guestCommand } from '../src/multiplayer-command.js';
-import { selectionOrders, unitsInBox, applySelection, pointerOrder } from '../src/combat-input.js';
+import { selectionOrders, unitsInBox, plotsInBox, applySelection, pointerOrder } from '../src/combat-input.js';
 
 // Greenfall retains the direct squad orders covered by these legacy tests.
 function fresh(seedLevel = 1) {
@@ -181,4 +182,83 @@ test('two peers issuing the same uorder stay in lockstep', () => {
   for (const g of [A.game, B.game]) g.exec({ t: 'uorder', p: 0, x: target.x, z: target.z, k: 'move', ids });
   for (let i = 0; i < 180; i++) { A.game._updateUnits(SIM_DT); B.game._updateUnits(SIM_DT); }
   assert.equal(stateHash(A.game), stateHash(B.game));
+});
+
+test('wall and gate groups quote and commit all costs in one simulation order', () => {
+  const level = levelById(CASTLE_FLAGSHIP_ID);
+  const map = new TerrainField(level.seed, level.theme, { size: level.size, nests: level.nests });
+  const game = new Game(map, 'normal', 'scott', null, level.id, 'campaign');
+  game.foundCity(map.sites.findIndex(site => site.referenceId === 'played-SW'));
+  const walls = game.plots.filter(plot => plot.kind === 'wall' && !plot.gate && plot.tier === 0 && !plot.work).slice(0, 2);
+  const gates = game.plots.filter(plot => plot.kind === 'wall' && plot.gate && !plot.work).slice(0, 2);
+  for (const gate of gates) if (!gate.tier) game._construct(gate, true);
+  assert.equal(walls.length, 2);
+  assert.equal(gates.length, 2);
+  for (const group of [walls, gates]) {
+    const ids = group.map(plot => plot.id);
+    const mode = group === walls ? 'build' : 'upgrade';
+    const offer = game.fortificationGroupOffers(ids, 0).find(offer => offer.mode === mode);
+    assert.ok(offer, mode + ' has a shared offer');
+    const command = { t: 'raiseGroup', p: 0, ids, b: offer.key, mode, cost: offer.cost };
+    game.gold = offer.cost - 1;
+    game.exec(command);
+    assert.equal(game.gold, offer.cost - 1);
+    assert.ok(group.every(plot => !plot.work), 'an unaffordable group leaves every member untouched');
+    game.gold = offer.cost + 100;
+    game.exec({ ...command, cost: offer.cost - 1 });
+    assert.equal(game.gold, offer.cost + 100, 'stale quotes cannot charge');
+    const spent = game.stats.spent;
+    game.exec(command);
+    assert.equal(game.gold, 100);
+    assert.equal(game.stats.spent - spent, offer.cost);
+    assert.ok(group.every(plot => plot.work?.mode === mode));
+    game.exec(command);
+    assert.equal(game.gold, 100, 'a repeated request cannot charge occupied plots');
+  }
+  assert.deepEqual(game.fortificationGroupOffers([walls[0].id, gates[0].id]), []);
+});
+
+test('guest fortification requests bind a sorted distinct plot group to the transport seat', () => {
+  const request = { t: 'raiseGroup', ids: [30, 14], b: 'build', mode: 'build', cost: 45 };
+  assert.deepEqual(guestCommand(request, 1, 2), { ...request, p: 1, ids: [14, 30] });
+  assert.equal(guestCommand({ ...request, p: 0 }, 1, 2), null);
+  assert.equal(guestCommand({ ...request, ids: [30, 30] }, 1, 2), null);
+  assert.equal(guestCommand({ ...request, cost: 0 }, 1, 2), null);
+});
+
+
+test('building boxes deduplicate wall sections and keep gates distinct', () => {
+  const records = [
+    { plotId: 8, kind: 'wall', x: 10, y: 10 },
+    { plotId: 8, kind: 'wall', x: 12, y: 10 },
+    { plotId: 9, kind: 'gate', x: 14, y: 10 },
+    { plotId: 10, kind: 'wall', x: 16, y: 10 },
+    { plotId: 12, kind: 'wall', x: 16, y: 10, behind: true },
+    { plotId: 13, kind: 'wall', x: 24, y: 10 },
+  ];
+  const box = { x0: 19, y0: 12, x1: 9, y1: 8 };
+  assert.deepEqual(plotsInBox(records, box, point => point), [8, 9, 10]);
+  assert.deepEqual(plotsInBox(records, box, point => point, 'wall'), [8, 10]);
+  assert.deepEqual(plotsInBox(records, box, point => point, 'gate'), [9]);
+});
+
+
+test('group construction cannot charge for another commander’s walls', () => {
+  const level = levelById(CASTLE_FLAGSHIP_ID);
+  const map = new TerrainField(level.seed, level.theme, { size: level.size, nests: level.nests });
+  const game = new Game(map, 'normal', ['scott', 'danny'], null, level.id, 'battle-or-ally');
+  for (const [player, ref] of ['P14', 'played-SW'].entries()) {
+    const site = map.sites.find(site => site.referenceId === ref);
+    Object.assign(game.heroes[player], { x: site.x, z: site.z + 3 });
+  }
+  game.zombies = [];
+  tickOccupation(game, 15);
+  const walls = game.plots.filter(plot => plot.kind === 'wall' && !plot.gate && plot.ownerSeat === 1).slice(0, 2);
+  const ids = walls.map(plot => plot.id);
+  const [quote] = game.fortificationGroupOffers(ids, 1);
+  assert.ok(quote, 'the actual owner can quote the group');
+  const before = game.goldFor(0);
+  game.exec({ t: 'raiseGroup', p: 0, ids, b: quote.key, mode: quote.mode, cost: quote.cost });
+  assert.equal(game.goldFor(0), before);
+  assert.ok(walls.every(plot => !plot.work));
 });

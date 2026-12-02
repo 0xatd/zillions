@@ -1,3 +1,4 @@
+import { fortificationFamily, normalizeRaiseGroup, validFortificationIds } from './fortification-group.js';
 import { pushLaneDuel } from './lane-rival.js';
 import { advanceLaneTest, LANE_Z, laneTestPlots } from './lane-test.js';
 import { commandLaneComputer, commandScenarioComputer } from './lane-computer.js';
@@ -19,7 +20,7 @@ import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
-import { applyRivalSpellControl, applySpellAttackImpact, rollSpellAttack, spellAfterAttack, spellOpponents, castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
+import { applyRivalSpellControl, spellOpponents, castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
 import { heroAbility, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
 // Core simulation — continuous siege.
 //
@@ -49,7 +50,7 @@ import {
   LABYRINTH_LIVES, BLESSING_KEYS,
   cultureKey, unitDefFor,
 } from './config.js';
-import {createBuilders, updateBuilders, builderCommand} from './builders.js';
+import {createBuilders, updateBuilders, builderCommand, supportsBuilderOpening, refreshBuilderWorkforce, workforceForBuilding} from './builders.js';
 import { FlowField } from './flowfield.js';
 import { hiveRoster } from './hive-rosters.js';
 import { generatePlots } from './plots.js';
@@ -178,6 +179,8 @@ export class Game {
     this.bellTrench=!!this.level.castleFlagship&&(!snap||snap.bellTrench===true);
     this.rotaryYard=!!this.level.castleFlagship&&(!snap||snap.rotaryYard===true);
     this.protectedGateTowers=!!this.level.castleFlagship&&(!snap||snap.protectedGateTowers===true);
+    this.protectedEconomy = !!this.level.castleFlagship
+      && (snap ? snap.protectedEconomy === true : opts.protectedEconomy !== false);
     this.assemblySections=!!this.level.castleFlagship&&(!snap||snap.assemblySections===true);
     this.keelSections=!!this.level.castleFlagship&&(!snap||snap.keelSections===true);
     this.cutSections=!!this.level.castleFlagship&&(!snap||snap.cutSections===true);
@@ -240,6 +243,8 @@ export class Game {
     this.cityGi = -1;
 
     this.builders = null;
+    this.builderOpening = (snap ? snap.builderOpening === true : opts.builderOpening === true)
+      && !opts.worldArmy?.length && supportsBuilderOpening(this.level, this.mode);
     this.armyRally = null;
     this.worldArmy = !this.level.castleFlagship && Array.isArray(opts.worldArmy) ? opts.worldArmy.slice(0,4).map(n=>Math.max(0,Math.min(40,Math.floor(Number(n)||0)))) : [];
     this.expeditionLosses = this.worldArmy.map(()=>0);
@@ -386,6 +391,7 @@ export class Game {
       v: SNAPSHOT_VERSION, seed: this.map.seed, diff: this.diffKey, heroKeys: this.heroKeys, level: this.levelId, mode: this.mode,
       ...(this.level.laneDuel || Object.keys(this.computerSeats).length ? { computerSeats: { ...this.computerSeats } } : {}),
       culture: this.culture,
+      ...(this.protectedEconomy ? { protectedEconomy: true } : {}),
       ...(this.level.reconstruction ? { layoutVersion: this.level.layoutVersion,...(this.wickOak?{wickOak:true}:{}),...(this.prismShelf?{prismShelf:true}:{}),...(this.heronFerry?{heronFerry:true}:{}),...(this.blueLung?{blueLung:true}:{}),...(this.lanternWhale?{lanternWhale:true}:{}),...(this.mourningLoom?{mourningLoom:true}:{}),...(this.siphonCrown?{siphonCrown:true}:{}),...(this.starling?{starling:true}:{}),...(this.emberVault?{emberVault:true}:{}),...(this.stormglass?{stormglass:true}:{}),...(this.ravineSections?{ravineSections:true}:{}),...(this.ravineGates?{ravineGates:true}:{}),...(this.ledger?{ledger:true}:{}),...(this.orchard?{orchard:true}:{}),...(this.harpSections?{harpSections:true}:{}),...(this.cutNorthThroat?{cutNorthThroat:true}:{}),...(this.gripBastions?{gripBastions:true}:{}),...(this.rainJar?{rainJar:true}:{}),...(this.hartsTable?{hartsTable:true}:{}),...(this.letterwing?{letterwing:true}:{}),...(this.stoneFace?{stoneFace:true}:{}),...(this.redKilns?{redKilns:true}:{}),...(this.nightDial?{nightDial:true}:{}),...(this.gripWorks?{gripWorks:true}:{}),...(this.pearlBell?{pearlBell:true}:{}),...(this.emptySaddle?{emptySaddle:true}:{}),...(this.ninthDescent?{ninthDescent:true}:{}),...(this.paintedGiant?{paintedGiant:true}:{}),...(this.violetStair?{violetStair:true}:{}),...(this.bellTrench?{bellTrench:true}:{}),...(this.rotaryYard?{rotaryYard:true}:{}),...(this.protectedGateTowers?{protectedGateTowers:true}:{}),...(this.assemblySections?{assemblySections:true}:{}),...(this.keelSections?{keelSections:true}:{}),...(this.cutSections?{cutSections:true}:{}),...(this.millSections?{millSections:true}:{}),...(this.millGates?{millGates:true}:{}),castlePlanVersion:this.castlePlanVersion,...(this.baySections?{baySections:true}:{}),...(this.northBayLock?{northBayLock:true}:{}),...(this.northBaySalvage?{northBaySalvage:true}:{}) } : {}),
       ...(this.mode === 'daily' && this.daily ? { daily: this._dailySnap() } : {}),
       time: snapNum(this.time), threat: snapNum(this.threat), threatLevel: this.threatLevel,
@@ -404,6 +410,7 @@ export class Game {
       ironRain: this.ironRain ? { ...this.ironRain, prep: snapNum(this.ironRain.prep) } : null,
       ...(this.level.castleFlagship && this.castleQuests ? {castleQuests:structuredClone(this.castleQuests)} : {}),
       builders: this.builders ? JSON.parse(JSON.stringify(this.builders)) : null,
+      ...(this.builderOpening ? { builderOpening: true } : {}),
       firstSiege: this.firstSiege ? {
         stage: this.firstSiege.stage, nestId: this.firstSiege.nestId,
         waveIds: [...this.firstSiege.waveIds], reward: this.firstSiege.reward, startedAt: this.firstSiege.startedAt,
@@ -1215,7 +1222,7 @@ export class Game {
   _sitePlots(siteIdx,p,expansion=false){
     if (this.level.laneTest) return laneTestPlots(this.level.laneDuel ? p : null, this.map.size);
     const site=this.map.sites[siteIdx];
-    const plots=generatePlots(this.map, site, { levelId: this.levelId, siteIdx, mode: this.mode, castlePlanVersion:this.castlePlanVersion,wickOak:this.wickOak,prismShelf:this.prismShelf,heronFerry:this.heronFerry,blueLung:this.blueLung,lanternWhale:this.lanternWhale,mourningLoom:this.mourningLoom,siphonCrown:this.siphonCrown,starling:this.starling,emberVault:this.emberVault,stormglass:this.stormglass,ravineSections:this.ravineSections,ravineGates:this.ravineGates,ledger:this.ledger,orchard:this.orchard,harpSections:this.harpSections,cutNorthThroat:this.cutNorthThroat,gripBastions:this.gripBastions,rainJar:this.rainJar,hartsTable:this.hartsTable,letterwing:this.letterwing,stoneFace:this.stoneFace,redKilns:this.redKilns,nightDial:this.nightDial,gripWorks:this.gripWorks,pearlBell:this.pearlBell,emptySaddle:this.emptySaddle,ninthDescent:this.ninthDescent,paintedGiant:this.paintedGiant,violetStair:this.violetStair,bellTrench:this.bellTrench,rotaryYard:this.rotaryYard,protectedGateTowers:this.protectedGateTowers,assemblySections:this.assemblySections,keelSections:this.keelSections,cutSections:this.cutSections,millGates:this.millGates,millSections:this.millSections,northBaySalvage:this.northBaySalvage,baySections:this.baySections,northBayLock:this.northBayLock });
+    const plots=generatePlots(this.map, site, { levelId: this.levelId, siteIdx, mode: this.mode, castlePlanVersion:this.castlePlanVersion,wickOak:this.wickOak,prismShelf:this.prismShelf,heronFerry:this.heronFerry,blueLung:this.blueLung,lanternWhale:this.lanternWhale,mourningLoom:this.mourningLoom,siphonCrown:this.siphonCrown,starling:this.starling,emberVault:this.emberVault,stormglass:this.stormglass,ravineSections:this.ravineSections,ravineGates:this.ravineGates,ledger:this.ledger,orchard:this.orchard,harpSections:this.harpSections,cutNorthThroat:this.cutNorthThroat,gripBastions:this.gripBastions,rainJar:this.rainJar,hartsTable:this.hartsTable,letterwing:this.letterwing,stoneFace:this.stoneFace,redKilns:this.redKilns,nightDial:this.nightDial,gripWorks:this.gripWorks,pearlBell:this.pearlBell,emptySaddle:this.emptySaddle,ninthDescent:this.ninthDescent,paintedGiant:this.paintedGiant,violetStair:this.violetStair,bellTrench:this.bellTrench,rotaryYard:this.rotaryYard,protectedGateTowers:this.protectedGateTowers,protectedEconomy:this.protectedEconomy,assemblySections:this.assemblySections,keelSections:this.keelSections,cutSections:this.cutSections,millGates:this.millGates,millSections:this.millSections,northBaySalvage:this.northBaySalvage,baySections:this.baySections,northBayLock:this.northBayLock });
     if(!this.commanderBases)return plots;
     // Adjacent authored layouts occasionally reuse the same masonry or farm.
     // The first claim reserves that footprint, including its not-yet-built plots.
@@ -1263,6 +1270,7 @@ export class Game {
     this.phase = 'live';
     if(this.commanderBases){this.commanderBases[p].crew??=createBuilders(this,p);this.builders=this.commanderBases[0].crew;}
     else if (this.mode !== 'labyrinth') this.builders = createBuilders(this);
+    if (this.builderOpening) refreshBuilderWorkforce(this,p);
     if (firstForOwner && (!this.worldArmyDeployed || this.commanderBases) && this.mode === 'campaign') {
       this.worldArmyDeployed = true;
       this.worldArmy.forEach((count,player) => {
@@ -1275,7 +1283,7 @@ export class Game {
     }
     // A fresh defense starts with a small mixed squad per commander. Existing
     // expedition armies replace it; restoring a save never calls founding.
-    if(firstForOwner && !this.level.laneTest && (this.mode==='campaign'||this.castleRelations)&&!this.worldArmy.length){
+    if(firstForOwner && !this.builderOpening && !this.level.laneTest && (this.mode==='campaign'||this.castleRelations)&&!this.worldArmy.length){
       for(const hero of this.heroes){
         if(this.commanderBases && hero!==this.heroes[p])continue;
         ['soldier','soldier','ranger','ranger','ranger'].forEach((key,i)=>{
@@ -1333,7 +1341,7 @@ export class Game {
       const job = this.plots.find((plot) => plot.work && plot.tier === 0 && FIRST_SIEGE_KINDS.has(plot.kind));
       if (job) return {
         title: 'OPENING UNDER CONSTRUCTION',
-        detail: `${PLOT_KINDS[job.kind].name} is rising · ${Math.max(0, Math.ceil(job.work.left))}s. The marked hive waits until it stands.`,
+        detail: `${PLOT_KINDS[job.kind].name} is rising · ${Math.max(0, Math.ceil(job.work.left / this.workRate(job.work)))}s. The marked hive waits until it stands.`,
         nest: this.nests[this.firstSiege.nestId] || null,
       };
       return {
@@ -1764,6 +1772,17 @@ export class Game {
     if (mode === 'rebuild') return 'Raises the ruin at half price. It stands when the timer ends.';
     if (def?.roster && def.blurb) return def.blurb;
     const current = plot.tier > 0 ? this.tierDef(plot, plot.tier) : null;
+    let workforce = '';
+    if (this.builderOpening && (plot.kind === 'workshop' || plot.kind === 'hq')) {
+      const seat = plot.ownerSeat ?? 0;
+      const hasWorkshop = this.plots.some(candidate => candidate.kind === 'workshop' && this._ownsPlot(seat,candidate));
+      const crew = workforceForBuilding(plot.kind, plot.tier + 1, hasWorkshop);
+      if (crew.workers > 1) {
+        const rate = Math.round((crew.rate - 1) * 100);
+        const repair = def?.repairRate ? ' Auto-repairs nearby structures.' : '';
+        workforce = ` Staffs up to ${crew.workers} builders and speeds crew work by ${rate}%.${repair}`;
+      }
+    }
     if (mode === 'upgrade' && current && def) {
       const bits = [];
       if (def.hp && def.hp !== current.hp) bits.push(`HP ${current.hp} → ${def.hp}`);
@@ -1771,15 +1790,16 @@ export class Game {
       if ((def.dmg || 0) !== (current.dmg || 0)) bits.push(`damage ${current.dmg || 0} → ${def.dmg || 0}`);
       if ((def.count || 0) !== (current.count || 0)) bits.push(`squad ${current.count || 0} → ${def.count || 0}`);
       const change = bits.join(' · ');
-      return `${change || def.name}. Keeps working until the upgrade finishes.`;
+      return `${change || def.name}. Keeps working until the upgrade finishes.${workforce}`;
     }
-    if (def?.blurb) return def.blurb;
+    if (def?.blurb) return def.blurb + workforce;
     const parts = [];
     if (def?.income) parts.push(`income ${def.income}`);
     if (def?.dmg) parts.push(`${def.dmg} damage`);
     if (def?.count) parts.push(`${def.count} troops every ${def.every}s`);
     if (def?.hp) parts.push(`${def.hp} HP`);
-    return parts.join(' · ') || 'Rises when the timer ends.';
+    const details = parts.length ? parts.join(' · ') : 'Rises when the timer ends.';
+    return details + (workforce && parts.length ? '.' : '') + workforce;
   }
 
   // Shared by the hero order and the colony crew. The price leaves the purse
@@ -1869,6 +1889,49 @@ export class Game {
     this.beginWork(plot, offer, { owner: 'hero', player });
   }
 
+  fortificationGroupOffers(ids, player = 0) {
+    if (!validFortificationIds(ids) || this.phase !== 'live' || this.over
+      || !this.heroes[player] || this.heroes[player].dead) return [];
+    const byId = new Map(this.plots.map(plot => [plot.id, plot]));
+    const plots = [...ids].sort((a, b) => a - b).map(id => byId.get(id));
+    const family = fortificationFamily(plots[0]);
+    if (!family || plots.some(plot => fortificationFamily(plot) !== family || !this._ownsPlot(player, plot))) return [];
+    const offers = plots.map(plot => this.plotOffers(plot));
+    return offers[0].flatMap(first => {
+      const orders = offers.map((available, index) => {
+        const offer = available.find(item => item.key === first.key && item.mode === first.mode);
+        return offer ? { plot: plots[index], offer } : null;
+      });
+      return orders.every(Boolean) ? [{
+        key: first.key,
+        mode: first.mode,
+        family,
+        branch: first.branch ? first.label : '',
+        cost: orders.reduce((total, order) => total + order.offer.cost, 0),
+        orders,
+      }] : [];
+    });
+  }
+
+  orderRaiseGroup(command) {
+    const request = normalizeRaiseGroup(command);
+    if (!request) return false;
+    const player = command.p ?? 0;
+    const purchase = this.fortificationGroupOffers(request.ids, player)
+      .find(offer => offer.key === request.b && offer.mode === request.mode && offer.cost === request.cost);
+    if (!purchase) {
+      this.msg('Selected defenses changed. Check their current cost.', 'info');
+      return false;
+    }
+    if (this.goldFor(player) < purchase.cost - 1e-6) {
+      this.msg('Not enough gold for the selected defenses.', 'info');
+      return false;
+    }
+    // All orders are validated before the treasury or any plot changes.
+    for (const { plot, offer } of purchase.orders) this.beginWork(plot, offer, { owner: 'hero', player });
+    return true;
+  }
+
   orderCancel(c) {
     if (this.phase !== 'live' || this.over) return;
     const hero = this.heroes[c.p || 0];
@@ -1924,6 +1987,12 @@ export class Game {
     }
   }
 
+  workRate(work) {
+    if (work?.owner !== 'crew') return 1;
+    const crew = this.commanderBases?.[work.player]?.crew ?? this.builders;
+    return crew?.rate ?? 1;
+  }
+
   // Construction runs on its own. The hero can leave, fight, and cast.
   _updatePlots(dt) {
     if (this.over || this.phase !== 'live') return;
@@ -1935,7 +2004,7 @@ export class Game {
         this.cancelWork(plot, invalid);
         continue;
       }
-      work.left = Math.max(0, Math.round((work.left - dt) * 1000) / 1000);
+      work.left = Math.max(0, Math.round((work.left - dt * this.workRate(work)) * 1000) / 1000);
       plot.payFx = 0.3;
       if (work.left > 0) continue;
       this._finishWork(plot);
@@ -1978,6 +2047,7 @@ export class Game {
       this.emit({ type: 'build', kind: plot.kind, plotId: plot.id, tier: plot.tier, x: plot.cx, z: plot.cz });
     }
     plot.ruined = false;
+    if (plot.kind === 'workshop' || plot.kind === 'hq') refreshBuilderWorkforce(this,plot.ownerSeat ?? 0);
     if (plotMusterRoster(PLOT_KINDS[plot.kind], def).length) plot.musterT = this._campEvery(def.every);
     this.msg(`${PLOT_KINDS[plot.kind].icon} ${def.name} stands again.`, 'info');
   }
@@ -2031,6 +2101,7 @@ export class Game {
       this.msg(`⚛️ ${def.name}: all heroes gain +${Math.round(def.heroDmg * 100)}% damage, +${def.heroHp} HP, and ${Math.round(def.heroCdr * 100)}% cooldown reduction.`, 'info');
     }
 
+    if (plot.kind === 'workshop' || plot.kind === 'hq') refreshBuilderWorkforce(this,plot.ownerSeat ?? 0);
     this.emit({ type: 'build', kind: plot.kind, plotId: plot.id, tier: plot.tier, x: plot.cx, z: plot.cz });
     if (!free) {
       if (roster.length) {
@@ -2502,6 +2573,7 @@ export class Game {
     }
     this.gateIds.delete(b.id);
     this.buildings = this.buildings.filter((o) => o !== b);
+    if (b.kind === 'workshop' || b.kind === 'hq') refreshBuilderWorkforce(this,b.ownerSeat ?? 0);
     if (b.kind === 'hero_forge') for (const h of this.heroes) this._refreshHeroDerived(h);
     this.flowDirty = true;
     if (byZombie && b.expansionHall){
@@ -3411,6 +3483,7 @@ export class Game {
     const l = { id: nextId++, key, x: spot[0], z: spot[1], hidden: false, cool: LOOT_DROP_COOLDOWN };
     this.loot.push(l);
     this.emit({ type: 'lootdrop', x: l.x, z: l.z, key, id: l.id });
+    return l;
   }
 
   // Walk over it and it is yours. A full pack is the only thing that stops you,
@@ -3434,9 +3507,9 @@ export class Game {
         if (l.cool > 0) continue;
         if (d2 > LOOT_PICKUP_RADIUS * LOOT_PICKUP_RADIUS) continue;
         if ((h.pack || []).length >= PACK_SLOTS) {
-          if (this.time - (h._packFullT || -99) > 6) {
+          if (this.time - (h._packFullT ?? -99) > 6) {
             h._packFullT = this.time;
-            this.msg(`🎒 Your pack is full — press G to drop something.`, 'bad');
+            this.emit({ type: 'packFull', player: this.heroes.indexOf(h) });
           }
           continue;
         }
@@ -3465,17 +3538,24 @@ export class Game {
     return true;
   }
 
-  // Drop the newest thing in the pack. Lockstep-safe: the index comes over the
-  // wire, and an out-of-range index is simply ignored.
-  dropItem(p = 0, index = -1) {
+  // A delayed slot command must still name the same item when it executes.
+  // Place it before changing the pack so a blocked drop cannot lose anything.
+  dropItem(p = 0, index = -1, expectedKey = null) {
     const h = this.heroes[p];
-    if (!h || h.dead || !h.pack || !h.pack.length) return;
-    const i = index >= 0 && index < h.pack.length ? index : h.pack.length - 1;
-    const [key] = h.pack.splice(i, 1);
+    if (!h || h.dead || !h.pack?.length) return false;
+    const i = index === -1 ? h.pack.length - 1 : index;
+    if (!Number.isInteger(i) || i < 0 || i >= h.pack.length) return false;
+    const key = h.pack[i];
+    if (expectedKey != null && key !== expectedKey) return false;
+    if (!this.dropLoot(h.x, h.z, key)) {
+      this.emit({ type: 'dropBlocked', player: p });
+      return false;
+    }
+    h.pack.splice(i, 1);
     this._refreshPackMods(h);
-    this.dropLoot(h.x, h.z, key);
     const it = itemInfo(key);
     this.msg(`${it ? it.icon : '📦'} Dropped the ${it ? it.name : 'find'}.`, 'info');
+    return true;
   }
 
   // Throw yourself out of the way. A command like any other, so every peer
@@ -4021,7 +4101,7 @@ export class Game {
     h.upgrades[key]++;
     this._refreshHeroDerived(h);
     const choice = this.heroUpgradeChoices(h).find((c) => c.key === key);
-    this.emit({ type: key === 'aura' ? 'auraupgrade' : 'levelup', x: h.x, z: h.z });
+    this.emit({ type: key === 'aura' ? 'auraupgrade' : 'heroupgrade', heroId: h.id, x: h.x, z: h.z });
     this.msg(`⭐ ${h.def.name} upgraded ${choice ? `${choice.icon} ${choice.name}` : key} to rank ${h.upgrades[key]}.`, 'info');
   }
 
@@ -4098,6 +4178,7 @@ export class Game {
       case 'cast': this.castAbility(c.p ?? 0, c.slot ?? 0, c); break;
       case 'focus': this.focusEnemy(c.p ?? 0, c.id); break;
       case 'raise': this.orderRaise(c); break;
+      case 'raiseGroup': this.orderRaiseGroup(c); break;
       case 'unraise': this.orderCancel(c); break;
       case 'heroUpgrade': this.upgradeHero(c.p || 0, c.key); break;
       case 'builderOrder': case 'builderPause': case 'builderReserve': case 'builderDoctrine': builderCommand(this,c); break;
@@ -4119,7 +4200,7 @@ export class Game {
         if(this.commanderBases && !this.castleCapture)this.foundCity(c.s,c.p||0);
         else this.claimTown(c.s,c.p||0);
         break;
-      case 'drop': this.dropItem(c.p || 0, c.i ?? -1); break;
+      case 'drop': this.dropItem(c.p || 0, c.i ?? -1, c.key); break;
       case 'swapset': this.swapWeaponSet(c.p || 0); break;
       case 'dodge': this.dodgeRoll(c.p || 0, c.x, c.z); break;
       case 'blessing': this.chooseBlessing(c.p || 0, c.i ?? -1); break;
@@ -4135,14 +4216,21 @@ export class Game {
 
   addXp(h, amount) {
     if (!h || h.dead || h.level >= HERO_MAX_LEVEL) return;
+    const oldLevel = h.level;
+    const oldPoints = h.skillPoints || 0;
     h.xp += amount;
     while (h.level < HERO_MAX_LEVEL && h.xp >= xpForLevel(h.level)) {
       h.xp -= xpForLevel(h.level);
       h.level++;
       this._refreshHeroDerived(h);
       h.hp = h.maxHp; // full heal on level up
-      this.emit({ type: 'levelup', x: h.x, z: h.z });
-      this.msg(`⭐ ${h.def.name} reached level ${h.level}! Choose an upgrade in the hero panel.`, 'info');
+    }
+    if (h.level > oldLevel) {
+      this.emit({
+        type: 'levelup', heroId: h.id, level: h.level, x: h.x, z: h.z,
+        pointsEarned: Math.max(0, (h.skillPoints || 0) - oldPoints), skillPoints: h.skillPoints || 0,
+      });
+      this.msg(`⭐ ${h.def.name} reached level ${h.level}!`, 'info');
     }
     if (h.level >= HERO_MAX_LEVEL) h.xp = 0;
   }
@@ -6062,6 +6150,7 @@ export class Game {
       // between worlds: no gunfire until the threads release him.
       if (u.hero && u.swapCd > 0) u.swapCd = Math.max(0, u.swapCd - dt);
       if (u.hero && u.weaveT > 0) { cancelHeroAttack(u); u.target = null; u.targetNest = null; continue; }
+      const haste = u.hasteT > 0 ? (u.hasteMult || 1) : 1;
       if(this.castleRelations){
         const p=unitSeat(this,u),range=u.hero?this.heroRange(u):u.def.range;
         const keep=u.hero && u.raidSeat!=null ? raidTarget(this,p,u.raidSeat,false,u.raidSite) : null;
@@ -6069,14 +6158,15 @@ export class Game {
           (this.hqFor(p) && rivalContact(this,p,u.x,u.z,range));
         if(target){
           u.target=null;u.targetNest=null;
-          if(u.cooldown<=0){const w=u.weapon||u.def;u.cooldown=1/Math.max(.1,w.rof||1);
-            const damage = u.hero ? this.heroDmg(u) : u.def.dmg * (u.auraDmg || 1);
-            if (this.level.laneDuel && u.hero && target.plotId == null) {
-              const shot = rollSpellAttack(this, u, target, damage);
-              applySpellAttackImpact(this, target, shot.onHit, u.x, u.z, u);
-              strikeRival(this, u, target, shot.damage);
-              spellAfterAttack(this, u, target, shot.damage);
-            } else strikeRival(this, u, target, damage);
+          if (this.level.laneDuel && u.hero && target.plotId == null) {
+            updateHeroAttack(this, u, dt, spellAttackSpeed(u) * haste * (1 + u.mods.rof), target);
+          } else {
+            if (u.attack?.rival) cancelHeroAttack(u);
+            if (u.cooldown <= 0) {
+              const weapon = u.weapon || u.def;
+              u.cooldown = 1 / Math.max(.1, weapon.rof || 1);
+              strikeRival(this, u, target, u.hero ? this.heroDmg(u) : u.def.dmg * (u.auraDmg || 1));
+            }
           }
           continue;
         }
@@ -6143,7 +6233,6 @@ export class Game {
       }
       if(focus){u.target=focus;u.targetNest=null;}
       if(u.hero && u.orderKind==='attack' && u.orderId!=null){u.target=this.zombies.find(z=>z.id===u.orderId&&!z.dead&&canShootEnemy(u,z))||null;u.targetNest=null;}
-      const haste = u.hasteT > 0 ? (u.hasteMult || 1) : 1;
       if (u.hero) {
         updateHeroAttack(this, u, dt, spellAttackSpeed(u) * haste * (1 + u.mods.rof));
         continue;

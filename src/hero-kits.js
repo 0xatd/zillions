@@ -67,7 +67,7 @@ SVEN_KIT.ability=SVEN_KIT.abilities[0];
 
 export const TYNOR_KIT = {
   kitStatus: 'core', key: 'tynor', name: 'Tynor', icon: '◈', color: 0x544899, trim: 0xe3bbff,
-  tagline: 'Fracture priority targets with pulse fire, then line up a burst through the advance.',
+  tagline: 'Mark priority targets with pulse fire, change your distance, then burst the line.',
   hp: 355, dmg: 38, range: 7.8, rof: 0.92, speed: 4.55, noise: 9,
   levelHp: 33, levelDmg: 4, regen: 2, mana: 440, manaRegen: 5.2,
   attackWindup: 0.24, projectileSpeed: 24, projectileColor: 0xcba0ff, fractureDuration: [6, 8, 10],
@@ -76,8 +76,8 @@ export const TYNOR_KIT = {
     {
       key: 'faultline', name: 'Faultline', icon: '◆', spell: 'wave', target: 'point',
       cd: [5.8, 5.3, 4.8], mana: [48, 52, 56], range: 13, radius: 1.25, speed: 23,
-      damage: [40, 64, 90], fractureBonus: [65, 90, 120], color: 0xa970ff, types: { void: 1 },
-      desc: 'Send a narrow pulse in the aimed direction. It consumes your fracture mark on each target it hits for bonus damage.',
+      damage: [40, 64, 90], fractureBonus: [65, 90, 120], crossBandBonus: [35, 50, 70], color: 0xa970ff, types: { void: 1 },
+      desc: 'Send a narrow pulse that detonates your fracture marks. Change from short, mid or long range before casting to deal extra damage.',
     },
     {
       key: 'phase_brake', name: 'Phase Brake', icon: '◉', spell: 'blast', target: 'point',
@@ -93,7 +93,7 @@ export const TYNOR_KIT = {
     },
     {
       key: 'fracture_rounds', name: 'Fracture Rounds', icon: '◇', passive: true,
-      desc: 'Primary hits mark enemies for 6, 8, or 10 seconds by rank. Faultline consumes only your marks.',
+      desc: 'Pulse rifle hits mark enemies for 6, 8 or 10 seconds and record the shot’s range. Move to a different range before using Faultline for a stronger burst.',
     },
   ],
 };

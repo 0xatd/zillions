@@ -13,11 +13,11 @@
  * back. `distance` is the hero's ground distance from the camera focus, in
  * tiles; the chip label shows it rounded.
  */
-export function heroIndicator(ndc, { width, height, margin = 48, inset = {}, distance = 0 } = {}) {
+export function heroIndicator(ndc, { width, height, margin = 48, inset = {}, distance = 0, covered = false } = {}) {
   if (!ndc || !(width > 0) || !(height > 0)) return null;
   if (!Number.isFinite(ndc.x + ndc.y + ndc.z)) return null;
   const behind = ndc.z > 1;
-  if (!behind && Math.abs(ndc.x) <= 1 && Math.abs(ndc.y) <= 1) return null;
+  if (!covered && !behind && Math.abs(ndc.x) <= 1 && Math.abs(ndc.y) <= 1) return null;
   let dx = ndc.x * width / 2;
   let dy = -ndc.y * height / 2;
   if (behind) { dx = -dx; dy = -dy; }

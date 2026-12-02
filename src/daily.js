@@ -1,3 +1,5 @@
+import { BATTLE_VERSION } from './battle-versions.js';
+import { normalizeRaiseGroup } from './fortification-group.js';
 // Daily Siege. One UTC day, one seed, one challenge for every player.
 //
 // The seed is a stable hash of the calendar day. It picks the landform, and
@@ -16,7 +18,9 @@ import { TerrainField } from './terrain.js';
 import { Game } from './game.js';
 import { stateHash } from './lockstep-hash.js';
 
-export const DAILY_REPLAY_VERSION = 1;
+// Keep challenge seeds stable when a simulation release changes replay compatibility.
+const DAILY_SEED_VERSION = 1;
+export const DAILY_REPLAY_VERSION = BATTLE_VERSION;
 export const DAILY_TIME_CAP = 600;
 export const DAILY_WAVE_COUNT = 8;
 // The day's clock starts when the Keep rises, so a recording also carries the
@@ -74,7 +78,7 @@ export function acceptableDay(day, now = new Date()) {
 
 export function dailySeed(day) {
   if (!validDay(day)) throw new Error('invalid_day');
-  return hashString(`zillions.daily.v${DAILY_REPLAY_VERSION}.${day}`);
+  return hashString(`zillions.daily.v${DAILY_SEED_VERSION}.${day}`);
 }
 
 function pickModifiers(rng) {
@@ -185,11 +189,14 @@ function fail(error, detail = null) {
 
 function validCommand(cmd) {
   if (!isObj(cmd) || typeof cmd.t !== 'string' || cmd.t.length < 1 || cmd.t.length > 24) return false;
+  const group = cmd.t === 'raiseGroup' ? normalizeRaiseGroup(cmd) : null;
+  if (cmd.t === 'raiseGroup' && !group) return false;
   const keys = Object.keys(cmd);
   if (keys.length > 8) return false;
   for (const key of keys) {
     if (key.length > 16) return false;
     const value = cmd[key];
+    if (group && key === 'ids') continue;
     if (typeof value === 'string') {
       if (value.length > 32) return false;
     } else if (typeof value === 'number') {

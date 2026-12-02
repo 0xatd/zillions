@@ -79,7 +79,7 @@ test('a late daily board paints only while that same brief is still open', () =>
 test('the daily seed is a pure function of the UTC day', () => {
   assert.equal(dailyKey(NOW), DAY);
   assert.equal(dailyKey(new Date('2026-11-25T00:30:00+02:00')), '2026-11-24');
-  assert.equal(dailySeed(DAY), dailySeed(DAY));
+  assert.equal(dailySeed(DAY), 2216050304, 'a battle release leaves the existing challenge seed intact');
   assert.notEqual(dailySeed(DAY), dailySeed('2026-11-26'));
   assert.equal(acceptableDay(DAY, NOW), true);
   assert.equal(acceptableDay('2026-11-24', NOW), true);
@@ -182,6 +182,7 @@ test('a full-cap day that walked to its flag still fits the replay limit', () =>
   const walked = Math.ceil((challenge.timeCap + DAILY_UNCLAIMED_SECONDS) / SIM_DT); // the cap plus the longest walk
   const base = { v: DAILY_REPLAY_VERSION, day: DAY, seed: challenge.seed, hero: challenge.hero, culture: challenge.culture, levelId: challenge.levelId, hash: 1, log: [[1, { t: 'stance', s: 'defend', p: 0 }]] };
   assert.equal(validateDailyReplay({ ...base, frames: walked }).ok, true);
+  assert.deepEqual(validateDailyReplay({ ...base, frames: walked, v: 1 }), { ok: false, error: 'unsupported_replay_version' });
   assert.deepEqual(validateDailyReplay({ ...base, frames: walked + 61 }), { ok: false, error: 'invalid_replay', detail: 'frames' }, 'the limit is the cap plus the walk, not anything goes');
 });
 
@@ -199,7 +200,7 @@ test('the server challenge rejects a different hero or a closed day before stori
       store,
       body: {
         replay: {
-          v: 1, day: DAY, seed: challenge.seed, frames: 8, hero, culture: challenge.culture,
+          v: DAILY_REPLAY_VERSION, day: DAY, seed: challenge.seed, frames: 8, hero, culture: challenge.culture,
           levelId: challenge.levelId, hash: 1, log: [[0, { t: 'found', s: 0, p: 0 }]],
         },
       },
@@ -213,18 +214,18 @@ test('the server challenge rejects a different hero or a closed day before stori
       store,
       body: {
         replay: {
-          v: 1, day: '2020-01-01', seed: 1, frames: 4, hero: 'scott', culture: 'european',
+          v: DAILY_REPLAY_VERSION, day: '2020-01-01', seed: 1, frames: 4, hero: 'scott', culture: 'european',
           levelId: 1, hash: 1, log: [],
         },
       },
     }),
     /daily_closed/,
   );
-  const bad = validateDailyReplay({ v: 1, day: DAY, seed: challenge.seed, frames: 4, hero: 'scott', culture: 'european', levelId: 1, hash: 1, log: [[3, { t: 'x' }], [1, { t: 'y' }]] });
+  const bad = validateDailyReplay({ v: DAILY_REPLAY_VERSION, day: DAY, seed: challenge.seed, frames: 4, hero: 'scott', culture: 'european', levelId: 1, hash: 1, log: [[3, { t: 'x' }], [1, { t: 'y' }]] });
   assert.equal(bad.detail, 'log_order');
   const wrongSeed = verifyDailySubmission({
     replay: {
-      v: 1, day: DAY, seed: (challenge.seed + 1) >>> 0, frames: 4, hero: challenge.hero,
+      v: DAILY_REPLAY_VERSION, day: DAY, seed: (challenge.seed + 1) >>> 0, frames: 4, hero: challenge.hero,
       culture: challenge.culture, levelId: challenge.levelId, hash: 1, log: [],
     },
   });

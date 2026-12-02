@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {
   FOG_DARKNESS,
-  FOG_EDGE_SOFTNESS,
+  FOG_BOUNDARY_FEATHER,
+  FOG_EXPLORED_VEIL,
   FOG_INNER_VEIL,
   fogVisionSources,
   HERO_VISION_RADIUS,
@@ -11,7 +12,8 @@ import {
 
 assert.ok(FOG_DARKNESS >= 0.8 && FOG_DARKNESS <= 0.86, 'fog must stay scary without becoming an opaque black sheet');
 assert.ok(FOG_INNER_VEIL <= 0.02, 'visible ground must remain clear');
-assert.ok(FOG_EDGE_SOFTNESS >= 6, 'vision edges must blend into one coherent frontier');
+assert.ok(FOG_BOUNDARY_FEATHER > 0 && FOG_BOUNDARY_FEATHER <= 2, 'the visual transition stays close to the contact boundary');
+assert.ok(FOG_EXPLORED_VEIL > FOG_INNER_VEIL && FOG_EXPLORED_VEIL < FOG_DARKNESS, 'remembered ground remains visibly distinct from live and unexplored ground');
 
 const sources = fogVisionSources({ units: [
   { id: 1, hero: false, x: 20, z: 21 },

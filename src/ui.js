@@ -1,7 +1,8 @@
+import { fortificationFamily } from './fortification-group.js';
 import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
 import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { customMapCatalog, scriptedOpponent } from './custom-map-catalog.js';
-import { canShootEnemy } from './combined-arms.js';
+import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
 import {claimSiteIndex,castleClaimNotes} from './castle-claim.js';
 import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud-art.js';
@@ -31,12 +32,9 @@ import { dailyScore, formatDailyStanding, modifierInfo } from './daily.js';
 import { combatAlert, firstWaveApproach, pauseVeilHidden, runReview } from './combat-readability.js';
 import { TERRAIN_SHAPES, TerrainField } from './terrain.js';
 import { CITY_PLANS } from './plots.js';
-import { FOG_EDGE_SOFTNESS, fogVisionSources, visibleInFog, rivalInView } from './fog-of-war.js';
-// The minimap's own unexplored-shroud alpha and marker palette. The 3D fog
-// (FOG_DARKNESS, 0.84) is near-black; at map size that read as a blank square
-// on the dark biomes. src/minimap.js holds the bar the legibility test pins.
+import { FOG_BOUNDARY_FEATHER, fogVisionSources, rememberFog, visibleInFog, rivalInView } from './fog-of-war.js';
 import { nodeRoute, routeWaypoints } from './lanes.js';
-import { drawCinderGate, MINIMAP_SHROUD, MINIMAP_MARKERS as MM } from './minimap.js';
+import { drawCinderGate, drawControlledHero, MINIMAP_SHROUD, MINIMAP_MARKERS as MM } from './minimap.js';
 import { cinderGateLandmarks } from './cinder-fortress-plan.js';
 import {
   MMO_CLASSES, MMO_RACES, CLASS_ATTRS, CREATOR_PARTS, APPEARANCES, xpToMmoLevel, STASH_SLOTS,
@@ -123,29 +121,36 @@ export class UI {
     // ----- main menu -----
     const q = (s) => this.root.querySelector(s);
     q('#retry-guest-sync').onclick = () => this.cb.onRetryGuestSync?.();
-    // Minimap input is camera-only: never turn looking around into a hero order.
     const minimap = q('#minimap-top');
-    minimap.title = 'Click or drag to move the camera';
-    minimap.setAttribute('aria-label', 'Battlefield minimap. Click or drag to move the camera.');
+    minimap.title = 'Click or drag to pan. Right-click to move. Arm attack-move, then click to confirm.';
+    minimap.setAttribute('aria-label', `Battlefield minimap. ${minimap.title} The outlined arrow marks your hero.`);
     let minimapPointer = null;
-    const lookOnMinimap = event => {
+    const minimapPoint = event => {
       const game = this._minimapGame;
-      if (!game || game.over || !this.overlayHidden()) return;
+      if (!game || game.over || !this.overlayHidden()) return null;
       const rect = minimap.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
+      if (!rect.width || !rect.height) return null;
       const fraction = (value, origin, size) => Math.max(0, Math.min(1, (value - origin) / size));
-      this.cb.onLook?.(fraction(event.clientX, rect.left, rect.width) * game.map.size,
-        fraction(event.clientY, rect.top, rect.height) * game.map.size);
+      return [fraction(event.clientX, rect.left, rect.width) * game.map.size,
+        fraction(event.clientY, rect.top, rect.height) * game.map.size];
+    };
+    const lookOnMinimap = event => {
+      const point = minimapPoint(event);
+      if (point) this.cb.onLook?.(...point);
     };
     minimap.addEventListener('contextmenu', event => event.preventDefault());
     minimap.addEventListener('pointerdown', event => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 && event.button !== 2) return;
+      const point = minimapPoint(event);
+      if (!point) return;
       event.preventDefault();
+      if (event.pointerType !== 'touch' && this.cb.onMinimapOrder?.(...point, event.button)) return;
+      if (event.button !== 0) return;
       minimapPointer = event.pointerId;
       // Synthetic pointers (tests, automation) have no active pointer to capture; a failed
       // capture must never abort the camera jump.
       try { minimap.setPointerCapture(event.pointerId); } catch { /* capture is optional */ }
-      lookOnMinimap(event);
+      this.cb.onLook?.(...point);
     });
     minimap.addEventListener('pointermove', event => { if (event.pointerId === minimapPointer) lookOnMinimap(event); });
     const releaseMinimap = event => {
@@ -157,6 +162,16 @@ export class UI {
     minimap.addEventListener('pointercancel', releaseMinimap);
     minimap.addEventListener('lostpointercapture', () => { minimapPointer = null; });
     q('#battle-details-content').onclick = event => {
+      const drop = event.target.closest('[data-field-drop]');
+      if (drop && !drop.disabled) this.cb.onDropFieldItem?.(Number(drop.dataset.fieldDrop), drop.dataset.itemKey);
+      const moveToLoot = event.target.closest('[data-move-to-loot]');
+      if (moveToLoot && !moveToLoot.disabled) this.cb.onMoveToLoot?.(Number(moveToLoot.dataset.moveToLoot));
+      const group = event.target.closest('[data-build-group]');
+      if (group && !group.disabled) this.cb.onBuildGroup?.({
+        b: group.dataset.buildGroup, mode: group.dataset.mode, cost: Number(group.dataset.cost),
+      });
+      const building = event.target.closest('[data-inspect-building]');
+      if (building) this.cb.onInspectBuilding?.(Number(building.dataset.inspectBuilding));
       const attack = event.target.closest('[data-attack-enemy]');
       if (attack && !attack.disabled) this.cb.onAttackEnemy?.(Number(attack.dataset.attackEnemy));
       const button=event.target.closest('[data-focus-enemy]');
@@ -169,7 +184,18 @@ export class UI {
     for(const kind of ['tower','wall'])q('#builder-'+kind).onchange=e=>this.cb.onBuilder?.({t:'builderDoctrine',kind,branch:e.target.value});
     q('#builder-pause').onclick = () => this.cb.onBuilder?.({t:'builderPause',on:!this._builderPaused});
     q('#builder-reserve').onchange = e => {const gold=Number(e.target.value);if(Number.isInteger(gold)&&gold>=0&&gold<=1000)this.cb.onBuilder?.({t:'builderReserve',gold});};
-    q('#a-pack').onclick = () => { this._battlePanel = {mode:'items'}; };
+    const fieldPack = q('#a-pack');
+    fieldPack.onclick = () => {
+      this.showItemTooltip('field-pack');
+      this._battlePanel = { mode: 'items' };
+    };
+    fieldPack.onpointermove = event => {
+      if (event.pointerType === 'touch') return;
+      const slot = event.target.closest('[data-pack-slot]');
+      const key = slot && this._game?.heroes[this._p]?.pack?.[Number(slot.dataset.packSlot)];
+      this.showItemTooltip('field-pack', key, event.clientX, event.clientY);
+    };
+    fieldPack.onpointerleave = () => this.showItemTooltip('field-pack');
     q('#a-items').onclick = () => { this._battlePanel = {mode:'items'}; };
     q('#account-close').onclick=()=>q('#account-card').classList.add('hidden');
     const closeAffiliation = () => { q('#chapter-identity').classList.add('hidden'); q('#leader-faction').setAttribute('aria-expanded','false'); q('#leader-faction').focus(); };
@@ -2464,7 +2490,7 @@ export class UI {
     this.hideMissionIntro();
     this.setDeploymentLoading(false);
     this._hideTip();
-    for (const id of ['topbar', 'actionbar', 'minimap-wrap', 'bossbar', 'combat-alert', 'wave-approach', 'hero-indicator', 'builder-controls', 'battle-details', 'gamechat', 'combat-locations']) {
+    for (const id of ['topbar', 'actionbar', 'minimap-wrap', 'bossbar', 'combat-alert', 'wave-approach', 'hero-indicator', 'hero-locator', 'builder-controls', 'battle-details', 'gamechat', 'combat-locations']) {
       this.root.querySelector('#' + id)?.classList.add('hidden');
     }
     this.pauseOpen = false;
@@ -3069,7 +3095,24 @@ export class UI {
     this._battlePanel = { mode: 'units', game, ids: list };
   }
 
-  _updateBattleDetails(game, player) {
+  inspectLoot(game, loot, touch) {
+    this._battlePanel = { mode: 'loot', game, id: loot.id, touch };
+  }
+
+  inspectBuildings(game, ids) {
+    this._battlePanel = { mode: 'buildings', game, ids: [...ids] };
+  }
+
+  showBattleSelection(label, detail = '') {
+    const summary = this.root.querySelector('#battle-selection-summary');
+    if (!summary) return;
+    const copy = [label, detail].filter(Boolean).join(' · ');
+    if (summary.textContent !== copy) summary.textContent = copy;
+    summary.title = copy;
+    summary.classList.toggle('hidden', !label);
+  }
+
+  _updateBattleDetails(game, player, { canOrder = true } = {}) {
     const panel=this.root.querySelector('#battle-details'),body=this.root.querySelector('#battle-details-content');
     const selection=this._battlePanel;
     if(!selection){panel.classList.add('hidden');return;}
@@ -3080,13 +3123,52 @@ export class UI {
       const counts={};
       for(const u of units){const name=u.def?.name||(u.hero?'Hero':'Troop');counts[name]=(counts[name]||0)+1;}
       const heroIn=units.some(u=>u.hero);
-      const order=heroIn?'Right-click ground to move them (the hero included); right-click an enemy to attack.':'Right-click ground to move them; right-click an enemy to attack. The hero keeps his own orders.';
+      const order = combinedArmsFor(game.levelId, game.mode)
+        ? 'These squads follow their army stance. Right-click commands your hero.'
+        : heroIn ? 'Right-click to move or attack with the selected troops and hero.'
+        : 'Right-click to order the selected troops. Your hero keeps their current order.';
       const hp=units.reduce((s,u)=>s+Math.max(0,u.hp),0),maxHp=units.reduce((s,u)=>s+u.maxHp,0);
       html=`<h3>${units.length} selected</h3><p>${Object.entries(counts).map(([n,c])=>`${c}× ${escapeHtml(n)}`).join(' · ')}</p><div class="inspect-health"><span style="width:${maxHp?Math.max(0,Math.min(100,hp/maxHp*100)):0}%"></span></div><b>${Math.ceil(hp)} / ${Math.ceil(maxHp)} HP</b><p>${order} <kbd>${escapeHtml(this._keyLabel('menu'))}</kbd> clears. Double-click a unit to take every unit of its kind nearby.</p>`;
+    } else if (selection.mode === 'buildings') {
+      const built = new Set(game.buildings.filter(building => building.alive).map(building => building.plotId));
+      const plots = game.plots.filter(plot => selection.ids.includes(plot.id) && (fortificationFamily(plot) || built.has(plot.id))
+        && game._ownsPlot(player, plot) && !game.plotLocked(plot) && game.firstSiegePlotVisible(plot));
+      if (selection.game !== game || !plots.length) { this._battlePanel = null; panel.classList.add('hidden'); return; }
+      const family = fortificationFamily(plots[0]);
+      const groupName = family && plots.every(plot => fortificationFamily(plot) === family)
+        ? family === 'gate' ? 'gates' : 'wall sections' : 'buildings';
+      const offers = game.fortificationGroupOffers(plots.map(plot => plot.id), player);
+      const purchasable = offers.map(offer => {
+        const verb = { build: 'Build', upgrade: 'Upgrade', repair: 'Repair', rebuild: 'Rebuild' }[offer.mode];
+        const action = `${verb} ${plots.length} ${groupName}${offer.branch ? ' · ' + offer.branch : ''}`;
+        return `<button type="button" class="tbtn" data-build-group="${escapeHtml(offer.key)}" data-mode="${offer.mode}" data-cost="${offer.cost}" ${game.goldFor(player) >= offer.cost - 1e-6 ? '' : 'disabled'}><span>${escapeHtml(action)}</span><small>${offer.cost} gold</small></button>`;
+      });
+      const rows = plots.map(plot => {
+        const name = plot.name || (fortificationFamily(plot) === 'gate' ? 'Gate' : PLOT_KINDS[plot.kind].name);
+        const hp = game.plotHpState(plot);
+        const status = plot.work ? 'In progress' : hp.maxHp ? `${Math.ceil(hp.hp)} / ${Math.ceil(hp.maxHp)} HP` : plot.ruined ? 'Ruined' : 'Unbuilt';
+        return `<li><button type="button" class="tbtn" data-inspect-building="${plot.id}"><span>${escapeHtml(name)}</span><small>${status}</small></button></li>`;
+      });
+      html = `<h3>${plots.length} ${groupName} selected</h3>${purchasable.length ? `<div class="inspect-building-orders">${purchasable.join('')}</div>` : ''}<ul class="inspect-building-list">${rows.join('')}</ul>`;
     } else if(selection.mode==='items') {
       const hero=game.heroes[player];
-      const rows=keys=>keys.map(key=>{const item=itemInfo(key);return item ? `<article class="battle-item"><b>${escapeHtml(item.icon||'')} ${escapeHtml(item.name)}</b><p>${escapeHtml(item.desc||itemLines(item).join(' · '))}</p></article>`:'';}).join('');
-      html=`<h3>Carried items</h3><h4>Field pack · ${(hero?.pack||[]).length}/${PACK_SLOTS}</h4>${rows(hero?.pack||[])||'<p>No field finds yet. Walk over loot to collect it.</p>'}<h4>Automatic signature bonuses</h4>${rows(hero?.items||[])||'<p>No signature bonuses yet.</p>'}<h4>Equipped gear</h4>${rows(Object.values(hero?.equipment||{}).filter(Boolean))||'<p>No additional gear equipped.</p>'}`;
+      const rows = (keys, fieldPack = false) => keys.map((key, index) => {
+        const item = itemInfo(key);
+        if (!item) return '';
+        const drop = fieldPack && canOrder
+          ? `<button type="button" class="field-item-action" data-field-drop="${index}" data-item-key="${escapeHtml(key)}" aria-label="Drop ${escapeHtml(item.name)}"${hero.dead ? ' disabled' : ''}>Drop</button>` : '';
+        return `<article class="battle-item">${this._itemSummary(item)}${drop}</article>`;
+      }).join('');
+      const dropKey = this._keyLabel('drop_item');
+      const tip = canOrder && hero?.pack?.length && dropKey !== '—' ? `<p><kbd>${escapeHtml(dropKey)}</kbd> drops the newest find.</p>` : '';
+      html = `<h3>Carried items</h3><h4>Field pack · ${(hero?.pack || []).length}/${PACK_SLOTS}</h4>${tip}${rows(hero?.pack || [], true) || '<p>No field finds yet. Walk over loot to collect it.</p>'}<h4>Automatic signature bonuses</h4>${rows(hero?.items || []) || '<p>No signature bonuses yet.</p>'}<h4>Equipped gear</h4>${rows(Object.values(hero?.equipment || {}).filter(Boolean)) || '<p>No additional gear equipped.</p>'}`;
+    } else if (selection.mode === 'loot') {
+      const loot = selection.game === game && game.loot.find(item => item.id === selection.id && !item.hidden);
+      const item = loot && itemInfo(loot.key);
+      const visible = item && fogVisionSources(game).some(s => Math.hypot(s.x - loot.x, s.z - loot.z) < s.radius);
+      if (!visible) { this._battlePanel = null; panel.classList.add('hidden'); return; }
+      html = `<h3>Field loot</h3>${this._itemSummary(item)}<p>Walk over this item to collect it.</p>
+        ${selection.touch && canOrder ? `<button class="field-item-action" type="button" data-move-to-loot="${loot.id}">Move to item</button>` : ''}`;
     } else {
       const unit=(selection.enemy?game.zombies:game.units).find(u=>u.id===selection.id);
       const visible=!selection.enemy||fogVisionSources(game).some(s=>Math.hypot(s.x-unit?.x,s.z-unit?.z)<s.radius);
@@ -3116,19 +3198,42 @@ export class UI {
       html = html.replace('<dl>', action + '<dl>');
     }
     panel.classList.remove('hidden');
-    if(body.innerHTML!==html)body.innerHTML=html;
+    if (body.battleDetailsMarkup !== html) {
+      body.battleDetailsMarkup = html;
+      body.innerHTML = html;
+    }
+  }
+
+  showHeroLevelUp(level, earned, available) {
+    const notice = this.root.querySelector('#hero-level-up');
+    if (!notice) return;
+    window.clearTimeout(this._heroLevelTimer);
+    notice.querySelector('.hero-level-up-number').textContent = `Level ${level}`;
+    const pointLabel = earned === 1 ? 'skill point' : 'skill points';
+    notice.querySelector('.hero-level-up-points').textContent = earned
+      ? `+${earned} ${pointLabel} · ${available} available` : 'Health restored';
+    notice.classList.remove('hidden');
+    this._heroLevelTimer = window.setTimeout(() => this.clearHeroLevelUp(), 4600);
+  }
+
+  clearHeroLevelUp() {
+    window.clearTimeout(this._heroLevelTimer);
+    this.root.querySelector('#hero-level-up')?.classList.add('hidden');
   }
 
   update(game, p = 0, controls = {}) {
-    if(this._battleGame!==game){this._battleGame=game;this._battlePanel=null;}
-    this._updateBattleDetails(game,p);
+    if(this._battleGame!==game){this._battleGame=game;this._battlePanel=null;this.clearHeroLevelUp();}
+    this._updateBattleDetails(game, p, controls);
     const builder=this.root.querySelector('#builder-controls'),b=game.commanderBases?game.commanderBases[p]?.crew:game.builders,sharedGuest=!game.commanderBases&&p!==0;
     builder.classList.toggle('hidden',!b||game.mode==='labyrinth'||game.over||!!this._battlePanel);
     if(b){
       this._builderPaused=b.paused;
       for (const button of this.root.querySelectorAll('[data-worker]')) {button.disabled=sharedGuest;button.classList.toggle('sel',!b.paused&&button.dataset.worker===b.order);}
       this.root.querySelector('#builder-toggle').textContent='Builders · '+BUILDER_ORDERS[b.order];
-      this.root.querySelector('#builder-status').textContent=b.paused?'Paused · choose an order to start':(game.commanderBases?b.status:builderStatus(game));
+      const builderState=b.paused?'Paused · choose an order to start':builderStatus(game,b);
+      const workforce=b.workers>1 ? ` · ${b.workers} builders · +${Math.round((b.rate-1)*100)}% work rate` : '';
+      this.root.querySelector('#builder-status').textContent=builderState+workforce;
+      this.root.querySelector('#builder-toggle').title=builderState+workforce;
       const order=this.root.querySelector('#builder-order'),reserve=this.root.querySelector('#builder-reserve'),pause=this.root.querySelector('#builder-pause');
       if(document.activeElement!==order)order.value=b.order;
       if(document.activeElement!==reserve)reserve.value=b.reserve;
@@ -3363,12 +3468,15 @@ export class UI {
         q('#a-items').onclick=()=>{this._battlePanel={mode:'items'};};
       }
 
-      // Pack: what this hero has picked up off the field, and how much room is
-      // left. Walking over loot fills it; G empties the newest slot.
+      // The field pack contains only finds from this battle.
       const packKey = (h.pack || []).join(',');
       if (this._packKey !== packKey) {
         this._packKey = packKey;
-        q('#a-pack').innerHTML = Array.from({length:PACK_SLOTS},(_,i)=>{const k=(h.pack||[])[i],it=k&&itemInfo(k);return `<button type="button" class="pack-open hud-item${it?'':' empty'}" aria-label="${escapeHtml(it?`View ${it.name}`:`Empty field pack slot ${i+1}`)}" title="${escapeHtml(it?`${it.name} — ${it.desc||itemLines(it).join(', ')}`:'Empty field pack slot · Pick up field loot')}">${it?itemGlyph(it):hudGlyph('empty')}</button>`;}).join('');
+        this.showItemTooltip('field-pack');
+        q('#a-pack').innerHTML = Array.from({ length: PACK_SLOTS }, (_, index) => {
+          const item = itemInfo(h.pack?.[index]);
+          return `<button type="button" class="pack-open hud-item${item ? '' : ' empty'}" data-pack-slot="${index}" aria-label="${escapeHtml(item ? `View ${item.name}` : `Empty field pack slot ${index + 1}`)}">${item ? itemGlyph(item) : hudGlyph('empty')}</button>`;
+        }).join('');
       }
 
       const stats = game.heroStats ? game.heroStats(h) : null;
@@ -3582,7 +3690,33 @@ export class UI {
 
   // ---------- tooltips / banners / small UI ----------
 
+  _itemSummary(item) {
+    const modifiers = itemLines(item);
+    const rarity = escapeHtml(item.rarityName || 'Item');
+    return `<b>${escapeHtml(item.icon || '')} ${escapeHtml(item.name)}</b>
+      <small class="field-item-rarity">${rarity}${item.ilvl ? ` · Item level ${escapeHtml(item.ilvl)}` : ''}</small>
+      ${modifiers.length ? `<span class="field-item-modifiers">${modifiers.map(escapeHtml).join('<br>')}</span>` : ''}
+      ${item.desc ? `<span class="tdesc field-item-description">${escapeHtml(item.desc)}</span>` : ''}`;
+  }
+
+  showItemTooltip(source, key, clientX, clientY) {
+    const item = key && itemInfo(key);
+    if (!item) {
+      if (this._tipItemSource === source) this._hideTip();
+      return;
+    }
+    const pointer = { clientX, clientY };
+    if (this._tipItemSource === source && this._tipItemKey === key) {
+      this._moveTip(pointer);
+      return;
+    }
+    this._showTip(pointer, this._itemSummary(item));
+    this._tipItemSource = source;
+    this._tipItemKey = key;
+  }
+
   _showTip(e, html) {
+    this._tipItemSource = null;
     this.tooltip.innerHTML = html;
     this.tooltip.classList.remove('hidden');
     this._moveTip(e);
@@ -3593,10 +3727,15 @@ export class UI {
     let x = e.clientX - w / 2;
     x = Math.max(8, Math.min(winW - w - 8, x));
     t.style.left = x + 'px';
-    t.style.bottom = (window.innerHeight - e.clientY + 18) + 'px';
-    t.style.top = 'auto';
+    const height = t.offsetHeight;
+    const y = e.clientY - height - 18;
+    t.style.top = (y >= 8 ? y : Math.max(8, Math.min(window.innerHeight - height - 8, e.clientY + 18))) + 'px';
+    t.style.bottom = 'auto';
   }
-  _hideTip() { this.tooltip?.classList.add('hidden'); }
+  _hideTip() {
+    this._tipItemSource = null;
+    this.tooltip?.classList.add('hidden');
+  }
 
   showMissionIntro(level, onSkip) {
     this.root.querySelector('#mission-intro-title').textContent = level.name;
@@ -3721,6 +3860,12 @@ export class UI {
       el.title = `Your hero is ${text}. Click to center the camera (${this._keyLabel('camera_center')})`;
       el.setAttribute('aria-label', el.title);
     }
+  }
+
+  setHeroLocator(point) {
+    const el = this._heroLocatorEl ??= this.root.querySelector('#hero-locator');
+    el.classList.toggle('hidden', !point);
+    if (point) el.style.transform = `translate(${point.x}px, ${point.y}px) translate(-50%, -100%)`;
   }
 
   suppressPauseVeil() {
@@ -4692,6 +4837,7 @@ export class UI {
   }
 
   showEnd(won, stats, threat, levelId, mode = 'campaign', best = 0, extra = null, game = null) {
+    this.clearHeroLevelUp();
     this._matchOver = true;
     this.hideMatchChrome();
     this.pauseOpen = false;
@@ -5016,7 +5162,7 @@ export class UI {
     this._invT = setTimeout(() => { this.nav.dismissToast(item.id); this._paintToasts(); }, 30000);
   }
 
-  drawMinimap(game, camFocus, viewSize,p=0) {
+  drawMinimap(game, camFocus, viewSize, p = this._p ?? 0, controlling = true) {
     this._minimapGame = game;
     const top = this.root.querySelector('#minimap-top');
     const N = game.map.size;
@@ -5051,9 +5197,8 @@ export class UI {
     }
     ctx.fillStyle = '#43d17c';
     for (const u of game.units) {
-      if (u.dead || u.hp <= 0 || (rivalInView(game,u)&&!visibleInFog(contactVision,u.x,u.z))) continue;
-      if (u.hero) { ctx.fillStyle = `#${MM.hero.toString(16).padStart(6, '0')}`; ctx.fillRect(u.x - 1.5, u.z - 1.5, 3.5, 3.5); ctx.fillStyle = '#43d17c'; }
-      else ctx.fillRect(u.x - 1, u.z - 1, 2, 2);
+      if (u.hero || u.dead || u.hp <= 0 || (rivalInView(game,u)&&!visibleInFog(contactVision,u.x,u.z))) continue;
+      ctx.fillRect(u.x - 1, u.z - 1, 2, 2);
     }
     ctx.fillStyle = '#e6493a';
     const openingWave = new Set(game.firstSiege?.stage === 'defend' ? game.firstSiege.waveIds : []);
@@ -5134,38 +5279,22 @@ export class UI {
     // Un-founded: candidate sites blink gold. They are drawn again above the
     // shroud below, so the rings show through unexplored ground too.
 
-    // Explored memory: the minimap remembers where allied vision has been.
-    // Unexplored ground is near-black; explored-but-not-currently-seen reads
-    // dim (terrain shape, no contacts); current vision is clear. Without this
-    // the map goes blind the moment the hero rides on — a map you cannot read
-    // from memory is not a map.
-    if (this._mmExploredGame !== game || !this._mmExplored || this._mmExplored.length !== N * N) {
-      this._mmExploredGame = game;
-      this._mmExplored = new Uint8Array(N * N);
-      this._mmExploredCanvas = document.createElement('canvas');
-      this._mmExploredCanvas.width = N;
-      this._mmExploredCanvas.height = N;
-      this._mmExploredCtx = this._mmExploredCanvas.getContext('2d');
-      this._mmExploredCtx.fillStyle = '#fff';
-    }
-    const explored = this._mmExplored;
-    const exploredCtx = this._mmExploredCtx;
+    // Both views remember the same scout coverage. Rebuild the minimap mask
+    // only when the shared exploration texture changes.
     const visionSources = contactVision;
-    for (const source of visionSources) {
-      const r = Math.ceil(source.radius);
-      const x0 = Math.max(0, (source.x - r) | 0), x1 = Math.min(N - 1, (source.x + r) | 0);
-      const z0 = Math.max(0, (source.z - r) | 0), z1 = Math.min(N - 1, (source.z + r) | 0);
-      for (let z = z0; z <= z1; z++) {
-        const dz = z - source.z;
-        for (let x = x0; x <= x1; x++) {
-          const dx = x - source.x;
-          const i = z * N + x;
-          if (!explored[i] && dx * dx + dz * dz <= source.radius * source.radius) {
-            explored[i] = 1;
-            exploredCtx.fillRect(x, z, 1, 1);
-          }
-        }
-      }
+    const memory = rememberFog(game, visionSources, N);
+    if (!this._mmExploredCanvas || this._mmExploredCanvas.width !== N) {
+      this._mmExploredCanvas = document.createElement('canvas');
+      this._mmExploredCanvas.width = this._mmExploredCanvas.height = N;
+      this._mmExploredCtx = this._mmExploredCanvas.getContext('2d');
+      this._mmExploredPixels = this._mmExploredCtx.createImageData(N, N);
+    }
+    if (this._mmExploredMemory !== memory || this._mmExploredRevision !== memory.revision) {
+      const pixels = this._mmExploredPixels.data;
+      for (let i = 0; i < memory.tiles.length; i++) pixels[i * 4 + 3] = memory.tiles[i];
+      this._mmExploredCtx.putImageData(this._mmExploredPixels, 0, 0);
+      this._mmExploredMemory = memory;
+      this._mmExploredRevision = memory.revision;
     }
     // Cut holes in a separate shroud, not the contacts canvas. Otherwise
     // destination-out erases the very buildings and contacts in clear sight.
@@ -5191,17 +5320,16 @@ export class UI {
     ctx.globalAlpha = 1;
     // Current vision: fully clear.
     for (const source of visionSources) {
-      const edge = Math.max(1, source.radius + FOG_EDGE_SOFTNESS);
+      const edge = source.radius;
       const gradient = ctx.createRadialGradient(
         source.x,
         source.z,
-        Math.max(0, source.radius - FOG_EDGE_SOFTNESS),
+        Math.max(0, source.radius - FOG_BOUNDARY_FEATHER),
         source.x,
         source.z,
         edge,
       );
       gradient.addColorStop(0, 'rgba(0,0,0,0.97)');
-      gradient.addColorStop(0.52, 'rgba(0,0,0,0.9)');
       gradient.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = gradient;
       ctx.beginPath();
@@ -5214,7 +5342,7 @@ export class UI {
     ctx=contactsCtx;
     // Markers above the shroud. Each has its own SHAPE and colour family so
     // "which dot is me" is never a guess: sites are gold rings, hives are
-    // violet diamonds, your hero is an azure circle, the camera is a white frame.
+    // violet diamonds, your hero is an outlined arrow, the camera is a white frame.
     const outline = `#${MM.outline.toString(16).padStart(6, '0')}`;
     const diamond = (x, z, r) => { ctx.beginPath(); ctx.moveTo(x, z - r); ctx.lineTo(x + r, z); ctx.lineTo(x, z + r); ctx.lineTo(x - r, z); ctx.closePath(); };
     const circle = (x, z, r) => { ctx.beginPath(); ctx.arc(x, z, r, 0, Math.PI * 2); };
@@ -5304,20 +5432,15 @@ export class UI {
         ctx.fillStyle=o.kind==='miniboss'?'#f09984':'#ffdc74';ctx.fill();ctx.strokeStyle='#282317';ctx.lineWidth=1.2;ctx.stroke();
       }
     }
-    // A boss contact is shown only inside current allied sight.
+    const controlledHero = controlling ? game.heroes[p] : null;
     for (const u of game.units) {
-      if (!u.hero || u.dead || (rivalInView(game,u)&&!visibleInFog(contactVision,u.x,u.z))) continue;
-      const mine = game.heroes && game.heroes[this._p] === u;
-      // A dark outline ring under every hero dot: the dot reads on the pale
-      // Barrow Hills chart as well as on the Black Vale.
-      circle(u.x, u.z, mine ? 3.6 : 3.2);
+      if (!u.hero || u === controlledHero || u.dead || u.hp <= 0
+        || (rivalInView(game,u) && !visibleInFog(contactVision,u.x,u.z))) continue;
+      circle(u.x, u.z, 3.2);
       ctx.fillStyle = outline;
       ctx.fill();
-      circle(u.x, u.z, mine ? 2.6 : 2.2);
-      ctx.fillStyle = `#${(mine ? MM.hero : rivalInView(game,u) ? 0xff6256 : MM.ally).toString(16).padStart(6, '0')}`;
-      ctx.fill();
-      circle(u.x, u.z, 1);
-      ctx.fillStyle = mine ? '#ffffff' : outline;
+      circle(u.x, u.z, 2.2);
+      ctx.fillStyle = `#${(rivalInView(game,u) ? 0xff6256 : MM.ally).toString(16).padStart(6, '0')}`;
       ctx.fill();
     }
     if (game.boss && !game.boss.dead && visibleInFog(contactVision,game.boss.x,game.boss.z)) {
@@ -5354,5 +5477,8 @@ export class UI {
     ctx.strokeStyle = 'rgba(255,255,255,0.9)';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(cx, cz, viewSize, viewSize);
+    if (controlledHero && !controlledHero.dead && controlledHero.hp > 0) {
+      drawControlledHero(ctx, controlledHero, N / (top.clientWidth || N));
+    }
   }
 }

@@ -1,3 +1,5 @@
+import { supportsBuilderOpening } from './builders.js';
+import { normalizeRaiseGroup } from './fortification-group.js';
 import { BATTLE_VERSION } from './battle-versions.js';
 // Shareable match replays.
 //
@@ -62,11 +64,14 @@ export function shareReplayPath(id) {
 
 function validCommand(cmd) {
   if (!isObj(cmd) || typeof cmd.t !== 'string' || cmd.t.length < 1 || cmd.t.length > 24) return false;
+  const group = cmd.t === 'raiseGroup' ? normalizeRaiseGroup(cmd) : null;
+  if (cmd.t === 'raiseGroup' && !group) return false;
   const keys = Object.keys(cmd);
   if (keys.length > 8) return false;
   for (const key of keys) {
     if (key.length > 16) return false;
     const value = cmd[key];
+    if (group && key === 'ids') continue;
     if (value == null) continue;
     if (typeof value === 'string') {
       if (value.length > 64) return false;
@@ -131,6 +136,8 @@ export function canonicalReplay(replay) {
     log: replay.log,
   };
   if (replay.worldArmy?.length) body.worldArmy = [...replay.worldArmy];
+  if (replay.builderOpening) body.builderOpening = true;
+  if (replay.protectedEconomy === false) body.protectedEconomy = false;
   if (replay.mode === 'daily') body.day = replay.day;
   return body;
 }
@@ -160,6 +167,13 @@ export function validateShareReplay(raw) {
   if (level.laneDuel && (raw.mode !== 'campaign' || leaders.length !== 2)) return fail('invalid_replay', 'rival_setup');
   if (raw.mode === 'battle-or-ally' && (!level.castleFlagship || leaders.length < 2)) return fail('invalid_replay', 'rival_setup');
   if (raw.worldArmy != null && (!Array.isArray(raw.worldArmy) || raw.worldArmy.length > leaders.length || raw.worldArmy.some(n => !Number.isInteger(n) || n < 0 || n > 40) || (raw.worldArmy.length && raw.mode !== 'campaign'))) return fail('invalid_replay', 'worldArmy');
+  if (raw.builderOpening != null && (typeof raw.builderOpening !== 'boolean'
+    || (raw.builderOpening && (raw.worldArmy?.length || !supportsBuilderOpening(level, raw.mode))))) {
+    return fail('invalid_replay', 'builderOpening');
+  }
+  if (raw.protectedEconomy != null && (!level.castleFlagship || typeof raw.protectedEconomy !== 'boolean')) {
+    return fail('invalid_replay', 'protectedEconomy');
+  }
   let day = null;
   if (raw.mode === 'daily') {
     if (!validDay(raw.day)) return fail('invalid_replay', 'day');
@@ -185,7 +199,8 @@ export function validateShareReplay(raw) {
   }
   const replay = canonicalReplay({
     seed, mode: raw.mode, levelId, difficulty: raw.difficulty, culture: raw.culture,
-    leaders, worldArmy: raw.worldArmy, frames, hash: raw.hash | 0, won: !!raw.won, day, log: cleanLog,
+    leaders, worldArmy: raw.worldArmy, builderOpening: raw.builderOpening, protectedEconomy: raw.protectedEconomy,
+    frames, hash: raw.hash | 0, won: !!raw.won, day, log: cleanLog,
   });
   if (shareReplayBytes(replay) > SHARE_LIMITS.maxBytes) return fail('replay_too_large');
   return { ok: true, replay };
@@ -205,6 +220,8 @@ export function buildShareReplay(game, { leaders, difficulty } = {}) {
     culture: game.culture,
     leaders: normalized,
     worldArmy: game.worldArmy,
+    builderOpening: game.builderOpening,
+    protectedEconomy: game.level.castleFlagship && !game.protectedEconomy ? false : undefined,
     frames: game.steps,
     hash: stateHash(game),
     won: !!game.won,
@@ -273,6 +290,8 @@ export function createReplayGame(replay, snap = null, map = null, mapFactory = d
     rngSeed: replay.seed,
     culture: replay.culture,
     worldArmy: replay.worldArmy,
+    builderOpening: replay.builderOpening,
+    protectedEconomy: replay.protectedEconomy,
     ...(daily ? { daily } : {}),
   });
   return { game, map: field };

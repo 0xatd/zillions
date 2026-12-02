@@ -37,11 +37,35 @@ export const MINIMAP_DARK_LUMA = 20;
 export const MINIMAP_MARKERS = {
   site: 0xffd75e,     // gold — founding candidates (rings)
   hive: 0x9500ff,     // violet — living hive nests (diamonds)
-  hero: 0x0694f9,     // azure — your hero (circle with a white core)
+  hero: 0x0694f9,     // azure — your hero (white-edged arrow)
   ally: 0x74fba1,     // mint — a co-op partner's hero (circle)
   camera: 0xffffff,   // white — the camera frame (outlined square)
   outline: 0x0b0e13,  // near-black — every marker's contrast outline
 };
+
+// The controlled hero remains distinct at both 48- and 384-tile map sizes.
+export function drawControlledHero(ctx, { x, z, facing = 0 }, unitsPerPixel) {
+  ctx.save();
+  ctx.translate(x, z);
+  ctx.rotate(Math.PI - facing);
+  ctx.scale(unitsPerPixel, unitsPerPixel);
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, -7);
+  ctx.lineTo(5.5, 5);
+  ctx.lineTo(0, 3);
+  ctx.lineTo(-5.5, 5);
+  ctx.closePath();
+  ctx.strokeStyle = '#0b0e13';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.fillStyle = `#${MINIMAP_MARKERS.hero.toString(16).padStart(6, '0')}`;
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+}
 
 // The silhouettes echo Cinder's low west blast gate and the east gate's
 // paired sensor pylons. The symbols retain their distinction in grayscale.
