@@ -96,7 +96,8 @@ test('the bound pause action wins, and the mode key only resumes a pause', () =>
   const handler = source.slice(start, source.indexOf('switch (act)', start));
   assert.match(handler, /pauseIntent\(\{[\s\S]*action: act/);
   assert.doesNotMatch(handler, /=== ' '/);
-  assert.match(source.slice(start, start + 4000), /case 'pause':[\s\S]{0,120}setSpeed\(0\)/);
+  const end = source.indexOf("window.addEventListener('keyup'", start);
+  assert.match(source.slice(start, end), /case 'pause':[\s\S]{0,120}setSpeed\(0\)/);
 });
 
 test('email sign-in clears its busy button when the request finishes', () => {
