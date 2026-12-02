@@ -310,7 +310,11 @@ is free to pan, and Space brings it back to the hero.
   default keys are Num8, Num4, Num2, and Num6, so they do not take QWER.
 - The camera follows the hero until the player pans. Arrow keys pan. Edge pan
   is on by default. Space centers on the hero and follows again. Settings can
-  turn on WASD camera pan; that parks Ability II and attack-move on free keys.
+  turn on WASD camera pan, which parks Ability II and attack-move on free keys.
+  Left-click and drag the minimap to pan. Right-click to move, or use either
+  mouse button to confirm an armed attack-move. The directional minimap arrow
+  identifies your hero. The battlefield badge shows your hero on screen, and
+  the edge button returns the camera when your hero is out of view.
 - The first desktop match click locks the mouse so edge panning works at the
   window boundary. Escape releases the lock. Settings can keep the cursor free.
 - There is one battlefield mode. Abilities, selection, and orders are always

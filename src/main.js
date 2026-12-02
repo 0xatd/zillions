@@ -431,6 +431,7 @@ class App {
       },
       onBlessing: (i) => this.issue({ t: 'blessing', i, p: this.myPlayer }),
       onLook: (x, z) => this._lookAt(x, z),
+      onMinimapOrder: (x, z, button) => this._issueMinimapOrder(x, z, button),
       onBuilder: (c) => this.issue({...c,p:this.myPlayer}),
       onFocusEnemy: (id) => this.issue({t:'focus',p:this.myPlayer,id}),
       onAttackEnemy: id => this._attackInspectedEnemy(id),
@@ -9393,7 +9394,7 @@ class App {
         case 'attack_move':
           e.preventDefault();
           this._attackMoveArmed = !this._attackMoveArmed;
-          this.ui.showBanner(this._attackMoveArmed ? 'Attack-move armed. Click the ground or an enemy.' : 'Attack-move cancelled.', 'info', 1600);
+          this.ui.showBanner(this._attackMoveArmed ? 'Attack-move armed. Click the ground, an enemy, or the minimap.' : 'Attack-move cancelled.', 'info', 1600);
           break;
         case 'camera_center':
           e.preventDefault();
@@ -9887,6 +9888,25 @@ class App {
     this._issueWorldOrder(order.k, point, picked.enemy ? picked.unit.id : null);
   }
 
+  _issueMinimapOrder(x, z, button) {
+    if (!this.game || this.game.over || this.replay || this.mpRole === 'spectator'
+      || this.paused || this.missionIntro || this._preparingBattlefield || !this.ui.overlayHidden()) return false;
+    if (this.pendingAbility != null || this._rallyArmed) {
+      if (button === 2) {
+        if (this.pendingAbility != null) this.pendingAbility = null;
+        else this._rallyArmed = false;
+        return true;
+      }
+      return false;
+    }
+    const order = pointerOrder({ button, armed: this._attackMoveArmed });
+    if (!order) return false;
+    this._attackMoveArmed = false;
+    const limit = this.map.size - 1 / 64;
+    this._issueWorldOrder(order.k, { x: clamp(x, 0, limit), z: clamp(z, 0, limit) });
+    return true;
+  }
+
   _attackInspectedEnemy(id) {
     if (!this.game || this.game.over || this.replay || this.mpRole === 'spectator') return;
     const unit = this.game.zombies.find(enemy => enemy.id === id && !enemy.dead && enemy.hp > 0);
@@ -10011,18 +10031,25 @@ class App {
       role: this.mpRole, overlayHidden: this.ui.overlayHidden(), paused: this.paused,
     });
     const h = show ? this.myHero() : null;
-    if (!h || h.dead) { this.ui.setHeroIndicator(null); return; }
-    // The camera moved this frame; refresh its matrices so the projection is
-    // current rather than a frame behind.
+    if (!h || h.dead) {
+      this.ui.setHeroIndicator(null);
+      this.ui.setHeroLocator(null);
+      return;
+    }
+    // The camera moved this frame; refresh its matrices so the projection is current.
     this.camera.updateMatrixWorld();
-    const ndc = _heroNdc.set(h.x, (this.map?.groundY(h.x, h.z) || 0) + 1.3, h.z).project(this.camera);
-    const marker = heroIndicator(ndc, {
-      width: window.innerWidth,
-      height: window.innerHeight,
-      inset: this._hudInsets(),
-      distance: Math.hypot(h.x - this.focus.x, h.z - this.focus.z),
-    });
+    const head = (this.map?.groundY(h.x, h.z) || 0) + wallHeight(h) + arsenalHeight(h) + 2.6;
+    const ndc = _heroNdc.set(h.x, head, h.z).project(this.camera);
+    const width = window.innerWidth, height = window.innerHeight;
+    const x = (ndc.x + 1) * width / 2, y = (1 - ndc.y) * height / 2;
+    const inset = this._hudInsets();
+    const covered = this._hudInsetsCache.bounds.some(box =>
+      x >= box.left && x <= box.right && y + 18 >= box.top && y - 18 <= box.bottom);
+    const marker = heroIndicator(ndc, { width, height, inset, covered,
+      distance: Math.hypot(h.x - this.focus.x, h.z - this.focus.z) });
     this.ui.setHeroIndicator(marker);
+    const inView = Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z)) <= 1;
+    this.ui.setHeroLocator(!marker && inView ? { x, y: Math.max(22, y) } : null);
   }
 
   // Room the HUD leaves around the viewport for the hero chip: the chip's
@@ -10042,14 +10069,15 @@ class App {
     const box = (id) => this.ui.root.querySelector(id)?.getBoundingClientRect();
     // Only HUD boxes anchored in the lower half of the viewport bound the
     // bottom lane: on phones the minimap sits top-right and must not count.
-    const laneTop = [box('#actionbar'), box('#minimap-wrap')]
+    const bounds = [box('#actionbar'), box('#minimap-wrap'), box('#topbar')].filter(r => r?.height > 0);
+    const laneTop = bounds
       .filter((r) => r && r.height > 0 && r.top > height / 2)
       .reduce((top, r) => Math.min(top, r.top), height);
     const css = getComputedStyle(document.documentElement);
     const px = (name, fallback) => parseFloat(css.getPropertyValue(name)) || fallback;
     const estimate = height - Math.max(px('--command-height', 140), px('--minimap-size', 140)) - px('--command-gap', 12);
     const inset = { top: 72, left: 72, right: 72, bottom: (laneTop < height ? height - laneTop : estimate) + 24 };
-    this._hudInsetsCache = { size, inset };
+    this._hudInsetsCache = { size, inset, bounds };
     return inset;
   }
 
@@ -11765,7 +11793,7 @@ class App {
       if (this.minimapT <= 0) {
         this.minimapT = 0.15;
         const viewSize = this.camDist * 0.62;
-        this.ui.drawMinimap(this.game, this.focus, viewSize,this.myPlayer);
+        this.ui.drawMinimap(this.game, this.focus, viewSize, this.myPlayer, !this.replay && this.mpRole !== 'spectator');
       }
     }
 

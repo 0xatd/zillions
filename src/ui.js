@@ -34,7 +34,7 @@ import { TERRAIN_SHAPES, TerrainField } from './terrain.js';
 import { CITY_PLANS } from './plots.js';
 import { FOG_BOUNDARY_FEATHER, fogVisionSources, rememberFog, visibleInFog, rivalInView } from './fog-of-war.js';
 import { nodeRoute, routeWaypoints } from './lanes.js';
-import { drawCinderGate, MINIMAP_SHROUD, MINIMAP_MARKERS as MM } from './minimap.js';
+import { drawCinderGate, drawControlledHero, MINIMAP_SHROUD, MINIMAP_MARKERS as MM } from './minimap.js';
 import { cinderGateLandmarks } from './cinder-fortress-plan.js';
 import {
   MMO_CLASSES, MMO_RACES, CLASS_ATTRS, CREATOR_PARTS, APPEARANCES, xpToMmoLevel, STASH_SLOTS,
@@ -121,29 +121,36 @@ export class UI {
     // ----- main menu -----
     const q = (s) => this.root.querySelector(s);
     q('#retry-guest-sync').onclick = () => this.cb.onRetryGuestSync?.();
-    // Minimap input is camera-only: never turn looking around into a hero order.
     const minimap = q('#minimap-top');
-    minimap.title = 'Click or drag to move the camera';
-    minimap.setAttribute('aria-label', 'Battlefield minimap. Click or drag to move the camera.');
+    minimap.title = 'Click or drag to pan. Right-click to move. Arm attack-move, then click to confirm.';
+    minimap.setAttribute('aria-label', `Battlefield minimap. ${minimap.title} The outlined arrow marks your hero.`);
     let minimapPointer = null;
-    const lookOnMinimap = event => {
+    const minimapPoint = event => {
       const game = this._minimapGame;
-      if (!game || game.over || !this.overlayHidden()) return;
+      if (!game || game.over || !this.overlayHidden()) return null;
       const rect = minimap.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
+      if (!rect.width || !rect.height) return null;
       const fraction = (value, origin, size) => Math.max(0, Math.min(1, (value - origin) / size));
-      this.cb.onLook?.(fraction(event.clientX, rect.left, rect.width) * game.map.size,
-        fraction(event.clientY, rect.top, rect.height) * game.map.size);
+      return [fraction(event.clientX, rect.left, rect.width) * game.map.size,
+        fraction(event.clientY, rect.top, rect.height) * game.map.size];
+    };
+    const lookOnMinimap = event => {
+      const point = minimapPoint(event);
+      if (point) this.cb.onLook?.(...point);
     };
     minimap.addEventListener('contextmenu', event => event.preventDefault());
     minimap.addEventListener('pointerdown', event => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 && event.button !== 2) return;
+      const point = minimapPoint(event);
+      if (!point) return;
       event.preventDefault();
+      if (event.pointerType !== 'touch' && this.cb.onMinimapOrder?.(...point, event.button)) return;
+      if (event.button !== 0) return;
       minimapPointer = event.pointerId;
       // Synthetic pointers (tests, automation) have no active pointer to capture; a failed
       // capture must never abort the camera jump.
       try { minimap.setPointerCapture(event.pointerId); } catch { /* capture is optional */ }
-      lookOnMinimap(event);
+      this.cb.onLook?.(...point);
     });
     minimap.addEventListener('pointermove', event => { if (event.pointerId === minimapPointer) lookOnMinimap(event); });
     const releaseMinimap = event => {
@@ -2483,7 +2490,7 @@ export class UI {
     this.hideMissionIntro();
     this.setDeploymentLoading(false);
     this._hideTip();
-    for (const id of ['topbar', 'actionbar', 'minimap-wrap', 'bossbar', 'combat-alert', 'wave-approach', 'hero-indicator', 'builder-controls', 'battle-details', 'gamechat', 'combat-locations']) {
+    for (const id of ['topbar', 'actionbar', 'minimap-wrap', 'bossbar', 'combat-alert', 'wave-approach', 'hero-indicator', 'hero-locator', 'builder-controls', 'battle-details', 'gamechat', 'combat-locations']) {
       this.root.querySelector('#' + id)?.classList.add('hidden');
     }
     this.pauseOpen = false;
@@ -3855,6 +3862,12 @@ export class UI {
     }
   }
 
+  setHeroLocator(point) {
+    const el = this._heroLocatorEl ??= this.root.querySelector('#hero-locator');
+    el.classList.toggle('hidden', !point);
+    if (point) el.style.transform = `translate(${point.x}px, ${point.y}px) translate(-50%, -100%)`;
+  }
+
   suppressPauseVeil() {
     this._matchOver = true;
     this.root.querySelector('#pause-veil')?.classList.add('hidden');
@@ -5149,7 +5162,7 @@ export class UI {
     this._invT = setTimeout(() => { this.nav.dismissToast(item.id); this._paintToasts(); }, 30000);
   }
 
-  drawMinimap(game, camFocus, viewSize,p=0) {
+  drawMinimap(game, camFocus, viewSize, p = this._p ?? 0, controlling = true) {
     this._minimapGame = game;
     const top = this.root.querySelector('#minimap-top');
     const N = game.map.size;
@@ -5184,9 +5197,8 @@ export class UI {
     }
     ctx.fillStyle = '#43d17c';
     for (const u of game.units) {
-      if (u.dead || u.hp <= 0 || (rivalInView(game,u)&&!visibleInFog(contactVision,u.x,u.z))) continue;
-      if (u.hero) { ctx.fillStyle = `#${MM.hero.toString(16).padStart(6, '0')}`; ctx.fillRect(u.x - 1.5, u.z - 1.5, 3.5, 3.5); ctx.fillStyle = '#43d17c'; }
-      else ctx.fillRect(u.x - 1, u.z - 1, 2, 2);
+      if (u.hero || u.dead || u.hp <= 0 || (rivalInView(game,u)&&!visibleInFog(contactVision,u.x,u.z))) continue;
+      ctx.fillRect(u.x - 1, u.z - 1, 2, 2);
     }
     ctx.fillStyle = '#e6493a';
     const openingWave = new Set(game.firstSiege?.stage === 'defend' ? game.firstSiege.waveIds : []);
@@ -5330,7 +5342,7 @@ export class UI {
     ctx=contactsCtx;
     // Markers above the shroud. Each has its own SHAPE and colour family so
     // "which dot is me" is never a guess: sites are gold rings, hives are
-    // violet diamonds, your hero is an azure circle, the camera is a white frame.
+    // violet diamonds, your hero is an outlined arrow, the camera is a white frame.
     const outline = `#${MM.outline.toString(16).padStart(6, '0')}`;
     const diamond = (x, z, r) => { ctx.beginPath(); ctx.moveTo(x, z - r); ctx.lineTo(x + r, z); ctx.lineTo(x, z + r); ctx.lineTo(x - r, z); ctx.closePath(); };
     const circle = (x, z, r) => { ctx.beginPath(); ctx.arc(x, z, r, 0, Math.PI * 2); };
@@ -5420,20 +5432,15 @@ export class UI {
         ctx.fillStyle=o.kind==='miniboss'?'#f09984':'#ffdc74';ctx.fill();ctx.strokeStyle='#282317';ctx.lineWidth=1.2;ctx.stroke();
       }
     }
-    // A boss contact is shown only inside current allied sight.
+    const controlledHero = controlling ? game.heroes[p] : null;
     for (const u of game.units) {
-      if (!u.hero || u.dead || (rivalInView(game,u)&&!visibleInFog(contactVision,u.x,u.z))) continue;
-      const mine = game.heroes && game.heroes[this._p] === u;
-      // A dark outline ring under every hero dot: the dot reads on the pale
-      // Barrow Hills chart as well as on the Black Vale.
-      circle(u.x, u.z, mine ? 3.6 : 3.2);
+      if (!u.hero || u === controlledHero || u.dead || u.hp <= 0
+        || (rivalInView(game,u) && !visibleInFog(contactVision,u.x,u.z))) continue;
+      circle(u.x, u.z, 3.2);
       ctx.fillStyle = outline;
       ctx.fill();
-      circle(u.x, u.z, mine ? 2.6 : 2.2);
-      ctx.fillStyle = `#${(mine ? MM.hero : rivalInView(game,u) ? 0xff6256 : MM.ally).toString(16).padStart(6, '0')}`;
-      ctx.fill();
-      circle(u.x, u.z, 1);
-      ctx.fillStyle = mine ? '#ffffff' : outline;
+      circle(u.x, u.z, 2.2);
+      ctx.fillStyle = `#${(rivalInView(game,u) ? 0xff6256 : MM.ally).toString(16).padStart(6, '0')}`;
       ctx.fill();
     }
     if (game.boss && !game.boss.dead && visibleInFog(contactVision,game.boss.x,game.boss.z)) {
@@ -5470,5 +5477,8 @@ export class UI {
     ctx.strokeStyle = 'rgba(255,255,255,0.9)';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(cx, cz, viewSize, viewSize);
+    if (controlledHero && !controlledHero.dead && controlledHero.hp > 0) {
+      drawControlledHero(ctx, controlledHero, N / (top.clientWidth || N));
+    }
   }
 }

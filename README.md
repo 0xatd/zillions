@@ -297,7 +297,9 @@ releases it, and the next click in the match locks it again. The same screen
 can also pan with WASD, which moves Ability II and attack-move off W and A.
 Direct hero movement
 stays on the numpad (Num8, Num4, Num2, Num6) and always matches the minimap:
-north is north. Rebinding a key does not change the command it sends.
+north is north. Rebinding a key does not change the command it sends. Left-click
+or drag the minimap to pan the camera. Right-click the minimap to move. With
+attack-move armed, either mouse button sends an attack-move to the point.
 
 Click/tap a unit to inspect it. An in-range enemy offers **Focus attacks**
 for your hero only; **Clear attack focus** restores automatic targeting.

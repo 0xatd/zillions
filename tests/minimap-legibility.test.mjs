@@ -21,7 +21,7 @@ import { TerrainField } from '../src/terrain.js';
 import {
   MINIMAP_SHROUD, MINIMAP_MIN_MEAN_LUMA, MINIMAP_MAX_DARK_SHARE, MINIMAP_DARK_LUMA,
   MINIMAP_MARKERS, MINIMAP_MARKER_MIN_DE, MINIMAP_OUTLINE_MIN_DE, MINIMAP_CVD_MIN_DE,
-  paintMinimapBase, applyMinimapShroud, luminanceStats, liftHex, hexToRgb, luminance, hexToLab, deltaE76,
+  drawControlledHero, paintMinimapBase, applyMinimapShroud, luminanceStats, liftHex, hexToRgb, luminance, hexToLab, deltaE76,
 } from '../src/minimap.js';
 
 // The galaxy past the authored front: ids are LEVELS.length + 1 .., and the
@@ -138,4 +138,18 @@ test('liftHex brightens dark tiles most and leaves white alone', () => {
   // Hue survives: the lifted colour keeps the channel order of the original.
   const [r, g, b] = hexToRgb(dark), [lr, lg, lb] = hexToRgb(liftHex(dark));
   assert.ok(lr < lg && lg < lb, 'channel order preserved');
+});
+
+
+test('the controlled hero uses a screen-scaled directional arrow and a white edge', () => {
+  const calls = [];
+  const capture = name => (...args) => calls.push([name, ...args]);
+  const methods = ['save','translate','rotate','scale','beginPath','moveTo','lineTo','closePath','stroke','fill','restore'];
+  const ctx = Object.fromEntries(methods.map(name => [name, capture(name)]));
+  drawControlledHero(ctx, { x: 120, z: 90, facing: Math.PI / 2 }, 2.5);
+  assert.deepEqual(calls.slice(0, 5), [['save'], ['translate',120,90], ['rotate',Math.PI / 2], ['scale',2.5,2.5], ['beginPath']]);
+  assert.equal(calls.filter(([name]) => name === 'lineTo').length, 3);
+  assert.equal(calls.filter(([name]) => name === 'stroke').length, 2);
+  assert.equal(ctx.strokeStyle, '#ffffff');
+  assert.deepEqual(calls.at(-1), ['restore']);
 });

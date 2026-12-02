@@ -156,11 +156,11 @@ body { font-family: var(--font-display); }
 .character-cards { display: flex; gap: 8px; }
 .character-row, .new-card { min-width: 160px; min-height: 72px; padding: 8px; background: var(--glass); border: 1px solid var(--line); color: var(--ink); text-align: left; }
 #toasts { position: absolute; top: 72px; right: 16px; left: auto; z-index: var(--z-toast); display: flex; flex-direction: column; gap: 8px; width: min(320px, 32vw); pointer-events: none; }
-.toast { pointer-events: auto; display: flex; gap: 8px; align-items: center; padding: 10px 12px; background: var(--glass-strong); border: 1px solid var(--line); color: var(--ink); animation: toast-in 0.28s ease-out; }
+.toast { pointer-events: none; display: flex; gap: 8px; align-items: center; padding: 10px 12px; background: var(--glass-strong); border: 1px solid var(--line); color: var(--ink); animation: toast-in 0.28s ease-out; }
 .toast-bad, .toast-danger { border-color: var(--danger); }
 .toast-good { border-color: var(--good); }
 .toast-text { flex: 1; }
-.toast-action, .toast-close { background: transparent; border: 1px solid var(--line); color: var(--ink); cursor: pointer; }
+.toast-action, .toast-close { pointer-events: auto; background: transparent; border: 1px solid var(--line); color: var(--ink); cursor: pointer; }
 @keyframes toast-in { from { transform: translateY(-12px); opacity: 0; } }
 .confirm-sheet { position: absolute; inset: 0; z-index: var(--z-confirm); display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.45); }
 .confirm-card { width: min(440px, 90vw); padding: 20px; }
