@@ -1,9 +1,11 @@
-import { fortificationFamily } from './fortification-group.js';
+import { ownedGate } from './castle-gates.js';
+import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
 import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { customMapCatalog, scriptedOpponent } from './custom-map-catalog.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
+import { claimState, nearbyTownClaim } from './claim.js';
 import {claimSiteIndex,castleClaimNotes} from './castle-claim.js';
 import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud-art.js';
 import { castleQuestObjectives } from './castle-quests.js';
@@ -171,6 +173,8 @@ export class UI {
       if (group && !group.disabled) this.cb.onBuildGroup?.({
         b: group.dataset.buildGroup, mode: group.dataset.mode, cost: Number(group.dataset.cost),
       });
+      const gate = event.target.closest('[data-toggle-gate]');
+      if (gate) this.cb.onToggleGate?.(Number(gate.dataset.toggleGate), gate.dataset.open === 'true');
       const building = event.target.closest('[data-inspect-building]');
       if (building) this.cb.onInspectBuilding?.(Number(building.dataset.inspectBuilding));
       const attack = event.target.closest('[data-attack-enemy]');
@@ -2995,6 +2999,8 @@ export class UI {
       if (found) { this.cb.onBuildFound?.(Number(found.dataset.site)); return; }
       const choice = event.target.closest('[data-build-choice]');
       if (choice && !choice.disabled) this.cb.onBuildOrder?.(Number(choice.dataset.plot), choice.dataset.buildChoice || null);
+      const gate = event.target.closest('[data-toggle-gate]');
+      if (gate) this.cb.onToggleGate?.(Number(gate.dataset.toggleGate), gate.dataset.open === 'true');
       const cancel = event.target.closest('[data-build-cancel]');
       if (cancel) this.cb.onBuildCancel?.(Number(cancel.dataset.plot));
       if (event.target.closest('[data-build-close]')) this.cb.onBuildClose?.();
@@ -3149,21 +3155,33 @@ export class UI {
         && game._ownsPlot(player, plot) && !game.plotLocked(plot) && game.firstSiegePlotVisible(plot));
       if (selection.game !== game || !plots.length) { this._battlePanel = null; panel.classList.add('hidden'); return; }
       const family = fortificationFamily(plots[0]);
+      const ward = game.isWholeFortificationWard(plots, player);
       const groupName = family && plots.every(plot => fortificationFamily(plot) === family)
         ? family === 'gate' ? 'gates' : 'wall sections' : 'buildings';
+      const title = ward ? wardLabel(plots) : `${plots.length} ${groupName} selected`;
       const offers = game.fortificationGroupOffers(plots.map(plot => plot.id), player);
       const purchasable = offers.map(offer => {
         const verb = { build: 'Build', upgrade: 'Upgrade', repair: 'Repair', rebuild: 'Rebuild' }[offer.mode];
-        const action = `${verb} ${plots.length} ${groupName}${offer.branch ? ' · ' + offer.branch : ''}`;
-        return `<button type="button" class="tbtn" data-build-group="${escapeHtml(offer.key)}" data-mode="${offer.mode}" data-cost="${offer.cost}" ${game.goldFor(player) >= offer.cost - 1e-6 ? '' : 'disabled'}><span>${escapeHtml(action)}</span><small>${offer.cost} gold</small></button>`;
+        const target = ward ? (offer.orders.length === plots.length ? 'whole section' : `${offer.orders.length} of ${plots.length} parts`)
+          : `${plots.length} ${groupName}`;
+        const action = `${verb} ${target}${offer.branch ? ' · ' + offer.branch : ''}`;
+        const time = Math.max(...offer.orders.map(({ offer }) => offer.time));
+        return `<button type="button" class="tbtn" data-build-group="${escapeHtml(offer.key)}" data-mode="${offer.mode}" data-cost="${offer.cost}" ${game.goldFor(player) >= offer.cost - 1e-6 ? '' : 'disabled'}><span>${escapeHtml(action)}</span><small>${offer.cost} gold · ${time.toFixed(1)}s</small></button>`;
       });
+      const gates = canOrder ? plots.filter(plot => ownedGate(game, plot)
+        && game.buildings.some(building => building.alive && building.plotId === plot.id && building.gate)) : [];
+      for (const gate of gates) {
+        const action = gate.gateOpen ? 'Close gate' : 'Open gate';
+        purchasable.push(`<button type="button" class="tbtn" data-toggle-gate="${gate.id}" data-open="${!gate.gateOpen}"><span>${action}</span></button>`);
+      }
       const rows = plots.map(plot => {
         const name = plot.name || (fortificationFamily(plot) === 'gate' ? 'Gate' : PLOT_KINDS[plot.kind].name);
         const hp = game.plotHpState(plot);
-        const status = plot.work ? 'In progress' : hp.maxHp ? `${Math.ceil(hp.hp)} / ${Math.ceil(hp.maxHp)} HP` : plot.ruined ? 'Ruined' : 'Unbuilt';
+        const status = plot.work ? 'In progress' : plot.ruined ? 'Ruined' : hp.maxHp ? `${Math.ceil(hp.hp)} / ${Math.ceil(hp.maxHp)} HP` : 'Unbuilt';
         return `<li><button type="button" class="tbtn" data-inspect-building="${plot.id}"><span>${escapeHtml(name)}</span><small>${status}</small></button></li>`;
       });
-      html = `<h3>${plots.length} ${groupName} selected</h3>${purchasable.length ? `<div class="inspect-building-orders">${purchasable.join('')}</div>` : ''}<ul class="inspect-building-list">${rows.join('')}</ul>`;
+      const scope = ward ? `<p>${plots.reduce((sum, plot) => sum + plot.tiles.length, 0)} tiles across ${plots.length} parts</p>` : '';
+      html = `<h3>${escapeHtml(title)}</h3>${scope}${purchasable.length ? `<div class="inspect-building-orders">${purchasable.join('')}</div>` : ''}<ul class="inspect-building-list">${rows.join('')}</ul>`;
     } else if(selection.mode==='items') {
       const hero=game.heroes[player];
       const rows = (keys, fieldPack = false) => keys.map((key, index) => {
@@ -3259,6 +3277,8 @@ export class UI {
     const q = (id) => this.root.querySelector(id);
     const founding=game.commanderBases ? game.canFound(p) : game.phase==='found';
     this._paintCapture(game,p);
+    const instantTownClaim = game.instantTownClaim && !game.commanderBases;
+    this._paintTownClaim(game, p, instantTownClaim && controls.canClaim);
     const controlMode = controls.controlMode || 'build';
     this.setControlMode(controlMode);
     q('#r-gold').innerHTML = `Gold <b>${Math.floor(game.commanderBases ? game.goldFor(p) : game.gold)}</b><small class="income-rate">+${((game.commanderBases?.[p]?.incomeRate ?? game.incomeRate ?? 0) * 60).toFixed(1)}/min</small>`;
@@ -3508,7 +3528,7 @@ export class UI {
       this._updateUpgradePanel(game, h);
 
       const slots = q('#ability-slots');
-      const foundingWithKit = founding && !game.castleCapture && !!h.def.abilities;
+      const foundingWithKit = founding && !game.castleCapture && !instantTownClaim && !!h.def.abilities;
       slots.closest('.hud-actions')?.classList.toggle('founding-with-kit', foundingWithKit);
       slots.hidden = false;
       const slotMarkup = heroAbilities(h.def).map((ability, slot) => {
@@ -3528,7 +3548,7 @@ export class UI {
       // The one big contextual button: found the city, or cast the signature ability.
       const big = q('#bigaction');
       const ab = h.def.ability;
-      if (founding && !game.castleCapture) {
+      if (founding && !game.castleCapture && !instantTownClaim) {
         this._bigMode = 'found';
         const index = claimSiteIndex(game.map.sites, h);
         this._claimIndex = index;
@@ -3568,6 +3588,22 @@ export class UI {
 
   // Rewriting the button every frame destroyed the element under the cursor
   // and cancelled a click before it could pay.
+  _paintTownClaim(game, p, enabled) {
+    const box = this.root.querySelector('#site-claim');
+    const index = enabled ? nearbyTownClaim(game, p) : -1;
+    box.hidden = index < 0;
+    if (box.hidden) return;
+    const site = game.map.sites[index];
+    const claim = claimState(game, index, p);
+    box.querySelector('b').textContent = castleClaimNotes[site.referenceId]?.[0] || site.name || `Site ${index + 1}`;
+    box.querySelector('span').textContent = claim.afford
+      ? `Build your Keep now · ${claim.price} gold`
+      : `You need ${claim.price} gold to claim this site`;
+    const button = box.querySelector('button');
+    button.disabled = !claim.can;
+    button.onclick = () => this.cb.onFound?.(index, false);
+  }
+
   _paintCapture(game,p){
     const box=this.root.querySelector('#site-capture'),state=game.captureStatus?.(p);
     box.hidden=!state||game.over;if(box.hidden)return;

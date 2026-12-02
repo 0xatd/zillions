@@ -32,7 +32,7 @@ function offerHtml(card, offer, index, keys) {
   const attrs = [state.disabled ? 'disabled' : '', state.title ? `title="${esc(state.title)}"` : ''].filter(Boolean).join(' ');
   return `<button type="button" data-build-choice="${esc(offer.branch || offer.key)}" data-plot="${card.plotId}"${attrs ? ` ${attrs}` : ''}>
           ${hudGlyph(offer.mode === 'repair' ? 'maintain' : plotGlyph(card.plotKind))}
-          <b>${esc(offer.label)}</b>
+          <b>${esc(card.tileCount > 1 ? `${{ build: 'Build', upgrade: 'Upgrade', repair: 'Repair', rebuild: 'Rebuild' }[offer.mode]} whole section` : offer.label)}</b>
           <small>${Math.ceil(offer.cost)} gold · ${esc(state.note)}${hotkey ? ` · ${esc(hotkey)}` : ''}</small>
           <em>${esc(offer.blurb || '')}</em>
         </button>`;
@@ -59,6 +59,14 @@ function siteHtml(card) {
   const price = Math.ceil(c.price);
   const disabled = c.near && !c.afford ? ' disabled' : '';
   const title = c.near && !c.afford ? `Need ${price} gold` : '';
+  if (c.seconds === 0) {
+    return `<p>${esc(card.blurb || '')}</p>
+        <button type="button" data-build-found data-site="${card.siteIndex}"${disabled}${title ? ` title="${esc(title)}"` : ''}>
+          ${hudGlyph('rally')}
+          <b>${c.near ? 'Claim' : 'Ride to the flag'}</b>
+          <small>${c.near && !c.afford ? `Need ${price} gold` : `Claim to build your Keep · ${price} gold`}</small>
+        </button>`;
+  }
   const claiming = c.progress > 0;
   const note = claiming
     ? `Claiming · ${Math.max(0, c.seconds * (1 - c.progress)).toFixed(1)}s · hold your ground`
@@ -87,6 +95,9 @@ export function buildCardHtml(card) {
   else if (card.work) body = workHtml(card, keys);
   else if (!card.offers?.length) body = '<p>Nothing further to build here.</p>';
   else body = card.offers.map((offer, index) => offerHtml(card, offer, index, keys)).join('');
+  if (typeof card.gateOpen === 'boolean') {
+    body += `<button type="button" data-toggle-gate="${card.plotId}" data-open="${!card.gateOpen}"><b>${card.gateOpen ? 'Close gate' : 'Open gate'}</b></button>`;
+  }
   if (card.muster) {
     const { names, every, sortie } = card.muster;
     body = `<p>Musters ${esc(names.join(' + '))} every ${Math.round(every)}s.${sortie ? ' Strike sorties launch under Push Lanes.' : ''}</p>${body}`;
@@ -94,7 +105,7 @@ export function buildCardHtml(card) {
   const icon = hudGlyph(card.kind === 'site' ? 'rally' : plotGlyph(card.plotKind));
   // Three parts so the command bar can lay them out sideways: what it is,
   // what it accepts, and the way out (Escape does the same).
-  return `<div class="bc-head"><header><b class="build-title">${icon}<span>${esc(card.title)}</span></b><small>${esc(levelLabel(card))}</small></header>${hp}</div>
+  return `<div class="bc-head"><header><b class="build-title">${icon}<span>${esc(card.title)}</span></b><small>${esc(levelLabel(card))}${card.tileCount > 1 ? ` · ${card.tileCount} tiles` : ''}</small></header>${hp}</div>
     <div class="bc-body">${body}</div>
     <button type="button" class="build-close bc-close" data-build-close>Close · Esc</button>`;
 }

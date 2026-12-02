@@ -1,4 +1,4 @@
-import { fortificationFamily, normalizeRaiseGroup, validFortificationIds } from './fortification-group.js';
+import { authoredWardKey, fortificationFamily, normalizeRaiseGroup, sharedAuthoredWard, validFortificationIds } from './fortification-group.js';
 import { pushLaneDuel } from './lane-rival.js';
 import { advanceLaneTest, LANE_Z, laneTestPlots } from './lane-test.js';
 import { commandLaneComputer, commandScenarioComputer } from './lane-computer.js';
@@ -54,7 +54,7 @@ import {createBuilders, updateBuilders, builderCommand, supportsBuilderOpening, 
 import { FlowField } from './flowfield.js';
 import { hiveRoster } from './hive-rosters.js';
 import { generatePlots } from './plots.js';
-import { CLAIM_SECONDS, CLAIM_RADIUS, DAILY_UNCLAIMED_SECONDS, KEEP_PRICE, claimRadius, heroOnSite } from './claim.js';
+import { CLAIM_SECONDS, CLAIM_RADIUS, DAILY_UNCLAIMED_SECONDS, KEEP_PRICE, townClaimRadius, heroOnSite, supportsInstantTownClaim } from './claim.js';
 import { buildLaneGraph, nodeRoute, reachableFrom, routeWaypoints } from './lanes.js';
 import { clamp, dist2, makeRNG } from './utils.js';
 
@@ -331,6 +331,8 @@ export class Game {
     this.commanderBases = (this.level.castleFlagship || this.level.laneDuel) && this.heroKeys.length > 1
       ? snap ? structuredClone(snap.commanderBases || null) : this.heroKeys.map(()=>({site:-1,gold:this.gold,incomeRate:0,incomeAcc:0,crew:null,stance:"defend",rally:null}))
       : null;
+    this.instantTownClaim = (snap ? snap.instantTownClaim === true : opts.instantTownClaim === true)
+      && !this.commanderBases && !opts.worldArmy?.length && supportsInstantTownClaim(this.level, this.mode);
     this.castleCapture=this.commanderBases && !this.level.laneDuel ? (snap?structuredClone(snap.castleCapture||null):{}) : null;
     this.castleExpansions=this.commanderBases?structuredClone(snap?.castleExpansions||[]):null;
     this.castleRelations=this.commanderBases && (this.mode==='battle-or-ally' || this.level.laneDuel) ? (snap ? structuredClone(snap.castleRelations||null) : newCastleRelations('battle-or-ally',this.heroKeys.length)) : null;
@@ -411,6 +413,7 @@ export class Game {
       ...(this.level.castleFlagship && this.castleQuests ? {castleQuests:structuredClone(this.castleQuests)} : {}),
       builders: this.builders ? JSON.parse(JSON.stringify(this.builders)) : null,
       ...(this.builderOpening ? { builderOpening: true } : {}),
+      ...(this.instantTownClaim ? { instantTownClaim: true } : {}),
       firstSiege: this.firstSiege ? {
         stage: this.firstSiege.stage, nestId: this.firstSiege.nestId,
         waveIds: [...this.firstSiege.waveIds], reward: this.firstSiege.reward, startedAt: this.firstSiege.startedAt,
@@ -1154,18 +1157,22 @@ export class Game {
   }
 
   // Claim a town: the player's `found` order. The hero must be standing on the
-  // town's ground and the Keep's price must be in the purse; the claim then
-  // settles over CLAIM_SECONDS (see _updateClaims), during which leaving the
-  // ground breaks it. `foundCity` itself stays immediate — it is what a
-  // settled claim (and a restore) runs.
+  // town's ground and the Keep's price must be in the purse. Standard Custom
+  // Games can found here on the command tick. The timed variant settles via
+  // _updateClaims and breaks if the hero leaves the town's ground.
   claimTown(siteIdx, p = 0) {
-    if (this.castleCapture || this.phase !== 'found' || this.over) return;
+    if (this.castleCapture || this.phase !== 'found' || this.over || !Number.isInteger(siteIdx)) return;
     const site = this.map.sites[siteIdx];
     if (!site) return;
     const hero = this.heroes[p];
-    const r = claimRadius(this.map, site, { levelId: this.levelId, siteIdx });
+    const r = townClaimRadius(this, siteIdx);
     if (!heroOnSite(hero, site, r)) { this.emit({ type: 'claimDenied', p, site: siteIdx, reason: 'far' }); return; }
     if (this.gold + 1e-6 < KEEP_PRICE) { this.emit({ type: 'claimDenied', p, site: siteIdx, reason: 'gold' }); return; }
+    if (this.instantTownClaim) {
+      this.gold -= KEEP_PRICE;
+      this.foundCity(siteIdx, p);
+      return;
+    }
     if (this.claims.some((c) => c.p === p && c.site === siteIdx)) return; // pressing B again does not restart the count
     this.claims = this.claims.filter((c) => c.p !== p); // a claim on another town replaces this hero's old one
     this.claims.push({ p, site: siteIdx, t: 0, r });
@@ -1889,28 +1896,44 @@ export class Game {
     this.beginWork(plot, offer, { owner: 'hero', player });
   }
 
+  fortificationWardFor(plot, player) {
+    const key = authoredWardKey(plot);
+    if (key == null) return [];
+    return this.plots.filter(candidate => authoredWardKey(candidate) === key
+      && this._ownsPlot(player, candidate) && !this.plotLocked(candidate) && this.firstSiegePlotVisible(candidate));
+  }
+
+  isWholeFortificationWard(plots, player) {
+    if (!sharedAuthoredWard(plots)) return false;
+    const ward = this.fortificationWardFor(plots[0], player);
+    return ward.length === plots.length && ward.every(plot => plots.includes(plot));
+  }
+
   fortificationGroupOffers(ids, player = 0) {
     if (!validFortificationIds(ids) || this.phase !== 'live' || this.over
       || !this.heroes[player] || this.heroes[player].dead) return [];
     const byId = new Map(this.plots.map(plot => [plot.id, plot]));
     const plots = [...ids].sort((a, b) => a - b).map(id => byId.get(id));
     const family = fortificationFamily(plots[0]);
-    if (!family || plots.some(plot => fortificationFamily(plot) !== family || !this._ownsPlot(player, plot))) return [];
-    const offers = plots.map(plot => this.plotOffers(plot));
-    return offers[0].flatMap(first => {
-      const orders = offers.map((available, index) => {
-        const offer = available.find(item => item.key === first.key && item.mode === first.mode);
-        return offer ? { plot: plots[index], offer } : null;
-      });
-      return orders.every(Boolean) ? [{
-        key: first.key,
-        mode: first.mode,
-        family,
-        branch: first.branch ? first.label : '',
-        cost: orders.reduce((total, order) => total + order.offer.cost, 0),
-        orders,
-      }] : [];
-    });
+    if (!family || plots.some(plot => !plot || !this._ownsPlot(player, plot))) return [];
+    const ward = this.isWholeFortificationWard(plots, player);
+    if (!ward && plots.some(plot => fortificationFamily(plot) !== family)) return [];
+    const grouped = new Map();
+    for (const plot of plots) {
+      for (const offer of this.plotOffers(plot)) {
+        const key = `${offer.mode}:${offer.key}`;
+        if (!grouped.has(key)) grouped.set(key, {
+          key: offer.key, mode: offer.mode, family: ward ? 'ward' : family,
+          branch: offer.branch ? offer.label : '', cost: 0, orders: [],
+        });
+        const group = grouped.get(key);
+        group.cost += offer.cost;
+        group.orders.push({ plot, offer });
+      }
+    }
+    // An authored section can contain already intact or damaged pieces.
+    // The chosen action applies to every selected piece that can take it.
+    return [...grouped.values()].filter(group => ward || group.orders.length === plots.length);
   }
 
   orderRaiseGroup(command) {

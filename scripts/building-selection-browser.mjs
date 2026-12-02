@@ -52,7 +52,7 @@ async function wallPoints(gates) {
         const point = app._projectSelectionPoint(x + .5, z + .5, .36, canvas);
         if (point.behind || document.elementFromPoint(point.x, point.y) !== app.canvas) continue;
         if (app._plotUnderPointer({ clientX: point.x, clientY: point.y }, { exactOnly: true })?.id !== plot.id) continue;
-        points.push({ ...point, id: plot.id, name: plot.name });
+        points.push({ ...point, id: plot.id, name: plot.name, section: app._authoredWardSelection(plot) });
         break;
       }
     }
@@ -137,25 +137,59 @@ try {
     { x: Math.max(...troops.map(p => p.x)) + 14, y: Math.max(...troops.map(p => p.y)) + 14 });
   await current.getByText(/2 units/).waitFor();
 
-  const [target] = await wallPoints(false);
-  await page.mouse.click(target.x, target.y);
-  await page.waitForFunction(id => __app._buildPlotId === id, target.id);
-  await current.getByText(target.name, { exact: false }).waitFor();
-  const walls = await selectFortifications(false);
-  await current.getByText(/wall sections/).waitFor();
-  await orderGroup('build', walls);
-  console.log(`${site} click selected ${target.name} and built ${walls.length} wall sections together`);
+  if (site === 'P21') {
+    const target = (await wallPoints(false)).find(point => point.name.startsWith('Rake') && point.section.length > 1);
+    assert.ok(target, 'the Rake wall can be clicked');
+    const gate = (await wallPoints(true)).find(point => point.name.startsWith('Rake') && point.section.length > 1);
+    assert.ok(gate, 'the Rake gate can be clicked');
+    const gold = await page.evaluate(id => {
+      const app = __app, plot = app.game.plots.find(candidate => candidate.id === id);
+      Object.assign(app.myHero(), { x: plot.cx, z: plot.cz + 3 });
+      return app.game.gold;
+    }, target.id);
+    await frame();
+    await page.mouse.click(target.x, target.y);
+    await page.waitForFunction(ids => ids.every(id => __app._buildingSelection.has(id))
+      && __app._buildingFootprints?.mesh, target.section);
+    assert.equal(await page.evaluate(() => __app.game.gold), gold, 'clicking a nearby curb opens the purchase instead of building one piece');
+    await page.mouse.click(gate.x, gate.y);
+    await page.waitForFunction(ids => ids.length === __app._buildingSelection.size
+      && ids.every(id => __app._buildingSelection.has(id)), gate.section);
+    assert.deepEqual(gate.section, target.section);
+    await page.getByRole('button', { name: /Build whole section/ }).waitFor();
+    await orderGroup('build', target.section);
+    await page.evaluate(ids => {
+      const game = __app.game;
+      const time = Math.max(...game.plots.filter(plot => ids.includes(plot.id)).map(plot => plot.work.left));
+      game._updatePlots(time + 1);
+    }, target.section);
+    assert.equal(await page.evaluate(ids => __app.game.plots.filter(plot => ids.includes(plot.id))
+      .every(plot => plot.tier === 1 && __app.game.buildings.filter(building => building.plotId === plot.id).length === plot.tiles.length), target.section), true);
+    await page.getByRole('button', { name: /Upgrade whole section/ }).waitFor();
+    await orderGroup('upgrade', target.section);
+    console.log(`${site} clicking either a wall or its gate selected, built, and upgraded ${target.section.length} parts as one section`);
+  } else {
+    const target = (await wallPoints(false)).find(point => point.section.length === 1);
+    assert.ok(target, 'a single authored plot is independently pickable');
+    await page.mouse.click(target.x, target.y);
+    await page.waitForFunction(id => __app._buildPlotId === id, target.id);
+    await current.getByText(target.name, { exact: false }).waitFor();
+    const walls = await selectFortifications(false);
+    await current.getByText(/wall sections/).waitFor();
+    await orderGroup('build', walls);
+    console.log(`${site} click selected ${target.name} and built ${walls.length} wall sections together`);
 
-  await page.evaluate(() => {
-    const game = __app.game;
-    for (const gate of game.plots.filter(plot => plot.ruinSection && plot.gate)) game._construct(gate, true);
-  });
-  await frame();
-  if (site === 'played-SW') {
-    const gates = await selectFortifications(true);
-    await current.getByText(/gates/).waitFor();
-    await orderGroup('upgrade', gates);
-    console.log(`Upgraded ${gates.length} gates together`);
+    await page.evaluate(() => {
+      const game = __app.game;
+      for (const gate of game.plots.filter(plot => plot.ruinSection && plot.gate)) game._construct(gate, true);
+    });
+    await frame();
+    if (site === 'played-SW') {
+      const gates = await selectFortifications(true);
+      await current.getByText(/gates/).waitFor();
+      await orderGroup('upgrade', gates);
+      console.log(`Upgraded ${gates.length} gates together`);
+    }
   }
   await page.locator('#battle-details-close').click();
   await current.waitFor({ state: 'hidden' });

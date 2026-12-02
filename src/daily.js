@@ -1,4 +1,4 @@
-import { BATTLE_VERSION } from './battle-versions.js';
+import { DAILY_SIM_VERSION } from './battle-versions.js';
 import { normalizeRaiseGroup } from './fortification-group.js';
 // Daily Siege. One UTC day, one seed, one challenge for every player.
 //
@@ -20,7 +20,7 @@ import { stateHash } from './lockstep-hash.js';
 
 // Keep challenge seeds stable when a simulation release changes replay compatibility.
 const DAILY_SEED_VERSION = 1;
-export const DAILY_REPLAY_VERSION = BATTLE_VERSION;
+export const DAILY_REPLAY_VERSION = DAILY_SIM_VERSION;
 export const DAILY_TIME_CAP = 600;
 export const DAILY_WAVE_COUNT = 8;
 // The day's clock starts when the Keep rises, so a recording also carries the

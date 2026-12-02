@@ -307,11 +307,12 @@ Inspection alone never changes orders. Use **Items** to read carried gear.
 
 Army stances take F1–F4 rather than the number row, so 1 and 2 stay reserved
 for a future consumable system. Q, W, E, and R cast abilities. V dodges.
-To claim a town, press **Claim** on a gold flag's card (or **B** for the
-nearest flag). From far away the hero rides to the flag and claims on arrival;
-on the flag's ground the claim starts at once. It costs 40 gold and takes three
-seconds — the first hero on the ground owns it, and leaving, dying, or losing
-the gold breaks it. Everything after the claim works from anywhere. Select a plot or building to open its build card, or press B for the
+In Custom Games with standard town founding, enter a gold site's circle and
+press **Claim** (or **B**) to raise the Keep immediately for 40 gold. Clicking a
+distant flag lets you ride there before deciding to claim. Castle occupation
+and timed founding use the rules shown by their own prompts.
+
+After founding, orders work from anywhere. Select a plot or building to open its build card, or press B for the
 nearest one. The price is paid up front and the building finishes after a few
 seconds. N refunds that order. An upgrade keeps working until its timer ends.
 
