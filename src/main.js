@@ -9679,6 +9679,7 @@ class App {
     });
     this.pointerLock = createMatchPointerLock({
       canvas: cv,
+      minimap: this.ui.root.querySelector('#minimap-top'),
       document,
       window,
       onCursor: (x, y, active) => {

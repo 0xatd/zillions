@@ -153,7 +153,9 @@ export class UI {
       minimapPointer = event.pointerId;
       // Synthetic pointers (tests, automation) have no active pointer to capture; a failed
       // capture must never abort the camera jump.
-      try { minimap.setPointerCapture(event.pointerId); } catch { /* capture is optional */ }
+      if (event.isTrusted) {
+        try { minimap.setPointerCapture(event.pointerId); } catch { /* capture is optional */ }
+      }
       this.cb.onLook?.(...point);
     });
     minimap.addEventListener('pointermove', event => { if (event.pointerId === minimapPointer) lookOnMinimap(event); });

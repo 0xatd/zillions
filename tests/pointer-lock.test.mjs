@@ -49,10 +49,11 @@ test('pointer lock is requested only for a mouse click during play', () => {
   assert.equal(pointerLockDecision({ ...playing, locked: true, coarse: true }), 'release');
 });
 
-function fakeDoc({ hidden = [], active = null, dialog = null, pageHidden = false } = {}) {
+function fakeDoc({ hidden = [], active = null, dialog = null, pageHidden = false, focused = true } = {}) {
   const hiddenIds = new Set(hidden);
   return {
     hidden: pageHidden,
+    hasFocus: () => focused,
     visibilityState: pageHidden ? 'hidden' : 'visible',
     activeElement: active,
     querySelector(sel) {
@@ -68,6 +69,7 @@ test('lock stays off the title, menus, pause, results, chat, and a hidden tab', 
   const live = { inMatch: true, over: false, paused: false, preparing: false };
   const doc = fakeDoc({ hidden: ['overlay', 'mission-intro', 'deployment-screen', 'replay-gate', 'room-confirm'] });
   assert.equal(battlefieldAllowsLock(doc, live), true);
+  assert.equal(battlefieldAllowsLock({ ...doc, hasFocus: () => false }, live), false);
   assert.equal(battlefieldAllowsLock(doc, { ...live, inMatch: false }), false);
   assert.equal(battlefieldAllowsLock(doc, { ...live, over: true }), false);
   assert.equal(battlefieldAllowsLock(doc, { ...live, paused: true }), false);
@@ -303,7 +305,7 @@ function fakeBrowser() {
     },
   };
   function fire(type, init) {
-    const event = { type, button: 0, buttons: 0, pointerType: 'mouse', pointerId: 1, cancelable: true, isTrusted: true, detail: 1, ...init };
+    const event = { type, target: canvas, button: 0, buttons: 0, pointerType: 'mouse', pointerId: 1, cancelable: true, isTrusted: true, detail: 1, ...init };
     event.preventDefault = () => { event.defaultPrevented = true; };
     event.stopImmediatePropagation = () => { event.stopped = true; };
     for (const fn of capture.get(type) || []) fn(event);
@@ -333,6 +335,9 @@ test('a match click locks, later movement hits the control under the software cu
   fire('click', { clientX: 120, clientY: 64, detail: 0 });
   fire('click', { clientX: 120, clientY: 64, isTrusted: false });
   assert.equal(canvas.requested || 0, 0);
+  fire('pointerdown', { target: button, clientX: 120, clientY: 64 });
+  fire('click', { target: button, clientX: 120, clientY: 64 });
+  assert.equal(canvas.requested || 0, 0, 'a HUD click leaves the native cursor alone');
   fire('pointerdown', { clientX: 120, clientY: 64 });
   assert.equal(canvas.requested || 0, 0, 'the first press reaches the native target');
   const first = fire('click', { clientX: 120, clientY: 64 });
@@ -403,14 +408,61 @@ test('releasing a battlefield press over a HUD button does not activate that but
   doc.hit = canvas;
   fire('pointerdown', { button: 0, timeStamp: 1 });
   doc.hit = button;
-  fire('pointerup', { button: 0, timeStamp: 2 });
-  fire('click', { button: 0, timeStamp: 3 });
+  fire('pointermove', { movementX: 150, buttons: 1, timeStamp: 2 });
+  fire('pointerup', { button: 0, timeStamp: 3 });
+  fire('click', { button: 0, timeStamp: 4 });
+  assert.ok(canvas.events.some(event => event.type === 'pointermove'));
+  assert.ok(canvas.events.some(event => event.type === 'pointerup'));
+  assert.ok(button.events.some(event => event.type === 'pointerenter'));
+  assert.ok(!button.events.some(event => event.type === 'pointerup'));
   assert.equal(clicks, 0);
   assert.equal(button.events.some((event) => event.type === 'click'), false);
   doc.hit = button;
   fire('pointerdown', { button: 0, timeStamp: 4 });
   fire('click', { button: 0, timeStamp: 5 });
   assert.equal(clicks, 1);
+});
+
+test('secondary mouse presses keep the original capture until its own button releases', () => {
+  const { doc, win, canvas, fire, lockChange } = fakeBrowser();
+  const hud = element('hud');
+  createMatchPointerLock({ canvas, document: doc, window: win,
+    view: () => ({ enabled: true, playing: true, coarse: false }),
+  });
+  doc.pointerLockElement = canvas;
+  lockChange();
+  doc.hit = canvas;
+  fire('pointerdown', { button: 0, buttons: 1 });
+  doc.hit = hud;
+  fire('mousedown', { button: 2, buttons: 3 });
+  fire('mouseup', { button: 2, buttons: 1 });
+  assert.equal(canvas.events.some(event => event.type === 'pointerup'), false);
+  fire('pointermove', { movementX: 10, buttons: 1 });
+  assert.ok(canvas.events.some(event => event.type === 'pointermove'));
+  fire('mousedown', { button: 2, buttons: 3 });
+  fire('mouseup', { button: 0, buttons: 2 });
+  fire('pointerup', { button: 2, buttons: 0 });
+  assert.deepEqual(canvas.events.filter(event => event.type === 'pointerup').map(event => event.button), [0]);
+});
+
+test('lock loss cancels a gesture captured to the minimap', () => {
+  const { doc, win, canvas, fire, lockChange } = fakeBrowser();
+  const minimap = element('minimap-top', 'CANVAS');
+  createMatchPointerLock({ canvas, minimap, document: doc, window: win,
+    view: () => ({ enabled: true, playing: true, coarse: false }),
+  });
+  doc.pointerLockElement = canvas;
+  lockChange();
+  doc.hit = minimap;
+  fire('pointerdown', { button: 0, timeStamp: 1 });
+  doc.hit = canvas;
+  fire('pointermove', { movementX: 10, buttons: 1, timeStamp: 2 });
+  assert.ok(minimap.events.some(event => event.type === 'pointermove'));
+  doc.pointerLockElement = null;
+  lockChange();
+  assert.equal(minimap.events.filter(event => event.type === 'pointercancel').length, 1);
+  fire('click');
+  assert.equal(canvas.requested || 0, 0, 'an old gesture cannot acquire a new lock');
 });
 
 test('a locked wheel scrolls an overflowing panel unless a listener handles it', () => {
