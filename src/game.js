@@ -15,7 +15,7 @@ import {newCastleRelations,offerCastleAlliance} from './castle-relations.js';
 import {seatAllied,unitSeat,raidTarget,rivalContact,strikeRival,finishCastleSides} from './castle-rival-combat.js';
 import {castleScoutArrivals} from './castle-scout-arrivals.js';
 import {station,tickDeck,wallHeight} from './castle-wall-walk.js';
-import { STRONGHOLDS, fortressTiles } from './castle-strongholds.js';
+import { STRONGHOLDS, fortressTiles, scheduleCastleOpening } from './castle-strongholds.js';
 import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
@@ -1264,7 +1264,12 @@ export class Game {
     this._construct(hqPlot, true); // the Keep rises with the founding
     const keep=this.buildings.find(b=>b.plotId===hqPlot.id);
     if(first || !this.hq?.alive)this.hq=keep;
-    if(first)this._buildLaneSystems(site);
+    if (first) {
+      this._buildLaneSystems(site);
+      if (this.level.castleFlagship && this.ironRain && !this.commanderBases) {
+        scheduleCastleOpening(this.nests, this.laneGraph, this.cityGi);
+      }
+    }
     this.heroes.forEach((h, i) => {
       if (h.dead || (this.commanderBases && i!==p)) return;
       // Founding formation prefers the classic line south of the Keep, but

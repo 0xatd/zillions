@@ -3294,6 +3294,8 @@ export class UI {
     const siege = game.upcomingSiege();
     const launch = siege.length ? Math.min(...siege.map(({ seconds }) => seconds)) : null;
     const baseCount = siege.length > 1 ? ` · ${siege.length} fronts` : '';
+    const soloLongSiege = game.level.castleFlagship && game.ironRain && !game.commanderBases;
+    const raiders = soloLongSiege && game.zombies.some(zombie => zombie.wave && !zombie.dead);
     const specialist = siege.filter(front => front.roster && front.seconds <= 7).sort((a, b) => a.seconds - b.seconds)[0];
     q('#r-day').innerHTML = game.level.terrainStudy ? '<b>Terrain exploration</b>' : founding
       ? game.castleCapture ? '<b>Scout a ruin</b>' : '🏳️ <b>Claim your ground</b>'
@@ -3307,12 +3309,15 @@ export class UI {
             ? `⚔️ <b>Wave ${game.dailyCleared || 0}/${game.daily?.waves?.length || 0}</b>`
             : specialist
               ? `<b>${specialist.roster.warning} ${specialist.seconds}s</b>`
-              : launch !== null && launch <= 15
+              : launch !== null && (launch <= 15 || (soloLongSiege && !raiders))
                 ? `<b>Muster ${launch}s${baseCount}</b>`
+              : raiders ? '<b>Raiders on the field</b>'
               : `<b>Threat ${game.threatLevel}</b><i class="threatbar" style="--f:${(frac * 100).toFixed(0)}%"></i>`;
     q('#r-day').title = specialist
       ? specialist.roster.response
-      : siege.length ? 'Marked hives are next to muster. Dashed lines show likely approaches.' : '';
+      : soloLongSiege && launch !== null
+        ? `Next launch in ${launch}s${baseCount}. Raiders march from the marked strongholds after launching.`
+        : siege.length ? 'Marked hives are next to muster. Dashed lines show likely approaches.' : '';
     q('#r-day').classList.toggle('danger', !!game.finalStand || frac > 0.85 || (launch !== null && launch <= 10));
     // In the labyrinth the front is chambers and lives, not nodes and camps.
     if (labyrinth) {

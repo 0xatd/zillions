@@ -1,3 +1,5 @@
+import { nodeRoute } from './lanes.js';
+
 // Regional locations are authored adaptations, not recovered Warcraft spawn tiles.
 // Only the three inland regions have recorded engagements; shore/north/east
 // are Zillions interpretations of recorded landings and columns.
@@ -41,4 +43,22 @@ export function fortressTiles(map){
     used.push(best);
   }
   return used;
+}
+
+// The local fronts launch together so a newly founded Keep can meet an actual
+// attack. Distant regions retain their staggered slots and repeat cadence.
+export function scheduleCastleOpening(nests, graph, cityGi) {
+  const fronts = [];
+  for (const nest of nests) {
+    if (!nest.alive || nest.offMap) continue;
+    const route = nodeRoute(graph, nest.gi, cityGi);
+    if (!route) continue;
+    const distance = route.slice(1).reduce((total, to, i) =>
+      total + graph.cost.get(`${route[i]}:${to}`), 0);
+    fronts.push({ nest, distance });
+  }
+  fronts.sort((a, b) => a.distance - b.distance || a.nest.id - b.nest.id);
+  for (const [index, { nest }] of fronts.entries()) {
+    nest.musterT = index < 2 ? 30 : 30 + (index - 1) * 28;
+  }
 }
