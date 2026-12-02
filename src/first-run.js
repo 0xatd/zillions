@@ -5,6 +5,12 @@ import { heroAbilities } from './hero-abilities.js';
 import { fogVisionSources, visibleInFog } from './fog-of-war.js';
 import { CHAPTER_COLORS, CHAPTER_EMBLEMS, CHAPTER_LEADERS, leaderRecord, recruitmentAllowed } from './chapter.js';
 
+export function customGameHero(picked, legacy, worldHero) {
+  if (Object.hasOwn(HEROES, picked)) return picked;
+  if (legacy !== worldHero && Object.hasOwn(HEROES, legacy)) return legacy;
+  return 'sniper';
+}
+
 export const PLAYABLE_LEADER_KEYS = Object.freeze(['vanguard', 'alexander', 'aaron', 'tiger']);
 
 export const QUICK_DEFAULTS = Object.freeze({

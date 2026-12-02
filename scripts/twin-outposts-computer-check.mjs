@@ -48,6 +48,7 @@ try {
   assert.equal(await start.isDisabled(), true);
   await opponent.selectOption('computer');
   await page.getByRole('combobox', { name: 'Player 2 computer hero' }).selectOption('sniper');
+  await page.locator('#match-options summary').click();
   await page.locator('#herorow .herocard[data-key="sniper"]').click();
   await start.click();
   await page.waitForFunction(() => {

@@ -11,6 +11,15 @@ try {
   const page=await browser.newPage({viewport:{width,height}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(server.url);await page.waitForFunction(()=>window.__app?.ui);
+  const badge = page.locator('#players-online');
+  const verifySocialEntry = async (label) => {
+    assert.equal(await badge.innerText(), label);
+    const [count, friends] = await Promise.all([badge.boundingBox(), page.locator('#social-toggle').boundingBox()]);
+    assert.ok(count && friends && count.x >= 0 && friends.x + friends.width <= width, 'presence and Friends fit the viewport');
+    assert.ok(count.x + count.width <= friends.x && friends.x - count.x - count.width <= 10, 'presence stays beside Friends');
+    assert.ok(Math.abs(count.y + count.height / 2 - friends.y - friends.height / 2) <= 2, 'presence and Friends share a row');
+  };
+  await verifySocialEntry('Online —');
   const overworld = page.locator('#a-world');
   assert.equal(await overworld.isDisabled(), true);
   assert.match(await overworld.innerText(), /Overworld\s+Coming soon/i);
@@ -26,9 +35,10 @@ try {
     assert.ok(listPosition.height > 90 && listPosition.y < detailPosition.y);
   }
   assert.equal(await page.locator('.custom-map-row.selected b').innerText(),'Greenfall Marches');
+  assert.equal(await page.locator('#cu-hero-name').innerText(), 'Rykus', 'fresh Custom Games starts with Rykus');
   assert.equal(await page.locator('#play-heroes').isVisible(),false);
   assert.equal(await page.locator('#cu-social-area #social-toggle').count(),1);
-  assert.ok(!await page.locator('#cu-online').isVisible());
+  await verifySocialEntry('Online —');
   assert.equal(await page.locator('#cu-create').innerText(),'Host game');
   assert.ok(!await page.locator('#cu-join-live').isVisible());
   assert.equal(await page.locator('#cu-note').innerText(),'');
@@ -68,6 +78,7 @@ try {
   await page.locator('#cu-back').click();await page.locator('#a-play').waitFor({state:'visible'});
   await page.locator('#a-play').click();await page.locator('#cu-join').waitFor({state:'visible'});
   assert.equal(await page.locator('.custom-map-row.selected b').textContent(),selected,'Back preserves map');
+  assert.equal(await page.locator('#cu-hero-name').innerText(), 'Alexander Thomas', 'Back preserves the deliberate hero pick');
   assert.equal(await page.locator('#screen-character-create').isVisible(),false);
   assert.equal(await page.locator('#cu-settings').innerText(),'Settings');
   // Browser-only room fixtures: this proves refresh/filter selection behavior,
@@ -76,10 +87,13 @@ try {
    await page.locator('#cu-rooms-view').click();await page.waitForFunction(()=>!__app._customRefreshPending);
    assert.match(await page.locator('#cu-note').innerText(),/unavailable/);
    await page.screenshot({path:`${out}/offline-${name}.png`});
-   await page.evaluate(()=>__app.ui.showCustomBrowser({online:7,games:[{id:'qa-room',name:'Navigation fixture',host_name:'qa',status:'open',level:1,mode:'campaign',protocol_compatible:true}]}));
+   await page.evaluate(()=>{
+    __app.ui.setPlayersOnline(7);
+    __app.ui.showCustomBrowser({games:[{id:'qa-room',name:'Navigation fixture',host_name:'qa',status:'open',level:1,mode:'campaign',protocol_compatible:true}]});
+   });
    await page.locator('.custom-live-row').click();assert.ok(await page.locator('.custom-live-row > span:nth-child(2)').isVisible());
    assert.match(await page.locator('.custom-live-row').innerText(),/1\/4/);
-   assert.equal(await page.locator('#cu-online').innerText(),'7 online');
+   await verifySocialEntry('7 online');
    assert.ok(!await page.locator('#cu-create').isVisible() && !await page.locator('#cu-join').isVisible());
    await page.screenshot({path:`${out}/rooms-${name}.png`});assert.equal(await page.locator('#cu-join-live').isEnabled(),true);
    await page.evaluate(()=>__app.ui.showCustomBrowser({games:[{id:'qa-room',name:'Updated fixture',host_name:'qa',status:'open',level:1,mode:'campaign',protocol_compatible:false}]}));
@@ -101,6 +115,12 @@ try {
    assert.equal(await page.locator('.custom-live-row').count(),0);
    await page.screenshot({path:`${out}/rooms-empty-${name}.png`});
    await page.locator('#cu-maps-view').click();
+   await verifySocialEntry('7 online');
+   await page.locator('#cu-back').click();
+   await verifySocialEntry('7 online');
+   await page.evaluate(()=>__app.ui.setPlayersOnline(null));
+   await verifySocialEntry('Online —');
+   await page.locator('#a-play').click();
    if(name==='laptop') {
     await page.locator('.custom-map-row').filter({ hasText: 'Cinder Wastes' }).click();
     assert.equal(await page.evaluate(()=>localStorage.getItem('zillions:last-custom-map')),null);
@@ -108,6 +128,7 @@ try {
     await page.waitForFunction(()=>localStorage.getItem('zillions:last-custom-map')==='campaign-3',null,{timeout:120000});
     await page.reload();await page.locator('#a-play').click();
     assert.equal(await page.locator('.custom-map-row.selected b').textContent(),'Cinder Wastes');
+    assert.equal(await page.locator('#cu-hero-name').innerText(), 'Alexander Thomas', 'reload preserves the deliberate hero pick with a world roster');
    }
   }
   assert.deepEqual(errors,[]);console.log(`${name}: search, selection, hero choice, Back, title return passed`);

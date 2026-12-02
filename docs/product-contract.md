@@ -628,7 +628,7 @@ Hero attacks have a cancellable wind-up, release and movement-cancellable recove
 ### Custom roster and appearance
 Custom Games offers every implemented hero in `HEROES` to offline players, signed-in hosts, and joiners, independently of chapter recruitment. Asset-only models are not heroes. Choosing a custom hero must not create or permanently unlock a character, overwrite an invite seat with the campaign founder, or open up campaign rewards. Host refresh and guest readiness preserve the chosen kits. Named previews and battlefield meshes resolve the same model and fallback; persistent customized characters retain their appearance and gear.
 
-The browser has one Back control. Host game belongs to map selection; Join belongs to a selected open lobby. Play solo is secondary. The header shows only fresh signed-in account presence beside Friends; it excludes guests and does not estimate a total from room seats.
+The browser has one Back control. Host game belongs to map selection; Join belongs to a selected open lobby. Play solo is secondary. The online count stays beside Friends across menus, lobbies, and battles. It counts fresh signed-in account presence. When presence is unavailable the indicator shows a dash.
 
 ### Custom Games map categories
 The five original missions appear under **Campaign**, including in rooms and setup. Standalone play remains available; it does not enable the campaign world or award campaign progress. **Iron Rain** is reserved for Custom Castle Defense and other expressly designated maps. Display it when a launchable map has an authored `customCategory: 'iron-rain'` tag; category labels do not change simulation modes, map IDs, or room eligibility.

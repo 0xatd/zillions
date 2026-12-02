@@ -54,7 +54,7 @@ import {eventHearingGain, hearingGain} from './audio-distance.js';
 import { spellOpponents, spellTarget, spellManaCost } from './hero-spells.js';
 import { heroAbility, abilityCooldown } from './hero-abilities.js';
 import { chapterLeaderStyle, chapterIdentity, chapterFounder, CHAPTER_LEADERS, leaderAvailable, leaderRecord, recruitmentAllowed } from './chapter.js';
-import { QUICK_DEFAULTS, coachAdvance, coachApply, coachComplete, coachPlan, coachStep, firstSiegeRecovery, freshCoach, leaderHeroKey, localRetryHeroes, normalizeQuickSetup, pauseIntent, randomizeQuickSetup, ridePointer, fittedLabel } from './first-run.js';
+import { QUICK_DEFAULTS, customGameHero, coachAdvance, coachApply, coachComplete, coachPlan, coachStep, firstSiegeRecovery, freshCoach, leaderHeroKey, localRetryHeroes, normalizeQuickSetup, pauseIntent, randomizeQuickSetup, ridePointer, fittedLabel } from './first-run.js';
 import { guestCommand } from './multiplayer-command.js';
 import { gateSupports } from './rampart-art-plan.js';
 import { terrainOccludesHero, structuresOccludeHero, installHeroOcclusionShell } from './hero-visibility.js';
@@ -564,6 +564,7 @@ class App {
     this.profile.metaCurrency = this.meta.currency;
     normalizeMmoCharacters(this.profile);
     const initialCharacter = selectedMmoCharacter(this.profile);
+    this._legacyCustomHero = this.profile.lastHero === initialCharacter?.proxyHero ? null : this.profile.lastHero;
     if (initialCharacter) {
       this.ui.selectedHero = initialCharacter.proxyHero;
       this.profile.lastHero = initialCharacter.proxyHero;
@@ -1374,7 +1375,10 @@ class App {
     this.zombieAttacks.clear();
     this.lastPay = false;
     this._endExtras = null;
-    if (!replay && !snap && heroKey && mode !== 'daily') { this.profile.lastHero = heroKey; this._saveProfile(); }
+    if (!replay && !snap && heroKey && mode !== 'daily' && !this._customBattle) {
+      this.profile.lastHero = heroKey;
+      this._saveProfile();
+    }
     this.myPlayer = mp ? mp.myPlayer : 0;
     setFogViewer(this.game,mp?.role==='spectator'?null:this.myPlayer);
     this.netMode = !!mp;
@@ -2442,7 +2446,7 @@ class App {
 
   async _applyAuth(status) {
     this.authStatus = status;
-    if(!status.signedIn){clearTimeout(this._presenceBadgeExpiry);this.ui.customOnline(null);}
+    if(!status.signedIn){clearTimeout(this._presenceBadgeExpiry);this.ui.setPlayersOnline(null);}
     if (status.signedIn) {
       // Auth emits USER_UPDATED while chapter/roster writes are in flight.
       // An older hydration must not replace the founder/companion being saved.
@@ -2632,6 +2636,7 @@ class App {
       return;
     }
     this.ui._customBattle = false;
+    this.ui.preselectHero(selectedMmoCharacter(this.profile)?.proxyHero);
     this.ui.showOverworld();
   }
 
@@ -3214,6 +3219,10 @@ class App {
   }
 
   async _pickHero(key) {
+    if (this._isCustomBattle()) {
+      this.profile.customHero = key;
+      this._storeProfileLocally();
+    }
     if ((this.ui.selectedMode || 'campaign') === 'campaign' && !this._isCustomBattle() && this.ui.selectedLeader && leaderHeroKey(this.ui.selectedLeader) === key) {
       try {
         const character = await this._bindDeployedLeader(this.ui.selectedLeader);
@@ -5035,7 +5044,8 @@ class App {
       this._shareJoinedAt = Date.now();
       // A running match owns this seat; a refreshed tab may still show its default founder.
       const returning = lobby.started && lobby.seats?.find(seat => seat.id === this._shareSelf);
-      if (returning?.hero) this.ui.selectedHero = returning.hero;
+      if (returning?.hero) this.ui.preselectHero(returning.hero);
+      else if (lobby.custom) this._selectCustomHero();
       this.audio?.init();
       this._sharePublish({
         t: 'join', name: this._shareDisplayName(), hero: this.ui.selectedHero || 'scott', claim: true,
@@ -5959,9 +5969,16 @@ class App {
         this._customGames = g;
         if (this.ui._lastScreen === 'custom') this._renderCustomBrowser();
       },
-      onOnline: (map) => { clearTimeout(this._presenceBadgeExpiry); this.ui.customOnline(map instanceof Map ? map.size : null);
-        if (map) this._presenceBadgeExpiry=setTimeout(()=>this.ui.customOnline(null),120000);
-        this.ui.lobbyOnline(map); this.ui.hubOnline(map?.size ?? null); },
+      onOnline: (map) => {
+        if (!this.authStatus?.signedIn) return;
+        clearTimeout(this._presenceBadgeExpiry);
+        this.ui.setPlayersOnline(map?.size ?? null);
+        if (map) this._presenceBadgeExpiry = setTimeout(() => this.ui.setPlayersOnline(null), 120000);
+        if (!this.lobby?.matchActive) {
+          this.ui.lobbyOnline(map);
+          this.ui.hubOnline(map?.size ?? null);
+        }
+      },
       onFriends: (friends) => { if (this.authStatus?.signedIn) this.ui.lobbyFriends(friends); },
       onInvite: (inv) => this.ui.showInviteToast(inv, () => this.acceptInvite(inv)),
       onRoom: (game) => this._onRoomUpdate(game),
@@ -6354,12 +6371,18 @@ class App {
 
   _renderCustomBrowser() {
     const games = (this._customGames || []).filter(isCustomGame);
-    const online=this.lobby?.connected && this.authStatus?.signedIn && Date.now()-(this.lobby.onlineSeenAt||0)<120000 ? this.lobby.online?.size ?? null : null;
-    this.ui.showCustomBrowser({ games, online, offline: !this.lobby?.connected || this._customRefreshFailed, signInRequired: this.authStatus?.enabled && !this.authStatus?.signedIn, loading: !!this._customRefreshPending, hostName: this._publicName() });
+    this.ui.showCustomBrowser({ games, offline: !this.lobby?.connected || this._customRefreshFailed, signInRequired: this.authStatus?.enabled && !this.authStatus?.signedIn, loading: !!this._customRefreshPending, hostName: this._publicName() });
+  }
+
+  _selectCustomHero(seatedHero) {
+    const character = selectedMmoCharacter(this.profile);
+    const legacy = this._legacyCustomHero || (this.profile.games > 0 ? this.profile.lastHero : null);
+    this.ui.preselectHero(customGameHero(seatedHero || this.profile.customHero, legacy, character?.proxyHero));
   }
 
   _openCustomGames(refresh = false) {
     this._worldEncounter=null;
+    if (!refresh) this._selectCustomHero();
     this.ui._showScreen('custom');
     if ((this.authStatus?.enabled && !this.authStatus.signedIn) || (!refresh && this.ui._customView !== 'rooms')) { this._renderCustomBrowser(); return; }
     if (this._customRefreshPending) return;
@@ -6780,6 +6803,10 @@ class App {
     this.ui.selectedMode = row.mode || 'campaign';
     this.ui.selectedLevel = row.level || 1;
     this.ui.selectedDiff = row.difficulty || 'normal';
+    if (isCustomGame(row)) {
+      const seated = (row._players || []).find(player => player.user_id === lobby.me?.id);
+      this._selectCustomHero(seated?.hero);
+    }
     if (!compact) this.ui.showSetup({ online: row, mode: row.mode });
     this.ui.onlineStatus(rejoining ? '🔌 War in progress — rejoining…' : '🔗 Knocking on the host\'s gate…');
     this.ui.setStartButton({

@@ -18,7 +18,7 @@ export function shellMarkup() {
   const versus = modesForTab('versus').map(modeButton).join('');
   const campaign = modesForTab('campaign').map(modeButton).join('');
   return `
-    <div id="toasts" aria-live="polite"></div><button type="button" id="social-toggle" aria-haspopup="dialog" aria-controls="social-panel" aria-expanded="false">Friends <span id="social-count">—</span></button><dialog id="social-panel" aria-labelledby="social-title"><header><div><small>YOUR NETWORK</small><h2 id="social-title">Friends &amp; Party</h2></div><button type="button" id="social-close" aria-label="Close friends">Close</button></header><p id="social-status" role="status">Sign in to see your friends.</p><button type="button" id="social-refresh">Refresh</button><div id="social-content"></div></dialog>
+    <div id="toasts" aria-live="polite"></div><div id="social-entry"><span id="players-online" aria-live="polite" aria-label="Online player count unavailable" title="Online player count unavailable">Online —</span><button type="button" id="social-toggle" aria-haspopup="dialog" aria-controls="social-panel" aria-expanded="false">Friends <span id="social-count">—</span></button></div><dialog id="social-panel" aria-labelledby="social-title"><header><div><small>YOUR NETWORK</small><h2 id="social-title">Friends &amp; Party</h2></div><button type="button" id="social-close" aria-label="Close friends">Close</button></header><p id="social-status" role="status">Sign in to see your friends.</p><button type="button" id="social-refresh">Refresh</button><div id="social-content"></div></dialog>
     <div id="topbar" class="hidden">
       <aside id="site-capture" hidden aria-label="Territory"><b></b><span></span><progress aria-label="Time held" max="15" value="0"></progress><button type="button" hidden>Attack defenses</button></aside>
       <div class="res gold" id="r-gold" title="Gold — income is paid automatically, coins drop from fighting. Select a plot and pay its price to build"><b>0</b></div>
@@ -345,7 +345,7 @@ export function shellMarkup() {
       </div>
 
       <div id="screen-custom" class="custom-browser shell-screen hidden">
-        <header class="custom-head"><button class="tbtn" id="cu-back" type="button">Back</button><h1>Custom Games</h1><button class="tbtn" id="cu-settings" type="button">Settings</button><div id="cu-social-area"><span id="cu-online" hidden title="Signed-in commanders active in the last two minutes; guests are not counted."></span></div></header>
+        <header class="custom-head"><button class="tbtn" id="cu-back" type="button">Back</button><h1>Custom Games</h1><button class="tbtn" id="cu-settings" type="button">Settings</button><div id="cu-social-area"></div></header>
         <nav class="cu-views" aria-label="Browse Custom Games"><button type="button" id="cu-maps-view" aria-pressed="true">Maps</button><button type="button" id="cu-rooms-view" aria-pressed="false">Public lobbies</button></nav>
         <aside class="custom-nav">
           <div class="custom-filter-group" id="cu-mode-filters">
@@ -450,6 +450,7 @@ export function shellMarkup() {
         </div>
         <div class="setup-options glass">
           <div class="setup-scroll">
+          <div id="setup-controls">
           <div id="modeseg" class="modeseg hidden"></div>
           <div class="steplabel field-label">Battlefield <span id="warstatus" class="warstatus"></span></div>
           <div class="levelrow" id="levelrow"></div>
@@ -463,8 +464,13 @@ export function shellMarkup() {
           <div id="setup-abilities" class="qwer-bar" aria-label="Ability bar"></div>
           <div class="steplabel diff-label">Difficulty</div>
           <div class="diffseg" id="diffseg"></div>
-          <div id="mp-panel" class="staging hidden"></div>
           </div>
+          <div id="mp-panel" class="staging hidden"></div>
+          <details class="match-options" id="match-options" hidden>
+            <summary><span>Loadout &amp; match settings</span><small id="match-options-summary"></small></summary>
+          </details>
+          </div>
+          <div class="match-ready-actions" id="match-ready-actions"></div>
           <button class="startbtn" id="s-start" type="button">Start the siege</button>
         </div>
       </div>

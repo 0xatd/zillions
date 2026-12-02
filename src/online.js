@@ -203,8 +203,10 @@ export class OnlineLobby {
     await this.refreshOnline();
     this._presenceBeat = setInterval(() => {
       if (this.matchActive) {
-        // Keep presence/room rows fresh, skip the who's-online query + UI work.
-        this._touchPresence().catch(() => {});
+        // Keep the badge current without refreshing lobby rosters during combat.
+        this._touchPresence().then(() => {
+          if (Date.now() - (this.onlineSeenAt || 0) >= FRESH_MS / 2) return this.refreshOnline();
+        }).catch(() => {});
         return;
       }
       this._touchPresence().then(() => this.refreshOnline()).then(() => this.loadFriends()).catch(() => {});
