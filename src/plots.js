@@ -237,15 +237,16 @@ function makeLayoutPlots(map, anchor, opts) {
     if(opts.ledger&&site.referenceId==='P11')return finish(ledgerPlots(plots));
     if(opts.orchard&&site.referenceId==='P08')return finish(orchardPlots(plots));
     if(opts.harpSections && site.referenceId==='P03')return finish(stormSections(plots));
-    if(opts.rainJar&&site.referenceId==='played-south')return finish(jarWorks(plots));
-    if(opts.hartsTable&&site.referenceId==='played-SE')return finish(hearthWorks(plots));
-    if(opts.letterwing&&site.referenceId==='P26')return finish(wingWorks(plots));
-    if(opts.stoneFace&&site.referenceId==='P22')return finish(faceWorks(plots));
-    if(opts.redKilns&&site.referenceId==='P20')return finish(kilnWorks(plots));
-    if(opts.nightDial&&site.referenceId==='P16')return finish(dialWorks(plots));
-    if(opts.gripWorks && site.referenceId==='P13')return finish(gripWorks(plots,opts.gripBastions));
-    if(opts.assemblySections && site.referenceId==='P12')return finish(assemblySections(plots));
-    if(opts.keelSections && site.referenceId==='P05')return finish(keelSections(plots));
+    // Keep authored trade roads open to their original holdings.
+    if(opts.rainJar&&site.referenceId==='played-south')return jarWorks(plots);
+    if(opts.hartsTable&&site.referenceId==='played-SE')return hearthWorks(plots);
+    if(opts.letterwing&&site.referenceId==='P26')return wingWorks(plots);
+    if(opts.stoneFace&&site.referenceId==='P22')return faceWorks(plots);
+    if(opts.redKilns&&site.referenceId==='P20')return kilnWorks(plots);
+    if(opts.nightDial&&site.referenceId==='P16')return dialWorks(plots);
+    if(opts.gripWorks && site.referenceId==='P13')return gripWorks(plots,opts.gripBastions);
+    if(opts.assemblySections && site.referenceId==='P12')return assemblySections(plots);
+    if(opts.keelSections && site.referenceId==='P05')return keelSections(plots);
     if(opts.cutSections && site.referenceId==='P02')return finish(cutSections(plots,!opts.cutNorthThroat));
     if(opts.millGates && site.referenceId==='P09')return finish(appendMillGates(plots,opts.millSections));
     return finish(opts.northBaySalvage ? appendNorthBaySalvage(map,site,plots,opts.northBayLock,opts.baySections) : plots);

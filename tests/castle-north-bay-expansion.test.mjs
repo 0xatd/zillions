@@ -2,14 +2,15 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {CUSTOM_LEVELS,enableLocalCastleTrial,CASTLE_FLAGSHIP_ID} from '../src/config.js';import {TerrainField} from '../src/terrain.js';import {Game} from '../src/game.js';
 import {coastPoint} from '../src/castle-coastal-ruins.js';
 enableLocalCastleTrial();const level=CUSTOM_LEVELS.find(l=>l.id===CASTLE_FLAGSHIP_ID);
-const starter=(sections=true)=>{const m=new TerrainField(level.seed,level.theme,{size:level.size,nests:level.nests});const g=new Game(m,'normal','scott',null,level.id,'campaign');g.baySections=sections;g.foundCity(m.sites.findIndex(s=>s.referenceId==='P01'));return g;};
+const starter=(sections=true,protectedEconomy=true)=>{const m=new TerrainField(level.seed,level.theme,{size:level.size,nests:level.nests});const g=new Game(m,'normal','scott',null,level.id,'campaign');g.baySections=sections;g.protectedEconomy=protectedEconomy;g.foundCity(m.sites.findIndex(s=>s.referenceId==='P01'));return g;};
 test('flagship mainland salvage is optional, matched on restore, and absent from legacy snapshots',()=>{
  const g=starter(),m=g.map,front=g.plots.filter(p=>p.coastalSalvage);assert.deepEqual(front.map(p=>p.kind),['mine','tower']);assert.ok(front.every(p=>p.tier===0));
  const snap=g.snapshot(),restored=new Game(m,'normal','scott',snap,level.id,'campaign');
  const geometry=ps=>ps.map(p=>[p.id,p.kind,p.x,p.z,p.size,p.tier]);
  assert.deepEqual(geometry(g.plots),geometry(restored.plots));
- delete snap.northBaySalvage;snap.plots=snap.plots.filter(p=>!front.some(f=>f.id===p.id));
- const legacy=new Game(m,'normal','scott',snap,level.id,'campaign');assert.deepEqual(geometry(legacy.plots),geometry(g.plots.filter(p=>!p.coastalSalvage&&!p.coastalLock)));
+ const old=starter(true,false),oldSnap=old.snapshot();
+ delete oldSnap.northBaySalvage;oldSnap.plots=oldSnap.plots.filter(p=>!old.plots.some(f=>f.coastalSalvage&&f.id===p.id));
+ const legacy=new Game(old.map,'normal','scott',oldSnap,level.id,'campaign');assert.deepEqual(geometry(legacy.plots),geometry(old.plots.filter(p=>!p.coastalSalvage&&!p.coastalLock)));
 });
 test('packed North Bay keeps an open road to both salvage plots, isolated by cutting one natural ford',()=>{
  const g=starter(),m=g.map;

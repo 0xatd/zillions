@@ -21,7 +21,9 @@ function score(map, site, plots) {
 test('new Iron Rain plots protect ordinary income across the authored pockets without adding or removing plots', () => {
   const map = makeMap();
   const game = makeGame(map);
-  const tightPockets = new Set();
+  const authoredTradeRoads = new Set([
+    'played-south', 'played-SE', 'P05', 'P12', 'P13', 'P16', 'P20', 'P22', 'P26',
+  ]);
   let original = 0, protectedCount = 0, total = 0;
   for (const [index, site] of map.sites.entries()) {
     game.protectedEconomy = false;
@@ -29,15 +31,25 @@ test('new Iron Rain plots protect ordinary income across the authored pockets wi
     game.protectedEconomy = true;
     const after = game._sitePlots(index, 0);
     assert.deepEqual(after.map(plot => [plot.id, plot.kind]), before.map(plot => [plot.id, plot.kind]), site.referenceId);
+    const originalById = new Map(before.map(plot => [plot.id, plot]));
+    const boarding = after.flatMap(plot => (plot.wallWalk || [])
+      .map(([x, z, dx, dz]) => [x + dx, z + dz]));
+    for (const plot of after.filter(plot => resources.has(plot.kind))) {
+      if (placement(plot) === placement(originalById.get(plot.id))) continue;
+      assert.ok(boarding.every(([x, z]) => x < plot.x || z < plot.z
+        || x >= plot.x + plot.size || z >= plot.z + plot.size), `${site.referenceId} boarding apron`);
+    }
     const a = score(map, site, before), b = score(map, site, after);
     assert.ok(b.safe >= a.safe, site.referenceId);
-    if (b.safe * 2 <= b.total) tightPockets.add(site.referenceId);
+    if (authoredTradeRoads.has(site.referenceId)) {
+      assert.deepEqual(after.map(placement), before.map(placement), site.referenceId);
+    }
     original += a.safe;
     protectedCount += b.safe;
     total += b.total;
   }
-  assert.deepEqual(tightPockets, new Set(['P02', 'P18']));
-  assert.ok(protectedCount > total * .66 && protectedCount > original * 2);
+  assert.ok(protectedCount > total / 2, `${protectedCount} of ${total} plots protected`);
+  assert.ok(protectedCount >= original + 80, `protected income rose from ${original} to ${protectedCount}`);
 });
 
 test('fresh Southwest mine moves inside the walls and preserves the exposed pearl annex and old saves', () => {

@@ -63,6 +63,14 @@ export function protectCastleEconomy(map, site, plots, original) {
       protectedStreets.add(map.idx(x, z));
     }
   }
+  const boarding = [];
+  for (const plot of plots) {
+    for (const [x, z, dx, dz] of plot.wallWalk || []) {
+      const entry = map.idx(x + dx, z + dz);
+      boarding.push(entry);
+      protectedStreets.add(entry);
+    }
+  }
   const economy = plots.filter(plot => ECONOMY.has(plot.kind));
   const safe = plot => covered(plot) && sheltered(plot);
   const goal = Math.ceil(economy.length * .75);
@@ -114,6 +122,7 @@ export function protectCastleEconomy(map, site, plots, original) {
       const after = allAccess(blocked);
       if (apron(map, candidate).some(key => after.has(key))
         && reachable.every(([, tiles]) => tiles.some(key => after.has(key)))
+        && boarding.every(key => !before.has(key) || after.has(key))
         && gateApproaches.every(([x, z]) => !before.has(map.idx(x, z)) || after.has(map.idx(x, z)))) {
         Object.assign(plot, { x: candidate.x, z: candidate.z, cx: candidate.cx, cz: candidate.cz });
         for (const key of keys) occupation.add(key);
