@@ -59,7 +59,7 @@ function siteDetails(map, game, site, index) {
   const plots = game._sitePlots(index, game.level.laneDuel ? index : 0);
   const keep = plots.find(({ kind }) => kind === 'hq');
   const exits = plots.filter(({ gate }) => Array.isArray(gate)).map(({ name, gate, arch }) => ({
-    name, at: gate, walkable: map.isWalkable(...gate), ...(arch?.length ? { footprint: arch } : {}),
+    name, at: gate, walkable: game.map.isWalkable(...gate), ...(arch?.length ? { footprint: arch } : {}),
   }));
   const route = game.level.castleFlagship ? castleSiteStrategy(map, site) : null;
   const x = Math.floor(site.x), z = Math.floor(site.z);
@@ -68,9 +68,12 @@ function siteDetails(map, game, site, index) {
   return {
     id, index, name: site.name ?? id, center: [site.x, site.z], apron: apron ?? null,
     keep: keep ? [keep.cx, keep.cz] : null, plan: keep?.plan?.label ?? null,
+    workshops: plots.filter(plot => plot.kind === 'workshop').map(plot => ({
+      name: plot.name ?? 'Workshop', at: [plot.cx, plot.cz], size: plot.size,
+    })),
     definingFeature: site.hint ?? null,
     gates: exits,
-    ...(route ? { approaches: { primary: route.primary, secondary: route.secondary, terrain: route.type },
+    ...(route ? { approaches: { primary: route.primary, secondary: route.secondary, terrain: route.type, nearbyBuildableTiles: route.room },
       routeNote: castleChoiceCue(map, site).text } : {}),
   };
 }
@@ -78,13 +81,20 @@ function siteDetails(map, game, site, index) {
 export function inventoryMap(row) {
   const level = levelById(row.level);
   const map = new TerrainField(level.seed, level.theme, { size: level.size, nests: level.nests });
-  const game = new Game(map, 'normal', 'scott', null, level.id, row.mode, { rngSeed: 2564382, builderOpening: true });
+  const createGame = field => new Game(field, 'normal', 'scott', null, level.id, row.mode, { rngSeed: 2564382, builderOpening: true });
+  const game = createGame(map);
   const descriptor = { ...row, name: row.mode === 'survival' ? 'Endless Siege' : level.name, seed: level.seed, size: map.size, landform: map.terrainKind, plan: level.theme.city };
   if (row.mode === 'labyrinth') {
     const hero = game.heroes[0];
     return { ...descriptor, noBase: true, entry: [hero.x, hero.z], sites: [] };
   }
-  const sites = map.sites.map((site, index) => siteDetails(map, game, site, index));
+  // Founding plans cut roads and grade plots on procedural terrain. Separate
+  // plan previews from each other and retain the untouched field for routes.
+  const sites = map.sites.map((site, index) => {
+    const planGame = map.referenceStudy || level.laneTest ? game
+      : createGame(new TerrainField(level.seed, level.theme, { size: level.size, nests: level.nests }));
+    return siteDetails(map, planGame, site, index);
+  });
   for (const site of sites) {
     if (!site.apron) continue;
     const { distance, previous } = terrainRoutes(map, site.apron);

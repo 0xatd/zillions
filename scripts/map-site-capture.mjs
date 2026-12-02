@@ -40,7 +40,7 @@ function anchorFor(planned, inventory, site) {
   if (approach) return { focus: approach.at.map(value => value + 0.5), anchor: `approach to ${approach.gate}` };
   const primary = planned?.approaches?.primary;
   if (primary) return { focus: [primary.x + 0.5, primary.z + 0.5], anchor: 'terrain approach' };
-  const gate = planned?.gates.find(gate => gate.stepsFromApron != null)?.at;
+  const gate = planned?.gates.find(gate => gate.walkable)?.at;
   if (gate) return { focus: [gate[0] + 0.5, gate[1] + 0.5], anchor: 'planned gate' };
   if (inventory.landform === 'lane_test') return {
     focus: [site.x + (site.x < 24 ? 8 : -8), site.z], anchor: 'central lane',
@@ -81,7 +81,12 @@ async function prepare(page, site, focus) {
     let damage = null;
     if (built && !app.game.level.laneTest) {
       const { Game } = await import('/src/game.js');
-      const { levelId, mode, culture } = app.game;
+      const { level, levelId, mode, culture } = app.game;
+      const survey = app.map.referenceStudy;
+      if (!survey) {
+        const { GameMap } = await import('/src/map.js');
+        app.map = new GameMap(level.seed, level.theme, { size: level.size, nests: level.nests });
+      }
       const game = new Game(app.map, 'normal', 'scott', null, levelId, mode, { rngSeed: seed, culture, builderOpening: true });
       Object.assign(game.heroes[0], { x: site.x, z: site.z });
       game.foundCity(site.index);
@@ -104,6 +109,15 @@ async function prepare(page, site, focus) {
       app.plaza = app._buildPlaza(pad.x, pad.z);
       app.scene.add(app.plaza);
       if (game.soloCastleExpansion) app._makeSiteMarkers();
+      if (!survey) {
+        app.scene.remove(app.terrain);
+        app._disposeObject3D(app.terrain);
+        app.terrain = app.map.buildTerrain();
+        app.scene.add(app.terrain);
+        app._rememberCulledProps(app.terrain);
+        app.map.drawMinimap(document.getElementById('minimap-base'));
+        app._applyPresentation();
+      }
       app._setupFogOfWar();
       app.shake = 0;
     }
