@@ -69,7 +69,8 @@ SVEN_KIT.ability=SVEN_KIT.abilities[0];
 
 export const TYNOR_KIT = {
   kitStatus: 'core', key: 'tynor', name: 'Tynor', icon: '◈', color: 0x544899, trim: 0xe3bbff,
-  tagline: 'Mark priority targets with pulse fire, change your distance, then burst the line.',
+  tagline: 'A serpent caster who marks prey, coils out of reach, and shatters the line from a new distance.',
+  abilitySlots: [0, 1, 3, 2],
   hp: 355, dmg: 38, range: 7.8, rof: 0.92, speed: 4.55, noise: 9,
   levelHp: 33, levelDmg: 4, regen: 2, mana: 440, manaRegen: 5.2,
   attackWindup: 0.24, projectileSpeed: 24, projectileColor: 0xcba0ff, fractureDuration: [6, 8, 10],
@@ -94,8 +95,8 @@ export const TYNOR_KIT = {
       desc: 'Hold a section of the lane in a four-second gravity well. Enemies inside move slowly and take damage over time.',
     },
     {
-      key: 'fracture_rounds', name: 'Fracture Rounds', icon: '◇', passive: true,
-      desc: 'Pulse rifle hits mark enemies for 6, 8 or 10 seconds and record the shot’s range. Move to a different range before using Faultline for a stronger burst.',
+      key: 'fracture_rounds', name: 'Fracture Fangs', icon: '◇', passive: true,
+      desc: 'Tynor’s venom bolts mark enemies for 6, 8 or 10 seconds and record the shot’s range. Move to a different range before using Faultline for a stronger burst.',
     },
   ],
 };

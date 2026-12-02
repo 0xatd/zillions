@@ -17,7 +17,7 @@ import { buildCardHtml } from './build-panel.js';
 import { constructionPercent, constructionTimeLeft } from './plot-presentation.js';
 import { publicRoomSetup } from './lobby-reliability.js';
 import { spellManaCost } from './hero-spells.js';
-import { heroAbilities, heroAbilityEntries, abilityCooldown } from './hero-abilities.js';
+import { heroAbilities, heroAbility, heroAbilityEntries, heroAbilitySlot, abilityCooldown } from './hero-abilities.js';
 import { CHAPTER_CULTURES, recruitmentAllowed, CHAPTER_ROSTER_LIMIT, CHAPTER_LEADERS, CHAPTER_COLORS, CHAPTER_EMBLEMS, chapterIdentity, chapterFounder, chapterCities, conquestCount, leaderAvailable, leaderRecord } from './chapter.js';
 // DOM HUD and menus. The outer shell is multiplayer-first: Play Online leads
 // to the lobby, while Play Solo contains Story Campaign and Survival. Both
@@ -4103,7 +4103,7 @@ export class UI {
     // An automatically parked W still identifies the passive position for
     // Rykus while the key itself is free to pan the camera.
     const parked = this._feel?.parked?.ability2;
-    if (hero.abilitySlots && position === 1 && parked?.to === binds.ability2) {
+    if (position === 1 && heroAbility(hero, heroAbilitySlot(hero, position))?.passive && parked?.to === binds.ability2) {
       return keyLabel(parked.from);
     }
     return abilityKeyLabel(binds, position);
