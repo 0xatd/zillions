@@ -1,6 +1,6 @@
 import { pushLaneDuel } from './lane-rival.js';
 import { advanceLaneTest, LANE_Z, laneTestPlots } from './lane-test.js';
-import { commandLaneComputer } from './lane-computer.js';
+import { commandLaneComputer, commandScenarioComputer } from './lane-computer.js';
 import { BATTLE_SNAPSHOT_VERSION } from './battle-versions.js';
 import {
   canShootEnemy, combinedArmsFor, plotMusterRoster, troopDamageMultiplier, upgradeAlliedDef,
@@ -288,8 +288,14 @@ export class Game {
     // — the WC3-style persistent campaign hero each player brings along.
     const roster = Array.isArray(heroKeys) ? heroKeys : [heroKeys];
     this.heroSetups = (this.level.laneDuel && roster.length === 1 ? [...roster, 'sniper'] : roster)
-      .map((e) => (typeof e === 'string' ? { k: e, camp: null } : { k: e.k, camp: e.camp || null }));
+      .map((e) => (typeof e === 'string' ? { k: e, camp: null } : { k: e.k, camp: e.camp || null, ...(Number.isInteger(e.team) && e.team >= 0 && e.team < 4 ? { team: e.team } : {}), ...(Object.hasOwn(DIFFICULTY, e.computer) ? { computer: e.computer } : e.human === true ? { human: true } : {}) }));
     this.heroKeys = this.heroSetups.map((e) => e.k);
+    this.computerSeats = snap?.computerSeats ?? Object.fromEntries(this.heroSetups.flatMap((hero, index) =>
+      index > 0 && hero.computer ? [[index, hero.computer]] : []));
+    // Legacy Twin Outposts duel saves had an implicit computer in seat two.
+    if (this.level.laneDuel && !snap?.computerSeats && typeof roster[1] !== 'object') {
+      this.computerSeats[1] ??= difficulty;
+    }
     this.relics = [];
     for (const e of this.heroSetups) {
       for (const r of (e.camp && e.camp.relics) || []) if (!this.relics.includes(r)) this.relics.push(r);
@@ -323,6 +329,9 @@ export class Game {
     this.castleCapture=this.commanderBases && !this.level.laneDuel ? (snap?structuredClone(snap.castleCapture||null):{}) : null;
     this.castleExpansions=this.commanderBases?structuredClone(snap?.castleExpansions||[]):null;
     this.castleRelations=this.commanderBases && (this.mode==='battle-or-ally' || this.level.laneDuel) ? (snap ? structuredClone(snap.castleRelations||null) : newCastleRelations('battle-or-ally',this.heroKeys.length)) : null;
+    if (!snap && this.castleRelations && this.mode === 'battle-or-ally') {
+      this.castleRelations.sides = this.heroSetups.map((hero, seat) => hero.team ?? seat);
+    }
     if (snap) this._restore(snap);
     else {
       if (this.mode === 'daily') this._installDaily(opts?.daily);
@@ -375,6 +384,7 @@ export class Game {
   snapshot() {
     return {
       v: SNAPSHOT_VERSION, seed: this.map.seed, diff: this.diffKey, heroKeys: this.heroKeys, level: this.levelId, mode: this.mode,
+      ...(this.level.laneDuel || Object.keys(this.computerSeats).length ? { computerSeats: { ...this.computerSeats } } : {}),
       culture: this.culture,
       ...(this.level.reconstruction ? { layoutVersion: this.level.layoutVersion,...(this.wickOak?{wickOak:true}:{}),...(this.prismShelf?{prismShelf:true}:{}),...(this.heronFerry?{heronFerry:true}:{}),...(this.blueLung?{blueLung:true}:{}),...(this.lanternWhale?{lanternWhale:true}:{}),...(this.mourningLoom?{mourningLoom:true}:{}),...(this.siphonCrown?{siphonCrown:true}:{}),...(this.starling?{starling:true}:{}),...(this.emberVault?{emberVault:true}:{}),...(this.stormglass?{stormglass:true}:{}),...(this.ravineSections?{ravineSections:true}:{}),...(this.ravineGates?{ravineGates:true}:{}),...(this.ledger?{ledger:true}:{}),...(this.orchard?{orchard:true}:{}),...(this.harpSections?{harpSections:true}:{}),...(this.cutNorthThroat?{cutNorthThroat:true}:{}),...(this.gripBastions?{gripBastions:true}:{}),...(this.rainJar?{rainJar:true}:{}),...(this.hartsTable?{hartsTable:true}:{}),...(this.letterwing?{letterwing:true}:{}),...(this.stoneFace?{stoneFace:true}:{}),...(this.redKilns?{redKilns:true}:{}),...(this.nightDial?{nightDial:true}:{}),...(this.gripWorks?{gripWorks:true}:{}),...(this.pearlBell?{pearlBell:true}:{}),...(this.emptySaddle?{emptySaddle:true}:{}),...(this.ninthDescent?{ninthDescent:true}:{}),...(this.paintedGiant?{paintedGiant:true}:{}),...(this.violetStair?{violetStair:true}:{}),...(this.bellTrench?{bellTrench:true}:{}),...(this.rotaryYard?{rotaryYard:true}:{}),...(this.protectedGateTowers?{protectedGateTowers:true}:{}),...(this.assemblySections?{assemblySections:true}:{}),...(this.keelSections?{keelSections:true}:{}),...(this.cutSections?{cutSections:true}:{}),...(this.millSections?{millSections:true}:{}),...(this.millGates?{millGates:true}:{}),castlePlanVersion:this.castlePlanVersion,...(this.baySections?{baySections:true}:{}),...(this.northBayLock?{northBayLock:true}:{}),...(this.northBaySalvage?{northBaySalvage:true}:{}) } : {}),
       ...(this.mode === 'daily' && this.daily ? { daily: this._dailySnap() } : {}),
@@ -5170,8 +5180,9 @@ export class Game {
     );
     this._updateSiege(dt);
     if (this.over) return;
-    if (this.level.laneDuel && this.steps % (this.diffKey === 'casual' ? 45 : this.diffKey === 'brutal' ? 9 : 15) === 0) {
-      commandLaneComputer(this, 1);
+    for (const [seat, difficulty] of Object.entries(this.computerSeats || {})) {
+      if (this.steps % (difficulty === 'casual' ? 45 : difficulty === 'brutal' ? 9 : 15) !== 0) continue;
+      (this.level.laneDuel ? commandLaneComputer : commandScenarioComputer)(this, Number(seat));
     }
     this._updatePlots(dt);
     if(this.commanderBases){

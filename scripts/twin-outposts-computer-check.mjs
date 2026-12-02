@@ -8,23 +8,41 @@ const browser = await chromium.launch({
   args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
 try {
+  const teams = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  await teams.goto(server.url + '/?assetBase=');
+  await teams.locator('#a-play').click();
+  await teams.locator('.custom-map-row').filter({ hasText: 'Battle or Ally' }).click();
+  await teams.getByRole('button', { name: 'Set up game' }).click();
+  await teams.getByRole('combobox', { name: 'Player 2 slot' }).selectOption('computer');
+  const teamStart = teams.locator('#s-start');
+  assert.equal(await teamStart.isEnabled(), true);
+  await teams.getByRole('combobox', { name: 'Player 2 team' }).selectOption('0');
+  assert.equal(await teamStart.isDisabled(), true);
+  await teams.getByRole('combobox', { name: 'Player 3 slot' }).selectOption('computer');
+  assert.equal(await teamStart.isEnabled(), true);
+  await teams.close();
+
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(server.url + '/?assetBase=');
   await page.locator('#a-play').click();
-  await page.locator('.custom-map-row').filter({ hasText: 'Twin Outposts — vs Computer' }).click();
-  const opponent = page.getByRole('combobox', { name: 'Opponent seat' });
-  const start = page.getByRole('button', { name: 'Start duel' });
+  const map = page.locator('.custom-map-row').filter({ hasText: 'Twin Outposts' });
+  assert.equal(await map.count(), 1);
+  await map.click();
+  await page.getByRole('combobox', { name: 'Twin Outposts rules' }).selectOption('duel');
+  await page.getByRole('button', { name: 'Set up duel' }).click();
+  const opponent = page.getByRole('combobox', { name: 'Player 2 slot' });
+  const start = page.locator('#s-start');
   assert.equal(await start.isDisabled(), true);
-  await opponent.selectOption('draco');
+  await opponent.selectOption('computer');
+  await page.getByRole('combobox', { name: 'Player 2 computer hero' }).selectOption('draco');
   assert.equal(await start.isEnabled(), true);
-  await opponent.selectOption('');
+  await opponent.selectOption('closed');
   assert.equal(await start.isDisabled(), true);
-  await opponent.selectOption('sniper');
-  await page.locator('#cu-pick-hero summary').click();
-  await page.locator('#play-heroes .herocard[data-key="tynor"]').click();
-  await page.locator('#cu-pick-hero summary').click();
+  await opponent.selectOption('computer');
+  await page.getByRole('combobox', { name: 'Player 2 computer hero' }).selectOption('sniper');
+  await page.locator('#herorow .herocard[data-key="tynor"]').click();
   await start.click();
   await page.waitForFunction(() => {
     const app = window.__app;

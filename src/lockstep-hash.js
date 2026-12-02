@@ -29,6 +29,7 @@ export const SIM_HASH_SALT = BATTLE_VERSION;
 export function stateHash(g) {
   let h = (7 * 31 + SIM_HASH_SALT) | 0;
   if (g.mode === 'survival') h = (h * 31 + (g.steps | 0)) | 0; // post-conquest reinforcement clock
+  if (g.computerSeats && Object.keys(g.computerSeats).length) h = (h * 31 + hashString(JSON.stringify(g.computerSeats))) | 0;
   if(g.castleRelations)h=(h*31+hashString(JSON.stringify([g.castleRelations,g.heroes.map(u=>u.raidSeat!=null?[u.raidSeat,u.raidSite??null]:null)])))|0;
   if(g.commanderBases){
     h=(h*31+hashString(JSON.stringify(g.commanderBases)))|0;

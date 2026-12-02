@@ -79,3 +79,61 @@ export function commandLaneComputer(game, seat) {
   if (distance(hero, rally) > 2.5) order({ t: 'horder', k: 'move', ...rally });
   else if (hero.orderKind !== 'hold') order({ t: 'hhalt', k: 'hold' });
 }
+
+// In cooperative scenarios, a computer leads its own hero. A shared Keep's
+// global stance and spending remain with the human team.
+export function commandScenarioComputer(game, seat) {
+  const hero = game.heroes[seat];
+  if (!hero || hero.dead) return;
+  const order = fields => game.exec({ p: seat, ...fields }, computerOrder);
+  const home = game.hqFor(seat);
+  if (!home && game.commanderBases) {
+    const sites = game.map.sites.map((site, index) => ({ ...site, index }))
+      .filter(site => !game.commanderBases.some(base => base.site === site.index)
+        && !game.claims.some(claim => claim.site === site.index && claim.p !== seat));
+    sites.sort((a, b) => distance(hero, a) - distance(hero, b) || a.index - b.index);
+    const site = sites[0];
+    if (!site) return;
+    if (distance(hero, site) < 4) {
+      if (!game.claims.some(claim => claim.p === seat)) order({ t: 'found', s: site.index });
+    } else order({ t: 'horder', k: 'move', x: site.x, z: site.z });
+    return;
+  }
+  if (game.commanderBases && home) {
+    const threatened = home.hp < home.maxHp * .7;
+    buy(game, seat, threatened ? ['hq', 'tower', 'camp_militia'] : ['camp_militia', 'farm', 'camp_ranger', 'tower'], threatened);
+    if (game.stanceFor(seat) !== (threatened ? 'defend' : 'attack')) {
+      order({ t: 'stance', s: threatened ? 'defend' : 'attack' });
+    }
+    if (game.castleRelations && !threatened && hero.raidSeat == null && hero.hp > hero.maxHp * .6) {
+      const rival = game.commanderBases.findIndex((_, index) => index !== seat
+        && !game.alliedUnits(hero, game.heroes[index]) && game.hqFor(index));
+      if (rival >= 0) {
+        order({ t: 'horder', k: 'attack', rival });
+        if (hero.raidSeat != null) return;
+      }
+    }
+  }
+  const partner = game.heroes.find((ally, index) => index !== seat && !ally.dead && game.alliedUnits(hero, ally));
+  const enemies = game.zombies.filter(enemy => !enemy.dead && distance(hero, enemy) < 16)
+    .sort((a, b) => distance(hero, a) - distance(hero, b) || a.id - b.id);
+  const foe = enemies[0];
+  if (foe && hero.hp > hero.maxHp * .35) {
+    if (hero.key === 'sniper') {
+      order({ t: 'cast', slot: 0, x: foe.x, z: foe.z });
+      if (distance(hero, foe) < game.heroRange(hero)) order({ t: 'cast', slot: 1 });
+    } else if (hero.key === 'draco' && partner && distance(hero, partner) < 10) {
+      order({ t: 'cast', slot: 0, x: partner.x, z: partner.z });
+      if (game.phase === 'live') order({ t: 'cast', slot: 1, x: hero.x, z: hero.z });
+    }
+    if (distance(hero, foe) < game.heroRange(hero)) {
+      if (hero.orderKind !== 'hold') order({ t: 'hhalt', k: 'hold' });
+      return;
+    }
+    order({ t: 'horder', k: 'attack', id: foe.id, x: foe.x, z: foe.z });
+    return;
+  }
+  const follow = hero.hp < hero.maxHp * .35 && home ? { x: home.cx, z: home.cz } : partner;
+  if (follow && distance(hero, follow) > 6) order({ t: 'horder', k: 'move', x: follow.x, z: follow.z });
+  else if (hero.orderKind !== 'hold') order({ t: 'hhalt', k: 'hold' });
+}

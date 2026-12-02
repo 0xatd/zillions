@@ -1,3 +1,4 @@
+import { lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { BATTLE_VERSION } from './battle-versions.js';
 // Online lobby: Zillions production account + room/social model.
 // Supabase config is loaded from /api/auth-config; signed-in social state
@@ -138,10 +139,10 @@ export function canRejoinRoom(game, userId) {
     && (game._players || []).some((player) => player.user_id === userId);
 }
 
-export function nextAvailableRoomSeat(players = [], maxPlayers = 4) {
+export function nextAvailableRoomSeat(players = [], maxPlayers = 4, reservations = {}) {
   const cap = Math.max(1, Math.min(4, Number(maxPlayers) || 4));
   const used = new Set((players || []).map((player) => Number(player.seat || 0)));
-  for (let seat = 2; seat <= cap; seat++) if (!used.has(seat)) return seat;
+  for (let seat = 2; seat <= cap; seat++) if (!used.has(seat) && !reservations[seat]?.type) return seat;
   return null;
 }
 
@@ -649,7 +650,7 @@ export class OnlineLobby {
     const patch = { metadata, difficulty: committed.difficulty, last_seen_at: new Date().toISOString() };
     const { error } = await this.sb.from('rooms').update(patch).eq('id', this.game.id);
     if (error) throw new Error(error.message);
-    const setupChanged = fields.level || fields.mode || fields.difficulty;
+    const setupChanged = fields.level || fields.mode || fields.difficulty || fields.hostSlots;
     if (setupChanged) {
       // A Ready vote is consent to one exact setup. Changing any host-owned
       // setting invalidates every guest vote, as in modern competitive lobbies.
@@ -666,6 +667,8 @@ export class OnlineLobby {
       mode: committed.mode,
       difficulty: committed.difficulty,
       _setupRevision: committed.setupRevision,
+      ...(setupChanged && this.game._players ? { _players: this.game._players.map(player =>
+        player.user_id === this.me.id ? player : { ...player, ready: false }) } : {}),
     };
     if (this.cb.onRoom) this.cb.onRoom(this.game);
     return this.game;
@@ -867,9 +870,17 @@ export class OnlineLobby {
   }
 
   async joinGame(game, unlockedLevel = 1) {
+    if (game.custom && game.status === 'open') {
+      const latest = await this.findByCode(game.join_code);
+      if (!latest || latest.id !== game.id) throw new Error('This room has closed.');
+      game = latest;
+    }
     assertRoomCompatibility(game);
     const existing = (game._players || []).find(player => player.user_id === this.me.id);
-    const seat = existing?.seat || nextAvailableRoomSeat(game._players || [], game.max_players || 4);
+    if (!existing && game.status === 'in_game') throw new Error('This match has already started.');
+    const capacity = Math.min(game.max_players || 4, lobbySeatLimit(game.level, game.mode));
+    const reservations = normalizeHostSlots(game.metadata?.hostSlots, capacity, game._players?.map(player => player.seat) || [1]);
+    const seat = existing?.seat || nextAvailableRoomSeat(game._players || [], capacity, reservations);
     if (seat == null) throw new Error('This room is full. Refresh the browser and choose another room.');
     this.game = game;
     const localPlayer = {

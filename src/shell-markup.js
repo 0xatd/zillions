@@ -376,17 +376,17 @@ export function shellMarkup() {
             <details id="cu-pick-diff"><summary>Difficulty · <b id="cu-diff-name">Normal</b></summary>
             <div class="diffseg" id="play-diff"></div></details>
             <details id="cu-pick-hero"><summary><canvas id="cu-selected-preview" aria-hidden="true"></canvas>Change hero · <b id="cu-hero-name"></b></summary><div class="herorow" id="play-heroes"></div></details>
-            <label id="cu-opponent" hidden>Opponent seat
-              <select id="cu-computer" aria-label="Opponent seat">
-                <option value="">Empty</option>
-                <option value="sniper">Computer — Rykus</option>
-                <option value="draco">Computer — Draco</option>
+            <label id="cu-opponent" hidden>Rules
+              <select id="cu-rules" aria-label="Twin Outposts rules">
+                <option value="practice">Lane Practice</option>
+                <option value="duel">Duel</option>
               </select>
             </label>
           </div>
         </aside>
         <footer class="custom-actions">
           <button class="menubtn primary" id="cu-join" type="button" disabled>Play solo</button>
+          <button class="menubtn" id="cu-stage" type="button">Set up game</button>
           <button class="menubtn" id="cu-create" type="button" disabled>Host game</button>
           <label id="cu-host-visibility">Visibility <select id="cu-visibility" aria-label="Host lobby visibility"><option value="public">Public</option><option value="private">Private</option></select></label>
           <button class="menubtn primary" id="cu-join-live" type="button" disabled>Join</button>
