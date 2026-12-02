@@ -74,7 +74,7 @@ export function shellMarkup() {
     <div id="command-deck" aria-label="Battle commands">
     <div id="minimap-wrap" class="hidden">
       <canvas id="minimap-base"></canvas>
-      <canvas id="minimap-top"></canvas>
+      <canvas id="minimap-top" aria-label="Battlefield minimap" title="Clear: visible terrain · Dim: explored terrain · Dark: unexplored terrain"></canvas>
     </div>
     <div id="actionbar" class="hidden">
       <div class="commandtop"></div>

@@ -3,7 +3,9 @@ export const HERO_VISION_RADIUS = 19;
 export const TROOP_VISION_RADIUS = 11.5;
 export const FOG_DARKNESS = 0.84;
 export const FOG_INNER_VEIL = 0.015;
-export const FOG_EDGE_SOFTNESS = 7;
+const BUILDING_SIGHT_MERGE_MARGIN = 7;
+export const FOG_BOUNDARY_FEATHER = 1.75;
+export const FOG_EXPLORED_VEIL = 0.54;
 
 // Presentation-only visibility. The simulation stays authoritative and
 // unchanged; each client derives the shroud from its allied unit list.
@@ -34,8 +36,8 @@ export function fogBuildingSources(game) {
     // Reserve enough clear ground for the whole footprint, plus a modest
     // watch around it. Rampart tiles share sources only when already clear.
     const halfDiagonal=(b.size||1)*Math.SQRT1_2;
-    if (rank==='wall' && sources.some(s=>Math.hypot(s.x-b.cx,s.z-b.cz)+halfDiagonal<=s.radius-FOG_EDGE_SOFTNESS)) continue;
-    sources.push({x:b.cx,z:b.cz,radius:Math.max(FOG_EDGE_SOFTNESS+halfDiagonal+1,rank==='keep'?16:rank==='wall'?10:12)});
+    if (rank==='wall' && sources.some(s=>Math.hypot(s.x-b.cx,s.z-b.cz)+halfDiagonal<=s.radius-BUILDING_SIGHT_MERGE_MARGIN)) continue;
+    sources.push({x:b.cx,z:b.cz,radius:Math.max(BUILDING_SIGHT_MERGE_MARGIN+halfDiagonal+1,rank==='keep'?16:rank==='wall'?10:12)});
   }
   colonyCache.set(game,{list,stamp:game._occStamp,sources,visionKey});
   return sources;
@@ -67,7 +69,7 @@ export function fogVisionSources(game,limit=MAX_VISION_SOURCES) {
 export function paintBuildingSight(bytes,side,sources) {
   bytes.fill(0);
   for(const s of sources){
-    const outer=s.radius+FOG_EDGE_SOFTNESS,inner=s.radius-FOG_EDGE_SOFTNESS;
+    const outer=s.radius,inner=Math.max(0,s.radius-FOG_BOUNDARY_FEATHER);
     const left=Math.max(0,Math.floor(s.x-outer)),right=Math.min(side-1,Math.ceil(s.x+outer));
     const top=Math.max(0,Math.floor(s.z-outer)),bottom=Math.min(side-1,Math.ceil(s.z+outer));
     for(let z=top;z<=bottom;z++)for(let x=left;x<=right;x++){
@@ -77,6 +79,44 @@ export function paintBuildingSight(bytes,side,sources) {
       bytes[idx]=Math.max(bytes[idx],Math.round(255*(1-t*t*(3-2*t))));
     }
   }
+}
+
+// Shared presentation memory for the battlefield and its minimap. Revisit
+// tiles only when a source crosses a half-tile boundary. A texture upload is
+// needed only when this seat actually explores new ground.
+const exploration = new WeakMap();
+export function rememberFog(game, sources, size = game.map.size) {
+  const viewer = viewers.get(game);
+  let state = exploration.get(game);
+  if (!state || state.size !== size || state.viewer !== viewer) {
+    state = { size, viewer, tiles: new Uint8Array(size * size), sources: [], revision: 0 };
+    exploration.set(game, state);
+  }
+  let changed = false;
+  for (let i = 0; i < sources.length; i++) {
+    const { x, z, radius } = sources[i];
+    const key = `${Math.floor(x * 2)}:${Math.floor(z * 2)}:${radius}`;
+    if (state.sources[i] === key) continue;
+    state.sources[i] = key;
+    const x0 = Math.max(0, Math.floor(x - radius));
+    const z0 = Math.max(0, Math.floor(z - radius));
+    const x1 = Math.min(size, Math.ceil(x + radius));
+    const z1 = Math.min(size, Math.ceil(z + radius));
+    const radius2 = radius * radius;
+    for (let row = z0; row < z1; row++) {
+      const dz2 = (row + .5 - z) ** 2;
+      for (let col = x0; col < x1; col++) {
+        const cell = row * size + col;
+        if (!state.tiles[cell] && (col + .5 - x) ** 2 + dz2 < radius2) {
+          state.tiles[cell] = 255;
+          changed = true;
+        }
+      }
+    }
+  }
+  state.sources.length = sources.length;
+  if (changed) state.revision++;
+  return state;
 }
 
 export function visibleInFog(sources,x,z) {

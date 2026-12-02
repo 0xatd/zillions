@@ -31,10 +31,7 @@ import { dailyScore, formatDailyStanding, modifierInfo } from './daily.js';
 import { combatAlert, firstWaveApproach, pauseVeilHidden, runReview } from './combat-readability.js';
 import { TERRAIN_SHAPES, TerrainField } from './terrain.js';
 import { CITY_PLANS } from './plots.js';
-import { FOG_EDGE_SOFTNESS, fogVisionSources, visibleInFog, rivalInView } from './fog-of-war.js';
-// The minimap's own unexplored-shroud alpha and marker palette. The 3D fog
-// (FOG_DARKNESS, 0.84) is near-black; at map size that read as a blank square
-// on the dark biomes. src/minimap.js holds the bar the legibility test pins.
+import { FOG_BOUNDARY_FEATHER, fogVisionSources, rememberFog, visibleInFog, rivalInView } from './fog-of-war.js';
 import { nodeRoute, routeWaypoints } from './lanes.js';
 import { drawCinderGate, MINIMAP_SHROUD, MINIMAP_MARKERS as MM } from './minimap.js';
 import { cinderGateLandmarks } from './cinder-fortress-plan.js';
@@ -5204,38 +5201,22 @@ export class UI {
     // Un-founded: candidate sites blink gold. They are drawn again above the
     // shroud below, so the rings show through unexplored ground too.
 
-    // Explored memory: the minimap remembers where allied vision has been.
-    // Unexplored ground is near-black; explored-but-not-currently-seen reads
-    // dim (terrain shape, no contacts); current vision is clear. Without this
-    // the map goes blind the moment the hero rides on — a map you cannot read
-    // from memory is not a map.
-    if (this._mmExploredGame !== game || !this._mmExplored || this._mmExplored.length !== N * N) {
-      this._mmExploredGame = game;
-      this._mmExplored = new Uint8Array(N * N);
-      this._mmExploredCanvas = document.createElement('canvas');
-      this._mmExploredCanvas.width = N;
-      this._mmExploredCanvas.height = N;
-      this._mmExploredCtx = this._mmExploredCanvas.getContext('2d');
-      this._mmExploredCtx.fillStyle = '#fff';
-    }
-    const explored = this._mmExplored;
-    const exploredCtx = this._mmExploredCtx;
+    // Both views remember the same scout coverage. Rebuild the minimap mask
+    // only when the shared exploration texture changes.
     const visionSources = contactVision;
-    for (const source of visionSources) {
-      const r = Math.ceil(source.radius);
-      const x0 = Math.max(0, (source.x - r) | 0), x1 = Math.min(N - 1, (source.x + r) | 0);
-      const z0 = Math.max(0, (source.z - r) | 0), z1 = Math.min(N - 1, (source.z + r) | 0);
-      for (let z = z0; z <= z1; z++) {
-        const dz = z - source.z;
-        for (let x = x0; x <= x1; x++) {
-          const dx = x - source.x;
-          const i = z * N + x;
-          if (!explored[i] && dx * dx + dz * dz <= source.radius * source.radius) {
-            explored[i] = 1;
-            exploredCtx.fillRect(x, z, 1, 1);
-          }
-        }
-      }
+    const memory = rememberFog(game, visionSources, N);
+    if (!this._mmExploredCanvas || this._mmExploredCanvas.width !== N) {
+      this._mmExploredCanvas = document.createElement('canvas');
+      this._mmExploredCanvas.width = this._mmExploredCanvas.height = N;
+      this._mmExploredCtx = this._mmExploredCanvas.getContext('2d');
+      this._mmExploredPixels = this._mmExploredCtx.createImageData(N, N);
+    }
+    if (this._mmExploredMemory !== memory || this._mmExploredRevision !== memory.revision) {
+      const pixels = this._mmExploredPixels.data;
+      for (let i = 0; i < memory.tiles.length; i++) pixels[i * 4 + 3] = memory.tiles[i];
+      this._mmExploredCtx.putImageData(this._mmExploredPixels, 0, 0);
+      this._mmExploredMemory = memory;
+      this._mmExploredRevision = memory.revision;
     }
     // Cut holes in a separate shroud, not the contacts canvas. Otherwise
     // destination-out erases the very buildings and contacts in clear sight.
@@ -5261,17 +5242,16 @@ export class UI {
     ctx.globalAlpha = 1;
     // Current vision: fully clear.
     for (const source of visionSources) {
-      const edge = Math.max(1, source.radius + FOG_EDGE_SOFTNESS);
+      const edge = source.radius;
       const gradient = ctx.createRadialGradient(
         source.x,
         source.z,
-        Math.max(0, source.radius - FOG_EDGE_SOFTNESS),
+        Math.max(0, source.radius - FOG_BOUNDARY_FEATHER),
         source.x,
         source.z,
         edge,
       );
       gradient.addColorStop(0, 'rgba(0,0,0,0.97)');
-      gradient.addColorStop(0.52, 'rgba(0,0,0,0.9)');
       gradient.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = gradient;
       ctx.beginPath();

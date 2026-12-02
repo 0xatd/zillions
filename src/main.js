@@ -146,9 +146,10 @@ import {
 } from './mmo-characters.js';
 import {
   FOG_DARKNESS,
-  FOG_EDGE_SOFTNESS,
+  FOG_BOUNDARY_FEATHER,
+  FOG_EXPLORED_VEIL,
   FOG_INNER_VEIL,
-  fogVisionSources, fogBuildingSources, fogMobileSources, paintBuildingSight, setFogViewer,rivalInView,
+  fogVisionSources, fogBuildingSources, fogMobileSources, paintBuildingSight, rememberFog, setFogViewer,rivalInView,
   MAX_VISION_SOURCES,
 } from './fog-of-war.js';
 
@@ -2726,6 +2727,7 @@ class App {
       this.scene.remove(this.fogOfWar.mesh);
       this.fogOfWar.mesh.geometry.dispose();
       this.fogOfWar.buildingSight.dispose();
+      this.fogOfWar.exploredSight.dispose();
       this.fogOfWar.material.dispose();
       this.fogOfWar = null;
     }
@@ -10460,6 +10462,7 @@ class App {
       this.scene.remove(this.fogOfWar.mesh);
       this.fogOfWar.mesh.geometry.dispose();
       this.fogOfWar.buildingSight.dispose();
+      this.fogOfWar.exploredSight.dispose();
       this.fogOfWar.material.dispose();
       this.fogOfWar = null;
     }
@@ -10467,6 +10470,8 @@ class App {
     const size=this.map.size||MAP_SIZE;
     const buildingSight=new THREE.DataTexture(new Uint8Array(size*size),size,size,THREE.RedFormat);
     buildingSight.minFilter=buildingSight.magFilter=THREE.LinearFilter;
+    const exploredSight = new THREE.DataTexture(new Uint8Array(size * size), size, size, THREE.RedFormat);
+    exploredSight.minFilter = exploredSight.magFilter = THREE.LinearFilter;
     const points = Array.from({ length: MAX_VISION_SOURCES }, () => new THREE.Vector3(-9999, -9999, 0));
     const material = new THREE.ShaderMaterial({
       transparent: true,
@@ -10475,10 +10480,13 @@ class App {
       uniforms: {
         uVisionCount: { value: 0 },
         uVision: { value: points },
-        uBuildingSight:{value:buildingSight}, uMapSize:{value:size},
+        uBuildingSight: { value: buildingSight },
+        uExploredSight: { value: exploredSight },
+        uMapSize: { value: size },
         uDarkness: { value: FOG_DARKNESS },
+        uExploredVeil: { value: FOG_EXPLORED_VEIL },
         uInnerVeil: { value: FOG_INNER_VEIL },
-        uSoftness: { value: FOG_EDGE_SOFTNESS },
+        uSoftness: { value: FOG_BOUNDARY_FEATHER },
       },
       vertexShader: `
         varying vec2 vWorldXZ;
@@ -10493,25 +10501,30 @@ class App {
         uniform int uVisionCount;
         uniform vec3 uVision[MAX_VISION];
         uniform sampler2D uBuildingSight;
+        uniform sampler2D uExploredSight;
         uniform float uMapSize;
         uniform float uDarkness;
+        uniform float uExploredVeil;
         uniform float uInnerVeil;
         uniform float uSoftness;
         varying vec2 vWorldXZ;
         void main() {
-          float visible = texture2D(uBuildingSight,vWorldXZ/uMapSize).r;
+          vec2 fogUV = vWorldXZ / uMapSize;
+          float visible = texture2D(uBuildingSight, fogUV).r;
+          float explored = texture2D(uExploredSight, fogUV).r;
           for (int i = 0; i < MAX_VISION; i++) {
             if (i >= uVisionCount) break;
             float distanceToScout = distance(vWorldXZ, uVision[i].xy);
             float sourceVisibility = 1.0 - smoothstep(
               uVision[i].z - uSoftness,
-              uVision[i].z + uSoftness,
+              uVision[i].z,
               distanceToScout
             );
             visible = max(visible, sourceVisibility);
           }
-          float alpha = mix(uDarkness, uInnerVeil, visible);
-          gl_FragColor = vec4(0.006, 0.009, 0.018, alpha);
+          float alpha = mix(mix(uDarkness, uExploredVeil, explored), uInnerVeil, visible);
+          vec3 tone = mix(vec3(0.006, 0.009, 0.018), vec3(0.028, 0.047, 0.065), explored);
+          gl_FragColor = vec4(tone, alpha);
         }
       `,
     });
@@ -10522,7 +10535,7 @@ class App {
     mesh.renderOrder = 10000;
     mesh.frustumCulled = false;
     this.scene.add(mesh);
-    this.fogOfWar = { mesh, material, points, buildingSight };
+    this.fogOfWar = { mesh, material, points, buildingSight, exploredSight };
     this._updateFogOfWar();
   }
 
@@ -10531,8 +10544,15 @@ class App {
     const sources = fogMobileSources(this.game);
     const structures=fogBuildingSources(this.game),f=this.fogOfWar;
     if (structures!==f.structures) {
-      paintBuildingSight(f.buildingSight.image.data,f.buildingSight.image.width,structures);
+      paintBuildingSight(f.buildingSight.image.data, f.buildingSight.image.width, structures);
       f.buildingSight.needsUpdate=true;f.structures=structures;
+    }
+    const memory = rememberFog(this.game, sources.concat(structures));
+    if (f.exploration !== memory || f.explorationRevision !== memory.revision) {
+      f.exploredSight.image.data = memory.tiles;
+      f.exploredSight.needsUpdate = true;
+      f.exploration = memory;
+      f.explorationRevision = memory.revision;
     }
     for (let i = 0; i < this.fogOfWar.points.length; i++) {
       const source = sources[i];
