@@ -20,7 +20,8 @@ export const MARINE_HERO_LOD_NAMES = Object.freeze(['sniper', 'tynor', 'draco'])
 // so unlock and progression order do not move (heroesByArtQuality).
 //   1 = sculpted, textured hero GLB with its own Low-preset LOD file.
 //   2 = dedicated hero GLB assembled from the shared modular marine kit
-//       (one file, flat-shaded vertex colours, no textures, no LOD).
+//       (one file, flat-shaded vertex colours, no textures, no LOD), or a
+//       dedicated articulated mesh built directly by the renderer.
 //   3 = no hero model at all: the renderer falls through to the procedural
 //       stand-in rig in unit-art.js.
 export const MARINE_HERO_ART_TIER = Object.freeze({
@@ -33,6 +34,7 @@ export const MARINE_HERO_ART_TIER = Object.freeze({
   turtle: 2, // hero_turtle.glb: kit build, 6,564 tris, no textures, no LOD
   john: 2, // hero_john.glb: kit build, 7,040 tris, no textures, no LOD
   tiger: 2, // hero_tiger.glb: kit build, 5,268 tris, no textures, no LOD
+  nightshed: 2, // dedicated animated serpent mesh in tynor-serpent-art.js
   aaron: 2, // hero_aaron.glb: kit build, 7,132 tris, no textures, no LOD
   lina: 3, // not in MARINE_HERO_NAMES: no GLB, procedural stand-in on the field
   axe: 3, // not in MARINE_HERO_NAMES: no GLB, procedural stand-in on the field
