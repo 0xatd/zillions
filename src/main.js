@@ -1,3 +1,4 @@
+import { buildCrewYard, crewYardTiles } from './crew-yard-art.js';
 import { buildPlotOutline, hudRevealDistance, plotOutlineEdges } from './plot-footprints.js';
 import { LiveHeroPortrait } from './live-hero-portrait.js';
 import { CASTLE_OCCUPATION_RADIUS } from './castle-occupation.js';
@@ -1600,6 +1601,7 @@ class App {
 
   _clearWorldMeshes() {
     this._clearBuildingFootprints();
+    this._clearCrewYard();
     this._plotRevealKey = null;
     this._battlePortrait?.clear();
     clearTynorCues(this);
@@ -9150,6 +9152,51 @@ class App {
     this.tacticalVisuals.pulse(x, z, { color: 0xff493d, radius: 4.2, life: 1.5 });
   }
 
+  _clearCrewYard() {
+    if (this._crewYardMesh) {
+      this._crewYardMesh.removeFromParent();
+      this._disposeObject3D(this._crewYardMesh);
+      this._crewYardMesh = null;
+    }
+    this._crewYardState = null;
+    this._crewYardLayout = null;
+  }
+
+  _syncCrewYard() {
+    const g = this.game, seat = this.myPlayer;
+    if (!g?.builderOpening) return;
+    const rally = g.stanceFor(seat) === 'rally' && (g.commanderBases ? g.commanderBases[seat]?.rally : g.armyRally);
+    const rallyTile = rally ? Math.floor(rally.z) * this.map.size + Math.floor(rally.x) : -1;
+    const prior = this._crewYardState;
+    // Occupancy changes whenever a building rises or falls. Plot additions can
+    // also reserve a surface before they are built.
+    if (prior?.game === g && prior.seat === seat && prior.stamp === g._occStamp &&
+        prior.plots === g.plots && prior.count === g.plots.length && prior.rallyTile === rallyTile) return;
+    const hq = g.hqFor(seat);
+    const keep = hq?.alive && g.plots.find(plot => plot.id === hq.plotId);
+    let tiles = [];
+    if (keep) {
+      const workshops = g.plots.filter(plot => plot.kind === 'workshop' && g._ownsPlot(seat, plot));
+      const live = new Set(g.buildings.filter(b => b.kind === 'workshop' && b.alive).map(b => b.plotId));
+      const facilities = workshops.length ? workshops.filter(plot => live.has(plot.id)) : [keep];
+      tiles = facilities.flatMap(plot => crewYardTiles(this.map, g.plots, keep, plot))
+        .filter(({x, z}) => {
+          const tile = z * this.map.size + x;
+          return tile !== rallyTile && !g.occ[tile];
+        });
+    }
+    const layout = tiles.map(({x, z, dx, dz}) => `${x},${z},${dx},${dz}`).join(';');
+    if (layout !== this._crewYardLayout) {
+      this._clearCrewYard();
+      this._crewYardLayout = layout;
+      if (tiles.length) {
+        this._crewYardMesh = buildCrewYard(this.map, tiles, g.level.theme.terrain);
+        this.scene.add(this._crewYardMesh);
+      }
+    }
+    this._crewYardState = { game: g, seat, stamp: g._occStamp, plots: g.plots, count: g.plots.length, rallyTile };
+  }
+
   // Small amber construction rig, distinct from armed troops.
   _syncBuilder(t) {
     const b=this.game?.commanderBases ? this.game.commanderBases[this.myPlayer]?.crew : this.game?.builders;
@@ -11986,6 +12033,7 @@ class App {
       }
       this._syncUnits(t, dt);
       this._syncBuilder(t);
+      this._syncCrewYard();
       this._syncNests(t);
       this._syncLoot(t);
       this._syncPlots(t);
