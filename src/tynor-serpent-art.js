@@ -166,11 +166,11 @@ export function buildTynorSerpent() {
 }
 
 export function poseTynorSerpent(rig, {
-  dt = 1 / 60, moving = false, windup = 0, recoil = 0,
+  dt = 1 / 60, moving = false, drive, windup = 0, recoil = 0,
   cast = '', charge = 0, hit = 0, reduced = false, terrainOffset,
 } = {}) {
   const { torso, head, jaw, arms, tail, bands, points, castGlow } = rig;
-  rig.run = THREE.MathUtils.damp(rig.run, moving ? 1 : 0, 7, dt);
+  rig.run = THREE.MathUtils.damp(rig.run, drive ?? (moving ? 1 : 0), 10, dt);
   const run = rig.run;
   rig.phase = (rig.phase + dt * (1.7 + run * 4.8)) % (Math.PI * 2);
   const rhythm = rig.phase;

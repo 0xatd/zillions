@@ -85,7 +85,7 @@ import { UI } from './ui.js';
 import { CastleScoreDirector } from './castle-score.js';
 import { AudioSys } from './audio.js';
 import { loadAssets, loadMarineHero, marineHeroLoaded, reloadMarineHeroes, releaseRetiredHeroTextures, loadKitCulture, assetClone, assetPart, hasKit, kitClone, kitMaterials, kitGeometry } from './assets.js';
-import { allowsSeparateWeaponRecoil, applyTwoHandArms, fieldedHeroNames, marineHeroHasLod, marineHeroUsesLod, materialTextures, twoHandArmCues } from './marine-hero-art.js';
+import { allowsSeparateWeaponRecoil, applyTwoHandArms, fieldedHeroNames, marineHeroForwardZ, marineHeroHasLod, marineHeroUsesLod, materialTextures, twoHandArmCues } from './marine-hero-art.js';
 import { loadMarineKit, marineKitReady, marineForUnit, setMarineLod, MARINE_FLAGS } from './marine-assembler.js';
 import { NetSession } from './net.js';
 import { getSupabaseClient } from './supabase.js';
@@ -118,6 +118,7 @@ import { highestUnlockedLevel, roomLevelEligibility } from './multiplayer-eligib
 import { adaptiveWindowTarget, consecutiveWindowCount, hasConsecutiveWindowBuffer, rememberWindow, stallRecovery } from './multiplayer-pacing.js';
 import { FrameGuard, recoverableRestore } from './runtime-guard.js';
 import { buildingArtState, unitArtState, unitPose } from './art-state.js';
+import { advanceHeroLocomotion, applyHeroLegPose } from './hero-locomotion.js';
 import { applyColorPipeline, createRoomEnvironment, disposePresentationMaterial, dressObject, mirrorPresentationTwin, shadowSpanFor } from './presentation.js';
 import { HordeArt, buildShardGeometry } from './horde-art.js';
 import { buildUnitModel } from './unit-art.js';
@@ -8807,6 +8808,16 @@ class App {
       });
       const rykus = rec.mesh.userData.rykusTells;
       const channel = rykus ? rykusChannel(u) : null;
+      const limbs = rec.mesh.userData.limbs;
+      const reduced = this.motionPreference.matches;
+      const groundedHero = u.hero && !bob && (serpent || (limbs?.legL && limbs?.legR));
+      const gait = groundedHero ? advanceHeroLocomotion(rec.locomotion, u, dt, {
+        aim: !!(u.attack || u.attackRecovery > 0 || channel || rec.cast), reduced,
+      }) : null;
+      if (gait) {
+        rec.locomotion = gait;
+        rec.mesh.rotation.y = gait.yaw;
+      }
       let railTarget = null;
       if (channel) {
         rykusVision ||= fogVisionSources(g);
@@ -8827,6 +8838,19 @@ class App {
         else Object.assign(pose, { y: 0, z: -.1 * prep, pitch: .18 * prep, roll: -.08 * prep });
       } else if (rykus && attackKind === 'hero' && artState === 'attack') {
         Object.assign(pose, rykusRiflePose('recoil', 1 - attackPulse));
+      }
+      if (gait && !serpent) {
+        const step = gait.pose;
+        if (artState === 'run' || artState === 'idle') {
+          pose.y = (artState === 'idle' ? pose.y * (1 - gait.blend) * .45 : 0) + step.y;
+          pose.pitch = step.pitch;
+          pose.roll = step.roll;
+        } else {
+          // Keep planted legs under recoil without erasing the weapon pose.
+          pose.y += step.y * .60;
+          pose.roll += step.roll * .35;
+        }
+        pose.stride = step.stride;
       }
       const weaponParts = rec.mesh.userData.weaponParts || [];
       for (const part of weaponParts) {
@@ -8851,25 +8875,27 @@ class App {
         const heading = rec.mesh.rotation.y;
         const cos = Math.cos(heading), sin = Math.sin(heading), scale = rec.mesh.scale.x;
         poseTynorSerpent(serpent, {
-          dt, moving: u.moving, windup: u.attack ? 1 - u.attack.t / u.attack.duration : 0,
+          dt, moving: u.moving, drive: gait?.blend, windup: u.attack ? 1 - u.attack.t / u.attack.duration : 0,
           recoil: Math.max(0, attackPulse), cast: rec.cast?.kind,
           charge: rec.cast && !rec.hit ? cuePulse : 0, hit: rec.hit ? cuePulse : 0,
-          reduced: this.motionPreference.matches,
+          reduced,
           terrainOffset: (localX, localZ) =>
             (this.map.groundY(x + scale * (localX * cos + localZ * sin), z + scale * (localZ * cos - localX * sin)) - y) / scale,
         });
       } else if (body) {
-        body.position.x = 0;
+        body.position.x = gait?.pose.x || 0;
         body.position.y = pose.y;
         body.position.z = pose.z;
         body.rotation.x = pose.pitch;
         body.rotation.z = pose.roll;
       }
-      const limbs = rec.mesh.userData.limbs;
       if (limbs) {
         const stride = pose.stride;
-        if (limbs.legL) limbs.legL.rotation.x = stride;
-        if (limbs.legR) limbs.legR.rotation.x = -stride;
+        if (gait) applyHeroLegPose(limbs, gait.legs, rec.mesh.userData.marineHero ? marineHeroForwardZ(u.key) : 1);
+        else {
+          if (limbs.legL) limbs.legL.rotation.x = stride;
+          if (limbs.legR) limbs.legR.rotation.x = -stride;
+        }
         if (rec.mesh.userData.twoHanded) {
           if (pose.armPitch != null) {
             if (limbs.armL) limbs.armL.rotation.x = pose.armPitch;
