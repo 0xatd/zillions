@@ -7,6 +7,16 @@ const CAMPAIGN_DESCRIPTIONS = {
   3: 'Defend an exposed industrial outpost. Shift your hero and reserves between separated enemy approaches.',
 };
 
+// Scripted scenario forces are separate from the computer commanders a host can seat.
+export function scriptedOpponent(level, mode) {
+  if (level.terrainStudy || level.laneDuel) return null;
+  if (level.laneTest) return 'East Outpost';
+  if (level.castleFlagship) return 'Invasion Forces';
+  if (mode === 'survival') return 'Endless Horde';
+  if (level.labyrinth) return 'Labyrinth Brood';
+  return level.castleTrial || level.nests > 0 ? 'Hive Forces' : null;
+}
+
 export function customMapCatalog({ includeLocal = false } = {}) {
   const maps = [
     ...LEVELS.map(level => ({
@@ -17,15 +27,15 @@ export function customMapCatalog({ includeLocal = false } = {}) {
       players: '1–4',
       description: CAMPAIGN_DESCRIPTIONS[level.id] || level.blurb || level.desc || 'Build, defend, and lead the counterattack.',
     })),
-    ...CUSTOM_LEVELS.filter(level => level.castleFlagship || level.laneTest || includeLocal).map(level => ({
+    ...CUSTOM_LEVELS.filter(level => !level.laneDuel && (level.castleFlagship || level.laneTest || includeLocal)).map(level => ({
       id: `study-${level.id}`,
       level: level.id,
       mode: 'campaign',
       name: level.name,
-      players: level.laneDuel ? '1vCPU' : level.castleTrial ? '1–4' : 'Solo',
-      format: level.laneDuel ? '1v1 · Computer opponent' : level.laneTest ? 'One lane · prebuilt bases' : level.castleFlagship ? 'Full siege · about 2 hours' : level.castleTrial ? 'Short trial' : 'Terrain study',
-      localOnly: !!level.localOnly || !level.castleTrial,
-      computerSeat: !!level.laneDuel,
+      players: level.laneTest || level.castleTrial || level.castleFlagship ? '1–4' : 'Solo',
+      format: level.laneTest ? 'One lane · prebuilt bases' : level.castleFlagship ? 'Full siege · about 2 hours' : level.castleTrial ? 'Short trial' : 'Terrain study',
+      localOnly: !level.laneTest && !level.castleTrial && !level.castleFlagship,
+      laneRules: !!level.laneTest,
       description: level.blurb,
     })),
     ...CUSTOM_LEVELS.filter(level => level.castleFlagship).map(level => ({
@@ -42,7 +52,7 @@ export function customMapCatalog({ includeLocal = false } = {}) {
       level: level.id,
       mode: 'labyrinth',
       name: level.name,
-      players: '1–4',
+      players: '1–3',
       description: level.blurb || level.desc || 'Descend into a compact hero trial.',
     })),
     {

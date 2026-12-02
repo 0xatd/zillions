@@ -61,6 +61,18 @@ test('a second hero is seated, a duplicate keeps that seat, and the fourth is th
   assert.equal(roster[0].host, true);
 });
 
+test('invite reservations stay in their slots when a human joins', () => {
+  const room = { ...lobby({ custom: true }), hostSlots: {
+    2: { type: 'computer', hero: 'sniper', difficulty: 'hard' },
+    3: { type: 'closed' },
+  } };
+  const joined = seatGuest(room, { id: GUEST, name: 'Bea', hero: 'draco' }, NOW + 10);
+  assert.equal(joined.seat, 2);
+  assert.equal(shareRoster(joined.lobby, GUEST)[1].seat, 4);
+  assert.deepEqual(Object.keys(publicShareLobby(joined.lobby).hostSlots), ['2', '3']);
+  assert.equal(admitGuest(joined.lobby, { id: THIRD }, NOW + 20).reason, 'full');
+});
+
 const claim = { claim: true, protocolVersion: LOBBY_PROTOCOL_VERSION, clientVersion: CLIENT_VERSION, unlockedLevel: 1 };
 
 test('an old client cannot take a share seat, and a locked mission cannot launch', () => {

@@ -1,3 +1,4 @@
+import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { clearTynorCues, syncTynorCues } from './tynor-visuals.js';
 import { plotPresentationRole } from './plot-presentation.js';
 import { plotUnderPointer, siteUnderPointer } from './battlefield-picking.js';
@@ -84,7 +85,7 @@ import { NetSession } from './net.js';
 import { getSupabaseClient } from './supabase.js';
 import {
   admitGuest, clearGuestReady, closeLobby, createLobby, hostStillHere, markStarted, parseShareLocation, publicShareLobby,
-  randomShareCode, reapStaleSeats, releaseGuest, seatDisplayName, seatGuest, setSeatReady, shareBlockers, shareFailureCopy, shareGuestName, shareHero, shareId, shareLaunchReady, shareMessageId, shareSeatState,
+  randomShareCode, reapStaleSeats, releaseGuest, seatDisplayName, seatGuest, setSeatReady, shareBlockers, shareFailureCopy, shareGuestName, shareHero, shareId, shareLaunchReady, shareMessageId, shareSeatState, shareLobbyPositions,
   shareName, shareRoster, shareStartLabel, shareUrl, SHARE_DISCOVER_MS, SHARE_HEARTBEAT_MS, SHARE_LINK_FALLBACK_MS, touchLobby, touchSeatActivity, withSeatHero,
 } from './share-link.js';
 import { createTabSession } from './tab-session.js';
@@ -317,7 +318,10 @@ class App {
         }
         this._launchCountdownComplete = false;
         const mode = this.ui.selectedMode || 'campaign';
-        if (mode === 'battle-or-ally' && !this.peers?.length) { this.ui._clearBusy(); this.ui.showBanner('Invite another commander before starting Battle or Ally.', '', 3500); return; }
+        const lineup = this._gameLineup(hero);
+        if ((mode === 'battle-or-ally' || levelById(this.ui.selectedLevel).laneDuel) && !hasRivalTeams(lineup)) {
+          this.ui._clearBusy(); this.ui.showBanner('Set up at least two opposing teams before starting.', '', 3500); return;
+        }
         if (this.mpRole === 'host' && this._shareLobby && !this._shareLobby.started && this._shareSoloBlocked()) {
           if (!this._shareSoloConfirm) {
             this._shareSoloConfirm = true;
@@ -470,6 +474,8 @@ class App {
       onCustomCreate: (options) => this.createCustomGame(options),
       onCustomJoin: (room) => this.joinOnlineGame(room),
       onCustomPlay: (map) => this.playArcadeMap(map),
+      onLocalLobby: (map) => this.openLocalLobby(map),
+      onHostSlot: (seat, slot) => this._setHostSlot(seat, slot),
       onChatSend: (text) => this._sendLobbyChat(text),
       onRoomChatSend: (text) => this._sendRoomChat(text, 'room'),
       onGameChatSend: (text) => this._sendGameChat(text),
@@ -1139,6 +1145,10 @@ class App {
     try {
       if (this._shareLobby && !this._shareLobby.started && !this._shareCanLaunch()) return;
       const level = this.ui.selectedLevel || 1;
+      const lineup = this._gameLineup(hero);
+      if ((levelById(level).laneDuel || mode === 'battle-or-ally') && !hasRivalTeams(lineup)) {
+        this.ui._clearBusy(); return;
+      }
       const lobbyRoom = this.onlineMode && this.lobby?.game ? this.lobby.game.id : null;
       if(this._worldEncounter && !this._isCustomBattle() && lobbyRoom){
         const character=selectedMmoCharacter(this.profile);
@@ -1169,7 +1179,7 @@ class App {
           this._renderShareHost();
           return;
         }
-        const heroes = [{ k: hero, camp: this.campFor(hero) }, ...this.peers.map((_, i) => this.guestHeroes[i] || 'scott')];
+        const heroes = lineup;
         this._shareBeginNeed = new Set(seated.map((seat) => seat.id));
         this._shareBegan = new Set();
         this._shareBeginFinished = false;
@@ -1185,7 +1195,7 @@ class App {
         return;
       }
       this._sealShareLobby();
-      const heroes = [{ k: hero, camp: this.campFor(hero) }, ...this.peers.map((_, i) => this.guestHeroes[i] || 'scott')];
+      const heroes = lineup;
       this.startExpectedGuests = this.peers.length;
       this.startReadyGuests.clear();
       this.startBarrier = !matchStartReady(this.startExpectedGuests, 0);
@@ -1254,8 +1264,8 @@ class App {
     this._finishMissionIntro();
     const deploymentLevel = levelById(snap?.level || mp?.level || this.ui.selectedLevel || 1);
     this.ui.setDeploymentLoading(true, deploymentLevel);
-    this._ensurePresentation();
     try {
+    this._ensurePresentation();
     // The host can finish startup first and send window zero while this guest
     // is still loading assets. Keep the existing Map alive across every await
     // so early windows are not discarded when the sim is initialized.
@@ -1273,7 +1283,7 @@ class App {
     if(level.castleTrial || level.laneTest)this._customBattle=true; // never grant campaign progression or rewards
     const seed = snap ? snap.seed : daily ? daily.mapSeed : level.seed;
     const heroKeys = snap ? snap.heroKeys : daily ? daily.hero : mp ? mp.heroes
-      : level.laneDuel ? [{ k: heroKey }, this.ui.selectedComputerHero() || 'sniper'] : { k: heroKey, camp: this.campFor(heroKey) };
+      : (this.ui._localHostSetup || (this._shareLobby?.custom && this.mpRole === 'host')) ? this._gameLineup(heroKey) : { k: heroKey, camp: this.campFor(heroKey) };
     // The base culture: a resumed run keeps its own, a guest takes the host's,
     // a fresh solo/host run uses the setup pick. It sets which army the camps
     // muster (sim) and which kit the base is built from (art).
@@ -1438,6 +1448,17 @@ class App {
     // Gameplay uses a fixed world/minimap orientation: left in the viewport is
     // left on the minimap. The menu can orbit, but a run must not inherit it.
     this.camYaw = 0;
+    if (level.laneTest) {
+      if (this._worldCameraDistance == null) this._worldCameraDistance = this.camDist;
+      this.camDist = 32;
+      this._camDistTarget = null;
+    } else if (this._worldCameraDistance != null) {
+      this.camDist = this._worldCameraDistance;
+      this._worldCameraDistance = null;
+      this._camDistTarget = null;
+    }
+    this._cameraPinned = true;
+    this._recenter = false;
     this.lastDir = { x: 0, z: 0, s: false };
     this._buildPlotId = null;
     this._buildSiteIdx = null;
@@ -1448,7 +1469,7 @@ class App {
     this.ui.showBanner(replay
       ? `${level.name} — replay. Pause, change speed, or scrub. Follow the leader, or fly the camera.`
       : level.laneDuel
-      ? 'Computer Duel — lead your troops and destroy the rival Keep.'
+      ? 'Twin Outposts Duel — lead your troops and destroy the rival Keep.'
       : level.laneTest
       ? 'Twin Outposts — fight beside your troops, upgrade the West Keep, and destroy the East Outpost.'
       : level.terrainStudy
@@ -3113,6 +3134,7 @@ class App {
   async _launchPrepared(difficulty, hero, mode, hostMatch) {
     if (this._startLock) return;
     this._startLock = true;
+    const mapName = levelById(this.ui.selectedLevel || 1).name;
     try {
       if (mode === 'campaign' && !this._isCustomBattle() && this.ui.selectedLeader) {
         const character = await this._bindDeployedLeader(this.ui.selectedLeader);
@@ -3130,8 +3152,8 @@ class App {
       }
     } catch (err) {
       this.ui._clearBusy();
-      this.ui.showBanner('That leader could not be readied.', 'bad', 3000);
-      console.warn('leader deploy failed', err);
+      this.ui.showBanner(`${mapName} could not start. Try starting the battle again.`, 'bad', 6000);
+      console.warn('battle launch failed', err);
     } finally {
       this._startLock = false;
     }
@@ -3205,6 +3227,7 @@ class App {
     const msg = this._heroPayload(key);
     if (this.mpRole === 'guest' && this.net?.open) this.net.send(msg);
     if (this.mpRole === 'host') this._syncSetupRoster();
+    else if (this.ui._localHostSetup) this.ui.renderLocalHostRoster(this._localHostSlots);
     if (this._shareLobby && this.mpRole === 'host') {
       this._shareLobby = withSeatHero(this._shareLobby, this._shareSelf, key, this._publicName(), Date.now());
       this._sharePublishLobby();
@@ -4132,7 +4155,7 @@ class App {
   }
 
   async _requestShareInvite() {
-    if (levelById(this.ui.selectedLevel)?.localOnly) { this.ui.showBanner('This map is solo only.', '', 3000); return; }
+    if (levelById(this.ui.selectedLevel)?.localOnly && !levelById(this.ui.selectedLevel).laneTest) { this.ui.showBanner('This map is solo only.', '', 3000); return; }
     this.ui._clearBusy();
     if (this.game && !this.game.over) {
       this.ui.showBanner(shareFailureCopy('started'), 'bad', 5200);
@@ -4233,6 +4256,7 @@ class App {
       level: this.ui.selectedLevel || 1,
       difficulty: this.ui.selectedDiff || QUICK_DEFAULTS.difficulty,
     });
+    if (this.ui._localHostSetup) this._shareLobby.hostSlots = { ...this._localHostSlots };
     this._rememberShareHost();
     this.ui._shareLive = true;
     this.ui.showSetup({ mode: this._shareLobby.mode, share:true, custom:!!this._shareLobby.custom || isLocalCastleTrial(this._shareLobby.level) });
@@ -4414,9 +4438,9 @@ class App {
   _noteShareSetup() {
     if (!this._shareLobby || this.mpRole !== 'host' || this._shareLobby.started || this.netMode) return;
     const nextMode = this.ui.selectedMode || 'campaign';
-    const cap = nextMode === 'labyrinth' ? 3 : 4;
-    if (this._shareLobby.seats.length > cap) {
-      this.ui.showBanner('The Labyrinth holds three commanders. Free a seat before switching.', 'bad', 4200);
+    const cap = lobbySeatLimit(this.ui.selectedLevel, nextMode);
+    if (shareLobbyPositions(this._shareLobby).some(seat => seat > cap)) {
+      this.ui.showBanner('A player is seated beyond this map’s slot limit. Free that seat before switching.', 'bad', 4200);
       this.ui.applySetupMode(this._shareLobby.mode);
       this._shareSig = '';
       this._renderShareHost();
@@ -4427,7 +4451,8 @@ class App {
       mode: this.ui.selectedMode || 'campaign',
       level: this.ui.selectedLevel || 1,
       difficulty: this.ui.selectedDiff || 'normal',
-      maxPlayers: (this.ui.selectedMode || 'campaign') === 'labyrinth' ? 3 : 4,
+      maxPlayers: lobbySeatLimit(this.ui.selectedLevel, this.ui.selectedMode),
+      hostSlots: this._shareLobby.level === this.ui.selectedLevel && this._shareLobby.mode === this.ui.selectedMode ? this._shareLobby.hostSlots : {},
     }, Date.now());
     this._shareSig = '';
     this._sharePublishLobby();
@@ -4452,7 +4477,8 @@ class App {
     return (this._shareLobby?.seats || []).map((seat, index) => {
       const view = shareSeatState(seat);
       return {
-        seat: index + 1,
+        seat: seat.position ?? index + 1,
+        userId: seat.id,
         name: seat.name,
         hero: seat.hero,
         host: !!seat.host,
@@ -4787,7 +4813,7 @@ class App {
 
   _shareReadySetup() {
     const room = this._shareLobby;
-    return JSON.stringify([room?.mode, room?.level, room?.difficulty, room?.seats?.find((seat) => seat.id === this._shareSelf)?.hero]);
+    return JSON.stringify([room?.mode, room?.level, room?.difficulty, room?.hostSlots, room?.seats?.find((seat) => seat.id === this._shareSelf)?.hero]);
   }
 
   _retryShareReady() {
@@ -4823,7 +4849,7 @@ class App {
     const waitingOn = entering
       ? [...this._shareBeginNeed].filter((id) => !this._shareBegan?.has(id)).map((id) => this._shareLobby.seats?.find((seat) => seat.id === id)?.name || 'a guest')
       : [];
-    const sig = `${JSON.stringify(players)}:${this._shareLobby.mode}:${this._shareLobby.level}:${this._shareLobby.difficulty}:${this._shareLobby.maxPlayers}:${gate.ready}:${String(this._shareRelay)}:${this._shareReach || ''}:${this._shareSoloConfirm ? 1 : 0}:${waitingOn.join(',')}`;
+    const sig = `${JSON.stringify(players)}:${JSON.stringify(this._shareLobby.hostSlots)}:${this._shareLobby.mode}:${this._shareLobby.level}:${this._shareLobby.difficulty}:${this._shareLobby.maxPlayers}:${gate.ready}:${String(this._shareRelay)}:${this._shareReach || ''}:${this._shareSoloConfirm ? 1 : 0}:${waitingOn.join(',')}`;
     if (sig === this._shareSig && this.ui.root.querySelector('#share-url')) return;
     this._shareSig = sig;
     this._shareRememberGuests();
@@ -4852,14 +4878,15 @@ class App {
       url: this._shareUrl,
       status: soloLeft && !entering ? 'Your friend left this lobby. Press Start again to play alone.' : status,
       canCancelStart: entering,
-      launchReady: entering ? false : (soloLeft ? true : !blocked),
+      launchReady: !entering && (soloLeft || !blocked) && (!(levelById(this._shareLobby.level).laneDuel || this._shareLobby.mode === 'battle-or-ally') || hasRivalTeams(this._gameLineup(this.ui.selectedHero))),
       startLabel,
       players,
       relay: this._shareRelay,
       level: this._shareLobby.level,
       mode: this._shareLobby.mode,
       difficulty: this._shareLobby.difficulty,
-      maxPlayers: this._shareLobby.maxPlayers || 4,
+      maxPlayers: lobbySeatLimit(this._shareLobby.level, this._shareLobby.mode),
+      hostSlots: this._shareLobby.custom && !entering ? this._shareLobby.hostSlots || {} : null,
     });
   }
 
@@ -5036,7 +5063,7 @@ class App {
       });
     }
     const players = shareRoster(lobby, this._shareSelf);
-    const sig = `${JSON.stringify(players)}:${lobby.mode}:${lobby.level}:${lobby.difficulty}:${lobby.maxPlayers}:${this.net?.open ? 'open' : 'wait'}`;
+    const sig = `${JSON.stringify(players)}:${JSON.stringify(lobby.hostSlots)}:${lobby.mode}:${lobby.level}:${lobby.difficulty}:${lobby.maxPlayers}:${this.net?.open ? 'open' : 'wait'}`;
     this._ensureGuestRelay?.();
     if (this.netMode && this.game) return;
     if (this._shareGuestShown && sig === this._shareSig) return;
@@ -5057,6 +5084,7 @@ class App {
         : 'Sending your seat request…',
       players, level: lobby.level, mode: lobby.mode, difficulty: lobby.difficulty,
       maxPlayers: lobby.maxPlayers || 4,
+      hostSlots: lobby.hostSlots,
       ready: !!mine?.ready,
       rejoining,
     });
@@ -5972,14 +6000,18 @@ class App {
     const readiness = roomLaunchReadiness(game, this.peers.length + 1);
     const eligibility = roomLevelEligibility(game);
     const compatible = eligibility.eligible;
-    const { connected, expectedPlayers, pending, waiting, ready } = readiness;
+    const { connected, expectedPlayers, pending, waiting } = readiness;
+    const needsRivals = game.custom && (game.mode === 'battle-or-ally' || levelById(game.level).laneDuel);
+    const rivalsReady = !needsRivals || !isHost || hasRivalTeams(this._gameLineup(this.ui.selectedHero));
+    const ready = readiness.ready && rivalsReady && !this._hostSlotsPending;
     const waitingToReady = waiting?.length || 0;
     const connectionBlockers = this._roomRosterFromGame(game).filter((player) => !player.host && player.state !== 'connected');
     const connectionNames = connectionBlockers.map((player) => `@${player.name}`).join(', ');
     this.ui.setRoomSettings({ level: game.level || 1, difficulty: game.difficulty || 'normal', isHost, mode: game.mode || 'campaign' });
     this.ui.setRoomExit({ isHost });
     this.ui.roomRoster(this._roomRosterFromGame(game), {
-      maxPlayers: game.max_players || 4,
+      maxPlayers: Math.min(game.max_players || 4, lobbySeatLimit(game.level, game.mode)),
+      hostSlots: game.custom ? game.metadata?.hostSlots || {} : null,
       isHost,
       code: game.join_code,
       mode: game.mode || this.ui.selectedMode || 'campaign',
@@ -6001,7 +6033,7 @@ class App {
         compatible, ready, pending, waiting, connectionNames, expectedPlayers, blockers: eligibility.blockers,
       }),
       disabled: !ready || !compatible,
-      title: !compatible
+      title: !rivalsReady ? 'Set up at least two opposing teams before starting.' : !compatible
         ? 'Choose a level every player has unlocked before starting.'
         : ready ? 'The host launches the match for everyone connected.' : pending
         ? 'Start unlocks when every player in the room has a working game connection.'
@@ -6032,7 +6064,7 @@ class App {
   }
 
   async _beginLaunchCountdown() {
-    if (this._launchCountdownActive || this.mpRole !== 'host' || !this.lobby?.game) return;
+    if (this._launchCountdownActive || this._hostSlotsPending || this.mpRole !== 'host' || !this.lobby?.game) return;
     const eligibility = roomLevelEligibility(this.lobby.game);
     const readiness = roomLaunchReadiness(this.lobby.game, this.peers.length + 1);
     if (!eligibility.eligible || !readiness.ready) {
@@ -6085,7 +6117,13 @@ class App {
   }
 
   async _removeRoomPlayer(userId) {
-    if (this.mpRole !== 'host' || !userId) return;
+    if (this.mpRole !== 'host' || !userId || this.netMode || this._hostLaunching || this._launchCountdownActive) return;
+    if (this._shareLobby) {
+      if (this._shareLobby.started || this._shareBeginNeed || !this._shareLobby.seats.some(seat => !seat.host && seat.id === userId)) return;
+      this._sharePublish({ t: 'reject', to: userId, reason: 'removed' });
+      this._dropShareGuest(userId);
+      return;
+    }
     try {
       await this.lobby.removeRoomPlayer(userId);
       const idx = this.peerUserIds.indexOf(userId);
@@ -6335,18 +6373,74 @@ class App {
       });
   }
 
+  openLocalLobby(map) {
+    this._worldEncounter = null;
+    this._localHostSlots = {};
+    this.ui.showLocalHostSetup(map, this._localHostSlots);
+  }
+
+  _gameLineup(hero) {
+    const level = this.ui.selectedLevel || 1;
+    const mode = this.ui.selectedMode || 'campaign';
+    const slots = this._shareLobby?.hostSlots || this.lobby?.game?.metadata?.hostSlots
+      || (this.ui._localHostSetup ? this._localHostSlots : null);
+    const humans = [{ k: hero, camp: this.campFor(hero) },
+      ...this.peers.map((_, index) => {
+        const guest = this.guestHeroes[index] || 'scott';
+        return { ...(typeof guest === 'string' ? { k: guest } : guest), human: true };
+      })];
+    const roomPlayers = this.lobby?.game?._players;
+    const seats = roomPlayers ? [1, ...this.peers.map((_, i) =>
+      roomPlayers.find(player => player.user_id === this.peerUserIds[i])?.seat ?? i + 2)]
+      : this._shareLobby && this.mpRole === 'host' ? [1, ...this.peers.map((peer, i) =>
+        this._shareLobby.seats.find(seat => seat.id === peer.shareId)?.position ?? i + 2)] : undefined;
+    return addComputerCommanders(humans, slots, lobbySeatLimit(level, mode), seats, mode === 'battle-or-ally');
+  }
+
+  async _setHostSlot(seat, slot) {
+    if (this._startLock || this._hostLaunching || this._hostSlotsPending || this._launchCountdownActive || this._shareBeginNeed || this.netMode || this.mpRole === 'guest') return;
+    const level = this.ui.selectedLevel, mode = this.ui.selectedMode;
+    const limit = lobbySeatLimit(level, mode);
+    if (this._shareLobby && this.mpRole === 'host') {
+      const humans = shareLobbyPositions(this._shareLobby);
+      this._shareLobby = clearGuestReady({ ...this._shareLobby,
+        hostSlots: normalizeHostSlots({ ...this._shareLobby.hostSlots, [seat]: slot }, limit, humans) }, Date.now());
+      this._shareSig = '';
+      this._sharePublishLobby();
+      this._renderShareHost();
+    } else if (this.lobby?.game && this.mpRole === 'host') {
+      const room = this.lobby.game;
+      const slots = normalizeHostSlots({ ...room.metadata?.hostSlots, [seat]: slot }, limit, room._players?.map(player => player.seat) || [1]);
+      this._hostSlotsPending = true;
+      this.ui.setStartButton({ text: 'Saving lobby setup', disabled: true });
+      for (const control of this.ui.root.querySelectorAll('#room-roster select')) control.disabled = true;
+      try { await this.lobby.updateGameSettings({ hostSlots: slots }); }
+      catch (error) {
+        this.ui.showBanner(error.message, 'bad', 4000);
+        await this.lobby.refreshCurrentGame().catch(() => {});
+      } finally {
+        this._hostSlotsPending = false;
+        this._onRoomUpdate(this.lobby.game);
+      }
+    } else if (this.ui._localHostSetup) {
+      this._localHostSlots = normalizeHostSlots({ ...this._localHostSlots, [seat]: slot }, limit);
+      this.ui.renderLocalHostRoster(this._localHostSlots);
+    }
+  }
+
   playArcadeMap(map) {
-    this._worldEncounter=null;
-    if (!map) return;
+    if (!map || this._startLock) return;
+    this._worldEncounter = null;
+    this.ui._localHostSetup = false;
     this.ui._customBattle = true;
     this.ui.selectedMode = map.mode || 'campaign';
     this.ui.selectedLevel = Number(map.level) || 1;
-    this.startGame(this.ui.selectedDiff || 'normal', this.ui.selectedHero);
+    return this._launchPrepared(this.ui.selectedDiff || 'normal', this.ui.selectedHero, this.ui.selectedMode, false);
   }
 
   async createCustomGame({ name, mapId, mode, mapName, difficulty, maxPlayers, visibility = 'public' } = {}) {
     if (isLocalCastleTrial(mapId) && !levelById(mapId)?.castleFlagship) { this.ui.showBanner('This preview supports local invite links only.', '', 3000); return; }
-    if (levelById(mapId)?.localOnly) { this.ui.showBanner('This map is solo only.', '', 3000); return; }
+    if (levelById(mapId)?.localOnly && !levelById(mapId).laneTest) { this.ui.showBanner('This map is solo only.', '', 3000); return; }
     this._worldEncounter=null;
     if (this.authStatus?.enabled && !this.authStatus.signedIn) {
       this.ui.showBanner('Sign in from Account to host a lobby, or use Invite by link.', '', 4500);
@@ -6364,7 +6458,7 @@ class App {
     if (!this._claimRoomLease()) return;
     this.audio.init(); this.mpRole = 'host'; this.onlineMode = true; this.onlinePending = new Map();
     try {
-      const game = await lobby.createGame({ visibility: visibility === 'private' ? 'private' : 'public', level: mapId || 1, mode: mode || 'campaign', difficulty: difficulty || 'normal', unlockedLevel: highestUnlockedLevel(this.profile.campaign), name, maxPlayers, kind: 'custom', mapName });
+      const game = await lobby.createGame({ visibility: visibility === 'private' ? 'private' : 'public', level: mapId || 1, mode: mode || 'campaign', difficulty: difficulty || 'normal', unlockedLevel: highestUnlockedLevel(this.profile.campaign), name, maxPlayers: Math.min(maxPlayers || 4, lobbySeatLimit(mapId, mode)), kind: 'custom', mapName });
       await lobby.updateRoomPlayer({ hero: this.ui.selectedHero }).catch(() => {});
       const room = lobby.game || game;
       this.ui.showSetup({ online: room, mode: room.mode });
@@ -9208,8 +9302,7 @@ class App {
         this._pointer = { x, y, in: true };
       },
       view: () => ({
-        // Free cursor by default: the mouse is only captured when the player
-        // turned "Lock mouse" on in Settings.
+        // The browser requires a battlefield click before capturing the mouse.
         enabled: this.feel().lockMouse === true,
         playing: battlefieldAllowsLock(document, {
           inMatch: !!(this.game && !this._preparingBattlefield),
@@ -9606,7 +9699,7 @@ class App {
   }
 
   _stanceBanner(stance) {
-    const label = { defend: 'Defend Keep', guard: 'Follow heroes', attack: 'Push lanes' }[stance];
+    const label = { defend: 'Defend bases', guard: 'Follow heroes', attack: 'Push lanes' }[stance];
     if (label) this.ui.showBanner(label, 'info', 1400);
   }
 
@@ -10154,8 +10247,11 @@ class App {
     // dragged the focus off the map). When the clamp moves the focus, re-pose.
     pose();
     const ext = this._viewGroundExtent();
-    const cx = clampViewAxis(this.focus.x, ext.l, ext.r, mapSize);
-    const cz = clampViewAxis(this.focus.z, ext.near, ext.far, mapSize);
+    // Reserve enough camera travel to follow either base in Twin Outposts,
+    // even on a wide display or at maximum zoom.
+    const travel = this.game.level?.laneTest ? mapSize * 0.56 : 0;
+    const cx = clampViewAxis(this.focus.x, ext.l, ext.r, mapSize, undefined, travel);
+    const cz = clampViewAxis(this.focus.z, ext.near, ext.far, mapSize, undefined, travel);
     if (cx !== this.focus.x || cz !== this.focus.z) {
       this.focus.x = cx; this.focus.z = cz;
       pose();

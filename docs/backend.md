@@ -133,6 +133,10 @@ RLS policy intent:
   and `match_history_insert_self` policies were dropped and table write grants
   revoked from `anon` and `authenticated`.
 - Room hosts control their own rooms.
+- Custom room hosts store closed slots, computer heroes and difficulty, and
+  team assignments in room metadata. PostgreSQL rejects new player seats
+  reserved for computers or marked closed. Computer commanders run in the
+  battle simulation and have no account, Ready vote, or match ticket.
 - Authenticated users can read and write global lobby chat as themselves.
 - Users can read, create, accept, and remove their own friendship rows.
 - Room members can read and post room chat.

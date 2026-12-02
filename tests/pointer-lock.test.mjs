@@ -172,24 +172,28 @@ test('a locked wheel scrolls an overflow panel and leaves a handled wheel alone'
 });
 
 test('the mouse stays free by default and locking is an opt-in comfort option', () => {
-  assert.equal(normalizeFeel(null).lockMouse, false);
-  assert.equal(normalizeFeel({}).lockMouse, false);
+  assert.equal(normalizeFeel(null).lockMouse, true);
+  assert.equal(normalizeFeel({}).lockMouse, true);
   assert.equal(normalizeFeel({ lockMouse: true }).lockMouse, true);
-  assert.equal(normalizeFeel({ edgePan: false }).lockMouse, false, 'camera options never turn the lock on');
+  assert.equal(normalizeFeel({ edgePan: false }).lockMouse, true);
+  assert.equal(normalizeFeel({ lockMouse: false }).lockMouse, false);
   const parked = setWasdCamera(defaultBinds(), { lockMouse: true, edgePan: true }, true);
   assert.equal(parked.feel.lockMouse, true, 'an explicit lock survives the WASD swap');
   assert.equal(parked.feel.edgePan, true);
   assert.equal(parked.feel.wasdCamera, true);
 });
 
-test('a save from before the free-cursor default drops its inherited lock, nothing else', () => {
+test('upgrading comfort settings preserves saved cursor and camera choices', () => {
   const old = { v: 2, binds: {}, feel: { wasdCamera: true, edgePan: false, reduceShake: true, lockMouse: true, parked: null } };
   const moved = migrateFeel(old);
-  assert.equal(moved.lockMouse, undefined, 'the old default lock is not the player\'s choice');
+  assert.equal(moved.lockMouse, true);
   assert.equal(moved.wasdCamera, true);
   assert.equal(moved.edgePan, false);
   assert.equal(moved.reduceShake, true);
-  assert.equal(normalizeFeel(moved).lockMouse, false);
+  assert.equal(normalizeFeel(moved).lockMouse, true);
+  const optOut = { ...old, feel: { ...old.feel, lockMouse: false } };
+  assert.equal(normalizeFeel(migrateFeel({ ...optOut, feelV: 2 })).lockMouse, false);
+  assert.equal(normalizeFeel(migrateFeel({ ...optOut, feelV: FEEL_VERSION })).lockMouse, false);
   const fresh = { ...old, feelV: FEEL_VERSION };
   assert.equal(migrateFeel(fresh).lockMouse, true, 'a lock chosen on the new build is kept');
   assert.equal(migrateFeel(null), null);
@@ -299,7 +303,7 @@ function fakeBrowser() {
     },
   };
   function fire(type, init) {
-    const event = { type, button: 0, buttons: 0, pointerType: 'mouse', pointerId: 1, cancelable: true, ...init };
+    const event = { type, button: 0, buttons: 0, pointerType: 'mouse', pointerId: 1, cancelable: true, isTrusted: true, detail: 1, ...init };
     event.preventDefault = () => { event.defaultPrevented = true; };
     event.stopImmediatePropagation = () => { event.stopped = true; };
     for (const fn of capture.get(type) || []) fn(event);
@@ -325,8 +329,14 @@ test('a match click locks, later movement hits the control under the software cu
     view: () => ({ enabled: true, playing, coarse: false }),
   });
   fire('pointerdown', { clientX: 120, clientY: 64, pointerType: 'touch' });
+  fire('click', { clientX: 120, clientY: 64, pointerType: '' });
+  fire('click', { clientX: 120, clientY: 64, detail: 0 });
+  fire('click', { clientX: 120, clientY: 64, isTrusted: false });
   assert.equal(canvas.requested || 0, 0);
   fire('pointerdown', { clientX: 120, clientY: 64 });
+  assert.equal(canvas.requested || 0, 0, 'the first press reaches the native target');
+  const first = fire('click', { clientX: 120, clientY: 64 });
+  assert.equal(first.stopped, undefined, 'the first click reaches the native target');
   assert.equal(canvas.requested, 1);
   doc.pointerLockElement = canvas;
   lockChange();

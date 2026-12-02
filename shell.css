@@ -923,7 +923,7 @@ button:disabled {cursor:not-allowed;}
 #command-deck.armored-console #ability-slots,#command-deck.armored-console #actionbar.multi-kit #ability-slots {display:contents!important;}
 #command-deck.armored-console #bigaction.cast,#command-deck.armored-console #ability-slots button {position:relative;grid-column:auto;grid-row:2;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;padding:3px 2px;min-width:0;width:auto;min-height:0;height:100%;max-height:98px;border:2px ridge #8e9b88;border-radius:1px;background:linear-gradient(140deg,#435651,#14272b 35%,#07151d 80%);box-shadow:inset 0 0 7px #000,0 1px 0 #02090d;font-size:10px;}
 #command-deck.armored-console #ability-slots button:nth-child(n+4){grid-row:3;max-height:40px;}
-#command-deck.armored-console .hud-ability-name {font-size:11px;line-height:13px;max-width:100%;overflow:hidden;text-align:center;color:#d5dfd5;font-weight:600;white-space:nowrap;text-overflow:ellipsis;letter-spacing:-.2px;}
+#command-deck.armored-console .hud-ability-name {font-size:11px;line-height:13px;max-width:100%;overflow:hidden;text-align:center;color:#d5dfd5;font-weight:600;white-space:normal;overflow-wrap:anywhere;letter-spacing:-.2px;}
 #command-deck.armored-console kbd,#command-deck.armored-console #stancebar button>b,#command-deck.armored-console .worker-orders button>b {position:absolute;right:2px;top:1px;z-index:2;font:700 10px system-ui;color:#f3dc99;text-shadow:0 1px 3px #000;background:#07131ab3;padding:1px 2px;border:0;border-radius:0;box-shadow:none;letter-spacing:0;}
 #command-deck.armored-console .hud-actions button small,#command-deck.armored-console .bcd {position:absolute;top:20px;left:0;right:0;text-align:center;font:bold 13px system-ui;color:#fff;text-shadow:0 1px 4px #000;}
 #command-deck.armored-console .hud-actions button:disabled .hud-glyph{filter:saturate(.25) brightness(.65);}
@@ -999,8 +999,9 @@ button:disabled {cursor:not-allowed;}
  #command-deck.armored-console .hud-actions{grid-column:1;grid-row:2;grid-template-rows:1fr;gap:3px;}
  #command-deck.armored-console .hud-actions>.hud-kicker{display:none;}
  #command-deck.armored-console #bigaction.cast,#command-deck.armored-console #ability-slots button{grid-row:1;height:45px;max-height:none;padding:2px;border-width:1px;gap:0;}
- #command-deck.armored-console .hud-actions .hud-glyph{height:25px;}
- #command-deck.armored-console .hud-ability-name{font-size:11px;line-height:13px;}
+ #command-deck.armored-console .hud-actions .hud-glyph{height:16px;flex-shrink:1;}
+ #command-deck.armored-console .hud-ability-name{font-size:10px;line-height:10px;flex-shrink:0;}
+ #command-deck.armored-console :is(#ability-slots button small,#bigaction.cast .bcd){top:2px;font-size:9px;line-height:11px;}
  #command-deck.armored-console #bigaction:not(.cast){grid-row:1;font-size:11px;padding:2px;max-height:45px;}
  #command-deck.armored-console #bigaction:not(.cast) .bicon{display:none;}
  #command-deck.armored-console #bigaction:not(.cast) small{font-size:10px;}
@@ -1659,8 +1660,49 @@ body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
  display:flex;align-items:center;justify-content:space-between;gap:8px;
  padding:8px 0;min-height:42px;color:#d8e2e5;
 }
-#cu-computer {
+#cu-rules {
  min-height:38px;max-width:100%;padding:4px 8px;
  color:#e4edf0;background:#15242e;border:1px solid #78939b;border-radius:4px;
 }
-#cu-computer:focus-visible {outline:2px solid #f0cd79;outline-offset:2px;}
+#cu-rules:focus-visible {outline:2px solid #f0cd79;outline-offset:2px;}
+#screen-setup.local-host-setup #levelrow,
+#screen-setup.local-host-setup .field-label {display:none;}
+.roomslot label {display:flex;gap:6px;align-items:center;flex-wrap:wrap;color:#d6e1e6;}
+.roomslot select {min-height:34px;max-width:100%;color:#e4edf0;background:#15242e;border:1px solid #78939b;}
+.roomslot select:focus-visible {outline:2px solid #f0cd79;outline-offset:2px;}
+
+@media (max-width: 760px) {
+  #screen-custom:not(.cu-rooms) .custom-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #screen-custom:not(.cu-rooms) #cu-join {order: 0;}
+  #screen-custom:not(.cu-rooms) #cu-stage {order: 1;}
+  #screen-custom:not(.cu-rooms) #cu-create {order: 2;}
+  #screen-custom:not(.cu-rooms) #cu-host-visibility {grid-column: span 2;}
+}
+
+.scripted-opponent {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:2px 8px;
+  margin:4px 0;
+  padding:2px 8px;
+  border-inline-start:2px solid #ae7f5c;
+  color:#c7d3e0;
+  line-height:1.4;
+  font-size:.83rem;
+}
+.scripted-opponent strong {color:#f2d4b3;}
+
+#cu-detail .custom-detail-overline {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:2px 10px;
+}
+#cu-detail .scripted-opponent {margin:0;padding-block:0;}
+@media (max-width:760px) {
+  #cu-detail .custom-detail-overline {column-gap:6px;}
+  #cu-detail .scripted-opponent {font-size:.72rem;}
+}

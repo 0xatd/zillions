@@ -20,7 +20,7 @@ assert.match(ui, /this\._customGames = offline \? \[\] : games/, 'open games ren
 assert.match(ui, /game\.status === 'open'/, 'open games must be joinable');
 assert.match(ui, /this\.cb\.onCustomPlay\?\./, 'Play must start the selected map');
 assert.match(main, /onCustomPlay: \(map\) => this\.playArcadeMap\(map\)/, 'the app must wire Play');
-assert.match(main, /playArcadeMap\(map\)[\s\S]*this\.startGame\(/, 'Play starts the match from the one screen');
+assert.match(main, /playArcadeMap\(map\) \{[^}]*this\._launchPrepared\(/, 'Play enters the shared launch path');
 assert.match(css, /grid-template-areas: "head head head" "nav list detail" "nav actions actions"/,
   'Play keeps one screen layout');
 assert.match(screen, /id="cu-back"[^>]*>Back</, 'Play has a Back control');

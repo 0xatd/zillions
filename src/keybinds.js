@@ -17,16 +17,15 @@ export const KEYBIND_KEY = 'zillions_keybinds';
 export const KEYBIND_VERSION = 2;
 // Comfort options have their own version. Bumping it lets a flipped default
 // reach returning players whose saved copy still carries the old value.
-export const FEEL_VERSION = 2;
+export const FEEL_VERSION = 3;
 
-// Matches start with a FREE cursor: the mouse is never captured by default,
-// so clicking plots, buildings and units works the way it does in a desktop
-// RTS. Locking the mouse stays available as an opt-in comfort setting.
+// Desktop matches capture the mouse after the first interaction. The player
+// can keep a free cursor by switching the lock off in Settings.
 export const DEFAULT_FEEL = Object.freeze({
   wasdCamera: false,
   edgePan: true,
   reduceShake: false,
-  lockMouse: false,
+  lockMouse: true,
   parked: null,
 });
 
@@ -138,8 +137,8 @@ export const ACTIONS = [
     desc: 'Refunds the selected plot and stops its construction or upgrade.',
   },
   {
-    id: 'stance_defend', name: 'Stance: defend city', scopes: ['battle'], context: 'army', default: 'f1',
-    desc: 'Squads fall back and hold the Keep.',
+    id: 'stance_defend', name: 'Stance: defend bases', scopes: ['battle'], context: 'army', default: 'f1',
+    desc: 'Squads guard the perimeter of their Keep or forward outpost.',
   },
   {
     id: 'stance_follow', name: 'Stance: follow hero', scopes: ['battle'], context: 'army', default: 'f2',
@@ -249,7 +248,7 @@ export function normalizeFeel(raw) {
     wasdCamera: !!src.wasdCamera,
     edgePan: src.edgePan !== false,
     reduceShake: !!src.reduceShake,
-    lockMouse: src.lockMouse === true,
+    lockMouse: src.lockMouse !== false,
     parked,
   };
 }
@@ -395,15 +394,12 @@ function readStore() {
   return null;
 }
 
-// A saved feel from before the free-cursor default (no feelV) carried
-// lockMouse:true only because the old default said so. Drop that one field so
-// the new default reaches the player; every other comfort choice survives.
+// Version 2 stored an explicit value, including a potential opt-out. Preserve
+// it because it cannot be distinguished from the free-cursor default then.
 export function migrateFeel(raw) {
   const saved = raw && typeof raw === 'object' && raw.feel && typeof raw.feel === 'object' ? raw.feel : null;
   if (!saved) return null;
-  if (raw.feelV === FEEL_VERSION) return saved;
-  const { lockMouse, ...rest } = saved;
-  return rest;
+  return saved;
 }
 
 function hydrate(force = false) {

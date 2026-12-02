@@ -213,12 +213,9 @@ Use continuous siege on a lane graph as the gameplay base:
 - What a node IS may be readable from the map. Who HOLDS it must not be, until
   the player has scouted it.
 - Camps are faucets that muster squads forever.
-- No individual army micro. Squads are autonomous, but the player sets the
-  global army stance: defend city, follow the hero, or hunt outward toward
-  enemies and hive nests.
-- No individual squad micro. Squads are autonomous; the player sets the global
-  stance: Defend city, Follow hero, or Push the lanes. The stances sit on
-  F1–F3, not the number row — see Controls below.
+- Squads are autonomous. F1–F3 set the global stance to Defend bases,
+  Follow hero, or Push the lanes. Defending squads guard wall and gate
+  approaches at the Keep or forward outpost that mustered them.
 - Rotmire, Cinder, Barrow, and Black Vale campaign and Survival battles use
   hero-only move and attack orders. Motor Pools offer recurring scout or armor
   formations. Cinder and Black Vale Airfields start with anti-air squads and can add gunships and autonomous
@@ -314,6 +311,8 @@ is free to pan, and Space brings it back to the hero.
 - The camera follows the hero until the player pans. Arrow keys pan. Edge pan
   is on by default. Space centers on the hero and follows again. Settings can
   turn on WASD camera pan; that parks Ability II and attack-move on free keys.
+- The first desktop match click locks the mouse so edge panning works at the
+  window boundary. Escape releases the lock. Settings can keep the cursor free.
 - There is one battlefield mode. Abilities, selection, and orders are always
   available. V is the dodge roll: a committed burst with a short invulnerable
   window and a cooldown longer than the roll, issued as a lockstep command and
@@ -610,7 +609,7 @@ build/day phase. Breaking the wave pays the existing 24 mission gold once and
 leaves at least 20 seconds on living hive muster timers. Continuous siege then
 resumes. Other missions and Survival keep their existing pacing.
 
-The skippable coach teaches movement, founding, building, Defend Keep, actual
+The skippable coach teaches movement, founding, building, Defend, actual
 combat, the first-wave victory, then Push. It never requires Follow during a
 base attack. Bindings come from the player's settings. Army orders remain
 global; there is no individual squad micro. Confirming an already-active order

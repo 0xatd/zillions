@@ -340,6 +340,7 @@ export function createMatchPointerLock({ canvas, document: doc, window: win, onC
     title: '',
   };
   let lastClient = null;
+  let pressedPointer = null;
   let cursorEl = null;
   let tipEl = null;
   let customTip = null;
@@ -461,10 +462,13 @@ export function createMatchPointerLock({ canvas, document: doc, window: win, onC
     if (!isLocked()) {
       remember(event);
       if (event.type === 'pointerdown') {
-        const box = size();
-        state.cursor = clampCursor(event.clientX, event.clientY, box.width, box.height);
-        if (isTextEntry(event.target)) return;
-        sync({ gesture: true, pointerType: event.pointerType || 'mouse' });
+        pressedPointer = event.isTrusted ? event.pointerType || 'mouse' : null;
+      } else if ((event.type === 'click' || event.type === 'auxclick') && event.isTrusted && event.detail > 0) {
+        // Send the native click to its original target before the next press
+        // becomes virtual. Locking on pointerdown can swallow the first click.
+        const pointerType = event.pointerType || pressedPointer;
+        pressedPointer = null;
+        if (pointerType && !isTextEntry(event.target)) sync({ gesture: true, pointerType });
       }
       return;
     }

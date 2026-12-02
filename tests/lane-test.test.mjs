@@ -17,10 +17,12 @@ function start(snapshot = null) {
   return new Game(map, 'normal', 'sniper', snapshot, level.id);
 }
 
-test('Twin Outposts is selectable as solo practice and starts with two built outposts', () => {
+test('Twin Outposts has one browser entry and practice starts with two built outposts', () => {
   const entry = customMapCatalog().find(map => map.level === LANE_TEST_ID);
   assert.equal(entry.supportsSolo, true);
-  assert.equal(entry.supportsHosting, false);
+  assert.equal(entry.supportsHosting, true);
+  assert.equal(entry.laneRules, true);
+  assert.equal(customMapCatalog().some(map => map.level === LANE_DUEL_ID), false);
   const game = start();
   assert.equal(game.phase, 'live');
   assert.ok(game.hq.alive);
@@ -122,4 +124,16 @@ test('duel abilities damage and disable visible rivals without hitting friendly 
   updateSpells(game, rykus, 2.01);
   assert.ok(tynor.hp < before);
   assert.ok(game.events.some(event => event.type === 'shot' && event.abilityKey === 'assassinate'));
+});
+
+
+test('two human commanders in Duel remain human after snapshot restore', () => {
+  const duel = levelById(LANE_DUEL_ID);
+  const make = (snapshot = null) => new Game(new TerrainField(duel.seed, duel.theme, duel),
+    'normal', [{ k: 'sniper' }, { k: 'draco', human: true }], snapshot, duel.id);
+  const game = make();
+  assert.deepEqual(game.computerSeats, {});
+  const restored = make(game.snapshot());
+  assert.deepEqual(restored.computerSeats, {});
+  assert.equal(stateHash(restored), stateHash(game));
 });

@@ -98,15 +98,19 @@ export function normalizeLeaders(raw) {
       continue;
     }
     if (!isObj(entry) || typeof entry.k !== 'string' || !HEROES[entry.k]) return null;
+    const controller = {
+      ...(Object.hasOwn(DIFFICULTY, entry.computer) ? { computer: entry.computer } : entry.human === true ? { human: true } : {}),
+      ...(Number.isInteger(entry.team) && entry.team >= 0 && entry.team < 4 ? { team: entry.team } : {}),
+    };
     if (entry.camp == null) {
-      out.push(entry.k);
+      out.push(Object.keys(controller).length ? { k: entry.k, ...controller } : entry.k);
       continue;
     }
     let camp;
     try { camp = JSON.parse(JSON.stringify(entry.camp)); } catch { return null; }
     if (!isObj(camp)) return null;
     if (shareReplayBytes({ camp }) > SHARE_LIMITS.maxCampBytes) return null;
-    out.push({ k: entry.k, camp });
+    out.push({ k: entry.k, camp, ...controller });
   }
   return out;
 }
@@ -264,7 +268,7 @@ export function createReplayGame(replay, snap = null, map = null, mapFactory = d
   const daily = replay.mode === 'daily' ? dailyChallenge(replay.day) : null;
   const mapSeed = snap?.seed ?? (daily ? daily.mapSeed : level.seed);
   const field = map || mapFactory(mapSeed, level.theme, { size: level.size, nests: level.nests });
-  const leaders = replay.leaders.map((entry) => (typeof entry === 'string' ? entry : { k: entry.k, camp: entry.camp || null }));
+  const leaders = replay.leaders.map((entry) => (typeof entry === 'string' ? entry : { k: entry.k, camp: entry.camp || null, computer: entry.computer, human: entry.human, team: entry.team }));
   const game = new Game(field, replay.difficulty, leaders, snap, replay.levelId, replay.mode, {
     rngSeed: replay.seed,
     culture: replay.culture,

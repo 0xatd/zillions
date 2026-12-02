@@ -1,3 +1,5 @@
+import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
+import { lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { CASTLE_FLAGSHIP_ID } from './config.js';
 // Pure lobby rules shared by the room browser and the match recovery path.
 // Nothing here reads the clock of another machine or the simulation RNG.
@@ -13,6 +15,7 @@ export const DESYNC_RECOVERY_WINDOW_MS = 60000;
 export function publicRoomMapAllowed(level, mode, custom) {
   const n = Number(level);
   if (!Number.isSafeInteger(n) || n < 1) return false;
+  if (n === LANE_DUEL_ID || n === LANE_TEST_ID) return !!custom && mode === 'campaign';
   if (n === CASTLE_FLAGSHIP_ID) return !!custom && (mode === 'campaign' || mode === 'battle-or-ally');
   return n <= 1000000 && ['campaign','survival','labyrinth'].includes(mode);
 }
@@ -51,6 +54,11 @@ export function committedSetupPatch(game, fields = {}, revision = 1) {
     setupRevision: Number(revision) || 1,
   };
   if (!publicRoomMapAllowed(metadata.level,metadata.mode,game?.custom || metadata.kind === 'custom')) throw new Error('This map and mode cannot be hosted together.');
+  if (fields.hostSlots) {
+    metadata.hostSlots = normalizeHostSlots(fields.hostSlots, lobbySeatLimit(metadata.level, metadata.mode), game?._players?.map(player => player.seat) || [1]);
+  } else if (current.level !== metadata.level || current.mode !== metadata.mode) {
+    delete metadata.hostSlots;
+  }
   const difficulty = fields.difficulty || current.difficulty || 'normal';
   return {
     metadata,

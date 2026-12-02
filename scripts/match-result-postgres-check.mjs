@@ -118,8 +118,16 @@ try {
   await q(`insert into auth.users(id) values ($1)`, [other]);
   const room = (await q(`select public.create_manual_coop_room($1, 'Host', 'scott', 1, 'campaign', 'normal') r`, [other])).rows[0].r;
   await rejects(issue(room), /not_a_room_participant/, 'room tickets need a seat');
+  await q(`update rooms set metadata = metadata || '{"hostSlots":{"2":{"type":"computer"},"3":{"type":"closed"}}}' where id = $1`, [room]);
+  for (const seat of [2, 3]) {
+    await rejects(q(`insert into room_players (room_id, user_id, seat, display_name) values ($1, $2, $3, 'Guest')`,
+      [room, uid, seat]), /seat is reserved by the host/i, 'reserved slots reject new players');
+  }
+  await q(`update rooms set metadata = metadata - 'hostSlots' where id = $1`, [room]);
   eq((await q(`select public.seat_manual_coop_player($1, $2, 'Guest', 'scott') s`, [uid, room])).rows[0].s, 2, 'invite-code guest seated');
   eq((await q(`select public.seat_manual_coop_player($1, $2, 'Guest', 'scott') s`, [uid, room])).rows[0].s, 2, 'seating is idempotent');
+  await rejects(q(`update rooms set metadata = metadata || '{"hostSlots":{"2":{"type":"closed"}}}' where id = $1`, [room]),
+    /player just joined/i, 'the host cannot reserve a seat a player already took');
   const roomTicket = await issue(room);
   eq((await issue(room)).id, roomTicket.id, 'reconnecting to a room reuses its unused ticket');
   await q(`update match_tickets set issued_at = now() - interval '30 minutes' where id = $1`, [roomTicket.id]);

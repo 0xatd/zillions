@@ -1096,10 +1096,10 @@ CUSTOM_LEVELS.push({
 });
 CUSTOM_LEVELS.push({
   ...CUSTOM_LEVELS.find(level => level.id === LANE_TEST_ID),
-  id: LANE_DUEL_ID, name: 'Twin Outposts — vs Computer',
+  id: LANE_DUEL_ID, name: 'Twin Outposts — Duel',
   nests: 0, laneDuel: true,
   theme: { ...CUSTOM_LEVELS.find(level => level.id === LANE_TEST_ID).theme, laneDuel: true },
-  blurb: 'Face a computer commander in a one-lane duel. Both sides start with a Keep, camp, tower and farm. Destroy the rival Keep to win.',
+  blurb: 'Face a rival commander in a one-lane duel. Both sides start with a Keep, camp, tower and farm. Destroy the rival Keep to win.',
 });
 export function enableLocalCastleTrial(){
  if(!CUSTOM_LEVELS.some(l=>l.id===CASTLE_TRIAL_ID)){

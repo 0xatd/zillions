@@ -68,3 +68,11 @@ test('a zoomed-out view still lets the focus reach the middle third of the map',
     assert.ok(low <= Math.max(lo, hi) && 200 - high <= Math.max(lo, hi), `edges visible from [${low}, ${high}]`);
   }
 });
+
+test('a compact arena retains camera travel when the screen covers the whole map', () => {
+  const minimumTravel = 48 * 0.56;
+  const left = clampViewAxis(-100, 26, 26, 48, 1.2, minimumTravel);
+  const right = clampViewAxis(100, 26, 26, 48, 1.2, minimumTravel);
+  assert.ok(left <= 10.6 && right >= 37.4, 'both Keeps are reachable');
+  assert.equal(clampViewAxis(24, 26, 26, 48, 1.2, minimumTravel), 24);
+});

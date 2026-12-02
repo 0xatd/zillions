@@ -6,7 +6,12 @@ export async function proveBuilderUI() {
  if(g.builders.order!=='prosper'||g.builders.paused)throw Error('Builder order did not reach simulation');
  const reserve=document.querySelector('#builder-reserve');reserve.value='30';reserve.dispatchEvent(new Event('change'));a.frame();
  if(g.builders.reserve!==30)throw Error('Reserve did not reach simulation');
- const {updateBuilders}=await import('../src/builders.js');for(let i=0;i<1800;i++)updateBuilders(g,1/60);a.frame();
+ const {updateBuilders}=await import('../src/builders.js');
+ for(let i=0;i<1800;i++){
+  g._updatePlots(1/60);
+  updateBuilders(g,1/60);
+ }
+ a.frame();
  if(!a._builderMesh?.visible||g.builders.completed<1||g.gold<30-1e-6)throw Error('Visible crew/work/reserve contract failed');
  document.querySelector('#builder-pause').click();a.frame();if(!g.builders.paused)throw Error('Pause did not reach simulation');
  const bounds=document.querySelector('#builder-controls').getBoundingClientRect();if(bounds.left<0||bounds.right>innerWidth||bounds.bottom>innerHeight)throw Error('Builder panel exceeds viewport');

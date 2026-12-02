@@ -115,7 +115,7 @@ export const COACH_STEPS = Object.freeze([
   { id: 'move', title: 'Lead the landing', body: 'Right-click the ground to move. Right-click an enemy to attack-move. A marker shows the order. Ride toward a gold flag.' },
   { id: 'found', title: 'Claim your town', body: 'Click a gold flag, then press Claim (or {build}) while your hero stands on its ground. Hold it for 3 seconds — the first hero there owns the town.' },
   { id: 'build', title: 'Prepare your first defense', body: 'Click a Tower or Militia Camp foundation to open its panel, then choose Build. It works from anywhere. Pay the price, then keep fighting while it rises. A Cottage or Field is the economy opening. The first hive waits until your choice stands.' },
-  { id: 'stances', title: 'Hold the Keep', body: 'Choose Defend Keep below or press {defend}. Your squads stay home while you intercept the attackers.' },
+  { id: 'stances', title: 'Hold the Keep', body: 'Choose Defend below or press {defend}. Your squads cover the approaches while you intercept the attackers.' },
   { id: 'attack', title: 'Meet the incoming wave', body: 'Right-click an enemy to attack. Pick off the acid spitters; step out of the brute’s orange ring. {ability}, {ability2}, {ability3} and {ability4} are your four abilities. {center} recenters the camera. You can cast while a building is under construction.' },
   { id: 'victory', title: 'Break the first siege', body: 'Protect the Keep and defeat the marked wave. Select a damaged defense and choose Repair.' },
   { id: 'push', title: 'Take the initiative', body: 'First siege broken. Choose Push lanes below or press {push}. Escort your squads to a node to claim income and new defenses.' },
@@ -137,7 +137,7 @@ const TOUCH_COACH_COPY = {
   move: 'Tap open ground to move. Tap a visible enemy to inspect it, then choose Attack to pursue.',
   found: 'Tap a gold flag and choose Claim. Hold your ground for 3 seconds.',
   build: 'Tap a Tower or Militia Camp foundation, then choose Build. You can build from anywhere. A Cottage or Field is the economy opening.',
-  stances: 'Tap Defend Keep below. Your squads stay home while you intercept the attackers.',
+  stances: 'Tap Defend below. Your squads cover the approaches while you intercept the attackers.',
   attack: 'Tap a visible enemy, then choose Attack. Pick off acid spitters and move out of the brute’s orange ring. Use your abilities while construction continues.',
   push: 'First siege broken. Tap Push lanes below. Escort your squads to a node to claim income and new defenses.',
 };

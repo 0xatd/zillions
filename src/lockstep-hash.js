@@ -29,6 +29,7 @@ export const SIM_HASH_SALT = BATTLE_VERSION;
 export function stateHash(g) {
   let h = (7 * 31 + SIM_HASH_SALT) | 0;
   if (g.mode === 'survival') h = (h * 31 + (g.steps | 0)) | 0; // post-conquest reinforcement clock
+  if (g.computerSeats && Object.keys(g.computerSeats).length) h = (h * 31 + hashString(JSON.stringify(g.computerSeats))) | 0;
   if(g.castleRelations)h=(h*31+hashString(JSON.stringify([g.castleRelations,g.heroes.map(u=>u.raidSeat!=null?[u.raidSeat,u.raidSite??null]:null)])))|0;
   if(g.commanderBases){
     h=(h*31+hashString(JSON.stringify(g.commanderBases)))|0;
@@ -87,10 +88,10 @@ export function stateHash(g) {
   for(const unit of g.units) if(unit.deck) h=(h*31+hashString(JSON.stringify([unit.id,unit.deck.id,Math.round(unit.deck.climb*10000)])))|0;
   for (const unit of g.units) if(!unit.hero && unit.spellBuffs) h=(h*31+hashString(JSON.stringify(unit.spellBuffs)))|0;
   for (const unit of g.units) if(unit.expeditionOwner != null) h=(h*31+hashString(JSON.stringify([unit.id,unit.expeditionOwner,unit.hp])))|0;
-  // Box-selected troop orders (uorder) participate like hero orders do: a peer
-  // that dropped one walks a different army and fails the check early.
-  for (const unit of g.units) if (!unit.hero && (unit.holdOrder || unit.focusId != null)) {
-    h = (h * 31 + hashString(JSON.stringify([unit.id, Math.round(unit.holdX * 64), Math.round(unit.holdZ * 64), unit.holdOrder ? 1 : 0, unit.focusId ?? 0]))) | 0;
+  // Muster origin controls garrison placement. Hash it alongside hold orders
+  // so peers detect a different defensive assignment before troops move.
+  for (const unit of g.units) if (!unit.hero && (unit.camp != null || unit.holdOrder || unit.focusId != null)) {
+    h = (h * 31 + hashString(JSON.stringify([unit.id, unit.camp ?? 0, Math.round(unit.holdX * 64), Math.round(unit.holdZ * 64), unit.holdOrder ? 1 : 0, unit.focusId ?? 0]))) | 0;
   }
   for (const hr of g.heroes) {
     if(hr.spellBuffs)h=(h*31+hashString(JSON.stringify(hr.spellBuffs)))|0;

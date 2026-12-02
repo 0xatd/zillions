@@ -104,7 +104,7 @@ export function shellMarkup() {
     <aside id="command-orders" aria-label="Army and workers">
         <div class="armystatus" id="army-status">Build camps to raise squads.</div>
         <div class="rallyhints" id="stancebar">
-          <button type="button" class="stance" data-st="defend" data-bind="stance_defend" aria-pressed="false" title="Recall all squads to defend the Keep"><b></b> Defend</button><button type="button" class="stance" data-st="guard" data-bind="stance_follow" aria-pressed="false" title="All squads escort the heroes; they leave the Keep"><b></b> Follow</button><button type="button" class="stance" data-st="attack" data-bind="stance_push" aria-pressed="false" title="All squads push the lanes: take nodes, then siege the hives"><b></b> Push</button><button type="button" class="stance" data-st="rally" data-bind="stance_rally" aria-pressed="false" title="Choose a point for the army to hold"><b></b> Rally</button>
+          <button type="button" class="stance" data-st="defend" data-bind="stance_defend" aria-pressed="false" title="Squads defend the perimeter of the Keep or their forward outpost"><b></b> Defend</button><button type="button" class="stance" data-st="guard" data-bind="stance_follow" aria-pressed="false" title="All squads escort the heroes; they leave the Keep"><b></b> Follow</button><button type="button" class="stance" data-st="attack" data-bind="stance_push" aria-pressed="false" title="All squads push the lanes: take nodes, then siege the hives"><b></b> Push</button><button type="button" class="stance" data-st="rally" data-bind="stance_rally" aria-pressed="false" title="Choose a point for the army to hold"><b></b> Rally</button>
         </div>
     <section id="builder-controls" class="builder-controls hidden" aria-label="Builder orders">
       <button id="builder-toggle" aria-expanded="false">Builders</button><span id="builder-status"></span>
@@ -376,17 +376,17 @@ export function shellMarkup() {
             <details id="cu-pick-diff"><summary>Difficulty · <b id="cu-diff-name">Normal</b></summary>
             <div class="diffseg" id="play-diff"></div></details>
             <details id="cu-pick-hero"><summary><canvas id="cu-selected-preview" aria-hidden="true"></canvas>Change hero · <b id="cu-hero-name"></b></summary><div class="herorow" id="play-heroes"></div></details>
-            <label id="cu-opponent" hidden>Opponent seat
-              <select id="cu-computer" aria-label="Opponent seat">
-                <option value="">Empty</option>
-                <option value="sniper">Computer — Rykus</option>
-                <option value="draco">Computer — Draco</option>
+            <label id="cu-opponent" hidden>Rules
+              <select id="cu-rules" aria-label="Twin Outposts rules">
+                <option value="practice">Lane Practice</option>
+                <option value="duel">Duel</option>
               </select>
             </label>
           </div>
         </aside>
         <footer class="custom-actions">
           <button class="menubtn primary" id="cu-join" type="button" disabled>Play solo</button>
+          <button class="menubtn" id="cu-stage" type="button">Set up game</button>
           <button class="menubtn" id="cu-create" type="button" disabled>Host game</button>
           <label id="cu-host-visibility">Visibility <select id="cu-visibility" aria-label="Host lobby visibility"><option value="public">Public</option><option value="private">Private</option></select></label>
           <button class="menubtn primary" id="cu-join-live" type="button" disabled>Join</button>

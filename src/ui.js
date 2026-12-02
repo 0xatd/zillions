@@ -1,4 +1,6 @@
-import { customMapCatalog } from './custom-map-catalog.js';
+import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
+import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
+import { customMapCatalog, scriptedOpponent } from './custom-map-catalog.js';
 import { canShootEnemy } from './combined-arms.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
 import {claimSiteIndex,castleClaimNotes} from './castle-claim.js';
@@ -298,16 +300,22 @@ export class UI {
       }
       this._renderCustomRows();
     };
-    q('#cu-computer').onchange = () => this._renderCustomRows();
+    q('#cu-rules').onchange = () => this._renderCustomRows();
     q('#cu-join').onclick = () => {
-      const map = this._selectedArcadeMap;
-      if (map?.supportsSolo && (!map.computerSeat || this.selectedComputerHero())) this.cb.onCustomPlay?.(map);
+      const map = this.selectedLobbyMap();
+      if (!map?.supportsSolo) return;
+      if (map.level === LANE_DUEL_ID || map.mode === 'battle-or-ally') this.cb.onLocalLobby?.(map);
+      else this.cb.onCustomPlay?.(map);
+    };
+    q('#cu-stage').onclick = () => {
+      const map = this.selectedLobbyMap();
+      if (map) this.cb.onLocalLobby?.(map);
     };
     q('#cu-join-live').onclick = () => {
       if (this._selectedCustomGame) this.cb.onCustomJoin?.(this._selectedCustomGame);
     };
     q('#cu-invite').onclick = () => {
-      const map = this._selectedArcadeMap;
+      const map = this.selectedLobbyMap();
       if (!map?.supportsHosting) return;
       this._customBattle = true;
       this.selectedMode = map.mode;
@@ -315,7 +323,7 @@ export class UI {
       this.cb.onShareInvite?.();
     };
     q('#cu-create').onclick = () => {
-      const map = this._selectedArcadeMap;
+      const map = this.selectedLobbyMap();
       if (!map?.supportsHosting) return;
       this._customBattle = true;
       this.selectedMode = map.mode;
@@ -334,6 +342,7 @@ export class UI {
     q('#solo-survival').onclick = () => this.showSetup({ mode: 'survival' });
     q('#solo-labyrinth').onclick = () => this.showSetup({ mode: 'labyrinth' });
     q('#s-back').onclick = () => {
+      if (this._localHostSetup) { this._localHostSetup = false; this.cb.onCustomOpen?.(); return; }
       if (this._shareLive && this.cb.onShareLeave) { this.cb.onShareLeave(); return; }
       if (this._fromLobby) this._confirmRoomExit();
       else this._backOverlay('home');
@@ -975,6 +984,10 @@ export class UI {
       let last;
       try { last = localStorage.getItem('zillions:last-custom-map'); } catch {}
       const maps = this._arcadeMaps();
+      if (last === 'campaign-' + LANE_DUEL_ID) {
+        last = 'study-' + LANE_TEST_ID;
+        this.root.querySelector('#cu-rules').value = 'duel';
+      }
       this._selectedArcadeMap = maps.find(m => m.id === last) || maps.find(m => m.id === 'campaign-1');
     }
     this._renderCustomRows();
@@ -996,8 +1009,13 @@ export class UI {
     return CUSTOM_CATEGORY_LABEL[customCategory(mode, level ? levelById(level) : null)];
   }
 
-  selectedComputerHero() {
-    return this.root.querySelector('#cu-computer').value;
+  selectedLobbyMap() {
+    const map = this._selectedArcadeMap;
+    if (map?.laneRules && this.root.querySelector('#cu-rules').value === 'duel') {
+      return { ...map, level: LANE_DUEL_ID, name: 'Twin Outposts', players: '2',
+        description: levelById(LANE_DUEL_ID).blurb };
+    }
+    return map;
   }
 
   _renderCustomRows() {
@@ -1074,23 +1092,30 @@ export class UI {
       row.onclick = () => { this._selectedCustomGame = game; this._renderCustomRows(); liveBox?.querySelector('.selected')?.focus({preventScroll:true}); };
       liveBox?.appendChild(row);
     }
-    const map = this._selectedArcadeMap;
+    const map = this.selectedLobbyMap();
     const game = this._selectedCustomGame;
     this.root.querySelector('#cu-detail').classList.toggle('cu-no-room', rooms && !game);
     if (detail) {
       const showGame = rooms && game;
+      const roomSetup = showGame ? publicRoomSetup(game) : null;
+      const scenario = roomSetup || (!rooms && map);
+      const enemy = scenario ? scriptedOpponent(levelById(scenario.level), scenario.mode) : null;
+      const opponent = enemy ? `<span class="scripted-opponent"><span>Computer opponent</span><strong>${escapeHtml(enemy)}</strong></span>` : '';
+      const overline = label => `<div class="custom-detail-overline"><span class="modeeyebrow">${label}</span>${opponent}</div>`;
       detail.innerHTML = showGame
-        ? `<span class="modeeyebrow">LOBBY</span><h2>${escapeHtml(game.name || 'Game')}</h2><p>${escapeHtml(publicRoomSetup(game).mapName || levelById(publicRoomSetup(game).level)?.name || 'Unknown map')}</p><dl><div><dt>HOST</dt><dd>@${escapeHtml(game.host_name || 'unknown')}</dd></div><div><dt>PLAYERS</dt><dd>${game.players || 1}/${game.max_players || 4}</dd></div></dl>`
+        ? `${overline('LOBBY')}<h2>${escapeHtml(game.name || 'Game')}</h2><p>${escapeHtml(roomSetup.mapName || levelById(roomSetup.level)?.name || 'Unknown map')}</p><dl><div><dt>HOST</dt><dd>@${escapeHtml(game.host_name || 'unknown')}</dd></div><div><dt>PLAYERS</dt><dd>${game.players || 1}/${game.max_players || 4}</dd></div></dl>`
         : rooms ? '<h2>Join a lobby</h2><p>Select a listed lobby, or use an invite code.</p>' : map
-          ? `<span class="modeeyebrow">${this._modeLabel(map.mode,map.level)}</span><div class="custom-map-preview"></div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p>${map.rules ? `<p class="custom-map-rules">${escapeHtml(map.rules)}</p>` : ''}<dl><div><dt>MODE</dt><dd>${this._modeLabel(map.mode,map.level)}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div></dl>`
+          ? `${overline(this._modeLabel(map.mode,map.level))}<div class="custom-map-preview"></div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p>${map.rules ? `<p class="custom-map-rules">${escapeHtml(map.rules)}</p>` : ''}<dl><div><dt>MODE</dt><dd>${this._modeLabel(map.mode,map.level)}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div></dl>`
           : '<span class="modeeyebrow">MAP</span><h2>Choose a map</h2><p>Pick a map and a mode, then play alone or with a friend.</p>';
     }
     if (map && !rooms) this._customMapPreview(map.level);
     this.root.querySelector('#cu-invite').disabled = !map?.supportsHosting;
-    this.root.querySelector('#cu-opponent').hidden = rooms || !map?.computerSeat;
+    this.root.querySelector('#cu-opponent').hidden = rooms || !map?.laneRules;
+    const stage = this.root.querySelector('#cu-stage');
+    stage.hidden = rooms || !map || map.level === LANE_DUEL_ID || lobbySeatLimit(map.level, map.mode) < 2;
     if (play) {
-      play.textContent = map?.computerSeat ? 'Start duel' : 'Play solo';
-      play.disabled = !map?.supportsSolo || (map.computerSeat && !this.selectedComputerHero());
+      play.textContent = map?.level === LANE_DUEL_ID ? 'Set up duel' : 'Play solo';
+      play.disabled = !map?.supportsSolo;
     }
     if (host) { host.textContent = 'Host game'; host.disabled = !map?.supportsHosting; }
     this.root.querySelector('#l-create-join').disabled = !!this._customOffline || !!this._customSignInRequired;
@@ -2583,6 +2608,7 @@ export class UI {
   }
 
   showSetup({ coop = false, mode = 'campaign', online = null, level = null, share = false, custom = false } = {}) {
+    this._localHostSetup = false;
     this._customBattle = custom || !!(online && online.custom);
     this._allowLocalStudy = custom && !online && !coop && !share;
     this._campaignEncounter = !online && !custom && !coop && !share && mode === 'campaign' && level != null;
@@ -2592,6 +2618,7 @@ export class UI {
     this._syncChapterHeroChoice(mode);
     this._showScreen('setup');
     const setupScreen = this.root.querySelector('#screen-setup');
+    setupScreen.classList.remove('local-host-setup');
     setupScreen.classList.toggle('roommode', !!online);
     setupScreen.classList.toggle('campaign-encounter', this._campaignEncounter);
     setupScreen.classList.toggle('custom-room', !!online && this._customBattle);
@@ -2617,7 +2644,7 @@ export class UI {
       : mode === 'labyrinth' ? '🌀 The Labyrinth — no colony, no army, no way but through'
       : this._campaignEncounter || custom ? customTitle : 'Custom battle setup';
     this.root.querySelector('#s-title').textContent = title;
-    this.root.querySelector('#s-invite').disabled = !!mapInfo?.localOnly;
+    this.root.querySelector('#s-invite').disabled = !!mapInfo?.localOnly && !mapInfo.laneTest;
     const fieldLabel = setupScreen.querySelector('.field-label');
     const heroLabel = setupScreen.querySelector('.hero-label');
     const diffLabel = setupScreen.querySelector('.diff-label');
@@ -2659,7 +2686,6 @@ export class UI {
       mp.dataset.init = '1';
       mp.innerHTML = `
         <div class="room-commandbar"><span><b>STAGING LOBBY</b><small>Choose your hero. Invite friends, then ready up.</small></span><strong>${online.visibility === 'private' ? 'PRIVATE' : 'PUBLIC'} · ${online.join_code}</strong></div>
-        <div class="team-row"><section><h3>Team A</h3><small>Players share one side.</small></section><section class="soon"><h3>Team B</h3><small>Coming soon</small><button type="button" class="soon" disabled>Swap sides</button><button type="button" class="soon" disabled>AI players · Coming soon</button></section></div>
         <div class="mprow"><span class="mpstatus ok" id="online-status">🟢 Live — waiting for players. Share code <b>${online.join_code}</b>.</span></div>
         <div id="room-roster" class="roomroster"></div>
         <button class="diffbtn roomready hidden" id="room-ready">READY FOR BATTLE</button>
@@ -2718,6 +2744,7 @@ export class UI {
       const worlds = Math.max(0, cleared - LEVELS.length);
       status.textContent = labyrinth
         ? `🌀 ${LABYRINTH_LEVELS.length} trials, each deeper than the last`
+        : this._customBattle ? ''
         : cleared >= LEVELS.length
         ? `🌍 Earth retaken · ${worlds ? `${worlds} frontier world${worlds === 1 ? '' : 's'} liberated` : 'the galaxy awaits'}`
         : `🌍 The war for Earth: ${cleared}/${LEVELS.length} fronts won`;
@@ -2732,7 +2759,7 @@ export class UI {
     } else {
       this.selectedLevel = allUnlocked ? 1 : cleared + 1;
       ids = LEVELS.map((l) => l.id);
-      if (this._customBattle) ids.push(...CUSTOM_LEVELS.filter(l => l.castleFlagship || (this._allowLocalStudy && globalThis.__castleThreeSeatPreview === true && ['localhost','127.0.0.1','[::1]'].includes(globalThis.location?.hostname))).map(l => l.id));
+      if (this._customBattle) ids.push(...CUSTOM_LEVELS.filter(l => l.castleFlagship || (l.laneTest && !l.laneDuel) || (this._allowLocalStudy && globalThis.__castleThreeSeatPreview === true && ['localhost','127.0.0.1','[::1]'].includes(globalThis.location?.hostname))).map(l => l.id));
       if (allUnlocked || cleared >= LEVELS.length) {
         for (let id = LEVELS.length + 1; id <= Math.max(cleared + 1, LEVELS.length + 1); id++) ids.push(id);
       }
@@ -2755,7 +2782,7 @@ export class UI {
       card.disabled = locked;
       card.innerHTML = `
         <canvas class="lvmap" width="80" height="80"></canvas>
-        <span class="lvnum">${done ? '✅' : locked ? '🔒' : lv.galaxy ? '🌌' : lv.id}</span>
+        ${lv.castleTrial || lv.laneTest || lv.terrainStudy ? '' : `<span class="lvnum">${done ? '✅' : locked ? '🔒' : lv.galaxy ? '🌌' : lv.id}</span>`}
         <b>${lv.name}</b>
         <small>${lv.blurb}</small>
         <span class="lvland">🗺️ ${land} · 🏰 ${city}</span>
@@ -2898,12 +2925,14 @@ export class UI {
         ...(d.passives || []).map((passive, index) => ({
           kind: `PASSIVE ${index + 1}`, icon: passive.icon, name: passive.name, desc: passive.desc,
         })),
-        ...heroAbilities(d).filter(ability => ability && !ability.passive).map(ability => ({kind:'ACTIVE',name:ability.name,desc:ability.desc,active:true})),
+        ...heroAbilities(d).filter(ability => ability?.passive).map(ability => ({
+          kind: 'PASSIVE', name: ability.name, desc: ability.desc, ability,
+        })),
       ].filter(Boolean);
-      // Active skills live in the command slots, not duplicated in the status strip.
-      kit.innerHTML = entries.filter(entry => !entry.active).map((entry) => `<div class="fight-ability${entry.active ? ' active' : ''}" title="${escapeHtml(entry.desc || '')}">
-        <span>${hudGlyph(entry.kind==='AURA'?'wave':'armor')}</span><b>${escapeHtml(entry.name)}</b><small>${entry.kind}</small>
+      kit.innerHTML = entries.map((entry) => `<div class="fight-ability" title="${escapeHtml(entry.name + ' · ' + (entry.desc || ''))}">
+        <span>${entry.ability ? abilityGlyph(entry.ability) : hudGlyph(entry.kind === 'AURA' ? 'wave' : 'armor')}</span><b>${escapeHtml(entry.name)}</b><small>${entry.kind}</small>
       </div>`).join('');
+      kit.classList.toggle('hidden', entries.length === 0);
     }
     const face = this.root.querySelector('#a-face');
     const klass = character ? MMO_CLASSES[character.classKey] : null;
@@ -2932,8 +2961,6 @@ export class UI {
   setControlMode() {
     const multi = !!this._game?.heroes[this._p]?.def.abilities;
     this.root.querySelector('#actionbar')?.classList.toggle('multi-kit', multi);
-    // Multi-ability leaders use the slot bar. Single-ability leaders use the kit.
-    this.root.querySelector('#fight-kit')?.classList.toggle('hidden', multi);
     this.root.querySelector('#herostats')?.classList.remove('hidden');
   }
 
@@ -3329,12 +3356,14 @@ export class UI {
         const note = game.map.referenceStudy && game.castlePlanVersion >= 1 && castleClaimNotes[site?.referenceId];
         const occupied=index>=0 && game.commanderBases?.some(b=>b.site===index);
         const title = occupied ? 'Already claimed' : note ? 'Claim ' + note[0] : site ? 'Found the city HERE' : 'Found the city — return to the flag';
+        big.removeAttribute('aria-label');
         this._paintBig(big, 'bigaction bell' + (note ? ' fortress-claim' : ''), `<span class="btext">${escapeHtml(title)}<small>${escapeHtml(note ? note[1] : this._keyLabel('build'))}</small></span>`, h.dead || occupied || (!site && game.map.referenceStudy && game.castlePlanVersion >= 1));
       } else {
         this._bigMode = 'cast';
         const cd = Math.max(0, h.abilCd);
         const rank = abilityRank(h.level, h.upgrades);
         const ultRank = (h.upgrades?.ult || 0);
+        big.setAttribute('aria-label', ab.name);
         this._paintBig(big, 'bigaction cast' + (cd > 0 || h.dead ? ' cooling' : ' ready'), `<kbd>${this._keyLabel('ability1')}</kbd>${abilityGlyph(ab)}<span class="hud-ability-name">${escapeHtml(ab.name)}</span><span class="hud-ability-meta">${ab.charges ? `${h.spells?.charges?.[0]?.count ?? ab.charges}/${ab.charges} charges` : !h.def.mana ? `Rank ${rank} · Ult ${ultRank}` : ''}</span>` +
           (cd > 0 ? `<span class="bcd">${Math.ceil(cd)}</span>` : ''), h.dead || cd > 0 || h.spells?.charges?.[0]?.count===0 || (h.spells?.mana ?? h.def.mana ?? 0)<spellManaCost(h,0));
       }
@@ -4073,7 +4102,7 @@ export class UI {
     if (card) card.classList.toggle('bad', tone === 'bad');
   }
 
-  showShareHost({ url, status, players, relay, level = 1, mode = 'campaign', difficulty = 'normal', maxPlayers = 4, launchReady = true, canCancelStart = false, startLabel = '' } = {}) {
+  showShareHost({ url, status, players, relay, level = 1, mode = 'campaign', difficulty = 'normal', maxPlayers = 4, launchReady = true, canCancelStart = false, startLabel = '', hostSlots = null } = {}) {
     this._shareLive = true;
     this._clearBusy();
     this.root.querySelector('#screen-setup')?.classList.add('sharemode');
@@ -4106,8 +4135,8 @@ export class UI {
     const field = mp.querySelector('#share-url');
     field.value = url || '';
     mp.querySelector('#share-copy').onclick = () => this.copyShareUrl(field.value);
-    this.roomRoster(players || [], { isHost: true, maxPlayers, level, mode, difficulty });
-    const waiting = (players || []).length > 1 && !launchReady;
+    this.roomRoster(players || [], { isHost: true, maxPlayers, level, mode, difficulty, hostSlots });
+    const waiting = !launchReady;
     this.setStartButton({
       text: startLabel || (waiting ? 'WAITING FOR A FRIEND' : (players || []).length > 1 ? `▶  START — ${(players || []).length} HEROES` : this._startCopyFor(mode)),
       disabled: waiting,
@@ -4115,7 +4144,7 @@ export class UI {
     });
   }
 
-  showShareGuest({ status, players, level = 1, mode = 'campaign', difficulty = 'normal', maxPlayers = 4, ready = false, rejoining = false } = {}) {
+  showShareGuest({ hostSlots = null, status, players, level = 1, mode = 'campaign', difficulty = 'normal', maxPlayers = 4, ready = false, rejoining = false } = {}) {
     this._shareLive = true;
     this._clearBusy();
     this.root.querySelector('#screen-setup')?.classList.add('sharemode');
@@ -4136,7 +4165,7 @@ export class UI {
     mp.querySelector('#share-status').textContent = status || 'Connected to the host.';
     const readyButton = mp.querySelector('#share-ready');
     if (readyButton) readyButton.onclick = () => this.cb.onShareReady?.(!ready);
-    this.roomRoster(players || [], { isHost: false, maxPlayers, level, mode, difficulty });
+    this.roomRoster(players || [], { isHost: false, maxPlayers, level, mode, difficulty, hostSlots });
     this.setStartButton({
       text: rejoining ? '⏳  REJOINING…' : '⏳  WAITING FOR HOST TO START',
       disabled: true,
@@ -4247,6 +4276,30 @@ export class UI {
     }));
   }
 
+  showLocalHostSetup(map, hostSlots = {}) {
+    this.showSetup({ custom: true, mode: map.mode, level: map.level });
+    this._localHostSetup = true;
+    this.selectedLevel = map.level;
+    const stage = this.root.querySelector('#screen-setup');
+    stage.classList.add('local-host-setup');
+    const mp = this.root.querySelector('#mp-panel');
+    mp.classList.remove('hidden');
+    mp.innerHTML = '<div id="room-roster" class="roomroster"></div>';
+    this.renderLocalHostRoster(hostSlots);
+  }
+
+  renderLocalHostRoster(hostSlots) {
+    const level = this.selectedLevel, mode = this.selectedMode;
+    const maxPlayers = lobbySeatLimit(level, mode);
+    const slots = normalizeHostSlots(hostSlots, maxPlayers);
+    this.roomRoster([{ host: true, you: true, seat: 1, name: 'You', hero: this.selectedHero, state: 'connected', ready: true }],
+      { isHost: true, maxPlayers, mode, level, difficulty: this.selectedDiff, hostSlots: slots });
+    const needsRival = levelById(level).laneDuel || mode === 'battle-or-ally';
+    const disabled = needsRival && !hasRivalTeams(addComputerCommanders([{ k: this.selectedHero }], slots, maxPlayers, [1], mode === 'battle-or-ally'));
+    this.setStartButton({ text: this._startCopyFor(mode), disabled,
+      title: disabled ? 'Set up at least two opposing teams before starting.' : '' });
+  }
+
   roomRoster(players = [], {
     maxPlayers = 4,
     isHost = false,
@@ -4255,6 +4308,7 @@ export class UI {
     level = 1,
     difficulty = 'normal',
     launchText = '',
+    hostSlots = null,
   } = {}) {
     const box = this.root.querySelector('#room-roster');
     if (!box) return;
@@ -4265,22 +4319,34 @@ export class UI {
       if (!bySeat.has(seat)) bySeat.set(seat, p);
     }
     const filled = [...bySeat.values()].filter((p) => p && !p.open).length;
+    if (hostSlots != null) hostSlots = normalizeHostSlots(hostSlots, maxPlayers, [...bySeat.keys()]);
+    const commanders = filled + Object.values(hostSlots || {}).filter(slot => slot.type === 'computer').length;
     const launchCopy = launchText || (isHost
       ? 'Use the gold START button below to launch this room for everyone.'
       : 'Pick your hero here. The host starts the match when the room is ready.');
     const modeCopy = this._modeLabel(mode, level || 1);
     const levelDef = levelById(level || 1);
+    const enemy = scriptedOpponent(levelDef, mode);
     const difficultyDef = DIFFICULTY[difficulty] || DIFFICULTY.normal;
     const host = players.find((p) => p.host);
     const self = players.find((p) => p.you);
     const hostHero = HEROES[typeof host?.hero === 'object' ? host.hero.k : host?.hero];
     const safeCode = String(code || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12);
+    const option = (value, label, selection) => `<option value="${value}" ${selection === value ? 'selected' : ''}>${label}</option>`;
+    const teamLabel = (seat) => {
+      if (mode !== 'battle-or-ally' || hostSlots == null) return '';
+      const team = hostSlots[seat]?.team ?? seat - 1;
+      if (!isHost) return `<small>Team ${team + 1}</small>`;
+      return `<label>Team <select data-host-team="${seat}" aria-label="Player ${seat} team">${Array.from({ length: maxPlayers }, (_, i) => option(i, 'Team ' + (i + 1), team)).join('')}</select></label>`;
+    };
     const slots = [];
     for (let seat = 1; seat <= maxPlayers; seat++) {
       const p = bySeat.get(seat);
       if (p) {
         const label = p.host ? 'HOST' : `P${seat}`;
-        const who = p.name || this._heroName(p.hero);
+        const hero = HEROES[typeof p.hero === 'object' ? p.hero?.k : p.hero];
+        const heroLabel = hero ? escapeHtml(hero.name) + ' · ' : '';
+        const name = p.you ? `${p.name || 'You'} (you)` : p.name || `Player ${seat}`;
         const state = p.state === 'connected' ? (p.ready ? 'ready · connected' : 'connected')
           : p.state === 'reconnecting' ? 'reconnecting'
           : p.state === 'offline' ? 'offline'
@@ -4292,16 +4358,27 @@ export class UI {
         slots.push(`
           <div class="roomslot ${p.host ? 'host' : ''} ${p.you ? 'you' : ''} state-${p.state || 'connecting'}">
             <span class="roomseat">${label}</span>
-            <b></b>
-            <small>${escapeHtml(who)} · ${state}${unlock}</small>
-            ${isHost && !p.host && p.state !== 'connected' ? `<span class="roomslotactions"><button class="tbtn room-retry" data-user="${p.userId || ''}">Reconnect</button><button class="tbtn room-remove" data-user="${p.userId || ''}">Remove</button></span>` : ''}
+            <b>${escapeHtml(name)}</b>
+            <small>${heroLabel}${state}${unlock}</small>
+            ${teamLabel(seat)}
+            ${isHost && !p.host && p.userId && (hostSlots != null || p.state !== 'connected') ? `<span class="roomslotactions">
+              ${code && p.state !== 'connected' ? `<button class="tbtn room-retry" data-user="${escapeHtml(p.userId)}">Reconnect</button>` : ''}
+              <button class="tbtn room-remove" data-user="${escapeHtml(p.userId)}">Remove</button></span>` : ''}
           </div>`);
       } else {
+        const configured = hostSlots?.[seat];
+        const type = configured?.type || 'open';
+        const editable = isHost && hostSlots != null;
+        const role = levelDef.laneDuel || (mode === 'battle-or-ally' && (configured?.team ?? seat - 1) !== (hostSlots?.[1]?.team ?? 0)) ? 'Rival' : 'Ally';
         slots.push(`
           <div class="roomslot open">
-            <span class="roomseat">OPEN</span>
-            <b>Empty seat</b>
-            <small>${isHost ? 'Invite or share the room code' : 'Waiting for another commander'}</small>
+            <span class="roomseat">P${seat}</span>
+            <b>${type === 'computer' ? `Computer · ${escapeHtml(HEROES[configured.hero].name)}` : type === 'closed' ? 'Closed' : 'Empty seat'}</b>
+            <small>${type === 'computer' ? `${role} · ${DIFFICULTY[configured.difficulty].label}` : type === 'closed' ? 'Unavailable' : 'Open for a player'}</small>
+            ${editable ? `<label>Slot <select data-host-slot="${seat}" aria-label="Player ${seat} slot">${option('open', 'Open', type)}${option('computer', 'Computer', type)}${option('closed', 'Closed', type)}</select></label>
+              ${type === 'computer' ? `<label>Hero <select data-computer-hero="${seat}" aria-label="Player ${seat} computer hero">${Object.entries(HEROES).map(([key, hero]) => option(key, escapeHtml(hero.name), configured.hero)).join('')}</select></label>
+              <label>Difficulty <select data-computer-diff="${seat}" aria-label="Player ${seat} computer difficulty">${Object.entries(DIFFICULTY).map(([key, value]) => option(key, value.label, configured.difficulty)).join('')}</select></label>` : ''}` : ''}
+            ${type === 'computer' ? teamLabel(seat) : ''}
           </div>`);
       }
     }
@@ -4311,21 +4388,22 @@ export class UI {
         <div>
           <span class="roomeyebrow">Host's game setup${safeCode ? ` · ${safeCode}` : ''}</span>
           <b>${escapeHtml(levelDef.name.startsWith(modeCopy + ' —') ? levelDef.name : `${levelDef.name} · ${modeCopy}`)}</b>
-          <span class="roomsettings">${difficultyDef.label} · ${escapeHtml(host?.name || hostHero?.name || 'Host')} · ${filled}/${maxPlayers} players</span>
+          <span class="roomsettings">${difficultyDef.label} · ${escapeHtml(host?.name || hostHero?.name || 'Host')} · ${commanders}/${maxPlayers} commanders</span>
           <small>${launchCopy}</small>
         </div>
       </div>
+      ${enemy ? `<div class="scripted-opponent"><span>Computer opponent</span><strong>${escapeHtml(enemy)}</strong></div>` : ''}
       <div class="roomslots">${slots.join('')}</div>`;
     const selfName = box.querySelector('.roomself b');
     if (selfName) selfName.textContent = `PLAYER ${Math.max(1, Number(self.seat || 1))} · @${self.name || 'you'}`;
-    const names = box.querySelectorAll('.roomslot:not(.open) b');
-    let i = 0;
-    for (let seat = 1; seat <= maxPlayers; seat++) {
-      const p = bySeat.get(seat);
-      if (p && names[i]) {
-        names[i].textContent = p.you ? `${p.name || 'You'} (you)` : (p.name || `Player ${seat}`);
-        i++;
-      }
+    for (const select of box.querySelectorAll('[data-host-slot], [data-computer-hero], [data-computer-diff], [data-host-team]')) {
+      select.onchange = () => {
+        const seat = Number(select.dataset.hostSlot || select.dataset.computerHero || select.dataset.computerDiff || select.dataset.hostTeam);
+        const current = hostSlots[seat] || { hero: 'sniper', difficulty: 'normal' };
+        const next = select.dataset.hostTeam ? { ...current, team: Number(select.value) } : select.dataset.hostSlot ? { ...current, type: select.value }
+          : { ...current, [select.dataset.computerHero ? 'hero' : 'difficulty']: select.value };
+        this.cb.onHostSlot?.(seat, next);
+      };
     }
     for (const button of box.querySelectorAll('.room-retry')) button.onclick = () => this.cb.onRoomReconnect && this.cb.onRoomReconnect(button.dataset.user);
     for (const button of box.querySelectorAll('.room-remove')) button.onclick = () => this.cb.onRoomRemovePlayer && this.cb.onRoomRemovePlayer(button.dataset.user);

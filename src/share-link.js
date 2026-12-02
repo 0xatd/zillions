@@ -1,3 +1,4 @@
+import { lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 // Drop-in co-op invite links.
 //
 // A host copies one URL. A friend opening it takes the next hero seat and
@@ -98,7 +99,7 @@ export function createLobby({ code, hostId, hostName, hero, now, mode = 'campaig
     mode: mode === 'battle-or-ally' && Number(level)===CASTLE_FLAGSHIP_ID && isLocalCastleTrial(level) ? mode : mode === 'survival' || mode === 'labyrinth' ? mode : 'campaign',
     level: Math.max(1, Number(level) || 1),
     difficulty: typeof difficulty === 'string' ? difficulty : 'normal',
-    maxPlayers: mode === 'labyrinth' ? 3 : SHARE_MAX_PLAYERS,
+    maxPlayers: lobbySeatLimit(level, mode),
     protocolVersion: LOBBY_PROTOCOL_VERSION,
     clientVersion: CLIENT_VERSION,
     seats: [{
@@ -124,11 +125,13 @@ export function publicShareLobby(lobby) {
     mode: lobby.mode,
     level: lobby.level,
     difficulty: lobby.difficulty,
-    maxPlayers: lobby.maxPlayers === 3 ? 3 : SHARE_MAX_PLAYERS,
+    maxPlayers: lobbySeatLimit(lobby.level, lobby.mode),
+    ...(lobby.hostSlots ? { hostSlots: normalizeHostSlots(lobby.hostSlots, lobbySeatLimit(lobby.level, lobby.mode), shareLobbyPositions(lobby)) } : {}),
     protocolVersion: Number(lobby.protocolVersion) || 0,
     clientVersion: String(lobby.clientVersion || ''),
     seats: (lobby.seats || []).map((seat) => ({
       id: seat.id,
+      ...(seat.position ? { position: seat.position } : {}),
       name: shareName(seat.name),
       hero: shareHero(seat.hero),
       host: !!seat.host,
@@ -273,6 +276,11 @@ export function shareSeatState(seat) {
   };
 }
 
+// Lobby positions can have gaps. Lockstep indices stay compact.
+export function shareLobbyPositions(lobby) {
+  return (lobby?.seats || []).map((seat, index) => seat.position ?? index + 1);
+}
+
 function seatNumber(lobby, id) {
   const index = lobby.seats.findIndex((seat) => seat.id === id);
   return index < 0 ? 0 : index + 1;
@@ -296,9 +304,15 @@ export function admitGuest(lobby, guest, now, liveness = {}) {
   const versions = shareClientMatch(lobby, guest);
   if (!versions.ok) return versions;
   if (seated) return { ok: true, seat: seatNumber(lobby, id), rejoining: true };
-  const cap = lobby.maxPlayers === 3 ? 3 : SHARE_MAX_PLAYERS;
-  if (lobby.seats.length >= cap) return { ok: false, reason: 'full' };
-  return { ok: true, seat: lobby.seats.length + 1 };
+  const limit = lobbySeatLimit(lobby.level, lobby.mode);
+  const occupied = shareLobbyPositions(lobby);
+  const slots = normalizeHostSlots(lobby.hostSlots, limit, occupied);
+  for (let position = 2; position <= limit; position++) {
+    if (!occupied.includes(position) && !slots[position]?.type) {
+      return { ok: true, seat: lobby.seats.length + 1, position };
+    }
+  }
+  return { ok: false, reason: 'full' };
 }
 
 export function touchLobby(lobby, now) {
@@ -308,7 +322,8 @@ export function touchLobby(lobby, now) {
 export function seatGuest(lobby, guest, now) {
   const decision = admitGuest(lobby, guest, now);
   if (!decision.ok || decision.rejoining || decision.seated) return { lobby, ...decision };
-  const seats = [...lobby.seats, {
+  const seats = [...lobby.seats.map((seat, index) => ({ ...seat, position: seat.position ?? index + 1 })), {
+    position: decision.position,
     id: shareId(guest.id),
     name: shareName(guest.name),
     hero: shareHero(guest.hero),
@@ -374,7 +389,7 @@ export function shareRoster(lobby, selfId) {
   return (lobby?.seats || []).map((seat, index) => {
     const view = shareSeatState(seat);
     return {
-      seat: index + 1,
+      seat: seat.position ?? index + 1,
       id: seat.id,
       name: seat.name,
       hero: seat.hero,
@@ -391,6 +406,7 @@ export function shareFailureCopy(reason) {
   switch (reason) {
     case 'invalid': return 'This invite link is not valid.';
     case 'expired': return 'This invite has expired. Ask the host for a new link.';
+    case 'removed': return 'The host removed you from this lobby.';
     case 'full': return 'This siege is full.';
     case 'incompatible': return 'This invite is from a different game version. Refresh both browsers and make a new link.';
     case 'host_left': return 'The host left this siege.';

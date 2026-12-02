@@ -4,14 +4,14 @@ import {chromium} from 'playwright';
 import {mkdirSync,writeFileSync} from 'node:fs';
 const server=await startReviewServer();
 const out=process.env.QA_OUTPUT || '/tmp/zillions-hud-camera-review';mkdirSync(out,{recursive:true});
-const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try {
  const page=await browser.newPage({viewport:{width:1366,height:768}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(server.url);await page.waitForFunction(()=>window.__app?.ui);
- await page.evaluate(async()=>{const a=__app;document.querySelector('#a-offline').click();await a.startGame('normal','scott');a.missionIntro=null;a.ui.hideMissionIntro();a._coach=null;a.ui.hideCoach();a.game.foundCity(0,0);a.controlMode='fight';a.paused=false;a.__commands=[];const issue=a.issue.bind(a);a.issue=c=>{a.__commands.push(c);issue(c);};document.activeElement?.blur();});
+ await page.evaluate(async()=>{const a=__app;a.setFeel({...a.feel(),lockMouse:false});document.querySelector('#a-offline').click();await a.startGame('normal','scott');a.missionIntro=null;a.ui.hideMissionIntro();a._coach=null;a.ui.hideCoach();a.game.foundCity(0,0);a.controlMode='fight';a.paused=false;a.__commands=[];const issue=a.issue.bind(a);a.issue=c=>{a.__commands.push(c);issue(c);};document.activeElement?.blur();});
  const state=()=>page.evaluate(()=>({x:__app.focus.x,z:__app.focus.z,pinned:__app._cameraPinned,hero:{x:__app.myHero().x,z:__app.myHero().z},commands:__app.__commands.length}));
- await page.mouse.move(700,250);await page.keyboard.press('Space');await page.waitForTimeout(200);
- let before=await state();await page.mouse.move(1364,250);await page.waitForTimeout(500);let after=await state();
+ await page.mouse.move(700,250);await page.keyboard.press('Space');await page.waitForFunction(()=>__app._cameraPinned&&!__app._recenter);
+ let before=await state();await page.mouse.move(1364,250);await page.waitForFunction(x=>__app.focus.x>x+2,before.x);let after=await state();
  assert.ok(after.x>before.x+2,`right edge pans camera: ${JSON.stringify({before,after})}`);assert.equal(after.pinned,false);
  await page.mouse.move(700,250);before=await state();await page.waitForTimeout(300);after=await state();assert.ok(Math.abs(after.x-before.x)<.2,'panned camera stays where placed');
  await page.keyboard.press('Space');await page.waitForFunction(()=>Math.hypot(__app.focus.x-__app.myHero().x,__app.focus.z-__app.myHero().z)<1,{},{timeout:5000});after=await state();assert.ok(Math.hypot(after.x-after.hero.x,after.z-after.hero.z)<1,'Space centers hero');

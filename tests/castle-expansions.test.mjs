@@ -60,3 +60,50 @@ test('outpost raid must breach an armed local tower before the hall; recharter d
  g.update(1/30);assert.equal(tower.alive,false);assert.equal(hall.hp,hp);assert.equal(g.expansionAt(s).ownerSeat,0);
  arm(1,hall.cx,hall.cz+2);hall.hp=1;g.update(1/30);assert.equal(g.expansionAt(s).state,'ruined');assert.ok(g.hqFor(0));assert.equal(g.over,false);
 });
+
+test('an expansion hall and its barracks reinforce the expansion walls until the hall falls', () => {
+  const level = levelById(CASTLE_FLAGSHIP_ID);
+  const map = new TerrainField(level.seed, level.theme, { size: level.size, nests: 0 });
+  const party = ['scott', 'danny'];
+  const make = snapshot => new Game(map, 'normal', party, snapshot, level.id, 'battle-or-ally', { rngSeed: 314 });
+  const preOccupation = make().snapshot();
+  delete preOccupation.castleCapture;
+  const game = make(preOccupation);
+  const homeSite = map.sites.findIndex(site => site.referenceId === 'P01');
+  const rivalSite = map.sites.findIndex(site => site.referenceId === 'played-SW');
+  const forwardSite = map.sites.findIndex(site => site.referenceId === 'P08');
+  const place = (player, site) => Object.assign(game.heroes[player], { x: map.sites[site].x, z: map.sites[site].z + 3 });
+  place(0, homeSite);
+  place(1, rivalSite);
+  game.exec({ t: 'found', s: homeSite, p: 0 });
+  game.exec({ t: 'found', s: rivalSite, p: 1 });
+  game.zombies = [];
+  place(0, forwardSite);
+  game.exec({ t: 'expandBase', s: forwardSite, p: 0 });
+  game.time += 21;
+
+  const walls = game.plots.filter(plot => plot.expansionSite === forwardSite && plot.kind === 'wall' && plot.role === 'rampart');
+  const camp = game.plots.find(plot => plot.expansionSite === forwardSite && plot.kind === 'camp_militia');
+  const hall = game.buildings.find(building => building.expansionHall && building.expansionSite === forwardSite);
+  assert.ok(walls.length && camp && hall);
+  const rivalHolds = game.units.filter(unit => unit.ownerSeat === 1 && !unit.hero)
+    .map(unit => [unit.holdX, unit.holdZ]);
+  for (const wall of walls) game._construct(wall, true);
+  game._construct(camp, true);
+  const hallPlot = game.plots.find(plot => plot.id === hall.plotId);
+  game._muster(hallPlot, hall.def);
+  const squads = game.units.filter(unit => unit.camp === camp.id || unit.camp === hall.plotId);
+  assert.ok(squads.some(unit => unit.camp === camp.id) && squads.some(unit => unit.camp === hall.plotId));
+  const nearWall = unit => walls.some(wall => wall.tiles.some(([x, z]) =>
+    Math.hypot(unit.holdX - x - .5, unit.holdZ - z - .5) < 3.7));
+  assert.ok(squads.every(nearWall));
+  const restored = make(game.snapshot());
+  assert.equal(stateHash(restored), stateHash(game));
+
+  game._destroyBuilding(hall, true);
+  assert.equal(game.expansionAt(forwardSite).state, 'ruined');
+  const keep = game.hqFor(0);
+  assert.ok(squads.every(unit => Math.hypot(unit.holdX - keep.cx, unit.holdZ - keep.cz) < 6));
+  assert.deepEqual(game.units.filter(unit => unit.ownerSeat === 1 && !unit.hero)
+    .map(unit => [unit.holdX, unit.holdZ]), rivalHolds);
+});

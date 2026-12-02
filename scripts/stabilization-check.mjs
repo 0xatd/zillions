@@ -38,7 +38,7 @@ assert.match(ui, /#m-logout'\)\.onclick = \(\) => this\.cb\.onSignOut/, 'logout 
 assert.match(main, /async _signOut\(\)[\s\S]*this\.auth\.signOut\(\)/, 'the shell must sign out of the account backend');
 assert.match(ui, /id="fight-kit"/, 'Fight mode must have a kit host');
 assert.match(uiCode, /d\.aura[\s\S]*d\.passives[\s\S]*heroAbilities\(d\)/, 'Fight mode must render the hero aura, passives, and active ability');
-assert.match(uiCode, /#fight-kit'\)\?\.classList\.toggle\('hidden', multi\)/, 'a single-ability kit stays visible in Build mode and Fight mode');
+assert.match(uiCode, /kit\.classList\.toggle\('hidden', entries\.length === 0\)/, 'the passive strip stays visible when the hero has passive effects');
 
 // One battlefield mode. Dodge always dodges. Build opens a card and sends a
 // lockstep order. Q, W, E, and R are never gated on a mode flag.

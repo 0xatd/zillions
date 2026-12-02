@@ -37,6 +37,7 @@ const profiledPages = [];
 const observedPages = [];
 const transportOnly = process.argv.includes('--transport-only');
 const customRoster = process.argv.includes('--custom-roster');
+const computerSeat = process.argv.includes('--computer-seat');
 const heroCombat = process.argv.includes('--hero-combat');
 const customHostKey = heroCombat ? 'sniper' : 'tynor';
 if (heroCombat && (!customRoster || liveUrl || liveRealtime)) throw Error('Hero combat QA needs a local --custom-roster match.');
@@ -530,6 +531,11 @@ try {
   const guestUrl = new URL(refreshedInvite);
   const guestTarget = liveUrl ? refreshedInvite : `${origin}${guestUrl.pathname}${guestUrl.search}`;
 
+  if (computerSeat) {
+    await host.page.getByRole('combobox', { name: 'Player 2 slot' }).selectOption('computer');
+    await host.page.getByRole('combobox', { name: 'Player 2 computer difficulty' }).selectOption('brutal');
+    await host.page.getByRole('combobox', { name: 'Player 3 slot' }).selectOption('closed');
+  }
   console.log('co-op: host invite survived refresh; opening guest');
   const guest = await context('guest');
   await guest.page.goto(guestTarget, { waitUntil: 'domcontentloaded' });
@@ -559,6 +565,12 @@ try {
       throw Error('Custom guest cannot choose every implemented hero');
     }
     await guest.page.locator('#herorow [data-key=draco]').click();
+  }
+  if (computerSeat) {
+    await guest.page.getByText('Computer · Rykus', { exact: true }).waitFor();
+    await guest.page.getByText('Ally · Brutal', { exact: true }).waitFor();
+    const position = await guest.page.locator('.roomslot.you .roomseat').textContent();
+    if (position !== 'P4') throw Error('Guest did not join the open fourth slot: ' + position);
   }
   await guest.page.locator('#share-ready').click();
   console.log('co-op: guest explicitly ready');
@@ -673,9 +685,10 @@ try {
   await guest.page.locator('#screen-setup').waitFor({ state: 'hidden', timeout: 90000 });
   if(customRoster){
     for(const participant of [host,guest]){
-      await participant.page.waitForFunction(()=>__app.game?.heroes?.length===2,null,{timeout:90000});
-      const actual=await participant.page.evaluate(()=>({heroes:__app.game.heroes.map(h=>h.key),persistent:__app.profile.mmoCharacters.length}));
-      if(actual.heroes.join(',')!==[customHostKey, 'draco'].join(',')||actual.persistent!==0)throw Error('Custom hero mismatch or unwanted founder: '+JSON.stringify(actual));
+      await participant.page.waitForFunction(count=>__app.game?.heroes?.length===count,computerSeat?3:2,{timeout:90000});
+      const actual=await participant.page.evaluate(()=>({heroes:__app.game.heroes.map(h=>h.key),computers:__app.game.computerSeats,persistent:__app.profile.mmoCharacters.length}));
+      if(actual.heroes.join(',')!==[customHostKey, 'draco', ...(computerSeat ? ['sniper'] : [])].join(',')||actual.persistent!==0
+        || (computerSeat && actual.computers[2] !== 'brutal'))throw Error('Custom hero mismatch or unwanted founder: '+JSON.stringify(actual));
     }
     console.log('Custom heroes confirmed on both peers without creating persistent characters:', customHostKey, 'draco');
   }
