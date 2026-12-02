@@ -1669,3 +1669,13 @@ body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
 .roomslot label {display:flex;gap:6px;align-items:center;flex-wrap:wrap;color:#d6e1e6;}
 .roomslot select {min-height:34px;max-width:100%;color:#e4edf0;background:#15242e;border:1px solid #78939b;}
 .roomslot select:focus-visible {outline:2px solid #f0cd79;outline-offset:2px;}
+
+@media (max-width: 760px) {
+  #screen-custom:not(.cu-rooms) .custom-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #screen-custom:not(.cu-rooms) #cu-join {order: 0;}
+  #screen-custom:not(.cu-rooms) #cu-stage {order: 1;}
+  #screen-custom:not(.cu-rooms) #cu-create {order: 2;}
+  #screen-custom:not(.cu-rooms) #cu-host-visibility {grid-column: span 2;}
+}
