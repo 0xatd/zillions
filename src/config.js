@@ -1102,6 +1102,20 @@ CUSTOM_LEVELS.push({
   theme: { ...CUSTOM_LEVELS.find(level => level.id === LANE_TEST_ID).theme, laneDuel: true },
   blurb: 'Face a rival commander in a one-lane duel. Both sides start with a Keep, camp, tower and farm. Destroy the rival Keep to win.',
 });
+// The survival hold. Outside the server's planet band like the other customs;
+// public (not localOnly), listed under Survival only. The fortress is standing
+// when the match opens — both rings, the bastion and ward towers, one militia
+// camp — and the purse is for growing the town behind the inner wall.
+export const CAULDRON_ID = 1000006;
+CUSTOM_LEVELS.push({
+  ...LEVELS[0], id: CAULDRON_ID, name: 'The Cauldron',
+  seed: 120606, size: 144, nests: 4, mult: 0.9, rewardMult: 1.3, balanceLevel: 2,
+  cauldron: true, survivalOnly: true, localOnly: false, quests: [],
+  economy: { startGold: 110, income: 0.9, pressure: 0.95 },
+  theme: { terrain: 'moor', city: 'cauldron', liquidName: 'Black water',
+    palette: { grass: 0x5b6650, forest: 0x3a4a44, canopy: 0x6f8a72, water: 0x1d3340, mountain: 0x7a7f84, sand: 0x8b8a7a, path: 0x9a927c, sky: 0x6f7f8c, skyTop: 0x1c2630, shadow: 0x0b1018 } },
+  blurb: 'A ringed hold under a sunless sky. Four corner gates, an inner ward turned half a ring from them, and the dead coming down every lane. Hold the Cauldron.',
+});
 export function enableLocalCastleTrial(){
  if(!CUSTOM_LEVELS.some(l=>l.id===CASTLE_TRIAL_ID)){
   const study=CUSTOM_LEVELS.find(l=>l.id===CASTLE_RECONSTRUCTION_ID);

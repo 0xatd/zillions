@@ -569,6 +569,7 @@ for (const key of Object.keys(TERRAIN_SHAPES)) {
 }
 // The star crag is a galaxy-only landform since the badlands outpost took L3.
 const usedPlans = new Set([...LEVELS.map((l) => l.theme.city),
+  ...CUSTOM_LEVELS.map((l) => l.theme.city).filter(Boolean),
   ...Array.from({ length: 25 }, (_, i) => galaxyLevel(LEVELS.length + 1 + i).theme.city)]);
 for (const key of Object.keys(CITY_PLANS)) {
   assert.ok(usedPlans.has(key), `city plan "${key}" is not used by any level`);

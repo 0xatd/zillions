@@ -345,6 +345,7 @@ export class Game {
       if (this.mode === 'daily') this._installDaily(opts?.daily);
       if (this.mode === 'labyrinth') this._setupLabyrinth();
       else if (this.level.laneTest) this._setupLaneTest();
+      else if (this.level.cauldron) this._setupCauldron();
       else this._setupStart();
     }
   }
@@ -987,6 +988,35 @@ export class Game {
     this.gold = this.level.economy.startGold;
     this.messages.length = 0;
     this.msg('Twin Outposts: troops push by default. Upgrade your base or fight beside the wave. Destroy the East Outpost to win.', 'info');
+  }
+
+  // ---------- the Cauldron setup ----------
+
+  // The survival hold opens standing: the Keep, both rings, the bastion and
+  // ward towers and the militia camp by the south-east gate are already up, the
+  // gate towers are stakes for the players to raise, and the purse is for
+  // growing the town behind the inner wall. The heroes muster on the war road
+  // nearest the first nest, and the first surge waits for them to get inside.
+  _setupCauldron() {
+    this.phase = 'found';
+    this.claims = [];
+    this.foundedAt = null;
+    const N = this.map.size;
+    const site = this.map.sites
+      .map((s, idx) => ({ s, idx, d: Math.hypot(s.x - N / 2, s.z - N / 2) }))
+      .sort((a, b) => a.d - b.d)[0];
+    this.heroSetups.forEach((e, i) => this._spawnHero(e.k, site.s.x - 2 + (i % 2) * 3, site.s.z + 7 + Math.floor(i / 2) * 2, e.camp));
+    this.foundCity(site.idx, 0);
+    for (const plot of this.plots) {
+      if (plot.kind === 'wall' || (plot.kind === 'tower' && (plot.bastion || plot.innerGate))) this._construct(plot, true);
+    }
+    const militia = this.plots.find((p) => p.kind === 'camp_militia');
+    if (militia) this._construct(militia, true);
+    this.nests.forEach((n, i) => { n.musterT = 45 + i * 10; });
+    this.gold = this.level.economy.startGold;
+    this.stance = 'defend';
+    this.messages.length = 0;
+    this.msg('The Cauldron: the hold is yours and the first surge is on its way. Raise the gate towers, grow the ward, and hold every lane.', 'info');
   }
 
   _setupStart() {

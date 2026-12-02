@@ -165,9 +165,24 @@ export const CITY_PLANS = {
     radius: (t, R) => R * SITE_FORMS.outpost.base(t),
     layout: layoutOutpost,
   },
+  // The survival hold: a four-lobed ring with its gates sunk in the reentrants
+  // between the lobes, and an inner ward whose two gates sit on the lobe axes
+  // — a half-turn from the outer gates. Nothing walks straight in: every surge
+  // enters at a corner, then crosses the yard under the bastion towers to find
+  // the ward gate, and the Keep is one ring further in.
+  cauldron: {
+    key: 'cauldron',
+    label: 'crater hold',
+    blurb: 'Four lobes, four corner gates, and an inner ward turned half a ring from them. Every surge crosses the yard under fire.',
+    scale: 1.28,
+    gates: [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4],
+    radius: (t, R) => R * (1 + 0.07 * Math.cos(4 * t)),
+    inner: { radius: 10.6, gates: [0, Math.PI] },
+    layout: layoutCauldron,
+  },
 };
 
-const PLAN_ORDER = Object.keys(CITY_PLANS).filter((k) => k !== 'outpost');
+const PLAN_ORDER = Object.keys(CITY_PLANS).filter((k) => k !== 'outpost' && k !== 'cauldron');
 
 function pickPlan(map, opts) {
   const named = opts.plan || (map.theme && map.theme.city);
@@ -621,12 +636,15 @@ function makeLayoutPlots(map, anchor, opts) {
   let inner = null;
   if (plan.inner && !rim) {
     const ir = plan.inner.radius;
-    inner = traceRing(() => ir, [plan.gates[0], plan.gates[0] + Math.PI],
+    // A plan may turn its ward gates off the outer gates' axis (the Cauldron
+    // puts them a half-ring away); the default keeps the classic bent approach.
+    const innerGates = plan.inner.gates || [plan.gates[0], plan.gates[0] + Math.PI];
+    inner = traceRing(() => ir, innerGates,
       { role: 'inner', useTerrain: false });
     // Towers stand OUTSIDE the inner gates, in the yard between the two walls:
     // whatever gets through the outer line has to cross that yard under fire.
     for (const g of inner.gates) {
-      for (const side of [-1, 1]) add('tower', ...gateFlank(g, side, -2.2, 2.2), 2);
+      for (const side of [-1, 1]) add('tower', ...gateFlank(g, side, -2.2, 2.2), 2, { innerGate: true });
     }
   }
 
@@ -1286,6 +1304,23 @@ function layoutOutpost(C) {
   for (let i = 0; i < 8; i++) add('tower', ...spot(R - 3.5, (i / 8) * TAU), 2);
   for (let i = 0; i < 6; i++) add('house', ...spot(6.6, (i / 6) * TAU + 0.4), 2);
   for (let i = 0; i < 4; i++) add('farm', ...spot(10, (i / 4) * TAU + 0.8), 2);
+}
+
+// The Cauldron: the town lives inside the ward, the yard between the rings is
+// killing ground. Houses and mills hug the Keep behind the inner wall; a tower
+// stands on every lobe just inside the rampart; the farms sit out in the yard
+// on the two lobes that carry no ward gate — exposed, and worth defending.
+function layoutCauldron(C) {
+  const { add, spot, radiusAt, plan } = C;
+  const ward = plan.inner ? plan.inner.radius : C.R * 0.5;
+  for (let i = 0; i < 6; i++) add('house', ...spot(ward - 2.3, (i / 6) * TAU + Math.PI / 6), 2);
+  add('mill', ...spot(ward - 2.3, Math.PI / 2 - 0.62), 2);
+  add('mill', ...spot(ward - 2.3, -Math.PI / 2 + 0.62), 2);
+  for (const t of [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2]) {
+    add('tower', ...spot(radiusAt(t) - 3.4, t), 2, { bastion: true });
+  }
+  for (const t of [Math.PI / 2, (3 * Math.PI) / 2]) add('farm', ...spot(ward + 3.4, t), 2);
+  for (const t of [0, Math.PI]) add('house', ...spot(ward + 4.6, t + 0.5), 2);
 }
 
 // Find clusters of gold-ore tiles, nearest-to-the-city first.

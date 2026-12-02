@@ -1,4 +1,4 @@
-import { CUSTOM_LEVELS, LABYRINTH_LEVELS, LEVELS, levelById } from './config.js';
+import { CUSTOM_LEVELS, LABYRINTH_LEVELS, LEVELS, CAULDRON_ID, levelById } from './config.js';
 import { LANE_DUEL_ID } from './lane-test.js';
 import { combinedArmsFor } from './combined-arms.js';
 
@@ -67,6 +67,15 @@ export function customMapCatalog({ includeLocal = false } = {}) {
       name: 'Endless Siege',
       players: '1–4',
       description: 'Hold the Keep. Even after the last hive falls, enemy columns keep coming.',
+    },
+    {
+      id: `survival-${CAULDRON_ID}`,
+      level: CAULDRON_ID,
+      mode: 'survival',
+      name: 'The Cauldron',
+      players: '1–4',
+      format: 'Prebuilt hold · four lanes',
+      description: levelById(CAULDRON_ID).blurb,
     },
   ];
   return maps.map(map => {
