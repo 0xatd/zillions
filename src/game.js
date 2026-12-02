@@ -20,7 +20,7 @@ import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
-import { applyRivalSpellControl, spellOpponents, castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
+import { applyRivalSpellControl, collectEssence, spellOpponents, castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
 import { heroAbility, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
 // Core simulation — continuous siege.
 //
@@ -5256,6 +5256,7 @@ export class Game {
       this.emit({ type: 'zdeath', fromId: zb.id, enemyType: zb.type, x: zb.x, z: zb.z, big: zb.type === 'brute' || zb.type === 'sieger', dx: ldx, dz: ldz, force });
       // Shared XP for kills near any hero.
       for (const h of this.heroes) {
+        collectEssence(this, h, zb);
         if (!h.dead && dist2(h.x, h.z, zb.x, zb.z) < XP_RADIUS * XP_RADIUS) {
           this.addXp(h, zb.def.score * 8);
         }
@@ -5343,6 +5344,11 @@ export class Game {
       if (!u.hero) this.stats.troopsLost = (this.stats.troopsLost || 0) + 1;
       if(attackSource)attackSource.killCount=(attackSource.killCount||0)+1;
       this.emit({ type: 'udeath', x: u.x, z: u.z, fromId: u.id, kind: u.key, airHeight: u.def.airHeight });
+      if (this.castleRelations) {
+        for (const hero of this.heroes) {
+          if (hero !== u && !this.alliedUnits(hero, u)) collectEssence(this, hero, u);
+        }
+      }
       if (u.hero) {
         this.stats.heroDeaths++;
         this.emit({ type: 'herodown' });

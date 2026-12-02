@@ -126,3 +126,22 @@ test('changing range before Faultline strengthens a pulse-rifle fracture', () =>
   assert.equal(hero.spells.fractureBands[target.id], undefined);
   assert.equal(game.events.find(event => event.type === 'fractureburst').crossedBand, true);
 });
+
+test('Nightshed banks nearby essence and spends it on a rupture without changing Tynor', () => {
+  const game = fresh(null, ['nightshed', 'tynor']);
+  const [serpent, marine] = game.heroes;
+  const distant = enemy(game, 37, 20);
+  game.damageZombie(distant, 2000);
+  assert.equal(serpent.spells?.essence, undefined);
+  for (let i = 0; i < 8; i++) game.damageZombie(enemy(game, 24, 20), 2000);
+  assert.equal(serpent.spells.essence, 6);
+  assert.equal(marine.spells?.essence, undefined);
+  assert.equal(game.events.filter(event => event.type === 'nightshedEssence').length, 6);
+  const restored = fresh(game.snapshot(), ['nightshed', 'tynor']);
+  assert.equal(restored.heroes[0].spells.essence, 6);
+  cast(game, 0, 26, 20);
+  cast(restored, 0, 26, 20);
+  assert.equal(serpent.spells.essence, 3);
+  assert.equal(serpent.spells.effects[0].damage, 67);
+  assert.equal(stateHash(game), stateHash(restored));
+});

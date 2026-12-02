@@ -42,7 +42,7 @@ export function syncTynorCues(app, game, hero, visible) {
   const effects = [];
   for (const caster of game.heroes) for (const effect of caster.spells?.effects || []) {
     if (effects.length >= SEAM_LIMIT) break;
-    if (effect.key === 'faultline' && visible(effect.x, effect.z)) {
+    if (caster.key !== 'nightshed' && effect.key === 'faultline' && visible(effect.x, effect.z)) {
       effects.push({ effect, range: caster.def.abilities[effect.slot].range });
     }
   }

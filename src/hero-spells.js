@@ -16,6 +16,15 @@ export function spellManaCost(h,slot) { return value(heroAbility(h.def,slot)?.ma
 export function spellState(h) {
   return h.spells ||= {mana:h.def.mana||0,effects:[],soul:0,soulT:0,charges:{},aimT:0,aimRange:0,helixHits:0,helixCd:0,cullArmor:0};
 }
+export function collectEssence(game, hero, enemy) {
+  const capacity = hero.def.essenceCapacity;
+  if (!capacity || hero.dead || d2(hero, enemy) > 9 ** 2) return;
+  const state = spellState(hero);
+  if ((state.essence || 0) >= capacity) return;
+  state.essence = (state.essence || 0) + 1;
+  game.emit({ type: 'nightshedEssence', heroId: hero.id, x: enemy.x, z: enemy.z, count: state.essence });
+}
+
 export function spellOpponents(game, hero) {
   return game.level?.laneDuel
     ? game.units.filter(unit => !game.alliedUnits(hero, unit))
@@ -115,6 +124,12 @@ export function castSpell(g,h,slot,input={}) {
     if(distance<.001)return false;
     effect.dx=(target.x-h.x)/distance;effect.dz=(target.z-h.z)/distance;
     effect.x=h.x;effect.z=h.z;effect.speed=ab.speed;effect.remaining=ab.range;
+  }
+  if (ab.essenceDamage && s.essence > 0) {
+    const spent = Math.min(s.essence, 3);
+    s.essence -= spent;
+    effect.damage += spent * ab.essenceDamage;
+    effect.essenceSpent = spent;
   }
   s.mana-=mana;
   if(charge){charge.count--;if(!charge.t)charge.t=ab.recharge;}
