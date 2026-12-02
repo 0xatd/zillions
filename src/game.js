@@ -19,7 +19,7 @@ import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
-import { castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
+import { applyRivalSpellControl, applySpellAttackImpact, rollSpellAttack, spellAfterAttack, spellOpponents, castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
 import { heroAbility, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
 // Core simulation — continuous siege.
 //
@@ -4116,7 +4116,7 @@ export class Game {
         const ox = h.x, oz = h.z;
         const bx = h.x + dirX * (ab.range || 4), bz = h.z + dirZ * (ab.range || 4);
         const r2 = ab.radius * ab.radius;
-        for (const zb of this.zombies) {
+        for (const zb of spellOpponents(this, h)) {
           if (zb.dead) continue;
           const d2v = dist2(bx, bz, zb.x, zb.z);
           if (d2v > r2) continue;
@@ -4129,8 +4129,13 @@ export class Game {
               zb.x = nx; zb.z = nz;
             }
           }
-          zb.stunT = Math.max(zb.stunT || 0, ab.stun[r]);
-          this.damageZombie(zb, ab.dmg[r] * ultMult, bx, bz);
+          if (this.level.laneDuel) {
+            applyRivalSpellControl(zb, h, ab.stun[r], 0);
+            this._damageUnit(zb, ab.dmg[r] * ultMult, null, h);
+          } else {
+            zb.stunT = Math.max(zb.stunT || 0, ab.stun[r]);
+            this.damageZombie(zb, ab.dmg[r] * ultMult, bx, bz);
+          }
         }
         for (let step = ab.hop || 3; step > 0.4; step -= 0.4) {
           const nx = ox - dirX * step, nz = oz - dirZ * step;
@@ -4442,6 +4447,7 @@ export class Game {
 
   // Shared friendly movement: walkable check + axis slide, gates passable.
   _moveActor(a, dx, dz, speed, dt, gx = null, gz = null, laneWaypoint = false) {
+    if (this.level.laneDuel && unitBuffMod(a, 'stun')) return false;
     const step = speed * (1 + unitBuffMod(a,'speed')) * dt;
     if (a.def?.air) {
       const limit = this.map.size - 0.5;
@@ -5856,6 +5862,11 @@ export class Game {
         u.retargetT -= dt;
       }
       if (u.dead) continue;
+      if (this.level.laneDuel && unitBuffMod(u, 'stun')) {
+        u.moving = false;
+        if (u.hero) cancelHeroAttack(u);
+        continue;
+      }
       if (u.sortiePhase) {
         this._updateSortie(u, dt);
         continue;
@@ -5932,7 +5943,14 @@ export class Game {
         if(target){
           u.target=null;u.targetNest=null;
           if(u.cooldown<=0){const w=u.weapon||u.def;u.cooldown=1/Math.max(.1,w.rof||1);
-            strikeRival(this,u,target,u.hero?this.heroDmg(u):u.def.dmg*(u.auraDmg||1));}
+            const damage = u.hero ? this.heroDmg(u) : u.def.dmg * (u.auraDmg || 1);
+            if (this.level.laneDuel && u.hero && target.plotId == null) {
+              const shot = rollSpellAttack(this, u, target, damage);
+              applySpellAttackImpact(this, target, shot.onHit, u.x, u.z, u);
+              strikeRival(this, u, target, shot.damage);
+              spellAfterAttack(this, u, target, shot.damage);
+            } else strikeRival(this, u, target, damage);
+          }
           continue;
         }
       }

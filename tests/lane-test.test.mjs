@@ -6,6 +6,8 @@ import { LANE_DUEL_ID, LANE_TEST_ID } from '../src/lane-test.js';
 import { castleSideResult } from '../src/castle-relations.js';
 import { Game } from '../src/game.js';
 import { buildShareReplay, replayShare } from '../src/share-replay.js';
+import { updateSpells } from '../src/hero-spells.js';
+import { unitBuffMod } from '../src/combat-buffs.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { TerrainField } from '../src/terrain.js';
 
@@ -93,4 +95,31 @@ test('a duel replay regenerates computer orders instead of playing them twice', 
   const replay = buildShareReplay(game);
   assert.ok(replay);
   assert.equal(replayShare(replay).status, 'verified');
+});
+
+
+test('duel abilities damage and disable visible rivals without hitting friendly troops', () => {
+  const mapLevel = levelById(LANE_DUEL_ID);
+  const game = new Game(new TerrainField(mapLevel.seed, mapLevel.theme, mapLevel),
+    'normal', ['tynor', 'sniper'], null, mapLevel.id);
+  const [tynor, rykus] = game.heroes;
+  tynor.x = 21;
+  rykus.x = 26;
+  const friend = game._spawnUnit('soldier', 27, rykus.z, null, 0);
+  const rivalHealth = rykus.hp, allyHealth = friend.hp;
+  game.exec({ t: 'cast', p: 0, slot: 1, x: rykus.x, z: rykus.z });
+  updateSpells(game, tynor, .6);
+  assert.ok(rykus.hp < rivalHealth);
+  assert.ok(unitBuffMod(rykus, 'stun'));
+  assert.equal(friend.hp, allyHealth);
+  assert.equal(unitBuffMod(friend, 'stun'), 0);
+
+  // Let the control wear off before checking the targeted Rail Lance.
+  rykus.spellBuffs = {};
+  const before = tynor.hp;
+  game.exec({ t: 'cast', p: 1, slot: 2, id: tynor.id });
+  assert.ok(rykus.spells.effects.some(effect => effect.key === 'assassinate'));
+  updateSpells(game, rykus, 2.01);
+  assert.ok(tynor.hp < before);
+  assert.ok(game.events.some(event => event.type === 'shot' && event.abilityKey === 'assassinate'));
 });

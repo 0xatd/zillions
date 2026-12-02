@@ -1,6 +1,7 @@
 // Fracture cues use their own render budget and read simulation state, so
 // crowded attacks, a paused match, and resumed casts show the same cues.
 import * as THREE from 'three';
+import { spellOpponents } from './hero-spells.js';
 
 const MARK_LIMIT = 16;
 const SEAM_LIMIT = 8;
@@ -47,7 +48,7 @@ export function syncTynorCues(app, game, hero, visible) {
   }
   const fractures = hero?.spells?.fractures;
   const marked = [];
-  if (!hero?.dead && fractures && Object.keys(fractures).length) for (const enemy of game.zombies) {
+  if (!hero?.dead && fractures && Object.keys(fractures).length) for (const enemy of spellOpponents(game, hero)) {
     if (marked.length >= MARK_LIMIT) break;
     if (!enemy.dead && enemy.hp > 0 && fractures[enemy.id] > game.time && visible(enemy.x, enemy.z)) {
       marked.push(enemy);

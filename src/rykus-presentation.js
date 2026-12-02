@@ -24,11 +24,8 @@ export function buildRykusTellRig() {
   node.matrixAutoUpdate = false;
   const rail = lines('rail-target-lock', 22, CYAN);
   const optic = lines('optic-overclock', 16, VIOLET);
-  // Microdrone Field has three charges, but all can recharge before a long
-  // field finishes under imported modifiers. Grow only to the active count.
-  const fields = [];
   node.add(rail, optic);
-  return { node, rail, optic, fields };
+  return { node, rail, optic };
 }
 
 export function rykusChannel(hero) {
@@ -109,31 +106,42 @@ function writeField(mesh, field, groundY, t) {
     : Math.max(0.24, Math.min(0.74, field.t));
 }
 
-export function syncRykusTells(rig, mesh, hero, { channel, target, source, visible, groundY, time }) {
+export function syncRykusTells(rig, mesh, hero, { channel, target, source, groundY, time }) {
   const opticActive = !hero.dead && hero.spells?.aimT > 0;
-  const zoneActive = hero.spells?.effects?.some(field => field.key === 'shrapnel') || false;
   rig.rail.visible = !!(channel && target && source);
   rig.optic.visible = opticActive;
-  for (const fieldMesh of rig.fields) fieldMesh.visible = false;
-  if (!rig.rail.visible && !opticActive && !zoneActive) return;
+  if (!rig.rail.visible && !opticActive) return;
 
-  // Cancel the model root's follow/rotation/scale. Vertices are in world space
-  // so a deployed field stays where it landed while its caster moves away.
+  // Both tell geometries have world-space vertices.
   mesh.updateWorldMatrix(true, false);
   rig.node.matrix.copy(mesh.matrixWorld).invert();
   rig.node.matrixWorldNeedsUpdate = true;
   if (rig.rail.visible) writeRail(rig.rail, source, target, groundY, channel.delay);
   if (opticActive) writeScope(rig.optic, hero, groundY, time);
-  let index = 0;
-  for (const field of hero.spells?.effects || []) {
-    if (field.key !== 'shrapnel' || !visible(field.x, field.z)) continue;
-    if (index === rig.fields.length) {
-      const boundary = lines('microdrone-field', FIELD_EDGES * 2 + FIELD_EDGES / 2, CYAN);
-      rig.fields.push(boundary);
-      rig.node.add(boundary);
-    }
-    const boundary = rig.fields[index++];
-    boundary.visible = true;
-    writeField(boundary, field, groundY, time);
+}
+
+export function clearRykusFields(app) {
+  for (const field of app._rykusFields || []) {
+    field.removeFromParent();
+    field.geometry.dispose();
+    field.material.dispose();
   }
+  app._rykusFields = null;
+}
+
+export function syncRykusFields(app, heroes, visible, time) {
+  let index = 0;
+  for (const hero of heroes) for (const effect of hero.spells?.effects || []) {
+    if (effect.key !== 'shrapnel' || !visible(effect.x, effect.z)) continue;
+    const boundaries = app._rykusFields ||= [];
+    if (!boundaries[index]) {
+      const field = lines('microdrone-field', FIELD_EDGES * 2 + FIELD_EDGES / 2, CYAN);
+      app.scene.add(field);
+      boundaries.push(field);
+    }
+    const boundary = boundaries[index++];
+    boundary.visible = true;
+    writeField(boundary, effect, (x, z) => app.map.groundY(x, z), time);
+  }
+  for (let i = index; i < (app._rykusFields?.length || 0); i++) app._rykusFields[i].visible = false;
 }

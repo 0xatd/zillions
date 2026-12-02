@@ -1,4 +1,4 @@
-import { applyUnitBuff } from './combat-buffs.js';
+import { applyUnitBuff, unitBuffMod } from './combat-buffs.js';
 // Deterministic multi-slot spell runtime. Pending casts are plain data and
 // belong to the hero snapshot, never to renderer timers or DOM callbacks.
 import {heroAbility, abilityCooldown, setAbilityCooldown} from './hero-abilities.js';
@@ -12,6 +12,23 @@ export function spellManaCost(h,slot) { return value(heroAbility(h.def,slot)?.ma
 export function spellState(h) {
   return h.spells ||= {mana:h.def.mana||0,effects:[],soul:0,soulT:0,charges:{},aimT:0,aimRange:0,helixHits:0,helixCd:0,cullArmor:0};
 }
+export function spellOpponents(game, hero) {
+  return game.level?.laneDuel
+    ? game.units.filter(unit => !game.alliedUnits(hero, unit))
+    : game.zombies;
+}
+
+function spellVision(game, hero) {
+  if (!game.level?.laneDuel) return fogVisionSources(game);
+  const allied = unit => game.alliedUnits(hero, unit);
+  return fogVisionSources({ units: game.units.filter(allied), buildings: game.buildings.filter(allied) });
+}
+
+export function applyRivalSpellControl(unit, caster, stun, slow) {
+  if (stun) applyUnitBuff(unit, 'rival_stun', caster.id, stun, { stun: 1 });
+  if (slow) applyUnitBuff(unit, 'rival_slow', caster.id, .6, { speed: slow - 1 });
+}
+
 function validRelayGround(g, h, x, z) {
   if (!g._safeTile(x, z)) return false;
   const allied = actor => !g.alliedUnits || g.alliedUnits(h, actor);
@@ -27,8 +44,8 @@ export function spellTarget(g,h,ab,input={}) {
   const range=ab.range||12;
   if(ab.target==='enemy') {
     const id=input.id??h.focusId??h.target?.id;
-    const enemy=g.zombies.find(z=>z.id===id&&!z.dead&&z.hp>0);
-    const vision=fogVisionSources(g);
+    const enemy=spellOpponents(g,h).find(z=>z.id===id&&!z.dead&&z.hp>0);
+    const vision=spellVision(g,h);
     return enemy&&d2(h,enemy)<=range**2&&vision.some(v=>d2(v,enemy)<v.radius**2)?enemy:null;
   }
   const x=input.x??h.x+Math.sin(h.facing)*range;
@@ -40,15 +57,20 @@ export function spellTarget(g,h,ab,input={}) {
 }
 function hit(g,h,e,z) {
   if(z.dead||z.hp<=0)return;
-  if(e.stun)z.stunT=Math.max(z.stunT||0,e.stun);
-  if(e.slow){z.slowT=Math.max(z.slowT||0,.6);z.slowMul=Math.min(z.slowMul??1,e.slow);}
+  if (g.level?.laneDuel) applyRivalSpellControl(z, h, e.stun, e.slow);
+  else {
+    if(e.stun)z.stunT=Math.max(z.stunT||0,e.stun);
+    if(e.slow){z.slowT=Math.max(z.slowT||0,.6);z.slowMul=Math.min(z.slowMul??1,e.slow);}
+  }
   const fractures = h.spells?.fractures;
   const fractured = e.fractureBonus && (fractures?.[z.id] || 0) > g.time;
   if (fractured) {
     delete fractures[z.id];
     g.emit({ type: 'fractureburst', fromId: h.id, targetId: z.id, x: z.x, z: z.z });
   }
-  g.damageZombie(z,e.damage+(fractured ? e.fractureBonus : 0),h.x,h.z,e.types||null,null,!!e.pure);
+  const damage = e.damage + (fractured ? e.fractureBonus : 0);
+  if (g.level?.laneDuel) g._damageUnit(z, damage, null, h);
+  else g.damageZombie(z, damage, h.x, h.z, e.types || null, null, !!e.pure);
   if(h.def.fierySoul){const s=spellState(h);s.soul=Math.min(7,s.soul+1);s.soulT=16;}
 }
 export function castSpell(g,h,slot,input={}) {
@@ -112,9 +134,10 @@ export function updateSpells(g,h,dt) {
     for (const id of Object.keys(s.fractures)) if (s.fractures[id] <= g.time) delete s.fractures[id];
   }
   const keep=[],zoneHits=new Map();
+  const opponents = s.effects.length ? spellOpponents(g, h) : [];
   for(const e of s.effects) {
     if (e.kind === 'redeploy' && h.stunT > 0) continue;
-    if (e.channel && (h.dead || h.mx || h.mz || h.moving || h.orderKind === 'move' || h.dodgeT > 0)) continue;
+    if (e.channel && (h.dead || h.mx || h.mz || h.moving || h.orderKind === 'move' || h.dodgeT > 0 || (g.level?.laneDuel && unitBuffMod(h, 'stun')))) continue;
     // Spend only the portion of this tick after the wind-up ends.
     let activeDt=dt;
     if(e.delay>0){const delay=e.delay;e.delay=Math.max(0,delay-dt);activeDt=Math.max(0,dt-delay);if(!activeDt){keep.push(e);continue;}}
@@ -123,14 +146,14 @@ export function updateSpells(g,h,dt) {
       e.t-=activeDt;
       if(e.t>0){for(const z of g.zombies)if(!z.dead&&e.targets.includes(z.id)){z.targetU=h;z.retarget=Math.max(z.retarget||0,.3);z.state=2;}keep.push(e);}
     } else if(e.kind==='curse') {
-      const z=g.zombies.find(z=>z.id===e.targetId&&!z.dead);
+      const z=opponents.find(z=>z.id===e.targetId&&!z.dead);
       if(!z||(z.killCount||0)!==e.kills)continue;
       const duration=Math.min(activeDt,e.t);e.t-=duration;hit(g,h,{...e,damage:e.damage*duration},z);
       if(e.t>0&&!z.dead)keep.push(e);
     } else if(e.kind==='wave') {
       const travel=Math.min(e.remaining,e.speed*activeDt),ax=e.x,az=e.z;
       e.x+=e.dx*travel;e.z+=e.dz*travel;e.remaining-=travel;
-      for(const z of g.zombies) {
+      for(const z of opponents) {
         if(z.dead||e.hit.includes(z.id))continue;
         const along=Math.max(0,Math.min(travel,(z.x-ax)*e.dx+(z.z-az)*e.dz));
         if((z.x-ax-e.dx*along)**2+(z.z-az-e.dz*along)**2<=e.radius**2){e.hit.push(z.id);hit(g,h,e,z);}
@@ -158,8 +181,9 @@ export function updateSpells(g,h,dt) {
       }
     } else if(e.kind==='ward') {
       const duration=Math.min(activeDt,e.t);e.t-=duration;
-      for(const z of g.zombies)if(!z.dead&&d2(e,z)<=e.radius**2){
-        if(e.slow){z.slowT=Math.max(z.slowT||0,.6);z.slowMul=Math.min(z.slowMul??1,e.slow);}
+      for(const z of opponents)if(!z.dead&&d2(e,z)<=e.radius**2){
+        if (g.level?.laneDuel) applyRivalSpellControl(z, h, 0, e.slow);
+        else if(e.slow){z.slowT=Math.max(z.slowT||0,.6);z.slowMul=Math.min(z.slowMul??1,e.slow);}
         if(e.damage)hit(g,h,{...e,damage:e.damage*duration,stun:0},z);
       }
       if(e.heal)for(const ally of g.units)if((!g.alliedUnits||g.alliedUnits(h,ally))&&!ally.dead&&ally.hp>0&&d2(e,ally)<=e.radius**2)ally.hp=Math.min(ally.maxHp,ally.hp+e.heal*duration);
@@ -167,19 +191,19 @@ export function updateSpells(g,h,dt) {
       g.emit({type:'brewzone',x:e.x,z:e.z,r:e.radius,color:e.color||0x8fd6ff});
     } else if(e.kind==='zone') {
       const duration=Math.min(activeDt,e.t);e.t-=duration;
-      for(const z of g.zombies)if(!z.dead&&d2(e,z)<=e.radius**2){
+      for(const z of opponents)if(!z.dead&&d2(e,z)<=e.radius**2){
         const damage=e.damage*duration,prior=zoneHits.get(z.id);
         if(!prior||prior.effect.damage<damage)zoneHits.set(z.id,{target:z,effect:{...e,damage}});
       }
       if(e.t>0)keep.push(e);
       g.emit({type:'brewzone',x:e.x,z:e.z,r:e.radius,color:e.color||0xffb347});
     } else if(e.kind==='blast') {
-      for(const z of g.zombies)if(d2(e,z)<=e.radius**2)hit(g,h,e,z);
+      for(const z of opponents)if(d2(e,z)<=e.radius**2)hit(g,h,e,z);
       g.emit({type:'groundstrike',x:e.x,z:e.z,radius:e.radius,color:e.color||0xff7844});
     } else if(e.kind==='bolt'||e.kind==='cull') {
-      const z=g.zombies.find(z=>z.id===e.targetId&&!z.dead);
+      const z=opponents.find(z=>z.id===e.targetId&&!z.dead);
       if(z){
-        if(e.radius){for(const other of g.zombies)if(d2(z,other)<=e.radius**2)hit(g,h,e,other);}else hit(g,h,e,z);
+        if(e.radius){for(const other of opponents)if(d2(z,other)<=e.radius**2)hit(g,h,e,other);}else hit(g,h,e,z);
         if(e.kind==='cull'&&z.boss&&z.dead){setAbilityCooldown(h,e.slot,0);s.cullArmor=(s.cullArmor||0)+.015;}g.emit({type:'shot',kind:'hero',heroKey:h.key,abilityKey:e.key,fromId:h.id,fx:h.x,fz:h.z,tx:z.x,tz:z.z,fy:1,targetAirHeight:z.def?.airHeight});}
     }
   }
@@ -207,9 +231,10 @@ export function rollSpellAttack(g,h,target,damage) {
   return {damage,onHit};
 }
 
-export function applySpellAttackImpact(g,target,onHit,fx,fz) {
+export function applySpellAttackImpact(g,target,onHit,fx,fz,caster = null) {
   if(!onHit || target.dead || target.hp<=0)return;
-  target.stunT=Math.max(target.stunT||0,onHit.stun||0);
+  if (g.level?.laneDuel && caster) applyRivalSpellControl(target, caster, onHit.stun, 0);
+  else target.stunT=Math.max(target.stunT||0,onHit.stun||0);
   if(!target.boss&&onHit.knockback){
     const d=Math.hypot(target.x-fx,target.z-fz)||1;
     const x=target.x+(target.x-fx)/d*onHit.knockback,z=target.z+(target.z-fz)/d*onHit.knockback;

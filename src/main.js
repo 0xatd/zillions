@@ -50,7 +50,7 @@ import {FriendParty,partyCode} from './friend-party.js';
 import {showFriendParty} from './friend-party-ui.js';
 import {visibleInFog} from './fog-of-war.js';
 import {eventHearingGain, hearingGain} from './audio-distance.js';
-import { spellTarget, spellManaCost } from './hero-spells.js';
+import { spellOpponents, spellTarget, spellManaCost } from './hero-spells.js';
 import { heroAbility, abilityCooldown } from './hero-abilities.js';
 import { chapterLeaderStyle, chapterIdentity, chapterFounder, CHAPTER_LEADERS, leaderAvailable, leaderRecord, recruitmentAllowed } from './chapter.js';
 import { QUICK_DEFAULTS, coachAdvance, coachApply, coachComplete, coachPlan, coachStep, firstSiegeRecovery, freshCoach, leaderHeroKey, localRetryHeroes, normalizeQuickSetup, pauseIntent, randomizeQuickSetup, ridePointer, fittedLabel } from './first-run.js';
@@ -115,7 +115,7 @@ import { applyColorPipeline, createRoomEnvironment, disposePresentationMaterial,
 import { HordeArt, buildShardGeometry } from './horde-art.js';
 import { buildUnitModel } from './unit-art.js';
 import { animateArsenal, arsenalHeight, buildArsenalModel, hasArsenalModel } from './arsenal-art.js';
-import { buildRykusTellRig, rykusChannel, rykusChannelPose, syncRykusTells } from './rykus-presentation.js';
+import { buildRykusTellRig, clearRykusFields, rykusChannel, rykusChannelPose, syncRykusFields, syncRykusTells } from './rykus-presentation.js';
 import { rykusRiflePose } from './rykus-animation.js';
 import { bindRykusRig } from './rykus-rig.js';
 import { buildBuildingMesh } from './building-art.js';
@@ -1493,6 +1493,7 @@ class App {
 
   _clearWorldMeshes() {
     clearTynorCues(this);
+    clearRykusFields(this);
     for (const rec of this.buildingMeshes?.values() || []) {
       this.scene.remove(rec.mesh);
       this._disposeObject3D(rec.mesh);
@@ -8537,7 +8538,7 @@ class App {
       let railTarget = null;
       if (channel) {
         rykusVision ||= fogVisionSources(g);
-        railTarget = g.zombies.find(target => target.id === channel.targetId && !target.dead
+        railTarget = spellOpponents(g, u).find(target => target.id === channel.targetId && !target.dead
           && visibleInFog(rykusVision, target.x, target.z)) || null;
         if (railTarget) rec.mesh.rotation.y = Math.atan2(railTarget.x - u.x, railTarget.z - u.z);
       }
@@ -8627,15 +8628,12 @@ class App {
         }
       }
       if (rykus) {
-        const hasField = u.spells?.effects.some(effect => effect.key === 'shrapnel');
-        if (hasField) rykusVision ||= fogVisionSources(g);
         const source = railTarget ? this._muzzlePoint({
           fromId: u.id, fx: u.x, fz: u.z, tx: railTarget.x, tz: railTarget.z,
         }, 'sniper') : null;
         syncRykusTells(rykus, rec.mesh, u, {
           channel, target: railTarget, source, time: t,
           groundY: (x, z) => this.map.groundY(x, z),
-          visible: (x, z) => visibleInFog(rykusVision, x, z),
         });
       }
       if (u.hero) {
@@ -8857,6 +8855,7 @@ class App {
       cue(target.x,target.z,.45,(hero.orderId===target.id||hero.focusId===target.id)?0xffc44c:0xff7777,.9);
     }
     syncTynorCues(this, g, hero, visible);
+    syncRykusFields(this, g.heroes, visible, performance.now() / 1000);
   }
 
   // Outline what the player selected: own units with a ring each, an
