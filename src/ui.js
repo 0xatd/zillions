@@ -17,7 +17,7 @@ import { buildCardHtml } from './build-panel.js';
 import { constructionPercent, constructionTimeLeft } from './plot-presentation.js';
 import { publicRoomSetup } from './lobby-reliability.js';
 import { spellManaCost } from './hero-spells.js';
-import { heroAbilities, abilityCooldown } from './hero-abilities.js';
+import { heroAbilities, heroAbilityEntries, abilityCooldown } from './hero-abilities.js';
 import { CHAPTER_CULTURES, recruitmentAllowed, CHAPTER_ROSTER_LIMIT, CHAPTER_LEADERS, CHAPTER_COLORS, CHAPTER_EMBLEMS, chapterIdentity, chapterFounder, chapterCities, conquestCount, leaderAvailable, leaderRecord } from './chapter.js';
 // DOM HUD and menus. The outer shell is multiplayer-first: Play Online leads
 // to the lobby, while Play Solo contains Story Campaign and Survival. Both
@@ -3531,14 +3531,18 @@ export class UI {
       const foundingWithKit = founding && !game.castleCapture && !instantTownClaim && !!h.def.abilities;
       slots.closest('.hud-actions')?.classList.toggle('founding-with-kit', foundingWithKit);
       slots.hidden = false;
-      const slotMarkup = heroAbilities(h.def).map((ability, slot) => {
-        if (!ability || ability.passive || (slot === 0 && !foundingWithKit)) return '';
+      const slotMarkup = heroAbilityEntries(h.def).map(({ ability, slot, position }) => {
+        if (!ability || (slot === 0 && !foundingWithKit)) return '';
+        const label = this._abilityPositionLabel(h.def, position);
+        if (ability.passive) {
+          if (!h.def.abilitySlots || position >= 4) return '';
+          return `<button type="button" disabled class="hud-ability hud-passive" aria-label="${escapeHtml(ability.name + ', passive')}" title="${escapeHtml(ability.desc || '')}"><kbd>${escapeHtml(label)}</kbd>${abilityGlyph(ability)}<span class="hud-ability-name">${escapeHtml(ability.name)}</span><span class="hud-ability-meta">Passive</span></button>`;
+        }
         const cd = abilityCooldown(h, slot);
         const charge=h.spells?.charges?.[slot];
         const empty=charge?.count===0;
         const noMana=(h.spells?.mana ?? h.def.mana ?? 0)<spellManaCost(h,slot);
-        const label = abilityKeyLabel(this._binds || loadBinds(), slot);
-        return `<button class="hud-ability" data-ability-slot="${slot}" ${h.dead || cd > 0 || empty || noMana || ability.passive ? 'disabled' : ''} aria-label="${escapeHtml(ability.name)}" title="${escapeHtml(`${ability.name} — ${ability.desc || ''}`)}"><kbd>${label}</kbd>${abilityGlyph(ability)}<span class="hud-ability-name">${escapeHtml(ability.name)}</span><small>${noMana ? 'Low mana' : empty ? Math.ceil(charge.t)+'s' : cd > 0 ? Math.ceil(cd) + 's' : ''}</small></button>`;
+        return `<button class="hud-ability${position >= 4 ? ' hud-secondary-ability' : ''}" data-ability-slot="${slot}" ${h.dead || cd > 0 || empty || noMana ? 'disabled' : ''} aria-label="${escapeHtml(ability.name)}" title="${escapeHtml(`${ability.name} — ${ability.desc || ''}`)}"><kbd>${label}</kbd>${abilityGlyph(ability)}<span class="hud-ability-name">${escapeHtml(ability.name)}</span><small>${noMana ? 'Low mana' : empty ? Math.ceil(charge.t)+'s' : cd > 0 ? Math.ceil(cd) + 's' : ''}</small></button>`;
       }).join('');
       if (this._abilitySlotMarkup !== slotMarkup) {
         this._abilitySlotMarkup = slotMarkup;
@@ -4094,12 +4098,22 @@ export class UI {
     if (!silent) this.cb.onHeroPick?.(heroKey);
   }
 
+  _abilityPositionLabel(hero, position) {
+    const binds = this._binds || loadBinds();
+    // An automatically parked W still identifies the passive position for
+    // Rykus while the key itself is free to pan the camera.
+    const parked = this._feel?.parked?.ability2;
+    if (hero.abilitySlots && position === 1 && parked?.to === binds.ability2) {
+      return keyLabel(parked.from);
+    }
+    return abilityKeyLabel(binds, position);
+  }
+
   _renderAbilityPreview(selector, heroKey) {
     const host = this.root.querySelector(selector);
     if (!host) return;
     const hero = HEROES[heroKey] || HEROES.scott;
-    const binds = this._binds || loadBinds();
-    host.innerHTML = abilityBar(hero, [0, 1, 2, 3, 4, 5].map((slot) => abilityKeyLabel(binds, slot))).map((slot) => `<div class="qslot ${slot.state}" title="${escapeHtml(slot.detail)}"><kbd>${slot.key}</kbd><span>${slot.icon}</span><b>${escapeHtml(slot.name)}</b></div>`).join('');
+    host.innerHTML = abilityBar(hero, [0, 1, 2, 3, 4, 5].map((position) => this._abilityPositionLabel(hero, position))).map((slot) => `<div class="qslot ${slot.state}" title="${escapeHtml(slot.detail)}"><kbd>${slot.key}</kbd><span>${slot.icon}</span><b>${escapeHtml(slot.name)}</b></div>`).join('');
   }
 
   _wireQuickSetup() {

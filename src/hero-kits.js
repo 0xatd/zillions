@@ -24,6 +24,8 @@ export const SNIPER_KIT = {
   levelHp:30,levelDmg:4,regen:2,mana:500,manaRegen:4,
   aura:null,passives:[],
   headshot:{chance:.4,damage:[20,50,110],stun:[.2,.3,.5]},keenScope:.015,
+  // Q/W/E/R positions map to stable simulation slot IDs.
+  abilitySlots: [0, 3, 1, 2, 4, 5],
   abilities:[
     {key:'shrapnel',name:'Microdrone Field',icon:'💥',spell:'zone',target:'point',cd:.2,mana:75,range:18,radius:4,delay:1.2,duration:10,damage:[30,45,75],slow:.75,charges:3,recharge:35,types:{thermal:1},color:0x66e8ff,desc:'Three charges. Aim a delayed ten-second zone that damages and slows enemies. One charge returns every 35 seconds.'},
     {key:'take_aim',name:'Optic Overclock',icon:'🔭',spell:'aim',target:'self',cd:[22,20,16],mana:50,duration:3,rangeBonus:[1,2,3],desc:'For three seconds, gain range and guaranteed Precision Shocks at the cost of 65% movement speed.'},

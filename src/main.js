@@ -9434,8 +9434,9 @@ class App {
         }
         case 'ability1': case 'ability2': case 'ability3': case 'ability4': {
           e.preventDefault();
-          const slot = castSlot(act, isHeld(binds, this.keys, 'second_bar'));
-          if (slot != null) this.tryCast(slot);
+          const def = this.myHero()?.def;
+          const slot = castSlot(act, isHeld(binds, this.keys, 'second_bar'), def);
+          if (slot != null && !heroAbility(def, slot)?.passive) this.tryCast(slot);
           break;
         }
         case 'hero_stop': case 'hero_hold':

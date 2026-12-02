@@ -4,6 +4,8 @@
 // command: the slot or the order kind is chosen from the action, not the letter.
 // Impact cues are presentation hints. They never write simulation state.
 
+import { heroAbilitySlot } from './hero-abilities.js';
+
 export function quantizeOrder(x, z) {
   const q = (n) => Math.round(Number(n) * 64) / 64;
   return { x: q(x), z: q(z) };
@@ -119,10 +121,10 @@ export function applySelection(current, ids, { shift = false, toggle = false } =
 
 // Slots 0–3 are the four ability keys. The secondary bar shifts the first two
 // into slots 4 and 5. Rebinding the key does not change the slot.
-export function castSlot(action, secondBar = false) {
+export function castSlot(action, secondBar = false, heroDef) {
   const base = { ability1: 0, ability2: 1, ability3: 2, ability4: 3 }[action];
   if (base == null) return null;
-  return secondBar && base < 2 ? base + 4 : base;
+  return heroAbilitySlot(heroDef, secondBar && base < 2 ? base + 4 : base);
 }
 
 const WASD = { w: 'up', a: 'left', s: 'down', d: 'right' };

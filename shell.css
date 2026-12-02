@@ -2047,3 +2047,10 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
 @media (prefers-reduced-motion: reduce) {
   #hero-level-up {animation: none;}
 }
+
+#command-deck.armored-console .hud-actions .hud-passive:disabled {opacity:1;cursor:default;}
+#command-deck.armored-console .hud-actions .hud-passive:disabled .hud-glyph {filter:saturate(.65);}
+#command-deck.armored-console #ability-slots .hud-secondary-ability {grid-row:3;max-height:40px;}
+@media(max-width:760px),(max-height:500px) {
+ #command-deck.armored-console #ability-slots .hud-secondary-ability {grid-row:2;}
+}
