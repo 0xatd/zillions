@@ -304,8 +304,8 @@ Click/tap a unit to inspect it. An in-range enemy offers **Focus attacks**
 for your hero only; **Clear attack focus** restores automatic targeting.
 Inspection alone never changes orders. Use **Items** to read carried gear.
 
-Army stances take F1–F4 rather than the number row, so 1 and 2 stay reserved
-for a future consumable system. Q, W, E, and R cast abilities. V dodges.
+Army stances use F1–F4 and builder focus uses the 1–0 number row.
+Q, W, E, and R cast active abilities. V dodges.
 In Custom Games with standard town founding, enter a gold site's circle and
 press **Claim** (or **B**) to raise the Keep immediately for 40 gold. Clicking a
 distant flag lets you ride there before deciding to claim. Castle occupation
