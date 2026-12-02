@@ -1,3 +1,4 @@
+import { clearTynorCues, syncTynorCues } from './tynor-visuals.js';
 import { plotPresentationRole } from './plot-presentation.js';
 import { plotUnderPointer, siteUnderPointer } from './battlefield-picking.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
@@ -49,7 +50,7 @@ import {FriendParty,partyCode} from './friend-party.js';
 import {showFriendParty} from './friend-party-ui.js';
 import {visibleInFog} from './fog-of-war.js';
 import {eventHearingGain, hearingGain} from './audio-distance.js';
-import { spellTarget, spellManaCost } from './hero-spells.js';
+import { spellOpponents, spellTarget, spellManaCost } from './hero-spells.js';
 import { heroAbility, abilityCooldown } from './hero-abilities.js';
 import { chapterLeaderStyle, chapterIdentity, chapterFounder, CHAPTER_LEADERS, leaderAvailable, leaderRecord, recruitmentAllowed } from './chapter.js';
 import { QUICK_DEFAULTS, coachAdvance, coachApply, coachComplete, coachPlan, coachStep, firstSiegeRecovery, freshCoach, leaderHeroKey, localRetryHeroes, normalizeQuickSetup, pauseIntent, randomizeQuickSetup, ridePointer, fittedLabel } from './first-run.js';
@@ -114,6 +115,9 @@ import { applyColorPipeline, createRoomEnvironment, disposePresentationMaterial,
 import { HordeArt, buildShardGeometry } from './horde-art.js';
 import { buildUnitModel } from './unit-art.js';
 import { animateArsenal, arsenalHeight, buildArsenalModel, hasArsenalModel } from './arsenal-art.js';
+import { buildRykusTellRig, clearRykusFields, rykusChannel, rykusChannelPose, syncRykusFields, syncRykusTells } from './rykus-presentation.js';
+import { rykusRiflePose } from './rykus-animation.js';
+import { bindRykusRig } from './rykus-rig.js';
 import { buildBuildingMesh } from './building-art.js';
 import { MenuVignette } from './menu-vignette.js';
 import { loadMeta, awardRun } from './meta.js';
@@ -1266,9 +1270,10 @@ class App {
     const daily = mode === 'daily' ? (this._dailyChallenge || dailyChallenge(dailyKey())) : null;
     const levelId = snap ? snap.level || 1 : daily ? daily.levelId : mp ? mp.level || 1 : this.ui.selectedLevel || 1;
     const level = levelById(levelId);
-    if(level.castleTrial)this._customBattle=true; // never grant campaign progression or rewards
+    if(level.castleTrial || level.laneTest)this._customBattle=true; // never grant campaign progression or rewards
     const seed = snap ? snap.seed : daily ? daily.mapSeed : level.seed;
-    const heroKeys = snap ? snap.heroKeys : daily ? daily.hero : mp ? mp.heroes : { k: heroKey, camp: this.campFor(heroKey) };
+    const heroKeys = snap ? snap.heroKeys : daily ? daily.hero : mp ? mp.heroes
+      : level.laneDuel ? [{ k: heroKey }, this.ui.selectedComputerHero() || 'sniper'] : { k: heroKey, camp: this.campFor(heroKey) };
     // The base culture: a resumed run keeps its own, a guest takes the host's,
     // a fresh solo/host run uses the setup pick. It sets which army the camps
     // muster (sim) and which kit the base is built from (art).
@@ -1442,6 +1447,10 @@ class App {
     if (this.ui.setControlMode) this.ui.setControlMode();
     this.ui.showBanner(replay
       ? `${level.name} — replay. Pause, change speed, or scrub. Follow the leader, or fly the camera.`
+      : level.laneDuel
+      ? 'Computer Duel — lead your troops and destroy the rival Keep.'
+      : level.laneTest
+      ? 'Twin Outposts — fight beside your troops, upgrade the West Keep, and destroy the East Outpost.'
       : level.terrainStudy
       ? `${level.name} — explore the landscape and choose a founding pocket. No enemy waves in this pass.`
       : mode === 'daily'
@@ -1455,7 +1464,7 @@ class App {
       : `${level.name} — raze every hive, then break the counterattack. ${level.boss.icon} ${level.boss.name} leads it.`, '', 4500);
     const h = this.myHero();
     if (h) this.focus.set(h.x, 0, h.z);
-    const skipIntro = replay || this._skipMissionIntro || (this.profile.games > 0);
+    const skipIntro = replay || level.laneTest || this._skipMissionIntro || (this.profile.games > 0);
     this._skipMissionIntro = false;
     if (!replay && !snap && !mp && mode === 'campaign' && !skipIntro && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.missionIntro = { elapsed: 0, distance: this.camDist };
@@ -1463,7 +1472,7 @@ class App {
     }
     // Opening lessons open on arrival, not on the first wave: the frame loop
     // starts them on the first frame the mission intro is gone.
-    this._pendingLessons = !replay && this.mpRole !== 'spectator';
+    this._pendingLessons = !replay && !level.laneTest && this.mpRole !== 'spectator';
   }
 
   // The first lesson fires on 'Enter battlefield' (or the intro's own end).
@@ -1483,6 +1492,8 @@ class App {
   }
 
   _clearWorldMeshes() {
+    clearTynorCues(this);
+    clearRykusFields(this);
     for (const rec of this.buildingMeshes?.values() || []) {
       this.scene.remove(rec.mesh);
       this._disposeObject3D(rec.mesh);
@@ -4121,7 +4132,7 @@ class App {
   }
 
   async _requestShareInvite() {
-    if (levelById(this.ui.selectedLevel)?.localOnly) { this.ui.showBanner('This terrain study is solo only.', '', 3000); return; }
+    if (levelById(this.ui.selectedLevel)?.localOnly) { this.ui.showBanner('This map is solo only.', '', 3000); return; }
     this.ui._clearBusy();
     if (this.game && !this.game.over) {
       this.ui.showBanner(shareFailureCopy('started'), 'bad', 5200);
@@ -6335,7 +6346,7 @@ class App {
 
   async createCustomGame({ name, mapId, mode, mapName, difficulty, maxPlayers, visibility = 'public' } = {}) {
     if (isLocalCastleTrial(mapId) && !levelById(mapId)?.castleFlagship) { this.ui.showBanner('This preview supports local invite links only.', '', 3000); return; }
-    if (levelById(mapId)?.localOnly) { this.ui.showBanner('This terrain study is solo only.', '', 3000); return; }
+    if (levelById(mapId)?.localOnly) { this.ui.showBanner('This map is solo only.', '', 3000); return; }
     this._worldEncounter=null;
     if (this.authStatus?.enabled && !this.authStatus.signedIn) {
       this.ui.showBanner('Sign in from Account to host a lobby, or use Invite by link.', '', 4500);
@@ -6966,6 +6977,15 @@ class App {
         if (rig.turret) rig.turret.rotation.y = Math.atan2(v.sx, v.sz) - rec.mesh.rotation.y;
         const point = rig.muzzle.getWorldPosition(new THREE.Vector3());
         return { x: point.x + fx - u.x, y: point.y, z: point.z + fz - u.z };
+      }
+      const rykusMuzzle = u?.hero && u.key === 'sniper' && rec.mesh.userData.rykusMuzzle;
+      if (rykusMuzzle && rec.mesh.visible) {
+        const offset = rykusMuzzle.getWorldPosition(new THREE.Vector3()).sub(rec.mesh.position);
+        const yaw = Math.atan2(v.sx, v.sz) - rec.mesh.rotation.y;
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        return { x: fx + offset.x * c + offset.z * s,
+          y: this.map.groundY(fx, fz) + wallHeight(u) + offset.y,
+          z: fz + offset.z * c - offset.x * s };
       }
       if (u && u.hero) {
         side = u.key === 'scott' ? 0.26 : 0.3;
@@ -8186,6 +8206,7 @@ class App {
       // Toy-kit geometry is shared with its template — never free it here.
       if (o.geometry && !o.geometry.userData.kitShared && !o.userData.sharedGeometry) o.geometry.dispose();
       if (o.isInstancedMesh) o.dispose();
+      o.userData.rykusSkeleton?.dispose();
       if (o.userData.ink) return; // shared ink-outline material
       const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
       for (const mat of mats) {
@@ -8258,7 +8279,16 @@ class App {
     if (u.hero) {
       const d = u.def;
       const model = this._heroBody(u);
+      if (u.key === 'sniper' && model.kind === 'marine') {
+        const rig = bindRykusRig(model.node);
+        if (rig) Object.assign(model, rig);
+      }
       body.add(model.node);
+      if (u.key === 'sniper') {
+        g.userData.rykusMuzzle = assetPart(model.node, 'socket_muzzle');
+        g.userData.rykusTells = buildRykusTellRig();
+        g.add(g.userData.rykusTells.node);
+      }
       g.userData.heroArt = model.kind;
       g.userData.limbs = model.limbs;
       if (model.kind === 'marine') {
@@ -8409,6 +8439,7 @@ class App {
     const marineLodFar = this.camDist > 78 ? 0 : this.camDist * lodFactor;
     let marinesSeen = 0;
     const g = this.game,vision=g.castleRelations?fogVisionSources(g):null;
+    let rykusVision = vision;
     const seen = new Set();
     for (const u of g.units) {
       seen.add(u.id);
@@ -8502,9 +8533,28 @@ class App {
       const pose = unitPose(artState, t * (artState === 'run' ? 10 : 1.8) + u.id, {
         pulse: cuePulse, melee: attackKind === 'melee',
       });
-      if(u.hero && u.attack && !rec.hit && !rec.cast){
-        const prep=1-u.attack.t/u.attack.duration;
-        Object.assign(pose,{y:0,z:-.1*prep,pitch:.18*prep,roll:-.08*prep});
+      const rykus = rec.mesh.userData.rykusTells;
+      const channel = rykus ? rykusChannel(u) : null;
+      let railTarget = null;
+      if (channel) {
+        rykusVision ||= fogVisionSources(g);
+        railTarget = spellOpponents(g, u).find(target => target.id === channel.targetId && !target.dead
+          && visibleInFog(rykusVision, target.x, target.z)) || null;
+        if (railTarget) rec.mesh.rotation.y = Math.atan2(railTarget.x - u.x, railTarget.z - u.z);
+      }
+      if (rykus && rec.railKick > 0) {
+        const progress = 1 - rec.railKick / 0.34;
+        rec.railKick = Math.max(0, rec.railKick - dt);
+        if (!u.moving && !rec.hit) Object.assign(pose, rykusRiflePose('rail', progress));
+      } else if (channel && !rec.hit) {
+        Object.assign(pose, rykusChannelPose(channel.delay));
+        pose.armPitch = -0.18 * clamp((2 - channel.delay) / .34, 0, 1);
+      } else if (u.hero && u.attack && !rec.hit && !rec.cast) {
+        const prep = 1 - u.attack.t / u.attack.duration;
+        if (rykus && attackKind === 'hero') Object.assign(pose, rykusRiflePose('aim', prep));
+        else Object.assign(pose, { y: 0, z: -.1 * prep, pitch: .18 * prep, roll: -.08 * prep });
+      } else if (rykus && attackKind === 'hero' && artState === 'attack') {
+        Object.assign(pose, rykusRiflePose('recoil', 1 - attackPulse));
       }
       const weaponParts = rec.mesh.userData.weaponParts || [];
       for (const part of weaponParts) {
@@ -8534,7 +8584,10 @@ class App {
         if (limbs.legL) limbs.legL.rotation.x = stride;
         if (limbs.legR) limbs.legR.rotation.x = -stride;
         if (rec.mesh.userData.twoHanded) {
-          applyTwoHandArms(limbs, twoHandArmCues({
+          if (pose.armPitch != null) {
+            if (limbs.armL) limbs.armL.rotation.x = pose.armPitch;
+            if (limbs.armR) limbs.armR.rotation.x = pose.armPitch;
+          } else applyTwoHandArms(limbs, twoHandArmCues({
             stride,
             attacking: !!(u.hero && u.attack),
             attackT: u.attack?.t ?? 0,
@@ -8573,6 +8626,15 @@ class App {
             part.rotation.x = rr.x - 0.2 * attackPulse;
           }
         }
+      }
+      if (rykus) {
+        const source = railTarget ? this._muzzlePoint({
+          fromId: u.id, fx: u.x, fz: u.z, tx: railTarget.x, tz: railTarget.z,
+        }, 'sniper') : null;
+        syncRykusTells(rykus, rec.mesh, u, {
+          channel, target: railTarget, source, time: t,
+          groundY: (x, z) => this.map.groundY(x, z),
+        });
       }
       if (u.hero) {
         if (u === this.myHero()) {
@@ -8778,11 +8840,22 @@ class App {
       const ab=heroAbility(hero.def,this.pendingAbility);if(ab?.range)cue(hero.x,hero.z,ab.range,0x7edac1,.4);
     }
     for(const caster of g.heroes)for(const e of caster.spells?.effects||[]){
-      if((e.kind==='blast'||e.kind==='zone')&&visible(e.x,e.z))cue(e.x,e.z,e.radius,e.delay>0?0xffce68:0x7edac1,.65);
+      if ((e.kind === 'blast' || e.kind === 'zone' || e.kind === 'ward') && e.key !== 'shrapnel' && visible(e.x, e.z)) {
+        cue(e.x, e.z, e.radius, e.color || (e.delay > 0 ? 0xffce68 : 0x7edac1), .65);
+        if (e.key === 'phase_brake' || e.key === 'compression_well') {
+          const delay = caster.def.abilities[e.slot].delay;
+          if (e.delay > 0) cue(e.x, e.z, Math.max(.15, e.radius * (1 - e.delay / delay)), 0xf0d6ff, .7);
+        }
+      }
+      if ((e.kind === 'reinforce' || e.kind === 'redeploy') && visible(e.x, e.z)) {
+        cue(e.x, e.z, e.radius, e.color, .9);
+      }
     }
     if(hero&&!hero.dead&&target&&!target.dead&&visible(target.x,target.z)) {
       cue(target.x,target.z,.45,(hero.orderId===target.id||hero.focusId===target.id)?0xffc44c:0xff7777,.9);
     }
+    syncTynorCues(this, g, hero, visible);
+    syncRykusFields(this, g.heroes, visible, performance.now() / 1000);
   }
 
   // Outline what the player selected: own units with a ring each, an
@@ -9175,7 +9248,7 @@ class App {
         const screen=world.clone().project(this.camera);
         if(screen.z< -1||screen.z>1)continue;
         const distance=Math.hypot(rect.left+(screen.x+1)*rect.width/2-e.clientX,rect.top+(1-screen.y)*rect.height/2-e.clientY);
-        if(distance<closest){closest=distance;best={unit,enemy,world};}
+        if(distance<closest){closest=distance;best={unit,enemy:enemy || rivalInView(this.game, unit),world};}
       }
       if (this.pendingAbility != null) {
         const slot=this.pendingAbility,h=this.myHero(),ab=heroAbility(h?.def,slot);
@@ -9841,6 +9914,10 @@ class App {
 
   tryCast(slot = 0) {
     if (!this.game) return;
+    if (this.pendingAbility === slot) {
+      this.pendingAbility = null;
+      return;
+    }
     const h = this.myHero();
     if (!h || h.dead) return;
     if (!heroAbility(h.def, slot) || heroAbility(h.def, slot).passive || abilityCooldown(h, slot) > 0) { this.audio.deny(); return; }
@@ -9848,7 +9925,7 @@ class App {
     if ((h.spells?.mana ?? h.def.mana ?? 0) < spellManaCost(h,slot) || h.spells?.charges?.[slot]?.count === 0) {this.audio.deny();return;}
     if (ab.target==='point' || ab.target==='enemy') {
       this.pendingAbility=slot;
-      this.ui.showBanner(`${ab.name}: select ${ab.target==='enemy'?'an enemy':'a point'} · ${keyLabel(this.binds().menu)} cancels`, 'info');
+      this.ui.showBanner(`${ab.name}: select ${ab.target==='enemy'?'an enemy':'a point'}. Select the ability again to cancel.`, 'info');
       return;
     }
     if (Math.random() < 0.4) this.audio.bark(h.key, 'attack');
@@ -10310,17 +10387,41 @@ class App {
           if(e.fromId===this.myHero()?.id)this._coachSawAttack=true;
           if(!visibleInFog(vision,e.fx,e.fz)&&!visibleInFog(vision,e.tx,e.tz))break;
           if(e.kind==='melee')break; // melee sound and flash belong at contact
-          this.audio.shoot(e.kind==='shotgun'?'shotgun':'soldier');
-          this._spawnProjectile(e,{dur:e.duration,impact:null});
+          if (e.heroKey === 'sniper' && e.kind === 'hero') {
+            const muzzle = this._muzzlePoint(e, 'sniper');
+            this.audio.shoot('sniper');
+            this._spawnProjectile(e, {
+              kind: 'sniper', dur: e.duration, arc: 0,
+              color: 0xffeaba, trail: 0xffcd70, impact: null,
+            });
+            this.burst(muzzle.x, muzzle.y, muzzle.z, {
+              count: 7, color: 0xffeaba, speed: 1.5, life: 0.1, size: 0.58,
+            });
+            break;
+          }
+          this.audio.shoot(e.color ? e.heroKey : e.kind === 'shotgun' ? 'shotgun' : 'soldier');
+          this._spawnProjectile(e,{dur:e.duration,impact:null,...(e.color ? { color: e.color, trail: e.color } : {})});
           const muzzle=this._muzzlePoint(e,e.kind);
-          this.burst(muzzle.x,muzzle.y,muzzle.z,{count:e.kind==='shotgun'?10:5,color:0xffdf8a,speed:1,life:.12,size:.5});
+          this.burst(muzzle.x,muzzle.y,muzzle.z,{count:e.kind==='shotgun'?10:5,color:e.color || 0xffdf8a,speed:1,life:.12,size:.5});
           break;
         }
         case 'heroimpact': {
           if(!visibleInFog(vision,e.tx,e.tz))break;
           this.hitFeedback ||= new HitFeedback(this.scene,(x,z)=>this.map.groundY(x,z));
           this.hitFeedback.show(e);
-          if(e.fromId===this.myHero()?.id&&e.damage>0)this.audio.hitConfirm(e.crit);
+          if(e.fromId===this.myHero()?.id&&e.damage>0)this.audio.hitConfirm(e.crit || e.precision);
+          if (e.heroKey === 'sniper' && e.kind === 'hero') {
+            if (e.damage > 0) {
+              const hit = this._targetPoint(e, 'sniper');
+              const strongHit = e.crit || e.precision;
+              const color = strongHit ? 0xffcc75 : 0xffeaba;
+              this.burst(hit.x, hit.y, hit.z, {
+                count: strongHit ? 12 : 6, color, speed: 2.6, life: 0.18,
+                size: 0.38, spread: 0.25, up: 0.6,
+              });
+            }
+            break;
+          }
           if(e.kind==='melee')this.audio.melee();
           this._impactRing(e.tx,e.tz,{color:e.kind==='melee'?0xffd27a:0xffefb0,radius:e.kind==='melee'?1:.55,life:.18,count:8});
           this.burst(e.tx,this.map.groundY(e.tx,e.tz)+.7,e.tz,{count:8,color:0xffd27a,speed:1.8,life:.22,size:.32,up:1});
@@ -10341,6 +10442,19 @@ class App {
             }
           }
           this._unitAttackCue(e);
+          if (e.abilityKey === 'assassinate') {
+            const rec = this.unitMeshes.get(e.fromId);
+            if (rec) rec.railKick = 0.34;
+            if (e.fromId === this.myHero()?.id) this.shake = Math.max(this.shake, 0.28);
+            const muzzle = this._muzzlePoint(e, 'sniper');
+            const hit = this._targetPoint(e, 'sniper');
+            this.audio.shoot('sniper');
+            this.stream(muzzle.x, muzzle.y, muzzle.z, hit.x, hit.y, hit.z,
+              { count: 12, color: 0x9ef5ff, size: 0.64, life: 0.2 });
+            this.burst(hit.x, hit.y, hit.z,
+              { count: 16, color: 0x9ef5ff, speed: 3, life: 0.26, size: 0.48 });
+            break;
+          }
           if (e.kind === 'melee') {
             this.audio.melee();
             this._impactRing(e.tx, e.tz, { color: 0xffd27a, count: 18, radius: 1.25, life: 0.26, size: 0.42 });
@@ -10664,10 +10778,17 @@ class App {
         case 'cast': {
           this._presentCue(e);
           const caster = this.unitMeshes.get(e.heroId);
+          if (e.key === 'assassinate') {
+            this.audio.cast(e.key);
+            break;
+          }
           if (caster) caster.cast = { t: 0.52, dur: 0.52, kind: e.key };
           this.audio.cast({ weave: 'smoke', grenade: 'shrapnel', hammer: 'sunstrike', fortify: 'shieldup', brew: 'splash', clone: 'shimmer', summon: 'shimmer' }[e.key] || e.key);
           const CAST_COLORS = {
             hammer: 0x7a9cf0, grenade: 0xd8b45e, weave: 0x7fd85e, fortify: 0x8fd0ff, brew: 0xffb347, clone: 0xffa64d, summon: 0x8fd6ff, choir: 0xf0d060,
+            shrapnel: 0x66e8ff, take_aim: 0xabbdff, assassinate: 0x9ef5ff,
+            faultline: 0xcba0ff, phase_brake: 0xb593ff, compression_well: 0x866ad1,
+            relay_field: 0x69e6d2, relief_column: 0x69e6d2, relay_step: 0x69e6d2,
             trueflight: 0xf3c53d, glass_sight: 0x9dffc2, meridian: 0xfff1c2,
             rift_lance: 0xd8721f, stillpoint: 0xffd27a, dread_well: 0x6a4fae, unmake: 0xfff1c9,
             mending_pulse: 0xb7f0c8, still_ward: 0x8fd6ff,
@@ -10713,6 +10834,16 @@ class App {
         case 'shieldproc':
           this.burst(e.x, 1.0, e.z, { count: 10, color: 0x9fd6ff, speed: 1.0, life: 0.4, size: 0.42, up: 1.4 });
           break;
+        case 'fracturemark':
+        case 'fractureburst': {
+          if (!visibleInFog(vision, e.x, e.z)) break;
+          const burst = e.type === 'fractureburst';
+          this._spawnAbilityRing(e.x, e.z, {
+            color: 0xcba0ff, radius: .28, to: burst ? 1.2 : .72, life: .24, opacity: .8, width: .16,
+          });
+          if (burst) this.burst(e.x, .7, e.z, { count: 9, color: 0xe9c6ff, speed: 2.4, life: .24, size: .38 });
+          break;
+        }
         case 'brewzone':
           this.burst(e.x, 0.2, e.z, { count: 6, color: e.color || 0xffb347, speed: 0.4, life: 0.5, size: 0.6, spread: 1.6, up: 0.4 });
           break;

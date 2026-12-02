@@ -298,8 +298,10 @@ export class UI {
       }
       this._renderCustomRows();
     };
+    q('#cu-computer').onchange = () => this._renderCustomRows();
     q('#cu-join').onclick = () => {
-      if (this._selectedArcadeMap?.supportsSolo) this.cb.onCustomPlay?.(this._selectedArcadeMap);
+      const map = this._selectedArcadeMap;
+      if (map?.supportsSolo && (!map.computerSeat || this.selectedComputerHero())) this.cb.onCustomPlay?.(map);
     };
     q('#cu-join-live').onclick = () => {
       if (this._selectedCustomGame) this.cb.onCustomJoin?.(this._selectedCustomGame);
@@ -994,6 +996,10 @@ export class UI {
     return CUSTOM_CATEGORY_LABEL[customCategory(mode, level ? levelById(level) : null)];
   }
 
+  selectedComputerHero() {
+    return this.root.querySelector('#cu-computer').value;
+  }
+
   _renderCustomRows() {
     const rooms = this._customView === 'rooms';
     this.root.querySelector('#screen-custom').classList.toggle('cu-rooms', rooms);
@@ -1081,7 +1087,11 @@ export class UI {
     }
     if (map && !rooms) this._customMapPreview(map.level);
     this.root.querySelector('#cu-invite').disabled = !map?.supportsHosting;
-    if (play) { play.textContent = 'Play solo'; play.disabled = !map?.supportsSolo; }
+    this.root.querySelector('#cu-opponent').hidden = rooms || !map?.computerSeat;
+    if (play) {
+      play.textContent = map?.computerSeat ? 'Start duel' : 'Play solo';
+      play.disabled = !map?.supportsSolo || (map.computerSeat && !this.selectedComputerHero());
+    }
     if (host) { host.textContent = 'Host game'; host.disabled = !map?.supportsHosting; }
     this.root.querySelector('#l-create-join').disabled = !!this._customOffline || !!this._customSignInRequired;
     if (join) {
@@ -3291,9 +3301,11 @@ export class UI {
       this._updateUpgradePanel(game, h);
 
       const slots = q('#ability-slots');
+      const foundingWithKit = founding && !game.castleCapture && !!h.def.abilities;
+      slots.closest('.hud-actions')?.classList.toggle('founding-with-kit', foundingWithKit);
       slots.hidden = false;
       const slotMarkup = heroAbilities(h.def).map((ability, slot) => {
-        if (!ability || ability.passive || slot === 0) return '';
+        if (!ability || ability.passive || (slot === 0 && !foundingWithKit)) return '';
         const cd = abilityCooldown(h, slot);
         const charge=h.spells?.charges?.[slot];
         const empty=charge?.count===0;
@@ -3301,7 +3313,10 @@ export class UI {
         const label = abilityKeyLabel(this._binds || loadBinds(), slot);
         return `<button class="hud-ability" data-ability-slot="${slot}" ${h.dead || cd > 0 || empty || noMana || ability.passive ? 'disabled' : ''} aria-label="${escapeHtml(ability.name)}" title="${escapeHtml(`${ability.name} — ${ability.desc || ''}`)}"><kbd>${label}</kbd>${abilityGlyph(ability)}<span class="hud-ability-name">${escapeHtml(ability.name)}</span><small>${noMana ? 'Low mana' : empty ? Math.ceil(charge.t)+'s' : cd > 0 ? Math.ceil(cd) + 's' : ''}</small></button>`;
       }).join('');
-      if (slots.innerHTML !== slotMarkup) slots.innerHTML = slotMarkup;
+      if (this._abilitySlotMarkup !== slotMarkup) {
+        this._abilitySlotMarkup = slotMarkup;
+        slots.innerHTML = slotMarkup;
+      }
 
       // The one big contextual button: found the city, or cast the signature ability.
       const big = q('#bigaction');

@@ -64,10 +64,12 @@ test('Take Aim trades movement for range and guaranteed headshots then expires',
  updateSpells(g,h,3.1);assert.equal(g.heroRange(h),range);assert.equal(spellMoveSpeed(h),1);
 });
 test('Assassinate aim is interrupted by movement and death, never silently retargets',()=>{
- for(const interrupt of ['move','death','target-death','none']){
+ for(const interrupt of ['move','click-move','death','target-death','none']){
   const g=fresh(),h=g.heroes[0];h.def=SNIPER_KIT;h.spells=null;spellState(h);const e=enemy(g,24,20),other=enemy(g,25,20);
   g.exec({t:'cast',slot:2,id:e.id});updateSpells(g,h,1);assert.equal(e.hp,5000);
-  if(interrupt==='move')h.mx=1;if(interrupt==='death')h.dead=true;if(interrupt==='target-death')e.dead=true;
+  if(interrupt==='move')h.mx=1;
+  if(interrupt==='click-move')g.exec({t:'horder',k:'move',x:21,z:20});
+  if(interrupt==='death')h.dead=true;if(interrupt==='target-death')e.dead=true;
   updateSpells(g,h,1.1);assert.equal(other.hp,5000);
   assert.equal(e.hp<5000,interrupt==='none');
  }

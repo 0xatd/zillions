@@ -28,14 +28,15 @@ test('every selectable hero has exactly one art tier, taken from what ships', ()
     if (heroArtTier(key) === 2) assert.ok(MARINE_HERO_NAMES.includes(key), `${key} needs a marine hero GLB`);
     if (heroArtTier(key) === 3) assert.ok(!MARINE_HERO_NAMES.includes(key), `${key} must not claim a GLB`);
   }
-  assert.equal(heroArtTier('tynor'), UNKNOWN_HERO_ART_TIER, 'loadable but not a roster hero');
+  assert.equal(heroArtTier('tynor'), 1);
+  assert.equal(heroArtTier('draco'), 1);
 });
 
 test('heroesByArtQuality puts the best art first and keeps roster order inside a tier', () => {
   const ordered = heroesByArtQuality().map(([key]) => key);
   const roster = Object.keys(HEROES);
   assert.deepEqual(ordered, [
-    'sniper',
+    ...roster.filter(key => ['sniper', 'tynor', 'draco'].includes(key)),
     'scott', 'alexander', 'danny', 'turtle', 'john', 'tiger', 'aaron',
     'lina', 'axe', 'sven',
   ]);
@@ -65,7 +66,7 @@ test('heroesByArtQuality sorts other selection lists by hero key and drops unkno
 
   // Unknown heroes sort after every known tier, in input order among themselves.
   const mixed = [['scott', {}], ['rykus', {}], ['sniper', {}], ['draco', {}], ['lina', {}]];
-  assert.deepEqual(heroesByArtQuality(mixed).map(([key]) => key), ['sniper', 'scott', 'lina', 'rykus', 'draco']);
+  assert.deepEqual(heroesByArtQuality(mixed).map(([key]) => key), ['sniper', 'draco', 'scott', 'lina', 'rykus']);
   assert.equal(heroArtTier('nope'), UNKNOWN_HERO_ART_TIER);
   assert.equal(heroArtTier(undefined), UNKNOWN_HERO_ART_TIER);
   assert.deepEqual(heroesByArtQuality([]), []);

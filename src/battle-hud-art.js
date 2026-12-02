@@ -31,7 +31,10 @@ export function hudGlyph(kind='bolt') {
 export function abilityGlyph(ab) {
  const s=`${ab?.key||''} ${ab?.spell||''} ${ab?.cast||''}`;
  if(ab?.key==='glass_sight')return hudGlyph('scope');
- if(ab?.key==='meridian')return hudGlyph('railshot');
+ if(ab?.key==='meridian'||ab?.key==='assassinate')return hudGlyph('railshot');
+ if(ab?.key==='shrapnel'||ab?.key==='compression_well')return hudGlyph('expand');
+ if(ab?.key==='relief_column')return hudGlyph('flight');
+ if(ab?.key==='relay_step')return hudGlyph('rally');
  return hudGlyph(/hammer|slam/.test(s)?'hammer':/grenade|axe|cull|aoeDmg/.test(s)?'grenade':/aim|snipe|trueflight|meridian|bolt/.test(s)?'aim':/heal|mend|ward|shield/.test(s)?'heal':/blink|teleport|rift|weave|storm|wave|root/.test(s)?'wave':/armor|fortify/.test(s)?'armor':'bolt');
 }
 export function itemGlyph(it) {

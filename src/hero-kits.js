@@ -18,19 +18,19 @@ export const LINA_KIT = {
 LINA_KIT.ability=LINA_KIT.abilities[0];
 
 export const SNIPER_KIT = {
-  kitStatus:'core',key:'sniper',name:'Sniper',icon:'🎯',color:0x637c46,trim:0xcdbb87,
-  tagline:'Control approaches with Shrapnel, then pick enemies off at range.',
+  kitStatus:'core',key:'sniper',name:'Rykus',icon:'🎯',color:0x637c46,trim:0xcdbb87,
+  tagline:'Long-range sniper. Slow the lane with a microdrone field, then pick enemies off at range.',
   hp:320,dmg:32,range:11,rof:1.2,speed:4.2,noise:16,two_handed:true,
   levelHp:30,levelDmg:4,regen:2,mana:500,manaRegen:4,
   aura:null,passives:[],
   headshot:{chance:.4,damage:[20,50,110],stun:[.2,.3,.5]},keenScope:.015,
   abilities:[
-    {key:'shrapnel',name:'Shrapnel',icon:'💥',spell:'zone',target:'point',cd:.2,mana:75,range:18,radius:4,delay:1.2,duration:10,damage:[30,45,75],slow:.75,charges:3,recharge:35,types:{thermal:1},desc:'Three charges. Aim a delayed ten-second zone that damages and slows enemies. One charge returns every 35 seconds.'},
-    {key:'take_aim',name:'Take Aim',icon:'🔭',spell:'aim',target:'self',cd:[22,20,16],mana:50,duration:3,rangeBonus:[1,2,3],desc:'For three seconds, gain range and guaranteed Headshots at the cost of 65% movement speed.'},
-    {key:'assassinate',name:'Assassinate',icon:'🎯',spell:'bolt',target:'enemy',cd:[20,15,10],mana:175,range:30,delay:2,channel:true,damage:[300,400,500],stun:.1,types:{kinetic:1},desc:'Select a visible enemy and stand still for two seconds to fire a powerful long-range shot. Moving cancels the aim.'},
-    {key:'headshot',name:'Headshot',icon:'✦',passive:true,desc:'Attacks have a 40% chance to deal bonus damage, push the target and briefly stagger it.'},
-    {key:'concussive_grenade',name:'Concussive Grenade',icon:'💣',cd:10,mana:50,cast:'grenade',radius:3.75,range:6,hop:3,damage:[200,200,200],dmg:[200,200,200],knock:[3,3,3],stun:[.3,.3,.3],desc:'Throw a grenade ahead; its blast pushes enemies away while you hop backward.'},
-    {key:'keen_scope',name:'Keen Scope',icon:'👁',passive:true,desc:'Attack damage increases with the distance to your target.'},
+    {key:'shrapnel',name:'Microdrone Field',icon:'💥',spell:'zone',target:'point',cd:.2,mana:75,range:18,radius:4,delay:1.2,duration:10,damage:[30,45,75],slow:.75,charges:3,recharge:35,types:{thermal:1},color:0x66e8ff,desc:'Three charges. Aim a delayed ten-second zone that damages and slows enemies. One charge returns every 35 seconds.'},
+    {key:'take_aim',name:'Optic Overclock',icon:'🔭',spell:'aim',target:'self',cd:[22,20,16],mana:50,duration:3,rangeBonus:[1,2,3],desc:'For three seconds, gain range and guaranteed Precision Shocks at the cost of 65% movement speed.'},
+    {key:'assassinate',name:'Rail Lance',icon:'🎯',spell:'bolt',target:'enemy',cd:[20,15,10],mana:175,range:30,delay:2,channel:true,damage:[300,400,500],stun:.1,types:{kinetic:1},desc:'Select a visible enemy and stand still for two seconds to fire a powerful long-range shot. Moving cancels the aim.'},
+    {key:'headshot',name:'Precision Shock',icon:'✦',passive:true,desc:'Attacks have a 40% chance to deal bonus damage, push the target and briefly stagger it.'},
+    {key:'concussive_grenade',name:'Repulsor Charge',icon:'💣',cd:10,mana:50,cast:'grenade',radius:3.75,range:6,hop:3,damage:[200,200,200],dmg:[200,200,200],knock:[3,3,3],stun:[.3,.3,.3],desc:'Throw a grenade ahead; its blast pushes enemies away while you hop backward.'},
+    {key:'keen_scope',name:'Rangefinder',icon:'👁',passive:true,desc:'Attack damage increases with the distance to your target.'},
   ],
 };
 SNIPER_KIT.ability=SNIPER_KIT.abilities[0];
@@ -64,3 +64,37 @@ export const SVEN_KIT = {
   ],
 };
 SVEN_KIT.ability=SVEN_KIT.abilities[0];
+
+export const TYNOR_KIT = {
+  kitStatus: 'core', key: 'tynor', name: 'Tynor', icon: '◈', color: 0x544899, trim: 0xe3bbff,
+  tagline: 'Fracture priority targets with pulse fire, then line up a burst through the advance.',
+  hp: 355, dmg: 38, range: 7.8, rof: 0.92, speed: 4.55, noise: 9,
+  levelHp: 33, levelDmg: 4, regen: 2, mana: 440, manaRegen: 5.2,
+  attackWindup: 0.24, projectileSpeed: 24, projectileColor: 0xcba0ff, fractureDuration: [6, 8, 10],
+  aura: null, passives: [],
+  abilities: [
+    {
+      key: 'faultline', name: 'Faultline', icon: '◆', spell: 'wave', target: 'point',
+      cd: [5.8, 5.3, 4.8], mana: [48, 52, 56], range: 13, radius: 1.25, speed: 23,
+      damage: [40, 64, 90], fractureBonus: [65, 90, 120], color: 0xa970ff, types: { void: 1 },
+      desc: 'Send a narrow pulse in the aimed direction. It consumes your fracture mark on each target it hits for bonus damage.',
+    },
+    {
+      key: 'phase_brake', name: 'Phase Brake', icon: '◉', spell: 'blast', target: 'point',
+      cd: [12, 11, 10], mana: 62, range: 9.5, radius: 2.8, delay: 0.55,
+      damage: [36, 53, 74], stun: [0.55, 0.7, 0.85], color: 0x807aff, types: { shock: 1 },
+      desc: 'Mark a point for a delayed pulse that briefly stops enemies in its circle. Use the opening to line up Faultline.',
+    },
+    {
+      key: 'compression_well', name: 'Compression Well', icon: '✷', spell: 'ward', target: 'point',
+      cd: [31, 27, 23], mana: [110, 115, 120], range: 11, radius: 4.2, delay: 0.5, duration: 4,
+      damage: [23, 28, 35], slow: 0.54, color: 0xc879ff, types: { void: 1 },
+      desc: 'Hold a section of the lane in a four-second gravity well. Enemies inside move slowly and take damage over time.',
+    },
+    {
+      key: 'fracture_rounds', name: 'Fracture Rounds', icon: '◇', passive: true,
+      desc: 'Primary hits mark enemies for 6, 8, or 10 seconds by rank. Faultline consumes only your marks.',
+    },
+  ],
+};
+TYNOR_KIT.ability = TYNOR_KIT.abilities[0];

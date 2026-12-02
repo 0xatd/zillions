@@ -17,7 +17,7 @@ import {
   twoHandArmRotation,
 } from '../src/marine-hero-art.js';
 
-test('marine hero manifest registers Rykus, Tynor and Draco on the existing sniper key', () => {
+test('marine hero manifest maps Rykus, Tynor and Draco to their selectable hero keys', () => {
   const manifest = marineHeroManifest();
   assert.equal(manifest.marineHero_sniper, 'assets/art-marines/hero_sniper.glb');
   assert.equal(manifest.marineHero_tynor, 'assets/art-marines/hero_tynor.glb');
@@ -27,11 +27,10 @@ test('marine hero manifest registers Rykus, Tynor and Draco on the existing snip
   }
   assert.equal(Object.keys(manifest).length, MARINE_HERO_NAMES.length);
   // The sniper hero already exists, so marineHero_${key} resolves Rykus.
-  // Tynor and Draco stay loadable assets and are not roster units.
   assert.equal(HEROES.sniper.key, 'sniper');
   assert.equal(marineHeroAssetKey(HEROES.sniper.key), 'marineHero_sniper');
-  assert.equal(HEROES.tynor, undefined);
-  assert.equal(HEROES.draco, undefined);
+  assert.equal(marineHeroAssetKey(HEROES.tynor.key), 'marineHero_tynor');
+  assert.equal(marineHeroAssetKey(HEROES.draco.key), 'marineHero_draco');
   assert.equal(UNITS.sniper.key, 'sniper');
 });
 

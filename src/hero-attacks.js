@@ -2,6 +2,9 @@ import { canShootEnemy } from './combined-arms.js';
 // Hero-only attack clock. Squads retain their autonomous combat behavior.
 import { rollSpellAttack, applySpellAttackImpact, spellAfterAttack } from './hero-spells.js';
 
+const RYKUS_MUZZLE_ALERT_RADIUS = 8;
+const RYKUS_IMPACT_ALERT_RADIUS = 4;
+const isRykusRifle = (h, kind) => h.key === 'sniper' && kind === 'hero';
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const targetOf = (g, a) => a.nest ? g.nests.find(n => n.id === a.id && n.alive)
   : g.zombies.find(z => z.id === a.id && !z.dead && z.hp > 0);
@@ -15,14 +18,15 @@ function impact(g, h, shot, target) {
     applySpellAttackImpact(g, target, shot.onHit, shot.fx, shot.fz);
     g.damageZombie(target, shot.damage, shot.fx, shot.fz, shot.types, shot.mods);
     spellAfterAttack(g, h, target, shot.damage);
+    if (isRykusRifle(h, shot.kind) && target.hp < before) g.wakeZombies(target.x, target.z, RYKUS_IMPACT_ALERT_RADIUS);
     if (shot.splash) for (const z of g.zombies) {
       if (z !== target && !z.dead && !!z.def.air === !!target.def.air && distance(z, target) <= shot.splash)
         g.damageZombie(z, shot.damage * .55, shot.fx, shot.fz, shot.types, shot.mods);
     }
   }
-  g.emit({ type: 'heroimpact', kind: shot.kind, fromId: h.id, heroKey: h.key,
+  g.emit({ type: 'heroimpact', kind: shot.kind, fromId: h.id, heroKey: h.key, serial: shot.serial, targetId: shot.id,
     fx: shot.fx, fz: shot.fz, tx: target.x, tz: target.z,
-    damage: Math.max(0, before - target.hp), crit: shot.crit, targetAirHeight: target.def?.airHeight, targetKind: shot.nest ? 'nest' : undefined });
+    damage: Math.max(0, before - target.hp), crit: shot.crit, precision: !!shot.onHit && isRykusRifle(h, shot.kind), targetAirHeight: target.def?.airHeight, targetKind: shot.nest ? 'nest' : undefined });
 }
 
 // Released shots survive movement, weapon swaps and the shooter's death.
@@ -39,10 +43,13 @@ export function tickHeroProjectiles(g, h, dt) {
 
 export function updateHeroAttack(g, h, dt, rofMult) {
   if (h.moving || h.mx || h.mz || h.orderKind === 'move' || h.orderKind === 'stop'
-    || h.dodgeT > 0 || h.weaveT > 0 || h.stunT > 0) {
+    || h.dodgeT > 0 || h.weaveT > 0 || h.stunT > 0
+    || h.spells?.effects?.some(effect => effect.channel && effect.delay > 0)) {
     cancelHeroAttack(h); return;
   }
   const w = h.weapon || h.def;
+  const kind = w.melee ? 'melee' : w.shotgun ? 'shotgun' : 'hero';
+  const rykusRifle = isRykusRifle(h, kind);
   let target = h.target || h.targetNest;
   let nest = !h.target && !!h.targetNest;
   // A chosen target cannot silently turn into a nearer enemy while chasing.
@@ -59,7 +66,9 @@ export function updateHeroAttack(g, h, dt, rofMult) {
   if (!h.attack) {
     if (h.cooldown > 1e-8) return;
     const cycle = 1 / Math.max(.01, w.rof * rofMult);
-    const duration = Math.min(w.melee ? .28 : .18, cycle * .3);
+    const signatureWindup = w.signature ? h.def.attackWindup : null;
+    const windup = signatureWindup ?? (w.melee ? .28 : rykusRifle ? .24 : .18);
+    const duration = Math.min(windup, cycle * .3);
     h.attack = { id: target.id, nest, t: duration, duration, cycle };
     return;
   }
@@ -76,16 +85,17 @@ export function updateHeroAttack(g, h, dt, rofMult) {
   }
   const spell = nest ? {damage,onHit:null} : rollSpellAttack(g, h, target, damage);
   damage = spell.damage;
-  const kind = w.melee ? 'melee' : w.shotgun ? 'shotgun' : 'hero';
-  const duration = w.melee ? 0 : Math.max(.08, Math.min(.45, distance(h, target) / 30));
+  const projectileSpeed = (w.signature && h.def.projectileSpeed) || 30;
+  const duration = w.melee ? 0 : Math.max(.08, Math.min(.45, distance(h, target) / projectileSpeed));
   const serial = h.attackSerial = (h.attackSerial || 0) + 1;
   const shot = { serial, id: target.id, nest, t: duration, damage, crit, kind, onHit: spell.onHit,
     fx: h.x, fz: h.z, types: w.types ? { ...w.types } : null,
     mods: { ...h.mods }, splash: w.splash || 0 };
   g.emit({ type: 'herorelease', kind, fromId: h.id, heroKey: h.key,
     fx: h.x, fz: h.z, tx: target.x, tz: target.z, fy: .9,
+    ...(w.signature && h.def.projectileColor ? { color: h.def.projectileColor } : {}),
     serial, targetId: target.id, targetKind: nest ? 'nest' : 'enemy', targetAirHeight: target.def?.airHeight, duration });
   if (duration) (h.attackShots ||= []).push(shot);
   else impact(g, h, shot, target);
-  if (w.noise > 0) g.wakeZombies(h.x, h.z, w.noise);
+  if (w.noise > 0) g.wakeZombies(h.x, h.z, rykusRifle ? Math.min(w.noise, RYKUS_MUZZLE_ALERT_RADIUS) : w.noise);
 }

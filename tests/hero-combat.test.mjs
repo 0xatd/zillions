@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {tickHeroProjectiles, updateHeroAttack} from '../src/hero-attacks.js';
 import {Game} from '../src/game.js';
 import {TILE,XP_RADIUS} from '../src/config.js';
 import {stateHash} from '../src/lockstep-hash.js';
@@ -65,4 +66,66 @@ test('brute windup cannot finish through a newly blocked corner',()=>{
  const g=fresh(),h=g.heroes[0];h.x=21.1;h.z=21.1;const e=enemy(g,'brute',20.9,20.9);
  const hp=h.hp;ticks(g,1);assert.ok(e.windup);g.occ[20*g.map.size+21]=999;
  ticks(g,6);assert.equal(h.hp,hp,'melee smash crossed an intact corner');assert.equal(e.windup,null);
+});
+
+
+test('Rykus alerts nearby creeps at release and near the target at contact, even when moving afterward', () => {
+ const g = fresh('sniper'), h = g.heroes[0];
+ const nearMuzzle = g._spawnZombie('walker', 16, 20, false);
+ const target = g._spawnZombie('walker', 30, 20, false);
+ const nearImpact = g._spawnZombie('walker', 33, 20, false);
+ const elsewhere = g._spawnZombie('walker', 20, 31, false);
+ const originalHp = target.hp;
+ h.target = target;
+ h.cooldown = 0;
+ updateHeroAttack(g, h, .01, 1);
+ assert.equal(h.attack.duration, .24);
+ h.mx = 1;
+ updateHeroAttack(g, h, .24, 1);
+ assert.equal(h.attack, null);
+ assert.equal(nearMuzzle.state, 0);
+ assert.equal(h.attackShots.length, 0);
+
+ h.mx = 0;
+ updateHeroAttack(g, h, .01, 1);
+ updateHeroAttack(g, h, .24, 1);
+ assert.equal(nearMuzzle.state, 2);
+ assert.equal(nearImpact.state, 0);
+ assert.equal(target.hp, originalHp);
+ h.mx = 1;
+ updateHeroAttack(g, h, .01, 1);
+ tickHeroProjectiles(g, h, .5);
+ assert.ok(target.hp < originalHp);
+ assert.equal(nearImpact.state, 2);
+ assert.equal(elsewhere.state, 0);
+ assert.equal(g.events.filter(event => event.type === 'heroimpact').length, 1);
+});
+
+test('creeps hold their target until terrain cuts the chase, then immediately pick a reachable unit', () => {
+ for (const type of ['walker', 'spitter']) {
+  const g = fresh(), hero = g.heroes[0];
+  hero.x = 31; hero.z = 20.5;
+  const creep = enemy(g, type, 21.5, 20.5);
+  const guard = g._spawnUnit('soldier', 20.5, 20.5);
+  g.map.isWalkable = x => x !== 25;
+  g._updateZombies(.05);
+  assert.equal(creep.targetU, guard, type);
+  g.map.isWalkable = () => true;
+  hero.x = creep.x + .1;
+  g._updateZombies(.05);
+  assert.equal(creep.targetU, guard, 'a closer hero should not steal an active chase');
+ }
+});
+
+test('a raider returns to its lane after losing its only reachable target', () => {
+ const g = fresh(), hero = g.heroes[0];
+ hero.x = 29.5; hero.z = 20.5;
+ const creep = enemy(g, 'walker', 21.5, 20.5);
+ creep.route = [[21.5, 25.5], [26.5, 25.5]];
+ creep.routeI = 0;
+ g.map.isWalkable = (x, z) => x !== 25 || z >= 24;
+ g._updateZombies(.05);
+ assert.equal(creep.targetU, null);
+ assert.equal(creep.x, 21.5, 'must follow the lane instead of pressing into the cliff');
+ assert.ok(creep.z > 20.5, 'must physically move toward the open end of the lane');
 });

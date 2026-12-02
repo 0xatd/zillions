@@ -1,5 +1,7 @@
+import { LANE_DUEL_ID, LANE_TEST_ID, LANE_TEST_SIZE } from './lane-test.js';
 import { AIRFIELD, COMBINED_ARMS_UNITS, MOTOR_POOL } from './combined-arms.js';
-import { LINA_KIT, SNIPER_KIT, AXE_KIT, SVEN_KIT } from './hero-kits.js';
+import { DRACO_KIT } from './hero-draco.js';
+import { LINA_KIT, SNIPER_KIT, AXE_KIT, SVEN_KIT, TYNOR_KIT } from './hero-kits.js';
 // Game balance & static definitions — continuous-siege conquest.
 // The planet is a lane graph: your camps emit squads that walk out and take
 // nodes, the hives emit squads that walk in. There is no day, no night, and
@@ -789,6 +791,8 @@ HEROES.lina = LINA_KIT;
 HEROES.sniper = SNIPER_KIT;
 HEROES.axe = AXE_KIT;
 HEROES.sven = SVEN_KIT;
+HEROES.tynor = TYNOR_KIT;
+HEROES.draco = DRACO_KIT;
 
 // Coin drops. Coins are no longer paid by the calendar — income is credited
 // automatically and physical coins fall from combat and conquest only.
@@ -1083,6 +1087,20 @@ CUSTOM_LEVELS.push({...CUSTOM_LEVELS[0],id:CASTLE_FLAGSHIP_ID,name:'Iron Rain �
    customCategory:'iron-rain',castleFlagship:true,castleTrial:true,localOnly:false,terrainStudy:false,quests:[],
    boss:{...LEVELS[4].boss,name:'The Last Regent',hp:58000,desc:'Every signal nest has fallen. The Regent comes for your Keep.'},
    blurb:'Custom Castle Defense for 1–4 players. Found a stronghold. Break twelve invasion fronts, take optional field contracts, and hunt their captains. Raze the last front to face the Regent.'});
+CUSTOM_LEVELS.push({
+  ...LEVELS[0], id: LANE_TEST_ID, name: 'Lane Test — Twin Outposts',
+  seed: 8048, size: LANE_TEST_SIZE, nests: 1, balanceLevel: 1, laneTest: true, localOnly: true, quests: [],
+  economy: { startGold: 240, income: 1, pressure: 1 },
+  theme: { ...LEVELS[2].theme, terrain: 'lane_test', city: 'bastion' },
+  blurb: 'A prebuilt Keep faces an enemy outpost across one short lane. Test heroes, automatic troop waves, and upgrades immediately.',
+});
+CUSTOM_LEVELS.push({
+  ...CUSTOM_LEVELS.find(level => level.id === LANE_TEST_ID),
+  id: LANE_DUEL_ID, name: 'Twin Outposts — vs Computer',
+  nests: 0, laneDuel: true,
+  theme: { ...CUSTOM_LEVELS.find(level => level.id === LANE_TEST_ID).theme, laneDuel: true },
+  blurb: 'Face a computer commander in a one-lane duel. Both sides start with a Keep, camp, tower and farm. Destroy the rival Keep to win.',
+});
 export function enableLocalCastleTrial(){
  if(!CUSTOM_LEVELS.some(l=>l.id===CASTLE_TRIAL_ID)){
   const study=CUSTOM_LEVELS.find(l=>l.id===CASTLE_RECONSTRUCTION_ID);
