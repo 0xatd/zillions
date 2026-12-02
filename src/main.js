@@ -1,3 +1,4 @@
+import { buildPlotOutline, hudRevealDistance, plotOutlineEdges } from './plot-footprints.js';
 import { LiveHeroPortrait } from './live-hero-portrait.js';
 import { CASTLE_OCCUPATION_RADIUS } from './castle-occupation.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
@@ -1597,6 +1598,8 @@ class App {
   }
 
   _clearWorldMeshes() {
+    this._clearBuildingFootprints();
+    this._plotRevealKey = null;
     this._battlePortrait?.clear();
     clearTynorCues(this);
     clearNightshedEffects(this);
@@ -9331,53 +9334,67 @@ class App {
     this.tacticalVisuals.setSelection([building ? building.mesh : plot?.group], color);
   }
 
+  _clearBuildingFootprints() {
+    if (!this._buildingFootprints) return;
+    const { mesh } = this._buildingFootprints;
+    this.scene.remove(mesh);
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+    this._buildingFootprints = null;
+  }
+
   _paintBuildingFootprints() {
     const game = this.game;
-    const ids = !this.replay && game && !game.over ? [...this._buildingSelection] : [];
-    if (!ids.length && !this.replay && game && !game.over && this._buildCardOpen) {
-      const plot = game.plots.find(candidate => candidate.id === this._buildPlotId);
-      if (fortificationFamily(plot) && this._isSelectableBuilding(plot)) ids.push(plot.id);
-    }
-    const key = ids.join(',');
+    if (this.replay || !game || game.over) { this._clearBuildingFootprints(); return; }
+    const selected = this._buildingSelection.size ? this._buildingSelection
+      : this._buildCardOpen && this._buildPlotId != null ? new Set([this._buildPlotId]) : null;
+    const plots = selected ? game.plots.filter(plot => selected.has(plot.id)
+      && game._ownsPlot(this.myPlayer, plot) && !game.plotLocked(plot) && game.firstSiegePlotVisible(plot)) : [];
+    const key = plots.map(plot => plot.id).join(',');
     if (this._buildingFootprints?.game === game && this._buildingFootprints.key === key) return;
-    if (this._buildingFootprints) {
-      const { mesh } = this._buildingFootprints;
-      this.scene.remove(mesh);
-      mesh.geometry.dispose();
-      mesh.material.dispose();
-      this._buildingFootprints = null;
-    }
-    if (!ids.length) return;
-    const segments = [];
-    const walls = new Set();
-    const edge = (x, z, nx, nz) => {
-      segments.push(x, this.map.groundY(x, z) + .18, z, nx, this.map.groundY(nx, nz) + .18, nz);
-    };
-    for (const plot of game.plots) {
-      if (!ids.includes(plot.id)) continue;
-      if (plot.kind === 'wall') {
-        for (const tile of plot.tiles) walls.add(tile.join(','));
-      } else {
-        const x = plot.x - .12, z = plot.z - .12, size = plot.size + .24;
-        edge(x, z, x + size, z);
-        edge(x + size, z, x + size, z + size);
-        edge(x + size, z + size, x, z + size);
-        edge(x, z + size, x, z);
-      }
-    }
-    for (const tile of walls) {
-      const [x, z] = tile.split(',').map(Number);
-      if (!walls.has(`${x},${z - 1}`)) edge(x, z, x + 1, z);
-      if (!walls.has(`${x + 1},${z}`)) edge(x + 1, z, x + 1, z + 1);
-      if (!walls.has(`${x},${z + 1}`)) edge(x + 1, z + 1, x, z + 1);
-      if (!walls.has(`${x - 1},${z}`)) edge(x, z + 1, x, z);
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(segments, 3));
-    const material = new THREE.LineBasicMaterial({ color: 0xffd471, transparent: true, opacity: .9 });
-    const mesh = new THREE.LineSegments(geometry, material);
+    this._clearBuildingFootprints();
+    if (!plots.length) return;
+    const mesh = buildPlotOutline(plots, (x, z) => this.map.groundY(x, z));
     this.scene.add(mesh);
     this._buildingFootprints = { game, key, mesh };
+  }
+
+  _revealSelectedPlot(plot) {
+    if (this._plotRevealKey === plot.id || !this.camera || this._boxDrag?.moved) return;
+    this._plotRevealKey = plot.id;
+    const rect = this.canvas.getBoundingClientRect();
+    const points = new Map();
+    const add = (x, z) => points.set(`${x},${z}`, new THREE.Vector3(x, this.map.groundY(x, z) + .2, z));
+    for (const [x, z, nx, nz] of plotOutlineEdges([plot])) { add(x, z); add(nx, nz); }
+    if (!points.size) return;
+    const dx = Math.sin(this.camYaw), dz = Math.cos(this.camYaw);
+    const sample = new THREE.Vector3();
+    const groundAt = distance => Math.max(0, this.map.groundY(this.focus.x + dx * distance, this.focus.z + dz * distance));
+    const projectBounds = distance => {
+      const vertical = distance ? groundAt(distance) - this.focus.y : 0;
+      const bounds = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+      for (const point of points.values()) {
+        sample.set(point.x - dx * distance, point.y - vertical, point.z - dz * distance).project(this.camera);
+        if (sample.z > 1) return null;
+        const sx = rect.left + (sample.x + 1) * rect.width / 2;
+        const sy = rect.top + (1 - sample.y) * rect.height / 2;
+        bounds.left = Math.min(bounds.left, sx); bounds.right = Math.max(bounds.right, sx);
+        bounds.top = Math.min(bounds.top, sy); bounds.bottom = Math.max(bounds.bottom, sy);
+      }
+      return { left: bounds.left - 4, right: bounds.right + 4, top: bounds.top - 4, bottom: bounds.bottom + 4 };
+    };
+    const initial = projectBounds(0);
+    if (!initial || initial.right < 0 || initial.left > innerWidth || initial.top < 64) return;
+    const covers = ['#command-deck', '#build-card'].map(selector =>
+      this.ui.root.querySelector(selector).getBoundingClientRect());
+    const shift = hudRevealDistance(projectBounds, covers, innerHeight, Math.min(20, this.camDist * .72));
+    if (!shift) return;
+    // Reopening a selection can reveal it again. Manual camera movement lasts.
+    this._cameraPinned = false;
+    this._recenter = false;
+    this.focus.y = groundAt(shift);
+    this.focus.x += dx * shift;
+    this.focus.z += dz * shift;
   }
 
   _paintBattleSelectionSummary() {
@@ -10452,6 +10469,7 @@ class App {
   }
 
   _closeBuildPanel() {
+    this._plotRevealKey = null;
     this._buildCardOpen = false;
     this._buildPlotId = null;
     this._buildSiteIdx = null;
@@ -10488,6 +10506,7 @@ class App {
       tileCount: fortificationFamily(plot) ? plot.tiles.length : 0,
       gateOpen: ownedGate(this.game, plot) && this.game.buildings.some(b => b.alive && b.plotId === plot.id && b.gate)
         ? !!plot.gateOpen : null,
+      breach: plot.kind === 'wall' && plot.tier > 0 ? state.missing : 0,
       icon: PLOT_KINDS[plot.kind].icon,
       tier: plot.tier,
       hp: state.hp,
@@ -10509,6 +10528,7 @@ class App {
         cancel: keyLabel(binds.cancel_build),
       },
     });
+    this._revealSelectedPlot(plot);
   }
 
   // A founding flag's panel: what the ground offers, and Claim — enabled

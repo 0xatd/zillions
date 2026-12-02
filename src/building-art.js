@@ -17,7 +17,7 @@ import { rampartPanels } from './rampart-art-plan.js';
 import { buildCinderKeep, buildCinderRampart } from './cinder-fortress-art.js';
 import { toyMat } from './toy-style.js';
 import { assetClone, assetPart, hasKit, kitClone, kitGeometry, kitMaterials } from './assets.js';
-import { culture, kitBuildingKey } from './cultures.js';
+import { activeCulture, culture, kitBuildingKey } from './cultures.js';
 
 // The art-slice GLBs predate the detailed procedural kit and read flatter
 // than it; the kit is now the primary look. Flip to true to restore the
@@ -329,6 +329,36 @@ function authoredBuildingMesh(b) {
   return g;
 }
 
+function tierOneKeepSupports() {
+  const body = merger(), glow = merger();
+  // A low structural plinth and load-bearing shoulders give the command
+  // tower a built ground silhouette within its four-tile foundation.
+  body.frustum(STEEL, 3.88, 3.7, .24, .94, 0, .12, 0);
+  body.box(HULL2, 3.46, .12, 3.4, 0, .25, 0);
+  for (const side of [-1, 1]) {
+    const x = side * 1.46;
+    body.frustum(HULL2, .84, 2.58, .96, .78, x, .56, -.18);
+    body.frustum(HULL, .62, 2.00, .48, .82, x, 1.28, -.32);
+    body.box(STEEL, .72, .16, .66, x, .58, 1.27);
+    body.box(DARK, .53, .27, .05, x, .43, 1.61);
+    body.box(SOLAR, .47, .07, .9, x, 1.57, -.2);
+    body.box(TRIM, .48, .08, .11, x, 1.55, .24);
+    glow.box(GLOW, .33, .055, .035, x, .48, 1.64);
+    for (const z of [-.98, -.31, .36]) {
+      body.box(STEEL, .07, .36, .11, side * 1.86, .51, z);
+    }
+  }
+  body.box(STEEL, 1.12, .14, .34, 0, .14, 1.68);
+  body.box(TRIM, 1.05, .06, .08, 0, .23, 1.82);
+  const root = new THREE.Group();
+  root.name = 'tier-one-keep-supports';
+  root.add(body.build(toyMat({ vertexColors: true, map: colonyAtlas() }), true));
+  const signal = glow.build(new THREE.MeshBasicMaterial({ vertexColors: true }));
+  signal.castShadow = false;
+  root.add(signal);
+  return root;
+}
+
 // The toy kit (tools/art/toy_kit): one Blender-authored, vertex-coloured
 // model per building kind and tier for the active culture. Each building gets
 // its OWN copy of the two kit materials (damage soot and construction fade are
@@ -358,6 +388,9 @@ function kitBuildingMesh(b,ctx={}) {
   const g = new THREE.Group();
   g.add(model);
   g.add(groundSkirt(b));
+  if (b.kind === 'hq' && (b.plotTier || 1) === 1 && b.size >= 4 && activeCulture() === 'european') {
+    g.add(tierOneKeepSupports());
+  }
   g.userData.kit = key;
   g.userData.head = assetPart(model, 'part_turret');
   g.userData.rotor = assetPart(model, 'part_rotor');

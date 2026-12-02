@@ -100,8 +100,11 @@ export function buildCardHtml(card) {
   else if (card.work) body = workHtml(card, keys);
   else if (!card.offers?.length) body = '<p>Nothing further to build here.</p>';
   else body = card.offers.map((offer, index) => offerHtml(card, offer, index, keys)).join('');
+  if (card.breach > 0) {
+    body = `<p>Breached · ${card.breach} missing ${card.breach === 1 ? 'tile' : 'tiles'}</p>${body}`;
+  }
   if (typeof card.gateOpen === 'boolean') {
-    body += `<button type="button" data-toggle-gate="${card.plotId}" data-open="${!card.gateOpen}"><b>${card.gateOpen ? 'Close gate' : 'Open gate'}</b></button>`;
+    body += `<button type="button" data-toggle-gate="${card.plotId}" data-open="${!card.gateOpen}"><b>${card.gateOpen ? 'Close gate' : 'Open gate'}</b><small>${card.gateOpen ? 'Gate open' : 'Gate closed'}</small></button>`;
   }
   if (card.muster) {
     const { names, every, sortie } = card.muster;

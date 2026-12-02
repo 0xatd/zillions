@@ -3111,7 +3111,7 @@ export class UI {
     const key = JSON.stringify({
       id: card.plotId, site: card.siteIndex, kind: card.kind, canCancel: card.canCancel,
       gold: Math.floor(card.gold), tier: card.tier, hp: card.hp && Math.ceil(card.hp), maxHp: card.maxHp,
-      blurb: card.blurb, muster: card.muster,
+      blurb: card.blurb, muster: card.muster, gateOpen: card.gateOpen, breach: card.breach,
       work: work ? `${work.mode}:${work.cost}:${card.workStatus || ''}` : '',
       offers: (card.offers || []).map((offer) => offer.key + offer.cost).join(','),
       claim: card.claim ? `${card.claim.near}:${card.claim.afford}:${card.claim.rival}:${Math.ceil(card.claim.progress * 20)}` : '',
