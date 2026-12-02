@@ -138,7 +138,7 @@ test('an old key scheme does not come back and steal W from ability II', () => {
   } finally {
     setKeybindBackend(null);
   }
-  assert.equal(KEYBIND_VERSION, 2);
+  assert.equal(KEYBIND_VERSION, 3);
 });
 
 test('guest orders are quantized and a forged seat cannot ride along', () => {
@@ -291,4 +291,25 @@ test('sameKindNearby: every living unit of the kind within the radius, the click
   assert.deepEqual(sameKindNearby(units, clicked).map((u) => u.id), [1, 2]);
   assert.equal(unitKind({ type: 'militia' }), 'militia');
   assert.equal(unitKind(null), 'unit');
+});
+
+test('number-row builder migration retires old defaults and preserves custom digit bindings', () => {
+  setKeybindBackend({
+    load: () => ({ v: 2, binds: { workers_develop: 'f5', workers_maintain: 'f6', workers_expand: 'j',
+      consumable1: '1', consumable2: '2', lattice_panel: '6' }, feel: { lockMouse: false } }),
+  });
+  try {
+    const binds = loadBinds({ force: true });
+    assert.equal(binds.workers_develop, '0');
+    assert.equal(binds.workers_maintain, '');
+    assert.equal(binds.workers_expand, 'j');
+    assert.equal(binds.workers_keep, '1');
+    assert.equal(binds.workers_houses, '2');
+    assert.equal(binds.workers_towers, '');
+    assert.equal(binds.lattice_panel, '6');
+    assert.equal(binds.move_up, 'numpad8');
+    assert.equal(loadFeel().lockMouse, false);
+  } finally {
+    setKeybindBackend(null);
+  }
 });

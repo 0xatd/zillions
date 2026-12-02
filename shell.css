@@ -2063,3 +2063,13 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
  .hpportrait:has(.portrait-live) .hud-portrait-static {visibility:visible;}
  .hud-portrait-canvas.portrait-live {opacity:0;}
 }
+
+
+.builder-order-picker { display:block; width:100%; min-width:0; min-height:27px; padding:2px 7px; text-align:left; color:#f1dab0; background:#15252b; border:1px solid #788987; font:inherit; cursor:pointer; }
+.builder-order-picker:disabled { opacity:.55; cursor:default; }
+#builder-order-list { position:absolute; bottom:calc(100% + 8px); right:0; width:min(300px, calc(100vw - 26px)); max-height:55dvh; overflow:auto; box-sizing:border-box; background:#0c1927fa; border:1px solid #a9b9c857; box-shadow:0 6px 30px #0008; padding:7px; z-index:3; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
+#builder-order-list.hidden { display:none; }
+#builder-order-list button { display:flex; align-items:center; justify-content:space-between; gap:3px; padding:4px 6px; min-height:30px; min-width:0; background:#172a34; border:1px solid #587481; color:#e1e7e2; text-align:left; font:inherit; cursor:pointer; }
+#builder-order-list button[aria-pressed="true"] { background:#493f2b; border-color:#d9b879; color:#ffe3a4; }
+#command-deck.armored-console #builder-order-list kbd { position:static; padding:1px 3px; }
+@media (pointer:coarse) { #builder-order-list button { min-height:40px; } }

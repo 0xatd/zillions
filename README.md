@@ -274,12 +274,11 @@ enemy attack-moves onto that enemy and shows a red marker.
 | V | Dodge roll |
 | X | Draw the other weapon set |
 | Ctrl | Hold with Q or W for ability slots five and six |
-| 1, 2 | Consumable slots — reserved; Zillions has no flask system |
 | B | Open the build card, then start the first option |
 | D | Start the second build option, when the card shows a choice |
 | N | Cancel construction and refund the gold |
 | F1, F2, F3, F4 | Army: Defend, Follow, Push, or choose Rally point |
-| F5, F6, F7, F8 | Workers: Develop, Maintain, Fortify, Expand |
+| 1, 2, 3, 4, 5, 6, 7, 8, 9, 0 | Builder orders: Keep, Houses, Farms, Industry, Military, Towers, Walls and gates, Support, Outposts, Balanced |
 | T | Change the nearest tower target rule |
 | Z | Drop the newest field item |
 | C | Character and equipment screen |
@@ -305,8 +304,8 @@ Click/tap a unit to inspect it. An in-range enemy offers **Focus attacks**
 for your hero only; **Clear attack focus** restores automatic targeting.
 Inspection alone never changes orders. Use **Items** to read carried gear.
 
-Army stances take F1–F4 rather than the number row, so 1 and 2 stay reserved
-for a future consumable system. Q, W, E, and R cast abilities. V dodges.
+Army stances use F1–F4 and builder focus uses the 1–0 number row.
+Q, W, E, and R cast active abilities. V dodges.
 In Custom Games with standard town founding, enter a gold site's circle and
 press **Claim** (or **B**) to raise the Keep immediately for 40 gold. Clicking a
 distant flag lets you ride there before deciding to claim. Castle occupation
@@ -515,9 +514,10 @@ fully built footprints. Terrain barriers and each map's unique perimeter remain.
 
 ### Builder orders
 
-After founding, open **Builders** beside the battlefield controls to select
-Maintain, Develop, Expand, Fortify, Prosper or Mobilize. Pause and a protected
-gold reserve keep spending explicit. Tower/wall preferences authorise crew
+After founding, choose a builder order beside the battlefield controls. Use the
+number row to focus on a building type or return to Balanced. Maintain,
+Expand, Fortify, Prosper, and Mobilize remain in the order list. Open **Builders**
+to pause the crew or set a protected gold reserve. Tower/wall preferences authorise crew
 specialisations; Ask me leaves those choices manual. See
 [Builder orders](docs/builder-orders.md).
 
