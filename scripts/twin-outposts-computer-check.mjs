@@ -68,7 +68,7 @@ try {
     return app?.game?.level?.laneDuel && !app._preparingBattlefield && app.game.stats.spent > 0;
   }, null, { timeout: 90000 });
   assert.equal(await page.locator('#a-name').innerText(), 'Rykus');
-  const abilityNames = ['Microdrone Field', 'Optic Overclock', 'Rail Lance', 'Repulsor Charge'];
+  const abilityNames = ['Microdrone Field', 'Rail Lance', 'Longglass, passive', 'Concussive Shells, passive'];
   const verifyAbilityLabels = async () => {
     for (const name of abilityNames) {
       const button = page.getByRole('button', { name, exact: true });
@@ -87,7 +87,7 @@ try {
   await page.setViewportSize({ width: 1366, height: 768 });
   const passives = page.locator('#fight-kit');
   assert.equal(await passives.isVisible(), true);
-  assert.deepEqual(await passives.locator('b').allTextContents(), ['Precision Shock', 'Rangefinder']);
+  assert.deepEqual(await passives.locator('b').allTextContents(), ['Longglass', 'Concussive Shells']);
   await page.mouse.move(700, 250);
   const focus = await page.evaluate(() => __app.focus.x);
   await page.mouse.move(1364, 250);

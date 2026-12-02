@@ -3,7 +3,6 @@
 import * as THREE from 'three';
 
 const CYAN = 0x72efff;
-const VIOLET = 0xb9caff;
 const FIELD_EDGES = 24;
 
 function lines(name, vertices, color) {
@@ -23,9 +22,8 @@ export function buildRykusTellRig() {
   node.name = 'rykus-combat-tells';
   node.matrixAutoUpdate = false;
   const rail = lines('rail-target-lock', 22, CYAN);
-  const optic = lines('optic-overclock', 16, VIOLET);
-  node.add(rail, optic);
-  return { node, rail, optic };
+  node.add(rail);
+  return { node, rail };
 }
 
 export function rykusChannel(hero) {
@@ -46,22 +44,6 @@ function writer(mesh) {
     point(x, y, z) { attr.setXYZ(i++, x, y, z); },
     finish() { mesh.geometry.setDrawRange(0, i); attr.needsUpdate = true; },
   };
-}
-
-function writeScope(mesh, hero, groundY, t) {
-  const out = writer(mesh);
-  const radius = 1.13;
-  for (let i = 0; i < 4; i++) {
-    const a = hero.facing + i * Math.PI / 2;
-    const x = hero.x + Math.sin(a) * radius, z = hero.z + Math.cos(a) * radius;
-    for (const sign of [-1, 1]) {
-      const tx = x + Math.sin(a + sign * 1.25) * 0.34, tz = z + Math.cos(a + sign * 1.25) * 0.34;
-      out.point(x, groundY(x, z) + 0.1, z);
-      out.point(tx, groundY(tx, tz) + 0.1, tz);
-    }
-  }
-  out.finish();
-  mesh.material.opacity = 0.68 + Math.sin(t * 8) * 0.14;
 }
 
 function writeRail(mesh, source, target, groundY, delay) {
@@ -106,18 +88,15 @@ function writeField(mesh, field, groundY, t) {
     : Math.max(0.24, Math.min(0.74, field.t));
 }
 
-export function syncRykusTells(rig, mesh, hero, { channel, target, source, groundY, time }) {
-  const opticActive = !hero.dead && hero.spells?.aimT > 0;
+export function syncRykusTells(rig, mesh, { channel, target, source, groundY }) {
   rig.rail.visible = !!(channel && target && source);
-  rig.optic.visible = opticActive;
-  if (!rig.rail.visible && !opticActive) return;
+  if (!rig.rail.visible) return;
 
   // Both tell geometries have world-space vertices.
   mesh.updateWorldMatrix(true, false);
   rig.node.matrix.copy(mesh.matrixWorld).invert();
   rig.node.matrixWorldNeedsUpdate = true;
   if (rig.rail.visible) writeRail(rig.rail, source, target, groundY, channel.delay);
-  if (opticActive) writeScope(rig.optic, hero, groundY, time);
 }
 
 export function clearRykusFields(app) {

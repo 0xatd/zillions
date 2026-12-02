@@ -138,9 +138,8 @@ export function castSpell(g,h,slot,input={}) {
     const mods=Object.fromEntries(Object.entries(ab.mods).map(([key,v])=>[key,value(v,rank)]));
     for(const ally of g.units)if((!g.alliedUnits||g.alliedUnits(h,ally))&&!ally.dead&&(ab.selfOnly?ally.id===h.id:d2(h,ally)<=ab.radius**2))applyUnitBuff(ally,ab.key,h.id,ab.duration,mods);
   }
-  if(ab.spell==='aim'){s.aimT=ab.duration;s.aimRange=value(ab.rangeBonus,rank);s.aimRate=value(ab.attackSpeed,rank)||0;}
   setAbilityCooldown(h,slot,value(ab.cd,rank)*Math.max(.15,1-h.mods.cdr));
-  if(!['aim','buff'].includes(ab.spell))s.effects.push(effect);
+  if(ab.spell!=='buff')s.effects.push(effect);
   if (ab.key === 'phase_brake' || ab.key === 'compression_well') {
     g.emit({ type: 'fractureset', x: target.x, z: target.z, radius: ab.radius, duration: ab.delay, color: ab.color });
   }
@@ -243,23 +242,26 @@ export function updateSpells(g,h,dt) {
   for(const {effect,target} of zoneHits.values())hit(g,h,effect,target);
   s.effects=keep;
 }
+export function spellRangeBonus(h) {
+  return (h.def.abilities || []).reduce((bonus, ability, slot) =>
+    bonus + value(ability?.attackRangeBonus, spellRank(h, slot)), 0);
+}
+
 export function spellAttackSpeed(h) {
   const soul=h.def.fierySoul?1+(h.spells?.soul||0)*value(h.def.fierySoul.attackSpeed,spellRank(h,3)):1;
-  const aim=h.spells?.aimT>0?1+(h.spells.aimRate||0):1;
-  return soul*aim;
+  return soul;
 }
 export function spellMoveSpeed(h) {
-  return (h.spells?.aimT>0?.35:1) * (h.def.fierySoul?1+(h.spells?.soul||0)*value(h.def.fierySoul.moveSpeed,spellRank(h,3)):1);
+  return h.def.fierySoul ? 1 + (h.spells?.soul || 0) * value(h.def.fierySoul.moveSpeed, spellRank(h, 3)) : 1;
 }
 
 // Resolve randomness and damage at release, but never mutate the target here.
 export function rollSpellAttack(g,h,target,damage) {
   if(h.def.distanceDamage)damage*=1+Math.sqrt(d2(h,target))*h.def.distanceDamage;
-  if(h.def.keenScope)damage*=1+Math.sqrt(d2(h,target))*h.def.keenScope;
   let onHit=null;
-  if(h.def.headshot&&(h.spells?.aimT>0||g.rng()<h.def.headshot.chance)) {
+  if(h.def.headshot&&g.rng()<h.def.headshot.chance) {
     damage+=value(h.def.headshot.damage,spellRank(h,3));
-    onHit={stun:value(h.def.headshot.stun,spellRank(h,3)),knockback:.5};
+    onHit={stun:value(h.def.headshot.stun,spellRank(h,3))};
   }
   return {damage,onHit};
 }
