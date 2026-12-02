@@ -1,4 +1,4 @@
-import { BATTLE_VERSION } from './battle-versions.js';
+import { BATTLE_VERSION, DAILY_SIM_VERSION } from './battle-versions.js';
 import { abilityCooldowns } from './hero-abilities.js';
 // The lockstep state hash.
 //
@@ -27,7 +27,8 @@ import { EQUIP_SLOTS, MOD_KEYS, hashString } from './items.js';
 export const SIM_HASH_SALT = BATTLE_VERSION;
 
 export function stateHash(g) {
-  let h = (7 * 31 + SIM_HASH_SALT) | 0;
+  const salt = g.mode === 'daily' ? DAILY_SIM_VERSION : SIM_HASH_SALT;
+  let h = (7 * 31 + salt) | 0;
   if (g.mode === 'survival') h = (h * 31 + (g.steps | 0)) | 0; // post-conquest reinforcement clock
   if (g.protectedEconomy) h = (h * 31 + 1) | 0;
   if (g.computerSeats && Object.keys(g.computerSeats).length) h = (h * 31 + hashString(JSON.stringify(g.computerSeats))) | 0;
