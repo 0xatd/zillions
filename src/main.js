@@ -126,7 +126,7 @@ import { animateArsenal, arsenalHeight, buildArsenalModel, hasArsenalModel } fro
 import { buildRykusTellRig, clearRykusFields, rykusChannel, rykusChannelPose, syncRykusFields, syncRykusTells } from './rykus-presentation.js';
 import { rykusCarryPose, rykusRiflePose, rykusWalkPose } from './rykus-animation.js';
 import { applyRykusWalk, bindRykusRig } from './rykus-rig.js';
-import { buildBuildingMesh } from './building-art.js';
+import { buildBuildingMesh, buildCastleShutter } from './building-art.js';
 import { MenuVignette } from './menu-vignette.js';
 import { loadMeta, awardRun } from './meta.js';
 import { buildMatchReport } from './match-report.js';
@@ -8375,16 +8375,11 @@ class App {
     if(b.gate && ownedGate(this.game,ownedWard)){
       // One shutter per surviving arch tile: never draw a closed door across a breach.
       const [A,B]=this._gateSupports.get(ownedWard.gate[1]*this.map.size+ownedWard.gate[0])||[];
-      const door=new THREE.Group(),open=!!ownedWard.gateOpen;
-      door.rotation.y=A&&B?-Math.atan2(B[1]-A[1],B[0]-A[0]):0;
-      const slab=new THREE.Mesh(new THREE.BoxGeometry(1.05,open?.34:2.12,.39),new THREE.MeshLambertMaterial({color:open?0x437e77:0x634733}));
-      slab.position.y=open?2.35:1.06;door.add(slab);
-      for(const sign of [-1,1]){
-        const trim=new THREE.Mesh(new THREE.BoxGeometry(.91,.12,.05),new THREE.MeshLambertMaterial({color:open?0x94e0b4:0xe4ae61}));
-        trim.position.set(0,open?2.35:1.39,sign*.21);door.add(trim);
-      }
-      const target=new THREE.Mesh(new THREE.BoxGeometry(1.12,2.6,.6),new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false}));target.position.y=1.30;target.castShadow=false;door.add(target);
-      mesh.add(door);mesh.userData.gatePlot=ownedWard.id;
+      const yaw = A && B ? -Math.atan2(B[1] - A[1], B[0] - A[0]) : 0;
+      const { root, panel } = buildCastleShutter(yaw, !!ownedWard.gateOpen);
+      mesh.add(root);
+      mesh.userData.gatePlot = ownedWard.id;
+      mesh.userData.gateShutter = panel;
     }
     const station=ownedWard?.wallWalk?.find(([x,z])=>x===b.x&&z===b.z);
     if(station){const [,,dx,dz]=station,H=deckHeight(this.map,ownedWard,b.x,b.z);const iron=new THREE.MeshLambertMaterial({color:0x535956}),timber=new THREE.MeshLambertMaterial({color:0xb08b60});
@@ -8411,7 +8406,7 @@ class App {
     return mesh;
   }
 
-  _syncBuildings() {
+  _syncBuildings(dt = 0) {
     const g = this.game;
     const coast = this.terrain?.userData.coastalRuins;
     if (coast) {
@@ -8424,7 +8419,7 @@ class App {
       const plot = g.plots.find((p) => p.id === b.plotId);
       const artTier = (plot ? plot.tier : 1) + ':' + (plot ? plot.branch || '' : '');
       const supportKey = b.gate ? (this._gateSupports?.get(b.z*this.map.size+b.x)||[]).map(([x,z])=>!this._wallTiles.has(z*this.map.size+x)||!!g.occ[z*this.map.size+x]).join(',') : '';
-      const tierKey = artTier + ':' + supportKey + (b.gate && plot?.gateOpen?':open':'');
+      const tierKey = artTier + ':' + supportKey;
       let rec = this.buildingMeshes.get(b.id);
       const priorSpawnT = rec?.artTier === artTier ? rec.spawnT : undefined;
       if (rec && rec.tierKey !== tierKey) { // upgraded in place — rebuild the mesh
@@ -8456,6 +8451,15 @@ class App {
         this.buildingMeshes.set(b.id, rec);
       }
       rec.mesh.visible=!rivalInView(g,b)||visibleInFog(fogVisionSources(g),b.cx,b.cz);
+      const shutter = rec.mesh.userData.gateShutter;
+      if (shutter && rec.mesh.visible) {
+        const allyCrossing = !g.commanderBases && g.units.some(unit =>
+          !unit.dead && !unit.deck && Math.abs(unit.x - b.cx) < 1.3 && Math.abs(unit.z - b.cz) < 1.3);
+        const target = plot.gateOpen || allyCrossing ? .16 : 1;
+        const current = shutter.scale.y;
+        const travel = Math.min(Math.abs(target - current), dt * 3.4);
+        shutter.scale.y = this.motionPreference.matches ? target : current + Math.sign(target - current) * travel;
+      }
     }
     for (const [id, rec] of this.buildingMeshes) {
       if (!seen.has(id)) {
@@ -9818,14 +9822,14 @@ class App {
   // clears the selection on mouse.
   _clickSelect(drag, e) {
     const rect=this.canvas.getBoundingClientRect();
-      if(!this.replay && this.game.commanderBases && this.game.phase==='live'){
+      if(!this.replay && this.game.level.castleFlagship && this.game.phase==='live'){
         const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),this.camera);
-        const objects=[...this.buildingMeshes.values()].filter(r=>r.mesh.visible).map(r=>r.mesh);
+        const objects=[...this.buildingMeshes.values()].filter(r=>r.mesh.visible && r.mesh.userData.gatePlot != null).map(r=>r.mesh);
         const hit=ray.intersectObjects(objects,true)[0];
         let root=hit?.object;while(root && root.userData.gatePlot==null)root=root.parent;
         if(root && (ray.intersectObject(this.terrain.getObjectByName('terrain')||this.terrain,false)[0]?.distance??Infinity)>=hit.distance-.04){
           const plot=this.game.plots.find(q=>q.id===root.userData.gatePlot);
-          if (plot?.ownerSeat === this.myPlayer) {
+          if (plot && this.game._ownsPlot(this.myPlayer, plot)) {
             drag = { ...drag, structure: plot, unit: null };
           } else {
             this.ui.showBanner('Only the owner can operate this gate.','info',1500);
@@ -11433,7 +11437,7 @@ class App {
           this.ui.showBanner(name+' is under attack!', 'warn', 4000);
           break;
         }
-        case 'gateState': if(e.player===this.myPlayer)this.ui.showBanner(e.blocked?'Gate still open — clear the crossing first.':e.open?'Gate open — anyone can pass.':'Gate shut.',e.blocked?'warn':'info',1600);break;
+        case 'gateState': if(e.player===this.myPlayer)this.ui.showBanner(e.blocked?'Gate still open — clear the crossing first.':e.open?'Gate open — anyone can pass.':g.commanderBases?'Gate shut.':'Gate defended — allies can pass.',e.blocked?'warn':'info',1600);break;
         case 'expansionLost': case 'expansionClaimed': {
           if(e.player===this.myPlayer){
             const site=g.map.sites[e.site],name=castleClaimNotes[site?.referenceId]?.[0]||site?.name||'Your outpost';
@@ -11896,7 +11900,7 @@ class App {
         }
       }
       this.map.syncLabyrinthDoors?.(this.game);
-      this._syncBuildings();
+      this._syncBuildings(dt);
       // One presentation pass for every animation frame, however many
       // simulation ticks that frame had to catch up. The camera frustum was
       // built once above; props and units reuse it.

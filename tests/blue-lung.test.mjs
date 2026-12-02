@@ -47,6 +47,48 @@ test('blue cap bolus is perched above the forked low beds; beds stay dry and ter
  assert.ok(m.groundY(150,179)>m.groundY(157,191)+2);for(const [x,z]of [[157,191],[180,185],[160,207],[186,187]]){assert.ok(m.isWalkable(x,z));assert.ok(m.groundY(x,z)>-.2);assert.ok(m.lungFloor[m.idx(x,z)]>70);}
  for(const other of m.sites.filter(s=>s.referenceId!=='P25'))assert.equal(m.lungFloor[m.idx(other.x,other.z)],0);assert.equal(m.sites.length,33);
 });
+
+test('fresh Blue Lung towers cover ranged approaches and older plans retain their tower positions', () => {
+  const g = setup();
+  const legacy = new Game(m, 'normal', 'scott', null, l.id, 'campaign');
+  legacy.castlePlanVersion = 2;
+  legacy.foundCity(site);
+  const towers = g.plots.filter(plot => plot.kind === 'tower');
+  assert.ok(towers.every(plot => plot.watchRangeBonus === 3));
+  assert.notDeepEqual(towers.map(plot => [plot.x, plot.z]),
+    legacy.plots.filter(plot => plot.kind === 'tower').map(plot => [plot.x, plot.z]));
+  for (const plot of towers) g._construct(plot, true);
+  for (const [x, z] of [[136.5,190.5], [187.5,185.5], [157.5,218.5]]) {
+    assert.ok(m.isWalkable(x | 0, z | 0));
+    const spitter = g._spawnZombie('spitter', x, z, true, true);
+    assert.ok(g.buildings.some(tower => tower.kind === 'tower' && g._towerPick(tower) === spitter));
+    g.zombies = [];
+  }
+  const restored = new Game(m, 'normal', 'scott', legacy.snapshot(), l.id);
+  assert.deepEqual(restored.plots.map(plot => [plot.id, plot.x, plot.z]),
+    legacy.plots.map(plot => [plot.id, plot.x, plot.z]));
+});
+
+test('shared Blue Lung shutters keep friendly passage and remember explicit opening', () => {
+  const g = setup();
+  const gate = g.plots.find(plot => plot.name === 'Spore Gate');
+  g._construct(gate, true);
+  const arch = g.buildings.find(building => building.plotId === gate.id && building.gate);
+  const tile = m.idx(arch.x, arch.z);
+  assert.equal(g.occ[tile], arch.id);
+  assert.ok(g.gateIds.has(arch.id));
+  const order = { t: 'setGate', p: 0, id: gate.id, open: true };
+  g.exec({ ...order, p: 1 });
+  assert.equal(g.occ[tile], arch.id);
+  g.exec(order);
+  assert.equal(g.occ[tile], 0);
+  const restored = new Game(m, 'normal', 'scott', g.snapshot(), l.id);
+  assert.equal(restored.occ[tile], 0);
+  restored.zombies = [];
+  restored.exec({ ...order, open: false });
+  assert.equal(restored.occ[tile], arch.id);
+  assert.ok(restored.gateIds.has(arch.id));
+});
 test('outside the Spore Gate two real shelves rise above the dry route; garden trays never become repair targets or block access',async()=>{
  const T=await import('../vendor/three.module.js'),{syncLung}=await import('../src/castle-blue-lung.js'),g=setup(),a={map:m,game:g,terrain:new T.Group()};
  const gate=g.plots.find(p=>p.name==='Spore Gate'),garden=g.plots.find(p=>p.sporeGarden),soil=m.groundY(182.67,185.67);

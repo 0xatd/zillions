@@ -129,7 +129,7 @@ export class Game {
     if (snap && !isCompatibleSnapshot(snap)) throw new Error('This saved siege uses an older colony layout. Start a new siege; account progression is unchanged.');
     this.map = map;
     // Old study saves replay the exact original plot-id/kind assignment.
-    if(map.referenceStudy)this.castlePlanVersion=snap?(snap.castlePlanVersion??0):2;
+    if(map.referenceStudy)this.castlePlanVersion=snap?(snap.castlePlanVersion??0):3;
     // Entity ids are part of the simulated state. A fresh match always starts
     // from the same id, so a second match in one tab (or a server replay in a
     // warm function) runs exactly like the first. Restores set it below.
@@ -679,7 +679,7 @@ export class Game {
       const p = this.plots.find((o) => o.id === ps.id);
       if (p) {
         if(this.commanderBases && p.kind==="outpost")p.ownerSeat=ps.ownerSeat;
-        if(ownedGate(this,p))p.gateOpen=ps.gateOpen??true; // pre-door save: retain friendly passage
+        if(ownedGate(this,p))p.gateOpen=ps.gateOpen??!!this.commanderBases;
         p.tier = ps.tier; p.paid = 0; p.branch = ps.branch;
         p.work = ps.work && ps.work.mode ? {
           mode: ps.work.mode, cost: ps.work.cost, time: ps.work.time, left: ps.work.left,
@@ -1626,6 +1626,7 @@ export class Game {
     if (kind.perTile) {
       return { ...t, cost: Math.ceil(t.cost * plot.tiles.length) };
     }
+    if (plot.watchRangeBonus && t.range) return { ...t, range: t.range + plot.watchRangeBonus };
     return t;
   }
 
@@ -2188,6 +2189,7 @@ export class Game {
     if(gate && ownedGate(this,plot)){
       plot.gateOpen??=false;
       if(plot.gateOpen)this.occ[z*this.map.size+x]=0;
+      if(!this.commanderBases)this.gateIds.add(b.id);
     }else if(gate)this.gateIds.add(b.id);
     const N = this.map.size;
     // Eject anyone standing on the fresh foundation — you pay standing ON the

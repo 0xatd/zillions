@@ -479,6 +479,32 @@ function kitWall(b, ctx, tier, K, KG) {
   return true;
 }
 
+export function buildCastleShutter(yaw, open) {
+  const root = new THREE.Group();
+  root.rotation.y = yaw;
+  const details = merger();
+  details.box(STEEL, 1.03, 2.14, .29, 0, -1.07, 0);
+  for (const side of [-1, 1]) {
+    const face = side * .16;
+    details.box(DARK, .87, 1.78, .035, 0, -1.07, face);
+    for (const y of [-.36, -.80, -1.24, -1.68]) {
+      details.box(HULL2, .88, .14, .07, 0, y, face);
+    }
+    details.box(TRIM, .82, .095, .045, 0, -1.95, face + side * .034);
+  }
+  const panel = details.build(new THREE.MeshLambertMaterial({ vertexColors: true }));
+  panel.position.y = 2.2;
+  panel.scale.y = open ? .16 : 1;
+  root.add(panel);
+  const target = new THREE.Mesh(
+    new THREE.BoxGeometry(1.08, 2.7, .60),
+    new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
+  );
+  target.position.y = 1.35;
+  root.add(target);
+  return { root, panel };
+}
+
 export function buildBuildingMesh(b, ctx = {}) {
   const cinderDefense = ctx.cinderFortress && (b.kind === 'hq' || b.kind === 'wall');
   if (!cinderDefense) {

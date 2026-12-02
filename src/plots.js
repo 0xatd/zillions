@@ -226,7 +226,7 @@ function makeLayoutPlots(map, anchor, opts) {
     if(opts.wickOak&&site.referenceId==='played-south-central')return finish(wickPlots(map,plots));
     if(opts.prismShelf&&site.referenceId==='defended-east-shelf')return finish(prismPlots(map,plots));
     if(opts.heronFerry&&site.referenceId==='defended-river-fortress')return finish(heronPlots(map,plots));
-    if(opts.blueLung&&site.referenceId==='P25')return finish(lungPlots(map,plots));
+    if(opts.blueLung&&site.referenceId==='P25')return finish(lungPlots(map,plots,opts.castlePlanVersion));
     if(opts.lanternWhale && site.referenceId==='P19')return finish(whalePlots(map,plots));
     if(opts.mourningLoom && site.referenceId==='P17')return finish(loomPlots(map,plots));
     if(opts.siphonCrown && site.referenceId==='P14')return finish(siphonPlots(map,plots));
