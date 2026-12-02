@@ -70,6 +70,7 @@ import { toyMat, SkyGradient, paletteShadow, paletteSkyTop } from './toy-style.j
 import { buildSiteBeacon } from './site-beacon.js';
 import { environmentMaterial } from './environment-art.js';
 import { buildCinderCampBeacon, buildCinderDeposit, buildCinderHive, cinderLandmarkPosition, usesCinderSiegeArt } from './cinder-siege-art.js';
+import { hasAuthoredApproachArt } from './castle-approach-art.js';
 import { buildColonyStreets, buildFortressBoundary } from './colony-art.js';
 import { buildCinderCourtyard } from './cinder-fortress-art.js';
 import { cinderGateLandmarks } from './cinder-fortress-plan.js';
@@ -1957,8 +1958,9 @@ class App {
       [[cx, cz], [cx + Math.cos(a) * (plan?.reach || 14), cz + Math.sin(a) * (plan?.reach || 14)]]);
     if (plan?.roads) g.add(buildColonyStreets(this.map, plan.roads, this.game?.culture));
     if (plan?.kit) g.add(buildFortressBoundary(this.map, plan, cx, cz));
-    const pearlWear = this.game.pearlBell && this.map.sites?.[siteIdx]?.referenceId === 'played-SW';
-    for (const [[ax, az], [bx, bz]] of (plan?.roads || pearlWear || ['defended-west-cove','P27','P23','P21','P18','P15','played-south','played-SE','P26','P22','P20','P16','P13','P12','P02','P03','P04','P05','P06','P08','P09','P10','P11'].includes(this.map.sites?.[siteIdx]?.referenceId) ? [] : streets)) {
+    const referenceId = this.map.sites?.[siteIdx]?.referenceId;
+    const authoredApproach = hasAuthoredApproachArt(this.game, referenceId);
+    for (const [[ax, az], [bx, bz]] of (plan?.roads || authoredApproach || ['defended-west-cove','P27','P23','P21','P18','P15','played-south','played-SE','P26','P22','P20','P16','P13','P12','P02','P03','P04','P05','P06','P08','P09','P10','P11'].includes(referenceId) ? [] : streets)) {
       const len = Math.hypot(bx - ax, bz - az);
       if (len < 0.1) continue;
       const a = Math.atan2(bz - az, bx - ax);
