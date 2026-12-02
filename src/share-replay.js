@@ -1,3 +1,4 @@
+import { supportsInstantTownClaim } from './claim.js';
 import { supportsBuilderOpening } from './builders.js';
 import { normalizeRaiseGroup } from './fortification-group.js';
 import { BATTLE_VERSION } from './battle-versions.js';
@@ -137,6 +138,7 @@ export function canonicalReplay(replay) {
   };
   if (replay.worldArmy?.length) body.worldArmy = [...replay.worldArmy];
   if (replay.builderOpening) body.builderOpening = true;
+  if (replay.instantTownClaim) body.instantTownClaim = true;
   if (replay.protectedEconomy === false) body.protectedEconomy = false;
   if (replay.mode === 'daily') body.day = replay.day;
   return body;
@@ -171,6 +173,10 @@ export function validateShareReplay(raw) {
     || (raw.builderOpening && (raw.worldArmy?.length || !supportsBuilderOpening(level, raw.mode))))) {
     return fail('invalid_replay', 'builderOpening');
   }
+  if (raw.instantTownClaim != null && (typeof raw.instantTownClaim !== 'boolean'
+    || (raw.instantTownClaim && (raw.worldArmy?.length || !supportsInstantTownClaim(level, raw.mode))))) {
+    return fail('invalid_replay', 'instantTownClaim');
+  }
   if (raw.protectedEconomy != null && (!level.castleFlagship || typeof raw.protectedEconomy !== 'boolean')) {
     return fail('invalid_replay', 'protectedEconomy');
   }
@@ -199,7 +205,7 @@ export function validateShareReplay(raw) {
   }
   const replay = canonicalReplay({
     seed, mode: raw.mode, levelId, difficulty: raw.difficulty, culture: raw.culture,
-    leaders, worldArmy: raw.worldArmy, builderOpening: raw.builderOpening, protectedEconomy: raw.protectedEconomy,
+    leaders, worldArmy: raw.worldArmy, builderOpening: raw.builderOpening, instantTownClaim: raw.instantTownClaim, protectedEconomy: raw.protectedEconomy,
     frames, hash: raw.hash | 0, won: !!raw.won, day, log: cleanLog,
   });
   if (shareReplayBytes(replay) > SHARE_LIMITS.maxBytes) return fail('replay_too_large');
@@ -221,6 +227,7 @@ export function buildShareReplay(game, { leaders, difficulty } = {}) {
     leaders: normalized,
     worldArmy: game.worldArmy,
     builderOpening: game.builderOpening,
+    instantTownClaim: game.instantTownClaim,
     protectedEconomy: game.level.castleFlagship && !game.protectedEconomy ? false : undefined,
     frames: game.steps,
     hash: stateHash(game),
@@ -291,6 +298,7 @@ export function createReplayGame(replay, snap = null, map = null, mapFactory = d
     culture: replay.culture,
     worldArmy: replay.worldArmy,
     builderOpening: replay.builderOpening,
+    instantTownClaim: replay.instantTownClaim,
     protectedEconomy: replay.protectedEconomy,
     ...(daily ? { daily } : {}),
   });

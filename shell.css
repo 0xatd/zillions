@@ -1540,8 +1540,10 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
 #command-deck.armored-console #bigaction.fortress-claim .btext{font-size:15px;line-height:19px;}
 #command-deck.armored-console #bigaction.fortress-claim small{margin-top:3px;font-size:12px;line-height:16px;letter-spacing:0;color:#e4ece7;opacity:1;}
 
-#site-capture:not([hidden]) {position:fixed;z-index:8;left:50%;top:76px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;padding:7px 12px;background:#152322f0;border:1px solid #637463;border-radius:4px;display:grid;gap:3px;color:#f2edde;text-align:center;white-space:normal;pointer-events:none;}
-#site-capture span {font-size:12px;color:#e6e9d7;}
+:is(#site-capture,#site-claim):not([hidden]) {position:fixed;z-index:8;left:50%;top:76px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;padding:7px 12px;background:#152322f0;border:1px solid #637463;border-radius:4px;display:grid;gap:3px;color:#f2edde;text-align:center;white-space:normal;pointer-events:none;}
+:is(#site-capture,#site-claim) span {font-size:12px;color:#e6e9d7;}
+#site-claim button {pointer-events:auto;min-height:44px;color:#1b201b;background:#e8c873;border:1px solid #f2dc9c;border-radius:3px;font-weight:700;}
+#site-claim button:disabled {opacity:.55;}
 #site-capture progress {width:100%;height:5px;accent-color:#e4c969;}
 #site-capture button:not([hidden]) {pointer-events:auto;min-height:34px;color:#fee9cf;background:#633c32;border:1px solid #ad8874;border-radius:3px;}
 #topbar:has(#siege-orders[open]) #site-capture {visibility:hidden;}

@@ -1,11 +1,9 @@
 // Claiming a town: the one order that needs the hero on the ground.
 //
 // Every base order after the claim — build, upgrade, repair, recruit, income —
-// works from anywhere. Founding is different because it is a purchase made in
-// person: the hero stands on the town's ground and holds it for
-// CLAIM_SECONDS while the claim settles; the Keep's price is paid when it
-// does. A rival who gets there first owns the town. Pure helpers only —
-// node-safe, no simulation state — so the panel and the sim agree.
+// works from anywhere. Founding requires the hero on the town's ground and
+// the Keep's price in the purse. Custom Games can settle immediately. Timed
+// claims require the hero to hold the site for CLAIM_SECONDS.
 import { rampartReach } from './plots.js';
 
 export const CLAIM_RADIUS = 18;   // tiles from the flag — the floor for a small town
@@ -28,11 +26,47 @@ export function heroOnSite(hero, site, radius = CLAIM_RADIUS) {
   return dx * dx + dz * dz <= radius * radius;
 }
 
+export function supportsInstantTownClaim(level, mode) {
+  return (mode === 'campaign' || mode === 'survival' || mode === 'battle-or-ally')
+    && !level.laneTest && !level.terrainStudy;
+}
+
+const townClaimRadii = new WeakMap();
+
+export function townClaimRadius(game, siteIndex) {
+  let radii = townClaimRadii.get(game);
+  if (!radii) {
+    radii = new Map();
+    townClaimRadii.set(game, radii);
+  }
+  if (!radii.has(siteIndex)) {
+    const site = game.map.sites[siteIndex];
+    radii.set(siteIndex, claimRadius(game.map, site, { levelId: game.levelId, siteIdx: siteIndex }));
+  }
+  return radii.get(siteIndex);
+}
+
+export function nearbyTownClaim(game, p = 0) {
+  const hero = game.heroes[p];
+  if (!game.instantTownClaim || game.commanderBases || !game.canFound(p) || !hero || hero.dead) return -1;
+  let best = -1;
+  let distance = Infinity;
+  game.map.sites.forEach((site, index) => {
+    const d = (hero.x - site.x) ** 2 + (hero.z - site.z) ** 2;
+    if (d >= distance) return;
+    const radius = townClaimRadius(game, index);
+    if (d > radius * radius) return;
+    best = index;
+    distance = d;
+  });
+  return best;
+}
+
 // What the founding panel shows for one site and one player.
 export function claimState(game, siteIndex, p = 0) {
   const site = game.map.sites[siteIndex];
   const hero = game.heroes[p];
-  const radius = claimRadius(game.map, site, { levelId: game.levelId, siteIdx: siteIndex });
+  const radius = townClaimRadius(game, siteIndex);
   const near = heroOnSite(hero, site, radius);
   const claims = game.claims || [];
   const mine = claims.find((c) => c.p === p && c.site === siteIndex) || null;
@@ -40,7 +74,7 @@ export function claimState(game, siteIndex, p = 0) {
   const afford = game.gold + 1e-6 >= KEEP_PRICE;
   const reason = !near ? 'far' : !afford ? 'gold' : null;
   return {
-    near, afford, price: KEEP_PRICE, seconds: CLAIM_SECONDS, rival: !!rival, radius,
+    near, afford, price: KEEP_PRICE, seconds: game.instantTownClaim ? 0 : CLAIM_SECONDS, rival: !!rival, radius,
     progress: mine ? Math.min(1, mine.t / CLAIM_SECONDS) : 0, reason,
     can: reason === null,
   };

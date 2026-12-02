@@ -140,7 +140,7 @@ import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey } from './keybinds.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
 import { pointerOrder, selectionOrders, unitsInBox, plotsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
-import { CLAIM_SECONDS, KEEP_PRICE, claimState } from './claim.js';
+import { CLAIM_SECONDS, KEEP_PRICE, townClaimRadius, claimState, nearbyTownClaim } from './claim.js';
 import {
   MMO_CLASSES, makeMmoCharacter, normalizeMmoCharacters, selectedMmoCharacter,
   addMmoCharacter, characterCamp, ensureDeployedLeader, recordMmoInstance, rewireLattice,
@@ -420,7 +420,7 @@ class App {
       onKeybindReset: () => this.resetKeybinds(),
       onCharacterCreate: (draft) => this._createMmoCharacter(draft),
       onCharacterPreview: (style) => this._setCharacterPreview(style),
-      onFound: index => this._tryFound(index),
+      onFound: (index, rideToSite) => this._tryFound(index, rideToSite),
       onLocateKeep: () => this._lookAtKeep(),
       onCenterHero: () => this._centerOnHero(),
       onHeroUpgrade: (key) => this.issue({ t: 'heroUpgrade', key, p: this.myPlayer }),
@@ -1344,7 +1344,7 @@ class App {
     this.game = new Game(this.map, daily ? 'normal' : difficulty, heroKeys, snap, levelId, mode,
       { ...(Number.isInteger(matchSeed) ? {rngSeed:matchSeed} : {}), culture:cultureId, ...(daily?{daily}:{}),
         worldArmy:this._match.world ? this._match.world.army || [this._match.world.troops] : [],
-        builderOpening:this._customBattle });
+        builderOpening:this._customBattle, instantTownClaim:this._customBattle });
     if (previousFogGame) carryFogExploration(previousFogGame, this.game, mp.myPlayer);
     // Every played run keeps an input log so it can be shared. A resumed run
     // continues the log it saved. A resume without one, and a spectator, cannot
@@ -2044,6 +2044,18 @@ class App {
         caption: sanctuary ? 'Sanctuary' : 'Founding site',
       });
       beacon.group.position.set(s.x, this.map.groundY(s.x, s.z), s.z);
+      if (this.game.instantTownClaim && !this.game.commanderBases) {
+        const radius = townClaimRadius(this.game, i);
+        const geometry = new THREE.RingGeometry(radius - 0.22, radius, 96).rotateX(-Math.PI / 2);
+        const positions = geometry.attributes.position;
+        for (let j = 0; j < positions.count; j++) {
+          const y = this.map.groundY(s.x + positions.getX(j), s.z + positions.getZ(j));
+          positions.setY(j, y - beacon.group.position.y + 0.16);
+        }
+        beacon.group.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+          color: 0xe8c873, transparent: true, opacity: .65, depthWrite: false,
+        })));
+      }
       for (const path of s.switchbacks || []) {
         const entrance = path.reduce((low, p) => p[2] < low[2] ? p : low, path[0]);
         const marker = this._makeLabelSprite('↗', 'RAMP');
@@ -2304,9 +2316,21 @@ class App {
   // Claim a town: the flag clicked in its panel, or the nearest flag when B is
   // pressed. The simulation insists the hero stands on the ground (claimTown)
   // and answers a denied claim with an event the HUD explains.
-  _tryFound(siteIdx = null) {
+  _tryFound(siteIdx = null, rideToSite = true) {
     const h = this.myHero();
-    if (!h || h.dead || this.game?.castleCapture || !this._canFoundHere()) return;
+    if (!h || h.dead || this.replay || this.mpRole === 'spectator' || this.paused || this.missionIntro
+      || this.game?.castleCapture || !this._canFoundHere()) return;
+    if (this.game.instantTownClaim && !this.game.commanderBases) {
+      const index = Number.isInteger(siteIdx) ? siteIdx : nearbyTownClaim(this.game, this.myPlayer);
+      const site = this.map.sites[index];
+      if (!site) return;
+      if (claimState(this.game, index, this.myPlayer).near) {
+        this.issue({ t: 'found', s: index, p: this.myPlayer });
+      } else if (rideToSite) {
+        this.issue({ t: 'horder', k: 'move', x: site.x, z: site.z, p: this.myPlayer });
+      }
+      return;
+    }
     let best = -1;
     if (Number.isInteger(siteIdx) && this.map.sites[siteIdx]) best = siteIdx;
     else {
@@ -2454,7 +2478,7 @@ class App {
     const tower = keyLabel(binds.tower_priority);
     const steps = [
       [1.5, '🕹️ Right-click the ground to move. Right-click an enemy to attack. Hold SHIFT to sprint.'],
-      [5, `🏳️ This land is unclaimed! Ride to a gold flag — the rings blink on your minimap — stand on its ground and press Claim (or ${build} for the nearest flag). Hold it ${CLAIM_SECONDS}s: the first hero there owns the town · ${KEEP_PRICE} gold.`],
+      [5, `🏳️ This land is unclaimed! Ride to a gold flag — the rings blink on your minimap — stand on its ground and press Claim (or ${build} for the nearest flag). ${this.game.instantTownClaim ? 'Claim to build the Keep immediately' : `Hold it ${CLAIM_SECONDS}s: the first hero there owns the town`} · ${KEEP_PRICE} gold.`],
       [14, `💰 Click a glowing foundation and choose Build — it works from anywhere (or press ${build} for the nearest one). Pay the price, then wait while it rises.`],
       [24, `⚔️ Every gate is a ward: towers to hold it and a camp to muster at it. Press ${push} and those squads push out along the lanes on their own.`],
       [30, '🧱 Crag, water and deep wood are already wall — you only pay for the gaps. Out on the approaches, a fence across a pass costs almost nothing and funnels them into your tower.'],
@@ -11785,7 +11809,11 @@ class App {
       const mh = this.myHero();
       this.ui.showBranch(null);
       this._paintBuildCard(mh);
-      this.ui.update(this.game, this.myPlayer, { canOrder: !this.replay && this.mpRole !== 'spectator' });
+      const canOrder = !this.replay && this.mpRole !== 'spectator';
+      this.ui.update(this.game, this.myPlayer, {
+        canOrder,
+        canClaim: canOrder && !this.paused && !this.missionIntro && !this._preparingBattlefield && this.ui.overlayHidden(),
+      });
       if (this.game.over) this.ui.suppressPauseVeil();
       this._updateWaveApproach();
       this.ui.updateBoss(this.game);

@@ -59,6 +59,14 @@ function siteHtml(card) {
   const price = Math.ceil(c.price);
   const disabled = c.near && !c.afford ? ' disabled' : '';
   const title = c.near && !c.afford ? `Need ${price} gold` : '';
+  if (c.seconds === 0) {
+    return `<p>${esc(card.blurb || '')}</p>
+        <button type="button" data-build-found data-site="${card.siteIndex}"${disabled}${title ? ` title="${esc(title)}"` : ''}>
+          ${hudGlyph('rally')}
+          <b>${c.near ? 'Claim' : 'Ride to the flag'}</b>
+          <small>${c.near && !c.afford ? `Need ${price} gold` : `Claim to build your Keep · ${price} gold`}</small>
+        </button>`;
+  }
   const claiming = c.progress > 0;
   const note = claiming
     ? `Claiming · ${Math.max(0, c.seconds * (1 - c.progress)).toFixed(1)}s · hold your ground`

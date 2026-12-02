@@ -4,6 +4,7 @@ import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlot
 import { customMapCatalog, scriptedOpponent } from './custom-map-catalog.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
+import { claimState, nearbyTownClaim } from './claim.js';
 import {claimSiteIndex,castleClaimNotes} from './castle-claim.js';
 import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud-art.js';
 import { castleQuestObjectives } from './castle-quests.js';
@@ -3259,6 +3260,8 @@ export class UI {
     const q = (id) => this.root.querySelector(id);
     const founding=game.commanderBases ? game.canFound(p) : game.phase==='found';
     this._paintCapture(game,p);
+    const instantTownClaim = game.instantTownClaim && !game.commanderBases;
+    this._paintTownClaim(game, p, instantTownClaim && controls.canClaim);
     const controlMode = controls.controlMode || 'build';
     this.setControlMode(controlMode);
     q('#r-gold').innerHTML = `Gold <b>${Math.floor(game.commanderBases ? game.goldFor(p) : game.gold)}</b><small class="income-rate">+${((game.commanderBases?.[p]?.incomeRate ?? game.incomeRate ?? 0) * 60).toFixed(1)}/min</small>`;
@@ -3508,7 +3511,7 @@ export class UI {
       this._updateUpgradePanel(game, h);
 
       const slots = q('#ability-slots');
-      const foundingWithKit = founding && !game.castleCapture && !!h.def.abilities;
+      const foundingWithKit = founding && !game.castleCapture && !instantTownClaim && !!h.def.abilities;
       slots.closest('.hud-actions')?.classList.toggle('founding-with-kit', foundingWithKit);
       slots.hidden = false;
       const slotMarkup = heroAbilities(h.def).map((ability, slot) => {
@@ -3528,7 +3531,7 @@ export class UI {
       // The one big contextual button: found the city, or cast the signature ability.
       const big = q('#bigaction');
       const ab = h.def.ability;
-      if (founding && !game.castleCapture) {
+      if (founding && !game.castleCapture && !instantTownClaim) {
         this._bigMode = 'found';
         const index = claimSiteIndex(game.map.sites, h);
         this._claimIndex = index;
@@ -3568,6 +3571,22 @@ export class UI {
 
   // Rewriting the button every frame destroyed the element under the cursor
   // and cancelled a click before it could pay.
+  _paintTownClaim(game, p, enabled) {
+    const box = this.root.querySelector('#site-claim');
+    const index = enabled ? nearbyTownClaim(game, p) : -1;
+    box.hidden = index < 0;
+    if (box.hidden) return;
+    const site = game.map.sites[index];
+    const claim = claimState(game, index, p);
+    box.querySelector('b').textContent = castleClaimNotes[site.referenceId]?.[0] || site.name || `Site ${index + 1}`;
+    box.querySelector('span').textContent = claim.afford
+      ? `Build your Keep now · ${claim.price} gold`
+      : `You need ${claim.price} gold to claim this site`;
+    const button = box.querySelector('button');
+    button.disabled = !claim.can;
+    button.onclick = () => this.cb.onFound?.(index, false);
+  }
+
   _paintCapture(game,p){
     const box=this.root.querySelector('#site-capture'),state=game.captureStatus?.(p);
     box.hidden=!state||game.over;if(box.hidden)return;

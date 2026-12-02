@@ -54,7 +54,7 @@ import {createBuilders, updateBuilders, builderCommand, supportsBuilderOpening, 
 import { FlowField } from './flowfield.js';
 import { hiveRoster } from './hive-rosters.js';
 import { generatePlots } from './plots.js';
-import { CLAIM_SECONDS, CLAIM_RADIUS, DAILY_UNCLAIMED_SECONDS, KEEP_PRICE, claimRadius, heroOnSite } from './claim.js';
+import { CLAIM_SECONDS, CLAIM_RADIUS, DAILY_UNCLAIMED_SECONDS, KEEP_PRICE, townClaimRadius, heroOnSite, supportsInstantTownClaim } from './claim.js';
 import { buildLaneGraph, nodeRoute, reachableFrom, routeWaypoints } from './lanes.js';
 import { clamp, dist2, makeRNG } from './utils.js';
 
@@ -331,6 +331,8 @@ export class Game {
     this.commanderBases = (this.level.castleFlagship || this.level.laneDuel) && this.heroKeys.length > 1
       ? snap ? structuredClone(snap.commanderBases || null) : this.heroKeys.map(()=>({site:-1,gold:this.gold,incomeRate:0,incomeAcc:0,crew:null,stance:"defend",rally:null}))
       : null;
+    this.instantTownClaim = (snap ? snap.instantTownClaim === true : opts.instantTownClaim === true)
+      && !this.commanderBases && !opts.worldArmy?.length && supportsInstantTownClaim(this.level, this.mode);
     this.castleCapture=this.commanderBases && !this.level.laneDuel ? (snap?structuredClone(snap.castleCapture||null):{}) : null;
     this.castleExpansions=this.commanderBases?structuredClone(snap?.castleExpansions||[]):null;
     this.castleRelations=this.commanderBases && (this.mode==='battle-or-ally' || this.level.laneDuel) ? (snap ? structuredClone(snap.castleRelations||null) : newCastleRelations('battle-or-ally',this.heroKeys.length)) : null;
@@ -411,6 +413,7 @@ export class Game {
       ...(this.level.castleFlagship && this.castleQuests ? {castleQuests:structuredClone(this.castleQuests)} : {}),
       builders: this.builders ? JSON.parse(JSON.stringify(this.builders)) : null,
       ...(this.builderOpening ? { builderOpening: true } : {}),
+      ...(this.instantTownClaim ? { instantTownClaim: true } : {}),
       firstSiege: this.firstSiege ? {
         stage: this.firstSiege.stage, nestId: this.firstSiege.nestId,
         waveIds: [...this.firstSiege.waveIds], reward: this.firstSiege.reward, startedAt: this.firstSiege.startedAt,
@@ -1154,18 +1157,22 @@ export class Game {
   }
 
   // Claim a town: the player's `found` order. The hero must be standing on the
-  // town's ground and the Keep's price must be in the purse; the claim then
-  // settles over CLAIM_SECONDS (see _updateClaims), during which leaving the
-  // ground breaks it. `foundCity` itself stays immediate — it is what a
-  // settled claim (and a restore) runs.
+  // town's ground and the Keep's price must be in the purse. Standard Custom
+  // Games can found here on the command tick. The timed variant settles via
+  // _updateClaims and breaks if the hero leaves the town's ground.
   claimTown(siteIdx, p = 0) {
-    if (this.castleCapture || this.phase !== 'found' || this.over) return;
+    if (this.castleCapture || this.phase !== 'found' || this.over || !Number.isInteger(siteIdx)) return;
     const site = this.map.sites[siteIdx];
     if (!site) return;
     const hero = this.heroes[p];
-    const r = claimRadius(this.map, site, { levelId: this.levelId, siteIdx });
+    const r = townClaimRadius(this, siteIdx);
     if (!heroOnSite(hero, site, r)) { this.emit({ type: 'claimDenied', p, site: siteIdx, reason: 'far' }); return; }
     if (this.gold + 1e-6 < KEEP_PRICE) { this.emit({ type: 'claimDenied', p, site: siteIdx, reason: 'gold' }); return; }
+    if (this.instantTownClaim) {
+      this.gold -= KEEP_PRICE;
+      this.foundCity(siteIdx, p);
+      return;
+    }
     if (this.claims.some((c) => c.p === p && c.site === siteIdx)) return; // pressing B again does not restart the count
     this.claims = this.claims.filter((c) => c.p !== p); // a claim on another town replaces this hero's old one
     this.claims.push({ p, site: siteIdx, t: 0, r });
