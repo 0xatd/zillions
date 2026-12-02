@@ -1,8 +1,9 @@
 import { LiveHeroPortrait } from './live-hero-portrait.js';
+import { CASTLE_OCCUPATION_RADIUS } from './castle-occupation.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
-import { EXPANSION_RADIUS } from './castle-expansions.js';
+import { expansionRadius } from './castle-expansions.js';
 import { clearTynorCues, syncTynorCues } from './tynor-visuals.js';
 import { clearNightshedEffects, queueNightshedEssence, queueNightshedImpact, syncNightshedEffects } from './nightshed-visuals.js';
 import { constructionTimeLeft, plotPresentationRole } from './plot-presentation.js';
@@ -144,7 +145,7 @@ import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey } from './keybinds.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
 import { pointerOrder, selectionOrders, unitsInBox, plotsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
-import { CLAIM_SECONDS, KEEP_PRICE, townClaimRadius, claimState, nearbyTownClaim } from './claim.js';
+import { CLAIM_SECONDS, KEEP_PRICE, townClaimRadius, claimState, heroOnSite, nearbyTownClaim } from './claim.js';
 import {
   MMO_CLASSES, makeMmoCharacter, normalizeMmoCharacters, selectedMmoCharacter,
   addMmoCharacter, characterCamp, ensureDeployedLeader, recordMmoInstance, rewireLattice,
@@ -2086,22 +2087,10 @@ class App {
       const s = this.map.sites[i];
       const beacon = buildSiteBeacon({
         name: (this.game.level.castleFlagship && castleClaimNotes[s.referenceId]?.[0]) || s.name || `SITE ${i + 1}`,
-        caption: sanctuary ? 'Sanctuary' : this.game.soloCastleExpansion && this.game.phase === 'live' ? 'Outpost site' : 'Founding site',
+        caption: sanctuary ? 'Sanctuary' : this.game.soloCastleExpansion ? 'Base site' : 'Founding site',
       });
       beacon.group.position.set(s.x, this.map.groundY(s.x, s.z), s.z);
-      const expansion = this.game.soloCastleExpansion && this.game.phase === 'live';
-      if (expansion || (this.game.instantTownClaim && !this.game.commanderBases)) {
-        const radius = expansion ? EXPANSION_RADIUS : townClaimRadius(this.game, i);
-        const geometry = new THREE.RingGeometry(radius - 0.22, radius, 96).rotateX(-Math.PI / 2);
-        const positions = geometry.attributes.position;
-        for (let j = 0; j < positions.count; j++) {
-          const y = this.map.groundY(s.x + positions.getX(j), s.z + positions.getZ(j));
-          positions.setY(j, y - beacon.group.position.y + 0.16);
-        }
-        beacon.group.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
-          color: 0xe8c873, transparent: true, opacity: .65, depthWrite: false,
-        })));
-      }
+      beacon.groundAt = (x, z) => this.map.groundY(s.x + x, s.z + z) - beacon.group.position.y;
       for (const path of s.switchbacks || []) {
         const entrance = path.reduce((low, p) => p[2] < low[2] ? p : low, path[0]);
         const marker = this._makeLabelSprite('↗', 'RAMP');
@@ -2109,7 +2098,6 @@ class App {
         beacon.group.add(marker);
       }
       beacon.group.userData.siteRef=s.referenceId;beacon.group.userData.siteIdx=i;
-      if (expansion) beacon.group.visible = false;
       this.scene.add(beacon.group);
       this.siteMarkers.push(beacon);
     }
@@ -11400,21 +11388,26 @@ class App {
           break;
         }
         case 'founded': {
-          // The chosen ground is levelled and the city plan appears — rebuild
-          // the terrain mesh (tiles changed), plant the plaza, redraw the map.
-          this.scene.remove(this.terrain);
-          this._disposeObject3D(this.terrain);
-          this.terrain = this.map.buildTerrain();
-          this.scene.add(this.terrain);
-          this._rememberCulledProps(this.terrain);
-          if(this.game.commanderBases)this._syncCommanderPlazas();
-          else {if (this.plaza) this.scene.remove(this.plaza);
-          this.plaza = this._buildPlaza(e.x, e.z);this.scene.add(this.plaza);}
-          this._applyPresentation();
-          this.map.drawMinimap(document.getElementById('minimap-base'));
-          if (this.game.soloCastleExpansion) { this._clearSiteMarkers(); this._makeSiteMarkers(); }
-          else if (!this.game.commanderBases && !this._canFoundHere()) this._clearSiteMarkers();
-          else this.siteMarkers?.forEach((m,i)=>{m.group.visible=!this.game.commanderBases.some(b=>b.site===i);});
+          // Procedural plots grade their footprint. Authored Castle sites
+          // reuse the existing terrain, minimap and beacon scene objects.
+          const terrainChanged = !this.map.referenceStudy;
+          if (terrainChanged) {
+            this.scene.remove(this.terrain);
+            this._disposeObject3D(this.terrain);
+            this.terrain = this.map.buildTerrain();
+            this.scene.add(this.terrain);
+            this._rememberCulledProps(this.terrain);
+            this.map.drawMinimap(document.getElementById('minimap-base'));
+          }
+          if (this.game.commanderBases) this._syncCommanderPlazas();
+          else {
+            if (this.plaza) this.scene.remove(this.plaza);
+            this.plaza = this._buildPlaza(e.x, e.z);
+            this.scene.add(this.plaza);
+          }
+          if (terrainChanged) this._applyPresentation();
+          else if (this.tacticalVisuals?.preset) dressObject(this.plaza, this.tacticalVisuals.preset.materials !== 'lambert');
+          if (!this.game.soloCastleExpansion && !this.game.commanderBases && !this._canFoundHere()) this._clearSiteMarkers();
           this.audio.build();
           this.shake = Math.max(this.shake, 0.3);
           this.burst(e.x, 0.5, e.z, { count: 40, color: 0xffd75e, speed: 3, life: 0.9, size: 0.7, up: 3 });
@@ -11901,7 +11894,6 @@ class App {
       // the far proposal is not a second settlement inside this ruin.
       const pondOwner=this.game.pearlBell&&this.siteMarkers?.length?pondSurveyOwner(this.game,this.map.sites,this.myHero()):null;
       for(const beacon of this.siteMarkers||[]){
-        beacon.update(t);
         const group=beacon.group, idx=group.userData.siteIdx;
         const owner = this.game.soloCastleExpansion ? this.game.site === idx : this.game.commanderBases?.some((base,p)=>base.site===idx && this.game.hqFor(p)?.kind==='hq');
         const hero=this.myHero(), site=this.map.sites[idx];
@@ -11920,8 +11912,22 @@ class App {
             }
           }
         }
-        group.visible=!owner && ((!this.game.commanderBases && !this.game.soloCastleExpansion) || this._canFoundHere() || hero&&Math.hypot(hero.x-site.x,hero.z-site.z)<24)
+        const distance = hero && !hero.dead ? Math.hypot(hero.x - site.x, hero.z - site.z) : Infinity;
+        group.visible=!owner && ((!this.game.commanderBases && !this.game.soloCastleExpansion) || this._canFoundHere() || distance < 24)
           && (!this.game.pearlBell || !['played-SW','P13'].includes(site.referenceId) || site.referenceId===pondOwner);
+        if (!group.visible) continue;
+        let radius = 0;
+        const founding = this.game.phase === 'found';
+        const occupation = !!this.game.castleCapture;
+        if (post?.state !== 'held') {
+          if (occupation) radius = CASTLE_OCCUPATION_RADIUS;
+          else if (!founding && this.game.soloCastleExpansion) radius = expansionRadius(this.game);
+          else if (founding && this.game.instantTownClaim) radius = townClaimRadius(this.game, idx);
+        }
+        const inside = founding && !occupation ? heroOnSite(hero, site, radius) : distance < radius;
+        beacon.setBoundary(radius, inside, beacon.groundAt);
+        if (post?.state === 'held') beacon.glow.visible = beacon.pulse.visible = false;
+        beacon.update(t);
       }
       this._surveySites();
       this._updateBlockedHint(dt);

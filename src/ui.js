@@ -5,7 +5,7 @@ import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlot
 import { customMapCatalog, scriptedOpponent } from './custom-map-catalog.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
-import { EXPANSION_RADIUS } from './castle-expansions.js';
+import { expansionRadius } from './castle-expansions.js';
 import { claimState, nearbyTownClaim } from './claim.js';
 import {claimSiteIndex,castleClaimNotes} from './castle-claim.js';
 import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud-art.js';
@@ -3612,7 +3612,7 @@ export class UI {
     let index = -1, quote = null;
     if (enabled && expanding) {
       const hero = game.heroes[p];
-      let nearest = EXPANSION_RADIUS;
+      let nearest = expansionRadius(game);
       for (const [candidate, site] of game.map.sites.entries()) {
         if (!hero || candidate === game.site || game.expansionAt(candidate)?.state === 'held') continue;
         const distance = Math.hypot(hero.x - site.x, hero.z - site.z);

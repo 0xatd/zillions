@@ -1,7 +1,8 @@
 import {SIEGE} from './config.js';
 // A charter competes directly with the 56-gold Stone Keep upgrade. Instead of
 // 2300 extra home HP, it buys vulnerable local income and a delayed muster.
-export const EXPANSION_RADIUS = 8;
+const EXPANSION_RADIUS = 8;
+export const expansionRadius = game => game.soloCastleExpansion ? 7 : EXPANSION_RADIUS;
 export const CHARTER={goldCost:56,income:12,musterEvery:30,activationSeconds:20,count:1,hp:900};
 export function expansionAt(g,s){return g.castleExpansions?.find(e=>e.site===s)??null;}
 export function expansionQuote(g,p,s){
@@ -9,7 +10,7 @@ export function expansionQuote(g,p,s){
  if (!Number.isInteger(s) || !site || (!g.commanderBases && !(g.soloCastleExpansion && p === 0))
    || g.over || !g.hqFor(p)?.alive || !h || h.dead
    || (g.commanderBases ? g.commanderBases.some(base => base.site === s) : g.site === s)
-   || Math.hypot(h.x - site.x, h.z - site.z) >= EXPANSION_RADIUS) return null;
+   || Math.hypot(h.x - site.x, h.z - site.z) >= expansionRadius(g)) return null;
  const e = expansionAt(g, s);
  const remaining = g.map.sites.length - (g.commanderBases?.filter(b => b.site >= 0).length ?? 1)
    - g.castleExpansions.filter(post => post.state === 'held').length;

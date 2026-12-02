@@ -5,7 +5,7 @@ import { TerrainField } from '../src/terrain.js';
 import { CASTLE_FLAGSHIP_ID, SIM_DT, levelById } from '../src/config.js';
 import { buildShareReplay, canonicalReplay, replayShare } from '../src/share-replay.js';
 import { walkAndClaim } from './helpers/claim.mjs';
-import { KEEP_PRICE, claimState, nearbyTownClaim } from '../src/claim.js';
+import { KEEP_PRICE, claimRadius, claimState, nearbyTownClaim } from '../src/claim.js';
 
 function foundingGame({ instant = true, heroes = ['sniper'], level = levelById(1), snapshot = null } = {}) {
   const map = new TerrainField(level.seed, level.theme, level);
@@ -81,4 +81,18 @@ test('a recorded Custom claim replays with the instant founding rules', () => {
   assert.equal(replay.instantTownClaim, true);
   assert.equal(canonicalReplay(replay).instantTownClaim, true);
   assert.equal(replayShare(replay).status, 'verified');
+});
+
+test('slightly smaller instant founding circles preserve previously claimable Castle gates', () => {
+  const game = foundingGame({ level: levelById(CASTLE_FLAGSHIP_ID) });
+  for (const [index, site] of game.map.sites.entries()) {
+    const radius = claimState(game, index).radius;
+    const original = claimRadius(game.map, site, { levelId: game.levelId, siteIdx: index });
+    assert.ok(radius < original && radius >= original - 1, site.referenceId);
+    for (const plot of game._sitePlots(index, 0)) {
+      if (!plot.gate) continue;
+      const distance = Math.hypot(plot.gate[0] + .5 - site.x, plot.gate[1] + .5 - site.z);
+      if (distance <= original) assert.ok(distance <= radius, `${site.referenceId} ${plot.name}`);
+    }
+  }
 });
