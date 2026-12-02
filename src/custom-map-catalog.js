@@ -1,4 +1,5 @@
-import { CUSTOM_LEVELS, LABYRINTH_LEVELS, LEVELS } from './config.js';
+import { CUSTOM_LEVELS, LABYRINTH_LEVELS, LEVELS, levelById } from './config.js';
+import { LANE_DUEL_ID } from './lane-test.js';
 import { combinedArmsFor } from './combined-arms.js';
 
 const CAMPAIGN_DESCRIPTIONS = {
@@ -16,6 +17,18 @@ export function scriptedOpponent(level, mode) {
   if (level.labyrinth) return 'Labyrinth Brood';
   return level.castleTrial || level.nests > 0 ? 'Hive Forces' : null;
 }
+
+const LANE_RULES = [
+  { key: 'practice', label: 'Lane Practice' },
+  { key: 'duel', label: 'Duel', level: LANE_DUEL_ID, name: 'Twin Outposts', players: '2',
+    description: levelById(LANE_DUEL_ID).blurb },
+];
+const IRON_RAIN_RULES = [
+  { key: 'siege', label: 'The Long Siege' },
+  { key: 'battle-or-ally', label: 'Battle or Ally', mode: 'battle-or-ally',
+    name: 'Iron Rain — Battle or Ally', players: '2–4', supportsSolo: false,
+    rules: 'Rival Keeps', description: 'Hold a ruin for 15 seconds to establish your Keep. Fight rivals or offer an alliance. The last side standing wins.' },
+];
 
 export function customMapCatalog({ includeLocal = false } = {}) {
   const maps = [
@@ -36,16 +49,8 @@ export function customMapCatalog({ includeLocal = false } = {}) {
       format: level.laneTest ? 'One lane · prebuilt bases' : level.castleFlagship ? 'Full siege · about 2 hours' : level.castleTrial ? 'Short trial' : 'Terrain study',
       localOnly: !level.laneTest && !level.castleTrial && !level.castleFlagship,
       laneRules: !!level.laneTest,
+      rulesets: level.laneTest ? LANE_RULES : level.castleFlagship ? IRON_RAIN_RULES : null,
       description: level.blurb,
-    })),
-    ...CUSTOM_LEVELS.filter(level => level.castleFlagship).map(level => ({
-      id: 'castle-battle-or-ally',
-      level: level.id,
-      mode: 'battle-or-ally',
-      name: 'Iron Rain — Battle or Ally',
-      players: '2–4',
-      format: 'Rival Keeps',
-      description: 'Hold a ruin for 15 seconds to establish your Keep. Fight rival Keeps or offer an alliance. The last side standing wins.',
     })),
     ...LABYRINTH_LEVELS.map(level => ({
       id: `labyrinth-${level.id}`,

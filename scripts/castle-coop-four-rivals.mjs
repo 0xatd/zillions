@@ -24,7 +24,7 @@ async function order(i,goal){
  await Promise.all(pages.map(q=>wait(q,([i,x])=>__app.game?.heroes[i]?.orderKind===x,[i,goal])));console.log('order acknowledged on all four:',i,picks[i],goal);
 }
 try{
- const h=await open(site.url);await h.locator('#a-play').click();await h.locator('#cu-search').fill('Battle or Ally');await h.locator('.custom-map-row').first().click();await h.locator('#cu-join').click();
+ const h=await open(site.url);await h.locator('#a-play').click();await h.locator('#cu-search').fill('Battle or Ally');await h.locator('.custom-map-row').first().click();await h.getByRole('combobox',{name:'Iron Rain rules'}).selectOption('battle-or-ally');await h.locator('#cu-stage').click();
  await pick(h,picks[0]);await h.locator('#s-invite').click();await h.locator('#share-url').waitFor({state:'visible'});const invite=await h.locator('#share-url').inputValue();
  for(const key of picks.slice(1)){
    const g=await open(invite);await g.getByText(/You're in as /).waitFor();await pick(g,key);

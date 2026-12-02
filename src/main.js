@@ -309,6 +309,13 @@ class App {
 
     this.audio = new AudioSys();
     this.castleScore = new CastleScoreDirector();
+    const startMenuScore = (event) => {
+      if (!event.isTrusted || this.game) return;
+      window.removeEventListener('click', startMenuScore, true);
+      this.audio.init();
+      this.audio.updateScene({ castleCue: 'preparation' });
+    };
+    window.addEventListener('click', startMenuScore, { capture: true });
     this.ui = new UI(document.getElementById('ui'), {
       onStart: (d, hero) => {
         if (this.mpRole === 'guest') return; // host launches the match
@@ -11191,8 +11198,9 @@ class App {
       const g=this.game, listener=this.myHero();
       const nearby=g?.zombies?.filter(z=>!z.dead && hearingGain(listener,z)>0).length || 0;
       if (nearby >= 2) this._audioCombatUntil=t+5;
+      const battleCue = this.castleScore.update(g, nearby);
       this.audio.updateScene({inMatch:!!g,over:g?.over,won:g?.won,phase:g?.phase,
-        castleCue:this.castleScore.update(g,nearby),biome:g?.level?.theme?.terrain,combat:!!g && t<(this._audioCombatUntil || 0),
+        castleCue: g ? battleCue : 'preparation',biome:g?.level?.theme?.terrain,combat:!!g && t<(this._audioCombatUntil || 0),
         select:!!document.querySelector('#screen-setup:not(.hidden)')});
     }
 

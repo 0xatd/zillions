@@ -300,7 +300,11 @@ export class UI {
       }
       this._renderCustomRows();
     };
-    q('#cu-rules').onchange = () => this._renderCustomRows();
+    q('#cu-rules').onchange = (event) => {
+      if (!this._selectedArcadeMap) return;
+      (this._pickedMapRules ||= {})[this._selectedArcadeMap.id] = event.target.value;
+      this._renderCustomRows();
+    };
     q('#cu-join').onclick = () => {
       const map = this.selectedLobbyMap();
       if (!map?.supportsSolo) return;
@@ -1000,7 +1004,12 @@ export class UI {
       const maps = this._arcadeMaps();
       if (last === 'campaign-' + LANE_DUEL_ID) {
         last = 'study-' + LANE_TEST_ID;
-        this.root.querySelector('#cu-rules').value = 'duel';
+        (this._pickedMapRules ||= {})[last] = 'duel';
+      } else if (last?.startsWith('battle-or-ally-')) {
+        last = 'study-' + last.slice('battle-or-ally-'.length);
+        (this._pickedMapRules ||= {})[last] = 'battle-or-ally';
+      } else if (last?.startsWith('campaign-') && !maps.some(map => map.id === last)) {
+        last = 'study-' + last.slice('campaign-'.length);
       }
       this._selectedArcadeMap = maps.find(m => m.id === last) || maps.find(m => m.id === 'campaign-1');
     }
@@ -1031,11 +1040,10 @@ export class UI {
 
   selectedLobbyMap() {
     const map = this._selectedArcadeMap;
-    if (map?.laneRules && this.root.querySelector('#cu-rules').value === 'duel') {
-      return { ...map, level: LANE_DUEL_ID, name: 'Twin Outposts', players: '2',
-        description: levelById(LANE_DUEL_ID).blurb };
-    }
-    return map;
+    const selected = map?.rulesets?.find(rule => rule.key === this._pickedMapRules?.[map.id]);
+    if (!selected) return map;
+    const { key, label, ...overrides } = selected;
+    return { ...map, ...overrides };
   }
 
   _renderCustomRows() {
@@ -1060,7 +1068,8 @@ export class UI {
     this.root.querySelector('[data-filter="iron-rain"]').hidden=!catalog.some(map=>customCategory(map.mode,levelById(map.level))==='iron-rain');
     const maps = catalog.filter((map) => {
       if (this._customFilter !== 'all' && customCategory(map.mode,levelById(map.level)) !== this._customFilter) return false;
-      return !mapQuery || `${map.name} ${this._modeLabel(map.mode,map.level)} ${levelById(map.level)?.castleFlagship ? 'Custom Castle Defense CCD' : ''}`.toLowerCase().includes(mapQuery);
+      const variants = map.rulesets?.map(rule => rule.label).join(' ') || '';
+      return !mapQuery || `${map.name} ${variants} ${this._modeLabel(map.mode,map.level)} ${levelById(map.level)?.castleFlagship ? 'Custom Castle Defense CCD' : ''}`.toLowerCase().includes(mapQuery);
     });
     // A filtered-out map must not stay playable.
     this._selectedArcadeMap = maps.find((map) => map.id === this._selectedArcadeMap?.id) || null;
@@ -1130,7 +1139,17 @@ export class UI {
     }
     if (map && !rooms) this._customMapPreview(map.level);
     this.root.querySelector('#cu-invite').disabled = !map?.supportsHosting;
-    this.root.querySelector('#cu-opponent').hidden = rooms || !map?.laneRules;
+    const rules = this.root.querySelector('#cu-rules');
+    const options = map?.rulesets;
+    this.root.querySelector('#cu-opponent').hidden = rooms || !options?.length;
+    if (options?.length) {
+      if (rules.dataset.map !== map.id) {
+        rules.dataset.map = map.id;
+        rules.setAttribute('aria-label', map.laneRules ? 'Twin Outposts rules' : 'Iron Rain rules');
+        rules.replaceChildren(...options.map(rule => new Option(rule.label, rule.key)));
+      }
+      rules.value = this._pickedMapRules?.[map.id] || options[0].key;
+    }
     const stage = this.root.querySelector('#cu-stage');
     stage.hidden = rooms || !map || map.level === LANE_DUEL_ID || lobbySeatLimit(map.level, map.mode) < 2;
     if (play) {

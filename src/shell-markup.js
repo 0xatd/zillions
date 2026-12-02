@@ -377,10 +377,7 @@ export function shellMarkup() {
             <div class="diffseg" id="play-diff"></div></details>
             <details id="cu-pick-hero"><summary><canvas id="cu-selected-preview" aria-hidden="true"></canvas>Change hero · <b id="cu-hero-name"></b></summary><div class="herorow" id="play-heroes"></div></details>
             <label id="cu-opponent" hidden>Rules
-              <select id="cu-rules" aria-label="Twin Outposts rules">
-                <option value="practice">Lane Practice</option>
-                <option value="duel">Duel</option>
-              </select>
+              <select id="cu-rules" aria-label="Map rules"></select>
             </label>
           </div>
         </aside>
