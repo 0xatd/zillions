@@ -9088,7 +9088,7 @@ class App {
     if(hero?.attack)cue(hero.x,hero.z,.65,0xffd27a,.35+.6*(1-hero.attack.t/hero.attack.duration));
     if(hero&&!hero.dead&&this.pendingAbility!=null){
       const ab = heroAbility(hero.def, this.pendingAbility);
-      if (ab?.range) cue(hero.x, hero.z, ab.range, 0x7edac1, .4);
+      if (ab?.range && ab.key !== 'assassinate') cue(hero.x, hero.z, ab.range, 0x7edac1, .4);
       if (ab?.crossBandBonus) {
         cue(hero.x, hero.z, 4, 0xcba0ff, .45);
         cue(hero.x, hero.z, 7, 0xffcf8a, .45);
@@ -9611,22 +9611,34 @@ class App {
       }
       if (e.button !== 0 || this.replay || this.mpRole === 'spectator') return;
       const rect=cv.getBoundingClientRect(),vision=fogVisionSources(this.game);
-      let best=null,closest=26;
-      for(const [actors,enemy] of [[this.game.units,false],[this.game.zombies,true]])for(const unit of actors){
+      const caster = this.myHero();
+      const pending = heroAbility(caster?.def, this.pendingAbility);
+      const railTargeting = pending?.key === 'assassinate';
+      const actorsBySide = railTargeting
+        ? [[spellOpponents(this.game, caster), true]]
+        : [[this.game.units, false], [this.game.zombies, true]];
+      let best=null,closest=railTargeting ? 30 : 26;
+      for(const [actors,enemy] of actorsBySide)for(const unit of actors){
         if(unit.dead||unit.hp<=0)continue;
-        if ((enemy || rivalInView(this.game, unit)) && !visibleInFog(vision, unit.x, unit.z)) continue;
+        if (!railTargeting && (enemy || rivalInView(this.game, unit)) && !visibleInFog(vision, unit.x, unit.z)) continue;
         const height = this.map.groundY(unit.x, unit.z) + wallHeight(unit) + arsenalHeight(unit);
         const world = new THREE.Vector3(unit.x, height + (unit.def.air ? 0.1 : unit.hero ? 1.3 : 0.9), unit.z);
         const screen=world.clone().project(this.camera);
         if(screen.z< -1||screen.z>1)continue;
         const distance=Math.hypot(rect.left+(screen.x+1)*rect.width/2-e.clientX,rect.top+(1-screen.y)*rect.height/2-e.clientY);
-        if(distance<closest){closest=distance;best={unit,enemy:enemy || rivalInView(this.game, unit),world};}
+        if (distance >= closest) continue;
+        if (railTargeting && !spellTarget(this.game, caster, pending, { id: unit.id })) continue;
+        closest = distance;
+        best = { unit, enemy: enemy || rivalInView(this.game, unit), world };
       }
       if (this.pendingAbility != null) {
         const slot=this.pendingAbility,h=this.myHero(),ab=heroAbility(h?.def,slot);
         if (!h || h.dead || !ab) {this.pendingAbility=null;return;}
         if (ab.target==='enemy') {
-          if (!best?.enemy) {this.ui.showBanner('Select a visible enemy.', 'info');return;}
+          if (!best?.enemy) {
+            this.ui.showBanner(railTargeting ? 'Rail Lance · Select one visible enemy in range.' : 'Select a visible enemy.', 'info');
+            return;
+          }
           const target={id:best.unit.id};
           if (!spellTarget(this.game,h,ab,target)) {this.ui.showBanner('Target is out of range or hidden.', 'info');return;}
           this.issue({t:'cast',p:this.myPlayer,slot,...target});
@@ -10457,6 +10469,12 @@ class App {
     if ((h.spells?.mana ?? h.def.mana ?? 0) < spellManaCost(h,slot) || h.spells?.charges?.[slot]?.count === 0) {this.audio.deny();return;}
     if (ab.target==='point' || ab.target==='enemy') {
       this.pendingAbility=slot;
+      if (ab.key === 'assassinate') {
+        this._attackMoveArmed = false;
+        this._rallyArmed = false;
+        this.ui.showBanner('Rail Lance · Click one visible enemy. Hold still while aiming.', 'info', 3500);
+        return;
+      }
       const targetHint = ab.friendlyRelay ? 'nearby ground or a friendly Keep or outpost'
         : ab.target === 'enemy' ? 'an enemy' : 'a point';
       this.ui.showBanner(`${ab.name} · Select ${targetHint}. Select the ability again to cancel.`, 'info');
@@ -11005,11 +11023,18 @@ class App {
             if (e.fromId === this.myHero()?.id) this.shake = Math.max(this.shake, 0.28);
             const muzzle = this._muzzlePoint(e, 'sniper');
             const hit = this._targetPoint(e, 'sniper');
-            this.audio.shoot('sniper');
-            this.stream(muzzle.x, muzzle.y, muzzle.z, hit.x, hit.y, hit.z,
-              { count: 12, color: 0x9ef5ff, size: 0.64, life: 0.2 });
-            this.burst(hit.x, hit.y, hit.z,
-              { count: 16, color: 0x9ef5ff, speed: 3, life: 0.26, size: 0.48 });
+            this.audio.railLance();
+            if (visibleInFog(vision, e.fx, e.fz)) {
+              this.burst(muzzle.x, muzzle.y, muzzle.z,
+                { count: 10, color: 0xffe3ac, speed: 3.5, life: 0.18, size: 0.94, spread: 0.55, up: 0.35 });
+            }
+            if (visibleInFog(vision, e.tx, e.tz)) {
+              this.stream(muzzle.x, muzzle.y, muzzle.z, hit.x, hit.y, hit.z,
+                { count: 22, color: 0x9ef5ff, size: 0.85, life: 0.26 });
+              this.burst(hit.x, hit.y, hit.z,
+                { count: 20, color: 0xe6fbff, speed: 4.1, life: 0.32, size: 0.64, up: 1 });
+              this._impactRing(e.tx, e.tz, { color: 0x9ef5ff, radius: 1.45, count: 12, life: 0.26 });
+            }
             break;
           }
           if (e.kind === 'melee') {

@@ -3545,10 +3545,11 @@ export class UI {
           return `<button type="button" disabled class="hud-ability hud-passive" aria-label="${escapeHtml(ability.name + ', passive')}" title="${escapeHtml(ability.desc || '')}"><kbd>${escapeHtml(label)}</kbd>${abilityGlyph(ability)}<span class="hud-ability-name">${escapeHtml(ability.name)}</span><span class="hud-ability-meta">Passive</span></button>`;
         }
         const cd = abilityCooldown(h, slot);
+        const aiming = ability.key === 'assassinate' && h.spells?.effects?.some(effect => effect.key === ability.key && effect.delay > 0);
         const charge=h.spells?.charges?.[slot];
         const empty=charge?.count===0;
         const noMana=(h.spells?.mana ?? h.def.mana ?? 0)<spellManaCost(h,slot);
-        return `<button class="hud-ability${position >= 4 ? ' hud-secondary-ability' : ''}" data-ability-slot="${slot}" ${h.dead || cd > 0 || empty || noMana ? 'disabled' : ''} aria-label="${escapeHtml(ability.name)}" title="${escapeHtml(`${ability.name} — ${ability.desc || ''}`)}"><kbd>${label}</kbd>${abilityGlyph(ability)}<span class="hud-ability-name">${escapeHtml(ability.name)}</span><small>${noMana ? 'Low mana' : empty ? Math.ceil(charge.t)+'s' : cd > 0 ? Math.ceil(cd) + 's' : ''}</small></button>`;
+        return `<button class="hud-ability${position >= 4 ? ' hud-secondary-ability' : ''}" data-ability-slot="${slot}" ${h.dead || cd > 0 || empty || noMana ? 'disabled' : ''} aria-label="${escapeHtml(ability.name)}" title="${escapeHtml(`${ability.name} — ${ability.desc || ''}`)}"><kbd>${label}</kbd>${abilityGlyph(ability)}<span class="hud-ability-name">${escapeHtml(ability.name)}</span><small>${aiming ? 'Aiming' : noMana ? 'Low mana' : empty ? Math.ceil(charge.t)+'s' : cd > 0 ? Math.ceil(cd) + 's' : ''}</small></button>`;
       }).join('');
       if (this._abilitySlotMarkup !== slotMarkup) {
         this._abilitySlotMarkup = slotMarkup;
