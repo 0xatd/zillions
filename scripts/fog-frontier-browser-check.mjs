@@ -89,8 +89,22 @@ try {
   assert.deepEqual(await contact(), { present: true, visible: false, remembered: 255, rendered: 0 });
   await page.screenshot({ path: output + '/03-explored.png' });
 
+  // Feed the current snapshot to the guest recovery path without requiring a
+  // second browser or network relay. That path replaces the real Game object.
+  await page.evaluate(async () => {
+    const app = __app, previous = app.game;
+    app._fogFixturePrevious = previous;
+    app.netMode = true;
+    app.mpRole = 'guest';
+    await app._onGuestMsg({ t: 'resync', snap: previous.snapshot(), you: app.myPlayer, frame: 0 });
+  });
+  await page.waitForFunction(() => !__app._resyncing && !__app._preparingBattlefield
+    && __app.netMode && __app.game !== __app._fogFixturePrevious);
+  await settle();
+  assert.deepEqual(await contact(), { present: true, visible: false, remembered: 255, rendered: 0 });
+
   assert.deepEqual(errors, []);
-  console.log('Battlefield and minimap share exploration; an existing enemy draws only within current sight.');
+  console.log('Battlefield and minimap retain local exploration through guest recovery. Enemies draw only within current sight.');
 } finally {
   await browser.close();
   await server.close();

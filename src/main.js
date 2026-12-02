@@ -150,7 +150,7 @@ import {
   FOG_BOUNDARY_FEATHER,
   FOG_EXPLORED_VEIL,
   FOG_INNER_VEIL,
-  fogVisionSources, fogBuildingSources, fogMobileSources, paintBuildingSight, rememberFog, setFogViewer,rivalInView,
+  fogVisionSources, fogBuildingSources, fogMobileSources, paintBuildingSight, rememberFog, carryFogExploration, setFogViewer,rivalInView,
   MAX_VISION_SOURCES,
 } from './fog-of-war.js';
 
@@ -1270,6 +1270,8 @@ class App {
   // ---------------- game start ----------------
 
   async startGame(difficulty, heroKey, mp = null, snap = null) {
+    const previousFogGame = snap && mp?.preserveFog && this.netMode && this.mpRole === 'guest'
+      && mp.myPlayer === this.myPlayer ? this.game : null;
     this._customBattle = this._isCustomBattle();
     if(this._customBattle)this._worldEncounter=null;
     this._seedRun = !!this._startingSeedRun;
@@ -1343,6 +1345,7 @@ class App {
       { ...(Number.isInteger(matchSeed) ? {rngSeed:matchSeed} : {}), culture:cultureId, ...(daily?{daily}:{}),
         worldArmy:this._match.world ? this._match.world.army || [this._match.world.troops] : [],
         builderOpening:this._customBattle });
+    if (previousFogGame) carryFogExploration(previousFogGame, this.game, mp.myPlayer);
     // Every played run keeps an input log so it can be shared. A resumed run
     // continues the log it saved. A resume without one, and a spectator, cannot
     // be replayed from the first step.
@@ -5602,7 +5605,9 @@ class App {
       this._resyncBuffer = new Map();
       this.ui.setWaiting(true, 'Restoring the battlefield from the host…');
       for (const [pw, pc] of m.recent || []) if (pw != null && pc) this._resyncBuffer.set(pw, pc);
-      this.startGame(m.snap.diff, null, { myPlayer: m.you, role: 'guest', match: this._sharedMatch(m.match) }, m.snap)
+      this.startGame(m.snap.diff, null, {
+        myPlayer: m.you, role: 'guest', preserveFog: true, match: this._sharedMatch(m.match),
+      }, m.snap)
         .then(() => {
           const buf = this._resyncBuffer || new Map();
           const next = Math.ceil(m.frame / NET_STEP);

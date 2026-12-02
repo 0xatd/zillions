@@ -85,6 +85,16 @@ export function paintBuildingSight(bytes,side,sources) {
 // tiles only when a source crosses a half-tile boundary. A texture upload is
 // needed only when this seat actually explores new ground.
 const exploration = new WeakMap();
+
+export function carryFogExploration(previous, game, viewer) {
+  const prior = exploration.get(previous);
+  if (!prior || prior.viewer !== viewer || prior.size !== game.map.size
+    || previous.map.seed !== game.map.seed || previous.levelId !== game.levelId
+    || previous.mode !== game.mode || previous.rngSeed !== game.rngSeed) return;
+  // The replacement may have different scouts, so resample every current
+  // source. The previous Game and its texture retain their own bitmap.
+  exploration.set(game, { ...prior, tiles: prior.tiles.slice(), sources: [] });
+}
 export function rememberFog(game, sources, size = game.map.size) {
   const viewer = viewers.get(game);
   let state = exploration.get(game);

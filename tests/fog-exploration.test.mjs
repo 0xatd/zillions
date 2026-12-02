@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { paintBuildingSight, rememberFog, setFogViewer, visibleInFog } from '../src/fog-of-war.js';
+import { carryFogExploration, paintBuildingSight, rememberFog, setFogViewer, visibleInFog } from '../src/fog-of-war.js';
 
 test('shared exploration keeps terrain memory without counting it as live sight', () => {
   const game = { map: { size: 48 } };
@@ -37,4 +37,34 @@ test('the rendering feather lies within the same sight radius as contact visibil
   assert.ok(sample(17) > 0 && sample(17) < 255);
   assert.equal(sample(18), 0, 'no clear halo outside live sight');
   assert.equal(visibleInFog(source, 18.5, 12.5), false);
+});
+
+
+test('same-match guest recovery retains locally explored tiles for the same seat', () => {
+  const make = (rngSeed = 7) => ({ map: { size: 48, seed: 5 }, levelId: 1, mode: 'campaign', rngSeed });
+  const previous = make();
+  const restored = make();
+  const otherSeat = make();
+  const otherMatch = make(8);
+  const before = [{ x: 9.5, z: 8.5, radius: 5 }];
+  const after = [{ x: 29.5, z: 8.5, radius: 5 }];
+  const oldTile = 8 * 48 + 9;
+  const newTile = 8 * 48 + 29;
+  setFogViewer(previous, 1);
+  const prior = rememberFog(previous, before);
+
+  carryFogExploration(previous, restored, 1);
+  setFogViewer(restored, 1);
+  const transferred = rememberFog(restored, after);
+  assert.equal(transferred.tiles[oldTile], 255);
+  assert.equal(transferred.tiles[newTile], 255);
+  assert.equal(prior.tiles[newTile], 0);
+  assert.equal(visibleInFog(after, 9.5, 8.5), false);
+
+  carryFogExploration(previous, otherSeat, 0);
+  setFogViewer(otherSeat, 0);
+  assert.equal(rememberFog(otherSeat, after).tiles[oldTile], 0);
+  carryFogExploration(previous, otherMatch, 1);
+  setFogViewer(otherMatch, 1);
+  assert.equal(rememberFog(otherMatch, after).tiles[oldTile], 0);
 });
