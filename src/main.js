@@ -8799,8 +8799,12 @@ class App {
           aim: rec.attack?.aim,
         });
       } else if (serpent) {
+        if (!u.moving && rec.cast?.targetX != null) {
+          rec.mesh.rotation.y = Math.atan2(rec.cast.targetX - u.x, rec.cast.targetZ - u.z);
+        }
         const { x, y, z } = rec.mesh.position;
-        const cos = Math.cos(u.facing), sin = Math.sin(u.facing), scale = rec.mesh.scale.x;
+        const heading = rec.mesh.rotation.y;
+        const cos = Math.cos(heading), sin = Math.sin(heading), scale = rec.mesh.scale.x;
         poseTynorSerpent(serpent, {
           dt, moving: u.moving, windup: u.attack ? 1 - u.attack.t / u.attack.duration : 0,
           recoil: Math.max(0, attackPulse), cast: rec.cast?.kind,
@@ -9093,13 +9097,30 @@ class App {
         cue(hero.x, hero.z, 4, 0xcba0ff, .45);
         cue(hero.x, hero.z, 7, 0xffcf8a, .45);
       }
+      if (hero.key === 'nightshed' && this._pointer?.in && ab?.target === 'point') {
+        const point = this._groundUnderPointer({ clientX: this._pointer.x, clientY: this._pointer.y },
+          this.canvas.getBoundingClientRect(), { terrainOnly: true });
+        if (point && spellTarget(g, hero, ab, point)) {
+          if (ab.spell === 'wave') {
+            const yaw = Math.atan2(point.x - hero.x, point.z - hero.z);
+            for (let distance = 2; distance <= ab.range; distance += 1.8) {
+              const x = hero.x + Math.sin(yaw) * distance, z = hero.z + Math.cos(yaw) * distance;
+              if (visible(x, z)) cue(x, z, .3, 0x98ffdf, .8);
+            }
+          } else cue(point.x, point.z, ab.radius, ab.color, .9);
+        }
+      }
     }
     for(const caster of g.heroes)for(const e of caster.spells?.effects||[]){
       if ((e.kind === 'blast' || e.kind === 'zone' || e.kind === 'ward') && e.key !== 'shrapnel' && visible(e.x, e.z)) {
         cue(e.x, e.z, e.radius, e.color || (e.delay > 0 ? 0xffce68 : 0x7edac1), .65);
         if (e.key === 'phase_brake' || e.key === 'compression_well') {
           const delay = caster.def.abilities[e.slot].delay;
-          if (e.delay > 0) cue(e.x, e.z, Math.max(.15, e.radius * (1 - e.delay / delay)), 0xf0d6ff, .7);
+          if (e.delay > 0) {
+            cue(e.x, e.z, Math.max(.15, e.radius * (1 - e.delay / delay)), 0xf0d6ff, .7);
+            if (caster.key === 'nightshed') cue(e.x, e.z, Math.max(.38, e.radius * e.delay / delay),
+              e.key === 'phase_brake' ? 0xa8f1ff : 0xd8a7ff, .96);
+          }
         }
       }
       if ((e.kind === 'reinforce' || e.kind === 'redeploy') && visible(e.x, e.z)) {
@@ -9605,7 +9626,7 @@ class App {
         return;
       }
       if (e.button === 2 && this.pendingAbility != null) { this.pendingAbility = null; return; }
-      if (e.button === 2 || (e.button === 0 && (this._attackMoveArmed || this._rallyArmed))) {
+      if (e.button === 2 || (e.button === 0 && this.pendingAbility == null && (this._attackMoveArmed || this._rallyArmed))) {
         this._issuePointerOrder(e);
         return;
       }
@@ -9643,11 +9664,11 @@ class App {
           if (!spellTarget(this.game,h,ab,target)) {this.ui.showBanner('Target is out of range or hidden.', 'info');return;}
           this.issue({t:'cast',p:this.myPlayer,slot,...target});
         } else {
-          const pointer=new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);
-          const ray=new THREE.Raycaster();ray.setFromCamera(pointer,this.camera);
-          const hit=ray.intersectObject(this.terrain,true)[0];
-          if (!hit) return;
-          const target={x:hit.point.x,z:hit.point.z};
+          const castOnEnemy = h.key === 'nightshed' && best?.enemy && closest < 18
+            && spellOpponents(this.game, h).includes(best.unit);
+          const target = castOnEnemy ? { x: best.unit.x, z: best.unit.z }
+            : this._groundUnderPointer(e, rect, { terrainOnly: true });
+          if (!target) return;
           if (!spellTarget(this.game, h, ab, target)) {
             const hint = ab.friendlyRelay ? 'Choose visible, open ground nearby or at a friendly base.' : 'Choose a point your hero can reach with this ability.';
             this.ui.showBanner(hint, 'info');
@@ -10063,7 +10084,7 @@ class App {
     return { enemy: !!best, unit: best, ground: this._groundUnderPointer(e, rect) };
   }
 
-  _groundUnderPointer(e, rect = this.canvas.getBoundingClientRect()) {
+  _groundUnderPointer(e, rect = this.canvas.getBoundingClientRect(), { terrainOnly = false } = {}) {
     if (!this.terrain || !this.camera) return null;
     const pointer = new THREE.Vector2(
       (e.clientX - rect.left) / rect.width * 2 - 1,
@@ -10071,7 +10092,8 @@ class App {
     );
     const ray = new THREE.Raycaster();
     ray.setFromCamera(pointer, this.camera);
-    const hit = ray.intersectObject(this.terrain, true)[0];
+    const ground = terrainOnly && this.terrain.getObjectByName('terrain');
+    const hit = ground ? ray.intersectObject(ground, false)[0] : ray.intersectObject(this.terrain, true)[0];
     return hit ? { x: hit.point.x, z: hit.point.z } : null;
   }
 
@@ -10468,6 +10490,8 @@ class App {
     const ab=heroAbility(h.def,slot);
     if ((h.spells?.mana ?? h.def.mana ?? 0) < spellManaCost(h,slot) || h.spells?.charges?.[slot]?.count === 0) {this.audio.deny();return;}
     if (ab.target==='point' || ab.target==='enemy') {
+      this._attackMoveArmed = false;
+      this._rallyArmed = false;
       this.pendingAbility=slot;
       if (ab.key === 'assassinate') {
         this._attackMoveArmed = false;
@@ -10953,6 +10977,12 @@ class App {
       switch (e.type) {
         case 'groundstrike': {
           if(visibleInFog(vision,e.x,e.z)) {
+            if (e.heroKey === 'nightshed' && e.abilityKey === 'phase_brake') {
+              this._spawnAbilityRing(e.x, e.z, { color: 0xb9f5ff, radius: .3, to: e.radius, width: .28, life: .38, opacity: .95 });
+              this._spawnAbilityRing(e.x, e.z, { color: 0x8a83ff, radius: e.radius, to: e.radius * 1.18, width: .2, life: .4, opacity: .72 });
+              this.burst(e.x, .55, e.z, { count: this.motionPreference.matches ? 7 : 24, color: 0xc8f8ff, speed: 3.5, life: .55, size: .45, up: 3.7 });
+              break;
+            }
             this._impactRing(e.x,e.z,{color:e.color||(e.kind==='acid'?0xdfff55:0xff7844),radius:e.radius,life:.28});
             this.burst(e.x, 0.35, e.z, { count: 16, color: e.color || 0xff7844, speed: 2.2, life: 0.4, size: 0.5, up: 1.6 });
           }
@@ -10978,6 +11008,16 @@ class App {
           this._spawnProjectile(e,{dur:e.duration,impact:null,...(e.color ? { color: e.color, trail: e.color } : {})});
           const muzzle=this._muzzlePoint(e,e.kind);
           this.burst(muzzle.x,muzzle.y,muzzle.z,{count:e.kind==='shotgun'?10:5,color:e.color || 0xffdf8a,speed:1,life:.12,size:.5});
+          break;
+        }
+        case 'spellhit': {
+          if (!visibleInFog(vision, e.tx, e.tz)) break;
+          this.hitFeedback ||= new HitFeedback(this.scene, (x,z) => this.map.groundY(x,z));
+          this.hitFeedback.addSpellHit(e);
+          if (!e.continuous && e.fromId === this.myHero()?.id) this.audio.hitConfirm(e.crit);
+          if (e.abilityKey === 'faultline') {
+            this._spawnAbilityRing(e.tx, e.tz, { color: e.crit ? 0xffcd81 : 0xaeffda, radius: .18, to: .94, life: .26, opacity: .88, width: .19 });
+          }
           break;
         }
         case 'heroimpact': {
@@ -11375,7 +11415,10 @@ class App {
             this.audio.cast(e.key);
             break;
           }
-          if (caster) caster.cast = { t: 0.52, dur: 0.52, kind: e.key };
+          if (caster) {
+            const duration = e.key === 'phase_brake' && e.targetX != null ? .70 : .52;
+            caster.cast = { t: duration, dur: duration, kind: e.key, targetX: e.targetX, targetZ: e.targetZ };
+          }
           this.audio.cast({ weave: 'smoke', grenade: 'shrapnel', hammer: 'sunstrike', fortify: 'shieldup', brew: 'splash', clone: 'shimmer', summon: 'shimmer' }[e.key] || e.key);
           const CAST_COLORS = {
             hammer: 0x7a9cf0, grenade: 0xd8b45e, weave: 0x7fd85e, fortify: 0x8fd0ff, brew: 0xffb347, clone: 0xffa64d, summon: 0x8fd6ff, choir: 0xf0d060,

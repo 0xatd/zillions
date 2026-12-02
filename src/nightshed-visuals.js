@@ -3,6 +3,7 @@ import * as THREE from 'three';
 const MOTE_LIMIT = 54;
 const VENT_LIMIT = 64;
 const IMPACT_LIMIT = 12;
+const WELL_LIMIT = 8;
 const VENT_STEP = .52;
 const SPECTRAL_GREEN = new THREE.Color(0x70eec7);
 const SPECTRAL_WHITE = new THREE.Color(0xeefff3);
@@ -28,13 +29,20 @@ function effectsFor(app) {
   const shards = batch(new THREE.ConeGeometry(.18, 1, 4), 0x54e2bd, VENT_LIMIT * 2, .78, true);
   const embers = batch(new THREE.OctahedronGeometry(1), 0xebfff5, MOTE_LIMIT, .92, true);
   const halos = batch(new THREE.IcosahedronGeometry(1, 0), 0x62efca, MOTE_LIMIT, .32, true);
-  const batches = [rifts, veins, shards, halos, embers];
+  const wellDisc = new THREE.CircleGeometry(1, 40);
+  wellDisc.rotateX(-Math.PI / 2);
+  const wellRing = new THREE.RingGeometry(.78, 1, 12);
+  wellRing.rotateX(-Math.PI / 2);
+  const wellFloor = batch(wellDisc, 0x4a267c, WELL_LIMIT, .47);
+  const wellRim = batch(wellRing, 0xc889ff, WELL_LIMIT * 2, .82, true);
+  const wellOrbit = batch(new THREE.OctahedronGeometry(1), 0xd7b1ff, WELL_LIMIT * 5, .79, true);
+  const batches = [wellFloor, rifts, veins, wellRim, shards, wellOrbit, halos, embers];
   batches.forEach((mesh, order) => {
     mesh.renderOrder = 35 + order;
     app.scene.add(mesh);
   });
   const state = {
-    rifts, veins, shards, embers, halos, batches, motes: [], impacts: [], serial: 0,
+    rifts, veins, shards, embers, halos, wellFloor, wellRim, wellOrbit, batches, motes: [], impacts: [], serial: 0,
     pose: new THREE.Object3D(), chest: new THREE.Vector3(), tint: new THREE.Color(),
   };
   app._nightshedEffects = state;
@@ -157,23 +165,54 @@ function vent(app, fx, x, z, dx, dz, age, width, intensity, index, visible, moti
   }
 }
 
+function syncWells(app, fx, wells, visible, motion) {
+  const { pose, wellFloor, wellRim, wellOrbit } = fx;
+  for (const well of wells) {
+    if (!visible(well.x, well.z)) continue;
+    const r = well.radius;
+    const y = app.map.groundY(well.x, well.z);
+    const turn = well.t * motion;
+    pose.position.set(well.x, y + .14, well.z);
+    pose.rotation.set(0, -turn, 0);
+    pose.scale.set(r, 1, r);
+    stamp(wellFloor, pose);
+    pose.position.y += .12;
+    stamp(wellRim, pose);
+    pose.rotation.y = turn * 1.2;
+    pose.scale.set(r * .59, 1, r * .59);
+    stamp(wellRim, pose);
+    const orbitCount = motion < .5 ? 3 : 5;
+    for (let i = 0; i < orbitCount; i++) {
+      const angle = i * Math.PI * 2 / orbitCount + turn * 1.9;
+      const x = well.x + Math.sin(angle) * r * .72;
+      const z = well.z + Math.cos(angle) * r * .72;
+      if (!visible(x, z)) continue;
+      pose.position.set(x, app.map.groundY(x, z) + .68 + Math.sin(angle * 2) * .25 * motion, z);
+      pose.rotation.set(.14, angle, .32);
+      pose.scale.set(.24, .56, .24);
+      stamp(wellOrbit, pose);
+    }
+  }
+}
+
 // Follow the deterministic wave rather than starting a separate art clock.
 // Sampling the current front also shows the last instant of a resumed cast.
 export function syncNightshedEffects(app, game, visible, dt) {
   const casters = game.heroes.filter(hero => hero.key === 'nightshed');
   if (!casters.length && !app._nightshedEffects) return;
-  const waves = [];
+  const waves = [], wells = [];
   for (const caster of casters) {
     for (const effect of caster.spells?.effects || []) {
-      if (waves.length >= 8) break;
-      if (effect.key === 'faultline' && effect.kind === 'wave' && effect.speed > 0) waves.push({ caster, effect });
+      if (waves.length < 8 && effect.key === 'faultline' && effect.kind === 'wave' && effect.speed > 0) waves.push({ caster, effect });
+      if (wells.length < WELL_LIMIT && effect.key === 'compression_well' && effect.delay <= 0 && effect.t > 0) wells.push(effect);
     }
   }
-  if (!waves.length && !app._nightshedEffects) return;
+  if (!waves.length && !wells.length && !app._nightshedEffects) return;
   const fx = effectsFor(app);
   const motion = app.motionPreference?.matches ? .36 : 1;
   for (const mesh of fx.batches) mesh.count = 0;
   syncMotes(app, game, fx, visible, dt, motion);
+  syncWells(app, fx, wells, visible, motion);
 
   for (const { caster, effect } of waves) {
     const range = caster.def.abilities[effect.slot]?.range || 0;

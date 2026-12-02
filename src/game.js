@@ -20,7 +20,7 @@ import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
-import { applyRivalSpellControl, collectEssence, spellOpponents, castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellRangeBonus, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
+import { applyRivalSpellControl, collectEssence, isRivalSpellTarget, spellOpponents, castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellRangeBonus, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
 import { heroAbility, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
 // Core simulation — continuous siege.
 //
@@ -4377,7 +4377,7 @@ export class Game {
               zb.x = nx; zb.z = nz;
             }
           }
-          if (this.level.laneDuel) {
+          if (isRivalSpellTarget(this, h, zb)) {
             applyRivalSpellControl(zb, h, ab.stun[r], 0);
             this._damageUnit(zb, ab.dmg[r] * ultMult, null, h);
           } else {
@@ -4695,7 +4695,7 @@ export class Game {
 
   // Shared friendly movement: walkable check + axis slide, gates passable.
   _moveActor(a, dx, dz, speed, dt, gx = null, gz = null, laneWaypoint = false) {
-    if (this.level?.laneDuel && unitBuffMod(a, 'stun')) return false;
+    if (this.castleRelations && unitBuffMod(a, 'stun')) return false;
     const step = speed * (1 + unitBuffMod(a,'speed')) * dt;
     if (a.def?.air) {
       const limit = this.map.size - 0.5;
@@ -6117,7 +6117,7 @@ export class Game {
         u.retargetT -= dt;
       }
       if (u.dead) continue;
-      if (this.level.laneDuel && unitBuffMod(u, 'stun')) {
+      if (this.castleRelations && unitBuffMod(u, 'stun')) {
         u.moving = false;
         if (u.hero) cancelHeroAttack(u);
         continue;
