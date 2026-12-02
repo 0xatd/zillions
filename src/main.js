@@ -1,5 +1,6 @@
 import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
+import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
 import { clearTynorCues, syncTynorCues } from './tynor-visuals.js';
 import { constructionTimeLeft, plotPresentationRole } from './plot-presentation.js';
 import { plotUnderPointer, siteUnderPointer } from './battlefield-picking.js';
@@ -1314,7 +1315,7 @@ class App {
     // The colony kit and the fielded heroes' models load under one honest
     // label, so the first battlefield frame shows the painted heroes rather
     // than the kit stand-ins.
-    const fieldedHeroes = fieldedHeroNames(heroKeys).filter((n) => !marineHeroLoaded(n));
+    const fieldedHeroes = fieldedHeroNames(heroKeys).filter((name) => name !== 'tynor' && !marineHeroLoaded(name));
     this.ui.setDeploymentLoading(true, null, fieldedHeroes.length ? 'Loading colony kit and heroes' : 'Loading colony kit');
     await Promise.all([loadKitCulture(cultureId), this._loadArt({ heroes: fieldedHeroes })]);
     // A seed run uses the shared match seed and does not take a reward ticket.
@@ -1645,7 +1646,7 @@ class App {
       }
       setActiveCulture(cultureKey(opened.replay.culture));
       // The recorded heroes' models load under the same label as the kit.
-      const replayHeroes = fieldedHeroNames(opened.replay.heroes).filter((n) => !marineHeroLoaded(n));
+      const replayHeroes = fieldedHeroNames(opened.replay.heroes).filter((name) => name !== 'tynor' && !marineHeroLoaded(name));
       if (replayHeroes.length) this.ui.setDeploymentLoading(true, null, 'Loading replay heroes');
       await Promise.all([loadKitCulture(cultureKey(opened.replay.culture)), this._loadArt({ heroes: replayHeroes })]);
       this._match = null;
@@ -7189,9 +7190,9 @@ class App {
         const point = rig.muzzle.getWorldPosition(new THREE.Vector3());
         return { x: point.x + fx - u.x, y: point.y, z: point.z + fz - u.z };
       }
-      const rykusMuzzle = u?.hero && u.key === 'sniper' && rec.mesh.userData.rykusMuzzle;
-      if (rykusMuzzle && rec.mesh.visible) {
-        const offset = rykusMuzzle.getWorldPosition(new THREE.Vector3()).sub(rec.mesh.position);
+      const muzzle = rec?.mesh.userData.rykusMuzzle || rec?.mesh.userData.tynorSerpent?.muzzle;
+      if (muzzle && rec.mesh.visible) {
+        const offset = muzzle.getWorldPosition(new THREE.Vector3()).sub(rec.mesh.position);
         const yaw = Math.atan2(v.sx, v.sz) - rec.mesh.rotation.y;
         const c = Math.cos(yaw), s = Math.sin(yaw);
         return { x: fx + offset.x * c + offset.z * s,
@@ -8451,6 +8452,10 @@ class App {
   // One appearance decision for the battlefield, account stage, Armory and
   // Custom Games. A customized character never borrows a named hero's GLB.
   _heroBody(u) {
+    if (u.key === 'tynor' && !u.characterStyle) {
+      const rig = buildTynorSerpent();
+      return { kind: 'serpent', node: rig.node, rig };
+    }
     if (!u.characterStyle) {
       const marine = MARINE_FLAGS.heroes && assetClone('marineHero_' + u.key);
       if (marine) {
@@ -8503,6 +8508,7 @@ class App {
         g.add(g.userData.rykusTells.node);
       }
       g.userData.heroArt = model.kind;
+      if (model.kind === 'serpent') g.userData.tynorSerpent = model.rig;
       g.userData.limbs = model.limbs;
       if (model.kind === 'marine') {
         g.userData.marineHero = true;
@@ -8675,9 +8681,10 @@ class App {
       const dz = u.z - this.focus.z;
       const far = this._impostorOpen && lod > 0 && !u.hero && (dx * dx + dz * dz) > lod * lod;
       const rig = rec.mesh.userData.arsenal;
+      const serpent = rec.mesh.userData.tynorSerpent;
       const air = arsenalHeight(u);
       const hidden = this._impostorOpen && preset?.frustumCull
-        && !sphereVisible(this._frustum, u.x, ground + air + 0.8, u.z, u.hero || rig ? 2.4 : 1.3);
+        && !sphereVisible(this._frustum, u.x, ground + air + 0.8, u.z, serpent ? 4.3 : u.hero || rig ? 2.4 : 1.3);
       if (far || hidden) {
         rec.mesh.visible = false;
         if (far && !hidden) {
@@ -8783,6 +8790,17 @@ class App {
         animateArsenal(rig, u, {
           time: t, dt, attack: attackPulse, hit: artState === 'hit' ? cuePulse : 0,
           aim: rec.attack?.aim,
+        });
+      } else if (serpent) {
+        const { x, y, z } = rec.mesh.position;
+        const cos = Math.cos(u.facing), sin = Math.sin(u.facing), scale = rec.mesh.scale.x;
+        poseTynorSerpent(serpent, {
+          dt, moving: u.moving, windup: u.attack ? 1 - u.attack.t / u.attack.duration : 0,
+          recoil: Math.max(0, attackPulse), cast: rec.cast?.kind,
+          charge: rec.cast && !rec.hit ? cuePulse : 0, hit: rec.hit ? cuePulse : 0,
+          reduced: this.motionPreference.matches,
+          terrainOffset: (localX, localZ) =>
+            (this.map.groundY(x + scale * (localX * cos + localZ * sin), z + scale * (localZ * cos - localX * sin)) - y) / scale,
         });
       } else if (body) {
         body.position.x = 0;

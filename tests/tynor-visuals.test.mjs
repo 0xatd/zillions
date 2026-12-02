@@ -48,3 +48,28 @@ test('Tynor marks and an active seam get distinct pooled cues and honor sight', 
   assert.equal(app.scene.children.length, 0);
   assert.equal(app._tynorCues, null);
 });
+
+test('Tynor’s continuous tail and two articulated arms respond to presentation cues', async () => {
+  const { buildTynorSerpent, poseTynorSerpent } = await import('../src/tynor-serpent-art.js');
+  const rig = buildTynorSerpent();
+  assert.equal(rig.arms.length, 2);
+  assert.ok(rig.tail.geometry.index.count > 1000);
+  const idle = rig.points.at(-1).clone();
+  for (let i = 0; i < 25; i++) poseTynorSerpent(rig, { moving: true, dt: 1 / 30 });
+  assert.ok(rig.points.at(-1).distanceTo(idle) > 1);
+  assert.ok(rig.tail.geometry.getAttribute('position').array.every(Number.isFinite));
+
+  poseTynorSerpent(rig, { windup: 1 });
+  const aimed = rig.muzzle.getWorldPosition(new Vector3());
+  poseTynorSerpent(rig, { recoil: 1 });
+  assert.ok(aimed.distanceTo(rig.muzzle.getWorldPosition(new Vector3())) > .1);
+
+  const poses = ['faultline', 'phase_brake', 'compression_well'].map(cast => {
+    poseTynorSerpent(rig, { cast, charge: .8, reduced: true });
+    assert.equal(rig.castGlow.visible, true);
+    return rig.arms.map(({ shoulder }) => [...shoulder.rotation].slice(0, 3)).flat().join(',');
+  });
+  assert.equal(new Set(poses).size, 3);
+  poseTynorSerpent(rig);
+  assert.equal(rig.castGlow.visible, false);
+});
