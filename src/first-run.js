@@ -1,7 +1,7 @@
 // First-run presentation rules. This module never touches the simulation,
 // the lockstep hash, or the seeded sim random source.
 import { CULTURE_ARMIES, cultureKey, HEROES, PLOT_KINDS } from './config.js';
-import { heroAbilities } from './hero-abilities.js';
+import { heroAbilityEntries } from './hero-abilities.js';
 import { fogVisionSources, visibleInFog } from './fog-of-war.js';
 import { CHAPTER_COLORS, CHAPTER_EMBLEMS, CHAPTER_LEADERS, leaderRecord, recruitmentAllowed } from './chapter.js';
 
@@ -109,8 +109,9 @@ export function leaderRoster(profile = {}) {
 export function abilityBar(hero, labels = ['Q', 'W', 'E', 'R']) {
   return [
     { key: 'Auto', name: 'Weapon', icon: '🎯', detail: 'Attacks automatically in range. Right-click to move or attack-move.', state: 'ready' },
-    ...heroAbilities(hero).map((ability, slot) => ability && ({
-      key: ability.passive ? 'Passive' : labels[slot] || `Slot ${slot + 1}`, name: ability.name,
+    ...heroAbilityEntries(hero).map(({ ability, position }) => ability && ({
+      key: ability.passive && (!hero.abilitySlots || position >= 4)
+        ? 'Passive' : labels[position] || `Slot ${position + 1}`, name: ability.name,
       icon: ability.icon || '✦', detail: ability.desc || '', state: ability.passive ? 'passive' : 'ready',
     })).filter(Boolean),
   ];

@@ -48,6 +48,15 @@ test('the leader grid preserves chapter recruitment and uses actual cast binding
   }
 });
 
+test('Rykus preview places the passive among his four primary keys', () => {
+  const bar = abilityBar(HEROES.sniper, ['Q', 'W', 'E', 'R', 'Ctrl+Q']);
+  assert.deepEqual(bar.slice(1).map(({ key, name }) => [key, name]), [
+    ['Q', 'Microdrone Field'], ['W', 'Precision Shock'], ['E', 'Optic Overclock'],
+    ['R', 'Rail Lance'], ['Ctrl+Q', 'Repulsor Charge'], ['Passive', 'Rangefinder'],
+  ]);
+  assert.equal(bar[2].state, 'passive');
+});
+
 test('the opening lesson rewards a real defense, never cycling unsafe orders', () => {
   let coach = coachApply(freshCoach(), [{ type: 'attack' }, { type: 'move' }]);
   assert.equal(coachStep(coach).id, 'ride', 'riding and swinging without founding keeps the flag lesson');

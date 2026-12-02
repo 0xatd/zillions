@@ -5,6 +5,18 @@ export const validAbilitySlot = slot => Number.isInteger(slot) && slot >= 0 && s
 export function heroAbilities(def) {
   return Array.isArray(def?.abilities) ? def.abilities.slice(0, ABILITY_SLOT_COUNT) : [def?.ability];
 }
+export function heroAbilitySlot(def, position) {
+  return def?.abilitySlots?.[position] ?? position;
+}
+
+export function heroAbilityEntries(def) {
+  const abilities = heroAbilities(def);
+  return abilities.map((_, position) => {
+    const slot = heroAbilitySlot(def, position);
+    return { ability: abilities[slot], slot, position };
+  });
+}
+
 export function heroAbility(def, slot = 0) {
   return validAbilitySlot(slot) ? heroAbilities(def)[slot] || null : null;
 }

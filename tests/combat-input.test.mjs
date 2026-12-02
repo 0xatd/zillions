@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Game } from '../src/game.js';
 import { coachPlan } from '../src/first-run.js';
 import { pickPadForPixels, isDoubleClick, sameKindNearby, unitKind } from '../src/combat-input.js';
-import { TILE } from '../src/config.js';
+import { HEROES, TILE } from '../src/config.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { guestCommand } from '../src/multiplayer-command.js';
 import {
@@ -76,6 +76,24 @@ test('touch coaching explains tap orders while mouse coaching keeps the keyboard
   assert.match(touch.steps.find(step => step.id === 'attack').body, /choose Attack/);
   assert.deepEqual(touch.steps.map(step => step.id), desktop.steps.map(step => step.id));
   assert.equal(coachPlan({ mode: 'daily' }, { touch: true }), null);
+});
+
+test('Rykus primary keys route to stable simulation slots in both camera profiles', () => {
+  const def = HEROES.sniper;
+  for (const wasd of [false, true]) {
+    const { binds } = setWasdCamera(defaultBinds(), {}, wasd);
+    const cast = (key, secondary = false) => castSlot(actionFor(binds, key, 'battle'), secondary, def);
+    assert.equal(cast('q'), 0);
+    assert.equal(cast('w'), wasd ? null : 3);
+    assert.equal(def.abilities[3].passive, true);
+    assert.equal(cast('e'), 1);
+    assert.equal(cast('r'), 2);
+    assert.equal(cast('q', true), 4);
+    assert.equal(cast('r', true), 2);
+  }
+  const custom = normalizeBinds({ ability4: 'y' });
+  assert.equal(castSlot(actionFor(custom, 'y', 'battle'), false, def), 2);
+  assert.equal(actionFor(custom, 'r', 'battle'), null);
 });
 
 test('WASD camera pan is optional and still leaves one owner per key', () => {
