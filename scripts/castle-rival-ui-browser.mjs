@@ -9,7 +9,7 @@ try{for(const [tag,width,height] of [['laptop',1280,800],['phone',390,844]]){
  await p.addInitScript(()=>window.__castleThreeSeatPreview=true);await p.goto(server.url);await p.waitForFunction(()=>window.__app?.ui);
  await p.evaluate(()=>{__app.ui._showScreen('custom');__app.ui.showCustomBrowser({offline:true});});
  await p.locator('#cu-search').fill('Battle or Ally');await p.locator('.custom-map-row').click();await p.screenshot({path:out+'/'+tag+'-custom.jpg',quality:76});
- await p.locator('#cu-join').click();assert.deepEqual(await p.evaluate(()=>[__app.ui.selectedMode,__app.ui.selectedLevel]),['battle-or-ally',1000003]);await p.screenshot({path:out+'/'+tag+'-setup.jpg',quality:76});
+ await p.getByRole('combobox',{name:'Iron Rain rules'}).selectOption('battle-or-ally');await p.locator('#cu-stage').click();assert.deepEqual(await p.evaluate(()=>[__app.ui.selectedMode,__app.ui.selectedLevel]),['battle-or-ally',1000003]);await p.screenshot({path:out+'/'+tag+'-setup.jpg',quality:76});
  // UI fixture: four-seat sim, seat 1, with a first founder and a guest still scouting.
  await p.evaluate(async()=>{const a=__app;await a.startGame('normal',null,{heroes:['scott','danny','alexander','scott'],myPlayer:1,role:'guest',level:1000003,mode:'battle-or-ally',match:{seed:999}});
  const g=a.game,s=g.map.sites;const safe=s.filter(x=>g.map.isWalkable(x.x,x.z)&&g.zombies.every(z=>z.dead||Math.hypot(x.x-z.x,x.z-z.z)>24));

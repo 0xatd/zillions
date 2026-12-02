@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { edgeMarker, firstWaveApproach, pauseVeilHidden, retryAllowed } from '../src/combat-readability.js';
-import { firstSiegeRecovery, localRetryHeroes } from '../src/first-run.js';
+import { customGameHero, firstSiegeRecovery, localRetryHeroes } from '../src/first-run.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { levelById } from '../src/config.js';
@@ -9,6 +9,14 @@ import { matchBlocksShell } from '../src/shell-state.js';
 import { BATTLE_VERSION } from '../src/battle-versions.js';
 import { SIM_HASH_SALT, stateHash } from '../src/lockstep-hash.js';
 import { UI } from '../src/ui.js';
+
+test('Custom Games defaults to Rykus and preserves independent hero choices', () => {
+  assert.equal(customGameHero(null, null, null), 'sniper');
+  assert.equal(customGameHero(null, 'scott', 'scott'), 'sniper');
+  assert.equal(customGameHero(null, 'tynor', 'scott'), 'tynor');
+  assert.equal(customGameHero('draco', 'tynor', 'scott'), 'draco');
+  assert.equal(customGameHero('constructor', 'missing', 'scott'), 'sniper');
+});
 
 test('abilities stay available: shell navigation cannot cover a live match with the title', () => {
   assert.equal(matchBlocksShell('account'), true);

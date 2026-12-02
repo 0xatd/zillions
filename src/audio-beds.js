@@ -32,8 +32,15 @@ export class AudioBeds {
   setScene(scene) {
     const score = scoreFor(scene);
     this.castleScore.setCue(scene.castleCue);
+    const menuScore = !scene.inMatch && !!this.castleScore.wanted;
+    // Keep the title's theme while the stream starts. During retry backoff,
+    // let the procedural bed cover the gap without switching menu tracks.
+    if (menuScore) {
+      const retryAt = this.castleScore.retryAt.get(this.castleScore.wanted) ?? 0;
+      this.onMusic(this.ctx.currentTime >= retryAt);
+    }
     for (const kind of ['music','ambient']) {
-      const id = kind === 'music' && this.castleScore.active ? null : score[kind];
+      const id = kind === 'music' && (this.castleScore.active || menuScore) ? null : score[kind];
       this.desired[kind] = id;
       if (!id) { this._stop(kind); continue; }
       const key = `${kind}/${id}`;

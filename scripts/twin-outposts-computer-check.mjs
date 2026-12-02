@@ -13,7 +13,10 @@ try {
   await teams.locator('#a-play').click();
   await teams.locator('.custom-map-row').filter({ hasText: 'The Long Siege' }).click();
   assert.match(await teams.locator('#cu-detail .scripted-opponent').innerText(), /Invasion Forces/);
-  await teams.locator('.custom-map-row').filter({ hasText: 'Battle or Ally' }).click();
+  const ironRain = teams.locator('.custom-map-row').filter({ hasText: 'Iron Rain' });
+  assert.equal(await ironRain.count(), 1);
+  await ironRain.click();
+  await teams.getByRole('combobox', { name: 'Iron Rain rules' }).selectOption('battle-or-ally');
   await teams.getByRole('button', { name: 'Set up game' }).click();
   assert.match(await teams.locator('#room-roster > .scripted-opponent').innerText(), /Invasion Forces/);
   assert.match(await teams.locator('#room-roster .roomsettings').innerText(), /1\/4 commanders/);
@@ -57,6 +60,7 @@ try {
   assert.equal(await start.isDisabled(), true);
   await opponent.selectOption('computer');
   await page.getByRole('combobox', { name: 'Player 2 computer hero' }).selectOption('sniper');
+  await page.locator('#match-options summary').click();
   await page.locator('#herorow .herocard[data-key="sniper"]').click();
   await start.click();
   await page.waitForFunction(() => {

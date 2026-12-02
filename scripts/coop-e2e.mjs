@@ -558,6 +558,8 @@ try {
   });
   if(customRoster){
     if(await host.page.evaluate(()=>__app.ui.selectedHero)!==customHostKey)throw Error('Host hero lost on invite refresh');
+    const matchOptions=guest.page.locator('#match-options');
+    if(await matchOptions.isVisible()&&!await matchOptions.evaluate(options=>options.open)) await matchOptions.locator('summary').click();
     const heroes=guest.page.locator('#herorow .herocard:enabled:visible');
     const roster = await guest.page.evaluate(async () => Object.keys((await import('/src/config.js')).HEROES));
     const enabledHeroes = await heroes.evaluateAll(cards => cards.map(card => card.dataset.key));

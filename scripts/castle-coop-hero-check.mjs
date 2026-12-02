@@ -12,6 +12,8 @@ async function open(url){
  const p=await ctx.newPage();p.setDefaultTimeout(35000);await p.goto(url,{waitUntil:'domcontentloaded'});await wait(p,()=>window.__app?.ui);await p.evaluate(()=>{__app.renderer.render=()=>{}});pages.push(p);return p;
 }
 async function pick(p,key){
+ const options=p.locator('#match-options');
+ if(await options.isVisible() && !await options.evaluate(detail=>detail.open)) await options.locator('summary').click();
  console.log('selecting',key);const card=p.locator('#herorow .herocard[data-key="'+key+'"]');assert.ok(await card.isVisible()&&await card.isEnabled(),key+' unavailable in custom lobby');await card.click();
 }
 async function check(p,i){

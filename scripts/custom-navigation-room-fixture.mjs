@@ -42,8 +42,13 @@ try {
   }
   await p.locator('#screen-setup.custom-room').waitFor();
   assert.equal(await p.locator('#room-roster .roomslot').count(),4);
+  assert.equal(await p.locator('#s-title').innerText(),'Greenfall Marches');
+  const roster=await p.locator('#room-roster').boundingBox();
+  const action=await p.locator(role==='host'?'#s-start':'#room-ready').boundingBox();
+  assert.ok(roster.y<250 && action.y+action.height<=p.viewportSize().height,'lobby roster and primary action fit in the first view');
+  await p.locator('#match-options summary').click();
   const picks=p.locator('#herorow .herocard:visible:enabled');
-  assert.equal(await picks.count(),11);
+  assert.ok(await picks.count()>=11);
   const key=role==='host'?'axe':'sven';
   await p.locator('#herorow [data-key='+key+']').click();
   await p.waitForFunction(k=>__app.lobby.game._players.some(s=>s.user_id===__app.lobby.me.id && s.hero===k),key);

@@ -490,8 +490,11 @@ button:disabled {cursor:not-allowed;}
 @media(max-width:760px){#screen-main #chapter-identity:not(.hidden){position:fixed;inset:80px 16px auto;width:calc(100vw - 32px);max-height:calc(100dvh - 100px);padding:18px;}}
 
 /* Persistent social access, independent of the current menu route. */
-#social-toggle { position:fixed; right:18px; bottom:18px; z-index:150; border:1px solid #b7a26b80; border-radius:6px; padding:10px 16px; background:#111e2a; color:#eee7d3; font:600 15px inherit; cursor:pointer; }
+#social-entry { position:fixed; right:18px; bottom:18px; z-index:150; display:flex; align-items:center; gap:6px; white-space:nowrap; }
+#social-toggle { border:1px solid #b7a26b80; border-radius:6px; padding:10px 16px; background:#111e2a; color:#eee7d3; font:600 15px inherit; cursor:pointer; }
 #social-count { display:inline-block; margin-left:8px; color:#a5d9aa; }
+#players-online {padding:4px 6px;border-radius:4px;background:#111e2a;color:#c1ccd4;font:600 12px/1.2 system-ui;}
+#players-online.available {color:#a5d9aa;font-variant-numeric:tabular-nums;}
 #social-panel { position:fixed; inset:16px 16px 16px auto; margin:0; width:min(440px,calc(100vw - 32px)); max-width:none; max-height:calc(100dvh - 32px); border:1px solid #b7a26b80; border-radius:10px; padding:20px; background:#101c28; color:#eee7d3; box-shadow:0 20px 80px #000b; overflow:auto; }
 #social-panel::backdrop { background:#03091166; }
 #social-panel header { display:flex; justify-content:space-between; align-items:center; gap:12px; }
@@ -506,7 +509,7 @@ button:disabled {cursor:not-allowed;}
 #social-panel .friendadd { display:flex; gap:8px; } #social-panel input { min-width:0; width:100%; }
 .social-member { padding:9px 0; border-bottom:1px solid #ffffff15; }
 .custom-entry { margin-top:8px; width:100%; }
-@media(max-width:600px) { #social-toggle { right:10px; bottom:10px; padding:8px 12px; } #social-panel { inset:8px; width:calc(100vw - 16px); max-height:calc(100dvh - 16px); padding:14px; box-sizing:border-box; } }
+@media(max-width:600px) { #social-entry { right:10px; bottom:10px; } #social-toggle { padding:8px 12px; } #social-panel { inset:8px; width:calc(100vw - 16px); max-height:calc(100dvh - 16px); padding:14px; box-sizing:border-box; } }
 #screen-main #leader-custom {order:4;margin-top:0;min-height:44px;background:#152330;border:1px solid #8495a350;color:#dce4ea;font-size:16px;font-weight:500;box-shadow:none;}
 #screen-main #m-delete-character {order:5;}
 #screen-main .leader-links {padding-right:125px;}
@@ -678,7 +681,7 @@ button:disabled {cursor:not-allowed;}
 #command-deck #builder-options {position:absolute;bottom:calc(100% + 8px);right:0;width:300px;max-height:55vh;overflow:auto;padding:16px;background:#0c1927fa;border:1px solid #a9b9c857;box-sizing:border-box;box-shadow:0 6px 30px #0008;}
 #command-deck #upgradepanel:not(.hidden) {position:absolute;bottom:calc(100% + 8px);left:0;right:0;max-height:40vh;background:#101e2bf5;border:1px solid #bca16b77;padding:8px;}
 #command-deck button:focus-visible {outline:2px solid #e8c98d;outline-offset:2px;}
-#ui:has(#actionbar:not(.hidden)) #social-toggle {bottom:calc(180px + 22px);right:12px;}
+#ui:has(#actionbar:not(.hidden)) #social-entry {bottom:calc(180px + 22px);right:12px;}
 @media(max-width:1050px){
  #command-deck {--deck-height:164px;grid-template-columns:164px minmax(0,1fr) 260px;gap:5px;width:calc(100vw - 12px);bottom:6px;}
  #command-deck #actionbar,#command-deck #command-orders {padding:6px;}
@@ -702,7 +705,7 @@ button:disabled {cursor:not-allowed;}
  #command-deck #bigaction {grid-row:1/3;}
  #command-deck #actionbar.multi-kit #bigaction {grid-row:2;}
  #command-deck #actionbar.multi-kit #ability-slots {grid-template-columns:repeat(2,minmax(0,1fr));}
- #ui:has(#actionbar:not(.hidden)) #social-toggle {bottom:230px;}
+ #ui:has(#actionbar:not(.hidden)) #social-entry {bottom:230px;}
 }
 @media(max-height:500px) and (min-width:761px){
  #command-deck {--deck-height:135px;grid-template-columns:135px minmax(0,1fr) 260px;}
@@ -728,8 +731,8 @@ button:disabled {cursor:not-allowed;}
  #command-deck #actionbar.multi-kit #bigaction {grid-row:2;}
 }
 #screen-account.title-screen {background:linear-gradient(90deg,#0309107d,transparent 55%);}
-#ui:has(#overlay:not(.hidden)) #social-toggle {top:16px;bottom:auto;right:140px;}
-#ui:has(#screen-account:not(.hidden)) #social-toggle {right:16px;}
+#ui:has(#overlay:not(.hidden)) #social-entry {top:16px;bottom:auto;right:140px;}
+#ui:has(#screen-account:not(.hidden)) #social-entry {right:16px;}
 .creator-controls .origin-story {border-left:2px solid #baa170;padding:12px 20px;background:#1a2a3655;}
 .origin-story>span {color:#ddc99d;font-size:13px;letter-spacing:.12em;}
 .origin-story p {font-size:16px;line-height:1.6;color:#b6c6d0;}
@@ -737,7 +740,7 @@ button:disabled {cursor:not-allowed;}
 #creator-classes {display:block;}
 #creator-classes .creator-class b {font-size:20px;}
 #creator-classes .creator-class small {font-size:14px;line-height:1.5;}
-@media(max-width:600px){#ui:has(#overlay:not(.hidden)) #social-toggle{top:12px;right:125px;} .origin-story p{font-size:14px;}}
+@media(max-width:600px){#ui:has(#overlay:not(.hidden)) #social-entry{top:12px;right:125px;} .origin-story p{font-size:14px;}}
 #screen-results .endactions .startbtn {min-height:44px;font-size:14px;letter-spacing:.04em;padding:12px 18px;border-radius:3px;}
 #screen-results .endactions #b-restart {background:linear-gradient(135deg,#e2c994,#b99254);color:#121b24;border-color:#edcf92;}
 #screen-results .endactions #b-retry,#screen-results .endactions #b-share-replay {background:#1a2d3a;color:#cbdae3;border:1px solid #758e9d66;}
@@ -749,7 +752,7 @@ button:disabled {cursor:not-allowed;}
 /* Every title entry uses the same environment, including after world navigation. */
 #screen-account.title-screen {display:block;inset:0;padding:0;overflow:auto;background:linear-gradient(90deg,#03091099,rgba(3,9,16,.18) 70%),url('assets/menu/expedition-hangar.webp') center/cover;}
 #screen-account .title-identity {position:relative;top:auto;left:auto;padding:0;}
-@media(max-width:650px){#ui:has(#screen-account:not(.hidden)) #social-toggle{right:12px;}#screen-account .title-identity{margin-top:80px;}}
+@media(max-width:650px){#ui:has(#screen-account:not(.hidden)) #social-entry{right:12px;}#screen-account .title-identity{margin-top:80px;}}
 /* Strategic play is a map, with contextual services only when selected. */
 #screen-overworld.live-world > :not(.strategic-map) {display:none!important;}
 .strategic-map {position:absolute;inset:0;background:#07111c;pointer-events:auto;overflow:hidden;}
@@ -954,7 +957,7 @@ button:disabled {cursor:not-allowed;}
 #command-deck.armored-console #stancebar .hud-glyph {height:24px;}#command-deck.armored-console .worker-orders .hud-glyph{height:18px;}
 #command-deck.armored-console:has(#stancebar.hidden){width:100%;grid-template-columns:184px minmax(0,1fr) 30px;}
 #ui:has(#actionbar:not(.hidden)) #topbar {top:0;left:0;right:0;transform:none;width:100%;max-width:none;border-radius:0;background:linear-gradient(#52635c,#23383b 4px,#101f28 85%,#3c504e);border:0;border-bottom:2px solid #8a8b71;min-height:36px;box-sizing:border-box;justify-content:center;gap:10px;box-shadow:0 2px 4px #0008;}
-#ui:has(#actionbar:not(.hidden)) #social-toggle {bottom:calc(190px + 20px);}
+#ui:has(#actionbar:not(.hidden)) #social-entry {bottom:calc(190px + 20px);}
 @media(max-width:1150px){
  #command-deck.armored-console{--deck-height:188px;grid-template-columns:160px minmax(0,1fr) 232px;padding:10px 14px 6px;}
  #command-deck.armored-console #actionbar{padding:0 8px;border-right-width:3px;}
@@ -1017,7 +1020,7 @@ button:disabled {cursor:not-allowed;}
  #command-deck.armored-console .hud-command-name{font-size:11px;line-height:12px;}
  #command-deck.armored-console:has(#stancebar.hidden){grid-template-columns:92px minmax(0,1fr);grid-template-rows:132px;height:154px;}
  #ui:has(#actionbar:not(.hidden)) #topbar{gap:4px;justify-content:flex-start;padding:4px 6px;font-size:10px;min-height:48px;}
- #ui:has(#actionbar:not(.hidden)) #social-toggle{bottom:246px;}
+ #ui:has(#actionbar:not(.hidden)) #social-entry{bottom:246px;}
 }
 @media(max-height:500px) and (min-width:761px){
  #command-deck.armored-console{--deck-height:116px;grid-template-columns:102px minmax(0,1fr) 205px;padding:7px 12px 4px;}
@@ -1044,7 +1047,7 @@ button:disabled {cursor:not-allowed;}
  #command-deck.armored-console #stancebar button,#command-deck.armored-console .worker-orders button{min-height:33px;height:33px;padding:1px;border-width:1px;}
  #command-deck.armored-console #stancebar .hud-glyph,#command-deck.armored-console .worker-orders .hud-glyph{height:15px;}#command-deck.armored-console .hud-command-name{font-size:11px;line-height:12px;}
  #command-deck.armored-console #builder-toggle{font-size:11px;line-height:12px;}#command-deck.armored-console #builder-status{display:none;}#command-deck.armored-console #builder-controls{margin-top:2px;padding-top:2px;}#command-deck.armored-console .worker-orders{margin-top:2px;}
- #ui:has(#actionbar:not(.hidden)) #social-toggle{bottom:126px;}
+ #ui:has(#actionbar:not(.hidden)) #social-entry{bottom:126px;}
 }
 
 @media(min-width:761px) and (max-width:1150px){
@@ -1256,7 +1259,7 @@ button:disabled {cursor:not-allowed;}
 }
 #screen-account .menu-soon small { color: #d7b478; }
 #m-enter-world:disabled { color: #7d8289; opacity: .55; filter: grayscale(1); text-shadow: none; cursor: not-allowed; }
-#ui:has(#screen-custom:not(.hidden)) #social-toggle { top: 18px; right: 16px; bottom: auto; }
+#ui:has(#screen-custom:not(.hidden)) #social-entry { top: 18px; right: 16px; bottom: auto; }
 #screen-custom .custom-head { padding-right: 124px; }
 
 /* Unavailable browser actions must not look like active primary buttons, but
@@ -1289,7 +1292,7 @@ button:disabled {cursor:not-allowed;}
  #screen-custom .custom-actions button {min-height:40px;min-width:0;flex:1;}
 }
 /* The global Friends shortcut must not cover the host-dialog Close control. */
-body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
+body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
 
 /* Centered match HUD. The minimap stays in a corner. Hero, abilities,
    build mode and crew sit in one compact bar under the middle of the fight.
@@ -1334,7 +1337,7 @@ body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
     border-radius: 0 0 12px 12px;
     flex-wrap: wrap;
   }
-  #ui:has(#actionbar:not(.hidden)) #social-toggle {
+  #ui:has(#actionbar:not(.hidden)) #social-entry {
     top: 48px;
     bottom: auto;
     right: 14px;
@@ -1398,7 +1401,7 @@ body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
     min-height: 0;
     padding: 4px 8px;
   }
-  #ui:has(#actionbar:not(.hidden)) #social-toggle {
+  #ui:has(#actionbar:not(.hidden)) #social-entry {
     top: 150px;
     bottom: auto;
     right: 8px;
@@ -1464,7 +1467,7 @@ body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
 }
 @media(max-width:760px) {
  #screen-custom .custom-head {padding-right:100px;}
- #ui:has(#screen-custom:not(.hidden)) #social-toggle {top:8px;right:10px;}
+ #ui:has(#screen-custom:not(.hidden)) #social-entry {top:8px;right:10px;}
  #screen-custom #cu-join {grid-column:auto;order:2;}
  #screen-custom #cu-create {order:1;}
  #screen-custom #cu-host-visibility {order:3;grid-column:1/-1;}
@@ -1484,9 +1487,9 @@ body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
 #cu-pick-hero[open] #cu-selected-preview {width:84px;height:84px;}
 #screen-custom .custom-head {grid-template-columns:auto minmax(0,1fr) auto auto;padding:10px 16px;gap:12px;}
 #cu-social-area {display:flex;align-items:center;gap:8px;}
-#cu-social-area #cu-online:not([hidden]) {display:inline;color:#a3cbb7;letter-spacing:0;font-size:12px;white-space:nowrap;}
-#cu-social-area #cu-online[hidden],#cu-social-area #social-count {display:none;}
-#ui:has(#screen-custom:not(.hidden)) #cu-social-area #social-toggle {position:static;margin:0;font-size:13px;padding:7px 10px;}
+#cu-social-area #social-count {display:none;}
+#ui:has(#screen-custom:not(.hidden)) #cu-social-area #social-entry {position:static;}
+#cu-social-area #social-toggle {margin:0;font-size:13px;padding:7px 10px;}
 /* Play solo is the first thing a new player does from this screen, so it
    wears the primary gold; hosting stays a plain button beside it. */
 #screen-custom #cu-join {min-width:150px;justify-content:center;}
@@ -1495,21 +1498,22 @@ body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
 @media(max-width:760px){#screen-custom #cu-join {min-width:0;}}
 @media(max-width:760px){
  #screen-custom .custom-head {padding:7px 0;gap:5px;}
- #cu-social-area {flex-direction:column-reverse;gap:0;}
- #cu-social-area #cu-online:not([hidden]) {font-size:10px;}
+ #social-entry {gap:4px;}
+ #players-online {font-size:10px;padding-inline:4px;}
 }
 #cu-join-live[hidden] {display:none !important;}
 
 /* Saved leader shell: utilities stay together; labels sit on solid
    surfaces rather than disappearing into the bright hangar artwork. */
-#ui:has(#screen-main:not(.hidden)) #social-toggle {top:12px;right:12px;bottom:auto;height:42px;box-sizing:border-box;}
-#screen-main .leader-back {position:fixed;z-index:151;top:12px;right:122px;min-width:64px;min-height:42px;border:1px solid #81909b;border-radius:5px;background:#142533;color:#fff;font:600 14px system-ui;cursor:pointer;}
+#ui:has(#screen-main:not(.hidden)) #social-entry {top:12px;right:12px;bottom:auto;height:42px;}
+#ui:has(#screen-main:not(.hidden)) #social-toggle {height:42px;box-sizing:border-box;}
+#screen-main .leader-back {position:fixed;z-index:151;top:12px;right:210px;min-width:64px;min-height:42px;border:1px solid #81909b;border-radius:5px;background:#142533;color:#fff;font:600 14px system-ui;cursor:pointer;}
 #screen-main .leader-back:focus-visible {outline:3px solid #ffd783;outline-offset:2px;}
 #screen-main .character-heading h1 {color:#fff4cf;background:#101921;border-left:3px solid #d6ad64;border-radius:3px;padding:5px 12px;margin:0;font:650 clamp(16px,2vw,23px)/1.15 system-ui;letter-spacing:.035em;}
 #screen-main .character-copy {position:relative;align-self:end;justify-self:center;max-width:min(100%,480px);padding:6px 14px;border-radius:6px;background:#0b1620f5;}
 #screen-main .character-copy h2 {color:#fff4d6;text-shadow:none;margin:0;line-height:1.1;overflow-wrap:anywhere;}
 #screen-main .character-copy p {color:#ecf1f5;margin:4px 0 0;}
-@media(max-width:760px) {#screen-main .leader-back {right:108px;} #screen-main .character-copy {padding:4px 10px;} #screen-main .character-copy p {font-size:13px;}}
+@media(max-width:760px) {#screen-main .leader-back {right:180px;} #screen-main .character-copy {padding:4px 10px;} #screen-main .character-copy p {font-size:13px;}}
 #cu-mode-filters [hidden] {display:none;}
 /* Notifications can arrive while viewing a saved leader. On a narrow screen
    stack them below the roster, not on top of the selected name and class. */
@@ -1705,4 +1709,262 @@ body:has(#cu-create-panel:not(.hidden)) #social-toggle {visibility:hidden;}
 @media (max-width:760px) {
   #cu-detail .custom-detail-overline {column-gap:6px;}
   #cu-detail .scripted-opponent {font-size:.72rem;}
+}
+
+/* Custom Games match lobby */
+#screen-setup.match-lobby {
+  --lobby-line: #2d4758;
+  --lobby-ink: #eaf2f8;
+  --lobby-muted: #a5b9ca;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  gap: 0;
+  height: 100dvh;
+  padding: max(62px, env(safe-area-inset-top)) max(16px, calc((100vw - 960px) / 2)) max(16px, env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  overflow: hidden;
+  color: var(--lobby-ink);
+}
+#screen-setup.match-lobby .setup-stage {
+  grid-area: 1 / 1;
+  display: block;
+  min-height: 0;
+  height: auto;
+  overflow: visible;
+}
+#screen-setup.match-lobby .setuphead {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  margin: 0 0 10px;
+}
+#screen-setup.match-lobby #s-title {
+  min-width: 0;
+  margin: 0;
+  font-size: clamp(18px, 3vw, 30px);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: .015em;
+  text-wrap: balance;
+}
+#screen-setup.match-lobby :is(#s-back, #s-invite) {min-height: 40px; padding-inline: 12px;}
+#screen-setup.match-lobby.sharemode #s-invite {visibility: hidden;}
+#screen-setup.match-lobby .setup-options {
+  grid-area: 2 / 1;
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--lobby-line);
+  background: #0c1a26f5;
+  box-shadow: 0 24px 70px #060c15a6;
+}
+#screen-setup.match-lobby .setup-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 18px 20px;
+  overscroll-behavior: contain;
+  scroll-padding: 16px;
+}
+#screen-setup.match-lobby .setup-scroll.more-below::after {display:none;}
+#screen-setup.match-lobby #mp-panel {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+#screen-setup.match-lobby #mp-panel.hidden,
+#screen-setup.match-lobby #mp-sub:empty,
+#screen-setup.match-lobby.match-guest-ready #s-start {display: none;}
+#screen-setup.match-lobby #room-roster {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+#screen-setup.match-lobby .room-roster-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+#screen-setup.match-lobby .room-roster-heading h3 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.1;
+}
+#screen-setup.match-lobby .roomsettings {color: var(--lobby-muted); font-size: 13px; font-variant-numeric: tabular-nums;}
+#screen-setup.match-lobby .scripted-opponent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 7px 12px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid #6b4547;
+  border-left: 3px solid #df8c7d;
+  background: #28212b;
+}
+#screen-setup.match-lobby .scripted-opponent strong {font-size: 14px;}
+#screen-setup.match-lobby .roomslots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+#screen-setup.match-lobby .roomslot {
+  display: grid;
+  grid-template: auto / 38px minmax(0, 1fr) minmax(84px, auto);
+  align-items: center;
+  align-content: start;
+  min-height: 62px;
+  gap: 8px;
+  padding: 9px;
+  box-sizing: border-box;
+  border: 1px solid var(--lobby-line);
+  border-radius: 4px;
+  background: #142738;
+  opacity: 1;
+}
+#screen-setup.match-lobby .roomslot.you {border-color: #76968d; background: #172c37;}
+#screen-setup.match-lobby .roomslot.slot-open {border-style: dashed; background: #0e202c;}
+#screen-setup.match-lobby .roomslot.slot-closed {background: #101d2a;}
+#screen-setup.match-lobby .roomslot.slot-computer {border-color: #546c93; background: #17293e;}
+#screen-setup.match-lobby .roomseat {
+  display: grid;
+  min-height: 36px;
+  place-content: center;
+  color: #bdd5e9;
+  border: 1px solid #38536a;
+  border-radius: 4px;
+  background: #0e1c29;
+  font-size: 11px;
+  letter-spacing: .04em;
+}
+#screen-setup.match-lobby .roomslot.host .roomseat {color:#e9c983; border-color:#77684d;}
+#screen-setup.match-lobby .roomslot-identity {display: grid; min-width: 0; gap: 2px;}
+#screen-setup.match-lobby .roomslot b {font-size: 15px; font-weight: 700;}
+#screen-setup.match-lobby .roomslot small {font-size: 12px; color: var(--lobby-muted); opacity: 1;}
+#screen-setup.match-lobby .roomslot label {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  color: var(--lobby-muted);
+  font-size: 11px;
+  line-height: 1.2;
+}
+#screen-setup.match-lobby .roomslot label:has([data-computer-hero]) {grid-column: 2;}
+#screen-setup.match-lobby .roomslot label:has([data-computer-diff]) {grid-column: 3;}
+#screen-setup.match-lobby .roomslot label:has([data-host-team]):not(:first-of-type) {grid-column: 2 / -1;}
+#screen-setup.match-lobby .roomslot select {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 4px 6px;
+  color: var(--lobby-ink);
+  background: #0c1c2a;
+  border: 1px solid #4d667b;
+  border-radius: 3px;
+  color-scheme: dark;
+  font: inherit;
+  font-size: 14px;
+  text-overflow: ellipsis;
+}
+#screen-setup.match-lobby .roomslotactions {grid-column: 2 / -1; flex-wrap: wrap;}
+#screen-setup.match-lobby .roomslotactions button {min-height: 36px; font-size: 12px;}
+#screen-setup.match-lobby .room-commandbar {
+  display:flex;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:4px 12px;
+  border:0;
+  margin:0;
+  padding:0;
+  color:var(--lobby-muted);
+  background:none;
+}
+#screen-setup.match-lobby .room-commandbar code {color:var(--lobby-ink);}
+#screen-setup.match-lobby #online-status,
+#screen-setup.match-lobby .match-lobby-status,
+#screen-setup.match-lobby .match-guest-status,
+#screen-setup.match-lobby .match-invite .mphint {
+  margin: 0;
+  color: var(--lobby-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+#screen-setup.match-lobby .match-invite {
+  display: grid;
+  gap: 6px;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+#screen-setup.match-lobby .match-invite-controls {display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px;}
+#screen-setup.match-lobby .match-invite-controls > * {min-height: 42px; margin: 0;}
+#screen-setup.match-lobby .match-invite-controls .share-link {padding: 7px 10px; border-radius: 3px; text-overflow: ellipsis;}
+#screen-setup.match-lobby :is(.match-options, .room-chat-panel) {
+  margin-top: 10px;
+  border: 1px solid var(--lobby-line);
+  border-radius: 4px;
+  background: #112432;
+}
+#screen-setup.match-lobby :is(.match-options, .room-chat-panel) > summary {
+  min-height: 42px;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  cursor: pointer;
+  color: #e3eef6;
+  font-size: 15px;
+}
+#screen-setup.match-lobby :is(.match-options, .room-chat-panel) > summary:hover {background:#1b3446;}
+#screen-setup.match-lobby :is(.match-options, .room-chat-panel) > summary:focus-visible {outline:2px solid #f0ce8b; outline-offset:-3px;}
+#screen-setup.match-lobby .match-options summary small {margin-left: 8px; color: var(--lobby-muted); font-size: 12px;}
+#screen-setup.match-lobby .match-options #setup-controls {padding: 0 12px 12px;}
+#screen-setup.match-lobby :is(#setup-preview-canvas,.hero-label small,.culture-label small,#culture-detail) {display:none;}
+#screen-setup.match-lobby .herorow {display:grid; grid-template-columns:repeat(auto-fill,minmax(90px,1fr)); gap:6px; overflow:visible;}
+#screen-setup.match-lobby .herocard {min-width:0; width:auto; min-height:0; padding:5px;}
+#screen-setup.match-lobby .herocard .hface-box {width:52px; height:52px; --emblem:27px;}
+#screen-setup.match-lobby .herocard :is(small,.habils) {display:none;}
+#screen-setup.match-lobby .room-chat-panel {margin-top:0; padding:0 6px 4px;}
+#screen-setup.match-lobby .room-chat-panel .roomchat {margin:4px;}
+#screen-setup.match-lobby #s-start,
+#screen-setup.match-lobby .match-ready-actions:not(:empty) {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 46px;
+  margin: 0 20px 14px;
+}
+#screen-setup.match-lobby .match-ready-actions:empty,
+#screen-setup.match-lobby .match-ready-actions:has(.hidden) {display: none;}
+#screen-setup.match-lobby .match-ready-actions .roomready {
+  display:block;
+  width:100%;
+  min-height:46px;
+  margin:0;
+  border-color:#8aaeba;
+  color:#e9f6fa;
+  font-size:16px;
+}
+#screen-setup.match-lobby .match-ready-actions .roomready.sel {border-color:#83b69f;}
+#screen-setup.match-lobby :is(button,select,summary) {touch-action: manipulation;}
+@media (max-width: 600px) {
+  #screen-setup.match-lobby {padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right));}
+  #screen-setup.match-lobby .setuphead {gap:8px;}
+  #screen-setup.match-lobby :is(#s-back,#s-invite) {min-height:44px; padding-inline:7px;}
+  #screen-setup.match-lobby .setup-scroll {padding:12px;}
+  #screen-setup.match-lobby .roomslots {grid-template-columns:minmax(0,1fr);}
+  #screen-setup.match-lobby .roomslot select {min-height:44px;}
+  #screen-setup.match-lobby .match-options summary small {display:block; margin:2px 0 0;}
+  #screen-setup.match-lobby :is(#s-start,.match-ready-actions:not(:empty)) {margin-inline:12px;}
 }

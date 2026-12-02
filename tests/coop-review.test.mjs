@@ -40,7 +40,7 @@ test('room roster treats guest and host names as text',()=>{
  const escapeHtml=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
  const roster=new Function('levelById','DIFFICULTY','HEROES','escapeHtml','scriptedOpponent',`return ({${code}}).roomRoster`)(()=>({name:'Map'}),{normal:{label:'Normal'}},{scott:{name:'Scott'}},escapeHtml,()=> 'Hive Forces');
  let html='';const box={classList:{remove(){}},set innerHTML(v){html=v},querySelector(){return null},querySelectorAll(){return []}};
- roster.call({root:{querySelector(){return box}},cb:{},_heroName(){return 'Scott'},_modeLabel(){return 'Campaign'}},[{seat:1,host:true,name:'<svg onload=top.x=1>',hero:'scott'},{seat:2,name:'<img src=x onerror=x=1>',hero:'scott',state:'connected'}]);
+ roster.call({root:{querySelector(selector){return selector === '#room-roster' ? box : null}},cb:{},_heroName(){return 'Scott'},_modeLabel(){return 'Campaign'}},[{seat:1,host:true,name:'<svg onload=top.x=1>',hero:'scott'},{seat:2,name:'<img src=x onerror=x=1>',hero:'scott',state:'connected'}]);
  assert.ok(!html.includes('<svg'));assert.ok(!html.includes('<img'));assert.ok(html.includes('&lt;svg'));assert.ok(html.includes('&lt;img'));
  assert.match(html,/2\/4 commanders/);
  assert.match(html,/Computer opponent<\/span><strong>Hive Forces/);

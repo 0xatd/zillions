@@ -23,9 +23,6 @@ try {
   await page.addInitScript(() => { window.ZILLIONS_ASSET_BASE = location.origin; });
   await page.goto(server.url);
   await page.locator('#a-play').click();
-  await page.locator('.custom-map-row').filter({ hasText: 'Cinder Wastes' }).click();
-  await page.locator('#cu-join').click();
-
   async function waitForCue(cue) {
     await page.waitForFunction(cue => {
       const active = window.__app.audio.beds?.castleScore.active;
@@ -33,6 +30,14 @@ try {
     }, cue, { timeout: 30000 });
   }
 
+  await waitForCue('preparation');
+  assert.equal(await page.evaluate(() => {
+    const { audio, game } = window.__app;
+    return !game && !audio.beds.slots.music && audio.musicGain.gain.value === 0;
+  }), true, 'Custom Games plays the new theme without the legacy menu tracks');
+  await page.locator('.custom-map-row').filter({ hasText: 'Cinder Wastes' }).click();
+  await page.locator('#cu-join').click();
+  await page.waitForFunction(() => window.__app.game?.levelId === 3 && !window.__app._preparingBattlefield);
   await waitForCue('preparation');
   const first = await page.evaluate(() => {
     const app = window.__app;

@@ -35,5 +35,14 @@ try {
  // Layout fixture only: all four battle buttons visible on a narrow phone.
  await page.setViewportSize({width:390,height:844});
  const alerts=await page.evaluate(()=>{const e=document.querySelector('#combat-locations');e.classList.remove('hidden');e.innerHTML=[1,2,3,4].map(n=>`<button>Battle ${n}</button>`).join('');const t=document.querySelector('#topbar').getBoundingClientRect(),a=document.querySelector('#combat-locations').getBoundingClientRect();return {topbarBottom:t.bottom,alertTop:a.top,alertRight:a.right};});
+ const social=await page.evaluate(()=>{
+   const bounds=id=>document.getElementById(id).getBoundingClientRect();
+   const entry=bounds('social-entry'), badge=bounds('players-online'), friends=bounds('social-toggle');
+   return {entryTop:entry.top,entryBottom:entry.bottom,topbarBottom:bounds('topbar').bottom,
+     deckTop:bounds('command-deck').top,badgeRight:badge.right,friendsLeft:friends.left};
+ });
+ assert.ok(social.entryTop>=social.topbarBottom && social.entryBottom<=social.deckTop,
+   'online count and Friends clear phone vitals and controls');
+ assert.ok(social.badgeRight<=social.friendsLeft && social.friendsLeft-social.badgeRight<=10);
  assert.ok(alerts.alertTop>=alerts.topbarBottom && alerts.alertRight<=390,'combat locations clear phone resources');assert.deepEqual(errors,[]);writeFileSync(`${out}/result.json`,JSON.stringify({ok:true,checks:['edge pan','camera stays after pan','Space center','minimap click','minimap drag','camera-only commands','pause order and pan gate','visible worker construction and reserve','worker form input isolation'],crew,errors},null,2));console.log('HUD camera and overlay input checks passed');
 }finally{await browser.close();await server.close();}
