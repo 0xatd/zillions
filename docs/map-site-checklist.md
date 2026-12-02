@@ -2,7 +2,7 @@
 
 Baseline `c2061a1`. Each Iron Rain row refers to an actual unclaimed center view and a separate built approach view at desktop and phone sizes. File stems use `campaign-1000003-<site-id>`. A pass below names the detail that reads clearly in the baseline image. It leaves damage animations, visibility while moving, and squad travel open for their own checks.
 
-The built fixture reserves the existing plots, with the Keep and basic economic buildings inside their authored layout. Many Iron Rain plans intentionally use Keep-based builders. A missing Workshop is expected where the plan has none. Review a present Workshop separately from access to a working yard. A usable working yard keeps a small crew and its access lane clear while plots are occupied. An army rally space needs enough contiguous walkable floor for the group to gather outside a gate or beside the Keep. The arena photos reveal candidate spaces. An actual rally order establishes usefulness.
+The built fixture reserves the existing plots, with the Keep and basic economic buildings inside their authored layout. Many Iron Rain plans intentionally use Keep-based builders. A missing Workshop is expected where the plan has none. Review a present Workshop separately from access to a working yard. A usable working yard keeps a small crew and its access lane clear while plots are occupied. An army rally space needs enough contiguous walkable floor for the group to gather outside a gate or beside the Keep. The arena photos reveal candidate spaces. An actual rally order establishes usefulness. The machine inventory identifies existing Workshop centers. Audit those footprints at opening and after the paid crew upgrade without relocating either plot.
 
 | Site | Baseline view check | Measured issue or remaining visual check | Working yard and rally space to check |
 | --- | --- | --- | --- |
@@ -40,13 +40,36 @@ The built fixture reserves the existing plots, with the Keep and basic economic 
 | defended-east-shelf | Pass, glass ridge and Lens Gate both appear in the approach. | Measured, inherited street centerlines cross the ridge wall. | Test the apron inside the bridge and the exposed lens yard independently. |
 | defended-west-cove | Pass, Cairn arch profile reads from the outside on both devices. | Check the saddle silhouette from the road to the old supply mills. | Use the cove apron if the crew still has an independent path to the mills. |
 
-For the three site indexes on each of Greenfall, Rotmire, Cinder Wastes, Barrow Hills, the Black Vale and Endless Siege, retain the exact per-site capture records under `campaign-<level>-site-<index>` or `survival-1-site-<index>`. Review gate and runtime foundations on the graded built terrain. Workshops and yards on the generated plans need a separate walk-through. Twin Outposts' prebuilt Keeps are useful for a baseline of rally space and an open lane, with the Practice East Outpost as an objective. The Labyrinth entries have no yard, rally, or fortress checks.
+The fixed campaign plans and their Survival reuse each allocate two Workshop footprints. All eighteen site IDs have an unclaimed desktop/phone capture and a fresh graded built phone capture. Opening Workshops and valid rally area are pending physical inspection in these views.
+
+| Fixture | Site index and name | Captured gate | Site-specific graded terrain and access check |
+| --- | --- | --- | --- |
+| Campaign 1 | 1 The Meeting Stones | South Gate | Check the open moor apron on approach and space between entrance traffic and workshop reserves. |
+| Campaign 1 | 2 Waymeet | South Gate | Check whether the courtyard provides a rally outside the builders’ travel line. |
+| Campaign 1 | 3 Kingsford Bend | Northeast Gate | Check the angle of the built exit against the open ground beyond the bend. |
+| Campaign 2 | 1 Waymeet | Southwest Gate | Follow the causeway from the dry apron and check whether the crew has a separate working edge. |
+| Campaign 2 | 2 Sunken Reach | South Gate | Check buildable strip depth at the water-backed pad before staging a formation. |
+| Campaign 2 | 3 Kingsford Bend | Southwest Gate | Compare the outer causeway and dry shoulder as separate rally and work zones. |
+| Campaign 3 | 1 Kingsford Bend | Southwest Gate | Check the canyon entrance and whether the northern industrial apron can stage a squad. |
+| Campaign 3 | 2 Old Crossroads | Southwest Gate | Follow the crossroads connection toward site 1 and check the corner between tower line and Workshop. |
+| Campaign 3 | 3 The Meeting Stones | South Gate | Check whether the open pad and the next canyon mouth read as separate choices. |
+| Campaign 4 | 1 High Shelf | Northeast Gate | Check the crag-backed landing and the space available beside the first graded descent. |
+| Campaign 4 | 2 Old Crossroads | North Gate | Check crest visibility while troops cross the north threshold. |
+| Campaign 4 | 3 The Meeting Stones | West Gate | Test the west slope and a rally on its walkable shoulder. |
+| Campaign 5 | 1 The Meeting Stones | Northeast Gate | Check fork readability and separation between the inner yard and the far rift approach. |
+| Campaign 5 | 2 High Shelf | Northeast Gate | Check whether the shelf route offers a staging position wider than the immediate gate. |
+| Campaign 5 | 3 Waymeet | Southeast Gate | Follow the route from the southeast threshold to the rift crossing under fog. |
+| Survival 1 | 1 The Meeting Stones | South Gate | Shared terrain with campaign site 1. Check exposed rally space when the horde returns. |
+| Survival 1 | 2 Waymeet | South Gate | Shared terrain with campaign site 2. Observe whether the reserve yard can serve builders under pressure. |
+| Survival 1 | 3 Kingsford Bend | Northeast Gate | Shared terrain with campaign site 3. Check tower coverage outside the gate separately from rally capacity. |
+
+Twin Outposts’ prebuilt Keeps on level 1000004 site 1 and level 1000005 sites 1 and 2 are captured from the entrance lane. Check the rally patch between each tower and camp. The Practice East Outpost is a hostile objective. The Labyrinth entries have no yard, rally or fortress checks.
 
 ## Squad and minimap proof
 
-The squad audit starts actual first-tier camp rosters on their production spawn positions and constructs the source's wall plots. Enemy pressure and repeated musters are paused to isolate navigation, and the normal update step advances movement. The test issues one selected-squad move, or a strategic rally on combined-arms maps where the public controls omit direct squad orders. The result stores the roster and command, start and target positions, intermediate unit samples, final arrival per unit, and the coordinates and RGBA of sampled static path pixels. The link list is the union of all nearest-three site pairs. Each pair is exercised in both directions. A failed link stays in the evidence and makes the script exit nonzero.
+The squad audit starts actual first-tier camp rosters on their production spawn positions and constructs the source's wall plots. Enemy pressure and repeated musters are paused to isolate navigation, and the normal update step advances movement. The test issues one selected-squad move, or a strategic rally on combined-arms maps where the public controls omit direct squad orders. Every member must remain within 1.42 tiles of the assigned formation slot for three simulated seconds. Rally offsets vary and are recorded separately from center distance. In Duel the neutral route fixture suppresses opposing actors, tower fire and bot tactics while preserving built terrain and structures. This is separate from live combat. The result stores the roster and command, start and target positions, intermediate unit samples, final arrival per unit, and the coordinates and RGBA of sampled static path pixels. The link list is the union of all nearest-three site pairs. Each pair is exercised in both directions. A failed link stays in the evidence and makes the script exit nonzero.
 
-Priority baseline results used two riflemen each. P14→P26 reached the target in 11.03 s, Pearl Bell→P13 in 12.53 s, and P25→P12 in 8.53 s. For all three, Chromium confirmed that clicking the destination on the drawn game minimap produced the correct world order for the selected squad and that its base-canvas pixel matched the chart. These checks did not recreate the separate five-troop Pearl guard fixture.
+Priority baseline results used two riflemen each. The full slot-hold fixture finished P14→P26 in 14.53 s, Pearl Bell→P13 in 16.03 s and P25→P12 in 12.03 s, including the three-second settling window. For all three, Chromium confirmed that clicking the destination on the drawn game minimap produced the correct world order for the selected squad and that its base-canvas pixel matched the chart. Other links have chart pixel samples and simulation traces. Their minimap clicks, fog reads in motion and reverse camera views still need separate checks. These checks did not recreate the separate five-troop Pearl guard fixture.
 
 ```sh
 QA_MAPS=1000003 QA_ROUTES='P14>P26,played-SW>P13,P25>P12' QA_OUTPUT=/tmp/zillions-priority-routes.json node scripts/map-site-squad-routes.mjs

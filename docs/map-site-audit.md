@@ -66,7 +66,7 @@ The capture entrance is one gate chosen by travel distance from the site's tacti
 | P27 | Ninth Descent | Pressure globe and pump mill | Ridge seal | P14 (55), P26 (56) |
 | P18 | Bellwether Trench | Foundry bell and casting pit | Foundry Gate | P15 (70), P17 (72) |
 
-The Heron Ferry Fortress ID is `defended-river-fortress`. The recovered P24 ping refers to that same pad. P18 fitted last to preserve the existing save site indexes.
+The JSON also records the displayed claim name. P01 reads Lowwater Signal Station, P06 reads The Quiet Line and P09 reads The Last Mill in play. The Heron Ferry Fortress ID is `defended-river-fortress`. The recovered P24 ping refers to that same pad. P18 fitted last to preserve the existing save site indexes.
 
 ## Reproduce the evidence
 
@@ -82,7 +82,7 @@ QA_DEVICE=phone QA_BUILT=1 QA_OUTPUT=/tmp/zillions-built-before QA_REVISION="$(g
 
 The capture uses the live WebGL scene and HUD. Desktop is 1280 × 800. Phone is 393 × 852 with touch emulation. Both use the normal battle camera distance of 42, or 32 in Twin Outposts. The harness stages Scott at the selected focus and waits for the renderer. The pre-claim view has normal local fog and shows the unclaimed ruin, except in Twin Outposts where the game starts with prebuilt structures. A Labyrinth shot shows the entry. The built view establishes the Keep, builds the authored first-tier ramparts, towers, farms, mills and mines, and damages one nearby non-gate panel using the simulation. These are paused presentation fixtures. Context in the image index includes the focus type, focus position, genuinely walkable scout placement, phase, and any failed sites.
 
-Use `QA_VIEW=site` for a center view, `QA_MAPS=1000003,survival-1` and `QA_SITES=P25,played-SW` to narrow the capture, or `QA_LOCAL=1` to include local studies. Battle or Ally shares the Iron Rain layout. Its multiplayer and diplomacy browser proof is `scripts/castle-rival-ui-browser.mjs`. The harness uses packaged or locally cached art where available. Check for model fallback before judging an authored silhouette.
+Set `QA_ANCHORS_JSON` to the baseline device’s image index to preserve exact camera focus across revisions. Use `QA_VIEW=site` for a center view, `QA_MAPS=1000003,survival-1` and `QA_SITES=P25,played-SW` to narrow the capture, or `QA_LOCAL=1` to include local studies. Battle or Ally shares the Iron Rain layout. Its multiplayer and diplomacy browser proof is `scripts/castle-rival-ui-browser.mjs`. The harness uses packaged or locally cached art where available. Check for model fallback before judging an authored silhouette.
 
 ## Baseline findings
 

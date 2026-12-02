@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { CASTLE_FLAGSHIP_ID, CUSTOM_LEVELS, LABYRINTH_LEVELS, LEVELS, enableLocalCastleTrial, levelById } from '../src/config.js';
 import { TerrainField } from '../src/terrain.js';
 import { Game } from '../src/game.js';
+import { castleClaimNotes } from '../src/castle-claim.js';
 import { castleChoiceCue, castleSiteStrategy } from '../src/castle-site-strategy.js';
 
 const steps = [[1, 0], [0, 1], [-1, 0], [0, -1]];
@@ -66,7 +67,7 @@ function siteDetails(map, game, site, index) {
   const apron = [[x, z + 3], [x, z], [x, z - 3]]
     .find(([x, z]) => map.isWalkable(x, z));
   return {
-    id, index, name: site.name ?? id, center: [site.x, site.z], apron: apron ?? null,
+    id, index, name: site.name ?? id, displayName: (game.level.castleFlagship && castleClaimNotes[id]?.[0]) || site.name || id, center: [site.x, site.z], apron: apron ?? null,
     keep: keep ? [keep.cx, keep.cz] : null, plan: keep?.plan?.label ?? null,
     workshops: plots.filter(plot => plot.kind === 'workshop').map(plot => ({
       name: plot.name ?? 'Workshop', at: [plot.cx, plot.cz], size: plot.size,
