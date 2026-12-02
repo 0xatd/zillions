@@ -35,9 +35,10 @@ test('signing in during a custom battle does not navigate away from the match',a
 test('custom hero selection never rebinds a saved world leader',async()=>{
  const begin=source.indexOf('  async _pickHero('),end=source.indexOf('\n  _roomRosterFromGame(',begin);
  const pick=new Function('leaderHeroKey',`return ({${source.slice(begin,end)}})._pickHero`)(()=> 'scott');
- const bound=[],sent=[];
- const app={ui:{selectedMode:'campaign',selectedLeader:'vanguard'},_isCustomBattle:()=>true,
+ const bound=[],sent=[],stored=[];
+ const app={ui:{selectedMode:'campaign',selectedLeader:'vanguard'},profile:{},_storeProfileLocally(){stored.push(this.profile.customHero);},_isCustomBattle:()=>true,
   _bindDeployedLeader:async key=>{bound.push(key);return{proxyHero:'scott'};},_heroPayload:key=>({k:key}),net:{open:true,send:msg=>sent.push(msg)},mpRole:'guest'};
  await pick.call(app,'scott');assert.deepEqual(bound,[]);assert.deepEqual(sent,[{k:'scott'}]);
+ assert.deepEqual(stored,['scott'],'the custom hero preference is persisted');
  app._isCustomBattle=()=>false;await pick.call(app,'scott');assert.deepEqual(bound,['vanguard'],'world deployment retains identity binding');
 });
