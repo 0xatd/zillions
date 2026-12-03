@@ -145,13 +145,65 @@ export function cameraAxisHeld(binds, keys, axis, { wasdCamera = false, actionFo
 
 const ULTIMATES = new Set(['meridian', 'unmake', 'choir', 'hammer']);
 
+// Presentation-only camera trauma, in seconds. The simulation never reads it.
+// Low (the default setting) plays these requests. Full doubles them. Off
+// plays nothing.
+//
+// Previous requests, and the old camera cap of 0.25 world units decaying at
+// 1 second of trauma per second:
+//   big death 0.20, heavy shot 0.10, ultimate cast 0.18, cast 0.05,
+//   assassinate 0.28, melee 0.12, shotgun 0.14, build 0.12, surge 0.70,
+//   founded 0.30, nest down 0.40, breach gate 1.10, breach wall 0.90,
+//   ladder 0.14, building down 0.30, final horde 1.20, horde 0.60,
+//   hammer 0.50, fortify 0.35, cast hit 0.18, grenade 0.30,
+//   boss spawn 1.20, boss down 1.40, roar 0.40, hero down 0.50, defeat 1.50.
+// Small hits are about half. Hits that used to sit on the 0.25 cap are about
+// 40 percent, so the default is shorter as well as lighter.
+export const SHAKE = Object.freeze({
+  deathBig: 0.10,
+  shotHeavy: 0.05,
+  castUlt: 0.08,
+  cast: 0.02,
+  assassinate: 0.12,
+  melee: 0.06,
+  shotgun: 0.07,
+  build: 0.06,
+  surge: 0.28,
+  founded: 0.12,
+  nestDown: 0.16,
+  breachGate: 0.44,
+  breachWall: 0.36,
+  ladder: 0.06,
+  buildingDown: 0.12,
+  hordeFinal: 0.48,
+  horde: 0.24,
+  hammer: 0.20,
+  fortify: 0.14,
+  castHit: 0.08,
+  grenade: 0.12,
+  bossSpawn: 0.48,
+  bossDown: 0.56,
+  roar: 0.16,
+  heroDown: 0.20,
+  defeat: 0.55,
+});
+
+// Peak offset is half of the cap (the random term is ±0.5). The old cap was
+// 0.25, so the old peak slide was ±0.125 world units.
+export const SHAKE_AMP_CAP = 0.11;
+export const SHAKE_FULL_AMP_CAP = 0.22;
+// Trauma seconds removed per real second. The old decay was 1.
+export const SHAKE_DECAY = 1.25;
+export const SHAKE_FULL_DECAY = 1;
+export const SHAKE_FULL_GAIN = 2;
+
 // Render-side only. Callers apply shake, hit-stop, and samples. The sim
 // never reads this.
 export function impactCue(event) {
   if (!event || typeof event !== 'object') return null;
   if (event.type === 'zdeath') {
     return {
-      shake: event.big ? 0.2 : 0,
+      shake: event.big ? SHAKE.deathBig : 0,
       hitStop: event.big ? 0.07 : 0,
       sample: event.big ? 'heavy' : 'hit',
     };
@@ -159,7 +211,7 @@ export function impactCue(event) {
   if (event.type === 'shot' && event.damage > 0) {
     const heavy = !!event.crit || event.damage >= 90;
     return {
-      shake: heavy ? 0.1 : 0,
+      shake: heavy ? SHAKE.shotHeavy : 0,
       hitStop: heavy ? 0.04 : 0,
       sample: heavy ? 'heavy' : 'hit',
       number: true,
@@ -168,7 +220,7 @@ export function impactCue(event) {
   if (event.type === 'cast') {
     const ult = ULTIMATES.has(event.key);
     return {
-      shake: ult ? 0.18 : 0.05,
+      shake: ult ? SHAKE.castUlt : SHAKE.cast,
       hitStop: ult ? 0.05 : 0,
       sample: ult ? 'ultimate' : 'cast',
     };
@@ -176,10 +228,48 @@ export function impactCue(event) {
   return null;
 }
 
-export function scaledShake(amount, { reduceShake = false, reduceMotion = false } = {}) {
-  const n = Number(amount);
-  if (!Number.isFinite(n) || n <= 0 || reduceMotion) return 0;
-  return n * (reduceShake ? 0.22 : 1);
+// `level` is the comfort setting. Full lengthens the already-reduced request.
+// Off contributes nothing. Anything else, including the default, stays Low.
+export function presentShakeAmount(request, level = 'low') {
+  const n = Number(request);
+  if (!Number.isFinite(n) || n <= 0 || level === 'off') return 0;
+  if (level === 'full') return n * SHAKE_FULL_GAIN;
+  return n;
+}
+
+// Keep the stronger of the current trauma and this request. Off clears it,
+// so a later hit in the same frame cannot bring the camera back.
+export function bumpShake(current, request, level = 'low') {
+  if (level === 'off') return 0;
+  const add = presentShakeAmount(request, level);
+  const prev = Math.max(0, Number(current) || 0);
+  return add > 0 ? Math.max(prev, add) : prev;
+}
+
+// One reused result. Callers that need to keep it must copy the fields.
+const _shakeStep = { trauma: 0, x: 0, z: 0 };
+
+// Decay trauma, then a cosmetic offset. Reduced motion and Off both clear
+// trauma so nothing is waiting if the player turns shake back on.
+export function stepCameraShake(trauma, dt, {
+  screenShake = 'low', reduceMotion = false, rng = Math.random,
+} = {}, out = _shakeStep) {
+  const level = screenShake === 'off' || screenShake === 'full' ? screenShake : 'low';
+  if (reduceMotion || level === 'off') {
+    out.trauma = 0; out.x = 0; out.z = 0;
+    return out;
+  }
+  const decay = level === 'full' ? SHAKE_FULL_DECAY : SHAKE_DECAY;
+  let t = Math.max(0, Number(trauma) || 0) - Math.max(0, Number(dt) || 0) * decay;
+  if (t <= 0) {
+    out.trauma = 0; out.x = 0; out.z = 0;
+    return out;
+  }
+  const amp = Math.min(t, level === 'full' ? SHAKE_FULL_AMP_CAP : SHAKE_AMP_CAP);
+  out.trauma = t;
+  out.x = (rng() - 0.5) * amp;
+  out.z = (rng() - 0.5) * amp;
+  return out;
 }
 
 // One freeze, then a gap. A fresh impact during either does not renew the hold,

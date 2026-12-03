@@ -151,9 +151,9 @@ import {
   replayProblem, shareReplayPath,
 } from './share-replay.js';
 import { persistRunTelemetry } from './run-telemetry.js';
-import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey } from './keybinds.js';
+import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey, screenShakeLevel } from './keybinds.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
-import { pointerOrder, selectionOrders, unitsInBox, plotsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake, armHitStop, tickHitStop, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
+import { pointerOrder, selectionOrders, unitsInBox, plotsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, SHAKE, bumpShake, stepCameraShake, armHitStop, tickHitStop, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
 import { CLAIM_SECONDS, KEEP_PRICE, townClaimRadius, claimState, heroOnSite, nearbyTownClaim } from './claim.js';
 import {
   MMO_CLASSES, makeMmoCharacter, normalizeMmoCharacters, selectedMmoCharacter,
@@ -10513,10 +10513,15 @@ class App {
     this._orderMarkerLife = 0.7;
   }
 
+  // Camera trauma is local presentation. Off clears it. The sim never sees it.
+  _addShake(amount) {
+    this.shake = bumpShake(this.shake, amount, screenShakeLevel(this.feel()));
+  }
+
   _presentCue(event) {
     const cue = impactCue(event);
     if (!cue) return;
-    if (cue.shake) this.shake = Math.max(this.shake, cue.shake);
+    if (cue.shake) this._addShake(cue.shake);
     if (cue.hitStop) {
       this._hitFeel = armHitStop(this._hitFeel, cue.hitStop);
       this._hitStop = this._hitFeel.hold;
@@ -11146,20 +11151,16 @@ class App {
       pose();
     }
 
-    let sx = 0, sz = 0;
-    if (this.shake > 0) {
-      this.shake -= dt;
-      const scale = scaledShake(1, {
-        reduceShake: !!this.feel().reduceShake,
-        reduceMotion: !!this.motionPreference.matches,
-      });
-      const s = Math.max(0, Math.min(this.shake, 0.25)) * scale;
-      sx = (Math.random() - 0.5) * s; sz = (Math.random() - 0.5) * s;
-    }
-    if (sx || sz) {
+    const shakeStep = stepCameraShake(this.shake, dt, {
+      screenShake: screenShakeLevel(this.feel()),
+      reduceMotion: !!this.motionPreference.matches,
+    });
+    this.shake = shakeStep.trauma;
+    if (shakeStep.x || shakeStep.z) {
       // The shake slides the whole rig (position and target) together.
-      this.camera.position.x += sx; this.camera.position.z += sz;
-      this.camera.lookAt(this.focus.x + sx, this.focus.y, this.focus.z + sz);
+      // It is applied after the pose, so it never feeds the simulation.
+      this.camera.position.x += shakeStep.x; this.camera.position.z += shakeStep.z;
+      this.camera.lookAt(this.focus.x + shakeStep.x, this.focus.y, this.focus.z + shakeStep.z);
     }
 
     // Sun high and over the camera's left shoulder: the faces you look at
@@ -11499,7 +11500,7 @@ class App {
           if (e.abilityKey === 'assassinate') {
             const rec = this.unitMeshes.get(e.fromId);
             if (rec) rec.railKick = 0.34;
-            if (e.fromId === this.myHero()?.id) this.shake = Math.max(this.shake, 0.28);
+            if (e.fromId === this.myHero()?.id) this._addShake(SHAKE.assassinate);
             const muzzle = this._muzzlePoint(e, 'sniper');
             const hit = this._targetPoint(e, 'sniper');
             this.audio.railLance();
@@ -11521,7 +11522,7 @@ class App {
             this._impactRing(e.tx, e.tz, { color: 0xffd27a, count: 18, radius: 1.25, life: 0.26, size: 0.42 });
             this.burst(e.tx, 0.7, e.tz, { count: 14, color: 0xffd27a, speed: 2.9, life: 0.3, size: 0.5, up: 1.6 });
             this.burst(e.tx, 0.6, e.tz, { count: 9, color: 0x9c1f1f, speed: 1.9, life: 0.4, size: 0.48, up: 1.3 });
-            this.shake = Math.max(this.shake, 0.12);
+            this._addShake(SHAKE.melee);
             break;
           }
           if (e.kind === 'siege_tank' || e.kind === 'strike_plane') {
@@ -11557,7 +11558,7 @@ class App {
                 impact: { kind: 'shotgun', color: 0xfff2b0, ring: p === 4, burst: p === 4 ? 12 : 2, radius: 1.1, speed: 2.2, life: 0.28, size: 0.38, up: 1.1 },
               });
             }
-            this.shake = Math.max(this.shake, 0.14);
+            this._addShake(SHAKE.shotgun);
             break;
           }
           if (e.kind === 'flame') {
@@ -11636,7 +11637,7 @@ class App {
           if (!e.quiet) {
             this.audio.build();
             this.burst(e.x, 0.3, e.z, { count: 20, color: 0xc9b48a, speed: 2.4, life: 0.55, size: 0.65, up: 1.9, spread: 1.1 });
-            this.shake = Math.max(this.shake, 0.12);
+            this._addShake(SHAKE.build);
           }
           break;
         case 'branch':
@@ -11699,7 +11700,7 @@ class App {
           break;
         case 'surge':
           this.audio.alarm();
-          this.shake = Math.max(this.shake, 0.7);
+          this._addShake(SHAKE.surge);
           this.ui.showBanner(`☠️ THREAT ${e.level}`, 'Every hive musters at once', 2600);
           break;
         case 'nodeseen':
@@ -11805,13 +11806,13 @@ class App {
           else if (this.tacticalVisuals?.preset) dressObject(this.plaza, this.tacticalVisuals.preset.materials !== 'lambert');
           if (!this.game.soloCastleExpansion && !this.game.commanderBases && !this._canFoundHere()) this._clearSiteMarkers();
           this.audio.build();
-          this.shake = Math.max(this.shake, 0.3);
+          this._addShake(SHAKE.founded);
           this.burst(e.x, 0.5, e.z, { count: 40, color: 0xffd75e, speed: 3, life: 0.9, size: 0.7, up: 3 });
           break;
         }
         case 'nestdown':
           this.audio.demolish();
-          this.shake = Math.max(this.shake, 0.4);
+          this._addShake(SHAKE.nestDown);
           this.burst(e.x, 0.8, e.z, { count: 40, color: 0xb44dff, speed: 3.4, life: 0.9, size: 0.7, up: 3 });
           this.burst(e.x, 0.5, e.z, { count: 24, color: 0x3a2a4a, speed: 2.6, life: 0.8, size: 0.7, up: 2.4 });
           break;
@@ -11851,14 +11852,14 @@ class App {
           // The wall gives: debris and dust, a hard shake, a beat of slow-mo.
           this.burst(e.x, this.map.groundY(e.x, e.z) + 1.2, e.z, { count: 30, color: 0x5d6168, speed: 4.2, life: 1.2, size: 1.0, up: 3.4 });
           this.burst(e.x, this.map.groundY(e.x, e.z) + 0.6, e.z, { count: 26, color: 0xb19a74, speed: 2.0, life: 2.0, size: 2.4, up: 1.4, spread: 1.4 });
-          this.shake = Math.max(this.shake, e.gate ? 1.1 : 0.9);
+          this._addShake(e.gate ? SHAKE.breachGate : SHAKE.breachWall);
           this._slowmoT = Math.max(this._slowmoT || 0, 0.7);
           this.audio.breachBoom?.();
           break;
         case 'ladderCollapse':
           // A chain of bugs peels off the wall: a short punch and a chitin spray.
           this.burst(e.x, this.map.groundY(e.x, e.z) + 1.6, e.z, { count: Math.min(14, 2 * e.n), color: 0x8a5a32, speed: 2.4, life: 0.6, size: 0.3, up: 1.8 });
-          this.shake = Math.max(this.shake, 0.14);
+          this._addShake(SHAKE.ladder);
           this.audio.chitter?.(0.7);
           break;
         case 'flare':
@@ -11867,11 +11868,11 @@ class App {
         case 'bdestroyed':
           this.audio.demolish();
           this.burst(e.x, 0.5, e.z, { count: 30, color: 0x7c6a4a, speed: 3, life: 0.8, size: 0.7, up: 2.6 });
-          this.shake = Math.max(this.shake, 0.3);
+          this._addShake(SHAKE.buildingDown);
           break;
         case 'horde':
           this.audio.alarm();
-          this.shake = Math.max(this.shake, e.final ? 1.2 : 0.6);
+          this._addShake(e.final ? SHAKE.hordeFinal : SHAKE.horde);
           break;
 
         case 'deny': this.audio.deny(); break;
@@ -11918,7 +11919,7 @@ class App {
           } else if (e.key === 'brew') {
             this._spawnAbilityRing(e.x, e.z, { color: 0xffb347, radius: 0.4, to: R, life: 0.5, opacity: 0.6, width: 0.3 });
           }
-          this.shake = Math.max(this.shake, e.key === 'hammer' ? 0.5 : e.key === 'fortify' ? 0.35 : 0.18);
+          this._addShake(e.key === 'hammer' ? SHAKE.hammer : e.key === 'fortify' ? SHAKE.fortify : SHAKE.castHit);
           break;
         }
         case 'evade':
@@ -11978,7 +11979,7 @@ class App {
           this._spawnProjectile(e, { kind: 'grenade', fy: 1.0, ty: 0.45, dur: 0.52,
             impact: { kind: 'grenade', color: 0xffc45e, radius: e.r || 4, count: 30, burst: 22, speed: 3.0, life: 0.42, size: 0.54, up: 2.0, spread: 0.9 } });
           this.stream(e.fx, 1.0, e.fz, e.tx, 0.3, e.tz, { count: 8, color: 0xd8b45e, size: 0.4, life: 0.3 });
-          this.shake = Math.max(this.shake, 0.3);
+          this._addShake(SHAKE.grenade);
           break;
         }
         case 'stealth':
@@ -11993,12 +11994,12 @@ class App {
           break;
         case 'bossspawn':
           this.audio.bossHorn();
-          this.shake = Math.max(this.shake, 1.2);
+          this._addShake(SHAKE.bossSpawn);
           this.burst(e.x, 0.5, e.z, { count: 30, color: 0xff3c2e, speed: 3, life: 1, size: 0.8, up: 3 });
           break;
         case 'bossdown':
           this.audio.victory();
-          this.shake = Math.max(this.shake, 1.4);
+          this._addShake(SHAKE.bossDown);
           this.burst(e.x, 0.6, e.z, { count: 60, color: 0xffd75e, speed: 4.5, life: 1.2, size: 0.8, up: 4 });
           this.burst(e.x, 0.5, e.z, { count: 40, color: 0xc8a6ff, speed: 3.5, life: 0.9, size: 0.7, up: 3 });
           break;
@@ -12014,7 +12015,7 @@ class App {
             this.burst(e.x + Math.cos(a) * e.r * 0.7, 0.4, e.z + Math.sin(a) * e.r * 0.7,
               { count: 1, color: 0xb98fdc, speed: 1.2, life: 0.5, size: 0.6, spread: 0.2, up: 1.4 });
           }
-          this.shake = Math.max(this.shake, 0.4);
+          this._addShake(SHAKE.roar);
           break;
         }
         case 'brood':
@@ -12048,7 +12049,7 @@ class App {
         }
         case 'herodown':
           this.audio.herodown();
-          this.shake = Math.max(this.shake, 0.5);
+          this._addShake(SHAKE.heroDown);
           break;
         case 'revive':
           this.audio.revive();
@@ -12063,7 +12064,7 @@ class App {
           }
           if(e.type==='defeat'){
             if(this.replay){this._noteReplayEnd();break;}
-            this.audio.defeat();this.shake=1.5;this.pause();this._recordGameEnd(false);
+            this.audio.defeat();this._addShake(SHAKE.defeat);this.pause();this._recordGameEnd(false);
             this.ui.showEnd(false,g.stats,g.threatLevel,g.levelId,g.mode,this.profile.bestSurvival||0,this._endExtras,g);break;
           }
           if (this.replay) { this._noteReplayEnd(); break; }

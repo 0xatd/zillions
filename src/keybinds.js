@@ -22,13 +22,21 @@ export const FEEL_VERSION = 3;
 
 // Desktop matches capture the mouse after the first interaction. The player
 // can keep a free cursor by switching the lock off in Settings.
+// Screen shake defaults to Low: the reduced trauma in combat-input.js.
+// Off, Low, and Full are presentation only and live in this comfort record,
+// never in a match save.
 export const DEFAULT_FEEL = Object.freeze({
   wasdCamera: false,
   edgePan: true,
-  reduceShake: false,
+  screenShake: 'low',
   lockMouse: true,
   parked: null,
 });
+
+export function screenShakeLevel(feel) {
+  const level = feel && typeof feel === 'object' ? feel.screenShake : feel;
+  return level === 'off' || level === 'low' || level === 'full' ? level : 'low';
+}
 
 // WHERE an action is actually listening. This is not the same thing as the
 // group it is displayed under, and conflating the two was a real bug: the
@@ -252,7 +260,9 @@ export function normalizeFeel(raw) {
   return {
     wasdCamera: !!src.wasdCamera,
     edgePan: src.edgePan !== false,
-    reduceShake: !!src.reduceShake,
+    // The old checkbox stored reduceShake. Checked or not, the new default
+    // is Low. An explicit Off or Full on screenShake is kept.
+    screenShake: screenShakeLevel(src),
     lockMouse: src.lockMouse !== false,
     parked,
   };

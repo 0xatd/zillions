@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Game } from '../src/game.js';
 import { coachPlan } from '../src/first-run.js';
 import { pickPadForPixels, isDoubleClick, sameKindNearby, unitKind } from '../src/combat-input.js';
@@ -7,12 +8,15 @@ import { HEROES, TILE } from '../src/config.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { guestCommand } from '../src/multiplayer-command.js';
 import {
-  pointerOrder, quantizeOrder, castSlot, cameraAxisHeld, impactCue, scaledShake,
+  pointerOrder, quantizeOrder, castSlot, cameraAxisHeld, impactCue,
+  SHAKE, SHAKE_AMP_CAP, SHAKE_FULL_AMP_CAP, SHAKE_FULL_GAIN,
+  bumpShake, presentShakeAmount, stepCameraShake,
   armHitStop, tickHitStop,
 } from '../src/combat-input.js';
 import {
   defaultBinds, actionFor, isHeld, allConflicts, normalizeBinds, setWasdCamera,
-  loadBinds, loadFeel, saveBinds, setKeybindBackend, KEYBIND_VERSION, bindKey,
+  loadBinds, loadFeel, saveBinds, saveFeel, setKeybindBackend, KEYBIND_VERSION, bindKey,
+  normalizeFeel,
 } from '../src/keybinds.js';
 
 const map = () => {
@@ -130,7 +134,8 @@ test('an old key scheme does not come back and steal W from ability II', () => {
     assert.equal(binds.ability2, 'w');
     assert.equal(binds.ability4, 'r');
     assert.equal(feel.edgePan, true);
-    assert.equal(feel.reduceShake, false);
+    assert.equal(feel.screenShake, 'low');
+    assert.equal(feel.reduceShake, undefined);
     assert.equal(store.value.v, 1);
     saveBinds(binds);
     assert.equal(store.value.v, KEYBIND_VERSION);
@@ -227,18 +232,75 @@ test('a click order walks around a barrier instead of grinding into it', () => {
   assert.equal(stateHash(peer), stateHash(game));
 });
 
-test('impact cues stay presentation-only and the shake toggle scales them', () => {
+test('impact cues stay presentation-only and screen shake can be silenced', () => {
   const kill = impactCue({ type: 'zdeath', big: true });
   assert.ok(kill.hitStop > 0 && kill.sample === 'heavy');
+  assert.equal(kill.shake, SHAKE.deathBig);
   const shot = impactCue({ type: 'shot', damage: 40, heroKey: 'alexander' });
   assert.equal(shot.number, true);
   assert.equal(shot.hitStop, 0);
+  assert.equal(shot.shake, 0);
   const ult = impactCue({ type: 'cast', key: 'unmake' });
   assert.equal(ult.sample, 'ultimate');
+  assert.equal(ult.shake, SHAKE.castUlt);
   assert.equal(impactCue({ type: 'shot' }), null);
-  assert.equal(scaledShake(0.2, {}), 0.2);
-  assert.ok(scaledShake(0.2, { reduceShake: true }) < 0.2);
-  assert.equal(scaledShake(0.2, { reduceMotion: true }), 0);
+  // Default requests are half or less of the previous trauma seconds, and the
+  // amplitude cap is half or less of the old 0.25.
+  assert.ok(SHAKE.deathBig <= 0.20 / 2);
+  assert.ok(SHAKE.defeat <= 1.50 / 2);
+  assert.ok(SHAKE.breachGate <= 1.10 / 2);
+  assert.ok(SHAKE.breachWall <= 0.90 / 2);
+  assert.ok(SHAKE.bossDown <= 1.40 / 2);
+  assert.ok(SHAKE_AMP_CAP <= 0.25 / 2);
+  assert.equal(presentShakeAmount(SHAKE.defeat, 'low'), SHAKE.defeat);
+  assert.equal(presentShakeAmount(SHAKE.defeat, 'full'), SHAKE.defeat * SHAKE_FULL_GAIN);
+  assert.ok(presentShakeAmount(SHAKE.defeat, 'full') < 1.50);
+  assert.equal(bumpShake(1.2, SHAKE.defeat, 'off'), 0);
+  for (const amount of Object.values(SHAKE)) {
+    assert.equal(bumpShake(amount, amount, 'off'), 0);
+    const silenced = stepCameraShake(amount, 0, { screenShake: 'off', rng: () => 1 });
+    assert.equal(silenced.x, 0);
+    assert.equal(silenced.z, 0);
+    assert.equal(silenced.trauma, 0);
+  }
+  const low = { ...stepCameraShake(SHAKE.breachWall, 0, { screenShake: 'low', rng: () => 1 }) };
+  const full = { ...stepCameraShake(bumpShake(0, SHAKE.breachWall, 'full'), 0, { screenShake: 'full', rng: () => 1 }) };
+  assert.ok(Math.abs(low.x) > 0 && Math.abs(low.x) <= SHAKE_AMP_CAP / 2 + 1e-9);
+  assert.ok(Math.abs(full.x) > Math.abs(low.x));
+  assert.ok(Math.abs(full.x) <= SHAKE_FULL_AMP_CAP / 2 + 1e-9);
+  assert.ok(Math.abs(full.x) < 0.125);
+  assert.equal(stepCameraShake(1.2, 1 / 60, { screenShake: 'full', reduceMotion: true }).trauma, 0);
+  const sim = readFileSync(new URL('../src/game.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(sim, /this\.shake|bumpShake|stepCameraShake|screenShake/);
+  const hash = readFileSync(new URL('../src/lockstep-hash.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(hash, /shake/i);
+  let trauma = SHAKE.breachWall;
+  let elapsed = 0;
+  while (trauma > 0 && elapsed < 2) {
+    trauma = stepCameraShake(trauma, 1 / 60, { screenShake: 'low', rng: () => 0.5 }).trauma;
+    elapsed += 1 / 60;
+  }
+  assert.ok(elapsed < 0.45, `low breach lasted ${elapsed.toFixed(3)}s`);
+  assert.equal(normalizeFeel(null).screenShake, 'low');
+  assert.equal(normalizeFeel({ reduceShake: false }).screenShake, 'low');
+  assert.equal(normalizeFeel({ reduceShake: true }).screenShake, 'low');
+  assert.equal(normalizeFeel({ screenShake: 'full', reduceShake: true }).screenShake, 'full');
+  assert.equal(normalizeFeel({ screenShake: 'off' }).screenShake, 'off');
+  const kept = setWasdCamera(defaultBinds(), { screenShake: 'off', edgePan: false }, true);
+  assert.equal(kept.feel.screenShake, 'off');
+  assert.equal(kept.feel.edgePan, false);
+  const store = { value: null };
+  setKeybindBackend({ load: () => store.value, save: (payload) => { store.value = payload; } });
+  try {
+    const saved = saveFeel({ screenShake: 'off', edgePan: true, lockMouse: false });
+    assert.equal(saved.screenShake, 'off');
+    assert.equal(store.value.feel.screenShake, 'off');
+    assert.equal(store.value.feel.reduceShake, undefined);
+    assert.equal(loadFeel({ force: true }).screenShake, 'off');
+    assert.equal(loadFeel().lockMouse, false);
+  } finally {
+    setKeybindBackend(null);
+  }
 });
 
 test('routine horde deaths do not stall hero presentation during sustained combat', () => {

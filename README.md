@@ -289,7 +289,10 @@ enemy attack-moves onto that enemy and shows a red marker.
 | Esc | Open the game menu |
 
 The camera starts on the hero. Panning or edge-scrolling lets go of that
-follow; Space pins it again. Settings → Controls can lock the mouse to the
+follow; Space pins it again. Settings → Controls sets screen shake to Off,
+Low, or Full. Low is the default: a short, light jolt. Off removes it. The
+choice is stored on this computer with the other comfort options and does
+not change the battle. Settings → Controls can lock the mouse to the
 game during a match so it cannot slide off the screen. That lock is on by
 default. Esc, pause, a menu, the results screen, chat, or leaving the match
 releases it, and the next click in the match locks it again. The same screen

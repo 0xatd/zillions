@@ -339,10 +339,14 @@ is free to pan, and Space brings it back to the hero.
 - D starts the second build option. N cancels the selected construction.
 - Army stances take F1–F3. They stay off 1/2/3. 1 and 2 remain reserved for a
   consumable system that does not exist yet.
-- Screen shake can be reduced from Settings → Controls. That toggle is
-  presentation only. Ordinary kills never freeze actor presentation; heavy
-  impacts retain a bounded accent. Camera and ability keys never double as
-  hero movement; direct movement listens only to its own bound actions.
+- Screen shake is Off, Low, or Full in Settings → Controls. Low is the
+  default. It is quieter and shorter than the previous shake. Off removes
+  it, and the operating system's reduced-motion setting removes it too. The
+  choice is stored with the other comfort options in localStorage. It is
+  presentation only: it is not part of the simulation or the lockstep hash.
+  Ordinary kills never freeze actor presentation; heavy impacts retain a
+  bounded accent. Camera and ability keys never double as hero movement;
+  direct movement listens only to its own bound actions.
 - Every binding is rebindable in Settings → Controls, which reads the same
   table `src/keybinds.js` dispatches through and persists in localStorage.
   The code, the Settings screen, the in-game help and the README controls
