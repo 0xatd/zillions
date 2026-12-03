@@ -300,6 +300,8 @@ class App {
     this._presentHold = false;
     this._cameraPinned = true;
     this._attackMoveArmed = false;
+    this._zoneArmed = false;
+    this._crewSelected = false;
     this.motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     this.speed = 1;
@@ -1347,6 +1349,10 @@ class App {
     this._seedRun = !!this._startingSeedRun;
     this._startingSeedRun = false;
     this.pendingAbility = null;
+    this._attackMoveArmed = false;
+    this._rallyArmed = false;
+    this._zoneArmed = false;
+    this._crewSelected = false;
     this._keepPeek = null;
     if (snap && !isCompatibleSnapshot(snap)) {
       this.ui.showBanner('This saved siege uses an older colony layout. Start a new siege; account progression is unchanged.', 'bad', 8000);
@@ -2832,6 +2838,8 @@ class App {
     this._tut = null;
     this._attackMoveArmed = false;
     this._rallyArmed = false;
+    this._zoneArmed = false;
+    this._crewSelected = false;
     this._pointer = null;
     this.keys.clear();
     this._keepPeek = null;
@@ -10586,6 +10594,7 @@ class App {
     if (!this.game || this.game.over || this.game.mode === 'labyrinth') return;
     this._rallyArmed = !this._rallyArmed;
     this._attackMoveArmed = false;
+    this._zoneArmed = false;
     this.pendingAbility = null;
     this.ui.showBanner(this._rallyArmed ? 'Choose a rally point. Left-click to confirm, right-click to cancel.' : 'Rally cancelled.', 'info', 2400);
   }
@@ -11143,6 +11152,7 @@ class App {
     if (ab.target==='point' || ab.target==='enemy') {
       this._attackMoveArmed = false;
       this._rallyArmed = false;
+      this._zoneArmed = false;
       this.pendingAbility=slot;
       if (ab.key === 'assassinate') {
         this._attackMoveArmed = false;
