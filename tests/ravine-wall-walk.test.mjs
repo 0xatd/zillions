@@ -1,12 +1,13 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {enableLocalCastleTrial,CASTLE_FLAGSHIP_ID,levelById} from '../src/config.js';import {TerrainField} from '../src/terrain.js';import {Game} from '../src/game.js';
+import {placeCrewAtWork} from '../src/builders.js';
 enableLocalCastleTrial();const l=levelById(CASTLE_FLAGSHIP_ID),m=new TerrainField(l.seed,l.theme,{size:l.size,nests:l.nests}),site=m.sites.findIndex(s=>s.referenceId==='P06');
 function init(){const g=new Game(m,'normal','scott',null,l.id,'campaign');g.foundCity(site);return g}
 function pay(g,p){
  const h=g.heroes[0],old=g.gold;
  let ok=false;
  for(let j=-2;j<=2&&!ok;j++)for(let i=-2;i<=2&&!ok;i++){let X=p.x+i,Z=p.z+j;if(!g._safeTile(X+.5,Z+.5))continue;h.x=X+.5;h.z=Z+.5;ok=g.buildTargetFor(h)?.plot.id===p.id}
- assert.ok(ok);g.exec({t:'raise',id:p.id,p:0});for(let n=0;n<1200&&!p.tier;n++)g._updatePlots(1/30);assert.equal(p.tier,1);assert.ok(old>g.gold);
+ assert.ok(ok);g.exec({t:'raise',id:p.id,p:0});assert.equal(placeCrewAtWork(g,g.builders,p),true);for(let n=0;n<1200&&!p.tier;n++)g._updatePlots(1/30);assert.equal(p.tier,1);assert.ok(old>g.gold);
 }
 test('new P06: pay for real switchback rampart, rifle squad climbs, shoots without a tower, dismounts',()=>{
  const g=init(),p=g.plots.find(p=>p.name?.startsWith('Switchback Gate')&&p.wallWalk.length);pay(g,p);g.setStance('defend');

@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {Game} from '../src/game.js';
 import {TerrainField} from '../src/terrain.js';
 import {levelById,SIEGE,SIM_DT} from '../src/config.js';
+import {placeCrewAtWork} from '../src/builders.js';
 function fresh(heroes='scott'){const l=levelById(5),m=new TerrainField(l.seed,l.theme,{size:l.size,nests:l.nests});const g=new Game(m,'normal',heroes,null,5);g.foundCity(0,0);g.gold=10000;return g;}
-function finish(g,plot){const steps=Math.ceil((plot.work?.time||0)/SIM_DT)+2;for(let i=0;i<steps;i++)g._updatePlots(SIM_DT);}
+function finish(g,plot){if(plot.work?.manualCrew)placeCrewAtWork(g,g.builders,plot);const steps=Math.ceil((plot.work?.time||0)/SIM_DT)+2;for(let i=0;i<steps;i++)g._updatePlots(SIM_DT);}
 test('one repair order heals when the timer ends and does not buy the upgrade',()=>{
  const g=fresh(),p=g.plots.find(p=>p.kind==='farm');g._construct(p,true);
  const b=g.buildings.find(b=>b.plotId===p.id);b.hp-=35;

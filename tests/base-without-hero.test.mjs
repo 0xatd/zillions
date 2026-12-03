@@ -10,6 +10,7 @@ import { levelById, SIM_DT } from '../src/config.js';
 import { guestCommand } from '../src/multiplayer-command.js';
 import { buildCardHtml, levelLabel, offerState } from '../src/build-panel.js';
 import { claimTown } from './helpers/claim.mjs';
+import { placeCrewAtWork } from '../src/builders.js';
 
 function fresh(seedLevel = 5) {
   const level = levelById(seedLevel);
@@ -63,7 +64,10 @@ test('a build order pays and starts with the hero 150 tiles away', () => {
   const gold = game.gold;
   game.exec({ t: 'raise', p: 0, id: plot.id });
   assert.equal(game.gold, gold - offer.cost);
+  assert.equal(plot.work?.owner, 'crew');
   assert.equal(plot.work?.cost, offer.cost);
+  assert.ok(Math.hypot(game.heroes[0].x - plot.cx, game.heroes[0].z - plot.cz) >= 149);
+  assert.equal(placeCrewAtWork(game, game.builders, plot), true);
   const steps = Math.ceil(plot.work.time / SIM_DT) + 2;
   for (let i = 0; i < steps; i++) game._updatePlots(SIM_DT);
   assert.equal(plot.tier, 1);
@@ -80,9 +84,12 @@ test('an upgrade of the Keep works from across the map', () => {
   game.exec({ t: 'raise', p: 0, id: keep.id });
   assert.equal(game.gold, gold - offer.cost);
   assert.equal(keep.work?.mode, 'upgrade');
+  assert.equal(keep.work?.owner, 'crew');
+  assert.equal(placeCrewAtWork(game, game.builders, keep), true);
   const steps = Math.ceil(keep.work.time / SIM_DT) + 2;
   for (let i = 0; i < steps; i++) game._updatePlots(SIM_DT);
   assert.equal(keep.tier, 2);
+  assert.ok(Math.hypot(game.heroes[0].x - keep.cx, game.heroes[0].z - keep.cz) >= 149);
 });
 
 test('a repair works with the hero 150 tiles away', () => {
@@ -98,6 +105,8 @@ test('a repair works with the hero 150 tiles away', () => {
   game.exec({ t: 'raise', p: 0, id: plot.id, b: offer.branch || offer.key });
   assert.ok(game.gold < gold);
   assert.equal(plot.work?.mode, 'repair');
+  assert.equal(plot.work?.owner, 'crew');
+  assert.equal(placeCrewAtWork(game, game.builders, plot), true);
   const steps = Math.ceil(plot.work.time / SIM_DT) + 2;
   for (let i = 0; i < steps; i++) game._updatePlots(SIM_DT);
   assert.ok(building.hp >= building.maxHp - 1e-6);

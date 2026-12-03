@@ -5,11 +5,12 @@ import {TerrainField} from '../src/terrain.js';
 import {CASTLE_FLAGSHIP_ID,levelById,PLOT_KINDS,SIEGE,SIM_DT} from '../src/config.js';
 import {LANE_DUEL_ID,LANE_TEST_ID} from '../src/lane-test.js';
 import {OCCUPATION_AWARD} from '../src/castle-occupation.js';
-import {updateBuilders,builderCandidates,builderGrowth} from '../src/builders.js';
+import {updateBuilders,builderCandidates,builderGrowth,placeCrewAtWork} from '../src/builders.js';
 import {BUILDER_FOCUS} from '../src/builder-orders.js';
 import {stateHash} from '../src/lockstep-hash.js';
 function fresh(){const l=levelById(5),g=new Game(new TerrainField(l.seed,l.theme,{size:l.size,nests:l.nests}),'normal','scott',null,5);g.foundCity(0,0);g.gold=400;g.zombies=[];return g;}
-function order(g,s){g.exec({t:'builderOrder',s,p:0});}
+function approve(g, ids = g.plots.map(p => p.id)) { g.exec({ t: 'builderZone', ids, on: true, p: 0 }); }
+function order(g,s){approve(g);g.exec({t:'builderOrder',s,p:0});}
 function ticks(g,n=600){for(let i=0;i<n;i++){g._updatePlots(1/60);updateBuilders(g,1/60);}}
 test('crew walks, completes work and never spends protected gold',()=>{
  const g=fresh(),b=g.builders,start=[b.x,b.z];g.gold=50;g.exec({t:'builderReserve',gold:20,p:0});order(g,'prosper');ticks(g,6000);
@@ -25,8 +26,9 @@ test('all orders choose different eligible work and Maintain never builds new pl
  assert.ok(kinds('fortify').every(k=>['hq','wall','tower'].includes(k)));
  assert.ok(kinds('develop').some(k=>k.startsWith('camp_')));
  const outer=g.plots.find(p=>p.role==='outer');const h=g.heroes[0];h.x=outer.cx;h.z=outer.cz;
- order(g,'expand');assert.ok(builderCandidates(g,b).choices.some(c=>c.p.role==='outer'));
- order(g,'develop');assert.ok(builderCandidates(g,b).choices.every(c=>c.p.role!=='outer'));
+ order(g,'defense');assert.ok(builderCandidates(g,b).choices.some(c=>c.p.role==='outer'));
+ g.exec({t:'builderZone',ids:g.plots.filter(p=>p.role==='outer').map(p=>p.id),on:false,p:0});
+ assert.ok(builderCandidates(g,b).choices.every(c=>c.p.role!=='outer'));
 });
 test('Maintain repairs without upgrading, pause refunds only uncompleted construction',()=>{
  const g=fresh(),p=g.plots.find(p=>p.kind==='farm');g._construct(p,true);const building=g.buildings.find(b=>b.plotId===p.id);building.hp-=60;const tier=p.tier,before=g.gold;
@@ -37,9 +39,9 @@ test('Maintain repairs without upgrading, pause refunds only uncompleted constru
 test('a hero order does not double-buy crew work, and cancelling refunds it',()=>{
  const g=fresh();order(g,'prosper');for(let i=0;i<10000&&!g.plots.some(p=>p.work?.owner==='crew');i++)ticks(g,1);
  const b=g.builders,p=g.plots.find(p=>p.work?.owner==='crew'),h=g.heroes[0];h.x=p.cx;h.z=p.cz;
- const gold=g.gold,escrow=p.work.cost;g.exec({t:'raise',p:0,id:p.id});assert.equal(p.work.owner,'crew');assert.equal(g.gold,gold);
+ const gold=g.gold,escrow=p.work.cost; g.exec({t:'raise',p:0,id:p.id});assert.equal(p.work.owner,'crew');assert.equal(g.gold,gold);
  g.exec({t:'unraise',p:0,id:p.id});assert.equal(p.work,null);assert.equal(b.job,null);assert.ok(Math.abs(g.gold-gold-escrow)<1e-6);
- g.exec({t:'raise',p:0,id:p.id});assert.equal(p.work.owner,'hero');
+ g.exec({t:'raise',p:0,id:p.id});assert.equal(p.work.owner,'crew');assert.equal(p.work.manualCrew,true);
  order(g,'prosper');for(let i=0;i<10000&&!(b.job&&!g.plots.find(q=>q.id===b.job.id)?.work);i++)ticks(g,1);
  const target=g.plots.find(q=>q.id===b.job?.id);if(target&&!target.work){g._construct(target,true);ticks(g,1);assert.equal(b.job,null);}
 });
@@ -96,11 +98,16 @@ test('worker takes actual bites, not damage from stunned, idle, or engaged enemi
  assert.equal(b.hp,hp-10);assert.equal(e.atkT,.8);assert.ok(g.events.some(x=>x.type==='bite'&&x.fromId===777));
  ticks(g,1);assert.equal(b.hp,hp-10,'same enemy cannot double-bite without its combat cooldown elapsing');
 });
-test('lost node ownership cancels a queued satellite job without spending',()=>{
- const g=fresh(),b=g.builders,p=g.plots.find(p=>p.kind==='outpost'),n=g.nodes[p.nodeId];n.owner='player';b.x=p.cx+3;b.z=p.cz;order(g,'expand');
- // Keep only this eligible frontier job; captured nodes are the input contract.
- const others=g.plots;g.plots=[...others.filter(q=>q.kind==='hq'),p];ticks(g,1);assert.equal(b.job?.id,p.id);
- assert.ok(p.work?.cost>0);const gold=g.gold,escrow=p.work.cost;n.owner='hive';ticks(g,1);assert.equal(b.job,null);assert.equal(b.status,'Territory lost');assert.ok(Math.abs(g.gold-gold-escrow)<1e-6);
+test('clearing approval cancels the crew job and refunds unspent construction',()=>{
+ const g=fresh(),b=g.builders,house=g.plots.find(p=>p.kind==='house');
+ g.plots=g.plots.filter(q=>q.kind==='hq'||q===house);
+ g.exec({t:'builderZone',ids:[house.id],on:true,p:0});g.exec({t:'builderOrder',s:'economy',p:0});
+ for(let i=0;i<4000&&!house.work;i++)ticks(g,1);
+ assert.equal(b.job?.id,house.id);assert.ok(house.work?.cost>0);
+ const gold=g.gold,escrow=house.work.cost;
+ g.exec({t:'builderZone',ids:[house.id],on:false,p:0});ticks(g,1);
+ assert.equal(b.job,null);assert.equal(house.work,null);assert.ok(Math.abs(g.gold-gold-escrow)<1e-6);
+ ticks(g,60);assert.equal(house.tier,0);
 });
 test('cancelling a configured branch purchase does not consume the specialisation',()=>{
  const g=fresh(),b=g.builders,p=g.plots.find(p=>p.kind==='tower'&&!p.keep);g._construct(p,true);g._construct(p,true);
@@ -114,18 +121,20 @@ test('a crew cannot be bitten diagonally through a blocked wall corner',()=>{
  g.zombies=[{id:778,x:x+1.01,z:z+1.01,hp:100,dead:false,state:2,atkT:0,stunT:0,def:{dmg:10}}];
  const hp=b.hp;ticks(g,1);assert.equal(b.hp,hp);assert.equal(g.zombies[0].atkT,0);
 });
-test('Develop saves for its missing frontline instead of endlessly buying affordable farms',()=>{
- const g=fresh(),b=g.builders;for(const kind of ['house','tower'])g._construct(g.plots.find(p=>p.kind===kind),true);
- g.gold=22;order(g,'develop');const gold=g.gold;ticks(g,600);assert.equal(g.gold,gold);assert.equal(b.status,'Saving gold');assert.equal(b.completed,0);
- g.gold=50;for(let i=0;i<6000&&!g.plots.some(p=>p.kind==='camp_militia'&&p.tier>0);i++)ticks(g,1);
- assert.ok(g.plots.some(p=>p.kind==='camp_militia'&&p.tier>0));assert.equal(g.plots.filter(p=>p.kind==='farm'&&p.tier>0).length,0);
+test('gold below the best approved price waits, and an unapproved farm is not a substitute',()=>{
+ const g=fresh(),b=g.builders,house=g.plots.find(p=>p.kind==='house'),farm=g.plots.find(p=>p.kind==='farm');
+ g._construct(house,true);
+ g.exec({t:'builderZone',ids:[house.id],on:true,p:0});g.exec({t:'builderOrder',s:'economy',p:0});
+ g.gold=10;const gold=g.gold;ticks(g,600);
+ assert.equal(g.gold,gold);assert.equal(b.status,'Saving gold');assert.equal(b.completed,0);assert.equal(farm.tier,0);assert.equal(house.tier,1);
 });
 test('Expand physically completes the selected forward perimeter and defenders before another fort',()=>{
  const g=fresh(),b=g.builders,first=g.plots.find(p=>p.role==='outer'),same=(p,fort)=>p.keep?.[0]===fort.keep[0]&&p.keep?.[1]===fort.keep[1];
  const second=g.plots.find(p=>p.role==='outer'&&!same(p,first));assert.ok(second);
  const firstDefenses=g.plots.filter(p=>same(p,first)&&(p.kind==='wall'||p.outerDefense!=null));assert.ok(firstDefenses.some(p=>p.kind==='wall'));assert.ok(firstDefenses.some(p=>p.kind==='tower'));
  const secondDefenses=g.plots.filter(p=>same(p,second)&&(p.kind==='wall'||p.outerDefense!=null));
- const h=g.heroes[0];h.x=first.keep[0]+.5;h.z=first.keep[1]+.5;[b.x,b.z]=g._reseat(h.x,h.z,4);g._spawnUnit('soldier',second.keep[0]+.5,second.keep[1]+.5);g.gold=2000;order(g,'expand');
+ const h=g.heroes[0];h.x=first.keep[0]+.5;h.z=first.keep[1]+.5;[b.x,b.z]=g._reseat(h.x,h.z,4);g._spawnUnit('soldier',second.keep[0]+.5,second.keep[1]+.5);g.gold=2000;
+ g.exec({t:'builderZone',ids:firstDefenses.map(p=>p.id),on:true,p:0});g.exec({t:'builderOrder',s:'defense',p:0});
  for(let i=0;i<18000&&!firstDefenses.every(p=>p.tier>0&&!p.ruined);i++)ticks(g,1);
  assert.ok(firstDefenses.every(p=>p.tier>0&&!p.ruined),'crew must fund and construct walls AND gate defenders, not merely choose an expansion');
  assert.ok(secondDefenses.every(p=>p.tier===0),'another safe fort must wait until selected defenses finish');
@@ -168,11 +177,14 @@ test('new Custom Games fund the first Develop jobs without granting a free army'
     const game = customOpening(id, mode);
     assert.equal(game.builders.paused, false);
     assert.equal(game.builders.order, 'develop');
+    assert.deepEqual(game.builders.approved, []);
     assert.equal(game.units.filter(unit => !unit.hero).length, 0);
-    for (let tick = 0; tick < 19 / SIM_DT; tick++) game.update(SIM_DT);
-    assert.ok(game.builders.completed >= 2, `map ${id} ${mode} completes construction`);
-    assert.ok(game.plots.some(plot => plot.kind.startsWith('camp_') && plot.tier), `map ${id} ${mode} musters its first squad`);
-    assert.ok(game.units.some(unit => !unit.hero));
+    for (let tick = 0; tick < 4 / SIM_DT; tick++) game.update(SIM_DT);
+    assert.equal(game.builders.completed, 0, `map ${id} ${mode} does not build before an area is approved`);
+    approve(game);
+    for (let tick = 0; tick < 40 / SIM_DT; tick++) game.update(SIM_DT);
+    assert.ok(game.builders.completed >= 1, `map ${id} ${mode} completes construction inside the approved area`);
+    assert.ok(game.plots.some(plot => plot.tier > 0 && plot.kind !== 'hq'), `map ${id} ${mode} raises a structure`);
   }
   for (const id of [LANE_TEST_ID, LANE_DUEL_ID, 9001]) {
     const game = customOpening(id, id === 9001 ? 'labyrinth' : 'campaign');
@@ -229,7 +241,8 @@ test('authored Iron Rain bases use Keep upgrades for independently owned crews',
 
 test('building focus filters discretionary jobs while retaining critical repairs and old saves', () => {
   const kinds = Object.values(BUILDER_FOCUS).flatMap(focus => focus.kinds);
-  assert.deepEqual(kinds.sort(), Object.keys(PLOT_KINDS).sort());
+  assert.deepEqual([...new Set(kinds)].sort(), ['camp_militia','camp_ranger','camp_sniper','farm','house','hq','mill','mine','tower','wall','workshop'].sort());
+  for (const kind of ['outpost','hero_forge','motor_pool','airfield']) assert.equal(kinds.includes(kind), false, kind);
   const game = fresh(), crew = game.builders;
   const keep = game.hq;
   keep.hp = keep.maxHp / 3;
@@ -312,14 +325,22 @@ test('manual upgrade escrow remains intact during retreat and follows the growth
   assert.equal(crew.workers, 3);
 });
 
-test('unsupported builder runs retain independent hero upgrades', () => {
+test('a house upgrade is queued for the crew even when the hero is the one who ordered it', () => {
   const game = fresh();
   const house = game.plots.find(plot => plot.kind === 'house');
   game._construct(house, true);
+  const hero = game.heroes[0];
+  hero.x = 2; hero.z = 2;
   game.exec({ t: 'raise', id: house.id, p: 0 });
-  assert.equal(house.work.owner, 'hero');
-  assert.equal(game.builders.manualQueue, undefined);
-  game._updatePlots(house.work.left + 0.1);
+  assert.equal(house.work.owner, 'crew');
+  assert.equal(house.work.manualCrew, true);
+  assert.deepEqual(game.builders.manualQueue, [house.id]);
+  assert.ok(Math.hypot(hero.x - house.cx, hero.z - house.cz) > 20);
+  const left = house.work.left;
+  game._updatePlots(0.2);
+  assert.equal(house.work.left, left, 'the timer waits until a builder is on the plot');
+  assert.equal(placeCrewAtWork(game, game.builders, house), true);
+  game._updatePlots(left + 0.1);
   assert.equal(house.tier, 2);
 });
 

@@ -1,11 +1,27 @@
 # Colony builder orders
 
-In a fresh Custom Game with base construction, a visible crew starts on Develop
-as soon as its Keep rises. Camps provide the first combat squads. Choose another
-order beside the army controls, pause, or protect part of the treasury. In co-op,
-the host directs the shared crew. In games with separate Keeps, each commander
-directs their own crew. Story battles keep their paused opening crew. Twin
-Outposts keeps its scripted opening and Labyrinth has no crew.
+In a fresh Custom Game the crew starts on Balanced and does nothing until the
+player approves ground. Select the builders or a plot: the stance row becomes
+Economy, Defense, Troops, Workshop, Approve, and Upgrade. Approve marks plots
+(click one, or drag a box). The crew never builds, upgrades, or repairs outside
+that set. A click on a plot still opens its card and queues that one job; a
+builder walks over and does it, including a House upgrade. The hero does not
+construct.
+
+The planner compares approved options and stores a short reason on the crew
+(`Upgrading House: pays back in 2 waves`, `Building Watchtower: covers the north
+approach`). Economy uses gold payback, so an upgrade wins when it returns the
+gold in fewer waves than a new building. Defense prefers the plot closest to
+the next wave. Troops and the Workshop are the only other kinds the crew will
+start. Outposts, the Hero Forge, the Motor Pool, and the Airfield stay
+player-ordered. A critical repair inside the approved area outranks new work.
+The crew spends only gold above its reserve.
+
+In co-op, the host directs the shared crew. In games with separate Keeps, each
+commander directs their own crew. Story battles keep their paused opening crew.
+A wall-kit hold starts with its own plots already approved so Maintain can
+keep the walls up. Twin Outposts keeps its scripted opening and Labyrinth has
+no crew.
 
 ## Orders
 

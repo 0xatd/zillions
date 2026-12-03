@@ -73,6 +73,10 @@ function validCommand(cmd) {
     if (key.length > 16) return false;
     const value = cmd[key];
     if (group && key === 'ids') continue;
+    if (cmd.t === 'builderZone' && key === 'ids') {
+      if (!Array.isArray(value) || value.length > 400 || value.some((id) => !Number.isInteger(id) || id < 0 || id > 1e7)) return false;
+      continue;
+    }
     if (value == null) continue;
     if (typeof value === 'string') {
       if (value.length > 64) return false;

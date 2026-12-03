@@ -1,4 +1,3 @@
-import { BUILDER_ORDERS } from './builder-orders.js';
 import { icon } from './ui-kit.js';
 import { modesForTab } from './modes.js';
 
@@ -116,13 +115,17 @@ export function shellMarkup() {
         <div class="rallyhints command-row" id="stancebar">
           <button type="button" class="stance" data-st="defend" data-bind="stance_defend" aria-pressed="false" title="Squads defend the perimeter of the Keep or their forward outpost"><b></b> Defend</button><button type="button" class="stance" data-st="guard" data-bind="stance_follow" aria-pressed="false" title="All squads escort the heroes; they leave the Keep"><b></b> Follow</button><button type="button" class="stance" data-st="attack" data-bind="stance_push" aria-pressed="false" title="All squads push the lanes: take nodes, then siege the hives"><b></b> Push</button>          <button type="button" class="stance" data-st="rally" data-bind="stance_rally" aria-pressed="false" title="Choose a point for the army to hold"><b></b> Rally</button>
         </div>
+        <div id="buildbar" class="worker-orders hidden" role="group" aria-label="Builder commands">
+          <button type="button" data-worker="develop" data-builder-order="economy" data-bind="workers_economy" aria-pressed="false" title="Houses, farms, mills, mines, and the Keep. Workers upgrade when that pays back sooner than building new."><b></b> Economy</button>
+          <button type="button" data-worker="fortify" data-builder-order="defense" data-bind="workers_defense" aria-pressed="false" title="Towers and walls, placed toward the next wave."><b></b> Defense</button>
+          <button type="button" data-worker="attack" data-builder-order="troops" data-bind="workers_troops" aria-pressed="false" title="Militia, ranger, and sniper camps."><b></b> Troops</button>
+          <button type="button" data-worker="hammer" data-builder-order="workshop" data-bind="workers_workshop" aria-pressed="false" title="The Auto-Workshop. It repairs nearby structures and adds builders."><b></b> Workshop</button>
+          <button type="button" data-worker="expand" data-approve-zone data-bind="workers_approve" aria-pressed="false" title="Click a plot or drag a box. Builders only auto-build on approved ground. Right-click cancels."><b></b> Approve</button>
+          <button type="button" data-worker="maintain" data-upgrade-plot data-bind="build" aria-pressed="false" title="Queue the selected plot. A builder walks over and does the work, including upgrades."><b></b> Upgrade</button>
+        </div>
         </div>
     <section id="builder-controls" class="builder-controls hidden" aria-label="Builder orders">
       <button id="builder-toggle" aria-expanded="false">Builders</button><span id="builder-status"></span>
-      <button type="button" class="builder-order-picker" id="builder-order" aria-expanded="false" aria-controls="builder-order-list" aria-label="Builder order">Balanced</button>
-      <div id="builder-order-list" class="hidden" role="group" aria-label="Builder orders">
-        ${Object.entries(BUILDER_ORDERS).map(([key, name]) => `<button type="button" data-builder-order="${key}" aria-pressed="false"><span>${name}</span><kbd data-bind-label="workers_${key}"></kbd></button>`).join('')}
-      </div>
       <div id="builder-options" class="hidden">
         <button type="button" id="builder-growth" class="hidden"></button>
         <button id="builder-pause">Resume</button>

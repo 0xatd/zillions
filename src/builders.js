@@ -1,17 +1,16 @@
 // Deterministic colony crew. Jobs use the existing plot actions and costs;
 // only travel, prioritisation and the refundable construction escrow live here.
-import {PLOT_KINDS, PAY_RADIUS} from './config.js';
+import {PLOT_KINDS, PAY_RADIUS, SIEGE, hiveInterval} from './config.js';
 import { constructionTimeLeft } from './plot-presentation.js';
-import { BUILDER_FOCUS, BUILDER_ORDERS } from './builder-orders.js';
+import { BUILDER_ORDERS } from './builder-orders.js';
 export { BUILDER_ORDERS } from './builder-orders.js';
+import { categoryOf, orderScope, scoreOption } from './builder-planner.js';
 import { gameKit } from './wall-kit.js';
 // A level running the full wall kit (its own doors, kill-gold and waves)
 // starts its crew on Maintain: the builders, not the hero, keep the walls,
 // gates and towers standing.
 export const kitCrew = (g) => { const kit = gameKit(g); return !!kit && !kit.frame && g.mode !== 'labyrinth'; };
 const KIT_KINDS = new Set(['wall', 'tower', 'hq']);
-const ECON = new Set(['house','farm','mill','mine']);
-const MILITARY = k => k.startsWith('camp_');
 export function supportsBuilderOpening(level, mode) {
  return (mode==='campaign'||mode==='survival'||mode==='battle-or-ally') && !level.laneTest && !level.terrainStudy;
 }
@@ -38,7 +37,11 @@ export function refreshBuilderWorkforce(g, seat=0) {
 
 export function createBuilders(g,p=0) {
  const h=g.heroes[p], active=g.builderOpening===true, kit=!active&&kitCrew(g);
- return {...(g.commanderBases?{ownerSeat:p}:{}),...(active?{workers:1,rate:1}:{}),order:active?'develop':'maintain',paused:!active&&!kit,reserve:10,x:h.x,z:h.z,hp:180,maxHp:180,job:null,route:[],paid:0,replan:0,recover:0,status:active||kit?'Planning':'Paused',frontier:null,branches:{tower:'ask',wall:'ask'},completed:0,spent:0};
+ const crew={...(g.commanderBases?{ownerSeat:p}:{}),...(active?{workers:1,rate:1}:{}),order:active?'develop':'maintain',paused:!active&&!kit,reserve:10,x:h.x,z:h.z,hp:180,maxHp:180,job:null,route:[],paid:0,replan:0,recover:0,status:active||kit?'Planning':'Paused',frontier:null,branches:{tower:'ask',wall:'ask'},completed:0,spent:0,approved:[],reason:''};
+ // A wall-kit hold starts with its own plots approved so Maintain can keep
+ // the walls up. Custom Games and story crews wait for the player.
+ if(!active&&kit)crew.approved=g.plots.filter(plot=>g._ownsPlot(p,plot)).map(plot=>plot.id).sort((a,c)=>a-c);
+ return crew;
 }
 function open(g,x,z) {const n=g.map.size;return x>=0&&z>=0&&x<n&&z<n&&g.map.isWalkable(x,z)&&(!g.occ[z*n+x]||g.gateIds.has(g.occ[z*n+x]));}
 function balance(g,b){return g.commanderBases?g.goldFor(b.ownerSeat):g.gold;}
@@ -46,7 +49,7 @@ function credit(g,b,v){if(g.commanderBases)g._creditSeat(b.ownerSeat,v);else g.g
 function cancel(g,b) {
  const p=b.job&&g.plots.find(q=>q.id===b.job.id);
  if(p?.work?.owner==='crew'&&!p.work.manualCrew)g.cancelWork(p,'Replanning');
- b.paid=0;b.job=null;b.route=[];
+ b.paid=0;b.job=null;b.route=[];b.reason='';
 }
 export function builderCommand(g,c) {
  if((!g.commanderBases&&c.p!==0)||!g.heroes[c.p]||g.mode==='labyrinth'||g.phase!=='live'||g.over)return;
@@ -55,6 +58,15 @@ export function builderCommand(g,c) {
  if(c.t==='builderPause'&&typeof c.on==='boolean'){b.paused=c.on;if(c.on)cancel(g,b);b.replan=0;b.status=c.on?'Paused':'Planning';}
  if(c.t==='builderDoctrine'&&['tower','wall'].includes(c.kind)&&(['ask',...(c.kind==='tower'?['ballista','flame']:['shock','bastion'])].includes(c.branch))){cancel(g,b);b.branches[c.kind]=c.branch;b.replan=0;b.status=b.paused?'Paused':'Planning';}
  if(c.t==='builderReserve'&&Number.isInteger(c.gold)&&c.gold>=0&&c.gold<=1000){b.reserve=c.gold;if(balance(g,b)<b.reserve){cancel(g,b);b.status=b.paused?'Paused':'Saving gold';}}
+ if(c.t==='builderZone'&&Array.isArray(c.ids)&&typeof c.on==='boolean'){
+  const owned=new Set(g.plots.filter(plot=>g._ownsPlot(b.ownerSeat??0,plot)).map(plot=>plot.id));
+  const ids=[...new Set(c.ids.filter(id=>Number.isInteger(id)&&owned.has(id)))].sort((a,n)=>a-n).slice(0,400);
+  const set=new Set(b.approved||[]);
+  for(const id of ids){if(c.on)set.add(id);else set.delete(id);}
+  b.approved=[...set].sort((a,n)=>a-n);
+  b.replan=0;
+  if(!b.paused)b.status='Planning';
+ }
 }
 function threat(g,x,z,r=7) {return g.zombies.some(e=>!e.dead&&e.hp>0&&Math.hypot(e.x-x,e.z-z)<r);}
 function local(g,p) {
@@ -84,59 +96,87 @@ function crewAction(g,p,branch){
  return def?{mode:'build',cost:def.cost,def,branch}:action;
 }
 function actionKey(p,a){return `${p.id}:${p.tier}:${a.mode}:${p.branch||''}`;}
+function waveLength(g) {
+ const kit = gameKit(g);
+ if (kit?.wavePeriod) return kit.wavePeriod;
+ return Math.max(5, hiveInterval(g.threat || 0));
+}
+// The soonest living hive, named by the compass from the Keep. -z is north.
+function threatApproach(g, p) {
+ const siege = typeof g.upcomingSiege === 'function' ? g.upcomingSiege() : [];
+ const fronts = siege.map(front => front.nest).filter(Boolean);
+ if (!fronts.length) {
+  const live = (g.nests || []).filter(nest => nest.alive && !nest.offMap)
+   .sort((a, c) => (a.musterT || 0) - (c.musterT || 0) || a.id - c.id);
+  if (live[0]) fronts.push(live[0]);
+ }
+ if (!fronts.length) return { cover: 30, label: 'the colony', soon: false };
+ let best = fronts[0], distance = Infinity;
+ for (const nest of fronts) {
+  const span = Math.hypot(nest.x - p.cx, nest.z - p.cz);
+  if (span < distance) { distance = span; best = nest; }
+ }
+ const home = g.plots?.find(plot => plot.kind === 'hq' && (p.ownerSeat == null || plot.ownerSeat === p.ownerSeat)) || g.hq;
+ const dx = best.x - (home?.cx ?? p.cx);
+ const dz = best.z - (home?.cz ?? p.cz);
+ const label = Math.abs(dx) > Math.abs(dz)
+  ? (dx > 0 ? 'the east approach' : 'the west approach')
+  : (dz < 0 ? 'the north approach' : 'the south approach');
+ return { cover: distance, label, soon: siege.some(front => front.seconds != null && front.seconds <= 20) };
+}
+function describeCandidate(g, b, p, a) {
+ const def = a.def || {};
+ const current = p.tier > 0 ? (g.tierDef(p, p.tier)?.income || 0) : 0;
+ const mult = (g.economy?.income || 1) * (1 + (g.relicMods?.income || 0));
+ const incomeDelta = a.mode === 'repair' || a.mode === 'rebuild' ? 0 : Math.max(0, ((def.income || 0) - current) * mult);
+ const approach = threatApproach(g, p);
+ const hp = g.plotHpState(p);
+ const ratio = hp.maxHp ? hp.hp / hp.maxHp : 1;
+ const critical = (a.mode === 'repair' || a.mode === 'rebuild') && (p.ruined || ratio < (p.kind === 'hq' ? 0.65 : 0.35));
+ const option = {
+  id: p.id, kind: p.kind, category: categoryOf(p.kind), mode: a.mode, tier: p.tier, cost: a.cost,
+  name: def.name || a.label || PLOT_KINDS[p.kind]?.name || p.kind,
+  incomeDelta, dps: (def.dmg || 0) * (def.rof || 0), range: def.range || 0, hp: def.hp || hp.maxHp || 0,
+  cover: approach.cover, approach: approach.label, threatSoon: approach.soon,
+  production: def.every ? (def.count || 0) / def.every : 0, every: def.every,
+  repairRate: def.repairRate || (p.kind === 'workshop' ? 18 : 0),
+  distance: Math.hypot(b.x - p.cx, b.z - p.cz), critical, ratio,
+ };
+ return { ...option, ...scoreOption(option, { period: SIEGE.incomePeriod, waveSeconds: waveLength(g) }) };
+}
 // No automatic irreversible branch choice. The crew skips it and the UI
 // reports that the player must choose a specialisation when no other job exists.
+// Automatic work never leaves approved ground.
 export function builderCandidates(g,b) {
  const choices=[];let branches=false;
- const focus = Object.hasOwn(BUILDER_FOCUS, b.order) ? BUILDER_FOCUS[b.order] : null;
+ const scope = orderScope(b.order);
+ const approved = new Set(b.approved || []);
  const owned=g.commanderBases?g.plots.filter(plot=>g._ownsPlot(b.ownerSeat,plot)):g.plots;
- const roster=g.builderOpening?owned:g.plots;
- const built=roster.filter(plot=>plot.tier>0);
- const econ=built.filter(plot=>ECON.has(plot.kind)).length;
- const camps=built.filter(plot=>MILITARY(plot.kind)).length;
- const towers=built.filter(plot=>plot.kind==='tower').length;
  for(const p of owned){
+  if(!approved.has(p.id))continue;
   if(!g.firstSiegePlotActionable(p))continue;
-  const selectedType = !focus || focus.kinds.includes(p.kind);
+  const cat = categoryOf(p.kind);
   const a=crewAction(g,p,b.branches?.[p.kind]);if(!a)continue;
-  if(a.mode==='branch'){if(selectedType)branches=true;continue;}
+  const inScope = !!cat && scope.categories.has(cat) && (!scope.kinds || scope.kinds.has(p.kind));
+  if(a.mode==='branch'){if(inScope)branches=true;continue;}
   const inBase=local(g,p),inHolding=inBase||established(g,p),damage=a.mode==='repair'||a.mode==='rebuild';
   if(!inHolding&&!maintenance(p,a)&&!frontierSafe(g,p))continue;
   if(threat(g,p.cx,p.cz,5))continue;
   const hp=g.plotHpState(p),ratio=hp.hp/Math.max(1,hp.maxHp);
-  const critical=damage&&(p.ruined||ratio<(p.kind==='hq'?.65:.35));
-  if (!selectedType && !critical) continue;
+  const critical=damage&&(p.ruined||ratio<(p.kind==='hq'?0.65:0.35));
+  // A falling Keep or a ruin inside the approved area outranks the current focus.
+  if(!inScope && !critical)continue;
+  if(!cat && !critical)continue;
+  if(scope.repairOnly && !damage)continue;
   if(a.mode==='repair'&&b.order!=='maintain'&&!critical&&hp.maxHp-hp.hp<Math.max(30,hp.maxHp*.15))continue;
-  let score=0;
-  // On a kit hold the defences come first: a breach before a dent, the
-  // worse-hurt section before the lighter one, a door before a run of wall.
-  if(damage)score=(critical?1000:200)+(kitCrew(g)&&KIT_KINDS.has(p.kind)?(p.ruined?150:Math.round((1-ratio)*100))+(p.gate?40:0):0);
-  else {
-   if(b.order==='maintain')continue;
-   if(!inHolding&&b.order!=='expand'&&b.order!=='outposts')continue;
-   if(b.order==='fortify'&&!['wall','tower','hq'].includes(p.kind))continue;
-   if(b.order==='prosper'&&!ECON.has(p.kind)&&p.kind!=='hq')continue;
-   if(b.order==='mobilize'&&!MILITARY(p.kind)&&p.kind!=='hq')continue;
-   if(b.order==='expand'&&!inHolding){
-    if(b.frontier&&holdingKey(p)!==b.frontier)continue;
-    // Secure the selected road fort before its non-defensive structures.
-    const keep=p.keep;const needsDefense=keep&&g.plots.some(q=>q.keep?.[0]===keep[0]&&q.keep?.[1]===keep[1]&&q.tier===0&&(q.kind==='wall'||q.outerDefense!=null));
-    if(needsDefense&&p.kind!=='wall'&&p.outerDefense==null)continue;
-    score=500+(p.kind==='wall'?60:p.outerDefense!=null?40:0);
-   }else if(b.order==='expand')score=50;
-   else if(b.order==='fortify')score=p.kind==='wall'?500:p.kind==='tower'?450:100;
-   else if(b.order==='prosper')score=400+((a.def?.income||0)-(g.tierDef(p,p.tier)?.income||0))*100/Math.max(1,a.cost);
-   else if(b.order==='mobilize')score=MILITARY(p.kind)?500:100;
-   else if(focus)score=400;
-   else {
-    // Start income, then a camp, then balanced development; don't build every
-    // house before fielding the first squad.
-    score=ECON.has(p.kind)?(econ===0?600:econ<3?390:250):MILITARY(p.kind)?(camps===0?550:camps<2?420:240):p.kind==='tower'?(towers===0?500:towers<3?380:230):p.kind==='wall'?150:100;
-   }
+  if(b.order==='expand'&&!inHolding){
+   if(b.frontier&&holdingKey(p)!==b.frontier)continue;
+   const keep=p.keep;const needsDefense=keep&&g.plots.some(q=>q.keep?.[0]===keep[0]&&q.keep?.[1]===keep[1]&&q.tier===0&&(q.kind==='wall'||q.outerDefense!=null));
+   if(needsDefense&&p.kind!=='wall'&&p.outerDefense==null&&!damage)continue;
   }
-  if(b.order==='develop'&&MILITARY(p.kind)&&p.kind==='camp_militia'&&!g.plots.some(q=>q.kind==='camp_militia'&&q.tier>0&&!q.ruined))score+=30;
-  score-=p.tier*45+Math.hypot(b.x-p.cx,b.z-p.cz)*.8+a.cost*.1;
-  choices.push({p,a,score,key:actionKey(p,a),branch:a.branch});
+  const plan = describeCandidate(g, b, p, a);
+  if(kitCrew(g)&&damage&&KIT_KINDS.has(p.kind))plan.score+=(p.ruined?150:Math.round((1-ratio)*100))+(p.gate?40:0);
+  choices.push({p,a,score:plan.score,reason:plan.reason,key:actionKey(p,a),branch:a.branch});
  }
  choices.sort((a,c)=>c.score-a.score||a.p.id-c.p.id);
  return {choices,branches};
@@ -210,7 +250,9 @@ function updateManualUpgrade(g, b, dt) {
   return true;
  }
  b.route = [];
- b.status = 'Upgrading';
+ const mode = plot.work.mode;
+ b.status = mode === 'repair' ? 'Repairing' : mode === 'rebuild' ? 'Rebuilding' : mode === 'upgrade' || plot.tier ? 'Upgrading' : 'Building';
+ if (!b.reason || !b.reason.includes(':')) b.reason = `${b.status} ${PLOT_KINDS[plot.kind]?.name || plot.kind}: player order`;
  return true;
 }
 
@@ -244,7 +286,7 @@ export function updateBuilders(g,dt,b=g.builders) {
  let p=b.job&&g.plots.find(p=>p.id===b.job.id);
  const owned=!!(p?.work?.owner==='crew');
  let a=owned?{mode:p.work.mode==='upgrade'?'build':p.work.mode,cost:p.work.cost,branch:p.work.branch}:p&&crewAction(g,p,b.job.branch);
- if(b.job&&( !p||!g._ownsPlot(b.ownerSeat,p)||g.plotLocked(p)||heroWork.has(p.id)||threat(g,p.cx,p.cz,5)||(!owned&&(!a||a.mode==='branch'||actionKey(p,a)!==b.job.key||(!local(g,p)&&!established(g,p)&&!maintenance(p,a)&&!frontierSafe(g,p))||p.work)))){const reason=p&&g.plotLocked(p)?'Territory lost':p&&(heroWork.has(p.id)||p.work?.owner==='hero')?'Manual work':'Replanning';cancel(g,b);b.status=reason;b.replan=1;p=null;a=null;}
+ if(b.job&&( !p||!g._ownsPlot(b.ownerSeat,p)||g.plotLocked(p)||heroWork.has(p.id)||threat(g,p.cx,p.cz,5)||(p&&!b.job.manual&&!(b.approved||[]).includes(p.id))||(!owned&&(!a||a.mode==='branch'||actionKey(p,a)!==b.job.key||(!local(g,p)&&!established(g,p)&&!maintenance(p,a)&&!frontierSafe(g,p))||p.work)))){const reason=p&&g.plotLocked(p)?'Territory lost':p&&(heroWork.has(p.id)||p.work?.owner==='hero')?'Manual work':'Replanning';cancel(g,b);b.status=reason;b.replan=1;p=null;a=null;}
  // Reconsider discretionary work at a bounded cadence when a genuine
  // emergency appears; the interrupted purchase is completely refundable.
  if(b.job&&b.replan===0){
@@ -253,20 +295,23 @@ export function updateBuilders(g,dt,b=g.builders) {
   else b.replan=2;
  }
  if(!b.job&&b.replan===0){
-  const {choices,branches}=builderCandidates(g,b);let poor=false,blocked=false;
+  const {choices,branches}=builderCandidates(g,b);let poor=false,blocked=false,saveForRepair=false;
+  if(!(b.approved||[]).length){b.replan=2;b.status='Approve an area';b.reason='Approve an area';}
+  else{
   for(const c of choices.slice(0,20)){
    if(heroWork.has(c.p.id)||c.p.work)continue;
    const route=routeTo(g,b,(x,z)=>atWork(g,c.p,x,z));if(route===null){blocked=true;continue;}
    if(route.some(([x,z])=>threat(g,x,z,4))){blocked=true;continue;}
-   // Save for the next useful job. Repeatedly buying cheap substitutes
-   // starved camps and gate defenses even with a steadily growing economy.
-   if(balance(g,b)-b.reserve<c.a.cost){poor=true;break;}
+   // An unaffordable critical repair waits. A lesser affordable job can
+   // still be taken when the repair is not the thing that is failing.
+   if(balance(g,b)-b.reserve<c.a.cost){if(c.score>=4000){saveForRepair=true;break;}poor=true;continue;}
    if(b.order==='expand'&&!local(g,c.p)&&!established(g,c.p))b.frontier=holdingKey(c.p);
    if(g.commanderBases && c.p.kind==='outpost' && c.p.ownerSeat==null)c.p.ownerSeat=b.ownerSeat;
-   b.job={id:c.p.id,key:c.key,mode:c.a.mode,cost:c.a.cost,branch:c.branch||null};b.route=route;p=c.p;a=c.a;break;
+   b.job={id:c.p.id,key:c.key,mode:c.a.mode,cost:c.a.cost,branch:c.branch||null,reason:c.reason||''};b.route=route;b.reason=c.reason||'';p=c.p;a=c.a;break;
   }
   b.replan=2;
-  if(!b.job)b.status=poor?'Saving gold':blocked?'Route blocked':branches?'Choose a specialisation':'No eligible work';
+  if(!b.job){b.status=saveForRepair||poor?'Saving gold':blocked?'Route blocked':branches?'Choose a specialisation':'No eligible work';b.reason=b.status;}
+  }
  }
  if(!b.job)return;
  if(!atWork(g,p,b.x,b.z)){
@@ -276,17 +321,30 @@ export function updateBuilders(g,dt,b=g.builders) {
  b.route=[];
  if(p.work?.owner==='crew'){b.status=p.work.mode==='repair'?'Repairing':p.work.mode==='rebuild'?'Rebuilding':p.work.mode==='upgrade'||p.tier?'Upgrading':'Building';return;}
  if(p.work){b.job=null;b.route=[];b.replan=1;b.status='Manual work';return;}
- if(balance(g,b)-b.reserve<a.cost){b.status='Saving gold';return;}
+ if(balance(g,b)-b.reserve<a.cost){b.status='Saving gold';b.reason=b.job?.reason||'Saving gold';return;}
  if(!g.beginWork(p,{mode:a.mode,cost:a.cost,branch:a.branch||b.job.branch||null,label:a.def?.name},{owner:'crew',player:b.ownerSeat??0})){b.status='Saving gold';return;}
  b.status=a.mode==='repair'?'Repairing':a.mode==='rebuild'?'Rebuilding':p.tier?'Upgrading':'Building';
+ if(b.job?.reason)b.reason=b.job.reason;
 }
+export function placeCrewAtWork(g, crew, plot) {
+ const b = crew || g.builders;
+ if (!b || !plot) return false;
+ const [px, pz] = g.payPoint(plot, { x: plot.cx, z: plot.cz });
+ const spots = [[px, pz], [px + 1.2, pz], [px - 1.2, pz], [px, pz + 1.2], [px, pz - 1.2], [plot.x + (plot.size || 1) + 0.3, plot.cz], [plot.cx, plot.z - 0.4]];
+ for (const [x, z] of spots) if (atWork(g, plot, x, z)) { b.x = x; b.z = z; break; }
+ b.hp = b.maxHp; b.recover = 0; b.route = [];
+ b.job = { id: plot.id, manual: true, mode: plot.work?.mode || 'build', cost: plot.work?.cost || 0 };
+ return atWork(g, plot, b.x, b.z);
+}
+
 export function builderStatus(game, crew = game.builders) {
   if (!crew) return '';
   const plot = crew.job && game.plots.find(candidate => candidate.id === crew.job.id);
-  if (!plot) return crew.status;
+  if (!plot) return crew.reason || crew.status;
   const work = plot.work?.owner === 'crew' ? plot.work : null;
   const detail = work && (!work.manualCrew || crewUpgradeReady(game, crew, plot))
     ? constructionTimeLeft(work, game.workRate(work))
     : `${Math.ceil(crew.job.cost)} gold${work?.manualCrew ? ' paid' : ''}`;
-  return `${crew.status} ${PLOT_KINDS[plot.kind]?.name || plot.kind} · ${detail}`;
+  const lead = crew.reason || `${crew.status} ${PLOT_KINDS[plot.kind]?.name || plot.kind}`;
+  return `${lead} · ${detail}`;
 }

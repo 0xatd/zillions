@@ -279,7 +279,7 @@ enemy attack-moves onto that enemy and shows a red marker.
 | D | Start the second build option, when the card shows a choice |
 | N | Cancel construction and refund the gold |
 | F1, F2, F3, F4 | Army: Defend, Follow, Push, or choose Rally point |
-| 1, 2, 3, 4, 5, 6, 7, 8, 9, 0 | Builder orders: Keep, Houses, Farms, Industry, Military, Towers, Walls and gates, Support, Outposts, Balanced |
+| 1, 2, 3, 4, 5, 0 | Builder orders: Economy, Defense, Troops, Workshop, Approve area, Balanced |
 | T | Change the nearest tower target rule |
 | Z | Drop the newest field item |
 | C | Character and equipment screen |
@@ -320,9 +320,7 @@ press **Claim** (or **B**) to raise the Keep immediately for 40 gold. Clicking a
 distant flag lets you ride there before deciding to claim. Castle occupation
 and timed founding use the rules shown by their own prompts.
 
-After founding, orders work from anywhere. Select a plot or building to open its build card, or press B for the
-nearest one. The price is paid up front and the building finishes after a few
-seconds. N refunds that order. An upgrade keeps working until its timer ends.
+After founding, orders work from anywhere. Select the builders or a plot and the command row shows Economy, Defense, Troops, Workshop, Approve, and Upgrade, with the same kind of hotkey labels as Defend, Follow, Push, and Rally. Select a plot to open its build card, or press B for the nearest one. The price is paid up front and a builder walks to the plot. The timer runs while that builder is working, a few seconds once they arrive. N refunds that order. An upgrade stays up and keeps working until the builder finishes it. The hero does not construct buildings.
 
 Left-click selects a unit or building; drag a box to select troops; Shift-click
 adds. Right-click orders the selection: troops move as one (`uorder`), the hero

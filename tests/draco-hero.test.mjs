@@ -8,6 +8,7 @@ import { spellState, updateSpells } from '../src/hero-spells.js';
 import { tickHeroProjectiles, updateHeroAttack } from '../src/hero-attacks.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { tickOccupation } from '../src/castle-occupation.js';
+import { placeCrewAtWork } from '../src/builders.js';
 
 function makeGame(snapshot = null) {
   const level = levelById(4);
@@ -113,6 +114,8 @@ test('Relief Column holds the threatened drop through a regular muster and pushe
   assert.ok(Math.hypot(point.x - game.hq.cx, point.z - game.hq.cz) > 8);
   const camp = game.plots.find(plot => plot.kind === 'camp_militia');
   game.exec({ t: 'raise', id: camp.id, p: 0 });
+  assert.equal(camp.work.owner, 'crew');
+  assert.equal(placeCrewAtWork(game, game.builders, camp), true);
   game.exec({ t: 'cast', p: 0, slot: 1, ...point });
   for (let tick = 0; tick < 25; tick++) game.update(SIM_DT);
   const relief = game.units.filter(unit => unit.temp);

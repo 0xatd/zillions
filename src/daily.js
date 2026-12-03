@@ -197,6 +197,10 @@ function validCommand(cmd) {
     if (key.length > 16) return false;
     const value = cmd[key];
     if (group && key === 'ids') continue;
+    if (cmd.t === 'builderZone' && key === 'ids') {
+      if (!Array.isArray(value) || value.length > 400 || value.some((id) => !isInt32(id) || id < 0)) return false;
+      continue;
+    }
     if (typeof value === 'string') {
       if (value.length > 32) return false;
     } else if (typeof value === 'number') {

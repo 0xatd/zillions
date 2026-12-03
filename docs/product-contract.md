@@ -325,10 +325,14 @@ is free to pan, and Space brings it back to the hero.
   carried in the snapshot.
 - Click a plot or building, from anywhere on the map, to open its build card
   (B opens the nearest one). Starting an
-  option sends `raise`. The full price is paid immediately. The plot finishes
-  after a few seconds, scaled by cost from about 3 to 8. `unraise` refunds it.
+  option sends `raise`. The full price is paid immediately and the job is
+  queued for builders. A worker walks to the plot; the timer runs only while
+  that worker is on site, scaled by cost from about 3 to 8 seconds of work.
+  The hero does not construct or upgrade. `unraise` refunds it.
   A new building is inactive until the timer ends. An upgrade or repair keeps
-  working, and the improvement arrives when the timer ends.
+  working, and the improvement arrives when the builder finishes.
+  Selecting the builders or a plot replaces the stance row with Economy,
+  Defense, Troops, Workshop, Approve, and Upgrade.
 - Left-click selects a unit or building; a left-drag box-selects own troops
   (never the hero); Shift-click adds. Right-click orders the selection: picked
   troops take one `uorder` (formation hold point, optional enemy focus), the

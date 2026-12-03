@@ -20,6 +20,10 @@ export function guestCommand(input, player, playerCount, game=null) {
     case 'builderReserve':return game?.commanderBases && integer(input.gold)&&input.gold<=1000?{...command,gold:input.gold}:null;
     case 'builderPause':return game?.commanderBases && typeof input.on==='boolean'?{...command,on:input.on}:null;
     case 'builderDoctrine':return game?.commanderBases && ['tower','wall'].includes(input.kind) && (input.kind==='tower'?['ask','ballista','flame']:['ask','shock','bastion']).includes(input.branch)?{...command,kind:input.kind,branch:input.branch}:null;
+    case 'builderZone': {
+      if (!game?.commanderBases || typeof input.on !== 'boolean' || !Array.isArray(input.ids) || input.ids.length > 400 || !input.ids.every(integer)) return null;
+      return { ...command, on: input.on, ids: [...new Set(input.ids)].sort((a, b) => a - b) };
+    }
     case 'hdir':
       return axis(input.x) && axis(input.z) && typeof input.s === 'boolean'
         ? { ...command, x: input.x, z: input.z, s: input.s } : null;

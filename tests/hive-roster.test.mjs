@@ -6,6 +6,7 @@ import { Game } from '../src/game.js';
 import { hiveRoster } from '../src/hive-rosters.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { TerrainField } from '../src/terrain.js';
+import { placeCrewAtWork } from '../src/builders.js';
 
 function createGame(levelId, snapshot = null) {
   const level = levelById(levelId);
@@ -182,6 +183,9 @@ test('authored campaign counters fit the starting purse and intercept the first 
       assert.ok(offer && offer.cost <= game.gold, kind);
       game.exec({ t: 'raise', id: plot.id, b: branch, p: 0 });
       assert.ok(plot.work, kind);
+      assert.equal(plot.work.owner, 'crew');
+      assert.equal(placeCrewAtWork(game, game.builders, plot), true);
+      game._updatePlots(offer.time + SIM_DT);
       spent += offer.cost;
     }
     assert.equal(game.gold, purse - spent);
