@@ -267,7 +267,8 @@ enemy attack-moves onto that enemy and shows a red marker.
 | S | Stop hero |
 | H | Hold position |
 | Q, W, E, R | Abilities I–IV |
-| Space | Center the camera on your hero |
+| Space | Center the camera on your hero. Hold to follow; tap to pin |
+| Backtick | Select your hero. Press twice to center the camera |
 | K | Jump the camera to the Keep |
 | ↑, ↓, ←, → | Pan the camera. Edge pan is on by default |
 | Shift | Gallop at full health |
@@ -289,10 +290,15 @@ enemy attack-moves onto that enemy and shows a red marker.
 | Esc | Open the game menu |
 
 The camera starts on the hero. Panning or edge-scrolling lets go of that
-follow; Space pins it again. Settings → Controls sets screen shake to Off,
-Low, or Full. Low is the default: a short, light jolt. Off removes it. The
-choice is stored on this computer with the other comfort options and does
-not change the battle. Settings → Controls can lock the mouse to the
+follow. Tap Space to pin it again. Hold Space to follow the hero while the
+key is down. The Follow button on the command bar locks that follow until
+you pan or click it again. Backtick reselects the hero from any selection,
+and a second press centers the camera. The hero portrait in the command bar
+does the same: click to select, double-click to center. F1–F4 stay the army
+stances. Settings → Controls sets screen shake to Off, Low, or Full. Low is
+the default: a short, light jolt. Off removes it. The choice is stored on
+this computer with the other comfort options and does not change the battle.
+Settings → Controls can lock the mouse to the
 game during a match so it cannot slide off the screen. That lock is on by
 default. Esc, pause, a menu, the results screen, chat, or leaving the match
 releases it, and the next click in the match locks it again. The same screen
@@ -320,7 +326,9 @@ seconds. N refunds that order. An upgrade keeps working until its timer ends.
 
 Left-click selects a unit or building; drag a box to select troops; Shift-click
 adds. Right-click orders the selection: troops move as one (`uorder`), the hero
-moves when he is in it or when nothing else is. Right-click a connected wall
+moves when he is in it or when nothing else is. Esc returns the selection to
+the hero before it closes a panel or opens the menu. Clicking empty ground
+does the same. Right-click a connected wall
 deck to send selected troops up its ramp or along the top. Alt-click selects
 a wall section when a troop overlaps it. Esc clears the selection.
 

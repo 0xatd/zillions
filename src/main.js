@@ -154,6 +154,7 @@ import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey, screenShakeLevel } from './keybinds.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
 import { pointerOrder, selectionOrders, unitsInBox, plotsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, SHAKE, bumpShake, stepCameraShake, armHitStop, tickHitStop, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
+import { heroKeyIntent } from './hud-commands.js';
 import { CLAIM_SECONDS, KEEP_PRICE, townClaimRadius, claimState, heroOnSite, nearbyTownClaim } from './claim.js';
 import {
   MMO_CLASSES, makeMmoCharacter, normalizeMmoCharacters, selectedMmoCharacter,
@@ -383,7 +384,11 @@ class App {
       onBuildOrder: (id, choice) => this._orderPlot(id, choice),
       onBuildCancel: (id) => this.issue({ t: 'unraise', p: this.myPlayer, id }),
       onBuildClose: () => this._closeBuildPanel(),
-      onDetailsClose: () => this._clearSelection(),
+      onDetailsClose: () => this._restoreHeroSelection(),
+      onSelectHero: (opts) => this._onSelectHero(opts),
+      onSelectUnit: (id) => this._selectUnits([id]),
+      onCommandAction: (id) => this._onCommandAction(id),
+      onCameraLock: () => this._toggleCameraLock(),
       onInspectBuilding: (id) => this._selectBuildings([id]),
       onBuildGroup: (offer) => this._orderFortificationGroup(offer),
       onToggleGate: (id, open) => this.issue({ t: 'setGate', p: this.myPlayer, id, open }),
@@ -1556,6 +1561,8 @@ class App {
     this._buildCardOpen = false;
     this._selection.clear();
     this._buildingSelection.clear();
+    const startingHero = this.myHero();
+    if (startingHero && !replay) this._selection.add(startingHero.id);
     this._lastBuildingClick = null;
     this._boxDrag = null;
     if (this.ui.setControlMode) this.ui.setControlMode();
@@ -9629,6 +9636,8 @@ class App {
 
   _paintBattleSelectionSummary() {
     const game = this.game;
+    const heroNow = this.myHero();
+    this.ui.setHeroSelected(!!heroNow && this._selection.has(heroNow.id));
     if (!game || game.over || this.replay) { this.ui.showBattleSelection(''); return; }
     if (this._buildingSelection.size || (this._buildCardOpen && this._buildPlotId != null)) {
       const grouped = this._buildingSelection.size > 0;
@@ -9870,7 +9879,11 @@ class App {
           break;
         case 'camera_center':
           e.preventDefault();
-          this._centerOnHero();
+          this._beginCameraHold();
+          break;
+        case 'select_hero':
+          e.preventDefault();
+          this._onSelectHeroKey();
           break;
         case 'camera_keep':
           e.preventDefault();
@@ -9914,14 +9927,18 @@ class App {
         case 'menu': if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed) {this.pendingAbility=null;this._attackMoveArmed=false;this._rallyArmed=false;break;}
           // Esc peels one layer at a time: the selection, then the building
           // panel, then an inspected enemy, then the menu.
-          if (this._selection.size || this._buildingSelection.size) { this._clearSelection(); break; }
-          if (this._buildCardOpen) { this._closeBuildPanel(); break; }
+          if ((this._selection.size || this._buildingSelection.size) && !this._heroIsOnlySelection()) { this._controlHero(); break; }
+          if (this._buildCardOpen) { this._closeBuildPanel(); this._restoreHeroSelection(); break; }
           if(this.ui._battlePanel){this.ui._battlePanel=null;this.ui.root.querySelector('#battle-details').classList.add('hidden');}else this.togglePauseMenu(); break;
         default:
           break;
       }
     });
-    window.addEventListener('keyup', (e) => this.keys.delete(bindKey(e)));
+    window.addEventListener('keyup', (e) => {
+      const k = bindKey(e);
+      this.keys.delete(k);
+      if (this.game && actionFor(this.binds(), k, 'battle') === 'camera_center') this._releaseCameraHold();
+    });
     window.addEventListener('blur', () => {
       this._releaseBattleInput();
       this.pointerLock?.release();
@@ -10184,7 +10201,7 @@ class App {
       this._refreshSelectionPanel();
       return;
     }
-    this._clearSelection();
+    this._controlHero();
   }
 
   // Select own units by id: replace the selection, or with shift add (box) or
@@ -10204,6 +10221,58 @@ class App {
     this._buildingSelection.clear();
     this.ui._battlePanel = null;
   }
+
+  _heroIsOnlySelection() {
+    const hero = this.myHero();
+    return !!hero && !this._buildingSelection.size && this._selection.size === 1 && this._selection.has(hero.id);
+  }
+
+  // Drop troops and buildings and put the hero back in hand. Esc and a click
+  // on empty ground land here so the player is never left with no command.
+  _controlHero() {
+    const hero = this.myHero();
+    this._buildingSelection.clear();
+    this._closeBuildPanel();
+    if (this.ui._battlePanel && this.ui._battlePanel.mode !== 'items') this.ui._battlePanel = null;
+    if (!hero) {
+      this._selection.clear();
+      this._refreshSelectionPanel();
+      return;
+    }
+    this._selection = new Set([hero.id]);
+    this._refreshSelectionPanel();
+  }
+
+  _restoreHeroSelection() {
+    if (this._buildingSelection.size || this._buildCardOpen) return;
+    if (this._selection.size && !this._heroIsOnlySelection()) return;
+    const hero = this.myHero();
+    if (!hero || hero.dead || hero.hp <= 0) return;
+    this._selection = new Set([hero.id]);
+    this._refreshSelectionPanel();
+  }
+
+  _onSelectHero({ center = false } = {}) {
+    const hero = this.myHero();
+    const alive = !!hero && !hero.dead && hero.hp > 0;
+    if (!alive) { this._centerOnHero(); return; }
+    this._controlHero();
+    if (center) this._centerOnHero();
+  }
+
+  _onSelectHeroKey() {
+    const now = performance.now();
+    const hero = this.myHero();
+    const alive = !!hero && !hero.dead && hero.hp > 0;
+    const intent = heroKeyIntent({ now, last: this._heroKeyAt || 0, alive });
+    this._heroKeyAt = now;
+    if (intent === 'center') this._centerOnHero();
+    else this._onSelectHero({ center: intent === 'select-center' });
+  }
+
+  // Plot orders stay on the build card. A builders change handles ids from
+  // ui.setBuildCommands by replacing this method or cb.onCommandAction.
+  _onCommandAction(_id) {}
 
   _authoredWardSelection(plot) {
     const ward = this.game.fortificationWardFor(plot, this.myPlayer);
@@ -10270,7 +10339,12 @@ class App {
   _refreshSelectionPanel() {
     const ids = [...this._selection].filter((id) => this.game?.units.some((u) => u.id === id && !u.dead && u.hp > 0));
     if (!ids.length) { this.ui._battlePanel = null; return; }
-    if (ids.length === 1) { this.ui.inspectUnit(this.game, this.game.units.find((u) => u.id === ids[0]), false); return; }
+    if (ids.length === 1) {
+      const unit = this.game.units.find((u) => u.id === ids[0]);
+      if (unit?.hero) { this.ui._battlePanel = null; return; }
+      this.ui.inspectUnit(this.game, unit, false);
+      return;
+    }
     this.ui.inspectSelection(this.game, ids);
   }
 
@@ -10427,7 +10501,13 @@ class App {
       this.ui.showBanner('Equip a ranged weapon or muster anti-air troops to engage flyers.', 'info');
       return;
     }
-    const heroSelected = !!hero && !hero.dead && this._selection.has(hero.id);
+    let heroSelected = !!hero && !hero.dead && this._selection.has(hero.id);
+    const selectionEmpty = ![...this._selection].some((id) => this.game.units.some((unit) => unit.id === id && !unit.dead && unit.hp > 0));
+    if (selectionEmpty && !heroSelected && hero && !hero.dead && !this._buildingSelection.size && !this._buildCardOpen) {
+      this._selection = new Set([hero.id]);
+      heroSelected = true;
+      this._refreshSelectionPanel();
+    }
     const orders = selectionOrders({ troops, hero: heroSelected, k: kind, x: point.x, z: point.z, id: target });
     for (const cmd of orders) this.issue({...cmd,p:this.myPlayer});
     const marker = orders[0];
@@ -11046,6 +11126,28 @@ class App {
     this._recenter = true;
   }
 
+  _beginCameraHold() {
+    if (this._cameraHold) return;
+    this._cameraHold = true;
+    this._cameraHoldAt = performance.now();
+    this._cameraHoldWasPinned = !!(this._cameraPinned || this._cameraLock);
+    this._centerOnHero();
+  }
+
+  _releaseCameraHold() {
+    if (!this._cameraHold) return;
+    const long = performance.now() - (this._cameraHoldAt || 0) > 280;
+    this._cameraHold = false;
+    if (long && !this._cameraLock) this._cameraPinned = !!this._cameraHoldWasPinned;
+  }
+
+  _toggleCameraLock() {
+    this._cameraLock = !this._cameraLock;
+    if (this._cameraLock) this._centerOnHero();
+    else this._cameraPinned = false;
+    this.ui.setCameraLock(!!this._cameraLock);
+  }
+
   _lookAtKeep() {
     const keep = this.game?.commanderBases ? this.game.hqFor(this.myPlayer) : this.game?.buildings.find((b) => b.kind === 'hq' && b.alive);
     if (!keep) {
@@ -11084,8 +11186,16 @@ class App {
         panZ += pan.panZ;
       }
     }
-    if (panX || panZ) this._cameraPinned = false;
+    const heldFollow = isHeld(binds, this.keys, 'camera_center');
+    if ((panX || panZ) && !heldFollow) {
+      this._cameraPinned = false;
+      if (this._cameraLock) {
+        this._cameraLock = false;
+        this.ui.setCameraLock(false);
+      }
+    }
     const h = this.myHero();
+    const followHero = !!(this.replay?.follow || this._cameraLock || heldFollow || this._cameraPinned);
     if (this.replay?.follow === false) {
       this._panReplayCamera(dt);
     } else if (this._recenter && h) {
@@ -11093,8 +11203,8 @@ class App {
       this.focus.z = h.z;
       this._recenter = false;
       this._cameraPinned = true;
-    } else if ((this.replay?.follow || this._cameraPinned) && h && !this._presentHold) {
-      // Glued to the hero until the player pans. Space pins it again.
+    } else if (followHero && h && !this._presentHold) {
+      // Glued to the hero until the player pans. Tap Space to pin. Hold Space to follow.
       const lead = 1.6;
       const peek = this._keepPeek?.until > performance.now() && !h.mx && !h.mz && h.orderX == null ? this._keepPeek : null;
       const tx = peek ? peek.x : h.x + (h.mx || 0) * lead;
