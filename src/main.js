@@ -8458,6 +8458,11 @@ class App {
     }
     this._syncRubble();
     const seen = new Set();
+    this._kitUp ??= new Map();
+    // The first sync of a match only records what stands; later ones flash.
+    this._kitUpReady = this._kitUpSeen === g;
+    this._kitUpSeen = g;
+    const flashed = new Set();
     for (const b of g.buildings) {
       seen.add(b.id);
       const plot = g.plots.find((p) => p.id === b.plotId);
@@ -8465,9 +8470,22 @@ class App {
       const supportKey = b.gate ? (this._gateSupports?.get(b.z*this.map.size+b.x)||[]).map(([x,z])=>!this._wallTiles.has(z*this.map.size+x)||!!g.occ[z*this.map.size+x]).join(',') : '';
       const ramp = deckPlot(plot) ? wallRamp(g, b.x, b.z) : null;
       // A bulkhead wall's pylons and doors both show their gate's state.
-      const bk = this._bulkhead?.wall.has(b.z*this.map.size+b.x) && (b.gate || this._bulkhead.gateOf.has(b.z*this.map.size+b.x));
-      const tierKey = artTier + ':' + supportKey
-        + (ramp ? `:ramp:${ramp.dx},${ramp.dz}` : '') + (bk && plot?.gateOpen ? ':open' : '');
+      const gateTile = !!(b.gate || this._bulkhead?.gateOf.has(b.z*this.map.size+b.x));
+      // Kit doors rebuild on a state change; other castle gates animate their shutter.
+      const kitGate = gateTile && !!this._bulkhead;
+      const tierKey = artTier + ':' + supportKey + (ramp ? `:ramp:${ramp.dx},${ramp.dz}` : '')
+        + (kitGate && plot?.gateOpen ? ':open' : '') + (kitGate ? ':d' + (plot?.doorTier | 0) : '');
+      // A purchase flash: a kit tower raised or upgraded, or a door reinforced.
+      if (this._bulkhead && plot && (b.kind === 'tower' || gateTile)) {
+        const up = (plot.tier | 0) * 10 + (plot.doorTier | 0), was = this._kitUp.get(plot.id);
+        if (this._kitUpReady && (was == null ? b.kind === 'tower' : up > was) && !flashed.has(plot.id)) {
+          flashed.add(plot.id);
+          const fx = plot.gate ? plot.gate[0] + 0.5 : b.cx, fz = plot.gate ? plot.gate[1] + 0.5 : b.cz;
+          this._spawnAbilityRing(fx, fz, { color: 0xffc35a, radius: 1.2, to: 6, life: 1.1, opacity: 1, width: 0.5 });
+          this.burst?.(fx, this.map.groundY(fx, fz) + 1.5, fz, { count: 24, color: 0xffd27a, speed: 3, life: 0.9, size: 0.18, spread: 0.6, up: 2.5 });
+        }
+        this._kitUp.set(plot.id, Math.max(up, was ?? -1));
+      }
       let rec = this.buildingMeshes.get(b.id);
       const priorSpawnT = rec?.artTier === artTier ? rec.spawnT : undefined;
       if (rec && rec.tierKey !== tierKey) { // upgraded in place — rebuild the mesh

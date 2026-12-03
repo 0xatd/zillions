@@ -15,7 +15,7 @@ import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
 export const BULKHEAD = {
   top: 0xaab4c0, topAlt: 0x97a2ae, side: 0x434c58, foot: 0x14181e, seam: 0x1b2027,
   trim: 0x8d97a2, tooth: 0xbcc6d0, strip: 0x5fcfff, stripIn: 0x3e8fc0,
-  beacon: 0x52b9ff, locked: 0xff3d2e, open: 0x37f2a4,
+  beacon: 0x52b9ff, beaconDim: 0x1f4a66, locked: 0xff3d2e, open: 0x37f2a4, tierGold: 0xffc35a,
   steel: 0x2b323b, steelLight: 0x56606c, grate: 0x66717d, grateDark: 0x20262d,
   hazard: 0xe9b237, curb: 0x9ea7b1, rivet: 0x7d8792,
 };
@@ -205,6 +205,7 @@ export function buildBulkheadTile(b, ctx) {
     // Which end of the passage faces out of the ward.
     const outSign = (sn * rx + c * rz) >= 0 ? 1 : -1;
     const open = !door || !!gatePlot.gateOpen;
+    const doorTierN = door ? (gatePlot.doorTier | 0) : 0;
     Bt.box(1.0, 0.07, 1.6, 0, 0.035, 0, BULKHEAD.steelLight, BULKHEAD.steel, BULKHEAD.steel);
     for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
       Bt.box(0.14, 0.02, 0.14, -0.375 + i * 0.25, 0.08, s * 0.72, i % 2 ? BULKHEAD.steel : BULKHEAD.hazard, BULKHEAD.steel, BULKHEAD.steel);
@@ -237,24 +238,48 @@ export function buildBulkheadTile(b, ctx) {
       }
       At.box(1.0, 0.02, 5.6, 0, 0.07, 0, BULKHEAD.open);
     } else {
-      // Field on: every cell lit hot, a white-hot core line, glow over it.
+      // Field on: a flat line of light on the floor. A thin white-hot core,
+      // a red band either side, and a soft glow that falls off to nothing.
+      // Nothing stands up out of it, so from above it reads as one line.
+      Gt.box(span, 0.012, 0.07, 0, 0.05, fz, 0xfff1ea);
+      for (const s2 of [-1, 1]) Gt.box(span, 0.01, 0.1, 0, 0.045, fz + s2 * 0.1, BULKHEAD.locked);
       for (let i = 0; i < cells; i++) {
-        Gt.box(cellW - 0.09, 0.06, depth - 0.1, -span / 2 + (i + 0.5) * cellW, 0.09, fz, BULKHEAD.locked);
+        Gt.box(cellW - 0.12, 0.008, depth - 0.24, -span / 2 + (i + 0.5) * cellW, 0.035, fz, 0x7a1810);
       }
-      Gt.box(span, 0.07, 0.07, 0, 0.12, fz, 0xffe2d6);
-      At.box(span + 0.6, 0.7, depth + 0.6, 0, 0.35, fz, BULKHEAD.locked);
-      At.box(span + 1.2, 0.03, depth + 1.6, 0, 0.06, fz, BULKHEAD.locked);
+      const glow = (len, wide, lz, y) => {
+        const geo = new THREE.PlaneGeometry(len, wide, 1, 10).rotateX(-Math.PI / 2);
+        _c0.setHex(BULKHEAD.locked);
+        const gg = A.flat(geo, BULKHEAD.locked);
+        const pos = gg.getAttribute('position'), col = gg.getAttribute('color');
+        for (let i = 0; i < pos.count; i++) {
+          const f = Math.max(0, 1 - Math.abs(pos.getZ(i)) / (wide / 2)) ** 2;
+          col.setXYZ(i, _c0.r * f, _c0.g * f, _c0.b * f);
+        }
+        gg.rotateY(ry).translate(lz * sn, y, lz * c);
+      };
+      glow(span + 0.4, 2.4, fz, 0.06);
+      glow(span, 0.9, fz, 0.065);
       // Past the field the ground goes dark: nothing reads as a way in.
       for (const [len, y] of [[2.4, 0.04], [1.5, 0.045]]) {
         const d = outSign * (1.25 + depth / 2 + len / 2);
         S.flat(new THREE.PlaneGeometry(span + 0.6, len).rotateX(-Math.PI / 2), 0).rotateY(ry).translate(d * sn, y, d * c);
       }
       // The blast door behind it stays for close range: dark steel, low
-      // enough that the field leads from above.
+      // enough that the field leads from above. Each reinforcement adds a
+      // plate band with a gold edge.
       Bt.box(1.02, H * 0.8, 0.42, 0, H * 0.4, 0, BULKHEAD.side, BULKHEAD.steel, BULKHEAD.foot);
-      for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
-        Bt.box(0.12, 0.12, 0.03, -0.36 + i * 0.24, H * 0.12, s * 0.225, i % 2 ? BULKHEAD.foot : BULKHEAD.hazard, i % 2 ? BULKHEAD.foot : BULKHEAD.hazard, BULKHEAD.foot);
+      for (const s2 of [-1, 1]) for (let i = 0; i < 4; i++) {
+        Bt.box(0.12, 0.12, 0.03, -0.36 + i * 0.24, H * 0.12, s2 * 0.225, i % 2 ? BULKHEAD.foot : BULKHEAD.hazard, i % 2 ? BULKHEAD.foot : BULKHEAD.hazard, BULKHEAD.foot);
       }
+      for (let i = 0; i < doorTierN; i++) for (const s2 of [-1, 1]) {
+        const y = H * (0.3 + i * 0.2);
+        Bt.box(1.06, 0.2, 0.06, 0, y, s2 * 0.24, BULKHEAD.steelLight, BULKHEAD.steel, BULKHEAD.foot);
+        Gt.box(1.06, 0.035, 0.07, 0, y + 0.11, s2 * 0.24, BULKHEAD.tierGold);
+      }
+    }
+    // Reinforced doors carry gold tier bars on the threshold, open or shut.
+    for (let i = 0; i < doorTierN; i++) for (const s2 of [-1, 1]) {
+      Gt.box(0.08, 0.03, 1.2, s2 * (0.44 - i * 0.1), 0.09, 0, BULKHEAD.tierGold);
     }
     group.userData.gatePlot = gatePlot?.id;
     group.userData.gateOpen = open;
@@ -278,6 +303,11 @@ export function buildBulkheadTile(b, ctx) {
     }
     for (const y of [0.25, 0.8]) for (const [dx, dz] of DIRS) {
       B.box(dx ? 0.03 : W * 0.96, 0.05, dx ? W * 0.96 : 0.03, px + dx * (W / 2 + 0.01), T * y, pz + dz * (W / 2 + 0.01), BULKHEAD.seam);
+    }
+    // A reinforced door shows its tier on its pylons: gold plates that stack.
+    const pips = door ? (gatePlot.doorTier | 0) : 0;
+    for (let i = 0; i < pips; i++) for (const [dx, dz] of DIRS) {
+      G.box(dx ? 0.04 : W * 0.5, 0.14, dx ? W * 0.5 : 0.04, px + dx * (W / 2 + 0.03), H * 0.82 + i * 0.24, pz + dz * (W / 2 + 0.03), BULKHEAD.tierGold);
     }
     // The cap glows in the gate's state colour: red shut, green open.
     if (door) G.box(W - 0.64, 0.06, W - 0.64, px, T + 0.33, pz, stateColor);
@@ -334,15 +364,15 @@ export function buildBulkheadTile(b, ctx) {
     for (const [dx, dz] of DIRS) {
       G.box(dx ? 0.03 : W * 0.7, 0.08, dx ? W * 0.7 : 0.03, px + dx * (W / 2 + 0.02), T * 0.72, pz + dz * (W / 2 + 0.02), BULKHEAD.strip);
     }
-    beacon(G, A, px, T + 0.36, pz, BULKHEAD.beacon, 1.2);
-    pool(A, px, 0.05, pz, 2.8, BULKHEAD.beacon);
+    beacon(G, A, px, T + 0.36, pz, BULKHEAD.beaconDim, 0.8);
+    pool(A, px, 0.05, pz, 1.6, BULKHEAD.beaconDim);
   } else if (ctx.beaconTile.has(k) && out.length) {
     const [dx, dz] = out[0];
     const bx = dx * 0.62, bz = dz * 0.62;
     B.box(0.34, 0.5, 0.34, bx, H + 0.55, bz, BULKHEAD.trim, BULKHEAD.side);
-    beacon(G, A, bx, H + 0.8, bz, BULKHEAD.beacon, 0.8);
-    pool(A, dx * 2.2, 0.05, dz * 2.2, 2.4, BULKHEAD.beacon);
-    pool(A, -dx * 0.2, H + 0.03, -dz * 0.2, 1.1, BULKHEAD.beacon);
+    beacon(G, A, bx, H + 0.8, bz, BULKHEAD.beaconDim, 0.6);
+    pool(A, dx * 2.2, 0.05, dz * 2.2, 1.4, BULKHEAD.beaconDim);
+    pool(A, -dx * 0.2, H + 0.03, -dz * 0.2, 0.8, BULKHEAD.beaconDim);
   }
   footing();
   return finish(group, B, G, A, S);
@@ -499,8 +529,15 @@ export function buildBulkheadTower(b, tier = 1) {
     for (const [dx, dz] of DIRS) B.box(dx ? 0.03 : W * 0.98, 0.05, dx ? W * 0.98 : 0.03, dx * (W / 2 + 0.01), y, dz * (W / 2 + 0.01), BULKHEAD.seam);
   }
   for (const [dx, dz] of DIRS) G.box(dx ? 0.03 : W * 0.6, 0.07, dx ? W * 0.6 : 0.03, dx * (W / 2 + 0.02), T * 0.82, dz * (W / 2 + 0.02), BULKHEAD.strip);
+  // Tier reads at a glance: one gold band per tier round the crown, and an
+  // armour collar that thickens with each upgrade.
+  for (let i = 0; i < t; i++) {
+    const y = T - 0.16 - i * 0.2;
+    for (const [dx, dz] of DIRS) G.box(dx ? 0.035 : W * 0.9, 0.08, dx ? W * 0.9 : 0.035, dx * (W / 2 + 0.03), y, dz * (W / 2 + 0.03), BULKHEAD.tierGold);
+  }
+  B.box(W + 0.12 + t * 0.1, 0.18 + t * 0.12, W + 0.12 + t * 0.1, 0, 0.3 + t * 0.06, 0, BULKHEAD.steelLight, BULKHEAD.steel, BULKHEAD.foot);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.box(0.22, 0.32, 0.22, sx * (W / 2 - 0.11), T + 0.16, sz * (W / 2 - 0.11), BULKHEAD.tooth, BULKHEAD.trim);
-  pool(A, 0, 0.05, 0, 2.2, BULKHEAD.beacon);
+  pool(A, 0, 0.05, 0, 1.4, BULKHEAD.beaconDim);
   const sh = S.flat(new THREE.RingGeometry(W * 0.72, W * 0.95, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2), 0);
   sh.translate(0, 0.03, 0);
   finish(group, B, G, A, S);
@@ -514,7 +551,7 @@ export function buildBulkheadTower(b, tier = 1) {
     HB.box(0.1, 0.1, 0.95, x, 0.28, 0.6, BULKHEAD.steelLight, BULKHEAD.steel);
     HG.box(0.06, 0.06, 0.04, x, 0.28, 1.08, BULKHEAD.strip);
   }
-  beacon(HG, HA, -W * 0.2, 0.5, -W * 0.2, BULKHEAD.beacon, 0.8);
+  beacon(HG, HA, -W * 0.2, 0.5, -W * 0.2, BULKHEAD.beaconDim, 0.6);
   finish(head, HB, HG, HA, null);
   head.position.y = T + 0.05;
   group.add(head);
