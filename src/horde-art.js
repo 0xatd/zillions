@@ -392,10 +392,110 @@ function sporeParts() {
   };
 }
 
+// A limb between two points: a capsule laid from p0 to p1.
+const _q = new THREE.Quaternion();
+const _up = new THREE.Vector3(0, 1, 0);
+const _dir = new THREE.Vector3();
+const _eul = new THREE.Euler();
+function limb(m, hex, r, [x0, y0, z0], [x1, y1, z1]) {
+  _dir.set(x1 - x0, y1 - y0, z1 - z0);
+  const len = _dir.length();
+  _q.setFromUnitVectors(_up, _dir.normalize());
+  _eul.setFromQuaternion(_q, 'XYZ');
+  m.cap(hex, r, Math.max(0.01, len - 2 * r), (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, _eul.x, _eul.y, _eul.z);
+}
+
+// The skitter: an original swarm bug. Low and long, a banded three-part
+// carapace, a wedge head with hooked mandibles, two raised scythe forelimbs
+// and six legs splayed wide. Legs are the swinging parts: the left three in
+// `arms`, the right three in `otherWing`, scissoring fore and aft at a fast
+// cadence so a surge visibly skitters. Kept to a few hundred vertices: a
+// surge is drawn in the hundreds.
+const SKITTER = { CARA: 0xb5844f, BAND: 0x5a3b24, BELLY: 0xd3b07a, BONE: 0xeadcb8, DARK: 0x2e2018, LEG: 0x8a6038 };
+function skitterLegs(side) {
+  const { LEG, BONE } = SKITTER;
+  const m = vertexColorModel();
+  // Pivot at (0, 0.22, 0): coordinates are pivot-relative.
+  for (const [z, splay] of [[0.1, 0.35], [-0.04, 0], [-0.18, -0.35]]) {
+    const hip = [side * 0.09, 0, z];
+    const knee = [side * 0.3, 0.12, z + splay * 0.25];
+    const foot = [side * 0.46, -0.21, z + splay * 0.55];
+    limb(m, LEG, 0.026, hip, knee);
+    limb(m, BONE, 0.018, knee, foot);
+  }
+  return m.build();
+}
+function skitterParts() {
+  const { CARA, BAND, BELLY, BONE, DARK } = SKITTER;
+  const b = vertexColorModel();
+  // abdomen: long, low, banded, tipped with a short spike
+  b.ell(CARA, 0.17, 0, 0.27, -0.33, 0.95, 0.62, 1.45);
+  for (let i = 0; i < 4; i++) b.ell(BAND, 0.165 - i * 0.022, 0, 0.3 + 0.01 * i, -0.2 - i * 0.1, 1.0, 0.6, 0.22);
+  b.ell(BELLY, 0.13, 0, 0.2, -0.32, 0.9, 0.45, 1.3);
+  b.cone(BONE, 0.04, 0.16, 0, 0.27, -0.6, -Math.PI / 2 - 0.25, 0, 0, 5);
+  // thorax: the leg mount, two dorsal plates with spines
+  b.ell(CARA, 0.12, 0, 0.27, -0.03, 1.05, 0.72, 1.2);
+  b.ell(BAND, 0.1, 0, 0.33, -0.04, 1.0, 0.45, 0.9);
+  b.cone(BONE, 0.03, 0.12, 0, 0.42, -0.08, -0.5, 0, 0, 4);
+  b.cone(BONE, 0.03, 0.1, 0, 0.42, -0.2, -0.6, 0, 0, 4);
+  // head: a wedge, low and forward, crest plate over it
+  b.ell(CARA, 0.085, 0, 0.25, 0.15, 1.05, 0.7, 1.25);
+  b.ell(BAND, 0.08, 0, 0.29, 0.13, 1.1, 0.45, 1.1);
+  // hooked mandibles, open
+  limb(b, BONE, 0.016, [-0.05, 0.22, 0.22], [-0.09, 0.2, 0.31]);
+  limb(b, BONE, 0.014, [-0.09, 0.2, 0.31], [-0.03, 0.19, 0.37]);
+  limb(b, BONE, 0.016, [0.05, 0.22, 0.22], [0.09, 0.2, 0.31]);
+  limb(b, BONE, 0.014, [0.09, 0.2, 0.31], [0.03, 0.19, 0.37]);
+  // scythe forelimbs: raised from the thorax, a long blade hooked down in front
+  for (const sx of [-1, 1]) {
+    limb(b, CARA, 0.028, [sx * 0.08, 0.3, 0.05], [sx * 0.15, 0.52, 0.14]);
+    limb(b, BONE, 0.022, [sx * 0.15, 0.52, 0.14], [sx * 0.13, 0.4, 0.38]);
+    b.cone(BONE, 0.02, 0.1, sx * 0.13, 0.36, 0.42, Math.PI * 0.85, 0, 0, 4);
+  }
+  b.ell(DARK, 0.05, 0, 0.18, 0.02, 1.4, 0.5, 2.6);   // underside shadow
+  return {
+    body: b.build(), arms: skitterLegs(-1), otherWing: skitterLegs(1), legs: true,
+    pivot: [0, 0.22, 0], swingAmp: 0.38, swingRate: 15,
+    eyes: [[-0.05, 0.27, 0.24], [0.05, 0.27, 0.24], [-0.075, 0.25, 0.2], [0.075, 0.25, 0.2]],
+  };
+}
+
+// A dead skitter on its back: legs curled up. Heaps of these lie at the wall
+// foot where the swarm piles (instanced per carcass, tinted per pile).
+export function buildSkitterCorpseGeometry() {
+  const { CARA, BAND, BELLY, LEG } = SKITTER;
+  const b = vertexColorModel();
+  b.ell(BELLY, 0.17, 0, 0.12, -0.2, 0.95, 0.6, 1.4);
+  b.ell(BAND, 0.15, 0, 0.1, -0.2, 1.0, 0.55, 0.25);
+  b.ell(CARA, 0.12, 0, 0.12, 0.08, 1.05, 0.7, 1.2);
+  b.ell(CARA, 0.08, 0, 0.1, 0.25, 1.05, 0.7, 1.2);
+  for (const sx of [-1, 1]) for (const z of [0.12, 0, -0.14]) {
+    limb(b, LEG, 0.022, [sx * 0.08, 0.16, z], [sx * 0.22, 0.32, z]);
+    limb(b, LEG, 0.016, [sx * 0.22, 0.32, z], [sx * 0.14, 0.42, z + 0.05]);
+  }
+  return b.build();
+}
+
+// The heap itself: a low lumpy mound of chitin the carcasses sit on, unit
+// height, leaning on the wall face at its +Z edge. Scaled to the pile.
+export function buildMoundGeometry() {
+  const { CARA, BAND, BELLY } = SKITTER;
+  const b = vertexColorModel();
+  b.ell(BAND, 0.5, 0, 0, 0, 1.15, 1, 1.1, 9, 6);
+  b.ell(CARA, 0.3, -0.3, 0.28, 0.05, 1, 0.9, 1, 7, 5);
+  b.ell(BELLY, 0.28, 0.32, 0.22, -0.05, 1, 0.85, 1, 7, 5);
+  b.ell(CARA, 0.26, 0.05, 0.45, 0.25, 1, 0.8, 1, 7, 5);
+  b.ell(BAND, 0.22, 0, 0.25, -0.38, 1.2, 0.7, 1, 7, 5);
+  const g = b.build();
+  g.computeBoundingBox();
+  return g;
+}
+
 const BUILDERS = {
   walker: walkerParts, runner: runnerParts, brute: bruteParts,
   spitter: spitterParts, burrower: burrowerParts, sieger: siegerParts,
   caller: callerParts, breaker: breakerParts, brood: broodParts, spore: sporeParts,
+  skitter: skitterParts,
 };
 
 // A felled body for the ragdoll pool: limbs splayed, one merged geometry.
@@ -497,7 +597,7 @@ export class HordeArt {
       this.sets[type] = {
         body, arms, eyes, otherWing, meshes, cursor: 0,
         pivot: new THREE.Matrix4().makeTranslation(parts.pivot[0], parts.pivot[1], parts.pivot[2]),
-        swingAmp: parts.swingAmp, swingRate: parts.swingRate,
+        swingAmp: parts.swingAmp, swingRate: parts.swingRate, legs: !!parts.legs,
       };
     }
   }
@@ -515,14 +615,22 @@ export class HordeArt {
     if (i >= this.max) return;
     set.cursor = i + 1;
     _d.position.set(x, y, z);
-    _d.rotation.set(pitch, yaw, roll);
+    // Turn first, then pitch about the body's own side axis: a bug flat on
+    // a wall face rears nose-up instead of rolling over onto its side.
+    _d.rotation.set(pitch, yaw, roll, 'YXZ');
     _d.scale.set(sx, sy, sz);
     _d.updateMatrix();
     set.body.setMatrixAt(i, _d.matrix);
     set.eyes.setMatrixAt(i, _d.matrix);
     // Arms swing at the type's own cadence, and haul up into the lunge.
     const swing = Math.sin(t * set.swingRate + phase * 1.7) * set.swingAmp - lunge * 0.9;
-    if (set.otherWing) {
+    if (set.legs) {
+      // Legs scissor fore and aft: left and right sides opposite.
+      _m1.makeRotationY(swing);
+      _m2.copy(_d.matrix).multiply(set.pivot).multiply(_m1);
+      set.otherWing.setMatrixAt(i, _m2);
+      _m1.makeRotationY(-swing);
+    } else if (set.otherWing) {
       _m1.makeRotationZ(swing);
       _m2.copy(_d.matrix).multiply(set.pivot).multiply(_m1);
       set.otherWing.setMatrixAt(i, _m2);

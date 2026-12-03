@@ -411,6 +411,21 @@ export class AudioSys {
     this._tone(0.1, { freq: 520, type: 'triangle', gain: 0.08, slide: 300, attack: 0.001 });
   }
 
+  // Insects, not music: a dry, clicking chitter (short band-passed ticks).
+  chitter(level = 1) {
+    if (!this.ctx || this.muted) return;
+    const g = 0.05 * Math.max(0.2, Math.min(1, level));
+    for (let i = 0; i < 6; i++) {
+      const at = i * 0.045 + (i % 3) * 0.012;
+      setTimeout(() => this._noise(0.03, { freq: 3800 + (i % 4) * 650, q: 9, gain: g, sweep: 900 }), at * 1000);
+    }
+  }
+  // A wall or door breached: a deep crack and a rumbling slide.
+  breachBoom() {
+    this._noise(0.55, { freq: 120, q: 0.7, gain: 0.32, type: 'lowpass', sweep: -60 });
+    this._noise(0.18, { freq: 900, q: 1.2, gain: 0.16, sweep: -500 });
+  }
+  flarePop() { this._noise(0.12, { freq: 1800, q: 1.5, gain: 0.06, sweep: 1600 }); }
   demolish() { this._noise(0.4, { freq: 160, q: 0.8, gain: 0.25, type: 'lowpass', sweep: -80 }); }
 
   hitBuilding() { this._noise(0.09, { freq: 260, q: 1.4, gain: 0.08, type: 'lowpass' }); }

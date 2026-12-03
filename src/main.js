@@ -15,6 +15,9 @@ import { clampViewAxis } from './camera-footprint.js';
 import { heroChipAllowed, heroIndicator } from './hero-indicator.js';
 import {occupationHint} from './castle-capture-tutorial.js';
 import {ownedGate} from './castle-gates.js';
+import { bulkheadContext, buildBulkheadTile, buildBulkheadTower, buildRampartDress, buildRubble } from './rampart-art.js';
+import { rampartY } from './rampart.js';
+import { gameKit } from './wall-kit.js';
 import {pondSurveyOwner} from './castle-pond-survey.js';
 import {syncCaisson} from './castle-pearl-bell.js';
 import {syncSaddle} from './castle-empty-saddle.js';
@@ -123,7 +126,9 @@ import { FrameGuard, recoverableRestore } from './runtime-guard.js';
 import { buildingArtState, unitArtState, unitPose } from './art-state.js';
 import { advanceHeroLocomotion, applyHeroLegPose } from './hero-locomotion.js';
 import { applyColorPipeline, createRoomEnvironment, disposePresentationMaterial, dressObject, mirrorPresentationTwin, shadowSpanFor } from './presentation.js';
-import { HordeArt, buildShardGeometry } from './horde-art.js';
+import { HordeArt, buildShardGeometry, buildSkitterCorpseGeometry, buildMoundGeometry } from './horde-art.js';
+import { swarmY, ladderPose } from './swarm.js';
+import { NightArt } from './night-art.js';
 import { buildUnitModel } from './unit-art.js';
 import { animateArsenal, arsenalHeight, buildArsenalModel, hasArsenalModel } from './arsenal-art.js';
 import { buildRykusTellRig, clearRykusFields, rykusChannel, rykusChannelPose, syncRykusFields, syncRykusTells } from './rykus-presentation.js';
@@ -382,6 +387,7 @@ class App {
       onInspectBuilding: (id) => this._selectBuildings([id]),
       onBuildGroup: (offer) => this._orderFortificationGroup(offer),
       onToggleGate: (id, open) => this.issue({ t: 'setGate', p: this.myPlayer, id, open }),
+      onReinforceDoor: (id) => this.issue({ t: 'reinforceDoor', p: this.myPlayer, id }),
       onBuildFound: (site) => this._tryFound(site),
       isMatchLive: () => !!(this.game && !this.game.over),
       onRally: (g) => { this.audio.init(); this.issue({ t: 'rally', g, p: this.myPlayer }); },
@@ -1636,6 +1642,14 @@ class App {
     if (this.corpseMesh) this.corpseMesh.count = 0;
     this.horde?.begin();
     this.horde?.commit();
+    // Kit scenery, the wall-foot heaps and the night lights belong to the
+    // battlefield: none of them may linger in the menu scene.
+    for (const key of ['_rampartDress', '_rubble', 'moundMesh', 'carcassMesh']) {
+      const obj = this[key];
+      if (obj) { this.scene.remove(obj); this._disposeObject3D(obj); this[key] = null; }
+    }
+    this._rampartDressFor = undefined; this._rubbleKey = undefined; this._rubbleFor = undefined;
+    this.nightArt?.dispose(); this.nightArt = null;
   }
 
   _replayClock(steps) {
@@ -5912,6 +5926,10 @@ class App {
       }
     }
 
+    // A breach's beat of slow-mo: solo only (peers keep lockstep pace). The
+    // sim still steps fixed ticks, just fewer per real second, so outcomes
+    // are unchanged.
+    if (this._slowmoT > 0 && !this.mpRole) { this._slowmoT -= dt; dt *= 0.3; }
     this.acc += dt;
     let steps = 0;
     let stalled = false;
@@ -7248,7 +7266,7 @@ class App {
         const yaw = Math.atan2(v.sx, v.sz) - rec.mesh.rotation.y;
         const c = Math.cos(yaw), s = Math.sin(yaw);
         return { x: fx + offset.x * c + offset.z * s,
-          y: this.map.groundY(fx, fz) + wallHeight(u) + offset.y,
+          y: this.map.groundY(fx, fz) + this._lift(u) + offset.y,
           z: fz + offset.z * c - offset.x * s };
       }
       if (u && u.hero) {
@@ -7458,6 +7476,30 @@ class App {
     this.abilityFx.push({ mesh, t: -delay, life, from: radius, to, opacity });
   }
 
+  // Gate fields: a slow shimmer and a scan line while shut; on opening the
+  // curtain folds down into the rail in a fifth of a second and is gone.
+  // Presentation only, driven by frame time.
+  _updateGateAnims(dt) {
+    if (!this._gateAnims?.size) return;
+    for (const a of this._gateAnims) {
+      const { curtain, scan } = a;
+      if (!curtain.parent?.parent) { this._gateAnims.delete(a); continue; }
+      a.t += dt;
+      if (a.open) {
+        const p = Math.min(1, a.t / 0.2);
+        curtain.scale.y = 1 - p * p;
+        curtain.material.opacity = 0.7 * (1 - p);
+        curtain.visible = p < 1;
+        if (p >= 1) this._gateAnims.delete(a);
+        continue;
+      }
+      curtain.material.opacity = 0.62 + 0.1 * Math.sin(a.t * 5.3) + 0.04 * Math.sin(a.t * 17.1);
+      const v = (a.t % 1.6) / 1.6;
+      scan.position.y = 0.1 + v * a.h;
+      scan.material.opacity = 0.75 * Math.sin(v * Math.PI);
+    }
+  }
+
   _updateAbilityFx(dt) {
     for (let i = this.abilityFx.length - 1; i >= 0; i--) {
       const fx = this.abilityFx[i];
@@ -7653,15 +7695,19 @@ class App {
     for (let i = 0; i < n; i++) {
       const zb = g.zombies[i];
       if(!visibleInFog(vision,zb.x,zb.z))continue;
-      const ground = this.map.groundY(zb.x, zb.z);
+      // A surge bug stands on its pile or rides its climb; one latched on a
+      // ladder clings to the wall face, on the bug below it.
+      const rung = zb.swarm ? ladderPose(g, zb) : null;
+      const px = rung ? rung.x + Math.sin(t * 3 + zb.phase) * 0.035 : zb.x, pz = rung ? rung.z : zb.z;
+      const ground = this.map.groundY(px, pz) + (zb.swarm ? swarmY(g, zb) : 0);
       const s0 = zb.def.scale || 1;
       const air = arsenalHeight(zb);
-      if (cull && !sphereVisible(this._frustum, zb.x, ground + air + 0.8, zb.z, 1.5 * s0)) continue;
-      const dx = zb.x - this.focus.x;
-      const dz = zb.z - this.focus.z;
+      if (cull && !sphereVisible(this._frustum, px, ground + air + 0.8, pz, 1.5 * s0)) continue;
+      const dx = px - this.focus.x;
+      const dz = pz - this.focus.z;
       if (this._impostorOpen && lod > 0 && !combatSilhouette(zb, this.myHero()) && (dx * dx + dz * dz) > lod * lod) {
-        const yaw = Math.atan2(zb.dirX, zb.dirZ);
-        this.impostors.write(zb.x, ground + air, zb.z, yaw, s0, s0, s0, zb.def.color || 0x9aa87a, zb.type);
+        const yaw = rung ? rung.yaw : Math.atan2(zb.dirX, zb.dirZ);
+        this.impostors.write(px, ground + air, pz, yaw, s0, s0, s0, zb.def.color || 0x9aa87a, zb.type);
         continue;
       }
       const windup = zb.windup?.duration > 0
@@ -7670,7 +7716,7 @@ class App {
       const emergence = zb.windup?.kind === 'ambush' ? Math.sin(Math.PI * windup) * -0.24 : 0;
       const bob = ground + air - dive + emergence
         + Math.sin(t * 7 + zb.phase) * (air ? 0.16 : 0.05);
-      const yaw = Math.atan2(zb.dirX, zb.dirZ);
+      const yaw = rung ? rung.yaw : Math.atan2(zb.dirX, zb.dirZ);
       // Hit pulse: a fast, meaty squash on damage.
       const pulse = zb.hitFlash > 0 ? 1 + zb.hitFlash * 1.4 : 1;
       const s = zb.def.scale;
@@ -7693,16 +7739,80 @@ class App {
       else c.setRGB(1.12, 0.78, 0.72);
       // Eyes: hunting dead burn red, idle wanderers smoulder amber.
       const eyeHex = zb.auraSources && zb.auraSources.length ? 0x7fd6ff : zb.state === 2 ? 0xff4636 : 0xd8973a;
+      // Climbing: nose up the pile and the wall face, nose down over the
+      // deck. A bug pressing high on a heap rears against the wall.
+      let climbPitch = 0;
+      if (zb.climb) climbPitch = zb.climb.t < 0.6 ? -1.05 : 0.75;
+      else if (rung) climbPitch = -1.3 + Math.sin(t * 4 + zb.phase) * 0.08; // flat to the face
+      else if (zb.fall) climbPitch = 2.6 * (1 - zb.fall.t);                 // tumbling off
+      else if (zb.swarm && zb.pressK != null) climbPitch = -Math.min(0.6, (ground - this.map.groundY(zb.x, zb.z)) * 0.45);
       this.horde.write(
         zb.boss ? 'brute' : zb.type, // bosses ride the hulk silhouette
-        zb.x + (ax / ad) * lunge, bob, zb.z + (az / ad) * lunge,
-        (zb.state === 2 ? 0.22 : 0.05) + lunge * 0.8 + dive * 0.27
-          - (zb.windup?.kind === 'breach' ? windup * 0.23 : 0), yaw, Math.sin(t * 5 + zb.phase) * 0.06,
+        px + (ax / ad) * lunge, bob, pz + (az / ad) * lunge,
+        (climbPitch || ((zb.state === 2 ? 0.22 : 0.05) + lunge * 0.8 + dive * 0.27
+          - (zb.windup?.kind === 'breach' ? windup * 0.23 : 0))), yaw, Math.sin(t * 5 + zb.phase) * 0.06,
         s * (pulse + lunge * 0.25), s * (2 - pulse - lunge * 0.2), s * (pulse + lunge * 0.25),
         t, zb.phase, lunge, c, eyeHex, windup,
       );
     }
     this.horde.commit();
+    this._updateSwarmPiles();
+  }
+
+  // The dead at the wall foot: a chitin mound leaning on the outer face of
+  // each piled wall tile, its height the pile's dead, strewn with carcasses
+  // (one per body, up to 18). Positions hash from the tile, so heaps hold
+  // still from frame to frame.
+  _updateSwarmPiles() {
+    const g = this.game, piles = g.piles;
+    if (!piles?.size && !this.moundMesh) return;
+    const MAXP = 96, PER = 18;
+    if (!this.moundMesh) {
+      const mat = toyMat({ color: 0xffffff, vertexColors: true });
+      this.moundMesh = new THREE.InstancedMesh(buildMoundGeometry(), mat, MAXP);
+      this.carcassMesh = new THREE.InstancedMesh(buildSkitterCorpseGeometry(), mat, MAXP * PER);
+      for (const m of [this.moundMesh, this.carcassMesh]) {
+        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        m.castShadow = true; m.receiveShadow = true;
+        m.frustumCulled = false; m.count = 0;
+        this.scene.add(m);
+      }
+      this._pileDummy = new THREE.Object3D();
+    }
+    const d = this._pileDummy, N = this.map.size;
+    const hx = g.hq?.cx ?? N / 2, hz = g.hq?.cz ?? N / 2;
+    const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+    let mi = 0, ci = 0;
+    for (const [k, dead] of piles || []) {
+      if (mi >= MAXP || dead < 0.05) continue;
+      const tx = k % N, tz = (k / N) | 0;
+      const vx = tx + 0.5 - hx, vz = tz + 0.5 - hz;
+      // Outward from the hold, along the wall's facing axis.
+      const [nx, nz] = Math.abs(vx) >= Math.abs(vz) ? [Math.sign(vx), 0] : [0, Math.sign(vz)];
+      const fx = tx + 0.5 + nx * 0.5, fz = tz + 0.5 + nz * 0.5;   // the wall face
+      const y0 = this.map.groundY(fx + nx * 0.6, fz + nz * 0.6);
+      const yaw = Math.atan2(nx, nz);
+      const reach = 0.6 + dead * 0.55;                             // how far the heap spills out
+      d.position.set(fx + nx * reach * 0.35, y0 - 0.08, fz + nz * reach * 0.35);
+      d.rotation.set(0, yaw, 0);
+      d.scale.set(1.25, Math.max(0.15, dead * 0.95), reach);
+      d.updateMatrix();
+      this.moundMesh.setMatrixAt(mi++, d.matrix);
+      const bodies = Math.min(PER, Math.round(dead / 0.14));
+      for (let i = 0; i < bodies && ci < MAXP * PER; i++) {
+        const u = hash(k, i * 3 + 1), v = hash(k, i * 3 + 2), w = hash(k, i * 3 + 3);
+        const out = 0.1 + u * reach * 1.1, side = (v - 0.5) * 1.3;
+        const surf = Math.max(0, dead * (1 - out / (reach * 1.25)));
+        d.position.set(fx + nx * out + nz * side, y0 + surf * 0.9 - 0.04, fz + nz * out + nx * side);
+        d.rotation.set((w - 0.5) * 0.9, w * Math.PI * 2, (u - 0.5) * 0.9 + (i % 3 === 0 ? Math.PI : 0));
+        d.scale.setScalar(0.8 + v * 0.25);
+        d.updateMatrix();
+        this.carcassMesh.setMatrixAt(ci++, d.matrix);
+      }
+    }
+    this.moundMesh.count = mi; this.carcassMesh.count = ci;
+    this.moundMesh.instanceMatrix.needsUpdate = true;
+    this.carcassMesh.instanceMatrix.needsUpdate = true;
   }
 
   // ---------------- coins ----------------
@@ -7885,7 +7995,7 @@ class App {
     }
     for (const u of g.units) {
       if (u.hp < u.maxHp && (!rivalInView(g, u) || visibleInFog(vision, u.x, u.z))) {
-        add(u.x, gy(u.x, u.z) + wallHeight(u) + arsenalHeight(u) + 1.45, u.z, Math.max(0, u.hp / u.maxHp), 0.8);
+        add(u.x, gy(u.x, u.z) + this._lift(u) + arsenalHeight(u) + 1.45, u.z, Math.max(0, u.hp / u.maxHp), 0.8);
       }
     }
     for (const zb of g.zombies) {
@@ -8381,7 +8491,10 @@ class App {
       [frontageTile % this.map.size + .5, Math.floor(frontageTile / this.map.size) + .5];
     const ownedWard = b.kind === 'wall' ? plots.find(p => p.id === b.plotId) : null;
     const controlledGate = ownedGate(this.game, ownedWard);
-    const mesh = buildBuildingMesh(b, {
+    // Bulkhead walls (a level with rampart walks) draw their own wall pieces.
+    const bulkhead = b.kind === 'wall' && this._bulkhead && this._bulkhead.wall.has(b.z * this.map.size + b.x);
+    const kitTower = b.kind === 'tower' && !!this._bulkhead;
+    const mesh = bulkhead ? buildBulkheadTile(b, this._bulkhead) : kitTower ? buildBulkheadTower(b, b.plotTier) : buildBuildingMesh(b, {
       controlledGate, gateOpen: ownedWard?.gateOpen,
       mapSize: this.game.map.size, wallTiles: this._wallTiles,
       archTiles: this._archTiles, gateMain: this._gateMain, gateSupports: this._gateSupports,
@@ -8392,7 +8505,7 @@ class App {
       gatePlot: cinderFortress && b.gate ? plots.find(plot => plot.id === b.plotId) : null,
       groundY: (x, z) => this.map.groundY(x, z),
     });
-    if (b.gate && controlledGate) {
+    if (!bulkhead && b.gate && controlledGate) {
       // One shutter per surviving arch tile: never draw a closed door across a breach.
       const [A,B]=this._gateSupports.get(ownedWard.gate[1]*this.map.size+ownedWard.gate[0])||[];
       const yaw = A && B ? -Math.atan2(B[1] - A[1], B[0] - A[0]) : 0;
@@ -8401,7 +8514,7 @@ class App {
       mesh.userData.gatePlot = ownedWard.id;
       mesh.userData.gateShutter = panel;
     }
-    if (deckPlot(ownedWard)) {
+    if (!bulkhead && deckPlot(ownedWard)) {
       const height = deckHeight(this.map, ownedWard, b.x, b.z);
       const plate = new THREE.Mesh(new THREE.BoxGeometry(1.02, .14, 1.02),
         new THREE.MeshLambertMaterial({ color: 0x737d78 }));
@@ -8443,20 +8556,42 @@ class App {
 
   _syncBuildings(dt = 0) {
     const g = this.game;
+    this._syncRampartDress();
     const coast = this.terrain?.userData.coastalRuins;
     if (coast) {
       const id = this.map.sites[g.site]?.referenceId;
       updateCoastalRuins(coast, id, id === 'P01' && g.buildings.some(b => b.kind === 'tower' && !b.dead && b.hp > 0), !g.northBayLock, id==='P01'?g.plots.filter(p=>p.coastalLock):[]);
     }
+    this._syncRubble();
     const seen = new Set();
+    this._kitUp ??= new Map();
+    // The first sync of a match only records what stands; later ones flash.
+    this._kitUpReady = this._kitUpSeen === g;
+    this._kitUpSeen = g;
+    const flashed = new Set();
     for (const b of g.buildings) {
       seen.add(b.id);
       const plot = g.plots.find((p) => p.id === b.plotId);
       const artTier = (plot ? plot.tier : 1) + ':' + (plot ? plot.branch || '' : '');
       const supportKey = b.gate ? (this._gateSupports?.get(b.z*this.map.size+b.x)||[]).map(([x,z])=>!this._wallTiles.has(z*this.map.size+x)||!!g.occ[z*this.map.size+x]).join(',') : '';
       const ramp = deckPlot(plot) ? wallRamp(g, b.x, b.z) : null;
-      const tierKey = artTier + ':' + supportKey
-        + (ramp ? `:ramp:${ramp.dx},${ramp.dz}` : '');
+      // A bulkhead wall's pylons and doors both show their gate's state.
+      const gateTile = !!(b.gate || this._bulkhead?.gateOf.has(b.z*this.map.size+b.x));
+      // Kit doors rebuild on a state change; other castle gates animate their shutter.
+      const kitGate = gateTile && !!this._bulkhead;
+      const tierKey = artTier + ':' + supportKey + (ramp ? `:ramp:${ramp.dx},${ramp.dz}` : '')
+        + (kitGate && plot?.gateOpen ? ':open' : '') + (kitGate ? ':d' + (plot?.doorTier | 0) : '');
+      // A purchase flash: a kit tower raised or upgraded, or a door reinforced.
+      if (this._bulkhead && plot && (b.kind === 'tower' || gateTile)) {
+        const up = (plot.tier | 0) * 10 + (plot.doorTier | 0), was = this._kitUp.get(plot.id);
+        if (this._kitUpReady && (was == null ? b.kind === 'tower' : up > was) && !flashed.has(plot.id)) {
+          flashed.add(plot.id);
+          const fx = plot.gate ? plot.gate[0] + 0.5 : b.cx, fz = plot.gate ? plot.gate[1] + 0.5 : b.cz;
+          this._spawnAbilityRing(fx, fz, { color: 0xffc35a, radius: 1.2, to: 6, life: 1.1, opacity: 1, width: 0.5 });
+          this.burst?.(fx, this.map.groundY(fx, fz) + 1.5, fz, { count: 24, color: 0xffd27a, speed: 3, life: 0.9, size: 0.18, spread: 0.6, up: 2.5 });
+        }
+        this._kitUp.set(plot.id, Math.max(up, was ?? -1));
+      }
       let rec = this.buildingMeshes.get(b.id);
       const priorSpawnT = rec?.artTier === artTier ? rec.spawnT : undefined;
       if (rec && rec.tierKey !== tierKey) { // upgraded in place — rebuild the mesh
@@ -8469,6 +8604,8 @@ class App {
         b.plotTier = plot ? plot.tier : 1;
         b.branch = plot ? plot.branch : null;
         const mesh = this._makeBuildingMesh(b);
+        // Kit gates animate their field: collect them for the frame loop.
+        mesh.traverse?.((o) => { if (o.userData?.anim) (this._gateAnims ??= new Set()).add(o.userData.anim); });
         mesh.position.set(b.cx, this.map.groundY(b.cx, b.cz), b.cz);
         this.scene.add(mesh);
         const materials = [];
@@ -8515,6 +8652,45 @@ class App {
   // for it. Every despawn path that drops a dynamically-built mesh (unit,
   // loot, nest) must dispose it explicitly or those buffers leak for the
   // rest of the session.
+  // The rampart walk's scenery (plated floor, curbs, ramps), once per match.
+  _syncRampartDress() {
+    const g = this.game;
+    const key = gameKit(g)?.rampart ? g.plots.find(p => p.kind === 'hq' && p.rampart) : null;
+    if (this._rampartDressFor === key && (key || !this._rampartDress)) return;
+    if (this._rampartDress) { this.scene.remove(this._rampartDress); this._disposeObject3D(this._rampartDress); this._rampartDress = null; }
+    this._rampartDressFor = key;
+    this._bulkhead = key ? bulkheadContext(g, (x, z) => this.map.groundY(x, z)) : null;
+    if (!key) return;
+    const N = this.map.size;
+    const isPath = (x, z) => this.map.tiles[z * N + x] === TILE.PATH;
+    this._rampartDress = buildRampartDress(g, this._bulkhead, isPath);
+    dressObject(this._rampartDress, this.tacticalVisuals?.preset?.materials !== 'lambert');
+    this.scene.add(this._rampartDress);
+  }
+
+  // Rubble on every kit wall tile whose building has fallen.
+  _syncRubble() {
+    const ctx = this._bulkhead;
+    const N = this.map.size;
+    let down = [];
+    if (ctx) {
+      const up = new Set();
+      for (const b of this.game.buildings) if (b.kind === 'wall' && b.alive) up.add(b.z * N + b.x);
+      down = [...ctx.wall].filter(k => !up.has(k));
+    }
+    const key = this._rubbleFor === this._rampartDress ? down.join(',') : null;
+    if (key !== null && key === this._rubbleKey) return;
+    if (this._rubble) { this.scene.remove(this._rubble); this._disposeObject3D(this._rubble); this._rubble = null; }
+    this._rubbleKey = down.join(','); this._rubbleFor = this._rampartDress;
+    if (!ctx || !down.length) return;
+    this._rubble = buildRubble(down, ctx);
+    dressObject(this._rubble, this.tacticalVisuals?.preset?.materials !== 'lambert');
+    this.scene.add(this._rubble);
+  }
+
+  // Height of a unit above the ground: a castle deck station or a rampart walk.
+  _lift(u) { return wallHeight(u) + rampartY(this.game, u); }
+
   _disposeObject3D(obj) {
     if (!obj) return;
     obj.traverse((o) => {
@@ -8777,7 +8953,7 @@ class App {
       const teamRing = rec.mesh.userData.teamRing;
       if (teamRing) teamRing.material.color.setHex(rec.hit ? 0xfff6ee : teamRing.userData.teamColor);
       rec.lastHp = u.hp;
-      const ground = this.map.groundY(u.x, u.z)+wallHeight(u);
+      const ground = this.map.groundY(u.x, u.z)+this._lift(u);
       const preset = this.tacticalVisuals?.preset;
       const lod = preset?.impostorDistance || 0;
       const dx = u.x - this.focus.x;
@@ -9334,7 +9510,7 @@ class App {
           this._inspectRing=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0xff7777,transparent:true,opacity:.9,depthWrite:false}));
         }
         if(!this._inspectRing.parent)this.scene.add(this._inspectRing);
-        this._inspectRing.visible=true;this._inspectRing.position.set(unit.x,this.map.groundY(unit.x,unit.z)+wallHeight(unit)+.1,unit.z);
+        this._inspectRing.visible=true;this._inspectRing.position.set(unit.x,this.map.groundY(unit.x,unit.z)+this._lift(unit)+.1,unit.z);
         enemyShown=true;
       }
     }
@@ -9842,7 +10018,7 @@ class App {
       for(const [actors,enemy] of actorsBySide)for(const unit of actors){
         if(unit.dead||unit.hp<=0)continue;
         if (!railTargeting && (enemy || rivalInView(this.game, unit)) && !visibleInFog(vision, unit.x, unit.z)) continue;
-        const height = this.map.groundY(unit.x, unit.z) + wallHeight(unit) + arsenalHeight(unit);
+        const height = this.map.groundY(unit.x, unit.z) + this._lift(unit) + arsenalHeight(unit);
         const world = new THREE.Vector3(unit.x, height + (unit.def.air ? 0.1 : unit.hero ? 1.3 : 0.9), unit.z);
         const screen=world.clone().project(this.camera);
         if(screen.z< -1||screen.z>1)continue;
@@ -10265,7 +10441,7 @@ class App {
     for (const unit of this.game.zombies) {
       if (unit.dead || unit.hp <= 0) continue;
       if (!vision.some((v) => Math.hypot(v.x - unit.x, v.z - unit.z) < v.radius)) continue;
-      const height = this.map.groundY(unit.x, unit.z) + wallHeight(unit) + arsenalHeight(unit);
+      const height = this.map.groundY(unit.x, unit.z) + this._lift(unit) + arsenalHeight(unit);
       const world = new THREE.Vector3(unit.x, height + (unit.def.air ? 0.1 : 0.9), unit.z);
       const screen = world.clone().project(this.camera);
       if (screen.z < -1 || screen.z > 1) continue;
@@ -10383,7 +10559,7 @@ class App {
     }
     // The camera moved this frame; refresh its matrices so the projection is current.
     this.camera.updateMatrixWorld();
-    const head = (this.map?.groundY(h.x, h.z) || 0) + wallHeight(h) + arsenalHeight(h) + 2.6;
+    const head = (this.map?.groundY(h.x, h.z) || 0) + this._lift(h) + arsenalHeight(h) + 2.6;
     const ndc = _heroNdc.set(h.x, head, h.z).project(this.camera);
     const width = window.innerWidth, height = window.innerHeight;
     const x = (ndc.x + 1) * width / 2, y = (1 - ndc.y) * height / 2;
@@ -11024,6 +11200,20 @@ class App {
   // No day and no night any more — but the sky still tells you something. The
   // light bleeds out of the world as Threat climbs, so a late siege LOOKS like
   // a late siege without ever gating the player on a clock.
+  // Night surges: searchlights and flares (night-art.js), and a dry insect
+  // bed while bugs hold ladders on the walls (a cue, not music).
+  _updateNight(t) {
+    const g = this.game;
+    if (!g || !this.map) return;
+    if (!this.nightArt || this.nightArt.scene !== this.scene) { this.nightArt?.dispose(); this.nightArt = new NightArt(this.scene); }
+    this.nightArt.update(g, this.map, t);
+    const ladders = g.ladders?.size || 0;
+    if (ladders && t >= (this._chitterAt || 0)) {
+      this.audio.chitter?.(Math.min(1, 0.3 + ladders / 12));
+      this._chitterAt = t + 2.2 - Math.min(1.2, ladders * 0.08);
+    }
+  }
+
   _updateDayNight(dt) {
     const g = this.game;
     const dread = g.phase === 'found' ? 0 : Math.min(1, (g.threat || 0) / Math.max(1, THREAT.max * 0.7));
@@ -11052,9 +11242,28 @@ class App {
     this.hemi.color.setRGB(0.78, 0.88, 1).lerp(shadow, (1 - b) * 0.4);
     this.hemi.groundColor.copy(shadow);
     this.amb.intensity = pbr ? (high ? 0.045 : 0.11) : 0.35;
+    if (g.level?.theme?.night) {
+      // A cool night: a dim blue key, so beacons and light strips carry the scene.
+      this.sun.intensity *= 0.5;
+      this.sun.color.lerp(_tmpColD.setRGB(0.62, 0.74, 1), 0.65);
+      this.hemi.intensity *= 0.75;
+    }
     this.amb.color.copy(shadow).lerp(_tmpColD.setRGB(1, 1, 1), 0.45);
     horizon.lerp(shadow, (1 - b) * 0.6);
     top.lerp(shadow, (1 - b) * 0.7);
+    // A night surge: the light drains to a cold blue-black, ground and sky
+    // alike, so the searchlights and flares carry the approaches.
+    const night = g.nightLevel || 0;
+    if (night > 0) {
+      this.sun.intensity *= 1 - 0.82 * night;
+      this.sun.color.lerp(_tmpColD.setRGB(0.55, 0.66, 1), 0.7 * night);
+      this.hemi.intensity *= 1 - 0.72 * night;
+      this.hemi.color.lerp(_tmpColD.setRGB(0.35, 0.45, 0.75), night);
+      this.hemi.groundColor.lerp(_tmpColD.setRGB(0.02, 0.03, 0.06), night);
+      this.amb.intensity *= 1 - 0.78 * night;
+      horizon.lerp(_tmpColD.setHex(0x0c1424), 0.85 * night);
+      top.lerp(_tmpColD.setHex(0x04070e), 0.9 * night);
+    }
     const mid = _tmpColE.copy(top).lerp(horizon, 0.45);
     mid.r = Math.min(1, mid.r * 1.06);
     mid.g = Math.min(1, mid.g * 1.02);
@@ -11062,7 +11271,7 @@ class App {
     this.scene.fog.color.copy(horizon);
     const b2 = b;
     // Windows glow when it's dark.
-    const glow = lerp(0.85, 0, b2);
+    const glow = Math.max(lerp(0.85, 0, b2), 0.9 * (g.nightLevel || 0));
     if (Math.abs(glow - (this._winGlow || 0)) > 0.05) {
       this._winGlow = glow;
       for (const rec of this.buildingMeshes.values()) {
@@ -11389,6 +11598,8 @@ class App {
         case 'zdeath':
           this._presentCue(e);
           this.spawnCorpse(e);
+          // A skitter pops in a small spray of ichor: a few flecks, readable.
+          if (e.enemyType === 'skitter' && visibleInFog(vision, e.x, e.z)) this.burst(e.x, this.map.groundY(e.x, e.z) + 0.35, e.z, { count: 3, color: 0x9dbb34, speed: 1.6, life: 0.35, size: 0.22, up: 1.4 });
           if (e.big && this.audio.eventGain > 0 && performance.now() >= (this._eliteImpactAt || 0)) {
             this._eliteImpactAt = performance.now() + 300;
             this.audio.eliteBreak();
@@ -11484,6 +11695,7 @@ class App {
           break;
         case 'hivemuster':
           this._pingHive(e.x, e.z);
+          if (e.surge) this.audio.chitter?.(1);
           break;
         case 'surge':
           this.audio.alarm();
@@ -11560,7 +11772,10 @@ class App {
           this.ui.showBanner(name+' is under attack!', 'warn', 4000);
           break;
         }
-        case 'gateState': if(e.player===this.myPlayer)this.ui.showBanner(e.blocked?'Gate still open — clear the crossing first.':e.open?'Gate open — anyone can pass.':g.commanderBases?'Gate shut.':'Gate defended — allies can pass.',e.blocked?'warn':'info',1600);break;
+        case 'gateState': if(e.id!=null&&!e.blocked){const gp=this.game.plots.find(p=>p.id===e.id);if(gp?.gate){const gx=gp.gate[0]+.5,gz=gp.gate[1]+.5,col=e.open?0x3ee6d2:0xff7a3d;
+            // A brief, faint ripple in the door's new state colour.
+            this._spawnAbilityRing(gx,gz,{color:col,radius:1,to:3.5,life:.45,opacity:.35,width:.12});}}
+          if(e.player===this.myPlayer)this.ui.showBanner(e.blocked?'Gate still open — clear the crossing first.':e.open?'Gate open — anyone can pass.':(g.commanderBases||gameKit(g)?.doors)?'Gate shut.':'Gate defended — allies can pass.',e.blocked?'warn':'info',1600);break;
         case 'expansionLost': case 'expansionClaimed': {
           if(e.player===this.myPlayer){
             const site=g.map.sites[e.site],name=castleClaimNotes[site?.referenceId]?.[0]||site?.name||'Your outpost';
@@ -11631,6 +11846,23 @@ class App {
           if (e.fx !== undefined) this.stream(e.fx, 0.72, e.fz, e.x, 0.75, e.z, { count: 3, color: 0xff4636, size: 0.34, life: 0.18 });
           this._buildingHitCue(e.x, e.z);
           this.burst(e.x, 0.6, e.z, { count: 2, color: 0x565349, speed: 1.4, life: 0.3, size: 0.35, up: 1.2 });
+          break;
+        case 'breach':
+          // The wall gives: debris and dust, a hard shake, a beat of slow-mo.
+          this.burst(e.x, this.map.groundY(e.x, e.z) + 1.2, e.z, { count: 30, color: 0x5d6168, speed: 4.2, life: 1.2, size: 1.0, up: 3.4 });
+          this.burst(e.x, this.map.groundY(e.x, e.z) + 0.6, e.z, { count: 26, color: 0xb19a74, speed: 2.0, life: 2.0, size: 2.4, up: 1.4, spread: 1.4 });
+          this.shake = Math.max(this.shake, e.gate ? 1.1 : 0.9);
+          this._slowmoT = Math.max(this._slowmoT || 0, 0.7);
+          this.audio.breachBoom?.();
+          break;
+        case 'ladderCollapse':
+          // A chain of bugs peels off the wall: a short punch and a chitin spray.
+          this.burst(e.x, this.map.groundY(e.x, e.z) + 1.6, e.z, { count: Math.min(14, 2 * e.n), color: 0x8a5a32, speed: 2.4, life: 0.6, size: 0.3, up: 1.8 });
+          this.shake = Math.max(this.shake, 0.14);
+          this.audio.chitter?.(0.7);
+          break;
+        case 'flare':
+          this.audio.flarePop?.();
           break;
         case 'bdestroyed':
           this.audio.demolish();
@@ -12123,6 +12355,7 @@ class App {
       this._updateBars();
       this._updateNodeMarkers(t);
       this._updateDayNight(dt);
+      this._updateNight(t);
       this._updateFogOfWar();
       this._updateTutorial(dt);
 
@@ -12240,6 +12473,7 @@ class App {
     this._updatePayCoins(dt);
     this._updateProjectiles(dt);
     this._updateAbilityFx(dt);
+    this._updateGateAnims(dt);
     this.tacticalVisuals.update(dt);
     if (this._preparingBattlefield) return;
     this.renderer.info.reset();

@@ -17,7 +17,7 @@
 //     top entries (docs/leaderboards.md); rewards never wait on a replay.
 import {
   BOSS_DROPS, DIFFICULTY, FIELD_LOOT, ITEMS, LEVELS, PACK_SLOTS, PLOT_KINDS, SIEGE, THREAT, threatClockMult,
-  isLabyrinthLevel, itemInfo, levelById,
+  isKitHold, isLabyrinthLevel, itemInfo, levelById,
 } from './config.js';
 import { ITEM_BASES, hashString, parseItemKey, resolveItem, worldItemLevel } from './items.js';
 import { vendorSellPrice } from './vendor.js';
@@ -178,8 +178,14 @@ export function validateMatchReport(raw, { campaignCleared = 0, lootTable = null
     if (!isLabyrinthLevel(levelId)) return fail('invalid_level');
   } else {
     if (isLabyrinthLevel(levelId)) return fail('invalid_level');
-    const ceiling = Math.max(mode === 'survival' ? LEVELS.length : 1, maxUnlockedCampaignLevel(campaignCleared));
-    if (levelId > ceiling) return fail('level_locked');
+    // The Cauldron is a survival hold only; it sits outside the campaign's
+    // unlock ladder and is never locked behind progress.
+    if (isKitHold(levelId)) {
+      if (mode !== 'survival') return fail('invalid_level');
+    } else {
+      const ceiling = Math.max(mode === 'survival' ? LEVELS.length : 1, maxUnlockedCampaignLevel(campaignCleared));
+      if (levelId > ceiling) return fail('level_locked');
+    }
   }
   const level = levelById(levelId);
   if (!level) return fail('invalid_level');

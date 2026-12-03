@@ -1,4 +1,5 @@
 import { ownedGate } from './castle-gates.js';
+import { gameKit } from './wall-kit.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
 import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
@@ -26,7 +27,7 @@ import { CHAPTER_CULTURES, recruitmentAllowed, CHAPTER_ROSTER_LIMIT, CHAPTER_LEA
 // owns hero state, abilities, building actions, and army stance.
 import {
   PLOT_KINDS, DIFFICULTY, LEVELS, CUSTOM_LEVELS, levelById, isGalaxyLevel, ITEMS, itemInfo, itemMods, PACK_SLOTS,
-  HEROES, HERO_MAX_LEVEL, xpForLevel, abilityRank, LABYRINTH_LEVELS, CULTURE_ARMIES, cultureKey,
+  HEROES, HERO_MAX_LEVEL, xpForLevel, abilityRank, LABYRINTH_LEVELS, CULTURE_ARMIES, cultureKey, CAULDRON_ID, SPILLWAY_ID,
 } from './config.js';
 // These compact stills are generated from the same model used for each playable hero.
 const PORTRAITS = Object.fromEntries(Object.keys(HEROES).map(k => [k, 'assets/heroes/portraits/live_'+k+'.webp']));
@@ -179,6 +180,8 @@ export class UI {
       });
       const gate = event.target.closest('[data-toggle-gate]');
       if (gate) this.cb.onToggleGate?.(Number(gate.dataset.toggleGate), gate.dataset.open === 'true');
+      const door = event.target.closest('[data-reinforce-door]');
+      if (door) this.cb.onReinforceDoor?.(Number(door.dataset.reinforceDoor));
       const building = event.target.closest('[data-inspect-building]');
       if (building) this.cb.onInspectBuilding?.(Number(building.dataset.inspectBuilding));
       const attack = event.target.closest('[data-attack-enemy]');
@@ -1265,6 +1268,8 @@ export class UI {
     if (!open) return;
     this._customMaps = [...LABYRINTH_LEVELS.map((level) => ({ value: `lab-${level.id}`, level: level.id, mode: 'labyrinth', name: `🌀 ${level.name}` })), ...LEVELS.map((level) => ({ value: `lv-${level.id}`, level: level.id, mode: 'campaign', name: `⚔️ ${level.name}` }))];
     this._customMaps.push({ value: 'survival-1', level: 1, mode: 'survival', name: '💀 Endless Siege' });
+    this._customMaps.push({ value: `survival-${CAULDRON_ID}`, level: CAULDRON_ID, mode: 'survival', name: '☠️ The Cauldron' });
+    this._customMaps.push({ value: `survival-${SPILLWAY_ID}`, level: SPILLWAY_ID, mode: 'survival', name: '🌊 The Spillway' });
     this.root.querySelector('#cu-map').innerHTML = this._customMaps.map((map) => `<option value="${map.value}">${map.name}</option>`).join('');
     if (selectedMap) this.root.querySelector('#cu-map').value = `${selectedMap.mode === 'labyrinth' ? 'lab' : selectedMap.mode === 'campaign' ? 'lv' : 'survival'}-${selectedMap.level}`;
     const diff = this.root.querySelector('#cu-diff'); diff.innerHTML = '';
@@ -2887,6 +2892,8 @@ export class UI {
       this.selectedLevel = allUnlocked ? 1 : cleared + 1;
       ids = LEVELS.map((l) => l.id);
       if (this._customBattle) ids.push(...CUSTOM_LEVELS.filter(l => l.castleFlagship || (l.laneTest && !l.laneDuel) || (this._allowLocalStudy && globalThis.__castleThreeSeatPreview === true && ['localhost','127.0.0.1','[::1]'].includes(globalThis.location?.hostname))).map(l => l.id));
+      // Survival rosters end with the kit holds: the maps built for the mode.
+      if (mode === 'survival') ids.push(CAULDRON_ID, SPILLWAY_ID);
       if (allUnlocked || cleared >= LEVELS.length) {
         for (let id = LEVELS.length + 1; id <= Math.max(cleared + 1, LEVELS.length + 1); id++) ids.push(id);
       }
@@ -2909,7 +2916,7 @@ export class UI {
       card.disabled = locked;
       card.innerHTML = `
         <canvas class="lvmap" width="80" height="80"></canvas>
-        ${lv.castleTrial || lv.laneTest || lv.terrainStudy ? '' : `<span class="lvnum">${done ? '✅' : locked ? '🔒' : lv.galaxy ? '🌌' : lv.id}</span>`}
+        ${lv.castleTrial || lv.laneTest || lv.terrainStudy || lv.kitHold ? '' : `<span class="lvnum">${done ? '✅' : locked ? '🔒' : lv.galaxy ? '🌌' : lv.id}</span>`}
         <b>${lv.name}</b>
         <small>${lv.blurb}</small>
         <span class="lvland">🗺️ ${land} · 🏰 ${city}</span>
@@ -3039,6 +3046,8 @@ export class UI {
       if (choice && !choice.disabled) this.cb.onBuildOrder?.(Number(choice.dataset.plot), choice.dataset.buildChoice || null);
       const gate = event.target.closest('[data-toggle-gate]');
       if (gate) this.cb.onToggleGate?.(Number(gate.dataset.toggleGate), gate.dataset.open === 'true');
+      const door = event.target.closest('[data-reinforce-door]');
+      if (door) this.cb.onReinforceDoor?.(Number(door.dataset.reinforceDoor));
       const cancel = event.target.closest('[data-build-cancel]');
       if (cancel) this.cb.onBuildCancel?.(Number(cancel.dataset.plot));
       if (event.target.closest('[data-build-close]')) this.cb.onBuildClose?.();
@@ -3211,6 +3220,8 @@ export class UI {
       for (const gate of gates) {
         const action = gate.gateOpen ? 'Close gate' : 'Open gate';
         purchasable.push(`<button type="button" class="tbtn" data-toggle-gate="${gate.id}" data-open="${!gate.gateOpen}"><span>${action}</span></button>`);
+        const nextDoor = gameKit(game)?.doors?.tiers[(gate.doorTier | 0) + 1];
+        if (nextDoor) purchasable.push(`<button type="button" class="tbtn" data-reinforce-door="${gate.id}" ${game.goldFor(player) >= nextDoor.cost ? '' : 'disabled'}><span>Reinforce: ${escapeHtml(nextDoor.name)}</span><small>${nextDoor.cost} gold</small></button>`);
       }
       const rows = plots.map(plot => {
         const name = plot.name || (fortificationFamily(plot) === 'gate' ? 'Gate' : PLOT_KINDS[plot.kind].name);
@@ -3361,6 +3372,7 @@ export class UI {
     const soloLongSiege = game.level.castleFlagship && game.ironRain && !game.commanderBases;
     const raiders = soloLongSiege && game.zombies.some(zombie => zombie.wave && !zombie.dead);
     const specialist = siege.filter(front => front.roster && front.seconds <= 7).sort((a, b) => a.seconds - b.seconds)[0];
+    const clock = game.waveClock?.();
     q('#r-day').innerHTML = game.level.terrainStudy ? '<b>Terrain exploration</b>' : founding
       ? game.castleCapture ? '<b>Scout a ruin</b>' : '🏳️ <b>Claim your ground</b>'
       : game.ironRain?.prep > 0
@@ -3371,6 +3383,8 @@ export class UI {
           ? `${['🕯️ <b>Quiet</b>', '👣 <b>Something follows</b>', '☠️ <b>The pursuit</b>', '🚨 <b>The flood</b>'][game.pursuitStage || 0]}<i class="threatbar" style="--f:${Math.min(100, ((game.pursuitTime || 0) / 360) * 100).toFixed(0)}%"></i>`
           : game.mode === 'daily'
             ? `⚔️ <b>Wave ${game.dailyCleared || 0}/${game.daily?.waves?.length || 0}</b>`
+            : clock?.typed
+              ? `<b class="wave-clock">${waveClockText(clock)}${gateStateText(game)}</b><i class="threatbar" style="--f:${(frac * 100).toFixed(0)}%"></i>`
             : specialist
               ? `<b>${specialist.roster.warning} ${specialist.seconds}s</b>`
               : launch !== null && (launch <= 15 || (soloLongSiege && !raiders))
@@ -5645,4 +5659,25 @@ export class UI {
       drawControlledHero(ctx, controlledHero, N / (top.clientWidth || N));
     }
   }
+}
+
+// "Wave 2 · Spitters · next 0:15": the wave on the field and the countdown to
+// the next one (named before the first wave lands).
+function waveClockText(clock) {
+  const left = Math.max(0, Math.ceil(clock.seconds));
+  const t = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  const boss = clock.boss ? ' · boss' : '';
+  if (clock.current > 0 && clock.currentType) return `Wave ${clock.current} · ${escapeHtml(clock.currentType.label)} · next ${t}${boss}`;
+  return `Wave ${clock.number} · ${escapeHtml(clock.type.label)} · ${t}${boss}`;
+}
+
+// Gate state at a glance: how many outer kit doors stand open (green) or shut (red).
+function gateStateText(game) {
+  let gates = (game.plots || []).filter((p) => p.kind === 'wall' && p.gate && typeof p.gateOpen === 'boolean'
+    && (game.buildings || []).some((b) => b.alive && b.plotId === p.id && b.gate));
+  // Only the outer doors decide where the horde gets in.
+  if (gates.some((p) => p.role === 'rampart')) gates = gates.filter((p) => p.role === 'rampart');
+  if (!gates.length) return '';
+  const open = gates.filter((p) => p.gateOpen).length;
+  return ` · <span style="color:#3ee6d2">▲ ${open} open</span> <span style="color:#ff9a62">■ ${gates.length - open} shut</span>`;
 }

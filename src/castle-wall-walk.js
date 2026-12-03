@@ -166,9 +166,39 @@ export function orderDeck(g, u, x, z) {
   return false;
 }
 
+// A kit rampart deck (wall-manning.js): one tile, boarded straight from the
+// open tile beside it. It is not part of the authored wall-walk network.
+function tickKitDeck(g, u, dt) {
+  const d = u.deck;
+  const ax = d.x + .5 + d.dx, az = d.z + .5 + d.dz, live = g.occ[g.map.idx(d.x, d.z)] === d.id;
+  if (!live || !g._safeTile(ax, az)) {
+    if (d.climb) [u.x, u.z] = g._reseat(ax, az) || [ax, az];
+    delete u.deck;
+    return false;
+  }
+  // An explicit order outranks Defend: climb down, then let the hold point run.
+  const want = !u.holdOrder && !d.leave && (g.stanceFor?.(u.ownerSeat) ?? g.stance) === 'defend';
+  if (!d.climb && !want) { delete u.deck; return false; }
+  if (!d.climb) {
+    const dx = ax - u.x, dz = az - u.z, n = Math.hypot(dx, dz);
+    if (n > .16) {
+      u.moving = g._moveActor(u, dx / n, dz / n, u.def.speed * .85, Math.min(dt, n / (u.def.speed * .85)), ax, az);
+      u.facing = Math.atan2(dx, dz);
+      return true;
+    }
+  }
+  d.climb = Math.min(1, Math.max(0, d.climb + (want ? 1 : -1) * dt / .9));
+  u.x = ax - d.dx * d.climb;
+  u.z = az - d.dz * d.climb;
+  u.moving = d.climb > 0 && d.climb < 1;
+  if (!d.climb) delete u.deck;
+  return true;
+}
+
 export function tickDeck(g, u, dt) {
   const d = u.deck;
   if (!d) return false;
+  if (d.kit) return tickKitDeck(g, u, dt);
   const net = deckNetwork(g), key = g.map.idx(d.x, d.z), current = net.tiles.get(key);
   if (current?.id !== d.id) {
     if (d.climb) [u.x, u.z] = g._reseat(u.x, u.z) || [u.x, u.z];
@@ -179,8 +209,9 @@ export function tickDeck(g, u, dt) {
     d.mode = 'station';
     if (d.climb === 1) d.height = current.top - g.map.groundY(u.x, u.z);
   }
-  const want = d.mode === 'manual' ? u.holdOrder
-    : !u.holdOrder && (g.stanceFor?.(u.ownerSeat) ?? g.stance) === 'defend';
+  // Wall manning can call a unit down (d.leave) to cover another stretch.
+  const want = !d.leave && (d.mode === 'manual' ? u.holdOrder
+    : !u.holdOrder && (g.stanceFor?.(u.ownerSeat) ?? g.stance) === 'defend');
   const leaving = !want || d.mode === 'leave';
   if (d.climb === 1 && leaving && d.mode !== 'exit') {
     const ramps = safeRamps(g, u), routes = deckRoutes(g, current);

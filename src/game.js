@@ -8,13 +8,15 @@ import {
 } from './combined-arms.js';
 import { fogVisionSources, visibleInFog } from './fog-of-war.js';
 import {occupationIntro} from './castle-capture-tutorial.js';
-import {ownedGate,setCastleGate} from './castle-gates.js';
+import {ownedGate,setCastleGate,reinforceDoor} from './castle-gates.js';
 import {OCCUPATION_AWARD,captureStatus,tickOccupation} from './castle-occupation.js';
 import {CHARTER,expansionQuote,expansionAt,claimExpansion,loseExpansion} from './castle-expansions.js';
 import {newCastleRelations,offerCastleAlliance} from './castle-relations.js';
 import {seatAllied,unitSeat,raidTarget,rivalContact,strikeRival,finishCastleSides} from './castle-rival-combat.js';
 import {castleScoutArrivals} from './castle-scout-arrivals.js';
 import {station,tickDeck,wallHeight,orderDeck} from './castle-wall-walk.js';
+import {gameKit,doorTier,waveTypeAt,waveIndexAt,waveElapsed,WAVE_TYPES} from './wall-kit.js';
+import {rampartLayer,rampartStep,rampartStand,deckSegment,RAMPART_RANGE} from './rampart.js';
 import { STRONGHOLDS, fortressTiles, scheduleCastleOpening } from './castle-strongholds.js';
 import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
@@ -52,6 +54,10 @@ import {
 } from './config.js';
 import {createBuilders, updateBuilders, builderCommand, supportsBuilderOpening, refreshBuilderWorkforce, crewUpgradeReady, workforceForBuilding} from './builders.js';
 import { FlowField } from './flowfield.js';
+import { manWalls, MANNING } from './wall-manning.js';
+import { updateNight, snapNight, restoreNight } from './night.js';
+import { noteBreach, updateBreaches, wingGates, snapBreaches, restoreBreaches } from './breach.js';
+import { swarmRules, updatePiles, pressWall, stepClimb, addCorpse, surroundPoints, funnels, snapPiles, restorePiles, snapLadders, restoreLadders, floodSteer } from './swarm.js';
 import { hiveRoster } from './hive-rosters.js';
 import { generatePlots } from './plots.js';
 import { CLAIM_SECONDS, CLAIM_RADIUS, DAILY_UNCLAIMED_SECONDS, KEEP_PRICE, townClaimRadius, heroOnSite, supportsInstantTownClaim } from './claim.js';
@@ -120,6 +126,9 @@ export const isCompatibleSnapshot = snap => {
   const level = levelById(snap.level || 1);
   return !level?.reconstruction || snap.layoutVersion === level.layoutVersion;
 };
+
+// A dead swarm bug is worth this share of an ordinary kill's coin.
+const SWARM_PURSE = 0.4;
 
 export class Game {
   // heroKeys: a hero key string (solo) or an array of keys (co-op, one per player).
@@ -192,6 +201,11 @@ export class Game {
     // tuned around — enough for any of the three openings (Cottage/Field,
     // Tower, Militia Camp) the first siege asks them to choose between.
     const economy = { startGold: START_GOLD, income: 1, pressure: 1, ...(this.level.economy || {}) };
+    // A wall-kit survival map pays from kills only; the walls are the spend.
+    const kitEconomy = this.mode === 'survival' ? gameKit(this)?.survival : null;
+    if (kitEconomy) economy.income = kitEconomy.income;
+    this.killGold = kitEconomy?.killGold ?? 1;
+    this.waveNo = 0;
     this.economy = { ...economy, startGold: economy.startGold + (this.level.castleFlagship && (snap ? !!snap.commanderBases : Array.isArray(heroKeys) && heroKeys.length > 1) ? 0 : KEEP_PRICE) };
     this.boss = null;
     this.rngSeed = Number.isInteger(opts?.rngSeed) ? opts.rngSeed >>> 0 : 999;
@@ -217,6 +231,11 @@ export class Game {
     // The mirror field for the living: walls block, gates are the way through.
     // A squad caught inside its own rampart descends this to the nearest gate.
     this.exitField = new FlowField(map);
+    // Swarm surges: corpse piles at the wall foot (state) and the field the
+    // surge reads, where a wall is nearly open ground (derived, built with
+    // the main field when the level runs surges).
+    this.piles = new Map();
+    this.swarmFlow = null;
     this.flowDirty = true;
     this.flowTimer = 0;
 
@@ -345,6 +364,7 @@ export class Game {
       if (this.mode === 'daily') this._installDaily(opts?.daily);
       if (this.mode === 'labyrinth') this._setupLabyrinth();
       else if (this.level.laneTest) this._setupLaneTest();
+      else if (this.level.kitHold) this._setupCauldron();
       else this._setupStart();
     }
   }
@@ -435,8 +455,13 @@ export class Game {
       // a restored one must too.
       flowDirty: !!this.flowDirty,
       timers: {
-        incomeT: snapNum(this.incomeT), incomeAcc: snapNum(this._incomeAcc), incomeRate: snapNum(this.incomeRate),
+        waveNo: this.waveNo | 0, incomeT: snapNum(this.incomeT), incomeAcc: snapNum(this._incomeAcc), incomeRate: snapNum(this.incomeRate),
         nodeT: snapNum(this._nodeT), campT: snapNum(this._campT), supportT: snapNum(this._supportT), armyPeakSampleAt: snapNum(this._armyPeakSampleAt), bossSpawnT: this.bossSpawnT != null ? snapNum(this.bossSpawnT) : null,
+        // The under-attack alert's cooldown: its message takes an id.
+        ...(this._uaT != null ? { uaT: snapNum(this._uaT) } : {}),
+        ...(this._flood ? { flood: [this._flood.wave, this._flood.left] } : {}),
+        ...(this._swarmPurse ? { swarmPurse: this._swarmPurse } : {}),
+        ...(this._manT != null ? { manT: snapNum(this._manT) } : {}),
       },
       brews: this.brews.map((b) => ({
         x: snapNum(b.x), z: snapNum(b.z), r: snapNum(b.r),
@@ -454,7 +479,7 @@ export class Game {
       },
       rng: this.rng.getState(), nextId: getNextId(), steps: this.steps, rngSeed: this.rngSeed, lootSerial: this._lootSerial || 0,
       plots: this.plots.map((p) => ({
-                id: p.id, ...(ownedGate(this,p)?{gateOpen:!!p.gateOpen}:{}), ...(p.kind==="outpost" && p.ownerSeat!=null?{ownerSeat:p.ownerSeat}:{}), tier: p.tier, paid: 0, branch: p.branch,
+                id: p.id, ...(ownedGate(this,p)?{gateOpen:!!p.gateOpen}:{}), ...(p.doorTier?{doorTier:p.doorTier}:{}), ...(p.kind==="outpost" && p.ownerSeat!=null?{ownerSeat:p.ownerSeat}:{}), tier: p.tier, paid: 0, branch: p.branch,
         work: p.work ? {
           mode: p.work.mode, cost: snapNum(p.work.cost), time: snapNum(p.work.time),
           left: snapNum(p.work.left), branch: p.work.branch || null,
@@ -553,7 +578,16 @@ export class Game {
         spawnT: snapNum(z.spawnT || 0), roarT: snapNum(z.roarT || 0), bossPhase: z.bossPhase || 0,
         // A spitter mid-volley holds still while _spitTarget is set.
         spit: z._spitTarget ? z._spitTarget.id : null,
+        ...(z.swarm ? { swarm: 1, pressK: z.pressK ?? null, pressT: snapNum(z.pressT || 0),
+          climb: z.climb ? { ...z.climb } : null,
+          ...(z.ladderK != null ? { ladderK: z.ladderK, latch: [z.latchX, z.latchZ] } : {}),
+          ...(z.fall ? { fall: { ...z.fall } } : {}),
+          ...(z.pour ? { pour: 1 } : {}) } : {}),
       }]),
+      piles: snapPiles(this),
+      ladders: snapLadders(this),
+      breaches: snapBreaches(this),
+      night: snapNight(this),
     };
   }
 
@@ -627,6 +661,7 @@ export class Game {
       this._pruneUnreachable(this.checkpoint);
     }
     const timers = snap.timers || {};
+    this.waveNo = timers.waveNo ?? this.waveNo ?? 0;
     this.incomeT = timers.incomeT ?? this.incomeT;
     this._incomeAcc = timers.incomeAcc ?? 0;
     this.incomeRate = timers.incomeRate ?? 0;
@@ -634,6 +669,10 @@ export class Game {
     this._campT = timers.campT ?? 0;
     this._supportT = timers.supportT ?? 0;
     this._armyPeakSampleAt = timers.armyPeakSampleAt ?? 0;
+    if (timers.uaT != null) this._uaT = timers.uaT;
+    this._swarmPurse = timers.swarmPurse || 0;
+    this._flood = timers.flood ? { wave: timers.flood[0], left: timers.flood[1] } : undefined;
+    if (timers.manT != null) this._manT = timers.manT;
     this.bossSpawnT = timers.bossSpawnT ?? null;
     (snap.nests || []).forEach(([hp, alive, musterT, defendT, specialistReadyAt], i) => {
       if (this.nests[i]) {
@@ -680,7 +719,9 @@ export class Game {
       const p = this.plots.find((o) => o.id === ps.id);
       if (p) {
         if(this.commanderBases && p.kind==="outpost")p.ownerSeat=ps.ownerSeat;
-        if(ownedGate(this,p))p.gateOpen=ps.gateOpen??!!this.commanderBases;
+        // A pre-door save on a door kit keeps friendly passage.
+        if(ownedGate(this,p))p.gateOpen=ps.gateOpen??(gameKit(this)?.doors&&!this.commanderBases?true:!!this.commanderBases);
+        if(ps.doorTier)p.doorTier=ps.doorTier;
         p.tier = ps.tier; p.paid = 0; p.branch = ps.branch;
         p.work = ps.work && ps.work.mode ? {
           mode: ps.work.mode, cost: ps.work.cost, time: ps.work.time, left: ps.work.left,
@@ -848,6 +889,10 @@ export class Game {
         this.units = this.units.filter((u) => u !== h);
       }
     }
+    restorePiles(this, snap.piles);
+    restoreLadders(this, snap.ladders);
+    restoreBreaches(this, snap.breaches);
+    restoreNight(this, snap.night);
     for (const [type, x, z, hp, state, wave, boss, enraged, meta = {}] of snap.zombies) {
       let zb = null;
       if (boss) {
@@ -877,6 +922,14 @@ export class Game {
       if (meta.spawnT != null) zb.spawnT = meta.spawnT;
       if (meta.roarT != null) zb.roarT = meta.roarT;
       zb.bossPhase = meta.bossPhase || 0;
+      if (meta.swarm) {
+        zb.swarm = true; zb.pressK = meta.pressK ?? null; zb.pressT = meta.pressT || 0;
+        zb.climb = meta.climb ? { ...meta.climb } : null;
+        zb.ladderK = meta.ladderK ?? null;
+        [zb.latchX, zb.latchZ] = meta.latch || [0, 0];
+        zb.fall = meta.fall ? { ...meta.fall } : null;
+        zb.pour = meta.pour ? 1 : 0;
+      }
       if (enraged) {
         zb.enraged = true;
         zb.def = { ...zb.def, speed: zb.def.speed * 1.5, chase: zb.def.chase * 1.5, dmg: Math.round(zb.def.dmg * 1.3) };
@@ -987,6 +1040,35 @@ export class Game {
     this.gold = this.level.economy.startGold;
     this.messages.length = 0;
     this.msg('Twin Outposts: troops push by default. Upgrade your base or fight beside the wave. Destroy the East Outpost to win.', 'info');
+  }
+
+  // ---------- the Cauldron setup ----------
+
+  // The survival hold opens standing: the Keep, both rings, the bastion and
+  // ward towers and the militia camp by the south-east gate are already up, the
+  // gate towers are stakes for the players to raise, and the purse is for
+  // growing the town behind the inner wall. The heroes muster on the war road
+  // nearest the first nest, and the first surge waits for them to get inside.
+  _setupCauldron() {
+    this.phase = 'found';
+    this.claims = [];
+    this.foundedAt = null;
+    const N = this.map.size;
+    const site = this.map.sites
+      .map((s, idx) => ({ s, idx, d: Math.hypot(s.x - N / 2, s.z - N / 2) }))
+      .sort((a, b) => a.d - b.d)[0];
+    this.heroSetups.forEach((e, i) => this._spawnHero(e.k, site.s.x - 2 + (i % 2) * 3, site.s.z + 7 + Math.floor(i / 2) * 2, e.camp));
+    this.foundCity(site.idx, 0);
+    for (const plot of this.plots) {
+      if (plot.kind === 'wall' || (plot.kind === 'tower' && (plot.bastion || plot.innerGate))) this._construct(plot, true);
+    }
+    const militia = this.plots.find((p) => p.kind === 'camp_militia');
+    if (militia) this._construct(militia, true);
+    this.nests.forEach((n, i) => { n.musterT = 45 + i * 10; });
+    this.gold = this.level.economy.startGold;
+    this.stance = 'defend';
+    this.messages.length = 0;
+    this.msg(`${this.level.name}: the hold is yours and the first surge is on its way. Raise the gate towers, grow the ward, and hold every lane.`, 'info');
   }
 
   _setupStart() {
@@ -1378,6 +1460,24 @@ export class Game {
       detail: this.firstSiegeRelief()?'Gold contacts mark the first attack. Hunt down the remaining spitters.':'New attacks are arriving. Clear the gold-marked enemies to finish the first defense.',
     };
     return null;
+  }
+
+  // The next wave, for the HUD: seconds to the soonest muster (or the next
+  // front assault once the hives are dead) and its wave type. Read-only.
+  waveClock() {
+    if (this.phase !== 'live' || this.over) return null;
+    const kit = this.mode === 'survival' && gameKit(this);
+    if (kit?.wavePeriod) {
+      const left = kit.wavePeriod - (waveElapsed(this) % kit.wavePeriod);
+      const now = this.waveNo | 0;
+      return { seconds: Math.max(0, left), number: now + 1, type: waveTypeAt(this, now + 1), typed: true,
+        current: now, currentType: now > 0 ? waveTypeAt(this, now) : null, boss: (now + 1) % 5 === 0 };
+    }
+    const live = this.nests.filter((n) => n.alive && !n.offMap);
+    const seconds = live.length ? Math.min(...live.map((n) => n.musterT))
+      : (SURVIVAL_ASSAULT_TICKS - ((this.steps || 0) % SURVIVAL_ASSAULT_TICKS)) * SIM_DT;
+    return { seconds: Math.max(0, seconds), number: (this.waveNo | 0) + 1,
+      type: kit ? waveTypeAt(this, (this.waveNo | 0) + 1) : WAVE_TYPES.mixed, typed: !!kit };
   }
 
   upcomingSiege() {
@@ -2151,8 +2251,9 @@ export class Game {
           this._addBuilding(plot, x, z, def, arch.has(x + ',' + z));
         }
       } else {
+        const doors = gameKit(this)?.doors ? doorTier(gameKit(this), plot).hpMult : 1;
         for (const b of this.buildings) {
-          if (b.plotId === plot.id) { b.def = def; b.maxHp = this._bhp(def, plot.kind); b.hp = b.maxHp; }
+          if (b.plotId === plot.id) { b.def = def; b.maxHp = Math.round(this._bhp(def, plot.kind) * (b.gate ? doors : 1)); b.hp = b.maxHp; }
         }
       }
     } else if (plot.tier === 1) {
@@ -2221,9 +2322,11 @@ export class Game {
     }
     this._occStamp = (this._occStamp || 0) + 1;
     if(gate && ownedGate(this,plot)){
-      plot.gateOpen??=false;
+      const kit=gameKit(this);
+      plot.gateOpen??=(kit?.doors?.startOpen?.[plot.role]??false);
+      if(kit?.doors){b.maxHp=Math.round(b.maxHp*doorTier(kit,plot).hpMult);if(hp==null)b.hp=b.maxHp;}
       if(plot.gateOpen)this.occ[z*this.map.size+x]=0;
-      if(!this.commanderBases)this.gateIds.add(b.id);
+      if(!this.commanderBases&&!kit?.doors)this.gateIds.add(b.id); // a shared castle gate stays friendly-passable; a kit door shut is solid to all
     }else if(gate)this.gateIds.add(b.id);
     const N = this.map.size;
     // Eject anyone standing on the fresh foundation — you pay standing ON the
@@ -2659,6 +2762,12 @@ export class Game {
       if (this.stanceFor(b.ownerSeat) === 'defend') this._anchorDefense(b.ownerSeat);
       this._maybeLastCenterLost(b.ownerSeat);return;
     }
+    // A kit wall tile or door down: the swarm pours in, the stretch's troops
+    // fall back to the next line.
+    const breach = byZombie && b.kind === 'wall' ? noteBreach(this, b) : null;
+    // The presentation's cue: shake, dust, a beat of slow-mo (render-only).
+    if (breach) this.emit({ type: 'breach', x: b.cx, z: b.cz, gate: this.gateIds.has(b.id) || !!this.plots.find((q) => q.id === b.plotId)?.gate, into: breach.into });
+    if (breach && this.stanceFor(b.ownerSeat ?? 0) === 'defend') this._anchorDefense(b.ownerSeat ?? 0);
     if (byZombie) {
       // A line can lose several cells in one combat tick. Keep its remaining
       // defenders posted until the entire section falls.
@@ -2688,7 +2797,10 @@ export class Game {
       const plot = this.plots.find((p) => p.id === b.plotId);
       if (plot) plot.ruined = true;
       // Nothing rebuilds itself any more — a ruin is a bill.
-      this.msg(b.kind === 'wall'
+      const open = breach?.into > 0 ? wingGates(this, breach.into).filter((q) => q.gateOpen) : [];
+      this.msg(open.length
+        ? `🧱 The wall is breached! Shut the ${open.map((q) => q.name || 'Ward Gate').join(' and ')} to seal that wing.`
+        : b.kind === 'wall'
         ? '🧱 The wall is breached! Select the gate and rebuild it.'
         : `${PLOT_KINDS[b.kind].icon} ${b.def.name} destroyed! Select the ruin and rebuild it at half price.`, 'bad');
     }
@@ -2727,6 +2839,7 @@ export class Game {
     this._updateIncome(dt);
     this._updateScouting();
     if(this.level.castleFlagship)tickCastleQuests(this,dt);
+    if (this.mode === 'survival') this._updateKitWaves();
     if (pressureDt > 0) this._updateHives(pressureDt);
     this._updateNodeBlight(dt);
     this._updateNodes(dt);
@@ -3057,11 +3170,42 @@ export class Game {
     }
   }
 
+  // Kit survival runs on shared waves: one number and type per window, so all
+  // hives mustering inside it march as the same wave.
+  _updateKitWaves() {
+    if (this.phase !== 'live' || this.over || !gameKit(this)) return;
+    const idx = waveIndexAt(this);
+    if (idx <= (this.waveNo | 0)) return;
+    this.waveNo = idx;
+    const type = waveTypeAt(this, idx);
+    this.emit({ type: 'wave', number: idx, kind: type.key || null, x: this.hq?.cx || 0, z: this.hq?.cz || 0 });
+    if (idx % 5 === 0 && !this.boss) this._spawnBoss(null);
+  }
+
   _hiveMuster(nest, mult, firstSiege = false, roster = null) {
     if (!nest.alive || nest.offMap) return;
     const coopMult = 1 + 0.4 * (this.heroKeys.length - 1);
     const share = 3 / Math.max(3, this.nests.length);
-    const w = hiveSquad(this.threat, hordeCountMult(this.diff.mult) * this.level.mult * this.economy.pressure * coopMult * mult * share, this._mixThreat());
+    // A wall-kit survival map names its waves: each muster is the next type.
+    const typed = this.mode === 'survival' && gameKit(this) && !firstSiege && this.waveNo > 0 ? waveTypeAt(this, this.waveNo) : null;
+    const w = hiveSquad(this.threat, hordeCountMult(this.diff.mult) * this.level.mult * this.economy.pressure * coopMult * mult * share * (typed?.size || 1), this._mixThreat());
+    if (typed?.mix) { w.types = typed.mix; roster = null; }
+    // A surge comes from every side at once, not out of this hive.
+    if (typed?.surround) {
+      // A surge is a flood, not a squad: the kit sets how many come.
+      const S = swarmRules(this);
+      // The wave's flood is one budget shared by every nest's musters; it
+      // swells as the waves go on.
+      let flood = 0;
+      if (S?.surgeBugs) {
+        if (this._flood?.wave !== this.waveNo) this._flood = { wave: this.waveNo, left: Math.round(S.surgeBugs * Math.min(1.3, 0.7 + 0.05 * this.waveNo) * hordeCountMult(this.diff.mult) * coopMult) };
+        flood = Math.min(this._flood.left, Math.ceil(S.surgeBugs / Math.max(1, this.nests.length) * mult));
+      }
+      const n = this._spawnSurround(S?.surgeBugs ? flood : w.size, w.types);
+      if (this._flood) this._flood.left = Math.max(0, this._flood.left - flood); // a blocked spawn point is forfeit
+      if (n) this.emit({ type: 'hivemuster', x: nest.x, z: nest.z, n, surge: true });
+      return;
+    }
     // Ground the hive holds is where part of its muster ACTUALLY appears. This
     // moves pressure closer to you without adding any more of it — so taking a
     // hive-held node is worth doing for position, not just for income.
@@ -3128,8 +3272,12 @@ export class Game {
     const mult = hordeCountMult(this.diff.mult) * this.level.mult * this.economy.pressure * (1 + 0.4 * (this.heroKeys.length - 1));
     const squad = hiveSquad(this.threat, mult, this._mixThreat());
     const active = this.zombies.reduce((count, z) => count + (z.wave && !z.dead ? 1 : 0), 0);
-    const size = Math.min(squad.size, Math.max(0, Math.max(40, 4 * squad.size) - active));
-    const spawned = this._spawnHorde(size, [], squad.types, front);
+    const room = Math.max(0, Math.max(40, 4 * squad.size) - active);
+    // A typed wave scales the squad, never the reinforcement cap.
+    const kitF = this.mode === 'survival' && gameKit(this);
+    const typedF = kitF && this.waveNo > 0 ? waveTypeAt(this, this.waveNo) : null;
+    const size = Math.min(Math.round(squad.size * (typedF?.size || 1)), room);
+    const spawned = typedF?.surround ? this._spawnSurround(size, typedF.mix) : this._spawnHorde(size, [], typedF?.mix || squad.types, front);
     if (spawned) {
       this.emit({type:'horde', wave:spawned, x:front.x, z:front.z});
       this.emit({type:'ping', x:front.x, z:front.z});
@@ -3912,6 +4060,11 @@ export class Game {
       groups.get(home).troops.push(troop);
     }
     for (const [home, { forward, troops: group }] of groups) {
+      // Defend at home: man the walls, every side, leaning to the pressure.
+      if (!forward && this.stanceFor(group[0].ownerSeat) === 'defend' && home?.alive) {
+        for (const troop of group) station(this, troop, null);
+        if (manWalls(this, home, group)) continue;
+      }
       const perimeter = this.stanceFor(group[0].ownerSeat) === 'defend' ? this._defensePerimeter(home) : [];
       group.forEach((troop, index) => {
         station(this, troop, forward);
@@ -4092,7 +4245,8 @@ export class Game {
 
   heroRange(h) {
     const w = h.weapon || h.def;
-    return w.range + ((h.mods && h.mods.range) || 0) + spellRangeBonus(h);
+    return w.range + ((h.mods && h.mods.range) || 0) + spellRangeBonus(h)
+      + (deckSegment(this, h) >= 0 ? RAMPART_RANGE : 0); // the wall top sees further
   }
 
   heroUltDamageMult(h) {
@@ -4286,6 +4440,7 @@ export class Game {
       }
       case 'towerpri': this.cycleTowerPriority(c.p || 0,c.id??null); break;
       case 'setGate': setCastleGate(this,c.p,c.id,c.open);break;
+      case 'reinforceDoor': reinforceDoor(this,c.p,c.id);break;
       case 'found':
         if(this.commanderBases && !this.castleCapture)this.foundCity(c.s,c.p||0);
         else this.claimTown(c.s,c.p||0);
@@ -4767,9 +4922,18 @@ export class Game {
     const directHero = a.hero && gx == null;
     // If somehow inside a building footprint, any walkable step out is legal.
     const occupied = this.occ[(a.z | 0) * this.map.size + (a.x | 0)];
-    const trapped = (occupied > 0 && !this.gateIds.has(occupied))
-      || !this.map.isWalkable(a.x | 0, a.z | 0);
+    // A hero on a rampart walk stands on a wall tile by right: the walk has its
+    // own step rule (rampart.js) — along the segment, or down its own ramps.
+    const walk = a.hero ? rampartLayer(this) : null;
+    const fromK = (a.z | 0) * this.map.size + (a.x | 0);
+    const decked = !!walk && deckSegment(this, a) >= 0;
+    const trapped = !decked && ((occupied > 0 && !this.gateIds.has(occupied))
+      || !this.map.isWalkable(a.x | 0, a.z | 0));
     const pass = (x, z) => {
+      if (walk && !trapped) {
+        const tx = x | 0, tz = z | 0;
+        return tx >= 0 && tz >= 0 && tx < walk.N && tz < walk.N && rampartStep(this, walk, fromK, tz * walk.N + tx);
+      }
       if (!this.map.isWalkable(x | 0, z | 0)) return false;
       if (trapped) return true;
       const id = this.occ[(z | 0) * this.map.size + (x | 0)];
@@ -4852,21 +5016,27 @@ export class Game {
   // `full` floods the whole map instead of the planner's window — used only
   // for a route's destination (a handful of distinct tiles), never per
   // waypoint, so the cost stays a few floods per building change.
-  _goalField(gx, gz, full = false) {
+  _goalField(gx, gz, full = false, climber = false) {
     const N = this.map.size, R = 36;
+    const walk = climber ? rampartLayer(this) : null;
     const W = full ? N : R * 2 + 1;
     const cx = Math.max(0, Math.min(N - 1, gx | 0)), cz = Math.max(0, Math.min(N - 1, gz | 0));
     const stamp = this._occStamp || 0;
     if (!this._goalFields || this._goalStamp !== stamp) { this._goalFields = new Map(); this._goalStamp = stamp; }
-    const key = cz * N + cx + (full ? N * N : 0);
+    const key = cz * N + cx + (full ? N * N : 0) + (walk ? 2 * N * N : 0);
     let f = this._goalFields.get(key);
     if (f) return f;
     const ox = full ? 0 : cx - R, oz = full ? 0 : cz - R;
     const d = new Int16Array(W * W).fill(-1);
     const q = new Int32Array(W * W);
     const occ = this.occ;
-    const pass = (x, z) => x >= 0 && z >= 0 && x < N && z < N && this.map.isWalkable(x, z)
-      && (occ[z * N + x] === 0 || this.gateIds.has(occ[z * N + x]));
+    const pass = walk
+      ? (x, z) => x >= 0 && z >= 0 && x < N && z < N && rampartStand(this, walk, z * N + x)
+      : (x, z) => x >= 0 && z >= 0 && x < N && z < N && this.map.isWalkable(x, z)
+        && (occ[z * N + x] === 0 || this.gateIds.has(occ[z * N + x]));
+    // A climber's field follows the rampart step rule: the walk joins the
+    // ground only at its ramps. Flood from the goal, so test the step INTO c.
+    const edge = walk ? (x0, z0, x1, z1) => rampartStep(this, walk, z0 * N + x0, z1 * N + x1) : null;
     let head = 0, tail = 0;
     // Seed the goal, or, when it sits in a building or on rock, the open
     // ground hugging it.
@@ -4887,11 +5057,12 @@ export class Game {
         if (nx < 0 || nz < 0 || nx >= W || nz >= W) continue;
         const nc = nz * W + nx;
         if (d[nc] >= 0 || !pass(ox + nx, oz + nz)) continue;
+        if (edge && !edge(ox + nx, oz + nz, ox + lx, oz + lz)) continue;
         d[nc] = d[c] + 1;
         q[tail++] = nc;
       }
     }
-    f = { ox, oz, W, d, pass };
+    f = { ox, oz, W, d, pass, edge };
     if (this._goalFields.size > 96) this._goalFields.delete(this._goalFields.keys().next().value);
     this._goalFields.set(key, f);
     return f;
@@ -4900,7 +5071,7 @@ export class Game {
   // Walk distance from the actor's tile to a goal: -2 outside the planner's
   // window (unknown), -1 cut off, else tiles.
   _fieldReach(a, gx, gz, full = false) {
-    const f = this._goalField(gx, gz, full);
+    const f = this._goalField(gx, gz, full, !!a.hero);
     const lx = (a.x | 0) - f.ox, lz = (a.z | 0) - f.oz;
     if (lx < 0 || lz < 0 || lx >= f.W || lz >= f.W) return -2;
     return f.d[lz * f.W + lx];
@@ -4909,7 +5080,7 @@ export class Game {
   // Heading down a goal field from an actor's tile; null when the actor is
   // outside the window or cut off from the goal.
   _fieldDir(a, gx, gz, full = false) {
-    const f = this._goalField(gx, gz, full);
+    const f = this._goalField(gx, gz, full, !!a.hero);
     const at = (x, z) => {
       const lx = x - f.ox, lz = z - f.oz;
       return lx < 0 || lz < 0 || lx >= f.W || lz >= f.W ? -1 : f.d[lz * f.W + lx];
@@ -4926,6 +5097,7 @@ export class Game {
         const v = at(x + ox, z + oz);
         if (v < 0 || v >= bd) continue;
         if (ox && oz && (!f.pass(x + ox, z) || !f.pass(x, z + oz))) continue;
+        if (f.edge && (!f.edge(x, z, x + ox, z + oz) || (ox && oz && (!f.edge(x, z, x + ox, z) || !f.edge(x, z, x, z + oz))))) continue;
         bd = v; bx = ox; bz = oz;
       }
       if (!bx && !bz) break;
@@ -4936,6 +5108,7 @@ export class Game {
       // actor and aimed it into a notch wall.
       const open = segOpen(a.x, a.z, px, pz, f.pass);
       if (!open && aimX != null) break;
+      if (f.edge && aimX != null) break; // a climber aims one tile ahead: the step rule is per tile
       aimX = px; aimZ = pz;
       if (here === 0) break;
     }
@@ -5186,6 +5359,40 @@ export class Game {
     return [1 + depth, along];
   }
 
+  // A swarm surge: bugs on a ring round the hold, every one marked as swarm.
+  _spawnSurround(size, types) {
+    const S = swarmRules(this);
+    if (!S || size <= 0) return 0;
+    // Bounded: never more than maxBugs of the swarm alive at once.
+    if (S.maxBugs) {
+      let live = 0;
+      for (const z of this.zombies) if (z.swarm && !z.dead) live++;
+      size = Math.min(size, Math.max(0, S.maxBugs - live));
+      if (size <= 0) return 0;
+    }
+    const pts = surroundPoints(this, size, this.rng, this.swarmFlow || this.flow);
+    let spawned = 0;
+    for (const [x, z] of pts) {
+      const zb = this._spawnZombie(this._pickHiveType(types), x, z, true, true);
+      if (!zb) continue;
+      zb.swarm = true; zb.pressK = null; zb.pressT = 0; zb.climb = null;
+      zb.ladderK = null; zb.fall = null;
+      spawned++;
+    }
+    return spawned;
+  }
+
+  // Defend re-plans its wall posts on a short clock, so deaths, arrivals
+  // and a shifting siege rebalance the line.
+  _updateManning(dt) {
+    if (this.mode === 'labyrinth' || this.phase !== 'live' || this.over) return;
+    this._manT = (this._manT ?? MANNING.period) - dt;
+    if (this._manT > 0) return;
+    this._manT = MANNING.period;
+    const seats = this.commanderBases ? this.commanderBases.map((_, p) => p) : [0];
+    for (const p of seats) if (this.stanceFor(p) === 'defend') this._anchorDefense(p);
+  }
+
   _spawnHorde(size, nestIds, types, approach = null) {
     let spawned = 0, guard = 0;
     const pickType = () => {
@@ -5296,6 +5503,7 @@ export class Game {
     if (zb.hp <= 0) {
       zb.dead = true;
       this.stats.kills++;
+      if (zb.swarm) addCorpse(this, zb);
       if(this.level.castleFlagship)onCastleQuestKill(this,zb);
       if (zb.boss) {
         this.boss = null;
@@ -5325,13 +5533,22 @@ export class Game {
       for (const h of this.heroes) {
         collectEssence(this, h, zb);
         if (!h.dead && dist2(h.x, h.z, zb.x, zb.z) < XP_RADIUS * XP_RADIUS) {
-          this.addXp(h, zb.def.score * 8);
+          this.addXp(h, zb.def.score * (zb.swarm ? 3 : 8));
         }
       }
-      // Every enemy pays. Large enemies and bosses keep their larger rewards,
+      // Every enemy pays (swarm bugs into a shared purse). Large enemies and bosses keep their larger rewards,
       // but no kill can produce an empty corpse.
-      if (!zb.boss) {
-        const value = zb.type === 'brute' || zb.type === 'sieger' ? DROPS.bruteCoins : DROPS.enemyCoins;
+      // A flood of swarm bugs pays into one purse instead: a coin drops for
+      // every few dead, so a thousand-bug surge doesn't carpet the field.
+      if (zb.swarm && !zb.boss) {
+        this._swarmPurse = (this._swarmPurse || 0) + DROPS.enemyCoins * (this.killGold || 1) * SWARM_PURSE;
+        if (this._swarmPurse >= 1) {
+          const value = Math.floor(this._swarmPurse);
+          this._swarmPurse -= value;
+          this._spawnCoin(zb.x, zb.z, value, zb.x, zb.z);
+        }
+      } else if (!zb.boss) {
+        const value = Math.max(1, Math.round((zb.type === 'brute' || zb.type === 'sieger' ? DROPS.bruteCoins : DROPS.enemyCoins) * (this.killGold || 1)));
         this._spawnCoin(zb.x, zb.z, value, zb.x, zb.z);
       }
       // Some of them are carrying something. A boss always is — which is what
@@ -5498,6 +5715,10 @@ export class Game {
     this._zombieBucketPool ||= new Map();
     this._unitBuckets = combatBuckets(this.units, this._unitBucketPool);
     this._zombieBuckets = combatBuckets(this.zombies, this._zombieBucketPool);
+    updateBreaches(this);
+    updatePiles(this, dt);
+    updateNight(this, dt);
+    this._updateManning(dt);
     this._updateZombies(dt);
     this._zombieBuckets = combatBuckets(this.zombies, this._zombieBucketPool);
     this._updateAuras(dt);
@@ -5664,8 +5885,13 @@ export class Game {
         }
         this._flowSeeds = [...sources];
       } else {
+        // A kit hold's corner bastions and gate towers are part of the wall:
+        // the horde aims past them at the hold, so an open door funnels it.
+        const kitFlow = gameKit(this)?.flow;
+        const inWall = kitFlow ? new Set(this.plots.filter((p) => p.kind === 'tower' && (p.bastion || p.gateDefenses)).map((p) => p.id)) : null;
         for (const b of this.buildings) {
           if (!b.alive || b.kind === 'wall') continue;
+          if (inWall?.has(b.plotId)) continue;
           for (let dz = 0; dz < b.size; dz++) for (let dx = 0; dx < b.size; dx++) {
             sources.push((b.z + dz) * this.map.size + (b.x + dx));
           }
@@ -5675,7 +5901,12 @@ export class Game {
       // field with Infinity, which is what "nothing to hunt" must read as.
       // Skipping it would leave the buffer's initial zeros — every idle creep
       // on the map would read "the objective is right here" and wake.
-      this.flow.compute(this.occ, sources, this.gateIds);
+      this.flow.compute(this.occ, sources, this.gateIds, false, gameKit(this)?.flow?.wallCost);
+      const swarm = swarmRules(this);
+      if (swarm) {
+        this.swarmFlow ||= new FlowField(this.map);
+        this.swarmFlow.compute(this.occ, sources, this.gateIds, false, swarm.wallCost);
+      }
       // The friendly gate-exit field rides the same clock: same Dijkstra,
       // but stone is impassable — only the gates let a squad through. Seeded
       // from every open gate tile (the arch), so descending it from anywhere
@@ -5708,7 +5939,7 @@ export class Game {
     const sep = this._sepMap;
     sep.clear();
     for (const zb of this.zombies) {
-      if (zb.dead || zb.def.air) continue;
+      if (zb.dead || zb.def.air || zb.ladderK != null) continue;
       const k = ((zb.z | 0) * N + (zb.x | 0));
       const arr = sep.get(k);
       if (arr) arr.push(zb); else sep.set(k, [zb]);
@@ -5719,8 +5950,10 @@ export class Game {
         const a = arr[i - 1], b = arr[i];
         let dx = b.x - a.x, dz = b.z - a.z;
         const d = Math.hypot(dx, dz) || 0.01;
-        if (d < 0.42) {
-          const push = (0.42 - d) * 0.5;
+        // A surge bunches: two skitters pack tighter than the rest.
+        const gap = a.swarm && b.swarm ? 0.26 : 0.42;
+        if (d < gap) {
+          const push = (gap - d) * 0.5;
           dx /= d; dz /= d;
           // Never shove a zombie onto unwalkable ground — dense hordes used
           // to ferry each other across narrow water onto unreachable shores.
@@ -5754,6 +5987,17 @@ export class Game {
       zb.atkT -= dt;
 
       if (zb.boss) this._updateBoss(zb, dt);
+
+      // On the wall: up the pile, over the deck, down inside.
+      if (zb.climb) { stepClimb(this, zb, dt); continue; }
+      // Latched on a ladder: hold the face and keep pushing up it (and
+      // chewing). Anything that kills it brings down the bugs above.
+      if (zb.ladderK != null) {
+        if (zb.stunT > 0) { zb.stunT -= dt; continue; }
+        const N = this.map.size, lx = zb.ladderK % N + 0.5 - zb.x, lz = ((zb.ladderK / N) | 0) + 0.5 - zb.z, ld = Math.hypot(lx, lz) || 1;
+        this._moveZombie(zb, lx / ld, lz / ld, zb.def.chase * zb.speedMul, dt, true);
+        continue;
+      }
 
       if (zb.stunT > 0) { zb.stunT -= dt; zb.windup=null; continue; }
       if (zb.windup) {
@@ -5909,7 +6153,12 @@ export class Game {
 
       // 4) Follow the flow field toward the city (or, in the labyrinth, the
       // heroes — the field is seeded on them there).
-      const dir = !zb.def.air && this.flow.dirAt(zb.x | 0, zb.z | 0);
+      // Most of a surge goes straight at the nearest wall; a share still
+      // hunts the open doors on the main field.
+      const field = zb.swarm && this.swarmFlow && !funnels(this, zb) ? this.swarmFlow : this.flow;
+      let dir = !zb.def.air && field.dirAt(zb.x | 0, zb.z | 0);
+      // A surge flows like water: each bug weaves off the stream a little.
+      if (dir && zb.swarm) dir = floodSteer(this, zb, dir);
       if (dir) {
         this._moveZombie(zb, dir[0], dir[1], zb.def.chase * zb.speedMul, dt, true);
         continue;
@@ -5949,6 +6198,8 @@ export class Game {
 
   _enemyCanReach(zb, unit, distance, range) {
     return !unit.dead && !unit.stealth && this._enemyCanTarget(zb, unit)
+      // Biters cannot climb: a hero up on the rampart walk is out of their reach.
+      && (zb.def.air || range > 0 || !unit.hero || deckSegment(this, unit) < 0)
       && (zb.def.air || (range > 0 && distance <= range ** 2)
         || this._walkLine(zb.x, zb.z, unit.x, unit.z));
   }
@@ -6104,6 +6355,9 @@ export class Game {
       return;
     }
     if (occId > 0 && canAttack) {
+      // A surge bug heaps against a wall, and once the heap reaches the
+      // deck it climbs over instead of chewing.
+      if (zb.swarm && this.buildings.find((o) => o.id === occId)?.kind === 'wall' && pressWall(this, zb, tx, tz)) return;
       // Chew on whatever is in the way (gates included).
       if (zb.atkT <= 0) {
         zb.atkT = 0.85;

@@ -4,6 +4,12 @@ import {PLOT_KINDS, PAY_RADIUS} from './config.js';
 import { constructionTimeLeft } from './plot-presentation.js';
 import { BUILDER_FOCUS, BUILDER_ORDERS } from './builder-orders.js';
 export { BUILDER_ORDERS } from './builder-orders.js';
+import { gameKit } from './wall-kit.js';
+// A level running the full wall kit (its own doors, kill-gold and waves)
+// starts its crew on Maintain: the builders, not the hero, keep the walls,
+// gates and towers standing.
+export const kitCrew = (g) => { const kit = gameKit(g); return !!kit && !kit.frame && g.mode !== 'labyrinth'; };
+const KIT_KINDS = new Set(['wall', 'tower', 'hq']);
 const ECON = new Set(['house','farm','mill','mine']);
 const MILITARY = k => k.startsWith('camp_');
 export function supportsBuilderOpening(level, mode) {
@@ -31,8 +37,8 @@ export function refreshBuilderWorkforce(g, seat=0) {
 }
 
 export function createBuilders(g,p=0) {
- const h=g.heroes[p], active=g.builderOpening===true;
- return {...(g.commanderBases?{ownerSeat:p}:{}),...(active?{workers:1,rate:1}:{}),order:active?'develop':'maintain',paused:!active,reserve:10,x:h.x,z:h.z,hp:180,maxHp:180,job:null,route:[],paid:0,replan:0,recover:0,status:active?'Planning':'Paused',frontier:null,branches:{tower:'ask',wall:'ask'},completed:0,spent:0};
+ const h=g.heroes[p], active=g.builderOpening===true, kit=!active&&kitCrew(g);
+ return {...(g.commanderBases?{ownerSeat:p}:{}),...(active?{workers:1,rate:1}:{}),order:active?'develop':'maintain',paused:!active&&!kit,reserve:10,x:h.x,z:h.z,hp:180,maxHp:180,job:null,route:[],paid:0,replan:0,recover:0,status:active||kit?'Planning':'Paused',frontier:null,branches:{tower:'ask',wall:'ask'},completed:0,spent:0};
 }
 function open(g,x,z) {const n=g.map.size;return x>=0&&z>=0&&x<n&&z<n&&g.map.isWalkable(x,z)&&(!g.occ[z*n+x]||g.gateIds.has(g.occ[z*n+x]));}
 function balance(g,b){return g.commanderBases?g.goldFor(b.ownerSeat):g.gold;}
@@ -102,7 +108,9 @@ export function builderCandidates(g,b) {
   if (!selectedType && !critical) continue;
   if(a.mode==='repair'&&b.order!=='maintain'&&!critical&&hp.maxHp-hp.hp<Math.max(30,hp.maxHp*.15))continue;
   let score=0;
-  if(damage)score=critical?1000:200;
+  // On a kit hold the defences come first: a breach before a dent, the
+  // worse-hurt section before the lighter one, a door before a run of wall.
+  if(damage)score=(critical?1000:200)+(kitCrew(g)&&KIT_KINDS.has(p.kind)?(p.ruined?150:Math.round((1-ratio)*100))+(p.gate?40:0):0);
   else {
    if(b.order==='maintain')continue;
    if(!inHolding&&b.order!=='expand'&&b.order!=='outposts')continue;

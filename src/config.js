@@ -400,6 +400,10 @@ export function unitDefFor(culture, key) {
 export const ZOMBIES = {
   walker:  { hp: 32,  dmg: 5,  speed: 1.15, chase: 2.3, color: 0x86c24e, scale: 1.0,  score: 1 },
   runner:  { hp: 26,  dmg: 4,  speed: 1.7,  chase: 4.2, color: 0xd0c052, scale: 0.92, score: 2 },
+  // A low, many-legged bug that only comes in surges (a level's kitWaves):
+  // weak alone, it heaps at the walls and climbs them on its own dead.
+  skitter: { hp: 20, dmg: 2, speed: 1.75, chase: 3.6, color: 0x9a6a3e, scale: 0.9, score: 1,
+    desc: 'Comes from every side. Heaps against the walls; once the pile reaches the deck it climbs over.' },
   // Bone and bulk. Fire renders it; shock earths out through all that meat.
   brute:   { hp: 420, dmg: 26, speed: 0.85, chase: 1.6, color: 0xa060d8, scale: 1.75, score: 8,
     resist: { thermal: -0.25, shock: 0.3 }, desc: 'Winds up a heavy ground smash. Step out or interrupt it.' },
@@ -991,6 +995,8 @@ export const NEST_HP_LEVEL_SHARE = 0.8;   // hp = base * (1 - share + share * le
 export const LEVELS = [
   {
     id: 1, name: 'Greenfall Marches', seed: 20101, mult: 0.8, size: 200, nests: 3,
+    // The shared bulkhead wall kit in survival and endless; the campaign keeps its walls.
+    wallKit: 'bulkhead', wallKitModes: ['survival', 'endless'],
     economy: { startGold: 58, income: 1.0, pressure: 0.9 },
     quests: [
       { id: 'l1q1', name: 'First Blood', desc: 'Slay 150 of the dead', reward: 'targeting_optic', check: (g) => g.stats.kills >= 150 },
@@ -1102,6 +1108,43 @@ CUSTOM_LEVELS.push({
   theme: { ...CUSTOM_LEVELS.find(level => level.id === LANE_TEST_ID).theme, laneDuel: true },
   blurb: 'Face a rival commander in a one-lane duel. Both sides start with a Keep, camp, tower and farm. Destroy the rival Keep to win.',
 });
+// The survival hold. Outside the server's planet band like the other customs;
+// public (not localOnly), listed under Survival only. The fortress is standing
+// when the match opens — both rings, the bastion and ward towers, one militia
+// camp — and the purse is for growing the town behind the inner wall.
+export const CAULDRON_ID = 1000006;
+CUSTOM_LEVELS.push({
+  ...LEVELS[0], id: CAULDRON_ID, name: 'The Cauldron',
+  seed: 120606, size: 144, nests: 4, mult: 0.9, rewardMult: 1.3, balanceLevel: 2,
+  cauldron: true, kitHold: true, survivalOnly: true, localOnly: false, quests: [],
+  wallKit: 'bulkhead', wallKitModes: null,
+  economy: { startGold: 110, income: 0.9, pressure: 0.95 },
+  theme: { terrain: 'moor', city: 'cauldron', liquidName: 'Black water',
+    night: true,
+    palette: { grass: 0x343b44, forest: 0x1d242b, canopy: 0x2c3a44, water: 0x0c1a2e, mountain: 0x22272e, sand: 0x3e4248, path: 0x5f656e, sky: 0x1e2a3a, skyTop: 0x05080e, shadow: 0x04060a } },
+  blurb: 'A square bulkhead hold under a sunless sky. Four blast-door gates, a rampart walk your heroes can climb by its ramps, an inner ward that only opens east and west, and a swarm coming down every lane. Hold the Cauldron.',
+});
+// The second kit hold: a ridge with a cliff on its north face, a slope down
+// to a river that crosses the map, and a hold that uses all three. The wall
+// kit's terrain pieces (cliff parapet, stepped runs, junctions, end caps,
+// angled and curved corners, the bridge and causeway gates) all stand here.
+export const SPILLWAY_ID = 1000007;
+CUSTOM_LEVELS.push({
+  ...LEVELS[0], id: SPILLWAY_ID, name: 'The Spillway',
+  seed: 270707, size: 160, nests: 4, mult: 0.9, rewardMult: 1.3, balanceLevel: 2,
+  kitHold: true, survivalOnly: true, localOnly: false, quests: [],
+  wallKit: 'bulkhead', wallKitModes: null,
+  // Swarm surges between the kit's typed waves: from every side at once.
+  kitWaves: ['surge', 'mixed', 'swarm', 'surge', 'spitter', 'chewer'],
+  economy: { startGold: 120, income: 0.9, pressure: 0.95 },
+  theme: { terrain: 'moor', city: 'spillway', liquidName: 'Coolant river',
+    night: true,
+    palette: { grass: 0x3a4238, forest: 0x1f2a24, canopy: 0x2d3d33, water: 0x0d2436, mountain: 0x2a2c30, sand: 0x4a4a44, path: 0x62666a, sky: 0x1e2a3a, skyTop: 0x05080e, shadow: 0x04060a } },
+  blurb: 'A bulkhead hold on a cliff-backed ridge. Its walls step down the slope to a river the hives can only cross at a bridge gate and a causeway gate; the cliff guards the north. Hold the Spillway.',
+});
+// Kit holds: prebuilt survival maps outside the campaign ladder.
+export const KIT_HOLD_IDS = [CAULDRON_ID, SPILLWAY_ID];
+export const isKitHold = (id) => KIT_HOLD_IDS.includes(Number(id));
 export function enableLocalCastleTrial(){
  if(!CUSTOM_LEVELS.some(l=>l.id===CASTLE_TRIAL_ID)){
   const study=CUSTOM_LEVELS.find(l=>l.id===CASTLE_RECONSTRUCTION_ID);
