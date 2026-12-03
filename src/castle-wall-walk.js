@@ -179,8 +179,9 @@ export function tickDeck(g, u, dt) {
     d.mode = 'station';
     if (d.climb === 1) d.height = current.top - g.map.groundY(u.x, u.z);
   }
-  const want = d.mode === 'manual' ? u.holdOrder
-    : !u.holdOrder && (g.stanceFor?.(u.ownerSeat) ?? g.stance) === 'defend';
+  // Wall manning can call a unit down (d.leave) to cover another stretch.
+  const want = !d.leave && (d.mode === 'manual' ? u.holdOrder
+    : !u.holdOrder && (g.stanceFor?.(u.ownerSeat) ?? g.stance) === 'defend');
   const leaving = !want || d.mode === 'leave';
   if (d.climb === 1 && leaving && d.mode !== 'exit') {
     const ramps = safeRamps(g, u), routes = deckRoutes(g, current);

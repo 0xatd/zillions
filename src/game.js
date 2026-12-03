@@ -54,6 +54,7 @@ import {
 } from './config.js';
 import {createBuilders, updateBuilders, builderCommand, supportsBuilderOpening, refreshBuilderWorkforce, crewUpgradeReady, workforceForBuilding} from './builders.js';
 import { FlowField } from './flowfield.js';
+import { manWalls, MANNING } from './wall-manning.js';
 import { swarmRules, updatePiles, pressWall, stepClimb, addCorpse, surroundPoints, funnels, snapPiles, restorePiles } from './swarm.js';
 import { hiveRoster } from './hive-rosters.js';
 import { generatePlots } from './plots.js';
@@ -453,6 +454,7 @@ export class Game {
         nodeT: snapNum(this._nodeT), campT: snapNum(this._campT), supportT: snapNum(this._supportT), armyPeakSampleAt: snapNum(this._armyPeakSampleAt), bossSpawnT: this.bossSpawnT != null ? snapNum(this.bossSpawnT) : null,
         // The under-attack alert's cooldown: its message takes an id.
         ...(this._uaT != null ? { uaT: snapNum(this._uaT) } : {}),
+        ...(this._manT != null ? { manT: snapNum(this._manT) } : {}),
       },
       brews: this.brews.map((b) => ({
         x: snapNum(b.x), z: snapNum(b.z), r: snapNum(b.r),
@@ -655,6 +657,7 @@ export class Game {
     this._supportT = timers.supportT ?? 0;
     this._armyPeakSampleAt = timers.armyPeakSampleAt ?? 0;
     if (timers.uaT != null) this._uaT = timers.uaT;
+    if (timers.manT != null) this._manT = timers.manT;
     this.bossSpawnT = timers.bossSpawnT ?? null;
     (snap.nests || []).forEach(([hp, alive, musterT, defendT, specialistReadyAt], i) => {
       if (this.nests[i]) {
@@ -4016,6 +4019,11 @@ export class Game {
       groups.get(home).troops.push(troop);
     }
     for (const [home, { forward, troops: group }] of groups) {
+      // Defend at home: man the walls, every side, leaning to the pressure.
+      if (!forward && this.stanceFor(group[0].ownerSeat) === 'defend' && home?.alive) {
+        for (const troop of group) station(this, troop, null);
+        if (manWalls(this, home, group)) continue;
+      }
       const perimeter = this.stanceFor(group[0].ownerSeat) === 'defend' ? this._defensePerimeter(home) : [];
       group.forEach((troop, index) => {
         station(this, troop, forward);
@@ -5324,6 +5332,17 @@ export class Game {
     return spawned;
   }
 
+  // Defend re-plans its wall posts on a short clock, so deaths, arrivals
+  // and a shifting siege rebalance the line.
+  _updateManning(dt) {
+    if (this.mode === 'labyrinth' || this.phase !== 'live' || this.over) return;
+    this._manT = (this._manT ?? MANNING.period) - dt;
+    if (this._manT > 0) return;
+    this._manT = MANNING.period;
+    const seats = this.commanderBases ? this.commanderBases.map((_, p) => p) : [0];
+    for (const p of seats) if (this.stanceFor(p) === 'defend') this._anchorDefense(p);
+  }
+
   _spawnHorde(size, nestIds, types, approach = null) {
     let spawned = 0, guard = 0;
     const pickType = () => {
@@ -5638,6 +5657,7 @@ export class Game {
     this._unitBuckets = combatBuckets(this.units, this._unitBucketPool);
     this._zombieBuckets = combatBuckets(this.zombies, this._zombieBucketPool);
     updatePiles(this, dt);
+    this._updateManning(dt);
     this._updateZombies(dt);
     this._zombieBuckets = combatBuckets(this.zombies, this._zombieBucketPool);
     this._updateAuras(dt);
