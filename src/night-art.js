@@ -29,8 +29,8 @@ export class NightArt {
     }
     this.flares = [];
     for (let i = 0; i < FLARES; i++) {
-      const light = new THREE.PointLight(0xffa860, 0, 22, 1);
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffd7a0 }));
+      const light = new THREE.PointLight(0xffa860, 0, 30, 1);
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.4, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffd7a0 }));
       ball.visible = false;
       this.group.add(light, ball);
       this.flares.push({ light, ball });
@@ -68,7 +68,7 @@ export class NightArt {
       beam.cone.scale.set(r, len, r);
       beam.cone.position.copy(_a).add(_b).multiplyScalar(0.5);
       beam.cone.quaternion.setFromUnitVectors(_up, _v.copy(_a).sub(_b).normalize());
-      beam.cone.material.opacity = 0.11 * n;
+      beam.cone.material.opacity = 0.045 * n;
     });
     const fl = g?.flares || [];
     this.flares.forEach((f, i) => {
@@ -79,7 +79,7 @@ export class NightArt {
       const y = map.groundY(fx.x, fx.z) + 7.5 - age * 0.7;
       const flick = 0.85 + 0.15 * Math.sin(t * 23 + i * 3.1) * Math.sin(t * 7.3 + i);
       f.light.position.set(fx.x, y, fx.z);
-      f.light.intensity = 14 * life * flick;
+      f.light.intensity = 45 * life * flick;
       f.ball.position.set(fx.x, y, fx.z);
       f.ball.visible = life > 0;
     });

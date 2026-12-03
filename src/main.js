@@ -11252,7 +11252,7 @@ class App {
       this.hemi.intensity *= 1 - 0.72 * night;
       this.hemi.color.lerp(_tmpColD.setRGB(0.35, 0.45, 0.75), night);
       this.hemi.groundColor.lerp(_tmpColD.setRGB(0.02, 0.03, 0.06), night);
-      this.amb.intensity *= 1 - 0.6 * night;
+      this.amb.intensity *= 1 - 0.78 * night;
       horizon.lerp(_tmpColD.setHex(0x0c1424), 0.85 * night);
       top.lerp(_tmpColD.setHex(0x04070e), 0.9 * night);
     }
@@ -11591,7 +11591,7 @@ class App {
           this._presentCue(e);
           this.spawnCorpse(e);
           // A skitter pops in a small spray of ichor: a few flecks, readable.
-          if (e.enemyType === 'skitter' && visibleInFog(vision, e.x, e.z)) this.burst(e.x, 0.35, e.z, { count: 3, color: 0x9dbb34, speed: 1.6, life: 0.35, size: 0.22, up: 1.4 });
+          if (e.enemyType === 'skitter' && visibleInFog(vision, e.x, e.z)) this.burst(e.x, this.map.groundY(e.x, e.z) + 0.35, e.z, { count: 3, color: 0x9dbb34, speed: 1.6, life: 0.35, size: 0.22, up: 1.4 });
           if (e.big && this.audio.eventGain > 0 && performance.now() >= (this._eliteImpactAt || 0)) {
             this._eliteImpactAt = performance.now() + 300;
             this.audio.eliteBreak();
@@ -11841,15 +11841,15 @@ class App {
           break;
         case 'breach':
           // The wall gives: debris and dust, a hard shake, a beat of slow-mo.
-          this.burst(e.x, 1.2, e.z, { count: 26, color: 0x5d6168, speed: 4.2, life: 1.1, size: 0.55, up: 3.4 });
-          this.burst(e.x, 0.6, e.z, { count: 18, color: 0xb19a74, speed: 2.2, life: 1.6, size: 1.1, up: 1.2, spread: 1.2 });
+          this.burst(e.x, this.map.groundY(e.x, e.z) + 1.2, e.z, { count: 30, color: 0x5d6168, speed: 4.2, life: 1.2, size: 1.0, up: 3.4 });
+          this.burst(e.x, this.map.groundY(e.x, e.z) + 0.6, e.z, { count: 26, color: 0xb19a74, speed: 2.0, life: 2.0, size: 2.4, up: 1.4, spread: 1.4 });
           this.shake = Math.max(this.shake, e.gate ? 1.1 : 0.9);
           this._slowmoT = Math.max(this._slowmoT || 0, 0.7);
           this.audio.breachBoom?.();
           break;
         case 'ladderCollapse':
           // A chain of bugs peels off the wall: a short punch and a chitin spray.
-          this.burst(e.x, 1.2, e.z, { count: Math.min(14, 2 * e.n), color: 0x8a5a32, speed: 2.4, life: 0.6, size: 0.3, up: 1.8 });
+          this.burst(e.x, this.map.groundY(e.x, e.z) + 1.6, e.z, { count: Math.min(14, 2 * e.n), color: 0x8a5a32, speed: 2.4, life: 0.6, size: 0.3, up: 1.8 });
           this.shake = Math.max(this.shake, 0.14);
           this.audio.chitter?.(0.7);
           break;
