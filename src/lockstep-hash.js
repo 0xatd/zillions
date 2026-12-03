@@ -24,6 +24,9 @@ import { EQUIP_SLOTS, MOD_KEYS, hashString } from './items.js';
 // salt-33 peer starts 40 gold lighter and hashes differently from window one.
 // 37: Iron Rain commander keeps, occupation, alliances and wall decks.
 // 39: combine the live Iron Rain rules with autonomous roster battles.
+// 53: stair solids block ground routes, and a hero revived at the Keep stands
+// on the plaza instead of inside the footprint. A protocol-52 peer still
+// walks under ramps and revives on the Keep, so it cannot share a room.
 export const SIM_HASH_SALT = BATTLE_VERSION;
 
 export function stateHash(g) {

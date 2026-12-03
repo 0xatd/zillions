@@ -12,6 +12,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
 import { WALL_KITS, wallPiece } from './wall-kit.js';
+import { RAMP_WIDTH, standingRampKey } from './rampart.js';
+export { standingRampKey };
 
 const PIECES = WALL_KITS.bulkhead.pieces;
 
@@ -471,6 +473,34 @@ function plateTexture() {
   return _plateTexture;
 }
 
+// A solid stair along the climb segment. Local axes: the wall mesh origin is
+// the deck tile centre on its own ground. The top edge is the walk; the
+// bottom meets the ground so nothing can path underneath the mesh.
+export function rampWedgeGeometry(dx, dz, footY, headY, width = RAMP_WIDTH) {
+  const len = Math.hypot(dx, dz) || 1;
+  const sx = -dz / len * width / 2, sz = dx / len * width / 2;
+  const bottom = Math.min(0, footY);
+  const p = (x, y, z) => [x, y, z];
+  const verts = [
+    p(sx, headY, sz), p(-sx, headY, -sz),
+    p(dx + sx, footY, dz + sz), p(dx - sx, footY, dz - sz),
+    p(sx, bottom, sz), p(-sx, bottom, -sz),
+    p(dx + sx, bottom, dz + sz), p(dx - sx, bottom, dz - sz),
+  ].flat();
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  geo.setIndex([
+    0, 2, 1, 1, 2, 3,
+    4, 5, 6, 5, 7, 6,
+    0, 1, 4, 1, 5, 4,
+    2, 6, 3, 3, 6, 7,
+    0, 4, 2, 2, 4, 6,
+    1, 3, 5, 3, 7, 5,
+  ]);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 // Scenery that is not a building: the plated floor, curbs, and the ramps.
 export function buildRampartDress(game, ctx, isPath) {
   const { N, H, wall, outer, cx, cz, groundY } = ctx;
@@ -538,6 +568,9 @@ export function buildRampartDress(game, ctx, isPath) {
   // Ramps: two tiles of grated deck from the courtyard floor to the walk.
   const hq = game.plots.find((p) => p.kind === 'hq' && p.rampart);
   for (const s of hq?.rampart.segments || []) for (const [x, z, dx, dz] of s.ramps) {
+    const id = game.occ[z * N + x];
+    const wall = id && game.buildings.find((b) => b.id === id && b.alive && b.kind === 'wall');
+    if (!wall) continue;
     const R = new THREE.Group();
     const B = bag(), G = bag(), A = bag();
     const run = 2, slope = Math.atan2(H, run), len = Math.hypot(run, H);
@@ -548,23 +581,23 @@ export function buildRampartDress(game, ctx, isPath) {
       g.translate(t * run, t * H + y, 0);
       return g;
     };
-    along(0.5, -0.02, 0.94, 0.12, len, BULKHEAD.grate, BULKHEAD.steel);
+    along(0.5, -0.02, RAMP_WIDTH, 0.12, len, BULKHEAD.grate, BULKHEAD.steel);
     for (let i = 1; i < 12; i++) {
-      const g = B.box(0.05, 0.03, 0.86, 0, 0, 0, BULKHEAD.grateDark);
+      const g = B.box(0.05, 0.03, RAMP_WIDTH - 0.16, 0, 0, 0, BULKHEAD.grateDark);
       g.rotateZ(slope); g.translate((i / 12) * run, (i / 12) * H + 0.05, 0);
     }
     for (const side of [-1, 1]) {
       const rail = B.box(len, 0.06, 0.06, 0, 0, 0, BULKHEAD.trim);
-      rail.rotateZ(slope); rail.translate(run / 2, H / 2 + 0.55, side * 0.5);
-      for (const t of [0.1, 0.55, 0.95]) B.box(0.06, 0.55, 0.06, t * run, t * H + 0.27, side * 0.5, BULKHEAD.trim, BULKHEAD.side);
+      rail.rotateZ(slope); rail.translate(run / 2, H / 2 + 0.55, side * (RAMP_WIDTH * 0.5));
+      for (const t of [0.1, 0.55, 0.95]) B.box(0.06, 0.55, 0.06, t * run, t * H + 0.27, side * (RAMP_WIDTH * 0.5), BULKHEAD.trim, BULKHEAD.side);
       // The side skirt: a triangle of plate under the slope.
       const shape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(run, 0), new THREE.Vector2(run, H)]);
       const skirt = new THREE.ExtrudeGeometry(shape, { depth: 0.06, bevelEnabled: false });
-      skirt.translate(0, 0, side * 0.47 - 0.03);
+      skirt.translate(0, 0, side * (RAMP_WIDTH * 0.5 - 0.03) - 0.03);
       _c0.setHex(BULKHEAD.side);
       B.flat(skirt, BULKHEAD.side);
       const glow = G.box(len * 0.92, 0.035, 0.035, 0, 0, 0, BULKHEAD.strip);
-      glow.rotateZ(slope); glow.translate(run / 2, H / 2 + 0.06, side * 0.44);
+      glow.rotateZ(slope); glow.translate(run / 2, H / 2 + 0.06, side * (RAMP_WIDTH * 0.5 - 0.06));
     }
     for (let i = 0; i < 5; i++) B.box(0.14, 0.03, 0.18, 0.06, 0.02, -0.4 + i * 0.2, i % 2 ? BULKHEAD.foot : BULKHEAD.hazard);
     pool(A, 0.2, 0.04, 0, 1.2, BULKHEAD.strip);

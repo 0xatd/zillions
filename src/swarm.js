@@ -5,6 +5,7 @@
 // their positions). When a pile reaches the rampart deck, a pressing bug
 // climbs: up the pile, over the deck, and down inside.
 import { gameKit, waveTypeAt, kitWaveList, WAVE_TYPES } from './wall-kit.js';
+import { PARAPET_RISE } from './rampart.js';
 
 // The rules a game's swarm runs on, or null when no wave of its plan is a
 // surround surge (every level without one is untouched).
@@ -202,6 +203,30 @@ export function pressWall(g, zb, tx, tz) {
   return false;
 }
 
+// Feet clear the battlement the whole time the body is over that wall.
+// The approach rises to the parapet top; the far side drops only after the
+// teeth are behind the bug.
+function climbHeight(g, zb, H) {
+  const c = zb.climb;
+  const crest = H + PARAPET_RISE;
+  const N = g.map.size;
+  const wx = (c.k % N) + 0.5, wz = ((c.k / N) | 0) + 0.5;
+  const dx = c.x1 - c.x0, dz = c.z1 - c.z0;
+  const len = Math.hypot(dx, dz) || 1;
+  const dirx = dx / len, dirz = dz / len;
+  const along = (zb.x - c.x0) * dirx + (zb.z - c.z0) * dirz;
+  const wallAt = (wx - c.x0) * dirx + (wz - c.z0) * dirz;
+  const reach = 0.95; // tile plus the parapet's outer lip
+  if (along >= wallAt - reach && along <= wallAt + reach) return crest;
+  if (along < wallAt) {
+    const enter = Math.max(0.05, wallAt - reach);
+    const u = Math.max(0, Math.min(1, along / enter));
+    return (c.h0 || 0) + (crest - (c.h0 || 0)) * u;
+  }
+  const u = Math.max(0, Math.min(1, (along - (wallAt + reach)) / Math.max(0.05, len - (wallAt + reach))));
+  return crest * (1 - u);
+}
+
 // Advance a climb. Returns true while the bug is still on the wall.
 export function stepClimb(g, zb, dt) {
   const S = swarmRules(g);
@@ -260,10 +285,8 @@ export function swarmY(g, zb) {
   if (!zb.swarm) return 0;
   const H = deckHeight(g);
   const c = zb.climb;
-  if (c) {
-    const p = Math.min(1, c.t);
-    return p < 0.6 ? c.h0 + (H + 0.15 - c.h0) * (p / 0.6) : (H + 0.15) * (1 - (p - 0.6) / 0.4);
-  }
+  if (c) return climbHeight(g, zb, H);
+
   const pose = ladderPose(g, zb);
   if (pose) return pose.y;
   if (zb.fall) return zb.fall.h * (1 - zb.fall.t) * (1 - zb.fall.t);

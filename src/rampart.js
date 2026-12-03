@@ -15,6 +15,13 @@ import { WALL_KITS, gameKit } from './wall-kit.js';
 
 export const RAMPART_HEIGHT = WALL_KITS.bulkhead.rampart.height; // default deck height, in tiles
 export const RAMPART_RANGE = WALL_KITS.bulkhead.rampart.heroRange; // default extra hero reach
+// Walkable ramp width. Wider than a body so a unit on the climb line stays
+// on the mesh, and still narrower than two tiles so the sides stay ground.
+export const RAMP_WIDTH = 0.96;
+// Battlement teeth sit this far above the deck. A climber at this height is
+// on the parapet, not inside it. Matches the bulkhead tooth top (H+0.62).
+export const PARAPET_RISE = 0.62;
+const RAMP_CLEAR = 0.22;
 
 // Static lookup tables for a game's walk, built once per Keep plot.
 export function rampartLayer(g) {
@@ -83,22 +90,60 @@ export function deckSegment(g, u) {
   return deckAt(g, L, z * L.N + x);
 }
 
-// Height of a walker above the ground: the deck height on a standing wall,
-// a slope over the two ramp tiles, 0 elsewhere.
-export function rampartY(g, u) {
+// Height of a point above the ground on a live rampart: the deck on a standing
+// wall, a slope over that wall's own ramp tiles, 0 when the wall is down.
+export function rampartSurfaceY(g, x, z) {
   const L = rampartLayer(g);
-  if (!L || !u?.hero) return 0;
-  const N = L.N, x = u.x | 0, z = u.z | 0;
-  if (x < 0 || z < 0 || x >= N || z >= N) return 0;
-  const k = z * N + x;
+  if (!L) return 0;
+  const N = L.N, tx = x | 0, tz = z | 0;
+  if (tx < 0 || tz < 0 || tx >= N || tz >= N) return 0;
+  const k = tz * N + tx;
   if (deckAt(g, L, k) >= 0) return L.height;
   const i = L.r1[k] >= 0 ? L.r1[k] : L.r2[k];
-  if (i < 0) return 0;
+  if (liveRamp(g, L, i) < 0) return 0;
   const r = L.ramps[i];
-  if (deckAt(g, L, r.deckK) < 0) return 0;   // the wall it led to is down
-  const f = (u.x - (x + 0.5)) * r.dx + (u.z - (z + 0.5)) * r.dz + 0.5; // 0..1 toward the deck
+  const f = (x - (tx + 0.5)) * r.dx + (z - (tz + 0.5)) * r.dz + 0.5; // 0..1 toward the deck
   const along = (L.r1[k] === i ? 1 : 0) + Math.max(0, Math.min(1, f));
   return L.height * along / 2;
+}
+
+// Height of a hero above the ground. Troops use their own deck lift.
+export function rampartY(g, u) {
+  if (!u?.hero) return 0;
+  return rampartSurfaceY(g, u.x, u.z);
+}
+
+// True when a ground walker at (x, z) would be inside a standing ramp's solid,
+// above the foot and below the slope. A fallen wall drops the ramp, so the
+// same tiles are ordinary ground again.
+export function rampartGroundBlocked(g, x, z) {
+  const lift = rampartSurfaceY(g, x, z);
+  if (lift <= RAMP_CLEAR) return false;
+  const L = rampartLayer(g);
+  if (!L) return false;
+  const tx = x | 0, tz = z | 0, k = tz * L.N + tx;
+  // The upper step (r1) is the boarding cell troops and posts use. Only the
+  // lower step is a solid you would path underneath.
+  if (L.r1[k] >= 0) return false;
+  const i = L.r2[k];
+  if (i < 0) return false;
+  const r = L.ramps[i];
+  const lateral = Math.abs((x - (tx + 0.5)) * r.dz - (z - (tz + 0.5)) * r.dx);
+  return lateral <= RAMP_WIDTH * 0.5;
+}
+
+// Signature of which planned ramps still have a standing wall under them.
+// The dress rebuilds when this changes, so a fallen segment takes its stairs.
+export function standingRampKey(g) {
+  const hq = g.plots?.find((p) => p.kind === 'hq' && p.rampart);
+  if (!hq) return '';
+  const N = g.map.size, bits = [];
+  for (const s of hq.rampart.segments) for (const [x, z] of s.ramps) {
+    const id = g.occ[z * N + x] || 0;
+    const up = id && g.buildings.some((b) => b.id === id && b.alive && b.kind === 'wall');
+    bits.push(up ? `${x}.${z}` : '-');
+  }
+  return bits.join(',');
 }
 
 export const onRampart = (g, u) => deckSegment(g, u) >= 0;
