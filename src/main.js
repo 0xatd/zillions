@@ -7462,6 +7462,30 @@ class App {
     this.abilityFx.push({ mesh, t: -delay, life, from: radius, to, opacity });
   }
 
+  // Gate fields: a slow shimmer and a scan line while shut; on opening the
+  // curtain folds down into the rail in a fifth of a second and is gone.
+  // Presentation only, driven by frame time.
+  _updateGateAnims(dt) {
+    if (!this._gateAnims?.size) return;
+    for (const a of this._gateAnims) {
+      const { curtain, scan } = a;
+      if (!curtain.parent?.parent) { this._gateAnims.delete(a); continue; }
+      a.t += dt;
+      if (a.open) {
+        const p = Math.min(1, a.t / 0.2);
+        curtain.scale.y = 1 - p * p;
+        curtain.material.opacity = 0.7 * (1 - p);
+        curtain.visible = p < 1;
+        if (p >= 1) this._gateAnims.delete(a);
+        continue;
+      }
+      curtain.material.opacity = 0.62 + 0.1 * Math.sin(a.t * 5.3) + 0.04 * Math.sin(a.t * 17.1);
+      const v = (a.t % 1.6) / 1.6;
+      scan.position.y = 0.1 + v * a.h;
+      scan.material.opacity = 0.75 * Math.sin(v * Math.PI);
+    }
+  }
+
   _updateAbilityFx(dt) {
     for (let i = this.abilityFx.length - 1; i >= 0; i--) {
       const fx = this.abilityFx[i];
@@ -8498,6 +8522,8 @@ class App {
         b.plotTier = plot ? plot.tier : 1;
         b.branch = plot ? plot.branch : null;
         const mesh = this._makeBuildingMesh(b);
+        // Kit gates animate their field: collect them for the frame loop.
+        mesh.traverse?.((o) => { if (o.userData?.anim) (this._gateAnims ??= new Set()).add(o.userData.anim); });
         mesh.position.set(b.cx, this.map.groundY(b.cx, b.cz), b.cz);
         this.scene.add(mesh);
         const materials = [];
@@ -11634,9 +11660,9 @@ class App {
           this.ui.showBanner(name+' is under attack!', 'warn', 4000);
           break;
         }
-        case 'gateState': if(e.id!=null&&!e.blocked){const gp=this.game.plots.find(p=>p.id===e.id);if(gp?.gate){const gx=gp.gate[0]+.5,gz=gp.gate[1]+.5,col=e.open?0x37f2a4:0xff3d2e;
-            // A toggle pulse everyone can see: the door's new colour rings out twice.
-            this._spawnAbilityRing(gx,gz,{color:col,radius:1.5,to:9,life:1.3,opacity:1,width:.6});this._spawnAbilityRing(gx,gz,{color:col,radius:1.5,to:6,life:1.1,opacity:.9,width:.45,delay:.3});}}
+        case 'gateState': if(e.id!=null&&!e.blocked){const gp=this.game.plots.find(p=>p.id===e.id);if(gp?.gate){const gx=gp.gate[0]+.5,gz=gp.gate[1]+.5,col=e.open?0x3ee6d2:0xff7a3d;
+            // A brief, faint ripple in the door's new state colour.
+            this._spawnAbilityRing(gx,gz,{color:col,radius:1,to:3.5,life:.45,opacity:.35,width:.12});}}
           if(e.player===this.myPlayer)this.ui.showBanner(e.blocked?'Gate still open — clear the crossing first.':e.open?'Gate open — anyone can pass.':(g.commanderBases||gameKit(g)?.doors)?'Gate shut.':'Gate defended — allies can pass.',e.blocked?'warn':'info',1600);break;
         case 'expansionLost': case 'expansionClaimed': {
           if(e.player===this.myPlayer){
@@ -12317,6 +12343,7 @@ class App {
     this._updatePayCoins(dt);
     this._updateProjectiles(dt);
     this._updateAbilityFx(dt);
+    this._updateGateAnims(dt);
     this.tacticalVisuals.update(dt);
     if (this._preparingBattlefield) return;
     this.renderer.info.reset();

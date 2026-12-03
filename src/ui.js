@@ -5678,5 +5678,5 @@ function gateStateText(game) {
   if (gates.some((p) => p.role === 'rampart')) gates = gates.filter((p) => p.role === 'rampart');
   if (!gates.length) return '';
   const open = gates.filter((p) => p.gateOpen).length;
-  return ` · <span style="color:#37f2a4">▲ ${open} open</span> <span style="color:#ff3d2e">■ ${gates.length - open} shut</span>`;
+  return ` · <span style="color:#3ee6d2">▲ ${open} open</span> <span style="color:#ff9a62">■ ${gates.length - open} shut</span>`;
 }

@@ -16,6 +16,8 @@ export const BULKHEAD = {
   top: 0xaab4c0, topAlt: 0x97a2ae, side: 0x434c58, foot: 0x14181e, seam: 0x1b2027,
   trim: 0x8d97a2, tooth: 0xbcc6d0, strip: 0x5fcfff, stripIn: 0x3e8fc0,
   beacon: 0x52b9ff, beaconDim: 0x1f4a66, locked: 0xff3d2e, open: 0x37f2a4, tierGold: 0xffc35a,
+  // Gate state accents: a warm amber field shut, a cool teal open.
+  field: 0xff7a3d, fieldCore: 0xffd8b0, fieldDeep: 0x5a1c0c, clear: 0x3ee6d2, clearDim: 0x16645e,
   steel: 0x2b323b, steelLight: 0x56606c, grate: 0x66717d, grateDark: 0x20262d,
   hazard: 0xe9b237, curb: 0x9ea7b1, rivet: 0x7d8792,
 };
@@ -177,7 +179,7 @@ export function buildBulkheadTile(b, ctx) {
   // A player door shows its state; a plain gate (the mode's own gate rules)
   // keeps the neutral beacon colour.
   const door = !!gatePlot && typeof gatePlot.gateOpen === 'boolean';
-  const stateColor = door ? (gatePlot.gateOpen ? BULKHEAD.open : BULKHEAD.locked) : BULKHEAD.beacon;
+  const stateColor = door ? (gatePlot.gateOpen ? BULKHEAD.clear : BULKHEAD.field) : BULKHEAD.beacon;
   const footing = () => {
     // Contact shadow and curb along the courtyard foot.
     for (const [dx, dz] of inn) {
@@ -210,72 +212,89 @@ export function buildBulkheadTile(b, ctx) {
     for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
       Bt.box(0.14, 0.02, 0.14, -0.375 + i * 0.25, 0.08, s * 0.72, i % 2 ? BULKHEAD.steel : BULKHEAD.hazard, BULKHEAD.steel, BULKHEAD.steel);
     }
-    // The barrier field: a strip of emitter cells set in the outer apron,
-    // spanning the whole threshold to the pylons. It is the far-away read:
-    // lit, the door is shut; dark, it is open. The state swaps on the next
-    // frame with nothing to fade.
-    const fz = outSign * 1.25, cells = 9, span = 3.4, depth = 0.9;
-    const cellW = span / cells;
-    // The unlit frame of the field is always there.
-    Bt.box(span + 0.12, 0.05, 0.08, 0, 0.075, fz - depth / 2 - 0.04, BULKHEAD.seam, BULKHEAD.foot);
-    Bt.box(span + 0.12, 0.05, 0.08, 0, 0.075, fz + depth / 2 + 0.04, BULKHEAD.seam, BULKHEAD.foot);
-    for (let i = 0; i <= cells; i++) Bt.box(0.05, 0.05, depth + 0.12, -span / 2 + i * cellW, 0.075, fz, BULKHEAD.seam, BULKHEAD.foot);
+    // Jambs either side of the passage: steel posts carrying the field
+    // emitters, each with a thin state strip down its inner face.
+    const jambH = H * 0.86, fzc = outSign * 0.42;
+    for (const sx of [-1, 1]) {
+      Bt.box(0.16, jambH, 0.3, sx * 0.5, jambH / 2, fzc, BULKHEAD.steelLight, BULKHEAD.steel, BULKHEAD.foot);
+      Gt.box(0.02, jambH - 0.3, 0.05, sx * 0.415, jambH / 2, fzc, stateColor);
+      // Emitter nodes, top and foot.
+      for (const y of [0.16, jambH - 0.12]) Gt.box(0.06, 0.08, 0.12, sx * 0.41, y, fzc, door && !open ? BULKHEAD.fieldCore : BULKHEAD.steelLight);
+    }
+    // The emitter rail along the threshold, and a thin lip over it.
+    Bt.box(1.0, 0.05, 0.12, 0, 0.06, fzc, BULKHEAD.steel, BULKHEAD.steel, BULKHEAD.foot);
+    Bt.box(1.0, 0.06, 0.14, 0, jambH + 0.03, fzc, BULKHEAD.tooth, BULKHEAD.trim);
+    const chevron = (lz, color) => {
+      // A floor chevron pointing in through the door.
+      for (const sx of [-1, 1]) {
+        const lx = sx * 0.13, lzz = lz + outSign * 0.13;
+        const th = Math.atan2(-outSign, sx > 0 ? 1 : -1);
+        G.box(0.46, 0.012, 0.08, lx * c + lzz * sn, 0.05, -lx * sn + lzz * c, color, color, color, ry + th);
+      }
+    };
     if (!door) {
       // A plain gate: the mode's own rules let friendlies through. A neutral
-      // slot and guide lights, no field.
+      // slot and the kit's own trim, no field.
       Bt.box(1.0, 0.1, 0.36, 0, 0.05, 0, BULKHEAD.steel, BULKHEAD.steel, BULKHEAD.foot);
-      for (const s of [-1, 1]) Gt.box(0.96, 0.04, 0.05, 0, 0.12, s * 0.2, BULKHEAD.beacon);
+      for (const s2 of [-1, 1]) Gt.box(0.96, 0.02, 0.03, 0, 0.11, s2 * 0.2, BULKHEAD.beaconDim);
     } else if (open) {
-      // Field off: only the dark frame remains. The slab is sunk into the
-      // floor, and a green runway with inward arrows shows the way in.
+      // Clear: the slot is empty, the rail is dark, and faint teal chevrons
+      // on the floor lead in through the door.
       Bt.box(1.0, 0.1, 0.36, 0, 0.05, 0, BULKHEAD.steel, BULKHEAD.steel, BULKHEAD.foot);
-      for (const s of [-1, 1]) Gt.box(0.96, 0.04, 0.05, 0, 0.12, s * 0.2, BULKHEAD.open);
-      for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
-        Gt.box(0.42, 0.03, 0.3, 0, 0.09, s * (0.95 + i * 0.62), BULKHEAD.open);
-      }
-      for (const [w, step] of [[1.5, 0], [1.0, 0.22], [0.5, 0.44]]) {
-        Gt.box(w, 0.035, 0.2, 0, 0.1, outSign * (3.4 - step), BULKHEAD.open);
-      }
-      At.box(1.0, 0.02, 5.6, 0, 0.07, 0, BULKHEAD.open);
+      chevron(outSign * 2.3, BULKHEAD.clearDim);
+      chevron(outSign * 1.6, BULKHEAD.clear);
+      chevron(outSign * 0.95, BULKHEAD.clear);
+      chevron(-outSign * 0.9, BULKHEAD.clearDim);
     } else {
-      // Field on: a flat line of light on the floor. A thin white-hot core,
-      // a red band either side, and a soft glow that falls off to nothing.
-      // Nothing stands up out of it, so from above it reads as one line.
-      Gt.box(span, 0.012, 0.07, 0, 0.05, fz, 0xfff1ea);
-      for (const s2 of [-1, 1]) Gt.box(span, 0.01, 0.1, 0, 0.045, fz + s2 * 0.1, BULKHEAD.locked);
-      for (let i = 0; i < cells; i++) {
-        Gt.box(cellW - 0.12, 0.008, depth - 0.24, -span / 2 + (i + 0.5) * cellW, 0.035, fz, 0x7a1810);
-      }
-      const glow = (len, wide, lz, y) => {
+      // Shut: a thin energy curtain strung between the jambs, a hot core
+      // line on the rail and a soft bloom on the floor either side.
+      Gt.box(0.84, 0.014, 0.035, 0, 0.09, fzc, BULKHEAD.fieldCore);
+      const glow = (len, wide, lz, y, color, k) => {
         const geo = new THREE.PlaneGeometry(len, wide, 1, 10).rotateX(-Math.PI / 2);
-        _c0.setHex(BULKHEAD.locked);
-        const gg = A.flat(geo, BULKHEAD.locked);
+        _c0.setHex(color);
+        const gg = A.flat(geo, color);
         const pos = gg.getAttribute('position'), col = gg.getAttribute('color');
         for (let i = 0; i < pos.count; i++) {
-          const f = Math.max(0, 1 - Math.abs(pos.getZ(i)) / (wide / 2)) ** 2;
+          const f = k * Math.max(0, 1 - Math.abs(pos.getZ(i)) / (wide / 2)) ** 2;
           col.setXYZ(i, _c0.r * f, _c0.g * f, _c0.b * f);
         }
         gg.rotateY(ry).translate(lz * sn, y, lz * c);
       };
-      glow(span + 0.4, 2.4, fz, 0.06);
-      glow(span, 0.9, fz, 0.065);
-      // Past the field the ground goes dark: nothing reads as a way in.
-      for (const [len, y] of [[2.4, 0.04], [1.5, 0.045]]) {
-        const d = outSign * (1.25 + depth / 2 + len / 2);
-        S.flat(new THREE.PlaneGeometry(span + 0.6, len).rotateX(-Math.PI / 2), 0).rotateY(ry).translate(d * sn, y, d * c);
+      glow(1.2, 1.6, fzc, 0.06, BULKHEAD.field, 1.0);
+      // A long hot line across the whole gate front, pylon to pylon, so the
+      // shut state still reads as one bright stroke from a wide view.
+      // It runs just clear of the pylon faces, where nothing hides it.
+      const lineZ = outSign * 1.3;
+      Gt.box(3.4, 0.012, 0.035, 0, 0.07, lineZ, BULKHEAD.fieldCore);
+      for (const s2 of [-1, 1]) Gt.box(3.4, 0.01, 0.04, 0, 0.065, lineZ + s2 * 0.06, BULKHEAD.field);
+      for (const sx of [-1, 1]) Gt.box(0.12, 0.05, 0.12, sx * 1.75, 0.08, lineZ, BULKHEAD.fieldCore);
+      glow(3.8, 1.4, lineZ, 0.055, BULKHEAD.field, 1.0);
+    }
+    if (door) {
+      // The curtain itself is its own mesh so the renderer can shimmer it,
+      // run a scan line up it, and fold it into the emitters on opening.
+      const geo = new THREE.PlaneGeometry(0.82, jambH - 0.2, 1, 12);
+      const col = new Float32Array(geo.getAttribute('position').count * 3);
+      const pos = geo.getAttribute('position');
+      _c0.setHex(BULKHEAD.field); _c1.setHex(BULKHEAD.fieldCore);
+      for (let i = 0; i < pos.count; i++) {
+        const v = Math.min(1, Math.max(0, pos.getY(i) / (jambH - 0.2) + 0.5)); // 0 foot .. 1 top; clamped, a hair past 1 would give NaN
+        const f = 0.25 + 0.75 * (1 - v) ** 2.2;
+        _c2.copy(_c0).lerp(_c1, (1 - v) ** 6 * 0.6);
+        col[i * 3] = _c2.r * f; col[i * 3 + 1] = _c2.g * f; col[i * 3 + 2] = _c2.b * f;
       }
-      // The blast door behind it stays for close range: dark steel, low
-      // enough that the field leads from above. Each reinforcement adds a
-      // plate band with a gold edge.
-      Bt.box(1.02, H * 0.8, 0.42, 0, H * 0.4, 0, BULKHEAD.side, BULKHEAD.steel, BULKHEAD.foot);
-      for (const s2 of [-1, 1]) for (let i = 0; i < 4; i++) {
-        Bt.box(0.12, 0.12, 0.03, -0.36 + i * 0.24, H * 0.12, s2 * 0.225, i % 2 ? BULKHEAD.foot : BULKHEAD.hazard, i % 2 ? BULKHEAD.foot : BULKHEAD.hazard, BULKHEAD.foot);
-      }
-      for (let i = 0; i < doorTierN; i++) for (const s2 of [-1, 1]) {
-        const y = H * (0.3 + i * 0.2);
-        Bt.box(1.06, 0.2, 0.06, 0, y, s2 * 0.24, BULKHEAD.steelLight, BULKHEAD.steel, BULKHEAD.foot);
-        Gt.box(1.06, 0.035, 0.07, 0, y + 0.11, s2 * 0.24, BULKHEAD.tierGold);
-      }
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      geo.translate(0, (jambH - 0.2) / 2 + 0.1, 0).rotateY(ry).translate(fzc * sn, 0, fzc * c);
+      const curtain = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true,
+        opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+      curtain.userData.ink = true; curtain.renderOrder = 3;
+      const scan = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.03, 0.02).rotateY(ry).translate(fzc * sn, 0, fzc * c),
+        new THREE.MeshBasicMaterial({ color: BULKHEAD.fieldCore, transparent: true, opacity: 0.7,
+          blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+      scan.userData.ink = true; scan.renderOrder = 3;
+      group.add(curtain, scan);
+      group.userData.anim = { curtain, scan, h: jambH - 0.2, open, t: 0 };
+      if (open) scan.visible = false;
     }
     // Reinforced doors carry gold tier bars on the threshold, open or shut.
     for (let i = 0; i < doorTierN; i++) for (const s2 of [-1, 1]) {
@@ -293,26 +312,24 @@ export function buildBulkheadTile(b, ctx) {
     B.box(W, T, W, px, T / 2, pz, BULKHEAD.top, BULKHEAD.side, BULKHEAD.foot);
     B.box(W + 0.16, 0.22, W + 0.16, px, T - 0.11, pz, BULKHEAD.tooth, BULKHEAD.trim, BULKHEAD.side);
     B.box(W - 0.6, 0.3, W - 0.6, px, T + 0.15, pz, BULKHEAD.topAlt, BULKHEAD.side, BULKHEAD.side);
+    // Steel pylon with the kit's cyan corner trim; the gate's state shows
+    // only as a small lamp on each face, never as a flood of colour.
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      G.box(0.1, T - 0.5, 0.1, px + sx * (W / 2 + 0.02), T / 2, pz + sz * (W / 2 + 0.02), stateColor);
+      G.box(0.05, T - 0.7, 0.05, px + sx * (W / 2 + 0.02), T / 2, pz + sz * (W / 2 + 0.02), BULKHEAD.beaconDim);
     }
-    // A state band round the pylon: red while the door is shut, green open.
-    for (const [dx, dz] of DIRS) {
-      G.box(dx ? 0.03 : W * 0.8, 0.3, dx ? W * 0.8 : 0.03, px + dx * (W / 2 + 0.02), H * 0.55, pz + dz * (W / 2 + 0.02), stateColor);
-      G.box(dx ? 0.03 : W * 0.8, 0.12, dx ? W * 0.8 : 0.03, px + dx * (W / 2 + 0.02), T - 0.45, pz + dz * (W / 2 + 0.02), stateColor);
-    }
-    for (const y of [0.25, 0.8]) for (const [dx, dz] of DIRS) {
+    for (const y of [0.25, 0.55, 0.8]) for (const [dx, dz] of DIRS) {
       B.box(dx ? 0.03 : W * 0.96, 0.05, dx ? W * 0.96 : 0.03, px + dx * (W / 2 + 0.01), T * y, pz + dz * (W / 2 + 0.01), BULKHEAD.seam);
+    }
+    for (const [dx, dz] of DIRS) {
+      B.box(dx ? 0.04 : 0.6, 0.22, dx ? 0.6 : 0.04, px + dx * (W / 2 + 0.02), T - 0.5, pz + dz * (W / 2 + 0.02), BULKHEAD.foot);
+      G.box(dx ? 0.03 : 0.48, 0.08, dx ? 0.48 : 0.03, px + dx * (W / 2 + 0.04), T - 0.5, pz + dz * (W / 2 + 0.04), stateColor);
     }
     // A reinforced door shows its tier on its pylons: gold plates that stack.
     const pips = door ? (gatePlot.doorTier | 0) : 0;
     for (let i = 0; i < pips; i++) for (const [dx, dz] of DIRS) {
-      G.box(dx ? 0.04 : W * 0.5, 0.14, dx ? W * 0.5 : 0.04, px + dx * (W / 2 + 0.03), H * 0.82 + i * 0.24, pz + dz * (W / 2 + 0.03), BULKHEAD.tierGold);
+      G.box(dx ? 0.03 : W * 0.42, 0.06, dx ? W * 0.42 : 0.03, px + dx * (W / 2 + 0.03), H * 0.7 + i * 0.16, pz + dz * (W / 2 + 0.03), BULKHEAD.tierGold);
     }
-    // The cap glows in the gate's state colour: red shut, green open.
-    if (door) G.box(W - 0.64, 0.06, W - 0.64, px, T + 0.33, pz, stateColor);
-    beacon(G, A, px, T + 0.3, pz, stateColor, door ? 1.8 : 1.3);
-    pool(A, px, 0.05, pz, 2.4, stateColor);
+    beacon(G, A, px, T + 0.3, pz, BULKHEAD.beaconDim, 0.7);
     footing();
     return finish(group, B, G, A, S);
   }
