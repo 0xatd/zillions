@@ -192,6 +192,7 @@ export function pressWall(g, zb, tx, tz) {
     const pose = ladderPose(g, zb);
     zb.climb = { k, t: 0, x0: pose ? pose.x : zb.x, z0: pose ? pose.z : zb.z, x1: lx + 0.5, z1: lz + 0.5, h0: Math.min(pose ? pose.y : pileHeight(g, k), S.maxPile) };
     zb.pressK = null;
+    zb.ladderK = null;   // off the ladder: once over, it fights inside like any bug
     // Every bug that goes over drags a little of the pile with it.
     const dead = g.piles.get(k) || 0;
     if (dead > 0) g.piles.set(k, Math.max(0, dead - S.spillOnClimb));

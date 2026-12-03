@@ -1642,6 +1642,14 @@ class App {
     if (this.corpseMesh) this.corpseMesh.count = 0;
     this.horde?.begin();
     this.horde?.commit();
+    // Kit scenery, the wall-foot heaps and the night lights belong to the
+    // battlefield: none of them may linger in the menu scene.
+    for (const key of ['_rampartDress', '_rubble', 'moundMesh', 'carcassMesh']) {
+      const obj = this[key];
+      if (obj) { this.scene.remove(obj); this._disposeObject3D(obj); this[key] = null; }
+    }
+    this._rampartDressFor = undefined; this._rubbleKey = undefined; this._rubbleFor = undefined;
+    this.nightArt?.dispose(); this.nightArt = null;
   }
 
   _replayClock(steps) {

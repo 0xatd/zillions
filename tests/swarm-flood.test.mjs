@@ -113,6 +113,27 @@ test('A living ladder forms on a plain wall face and collapses when a supporting
   assert.ok(again.length >= 4 && again.some((id) => above.some((z) => z.id === id)), 'the fallen climb back on');
 });
 
+test('A bug that climbs over from the top of a ladder leaves it and fights inside', () => {
+  const g = gameOn();
+  quiet(g);
+  const [wx, wz] = plainWall(g), k = wz * g.map.size + wx;
+  const bugs = [];
+  for (let i = 0; i < 24; i++) bugs.push(bugAt(g, wx - 0.6 - (i % 3) * 0.3, wz + 0.2 + (i % 5) * 0.15));
+  let over = null;
+  g.emit = ((emit) => (e) => { if (e.type === 'swarmClimb' && !over) over = bugs.find((z) => z.id === e.id) || null; return emit(e); })(g.emit.bind(g));
+  for (let i = 0; i < 30 * 30 && !over; i++) {
+    hold(g);
+    for (const zb of bugs) if (!zb.climb && !zb.dead && zb.ladderK == null && zb.x < wx) g._moveZombie(zb, 1, 0, zb.def.chase, 1 / 30, true);
+    g.update(1 / 30);
+  }
+  assert.ok(over, 'a bug went over');
+  assert.equal(over.ladderK, null, 'off the ladder as it climbs');
+  for (let i = 0; i < 30 * 3 && over.climb; i++) { hold(g); g.update(1 / 30); }
+  assert.equal(over.climb, null);
+  assert.ok(over.x > wx + 0.5, 'inside the wall');
+  assert.ok(!(ladderOf(g, k) || []).includes(over.id));
+});
+
 test('The flood and its ladders are deterministic, and a save mid-collapse restores to the same run', () => {
   let saw = null;
   const run = (g) => {
