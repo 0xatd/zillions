@@ -40,11 +40,25 @@ export const WAVE_TYPES = {
   chewer: { key: 'chewer', label: 'Wall-chewers', mix: { sieger: 0.7, breaker: 0.3 }, size: 0.5 },
 };
 
+// Every map takes the default kit unless its level data says wallKit: false.
+// The full kit (player doors, kill-gold, typed waves, the funnel) runs where a
+// level names a kit for that mode. Everywhere else gets the kit's frame: the
+// bulkhead walls, gates, towers, rampart walk, rubble and repair, with the
+// mode's own gate rules, economy and waves left alone.
+export const DEFAULT_WALL_KIT = 'bulkhead';
+const frames = new Map();
+export function frameKit(kit) {
+  if (!frames.has(kit)) frames.set(kit, Object.freeze({ ...kit, frame: true, doors: null, survival: null, waves: null, wavePeriod: 0, flow: null }));
+  return frames.get(kit);
+}
 export function levelKit(level, mode) {
-  const kit = level && WALL_KITS[level.wallKit];
+  if (!level || level.wallKit === false) return null;
+  const kit = WALL_KITS[level.wallKit ?? DEFAULT_WALL_KIT];
   if (!kit) return null;
-  if (level.wallKitModes && !level.wallKitModes.includes(mode)) return null;
-  return kit;
+  // Only a level that names its kit runs the kit's rules; the default is
+  // the frame everywhere, so each mode keeps its own economy and waves.
+  const full = !!level.wallKit && (!level.wallKitModes || level.wallKitModes.includes(mode));
+  return full ? kit : frameKit(kit);
 }
 export const gameKit = (g) => levelKit(g?.level, g?.mode);
 
@@ -52,7 +66,7 @@ export const gameKit = (g) => levelKit(g?.level, g?.mode);
 // the seed so two runs on one map do not open alike. No RNG is consumed.
 export function waveTypeAt(g, n) {
   const kit = gameKit(g);
-  if (!kit) return WAVE_TYPES.mixed;
+  if (!kit?.waves?.length) return WAVE_TYPES.mixed;
   const list = kit.waves;
   const turn = Math.abs((g.rngSeed | 0) * 7 + (g.levelId | 0)) % list.length;
   return WAVE_TYPES[list[(Math.max(0, n - 1) + turn) % list.length]] || WAVE_TYPES.mixed;

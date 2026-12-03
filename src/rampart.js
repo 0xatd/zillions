@@ -49,6 +49,8 @@ const groundOpen = (g, k, x, z) => g.map.isWalkable(x, z) && (g.occ[k] === 0 || 
 // A deck tile is walkable while the wall under it stands.
 export const deckAt = (g, L, k) => (L.seg[k] >= 0 && g.occ[k] !== 0 ? L.seg[k] : -1);
 
+const liveRamp = (g, L, i) => (i >= 0 && deckAt(g, L, L.ramps[i].deckK) >= 0 ? i : -1);
+
 // May a walker step from tile `from` to tile `to` (both tile keys)?
 // Ground to ground as usual; deck to deck only within one segment; and the
 // only seam between them is a ramp: its top tile joins its own segment and
@@ -58,10 +60,14 @@ export function rampartStep(g, L, from, to) {
   const N = L.N, tx = to % N, tz = (to / N) | 0;
   if (tx < 0 || tz < 0 || tx >= N || tz >= N) return false;
   const fd = deckAt(g, L, from), td = deckAt(g, L, to);
-  if (td >= 0) return fd === td || (L.r1[from] >= 0 && L.ramps[L.r1[from]].seg === td);
-  if (fd >= 0) return L.r1[to] >= 0 && L.ramps[L.r1[to]].seg === fd;
-  if (L.r1[from] >= 0) { const r = L.ramps[L.r1[from]]; return (to === r.r2K) && groundOpen(g, to, tx, tz); }
-  if (L.r1[to] >= 0) return from === L.ramps[L.r1[to]].r2K && groundOpen(g, to, tx, tz);
+  // A ramp only channels movement while the wall it climbs stands. Before
+  // the wall is raised, or once it falls, its tiles are plain ground; a ramp
+  // with no deck must never fence a walker in (playthrough, campaign maps).
+  const rFrom = liveRamp(g, L, L.r1[from]), rTo = liveRamp(g, L, L.r1[to]);
+  if (td >= 0) return fd === td || (rFrom >= 0 && L.ramps[rFrom].seg === td);
+  if (fd >= 0) return rTo >= 0 && L.ramps[rTo].seg === fd;
+  if (rFrom >= 0) { const r = L.ramps[rFrom]; return (to === r.r2K) && groundOpen(g, to, tx, tz); }
+  if (rTo >= 0) return from === L.ramps[rTo].r2K && groundOpen(g, to, tx, tz);
   return groundOpen(g, to, tx, tz);
 }
 

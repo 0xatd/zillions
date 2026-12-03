@@ -312,14 +312,59 @@ test('Blast doors: shut blocks everyone, open lets everyone through, state survi
   assert.deepEqual(b.snapshot(), sa, 'same seed, same run');
 });
 
-test('Levels without the flags keep their old walls and gates', () => {
-  const stock = lv(1);
-  assert.equal(levelKit(stock, 'campaign'), null, 'the campaign keeps its walls');
+test('Levels that do not name a kit get its frame, with their own gate rules', () => {
+  const stock = lv(2);
+  const frame = levelKit(stock, 'campaign');
+  assert.ok(frame?.frame && frame.rampart, 'the campaign gets the kit walls and walk');
+  assert.equal(frame.doors, null);
+  assert.equal(frame.survival, null);
+  assert.equal(levelKit(stock, 'survival').frame, true, 'survival on a stock level keeps its own economy and waves');
+  assert.equal(levelKit({ ...stock, wallKit: false }, 'campaign'), null, 'wallKit: false opts out');
   const m = new TerrainField(stock.seed, stock.theme, { size: stock.size, nests: stock.nests });
-  const g = new Game(m, 'normal', 'scott', null, 1, 'campaign', { rngSeed: 2 });
-  assert.equal(rampartLayer(g), null);
-  assert.ok(g.plots.filter((p) => p.kind === 'wall' && p.gate).every((p) => !ownedGate(g, p)));
-  assert.ok(!g.plots.some((p) => p.rampart));
+  const g = new Game(m, 'normal', 'scott', null, 2, 'survival', { rngSeed: 2 });
+  assert.ok(g.plots.filter((p) => p.kind === 'wall' && p.gate).every((p) => !ownedGate(g, p)), 'no player doors');
+  assert.ok(!g.waveClock() || !g.waveClock().typed, 'no typed waves');
+  assert.ok(g.economy.income > 0 || g.incomeRate >= 0, 'passive economy untouched');
+});
+
+test('Every catalog map and level plans a working kit: walk, ramps and a horde route to the Keep', () => {
+  const entries = customMapCatalog({ includeLocal: true });
+  assert.ok(entries.length >= LEVELS.length);
+  for (const e of entries) {
+    const l = lv(e.level);
+    if (l.wallKit === false) continue;
+    assert.ok(levelKit(l, e.mode), `${e.name} (${e.mode}) gets the kit`);
+  }
+  for (const l of LEVELS) {
+    const m = new TerrainField(l.seed, l.theme, { size: l.size, nests: l.nests });
+    const g = new Game(m, 'normal', 'scott', null, l.id, 'campaign', { rngSeed: 7 });
+    if (g.phase === 'found') g.foundCity(0, 0);
+    for (const p of g.plots) if (p.kind === 'wall') g._construct(p, true);
+    for (let i = 0; i < 30 * 3; i++) g.update(1 / 30);
+    const L = rampartLayer(g);
+    assert.ok(L, `${l.name}: a rampart walk`);
+    const N = g.map.size;
+    for (const r of L.ramps) {
+      assert.ok(g.map.isWalkable(r.r1K % N, (r.r1K / N) | 0) && g.map.isWalkable(r.r2K % N, (r.r2K / N) | 0), `${l.name}: ramp tiles are ground`);
+    }
+    for (const n of g.nests.filter((n) => n.alive && !n.offMap)) {
+      assert.ok(Number.isFinite(g.flow.distAt(n.x | 0, n.z | 0)), `${l.name}: hive ${n.id} reaches the Keep`);
+    }
+  }
+});
+
+test('A ramp with no wall under its deck is plain ground: it never fences a walker in', () => {
+  const g = liveGame(6);
+  const L = rampartLayer(g), N = L.N;
+  const r = L.ramps[0];
+  const side = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dz]) => r.r1K + dz * N + dx)
+    .find((k) => k !== r.r2K && k !== r.deckK && g.occ[k] === 0 && g.map.isWalkable(k % N, (k / N) | 0));
+  assert.ok(side != null);
+  assert.equal(rampartStep(g, L, r.r1K, side), false, 'a standing ramp only leads to its foot');
+  const wall = g.buildings.find((b) => b.alive && b.kind === 'wall' && b.z * N + b.x === r.deckK);
+  g._destroyBuilding(wall, true);
+  assert.equal(rampartStep(g, L, r.r1K, side), true, 'with the wall down the ramp is open ground');
+  assert.equal(rampartStep(g, L, side, r.r1K), true);
 });
 
 // ---- the wall kit, the kill economy, waves, breaches -----------------------
@@ -349,7 +394,8 @@ test('The wall kit is level data: more than one level uses it, scoped by mode', 
     const m = new TerrainField(second.seed, second.theme, { size: second.size, nests: second.nests });
     const off = ['campaign', 'survival', 'endless'].find((mode) => !second.wallKitModes.includes(mode));
     const g = new Game(m, 'normal', 'scott', null, second.id, off, { rngSeed: 4 });
-    assert.equal(rampartLayer(g), null, `${second.name} keeps its old walls in ${off}`);
+    assert.ok(levelKit(second, off).frame, `${second.name} takes only the kit frame in ${off}`);
+    assert.ok(g.plots.filter((p) => p.kind === 'wall' && p.gate).every((p) => !ownedGate(g, p)), 'and keeps its own gates');
   }
 });
 

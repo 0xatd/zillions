@@ -5670,10 +5670,12 @@ function waveClockText(clock) {
   return `Wave ${clock.number} · ${escapeHtml(clock.type.label)} · ${t}${boss}`;
 }
 
-// Gate state at a glance: how many kit doors stand open (green) or shut (red).
+// Gate state at a glance: how many outer kit doors stand open (green) or shut (red).
 function gateStateText(game) {
-  const gates = (game.plots || []).filter((p) => p.kind === 'wall' && p.gate && typeof p.gateOpen === 'boolean'
+  let gates = (game.plots || []).filter((p) => p.kind === 'wall' && p.gate && typeof p.gateOpen === 'boolean'
     && (game.buildings || []).some((b) => b.alive && b.plotId === p.id && b.gate));
+  // Only the outer doors decide where the horde gets in.
+  if (gates.some((p) => p.role === 'rampart')) gates = gates.filter((p) => p.role === 'rampart');
   if (!gates.length) return '';
   const open = gates.filter((p) => p.gateOpen).length;
   return ` · <span style="color:#37f2a4">▲ ${open} open</span> <span style="color:#ff3d2e">■ ${gates.length - open} shut</span>`;
