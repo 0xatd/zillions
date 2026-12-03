@@ -114,7 +114,8 @@ function updateLadders(g, S, dt) {
 // Join the ladder on tile k (at the top), if there is room.
 function latch(g, S, zb, k, dx, dz) {
   if (zb.ladderK === k) return true;
-  if (zb.ladderK != null || zb.stunT > 0) return false;
+  // A bug pouring through a breach is in the street fight: no ladders.
+  if (zb.ladderK != null || zb.stunT > 0 || zb.pour) return false;
   if (!g.ladders) g.ladders = new Map();
   const ids = g.ladders.get(k) || [];
   if (ids.length >= S.ladderMax) return false;
@@ -149,7 +150,11 @@ export function ladderPose(g, zb) {
   const dx = zb.latchX || 0, dz = zb.latchZ || 0;          // into the wall
   const side = ((i * 7 + (k % 5)) % 3 - 1) * 0.24;          // zig-zag across the face
   const out = 0.95 + (i % 2) * 0.1;                        // clear of the face buttresses
-  return { x: wx - dx * out - dz * side, z: wz - dz * out + dx * side, y: ladderHeight(g, k, i), yaw: Math.atan2(dx, dz) };
+  // Drawn a bug-length apart (rungDraw), so a near-full ladder reads as a
+  // chain up toward the battlements; the sim's reach still uses `rung`.
+  const S = swarmRules(g);
+  const y = Math.min(deckHeight(g) + 0.1, corpseHeight(g, k) + i * (S?.rungDraw ?? S?.rung ?? 0.15));
+  return { x: wx - dx * out - dz * side, z: wz - dz * out + dx * side, y, yaw: Math.atan2(dx, dz) };
 }
 
 // A swarm bug blocked by wall tile (tx, tz). Records the press; returns true
@@ -157,6 +162,9 @@ export function ladderPose(g, zb) {
 export function pressWall(g, zb, tx, tz) {
   const S = swarmRules(g);
   if (!S || !zb.swarm) return false;
+  // Pouring through a breach, a bug fights in the streets: it chews what
+  // blocks it (a shut ward gate holds until chewed through), never climbs.
+  if (zb.pour) return false;
   const N = g.map.size;
   // A latched bug only ever pushes up its own face.
   if (zb.ladderK != null) { tx = zb.ladderK % N; tz = (zb.ladderK / N) | 0; }
@@ -287,7 +295,8 @@ export function surroundPoints(g, count, rng, field) {
 
 // Whether a swarm bug follows the main field (and so the open gates) or the
 // swarm field (straight at the nearest wall). A fixed share by id.
-export const funnels = (g, zb) => ((zb.id * 2246822519) >>> 0) % 100 < (swarmRules(g)?.funnelShare ?? 0) * 100;
+// A bug pouring through a breach always takes the main field, into the hold.
+export const funnels = (g, zb) => !!zb.pour || ((zb.id * 2246822519) >>> 0) % 100 < (swarmRules(g)?.funnelShare ?? 0) * 100;
 
 export function snapLadders(g) {
   return g.ladders?.size ? [...g.ladders].sort((a, b) => a[0] - b[0]).map(([k, ids]) => [k, ...ids]) : [];

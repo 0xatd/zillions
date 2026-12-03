@@ -45,7 +45,7 @@ export const WALL_KITS = {
       climbAt: 1, climbTime: 1.4, spillOnClimb: 0.04, pressHold: 0.6,
       // Living ladders: one rung per latched bug, the top one reaching a
       // little above itself; a broken chain drops everything above it.
-      rung: 0.15, ladderMax: 18, reachAbove: 0.4, fallStun: 0.9, fallTime: 0.45,
+      rung: 0.15, rungDraw: 0.2, ladderMax: 18, reachAbove: 0.4, fallStun: 0.9, fallTime: 0.45,
       // A surge is a flood: this many bugs across the nests per wave, never
       // more than maxBugs alive at once.
       surgeBugs: 720, maxBugs: 1200,

@@ -6,6 +6,7 @@
 // breaches). Re-planned on a short sim clock, so losses and arrivals
 // rebalance. Sim-only and deterministic: no RNG, no renderer.
 import { rampartLayer, deckAt } from './rampart.js';
+import { activeBreaches, lostPost, fallbackPosts } from './breach.js';
 import { pileHeight } from './swarm.js';
 
 export const MANNING = Object.freeze({
@@ -142,9 +143,30 @@ export function assignPosts(home, troops, posts) {
 // Re-plan one group of Defend troops around their home. Returns false when
 // the home has no walls (the caller keeps its ring round the Keep).
 export function manWalls(g, home, troops) {
-  const ground = g._defensePerimeter(home).map(([x, z]) => ({ x: x - 0.5, z: z - 0.5, px: x, pz: z, ground: true }));
-  const decks = kitDeckSlots(g, home).map((d) => ({ ...d, px: d.x + 0.5 + d.dx, pz: d.z + 0.5 + d.dz }));
+  let ground = g._defensePerimeter(home).map(([x, z]) => ({ x: x - 0.5, z: z - 0.5, px: x, pz: z, ground: true }));
+  let decks = kitDeckSlots(g, home).map((d) => ({ ...d, px: d.x + 0.5 + d.dx, pz: d.z + 0.5 + d.dz }));
   if (!ground.length && !decks.length) return false;
+  // A breach: the lost stretch's posts are given up. Its troops (and any
+  // already fallen back) hold the next line in: the ward that seals the lost
+  // wing, else the Keep.
+  if (activeBreaches(g).length) {
+    const lost = (p) => lostPost(g, p.px, p.pz);
+    const ward = fallbackPosts(g);
+    const wardAt = new Set(ward.map((p) => `${p.px},${p.pz}`));
+    const fallers = troops.filter((u) => u.holdX != null && (lostPost(g, u.holdX, u.holdZ) || wardAt.has(`${u.holdX},${u.holdZ}`)));
+    if (fallers.length) {
+      const fs = new Set(fallers);
+      troops = troops.filter((u) => !fs.has(u));
+      for (const u of fallers) if (u.deck) { if (u.deck.climb > 0) u.deck.leave = true; else u.deck = null; }
+      const pairs = ward.length ? assignPosts(home, fallers, ward.slice(0, Math.max(fallers.length, 0))) : [];
+      const placed = new Set();
+      for (const [u, p] of pairs) { u.holdX = p.px; u.holdZ = p.pz; placed.add(u); }
+      const rest = fallers.filter((u) => !placed.has(u));
+      rest.forEach((u, i) => { [u.holdX, u.holdZ] = g._defendSlot(u, rest.length, i, null, []) });
+    }
+    ground = ground.filter((p) => !lost(p));
+    decks = decks.filter((p) => !lost(p));
+  }
   // Without kit decks, a ranger already on an authored wall-walk keeps it.
   if (!decks.length) troops = troops.filter((u) => !u.deck);
   const pressure = sectorPressure(g, home);

@@ -55,6 +55,7 @@ import {
 import {createBuilders, updateBuilders, builderCommand, supportsBuilderOpening, refreshBuilderWorkforce, crewUpgradeReady, workforceForBuilding} from './builders.js';
 import { FlowField } from './flowfield.js';
 import { manWalls, MANNING } from './wall-manning.js';
+import { noteBreach, updateBreaches, wingGates, snapBreaches, restoreBreaches } from './breach.js';
 import { swarmRules, updatePiles, pressWall, stepClimb, addCorpse, surroundPoints, funnels, snapPiles, restorePiles, snapLadders, restoreLadders, floodSteer } from './swarm.js';
 import { hiveRoster } from './hive-rosters.js';
 import { generatePlots } from './plots.js';
@@ -579,10 +580,12 @@ export class Game {
         ...(z.swarm ? { swarm: 1, pressK: z.pressK ?? null, pressT: snapNum(z.pressT || 0),
           climb: z.climb ? { ...z.climb } : null,
           ...(z.ladderK != null ? { ladderK: z.ladderK, latch: [z.latchX, z.latchZ] } : {}),
-          ...(z.fall ? { fall: { ...z.fall } } : {}) } : {}),
+          ...(z.fall ? { fall: { ...z.fall } } : {}),
+          ...(z.pour ? { pour: 1 } : {}) } : {}),
       }]),
       piles: snapPiles(this),
       ladders: snapLadders(this),
+      breaches: snapBreaches(this),
     };
   }
 
@@ -886,6 +889,7 @@ export class Game {
     }
     restorePiles(this, snap.piles);
     restoreLadders(this, snap.ladders);
+    restoreBreaches(this, snap.breaches);
     for (const [type, x, z, hp, state, wave, boss, enraged, meta = {}] of snap.zombies) {
       let zb = null;
       if (boss) {
@@ -921,6 +925,7 @@ export class Game {
         zb.ladderK = meta.ladderK ?? null;
         [zb.latchX, zb.latchZ] = meta.latch || [0, 0];
         zb.fall = meta.fall ? { ...meta.fall } : null;
+        zb.pour = meta.pour ? 1 : 0;
       }
       if (enraged) {
         zb.enraged = true;
@@ -2754,6 +2759,10 @@ export class Game {
       if (this.stanceFor(b.ownerSeat) === 'defend') this._anchorDefense(b.ownerSeat);
       this._maybeLastCenterLost(b.ownerSeat);return;
     }
+    // A kit wall tile or door down: the swarm pours in, the stretch's troops
+    // fall back to the next line.
+    const breach = byZombie && b.kind === 'wall' ? noteBreach(this, b) : null;
+    if (breach && this.stanceFor(b.ownerSeat ?? 0) === 'defend') this._anchorDefense(b.ownerSeat ?? 0);
     if (byZombie) {
       // A line can lose several cells in one combat tick. Keep its remaining
       // defenders posted until the entire section falls.
@@ -2783,7 +2792,10 @@ export class Game {
       const plot = this.plots.find((p) => p.id === b.plotId);
       if (plot) plot.ruined = true;
       // Nothing rebuilds itself any more — a ruin is a bill.
-      this.msg(b.kind === 'wall'
+      const open = breach?.into > 0 ? wingGates(this, breach.into).filter((q) => q.gateOpen) : [];
+      this.msg(open.length
+        ? `🧱 The wall is breached! Shut the ${open.map((q) => q.name || 'Ward Gate').join(' and ')} to seal that wing.`
+        : b.kind === 'wall'
         ? '🧱 The wall is breached! Select the gate and rebuild it.'
         : `${PLOT_KINDS[b.kind].icon} ${b.def.name} destroyed! Select the ruin and rebuild it at half price.`, 'bad');
     }
@@ -5698,6 +5710,7 @@ export class Game {
     this._zombieBucketPool ||= new Map();
     this._unitBuckets = combatBuckets(this.units, this._unitBucketPool);
     this._zombieBuckets = combatBuckets(this.zombies, this._zombieBucketPool);
+    updateBreaches(this);
     updatePiles(this, dt);
     this._updateManning(dt);
     this._updateZombies(dt);
