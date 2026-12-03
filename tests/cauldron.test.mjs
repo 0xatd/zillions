@@ -501,3 +501,41 @@ test('Kit waves are shared windows: one number and type for every hive, a clock 
   const s = new Game(m, 'normal', 'scott', null, 1, 'campaign', { rngSeed: 2 });
   assert.ok(!s.waveClock() || !s.waveClock().typed);
 });
+
+test('An open door funnels the horde; with every door shut it goes at the wall', () => {
+  const g = liveGame(11);
+  const N = g.map.size;
+  const outer = g.plots.filter((p) => p.kind === 'wall' && p.gate && p.role === 'rampart');
+  const onArch = (p, x, z) => p.arch.some(([ax, az]) => ax === x && az === z);
+  // Follow the horde field down from every hive; note the first solid tile
+  // met and any outer door passed through.
+  const trace = () => {
+    g.update(1 / 30);
+    return g.nests.map((n) => {
+      let x = n.x | 0, z = n.z | 0, first = null;
+      const through = new Set();
+      for (let i = 0; i < 800; i++) {
+        const o = g.occ[z * N + x];
+        if (o && first == null) first = g.buildings.find((b) => b.id === o) || null;
+        for (const p of outer) if (onArch(p, x, z)) through.add(p.id);
+        const d = g.flow.dirAt(x, z);
+        if (!d) break;
+        x = Math.round(x + d[0]) | 0; z = Math.round(z + d[1]) | 0;
+      }
+      return { through: [...through], first };
+    });
+  };
+  assert.ok(outer.every((p) => p.gateOpen === false));
+  const shut = trace();
+  for (const t of shut) {
+    assert.deepEqual(t.through, [], 'no way through a shut door');
+    assert.ok(t.first && (t.first.kind === 'wall'), 'every column runs into the wall or a door');
+  }
+  const south = outer.slice().sort((a, b) => b.gate[1] - a.gate[1])[0];
+  assert.equal(setCastleGate(g, 0, south.id, true), true);
+  const open = trace();
+  for (const t of open) assert.deepEqual(t.through, [south.id], 'every hive pours through the one open door');
+  // Shut it again and the field goes back to the wall.
+  assert.equal(setCastleGate(g, 0, south.id, false), true);
+  assert.deepEqual(trace().map((t) => t.through), shut.map((t) => t.through));
+});

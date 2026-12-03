@@ -3383,7 +3383,7 @@ export class UI {
           : game.mode === 'daily'
             ? `⚔️ <b>Wave ${game.dailyCleared || 0}/${game.daily?.waves?.length || 0}</b>`
             : clock?.typed
-              ? `<b class="wave-clock">${waveClockText(clock)}</b><i class="threatbar" style="--f:${(frac * 100).toFixed(0)}%"></i>`
+              ? `<b class="wave-clock">${waveClockText(clock)}${gateStateText(game)}</b><i class="threatbar" style="--f:${(frac * 100).toFixed(0)}%"></i>`
             : specialist
               ? `<b>${specialist.roster.warning} ${specialist.seconds}s</b>`
               : launch !== null && (launch <= 15 || (soloLongSiege && !raiders))
@@ -5668,4 +5668,13 @@ function waveClockText(clock) {
   const boss = clock.boss ? ' · boss' : '';
   if (clock.current > 0 && clock.currentType) return `Wave ${clock.current} · ${escapeHtml(clock.currentType.label)} · next ${t}${boss}`;
   return `Wave ${clock.number} · ${escapeHtml(clock.type.label)} · ${t}${boss}`;
+}
+
+// Gate state at a glance: how many kit doors stand open (green) or shut (red).
+function gateStateText(game) {
+  const gates = (game.plots || []).filter((p) => p.kind === 'wall' && p.gate && typeof p.gateOpen === 'boolean'
+    && (game.buildings || []).some((b) => b.alive && b.plotId === p.id && b.gate));
+  if (!gates.length) return '';
+  const open = gates.filter((p) => p.gateOpen).length;
+  return ` · <span style="color:#37f2a4">▲ ${open} open</span> <span style="color:#ff3d2e">■ ${gates.length - open} shut</span>`;
 }

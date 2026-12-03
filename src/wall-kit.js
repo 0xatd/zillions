@@ -27,6 +27,9 @@ export const WALL_KITS = {
     // and type. Every fifth wave brings a boss, on top of the threat bosses.
     waves: ['mixed', 'swarm', 'spitter', 'chewer'],
     wavePeriod: 45,
+    // How the horde reads the walls: chewing a section costs this many open
+    // tiles of walking, so an open door anywhere near draws the column to it.
+    flow: { wallCost: 140 },
   },
 };
 

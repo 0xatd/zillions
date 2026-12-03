@@ -190,37 +190,55 @@ export function buildBulkheadTile(b, ctx) {
   };
 
   if (arch.has(k)) {
-    // The gate: threshold plate with hazard bands, and the blast door.
+    // The gate. Local z runs through the passage; offsets turn with it.
     const alongX = wall.has(k - 1) || wall.has(k + 1);
     const ry = alongX ? 0 : Math.PI / 2;
+    const c = Math.cos(ry), sn = Math.sin(ry);
+    const turned = (bagIn) => ({
+      box: (w, h, d, lx, y, lz, top, side = top, foot = side) =>
+        bagIn.box(w, h, d, lx * c + lz * sn, y, -lx * sn + lz * c, top, side, foot, ry),
+    });
+    const Bt = turned(B), Gt = turned(G), At = turned(A);
+    // Which end of the passage faces out of the ward.
+    const outSign = (sn * rx + c * rz) >= 0 ? 1 : -1;
     const open = !!gatePlot?.gateOpen;
-    B.box(1.0, 0.07, 1.6, 0, 0.035, 0, BULKHEAD.steelLight, BULKHEAD.steel, BULKHEAD.steel, ry);
+    Bt.box(1.0, 0.07, 1.6, 0, 0.035, 0, BULKHEAD.steelLight, BULKHEAD.steel, BULKHEAD.steel);
     for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
-      B.box(0.14, 0.02, 0.14, -0.375 + i * 0.25, 0.08, s * 0.72, i % 2 ? BULKHEAD.steel : BULKHEAD.hazard, BULKHEAD.steel, BULKHEAD.steel, ry);
+      Bt.box(0.14, 0.02, 0.14, -0.375 + i * 0.25, 0.08, s * 0.72, i % 2 ? BULKHEAD.steel : BULKHEAD.hazard, BULKHEAD.steel, BULKHEAD.steel);
     }
     if (open) {
-      // Sunk into the floor: a slot with green guide lights both sides.
-      B.box(1.0, 0.1, 0.36, 0, 0.05, 0, BULKHEAD.steel, BULKHEAD.steel, BULKHEAD.foot, ry);
-      for (const s of [-1, 1]) {
-        const g = G.box(0.96, 0.04, 0.05, 0, 0.12, s * 0.2, BULKHEAD.open, BULKHEAD.open, BULKHEAD.open, ry);
-        void g;
+      // Sunk into the floor: a slot with green guide lights, a lit runway
+      // through the passage and inward arrows that read from far out.
+      Bt.box(1.0, 0.1, 0.36, 0, 0.05, 0, BULKHEAD.steel, BULKHEAD.steel, BULKHEAD.foot);
+      for (const s of [-1, 1]) Gt.box(0.96, 0.04, 0.05, 0, 0.12, s * 0.2, BULKHEAD.open);
+      for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+        Gt.box(0.5, 0.03, 0.34, 0, 0.09, s * (0.95 + i * 0.62), BULKHEAD.open);
       }
-      const p = new THREE.Vector3(0, 0, 0);
-      pool(A, p.x, 0.06, p.z, 1.4, BULKHEAD.open);
+      // Arrow heads on the outer apron, pointing in through the door.
+      for (const [w, step] of [[1.5, 0], [1.0, 0.22], [0.5, 0.44]]) {
+        Gt.box(w, 0.035, 0.2, 0, 0.1, outSign * (3.4 - step), BULKHEAD.open);
+      }
+      At.box(1.2, 0.02, 5.6, 0, 0.07, 0, BULKHEAD.open);
+      pool(A, 0, 0.06, 0, 2.6, BULKHEAD.open);
     } else {
-      // Shut: an armored slab the full height of the wall, red bands across
-      // both faces and along its top so it reads from straight above.
-      B.box(1.02, H * 0.94, 0.42, 0, H * 0.47, 0, BULKHEAD.steelLight, BULKHEAD.steel, BULKHEAD.foot, ry);
+      // Shut: an armored slab the full height of the wall, a red barrier
+      // face on both sides and a red cap so it reads from straight above.
+      Bt.box(1.02, H * 0.94, 0.42, 0, H * 0.47, 0, BULKHEAD.steelLight, BULKHEAD.steel, BULKHEAD.foot);
       for (const s of [-1, 1]) {
-        for (const y of [0.3, 0.62]) G.box(0.86, 0.07, 0.03, 0, H * y, s * 0.225, BULKHEAD.locked, BULKHEAD.locked, BULKHEAD.locked, ry);
+        Gt.box(0.84, H * 0.5, 0.02, 0, H * 0.5, s * 0.222, BULKHEAD.locked);
         for (let i = 0; i < 4; i++) {
-          B.box(0.12, 0.12, 0.03, -0.36 + i * 0.24, H * 0.12, s * 0.225, i % 2 ? BULKHEAD.foot : BULKHEAD.hazard, i % 2 ? BULKHEAD.foot : BULKHEAD.hazard, BULKHEAD.foot, ry);
+          Bt.box(0.12, 0.12, 0.03, -0.36 + i * 0.24, H * 0.12, s * 0.225, i % 2 ? BULKHEAD.foot : BULKHEAD.hazard, i % 2 ? BULKHEAD.foot : BULKHEAD.hazard, BULKHEAD.foot);
         }
+        // A barrier glow standing off each face.
+        At.box(1.1, H * 0.9, 0.04, 0, H * 0.45, s * 0.5, BULKHEAD.locked);
+        // A red stop bar across the apron.
+        Gt.box(1.3, 0.03, 0.22, 0, 0.09, s * 1.1, BULKHEAD.locked);
       }
-      G.box(1.0, 0.04, 0.16, 0, H * 0.94 + 0.02, 0, BULKHEAD.locked, BULKHEAD.locked, BULKHEAD.locked, ry);
-      pool(A, 0, 0.06, 0, 1.5, BULKHEAD.locked);
+      Gt.box(1.06, 0.06, 0.46, 0, H * 0.94 + 0.03, 0, BULKHEAD.locked);
+      pool(A, 0, 0.06, 0, 2.2, BULKHEAD.locked);
     }
     group.userData.gatePlot = gatePlot?.id;
+    group.userData.gateOpen = open;
     return finish(group, B, G, A, S);
   }
 
@@ -232,16 +250,19 @@ export function buildBulkheadTile(b, ctx) {
     B.box(W + 0.16, 0.22, W + 0.16, px, T - 0.11, pz, BULKHEAD.tooth, BULKHEAD.trim, BULKHEAD.side);
     B.box(W - 0.6, 0.3, W - 0.6, px, T + 0.15, pz, BULKHEAD.topAlt, BULKHEAD.side, BULKHEAD.side);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      G.box(0.06, T - 0.7, 0.06, px + sx * (W / 2 + 0.01), T / 2, pz + sz * (W / 2 + 0.01), BULKHEAD.beacon);
+      G.box(0.1, T - 0.5, 0.1, px + sx * (W / 2 + 0.02), T / 2, pz + sz * (W / 2 + 0.02), gatePlot ? stateColor : BULKHEAD.beacon);
     }
     // A state band round the pylon: red while the door is shut, green open.
     for (const [dx, dz] of DIRS) {
-      G.box(dx ? 0.03 : W * 0.8, 0.12, dx ? W * 0.8 : 0.03, px + dx * (W / 2 + 0.02), H * 0.55, pz + dz * (W / 2 + 0.02), stateColor);
+      G.box(dx ? 0.03 : W * 0.8, 0.3, dx ? W * 0.8 : 0.03, px + dx * (W / 2 + 0.02), H * 0.55, pz + dz * (W / 2 + 0.02), stateColor);
+      G.box(dx ? 0.03 : W * 0.8, 0.12, dx ? W * 0.8 : 0.03, px + dx * (W / 2 + 0.02), T - 0.45, pz + dz * (W / 2 + 0.02), stateColor);
     }
     for (const y of [0.25, 0.8]) for (const [dx, dz] of DIRS) {
       B.box(dx ? 0.03 : W * 0.96, 0.05, dx ? W * 0.96 : 0.03, px + dx * (W / 2 + 0.01), T * y, pz + dz * (W / 2 + 0.01), BULKHEAD.seam);
     }
-    beacon(G, A, px, T + 0.3, pz, stateColor, 1.3);
+    // The cap glows in the gate's state colour: red shut, green open.
+    if (gatePlot) G.box(W - 0.64, 0.06, W - 0.64, px, T + 0.33, pz, stateColor);
+    beacon(G, A, px, T + 0.3, pz, stateColor, gatePlot ? 1.8 : 1.3);
     pool(A, px, 0.05, pz, 2.4, stateColor);
     footing();
     return finish(group, B, G, A, S);

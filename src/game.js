@@ -5765,8 +5765,13 @@ export class Game {
         }
         this._flowSeeds = [...sources];
       } else {
+        // A kit hold's corner bastions and gate towers are part of the wall:
+        // the horde aims past them at the hold, so an open door funnels it.
+        const kitFlow = gameKit(this)?.flow;
+        const inWall = kitFlow ? new Set(this.plots.filter((p) => p.kind === 'tower' && (p.bastion || p.gateDefenses)).map((p) => p.id)) : null;
         for (const b of this.buildings) {
           if (!b.alive || b.kind === 'wall') continue;
+          if (inWall?.has(b.plotId)) continue;
           for (let dz = 0; dz < b.size; dz++) for (let dx = 0; dx < b.size; dx++) {
             sources.push((b.z + dz) * this.map.size + (b.x + dx));
           }
@@ -5776,7 +5781,7 @@ export class Game {
       // field with Infinity, which is what "nothing to hunt" must read as.
       // Skipping it would leave the buffer's initial zeros — every idle creep
       // on the map would read "the objective is right here" and wake.
-      this.flow.compute(this.occ, sources, this.gateIds);
+      this.flow.compute(this.occ, sources, this.gateIds, false, gameKit(this)?.flow?.wallCost);
       // The friendly gate-exit field rides the same clock: same Dijkstra,
       // but stone is impassable — only the gates let a squad through. Seeded
       // from every open gate tile (the arch), so descending it from anywhere

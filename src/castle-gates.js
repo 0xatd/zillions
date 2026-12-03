@@ -27,7 +27,7 @@ export function setCastleGate(g,seat,id,open){
   plot.gateOpen=open;
   for(const b of arch)g.occ[b.z*g.map.size+b.x]=open?0:b.id;
   g._occStamp=(g._occStamp||0)+1;g.flowDirty=true;
-  g.emit({type:'gateState',player:seat,open});return true;
+  g.emit({type:'gateState',player:seat,open,id});return true;
 }
 
 // Reinforce a kit blast door to its next tier: more HP on every arch tile.

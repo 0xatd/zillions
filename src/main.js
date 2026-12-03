@@ -11616,7 +11616,10 @@ class App {
           this.ui.showBanner(name+' is under attack!', 'warn', 4000);
           break;
         }
-        case 'gateState': if(e.player===this.myPlayer)this.ui.showBanner(e.blocked?'Gate still open — clear the crossing first.':e.open?'Gate open — anyone can pass.':g.commanderBases?'Gate shut.':'Gate defended — allies can pass.',e.blocked?'warn':'info',1600);break;
+        case 'gateState': if(e.id!=null&&!e.blocked){const gp=this.game.plots.find(p=>p.id===e.id);if(gp?.gate){const gx=gp.gate[0]+.5,gz=gp.gate[1]+.5,col=e.open?0x37f2a4:0xff3d2e;
+            // A toggle pulse everyone can see: the door's new colour rings out twice.
+            this._spawnAbilityRing(gx,gz,{color:col,radius:1.2,to:7,life:.8,opacity:.95,width:.35});this._spawnAbilityRing(gx,gz,{color:col,radius:1.2,to:5,life:.7,opacity:.8,width:.25,delay:.25});}}
+          if(e.player===this.myPlayer)this.ui.showBanner(e.blocked?'Gate still open — clear the crossing first.':e.open?'Gate open — anyone can pass.':(g.commanderBases||gameKit(g)?.doors)?'Gate shut.':'Gate defended — allies can pass.',e.blocked?'warn':'info',1600);break;
         case 'expansionLost': case 'expansionClaimed': {
           if(e.player===this.myPlayer){
             const site=g.map.sites[e.site],name=castleClaimNotes[site?.referenceId]?.[0]||site?.name||'Your outpost';

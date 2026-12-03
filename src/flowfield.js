@@ -23,7 +23,7 @@ export class FlowField {
   // impassableWalls: friendlies mode — stone is stone, not something to chew;
   // non-gate buildings become truly blocking and the field reads "how does a
   // living squad reach a gate" instead of "how does a horde reach the keep".
-  compute(occ, sourceTiles, gateIds = null, impassableWalls = false) {
+  compute(occ, sourceTiles, gateIds = null, impassableWalls = false, wallCost = WALL_COST) {
     const { map } = this;
     const N = map.size, n = N * N;
     const dist = this.dist, cost = this.cost;
@@ -37,7 +37,7 @@ export class FlowField {
       let c = Infinity;
       if (TILE_INFO[t].walk) {
         c = t === TILE.FOREST ? 1.6 : 1;
-        if (occ[i] > 0) c = gateIds && gateIds.has(occ[i]) ? GATE_COST : (impassableWalls ? Infinity : WALL_COST);
+        if (occ[i] > 0) c = gateIds && gateIds.has(occ[i]) ? GATE_COST : (impassableWalls ? Infinity : wallCost);
       }
       if (cost[i] !== c) {
         cost[i] = c;
