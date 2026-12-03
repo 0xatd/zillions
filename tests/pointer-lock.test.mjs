@@ -183,6 +183,8 @@ test('the mouse stays free by default and locking is an opt-in comfort option', 
   assert.equal(parked.feel.lockMouse, true, 'an explicit lock survives the WASD swap');
   assert.equal(parked.feel.edgePan, true);
   assert.equal(parked.feel.wasdCamera, true);
+  assert.equal(parked.feel.screenShake, 'low');
+  assert.equal(setWasdCamera(defaultBinds(), { screenShake: 'full' }, false).feel.screenShake, 'full');
 });
 
 test('upgrading comfort settings preserves saved cursor and camera choices', () => {
@@ -192,6 +194,8 @@ test('upgrading comfort settings preserves saved cursor and camera choices', () 
   assert.equal(moved.wasdCamera, true);
   assert.equal(moved.edgePan, false);
   assert.equal(moved.reduceShake, true);
+  assert.equal(normalizeFeel(moved).screenShake, 'low');
+  assert.equal(Object.hasOwn(normalizeFeel(moved), 'reduceShake'), false);
   assert.equal(normalizeFeel(moved).lockMouse, true);
   const optOut = { ...old, feel: { ...old.feel, lockMouse: false } };
   assert.equal(normalizeFeel(migrateFeel({ ...optOut, feelV: 2 })).lockMouse, false);

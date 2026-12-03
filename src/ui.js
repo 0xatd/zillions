@@ -50,7 +50,7 @@ import {
 import { loadMeta, charge, META_CURRENCY } from './meta.js';
 import {
   ACTIONS, ACTIONS_BY_ID, BIND_CONTEXTS, keyLabel, abilityKeyLabel, bindKey, loadBinds, loadFeel,
-  allConflicts, conflictsFor, setWasdCamera,
+  allConflicts, conflictsFor, setWasdCamera, screenShakeLevel,
 } from './keybinds.js';
 import { qualityStatusLabel } from './graphics-quality.js';
 import {
@@ -1615,13 +1615,17 @@ export class UI {
         : '';
     const feel = this._feel || loadFeel();
     this._feel = feel;
+    const shakeLevel = screenShakeLevel(feel);
+    const shakeButton = (level, label) =>
+      `<button type="button" role="radio" class="diffbtn${shakeLevel === level ? ' sel' : ''}" data-shake="${level}" aria-checked="${shakeLevel === level ? 'true' : 'false'}">${label}</button>`;
     const options = `<div class="bindgroup">
       <h3>Camera and comfort</h3>
       <p class="bindgroupdesc">Click a unit or building to inspect it. On maps with a Motor Pool, right-click orders your hero and your army follows its stance. On other maps, drag to select troops and right-click to order them. Esc clears the selection, then opens the menu.</p>
       <label class="setrow"><span>Edge pan</span><input type="checkbox" id="set-edge-pan" ${feel.edgePan !== false ? 'checked' : ''}></label>
       <label class="setrow"><span>Lock mouse to game during matches (off: free cursor)</span><input type="checkbox" id="set-lock-mouse" ${feel.lockMouse === true ? 'checked' : ''}></label>
       <label class="setrow"><span>WASD camera</span><input type="checkbox" id="set-wasd-camera" ${feel.wasdCamera ? 'checked' : ''}></label>
-      <label class="setrow"><span>Reduce screen shake</span><input type="checkbox" id="set-reduce-shake" ${feel.reduceShake ? 'checked' : ''}></label>
+      <div class="setrow"><span>Screen shake</span><div class="modeseg" id="set-screen-shake" role="radiogroup" aria-label="Screen shake">${shakeButton('off', 'Off')}${shakeButton('low', 'Low')}${shakeButton('full', 'Full')}</div></div>
+      <p class="bindgroupdesc">Low is the default: a short, light jolt. Full is stronger. Off removes camera shake. This choice stays on this computer and does not change the battle. Reduced motion in the operating system also removes shake.</p>
       <p class="bindgroupdesc">WASD camera pan moves Ability II and attack-move off W and A. Arrow keys keep panning either way. Space centers on your hero.</p>
     </div>`;
     box.innerHTML = options + conflictNote + groups;
@@ -1632,10 +1636,11 @@ export class UI {
     const edge = box.querySelector('#set-edge-pan');
     const lockMouse = box.querySelector('#set-lock-mouse');
     const wasd = box.querySelector('#set-wasd-camera');
-    const shake = box.querySelector('#set-reduce-shake');
     if (edge) edge.onchange = () => this.cb.onFeelChange?.({ ...feel, edgePan: edge.checked });
     if (lockMouse) lockMouse.onchange = () => this.cb.onFeelChange?.({ ...feel, lockMouse: lockMouse.checked });
-    if (shake) shake.onchange = () => this.cb.onFeelChange?.({ ...feel, reduceShake: shake.checked });
+    for (const button of box.querySelectorAll('#set-screen-shake .diffbtn')) {
+      button.onclick = () => this.cb.onFeelChange?.({ ...feel, screenShake: button.dataset.shake });
+    }
     if (wasd) wasd.onchange = () => {
       const next = setWasdCamera(this._binds || loadBinds(), feel, wasd.checked);
       this.cb.onKeybindChange?.(next.binds);
