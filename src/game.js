@@ -8,13 +8,14 @@ import {
 } from './combined-arms.js';
 import { fogVisionSources, visibleInFog } from './fog-of-war.js';
 import {occupationIntro} from './castle-capture-tutorial.js';
-import {ownedGate,setCastleGate} from './castle-gates.js';
+import {ownedGate,setCastleGate,reinforceDoor} from './castle-gates.js';
 import {OCCUPATION_AWARD,captureStatus,tickOccupation} from './castle-occupation.js';
 import {CHARTER,expansionQuote,expansionAt,claimExpansion,loseExpansion} from './castle-expansions.js';
 import {newCastleRelations,offerCastleAlliance} from './castle-relations.js';
 import {seatAllied,unitSeat,raidTarget,rivalContact,strikeRival,finishCastleSides} from './castle-rival-combat.js';
 import {castleScoutArrivals} from './castle-scout-arrivals.js';
 import {station,tickDeck,wallHeight,orderDeck} from './castle-wall-walk.js';
+import {gameKit,doorTier,waveTypeAt,WAVE_TYPES} from './wall-kit.js';
 import {rampartLayer,rampartStep,rampartStand,deckSegment,RAMPART_RANGE} from './rampart.js';
 import { STRONGHOLDS, fortressTiles, scheduleCastleOpening } from './castle-strongholds.js';
 import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
@@ -193,6 +194,11 @@ export class Game {
     // tuned around — enough for any of the three openings (Cottage/Field,
     // Tower, Militia Camp) the first siege asks them to choose between.
     const economy = { startGold: START_GOLD, income: 1, pressure: 1, ...(this.level.economy || {}) };
+    // A wall-kit survival map pays from kills only; the walls are the spend.
+    const kitEconomy = this.mode === 'survival' ? gameKit(this)?.survival : null;
+    if (kitEconomy) economy.income = kitEconomy.income;
+    this.killGold = kitEconomy?.killGold ?? 1;
+    this.waveNo = 0;
     this.economy = { ...economy, startGold: economy.startGold + (this.level.castleFlagship && (snap ? !!snap.commanderBases : Array.isArray(heroKeys) && heroKeys.length > 1) ? 0 : KEEP_PRICE) };
     this.boss = null;
     this.rngSeed = Number.isInteger(opts?.rngSeed) ? opts.rngSeed >>> 0 : 999;
@@ -437,7 +443,7 @@ export class Game {
       // a restored one must too.
       flowDirty: !!this.flowDirty,
       timers: {
-        incomeT: snapNum(this.incomeT), incomeAcc: snapNum(this._incomeAcc), incomeRate: snapNum(this.incomeRate),
+        waveNo: this.waveNo | 0, incomeT: snapNum(this.incomeT), incomeAcc: snapNum(this._incomeAcc), incomeRate: snapNum(this.incomeRate),
         nodeT: snapNum(this._nodeT), campT: snapNum(this._campT), supportT: snapNum(this._supportT), armyPeakSampleAt: snapNum(this._armyPeakSampleAt), bossSpawnT: this.bossSpawnT != null ? snapNum(this.bossSpawnT) : null,
       },
       brews: this.brews.map((b) => ({
@@ -456,7 +462,7 @@ export class Game {
       },
       rng: this.rng.getState(), nextId: getNextId(), steps: this.steps, rngSeed: this.rngSeed, lootSerial: this._lootSerial || 0,
       plots: this.plots.map((p) => ({
-                id: p.id, ...(ownedGate(this,p)?{gateOpen:!!p.gateOpen}:{}), ...(p.kind==="outpost" && p.ownerSeat!=null?{ownerSeat:p.ownerSeat}:{}), tier: p.tier, paid: 0, branch: p.branch,
+                id: p.id, ...(ownedGate(this,p)?{gateOpen:!!p.gateOpen}:{}), ...(p.doorTier?{doorTier:p.doorTier}:{}), ...(p.kind==="outpost" && p.ownerSeat!=null?{ownerSeat:p.ownerSeat}:{}), tier: p.tier, paid: 0, branch: p.branch,
         work: p.work ? {
           mode: p.work.mode, cost: snapNum(p.work.cost), time: snapNum(p.work.time),
           left: snapNum(p.work.left), branch: p.work.branch || null,
@@ -629,6 +635,7 @@ export class Game {
       this._pruneUnreachable(this.checkpoint);
     }
     const timers = snap.timers || {};
+    this.waveNo = timers.waveNo ?? this.waveNo ?? 0;
     this.incomeT = timers.incomeT ?? this.incomeT;
     this._incomeAcc = timers.incomeAcc ?? 0;
     this.incomeRate = timers.incomeRate ?? 0;
@@ -682,7 +689,9 @@ export class Game {
       const p = this.plots.find((o) => o.id === ps.id);
       if (p) {
         if(this.commanderBases && p.kind==="outpost")p.ownerSeat=ps.ownerSeat;
-        if(ownedGate(this,p))p.gateOpen=ps.gateOpen??!!this.commanderBases;
+        // A pre-door save on a door kit keeps friendly passage.
+        if(ownedGate(this,p))p.gateOpen=ps.gateOpen??(gameKit(this)?.doors&&!this.commanderBases?true:!!this.commanderBases);
+        if(ps.doorTier)p.doorTier=ps.doorTier;
         p.tier = ps.tier; p.paid = 0; p.branch = ps.branch;
         p.work = ps.work && ps.work.mode ? {
           mode: ps.work.mode, cost: ps.work.cost, time: ps.work.time, left: ps.work.left,
@@ -1008,8 +1017,6 @@ export class Game {
       .sort((a, b) => a.d - b.d)[0];
     this.heroSetups.forEach((e, i) => this._spawnHero(e.k, site.s.x - 2 + (i % 2) * 3, site.s.z + 7 + Math.floor(i / 2) * 2, e.camp));
     this.foundCity(site.idx, 0);
-    // Blast doors: the outer gates open shut, the ward gates open.
-    for (const plot of this.plots) if (plot.kind === 'wall' && plot.gate) plot.gateOpen = plot.role === 'inner';
     for (const plot of this.plots) {
       if (plot.kind === 'wall' || (plot.kind === 'tower' && (plot.bastion || plot.innerGate))) this._construct(plot, true);
     }
@@ -1411,6 +1418,18 @@ export class Game {
       detail: this.firstSiegeRelief()?'Gold contacts mark the first attack. Hunt down the remaining spitters.':'New attacks are arriving. Clear the gold-marked enemies to finish the first defense.',
     };
     return null;
+  }
+
+  // The next wave, for the HUD: seconds to the soonest muster (or the next
+  // front assault once the hives are dead) and its wave type. Read-only.
+  waveClock() {
+    if (this.phase !== 'live' || this.over) return null;
+    const live = this.nests.filter((n) => n.alive && !n.offMap);
+    const seconds = live.length ? Math.min(...live.map((n) => n.musterT))
+      : (SURVIVAL_ASSAULT_TICKS - ((this.steps || 0) % SURVIVAL_ASSAULT_TICKS)) * SIM_DT;
+    const kit = this.mode === 'survival' && gameKit(this);
+    return { seconds: Math.max(0, seconds), number: (this.waveNo | 0) + 1,
+      type: kit ? waveTypeAt(this, (this.waveNo | 0) + 1) : WAVE_TYPES.mixed, typed: !!kit };
   }
 
   upcomingSiege() {
@@ -2184,8 +2203,9 @@ export class Game {
           this._addBuilding(plot, x, z, def, arch.has(x + ',' + z));
         }
       } else {
+        const doors = gameKit(this)?.doors ? doorTier(gameKit(this), plot).hpMult : 1;
         for (const b of this.buildings) {
-          if (b.plotId === plot.id) { b.def = def; b.maxHp = this._bhp(def, plot.kind); b.hp = b.maxHp; }
+          if (b.plotId === plot.id) { b.def = def; b.maxHp = Math.round(this._bhp(def, plot.kind) * (b.gate ? doors : 1)); b.hp = b.maxHp; }
         }
       }
     } else if (plot.tier === 1) {
@@ -2254,7 +2274,9 @@ export class Game {
     }
     this._occStamp = (this._occStamp || 0) + 1;
     if(gate && ownedGate(this,plot)){
-      plot.gateOpen??=false;
+      const kit=gameKit(this);
+      plot.gateOpen??=(kit?.doors?.startOpen?.[plot.role]??false);
+      if(kit?.doors){b.maxHp=Math.round(b.maxHp*doorTier(kit,plot).hpMult);if(hp==null)b.hp=b.maxHp;}
       if(plot.gateOpen)this.occ[z*this.map.size+x]=0;
       if(!this.commanderBases)this.gateIds.add(b.id);
     }else if(gate)this.gateIds.add(b.id);
@@ -3094,7 +3116,10 @@ export class Game {
     if (!nest.alive || nest.offMap) return;
     const coopMult = 1 + 0.4 * (this.heroKeys.length - 1);
     const share = 3 / Math.max(3, this.nests.length);
-    const w = hiveSquad(this.threat, hordeCountMult(this.diff.mult) * this.level.mult * this.economy.pressure * coopMult * mult * share, this._mixThreat());
+    // A wall-kit survival map names its waves: each muster is the next type.
+    const typed = this.mode === 'survival' && gameKit(this) && !firstSiege ? waveTypeAt(this, ++this.waveNo) : null;
+    const w = hiveSquad(this.threat, hordeCountMult(this.diff.mult) * this.level.mult * this.economy.pressure * coopMult * mult * share * (typed?.size || 1), this._mixThreat());
+    if (typed?.mix) { w.types = typed.mix; roster = null; }
     // Ground the hive holds is where part of its muster ACTUALLY appears. This
     // moves pressure closer to you without adding any more of it — so taking a
     // hive-held node is worth doing for position, not just for income.
@@ -3161,8 +3186,11 @@ export class Game {
     const mult = hordeCountMult(this.diff.mult) * this.level.mult * this.economy.pressure * (1 + 0.4 * (this.heroKeys.length - 1));
     const squad = hiveSquad(this.threat, mult, this._mixThreat());
     const active = this.zombies.reduce((count, z) => count + (z.wave && !z.dead ? 1 : 0), 0);
-    const size = Math.min(squad.size, Math.max(0, Math.max(40, 4 * squad.size) - active));
-    const spawned = this._spawnHorde(size, [], squad.types, front);
+    const room = Math.max(0, Math.max(40, 4 * squad.size) - active);
+    // A typed wave scales the squad, never the reinforcement cap.
+    const typedF = room > 0 && this.mode === 'survival' && gameKit(this) ? waveTypeAt(this, ++this.waveNo) : null;
+    const size = Math.min(Math.round(squad.size * (typedF?.size || 1)), room);
+    const spawned = this._spawnHorde(size, [], typedF?.mix || squad.types, front);
     if (spawned) {
       this.emit({type:'horde', wave:spawned, x:front.x, z:front.z});
       this.emit({type:'ping', x:front.x, z:front.z});
@@ -4320,6 +4348,7 @@ export class Game {
       }
       case 'towerpri': this.cycleTowerPriority(c.p || 0,c.id??null); break;
       case 'setGate': setCastleGate(this,c.p,c.id,c.open);break;
+      case 'reinforceDoor': reinforceDoor(this,c.p,c.id);break;
       case 'found':
         if(this.commanderBases && !this.castleCapture)this.foundCity(c.s,c.p||0);
         else this.claimTown(c.s,c.p||0);
@@ -5383,7 +5412,7 @@ export class Game {
       // Every enemy pays. Large enemies and bosses keep their larger rewards,
       // but no kill can produce an empty corpse.
       if (!zb.boss) {
-        const value = zb.type === 'brute' || zb.type === 'sieger' ? DROPS.bruteCoins : DROPS.enemyCoins;
+        const value = Math.max(1, Math.round((zb.type === 'brute' || zb.type === 'sieger' ? DROPS.bruteCoins : DROPS.enemyCoins) * (this.killGold || 1)));
         this._spawnCoin(zb.x, zb.z, value, zb.x, zb.z);
       }
       // Some of them are carrying something. A boss always is — which is what

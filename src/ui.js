@@ -1,4 +1,5 @@
 import { ownedGate } from './castle-gates.js';
+import { gameKit } from './wall-kit.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
 import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
@@ -179,6 +180,8 @@ export class UI {
       });
       const gate = event.target.closest('[data-toggle-gate]');
       if (gate) this.cb.onToggleGate?.(Number(gate.dataset.toggleGate), gate.dataset.open === 'true');
+      const door = event.target.closest('[data-reinforce-door]');
+      if (door) this.cb.onReinforceDoor?.(Number(door.dataset.reinforceDoor));
       const building = event.target.closest('[data-inspect-building]');
       if (building) this.cb.onInspectBuilding?.(Number(building.dataset.inspectBuilding));
       const attack = event.target.closest('[data-attack-enemy]');
@@ -3042,6 +3045,8 @@ export class UI {
       if (choice && !choice.disabled) this.cb.onBuildOrder?.(Number(choice.dataset.plot), choice.dataset.buildChoice || null);
       const gate = event.target.closest('[data-toggle-gate]');
       if (gate) this.cb.onToggleGate?.(Number(gate.dataset.toggleGate), gate.dataset.open === 'true');
+      const door = event.target.closest('[data-reinforce-door]');
+      if (door) this.cb.onReinforceDoor?.(Number(door.dataset.reinforceDoor));
       const cancel = event.target.closest('[data-build-cancel]');
       if (cancel) this.cb.onBuildCancel?.(Number(cancel.dataset.plot));
       if (event.target.closest('[data-build-close]')) this.cb.onBuildClose?.();
@@ -3214,6 +3219,8 @@ export class UI {
       for (const gate of gates) {
         const action = gate.gateOpen ? 'Close gate' : 'Open gate';
         purchasable.push(`<button type="button" class="tbtn" data-toggle-gate="${gate.id}" data-open="${!gate.gateOpen}"><span>${action}</span></button>`);
+        const nextDoor = gameKit(game)?.doors?.tiers[(gate.doorTier | 0) + 1];
+        if (nextDoor) purchasable.push(`<button type="button" class="tbtn" data-reinforce-door="${gate.id}" ${game.goldFor(player) >= nextDoor.cost ? '' : 'disabled'}><span>Reinforce: ${escapeHtml(nextDoor.name)}</span><small>${nextDoor.cost} gold</small></button>`);
       }
       const rows = plots.map(plot => {
         const name = plot.name || (fortificationFamily(plot) === 'gate' ? 'Gate' : PLOT_KINDS[plot.kind].name);
@@ -3364,6 +3371,7 @@ export class UI {
     const soloLongSiege = game.level.castleFlagship && game.ironRain && !game.commanderBases;
     const raiders = soloLongSiege && game.zombies.some(zombie => zombie.wave && !zombie.dead);
     const specialist = siege.filter(front => front.roster && front.seconds <= 7).sort((a, b) => a.seconds - b.seconds)[0];
+    const clock = game.waveClock?.();
     q('#r-day').innerHTML = game.level.terrainStudy ? '<b>Terrain exploration</b>' : founding
       ? game.castleCapture ? '<b>Scout a ruin</b>' : '🏳️ <b>Claim your ground</b>'
       : game.ironRain?.prep > 0
@@ -3374,6 +3382,8 @@ export class UI {
           ? `${['🕯️ <b>Quiet</b>', '👣 <b>Something follows</b>', '☠️ <b>The pursuit</b>', '🚨 <b>The flood</b>'][game.pursuitStage || 0]}<i class="threatbar" style="--f:${Math.min(100, ((game.pursuitTime || 0) / 360) * 100).toFixed(0)}%"></i>`
           : game.mode === 'daily'
             ? `⚔️ <b>Wave ${game.dailyCleared || 0}/${game.daily?.waves?.length || 0}</b>`
+            : clock?.typed
+              ? `<b class="wave-clock">Wave ${clock.number} · ${escapeHtml(clock.type.label)} · ${Math.floor(clock.seconds / 60)}:${String(Math.ceil(clock.seconds) % 60).padStart(2, '0')}</b><i class="threatbar" style="--f:${(frac * 100).toFixed(0)}%"></i>`
             : specialist
               ? `<b>${specialist.roster.warning} ${specialist.seconds}s</b>`
               : launch !== null && (launch <= 15 || (soloLongSiege && !raiders))

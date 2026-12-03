@@ -1,0 +1,59 @@
+// The shared wall and tower kit. A level opts in with `wallKit: '<key>'`
+// (optionally `wallKitModes: [...]` to scope it to some modes); its city plan
+// then gets rampart walks, ramps, blast-door gates, kit towers and the kit's
+// survival economy and wave plan. Pure data and pure functions: no RNG, no
+// renderer, safe to import from the sim.
+
+export const WALL_KITS = {
+  bulkhead: {
+    key: 'bulkhead',
+    name: 'Bulkhead',
+    // Rampart walk: deck height in tiles, the reach a hero gains up there,
+    // and ramp placement along each wall section.
+    rampart: { height: 2.2, heroRange: 1.5, rampsPerSection: 2, rampOffset: 6.5 },
+    // Every gate is a blast door. Outer gates open shut; ward gates open.
+    doors: {
+      startOpen: { rampart: false, outer: false, inner: true },
+      tiers: [
+        { name: 'Blast Door', hpMult: 1, cost: 0 },
+        { name: 'Reinforced Blast Door', hpMult: 1.8, cost: 40 },
+        { name: 'Siege Blast Door', hpMult: 2.8, cost: 75 },
+      ],
+    },
+    // Survival on a kit map: gold from kills only, spent on the walls.
+    survival: { income: 0, killGold: 1.6 },
+    // The wave plan, cycled from the seed. Bosses still come with every fifth
+    // threat level, on top of whatever the wave is.
+    waves: ['mixed', 'swarm', 'spitter', 'chewer'],
+  },
+};
+
+export const WAVE_TYPES = {
+  mixed: { key: 'mixed', label: 'Mixed', mix: null, size: 1 },
+  swarm: { key: 'swarm', label: 'Swarmers', mix: { runner: 1 }, size: 1.35 },
+  spitter: { key: 'spitter', label: 'Spitters', mix: { spitter: 0.65, walker: 0.35 }, size: 0.9 },
+  chewer: { key: 'chewer', label: 'Wall-chewers', mix: { sieger: 0.7, breaker: 0.3 }, size: 0.5 },
+};
+
+export function levelKit(level, mode) {
+  const kit = level && WALL_KITS[level.wallKit];
+  if (!kit) return null;
+  if (level.wallKitModes && !level.wallKitModes.includes(mode)) return null;
+  return kit;
+}
+export const gameKit = (g) => levelKit(g?.level, g?.mode);
+
+// The type of wave number n (1-based) for a game: a fixed cycle, turned by
+// the seed so two runs on one map do not open alike. No RNG is consumed.
+export function waveTypeAt(g, n) {
+  const kit = gameKit(g);
+  if (!kit) return WAVE_TYPES.mixed;
+  const list = kit.waves;
+  const turn = Math.abs((g.rngSeed | 0) * 7 + (g.levelId | 0)) % list.length;
+  return WAVE_TYPES[list[(Math.max(0, n - 1) + turn) % list.length]] || WAVE_TYPES.mixed;
+}
+
+export function doorTier(kit, plot) {
+  const tiers = kit?.doors?.tiers || [];
+  return tiers[Math.max(0, Math.min(tiers.length - 1, plot?.doorTier | 0))] || { hpMult: 1 };
+}

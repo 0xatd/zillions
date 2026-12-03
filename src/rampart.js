@@ -11,12 +11,14 @@
 // restore) and a hero's height is a pure function of its position and of
 // which wall tiles still stand. Deterministic, RNG-free, renderer-free.
 
-export const RAMPART_HEIGHT = 2.2;   // deck height above the ground, in tiles
-export const RAMPART_RANGE = 1.5;    // extra hero reach from the wall top
+import { WALL_KITS, gameKit } from './wall-kit.js';
+
+export const RAMPART_HEIGHT = WALL_KITS.bulkhead.rampart.height; // default deck height, in tiles
+export const RAMPART_RANGE = WALL_KITS.bulkhead.rampart.heroRange; // default extra hero reach
 
 // Static lookup tables for a game's walk, built once per Keep plot.
 export function rampartLayer(g) {
-  if (!g.level?.rampartWalls || !g.plots) return null;
+  if (!gameKit(g)?.rampart || !g.plots) return null;
   const c = g._rampartLayer;
   if (c && c.plots === g.plots && c.count === g.plots.length) return c.layer;
   const hq = g.plots.find((p) => p.kind === 'hq' && p.rampart);

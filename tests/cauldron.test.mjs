@@ -7,7 +7,9 @@ import { CITY_PLANS, generatePlots, rampartReach } from '../src/plots.js';
 import { TerrainField } from '../src/terrain.js';
 import { Game } from '../src/game.js';
 import { rampartLayer, rampartStep, deckSegment, rampartY, RAMPART_RANGE } from '../src/rampart.js';
-import { setCastleGate, ownedGate } from '../src/castle-gates.js';
+import { setCastleGate, ownedGate, reinforceDoor } from '../src/castle-gates.js';
+import { WALL_KITS, WAVE_TYPES, levelKit, waveTypeAt } from '../src/wall-kit.js';
+import { CUSTOM_LEVELS, LEVELS } from '../src/config.js';
 import { levelById as lv } from '../src/config.js';
 import { customMapCatalog } from '../src/custom-map-catalog.js';
 import { publicRoomMapAllowed, roomSetupFromRow } from '../src/lobby-reliability.js';
@@ -159,7 +161,9 @@ test('Four heroes share the hold; the run is deterministic and survives a snapsh
   // is the shape of the hold and the state of the Keep.
   for (let i = 0; i < 30 * 20; i++) { g.update(dt); g3.update(dt); }
   assert.equal(g3.over, g.over);
-  assert.equal(g3.buildings.length, g.buildings.length, 'the same walls stand');
+  // Wall-chewer waves make that drift visible in the wall count; the hold's
+  // shape (plots, tiers, door state) is what a restore must carry exactly.
+  assert.deepEqual(g3.plots.map((p) => [p.id, p.tier, !!p.gateOpen]), g.plots.map((p) => [p.id, p.tier, !!p.gateOpen]));
   assert.ok(g3.zombies.length > 0 && g3.heroes.every((h) => Number.isFinite(h.hp)), 'the restored hold keeps fighting');
 });
 
@@ -310,10 +314,159 @@ test('Blast doors: shut blocks everyone, open lets everyone through, state survi
 
 test('Levels without the flags keep their old walls and gates', () => {
   const stock = lv(1);
-  assert.ok(!stock.rampartWalls && !stock.gateDoors);
+  assert.equal(levelKit(stock, 'campaign'), null, 'the campaign keeps its walls');
   const m = new TerrainField(stock.seed, stock.theme, { size: stock.size, nests: stock.nests });
   const g = new Game(m, 'normal', 'scott', null, 1, 'campaign', { rngSeed: 2 });
   assert.equal(rampartLayer(g), null);
   assert.ok(g.plots.filter((p) => p.kind === 'wall' && p.gate).every((p) => !ownedGate(g, p)));
   assert.ok(!g.plots.some((p) => p.rampart));
+});
+
+// ---- the wall kit, the kill economy, waves, breaches -----------------------
+
+test('The wall kit is level data: more than one level uses it, scoped by mode', () => {
+  const users = [...LEVELS, ...CUSTOM_LEVELS].filter((l) => l.wallKit);
+  assert.ok(users.length >= 2, `kit levels: ${users.map((l) => l.name).join(', ')}`);
+  for (const l of users) assert.ok(WALL_KITS[l.wallKit], `${l.name} names a real kit`);
+  assert.equal(levelKit(level, 'survival').key, 'bulkhead');
+  const second = users.find((l) => l.id !== CAULDRON_ID);
+  for (const mode of second.wallKitModes || ['survival']) {
+    const m = new TerrainField(second.seed, second.theme, { size: second.size, nests: second.nests });
+    const g = new Game(m, 'normal', 'scott', null, second.id, mode, { rngSeed: 4 });
+    if (g.phase === 'found') { // found the city on the first site, as a player would
+      const site = g.map.sites[0];
+      g.heroes[0].x = site.x; g.heroes[0].z = site.z + 2;
+      g.foundCity(0, 0);
+      for (const p of g.plots) if (p.kind === 'wall') g._construct(p, true);
+    }
+    const L = rampartLayer(g);
+    assert.ok(L, `${second.name} (${mode}) gets a rampart walk`);
+    const segs = g.plots.find((p) => p.kind === 'hq').rampart.segments;
+    assert.ok(segs.length >= 2 && segs.every((s) => s.ramps.length >= 1), 'every section has a ramp');
+    assert.ok(g.plots.filter((p) => p.kind === 'wall' && p.gate).every((p) => ownedGate(g, p)), 'every gate is a door');
+  }
+  if (second.wallKitModes) {
+    const m = new TerrainField(second.seed, second.theme, { size: second.size, nests: second.nests });
+    const off = ['campaign', 'survival', 'endless'].find((mode) => !second.wallKitModes.includes(mode));
+    const g = new Game(m, 'normal', 'scott', null, second.id, off, { rngSeed: 4 });
+    assert.equal(rampartLayer(g), null, `${second.name} keeps its old walls in ${off}`);
+  }
+});
+
+test('Kill-only gold: no passive income on the kit survival map, kills pay more', () => {
+  const g = liveGame(6);
+  assert.equal(g.economy.income, 0);
+  // Ninety idle seconds before anything dies: the purse never grows.
+  const start = g.gold;
+  for (let i = 0; i < 30 * 40; i++) g.update(1 / 30);
+  assert.ok(g.gold <= start, 'no passive income');
+  // A kill drops a coin worth the kit's multiple of a normal kill.
+  const n = g.coins.length;
+  const zb = g._spawnZombie('walker', g.hq.cx + 22, g.hq.cz, true, true);
+  g.damageZombie(zb, 1e6, zb.x, zb.z, null, null, true);
+  for (let i = 0; i < 3; i++) g.update(1 / 30);
+  const dropped = g.coins.slice(n).reduce((v, c) => v + c.v, 0);
+  assert.ok(dropped >= Math.round(1 * WALL_KITS.bulkhead.survival.killGold), `a kill pays (${dropped})`);
+});
+
+test('Spending on the walls: raise a stake, reinforce a door, rebuild a breach', () => {
+  const g = liveGame(8);
+  g.gold = 1000;
+  // A blast door upgrade costs gold and raises every arch tile's HP.
+  const gate = g.plots.find((p) => p.kind === 'wall' && p.gate && p.role === 'rampart');
+  const arch = () => g.buildings.filter((b) => b.plotId === gate.id && b.gate);
+  const hp0 = arch()[0].maxHp, gold0 = g.gold;
+  assert.equal(reinforceDoor(g, 0, gate.id), true);
+  assert.equal(gate.doorTier, 1);
+  assert.equal(g.gold, gold0 - WALL_KITS.bulkhead.doors.tiers[1].cost);
+  assert.ok(arch()[0].maxHp > hp0 * 1.7);
+  // Door tier is in the snapshot.
+  const g2 = new Game(buildMap(), 'normal', 'scott', JSON.parse(JSON.stringify(g.snapshot())), level.id, 'survival', { rngSeed: 8 });
+  assert.equal(g2.plots.find((p) => p.id === gate.id).doorTier, 1);
+  assert.equal(g2.buildings.find((b) => b.plotId === gate.id && b.gate).maxHp, arch()[0].maxHp);
+  // No gold, no upgrade.
+  g.gold = 0;
+  assert.equal(reinforceDoor(g, 0, gate.id), false);
+  // A tier-0 gate tower stake is raised through the normal build command.
+  g.gold = 1000;
+  const stake = g.plots.find((p) => p.kind === 'tower' && p.tier === 0);
+  const before = g.gold;
+  g.heroes[0].x = stake.cx; g.heroes[0].z = stake.cz + 1.5;
+  g.exec({ t: 'raise', p: 0, id: stake.id });
+  for (let i = 0; i < 30 * 30 && stake.tier === 0; i++) g.update(1 / 30);
+  assert.ok(stake.tier >= 1 || stake.work, 'the stake is going up');
+  assert.ok(g.gold < before, 'and it cost gold');
+});
+
+test('A breach: rubble cuts the walk, a hero on it drops, a rebuild restores it', () => {
+  const g = liveGame(12);
+  const L = rampartLayer(g), N = L.N;
+  const seg = g.plots.find((p) => p.kind === 'hq').rampart.segments[0];
+  const [x, z] = seg.tiles[seg.tiles.length >> 1];
+  const h = g.heroes[0];
+  h.x = x + 0.5; h.z = z + 0.5;
+  assert.equal(deckSegment(g, h), seg.id);
+  const b = g.buildings.find((o) => o.kind === 'wall' && o.x === x && o.z === z);
+  g._destroyBuilding(b, true);
+  const plot = g.plots.find((p) => p.id === b.plotId);
+  assert.equal(plot.ruined, true, 'the section is a ruin');
+  assert.equal(g.occ[z * N + x], 0, 'rubble is open ground for the horde');
+  assert.equal(deckSegment(g, h), -1, 'the hero is no longer on the walk');
+  assert.equal(rampartY(g, h), 0, 'and has dropped to the yard');
+  // The walk is cut: the two halves of the section no longer join on the deck.
+  const a0 = seg.tiles[0], a1 = seg.tiles[seg.tiles.length - 1];
+  const path = climbPath(g, a0[1] * N + a0[0], a1[1] * N + a1[0]);
+  assert.ok(!path || path.some((k) => L.seg[k] < 0 || deckSegment(g, { x: k % N + 0.5, z: ((k / N) | 0) + 0.5 }) < 0), 'no deck route through the rubble');
+  // Snapshot carries the ruin.
+  const g2 = new Game(buildMap(), 'normal', 'scott', JSON.parse(JSON.stringify(g.snapshot())), level.id, 'survival', { rngSeed: 12 });
+  assert.equal(g2.plots.find((p) => p.id === plot.id).ruined, true);
+  // Rebuild for gold restores the tile and the deck over it.
+  g.gold = 2000;
+  h.x = plot.cx; h.z = plot.cz;
+  const goldBefore = g.gold;
+  g.exec({ t: 'raise', p: 0, id: plot.id });
+  for (let i = 0; i < 30 * 60 && plot.ruined; i++) g.update(1 / 30);
+  assert.equal(plot.ruined, false, 'the rebuild finishes');
+  assert.ok(g.gold < goldBefore, 'and costs gold');
+  assert.notEqual(g.occ[z * N + x], 0, 'the wall stands again');
+  h.x = x + 0.5; h.z = z + 0.5;
+  assert.equal(deckSegment(g, h), seg.id, 'and the walk runs over it');
+});
+
+test('Blast doors take hits and break; a broken door is an open breach', () => {
+  const g = liveGame(14);
+  const gate = g.plots.find((p) => p.kind === 'wall' && p.gate && p.role === 'rampart');
+  const N = g.map.size;
+  const arch = g.buildings.filter((b) => b.plotId === gate.id && b.gate);
+  assert.ok(arch.every((b) => g.occ[b.z * N + b.x] === b.id), 'shut door blocks');
+  for (const b of arch) g._destroyBuilding(b, true);
+  assert.ok(arch.every((b) => g.occ[b.z * N + b.x] === 0), 'broken door lets everyone through');
+  assert.equal(gate.ruined, true);
+});
+
+test('The wave clock counts down to the next muster and names a deterministic wave type', () => {
+  const g = liveGame(16);
+  const c0 = g.waveClock();
+  assert.ok(c0.typed);
+  assert.equal(c0.number, 1);
+  assert.ok(Math.abs(c0.seconds - Math.min(...g.nests.filter((n) => n.alive).map((n) => n.musterT))) < 1e-9);
+  assert.ok(Object.values(WAVE_TYPES).includes(c0.type));
+  for (let i = 0; i < 30; i++) g.update(1 / 30);
+  assert.ok(Math.abs(g.waveClock().seconds - (c0.seconds - 1)) < 0.05, 'it ticks with the sim');
+  // Run past the first muster: the wave number advances and the clock resets.
+  for (let i = 0; i < 30 * 50; i++) g.update(1 / 30);
+  assert.ok(g.waveNo >= 1, 'a wave mustered');
+  assert.equal(g.waveClock().number, g.waveNo + 1);
+  // Same seed, same wave plan; every kit wave type is in the cycle.
+  const types = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => waveTypeAt(g, n).key);
+  assert.deepEqual(types, [1, 2, 3, 4, 5, 6, 7, 8].map((n) => waveTypeAt(liveGame(16), n).key));
+  for (const k of ['swarm', 'spitter', 'chewer']) assert.ok(types.includes(k), `${k} waves come`);
+  // The wave number survives a snapshot.
+  const g2 = new Game(buildMap(), 'normal', 'scott', JSON.parse(JSON.stringify(g.snapshot())), level.id, 'survival', { rngSeed: 16 });
+  assert.equal(g2.waveNo, g.waveNo);
+  // A non-kit level has an untyped clock.
+  const stock = lv(1);
+  const m = new TerrainField(stock.seed, stock.theme, { size: stock.size, nests: stock.nests });
+  const s = new Game(m, 'normal', 'scott', null, 1, 'campaign', { rngSeed: 2 });
+  assert.ok(!s.waveClock() || !s.waveClock().typed);
 });

@@ -991,6 +991,8 @@ export const NEST_HP_LEVEL_SHARE = 0.8;   // hp = base * (1 - share + share * le
 export const LEVELS = [
   {
     id: 1, name: 'Greenfall Marches', seed: 20101, mult: 0.8, size: 200, nests: 3,
+    // The shared bulkhead wall kit in survival and endless; the campaign keeps its walls.
+    wallKit: 'bulkhead', wallKitModes: ['survival', 'endless'],
     economy: { startGold: 58, income: 1.0, pressure: 0.9 },
     quests: [
       { id: 'l1q1', name: 'First Blood', desc: 'Slay 150 of the dead', reward: 'targeting_optic', check: (g) => g.stats.kills >= 150 },
@@ -1111,7 +1113,7 @@ CUSTOM_LEVELS.push({
   ...LEVELS[0], id: CAULDRON_ID, name: 'The Cauldron',
   seed: 120606, size: 144, nests: 4, mult: 0.9, rewardMult: 1.3, balanceLevel: 2,
   cauldron: true, survivalOnly: true, localOnly: false, quests: [],
-  rampartWalls: true, gateDoors: true,
+  wallKit: 'bulkhead', wallKitModes: null,
   economy: { startGold: 110, income: 0.9, pressure: 0.95 },
   theme: { terrain: 'moor', city: 'cauldron', liquidName: 'Black water',
     night: true,

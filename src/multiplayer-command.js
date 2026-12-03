@@ -1,4 +1,5 @@
 import { BUILDER_ORDERS } from './builder-orders.js';
+import { gameKit } from './wall-kit.js';
 import { normalizeRaiseGroup } from './fortification-group.js';
 import { validAbilitySlot } from './hero-abilities.js';
 // The transport identifies a guest seat; packet payloads never choose it.
@@ -65,7 +66,8 @@ export function guestCommand(input, player, playerCount, game=null) {
     case 'heroUpgrade':
       return text(input.key) ? { ...command, key: input.key } : null;
     // `choose` was the removed build-mode branch and is not a lockstep command.
-    case 'setGate':return (game?.commanderBases || game?.level?.gateDoors) && integer(input.id) && typeof input.open==='boolean' && game.plots.some(q=>q.id===input.id && (!game.commanderBases || q.ownerSeat===player) && q.gate)?{...command,id:input.id,open:input.open}:null;
+    case 'setGate':return (game?.commanderBases || gameKit(game)?.doors) && integer(input.id) && typeof input.open==='boolean' && game.plots.some(q=>q.id===input.id && (!game.commanderBases || q.ownerSeat===player) && q.gate)?{...command,id:input.id,open:input.open}:null;
+    case 'reinforceDoor':return gameKit(game)?.doors && integer(input.id) && game.plots.some(q=>q.id===input.id && q.gate && (!game.commanderBases || q.ownerSeat===player))?{...command,id:input.id}:null;
     case 'restoreRuin': return integer(input.id)?{...command,id:input.id}:null;
     case 'found':
       return integer(input.s) ? { ...command, s: input.s } : null;

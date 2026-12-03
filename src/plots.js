@@ -1,4 +1,4 @@
-import { RAMPART_HEIGHT } from './rampart.js';
+import { levelKit } from './wall-kit.js';
 import { placement, protectCastleEconomy } from './castle-protected-economy.js';
 import { combinedArmsFor } from './combined-arms.js';
 import {caissonPlots} from './castle-pearl-bell.js';
@@ -64,7 +64,7 @@ import {appendMillGates} from './castle-wall-walk.js';
 //
 // Deterministic from the map, the site and the level alone, so every peer in a
 // lockstep match generates the identical city.
-import { TILE, CITY_WALL_R } from './config.js';
+import { TILE, CITY_WALL_R, levelById } from './config.js';
 import { appendNorthBaySalvage } from './castle-coastal-ruins.js';
 import { castleStudyPlots } from './castle-study-plots.js';
 import { makeRNG } from './utils.js';
@@ -182,7 +182,6 @@ export const CITY_PLANS = {
     gates: [0, Math.PI / 2, Math.PI, -Math.PI / 2],
     radius: (t, R) => chamferSquare(t, R, 1.66),
     inner: { radius: 8.6, gates: [0, Math.PI], shape: (t, r) => chamferSquare(t, r, 1.6) },
-    ramparts: true,
     layout: layoutCauldron,
   },
 };
@@ -646,13 +645,17 @@ function makeLayoutPlots(map, anchor, opts) {
     const innerGates = plan.inner.gates || [plan.gates[0], plan.gates[0] + Math.PI];
     inner = traceRing(plan.inner.shape ? (t) => plan.inner.shape(t, ir) : () => ir, innerGates,
       { role: 'inner', useTerrain: false });
-    if (plan.ramparts) hq.rampart = planRampartWalk(map, plots, taken, cx, cz);
     // Towers stand OUTSIDE the inner gates, in the yard between the two walls:
     // whatever gets through the outer line has to cross that yard under fire.
     for (const g of inner.gates) {
       for (const side of [-1, 1]) add('tower', ...gateFlank(g, side, -2.2, 2.2), 2, { innerGate: true });
     }
   }
+
+  // --- A wall kit's rampart walk (wall-kit.js): laid out once both rings
+  // stand, before streets and districts, so its ramps are never built over.
+  const kit = opts.levelId != null ? levelKit(levelById(opts.levelId), opts.mode) : null;
+  if (kit?.rampart) hq.rampart = planRampartWalk(map, plots, taken, cx, cz, kit);
 
   // --- Streets: from every gate to the plaza, before anything is built, so
   // the streets are streets and not the gaps between buildings — and so the
@@ -1337,7 +1340,7 @@ function layoutCauldron(C) {
 // ground tiles running straight in from a straight run of wall, reserved here
 // so nothing is ever built on them. Ramps are [deckX, deckZ, dx, dz], with
 // (dx, dz) pointing from the ramp up onto the deck.
-function planRampartWalk(map, plots, taken, cx, cz) {
+function planRampartWalk(map, plots, taken, cx, cz, kit) {
   const N = map.size;
   const walls = plots.filter((p) => p.kind === 'wall' && (p.role === 'rampart' || p.role === 'inner'));
   const wallK = new Set(), arch = new Set(), gates = [];
@@ -1397,7 +1400,7 @@ function planRampartWalk(map, plots, taken, cx, cz) {
     // One ramp beside each gate the section runs to, a few tiles past the
     // gate pylons; a section that touches no gate gets one in its middle.
     const near = gates.filter(([gx, gz]) => s.keys.some((k) => Math.hypot(k % N - gx, ((k / N) | 0) - gz) <= 3));
-    const goals = near.length ? near.map(([gx, gz]) => (c) => Math.abs(Math.hypot(c.x - gx, c.z - gz) - 6.5))
+    const goals = near.length ? near.map(([gx, gz]) => (c) => Math.abs(Math.hypot(c.x - gx, c.z - gz) - kit.rampart.rampOffset))
       : [(c) => -Math.min(...gates.map(([gx, gz]) => Math.hypot(c.x - gx, c.z - gz)))];
     for (const score of goals) {
       const best = cands
@@ -1414,8 +1417,10 @@ function planRampartWalk(map, plots, taken, cx, cz) {
     s.ramps = picked.map((c) => [c.x, c.z, c.dx, c.dz]);
   }
   return {
-    height: RAMPART_HEIGHT,
-    segments: segments.map((s) => ({ id: s.id, tiles: s.keys.map((k) => [k % N, (k / N) | 0]), ramps: s.ramps })),
+    height: kit.rampart.height,
+    // A stub of wall with no room for a ramp (common where the land closes
+    // the line) is plain wall, not walk: every walk segment can be climbed.
+    segments: segments.filter((s) => s.ramps.length).map((s, id) => ({ id, tiles: s.keys.map((k) => [k % N, (k / N) | 0]), ramps: s.ramps })),
     pylons: [...pylon].sort((a, b) => a - b).map((k) => [k % N, (k / N) | 0]),
   };
 }

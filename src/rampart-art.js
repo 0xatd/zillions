@@ -443,3 +443,64 @@ export function buildRampartDress(game, ctx, isPath) {
   }
   return group;
 }
+
+// Kit tower: a plated plinth that grows a storey per tier, a turret head
+// (userData.head, barrels along +Z) with one barrel per tier, a beacon and
+// light strips. Same palette and construction as the walls.
+export function buildBulkheadTower(b, tier = 1) {
+  const group = new THREE.Group();
+  const B = bag(), G = bag(), A = bag(), S = bag();
+  const t = Math.max(1, Math.min(3, tier | 0));
+  const W = (b.size || 2) * 0.92, T = 1.5 + t * 0.55;
+  B.box(W + 0.24, 0.24, W + 0.24, 0, 0.12, 0, BULKHEAD.curb, BULKHEAD.trim, BULKHEAD.side);
+  B.box(W, T, W, 0, T / 2, 0, BULKHEAD.top, BULKHEAD.side, BULKHEAD.foot);
+  for (let i = 1; i <= t; i++) {
+    const y = (T / (t + 1)) * i;
+    for (const [dx, dz] of DIRS) B.box(dx ? 0.03 : W * 0.98, 0.05, dx ? W * 0.98 : 0.03, dx * (W / 2 + 0.01), y, dz * (W / 2 + 0.01), BULKHEAD.seam);
+  }
+  for (const [dx, dz] of DIRS) G.box(dx ? 0.03 : W * 0.6, 0.07, dx ? W * 0.6 : 0.03, dx * (W / 2 + 0.02), T * 0.82, dz * (W / 2 + 0.02), BULKHEAD.strip);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.box(0.22, 0.32, 0.22, sx * (W / 2 - 0.11), T + 0.16, sz * (W / 2 - 0.11), BULKHEAD.tooth, BULKHEAD.trim);
+  pool(A, 0, 0.05, 0, 2.2, BULKHEAD.beacon);
+  const sh = S.flat(new THREE.RingGeometry(W * 0.72, W * 0.95, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2), 0);
+  sh.translate(0, 0.03, 0);
+  finish(group, B, G, A, S);
+  // The head turns on its own, so it is its own mesh group.
+  const head = new THREE.Group();
+  const HB = bag(), HG = bag(), HA = bag();
+  HB.box(W * 0.62, 0.5, W * 0.62, 0, 0.25, 0, BULKHEAD.topAlt, BULKHEAD.steelLight, BULKHEAD.steel);
+  const n = t, gap = 0.22;
+  for (let i = 0; i < n; i++) {
+    const x = (i - (n - 1) / 2) * gap;
+    HB.box(0.1, 0.1, 0.95, x, 0.28, 0.6, BULKHEAD.steelLight, BULKHEAD.steel);
+    HG.box(0.06, 0.06, 0.04, x, 0.28, 1.08, BULKHEAD.strip);
+  }
+  beacon(HG, HA, -W * 0.2, 0.5, -W * 0.2, BULKHEAD.beacon, 0.8);
+  finish(head, HB, HG, HA, null);
+  head.position.y = T + 0.05;
+  group.add(head);
+  group.userData.head = head;
+  return group;
+}
+
+// Rubble where a wall tile (or a door) fell: broken slabs and a scorch, low
+// enough to read as open ground. Positions come from the tile, not an RNG.
+export function buildRubble(tiles, ctx) {
+  const { N, groundY } = ctx;
+  const group = new THREE.Group();
+  group.name = 'rampart-rubble';
+  const B = bag(), S = bag();
+  for (const k of tiles) {
+    const x = k % N, z = (k / N) | 0, y = groundY(x + 0.5, z + 0.5);
+    let h = (k * 2654435761) >>> 0;
+    const next = () => { h = (h ^ (h << 13)) >>> 0; h = (h ^ (h >>> 17)) >>> 0; h = (h ^ (h << 5)) >>> 0; return h / 4294967296; };
+    for (let i = 0; i < 6; i++) {
+      const w = 0.25 + next() * 0.45, d = 0.2 + next() * 0.4, hh = 0.12 + next() * 0.4;
+      const g = B.box(w, hh, d, 0, 0, 0, i % 2 ? BULKHEAD.topAlt : BULKHEAD.side, BULKHEAD.side, BULKHEAD.foot);
+      g.rotateZ((next() - 0.5) * 0.9); g.rotateY(next() * Math.PI);
+      g.translate(x + 0.15 + next() * 0.7, y + hh / 2, z + 0.15 + next() * 0.7);
+    }
+    const sh = S.flat(new THREE.CircleGeometry(0.85, 12).rotateX(-Math.PI / 2), 0);
+    sh.translate(x + 0.5, y + 0.03, z + 0.5);
+  }
+  return finish(group, B, bag(), bag(), S);
+}

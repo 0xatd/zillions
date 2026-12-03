@@ -15,8 +15,9 @@ import { clampViewAxis } from './camera-footprint.js';
 import { heroChipAllowed, heroIndicator } from './hero-indicator.js';
 import {occupationHint} from './castle-capture-tutorial.js';
 import {ownedGate} from './castle-gates.js';
-import { bulkheadContext, buildBulkheadTile, buildRampartDress } from './rampart-art.js';
+import { bulkheadContext, buildBulkheadTile, buildBulkheadTower, buildRampartDress, buildRubble } from './rampart-art.js';
 import { rampartY } from './rampart.js';
+import { gameKit } from './wall-kit.js';
 import {pondSurveyOwner} from './castle-pond-survey.js';
 import {syncCaisson} from './castle-pearl-bell.js';
 import {syncSaddle} from './castle-empty-saddle.js';
@@ -384,6 +385,7 @@ class App {
       onInspectBuilding: (id) => this._selectBuildings([id]),
       onBuildGroup: (offer) => this._orderFortificationGroup(offer),
       onToggleGate: (id, open) => this.issue({ t: 'setGate', p: this.myPlayer, id, open }),
+      onReinforceDoor: (id) => this.issue({ t: 'reinforceDoor', p: this.myPlayer, id }),
       onBuildFound: (site) => this._tryFound(site),
       isMatchLive: () => !!(this.game && !this.game.over),
       onRally: (g) => { this.audio.init(); this.issue({ t: 'rally', g, p: this.myPlayer }); },
@@ -8385,7 +8387,8 @@ class App {
     const controlledGate = ownedGate(this.game, ownedWard);
     // Bulkhead walls (a level with rampart walks) draw their own wall pieces.
     const bulkhead = b.kind === 'wall' && this._bulkhead && this._bulkhead.wall.has(b.z * this.map.size + b.x);
-    const mesh = bulkhead ? buildBulkheadTile(b, this._bulkhead) : buildBuildingMesh(b, {
+    const kitTower = b.kind === 'tower' && !!this._bulkhead;
+    const mesh = bulkhead ? buildBulkheadTile(b, this._bulkhead) : kitTower ? buildBulkheadTower(b, b.plotTier) : buildBuildingMesh(b, {
       controlledGate, gateOpen: ownedWard?.gateOpen,
       mapSize: this.game.map.size, wallTiles: this._wallTiles,
       archTiles: this._archTiles, gateMain: this._gateMain, gateSupports: this._gateSupports,
@@ -8453,6 +8456,7 @@ class App {
       const id = this.map.sites[g.site]?.referenceId;
       updateCoastalRuins(coast, id, id === 'P01' && g.buildings.some(b => b.kind === 'tower' && !b.dead && b.hp > 0), !g.northBayLock, id==='P01'?g.plots.filter(p=>p.coastalLock):[]);
     }
+    this._syncRubble();
     const seen = new Set();
     for (const b of g.buildings) {
       seen.add(b.id);
@@ -8525,7 +8529,7 @@ class App {
   // The rampart walk's scenery (plated floor, curbs, ramps), once per match.
   _syncRampartDress() {
     const g = this.game;
-    const key = g?.level?.rampartWalls ? g.plots.find(p => p.kind === 'hq' && p.rampart) : null;
+    const key = gameKit(g)?.rampart ? g.plots.find(p => p.kind === 'hq' && p.rampart) : null;
     if (this._rampartDressFor === key && (key || !this._rampartDress)) return;
     if (this._rampartDress) { this.scene.remove(this._rampartDress); this._disposeObject3D(this._rampartDress); this._rampartDress = null; }
     this._rampartDressFor = key;
@@ -8536,6 +8540,26 @@ class App {
     this._rampartDress = buildRampartDress(g, this._bulkhead, isPath);
     dressObject(this._rampartDress, this.tacticalVisuals?.preset?.materials !== 'lambert');
     this.scene.add(this._rampartDress);
+  }
+
+  // Rubble on every kit wall tile whose building has fallen.
+  _syncRubble() {
+    const ctx = this._bulkhead;
+    const N = this.map.size;
+    let down = [];
+    if (ctx) {
+      const up = new Set();
+      for (const b of this.game.buildings) if (b.kind === 'wall' && b.alive) up.add(b.z * N + b.x);
+      down = [...ctx.wall].filter(k => !up.has(k));
+    }
+    const key = this._rubbleFor === this._rampartDress ? down.join(',') : null;
+    if (key !== null && key === this._rubbleKey) return;
+    if (this._rubble) { this.scene.remove(this._rubble); this._disposeObject3D(this._rubble); this._rubble = null; }
+    this._rubbleKey = down.join(','); this._rubbleFor = this._rampartDress;
+    if (!ctx || !down.length) return;
+    this._rubble = buildRubble(down, ctx);
+    dressObject(this._rubble, this.tacticalVisuals?.preset?.materials !== 'lambert');
+    this.scene.add(this._rubble);
   }
 
   // Height of a unit above the ground: a castle deck station or a rampart walk.
