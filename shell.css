@@ -2268,3 +2268,31 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
 @media (min-width: 1600px) {
   #command-deck.armored-console { grid-template-columns: 184px minmax(0, 1fr) minmax(300px, 460px); }
 }
+/* Phones grid the orders column as a 15px status row plus a 54px button row.
+   The slot is the grid item now, so it has to claim those cells itself.
+   Build orders hide the status and the stance row, and then take both. */
+@media (max-width: 760px) {
+  #command-deck.armored-console #command-slot {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+    min-height: 0;
+  }
+  #command-deck.armored-console #command-orders:has(#build-card:not(.hidden)) #command-slot,
+  #command-deck.armored-console #command-orders:has(#build-commands:not(.hidden)) #command-slot {
+    grid-column: 1 / -1;
+    grid-row: 1 / -1;
+  }
+}
+@media (max-height: 500px) and (min-width: 761px) {
+  #command-deck.armored-console #command-slot {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+    min-height: 0;
+  }
+  #command-deck.armored-console #command-orders:has(#build-card:not(.hidden)) #command-slot,
+  #command-deck.armored-console #command-orders:has(#build-commands:not(.hidden)) #command-slot {
+    grid-row: 1 / -1;
+  }
+}

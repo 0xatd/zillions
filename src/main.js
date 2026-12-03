@@ -2512,6 +2512,13 @@ class App {
   _lookAt(x, z) {
     this._cameraPinned = false;
     this._recenter = false;
+    // A minimap click or other manual look has to beat Follow. Holding Space
+    // still follows until the key comes up; a later release must not re-pin.
+    this._cameraHoldWasPinned = false;
+    if (this._cameraLock) {
+      this._cameraLock = false;
+      this.ui.setCameraLock(false);
+    }
     this.focus.x = x;
     this.focus.z = z;
   }
