@@ -26,8 +26,12 @@ export function pileHeight(g, k) {
   if (!S || !g.piles) return 0;
   const N = g.map.size, press = g._press;
   let h = g.piles.get(k) || 0;
+  // The living part: the ladder on this face (one rung each), plus the
+  // crowd pressing at its foot and on the faces beside it.
+  const rungs = g.ladders?.get(k)?.length || 0;
+  h += S.rung * rungs;
   if (press) {
-    h += S.live * (press.get(k) || 0);
+    h += S.live * Math.max(0, (press.get(k) || 0) - rungs);
     for (const d of NB(N)) h += S.liveNeighbor * (press.get(k + d) || 0);
   }
   return Math.min(S.maxPile, h);
@@ -52,6 +56,100 @@ export function updatePiles(g, dt) {
     const next = h - S.decay * dt;
     if (next <= 0) g.piles.delete(k); else g.piles.set(k, next);
   }
+  updateLadders(g, S, dt);
+}
+
+// ---------- living ladders ----------
+// A wall tile's ladder is the bugs latched on its face, bottom first. Each
+// one stands on the one below (and the dead at the foot). Only the top bug
+// climbs over; when a bug in the chain dies or lets go, every bug above it
+// falls off, stunned for a moment. Ids in order, snapshotted.
+const byId = (g) => {
+  const m = g._swarmById || (g._swarmById = new Map());
+  m.clear();
+  for (const z of g.zombies) if (z.swarm && !z.dead) m.set(z.id, z);
+  return m;
+};
+function collapse(g, S, k, ids, from) {
+  const fell = ids.splice(from);
+  const N = g.map.size, wx = (k % N) + 0.5, wz = ((k / N) | 0) + 0.5;
+  const m = g._swarmById;
+  fell.forEach((id, j) => {
+    const zb = m.get(id);
+    if (!zb) return;
+    const h = ladderHeight(g, k, from + j);
+    zb.ladderK = null; zb.pressK = null;
+    zb.fall = { h, t: 0 };
+    zb.stunT = Math.max(zb.stunT || 0, S.fallStun + 0.04 * j);
+    // Knocked back off the face, onto open ground.
+    const ox = zb.x - wx, oz = zb.z - wz, d = Math.hypot(ox, oz) || 1;
+    const nx = zb.x + ox / d * 0.5, nz = zb.z + oz / d * 0.5;
+    if (g.map.isWalkable(nx | 0, nz | 0) && !g.occ[(nz | 0) * N + (nx | 0)]) { zb.x = nx; zb.z = nz; }
+  });
+  if (fell.length) g.emit?.({ type: 'ladderCollapse', x: wx, z: wz, n: fell.length });
+}
+function updateLadders(g, S, dt) {
+  if (!g.ladders) g.ladders = new Map();
+  const m = byId(g);
+  for (const zb of m.values()) if (zb.fall) { zb.fall.t += dt / S.fallTime; if (zb.fall.t >= 1) zb.fall = null; }
+  for (const [k, ids] of [...g.ladders].sort((a, b) => a[0] - b[0])) {
+    // The wall under it is gone: the whole chain drops.
+    if (!g.occ[k]) { collapse(g, S, k, ids, 0); g.ladders.delete(k); continue; }
+    // The first bug that is gone or has let go brings down all above it.
+    let broken = -1;
+    for (let i = 0; i < ids.length; i++) {
+      const zb = m.get(ids[i]);
+      if (!zb || zb.ladderK !== k || zb.climb) { broken = i; break; }
+    }
+    if (broken >= 0) {
+      const gone = ids[broken], zb = m.get(gone);
+      ids.splice(broken, 1);
+      // A bug that climbed over went from the top (any bug above it latched
+      // on after it left): nothing hangs off it.
+      if (!(zb && zb.climb)) collapse(g, S, k, ids, broken);
+    }
+    if (!ids.length) g.ladders.delete(k);
+  }
+}
+// Join the ladder on tile k (at the top), if there is room.
+function latch(g, S, zb, k, dx, dz) {
+  if (zb.ladderK === k) return true;
+  if (zb.ladderK != null || zb.stunT > 0) return false;
+  if (!g.ladders) g.ladders = new Map();
+  const ids = g.ladders.get(k) || [];
+  if (ids.length >= S.ladderMax) return false;
+  ids.push(zb.id);
+  g.ladders.set(k, ids);
+  zb.ladderK = k; zb.latchX = dx; zb.latchZ = dz;
+  return true;
+}
+// Height of the i-th rung on tile k: on the dead, one bug-step per rung.
+export function ladderHeight(g, k, i) {
+  const S = swarmRules(g);
+  return Math.min((S?.maxPile ?? 3), corpseHeight(g, k) + i * (S?.rung ?? 0.15));
+}
+export const ladderOf = (g, k) => g.ladders?.get(k) || null;
+export const ladderIndex = (g, zb) => (zb.ladderK == null ? -1 : (g.ladders?.get(zb.ladderK)?.indexOf(zb.id) ?? -1));
+
+// The flood: a bug weaves off its stream by a slow, per-bug angle, so a
+// surge ripples and spreads like water rather than marching in files.
+export function floodSteer(g, zb, dir) {
+  const a = 0.38 * Math.sin(g.time * 1.3 + zb.id * 0.61) + 0.16 * Math.sin(g.time * 3.1 + zb.id * 1.7);
+  const c = Math.cos(a), s = Math.sin(a);
+  return [dir[0] * c - dir[1] * s, dir[0] * s + dir[1] * c];
+}
+
+// Where a latched bug is drawn: flat against the wall face, zig-zagging up
+// the chain, nose to the wall. Pure; the renderer reads it.
+export function ladderPose(g, zb) {
+  const i = ladderIndex(g, zb);
+  if (i < 0) return null;
+  const k = zb.ladderK, N = g.map.size;
+  const wx = (k % N) + 0.5, wz = ((k / N) | 0) + 0.5;
+  const dx = zb.latchX || 0, dz = zb.latchZ || 0;          // into the wall
+  const side = ((i * 7 + (k % 5)) % 3 - 1) * 0.24;          // zig-zag across the face
+  const out = 0.62 + (i % 2) * 0.1;                        // off the face
+  return { x: wx - dx * out - dz * side, z: wz - dz * out + dx * side, y: ladderHeight(g, k, i), yaw: Math.atan2(dx, dz) };
 }
 
 // A swarm bug blocked by wall tile (tx, tz). Records the press; returns true
@@ -59,12 +157,21 @@ export function updatePiles(g, dt) {
 export function pressWall(g, zb, tx, tz) {
   const S = swarmRules(g);
   if (!S || !zb.swarm) return false;
-  const N = g.map.size, k = tz * N + tx;
+  const N = g.map.size;
+  // A latched bug only ever pushes up its own face.
+  if (zb.ladderK != null) { tx = zb.ladderK % N; tz = (zb.ladderK / N) | 0; }
+  const k = tz * N + tx;
   zb.pressK = k; zb.pressT = g.time;
-  if (pileHeight(g, k) < deckHeight(g) * S.climbAt) return false;
-  // Over the wall the way the bug was going: the first open tile past it.
   const vx = tx + 0.5 - zb.x, vz = tz + 0.5 - zb.z;
   const [ax, az] = Math.abs(vx) >= Math.abs(vz) ? [Math.sign(vx), 0] : [0, Math.sign(vz)];
+  // Latch onto the face: join the ladder at the top.
+  latch(g, S, zb, k, ax, az);
+  const ids = g.ladders?.get(k);
+  const top = ids && ids[ids.length - 1] === zb.id;
+  if (ids?.length && !top) return false;            // only the top bug goes over
+  const reach = top ? ladderHeight(g, k, ids.length - 1) + S.reachAbove : pileHeight(g, k);
+  if (reach < deckHeight(g) * S.climbAt) return false;
+  // Over the wall the way the bug was going: the first open tile past it.
   for (let i = 1; i <= 4; i++) {
     const lx = tx + ax * i, lz = tz + az * i;
     if (!g.map.isWalkable(lx, lz)) return false;
@@ -74,7 +181,8 @@ export function pressWall(g, zb, tx, tz) {
       if (b?.kind === 'wall') continue;   // a thick wall: keep going over it
       return false;
     }
-    zb.climb = { k, t: 0, x0: zb.x, z0: zb.z, x1: lx + 0.5, z1: lz + 0.5, h0: Math.min(pileHeight(g, k), S.maxPile) };
+    const pose = ladderPose(g, zb);
+    zb.climb = { k, t: 0, x0: pose ? pose.x : zb.x, z0: pose ? pose.z : zb.z, x1: lx + 0.5, z1: lz + 0.5, h0: Math.min(pose ? pose.y : pileHeight(g, k), S.maxPile) };
     zb.pressK = null;
     // Every bug that goes over drags a little of the pile with it.
     const dead = g.piles.get(k) || 0;
@@ -111,7 +219,7 @@ export function addCorpse(g, zb) {
   if (!S || !zb.swarm) return;
   if (!g.piles) g.piles = new Map();
   const N = g.map.size;
-  let k = zb.climb ? zb.climb.k : (zb.pressK != null && g.time - zb.pressT <= S.pressHold ? zb.pressK : null);
+  let k = zb.climb ? zb.climb.k : zb.ladderK != null ? zb.ladderK : (zb.pressK != null && g.time - zb.pressT <= S.pressHold ? zb.pressK : null);
   if (k == null) {
     // Fell within a stride of the wall: the nearest wall tile takes it.
     let best = Infinity;
@@ -147,9 +255,11 @@ export function swarmY(g, zb) {
     const p = Math.min(1, c.t);
     return p < 0.6 ? c.h0 + (H + 0.15 - c.h0) * (p / 0.6) : (H + 0.15) * (1 - (p - 0.6) / 0.4);
   }
-  if (zb.pressK == null) return 0;
-  const rank = ((zb.id * 2654435761) >>> 0) % 1000 / 1000;
-  return Math.min(H, pileHeight(g, zb.pressK) * (0.2 + 0.8 * rank));
+  const pose = ladderPose(g, zb);
+  if (pose) return pose.y;
+  if (zb.fall) return zb.fall.h * (1 - zb.fall.t) * (1 - zb.fall.t);
+  // The crowd at the foot stands on the dead.
+  return zb.pressK == null ? 0 : Math.min(H, corpseHeight(g, zb.pressK));
 }
 
 // Surge spawn points: a ring around the Keep, evenly spread with a seeded
@@ -179,6 +289,12 @@ export function surroundPoints(g, count, rng, field) {
 // swarm field (straight at the nearest wall). A fixed share by id.
 export const funnels = (g, zb) => ((zb.id * 2246822519) >>> 0) % 100 < (swarmRules(g)?.funnelShare ?? 0) * 100;
 
+export function snapLadders(g) {
+  return g.ladders?.size ? [...g.ladders].sort((a, b) => a[0] - b[0]).map(([k, ids]) => [k, ...ids]) : [];
+}
+export function restoreLadders(g, arr) {
+  g.ladders = new Map((arr || []).map(([k, ...ids]) => [k, ids]));
+}
 export function snapPiles(g) {
   return g.piles?.size ? [...g.piles].sort((a, b) => a[0] - b[0]).map(([k, h]) => [k, h]) : [];
 }

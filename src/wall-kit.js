@@ -43,6 +43,12 @@ export const WALL_KITS = {
       live: 0.15, liveNeighbor: 0.05, corpse: 0.14, decay: 0.006,
       maxDead: 2.4, maxPile: 3.0, maxPiles: 96, corpseReach: 1.6,
       climbAt: 1, climbTime: 1.4, spillOnClimb: 0.04, pressHold: 0.6,
+      // Living ladders: one rung per latched bug, the top one reaching a
+      // little above itself; a broken chain drops everything above it.
+      rung: 0.15, ladderMax: 18, reachAbove: 0.4, fallStun: 0.9, fallTime: 0.45,
+      // A surge is a flood: this many bugs across the nests per wave, never
+      // more than maxBugs alive at once.
+      surgeBugs: 720, maxBugs: 1200,
     },
     // The kit's pieces. A plan never has to ask for these: the join a tile
     // makes with its neighbours (wallJoin) picks the piece, and a plot's own

@@ -127,7 +127,7 @@ import { buildingArtState, unitArtState, unitPose } from './art-state.js';
 import { advanceHeroLocomotion, applyHeroLegPose } from './hero-locomotion.js';
 import { applyColorPipeline, createRoomEnvironment, disposePresentationMaterial, dressObject, mirrorPresentationTwin, shadowSpanFor } from './presentation.js';
 import { HordeArt, buildShardGeometry, buildSkitterCorpseGeometry, buildMoundGeometry } from './horde-art.js';
-import { swarmY } from './swarm.js';
+import { swarmY, ladderPose } from './swarm.js';
 import { buildUnitModel } from './unit-art.js';
 import { animateArsenal, arsenalHeight, buildArsenalModel, hasArsenalModel } from './arsenal-art.js';
 import { buildRykusTellRig, clearRykusFields, rykusChannel, rykusChannelPose, syncRykusFields, syncRykusTells } from './rykus-presentation.js';
@@ -7682,16 +7682,19 @@ class App {
     for (let i = 0; i < n; i++) {
       const zb = g.zombies[i];
       if(!visibleInFog(vision,zb.x,zb.z))continue;
-      // A surge bug stands on its pile or rides its climb.
-      const ground = this.map.groundY(zb.x, zb.z) + (zb.swarm ? swarmY(g, zb) : 0);
+      // A surge bug stands on its pile or rides its climb; one latched on a
+      // ladder clings to the wall face, on the bug below it.
+      const rung = zb.swarm ? ladderPose(g, zb) : null;
+      const px = rung ? rung.x + Math.sin(t * 3 + zb.phase) * 0.035 : zb.x, pz = rung ? rung.z : zb.z;
+      const ground = this.map.groundY(px, pz) + (zb.swarm ? swarmY(g, zb) : 0);
       const s0 = zb.def.scale || 1;
       const air = arsenalHeight(zb);
-      if (cull && !sphereVisible(this._frustum, zb.x, ground + air + 0.8, zb.z, 1.5 * s0)) continue;
-      const dx = zb.x - this.focus.x;
-      const dz = zb.z - this.focus.z;
+      if (cull && !sphereVisible(this._frustum, px, ground + air + 0.8, pz, 1.5 * s0)) continue;
+      const dx = px - this.focus.x;
+      const dz = pz - this.focus.z;
       if (this._impostorOpen && lod > 0 && !combatSilhouette(zb, this.myHero()) && (dx * dx + dz * dz) > lod * lod) {
-        const yaw = Math.atan2(zb.dirX, zb.dirZ);
-        this.impostors.write(zb.x, ground + air, zb.z, yaw, s0, s0, s0, zb.def.color || 0x9aa87a, zb.type);
+        const yaw = rung ? rung.yaw : Math.atan2(zb.dirX, zb.dirZ);
+        this.impostors.write(px, ground + air, pz, yaw, s0, s0, s0, zb.def.color || 0x9aa87a, zb.type);
         continue;
       }
       const windup = zb.windup?.duration > 0
@@ -7700,7 +7703,7 @@ class App {
       const emergence = zb.windup?.kind === 'ambush' ? Math.sin(Math.PI * windup) * -0.24 : 0;
       const bob = ground + air - dive + emergence
         + Math.sin(t * 7 + zb.phase) * (air ? 0.16 : 0.05);
-      const yaw = Math.atan2(zb.dirX, zb.dirZ);
+      const yaw = rung ? rung.yaw : Math.atan2(zb.dirX, zb.dirZ);
       // Hit pulse: a fast, meaty squash on damage.
       const pulse = zb.hitFlash > 0 ? 1 + zb.hitFlash * 1.4 : 1;
       const s = zb.def.scale;
@@ -7727,10 +7730,12 @@ class App {
       // deck. A bug pressing high on a heap rears against the wall.
       let climbPitch = 0;
       if (zb.climb) climbPitch = zb.climb.t < 0.6 ? -1.05 : 0.75;
+      else if (rung) climbPitch = -1.3 + Math.sin(t * 4 + zb.phase) * 0.08; // flat to the face
+      else if (zb.fall) climbPitch = 2.6 * (1 - zb.fall.t);                 // tumbling off
       else if (zb.swarm && zb.pressK != null) climbPitch = -Math.min(0.6, (ground - this.map.groundY(zb.x, zb.z)) * 0.45);
       this.horde.write(
         zb.boss ? 'brute' : zb.type, // bosses ride the hulk silhouette
-        zb.x + (ax / ad) * lunge, bob, zb.z + (az / ad) * lunge,
+        px + (ax / ad) * lunge, bob, pz + (az / ad) * lunge,
         (climbPitch || ((zb.state === 2 ? 0.22 : 0.05) + lunge * 0.8 + dive * 0.27
           - (zb.windup?.kind === 'breach' ? windup * 0.23 : 0))), yaw, Math.sin(t * 5 + zb.phase) * 0.06,
         s * (pulse + lunge * 0.25), s * (2 - pulse - lunge * 0.2), s * (pulse + lunge * 0.25),

@@ -55,7 +55,7 @@ import {
 import {createBuilders, updateBuilders, builderCommand, supportsBuilderOpening, refreshBuilderWorkforce, crewUpgradeReady, workforceForBuilding} from './builders.js';
 import { FlowField } from './flowfield.js';
 import { manWalls, MANNING } from './wall-manning.js';
-import { swarmRules, updatePiles, pressWall, stepClimb, addCorpse, surroundPoints, funnels, snapPiles, restorePiles } from './swarm.js';
+import { swarmRules, updatePiles, pressWall, stepClimb, addCorpse, surroundPoints, funnels, snapPiles, restorePiles, snapLadders, restoreLadders, floodSteer } from './swarm.js';
 import { hiveRoster } from './hive-rosters.js';
 import { generatePlots } from './plots.js';
 import { CLAIM_SECONDS, CLAIM_RADIUS, DAILY_UNCLAIMED_SECONDS, KEEP_PRICE, townClaimRadius, heroOnSite, supportsInstantTownClaim } from './claim.js';
@@ -124,6 +124,9 @@ export const isCompatibleSnapshot = snap => {
   const level = levelById(snap.level || 1);
   return !level?.reconstruction || snap.layoutVersion === level.layoutVersion;
 };
+
+// A dead swarm bug is worth this share of an ordinary kill's coin.
+const SWARM_PURSE = 0.4;
 
 export class Game {
   // heroKeys: a hero key string (solo) or an array of keys (co-op, one per player).
@@ -454,6 +457,8 @@ export class Game {
         nodeT: snapNum(this._nodeT), campT: snapNum(this._campT), supportT: snapNum(this._supportT), armyPeakSampleAt: snapNum(this._armyPeakSampleAt), bossSpawnT: this.bossSpawnT != null ? snapNum(this.bossSpawnT) : null,
         // The under-attack alert's cooldown: its message takes an id.
         ...(this._uaT != null ? { uaT: snapNum(this._uaT) } : {}),
+        ...(this._flood ? { flood: [this._flood.wave, this._flood.left] } : {}),
+        ...(this._swarmPurse ? { swarmPurse: this._swarmPurse } : {}),
         ...(this._manT != null ? { manT: snapNum(this._manT) } : {}),
       },
       brews: this.brews.map((b) => ({
@@ -572,9 +577,12 @@ export class Game {
         // A spitter mid-volley holds still while _spitTarget is set.
         spit: z._spitTarget ? z._spitTarget.id : null,
         ...(z.swarm ? { swarm: 1, pressK: z.pressK ?? null, pressT: snapNum(z.pressT || 0),
-          climb: z.climb ? { ...z.climb } : null } : {}),
+          climb: z.climb ? { ...z.climb } : null,
+          ...(z.ladderK != null ? { ladderK: z.ladderK, latch: [z.latchX, z.latchZ] } : {}),
+          ...(z.fall ? { fall: { ...z.fall } } : {}) } : {}),
       }]),
       piles: snapPiles(this),
+      ladders: snapLadders(this),
     };
   }
 
@@ -657,6 +665,8 @@ export class Game {
     this._supportT = timers.supportT ?? 0;
     this._armyPeakSampleAt = timers.armyPeakSampleAt ?? 0;
     if (timers.uaT != null) this._uaT = timers.uaT;
+    this._swarmPurse = timers.swarmPurse || 0;
+    this._flood = timers.flood ? { wave: timers.flood[0], left: timers.flood[1] } : undefined;
     if (timers.manT != null) this._manT = timers.manT;
     this.bossSpawnT = timers.bossSpawnT ?? null;
     (snap.nests || []).forEach(([hp, alive, musterT, defendT, specialistReadyAt], i) => {
@@ -875,6 +885,7 @@ export class Game {
       }
     }
     restorePiles(this, snap.piles);
+    restoreLadders(this, snap.ladders);
     for (const [type, x, z, hp, state, wave, boss, enraged, meta = {}] of snap.zombies) {
       let zb = null;
       if (boss) {
@@ -907,6 +918,9 @@ export class Game {
       if (meta.swarm) {
         zb.swarm = true; zb.pressK = meta.pressK ?? null; zb.pressT = meta.pressT || 0;
         zb.climb = meta.climb ? { ...meta.climb } : null;
+        zb.ladderK = meta.ladderK ?? null;
+        [zb.latchX, zb.latchZ] = meta.latch || [0, 0];
+        zb.fall = meta.fall ? { ...meta.fall } : null;
       }
       if (enraged) {
         zb.enraged = true;
@@ -3161,7 +3175,17 @@ export class Game {
     if (typed?.mix) { w.types = typed.mix; roster = null; }
     // A surge comes from every side at once, not out of this hive.
     if (typed?.surround) {
-      const n = this._spawnSurround(w.size, w.types);
+      // A surge is a flood, not a squad: the kit sets how many come.
+      const S = swarmRules(this);
+      // The wave's flood is one budget shared by every nest's musters; it
+      // swells as the waves go on.
+      let flood = 0;
+      if (S?.surgeBugs) {
+        if (this._flood?.wave !== this.waveNo) this._flood = { wave: this.waveNo, left: Math.round(S.surgeBugs * Math.min(1.3, 0.6 + 0.05 * this.waveNo) * hordeCountMult(this.diff.mult) * coopMult) };
+        flood = Math.min(this._flood.left, Math.ceil(S.surgeBugs / Math.max(1, this.nests.length) * mult));
+      }
+      const n = this._spawnSurround(S?.surgeBugs ? flood : w.size, w.types);
+      if (this._flood) this._flood.left = Math.max(0, this._flood.left - n);
       if (n) this.emit({ type: 'hivemuster', x: nest.x, z: nest.z, n, surge: true });
       return;
     }
@@ -5320,13 +5344,22 @@ export class Game {
 
   // A swarm surge: bugs on a ring round the hold, every one marked as swarm.
   _spawnSurround(size, types) {
-    if (!swarmRules(this) || size <= 0) return 0;
+    const S = swarmRules(this);
+    if (!S || size <= 0) return 0;
+    // Bounded: never more than maxBugs of the swarm alive at once.
+    if (S.maxBugs) {
+      let live = 0;
+      for (const z of this.zombies) if (z.swarm && !z.dead) live++;
+      size = Math.min(size, Math.max(0, S.maxBugs - live));
+      if (size <= 0) return 0;
+    }
     const pts = surroundPoints(this, size, this.rng, this.swarmFlow || this.flow);
     let spawned = 0;
     for (const [x, z] of pts) {
       const zb = this._spawnZombie(this._pickHiveType(types), x, z, true, true);
       if (!zb) continue;
       zb.swarm = true; zb.pressK = null; zb.pressT = 0; zb.climb = null;
+      zb.ladderK = null; zb.fall = null;
       spawned++;
     }
     return spawned;
@@ -5483,12 +5516,21 @@ export class Game {
       for (const h of this.heroes) {
         collectEssence(this, h, zb);
         if (!h.dead && dist2(h.x, h.z, zb.x, zb.z) < XP_RADIUS * XP_RADIUS) {
-          this.addXp(h, zb.def.score * 8);
+          this.addXp(h, zb.def.score * (zb.swarm ? 3 : 8));
         }
       }
-      // Every enemy pays. Large enemies and bosses keep their larger rewards,
+      // Every enemy pays (swarm bugs into a shared purse). Large enemies and bosses keep their larger rewards,
       // but no kill can produce an empty corpse.
-      if (!zb.boss) {
+      // A flood of swarm bugs pays into one purse instead: a coin drops for
+      // every few dead, so a thousand-bug surge doesn't carpet the field.
+      if (zb.swarm && !zb.boss) {
+        this._swarmPurse = (this._swarmPurse || 0) + DROPS.enemyCoins * (this.killGold || 1) * SWARM_PURSE;
+        if (this._swarmPurse >= 1) {
+          const value = Math.floor(this._swarmPurse);
+          this._swarmPurse -= value;
+          this._spawnCoin(zb.x, zb.z, value, zb.x, zb.z);
+        }
+      } else if (!zb.boss) {
         const value = Math.max(1, Math.round((zb.type === 'brute' || zb.type === 'sieger' ? DROPS.bruteCoins : DROPS.enemyCoins) * (this.killGold || 1)));
         this._spawnCoin(zb.x, zb.z, value, zb.x, zb.z);
       }
@@ -5878,7 +5920,7 @@ export class Game {
     const sep = this._sepMap;
     sep.clear();
     for (const zb of this.zombies) {
-      if (zb.dead || zb.def.air) continue;
+      if (zb.dead || zb.def.air || zb.ladderK != null) continue;
       const k = ((zb.z | 0) * N + (zb.x | 0));
       const arr = sep.get(k);
       if (arr) arr.push(zb); else sep.set(k, [zb]);
@@ -5929,6 +5971,14 @@ export class Game {
 
       // On the wall: up the pile, over the deck, down inside.
       if (zb.climb) { stepClimb(this, zb, dt); continue; }
+      // Latched on a ladder: hold the face and keep pushing up it (and
+      // chewing). Anything that kills it brings down the bugs above.
+      if (zb.ladderK != null) {
+        if (zb.stunT > 0) { zb.stunT -= dt; continue; }
+        const N = this.map.size, lx = zb.ladderK % N + 0.5 - zb.x, lz = ((zb.ladderK / N) | 0) + 0.5 - zb.z, ld = Math.hypot(lx, lz) || 1;
+        this._moveZombie(zb, lx / ld, lz / ld, zb.def.chase * zb.speedMul, dt, true);
+        continue;
+      }
 
       if (zb.stunT > 0) { zb.stunT -= dt; zb.windup=null; continue; }
       if (zb.windup) {
@@ -6087,7 +6137,9 @@ export class Game {
       // Most of a surge goes straight at the nearest wall; a share still
       // hunts the open doors on the main field.
       const field = zb.swarm && this.swarmFlow && !funnels(this, zb) ? this.swarmFlow : this.flow;
-      const dir = !zb.def.air && field.dirAt(zb.x | 0, zb.z | 0);
+      let dir = !zb.def.air && field.dirAt(zb.x | 0, zb.z | 0);
+      // A surge flows like water: each bug weaves off the stream a little.
+      if (dir && zb.swarm) dir = floodSteer(this, zb, dir);
       if (dir) {
         this._moveZombie(zb, dir[0], dir[1], zb.def.chase * zb.speedMul, dt, true);
         continue;
