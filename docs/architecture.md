@@ -146,6 +146,7 @@ files must not turn back into pointer text.
 | --- | --- |
 | `src/main.js` | Runtime composition, render loop, input, save flow, co-op sequencing, and Watch |
 | `src/ui.js` | Menus, setup, staging, HUD, and overlays. Markup is `src/shell-markup.js`. |
+| `src/hud-commands.js` | Hero-select gesture and the stance-or-build command row. UI only. |
 | `src/nav/router.js` | Route stack, back, modal, toasts, and match-allowed routes |
 | `src/modes.js` | Play-hub mode registry |
 | `src/shell-state.js` | Re-export of the navigation router |

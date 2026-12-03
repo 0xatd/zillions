@@ -16,6 +16,7 @@ import { LEADER_ARCHETYPES } from './leader-archetypes.js';
 import { heroCopy, bearing } from './campaign-presentation.js';
 import { tilesLabel } from './hero-indicator.js';
 import { buildCardHtml } from './build-panel.js';
+import { commandButtonsHtml, normalizeCommandActions, unitGridHtml } from './hud-commands.js';
 import { constructionPercent, constructionTimeLeft } from './plot-presentation.js';
 import { publicRoomSetup } from './lobby-reliability.js';
 import { spellManaCost } from './hero-spells.js';
@@ -169,7 +170,7 @@ export class UI {
     minimap.addEventListener('pointerup', releaseMinimap);
     minimap.addEventListener('pointercancel', releaseMinimap);
     minimap.addEventListener('lostpointercapture', () => { minimapPointer = null; });
-    q('#battle-details-content').onclick = event => {
+    const onInspectClick = event => {
       const drop = event.target.closest('[data-field-drop]');
       if (drop && !drop.disabled) this.cb.onDropFieldItem?.(Number(drop.dataset.fieldDrop), drop.dataset.itemKey);
       const moveToLoot = event.target.closest('[data-move-to-loot]');
@@ -188,7 +189,18 @@ export class UI {
       if (attack && !attack.disabled) this.cb.onAttackEnemy?.(Number(attack.dataset.attackEnemy));
       const button=event.target.closest('[data-focus-enemy]');
       if(button && !button.disabled)this.cb.onFocusEnemy?.(button.dataset.focusEnemy==='clear'?null:Number(button.dataset.focusEnemy));
+      const one = event.target.closest('[data-select-unit]');
+      if (one) this.cb.onSelectUnit?.(Number(one.dataset.selectUnit));
+      const command = event.target.closest('[data-command-id]');
+      if (command && !command.disabled) this.cb.onCommandAction?.(command.dataset.commandId);
     };
+    q('#battle-details-content').onclick = onInspectClick;
+    q('#selection-card').onclick = onInspectClick;
+    q('#build-commands').onclick = onInspectClick;
+    const heroFace = q('#a-face');
+    heroFace.onclick = () => this.cb.onSelectHero?.();
+    heroFace.ondblclick = (event) => { event.preventDefault(); this.cb.onSelectHero?.({ center: true }); };
+    q('#camera-lock').onclick = () => this.cb.onCameraLock?.();
     q('#battle-details-close').onclick = () => { this._battlePanel = null; q('#battle-details').classList.add('hidden'); this.cb.onDetailsClose?.(); };
     const orderToggle = q('#builder-order'), orderList = q('#builder-order-list');
     const builderToggle = q('#builder-toggle'), builderOptions = q('#builder-options');
@@ -3153,6 +3165,43 @@ export class UI {
     this.root.querySelector('#build-card')?.focus({ preventScroll: true });
   }
 
+  // External build actions for the command row. Pass null to release the slot
+  // back to the plot card or the stance buttons. `onCommandAction` receives the
+  // action id. Plot orders keep their own buttons inside `#build-card`.
+  setBuildCommands(actions) {
+    const list = actions == null ? [] : normalizeCommandActions(actions);
+    this._externalBuildCommands = list.length ? list : null;
+    const row = this.root.querySelector('#build-commands');
+    if (!row) return;
+    if (!this._externalBuildCommands) {
+      if (row.dataset.source === 'api') {
+        row.classList.add('hidden');
+        row.innerHTML = '';
+        delete row.dataset.source;
+      }
+      return;
+    }
+    row.dataset.source = 'api';
+    row.innerHTML = commandButtonsHtml(this._externalBuildCommands);
+    row.classList.remove('hidden');
+  }
+
+  setHeroSelected(on) {
+    const face = this.root.querySelector('#a-face');
+    if (!face) return;
+    const pressed = on ? 'true' : 'false';
+    if (face.getAttribute('aria-pressed') !== pressed) face.setAttribute('aria-pressed', pressed);
+    face.classList.toggle('is-selected', !!on);
+  }
+
+  setCameraLock(on) {
+    const button = this.root.querySelector('#camera-lock');
+    if (!button) return;
+    const pressed = on ? 'true' : 'false';
+    if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
+    button.classList.toggle('is-on', !!on);
+  }
+
   inspectUnit(game, unit, enemy = false, { touch = false } = {}) {
     this._battlePanel = { mode: 'unit', game, id: unit.id, enemy, touch };
   }
@@ -3186,26 +3235,56 @@ export class UI {
 
   _updateBattleDetails(game, player, { canOrder = true } = {}) {
     const panel=this.root.querySelector('#battle-details'),body=this.root.querySelector('#battle-details-content');
+    const card=this.root.querySelector('#selection-card');
+    const row=this.root.querySelector('#build-commands');
+    const separate=node=>node&&node!==panel;
+    const clearDock=()=>{
+      if(separate(card)&&!card.classList.contains('hidden')){card.classList.add('hidden');card.innerHTML='';delete card.dataset.markup;}
+      if(separate(row)&&row.dataset?.source==='group'&&!this._externalBuildCommands){row.classList.add('hidden');row.innerHTML='';delete row.dataset.source;}
+    };
+    const showDock=(html)=>{
+      // A headless check uses one stand-in node for every query. Write the
+      // same markup there. The live HUD uses the selection card instead.
+      if(!separate(card)){panel.classList.remove('hidden');if(body)body.innerHTML=html;return;}
+      panel.classList.add('hidden');
+      if(!html){clearDock();return;}
+      if(card.dataset.markup!==html){
+        card.dataset.markup=html;card.innerHTML=html;
+        const orders=card.querySelector('.inspect-building-orders');
+        if(separate(row)&&!this._externalBuildCommands){
+          if(orders){row.dataset.source='group';row.replaceChildren(orders);row.classList.remove('hidden');}
+          else if(row.dataset.source==='group'){row.classList.add('hidden');row.innerHTML='';delete row.dataset.source;}
+        }
+      }
+      card.classList.remove('hidden');
+    };
     const selection=this._battlePanel;
-    if(!selection){panel.classList.add('hidden');return;}
+    if(!selection){panel.classList.add('hidden');clearDock();return;}
     let html='';
     if(selection.mode==='units') {
       const units=selection.ids.map(id=>game.units.find(u=>u.id===id)).filter(u=>u&&!u.dead&&u.hp>0);
-      if(selection.game!==game||!units.length){this._battlePanel=null;panel.classList.add('hidden');return;}
+      if(selection.game!==game||!units.length){this._battlePanel=null;panel.classList.add('hidden');clearDock();return;}
       const counts={};
       for(const u of units){const name=u.def?.name||(u.hero?'Hero':'Troop');counts[name]=(counts[name]||0)+1;}
       const heroIn=units.some(u=>u.hero);
       const order = combinedArmsFor(game.levelId, game.mode)
-        ? 'These squads follow their army stance. Right-click commands your hero.'
-        : heroIn ? 'Right-click to move or attack with the selected troops and hero.'
-        : 'Right-click to order the selected troops. Your hero keeps their current order.';
+        ? 'Squads follow their stance. Right-click commands your hero.'
+        : heroIn ? 'Right-click orders these troops and your hero.'
+        : 'Right-click orders them.';
       const hp=units.reduce((s,u)=>s+Math.max(0,u.hp),0),maxHp=units.reduce((s,u)=>s+u.maxHp,0);
-      html=`<h3>${units.length} selected</h3><p>${Object.entries(counts).map(([n,c])=>`${c}× ${escapeHtml(n)}`).join(' · ')}</p><div class="inspect-health"><span style="width:${maxHp?Math.max(0,Math.min(100,hp/maxHp*100)):0}%"></span></div><b>${Math.ceil(hp)} / ${Math.ceil(maxHp)} HP</b><p>${order} <kbd>${escapeHtml(this._keyLabel('menu'))}</kbd> clears. Double-click a unit to take every unit of its kind nearby.</p>`;
+      const grid = unitGridHtml(units.map((unit) => ({
+        id: unit.id,
+        name: unit.def?.name || (unit.hero ? 'Hero' : 'Troop'),
+        icon: unit.hero ? '★' : unit.def?.icon || '',
+        hp: Math.max(0, unit.hp),
+        maxHp: unit.maxHp,
+      })));
+      html=`<h3>${units.length} selected</h3><div class="unit-grid">${grid}</div><p>${Object.entries(counts).map(([n,c])=>`${c}× ${escapeHtml(n)}`).join(' · ')} · ${Math.ceil(hp)} / ${Math.ceil(maxHp)} HP</p><div class="inspect-health"><span style="width:${maxHp?Math.max(0,Math.min(100,hp/maxHp*100)):0}%"></span></div><p>${order}</p>`;
     } else if (selection.mode === 'buildings') {
       const built = new Set(game.buildings.filter(building => building.alive).map(building => building.plotId));
       const plots = game.plots.filter(plot => selection.ids.includes(plot.id) && (fortificationFamily(plot) || built.has(plot.id))
         && game._ownsPlot(player, plot) && !game.plotLocked(plot) && game.firstSiegePlotVisible(plot));
-      if (selection.game !== game || !plots.length) { this._battlePanel = null; panel.classList.add('hidden'); return; }
+      if (selection.game !== game || !plots.length) { this._battlePanel = null; panel.classList.add('hidden'); clearDock(); return; }
       const family = fortificationFamily(plots[0]);
       const ward = game.isWholeFortificationWard(plots, player);
       const groupName = family && plots.every(plot => fortificationFamily(plot) === family)
@@ -3252,13 +3331,14 @@ export class UI {
       const loot = selection.game === game && game.loot.find(item => item.id === selection.id && !item.hidden);
       const item = loot && itemInfo(loot.key);
       const visible = item && fogVisionSources(game).some(s => Math.hypot(s.x - loot.x, s.z - loot.z) < s.radius);
-      if (!visible) { this._battlePanel = null; panel.classList.add('hidden'); return; }
+      if (!visible) { this._battlePanel = null; panel.classList.add('hidden'); clearDock(); return; }
       html = `<h3>Field loot</h3>${this._itemSummary(item)}<p>Walk over this item to collect it.</p>
         ${selection.touch && canOrder ? `<button class="field-item-action" type="button" data-move-to-loot="${loot.id}">Move to item</button>` : ''}`;
     } else {
       const unit=(selection.enemy?game.zombies:game.units).find(u=>u.id===selection.id);
       const visible=!selection.enemy||fogVisionSources(game).some(s=>Math.hypot(s.x-unit?.x,s.z-unit?.z)<s.radius);
-      if(selection.game!==game||!unit||unit.dead||unit.hp<=0||!visible){this._battlePanel=null;panel.classList.add('hidden');return;}
+      if(selection.game!==game||!unit||unit.dead||unit.hp<=0||!visible){this._battlePanel=null;panel.classList.add('hidden');clearDock();return;}
+      if (!selection.enemy && unit.hero) { showDock(''); return; }
       const def=heroCopy(unit.def||{},unit===game.heroes[player]?this._hudCharacter:null),stats=unit.hero?game.heroStats(unit):null;
       const windup = {
         acid: 'Aiming acid. Move out of the ring.',
@@ -3283,6 +3363,9 @@ export class UI {
         : focusAction;
       html = html.replace('<dl>', action + '<dl>');
     }
+    const inHud = selection.mode === 'units' || selection.mode === 'buildings' || selection.mode === 'unit';
+    if (inHud) { showDock(html); return; }
+    clearDock();
     panel.classList.remove('hidden');
     if (body.battleDetailsMarkup !== html) {
       body.battleDetailsMarkup = html;

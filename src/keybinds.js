@@ -90,6 +90,10 @@ export const ACTIONS = [
 
   { id: 'hero_stop', name: 'Stop hero', scopes: ['battle'], context: 'combat', default: 's' },
   { id: 'hero_hold', name: 'Hold position', scopes: ['battle'], context: 'combat', default: 'h' },
+  {
+    id: 'select_hero', name: 'Select hero', scopes: ['battle'], context: 'combat', default: '`',
+    desc: 'Reselect your hero from any selection. Press twice quickly to center the camera. F1–F4 stay the army stances.',
+  },
   // ---- combat ----
   {
     id: 'dodge', name: 'Dodge roll', scopes: ['battle'], context: 'combat', default: 'v',
@@ -189,7 +193,7 @@ export const ACTIONS_BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));
 // How a key reads to a human. Browsers give us ' ' and 'arrowup'; players read
 // Space and ↑.
 const KEY_LABELS = {
-  ' ': 'Space', arrowup: '↑', arrowdown: '↓', arrowleft: '←', arrowright: '→',
+  ' ': 'Space', '`': 'Backtick', arrowup: '↑', arrowdown: '↓', arrowleft: '←', arrowright: '→',
   escape: 'Esc', enter: 'Enter', control: 'Ctrl', shift: 'Shift', alt: 'Alt',
   tab: 'Tab', backspace: 'Backspace', delete: 'Del', capslock: 'Caps',
   numpad8: 'Num8', numpad4: 'Num4', numpad2: 'Num2', numpad6: 'Num6',

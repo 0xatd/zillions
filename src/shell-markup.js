@@ -83,10 +83,11 @@ export function shellMarkup() {
     </div>
     <div id="actionbar" class="hidden">
       <div class="commandtop">
-        <span id="battle-selection-summary" class="hidden" role="status"></span></div>
+        <span id="battle-selection-summary" class="hidden" role="status"></span>
+        <button type="button" id="camera-lock" aria-pressed="false" title="Lock the camera on your hero. Hold Space to follow while the key is down."><b data-bind-label="camera_center"></b><span>Follow</span></button></div>
       <div class="actionmain">
         <div id="heroplate">
-          <span class="hpportrait" id="a-face"><span class="hud-portrait-static"></span><canvas class="hud-portrait-canvas" aria-hidden="true"></canvas></span>
+          <button type="button" class="hpportrait" id="a-face" data-bind="select_hero" aria-pressed="false" aria-label="Select hero"><span class="hud-portrait-static"></span><canvas class="hud-portrait-canvas" aria-hidden="true"></canvas><b class="hero-select-key"></b></button>
           <div class="hpinfo">
             <b id="a-name"></b> <span class="hplvl" id="a-lvl">Lv 1</span>
             <div class="hpbar herohp"><div class="hpfill" id="a-hp"></div></div>
@@ -94,6 +95,7 @@ export function shellMarkup() {
             <div id="a-items"></div>
             <div id="a-pack" class="packrow" title="Field finds — walk over loot to pick it up, G to drop"></div>
           </div>
+          <div id="selection-card" class="hidden" role="status" aria-live="polite"></div>
         </div>
         <div id="herostats" class="herostats"></div>
         <div id="fight-kit" class="fight-kit hidden" aria-label="Hero abilities"></div>
@@ -104,13 +106,16 @@ export function shellMarkup() {
       <div id="branchpanel" class="hidden"></div>
       <div id="blessingpanel" class="hidden"></div>
       <div id="buildhint" class="hidden"></div>
-      <div id="build-card" class="hidden" tabindex="-1" role="region" aria-label="Building orders"></div>
     </div>
 
     <aside id="command-orders" aria-label="Army and workers">
         <div class="armystatus" id="army-status">Build camps to raise squads.</div>
-        <div class="rallyhints" id="stancebar">
-          <button type="button" class="stance" data-st="defend" data-bind="stance_defend" aria-pressed="false" title="Squads defend the perimeter of the Keep or their forward outpost"><b></b> Defend</button><button type="button" class="stance" data-st="guard" data-bind="stance_follow" aria-pressed="false" title="All squads escort the heroes; they leave the Keep"><b></b> Follow</button><button type="button" class="stance" data-st="attack" data-bind="stance_push" aria-pressed="false" title="All squads push the lanes: take nodes, then siege the hives"><b></b> Push</button><button type="button" class="stance" data-st="rally" data-bind="stance_rally" aria-pressed="false" title="Choose a point for the army to hold"><b></b> Rally</button>
+        <div id="command-slot">
+        <div id="build-commands" class="command-row hidden" role="group" aria-label="Build orders"></div>
+        <div id="build-card" class="hidden" tabindex="-1" role="region" aria-label="Building orders"></div>
+        <div class="rallyhints command-row" id="stancebar">
+          <button type="button" class="stance" data-st="defend" data-bind="stance_defend" aria-pressed="false" title="Squads defend the perimeter of the Keep or their forward outpost"><b></b> Defend</button><button type="button" class="stance" data-st="guard" data-bind="stance_follow" aria-pressed="false" title="All squads escort the heroes; they leave the Keep"><b></b> Follow</button><button type="button" class="stance" data-st="attack" data-bind="stance_push" aria-pressed="false" title="All squads push the lanes: take nodes, then siege the hives"><b></b> Push</button>          <button type="button" class="stance" data-st="rally" data-bind="stance_rally" aria-pressed="false" title="Choose a point for the army to hold"><b></b> Rally</button>
+        </div>
         </div>
     <section id="builder-controls" class="builder-controls hidden" aria-label="Builder orders">
       <button id="builder-toggle" aria-expanded="false">Builders</button><span id="builder-status"></span>
@@ -456,7 +461,7 @@ export function shellMarkup() {
           <div id="modeseg" class="modeseg hidden"></div>
           <div class="steplabel field-label">Battlefield <span id="warstatus" class="warstatus"></span></div>
           <div class="levelrow" id="levelrow"></div>
-          <div class="steplabel hero-label">Your hero <small>— right-click to move or attack-move. Active abilities display their hotkeys. <span data-bind-label="camera_center"></span> centers the camera.</small></div>
+          <div class="steplabel hero-label">Your hero <small>— right-click to move or attack-move. <span data-bind-label="select_hero"></span> reselects your hero. <span data-bind-label="camera_center"></span> centers the camera.</small></div>
           <div class="herorow" id="herorow"></div>
           <div class="steplabel culture-label">Colony culture <small>— changes your base and troops. After founding, the Builder order picker shows its shortcuts.</small></div>
           <div class="diffseg cultureseg" id="cultureseg"></div>
@@ -480,8 +485,8 @@ export function shellMarkup() {
       <div id="screen-help" class="shell-screen hidden">
         <div class="setuphead"><button class="tbtn" id="h-back" type="button">Back</button><h2>How to play</h2></div>
         <div class="howto glass">
-          <div><b>You are the hero.</b> Right-click ground to move or an enemy to pursue and attack. <kbd data-bind-label="attack_move"></kbd> + click attack-moves. <kbd data-bind-label="hero_stop"></kbd> stops; <kbd data-bind-label="hero_hold"></kbd> holds position. Move after your shot releases to kite; moving before release cancels the attack. Use the hotkeys shown on active ability cards to cast them. <kbd data-bind-label="dodge"></kbd> dodge-rolls. <kbd data-bind-label="camera_center"></kbd> centers the camera.</div>
-          <div><b>Select like an RTS.</b> Left-click to select a unit or building. Drag from the ground to select troops. Drag from a building or double-click it to select matching structures. Shift adds to the selection. Right-click moves the selection (the hero when he is in it, or when nothing else is). <kbd data-bind-label="menu"></kbd> clears the selection.</div>
+          <div><b>You are the hero.</b> Right-click ground to move or an enemy to pursue and attack. <kbd data-bind-label="attack_move"></kbd> + click attack-moves. <kbd data-bind-label="hero_stop"></kbd> stops; <kbd data-bind-label="hero_hold"></kbd> holds position. Move after your shot releases to kite; moving before release cancels the attack. Use the hotkeys shown on active ability cards to cast them. <kbd data-bind-label="dodge"></kbd> dodge-rolls. <kbd data-bind-label="select_hero"></kbd> reselects your hero; press it twice to center the camera. Tap <kbd data-bind-label="camera_center"></kbd> to pin the camera, or hold it to follow. The hero portrait does the same: click to select, double-click to center.</div>
+          <div><b>Select like an RTS.</b> Left-click to select a unit or building. Drag from the ground to select troops. Drag from a building or double-click it to select matching structures. Shift adds to the selection. Right-click moves the selection. With nothing selected, right-click commands your hero. <kbd data-bind-label="menu"></kbd> returns to the hero, then closes panels, then opens the menu. Build orders replace the stance buttons while a plot is selected.</div>
           <div><b>One resource: gold.</b> Income is credited automatically; coins drop from kills, captured nodes and razed hives. Ride through them to collect.</div>
           <div><b>The city is pre-planned.</b> Click any foundation or building — from anywhere on the map — to open its panel, or press <kbd data-bind-label="build"></kbd> for the nearest one. The card lists the price. Click the order, or press <kbd data-bind-label="build"></kbd> again, and the building rises after a few seconds. <kbd data-bind-label="cancel_build"></kbd> refunds it.</div>
           <div><b>Camps muster automatically.</b> Each camp sends out a fresh squad on a timer. Press <kbd data-bind-label="stance_push"></kbd> to send the army down the lanes. If the colony has a Motor Pool, choose which vehicles it musters.</div>
