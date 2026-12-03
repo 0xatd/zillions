@@ -128,6 +128,7 @@ import { advanceHeroLocomotion, applyHeroLegPose } from './hero-locomotion.js';
 import { applyColorPipeline, createRoomEnvironment, disposePresentationMaterial, dressObject, mirrorPresentationTwin, shadowSpanFor } from './presentation.js';
 import { HordeArt, buildShardGeometry, buildSkitterCorpseGeometry, buildMoundGeometry } from './horde-art.js';
 import { swarmY, ladderPose } from './swarm.js';
+import { NightArt } from './night-art.js';
 import { buildUnitModel } from './unit-art.js';
 import { animateArsenal, arsenalHeight, buildArsenalModel, hasArsenalModel } from './arsenal-art.js';
 import { buildRykusTellRig, clearRykusFields, rykusChannel, rykusChannelPose, syncRykusFields, syncRykusTells } from './rykus-presentation.js';
@@ -5917,6 +5918,10 @@ class App {
       }
     }
 
+    // A breach's beat of slow-mo: solo only (peers keep lockstep pace). The
+    // sim still steps fixed ticks, just fewer per real second, so outcomes
+    // are unchanged.
+    if (this._slowmoT > 0 && !this.mpRole) { this._slowmoT -= dt; dt *= 0.3; }
     this.acc += dt;
     let steps = 0;
     let stalled = false;
@@ -11187,6 +11192,20 @@ class App {
   // No day and no night any more — but the sky still tells you something. The
   // light bleeds out of the world as Threat climbs, so a late siege LOOKS like
   // a late siege without ever gating the player on a clock.
+  // Night surges: searchlights and flares (night-art.js), and a dry insect
+  // bed while bugs hold ladders on the walls (a cue, not music).
+  _updateNight(t) {
+    const g = this.game;
+    if (!g || !this.map) return;
+    if (!this.nightArt || this.nightArt.scene !== this.scene) { this.nightArt?.dispose(); this.nightArt = new NightArt(this.scene); }
+    this.nightArt.update(g, this.map, t);
+    const ladders = g.ladders?.size || 0;
+    if (ladders && t >= (this._chitterAt || 0)) {
+      this.audio.chitter?.(Math.min(1, 0.3 + ladders / 12));
+      this._chitterAt = t + 2.2 - Math.min(1.2, ladders * 0.08);
+    }
+  }
+
   _updateDayNight(dt) {
     const g = this.game;
     const dread = g.phase === 'found' ? 0 : Math.min(1, (g.threat || 0) / Math.max(1, THREAT.max * 0.7));
@@ -11224,6 +11243,19 @@ class App {
     this.amb.color.copy(shadow).lerp(_tmpColD.setRGB(1, 1, 1), 0.45);
     horizon.lerp(shadow, (1 - b) * 0.6);
     top.lerp(shadow, (1 - b) * 0.7);
+    // A night surge: the light drains to a cold blue-black, ground and sky
+    // alike, so the searchlights and flares carry the approaches.
+    const night = g.nightLevel || 0;
+    if (night > 0) {
+      this.sun.intensity *= 1 - 0.82 * night;
+      this.sun.color.lerp(_tmpColD.setRGB(0.55, 0.66, 1), 0.7 * night);
+      this.hemi.intensity *= 1 - 0.72 * night;
+      this.hemi.color.lerp(_tmpColD.setRGB(0.35, 0.45, 0.75), night);
+      this.hemi.groundColor.lerp(_tmpColD.setRGB(0.02, 0.03, 0.06), night);
+      this.amb.intensity *= 1 - 0.6 * night;
+      horizon.lerp(_tmpColD.setHex(0x0c1424), 0.85 * night);
+      top.lerp(_tmpColD.setHex(0x04070e), 0.9 * night);
+    }
     const mid = _tmpColE.copy(top).lerp(horizon, 0.45);
     mid.r = Math.min(1, mid.r * 1.06);
     mid.g = Math.min(1, mid.g * 1.02);
@@ -11231,7 +11263,7 @@ class App {
     this.scene.fog.color.copy(horizon);
     const b2 = b;
     // Windows glow when it's dark.
-    const glow = lerp(0.85, 0, b2);
+    const glow = Math.max(lerp(0.85, 0, b2), 0.9 * (g.nightLevel || 0));
     if (Math.abs(glow - (this._winGlow || 0)) > 0.05) {
       this._winGlow = glow;
       for (const rec of this.buildingMeshes.values()) {
@@ -11558,6 +11590,8 @@ class App {
         case 'zdeath':
           this._presentCue(e);
           this.spawnCorpse(e);
+          // A skitter pops in a small spray of ichor: a few flecks, readable.
+          if (e.enemyType === 'skitter' && visibleInFog(vision, e.x, e.z)) this.burst(e.x, 0.35, e.z, { count: 3, color: 0x9dbb34, speed: 1.6, life: 0.35, size: 0.22, up: 1.4 });
           if (e.big && this.audio.eventGain > 0 && performance.now() >= (this._eliteImpactAt || 0)) {
             this._eliteImpactAt = performance.now() + 300;
             this.audio.eliteBreak();
@@ -11653,6 +11687,7 @@ class App {
           break;
         case 'hivemuster':
           this._pingHive(e.x, e.z);
+          if (e.surge) this.audio.chitter?.(1);
           break;
         case 'surge':
           this.audio.alarm();
@@ -11803,6 +11838,23 @@ class App {
           if (e.fx !== undefined) this.stream(e.fx, 0.72, e.fz, e.x, 0.75, e.z, { count: 3, color: 0xff4636, size: 0.34, life: 0.18 });
           this._buildingHitCue(e.x, e.z);
           this.burst(e.x, 0.6, e.z, { count: 2, color: 0x565349, speed: 1.4, life: 0.3, size: 0.35, up: 1.2 });
+          break;
+        case 'breach':
+          // The wall gives: debris and dust, a hard shake, a beat of slow-mo.
+          this.burst(e.x, 1.2, e.z, { count: 26, color: 0x5d6168, speed: 4.2, life: 1.1, size: 0.55, up: 3.4 });
+          this.burst(e.x, 0.6, e.z, { count: 18, color: 0xb19a74, speed: 2.2, life: 1.6, size: 1.1, up: 1.2, spread: 1.2 });
+          this.shake = Math.max(this.shake, e.gate ? 1.1 : 0.9);
+          this._slowmoT = Math.max(this._slowmoT || 0, 0.7);
+          this.audio.breachBoom?.();
+          break;
+        case 'ladderCollapse':
+          // A chain of bugs peels off the wall: a short punch and a chitin spray.
+          this.burst(e.x, 1.2, e.z, { count: Math.min(14, 2 * e.n), color: 0x8a5a32, speed: 2.4, life: 0.6, size: 0.3, up: 1.8 });
+          this.shake = Math.max(this.shake, 0.14);
+          this.audio.chitter?.(0.7);
+          break;
+        case 'flare':
+          this.audio.flarePop?.();
           break;
         case 'bdestroyed':
           this.audio.demolish();
@@ -12295,6 +12347,7 @@ class App {
       this._updateBars();
       this._updateNodeMarkers(t);
       this._updateDayNight(dt);
+      this._updateNight(t);
       this._updateFogOfWar();
       this._updateTutorial(dt);
 

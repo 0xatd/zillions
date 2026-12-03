@@ -49,6 +49,9 @@ export const WALL_KITS = {
       // A surge is a flood: this many bugs across the nests per wave, never
       // more than maxBugs alive at once.
       surgeBugs: 720, maxBugs: 1200,
+      // Night surges: every `every`th surge (from the first) comes in the
+      // dark, fading in over `fade` s; flares go up over the worst press.
+      night: { every: 2, fade: 5, flareEvery: 6, flareLife: 7, maxFlares: 4 },
     },
     // The kit's pieces. A plan never has to ask for these: the join a tile
     // makes with its neighbours (wallJoin) picks the piece, and a plot's own

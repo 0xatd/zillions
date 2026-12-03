@@ -55,6 +55,7 @@ import {
 import {createBuilders, updateBuilders, builderCommand, supportsBuilderOpening, refreshBuilderWorkforce, crewUpgradeReady, workforceForBuilding} from './builders.js';
 import { FlowField } from './flowfield.js';
 import { manWalls, MANNING } from './wall-manning.js';
+import { updateNight, snapNight, restoreNight } from './night.js';
 import { noteBreach, updateBreaches, wingGates, snapBreaches, restoreBreaches } from './breach.js';
 import { swarmRules, updatePiles, pressWall, stepClimb, addCorpse, surroundPoints, funnels, snapPiles, restorePiles, snapLadders, restoreLadders, floodSteer } from './swarm.js';
 import { hiveRoster } from './hive-rosters.js';
@@ -586,6 +587,7 @@ export class Game {
       piles: snapPiles(this),
       ladders: snapLadders(this),
       breaches: snapBreaches(this),
+      night: snapNight(this),
     };
   }
 
@@ -890,6 +892,7 @@ export class Game {
     restorePiles(this, snap.piles);
     restoreLadders(this, snap.ladders);
     restoreBreaches(this, snap.breaches);
+    restoreNight(this, snap.night);
     for (const [type, x, z, hp, state, wave, boss, enraged, meta = {}] of snap.zombies) {
       let zb = null;
       if (boss) {
@@ -2762,6 +2765,8 @@ export class Game {
     // A kit wall tile or door down: the swarm pours in, the stretch's troops
     // fall back to the next line.
     const breach = byZombie && b.kind === 'wall' ? noteBreach(this, b) : null;
+    // The presentation's cue: shake, dust, a beat of slow-mo (render-only).
+    if (breach) this.emit({ type: 'breach', x: b.cx, z: b.cz, gate: this.gateIds.has(b.id) || !!this.plots.find((q) => q.id === b.plotId)?.gate, into: breach.into });
     if (breach && this.stanceFor(b.ownerSeat ?? 0) === 'defend') this._anchorDefense(b.ownerSeat ?? 0);
     if (byZombie) {
       // A line can lose several cells in one combat tick. Keep its remaining
@@ -5712,6 +5717,7 @@ export class Game {
     this._zombieBuckets = combatBuckets(this.zombies, this._zombieBucketPool);
     updateBreaches(this);
     updatePiles(this, dt);
+    updateNight(this, dt);
     this._updateManning(dt);
     this._updateZombies(dt);
     this._zombieBuckets = combatBuckets(this.zombies, this._zombieBucketPool);
