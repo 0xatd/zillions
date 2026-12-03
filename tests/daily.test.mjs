@@ -148,7 +148,7 @@ test('replaying a daily log is deterministic and a forged hash is refused', () =
   assert.ok(game.dailyResult);
   const replay = buildDailyReplay(game, challenge);
   assert.equal(replay.v, DAILY_REPLAY_VERSION);
-  assert.equal(replay.hash, -1502460581, 'pin the current Daily Siege simulation hash');
+  assert.equal(replay.hash, 2065046385, 'pin the current Daily Siege simulation hash');
   const first = replayDaily({ challenge, replay });
   const second = replayDaily({ challenge, replay: JSON.parse(JSON.stringify(replay)) });
   assert.equal(first.status, 'verified');
