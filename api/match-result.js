@@ -24,7 +24,7 @@
 import { computeMatchRewards, itemPayload, matchScore, validateMatchReport } from '../src/match-rewards.js';
 import { socketComponentMods } from '../src/crafting.js';
 import { isFlagged, reviewReasons, validateReplayPayload, withServerCamp } from '../src/match-replay.js';
-import { scatteredLootKeys } from '../src/loot-table.js';
+import { lootProofKeys } from '../src/loot-table.js';
 import { isRolledKey } from '../src/items.js';
 import { ticketSecret, verifyTicket } from './_lib/match-ticket.js';
 
@@ -111,7 +111,7 @@ export function supabaseStore({ url, serviceKey, fetchImpl = fetch }) {
 export function lootTableFor(ticket, pack) {
   const keys = Array.isArray(pack) ? pack : [];
   if (!keys.some((key) => typeof key === 'string' && isRolledKey(key))) return new Set();
-  return scatteredLootKeys({ levelId: ticket.lvl, mode: ticket.mode, difficulty: ticket.diff, seed: Number(ticket.seed) });
+  return lootProofKeys({ levelId: ticket.lvl, mode: ticket.mode, difficulty: ticket.diff, seed: Number(ticket.seed) });
 }
 
 // What the server knows about the reporter's hero. The stored input log gets

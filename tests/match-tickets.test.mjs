@@ -164,6 +164,8 @@ test('match-result: suspicious runs are flagged, and the stored log can verify t
   assert.equal(verdict.status, 'mismatch');
   assert.deepEqual(verdict.mismatch.sort(), ['coins', 'kills']);
   assert.equal(verifyReplay({ match: MATCH, report, replay: sent.p_review.log }).status, 'verified');
-  // Seed 2: (seed 1 happens to reproduce the same short-run counters on the v3 Greenfall terrain.)
-  assert.equal(verifyReplay({ match: { ...MATCH, seed: 2 }, report, replay: sent.p_review.log }).status, 'mismatch', 'a run played on another seed does not verify');
+  // Two minutes of wandering never meets the seeded creeps, so every seed
+  // reports the same zeros. Four minutes is long enough for the seed to show.
+  const crossed = recorded(4242, 7200);
+  assert.equal(verifyReplay({ match: { ...MATCH, seed: 2 }, report: crossed.report, replay: crossed.replay }).status, 'mismatch', 'a run played on another seed does not verify');
 });
