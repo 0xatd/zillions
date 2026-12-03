@@ -3181,11 +3181,11 @@ export class Game {
       // swells as the waves go on.
       let flood = 0;
       if (S?.surgeBugs) {
-        if (this._flood?.wave !== this.waveNo) this._flood = { wave: this.waveNo, left: Math.round(S.surgeBugs * Math.min(1.3, 0.6 + 0.05 * this.waveNo) * hordeCountMult(this.diff.mult) * coopMult) };
+        if (this._flood?.wave !== this.waveNo) this._flood = { wave: this.waveNo, left: Math.round(S.surgeBugs * Math.min(1.3, 0.7 + 0.05 * this.waveNo) * hordeCountMult(this.diff.mult) * coopMult) };
         flood = Math.min(this._flood.left, Math.ceil(S.surgeBugs / Math.max(1, this.nests.length) * mult));
       }
       const n = this._spawnSurround(S?.surgeBugs ? flood : w.size, w.types);
-      if (this._flood) this._flood.left = Math.max(0, this._flood.left - n);
+      if (this._flood) this._flood.left = Math.max(0, this._flood.left - flood); // a blocked spawn point is forfeit
       if (n) this.emit({ type: 'hivemuster', x: nest.x, z: nest.z, n, surge: true });
       return;
     }

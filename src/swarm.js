@@ -148,7 +148,7 @@ export function ladderPose(g, zb) {
   const wx = (k % N) + 0.5, wz = ((k / N) | 0) + 0.5;
   const dx = zb.latchX || 0, dz = zb.latchZ || 0;          // into the wall
   const side = ((i * 7 + (k % 5)) % 3 - 1) * 0.24;          // zig-zag across the face
-  const out = 0.62 + (i % 2) * 0.1;                        // off the face
+  const out = 0.95 + (i % 2) * 0.1;                        // clear of the face buttresses
   return { x: wx - dx * out - dz * side, z: wz - dz * out + dx * side, y: ladderHeight(g, k, i), yaw: Math.atan2(dx, dz) };
 }
 

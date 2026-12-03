@@ -615,7 +615,9 @@ export class HordeArt {
     if (i >= this.max) return;
     set.cursor = i + 1;
     _d.position.set(x, y, z);
-    _d.rotation.set(pitch, yaw, roll);
+    // Turn first, then pitch about the body's own side axis: a bug flat on
+    // a wall face rears nose-up instead of rolling over onto its side.
+    _d.rotation.set(pitch, yaw, roll, 'YXZ');
     _d.scale.set(sx, sy, sz);
     _d.updateMatrix();
     set.body.setMatrixAt(i, _d.matrix);
