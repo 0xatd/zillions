@@ -86,7 +86,7 @@ import {
 import { setActiveCulture, activeCulture } from './cultures.js';
 import { GameMap, setMapKit } from './map.js';
 import { surveySite } from './plots.js';
-import { Game, runScore, isCompatibleSnapshot } from './game.js';
+import { Game, runScore, isCompatibleSnapshot, clearingYardsForSave } from './game.js';
 import { UI } from './ui.js';
 import { CastleScoreDirector } from './castle-score.js';
 import { AudioSys } from './audio.js';
@@ -1405,7 +1405,9 @@ class App {
     if(!snap&&!this.auth?.isSignedIn()&&this._match.world?.characterId)await reserveLocalEncounter(this._match.world);
     this._worldEncounter = null;
     this.ui.setDeploymentLoading(true, null, 'Preparing terrain and routes');
-    this.map = new GameMap(seed, level.theme, { size: level.size, nests: level.nests });
+    this.map = new GameMap(seed, level.theme, {
+      size: level.size, nests: level.nests, clearingYards: clearingYardsForSave(snap),
+    });
     this.pal = level.theme.palette; // drives sky/fog grading
     const matchSeed = daily ? daily.seed : (forcedSeed != null ? forcedSeed : this._match.seed);
     this.game = new Game(this.map, daily ? 'normal' : difficulty, heroKeys, snap, levelId, mode,
@@ -8023,7 +8025,7 @@ class App {
 
   _buildingHeight(kind) {
     return { hq: 4.2, mill: 3.4, tower: 3.2, camp_militia: 2.2, camp_ranger: 2.2, camp_sniper: 2.2,
-      outpost: 3.1, workshop: 2.8, hero_forge: 3.4, wall: 1.2, motor_pool: 2.4, airfield: 2 }[kind] || 2.0;
+      outpost: 3.1, workshop: 2.8, hero_forge: 3.4, wall: 1.2, motor_pool: 2.4, airfield: 2, kiln: 2.6 }[kind] || 2.0;
   }
 
   // ---------------- plot foundations ----------------
@@ -9754,7 +9756,14 @@ class App {
         const flag = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.8, 0.05), toyMat({ color: 0xd8c07a }));
         flag.position.set(node.x + 0.75, 3.8, node.z);
         gr.add(flag);
-        const label = this._makeLabelSprite(node.def ? node.def.icon : '🚩', String(node.name || '').toUpperCase());
+        const clearing = node.kind === 'clearing';
+        const perMinute = PLOT_KINDS.kiln.tiers[0].income / SIEGE.incomePeriod * 60
+          * (g.economy?.income || 1) * (1 + (g.relicMods?.income || 0));
+        const label = this._makeLabelSprite(
+          clearing ? String(node.name || '').toUpperCase() : (node.def ? node.def.icon : '🚩'),
+          clearing ? `Field kiln · +${perMinute.toFixed(1)} gold/min` : String(node.name || '').toUpperCase(),
+          clearing,
+        );
         label.position.set(node.x, 5.4, node.z);
         label.scale.set(4.6, 2.3, 1);
         gr.add(label);

@@ -11,7 +11,7 @@ import { BATTLE_VERSION } from './battle-versions.js';
 // Bump SIM_VERSION when a simulation change can alter a result.
 import { SIM_DT, HEROES, CULTURE_ARMIES, DIFFICULTY, levelById, isLabyrinthLevel } from './config.js';
 import { TerrainField } from './terrain.js';
-import { Game } from './game.js';
+import { Game, clearingYardsForSave } from './game.js';
 import { stateHash } from './lockstep-hash.js';
 import { dailyChallenge, validDay } from './daily.js';
 
@@ -292,7 +292,9 @@ export function createReplayGame(replay, snap = null, map = null, mapFactory = d
   const level = levelById(replay.levelId);
   const daily = replay.mode === 'daily' ? dailyChallenge(replay.day) : null;
   const mapSeed = snap?.seed ?? (daily ? daily.mapSeed : level.seed);
-  const field = map || mapFactory(mapSeed, level.theme, { size: level.size, nests: level.nests });
+  const field = map || mapFactory(mapSeed, level.theme, {
+    size: level.size, nests: level.nests, clearingYards: clearingYardsForSave(snap),
+  });
   const leaders = replay.leaders.map((entry) => (typeof entry === 'string' ? entry : { k: entry.k, camp: entry.camp || null, computer: entry.computer, human: entry.human, team: entry.team }));
   const game = new Game(field, replay.difficulty, leaders, snap, replay.levelId, replay.mode, {
     rngSeed: replay.seed,

@@ -864,13 +864,14 @@ export class GameMap extends TerrainField {
           });
         }
       } else if (n.kind === 'clearing') {
-        // The moot: a ring of low seat-stones.
+        // Dark pillars ring the open yard. They stand outside the camp and
+        // the kiln so the interior stays a place you can walk a squad through.
         for (let i = 0; i < 5; i++) {
           const a = (i / 5) * Math.PI * 2 + 0.5;
           slabs.push({
-            x: n.x + Math.cos(a) * 1.5, z: n.z + Math.sin(a) * 1.5,
-            sx: 0.5, sy: 0.34, sz: 0.42, ry: a, tilt: 0, weather: 0.85,
-            g: 'moot' + ni, gx: n.x, gz: n.z, gr: 1.8,
+            x: n.x + Math.cos(a) * 6.4, z: n.z + Math.sin(a) * 6.4,
+            sx: 0.42, sy: 1.15, sz: 0.38, ry: a, tilt: 0, weather: 0.55,
+            g: 'moot' + ni, gx: n.x, gz: n.z, gr: 7.1,
           });
         }
       } else if (n.kind === 'quarry') {

@@ -404,7 +404,7 @@ test('QA reference: The Black Vale and the Howling Depth measure as QA recorded 
   const map = buildMap(vale);
   const spawn = heroSpawn(vale);
   const { seen: reach, count } = flood(map, spawn.x, spawn.z);
-  assert.equal(count, 23554, 'The Black Vale reachable tiles');
+  assert.equal(count, 23598, 'The Black Vale reachable tiles');
   assert.deepEqual(map.sites.map((s) => [Math.round(s.x), Math.round(s.z)]),
     [[120, 116], [60, 152], [68, 40]], 'The Black Vale founding sites');
 

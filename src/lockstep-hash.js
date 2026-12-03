@@ -27,6 +27,9 @@ import { EQUIP_SLOTS, MOD_KEYS, hashString } from './items.js';
 // 53: stair solids block ground routes, and a hero revived at the Keep stands
 // on the plaza instead of inside the footprint. A protocol-52 peer still
 // walks under ramps and revives on the Keep, so it cannot share a room.
+// 54: named clearing yards stand farther from every fortress, and a Field Kiln
+// on them pays gold. A protocol-53 peer still uses the old yards and never
+// pays that kiln, so it cannot share a room.
 export const SIM_HASH_SALT = BATTLE_VERSION;
 
 export function stateHash(g) {

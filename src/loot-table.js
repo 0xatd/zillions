@@ -20,16 +20,26 @@ import { isRolledKey } from './items.js';
 const CACHE_LIMIT = 64;
 const cache = new Map();
 
-export function scatteredLootKeys({ levelId, mode = 'campaign', difficulty = 'normal', seed, heroes = 'alexander' } = {}) {
+export function scatteredLootKeys({ levelId, mode = 'campaign', difficulty = 'normal', seed, heroes = 'alexander', clearingYards = true } = {}) {
   const level = levelById(levelId);
   if (!level || !Number.isInteger(seed) || !Object.hasOwn(DIFFICULTY, difficulty)) return new Set();
   if ((mode === 'labyrinth') !== isLabyrinthLevel(levelId)) return new Set();
-  const id = `${levelId}|${mode}|${difficulty}|${seed >>> 0}|${JSON.stringify(heroes)}`;
+  const id = `${levelId}|${mode}|${difficulty}|${seed >>> 0}|${clearingYards ? 1 : 0}|${JSON.stringify(heroes)}`;
   if (cache.has(id)) return cache.get(id);
-  const map = new TerrainField(level.seed, level.theme, { size: level.size, nests: level.nests });
+  const map = new TerrainField(level.seed, level.theme, {
+    size: level.size, nests: level.nests, clearingYards,
+  });
   const game = new Game(map, difficulty, heroes, null, levelId, mode, { rngSeed: seed >>> 0 });
   const keys = new Set(game.loot.map((item) => item.key).filter(isRolledKey));
   if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value);
   cache.set(id, keys);
   return keys;
+}
+
+// Reports already in flight were scattered before the clearing yards moved.
+// Accept that table as well as the one a new match lays down.
+export function lootProofKeys(setup) {
+  const current = scatteredLootKeys(setup);
+  const previous = scatteredLootKeys({ ...setup, clearingYards: false });
+  return new Set([...current, ...previous]);
 }

@@ -393,8 +393,15 @@ for (const level of LEVELS) {
     // palisade and twin towers, so there are no scattered upgrade plots.
     for (const node of game.activeNodes()) {
       const works = game.plots.filter((p) => p.nodeId === node.id);
-      assert.equal(works.length, 1, `${label}: ${node.name} has scattered node upgrade plots`);
-      const outpost = works[0];
+      const kiln = works.find((p) => p.kind === 'kiln');
+      if (node.kind === 'clearing') {
+        assert.equal(works.length, 2, `${label}: ${node.name} should be a camp plus a field kiln`);
+        assert.ok(kiln, `${label}: ${node.name} has no field kiln`);
+      } else {
+        assert.equal(works.length, 1, `${label}: ${node.name} has scattered node upgrade plots`);
+        assert.equal(kiln, undefined, `${label}: ${node.name} is not a clearing and should not have a kiln`);
+      }
+      const outpost = works.find((p) => p.kind === 'outpost');
       assert.equal(outpost.kind, 'outpost', `${label}: ${node.name} has no Forward Camp plot`);
       assert.ok(Math.hypot(outpost.cx - node.x, outpost.cz - node.z) < 0.1,
         `${label}: ${node.name} Forward Camp is not anchored on its flag`);

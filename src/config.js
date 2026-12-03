@@ -89,8 +89,8 @@ export const NODE_KINDS = {
     blurb: 'A pinch in the land. Whoever holds it holds the road — and it is always guarded.',
   },
   clearing: {
-    name: 'Clearing', icon: '🌾', income: 1.0, outpostCount: 1,
-    blurb: 'Room to muster — a Forward Camp here fields an extra trooper.',
+    name: 'Clearing', icon: '🔥', income: 1.0, outpostCount: 1,
+    blurb: 'A field kiln. Claim the yard and fire it — it pays gold while you hold the ground. The forest will not keep the horde out.',
   },
   barrow: {
     name: 'Barrow', icon: '⚰️', income: 0.9, firstClaim: { gold: 50, xp: 280 },
@@ -99,6 +99,21 @@ export const NODE_KINDS = {
 };
 
 export const NODE_UNKNOWN = { name: 'Unsurveyed', icon: '❔', income: 1.0, blurb: 'Nobody has been close enough to see what is there.' };
+
+// Named clearings — Kiln Yard, Ember Walk, Rust Hollow, The Moot — are
+// expansion yards, not annexes of the fortress. `siteGap` is the minimum
+// distance from every candidate fortress flag, so founding any of them still
+// leaves a real trip. `radius` is the round walkable pad the kiln and camp
+// share. `roadGap` keeps the first choice off a hive's war road; if that
+// leaves a map short, a yard may sit beside a road rather than vanish.
+export const CLEARING_YARD = {
+  siteGap: 52,
+  edge: 12,
+  nestGap: 28,
+  roadGap: 10,
+  approachGap: 26,
+  radius: 8,
+};
 
 // The clock. Threat rises with time, with every hive left standing, and with
 // your own aggression — so the player can always see what they did to earn it.
@@ -257,6 +272,17 @@ export const PLOT_KINDS = {
       { name: 'Longshot Academy', cost: 132, hp: 820, count: 3, every: 20 },
     ],
     desc: 'Massive damage at extreme range — every shot echoes.',
+  },
+  kiln: {
+    name: 'Kiln', icon: '🔥',
+    onNode: true, // only on a clearing you already hold; the fire dies with the yard
+    tiers: [
+      { name: 'Field Kiln', cost: 20, hp: 340, income: 8,
+        blurb: 'Pays gold while the yard is yours. Enemies can walk in from the trees.' },
+      { name: 'Fired Kiln', cost: 32, hp: 500, income: 16,
+        blurb: 'A hotter fire. Twice the gold, and still outside the walls.' },
+    ],
+    desc: 'The reason to hold a clearing. It pays gold on its own. Lose the yard and the kiln goes cold.',
   },
   outpost: {
     name: 'Forward Camp', icon: '⛺',
