@@ -11,6 +11,9 @@
 // Procedural geometry and vertex colour only: no textures from disk.
 import * as THREE from 'three';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
+import { WALL_KITS, wallPiece } from './wall-kit.js';
+
+const PIECES = WALL_KITS.bulkhead.pieces;
 
 export const BULKHEAD = {
   top: 0xaab4c0, topAlt: 0x97a2ae, side: 0x434c58, foot: 0x14181e, seam: 0x1b2027,
@@ -117,10 +120,10 @@ export function bulkheadContext(game, groundY) {
   const hq = game.plots.find((p) => p.kind === 'hq' && p.rampart);
   const walk = hq?.rampart;
   const wall = new Set(), outer = new Set(), arch = new Set(), deck = new Set(), pylon = new Set(), rampHead = new Set();
-  const gateOf = new Map();
+  const gateOf = new Map(), plotOf = new Map();
   for (const p of game.plots) {
     if (p.kind !== 'wall' || (p.role !== 'rampart' && p.role !== 'inner')) continue;
-    for (const [x, z] of p.tiles) { wall.add(z * N + x); if (p.role === 'rampart') outer.add(z * N + x); }
+    for (const [x, z] of p.tiles) { wall.add(z * N + x); plotOf.set(z * N + x, p); if (p.role === 'rampart') outer.add(z * N + x); }
     for (const [x, z] of p.arch || []) { arch.add(z * N + x); gateOf.set(z * N + x, p); }
   }
   for (const s of walk?.segments || []) {
@@ -160,7 +163,12 @@ export function bulkheadContext(game, groundY) {
     const straightX = wall.has(k - 1) && wall.has(k + 1), straightZ = wall.has(k - N) && wall.has(k + N);
     if ((straightX && x % 6 === 0) || (straightZ && z % 6 === 0)) beaconTile.add(k);
   }
-  return { N, H: walk?.height ?? 2.2, wall, outer, arch, deck, pylon, rampHead, gateOf, corner, beaconTile, cx, cz, groundY };
+  // The kit piece each deck tile is drawn as (wall-kit.js): its join with
+  // its neighbours, then its plot's own tag.
+  const has = (x, z) => x >= 0 && z >= 0 && x < N && z < N && wall.has(z * N + x);
+  const piece = new Map();
+  for (const k of wall) piece.set(k, wallPiece(has, k % N, (k / N) | 0, plotOf.get(k)));
+  return { N, H: walk?.height ?? 2.2, wall, outer, arch, deck, pylon, rampHead, gateOf, plotOf, piece, has, corner, beaconTile, cx, cz, groundY };
 }
 
 // One wall building (one tile): deck block, gate pylon, or gate door.
@@ -296,6 +304,40 @@ export function buildBulkheadTile(b, ctx) {
       group.userData.anim = { curtain, scan, h: jambH - 0.2, open, t: 0 };
       if (open) scan.visible = false;
     }
+    // A gate over water: the same door, with the crossing it guards.
+    const crossing = gatePlot?.crossing;
+    if (crossing && gatePlot.gate && gatePlot.gate[0] === x && gatePlot.gate[1] === z) {
+      const lamp = stateColor;
+      if (crossing === 'bridge') {
+        // Bridge gate: two mooring piers standing in the river either side
+        // of the span, a guard rail run out along the deck, and a state lamp
+        // on each pier, so the door reads from across the water.
+        for (const sx of [-1, 1]) {
+          Bt.box(0.5, 2.6, 0.5, sx * 2.05, 0.2, outSign * 1.25, BULKHEAD.steelLight, BULKHEAD.steel, BULKHEAD.foot);
+          Bt.box(0.66, 0.14, 0.66, sx * 2.05, 1.52, outSign * 1.25, BULKHEAD.tooth, BULKHEAD.trim);
+          // A wedge cutwater on the upstream face of each pier.
+          Bt.box(0.36, 1.1, 0.36, sx * 2.05, -0.45, outSign * 1.25, BULKHEAD.side, BULKHEAD.steel, BULKHEAD.foot);
+          Gt.box(0.2, 0.2, 0.2, sx * 2.05, 1.72, outSign * 1.25, lamp, lamp, lamp);
+          pool(A, (sx * 2.05) * c + (outSign * 1.25) * sn, -0.3, -(sx * 2.05) * sn + (outSign * 1.25) * c, 1.3, lamp);
+          // Guard rail: posts and a top bar along the first stretch of span.
+          for (let i = 0; i < 4; i++) Bt.box(0.08, 0.5, 0.08, sx * 1.62, 0.55, outSign * (1.4 + i * 0.75), BULKHEAD.trim, BULKHEAD.steel);
+          Bt.box(0.06, 0.06, 2.4, sx * 1.62, 0.82, outSign * 2.5, BULKHEAD.tooth, BULKHEAD.trim);
+          Gt.box(0.03, 0.03, 2.3, sx * 1.6, 0.74, outSign * 2.5, BULKHEAD.stripIn);
+        }
+      } else {
+        // Causeway gate: kerbed edges run out along the causeway with low
+        // bollards, each lit with the door's state.
+        for (const sx of [-1, 1]) {
+          Bt.box(0.26, 0.34, 5.4, sx * 1.62, 0.12, outSign * 3.4, BULKHEAD.curb, BULKHEAD.side, BULKHEAD.foot);
+          Gt.box(0.03, 0.05, 5.2, sx * (1.62 - 0.14), 0.22, outSign * 3.4, BULKHEAD.stripIn);
+          for (let i = 0; i < 4; i++) {
+            const lz = outSign * (1.4 + i * 1.35);
+            Bt.box(0.22, 0.5, 0.22, sx * 1.62, 0.4, lz, BULKHEAD.steelLight, BULKHEAD.steel);
+            Gt.box(0.14, 0.08, 0.14, sx * 1.62, 0.68, lz, lamp, lamp, lamp);
+          }
+        }
+      }
+    }
     // Reinforced doors carry gold tier bars on the threshold, open or shut.
     for (let i = 0; i < doorTierN; i++) for (const s2 of [-1, 1]) {
       Gt.box(0.08, 0.03, 1.2, s2 * (0.44 - i * 0.1), 0.09, 0, BULKHEAD.tierGold);
@@ -391,6 +433,7 @@ export function buildBulkheadTile(b, ctx) {
     pool(A, dx * 2.2, 0.05, dz * 2.2, 1.4, BULKHEAD.beaconDim);
     pool(A, -dx * 0.2, H + 0.03, -dz * 0.2, 0.8, BULKHEAD.beaconDim);
   }
+  buildPiece(ctx, k, x, z, H, B, G, A, alt, x0, x1, z0, z1, out);
   footing();
   return finish(group, B, G, A, S);
 }
@@ -445,6 +488,9 @@ export function buildRampartDress(game, ctx, isPath) {
       const nx = x + dx, nz = z + dz, nk = nz * N + nx;
       if (nx < 1 || nz < 1 || nx >= N - 1 || nz >= N - 1 || inside[nk] || outer.has(nk)) continue;
       if (Math.hypot(nx + 0.5 - cx, nz + 0.5 - cz) > reach) continue;
+      // Land the hold leans on (cliff rock, a river) closes the courtyard
+      // as surely as a wall: the floor never runs out over it.
+      if (!map.isWalkable(nx, nz) || map.riverBed?.[nk]) continue;
       inside[nk] = 1; stack.push([nx, nz]);
     }
   }
@@ -597,4 +643,75 @@ export function buildRubble(tiles, ctx) {
     sh.translate(x + 0.5, y + 0.03, z + 0.5);
   }
   return finish(group, B, bag(), bag(), S);
+}
+
+// The kit's pieces on a deck tile (wall-kit.js): end caps, T and cross
+// hubs, the canted fill of an angled run, the cliff parapet's anchors, and a
+// stepped run's footing skirt. Local coordinates, origin at the tile centre
+// on its own ground.
+function buildPiece(ctx, k, x, z, H, B, G, A, alt, x0, x1, z0, z1, out) {
+  const { has, groundY } = ctx;
+  const piece = ctx.piece?.get(k);
+  const n = DIRS.filter(([dx, dz]) => has(x + dx, z + dz));
+  if (piece === 'endCap' && !ctx.rampHead.has(k)) {
+    // A capped stub-tower at the free end of a run, with a lamp on its face.
+    const P = PIECES.endCap, [ax, az] = n[0] || [0, 0];
+    const W = P.width, T = H + P.rise, px = -ax * 0.12, pz = -az * 0.12;
+    B.box(W, T, W, px, T / 2, pz, BULKHEAD.top, BULKHEAD.side, BULKHEAD.foot);
+    B.box(W + 0.14, 0.18, W + 0.14, px, T - 0.09, pz, BULKHEAD.tooth, BULKHEAD.trim, BULKHEAD.side);
+    B.box(W * 0.56, 0.22, W * 0.56, px, T + 0.11, pz, BULKHEAD.topAlt, BULKHEAD.side);
+    const fx = -ax * (W / 2 + 0.03) + px, fz = -az * (W / 2 + 0.03) + pz;
+    G.box(ax ? 0.03 : W * 0.6, 0.08, ax ? W * 0.6 : 0.03, fx, T * 0.74, fz, BULKHEAD.strip);
+    G.box(ax ? 0.03 : 0.08, T * 0.5, ax ? 0.08 : 0.03, fx, T * 0.4, fz, BULKHEAD.stripIn);
+    beacon(G, A, px, T + 0.34, pz, BULKHEAD.beaconDim, 0.6);
+  } else if (piece === 'tee' || piece === 'cross') {
+    // A raised hub over the meeting, its faces lit on every arm.
+    const P = PIECES[piece], W = P.width, T = H + P.rise;
+    B.box(W, T, W, 0, T / 2, 0, BULKHEAD.top, BULKHEAD.side, BULKHEAD.foot);
+    B.box(W + 0.16, 0.2, W + 0.16, 0, T - 0.1, 0, BULKHEAD.tooth, BULKHEAD.trim, BULKHEAD.side);
+    B.box(W * 0.5, 0.3, W * 0.5, 0, T + 0.15, 0, BULKHEAD.topAlt, BULKHEAD.side);
+    for (const [dx, dz] of DIRS) {
+      const arm = n.some(([a, c]) => a === dx && c === dz);
+      G.box(dx ? 0.03 : W * 0.5, 0.07, dx ? W * 0.5 : 0.03, dx * (W / 2 + 0.02), T * (arm ? 0.82 : 0.6), dz * (W / 2 + 0.02), arm ? BULKHEAD.strip : BULKHEAD.stripIn);
+    }
+    beacon(G, A, 0, T + 0.34, 0, BULKHEAD.beaconDim, piece === 'cross' ? 0.8 : 0.7);
+  }
+  // Angled run: fill each stair-step's notch with one canted face so a
+  // diagonal reads as one wall, not a staircase.
+  for (const [sx, sz] of [[1, 1], [1, -1]]) {
+    if (!has(x + sx, z + sz)) continue;
+    const a = has(x + sx, z), b = has(x, z + sz);
+    if (a === b) continue;
+    const dk = (z + sz) * ctx.N + x + sx;
+    if (ctx.piece.get(k) !== 'angled' && ctx.piece.get(dk) !== 'angled') continue;
+    if (ctx.arch.has(dk) || ctx.pylon.has(dk)) continue;
+    const [ex, ez] = a ? [0, sz] : [sx, 0];    // the empty tile of the step
+    const cx0 = sx * 0.5, cz0 = sz * 0.5;
+    const px = cx0 + (ex - cx0) * 0.34, pz = cz0 + (ez - cz0) * 0.34;
+    const ry = Math.atan2(-sz, sx);
+    B.box(1.4, H, 0.62, px, H / 2, pz, alt, BULKHEAD.side, BULKHEAD.foot, ry);
+    B.box(1.4, 0.3, 0.2, px, H + 0.15, pz, BULKHEAD.tooth, BULKHEAD.trim, BULKHEAD.side, ry);
+    G.box(1.1, 0.07, 0.66, px, H * 0.8, pz, BULKHEAD.strip, BULKHEAD.strip, BULKHEAD.strip, ry);
+  }
+  if (piece === 'cliffEdge') {
+    // Cliff parapet: rock anchors driven into the lip on the outer face.
+    for (const [dx, dz] of out) {
+      for (const t of [-0.28, 0.28]) {
+        const lx = dx ? dx * 0.95 : t, lz = dz ? dz * 0.95 : t;
+        B.box(dx ? 0.3 : 0.16, H * 0.55, dx ? 0.16 : 0.3, lx, H * 0.2, lz, BULKHEAD.steelLight, BULKHEAD.steel, BULKHEAD.foot);
+      }
+    }
+  }
+  // Stepped run: the deck sits a fixed height over its own tile, so on a
+  // slope the block drops a footing skirt to the lowest ground it covers.
+  if (groundY) {
+    const y0 = groundY(x + 0.5, z + 0.5);
+    let lo = y0;
+    for (const [u, v] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) lo = Math.min(lo, groundY(x + 0.5 + u, z + 0.5 + v));
+    const drop = y0 - lo;
+    if (drop > PIECES.stepped.minStep) {
+      B.box(x1 - x0, drop + 0.1, z1 - z0, (x0 + x1) / 2, -drop / 2 + 0.05 - 0.05, (z0 + z1) / 2, BULKHEAD.side, BULKHEAD.side, BULKHEAD.foot);
+      B.box(x1 - x0 + 0.08, 0.08, z1 - z0 + 0.08, (x0 + x1) / 2, 0.04, (z0 + z1) / 2, BULKHEAD.trim, BULKHEAD.seam);
+    }
+  }
 }

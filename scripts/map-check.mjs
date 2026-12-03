@@ -10,7 +10,7 @@ import { generatePlots, CITY_PLANS } from '../src/plots.js';
 import { Game } from '../src/game.js';
 import { SITE_FORMS, rimRadius, rimMaxRadius } from '../src/site-plan.js';
 const landShares = [];
-import { LEVELS, LABYRINTH_LEVELS, CUSTOM_LEVELS, levelById, galaxyLevel, TILE, TILE_INFO, ITEMS, PACK_SLOTS, SIEGE, itemInfo } from '../src/config.js';
+import { LEVELS, LABYRINTH_LEVELS, CUSTOM_LEVELS, KIT_HOLD_IDS, levelById, galaxyLevel, TILE, TILE_INFO, ITEMS, PACK_SLOTS, SIEGE, itemInfo } from '../src/config.js';
 
 const REPORT = process.argv.includes('--report');
 
@@ -578,3 +578,16 @@ assert.equal(new Set(LEVELS.map((l) => l.theme.city)).size, LEVELS.length, 'two 
 assert.equal(usedTerrain.size, LEVELS.length, 'two levels share a landform — the maps would look the same');
 
 console.log(`map-check: ${LEVELS.length} levels, ${usedTerrain.size} landforms, ${usedPlans.size} city plans — all distinct.`);
+
+// The kit holds (prebuilt survival maps): the hold stands, every hive has a
+// horde route to the Keep, and the outer doors open shut.
+for (const id of KIT_HOLD_IDS) {
+  const l = levelById(id);
+  const map = new TerrainField(l.seed, l.theme, { size: l.size, nests: l.nests });
+  const g = new Game(map, 'normal', 'scott', null, id, 'survival', { rngSeed: 7 });
+  assert.equal(g.phase, 'live', `${l.name}: the hold opens standing`);
+  for (const n of g.nests) assert.ok(Number.isFinite(g.flow.distAt(n.x | 0, n.z | 0)), `${l.name}: hive ${n.id} reaches the Keep`);
+  const doors = g.plots.filter((p) => p.kind === 'wall' && p.gate && p.role === 'rampart');
+  assert.ok(doors.length >= 2 && doors.every((p) => p.gateOpen === false), `${l.name}: outer doors start shut`);
+  console.log(`map-check: kit hold ${l.name} — ${doors.length} outer gates, ${g.nests.length} hives routed`);
+}

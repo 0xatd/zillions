@@ -352,7 +352,7 @@ export class Game {
       if (this.mode === 'daily') this._installDaily(opts?.daily);
       if (this.mode === 'labyrinth') this._setupLabyrinth();
       else if (this.level.laneTest) this._setupLaneTest();
-      else if (this.level.cauldron) this._setupCauldron();
+      else if (this.level.kitHold) this._setupCauldron();
       else this._setupStart();
     }
   }
@@ -1026,7 +1026,7 @@ export class Game {
     this.gold = this.level.economy.startGold;
     this.stance = 'defend';
     this.messages.length = 0;
-    this.msg('The Cauldron: the hold is yours and the first surge is on its way. Raise the gate towers, grow the ward, and hold every lane.', 'info');
+    this.msg(`${this.level.name}: the hold is yours and the first surge is on its way. Raise the gate towers, grow the ward, and hold every lane.`, 'info');
   }
 
   _setupStart() {

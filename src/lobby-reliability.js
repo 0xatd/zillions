@@ -1,6 +1,6 @@
 import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
 import { lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
-import { CASTLE_FLAGSHIP_ID, CAULDRON_ID } from './config.js';
+import { CASTLE_FLAGSHIP_ID, isKitHold } from './config.js';
 // Pure lobby rules shared by the room browser and the match recovery path.
 // Nothing here reads the clock of another machine or the simulation RNG.
 
@@ -17,7 +17,7 @@ export function publicRoomMapAllowed(level, mode, custom) {
   if (!Number.isSafeInteger(n) || n < 1) return false;
   if (n === LANE_DUEL_ID || n === LANE_TEST_ID) return !!custom && mode === 'campaign';
   if (n === CASTLE_FLAGSHIP_ID) return !!custom && (mode === 'campaign' || mode === 'battle-or-ally');
-  if (n === CAULDRON_ID) return !!custom && mode === 'survival';
+  if (isKitHold(n)) return !!custom && mode === 'survival';
   return n <= 1000000 && ['campaign','survival','labyrinth'].includes(mode);
 }
 

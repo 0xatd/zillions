@@ -71,6 +71,7 @@ import { makeRNG } from './utils.js';
 import { composeFortress } from './fortress-plan.js';
 import { colonyRoads } from './colony-roads.js';
 import { SITE_FORMS, LEDGE, rimForm, rimRadius, rimOpen, cityFacing as siteFacing } from './site-plan.js';
+import { spillwayWalls } from './spillway.js';
 
 const TAU = Math.PI * 2;
 // Ward camps are handed out cheapest-first, so a two-gate city can still afford
@@ -184,9 +185,24 @@ export const CITY_PLANS = {
     inner: { radius: 8.6, gates: [0, Math.PI], shape: (t, r) => chamferSquare(t, r, 1.6) },
     layout: layoutCauldron,
   },
+  // The Spillway: an authored hold on a ridge over a river (spillway.js).
+  // The walls are drawn, not traced: a cliff parapet, a curved and an
+  // angled corner, two walls stepping down the slope, a ward wall with a T
+  // at each end and a cross on its spur, and two river crossings.
+  spillway: {
+    key: 'spillway',
+    label: 'ridge and river hold',
+    blurb: 'A hold on a cliff-backed ridge: walls step down the slope to a river crossed only at a bridge gate and a causeway gate.',
+    scale: 1.0,
+    facing: 0,
+    gates: [0, Math.PI / 2, Math.PI],
+    radius: () => 24,
+    authored: spillwayWalls,
+    layout: layoutSpillway,
+  },
 };
 
-const PLAN_ORDER = Object.keys(CITY_PLANS).filter((k) => k !== 'outpost' && k !== 'cauldron');
+const PLAN_ORDER = Object.keys(CITY_PLANS).filter((k) => k !== 'outpost' && k !== 'cauldron' && k !== 'spillway');
 
 function pickPlan(map, opts) {
   const named = opts.plan || (map.theme && map.theme.city);
@@ -296,7 +312,8 @@ function makeLayoutPlots(map, anchor, opts) {
   // and fading toward the wall, so districts sit on terraced ground while the
   // rampart keeps the hill it was raised on.
   const keepElev = map.elev ? map.elev[Math.round(cz) * N + Math.round(cx)] : null;
-  for (let z = 0; z < N; z++) {
+  // An authored hold is raised on the land as drawn: no levelling.
+  for (let z = 0; z < N && !plan.authored; z++) {
     for (let x = 0; x < N; x++) {
       const dx = x + 0.5 - cx, dz = z + 0.5 - cz;
       const d = Math.hypot(dx, dz);
@@ -338,7 +355,7 @@ function makeLayoutPlots(map, anchor, opts) {
       }
     }
   };
-  planGates.slice(0, 2).forEach(cutApproach);
+  if (!plan.authored) planGates.slice(0, 2).forEach(cutApproach);
 
   const reserve = (x, z, size, pad = 1) => {
     for (let dz = -pad; dz < size + pad; dz++) {
@@ -540,7 +557,32 @@ function makeLayoutPlots(map, anchor, opts) {
   };
 
   const gateAngles = [...planGates];
-  let rampart = traceRing(radiusAt, gateAngles, { role: 'rampart', useTerrain: naturalWalls });
+  // An authored plan lays its own walls, tile for tile, in the Keep's frame.
+  const authoredRing = () => {
+    const made = [], innerMade = [], perimeter = [];
+    for (const w of plan.authored()) {
+      const tiles = w.tiles.map(([x, z]) => [Math.round(cx + x), Math.round(cz + z)]);
+      const gate = w.gate ? [Math.round(cx + w.gate[0]), Math.round(cz + w.gate[1])] : null;
+      const mid = gate || tiles[tiles.length >> 1];
+      const p = {
+        id: nextId++, kind: 'wall', role: w.role, name: w.name,
+        x: tiles[0][0], z: tiles[0][1], size: 1, cx: mid[0] + 0.5, cz: mid[1] + 0.5,
+        tiles, gate, anchor: [mid[0], mid[1]], tier: 0, paid: 0, branch: null,
+        ...(w.piece ? { piece: w.piece } : {}), ...(w.crossing ? { crossing: w.crossing } : {}),
+      };
+      if (gate) p.arch = tiles.filter(([x, z]) => Math.hypot(x - gate[0], z - gate[1]) <= 1.5);
+      for (const [x, z] of tiles) taken.add(z * N + x);
+      plots.push(p);
+      const arch = new Set((p.arch || []).map(([x, z]) => z * N + x));
+      for (const [x, z] of tiles) perimeter.push({ x, z, kind: arch.has(z * N + x) ? 'gate' : 'wall', plotId: p.id });
+      if (gate) {
+        const ang = Math.atan2(gate[1] + 0.5 - cz, gate[0] + 0.5 - cx);
+        (w.role === 'inner' ? innerMade : made).push({ gate, ang, t: ang - facing, plot: p });
+      }
+    }
+    return { gates: made, inner: innerMade, natural: 0, length: perimeter.length, perimeter };
+  };
+  let rampart = plan.authored ? authoredRing() : traceRing(radiusAt, gateAngles, { role: 'rampart', useTerrain: naturalWalls });
   // A plan whose gates the ground closed entirely (only possible in the
   // Labyrinth now) is a city with no way out. The founders cut one more way
   // in — through the rock if they have to — in the widest stretch of wall
@@ -589,7 +631,7 @@ function makeLayoutPlots(map, anchor, opts) {
       }
     }
     for (const g of gates) {
-      if (form?.cliffs && anchor?.switchbacks?.length) continue;
+      if ((form?.cliffs && anchor?.switchbacks?.length) || plan.authored) continue;
       const gx = g.gate[0] + 0.5, gz = g.gate[1] + 0.5;
       const len = Math.hypot(gx - cx, gz - cz) || 1;
       const ux = (gx - cx) / len, uz = (gz - cz) / len;
@@ -637,7 +679,12 @@ function makeLayoutPlots(map, anchor, opts) {
 
   // --- The inner ward, for the plans that keep one: a second wall around the
   // Keep with its own gates, so losing the outer line is not losing the city.
-  let inner = null;
+  let inner = plan.authored ? { gates: rampart.inner } : null;
+  if (inner) {
+    for (const g of inner.gates) {
+      for (const side of [-1, 1]) add('tower', ...gateFlank(g, side, -2.2, 2.2), 2, { innerGate: true });
+    }
+  }
   if (plan.inner && !rim) {
     const ir = plan.inner.radius;
     // A plan may turn its ward gates off the outer gates' axis (the Cauldron
@@ -666,7 +713,10 @@ function makeLayoutPlots(map, anchor, opts) {
   // lines run gate tile to gate tile (not to a radius), so a road cannot stop
   // short and leave the last stretch to the districts to close.
   for (const g of gates) {
-    if (inner) {
+    const wardRow = inner?.gates[0]?.gate[1];
+    if (plan.authored && inner?.gates.length && g.gate[1] < wardRow) {
+      markPathLine(g.gate[0], g.gate[1], cx, cz);
+    } else if (inner) {
       let best = null, bd = Infinity;
       for (const ig of inner.gates) {
         const d = angDiff(g.ang, ig.ang);
@@ -896,7 +946,7 @@ function makeLayoutPlots(map, anchor, opts) {
   // wall is: gate first, ring second. The wild-choke picker survives only as
   // a fallback for maps that shipped no road anchors at all.
   const outerPerimeters = [];
-  const keepAnchors = pickOutpostKeeps(map, cx, cz, reach);
+  const keepAnchors = plan.authored ? [] : pickOutpostKeeps(map, cx, cz, reach);
   for (const a of keepAnchors) {
     const KR = 6.4;
     const ox = Math.round(a.x), oz = Math.round(a.z);
@@ -1331,6 +1381,18 @@ function layoutCauldron(C) {
   }
   for (const t of [Math.PI / 2, (3 * Math.PI) / 2]) add('farm', ...spot(ward + 3.6, t + 0.35), 2);
   for (const t of [0, Math.PI]) add('house', ...spot(ward + 4.6, t + 0.55), 2);
+}
+
+// The Spillway: the town lives on the ridge inside the ward; the farms sit
+// on the slope below it, between the ward wall and the river. A bastion tower
+// stands inside each corner of the hold.
+function layoutSpillway(C) {
+  const { add, at } = C;
+  for (const [u, v] of [[-6, -4], [6, -4], [-9, 1], [9, 1], [-4, 4], [4, 4]]) add('house', ...at(u, v), 2);
+  add('mill', ...at(-12, -5), 2, {}, 4);
+  add('mill', ...at(12, -5), 2, {}, 4);
+  for (const [u, v] of [[-15, -4], [15, -4], [-16, 13], [16, 13]]) add('tower', ...at(u, v), 2, { bastion: true }, 3);
+  for (const [u, v] of [[-14, 11], [-4, 12], [3, 12], [13, 11]]) add('farm', ...at(u, v), 2, {}, 3);
 }
 
 // The rampart walk for a plan that has one. Deck tiles are the wall tiles

@@ -30,8 +30,68 @@ export const WALL_KITS = {
     // How the horde reads the walls: chewing a section costs this many open
     // tiles of walking, so an open door anywhere near draws the column to it.
     flow: { wallCost: 140 },
+    // The kit's pieces. A plan never has to ask for these: the join a tile
+    // makes with its neighbours (wallJoin) picks the piece, and a plot's own
+    // tags (piece, crossing) pick the rest. Any level's walls use them.
+    pieces: {
+      // A wall laid on a diagonal is a 4-connected staircase in the sim; the
+      // art fills each step with one canted face so it reads as one run.
+      angled: { label: 'Angled run' },
+      // A free end: a capped stub-tower and a lamp, never a raw cut face.
+      endCap: { label: 'End cap', rise: 0.55, width: 1.5 },
+      // Where three or four runs meet: a raised hub over the crossing.
+      tee: { label: 'T junction', rise: 0.7, width: 1.7 },
+      cross: { label: 'Cross junction', rise: 0.85, width: 1.9 },
+      // A parapet along a cliff lip: low, because the cliff is the height.
+      // Where the cliff closes the line with no wall at all, the land is the
+      // wall (the plan leaves the gap; rock is impassable to everyone).
+      cliffEdge: { label: 'Cliff parapet', heightMult: 0.62, cliffIsWall: true },
+      // A wall on a slope keeps its deck at a fixed height over its own tile
+      // (the walk follows the ground), and drops a footing skirt to the low
+      // corner so it never floats on the downhill side.
+      stepped: { label: 'Stepped run', minStep: 0.08 },
+      // Gates over water. Same door rules, art and tiers as any gate; the
+      // passage is a deck over the river or a raised causeway through it.
+      bridgeGate: { label: 'Bridge gate' },
+      causewayGate: { label: 'Causeway gate' },
+    },
   },
 };
+
+// The join a wall tile makes with its 4-neighbours: 'post' (alone), 'end',
+// 'run' (straight), 'corner', 'angled' (a step of a diagonal staircase),
+// 'tee' or 'cross'. `has(x, z)` says whether a tile is wall. Pure.
+export function wallJoin(has, x, z) {
+  const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => has(x + dx, z + dz));
+  if (n.length === 0) return 'post';
+  if (n.length === 1) return 'end';
+  if (n.length === 3) return 'tee';
+  if (n.length === 4) return 'cross';
+  const [[ax, az], [bx, bz]] = n;
+  if (ax === -bx && az === -bz) return 'run';
+  // A corner next to another corner is a step of a diagonal staircase.
+  const bent = (px, pz) => {
+    const m = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => has(px + dx, pz + dz));
+    return m.length === 2 && (m[0][0] !== -m[1][0] || m[0][1] !== -m[1][1]);
+  };
+  return bent(x + ax, z + az) || bent(x + bx, z + bz) ? 'angled' : 'corner';
+}
+
+// The piece a wall tile is drawn as, from its join and its plot's tags.
+export function wallPiece(has, x, z, plot) {
+  const join = wallJoin(has, x, z);
+  if (join === 'end' || join === 'post') return 'endCap';
+  if (join === 'tee' || join === 'cross') return join;
+  if (join === 'angled') return 'angled';
+  if (plot?.piece === 'cliffEdge') return 'cliffEdge';
+  return join;
+}
+
+// The gate piece for a plot: a crossing over water, or a plain gate.
+export function gatePiece(plot) {
+  if (!plot?.gate) return null;
+  return plot.crossing === 'bridge' ? 'bridgeGate' : plot.crossing === 'causeway' ? 'causewayGate' : 'gate';
+}
 
 export const WAVE_TYPES = {
   mixed: { key: 'mixed', label: 'Mixed', mix: null, size: 1 },

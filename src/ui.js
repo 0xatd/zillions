@@ -27,7 +27,7 @@ import { CHAPTER_CULTURES, recruitmentAllowed, CHAPTER_ROSTER_LIMIT, CHAPTER_LEA
 // owns hero state, abilities, building actions, and army stance.
 import {
   PLOT_KINDS, DIFFICULTY, LEVELS, CUSTOM_LEVELS, levelById, isGalaxyLevel, ITEMS, itemInfo, itemMods, PACK_SLOTS,
-  HEROES, HERO_MAX_LEVEL, xpForLevel, abilityRank, LABYRINTH_LEVELS, CULTURE_ARMIES, cultureKey, CAULDRON_ID,
+  HEROES, HERO_MAX_LEVEL, xpForLevel, abilityRank, LABYRINTH_LEVELS, CULTURE_ARMIES, cultureKey, CAULDRON_ID, SPILLWAY_ID,
 } from './config.js';
 // These compact stills are generated from the same model used for each playable hero.
 const PORTRAITS = Object.fromEntries(Object.keys(HEROES).map(k => [k, 'assets/heroes/portraits/live_'+k+'.webp']));
@@ -1269,6 +1269,7 @@ export class UI {
     this._customMaps = [...LABYRINTH_LEVELS.map((level) => ({ value: `lab-${level.id}`, level: level.id, mode: 'labyrinth', name: `🌀 ${level.name}` })), ...LEVELS.map((level) => ({ value: `lv-${level.id}`, level: level.id, mode: 'campaign', name: `⚔️ ${level.name}` }))];
     this._customMaps.push({ value: 'survival-1', level: 1, mode: 'survival', name: '💀 Endless Siege' });
     this._customMaps.push({ value: `survival-${CAULDRON_ID}`, level: CAULDRON_ID, mode: 'survival', name: '☠️ The Cauldron' });
+    this._customMaps.push({ value: `survival-${SPILLWAY_ID}`, level: SPILLWAY_ID, mode: 'survival', name: '🌊 The Spillway' });
     this.root.querySelector('#cu-map').innerHTML = this._customMaps.map((map) => `<option value="${map.value}">${map.name}</option>`).join('');
     if (selectedMap) this.root.querySelector('#cu-map').value = `${selectedMap.mode === 'labyrinth' ? 'lab' : selectedMap.mode === 'campaign' ? 'lv' : 'survival'}-${selectedMap.level}`;
     const diff = this.root.querySelector('#cu-diff'); diff.innerHTML = '';
@@ -2891,8 +2892,8 @@ export class UI {
       this.selectedLevel = allUnlocked ? 1 : cleared + 1;
       ids = LEVELS.map((l) => l.id);
       if (this._customBattle) ids.push(...CUSTOM_LEVELS.filter(l => l.castleFlagship || (l.laneTest && !l.laneDuel) || (this._allowLocalStudy && globalThis.__castleThreeSeatPreview === true && ['localhost','127.0.0.1','[::1]'].includes(globalThis.location?.hostname))).map(l => l.id));
-      // Survival rosters end with the Cauldron: the one hold built for the mode.
-      if (mode === 'survival') ids.push(CAULDRON_ID);
+      // Survival rosters end with the kit holds: the maps built for the mode.
+      if (mode === 'survival') ids.push(CAULDRON_ID, SPILLWAY_ID);
       if (allUnlocked || cleared >= LEVELS.length) {
         for (let id = LEVELS.length + 1; id <= Math.max(cleared + 1, LEVELS.length + 1); id++) ids.push(id);
       }
@@ -2915,7 +2916,7 @@ export class UI {
       card.disabled = locked;
       card.innerHTML = `
         <canvas class="lvmap" width="80" height="80"></canvas>
-        ${lv.castleTrial || lv.laneTest || lv.terrainStudy || lv.cauldron ? '' : `<span class="lvnum">${done ? '✅' : locked ? '🔒' : lv.galaxy ? '🌌' : lv.id}</span>`}
+        ${lv.castleTrial || lv.laneTest || lv.terrainStudy || lv.kitHold ? '' : `<span class="lvnum">${done ? '✅' : locked ? '🔒' : lv.galaxy ? '🌌' : lv.id}</span>`}
         <b>${lv.name}</b>
         <small>${lv.blurb}</small>
         <span class="lvland">🗺️ ${land} · 🏰 ${city}</span>

@@ -1112,7 +1112,7 @@ export const CAULDRON_ID = 1000006;
 CUSTOM_LEVELS.push({
   ...LEVELS[0], id: CAULDRON_ID, name: 'The Cauldron',
   seed: 120606, size: 144, nests: 4, mult: 0.9, rewardMult: 1.3, balanceLevel: 2,
-  cauldron: true, survivalOnly: true, localOnly: false, quests: [],
+  cauldron: true, kitHold: true, survivalOnly: true, localOnly: false, quests: [],
   wallKit: 'bulkhead', wallKitModes: null,
   economy: { startGold: 110, income: 0.9, pressure: 0.95 },
   theme: { terrain: 'moor', city: 'cauldron', liquidName: 'Black water',
@@ -1120,6 +1120,25 @@ CUSTOM_LEVELS.push({
     palette: { grass: 0x343b44, forest: 0x1d242b, canopy: 0x2c3a44, water: 0x0c1a2e, mountain: 0x22272e, sand: 0x3e4248, path: 0x5f656e, sky: 0x1e2a3a, skyTop: 0x05080e, shadow: 0x04060a } },
   blurb: 'A square bulkhead hold under a sunless sky. Four blast-door gates, a rampart walk your heroes can climb by its ramps, an inner ward that only opens east and west, and a swarm coming down every lane. Hold the Cauldron.',
 });
+// The second kit hold: a ridge with a cliff on its north face, a slope down
+// to a river that crosses the map, and a hold that uses all three. The wall
+// kit's terrain pieces (cliff parapet, stepped runs, junctions, end caps,
+// angled and curved corners, the bridge and causeway gates) all stand here.
+export const SPILLWAY_ID = 1000007;
+CUSTOM_LEVELS.push({
+  ...LEVELS[0], id: SPILLWAY_ID, name: 'The Spillway',
+  seed: 270707, size: 160, nests: 4, mult: 0.9, rewardMult: 1.3, balanceLevel: 2,
+  kitHold: true, survivalOnly: true, localOnly: false, quests: [],
+  wallKit: 'bulkhead', wallKitModes: null,
+  economy: { startGold: 120, income: 0.9, pressure: 0.95 },
+  theme: { terrain: 'moor', city: 'spillway', liquidName: 'Coolant river',
+    night: true,
+    palette: { grass: 0x3a4238, forest: 0x1f2a24, canopy: 0x2d3d33, water: 0x0d2436, mountain: 0x2a2c30, sand: 0x4a4a44, path: 0x62666a, sky: 0x1e2a3a, skyTop: 0x05080e, shadow: 0x04060a } },
+  blurb: 'A bulkhead hold on a cliff-backed ridge. Its walls step down the slope to a river the hives can only cross at a bridge gate and a causeway gate; the cliff guards the north. Hold the Spillway.',
+});
+// Kit holds: prebuilt survival maps outside the campaign ladder.
+export const KIT_HOLD_IDS = [CAULDRON_ID, SPILLWAY_ID];
+export const isKitHold = (id) => KIT_HOLD_IDS.includes(Number(id));
 export function enableLocalCastleTrial(){
  if(!CUSTOM_LEVELS.some(l=>l.id===CASTLE_TRIAL_ID)){
   const study=CUSTOM_LEVELS.find(l=>l.id===CASTLE_RECONSTRUCTION_ID);

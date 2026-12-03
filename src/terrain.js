@@ -16,6 +16,7 @@ import { MAP_SIZE, SIEGE, TILE, TILE_INFO, CITY_PAD_R, OUTPOST_PAD_R, CITY_WALL_
 import { SITE_FORMS, LEDGE, makeRim, rimRadius, rimOpen, rimMaxRadius, cityFacing, angDiff } from './site-plan.js';
 import { makeRNG, makeNoise, clamp, lerpHexLinear } from './utils.js';
 import { buildCastleReference } from './castle-reference.js';
+import { shapeSpillway } from './spillway.js';
 
 // ---------------------------------------------------------------------------
 // Landform archetypes
@@ -253,6 +254,8 @@ export class TerrainField {
     this._shapePlateaus(elev);
     this._sealPlateauEdges();
     this._carveOutpostPads();
+    // The Spillway's ridge, cliff, slope and river (spillway.js).
+    if (this.theme && this.theme.city === 'spillway') shapeSpillway(this, TILE, TILE_INFO);
     // Lane nodes are read BEFORE the frontier connector runs, so the connector
     // can guarantee they are reachable — a node marooned behind water or crag
     // is a broken map, not flavor. Chokes are read AFTER every terrain pass
