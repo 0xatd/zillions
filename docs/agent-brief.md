@@ -51,7 +51,11 @@ Day, night, dawn and the bell are gone. `game.phase` is only `found` or `live`.
   `SIEGE.nodeIncome * kind.income`, and carry one flag-centered `outpost` plot
   that is locked until the node is player-owned. The player can fund it from
   anywhere inside the capture circle. Its first tier adds income and recurring
-  troops; later tiers visibly add a palisade and twin towers.
+  troops; later tiers visibly add a palisade and twin towers. A clearing
+  (Kiln Yard, Ember Walk, and the other names in that list) is an expansion
+  yard: it is placed at least `CLEARING_YARD.siteGap` tiles from every
+  fortress flag, and it also carries a Field Kiln that pays gold only while
+  the yard is held.
 - Node placement comes from terrain analysis (`TerrainField._findNodeFeatures`):
   a summed-area openness field finds fords and clearings, tile clustering finds
   ore and quarries, mountain counts find barrows. Kinds are drawn round-robin
@@ -74,7 +78,8 @@ Day, night, dawn and the bell are gone. `game.phase` is only `found` or `live`.
 - Node forts (`Game._buildNodeWorks`) are created in `_buildLaneSystems`, which
   runs on BOTH found and restore — keep it a pure function of map + node, never
   `this.rng`, or lockstep peers desync. Each node gets one outpost at its flag;
-  its palisade and towers are tier visuals, not separate plots. Plot ids come
+  its palisade and towers are tier visuals, not separate plots. A clearing
+  also gets one kiln plot at a fixed offset, id `8000 + node.id`. Plot ids come
   from a fixed base so they survive a reload. `plotLocked` gates anything with
   a `nodeId`.
 - Field loot lives in `game.loot`, is scattered once in `_setupStart` (seeded),

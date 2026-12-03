@@ -66,6 +66,7 @@ import { clamp, dist2, makeRNG } from './utils.js';
 
 const IDLE = 0, WANDER = 1, AGGRO = 2;
 const OUTPOST_PLOT_BASE = 5000;   // outpost plot ids never collide with city plots
+const KILN_PLOT_BASE = 8000;      // one field kiln per clearing, stable across saves
 const CINDER_MUSTER_RECOVERY = 8; // extra seconds before a Cinder hive repeats
 const NEST_BLIGHT_R = 7.5;        // the poisoned ground around a living hive
 const NEST_BLIGHT_DPS = 6;        // damage per second to anything standing in it
@@ -1591,8 +1592,16 @@ export class Game {
     }
   }
 
+  // What the Field Kiln shows on the yard label. Same formula as the build card.
+  _kilnGoldPerMin() {
+    const income = PLOT_KINDS.kiln.tiers[0].income;
+    return income / SIEGE.incomePeriod * 60 * (this.economy?.income || 1) * (1 + (this.relicMods?.income || 0));
+  }
+
   // Ground you take is ground you can fortify. The flag is the single anchor:
   // one Forward Camp grows into a fenced, twin-towered frontier fort.
+  // A clearing also gets a field kiln beside the camp — the gold you walked
+  // out here for. Offsets are fixed so every peer and every reload agrees.
   _buildNodeWorks(node) {
     const x = (node.x | 0) - 1;
     const z = (node.z | 0) - 1;
@@ -1601,6 +1610,24 @@ export class Game {
       x, z, size: 2, cx: node.x, cz: node.z,
       tier: 0, paid: 0, branch: null, ruined: false,
     });
+    if (node.kind !== 'clearing') return;
+    const n = node.x | 0, m = node.z | 0;
+    const offsets = [[-5, -1], [-1, -5], [3, -1], [-1, 3], [-4, -4], [2, -4], [-4, 2], [2, 2]];
+    for (const [dx, dz] of offsets) {
+      const kx = n + dx, kz = m + dz;
+      let open = true;
+      for (let iz = 0; iz < 2 && open; iz++) for (let ix = 0; ix < 2; ix++) {
+        if (!this.map.isBuildable(kx + ix, kz + iz)) open = false;
+      }
+      const overlapsCamp = kx < n + 1 && kx + 2 > n - 1 && kz < m + 1 && kz + 2 > m - 1;
+      if (!open || overlapsCamp) continue;
+      this.plots.push({
+        id: KILN_PLOT_BASE + node.id, kind: 'kiln', nodeId: node.id,
+        x: kx, z: kz, size: 2, cx: kx + 1, cz: kz + 1,
+        tier: 0, paid: 0, branch: null, ruined: false,
+      });
+      return;
+    }
   }
 
   // The hive got here first. It holds some of the good ground already — but
@@ -1641,7 +1668,10 @@ export class Game {
         node.seen = true;
         const holder = node.owner === 'hive' ? 'The hive holds it.'
           : node.empty ? 'Nobody is on it.' : 'It is guarded.';
-        this.msg(`${node.def.icon} Surveyed ${node.name} — ${node.def.name}. ${holder}`, 'info');
+        const kilnNote = node.kind === 'clearing'
+          ? ` Field kiln pays +${this._kilnGoldPerMin().toFixed(1)} gold/min while you hold the yard.`
+          : '';
+        this.msg(`${node.def.icon} Surveyed ${node.name} — ${node.def.name}.${kilnNote} ${holder}`, 'info');
         this.emit({ type: 'nodeseen', x: node.x, z: node.z, id: node.id });
         break;
       }
@@ -1791,7 +1821,7 @@ export class Game {
     // The capture boundary is the outpost's interaction area. Once the node is
     // owned, the player can build, upgrade, repair, or rebuild its fort from
     // anywhere inside the circle instead of hunting for a tiny pay plate.
-    if (plot.kind === 'outpost' && h) {
+    if (plot.nodeId != null && h) {
       const node = this.nodes[plot.nodeId];
       if (node && dist2(h.x, h.z, node.x, node.z) <= SIEGE.captureRadius * SIEGE.captureRadius) {
         return [h.x, h.z];
@@ -1840,19 +1870,23 @@ export class Game {
   // The hero's nearest actionable plot — what the build hint points
   // into. Shared by the sim and by the HUD prompt.
   buildTargetFor(h) {
-    let best = null, bd = PAY_RADIUS * PAY_RADIUS, bestAct = null, bestPoint = null;
+    let best = null, bd = Infinity, bestAct = null, bestPoint = null;
     const seat=this.heroes.indexOf(h);
+    const yardReach = SIEGE.captureRadius * SIEGE.captureRadius;
+    const payReach = PAY_RADIUS * PAY_RADIUS;
     for (const plot of this.plots) {
       if (!this._ownsPlot(seat,plot))continue;
       if (!this.firstSiegePlotActionable(plot)) continue;
       const act = this.plotAction(plot);
       if (!act || act.mode === 'branch') continue;
       const [px, pz] = this.payPoint(plot, h);
-      const node = plot.kind === 'outpost' ? this.nodes[plot.nodeId] : null;
-      const inOutpost = node
-        && dist2(h.x, h.z, node.x, node.z) <= SIEGE.captureRadius * SIEGE.captureRadius;
-      const d = inOutpost ? 0 : dist2(h.x, h.z, px, pz);
-      if (d <= bd) { bd = d; best = plot; bestAct = act; bestPoint = [px, pz]; }
+      const node = plot.nodeId != null ? this.nodes[plot.nodeId] : null;
+      const inYard = !!(node && dist2(h.x, h.z, node.x, node.z) <= yardReach);
+      if (!inYard && dist2(h.x, h.z, px, pz) > payReach) continue;
+      // Inside a yard the nearer footprint wins, so the kiln and the camp
+      // are each orderable without one swallowing the other.
+      const d = dist2(h.x, h.z, plot.cx, plot.cz);
+      if (d < bd) { bd = d; best = plot; bestAct = act; bestPoint = [px, pz]; }
     }
     if (!best) return null;
     // `nt` is kept for the HUD, which has always read target.nt.
@@ -1874,7 +1908,7 @@ export class Game {
   heroInRange(h, plot) {
     if (!h || h.dead || !plot) return false;
     const [px, pz] = this.payPoint(plot, h);
-    const node = plot.kind === 'outpost' ? this.nodes[plot.nodeId] : null;
+    const node = plot.nodeId != null ? this.nodes[plot.nodeId] : null;
     if (node && dist2(h.x, h.z, node.x, node.z) <= SIEGE.captureRadius * SIEGE.captureRadius) return true;
     return dist2(h.x, h.z, px, pz) <= PAY_RADIUS * PAY_RADIUS;
   }
@@ -3428,7 +3462,9 @@ export class Game {
         const a = (i / 4) * Math.PI * 2;
         this._spawnCoin(node.x + Math.cos(a) * 1.6, node.z + Math.sin(a) * 1.6, Math.ceil(DROPS.nodeCoins / 4), node.x, node.z);
       }
-      this.msg(this.ironRain ? `🚩 ${node.name} secured. Build and defend a Forward Camp to earn its income and reinforce here.` : `🚩 ${node.name} is yours. It pays, it spawns, and you can raise a Forward Camp on it.`, 'info');
+      this.msg(node.kind === 'clearing'
+        ? `🚩 ${node.name} is yours. Fire the kiln for +${this._kilnGoldPerMin().toFixed(1)} gold/min. It goes cold if the yard falls.`
+        : this.ironRain ? `🚩 ${node.name} secured. Build and defend a Forward Camp to earn its income and reinforce here.` : `🚩 ${node.name} is yours. It pays, it spawns, and you can raise a Forward Camp on it.`, 'info');
       this.emit({ type: 'nodetaken', x: node.x, z: node.z, id: node.id });
     } else {
       // Losing a node also ruins the whole fort you built on it.

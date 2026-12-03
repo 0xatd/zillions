@@ -12,7 +12,7 @@ import { buildLaneTestTerrain } from './lane-test.js';
 // is a rift with two passes through it. The archetype decides the pattern; the
 // coverage quantiles decide how much of it there is, so a map is playable no
 // matter how the noise landed.
-import { MAP_SIZE, SIEGE, TILE, TILE_INFO, CITY_PAD_R, OUTPOST_PAD_R, CITY_WALL_R } from './config.js';
+import { MAP_SIZE, SIEGE, TILE, TILE_INFO, CITY_PAD_R, OUTPOST_PAD_R, CITY_WALL_R, CLEARING_YARD } from './config.js';
 import { SITE_FORMS, LEDGE, makeRim, rimRadius, rimOpen, rimMaxRadius, cityFacing, angDiff } from './site-plan.js';
 import { makeRNG, makeNoise, clamp, lerpHexLinear } from './utils.js';
 import { buildCastleReference } from './castle-reference.js';
@@ -1209,16 +1209,18 @@ export class TerrainField {
   }
 
   // Outposts are anchored exactly on their flags and stand on a small pad of
-  // their own: a round clearing (radius 4) of walkable, buildable ground, so
-  // the fort the flag grows into never half-overlaps water, trees or crag —
-  // and it reads, from a distance, as a prepared foundation rather than a
-  // flag stuck wherever the terrain reader happened to be looking.
+  // their own: a round clearing of walkable, buildable ground, so the fort
+  // the flag grows into never half-overlaps water, trees or crag — and it
+  // reads, from a distance, as a prepared foundation rather than a flag stuck
+  // wherever the terrain reader happened to be looking. Named clearings get
+  // the wider yard so a kiln, a camp and a squad are not standing on each other.
   _prepareNodeFoundations() {
     for (const node of this.nodeSpots || []) {
+      const radius = node.kind === 'clearing' ? CLEARING_YARD.radius : 4;
       const nx = node.x | 0, nz = node.z | 0;
-      for (let dz = -4; dz <= 4; dz++) {
-        for (let dx = -4; dx <= 4; dx++) {
-          if (dx * dx + dz * dz > 16) continue;
+      for (let dz = -radius; dz <= radius; dz++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          if (dx * dx + dz * dz > radius * radius) continue;
           const x = nx + dx, z = nz + dz;
           if (!this.inBounds(x, z) || this.isBuildable(x, z)) continue;
           const i = this.idx(x, z);
@@ -1512,10 +1514,52 @@ export class TerrainField {
     const taken = {};
     const MIN_SEP = 15;
     const MAX_NODES = SIEGE.maxNodes;
-    const place = (c) => {
-      const settled = this._settleSpot(c.x, c.z);
+    const onWarRoad = (x, z) => (this.roadPaths || []).some((road) =>
+      road.pts.some(([rx, rz]) => Math.hypot(x - rx, z - rz) < CLEARING_YARD.roadGap));
+    // Distance from a point to the open middle of a nest→fortress segment.
+    // The ends are the hive and the fort; a yard may sit beside either.
+    // The middle is the approach, and an expansion there becomes the attack.
+    const approachDistance = (px, pz, ax, az, bx, bz) => {
+      const dx = bx - ax, dz = bz - az;
+      const len2 = dx * dx + dz * dz || 1;
+      const t = ((px - ax) * dx + (pz - az) * dz) / len2;
+      if (t <= 0.08 || t >= 0.92) return Infinity;
+      return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+    };
+    const onApproach = (x, z) => this.nestSpots.some(([nx, nz]) => {
+      let site = this.sites[0], best = Infinity;
+      for (const s of this.sites) {
+        const d = Math.hypot(nx - s.x, nz - s.z);
+        if (d < best) { best = d; site = s; }
+      }
+      return approachDistance(x, z, nx, nz, site.x, site.z) < CLEARING_YARD.approachGap;
+    });
+    // A clearing is an expansion yard. It has to clear every fortress, not
+    // only the one a player happens to found, and it needs a full round pad
+    // that is not clipped by the map edge.
+    const yardFar = (x, z) => {
+      if (Math.min(x, z, N - 1 - x, N - 1 - z) < CLEARING_YARD.edge) return false;
+      if (this.sites.some((s) => Math.hypot(x - s.x, z - s.z) < CLEARING_YARD.siteGap)) return false;
+      if (this.nestSpots.some(([nx, nz]) => Math.hypot(x - nx, z - nz) < CLEARING_YARD.nestGap)) return false;
+      if (onApproach(x, z)) return false;
+      return true;
+    };
+    // true placed, false unusable, 'road' usable but sitting on an approach.
+    const place = (c, offRoad) => {
+      let settled = this._settleSpot(c.x, c.z);
       if (!settled) return false;
-      const [x, z] = settled;
+      let [x, z] = settled;
+      if (c.kind === 'clearing') {
+        const insetX = clamp(x, CLEARING_YARD.edge, N - 1 - CLEARING_YARD.edge);
+        const insetZ = clamp(z, CLEARING_YARD.edge, N - 1 - CLEARING_YARD.edge);
+        if (insetX !== x || insetZ !== z) {
+          settled = this._settleSpot(insetX, insetZ);
+          if (!settled) return false;
+          [x, z] = settled;
+        }
+        if (!yardFar(x, z)) return false;
+        if (offRoad && onWarRoad(x, z)) return 'road';
+      }
       if (spots.some((sp) => Math.hypot(x - sp.x, z - sp.z) < MIN_SEP)) return false;
       taken[c.kind] = taken[c.kind] || 0;
       const list = NAMES[c.kind];
@@ -1523,23 +1567,37 @@ export class TerrainField {
       taken[c.kind]++;
       return true;
     };
+    const deferredRoads = [];
+    const takeNext = (pool, offRoad) => {
+      while (pool.length) {
+        const result = place(pool[0], offRoad);
+        if (result === 'road') { deferredRoads.push(pool.shift()); continue; }
+        pool.shift();
+        if (result === true) return true;
+      }
+      return false;
+    };
 
     for (let round = 0; round < 6 && spots.length < MAX_NODES; round++) {
       for (const kind of ORDER) {
         if (spots.length >= MAX_NODES) break;
         if ((taken[kind] || 0) >= QUOTA[kind]) continue;
-        const pool = pools[kind];
-        while (pool.length) {
-          if (place(pool.shift())) break;
-        }
+        // Clearings prefer ground off the hive roads. The distance rule is
+        // not optional: a yard against the gatehouse is not an expansion.
+        takeNext(pools[kind], kind === 'clearing');
       }
+    }
+    while (spots.length < MAX_NODES && (taken.clearing || 0) < (QUOTA.clearing || 0) && deferredRoads.length) {
+      const result = place(deferredRoads[0], false);
+      deferredRoads.shift();
+      if (result === true) continue;
     }
     // Still thin (a map with almost no features)? Top up from whatever is left.
     if (spots.length < 7) {
       const rest = ORDER.flatMap((k) => pools[k]);
       for (const c of rest) {
         if (spots.length >= MAX_NODES) break;
-        place(c);
+        if (place(c, false) === true) continue;
       }
     }
     return spots;

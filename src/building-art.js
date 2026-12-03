@@ -1238,6 +1238,23 @@ export function buildBuildingMesh(b, ctx = {}) {
       }
       break;
     }
+    case 'kiln': {
+      // FIELD KILN: a brick beehive on the clearing, chimney toward the sky,
+      // ember mouth at ground level. Original mesh. It does not grow a wall.
+      g.name = 'kiln';
+      const brick = 0x8d4332, soot = 0x2c2624, clay = 0xc46a45;
+      B.cyl(0x5c5148, 1.15, 1.25, 0.16, 0, 0.08, 0, 10);
+      B.cyl(brick, 0.92, 1.05, 1.15, 0, 0.72, 0.05, 12);
+      B.cyl(clay, 0.55, 0.72, 0.55, 0, 1.5, 0.05, 10);
+      B.cyl(soot, 0.28, 0.36, tier >= 2 ? 1.15 : 0.72, 0, tier >= 2 ? 2.15 : 1.85, 0.05, 8);
+      B.box(soot, 0.7, 0.55, 0.18, 0, 0.48, 0.95);
+      G.box(0xff6a2a, 0.42, 0.28, 0.06, 0, 0.46, 1.02);
+      if (tier >= 2) {
+        B.box(brick, 0.85, 0.35, 0.7, 0.55, 0.4, -0.15);
+        G.box(0xffb15a, 0.18, 0.12, 0.05, 0, 2.7, 0.05);
+      }
+      break;
+    }
     case 'camp_militia':
     case 'camp_ranger':
     case 'camp_sniper': {

@@ -205,7 +205,9 @@ Use continuous siege on a lane graph as the gameplay base:
 - Lane nodes are taken by presence and become flag-centered expansion forts.
   Build or upgrade from anywhere inside the owned territory circle. The first
   Forward Camp pays income and musters troops forever; later tiers add its
-  palisade, twin towers, heavier fire, and repair support.
+  palisade, twin towers, heavier fire, and repair support. Named clearings
+  are expansion yards set a trip out from every fortress. Their Field Kiln
+  pays gold while the yard is held and goes cold when the yard falls.
 - The map hides items worth going to look for. Heroes pick them up by walking
   over them, carry a limited pack, can drop what they do not want, and keep
   what they carry out — in survival as well as campaign.
