@@ -1,6 +1,9 @@
 // Built curtains have a separate, ramp-accessible deck. The wall remains
 // solid to ground pathfinding and boarding never opens a route for the horde.
+import { RAMP_WIDTH, rampartGroundBlocked, rampartLayer } from './rampart.js';
 export const DECK_HEIGHT=3.62;
+export { RAMP_WIDTH };
+const RAMP_CLEAR = 0.22;
 // T3 canopy reaches 3.58 above the gate's tile, which can be higher
 // than either curtain tile on a graded slope. Feet must clear both roofs.
 export function deckHeight(map,p,x,z){
@@ -8,7 +11,76 @@ export function deckHeight(map,p,x,z){
  const gateRoof = p.arch?.some(([ax, az]) => ax === x && az === z);
  return (gateRoof ? DECK_HEIGHT : 2.72) + Math.max(0,map.groundY(gx+.5,gz+.5)-map.groundY(x+.5,z+.5));
 }
-export function wallHeight(u){return (u.deck?.climb||0)*(u.deck?.height||DECK_HEIGHT);}
+// Lift above local ground. On the deck, `height` is that lift. While climbing,
+// `surface` is the ramp's walking line (foot ground to deck top), so the body
+// stays on the stair instead of inside it.
+export function wallHeight(u){
+  const d = u.deck;
+  if (!d) return 0;
+  if ((d.climb || 0) >= 1) return d.height || DECK_HEIGHT;
+  if (Number.isFinite(d.surface)) return d.surface;
+  return (d.climb || 0) * (d.height || DECK_HEIGHT);
+}
+// World-Y of the stair surface above local ground. t = 0 at the foot, 1 on
+// the deck. Null when (x, z) is off the ramp's corridor.
+export function rampSurfaceLift(map, ramp, x, z) {
+  const ax = ramp.x + .5 + ramp.dx, az = ramp.z + .5 + ramp.dz;
+  const hx = ramp.x + .5, hz = ramp.z + .5;
+  const vx = hx - ax, vz = hz - az, len2 = vx * vx + vz * vz;
+  if (len2 < 1e-8) return null;
+  const t = ((x - ax) * vx + (z - az) * vz) / len2;
+  if (t < -0.05 || t > 1.05) return null;
+  const px = ax + vx * t, pz = az + vz * t;
+  if (Math.hypot(x - px, z - pz) > RAMP_WIDTH * .5) return null;
+  const clamped = Math.max(0, Math.min(1, t));
+  const y = map.groundY(ax, az) + ((ramp.top ?? 0) - map.groundY(ax, az)) * clamped;
+  return y - map.groundY(x, z);
+}
+function castleBlocks(map, ramp, x, z) {
+  const lift = rampSurfaceLift(map, ramp, x, z);
+  return lift != null && lift > RAMP_CLEAR;
+}
+// A ground step here would pass under a standing stair. Climbers are placed
+// by tickDeck and are not asked. A missing wall has no ramp, so the tiles open.
+function besideGate(g, x, z) {
+  const tx = x | 0, tz = z | 0;
+  for (const plot of g.plots || []) {
+    if (!plot.gate && !plot.arch) continue;
+    for (const [ax, az] of plot.arch || (plot.gate ? [plot.gate] : [])) {
+      if (Math.max(Math.abs(ax - tx), Math.abs(az - tz)) <= 1) return true;
+    }
+  }
+  return false;
+}
+export function groundBlocked(g, x, z) {
+  // A gate mouth stays a passage. The stair must not close the opening it flanks.
+  if (besideGate(g, x, z)) return false;
+  const net = deckNetwork(g);
+  for (const ramp of net.ramps.values()) if (castleBlocks(g.map, ramp, x, z)) return true;
+  return rampartGroundBlocked(g, x, z);
+}
+// Tiles whose centres sit inside a standing stair. Used to keep flow fields
+// off the solid. Empty when the wall (and therefore the stair) is gone.
+export function rampBlockTiles(g) {
+  const keys = [];
+  const N = g.map.size;
+  const consider = (x, z) => {
+    if (x < 0 || z < 0 || x >= N || z >= N) return;
+    if (groundBlocked(g, x + 0.5, z + 0.5)) keys.push(z * N + x);
+  };
+  for (const ramp of deckNetwork(g).ramps.values()) {
+    const steps = Math.max(Math.abs(ramp.dx), Math.abs(ramp.dz), 1);
+    const ux = Math.sign(ramp.dx), uz = Math.sign(ramp.dz);
+    for (let s = 0; s <= steps; s++) consider(ramp.x + ux * s, ramp.z + uz * s);
+  }
+  const layer = rampartLayer(g);
+  if (layer) for (const ramp of layer.ramps) {
+    const x1 = ramp.r1K % N, z1 = (ramp.r1K / N) | 0;
+    const x2 = ramp.r2K % N, z2 = (ramp.r2K / N) | 0;
+    consider(x1, z1); consider(x2, z2);
+  }
+  return keys;
+}
 export function appendMillGates(plots,individual=false){
  function ward(name,tiles,gate,arch,slots){
  const [x,z]=gate;plots.push({id:1+Math.max(...plots.map(p=>p.id)),kind:'wall',role:'rampart',name,x,z,size:1,cx:x+.5,cz:z+.5,anchor:gate,tiles,gate,arch,wallWalk:slots,tier:0,paid:0,branch:null});}
@@ -29,6 +101,11 @@ function deckNetwork(g) {
   const previous = networks.get(g);
   if (previous && previous.stamp === g._occStamp) return previous;
   const tiles = new Map(), authored = new Map();
+  if (!g?.buildings || !g?.plots || !g?.map) {
+    const empty = { tiles, ramps: new Map(), stamp: g?._occStamp };
+    if (g) networks.set(g, empty);
+    return empty;
+  }
   const walls = new Map(g.buildings.filter(building => building.kind === 'wall' && building.alive)
     .map(building => [building.id, building]));
   const gateDecks = new Map();
@@ -62,10 +139,13 @@ function deckNetwork(g) {
         && neighbor.expansion === tile.expansion && Math.abs(neighbor.top - tile.top) <= 1;
     };
     if (sameDirection(x + dz, z + dx) && sameDirection(x - dz, z - dx)) continue;
-    const clear = step => g._safeTile(x + .5 + dx * step, z + .5 + dz * step);
+    // Open ground only. _safeTile also rejects the stair's own solid, and asking
+    // it while the network is being built would recurse.
+    const clear = step => g._openTile(x + .5 + dx * step, z + .5 + dz * step);
     if (!clear(1)) continue;
-    const run = clear(2) ? 2 : 1;
-    ramps.set(key, { ...tile, dx: dx * run, dz: dz * run });
+    // One tile, the same step wallWalk names. A longer run put the stair
+    // solid on the courtyard passage the ladder is supposed to leave open.
+    ramps.set(key, { ...tile, dx, dz });
   }
   const network = { tiles, ramps, stamp: g._occStamp };
   networks.set(g, network);
@@ -171,7 +251,7 @@ export function orderDeck(g, u, x, z) {
 function tickKitDeck(g, u, dt) {
   const d = u.deck;
   const ax = d.x + .5 + d.dx, az = d.z + .5 + d.dz, live = g.occ[g.map.idx(d.x, d.z)] === d.id;
-  if (!live || !g._safeTile(ax, az)) {
+  if (!live || !g._openTile(ax, az)) {
     if (d.climb) [u.x, u.z] = g._reseat(ax, az) || [ax, az];
     delete u.deck;
     return false;
@@ -190,6 +270,8 @@ function tickKitDeck(g, u, dt) {
   d.climb = Math.min(1, Math.max(0, d.climb + (want ? 1 : -1) * dt / .9));
   u.x = ax - d.dx * d.climb;
   u.z = az - d.dz * d.climb;
+  const deckTop = g.map.groundY(d.x + .5, d.z + .5) + (d.height || DECK_HEIGHT);
+  d.surface = rampSurfaceLift(g.map, { x: d.x, z: d.z, dx: d.dx, dz: d.dz, top: deckTop }, u.x, u.z);
   u.moving = d.climb > 0 && d.climb < 1;
   if (!d.climb) delete u.deck;
   return true;
@@ -274,8 +356,8 @@ export function tickDeck(g, u, dt) {
   d.climb = Math.min(1, Math.max(0, d.climb + (descending ? -1 : 1) * dt / .9));
   u.x = ax - ramp.dx * d.climb;
   u.z = az - ramp.dz * d.climb;
-  d.height = (current.top - g.map.groundY(u.x, u.z)) * d.climb
-    + (current.top - g.map.groundY(ax, az)) * (1 - d.climb);
+  d.surface = rampSurfaceLift(g.map, { x: ramp.x, z: ramp.z, dx: ramp.dx, dz: ramp.dz, top: current.top }, u.x, u.z);
+  if (d.climb >= 1) d.height = current.height;
   u.moving = d.climb > 0 && d.climb < 1;
   if (!d.climb) delete u.deck;
   return true;

@@ -14,9 +14,9 @@ import {CHARTER,expansionQuote,expansionAt,claimExpansion,loseExpansion} from '.
 import {newCastleRelations,offerCastleAlliance} from './castle-relations.js';
 import {seatAllied,unitSeat,raidTarget,rivalContact,strikeRival,finishCastleSides} from './castle-rival-combat.js';
 import {castleScoutArrivals} from './castle-scout-arrivals.js';
-import {station,tickDeck,wallHeight,orderDeck} from './castle-wall-walk.js';
+import {station,tickDeck,wallHeight,orderDeck,groundBlocked,rampBlockTiles} from './castle-wall-walk.js';
 import {gameKit,doorTier,waveTypeAt,waveIndexAt,waveElapsed,WAVE_TYPES} from './wall-kit.js';
-import {rampartLayer,rampartStep,rampartStand,deckSegment,RAMPART_RANGE} from './rampart.js';
+import {rampartLayer,rampartStep,rampartStand,deckSegment,RAMPART_RANGE,rampartY} from './rampart.js';
 import { STRONGHOLDS, fortressTiles, scheduleCastleOpening } from './castle-strongholds.js';
 import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
@@ -592,6 +592,7 @@ export class Game {
   }
 
   _restore(snap) {
+    this._restoring = true;
     if (snap.daily && this.mode === 'daily') {
       const saved = snap.daily;
       this.daily = {
@@ -981,13 +982,13 @@ export class Game {
       // field with Infinity, matching the live game's state at that moment.
       this._restoreLabyrinthDoors();
       this._flowSeeds = [...snap.flowSeeds];
-      this.flow.compute(this.occ, this._flowSeeds, this.gateIds);
+      this.flow.compute(this.occ, this._flowSeeds, this.gateIds, false, undefined, this._rampSolids());
       const restoreGateTiles = [];
       for (let i = 0; i < this.occ.length; i++) {
         const id = this.occ[i];
         if (id !== 0 && this.gateIds.has(id)) restoreGateTiles.push(i);
       }
-      this.exitField.compute(this.occ, restoreGateTiles, this.gateIds, true);
+      this.exitField.compute(this.occ, restoreGateTiles, this.gateIds, true, undefined, this._rampSolids());
       this._computeEnclosure();
       this.flowDirty = false;
       this.flowTimer = snap.flowT ?? 0;
@@ -1004,6 +1005,7 @@ export class Game {
     this.msg(this.mode === 'labyrinth'
       ? '📂 The labyrinth remembers you — the trial continues.'
       : '📂 The city stands as you left it — the siege continues.', 'info');
+    this._restoring = false;
   }
 
   // ---------- setup ----------
@@ -1362,7 +1364,10 @@ export class Game {
       const fx = keep.cx - 1 + i * 2, fz = keep.cz + 3.5;
       if (this.map.isWalkable(fx | 0, fz | 0) && this.occ[(fz | 0) * this.map.size + (fx | 0)] === 0) {
         h.x = fx; h.z = fz;
-      } else { h.x = keep.cx; h.z = keep.cz; this._ejectActor(h, keep); }
+      } else {
+        const at = this._keepStand(keep);
+        h.x = at[0]; h.z = at[1];
+      }
     });
     this.phase = 'live';
     if(this.commanderBases){this.commanderBases[p].crew??=createBuilders(this,p);this.builders=this.commanderBases[0].crew;}
@@ -2428,9 +2433,69 @@ export class Game {
     if (fallback) { u.x = fallback[0]; u.z = fallback[1]; }
   }
 
-  _safeTile(x, z) {
+  // Walkable and not inside a solid building. Ignores stair volumes: the ramp
+  // network asks this while it is being built.
+  _openTile(x, z) {
     const id = this.occ[(z | 0) * this.map.size + (x | 0)];
     return this.map.isWalkable(x | 0, z | 0) && (id === 0 || id === undefined || this.gateIds.has(id));
+  }
+
+  _safeTile(x, z) {
+    return this._openTile(x, z) && !groundBlocked(this, x, z);
+  }
+
+  // Nearest walkable cell outside every solid footprint. Ring order is fixed,
+  // so every peer picks the same tile.
+  _clearSpawn(x, z) {
+    // Only a solid building footprint is illegal. Unwalkable terrain is the
+    // caller's problem (flyers, edge spawns); moving those changes the sim.
+    if (!this._footprintSolid(x, z)) return [x, z];
+    return this._reseat(x, z, 18) || [x, z];
+  }
+
+  // The Keep's front plaza, then the nearest open cell. Reviving on the
+  // Keep's own centre leaves the hero inside the footprint.
+  _keepStand(home) {
+    if (!home) return this._frontierSpawnPoints(1)[0];
+    const frontZ = home.cz + (home.size || 4) / 2 + 1.5;
+    return this._clearSpawn(home.cx, frontZ) || this._clearSpawn(home.cx, home.cz) || [home.cx, frontZ];
+  }
+
+  _footprintSolid(x, z) {
+    const id = this.occ[(z | 0) * this.map.size + (x | 0)];
+    return id > 0 && !this.gateIds.has(id);
+  }
+
+  // Anyone left inside a solid building, or under a standing stair, is moved
+  // to the nearest open cell. Deck climbers and heroes on a rampart belong there.
+  _unstickFootprints() {
+    const stuck = (u) => {
+      if (!u || u.dead || u.def?.air || u.deck || u.climb) return;
+      if (u.hero && rampartY(this, u) > 0.05) return;
+      if (!this._footprintSolid(u.x, u.z)) return;
+      const seat = this._reseat(u.x, u.z, 18);
+      if (!seat) return;
+      u.x = seat[0]; u.z = seat[1];
+      if (u.holdX != null && this._footprintSolid(u.holdX, u.holdZ)) {
+        u.holdX = seat[0]; u.holdZ = seat[1];
+      }
+    };
+    // Heroes and the crew only. Troops already slide out in _moveActor, and
+    // yanking a body that is merely grazing a wall drops it behind the line.
+    // Zombies pressed into a gate must not be popped onto the far side.
+    for (const u of this.units) if (u.hero) stuck(u);
+    if (this.builders) stuck(this.builders);
+  }
+
+  _rampSolids() {
+    const N = this.map.size;
+    const mask = this._rampSolid || (this._rampSolid = new Uint8Array(N * N));
+    if (this._rampSolid && this._rampSolidStamp === this._occStamp && this._rampSolidReady) return mask;
+    this._rampSolidReady = true;
+    mask.fill(0);
+    this._rampSolidStamp = this._occStamp;
+    for (const key of rampBlockTiles(this)) if (key >= 0 && key < mask.length) mask[key] = 1;
+    return mask;
   }
 
   // Does the straight line from (x0,z0) to (x1,z1) cross a friendly wall or
@@ -3881,6 +3946,13 @@ export class Game {
       for (const o of this.units) if (!o.hero && !o.dead) n++;
       [u.holdX, u.holdZ] = this._defendSlot(u, n + 1, n, forward);
     }
+    if (!this._restoring && !d.air) {
+      const seat = this._clearSpawn(x, z);
+      if (seat && (seat[0] !== x || seat[1] !== z)) {
+        u.x = seat[0]; u.z = seat[1];
+        u.holdX = seat[0]; u.holdZ = seat[1];
+      }
+    }
     this.units.push(u);
     station(this, u, forward);
     return u;
@@ -4177,6 +4249,10 @@ export class Game {
     };
     this._refreshHeroDerived(h, false);
     this.units.push(h);
+    if (!this._restoring) {
+      const seat = this._clearSpawn(x, z);
+      if (seat) { h.x = seat[0]; h.z = seat[1]; }
+    }
     this.heroes.push(h);
     if (!this.hero) this.hero = h;
     this._refreshDoctrines();
@@ -4784,7 +4860,9 @@ export class Game {
           const at = this._walkableNear(this.checkpoint.x, this.checkpoint.z);
           h.x = at.x; h.z = at.z;
         } else if (this.hq) {
-          const home=this.hqFor(this.heroes.indexOf(h))||this.hq;h.x=home.cx;h.z=home.cz;this._ejectActor(h,home);
+          const home = this.hqFor(this.heroes.indexOf(h)) || this.hq;
+          const at = this._keepStand(home);
+          h.x = at[0]; h.z = at[1];
         } else {
           const [sx, sz] = this._frontierSpawnPoints(1)[0]; h.x = sx; h.z = sz;
         }
@@ -4937,7 +5015,10 @@ export class Game {
       if (!this.map.isWalkable(x | 0, z | 0)) return false;
       if (trapped) return true;
       const id = this.occ[(z | 0) * this.map.size + (x | 0)];
-      return id === 0 || this.gateIds.has(id);
+      if (!(id === 0 || this.gateIds.has(id))) return false;
+      // A stair climber is allowed onto the slope. Everyone else stays off the solid.
+      if (!a.deck && groundBlocked(this, x, z)) return false;
+      return true;
     };
     // Use the exact swept segment for heroes as well as squads. Requiring
     // BOTH neighbour cells for every diagonal endpoint crossing rejected
@@ -5033,7 +5114,8 @@ export class Game {
     const pass = walk
       ? (x, z) => x >= 0 && z >= 0 && x < N && z < N && rampartStand(this, walk, z * N + x)
       : (x, z) => x >= 0 && z >= 0 && x < N && z < N && this.map.isWalkable(x, z)
-        && (occ[z * N + x] === 0 || this.gateIds.has(occ[z * N + x]));
+        && (occ[z * N + x] === 0 || this.gateIds.has(occ[z * N + x]))
+        && !groundBlocked(this, x + 0.5, z + 0.5);
     // A climber's field follows the rampart step rule: the walk joins the
     // ground only at its ramps. Flood from the goal, so test the step INTO c.
     const edge = walk ? (x0, z0, x1, z1) => rampartStep(this, walk, z0 * N + x0, z1 * N + x1) : null;
@@ -5217,6 +5299,10 @@ export class Game {
     }
     if (this.dailyMods?.has('long_stride')) zb.stride = 1.12;
     if (type === 'breaker') zb.armor = 0.22;
+    if (!this._restoring && !d.air) {
+      const seat = this._clearSpawn(x, z);
+      if (seat) { zb.x = seat[0]; zb.z = seat[1]; }
+    }
     this.zombies.push(zb);
     return zb;
   }
@@ -5710,6 +5796,7 @@ export class Game {
     this._updateCoins();
     this._updateLoot(dt);
     this._updateFlow(dt);
+    this._unstickFootprints();
     // Pooled per Game (not snapshotted): rebuilt from the actor lists each tick.
     this._unitBucketPool ||= new Map();
     this._zombieBucketPool ||= new Map();
@@ -5901,11 +5988,12 @@ export class Game {
       // field with Infinity, which is what "nothing to hunt" must read as.
       // Skipping it would leave the buffer's initial zeros — every idle creep
       // on the map would read "the objective is right here" and wake.
-      this.flow.compute(this.occ, sources, this.gateIds, false, gameKit(this)?.flow?.wallCost);
+      const rampSolids = this._rampSolids();
+      this.flow.compute(this.occ, sources, this.gateIds, false, gameKit(this)?.flow?.wallCost, rampSolids);
       const swarm = swarmRules(this);
       if (swarm) {
         this.swarmFlow ||= new FlowField(this.map);
-        this.swarmFlow.compute(this.occ, sources, this.gateIds, false, swarm.wallCost);
+        this.swarmFlow.compute(this.occ, sources, this.gateIds, false, swarm.wallCost, rampSolids);
       }
       // The friendly gate-exit field rides the same clock: same Dijkstra,
       // but stone is impassable — only the gates let a squad through. Seeded
@@ -5917,7 +6005,7 @@ export class Game {
         if (id !== 0 && this.gateIds.has(id)) gateTiles.push(i);
       }
       if(this.commanderBases)for(const b of this.buildings)if(b.gate && b.alive && !this.occ[b.z*this.map.size+b.x])gateTiles.push(b.z*this.map.size+b.x);
-      this.exitField.compute(this.occ, gateTiles, this.gateIds, true);
+      this.exitField.compute(this.occ, gateTiles, this.gateIds, true, undefined, this._rampSolids());
       this._computeEnclosure();
       this.flowDirty = false;
       this.flowTimer = this.mode === 'labyrinth' ? 0.8 : 2.5;
@@ -6375,7 +6463,7 @@ export class Game {
       }
       return;
     }
-    if (this.map.isWalkable(tx, tz) && occId === 0) {
+    if (this.map.isWalkable(tx, tz) && occId === 0 && !groundBlocked(this, nx, nz)) {
       zb.x = nx; zb.z = nz;
       zb.dirX = dx; zb.dirZ = dz;
     } else if (!canAttack) {
@@ -6386,7 +6474,7 @@ export class Game {
       // Aggro but blocked by terrain: slide along axes, and if both are shut
       // (a cliff notch) plan a short way round over open ground.
       const N = this.map.size, st = speed * dt;
-      const free = (x, z) => this.map.isWalkable(x | 0, z | 0) && this.occ[(z | 0) * N + (x | 0)] === 0;
+      const free = (x, z) => this.map.isWalkable(x | 0, z | 0) && this.occ[(z | 0) * N + (x | 0)] === 0 && !groundBlocked(this, x, z);
       if (Math.abs(dx) > 0.2 && free(zb.x + dx * st, zb.z)) {
         zb.x += dx * st;
       } else if (Math.abs(dz) > 0.2 && free(zb.x, zb.z + dz * st)) {

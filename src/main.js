@@ -15,8 +15,8 @@ import { clampViewAxis } from './camera-footprint.js';
 import { heroChipAllowed, heroIndicator } from './hero-indicator.js';
 import {occupationHint} from './castle-capture-tutorial.js';
 import {ownedGate} from './castle-gates.js';
-import { bulkheadContext, buildBulkheadTile, buildBulkheadTower, buildRampartDress, buildRubble } from './rampart-art.js';
-import { rampartY } from './rampart.js';
+import { bulkheadContext, buildBulkheadTile, buildBulkheadTower, buildRampartDress, buildRubble, rampWedgeGeometry } from './rampart-art.js';
+import { rampartY, standingRampKey } from './rampart.js';
 import { gameKit } from './wall-kit.js';
 import {pondSurveyOwner} from './castle-pond-survey.js';
 import {syncCaisson} from './castle-pearl-bell.js';
@@ -51,7 +51,7 @@ import {syncHarp} from './castle-stormharp.js';
 import {syncCut} from './castle-counterweight-cut.js';
 import { updateCoastalRuins } from './castle-coastal-ruin-art.js';
 import {syncMillPerimeter} from './castle-mill-perimeter.js';
-import {wallHeight,deckHeight,deckPlot,wallRamp} from './castle-wall-walk.js';
+import {wallHeight,deckHeight,deckPlot,wallRamp,RAMP_WIDTH} from './castle-wall-walk.js';
 import {castleSideResult,castleCanAttackSeat} from './castle-relations.js';
 import {castleClaimNotes} from './castle-claim.js';
 import { WORLD_PLAY_ENABLED } from './modes.js';
@@ -8525,15 +8525,14 @@ class App {
       const ramp = wallRamp(this.game, b.x, b.z);
       if (ramp) {
         const { dx, dz } = ramp;
-        const rise = height + this.map.groundY(b.cx, b.cz) - this.map.groundY(b.cx + dx, b.cz + dz);
-        const run = Math.hypot(dx, dz);
-        const slope = new THREE.Mesh(new THREE.BoxGeometry(.78, .09, Math.hypot(rise, run)),
+        const footY = this.map.groundY(b.cx + dx, b.cz + dz) - this.map.groundY(b.cx, b.cz);
+        const slope = new THREE.Mesh(rampWedgeGeometry(dx, dz, footY, height, RAMP_WIDTH),
           new THREE.MeshLambertMaterial({ color: 0x808a80 }));
-        slope.rotation.order = 'YXZ';
-        slope.rotation.y = Math.atan2(dx, dz);
-        slope.rotation.x = Math.atan2(rise, run);
-        slope.position.set(dx * .5, height - rise * .5, dz * .5);
+        slope.name = 'wall-ramp';
+        slope.userData.wallId = b.id;
+        slope.userData.plotId = ownedWard.id;
         slope.castShadow = true;
+        slope.receiveShadow = true;
         mesh.add(slope);
       }
     }
@@ -8656,9 +8655,11 @@ class App {
   _syncRampartDress() {
     const g = this.game;
     const key = gameKit(g)?.rampart ? g.plots.find(p => p.kind === 'hq' && p.rampart) : null;
-    if (this._rampartDressFor === key && (key || !this._rampartDress)) return;
+    const live = key ? standingRampKey(g) : '';
+    if (this._rampartDressFor === key && this._rampartLive === live && (key || !this._rampartDress)) return;
     if (this._rampartDress) { this.scene.remove(this._rampartDress); this._disposeObject3D(this._rampartDress); this._rampartDress = null; }
     this._rampartDressFor = key;
+    this._rampartLive = live;
     this._bulkhead = key ? bulkheadContext(g, (x, z) => this.map.groundY(x, z)) : null;
     if (!key) return;
     const N = this.map.size;
