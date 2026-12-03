@@ -22,9 +22,11 @@ export const WALL_KITS = {
     },
     // Survival on a kit map: gold from kills only, spent on the walls.
     survival: { income: 0, killGold: 1.6 },
-    // The wave plan, cycled from the seed. Bosses still come with every fifth
-    // threat level, on top of whatever the wave is.
+    // The wave plan, cycled from the seed. A wave is a shared window of
+    // wavePeriod seconds: every hive muster inside it carries the same number
+    // and type. Every fifth wave brings a boss, on top of the threat bosses.
     waves: ['mixed', 'swarm', 'spitter', 'chewer'],
+    wavePeriod: 45,
   },
 };
 
@@ -51,6 +53,18 @@ export function waveTypeAt(g, n) {
   const list = kit.waves;
   const turn = Math.abs((g.rngSeed | 0) * 7 + (g.levelId | 0)) % list.length;
   return WAVE_TYPES[list[(Math.max(0, n - 1) + turn) % list.length]] || WAVE_TYPES.mixed;
+}
+
+// The shared wave a game is in: 0 before the first window closes, then one
+// number per wavePeriod since the Keep rose. Pure time math, no RNG.
+export function waveIndexAt(g) {
+  const kit = gameKit(g);
+  if (!kit?.wavePeriod) return 0;
+  return Math.floor(waveElapsed(g) / kit.wavePeriod + 1e-9);
+}
+
+export function waveElapsed(g) {
+  return Math.max(0, (g.time || 0) - (g.foundedAt ?? 0));
 }
 
 export function doorTier(kit, plot) {

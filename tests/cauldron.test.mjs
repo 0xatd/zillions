@@ -8,7 +8,7 @@ import { TerrainField } from '../src/terrain.js';
 import { Game } from '../src/game.js';
 import { rampartLayer, rampartStep, deckSegment, rampartY, RAMPART_RANGE } from '../src/rampart.js';
 import { setCastleGate, ownedGate, reinforceDoor } from '../src/castle-gates.js';
-import { WALL_KITS, WAVE_TYPES, levelKit, waveTypeAt } from '../src/wall-kit.js';
+import { WALL_KITS, WAVE_TYPES, levelKit, waveTypeAt, waveElapsed } from '../src/wall-kit.js';
 import { CUSTOM_LEVELS, LEVELS } from '../src/config.js';
 import { levelById as lv } from '../src/config.js';
 import { customMapCatalog } from '../src/custom-map-catalog.js';
@@ -444,26 +444,57 @@ test('Blast doors take hits and break; a broken door is an open breach', () => {
   assert.equal(gate.ruined, true);
 });
 
-test('The wave clock counts down to the next muster and names a deterministic wave type', () => {
+test('Kit waves are shared windows: one number and type for every hive, a clock to the next, a boss each fifth', () => {
+  const period = WALL_KITS.bulkhead.wavePeriod;
   const g = liveGame(16);
   const c0 = g.waveClock();
   assert.ok(c0.typed);
   assert.equal(c0.number, 1);
-  assert.ok(Math.abs(c0.seconds - Math.min(...g.nests.filter((n) => n.alive).map((n) => n.musterT))) < 1e-9);
+  assert.equal(c0.current, 0);
+  assert.ok(Math.abs(c0.seconds - (period - waveElapsed(g) % period)) < 1e-6);
   assert.ok(Object.values(WAVE_TYPES).includes(c0.type));
   for (let i = 0; i < 30; i++) g.update(1 / 30);
   assert.ok(Math.abs(g.waveClock().seconds - (c0.seconds - 1)) < 0.05, 'it ticks with the sim');
-  // Run past the first muster: the wave number advances and the clock resets.
-  for (let i = 0; i < 30 * 50; i++) g.update(1 / 30);
-  assert.ok(g.waveNo >= 1, 'a wave mustered');
-  assert.equal(g.waveClock().number, g.waveNo + 1);
-  // Same seed, same wave plan; every kit wave type is in the cycle.
+  // Record every hive muster through two full windows.
+  const run = (game) => {
+    const seen = [];
+    const muster = game._hiveMuster.bind(game);
+    game._hiveMuster = (nest, mult, first, roster) => { seen.push({ nest: nest.id, wave: game.waveNo, t: +game.time.toFixed(3) }); return muster(nest, mult, first, roster); };
+    while (game.time < 3 * period + 1 && !game.over) game.update(1 / 30);
+    return seen;
+  };
+  const seen = run(g);
+  assert.equal(g.waveNo, 3, 'three windows, three waves');
+  for (const w of [1, 2]) {
+    const inWave = seen.filter((m) => m.wave === w);
+    assert.ok(new Set(inWave.map((m) => m.nest)).size >= 2, `several hives muster in wave ${w}`);
+    assert.ok(inWave.every((m) => Math.floor(waveElapsed({ time: m.t, foundedAt: g.foundedAt }) / period + 1e-9) === w), 'a muster carries the window it falls in');
+  }
+  assert.ok(Math.max(...seen.map((m) => m.wave)) <= 3, 'musters never run the number away');
+  const c = g.waveClock();
+  assert.equal(c.current, 3);
+  assert.equal(c.number, 4);
+  assert.equal(c.currentType, waveTypeAt(g, 3));
+  assert.equal(c.type, waveTypeAt(g, 4));
+  assert.ok(Math.abs(c.seconds - (period - waveElapsed(g) % period)) < 1e-6);
+  // Same seed, same musters and waves.
+  assert.deepEqual(run(liveGame(16)), seen);
+  // Every kit wave type is in the cycle.
   const types = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => waveTypeAt(g, n).key);
-  assert.deepEqual(types, [1, 2, 3, 4, 5, 6, 7, 8].map((n) => waveTypeAt(liveGame(16), n).key));
   for (const k of ['swarm', 'spitter', 'chewer']) assert.ok(types.includes(k), `${k} waves come`);
-  // The wave number survives a snapshot.
+  // The wave state survives a snapshot.
   const g2 = new Game(buildMap(), 'normal', 'scott', JSON.parse(JSON.stringify(g.snapshot())), level.id, 'survival', { rngSeed: 16 });
   assert.equal(g2.waveNo, g.waveNo);
+  assert.deepEqual(g2.waveClock(), g.waveClock());
+  // Waves 4 and 5: a boss walks on the fifth shared wave, not the fourth.
+  const bosses = [];
+  const boss = g._spawnBoss.bind(g);
+  g._spawnBoss = (...a) => { bosses.push(g.waveNo); return boss(...a); };
+  g.boss = null; g.time = (g.foundedAt ?? 0) + 4 * period + 0.01; g._updateKitWaves();
+  assert.equal(g.waveNo, 4); assert.deepEqual(bosses, []);
+  assert.ok(g.waveClock().boss, 'the clock warns that the boss wave is next');
+  g.boss = null; g.time = (g.foundedAt ?? 0) + 5 * period + 0.01; g._updateKitWaves();
+  assert.equal(g.waveNo, 5); assert.deepEqual(bosses, [5]);
   // A non-kit level has an untyped clock.
   const stock = lv(1);
   const m = new TerrainField(stock.seed, stock.theme, { size: stock.size, nests: stock.nests });

@@ -3383,7 +3383,7 @@ export class UI {
           : game.mode === 'daily'
             ? `⚔️ <b>Wave ${game.dailyCleared || 0}/${game.daily?.waves?.length || 0}</b>`
             : clock?.typed
-              ? `<b class="wave-clock">Wave ${clock.number} · ${escapeHtml(clock.type.label)} · ${Math.floor(clock.seconds / 60)}:${String(Math.ceil(clock.seconds) % 60).padStart(2, '0')}</b><i class="threatbar" style="--f:${(frac * 100).toFixed(0)}%"></i>`
+              ? `<b class="wave-clock">${waveClockText(clock)}</b><i class="threatbar" style="--f:${(frac * 100).toFixed(0)}%"></i>`
             : specialist
               ? `<b>${specialist.roster.warning} ${specialist.seconds}s</b>`
               : launch !== null && (launch <= 15 || (soloLongSiege && !raiders))
@@ -5658,4 +5658,14 @@ export class UI {
       drawControlledHero(ctx, controlledHero, N / (top.clientWidth || N));
     }
   }
+}
+
+// "Wave 2 · Spitters · next 0:15": the wave on the field and the countdown to
+// the next one (named before the first wave lands).
+function waveClockText(clock) {
+  const left = Math.max(0, Math.ceil(clock.seconds));
+  const t = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  const boss = clock.boss ? ' · boss' : '';
+  if (clock.current > 0 && clock.currentType) return `Wave ${clock.current} · ${escapeHtml(clock.currentType.label)} · next ${t}${boss}`;
+  return `Wave ${clock.number} · ${escapeHtml(clock.type.label)} · ${t}${boss}`;
 }

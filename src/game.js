@@ -15,7 +15,7 @@ import {newCastleRelations,offerCastleAlliance} from './castle-relations.js';
 import {seatAllied,unitSeat,raidTarget,rivalContact,strikeRival,finishCastleSides} from './castle-rival-combat.js';
 import {castleScoutArrivals} from './castle-scout-arrivals.js';
 import {station,tickDeck,wallHeight,orderDeck} from './castle-wall-walk.js';
-import {gameKit,doorTier,waveTypeAt,WAVE_TYPES} from './wall-kit.js';
+import {gameKit,doorTier,waveTypeAt,waveIndexAt,waveElapsed,WAVE_TYPES} from './wall-kit.js';
 import {rampartLayer,rampartStep,rampartStand,deckSegment,RAMPART_RANGE} from './rampart.js';
 import { STRONGHOLDS, fortressTiles, scheduleCastleOpening } from './castle-strongholds.js';
 import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
@@ -1424,10 +1424,16 @@ export class Game {
   // front assault once the hives are dead) and its wave type. Read-only.
   waveClock() {
     if (this.phase !== 'live' || this.over) return null;
+    const kit = this.mode === 'survival' && gameKit(this);
+    if (kit?.wavePeriod) {
+      const left = kit.wavePeriod - (waveElapsed(this) % kit.wavePeriod);
+      const now = this.waveNo | 0;
+      return { seconds: Math.max(0, left), number: now + 1, type: waveTypeAt(this, now + 1), typed: true,
+        current: now, currentType: now > 0 ? waveTypeAt(this, now) : null, boss: (now + 1) % 5 === 0 };
+    }
     const live = this.nests.filter((n) => n.alive && !n.offMap);
     const seconds = live.length ? Math.min(...live.map((n) => n.musterT))
       : (SURVIVAL_ASSAULT_TICKS - ((this.steps || 0) % SURVIVAL_ASSAULT_TICKS)) * SIM_DT;
-    const kit = this.mode === 'survival' && gameKit(this);
     return { seconds: Math.max(0, seconds), number: (this.waveNo | 0) + 1,
       type: kit ? waveTypeAt(this, (this.waveNo | 0) + 1) : WAVE_TYPES.mixed, typed: !!kit };
   }
@@ -2782,6 +2788,7 @@ export class Game {
     this._updateIncome(dt);
     this._updateScouting();
     if(this.level.castleFlagship)tickCastleQuests(this,dt);
+    if (this.mode === 'survival') this._updateKitWaves();
     if (pressureDt > 0) this._updateHives(pressureDt);
     this._updateNodeBlight(dt);
     this._updateNodes(dt);
@@ -3112,12 +3119,24 @@ export class Game {
     }
   }
 
+  // Kit survival runs on shared waves: one number and type per window, so all
+  // hives mustering inside it march as the same wave.
+  _updateKitWaves() {
+    if (this.phase !== 'live' || this.over || !gameKit(this)) return;
+    const idx = waveIndexAt(this);
+    if (idx <= (this.waveNo | 0)) return;
+    this.waveNo = idx;
+    const type = waveTypeAt(this, idx);
+    this.emit({ type: 'wave', number: idx, kind: type.key || null, x: this.hq?.cx || 0, z: this.hq?.cz || 0 });
+    if (idx % 5 === 0 && !this.boss) this._spawnBoss(null);
+  }
+
   _hiveMuster(nest, mult, firstSiege = false, roster = null) {
     if (!nest.alive || nest.offMap) return;
     const coopMult = 1 + 0.4 * (this.heroKeys.length - 1);
     const share = 3 / Math.max(3, this.nests.length);
     // A wall-kit survival map names its waves: each muster is the next type.
-    const typed = this.mode === 'survival' && gameKit(this) && !firstSiege ? waveTypeAt(this, ++this.waveNo) : null;
+    const typed = this.mode === 'survival' && gameKit(this) && !firstSiege && this.waveNo > 0 ? waveTypeAt(this, this.waveNo) : null;
     const w = hiveSquad(this.threat, hordeCountMult(this.diff.mult) * this.level.mult * this.economy.pressure * coopMult * mult * share * (typed?.size || 1), this._mixThreat());
     if (typed?.mix) { w.types = typed.mix; roster = null; }
     // Ground the hive holds is where part of its muster ACTUALLY appears. This
@@ -3188,7 +3207,8 @@ export class Game {
     const active = this.zombies.reduce((count, z) => count + (z.wave && !z.dead ? 1 : 0), 0);
     const room = Math.max(0, Math.max(40, 4 * squad.size) - active);
     // A typed wave scales the squad, never the reinforcement cap.
-    const typedF = room > 0 && this.mode === 'survival' && gameKit(this) ? waveTypeAt(this, ++this.waveNo) : null;
+    const kitF = this.mode === 'survival' && gameKit(this);
+    const typedF = kitF && this.waveNo > 0 ? waveTypeAt(this, this.waveNo) : null;
     const size = Math.min(Math.round(squad.size * (typedF?.size || 1)), room);
     const spawned = this._spawnHorde(size, [], typedF?.mix || squad.types, front);
     if (spawned) {
