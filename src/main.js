@@ -86,7 +86,7 @@ import {
 import { setActiveCulture, activeCulture } from './cultures.js';
 import { GameMap, setMapKit } from './map.js';
 import { surveySite } from './plots.js';
-import { Game, runScore, isCompatibleSnapshot } from './game.js';
+import { Game, runScore, isCompatibleSnapshot, clearingYardsForSave } from './game.js';
 import { UI } from './ui.js';
 import { CastleScoreDirector } from './castle-score.js';
 import { AudioSys } from './audio.js';
@@ -1405,7 +1405,9 @@ class App {
     if(!snap&&!this.auth?.isSignedIn()&&this._match.world?.characterId)await reserveLocalEncounter(this._match.world);
     this._worldEncounter = null;
     this.ui.setDeploymentLoading(true, null, 'Preparing terrain and routes');
-    this.map = new GameMap(seed, level.theme, { size: level.size, nests: level.nests });
+    this.map = new GameMap(seed, level.theme, {
+      size: level.size, nests: level.nests, clearingYards: clearingYardsForSave(snap),
+    });
     this.pal = level.theme.palette; // drives sky/fog grading
     const matchSeed = daily ? daily.seed : (forcedSeed != null ? forcedSeed : this._match.seed);
     this.game = new Game(this.map, daily ? 'normal' : difficulty, heroKeys, snap, levelId, mode,

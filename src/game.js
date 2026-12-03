@@ -121,9 +121,14 @@ function segOpen(x0, z0, x1, z1, pass) {
 // v17: preserve paid construction and the authored Iron Rain layout.
 // v18: preserve combined-arms musters and specialist combat state.
 // v19: preserve both ownership and combined-arms state in one save.
+// v21: clearing yards moved. Older saves stay compatible only when the map
+// is rebuilt with clearingYardsForSave(snap) so their outposts do not detach.
 export const SNAPSHOT_VERSION = BATTLE_SNAPSHOT_VERSION;
+export function clearingYardsForSave(snap) {
+  return !snap || snap.v >= SNAPSHOT_VERSION;
+}
 export const isCompatibleSnapshot = snap => {
-  if (![SNAPSHOT_VERSION, 19, 18, 17, 16, 15, 14, 13, 12].includes(snap?.v)) return false;
+  if (![SNAPSHOT_VERSION, 20, 19, 18, 17, 16, 15, 14, 13, 12].includes(snap?.v)) return false;
   const level = levelById(snap.level || 1);
   return !level?.reconstruction || snap.layoutVersion === level.layoutVersion;
 };

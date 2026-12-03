@@ -8,4 +8,6 @@ export const BATTLE_VERSION = 54;
 export const DAILY_SIM_VERSION = 46;
 
 // Saved battles have a separate schema and migration path.
-export const BATTLE_SNAPSHOT_VERSION = 20;
+// 21: named clearing yards moved away from every fortress. Versions 12–20 still
+// load, but they must be resumed on the clearing layout they were played.
+export const BATTLE_SNAPSHOT_VERSION = 21;

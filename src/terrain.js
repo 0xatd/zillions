@@ -168,6 +168,9 @@ export class TerrainField {
     this.theme = theme;
     this.size = opts.size || MAP_SIZE;
     this.nestCount = opts.nests || 3;
+    // Saves from before the yard move resume on the layout they were played.
+    // New matches leave this on and place clearings a trip from every fortress.
+    this.clearingYards = opts.clearingYards !== false;
     // Archetype comes from the level; without one, pick a stable archetype from
     // the seed so a custom/random map still gets a real landform.
     const named = theme && theme.terrain;
@@ -1216,7 +1219,7 @@ export class TerrainField {
   // the wider yard so a kiln, a camp and a squad are not standing on each other.
   _prepareNodeFoundations() {
     for (const node of this.nodeSpots || []) {
-      const radius = node.kind === 'clearing' ? CLEARING_YARD.radius : 4;
+      const radius = node.kind === 'clearing' && this.clearingYards ? CLEARING_YARD.radius : 4;
       const nx = node.x | 0, nz = node.z | 0;
       for (let dz = -radius; dz <= radius; dz++) {
         for (let dx = -radius; dx <= radius; dx++) {
@@ -1549,7 +1552,7 @@ export class TerrainField {
       let settled = this._settleSpot(c.x, c.z);
       if (!settled) return false;
       let [x, z] = settled;
-      if (c.kind === 'clearing') {
+      if (this.clearingYards && c.kind === 'clearing') {
         const insetX = clamp(x, CLEARING_YARD.edge, N - 1 - CLEARING_YARD.edge);
         const insetZ = clamp(z, CLEARING_YARD.edge, N - 1 - CLEARING_YARD.edge);
         if (insetX !== x || insetZ !== z) {
@@ -1584,10 +1587,10 @@ export class TerrainField {
         if ((taken[kind] || 0) >= QUOTA[kind]) continue;
         // Clearings prefer ground off the hive roads. The distance rule is
         // not optional: a yard against the gatehouse is not an expansion.
-        takeNext(pools[kind], kind === 'clearing');
+        takeNext(pools[kind], this.clearingYards && kind === 'clearing');
       }
     }
-    while (spots.length < MAX_NODES && (taken.clearing || 0) < (QUOTA.clearing || 0) && deferredRoads.length) {
+    while (this.clearingYards && spots.length < MAX_NODES && (taken.clearing || 0) < (QUOTA.clearing || 0) && deferredRoads.length) {
       const result = place(deferredRoads[0], false);
       deferredRoads.shift();
       if (result === true) continue;

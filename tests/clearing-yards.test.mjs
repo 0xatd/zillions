@@ -103,6 +103,35 @@ test('a field kiln pays while the yard is held and goes cold when the yard falls
   assert.equal(game.plotLocked(kiln), true);
 });
 
+test('a pre-move save resumes on the yards it was played, with the outpost still on its flag', () => {
+  const level = LEVELS[0];
+  const legacy = new TerrainField(level.seed, level.theme, {
+    size: level.size, nests: level.nests, clearingYards: false,
+  });
+  const played = new Game(legacy, 'normal', 'alexander', null, level.id, 'campaign');
+  played.foundCity(0);
+  const yard = played.nodes.find((node) => node.name === 'Kiln Yard');
+  assert.equal(yard.x, 39.5);
+  assert.equal(yard.z, 6.5);
+  const camp = played.plots.find((plot) => plot.kind === 'outpost' && plot.nodeId === yard.id);
+  assert.equal(played._construct(camp, true), true);
+  const saved = played.snapshot();
+  saved.v = 20;
+  const resumedMap = new TerrainField(level.seed, level.theme, {
+    size: level.size, nests: level.nests, clearingYards: saved.v >= 21,
+  });
+  const resumed = new Game(resumedMap, 'normal', 'alexander', saved, level.id, 'campaign');
+  const plot = resumed.plots.find((item) => item.id === camp.id);
+  const building = resumed.buildings.find((item) => item.plotId === camp.id && item.alive);
+  const flag = resumed.nodes.find((node) => node.name === 'Kiln Yard');
+  assert.equal(flag.x, 39.5);
+  assert.equal(flag.z, 6.5);
+  assert.equal(building.x, plot.x);
+  assert.equal(building.z, plot.z);
+  assert.ok(Math.hypot(plot.cx - flag.x, plot.cz - flag.z) < 0.1,
+    `camp center ${plot.cx},${plot.cz} left Kiln Yard at ${flag.x},${flag.z}`);
+});
+
 test('clearing placement is deterministic', () => {
   const level = LEVELS[0];
   const a = yards(field(level)).map((node) => [node.name, node.x, node.z]);
