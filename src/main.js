@@ -126,7 +126,8 @@ import { FrameGuard, recoverableRestore } from './runtime-guard.js';
 import { buildingArtState, unitArtState, unitPose } from './art-state.js';
 import { advanceHeroLocomotion, applyHeroLegPose } from './hero-locomotion.js';
 import { applyColorPipeline, createRoomEnvironment, disposePresentationMaterial, dressObject, mirrorPresentationTwin, shadowSpanFor } from './presentation.js';
-import { HordeArt, buildShardGeometry } from './horde-art.js';
+import { HordeArt, buildShardGeometry, buildSkitterCorpseGeometry, buildMoundGeometry } from './horde-art.js';
+import { swarmY } from './swarm.js';
 import { buildUnitModel } from './unit-art.js';
 import { animateArsenal, arsenalHeight, buildArsenalModel, hasArsenalModel } from './arsenal-art.js';
 import { buildRykusTellRig, clearRykusFields, rykusChannel, rykusChannelPose, syncRykusFields, syncRykusTells } from './rykus-presentation.js';
@@ -7681,7 +7682,8 @@ class App {
     for (let i = 0; i < n; i++) {
       const zb = g.zombies[i];
       if(!visibleInFog(vision,zb.x,zb.z))continue;
-      const ground = this.map.groundY(zb.x, zb.z);
+      // A surge bug stands on its pile or rides its climb.
+      const ground = this.map.groundY(zb.x, zb.z) + (zb.swarm ? swarmY(g, zb) : 0);
       const s0 = zb.def.scale || 1;
       const air = arsenalHeight(zb);
       if (cull && !sphereVisible(this._frustum, zb.x, ground + air + 0.8, zb.z, 1.5 * s0)) continue;
@@ -7721,16 +7723,78 @@ class App {
       else c.setRGB(1.12, 0.78, 0.72);
       // Eyes: hunting dead burn red, idle wanderers smoulder amber.
       const eyeHex = zb.auraSources && zb.auraSources.length ? 0x7fd6ff : zb.state === 2 ? 0xff4636 : 0xd8973a;
+      // Climbing: nose up the pile and the wall face, nose down over the
+      // deck. A bug pressing high on a heap rears against the wall.
+      let climbPitch = 0;
+      if (zb.climb) climbPitch = zb.climb.t < 0.6 ? -1.05 : 0.75;
+      else if (zb.swarm && zb.pressK != null) climbPitch = -Math.min(0.6, (ground - this.map.groundY(zb.x, zb.z)) * 0.45);
       this.horde.write(
         zb.boss ? 'brute' : zb.type, // bosses ride the hulk silhouette
         zb.x + (ax / ad) * lunge, bob, zb.z + (az / ad) * lunge,
-        (zb.state === 2 ? 0.22 : 0.05) + lunge * 0.8 + dive * 0.27
-          - (zb.windup?.kind === 'breach' ? windup * 0.23 : 0), yaw, Math.sin(t * 5 + zb.phase) * 0.06,
+        (climbPitch || ((zb.state === 2 ? 0.22 : 0.05) + lunge * 0.8 + dive * 0.27
+          - (zb.windup?.kind === 'breach' ? windup * 0.23 : 0))), yaw, Math.sin(t * 5 + zb.phase) * 0.06,
         s * (pulse + lunge * 0.25), s * (2 - pulse - lunge * 0.2), s * (pulse + lunge * 0.25),
         t, zb.phase, lunge, c, eyeHex, windup,
       );
     }
     this.horde.commit();
+    this._updateSwarmPiles();
+  }
+
+  // The dead at the wall foot: a chitin mound leaning on the outer face of
+  // each piled wall tile, its height the pile's dead, strewn with carcasses
+  // (one per body, up to 18). Positions hash from the tile, so heaps hold
+  // still from frame to frame.
+  _updateSwarmPiles() {
+    const g = this.game, piles = g.piles;
+    if (!piles?.size && !this.moundMesh) return;
+    const MAXP = 96, PER = 18;
+    if (!this.moundMesh) {
+      const mat = toyMat({ color: 0xffffff, vertexColors: true });
+      this.moundMesh = new THREE.InstancedMesh(buildMoundGeometry(), mat, MAXP);
+      this.carcassMesh = new THREE.InstancedMesh(buildSkitterCorpseGeometry(), mat, MAXP * PER);
+      for (const m of [this.moundMesh, this.carcassMesh]) {
+        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        m.castShadow = true; m.receiveShadow = true;
+        m.frustumCulled = false; m.count = 0;
+        this.scene.add(m);
+      }
+      this._pileDummy = new THREE.Object3D();
+    }
+    const d = this._pileDummy, N = this.map.size;
+    const hx = g.hq?.cx ?? N / 2, hz = g.hq?.cz ?? N / 2;
+    const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+    let mi = 0, ci = 0;
+    for (const [k, dead] of piles || []) {
+      if (mi >= MAXP || dead < 0.05) continue;
+      const tx = k % N, tz = (k / N) | 0;
+      const vx = tx + 0.5 - hx, vz = tz + 0.5 - hz;
+      // Outward from the hold, along the wall's facing axis.
+      const [nx, nz] = Math.abs(vx) >= Math.abs(vz) ? [Math.sign(vx), 0] : [0, Math.sign(vz)];
+      const fx = tx + 0.5 + nx * 0.5, fz = tz + 0.5 + nz * 0.5;   // the wall face
+      const y0 = this.map.groundY(fx + nx * 0.6, fz + nz * 0.6);
+      const yaw = Math.atan2(nx, nz);
+      const reach = 0.6 + dead * 0.55;                             // how far the heap spills out
+      d.position.set(fx + nx * reach * 0.35, y0 - 0.08, fz + nz * reach * 0.35);
+      d.rotation.set(0, yaw, 0);
+      d.scale.set(1.25, Math.max(0.15, dead * 0.95), reach);
+      d.updateMatrix();
+      this.moundMesh.setMatrixAt(mi++, d.matrix);
+      const bodies = Math.min(PER, Math.round(dead / 0.14));
+      for (let i = 0; i < bodies && ci < MAXP * PER; i++) {
+        const u = hash(k, i * 3 + 1), v = hash(k, i * 3 + 2), w = hash(k, i * 3 + 3);
+        const out = 0.1 + u * reach * 1.1, side = (v - 0.5) * 1.3;
+        const surf = Math.max(0, dead * (1 - out / (reach * 1.25)));
+        d.position.set(fx + nx * out + nz * side, y0 + surf * 0.9 - 0.04, fz + nz * out + nx * side);
+        d.rotation.set((w - 0.5) * 0.9, w * Math.PI * 2, (u - 0.5) * 0.9 + (i % 3 === 0 ? Math.PI : 0));
+        d.scale.setScalar(0.8 + v * 0.25);
+        d.updateMatrix();
+        this.carcassMesh.setMatrixAt(ci++, d.matrix);
+      }
+    }
+    this.moundMesh.count = mi; this.carcassMesh.count = ci;
+    this.moundMesh.instanceMatrix.needsUpdate = true;
+    this.carcassMesh.instanceMatrix.needsUpdate = true;
   }
 
   // ---------------- coins ----------------

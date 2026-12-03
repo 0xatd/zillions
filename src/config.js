@@ -400,6 +400,10 @@ export function unitDefFor(culture, key) {
 export const ZOMBIES = {
   walker:  { hp: 32,  dmg: 5,  speed: 1.15, chase: 2.3, color: 0x86c24e, scale: 1.0,  score: 1 },
   runner:  { hp: 26,  dmg: 4,  speed: 1.7,  chase: 4.2, color: 0xd0c052, scale: 0.92, score: 2 },
+  // A low, many-legged bug that only comes in surges (a level's kitWaves):
+  // weak alone, it heaps at the walls and climbs them on its own dead.
+  skitter: { hp: 20, dmg: 3, speed: 1.75, chase: 3.6, color: 0x9a6a3e, scale: 0.9, score: 1,
+    desc: 'Comes from every side. Heaps against the walls; once the pile reaches the deck it climbs over.' },
   // Bone and bulk. Fire renders it; shock earths out through all that meat.
   brute:   { hp: 420, dmg: 26, speed: 0.85, chase: 1.6, color: 0xa060d8, scale: 1.75, score: 8,
     resist: { thermal: -0.25, shock: 0.3 }, desc: 'Winds up a heavy ground smash. Step out or interrupt it.' },
@@ -1130,6 +1134,8 @@ CUSTOM_LEVELS.push({
   seed: 270707, size: 160, nests: 4, mult: 0.9, rewardMult: 1.3, balanceLevel: 2,
   kitHold: true, survivalOnly: true, localOnly: false, quests: [],
   wallKit: 'bulkhead', wallKitModes: null,
+  // Swarm surges between the kit's typed waves: from every side at once.
+  kitWaves: ['surge', 'mixed', 'swarm', 'surge', 'spitter', 'chewer'],
   economy: { startGold: 120, income: 0.9, pressure: 0.95 },
   theme: { terrain: 'moor', city: 'spillway', liquidName: 'Coolant river',
     night: true,

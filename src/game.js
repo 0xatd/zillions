@@ -54,6 +54,7 @@ import {
 } from './config.js';
 import {createBuilders, updateBuilders, builderCommand, supportsBuilderOpening, refreshBuilderWorkforce, crewUpgradeReady, workforceForBuilding} from './builders.js';
 import { FlowField } from './flowfield.js';
+import { swarmRules, updatePiles, pressWall, stepClimb, addCorpse, surroundPoints, funnels, snapPiles, restorePiles } from './swarm.js';
 import { hiveRoster } from './hive-rosters.js';
 import { generatePlots } from './plots.js';
 import { CLAIM_SECONDS, CLAIM_RADIUS, DAILY_UNCLAIMED_SECONDS, KEEP_PRICE, townClaimRadius, heroOnSite, supportsInstantTownClaim } from './claim.js';
@@ -224,6 +225,11 @@ export class Game {
     // The mirror field for the living: walls block, gates are the way through.
     // A squad caught inside its own rampart descends this to the nearest gate.
     this.exitField = new FlowField(map);
+    // Swarm surges: corpse piles at the wall foot (state) and the field the
+    // surge reads, where a wall is nearly open ground (derived, built with
+    // the main field when the level runs surges).
+    this.piles = new Map();
+    this.swarmFlow = null;
     this.flowDirty = true;
     this.flowTimer = 0;
 
@@ -445,6 +451,8 @@ export class Game {
       timers: {
         waveNo: this.waveNo | 0, incomeT: snapNum(this.incomeT), incomeAcc: snapNum(this._incomeAcc), incomeRate: snapNum(this.incomeRate),
         nodeT: snapNum(this._nodeT), campT: snapNum(this._campT), supportT: snapNum(this._supportT), armyPeakSampleAt: snapNum(this._armyPeakSampleAt), bossSpawnT: this.bossSpawnT != null ? snapNum(this.bossSpawnT) : null,
+        // The under-attack alert's cooldown: its message takes an id.
+        ...(this._uaT != null ? { uaT: snapNum(this._uaT) } : {}),
       },
       brews: this.brews.map((b) => ({
         x: snapNum(b.x), z: snapNum(b.z), r: snapNum(b.r),
@@ -561,7 +569,10 @@ export class Game {
         spawnT: snapNum(z.spawnT || 0), roarT: snapNum(z.roarT || 0), bossPhase: z.bossPhase || 0,
         // A spitter mid-volley holds still while _spitTarget is set.
         spit: z._spitTarget ? z._spitTarget.id : null,
+        ...(z.swarm ? { swarm: 1, pressK: z.pressK ?? null, pressT: snapNum(z.pressT || 0),
+          climb: z.climb ? { ...z.climb } : null } : {}),
       }]),
+      piles: snapPiles(this),
     };
   }
 
@@ -643,6 +654,7 @@ export class Game {
     this._campT = timers.campT ?? 0;
     this._supportT = timers.supportT ?? 0;
     this._armyPeakSampleAt = timers.armyPeakSampleAt ?? 0;
+    if (timers.uaT != null) this._uaT = timers.uaT;
     this.bossSpawnT = timers.bossSpawnT ?? null;
     (snap.nests || []).forEach(([hp, alive, musterT, defendT, specialistReadyAt], i) => {
       if (this.nests[i]) {
@@ -859,6 +871,7 @@ export class Game {
         this.units = this.units.filter((u) => u !== h);
       }
     }
+    restorePiles(this, snap.piles);
     for (const [type, x, z, hp, state, wave, boss, enraged, meta = {}] of snap.zombies) {
       let zb = null;
       if (boss) {
@@ -888,6 +901,10 @@ export class Game {
       if (meta.spawnT != null) zb.spawnT = meta.spawnT;
       if (meta.roarT != null) zb.roarT = meta.roarT;
       zb.bossPhase = meta.bossPhase || 0;
+      if (meta.swarm) {
+        zb.swarm = true; zb.pressK = meta.pressK ?? null; zb.pressT = meta.pressT || 0;
+        zb.climb = meta.climb ? { ...meta.climb } : null;
+      }
       if (enraged) {
         zb.enraged = true;
         zb.def = { ...zb.def, speed: zb.def.speed * 1.5, chase: zb.def.chase * 1.5, dmg: Math.round(zb.def.dmg * 1.3) };
@@ -3139,6 +3156,12 @@ export class Game {
     const typed = this.mode === 'survival' && gameKit(this) && !firstSiege && this.waveNo > 0 ? waveTypeAt(this, this.waveNo) : null;
     const w = hiveSquad(this.threat, hordeCountMult(this.diff.mult) * this.level.mult * this.economy.pressure * coopMult * mult * share * (typed?.size || 1), this._mixThreat());
     if (typed?.mix) { w.types = typed.mix; roster = null; }
+    // A surge comes from every side at once, not out of this hive.
+    if (typed?.surround) {
+      const n = this._spawnSurround(w.size, w.types);
+      if (n) this.emit({ type: 'hivemuster', x: nest.x, z: nest.z, n, surge: true });
+      return;
+    }
     // Ground the hive holds is where part of its muster ACTUALLY appears. This
     // moves pressure closer to you without adding any more of it — so taking a
     // hive-held node is worth doing for position, not just for income.
@@ -3210,7 +3233,7 @@ export class Game {
     const kitF = this.mode === 'survival' && gameKit(this);
     const typedF = kitF && this.waveNo > 0 ? waveTypeAt(this, this.waveNo) : null;
     const size = Math.min(Math.round(squad.size * (typedF?.size || 1)), room);
-    const spawned = this._spawnHorde(size, [], typedF?.mix || squad.types, front);
+    const spawned = typedF?.surround ? this._spawnSurround(size, typedF.mix) : this._spawnHorde(size, [], typedF?.mix || squad.types, front);
     if (spawned) {
       this.emit({type:'horde', wave:spawned, x:front.x, z:front.z});
       this.emit({type:'ping', x:front.x, z:front.z});
@@ -5287,6 +5310,20 @@ export class Game {
     return [1 + depth, along];
   }
 
+  // A swarm surge: bugs on a ring round the hold, every one marked as swarm.
+  _spawnSurround(size, types) {
+    if (!swarmRules(this) || size <= 0) return 0;
+    const pts = surroundPoints(this, size, this.rng, this.swarmFlow || this.flow);
+    let spawned = 0;
+    for (const [x, z] of pts) {
+      const zb = this._spawnZombie(this._pickHiveType(types), x, z, true, true);
+      if (!zb) continue;
+      zb.swarm = true; zb.pressK = null; zb.pressT = 0; zb.climb = null;
+      spawned++;
+    }
+    return spawned;
+  }
+
   _spawnHorde(size, nestIds, types, approach = null) {
     let spawned = 0, guard = 0;
     const pickType = () => {
@@ -5397,6 +5434,7 @@ export class Game {
     if (zb.hp <= 0) {
       zb.dead = true;
       this.stats.kills++;
+      if (zb.swarm) addCorpse(this, zb);
       if(this.level.castleFlagship)onCastleQuestKill(this,zb);
       if (zb.boss) {
         this.boss = null;
@@ -5599,6 +5637,7 @@ export class Game {
     this._zombieBucketPool ||= new Map();
     this._unitBuckets = combatBuckets(this.units, this._unitBucketPool);
     this._zombieBuckets = combatBuckets(this.zombies, this._zombieBucketPool);
+    updatePiles(this, dt);
     this._updateZombies(dt);
     this._zombieBuckets = combatBuckets(this.zombies, this._zombieBucketPool);
     this._updateAuras(dt);
@@ -5782,6 +5821,11 @@ export class Game {
       // Skipping it would leave the buffer's initial zeros — every idle creep
       // on the map would read "the objective is right here" and wake.
       this.flow.compute(this.occ, sources, this.gateIds, false, gameKit(this)?.flow?.wallCost);
+      const swarm = swarmRules(this);
+      if (swarm) {
+        this.swarmFlow ||= new FlowField(this.map);
+        this.swarmFlow.compute(this.occ, sources, this.gateIds, false, swarm.wallCost);
+      }
       // The friendly gate-exit field rides the same clock: same Dijkstra,
       // but stone is impassable — only the gates let a squad through. Seeded
       // from every open gate tile (the arch), so descending it from anywhere
@@ -5825,8 +5869,10 @@ export class Game {
         const a = arr[i - 1], b = arr[i];
         let dx = b.x - a.x, dz = b.z - a.z;
         const d = Math.hypot(dx, dz) || 0.01;
-        if (d < 0.42) {
-          const push = (0.42 - d) * 0.5;
+        // A surge bunches: two skitters pack tighter than the rest.
+        const gap = a.swarm && b.swarm ? 0.26 : 0.42;
+        if (d < gap) {
+          const push = (gap - d) * 0.5;
           dx /= d; dz /= d;
           // Never shove a zombie onto unwalkable ground — dense hordes used
           // to ferry each other across narrow water onto unreachable shores.
@@ -5860,6 +5906,9 @@ export class Game {
       zb.atkT -= dt;
 
       if (zb.boss) this._updateBoss(zb, dt);
+
+      // On the wall: up the pile, over the deck, down inside.
+      if (zb.climb) { stepClimb(this, zb, dt); continue; }
 
       if (zb.stunT > 0) { zb.stunT -= dt; zb.windup=null; continue; }
       if (zb.windup) {
@@ -6015,7 +6064,10 @@ export class Game {
 
       // 4) Follow the flow field toward the city (or, in the labyrinth, the
       // heroes — the field is seeded on them there).
-      const dir = !zb.def.air && this.flow.dirAt(zb.x | 0, zb.z | 0);
+      // Most of a surge goes straight at the nearest wall; a share still
+      // hunts the open doors on the main field.
+      const field = zb.swarm && this.swarmFlow && !funnels(this, zb) ? this.swarmFlow : this.flow;
+      const dir = !zb.def.air && field.dirAt(zb.x | 0, zb.z | 0);
       if (dir) {
         this._moveZombie(zb, dir[0], dir[1], zb.def.chase * zb.speedMul, dt, true);
         continue;
@@ -6212,6 +6264,9 @@ export class Game {
       return;
     }
     if (occId > 0 && canAttack) {
+      // A surge bug heaps against a wall, and once the heap reaches the
+      // deck it climbs over instead of chewing.
+      if (zb.swarm && this.buildings.find((o) => o.id === occId)?.kind === 'wall' && pressWall(this, zb, tx, tz)) return;
       // Chew on whatever is in the way (gates included).
       if (zb.atkT <= 0) {
         zb.atkT = 0.85;

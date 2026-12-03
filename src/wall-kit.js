@@ -30,6 +30,20 @@ export const WALL_KITS = {
     // How the horde reads the walls: chewing a section costs this many open
     // tiles of walking, so an open door anywhere near draws the column to it.
     flow: { wallCost: 140 },
+    // Swarm surges, for a level whose wave plan names one (kitWaves). The
+    // surge comes from a ring round the hold; most of it reads the walls as
+    // nearly open ground (wallCost) and goes straight at the nearest stretch,
+    // the funnelShare still hunts the open doors. At the wall the bugs heap
+    // up: each living bug pressing a wall tile adds `live` to its pile (and
+    // liveNeighbor to the tiles beside), each one killed at the foot adds
+    // `corpse` that rots at `decay` a second. A pile at the deck
+    // (climbAt x deck height) lets the pressing bugs climb over.
+    swarm: {
+      wallCost: 4, funnelShare: 0.3, ring: [34, 44],
+      live: 0.15, liveNeighbor: 0.05, corpse: 0.14, decay: 0.006,
+      maxDead: 2.4, maxPile: 3.0, maxPiles: 96, corpseReach: 1.6,
+      climbAt: 1, climbTime: 1.4, spillOnClimb: 0.04, pressHold: 0.6,
+    },
     // The kit's pieces. A plan never has to ask for these: the join a tile
     // makes with its neighbours (wallJoin) picks the piece, and a plot's own
     // tags (piece, crossing) pick the rest. Any level's walls use them.
@@ -98,6 +112,9 @@ export const WAVE_TYPES = {
   swarm: { key: 'swarm', label: 'Swarmers', mix: { runner: 1 }, size: 1.35 },
   spitter: { key: 'spitter', label: 'Spitters', mix: { spitter: 0.65, walker: 0.35 }, size: 0.9 },
   chewer: { key: 'chewer', label: 'Wall-chewers', mix: { sieger: 0.7, breaker: 0.3 }, size: 0.5 },
+  // Opt-in (a level's kitWaves): skitters from every side, heaping at the
+  // walls until they climb them.
+  surge: { key: 'surge', label: 'Swarm surge', mix: { skitter: 1 }, size: 1.7, surround: true },
 };
 
 // Every map takes the default kit unless its level data says wallKit: false.
@@ -108,7 +125,7 @@ export const WAVE_TYPES = {
 export const DEFAULT_WALL_KIT = 'bulkhead';
 const frames = new Map();
 export function frameKit(kit) {
-  if (!frames.has(kit)) frames.set(kit, Object.freeze({ ...kit, frame: true, doors: null, survival: null, waves: null, wavePeriod: 0, flow: null }));
+  if (!frames.has(kit)) frames.set(kit, Object.freeze({ ...kit, frame: true, doors: null, survival: null, waves: null, wavePeriod: 0, flow: null, swarm: null }));
   return frames.get(kit);
 }
 export function levelKit(level, mode) {
@@ -124,10 +141,15 @@ export const gameKit = (g) => levelKit(g?.level, g?.mode);
 
 // The type of wave number n (1-based) for a game: a fixed cycle, turned by
 // the seed so two runs on one map do not open alike. No RNG is consumed.
-export function waveTypeAt(g, n) {
+// A level may name its own plan (kitWaves) over the kit's, e.g. to add surges.
+export function kitWaveList(g) {
   const kit = gameKit(g);
-  if (!kit?.waves?.length) return WAVE_TYPES.mixed;
-  const list = kit.waves;
+  if (!kit?.waves?.length) return [];
+  return Array.isArray(g?.level?.kitWaves) && g.level.kitWaves.length ? g.level.kitWaves : kit.waves;
+}
+export function waveTypeAt(g, n) {
+  const list = kitWaveList(g);
+  if (!list.length) return WAVE_TYPES.mixed;
   const turn = Math.abs((g.rngSeed | 0) * 7 + (g.levelId | 0)) % list.length;
   return WAVE_TYPES[list[(Math.max(0, n - 1) + turn) % list.length]] || WAVE_TYPES.mixed;
 }
