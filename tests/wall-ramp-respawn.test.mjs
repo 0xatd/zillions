@@ -3,7 +3,8 @@ import test from 'node:test';
 import { CASTLE_FLAGSHIP_ID, SIM_DT, levelById } from '../src/config.js';
 import { deckPlot, groundBlocked, orderDeck, rampSurfaceLift, wallHeight, wallRamp, RAMP_WIDTH } from '../src/castle-wall-walk.js';
 import { Game } from '../src/game.js';
-import { PARAPET_RISE, standingRampKey } from '../src/rampart.js';
+import { stateHash } from '../src/lockstep-hash.js';
+import { PARAPET_RISE, rampartLayer, standingRampKey } from '../src/rampart.js';
 import { deckHeight, stepClimb, swarmY } from '../src/swarm.js';
 import { TerrainField } from '../src/terrain.js';
 import { SPILLWAY_ID } from '../src/config.js';
@@ -159,6 +160,28 @@ test('hero respawn after death is walkable and can path away from the Keep', () 
   const away = game._reseat(hero.x + 3, hero.z + 3, 6);
   assert.ok(away);
   assert.ok(game._fieldReach(hero, away[0], away[1]) >= 0);
+});
+
+test('restoring a hero on a standing ramp keeps the position and the lockstep hash', () => {
+  const lv = levelById(SPILLWAY_ID);
+  const map = new TerrainField(lv.seed, lv.theme, { size: lv.size, nests: lv.nests });
+  const game = new Game(map, 'normal', 'scott', null, lv.id, 'survival', { rngSeed: 5 });
+  for (const nest of game.nests) nest.musterT = 1e9;
+  game.update(SIM_DT);
+  const layer = rampartLayer(game);
+  const ramp = layer.ramps[0];
+  const N = layer.N;
+  const x = (ramp.r2K % N) + 0.5, z = ((ramp.r2K / N) | 0) + 0.5;
+  const hero = game.heroes[0];
+  hero.x = x; hero.z = z;
+  assert.equal(game._openTile(x, z), true);
+  assert.equal(groundBlocked(game, x, z), true, 'the lower step is solid to ground walkers');
+  const before = stateHash(game);
+  const restored = new Game(map, 'normal', 'scott', game.snapshot(), lv.id, 'survival', { rngSeed: 5 });
+  const back = restored.heroes[0];
+  assert.equal(back.x, x);
+  assert.equal(back.z, z);
+  assert.equal(stateHash(restored), before);
 });
 
 test('no unit or enemy spawns inside a building footprint', () => {

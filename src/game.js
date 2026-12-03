@@ -838,7 +838,10 @@ export class Game {
       // Old saves can restore heroes into crag/water or inside fresh
       // footprints — reseat to the nearest safe tile, frontier fallback if
       // the whole area is sealed. Same guarantee the launch path has.
-      {
+      // A hero on a standing ramp's lower step is legal: that tile is open
+      // ground the stair solid only closes to ground walkers. Reseating them
+      // with the ground predicate moves the hero and breaks the lockstep hash.
+      if (!this._openTile(h.x, h.z)) {
         const seat = this._reseat(h.x, h.z);
         if (seat) { h.x = seat[0]; h.z = seat[1]; }
         else { const [fx, fz] = this._frontierSpawnPoints(1)[0]; h.x = fx; h.z = fz; }
