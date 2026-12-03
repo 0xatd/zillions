@@ -2326,7 +2326,7 @@ export class Game {
       plot.gateOpen??=(kit?.doors?.startOpen?.[plot.role]??false);
       if(kit?.doors){b.maxHp=Math.round(b.maxHp*doorTier(kit,plot).hpMult);if(hp==null)b.hp=b.maxHp;}
       if(plot.gateOpen)this.occ[z*this.map.size+x]=0;
-      if(!this.commanderBases)this.gateIds.add(b.id);
+      if(!this.commanderBases&&!kit?.doors)this.gateIds.add(b.id); // a shared castle gate stays friendly-passable; a kit door shut is solid to all
     }else if(gate)this.gateIds.add(b.id);
     const N = this.map.size;
     // Eject anyone standing on the fresh foundation — you pay standing ON the

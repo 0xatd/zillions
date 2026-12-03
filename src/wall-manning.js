@@ -187,7 +187,7 @@ export function manWalls(g, home, troops) {
     if (!reach(u, d)) { leftover.push(u); continue; }
     if (u.deck && u.deck.x === d.x && u.deck.z === d.z) continue;
     if (u.deck?.climb > 0) { u.deck.leave = true; continue; }   // climb down first
-    u.deck = { x: d.x, z: d.z, dx: d.dx, dz: d.dz, id: d.id, height: d.height, climb: 0 };
+    u.deck = { x: d.x, z: d.z, dx: d.dx, dz: d.dz, id: d.id, height: d.height, climb: 0, kit: true };
     u.holdX = d.px; u.holdZ = d.pz;
   }
   for (const u of upTop) if (!deckPairs.some(([v]) => v === u)) leftover.push(u);
