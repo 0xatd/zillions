@@ -293,8 +293,11 @@ maps are built and shipped. A persistent shared world is out of scope.
 - Camera yaw stays fixed during gameplay.
 - There is no Build/Fight toggle. V dodges. Q, W, E, and R cast. Click a plot
   or building from anywhere to open its panel and order construction (B opens
-  the nearest one): the price is paid up front and the
-  building finishes after a few seconds. N refunds it. Auto-attacks still run.
+  the nearest one). The price is paid up front. A builder walks to the plot
+  and the timer runs while that builder is on site. The hero does not build
+  or upgrade. N refunds the order. Select builders or a plot to use the
+  command-row buttons: Economy, Defense, Troops, Workshop, Approve, Upgrade.
+  Auto-attacks still run.
 - Founding is the one order that needs the hero on the ground (decided by Alex,
   2026-11-30): the `found` command claims a town only while the hero stands
   on the town's ground — within `claimRadius(site)`, the site's rampart reach

@@ -5,6 +5,7 @@ import {CASTLE_FLAGSHIP_ID,enableLocalCastleTrial,levelById} from '../src/config
 import {TerrainField} from '../src/terrain.js';
 import {stateHash} from '../src/lockstep-hash.js';
 import {tickOccupation} from '../src/castle-occupation.js';
+import {placeCrewAtWork} from '../src/builders.js';
 test('automatic home, expansion and recapture all use one 15s neutral hold; disconnected state resumes, contested/death/departure and secondary-center survival',()=>{
  enableLocalCastleTrial();const l=levelById(CASTLE_FLAGSHIP_ID),map=new TerrainField(l.seed,l.theme,{size:l.size,nests:0}),party=['scott','danny','john'],make=s=>new Game(map,'normal',party,s,l.id,'battle-or-ally',{rngSeed:428});
  let g=make();g.zombies=[];const S=['P01','P13','P14','P08'].map(id=>map.sites.findIndex(s=>s.referenceId===id)),wave=(sec)=>{for(let i=0;i<sec*2;i++)tickOccupation(g,.5);};
@@ -38,7 +39,7 @@ test('equal 56 gold development, automatic capture: compare home upgrade with a 
  function arrive(g,p,s){Object.assign(g.heroes[p],{x:map.sites[s].x,z:map.sites[s].z+3});}
  base.zombies=[];arrive(base,0,home);arrive(base,1,other);tickOccupation(base,15);
  const snap=base.snapshot(),tall=make(snap),wide=make(snap),lost=make(snap);
- function buy(g,plot){const h=g.heroes[0];h.x=plot.cx;h.z=plot.cz;assert.equal(g.buildTargetFor(h)?.plot.id,plot.id);g.exec({t:'raise',p:0,id:plot.id});assert.ok(plot.work);g._updatePlots(20);}
+ function buy(g,plot){const h=g.heroes[0];h.x=plot.cx;h.z=plot.cz;assert.equal(g.buildTargetFor(h)?.plot.id,plot.id);g.exec({t:'raise',p:0,id:plot.id});assert.ok(plot.work);assert.equal(placeCrewAtWork(g,g.commanderBases?.[0]?.crew||g.builders,plot),true);g._updatePlots(20);}
  // Same sim timer/seed/purse. Isolate capture, income and autonomous mustering;
  // deliberately not a measurement of walking time, player skill or victory.
  function run(g,seconds){for(let i=0;i<seconds*2;i++){g.time+=.5;tickOccupation(g,.5);g._updateIncome(.5);g._updateCamps(.5);}}

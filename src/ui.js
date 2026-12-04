@@ -202,33 +202,22 @@ export class UI {
     heroFace.ondblclick = (event) => { event.preventDefault(); this.cb.onSelectHero?.({ center: true }); };
     q('#camera-lock').onclick = () => this.cb.onCameraLock?.();
     q('#battle-details-close').onclick = () => { this._battlePanel = null; q('#battle-details').classList.add('hidden'); this.cb.onDetailsClose?.(); };
-    const orderToggle = q('#builder-order'), orderList = q('#builder-order-list');
     const builderToggle = q('#builder-toggle'), builderOptions = q('#builder-options');
     const showBuilderMenu = (toggle, content, open) => {
       content.classList.toggle('hidden', !open);
       toggle.setAttribute('aria-expanded', String(open));
     };
     builderToggle.onclick = () => {
-      showBuilderMenu(orderToggle, orderList, false);
       showBuilderMenu(builderToggle, builderOptions, builderOptions.classList.contains('hidden'));
     };
-    orderToggle.onclick = () => {
-      showBuilderMenu(builderToggle, builderOptions, false);
-      showBuilderMenu(orderToggle, orderList, orderList.classList.contains('hidden'));
-    };
-    orderList.onclick = event => {
+    q('#buildbar').onclick = event => {
+      const approve = event.target.closest('[data-approve-zone]');
+      if (approve && !approve.disabled) { this.cb.onApproveZone?.(); return; }
+      const upgrade = event.target.closest('[data-upgrade-plot]');
+      if (upgrade && !upgrade.disabled) { this.cb.onUpgradeSelection?.(); return; }
       const choice = event.target.closest('[data-builder-order]');
-      if (!choice || orderToggle.disabled) return;
+      if (!choice || choice.disabled) return;
       this.cb.onBuilder?.({ t: 'builderOrder', s: choice.dataset.builderOrder });
-      showBuilderMenu(orderToggle, orderList, false);
-      orderToggle.focus();
-    };
-    orderList.onkeydown = orderToggle.onkeydown = event => {
-      if (event.key !== 'Escape' || orderList.classList.contains('hidden')) return;
-      event.preventDefault();
-      event.stopPropagation();
-      showBuilderMenu(orderToggle, orderList, false);
-      orderToggle.focus();
     };
     for (const kind of ['tower', 'wall']) {
       q('#builder-' + kind).onchange = event => this.cb.onBuilder?.({ t: 'builderDoctrine', kind, branch: event.target.value });
@@ -1589,7 +1578,7 @@ export class UI {
     for (const el of this.root.querySelectorAll('[data-bind-label]')) {
       const key = binds[el.dataset.bindLabel];
       el.textContent = keyLabel(key);
-      if (el.closest('#builder-order-list')) el.hidden = !key;
+      if (el.closest('#buildbar')) el.hidden = !key;
     }
   }
 
@@ -3393,8 +3382,8 @@ export class UI {
   update(game, p = 0, controls = {}) {
     if(this._battleGame!==game){
       this._battleGame=game;this._battlePanel=null;this.clearHeroLevelUp();
-      this.root.querySelector('#builder-order-list').classList.add('hidden');
-      this.root.querySelector('#builder-order').setAttribute('aria-expanded', 'false');
+      this.root.querySelector('#builder-options')?.classList.add('hidden');
+      this.root.querySelector('#builder-toggle')?.setAttribute('aria-expanded', 'false');
     }
     this._updateBattleDetails(game, p, controls);
     const builder=this.root.querySelector('#builder-controls'),b=game.commanderBases?game.commanderBases[p]?.crew:game.builders,sharedGuest=!game.commanderBases&&p!==0;
@@ -3413,30 +3402,37 @@ export class UI {
       this.root.querySelector('#builder-status').textContent=builderState+workforce;
       this.root.querySelector('#builder-toggle').title = builderState + workforce + (growth ? ` · ${growth.label}` : '');
       const focusTitle = BUILDER_ORDERS[b.order] || BUILDER_ORDERS.develop;
-      const order=this.root.querySelector('#builder-order'),reserve=this.root.querySelector('#builder-reserve'),pause=this.root.querySelector('#builder-pause');
-      const label = focusTitle + ' ▾';
-      if (order.textContent !== label) order.textContent = label;
-      order.title = `Current order: ${focusTitle}. Number-row shortcuts appear beside the orders.`;
-      if (!this.root.querySelector('#builder-order-list').classList.contains('hidden')) {
-        for (const option of this.root.querySelectorAll('[data-builder-order]')) {
-          option.disabled = sharedGuest;
-          const pressed = String(option.dataset.builderOrder === b.order);
-          if (option.getAttribute('aria-pressed') !== pressed) option.setAttribute('aria-pressed', pressed);
-        }
+      const reserve=this.root.querySelector('#builder-reserve'),pause=this.root.querySelector('#builder-pause');
+      const buildFocus = !!(controls.crewSelected || controls.plotSelected);
+      this._buildCommands = buildFocus;
+      const buildbar = this.root.querySelector('#buildbar');
+      buildbar.classList.toggle('hidden', !buildFocus);
+      for (const option of buildbar.querySelectorAll('[data-builder-order]')) {
+        option.disabled = sharedGuest;
+        const pressed = String(option.dataset.builderOrder === b.order);
+        if (option.getAttribute('aria-pressed') !== pressed) option.setAttribute('aria-pressed', pressed);
       }
+      const approve = buildbar.querySelector('[data-approve-zone]');
+      approve.disabled = sharedGuest;
+      approve.setAttribute('aria-pressed', String(!!controls.zoneArmed));
+      const upgrade = buildbar.querySelector('[data-upgrade-plot]');
+      upgrade.disabled = sharedGuest || !controls.plotSelected;
       if(document.activeElement!==reserve)reserve.value=b.reserve;
-      for(const control of [order,reserve,pause])control.disabled=sharedGuest;
+      for(const control of [reserve,pause])control.disabled=sharedGuest;
       pause.textContent = b.paused ? 'Resume automatic work' : 'Pause automatic work';
       for(const kind of ['tower','wall']){const field=this.root.querySelector('#builder-'+kind);if(document.activeElement!==field)field.value=b.branches?.[kind]||'ask';field.disabled=sharedGuest;}
       const description = Object.hasOwn(BUILDER_FOCUS, b.order)
-        ? 'Build and upgrade ' + focusTitle.toLowerCase() + '. The crew still handles emergency repairs.'
-        : { maintain: 'Repair and rebuild only.', develop: 'Balance income, troops and defenses in existing holdings.',
-            expand: 'Develop secured holdings on the frontier.', fortify: 'Build walls and gate defenses.',
-            prosper: 'Grow income before military spending.', mobilize: 'Prioritize camps and troop production.' }[b.order] || '';
+        ? 'Builders choose the best ' + focusTitle.toLowerCase() + ' inside approved ground, including an upgrade when it pays back sooner.'
+        : { maintain: 'Repair and rebuild approved structures only.', develop: 'Compare economy, defense, troops, and the workshop inside approved ground.',
+            expand: 'Work approved frontier holdings.', fortify: 'Build walls and towers inside approved ground.',
+            prosper: 'Grow income inside approved ground.', mobilize: 'Build troop camps inside approved ground.' }[b.order] || '';
       const prefix = b.paused ? (game.builderOpening
-        ? 'Paid upgrades still run while automatic work is paused. ' : 'Automatic work is paused. ')
-        : b.status === 'No eligible work' ? 'No eligible work for this order. ' : '';
+        ? 'Paid orders still run while automatic work is paused. ' : 'Automatic work is paused. ')
+        : (b.reason ? b.reason + '. ' : '');
       this.root.querySelector('#builder-help').textContent = sharedGuest ? 'The host directs the shared colony crew.' : prefix + description;
+    } else {
+      this._buildCommands = false;
+      this.root.querySelector('#buildbar')?.classList.add('hidden');
     }
     const q = (id) => this.root.querySelector(id);
     const founding=game.commanderBases ? game.canFound(p) : game.phase==='found';
@@ -3554,7 +3550,7 @@ export class UI {
 
     // Active army stance chip — hidden in the labyrinth: there is no army,
     // and nothing to build means the ALT mode toggle is noise too.
-    q('#stancebar').classList.toggle('hidden', labyrinth);
+    q('#stancebar').classList.toggle('hidden', labyrinth || !!this._buildCommands);
     this.showBlessings(game, p);
     const localStance=game.stanceFor?.(p)??game.stance;
     if (this._stance !== localStance) {

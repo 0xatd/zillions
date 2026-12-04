@@ -1,3 +1,4 @@
+import { builderStatus } from './builders.js';
 import { buildCrewYard, crewYardTiles } from './crew-yard-art.js';
 import { buildPlotOutline, hudRevealDistance, plotOutlineEdges } from './plot-footprints.js';
 import { LiveHeroPortrait } from './live-hero-portrait.js';
@@ -299,6 +300,8 @@ class App {
     this._presentHold = false;
     this._cameraPinned = true;
     this._attackMoveArmed = false;
+    this._zoneArmed = false;
+    this._crewSelected = false;
     this.motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     this.speed = 1;
@@ -455,6 +458,8 @@ class App {
       onLook: (x, z) => this._lookAt(x, z),
       onMinimapOrder: (x, z, button) => this._issueMinimapOrder(x, z, button),
       onBuilder: (c) => this.issue({...c,p:this.myPlayer}),
+      onApproveZone: () => this._armZone(),
+      onUpgradeSelection: () => this._upgradeSelection(),
       onBuilderFacility: id => {
         const plot = this.game?.plots.find(candidate => candidate.id === id);
         if (!plot || !['workshop', 'hq'].includes(plot.kind) || !this.game._ownsPlot(this.myPlayer, plot)) return;
@@ -1344,6 +1349,10 @@ class App {
     this._seedRun = !!this._startingSeedRun;
     this._startingSeedRun = false;
     this.pendingAbility = null;
+    this._attackMoveArmed = false;
+    this._rallyArmed = false;
+    this._zoneArmed = false;
+    this._crewSelected = false;
     this._keepPeek = null;
     if (snap && !isCompatibleSnapshot(snap)) {
       this.ui.showBanner('This saved siege uses an older colony layout. Start a new siege; account progression is unchanged.', 'bad', 8000);
@@ -2829,6 +2838,8 @@ class App {
     this._tut = null;
     this._attackMoveArmed = false;
     this._rallyArmed = false;
+    this._zoneArmed = false;
+    this._crewSelected = false;
     this._pointer = null;
     this.keys.clear();
     this._keepPeek = null;
@@ -9406,23 +9417,57 @@ class App {
       box(.23,.6,.23,-.49,.88,0,armor);box(.23,.6,.23,.49,.88,0,armor);
       box(.5,.48,.27,0,.94,-.4,dark);
       box(.2,.18,.7,.5,.62,.3,dark).name='construction-tool';
-      const ring=new THREE.Mesh(new THREE.RingGeometry(.65,.76,24),new THREE.MeshBasicMaterial({color:0xe7b44c,side:THREE.DoubleSide,transparent:true,opacity:.65,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.05;rig.add(ring);
+      const ring=new THREE.Mesh(new THREE.RingGeometry(.42,.5,20),new THREE.MeshBasicMaterial({color:0xe7b44c,side:THREE.DoubleSide,transparent:true,opacity:.7,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.04;rig.add(ring);
+      rig.scale.setScalar(.42);
       crew.add(rig);
-      for (const [x,z] of [[-.95,-.85],[.95,-.85],[0,-1.7]]) {
-        const assistant=rig.clone();
-        assistant.position.set(x,0,z);
-        crew.add(assistant);
-      }
+      for (let i = 1; i < 4; i++) crew.add(rig.clone());
+      const bar=new THREE.Mesh(new THREE.BoxGeometry(1.4,.08,.08),new THREE.MeshBasicMaterial({color:0xf0d78c}));
+      bar.name='work-progress';bar.position.y=1.35;bar.visible=false;crew.add(bar);
       this._builderMesh=crew;
     }
     const m=this._builderMesh;if(!m.parent)this.scene.add(m);m.visible=true;
     m.position.set(b.x,this.map.groundY(b.x,b.z)+(b.status==='Travelling'?Math.abs(Math.sin(t*9))*.06:0),b.z);
     const working=['Building','Repairing','Rebuilding','Upgrading'].includes(b.status);
-    m.children.forEach((rig,i)=>{
+    const workers=m.children.filter(child=>child.name!=='work-progress');
+    workers.forEach((rig,i)=>{
       rig.visible=i<(b.workers||1);
-      rig.getObjectByName('construction-tool').rotation.x=working?Math.sin(t*14+i)*.2:0;
+      rig.position.set(0,0,-i*.72);
+      const tool=rig.getObjectByName('construction-tool');
+      if(tool)tool.rotation.x=working?Math.sin(t*14+i)*.9-.4:0;
     });
+    const bar=m.getObjectByName('work-progress');
+    const plot=b.job&&this.game.plots.find(item=>item.id===b.job.id);
+    const work=plot?.work?.owner==='crew'?plot.work:null;
+    if(bar){
+      bar.visible=!!(working&&work);
+      if(work){
+        const frac=Math.max(.05,Math.min(1,1-work.left/Math.max(.001,work.time)));
+        bar.scale.set(frac,1,1);
+        bar.position.set(0,1.55,0);
+      }
+    }
     if(b.route[0])m.rotation.y=Math.atan2(b.route[0][0]-b.x,b.route[0][1]-b.z);
+  }
+
+  _syncApprovedMarks() {
+    const g=this.game;
+    const crew=g?.commanderBases?g.commanderBases[this.myPlayer]?.crew:g?.builders;
+    const ids=crew?.approved||[];
+    const key=ids.join(',');
+    if(this._zoneKey===key&&this._zoneGame===g)return;
+    this._zoneKey=key;this._zoneGame=g;
+    if(this._zoneMarks){this._zoneMarks.removeFromParent();this._disposeObject3D(this._zoneMarks);this._zoneMarks=null;}
+    if(!ids.length||!this.map)return;
+    const group=new THREE.Group();group.name='approved-zones';
+    for(const id of ids){
+      const plot=g.plots.find(item=>item.id===id);if(!plot)continue;
+      const radius=Math.max(.7,(plot.size||1)*.42);
+      const ring=new THREE.Mesh(new THREE.RingGeometry(radius,radius+.14,28),new THREE.MeshBasicMaterial({color:0xe7b44c,transparent:true,opacity:.45,depthWrite:false,side:THREE.DoubleSide}));
+      ring.rotation.x=-Math.PI/2;
+      ring.position.set(plot.cx,this.map.groundY(plot.cx,plot.cz)+.08,plot.cz);
+      group.add(ring);
+    }
+    this._zoneMarks=group;this.scene.add(group);
   }
 
   // Outline the one object the local hero can act on; presentation only.
@@ -9648,6 +9693,11 @@ class App {
     const heroNow = this.myHero();
     this.ui.setHeroSelected(!!heroNow && this._selection.has(heroNow.id));
     if (!game || game.over || this.replay) { this.ui.showBattleSelection(''); return; }
+    if (this._crewSelected) {
+      const crew = game.commanderBases ? game.commanderBases[this.myPlayer]?.crew : game.builders;
+      this.ui.showBattleSelection(crew ? `Builders · ${crew.workers || 1}` : 'Builders', crew ? builderStatus(game, crew) : '');
+      return;
+    }
     if (this._buildingSelection.size || (this._buildCardOpen && this._buildPlotId != null)) {
       const grouped = this._buildingSelection.size > 0;
       const plots = game.plots.filter(plot => grouped ? this._buildingSelection.has(plot.id) : plot.id === this._buildPlotId);
@@ -9669,8 +9719,11 @@ class App {
         } else this.ui.showBattleSelection(`${live.length} ${unit}`, this._summarizeSelected(live, label));
       } else if (plots[0] && game._ownsPlot(this.myPlayer, plots[0]) && !game.plotLocked(plots[0]) && game.firstSiegePlotVisible(plots[0])) {
         const plot = plots[0];
+        const crew = game.commanderBases ? game.commanderBases[this.myPlayer]?.crew : game.builders;
+        const marked = crew?.approved?.includes(plot.id) ? 'Approved' : 'Not approved';
+        const job = crew?.job?.id === plot.id && crew.reason ? crew.reason : marked;
         const details = fortificationFamily(plot)
-          ? `${plot.tiles.length} tile${plot.tiles.length === 1 ? '' : 's'}` : plot.tier ? 'Building' : 'Build site';
+          ? `${plot.tiles.length} tile${plot.tiles.length === 1 ? '' : 's'} · ${job}` : `${plot.tier ? 'Building' : 'Build site'} · ${job}`;
         this.ui.showBattleSelection(plot.name || PLOT_KINDS[plot.kind].name, details);
       } else this.ui.showBattleSelection('');
       return;
@@ -9923,8 +9976,7 @@ class App {
         case 'stance_push': e.preventDefault(); this._orderStance('attack'); break;
         case 'stance_rally': e.preventDefault(); this._armRally(); break;
         case 'workers_develop': case 'workers_maintain': case 'workers_fortify': case 'workers_expand':
-        case 'workers_keep': case 'workers_houses': case 'workers_farms': case 'workers_industry':
-        case 'workers_camps': case 'workers_towers': case 'workers_walls': case 'workers_support': case 'workers_outposts':
+        case 'workers_economy': case 'workers_defense': case 'workers_troops': case 'workers_workshop':
           e.preventDefault();
           if (!this.game.commanderBases && this.myPlayer !== 0) this.ui.showBanner('The host directs the shared colony crew.', 'info', 1600);
           else {
@@ -9933,6 +9985,10 @@ class App {
             else this.ui.showBanner('Found your colony before directing workers.', 'info', 1600);
           }
           break;
+        case 'workers_approve':
+          e.preventDefault();
+          this._armZone();
+          break;
         case 'tower_priority': this.issue({ t: 'towerpri', p: this.myPlayer, ...(this._buildCardOpen && this._buildPlotId != null ? { id: this._buildPlotId } : {}) }); break;
         case 'drop_item': this.issue({ t: 'drop', p: this.myPlayer, i: -1 }); break;
         case 'swap_set': this.issue({ t: 'swapset', p: this.myPlayer }); break;
@@ -9940,7 +9996,7 @@ class App {
         case 'lattice_panel': e.preventDefault(); this.ui.showCharacterSheet('lattice'); break;
         case 'mute': this.audio.setMuted(!this.audio.muted); this.ui.setMuteUI(this.audio.muted); break;
         case 'pause': e.preventDefault(); this.setSpeed(0); break;
-        case 'menu': if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed) {this.pendingAbility=null;this._attackMoveArmed=false;this._rallyArmed=false;break;}
+        case 'menu': if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed || this._zoneArmed) {this.pendingAbility=null;this._attackMoveArmed=false;this._rallyArmed=false;this._zoneArmed=false;break;}
           // Esc peels one layer at a time: the selection, then the building
           // panel, then an inspected enemy, then the menu.
           if ((this._selection.size || this._buildingSelection.size) && !this._heroIsOnlySelection()) { this._controlHero(); break; }
@@ -10099,6 +10155,7 @@ class App {
       if (startPlot) best = null;
       this._boxDrag={id:e.pointerId,x:e.clientX,y:e.clientY,shift:e.shiftKey,moved:false,
         enemy:!!best?.enemy,unit:best?.unit||null,world:best?.world||null,
+        zone:!!this._zoneArmed, ground:this._zoneArmed?this._groundUnderPointer(e, rect, {terrainOnly:true}):null,
         structure: startPlot && this._isSelectableBuilding(startPlot) ? startPlot : null};
       if (e.isTrusted && !this.pointerLock?.isLocked()) cv.setPointerCapture?.(e.pointerId);
     });
@@ -10114,6 +10171,11 @@ class App {
       this._boxDrag = null;
       this._paintSelectBox(null);
       if (drag.moved) {
+        if (this._zoneArmed && drag.zone && drag.ground) {
+          const end = this._groundUnderPointer(e, undefined, { terrainOnly: true });
+          if (end) this._approveRect(drag.ground, end);
+          return;
+        }
         this._boxSelect(drag, e);
         return;
       }
@@ -10131,6 +10193,12 @@ class App {
   // clears the selection on mouse.
   _clickSelect(drag, e) {
     const rect=this.canvas.getBoundingClientRect();
+    if (this._zoneArmed && !this.replay && e.button !== 2) {
+      const plot = drag.structure || this._plotUnderPointer(e);
+      if (plot && this.game._ownsPlot(this.myPlayer, plot)) this._toggleZone([plot.id]);
+      else this.ui.showBanner('Click one of your plots, or drag a box around them.', 'info', 1600);
+      return;
+    }
       if(!this.replay && this.game.level.castleFlagship && this.game.phase==='live'){
         const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),this.camera);
         const objects=[...this.buildingMeshes.values()].filter(r=>r.mesh.visible && r.mesh.userData.gatePlot != null).map(r=>r.mesh);
@@ -10171,6 +10239,14 @@ class App {
         this._lastUnitClick = { t: now, kind };
         this._selectUnits([drag.unit.id], { shift: drag.shift, toggle: true });
       }
+      return;
+    }
+    if (this._crewUnderPointer(e)) {
+      this._clearSelection();
+      this._closeBuildPanel();
+      this._crewSelected = true;
+      this._paintBattleSelectionSummary();
+      this.audio?.click?.();
       return;
     }
     this.ui._battlePanel = null;
@@ -10228,6 +10304,7 @@ class App {
       (!this.game.commanderBases || (u.hero ? this.game.heroes.indexOf(u) : u.ownerSeat) === this.myPlayer)));
     this._selection = new Set(applySelection(this._selection, live, { shift, toggle }));
     this._buildingSelection.clear();
+    this._crewSelected = false;
     this._closeBuildPanel();
     this._refreshSelectionPanel();
   }
@@ -10235,6 +10312,7 @@ class App {
   _clearSelection() {
     this._selection.clear();
     this._buildingSelection.clear();
+    this._crewSelected = false;
     this.ui._battlePanel = null;
   }
 
@@ -10444,10 +10522,79 @@ class App {
     return this._binds;
   }
 
+  _crewUnderPointer(e) {
+    const crew = this.game?.commanderBases ? this.game.commanderBases[this.myPlayer]?.crew : this.game?.builders;
+    if (!crew || crew.recover > 0 || !this.camera) return false;
+    const rect = this.canvas.getBoundingClientRect();
+    const world = new THREE.Vector3(crew.x, this.map.groundY(crew.x, crew.z) + 0.8, crew.z);
+    const screen = world.project(this.camera);
+    if (screen.z < -1 || screen.z > 1) return false;
+    const x = rect.left + (screen.x + 1) * rect.width / 2;
+    const y = rect.top + (1 - screen.y) * rect.height / 2;
+    return Math.hypot(x - e.clientX, y - e.clientY) < 28;
+  }
+
+  _armZone() {
+    if (!this.game || this.game.over || this.game.mode === 'labyrinth' || this.replay) return;
+    if (!this.game.commanderBases && this.myPlayer !== 0) {
+      this.ui.showBanner('The host directs the shared colony crew.', 'info', 1600);
+      return;
+    }
+    const crew = this.game.commanderBases ? this.game.commanderBases[this.myPlayer]?.crew : this.game.builders;
+    if (!crew) { this.ui.showBanner('Found your colony before directing workers.', 'info', 1600); return; }
+    this._zoneArmed = !this._zoneArmed;
+    this._rallyArmed = false;
+    this._attackMoveArmed = false;
+    this.pendingAbility = null;
+    this._crewSelected = true;
+    this._paintBattleSelectionSummary();
+    this.ui.showBanner(this._zoneArmed
+      ? 'Approve ground: click a plot or drag a box. Builders stay inside it. Right-click cancels.'
+      : 'Approve cancelled.', 'info', 2600);
+  }
+
+  _toggleZone(ids) {
+    const crew = this.game.commanderBases ? this.game.commanderBases[this.myPlayer]?.crew : this.game.builders;
+    const approved = new Set(crew?.approved || []);
+    const on = ids.some(id => !approved.has(id));
+    this.issue({ t: 'builderZone', p: this.myPlayer, ids, on });
+  }
+
+  _approveRect(a, b) {
+    const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x);
+    const z0 = Math.min(a.z, b.z), z1 = Math.max(a.z, b.z);
+    const ids = this.game.plots.filter(plot => this.game._ownsPlot(this.myPlayer, plot)
+      && plot.cx >= x0 && plot.cx <= x1 && plot.cz >= z0 && plot.cz <= z1).map(plot => plot.id);
+    if (!ids.length) { this.ui.showBanner('No plots in that box.', 'info', 1400); return; }
+    this.issue({ t: 'builderZone', p: this.myPlayer, ids, on: true });
+    this.ui.showBanner(`Approved ${ids.length} plot${ids.length === 1 ? '' : 's'} for builders.`, 'info', 1600);
+  }
+
+  _upgradeSelection() {
+    if (!this.game || this.game.phase !== 'live' || this.replay || this.game.over) return;
+    if (this._buildingSelection.size > 1) {
+      const offer = this.game.fortificationGroupOffers([...this._buildingSelection], this.myPlayer)[0];
+      if (offer) this._orderFortificationGroup({ b: offer.key, mode: offer.mode, cost: offer.cost });
+      else this.ui.showBanner('Those plots do not share one upgrade.', 'info', 1600);
+      return;
+    }
+    const id = this._buildPlotId;
+    const plot = id != null ? this.game.plots.find(item => item.id === id) : null;
+    if (!plot) { this.ui.showBanner('Select a plot, then Upgrade. A builder walks over and does the work.', 'info', 2200); return; }
+    if (plot.work) { this.ui.showBanner('That plot is already queued for builders.', 'info', 1600); return; }
+    const offers = this.game.plotOffers(plot);
+    const crew = this.game.commanderBases ? this.game.commanderBases[this.myPlayer]?.crew : this.game.builders;
+    const pref = crew?.branches?.[plot.kind];
+    const offer = (pref && pref !== 'ask' && offers.find(item => item.branch === pref)) || (offers.length === 1 ? offers[0] : null);
+    if (!offer) { this.ui.showBanner('Set a tower or wall type under Builders, then Upgrade.', 'info', 2200); return; }
+    this._orderPlot(plot.id, offer.branch || offer.key);
+  }
+
   _armRally() {
     if (!this.game || this.game.over || this.game.mode === 'labyrinth') return;
     this._rallyArmed = !this._rallyArmed;
     this._attackMoveArmed = false;
+    this._zoneArmed = false;
     this.pendingAbility = null;
     this.ui.showBanner(this._rallyArmed ? 'Choose a rally point. Left-click to confirm, right-click to cancel.' : 'Rally cancelled.', 'info', 2400);
   }
@@ -10462,6 +10609,11 @@ class App {
 
   _issuePointerOrder(e) {
     const picked = this._pickPointer(e);
+    if (this._zoneArmed && e.button === 2) {
+      this._zoneArmed = false;
+      this.ui.showBanner('Approve cancelled.', 'info', 1200);
+      return;
+    }
     if (this._rallyArmed) {
       if (e.button === 2) { this._rallyArmed = false; return; }
       if (e.button === 0 && picked.ground) {
@@ -11000,6 +11152,7 @@ class App {
     if (ab.target==='point' || ab.target==='enemy') {
       this._attackMoveArmed = false;
       this._rallyArmed = false;
+      this._zoneArmed = false;
       this.pendingAbility=slot;
       if (ab.key === 'assassinate') {
         this._attackMoveArmed = false;
@@ -12393,6 +12546,7 @@ class App {
       }
       this._syncUnits(t, dt);
       this._syncBuilder(t);
+      this._syncApprovedMarks();
       this._syncCrewYard();
       this._syncNests(t);
       this._syncLoot(t);
@@ -12577,6 +12731,9 @@ class App {
       this.ui.update(this.game, this.myPlayer, {
         canOrder,
         canClaim: canOrder && !this.paused && !this.missionIntro && !this._preparingBattlefield && this.ui.overlayHidden(),
+        crewSelected: !!this._crewSelected,
+        plotSelected: this._buildPlotId != null || this._buildingSelection.size > 0,
+        zoneArmed: !!this._zoneArmed,
       });
       if (this.game.over) this.ui.suppressPauseVeil();
       this._updateWaveApproach();

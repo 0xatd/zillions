@@ -2012,15 +2012,19 @@ export class Game {
       ...(owner.manualCrew ? { manualCrew: true } : {}),
       hp: mode === 'repair' ? cost * SIEGE.repairHpPerGold : 0,
     };
-    if (owner.manualCrew) {
+    if (owner.manualCrew && crew) {
       (crew.manualQueue ||= []).push(plot.id);
-      this.msg(`Crew upgrade queued · ${action.label || PLOT_KINDS[plot.kind].name}`, 'info');
+      const verb = { repair: 'Repairing', rebuild: 'Rebuilding', upgrade: 'Upgrading', build: 'Building' }[mode] || 'Building';
+      const label = action.label || PLOT_KINDS[plot.kind].name;
+      crew.reason = `${verb} ${label}: player order`;
+      this.msg(`${verb} queued for builders · ${label}`, 'info');
     }
     plot.payFx = 0.35;
     const h = this.heroes[owner.player | 0] || this.heroes[0];
+    const from = owner.manualCrew && crew ? crew : h;
     const [px, pz] = this.payPoint(plot, h);
     this.emit({
-      type: 'paycoin', fx: h?.x ?? px, fz: h?.z ?? pz, tx: px, tz: pz,
+      type: 'paycoin', fx: from?.x ?? px, fz: from?.z ?? pz, tx: px, tz: pz,
       n: Math.min(8, Math.max(2, Math.ceil(cost / 8))),
     });
     if (owner.owner !== 'crew') {
@@ -2079,7 +2083,9 @@ export class Game {
 
   requestPlotWork(plot, offer, player) {
     const crew = this.commanderBases?.[player]?.crew ?? this.builders;
-    const manualCrew = offer.mode === 'upgrade' && this.builderOpening && !!crew;
+    // The hero never constructs. A living crew walks to the plot and the
+    // timer runs only while that crew is on site. Labyrinth has no crew.
+    const manualCrew = !!crew && this.mode !== 'labyrinth';
     return this.beginWork(plot, offer, { owner: manualCrew ? 'crew' : 'hero', player, manualCrew });
   }
 
@@ -4545,7 +4551,7 @@ export class Game {
       case 'raiseGroup': this.orderRaiseGroup(c); break;
       case 'unraise': this.orderCancel(c); break;
       case 'heroUpgrade': this.upgradeHero(c.p || 0, c.key); break;
-      case 'builderOrder': case 'builderPause': case 'builderReserve': case 'builderDoctrine': builderCommand(this,c); break;
+      case 'builderOrder': case 'builderPause': case 'builderReserve': case 'builderDoctrine': case 'builderZone': builderCommand(this,c); break;
       case 'rally': this.setRally(c.x,c.z,c.p || 0); break;
       case 'stance': this.setStance(c.s, c.p || 0); break;
       case 'restoreRuin': {

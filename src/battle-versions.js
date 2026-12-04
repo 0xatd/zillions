@@ -1,11 +1,13 @@
 // Rooms, replays, and lockstep hashes describe the same simulation release.
 // 54: clearing yards moved out and a Field Kiln pays while the yard is held.
 // Protocol 53 is the stair and Keep-respawn release.
-export const BATTLE_VERSION = 54;
+// 55: construction and upgrades are crew jobs. The timer runs only while a
+// builder is on the plot, and automatic work stays inside approved ground.
+export const BATTLE_VERSION = 55;
 
-// 46: yard positions and kiln income change the Daily Siege simulation.
-// A replay from 45 does not reproduce this simulation.
-export const DAILY_SIM_VERSION = 46;
+// 47: crew jobs and approved ground change the Daily Siege simulation.
+// A replay from 46 does not reproduce this simulation.
+export const DAILY_SIM_VERSION = 47;
 
 // Saved battles have a separate schema and migration path.
 // 21: named clearing yards moved away from every fortress. Versions 12–20 still

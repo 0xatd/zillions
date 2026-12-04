@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { Game } from '../src/game.js';
+import { placeCrewAtWork } from '../src/builders.js';
 import { generatePlots } from '../src/plots.js';
 import { reachableFrom } from '../src/lanes.js';
 import {
@@ -344,7 +345,9 @@ function assertSiegeLoop(level) {
   game.exec({ t: 'raise', p: 0, id: house.id });
   assert.ok(game.gold < goldBefore, `${level.name} repair did not spend gold`);
   assert.equal(house.work?.mode, 'repair', `${level.name} repair did not start`);
+  assert.equal(house.work?.owner, 'crew', `${level.name} repair was not queued for builders`);
   assert.equal(b.hp, b.maxHp * 0.5, `${level.name} repair healed before the timer finished`);
+  assert.equal(placeCrewAtWork(game, game.builders, house), true, `${level.name} builders could not reach the repair`);
   const repairSteps = Math.ceil(house.work.time / (1 / 30)) + 2;
   for (let i = 0; i < repairSteps; i++) game._updatePlots(1 / 30);
   assert.ok(b.hp > b.maxHp * 0.5, `${level.name} repair did not restore health`);

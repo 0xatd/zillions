@@ -162,11 +162,12 @@ export const ACTIONS = [
     desc: 'Squads take lane nodes, then siege the hives.',
   },
   { id: 'stance_rally', name: 'Army: rally at point', scopes: ['battle'], context: 'army', default: 'f4', desc: 'Choose a point for the army to gather and hold.' },
-  { id: 'workers_develop', name: 'Builders: balanced', scopes: ['battle'], context: 'army', default: '0', builderNumber: true, desc: 'Balance income, camps and defenses.' },
+  { id: 'workers_develop', name: 'Builders: balanced', scopes: ['battle'], context: 'army', default: '0', builderNumber: true, desc: 'Let builders compare economy, defense, troops, and the workshop.' },
   ...Object.entries(BUILDER_FOCUS).map(([order, focus]) => ({
     id: 'workers_' + order, name: 'Builders: ' + focus.label, scopes: ['battle'], context: 'army',
     default: focus.key, builderNumber: true, desc: 'Focus construction on ' + focus.label.toLowerCase() + '.',
   })),
+  { id: 'workers_approve', name: 'Builders: approve area', scopes: ['battle'], context: 'army', default: '5', builderNumber: true, desc: 'Mark ground where builders may build and upgrade.' },
   { id: 'workers_maintain', name: 'Builders: maintain', scopes: ['battle'], context: 'army', default: '', desc: 'Repair and rebuild existing structures.' },
   { id: 'workers_fortify', name: 'Builders: fortify', scopes: ['battle'], context: 'army', default: '', desc: 'Build and upgrade defenses.' },
   { id: 'workers_expand', name: 'Builders: expand', scopes: ['battle'], context: 'army', default: '', desc: 'Develop secured frontier holdings.' },

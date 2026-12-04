@@ -365,9 +365,9 @@ test('number-row builder migration retires old defaults and preserves custom dig
     assert.equal(binds.workers_develop, '0');
     assert.equal(binds.workers_maintain, '');
     assert.equal(binds.workers_expand, 'j');
-    assert.equal(binds.workers_keep, '1');
-    assert.equal(binds.workers_houses, '2');
-    assert.equal(binds.workers_towers, '');
+    assert.equal(binds.workers_economy, '1');
+    assert.equal(binds.workers_defense, '2');
+    assert.equal(binds.workers_approve, '5');
     assert.equal(binds.lattice_panel, '6');
     assert.equal(binds.move_up, 'numpad8');
     assert.equal(loadFeel().lockMouse, false);

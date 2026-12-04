@@ -3,12 +3,13 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Game } from '../src/game.js';
+import { placeCrewAtWork } from '../src/builders.js';
 import {
   LEVELS, levelById, SIM_DT, TILE,
 } from '../src/config.js';
 
 const scriptPath = fileURLToPath(import.meta.url);
-const TOTAL_TICKS = 720;
+const TOTAL_TICKS = 860;
 const RESTORE_TICK = 360;
 const ticksArg = process.argv.find((arg) => arg.startsWith('--ticks='));
 const RUN_TICKS = ticksArg ? Math.max(1, Number(ticksArg.slice('--ticks='.length)) | 0) : TOTAL_TICKS;
@@ -78,6 +79,8 @@ function startFunding(game, kind) {
   hero.mz = 0;
   game.exec({ t: 'raise', p: 0, id: plot.id });
   assert.ok(plot.work, `${kind} should start construction`);
+  assert.equal(plot.work.owner, 'crew', `${kind} should be queued for builders`);
+  assert.equal(placeCrewAtWork(game, game.builders, plot), true, `${kind} builders should reach the plot`);
   return plot.id;
 }
 
@@ -110,7 +113,7 @@ function applyScriptedCommand(game, tick, activeFunding) {
     case 362:
       activeFunding.id = startFunding(game, 'tower');
       break;
-    case 492:
+    case 640:
       assert.ok(game.buildings.some((b) => b.kind === 'tower'), 'tower should finish building');
       break;
     case 218: {
@@ -137,11 +140,11 @@ function applyScriptedCommand(game, tick, activeFunding) {
     case 365:
       game.exec({ t: 'cast', p: 0 });
       break;
-    case 390:
+    case 660:
       activeFunding.id = startFunding(game, 'house');
       assert.equal(game.phase, 'live', 'building should happen while the siege keeps running');
       break;
-    case 510:
+    case 820:
       assert.ok(game.plots.find((p) => p.id === activeFunding.id)?.tier >= 1, 'house should finish building during the wave');
       break;
     case 430:

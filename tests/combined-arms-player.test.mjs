@@ -6,6 +6,7 @@ import { TerrainField } from '../src/terrain.js';
 import { generatePlots } from '../src/plots.js';
 import { fogMobileSources } from '../src/fog-of-war.js';
 import { alliedMatchup } from '../src/combined-arms.js';
+import { placeCrewAtWork } from '../src/builders.js';
 
 const terrain = id => {
   const level = levelById(id);
@@ -22,6 +23,8 @@ function build(game, plot, branch) {
   game.exec({ t: 'raise', id: plot.id, b: branch, p: 0 });
   assert.ok(plot.work);
   assert.equal(game.gold, gold - offer.cost);
+  assert.equal(plot.work.owner, 'crew');
+  assert.equal(placeCrewAtWork(game, game.builders, plot), true);
   game._updatePlots(offer.time + SIM_DT);
 }
 

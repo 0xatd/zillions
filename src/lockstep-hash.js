@@ -30,6 +30,9 @@ import { EQUIP_SLOTS, MOD_KEYS, hashString } from './items.js';
 // 54: named clearing yards stand farther from every fortress, and a Field Kiln
 // on them pays gold. A protocol-53 peer still uses the old yards and never
 // pays that kiln, so it cannot share a room.
+// 55: construction and upgrades are crew jobs. The timer runs only while a
+// builder is on the plot, and automatic work stays inside approved ground.
+// A protocol-54 peer still finishes work on a timer, so it cannot share a room.
 export const SIM_HASH_SALT = BATTLE_VERSION;
 
 export function stateHash(g) {

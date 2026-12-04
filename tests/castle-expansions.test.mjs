@@ -5,6 +5,7 @@ import {CASTLE_FLAGSHIP_ID,enableLocalCastleTrial,levelById} from '../src/config
 import {TerrainField} from '../src/terrain.js';
 import {stateHash} from '../src/lockstep-hash.js';
 import {castleSideResult} from '../src/castle-relations.js';
+import {placeCrewAtWork} from '../src/builders.js';
 test('previous charter-format save retains its equal 56-gold opening: stone keep vs held/raided annex; defended takeover, contention, restore',()=>{
  enableLocalCastleTrial();const l=levelById(CASTLE_FLAGSHIP_ID),map=new TerrainField(l.seed,l.theme,{size:l.size,nests:0}),party=['scott','danny','john'];
  const make=s=>new Game(map,'normal',party,s,l.id,'battle-or-ally',{rngSeed:973});
@@ -20,7 +21,10 @@ test('previous charter-format save retains its equal 56-gold opening: stone keep
  const tall=make(snap),wide=make(snap),raided=make(snap);
  const hero=tall.heroes[0],hq=tall.hqFor(0),before=tall.goldFor(0);
  hero.x=hq.cx;hero.z=hq.cz+2;assert.equal(tall.buildTargetFor(hero).plot.kind,'hq');
- tall.exec({t:'raise',id:hq.plotId,p:0});tall._updatePlots(20);assert.equal(tall.goldFor(0),before-56);
+ tall.exec({t:'raise',id:hq.plotId,p:0});
+ const keepPlot=tall.plots.find(p=>p.id===hq.plotId);
+ assert.equal(placeCrewAtWork(tall,tall.commanderBases[0].crew,keepPlot),true);
+ tall._updatePlots(20);assert.equal(tall.goldFor(0),before-56);
  for(const g of [wide,raided]){
    arrive(g,0,s);const count=units(g);assert.equal(g.expansionQuote(0,s).goldCost,56);buy(g,0,s);buy(g,0,s);
    assert.equal(g.goldFor(0),before-56);assert.equal(g.expansionAt(s).ownerSeat,0);assert.equal(units(g),count);

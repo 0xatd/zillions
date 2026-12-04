@@ -4,6 +4,7 @@ import {Game} from '../src/game.js';
 import {TerrainField} from '../src/terrain.js';
 import {constructionSeconds, levelById, SIM_DT} from '../src/config.js';
 import {stateHash} from '../src/lockstep-hash.js';
+import {placeCrewAtWork} from '../src/builders.js';
 
 function fresh(seedLevel = 5) {
   const level = levelById(seedLevel);
@@ -26,6 +27,12 @@ function stepsFor(work) {
   return Math.ceil((work?.time || 0) / SIM_DT) + 2;
 }
 
+function finish(game, plot) {
+  assert.equal(plot.work.owner, 'crew', 'builders own the job, not the hero');
+  assert.equal(placeCrewAtWork(game, game.builders, plot), true);
+  for (let i = 0; i < stepsFor(plot.work); i++) game._updatePlots(SIM_DT);
+}
+
 test('construction time stays inside a few seconds and scales with cost', () => {
   assert.equal(constructionSeconds(8, 'build'), 3);
   assert.ok(constructionSeconds(20, 'build') > 3);
@@ -43,8 +50,10 @@ test('a build pays up front, stays inactive, then becomes active on the timer', 
   const gold = game.gold;
   game.exec({ t: 'raise', p: 0, id: plot.id });
   assert.equal(game.gold, gold - offer.cost);
+  assert.equal(plot.work.owner, 'crew');
   assert.equal(plot.tier, 0);
   assert.equal(game.buildings.some((b) => b.plotId === plot.id), false);
+  assert.equal(placeCrewAtWork(game, game.builders, plot), true);
   game._updatePlots(SIM_DT);
   assert.equal(plot.tier, 0, 'one tick must not finish a multi-second build');
   for (let i = 0; i < stepsFor(plot.work); i++) game._updatePlots(SIM_DT);
@@ -81,6 +90,8 @@ test('an upgrade keeps the current building working until the timer ends', () =>
   stand(game, plot);
   game.exec({ t: 'raise', p: 0, id: plot.id });
   assert.equal(plot.work.mode, 'upgrade');
+  assert.equal(plot.work.owner, 'crew');
+  assert.equal(placeCrewAtWork(game, game.builders, plot), true);
   assert.equal(plot.tier, 1);
   assert.equal(building.alive, true);
   assert.equal(building.def.count, before);
@@ -111,7 +122,7 @@ test('a branch is applied when construction finishes and cancel does not consume
   assert.equal(plot.branch, null);
   assert.equal(plot.tier, 2);
   game.exec({ t: 'raise', p: 0, id: plot.id, b: 'ballista' });
-  for (let i = 0; i < stepsFor(plot.work); i++) game._updatePlots(SIM_DT);
+  finish(game, plot);
   assert.equal(plot.branch, 'ballista');
   assert.equal(plot.tier, 3);
 });
@@ -153,6 +164,8 @@ test('two peers with the same build orders stay in lockstep, including a mid-bui
   const restored = new Game(map(), 'normal', 'scott', a.snapshot(), level.id);
   assert.equal(stateHash(restored), stateHash(a));
   assert.equal(restored.plots.find((item) => item.id === plotA.id).work.left, plotA.work.left);
+  assert.equal(placeCrewAtWork(a, a.builders, plotA), true);
+  assert.equal(placeCrewAtWork(restored, restored.builders, restored.plots.find((item) => item.id === plotA.id)), true);
   for (let i = 0; i < stepsFor(plotA.work); i++) {
     a._updatePlots(SIM_DT);
     restored._updatePlots(SIM_DT);
