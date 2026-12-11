@@ -149,8 +149,10 @@ Supabase stores accounts, usernames, rooms, chat, characters, inventories,
 wallets, stats, and match history. Private Realtime relays signed-in player
 commands; invite links use WebRTC with a Realtime fallback. Watch uses WebRTC. The
 backend does not run the combat simulation. Room cards show the host's
-committed map, mode, and difficulty. A dropped co-op player can rejoin from
-the same tab; the host sends a fresh snapshot and the match continues.
+committed map, mode, and difficulty. To return to a public battle, open
+Custom Games, select your active lobby and choose Rejoin. This restores
+your existing guest seat even in a full room. For an invite link, reopen
+the link in the same tab. The host sends a fresh snapshot in either case.
 
 ## Heroes
 

@@ -872,41 +872,45 @@ export class OnlineLobby {
   }
 
   async joinGame(game, unlockedLevel = 1) {
-    if (game.custom && game.status === 'open') {
+    if (game.custom && (game.status === 'open' || game.status === 'in_game')) {
       const latest = await this.findByCode(game.join_code);
       if (!latest || latest.id !== game.id) throw new Error('This room has closed.');
       game = latest;
     }
     assertRoomCompatibility(game);
     const existing = (game._players || []).find(player => player.user_id === this.me.id);
-    if (!existing && game.status === 'in_game') throw new Error('This match has already started.');
+    const rejoining = game.status === 'in_game';
+    if (rejoining && !canRejoinRoom(game, this.me.id)) throw new Error('This match has already started.');
     const capacity = Math.min(game.max_players || 4, lobbySeatLimit(game.level, game.mode));
     const reservations = normalizeHostSlots(game.metadata?.hostSlots, capacity, game._players?.map(player => player.seat) || [1]);
     const seat = existing?.seat || nextAvailableRoomSeat(game._players || [], capacity, reservations);
     if (seat == null) throw new Error('This room is full. Refresh the browser and choose another room.');
-    this.game = game;
-    const localPlayer = {
+    const presence = { connection_state: 'online', last_seen_at: new Date().toISOString() };
+    const localPlayer = rejoining ? { ...existing, ...presence } : {
       room_id: game.id,
       user_id: this.me.id,
       seat,
       display_name: this.me.name,
       hero: this.me.hero,
       ready: false,
-      connection_state: 'online',
       unlocked_level: Math.max(1, Number(unlockedLevel) || 1),
-      last_seen_at: new Date().toISOString(),
+      ...presence,
     };
-    const { error } = await this.sb.from('room_players').upsert(localPlayer, { onConflict: 'room_id,user_id' });
-    if (error) throw new Error(error.message);
+    // The room can change after the listing was read. Never insert a seat
+    // or overwrite the original hero/Ready vote in a running battle.
+    if (rejoining) {
+      const { data, error } = await this.sb.from('room_players').update(presence)
+        .eq('room_id', game.id).eq('user_id', this.me.id).eq('seat', seat).select('seat').maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!data) throw new Error('Your seat is no longer available.');
+    } else {
+      const { error } = await this.sb.from('room_players').upsert(localPlayer, { onConflict: 'room_id,user_id' });
+      if (error) throw new Error(error.message);
+    }
     this._seatedRoomId = game.id;
     this._localRoomPlayer = localPlayer;
-    this.game = roomToGame({
-      ...game,
-      room_players: [
-        ...(game._players || []).filter((player) => player.user_id !== this.me.id),
-        localPlayer,
-      ],
-    });
+    const players = [...(game._players || []).filter(player => player.user_id !== this.me.id), localPlayer];
+    this.game = { ...game, _players: players, players: players.length };
     await this._joinGameChannel(game.id, false);
     this._installPageHide();
     await this.refreshCurrentGame();

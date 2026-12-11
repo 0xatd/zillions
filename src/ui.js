@@ -1231,8 +1231,10 @@ export class UI {
     if (host) { host.textContent = 'Host game'; host.disabled = !map?.supportsHosting; }
     this.root.querySelector('#l-create-join').disabled = !!this._customOffline || !!this._customSignInRequired;
     if (join) {
-      join.textContent = 'Join';
-      join.disabled = !game || Number(game.players) >= Number(game.max_players || 4) || game.status !== 'open' || game.protocol_compatible === false;
+      const rejoining = game?.status === 'in_game' && game.canRejoin;
+      const openSeat = game?.status === 'open' && Number(game.players || 1) < Number(game.max_players || 4);
+      join.textContent = rejoining ? 'Rejoin' : 'Join';
+      join.disabled = (!openSeat && !rejoining) || game?.protocol_compatible === false;
       join.hidden = join.disabled;
     }
     if (note) {
@@ -2746,7 +2748,7 @@ export class UI {
     const controls = setupScreen.querySelector('#setup-controls');
     const matchOptions = setupScreen.querySelector('#match-options');
     matchOptions.open = false;
-    matchOptions.hidden = !matchLobby;
+    matchOptions.hidden = !matchLobby || online?.status === 'in_game';
     if (matchLobby) matchOptions.append(controls);
     else setupScreen.querySelector('.setup-scroll').prepend(controls);
     this._refreshMatchOptions();
