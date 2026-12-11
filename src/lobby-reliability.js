@@ -1,3 +1,4 @@
+import { roomMapName } from './custom-map-catalog.js';
 import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
 import { lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { CASTLE_FLAGSHIP_ID, isKitHold } from './config.js';
@@ -23,12 +24,15 @@ export function publicRoomMapAllowed(level, mode, custom) {
 
 export function roomSetupFromRow(game) {
   const metadata = game?.metadata || {};
-  const mode = metadata.mode || game?.mode || 'campaign';
+  const level = Math.max(1, Number(metadata.level || game?.level || 1) || 1);
+  const rawMode = metadata.mode || game?.mode;
+  const mode = ['survival','labyrinth','battle-or-ally'].includes(rawMode) ? rawMode : 'campaign';
   return {
-    level: Math.max(1, Number(metadata.level || game?.level || 1) || 1),
-    mode: ['survival','labyrinth','battle-or-ally'].includes(mode) ? mode : 'campaign',
+    level,
+    mode,
     difficulty: game?.difficulty || metadata.difficulty || 'normal',
-    mapName: metadata.mapName || game?.mapName || null,
+    // Older hosts left metadata.mapName at its original preview value.
+    mapName: roomMapName(level, mode),
     setupRevision: Number(metadata.setupRevision || game?._setupRevision || 0) || 0,
   };
 }
@@ -55,6 +59,7 @@ export function committedSetupPatch(game, fields = {}, revision = 1) {
     setupRevision: Number(revision) || 1,
   };
   if (!publicRoomMapAllowed(metadata.level,metadata.mode,game?.custom || metadata.kind === 'custom')) throw new Error('This map and mode cannot be hosted together.');
+  metadata.mapName = roomMapName(metadata.level, metadata.mode);
   if (fields.hostSlots) {
     metadata.hostSlots = normalizeHostSlots(fields.hostSlots, lobbySeatLimit(metadata.level, metadata.mode), game?._players?.map(player => player.seat) || [1]);
   } else if (current.level !== metadata.level || current.mode !== metadata.mode) {
@@ -91,7 +96,7 @@ export function mergeRefreshedRoom(local, remote) {
     level: local.level,
     mode: local.mode,
     difficulty: local.difficulty,
-    mapName: metadata.mapName || remote.mapName || null,
+    mapName: roomMapName(metadata.level, metadata.mode),
     _setupRevision: localRev,
   };
 }

@@ -8,6 +8,10 @@ function deferred() {
     select() { return this; },
     eq() { return this; },
     maybeSingle() { return promise; },
+    in() { return this; },
+    gt() { return this; },
+    order() { return this; },
+    limit() { return promise; },
   };
   return { query, resolve };
 }
@@ -39,6 +43,21 @@ await older;
 
 assert.equal(lobby.game.players, 2, 'an older room read must not erase a newly joined player');
 assert.deepEqual(renders, [2], 'only the newest room snapshot may render');
+
+const oldList = deferred();
+const newList = deferred();
+const lists = [oldList.query, newList.query];
+const cards = [];
+const browser = new OnlineLobby({ onGames: ([game]) => cards.push([game.mapName, game.difficulty]) });
+browser.sb = { from: () => lists.shift() };
+const previous = browser.refreshGames();
+const latest = browser.refreshGames();
+const preview = { kind: 'custom', level: 5, mapName: 'The Black Vale' };
+newList.resolve({ data: [{ ...base, difficulty: 'casual', metadata: { ...preview, level: 1 } }] });
+await latest;
+oldList.resolve({ data: [{ ...base, difficulty: 'normal', metadata: preview }] });
+await previous;
+assert.deepEqual(cards, [['Greenfall Marches', 'casual']], 'a late room list must not roll back the visible setup');
 
 // Supabase can briefly return an incomplete nested relationship immediately
 // after a successful seat upsert. The local client must retain its own verified
