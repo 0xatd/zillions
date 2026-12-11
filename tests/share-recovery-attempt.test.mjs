@@ -15,7 +15,7 @@ function endpoints(){
  const host={peers:[peer],netMode:true,game:{snapshot:()=>({diff:'normal'})},_windowHistory:new Map(),simFrame:180,_sharedMatchFields:()=>({})};
  const guest={_sharedMatch:m=>m,mpRole:'guest',_shareCode:'abc',net:{send:m=>guestPackets.push(m)},_sharePublish:m=>share.push(m),ui:{setWaiting(){},showBanner(){}},loads:0,async startGame(){this.loads++}};
  for(const n of ['_onHostMsg','_sendGuestResync'])host[n]=method(n);
- for(const n of ['_onGuestMsg','_shareSendCatchup','_requestMissingWindow','_canAskForSnapshot','_askForSnapshot','_finishRecovery','_recoveryId'])guest[n]=method(n);
+ for(const n of ['_onGuestMsg','_shareSendCatchup','_teardownShare','_cancelGuestRestore','_leaveOnlineRoom','_handleRoomClosed','_requestMissingWindow','_canAskForSnapshot','_askForSnapshot','_finishRecovery','_recoveryId'])guest[n]=method(n);
  return {host,guest,guestPackets,hostPackets,share,tick};
 }
 test('lost request/response retry without duplicate costly rebuilds; lost ACK is safe',async()=>{
@@ -124,4 +124,68 @@ test('an expired asset fetch cannot mount its old map or dismiss a newer load', 
   assert.equal(app._preparingBattlefield, true);
   assert.equal(loading.at(-1), true);
   assert.equal(app.game, undefined);
+});
+
+test('leaving an invite during a cold load discards the old restore', async () => {
+  const { guest } = endpoints();
+  let finish;
+  let loadVisible = true;
+  guest.ui.setDeploymentLoading = on => { loadVisible = on; };
+  guest._stopShareHeartbeat = () => {};
+  guest.startGame = () => new Promise(resolve => { finish = resolve; });
+  await guest._onGuestMsg({ t: 'resync', snap: { diff: 'normal' }, you: 1, frame: 180 });
+  guest._teardownShare();
+  finish();
+  await new Promise(setImmediate);
+  assert.equal(guest.simFrame, undefined, 'an abandoned snapshot cannot advance the guest');
+  assert.equal(guest._resyncing, false);
+  assert.equal(guest._resyncBuffer, null);
+  assert.equal(loadVisible, false);
+});
+
+test('the established host can end an invitation while the guest is reloading it', async () => {
+  const { guest, guestPackets } = endpoints();
+  let reloads = 0;
+  guest._customBattle = true;
+  guest._reloadAfterMatch = () => { reloads++; };
+  guest._stopShareHeartbeat = () => {};
+  guest.ui.setDeploymentLoading = () => {};
+  guest.startGame = () => new Promise(() => {});
+  await guest._onGuestMsg({ t: 'resync', snap: { diff: 'normal' }, you: 1, frame: 180 });
+  await guest._onGuestMsg({ t: 'customHostEnded', code: 'other' });
+  assert.equal(reloads, 0);
+  await guest._onGuestMsg({ t: 'customHostEnded', code: 'abc' });
+  assert.equal(reloads, 1);
+  assert.deepEqual(guestPackets, [{ t: 'customHostEndedAck' }]);
+  assert.equal(guest._resyncBuffer, null);
+});
+
+test('account room closure and canceled rejoin both retire the pending snapshot', async () => {
+  for (const action of ['close', 'leave', 'staging']) {
+    const { guest } = endpoints();
+    const calls = [];
+    guest._shareCode = null;
+    guest.peers = [];
+    guest.lobby = {
+      game: { status: action === 'staging' ? 'open' : 'in_game' },
+      _clearRoomState: () => calls.push('clear'),
+      leaveRoom: async () => calls.push('delete'),
+      endGame: async () => calls.push('offline'),
+    };
+    guest._releaseRoomLease = () => {};
+    Object.assign(guest.ui, { setDeploymentLoading() {}, showLobby() {}, onlineStatus() {} });
+    let finish;
+    if (action !== 'staging') {
+      guest.startGame = () => new Promise(resolve => { finish = resolve; });
+      await guest._onGuestMsg({ t: 'resync', snap: { diff: 'normal' }, you: 1, frame: 180 });
+    }
+    if (action === 'close') guest._handleRoomClosed();
+    else await guest._leaveOnlineRoom();
+    finish?.();
+    await new Promise(setImmediate);
+    assert.deepEqual(calls, [action === 'close' ? 'clear' : action === 'leave' ? 'offline' : 'delete']);
+    assert.equal(guest.mpRole, null);
+    assert.equal(guest.simFrame, undefined);
+    assert.ok(!guest._resyncing);
+  }
 });

@@ -5640,7 +5640,19 @@ class App {
     if (this._shareLobby) this._onShareLobby(this._shareLobby);
   }
 
+  _cancelGuestRestore() {
+    // Invalidate the pending startGame before the old tab can mount its
+    // battlefield over the menu or clear a newer attempt's window buffer.
+    this._resyncBuffer = null;
+    this._resyncing = false;
+    this._pendingRecovery = null;
+    this._loadingZoom = false;
+    this.ui.setDeploymentLoading(false);
+    this.ui.setWaiting(false);
+  }
+
   _teardownShare() {
+    if (this._resyncing) this._cancelGuestRestore();
     this._shareGeneration = (this._shareGeneration || 0) + 1;
     this._shareBeginLoading = false;
     this._shareBeginAcked = false;
@@ -5682,8 +5694,11 @@ class App {
     // Only the established host peer can end this invitation. A temporary
     // disconnect or public browser announcement must never eject a guest.
     if(m.t==='customHostEnded') {
-      if(this.mpRole==='guest' && this.netMode && this._customBattle && this._shareCode && this._shareCode===m.code){
-        this.net?.send({t:'customHostEndedAck'});this._reloadAfterMatch();
+      if (this.mpRole === 'guest' && (this.netMode || this._resyncing) && this._customBattle
+          && this._shareCode && this._shareCode === m.code) {
+        this.net?.send({ t: 'customHostEndedAck' });
+        if (this._resyncing) this._cancelGuestRestore();
+        this._reloadAfterMatch();
       }
       return;
     }
@@ -6391,6 +6406,7 @@ class App {
 
   _handleRoomClosed(reason = 'host_closed') {
     if (!this.lobby?.game || this.mpRole === 'host') return;
+    if (this._resyncing) this._cancelGuestRestore();
     clearTimeout(this._lobbyConnectionWatchdog);
     for (const peer of this.peers) { try { peer.destroy(); } catch { /* closed */ } }
     try { this.net?.destroy(); } catch { /* closed */ }
@@ -6415,9 +6431,13 @@ class App {
       this.ui.showLobby();
       return;
     }
+    if (this._resyncing) this._cancelGuestRestore();
     this.ui.onlineStatus('Leaving room…');
     try {
-      await this.lobby.leaveRoom();
+      // Canceling a rejoin is a disconnect from a running match. Keep
+      // the guest seat available instead of deleting it as staging does.
+      if (this.mpRole === 'guest' && this.lobby.game.status === 'in_game') await this.lobby.endGame();
+      else await this.lobby.leaveRoom();
       this._releaseRoomLease();
       for (const peer of this.peers) { try { peer.destroy(); } catch { /* closed */ } }
       if (this.net) { try { this.net.destroy(); } catch { /* closed */ } }
