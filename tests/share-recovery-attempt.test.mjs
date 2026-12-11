@@ -15,7 +15,7 @@ function endpoints(){
  const host={peers:[peer],netMode:true,game:{snapshot:()=>({diff:'normal'})},_windowHistory:new Map(),simFrame:180,_sharedMatchFields:()=>({})};
  const guest={_sharedMatch:m=>m,mpRole:'guest',_shareCode:'abc',net:{send:m=>guestPackets.push(m)},_sharePublish:m=>share.push(m),ui:{setWaiting(){},showBanner(){}},loads:0,async startGame(){this.loads++}};
  for(const n of ['_onHostMsg','_sendGuestResync'])host[n]=method(n);
- for(const n of ['_onGuestMsg','_requestMissingWindow','_canAskForSnapshot','_askForSnapshot','_finishRecovery','_recoveryId'])guest[n]=method(n);
+ for(const n of ['_onGuestMsg','_shareSendCatchup','_requestMissingWindow','_canAskForSnapshot','_askForSnapshot','_finishRecovery','_recoveryId'])guest[n]=method(n);
  return {host,guest,guestPackets,hostPackets,share,tick};
 }
 test('lost request/response retry without duplicate costly rebuilds; lost ACK is safe',async()=>{
@@ -41,4 +41,87 @@ test('untagged fresh-page catchup still restores; old page tagged reply does not
  await guest._onGuestMsg({t:'resync',recovery:crypto.randomUUID()});assert.equal(guest.loads,0);
  host._sendGuestResync(0);await guest._onGuestMsg(hostPackets[0]);await new Promise(setImmediate);
  assert.equal(guest.loads,1);assert.equal(guest.simFrame,180);
+});
+
+test('a slow reload banks windows without restarting the battlefield on a catch-up response', async () => {
+  const { guest, tick, share } = endpoints();
+  guest._shareSelf = 'guest';
+  guest._shareLobby = { started: true, seats: [{ id: 'guest' }] };
+  let finish;
+  guest.startGame = () => {
+    guest.loads++;
+    return new Promise(resolve => { finish = resolve; });
+  };
+  const snapshot = { t: 'resync', snap: { diff: 'normal' }, you: 1, frame: 180 };
+  await guest._onGuestMsg(snapshot);
+  await guest._onGuestMsg({ t: 'w', w: 90, c: [{ t: 'stance', s: 'follow' }] });
+  tick(11000); // A cold page still fetching assets after the ordinary repair timeout.
+  guest._shareSendCatchup();
+  assert.equal(share.length, 0, 'do not request another snapshot during loading');
+  await guest._onGuestMsg({ ...snapshot, frame: 510 });
+  assert.equal(guest.loads, 1, 'a second in-flight reply cannot restart loading');
+  finish();
+  await new Promise(setImmediate);
+  assert.equal(guest.simFrame, 180);
+  assert.deepEqual(guest.inbox.get(90), [{ t: 'stance', s: 'follow' }]);
+  assert.equal(guest._resyncing, false);
+});
+
+test('a stalled reload can still request another snapshot after the loading deadline', async () => {
+  const { guest, tick, share } = endpoints();
+  guest._shareSelf = 'guest';
+  guest._shareLobby = { started: true, seats: [{ id: 'guest' }] };
+  guest.startGame = () => new Promise(() => {});
+  await guest._onGuestMsg({ t: 'resync', snap: { diff: 'normal' }, you: 1, frame: 180 });
+  tick(91000);
+  guest._shareSendCatchup();
+  assert.deepEqual(share, [{ t: 'catchup' }]);
+});
+
+test('a timed-out warm repair cannot clear its replacement’s window buffer', async () => {
+  const { guest, tick } = endpoints();
+  const loads = [];
+  guest.game = {};
+  guest.startGame = () => new Promise(resolve => loads.push(resolve));
+  const snapshot = { t: 'resync', snap: { diff: 'normal' }, you: 1, frame: 180 };
+  await guest._onGuestMsg(snapshot);
+  tick(8100);
+  await guest._onGuestMsg({ ...snapshot, frame: 420 });
+  assert.equal(loads.length, 2);
+  await guest._onGuestMsg({ t: 'w', w: 210, c: [] });
+  loads[0]();
+  await new Promise(setImmediate);
+  assert.equal(guest._resyncing, true);
+  assert.equal(guest._resyncBuffer.has(210), true);
+  loads[1]();
+  await new Promise(setImmediate);
+  assert.equal(guest.simFrame, 420);
+  assert.deepEqual(guest.inbox.get(210), []);
+});
+
+test('an expired asset fetch cannot mount its old map or dismiss a newer load', async () => {
+  const start = src.indexOf('  async startGame(');
+  const end = src.indexOf('  _mountMatchView(', start);
+  const startGame = new Function('isCompatibleSnapshot', 'levelById', 'inboxForMatchStart',
+    'return ({' + src.slice(start, end) + '}).startGame')(() => true, () => ({}), () => new Map());
+  const loading = [];
+  let finish;
+  const app = {
+    _resyncBuffer: new Map(),
+    _isCustomBattle: () => true,
+    _finishMissionIntro() {},
+    _ensurePresentation() {},
+    ui: { setDeploymentLoading: visible => loading.push(visible) },
+    audio: { init() {} },
+    _loadArt: () => new Promise(resolve => { finish = resolve; }),
+  };
+  const old = startGame.call(app, 'normal', null,
+    { role: 'guest', myPlayer: 1, resyncBuffer: app._resyncBuffer }, { level: 1 });
+  app._resyncBuffer = new Map();
+  app._preparingBattlefield = true;
+  finish();
+  await old;
+  assert.equal(app._preparingBattlefield, true);
+  assert.equal(loading.at(-1), true);
+  assert.equal(app.game, undefined);
 });
