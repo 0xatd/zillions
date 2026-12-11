@@ -25,7 +25,8 @@ try {
       game.foundCity(0, 0);
       const plot = game.plots.find(p => p.kind === 'tower' && game.plotOffers(p).length);
       game.exec({ t: 'raise', p: 0, id: plot.id });
-      for (let tick = 0; tick < 5; tick++) game.update(1 / 15);
+      const { SIM_DT } = await import('/src/config.js');
+      for (let tick = 0; tick < 0.3 / SIM_DT; tick++) game.update(SIM_DT);
       app._updateTutorial(0);
     });
     const action = page.locator('#coach-action');
