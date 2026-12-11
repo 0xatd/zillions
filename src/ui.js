@@ -210,6 +210,14 @@ export class UI {
     builderToggle.onclick = () => {
       showBuilderMenu(builderToggle, builderOptions, builderOptions.classList.contains('hidden'));
     };
+    q('#builder-approve').onclick = () => {
+      showBuilderMenu(builderToggle, builderOptions, false);
+      this.cb.onApproveZone?.();
+    };
+    q('#builder-balanced').onclick = () => {
+      showBuilderMenu(builderToggle, builderOptions, false);
+      this.cb.onBuilder?.({ t: 'builderOrder', s: 'develop' });
+    };
     q('#buildbar').onclick = event => {
       const approve = event.target.closest('[data-approve-zone]');
       if (approve && !approve.disabled) { this.cb.onApproveZone?.(); return; }
@@ -3406,9 +3414,13 @@ export class UI {
         growthButton.dataset.facility = growth.id;
         if (growthButton.textContent !== growth.label) growthButton.textContent = growth.label;
       }
-      this.root.querySelector('#builder-status').textContent=builderState+workforce;
-      this.root.querySelector('#builder-toggle').title = builderState + workforce + (growth ? ` · ${growth.label}` : '');
       const focusTitle = BUILDER_ORDERS[b.order] || BUILDER_ORDERS.develop;
+      const count = b.approved?.length ?? 0;
+      const status = controls.crewSelected
+        ? `${focusTitle} · ${count} plot${count === 1 ? '' : 's'} approved`
+        : builderState + workforce;
+      this.root.querySelector('#builder-status').textContent = status;
+      this.root.querySelector('#builder-toggle').title = builderState + workforce + (growth ? ` · ${growth.label}` : '');
       const reserve=this.root.querySelector('#builder-reserve'),pause=this.root.querySelector('#builder-pause');
       const buildFocus = !!(controls.crewSelected || controls.plotSelected);
       this._buildCommands = buildFocus;
@@ -3419,6 +3431,14 @@ export class UI {
         const pressed = String(option.dataset.builderOrder === b.order);
         if (option.getAttribute('aria-pressed') !== pressed) option.setAttribute('aria-pressed', pressed);
       }
+      const startApproval = builder.querySelector('#builder-approve');
+      startApproval.disabled = sharedGuest;
+      const approvalLabel = controls.zoneArmed ? 'Cancel approval' : 'Approve ground';
+      if (startApproval.textContent !== approvalLabel) startApproval.textContent = approvalLabel;
+      const balanced = builder.querySelector('#builder-balanced');
+      // Reissuing the current order cancels and replans any automatic job.
+      balanced.disabled = sharedGuest || (b.order === 'develop' && !b.paused);
+      balanced.setAttribute('aria-pressed', String(b.order === 'develop'));
       const approve = buildbar.querySelector('[data-approve-zone]');
       approve.disabled = sharedGuest;
       approve.setAttribute('aria-pressed', String(!!controls.zoneArmed));
