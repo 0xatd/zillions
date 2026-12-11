@@ -339,12 +339,19 @@ export function placeCrewAtWork(g, crew, plot) {
 
 export function builderStatus(game, crew = game.builders) {
   if (!crew) return '';
-  const plot = crew.job && game.plots.find(candidate => candidate.id === crew.job.id);
-  if (!plot) return crew.reason || crew.status;
+  // The last reason can describe a later order in the queue. Read the
+  // current job from its plot without changing the synchronized crew state.
+  const id = crew.job?.id ?? crew.manualQueue?.[0];
+  const plot = id != null && game.plots.find(candidate => candidate.id === id);
+  if (!plot || (!crew.job && !plot.work?.manualCrew)) return crew.status || crew.reason;
+  if (plot.work?.manualCrew) {
+    const delay = game.crewUpgradeStatus(plot);
+    const verb = { build: 'Building', upgrade: 'Upgrading', repair: 'Repairing', rebuild: 'Rebuilding' }[plot.work.mode];
+    const detail = delay ? `${Math.ceil(plot.work.cost)} gold paid` : constructionTimeLeft(plot.work, game.workRate(plot.work));
+    return `${delay || verb} · ${plot.name || PLOT_KINDS[plot.kind].name} · ${detail}`;
+  }
   const work = plot.work?.owner === 'crew' ? plot.work : null;
-  const detail = work && (!work.manualCrew || crewUpgradeReady(game, crew, plot))
-    ? constructionTimeLeft(work, game.workRate(work))
-    : `${Math.ceil(crew.job.cost)} gold${work?.manualCrew ? ' paid' : ''}`;
+  const detail = work ? constructionTimeLeft(work, game.workRate(work)) : `${Math.ceil(crew.job.cost)} gold`;
   const lead = crew.reason || `${crew.status} ${PLOT_KINDS[plot.kind]?.name || plot.kind}`;
   return `${lead} · ${detail}`;
 }

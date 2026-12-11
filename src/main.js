@@ -9720,8 +9720,9 @@ class App {
       } else if (plots[0] && game._ownsPlot(this.myPlayer, plots[0]) && !game.plotLocked(plots[0]) && game.firstSiegePlotVisible(plots[0])) {
         const plot = plots[0];
         const crew = game.commanderBases ? game.commanderBases[this.myPlayer]?.crew : game.builders;
-        const marked = crew?.approved?.includes(plot.id) ? 'Approved' : 'Not approved';
-        const job = crew?.job?.id === plot.id && crew.reason ? crew.reason : marked;
+        const marked = crew?.approved?.includes(plot.id) ? 'Auto-build approved' : 'Manual orders';
+        const job = plot.work?.manualCrew ? 'Player order'
+          : crew?.job?.id === plot.id && crew.reason ? crew.reason : marked;
         const details = fortificationFamily(plot)
           ? `${plot.tiles.length} tile${plot.tiles.length === 1 ? '' : 's'} · ${job}` : `${plot.tier ? 'Building' : 'Build site'} · ${job}`;
         this.ui.showBattleSelection(plot.name || PLOT_KINDS[plot.kind].name, details);
