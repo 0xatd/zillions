@@ -2348,3 +2348,16 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
     grid-row: 1 / -1;
   }
 }
+/* On short landscape phones a plot card and the hero row together cover
+   the battlefield. Replace the row only while inspecting a plot, leaving
+   the minimap, site claims and standalone crew commands unchanged. */
+@media (pointer: coarse) and (min-width: 500px) and (max-width: 736px) and (max-height: 414px) {
+  #command-deck.armored-console:has(#build-commands.hidden ~ #build-card:not(.hidden) ~ #buildbar:not(.hidden)) {
+    grid-template-rows: auto;
+    & #actionbar { display: none; }
+    & #command-orders { grid-row: 1; }
+    & #build-card { grid-template-columns: 26% minmax(0, 1fr) 40px; }
+    & #build-card .bc-body { grid-area: 1 / 2; }
+    & #build-card .bc-close { grid-area: 1 / 3; }
+  }
+}
