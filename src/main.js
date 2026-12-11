@@ -384,6 +384,13 @@ class App {
         }
       },
       onCast: (slot = 0) => this.tryCast(slot),
+      onBuildHint: plot => {
+        // The hero or crew may have moved since this button was painted.
+        if (this._nearbyBuildTarget(this.myHero())?.plot !== plot) return;
+        this._openPlotOrders(plot);
+        this._paintBuildCard(this.myHero());
+        if (this._buildCardOpen) this.ui.focusBuildCard();
+      },
       onBuildOrder: (id, choice) => this._orderPlot(id, choice),
       onBuildCancel: (id) => this.issue({ t: 'unraise', p: this.myPlayer, id }),
       onBuildClose: () => this._crewSelected ? this._controlHero() : this._closeBuildPanel(),
@@ -10966,6 +10973,9 @@ class App {
     if (selected && this.game._ownsPlot(this.myPlayer,selected) && this.game.firstSiegePlotVisible(selected) && !this.game.plotLocked(selected)) return selected;
     const hero = this.myHero();
     if (!hero || hero.dead) return null;
+    // The hint uses the pay plate, which can differ from the plot center.
+    const nearby = this._nearbyBuildTarget(hero);
+    if (nearby) return nearby.plot;
     let best = null;
     let bestDist = PLOT_PICK_RADIUS * PLOT_PICK_RADIUS;
     for (const plot of this.game.plots) {
@@ -10975,6 +10985,15 @@ class App {
       if (dist < bestDist) { bestDist = dist; best = plot; }
     }
     return best;
+  }
+
+  _openPlotOrders(plot) {
+    const section = this._authoredWardSelection(plot);
+    if (section.length > 1) { this._selectBuildings(section); return; }
+    this._clearSelection();
+    this._buildSiteIdx = null;
+    this._buildPlotId = plot.id;
+    this._buildCardOpen = true;
   }
 
   _onBuildKey(alt) {
@@ -10989,16 +11008,11 @@ class App {
       this.ui.showBanner('Click any plot or building to open its panel — building works from anywhere.', 'info', 1800);
       return;
     }
-    const already = this._buildCardOpen && this._buildPlotId === plot.id;
-    if (!already) {
-      const section = this._authoredWardSelection(plot);
-      if (section.length > 1) { this._selectBuildings(section); return; }
+    if (!this._buildCardOpen || this._buildPlotId !== plot.id) {
+      this._openPlotOrders(plot);
+      return;
     }
     this._clearSelection();
-    this._buildSiteIdx = null;
-    this._buildPlotId = plot.id;
-    this._buildCardOpen = true;
-    if (!already) return;
     if (plot.work) return;
     const offers = this.game.plotOffers(plot);
     const offer = alt ? offers[1] : offers[0];
@@ -11108,21 +11122,27 @@ class App {
     });
   }
 
+  _nearbyBuildTarget(hero) {
+    if (!hero || hero.dead || this.replay || this.mpRole === 'spectator' || this.game?.phase !== 'live'
+      || this.game.over || this._buildCardOpen || this._buildingSelection.size || this._zoneArmed
+      || this._rallyArmed || this._attackMoveArmed || this.pendingAbility != null) return null;
+    return this.game.buildTargetFor(hero);
+  }
+
   _paintBuildNudge(hero) {
-    if (!hero || hero.dead || this.replay || this.game?.phase !== 'live' || this._buildCardOpen || this._buildingSelection.size) {
-      this.ui.showBuildHint(null);
-      return;
-    }
-    const target = this.game.buildTargetFor?.(hero);
+    const target = this._nearbyBuildTarget(hero);
     if (!target) { this.ui.showBuildHint(null); return; }
-    const { plot, act, nt } = target;
+    const { plot, act } = target;
+    const key = keyLabel(this.binds().build);
     if (this._authoredWardSelection(plot).length > 1) {
-      this.ui.showBuildHint(`<div>Press <kbd>${keyLabel(this.binds().build)}</kbd> to select the fortification section</div>`);
+      this.ui.showBuildHint(plot, 'View fortification section', key);
       return;
     }
-    const name = act.mode === 'repair' ? PLOT_KINDS[plot.kind].name : (act.def || nt.def)?.name;
+    const kind = PLOT_KINDS[plot.kind].name;
     const verb = act.mode === 'repair' ? 'Repair' : act.mode === 'rebuild' ? 'Rebuild' : plot.tier > 0 ? 'Upgrade' : 'Build';
-    this.ui.showBuildHint(`<div>Press <kbd>${keyLabel(this.binds().build)}</kbd> to ${verb.toLowerCase()} <b>${name}</b> · ${Math.ceil(act.cost)} gold</div>`);
+    const name = act.def?.name;
+    const action = name && name !== kind ? `${verb} ${name}` : verb;
+    this.ui.showBuildHint(plot, `View ${kind}`, key, `${action} · ${Math.ceil(act.cost)} gold`);
   }
 
   _cancelBuildSelection() {
