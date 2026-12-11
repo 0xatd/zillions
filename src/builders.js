@@ -144,6 +144,23 @@ function describeCandidate(g, b, p, a) {
  };
  return { ...option, ...scoreOption(option, { period: SIEGE.incomePeriod, waveSeconds: waveLength(g) }) };
 }
+// Balanced has to field an army before the colony finishes every farm.
+// Mix one camp and one tower into each of the first two income builds.
+// Count living buildings across the seat, including manual orders. Approval
+// still controls what the crew may buy, not what the town already has.
+function openingNeeds(plots) {
+ let income = 0, camps = 0, towers = 0;
+ for (const p of plots) {
+  if (!p.tier || p.ruined || p.kind === 'hq') continue;
+  const category = categoryOf(p.kind);
+  if (category === 'economy') income++;
+  else if (category === 'troops') camps++;
+  else if (p.kind === 'tower') towers++;
+ }
+ const target = Math.min(2, income);
+ return { camp: camps < target, tower: towers < target };
+}
+
 // No automatic irreversible branch choice. The crew skips it and the UI
 // reports that the player must choose a specialisation when no other job exists.
 // Automatic work never leaves approved ground.
@@ -152,6 +169,7 @@ export function builderCandidates(g,b) {
  const scope = orderScope(b.order);
  const approved = new Set(b.approved || []);
  const owned=g.commanderBases?g.plots.filter(plot=>g._ownsPlot(b.ownerSeat,plot)):g.plots;
+ const needs = g.builderOpening && b.order === 'develop' ? openingNeeds(owned) : null;
  for(const p of owned){
   if(!approved.has(p.id))continue;
   if(!g.firstSiegePlotActionable(p))continue;
@@ -176,9 +194,13 @@ export function builderCandidates(g,b) {
   }
   const plan = describeCandidate(g, b, p, a);
   if(kitCrew(g)&&damage&&KIT_KINDS.has(p.kind))plan.score+=(p.ruined?150:Math.round((1-ratio)*100))+(p.gate?40:0);
-  choices.push({p,a,score:plan.score,reason:plan.reason,key:actionKey(p,a),branch:a.branch});
+  let priority = 0;
+  if (needs && critical) priority = 3;
+  else if (needs?.camp && !p.tier && cat === 'troops') priority = 2;
+  else if (needs?.tower && !p.tier && p.kind === 'tower') priority = 1;
+  choices.push({p,a,priority,score:plan.score,reason:plan.reason,key:actionKey(p,a),branch:a.branch});
  }
- choices.sort((a,c)=>c.score-a.score||a.p.id-c.p.id);
+ choices.sort((a,c)=>c.priority-a.priority||c.score-a.score||a.p.id-c.p.id);
  return {choices,branches};
 }
 function routeTo(g,b,accept) {

@@ -8,6 +8,8 @@ import {OCCUPATION_AWARD} from '../src/castle-occupation.js';
 import {updateBuilders,builderCandidates,builderGrowth,placeCrewAtWork} from '../src/builders.js';
 import {BUILDER_FOCUS} from '../src/builder-orders.js';
 import {stateHash} from '../src/lockstep-hash.js';
+import {buildShareReplay, replayShare} from '../src/share-replay.js';
+import {walkAndClaim} from './helpers/claim.mjs';
 function fresh(){const l=levelById(5),g=new Game(new TerrainField(l.seed,l.theme,{size:l.size,nests:l.nests}),'normal','scott',null,5);g.foundCity(0,0);g.gold=400;g.zombies=[];return g;}
 function approve(g, ids = g.plots.map(p => p.id)) { g.exec({ t: 'builderZone', ids, on: true, p: 0 }); }
 function order(g,s){approve(g);g.exec({t:'builderOrder',s,p:0});}
@@ -194,6 +196,47 @@ test('new Custom Games fund the first Develop jobs without granting a free army'
   const restoredOld = customOpening(5,'campaign',{snapshot:old.snapshot(),heroes:'scott'});
   assert.equal(restoredOld.builderOpening, false);
   assert.equal(restoredOld.builders.paused, true);
+});
+
+test('Balanced funds income, a squad and a tower before the first attack reaches Greenfall', () => {
+  const level = levelById(1);
+  const map = new TerrainField(level.seed, level.theme, level);
+  const game = new Game(map, 'normal', 'scott', null, 1, 'campaign', {
+    rngSeed: 43, builderOpening: true, instantTownClaim: true,
+  });
+  game.inputLog = [];
+  walkAndClaim(game);
+  assert.equal(game.units.filter(unit => !unit.hero).length, 0);
+  approve(game);
+  for (let i = 0; i < 30 / SIM_DT; i++) {
+    game.update(SIM_DT);
+    assert.ok(game.gold >= game.builders.reserve);
+  }
+  const standing = game.plots.filter(plot => plot.tier > 0 && !plot.ruined);
+  assert.ok(standing.some(plot => plot.kind === 'farm'));
+  assert.ok(standing.some(plot => plot.kind.startsWith('camp_')));
+  assert.ok(standing.some(plot => plot.kind === 'tower'));
+  assert.ok(game.units.some(unit => !unit.hero && !unit.dead));
+  const replay = buildShareReplay(game);
+  assert.ok(replay);
+  assert.equal(replayShare(replay).status, 'verified');
+});
+
+test('Balanced respects approval, damaged Keeps, and player focus while filling missing defenses', () => {
+  const game = customOpening(2);
+  const crew = game.builders;
+  const farm = game.plots.find(plot => plot.kind === 'farm');
+  game._construct(farm, true);
+  const top = () => builderCandidates(game, crew).choices[0].p.kind;
+  approve(game, game.plots.filter(plot => !plot.kind.startsWith('camp_')).map(plot => plot.id));
+  assert.equal(top(), 'tower');
+  approve(game);
+  assert.match(top(), /^camp_/);
+  order(game, 'economy');
+  assert.equal(top(), 'farm');
+  order(game, 'develop');
+  game.hq.hp = game.hq.maxHp / 3;
+  assert.equal(top(), 'hq');
 });
 
 test('Auto-Workshop tiers grow the crew, speed paid work and survive restore', () => {
