@@ -149,3 +149,21 @@ test('the stalled siege coach uses only visible contacts and the previously mark
   game.levelId = 2;
   assert.equal(firstSiegeRecovery(game), null, 'Greenfall coaching stays on its authored lesson');
 });
+
+test('a paid opening replaces the build lesson until cancellation or completion', () => {
+  const game = greenfallDefense();
+  const tower = game.plots.find(plot => plot.kind === 'tower');
+  game.exec({ t: 'raise', p: 0, id: tower.id });
+  assert.ok(tower.work);
+  const hash = stateHash(game);
+  const job = firstSiegeRecovery(game);
+  assert.match(job.title, /ordered/);
+  assert.equal(job.action.id, tower.id);
+  assert.equal(stateHash(game), hash);
+  game.cancelWork(tower);
+  assert.equal(firstSiegeRecovery(game), null);
+  game.exec({ t: 'raise', p: 0, id: tower.id });
+  game._finishWork(tower);
+  assert.equal(game.firstSiege.stage, 'warning');
+  assert.equal(firstSiegeRecovery(game), null);
+});

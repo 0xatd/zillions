@@ -1116,6 +1116,10 @@ button:disabled {cursor:not-allowed;}
 #screen-results .endactions{justify-content:flex-start;}
 #screen-results .battle-report{border-color:#6a7a6c55;}
 /* Tutorial and upgrades occupy separate regions and remain scrollable on short screens. */
+/* Leave room for the command deck, a skill point and the nearby build hint. */
+@media (min-width:761px) and (min-height:541px) {
+  #ui .coach { bottom: max(268px, calc(var(--command-height) + 92px)) !important; }
+}
 #ui .coach{box-sizing:border-box;max-height:calc(100dvh - 290px);overflow:auto;border:2px ridge #8d8e6e;background:#10212bf5;}
 #command-deck.armored-console #upgradepanel:not(.hidden){box-sizing:border-box;max-height:min(220px,calc(100dvh - 300px));overflow:auto;}
 @media(max-width:760px){
