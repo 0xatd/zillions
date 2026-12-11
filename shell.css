@@ -2035,6 +2035,7 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
   animation: hero-level-up-appear 220ms ease-out both;
 }
 #hero-level-up.hidden,
+#command-deck:has(#upgradepanel:not(.hidden) .uprow:not(.hidden)) #hero-level-up,
 #ui:has(#overlay:not(.hidden)) #hero-level-up {display: none;}
 .hero-level-up-number {font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap;}
 .hero-level-up-points {color: #ecdbc0; font-size: 13px;}
@@ -2294,7 +2295,8 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
 #command-deck #build-card .bc-body > button { flex: 1 1 88px; overflow-wrap: anywhere; }
 #command-deck #build-card .bc-body > [data-build-cancel] { flex: 0 0 auto; align-items: center; }
 @media (min-width: 1600px) {
-  #command-deck.armored-console { grid-template-columns: 184px minmax(0, 1fr) minmax(300px, 460px); }
+  /* The fixed minimap occupies no grid track. Keep the hero and orders side by side. */
+  #command-deck.armored-console { grid-template-columns: minmax(0, 1fr) 380px; }
 }
 /* Keep the last ability clear of the first builder button. The minimap
    leaves room for the deck to expand towards the right on narrow screens. */

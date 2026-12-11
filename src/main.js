@@ -386,7 +386,7 @@ class App {
       onCast: (slot = 0) => this.tryCast(slot),
       onBuildOrder: (id, choice) => this._orderPlot(id, choice),
       onBuildCancel: (id) => this.issue({ t: 'unraise', p: this.myPlayer, id }),
-      onBuildClose: () => this._closeBuildPanel(),
+      onBuildClose: () => this._crewSelected ? this._controlHero() : this._closeBuildPanel(),
       onDetailsClose: () => this._restoreHeroSelection(),
       onSelectHero: (opts) => this._onSelectHero(opts),
       onSelectUnit: (id) => this._selectUnits([id]),
@@ -6202,6 +6202,7 @@ class App {
     this.ui._customBattle = isCustomGame(game);
     const isHost = this.mpRole === 'host';
     const isSpectator = this.mpRole === 'spectator';
+    const rejoining = this.mpRole === 'guest' && game.status === 'in_game';
     const readiness = roomLaunchReadiness(game, this.peers.length + 1);
     const eligibility = roomLevelEligibility(game);
     const compatible = eligibility.eligible;
@@ -6232,6 +6233,7 @@ class App {
           ? `${waitingToReady} player${waitingToReady === 1 ? ' has' : 's have'} not marked Ready.`
           : connected > 1 ? `The game connection is ready for ${connected} players. Use START to launch everyone.` : 'Share the room code. You can start now, or wait for more players.')
         : isSpectator ? 'You are connecting as a read-only watcher. The live battle will open automatically.'
+        : rejoining ? 'Restoring your seat from the host’s battlefield.'
         : 'You are in the room. Pick your hero and wait for the host to press START.',
     });
     this.ui.setStartButton(isHost ? {
@@ -6249,9 +6251,9 @@ class App {
       disabled: true,
       title: 'Connecting to the host as a read-only spectator.',
     } : {
-      text: '⏳  WAITING FOR HOST TO START',
+      text: rejoining ? 'Rejoining battle…' : '⏳  WAITING FOR HOST TO START',
       disabled: true,
-      title: 'Only the host can launch this room.',
+      title: rejoining ? 'Restoring your seat from the host’s battlefield.' : 'Only the host can launch this room.',
     });
     const self = (game._players || []).find((player) => player.user_id === this.lobby?.me?.id);
     this.ui.setRoomReady({
@@ -6559,7 +6561,9 @@ class App {
   }
 
   _renderCustomBrowser() {
-    const games = (this._customGames || []).filter(isCustomGame);
+    const games = (this._customGames || []).filter(isCustomGame).map(game => ({
+      ...game, canRejoin: canRejoinRoom(game, this.lobby?.me?.id),
+    }));
     this.ui.showCustomBrowser({ games, offline: !this.lobby?.connected || this._customRefreshFailed, signInRequired: this.authStatus?.enabled && !this.authStatus?.signedIn, loading: !!this._customRefreshPending, hostName: this._publicName() });
   }
 
@@ -6875,7 +6879,12 @@ class App {
         clearTimeout(this._lobbyConnectionWatchdog);
         this.ui.setRoomReconnect({ visible: false });
         this._reconnectTries = 0; this._reconnectSince = 0;
-        if (!this.netMode) { peer.send(this._heroPayload()); this.ui.onlineStatus('Connected. Choose your hero and mark Ready.'); }
+        if (!this.netMode && this.lobby.game?.status === 'in_game') {
+          this.ui.onlineStatus('Connected. Restoring the battle…');
+        } else if (!this.netMode) {
+          peer.send(this._heroPayload());
+          this.ui.onlineStatus('Connected. Choose your hero and mark Ready.');
+        }
       };
       peer.onMessage = m => this._onGuestMsg(m);
       peer.onClose = () => this._onHostLinkLost();
@@ -7004,7 +7013,7 @@ class App {
     });
     try {
       await lobby.joinGame(row, highestUnlockedLevel(this.profile.campaign));
-      await lobby.updateRoomPlayer({ hero: this.ui.selectedHero }).catch(() => {});
+      if (lobby.game?.status === 'open') await lobby.updateRoomPlayer({ hero: this.ui.selectedHero }).catch(() => {});
       const joinedRoom = lobby.game || row;
       this._onRoomUpdate(joinedRoom);
       const mySeat = (joinedRoom._players || []).find((player) => player.user_id === lobby.me?.id)?.seat || 2;
@@ -10000,7 +10009,7 @@ class App {
         case 'menu': if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed || this._zoneArmed) {this.pendingAbility=null;this._attackMoveArmed=false;this._rallyArmed=false;this._zoneArmed=false;break;}
           // Esc peels one layer at a time: the selection, then the building
           // panel, then an inspected enemy, then the menu.
-          if ((this._selection.size || this._buildingSelection.size) && !this._heroIsOnlySelection()) { this._controlHero(); break; }
+          if (this._crewSelected || ((this._selection.size || this._buildingSelection.size) && !this._heroIsOnlySelection())) { this._controlHero(); break; }
           if (this._buildCardOpen) { this._closeBuildPanel(); this._restoreHeroSelection(); break; }
           if(this.ui._battlePanel){this.ui._battlePanel=null;this.ui.root.querySelector('#battle-details').classList.add('hidden');}else this.togglePauseMenu(); break;
         default:
@@ -10314,6 +10323,7 @@ class App {
     this._selection.clear();
     this._buildingSelection.clear();
     this._crewSelected = false;
+    this._zoneArmed = false;
     this.ui._battlePanel = null;
   }
 
@@ -10326,6 +10336,10 @@ class App {
   // on empty ground land here so the player is never left with no command.
   _controlHero() {
     const hero = this.myHero();
+    // Approval intercepts even taps on open ground. Release it together
+    // with the builder row before returning the field to the hero.
+    this._crewSelected = false;
+    this._zoneArmed = false;
     this._buildingSelection.clear();
     this._closeBuildPanel();
     if (this.ui._battlePanel && this.ui._battlePanel.mode !== 'items') this.ui._battlePanel = null;
@@ -10550,7 +10564,7 @@ class App {
     this._crewSelected = true;
     this._paintBattleSelectionSummary();
     this.ui.showBanner(this._zoneArmed
-      ? 'Approve ground: click a plot or drag a box. Builders stay inside it. Right-click cancels.'
+      ? 'Select plots or drag a box to approve them. Select your hero to finish.'
       : 'Approve cancelled.', 'info', 2600);
   }
 

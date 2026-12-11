@@ -67,6 +67,19 @@ test('units inside the walls cannot route under a standing ramp', () => {
   assert.ok(Math.hypot(inside.x - midX, inside.z - midZ) > 0.25);
 });
 
+test('ground movement checks gate mouths only when a stair obstructs the step', () => {
+  const game = southwest();
+  const ramp = wallRamp(game, 79, 216);
+  const x = ramp.x + 0.5 + ramp.dx * 0.5, z = ramp.z + 0.5 + ramp.dz * 0.5;
+  assert.equal(groundBlocked(game, x, z), true);
+  let gateChecks = 0;
+  const gate = [Math.floor(x) + 1, Math.floor(z)];
+  game.plots.push({ get gate() { gateChecks++; return gate; } });
+  assert.equal(groundBlocked(game, ramp.x + 0.5 + ramp.dx, ramp.z + 0.5 + ramp.dz), false);
+  assert.equal(gateChecks, 0, 'clear ground needs no gate lookup');
+  assert.equal(groundBlocked(game, x, z), false, 'the adjoining gate mouth stays open');
+});
+
 test('destroying a wall segment removes its ramp and rebuilding restores it', () => {
   const game = southwest();
   const brick = game.buildings.find(b => b.x === 79 && b.z === 216 && b.kind === 'wall');

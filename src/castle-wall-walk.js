@@ -53,11 +53,11 @@ function besideGate(g, x, z) {
   return false;
 }
 export function groundBlocked(g, x, z) {
-  // A gate mouth stays a passage. The stair must not close the opening it flanks.
-  if (besideGate(g, x, z)) return false;
+  // A gate mouth stays open beside a stair. Only scan the plots for this
+  // exception when a stair would actually block the step.
   const net = deckNetwork(g);
-  for (const ramp of net.ramps.values()) if (castleBlocks(g.map, ramp, x, z)) return true;
-  return rampartGroundBlocked(g, x, z);
+  for (const ramp of net.ramps.values()) if (castleBlocks(g.map, ramp, x, z)) return !besideGate(g, x, z);
+  return rampartGroundBlocked(g, x, z) && !besideGate(g, x, z);
 }
 // Tiles whose centres sit inside a standing stair. Used to keep flow fields
 // off the solid. Empty when the wall (and therefore the stair) is gone.

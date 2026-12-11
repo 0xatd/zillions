@@ -21,14 +21,49 @@ test('private relay proves both directions; retries a dropped chunk without dupl
 test('relay refuses invalid identities before creating channels',()=>{
  assert.throws(()=>new RoomRelay({}, {room:'other:room',self:id(2),remote:id(3),session:id(4)}),/Invalid/);
 });
-test('rejoining a full account room restores its existing seat instead of requesting a fifth', async()=>{
- const {OnlineLobby,LOBBY_PROTOCOL_VERSION}=await import('../src/online.js');
- const lobby=new OnlineLobby();let written;
- lobby.me={id:id(3),name:'Guest',hero:'scott'};
- const room={id:id(1),host_id:id(2),status:'in_game',max_players:4,protocol_version:LOBBY_PROTOCOL_VERSION,_players:[2,3,4,5].map((n,i)=>({user_id:id(n),seat:i+1}))};
- lobby.sb={from(){return {upsert(row){written=row;return Promise.resolve({error:null});}}}};
- lobby._joinGameChannel=async()=>{};lobby._installPageHide=()=>{};lobby.refreshCurrentGame=async()=>{lobby.game=room;};lobby.signal=async()=>{};
- await lobby.joinGame(room);assert.equal(written.seat,2);assert.equal(written.user_id,id(3));assert.equal(written.ready,false);
+test('a full active room restores only the signed-in guest’s existing seat and hero', async () => {
+  const { OnlineLobby, LOBBY_PROTOCOL_VERSION } = await import('../src/online.js');
+  const lobby = new OnlineLobby();
+  lobby.me = { id: id(3), name: 'Guest', hero: 'scott' };
+  const room = {
+    id: id(1), host_id: id(2), status: 'in_game', max_players: 4, custom: true, join_code: 'ABC123',
+    protocol_version: LOBBY_PROTOCOL_VERSION,
+    _players: [2, 3, 4, 5].map((n, i) => ({ user_id: id(n), seat: i + 1, hero: 'danny', ready: true })),
+  };
+  const filters = {};
+  let held = true;
+  lobby.sb = {
+    from(table) {
+      assert.equal(table, 'room_players');
+      return {
+        update(patch) {
+          assert.deepEqual(Object.keys(patch).sort(), ['connection_state', 'last_seen_at']);
+          assert.equal(patch.connection_state, 'online');
+          return this;
+        },
+        eq(key, value) { filters[key] = value; return this; },
+        select() { return this; },
+        async maybeSingle() { return { data: held ? { seat: 2 } : null }; },
+      };
+    },
+  };
+  lobby.findByCode = async () => room;
+  lobby._joinGameChannel = async () => {};
+  lobby._installPageHide = () => {};
+  lobby.refreshCurrentGame = async () => {};
+  lobby.signal = async () => {};
+  await lobby.joinGame(room);
+  assert.deepEqual(filters, { room_id: room.id, user_id: lobby.me.id, seat: 2 });
+  assert.equal(lobby.game.host_id, room.host_id);
+  assert.equal(lobby.game.players, 4);
+  assert.equal(lobby._localRoomPlayer.hero, 'danny');
+  assert.equal(lobby._localRoomPlayer.ready, true);
+  held = false;
+  await assert.rejects(lobby.joinGame(room), /seat is no longer available/);
+  lobby.me.id = id(6);
+  await assert.rejects(lobby.joinGame(room), /already started/);
+  lobby.me.id = room.host_id;
+  await assert.rejects(lobby.joinGame(room), /already started/);
 });
 
 test('reliable relay preserves movement then release order across loss, reordering and duplicates',()=>{
