@@ -3095,13 +3095,15 @@ export class UI {
       if (this._bigMode === 'found') this.cb.onFound && this.cb.onFound(this._claimIndex);
       else if (this._bigMode === 'cast') this.cb.onCast();
     };
-    big.onmouseenter = (e) => {
-      if (this._bigMode === 'found') return;
+    // Play Solo can leave the cursor where this ability appears. Only
+    // deliberate pointer movement should reveal the full hero description.
+    big.onpointermove = (e) => {
+      if (this._bigMode === 'found' || e.pointerType === 'touch' || (!e.movementX && !e.movementY)) return;
+      if (!this.tooltip.classList.contains('hidden')) { this._moveTip(e); return; }
       const hh = this._game ? this._game.heroes[this._p] : null;
       if (hh) this._showTip(e, this._heroTip(heroCopy(hh.def, this._hudCharacter)));
     };
-    big.onmousemove = (e) => this._moveTip(e);
-    big.onmouseleave = () => this._hideTip();
+    big.onpointerleave = () => this._hideTip();
     this._game = game;
     this._p = p;
   }
