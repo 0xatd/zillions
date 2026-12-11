@@ -120,3 +120,11 @@ test('claim guidance follows the match rules for mouse and touch', () => {
     assert.match(coachPlan(game, { touch }).steps[0].body, /3 seconds/);
   }
 });
+
+test('a squad victory in the default stance moves the lesson on to Push', () => {
+  const coach = coachApply(freshCoach(), [{ type: 'founded' }, { type: 'built' }]);
+  assert.equal(coachStep(coach).id, 'stances');
+  const won = coachAdvance(coach, { type: 'firstsiege' });
+  assert.equal(coachStep(won).id, 'push');
+  assert.ok(coachComplete(coachAdvance(won, { type: 'stance', stance: 'attack' })));
+});

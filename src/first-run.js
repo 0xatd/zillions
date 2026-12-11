@@ -188,8 +188,10 @@ export function coachAdvance(coach, event) {
   };
   // Founding a city is itself a move: a player who rode straight to the flag
   // and pressed build never needs the "lead the landing" lesson afterwards.
+  // The starting stance is already Defend. A squad can win this wave
+  // without a stance change or a personal hit from the hero.
   const satisfied = { ride: next.founded, move: next.moved || next.founded, found: next.founded, build: next.built,
-    stances: next.defended, attack: next.attacked, victory: next.won, push: next.pushed };
+    stances: next.defended || next.won, attack: next.attacked || next.won, victory: next.won, push: next.pushed };
   const steps = next.steps || COACH_STEPS;
   while (next.index < steps.length && satisfied[steps[next.index].id]) next.index++;
   return next;
@@ -249,12 +251,28 @@ function damagedDefense(game) {
   };
 }
 
-export function firstSiegeRecovery(game) {
+function openingCamp(game, player) {
+  if (!game.builderOpening) return null;
+  for (const camp of game.plots) {
+    if (camp.kind !== 'camp_militia' || !game._ownsPlot(player, camp)) continue;
+    const offer = game.plotOffers(camp).find(o => o.mode === 'build' && o.cost <= game.gold);
+    if (!offer) continue;
+    return {
+      key: `camp:${camp.id}:${offer.cost}`,
+      title: 'Prepare your first defense',
+      body: `Choose Build for ${offer.cost} gold to train troops. You can also start with a Tower for defense or a Field for income.`,
+      action: { kind: 'plot', id: camp.id, label: 'View Militia Camp' },
+    };
+  }
+  return null;
+}
+
+export function firstSiegeRecovery(game, player = 0) {
   const siege = game?.firstSiege;
   if (game?.levelId !== 1 || game.phase !== 'live' || game.over) return null;
   if (siege?.stage === 'opening') {
     const plot = game.plots.find(p => p.work && game.firstSiegePlotActionable(p));
-    if (!plot) return null;
+    if (!plot) return openingCamp(game, player);
     const name = PLOT_KINDS[plot.kind].name;
     return {
       key: `opening:${plot.id}:${plot.kind}`,

@@ -2538,10 +2538,12 @@ class App {
 
   _useCoachAction(expected) {
     if (!this._coach || this.replay || this.mpRole === 'spectator') return;
-    const action = firstSiegeRecovery(this.game)?.action;
+    const action = firstSiegeRecovery(this.game, this.myPlayer)?.action;
     if (!action || action.kind !== expected.kind || action.id !== expected.id) return;
     if (action.kind === 'plot') {
       const plot = this.game.plots.find(plot => plot.id === action.id);
+      if (!plot || !this.game._ownsPlot(this.myPlayer, plot)) return;
+      this._clearSelection();
       this._buildSiteIdx = null;
       this._buildPlotId = plot.id;
       this._buildCardOpen = true;
@@ -12410,10 +12412,10 @@ class App {
         if (events.length) this._coach = coachApply(this._coach, events);
         const siege = this.game.firstSiege;
         const ride = coachStep(this._coach)?.id === 'ride' ? ridePointer(this.map?.sites, hero.x, hero.z, this.game.site) : null;
-        const recoveryTick = `${siege?.stage}:${Math.floor(this.game.time * 4)}`;
+        const recoveryTick = `${this.game.phase}:${siege?.stage}:${Math.floor(this.game.time * 4)}`;
         if (recoveryTick !== this._coachRecoveryTick) {
           this._coachRecoveryTick = recoveryTick;
-          this._coachRecovery = firstSiegeRecovery(this.game);
+          this._coachRecovery = firstSiegeRecovery(this.game, this.myPlayer);
         }
         const paintKey = `${this._coach?.index}|${this.game.phase}|${siege?.stage}|${siege?.waveIds.length}|${Math.ceil(this.game.nests[siege?.nestId]?.musterT || 0)}|${ride?.key || ''}|${this._coachRecovery?.key || ''}`;
         if (paintKey !== this._coachPaintKey) { this._coachPaintKey = paintKey; this._paintCoach(); }

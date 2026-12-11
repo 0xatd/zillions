@@ -67,10 +67,10 @@ test('the keep-health change is part of the lockstep hash on purpose', () => {
   assert.notEqual(stateHash(base), stateHash({ ...base, gold: 1 }));
 });
 
-function greenfallDefense() {
+function greenfallDefense(options = {}) {
   const level = levelById(1);
   const map = new TerrainField(level.seed, level.theme, { size: level.size, nests: level.nests });
-  const game = new Game(map, 'normal', 'scott', null, 1, 'campaign');
+  const game = new Game(map, 'normal', 'scott', null, 1, 'campaign', options);
   game.foundCity(0, 0);
   return game;
 }
@@ -166,4 +166,21 @@ test('a paid opening replaces the build lesson until cancellation or completion'
   game._finishWork(tower);
   assert.equal(game.firstSiege.stage, 'warning');
   assert.equal(firstSiegeRecovery(game), null);
+});
+
+test('Greenfall suggests a real, affordable camp without issuing a build order', () => {
+  const game = greenfallDefense({ builderOpening: true, instantTownClaim: true });
+  const hash = stateHash(game);
+  const suggestion = firstSiegeRecovery(game);
+  const camp = game.plots.find(plot => plot.id === suggestion.action.id);
+  assert.equal(camp.kind, 'camp_militia');
+  assert.ok(suggestion.body.includes(game.plotOffers(camp)[0].cost + ' gold'));
+  assert.equal(stateHash(game), hash);
+  game.gold = 0;
+  assert.equal(firstSiegeRecovery(game), null);
+  game.gold = 50;
+  game.exec({ t: 'raise', p: 0, id: camp.id });
+  assert.equal(firstSiegeRecovery(game).action.label, 'View construction');
+  game.cancelWork(camp);
+  assert.equal(firstSiegeRecovery(game).action.label, 'View Militia Camp');
 });
