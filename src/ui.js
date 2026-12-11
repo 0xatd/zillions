@@ -4422,9 +4422,9 @@ export class UI {
     if (status && state.ready) {
       if (needsUsername) status.textContent = state.error || 'Choose a username for this Zillions account.';
       else if (state.signedIn) status.textContent = `Signed in as @${state.username || state.name || 'Commander'}.`;
-      else if (offlineAllowed) status.textContent = 'Offline play · progress is saved in this browser.';
+      else if (offlineAllowed) status.textContent = 'Offline · Play solo in Custom Games.';
       else if (!state.enabled) status.textContent = state.error || 'Cloud sign-in is unavailable. You can still play as a guest.';
-      else status.textContent = state.error || 'Play as a guest, or sign in to save progress.';
+      else status.textContent = state.error || 'Play as a guest or sign in to add friends.';
     }
     if (play) play.classList.remove('hidden');
     this.root.querySelector('#m-logout')?.classList.toggle('hidden', !state.signedIn);
