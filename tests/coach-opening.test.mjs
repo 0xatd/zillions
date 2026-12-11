@@ -114,7 +114,7 @@ test('claim guidance follows the match rules for mouse and touch', () => {
     const instant = coachPlan(game, { touch });
     assert.match(instant.steps[0].body, /40 gold/);
     assert.doesNotMatch(instant.steps.map(step => step.body).join(' '), /3 seconds/);
-    assert.match(instant.steps[0].body, touch ? /Tap/ : /\{build\}/);
+    assert.match(instant.steps[0].body, touch ? /^Tap Claim/ : /\{build\}/);
     assert.match(instant.steps.at(-1).body, /Forward Camp/);
     game.instantTownClaim = false;
     assert.match(coachPlan(game, { touch }).steps[0].body, /3 seconds/);

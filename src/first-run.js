@@ -160,8 +160,8 @@ export function coachPlan(game, { touch = false } = {}) {
   }
   if (game.instantTownClaim) {
     copy.ride = touch
-      ? `Tap a gold flag and choose Ride there and claim. You can also tap open ground to move. The Keep costs ${KEEP_PRICE} gold and appears as soon as you claim the site.`
-      : `Right-click the ground near a gold flag. Press {build} on the site to found your Keep immediately for ${KEEP_PRICE} gold. The rings on the minimap mark available sites.`;
+      ? `Tap Claim to build your Keep for ${KEEP_PRICE} gold. Too far away? Tap a gold flag and choose Ride there and claim. Tap open ground to move.`
+      : `Press {build} near a gold flag to build your Keep for ${KEEP_PRICE} gold. Right-click the ground to move. Rings on the minimap mark available sites.`;
     copy.found = touch ? 'Tap the gold flag and choose Claim.' : 'Stand near the gold flag and press {build} to claim the town.';
   }
   return {
