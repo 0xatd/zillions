@@ -958,7 +958,11 @@ export class Game {
       if (saved.targetNest != null) u.targetNest = this.nests[saved.targetNest] || null;
     }
     for (const [zb, meta] of pendingZombieTargets) {
-      if (meta.targetU != null) zb.targetU = actorsById.get(meta.targetU) || null;
+      if (meta.targetU != null) {
+        zb.targetU = actorsById.get(meta.targetU) || null;
+        // Earlier saves could still name a troop killed on the save tick.
+        if (!zb.targetU && this.mode !== 'daily') zb.retarget = 0;
+      }
       if (meta.spit != null) zb._spitTarget = this.buildings.find((b) => b.id === meta.spit) || null;
     }
     this.units.sort((a, b) => (a._restoreOrder ?? 0) - (b._restoreOrder ?? 0));
@@ -7065,7 +7069,17 @@ export class Game {
 
   _cleanup() {
     if (this.zombies.some((z) => z.dead)) this.zombies = this.zombies.filter((z) => !z.dead);
-    if (this.units.some((u) => u.dead)) this.units = this.units.filter((u) => !u.dead);
+    if (this.units.some((u) => u.dead)) {
+      this.units = this.units.filter((u) => !u.dead);
+      // Drop the chase when its troop leaves the snapshot. This is the same
+      // invalidation _updateZombies would do before its next target search.
+      // Dead heroes remain in the hero roster. Daily uses its own replay rules.
+      if (this.mode !== 'daily') for (const z of this.zombies) {
+        if (!z.targetU?.dead || z.targetU.hero) continue;
+        z.targetU = null;
+        z.retarget = 0;
+      }
+    }
   }
 
   aggroCount() {

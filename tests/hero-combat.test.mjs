@@ -129,3 +129,38 @@ test('a raider returns to its lane after losing its only reachable target', () =
  assert.equal(creep.x, 21.5, 'must follow the lane instead of pressing into the cliff');
  assert.ok(creep.z > 20.5, 'must physically move toward the open end of the lane');
 });
+
+for (const mode of ['campaign', 'survival', 'battle-or-ally']) {
+ test(`${mode} restores a walker on the kill tick and reacquires on the same next tick`, () => {
+  const g = new Game(map(), 'normal', 'alexander', null, 1, mode, { builderOpening: true, rngSeed: 43 });
+  g.zombies = [];
+  const hero = g.heroes[0];
+  hero.x = 27;
+  hero.z = 20;
+  const victim = g._spawnUnit('soldier', 20.5, 20);
+  const guard = g._spawnUnit('soldier', 23, 20);
+  const walker = enemy(g, 'walker', 21, 20);
+  walker.targetU = victim;
+  walker.retarget = 0.45;
+  victim.hp = 1;
+  ticks(g, 1, 1 / 30);
+  assert.ok(victim.dead);
+  assert.ok(walker.retarget > 0);
+  const pending = walker.retarget;
+  g._cleanup();
+  const snap = JSON.parse(JSON.stringify(g.snapshot()));
+  const restored = new Game(map(), 'normal', 'alexander', snap, 1, mode);
+  assert.equal(stateHash(restored), stateHash(g));
+  // Older saves kept the removed troop's ID until the next enemy update.
+  Object.assign(snap.zombies[0].at(-1), { targetU: victim.id, retarget: pending });
+  const older = new Game(map(), 'normal', 'alexander', snap, 1, mode);
+  ticks(g, 1, 1 / 30);
+  assert.equal(walker.targetU, guard);
+  for (const resumed of [restored, older]) {
+   ticks(resumed, 1, 1 / 30);
+   assert.equal(resumed.zombies[0].targetU?.id, guard.id);
+   assert.equal(resumed.zombies[0].retarget, walker.retarget);
+   assert.equal(stateHash(resumed), stateHash(g));
+  }
+ });
+}
