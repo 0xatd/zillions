@@ -80,11 +80,23 @@ test('ground movement checks gate mouths only when a stair obstructs the step', 
   assert.equal(groundBlocked(game, x, z), false, 'the adjoining gate mouth stays open');
 });
 
+function checkGroundField(game, x, z) {
+  const { pass } = game._goalField(x, z, true);
+  const n = game.map.size;
+  for (let tz = 0; tz < n; tz++) for (let tx = 0; tx < n; tx++) {
+    const id = game.occ[tz * n + tx];
+    const open = game.map.isWalkable(tx, tz) && (!id || game.gateIds.has(id))
+      && !groundBlocked(game, tx + 0.5, tz + 0.5);
+    assert.equal(pass(tx, tz), open, `ground field at ${tx},${tz}`);
+  }
+}
+
 test('destroying a wall segment removes its ramp and rebuilding restores it', () => {
   const game = southwest();
   const brick = game.buildings.find(b => b.x === 79 && b.z === 216 && b.kind === 'wall');
   const ramp = wallRamp(game, 79, 216);
   assert.ok(ramp);
+  checkGroundField(game, ramp.x, ramp.z);
   const midX = ramp.x + 0.5 + ramp.dx * 0.45, midZ = ramp.z + 0.5 + ramp.dz * 0.45;
   assert.equal(groundBlocked(game, midX, midZ), true);
   game._destroyBuilding(brick, true);
@@ -112,12 +124,15 @@ test('a kit ramp is unwalkable only while its wall segment stands', () => {
   const brick = game.buildings.find(b => b.alive && b.kind === 'wall' && b.x === x && b.z === z);
   assert.ok(brick);
   const approach = [x + 0.5, z + 0.5];
+  checkGroundField(game, x, z);
   game._destroyBuilding(brick, true);
+  checkGroundField(game, x, z);
   const after = standingRampKey(game);
   assert.notEqual(after, before);
   assert.equal(after.split(',')[0], '-');
   assert.equal(groundBlocked(game, approach[0], approach[1]), false);
   game._rebuildPlot(game.plots.find(p => p.id === brick.plotId));
+  checkGroundField(game, x, z);
   assert.equal(standingRampKey(game), before);
 });
 
