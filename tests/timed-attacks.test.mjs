@@ -73,3 +73,61 @@ test('Concussive Shells commits its roll at release but staggers only on impact,
  assert.ok(z.hp<10000);assert.ok(z.stunT>0);assert.equal(z.x,30);
  const hp=z.hp;tick(g,20);assert.equal(z.hp,hp,'one projectile produces one hit');
 });
+
+function hiveMarch() {
+  const field = { ...map(), nestSpots: [[30, 20], [44, 44]] };
+  const game = new Game(field, 'normal', 'sniper', null, 1);
+  const hero = game.hero, hive = game.nests[0];
+  game.zombies = [];
+  hero.x = 20.5;
+  hero.z = 20.5;
+  hive.defendT = 100;
+  return { game, hero, hive, field };
+}
+
+test('attack-move fires from outside hive blight, restores mid-shot, and resumes after the kill', () => {
+  const { game, hero, hive, field } = hiveMarch();
+  hive.hp = 1;
+  game.exec({ t: 'horder', p: 0, k: 'attack', x: 44, z: 20.5 });
+  until(game, () => hero.attackShots.length > 0);
+  assert.equal(hero.x, 20.5);
+  assert.equal(hero.orderX, 44);
+  const restored = new Game(field, 'normal', 'sniper', game.snapshot(), 1);
+  for (let i = 0; i < 30; i++) {
+    tick(game);
+    tick(restored);
+    assert.equal(stateHash(game), stateHash(restored));
+  }
+  assert.equal(hive.alive, false);
+  assert.ok(hero.x > 20.5);
+  assert.equal(hero.orderX, 44);
+});
+
+test('a visible hive never diverts direct movement or an explicit attack, and a close guard comes first', () => {
+  for (const kind of ['move', 'target', 'guard']) {
+    const { game, hero, hive } = hiveMarch();
+    const enemy = game._spawnZombie('walker', kind === 'guard' ? 22 : 25, 20.5, true, false);
+    enemy.hp = enemy.maxHp = 1000;
+    if (kind === 'target') order(game, enemy);
+    else game.exec({ t: 'horder', p: 0, k: kind === 'move' ? 'move' : 'attack', x: 44, z: 20.5 });
+    tick(game, 30);
+    assert.equal(hive.hp, hive.maxHp);
+    if (kind === 'move') {
+      assert.ok(hero.x > 20.5);
+      assert.equal(enemy.hp, 1000);
+    } else assert.ok(enemy.hp < 1000, kind);
+  }
+});
+
+test('attack-move waits for personal sight and weapon reach before stopping for a hive', () => {
+  for (const bonus of [0, 15]) {
+    const { game, hero, hive } = hiveMarch();
+    hero.x = 6.5;
+    hero.mods.range = bonus;
+    game.exec({ t: 'horder', p: 0, k: 'attack', x: 44, z: 20.5 });
+    until(game, () => hero.attackShots.length > 0);
+    const distance = hive.x - hero.x;
+    assert.ok(distance < 19 && distance <= game.heroRange(hero) + 2.5);
+    assert.ok(distance > Math.min(19, game.heroRange(hero) + 2.5) - 1);
+  }
+});
