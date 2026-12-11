@@ -1342,6 +1342,10 @@ class App {
   // ---------------- game start ----------------
 
   async startGame(difficulty, heroKey, mp = null, snap = null) {
+    // A delayed asset request can settle after the guest has already
+    // started a newer recovery. Only the owner of the window buffer may
+    // mount the battlefield or clear that attempt's loading indicator.
+    const superseded = () => mp?.resyncBuffer && mp.resyncBuffer !== this._resyncBuffer;
     const previousFogGame = snap && mp?.preserveFog && this.netMode && this.mpRole === 'guest'
       && mp.myPlayer === this.myPlayer ? this.game : null;
     this._customBattle = this._isCustomBattle();
@@ -1372,6 +1376,7 @@ class App {
     if (!this.assetsLoaded) {
       this.ui.setDeploymentLoading(true, null, 'Loading expedition assets');
       await this._loadArt();
+      if (superseded()) return;
     }
     const mode = snap ? snap.mode || 'campaign' : mp ? mp.mode || 'campaign' : this.ui.selectedMode || 'campaign';
     const daily = mode === 'daily' ? (this._dailyChallenge || dailyChallenge(dailyKey())) : null;
@@ -1392,6 +1397,7 @@ class App {
     const fieldedHeroes = fieldedHeroNames(heroKeys).filter((name) => name !== 'nightshed' && !marineHeroLoaded(name));
     this.ui.setDeploymentLoading(true, null, fieldedHeroes.length ? 'Loading colony kit and heroes' : 'Loading colony kit');
     await Promise.all([loadKitCulture(cultureId), this._loadArt({ heroes: fieldedHeroes })]);
+    if (superseded()) return;
     // A seed run uses the shared match seed and does not take a reward ticket.
     const forcedSeed = Number.isInteger(this._forcedSeed) ? this._forcedSeed >>> 0 : null;
     this._forcedSeed = null;
@@ -1408,6 +1414,7 @@ class App {
     if (!snap && !mp && level.castleFlagship && this._match.seed == null) this._match.seed = forcedSeed ?? crypto.getRandomValues(new Uint32Array(1))[0];
     if(snap&&this.auth?.isSignedIn()&&this._match.world&&!this._match.ticket){
       const restoredTicket=await this._requestMatchTicket({levelId,mode,difficulty,roomId:this._match.roomId,encounter:this._match.world.encounter});
+      if (superseded()) return;
       if(!restoredTicket?.ok){this.ui.showBanner('Battle recovery is temporarily unavailable. Your saved battle is unchanged; retry or return to the world.','bad',7000);return false;}
       this._match.ticket=restoredTicket.ticket;this._match.seed=restoredTicket.seed;this._match.world=restoredTicket.world;
     }
@@ -1450,13 +1457,17 @@ class App {
     this._netClockLast = performance.now();
     this.acc = 0;
     } catch (error) {
-      this._loadingZoom = false;
-      this._finishMissionIntro();
+      if (!superseded()) {
+        this._loadingZoom = false;
+        this._finishMissionIntro();
+      }
       throw error;
     } finally {
-      this._preparingBattlefield = false;
-      this._warmupFrame = false;
-      this.ui.setDeploymentLoading(false);
+      if (!superseded()) {
+        this._preparingBattlefield = false;
+        this._warmupFrame = false;
+        this.ui.setDeploymentLoading(false);
+      }
     }
   }
 
@@ -4845,6 +4856,7 @@ class App {
 
   _shareSendCatchup() {
     if (this.mpRole !== 'guest' || !this._shareLobby?.started || this.game || this._shareBeginAcked || this._shareBeginLoading) return;
+    if (this._resyncing && performance.now() < this._resyncRetryAt) return;
     const mine = this._shareLobby.seats?.find((seat) => seat.id === this._shareSelf && !seat.host);
     if (!mine) return;
     const now = Date.now();
@@ -5628,7 +5640,19 @@ class App {
     if (this._shareLobby) this._onShareLobby(this._shareLobby);
   }
 
+  _cancelGuestRestore() {
+    // Invalidate the pending startGame before the old tab can mount its
+    // battlefield over the menu or clear a newer attempt's window buffer.
+    this._resyncBuffer = null;
+    this._resyncing = false;
+    this._pendingRecovery = null;
+    this._loadingZoom = false;
+    this.ui.setDeploymentLoading(false);
+    this.ui.setWaiting(false);
+  }
+
   _teardownShare() {
+    if (this._resyncing) this._cancelGuestRestore();
     this._shareGeneration = (this._shareGeneration || 0) + 1;
     this._shareBeginLoading = false;
     this._shareBeginAcked = false;
@@ -5670,8 +5694,11 @@ class App {
     // Only the established host peer can end this invitation. A temporary
     // disconnect or public browser announcement must never eject a guest.
     if(m.t==='customHostEnded') {
-      if(this.mpRole==='guest' && this.netMode && this._customBattle && this._shareCode && this._shareCode===m.code){
-        this.net?.send({t:'customHostEndedAck'});this._reloadAfterMatch();
+      if (this.mpRole === 'guest' && (this.netMode || this._resyncing) && this._customBattle
+          && this._shareCode && this._shareCode === m.code) {
+        this.net?.send({ t: 'customHostEndedAck' });
+        if (this._resyncing) this._cancelGuestRestore();
+        this._reloadAfterMatch();
       }
       return;
     }
@@ -5719,18 +5746,23 @@ class App {
       // A rebuild that never finishes used to leave this flag set, which then
       // refused every later snapshot and froze the guest on the same window.
       if (m.recovery && m.recovery !== this._pendingRecovery) return;
-      if (this._resyncing && (this._preparingBattlefield || performance.now() - (this._resyncStarted || 0) < 8000)) return;
+      if (this._resyncing && (this._preparingBattlefield || performance.now() < this._resyncRetryAt)) return;
       const rejoining = !this.game || this._reconnectSince || this._shareLostAt;
       this._resyncing = true;
       this._resyncStarted = performance.now();
-      this._resyncBuffer = new Map();
+      // A refreshed tab has to fetch the art before battlefield preparation
+      // begins. Give it the same 90s as a first launch. A warm repair keeps
+      // the short retry interval so a stalled match can recover promptly.
+      this._resyncRetryAt = this._resyncStarted + (this.game ? 8000 : 90000);
+      const buf = new Map();
+      this._resyncBuffer = buf;
       this.ui.setWaiting(true, 'Restoring the battlefield from the host…');
-      for (const [pw, pc] of m.recent || []) if (pw != null && pc) this._resyncBuffer.set(pw, pc);
+      for (const [pw, pc] of m.recent || []) if (pw != null && pc) buf.set(pw, pc);
       this.startGame(m.snap.diff, null, {
-        myPlayer: m.you, role: 'guest', preserveFog: true, match: this._sharedMatch(m.match),
+        myPlayer: m.you, role: 'guest', preserveFog: true, resyncBuffer: buf, match: this._sharedMatch(m.match),
       }, m.snap)
         .then(() => {
-          const buf = this._resyncBuffer || new Map();
+          if (this._resyncBuffer !== buf) return; // a timed-out attempt was replaced
           const next = Math.ceil(m.frame / NET_STEP);
           for (const k of [...buf.keys()]) { if (k < next) buf.delete(k); }
           // A recovery receipt must not swallow the loaded acknowledgment.
@@ -5750,7 +5782,11 @@ class App {
           this.ui.showBanner(rejoining ? 'Reconnected to the battle.' : 'Battlefield synced.', '', 3500);
         })
         .catch(() => {})
-        .finally(() => { this._resyncing = false; this._resyncBuffer = null; });
+        .finally(() => {
+          if (this._resyncBuffer !== buf) return;
+          this._resyncing = false;
+          this._resyncBuffer = null;
+        });
     }
     else if (m.t === 'desync' && !this.desynced) {
       this.desynced = true;
@@ -5837,7 +5873,7 @@ class App {
   _askForSnapshot(force, { manual = false } = {}) {
     if (!this._canAskForSnapshot()) return false;
     if (this._resyncing) {
-      if (this._preparingBattlefield || performance.now() - (this._resyncStarted || 0) < 8000) return false;
+      if (this._preparingBattlefield || performance.now() < this._resyncRetryAt) return false;
       this._resyncing = false;
       this._resyncBuffer = null;
     }
@@ -6372,6 +6408,7 @@ class App {
 
   _handleRoomClosed(reason = 'host_closed') {
     if (!this.lobby?.game || this.mpRole === 'host') return;
+    if (this._resyncing) this._cancelGuestRestore();
     clearTimeout(this._lobbyConnectionWatchdog);
     for (const peer of this.peers) { try { peer.destroy(); } catch { /* closed */ } }
     try { this.net?.destroy(); } catch { /* closed */ }
@@ -6396,9 +6433,13 @@ class App {
       this.ui.showLobby();
       return;
     }
+    if (this._resyncing) this._cancelGuestRestore();
     this.ui.onlineStatus('Leaving room…');
     try {
-      await this.lobby.leaveRoom();
+      // Canceling a rejoin is a disconnect from a running match. Keep
+      // the guest seat available instead of deleting it as staging does.
+      if (this.mpRole === 'guest' && this.lobby.game.status === 'in_game') await this.lobby.endGame();
+      else await this.lobby.leaveRoom();
       this._releaseRoomLease();
       for (const peer of this.peers) { try { peer.destroy(); } catch { /* closed */ } }
       if (this.net) { try { this.net.destroy(); } catch { /* closed */ } }
