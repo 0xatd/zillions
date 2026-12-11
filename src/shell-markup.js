@@ -125,9 +125,11 @@ export function shellMarkup() {
         </div>
         </div>
     <section id="builder-controls" class="builder-controls hidden" aria-label="Builder orders">
-      <button id="builder-toggle" aria-expanded="false">Builders</button><span id="builder-status"></span>
+      <button id="builder-toggle" aria-controls="builder-options" aria-expanded="false">Builders</button><span id="builder-status"></span>
       <div id="builder-options" class="hidden">
         <button type="button" id="builder-growth" class="hidden"></button>
+        <button type="button" id="builder-approve">Approve ground</button>
+        <button type="button" id="builder-balanced" aria-pressed="false">Balanced</button>
         <button id="builder-pause">Resume</button>
         <label>Keep gold <input id="builder-reserve" type="number" min="0" max="1000" step="5" value="10"></label>
         <label>Towers <select id="builder-tower"><option value="ask">Ask me</option><option value="ballista">Long range</option><option value="flame">Anti-horde</option></select></label>

@@ -1,12 +1,18 @@
 # Colony builder orders
 
-In a fresh Custom Game the crew starts on Balanced and does nothing until the
-player approves ground. Select the builders or a plot: the stance row becomes
-Economy, Defense, Troops, Workshop, Approve, and Upgrade. Approve marks plots
-(click one, or drag a box). The crew never builds, upgrades, or repairs outside
-that set. A click on a plot still opens its card and queues that one job; a
-builder walks over and does it, including a House upgrade. The hero does not
-construct.
+In a fresh Custom Game the crew starts on Balanced and waits for approved
+ground. Open **Builders** and choose **Approve ground**, or press **5**.
+Tap or click a plot to add or remove it. Drag a box to approve several at
+once. Select **Approve** again to finish marking ground.
+
+Selecting the crew or a plot replaces army stances with Economy, Defense,
+Troops, Workshop, Approve, and a construction action. Choose a focus to guide
+automatic work. Open **Builders** and choose **Balanced**, or press **0**,
+to compare all four categories again.
+
+Automatic work stays inside approved ground. For a single job, select a
+plot outside approval mode and choose Build or Upgrade on its card.
+A builder walks over to do the work. The hero can keep fighting.
 
 The planner compares approved options and stores a short reason on the crew
 (`Upgrading House: pays back in 2 waves`, `Building Watchtower: covers the north
