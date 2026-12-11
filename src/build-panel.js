@@ -27,14 +27,20 @@ export function offerState(card, offer) {
   return { disabled: false, note: offer.crewUpgrade ? `Crew · ${time} on site` : time, title: '' };
 }
 
+export const BUILD_VERBS = Object.freeze({ build: 'Build', upgrade: 'Upgrade', repair: 'Repair', rebuild: 'Rebuild' });
+
 function offerHtml(card, offer, index, keys) {
+  const verb = BUILD_VERBS[offer.mode];
+  const label = card.tileCount > 1 ? `${verb} whole section`
+    : offer.mode === 'build' ? `Build <span>${esc(offer.label)}</span>`
+      : offer.mode === 'upgrade' ? `Upgrade to <span>${esc(offer.label)}</span>` : esc(offer.label);
   const state = offerState(card, offer);
   const hotkey = index === 0 ? keys.confirm : index === 1 ? keys.alt : '';
   const attrs = [state.disabled ? 'disabled' : '', state.title ? `title="${esc(state.title)}"` : ''].filter(Boolean).join(' ');
   return `<button type="button" data-build-choice="${esc(offer.branch || offer.key)}" data-plot="${card.plotId}"${attrs ? ` ${attrs}` : ''}>
           ${hudGlyph(offer.mode === 'repair' ? 'maintain' : plotGlyph(card.plotKind))}
-          <b>${esc(card.tileCount > 1 ? `${{ build: 'Build', upgrade: 'Upgrade', repair: 'Repair', rebuild: 'Rebuild' }[offer.mode]} whole section` : offer.label)}</b>
-          <small>${Math.ceil(offer.cost)} gold · ${esc(state.note)}${hotkey ? ` · ${esc(hotkey)}` : ''}</small>
+          <b>${label}</b>
+          <small>${state.disabled ? '' : `${Math.ceil(offer.cost)} gold · `}${esc(state.note)}${hotkey ? ` · ${esc(hotkey)}` : ''}</small>
           ${offer.workforce ? `<small data-builder-capacity>${offer.workforce.workers} builders · +${Math.round((offer.workforce.rate - 1) * 100)}% work rate</small>` : ''}
           <em>${esc(offer.blurb || '')}</em>
         </button>`;
@@ -44,15 +50,14 @@ function workHtml(card, keys) {
   const work = card.work;
   const progress = constructionPercent(work);
   const verb = work.mode === 'repair' ? 'Repairing' : work.mode === 'rebuild' ? 'Rebuilding' : work.mode === 'upgrade' ? 'Upgrading' : 'Building';
-  const note = work.manualCrew ? 'The building stays active while the crew works.'
-    : work.mode === 'upgrade' || work.mode === 'repair'
-      ? 'It keeps working until the timer ends.'
-      : 'It becomes active when the timer ends.';
   const title = card.workStatus || verb;
-  const timing = card.workStatus && card.workStatus !== 'Upgrading' ? ' hidden' : '';
-  return `<div class="build-progress" role="progressbar" aria-label="${esc(title)}" aria-valuenow="${progress}"><span style="width:${progress}%"></span></div>
-        <p>${esc(title)}<span${timing}> · <span data-build-time>${esc(constructionTimeLeft(work, card.workRate))}</span> left</span> · ${Math.ceil(work.cost)} gold paid. ${note}</p>
-        ${card.canCancel ? `<button type="button" data-build-cancel data-plot="${card.plotId}">Cancel · ${esc(keys.cancel || 'N')} · refund</button>` : ''}`;
+  const timing = card.workStatus ? ' hidden' : '';
+  return `<div class="bc-work">
+          <p>${esc(title)}<span${timing}> · <span data-build-time>${esc(constructionTimeLeft(work, card.workRate))}</span> left</span></p>
+          <div class="build-progress" role="progressbar" aria-label="${esc(title)}" aria-valuenow="${progress}"><span style="width:${progress}%"></span></div>
+          <small>${Math.ceil(work.cost)} gold paid</small>
+        </div>
+        ${card.canCancel ? `<button type="button" data-build-cancel data-plot="${card.plotId}"><b>Cancel · ${esc(keys.cancel || 'N')}</b><small>Full refund</small></button>` : ''}`;
 }
 
 // The claim button. Founding is the one order that needs the hero on the
@@ -93,7 +98,7 @@ export function buildCardHtml(card) {
   if (!card) return '';
   const keys = card.keys || {};
   const hp = card.maxHp > 0
-    ? `<div class="inspect-health"><span style="width:${Math.max(0, Math.min(100, (card.hp / card.maxHp) * 100))}%"></span></div><b>${Math.max(0, Math.ceil(card.hp))} / ${Math.ceil(card.maxHp)} HP</b>`
+    ? ` · ${Math.max(0, Math.ceil(card.hp))} / ${Math.ceil(card.maxHp)} HP`
     : '';
   let body;
   if (card.kind === 'site') body = siteHtml(card);
@@ -112,9 +117,9 @@ export function buildCardHtml(card) {
     body = `<p>Musters ${esc(names.join(' + '))} every ${Math.round(every)}s.${sortie ? ' Strike sorties launch under Push Lanes.' : ''}</p>${body}`;
   }
   const icon = hudGlyph(card.kind === 'site' ? 'rally' : plotGlyph(card.plotKind));
-  // Three parts so the command bar can lay them out sideways: what it is,
-  // what it accepts, and the way out (Escape does the same).
-  return `<div class="bc-head"><header><b class="build-title">${icon}<span>${esc(card.title)}</span></b><small>${esc(levelLabel(card))}${card.tileCount > 1 ? ` · ${card.tileCount} tiles` : ''}</small></header>${hp}</div>
+  // Keep the close action next to the title and use the full row for orders.
+  return `<div class="bc-head"><header><b class="build-title">${icon}<span>${esc(card.title)}</span></b><small>${esc(levelLabel(card))}${card.tileCount > 1 ? ` · ${card.tileCount} tiles` : ''}${hp}</small></header>
+      ${hp ? `<div class="inspect-health"><span style="width:${Math.max(0, Math.min(100, (card.hp / card.maxHp) * 100))}%"></span></div>` : ''}</div>
     <div class="bc-body">${body}</div>
-    <button type="button" class="build-close bc-close" data-build-close>Close · Esc</button>`;
+    <button type="button" class="build-close bc-close" data-build-close title="Close · Esc" aria-label="Close building orders">×</button>`;
 }

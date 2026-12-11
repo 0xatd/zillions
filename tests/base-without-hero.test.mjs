@@ -10,7 +10,7 @@ import { levelById, SIM_DT } from '../src/config.js';
 import { guestCommand } from '../src/multiplayer-command.js';
 import { buildCardHtml, levelLabel, offerState } from '../src/build-panel.js';
 import { claimTown } from './helpers/claim.mjs';
-import { placeCrewAtWork } from '../src/builders.js';
+import { builderStatus, placeCrewAtWork } from '../src/builders.js';
 
 function fresh(seedLevel = 5) {
   const level = levelById(seedLevel);
@@ -20,6 +20,13 @@ function fresh(seedLevel = 5) {
   game.gold = 500;
   game.zombies = [];
   return { game, level };
+}
+
+function workCard(game, plot) {
+  return buildCardHtml({
+    kind: 'plot', plotId: plot.id, plotKind: plot.kind, tier: plot.tier,
+    work: plot.work, workStatus: game.crewUpgradeStatus(plot), canCancel: game.canCancelWork(plot, 0),
+  });
 }
 
 // Park the hero 150 tiles from the plot, on the far side of the map from it,
@@ -67,7 +74,10 @@ test('a build order pays and starts with the hero 150 tiles away', () => {
   assert.equal(plot.work?.owner, 'crew');
   assert.equal(plot.work?.cost, offer.cost);
   assert.ok(Math.hypot(game.heroes[0].x - plot.cx, game.heroes[0].z - plot.cz) >= 149);
+  assert.match(workCard(game, plot), /Queued for builders<span hidden>/);
+  assert.match(workCard(game, plot), /Full refund/);
   assert.equal(placeCrewAtWork(game, game.builders, plot), true);
+  assert.match(workCard(game, plot), /aria-label="Building"/);
   const steps = Math.ceil(plot.work.time / SIM_DT) + 2;
   for (let i = 0; i < steps; i++) game._updatePlots(SIM_DT);
   assert.equal(plot.tier, 1);
@@ -86,6 +96,7 @@ test('an upgrade of the Keep works from across the map', () => {
   assert.equal(keep.work?.mode, 'upgrade');
   assert.equal(keep.work?.owner, 'crew');
   assert.equal(placeCrewAtWork(game, game.builders, keep), true);
+  assert.match(workCard(game, keep), /aria-label="Upgrading"/);
   const steps = Math.ceil(keep.work.time / SIM_DT) + 2;
   for (let i = 0; i < steps; i++) game._updatePlots(SIM_DT);
   assert.equal(keep.tier, 2);
@@ -107,6 +118,9 @@ test('a repair works with the hero 150 tiles away', () => {
   assert.equal(plot.work?.mode, 'repair');
   assert.equal(plot.work?.owner, 'crew');
   assert.equal(placeCrewAtWork(game, game.builders, plot), true);
+  assert.match(workCard(game, plot), /aria-label="Repairing"/);
+  assert.match(builderStatus(game), /^Repairing · Militia Camp · /);
+  assert.match(game.messages.at(-1).text, /Queued for builders · Repair Militia Camp/);
   const steps = Math.ceil(plot.work.time / SIM_DT) + 2;
   for (let i = 0; i < steps; i++) game._updatePlots(SIM_DT);
   assert.ok(building.hp >= building.maxHp - 1e-6);

@@ -2198,6 +2198,15 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
   gap: 4px;
   align-content: start;
 }
+/* Anchor the orders to the deck's lower edge. Long descriptions and extra
+   choices can grow upwards without pushing controls below the viewport. */
+#command-deck.armored-console #command-orders:has(#build-card:not(.hidden)) #command-slot {
+  position: absolute;
+  inset: auto 0 0;
+  padding-left: inherit;
+  background: #101820;
+}
+#command-deck.armored-console #command-slot #buildbar { align-self: stretch; }
 #command-deck #build-card {
   position: static;
   left: auto;
@@ -2207,9 +2216,9 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
   transform: none;
   width: auto;
   max-width: none;
-  max-height: 100%;
+  max-height: min(50dvh, 250px);
   margin: 0;
-  padding: 0;
+  padding: 3px 0 0;
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -2217,22 +2226,31 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
   color: #d5e4ee;
   z-index: auto;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto auto;
-  gap: 4px 8px;
+  gap: 3px 6px;
+  line-height: 1.15;
   align-items: center;
   min-height: 0;
   overflow: auto;
 }
-#command-deck #build-card .bc-head { grid-column: 1; grid-row: 1 / 3; min-width: 0; }
-#command-deck #build-card .bc-body { grid-column: 2; grid-row: 1; }
-#command-deck #build-card .bc-close,
-#command-deck #build-card [data-build-cancel] { grid-column: 2; grid-row: 2; justify-self: start; }
+#command-deck #build-card .bc-head { grid-column: 1; grid-row: 1; min-width: 0; font-size: 13px; }
 #command-deck #build-card header { text-align: left; margin: 0; color: #e7eef6; }
 #command-deck #build-card header small { color: #9fb4c4; }
-#command-deck #build-card .bc-body { display: flex; flex-wrap: nowrap; gap: 4px; min-width: 0; }
-#command-deck #build-card .bc-body > p,
-#command-deck #build-card .build-progress { flex: 1 0 100%; margin: 0; }
+#command-deck #build-card .inspect-health { height: 3px; margin: 2px 0; border: 0; }
+#command-deck #build-card .bc-body {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+#command-deck #build-card .bc-body > p { flex: 1 0 100%; margin: 0; }
+#command-deck #build-card .bc-work { flex: 1 1 102px; align-self: center; }
+#command-deck #build-card .bc-work p { margin: 0; }
+#command-deck #build-card .build-progress { height: 5px; margin: 3px 0; }
+#command-deck #build-card .bc-body > button .hud-glyph { display: none; }
 #command-deck #build-card .bc-body > button em { display: none; }
 #command-deck #build-commands button,
 #command-deck #build-card .bc-body > button,
@@ -2261,29 +2279,44 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
   box-shadow: none;
 }
 #command-deck #build-commands button b,
-#command-deck #build-card .bc-body > button small { color: #9fd4ea; font-size: 10px; }
+#command-deck #build-card .bc-body > button small { color: #9fd4ea; font-size: 11px; }
 #command-deck #build-commands button[aria-pressed="true"],
 #command-deck #build-card .bc-body > button:hover:not(:disabled) {
   border-color: #7fd4ff;
   background: #163244;
 }
-#command-deck #build-card .bc-close,
-#command-deck #build-card [data-build-cancel] { flex: 0 0 auto; align-self: flex-start; }
+#command-deck #build-card .bc-close {
+  grid-column: 2;
+  grid-row: 1;
+  width: 40px;
+  align-items: center;
+  font-size: 22px;
+}
+#command-deck #build-card .bc-body > button { flex: 1 1 88px; overflow-wrap: anywhere; }
+#command-deck #build-card .bc-body > [data-build-cancel] { flex: 0 0 auto; align-items: center; }
 @media (min-width: 1600px) {
   /* The fixed minimap occupies no grid track. Keep the hero and orders side by side. */
   #command-deck.armored-console { grid-template-columns: minmax(0, 1fr) 380px; }
 }
-/* Phones grid the orders column as a 15px status row plus a 54px button row.
-   The slot is the grid item now, so it has to claim those cells itself.
-   Build orders hide the status and the stance row, and then take both. */
+/* Keep the last ability clear of the first builder button. The minimap
+   leaves room for the deck to expand towards the right on narrow screens. */
+@media (min-width: 761px) and (max-width: 940px) {
+  #command-deck.armored-console { margin-left: 140px; width: calc(100vw - 150px); }
+}
+@media (min-width: 761px) and (max-width: 940px) and (max-height: 500px) {
+  #command-deck.armored-console { margin-left: 112px; width: calc(100vw - 122px); }
+}
+/* A phone stacks the orders below the hero. Let a plot card use its
+   natural height instead of splitting the stance row with six commands. */
 @media (max-width: 760px) {
+  #command-deck.armored-console #command-orders:has(#build-card:not(.hidden)) { display: block; }
+  #command-deck.armored-console #command-orders:has(#build-card:not(.hidden)) #command-slot { position: static; }
   #command-deck.armored-console #command-slot {
     grid-column: 1;
     grid-row: 2;
     min-width: 0;
     min-height: 0;
   }
-  #command-deck.armored-console #command-orders:has(#build-card:not(.hidden)) #command-slot,
   #command-deck.armored-console #command-orders:has(#build-commands:not(.hidden)) #command-slot {
     grid-column: 1 / -1;
     grid-row: 1 / -1;
@@ -2296,7 +2329,6 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
     min-width: 0;
     min-height: 0;
   }
-  #command-deck.armored-console #command-orders:has(#build-card:not(.hidden)) #command-slot,
   #command-deck.armored-console #command-orders:has(#build-commands:not(.hidden)) #command-slot {
     grid-row: 1 / -1;
   }

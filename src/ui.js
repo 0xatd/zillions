@@ -15,7 +15,7 @@ import { battlefieldAwareness } from './battlefield-awareness.js';
 import { LEADER_ARCHETYPES } from './leader-archetypes.js';
 import { heroCopy, bearing } from './campaign-presentation.js';
 import { tilesLabel } from './hero-indicator.js';
-import { buildCardHtml } from './build-panel.js';
+import { buildCardHtml, BUILD_VERBS } from './build-panel.js';
 import { commandButtonsHtml, normalizeCommandActions, unitGridHtml } from './hud-commands.js';
 import { constructionPercent, constructionTimeLeft } from './plot-presentation.js';
 import { publicRoomSetup } from './lobby-reliability.js';
@@ -3117,8 +3117,9 @@ export class UI {
   showBuildCard(card) {
     const el = this.root.querySelector('#build-card');
     if (!el) return;
-    // The panel docks into the command bar in place of the hero, so the bar's
-    // kicker names what it now shows.
+    // A selected foundation starts construction. Only a standing building can
+    // offer an upgrade. Group orders retain the shared Upgrade command.
+    this._selectedPlot = card?.kind === 'plot' ? card : null;
     const kicker = this.root.querySelector('.commandtop .hud-console-title');
     if (kicker) kicker.textContent = card ? (card.kind === 'site' ? 'Founding site' : 'Building') : 'Commander';
     if (!card) {
@@ -3420,7 +3421,13 @@ export class UI {
       approve.disabled = sharedGuest;
       approve.setAttribute('aria-pressed', String(!!controls.zoneArmed));
       const upgrade = buildbar.querySelector('[data-upgrade-plot]');
-      upgrade.disabled = sharedGuest || !controls.plotSelected;
+      const plot = this._selectedPlot;
+      const action = BUILD_VERBS[plot?.work?.mode || plot?.offers?.[0]?.mode] || 'Upgrade';
+      if (upgrade.getAttribute('aria-label') !== action) {
+        upgrade.querySelector('.hud-command-name').textContent = action;
+        upgrade.setAttribute('aria-label', action);
+      }
+      upgrade.disabled = sharedGuest || !controls.plotSelected || !!(plot && !plot.offers.some(o => o.cost <= plot.gold + 1e-6));
       if(document.activeElement!==reserve)reserve.value=b.reserve;
       for(const control of [reserve,pause])control.disabled=sharedGuest;
       pause.textContent = b.paused ? 'Resume automatic work' : 'Pause automatic work';
@@ -3432,7 +3439,7 @@ export class UI {
             prosper: 'Grow income inside approved ground.', mobilize: 'Build troop camps inside approved ground.' }[b.order] || '';
       const prefix = b.paused ? (game.builderOpening
         ? 'Paid orders still run while automatic work is paused. ' : 'Automatic work is paused. ')
-        : (b.reason ? b.reason + '. ' : '');
+        : (builderState ? builderState + '. ' : '');
       this.root.querySelector('#builder-help').textContent = sharedGuest ? 'The host directs the shared colony crew.' : prefix + description;
     } else {
       this._buildCommands = false;

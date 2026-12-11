@@ -2017,7 +2017,8 @@ export class Game {
       const verb = { repair: 'Repairing', rebuild: 'Rebuilding', upgrade: 'Upgrading', build: 'Building' }[mode] || 'Building';
       const label = action.label || PLOT_KINDS[plot.kind].name;
       crew.reason = `${verb} ${label}: player order`;
-      this.msg(`${verb} queued for builders · ${label}`, 'info');
+      const order = mode === 'repair' ? `Repair ${this.tierDef(plot, plot.tier)?.name || PLOT_KINDS[plot.kind].name}` : label;
+      this.msg(`Queued for builders · ${order}`, 'info');
     }
     plot.payFx = 0.35;
     const h = this.heroes[owner.player | 0] || this.heroes[0];
@@ -2093,7 +2094,8 @@ export class Game {
     const work = plot?.work;
     if (!work?.manualCrew) return null;
     const crew = this.commanderBases?.[work.player]?.crew ?? this.builders;
-    if (crewUpgradeReady(this, crew, plot)) return 'Upgrading';
+    // Only report delays. On site, the panel uses the actual work mode and timer.
+    if (crewUpgradeReady(this, crew, plot)) return null;
     if (crew?.job?.id === plot.id) return crew.status;
     if (crew?.recover > 0) return 'Crew recovering';
     if (crew?.status === 'Retreating') return 'Crew retreating';
