@@ -6,7 +6,7 @@ import {startReviewServer} from './playability-static-server.mjs';
 const server=await startReviewServer(), out=process.env.QA_OUTPUT||'/tmp/zillions-custom-navigation';mkdirSync(out,{recursive:true});
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--no-sandbox','--enable-unsafe-swiftshader']});
 try {
- for(const role of ['host','guest']){
+ for(const role of ['host','guest','rejoin']){
   const p=await browser.newPage({viewport:{width:role==='host'?1366:390,height:role==='host'?768:844}});
   const errors=[];p.on('pageerror',e=>errors.push(e.message));
   await p.goto(server.url);await p.waitForFunction(()=>window.__app?.ui);
@@ -15,10 +15,22 @@ try {
    const room={id:'test',join_code:'ABC123',host_id:'host',host_name:'Host fixture',name:'Practice',status:'open',custom:true,visibility:'public',protocol_version:roomCompatibility({}).expected,protocol_compatible:true,mode:'campaign',mapName:'Greenfall Marches',level:1,players:1,max_players:4,
     _players:[{user_id:'host',display_name:'Host fixture',hero:'alexander',seat:1,ready:true}]};
    const guest={user_id:'guest',display_name:'Guest fixture',hero:'danny',seat:2,ready:false};
-   a.lobby={connected:true,me:{id:role},refreshGames:async()=>{a._customGames=[room];},loadRoomChat:async()=>[],
+   if(role==='rejoin'){
+    room.status='in_game';
+    room.players=room.max_players=2;
+    room._players.push(guest);
+   }
+   a.lobby={connected:true,me:{id:role==='rejoin'?'guest':role},refreshGames:async()=>{a._customGames=[room];},loadRoomChat:async()=>[],
     createGame:async opts=>{window.fixtureHostOptions=opts;room.visibility=opts.visibility;return a.lobby.game=room;},
-    joinGame:async()=>{room.players=2;room._players.push(guest);a.lobby.game=room;},
-    updateRoomPlayer:async opts=>{Object.assign(role==='guest'?guest:room._players[0],opts);a._onRoomUpdate(room);},
+    joinGame:async selected=>{
+     window.joinedRoom=selected.id;
+     if(role!=='rejoin'){room.players=2;room._players.push(guest);}
+     a.lobby.game=room;
+    },
+    updateRoomPlayer:async opts=>{
+     window.updatedPlayer=opts;
+     Object.assign(role==='guest'?guest:room._players[0],opts);a._onRoomUpdate(room);
+    },
     sendRoomChat:async()=>{}};
    a._openLobby=async()=>a.lobby;
    a.authStatus={ready:true,enabled:true,signedIn:true,needsUsername:false};
@@ -38,9 +50,37 @@ try {
    await p.locator('#cu-visibility').selectOption('private');await p.locator('#cu-create').click();
   }else{
    await p.locator('#cu-rooms-view').click();
-   await p.locator('.custom-live-row').click();await p.locator('#cu-join-live').click();
+   await p.locator('.custom-live-row').click();
+   const join=p.locator('#cu-join-live');
+   if(role==='rejoin'){
+    assert.ok(await join.isVisible(), 'A full active lobby must let its previous guest rejoin');
+    assert.equal(await join.textContent(),'Rejoin');
+    for(const [id,compatible] of [['host',true],['stranger',true],['guest',false]]){
+     await p.evaluate(([id,compatible])=>{
+      __app.lobby.me.id=id;
+      __app._customGames[0].protocol_compatible=compatible;
+      __app._renderCustomBrowser();
+     },[id,compatible]);
+     assert.ok(await join.isDisabled() && await join.isHidden());
+    }
+    await p.evaluate(()=>{__app._customGames[0].protocol_compatible=true;__app._renderCustomBrowser();});
+    await p.screenshot({path:out+'/rejoin-phone.png'});
+   }
+   await join.click();
   }
   await p.locator('#screen-setup.custom-room').waitFor();
+  if(role==='rejoin'){
+   await p.waitForFunction(()=>window.joinedRoom==='test' && __app.lobby.game?.status==='in_game');
+   assert.equal(await p.evaluate(()=>__app.ui.selectedHero),'danny');
+   assert.equal(await p.evaluate(()=>window.updatedPlayer),undefined);
+   assert.ok(await p.locator('#match-options').isHidden());
+   assert.ok(await p.locator('#room-ready').isHidden());
+   assert.match(await p.locator('#s-start').textContent(),/rejoin/i);
+   assert.deepEqual(errors,[]);
+   await p.close();
+   console.log('rejoin: previous guest only → full active room → original hero');
+   continue;
+  }
   assert.equal(await p.locator('#room-roster .roomslot').count(),4);
   assert.equal(await p.locator('#s-title').innerText(),'Greenfall Marches');
   const roster=await p.locator('#room-roster').boundingBox();
