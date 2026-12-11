@@ -1,6 +1,7 @@
 // First-run presentation rules. This module never touches the simulation,
 // the lockstep hash, or the seeded sim random source.
 import { CULTURE_ARMIES, cultureKey, HEROES, PLOT_KINDS } from './config.js';
+import { KEEP_PRICE } from './claim.js';
 import { heroAbilityEntries } from './hero-abilities.js';
 import { fogVisionSources, visibleInFog } from './fog-of-war.js';
 import { CHAPTER_COLORS, CHAPTER_EMBLEMS, CHAPTER_LEADERS, leaderRecord, recruitmentAllowed } from './chapter.js';
@@ -120,7 +121,7 @@ export const COACH_STEPS = Object.freeze([
   { id: 'ride', title: 'Ride to a gold flag', body: 'Right-click the ground to move. A gold flag marks each place a town can stand — the rings blink on your minimap. Ride to the nearest flag and press {build} on its ground. Claiming costs 40 gold and takes 3 seconds.' },
   { id: 'move', title: 'Lead the landing', body: 'Right-click the ground to move. Right-click an enemy to attack-move. A marker shows the order. Ride toward a gold flag.' },
   { id: 'found', title: 'Claim your town', body: 'Click a gold flag, then press Claim (or {build}) while your hero stands on its ground. Hold it for 3 seconds — the first hero there owns the town.' },
-  { id: 'build', title: 'Prepare your first defense', body: 'Click a Tower or Militia Camp foundation to open its panel, then choose Build. It works from anywhere. Pay the price, then keep fighting while it rises. A Cottage or Field is the economy opening. The first hive waits until your choice stands.' },
+  { id: 'build', title: 'Prepare your first defense', body: 'Select a Militia Camp for troops or a Tower for defense. Choose Build or press {build} to send a builder. A Cottage or Field earns gold instead.' },
   { id: 'stances', title: 'Hold the Keep', body: 'Choose Defend below or press {defend}. Your squads cover the approaches while you intercept the attackers.' },
   { id: 'attack', title: 'Meet the incoming wave', body: 'Right-click an enemy to attack. Pick off the acid spitters; step out of the brute’s orange ring. {ability}, {ability2}, {ability3} and {ability4} are your four abilities. {center} recenters the camera. You can cast while a building is under construction.' },
   { id: 'victory', title: 'Break the first siege', body: 'Protect the Keep and defeat the marked wave. Select a damaged defense and choose Repair.' },
@@ -142,7 +143,7 @@ const TOUCH_COACH_COPY = {
   ride: 'Tap a gold flag, then choose Ride there and claim. You can also tap open ground to move. Claiming costs 40 gold and takes 3 seconds.',
   move: 'Tap open ground to move. Tap a visible enemy to inspect it, then choose Attack to pursue.',
   found: 'Tap a gold flag and choose Claim. Hold your ground for 3 seconds.',
-  build: 'Tap a Tower or Militia Camp foundation, then choose Build. You can build from anywhere. A Cottage or Field is the economy opening.',
+  build: 'Tap a Militia Camp for troops or a Tower for defense. Tap Build to send a builder. A Cottage or Field earns gold instead.',
   stances: 'Tap Defend below. Your squads cover the approaches while you intercept the attackers.',
   attack: 'Tap a visible enemy, then choose Attack. Pick off acid spitters and move out of the brute’s orange ring. Use your abilities while construction continues.',
   push: 'First siege broken. Tap Push lanes below. Escort your squads to a node to claim income and new defenses.',
@@ -151,10 +152,21 @@ const TOUCH_COACH_COPY = {
 export function coachPlan(game, { touch = false } = {}) {
   if (!game || game.mode === 'labyrinth' || game.mode === 'daily') return null;
   const plan = game.firstSiege ? COACH_SIEGE_PLAN : COACH_COLONY_PLAN;
-  if (!touch) return plan;
+  if (!touch && !game.instantTownClaim && !game.ironRain) return plan;
+  const copy = touch ? { ...TOUCH_COACH_COPY } : {};
+  if (game.ironRain) {
+    const push = touch ? 'Tap Push' : 'Choose Push or press {push}';
+    copy.push = `First siege broken. ${push} and escort your squads to a node. Build a Forward Camp there to earn gold and reinforce the lane.`;
+  }
+  if (game.instantTownClaim) {
+    copy.ride = touch
+      ? `Tap Claim to build your Keep for ${KEEP_PRICE} gold. Too far away? Tap a gold flag and choose Ride there and claim. Tap open ground to move.`
+      : `Press {build} near a gold flag to build your Keep for ${KEEP_PRICE} gold. Right-click the ground to move. Rings on the minimap mark available sites.`;
+    copy.found = touch ? 'Tap the gold flag and choose Claim.' : 'Stand near the gold flag and press {build} to claim the town.';
+  }
   return {
     ...plan,
-    steps: plan.steps.map(step => ({ ...step, body: TOUCH_COACH_COPY[step.id] || step.body })),
+    steps: plan.steps.map(step => ({ ...step, body: copy[step.id] || step.body })),
   };
 }
 
@@ -239,8 +251,19 @@ function damagedDefense(game) {
 
 export function firstSiegeRecovery(game) {
   const siege = game?.firstSiege;
-  if (game?.levelId !== 1 || game.phase !== 'live' || game.over
-    || (siege?.stage !== 'warning' && siege?.stage !== 'defend')) return null;
+  if (game?.levelId !== 1 || game.phase !== 'live' || game.over) return null;
+  if (siege?.stage === 'opening') {
+    const plot = game.plots.find(p => p.work && game.firstSiegePlotActionable(p));
+    if (!plot) return null;
+    const name = PLOT_KINDS[plot.kind].name;
+    return {
+      key: `opening:${plot.id}:${plot.kind}`,
+      title: `${name} ordered`,
+      body: 'The first wave waits for construction to finish. Move your hero toward the gold arrow to meet the attack.',
+      action: { kind: 'plot', id: plot.id, label: 'View construction' },
+    };
+  }
+  if (siege?.stage !== 'warning' && siege?.stage !== 'defend') return null;
   const repair = damagedDefense(game);
   if (repair) return repair;
   if (siege.stage !== 'defend' || !Number.isFinite(siege.startedAt) || !siege.waveIds.length) return null;

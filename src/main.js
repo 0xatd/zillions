@@ -1602,6 +1602,8 @@ class App {
       ? `${level.name} — SURVIVAL. The siege never stops. A boss walks every fifth surge. How long can you last?`
       : mode === 'labyrinth'
       ? `${level.name} — raze every brood chamber, take its blessing, and kill ${level.boss.icon} ${level.boss.name} at the bottom. ${this.game.lives} lives.`
+      : this.game.ironRain && !level.castleFlagship
+      ? `${level.name} — Defend the Keep. Destroy all hives and defeat their commander.`
       : this.game.ironRain
       ? `${level.name} — IRON RAIN. Build and defend your economy. Destroy the enemy bases and their commander.`
       : `${level.name} — raze every hive, then break the counterattack. ${level.boss.icon} ${level.boss.name} leads it.`, '', 4500);

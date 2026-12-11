@@ -107,3 +107,16 @@ test('the first lesson opens on arrival, for every colony mode, and never comes 
   assert.match(ui, /setCoach\(step, index, total, extra = '', kicker = 'FIRST SIEGE'\)/);
   assert.match(ui, /\$\{kicker\} · \$\{index \+ 1\}\/\$\{total\}/);
 });
+
+test('claim guidance follows the match rules for mouse and touch', () => {
+  for (const touch of [false, true]) {
+    const game = { mode: 'campaign', firstSiege: {}, instantTownClaim: true, ironRain: {} };
+    const instant = coachPlan(game, { touch });
+    assert.match(instant.steps[0].body, /40 gold/);
+    assert.doesNotMatch(instant.steps.map(step => step.body).join(' '), /3 seconds/);
+    assert.match(instant.steps[0].body, touch ? /^Tap Claim/ : /\{build\}/);
+    assert.match(instant.steps.at(-1).body, /Forward Camp/);
+    game.instantTownClaim = false;
+    assert.match(coachPlan(game, { touch }).steps[0].body, /3 seconds/);
+  }
+});
