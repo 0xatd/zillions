@@ -3,7 +3,7 @@ import { gameKit } from './wall-kit.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
 import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
-import { customMapCatalog, scriptedOpponent } from './custom-map-catalog.js';
+import { customMapCatalog, roomMapName, scriptedOpponent } from './custom-map-catalog.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
 import { expansionRadius } from './castle-expansions.js';
@@ -1174,7 +1174,9 @@ export class UI {
     const games = (this._customGames || []).filter((game) => {
       const open = game.status === 'open';
       if (!open && !['starting', 'in_game'].includes(game.status)) return false;
-      return !roomQuery || `${game.name} ${game.host_name} ${game.mapName || ''} ${game.mode || ''}`.toLowerCase().includes(roomQuery);
+      if (!roomQuery) return true;
+      const setup = publicRoomSetup(game);
+      return `${game.name} ${game.host_name} ${setup.mapName} ${setup.mode} ${setup.difficulty}`.toLowerCase().includes(roomQuery);
     });
     // Refresh and search must drop a room that is no longer listed.
     this._selectedCustomGame = games.find((game) => game.id === this._selectedCustomGame?.id) || null;
@@ -1188,7 +1190,7 @@ export class UI {
       const setup = publicRoomSetup(game);
       const open = game.status === 'open';
       const full = Number(game.players) >= Number(game.max_players || 4);
-      row.innerHTML = `<span><b>${escapeHtml(game.name || `${game.host_name}'s game`)}</b><small>@${escapeHtml(game.host_name || 'unknown')}</small></span><span>${escapeHtml(setup.mapName || levelById(setup.level)?.name || 'Unknown map')}<small>${this._modeLabel(setup.mode || 'campaign',setup.level)}</small></span><span class="custom-player-count" aria-label="${game.players || 1} of ${game.max_players || 4} players">${game.players || 1}/${game.max_players || 4}</span><span class="custom-status ${open ? 'open' : 'playing'}">${incompatible ? 'Update' : open ? (full ? 'Full' : 'Open') : game.status === 'starting' ? 'Starting' : 'In progress'}</span>`;
+      row.innerHTML = `<span><b>${escapeHtml(game.name || `${game.host_name}'s game`)}</b><small>@${escapeHtml(game.host_name || 'unknown')}</small></span><span>${escapeHtml(setup.mapName)}<small>${this._modeLabel(setup.mode,setup.level)} · ${(DIFFICULTY[setup.difficulty] || DIFFICULTY.normal).label}</small></span><span class="custom-player-count" aria-label="${game.players || 1} of ${game.max_players || 4} players">${game.players || 1}/${game.max_players || 4}</span><span class="custom-status ${open ? 'open' : 'playing'}">${incompatible ? 'Update' : open ? (full ? 'Full' : 'Open') : game.status === 'starting' ? 'Starting' : 'In progress'}</span>`;
       row.setAttribute('aria-pressed', String(game.id === this._selectedCustomGame?.id));
       row.onclick = () => { this._selectedCustomGame = game; this._renderCustomRows(); liveBox?.querySelector('.selected')?.focus({preventScroll:true}); };
       liveBox?.appendChild(row);
@@ -1204,7 +1206,7 @@ export class UI {
       const opponent = enemy ? `<span class="scripted-opponent"><span>Computer opponent</span><strong>${escapeHtml(enemy)}</strong></span>` : '';
       const overline = label => `<div class="custom-detail-overline"><span class="modeeyebrow">${label}</span>${opponent}</div>`;
       detail.innerHTML = showGame
-        ? `${overline('LOBBY')}<h2>${escapeHtml(game.name || 'Game')}</h2><p>${escapeHtml(roomSetup.mapName || levelById(roomSetup.level)?.name || 'Unknown map')}</p><dl><div><dt>HOST</dt><dd>@${escapeHtml(game.host_name || 'unknown')}</dd></div><div><dt>PLAYERS</dt><dd>${game.players || 1}/${game.max_players || 4}</dd></div></dl>`
+        ? `${overline('LOBBY')}<h2>${escapeHtml(game.name || 'Game')}</h2><p>${escapeHtml(roomSetup.mapName)} · ${(DIFFICULTY[roomSetup.difficulty] || DIFFICULTY.normal).label}</p><dl><div><dt>HOST</dt><dd>@${escapeHtml(game.host_name || 'unknown')}</dd></div><div><dt>PLAYERS</dt><dd>${game.players || 1}/${game.max_players || 4}</dd></div></dl>`
         : rooms ? '<h2>Join a lobby</h2><p>Select a listed lobby, or use an invite code.</p>' : map
           ? `${overline(this._modeLabel(map.mode,map.level))}<div class="custom-map-preview"></div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p>${map.rules ? `<p class="custom-map-rules">${escapeHtml(map.rules)}</p>` : ''}<dl><div><dt>MODE</dt><dd>${this._modeLabel(map.mode,map.level)}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div></dl>`
           : '<span class="modeeyebrow">MAP</span><h2>Choose a map</h2><p>Pick a map and a mode, then play alone or with a friend.</p>';
@@ -2770,7 +2772,7 @@ export class UI {
     const named = mapInfo?.name || 'Battle';
     const customTitle = named.startsWith(`${category} —`) ? named : `${named} — ${category}`;
     const title = matchLobby
-      ? mode === 'battle-or-ally' ? 'Iron Rain — Battle or Ally' : named
+      ? roomMapName(mapLevel, mode)
       : online
       ? `${online.visibility === 'private' ? 'Private' : 'Public'} lobby · code ${online.join_code}`
       : mode === 'battle-or-ally' ? 'Battle or Ally — invite 2–4 commanders'
@@ -3371,7 +3373,7 @@ export class UI {
     notice.querySelector('.hero-level-up-number').textContent = `Level ${level}`;
     const pointLabel = earned === 1 ? 'skill point' : 'skill points';
     notice.querySelector('.hero-level-up-points').textContent = earned
-      ? `+${earned} ${pointLabel} · ${available} available` : 'Health restored';
+      ? `+${earned} ${pointLabel} · ${available} unspent` : 'Health restored';
     notice.classList.remove('hidden');
     this._heroLevelTimer = window.setTimeout(() => this.clearHeroLevelUp(), 4600);
   }
@@ -3841,12 +3843,21 @@ export class UI {
     const key = `${h.id}:${h.level}:${points}:${choices.map((c) => `${c.key}${c.rank}`).join('|')}`;
     panel.classList.toggle('hidden', points <= 0);
     if (points <= 0) {
+      if (this._upgradesOpen) panel.innerHTML = '';
+      this._upgradesOpen = false;
       this._upgradePanelKey = key;
       return;
     }
     if (this._upgradePanelKey === key) return;
+    // A point can arrive before any of the next ranks unlock. Collapse the
+    // spent choice, but allow the player to reopen the panel to inspect ranks.
+    const remaining = choices.filter(choice => choice.rank < choice.max);
+    const nextLevel = Math.min(...remaining.map(choice => choice.requiredLevel || 1));
+    const waiting = nextLevel > h.level;
+    if (waiting && this._upgradePanelKey) this._upgradesOpen = false;
     this._upgradePanelKey = key;
-    panel.innerHTML = `<button class="uphead" aria-expanded="${!!this._upgradesOpen}"><b>${points}</b> upgrade point${points === 1 ? '' : 's'} · ${this._upgradesOpen ? 'Close' : 'Choose'}</button><div class="uprow${this._upgradesOpen ? '' : ' hidden'}"></div>`;
+    const prompt = !remaining.length ? 'Max rank' : waiting ? `Next rank at level ${nextLevel}` : 'Choose';
+    panel.innerHTML = `<button class="uphead" aria-expanded="${!!this._upgradesOpen}"><b>${points}</b> upgrade point${points === 1 ? '' : 's'} · ${this._upgradesOpen ? 'Close' : prompt}</button><div class="uprow${this._upgradesOpen ? '' : ' hidden'}"></div>`;
     panel.querySelector('.uphead').onclick = () => { this._upgradesOpen = !this._upgradesOpen; this._upgradePanelKey = null; this._updateUpgradePanel(game, h); };
     const row = panel.querySelector('.uprow');
     for (const choice of choices) {
@@ -3858,7 +3869,7 @@ export class UI {
       button.innerHTML = `
         <span class="upicon">${choice.icon}</span>
         <b>${choice.name}</b>
-        <small>${locked ? `Rank requires level ${choice.requiredLevel}` : escapeHtml(heroCopy({ name: h.def.name, desc: choice.desc }, this._hudCharacter).desc)}</small>
+        <small>${capped ? 'Max rank' : locked ? `Rank requires level ${choice.requiredLevel}` : escapeHtml(heroCopy({ name: h.def.name, desc: choice.desc }, this._hudCharacter).desc)}</small>
         <span class="uppips">${upgradePipMarkup(choice.rank, choice.max)}</span>`;
       button.onclick = () => this.cb.onHeroUpgrade && this.cb.onHeroUpgrade(choice.key);
       row.appendChild(button);
@@ -4787,9 +4798,8 @@ export class UI {
     const levelDef = levelById(level || 1);
     const enemy = scriptedOpponent(levelDef, mode);
     const difficultyDef = DIFFICULTY[difficulty] || DIFFICULTY.normal;
-    const roomTitle = mode === 'battle-or-ally' ? 'Iron Rain — Battle or Ally' : levelDef.name;
     const roomHeading = matchLobby?.querySelector('#s-title');
-    if (roomHeading) roomHeading.textContent = roomTitle;
+    if (roomHeading) roomHeading.textContent = roomMapName(level || 1, mode);
     const host = players.find((p) => p.host);
     const self = players.find((p) => p.you);
     const hostHero = HEROES[typeof host?.hero === 'object' ? host.hero.k : host?.hero];
@@ -5374,7 +5384,6 @@ export class UI {
       const row = document.createElement('div');
       row.className = `gamerow ${activeGame ? 'active' : 'open'}`;
       const setup = publicRoomSetup(g);
-      const lv = levelById(setup.level);
       const diffLabel = (DIFFICULTY[setup.difficulty] || DIFFICULTY.normal).label;
       const names = (g._players || []).map((p) => `@${p.display_name || 'Commander'}`).join(', ');
       const canRejoin = activeGame && myId && g.host_id !== myId
@@ -5383,7 +5392,7 @@ export class UI {
       row.innerHTML = `
         <span class="gamestate">${incompatible ? 'UPDATE' : activeGame ? 'LIVE' : 'OPEN'}</span>
         <span class="gmain"><b class="gname"></b><small class="gplayers"></small></span>
-        <span class="ginfo">${this._modeLabel(setup.mode,setup.level)} · ${lv ? lv.name : '?'} · ${diffLabel} · ${g.players}/${g.max_players || 4}</span>
+        <span class="ginfo">${this._modeLabel(setup.mode,setup.level)} · ${escapeHtml(setup.mapName)} · ${diffLabel} · ${g.players}/${g.max_players || 4}</span>
         <button class="tbtn gjoin" ${incompatible ? 'disabled' : ''}>${incompatible ? 'Refresh required' : canRejoin ? 'Rejoin' : activeGame ? 'Watch' : 'Join'}</button>`;
       row.querySelector('.gname').textContent = `${g.host_name}'s war`;
       row.querySelector('.gplayers').textContent = incompatible

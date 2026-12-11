@@ -1,4 +1,4 @@
-import { CUSTOM_LEVELS, LABYRINTH_LEVELS, LEVELS, CAULDRON_ID, SPILLWAY_ID, levelById } from './config.js';
+import { CUSTOM_LEVELS, LABYRINTH_LEVELS, LEVELS, CASTLE_FLAGSHIP_ID, CAULDRON_ID, SPILLWAY_ID, levelById } from './config.js';
 import { LANE_DUEL_ID } from './lane-test.js';
 import { combinedArmsFor } from './combined-arms.js';
 
@@ -23,10 +23,17 @@ const LANE_RULES = [
   { key: 'duel', label: 'Duel', level: LANE_DUEL_ID, name: 'Twin Outposts', players: '2',
     description: levelById(LANE_DUEL_ID).blurb },
 ];
+// A lobby can change rules without changing the underlying level.
+export function roomMapName(level, mode) {
+  if (mode === 'battle-or-ally') return 'Iron Rain — Battle or Ally';
+  if (mode === 'survival' && Number(level) === 1) return 'Endless Siege';
+  return levelById(level).name;
+}
+
 const IRON_RAIN_RULES = [
   { key: 'siege', label: 'The Long Siege' },
   { key: 'battle-or-ally', label: 'Battle or Ally', mode: 'battle-or-ally',
-    name: 'Iron Rain — Battle or Ally', players: '2–4', supportsSolo: false,
+    name: roomMapName(CASTLE_FLAGSHIP_ID, 'battle-or-ally'), players: '2–4', supportsSolo: false,
     rules: 'Rival Keeps', description: 'Hold a ruin for 15 seconds to establish your Keep. Fight rivals or offer an alliance. The last side standing wins.' },
 ];
 
@@ -64,7 +71,7 @@ export function customMapCatalog({ includeLocal = false } = {}) {
       id: 'survival-1',
       level: 1,
       mode: 'survival',
-      name: 'Endless Siege',
+      name: roomMapName(1, 'survival'),
       players: '1–4',
       description: 'Hold the Keep. Even after the last hive falls, enemy columns keep coming.',
     },

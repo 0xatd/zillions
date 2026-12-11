@@ -386,7 +386,7 @@ class App {
       onCast: (slot = 0) => this.tryCast(slot),
       onBuildOrder: (id, choice) => this._orderPlot(id, choice),
       onBuildCancel: (id) => this.issue({ t: 'unraise', p: this.myPlayer, id }),
-      onBuildClose: () => this._closeBuildPanel(),
+      onBuildClose: () => this._crewSelected ? this._controlHero() : this._closeBuildPanel(),
       onDetailsClose: () => this._restoreHeroSelection(),
       onSelectHero: (opts) => this._onSelectHero(opts),
       onSelectUnit: (id) => this._selectUnits([id]),
@@ -1342,6 +1342,10 @@ class App {
   // ---------------- game start ----------------
 
   async startGame(difficulty, heroKey, mp = null, snap = null) {
+    // A delayed asset request can settle after the guest has already
+    // started a newer recovery. Only the owner of the window buffer may
+    // mount the battlefield or clear that attempt's loading indicator.
+    const superseded = () => mp?.resyncBuffer && mp.resyncBuffer !== this._resyncBuffer;
     const previousFogGame = snap && mp?.preserveFog && this.netMode && this.mpRole === 'guest'
       && mp.myPlayer === this.myPlayer ? this.game : null;
     this._customBattle = this._isCustomBattle();
@@ -1372,6 +1376,7 @@ class App {
     if (!this.assetsLoaded) {
       this.ui.setDeploymentLoading(true, null, 'Loading expedition assets');
       await this._loadArt();
+      if (superseded()) return;
     }
     const mode = snap ? snap.mode || 'campaign' : mp ? mp.mode || 'campaign' : this.ui.selectedMode || 'campaign';
     const daily = mode === 'daily' ? (this._dailyChallenge || dailyChallenge(dailyKey())) : null;
@@ -1392,6 +1397,7 @@ class App {
     const fieldedHeroes = fieldedHeroNames(heroKeys).filter((name) => name !== 'nightshed' && !marineHeroLoaded(name));
     this.ui.setDeploymentLoading(true, null, fieldedHeroes.length ? 'Loading colony kit and heroes' : 'Loading colony kit');
     await Promise.all([loadKitCulture(cultureId), this._loadArt({ heroes: fieldedHeroes })]);
+    if (superseded()) return;
     // A seed run uses the shared match seed and does not take a reward ticket.
     const forcedSeed = Number.isInteger(this._forcedSeed) ? this._forcedSeed >>> 0 : null;
     this._forcedSeed = null;
@@ -1408,6 +1414,7 @@ class App {
     if (!snap && !mp && level.castleFlagship && this._match.seed == null) this._match.seed = forcedSeed ?? crypto.getRandomValues(new Uint32Array(1))[0];
     if(snap&&this.auth?.isSignedIn()&&this._match.world&&!this._match.ticket){
       const restoredTicket=await this._requestMatchTicket({levelId,mode,difficulty,roomId:this._match.roomId,encounter:this._match.world.encounter});
+      if (superseded()) return;
       if(!restoredTicket?.ok){this.ui.showBanner('Battle recovery is temporarily unavailable. Your saved battle is unchanged; retry or return to the world.','bad',7000);return false;}
       this._match.ticket=restoredTicket.ticket;this._match.seed=restoredTicket.seed;this._match.world=restoredTicket.world;
     }
@@ -1450,13 +1457,17 @@ class App {
     this._netClockLast = performance.now();
     this.acc = 0;
     } catch (error) {
-      this._loadingZoom = false;
-      this._finishMissionIntro();
+      if (!superseded()) {
+        this._loadingZoom = false;
+        this._finishMissionIntro();
+      }
       throw error;
     } finally {
-      this._preparingBattlefield = false;
-      this._warmupFrame = false;
-      this.ui.setDeploymentLoading(false);
+      if (!superseded()) {
+        this._preparingBattlefield = false;
+        this._warmupFrame = false;
+        this.ui.setDeploymentLoading(false);
+      }
     }
   }
 
@@ -3451,7 +3462,7 @@ class App {
         hero: p.hero,
         host: p.user_id === game.host_id,
         you: p.user_id === this.lobby?.me?.id,
-        ready: !!p.ready,
+        ready: !!p.ready && (p.user_id === game.host_id || !game._needsReadyReset),
         state: connected ? 'connected' : reconnecting ? 'reconnecting' : 'disconnected',
         unlockedLevel: Math.max(1, Number(p.unlocked_level) || 1),
       };
@@ -4845,6 +4856,7 @@ class App {
 
   _shareSendCatchup() {
     if (this.mpRole !== 'guest' || !this._shareLobby?.started || this.game || this._shareBeginAcked || this._shareBeginLoading) return;
+    if (this._resyncing && performance.now() < this._resyncRetryAt) return;
     const mine = this._shareLobby.seats?.find((seat) => seat.id === this._shareSelf && !seat.host);
     if (!mine) return;
     const now = Date.now();
@@ -5628,7 +5640,19 @@ class App {
     if (this._shareLobby) this._onShareLobby(this._shareLobby);
   }
 
+  _cancelGuestRestore() {
+    // Invalidate the pending startGame before the old tab can mount its
+    // battlefield over the menu or clear a newer attempt's window buffer.
+    this._resyncBuffer = null;
+    this._resyncing = false;
+    this._pendingRecovery = null;
+    this._loadingZoom = false;
+    this.ui.setDeploymentLoading(false);
+    this.ui.setWaiting(false);
+  }
+
   _teardownShare() {
+    if (this._resyncing) this._cancelGuestRestore();
     this._shareGeneration = (this._shareGeneration || 0) + 1;
     this._shareBeginLoading = false;
     this._shareBeginAcked = false;
@@ -5670,8 +5694,11 @@ class App {
     // Only the established host peer can end this invitation. A temporary
     // disconnect or public browser announcement must never eject a guest.
     if(m.t==='customHostEnded') {
-      if(this.mpRole==='guest' && this.netMode && this._customBattle && this._shareCode && this._shareCode===m.code){
-        this.net?.send({t:'customHostEndedAck'});this._reloadAfterMatch();
+      if (this.mpRole === 'guest' && (this.netMode || this._resyncing) && this._customBattle
+          && this._shareCode && this._shareCode === m.code) {
+        this.net?.send({ t: 'customHostEndedAck' });
+        if (this._resyncing) this._cancelGuestRestore();
+        this._reloadAfterMatch();
       }
       return;
     }
@@ -5681,7 +5708,7 @@ class App {
       this.ui.showRoomCountdown(m.count);
     }
     else if (m.t === 'countdownCanceled') {
-      this.ui.showBanner('Launch canceled: a player disconnected.', 'bad', 4000);
+      this.ui.showBanner('Launch canceled because the room setup or player readiness changed.', 'bad', 4000);
       if (this.lobby?.game) this._onRoomUpdate(this.lobby.game);
     }
     else if (m.t === 'lobby') {
@@ -5719,18 +5746,23 @@ class App {
       // A rebuild that never finishes used to leave this flag set, which then
       // refused every later snapshot and froze the guest on the same window.
       if (m.recovery && m.recovery !== this._pendingRecovery) return;
-      if (this._resyncing && (this._preparingBattlefield || performance.now() - (this._resyncStarted || 0) < 8000)) return;
+      if (this._resyncing && (this._preparingBattlefield || performance.now() < this._resyncRetryAt)) return;
       const rejoining = !this.game || this._reconnectSince || this._shareLostAt;
       this._resyncing = true;
       this._resyncStarted = performance.now();
-      this._resyncBuffer = new Map();
+      // A refreshed tab has to fetch the art before battlefield preparation
+      // begins. Give it the same 90s as a first launch. A warm repair keeps
+      // the short retry interval so a stalled match can recover promptly.
+      this._resyncRetryAt = this._resyncStarted + (this.game ? 8000 : 90000);
+      const buf = new Map();
+      this._resyncBuffer = buf;
       this.ui.setWaiting(true, 'Restoring the battlefield from the host…');
-      for (const [pw, pc] of m.recent || []) if (pw != null && pc) this._resyncBuffer.set(pw, pc);
+      for (const [pw, pc] of m.recent || []) if (pw != null && pc) buf.set(pw, pc);
       this.startGame(m.snap.diff, null, {
-        myPlayer: m.you, role: 'guest', preserveFog: true, match: this._sharedMatch(m.match),
+        myPlayer: m.you, role: 'guest', preserveFog: true, resyncBuffer: buf, match: this._sharedMatch(m.match),
       }, m.snap)
         .then(() => {
-          const buf = this._resyncBuffer || new Map();
+          if (this._resyncBuffer !== buf) return; // a timed-out attempt was replaced
           const next = Math.ceil(m.frame / NET_STEP);
           for (const k of [...buf.keys()]) { if (k < next) buf.delete(k); }
           // A recovery receipt must not swallow the loaded acknowledgment.
@@ -5750,7 +5782,11 @@ class App {
           this.ui.showBanner(rejoining ? 'Reconnected to the battle.' : 'Battlefield synced.', '', 3500);
         })
         .catch(() => {})
-        .finally(() => { this._resyncing = false; this._resyncBuffer = null; });
+        .finally(() => {
+          if (this._resyncBuffer !== buf) return;
+          this._resyncing = false;
+          this._resyncBuffer = null;
+        });
     }
     else if (m.t === 'desync' && !this.desynced) {
       this.desynced = true;
@@ -5837,7 +5873,7 @@ class App {
   _askForSnapshot(force, { manual = false } = {}) {
     if (!this._canAskForSnapshot()) return false;
     if (this._resyncing) {
-      if (this._preparingBattlefield || performance.now() - (this._resyncStarted || 0) < 8000) return false;
+      if (this._preparingBattlefield || performance.now() < this._resyncRetryAt) return false;
       this._resyncing = false;
       this._resyncBuffer = null;
     }
@@ -6209,7 +6245,10 @@ class App {
     const { connected, expectedPlayers, pending, waiting } = readiness;
     const needsRivals = game.custom && (game.mode === 'battle-or-ally' || levelById(game.level).laneDuel);
     const rivalsReady = !needsRivals || !isHost || hasRivalTeams(this._gameLineup(this.ui.selectedHero));
-    const ready = readiness.ready && rivalsReady && !this._hostSlotsPending;
+    const saving = game._setupPending || this._hostSlotsPending;
+    const setupStatus = saving ? 'Saving room settings…'
+      : game._needsReadyReset ? 'Select a setting again to reset Ready.' : '';
+    const ready = readiness.ready && rivalsReady && !saving;
     const waitingToReady = waiting?.length || 0;
     const connectionBlockers = this._roomRosterFromGame(game).filter((player) => !player.host && player.state !== 'connected');
     const connectionNames = connectionBlockers.map((player) => `@${player.name}`).join(', ');
@@ -6218,14 +6257,14 @@ class App {
     this.ui.roomRoster(this._roomRosterFromGame(game), {
       maxPlayers: Math.min(game.max_players || 4, lobbySeatLimit(game.level, game.mode)),
       hostSlots: game.custom ? game.metadata?.hostSlots || {} : null,
-      savingSlots: this._hostSlotsPending,
+      savingSlots: saving,
       isHost,
       code: game.join_code,
       mode: game.mode || this.ui.selectedMode || 'campaign',
       level: game.level || 1,
       difficulty: game.difficulty || 'normal',
       launchText: isHost
-        ? (!compatible
+        ? setupStatus || (!compatible
           ? `Cannot start Level ${eligibility.level}: ${eligibility.blockers.map((p) => `@${p.name} has only unlocked through Level ${p.unlockedLevel}`).join('; ')}.`
           : pending
           ? `Waiting for ${connectionNames || `${pending} player${pending === 1 ? '' : 's'}`} to connect. Use Reconnect or Remove if this lasts more than 10 seconds.`
@@ -6237,15 +6276,15 @@ class App {
         : 'You are in the room. Pick your hero and wait for the host to press START.',
     });
     this.ui.setStartButton(isHost ? {
-      text: roomStartLabel({
+      text: setupStatus || roomStartLabel({
         compatible, ready, pending, waiting, connectionNames, expectedPlayers, blockers: eligibility.blockers,
       }),
       disabled: !ready || !compatible,
-      title: !rivalsReady ? 'Set up at least two opposing teams before starting.' : !compatible
+      title: setupStatus || (!rivalsReady ? 'Set up at least two opposing teams before starting.' : !compatible
         ? 'Choose a level every player has unlocked before starting.'
         : ready ? 'The host launches the match for everyone connected.' : pending
         ? 'Start unlocks when every player in the room has a working game connection.'
-        : 'Start unlocks when every guest marks Ready.',
+        : 'Start unlocks when every guest marks Ready.'),
     } : isSpectator ? {
       text: '⏳  LOADING LIVE BATTLE',
       disabled: true,
@@ -6279,23 +6318,27 @@ class App {
       this._onRoomUpdate(this.lobby.game);
       return;
     }
+    const roomId = this.lobby.game.id;
+    const revision = this.lobby.game.metadata?.setupRevision;
     this._launchCountdownActive = true;
     this.ui._startActivated = false;
     this.audio.init();
     try {
       for (let count = 5; count >= 1; count--) {
-        const current = roomLaunchReadiness(this.lobby.game, this.peers.length + 1);
-        if (!current.ready || !roomLevelEligibility(this.lobby.game).eligible) {
-          this.ui.showBanner('Launch canceled because a player disconnected or became ineligible.', 'bad', 5000);
-          this._broadcast({ t: 'countdownCanceled' });
-          this._onRoomUpdate(this.lobby.game);
-          return;
-        }
         this.ui.showRoomCountdown(count);
         this.audio.countdown(count);
         this._broadcast({ t: 'countdown', count });
         await this.lobby.sendRoomChat(`Battle starts in ${count}…`, 'room').catch(() => {});
         await new Promise((resolve) => setTimeout(resolve, 1000));
+        // Recheck after every wait, including the final second.
+        const room = this.lobby?.game;
+        if (room?.id !== roomId || room.metadata?.setupRevision !== revision ||
+            !roomLaunchReadiness(room, this.peers.length + 1).ready || !roomLevelEligibility(room).eligible) {
+          this.ui.showBanner('Launch canceled because the room setup or player readiness changed.', 'bad', 5000);
+          this._broadcast({ t: 'countdownCanceled' });
+          this._onRoomUpdate(room);
+          return;
+        }
       }
       this.ui.showRoomCountdown(0);
       this._broadcast({ t: 'countdown', count: 0 });
@@ -6372,6 +6415,7 @@ class App {
 
   _handleRoomClosed(reason = 'host_closed') {
     if (!this.lobby?.game || this.mpRole === 'host') return;
+    if (this._resyncing) this._cancelGuestRestore();
     clearTimeout(this._lobbyConnectionWatchdog);
     for (const peer of this.peers) { try { peer.destroy(); } catch { /* closed */ } }
     try { this.net?.destroy(); } catch { /* closed */ }
@@ -6396,9 +6440,13 @@ class App {
       this.ui.showLobby();
       return;
     }
+    if (this._resyncing) this._cancelGuestRestore();
     this.ui.onlineStatus('Leaving room…');
     try {
-      await this.lobby.leaveRoom();
+      // Canceling a rejoin is a disconnect from a running match. Keep
+      // the guest seat available instead of deleting it as staging does.
+      if (this.mpRole === 'guest' && this.lobby.game.status === 'in_game') await this.lobby.endGame();
+      else await this.lobby.leaveRoom();
       this._releaseRoomLease();
       for (const peer of this.peers) { try { peer.destroy(); } catch { /* closed */ } }
       if (this.net) { try { this.net.destroy(); } catch { /* closed */ } }
@@ -6466,7 +6514,9 @@ class App {
     if (this.mpRole !== 'host' || !this.lobby?.game) return;
     this.lobby.updateGameSettings(fields).catch((e) => {
       console.warn('room settings update failed', e);
-      this.ui.showBanner('Could not update the host game setup.', 'bad', 3000);
+      this.ui.showBanner(this.lobby?.game?._needsReadyReset
+        ? 'Settings saved. Select a setting again to reset Ready.'
+        : 'Could not update the host game setup.', 'bad', 4000);
     });
   }
 
@@ -10008,7 +10058,7 @@ class App {
         case 'menu': if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed || this._zoneArmed) {this.pendingAbility=null;this._attackMoveArmed=false;this._rallyArmed=false;this._zoneArmed=false;break;}
           // Esc peels one layer at a time: the selection, then the building
           // panel, then an inspected enemy, then the menu.
-          if ((this._selection.size || this._buildingSelection.size) && !this._heroIsOnlySelection()) { this._controlHero(); break; }
+          if (this._crewSelected || ((this._selection.size || this._buildingSelection.size) && !this._heroIsOnlySelection())) { this._controlHero(); break; }
           if (this._buildCardOpen) { this._closeBuildPanel(); this._restoreHeroSelection(); break; }
           if(this.ui._battlePanel){this.ui._battlePanel=null;this.ui.root.querySelector('#battle-details').classList.add('hidden');}else this.togglePauseMenu(); break;
         default:
@@ -10322,6 +10372,7 @@ class App {
     this._selection.clear();
     this._buildingSelection.clear();
     this._crewSelected = false;
+    this._zoneArmed = false;
     this.ui._battlePanel = null;
   }
 
@@ -10334,6 +10385,10 @@ class App {
   // on empty ground land here so the player is never left with no command.
   _controlHero() {
     const hero = this.myHero();
+    // Approval intercepts even taps on open ground. Release it together
+    // with the builder row before returning the field to the hero.
+    this._crewSelected = false;
+    this._zoneArmed = false;
     this._buildingSelection.clear();
     this._closeBuildPanel();
     if (this.ui._battlePanel && this.ui._battlePanel.mode !== 'items') this.ui._battlePanel = null;
@@ -10558,7 +10613,7 @@ class App {
     this._crewSelected = true;
     this._paintBattleSelectionSummary();
     this.ui.showBanner(this._zoneArmed
-      ? 'Approve ground: click a plot or drag a box. Builders stay inside it. Right-click cancels.'
+      ? 'Select plots or drag a box to approve them. Select your hero to finish.'
       : 'Approve cancelled.', 'info', 2600);
   }
 

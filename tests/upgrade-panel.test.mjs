@@ -117,3 +117,34 @@ test('heroes without spell kits still show a saved rank of 3', () => {
   const buttons = paintPanel(game, hero);
   assert.equal(buttons[0].innerHTML.match(/class="uppips">([^<]*)</)[1], '●●●');
 });
+
+test('Rykus can bank a point and inspect the next rank until level four', () => {
+  const game = career('sniper', {});
+  const hero = game.heroes[0];
+  hero.level = 3;
+  hero.skillPoints = 2;
+  withDocument(make => {
+    const panel = make();
+    const ui = Object.create(UI.prototype);
+    ui.root = { querySelector: () => panel };
+    ui._upgradesOpen = true;
+    ui._updateUpgradePanel(game, hero);
+    assert.match(panel.innerHTML, /Close/);
+    game.upgradeHero(0, 'aura');
+    assert.equal(hero.skillPoints, 1);
+    const hash = stateHash(game);
+    ui._updateUpgradePanel(game, hero);
+    assert.equal(ui._upgradesOpen, false);
+    assert.match(panel.innerHTML, /Next rank at level 4/);
+    assert.doesNotMatch(panel.innerHTML, /Choose/);
+    assert.equal(stateHash(game), hash);
+    hero.level = 4;
+    ui._updateUpgradePanel(game, hero);
+    assert.match(panel.innerHTML, /Choose/);
+    hero.skillPoints = 0;
+    ui._upgradesOpen = true;
+    ui._updateUpgradePanel(game, hero);
+    assert.equal(ui._upgradesOpen, false);
+    assert.equal(panel.innerHTML, '', 'no stale open row hiding the tutorial');
+  });
+});
