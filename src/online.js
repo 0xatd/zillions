@@ -5,6 +5,7 @@ import { BATTLE_VERSION } from './battle-versions.js';
 // lives in Supabase.
 
 import { getSupabaseClient, loadSupabaseConfig } from './supabase.js';
+import { roomMapName } from './custom-map-catalog.js';
 import { publicRoomMapAllowed, committedSetupPatch, mergeRefreshedRoom, noteSeatReceipts, ROOM_HEARTBEAT_MS, staleOpenSeatIds } from './lobby-reliability.js';
 const FRESH_MS = 2 * 60 * 1000;
 const CURRENT_RULES = 'survival-plots';
@@ -103,7 +104,7 @@ function roomToGame(row) {
     difficulty: row.difficulty || 'normal',
     // Custom games (the WC3 browser) ride the same rooms with a kind tag.
     custom: metadata.kind === 'custom',
-    mapName: metadata.mapName || null,
+    mapName: roomMapName(metadata.level, metadata.mode),
     // A selected roster is authoritative. metadata.players is only a legacy
     // fallback for rows fetched without the nested relation.
     players: Math.max(1, hasRoster ? players.length : Number(metadata.players || 1)),
@@ -160,6 +161,8 @@ export class OnlineLobby {
     this.me = null;          // {id, code, name}
     this.online = new Map(); // playerId -> name (lobby presence)
     this.game = null;        // the game row we host or joined
+    this._listRequest = 0;
+    this._listRendered = 0;
     this.gameChan = null;
     this.roomChatChan = null;
     this.connected = false;
@@ -520,6 +523,7 @@ export class OnlineLobby {
   // Open rooms you can join, plus in-progress games: the world should see wars
   // being fought, and players who dropped can find their game and rejoin it.
   async refreshGames() {
+    const request = ++this._listRequest;
     const since = new Date(Date.now() - FRESH_MS).toISOString();
     const { data, error } = await this.sb.from('rooms')
       .select(ROOM_SELECT)
@@ -532,7 +536,11 @@ export class OnlineLobby {
     const games = (data || [])
       .map(roomToGame)
       .sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1));
-    if (this.cb.onGames) this.cb.onGames(games);
+    // Room and player notifications can trigger overlapping list reads.
+    if (request > this._listRendered) {
+      this._listRendered = request;
+      if (this.cb.onGames) this.cb.onGames(games);
+    }
     return games;
   }
 
@@ -541,7 +549,7 @@ export class OnlineLobby {
   // the portal filter to these. (See isCustomGame at module level.)
 
   async createGame({ visibility = 'public', level = 1, mode = 'campaign', difficulty = 'normal', unlockedLevel = 1,
-    name = null, maxPlayers = 4, kind = null, mapName = null } = {}) {
+    name = null, maxPlayers = 4, kind = null } = {}) {
     if (!publicRoomMapAllowed(level, mode, kind === 'custom')) throw new Error('This map and mode cannot be hosted together.');
     const metadata = {
       level,
@@ -550,7 +558,7 @@ export class OnlineLobby {
       players: 1,
       protocolVersion: LOBBY_PROTOCOL_VERSION,
       clientVersion: CLIENT_VERSION,
-      ...(kind ? { kind, mapName: mapName || null } : {}),
+      ...(kind ? { kind, mapName: roomMapName(level, mode) } : {}),
     };
     const { data, error } = await this.sb.from('rooms').insert({
       name: name || `${this.me.name}'s frontier`,
@@ -646,12 +654,22 @@ export class OnlineLobby {
 
   async updateGameSettings(fields = {}) {
     if (!this.game || this.game.host_id !== this.me?.id) return this.game;
+    // Each partial edit must start from the last committed setup.
+    const id = this.game.id;
+    const write = (this._settingsWrite || Promise.resolve()).then(() => this._commitGameSettings(id, fields));
+    this._settingsWrite = write.catch(() => {});
+    return write;
+  }
+
+  async _commitGameSettings(id, fields) {
+    if (this.game?.id !== id || this.game.host_id !== this.me?.id) return this.game;
     const revision = Number(this.game.metadata?.setupRevision || 0) + 1;
     const committed = committedSetupPatch(this.game, fields, revision);
     const metadata = committed.metadata;
     const patch = { metadata, difficulty: committed.difficulty, last_seen_at: new Date().toISOString() };
-    const { error } = await this.sb.from('rooms').update(patch).eq('id', this.game.id);
+    const { error } = await this.sb.from('rooms').update(patch).eq('id', id);
     if (error) throw new Error(error.message);
+    if (this.game?.id !== id) return this.game;
     const setupChanged = fields.level || fields.mode || fields.difficulty || fields.hostSlots;
     if (setupChanged) {
       // A Ready vote is consent to one exact setup. Changing any host-owned
@@ -662,9 +680,11 @@ export class OnlineLobby {
         .neq('user_id', this.me.id);
       if (readyError) throw new Error(`Room updated, but Ready reset failed: ${readyError.message}`);
     }
+    if (this.game?.id !== id) return this.game;
     this.game = {
       ...this.game,
       metadata,
+      mapName: metadata.mapName,
       level: committed.level,
       mode: committed.mode,
       difficulty: committed.difficulty,

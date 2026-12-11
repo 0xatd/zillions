@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { OnlineLobby } from '../src/online.js';
 import assert from 'node:assert/strict';
 import {
   committedSetupPatch, desyncRecovery, mergeRefreshedRoom, noteSeatReceipts, publicRoomSetup, roomStartLabel,
@@ -10,35 +11,48 @@ const GUEST = '22222222-2222-4222-8222-222222222222';
 
 test('public room cards follow the committed host setup, not an older preview', () => {
   const room = {
-    level: 4,
-    mode: 'campaign',
-    difficulty: 'normal',
-    metadata: { level: 4, mode: 'campaign', mapName: 'The Black Vale', setupRevision: 1 },
-    _players: [],
+    level: 5, mode: 'campaign', difficulty: 'normal',
+    metadata: { kind: 'custom', level: 5, mode: 'campaign', mapName: 'The Black Vale', setupRevision: 1 },
   };
   assert.equal(publicRoomSetup(room).mapName, 'The Black Vale');
-  const committed = committedSetupPatch(room, { level: 1, mode: 'campaign', difficulty: 'casual' }, 2);
-  const saved = {
-    ...room,
-    level: committed.level,
-    mode: committed.mode,
-    difficulty: committed.difficulty,
-    metadata: { ...committed.metadata, mapName: null },
-  };
-  assert.equal(publicRoomSetup(saved).level, 1);
-  assert.equal(publicRoomSetup(saved).difficulty, 'casual');
-  assert.equal(publicRoomSetup(saved).mode, 'campaign');
-  const staleRead = {
-    ...room,
-    level: 4,
-    difficulty: 'normal',
-    metadata: { ...room.metadata, setupRevision: 1 },
-  };
-  const merged = mergeRefreshedRoom(saved, staleRead);
-  assert.equal(publicRoomSetup(merged).level, 1);
-  assert.equal(publicRoomSetup(merged).difficulty, 'casual');
-  const newer = mergeRefreshedRoom(saved, { ...saved, level: 2, metadata: { ...saved.metadata, level: 2, setupRevision: 3 } });
-  assert.equal(publicRoomSetup(newer).level, 2);
+  const saved = { ...room, ...committedSetupPatch(room, { level: 1, difficulty: 'casual' }, 2) };
+  assert.equal(saved.metadata.mapName, 'Greenfall Marches');
+  const expected = { level: 1, difficulty: 'casual', mode: 'campaign', mapName: 'Greenfall Marches', setupRevision: 2 };
+  assert.deepEqual(publicRoomSetup(saved), expected);
+  assert.deepEqual(publicRoomSetup(mergeRefreshedRoom(saved, room)), expected);
+  // Rows from older hosts can still carry the initial preview name.
+  const legacy = { ...saved, metadata: { ...saved.metadata, mapName: 'The Black Vale' } };
+  assert.deepEqual(publicRoomSetup(legacy), expected);
+  const survival = committedSetupPatch(saved, { mode: 'survival' }, 3);
+  assert.equal(survival.metadata.mapName, 'Endless Siege');
+  assert.equal(publicRoomSetup(mergeRefreshedRoom(saved, survival)).mapName, 'Endless Siege');
+});
+
+test('overlapping host edits commit in order and preserve the first edit', async () => {
+  const writes = [];
+  const lobby = new OnlineLobby();
+  lobby.game = { id: 'room', host_id: HOST, difficulty: 'normal',
+    metadata: { kind: 'custom', level: 5, mapName: 'The Black Vale' } };
+  lobby.me = { id: HOST };
+  const first = Promise.withResolvers();
+  lobby.sb = { from: table => ({
+    update(patch) {
+      if (table === 'room_players') return { eq: () => ({ neq: () => ({}) }) };
+      writes.push(patch);
+      return { eq: () => writes.length === 1 ? first.promise : {} };
+    },
+  }) };
+  const map = lobby.updateGameSettings({ level: 1 });
+  const difficulty = lobby.updateGameSettings({ difficulty: 'casual' });
+  first.resolve({});
+  await Promise.all([map, difficulty]);
+  assert.deepEqual(writes.map(({ metadata, difficulty }) =>
+    [metadata.setupRevision, metadata.level, metadata.mapName, difficulty]), [
+    [1, 1, 'Greenfall Marches', 'normal'],
+    [2, 1, 'Greenfall Marches', 'casual'],
+  ]);
+  assert.equal(lobby.game.mapName, 'Greenfall Marches');
+  assert.deepEqual(publicRoomSetup(lobby.game), publicRoomSetup(writes[1]));
 });
 
 test('Start names the player who is blocking, and stale seats can be reaped', () => {
