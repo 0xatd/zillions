@@ -2285,6 +2285,21 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
   border-color: #7fd4ff;
   background: #163244;
 }
+@media (pointer: coarse) {
+  #build-card .bc-key { display: none; }
+  #command-deck.armored-console #build-card .bc-body > [data-build-choice]:enabled {
+    align-items: center;
+    background: #e5c472;
+    border-color: #ffe097;
+    color: #16212b;
+  }
+  #command-deck.armored-console #build-card .bc-body > [data-build-choice]:enabled small {
+    color: inherit;
+    opacity: 1;
+    font-size: 12px;
+    font-weight: 700;
+  }
+}
 #command-deck #build-card .bc-close {
   grid-column: 2;
   grid-row: 1;

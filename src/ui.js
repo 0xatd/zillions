@@ -4126,9 +4126,9 @@ export class UI {
     }
     if (this._heroIndicatorTiles !== marker.tiles) {
       this._heroIndicatorTiles = marker.tiles;
-      const text = `${tilesLabel(marker.tiles)} away`;
-      label.textContent = text;
-      el.title = `Your hero is ${text}. Click to center the camera (${this._keyLabel('camera_center')})`;
+      const distance = tilesLabel(marker.tiles);
+      label.textContent = `Hero · ${distance}`;
+      el.title = `Your hero is ${distance} away. Center the camera (${this._keyLabel('camera_center')})`;
       el.setAttribute('aria-label', el.title);
     }
   }
