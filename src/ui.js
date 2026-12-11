@@ -3371,7 +3371,7 @@ export class UI {
     notice.querySelector('.hero-level-up-number').textContent = `Level ${level}`;
     const pointLabel = earned === 1 ? 'skill point' : 'skill points';
     notice.querySelector('.hero-level-up-points').textContent = earned
-      ? `+${earned} ${pointLabel} · ${available} available` : 'Health restored';
+      ? `+${earned} ${pointLabel} · ${available} unspent` : 'Health restored';
     notice.classList.remove('hidden');
     this._heroLevelTimer = window.setTimeout(() => this.clearHeroLevelUp(), 4600);
   }
@@ -3841,12 +3841,21 @@ export class UI {
     const key = `${h.id}:${h.level}:${points}:${choices.map((c) => `${c.key}${c.rank}`).join('|')}`;
     panel.classList.toggle('hidden', points <= 0);
     if (points <= 0) {
+      if (this._upgradesOpen) panel.innerHTML = '';
+      this._upgradesOpen = false;
       this._upgradePanelKey = key;
       return;
     }
     if (this._upgradePanelKey === key) return;
+    // A point can arrive before any of the next ranks unlock. Collapse the
+    // spent choice, but allow the player to reopen the panel to inspect ranks.
+    const remaining = choices.filter(choice => choice.rank < choice.max);
+    const nextLevel = Math.min(...remaining.map(choice => choice.requiredLevel || 1));
+    const waiting = nextLevel > h.level;
+    if (waiting && this._upgradePanelKey) this._upgradesOpen = false;
     this._upgradePanelKey = key;
-    panel.innerHTML = `<button class="uphead" aria-expanded="${!!this._upgradesOpen}"><b>${points}</b> upgrade point${points === 1 ? '' : 's'} · ${this._upgradesOpen ? 'Close' : 'Choose'}</button><div class="uprow${this._upgradesOpen ? '' : ' hidden'}"></div>`;
+    const prompt = !remaining.length ? 'Max rank' : waiting ? `Next rank at level ${nextLevel}` : 'Choose';
+    panel.innerHTML = `<button class="uphead" aria-expanded="${!!this._upgradesOpen}"><b>${points}</b> upgrade point${points === 1 ? '' : 's'} · ${this._upgradesOpen ? 'Close' : prompt}</button><div class="uprow${this._upgradesOpen ? '' : ' hidden'}"></div>`;
     panel.querySelector('.uphead').onclick = () => { this._upgradesOpen = !this._upgradesOpen; this._upgradePanelKey = null; this._updateUpgradePanel(game, h); };
     const row = panel.querySelector('.uprow');
     for (const choice of choices) {
@@ -3858,7 +3867,7 @@ export class UI {
       button.innerHTML = `
         <span class="upicon">${choice.icon}</span>
         <b>${choice.name}</b>
-        <small>${locked ? `Rank requires level ${choice.requiredLevel}` : escapeHtml(heroCopy({ name: h.def.name, desc: choice.desc }, this._hudCharacter).desc)}</small>
+        <small>${capped ? 'Max rank' : locked ? `Rank requires level ${choice.requiredLevel}` : escapeHtml(heroCopy({ name: h.def.name, desc: choice.desc }, this._hudCharacter).desc)}</small>
         <span class="uppips">${upgradePipMarkup(choice.rank, choice.max)}</span>`;
       button.onclick = () => this.cb.onHeroUpgrade && this.cb.onHeroUpgrade(choice.key);
       row.appendChild(button);
