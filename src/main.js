@@ -5681,7 +5681,7 @@ class App {
       this.ui.showRoomCountdown(m.count);
     }
     else if (m.t === 'countdownCanceled') {
-      this.ui.showBanner('Launch canceled: a player disconnected.', 'bad', 4000);
+      this.ui.showBanner('Launch canceled because the room setup or player readiness changed.', 'bad', 4000);
       if (this.lobby?.game) this._onRoomUpdate(this.lobby.game);
     }
     else if (m.t === 'lobby') {
