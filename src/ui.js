@@ -3865,18 +3865,31 @@ export class UI {
     }
   }
 
-  // Contextual build-card prompt while standing on a fundable foundation.
-  showBuildHint(html) {
+  // Replace the button when its target changes. A press begun on one
+  // foundation must never open the next one under the moving hero.
+  showBuildHint(plot, label, key, detail = '') {
     const el = this.root.querySelector('#buildhint');
-    if (!html) {
-      if (!el.classList.contains('hidden')) el.classList.add('hidden');
-      this._buildHint = null;
+    if (!plot) {
+      if (this._buildHint) {
+        el.classList.add('hidden');
+        el.replaceChildren();
+        this._buildHint = null;
+      }
       return;
     }
-    if (this._buildHint !== html) {
-      this._buildHint = html;
-      el.innerHTML = html;
-    }
+    const previous = this._buildHint;
+    if (previous?.plot === plot && previous.label === label && previous.key === key && previous.detail === detail) return;
+    this._buildHint = { plot, label, key, detail };
+    const button = document.createElement('button');
+    button.type = 'button';
+    const action = document.createElement('span');
+    action.textContent = label;
+    const shortcut = document.createElement('kbd');
+    shortcut.textContent = key;
+    action.append(shortcut);
+    button.append(action, detail);
+    button.onclick = () => this.cb.onBuildHint?.(plot);
+    el.replaceChildren(button);
     el.classList.remove('hidden');
   }
 
