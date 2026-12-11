@@ -386,7 +386,7 @@ class App {
       onCast: (slot = 0) => this.tryCast(slot),
       onBuildOrder: (id, choice) => this._orderPlot(id, choice),
       onBuildCancel: (id) => this.issue({ t: 'unraise', p: this.myPlayer, id }),
-      onBuildClose: () => this._closeBuildPanel(),
+      onBuildClose: () => this._crewSelected ? this._controlHero() : this._closeBuildPanel(),
       onDetailsClose: () => this._restoreHeroSelection(),
       onSelectHero: (opts) => this._onSelectHero(opts),
       onSelectUnit: (id) => this._selectUnits([id]),
@@ -9999,7 +9999,7 @@ class App {
         case 'menu': if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed || this._zoneArmed) {this.pendingAbility=null;this._attackMoveArmed=false;this._rallyArmed=false;this._zoneArmed=false;break;}
           // Esc peels one layer at a time: the selection, then the building
           // panel, then an inspected enemy, then the menu.
-          if ((this._selection.size || this._buildingSelection.size) && !this._heroIsOnlySelection()) { this._controlHero(); break; }
+          if (this._crewSelected || ((this._selection.size || this._buildingSelection.size) && !this._heroIsOnlySelection())) { this._controlHero(); break; }
           if (this._buildCardOpen) { this._closeBuildPanel(); this._restoreHeroSelection(); break; }
           if(this.ui._battlePanel){this.ui._battlePanel=null;this.ui.root.querySelector('#battle-details').classList.add('hidden');}else this.togglePauseMenu(); break;
         default:
@@ -10313,6 +10313,7 @@ class App {
     this._selection.clear();
     this._buildingSelection.clear();
     this._crewSelected = false;
+    this._zoneArmed = false;
     this.ui._battlePanel = null;
   }
 
@@ -10325,6 +10326,10 @@ class App {
   // on empty ground land here so the player is never left with no command.
   _controlHero() {
     const hero = this.myHero();
+    // Approval intercepts even taps on open ground. Release it together
+    // with the builder row before returning the field to the hero.
+    this._crewSelected = false;
+    this._zoneArmed = false;
     this._buildingSelection.clear();
     this._closeBuildPanel();
     if (this.ui._battlePanel && this.ui._battlePanel.mode !== 'items') this.ui._battlePanel = null;
@@ -10549,7 +10554,7 @@ class App {
     this._crewSelected = true;
     this._paintBattleSelectionSummary();
     this.ui.showBanner(this._zoneArmed
-      ? 'Approve ground: click a plot or drag a box. Builders stay inside it. Right-click cancels.'
+      ? 'Select plots or drag a box to approve them. Select your hero to finish.'
       : 'Approve cancelled.', 'info', 2600);
   }
 
