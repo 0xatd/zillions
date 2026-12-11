@@ -6,7 +6,7 @@ import { BATTLE_SNAPSHOT_VERSION } from './battle-versions.js';
 import {
   canShootEnemy, combinedArmsFor, plotMusterRoster, troopDamageMultiplier, upgradeAlliedDef,
 } from './combined-arms.js';
-import { fogVisionSources, visibleInFog } from './fog-of-war.js';
+import { fogVisionSources, HERO_VISION_RADIUS, visibleInFog } from './fog-of-war.js';
 import {occupationIntro} from './castle-capture-tutorial.js';
 import {ownedGate,setCastleGate,reinforceDoor} from './castle-gates.js';
 import {OCCUPATION_AWARD,captureStatus,tickOccupation} from './castle-occupation.js';
@@ -958,7 +958,11 @@ export class Game {
       if (saved.targetNest != null) u.targetNest = this.nests[saved.targetNest] || null;
     }
     for (const [zb, meta] of pendingZombieTargets) {
-      if (meta.targetU != null) zb.targetU = actorsById.get(meta.targetU) || null;
+      if (meta.targetU != null) {
+        zb.targetU = actorsById.get(meta.targetU) || null;
+        // Earlier saves could still name a troop killed on the save tick.
+        if (!zb.targetU && this.mode !== 'daily') zb.retarget = 0;
+      }
       if (meta.spit != null) zb._spitTarget = this.buildings.find((b) => b.id === meta.spit) || null;
     }
     this.units.sort((a, b) => (a._restoreOrder ?? 0) - (b._restoreOrder ?? 0));
@@ -4994,6 +4998,15 @@ export class Game {
       tx=b.cx;tz=b.cz;stop=this.heroRange(h)+b.size*.48;
     }else if (h.orderKind === 'attack' && h.orderId == null) {
       const range = this.heroRange(h);
+      // Unit targeting already chose between the hive and its guards. Keep
+      // the original ground order while firing, then march on when it falls.
+      // Labyrinth can have shielded nests and Daily has its own replay rules.
+      const nest = h.targetNest;
+      if (nest?.alive && !nest.offMap && this.mode !== 'labyrinth' && this.mode !== 'daily'
+        && dist2(h.x, h.z, nest.x, nest.z) < Math.min(HERO_VISION_RADIUS, range + 2.5) ** 2) {
+        h.moving = false;
+        return;
+      }
       const target = this.zombies.filter(z => !z.dead && z.hp > 0 && canShootEnemy(h, z) && dist2(h.x,h.z,z.x,z.z) <= range*range)
         .sort((a,b) => dist2(h.x,h.z,a.x,a.z)-dist2(h.x,h.z,b.x,b.z) || a.id-b.id)[0];
       if (target) { h.target=target; h.targetNest=null; h.moving=false; return; }
@@ -7058,7 +7071,17 @@ export class Game {
 
   _cleanup() {
     if (this.zombies.some((z) => z.dead)) this.zombies = this.zombies.filter((z) => !z.dead);
-    if (this.units.some((u) => u.dead)) this.units = this.units.filter((u) => !u.dead);
+    if (this.units.some((u) => u.dead)) {
+      this.units = this.units.filter((u) => !u.dead);
+      // Drop the chase when its troop leaves the snapshot. This is the same
+      // invalidation _updateZombies would do before its next target search.
+      // Dead heroes remain in the hero roster. Daily uses its own replay rules.
+      if (this.mode !== 'daily') for (const z of this.zombies) {
+        if (!z.targetU?.dead || z.targetU.hero) continue;
+        z.targetU = null;
+        z.retarget = 0;
+      }
+    }
   }
 
   aggroCount() {

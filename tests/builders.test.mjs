@@ -8,6 +8,8 @@ import {OCCUPATION_AWARD} from '../src/castle-occupation.js';
 import {updateBuilders,builderCandidates,builderGrowth,placeCrewAtWork} from '../src/builders.js';
 import {BUILDER_FOCUS} from '../src/builder-orders.js';
 import {stateHash} from '../src/lockstep-hash.js';
+import {buildShareReplay, replayShare} from '../src/share-replay.js';
+import {walkAndClaim} from './helpers/claim.mjs';
 function fresh(){const l=levelById(5),g=new Game(new TerrainField(l.seed,l.theme,{size:l.size,nests:l.nests}),'normal','scott',null,5);g.foundCity(0,0);g.gold=400;g.zombies=[];return g;}
 function approve(g, ids = g.plots.map(p => p.id)) { g.exec({ t: 'builderZone', ids, on: true, p: 0 }); }
 function order(g,s){approve(g);g.exec({t:'builderOrder',s,p:0});}
@@ -196,6 +198,47 @@ test('new Custom Games fund the first Develop jobs without granting a free army'
   assert.equal(restoredOld.builders.paused, true);
 });
 
+test('Balanced funds income, a squad and a tower before the first attack reaches Greenfall', () => {
+  const level = levelById(1);
+  const map = new TerrainField(level.seed, level.theme, level);
+  const game = new Game(map, 'normal', 'scott', null, 1, 'campaign', {
+    rngSeed: 43, builderOpening: true, instantTownClaim: true,
+  });
+  game.inputLog = [];
+  walkAndClaim(game);
+  assert.equal(game.units.filter(unit => !unit.hero).length, 0);
+  approve(game);
+  for (let i = 0; i < 30 / SIM_DT; i++) {
+    game.update(SIM_DT);
+    assert.ok(game.gold >= game.builders.reserve);
+  }
+  const standing = game.plots.filter(plot => plot.tier > 0 && !plot.ruined);
+  assert.ok(standing.some(plot => plot.kind === 'farm'));
+  assert.ok(standing.some(plot => plot.kind.startsWith('camp_')));
+  assert.ok(standing.some(plot => plot.kind === 'tower'));
+  assert.ok(game.units.some(unit => !unit.hero && !unit.dead));
+  const replay = buildShareReplay(game);
+  assert.ok(replay);
+  assert.equal(replayShare(replay).status, 'verified');
+});
+
+test('Balanced respects approval, damaged Keeps, and player focus while filling missing defenses', () => {
+  const game = customOpening(2);
+  const crew = game.builders;
+  const farm = game.plots.find(plot => plot.kind === 'farm');
+  game._construct(farm, true);
+  const top = () => builderCandidates(game, crew).choices[0].p.kind;
+  approve(game, game.plots.filter(plot => !plot.kind.startsWith('camp_')).map(plot => plot.id));
+  assert.equal(top(), 'tower');
+  approve(game);
+  assert.match(top(), /^camp_/);
+  order(game, 'economy');
+  assert.equal(top(), 'farm');
+  order(game, 'develop');
+  game.hq.hp = game.hq.maxHp / 3;
+  assert.equal(top(), 'hq');
+});
+
 test('Auto-Workshop tiers grow the crew, speed paid work and survive restore', () => {
   const game = customOpening(2);
   game.gold = 400;
@@ -365,4 +408,49 @@ test("a shared guest's grouped upgrades retain requester and refund ownership", 
   }
   assert.equal(game.gold, 500);
   assert.deepEqual(game.builders.manualQueue, []);
+});
+
+function twoRuins() {
+  const game = customOpening(2);
+  game.gold = 400;
+  game.zombies = [];
+  const farms = game.plots.filter(p => p.kind === 'farm' && !p.keep && p.nodeId == null).slice(0, 2);
+  assert.equal(farms.length, 2);
+  for (const farm of farms) {
+    game._construct(farm, true);
+    game._destroyBuilding(game.buildings.find(b => b.plotId === farm.id), true);
+    assert.ok(farm.ruined);
+  }
+  approve(game, [...farms.map(p => p.id), game.hq.plotId]);
+  game.exec({ t: 'builderOrder', p: 0, s: 'maintain' });
+  const cost = farms.reduce((sum, farm) => sum + game.plotAction(farm).cost, 0);
+  for (let i = 0; i < 1800 && !farms.some(p => p.work); i++) ticks(game, 1);
+  assert.ok(farms.some(p => p.work));
+  return { game, farms, cost };
+}
+
+test('a second approved ruin cannot restart a paid rebuild at every replan', () => {
+  const { game, farms, cost } = twoRuins();
+  const restored = customOpening(2, 'campaign', { snapshot: game.snapshot() });
+  ticks(game, 3600);
+  ticks(restored, 3600);
+  assert.equal(stateHash(restored), stateHash(game));
+  assert.equal(game.builders.completed, 2);
+  assert.ok(farms.every(p => !p.ruined));
+  assert.equal(game.gold, 400 - cost);
+});
+
+test('a critical Keep interrupts rebuilding once, finishes its repair and lets rebuilding resume', () => {
+  const { game, farms, cost } = twoRuins();
+  const crew = game.builders;
+  game.hq.hp = game.hq.maxHp * 0.3;
+  const repairCost = game.plotAction(game.plots.find(p => p.id === game.hq.plotId)).cost;
+  ticks(game, 122);
+  assert.equal(crew.job?.id, game.hq.plotId);
+  assert.equal(crew.completed, 0);
+  ticks(game, 3600);
+  assert.equal(game.hq.hp, game.hq.maxHp);
+  assert.ok(farms.every(p => !p.ruined));
+  assert.equal(crew.completed, 3);
+  assert.equal(game.gold, 400 - cost - repairCost);
 });

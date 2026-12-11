@@ -3,7 +3,10 @@
 // Protocol 53 is the stair and Keep-respawn release.
 // 55: construction and upgrades are crew jobs. The timer runs only while a
 // builder is on the plot, and automatic work stays inside approved ground.
-export const BATTLE_VERSION = 55;
+// 56: Balanced crews mix camps and towers into the Custom Games opening.
+// Critical repairs finish without cycling between ruins. Attack-move stops
+// in range to fire at visible hives.
+export const BATTLE_VERSION = 56;
 
 // 47: crew jobs and approved ground change the Daily Siege simulation.
 // A replay from 46 does not reproduce this simulation.

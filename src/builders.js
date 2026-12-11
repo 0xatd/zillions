@@ -124,6 +124,9 @@ function threatApproach(g, p) {
   : (dz < 0 ? 'the north approach' : 'the south approach');
  return { cover: distance, label, soon: siege.some(front => front.seconds != null && front.seconds <= 20) };
 }
+function criticalRepair(p, ratio) {
+ return p.ruined || ratio < (p.kind === 'hq' ? 0.65 : 0.35);
+}
 function describeCandidate(g, b, p, a) {
  const def = a.def || {};
  const current = p.tier > 0 ? (g.tierDef(p, p.tier)?.income || 0) : 0;
@@ -132,7 +135,7 @@ function describeCandidate(g, b, p, a) {
  const approach = threatApproach(g, p);
  const hp = g.plotHpState(p);
  const ratio = hp.maxHp ? hp.hp / hp.maxHp : 1;
- const critical = (a.mode === 'repair' || a.mode === 'rebuild') && (p.ruined || ratio < (p.kind === 'hq' ? 0.65 : 0.35));
+ const critical = (a.mode === 'repair' || a.mode === 'rebuild') && criticalRepair(p, ratio);
  const option = {
   id: p.id, kind: p.kind, category: categoryOf(p.kind), mode: a.mode, tier: p.tier, cost: a.cost,
   name: def.name || a.label || PLOT_KINDS[p.kind]?.name || p.kind,
@@ -144,6 +147,23 @@ function describeCandidate(g, b, p, a) {
  };
  return { ...option, ...scoreOption(option, { period: SIEGE.incomePeriod, waveSeconds: waveLength(g) }) };
 }
+// Balanced has to field an army before the colony finishes every farm.
+// Mix one camp and one tower into each of the first two income builds.
+// Count living buildings across the seat, including manual orders. Approval
+// still controls what the crew may buy, not what the town already has.
+function openingNeeds(plots) {
+ let income = 0, camps = 0, towers = 0;
+ for (const p of plots) {
+  if (!p.tier || p.ruined || p.kind === 'hq') continue;
+  const category = categoryOf(p.kind);
+  if (category === 'economy') income++;
+  else if (category === 'troops') camps++;
+  else if (p.kind === 'tower') towers++;
+ }
+ const target = Math.min(2, income);
+ return { camp: camps < target, tower: towers < target };
+}
+
 // No automatic irreversible branch choice. The crew skips it and the UI
 // reports that the player must choose a specialisation when no other job exists.
 // Automatic work never leaves approved ground.
@@ -152,6 +172,7 @@ export function builderCandidates(g,b) {
  const scope = orderScope(b.order);
  const approved = new Set(b.approved || []);
  const owned=g.commanderBases?g.plots.filter(plot=>g._ownsPlot(b.ownerSeat,plot)):g.plots;
+ const needs = g.builderOpening && b.order === 'develop' ? openingNeeds(owned) : null;
  for(const p of owned){
   if(!approved.has(p.id))continue;
   if(!g.firstSiegePlotActionable(p))continue;
@@ -163,7 +184,7 @@ export function builderCandidates(g,b) {
   if(!inHolding&&!maintenance(p,a)&&!frontierSafe(g,p))continue;
   if(threat(g,p.cx,p.cz,5))continue;
   const hp=g.plotHpState(p),ratio=hp.hp/Math.max(1,hp.maxHp);
-  const critical=damage&&(p.ruined||ratio<(p.kind==='hq'?0.65:0.35));
+  const critical=damage&&criticalRepair(p,ratio);
   // A falling Keep or a ruin inside the approved area outranks the current focus.
   if(!inScope && !critical)continue;
   if(!cat && !critical)continue;
@@ -176,9 +197,13 @@ export function builderCandidates(g,b) {
   }
   const plan = describeCandidate(g, b, p, a);
   if(kitCrew(g)&&damage&&KIT_KINDS.has(p.kind))plan.score+=(p.ruined?150:Math.round((1-ratio)*100))+(p.gate?40:0);
-  choices.push({p,a,score:plan.score,reason:plan.reason,key:actionKey(p,a),branch:a.branch});
+  let priority = 0;
+  if (g.builderOpening && critical) priority = p.kind === 'hq' ? 4 : 3;
+  else if (needs?.camp && !p.tier && cat === 'troops') priority = 2;
+  else if (needs?.tower && !p.tier && p.kind === 'tower') priority = 1;
+  choices.push({p,a,priority,score:plan.score,reason:plan.reason,key:actionKey(p,a),branch:a.branch});
  }
- choices.sort((a,c)=>c.score-a.score||a.p.id-c.p.id);
+ choices.sort((a,c)=>c.priority-a.priority||c.score-a.score||a.p.id-c.p.id);
  return {choices,branches};
 }
 function routeTo(g,b,accept) {
@@ -256,6 +281,18 @@ function updateManualUpgrade(g, b, dt) {
  return true;
 }
 
+// A paid plot is absent from builderCandidates. Another ruin must not
+// reset its timer at every replan. A critical Keep can still take priority.
+function interruptForEmergency(g, b, p, emergency) {
+ if (!emergency || emergency.p.id === p.id) return false;
+ if (!g.builderOpening || !['repair', 'rebuild'].includes(p.work?.mode)) return true;
+ const hp = g.plotHpState(p);
+ if (!criticalRepair(p, hp.hp / Math.max(1, hp.maxHp))) return true;
+ if (p.kind === 'hq' || emergency.p.kind !== 'hq') return false;
+ const route = routeTo(g, b, (x, z) => atWork(g, emergency.p, x, z));
+ return route !== null && !route.some(([x, z]) => threat(g, x, z, 4));
+}
+
 export function updateBuilders(g,dt,b=g.builders) {
  const home=g.commanderBases?g.hqFor(b?.ownerSeat):g.hq;if(!b||g.mode==='labyrinth'||g.phase!=='live'||g.over)return;
  b.replan=Math.max(0,b.replan-dt);
@@ -291,7 +328,7 @@ export function updateBuilders(g,dt,b=g.builders) {
  // emergency appears; the interrupted purchase is completely refundable.
  if(b.job&&b.replan===0){
   const emergency=builderCandidates(g,b).choices.find(c=>c.score>800&&(c.a.mode==='repair'||c.a.mode==='rebuild'));
-  if(emergency&&emergency.p.id!==b.job.id){cancel(g,b);p=null;a=null;}
+  if(interruptForEmergency(g,b,p,emergency)){cancel(g,b);p=null;a=null;}
   else b.replan=2;
  }
  if(!b.job&&b.replan===0){

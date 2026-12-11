@@ -17,6 +17,12 @@ start. Outposts, the Hero Forge, the Motor Pool, and the Airfield stay
 player-ordered. A critical repair inside the approved area outranks new work.
 The crew spends only gold above its reserve.
 
+In Custom Games, Balanced pairs each of the first two income buildings
+(excluding the Keep) with a camp and a tower. It counts standing buildings
+even if the player bought them manually. When the crew can afford safe,
+approved sites, it fills missing camps first and towers next. Critical repairs
+still take precedence. Switch to a specific focus to change that mix.
+
 In co-op, the host directs the shared crew. In games with separate Keeps, each
 commander directs their own crew. Story battles keep their paused opening crew.
 A wall-kit hold starts with its own plots already approved so Maintain can
@@ -36,10 +42,12 @@ no crew.
 
 An existing road fort means all its planned walls and gate defenders have been
 built. A captured satellite becomes an existing holding after its first camp.
-Ordinary repair is available everywhere safe; severely damaged structures and
-breaches outrank new work. Outside Maintain, trivial wear is left for later so
-it cannot consume every purchase. Buildings under immediate enemy pressure are
-not safe work sites: escort the crew or push enemies back.
+Crews can repair any safe site in the approved area. Severely damaged
+structures and breaches outrank new work. In Custom Games, a crew finishes
+a critical repair or rebuild before switching to another. A reachable,
+critically damaged Keep can interrupt that work and receives priority until
+repaired. Outside Maintain, crews leave trivial wear for later. Escort the
+crew or push enemies back to make a threatened work site safe.
 
 ## Spending and choices
 
@@ -99,8 +107,10 @@ strategy eligibility, existing holdings, pinned expansion, branch preferences,
 minor-damage starvation, and snapshot/hash agreement.
 
 `node scripts/playthrough-stuck-check.mjs 1 20 --builders --report` runs the hero
-combat bot with Develop and explicit wall/tower preferences; it never issues a
-manual purchase. It retains the normal movement and mid-fight restore checks.
+combat bot with the Custom Games opening, approves the town and orders
+Balanced with explicit wall and tower preferences. It makes no manual
+purchases. It checks that the crew completes paid work, that actors keep
+moving and that restoring the battle reproduces the same simulation.
 This verifies a complete mission, not subjective combat quality.
 
 ### Physical construction and blocked retreats

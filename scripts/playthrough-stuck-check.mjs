@@ -55,7 +55,10 @@ const BLACK_VALE_AIR_BUILD_ORDER = [
 function play(targetLevel) {
   const level = levelById(targetLevel);
   const map = new TerrainField(level.seed, level.theme, { size: level.size, nests: level.nests });
-  const game = new Game(map, process.env.DIFF || 'normal', HERO_KEYS, null, targetLevel, 'campaign', { culture: process.env.CULTURE || 'european' });
+  const game = new Game(map, process.env.DIFF || 'normal', HERO_KEYS, null, targetLevel, 'campaign', {
+    culture: process.env.CULTURE || 'european', builderOpening: BUILDERS, instantTownClaim: BUILDERS,
+  });
+  let crewOrdered = false;
   const targetSite = 0;
   const barrowRecon = targetLevel === 4 && combinedOpening === 'recon';
   const blackValeAir = combinedOpening === 'air';
@@ -282,7 +285,13 @@ function play(targetLevel) {
         command({ t: 'found', s: targetSite, p: 0 });
       }
     } else if (!hero.dead) {
-      if(BUILDERS&&!game.builders?.ordered&&game.builders){command({t:'builderOrder',s:'develop',p:0});command({t:'builderDoctrine',kind:'tower',branch:'flame',p:0});command({t:'builderDoctrine',kind:'wall',branch:'bastion',p:0});if(game.builders)game.builders.ordered=true;}
+      if (BUILDERS && game.builders && !crewOrdered) {
+        command({ t: 'builderZone', p: 0, ids: game.plots.map(plot => plot.id), on: true });
+        command({ t: 'builderOrder', s: 'develop', p: 0 });
+        command({ t: 'builderDoctrine', kind: 'tower', branch: 'flame', p: 0 });
+        command({ t: 'builderDoctrine', kind: 'wall', branch: 'bastion', p: 0 });
+        crewOrdered = true;
+      }
       for (let player = 0; player < game.heroes.length; player++) {
         const ally = game.heroes[player];
         if (ally.dead) continue;
@@ -495,6 +504,7 @@ for (const id of IDS) {
   const r = play(id);
   console.log(JSON.stringify(REPORT ? r : { ...r, stuck: r.stuck.slice(0, 8), stuckCount: r.stuck.length }));
   try {
+    if (BUILDERS) assert.ok(r.builderJobs > 0, `${r.level}: approved crew never completed work`);
     assert.equal(r.stuck.length, 0, `${r.level}: ${r.stuck.length} stuck figure(s)`);
     assert.ok(r.reached && (r.struck || r.won), `${r.level}: the horde never reached the base, or a loss had no building damage`);
     assert.ok(r.over, `${r.level}: match did not finish inside ${MAX_MIN} min`);
