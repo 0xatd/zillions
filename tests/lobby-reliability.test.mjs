@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { roomLaunchReadiness } from '../src/multiplayer-readiness.js';
 import { OnlineLobby } from '../src/online.js';
 import assert from 'node:assert/strict';
 import {
@@ -53,6 +54,47 @@ test('overlapping host edits commit in order and preserve the first edit', async
   ]);
   assert.equal(lobby.game.mapName, 'Greenfall Marches');
   assert.deepEqual(publicRoomSetup(lobby.game), publicRoomSetup(writes[1]));
+});
+
+test('a failed Ready reset keeps the committed map and blocks launch until fresh votes', async () => {
+  const lobby = new OnlineLobby();
+  const players = [{ user_id: HOST, ready: true }, { user_id: GUEST, ready: true }];
+  const room = { id: 'room', host_user_id: HOST, room_players: players,
+    metadata: { level: 5, kind: 'custom' }, difficulty: 'normal' };
+  lobby.game = { ...room, host_id: HOST, level: 5, _players: players };
+  lobby.me = { id: HOST };
+  const reset = Promise.withResolvers();
+  const stale = Promise.withResolvers();
+  const writes = [];
+  lobby.sb = { from: table => ({
+    select: () => ({ eq: () => ({ maybeSingle: () => stale.promise }) }),
+    update(patch) {
+      if (table === 'room_players') return { eq: () => ({
+        neq: () => writes.length === 1 ? { error: { message: 'offline' } } : reset.promise,
+      }) };
+      writes.push(patch);
+      return { eq: () => ({}) };
+    },
+  }) };
+  const ready = () => roomLaunchReadiness(lobby.game, 2).ready;
+  assert.equal(ready(), true);
+  const first = lobby.updateGameSettings({ level: 1 });
+  assert.equal(ready(), false, 'the previous votes cannot launch a pending edit');
+  await assert.rejects(first, /Ready reset failed/);
+  assert.equal(lobby.game.level, 1);
+  assert.equal(ready(), false, 'the server still has old votes');
+  const delayed = lobby.refreshCurrentGame();
+  const retry = lobby.updateGameSettings({ difficulty: 'casual' });
+  reset.resolve({});
+  await retry;
+  assert.equal(writes[1].metadata.level, 1);
+  assert.equal(writes[1].metadata.setupRevision, 2);
+  stale.resolve({ data: { ...room, ...writes[0] } });
+  await delayed;
+  assert.equal(lobby.game._players[1].ready, false, 'late reads cannot reinstate old votes');
+  assert.equal(ready(), false);
+  lobby.game._players[1].ready = true;
+  assert.equal(ready(), true);
 });
 
 test('Start names the player who is blocking, and stale seats can be reaped', () => {

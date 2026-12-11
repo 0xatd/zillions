@@ -3451,7 +3451,7 @@ class App {
         hero: p.hero,
         host: p.user_id === game.host_id,
         you: p.user_id === this.lobby?.me?.id,
-        ready: !!p.ready,
+        ready: !!p.ready && (p.user_id === game.host_id || !game._needsReadyReset),
         state: connected ? 'connected' : reconnecting ? 'reconnecting' : 'disconnected',
         unlockedLevel: Math.max(1, Number(p.unlocked_level) || 1),
       };
@@ -6208,7 +6208,10 @@ class App {
     const { connected, expectedPlayers, pending, waiting } = readiness;
     const needsRivals = game.custom && (game.mode === 'battle-or-ally' || levelById(game.level).laneDuel);
     const rivalsReady = !needsRivals || !isHost || hasRivalTeams(this._gameLineup(this.ui.selectedHero));
-    const ready = readiness.ready && rivalsReady && !this._hostSlotsPending;
+    const saving = game._setupPending || this._hostSlotsPending;
+    const setupStatus = saving ? 'Saving room settings…'
+      : game._needsReadyReset ? 'Select a setting again to reset Ready.' : '';
+    const ready = readiness.ready && rivalsReady && !saving;
     const waitingToReady = waiting?.length || 0;
     const connectionBlockers = this._roomRosterFromGame(game).filter((player) => !player.host && player.state !== 'connected');
     const connectionNames = connectionBlockers.map((player) => `@${player.name}`).join(', ');
@@ -6217,14 +6220,14 @@ class App {
     this.ui.roomRoster(this._roomRosterFromGame(game), {
       maxPlayers: Math.min(game.max_players || 4, lobbySeatLimit(game.level, game.mode)),
       hostSlots: game.custom ? game.metadata?.hostSlots || {} : null,
-      savingSlots: this._hostSlotsPending,
+      savingSlots: saving,
       isHost,
       code: game.join_code,
       mode: game.mode || this.ui.selectedMode || 'campaign',
       level: game.level || 1,
       difficulty: game.difficulty || 'normal',
       launchText: isHost
-        ? (!compatible
+        ? setupStatus || (!compatible
           ? `Cannot start Level ${eligibility.level}: ${eligibility.blockers.map((p) => `@${p.name} has only unlocked through Level ${p.unlockedLevel}`).join('; ')}.`
           : pending
           ? `Waiting for ${connectionNames || `${pending} player${pending === 1 ? '' : 's'}`} to connect. Use Reconnect or Remove if this lasts more than 10 seconds.`
@@ -6235,15 +6238,15 @@ class App {
         : 'You are in the room. Pick your hero and wait for the host to press START.',
     });
     this.ui.setStartButton(isHost ? {
-      text: roomStartLabel({
+      text: setupStatus || roomStartLabel({
         compatible, ready, pending, waiting, connectionNames, expectedPlayers, blockers: eligibility.blockers,
       }),
       disabled: !ready || !compatible,
-      title: !rivalsReady ? 'Set up at least two opposing teams before starting.' : !compatible
+      title: setupStatus || (!rivalsReady ? 'Set up at least two opposing teams before starting.' : !compatible
         ? 'Choose a level every player has unlocked before starting.'
         : ready ? 'The host launches the match for everyone connected.' : pending
         ? 'Start unlocks when every player in the room has a working game connection.'
-        : 'Start unlocks when every guest marks Ready.',
+        : 'Start unlocks when every guest marks Ready.'),
     } : isSpectator ? {
       text: '⏳  LOADING LIVE BATTLE',
       disabled: true,
@@ -6277,23 +6280,27 @@ class App {
       this._onRoomUpdate(this.lobby.game);
       return;
     }
+    const roomId = this.lobby.game.id;
+    const revision = this.lobby.game.metadata?.setupRevision;
     this._launchCountdownActive = true;
     this.ui._startActivated = false;
     this.audio.init();
     try {
       for (let count = 5; count >= 1; count--) {
-        const current = roomLaunchReadiness(this.lobby.game, this.peers.length + 1);
-        if (!current.ready || !roomLevelEligibility(this.lobby.game).eligible) {
-          this.ui.showBanner('Launch canceled because a player disconnected or became ineligible.', 'bad', 5000);
-          this._broadcast({ t: 'countdownCanceled' });
-          this._onRoomUpdate(this.lobby.game);
-          return;
-        }
         this.ui.showRoomCountdown(count);
         this.audio.countdown(count);
         this._broadcast({ t: 'countdown', count });
         await this.lobby.sendRoomChat(`Battle starts in ${count}…`, 'room').catch(() => {});
         await new Promise((resolve) => setTimeout(resolve, 1000));
+        // Recheck after every wait, including the final second.
+        const room = this.lobby?.game;
+        if (room?.id !== roomId || room.metadata?.setupRevision !== revision ||
+            !roomLaunchReadiness(room, this.peers.length + 1).ready || !roomLevelEligibility(room).eligible) {
+          this.ui.showBanner('Launch canceled because the room setup or player readiness changed.', 'bad', 5000);
+          this._broadcast({ t: 'countdownCanceled' });
+          this._onRoomUpdate(room);
+          return;
+        }
       }
       this.ui.showRoomCountdown(0);
       this._broadcast({ t: 'countdown', count: 0 });
@@ -6464,7 +6471,9 @@ class App {
     if (this.mpRole !== 'host' || !this.lobby?.game) return;
     this.lobby.updateGameSettings(fields).catch((e) => {
       console.warn('room settings update failed', e);
-      this.ui.showBanner('Could not update the host game setup.', 'bad', 3000);
+      this.ui.showBanner(this.lobby?.game?._needsReadyReset
+        ? 'Settings saved. Select a setting again to reset Ready.'
+        : 'Could not update the host game setup.', 'bad', 4000);
     });
   }
 

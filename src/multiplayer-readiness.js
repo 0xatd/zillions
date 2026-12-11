@@ -14,6 +14,6 @@ export function roomLaunchReadiness(game, connectedPlayers = 1) {
     ...connection,
     readyPlayers: Math.max(1, players.length - waiting.length),
     waiting,
-    ready: connection.ready && waiting.length === 0,
+    ready: connection.ready && waiting.length === 0 && !game?._setupPending && !game?._needsReadyReset,
   };
 }

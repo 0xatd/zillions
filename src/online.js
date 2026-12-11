@@ -657,8 +657,19 @@ export class OnlineLobby {
     // Each partial edit must start from the last committed setup.
     const id = this.game.id;
     const write = (this._settingsWrite || Promise.resolve()).then(() => this._commitGameSettings(id, fields));
-    this._settingsWrite = write.catch(() => {});
-    return write;
+    // Resolve the queue after a failure while the caller still receives it.
+    const tail = write.catch(() => {});
+    this._settingsWrite = tail;
+    this.game._setupPending = true;
+    this.cb.onRoom?.(this.game);
+    try {
+      return await write;
+    } finally {
+      if (this._settingsWrite === tail && this.game?.id === id) {
+        this.game._setupPending = false;
+        this.cb.onRoom?.(this.game);
+      }
+    }
   }
 
   async _commitGameSettings(id, fields) {
@@ -670,17 +681,8 @@ export class OnlineLobby {
     const { error } = await this.sb.from('rooms').update(patch).eq('id', id);
     if (error) throw new Error(error.message);
     if (this.game?.id !== id) return this.game;
-    const setupChanged = fields.level || fields.mode || fields.difficulty || fields.hostSlots;
-    if (setupChanged) {
-      // A Ready vote is consent to one exact setup. Changing any host-owned
-      // setting invalidates every guest vote, as in modern competitive lobbies.
-      const { error: readyError } = await this.sb.from('room_players')
-        .update({ ready: false })
-        .eq('room_id', this.game.id)
-        .neq('user_id', this.me.id);
-      if (readyError) throw new Error(`Room updated, but Ready reset failed: ${readyError.message}`);
-    }
-    if (this.game?.id !== id) return this.game;
+    // The room write is already committed, even if the separate reset fails.
+    // Keep its revision for the next queued edit and fail closed on old votes.
     this.game = {
       ...this.game,
       metadata,
@@ -689,10 +691,19 @@ export class OnlineLobby {
       mode: committed.mode,
       difficulty: committed.difficulty,
       _setupRevision: committed.setupRevision,
-      ...(setupChanged && this.game._players ? { _players: this.game._players.map(player =>
-        player.user_id === this.me.id ? player : { ...player, ready: false }) } : {}),
+      _needsReadyReset: true,
     };
-    if (this.cb.onRoom) this.cb.onRoom(this.game);
+    const { error: readyError } = await this.sb.from('room_players')
+      .update({ ready: false })
+      .eq('room_id', id)
+      .neq('user_id', this.me.id);
+    if (readyError) throw new Error(`Room updated, but Ready reset failed: ${readyError.message}`);
+    if (this.game?.id !== id) return this.game;
+    // A roster read started before this reset can still contain old votes.
+    this._roomRefreshRequestId = (this._roomRefreshRequestId || 0) + 1;
+    this.game._needsReadyReset = false;
+    this.game._players = this.game._players?.map(player =>
+      player.user_id === this.me.id ? player : { ...player, ready: false });
     return this.game;
   }
 
@@ -751,7 +762,9 @@ export class OnlineLobby {
         if (local) data.room_players = [...players, local];
       }
     }
-    this.game = mergeRefreshedRoom(this.game, roomToGame(data));
+    // Pending writes and reset failures are local host state.
+    const { _setupPending, _needsReadyReset } = this.game;
+    this.game = { ...mergeRefreshedRoom(this.game, roomToGame(data)), _setupPending, _needsReadyReset };
     this._seatReceipts = noteSeatReceipts(this._seatReceipts, this.game?._players, Date.now());
     if (this.cb.onRoom) this.cb.onRoom(this.game);
     return this.game;
