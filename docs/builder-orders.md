@@ -42,10 +42,12 @@ no crew.
 
 An existing road fort means all its planned walls and gate defenders have been
 built. A captured satellite becomes an existing holding after its first camp.
-Ordinary repair is available everywhere safe; severely damaged structures and
-breaches outrank new work. Outside Maintain, trivial wear is left for later so
-it cannot consume every purchase. Buildings under immediate enemy pressure are
-not safe work sites: escort the crew or push enemies back.
+Crews can repair any safe site in the approved area. Severely damaged
+structures and breaches outrank new work. In Custom Games, a crew finishes
+a critical repair or rebuild before switching to another. A reachable,
+critically damaged Keep can interrupt that work and receives priority until
+repaired. Outside Maintain, crews leave trivial wear for later. Escort the
+crew or push enemies back to make a threatened work site safe.
 
 ## Spending and choices
 

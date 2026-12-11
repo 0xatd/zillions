@@ -409,3 +409,48 @@ test("a shared guest's grouped upgrades retain requester and refund ownership", 
   assert.equal(game.gold, 500);
   assert.deepEqual(game.builders.manualQueue, []);
 });
+
+function twoRuins() {
+  const game = customOpening(2);
+  game.gold = 400;
+  game.zombies = [];
+  const farms = game.plots.filter(p => p.kind === 'farm' && !p.keep && p.nodeId == null).slice(0, 2);
+  assert.equal(farms.length, 2);
+  for (const farm of farms) {
+    game._construct(farm, true);
+    game._destroyBuilding(game.buildings.find(b => b.plotId === farm.id), true);
+    assert.ok(farm.ruined);
+  }
+  approve(game, [...farms.map(p => p.id), game.hq.plotId]);
+  game.exec({ t: 'builderOrder', p: 0, s: 'maintain' });
+  const cost = farms.reduce((sum, farm) => sum + game.plotAction(farm).cost, 0);
+  for (let i = 0; i < 1800 && !farms.some(p => p.work); i++) ticks(game, 1);
+  assert.ok(farms.some(p => p.work));
+  return { game, farms, cost };
+}
+
+test('a second approved ruin cannot restart a paid rebuild at every replan', () => {
+  const { game, farms, cost } = twoRuins();
+  const restored = customOpening(2, 'campaign', { snapshot: game.snapshot() });
+  ticks(game, 3600);
+  ticks(restored, 3600);
+  assert.equal(stateHash(restored), stateHash(game));
+  assert.equal(game.builders.completed, 2);
+  assert.ok(farms.every(p => !p.ruined));
+  assert.equal(game.gold, 400 - cost);
+});
+
+test('a critical Keep interrupts rebuilding once, finishes its repair and lets rebuilding resume', () => {
+  const { game, farms, cost } = twoRuins();
+  const crew = game.builders;
+  game.hq.hp = game.hq.maxHp * 0.3;
+  const repairCost = game.plotAction(game.plots.find(p => p.id === game.hq.plotId)).cost;
+  ticks(game, 122);
+  assert.equal(crew.job?.id, game.hq.plotId);
+  assert.equal(crew.completed, 0);
+  ticks(game, 3600);
+  assert.equal(game.hq.hp, game.hq.maxHp);
+  assert.ok(farms.every(p => !p.ruined));
+  assert.equal(crew.completed, 3);
+  assert.equal(game.gold, 400 - cost - repairCost);
+});
