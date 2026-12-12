@@ -31,7 +31,16 @@ export function fieldTeam(humans, difficulty) {
 }
 
 // Keep ability keys, ranks and cooldowns intact for saves and command playback.
+const captains = { lina:'Mira', sven:'Aldren', axe:'Brann' };
+export function bannerName(hero) { return captains[hero.key] || hero.name; }
 const names = {
+  'Dragon Slave': 'Wildfire', 'Light Strike Array': 'Sun Seal',
+  'Laguna Blade': 'Skyfire', 'Fiery Soul': 'Embers',
+  "Berserker's Call": 'Challenge', 'Battle Hunger': 'Blood Oath',
+  'Culling Blade': 'Final Toll', 'Counter Helix': 'Reversal',
+  'Storm Hammer': 'Thunderclap', 'Warcry': 'Stand Fast',
+  "God's Strength": 'Lionheart', 'Great Cleave': 'Broad Sweep',
+  'Scatter Core': 'Heavy Swing', 'Deadeye Optics': 'Keen Eye',
   'Microdrone Field': 'Thorn Rain', 'Rail Lance': 'Hawkeye',
   'Concussive Shells': 'Stagger', 'Longglass': 'Far Sight',
   'Relay Field': 'War Banner', 'Relief Column': 'Vanguard',
@@ -40,9 +49,22 @@ const names = {
   'Compression Well': 'Vortex', 'Phase Brake': 'Stasis',
   'Kickback Charge': 'Vault', 'Last Call': 'Reprieve',
 };
+const fieldText = {
+  'Gravity Hammer': 'Smash the ground around you. The blow stuns rivals and hits guards especially hard.',
+  'Scatter Core': 'Increase attack power and speed.',
+  'Deadeye Optics': 'Increase attack power and range.',
+  'Kickback Charge': 'Leap back and blast the area in front of you to regain your range.',
+  'Relief Column': 'Call scouts to visible open ground. Defend holds them there. Push sends them down the lane.',
+  'Fracture Rounds': 'Hits mark enemies for 6, 8 or 10 seconds. Change distance before using Faultline for a stronger burst.',
+  'The Weave': 'Slip from sight and cut through enemies. You cannot capture a post while hidden.',
+  'Last Stand': 'Raise your armor and reflect damage. Nearby guards and soldiers turn to face you.',
+  'Last Call': 'Burst a keg into the crowd. Enemies standing in the puddle stagger and slow.',
+};
 export function bannerHero(hero) {
-  const rename = a => a && names[a.name] ? { ...a, name: names[a.name] } : a;
-  return { ...hero, ability: rename(hero.ability), abilities: hero.abilities?.map(rename) };
+  const rename = a => a && (names[a.name] || fieldText[a.name])
+    ? { ...a, name: names[a.name] || a.name, desc: fieldText[a.name] || a.desc } : a;
+  return { ...hero, name: bannerName(hero), tagline: battleRole(hero.key).advice,
+    ability: rename(hero.ability), abilities: hero.abilities?.map(rename), passives: hero.passives?.map(rename) };
 }
 
 // Join order and WebRTC handshake order can differ. Only reorder before the

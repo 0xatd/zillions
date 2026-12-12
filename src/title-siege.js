@@ -1,6 +1,6 @@
 import { CONQUEST_ID } from './config.js';
 import { conquestCareer } from './conquest-career.js';
-import { battleRole, fieldTeam } from './briarford.js';
+import { bannerName, battleRole, fieldTeam } from './briarford.js';
 import { parseShareLocation, shareUrl } from './share-link.js';
 
 // Only carry an issued room code into this build. Never navigate to an
@@ -23,7 +23,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
   const hero = q('#a-hero'), difficulty = q('#a-difficulty');
   const face = q('#a-siege-face');
   let classic = false;
-  for (const [key, h] of roster) hero.add(new Option(h.name, key));
+  for (const [key, h] of roster) hero.add(new Option(bannerName(h), key));
   const showHero = () => {
     const [key, h] = roster.find(([key]) => key === hero.value);
     const style = battleRole(key);
@@ -37,17 +37,18 @@ export function bindSiegeTitle(ui, roster, portraits) {
     if (record) {
       const line = document.createElement('span');
       line.id = 'a-career';
-      line.textContent = `${h.name} on this device · ${record.wins} of ${record.games} won`;
+      line.textContent = `${bannerName(h)} on this device · ${record.wins} of ${record.games} won`;
       role.append(line);
     }
   };
   function choose(isSiege) {
     classic = isSiege;
+    for (const [i, [, h]] of roster.entries()) hero.options[i].text = classic ? h.name : bannerName(h);
     q('#a-front').setAttribute('aria-pressed', String(!classic));
     q('#a-classic').setAttribute('aria-pressed', String(classic));
     q('#a-siege-actions').hidden = q('#a-host').hidden = !classic;
     q('#a-conquest').hidden = q('#a-friends').hidden = classic;
-    q('#a-format').textContent = classic ? 'THE LONG SIEGE  /  1–4 PLAYERS' : '2 VS 2  /  BOTS FILL OPEN SEATS';
+    q('#a-format').textContent = classic ? 'THE LONG SIEGE  /  1–4 PLAYERS' : '2 VS 2  /  ~5 MIN  /  BOT FILL';
     q('#a-siege-title').textContent = classic ? 'Iron Rain' : 'Briarford';
     q('#a-objective').textContent = classic
       ? 'Break twelve fronts to face the Regent, or choose Team battle to fight rival Keeps.'

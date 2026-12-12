@@ -181,6 +181,61 @@ export function briarfordUnit(u, foe) {
       for (let i=0; i<3; i++) box(ivory,-.349+i*.085,1.33,-.38,.046,.918,.046,0,0,.399);
     }
   }
+  // The crown and shoulders remain visible at the game's overhead angle.
+  // Bake individual silhouettes into the torso, preserving the four role
+  // families and team cloth without adding materials or draw calls.
+  if (hero) {
+    const crest = (color, x, y, z, w, h, tilt) => box(color,x,y,z,w,h,.134,0,0,tilt);
+    for (const side of [-1,1]) {
+      switch (u.key) {
+        case 'turtle':
+          box(brass,side*.27,1.06,-.49,.28,.97,.22,.3,0,side*.28);
+          round(silver,side*.39,1.74,-.13,.035,.126,.45,5);
+          break;
+        case 'axe':
+          crest(ivory,side*.46,1.75,0,.19,.62,-side*.9);
+          crest(ivory,side*.67,2,.01,.116,.35,side*.19);
+          break;
+        case 'sven':
+          for (let j=0;j<3;j++) crest(gold,side*(.37+j*.083),1.61+j*.16,-.08,.127,.47,-side*.93);
+          break;
+        case 'scott':
+          box(brass,side*.46,1.22,0,.39,.32,.68);
+          box(glow,side*.46,1.394,0,.234,.044,.39);
+          break;
+        case 'john':
+          round(oak,side*.34,.775,-.56,.191,.191,.66,7);
+          for (const h of [.596,.958]) round(brass,side*.34,h,-.56,.21,.21,.07,7);
+          break;
+        case 'nightshed':
+          for (let j=0;j<3;j++) jewel(0xa4f78d,side*(.29+.135*j),1.66-j*.15,-.22,.151,.417);
+          break;
+        case 'lina':
+          jewel(0xff9736,.43*side,1.82,-.1,.17,.44);
+          jewel(0xffde58,.43*side,2.08,-.1,.085,.253);
+          break;
+        case 'tiger':
+          jewel(0xc58dff,side*.545,1.27,.064,.217,.318);
+          break;
+        case 'aaron':
+          for (let j=0;j<4;j++) crest(ivory,side*(.325+j*.14),1.3+j*.127,-.39,.177,.72,-side*.748);
+          break;
+        case 'tynor':
+          jewel(0x83e1c0,side*.276,1.83,-.1,.152,.409);
+          break;
+        case 'danny':
+          crest(0xb6b1ef,side*.45,1.41,-.367,.115,.882,-side*.639);
+          break;
+      }
+    }
+    if (u.key === 'alexander') {
+      round(oak,0,1.672,0,.678,.693,.096,10);
+      round(trim,0,1.856,0,.325,.409,.339,8);
+      crest(ivory,.448,1.96,.099,.125,.72,-.65);
+    }
+    if (u.key === 'draco') jewel(gold,0,1.86,-.01,.172,.36);
+    if (u.key === 'sniper') crest(0x9ac977,-.287,1.864,-.168,.14,.693,.73);
+  }
   node.add(finish());
   node.scale.setScalar(hero ? 1.09 : .634);
   return { node, limbs, kind: 'briarford' };

@@ -4622,7 +4622,8 @@ export class Game {
     this._refreshHeroDerived(h);
     const choice = this.heroUpgradeChoices(h).find((c) => c.key === key);
     this.emit({ type: key === 'aura' ? 'auraupgrade' : 'heroupgrade', heroId: h.id, x: h.x, z: h.z });
-    this.msg(`⭐ ${h.def.name} upgraded ${choice ? `${choice.icon} ${choice.name}` : key} to rank ${h.upgrades[key]}.`, 'info', this.conquest ? p : null);
+    if (this.conquest) this.msg((choice?.name || key) + ' · Rank ' + h.upgrades[key], 'info', p);
+    else this.msg(`⭐ ${h.def.name} upgraded ${choice ? `${choice.icon} ${choice.name}` : key} to rank ${h.upgrades[key]}.`, 'info');
   }
 
   // Optional hero-only attack priority. Inspection never issues this command.

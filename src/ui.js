@@ -5384,7 +5384,7 @@ export class UI {
       if (p) {
         const label = p.host ? 'HOST' : `P${seat}`;
         const hero = HEROES[typeof p.hero === 'object' ? p.hero?.k : p.hero];
-        const heroLabel = hero ? escapeHtml(hero.name + (conquest ? ' · ' + battleRole(hero.key).role : '')) + ' · ' : '';
+        const heroLabel = hero ? escapeHtml((conquest ? bannerHero(hero).name : hero.name) + (conquest ? ' · ' + battleRole(hero.key).role : '')) + ' · ' : '';
         const name = p.you ? (!p.name || p.name === 'You' ? 'You' : `${p.name} (you)`) : p.name || `Player ${seat}`;
         const state = p.state === 'connected' ? (p.ready ? 'ready · connected' : 'connected')
           : p.state === 'reconnecting' ? 'reconnecting'
@@ -5415,7 +5415,7 @@ export class UI {
         const siegeBot = sides && bot;
         const compact = siegeBot && editable;
         const name = bot ? `${siegeBot ? side + ' bot' : 'Computer'} · ${escapeHtml(HEROES[configured.hero].name)}`
-          : type === 'closed' ? 'Closed' : conquest ? 'Open · ' + escapeHtml(HEROES[lineup[seat - 1].k].name) + ' bot' : 'Open seat';
+          : type === 'closed' ? 'Closed' : conquest ? 'Open · ' + escapeHtml(bannerHero(HEROES[lineup[seat - 1].k]).name) + ' bot' : 'Open seat';
         const role = siegeBot ? '' : levelDef.laneDuel ? 'Rival · ' : 'Ally · ';
         slots.push(`
           <div class="roomslot open slot-${type}${compact ? ' bot-editor' : ''}"${siegeBot ? ` data-side="${side}"` : ''}>

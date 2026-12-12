@@ -1,6 +1,6 @@
 import { DIFFICULTY, HEROES } from './config.js';
 import { formatTime } from './utils.js';
-import { battleRole, SIDE_NAMES } from './briarford.js';
+import { bannerName, battleRole, SIDE_NAMES } from './briarford.js';
 import { castleSideResult } from './castle-relations.js';
 
 // The game-level win flag belongs to seat zero. A guest may be defending
@@ -85,13 +85,13 @@ function careerHtml(career, escape) {
       `<li>${earned.includes(b) ? 'New · ' : ''}★ ${b}</li>`).join('')}</ul>` : ''}
     <table class="career-heroes" aria-label="Hero records on this device">
       <thead><tr><th>Hero</th><th>Games</th><th>Wins</th><th>Kills / Deaths / Assists</th></tr></thead>
-      <tbody>${Object.entries(heroes).map(([key, h]) => `<tr><th scope="row">${escape(HEROES[key].name)}</th>
+      <tbody>${Object.entries(heroes).map(([key, h]) => `<tr><th scope="row">${escape(bannerName(HEROES[key]))}</th>
         <td>${h.games}</td><td>${h.wins}</td><td>${h.kills} / ${h.deaths} / ${h.assists}</td></tr>`).join('')}</tbody>
     </table>
     <h2>Recent matches</h2>
     <ol class="career-games">${recent.map(r =>
       `<li><b>${r.draw ? 'Draw' : r.won ? 'Victory' : 'Defeat'}</b>
-        <span>${escape(HEROES[r.hero].name)} · ${r.network ? 'Online' : 'Bots'} · ${DIFFICULTY[r.diff].label}</span>
+        <span>${escape(bannerName(HEROES[r.hero]))} · ${r.network ? 'Online' : 'Bots'} · ${DIFFICULTY[r.diff].label}</span>
         <time>${formatTime(r.seconds)}</time>
         <small>${r.kills} / ${r.deaths} / ${r.assists} · Team captures ${r.captures} · Troops ${r.troops}</small></li>`).join('')}
     </ol>

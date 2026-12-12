@@ -176,7 +176,7 @@ export function shellMarkup() {
             <button id="a-front" type="button" aria-pressed="true">Conquest</button>
             <button id="a-classic" type="button" aria-pressed="false">Iron Rain</button>
           </div>
-          <span class="title-map" id="a-format">2 VS 2 &nbsp; / &nbsp; BOTS FILL OPEN SEATS</span>
+          <span class="title-map" id="a-format">2 VS 2 &nbsp; / &nbsp; ~5 MIN &nbsp; / &nbsp; BOT FILL</span>
           <h2 id="a-siege-title">Briarford</h2>
           <p id="a-objective">Capture outposts to raise more troops. Lead them to destroy the enemy Keep.</p>
           <div class="title-picks">
