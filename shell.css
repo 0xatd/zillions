@@ -2231,6 +2231,58 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
   #screen-setup.match-lobby :is(#s-start,.match-ready-actions:not(:empty)) {margin-inline:12px;}
 }
 
+/* Iron Rain keeps the invasion outside the four commander seats. */
+#screen-setup.match-lobby #room-roster:has(.invasion-force) {
+  gap: 7px;
+  & .invasion-force {gap: 2px 8px; padding: 5px 8px;}
+  & .room-roster-heading h3 {font-size: 17px;}
+  & .room-side-guide {margin: 0; color: #d0e1ed; font-size: 14px; line-height: 1.25;}
+  & .roomslots {gap: 6px;}
+  & .roomslot {padding: 6px; gap: 6px; align-content: center;}
+  & .room-team {text-align: end; font-size: 14px;}
+  & .roomslot[data-side="Ally"] {--side-color: #90e3c4;}
+  & .roomslot[data-side="Enemy"] {--side-color: #ffaf9c;}
+  & .roomslot[data-side] {border-left: 3px solid var(--side-color); border-style: solid;}
+  & .roomslot[data-side] b {color: var(--side-color); white-space: normal;}
+  & .bot-editor {grid-template-columns: minmax(62px, .85fr) minmax(88px, 1fr) minmax(88px, 1fr);}
+  & .bot-side {display: grid; gap: 2px; font-size: 13px; color: var(--lobby-muted);}
+  & .bot-side strong {font-size: 15px; color: var(--side-color);}
+  & .bot-editor:not(:has([data-host-team])) .bot-side {grid-column: 1 / 3;}
+  & .bot-editor label:has([data-computer-hero]) {grid-column: 1 / 3;}
+  & .bot-editor label:has([data-host-team]) {grid-column: 3;}
+  & .bot-editor select {padding-inline: 3px;}
+}
+@media(max-width: 660px) {
+  #screen-setup.match-lobby:has(.invasion-force) {
+    & .setup-scroll {padding: 8px 10px;}
+    & #mp-panel, & #room-roster {gap: 6px;}
+    & #room-roster .roomslots {grid-template-columns: minmax(0,1fr);}
+    & #room-roster .roomslot {gap: 4px 6px; padding-block: 4px;}
+    & #room-roster .roomslot label {gap: 1px;}
+  }
+}
+@media(max-width: 370px) {
+  #screen-setup.match-lobby #room-roster:has(.invasion-force) {
+    & .room-roster-heading h3, & .bot-side strong {font-size: 13px;}
+    & .roomslot select, & .roomsettings {font-size: 12px;}
+  }
+}
+@media(min-width: 500px) and (max-height: 500px) {
+  #ui:has(#screen-setup.match-lobby:not(.hidden) .invasion-force) #social-entry {
+    top: 8px; right: 12px; bottom: auto;
+  }
+  #screen-setup.match-lobby:has(.invasion-force) {
+    padding-top: max(6px, env(safe-area-inset-top));
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+    & .setuphead {margin: 0 185px 4px 0;}
+    & .setup-scroll {padding: 6px 10px;}
+    & .setup-scroll.more-below .room-side-guide::after {
+      content: "Scroll for slots ↓"; margin-left: 12px; color: #e9c983;
+    }
+    & :is(#s-start,.match-ready-actions:not(:empty)) {margin-bottom: 0; min-height: 44px; padding-block: 7px;}
+  }
+}
+
 /* Current battlefield selection keeps its own readout beside hero commands. */
 #battle-selection-summary {
   flex: 1 1 auto;
@@ -2869,3 +2921,18 @@ button.field-card:is(:hover,:focus-visible) { border-color: var(--stripe); filte
   #screen-account .menu-list { justify-content: space-between; gap: 4px; }
   #screen-account .menu-list .menu-word { font-size: 13px; min-height: 38px; }
 }
+
+#screen-account #a-bots { border-color: #c0995c; color: #ffe2ac; background: #312d25; }
+.castle-rules {
+  display: flex; gap: 14px; align-items: center; color: #c4d8e6;
+  font: 14px/1.3 system-ui; max-width: 100%; min-width: 0;
+}
+#castle-mode {
+  flex: none; min-height: 44px; border: 1px solid #b49a67; border-radius: 4px;
+  padding: 6px 10px; color: #ffe0a0; background: #182635; font: 600 16px var(--font-display);
+}
+@media(max-width:640px) {
+  .castle-rules { gap: 8px; font-size: 12px; }
+  #castle-mode { padding: 3px; font-size: 14px; }
+}
+@media(max-width:389px) { .castle-rules { flex-wrap: wrap; } }

@@ -65,7 +65,7 @@ export function createLaneFieldReader(map) {
 
 // Walk down a flood field from `to` back to its source, then reverse — giving
 // a path that starts at the source node and ends at `to`.
-function extractPath(map, field, tx, tz) {
+export function extractPath(map, field, tx, tz) {
   const N = map.size;
   let x = tx, z = tz;
   if (field[z * N + x] === Infinity) return null;

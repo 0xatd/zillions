@@ -23,6 +23,19 @@ or interrupt it to open a three-second damage window. Rematch rolls a new
 seed with your hero and difficulty. A win also unlocks a shortcut to the
 next difficulty. See [Iron Rain](docs/iron-rain.md) for the rules.
 
+## Play with bots
+
+Choose **Play with bots** on the title screen for a 2v2 match. You start
+with one computer ally against two computer rivals. Pick each bot’s hero,
+difficulty and team before starting. Open a slot to make room for a friend.
+The invasion attacks every side and takes up no player slots.
+
+- **Team battle** ends when only one side remains. Use **Ride to ruin**,
+  hold the circle for 15 uncontested seconds, then build a camp. Select
+  **Follow** and attack a visible rival Keep to bring your troops along.
+- **Defend together** puts every commander on your side. Break all twelve
+  invasion fronts and defeat the Regent together.
+
 ## Your chapter
 
 Create a chapter and its founder, then lead continuous sieges. The Earth

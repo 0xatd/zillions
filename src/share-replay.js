@@ -185,7 +185,8 @@ export function validateShareReplay(raw) {
     return fail('invalid_replay', 'instantTownClaim');
   }
   if (raw.castleRules != null && (!level.castleFlagship || !raw.builderOpening
-    || raw.mode !== 'campaign' || raw.castleRules !== 58)) {
+    || !['campaign', 'battle-or-ally'].includes(raw.mode)
+    || ![58, 59].includes(raw.castleRules))) {
     return fail('invalid_replay', 'castleRules');
   }
   if (raw.protectedEconomy != null && (!level.castleFlagship || typeof raw.protectedEconomy !== 'boolean')) {
@@ -243,8 +244,9 @@ export function buildShareReplay(game, { leaders, difficulty } = {}) {
     builderOpening: game.builderOpening,
     instantTownClaim: game.instantTownClaim,
     // A resumed save keeps its original rules even when shared by a new build.
-    castleRules: game.level.castleFlagship && game.builderOpening && game.mode === 'campaign'
-      && !game.ironRain?.longSiege ? 58 : undefined,
+    castleRules: game.level.castleFlagship && game.builderOpening && !game.castleBotsV2
+      && (game.mode === 'campaign' || game.mode === 'battle-or-ally')
+      ? (game.mode === 'campaign' && !game.ironRain?.longSiege ? 58 : 59) : undefined,
     protectedEconomy: game.level.castleFlagship && !game.protectedEconomy ? false : undefined,
     frames: game.steps,
     hash: stateHash(game),

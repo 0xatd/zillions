@@ -543,7 +543,7 @@ See `leader-navigation.md` for current boundaries.
 ## Standalone game presentation
 
 The title opens The Long Siege through the same Custom Games setup used
-by the map browser. `src/title-siege.js` binds solo, host and join controls.
+by the map browser. `src/title-siege.js` binds solo, bot, host and join controls.
 It accepts a room code or extracts one from a custom invite, keeping navigation
 on the current origin. Hero picks use the custom profile preference.
 `src/long-siege-objective.js` reads public targets and local troop state for
@@ -562,8 +562,22 @@ The Long Siege uses `src/castle-long-siege.js` for scouts, mixed troop
 support and Regent combat. `src/siege-doctrines.js` owns seeded offers and
 host orders. `src/siege-briefing.js` renders them without advancing time.
 The simulation stores accepted orders in the command log and includes
-the schedule and choices in snapshots and lockstep hashes. Battle 59
+the schedule and choices in snapshots and lockstep hashes. Battle 60
 requires matching peers and shared replays. Daily remains at 47.
+
+New flagship battles record `castleBotsV2` in the snapshot and state hash.
+When a player shares a resumed battle, `castleRules` preserves the earlier
+simulation rules. Release 58 predates field orders and release 59 predates
+computer commanders. New recordings omit the override.
+Old saves retain their previous rules. `src/castle-computer.js` runs on
+the existing computer turn and issues normal commands. Each peer computes
+the same orders from the roster and simulation state, so replays only need
+human input. `src/castle-invasion.js` adds staggered runner patrols using
+terrain routes from living fronts to individual Keeps. The route cache is
+disposable. No commander slot or diplomacy state belongs to the invasion.
+Test local setup with `node scripts/castle-bots-browser.mjs` and invite
+rosters with `node scripts/siege-bot-roster-browser.mjs`.
+
 Exercise the HUD and restart path with `scripts/siege-orders-browser.mjs`
 and `scripts/long-siege-rematch-browser.mjs`. Run
 `node scripts/compare-siege-replay.mjs recording.json chromium firefox`

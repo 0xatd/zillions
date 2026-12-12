@@ -1,3 +1,4 @@
+import { commandCastleComputer } from './castle-computer.js';
 import { TROOP_VISION_RADIUS, HERO_VISION_RADIUS } from './fog-of-war.js';
 import { LANE_Z } from './lane-test.js';
 
@@ -80,6 +81,7 @@ export function commandLaneComputer(game, seat) {
 // In cooperative scenarios, a computer leads its own hero. A shared Keep's
 // global stance and spending remain with the human team.
 export function commandScenarioComputer(game, seat) {
+  if (game.castleBotsV2 && game.commanderBases) return commandCastleComputer(game, seat);
   const hero = game.heroes[seat];
   if (!hero || hero.dead) return;
   const order = fields => game.exec({ p: seat, ...fields }, computerOrder);
