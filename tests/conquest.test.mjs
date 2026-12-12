@@ -197,6 +197,7 @@ test('The selected difficulty teaches both teams to spend mana on support and co
     g.inputLog = [];
     for (const [index, hero] of [draco, tiger].entries()) {
       hero.level = level;
+      hero.moving = true;
       hero.x = 37 + index * 5;
       hero.z = 40.5;
     }
@@ -246,4 +247,64 @@ test('A comeback uses only visible threats when comparing two routes', () => {
   g.heroes[0].x = 33;
   commandLaneComputer(g, 1);
   assert.notEqual(bot.orderZ, centre.z, 'an allied scout reveals a better route');
+});
+
+test('A paid home camp sends two troops immediately and every 21 seconds thereafter', () => {
+  const g = start(['tynor', 'scott']);
+  const camp = g.plots.find(p => p.kind === 'camp_militia' && p.ownerSeat === 1);
+  const count = () => g.units.filter(u => u.camp === camp.id).length;
+  const tick = n => { for (let i = 0; i < n; i++) g._updateCamps(SIM_DT); };
+  const wave = 21 / SIM_DT;
+  assert.equal(count(), 1);
+  tick(wave - 1);
+  assert.equal(count(), 1);
+  tick(1);
+  assert.equal(count(), 2);
+  const [offer] = g.plotOffers(camp);
+  assert.equal(offer.cost, 42);
+  assert.equal(offer.mode, 'upgrade');
+  g.commanderBases[1].gold = offer.cost;
+  g.exec(guestCommand({ t: 'raise', id: camp.id, b: offer.key }, 1, 4, g));
+  assert.equal(g.goldFor(1), 0);
+  assert.equal(camp.tier, 1);
+  g._updatePlots(offer.time);
+  assert.equal(camp.tier, 2);
+  assert.equal(count(), 4);
+  assert.deepEqual(g.plotOffers(camp), []);
+  for (let n = 4; n <= 6; n += 2) {
+    tick(wave - 1);
+    assert.equal(count(), n);
+    tick(1);
+    assert.equal(count(), n + 2);
+  }
+});
+
+test('A lone hero pressing the enemy gate without a wave cannot beat the towers', () => {
+  const g = start('turtle');
+  const keep = g.hqFor(2);
+  g.hero.x = keep.cx - 18;
+  g.hero.z = keep.cz;
+  g.exec({ t: 'horder', p: 0, k: 'attack', x: keep.cx, z: keep.cz, rival: 2 });
+  assert.equal(g.hero.raidSeat, 2);
+  for (let step = 0; step < 30 / SIM_DT && !g.hero.dead; step++) g.update(SIM_DT);
+  assert.equal(g.hero.dead, true);
+  assert.ok(keep.hp > keep.maxHp * .9);
+  assert.equal(g.over, false);
+});
+
+test('A Brutal pair splits a comeback and punishes a stationary rival', () => {
+  const g = start('sniper', null, 'brutal');
+  const [centre] = g.conquest.sites;
+  const [target, , caster, partner] = g.heroes;
+  for (const post of g.conquest.sites) post.owner = 0;
+  commandLaneComputer(g, 2);
+  commandLaneComputer(g, 3);
+  assert.equal(caster.orderZ, centre.z);
+  assert.notEqual(partner.orderZ, caster.orderZ);
+  target.x = caster.x - 5;
+  target.z = caster.z;
+  commandLaneComputer(g, 2);
+  const burst = caster.spells.effects[0];
+  assert.equal(burst.slot, 3);
+  assert.deepEqual([burst.x, burst.z], [target.x, target.z]);
 });

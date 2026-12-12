@@ -171,7 +171,8 @@ function castInLane(game, hero, difficulty, allies, nearby, order) {
     const group = nearby.filter(u => distance(target, u) < 3).length;
     // Against heroes, Brutal follows a stun with a delayed burst. Save
     // enough mana to use it instead of emptying the pool on lane troops.
-    if (brutal && foe && (group >= 2 || unitBuffMod(foe, 'stun') || foe.hp < 160) && cast(3, foe)) return;
+    const exposed = foe && (group >= 2 || !foe.moving || unitBuffMod(foe, 'stun') || foe.hp < 160);
+    if (brutal && exposed && cast(3, foe)) return;
     if (brutal && !foe && hero.spells?.mana < spellManaCost(hero, 3) + spellManaCost(hero, 1)) return;
     if (support && (foe || group >= 2) && cast(1, target)) return;
     if (brutal && group >= 2 && cast(2, target)) return;
@@ -227,8 +228,9 @@ function commandConquestComputer(game, seat) {
     return;
   }
   if (difficulty === 'brutal') {
-    const wounded = nearby.find(u => u.hero && u.hp < u.maxHp * .5 && game.canFocusEnemy(hero, u));
-    if (wounded && hero.focusId !== wounded.id && hero.raidSeat == null) order({ t: 'focus', id: wounded.id });
+    const weakest = nearby.filter(u => u.hero && game.canFocusEnemy(hero, u))
+      .sort((a, b) => a.hp - b.hp)[0];
+    if (weakest && hero.focusId !== weakest.id && hero.raidSeat == null) order({ t: 'focus', id: weakest.id });
   }
 
   const posts = game.conquest.sites;
@@ -250,12 +252,18 @@ function commandConquestComputer(game, seat) {
   const preferred = posts[seat % 2 ? flank : 0];
   // When pushed off every post, look for an undefended route back into
   // the fight. Score only enemies inside allied vision, never hidden units.
-  const risk = post => distance(hero, post) + 12 * foes.filter(enemy => distance(enemy, post) < 10).length;
+  // A computer pair can divide open posts. A human's private destination
+  // never directs a bot. Their explicit call above always takes priority.
+  const partner = difficulty === 'brutal' && game.computerSeats[seat ^ 1] && game.heroes[seat ^ 1];
+  const duplicate = post => partner && !partner.dead && partner.orderX === post.x && partner.orderZ === post.z;
+  const risk = post => distance(hero, post) + 12 * foes.filter(enemy => distance(enemy, post) < 10).length
+    + (duplicate(post) ? 18 : 0);
   const nearest = open.sort((a, b) => risk(a) - risk(b))[0];
   if (held < 2 || (held === 2 && seat % 2)) {
     const current = open.find(post => distance(hero, post) <= post.radius);
     const cutOff = !held && posts.every(post => post.owner !== null);
-    const post = current || (cutOff || preferred.owner === side ? nearest : preferred);
+    const redirect = cutOff || preferred.owner === side || duplicate(preferred);
+    const post = current || (redirect ? nearest : preferred);
     approach(post);
     return;
   }

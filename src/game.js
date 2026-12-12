@@ -2769,10 +2769,15 @@ export class Game {
   // Camps and outposts muster a fresh squad on their own timer — this is the
   // faucet that replaced the dawn refill.
   _updateCamps(dt) {
-    this._campT -= dt;
-    if (this._campT > 0) return;
-    const step = 0.5;
-    this._campT = step;
+    // Four home camps have individual 21-second clocks. Resolve them on
+    // the same tick as the banners so upgrading one cannot shift a wave
+    // by a pooled half-second or add a frame to every half-second tick.
+    const step = this.conquest ? dt : 0.5;
+    if (!this.conquest) {
+      this._campT -= dt;
+      if (this._campT > 0) return;
+      this._campT = step;
+    }
     const training = this.siegeDoctrine?.choices[0] === 'muster' ? step * 1.25 : step;
     for (const plot of this.plots) {
       if (plot.expansionSite != null && this.plotLocked(plot)) continue;
@@ -2783,7 +2788,7 @@ export class Game {
       if (!standing) continue;
       const every = this._campEvery(def.every);
       plot.musterT = (plot.musterT != null ? plot.musterT : every) - training;
-      if (plot.musterT <= 0) {
+      if (plot.musterT <= (this.conquest ? 1e-8 : 0)) {
         plot.musterT = every;
         this._muster(plot, def);
       }
