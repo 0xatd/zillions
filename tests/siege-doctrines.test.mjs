@@ -195,3 +195,51 @@ test('Engineering and medical relief still pay gold when the entire garrison is 
   }
   assert.equal(deliveries, 4);
 });
+
+test('Rolling volley and Siege corps compound on troop shots at a stronghold', () => {
+  const game = found();
+  game.exec(command('orders-0', 'muster'));
+  game.stats.nests = 5;
+  const nest = game.nests[0];
+  nest.defendT = 120;
+  const unit = game._spawnUnit('ranger', nest.x, nest.z, null, 0);
+  game.zombies = [];
+  function fire() {
+    Object.assign(unit, { x: nest.x + 1, z: nest.z, holdX: nest.x + 1, holdZ: nest.z,
+      targetNest: nest, cooldown: 0, retargetT: 10 });
+    const hp = nest.hp;
+    game._updateUnits(SIM_DT);
+    return hp - nest.hp;
+  }
+  const base = fire();
+  assert.ok(base > 0);
+  game.exec(command('orders-1', 'volley'));
+  assert.ok(Math.abs(fire() - base * 1.3) < 1e-8);
+  game.exec(command('orders-2', 'sappers'));
+  assert.ok(Math.abs(fire() - base * 1.3 * 1.6) < 1e-8);
+});
+
+test('Crossfire improves tower damage and the convoy can reinforce a defended Keep', () => {
+  const game = found();
+  game.exec(command('orders-0', 'bulwark'));
+  game.stats.nests = 2;
+  const plot = game.plots.find(p => p.kind === 'tower');
+  game._construct(plot);
+  const tower = game.buildings.find(b => b.plotId === plot.id);
+  function fire() {
+    game.zombies = [];
+    const target = game._spawnZombie('walker', tower.cx + 2, tower.cz, true);
+    tower.cooldown = 0;
+    game._updateTowers(SIM_DT);
+    return target.maxHp - target.hp;
+  }
+  const base = fire();
+  assert.ok(base > 0);
+  game.exec(command('orders-1', 'crossfire'));
+  assert.ok(Math.abs(fire() - base * 1.4) < 1e-8);
+  const soldiers = () => game.units.filter(u => u.key === 'soldier').length;
+  const before = soldiers();
+  game.steps = game.siegeDoctrine.events[1].at;
+  game.exec(command('event-1', 'soldiers'));
+  assert.equal(soldiers(), before + 3);
+});
