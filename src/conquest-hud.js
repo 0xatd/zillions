@@ -69,7 +69,7 @@ function mount(ui, posts) {
   let down = false;
   const refresh = () => {
     for (const button of buttons) {
-      button.disabled = call.disabled || (calling ? Number(button.dataset.post) < 0 : down);
+      button.disabled = call.disabled || (!calling && down);
     }
   };
   const available = (enabled, dead) => {
@@ -87,7 +87,7 @@ function mount(ui, posts) {
     refresh();
     if (calling) {
       ui.cb.onStartCall?.();
-      advise.textContent = 'Choose a banner or a circle on the field.';
+      advise.textContent = 'Choose Defend, Siege or a post. Repeat an ally’s call to agree.';
     }
   };
   const cancel = () => {
@@ -96,7 +96,7 @@ function mount(ui, posts) {
     return true;
   };
   const signal = id => {
-    if (call.hidden || call.disabled || !posts[id]) return;
+    if (call.hidden || call.disabled || (id !== -1 && id !== -2 && !posts[id])) return;
     ui.cb.onPost(id, true);
     toggle(false);
   };
@@ -108,7 +108,7 @@ function mount(ui, posts) {
   };
   for (const b of buttons) b.onclick = event => {
     const id = Number(b.dataset.post);
-    if (calling || (event.shiftKey && id >= 0)) signal(id);
+    if (calling || event.shiftKey) signal(id);
     else ui.cb.onPost(id, false);
     if (event.detail) b.blur();
   };
@@ -181,7 +181,6 @@ export function updateBanners(ui, game, seat, controlling, active = true) {
         : side == null ? 'Hold 5s' : (ours ? 'Ours ' : 'Foe ') + Math.ceil(site.waveT) + 's';
       frac = site.claimant != null ? site.progress / CAPTURE_SECONDS : side == null ? 0 : 1 - site.waveT / WAVE_SECONDS;
       action = (calling() ? 'Call ally to ' : 'Attack-move to ') + site.name;
-      b.classList.toggle('help', site === marked);
       b.classList.toggle('ordered', hero.orderX === site.x && hero.orderZ === site.z);
     } else {
       const hp = pct(game.hqFor(2 * side));
@@ -189,19 +188,22 @@ export function updateBanners(ui, game, seat, controlling, active = true) {
       frac = hp / 100;
       action = ours ? 'Return to your Keep' : 'Attack their Keep. Go with your waves to survive the towers.';
     }
+    if (calling() && id < 0) action = id === -1 ? 'Call ally to defend' : 'Call ally to siege';
+    b.classList.toggle('help', id === marked?.id);
     const caption = action + ' · ' + status;
-    if (b.title !== caption) {
-      b.title = caption;
+    if (b.getAttribute('aria-label') !== caption) {
       b.setAttribute('aria-label', caption);
       b.querySelector('span').textContent = status;
     }
     b.style.setProperty('--ink', ink(side, team));
     b.style.setProperty('--pct', Math.min(100, Math.ceil(frac * 100)) + '%');
   }
-  const note = calling() ? 'Choose a banner or a circle on the field.'
+  const request = marked && (marked.id === -2 ? 'Siege ' : marked.id === -1 ? 'Defend ' : 'Help at ') + marked.name;
+  const note = calling() ? 'Choose Defend, Siege or a post. Repeat an ally’s call to agree.'
     : !canOrder ? 'Destroy the enemy Keep to win.'
-    : marked && ping.player !== seat ? 'Ally needs help at ' + marked.name + '.'
-    : marked && ping.until - game.time > 9 ? 'Called your ally to ' + marked.name + '.'
+    : marked && ping.ack && ping.until - game.time > 8 ? 'Agreed · ' + request
+    : marked && !ping.ack && ping.player !== seat ? 'Ally needs help · ' + request
+    : marked && ping.until - game.time > 9 ? 'Called ally · ' + request
     : hero.dead ? 'Return in ' + Math.ceil(hero.reviveT) + 's · You can still call your ally.'
     : ui.conquestNews?.game === game && ui.conquestNews.until > game.time ? ui.conquestNews.text
     : hero.raidSeat != null ? 'Stay with your wave. The towers cover the Keep.'

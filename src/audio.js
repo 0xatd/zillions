@@ -266,6 +266,13 @@ export class AudioSys {
     this._tone(0.7, { freq: 900, type: 'sawtooth', gain: 0.1, slide: -650, attack: 0.02 });
   }
 
+  allyCall() {
+    if (!this.ctx || this.muted || this.now() < (this.nextAllyCall || 0)) return;
+    this.nextAllyCall = this.now() + 2;
+    this._tone(.16, {freq:880, gain:.085, dest:this.master});
+    this._later(() => this._tone(.3, {freq:659, gain:.08, dest:this.master}), 100);
+  }
+
   // Keep a personal takedown short and higher than a banner call.
   takedown(lastHit) {
     if (!this.ctx || this.muted || this.now() < (this.nextChime || 0)) return;

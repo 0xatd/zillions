@@ -1,6 +1,6 @@
 // Real launcher, field orders, aimed spell, reinforcement, camp purchase,
 // natural ending and replay. Advance fixed ticks between visible decisions.
-// No account access, injected combat damage, scene replacement or online traffic.
+// No sign-in, injected combat damage or scene replacement. Runs locally unless PLAY_URL is set.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -89,7 +89,12 @@ try {
     }
     if (s.alive) {
       const pick = s.posts >= 2 ? -2 : s.next;
-      if (pick != null) await post(pick).click();
+      // On software-rendered high settings a hero can die while screenshots
+      // or upgrades are in flight. Only issue orders for a living commander.
+      if (pick != null && await post(pick).isEnabled()) {
+        const box = await post(pick).boundingBox();
+        if (box) await page.mouse.click(box.x + box.width/2,box.y + box.height/2);
+      }
     }
     const sim = await advance(12);
     samples.push({...s,...sim});
@@ -117,6 +122,7 @@ try {
     await writeFile(out+'/profile.json',JSON.stringify({report,samples}));
   }
   assert.equal(result.status,'verified');
+  assert.equal(await page.locator('.conquest-results.win').count(),Number(result.won));
   assert.ok(camp && level && firstPost, 'An active game should fund a camp upgrade, a hero choice and a wave');
   assert.deepEqual(errors,[]);
 } finally { await browser.close(); await server.close(); }

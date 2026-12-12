@@ -80,3 +80,39 @@ test('controller post requests use the D-pad and face buttons, leaving sticks an
     pad.buttons[id].pressed = false;
   }
 });
+
+test('A Keep call respects team, intent, cooldown and order ownership even on acknowledgement', () => {
+  const g = match();
+  for (const [p, attack, home] of [[1,true,1],[3,false,1],[1,false,0],[3,true,0]]) {
+    const cmd = guestCommand({t:'callKeep', attack, x:11, z:15}, p, 4, g);
+    assert.deepEqual(cmd,{t:'callKeep', p, attack});
+    g.exec(cmd);
+    const team = p >> 1, mate = p ^ 1;
+    const call = calledPost(g, mate);
+    assert.equal(call.name,g.map.sites[home].name);
+    assert.equal(call.id,attack ? -2 : -1);
+    const deadline = g.conquest.pings[team].until;
+    g.time += .3;
+    g.exec(cmd);
+    g.exec({...cmd,p:mate});
+    assert.deepEqual(g.conquest.pings[team],{player:p,site:call.id,until:deadline,ack:true});
+    assert.equal(g.heroes[mate].orderKind,null);
+    assert.equal(g.stanceFor(p),'attack');
+  }
+  assert.equal(guestCommand({t:'callKeep', p:3, attack:true},1,4,g),null);
+  assert.equal(guestCommand({t:'callKeep',attack:'no'},1,4,g),null);
+  assert.equal(guestCommand({t:'callKeep',attack:true},1,4,{}),null);
+});
+
+test('A bot can respond at either Keep while its own commander stays put', () => {
+  const l = levelById(CONQUEST_ID);
+  for (const attack of [false,true]) {
+    const g = new Game(new TerrainField(l.seed,l.theme,l),'normal',['sniper'],null,l.id);
+    g.exec({t:'callKeep',attack});
+    for (let i=0;i<30;i++) g.update(1/30);
+    assert.equal(g.conquest.pings[0]?.ack,true);
+    assert.equal(g.heroes[0].orderX,null);
+    if (attack) assert.equal(g.heroes[1].raidSeat,2);
+    else assert.ok(g.heroes[1].orderX < 20);
+  }
+});

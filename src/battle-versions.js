@@ -11,7 +11,7 @@
 // heavier reinforcements after the last hive falls.
 // 59: Long Siege scouts, combined arms, doctrines and Regent strikes.
 // 60: independent castle commanders, squad raids and invasion sorties.
-// 61: Conquest, targeted rival attacks, hero takedowns and assist credit.
+// 61: Conquest, targeted rival attacks, takedowns, assists and paired scout starts.
 export const BATTLE_VERSION = 61;
 
 // 47: crew jobs and approved ground change the Daily Siege simulation.

@@ -3,7 +3,7 @@ import { simulationCoordinate } from './simulation-coordinate.js';
 import { authoredWardKey, fortificationFamily, normalizeRaiseGroup, sharedAuthoredWard, validFortificationIds } from './fortification-group.js';
 import { bannerHero } from './briarford.js';
 import { conquestPlots } from './lane-conquest.js';
-import { advanceConquest, conquestRoster, conquestTier, guardConquestPost, pingConquestPost, setupConquest } from './conquest.js';
+import { advanceConquest, callKeep, conquestRoster, conquestTier, guardConquestPost, pingConquestPost, setupConquest } from './conquest.js';
 import { pushLaneDuel } from './lane-rival.js';
 import { advanceLaneTest, LANE_Z, laneTestPlots } from './lane-test.js';
 import { commandLaneComputer, commandScenarioComputer } from './lane-computer.js';
@@ -4720,6 +4720,7 @@ export class Game {
       case 'unraise': this.orderCancel(c); break;
       case 'heroUpgrade': this.upgradeHero(c.p || 0, c.key); break;
       case 'builderOrder': case 'builderPause': case 'builderReserve': case 'builderDoctrine': case 'builderZone': builderCommand(this,c); break;
+      case 'callKeep': callKeep(this, c.p ?? 0, c.attack); break;
       case 'rally': this.setRally(c.x,c.z,c.p || 0); break;
       case 'stance': this.setStance(c.s, c.p || 0); break;
       case 'restoreRuin': {

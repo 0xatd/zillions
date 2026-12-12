@@ -178,7 +178,7 @@ export function shellMarkup() {
           </div>
           <span class="title-map" id="a-format">2 VS 2 &nbsp; / &nbsp; BOTS FILL OPEN SEATS</span>
           <h2 id="a-siege-title">Briarford</h2>
-          <p id="a-objective">Each outpost sends more troops. Lead them to destroy the enemy Keep.</p>
+          <p id="a-objective">Capture outposts to raise more troops. Lead them to destroy the enemy Keep.</p>
           <div class="title-picks">
             <div class="hero-medallion" aria-hidden="true"></div><img id="a-siege-face" alt="" width="60" height="60">
             <label>Hero<select id="a-hero"></select></label>

@@ -446,8 +446,8 @@ class App {
         const site = id < 0 ? g.map.sites[id === -1 ? side : 1 - side] : g.conquest.sites[id];
         if (!site) return;
         const q = quantizeOrder(site.x, site.z);
-        if (signal && id >= 0) {
-          this.issue({t:'rally', p, ...q});
+        if (signal) {
+          this.issue(id < 0 ? { t:'callKeep', p, attack:id === -2 } : {t:'rally', p, ...q});
           return;
         }
         if (!this.myHero() || this.myHero().dead) return;
@@ -12370,6 +12370,11 @@ class App {
       }
       this.audio.eventGain=eventHearingGain(this.myHero() || (this.isSpectator ? {x:this.focus.x,z:this.focus.z} : null),e);
       switch (e.type) {
+        case 'conquestPing': {
+          if (!g.conquest || e.player === this.myPlayer || this.replay || this.mpRole === 'spectator') break;
+          if ((e.player >> 1) === (this.myPlayer >> 1)) this.audio.allyCall();
+          break;
+        }
         case 'heroElimination': {
           if (!g.conquest || this.replay || this.mpRole === 'spectator') break;
           if (e.player !== this.myPlayer && !e.assists.includes(this.myPlayer)) break;

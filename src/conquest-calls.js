@@ -11,7 +11,11 @@ export function postAt(game, ground) {
 export function calledPost(game, seat) {
   if (!game?.conquest || game.over || !Number.isInteger(seat)) return null;
   const call = game.conquest.pings?.[seat >> 1];
-  return call?.until > game.time ? game.conquest.sites[call.site] : null;
+  if (!call || call.until <= game.time) return null;
+  if (call.site >= 0) return game.conquest.sites[call.site];
+  const team = seat >> 1;
+  const keep = game.map.sites[call.site === -1 ? team : 1 - team];
+  return { id: call.site, name: keep.name, x: keep.x, z: keep.z, radius: 4 };
 }
 
 // Draw the selected march, never an automatic order on behalf of an ally.

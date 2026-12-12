@@ -64,6 +64,17 @@ try {
   await pages[2].click('[data-post="2"]');
   await pages[3].waitForSelector('[data-post="2"].help');
   assert.equal(await host.locator('[data-post="2"].help').count(),0);
+  for (const [id, from, to, rival] of [[-1,0,1,2],[-2,3,2,1]]) {
+    const selector = '[data-post="' + id + '"]';
+    await pages[from].click('#ask-ally');
+    await pages[from].click(selector);
+    await pages[to].waitForSelector(selector + '.help');
+    assert.equal(await pages[rival].locator(selector + '.help').count(),0);
+    await pages[to].click('#ask-ally');
+    await pages[to].click(selector);
+    await pages[from].waitForFunction(()=>__app.game.conquest.pings[__app.myPlayer >> 1]?.ack);
+    assert.ok(await pages[to].evaluate(()=>__app.myHero().orderX == null));
+  }
   await Promise.all(pages.map(page => page.click('[data-post="0"]')));
   await host.waitForFunction(()=>__app.game.heroes.every(h=>h.orderX===40.5 || Math.abs(h.x-40.5)<10));
   // Test-only traffic. No account, public room, or external chat service.

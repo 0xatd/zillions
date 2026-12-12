@@ -114,8 +114,29 @@ export function pingConquestPost(g, player, x, z) {
   const side = g.castleRelations.sides[player];
   const post = g.conquest.sites.find(s => Math.hypot(x - s.x, z - s.z) <= s.radius);
   if (!post || side == null || !g.hqFor(player)) return false;
-  g.conquest.pings[side] = { player, site: post.id, until: g.time + 12 };
-  g.emit({ type: 'conquestPing', player, site: post.id, x: post.x, z: post.z });
+  return signal(g, player, post.id, post);
+}
+
+// A Keep call never needs a remote coordinate. A second commander echoing
+// the same call acknowledges it without changing the original or its expiry.
+export function callKeep(g, player, attack) {
+  if (!g.conquest || g.phase !== 'live' || g.over || typeof attack !== 'boolean'
+    || !Number.isInteger(player) || !g.heroes[player] || !g.hqFor(player)) return false;
+  const side = g.castleRelations.sides[player];
+  return signal(g, player, attack ? -2 : -1, g.map.sites[attack ? 1-side : side]);
+}
+
+function signal(g, player, id, point) {
+  const side = g.castleRelations.sides[player];
+  const previous = g.conquest.pings[side];
+  if (previous?.site === id && previous.until > g.time && previous.player !== player) {
+    if (previous.ack) return true;
+    previous.ack = true;
+  } else {
+    if (previous?.site === id && previous.until > g.time + 10) return true;
+    g.conquest.pings[side] = { player, site: id, until: g.time + 12 };
+  }
+  g.emit({ type: 'conquestPing', player, site: id, x: point.x, z: point.z });
   return true;
 }
 

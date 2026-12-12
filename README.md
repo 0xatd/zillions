@@ -16,7 +16,8 @@ resources. No account or campaign progress is required.
    the instant the banner changes hands, then two every 19 seconds.
 3. Pick your next fight. South Ford is lightly guarded. North Ridge has four
    guards. Stealing a post cuts the other side's supply. Choose **Call ally**
-   and a post to ask for help. Shift-click or hold a field post to call directly.
+   and a post, **Defend** or **Siege** to ask for help. Repeat your ally's call
+   to agree. Shift-click or hold a field post to call directly.
 4. Spend gold on **Train +1 per wave** to reinforce your personal camp's
    21-second waves. Choose **Siege** to push with your troops and break the
    enemy Keep. Choose **Defend** if the other team gets there first.

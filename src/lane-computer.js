@@ -236,7 +236,12 @@ function commandConquestComputer(game, seat) {
   const posts = game.conquest.sites;
   const ping = game.conquest.pings[side];
   if (ping && ping.player !== seat) {
-    approach(posts[ping.site]);
+    if (ping.site === -1) approach(cover);
+    else if (ping.site === -2) {
+      if (hero.raidSeat !== rival) order({ t: 'horder', k: 'attack', rival });
+      if (hero.raidSeat !== rival) approach({ x: keep.cx + (side ? 7 : -7), z: keep.cz });
+    } else approach(posts[ping.site]);
+    ping.ack = true;
     return;
   }
   const held = posts.filter(post => post.owner === side).length;
