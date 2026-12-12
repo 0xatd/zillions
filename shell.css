@@ -1592,7 +1592,7 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
   /* One field message at a time. Critical alerts already have a banner. */
   #messages,
   #ui:has(#topbar:not(.hidden, .town-founding)):has(#messages .msg.bad) #toasts:has(.toast-bad) {
-    top: auto; right: 12px; bottom: 306px; width: min(340px, calc(100vw - 24px));
+    top: auto; right: 12px; bottom: var(--feed-bottom, 306px); width: min(340px, calc(100vw - 24px));
   }
   #ui:has(#toasts .toast-bad) #messages:has(.msg.bad) .msg,
   #messages .msg:not(:last-child), #messages .msg.bad { display: none; }
@@ -1617,6 +1617,73 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
   #ui:has(#topbar.town-founding:not(.hidden)) .coach { left: 12px !important; width: min(290px, calc(50vw - 116px)); }
   #ui:has(#topbar.town-founding:not(.hidden) #site-claim[hidden]):has(#coach.hidden) .town-hint,
   #ui:has(#topbar.town-founding:not(.hidden)) #toasts { top: 68px; bottom: auto; width: calc(50vw - 116px); }
+}
+
+/* A new level and its point share one row on phones. Keep the level
+   visible beside the button and let the open choices use the row. */
+@media (max-width: 900px) {
+  #command-deck.armored-console #upgradepanel:not(.hidden) { padding: 3px; }
+  #upgradepanel .uphead { min-height: 40px; margin-bottom: 0; font-size: 13px; }
+  #command-deck:has(#upgradepanel:not(.hidden)) #hero-level-up {
+    left: 16px;
+    bottom: calc(100% + 10px);
+    width: 70px;
+    padding: 8px 0;
+    justify-content: center;
+    animation: none;
+    transform: none;
+  }
+  #command-deck:has(#upgradepanel:not(.hidden)) .hero-level-up-number { font-size: 15px; }
+  #command-deck:has(#upgradepanel:not(.hidden)) .hero-level-up-points {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  #hero-level-up:not(.hidden) ~ #actionbar #upgradepanel:has(.uprow.hidden) .uphead {
+    margin-left: 82px; width: calc(100% - 82px);
+  }
+  #actionbar:has(#upgradepanel:not(.hidden)) #buildhint { bottom: calc(100% + 60px); }
+  #ui:has(#upgradepanel:not(.hidden)):has(#buildhint:not(.hidden)) { --feed-bottom: 340px; }
+  #ui:has(#upgradepanel:not(.hidden) .uprow:not(.hidden)) {
+    & :is(#messages, #toasts) { top: 152px !important; bottom: auto !important; }
+    & #toasts:not(:empty) ~ #messages { visibility: hidden; }
+  }
+}
+@media (max-width: 900px) and (max-height: 540px) {
+  #ui:has(#upgradepanel:not(.hidden) .uprow:not(.hidden)) :is(#messages, #toasts) {
+    top: 42px !important;
+    width: min(440px, calc(100vw - 32px)) !important;
+  }
+}
+
+/* On short landscape screens, dock the prompt beside the stance row.
+   The expanded choices occupy the lower deck. */
+@media (pointer: coarse) and (min-width: 500px) and (max-width: 760px) and (max-height: 500px) {
+  #ui:has(#upgradepanel:not(.hidden) .uprow:not(.hidden)) :is(#messages, #toasts) {
+    top: 68px !important; right: 100px !important; width: min(400px, calc(100vw - 130px)) !important;
+  }
+  #ui:has(#actionbar:not(.hidden)) #topbar { gap: 2px; }
+  #ui:has(#actionbar:not(.hidden)) #topbar .res { padding-inline: 2px; }
+  #command-deck.armored-console:has(#upgradepanel:not(.hidden)):has(#stancebar:not(.hidden)) {
+    & #upgradepanel:not(.hidden) {
+      position: fixed; left: 14px; right: auto; bottom: 12px;
+      width: 104px; max-height: 54px; z-index: 35;
+    }
+    & #hero-level-up {
+      position: fixed; left: 14px; bottom: 66px; width: 104px; padding: 1px 0;
+    }
+    & #hero-level-up .hero-level-up-number { font-size: 12px; }
+    & #upgradepanel:has(.uprow.hidden) .uphead {
+      margin: 0; width: 100%; padding: 2px; font-size: 12px;
+    }
+    & :is(#army-status, #command-slot) { margin-left: 110px; }
+    & #actionbar:has(.uprow:not(.hidden)) { z-index: 40; }
+    & #upgradepanel:not(.hidden):has(.uprow:not(.hidden)) {
+      background: #101e2b;
+      width: calc(100vw - 28px); max-height: calc(100dvh - 156px);
+    }
+    & #upgradepanel .uprow { grid-template-columns: repeat(4,minmax(0,1fr)); }
+    & #upgradepanel .upbtn { grid-template-rows: 20px auto 12px; }
+    & #buildhint { left: 0; right: auto; bottom: calc(100% + 4px); width: min(265px, 50vw); }
+  }
 }
 
 /* Shared focus and hierarchy for the title, browser, and match setup. */

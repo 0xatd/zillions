@@ -3388,6 +3388,7 @@ export class UI {
     if (!notice) return;
     window.clearTimeout(this._heroLevelTimer);
     notice.querySelector('.hero-level-up-number').textContent = `Level ${level}`;
+    this._levelUpPoints = available;
     const pointLabel = earned === 1 ? 'skill point' : 'skill points';
     notice.querySelector('.hero-level-up-points').textContent = earned
       ? `+${earned} ${pointLabel} · ${available} unspent` : 'Health restored';
@@ -3396,6 +3397,7 @@ export class UI {
   }
 
   clearHeroLevelUp() {
+    this._levelUpPoints = null;
     window.clearTimeout(this._heroLevelTimer);
     this.root.querySelector('#hero-level-up')?.classList.add('hidden');
   }
@@ -3919,6 +3921,7 @@ export class UI {
     if (!panel || !game.heroUpgradeChoices) return;
     const choices = game.heroUpgradeChoices(h);
     const points = h.skillPoints || 0;
+    if (this._levelUpPoints != null && points < this._levelUpPoints) this.clearHeroLevelUp();
     const key = `${h.id}:${h.level}:${points}:${choices.map((c) => `${c.key}${c.rank}`).join('|')}`;
     panel.classList.toggle('hidden', points <= 0);
     if (points <= 0) {
