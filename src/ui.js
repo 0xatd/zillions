@@ -8,7 +8,7 @@ import { ownedGate } from './castle-gates.js';
 import { gameKit } from './wall-kit.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
-import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots, siegeLobbySides } from './lobby-computers.js';
+import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit, normalizeHostSlots, siegeLobbySides } from './lobby-computers.js';
 import { customMapCatalog, roomMapName, scriptedOpponent } from './custom-map-catalog.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
@@ -19,7 +19,7 @@ import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud
 import { castleQuestObjectives } from './castle-quests.js';
 import { battlefieldAwareness } from './battlefield-awareness.js';
 import { castleCanAttackSeat } from './castle-relations.js';
-import { castleBattleAlerts, concealedCastleWarning, isCastleBotMatch, nearestBattleMarker } from './castle-battle-alerts.js';
+import { castleBattleAlerts, concealedCastleWarning, nearestBattleMarker } from './castle-battle-alerts.js';
 import { LEADER_ARCHETYPES } from './leader-archetypes.js';
 import { heroCopy, bearing } from './campaign-presentation.js';
 import { tilesLabel } from './hero-indicator.js';
@@ -3132,7 +3132,7 @@ export class UI {
     this._itemsKey = null; this._packKey = null;
     this._upgradePanelKey = null;
     this._combatAlertKey = null;
-    this.root.querySelector('#topbar').classList.toggle('bot-match', game.hasCastleBots);
+    this.root.querySelector('#topbar').classList.toggle('bot-match', isCastleBotMatch(game));
     this.root.querySelector('#topbar').classList.remove('hidden');
     this.root.querySelector('#actionbar').classList.remove('hidden');
     this.root.querySelector('#minimap-wrap').classList.remove('hidden');

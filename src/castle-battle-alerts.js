@@ -1,25 +1,21 @@
 import { bearing } from './campaign-presentation.js';
 import { fogVisionSources, rivalInView, visibleInFog } from './fog-of-war.js';
+import { isCastleBotMatch } from './lobby-computers.js';
 
 const WATCH_RADIUS = 20;
 const HIT_SECONDS = 4;
 const keepHealth = keep => Math.max(1, Math.floor(100 * keep.hp / keep.maxHp)) + '% HP';
-
-export function isCastleBotMatch(game) {
-  return !!(game.castleBotsV2 && game.commanderBases && Object.keys(game.computerSeats).length);
-}
 
 export function visibleCastleRivals(game, vision) {
   if (!isCastleBotMatch(game) || !game.castleRelations) return [];
   return game.units.filter(u => !u.dead && u.hp > 0 && rivalInView(game, u) && visibleInFog(vision, u.x, u.z));
 }
 
-const cityWarning = '⚔️ The city is under attack!';
-const visibleWarnings = new WeakSet();
 export function concealedCastleWarning(game, message) {
-  // A long catch-up frame can discard combat effects before the feed paints.
-  // Show this otherwise anonymous message only with a local confirmation.
-  return message.text === cityWarning && game.castleRelations && isCastleBotMatch(game) && !visibleWarnings.has(message);
+  // A catch-up frame can trim the paired effect before the feed paints.
+  const point = message.attack;
+  return !!(point && game.castleRelations && isCastleBotMatch(game)
+    && !visibleInFog(fogVisionSources(game), point.x, point.z));
 }
 
 // Game._damageBuilding broadcasts its effects, paired ping and warning to
@@ -35,11 +31,6 @@ export function castleBattleEvents(game, vision) {
     const cityPing = type === 'ping' && next?.type === 'underattack' && next.x === x && next.z === z;
     if (cityPing || type === 'underattack' || type === 'bhit' || type === 'breach' || type === 'bdestroyed') {
       if (!visibleInFog(vision, x, z)) continue;
-      if (type === 'underattack') {
-        // The feed entry has a simulation timestamp but no coordinates.
-        const message = game.messages.findLast(m => m.t === game._uaT && m.text === cityWarning);
-        if (message) visibleWarnings.add(message);
-      }
       if (type === 'bhit' && event.fx !== undefined && !visibleInFog(vision, event.fx, event.fz)) {
         shown.push({ type, x, z }); // show the impact without tracing a hidden attacker
         continue;

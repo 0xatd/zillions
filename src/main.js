@@ -5,7 +5,7 @@ import { LiveHeroPortrait } from './live-hero-portrait.js';
 import { CASTLE_OCCUPATION_RADIUS } from './castle-occupation.js';
 import { castleBattleEvents } from './castle-battle-alerts.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
-import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
+import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
 import { expansionRadius } from './castle-expansions.js';
 import { clearTynorCues, syncTynorCues } from './tynor-visuals.js';
@@ -397,8 +397,7 @@ class App {
           this._paintBuildCard(this.myHero());
           this.ui.focusBuildCard();
         } else if (opening.action === 'follow' || opening.action === 'push') {
-          this._closeBuildPanel();
-          this._restoreHeroSelection();
+          this._onSelectHero({ center: true });
           this._orderStance(opening.action === 'push' ? 'attack' : 'guard');
         }
       },
@@ -1683,7 +1682,7 @@ class App {
     if (this.profile.games || this.profile.tutorialDone) return;
     // The bot match card follows actual claims and construction. Timed
     // occupation tips can still say to claim a ruin after the Keep is built.
-    if (this.game.hasCastleBots) return;
+    if (this.game.castleCapture && isCastleBotMatch(this.game)) return;
     const touch = !!window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches;
     if(this.game.level.terrainStudy)return;
     const plan = !this.game.castleCapture && coachPlan(this.game, { touch });

@@ -1,5 +1,10 @@
 import { DIFFICULTY, HEROES, levelById } from './config.js';
 
+// The current castle rules also apply to human-only games.
+export function isCastleBotMatch(game) {
+  return !!(game?.castleBotsV2 && game.commanderBases && Object.keys(game.computerSeats).length);
+}
+
 export function lobbySeatLimit(level, mode) {
   const map = levelById(level);
   if (map.laneDuel) return 2;

@@ -9,6 +9,7 @@ import {
 } from './combined-arms.js';
 import { fogVisionSources, HERO_VISION_RADIUS, visibleInFog } from './fog-of-war.js';
 import {occupationIntro} from './castle-capture-tutorial.js';
+import { isCastleBotMatch } from './lobby-computers.js';
 import {ownedGate,setCastleGate,reinforceDoor} from './castle-gates.js';
 import { createSiegeDoctrine, resolveSiegeOrder, tickSiegeDoctrine } from './siege-doctrines.js';
 import {OCCUPATION_AWARD,captureStatus,tickOccupation} from './castle-occupation.js';
@@ -1123,7 +1124,7 @@ export class Game {
     this._scatterCreeps();
     this._scatterLoot();
     // In bot matches the capture panel covers both the ride and the timer.
-    if (!this.hasCastleBots) this.msg(this.castleCapture ? occupationIntro : '🏳️ The frontier is yours to claim. Ride to a marked site and use Build to found your city.', 'info');
+    if (!isCastleBotMatch(this)) this.msg(this.castleCapture ? occupationIntro : '🏳️ The frontier is yours to claim. Ride to a marked site and use Build to found your city.', 'info');
   }
 
   // ---------- labyrinth setup ----------
@@ -1463,7 +1464,7 @@ export class Game {
     const shape = ['defended-west-cove','P27','P23','P21','P18','P15','P22','P20','P16','P13','P12','P02','P04','P05','P07','P08','P10','P11'].includes(site.referenceId) ? ' '+site.hint : plan ? ` The plan is a ${plan.label}: ${plan.blurb}` : '';
     if (!this.castleCapture) {
       this.msg(`🏰 ${founder ? founder.def.name : 'The company'} claims the town${where} for ${KEEP_PRICE} gold!${shape} Choose your opening: Economy, Defense, or Army.`, 'info');
-    } else if (!this.hasCastleBots) {
+    } else if (!isCastleBotMatch(this)) {
       this.msg(`🏰 ${founder ? founder.def.name : 'The company'} founds the city${where}!${shape} Choose your opening: Economy, Defense, or Army.`, 'info');
     }
     if (localFront && this.ironRain.longSiege) launchCastleScouts(this, localFront);
@@ -1768,19 +1769,15 @@ export class Game {
 
   // ---------- helpers ----------
 
-  // castleBotsV2 also applies to human-only games on the current rules.
-  get hasCastleBots() {
-    return this.castleBotsV2 && !!this.castleCapture && Object.keys(this.computerSeats).length > 0;
-  }
-
-  msg(text, kind = 'info', player = null) {
+  msg(text, kind = 'info', player = null, attack = null) {
     const message = { text, kind, t: this.time };
     // Builder feedback belongs to the commander who paid for it. Shared
     // cities still have a single queue and a single public feed.
-    if (this.commanderBases && this.castleBotsV2 && player != null) {
+    if (player != null && isCastleBotMatch(this)) {
       if (this.computerSeats[player]) return;
       message.player = player;
     }
+    if (attack && this.castleRelations && isCastleBotMatch(this)) message.attack = { x: attack.cx, z: attack.cz };
     this.messages.push(message);
   }
   emit(e) { this.events.push(e); }
@@ -2393,7 +2390,7 @@ export class Game {
       if (roster.length) {
         const troops = roster.map(({ key, count }) => `${count} ${this.unitDef(key).name}${count === 1 ? '' : 's'}`).join(' · ');
         const guard = def.dmg ? ` Short-range guns add ${def.dmg} damage at ${def.range} tiles.` : '';
-        const advice = this.hasCastleBots
+        const advice = isCastleBotMatch(this)
           ? '' : ' Defend holds each base; Follow escorts heroes; Push takes the lanes.';
         this.msg(`${PLOT_KINDS[plot.kind].icon} ${def.name} raised: ${troops} every ${def.every}s.${guard}${advice}`, 'info', plot.ownerSeat);
       } else {
@@ -4313,7 +4310,7 @@ export class Game {
     if (this.castleBotsV2 && this.computerSeats[p]) return;
     const who = h && h.def ? h.def.name.split(' ')[0] : null;
     // Bot matches acknowledge the player's order through the stance banner.
-    if (!this.hasCastleBots) this.msg(st === 'defend'
+    if (!isCastleBotMatch(this)) this.msg(st === 'defend'
       ? `🛡️ ${who ? who + ' anchors the defense' : 'The army falls back'} — hold the line at the Keep and forward posts.`
       : st === 'guard'
       ? `🚩 ${who ? who + ' forms the army around ' + h.def.name : 'The army forms up around the heroes'}.`
@@ -5814,7 +5811,7 @@ export class Game {
       }
     } else if (this.time - (this._uaT ?? -99) > 20) {
       this._uaT = this.time;
-      this.msg('⚔️ The city is under attack!', 'warn');
+      this.msg('⚔️ The city is under attack!', 'warn', null, b);
       this.emit({ type: 'ping', x: b.cx, z: b.cz });
       this.emit({ type: 'underattack', x:b.cx, z:b.cz });
     }

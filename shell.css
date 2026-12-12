@@ -2724,7 +2724,7 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
   #ui:has(#topbar.bot-match:not(.hidden)):has(#field-orders.expanded, #siege-orders[open]) :is(#social-entry, #minimap-wrap) { visibility: hidden; }
 }
 @media (pointer: coarse) {
-  #topbar.bot-match #site-capture button:not([hidden]) { min-height: 44px; }
+  #topbar.bot-match :is(#site-capture, #siege-diplomacy) button:not([hidden]):enabled { min-height: 44px; }
 }
 @media (max-width: 760px) and (min-height: 501px) {
   #ui:has(#topbar.bot-match:not(.hidden)) {
@@ -2739,6 +2739,23 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
     &:has(#field-orders) #site-capture:not([hidden]) { top: calc(var(--orders-top) + 48px); }
     &:not(:has(#bossbar:not(.hidden))) { --orders-top: 74px; }
   }
+}
+@media (max-width: 369px) and (min-height: 501px) {
+  /* The resource bar can wrap to three lines on a small phone. */
+  #ui:has(#topbar.bot-match:not(.hidden)) {
+    --front-top: 256px;
+    &:not(:has(#bossbar:not(.hidden))) { --orders-top: 100px; }
+    & #minimap-wrap { top: 100px; }
+    & #site-capture:not([hidden]) { top: 100px; }
+    & #social-entry { top: 190px; }
+    &:not(:has(.castle-alert)) #toasts { top: 218px; }
+    &:has(#field-orders) { --front-top: 268px; }
+    &:has(#field-orders):not(:has(.castle-alert)) #toasts { top: 268px; }
+    &:has(#combat-locations:not(.hidden) .castle-alert) #toasts { width: calc(100vw - 24px); }
+  }
+}
+@media (min-width: 761px) and (max-height: 500px) {
+  #ui:has(#topbar.bot-match:not(.hidden)) #social-entry { top: 50px; }
 }
 @media (min-width: 761px) {
   #ui:has(#topbar.bot-match:not(.hidden)) #toasts {

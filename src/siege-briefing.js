@@ -1,6 +1,7 @@
 // Iron Rain orders live on the battlefield. Never pause the sim or choose on
 // a timer. Read the current offer again on click, including after a resync.
 import { siegeBriefing } from './siege-doctrines.js';
+import { isCastleBotMatch } from './lobby-computers.js';
 
 import { formatTime } from './utils.js';
 
@@ -96,7 +97,7 @@ export function updateBriefing(ui, game, player, canOrder) {
     cards(ui, view, state, prompt, canChoose);
     // Do not move a choice under a player's pointer when an event expires.
     // Leave the first camp prompt accessible in Defend together.
-    expand(view, !!first && !game.hasCastleBots && canChoose && window.innerWidth >= 1024 && window.innerHeight >= 640);
+    expand(view, !!first && !isCastleBotMatch(game) && canChoose && window.innerWidth >= 1024 && window.innerHeight >= 640);
   }
   const time = state.event ? state.event.seconds + 's'
     : !view.panel.hidden && state.nextSeconds ? 'Next ≤ ' + formatTime(state.nextSeconds) : '';
