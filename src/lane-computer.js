@@ -27,6 +27,7 @@ function buy(game, seat, priorities, keepThreatened) {
 }
 
 export function commandLaneComputer(game, seat) {
+  if (game.conquest) return commandConquestComputer(game, seat);
   const hero = game.heroes[seat], home = game.hqFor(seat), enemyKeep = game.hqFor(1 - seat);
   if (!hero || hero.dead || !home || !enemyKeep) return;
   const policy = hero.key === 'sniper' ? policies.Rykus : policies.Draco;
@@ -134,4 +135,57 @@ export function commandScenarioComputer(game, seat) {
   const follow = hero.hp < hero.maxHp * .35 && home ? { x: home.cx, z: home.cz } : partner;
   if (follow && distance(hero, follow) > 6) order({ t: 'horder', k: 'move', x: follow.x, z: follow.z });
   else if (hero.orderKind !== 'hold') order({ t: 'hhalt', k: 'hold' });
+}
+
+function commandConquestComputer(game, seat) {
+  const hero = game.heroes[seat], side = seat >> 1;
+  const home = game.hqFor(seat), rival = 2 - side * 2, keep = game.hqFor(rival);
+  if (!hero || hero.dead || !home || !keep) return;
+  const order = fields => game.exec({ p: seat, ...fields }, computerOrder);
+  const allies = game.units.filter(u => !u.dead && game.alliedUnits(hero, u));
+  const foes = game.units.filter(u => !u.dead && !game.alliedUnits(hero, u)
+    && allies.some(a => distance(a, u) < (a.hero ? HERO_VISION_RADIUS : TROOP_VISION_RADIUS)));
+  const homeThreat = foes.some(u => Math.hypot(u.x - home.cx, u.z - home.cz) < 13);
+  buy(game, seat, ['camp_militia', 'tower'], homeThreat);
+  if (hero.skillPoints > 0) {
+    const choice = game.heroUpgradeChoices(hero).find(item => item.rank < item.max && hero.level >= (item.requiredLevel || 1));
+    if (choice) order({ t: 'heroUpgrade', key: choice.key });
+  }
+
+  const nearby = [...foes, ...game.zombies].filter(u => !u.dead && distance(hero, u) < 10)
+    .sort((a, b) => distance(hero, a) - distance(hero, b));
+  const target = nearby[0];
+  if (target && hero.abilCd <= 0) {
+    const point = hero.key === 'draco' ? hero : target;
+    order({ t: 'cast', slot: 0, x: point.x, z: point.z, id: target.id });
+  }
+  const approach = (point, k = 'attack') => {
+    if (distance(hero, point) < 1.5) {
+      if (hero.orderKind !== 'hold') order({ t: 'hhalt', k: 'hold' });
+    } else if (hero.orderKind !== k || hero.orderX !== point.x || hero.orderZ !== point.z) {
+      order({ t: 'horder', k, x: point.x, z: point.z });
+    }
+  };
+
+  if (homeThreat && (seat % 2 || home.hp < home.maxHp * .55)) {
+    approach({ x: home.cx + (side ? -5 : 5), z: home.cz });
+    return;
+  }
+
+  // Divide duties between the centre and the outside path. A partner can
+  // finish an interrupted claim. Re-enter a lost lane before the next wave.
+  const posts = game.conquest.sites;
+  const held = posts.filter(post => post.owner === side).length;
+  const open = posts.filter(post => post.owner !== side);
+  const flank = side ? 2 : 1;
+  const preferred = posts[seat % 2 ? flank : 0];
+  const nearest = open.sort((a, b) => distance(hero, a) - distance(hero, b))[0];
+  if (held < 2 || (held === 2 && seat % 2)) {
+    const current = open.find(post => distance(hero, post) <= post.radius);
+    const post = current || (preferred.owner !== side ? preferred : nearest);
+    approach(post);
+    return;
+  }
+  if (hero.raidSeat !== rival) order({ t: 'horder', k: 'attack', rival });
+  if (hero.raidSeat !== rival) approach({ x: keep.cx + (side ? 7 : -7), z: keep.cz });
 }

@@ -1,3 +1,4 @@
+import { CONQUEST_SIZE } from './lane-conquest.js';
 import { LANE_DUEL_ID, LANE_TEST_ID, LANE_TEST_SIZE } from './lane-test.js';
 import { AIRFIELD, COMBINED_ARMS_UNITS, MOTOR_POOL } from './combined-arms.js';
 import { DRACO_KIT } from './hero-draco.js';
@@ -1133,6 +1134,16 @@ CUSTOM_LEVELS.push({
   nests: 0, laneDuel: true,
   theme: { ...CUSTOM_LEVELS.find(level => level.id === LANE_TEST_ID).theme, laneDuel: true },
   blurb: 'Face a rival commander in a one-lane duel. Both sides start with a Keep, camp, tower and farm. Destroy the rival Keep to win.',
+});
+export const CONQUEST_ID = 1000008;
+CUSTOM_LEVELS.push({
+  ...CUSTOM_LEVELS.find(level => level.id === LANE_DUEL_ID),
+  id: CONQUEST_ID, name: 'Conquest — Briarford', conquest: true, size: CONQUEST_SIZE, seed: 8080,
+  economy: { startGold: 0, income: 1, pressure: 1 },
+  theme: { ...LEVELS[0].theme, terrain: 'lane_test', laneDuel: true, conquest: true,
+    palette: { ...LEVELS[0].theme.palette, grass: 0x589764, forest: 0x23634e, canopy: 0x7eb269,
+      water: 0x278b8d, path: 0xb28a61, sand: 0xd8b77d } },
+  blurb: 'Lead your hero in a 2v2 battle. Clear the guards and hold a post for five seconds to send reinforcements. Destroy the rival Keep.',
 });
 // The survival hold. Outside the server's planet band like the other customs;
 // public (not localOnly), listed under Survival only. The fortress is standing

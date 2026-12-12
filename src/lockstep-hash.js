@@ -43,6 +43,15 @@ export function stateHash(g) {
   if (g.castleBotsV2) h = (h * 31 + 60) | 0;
   if (g.computerSeats && Object.keys(g.computerSeats).length) h = (h * 31 + hashString(JSON.stringify(g.computerSeats))) | 0;
   if(g.castleRelations)h=(h*31+hashString(JSON.stringify([g.castleRelations,g.heroes.map(u=>u.raidSeat!=null?[u.raidSeat,u.raidSite??null]:null)])))|0;
+  if (g.conquest) {
+    h = (h * 31 + hashString(JSON.stringify(g.conquest))) | 0;
+    for (const u of g.units) {
+      for (const value of [u.id, u.x, u.z, u.hp, u.cooldown, u.conquestPost ?? -1]) {
+        h = (h * 31 + Math.round(value * 1024)) | 0;
+      }
+    }
+    for (const p of g.plots) if (p.musterT != null) h = (h * 31 + Math.round(p.musterT * 1000)) | 0;
+  }
   if(g.commanderBases){
     h=(h*31+hashString(JSON.stringify(g.commanderBases)))|0;
     if(g.castleCapture)h=(h*31+hashString(JSON.stringify(g.castleCapture)))|0;

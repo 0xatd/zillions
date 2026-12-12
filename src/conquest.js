@@ -1,0 +1,125 @@
+// Two commanders share a Keep. Each captain controls an income stream,
+// a tower and a camp. Field posts always send their troops down the lane.
+import { POSTS } from './lane-conquest.js';
+
+export const CAPTURE_SECONDS = 5;
+export const WAVE_SECONDS = 18;
+const POST_RADIUS = 4.5;
+const FILL = ['sniper', 'draco', 'sniper', 'draco'];
+
+// Network seats are humans first, then configured computers. A short lineup
+// fills at the end, never displacing an invited human. Persistent power and
+// arbitrary team overrides stay outside the arena, including on a rematch.
+export function conquestRoster(roster) {
+  return FILL.map((fallback, seat) => {
+    const entry = roster[seat];
+    const computer = entry == null ? 'normal' : entry.computer;
+    return {
+      k: typeof entry === 'string' ? entry : entry?.k || fallback,
+      team: seat >> 1, camp: null,
+      ...(seat && computer ? { computer } : entry?.human ? { human: true } : {}),
+    };
+  });
+}
+
+export function conquestTier(kind, tier, base) {
+  if (kind === 'hq') return { ...base, hp: 10500, income: 0 };
+  if (kind === 'tower') return { ...base, hp: 1450, dmg: 24, range: 11.5, cost: 75 };
+  if (kind === 'camp_militia') {
+    return { ...base, count: tier, every: 21, income: 14, cost: [24, 42, 90][tier - 1] };
+  }
+  return base;
+}
+
+export function setupConquest(g) {
+  g.phase = 'live';
+  g.site = 0;
+  g.stance = 'attack';
+  g.gold = g.level.economy.startGold;
+  g.foundedAt = 0;
+  g.castleRelations.sides = g.heroSetups.map(entry => entry.team);
+  for (const [seat, entry] of g.heroSetups.entries()) {
+    const base = g.commanderBases[seat];
+    base.site = entry.team;
+    base.stance = 'attack';
+    base.gold = g.gold;
+    g._spawnHero(entry.k, entry.team ? 60.5 : 19.5, seat % 2 ? 42 : 39, null);
+    g.plots.push(...g._sitePlots(base.site, seat));
+  }
+  g._buildLaneSystems(g.map.sites[0]);
+  for (const plot of g.plots) g._construct(plot, true);
+  g.hq = g.hqFor(0);
+  g.conquest = {
+    captures: [0, 0], reinforcements: [0, 0],
+    sites: POSTS.map((post, id) => {
+      const guards = id === 0 ? ['brute', 'spitter'] : ['walker', 'runner', 'spitter'];
+      const guardIds = guards.map((key, index) =>
+        g._spawnZombie(key, post.x, post.z + (index - (guards.length - 1) / 2) * 1.8, false).id);
+      return { id, ...post, radius: POST_RADIUS, owner: null, claimant: null,
+        progress: 0, contested: false, guards: guards.length, guardIds, waveT: 0 };
+    }),
+  };
+  g.messages.length = 0;
+}
+
+// A neutral guard must remain at its post even after hearing combat in a
+// different lane. Keep the normal windup, damage, stun and loot code.
+export function guardConquestPost(g, enemy, dt) {
+  const post = g.conquest.sites.find(s => s.guardIds.includes(enemy.id));
+  if (!post) return false;
+  const range = 9;
+  const close = g.units.some(u => !u.dead && Math.hypot(post.x - u.x, post.z - u.z) < range);
+  const dx = post.x - enemy.x, dz = post.z - enemy.z;
+  const d = Math.hypot(dx, dz);
+  if (close && d < range - 1) return false;
+  enemy.targetU = null;
+  if (d > 2) g._moveZombie(enemy, dx / d, dz / d, enemy.def.chase * enemy.speedMul, dt, false);
+  return true;
+}
+
+function sendWave(g, post, captured) {
+  const side = post.owner;
+  const direction = side === 0 ? 1 : -1;
+  for (let i = 0; i < 2; i++) {
+    const u = g._spawnUnit('soldier', post.x + direction * 1.6, post.z + (i ? 1 : -1), null, side * 2 + i);
+    u.conquestPost = post.id;
+  }
+  g.conquest.reinforcements[side] += 2;
+  post.waveT = WAVE_SECONDS;
+  g.emit({ type: captured ? 'conquestCapture' : 'conquestWave', site: post.id,
+    side, x: post.x, z: post.z, count: 2 });
+}
+
+export function advanceConquest(g, dt) {
+  g._updateIncome(dt);
+  g._updateScouting();
+  for (const post of g.conquest.sites) {
+    post.guards = g.zombies.filter(z => !z.dead && post.guardIds.includes(z.id)).length;
+    let present = 0;
+    for (const [seat, hero] of g.heroes.entries()) {
+      if (!hero.dead && Math.hypot(hero.x - post.x, hero.z - post.z) <= post.radius) {
+        present |= 1 << g.castleRelations.sides[seat];
+      }
+    }
+    post.contested = present === 3;
+    const side = present === 1 ? 0 : present === 2 ? 1 : null;
+    const claimant = !post.guards && side !== post.owner ? side : null;
+    if (post.claimant !== claimant) {
+      post.claimant = claimant;
+      post.progress = 0;
+    }
+    if (claimant !== null) {
+      post.progress += dt;
+      if (post.progress + 1e-8 < CAPTURE_SECONDS) continue;
+      post.owner = claimant;
+      post.claimant = null;
+      post.progress = 0;
+      g.conquest.captures[claimant]++;
+      sendWave(g, post, true);
+    } else if (post.owner !== null && !post.contested) {
+      // An uncontested attacker cuts off the previous side's reinforcements.
+      post.waveT -= dt;
+      if (post.waveT <= 1e-8) sendWave(g, post, false);
+    }
+  }
+}

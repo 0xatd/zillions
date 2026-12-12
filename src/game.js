@@ -1,5 +1,7 @@
 import { simulationCoordinate } from './simulation-coordinate.js';
 import { authoredWardKey, fortificationFamily, normalizeRaiseGroup, sharedAuthoredWard, validFortificationIds } from './fortification-group.js';
+import { conquestPlots } from './lane-conquest.js';
+import { advanceConquest, conquestRoster, conquestTier, guardConquestPost, setupConquest } from './conquest.js';
 import { pushLaneDuel } from './lane-rival.js';
 import { advanceLaneTest, LANE_Z, laneTestPlots } from './lane-test.js';
 import { commandLaneComputer, commandScenarioComputer } from './lane-computer.js';
@@ -283,7 +285,7 @@ export class Game {
       && (this.mode === 'campaign' || this.mode === 'battle-or-ally')
       && (snap ? snap.castleBotsV2 === true : opts.castleRules == null));
     this.armyRally = null;
-    this.worldArmy = !this.level.castleFlagship && Array.isArray(opts.worldArmy) ? opts.worldArmy.slice(0,4).map(n=>Math.max(0,Math.min(40,Math.floor(Number(n)||0)))) : [];
+    this.worldArmy = !this.level.castleFlagship && !this.level.conquest && Array.isArray(opts.worldArmy) ? opts.worldArmy.slice(0,4).map(n=>Math.max(0,Math.min(40,Math.floor(Number(n)||0)))) : [];
     this.expeditionLosses = this.worldArmy.map(()=>0);
     this.worldArmyDeployed = false;
     // Iron Rain is the standalone build/defend/conquer style. Expedition armies
@@ -328,14 +330,15 @@ export class Game {
 
     // heroKeys entries: 'scott' (fresh) or { k, camp: { level, xp, items, relics } }
     // — the WC3-style persistent campaign hero each player brings along.
-    const roster = Array.isArray(heroKeys) ? heroKeys : [heroKeys];
+    const requested = Array.isArray(heroKeys) ? heroKeys : [heroKeys];
+    const roster = this.level.conquest ? conquestRoster(requested) : requested;
     this.heroSetups = (this.level.laneDuel && roster.length === 1 ? [...roster, 'sniper'] : roster)
       .map((e) => (typeof e === 'string' ? { k: e, camp: null } : { k: e.k, camp: e.camp || null, ...(Number.isInteger(e.team) && e.team >= 0 && e.team < 4 ? { team: e.team } : {}), ...(Object.hasOwn(DIFFICULTY, e.computer) ? { computer: e.computer } : e.human === true ? { human: true } : {}) }));
     this.heroKeys = this.heroSetups.map((e) => e.k);
     this.computerSeats = snap?.computerSeats ?? Object.fromEntries(this.heroSetups.flatMap((hero, index) =>
       index > 0 && hero.computer ? [[index, hero.computer]] : []));
     // Legacy Twin Outposts duel saves had an implicit computer in seat two.
-    if (this.level.laneDuel && !snap?.computerSeats && typeof roster[1] !== 'object') {
+    if (this.level.laneDuel && !this.level.conquest && !snap?.computerSeats && typeof roster[1] !== 'object') {
       this.computerSeats[1] ??= difficulty;
     }
     this.relics = [];
@@ -391,6 +394,7 @@ export class Game {
     else {
       if (this.mode === 'daily') this._installDaily(opts?.daily);
       if (this.mode === 'labyrinth') this._setupLabyrinth();
+      else if (this.level.conquest) setupConquest(this);
       else if (this.level.laneTest) this._setupLaneTest();
       else if (this.level.kitHold) this._setupCauldron();
       else this._setupStart();
@@ -456,6 +460,7 @@ export class Game {
       ...(this.castleExpansions?.length?{castleExpansions:structuredClone(this.castleExpansions)}:{}),
       ...(this.siegeDoctrine ? { siegeDoctrine: structuredClone(this.siegeDoctrine) } : {}),
       ...(this.castleRelations ? {castleRelations:structuredClone(this.castleRelations)} : {}),
+      ...(this.conquest ? { conquest: structuredClone(this.conquest) } : {}),
       ...(this.commanderBases ? {commanderBases:structuredClone(this.commanderBases)} : {}),
       site: this.site, ...(this.commanderBases ? {commandHqId:this.hq?.id??null}:{}),
       stance: this.stance,
@@ -531,6 +536,7 @@ export class Game {
         order: this.units.indexOf(u),
         hp: snapNum(u.hp), camp: u.camp || 0,
         ...(u.rosterUpgrade ? { rosterUpgrade: u.rosterUpgrade } : {}),
+        ...(u.conquestPost != null ? { conquestPost: u.conquestPost } : {}),
         ...(u.sortiePhase ? {
           sortiePhase: u.sortiePhase, sortieTarget: u.sortieTarget.map(snapNum),
           sortieExit: u.sortieExit.map(snapNum),
@@ -636,6 +642,7 @@ export class Game {
       this.dailyWave = saved.wave || 0;
       this.dailyCleared = saved.cleared || 0;
     }
+    if (this.level.conquest) this.conquest = structuredClone(snap.conquest);
     this.time = snap.time;
     this.threat = snap.threat || 0;
     this.threatLevel = snap.threatLevel || 1;
@@ -804,6 +811,7 @@ export class Game {
     for (const us of snap.units) {
       const u = this._spawnUnit(us.k, us.x, us.z, us.camp || null, us.ownerSeat, us.rosterUpgrade);
       if (us.ownerSeat != null) u.ownerSeat = us.ownerSeat;
+      if (us.conquestPost != null) u.conquestPost = us.conquestPost;
       u.expeditionOwner = us.expeditionOwner ?? null;
       if (us.k === 'strike_plane') {
         u.sortiePhase = us.sortiePhase;
@@ -1336,6 +1344,7 @@ export class Game {
     return !this.over && (this.commanderBases ? Number.isInteger(p) && !!this.commanderBases[p] && !this.hqFor(p) && !this.heroes[p]?.dead : this.phase==='found');
   }
   hqFor(p=0) {
+    if (this.level.conquest) p -= p % 2;
     return this.commanderBases ? this.buildings.find(b=>b.kind==='hq' && b.alive && b.ownerSeat===p) || this.buildings.find(b=>b.expansionHall && b.alive && b.ownerSeat===p) || null : this.hq;
   }
   goldFor(p=0) { return this.commanderBases ? this.commanderBases[p]?.gold ?? 0 : this.gold; }
@@ -1355,6 +1364,7 @@ export class Game {
   expansionAt(site){return expansionAt(this,site);}
   expansionQuote(p,site){return expansionQuote(this,p,site);}
   _sitePlots(siteIdx,p,expansion=false){
+    if (this.level.conquest) return conquestPlots(p);
     if (this.level.laneTest) return laneTestPlots(this.level.laneDuel ? p : null, this.map.size);
     const site=this.map.sites[siteIdx];
     const plots=generatePlots(this.map, site, { levelId: this.levelId, siteIdx, mode: this.mode, longSiege:this.castleBotsV2 || this.ironRain?.longSiege, castlePlanVersion:this.castlePlanVersion,wickOak:this.wickOak,prismShelf:this.prismShelf,heronFerry:this.heronFerry,blueLung:this.blueLung,lanternWhale:this.lanternWhale,mourningLoom:this.mourningLoom,siphonCrown:this.siphonCrown,starling:this.starling,emberVault:this.emberVault,stormglass:this.stormglass,ravineSections:this.ravineSections,ravineGates:this.ravineGates,ledger:this.ledger,orchard:this.orchard,harpSections:this.harpSections,cutNorthThroat:this.cutNorthThroat,gripBastions:this.gripBastions,rainJar:this.rainJar,hartsTable:this.hartsTable,letterwing:this.letterwing,stoneFace:this.stoneFace,redKilns:this.redKilns,nightDial:this.nightDial,gripWorks:this.gripWorks,pearlBell:this.pearlBell,emptySaddle:this.emptySaddle,ninthDescent:this.ninthDescent,paintedGiant:this.paintedGiant,violetStair:this.violetStair,bellTrench:this.bellTrench,rotaryYard:this.rotaryYard,protectedGateTowers:this.protectedGateTowers,protectedEconomy:this.protectedEconomy,assemblySections:this.assemblySections,keelSections:this.keelSections,cutSections:this.cutSections,millGates:this.millGates,millSections:this.millSections,northBaySalvage:this.northBaySalvage,baySections:this.baySections,northBayLock:this.northBayLock });
@@ -1797,6 +1807,7 @@ export class Game {
     if(plot.expansionHall && tier===1)return {...kind.tiers[0],name:'Chartered Outpost',hp:CHARTER.hp,income:CHARTER.income,every:CHARTER.musterEvery,count:CHARTER.count};
     const t = kind.tiers[tier - 1];
     if (!t) return null;
+    if (this.level.conquest) return conquestTier(plot.kind, tier, t);
     // A Forward Camp is shaped by the ground under it: stone makes it tough,
     // open ground lets it muster more.
     if (plot.kind === 'outpost') {
@@ -1827,6 +1838,7 @@ export class Game {
 
   // What the next purchase on this plot is, or null when maxed / awaiting a branch pick.
   nextTier(plot) {
+    if (this.level.conquest && plot.kind !== 'camp_militia') return null;
     if(plot.expansionHall)return null; // Specialist troops, defenses and economy use the adjacent plots.
     const kind = PLOT_KINDS[plot.kind];
     const idx = plot.tier + 1;
@@ -1903,6 +1915,7 @@ export class Game {
   // What an order at this plot would do and what it
   // costs. One verb, four jobs: raise, upgrade, rebuild a ruin, repair damage.
   plotAction(plot) {
+    if (this.level.conquest && plot?.kind === 'hq') return null;
     if (!plot || plot.work || this.plotLocked(plot)) return null;
     if (plot.ruined) {
       const def = this.tierDef(plot, plot.tier);
@@ -2979,6 +2992,10 @@ export class Game {
 
   _maybeLastCenterLost(p){
     if(this.hqFor(p))return;
+    if (this.level.conquest) {
+      (this._fallenKeeps ??= []).push(p, p + 1);
+      return;
+    }
     if(this.castleRelations){(this._fallenKeeps??=[]).push(p);return;}
     if(this.commanderBases.some((b,i)=>this.hqFor(i)||(!b.crew && !this.heroes[i]?.fallen)))return;
     this.defeatCause='keep_destroyed';this._gameOver(false);
@@ -2987,6 +3004,7 @@ export class Game {
   // ---------- the siege clock ----------
 
   _updateSiege(dt) {
+    if (this.level.conquest) { advanceConquest(this, dt); return; }
     if (this.level.laneTest) { advanceLaneTest(this, dt); return; }
     if (this.level.terrainStudy) { this._updateIncome(dt); this._updateScouting(); return; }
     if (this.phase !== 'live' || this.over) return;
@@ -4310,7 +4328,7 @@ export class Game {
     if (this.castleBotsV2 && this.computerSeats[p]) return;
     const who = h && h.def ? h.def.name.split(' ')[0] : null;
     // Bot matches acknowledge the player's order through the stance banner.
-    if (!isCastleBotMatch(this)) this.msg(st === 'defend'
+    if (!this.level.conquest && !isCastleBotMatch(this)) this.msg(st === 'defend'
       ? `🛡️ ${who ? who + ' anchors the defense' : 'The army falls back'} — hold the line at the Keep and forward posts.`
       : st === 'guard'
       ? `🚩 ${who ? who + ' forms the army around ' + h.def.name : 'The army forms up around the heroes'}.`
@@ -4580,6 +4598,7 @@ export class Game {
         if (!this.castleCapture && !claimExpansion(this, c.p ?? 0, c.s)) this.emit({ type: 'deny' });
         break;
       case 'diplomacy':
+        if (this.level.conquest) break;
         if(c.action==='offer' && this.hqFor(c.p) && this.hqFor(c.to) && offerCastleAlliance(this.castleRelations,c.p,c.to))
           this.msg('Diplomacy updated.','info');
         break;
@@ -6250,6 +6269,10 @@ export class Game {
       if (zb.slowT > 0) { zb.slowT -= dt; speedMul *= zb.slowMul; }
       zb.speedMul = speedMul;
 
+      if (this.conquest) {
+        if (guardConquestPost(this, zb, dt)) continue;
+        zb.state = AGGRO;
+      }
       if (zb.state === IDLE) {
         if (zb.wave) { zb.state = AGGRO; continue; } // horde zombies never rest
         if (zb.timer <= 0) {
@@ -6694,7 +6717,8 @@ export class Game {
 
       let squadTarget = null;
       if (!u.hero) {
-        if(tickDeck(this,u,dt)){} else if (u.holdOrder && (this.stanceFor(u.ownerSeat) === 'guard' || this.stanceFor(u.ownerSeat) === 'attack')) {
+        if (u.conquestPost != null) this._pushLane(u, dt);
+        else if(tickDeck(this,u,dt)){} else if (u.holdOrder && (this.stanceFor(u.ownerSeat) === 'guard' || this.stanceFor(u.ownerSeat) === 'attack')) {
           // Long Siege lets the player detach a squad to hold an approach.
           // A new stance spends the order, or a later click replaces it.
           u.route = null;

@@ -1,3 +1,4 @@
+import { buildConquestTerrain } from './lane-conquest.js';
 import { buildLaneTestTerrain } from './lane-test.js';
 // Terrain generation — the landform half of a map, with no renderer attached.
 //
@@ -228,6 +229,7 @@ export class TerrainField {
   }
 
   generate() {
+    if (this.theme?.conquest) { buildConquestTerrain(this, TILE); return; }
     if (this.terrainKind === 'lane_test') { buildLaneTestTerrain(this, TILE, this.theme?.laneDuel); return; }
     if (this.terrainKind === 'castle_reconstruction') { buildCastleReference(this); return; }
     const shape = this.shape;
