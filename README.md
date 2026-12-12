@@ -1,11 +1,40 @@
 # Zillions
 
-Zillions is a browser siege game. Pick a hero, found a colony on a
-terrain-shaped map, fund towers and camps with gold, push lane nodes, and burn
-out every hive before Threat buries you. Play alone or with up to three friends
-in lockstep co-op.
+Zillions is a castle defense game for one to four players. Choose a hero,
+build a Keep, raise an army and lead it out to destroy the enemy strongholds.
+The Long Siege is the featured map. Custom Games has the rest of the maps
+and public lobbies.
 
 Production: https://zillions.taborlin.co
+
+## Play The Long Siege
+
+Choose a hero and difficulty on the title screen, then select **Play solo**.
+To play together, choose **Host with friends** and send the invite link.
+Friends can open it directly or choose **Join a game** and paste the link or
+room code. Each guest picks a hero and marks Ready before the host starts.
+After an invite match, **Play again** returns willing players to the same
+unexpired room. The host reopens it and guests ready up again.
+
+Claim a Keep, approve building ground and choose your first upgrade.
+Intercept the scouts, then lead two different camp troop types on Push
+to break the twelve fronts. Open the Fronts counter to locate the nearest target. When the Regent strikes, move out of the ring
+or interrupt it to open a three-second damage window. Rematch rolls a new
+seed with your hero and difficulty. A win also unlocks a shortcut to the
+next difficulty. See [Iron Rain](docs/iron-rain.md) for the rules.
+
+## Play with bots
+
+Choose **Play with bots** on the title screen for a 2v2 match. You start
+with one computer ally against two computer rivals. Pick each bot’s hero,
+difficulty and team before starting. Open a slot to make room for a friend.
+The invasion attacks every side and takes up no player slots.
+
+- **Team battle** ends when only one side remains. Use **Ride to ruin**,
+  hold the circle for 15 uncontested seconds, then build a camp. Select
+  **Follow** and attack a visible rival Keep to bring your troops along.
+- **Defend together** puts every commander on your side. Break all twelve
+  invasion fronts and defeat the Regent together.
 
 ## Your chapter
 

@@ -1,3 +1,4 @@
+import { validSiegeOrder } from './siege-doctrines.js';
 import { supportsInstantTownClaim } from './claim.js';
 import { supportsBuilderOpening } from './builders.js';
 import { normalizeRaiseGroup } from './fortification-group.js';
@@ -9,7 +10,7 @@ import { BATTLE_VERSION } from './battle-versions.js';
 // match ran. SIM_VERSION is the gate: a replay from another simulation is
 // refused before any step runs, so an old log cannot desync a new build.
 // Bump SIM_VERSION when a simulation change can alter a result.
-import { SIM_DT, HEROES, CULTURE_ARMIES, DIFFICULTY, levelById, isLabyrinthLevel } from './config.js';
+import { CASTLE_FLAGSHIP_ID, SIM_DT, HEROES, CULTURE_ARMIES, DIFFICULTY, levelById, isLabyrinthLevel } from './config.js';
 import { TerrainField } from './terrain.js';
 import { Game, clearingYardsForSave } from './game.js';
 import { stateHash } from './lockstep-hash.js';
@@ -205,6 +206,8 @@ export function validateShareReplay(raw) {
     const [step, cmd] = entry;
     if (!Number.isInteger(step) || step < last || step > frames) return fail('invalid_replay', 'log_order');
     if (!validCommand(cmd)) return fail('invalid_replay', 'log_command');
+    if (cmd.t === 'doctrine' && (raw.mode !== 'campaign' || levelId !== CASTLE_FLAGSHIP_ID
+      || !raw.builderOpening || !validSiegeOrder(cmd))) return fail('invalid_replay', 'log_command');
     last = step;
     cleanLog.push([step, cmd]);
   }

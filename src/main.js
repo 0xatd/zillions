@@ -339,6 +339,7 @@ class App {
     };
     window.addEventListener('click', startMenuScore, { capture: true });
     this.ui = new UI(document.getElementById('ui'), {
+      onDoctrine: (id, choice) => this.issue({ t: 'doctrine', p: 0, id, choice }),
       onStart: (d, hero) => {
         if (this.mpRole === 'guest') return; // host launches the match
         if (this.mpRole === 'host' && this.onlineMode && this.lobby?.game && !this._launchCountdownComplete) {
@@ -408,6 +409,13 @@ class App {
       onBuildGroup: (offer) => this._orderFortificationGroup(offer),
       onToggleGate: (id, open) => this.issue({ t: 'setGate', p: this.myPlayer, id, open }),
       onReinforceDoor: (id) => this.issue({ t: 'reinforceDoor', p: this.myPlayer, id }),
+      onRideRuin: index => {
+        const g = this.game, p = this.myPlayer, site = g?.map.sites[index];
+        if (!site || !g.castleBotsV2 || !g.canFound(p) || g.captureStatus(p)) return;
+        const q = quantizeOrder(site.x, site.z + 3);
+        this.issue({t:'horder',p,k:'move',...q});
+        this._showOrderMarker(q.x,q.z,'move');
+      },
       onBuildFound: (site) => this._tryFound(site),
       isMatchLive: () => !!(this.game && !this.game.over),
       onRally: (g) => { this.audio.init(); this.issue({ t: 'rally', g, p: this.myPlayer }); },
@@ -488,6 +496,10 @@ class App {
       onAlliance: to => this.issue({t:'diplomacy',p:this.myPlayer,to,action:'offer'}),
       onStance: (s) => s === 'rally' ? this._armRally() : this._orderStance(s),
       onRestart: () => this._restartOrReturn(),
+      inviteRematchRole: game => game === this.game && this._canInviteRematch() ? this.mpRole : null,
+      onInviteRematch: () => this._inviteRematch(),
+      canRematchSiege: game => this._canRematchSiege(game),
+      onRematchSiege: difficulty => this._rematchSiege(difficulty),
       isWorldBattle: () => !!this._match?.world,
       onRetry: () => this._retryMission(),
       canRetry: (game) => !this._match?.world && retryAllowed({
@@ -536,12 +548,14 @@ class App {
       onOfflineContinue: () => this.ui.setAccount({ ready: true, enabled: false, signedIn: false, reason: 'static', name: this.profile.name }),
       onUsername: (username) => this._claimUsername(username),
       onLobbyOpen: () => this._openLobby(),
+      titleHero: () => this.profile && this._customHeroKey(),
+      onTitleHero: key => this._rememberCustomHero(key),
       onCustomOpen: () => this._openCustomGames(),
       onCustomRefresh: () => this._openCustomGames(true),
       onCustomCreate: (options) => this.createCustomGame(options),
       onCustomJoin: (room) => this.joinOnlineGame(room),
       onCustomPlay: (map) => this.playArcadeMap(map),
-      onLocalLobby: (map) => this.openLocalLobby(map),
+      onLocalLobby: (map, slots) => this.openLocalLobby(map, slots),
       onHostSlot: (seat, slot) => this._setHostSlot(seat, slot),
       onChatSend: (text) => this._sendLobbyChat(text),
       onRoomChatSend: (text) => this._sendRoomChat(text, 'room'),
@@ -692,7 +706,7 @@ class App {
     this._bootReplay();
     this.ui.setAccount(this.authStatus);
     this.ui.setCampaign(this.profile.campaign || 0);
-    if (this.profile.lastHero) this.ui.preselectHero(this.profile.lastHero);
+    if (this.profile.lastHero && !this.ui._customBattle) this.ui.preselectHero(this.profile.lastHero);
     const save = this._loadSave();
     if (save) this.ui.setContinue(save.snap);
     this.showLoginBackdrop();
@@ -1621,10 +1635,12 @@ class App {
       ? `${level.name} — SURVIVAL. The siege never stops. A boss walks every fifth surge. How long can you last?`
       : mode === 'labyrinth'
       ? `${level.name} — raze every brood chamber, take its blessing, and kill ${level.boss.icon} ${level.boss.name} at the bottom. ${this.game.lives} lives.`
+      : mode === 'battle-or-ally' && level.castleFlagship
+      ? 'Hold a ruin for 15 seconds to found your Keep. Survive the invasion and destroy rival Keeps.'
       : this.game.ironRain && !level.castleFlagship
       ? `${level.name} — Defend the Keep. Destroy all hives and defeat their commander.`
       : this.game.ironRain
-      ? `${level.name} — IRON RAIN. Build and defend your economy. Destroy the enemy bases and their commander.`
+      ? `Defend your Keep. Break all 12 invasion fronts, then defeat the Regent.`
       : `${level.name} — raze every hive, then break the counterattack. ${level.boss.icon} ${level.boss.name} leads it.`, '', 4500);
     const h = this.myHero();
     if (h) this.focus.set(h.x, 0, h.z);
@@ -2568,8 +2584,13 @@ class App {
 
   _useCoachAction(expected) {
     if (!this._coach || this.replay || this.mpRole === 'spectator') return;
-    const action = firstSiegeRecovery(this.game, this.myPlayer)?.action;
+    const action = firstSiegeRecovery(this.game, this.myPlayer, coachStep(this._coach)?.id)?.action;
     if (!action || action.kind !== expected.kind || action.id !== expected.id) return;
+    if (action.kind === 'approve-home') {
+      if (this.netMode || this.paused || this._zoneArmed || !this.ui.overlayHidden()) return;
+      this.issue({ t: 'builderZone', p: this.myPlayer, ids: action.ids, on: true });
+      return;
+    }
     if (action.kind === 'plot') {
       const plot = this.game.plots.find(plot => plot.id === action.id);
       if (!plot || !this.game._ownsPlot(this.myPlayer, plot)) return;
@@ -3433,11 +3454,14 @@ class App {
     return { t: 'hero', k: key, camp: this.campFor(key), name: this._publicName() };
   }
 
+  _rememberCustomHero(key) {
+    if (!this.profile || !Object.hasOwn(HEROES, key)) return;
+    this.profile.customHero = key;
+    this._storeProfileLocally();
+  }
+
   async _pickHero(key) {
-    if (this._isCustomBattle()) {
-      this.profile.customHero = key;
-      this._storeProfileLocally();
-    }
+    if (this._isCustomBattle()) this._rememberCustomHero(key);
     if ((this.ui.selectedMode || 'campaign') === 'campaign' && !this._isCustomBattle() && this.ui.selectedLeader && leaderHeroKey(this.ui.selectedLeader) === key) {
       try {
         const character = await this._bindDeployedLeader(this.ui.selectedLeader);
@@ -4346,6 +4370,12 @@ class App {
       this._shareCode = code;
       this._shareUrl = shareUrl(location.origin, code, lobby.custom);
       this._shareLobby = { ...lobby, seats: lobby.seats.map((seat) => ({ ...seat, linked: !!seat.host, transport: '' })) };
+      // A mailbox can replay the previous match's join followed by its
+      // Ready message. Never bind either to the reopened invite.
+      try {
+        const retired = JSON.parse(sessionStorage.getItem('zillions.share.retired') || 'null');
+        if (retired?.code === code) this._retiredShareSessions = new Set(retired.sessions);
+      } catch { /* no saved rematch */ }
       this._shareGuestSessions = new Map(lobby.seats.filter((seat) => !seat.host).map((seat) => [seat.id, seat.session]));
       this._shareSeen = new Set();
       this._shareHands = new Map();
@@ -4569,6 +4599,9 @@ class App {
     this._shareAnnounced = false;
     this._shareGuestShown = false;
     this._shareLobby = null;
+    this._retiredShareSessions = null;
+    this._nextInvite = false;
+    this._awaitInviteRematch = false;
     this.mpRole = 'guest';
     this._shareIcePromise = this.lobby?.iceServers?.length ? Promise.resolve(this.lobby.iceServers) : loadShareIceServers();
     this.ui._shareLive = true;
@@ -5083,6 +5116,7 @@ class App {
     if (sig === this._shareSig && this.ui.root.querySelector('#share-url')) return;
     this._shareSig = sig;
     this._shareRememberGuests();
+    const commanders = players.length + Object.values(this._shareLobby.hostSlots || {}).filter(s => s?.type === 'computer').length;
     const blocked = players.length > 1 && !gate.ready;
     const soloLeft = this._shareSoloBlocked();
     const offline = this._shareReach === 'connecting' || this._shareReach === 'reconnecting';
@@ -5097,12 +5131,14 @@ class App {
         : gate.notReady?.length
           ? `Waiting for ${gate.notReady.map((seat) => seat.name).join(', ')} to mark Ready.`
           : players.length > 1
-            ? `${players.length} commanders in this siege. Start when you are ready.`
+            ? `${commanders} commanders in this siege. Start when you are ready.`
             : 'Invite link ready. Set the map and difficulty, then send it.';
     const startLabel = entering
       ? `WAITING FOR ${waitingOn.join(', ').toUpperCase()} TO ENTER`
       : soloLeft
       ? (this._shareSoloConfirm ? 'PRESS AGAIN — START ALONE' : 'GUEST LEFT — START ALONE')
+      : gate.ready && commanders > players.length
+      ? `▶  START — ${commanders} HEROES`
       : shareStartLabel(players, gate, this.ui._startCopyFor(this._shareLobby.mode));
     this.ui.showShareHost({
       url: this._shareUrl,
@@ -5168,6 +5204,7 @@ class App {
     // A page nonce rejects replayed mailbox traffic without comparing clocks.
     if (this.mpRole === 'guest' && message.t !== 'lobby'
       && (message.to !== this._shareSelf || message.session !== this._shareSession)) return;
+    if (this.mpRole === 'host' && this._retiredShareSessions?.has(message.session)) return;
     if (this.mpRole === 'host' && message.t === 'join' && message.session) {
       // Do not evict a working session for an incompatible replacement.
       if (this._snapshotHost && message.hostSnapshots !== 1) {
@@ -5249,6 +5286,15 @@ class App {
 
   _onShareLobby(lobby) {
     if (!lobby || lobby.code !== this._shareCode) return;
+    // The host may already have returned to setup while a guest is still
+    // reading results. Join the new room only after that guest opts in.
+    if (this.netMode && this._shareLobby?.started && !lobby.started && this._customBattle) {
+      if (lobby.hostId === this._shareLobby.hostId && lobby.createdAt > this._shareLobby.createdAt) {
+        this._nextInvite = !lobby.closed && lobby.custom && lobby.expiresAt > Date.now();
+        if (this._nextInvite && this._awaitInviteRematch && this._canInviteRematch()) location.reload();
+      }
+      return;
+    }
     if (lobby.cancelledStart && lobby.cancelledStart === this._shareStartAttempt) {
       // A fresh page nonce rejects old begins/acks and rebuilds player slots
       // from the current roster, even if cancellation arrived mid-load.
@@ -5272,8 +5318,8 @@ class App {
     if (!this._shareAnnounced) {
       this._shareAnnounced = true;
       this._shareJoinedAt = Date.now();
-      // A running match owns this seat; a refreshed tab may still show its default founder.
-      const returning = lobby.started && lobby.seats?.find(seat => seat.id === this._shareSelf);
+      // A restored seat owns the hero choice, including between custom matches.
+      const returning = (lobby.started || lobby.custom) && lobby.seats?.find(seat => seat.id === this._shareSelf);
       if (returning?.hero) this.ui.preselectHero(returning.hero);
       else if (lobby.custom) this._selectCustomHero();
       this.audio?.init();
@@ -5724,6 +5770,9 @@ class App {
       }
     }
     this._shareLobby = null;
+    this._retiredShareSessions = null;
+    this._nextInvite = false;
+    this._awaitInviteRematch = false;
     this._shareCode = null;
     this._shareAnnounced = false;
     this._shareGuestShown = false;
@@ -6553,6 +6602,8 @@ class App {
 
   _reloadAfterMatch() {
     if (this._customBattle) {
+      this._nextInvite = false;
+      this._awaitInviteRematch = false;
       // Reload disposes the lockstep runtime; never consume the invite again
       // on that boot. Keep unrelated URL options and the saved world identity.
       try { sessionStorage.setItem('zillions-return-custom','1'); } catch {}
@@ -6571,10 +6622,26 @@ class App {
         if(this._shareEnding)return;
         this._shareLobby=closeLobby(this._shareLobby,Date.now());this._sharePublishLobby();
         const pending=new Set(this.peers.flatMap((peer,i)=>peer?.open?[i]:[]));
-        if(pending.size) await new Promise(resolve=>{
-          const timer=setTimeout(resolve,1200);
-          this._shareEnding={ack:i=>{pending.delete(i);if(!pending.size){clearTimeout(timer);resolve();}}};
-          this._broadcast({t:'customHostEnded',code:this._shareCode});
+        if (pending.size) await new Promise(resolve => {
+          const notice = { t: 'customHostEnded', code: this._shareCode };
+          // The relay can lose the end notice. Retry only on the same
+          // relay peer within the existing acknowledgement deadline.
+          const peers = this.peers.slice();
+          const retry = () => {
+            for (const i of pending) {
+              const peer = peers[i];
+              if (peer?.relay && peer.open && peer === this.peers[i]) peer.send(notice);
+            }
+          };
+          const retries = [300, 600, 900].map(delay => setTimeout(retry, delay));
+          const finish = () => {
+            for (const id of retries) clearTimeout(id);
+            clearTimeout(timer);
+            resolve();
+          };
+          const timer = setTimeout(finish, 1200);
+          this._shareEnding = { ack: i => { if (pending.delete(i) && !pending.size) finish(); } };
+          this._broadcast(notice);
         });
         this._shareEnding=null;
         if(this._tab?.ownsLease() && this._tab.lease()?.kind==='share'){this._tab.release();this._tab.touch();}
@@ -6708,10 +6775,14 @@ class App {
     this.ui.showCustomBrowser({ games, offline: !this.lobby?.connected || this._customRefreshFailed, signInRequired: this.authStatus?.enabled && !this.authStatus?.signedIn, loading: !!this._customRefreshPending, hostName: this._publicName() });
   }
 
-  _selectCustomHero(seatedHero) {
+  _customHeroKey(seatedHero) {
     const character = selectedMmoCharacter(this.profile);
     const legacy = this._legacyCustomHero || (this.profile.games > 0 ? this.profile.lastHero : null);
-    this.ui.preselectHero(customGameHero(seatedHero || this.profile.customHero, legacy, character?.proxyHero));
+    return customGameHero(seatedHero || this.profile.customHero, legacy, character?.proxyHero);
+  }
+
+  _selectCustomHero(seatedHero) {
+    this.ui.preselectHero(this._customHeroKey(seatedHero));
   }
 
   _openCustomGames(refresh = false) {
@@ -6730,9 +6801,9 @@ class App {
       });
   }
 
-  openLocalLobby(map) {
+  openLocalLobby(map, slots = {}) {
     this._worldEncounter = null;
-    this._localHostSlots = {};
+    this._localHostSlots = normalizeHostSlots(slots, lobbySeatLimit(map.level, map.mode));
     this.ui.showLocalHostSetup(map, this._localHostSlots);
   }
 
@@ -6782,6 +6853,69 @@ class App {
       this._localHostSlots = normalizeHostSlots({ ...this._localHostSlots, [seat]: slot }, limit);
       this.ui.renderLocalHostRoster(this._localHostSlots);
     }
+  }
+
+  _canInviteRematch() {
+    const room = this._shareLobby;
+    return !!(this.game?.over && this.netMode && this._customBattle && !this.onlineMode && !this.lobby?.game
+      && !this.replay && !this._shareEnding && room?.custom && room.started && !room.closed
+      && room.code === this._shareCode && room.expiresAt > Date.now() && room.seats.length > 1
+      && (this.mpRole === 'host' ? room.hostId === this._shareSelf
+        : this.mpRole === 'guest' && room.seats.some(seat => !seat.host && seat.id === this._shareSelf)));
+  }
+
+  _inviteRematch() {
+    if (this.ui._lastScreen !== 'results' || !this._canInviteRematch()) {
+      this.ui.showBanner('This invite has ended. Create a new invite in Custom Games.', 'bad', 5000);
+      return false;
+    }
+    if (this.mpRole === 'guest') {
+      this._awaitInviteRematch = true;
+      if (this._nextInvite) location.reload();
+      return true;
+    }
+    // Reuse the host refresh path so no lockstep windows, ready votes or
+    // WebRTC handshakes from the finished match enter the next one.
+    const now = Date.now();
+    const room = clearGuestReady({
+      ...this._shareLobby, started: false, createdAt: now, cancelledStart: null,
+      seats: this._shareLobby.seats.map(seat => ({
+        ...seat, joinedAt: now, session: '', linked: !!seat.host, transport: '',
+      })),
+    }, now);
+    try {
+      const sessions = [...(this._retiredShareSessions || []), ...this._shareLobby.seats.map(s => s.session).filter(Boolean)];
+      sessionStorage.setItem('zillions.share.retired', JSON.stringify({ code: room.code, sessions }));
+      sessionStorage.setItem('zillions.share.host', room.code);
+      localStorage.setItem('zillions.share.' + room.code, JSON.stringify({ lobby: publicShareLobby(room) }));
+    } catch {
+      this.ui.showBanner('Could not save the room. Allow browser storage or create a new invite.', 'bad', 5000);
+      return false;
+    }
+    this._stopShareHeartbeat();
+    this._shareLobby = room;
+    location.reload();
+    return true;
+  }
+
+  _canRematchSiege(game) {
+    return !!(game?.over && game === this.game && game.soloCastleExpansion && this._customBattle
+      && !this.netMode && !this.mpRole && !this.onlineMode && !this.lobby?.game && !this._shareLobby
+      && !this._match?.roomId && !this._match?.world && !this.replay && !this._seedRun);
+  }
+
+  _rematchSiege(difficulty) {
+    // Read the current run at click time. The hidden result buttons must
+    // not hold the previous map and its units in memory after teardown.
+    const game = this.game;
+    if (this._startLock || this.ui._lastScreen !== 'results' || !this._canRematchSiege(game)) return;
+    this._leaveSoloMatch('custom');
+    this.ui.preselectHero(game.heroKeys[0]);
+    const nextDiff = difficulty || game.diffKey;
+    if (this.ui.selectedDiff !== nextDiff) this.ui._chooseDifficulty(nextDiff);
+    this.ui._showScreen('custom');
+    this._renderCustomBrowser();
+    return this.playArcadeMap({ level: game.levelId, mode: game.mode });
   }
 
   playArcadeMap(map) {
@@ -9651,7 +9785,9 @@ class App {
     // Actual pending impacts, not event timers: pause/restore/Watch agree.
     for(const enemy of g.zombies) {
       const hit=enemy.windup;
-      if(enemy.dead||!hit||!visible(enemy.x,enemy.z)||!visible(hit.x,hit.z))continue;
+      if (enemy.dead || !hit || !visible(hit.x, hit.z)) continue;
+      // A retreat can put the Regent in fog before the marked ground leaves sight.
+      if (hit.kind !== 'regent' && !visible(enemy.x, enemy.z)) continue;
       const p=1-hit.t/hit.duration;
       cue(hit.x,hit.z,hit.r,hit.kind==='acid'?0xdfff55:0xff7844,.95);
       cue(hit.x,hit.z,Math.max(.15,hit.r*p),0xffffff,.65);
@@ -10021,7 +10157,7 @@ class App {
     const cv = this.canvas;
     window.addEventListener('keydown', (e) => {
       queueMicrotask(() => this.pointerLock?.sync());
-      if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open]')) return;
+      if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open], #a-join-dialog[open]')) return;
       const k = bindKey(e);
       if (e.repeat) {
         const typing = e.target && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable);
@@ -11867,8 +12003,19 @@ class App {
       }
       this.audio.eventGain=eventHearingGain(this.myHero() || (this.isSpectator ? {x:this.focus.x,z:this.focus.z} : null),e);
       switch (e.type) {
+        case 'bossphase':
+          if (g.ironRain?.longSiege && visibleInFog(vision, e.x, e.z)) {
+            this._spawnAbilityRing(e.x, e.z, { color: 0x81ffef, radius: 5, to: 1, width: .32, life: .55, opacity: .9 });
+          }
+          break;
         case 'groundstrike': {
           if(visibleInFog(vision,e.x,e.z)) {
+            if (e.kind === 'regent') {
+              this._spawnAbilityRing(e.x, e.z, { color: 0xff6633, radius: .45, to: e.radius, width: .38, life: .34, opacity: .95 });
+              this._spawnAbilityRing(e.x, e.z, { color: 0xffda77, radius: .8, to: e.radius, width: .17, life: .58, opacity: .9 });
+              this.burst(e.x, .4, e.z, { count: this.motionPreference.matches ? 6 : 28, color: 0xffbb66, speed: 4, life: .52, size: .5, up: 4 });
+              break;
+            }
             if (e.heroKey === 'nightshed' && e.abilityKey === 'phase_brake') {
               this._spawnAbilityRing(e.x, e.z, { color: 0xb9f5ff, radius: .3, to: e.radius, width: .28, life: .38, opacity: .95 });
               this._spawnAbilityRing(e.x, e.z, { color: 0x8a83ff, radius: e.radius, to: e.radius * 1.18, width: .2, life: .4, opacity: .72 });
@@ -12153,7 +12300,7 @@ class App {
         case 'surge':
           this.audio.alarm();
           this._addShake(SHAKE.surge);
-          this.ui.showBanner(`☠️ THREAT ${e.level}`, 'Every hive musters at once', 2600);
+          // Game._surge queues the full warning for the battle feed.
           break;
         case 'nodeseen':
           this.audio.click();
@@ -12575,15 +12722,16 @@ class App {
         if (Math.hypot(hero.x - this._coachOrigin.x, hero.z - this._coachOrigin.z) > 1.4) events.push({ type: 'move' });
         if (this.game.phase !== 'found') events.push({ type: 'founded' });
         if (this.game.plots.some(plot => plot.kind !== 'hq' && plot.tier > 0)) events.push({ type: 'built' });
+        if (this.game.soloCastleExpansion && this.game.builders?.approved?.length) events.push({ type: 'approved' });
         if (this.game.firstSiege?.stage === 'complete') events.push({ type: 'firstsiege' });
         if (this._coachSawAttack) { events.push({ type: 'attack' }); this._coachSawAttack = false; }
         if (events.length) this._coach = coachApply(this._coach, events);
         const siege = this.game.firstSiege;
         const ride = coachStep(this._coach)?.id === 'ride' ? ridePointer(this.map?.sites, hero.x, hero.z, this.game.site) : null;
-        const recoveryTick = `${this.game.phase}:${siege?.stage}:${Math.floor(this.game.time * 4)}`;
+        const recoveryTick = `${this._coach.index}:${this.game.phase}:${siege?.stage}:${Math.floor(this.game.time * 4)}`;
         if (recoveryTick !== this._coachRecoveryTick) {
           this._coachRecoveryTick = recoveryTick;
-          this._coachRecovery = firstSiegeRecovery(this.game, this.myPlayer);
+          this._coachRecovery = firstSiegeRecovery(this.game, this.myPlayer, coachStep(this._coach)?.id);
         }
         const paintKey = `${this._coach?.index}|${this.game.phase}|${siege?.stage}|${siege?.waveIds.length}|${Math.ceil(this.game.nests[siege?.nestId]?.musterT || 0)}|${ride?.key || ''}|${this._coachRecovery?.key || ''}`;
         if (paintKey !== this._coachPaintKey) { this._coachPaintKey = paintKey; this._paintCoach(); }

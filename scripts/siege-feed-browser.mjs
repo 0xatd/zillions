@@ -65,6 +65,29 @@ try {
   await page.setViewportSize({ width: 844, height: 390 });
   await page.evaluate(() => __app.frame());
   await inspect('landscape');
+  // The surge event adds sound and shake. The full warning comes from
+  // Game.messages. Both reach the UI in the same frame.
+  const warnings = await page.evaluate(() => {
+    const app = __app, g = app.game, notices = [];
+    const banner = app.ui.showBanner.bind(app.ui);
+    app.ui.showBanner = (text, ...args) => {
+      if (text.includes('THREAT ')) notices.push(text);
+      return banner(text, ...args);
+    };
+    for (let i = 0; i < 9000 && !g.over; i++) {
+      g.update(1 / 30);
+      if (!g.events.some(e => e.type === 'surge')) {
+        g.events.length = 0;
+        continue;
+      }
+      app._consumeEvents();
+      app.ui._paintMessages(g, false);
+      break;
+    }
+    return notices;
+  });
+  assert.equal(warnings.length, 1, JSON.stringify(warnings));
+  assert.match(warnings[0], /Every hive musters at once/);
   assert.deepEqual(errors, []);
   console.log('First camp, followup warning, siege banner and phone feed passed.');
 } finally {

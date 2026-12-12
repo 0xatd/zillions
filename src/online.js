@@ -745,11 +745,17 @@ export class OnlineLobby {
       .eq('id', gameId)
       .maybeSingle();
     if (error) throw error;
-    if (!data) return null;
     // Joining produces several overlapping reads: the seat insert, realtime
     // event, hero update and explicit refresh. An older one-player response
     // must not arrive last and erase the newer roster from the screen.
     if (requestId !== this._roomRefreshRequestId || this.game?.id !== gameId) return this.game;
+    // A host can delete staging while both broadcast and DELETE events are
+    // offline. Only the latest successful read can confirm the room is gone.
+    // A finished row still belongs to the normal end-of-match flow.
+    if (!data) {
+      if (this.game.host_id !== this.me?.id) this.cb.onRoomClosed?.('host_closed');
+      return null;
+    }
     // A successful seat write is stronger evidence than an occasionally
     // incomplete nested room_players read. Keep this client's verified seat
     // visible until it explicitly leaves; watchers never set _seatedRoomId,
@@ -788,6 +794,7 @@ export class OnlineLobby {
   }
 
   _clearRoomState() {
+    this._roomRefreshRequestId = (this._roomRefreshRequestId || 0) + 1;
     clearInterval(this._beat);
     if (this._pageHide) window.removeEventListener('pagehide', this._pageHide);
     this._pageHide = null;
@@ -864,8 +871,11 @@ export class OnlineLobby {
     if (this.gameChan) this.sb.removeChannel(this.gameChan);
     if (this.roomChatChan) this.sb.removeChannel(this.roomChatChan);
     this.gameChan = this.sb.channel('zl-game-' + gameId);
-    this.gameChan
+    const channel = this.gameChan;
+    const current = () => this.gameChan === channel && this.game?.id === gameId;
+    channel
       .on('broadcast', { event: 'sig' }, (m) => {
+        if (!current()) return;
         const s = m.payload;
         if (asHost && s.t === 'knock') {
           // The knocker has already written their seat row; re-read the room
@@ -875,9 +885,10 @@ export class OnlineLobby {
         } else if ((s.to === this.me.id || s.to === 'all') && this.cb.onSignal) this.cb.onSignal(s);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'room_players', filter: `room_id=eq.${gameId}` }, () => {
-        this._refreshCurrentThrottled();
+        if (current()) this._refreshCurrentThrottled();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms', filter: `id=eq.${gameId}` }, (event) => {
+        if (!current()) return;
         if (event.eventType === 'DELETE') {
           if (this.cb.onRoomClosed) this.cb.onRoomClosed('host_closed');
         } else this._refreshCurrentThrottled();

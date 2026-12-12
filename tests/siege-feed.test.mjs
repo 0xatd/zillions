@@ -23,7 +23,7 @@ function recorder(t) {
     _paintToasts() {},
     showBanner: (text, kind) => banners.push({ text, kind }),
   };
-  return { painted, banners, removed, feed, paint: game => UI.prototype._paintMessages.call(ui, game, false) };
+  return { painted, banners, removed, feed, paint: (game, choosingTown = false) => UI.prototype._paintMessages.call(ui, game, choosingTown) };
 }
 
 test('feed paints each append once across trims, repeated text and restarts', t => {
@@ -70,4 +70,18 @@ test('a restored Greenfall opening still paints the first siege and forwards the
   assert.equal(banners.filter(b => b.kind === 'bad' && b.text.includes('FIRST SIEGE')).length, 1);
   paint(game);
   assert.ok(removed.length);
+});
+
+test('Long Siege claim card replaces the competing Build hint only while choosing a town', t => {
+  const { paint, painted } = recorder(t);
+  const messages = [
+    { kind: 'info', t: 0, text: 'Ride to a marked site and use Build to found your city.' },
+    { kind: 'warn', t: 0, text: 'Scout warning' },
+  ];
+  const game = { ironRain: { longSiege: true }, messages };
+  paint(game, true);
+  paint(game);
+  assert.deepEqual(painted, ['Scout warning']);
+  paint({ ...game });
+  assert.deepEqual(painted.slice(1), messages.map(m => m.text));
 });

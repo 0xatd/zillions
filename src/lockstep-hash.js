@@ -40,6 +40,7 @@ export function stateHash(g) {
   let h = (7 * 31 + salt) | 0;
   if (g.mode === 'survival') h = (h * 31 + (g.steps | 0)) | 0; // post-conquest reinforcement clock
   if (g.protectedEconomy) h = (h * 31 + 1) | 0;
+  if (g.castleBotsV2) h = (h * 31 + 60) | 0;
   if (g.computerSeats && Object.keys(g.computerSeats).length) h = (h * 31 + hashString(JSON.stringify(g.computerSeats))) | 0;
   if(g.castleRelations)h=(h*31+hashString(JSON.stringify([g.castleRelations,g.heroes.map(u=>u.raidSeat!=null?[u.raidSeat,u.raidSite??null]:null)])))|0;
   if(g.commanderBases){
@@ -55,6 +56,11 @@ export function stateHash(g) {
     for (const p of g.plots) if (p.gate && p.gateOpen) h = (h * 31 + p.id + 527) | 0;
   }
   if (g.level?.castleFlagship) h=(h*31+hashString(JSON.stringify([g.ironRain?.lastStronghold??null,g.castleQuests??null])))|0;
+  if (g.ironRain?.longSiege) h = (h * 31 + 1 + Math.round((g.boss?.roarT || 0) * 1000)) | 0;
+  if (g.siegeDoctrine) {
+    const { start, choices, finalAt, events } = g.siegeDoctrine;
+    h = (h * 31 + hashString(JSON.stringify([g.steps, start, choices, finalAt, events.map(e => [e.at, e.type, e.choice])]))) | 0;
+  }
   if (g.ironRain) h = (h * 31 + hashString(JSON.stringify([Math.round(g.ironRain.prep * 1000), g.ironRain.commanderReleased]))) | 0;
   h = (h * 31 + hashString(g.stance || '')) | 0;
   if (g.worldArmy?.length) h = (h*31 + hashString(JSON.stringify([g.worldArmy,g.expeditionLosses,g.worldArmyDeployed])))|0;

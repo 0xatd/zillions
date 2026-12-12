@@ -32,6 +32,8 @@ Default branch: main
 - src/game.js owns deterministic simulation state.
 - src/config.js owns balance, heroes, levels, plots, and items.
 - src/terrain.js creates deterministic terrain and terrain-derived sites.
+- Play with bots uses src/lobby-computers.js for seats and teams, src/castle-computer.js for commander decisions and src/castle-invasion.js for independent invasion patrols. Battle 60 requires matching rooms and replays.
+- The Long Siege uses src/castle-long-siege.js for combat, src/siege-doctrines.js for seeded offers and host choices, and src/siege-briefing.js for the HUD. See docs/iron-rain.md.
 - src/castle-reference.js and src/castle-reference-relief.js compose the local-only video terrain study; castle-detail-* modules own quadrant evidence and relief.
 - src/map.js renders terrain relief and set dressing.
 - src/graphics-quality.js owns the Low, Medium, High, and Auto graphics presets. They are render-only and stay out of the simulation.
@@ -140,4 +142,5 @@ Campaign loading of workbench exports is not implemented.
 - src/audio-beds.js: scene score, lazy CC0 music/ambience and ducking.
 
 - src/hero-attacks.js: deterministic hero attack timing and released projectile damage.
+- src/title-siege.js binds the featured solo, host and join paths. src/long-siege-objective.js explains the current objective and finds a public front for the camera.
 - src/custom-categories.js — Custom Games browser/category labels, separate from simulation and admission.

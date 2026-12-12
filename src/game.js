@@ -10,6 +10,7 @@ import {
 import { fogVisionSources, HERO_VISION_RADIUS, visibleInFog } from './fog-of-war.js';
 import {occupationIntro} from './castle-capture-tutorial.js';
 import {ownedGate,setCastleGate,reinforceDoor} from './castle-gates.js';
+import { createSiegeDoctrine, resolveSiegeOrder, tickSiegeDoctrine } from './siege-doctrines.js';
 import {OCCUPATION_AWARD,captureStatus,tickOccupation} from './castle-occupation.js';
 import {CHARTER,expansionQuote,expansionAt,claimExpansion,loseExpansion} from './castle-expansions.js';
 import {newCastleRelations,offerCastleAlliance} from './castle-relations.js';
@@ -18,7 +19,9 @@ import {castleScoutArrivals} from './castle-scout-arrivals.js';
 import {station,tickDeck,wallHeight,orderDeck,groundBlocked,rampBlockTiles} from './castle-wall-walk.js';
 import {gameKit,doorTier,waveTypeAt,waveIndexAt,waveElapsed,WAVE_TYPES} from './wall-kit.js';
 import {rampartLayer,rampartStep,rampartStand,deckSegment,RAMPART_RANGE,rampartY} from './rampart.js';
+import { supportedSiegeVolley, exposeRegent, launchCastleScouts, regentExposed, tickRegent } from './castle-long-siege.js';
 import { STRONGHOLDS, fortressTiles, scheduleCastleOpening } from './castle-strongholds.js';
+import { tickCastleInvasion } from './castle-invasion.js';
 import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
@@ -79,6 +82,8 @@ const FIRST_SIEGE_KINDS = new Set(['house', 'farm', 'tower', 'camp_militia']);
 // Survival does not end on conquest. Rotate attacks across the captured
 // approaches on a fixed tick so a restore cannot reset or double-spawn them.
 const SURVIVAL_ASSAULT_TICKS = Math.round(24 / SIM_DT);
+const SURVIVAL_ESCORT_THRESHOLD = 48;
+const SURVIVAL_TROOPS_PER_BRUTE = 6;
 const FIRST_SIEGE_REWARD = 24;
 const FIRST_SIEGE_RELIEF = 180; // seconds after the opening build; no indefinite economy shelter
 
@@ -271,6 +276,11 @@ export class Game {
     this.builders = null;
     this.builderOpening = (snap ? snap.builderOpening === true : opts.builderOpening === true)
       && !opts.worldArmy?.length && supportsBuilderOpening(this.level, this.mode);
+    // Persist the simulation ruleset so old saves keep their original control
+    // and placement logic, including when an unclaimed town is founded later.
+    this.castleBotsV2 = !!(this.level.castleFlagship && this.builderOpening
+      && (this.mode === 'campaign' || this.mode === 'battle-or-ally')
+      && (!snap || snap.castleBotsV2 === true));
     this.armyRally = null;
     this.worldArmy = !this.level.castleFlagship && Array.isArray(opts.worldArmy) ? opts.worldArmy.slice(0,4).map(n=>Math.max(0,Math.min(40,Math.floor(Number(n)||0)))) : [];
     this.expeditionLosses = this.worldArmy.map(()=>0);
@@ -361,6 +371,16 @@ export class Game {
       && !this.commanderBases && !opts.worldArmy?.length && supportsInstantTownClaim(this.level, this.mode);
     this.castleCapture=this.commanderBases && !this.level.laneDuel ? (snap?structuredClone(snap.castleCapture||null):{}) : null;
     this.soloCastleExpansion = this.level.castleFlagship && this.mode === 'campaign' && this.heroKeys.length === 1;
+    // The existing ironRain snapshot carries this opt-in across saves.
+    if (this.level.castleFlagship && this.ironRain && this.builderOpening
+        && (!snap || snap.ironRain?.longSiege)) {
+      this.ironRain.longSiege = true;
+      // One hero must cross the whole map. Keep all twelve fronts, but
+      // shorten solo sieges. Rebuild maximum HP before restoring current HP.
+      if (this.soloCastleExpansion && this.diffKey !== 'brutal') {
+        for (const nest of this.nests) nest.hp = nest.maxHp = Math.round(nest.maxHp * 0.9);
+      }
+    }
     this.castleExpansions = this.commanderBases || this.soloCastleExpansion ? structuredClone(snap?.castleExpansions || []) : null;
     this.castleRelations=this.commanderBases && (this.mode==='battle-or-ally' || this.level.laneDuel) ? (snap ? structuredClone(snap.castleRelations||null) : newCastleRelations('battle-or-ally',this.heroKeys.length)) : null;
     if (!snap && this.castleRelations && this.mode === 'battle-or-ally') {
@@ -374,6 +394,7 @@ export class Game {
       else if (this.level.kitHold) this._setupCauldron();
       else this._setupStart();
     }
+    this.siegeDoctrine = createSiegeDoctrine(this, snap);
   }
 
   // The day's spec is data. Gold modifiers apply once, before the opening.
@@ -419,6 +440,7 @@ export class Game {
   snapshot() {
     return {
       v: SNAPSHOT_VERSION, seed: this.map.seed, diff: this.diffKey, heroKeys: this.heroKeys, level: this.levelId, mode: this.mode,
+      ...(this.castleBotsV2 ? { castleBotsV2: true } : {}),
       ...(this.level.laneDuel || Object.keys(this.computerSeats).length ? { computerSeats: { ...this.computerSeats } } : {}),
       culture: this.culture,
       ...(this.protectedEconomy ? { protectedEconomy: true } : {}),
@@ -431,6 +453,7 @@ export class Game {
       gold: snapNum(this.gold),
       ...(this.castleCapture?{castleCapture:structuredClone(this.castleCapture)}:{}),
       ...(this.castleExpansions?.length?{castleExpansions:structuredClone(this.castleExpansions)}:{}),
+      ...(this.siegeDoctrine ? { siegeDoctrine: structuredClone(this.siegeDoctrine) } : {}),
       ...(this.castleRelations ? {castleRelations:structuredClone(this.castleRelations)} : {}),
       ...(this.commanderBases ? {commanderBases:structuredClone(this.commanderBases)} : {}),
       site: this.site, ...(this.commanderBases ? {commandHqId:this.hq?.id??null}:{}),
@@ -486,7 +509,7 @@ export class Game {
       },
       rng: this.rng.getState(), nextId: getNextId(), steps: this.steps, rngSeed: this.rngSeed, lootSerial: this._lootSerial || 0,
       plots: this.plots.map((p) => ({
-                id: p.id, ...(ownedGate(this,p)?{gateOpen:!!p.gateOpen}:{}), ...(p.doorTier?{doorTier:p.doorTier}:{}), ...(p.kind==="outpost" && p.ownerSeat!=null?{ownerSeat:p.ownerSeat}:{}), tier: p.tier, paid: 0, branch: p.branch,
+                id: p.id, ...(ownedGate(this,p) ? {gateOpen: this.castleBotsV2 && this.commanderBases ? p.gateOpen : !!p.gateOpen} : {}), ...(p.doorTier?{doorTier:p.doorTier}:{}), ...(p.kind==="outpost" && p.ownerSeat!=null?{ownerSeat:p.ownerSeat}:{}), tier: p.tier, paid: 0, branch: p.branch,
         work: p.work ? {
           mode: p.work.mode, cost: snapNum(p.work.cost), time: snapNum(p.work.time),
           left: snapNum(p.work.left), branch: p.work.branch || null,
@@ -728,7 +751,9 @@ export class Game {
       if (p) {
         if(this.commanderBases && p.kind==="outpost")p.ownerSeat=ps.ownerSeat;
         // A pre-door save on a door kit keeps friendly passage.
-        if(ownedGate(this,p))p.gateOpen=ps.gateOpen??(gameKit(this)?.doors&&!this.commanderBases?true:!!this.commanderBases);
+        // An unbuilt gate has no owner decision yet. Do not restore it as closed.
+        if (ownedGate(this,p)) p.gateOpen = this.castleBotsV2 && this.commanderBases
+          ? ps.gateOpen : ps.gateOpen ?? (!!gameKit(this)?.doors || !!this.commanderBases);
         if(ps.doorTier)p.doorTier=ps.doorTier;
         p.tier = ps.tier; p.paid = 0; p.branch = ps.branch;
         p.work = ps.work && ps.work.mode ? {
@@ -1330,7 +1355,7 @@ export class Game {
   _sitePlots(siteIdx,p,expansion=false){
     if (this.level.laneTest) return laneTestPlots(this.level.laneDuel ? p : null, this.map.size);
     const site=this.map.sites[siteIdx];
-    const plots=generatePlots(this.map, site, { levelId: this.levelId, siteIdx, mode: this.mode, castlePlanVersion:this.castlePlanVersion,wickOak:this.wickOak,prismShelf:this.prismShelf,heronFerry:this.heronFerry,blueLung:this.blueLung,lanternWhale:this.lanternWhale,mourningLoom:this.mourningLoom,siphonCrown:this.siphonCrown,starling:this.starling,emberVault:this.emberVault,stormglass:this.stormglass,ravineSections:this.ravineSections,ravineGates:this.ravineGates,ledger:this.ledger,orchard:this.orchard,harpSections:this.harpSections,cutNorthThroat:this.cutNorthThroat,gripBastions:this.gripBastions,rainJar:this.rainJar,hartsTable:this.hartsTable,letterwing:this.letterwing,stoneFace:this.stoneFace,redKilns:this.redKilns,nightDial:this.nightDial,gripWorks:this.gripWorks,pearlBell:this.pearlBell,emptySaddle:this.emptySaddle,ninthDescent:this.ninthDescent,paintedGiant:this.paintedGiant,violetStair:this.violetStair,bellTrench:this.bellTrench,rotaryYard:this.rotaryYard,protectedGateTowers:this.protectedGateTowers,protectedEconomy:this.protectedEconomy,assemblySections:this.assemblySections,keelSections:this.keelSections,cutSections:this.cutSections,millGates:this.millGates,millSections:this.millSections,northBaySalvage:this.northBaySalvage,baySections:this.baySections,northBayLock:this.northBayLock });
+    const plots=generatePlots(this.map, site, { levelId: this.levelId, siteIdx, mode: this.mode, longSiege:this.castleBotsV2 || this.ironRain?.longSiege, castlePlanVersion:this.castlePlanVersion,wickOak:this.wickOak,prismShelf:this.prismShelf,heronFerry:this.heronFerry,blueLung:this.blueLung,lanternWhale:this.lanternWhale,mourningLoom:this.mourningLoom,siphonCrown:this.siphonCrown,starling:this.starling,emberVault:this.emberVault,stormglass:this.stormglass,ravineSections:this.ravineSections,ravineGates:this.ravineGates,ledger:this.ledger,orchard:this.orchard,harpSections:this.harpSections,cutNorthThroat:this.cutNorthThroat,gripBastions:this.gripBastions,rainJar:this.rainJar,hartsTable:this.hartsTable,letterwing:this.letterwing,stoneFace:this.stoneFace,redKilns:this.redKilns,nightDial:this.nightDial,gripWorks:this.gripWorks,pearlBell:this.pearlBell,emptySaddle:this.emptySaddle,ninthDescent:this.ninthDescent,paintedGiant:this.paintedGiant,violetStair:this.violetStair,bellTrench:this.bellTrench,rotaryYard:this.rotaryYard,protectedGateTowers:this.protectedGateTowers,protectedEconomy:this.protectedEconomy,assemblySections:this.assemblySections,keelSections:this.keelSections,cutSections:this.cutSections,millGates:this.millGates,millSections:this.millSections,northBaySalvage:this.northBaySalvage,baySections:this.baySections,northBayLock:this.northBayLock });
     if (!this.commanderBases && !expansion) return plots;
     // Adjacent authored layouts occasionally reuse the same masonry or farm.
     // The first claim reserves that footprint, including its not-yet-built plots.
@@ -1356,7 +1381,11 @@ export class Game {
        !Number.isInteger(siteIdx) || Math.hypot(this.heroes[p].x-site.x,this.heroes[p].z-site.z)>=8))return;
     const localPlots=this._sitePlots(siteIdx,p);
     if(!localPlots.some(plot=>plot.kind==='hq'))return;
-    if(first){this.site=siteIdx;this.foundedAt=this.time;}
+    if (first) {
+      this.site = siteIdx;
+      this.foundedAt = this.time;
+      if (this.siegeDoctrine) this.siegeDoctrine.start = this.steps;
+    }
     this.plots.push(...localPlots);
     if(this.commanderBases)this.commanderBases[p].site=siteIdx;
 
@@ -1364,10 +1393,11 @@ export class Game {
     this._construct(hqPlot, true); // the Keep rises with the founding
     const keep=this.buildings.find(b=>b.plotId===hqPlot.id);
     if(first || !this.hq?.alive)this.hq=keep;
+    let localFront;
     if (first) {
       this._buildLaneSystems(site);
       if (this.level.castleFlagship && this.ironRain && !this.commanderBases) {
-        scheduleCastleOpening(this.nests, this.laneGraph, this.cityGi);
+        localFront = scheduleCastleOpening(this.nests, this.laneGraph, this.cityGi);
       }
     }
     this.heroes.forEach((h, i) => {
@@ -1433,6 +1463,7 @@ export class Game {
     if(!this.castleCapture){
     this.msg(`🏰 ${founder ? founder.def.name : 'The company'} claims the town${where} for ${KEEP_PRICE} gold!${shape} Choose your opening: Economy, Defense, or Army.`, 'info');
     } else this.msg(`🏰 ${founder ? founder.def.name : 'The company'} founds the city${where}!${shape} Choose your opening: Economy, Defense, or Army.`, 'info');
+    if (localFront && this.ironRain.longSiege) launchCastleScouts(this, localFront);
   }
 
   firstSiegeRelief() {
@@ -2384,7 +2415,9 @@ export class Game {
     this._occStamp = (this._occStamp || 0) + 1;
     if(gate && ownedGate(this,plot)){
       const kit=gameKit(this);
-      plot.gateOpen??=(kit?.doors?.startOpen?.[plot.role]??false);
+      // New commander walls must leave a way out for heroes, crews and troops.
+      // An explicit gate order survives repairs and snapshot restoration.
+      plot.gateOpen ??= this.castleBotsV2 && this.commanderBases ? true : (kit?.doors?.startOpen?.[plot.role] ?? false);
       if(kit?.doors){b.maxHp=Math.round(b.maxHp*doorTier(kit,plot).hpMult);if(hp==null)b.hp=b.maxHp;}
       if(plot.gateOpen)this.occ[z*this.map.size+x]=0;
       if(!this.commanderBases&&!kit?.doors)this.gateIds.add(b.id); // a shared castle gate stays friendly-passable; a kit door shut is solid to all
@@ -2699,6 +2732,7 @@ export class Game {
     if (this._campT > 0) return;
     const step = 0.5;
     this._campT = step;
+    const training = this.siegeDoctrine?.choices[0] === 'muster' ? step * 1.25 : step;
     for (const plot of this.plots) {
       if (plot.expansionSite != null && this.plotLocked(plot)) continue;
       if (plot.tier === 0 || plot.ruined) continue;
@@ -2707,7 +2741,7 @@ export class Game {
       const standing = this.buildings.some((b) => b.plotId === plot.id && b.alive);
       if (!standing) continue;
       const every = this._campEvery(def.every);
-      plot.musterT = (plot.musterT != null ? plot.musterT : every) - step;
+      plot.musterT = (plot.musterT != null ? plot.musterT : every) - training;
       if (plot.musterT <= 0) {
         plot.musterT = every;
         this._muster(plot, def);
@@ -2962,6 +2996,7 @@ export class Game {
     if(this.level.castleFlagship)tickCastleQuests(this,dt);
     if (this.mode === 'survival') this._updateKitWaves();
     if (pressureDt > 0) this._updateHives(pressureDt);
+    if (pressureDt > 0 && this.castleBotsV2) tickCastleInvasion(this);
     this._updateNodeBlight(dt);
     this._updateNodes(dt);
     if (this.mode === 'labyrinth') this._updateLabyrinthEncounters(dt);
@@ -3362,6 +3397,10 @@ export class Game {
       for (const type of support) spawned += this._spawnHorde(1, [nest.id], { [type]: 1 });
       spawned += this._spawnHorde(Math.max(0, fromNest - 1 - support.length), [nest.id], w.types);
     } else spawned += this._spawnHorde(Math.max(0, fromNest), [nest.id], w.types);
+    // A Brutal front sends a heavy escort with each column until razed.
+    if (this.ironRain?.longSiege && this.diffKey === 'brutal') {
+      spawned += this._spawnHorde(1, [nest.id], { brute: 1 });
+    }
     if (firstSiege) {
       for (const zombie of this.zombies) if (!before.has(zombie.id)) this.firstSiege.waveIds.push(zombie.id);
       this.firstSiege.stage = 'defend';
@@ -3398,7 +3437,15 @@ export class Game {
     const kitF = this.mode === 'survival' && gameKit(this);
     const typedF = kitF && this.waveNo > 0 ? waveTypeAt(this, this.waveNo) : null;
     const size = Math.min(Math.round(squad.size * (typedF?.size || 1)), room);
-    const spawned = typedF?.surround ? this._spawnSurround(size, typedF.mix) : this._spawnHorde(size, [], typedF?.mix || squad.types, front);
+    let spawned = typedF?.surround ? this._spawnSurround(size, typedF.mix) : this._spawnHorde(size, [], typedF?.mix || squad.types, front);
+    // After conquest, a large screen can erase an entire column before its
+    // first attack. Escort the normal wave with brutes on the same approach.
+    // Keep the existing enemy budget and every camp's full muster.
+    const troops = this.units.reduce((n, u) => n + (!u.hero && !u.dead && !u.temp ? 1 : 0), 0);
+    const escort = Math.floor((troops - SURVIVAL_ESCORT_THRESHOLD) / SURVIVAL_TROOPS_PER_BRUTE);
+    if (escort > 0 && room > spawned) {
+      spawned += this._spawnHorde(Math.min(escort, room - spawned), [], { brute: 1 }, front);
+    }
     if (spawned) {
       this.emit({type:'horde', wave:spawned, x:front.x, z:front.z});
       this.emit({type:'ping', x:front.x, z:front.z});
@@ -4244,11 +4291,14 @@ export class Game {
     if(this.commanderBases)this.commanderBases[p].stance=st;else this.stance=st;
     if (st === 'defend') this._anchorDefense(p, true);
     if (st !== 'attack') for (const u of this.units) if (!u.hero && (!this.commanderBases || u.ownerSeat===p)) { u.route = null; u.targetGi = -1; u.gateExit = false; }
+    if (this.castleBotsV2 && this.computerSeats[p]) return;
     const who = h && h.def ? h.def.name.split(' ')[0] : null;
     this.msg(st === 'defend'
       ? `🛡️ ${who ? who + ' anchors the defense' : 'The army falls back'} — hold the line at the Keep and forward posts.`
       : st === 'guard'
       ? `🚩 ${who ? who + ' forms the army around ' + h.def.name : 'The army forms up around the heroes'}.`
+      : this.ironRain?.longSiege && this.soloCastleExpansion
+      ? '⚔️ Push! Bring your hero and two different camp troop types to a stronghold for +35% troop damage against it.'
       : `⚔️ ${who ? who + ' pushes' : 'The army pushes'} the lanes — take the nodes, then the hives!`, 'info');
     this.emit({
       type: st === 'defend' ? 'hold' : 'rally', stance: st, player: p,
@@ -4502,6 +4552,10 @@ export class Game {
   // Central command entry point — local input and remote co-op players both go
   // through here, so the sim stays deterministic under lockstep.
   exec(c, { record = true } = {}) {
+    if (c?.t === 'doctrine') {
+      if (resolveSiegeOrder(this, c) && record && this.inputLog) this.inputLog.push([this.steps, { ...c }]);
+      return;
+    }
     if (record && this.inputLog && !this.over && c && typeof c === 'object') this.inputLog.push([this.steps, JSON.parse(JSON.stringify(c))]);
     if(this.castleRelations && (this.over || !(this.castleRelations.alive & (1<<(c.p??0)))))return;
     switch (c.t) {
@@ -5215,7 +5269,10 @@ export class Game {
       }
     }
     f = { ox, oz, W, d, pass, edge };
-    if (this._goalFields.size > 96) this._goalFields.delete(this._goalFields.keys().next().value);
+    // Large Survival and Long Siege armies use hundreds of target tiles. Keep those
+    // windows warm between occupancy changes (~4 MiB for 384 local fields).
+    const limit = this.mode === 'survival' || this.ironRain?.longSiege ? 384 : 97;
+    if (this._goalFields.size >= limit) this._goalFields.delete(this._goalFields.keys().next().value);
     this._goalFields.set(key, f);
     return f;
   }
@@ -5403,7 +5460,8 @@ export class Game {
       state: AGGRO, dirX: 0, dirZ: 0, timer: 0,
       atkT: 0, targetU: null, phase: this.rng() * Math.PI * 2,
       wave: true, hitFlash: 0, boss: true, cfg: B, route: null, routeI: 0, frenzy: 0,
-      armor: B.armor || 0, spawnT: B.spawn ? B.spawn.every : 0, roarT: B.roar ? B.roar.every : 0,
+      armor: B.armor || 0, spawnT: B.spawn ? B.spawn.every : 0,
+      roarT: this.ironRain?.longSiege ? 3 : B.roar?.every ?? 0,
     };
     this.zombies.push(zb);
     this.boss = zb;
@@ -5439,7 +5497,7 @@ export class Game {
       }
     }
     // Bosses shrug off most crowd control.
-    if (zb.stunT > 0.8) zb.stunT = 0.8;
+    if (zb.stunT > 0.8 && !(this.ironRain?.longSiege && regentExposed(zb))) zb.stunT = 0.8;
     if (zb.slowT > 0 && zb.slowMul < 0.75) zb.slowMul = 0.75;
     if (B.spawn) {
       zb.spawnT -= dt;
@@ -5452,7 +5510,8 @@ export class Game {
         this.emit({ type: 'brood', x: zb.x, z: zb.z });
       }
     }
-    if (B.roar) {
+    if (this.ironRain?.longSiege) tickRegent(this, zb, dt);
+    else if (B.roar) {
       zb.roarT -= dt;
       if (zb.roarT <= 0) {
         zb.roarT = B.roar.every;
@@ -5646,6 +5705,7 @@ export class Game {
   damageZombie(zb, dmg, sx, sz, types = null, mods = null, pure = false) {
     if (zb.hp <= 0) return;
     if (!pure) dmg = this._resolveTypedDamage(zb, dmg, types, mods);
+    if (zb.boss && this.ironRain?.longSiege && regentExposed(zb)) dmg *= 1.5;
     zb.hp -= dmg;
     const bcfg = zb.cfg;
     if (zb.boss && bcfg && bcfg.enrage && !zb.enraged && zb.hp < zb.maxHp * bcfg.enrage) {
@@ -5719,6 +5779,7 @@ export class Game {
 
   _damageBuilding(b, dmg, source = null) {
     if (!b.alive) return;
+    if (this.siegeDoctrine?.choices[0] === 'bulwark') dmg *= 0.8;
     b.hp -= dmg;
     const sourceKey = source?.type || source?.key || 'horde';
     this.stats.damageTaken[sourceKey] = (this.stats.damageTaken[sourceKey] || 0) + dmg;
@@ -5763,6 +5824,7 @@ export class Game {
     // Negative armour has to bite. Gating on `armor > 0` silently discarded
     // every doctrine drawback that traded armour away, making them free.
     if (armor) dmg *= Math.max(0.25, Math.min(1.75, 1 - armor));
+    if (!u.hero && this.siegeDoctrine?.choices[1] === 'armor') dmg *= 0.75;
     if (u.shieldHp > 0 && dmg > 0) {
       const absorb = Math.min(u.shieldHp, dmg);
       u.shieldHp -= absorb;
@@ -5848,6 +5910,7 @@ export class Game {
     this.steps++;
     this.time += dt;
     tickOccupation(this,dt);
+    if (this.siegeDoctrine?.finalAt != null) tickSiegeDoctrine(this);
     this._armyPeakSampleAt = sampleArmyPeak(
       this.units, this.stats.armyPeak, this.time, this._armyPeakSampleAt,
     );
@@ -6416,6 +6479,7 @@ export class Game {
       // Fixed ground impact cannot pass through a cliff or an intact wall.
       return segOpen(hit.x,hit.z,u.x,u.z,groundOpen);
     }).sort((a,b)=>dist2(a.x,a.z,hit.x,hit.z)-dist2(b.x,b.z,hit.x,hit.z)||a.id-b.id);
+    if (hit.kind === 'regent' && !victims.some(u => u.id === hit.targetId)) exposeRegent(this, zb);
     // Full damage at the impact centre; the surrounding splash shares one
     // small budget. A crowded gate must not multiply one brute's damage by
     // the number of troops, since autonomous squads cannot dodge individually.
@@ -6571,6 +6635,13 @@ export class Game {
   }
 
   _updateUnits(dt) {
+    // Once a hero starts a visible Keep raid, Follow squads can close the
+    // last few tiles instead of holding formation behind a ranged commander.
+    const raids = this.castleBotsV2 && this.castleRelations ? this.heroes.map((h, p) => {
+      if (h.dead || h.raidSeat == null || this.stanceFor(p) !== 'guard') return null;
+      const b = raidTarget(this, p, h.raidSeat, false, h.raidSite);
+      return b && dist2(h.x, h.z, b.cx, b.cz) <= HERO_VISION_RADIUS ** 2 ? b : null;
+    }) : null;
     const combinedArms = combinedArmsFor(this.levelId, this.mode);
     for (const u of this.units) {
       // Temporary allies (Tiger's clones, Aaron's spirit sentinel) expire on
@@ -6600,6 +6671,7 @@ export class Game {
         continue;
       }
 
+      let squadTarget = null;
       if (!u.hero) {
         if(tickDeck(this,u,dt)){} else if (u.holdOrder && (this.stanceFor(u.ownerSeat) === 'guard' || this.stanceFor(u.ownerSeat) === 'attack')) {
           // Long Siege lets the player detach a squad to hold an approach.
@@ -6626,7 +6698,14 @@ export class Game {
             const d = dist2(u.x, u.z, hh.x, hh.z);
             if (d < hd) { hd = d; h = hh; }
           }
-          if (h) {
+          const raid = raids?.[u.ownerSeat];
+          if (h && raid?.alive && !u.temp && dist2(u.x, u.z, h.x, h.z) <= 22 ** 2) {
+            squadTarget = raid;
+            const dx = raid.cx - u.x, dz = raid.cz - u.z, d = Math.hypot(dx, dz);
+            u.facing = Math.atan2(dx, dz);
+            u.moving = d > u.def.range + raid.size * .45
+              && this._moveActor(u, dx / d, dz / d, u.def.speed, dt, raid.cx, raid.cz);
+          } else if (h) {
             const facingX = Math.sin(h.facing || 0), facingZ = Math.cos(h.facing || 0);
             const [ox, oz] = this._formationOffset(u, facingX, facingZ, 1.05);
             const tx = h.x - facingX * 2.1 + ox, tz = h.z - facingZ * 2.1 + oz;
@@ -6671,7 +6750,7 @@ export class Game {
       const haste = u.hasteT > 0 ? (u.hasteMult || 1) : 1;
       if(this.castleRelations){
         const p=unitSeat(this,u),range=u.hero?this.heroRange(u):u.def.range;
-        const keep=u.hero && u.raidSeat!=null ? raidTarget(this,p,u.raidSeat,false,u.raidSite) : null;
+        const keep=u.hero && u.raidSeat!=null ? raidTarget(this,p,u.raidSeat,false,u.raidSite) : squadTarget;
         const target=keep && Math.hypot(keep.cx-u.x,keep.cz-u.z)<=range+keep.size*.5 ? keep :
           (this.hqFor(p) && rivalContact(this,p,u.x,u.z,range));
         if(target){
@@ -6769,7 +6848,9 @@ export class Game {
       u.facing = Math.atan2(target.x - u.x, target.z - u.z);
       const critChance = u.auraCrit || 0;
       const crit = critChance > 0 && this.rng() < critChance;
-      const damage = weapon.dmg * (u.auraDmg || 1) * (1 + this.relicMods.troopDmg) * (crit ? 1.75 : 1);
+      let damage = weapon.dmg * (u.auraDmg || 1) * (1 + this.relicMods.troopDmg) * (crit ? 1.75 : 1);
+      if (this.siegeDoctrine?.choices[1] === 'volley') damage *= 1.3;
+      if (!enemy && this.siegeDoctrine?.choices[2] === 'sappers') damage *= 1.6;
       const hpBefore = target.hp;
       if (enemy) {
         const multiplier = combinedArms ? troopDamageMultiplier(u, enemy) : 1;
@@ -6784,7 +6865,8 @@ export class Game {
           }
         }
       } else {
-        this._damageNest(nest, damage * (weapon.groundDamage || 1));
+        const supported = this.ironRain?.longSiege && this.soloCastleExpansion && supportedSiegeVolley(this, u, nest);
+        this._damageNest(nest, damage * (weapon.groundDamage || 1) * (supported ? 1.35 : 1));
       }
       this.emit({
         type: 'shot', kind: u.key, fromId: u.id, heroKey: null,
@@ -7008,7 +7090,7 @@ export class Game {
       }
       const left = this.liveNests();
       this.emit({ type: 'nestdown', x: n.x, z: n.z });
-      this.msg(`🔥 A hive nest is razed! ${left ? `${left} still mustering.` : this.mode === 'survival' ? 'Your squads can screen the approaches. Enemy reinforcements will keep coming.' : 'The land holds its breath…'}`, 'info');
+      this.msg(`🔥 A hive nest is razed! ${left ? `${left} still mustering.` : this.mode === 'survival' ? 'Enemy columns keep coming. Large armies draw extra brutes.' : 'The land holds its breath…'}`, 'info');
       if (this.mode === 'labyrinth') {
         // A cleared chamber is the run's progress made physical: the fallen
         // now return here, and the chamber pays its blessing.
@@ -7055,7 +7137,8 @@ export class Game {
       const best = this._towerPick(b);
       if (best) {
         b.cooldown = 1 / b.def.rof;
-        const tdmg = b.def.dmg * (1 + this.relicMods.towerDmg) * (best.def.air ? 0.55 : 1);
+        let tdmg = b.def.dmg * (1 + this.relicMods.towerDmg) * (best.def.air ? 0.55 : 1);
+        if (this.siegeDoctrine?.choices[1] === 'crossfire') tdmg *= 1.4;
         const plot = this.plots.find((p) => p.id === b.plotId);
         const shotY = b.kind === 'outpost'
           ? 1.75 + (((plot && plot.tier) || 1) - 1) * 0.28

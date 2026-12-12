@@ -22,3 +22,37 @@ test('Pearl arch: physical shut/open, owner only, crossing stays put, restored d
  assert.equal(raidTarget(g,2,1,true)?.id,b.id);
  const target=g.buildings.find(x=>x.id===b.id);g._damageBuilding(target,target.hp);assert.equal(g.occ[k],0);assert.notEqual(raidTarget(g,2,1)?.id,b.id);
 });
+
+test('new commander gates leave an exit until the owner closes them, including after restore', () => {
+  enableLocalCastleTrial();
+  const level = levelById(CASTLE_FLAGSHIP_ID);
+  const map = new TerrainField(level.seed,level.theme,{size:level.size,nests:0});
+  const make = snap => new Game(map,'normal',['scott',{k:'draco',computer:'normal'}],snap,
+    level.id,'battle-or-ally',{rngSeed:1,builderOpening:true});
+  const game = make();
+  game.zombies = [];
+  for (const [p,ref] of ['played-SW','P13'].entries()) {
+    const site = map.sites.find(s => s.referenceId === ref);
+    Object.assign(game.heroes[p],{x:site.x,z:site.z+3});
+  }
+  tickOccupation(game,15);
+  const before = stateHash(game);
+  const pending = make(JSON.parse(JSON.stringify(game.snapshot())));
+  assert.equal(stateHash(pending), before);
+  const future = pending.plots.find(p => p.name === 'Pearl arch' && p.ownerSeat === 0);
+  pending._construct(future,true);
+  assert.equal(future.gateOpen,true);
+  const plot = game.plots.find(p => p.name === 'Pearl arch' && p.ownerSeat === 0);
+  game._construct(plot,true);
+  const door = game.buildings.find(b => b.plotId === plot.id && b.gate);
+  const cell = door.z*map.size + door.x;
+  assert.equal(game.occ[cell],0);
+  game.exec({t:'setGate',p:1,id:plot.id,open:false});
+  assert.equal(game.occ[cell],0);
+  game.exec({t:'setGate',p:0,id:plot.id,open:false});
+  assert.equal(game.occ[cell],door.id);
+  const restored = make(JSON.parse(JSON.stringify(game.snapshot())));
+  assert.equal(restored.occ[cell],door.id);
+  restored.exec({t:'setGate',p:0,id:plot.id,open:true});
+  assert.equal(restored.occ[cell],0);
+});

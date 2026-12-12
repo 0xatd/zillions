@@ -5,6 +5,11 @@
 // storage, and both talk to that relay. This machine's CI job has no Supabase
 // key, so it cannot open the production websocket.
 //
+// --webrtc-start requires bidirectional WebRTC at startup. A guest reload
+// may negotiate a different route. Check both ends again and print the route.
+// By default we force relay fallback, including in CI.
+// Local results and rematch: --invite-rematch --custom-roster --startup-only --transport-only.
+// Local Long Siege invite: --long-siege-invite --custom-roster --startup-only --transport-only.
 // Live match controls: pass --live-coop-controls with --custom-roster --startup-only.
 // Combine Cinder stress with --combined-arms to verify co-op mustering.
 // Cinder stress: `node scripts/coop-e2e.mjs --siege-stress=2` or `--siege-stress=3`.
@@ -24,6 +29,10 @@ import { extname, join, normalize } from 'node:path';
 import { chromium } from 'playwright';
 
 const liveUrl = process.argv.find((arg, index) => process.argv[index - 1] === '--url') || '';
+const webRTCStart = process.argv.includes('--webrtc-start');
+if (webRTCStart && process.argv.some(arg => arg === '--guest-sync-recovery' || arg.startsWith('--siege-stress='))) {
+  throw Error('--webrtc-start cannot exercise relay outage or loss fixtures');
+}
 const liveRealtime = process.argv.includes('--live-realtime');
 // Local fixture supplies only match metadata. It does not fake an API,
 // authenticate users, or establish signed-in shared-world integration.
@@ -40,6 +49,12 @@ const customRoster = process.argv.includes('--custom-roster');
 const hostSnapshots = process.argv.includes('--host-snapshots');
 if (hostSnapshots && (!customRoster || liveUrl || liveRealtime || !process.argv.includes('--startup-only'))) {
   throw Error('Snapshot QA requires a local --custom-roster --startup-only match.');
+}
+// Add --title-siege to the Long Siege case to use both title shortcuts.
+const titleSiege = process.argv.includes('--title-siege');
+const longSiegeInvite = titleSiege || process.argv.includes('--long-siege-invite');
+if (longSiegeInvite && (!customRoster || !process.argv.includes('--startup-only') || liveUrl || liveRealtime)) {
+  throw Error('Long Siege invite QA requires local --custom-roster --startup-only.');
 }
 const computerSeat = process.argv.includes('--computer-seat');
 const heroCombat = process.argv.includes('--hero-combat');
@@ -251,18 +266,39 @@ function watch(page, label) {
   return lines;
 }
 
+async function verifyInviteRoute(host, guest, stage) {
+  if (!webRTCStart) return;
+  const peers = await Promise.all([host, guest].map(({ page }) => page.evaluate(async () => {
+    const app = window.__app;
+    const peer = app.mpRole === 'host' ? app.peers[0] : app.net;
+    if (!peer?.open) return { route: 'closed' };
+    if (peer.relay) return { route: 'relay' };
+    if (!peer.pc || peer.ch?.readyState !== 'open') return { route: 'unavailable' };
+    const report = await peer.pc.getStats();
+    const channel = [...report.values()].find(entry =>
+      entry.type === 'data-channel' && entry.dataChannelIdentifier === peer.ch.id);
+    return { route: 'WebRTC', sent: channel?.messagesSent, received: channel?.messagesReceived };
+  })));
+  console.log('co-op:', stage, 'host and guest routes', JSON.stringify(peers));
+  if (stage === 'reload' && peers.every(peer => peer.route === 'relay')) return;
+  if (!peers.every(peer => peer.route === 'WebRTC' && peer.sent > 0 && peer.received > 0)) {
+    throw Error(`No bidirectional WebRTC traffic at ${stage}: ${JSON.stringify(peers)}`);
+  }
+}
+
 async function context(label) {
   const ctx = await browser.newContext({ viewport: constructionProbe ? { width: 840, height: 620 } : { width: 1280, height: 900 } });
   if(constructionProbe)await ctx.addInitScript(()=>{localStorage.setItem('zillions_graphics_quality','low');window.ZILLIONS_ASSET_BASE='';});
-  await ctx.addInitScript((relayUrl) => {
+  await ctx.addInitScript(({ relayUrl, allowWebRTC }) => {
     window.__zillionsProbeEnabled = true;
     if (relayUrl) window.__zillionsShareRelay = relayUrl;
+    if (allowWebRTC) return;
     // Same-NAT peers often never open a data channel. The match has to start
     // on the realtime relay anyway.
     window.RTCPeerConnection = function RTCPeerConnection() {
       throw new Error('webrtc blocked');
     };
-  }, mailbox?.url || '');
+  }, { relayUrl: mailbox?.url || '', allowWebRTC: webRTCStart });
   if (siegePlayers || guestSyncRecovery) await ctx.addInitScript(({ base, unlockCinder }) => {
     if (location.origin !== base) return;
     window.ZILLIONS_ASSET_BASE = base;
@@ -506,11 +542,15 @@ try {
   const host = await context('host');
   await host.page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
   await configureRender(host.page);
-  if(siegePlayers || customRoster || !await host.page.locator('#a-invite').isVisible()){
+  if (titleSiege) {
+    await host.page.locator('#a-hero').selectOption(customHostKey);
+    await host.page.locator('#a-host').click();
+  } else if(siegePlayers || customRoster || !await host.page.locator('#a-invite').isVisible()){
     await host.page.locator('#a-play').click();
     await host.page.locator('.custom-map-row').first().waitFor();
     const maps = host.page.locator('.custom-map-row');
-    await (siegePlayers ? maps.filter({ hasText: 'Cinder Wastes' }) : maps.first()).click();
+    if (longSiegeInvite) await maps.filter({ hasText: 'The Long Siege' }).first().click();
+    else await (siegePlayers ? maps.filter({ hasText: 'Cinder Wastes' }) : maps.first()).click();
     if (customRoster) {
       await host.page.locator('#cu-pick-hero summary').click();
       await host.page.locator('#play-heroes [data-key='+customHostKey+']').click();
@@ -525,6 +565,10 @@ try {
   const address = host.page.url();
   if (!address.includes('coop=')) throw new Error(`address bar lost the room: ${address}`);
   const code = new URL(invite).searchParams.get('coop');
+  if (longSiegeInvite) {
+    // A saved world hero must not overwrite the room's chosen hero on reload.
+    await host.page.evaluate(() => localStorage.setItem('zillions_profile', JSON.stringify({ ...window.__app.profile, lastHero: 'scott' })));
+  }
   await host.page.reload({ waitUntil: 'domcontentloaded' });
   await host.page.locator('#share-url').waitFor({ state: 'visible', timeout: worldArmyFixture ? 80000 : 20000 });
   await configureRender(host.page);
@@ -543,7 +587,16 @@ try {
   }
   console.log('co-op: host invite survived refresh; opening guest');
   const guest = await context('guest');
-  await guest.page.goto(guestTarget, { waitUntil: 'domcontentloaded' });
+  if (titleSiege) {
+    await guest.page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
+    await guest.page.locator('#a-hero').selectOption('scott');
+    await guest.page.locator('#a-join').click();
+    await guest.page.locator('#a-link').fill(guestTarget);
+    await Promise.all([
+      guest.page.waitForURL(url => url.searchParams.get('coop') === code, { waitUntil: 'domcontentloaded' }),
+      guest.page.locator('#a-join-form button').click(),
+    ]);
+  } else await guest.page.goto(guestTarget, { waitUntil: 'domcontentloaded' });
   await configureRender(guest.page).catch(error=>{throw Error(error.message+' '+JSON.stringify(guest.notes.slice(-12)));});
   await guest.page.getByText(/You're in as /).waitFor({ timeout: worldArmyFixture ? 80000 : 20000 }).catch(async (error) => {
     const body = await guest.page.locator('body').innerText().catch(() => '');
@@ -563,6 +616,7 @@ try {
   });
   if(customRoster){
     if(await host.page.evaluate(()=>__app.ui.selectedHero)!==customHostKey)throw Error('Host hero lost on invite refresh');
+    if (titleSiege && await guest.page.evaluate(() => __app.ui.selectedHero) !== 'scott') throw Error('Guest title hero lost');
     const matchOptions=guest.page.locator('#match-options');
     if(await matchOptions.isVisible()&&!await matchOptions.evaluate(options=>options.open)) await matchOptions.locator('summary').click();
     const heroes=guest.page.locator('#herorow .herocard:enabled:visible');
@@ -574,8 +628,12 @@ try {
     await guest.page.locator('#herorow [data-key=draco]').click();
   }
   if (computerSeat) {
-    await guest.page.getByText('Computer · Rykus', { exact: true }).waitFor();
-    await guest.page.getByText('Ally · Brutal', { exact: true }).waitFor();
+    const bot = guest.page.locator('#room-roster .slot-computer');
+    await bot.waitFor();
+    const siege = await bot.getAttribute('data-side') === 'Ally';
+    if (longSiegeInvite && !siege) throw Error('Guest should see an allied commander');
+    await bot.getByText(siege ? 'Ally bot · Rykus' : 'Computer · Rykus', { exact: true }).waitFor();
+    await bot.getByText(siege ? 'Brutal' : 'Ally · Brutal', { exact: true }).waitFor();
     const position = await guest.page.locator('.roomslot.you .roomseat').textContent();
     if (position !== 'P4') throw Error('Guest did not join the open fourth slot: ' + position);
   }
@@ -717,6 +775,7 @@ try {
   if (!synced) {
     throw new Error(`sims did not tick together ${JSON.stringify(last)} host=${JSON.stringify(await dump(host.page, host.notes))} guest=${JSON.stringify(await dump(guest.page, guest.notes))}`);
   }
+  await verifyInviteRoute(host, guest, 'startup');
   console.log('co-op: both simulations running');
   if (hostSnapshots) {
     const { verifyHostSnapshots } = await import('./coop-host-snapshot-case.mjs');
@@ -725,6 +784,15 @@ try {
   if (heroCombat) {
     const { verifyCoopHeroCombat } = await import('./coop-hero-combat-case.mjs');
     console.log('Co-op hero shot and cancelled channel:', await verifyCoopHeroCombat(host, guest));
+  }
+  if (longSiegeInvite) {
+    const { verifySiegeOrders } = await import('./coop-siege-orders-case.mjs');
+    await verifySiegeOrders({ host, guest, participants, probe, collectLiveHashes, configureRender });
+  }
+  if (process.argv.includes('--invite-rematch')) {
+    if (!customRoster || !mailbox || !process.argv.includes('--startup-only')) throw Error('Use local --custom-roster --startup-only for rematch QA');
+    const { verifyInviteRematch } = await import('./coop-rematch-case.mjs');
+    await verifyInviteRematch({ host, guest, code, configureRender, probe });
   }
   let siegeEvidence;
   if (siegePlayers) siegeEvidence = await exerciseCinder(participants, probe);
@@ -932,6 +1000,7 @@ try {
     throw new Error(`guest did not rejoin the running sim ${JSON.stringify(lastRejoin)}\nGUEST:\n${body.slice(0, 800)}`);
   }
   console.log(`co-op: reload recovered in ${120000 - (rejoinDeadline - Date.now())}ms after page load; frame gap ${Math.abs(rejoined.hostProbe.frame - rejoined.guestProbe.frame)}`);
+  await verifyInviteRoute(host, guest, 'reload');
   await verifyWorldArmy('reload');
   if (siegeEvidence) {
     const restored = await collectLiveHashes(participants, probe, beforeDrop.frame);
@@ -955,7 +1024,7 @@ try {
   }
   }
   const via = liveUrl ? 'the live URL' : liveRealtime ? 'production Supabase Realtime' : 'the in-process relay';
-  console.log(`${process.argv.includes('--startup-only') ? 'coop startup diagnostic' : 'coop e2e'} passed against ${via} with WebRTC blocked${transportOnly ? ' (transport isolation: GPU draws disabled)' : ''}`);
+  console.log(`${process.argv.includes('--startup-only') ? 'coop startup diagnostic' : 'coop e2e'} passed against ${via} with WebRTC ${webRTCStart ? 'verified at startup' : 'blocked'}${transportOnly ? ' (transport isolation: GPU draws disabled)' : ''}`);
   }
 } catch(error) {
   console.error(error.message);

@@ -777,6 +777,26 @@ button:disabled {cursor:not-allowed;}
  #screen-results .endactions #b-restart {grid-column:1/-1;}
  #screen-results .endactions .startbtn {min-height:44px;font-size:13px;padding:10px;}
 }
+#screen-results .siege-rematch #b-restart {
+  order:1; grid-column:auto; color:#cbdae3; border:1px solid #758e9d66; background:#1a2d3a;
+}
+#screen-results .siege-rematch #b-siege-rematch {
+  color:#121b24; background:linear-gradient(135deg,#e2c994,#b99254); border-color:#edcf92;
+}
+@media (max-width:600px) {
+  #screen-results .siege-rematch:not(:has(#b-siege-harder)) #b-siege-rematch {grid-column:1/-1;}
+}
+@media (max-height:500px) {
+  #screen-results .endpanel:has(.siege-rematch) h1 {padding-bottom:4px; margin-bottom:4px; font-size:24px;}
+  #screen-results .endpanel:has(.siege-rematch) :is(.tagline,.battle-report) {margin:4px 0;}
+  #screen-results .endpanel:has(.siege-rematch) .result-summary {margin:6px 0; padding:4px 0;}
+  #screen-results .endpanel:has(.siege-rematch) .result-summary strong {font-size:24px;}
+  #screen-results .siege-rematch {margin-top:8px;}
+}
+@media (min-width:500px) and (max-height:500px) {
+  #screen-results .siege-rematch {display:flex; flex-wrap:nowrap;}
+  #screen-results .siege-rematch .startbtn {padding-inline:6px;}
+}
 /* Every title entry uses the same environment, including after world navigation. */
 #screen-account.title-screen {display:block;inset:0;padding:0;overflow:auto;background:linear-gradient(90deg,#03091099,rgba(3,9,16,.18) 70%),url('assets/menu/expedition-hangar.webp') center/cover;}
 #screen-account .title-identity {position:relative;top:auto;left:auto;padding:0;}
@@ -1453,9 +1473,52 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
 
 /* The catalog and room browser are peers; a solo player never needs a room. */
 #screen-custom {padding-top:0;grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"head head head" "views views views" "nav list detail" "nav actions actions";}
-.cu-views {grid-area:views;display:flex;gap:4px;padding:0 16px;background:#081321;}
-.cu-views button {border:0;border-bottom:2px solid transparent;padding:12px 18px;background:none;color:#aebfd3;font:inherit;cursor:pointer;}
+#screen-custom .custom-list-head {grid-template-columns:1fr auto;}
+.cu-browser-head {grid-area:views;display:flex;gap:12px;padding:0 16px;background:#081321;}
+.cu-views {display:flex;gap:4px;}
+.cu-views button {border:0;border-bottom:2px solid transparent;padding:12px 18px;background:none;color:#aebfd3;font:inherit;cursor:pointer;white-space:nowrap;}
 .cu-views button[aria-pressed=true] {color:white;border-color:#e0ba62;}
+#cu-feature:not([hidden]) {
+  flex:1; display:flex; align-items:center; gap:10px; padding:10px 16px;
+  border-left:2px solid #e0ba62; background:linear-gradient(100deg,#342b20,#151e27);
+}
+#cu-feature > div {flex:1;}
+#cu-feature h2 {margin:0; font-size:21px; color:#ffe2a0;}
+#cu-feature h2 span {display:inline-block; margin-left:10px; color:#e4c79a; font-size:13px; font-weight:500;}
+#cu-feature p {margin:3px 0 0; font-size:15px; line-height:1.25; color:#e0e8ee;}
+#cu-feature button {
+  min-height:44px; padding:6px 18px; font:inherit; font-weight:700; cursor:pointer; white-space:nowrap;
+  color:#f7e5c5; border:1px solid #967b53; border-radius:4px; background:#262a30;
+}
+#cu-feature #cu-siege {background:#e4c177; color:#241e13;}
+#cu-feature button:hover {filter:brightness(1.2);}
+@media (max-width:1100px) {
+  #screen-custom .cu-browser-head {padding:0; gap:6px;}
+  #screen-custom .cu-browser-head button {padding-inline:10px;}
+  #cu-feature:not([hidden]) {padding:6px 10px; gap:6px;}
+  #cu-feature h2 {font-size:18px;}
+  #cu-feature p {font-size:14px;}
+}
+@media (max-width:760px) {
+  #screen-custom .cu-browser-head {flex-direction:column; gap:0;}
+  #screen-custom .custom-list-head {display:none;}
+  #screen-custom:has(#cu-feature:not([hidden])) .custom-list-panel {
+    max-height:clamp(132px,20dvh,210px); padding:4px 0;
+  }
+}
+@media (min-width:500px) and (max-width:760px) {
+  #screen-custom:not(.cu-rooms) .custom-nav {
+    display:flex; flex-direction:row; align-items:center; justify-content:space-between;
+  }
+  #screen-custom .custom-nav #cu-mode-filters {margin:0;}
+  #screen-custom:not(.cu-rooms) .custom-nav label {flex:1;}
+}
+@media (max-width:540px) {
+  #cu-feature:not([hidden]) {flex-wrap:wrap;}
+  #cu-feature > div {flex-basis:100%;}
+  #cu-feature button {flex:1;}
+  #cu-feature h2 span {margin-left:4px; font-size:12px;}
+}
 #screen-custom:not(.cu-rooms) :is(.play-join,#cu-join-live,#cu-refresh,#l-create-join),
 #screen-custom.cu-rooms :is(#cu-list,.custom-list-head,#cu-join,#cu-create,#cu-invite,#cu-host-visibility,#play-match) {display:none;}
 #screen-custom.cu-rooms .custom-list-panel {display:flex;flex-direction:column;}
@@ -1477,7 +1540,7 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
  #screen-custom {display:flex;padding:0 10px 12px;overflow:auto;gap:6px;}
  #screen-custom .custom-head {order:0;padding:12px 72px 12px 4px;grid-template-columns:auto 1fr auto;}
  #screen-custom .custom-head h1 {font-size:17px;letter-spacing:0;}
- #screen-custom .cu-views {order:1;}
+ #screen-custom .cu-browser-head {order:1;}
  #screen-custom .custom-detail {order:2;}
  #screen-custom .custom-actions {order:3;position:static;}
  #screen-custom .custom-nav {order:4;padding:6px;grid-template-columns:1fr;}
@@ -1534,7 +1597,12 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
  #social-entry {gap:4px;}
  #players-online {font-size:10px;padding-inline:4px;}
 }
-#cu-join-live[hidden] {display:none !important;}
+@media(max-width:440px) {
+ #screen-custom .custom-head h1 {font-size:15px;}
+ #screen-custom .custom-head .tbtn {padding-inline:5px;}
+ #screen-custom .custom-filter {padding-inline:4px; letter-spacing:.05em;}
+}
+#cu-stage[hidden], #cu-join-live[hidden] {display:none !important;}
 
 /* Saved leader shell: utilities stay together; labels sit on solid
    surfaces rather than disappearing into the bright hangar artwork. */
@@ -1566,6 +1634,13 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
 #siege-orders p {margin:.25em 0 .55em;color:#bdcfc9;}
 #siege-orders :is(p,strong):empty {display:none;}
 #siege-orders section {max-height:min(50vh,24rem);overflow:auto;overscroll-behavior:contain;}
+#topbar:has(#siege-orders.long-siege[open]) {z-index:calc(var(--z-menu) - 1);}
+#ui:has(#topbar:not(.hidden) #siege-orders.long-siege[open]) #toasts {z-index:var(--z-hud-float);}
+#topbar:has(#siege-orders.long-siege[open]) #site-claim {visibility:hidden;}
+#siege-orders.long-siege summary {padding-block:6px;}
+#siege-orders.long-siege #siege-side {color:#ffe199;font-weight:600;}
+#siege-orders.long-siege #siege-count {font-variant-numeric:tabular-nums;}
+#siege-orders.long-siege #siege-targets button {width:100%;min-height:40px;padding:6px 9px;white-space:normal;text-align:left;font:inherit;border:1px solid #809685;border-radius:4px;color:#ffe199;background:#203a3c;cursor:pointer;}
 #siege-diplomacy button, #siege-quests button {display:block;width:100%;background:transparent;color:#eed593;border:0;border-top:1px solid #50605b;padding:.55rem 0;text-align:left;font:inherit;white-space:normal;cursor:pointer;}
 
 /* Let the long scouting decision breathe instead of clipping it inside a phone ability slot. */
@@ -1586,13 +1661,65 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
  #ui:has(#topbar:not(.hidden) #site-capture:not([hidden])) #toasts{top:188px;right:12px;max-width:min(340px,calc(100vw - 24px));}
 }
 
+/* A doctrine or a manual order takes priority over the solo lesson. */
+#ui:has(#field-orders.expanded, #builder-options:not(.hidden), [data-approve-zone][aria-pressed="true"], #siege-orders[open]) .siege-lesson {display:none;}
+#ui .siege-lesson #coach-action {min-height:40px;}
+#ui:has(.siege-lesson:not(.hidden) #coach-action:not(.hidden)) #buildhint {display:none;}
+@media (min-width:761px) and (max-height:540px) {
+  #ui:has(#field-orders) .siege-lesson {
+    top:42px !important; left:184px !important;
+    width:min(315px, calc(100vw - 490px)); max-height:150px;
+  }
+  #ui:has(.siege-lesson:not(.hidden)):has(#field-orders) :is(#messages,#toasts) {width:min(300px, calc(100vw - 520px));}
+}
+/* Keep the camp and spending buttons between Orders and the minimap.
+   Fit the hero and abilities in one row so the lesson has room. */
+@media (min-width:500px) and (max-width:760px) and (max-height:500px) {
+  #ui:has(.siege-lesson:not(.hidden), #field-orders, .town-founding:not(.hidden) #siege-orders:not(.hidden)) #command-deck.armored-console {
+    & #actionbar .actionmain {grid-template-columns:144px minmax(0,1fr) 110px; grid-template-rows:60px;}
+    & .hud-actions {grid-area:1/2;}
+    & .hud-inventory {grid-area:1/3;}
+    & .hud-inventory .hud-kicker {line-height:10px;}
+    & :is(#a-items,#a-pack) {grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:1px;}
+  }
+  #ui .siege-lesson {z-index:29;}
+  #ui:has(.town-founding:not(.hidden) #siege-orders:not(.hidden)) {
+    & #site-claim:not([hidden]) {
+      top:64px; left:calc(50% + 40px); padding:4px; width:calc(100vw - 288px); max-width:300px;
+      grid-template-columns:minmax(0,1fr) 76px; align-items:center; gap:1px;
+    }
+    & #site-claim button {grid-area:1/2/3/3;}
+    & .siege-lesson {padding:3px; max-height:68px; overflow:auto;}
+    & .siege-lesson #coach-kicker {display:none;}
+    & .siege-lesson #coach-title {font-size:11px;}
+    & .siege-lesson #coach-skip {top:0; right:1px;}
+    & .siege-lesson #coach-body {line-height:11px; margin:2px 0;}
+    &:has(#site-claim:not([hidden])) :is(#hero-indicator,#toasts .toast-info) {display:none;}
+  }
+  #ui:has(.siege-lesson:not(.hidden)) #buildhint {display:none;}
+  #ui:has(.siege-lesson:not(.hidden)):has(#field-orders) {
+    & :is(#messages,#toasts) {top:86px; left:8px; right:auto; bottom:auto; width:168px;}
+    & :is(.msg,.toast) {padding:1px 3px; font-size:11px; line-height:11px;}
+  }
+  #ui:has(#field-orders) .siege-lesson,
+  #ui .siege-lesson:has(#coach-action:not(.hidden)) {
+    top:40px !important; left:auto !important; right:98px !important;
+    width:min(350px, calc(100vw - 285px)); padding:3px 6px; max-height:115px;
+    & :is(#coach-title,#coach-kicker) {display:none;}
+    & #coach-body {font-size:11px; line-height:13px; margin:0;}
+    & #coach-action {margin-top:3px;}
+    & #coach-skip {top:auto; bottom:4px; height:40px;}
+    &:has(#coach-action.hidden) #coach-body {padding-right:68px;}
+  }
+}
+
 /* Let the claim card or coach take over from the opening directions.
    Keep notifications away from the Claim button while choosing a town. */
 @media (max-width: 900px) {
   /* One field message at a time. Critical alerts already have a banner. */
   #messages,
   #ui:has(#topbar:not(.hidden, .town-founding)):has(#messages .msg.bad) #toasts:has(.toast-bad) {
-    top: auto; right: 12px; bottom: 306px; width: min(340px, calc(100vw - 24px));
+    top: auto; right: 12px; bottom: var(--feed-bottom, 306px); width: min(340px, calc(100vw - 24px));
   }
   #ui:has(#toasts .toast-bad) #messages:has(.msg.bad) .msg,
   #messages .msg:not(:last-child), #messages .msg.bad { display: none; }
@@ -1617,6 +1744,73 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
   #ui:has(#topbar.town-founding:not(.hidden)) .coach { left: 12px !important; width: min(290px, calc(50vw - 116px)); }
   #ui:has(#topbar.town-founding:not(.hidden) #site-claim[hidden]):has(#coach.hidden) .town-hint,
   #ui:has(#topbar.town-founding:not(.hidden)) #toasts { top: 68px; bottom: auto; width: calc(50vw - 116px); }
+}
+
+/* A new level and its point share one row on phones. Keep the level
+   visible beside the button and let the open choices use the row. */
+@media (max-width: 900px) {
+  #command-deck.armored-console #upgradepanel:not(.hidden) { padding: 3px; }
+  #upgradepanel .uphead { min-height: 40px; margin-bottom: 0; font-size: 13px; }
+  #command-deck:has(#upgradepanel:not(.hidden)) #hero-level-up {
+    left: 16px;
+    bottom: calc(100% + 10px);
+    width: 70px;
+    padding: 8px 0;
+    justify-content: center;
+    animation: none;
+    transform: none;
+  }
+  #command-deck:has(#upgradepanel:not(.hidden)) .hero-level-up-number { font-size: 15px; }
+  #command-deck:has(#upgradepanel:not(.hidden)) .hero-level-up-points {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  #hero-level-up:not(.hidden) ~ #actionbar #upgradepanel:has(.uprow.hidden) .uphead {
+    margin-left: 82px; width: calc(100% - 82px);
+  }
+  #actionbar:has(#upgradepanel:not(.hidden)) #buildhint { bottom: calc(100% + 60px); }
+  #ui:has(#upgradepanel:not(.hidden)):has(#buildhint:not(.hidden)) { --feed-bottom: 340px; }
+  #ui:has(#upgradepanel:not(.hidden) .uprow:not(.hidden)) {
+    & :is(#messages, #toasts) { top: 152px !important; bottom: auto !important; }
+    & #toasts:not(:empty) ~ #messages { visibility: hidden; }
+  }
+}
+@media (max-width: 900px) and (max-height: 540px) {
+  #ui:has(#upgradepanel:not(.hidden) .uprow:not(.hidden)) :is(#messages, #toasts) {
+    top: 42px !important;
+    width: min(440px, calc(100vw - 32px)) !important;
+  }
+}
+
+/* On short landscape screens, dock the prompt beside the stance row.
+   The expanded choices occupy the lower deck. */
+@media (pointer: coarse) and (min-width: 500px) and (max-width: 760px) and (max-height: 500px) {
+  #ui:has(#upgradepanel:not(.hidden) .uprow:not(.hidden)) :is(#messages, #toasts) {
+    top: 68px !important; right: 100px !important; width: min(400px, calc(100vw - 130px)) !important;
+  }
+  #ui:has(#actionbar:not(.hidden)) #topbar { gap: 2px; }
+  #ui:has(#actionbar:not(.hidden)) #topbar .res { padding-inline: 2px; }
+  #command-deck.armored-console:has(#upgradepanel:not(.hidden)):has(#stancebar:not(.hidden)) {
+    & #upgradepanel:not(.hidden) {
+      position: fixed; left: 14px; right: auto; bottom: 12px;
+      width: 104px; max-height: 54px; z-index: 35;
+    }
+    & #hero-level-up {
+      position: fixed; left: 14px; bottom: 66px; width: 104px; padding: 1px 0;
+    }
+    & #hero-level-up .hero-level-up-number { font-size: 12px; }
+    & #upgradepanel:has(.uprow.hidden) .uphead {
+      margin: 0; width: 100%; padding: 2px; font-size: 12px;
+    }
+    & :is(#army-status, #command-slot) { margin-left: 110px; }
+    & #actionbar:has(.uprow:not(.hidden)) { z-index: 40; }
+    & #upgradepanel:not(.hidden):has(.uprow:not(.hidden)) {
+      background: #101e2b;
+      width: calc(100vw - 28px); max-height: calc(100dvh - 156px);
+    }
+    & #upgradepanel .uprow { grid-template-columns: repeat(4,minmax(0,1fr)); }
+    & #upgradepanel .upbtn { grid-template-rows: 20px auto 12px; }
+    & #buildhint { left: 0; right: auto; bottom: calc(100% + 4px); width: min(265px, 50vw); }
+  }
 }
 
 /* Shared focus and hierarchy for the title, browser, and match setup. */
@@ -2035,6 +2229,58 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
   #screen-setup.match-lobby .roomslot select {min-height:44px;}
   #screen-setup.match-lobby .match-options summary small {display:block; margin:2px 0 0;}
   #screen-setup.match-lobby :is(#s-start,.match-ready-actions:not(:empty)) {margin-inline:12px;}
+}
+
+/* Iron Rain keeps the invasion outside the four commander seats. */
+#screen-setup.match-lobby #room-roster:has(.invasion-force) {
+  gap: 7px;
+  & .invasion-force {gap: 2px 8px; padding: 5px 8px;}
+  & .room-roster-heading h3 {font-size: 17px;}
+  & .room-side-guide {margin: 0; color: #d0e1ed; font-size: 14px; line-height: 1.25;}
+  & .roomslots {gap: 6px;}
+  & .roomslot {padding: 6px; gap: 6px; align-content: center;}
+  & .room-team {text-align: end; font-size: 14px;}
+  & .roomslot[data-side="Ally"] {--side-color: #90e3c4;}
+  & .roomslot[data-side="Enemy"] {--side-color: #ffaf9c;}
+  & .roomslot[data-side] {border-left: 3px solid var(--side-color); border-style: solid;}
+  & .roomslot[data-side] b {color: var(--side-color); white-space: normal;}
+  & .bot-editor {grid-template-columns: minmax(62px, .85fr) minmax(88px, 1fr) minmax(88px, 1fr);}
+  & .bot-side {display: grid; gap: 2px; font-size: 13px; color: var(--lobby-muted);}
+  & .bot-side strong {font-size: 15px; color: var(--side-color);}
+  & .bot-editor:not(:has([data-host-team])) .bot-side {grid-column: 1 / 3;}
+  & .bot-editor label:has([data-computer-hero]) {grid-column: 1 / 3;}
+  & .bot-editor label:has([data-host-team]) {grid-column: 3;}
+  & .bot-editor select {padding-inline: 3px;}
+}
+@media(max-width: 660px) {
+  #screen-setup.match-lobby:has(.invasion-force) {
+    & .setup-scroll {padding: 8px 10px;}
+    & #mp-panel, & #room-roster {gap: 6px;}
+    & #room-roster .roomslots {grid-template-columns: minmax(0,1fr);}
+    & #room-roster .roomslot {gap: 4px 6px; padding-block: 4px;}
+    & #room-roster .roomslot label {gap: 1px;}
+  }
+}
+@media(max-width: 370px) {
+  #screen-setup.match-lobby #room-roster:has(.invasion-force) {
+    & .room-roster-heading h3, & .bot-side strong {font-size: 13px;}
+    & .roomslot select, & .roomsettings {font-size: 12px;}
+  }
+}
+@media(min-width: 500px) and (max-height: 500px) {
+  #ui:has(#screen-setup.match-lobby:not(.hidden) .invasion-force) #social-entry {
+    top: 8px; right: 12px; bottom: auto;
+  }
+  #screen-setup.match-lobby:has(.invasion-force) {
+    padding-top: max(6px, env(safe-area-inset-top));
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+    & .setuphead {margin: 0 185px 4px 0;}
+    & .setup-scroll {padding: 6px 10px;}
+    & .setup-scroll.more-below .room-side-guide::after {
+      content: "Scroll for slots ↓"; margin-left: 12px; color: #e9c983;
+    }
+    & :is(#s-start,.match-ready-actions:not(:empty)) {margin-bottom: 0; min-height: 44px; padding-block: 7px;}
+  }
 }
 
 /* Current battlefield selection keeps its own readout beside hero commands. */
@@ -2475,3 +2721,217 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
     & #build-card .bc-close { grid-area: 1 / 3; }
   }
 }
+
+/* Iron Rain. The order button stays off the aiming line. Opening a
+   transmission leaves the field live and keeps camera controls available. */
+#ui { --orders-top: 48px; }
+#ui:has(#field-orders) #combat-locations {
+  top: calc(var(--orders-top) + 48px);
+  max-width: calc(100vw - 24px); flex-wrap: nowrap;
+}
+#ui:has(#field-orders) #combat-locations button { white-space: nowrap; }
+#ui:has(#field-orders) #combat-alert { top: calc(var(--orders-top) + 50px); }
+#ui:has(#field-orders):has(#combat-locations:not(.hidden)) #combat-alert { top: calc(var(--orders-top) + 94px); }
+#ui:has(#field-orders.expanded) :is(#combat-locations, #combat-alert) { display: none; }
+#field-orders {
+  position: absolute; z-index: var(--z-hud-float); top: var(--orders-top); left: 14px;
+  max-width: calc(100vw - 28px); color: var(--ink);
+  --signal: #a4c3d6;
+}
+#field-orders.available { --signal: #ffda8b; }
+#field-orders.urgent { --signal: #86ecd9; }
+#ui:has(#overlay:not(.hidden)) #field-orders,
+#ui:has(#siege-orders[open]) #field-orders,
+#ui:has(#battle-details:not(.hidden)) #field-orders,
+#ui:has(#topbar.hidden) #field-orders,
+#field-orders [hidden] { display: none; }
+.field-toggle, .field-panel {
+  border: 1px solid color-mix(in srgb, var(--signal) 50%, transparent);
+  background: linear-gradient(115deg, #142839fa, #091421fa);
+  border-radius: 4px; box-shadow: 0 3px 10px #0005;
+}
+.field-toggle {
+  display: flex; align-items: center; gap: 10px;
+  padding: 7px 10px; min-height: 40px;
+  color: var(--signal); cursor: pointer; font: inherit;
+}
+.field-toggle::before {
+  content: ''; width: 15px; height: 18px; background: currentColor;
+  clip-path: polygon(0 0, 50% 23%, 100% 0, 100% 23%, 50% 46%, 0 23%, 0 49%, 50% 71%, 100% 49%, 100% 74%, 50% 100%, 0 74%);
+}
+.field-toggle:hover, .field-toggle:focus-visible { border-color: var(--signal); }
+.field-title { font: 700 15px var(--font-display); letter-spacing: .025em; }
+.field-hint { margin-left: auto; font-size: 13px; color: var(--ink); }
+.field-timer { font-weight: 700; font-variant-numeric: tabular-nums; }
+.field-timer:empty { display: none; }
+.field-orders.expanded { width: min(606px, 100vw - 28px); }
+.expanded .field-toggle { width: 100%; border-radius: 4px 4px 0 0; }
+.field-panel {
+  padding: 10px; border-radius: 0 0 4px 4px; border-top: 0;
+  max-height: calc(100dvh - 104px); overflow: auto; overscroll-behavior: contain;
+}
+.field-description { color: #d0deea; padding: 0 2px 9px; font-size: 14px; }
+.field-cards { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 7px; }
+.field-card {
+  --stripe: #7cdaf1;
+  display: flex; flex-direction: column; gap: 4px;
+  font: inherit; color: #d4e2eb; font-size: 14px; line-height: 1.25;
+  padding: 11px; text-align: left; background: #183047;
+  border: 1px solid #456880; border-top: 3px solid var(--stripe); border-radius: 3px;
+}
+.field-card:nth-child(2) { --stripe: #b7c699; background: #223635; }
+.field-card:nth-child(3) { --stripe: #f6c784; background: #332e28; }
+.field-card strong { color: var(--stripe); font: 700 16px var(--font-display); }
+button.field-card { cursor: pointer; }
+button.field-card:is(:hover,:focus-visible) { border-color: var(--stripe); filter: brightness(1.22); }
+.field-history { font-size: 13px; color: var(--ink-dim); padding-top: 8px; }
+#bossbar.regent-open b { color: #90ffdb; }
+#bossbar.regent-open #boss-fill { background: #339e93; }
+#bossbar.regent-strike b { color: #ffe478; }
+#bossbar:is(.regent-strike,.regent-open) b { background: #091420eb; padding: 3px 8px; }
+@media (max-width: 900px), (max-height: 580px) {
+  #ui { --orders-top: 42px; }
+  #field-orders { left: 8px; max-width: calc(100vw - 16px); }
+  .field-toggle { padding: 4px 9px; min-height: 42px; gap: 7px; }
+  .field-panel { padding: 7px; }
+  .field-description { font-size: 13px; padding-bottom: 6px; }
+  .field-card { font-size: 13px; padding: 8px; }
+}
+@media (max-width: 540px) {
+  .field-cards { grid-auto-flow: row; grid-template-columns: 1fr; gap: 5px; }
+  .field-orders.expanded { width: calc(100vw - 16px); }
+  .field-card { border-top-width: 1px; border-left: 3px solid var(--stripe); gap: 2px; }
+  #ui { --orders-top: 60px; }
+  #ui:has(#field-orders) #combat-locations button { font-size: 12px; padding: 7px 4px; }
+  #field-orders .field-panel { max-height: calc(100dvh - 152px); }
+}
+/* Leave the wrapped top bar and minimap clear during the Regent fight. */
+@media (max-width: 900px), (max-height: 580px) {
+  #ui:has(#field-orders) #bossbar {
+    top: 65px; left: 8px; transform: none; width: min(560px, calc(100vw - 116px));
+  }
+  #ui:has(#field-orders) #bossbar b { font-size: 13px; padding: 2px; }
+  #ui:has(#field-orders):has(#bossbar:not(.hidden)) { --orders-top: 105px; }
+  #ui:has(#field-orders) #combat-alert.boss { display: none; }
+}
+@media (min-width: 500px) and (max-height: 480px) {
+  #ui:has(#field-orders) #bossbar { left: 182px; width: calc(100vw - 290px); }
+  #ui:has(#field-orders):has(#bossbar:not(.hidden)) { --orders-top: 65px; }
+  #ui:has(#field-orders.expanded) #bossbar { visibility: hidden; }
+}
+
+@media (max-width: 499px) {
+  #ui:has(#field-orders) #bossbar { top: 93px; }
+  #ui:has(#field-orders):has(#bossbar:not(.hidden)) { --orders-top: 131px; }
+}
+
+/* Keep the landing pad visible beside the active siege. */
+#screen-account.title-screen {
+  display: grid; grid-template-columns: minmax(0,1fr) min(410px,44vw);
+  grid-template-rows: 1fr auto; align-items: center;
+  padding: max(64px,7vh) 7vw 5vh; gap: 16px 5vw; box-sizing: border-box;
+  background-image: linear-gradient(90deg,#04112055,transparent 40%,#030b17a8 80%),
+    linear-gradient(0deg,#050e1ae6,transparent 40%),url('assets/menu/expedition-hangar.webp');
+}
+#screen-account .title-identity { margin: 0; align-self: start; padding-top: 7vh; text-shadow: 0 2px 8px #000; }
+#screen-account .title-identity span { color: #ffe0a4; font-weight: 700; letter-spacing: .23em; }
+#screen-account .title-identity h1 { font-size: clamp(48px,6.4vw,100px); letter-spacing: .11em; }
+.title-siege, #a-join-dialog {
+  color: #f5f2e8; background: linear-gradient(130deg,#172938f7,#07131fec);
+  border: 1px solid #4a6071; border-top: 2px solid #ceb37b;
+  padding: clamp(18px,2vw,32px); border-radius: 6px;
+  box-shadow: 0 12px 48px #0006; box-sizing: border-box;
+}
+.title-siege { grid-column: 2; grid-row: 1/3; display: flex; flex-direction: column; gap: 10px; align-self: center; }
+.title-map { color: #edca8b; letter-spacing: .26em; font: 700 13px var(--font-display); }
+.title-siege h2, #a-join-dialog h2 { margin: 0; font: 650 clamp(28px,3vw,40px)/1 var(--font-display); }
+.title-siege p { margin: 0 0 8px; color: #cbd9e5; font: 15px/1.45 system-ui; }
+.title-picks { border-top: 1px solid #3a4b59; padding-top: 16px; display: grid; grid-template-columns: auto 1.2fr 1fr; align-items: end; gap: 10px; }
+#a-siege-face { object-fit: cover; background: #13202e; border: 1px solid #8a795b; border-radius: 4px; }
+.title-picks label, #a-join-dialog label { font: 600 13px system-ui; color: #b3c6d4; min-width: 0; }
+.title-siege :is(select,button), #a-join-dialog :is(input,button) {
+  box-sizing: border-box; width: 100%; border: 1px solid #4b6578; border-radius: 4px;
+  color: #eff5f9; background: #1a3143; min-height: 46px; cursor: pointer;
+  font: 650 17px var(--font-display);
+}
+.title-siege select, #a-join-dialog input { margin-top: 5px; min-height: 42px; background: #081521; padding-inline: 7px; font: 15px system-ui; }
+#a-role { color: #acc9dd; font-size: 15px; line-height: 1.2; margin-bottom: 6px; }
+#a-solo, #a-join-form button { background: linear-gradient(#f4daa1,#c49d5e); min-height: 52px; font-size: 21px; border-color: #ffe8ae; color: #101d27; }
+.title-team { display: grid; grid-template-columns: 1.15fr 1fr; gap: 8px; }
+#screen-account #a-play { background: transparent; border-color: #445866; }
+#screen-account #a-play::after { content: '  ›'; color: #eaca88; }
+#screen-account #a-world { order: 1; border: 0; min-height: 24px; font-size: 14px; color: #90a1ae; background: none; cursor: default; }
+#screen-account #a-world small { margin-left: 8px; color: inherit; }
+#screen-account :is(button:not(:disabled),select):is(:hover,:focus-visible) { filter: brightness(1.15); border-color: #ffdda3; }
+#screen-account :is(button,select,input):focus-visible { outline: 2px solid #ffda87; outline-offset: 2px; }
+.title-tools { grid-row: 2; grid-column: 1; }
+#screen-account .menu-list { flex-flow: row wrap; padding: 0; gap: 0 clamp(12px,2vw,32px); }
+#screen-account .menu-list .menu-word { min-height: 44px; font-size: 16px; letter-spacing: .06em; padding: 0; box-shadow: none; }
+#screen-account .title-status { margin: 0; max-width: none; color: #c7d4dd; }
+#screen-account .account-card { z-index: 10; }
+#a-join-dialog { width: min(390px,94vw); margin: auto; }
+#a-join-dialog::backdrop { background: #020911bb; }
+#a-join-dialog #a-join-close { float: right; width: 42px; min-height: 42px; font-size: 28px; }
+#a-join-form { margin: 24px 0 10px; }
+#a-join-form input { cursor: text; }
+#a-link-error { color: #ffbc9a; margin: 10px 0; }
+@media (max-width: 840px) and (min-height: 561px) {
+  #screen-account.title-screen { grid-template-columns: minmax(0,420px); justify-content: center; grid-template-rows: auto auto auto; align-content: safe center; padding: 64px 14px 18px; gap: 12px; }
+  #screen-account .title-identity { text-align: center; margin: 0; padding: 0; }
+  #screen-account .title-identity h1 { font-size: 44px; margin: 5px 0; }
+  .title-siege, .title-tools { grid-column: 1; grid-row: auto; }
+  .title-siege { padding: 16px; gap: 8px; }
+  #screen-account .menu-list { justify-content: space-between; }
+  #screen-account .title-status { text-align: center; }
+}
+@media (max-width: 420px) {
+  .title-picks { gap: 6px; }
+  #a-siege-face { width: 48px; height: 48px; }
+  .title-siege select { padding-inline: 2px; font-size: 14px; }
+  .title-siege button { font-size: 15px; }
+  #screen-account .menu-list .menu-word { font-size: 14px; }
+}
+@media (max-height: 560px) and (min-width: 500px) {
+  #screen-account.title-screen { padding: 55px 14px 10px; grid-template-columns: minmax(0,1fr) min(58vw,390px); gap: 4px 12px; }
+  #screen-account .title-identity { padding: 0; margin: 0; }
+  #screen-account .title-identity h1 { font-size: 34px; }
+  #screen-account .title-identity span { font-size: 10px; letter-spacing: .08em; }
+  #screen-account .menu-list { display: grid; grid-template-columns: 1fr 1fr; }
+  #screen-account .menu-list .menu-word { font-size: 13px; min-height: 36px; }
+  .title-siege { gap: 5px; padding: 9px; }
+  .title-siege h2 { font-size: 22px; }
+  .title-map, #a-role { display: none; }
+  .title-siege p { font-size: 12px; margin: 0; line-height: 1.25; }
+  .title-picks { padding: 0; border: 0; }
+  #a-siege-face { width: 44px; height: 44px; }
+  .title-siege :is(select,button), #a-solo { min-height: 34px; font-size: 15px; margin-top: 0; }
+}
+@media (max-width: 540px) and (max-height: 720px) {
+  #screen-account.title-screen { grid-template-columns: minmax(0,420px); grid-template-rows: auto auto auto; gap: 6px; padding: 54px 10px 8px; }
+  #screen-account .title-identity { padding: 0; margin: 0; text-align: center; }
+  #screen-account .title-identity h1 { font-size: 34px; margin: 3px 0; }
+  #screen-account .title-identity span { font-size: 10px; }
+  .title-siege, .title-tools { grid-column: 1; grid-row: auto; }
+  .title-siege { gap: 6px; padding: 12px; }
+  .title-siege p { margin: 0; font-size: 14px; }
+  .title-picks { padding-top: 8px; }
+  #a-role { font-size: 13px; margin: 0; }
+  .title-team button, #screen-account #a-play { min-height: 42px; }
+  #screen-account .menu-list { justify-content: space-between; gap: 4px; }
+  #screen-account .menu-list .menu-word { font-size: 13px; min-height: 38px; }
+}
+
+#screen-account #a-bots { border-color: #c0995c; color: #ffe2ac; background: #312d25; }
+.castle-rules {
+  display: flex; gap: 14px; align-items: center; color: #c4d8e6;
+  font: 14px/1.3 system-ui; max-width: 100%; min-width: 0;
+}
+#castle-mode {
+  flex: none; min-height: 44px; border: 1px solid #b49a67; border-radius: 4px;
+  padding: 6px 10px; color: #ffe0a0; background: #182635; font: 600 16px var(--font-display);
+}
+@media(max-width:640px) {
+  .castle-rules { gap: 8px; font-size: 12px; }
+  #castle-mode { padding: 3px; font-size: 14px; }
+}
+@media(max-width:389px) { .castle-rules { flex-wrap: wrap; } }

@@ -2,6 +2,45 @@
 
 Alex approved these rules on 2026-11-27 and chose the Iron Rain name, inspired by planetary invasion in Red Rising. This is the shared build/defend/conquer style for the existing standalone defense maps, not a universal requirement for every custom game. Start with the existing maps. Recreating the supplied Custom Castle Defense map is a later task, informed by Alex's narrated playthrough and map tour.
 
+## Computer commanders and invasion forces
+
+On the flagship map, the invasion sends waves independently of the four
+commander slots. After preparation, surviving fronts also send small patrols
+toward each Keep. A patrol can be intercepted before it gets there. Destroying
+the last front ends these patrols. In Team battle the last side standing wins
+even if some fronts remain.
+
+New multiplayer gates start open so a crew building walls cannot strand
+the army. Only the owner can close the gate. A closed gate blocks both
+sides and stays closed after a reload.
+
+Computer commanders claim their own sites, spend their own gold, train
+troops, cast abilities and fall back under pressure. They can reinforce
+endangered allies. Difficulty changes how many troops they gather, how
+soon they retreat and how far they travel to help. Bots keep their starting
+teams. Defend together makes all commanders allies.
+
+## The Long Siege
+
+These additions apply to new Custom Games on the flagship map (1000003),
+solo or cooperative. They exclude Battle or Ally and older saves.
+
+- The first Keep starts the orders clock. Pick one of three upgrades now,
+  another at four minutes or two broken fronts, and a final one at nine
+  minutes or five fronts, whichever comes first at each stage. The host
+  chooses for the team. Permanent choices wait for you.
+- Six relief offers arrive in a seeded order. Choose one reward within
+  25 seconds or let it pass. A pending permanent choice returns afterward.
+- Scouts set out on claim. The regular preparation window still runs.
+  In solo play, bring a hero and two different camp troop types to the
+  same stronghold for 35% extra troop damage against it. Casual and Normal
+  solo fronts start with 10% less health. Brutal adds a brute to musters.
+- Dodge the Regent's marked strike or stun it during the windup for
+  three seconds of 50% extra damage. Its windup drops from two seconds
+  to one and a half when enraged.
+- Solo Rematch keeps the hero and difficulty and rolls a new seed. The
+  results screen offers the next difficulty after a Casual or Normal win.
+
 ## Shared rules
 
 1. **Defend the economy.** Living, upgradeable buildings produce income. Resource ground requires ownership plus a living Forward Camp. Taking the flag alone does not pay periodic income. Losing the camp removes both building income and the ground's yield. One-time capture rewards and combat bounty remain.
