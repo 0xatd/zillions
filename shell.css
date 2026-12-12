@@ -2576,8 +2576,17 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
 
 /* Iron Rain. The order button stays off the aiming line. Opening a
    transmission leaves the field live and keeps camera controls available. */
+#ui { --orders-top: 48px; }
+#ui:has(#field-orders) #combat-locations {
+  top: calc(var(--orders-top) + 48px);
+  max-width: calc(100vw - 24px); flex-wrap: nowrap;
+}
+#ui:has(#field-orders) #combat-locations button { white-space: nowrap; }
+#ui:has(#field-orders) #combat-alert { top: calc(var(--orders-top) + 50px); }
+#ui:has(#field-orders):has(#combat-locations:not(.hidden)) #combat-alert { top: calc(var(--orders-top) + 94px); }
+#ui:has(#field-orders.expanded) :is(#combat-locations, #combat-alert) { display: none; }
 #field-orders {
-  position: absolute; z-index: var(--z-hud-float); top: 48px; left: 14px;
+  position: absolute; z-index: var(--z-hud-float); top: var(--orders-top); left: 14px;
   max-width: calc(100vw - 28px); color: var(--ink);
   --signal: #a4c3d6;
 }
@@ -2633,17 +2642,19 @@ button.field-card:is(:hover,:focus-visible) { border-color: var(--stripe); filte
 #bossbar.regent-strike b { color: #ffe478; }
 #bossbar:is(.regent-strike,.regent-open) b { background: #091420eb; padding: 3px 8px; }
 @media (max-width: 900px), (max-height: 580px) {
-  #field-orders { left: 8px; top: 42px; max-width: calc(100vw - 16px); }
+  #ui { --orders-top: 42px; }
+  #field-orders { left: 8px; max-width: calc(100vw - 16px); }
   .field-toggle { padding: 4px 9px; min-height: 42px; gap: 7px; }
   .field-panel { padding: 7px; }
   .field-description { font-size: 13px; padding-bottom: 6px; }
   .field-card { font-size: 13px; padding: 8px; }
-  #ui:has(#bossbar:not(.hidden)) #field-orders { top: 90px; }
+  #ui:has(#bossbar:not(.hidden)) { --orders-top: 90px; }
 }
 @media (max-width: 540px) {
   .field-cards { grid-auto-flow: row; grid-template-columns: 1fr; gap: 5px; }
   .field-orders.expanded { width: calc(100vw - 16px); }
   .field-card { border-top-width: 1px; border-left: 3px solid var(--stripe); gap: 2px; }
-  #field-orders { top: 60px; }
+  #ui { --orders-top: 60px; }
+  #ui:has(#field-orders) #combat-locations button { font-size: 12px; padding: 7px 4px; }
   #field-orders .field-panel { max-height: calc(100dvh - 152px); }
 }
