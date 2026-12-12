@@ -1631,7 +1631,7 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
 /* Keep the camp and spending buttons between Orders and the minimap.
    Fit the hero and abilities in one row so the lesson has room. */
 @media (min-width:500px) and (max-width:760px) and (max-height:500px) {
-  #ui:has(.siege-lesson:not(.hidden)) #command-deck.armored-console {
+  #ui:has(.siege-lesson:not(.hidden), #field-orders) #command-deck.armored-console {
     & #actionbar .actionmain {grid-template-columns:150px minmax(0,1fr) 72px; grid-template-rows:60px;}
     & .hud-actions {grid-area:1/2;}
     & .hud-inventory {grid-area:1/3;}
@@ -2683,7 +2683,6 @@ button.field-card:is(:hover,:focus-visible) { border-color: var(--stripe); filte
   .field-panel { padding: 7px; }
   .field-description { font-size: 13px; padding-bottom: 6px; }
   .field-card { font-size: 13px; padding: 8px; }
-  #ui:has(#bossbar:not(.hidden)) { --orders-top: 90px; }
 }
 @media (max-width: 540px) {
   .field-cards { grid-auto-flow: row; grid-template-columns: 1fr; gap: 5px; }
@@ -2706,4 +2705,9 @@ button.field-card:is(:hover,:focus-visible) { border-color: var(--stripe); filte
   #ui:has(#field-orders) #bossbar { left: 182px; width: calc(100vw - 290px); }
   #ui:has(#field-orders):has(#bossbar:not(.hidden)) { --orders-top: 65px; }
   #ui:has(#field-orders.expanded) #bossbar { visibility: hidden; }
+}
+
+@media (max-width: 499px) {
+  #ui:has(#field-orders) #bossbar { top: 93px; }
+  #ui:has(#field-orders):has(#bossbar:not(.hidden)) { --orders-top: 131px; }
 }
