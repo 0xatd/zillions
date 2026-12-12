@@ -66,7 +66,7 @@ import {eventHearingGain, hearingGain} from './audio-distance.js';
 import { spellOpponents, spellTarget, spellManaCost } from './hero-spells.js';
 import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
 import { chapterLeaderStyle, chapterIdentity, chapterFounder, CHAPTER_LEADERS, leaderAvailable, leaderRecord, recruitmentAllowed } from './chapter.js';
-import { QUICK_DEFAULTS, customGameHero, coachAdvance, coachApply, coachComplete, coachPlan, coachStep, firstSiegeRecovery, freshCoach, leaderHeroKey, localRetryHeroes, normalizeQuickSetup, pauseIntent, randomizeQuickSetup, ridePointer, fittedLabel } from './first-run.js';
+import { QUICK_DEFAULTS, botOpening, customGameHero, coachAdvance, coachApply, coachComplete, coachPlan, coachStep, firstSiegeRecovery, freshCoach, leaderHeroKey, localRetryHeroes, normalizeQuickSetup, pauseIntent, randomizeQuickSetup, ridePointer, fittedLabel } from './first-run.js';
 import { SnapshotHost, SnapshotGuest, SNAPSHOT_TICKS, snapshotsEnabled, selectSnapshotMode } from './host-snapshots.js';
 import { guestCommand } from './multiplayer-command.js';
 import { gateSupports } from './rampart-art-plan.js';
@@ -386,6 +386,20 @@ class App {
         }
       },
       onCast: (slot = 0) => this.tryCast(slot),
+      onBotOpening: expected => {
+        const opening = this._botOpening();
+        if (!opening?.action || opening.action !== expected.action || opening.plot !== expected.plot) return;
+        if (opening.action === 'view') {
+          this._openPlotOrders(opening.plot);
+          this._lookAt(...this.game.plotCenter(opening.plot));
+          this._paintBuildCard(this.myHero());
+          this.ui.focusBuildCard();
+        } else if (opening.action === 'follow') {
+          this._closeBuildPanel();
+          this._restoreHeroSelection();
+          this._orderStance('guard');
+        }
+      },
       onBuildHint: plot => {
         // The hero or crew may have moved since this button was painted.
         if (this._nearbyBuildTarget(this.myHero())?.plot !== plot) return;
@@ -11201,6 +11215,8 @@ class App {
     if (selected && this.game._ownsPlot(this.myPlayer,selected) && this.game.firstSiegePlotVisible(selected) && !this.game.plotLocked(selected)) return selected;
     const hero = this.myHero();
     if (!hero || hero.dead) return null;
+    const opening = this._botOpening();
+    if (opening?.action === 'view') return opening.plot;
     // The hint uses the pay plate, which can differ from the plot center.
     const nearby = this._nearbyBuildTarget(hero);
     if (nearby) return nearby.plot;
@@ -11267,11 +11283,21 @@ class App {
     this._buildSiteIdx = null;
   }
 
-  _paintBuildCard(hero) {
+  _botOpening() {
+    if (!this.game?.castleBotsV2 || this.replay || this.mpRole === 'spectator' || this.paused
+      || this.missionIntro || this._preparingBattlefield || !this.ui.overlayHidden()
+      || this._buildingSelection.size || this._buildSiteIdx != null || this._crewSelected
+      || this._zoneArmed || this._rallyArmed || this._attackMoveArmed || this.pendingAbility != null) return null;
+    if (this._selection.size && !this._selection.has(this.myHero()?.id)) return null;
+    return botOpening(this.game, this.myPlayer, this._buildCardOpen ? this._buildPlotId : null);
+  }
+
+  _paintBuildCard(hero, opening = null) {
     this._updateRideClaim();
     if (this.replay || !this.game || this.game.over || !this._buildCardOpen) {
       this.ui.showBuildCard(null);
-      this._paintBuildNudge(hero);
+      if (opening) this.ui.showBuildHint(null);
+      else this._paintBuildNudge(hero);
       return;
     }
     if (this._buildSiteIdx != null) { this._paintSiteCard(hero); return; }
@@ -13054,10 +13080,11 @@ class App {
 
       const mh = this.myHero();
       this.ui.showBranch(null);
-      this._paintBuildCard(mh);
+      const opening = this._botOpening();
+      this._paintBuildCard(mh, opening);
       const canOrder = !this.replay && this.mpRole !== 'spectator';
       this.ui.update(this.game, this.myPlayer, {
-        canOrder,
+        canOrder, opening,
         canClaim: canOrder && !this.paused && !this.missionIntro && !this._preparingBattlefield && this.ui.overlayHidden(),
         crewSelected: !!this._crewSelected,
         plotSelected: this._buildPlotId != null || this._buildingSelection.size > 0,
