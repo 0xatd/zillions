@@ -1,0 +1,174 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CASTLE_FLAGSHIP_ID, SIM_DT, levelById } from '../src/config.js';
+import { Game } from '../src/game.js';
+import { TerrainField } from '../src/terrain.js';
+import { tickOccupation } from '../src/castle-occupation.js';
+import { nearbyTownClaim } from '../src/claim.js';
+import { stateHash } from '../src/lockstep-hash.js';
+import { guestCommand } from '../src/multiplayer-command.js';
+import { buildShareReplay, replayShare, validateShareReplay } from '../src/share-replay.js';
+import { createSiegeDoctrine, siegeBriefing } from '../src/siege-doctrines.js';
+
+const level = levelById(CASTLE_FLAGSHIP_ID);
+const map = new TerrainField(level.seed, level.theme, { size: level.size, nests: level.nests });
+const make = (snap = null, party = ['scott'], options = {}, mode = 'campaign') =>
+  new Game(map, 'normal', party, snap, level.id, mode,
+    { rngSeed: 11, builderOpening: true, instantTownClaim: true, ...options });
+const command = (id, choice) => ({ t: 'doctrine', p: 0, id, choice });
+const snapshot = game => JSON.parse(JSON.stringify(game.snapshot()));
+const ticks = seconds => Math.round(seconds / SIM_DT);
+function found() {
+  const game = make();
+  game.inputLog = [];
+  assert.equal(siegeBriefing(game).offer, null);
+  game.exec({ t: 'found', p: 0, s: nearbyTownClaim(game) });
+  assert.ok(game.hq);
+  return game;
+}
+
+test('Only fresh builder-opening Long Siege, with seeded incidents independent of combat RNG', () => {
+  const game = make();
+  const rng = game.rng.getState();
+  const same = createSiegeDoctrine(game, null);
+  assert.deepEqual(same, game.siegeDoctrine);
+  assert.notDeepEqual(createSiegeDoctrine({ ...game, rngSeed: 42 }, null).events, same.events);
+  assert.equal(game.rng.getState(), rng);
+  assert.equal(new Set(same.events.slice(0, 3).map(e => e.type)).size, 3);
+  assert.ok(same.events.every((e, i) => !i || (e.type !== same.events[i - 1].type && e.at > same.events[i - 1].at + ticks(25))));
+  assert.equal(createSiegeDoctrine({ ...game, levelId: 1 }, null), null);
+  assert.equal(siegeBriefing(make(null, ['scott', 'danny'], {}, 'battle-or-ally')), null);
+  assert.equal(siegeBriefing(make(null, ['scott'], { builderOpening: false })), null);
+  const old = snapshot(game);
+  delete old.siegeDoctrine;
+  const legacy = make(old);
+  legacy.foundCity(0);
+  assert.equal(siegeBriefing(legacy), null);
+  assert.equal('siegeDoctrine' in legacy.snapshot(), false);
+});
+
+test('Host decisions are single-use, recorded, validated, and replay to the same hash', () => {
+  const game = found();
+  const starting = game.gold;
+  const order = command('orders-0', 'chest');
+  assert.equal(guestCommand(order, 1, 2, game), null);
+  for (const malformed of [
+    { ...order, p: 1 }, { ...order, p: undefined }, { ...order, amount: 1000 },
+    command('orders-0', 'volley'), command('orders-1', 'volley'), command('event-0', 'gold'),
+  ]) game.exec(malformed);
+  assert.equal(game.gold, starting);
+  assert.equal(game.inputLog.length, 1);
+  game.exec(order);
+  game.exec(order);
+  assert.equal(game.gold, starting + 40);
+  assert.deepEqual(game.inputLog[1], [0, order]);
+  assert.equal(game.inputLog.length, 2);
+  assert.equal(siegeBriefing(game).nextSeconds, 240);
+  game.update(SIM_DT);
+  const replay = buildShareReplay(game);
+  assert.equal(replayShare(replay, { mapFactory: () => map }).status, 'verified');
+  replay.log[1][1].p = 1;
+  assert.equal(validateShareReplay(replay).ok, false);
+});
+
+test('Incident is optional for exactly 25s, survives restore and accepts only the displayed choices', () => {
+  const game = found();
+  game.steps = game.siegeDoctrine.events[0].at - 1;
+  const starting = game.gold;
+  assert.equal(siegeBriefing(game).event, null);
+  game.steps++;
+  const { event } = siegeBriefing(game);
+  assert.equal(event.seconds, 25);
+  assert.equal(event.title, 'Supply skiffs');
+  assert.ok(siegeBriefing(game).offer, 'unclaimed doctrine remains available');
+  const saved = snapshot(game);
+  const restored = make(saved);
+  assert.equal(stateHash(restored), stateHash(game));
+  assert.deepEqual(siegeBriefing(restored), siegeBriefing(game));
+  game.steps += ticks(25);
+  game.exec(command(event.id, 'gold'));
+  assert.equal(siegeBriefing(game).event, null);
+  assert.equal(game.gold, starting);
+  restored.steps += ticks(25) - 1;
+  assert.equal(siegeBriefing(restored).event.seconds, 1);
+  restored.exec(command(event.id, 'medics'));
+  assert.ok(siegeBriefing(restored).event);
+  restored.exec(command(event.id, 'gold'));
+  restored.exec(command(event.id, 'gold'));
+  assert.equal(restored.gold, starting + 30);
+  assert.equal(siegeBriefing(restored).event, null);
+  const after = make(snapshot(restored));
+  assert.equal(siegeBriefing(after).event, null);
+  const hash = stateHash(after);
+  after.siegeDoctrine.events[0].choice = null;
+  assert.notEqual(stateHash(after), hash);
+});
+
+test('Timed milestones affect real Keep, troops and periodic repair without touching heroes', () => {
+  const game = found();
+  game.exec(command('orders-0', 'bulwark'));
+  const keep = game.hq;
+  game._damageBuilding(keep, 100);
+  assert.equal(keep.hp, keep.maxHp - 80);
+  game.steps = ticks(240) - 1;
+  assert.equal(siegeBriefing(game).nextSeconds, 1);
+  game.steps++;
+  game.exec(command('orders-1', 'armor'));
+  const troop = game._spawnUnit('ranger', keep.cx, keep.cz, null, 0);
+  game._damageUnit(troop, 10);
+  assert.equal(troop.hp, troop.maxHp - 7.5 * (1 - (troop.def.armor || 0)));
+  assert.equal(siegeBriefing(game).nextSeconds, 300);
+  game.steps = ticks(540);
+  game.exec(command('orders-2', 'repair'));
+  assert.deepEqual(siegeBriefing(game).chosen.map(o => o.key), ['bulwark', 'armor', 'repair']);
+  game.steps += ticks(5) - 1;
+  game.update(SIM_DT);
+  assert.equal(keep.hp, Math.min(keep.maxHp, keep.maxHp - 80 + keep.maxHp * 0.02));
+  assert.equal(siegeBriefing(game).offer, null);
+  assert.equal(siegeBriefing(game).nextSeconds, null);
+});
+
+test('Fast conquests unlock later stages early, with training and reinforcements on simulation ticks', () => {
+  const game = found();
+  game.exec(command('orders-0', 'muster'));
+  const camp = game.plots.find(p => p.kind === 'camp_ranger');
+  game._construct(camp);
+  camp.musterT = 10;
+  game._campT = 0;
+  game._updateCamps(SIM_DT);
+  assert.equal(camp.musterT, 10 - 0.5 * 1.25);
+  game.stats.nests = 2;
+  game.exec(command('orders-1', 'volley'));
+  game.stats.nests = 5;
+  const count = () => game.units.filter(u => u.key === 'ranger').length;
+  const before = count();
+  game.exec(command('orders-2', 'reserve'));
+  assert.equal(count(), before + 2);
+  game.steps += ticks(60) - 2;
+  game.update(SIM_DT);
+  assert.equal(count(), before + 2);
+  game.update(SIM_DT);
+  assert.equal(count(), before + 4);
+});
+
+test('Guest can found first and see choices, host orders benefit each occupied Keep exactly once', () => {
+  const party = ['scott', 'danny'];
+  const game = make(null, party);
+  for (const seat of [1, 0]) {
+    const site = map.sites.find(s => s.referenceId === ['P26', 'P13'][seat]);
+    Object.assign(game.heroes[seat], { x: site.x, z: site.z + 3 });
+    tickOccupation(game, 15);
+    assert.ok(game.hqFor(seat));
+    assert.equal(siegeBriefing(game).offer.id, 'orders-0');
+    game.steps++;
+  }
+  const before = party.map((_, i) => game.goldFor(i));
+  game.exec(command('orders-0', 'chest'));
+  assert.deepEqual(party.map((_, i) => game.goldFor(i)), before.map(gold => gold + 40));
+  game.steps = game.siegeDoctrine.events[0].at;
+  game.exec(command('event-0', 'rangers'));
+  for (const seat of [0, 1]) assert.equal(game.units.filter(u => u.key === 'ranger' && u.ownerSeat === seat).length, 2);
+  const restored = make(snapshot(game), party);
+  assert.equal(stateHash(game), stateHash(restored));
+  assert.deepEqual(siegeBriefing(game), siegeBriefing(restored));
+});

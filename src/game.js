@@ -10,6 +10,7 @@ import {
 import { fogVisionSources, HERO_VISION_RADIUS, visibleInFog } from './fog-of-war.js';
 import {occupationIntro} from './castle-capture-tutorial.js';
 import {ownedGate,setCastleGate,reinforceDoor} from './castle-gates.js';
+import { createSiegeDoctrine, resolveSiegeOrder, tickSiegeDoctrine } from './siege-doctrines.js';
 import {OCCUPATION_AWARD,captureStatus,tickOccupation} from './castle-occupation.js';
 import {CHARTER,expansionQuote,expansionAt,claimExpansion,loseExpansion} from './castle-expansions.js';
 import {newCastleRelations,offerCastleAlliance} from './castle-relations.js';
@@ -376,6 +377,7 @@ export class Game {
       else if (this.level.kitHold) this._setupCauldron();
       else this._setupStart();
     }
+    this.siegeDoctrine = createSiegeDoctrine(this, snap);
   }
 
   // The day's spec is data. Gold modifiers apply once, before the opening.
@@ -433,6 +435,7 @@ export class Game {
       gold: snapNum(this.gold),
       ...(this.castleCapture?{castleCapture:structuredClone(this.castleCapture)}:{}),
       ...(this.castleExpansions?.length?{castleExpansions:structuredClone(this.castleExpansions)}:{}),
+      ...(this.siegeDoctrine ? { siegeDoctrine: structuredClone(this.siegeDoctrine) } : {}),
       ...(this.castleRelations ? {castleRelations:structuredClone(this.castleRelations)} : {}),
       ...(this.commanderBases ? {commanderBases:structuredClone(this.commanderBases)} : {}),
       site: this.site, ...(this.commanderBases ? {commandHqId:this.hq?.id??null}:{}),
@@ -1358,7 +1361,11 @@ export class Game {
        !Number.isInteger(siteIdx) || Math.hypot(this.heroes[p].x-site.x,this.heroes[p].z-site.z)>=8))return;
     const localPlots=this._sitePlots(siteIdx,p);
     if(!localPlots.some(plot=>plot.kind==='hq'))return;
-    if(first){this.site=siteIdx;this.foundedAt=this.time;}
+    if (first) {
+      this.site = siteIdx;
+      this.foundedAt = this.time;
+      if (this.siegeDoctrine) this.siegeDoctrine.start = this.steps;
+    }
     this.plots.push(...localPlots);
     if(this.commanderBases)this.commanderBases[p].site=siteIdx;
 
@@ -2701,6 +2708,7 @@ export class Game {
     if (this._campT > 0) return;
     const step = 0.5;
     this._campT = step;
+    const training = this.siegeDoctrine?.choices[0] === 'muster' ? step * 1.25 : step;
     for (const plot of this.plots) {
       if (plot.expansionSite != null && this.plotLocked(plot)) continue;
       if (plot.tier === 0 || plot.ruined) continue;
@@ -2709,7 +2717,7 @@ export class Game {
       const standing = this.buildings.some((b) => b.plotId === plot.id && b.alive);
       if (!standing) continue;
       const every = this._campEvery(def.every);
-      plot.musterT = (plot.musterT != null ? plot.musterT : every) - step;
+      plot.musterT = (plot.musterT != null ? plot.musterT : every) - training;
       if (plot.musterT <= 0) {
         plot.musterT = every;
         this._muster(plot, def);
@@ -4512,6 +4520,10 @@ export class Game {
   // Central command entry point — local input and remote co-op players both go
   // through here, so the sim stays deterministic under lockstep.
   exec(c, { record = true } = {}) {
+    if (c?.t === 'doctrine') {
+      if (resolveSiegeOrder(this, c) && record && this.inputLog) this.inputLog.push([this.steps, { ...c }]);
+      return;
+    }
     if (record && this.inputLog && !this.over && c && typeof c === 'object') this.inputLog.push([this.steps, JSON.parse(JSON.stringify(c))]);
     if(this.castleRelations && (this.over || !(this.castleRelations.alive & (1<<(c.p??0)))))return;
     switch (c.t) {
@@ -5732,6 +5744,7 @@ export class Game {
 
   _damageBuilding(b, dmg, source = null) {
     if (!b.alive) return;
+    if (this.siegeDoctrine?.choices[0] === 'bulwark') dmg *= 0.8;
     b.hp -= dmg;
     const sourceKey = source?.type || source?.key || 'horde';
     this.stats.damageTaken[sourceKey] = (this.stats.damageTaken[sourceKey] || 0) + dmg;
@@ -5776,6 +5789,7 @@ export class Game {
     // Negative armour has to bite. Gating on `armor > 0` silently discarded
     // every doctrine drawback that traded armour away, making them free.
     if (armor) dmg *= Math.max(0.25, Math.min(1.75, 1 - armor));
+    if (!u.hero && this.siegeDoctrine?.choices[1] === 'armor') dmg *= 0.75;
     if (u.shieldHp > 0 && dmg > 0) {
       const absorb = Math.min(u.shieldHp, dmg);
       u.shieldHp -= absorb;
@@ -5861,6 +5875,7 @@ export class Game {
     this.steps++;
     this.time += dt;
     tickOccupation(this,dt);
+    if (this.siegeDoctrine?.finalAt != null) tickSiegeDoctrine(this);
     this._armyPeakSampleAt = sampleArmyPeak(
       this.units, this.stats.armyPeak, this.time, this._armyPeakSampleAt,
     );
@@ -6782,7 +6797,9 @@ export class Game {
       u.facing = Math.atan2(target.x - u.x, target.z - u.z);
       const critChance = u.auraCrit || 0;
       const crit = critChance > 0 && this.rng() < critChance;
-      const damage = weapon.dmg * (u.auraDmg || 1) * (1 + this.relicMods.troopDmg) * (crit ? 1.75 : 1);
+      let damage = weapon.dmg * (u.auraDmg || 1) * (1 + this.relicMods.troopDmg) * (crit ? 1.75 : 1);
+      if (this.siegeDoctrine?.choices[1] === 'volley') damage *= 1.3;
+      if (!enemy && this.siegeDoctrine?.choices[2] === 'sappers') damage *= 1.6;
       const hpBefore = target.hp;
       if (enemy) {
         const multiplier = combinedArms ? troopDamageMultiplier(u, enemy) : 1;
@@ -7068,7 +7085,8 @@ export class Game {
       const best = this._towerPick(b);
       if (best) {
         b.cooldown = 1 / b.def.rof;
-        const tdmg = b.def.dmg * (1 + this.relicMods.towerDmg) * (best.def.air ? 0.55 : 1);
+        let tdmg = b.def.dmg * (1 + this.relicMods.towerDmg) * (best.def.air ? 0.55 : 1);
+        if (this.siegeDoctrine?.choices[1] === 'crossfire') tdmg *= 1.4;
         const plot = this.plots.find((p) => p.id === b.plotId);
         const shotY = b.kind === 'outpost'
           ? 1.75 + (((plot && plot.tier) || 1) - 1) * 0.28
