@@ -15,10 +15,10 @@ const roles = {
   sven: [2, 'Knight', 'Stun the front line and cleave nearby enemies.'],
   axe: [2, 'Berserker', 'Draw the enemy in and finish wounded targets.'],
   turtle: [2, 'Sentinel', 'Stand between your allies and an enemy rush.'],
-  john: [2, 'Champion', 'Survive a lethal hit and turn the fight around.'],
+  john: [2, 'Champion', 'Catch a crowd in your brew to stagger and slow them.'],
   alexander: [0, 'Sharpshooter', 'Keep your distance to hit harder.'],
   scott: [2, 'Vanguard', 'Get close and stun a group with your hammer.'],
-  danny: [0, 'Skirmisher', 'Strike from afar and slip out of reach.'],
+  danny: [0, 'Skirmisher', 'Cut through rivals unseen. End the Weave to capture.'],
 };
 export function battleRole(key) {
   const [tile, role, advice] = roles[key] || roles.turtle;
@@ -57,7 +57,7 @@ const fieldText = {
   'Relief Column': 'Call scouts to visible open ground. Defend holds them there. Push sends them down the lane.',
   'Fracture Rounds': 'Hits mark enemies for 6, 8 or 10 seconds. Change distance before using Faultline for a stronger burst.',
   'The Weave': 'Slip from sight and cut through enemies. You cannot capture a post while hidden.',
-  'Last Stand': 'Raise your armor and reflect damage. Nearby guards and soldiers turn to face you.',
+  'Last Stand': 'Raise your armor and reflect attacks. Nearby guards and soldiers turn to face you.',
   'Last Call': 'Burst a keg into the crowd. Enemies standing in the puddle stagger and slow.',
 };
 export function bannerHero(hero) {

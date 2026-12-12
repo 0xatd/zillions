@@ -6043,7 +6043,7 @@ export class Game {
     const thorns = (u.def.thorns || 0) + ((mods && mods.thorns) || 0) + (u.fortifyThorns || 0);
     if (thorns > 0 && dmg > 0 && attacker && !attacker.dead) {
       this.damageZombie(attacker, dmg * thorns, u.x, u.z, null, null, false, u);
-    } else if (this.conquest && u.key === 'turtle' && thorns > 0 && dmg > 0 && !options.reflected
+    } else if (this.conquest && u.key === 'turtle' && thorns > 0 && dmg > 0 && !options.reflected && !options.spell
       && attackSource && !attackSource.dead && attackSource.plotId == null && isRivalSpellTarget(this,u,attackSource)) {
       // Reflect only damage actually dealt. Thorns cannot reflect thorns
       // back indefinitely or amplify a large overkill against a weakened hero.

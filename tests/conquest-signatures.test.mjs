@@ -124,6 +124,8 @@ test('Last Stand reflects post-armor damage once and taunts hostile troops witho
   assert.equal(hero.maxHp-hero.hp,54);
   assert.ok(Math.abs((rival.maxHp-rival.hp)-54*.47*.84)<1e-8);
   const hp = rival.hp;
+  g._damageUnit(hero,5,null,rival,{spell:true});
+  assert.equal(rival.hp,hp,'a spell tick must not trigger thorns');
   hero.shieldHp=500;
   g._damageUnit(hero,100,null,rival);
   assert.equal(rival.hp,hp,'a fully absorbed attack cannot bounce');
