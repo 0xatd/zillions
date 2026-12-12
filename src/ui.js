@@ -18,8 +18,8 @@ import {claimSiteIndex,castleClaimNotes} from './castle-claim.js';
 import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud-art.js';
 import { castleQuestObjectives } from './castle-quests.js';
 import { battlefieldAwareness } from './battlefield-awareness.js';
-import { castleBattleAlerts, isCastleBotMatch, nearestBattleMarker } from './castle-battle-alerts.js';
 import { castleCanAttackSeat } from './castle-relations.js';
+import { castleBattleAlerts, concealedCastleWarning, isCastleBotMatch, nearestBattleMarker } from './castle-battle-alerts.js';
 import { LEADER_ARCHETYPES } from './leader-archetypes.js';
 import { heroCopy, bearing } from './campaign-presentation.js';
 import { tilesLabel } from './hero-indicator.js';
@@ -3990,6 +3990,7 @@ export class UI {
     const list = game.messages;
     for (let i = list.lastIndexOf(this._feedTail) + 1; i < list.length; i++) {
       const m = list[i];
+      if (concealedCastleWarning(game, m)) continue;
       if (m.seq != null) {
         if (m.seq < this.msgSeen) continue;
         this.msgSeen = m.seq + 1;

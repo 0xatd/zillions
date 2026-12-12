@@ -3,6 +3,7 @@ import { buildCrewYard, crewYardTiles } from './crew-yard-art.js';
 import { buildPlotOutline, hudRevealDistance, plotOutlineEdges } from './plot-footprints.js';
 import { LiveHeroPortrait } from './live-hero-portrait.js';
 import { CASTLE_OCCUPATION_RADIUS } from './castle-occupation.js';
+import { castleBattleEvents } from './castle-battle-alerts.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
@@ -12043,7 +12044,7 @@ class App {
     }
     const vision=fogVisionSources(g);
     const hiddenEffects=new Set(['shot','spit','zdeath','death','groundstrike','cast','stealth']);
-    for (const e of g.events) {
+    for (const e of castleBattleEvents(g, vision)) {
       if(hiddenEffects.has(e.type)) {
         const x=e.fx??e.x,z=e.fz??e.z;
         if(Number.isFinite(x) && !visibleInFog(vision,x,z) && !(Number.isFinite(e.tx)&&visibleInFog(vision,e.tx,e.tz)))continue;

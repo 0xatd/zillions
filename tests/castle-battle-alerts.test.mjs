@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { castleBattleAlerts, nearestBattleMarker } from '../src/castle-battle-alerts.js';
+import { castleBattleAlerts, castleBattleEvents, concealedCastleWarning, nearestBattleMarker } from '../src/castle-battle-alerts.js';
 import { battlefieldAwareness } from '../src/battlefield-awareness.js';
-import { setFogViewer } from '../src/fog-of-war.js';
+import { fogVisionSources, setFogViewer } from '../src/fog-of-war.js';
+import { Game } from '../src/game.js';
 
 function match() {
   const buildings = [20, 100, 180, 260].map((cx, ownerSeat) =>
@@ -110,4 +111,30 @@ test('a camera tap chooses the closest marker within its hit area', () => {
   assert.equal(nearestBattleMarker(markers, [26, 10], 8), markers[1]);
   assert.equal(nearestBattleMarker(markers, [12, 10], 8), markers[0]);
   assert.equal(nearestBattleMarker(markers, [20, 19], 8), null);
+});
+
+test('a hidden rival hit cannot broadcast its location, but public pings and allied warnings survive', () => {
+  const g = Object.assign(match(), {
+    messages: [], events: [], stats: { damageTaken: {} },
+    emit: Game.prototype.emit, msg: Game.prototype.msg,
+  });
+  const hive = { type: 'ping', x: 280, z: 50 };
+  g.events.push(hive);
+  Game.prototype._damageBuilding.call(g, g.buildings[2], 5, g.heroes[3]);
+  const before = structuredClone(g.events);
+  assert.deepEqual(castleBattleEvents(g, fogVisionSources(g)), [hive]);
+  assert.equal(concealedCastleWarning(g, g.messages[0]), true);
+  assert.equal(concealedCastleWarning({ ...g, castleBotsV2: false }, g.messages[0]), false);
+  assert.deepEqual(g.events, before, 'the event queue is unchanged');
+  assert.equal(castleBattleEvents({ ...g, castleBotsV2: false }, []), g.events);
+  assert.equal(castleBattleEvents({ ...g, castleRelations: null }, []), g.events);
+
+  g.events.length = 0;
+  g.time += 21;
+  Game.prototype._damageBuilding.call(g, g.buildings[1], 5, g.heroes[3]);
+  const ally = castleBattleEvents(g, fogVisionSources(g));
+  assert.deepEqual(ally.map(e => e.type), ['bhit', 'ping', 'underattack']);
+  assert.equal(concealedCastleWarning(g, g.messages[1]), false);
+  assert.equal(ally[0].fx, undefined, 'a visible impact does not reveal a hidden attacker');
+  assert.ok(Number.isFinite(g.events[0].fx));
 });

@@ -14,6 +14,42 @@ export function visibleCastleRivals(game, vision) {
   return game.units.filter(u => !u.dead && u.hp > 0 && rivalInView(game, u) && visibleInFog(vision, u.x, u.z));
 }
 
+const cityWarning = '⚔️ The city is under attack!';
+const visibleWarnings = new WeakSet();
+export function concealedCastleWarning(game, message) {
+  // A long catch-up frame can discard combat effects before the feed paints.
+  // Show this otherwise anonymous message only with a local confirmation.
+  return message.text === cityWarning && game.castleRelations && isCastleBotMatch(game) && !visibleWarnings.has(message);
+}
+
+// Game._damageBuilding broadcasts its effects, paired ping and warning to
+// every seat. Keep the local presentation separate from that event log.
+export function castleBattleEvents(game, vision) {
+  const { events } = game;
+  if (!events.length || !game.castleRelations || !isCastleBotMatch(game)) return events;
+  const shown = [];
+  for (let i = 0; i < events.length; i++) {
+    const event = events[i], { type, x, z } = event;
+    const next = events[i + 1];
+    // A hive or boss can ping a public objective outside current vision.
+    const cityPing = type === 'ping' && next?.type === 'underattack' && next.x === x && next.z === z;
+    if (cityPing || type === 'underattack' || type === 'bhit' || type === 'breach' || type === 'bdestroyed') {
+      if (!visibleInFog(vision, x, z)) continue;
+      if (type === 'underattack') {
+        // The feed entry has a simulation timestamp but no coordinates.
+        const message = game.messages.findLast(m => m.t === game._uaT && m.text === cityWarning);
+        if (message) visibleWarnings.add(message);
+      }
+      if (type === 'bhit' && event.fx !== undefined && !visibleInFog(vision, event.fx, event.fz)) {
+        shown.push({ type, x, z }); // show the impact without tracing a hidden attacker
+        continue;
+      }
+    }
+    shown.push(event);
+  }
+  return shown;
+}
+
 export function nearestBattleMarker(markers, [x, z], radius) {
   let nearest = null;
   for (const marker of markers) {
