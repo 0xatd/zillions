@@ -12001,12 +12001,14 @@ class App {
     // co-op pump). Replaying hundreds of stale FX events in one frame is a
     // hitch and an air-raid of sounds — keep only the freshest burst.
     if (g.events.length > 90) {
-      // Keep world changes, the earned opening payoff and the latest local
-      // order acknowledgement, in their original order. Never replay old combat FX.
+      // A busy frame can have more effects after the finishing blow. Keep
+      // results, world changes and the latest local order in their original order.
       const older = g.events.slice(0, g.events.length - 30);
       const lastOrder = older.findLastIndex(e => e.player === this.myPlayer && ['hold', 'rally', 'orderconfirmed'].includes(e.type));
       const lastLevel = older.findLastIndex(e => e.type === 'levelup' && e.heroId === this.myHero()?.id);
-      const keep = older.filter((e, i) => e.type === 'founded' || e.type === 'firstsiege'
+      const keep = older.filter((e, i) => e.type === 'victory' || e.type === 'defeat'
+        || e.type === 'founded' || e.type === 'firstsiege'
+        || (e.type === 'expansionLost' && isBotSiege(g))
         || (e.type === 'outpostAttack' && e.player === this.myPlayer) || i === lastOrder || i === lastLevel);
       g.events.splice(0, g.events.length - 30, ...keep);
     }

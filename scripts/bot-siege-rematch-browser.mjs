@@ -82,6 +82,8 @@ try {
         const g = __app.game;
         g._destroyBuilding(g.hqFor(3), true);
         g.update(1 / 30);
+        // Batches larger than 90 events trim older visual effects.
+        g.events.push(...Array(100).fill({ type: 'gateState', player: 1, blocked: true }));
         __app._consumeEvents();
       });
       await page.locator('#toasts').getByText(/Keep fell/).waitFor();
@@ -100,9 +102,11 @@ try {
           }
           g.update(1 / 30);
         }
+        g.events.push(...Array(100).fill({ type: 'gateState', player: 1, blocked: true }));
+        g.events.push({ type: 'gateState', player: 0, blocked: true });
         __app._consumeEvents();
         const has = id => ui.nav.toasts.some(item => item.id === id);
-        const ok = !has(field) && has(account);
+        const ok = !has(field) && has(account) && !ui.nav.toasts.some(item => item.text.startsWith('Gate still open'));
         ui.nav.dismissToast(account);
         ui._paintToasts();
         return ok;
