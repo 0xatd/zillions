@@ -8,6 +8,7 @@
 // --webrtc-start requires bidirectional WebRTC at startup. A guest reload
 // may negotiate a different route. Check both ends again and print the route.
 // By default we force relay fallback, including in CI.
+// Local Long Siege invite: --long-siege-invite --custom-roster --startup-only --transport-only.
 // Live match controls: pass --live-coop-controls with --custom-roster --startup-only.
 // Combine Cinder stress with --combined-arms to verify co-op mustering.
 // Cinder stress: `node scripts/coop-e2e.mjs --siege-stress=2` or `--siege-stress=3`.
@@ -44,6 +45,10 @@ const profiledPages = [];
 const observedPages = [];
 const transportOnly = process.argv.includes('--transport-only');
 const customRoster = process.argv.includes('--custom-roster');
+const longSiegeInvite = process.argv.includes('--long-siege-invite');
+if (longSiegeInvite && (!customRoster || !process.argv.includes('--startup-only') || liveUrl || liveRealtime)) {
+  throw Error('Long Siege invite QA requires local --custom-roster --startup-only.');
+}
 const computerSeat = process.argv.includes('--computer-seat');
 const heroCombat = process.argv.includes('--hero-combat');
 const customHostKey = heroCombat ? 'sniper' : 'tynor';
@@ -533,7 +538,8 @@ try {
     await host.page.locator('#a-play').click();
     await host.page.locator('.custom-map-row').first().waitFor();
     const maps = host.page.locator('.custom-map-row');
-    await (siegePlayers ? maps.filter({ hasText: 'Cinder Wastes' }) : maps.first()).click();
+    if (longSiegeInvite) await maps.filter({ hasText: 'The Long Siege' }).first().click();
+    else await (siegePlayers ? maps.filter({ hasText: 'Cinder Wastes' }) : maps.first()).click();
     if (customRoster) {
       await host.page.locator('#cu-pick-hero summary').click();
       await host.page.locator('#play-heroes [data-key='+customHostKey+']').click();
@@ -548,6 +554,10 @@ try {
   const address = host.page.url();
   if (!address.includes('coop=')) throw new Error(`address bar lost the room: ${address}`);
   const code = new URL(invite).searchParams.get('coop');
+  if (longSiegeInvite) {
+    // A saved world hero must not overwrite the room's chosen hero on reload.
+    await host.page.evaluate(() => localStorage.setItem('zillions_profile', JSON.stringify({ ...window.__app.profile, lastHero: 'scott' })));
+  }
   await host.page.reload({ waitUntil: 'domcontentloaded' });
   await host.page.locator('#share-url').waitFor({ state: 'visible', timeout: worldArmyFixture ? 80000 : 20000 });
   await configureRender(host.page);
@@ -745,6 +755,10 @@ try {
   if (heroCombat) {
     const { verifyCoopHeroCombat } = await import('./coop-hero-combat-case.mjs');
     console.log('Co-op hero shot and cancelled channel:', await verifyCoopHeroCombat(host, guest));
+  }
+  if (longSiegeInvite) {
+    const { verifySiegeOrders } = await import('./coop-siege-orders-case.mjs');
+    await verifySiegeOrders({ host, guest, participants, probe, collectLiveHashes, configureRender });
   }
   let siegeEvidence;
   if (siegePlayers) siegeEvidence = await exerciseCinder(participants, probe);
