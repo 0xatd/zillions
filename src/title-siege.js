@@ -1,4 +1,5 @@
 import { CONQUEST_ID } from './config.js';
+import { conquestCareer } from './conquest-career.js';
 import { battleRole, fieldTeam } from './briarford.js';
 import { parseShareLocation, shareUrl } from './share-link.js';
 
@@ -30,7 +31,15 @@ export function bindSiegeTitle(ui, roster, portraits) {
     if (classic) face.src = portraits[key];
     q('.hero-medallion').hidden = classic;
     q('.hero-medallion').style.backgroundPosition = style.position;
-    q('#a-role').textContent = classic ? h.tagline : style.role + ' · ' + style.advice;
+    const role = q('#a-role');
+    role.textContent = classic ? h.tagline : style.role + ' · ' + style.advice;
+    const record = !classic && conquestCareer().heroes[key];
+    if (record) {
+      const line = document.createElement('span');
+      line.id = 'a-career';
+      line.textContent = `${h.name} on this device · ${record.wins} of ${record.games} won`;
+      role.append(line);
+    }
   };
   function choose(isSiege) {
     classic = isSiege;

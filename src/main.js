@@ -160,6 +160,7 @@ import {
   replayProblem, shareReplayPath,
 } from './share-replay.js';
 import { discardSolo, finishSolo, localScenario, saveSolo, soloSave } from './local-scenarios.js';
+import { finishConquest, noteConquestMoments } from './conquest-career.js';
 import { seedLineup } from './scenario-journey.js';
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey, screenShakeLevel } from './keybinds.js';
@@ -3880,6 +3881,9 @@ class App {
     if (this.mpRole === 'spectator') return;
     if (this._customBattle) {
       this._endExtras = { customBattle:true, local:true, grants:[], quests:[] };
+      if (this.game?.conquest && !this.replay && !this._seedRun) {
+        this._endExtras.career = finishConquest(this.game, this.myPlayer, this.netMode);
+      }
       if (this._soloSession && !this.netMode && !this.replay && !this._seedRun) {
         this._endExtras.solo = finishSolo(this._soloSession, this.game, won);
         this._soloSession = null;
@@ -12304,6 +12308,7 @@ class App {
 
   _consumeEvents() {
     const g = this.game;
+    if (g.conquest && !this.replay && !this._seedRun && this.mpRole !== 'spectator') noteConquestMoments(g, this.myPlayer);
     // The sim can run many ticks per frame (catch-up after a hidden tab, the
     // co-op pump). Replaying hundreds of stale FX events in one frame is a
     // hitch and an air-raid of sounds — keep only the freshest burst.

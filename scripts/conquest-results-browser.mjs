@@ -76,6 +76,10 @@ try {
   assert.equal(lineup.heroes[0], 'tynor');
   assert.equal(lineup.difficulty, 'brutal');
   const seed = await host.evaluate(() => __app.game.rngSeed);
+  await host.waitForFunction(() => __app.game.steps >= 15);
+  const replay = await host.evaluate(async () =>
+    (await import('/src/share-replay.js')).buildShareReplay(__app.game));
+  assert.ok(replay, 'live game can be replayed');
   await finish(host, 2);
   for (const [width, height] of [[1366,768], [844,390], [320,568], [390,844]]) {
     await host.setViewportSize({ width, height });
@@ -83,6 +87,15 @@ try {
     assert.ok(await host.locator('.conquest-results').evaluate(e =>
       e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1), 'overflow ' + width);
   }
+  assert.match(await host.locator('.conquest-career summary').textContent(), /1 of 1 won.*First victory/);
+  await host.locator('.conquest-career summary').click();
+  assert.match(await host.locator('.conquest-career').innerText(), /2 captures.*8 troops/);
+  await shot(host, 'history-390');
+  await host.setViewportSize({ width: 320, height: 568 });
+  await host.locator('#b-clear-career').scrollIntoViewIfNeeded();
+  await shot(host, 'history-320');
+  assert.ok(await host.locator('.conquest-results').evaluate(e => e.scrollWidth <= e.clientWidth + 1));
+  await host.setViewportSize({ width: 390, height: 844 });
   await host.click('#b-siege-rematch');
   await ready(host);
   assert.deepEqual(await read(host), lineup);
@@ -91,12 +104,36 @@ try {
   await shot(host, 'loss');
   await host.click('#b-restart');
   await title(host);
-  console.log('Local victory, defeat, scoreboard, fresh rematch, progress isolation and return passed.');
+  assert.match(await host.locator('#a-career').innerText(), /Tynor.*1 of 2 won/);
+  await shot(host, 'title');
+  await host.selectOption('#a-hero', 'draco');
+  assert.equal(await host.locator('#a-career').count(), 0);
+  await host.selectOption('#a-hero', 'tynor');
+  assert.match(await host.locator('#a-career').innerText(), /1 of 2 won/);
+  console.log('Local victory, defeat, scoreboard, fresh rematch, progression isolation and hero records passed.');
+  await host.evaluate(raw => __app.startReplay(raw), replay);
+  await host.locator('#replay-seed').click();
+  await ready(host);
+  assert.deepEqual(await read(host), lineup);
+  assert.ok(await host.evaluate(seed => __app.game.rngSeed === seed && __app._seedRun, seed));
+  await finish(host, 2);
+  assert.equal(await host.locator('.conquest-career, #b-siege-rematch').count(), 0);
+  await host.click('#b-restart');
+  await title(host);
+  assert.match(await host.locator('#a-career').innerText(), /1 of 2 won/);
+  console.log('Play this seed retained the full roster without updating the local record.');
+  await host.setViewportSize({ width: 1280, height: 800 });
+  await host.click('#a-conquest');
+  await ready(host);
+  await finish(host, 2);
+  await host.locator('.conquest-career summary').click();
+  await shot(host, 'history-desktop');
+  host.once('dialog', dialog => dialog.accept());
+  await host.click('#b-clear-career');
+  assert.match(await host.locator('.conquest-career').innerText(), /cleared/);
+  assert.ok(await host.evaluate(() => !localStorage.getItem('zillions:conquest:career:1')));
+  console.log('Explicitly clearing the local record passed.');
   if (!process.argv.includes('--local-only')) {
-    await host.setViewportSize({ width: 1280, height: 800 });
-    await host.click('#a-conquest');
-    await ready(host);
-    await finish(host, 2);
     await host.click('#b-conquest-invite');
     await host.locator('#share-url').waitFor();
     console.log('Room opened.');

@@ -1,4 +1,4 @@
-import { DIFFICULTY } from './config.js';
+import { DIFFICULTY, HEROES } from './config.js';
 import { formatTime } from './utils.js';
 import { battleRole } from './briarford.js';
 import { castleSideResult } from './castle-relations.js';
@@ -30,7 +30,7 @@ export function conquestReport(game, seat) {
   };
 }
 
-export function conquestResultsHtml(game, seat, { invite, rematch }, escape) {
+export function conquestResultsHtml(game, seat, { invite, rematch, career }, escape) {
   const { teams, won, draw, outcome } = conquestReport(game, seat);
   return `<div class="panel endpanel conquest-results ${draw ? 'draw' : won ? 'win' : 'lose'}">
     <p class="result-map">Briarford · 2 vs 2 · ${formatTime(game.time)}</p>
@@ -59,5 +59,36 @@ export function conquestResultsHtml(game, seat, { invite, rematch }, escape) {
       <button class="startbtn" id="b-restart" type="button">Back to title</button>
     </div>
     <p id="replay-share-note" class="tagline hidden"></p>
+    ${career ? careerHtml(career, escape) : ''}
   </div>`;
+}
+
+function careerHtml(career, escape) {
+  if (career.unavailable) return '<p class="conquest-again">Your browser could not save this result.</p>';
+  const { heroes, total, recent, earned, badges, moments } = career;
+  const times = [['First order', moments.order], ['First takedown', moments.takedown], ['First team capture', moments.post]]
+    .filter(([,seconds]) => Number.isFinite(seconds)).sort((a,b) => a[1] - b[1]);
+  times.push(['Finish', recent[0].seconds]);
+  return `<details class="conquest-career">
+    <summary>Local record · ${total.wins} of ${total.games} won${earned.length ? ' · ★ ' + earned[0] : ''}</summary>
+    <div class="career-moments">${times.map(([name, seconds]) =>
+      `<span>${name} <b>${formatTime(seconds)}</b></span>`).join('')}</div>
+    <p>Team totals · ${total.captures} ${total.captures === 1 ? 'capture' : 'captures'} · ${total.troops} troops from posts</p>
+    ${badges.length ? `<ul class="career-badges">${badges.map(b =>
+      `<li>${earned.includes(b) ? 'New · ' : ''}★ ${b}</li>`).join('')}</ul>` : ''}
+    <table class="career-heroes" aria-label="Hero records on this device">
+      <thead><tr><th>Hero</th><th>Games</th><th>Wins</th><th>Kills / Deaths / Assists</th></tr></thead>
+      <tbody>${Object.entries(heroes).map(([key, h]) => `<tr><th scope="row">${escape(HEROES[key].name)}</th>
+        <td>${h.games}</td><td>${h.wins}</td><td>${h.kills} / ${h.deaths} / ${h.assists}</td></tr>`).join('')}</tbody>
+    </table>
+    <h2>Recent matches</h2>
+    <ol class="career-games">${recent.map(r =>
+      `<li><b>${r.draw ? 'Draw' : r.won ? 'Victory' : 'Defeat'}</b>
+        <span>${escape(HEROES[r.hero].name)} · ${r.network ? 'Online' : 'Bots'} · ${DIFFICULTY[r.diff].label}</span>
+        <time>${formatTime(r.seconds)}</time>
+        <small>${r.kills} / ${r.deaths} / ${r.assists} · Team captures ${r.captures} · Troops ${r.troops}</small></li>`).join('')}
+    </ol>
+    <p>Saved on this device only. Badges give no battle bonuses.</p>
+    <button type="button" id="b-clear-career">Clear local record</button>
+  </details>`;
 }

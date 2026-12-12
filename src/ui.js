@@ -2,6 +2,7 @@ import { chatSender, hiddenPlayer, protectChatLine, restorePlayers } from './pla
 import { drawBanners, updateBanners } from './conquest-hud.js';
 import { battleRole, bannerHero, fieldTeam } from './briarford.js';
 import { conquestResultsHtml } from './conquest-results.js';
+import { clearConquestCareer } from './conquest-career.js';
 import { bindSiegeTitle } from './title-siege.js';
 import { siegeBriefing } from './siege-doctrines.js';
 import { botSiegeResult } from './bot-siege-results.js';
@@ -5708,7 +5709,7 @@ export class UI {
       : extra?.customBattle || extra?.seedRun ? '' : ` Best: ${best}.`;
     const harder = rematch && !game.conquest && !bots && won && ({ casual: 'normal', normal: 'brutal' })[game.diffKey];
     this._endMission = { won, mode, levelId: lv.id };
-    ov.innerHTML = game?.conquest ? conquestResultsHtml(game, seat, { invite, rematch }, escapeHtml) : `
+    ov.innerHTML = game?.conquest ? conquestResultsHtml(game, seat, { invite, rematch, career: extra?.career }, escapeHtml) : `
       <div class="panel endpanel ${won ? 'win' : 'lose'}">
         <p class="result-map">${escapeHtml(lv.name)}${bots ? ` · ${bots.mode} · ${DIFFICULTY[game.diffKey].label}` : ''}</p>
         <h1>${draw ? 'DRAW' : daily ? (won ? 'THE DAY IS HELD' : 'THE DAY IS LOST')
@@ -5790,6 +5791,18 @@ export class UI {
     this._showScreen('results');
     this.setEndRewards(extra);
     ov.querySelector('#b-restart').onclick = () => this.cb.onRestart();
+    const clear = ov.querySelector('#b-clear-career');
+    if (clear) clear.onclick = () => {
+      if (!window.confirm('Clear all Conquest records and badges on this device? Your solo saves will stay.')) return;
+      if (clearConquestCareer()) {
+        const panel = clear.closest('details');
+        const message = document.createElement('p');
+        message.className = 'conquest-career';
+        message.setAttribute('role', 'status');
+        message.textContent = 'Conquest record cleared on this device.';
+        panel.replaceWith(message);
+      } else this.showBanner('This browser could not clear the record.', 'bad', 4000);
+    };
     const inviteFriends = ov.querySelector('#b-conquest-invite');
     if (inviteFriends) inviteFriends.onclick = () => this.cb.onConquestInvite();
     if (next) ov.querySelector('#b-next-scenario').onclick = () => this.cb.onNextScenario?.();
