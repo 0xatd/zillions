@@ -30,7 +30,8 @@ export function recordHeroDamage(game, target, source) {
     game.heroes[seat].heroAssists++;
     assists.push(seat);
   }
-  const available = game.steps >= target.heroRewardStep;
+  // The opening duel awards the site. It cannot be farmed for XP.
+  const available = game.steps >= target.heroRewardStep && !!game.hqFor(victim);
   const reward = (seat, amount) => {
     const hero = game.heroes[seat];
     if (!available || !fought(seat) || hero.dead || hero.level >= HERO_MAX_LEVEL) return 0;

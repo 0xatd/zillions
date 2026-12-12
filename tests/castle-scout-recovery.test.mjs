@@ -11,6 +11,9 @@ import { tickOccupation } from '../src/castle-occupation.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { commandCastleComputer } from '../src/castle-computer.js';
 import { raidTarget } from '../src/castle-rival-combat.js';
+import { scoutRide } from '../src/castle-scout-orders.js';
+import { combatTarget, spellOpponents } from '../src/hero-spells.js';
+import { buildShareReplay, replayShare } from '../src/share-replay.js';
 
 enableLocalCastleTrial();
 const level = levelById(CASTLE_FLAGSHIP_ID);
@@ -25,6 +28,131 @@ function held(seed=428) {
  tickOccupation(g,15); return g;
 }
 
+function scouts(seed = 428, snap = null) {
+  const roster = party.map(({k, team}) => ({k, team}));
+  const game = new Game(map, 'normal', roster, snap, level.id, 'battle-or-ally', { rngSeed: seed });
+  if (!snap) game.zombies = [];
+  setFogViewer(game, 0);
+  return game;
+}
+
+function run(game, frames) {
+  for (let i = 0; i < frames; i++) game.update(SIM_DT);
+}
+
+test('fixed pairs arrive near their teammate, including interleaved seats, and resume identically', () => {
+  const g = make(428);
+  const distance = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1]);
+  for (const seed of [0, 43, 428, 999, 0xffffffff]) {
+    const arrivals = sides => castleScoutArrivals(map, g.nests, g.nodes, 4, seed, sides);
+    const [a,b,c,d] = arrivals([0,0,1,1]);
+    assert.deepEqual(arrivals([0,1,0,1]), [a,c,b,d]);
+    assert.deepEqual(arrivals(), arrivals([0,1,2,3]));
+    assert.deepEqual(a, arrivals()[0]);
+    assert.ok(Math.max(distance(a,b),distance(c,d)) < 135);
+    assert.ok(Math.min(distance(a,c),distance(a,d),distance(b,c),distance(b,d)) > 84);
+    if (seed === 428) assert.deepEqual(g.heroes.map(h => [h.x,h.z]), [a,b,c,d]);
+  }
+  assert.equal(stateHash(g), stateHash(make(0, g.snapshot())));
+});
+
+test('the chosen founding route and all four paired starts reproduce from a shared replay', () => {
+  const g = make(428);
+  setFogViewer(g,0);
+  g.inputLog = [];
+  const { x,z,index } = scoutRide(g,0);
+  g.exec({ t:'horder', p:0, k:'move', x,z });
+  run(g,24*30);
+  assert.equal(g.commanderBases[0].site,index);
+  assert.equal(new Set(g.commanderBases.map(b=>b.site)).size,4);
+  assert.ok(g.commanderBases.every(b=>b.site>=0));
+  const replay = buildShareReplay(g);
+  assert.equal(replay.log.length,1,'bot orders must stay out of the input log');
+  const result = replayShare(replay);
+  assert.equal(result.status,'verified');
+  assert.equal(result.hash,stateHash(g));
+});
+
+test('two scouts can fight over a neutral circle, leave to cancel attacks, or settle the capture by combat', () => {
+  const g = scouts(), [hero, ally, rival] = g.heroes;
+  arrive(hero, refs[0], -4);
+  arrive(rival, refs[0], 4);
+  assert.equal(g.captureStatus(0).state, 'contested');
+  assert.equal(combatTarget(g,hero,rival.id), rival);
+  assert.ok(spellOpponents(g,hero).includes(rival));
+  assert.equal(combatTarget(g,hero,ally.id), null);
+  assert.notEqual(scoutRide(g,0).index, refs[0]);
+  g.exec({t:'horder',p:0,k:'attack',id:rival.id,x:rival.x,z:rival.z});
+  g.exec({t:'horder',p:2,k:'attack',id:hero.id,x:hero.x,z:hero.z});
+  run(g, 9);
+  assert.equal(hero.attackShots[0]?.rival, true);
+  const copy = scouts(0,g.snapshot());
+  const retreat = scouts(0,g.snapshot());
+  const [archer,,escape] = retreat.heroes;
+  arrive(escape,refs[0],9);
+  assert.equal(combatTarget(retreat,archer,escape.id), null);
+  assert.equal(spellOpponents(retreat,archer).includes(escape), false);
+  run(retreat,30);
+  assert.equal(archer.orderId,null);
+  assert.equal(escape.hp,escape.maxHp);
+  assert.equal(scoutRide(retreat,0),null);
+  for (const game of [g,copy]) run(game, 30*30);
+  assert.equal(stateHash(g),stateHash(copy));
+  assert.equal(rival.heroKills, 1);
+  assert.equal(rival.xp, 0);
+  assert.equal(g.commanderBases[2].site, refs[0]);
+  assert.ok(!hero.dead && !g.hqFor(0));
+  assert.ok(scoutRide(g,0));
+});
+
+test('a protected scout can leave a founded rival for a fresh ruin without revealing hidden positions', () => {
+  const g = scouts(), [hero, ally, rival, other] = g.heroes;
+  arrive(rival, refs[2]);
+  tickOccupation(g, 15);
+  arrive(hero, refs[0], -2);
+  arrive(rival, refs[0], 2);
+  assert.equal(g.captureStatus(0).state,'contested');
+  assert.equal(combatTarget(g,hero,rival.id), null);
+  assert.equal(combatTarget(g,rival,hero.id), null);
+  run(g,60);
+  assert.equal(hero.hp,hero.maxHp);
+  assert.equal(rival.hp,rival.maxHp);
+  const route = scoutRide(g,0);
+  assert.notEqual(route.index, refs[0]);
+  arrive(other,route.index);
+  assert.deepEqual(scoutRide(g,0), route, 'an enemy in darkness cannot change the suggested site');
+  arrive(ally,route.index,10);
+  assert.notEqual(scoutRide(g,0).index,route.index,'a newly visible enemy changes the choice');
+  arrive(other,refs[3]);
+  g.exec({t:'horder',p:1,k:'move',x:route.x,z:route.z});
+  assert.notEqual(scoutRide(g,0).index,route.index,'avoid a teammate’s destination');
+  const safe = scoutRide(g,0);
+  g.exec({t:'horder',p:0,k:'move',x:safe.x,z:safe.z});
+  assert.equal(scoutRide(g,0),null);
+  for(let i=0;i<90*30&&!g.hqFor(0);i++)g.update(SIM_DT);
+  assert.equal(g.commanderBases[0].site,safe.index);
+});
+
+test('a bot yields even a partial claim to an established army blocking the circle', () => {
+  const g = make(428), [,bot,rival] = g.heroes;
+  g.zombies = [];
+  arrive(rival,refs[2]);
+  tickOccupation(g,15);
+  arrive(bot,refs[0]);
+  tickOccupation(g,4);
+  assert.equal(g.captureStatus(1).claimant,1);
+  arrive(rival,refs[0],3);
+  commandCastleComputer(g,1);
+  assert.equal(bot.orderKind,'move');
+  const target = map.sites.findIndex(s => s.x === bot.orderX && s.z === bot.orderZ);
+  assert.ok(target >= 0 && target !== refs[0]);
+  const copy = make(0, g.snapshot());
+  for (const game of [g,copy]) {
+    commandCastleComputer(game,1);
+    assert.equal(game.heroes[1].orderX,map.sites[target].x);
+  }
+  assert.equal(stateHash(copy),stateHash(g));
+});
 
 test('an outpost keeps its commander, local crew and revived hero after the main Keep falls', () => {
   const g = held();
@@ -43,6 +171,17 @@ test('an outpost keeps its commander, local crew and revived hero after the main
   assert.deepEqual(crew.approved, []);
   assert.deepEqual(crew.manualQueue, []);
   assert.ok(Math.hypot(crew.x - hall.cx, crew.z - hall.cz) < 8);
+  const oldSave = g.snapshot();
+  for (const h of oldSave.heroes) delete h.heroKills;
+  Object.assign(oldSave.commanderBases[seat].crew, {
+    x:old.cx, z:old.cz, approved:[old.plotId], manualQueue:[old.plotId], job:{id:old.plotId}
+  });
+  const recovered = make(0,oldSave);
+  const repaired = recovered.commanderBases[seat].crew;
+  assert.equal(repaired.job,null);
+  assert.deepEqual(repaired.approved,[]);
+  assert.ok(Math.hypot(repaired.x - hall.cx, repaired.z - hall.cz) < 8);
+  assert.equal(stateHash(recovered),stateHash(make(0,recovered.snapshot())));
   const copy = make(0, g.snapshot());
   assert.equal(stateHash(copy), stateHash(g));
   for (const game of [g, copy]) {

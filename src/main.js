@@ -3,6 +3,7 @@ import { buildCrewYard, crewYardTiles } from './crew-yard-art.js';
 import { buildPlotOutline, hudRevealDistance, plotOutlineEdges } from './plot-footprints.js';
 import { LiveHeroPortrait } from './live-hero-portrait.js';
 import { CASTLE_OCCUPATION_RADIUS } from './castle-occupation.js';
+import { scoutRide } from './castle-scout-orders.js';
 import { castleBattleEvents } from './castle-battle-alerts.js';
 import { raidTarget } from './castle-rival-combat.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
@@ -457,9 +458,11 @@ class App {
         this._showOrderMarker(q.x, q.z, k);
       },
       onRideRuin: index => {
-        const g = this.game, p = this.myPlayer, site = g?.map.sites[index];
-        if (!site || !g.castleBotsV2 || !g.canFound(p) || g.captureStatus(p)) return;
-        const q = quantizeOrder(site.x, site.z + 3);
+        const g = this.game, p = this.myPlayer;
+        if (!g || this.paused || !this.ui.overlayHidden()) return;
+        const route = scoutRide(g, p);
+        if (!route || route.index !== index) return;
+        const q = quantizeOrder(route.x, route.z);
         this.issue({t:'horder',p,k:'move',...q});
         this._showOrderMarker(q.x,q.z,'move');
       },
@@ -11270,7 +11273,7 @@ class App {
       this.game.units.some(unit => unit.id === id && !unit.hero && !unit.dead && unit.hp > 0));
     const hero = this.game.heroes[this.myPlayer];
     if (target != null && this.game.castleRelations && !combatTarget(this.game, hero, target)) {
-      this.ui.showFieldBanner('Both commanders need a Keep before they can fight.', 'info', 2200);
+      this.ui.showFieldBanner('Scouts can duel only in the same empty ruin.', 'info', 2200);
       return;
     }
     if (target != null && hero && !canShootEnemy(hero, point)) {

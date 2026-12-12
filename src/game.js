@@ -1014,6 +1014,14 @@ export class Game {
     }
     this.units.sort((a, b) => (a._restoreOrder ?? 0) - (b._restoreOrder ?? 0));
     for (const u of this.units) delete u._restoreOrder;
+    // Before the rival takedown counters, saves could keep a displaced
+    // builder and deleted plot IDs at a fallen Keep. Repair those saves
+    // only. Current saves retain in-progress outpost jobs and routes.
+    if (this.castleCapture && this.castleRelations && snap.heroes[0]?.heroKills == null) {
+      this.commanderBases.forEach((base,p) => {
+        if (base.site < 0 && base.crew && this.hqFor(p)?.expansionHall) this._maybeLastCenterLost(p, true);
+      });
+    }
     if (hadDirectArmyOrders && (this.stance === 'defend' || this.stance === 'rally')) this._anchorDefense();
     if (snap.v < 20) {
       const defenders = this.units.filter(unit => !unit.hero && this.stanceFor(unit.ownerSeat) === 'defend'
@@ -1138,7 +1146,7 @@ export class Game {
     this.claims = [];
     this.foundedAt = null;
     const spawns = this.level.castleFlagship
-      ? castleScoutArrivals(this.map, this.nests, this.nodes, this.heroSetups.length, this.rngSeed)
+      ? castleScoutArrivals(this.map, this.nests, this.nodes, this.heroSetups.length, this.rngSeed, this.castleRelations?.sides)
       : this._frontierSpawnPoints(this.heroSetups.length);
     this.heroSetups.forEach((e, i) => this._spawnHero(e.k, spawns[i][0], spawns[i][1], e.camp));
     this._scatterCreeps();
@@ -3022,7 +3030,7 @@ export class Game {
         const crew = this.commanderBases[p].crew;
         if (crew) {
           const remaining = new Set(this.plots.filter(q => q.ownerSeat === p).map(q => q.id));
-          crew.approved = crew.approved.filter(id => remaining.has(id));
+          crew.approved = (crew.approved || []).filter(id => remaining.has(id));
           if (crew.manualQueue) crew.manualQueue = crew.manualQueue.filter(id => remaining.has(id));
           if (!remaining.has(crew.job?.id)) {
             [crew.x, crew.z] = this._commanderRevive(this.heroes[p]);
@@ -5064,7 +5072,7 @@ export class Game {
     }
     // A scout can die before founding. The global HQ may be a rival's
     // Keep. Try the seeded arrival, skipping approaches now held by rivals.
-    const arrivals = castleScoutArrivals(this.map, this.nests, this.nodes, this.heroSetups.length, this.rngSeed);
+    const arrivals = castleScoutArrivals(this.map, this.nests, this.nodes, this.heroSetups.length, this.rngSeed, this.castleRelations?.sides);
     const hostile = this.buildings.filter(b => b.alive && (b.kind === 'hq' || b.expansionHall)
       && !seatAllied(this, seat, b.ownerSeat));
     for (let i = 0; i < arrivals.length; i++) {
@@ -5178,7 +5186,7 @@ export class Game {
       const range = this.heroRange(h);
       if (this.castleRelations) {
         const p = unitSeat(this, h);
-        if (this.hqFor(p) && rivalContact(this, p, h.x, h.z, range, h)) {
+        if (rivalContact(this, p, h.x, h.z, range, h)) {
           h.moving = false;
           return;
         }
@@ -6931,7 +6939,7 @@ export class Game {
           }
         } else if (keep && Math.hypot(keep.cx-u.x,keep.cz-u.z)<=range+keep.size*.5) {
           target = keep;
-        } else if (this.hqFor(p)) {
+        } else if (u.hero || this.hqFor(p)) {
           target = rivalContact(this, p, u.x, u.z, range, u);
         }
         if(target){

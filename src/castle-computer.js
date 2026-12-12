@@ -1,7 +1,7 @@
 // All decisions are derived from the current match. No private bot state,
 // additional random draws or client-local fog caches survive between turns.
 import { simulationCoordinate } from './simulation-coordinate.js';
-import { raidTarget, scoutsSeeBuilding, seatAllied } from './castle-rival-combat.js';
+import { raidTarget, scoutsSeeBuilding, seatAllied, unitSeat } from './castle-rival-combat.js';
 import { CASTLE_OCCUPATION_RADIUS } from './castle-occupation.js';
 import { HERO_VISION_RADIUS, TROOP_VISION_RADIUS } from './fog-of-war.js';
 import { abilityCooldown, heroAbilities, heroAbilityUnlocked } from './hero-abilities.js';
@@ -41,9 +41,19 @@ function occupy(game, seat, hero, order) {
   // Occupation is automatic. Respect allies already holding a circle and
   // yield to an earlier arrival instead of contesting it indefinitely.
   const sites = game.map.sites.filter((site, index) => {
-    if (game.commanderBases.some(b => b.site === index) || game.expansionAt(index)?.state === 'held') return false;
+    if (game.commanderBases.some(b => b.site === index)) return false;
+    // An ally on the way has first choice. Other teams' orders are private.
+    if (game.heroes.some((other, p) => p !== seat && !other.dead && seatAllied(game, seat, p)
+      && other.orderKind === 'move' && !game.hqFor(p) && (p < seat || !game.computerSeats[p])
+      && distance2({x:other.orderX,z:other.orderZ},site) < CASTLE_OCCUPATION_RADIUS ** 2)) return false;
+    const expansion = game.expansionAt(index);
+    if (expansion?.state === 'held' && seatAllied(game, seat, expansion.ownerSeat)) return false;
     // Do not infer enemy positions outside this commander's own vision.
     if (distance2(hero, site) > (HERO_VISION_RADIUS - CASTLE_OCCUPATION_RADIUS) ** 2) return true;
+    // Established armies cannot fight a scout. Do not stand forever even
+    // if we were the first claimant when they arrived.
+    if (expansion?.state === 'held' || game.units.some(u => !u.dead && !game.alliedUnits(hero, u)
+      && distance2(u,site) < CASTLE_OCCUPATION_RADIUS ** 2 && game.hqFor(unitSeat(game,u)))) return false;
     const claimant = game.castleCapture[index]?.claimant;
     if (claimant != null) return claimant === seat;
     return !game.heroes.some((other, p) => p !== seat && !other.dead

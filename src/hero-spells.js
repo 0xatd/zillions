@@ -1,7 +1,6 @@
 import { simulationCoordinate } from './simulation-coordinate.js';
 import { applyUnitBuff, unitBuffMod } from './combat-buffs.js';
-import { castleCanAttackSeat } from './castle-relations.js';
-import { unitSeat } from './castle-rival-combat.js';
+import { rivalCanEngage, unitSeat } from './castle-rival-combat.js';
 // Deterministic multi-slot spell runtime. Pending casts are plain data and
 // belong to the hero snapshot, never to renderer timers or DOM callbacks.
 import {heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, setAbilityCooldown} from './hero-abilities.js';
@@ -35,9 +34,7 @@ export function collectEssence(game, hero, enemy) {
 
 export function isRivalSpellTarget(game, hero, target) {
   if (!game.castleRelations) return false;
-  const from = unitSeat(game, hero), to = unitSeat(game, target);
-  return castleCanAttackSeat(game.castleRelations, from, to)
-    && !!game.hqFor(from) && !!game.hqFor(to);
+  return rivalCanEngage(game, unitSeat(game, hero), hero, target);
 }
 
 export function spellOpponents(game, hero) {

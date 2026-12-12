@@ -1,6 +1,7 @@
 // Deliberate raids are siege orders against a rival's Keep, not damage
 // packets. Neither a peer's cursor nor the renderer chooses range or damage.
 import {loseExpansion} from './castle-expansions.js';
+import {sameNeutralRuin} from './castle-occupation.js';
 import {canShootEnemy} from './combined-arms.js';
 import {castleCanAttackSeat,eliminateCastleSeat,castleSideResult} from './castle-relations.js';
 import {HERO_VISION_RADIUS,TROOP_VISION_RADIUS} from './fog-of-war.js';
@@ -37,13 +38,20 @@ export function raidTarget(g,p,to,visible=false,site=null){
  if(visible && !g.level?.conquest && !scoutsSeeBuilding(g,p,b))return null;
  return b;
 }
+// Before founding, a scout can settle a standoff with another scout in
+// the same circle. Leaving it breaks pursuit and invalidates flying shots.
+export function rivalCanEngage(g,from,shooter,target){
+ const to=unitSeat(g,target);
+ if(!castleCanAttackSeat(g.castleRelations,from,to))return false;
+ if(g.hqFor(from))return !!g.hqFor(to);
+ return !g.hqFor(to) && sameNeutralRuin(g,shooter,target);
+}
 export function rivalContact(g,from,x,z,range,shooter=null){
  if(!g.castleRelations)return null;let best=null,d2=range*range;
  for(const u of g.units){
   const d=(u.x-x)**2+(u.z-z)**2;
   if(u.dead||u.hp<=0||d>d2||(best&&d===d2)||(shooter&&!canShootEnemy(shooter,u)))continue;
-  const p=unitSeat(g,u);
-  if(!castleCanAttackSeat(g.castleRelations,from,p)||!g.hqFor(p))continue;
+  if(!rivalCanEngage(g,from,shooter,u))continue;
   d2=d;best=u;
  }
  return best;

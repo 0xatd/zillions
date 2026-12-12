@@ -27,6 +27,7 @@ import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud
 import { castleQuestObjectives } from './castle-quests.js';
 import { battlefieldAwareness } from './battlefield-awareness.js';
 import { raidTarget } from './castle-rival-combat.js';
+import { scoutRide } from './castle-scout-orders.js';
 import { castleBattleAlerts, concealedCastleWarning, nearestBattleMarker } from './castle-battle-alerts.js';
 import { LEADER_ARCHETYPES } from './leader-archetypes.js';
 import { heroCopy, bearing } from './campaign-presentation.js';
@@ -3535,7 +3536,7 @@ export class UI {
         const focused = hero?.focusId === rival.id;
         const limited = hero && !canShootEnemy(hero, rival);
         const focus = game.canFocusEnemy(hero, rival);
-        const order = !attackable ? 'Both commanders need a Keep to fight.'
+        const order = !attackable ? 'Scouts can duel only in the same empty ruin.'
           : limited ? 'Use a ranged weapon against flyers.'
           : hero?.orderId === rival.id ? 'Pursuing. Clear to hold position.'
           : focused ? 'Focusing in range. Clear for automatic attacks.'
@@ -4234,26 +4235,19 @@ export class UI {
       button.onclick = opening.action ? () => this.cb.onBotOpening(opening) : null;
       return;
     }
-    const hero = game.heroes[p];
-    if (!state && canRide && game.castleBotsV2 && game.castleCapture && !game.over && hero && !hero.dead && hero.orderKind !== 'move') {
-      // Use public map markers only. Occupation and fog still resolve on arrival.
-      let index = -1, distance = Infinity;
-      for (const [i, site] of game.map.sites.entries()) {
-        if (game.commanderBases.some((b, seat) => b.site === i && (!game.castleRelations || game.castleRelations.sides[p] === game.castleRelations.sides[seat]))) continue;
-        const d = Math.hypot(hero.x - site.x, hero.z - site.z);
-        if (d < distance) { index = i; distance = d; }
-      }
-      if (index >= 0) {
-        box.hidden = false;
-        const site = game.map.sites[index], ride = box.querySelector('button');
-        box.querySelector('b').textContent = castleClaimNotes[site.referenceId]?.[0] || site.name || 'Nearest ruin';
-        box.querySelector('span').textContent = 'Hold for 15s to found your Keep';
-        box.querySelector('progress').hidden = true;
-        ride.hidden = false;
-        ride.textContent = 'Ride to ruin';
-        ride.onclick = () => this.cb.onRideRuin(index);
-        return;
-      }
+    const route = canRide && scoutRide(game, p, state);
+    if (route) {
+      box.hidden = false;
+      const site = game.map.sites[route.index], ride = box.querySelector('button');
+      const destination = castleClaimNotes[site.referenceId]?.[0] || site.name || 'Nearest ruin';
+      box.querySelector('b').textContent = state ? 'Next · ' + destination : destination;
+      box.querySelector('span').textContent = !state ? 'Hold for 15s to found your Keep'
+        : state.contested ? 'Contested · clear or leave' : 'Occupied · choose another ruin';
+      box.querySelector('progress').hidden = true;
+      ride.hidden = false;
+      ride.textContent = state ? 'Ride to next ruin' : 'Ride to ruin';
+      ride.onclick = () => this.cb.onRideRuin(route.index);
+      return;
     }
     box.hidden=!state||game.over;if(box.hidden)return;
     const site=game.map.sites[state.site],name=castleClaimNotes[site?.referenceId]?.[0]||site?.name||'Ruin';
