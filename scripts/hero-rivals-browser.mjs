@@ -55,7 +55,7 @@ try {
   const priority = page.locator('[data-focus-enemy="' + id + '"]');
   const command = () => page.evaluate(() => __app.game.inputLog.at(-1)[1]);
   const updateHud = () => page.evaluate(() => __app.ui.update(__app.game, 0));
-  for (const [width, height] of [[1280, 720], [390, 844], [320, 656], [844, 390]]) {
+  for (const [width, height] of [[1280, 720], [390, 844], [320, 656], [568, 320], [844, 390]]) {
     const touch = width !== 1280;
     await page.setViewportSize({ width, height });
     // CSS must follow orientation even before the next resize event. The

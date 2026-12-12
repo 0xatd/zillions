@@ -46,7 +46,7 @@ try {
     };
   });
   const command = () => page.evaluate(() => __app.game.inputLog.at(-1)[1]);
-  const layouts = [[1280,720], [390,844], [320,656], [844,390]];
+  const layouts = [[1280,720], [390,844], [320,656], [568,320], [844,390]];
   const press = async (button, touch) => {
     const geometry = await button.evaluate(el => {
       const { x,y,width,height } = el.getBoundingClientRect();
