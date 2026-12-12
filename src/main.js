@@ -9602,7 +9602,9 @@ class App {
     // Actual pending impacts, not event timers: pause/restore/Watch agree.
     for(const enemy of g.zombies) {
       const hit=enemy.windup;
-      if(enemy.dead||!hit||!visible(enemy.x,enemy.z)||!visible(hit.x,hit.z))continue;
+      if (enemy.dead || !hit || !visible(hit.x, hit.z)) continue;
+      // A retreat can put the Regent in fog before the marked ground leaves sight.
+      if (hit.kind !== 'regent' && !visible(enemy.x, enemy.z)) continue;
       const p=1-hit.t/hit.duration;
       cue(hit.x,hit.z,hit.r,hit.kind==='acid'?0xdfff55:0xff7844,.95);
       cue(hit.x,hit.z,Math.max(.15,hit.r*p),0xffffff,.65);
