@@ -131,3 +131,36 @@ test('attack-move waits for personal sight and weapon reach before stopping for 
     assert.ok(distance > Math.min(19, game.heroRange(hero) + 2.5) - 1);
   }
 });
+
+test('tiny differences in enemy steps converge before collision checks', () => {
+  const move = (error, daily = false) => {
+    const {g, z} = fresh();
+    if (daily) g.mode = 'daily';
+    z.x = 21.125 + error;
+    g._moveZombie(z, 0.6, 0.8, 1.7, 1 / 30, true);
+    return [z.x, z.z];
+  };
+  assert.deepEqual(move(1e-13), move(-1e-13));
+  assert.deepEqual(move(0, true), [21.125 + 0.6 * 1.7 / 30, 20 + 0.8 * 1.7 / 30]);
+
+  const {g, z} = fresh();
+  z.x = 21.9;
+  g.occ[20 * g.map.size + 22] = 101;
+  g._moveZombie(z, 1, 0, 0.1 - 1e-12, 1, true);
+  assert.equal(z.x, 21.9, 'a destination rounded onto an occupied tile stays blocked');
+});
+
+test('sub-picosecond projectile differences produce identical pending shots and peer hashes', () => {
+  const release = error => {
+    const {g, h, z} = fresh('sniper');
+    z.x = 24.1234 + error;
+    h.z += error;
+    z.z = 21;
+    order(g, z);
+    until(g, () => h.attackShots.length > 0);
+    const shot = h.attackShots[0];
+    assert.ok(shot.t > .08 && shot.t < .45);
+    return [shot.t, stateHash(g)];
+  };
+  assert.deepEqual(release(1e-13), release(-1e-13));
+});

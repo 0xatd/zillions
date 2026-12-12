@@ -171,3 +171,25 @@ test('Rykus learns the field, shells, optics and rail shot at levels 1, 2, 3 and
  g.exec({t:'cast',slot:2,id:target.id});
  assert.ok(h.spells.effects.some(effect=>effect.key==='assassinate'));
 });
+
+test('ground spells record the same origin for tiny differences in hero position', () => {
+  function cast(error) {
+    const game = fresh();
+    const hero = game.heroes[0];
+    hero.x += error;
+    hero.z -= error;
+    game.exec({ t: 'cast', slot: 1, x: 24, z: 20 });
+    const effect = hero.spells.effects[0];
+    return [effect.sx, effect.sz, stateHash(game)];
+  }
+  assert.deepEqual(cast(-1e-13), cast(1e-13));
+});
+
+test('wave directions use a reproducible length and a stable launch point', () => {
+  const game = fresh();
+  game.heroes[0].z += 1e-13;
+  game.exec({ t: 'cast', slot: 0, x: 21, z: 25 });
+  const wave = game.heroes[0].spells.effects[0];
+  assert.deepEqual([wave.x, wave.z], [20, 20]);
+  assert.deepEqual([wave.dx, wave.dz], [1 / Math.sqrt(26), 5 / Math.sqrt(26)]);
+});

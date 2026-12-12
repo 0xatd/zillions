@@ -6,7 +6,8 @@
 // 56: Balanced crews mix camps and towers into the Custom Games opening.
 // Critical repairs finish without cycling between ruins. Attack-move stops
 // in range to fire at visible hives.
-export const BATTLE_VERSION = 56;
+// 57: stabilize enemy destinations and projectile timing across engines.
+export const BATTLE_VERSION = 57;
 
 // 47: crew jobs and approved ground change the Daily Siege simulation.
 // A replay from 46 does not reproduce this simulation.
