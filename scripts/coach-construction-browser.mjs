@@ -15,6 +15,7 @@ try {
     await page.waitForFunction(() => window.__app?.ui);
     await page.evaluate(async () => {
       const app = __app;
+      app.ui._customBattle = true;
       app.ui.selectedLevel = 1;
       app.ui.selectedMode = 'campaign';
       app._skipMissionIntro = true;
@@ -23,10 +24,6 @@ try {
       app._openOpeningLessons();
       const game = app.game;
       game.foundCity(0, 0);
-      const plot = game.plots.find(p => p.kind === 'tower' && game.plotOffers(p).length);
-      game.exec({ t: 'raise', p: 0, id: plot.id });
-      const { SIM_DT } = await import('/src/config.js');
-      for (let tick = 0; tick < 0.3 / SIM_DT; tick++) game.update(SIM_DT);
       app._updateTutorial(0);
     });
     const action = page.locator('#coach-action');
@@ -42,6 +39,20 @@ try {
       else await action.click();
       assert.ok(await page.locator('#build-card').isVisible());
     };
+    const balance = await page.evaluate(() => __app.game.gold);
+    await checkAction('View Militia Camp');
+    assert.equal(await page.evaluate(() => __app.game.gold), balance);
+    await page.evaluate(async () => {
+      const app = __app, game = app.game;
+      const plot = game.plots.find(p => p.id === app._buildPlotId);
+      if (plot.kind !== 'camp_militia' || plot.work) throw Error('Expected an idle Militia Camp site');
+      app._closeBuildPanel();
+      app.ui.showBuildCard(null);
+      game.exec({ t: 'raise', p: 0, id: plot.id });
+      const { SIM_DT } = await import('/src/config.js');
+      for (let tick = 0; tick < 0.3 / SIM_DT; tick++) game.update(SIM_DT);
+      app._updateTutorial(0);
+    });
     await checkAction('View construction');
     await page.evaluate(() => {
       const app = __app, game = app.game;
