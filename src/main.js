@@ -108,7 +108,7 @@ import { NetSession } from './net.js';
 import { getSupabaseClient } from './supabase.js';
 import {
   admitGuest, clearGuestReady, closeLobby, createLobby, hostStillHere, markStarted, parseShareLocation, publicShareLobby,
-  randomShareCode, reapStaleSeats, releaseGuest, seatDisplayName, seatGuest, setSeatReady, shareBlockers, shareFailureCopy, shareGuestName, shareHero, shareId, shareLaunchReady, shareMessageId, shareSeatState, shareLobbyPositions,
+  randomShareCode, reapStaleSeats, releaseGuest, seatDisplayName, seatGuest, applyShareReady, shareReadySetup, shareBlockers, shareFailureCopy, shareGuestName, shareHero, shareId, shareLaunchReady, shareMessageId, shareSeatState, shareLobbyPositions,
   shareName, shareRoster, shareStartLabel, shareUrl, SHARE_DISCOVER_MS, SHARE_HEARTBEAT_MS, SHARE_LINK_FALLBACK_MS, touchLobby, touchSeatActivity, withSeatHero,
 } from './share-link.js';
 import { createTabSession } from './tab-session.js';
@@ -5325,8 +5325,7 @@ class App {
   }
 
   _shareReadySetup() {
-    const room = this._shareLobby;
-    return JSON.stringify([room?.mode, room?.level, room?.difficulty, room?.hostSlots, room?.seats?.find((seat) => seat.id === this._shareSelf)?.hero]);
+    return shareReadySetup(this._shareLobby, this._shareSelf);
   }
 
   _retryShareReady() {
@@ -5337,7 +5336,7 @@ class App {
       this._shareReadyIntent = null;
       return;
     }
-    this._sharePublish({ t: 'ready', ready: intent.ready });
+    this._sharePublish({ t: 'ready', ready: intent.ready, setup: intent.setup });
   }
 
   _renderShareHost() {
@@ -5526,7 +5525,7 @@ class App {
       this._shareKickLink(message);
     }
     else if (message.t === 'ready' && this.mpRole === 'host') {
-      this._shareLobby = touchSeatActivity(setSeatReady(this._shareLobby, message.from, message.ready, Date.now()), message.from, Date.now());
+      this._shareLobby = touchSeatActivity(applyShareReady(this._shareLobby, message, Date.now()), message.from, Date.now());
       this._shareSig = '';
       this._sharePublishLobby();
       this._renderShareHost();
@@ -5679,7 +5678,7 @@ class App {
     } else {
       this._shareLobby = withSeatHero(this._shareLobby, message.from, message.hero, guestName, Date.now());
     }
-    if (message.ready) this._shareLobby = setSeatReady(this._shareLobby, message.from, true, Date.now());
+    if (message.ready) this._shareLobby = applyShareReady(this._shareLobby, message, Date.now());
     this._shareLobby = { ...this._shareLobby, seats: this._shareLobby.seats.map(
       (seat) => seat.id === message.from ? { ...seat, session: message.session || seat.session } : seat) };
     this._sharePublishLobby();

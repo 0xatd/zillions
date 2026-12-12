@@ -75,6 +75,19 @@ export function committedSetupPatch(game, fields = {}, revision = 1) {
   };
 }
 
+// The invite and public lobbies show consecutive human seats in
+// Conquest. Reordering database rows alone does not move a player.
+export function conquestSeatChanged(previous, current) {
+  if (current?.level !== CONQUEST_ID || previous?.level !== CONQUEST_ID || current.status !== 'open') return false;
+  const guests = room => (room._players || []).filter(p => p.user_id !== room.host_id)
+    .sort((a,b) => a.seat - b.seat);
+  const before = guests(previous).map(p => p.user_id);
+  return guests(current).some((p,index) => {
+    const old = before.indexOf(p.user_id);
+    return old !== -1 && old !== index && p.ready;
+  });
+}
+
 // A slow room read must not paint an older map over a setup the host already
 // committed. The higher setupRevision wins.
 export function mergeRefreshedRoom(local, remote) {

@@ -6,7 +6,7 @@ import { BATTLE_VERSION } from './battle-versions.js';
 
 import { getSupabaseClient, loadSupabaseConfig } from './supabase.js';
 import { roomMapName } from './custom-map-catalog.js';
-import { publicRoomMapAllowed, committedSetupPatch, mergeRefreshedRoom, noteSeatReceipts, ROOM_HEARTBEAT_MS, staleOpenSeatIds } from './lobby-reliability.js';
+import { publicRoomMapAllowed, committedSetupPatch, conquestSeatChanged, mergeRefreshedRoom, noteSeatReceipts, ROOM_HEARTBEAT_MS, staleOpenSeatIds } from './lobby-reliability.js';
 const FRESH_MS = 2 * 60 * 1000;
 const CURRENT_RULES = 'survival-plots';
 // Increment this only when two browser builds cannot safely share a room.
@@ -769,9 +769,16 @@ export class OnlineLobby {
       }
     }
     // Pending writes and reset failures are local host state.
-    const { _setupPending, _needsReadyReset } = this.game;
-    this.game = { ...mergeRefreshedRoom(this.game, roomToGame(data)), _setupPending, _needsReadyReset };
+    const previous = this.game;
+    const { _setupPending, _needsReadyReset } = previous;
+    this.game = { ...mergeRefreshedRoom(previous, roomToGame(data)), _setupPending, _needsReadyReset };
     this._seatReceipts = noteSeatReceipts(this._seatReceipts, this.game?._players, Date.now());
+    if (!this.matchActive && this.me?.id === this.game.host_id && conquestSeatChanged(previous, this.game)) {
+      // Use the same serialized revision and Ready reset as a settings
+      // change. Block launch even if the first write fails.
+      this.game._needsReadyReset = true;
+      return this.updateGameSettings({});
+    }
     if (this.cb.onRoom) this.cb.onRoom(this.game);
     return this.game;
   }
