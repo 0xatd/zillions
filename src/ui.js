@@ -3486,7 +3486,15 @@ export class UI {
     const founding=game.commanderBases ? game.canFound(p) : game.phase==='found';
     this._paintCapture(game,p);
     const instantTownClaim = game.instantTownClaim && !game.commanderBases;
+    const choosingTown = !!(instantTownClaim && founding && controls.canClaim);
+    q('#topbar').classList.toggle('town-founding', choosingTown);
     this._paintTownClaim(game, p, (instantTownClaim || game.soloCastleExpansion) && controls.canClaim);
+    // On phones the Claim card replaces the transient survey. Dismiss the
+    // duplicate now so it cannot reappear after paying for the Keep.
+    if (choosingTown && !q('#site-claim').hidden && this.banner.classList.contains('location') && window.innerWidth <= 900) {
+      clearTimeout(this._bt);
+      this.banner.className = '';
+    }
     const controlMode = controls.controlMode || 'build';
     this.setControlMode(controlMode);
     q('#r-gold').innerHTML = `Gold <b>${Math.floor(game.commanderBases ? game.goldFor(p) : game.gold)}</b><small class="income-rate">+${((game.commanderBases?.[p]?.incomeRate ?? game.incomeRate ?? 0) * 60).toFixed(1)}/min</small>`;
@@ -3805,7 +3813,9 @@ export class UI {
       this.msgSeen = seq + 1;
       const div = document.createElement('div');
       div.className = 'msg ' + m.kind;
-      div.textContent = m.text;
+      const townHint = instantTownClaim && founding && m.kind === 'info' && m.t === 0 && window.innerWidth <= 900;
+      if (townHint) div.classList.add('town-hint');
+      div.textContent = townHint ? 'Ride to a gold flag, then choose Claim to build your Keep.' : m.text;
       feed.appendChild(div);
       while (feed.children.length > 5) feed.removeChild(feed.firstChild);
       setTimeout(() => { div.classList.add('fade'); }, 6000);
