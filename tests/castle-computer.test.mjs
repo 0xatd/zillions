@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CASTLE_FLAGSHIP_ID, enableLocalCastleTrial, levelById, SIM_DT } from '../src/config.js';
+import { Game } from '../src/game.js';
+import { TerrainField } from '../src/terrain.js';
+import { guestCommand } from '../src/multiplayer-command.js';
+import { raidTarget } from '../src/castle-rival-combat.js';
+import { commandScenarioComputer } from '../src/lane-computer.js';
+import { stateHash } from '../src/lockstep-hash.js';
+
+const party = [
+  { k: 'scott' }, { k: 'sniper', computer: 'normal' },
+  { k: 'draco', computer: 'brutal' }, { k: 'sniper', computer: 'casual' },
+];
+
+function match(mode) {
+  enableLocalCastleTrial();
+  const level = levelById(CASTLE_FLAGSHIP_ID);
+  const map = new TerrainField(level.seed, level.theme, { size: level.size, nests: 0 });
+  return snap => new Game(map, 'normal', party, snap, level.id, mode, { rngSeed: 43, builderOpening: true });
+}
+
+function run(game, seconds) {
+  while (game.steps < Math.round(seconds / SIM_DT) && !game.over) game.update(SIM_DT);
+}
+
+test('four commanders found separate Keeps, develop, escort and raid through legal inputs after restore', () => {
+  const make = match('battle-or-ally');
+  const game = make();
+  const actions = [];
+  const execute = game.exec.bind(game);
+  game.exec = (command, options) => {
+    if (command.p) {
+      assert.equal(options.record, false);
+      assert.ok(guestCommand(command, command.p, party.length, game), JSON.stringify(command));
+      if (command.rival != null) {
+        assert.equal(game.stanceFor(command.p), 'guard');
+        assert.ok(raidTarget(game, command.p, command.rival, true));
+      }
+      actions.push(command);
+    }
+    return execute(command, options);
+  };
+  const start = game.map.sites[28];
+  game.exec({ t: 'horder', p: 0, k: 'move', x: start.x, z: start.z });
+  run(game, 20);
+  assert.equal(new Set(game.commanderBases.map(b => b.site)).size, 4);
+  assert.ok(game.heroes.every((_, p) => game.hqFor(p)));
+  assert.deepEqual(game.commanderBases[0].crew.approved, []);
+  assert.deepEqual(game.commanderBases.slice(1).map(b => b.crew.reserve), [5, 0, 10]);
+  // Run serially because the simulation's ID allocator is module-scoped.
+  const checkpoint = JSON.parse(JSON.stringify(game.snapshot()));
+  const initial = stateHash(game);
+  run(game, 75);
+  for (const seat of [1, 2, 3]) {
+    const built = game.plots.filter(p => p.ownerSeat === seat && p.tier > 0);
+    assert.ok(built.some(p => p.kind === 'farm'));
+    assert.ok(built.some(p => p.kind.startsWith('camp_')));
+    assert.ok(game.commanderBases[seat].crew.completed > 3);
+  }
+  assert.ok(actions.some(c => c.t === 'cast'));
+  assert.ok(actions.some(c => c.rival != null && game.hqFor(c.rival).hp < game.hqFor(c.rival).maxHp));
+  assert.ok(!actions.some(c => c.t === 'found'));
+  const final = stateHash(game);
+  const restored = make(checkpoint);
+  assert.equal(stateHash(restored), initial);
+  run(restored, 75);
+  assert.equal(stateHash(restored), final);
+});
+
+test('cooperative commanders upgrade, push fronts, relieve an ally and prioritize their own defense', () => {
+  const game = match('campaign')();
+  run(game, 21);
+  const seat = 2, hero = game.heroes[seat], home = game.hqFor(seat), ally = game.hqFor(3);
+  assert.ok(home && ally);
+  game.zombies = [];
+  for (let i = 0; i < 3; i++) game._spawnUnit('soldier', hero.x + i, hero.z, null, seat);
+  game.addXp(hero, 1000);
+  const points = hero.skillPoints;
+  commandScenarioComputer(game, seat);
+  assert.ok(hero.skillPoints < points);
+  assert.equal(game.stanceFor(seat), 'attack');
+  assert.ok(game.nests.some(n => n.x === hero.orderX && n.z === hero.orderZ));
+  ally.hp *= .5;
+  game._spawnZombie('runner', ally.cx + 4, ally.cz, true);
+  commandScenarioComputer(game, seat);
+  assert.equal(game.stanceFor(seat), 'guard');
+  assert.equal(hero.orderX, ally.cx);
+  assert.equal(hero.orderZ, ally.cz);
+  game._spawnZombie('runner', home.cx + 4, home.cz, true);
+  commandScenarioComputer(game, seat);
+  assert.equal(game.stanceFor(seat), 'defend');
+  assert.equal(hero.orderX, home.cx + 4);
+});
