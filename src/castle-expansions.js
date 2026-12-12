@@ -16,7 +16,7 @@ export function expansionQuote(g,p,s){
    - g.castleExpansions.filter(post => post.state === 'held').length;
  let blockedReason=null;
  if(e?.state==='held')blockedReason=e.ownerSeat===p?'Your outpost':!g.castleRelations||g.castleRelations.sides[e.ownerSeat]===g.castleRelations.sides[p]?'Allied outpost':'Enemy outpost — defeat its defenses';
- else if(g.commanderBases && remaining<=g.commanderBases.filter(b=>b.site<0).length)blockedReason='Reserved for commanders still scouting';
+ else if(g.commanderBases && remaining<=g.commanderBases.filter((b,i)=>b.site<0&&!g.hqFor(i)&&!g.heroes[i]?.fallen).length)blockedReason='Reserved for commanders still scouting';
  else if(g.zombies.some(u=>!u.dead&&Math.hypot(u.x-site.x,u.z-site.z)<8)||
    (g.castleRelations&&g.units.some(u=>!u.dead&&!g.alliedUnits(h,u)&&Math.hypot(u.x-site.x,u.z-site.z)<8)))blockedReason='Contested — clear nearby enemies';
  const {musterEvery,activationSeconds}=CHARTER,goldCost=g.castleCapture?0:CHARTER.goldCost;

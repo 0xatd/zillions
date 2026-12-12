@@ -11165,12 +11165,13 @@ class App {
   }
 
   _raidKeep(to,site=null){
-    const g=this.game,keep=site==null ? g?.hqFor?.(to) : g?.buildings.find(b=>b.alive && b.ownerSeat===to && b.expansionSite===site);
+    const g=this.game,keep=site==null ? g?.hqFor?.(to) : g?.buildings.find(b=>b.alive && b.expansionHall && b.ownerSeat===to && b.expansionSite===site);
 
     if(!keep || !castleCanAttackSeat(g.castleRelations,this.myPlayer,to) || !visibleInFog(fogVisionSources(g),keep.cx,keep.cz))return;
+    site = keep.expansionSite ?? null;
     // The route can pass through a gate outside the Keep's own sight line.
     if (isCastleBotMatch(g) && !raidTarget(g, this.myPlayer, to, true, site)) {
-      this.ui.showFieldBanner('Scout the approach to this Keep before attacking.', 'info', 2500);
+      this.ui.showFieldBanner('Scout the approach before attacking.', 'info', 2500);
       return;
     }
     const q=quantizeOrder(keep.cx,keep.cz);

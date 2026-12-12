@@ -179,7 +179,7 @@ export class UI {
       if (this._minimapAlerts?.length && this._awarenessGame === game) {
         const scale = game.map.size / minimap.getBoundingClientRect().width;
         const marker = nearestBattleMarker(this._minimapAlerts, point, 8 * scale);
-        if (marker && castleBattleAlerts(game, this._awarenessSeat).some(a => a.owner === marker.owner)) {
+        if (marker && castleBattleAlerts(game, this._awarenessSeat).some(a => a.owner === marker.owner && a.site === marker.site)) {
           this.cb.onLook?.(marker.x, marker.z);
           return;
         }
@@ -3781,8 +3781,10 @@ export class UI {
       const fixed = side => bots.some(i => relations.sides[i] === side && (relations.alive & (1 << i)));
       dip.hidden=!relations;
       if(relations && orders.open){
-        const vision=fogVisionSources(game),targets=relations.sides.map((_,to)=>{const k=game.hqFor?.(to);return !!(k&&visibleInFog(vision,k.cx,k.cz));});
-        const key=JSON.stringify([p,relations,bots,targets,game.commanderBases.map(b=>b.site),!!game.over]);
+        const vision = fogVisionSources(game);
+        const targets = game.buildings.filter(b => b.alive && (b.kind === 'hq' || b.expansionHall)
+          && visibleInFog(vision, b.cx, b.cz));
+        const key=JSON.stringify([p,relations,bots,targets.map(b => b.id),game.commanderBases.map(b=>b.site),!!game.over]);
         if(dip.dataset.key!==key){dip.dataset.key=key; dip.replaceChildren();
           relations.sides.forEach((side,to)=>{
             if(to===p)return;
@@ -3796,8 +3798,17 @@ export class UI {
               btn.disabled = true;
             }
             btn.onclick=()=>this.cb.onAlliance?.(to);dip.appendChild(btn);
-            if(!game.over&&alive&&!allied&&targets[to]&&(relations.alive&(1<<p))){
-              const raid=document.createElement('button');raid.type='button';raid.textContent='Attack Seat '+(to+1)+' Keep';raid.onclick=()=>{orders.open=false;this.cb.onRaidKeep?.(to);};dip.appendChild(raid);
+            if (!game.over && ready && alive && !allied && (relations.alive & (1 << p))) {
+              for (const target of targets) {
+                if (target.ownerSeat !== to) continue;
+                const raid = document.createElement('button');
+                raid.type = 'button';
+                const site = target.expansionSite;
+                const name = site == null ? 'Keep' : 'outpost · ' + (game.map.sites[site]?.name || (site + 1));
+                raid.textContent = 'Attack Seat ' + (to + 1) + ' ' + name;
+                raid.onclick = () => { orders.open = false; this.cb.onRaidKeep?.(to, site ?? null); };
+                dip.appendChild(raid);
+              }
             }
           });
         }
@@ -3921,7 +3932,7 @@ export class UI {
         if (button.firstChild.textContent !== front.title) button.firstChild.textContent = front.title;
         button.querySelector('small').textContent = front.detail;
         button.onclick = () => {
-          const current = castleBattleAlerts(game, p).find(a => a.owner === front.owner);
+          const current = castleBattleAlerts(game, p).find(a => a.owner === front.owner && a.site === front.site);
           if (current) this.cb.onLook?.(current.x, current.z);
         };
       }
@@ -3940,22 +3951,24 @@ export class UI {
       // Looking at a battle is camera-only. Joining it is a separate,
       // deliberate order and must still have a visible target on click.
       const hero = game.heroes[p];
-      const canJoin = front.kind === 'raid' && !hero.dead && hero.raidSeat !== front.owner
-        && raidTarget(game, p, front.owner, true);
+      const canJoin = front.kind === 'raid' && !hero.dead
+        && (hero.raidSeat !== front.owner || (hero.raidSite ?? null) !== front.site)
+        && raidTarget(game, p, front.owner, true, front.site);
       const join = battles.querySelector('#join-raid');
-      if (!canJoin || join?.dataset.owner !== String(front.owner)) {
+      if (!canJoin || join?.dataset.owner !== String(front.owner) || join?.dataset.site !== String(front.site)) {
         join?.remove();
         if (canJoin) {
           const button = document.createElement('button');
           button.type = 'button';
           button.id = 'join-raid';
           button.dataset.owner = front.owner;
+          button.dataset.site = front.site;
           button.textContent = 'Join raid';
-          button.title = 'Send your hero to attack this Keep. Troops in Follow will join.';
+          button.title = 'Send your hero to attack this ' + (front.site == null ? 'Keep' : 'outpost') + '. Troops in Follow will join.';
           button.onclick = () => {
             if (hero.dead || !game.hqFor(p)) return;
-            const raid = castleBattleAlerts(game, p).some(a => a.kind === 'raid' && a.owner === front.owner);
-            if (raid) this.cb.onRaidKeep?.(front.owner);
+            const raid = castleBattleAlerts(game, p).some(a => a.kind === 'raid' && a.owner === front.owner && a.site === front.site);
+            if (raid) this.cb.onRaidKeep?.(front.owner, front.site);
           };
           battles.append(button);
         }
@@ -4246,7 +4259,7 @@ export class UI {
     const site=game.map.sites[state.site],name=castleClaimNotes[site?.referenceId]?.[0]||site?.name||'Ruin';
     const mine=state.claimant===p,total=state.seconds||15,elapsed=Math.max(0,Math.min(total,state.progress||0));
     const enemy=state.state==='enemy', capturing=state.state==='capturing',contested=state.state==='contested'||state.contested;
-    const annex=game.expansionAt?.(state.site);
+    const annex=game.expansionAt?.(state.site)?.state === 'held';
     const ownership=state.ownerSeat===p?'Your':(game.castleRelations&&game.castleRelations.sides[state.ownerSeat]!==game.castleRelations.sides[p])?'Enemy':'Allied';
     const stateText=enemy?'Enemy command center — destroy it to capture this site.':contested?'Contested · timer paused until enemies leave.':capturing?(mine||state.claimant==null?'Hold the site':'Another commander is capturing')+' · '+Math.ceil(total-elapsed)+'s':state.state==='held'?ownership+(annex?' outpost':' Keep'):(state.reason||'Capture unavailable');
     box.querySelector('b').textContent=name;

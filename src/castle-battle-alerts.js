@@ -66,22 +66,24 @@ export function castleBattleAlerts(game, seat, sample) {
   const rivals = sample?.rivals ?? visibleCastleRivals(game, vision);
   const horde = sample?.enemies ?? game.zombies.filter(u => !u.dead && u.hp > 0 && visibleInFog(vision, u.x, u.z));
   const threats = rivals.concat(horde.filter(u => u.wave || (u.targetU && !u.targetU.dead)));
-  const keeps = game.buildings.filter(b => b.alive && b.kind === 'hq');
+  const keeps = game.buildings.filter(b => b.alive && (b.kind === 'hq' || b.expansionHall));
   const commander = p => (game.computerSeats[p] ? 'Bot ' : 'Seat ') + (p + 1);
   const alerts = [];
   for (const keep of keeps) {
     const owner = keep.ownerSeat;
+    const site = keep.expansionSite ?? null;
+    const label = keep.expansionHall ? 'outpost' : 'Keep';
     const x = keep.cx, z = keep.cz;
     if (rivalInView(game, keep)) {
       // Only announce an ally's active raid while its target is in sight.
       // Never infer an incoming raid from a rival's private orders.
       if (!visibleInFog(vision, x, z)) continue;
       const ally = game.heroes.findIndex((h, p) => p !== seat && !h.dead && !h.fallen
-        && !rivalInView(game, h) && h.raidSeat === owner && h.raidSite == null);
+        && !rivalInView(game, h) && h.raidSeat === owner && (h.raidSite ?? null) === site);
       if (ally >= 0) alerts.push({
-        owner, x, z, kind: 'raid', priority: 4,
+        owner, site, x, z, kind: 'raid', priority: 4,
         title: `Ally raid · ${commander(ally)}`,
-        detail: `${commander(owner)}’s Keep · ${keepHealth(keep)}`,
+        detail: `${commander(owner)}’s ${label} · ${keepHealth(keep)}`,
       });
       continue;
     }
@@ -97,14 +99,14 @@ export function castleBattleAlerts(game, seat, sample) {
     }
     if (!hit && !count) continue;
     const enemies = count === 1 ? '1 enemy' : `${count} enemies`;
-    const location = own ? 'Your Keep' : `${commander(owner)}’s Keep`;
+    const location = (own ? 'Your ' : commander(owner) + '’s ') + label;
     alerts.push({
-      owner, x, z, kind: hit ? 'hit' : 'approach',
+      owner, site, x, z, kind: hit ? 'hit' : 'approach',
       priority: (hit ? 0 : 2) + (own ? 0 : 1),
       title: hit ? `${location} under attack` : `${location} at risk`,
       detail: [!own && 'Ally', hit ? keepHealth(keep) : enemies, nearest && bearing({ x, z }, nearest)].filter(Boolean).join(' · '),
     });
   }
   // Seat order breaks ties, so a crowd moving around cannot steal focus.
-  return alerts.sort((a, b) => a.priority - b.priority || a.owner - b.owner);
+  return alerts.sort((a, b) => a.priority - b.priority || a.owner - b.owner || (a.site ?? -1) - (b.site ?? -1));
 }

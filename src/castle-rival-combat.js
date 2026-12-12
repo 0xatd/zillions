@@ -6,6 +6,10 @@ import {castleCanAttackSeat,eliminateCastleSeat,castleSideResult} from './castle
 import {HERO_VISION_RADIUS,TROOP_VISION_RADIUS} from './fog-of-war.js';
 export const unitSeat=(g,u)=>u?.ownerSeat ?? (u?.hero?g.heroes.indexOf(u):-1);
 export function seatAllied(g,a,b){return !g.castleRelations || (g.castleRelations.sides[a]!=null && g.castleRelations.sides[a]===g.castleRelations.sides[b]);}
+export function scoutsSeeBuilding(g, p, building) {
+  return g.units.some(u => !u.dead && seatAllied(g, p, unitSeat(g, u)) &&
+    Math.hypot(u.x - building.cx, u.z - building.cz) < (u.hero ? HERO_VISION_RADIUS : TROOP_VISION_RADIUS));
+}
 export function raidTarget(g,p,to,visible=false,site=null){
  if(!castleCanAttackSeat(g.castleRelations,p,to)||!g.hqFor(p))return null;
  let b;
@@ -30,8 +34,7 @@ export function raidTarget(g,p,to,visible=false,site=null){
    b=door||b;
  }
  // The locations of the two fixed Keeps in Conquest are public.
- if(visible&&!g.level?.conquest&&!g.units.some(u=>!u.dead && seatAllied(g,p,unitSeat(g,u)) &&
-   Math.hypot(u.x-b.cx,u.z-b.cz)<(u.hero?HERO_VISION_RADIUS:TROOP_VISION_RADIUS)))return null;
+ if(visible && !g.level?.conquest && !scoutsSeeBuilding(g,p,b))return null;
  return b;
 }
 export function rivalContact(g,from,x,z,range,shooter=null){

@@ -2941,6 +2941,8 @@ export class Game {
   }
 
   _destroyBuilding(b, byZombie) {
+    const lostHome = byZombie && this.castleCapture && (b.kind === 'hq' || b.expansionHall)
+      && this.hqFor(b.ownerSeat) === b;
     b.alive = false;
     b.hp = 0;
     for (let dz = 0; dz < b.size; dz++) for (let dx = 0; dx < b.size; dx++) {
@@ -2956,7 +2958,7 @@ export class Game {
       this.stats.lost++;loseExpansion(this,b.expansionSite);
       if(this.hq===b)this.hq=this.buildings.find(k=>k.kind==='hq'||k.expansionHall)||null;
       if (this.stanceFor(b.ownerSeat) === 'defend') this._anchorDefense(b.ownerSeat);
-      this._maybeLastCenterLost(b.ownerSeat);return;
+      this._maybeLastCenterLost(b.ownerSeat, lostHome);return;
     }
     // A kit wall tile or door down: the swarm pours in, the stretch's troops
     // fall back to the next line.
@@ -2987,7 +2989,7 @@ export class Game {
           this.emit({type:'expansionLost',site,player:owner,ownerSeat:owner});
         }
         if(this.hq===b)this.hq=this.buildings.find(k=>k.kind==='hq'||k.expansionHall)||null;
-        this._maybeLastCenterLost(b.ownerSeat);return;
+        this._maybeLastCenterLost(b.ownerSeat, lostHome);return;
       }
       if (b.kind === 'hq') { this.defeatCause = 'keep_destroyed'; this._gameOver(false); return; }
       const plot = this.plots.find((p) => p.id === b.plotId);
@@ -3006,8 +3008,26 @@ export class Game {
     }
   }
 
-  _maybeLastCenterLost(p){
-    if(this.hqFor(p))return;
+  _maybeLastCenterLost(p, lostHome = false){
+    const home = this.hqFor(p);
+    if (home) {
+      if (lostHome && home.expansionHall) {
+        // Do not leave the crew working at a deleted plot, or make a
+        // surviving outpost wait for a cross-map walk to start building.
+        const crew = this.commanderBases[p].crew;
+        if (crew) {
+          const remaining = new Set(this.plots.filter(q => q.ownerSeat === p).map(q => q.id));
+          crew.approved = crew.approved.filter(id => remaining.has(id));
+          if (crew.manualQueue) crew.manualQueue = crew.manualQueue.filter(id => remaining.has(id));
+          if (!remaining.has(crew.job?.id)) {
+            [crew.x, crew.z] = this._commanderRevive(this.heroes[p]);
+            Object.assign(crew, { job: null, route: [], paid: 0, replan: 0, frontier: null });
+          }
+        }
+        if (this.stanceFor(p) === 'defend') this._anchorDefense(p, true);
+      }
+      return;
+    }
     if (this.level.conquest) {
       (this._fallenKeeps ??= []).push(p, p + 1);
       return;
@@ -4652,9 +4672,12 @@ export class Game {
         const h = this.heroes[c.p || 0];
         if (!h || h.dead) break;
         if(c.rival!=null){
-          const b=c.k==='attack' && raidTarget(this,c.p,c.rival,true,c.site);
+          // Bind the actual site now. Losing a Keep must not redirect an
+          // existing raid towards some other, potentially hidden outpost.
+          const site = c.site ?? this.hqFor(c.rival)?.expansionSite ?? null;
+          const b=c.k==='attack' && raidTarget(this,c.p,c.rival,true,site);
           if(!b)break;
-          h.raidSeat=c.rival;h.raidSite=c.site??null;cancelHeroAttack(h);h.target=null;h.targetNest=null;
+          h.raidSeat=c.rival;h.raidSite=site;cancelHeroAttack(h);h.target=null;h.targetNest=null;
           h.orderKind='attack';h.orderId=null;h.focusId=null;h.orderX=b.cx;h.orderZ=b.cz;h.mx=h.mz=0;break;
         }
         const size = this.map?.size || 512;
@@ -5987,7 +6010,8 @@ export class Game {
           }
         } else {
           u.reviveT = 12 + 2.5 * u.level;
-          const where = this.castleCapture && !this.hqFor(unitSeat(this, u)) ? 'in the field' : 'at the Keep';
+          const home = this.hqFor(unitSeat(this, u));
+          const where = this.castleCapture && !home ? 'in the field' : home?.expansionHall ? 'at the outpost' : 'at the Keep';
           if (this.conquest) this.msg(elimination || u.def.name + ' has fallen.', 'info');
           else this.msg(`☠️ ${elimination || u.def.name + ' has fallen!'} Reviving ${where} in ${Math.round(u.reviveT)}s…`, 'bad');
         }
