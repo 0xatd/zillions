@@ -334,7 +334,7 @@ export class Game {
     // heroKeys entries: 'scott' (fresh) or { k, camp: { level, xp, items, relics } }
     // — the WC3-style persistent campaign hero each player brings along.
     const requested = Array.isArray(heroKeys) ? heroKeys : [heroKeys];
-    const roster = this.level.conquest ? conquestRoster(requested) : requested;
+    const roster = this.level.conquest ? conquestRoster(snap?.heroKeys || requested, snap?.computerSeats) : requested;
     this.heroSetups = (this.level.laneDuel && roster.length === 1 ? [...roster, 'sniper'] : roster)
       .map((e) => (typeof e === 'string' ? { k: e, camp: null } : { k: e.k, camp: e.camp || null, ...(Number.isInteger(e.team) && e.team >= 0 && e.team < 4 ? { team: e.team } : {}), ...(Object.hasOwn(DIFFICULTY, e.computer) ? { computer: e.computer } : e.human === true ? { human: true } : {}) }));
     this.heroKeys = this.heroSetups.map((e) => e.k);

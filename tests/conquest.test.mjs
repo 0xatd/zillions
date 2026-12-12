@@ -127,3 +127,13 @@ test('The Keep, flank and post footprints are connected and starting forces are 
     assert.equal(g.goldFor(seat), g.goldFor(seat + 2));
   }
 });
+
+test('Restored controller metadata recreates the same replay and rematch lineup', () => {
+  const g = start([{ k: 'draco' }, { k: 'tiger', human: true }, { k: 'turtle', computer: 'brutal' }]);
+  assert.deepEqual(g.heroKeys, ['draco', 'tiger', 'turtle', 'sniper']);
+  assert.deepEqual(g.computerSeats, { 2: 'brutal', 3: 'normal' });
+  const snapshot = JSON.parse(JSON.stringify(g.snapshot()));
+  const restored = start(snapshot.heroKeys, snapshot);
+  assert.deepEqual(restored.heroSetups, g.heroSetups);
+  assert.deepEqual(start(restored.heroSetups).computerSeats, g.computerSeats);
+});

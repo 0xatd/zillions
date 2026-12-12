@@ -10,16 +10,21 @@ const FILL = ['sniper', 'draco', 'tiger', 'turtle'];
 // Network seats are humans first, then configured computers. A short lineup
 // fills at the end, never displacing an invited human. Persistent power and
 // arbitrary team overrides stay outside the arena, including on a rematch.
-export function conquestRoster(roster) {
-  const host = roster[0]?.k || roster[0];
+export function conquestRoster(roster, savedSeats = null) {
+  const keys = roster.map(entry => typeof entry === 'string' ? entry : entry?.k);
+  const used = new Set(keys);
   return FILL.map((fallback, seat) => {
-    const entry = roster[seat];
-    const computer = entry == null ? 'normal' : entry.computer;
-    return {
-      k: typeof entry === 'string' ? entry : entry?.k || (seat === 1 && host === 'draco' ? 'tiger' : fallback),
-      team: seat >> 1, camp: null,
-      ...(seat && computer ? { computer } : entry?.human ? { human: true } : {}),
-    };
+    const k = keys[seat] || (used.has(fallback) ? FILL.find(key => !used.has(key)) : fallback);
+    used.add(k);
+    // A snapshot stores bare hero keys and a separate computer seat map.
+    // Reconstruct the same metadata for replays and rematches as for play.
+    const role = { k, team: seat >> 1, camp: null };
+    if (seat > 0) {
+      const computer = savedSeats ? savedSeats[seat] : roster[seat]?.computer;
+      if (computer || !keys[seat]) role.computer = computer || 'normal';
+      else role.human = true;
+    }
+    return role;
   });
 }
 
