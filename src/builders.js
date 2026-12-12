@@ -89,8 +89,15 @@ function frontierSafe(g,p) {
  if(p.nodeId!=null)return g.nodes[p.nodeId]?.owner==='player';
  return g.units.some(u=>!u.dead&&u.hp>0&&Math.hypot(u.x-p.cx,u.z-p.cz)<12);
 }
+function noBuildingIncome(g) {
+ return g.mode === 'survival' && g.economy?.income === 0;
+}
 function crewAction(g,p,branch){
  const action=g.plotAction(p);
+ // Skip automatic purchases and upgrades, including unpaid jobs resumed
+ // en route. Keep repairs and direct player orders remain available.
+ if (noBuildingIncome(g) && categoryOf(p.kind) === 'economy'
+     && !(p.kind === 'hq' && maintenance(p, action))) return null;
  if(action?.mode!=='branch')return action;
  const def=action.nt.options[branch];
  return def?{mode:'build',cost:def.cost,def,branch}:action;
@@ -151,7 +158,7 @@ function describeCandidate(g, b, p, a) {
 // Mix one camp and one tower into each of the first two income builds.
 // Count living buildings across the seat, including manual orders. Approval
 // still controls what the crew may buy, not what the town already has.
-function openingNeeds(plots) {
+function openingNeeds(plots, noIncome) {
  let income = 0, camps = 0, towers = 0;
  for (const p of plots) {
   if (!p.tier || p.ruined || p.kind === 'hq') continue;
@@ -160,7 +167,9 @@ function openingNeeds(plots) {
   else if (category === 'troops') camps++;
   else if (p.kind === 'tower') towers++;
  }
- const target = Math.min(2, income);
+ // No farm milestone on these holds. Secure a camp and tower first,
+ // then aim for three of each, counting the prebuilt defenses.
+ const target = noIncome ? (camps && towers ? 3 : 1) : Math.min(2, income);
  return { camp: camps < target, tower: towers < target };
 }
 
@@ -172,7 +181,7 @@ export function builderCandidates(g,b) {
  const scope = orderScope(b.order);
  const approved = new Set(b.approved || []);
  const owned=g.commanderBases?g.plots.filter(plot=>g._ownsPlot(b.ownerSeat,plot)):g.plots;
- const needs = g.builderOpening && b.order === 'develop' ? openingNeeds(owned) : null;
+ const needs = g.builderOpening && b.order === 'develop' ? openingNeeds(owned, noBuildingIncome(g)) : null;
  for(const p of owned){
   if(!approved.has(p.id))continue;
   if(!g.firstSiegePlotActionable(p))continue;
@@ -390,6 +399,10 @@ export function builderStatus(game, crew = game.builders) {
   // The last reason can describe a later order in the queue. Read the
   // current job from its plot without changing the synchronized crew state.
   const id = crew.job?.id ?? crew.manualQueue?.[0];
+  if (id == null && crew.status === 'No eligible work' && noBuildingIncome(game)
+      && ['economy', 'prosper', 'houses', 'farms', 'industry', 'keep'].includes(crew.order)) {
+    return 'No building income · choose Troops and approve a camp';
+  }
   const plot = id != null && game.plots.find(candidate => candidate.id === id);
   if (!plot || (!crew.job && !plot.work?.manualCrew)) return crew.status || crew.reason;
   if (plot.work?.manualCrew) {
