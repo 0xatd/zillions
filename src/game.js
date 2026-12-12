@@ -5176,11 +5176,14 @@ export class Game {
     const d = new Int16Array(W * W).fill(-1);
     const q = new Int32Array(W * W);
     const occ = this.occ;
+    // Ground fields sample tile centers, just like the horde and exit fields.
+    // Reuse their stair mask until occupancy changes. Climbers use deck edges.
+    const ramps = walk ? null : this._rampSolids();
     const pass = walk
       ? (x, z) => x >= 0 && z >= 0 && x < N && z < N && rampartStand(this, walk, z * N + x)
       : (x, z) => x >= 0 && z >= 0 && x < N && z < N && this.map.isWalkable(x, z)
         && (occ[z * N + x] === 0 || this.gateIds.has(occ[z * N + x]))
-        && !groundBlocked(this, x + 0.5, z + 0.5);
+        && !ramps[z * N + x];
     // A climber's field follows the rampart step rule: the walk joins the
     // ground only at its ramps. Flood from the goal, so test the step INTO c.
     const edge = walk ? (x0, z0, x1, z1) => rampartStep(this, walk, z0 * N + x0, z1 * N + x1) : null;
