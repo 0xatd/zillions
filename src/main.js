@@ -541,6 +541,7 @@ class App {
       onUsername: (username) => this._claimUsername(username),
       onLobbyOpen: () => this._openLobby(),
       titleHero: () => this.profile && this._customHeroKey(),
+      onTitleHero: key => this._rememberCustomHero(key),
       onCustomOpen: () => this._openCustomGames(),
       onCustomRefresh: () => this._openCustomGames(true),
       onCustomCreate: (options) => this.createCustomGame(options),
@@ -1622,7 +1623,7 @@ class App {
       : this.game.ironRain && !level.castleFlagship
       ? `${level.name} — Defend the Keep. Destroy all hives and defeat their commander.`
       : this.game.ironRain
-      ? `${level.name} — IRON RAIN. Build and defend your economy. Destroy the enemy bases and their commander.`
+      ? `Defend your Keep. Break all 12 invasion fronts, then defeat the Regent.`
       : `${level.name} — raze every hive, then break the counterattack. ${level.boss.icon} ${level.boss.name} leads it.`, '', 4500);
     const h = this.myHero();
     if (h) this.focus.set(h.x, 0, h.z);
@@ -3435,11 +3436,14 @@ class App {
     return { t: 'hero', k: key, camp: this.campFor(key), name: this._publicName() };
   }
 
+  _rememberCustomHero(key) {
+    if (!this.profile || !Object.hasOwn(HEROES, key)) return;
+    this.profile.customHero = key;
+    this._storeProfileLocally();
+  }
+
   async _pickHero(key) {
-    if (this._isCustomBattle()) {
-      this.profile.customHero = key;
-      this._storeProfileLocally();
-    }
+    if (this._isCustomBattle()) this._rememberCustomHero(key);
     if ((this.ui.selectedMode || 'campaign') === 'campaign' && !this._isCustomBattle() && this.ui.selectedLeader && leaderHeroKey(this.ui.selectedLeader) === key) {
       try {
         const character = await this._bindDeployedLeader(this.ui.selectedLeader);

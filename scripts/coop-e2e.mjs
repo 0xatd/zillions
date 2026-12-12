@@ -584,6 +584,7 @@ try {
   const guest = await context('guest');
   if (titleSiege) {
     await guest.page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
+    await guest.page.locator('#a-hero').selectOption('scott');
     await guest.page.locator('#a-join').click();
     await guest.page.locator('#a-link').fill(guestTarget);
     await Promise.all([
@@ -610,6 +611,7 @@ try {
   });
   if(customRoster){
     if(await host.page.evaluate(()=>__app.ui.selectedHero)!==customHostKey)throw Error('Host hero lost on invite refresh');
+    if (titleSiege && await guest.page.evaluate(() => __app.ui.selectedHero) !== 'scott') throw Error('Guest title hero lost');
     const matchOptions=guest.page.locator('#match-options');
     if(await matchOptions.isVisible()&&!await matchOptions.evaluate(options=>options.open)) await matchOptions.locator('summary').click();
     const heroes=guest.page.locator('#herorow .herocard:enabled:visible');
@@ -770,14 +772,14 @@ try {
     const { verifyCoopHeroCombat } = await import('./coop-hero-combat-case.mjs');
     console.log('Co-op hero shot and cancelled channel:', await verifyCoopHeroCombat(host, guest));
   }
+  if (longSiegeInvite) {
+    const { verifySiegeOrders } = await import('./coop-siege-orders-case.mjs');
+    await verifySiegeOrders({ host, guest, participants, probe, collectLiveHashes, configureRender });
+  }
   if (process.argv.includes('--invite-rematch')) {
     if (!customRoster || !mailbox || !process.argv.includes('--startup-only')) throw Error('Use local --custom-roster --startup-only for rematch QA');
     const { verifyInviteRematch } = await import('./coop-rematch-case.mjs');
     await verifyInviteRematch({ host, guest, code, configureRender, probe });
-  }
-  if (longSiegeInvite) {
-    const { verifySiegeOrders } = await import('./coop-siege-orders-case.mjs');
-    await verifySiegeOrders({ host, guest, participants, probe, collectLiveHashes, configureRender });
   }
   let siegeEvidence;
   if (siegePlayers) siegeEvidence = await exerciseCinder(participants, probe);

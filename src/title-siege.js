@@ -27,22 +27,20 @@ export function bindSiegeTitle(ui, roster, portraits) {
     q('#a-role').textContent = h.tagline;
   };
   face.onerror = () => { face.hidden = true; };
-  let picked = false;
-  hero.onchange = () => { picked = true; showHero(); };
+  hero.onchange = () => {
+    ui.cb.onTitleHero(hero.value);
+    showHero();
+  };
   const sync = () => {
-    if (!picked) hero.value = ui.cb.titleHero?.() || 'sniper';
+    hero.value = ui.cb.titleHero?.() || 'sniper';
     difficulty.value = ui.selectedDiff || 'normal';
     showHero();
   };
   difficulty.onchange = () => { ui.selectedDiff = difficulty.value; };
   function open() {
-    const key = hero.value, diff = difficulty.value;
+    const diff = difficulty.value;
     ui._playFromTitle();
     if (ui._lastScreen !== 'custom') return false;
-    if (picked) {
-      q('#herorow .herocard[data-key="' + key + '"]').click();
-      picked = false;
-    }
     ui._chooseDifficulty(diff);
     return true;
   }
