@@ -87,9 +87,11 @@ test('incompatible, malformed and multiplayer saves are never offered to a solo 
   assert.ok(saveSolo({map},game));
   const saved = soloSave(map);
   const key = 'zillions:solo:' + map.id;
-  for (const change of [{ v:-1 }, { heroKeys:['scott','sniper'] }, { commanderBases:[{}] }, { mode:'daily' }, { level:1 }]) {
+  for (const change of [{ v:-1 }, { plots:null }, { diff:['normal'] }, { heroKeys:['scott','sniper'] }, { commanderBases:[{}] }, { mode:'daily' }, { level:1 }]) {
     data.set(key, JSON.stringify({ ...saved, snap:{ ...saved.snap, ...change } }));
     assert.equal(soloSave(map), null);
+    assert.ok(saveSolo({map},game), 'a fresh run can replace the unreadable slot');
+    assert.equal(soloSave(map).snap.level, map.level);
   }
   data.set(key, '{');
   assert.equal(soloSave(map), null);
