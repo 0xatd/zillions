@@ -538,6 +538,7 @@ class App {
       onOfflineContinue: () => this.ui.setAccount({ ready: true, enabled: false, signedIn: false, reason: 'static', name: this.profile.name }),
       onUsername: (username) => this._claimUsername(username),
       onLobbyOpen: () => this._openLobby(),
+      titleHero: () => this.profile && this._customHeroKey(),
       onCustomOpen: () => this._openCustomGames(),
       onCustomRefresh: () => this._openCustomGames(true),
       onCustomCreate: (options) => this.createCustomGame(options),
@@ -6644,10 +6645,14 @@ class App {
     this.ui.showCustomBrowser({ games, offline: !this.lobby?.connected || this._customRefreshFailed, signInRequired: this.authStatus?.enabled && !this.authStatus?.signedIn, loading: !!this._customRefreshPending, hostName: this._publicName() });
   }
 
-  _selectCustomHero(seatedHero) {
+  _customHeroKey(seatedHero) {
     const character = selectedMmoCharacter(this.profile);
     const legacy = this._legacyCustomHero || (this.profile.games > 0 ? this.profile.lastHero : null);
-    this.ui.preselectHero(customGameHero(seatedHero || this.profile.customHero, legacy, character?.proxyHero));
+    return customGameHero(seatedHero || this.profile.customHero, legacy, character?.proxyHero);
+  }
+
+  _selectCustomHero(seatedHero) {
+    this.ui.preselectHero(this._customHeroKey(seatedHero));
   }
 
   _openCustomGames(refresh = false) {
@@ -9979,7 +9984,7 @@ class App {
     const cv = this.canvas;
     window.addEventListener('keydown', (e) => {
       queueMicrotask(() => this.pointerLock?.sync());
-      if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open]')) return;
+      if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open], #a-join-dialog[open]')) return;
       const k = bindKey(e);
       if (e.repeat) {
         const typing = e.target && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable);

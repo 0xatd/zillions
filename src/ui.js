@@ -1,3 +1,4 @@
+import { bindSiegeTitle } from './title-siege.js';
 import { siegeBriefing } from './siege-doctrines.js';
 import { updateBriefing } from './siege-briefing.js';
 import { regentExposed } from './castle-long-siege.js';
@@ -259,7 +260,7 @@ export class UI {
     q('#chapter-identity-close').onclick=closeAffiliation;
     q('#chapter-identity').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeAffiliation();}});
     q('#world-back').onclick=()=>this._showScreen('main');
-    q('#a-play').onclick = () => this._playFromTitle();
+    this._syncSiegeTitle = bindSiegeTitle(this, heroesByArtQuality(), PORTRAITS);
     q('#m-daily').onclick = () => this.cb.onDailyOpen?.();
     q('#daily-play').onclick = () => { this._busy(q('#daily-play')); this.cb.onDailyPlay?.(); };
     q('#a-invite').onclick = () => { this._busy(q('#a-invite')); this.cb.onShareInvite?.(); };
@@ -895,6 +896,7 @@ export class UI {
   }
 
   _paintScreen(name) {
+    if (name === 'account') this._syncSiegeTitle?.();
     // One Friends trigger, in the header while browsing, global elsewhere.
     const social=this.root.querySelector('#social-entry'), slot=this.root.querySelector('#cu-social-area');
     if (name==='custom' && social && slot && social.parentNode!==slot) slot.append(social);
@@ -4579,6 +4581,7 @@ export class UI {
 
   setProfile(p) {
     this._profile = p;
+    if (this._lastScreen === 'account') this._syncSiegeTitle?.();
     this._labyrinthClears = p.labyrinthClears || {};
     const nameEl = this.root.querySelector('#prof-name-display');
     const publicName = p.username || p.name || 'Commander';

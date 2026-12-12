@@ -170,19 +170,48 @@ export function shellMarkup() {
       </div>
 
       <div id="screen-account" class="shell-screen title-screen">
-        <header class="title-identity"><span>THE FRONTIER AWAITS</span><h1>ZILLIONS</h1></header>
-        <nav class="menu-list" aria-label="Title menu">
-          <button type="button" class="menu-word menu-soon" id="a-world" disabled><span>Overworld</span><small>Coming soon</small></button>
-          <button type="button" class="menu-word is-focus" id="a-play">Custom Games</button>
-          <button type="button" class="menu-word" id="nav-armory">Armory</button>
-          <button type="button" class="menu-word" id="a-settings">Settings</button>
-          <button type="button" class="menu-word" id="nav-account">Account</button>
-        </nav>
-        <div id="account-status-wrap" class="title-status">
-          <div class="auth-progress" id="auth-progress"><span></span></div>
-          <div id="account-status">Checking account…</div>
-        </div>
-        <button type="button" id="a-credits" class="credits-link">Credits</button>
+        <header class="title-identity"><span>CASTLE DEFENSE &nbsp; / &nbsp; 1–4 PLAYERS</span><h1>ZILLIONS</h1></header>
+        <section class="title-siege" aria-labelledby="a-siege-title">
+          <span class="title-map">IRON RAIN</span>
+          <h2 id="a-siege-title">The Long Siege</h2>
+          <p>Build your Keep. Lead your army against 12 invasion fronts. Defeat the Regent.</p>
+          <div class="title-picks">
+            <img id="a-siege-face" alt="" width="60" height="60">
+            <label>Hero<select id="a-hero"></select></label>
+            <label>Difficulty<select id="a-difficulty"><option value="casual">Casual</option><option value="normal" selected>Normal</option><option value="brutal">Brutal</option></select></label>
+          </div>
+          <div id="a-role"></div>
+          <button type="button" id="a-solo">Play solo</button>
+          <div class="title-team">
+            <button type="button" id="a-host">Host with friends</button>
+            <button type="button" id="a-join">Join a game</button>
+          </div>
+          <button type="button" class="menu-soon" id="a-world" disabled><span>Overworld</span><small>Coming soon</small></button>
+          <button type="button" id="a-play">Custom Games</button>
+        </section>
+        <dialog id="a-join-dialog" aria-labelledby="a-join-heading">
+          <button type="button" id="a-join-close" aria-label="Close">×</button>
+          <h2 id="a-join-heading">Join a game</h2>
+          <form id="a-join-form">
+            <label for="a-link">Invite link or room code</label>
+            <input id="a-link" required autofocus autocomplete="off" spellcheck="false" maxlength="2048" aria-describedby="a-link-error">
+            <div role="alert" id="a-link-error"></div>
+            <button>Join friends</button>
+          </form>
+          <button type="button" id="a-public">Browse public lobbies</button>
+        </dialog>
+        <footer class="title-tools">
+          <nav class="menu-list" aria-label="Title menu">
+            <button type="button" class="menu-word" id="nav-armory">Armory</button>
+            <button type="button" class="menu-word" id="a-settings">Settings</button>
+            <button type="button" class="menu-word" id="nav-account">Account</button>
+            <button type="button" class="menu-word" id="a-credits">Credits</button>
+          </nav>
+          <div id="account-status-wrap" class="title-status">
+            <div class="auth-progress" id="auth-progress"><span></span></div>
+            <div id="account-status">Checking account…</div>
+          </div>
+        </footer>
         <section id="account-card" class="glass account-card hidden"><button type="button" class="utilitybtn" id="account-close">Close</button>
           <div class="login-heading"><span>ACCOUNT</span><h2>Sign in</h2><p>Your account keeps characters and gear. Custom Games grant no campaign progress or rewards.</p></div>
           <button class="menubtn primary login-provider" id="a-google" type="button"><span>Continue with Google</span></button>
