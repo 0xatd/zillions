@@ -95,7 +95,8 @@ export function updateBriefing(ui, game, player, canOrder) {
     view.root.classList.toggle('available', !!prompt);
     cards(ui, view, state, prompt, canChoose);
     // Do not move a choice under a player's pointer when an event expires.
-    expand(view, !!first && canChoose && window.innerWidth >= 1024 && window.innerHeight >= 640);
+    // Leave the first camp prompt accessible in Defend together.
+    expand(view, !!first && !game.hasCastleBots && canChoose && window.innerWidth >= 1024 && window.innerHeight >= 640);
   }
   const time = state.event ? state.event.seconds + 's'
     : !view.panel.hidden && state.nextSeconds ? 'Next ≤ ' + formatTime(state.nextSeconds) : '';

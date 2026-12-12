@@ -1680,7 +1680,7 @@ class App {
     if (this.profile.games || this.profile.tutorialDone) return;
     // The bot match card follows actual claims and construction. Timed
     // occupation tips can still say to claim a ruin after the Keep is built.
-    if (this.game.castleBotsV2 && this.game.castleCapture && Object.keys(this.game.computerSeats).length) return;
+    if (this.game.hasCastleBots) return;
     const touch = !!window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches;
     if(this.game.level.terrainStudy)return;
     const plan = !this.game.castleCapture && coachPlan(this.game, { touch });

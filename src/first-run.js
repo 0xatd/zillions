@@ -297,7 +297,7 @@ function openingCamp(game, player, plots = game.plots) {
 // Continue the ruin prompt through the first squad. Read the local plot and
 // crew each time so a refund, delay or restored save needs no tutorial state.
 export function botOpening(game, player, selectedPlot = null) {
-  if (!game?.castleBotsV2 || !game.castleCapture || !Object.keys(game.computerSeats).length
+  if (!game?.hasCastleBots
     || game.computerSeats[player] || game.phase !== 'live' || game.over || !game.hqFor(player)) return null;
   const hero = game.heroes[player];
   if (!hero || hero.dead || hero.raidSeat != null) return null;

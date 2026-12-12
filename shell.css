@@ -2682,6 +2682,10 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
   #command-deck.armored-console { margin-left: 112px; width: calc(100vw - 122px); }
 }
 /* Keep bot match messages off the minimap and the order buttons. */
+#ui:has(#field-orders.expanded) #topbar.bot-match #site-capture { visibility: hidden; }
+@media (max-width: 760px) {
+  #ui:has(#topbar.bot-match:not(.hidden)):has(#field-orders.expanded, #siege-orders[open]) :is(#social-entry, #minimap-wrap) { visibility: hidden; }
+}
 @media (pointer: coarse) {
   #topbar.bot-match #site-capture button:not([hidden]) { min-height: 44px; }
 }
@@ -2696,7 +2700,6 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
       font-size: 12px; white-space: normal;
     }
     &:has(#field-orders) #site-capture:not([hidden]) { top: calc(var(--orders-top) + 48px); }
-    &:has(#field-orders.expanded) #site-capture { visibility: hidden; }
     &:not(:has(#bossbar:not(.hidden))) { --orders-top: 74px; }
   }
 }

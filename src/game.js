@@ -1123,7 +1123,7 @@ export class Game {
     this._scatterCreeps();
     this._scatterLoot();
     // In bot matches the capture panel covers both the ride and the timer.
-    if (!this._hasCastleBots()) this.msg(this.castleCapture ? occupationIntro : '🏳️ The frontier is yours to claim. Ride to a marked site and use Build to found your city.', 'info');
+    if (!this.hasCastleBots) this.msg(this.castleCapture ? occupationIntro : '🏳️ The frontier is yours to claim. Ride to a marked site and use Build to found your city.', 'info');
   }
 
   // ---------- labyrinth setup ----------
@@ -1463,7 +1463,7 @@ export class Game {
     const shape = ['defended-west-cove','P27','P23','P21','P18','P15','P22','P20','P16','P13','P12','P02','P04','P05','P07','P08','P10','P11'].includes(site.referenceId) ? ' '+site.hint : plan ? ` The plan is a ${plan.label}: ${plan.blurb}` : '';
     if (!this.castleCapture) {
       this.msg(`🏰 ${founder ? founder.def.name : 'The company'} claims the town${where} for ${KEEP_PRICE} gold!${shape} Choose your opening: Economy, Defense, or Army.`, 'info');
-    } else if (!this._hasCastleBots()) {
+    } else if (!this.hasCastleBots) {
       this.msg(`🏰 ${founder ? founder.def.name : 'The company'} founds the city${where}!${shape} Choose your opening: Economy, Defense, or Army.`, 'info');
     }
     if (localFront && this.ironRain.longSiege) launchCastleScouts(this, localFront);
@@ -1768,8 +1768,9 @@ export class Game {
 
   // ---------- helpers ----------
 
-  _hasCastleBots() {
-    return this.castleBotsV2 && this.castleCapture && Object.keys(this.computerSeats).length > 0;
+  // castleBotsV2 also applies to human-only games on the current rules.
+  get hasCastleBots() {
+    return this.castleBotsV2 && !!this.castleCapture && Object.keys(this.computerSeats).length > 0;
   }
 
   msg(text, kind = 'info', player = null) {
@@ -2392,7 +2393,7 @@ export class Game {
       if (roster.length) {
         const troops = roster.map(({ key, count }) => `${count} ${this.unitDef(key).name}${count === 1 ? '' : 's'}`).join(' · ');
         const guard = def.dmg ? ` Short-range guns add ${def.dmg} damage at ${def.range} tiles.` : '';
-        const advice = this._hasCastleBots()
+        const advice = this.hasCastleBots
           ? '' : ' Defend holds each base; Follow escorts heroes; Push takes the lanes.';
         this.msg(`${PLOT_KINDS[plot.kind].icon} ${def.name} raised: ${troops} every ${def.every}s.${guard}${advice}`, 'info', plot.ownerSeat);
       } else {

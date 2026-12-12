@@ -3114,7 +3114,7 @@ export class UI {
     this._itemsKey = null; this._packKey = null;
     this._upgradePanelKey = null;
     this._combatAlertKey = null;
-    this.root.querySelector('#topbar').classList.toggle('bot-match', !!game.castleBotsV2 && Object.keys(game.computerSeats || {}).length > 0);
+    this.root.querySelector('#topbar').classList.toggle('bot-match', game.hasCastleBots);
     this.root.querySelector('#topbar').classList.remove('hidden');
     this.root.querySelector('#actionbar').classList.remove('hidden');
     this.root.querySelector('#minimap-wrap').classList.remove('hidden');

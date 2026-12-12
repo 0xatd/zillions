@@ -73,6 +73,18 @@ try {
     });
     console.log('Keeps',sites);
     assert.ok(!sites.includes(null) && new Set(sites).size === 4);
+    if (coop) {
+      const toggle = page.locator('#field-orders .field-toggle');
+      await toggle.waitFor();
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+      await toggle.tap();
+      await page.waitForSelector('#field-orders.expanded');
+      assert.equal(await page.locator('#site-capture').isVisible(), false);
+      assert.equal(await page.locator('#social-entry').isVisible(), false);
+      await toggle.tap();
+      await page.waitForSelector('#site-capture button');
+      assert.equal(await page.locator('#social-entry').isVisible(), true);
+    }
     await shot('founded');
     assert.deepEqual(errors,[]);
     await page.close();
