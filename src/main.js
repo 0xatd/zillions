@@ -97,7 +97,7 @@ import { GameMap, setMapKit } from './map.js';
 import { surveySite } from './plots.js';
 import { Game, runScore, isCompatibleSnapshot, clearingYardsForSave } from './game.js';
 import { UI } from './ui.js';
-import { CastleScoreDirector } from './castle-score.js';
+import { CastleScoreDirector, localScoreWin } from './castle-score.js';
 import { AudioSys } from './audio.js';
 import { loadAssets, loadMarineHero, marineHeroLoaded, reloadMarineHeroes, releaseRetiredHeroTextures, loadKitCulture, assetClone, assetPart, hasKit, kitClone, kitMaterials, kitGeometry } from './assets.js';
 import { allowsSeparateWeaponRecoil, applyTwoHandArms, fieldedHeroNames, marineHeroForwardZ, marineHeroHasLod, marineHeroUsesLod, materialTextures, twoHandArmCues } from './marine-hero-art.js';
@@ -12365,6 +12365,17 @@ class App {
       }
       this.audio.eventGain=eventHearingGain(this.myHero() || (this.isSpectator ? {x:this.focus.x,z:this.focus.z} : null),e);
       switch (e.type) {
+        case 'heroElimination': {
+          if (!g.conquest || this.replay || this.mpRole === 'spectator') break;
+          if (e.player !== this.myPlayer && !e.assists.includes(this.myPlayer)) break;
+          this.audio.takedown(e.player === this.myPlayer);
+          const fallen = g.heroes[e.victim];
+          if (!fallen || this.motionPreference.matches || !visibleInFog(vision, fallen.x, fallen.z)) break;
+          this._spawnAbilityRing(fallen.x, fallen.z, { color: 0xffdb7d, radius: .4, to: 1.9, width: .14, life: .35, opacity: .8 });
+          this.burst(fallen.x, this.map.groundY(fallen.x,fallen.z)+.65, fallen.z,
+            {count:16, color:0xffda73, speed:1.7, life:.56, size:.35, up:3.7});
+          break;
+        }
         case 'conquestCapture':
         case 'conquestWave': {
           const captured = e.type === 'conquestCapture';
@@ -13198,8 +13209,8 @@ class App {
       const g=this.game, listener=this.myHero();
       const nearby=g?.zombies?.filter(z=>!z.dead && hearingGain(listener,z)>0).length || 0;
       if (nearby >= 2) this._audioCombatUntil=t+5;
-      const battleCue = this.castleScore.update(g, nearby);
-      this.audio.updateScene({inMatch:!!g,over:g?.over,won:g?.won,phase:g?.phase,
+      const battleCue = this.castleScore.update(g, nearby, this.myPlayer);
+      this.audio.updateScene({inMatch:!!g,over:g?.over,won:localScoreWin(g, this.myPlayer),phase:g?.phase,
         castleCue: g ? battleCue : 'preparation',biome:g?.level?.theme?.terrain,combat:!!g && t<(this._audioCombatUntil || 0),
         select:!!document.querySelector('#screen-setup:not(.hidden)')});
     }

@@ -266,6 +266,15 @@ export class AudioSys {
     this._tone(0.7, { freq: 900, type: 'sawtooth', gain: 0.1, slide: -650, attack: 0.02 });
   }
 
+  // Keep a personal takedown short and higher than a banner call.
+  takedown(lastHit) {
+    if (!this.ctx || this.muted || this.now() < (this.nextChime || 0)) return;
+    this.nextChime = this.now() + .42;
+    const lead = lastHit ? 784 : 587;
+    this._tone(.26, {freq:lead, type:'triangle', gain:.087, attack:.008, dest:this.master});
+    this._later(() => this._tone(.45, {freq:lead*1.25, gain:.073, attack:.009, dest:this.master}), 86);
+  }
+
   // A rising fifth for a won banner, a lower falling answer for a loss.
   // Coalesce simultaneous captures so a pair of flanks cannot drown a duel.
   bannerCall(ours) {

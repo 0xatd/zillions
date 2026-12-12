@@ -1,5 +1,12 @@
 // Music follows presentation state only. This module never writes to the
 // simulation, snapshots, or shared co-op state.
+import { castleSideResult } from './castle-relations.js';
+
+export function localScoreWin(game, seat) {
+  if (!game?.over || !game.castleRelations) return game?.won;
+  return !!castleSideResult(game.castleRelations)?.winners.includes(seat);
+}
+
 export const CASTLE_CUES = Object.freeze({
   preparation: 'Stones at Dawn',
   scouting: 'The Chalk Road',
@@ -15,7 +22,22 @@ const CUE_CONFIRM_SECONDS = { preparation: 2, scouting: 3, warning: 0.75, assaul
 const URGENT_CUES = new Set(['warning', 'assault']);
 const REPAIR_ORDERS = new Set(['repair', 'rebuild']);
 
-function classify(game, nearby) {
+// Use only public post state, the listener's orders and their own Keep.
+// Distant enemies behind fog must never change the music.
+function bannerCue(game, nearby, seat) {
+  const hero = game.heroes[seat] || game.heroes[0];
+  const keep = game.hqFor(seat);
+  if (keep && keep.hp < keep.maxHp * .32) return 'warning';
+  if (hero.dead) return 'repair';
+  const { sites } = game.conquest;
+  if (nearby >= 2 || sites.some(s => s.contested && Math.hypot(hero.x - s.x, hero.z - s.z) < 10)) return 'assault';
+  if (hero.raidSeat != null || sites.filter(s => s.owner === (seat >> 1)).length >= 2) return 'rally';
+  if (sites.some(s => s.claimant != null && s.owner === (seat >> 1))) return 'warning';
+  return 'scouting';
+}
+
+function classify(game, nearby, seat) {
+  if (game.conquest) return bannerCue(game, nearby, seat);
   if (game.phase === 'found') return 'preparation';
   if (nearby >= 4 || game.firstSiege?.stage === 'defend') return 'assault';
   if (game.ironRain.prep > 0 || game.firstSiege?.stage === 'opening') return 'preparation';
@@ -32,15 +54,15 @@ export class CastleScoreDirector {
     this.cue = null;
   }
 
-  update(game, nearby = 0) {
-    if (!game?.ironRain || game.over) {
+  update(game, nearby = 0, seat = 0) {
+    if ((!game?.ironRain && !game?.conquest) || game.over) {
       this.game = null;
       this.cue = null;
       return null;
     }
 
     const time = game.time;
-    const next = classify(game, nearby);
+    const next = classify(game, nearby, seat);
     if (game !== this.game || time < this.time) {
       this.game = game;
       this.time = time;
