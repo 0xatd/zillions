@@ -30,7 +30,7 @@ export function conquestReport(game, seat) {
   };
 }
 
-export function conquestResultsHtml(game, seat, { invite, rematch, career }, escape) {
+export function conquestResultsHtml(game, seat, { invite, rematch, career, seedRun }, escape) {
   const { teams, won, draw, outcome } = conquestReport(game, seat);
   return `<div class="panel endpanel conquest-results ${draw ? 'draw' : won ? 'win' : 'lose'}">
     <p class="result-map">Briarford · 2 vs 2 · ${formatTime(game.time)}</p>
@@ -51,6 +51,7 @@ export function conquestResultsHtml(game, seat, { invite, rematch, career }, esc
       </tbody>`).join('')}
     </table>
     ${invite ? '<p class="conquest-again">' + (invite === 'host' ? 'Reopen this room and wait for your friends to ready up.' : 'Play again to rejoin when the host reopens this room.') + '</p>' : ''}
+    ${seedRun ? '<p class="conquest-again">Practice only. This seed run does not change your record.</p>' : ''}
     <div class="endactions">
       ${invite ? '<button class="startbtn primary" id="b-invite-rematch" type="button">Play again</button>' : ''}
       ${rematch ? `<button class="startbtn primary" id="b-siege-rematch" type="button">Play again</button>

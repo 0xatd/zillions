@@ -90,3 +90,36 @@
   #screen-custom #cu-list .custom-map-row { min-height: 54px; padding-block: 6px; }
   #screen-custom .custom-actions button { min-height: 44px; padding: 6px; }
 }
+
+/* Leave the shared Friends button above the Daily header on phones. */
+#screen-daily.shell-screen { padding: 64px 18px 24px; }
+#screen-daily > * { box-sizing: border-box; max-width: 620px; margin-inline: auto; }
+#screen-daily .setuphead { padding: 0; margin-bottom: 14px; }
+#screen-daily .setuphead h2 { font: 30px Georgia,serif; color: #efdebb; }
+#screen-daily .info-back { min-height: 40px; }
+#screen-daily #daily-brief, #screen-daily #daily-board {
+  background: linear-gradient(135deg,#142f35ef,#0b1c24f7);
+  border: 1px solid #617772; padding: 16px; font-size: 17px; line-height: 1.35;
+}
+#screen-daily #daily-brief { border-top: 2px solid #e2be77; }
+#daily-brief .tagline { font-size: 15px; color:#ffe1a5; margin: 0 0 8px; }
+#daily-brief .daily-mods { padding-left: 18px; margin: 10px 0; }
+#daily-brief .daily-goal { margin-top: 10px; color:#ffe0ad; }
+#daily-brief .daily-guest { color:#bbd2db; font-size:15px; margin-top: 8px; }
+#screen-daily .daily-actions { margin-block: 16px; }
+#screen-daily #daily-play { width:100%; margin:0; border-radius:3px; background:linear-gradient(#ffe3a7,#d1a45f); box-shadow:none; }
+#daily-board .daily-board { margin-top: 10px; font-size: 15px; }
+#daily-board .daily-board :is(th,td) { padding-inline:4px; }
+#daily-board .daily-board td:nth-child(2) { overflow-wrap:anywhere; }
+#daily-board .daily-board a { display:inline-block; padding-block:10px; }
+#screen-results #b-daily-save { grid-column:1/-1; }
+#screen-results .endactions:has(#b-daily-save) { position:static; margin:0; padding:0; background:none; border:0; }
+#ui.replay-view :is(#b-menu,#messages,#social-entry,#site-capture,#site-claim) { display:none !important; }
+#ui.replay-view #replaybar button { min-height: 39px; }
+@media (max-width:500px) {
+  #screen-daily.shell-screen { padding-inline: 12px; }
+  #screen-daily #daily-board { padding:10px; }
+  #daily-board .daily-board { font-size: 14px; }
+  #daily-board .daily-board :is(th,td) { padding-inline:2px; }
+  #daily-board .daily-board :is(th,td):nth-child(4) { display:none; }
+}

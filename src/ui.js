@@ -5575,7 +5575,8 @@ export class UI {
         <p class="tagline">${this._esc(challenge.day)} UTC · ${this._esc(challenge.levelName || '')}</p>
         <p>${hero ? `${hero.icon} ${this._esc(hero.name)}` : ''} · ${culture ? this._esc(culture.name) : ''} · ${challenge.waves?.length || challenge.waves || 0} waves</p>
         <ul class="daily-mods">${mods.map((mod) => `<li><b>${this._esc(mod.name)}</b> — ${this._esc(mod.detail)}</li>`).join('')}</ul>
-        <p class="guest-note">Guests can play. Sign in to submit a score.</p>`;
+        <p class="daily-goal">Found your Keep, then hold through the final wave.</p>
+        ${challenge.canSubmit && !board.staleClient && !this._signedIn ? '<p class="daily-guest">Guests can play. Sign in to submit a score for verification.</p>' : ''}`;
     }
     const host = this.root.querySelector('#daily-board');
     if (!host) return;
@@ -5730,7 +5731,7 @@ export class UI {
       : extra?.customBattle || extra?.seedRun ? '' : ` Best: ${best}.`;
     const harder = rematch && !game.conquest && !bots && won && ({ casual: 'normal', normal: 'brutal' })[game.diffKey];
     this._endMission = { won, mode, levelId: lv.id };
-    ov.innerHTML = game?.conquest ? conquestResultsHtml(game, seat, { invite, rematch, career: extra?.career }, escapeHtml) : `
+    ov.innerHTML = game?.conquest ? conquestResultsHtml(game, seat, { invite, rematch, career: extra?.career, seedRun: extra?.seedRun }, escapeHtml) : `
       <div class="panel endpanel ${won ? 'win' : 'lose'}">
         <p class="result-map">${escapeHtml(lv.name)}${bots ? ` · ${bots.mode} · ${DIFFICULTY[game.diffKey].label}` : ''}</p>
         <h1>${draw ? 'DRAW' : daily ? (won ? 'THE DAY IS HELD' : 'THE DAY IS LOST')
@@ -5792,11 +5793,11 @@ export class UI {
           <div class="reviewaction"><b>NEXT MOVE</b><span>${review.action}</span></div>
         </div>`}
         </details>
-        ${extra?.customBattle ? '<p class="tagline">Custom battle · No campaign progress or rewards.</p>' : ''}
-        ${extra?.seedRun ? '<p class="tagline">Seed run. Rewards are not recorded.</p>' : ''}
-        ${daily && !extra?.seedRun ? `<p class="tagline" id="daily-status">${extra?.dailyGuest ? 'Sign in to put this score on today\'s board.' : 'Checking the run…'}</p>` : ''}
-        ${daily && extra?.dailyGuest && !extra?.seedRun ? `<div class="endactions"><button class="startbtn primary" id="b-daily-save" type="button">Save your score</button></div>
-          <form id="b-daily-email" class="email-login"><label for="daily-email">Or save with email</label><input id="daily-email" type="email" placeholder="you@example.com" required><button class="menubtn" type="submit">Email me a sign-in link</button></form>` : ''}
+        ${extra?.customBattle && !extra.seedRun ? '<p class="tagline">Custom battle · No campaign progress or rewards.</p>' : ''}
+        ${extra?.seedRun ? `<p class="tagline">${daily ? 'Practice score only. This seed run does not enter the leaderboard.' : 'Seed run. Rewards are not recorded.'}</p>` : ''}
+        ${daily && !extra?.seedRun ? `<p class="tagline" id="daily-status">${extra?.dailyStatus || (extra?.dailyGuest ? 'Sign in to submit this score for verification.' : 'Checking the run…')}</p>` : ''}
+        ${daily && extra?.dailyGuest && !extra?.seedRun ? `<div class="endactions"><button class="startbtn primary" id="b-daily-save" type="button">Sign in with Google</button></div>
+          <form id="b-daily-email" class="email-login"><label for="daily-email">Or sign in with email</label><input id="daily-email" type="email" placeholder="you@example.com" required><button class="menubtn" type="submit">Email me a sign-in link</button></form>` : ''}
         ${invite ? '<p class="tagline">' + (invite === 'host' ? 'Reopen this invite and wait for your friends to ready up.' : 'Play again to join the host when they reopen this invite.') + '</p>' : ''}
         <div class="endactions${rematch ? ' siege-rematch' : ''}">
           ${next ? `<button class="startbtn primary" id="b-next-scenario" type="button">Next · ${escapeHtml(next.name)}</button>` : ''}
@@ -5805,7 +5806,7 @@ export class UI {
           ${harder ? `<button class="startbtn" id="b-siege-harder" type="button">Try ${DIFFICULTY[harder].label}</button>` : ''}
           ${!extra?.customBattle && !won && mode === 'campaign' && this.cb.canRetry?.(game) ? '<button class="startbtn" id="b-retry">Retry mission</button>' : ''}
           ${Array.isArray(game?.inputLog) ? '<button class="startbtn" id="b-share-replay" type="button">Share replay</button>' : ''}
-          <button class="startbtn primary" id="b-restart">${extra?.customBattle ? 'Back' : daily ? 'Back' : mode === 'campaign' ? 'Back' : won ? 'Continue' : 'Try again'}</button>
+          <button class="startbtn primary" id="b-restart">${extra?.customBattle ? 'Back' : daily ? 'Back to title' : mode === 'campaign' ? 'Back' : won ? 'Continue' : 'Try again'}</button>
         </div>
         <p id="replay-share-note" class="tagline hidden"></p>
       </div>`;
@@ -5840,7 +5841,11 @@ export class UI {
       if (harder) ov.querySelector('#b-siege-harder').onclick = () => this.cb.onRematchSiege(harder);
     }
     const save = ov.querySelector('#b-daily-save');
-    if (save) save.onclick = () => { save.disabled = true; this.cb.onDailySignIn?.(); };
+    if (save) save.onclick = async () => {
+      save.disabled = true;
+      try { await this.cb.onDailySignIn?.(); }
+      finally { save.disabled = false; }
+    };
     const email = ov.querySelector('#b-daily-email');
     if (email) email.onsubmit = (event) => {
       event.preventDefault();

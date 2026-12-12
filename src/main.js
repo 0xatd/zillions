@@ -572,7 +572,7 @@ class App {
       onGuestPlay: () => this._playAsGuest(),
       onDailyOpen: () => this._openDaily(),
       onDailyPlay: () => this._startDaily(),
-      onDailySignIn: () => { this._stashDaily(); this._signIn(); },
+      onDailySignIn: () => { this._stashDaily(); return this._signIn(); },
       onDailyEmail: (email) => { this._stashDaily(); this._signInWithEmail(email); },
       onShareReplay: () => this._shareReplay(),
       onReplayToggle: () => this.setSpeed(0),
@@ -1539,7 +1539,7 @@ class App {
     await this.renderer.compileAsync(this.scene, this.camera);
     // Texture/buffer upload belongs to loading too, before startReady.
     this.tacticalVisuals.render();
-    if (this._customBattle && !snap && mp?.role !== 'spectator' && !level.conquest) {
+    if (this._customBattle && !this._seedRun && !snap && mp?.role !== 'spectator' && !level.conquest) {
       try { localStorage.setItem('zillions:last-custom-map', mode + '-' + levelId); } catch {}
     }
     this._netClockLast = performance.now();
@@ -2013,6 +2013,16 @@ class App {
     const spec = this.replay?.replay;
     if (!spec) return;
     const hero = leaderKey(spec.leaders[0]);
+    if (this._replayBoot) {
+      // Play this seed leaves Watch. A later refresh from the menu must
+      // not reopen the recording or intercept normal account navigation.
+      const url = new URL(location.href);
+      url.searchParams.delete('r');
+      if (url.pathname.startsWith('/r/')) url.pathname = '/';
+      history.replaceState(null, '', url);
+      document.title = 'Zillions';
+      this._replayBoot = null;
+    }
     this.replay = null;
     this.paused = true;
     this.ui.hideReplayBar();
@@ -2905,7 +2915,7 @@ class App {
       this.startGame(diff, hero, null, null, lineup);
       return;
     }
-    if (game?.conquest) return this._returnToBriarford();
+    if (game?.conquest || game?.mode === 'daily') return this._returnToBriarford();
     const custom = this._customBattle;
     const campaign = !custom && !!(game?.over && game.mode === 'campaign' && selectedMmoCharacter(this.profile));
     this._leaveSoloMatch(custom ? 'custom' : 'characters');
@@ -2972,7 +2982,7 @@ class App {
   // host's ready barrier are not safe to reconstruct mid-page.
   _quitToMenu() {
     if (this.netMode || this.onlineMode || this.lobby?.game) return this._leaveOnlineMatch();
-    if (this.game?.conquest) return this._returnToBriarford();
+    if (this.game?.conquest || this.game?.mode === 'daily') return this._returnToBriarford();
     const custom = this._customBattle;
     if (this._soloSession && !this.game?.over && !this._autosave(true)
         && !window.confirm('This browser could not save your run. Quit anyway and lose the latest progress?')) return;
@@ -3754,11 +3764,14 @@ class App {
       ...challenge,
       levelName: level?.name || 'Frontier',
       localSeed: challenge.seed,
+      canSubmit: !!this.auth?.enabled,
     };
+    this._dailyOutdated = false;
     this.ui.showDaily(view, { loading: true });
     const paint = (board) => {
       const here = this._dailyBoardCurrent();
       if (!acceptDailyBoardPaint({ ...here, ticket, current: this._dailyTicket })) return;
+      this._dailyOutdated = !!board.staleClient;
       this.ui.showDaily(view, board, { navigate: false });
     };
     try {
@@ -3782,6 +3795,7 @@ class App {
     this._worldEncounter = null;
     this.ui._customBattle = false;
     this.ui._localHostSetup = false;
+    this._beforeDailyDiff = this.ui.selectedDiff;
     this.ui.selectedMode = 'daily';
     this.ui.selectedLevel = challenge.levelId;
     this.ui.selectedDiff = 'normal';
@@ -3801,7 +3815,8 @@ class App {
     if (!replay) return;
     try {
       localStorage.setItem(PENDING_DAILY_KEY, JSON.stringify({ v: 1, replay, savedAt: Date.now() }));
-    } catch { /* private mode or a full disk; the end screen still explains it */ }
+      return true;
+    } catch { return false; }
   }
 
   _readStashedDaily() {
@@ -3825,12 +3840,17 @@ class App {
     const standing = this.game?.dailyResult || { waves: 0, cityHp: 0, cityMaxHp: 1, seconds: 0, won: !!won };
     const score = dailyScore(standing);
     this._dailyReplay = buildDailyReplay(this.game, challenge);
-    const guest = !(this.auth?.isSignedIn() && !this.auth.status().needsUsername);
-    this._stashDaily();
-    // The victory/defeat handler paints the end screen with this extra as soon
-    // as we return. Submitting waits until that screen exists.
-    this._endExtras = { dailyGuest: guest, dailyScore: score, dailyLine: formatDailyStanding(standing) };
-    if (!guest) queueMicrotask(() => { this._submitStashedDaily().catch((err) => console.warn('daily submit failed', err)); });
+    // A failed write must never submit an older pending run as this one.
+    const guest = !this.auth?.isSignedIn();
+    const reason = this._dailyOutdated ? 'Local score only. Update the game to play today’s leaderboard challenge.'
+      : !this.auth?.enabled ? 'Local score only. Leaderboard submission is unavailable here.'
+      : !this._stashDaily() ? 'Local score only. This browser could not save the run for submission.'
+      : this.auth.status().needsUsername ? 'Choose a username in Account to submit this score.' : '';
+    this._endExtras = { dailyGuest: !reason && guest, dailyStatus: reason,
+      dailyScore: score, dailyLine: formatDailyStanding(standing) };
+    if (!reason && !guest) queueMicrotask(() => {
+      this._submitStashedDaily().catch((err) => console.warn('daily submit failed', err));
+    });
   }
 
   async _flushPendingDaily() {
@@ -3841,11 +3861,18 @@ class App {
 
   async _submitStashedDaily({ quiet = false } = {}) {
     const stashed = this._readStashedDaily();
-    if (!stashed) return null;
+    const current = this._dailyReplay;
+    if (!stashed || (!quiet && current && JSON.stringify(current) !== JSON.stringify(stashed.replay))) {
+      if (!quiet) this.ui.setDailyStatus('No matching score was available to submit.');
+      return null;
+    }
+    const show = text => {
+      if (!quiet && this._dailyReplay === current) this.ui.setDailyStatus(text);
+    };
     try {
       const result = await dailyScoreRequest({ replay: stashed.replay });
-      if (!result) {
-        if (!quiet) this.ui.setDailyStatus('The score server is not available from here. It stays on this browser until you can submit it.');
+      if (!result?.ok || !Number.isFinite(result.score) || !Number.isInteger(result.rank) || result.rank < 1) {
+        show('No leaderboard result was confirmed. This score is still pending on this device.');
         return null;
       }
       this._dropStashedDaily(stashed);
@@ -3853,8 +3880,8 @@ class App {
       const link = watch ? ` Replay ${location.origin}${watch}` : '';
       const line = (result.improved
         ? `Saved. Rank ${result.rank} with ${result.score}.`
-        : `Today's board already has your better score. Rank ${result.rank}.`) + link;
-      if (!quiet) this.ui.setDailyStatus(line);
+        : `Your best score for this day stands at ${result.score}. Rank ${result.rank}.`) + link;
+      if (!quiet) show(line);
       else this.ui.showBanner(line, '', 5000);
       return result;
     } catch (error) {
@@ -3871,7 +3898,7 @@ class App {
           : code === 'sign_in_required'
             ? 'Sign in to save your score.'
             : 'The score could not be saved.';
-      if (!quiet) this.ui.setDailyStatus(text);
+      if (!quiet) show(text);
       else if (code !== 'daily_closed') this.ui.showBanner(text, 'bad', 5000);
       return null;
     }
@@ -3880,7 +3907,7 @@ class App {
   _recordGameEnd(won) {
     if (this.mpRole === 'spectator') return;
     if (this._customBattle) {
-      this._endExtras = { customBattle:true, local:true, grants:[], quests:[] };
+      this._endExtras = { customBattle:true, local:true, seedRun:!!this._seedRun, grants:[], quests:[] };
       if (this.game?.conquest && !this.replay && !this._seedRun) {
         this._endExtras.career = finishConquest(this.game, this.myPlayer, this.netMode);
       }
@@ -5540,7 +5567,7 @@ class App {
       status: locked
         ? 'This mission is still locked for you. The host can pick an earlier one.'
         : rejoining ? 'Rejoining the match…'
-        : mine ? `You're in as ${mine.name}. The host starts the match.`
+        : mine ? `You're in as ${mine.name}. ${mine.ready ? 'Ready. The host starts the match.' : 'Select Ready so the host can start.'}`
         : this._shareReach === 'reconnecting' ? "Can't reach room, reconnecting…"
         : waitingForSeat ? 'No response to the seat request yet. Retrying.'
         : 'Sending your seat request…',
@@ -7106,6 +7133,10 @@ class App {
   }
 
   _returnToBriarford() {
+    if (this.game?.mode === 'daily') {
+      this.ui.selectedMode = 'campaign';
+      this.ui.selectedDiff = this._beforeDailyDiff || 'normal';
+    }
     this._leaveSoloMatch('title');
     this._customBattle = this.ui._customBattle = false;
     this.ui._localHostSetup = false;

@@ -46,7 +46,8 @@ test('Only eligible local matches offer bot rematches and switching to friends',
     assert.match(room, /b-invite-rematch/);
     assert.doesNotMatch(room, /b-conquest-invite|b-siege-rematch/);
   }
-  const seed = render({});
+  const seed = render({ seedRun:true });
+  assert.match(seed, /Practice only/);
   assert.doesNotMatch(seed, /b-conquest-invite|rematch|Campaign|rewards/);
   assert.match(seed, /Back to title/);
 });
