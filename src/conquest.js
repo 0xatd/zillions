@@ -6,11 +6,18 @@ export const CAPTURE_SECONDS = 5;
 export const WAVE_SECONDS = 19;
 const POST_RADIUS = 4.5;
 const FILL = ['sniper', 'draco', 'tiger', 'turtle'];
+// The direct crossing has a brute. North offers extra kills at the cost of
+// two ranged guards, while South is the quickest way to start a wave.
+const GUARDS = [
+  ['brute', 'spitter'],
+  ['walker', 'runner', 'spitter', 'spitter'],
+  ['walker', 'runner'],
+];
 
 // Network seats are humans first, then configured computers. A short lineup
 // fills at the end, never displacing an invited human. Persistent power and
 // arbitrary team overrides stay outside the arena, including on a rematch.
-export function conquestRoster(roster, savedSeats = null) {
+export function conquestRoster(roster, savedSeats = null, difficulty = 'normal') {
   const keys = roster.map(entry => typeof entry === 'string' ? entry : entry?.k);
   const used = new Set(keys);
   return FILL.map((fallback, seat) => {
@@ -21,7 +28,10 @@ export function conquestRoster(roster, savedSeats = null) {
     const role = { k, team: seat >> 1, camp: null };
     if (seat > 0) {
       const computer = savedSeats ? savedSeats[seat] : roster[seat]?.computer;
-      if (computer || !keys[seat]) role.computer = computer || 'normal';
+      // The challenge setting adjusts the opposition. A solo commander's
+      // partner stays equally helpful on all three settings.
+      const rivalLevel = difficulty === 'casual' || difficulty === 'brutal' ? difficulty : 'normal';
+      if (computer || !keys[seat]) role.computer = computer || (seat === 1 ? 'normal' : rivalLevel);
       else role.human = true;
     }
     return role;
@@ -58,7 +68,7 @@ export function setupConquest(g) {
   g.conquest = {
     captures: [0, 0], reinforcements: [0, 0], pings: [null, null],
     sites: POSTS.map((post, id) => {
-      const guards = id === 0 ? ['brute', 'spitter'] : ['walker', 'runner', 'spitter'];
+      const guards = GUARDS[id];
       const guardIds = guards.map((key, index) =>
         g._spawnZombie(key, post.x, post.z + (index - (guards.length - 1) / 2) * 1.8, false).id);
       return { id, ...post, radius: POST_RADIUS, owner: null, claimant: null,

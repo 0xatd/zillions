@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CONQUEST_ID, SIM_DT, levelById } from '../src/config.js';
 import { CAPTURE_SECONDS, WAVE_SECONDS, advanceConquest } from '../src/conquest.js';
+import { commandLaneComputer } from '../src/lane-computer.js';
 import { guestCommand } from '../src/multiplayer-command.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
@@ -9,8 +10,8 @@ import { stateHash } from '../src/lockstep-hash.js';
 import { castleSideResult } from '../src/castle-relations.js';
 
 const level = levelById(CONQUEST_ID);
-function start(roster = 'sniper', snap = null) {
-  return new Game(new TerrainField(level.seed, level.theme, level), 'normal', roster,
+function start(roster = 'sniper', snap = null, difficulty = 'normal') {
+  return new Game(new TerrainField(level.seed, level.theme, level), difficulty, roster,
     snap, level.id, 'campaign', { rngSeed: 123456 });
 }
 
@@ -91,6 +92,7 @@ test('Conquest bots defeat guards, take posts and finish an undefended match aft
   const finish = game => {
     while (!game.over && game.steps < 600 / SIM_DT) game.update(SIM_DT);
     assert.ok(game.conquest.captures[1] > 0);
+    assert.equal(game.events.some(e => e.type === 'deny'), false);
     assert.deepEqual(castleSideResult(game.castleRelations)?.winners, [2, 3]);
     assert.ok(game.time >= 90, 'a beginner should have time to return and fight');
     return [game.steps, stateHash(game)];
@@ -159,4 +161,89 @@ test('An invited ally can call a post but cannot redirect the host, buy their ca
   assert.equal(g.goldFor(1), 100);
   g.exec(send({ t: 'diplomacy', action: 'offer', to: 2 }));
   assert.deepEqual(g.castleRelations.sides, [0, 0, 1, 1]);
+});
+
+test('Post approaches trade heavy resistance for early kills or a quick crossing', () => {
+  const g = start();
+  const [centre, north, south] = g.conquest.sites.map(post =>
+    g.zombies.filter(z => post.guardIds.includes(z.id)));
+  const strength = guards => guards.reduce((hp, z) => hp + z.hp, 0);
+  assert.ok(strength(centre) > strength(north) && strength(north) > strength(south));
+  assert.equal(north.filter(z => z.def.ranged).length, 2);
+  assert.equal(south.filter(z => z.def.ranged).length, 0);
+});
+
+test('Changing difficulty scales opponents and leaves the allied reserve dependable', () => {
+  for (const difficulty of ['casual', 'normal', 'brutal']) {
+    const g = start('sniper', null, difficulty);
+    assert.deepEqual(g.computerSeats, { 1: 'normal', 2: difficulty, 3: difficulty });
+    const duo = start(['sniper', 'draco'], null, difficulty);
+    assert.deepEqual(duo.computerSeats, { 2: difficulty, 3: difficulty });
+    for (const seat of [0, 1]) {
+      assert.equal(g.goldFor(seat), g.goldFor(seat + 2));
+      assert.equal(g.hqFor(seat).hp, g.hqFor(seat + 2).hp);
+    }
+  }
+});
+
+test('The selected difficulty teaches both teams to spend mana on support and control', () => {
+  for (const [difficulty, level, secondary] of [
+    ['casual', 2, false], ['normal', 1, false], ['normal', 2, true], ['brutal', 1, true],
+  ]) {
+    const g = start(['sniper', { k: 'draco', computer: difficulty }], null, difficulty);
+    assert.deepEqual(g.computerSeats, { 1: difficulty, 2: difficulty, 3: difficulty });
+    const [, draco, tiger] = g.heroes;
+    g.zombies = [];
+    g.inputLog = [];
+    for (const [index, hero] of [draco, tiger].entries()) {
+      hero.level = level;
+      hero.x = 37 + index * 5;
+      hero.z = 40.5;
+    }
+    for (const seat of [1, 2]) {
+      const hero = g.heroes[seat];
+      commandLaneComputer(g, seat);
+      const spell = hero.spells.effects[0];
+      assert.equal(spell.slot, Number(secondary));
+      assert.ok(hero.spells.mana < hero.def.mana);
+      hero.spells.mana = 0;
+      for (let i = 0; i < 8; i++) commandLaneComputer(g, seat);
+      assert.equal(hero.spells.effects.length, 1);
+    }
+    assert.deepEqual(g.inputLog, []);
+    assert.equal(g.events.some(e => e.type === 'deny'), false);
+  }
+});
+
+test('A hurt commander backs off under pressure and keeps retreating after a reload', () => {
+  const g = start();
+  const h = g.heroes[1], enemy = g.heroes[2];
+  h.x = 42; h.z = 42; h.hp = h.maxHp * .2;
+  enemy.x = 43; enemy.z = 42;
+  commandLaneComputer(g, 1);
+  const cover = [g.hqFor(1).cx + 5, g.hqFor(1).cz];
+  assert.deepEqual([h.orderKind, h.orderX, h.orderZ], ['move', ...cover]);
+  const snap = JSON.parse(JSON.stringify(g.snapshot()));
+  const restored = start(snap.heroKeys, snap);
+  const retreating = restored.heroes[1];
+  retreating.x = 26;
+  commandLaneComputer(restored, 1);
+  assert.deepEqual([retreating.orderKind, retreating.orderX, retreating.orderZ], ['move', ...cover]);
+  [retreating.x, retreating.z] = cover;
+  commandLaneComputer(restored, 1);
+  assert.equal(retreating.orderKind, 'attack');
+});
+
+test('A comeback uses only visible threats when comparing two routes', () => {
+  const g = start();
+  const [centre] = g.conquest.sites;
+  for (const post of g.conquest.sites) post.owner = 1;
+  const [, bot, enemy] = g.heroes;
+  enemy.x = centre.x;
+  enemy.z = centre.z;
+  commandLaneComputer(g, 1);
+  assert.equal(bot.orderZ, centre.z, 'a hidden defender cannot change the destination');
+  g.heroes[0].x = 33;
+  commandLaneComputer(g, 1);
+  assert.notEqual(bot.orderZ, centre.z, 'an allied scout reveals a better route');
 });
