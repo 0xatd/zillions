@@ -557,7 +557,11 @@ The simulation stores accepted orders in the command log and includes
 the schedule and choices in snapshots and lockstep hashes. Battle 59
 requires matching peers and shared replays. Daily remains at 47.
 Exercise the HUD and restart path with `scripts/siege-orders-browser.mjs`
-and `scripts/long-siege-rematch-browser.mjs`.
+and `scripts/long-siege-rematch-browser.mjs`. Run
+`node scripts/compare-siege-replay.mjs recording.json chromium firefox`
+with a local shared replay to compare each second of simulation against
+Node and the final state against the recorded hash. The check uses local
+modules and requires the selected Playwright browsers.
 
 For a presentation release, exercise opening the title, selecting a map,
 changing hero or difficulty, starting a match, using hero and build controls,
