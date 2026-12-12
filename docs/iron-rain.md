@@ -2,6 +2,20 @@
 
 Alex approved these rules on 2026-11-27 and chose the Iron Rain name, inspired by planetary invasion in Red Rising. This is the shared build/defend/conquer style for the existing standalone defense maps, not a universal requirement for every custom game. Start with the existing maps. Recreating the supplied Custom Castle Defense map is a later task, informed by Alex's narrated playthrough and map tour.
 
+## Computer commanders and invasion forces
+
+On the flagship map, the invasion sends waves independently of the four
+commander slots. After preparation, surviving fronts also send small patrols
+toward each Keep. A patrol can be intercepted before it gets there. Destroying
+the last front ends these patrols. In Team battle the last side standing wins
+even if some fronts remain.
+
+Computer commanders claim their own sites, spend their own gold, train
+troops, cast abilities and fall back under pressure. They can reinforce
+endangered allies. Difficulty changes how many troops they gather, how
+soon they retreat and how far they travel to help. Bots keep their starting
+teams. Defend together makes all commanders allies.
+
 ## The Long Siege
 
 These additions apply to new Custom Games on the flagship map (1000003),
