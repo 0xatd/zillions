@@ -2802,6 +2802,7 @@ button.field-card:is(:hover,:focus-visible) { border-color: var(--stripe); filte
   color: #eff5f9; background: #1a3143; min-height: 46px; cursor: pointer;
   font: 650 17px var(--font-display);
 }
+.title-siege button.is-focus:focus { outline: 2px solid #ffe8ae; outline-offset: 2px; }
 .title-siege select, #a-join-dialog input { margin-top: 5px; min-height: 42px; background: #081521; padding-inline: 7px; font: 15px system-ui; }
 #a-role { color: #acc9dd; font-size: 15px; line-height: 1.2; margin-bottom: 6px; }
 #a-solo, #a-join-form button { background: linear-gradient(#f4daa1,#c49d5e); min-height: 52px; font-size: 21px; border-color: #ffe8ae; color: #101d27; }

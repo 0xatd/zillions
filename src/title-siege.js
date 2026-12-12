@@ -19,6 +19,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
   const q = selector => ui.root.querySelector(selector);
   const hero = q('#a-hero'), difficulty = q('#a-difficulty');
   const face = q('#a-siege-face');
+  q('#a-solo').classList.add('is-focus');
   for (const [key, h] of roster) hero.add(new Option(h.name, key));
   const showHero = () => {
     const [key, h] = roster.find(([key]) => key === hero.value);
