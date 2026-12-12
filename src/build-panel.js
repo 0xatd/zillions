@@ -40,7 +40,7 @@ function offerHtml(card, offer, index, keys) {
   return `<button type="button" data-build-choice="${esc(offer.branch || offer.key)}" data-plot="${card.plotId}"${attrs ? ` ${attrs}` : ''}>
           ${hudGlyph(offer.mode === 'repair' ? 'maintain' : plotGlyph(card.plotKind))}
           <b>${label}</b>
-          <small>${state.disabled ? '' : `${Math.ceil(offer.cost)} gold · `}${esc(state.note)}${hotkey ? ` · ${esc(hotkey)}` : ''}</small>
+          <small>${state.disabled ? '' : `${Math.ceil(offer.cost)} gold · `}${esc(state.note)}${hotkey ? `<span class="bc-key"> · ${esc(hotkey)}</span>` : ''}</small>
           ${offer.workforce ? `<small data-builder-capacity>${offer.workforce.workers} builders · +${Math.round((offer.workforce.rate - 1) * 100)}% work rate</small>` : ''}
           <em>${esc(offer.blurb || '')}</em>
         </button>`;
@@ -57,7 +57,7 @@ function workHtml(card, keys) {
           <div class="build-progress" role="progressbar" aria-label="${esc(title)}" aria-valuenow="${progress}"><span style="width:${progress}%"></span></div>
           <small>${Math.ceil(work.cost)} gold paid</small>
         </div>
-        ${card.canCancel ? `<button type="button" data-build-cancel data-plot="${card.plotId}"><b>Cancel · ${esc(keys.cancel || 'N')}</b><small>Full refund</small></button>` : ''}`;
+        ${card.canCancel ? `<button type="button" data-build-cancel data-plot="${card.plotId}"><b>Cancel<span class="bc-key"> · ${esc(keys.cancel || 'N')}</span></b><small>Full refund</small></button>` : ''}`;
 }
 
 // The claim button. Founding is the one order that needs the hero on the

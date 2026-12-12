@@ -393,7 +393,11 @@ class App {
       },
       onBuildOrder: (id, choice) => this._orderPlot(id, choice),
       onBuildCancel: (id) => this.issue({ t: 'unraise', p: this.myPlayer, id }),
-      onBuildClose: () => this._crewSelected ? this._controlHero() : this._closeBuildPanel(),
+      onBuildClose: () => {
+        if (this._crewSelected) { this._controlHero(); return; }
+        this._closeBuildPanel();
+        this._restoreHeroSelection();
+      },
       onDetailsClose: () => this._restoreHeroSelection(),
       onSelectHero: (opts) => this._onSelectHero(opts),
       onSelectUnit: (id) => this._selectUnits([id]),

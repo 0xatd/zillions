@@ -33,6 +33,7 @@ try {
       const game = app.game;
       game.foundCity(0, 0);
       const plot = game.plots.find(p => p.kind === 'house' && game.plotOffers(p).length);
+      app._clearSelection();
       app._buildPlotId = plot.id;
       app._buildCardOpen = true;
       window.paint = () => {
@@ -74,7 +75,9 @@ try {
     assert.match(await summary.innerText(), /Manual orders/);
     assert.match(await card.innerText(), /Build Cottage/);
     assert.equal(await action.getAttribute('aria-label'), 'Build');
-    await press('[data-build-choice]');
+    const shortcut = card.locator('[data-build-choice] .bc-key');
+    assert.equal(await shortcut.isVisible(), !touch);
+    await press('[data-build-choice] small');
     await check('queue');
     assert.match(await summary.innerText(), /Player order/);
     assert.ok(await action.isDisabled());
@@ -88,8 +91,12 @@ try {
     await press('[data-upgrade-plot]');
     assert.equal(await page.evaluate(() => work()), 2);
     await check('complete');
+    const camera = () => page.evaluate(() => [__app.focus.x, __app.focus.z, __app._cameraLock]);
+    const beforeClose = await camera();
     await press('[data-build-close]');
     assert.ok(await card.isHidden());
+    assert.ok(await page.evaluate(() => __app._heroIsOnlySelection()), 'Close returns hero control');
+    assert.deepEqual(await camera(), beforeClose, 'Close keeps the chosen view');
     assert.deepEqual(errors, []);
     console.log(`${width}×${height} · Build, refund, rebuild, upgrade and close passed`);
     await page.close();
