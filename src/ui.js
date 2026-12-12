@@ -3910,6 +3910,9 @@ export class UI {
         if (this._seenMessages.has(m)) continue;
         this._seenMessages.add(m);
       }
+      // The Claim card and objective replace the generic Build hint in this opening.
+      if (choosingTown && game.ironRain?.longSiege && m.t === 0 && m.kind === 'info'
+        && m.text.includes('use Build to found your city')) continue;
       if (m.kind === 'bad') {
         if (this._feedBanner != null) this.nav.dismissToast(this._feedBanner);
         this._feedBanner = this.showBanner(m.text, 'bad');
