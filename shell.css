@@ -1602,7 +1602,7 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
  #screen-custom .custom-head .tbtn {padding-inline:5px;}
  #screen-custom .custom-filter {padding-inline:4px; letter-spacing:.05em;}
 }
-#cu-join-live[hidden] {display:none !important;}
+#cu-stage[hidden], #cu-join-live[hidden] {display:none !important;}
 
 /* Saved leader shell: utilities stay together; labels sit on solid
    surfaces rather than disappearing into the bright hangar artwork. */

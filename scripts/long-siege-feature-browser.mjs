@@ -41,6 +41,11 @@ try {
       assert.ok(reachable, selector + ' inaccessible at ' + width);
     }
   }
+  assert.ok(await page.locator('#cu-stage').isVisible());
+  await page.locator('#cu-search').fill('no such map');
+  assert.ok(await page.locator('#cu-stage').isHidden(), 'no staging when search removed the selected map');
+  await page.locator('#cu-search').fill('');
+  await page.locator('.custom-map-row').first().tap();
   await tap('[data-filter="campaign"]');
   assert.ok(await page.locator('#cu-feature').isHidden());
   await tap('[data-filter="all"]');
@@ -49,6 +54,13 @@ try {
   await tap('[data-filter="campaign"]');
   await tap('#cu-rooms-view');
   assert.ok(await page.locator('#cu-feature').isHidden());
+  assert.ok(await page.locator('#cu-stage').isHidden(), 'a public lobby must not stage a local game');
+  if (out) await page.screenshot({ path: out + '/rooms.jpg', quality: 90 });
+  await tap('#cu-back');
+  await page.locator('#a-play').waitFor();
+  assert.ok(await page.locator('#screen-custom').isHidden());
+  await tap('#a-play');
+  await tap('#cu-rooms-view');
   await page.locator('#cu-search').fill('friend');
   // A direct entry from the title must also override a previous filter and room search.
   assert.equal(await page.evaluate(() => __app.ui.selectLongSiege()?.level), CASTLE_FLAGSHIP_ID);
