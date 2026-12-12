@@ -740,8 +740,8 @@ try {
   if (!synced) {
     throw new Error(`sims did not tick together ${JSON.stringify(last)} host=${JSON.stringify(await dump(host.page, host.notes))} guest=${JSON.stringify(await dump(guest.page, guest.notes))}`);
   }
-  console.log('co-op: both simulations running');
   await verifyInviteRoute(host, guest, 'startup');
+  console.log('co-op: both simulations running');
   if (heroCombat) {
     const { verifyCoopHeroCombat } = await import('./coop-hero-combat-case.mjs');
     console.log('Co-op hero shot and cancelled channel:', await verifyCoopHeroCombat(host, guest));
