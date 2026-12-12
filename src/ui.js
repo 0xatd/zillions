@@ -31,7 +31,7 @@ import { buildCardHtml, BUILD_VERBS } from './build-panel.js';
 import { commandButtonsHtml, normalizeCommandActions, unitGridHtml } from './hud-commands.js';
 import { constructionPercent, constructionTimeLeft } from './plot-presentation.js';
 import { publicRoomSetup } from './lobby-reliability.js';
-import { spellManaCost } from './hero-spells.js';
+import { combatTarget, spellManaCost } from './hero-spells.js';
 import { heroAbilities, heroAbilityEntries, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
 import { CHAPTER_CULTURES, recruitmentAllowed, CHAPTER_ROSTER_LIMIT, CHAPTER_LEADERS, CHAPTER_COLORS, CHAPTER_EMBLEMS, chapterIdentity, chapterFounder, chapterCities, conquestCount, leaderAvailable, leaderRecord } from './chapter.js';
 // DOM HUD and menus. The outer shell is multiplayer-first: Play Online leads
@@ -3488,7 +3488,9 @@ export class UI {
       html = `<h3>Field loot</h3>${this._itemSummary(item)}<p>Walk over this item to collect it.</p>
         ${selection.touch && canOrder ? `<button class="field-item-action" type="button" data-move-to-loot="${loot.id}">Move to item</button>` : ''}`;
     } else {
-      const unit=(selection.enemy?game.zombies:game.units).find(u=>u.id===selection.id);
+      const rival = selection.enemy && game.castleRelations
+        && game.units.find(u => u.id === selection.id && rivalInView(game, u));
+      const unit = rival || (selection.enemy ? game.zombies : game.units).find(u => u.id === selection.id);
       const visible=!selection.enemy||fogVisionSources(game).some(s=>Math.hypot(s.x-unit?.x,s.z-unit?.z)<s.radius);
       if(selection.game!==game||!unit||unit.dead||unit.hp<=0||!visible){this._battlePanel=null;panel.classList.add('hidden');clearDock();return;}
       if (!selection.enemy && unit.hero) { showDock(''); return; }
@@ -3503,6 +3505,35 @@ export class UI {
       }[unit.windup?.kind];
       const activity=windup?windup:unit.target?'Engaging a target':unit.moving?'Moving':selection.enemy?'Holding position':({defend:'Defending the city',guard:'Following the hero',attack:'Pushing the lanes'}[game.stanceFor?.(unit.ownerSeat ?? player) ?? game.stance]||'Holding position');
       const hp=Math.max(0,Math.ceil(unit.hp)),max=Math.ceil(unit.maxHp);
+      if (rival) {
+        const hero = game.heroes[player];
+        const attackable = combatTarget(game, hero, rival.id);
+        const focused = hero?.focusId === rival.id;
+        const limited = hero && !canShootEnemy(hero, rival);
+        const focus = game.canFocusEnemy(hero, rival);
+        const order = !attackable ? 'Both commanders need a Keep to fight.'
+          : limited ? 'Use a ranged weapon against flyers.'
+          : hero?.orderId === rival.id ? 'Pursuing. Clear to hold position.'
+          : focused ? 'Focusing in range. Clear for automatic attacks.'
+          : focus ? 'Attack pursues. Focus holds position.'
+          : 'Attack to approach. Focus when in range.';
+        // Keep the buttons in place while health ticks. Replacing a button
+        // between pointerdown and pointerup swallows taps during a fight.
+        const actions = canOrder && hero && !hero.dead ? `
+          <div class="rival-orders">
+            <button class="focus-enemy" type="button" data-attack-enemy="${rival.id}" ${!attackable || limited ? 'disabled' : ''}>Attack</button>
+            <button class="focus-enemy" type="button" data-focus-enemy="${focused ? 'clear' : rival.id}" ${!focused && !focus ? 'disabled' : ''}>${focused ? 'Clear' : 'Focus'}</button>
+          </div>
+          <p>${order}</p>` : '';
+        showDock(`<div class="rival-inspect">
+          <h3>${escapeHtml(def.name || 'Rival')}${unit.hero ? ' · L' + unit.level : ''} <small data-rival-health></small></h3>
+          ${actions}
+          <p>${unit.hero ? 'Enemy hero' : 'Enemy troop'} · ${Math.round(stats?.damage ?? def.dmg ?? 0)} damage · ${(stats?.range ?? def.range ?? 0).toFixed(1)} range</p>
+        </div>`);
+        const health = card.querySelector('[data-rival-health]');
+        if (health) health.textContent = `${hp} / ${max} HP`;
+        return;
+      }
       html=`<h3>${escapeHtml(def.name||(unit.type?unit.type[0].toUpperCase()+unit.type.slice(1):'Unit'))}</h3><p>${selection.enemy?'Enemy':unit.hero?'Allied hero':'Allied troop'} · ${escapeHtml(activity)}</p><div class="inspect-health"><span style="width:${Math.max(0,Math.min(100,unit.hp/unit.maxHp*100))}%"></span></div><b>${hp} / ${max} HP</b><dl><dt>Damage</dt><dd>${Math.round(stats?.damage??def.dmg??0)}</dd><dt>Range</dt><dd>${(stats?.range??def.ranged??def.range??.75).toFixed(1)}</dd><dt>Speed</dt><dd>${(stats?.speed??(selection.enemy?def.chase:def.speed)??0).toFixed(1)}</dd></dl>${def.desc?`<p>${escapeHtml(def.desc)}</p>`:''}`;
     }
     if(selection.mode==='unit' && selection.enemy) {

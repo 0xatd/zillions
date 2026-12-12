@@ -2565,6 +2565,23 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
 #command-deck #heroplate:has(#selection-card:not(.hidden)) .hpinfo { display: none; }
 #command-deck #selection-card h3 { margin: 0; font-size: 14px; font-weight: 700; color: #e7eef6; }
 #command-deck #selection-card p { margin: 0; color: #9fb4c4; white-space: normal; overflow-wrap: anywhere; }
+#command-deck #selection-card .rival-inspect h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 1px 4px;
+  font-size: 13px;
+  color: #ffaca0;
+}
+#command-deck .rival-inspect small { color: #f5e9dc; font-size: 11px; white-space: nowrap; }
+#command-deck .rival-orders { display: flex; gap: 5px; margin: 3px 0; }
+#command-deck .rival-orders button { min-height: 44px; padding: 3px; margin: 0; font-weight: 700; }
+#command-deck .rival-orders [data-attack-enemy] { background: #652e29; border-color: #dc887b; color: #fff3ee; }
+@media (max-width: 760px) {
+  #command-deck #selection-card .rival-inspect h3 { font-size: 12px; line-height: 14px; }
+  #command-deck .rival-orders { margin-top: 1px; }
+}
 #command-deck .unit-grid { display: flex; flex-wrap: wrap; gap: 4px; }
 #command-deck .unit-cell {
   width: 36px;

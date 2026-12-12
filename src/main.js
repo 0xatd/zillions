@@ -67,7 +67,7 @@ import {FriendParty,partyCode} from './friend-party.js';
 import {showFriendParty} from './friend-party-ui.js';
 import {visibleInFog} from './fog-of-war.js';
 import {eventHearingGain, hearingGain} from './audio-distance.js';
-import { spellOpponents, spellTarget, spellManaCost } from './hero-spells.js';
+import { combatTarget, spellOpponents, spellTarget, spellManaCost } from './hero-spells.js';
 import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
 import { chapterLeaderStyle, chapterIdentity, chapterFounder, CHAPTER_LEADERS, leaderAvailable, leaderRecord, recruitmentAllowed } from './chapter.js';
 import { QUICK_DEFAULTS, botOpening, customGameHero, coachAdvance, coachApply, coachComplete, coachPlan, coachStep, firstSiegeRecovery, freshCoach, leaderHeroKey, localRetryHeroes, normalizeQuickSetup, pauseIntent, randomizeQuickSetup, ridePointer, fittedLabel } from './first-run.js';
@@ -9963,7 +9963,9 @@ class App {
       cue(hit.x,hit.z,hit.r,hit.kind==='acid'?0xdfff55:0xff7844,.95);
       cue(hit.x,hit.z,Math.max(.15,hit.r*p),0xffffff,.65);
     }
-    const hero=this.myHero(),target=hero?.orderId!=null ? g.zombies.find(z=>z.id===hero.orderId) : hero?.target;
+    const hero = this.myHero();
+    const targetId = hero?.orderId ?? hero?.focusId ?? (hero?.attack?.rival ? hero.attack.id : null);
+    const target = targetId != null ? combatTarget(g, hero, targetId) : hero?.target;
     if(hero&&!hero.dead&&(this._attackMoveArmed||hero.attack||hero.orderKind==='attack'||hero.orderKind==='hold'))
       cue(hero.x,hero.z,g.heroRange(hero),0x7edac1,.25);
     if(hero?.attack)cue(hero.x,hero.z,.65,0xffd27a,.35+.6*(1-hero.attack.t/hero.attack.duration));
@@ -10005,7 +10007,8 @@ class App {
       }
     }
     if(hero&&!hero.dead&&target&&!target.dead&&visible(target.x,target.z)) {
-      cue(target.x,target.z,.45,(hero.orderId===target.id||hero.focusId===target.id)?0xffc44c:0xff7777,.9);
+      const chosen = hero.orderId === target.id || hero.focusId === target.id;
+      cue(target.x, target.z, target.hero ? .93 : .45, chosen ? 0xffc44c : 0xff7777, .95);
     }
     syncTynorCues(this, g, hero, visible);
     syncNightshedEffects(this, g, visible, dt);
@@ -10023,7 +10026,8 @@ class App {
     let enemyShown=false;
     const selected=this.ui._battlePanel;
     if(selected?.mode==='unit' && selected.enemy && selected.game===this.game) {
-      const unit=this.game.zombies.find(u=>u.id===selected.id);
+      const unit=this.game.zombies.find(u=>u.id===selected.id)
+        || this.game.units.find(u=>u.id===selected.id && rivalInView(this.game, u));
       const visible=unit && !unit.dead && unit.hp>0 && fogVisionSources(this.game).some(v=>Math.hypot(v.x-unit.x,v.z-unit.z)<v.radius);
       if(visible) {
         if(!this._inspectRing){
@@ -10575,6 +10579,7 @@ class App {
         const distance=Math.hypot(rect.left+(screen.x+1)*rect.width/2-e.clientX,rect.top+(1-screen.y)*rect.height/2-e.clientY);
         if (distance >= closest) continue;
         if (railTargeting && !spellTarget(this.game, caster, pending, { id: unit.id })) continue;
+        if (rivalInView(this.game, unit) && this._enemyBehindCover(world)) continue;
         closest = distance;
         best = { unit, enemy: enemy || rivalInView(this.game, unit), world };
       }
@@ -10678,10 +10683,7 @@ class App {
     if (drag.unit) {
       this._lastBuildingClick = null;
       if (drag.enemy) {
-        // Do not inspect an enemy through an occluding terrain ridge.
-        const direction = drag.world.clone().sub(this.camera.position), distance = direction.length();
-        const ray = new THREE.Raycaster(this.camera.position, direction.normalize(), 0, distance - .2);
-        if (!ray.intersectObject(this.terrain, true).length) {
+        if (!this._enemyBehindCover(drag.world)) {
           this._closeBuildPanel();
           this._clearSelection();
           this.ui.inspectUnit(this.game, drag.unit, true, { touch: e.pointerType === 'touch' });
@@ -11123,7 +11125,7 @@ class App {
 
   _attackInspectedEnemy(id) {
     if (!this.game || this.game.over || this.replay || this.mpRole === 'spectator') return;
-    const unit = this.game.zombies.find(enemy => enemy.id === id && !enemy.dead && enemy.hp > 0);
+    const unit = combatTarget(this.game, this.myHero(), id);
     if (!unit || !visibleInFog(fogVisionSources(this.game), unit.x, unit.z)) return;
     this._issueWorldOrder('attack', unit, id);
   }
@@ -11135,6 +11137,10 @@ class App {
     const troops = combinedArmsFor(this.game.levelId, this.game.mode) ? [] : [...this._selection].filter(id =>
       this.game.units.some(unit => unit.id === id && !unit.hero && !unit.dead && unit.hp > 0));
     const hero = this.game.heroes[this.myPlayer];
+    if (target != null && this.game.castleRelations && !combatTarget(this.game, hero, target)) {
+      this.ui.showFieldBanner('Both commanders need a Keep before they can fight.', 'info', 2200);
+      return;
+    }
     if (target != null && hero && !canShootEnemy(hero, point)) {
       this.ui.showFieldBanner('Equip a ranged weapon or muster anti-air troops to engage flyers.', 'info');
       return;
@@ -11152,20 +11158,35 @@ class App {
     if (marker) this._showOrderMarker(marker.x, marker.z, kind);
   }
 
+  _enemyBehindCover(world) {
+    const direction = world.clone().sub(this.camera.position), distance = direction.length();
+    const ray = new THREE.Raycaster(this.camera.position, direction.normalize(), 0, distance - .2);
+    if (this.terrain && ray.intersectObject(this.terrain, true).length) return true;
+    if (!this.game.castleRelations) return false;
+    for (const { b, mesh, occlusionBounds } of this.buildingMeshes.values()) {
+      if (!b.alive || !mesh.visible || (occlusionBounds && !ray.ray.intersectsBox(occlusionBounds))) continue;
+      if (ray.intersectObject(mesh, true).length) return true;
+    }
+    return false;
+  }
+
   _pickPointer(e) {
     const cv = this.canvas;
     const rect = cv.getBoundingClientRect();
     const vision = fogVisionSources(this.game);
     let best = null, closest = 26;
-    for (const unit of this.game.zombies) {
+    const opponents = this.game.castleRelations
+      ? [...this.game.zombies, ...this.game.units.filter(u => rivalInView(this.game, u))]
+      : this.game.zombies;
+    for (const unit of opponents) {
       if (unit.dead || unit.hp <= 0) continue;
       if (!vision.some((v) => Math.hypot(v.x - unit.x, v.z - unit.z) < v.radius)) continue;
       const height = this.map.groundY(unit.x, unit.z) + this._lift(unit) + arsenalHeight(unit);
-      const world = new THREE.Vector3(unit.x, height + (unit.def.air ? 0.1 : 0.9), unit.z);
+      const world = new THREE.Vector3(unit.x, height + (unit.def.air ? 0.1 : unit.hero ? 1.3 : 0.9), unit.z);
       const screen = world.clone().project(this.camera);
       if (screen.z < -1 || screen.z > 1) continue;
       const distance = Math.hypot(rect.left + (screen.x + 1) * rect.width / 2 - e.clientX, rect.top + (1 - screen.y) * rect.height / 2 - e.clientY);
-      if (distance < closest) { closest = distance; best = unit; }
+      if (distance < closest && !this._enemyBehindCover(world)) { closest = distance; best = unit; }
     }
     if(!best && this.game.castleRelations){
       const ray=new THREE.Raycaster();
