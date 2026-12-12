@@ -10,6 +10,10 @@ toward each Keep. A patrol can be intercepted before it gets there. Destroying
 the last front ends these patrols. In Team battle the last side standing wins
 even if some fronts remain.
 
+New multiplayer gates start open so a crew building walls cannot strand
+the army. Only the owner can close the gate. A closed gate blocks both
+sides and stays closed after a reload.
+
 Computer commanders claim their own sites, spend their own gold, train
 troops, cast abilities and fall back under pressure. They can reinforce
 endangered allies. Difficulty changes how many troops they gather, how

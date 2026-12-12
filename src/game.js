@@ -509,7 +509,7 @@ export class Game {
       },
       rng: this.rng.getState(), nextId: getNextId(), steps: this.steps, rngSeed: this.rngSeed, lootSerial: this._lootSerial || 0,
       plots: this.plots.map((p) => ({
-                id: p.id, ...(ownedGate(this,p)?{gateOpen:!!p.gateOpen}:{}), ...(p.doorTier?{doorTier:p.doorTier}:{}), ...(p.kind==="outpost" && p.ownerSeat!=null?{ownerSeat:p.ownerSeat}:{}), tier: p.tier, paid: 0, branch: p.branch,
+                id: p.id, ...(ownedGate(this,p) ? {gateOpen: this.castleBotsV2 && this.commanderBases ? p.gateOpen : !!p.gateOpen} : {}), ...(p.doorTier?{doorTier:p.doorTier}:{}), ...(p.kind==="outpost" && p.ownerSeat!=null?{ownerSeat:p.ownerSeat}:{}), tier: p.tier, paid: 0, branch: p.branch,
         work: p.work ? {
           mode: p.work.mode, cost: snapNum(p.work.cost), time: snapNum(p.work.time),
           left: snapNum(p.work.left), branch: p.work.branch || null,
@@ -751,7 +751,9 @@ export class Game {
       if (p) {
         if(this.commanderBases && p.kind==="outpost")p.ownerSeat=ps.ownerSeat;
         // A pre-door save on a door kit keeps friendly passage.
-        if(ownedGate(this,p))p.gateOpen=ps.gateOpen??(gameKit(this)?.doors&&!this.commanderBases?true:!!this.commanderBases);
+        // An unbuilt gate has no owner decision yet. Do not restore it as closed.
+        if (ownedGate(this,p)) p.gateOpen = this.castleBotsV2 && this.commanderBases
+          ? ps.gateOpen : ps.gateOpen ?? (!!gameKit(this)?.doors || !!this.commanderBases);
         if(ps.doorTier)p.doorTier=ps.doorTier;
         p.tier = ps.tier; p.paid = 0; p.branch = ps.branch;
         p.work = ps.work && ps.work.mode ? {
@@ -2413,7 +2415,9 @@ export class Game {
     this._occStamp = (this._occStamp || 0) + 1;
     if(gate && ownedGate(this,plot)){
       const kit=gameKit(this);
-      plot.gateOpen??=(kit?.doors?.startOpen?.[plot.role]??false);
+      // New commander walls must leave a way out for heroes, crews and troops.
+      // An explicit gate order survives repairs and snapshot restoration.
+      plot.gateOpen ??= this.castleBotsV2 && this.commanderBases ? true : (kit?.doors?.startOpen?.[plot.role] ?? false);
       if(kit?.doors){b.maxHp=Math.round(b.maxHp*doorTier(kit,plot).hpMult);if(hp==null)b.hp=b.maxHp;}
       if(plot.gateOpen)this.occ[z*this.map.size+x]=0;
       if(!this.commanderBases&&!kit?.doors)this.gateIds.add(b.id); // a shared castle gate stays friendly-passable; a kit door shut is solid to all
