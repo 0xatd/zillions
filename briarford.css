@@ -85,3 +85,38 @@
  #screen-account .title-identity span{font-size:10px}
  #screen-account .title-team button{font-size:14px}
 }
+
+#ui.conquest-match :is(#r-front,#r-day,#r-z,#site-capture,#siege-orders,#site-claim),
+.conquest-match #a-face .hud-portrait-canvas {display:none!important}
+.conquest-match #a-face .hud-portrait-static {display:block;position:absolute;inset:0;visibility:visible!important}
+#banners {
+  position:absolute;z-index:var(--z-hud);pointer-events:none;top:46px;left:50%;transform:translateX(-50%);
+  width:min(520px,97vw);color:#f5f0d8;text-align:center;font-variant-numeric:tabular-nums
+}
+#banners>div {pointer-events:auto;display:grid;grid-template-columns:.79fr 1.2fr 1.2fr 1.2fr .79fr .85fr;
+  padding:3px;gap:3px;background:#081623e8;border-radius:7px;border:1px solid #af9164;box-shadow:0 4px 16px #0005}
+#banners button {position:relative;pointer-events:auto;display:grid;align-content:center;justify-items:center;
+  border-radius:3px;color:#fff5dd;font-size:13px;background:linear-gradient(#233d42,#0e202d);padding:4px 0 6px;
+  min-width:0;min-height:40px;border:1px solid #556163;box-shadow:none;line-height:1.15;letter-spacing:0;text-transform:none}
+#banners button span {color:var(--ink);font-size:12px}
+#banners button:after {content:'';position:absolute;left:0;bottom:0;width:var(--pct,0);height:3px;background:var(--ink)}
+#banners button:hover,#banners button.ordered,#banners .help,#banners button[aria-pressed=true],#banners button:focus-visible {
+  background:#32545a;border-color:#ffe8ac;box-shadow:inset 0 1px 4px #eed6a447
+}
+#banners button:disabled {opacity:1;cursor:default}
+#banners.requesting button:disabled {opacity:.56}
+#banners.watching>div{grid-template-columns:repeat(5,1fr)}
+#banners button[hidden]{display:none}
+#banners small{display:inline-block;margin-top:4px;padding:4px 12px;border-radius:4px;background:#071825d4;font-size:14px}
+@media(max-width:740px),(max-height:600px){
+ #banners{top:50px;width:min(420px,99vw)}
+ #banners>div{padding:2px;gap:1px}
+ #banners button{font-size:clamp(10px,2.85vw,12px);padding:2px 0 4px;min-height:38px}
+ #banners button span{font-size:10px}
+ #banners small{font-size:12px;padding:3px 7px}
+}
+@media(max-height:480px){
+ #banners{top:39px}
+ #banners button{min-height:32px}
+ #banners small{margin:0;font-size:11px}
+}

@@ -24,12 +24,29 @@ export function battleRole(key) {
 // Human seats retain their network index. Vacancies become bots only at launch.
 export function fieldTeam(humans, difficulty) {
   const reserve = ['sniper', 'draco', 'tiger', 'turtle'];
+  const used = new Set(humans.map(h => h.k));
   return reserve.map((key, i) => {
     const hero = humans[i];
     const team = i < 2 ? 0 : 1;
     if (hero) return { k: hero.k, team, ...(i ? {human: true} : {}) };
-    const partner = i === 1 && humans[0].k === key ? 'tiger' : key;
+    const partner = used.has(key) ? reserve.find(k => !used.has(k)) : key;
+    used.add(partner);
     return { k: partner, team, computer: difficulty || 'normal' };
   });
 }
 
+
+// Keep ability keys, ranks and cooldowns intact for saves and command playback.
+const names = {
+  'Microdrone Field': 'Thorn Rain', 'Rail Lance': 'Hawkeye',
+  'Concussive Shells': 'Stagger', 'Longglass': 'Far Sight',
+  'Relay Field': 'War Banner', 'Relief Column': 'Vanguard',
+  'Relay Step': 'Waystone', 'Extended Supply': 'Provision',
+  'Gravity Hammer': 'Earthfall', 'Fracture Rounds': 'Split Shot',
+  'Compression Well': 'Vortex', 'Phase Brake': 'Stasis',
+  'Kickback Charge': 'Vault', 'Last Call': 'Reprieve',
+};
+export function bannerHero(hero) {
+  const rename = a => a && names[a.name] ? { ...a, name: names[a.name] } : a;
+  return { ...hero, ability: rename(hero.ability), abilities: hero.abilities?.map(rename) };
+}

@@ -29,7 +29,8 @@ export function raidTarget(g,p,to,visible=false,site=null){
    }
    b=door||b;
  }
- if(visible&&!g.units.some(u=>!u.dead && seatAllied(g,p,unitSeat(g,u)) &&
+ // The locations of the two fixed Keeps in Conquest are public.
+ if(visible&&!g.level?.conquest&&!g.units.some(u=>!u.dead && seatAllied(g,p,unitSeat(g,u)) &&
    Math.hypot(u.x-b.cx,u.z-b.cz)<(u.hero?HERO_VISION_RADIUS:TROOP_VISION_RADIUS)))return null;
  return b;
 }

@@ -426,6 +426,24 @@ class App {
       onBuildGroup: (offer) => this._orderFortificationGroup(offer),
       onToggleGate: (id, open) => this.issue({ t: 'setGate', p: this.myPlayer, id, open }),
       onReinforceDoor: (id) => this.issue({ t: 'reinforceDoor', p: this.myPlayer, id }),
+      onPost: (id, signal) => {
+        const g = this.game, p = this.myPlayer;
+        if (!g?.conquest || g.over || this.replay || this.mpRole === 'spectator' || !this.ui.overlayHidden()) return;
+        const side = p >> 1;
+        const site = id < 0 ? g.map.sites[id === -1 ? side : 1 - side] : g.conquest.sites[id];
+        if (!site) return;
+        const q = quantizeOrder(site.x, site.z);
+        if (signal && id >= 0) {
+          this.issue({t:'rally', p, ...q});
+          return;
+        }
+        if (!this.myHero() || this.myHero().dead) return;
+        this._restoreHeroSelection();
+        const k = id === -1 ? 'move' : 'attack';
+        if (id === -1) q.x += side ? -4 : 4;
+        this.issue(id === -2 ? {t:'horder', p, k, rival:(1-side)*2} : {t:'horder', p, k, ...q});
+        this._showOrderMarker(q.x, q.z, k);
+      },
       onRideRuin: index => {
         const g = this.game, p = this.myPlayer, site = g?.map.sites[index];
         if (!site || !g.castleBotsV2 || !g.canFound(p) || g.captureStatus(p)) return;
@@ -1220,7 +1238,7 @@ class App {
   _renderBattlePortrait() {
     const hero = !this.replay && this.mpRole !== 'spectator' ? this.myHero() : null;
     this._portraitMotion ||= window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (!hero || this._portraitMotion.matches || this.game?.over) {
+    if (!hero || this._portraitMotion.matches || this.game?.over || this.game?.conquest) {
       if (this._battlePortrait?.hero) this._battlePortrait.clear();
       return;
     }
@@ -10456,7 +10474,7 @@ class App {
         if (!h || h.dead || !ab) {this.pendingAbility=null;return;}
         if (ab.target==='enemy') {
           if (!best?.enemy) {
-            this.ui.showFieldBanner(railTargeting ? 'Rail Lance · Select one visible enemy in range.' : 'Select a visible enemy.', 'info');
+            this.ui.showFieldBanner(railTargeting ? 'Select one visible enemy in range.' : 'Select a visible enemy.', 'info');
             return;
           }
           const target={id:best.unit.id};
@@ -11527,7 +11545,7 @@ class App {
       if (ab.key === 'assassinate') {
         this._attackMoveArmed = false;
         this._rallyArmed = false;
-        this.ui.showFieldBanner('Rail Lance · Click one visible enemy. Hold still while aiming.', 'info', 3500);
+        this.ui.showFieldBanner((this.game.conquest ? 'Hawkeye' : 'Rail Lance') + ' · Click one visible enemy. Hold still while aiming.', 'info', 3500);
         return;
       }
       const targetHint = ab.friendlyRelay ? 'nearby ground or a friendly Keep or outpost'
@@ -12068,6 +12086,20 @@ class App {
       }
       this.audio.eventGain=eventHearingGain(this.myHero() || (this.isSpectator ? {x:this.focus.x,z:this.focus.z} : null),e);
       switch (e.type) {
+        case 'conquestCapture':
+        case 'conquestWave': {
+          const captured = e.type === 'conquestCapture';
+          const ours = (this.myPlayer >> 1) === e.side;
+          const post = g.conquest.sites[e.site];
+          this._spawnAbilityRing(e.x, e.z, { color: ours ? 0x6bffe1 : 0xff7186, radius: 1, to: post.radius,
+            width: captured ? .36 : .14, life: captured ? .95 : .52, opacity: captured ? .96 : .5 });
+          if (captured) {
+            this.ui.showFieldBanner(post.name + (ours ? ' won · +' + e.count + ' troops marching' : ' lost · Enemy wave on the way'), ours ? 'good' : 'bad', 2100);
+            if (ours) this.audio.build();
+            else this.audio.underattack();
+          }
+          break;
+        }
         case 'bossphase':
           if (g.ironRain?.longSiege && visibleInFog(vision, e.x, e.z)) {
             this._spawnAbilityRing(e.x, e.z, { color: 0x81ffef, radius: 5, to: 1, width: .32, life: .55, opacity: .9 });

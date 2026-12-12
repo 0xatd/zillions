@@ -1,5 +1,6 @@
 import { simulationCoordinate } from './simulation-coordinate.js';
 import { authoredWardKey, fortificationFamily, normalizeRaiseGroup, sharedAuthoredWard, validFortificationIds } from './fortification-group.js';
+import { bannerHero } from './briarford.js';
 import { conquestPlots } from './lane-conquest.js';
 import { advanceConquest, conquestRoster, conquestTier, guardConquestPost, setupConquest } from './conquest.js';
 import { pushLaneDuel } from './lane-rival.js';
@@ -4357,7 +4358,7 @@ export class Game {
 
   // camp: the persistent campaign hero — { level, xp, items } (WC3-style).
   _spawnHero(key, x, z, camp = null) {
-    const d = HEROES[key];
+    const d = this.level.conquest ? bannerHero(HEROES[key]) : HEROES[key];
     const items = camp && camp.items ? [...camp.items] : [];
     // The pack is what this hero picked up in THIS run. It counts toward their
     // stats the moment it goes in, and it is the only gear that grows during a

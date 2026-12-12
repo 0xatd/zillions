@@ -1,3 +1,4 @@
+import { drawBanners, updateBanners } from './conquest-hud.js';
 import { battleRole } from './briarford.js';
 import { bindSiegeTitle } from './title-siege.js';
 import { siegeBriefing } from './siege-doctrines.js';
@@ -2614,6 +2615,9 @@ export class UI {
   }
 
   hideMatchChrome() {
+    this.root.classList.remove('conquest-match');
+    this.banners?.root.remove();
+    this.banners = null;
     this._fieldOrders?.root.remove();
     this._fieldOrders = null;
     this.setWaiting(false);
@@ -3178,7 +3182,7 @@ export class UI {
     const klass = character ? MMO_CLASSES[character.classKey] : null;
     this.root.classList.toggle('conquest-match', !!game.conquest);
     face.style.backgroundPosition = game.conquest ? battleRole(h.key).position : '';
-    face.innerHTML = character && !character.chapterLeader ? klass.icon : PORTRAITS[d.key] ? `<img src="${PORTRAITS[d.key]}" loading="lazy" decoding="async" onerror="this.parentElement.textContent='${d.icon}'" alt="">` : d.icon;
+    face.innerHTML = game.conquest ? '' : character && !character.chapterLeader ? klass.icon : PORTRAITS[d.key] ? `<img src="${PORTRAITS[d.key]}" loading="lazy" decoding="async" onerror="this.parentElement.textContent='${d.icon}'" alt="">` : d.icon;
     this.root.querySelector('#a-name').textContent = character ? (character.chapterLeader ? character.name : `${character.name} · ${klass.name}`) : d.name;
     const big = this.root.querySelector('#bigaction');
     this.root.querySelector('#ability-slots').onclick = e => {
@@ -6223,6 +6227,11 @@ export class UI {
         ctx.lineWidth = 1.75 * scale;
         ctx.stroke();
       }
+    }
+
+    if (game.conquest && !game.over) {
+      updateBanners(this, game, p, controlling);
+      drawBanners(ctx, game, p);
     }
 
     // The camera frame: a white outline over a dark one, so it reads as a
