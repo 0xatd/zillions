@@ -30,11 +30,26 @@ with one computer ally against two computer rivals. Pick each bot’s hero,
 difficulty and team before starting. Open a slot to make room for a friend.
 The invasion attacks every side and takes up no player slots.
 
-- **Team battle** ends when only one side remains. Use **Ride to ruin**,
-  hold the circle for 15 uncontested seconds, then build a camp. Select
-  **Follow** and attack a visible rival Keep to bring your troops along.
-- **Defend together** puts every commander on your side. Break all twelve
-  invasion fronts and defeat the Regent together.
+Use **Ride to ruin** and hold the circle for 15 uncontested seconds to found
+your Keep. **View Militia Camp** shows the foundation and price. Choose
+**Build** to pay for it, or choose another camp. Builders train your first
+squad as soon as the camp opens.
+
+- **Team battle** ends when one side remains. Choose **Follow** to bring
+  your squad along. Scout a rival Keep, then open **Teams** and choose
+  **Attack** while the Keep is visible.
+- **Defend together** puts every commander on your side. Choose **Push**
+  to send troops toward the invasion. Break all twelve fronts and defeat
+  the Regent together.
+
+An amber minimap ring warns of enemies approaching a friendly Keep. Red
+means the Keep has taken damage. A mint diamond marks an ally’s raid.
+Tap a marker or choose **View** to check the fight without moving your hero.
+Choose **Join raid** to send your hero and any troops in Follow.
+
+After a local match, open **Battle report** to see how each commander
+fared. **Rematch** starts a new battle with the same heroes, teams and
+difficulty settings.
 
 ## Your chapter
 

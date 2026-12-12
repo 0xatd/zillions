@@ -23,7 +23,7 @@ function recorder(t) {
     _paintToasts() {},
     showBanner: (text, kind) => banners.push({ text, kind }),
   };
-  return { painted, banners, removed, feed, paint: (game, choosingTown = false) => UI.prototype._paintMessages.call(ui, game, choosingTown) };
+  return { painted, banners, removed, feed, paint: (game, choosingTown = false, player = 0) => UI.prototype._paintMessages.call(ui, game, choosingTown, player) };
 }
 
 test('feed paints each append once across trims, repeated text and restarts', t => {
@@ -84,4 +84,20 @@ test('Long Siege claim card replaces the competing Build hint only while choosin
   assert.deepEqual(painted, ['Scout warning']);
   paint({ ...game });
   assert.deepEqual(painted.slice(1), messages.map(m => m.text));
+});
+
+test('a guest sees their own builder notices and public warnings exactly once', t => {
+  const { paint, painted, banners } = recorder(t);
+  const game = { messages: [
+    { player: 0, kind: 'info', text: 'Other queue' },
+    { player: 1, kind: 'info', text: 'My queue' },
+    { kind: 'bad', text: 'Public alert' },
+    { player: 2, kind: 'info', text: 'Other refund' },
+  ] };
+  paint(game, false, 1);
+  paint(game, false, 1);
+  game.messages.push({ player: 1, kind: 'info', text: 'My refund' });
+  paint(game, false, 1);
+  assert.deepEqual(painted, ['My queue', 'Public alert', 'My refund']);
+  assert.deepEqual(banners, [{ text: 'Public alert', kind: 'bad' }]);
 });

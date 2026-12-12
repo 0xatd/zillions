@@ -1,5 +1,6 @@
 import { bindSiegeTitle } from './title-siege.js';
 import { siegeBriefing } from './siege-doctrines.js';
+import { botSiegeResult } from './bot-siege-results.js';
 import { longSiegeObjective } from './long-siege-objective.js';
 import { updateBriefing } from './siege-briefing.js';
 import { regentExposed } from './castle-long-siege.js';
@@ -7,7 +8,7 @@ import { ownedGate } from './castle-gates.js';
 import { gameKit } from './wall-kit.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
-import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots, siegeLobbySides } from './lobby-computers.js';
+import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit, normalizeHostSlots, siegeLobbySides } from './lobby-computers.js';
 import { customMapCatalog, roomMapName, scriptedOpponent } from './custom-map-catalog.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
@@ -17,6 +18,8 @@ import {claimSiteIndex,castleClaimNotes} from './castle-claim.js';
 import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud-art.js';
 import { castleQuestObjectives } from './castle-quests.js';
 import { battlefieldAwareness } from './battlefield-awareness.js';
+import { raidTarget } from './castle-rival-combat.js';
+import { castleBattleAlerts, concealedCastleWarning, nearestBattleMarker } from './castle-battle-alerts.js';
 import { LEADER_ARCHETYPES } from './leader-archetypes.js';
 import { heroCopy, bearing } from './campaign-presentation.js';
 import { tilesLabel } from './hero-indicator.js';
@@ -117,7 +120,6 @@ export class UI {
     this.cb = cb;
     this.nav = new NavRouter();
     this.shell = this.nav;
-    this._contactTime = -1;
     this._stance = null;
     this._nearestContact = null;
     this._upgradesOpen = false;
@@ -162,6 +164,17 @@ export class UI {
       // capture must never abort the camera jump.
       if (event.isTrusted) {
         try { minimap.setPointerCapture(event.pointerId); } catch { /* capture is optional */ }
+      }
+      // Only snap the initial look. Dragging and tactical orders retain the
+      // original coordinates even when they cross a marked Keep.
+      const game = this._minimapGame;
+      if (this._minimapAlerts?.length && this._awarenessGame === game) {
+        const scale = game.map.size / minimap.getBoundingClientRect().width;
+        const marker = nearestBattleMarker(this._minimapAlerts, point, 8 * scale);
+        if (marker && castleBattleAlerts(game, this._awarenessSeat).some(a => a.owner === marker.owner)) {
+          this.cb.onLook?.(marker.x, marker.z);
+          return;
+        }
       }
       this.cb.onLook?.(...point);
     });
@@ -2613,12 +2626,17 @@ export class UI {
     this.pauseOpen = false;
     this.root.querySelector('#pause-veil')?.classList.add('hidden');
     this.root.querySelector('#messages')?.replaceChildren();
-    // Only dismiss the field alert. Invitations and account notices can
-    // outlive the battle.
-    if (this._feedBanner != null) {
-      clearTimeout(this._toastTimers?.get(this._feedBanner));
-      this._toastTimers?.delete(this._feedBanner);
-      this.nav.dismissToast(this._feedBanner);
+    // Field notices can overlap the results or survive a quick rematch.
+    // Leave invitations and account notices alone.
+    const field = this._fieldToasts || new Set();
+    if (this._feedBanner != null) field.add(this._feedBanner);
+    if (field.size) {
+      for (const id of field) {
+        clearTimeout(this._toastTimers?.get(id));
+        this._toastTimers?.delete(id);
+        this.nav.dismissToast(id);
+      }
+      field.clear();
       this._feedBanner = null;
       this._paintToasts();
     }
@@ -3114,6 +3132,7 @@ export class UI {
     this._itemsKey = null; this._packKey = null;
     this._upgradePanelKey = null;
     this._combatAlertKey = null;
+    this.root.querySelector('#topbar').classList.toggle('bot-match', isCastleBotMatch(game));
     this.root.querySelector('#topbar').classList.remove('hidden');
     this.root.querySelector('#actionbar').classList.remove('hidden');
     this.root.querySelector('#minimap-wrap').classList.remove('hidden');
@@ -3543,7 +3562,7 @@ export class UI {
     }
     const q = (id) => this.root.querySelector(id);
     const founding=game.commanderBases ? game.canFound(p) : game.phase==='found';
-    this._paintCapture(game,p,founding && controls.canClaim);
+    this._paintCapture(game, p, founding && controls.canClaim, controls.opening);
     const instantTownClaim = game.instantTownClaim && !game.commanderBases;
     const choosingTown = !!(instantTownClaim && founding && controls.canClaim);
     q('#topbar').classList.toggle('town-founding', choosingTown);
@@ -3721,41 +3740,98 @@ export class UI {
         ? `${army} troops in ${squads || army} formations · ${stanceText} · camps keep mustering`
         : 'Build militia, ranger, or sniper camps — they muster squads forever.';
       const waveStatus = firstSiege?.title.replace('CHOOSE YOUR OPENING','Choose opening').replace('FIRST SIEGE','Wave').replace('FIRST ATTACK','First wave').replace('REINFORCEMENTS ACTIVE','Reinforcements active').replace(' remain',' left');
-      armyStatus.textContent = waveStatus ? `${army} troops · ${waveStatus}` : army ? `${army} troops · ${squads || army} formations` : 'No troops · Build a camp';
+      armyStatus.textContent = waveStatus ? `${army} troops · ${waveStatus}`
+        : army ? `${army} troops · ${squads || army} formations`
+        : controls.opening?.progress != null ? controls.opening.detail : 'No troops · Build a camp';
       armyStatus.title = [firstSiege?.title, firstSiege?.detail, formationDetail].filter(Boolean).join(' ');
     }
-    if (this._awarenessGame !== game || !this._awareness || game.time < this._awarenessTime || game.time - this._awarenessTime >= .25) {
+    if (this._awarenessGame !== game || this._awarenessSeat !== p || this._awarenessActive !== controls.canOrder
+      || !this._awareness || game.time < this._awarenessTime || game.time - this._awarenessTime >= .25) {
       this._awarenessGame = game;
+      this._awarenessSeat = p;
+      this._awarenessActive = controls.canOrder;
       this._awarenessTime = game.time;
-      this._awareness = battlefieldAwareness(game,p);
+      this._awareness = battlefieldAwareness(game, p, controls.canOrder);
+      const { nearest } = this._awareness;
+      const hero = game.heroes[p];
+      q('#r-z').title = nearest ? `Nearest visible enemy: ${bearing(hero, nearest)} · ${Math.round(nearest.distance)} tiles` : 'No enemies currently in allied sight. Scout the marked lanes.';
+      q('#r-z').setAttribute('aria-label', q('#r-z').title);
+      this._nearestContact = nearest ? `nearest ${bearing(hero, nearest)} ${Math.round(nearest.distance)}` : '';
     }
     const awareness = this._awareness;
     q('#r-z').textContent = `Visible ${awareness.enemies}`;
     q('#r-army').textContent = `Troops ${awareness.troops}`;
     q('#r-army').title = Object.entries(awareness.composition).map(([name,count])=>`${name}: ${count}`).join(' · ') || 'Build camps to recruit troops';
-    const battles=q('#combat-locations');
-    battles.classList.toggle('hidden',game.over || !this.overlayHidden() || !awareness.fights.length);
-    const fightKey=awareness.fights.map(f=>`${f.x},${f.z}`).join(';');
-    if(this._fightKey!==fightKey){
-      this._fightKey=fightKey;battles.replaceChildren();
-      awareness.fights.forEach((f,i)=>{const button=document.createElement('button');button.type='button';button.textContent=`⚔ Battle ${i+1}`;button.title='Look at this fight';button.onclick=()=>this.cb.onLook?.(f.x,f.z);battles.append(button);});
-    }
-    if (game.time - (this._contactTime ?? -1) >= .5) {
-      this._contactTime = game.time;
-      const sources = fogVisionSources(game), hero = game.heroes[p];
-      let nearest = null, distance = Infinity;
-      for (const enemy of game.zombies) {
-        if (enemy.dead || !visibleInFog(sources, enemy.x, enemy.z)) continue;
-        const d = Math.hypot(enemy.x - hero?.x, enemy.z - hero?.z);
-        if (d < distance) { distance = d; nearest = enemy; }
+    const currentAlert = combatAlert(game, p);
+    const battles = q('#combat-locations');
+    const front = awareness.alerts[0];
+    const coversKeep = front?.owner === p && currentAlert?.key.startsWith('keep');
+    battles.classList.toggle('hidden', game.over || !this.overlayHidden() || (!front && !awareness.fights.length));
+    if (front) {
+      // Reuse the focused button as strength, bearing and urgency change.
+      if (this._front !== front) {
+        this._front = front;
+        this._fightKey = null;
+        let button = battles.querySelector('.castle-alert');
+        if (!button) {
+          button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'castle-alert';
+          button.innerHTML = '<b aria-live="polite"></b><small></small><span>View ›</span>';
+          battles.replaceChildren(button);
+        }
+        button.dataset.kind = front.kind;
+        if (button.firstChild.textContent !== front.title) button.firstChild.textContent = front.title;
+        button.querySelector('small').textContent = front.detail;
+        button.onclick = () => {
+          const current = castleBattleAlerts(game, p).find(a => a.owner === front.owner);
+          if (current) this.cb.onLook?.(current.x, current.z);
+        };
       }
-      q('#r-z').title = nearest ? `Nearest visible enemy: ${bearing(hero, nearest)} · ${Math.round(distance)} tiles` : 'No enemies currently in allied sight. Scout the marked lanes.';
-      q('#r-z').setAttribute('aria-label', q('#r-z').title);
-      // "Visible 3 · E" read as code; say what the letter and number are.
-      this._nearestContact = nearest ? `nearest ${bearing(hero, nearest)} ${Math.round(distance)}` : '';
+      // Fold the existing Keep advisory into this row without losing Recall.
+      let recall = battles.querySelector('#recall-army');
+      if (coversKeep && localStance !== 'defend') {
+        if (!recall) {
+          recall = document.createElement('button');
+          recall.id = 'recall-army';
+          recall.type = 'button';
+          recall.textContent = 'Recall army';
+          recall.onclick = () => this.cb.onStance?.('defend');
+          battles.append(recall);
+        }
+      } else recall?.remove();
+      // Looking at a battle is camera-only. Joining it is a separate,
+      // deliberate order and must still have a visible target on click.
+      const hero = game.heroes[p];
+      const canJoin = front.kind === 'raid' && !hero.dead && hero.raidSeat !== front.owner
+        && raidTarget(game, p, front.owner, true);
+      const join = battles.querySelector('#join-raid');
+      if (!canJoin || join?.dataset.owner !== String(front.owner)) {
+        join?.remove();
+        if (canJoin) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.id = 'join-raid';
+          button.dataset.owner = front.owner;
+          button.textContent = 'Join raid';
+          button.title = 'Send your hero to attack this Keep. Troops in Follow will join.';
+          button.onclick = () => {
+            if (hero.dead || !game.hqFor(p)) return;
+            const raid = castleBattleAlerts(game, p).some(a => a.kind === 'raid' && a.owner === front.owner);
+            if (raid) this.cb.onRaidKeep?.(front.owner);
+          };
+          battles.append(button);
+        }
+      }
+    } else {
+      this._front = null;
+      const fightKey=awareness.fights.map(f=>`${f.x},${f.z}`).join(';');
+      if(this._fightKey!==fightKey){
+        this._fightKey=fightKey;battles.replaceChildren();
+        awareness.fights.forEach((f,i)=>{const button=document.createElement('button');button.type='button';button.textContent=`⚔ Battle ${i+1}`;button.title='Look at this fight';button.onclick=()=>this.cb.onLook?.(f.x,f.z);battles.append(button);});
+      }
     }
     if (this._nearestContact) q('#r-z').textContent += ` · ${this._nearestContact}`;
-    const currentAlert = combatAlert(game, p);
     if (longSiege && currentAlert?.tone === 'boss') {
       currentAlert.title = game.boss.enraged ? 'REGENT ENRAGED' : 'THE LAST REGENT';
       currentAlert.detail = game.ironRain.longSiege
@@ -3763,7 +3839,7 @@ export class UI {
         : 'Defeat the Regent before your Keep falls.';
     }
     const coachCoversKeep = this._coachKeepRecovery && !this._battlePanel && !this._buildCardKey;
-    const alert = coachCoversKeep && currentAlert?.key.startsWith('keep') ? null : currentAlert;
+    const alert = (coachCoversKeep || coversKeep) && currentAlert?.key.startsWith('keep') ? null : currentAlert;
     const alertBox = q('#combat-alert');
     const keep = game.commanderBases ? game.hqFor(p) : game.buildings?.find(b => b.kind === 'hq' && b.alive);
     const keepStatus = keep ? `${Math.ceil(keep.hp)} / ${keep.maxHp} HP · ${bearing(game.heroes[p], {x:keep.cx, z:keep.cz})}` : '';
@@ -3892,10 +3968,10 @@ export class UI {
 
     // The last simulation step can emit a revival and defeat together.
     // The result screen has already cleared the battlefield at this point.
-    if (!game.over) this._paintMessages(game, instantTownClaim && founding);
+    if (!game.over) this._paintMessages(game, instantTownClaim && founding, p);
   }
 
-  _paintMessages(game, choosingTown) {
+  _paintMessages(game, choosingTown, player = 0) {
     const feed = this.root.querySelector('#messages');
     if (game !== this._feedGame) {
       this._feedGame = game;
@@ -3914,6 +3990,7 @@ export class UI {
     const list = game.messages;
     for (let i = list.lastIndexOf(this._feedTail) + 1; i < list.length; i++) {
       const m = list[i];
+      if (concealedCastleWarning(game, m)) continue;
       if (m.seq != null) {
         if (m.seq < this.msgSeen) continue;
         this.msgSeen = m.seq + 1;
@@ -3921,6 +3998,7 @@ export class UI {
         if (this._seenMessages.has(m)) continue;
         this._seenMessages.add(m);
       }
+      if (m.player != null && m.player !== player) continue;
       // The Claim card and objective replace the generic Build hint in this opening.
       if (choosingTown && game.ironRain?.longSiege && m.t === 0 && m.kind === 'info'
         && m.text.includes('use Build to found your city')) continue;
@@ -3981,8 +4059,27 @@ export class UI {
     }
   }
 
-  _paintCapture(game,p,canRide){
-    const box=this.root.querySelector('#site-capture'),state=game.captureStatus?.(p);
+  _paintCapture(game, p, canRide, opening) {
+    const box = this.root.querySelector('#site-capture');
+    const state = opening ? null : game.captureStatus?.(p);
+    box.classList.toggle('held-site', state?.state === 'held');
+    if (opening) {
+      box.hidden = false;
+      box.querySelector('b').textContent = opening.title;
+      box.querySelector('span').textContent = opening.detail;
+      const progress = box.querySelector('progress');
+      progress.hidden = opening.progress == null;
+      if (!progress.hidden) {
+        progress.setAttribute('aria-label', 'Construction progress');
+        progress.max = 100;
+        progress.value = opening.progress;
+      }
+      const button = box.querySelector('button');
+      button.hidden = !opening.action;
+      button.textContent = opening.label || '';
+      button.onclick = opening.action ? () => this.cb.onBotOpening(opening) : null;
+      return;
+    }
     const hero = game.heroes[p];
     if (!state && canRide && game.castleBotsV2 && game.castleCapture && !game.over && hero && !hero.dead && hero.orderKind !== 'move') {
       // Use public map markers only. Occupation and fog still resolve on arrival.
@@ -4013,7 +4110,11 @@ export class UI {
     const stateText=enemy?'Enemy command center — destroy it to capture this site.':contested?'Contested · timer paused until enemies leave.':capturing?(mine||state.claimant==null?'Hold the site':'Another commander is capturing')+' · '+Math.ceil(total-elapsed)+'s':state.state==='held'?ownership+(annex?' outpost':' Keep'):(state.reason||'Capture unavailable');
     box.querySelector('b').textContent=name;
     box.querySelector('span').textContent=stateText;
-    const progress=box.querySelector('progress');progress.hidden=!capturing&&!contested;progress.max=total;progress.value=elapsed;
+    const progress = box.querySelector('progress');
+    progress.setAttribute('aria-label', 'Time held');
+    progress.hidden = !capturing && !contested;
+    progress.max = total;
+    progress.value = elapsed;
     const raid=box.querySelector('button');raid.textContent='Attack defenses';raid.hidden=!enemy||!game.hqFor(p);raid.onclick=raid.hidden?null:()=>this.cb.onRaidKeep?.(state.ownerSeat,annex?state.site:null);
   }
   _paintBig(big, className, html, disabled) {
@@ -4247,6 +4348,13 @@ export class UI {
     el.classList.toggle('hidden', !on);
   }
 
+  showFieldBanner(text, cls, dur) {
+    if (this._matchOver) return null;
+    const id = this.showBanner(text, cls, dur);
+    (this._fieldToasts ??= new Set()).add(id);
+    return id;
+  }
+
   showBanner(text, cls = '', dur = 3500) {
     const severity = cls === 'bad' ? 'bad' : cls === 'good' ? 'good' : 'info';
     if (severity === 'info' && this._game && !this._game.over && this.overlayHidden()) {
@@ -4259,6 +4367,7 @@ export class UI {
     if (previous) clearTimeout(previous);
     this._toastTimers.set(item.id, setTimeout(() => {
       this.nav.dismissToast(item.id);
+      this._fieldToasts?.delete(item.id);
       this._toastTimers.delete(item.id);
       this._paintToasts();
     }, dur));
@@ -5431,15 +5540,16 @@ export class UI {
     const siege = game?.siegeDoctrine && siegeBriefing(game);
     const invite = extra?.customBattle && this.cb.inviteRematchRole?.(game);
     const rematch = extra?.customBattle && this.cb.canRematchSiege?.(game);
-    const harder = rematch && won && ({ casual: 'normal', normal: 'brutal' })[game.diffKey];
+    const bots = rematch && !game.soloCastleExpansion ? botSiegeResult(game, won) : null;
+    const harder = rematch && !bots && won && ({ casual: 'normal', normal: 'brutal' })[game.diffKey];
     this._endMission = { won, mode, levelId: lv.id };
     ov.innerHTML = `
       <div class="panel endpanel ${won ? 'win' : 'lose'}">
-        <p class="result-map">${escapeHtml(lv.name)}</p>
+        <p class="result-map">${escapeHtml(lv.name)}${bots ? ` · ${bots.mode} · ${DIFFICULTY[game.diffKey].label}` : ''}</p>
         <h1>${draw ? 'DRAW' : daily ? (won ? 'THE DAY IS HELD' : 'THE DAY IS LOST')
           : labyrinth ? (won ? 'TRIAL CLEARED' : 'TRIAL LOST')
           : survival ? `THREAT ${threat}` : won ? 'VICTORY' : 'DEFEAT'}</h1>
-        <p class="tagline">${rivals ? review.cause.title : daily
+        <p class="tagline">${bots ? bots.outcome : rivals ? review.cause.title : daily
           ? `${dailyLine}. Score <b>${points}</b>.`
           : labyrinth
           ? (won
@@ -5455,7 +5565,9 @@ export class UI {
         <div id="end-rewards">${this._endRewardsHtml(extra)}</div>
         <p id="end-unlock" class="tagline hidden"></p>
         <div class="result-summary" aria-label="Battle outcome">
-          ${siege ? `
+          ${bots ? `
+          <div><strong>${formatTime(game.time)}</strong><span>Time fought</span></div>
+          ${bots.stats.map(([label, value]) => `<div><strong>${value}</strong><span>${label}</span></div>`).join('')}` : siege ? `
           <div><strong>${formatTime(game.time)}</strong><span>Time fought</span></div>
           <div><strong>${stats.nests || 0}/${game.nests.filter(n => !n.offMap).length}</strong><span>Fronts broken</span></div>
           <div><strong>${stats.kills}</strong><span>Enemies slain</span></div>` : `
@@ -5464,6 +5576,15 @@ export class UI {
           <div><strong>${stats.lost || 0}</strong><span>Structures lost</span></div>`}
         </div>
         <details class="battle-report"><summary>Battle report</summary>
+        ${bots ? `
+          <ul class="bot-results">
+            ${bots.roster.map(row => `<li>
+              <span><b>${escapeHtml(row.name)}</b> · ${row.difficulty ? DIFFICULTY[row.difficulty].label + ' bot' : 'You'}
+                ${row.team ? ` · Team ${row.team}` : ''}</span>
+              <span>${row.status}</span>
+            </li>`).join('')}
+          </ul>
+          <p class="tagline">Rematch keeps this lineup and randomizes starting positions.</p>` : `
         ${siege?.chosen.length ? `<p class="tagline">${siege.chosen.map(o => escapeHtml(o.name)).join(' · ')}</p>` : ''}
         <div class="howto stats">
           <div>🧟 Slain: <b>${stats.kills}</b></div>
@@ -5477,7 +5598,7 @@ export class UI {
           <div class="steplabel">${won ? 'WHAT WORKED' : 'WHY THE RUN ENDED'}</div>
           <div class="reviewcause"><span>${review.cause.icon}</span><div><b>${review.cause.title}</b><small>${review.cause.detail}</small></div></div>
           <div class="reviewaction"><b>NEXT MOVE</b><span>${review.action}</span></div>
-        </div>
+        </div>`}
         </details>
         ${extra?.customBattle ? '<p class="tagline">Custom battle · No campaign progress or rewards.</p>' : ''}
         ${extra?.seedRun ? '<p class="tagline">Seed run. Rewards are not recorded.</p>' : ''}
@@ -5772,6 +5893,7 @@ export class UI {
     ctx.clearRect(0, 0, N, N);
 
     const contactVision=fogVisionSources(game);
+    const botMatch = isCastleBotMatch(game);
     // Plots: ghost outlines; built plots solid.
     for (const p of game.plots) {
       if (p.kind === 'wall' || rivalInView(game,p)) continue;
@@ -5780,8 +5902,9 @@ export class UI {
       ctx.fillRect(p.x, p.z, p.size, p.size);
     }
     for (const b of game.buildings) {
-      if(rivalInView(game,b)&&!visibleInFog(contactVision,b.cx,b.cz))continue;
-      ctx.fillStyle = b.kind === 'hq' ? '#ffd75e' : b.kind === 'wall' ? '#c9b48a' : '#efeadb';
+      const rival = rivalInView(game, b);
+      if (rival && !visibleInFog(contactVision, b.cx, b.cz)) continue;
+      ctx.fillStyle = botMatch && rival ? '#ff6256' : b.kind === 'hq' ? '#ffd75e' : b.kind === 'wall' ? '#c9b48a' : '#efeadb';
       ctx.fillRect(b.x, b.z, b.size, b.size);
     }
     ctx.fillStyle = '#ffd75e';
@@ -5795,9 +5918,11 @@ export class UI {
       ctx.fillStyle = '#0b0e13';
       ctx.fillRect(l.x - 0.4, l.z - 0.4, 0.8, 0.8);
     }
-    ctx.fillStyle = '#43d17c';
     for (const u of game.units) {
-      if (u.hero || u.dead || u.hp <= 0 || (rivalInView(game,u)&&!visibleInFog(contactVision,u.x,u.z))) continue;
+      if (u.hero || u.dead || u.hp <= 0) continue;
+      const rival = rivalInView(game, u);
+      if (rival && !visibleInFog(contactVision, u.x, u.z)) continue;
+      ctx.fillStyle = botMatch && rival ? '#ff6256' : '#43d17c';
       ctx.fillRect(u.x - 1, u.z - 1, 2, 2);
     }
     ctx.fillStyle = '#e6493a';
@@ -6072,6 +6197,24 @@ export class UI {
       ctx.stroke();
     }
     this.pings = this.pings.filter((p) => p.t > 0);
+
+    this._minimapAlerts = [];
+    if (controlling && !game.over && this._awarenessGame === game && this._awarenessSeat === p) {
+      const scale = N / (top.clientWidth || N);
+      for (const alert of this._awareness.alerts) {
+        const { x, z, kind } = alert;
+        if (!visibleInFog(contactVision, x, z)) continue;
+        this._minimapAlerts.push(alert);
+        if (kind === 'raid') diamond(x, z, 7 * scale);
+        else circle(x, z, 5.5 * scale);
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 3.5 * scale;
+        ctx.stroke();
+        ctx.strokeStyle = kind === 'raid' ? '#86ecd9' : kind === 'hit' ? '#ff887e' : '#ffda8b';
+        ctx.lineWidth = 1.75 * scale;
+        ctx.stroke();
+      }
+    }
 
     // The camera frame: a white outline over a dark one, so it reads as a
     // frame on light and dark charts alike — and never as another marker.

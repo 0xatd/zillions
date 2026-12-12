@@ -46,6 +46,23 @@ try {
     console.log('Started',result);
     assert.deepEqual(result,[CASTLE_FLAGSHIP_ID,coop?'campaign':'battle-or-ally',
       {1:'normal',2:'brutal',3:'normal'},coop?null:[0,0,1,0],4,12]);
+    const layout = await page.evaluate(() => {
+      const box = selector => document.querySelector(selector)?.getBoundingClientRect();
+      const map = box('#minimap-wrap'), card = box('#site-capture');
+      const overlaps = (a, b) => !!(a?.height && b?.height && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top);
+      return {
+        mapBlocked: ['#topbar', '#site-capture', '#toasts'].some(id => overlaps(box(id), map)),
+        ordersBlocked: overlaps(card, box('#field-orders')),
+        buttonHeight: box('#site-capture button').height,
+        clipped: [...document.querySelectorAll('.hud-ability-name')].filter(el => el.scrollHeight > el.clientHeight + 1).map(el => el.textContent),
+        timedTutorial: !!__app._tut,
+      };
+    });
+    assert.equal(layout.mapBlocked, false);
+    assert.equal(layout.ordersBlocked, false);
+    assert.equal(layout.timedTutorial, false);
+    if (coop) assert.ok(layout.buttonHeight >= 44);
+    else assert.deepEqual(layout.clipped, []);
     await shot('start');
     await act('#site-capture button');
     await page.waitForFunction(() => __app.game.heroes[0].orderKind === 'move' || __app.game.captureStatus(0));
@@ -56,6 +73,18 @@ try {
     });
     console.log('Keeps',sites);
     assert.ok(!sites.includes(null) && new Set(sites).size === 4);
+    if (coop) {
+      const toggle = page.locator('#field-orders .field-toggle');
+      await toggle.waitFor();
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+      await toggle.tap();
+      await page.waitForSelector('#field-orders.expanded');
+      assert.equal(await page.locator('#site-capture').isVisible(), false);
+      assert.equal(await page.locator('#social-entry').isVisible(), false);
+      await toggle.tap();
+      await page.waitForSelector('#site-capture button');
+      assert.equal(await page.locator('#social-entry').isVisible(), true);
+    }
     await shot('founded');
     assert.deepEqual(errors,[]);
     await page.close();

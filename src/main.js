@@ -3,8 +3,10 @@ import { buildCrewYard, crewYardTiles } from './crew-yard-art.js';
 import { buildPlotOutline, hudRevealDistance, plotOutlineEdges } from './plot-footprints.js';
 import { LiveHeroPortrait } from './live-hero-portrait.js';
 import { CASTLE_OCCUPATION_RADIUS } from './castle-occupation.js';
+import { castleBattleEvents } from './castle-battle-alerts.js';
+import { raidTarget } from './castle-rival-combat.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
-import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
+import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
 import { expansionRadius } from './castle-expansions.js';
 import { clearTynorCues, syncTynorCues } from './tynor-visuals.js';
@@ -54,6 +56,7 @@ import { updateCoastalRuins } from './castle-coastal-ruin-art.js';
 import {syncMillPerimeter} from './castle-mill-perimeter.js';
 import {wallHeight,deckHeight,deckPlot,wallRamp,RAMP_WIDTH} from './castle-wall-walk.js';
 import {castleSideResult,castleCanAttackSeat} from './castle-relations.js';
+import { botBaseLoss, isBotSiege } from './bot-siege-results.js';
 import {castleClaimNotes} from './castle-claim.js';
 import { WORLD_PLAY_ENABLED } from './modes.js';
 import {StrategicMap,settleLocalEncounter,reserveLocalEncounter} from './strategic-map.js';
@@ -66,7 +69,7 @@ import {eventHearingGain, hearingGain} from './audio-distance.js';
 import { spellOpponents, spellTarget, spellManaCost } from './hero-spells.js';
 import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
 import { chapterLeaderStyle, chapterIdentity, chapterFounder, CHAPTER_LEADERS, leaderAvailable, leaderRecord, recruitmentAllowed } from './chapter.js';
-import { QUICK_DEFAULTS, customGameHero, coachAdvance, coachApply, coachComplete, coachPlan, coachStep, firstSiegeRecovery, freshCoach, leaderHeroKey, localRetryHeroes, normalizeQuickSetup, pauseIntent, randomizeQuickSetup, ridePointer, fittedLabel } from './first-run.js';
+import { QUICK_DEFAULTS, botOpening, customGameHero, coachAdvance, coachApply, coachComplete, coachPlan, coachStep, firstSiegeRecovery, freshCoach, leaderHeroKey, localRetryHeroes, normalizeQuickSetup, pauseIntent, randomizeQuickSetup, ridePointer, fittedLabel } from './first-run.js';
 import { SnapshotHost, SnapshotGuest, SNAPSHOT_TICKS, snapshotsEnabled, selectSnapshotMode } from './host-snapshots.js';
 import { guestCommand } from './multiplayer-command.js';
 import { gateSupports } from './rampart-art-plan.js';
@@ -386,6 +389,19 @@ class App {
         }
       },
       onCast: (slot = 0) => this.tryCast(slot),
+      onBotOpening: expected => {
+        const opening = this._botOpening();
+        if (!opening?.action || opening.action !== expected.action || opening.plot !== expected.plot) return;
+        if (opening.action === 'view') {
+          this._openPlotOrders(opening.plot);
+          this._lookAt(...this.game.plotCenter(opening.plot));
+          this._paintBuildCard(this.myHero());
+          this.ui.focusBuildCard();
+        } else if (opening.action === 'follow' || opening.action === 'push') {
+          this._onSelectHero({ center: true });
+          this._orderStance(opening.action === 'push' ? 'attack' : 'guard');
+        }
+      },
       onBuildHint: plot => {
         // The hero or crew may have moved since this button was painted.
         if (this._nearbyBuildTarget(this.myHero())?.plot !== plot) return;
@@ -1370,7 +1386,7 @@ class App {
 
   // ---------------- game start ----------------
 
-  async startGame(difficulty, heroKey, mp = null, snap = null) {
+  async startGame(difficulty, heroKey, mp = null, snap = null, localLineup = null) {
     // A delayed asset request can settle after the guest has already
     // started a newer recovery. Only the owner of the window buffer may
     // mount the battlefield or clear that attempt's loading indicator.
@@ -1414,6 +1430,7 @@ class App {
     if(level.castleTrial || level.laneTest)this._customBattle=true; // never grant campaign progression or rewards
     const seed = snap ? snap.seed : daily ? daily.mapSeed : level.seed;
     const heroKeys = snap ? snap.heroKeys : daily ? daily.hero : mp ? mp.heroes
+      : localLineup ? localLineup
       : (this.ui._localHostSetup || (this._shareLobby?.custom && this.mpRole === 'host')) ? this._gameLineup(heroKey) : { k: heroKey, camp: this.campFor(heroKey) };
     // The base culture: a resumed run keeps its own, a guest takes the host's,
     // a fresh solo/host run uses the setup pick. It sets which army the camps
@@ -1621,7 +1638,7 @@ class App {
     this._lastBuildingClick = null;
     this._boxDrag = null;
     if (this.ui.setControlMode) this.ui.setControlMode();
-    this.ui.showBanner(replay
+    this.ui.showFieldBanner(replay
       ? `${level.name} — replay. Pause, change speed, or scrub. Follow the leader, or fly the camera.`
       : level.laneDuel
       ? 'Twin Outposts Duel — lead your troops and destroy the rival Keep.'
@@ -1664,6 +1681,9 @@ class App {
     if (!this._pendingLessons || this.missionIntro || !this.game) return;
     this._pendingLessons = false;
     if (this.profile.games || this.profile.tutorialDone) return;
+    // The bot match card follows actual claims and construction. Timed
+    // occupation tips can still say to claim a ruin after the Keep is built.
+    if (this.game.castleCapture && isCastleBotMatch(this.game)) return;
     const touch = !!window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches;
     if(this.game.level.terrainStudy)return;
     const plan = !this.game.castleCapture && coachPlan(this.game, { touch });
@@ -1852,6 +1872,8 @@ class App {
       const result = playReplayTo(session, session.seekTo, { maxSteps: 240 });
       if (session.game !== before) {
         this.game = session.game;
+        // Rewinding replaces the Game. Its local fog viewer is not serialized.
+        setFogViewer(this.game, this.myPlayer);
         this._flushReplayPresentation();
       } else this.game = session.game;
       if (result.done) {
@@ -2802,13 +2824,15 @@ class App {
     }
     if (game && !game.over) {
       const diff = game.diffKey || 'normal';
-      const hero = this.ui.selectedHero;
+      // A rematch bypasses setup. Restart from Pause must retain its bots too.
+      const lineup = this._customBattle && isBotSiege(game) ? structuredClone(game.heroSetups) : null;
+      const hero = lineup?.[0].k || this.ui.selectedHero;
       const mode = game.mode;
       const level = game.levelId;
       this._leaveSoloMatch();
       this.ui.selectedMode = mode;
       this.ui.selectedLevel = level;
-      this.startGame(diff, hero);
+      this.startGame(diff, hero, null, null, lineup);
       return;
     }
     const custom = this._customBattle;
@@ -3372,7 +3396,7 @@ class App {
     return selectedMmoCharacter(this.profile) || character;
   }
 
-  async _launchPrepared(difficulty, hero, mode, hostMatch) {
+  async _launchPrepared(difficulty, hero, mode, hostMatch, localLineup = null) {
     if (this._startLock) return;
     this._startLock = true;
     const mapName = levelById(this.ui.selectedLevel || 1).name;
@@ -3389,7 +3413,7 @@ class App {
       if (hostMatch) await this._launchHostMatch(difficulty, hero, mode);
       else {
         this._sealShareLobby();
-        await this.startGame(difficulty, hero);
+        await this.startGame(difficulty, hero, null, null, localLineup);
       }
     } catch (err) {
       this.ui._clearBusy();
@@ -6907,7 +6931,7 @@ class App {
   }
 
   _canRematchSiege(game) {
-    return !!(game?.over && game === this.game && game.soloCastleExpansion && this._customBattle
+    return !!(game?.over && game === this.game && (game.soloCastleExpansion || isBotSiege(game)) && this._customBattle
       && !this.netMode && !this.mpRole && !this.onlineMode && !this.lobby?.game && !this._shareLobby
       && !this._match?.roomId && !this._match?.world && !this.replay && !this._seedRun);
   }
@@ -6917,13 +6941,17 @@ class App {
     // not hold the previous map and its units in memory after teardown.
     const game = this.game;
     if (this._startLock || this.ui._lastScreen !== 'results' || !this._canRematchSiege(game)) return;
+    // Use the starting roster, not the current diplomacy state or setup controls.
+    // Leave the old seed, world, ticket and input log behind.
+    const lineup = isBotSiege(game) ? structuredClone(game.heroSetups) : null;
     this._leaveSoloMatch('custom');
     this.ui.preselectHero(game.heroKeys[0]);
-    const nextDiff = difficulty || game.diffKey;
+    this.ui.selectedCulture = game.culture;
+    const nextDiff = lineup ? game.diffKey : difficulty || game.diffKey;
     if (this.ui.selectedDiff !== nextDiff) this.ui._chooseDifficulty(nextDiff);
     this.ui._showScreen('custom');
     this._renderCustomBrowser();
-    return this.playArcadeMap({ level: game.levelId, mode: game.mode });
+    return this.playArcadeMap({ level: game.levelId, mode: game.mode, localLineup: lineup });
   }
 
   playArcadeMap(map) {
@@ -6933,7 +6961,7 @@ class App {
     this.ui._customBattle = true;
     this.ui.selectedMode = map.mode || 'campaign';
     this.ui.selectedLevel = Number(map.level) || 1;
-    return this._launchPrepared(this.ui.selectedDiff || 'normal', this.ui.selectedHero, this.ui.selectedMode, false);
+    return this._launchPrepared(this.ui.selectedDiff || 'normal', this.ui.selectedHero, this.ui.selectedMode, false, map.localLineup);
   }
 
   async createCustomGame({ name, mapId, mode, mapName, difficulty, maxPlayers, visibility = 'public' } = {}) {
@@ -10236,12 +10264,12 @@ class App {
           e.preventDefault();
           this._attackMoveArmed=false; this.pendingAbility=null;
           this.issue({t:'hhalt',p:this.myPlayer,k:act==='hero_stop'?'stop':'hold'});
-          this.ui.showBanner(act==='hero_stop'?'Stopped':'Holding position', 'info', 900);
+          this.ui.showFieldBanner(act==='hero_stop'?'Stopped':'Holding position', 'info', 900);
           break;
         case 'attack_move':
           e.preventDefault();
           this._attackMoveArmed = !this._attackMoveArmed;
-          this.ui.showBanner(this._attackMoveArmed ? 'Attack-move armed. Click the ground, an enemy, or the minimap.' : 'Attack-move cancelled.', 'info', 1600);
+          this.ui.showFieldBanner(this._attackMoveArmed ? 'Attack-move armed. Click the ground, an enemy, or the minimap.' : 'Attack-move cancelled.', 'info', 1600);
           break;
         case 'camera_center':
           e.preventDefault();
@@ -10275,11 +10303,11 @@ class App {
         case 'workers_develop': case 'workers_maintain': case 'workers_fortify': case 'workers_expand':
         case 'workers_economy': case 'workers_defense': case 'workers_troops': case 'workers_workshop':
           e.preventDefault();
-          if (!this.game.commanderBases && this.myPlayer !== 0) this.ui.showBanner('The host directs the shared colony crew.', 'info', 1600);
+          if (!this.game.commanderBases && this.myPlayer !== 0) this.ui.showFieldBanner('The host directs the shared colony crew.', 'info', 1600);
           else {
             const crew = this.game.commanderBases ? this.game.commanderBases[this.myPlayer]?.crew : this.game.builders;
             if (crew) this.issue({ t: 'builderOrder', s: act.slice(8), p: this.myPlayer });
-            else this.ui.showBanner('Found your colony before directing workers.', 'info', 1600);
+            else this.ui.showFieldBanner('Found your colony before directing workers.', 'info', 1600);
           }
           break;
         case 'workers_approve':
@@ -10420,11 +10448,11 @@ class App {
         if (!h || h.dead || !ab) {this.pendingAbility=null;return;}
         if (ab.target==='enemy') {
           if (!best?.enemy) {
-            this.ui.showBanner(railTargeting ? 'Rail Lance · Select one visible enemy in range.' : 'Select a visible enemy.', 'info');
+            this.ui.showFieldBanner(railTargeting ? 'Rail Lance · Select one visible enemy in range.' : 'Select a visible enemy.', 'info');
             return;
           }
           const target={id:best.unit.id};
-          if (!spellTarget(this.game,h,ab,target)) {this.ui.showBanner('Target is out of range or hidden.', 'info');return;}
+          if (!spellTarget(this.game,h,ab,target)) {this.ui.showFieldBanner('Target is out of range or hidden.', 'info');return;}
           this.issue({t:'cast',p:this.myPlayer,slot,...target});
         } else {
           const castOnEnemy = h.key === 'nightshed' && best?.enemy && closest < 18
@@ -10434,7 +10462,7 @@ class App {
           if (!target) return;
           if (!spellTarget(this.game, h, ab, target)) {
             const hint = ab.friendlyRelay ? 'Choose visible, open ground nearby or at a friendly base.' : 'Choose a point your hero can reach with this ability.';
-            this.ui.showBanner(hint, 'info');
+            this.ui.showFieldBanner(hint, 'info');
             return;
           }
           this.issue({t:'cast',p:this.myPlayer,slot,...target});
@@ -10493,7 +10521,7 @@ class App {
     if (this._zoneArmed && !this.replay && e.button !== 2) {
       const plot = drag.structure || this._plotUnderPointer(e);
       if (plot && this.game._ownsPlot(this.myPlayer, plot)) this._toggleZone([plot.id]);
-      else this.ui.showBanner('Click one of your plots, or drag a box around them.', 'info', 1600);
+      else this.ui.showFieldBanner('Click one of your plots, or drag a box around them.', 'info', 1600);
       return;
     }
       if(!this.replay && this.game.level.castleFlagship && this.game.phase==='live'){
@@ -10506,7 +10534,7 @@ class App {
           if (plot && this.game._ownsPlot(this.myPlayer, plot)) {
             drag = { ...drag, structure: plot, unit: null };
           } else {
-            this.ui.showBanner('Only the owner can operate this gate.','info',1500);
+            this.ui.showFieldBanner('Only the owner can operate this gate.','info',1500);
             return;
           }
         }
@@ -10839,18 +10867,18 @@ class App {
   _armZone() {
     if (!this.game || this.game.over || this.game.mode === 'labyrinth' || this.replay) return;
     if (!this.game.commanderBases && this.myPlayer !== 0) {
-      this.ui.showBanner('The host directs the shared colony crew.', 'info', 1600);
+      this.ui.showFieldBanner('The host directs the shared colony crew.', 'info', 1600);
       return;
     }
     const crew = this.game.commanderBases ? this.game.commanderBases[this.myPlayer]?.crew : this.game.builders;
-    if (!crew) { this.ui.showBanner('Found your colony before directing workers.', 'info', 1600); return; }
+    if (!crew) { this.ui.showFieldBanner('Found your colony before directing workers.', 'info', 1600); return; }
     this._zoneArmed = !this._zoneArmed;
     this._rallyArmed = false;
     this._attackMoveArmed = false;
     this.pendingAbility = null;
     this._crewSelected = true;
     this._paintBattleSelectionSummary();
-    this.ui.showBanner(this._zoneArmed
+    this.ui.showFieldBanner(this._zoneArmed
       ? 'Select plots or drag a box to approve them. Select your hero to finish.'
       : 'Approve cancelled.', 'info', 2600);
   }
@@ -10867,9 +10895,9 @@ class App {
     const z0 = Math.min(a.z, b.z), z1 = Math.max(a.z, b.z);
     const ids = this.game.plots.filter(plot => this.game._ownsPlot(this.myPlayer, plot)
       && plot.cx >= x0 && plot.cx <= x1 && plot.cz >= z0 && plot.cz <= z1).map(plot => plot.id);
-    if (!ids.length) { this.ui.showBanner('No plots in that box.', 'info', 1400); return; }
+    if (!ids.length) { this.ui.showFieldBanner('No plots in that box.', 'info', 1400); return; }
     this.issue({ t: 'builderZone', p: this.myPlayer, ids, on: true });
-    this.ui.showBanner(`Approved ${ids.length} plot${ids.length === 1 ? '' : 's'} for builders.`, 'info', 1600);
+    this.ui.showFieldBanner(`Approved ${ids.length} plot${ids.length === 1 ? '' : 's'} for builders.`, 'info', 1600);
   }
 
   _upgradeSelection() {
@@ -10877,18 +10905,18 @@ class App {
     if (this._buildingSelection.size > 1) {
       const offer = this.game.fortificationGroupOffers([...this._buildingSelection], this.myPlayer)[0];
       if (offer) this._orderFortificationGroup({ b: offer.key, mode: offer.mode, cost: offer.cost });
-      else this.ui.showBanner('Those plots do not share one upgrade.', 'info', 1600);
+      else this.ui.showFieldBanner('Those plots do not share one upgrade.', 'info', 1600);
       return;
     }
     const id = this._buildPlotId;
     const plot = id != null ? this.game.plots.find(item => item.id === id) : null;
-    if (!plot) { this.ui.showBanner('Select a plot, then Upgrade. A builder walks over and does the work.', 'info', 2200); return; }
-    if (plot.work) { this.ui.showBanner('That plot is already queued for builders.', 'info', 1600); return; }
+    if (!plot) { this.ui.showFieldBanner('Select a plot, then Upgrade. A builder walks over and does the work.', 'info', 2200); return; }
+    if (plot.work) { this.ui.showFieldBanner('That plot is already queued for builders.', 'info', 1600); return; }
     const offers = this.game.plotOffers(plot);
     const crew = this.game.commanderBases ? this.game.commanderBases[this.myPlayer]?.crew : this.game.builders;
     const pref = crew?.branches?.[plot.kind];
     const offer = (pref && pref !== 'ask' && offers.find(item => item.branch === pref)) || (offers.length === 1 ? offers[0] : null);
-    if (!offer) { this.ui.showBanner('Set a tower or wall type under Builders, then Upgrade.', 'info', 2200); return; }
+    if (!offer) { this.ui.showFieldBanner('Set a tower or wall type under Builders, then Upgrade.', 'info', 2200); return; }
     this._orderPlot(plot.id, offer.branch || offer.key);
   }
 
@@ -10898,13 +10926,18 @@ class App {
     this._attackMoveArmed = false;
     this._zoneArmed = false;
     this.pendingAbility = null;
-    this.ui.showBanner(this._rallyArmed ? 'Choose a rally point. Left-click to confirm, right-click to cancel.' : 'Rally cancelled.', 'info', 2400);
+    this.ui.showFieldBanner(this._rallyArmed ? 'Choose a rally point. Left-click to confirm, right-click to cancel.' : 'Rally cancelled.', 'info', 2400);
   }
 
   _raidKeep(to,site=null){
     const g=this.game,keep=site==null ? g?.hqFor?.(to) : g?.buildings.find(b=>b.alive && b.ownerSeat===to && b.expansionSite===site);
 
     if(!keep || !castleCanAttackSeat(g.castleRelations,this.myPlayer,to) || !visibleInFog(fogVisionSources(g),keep.cx,keep.cz))return;
+    // The route can pass through a gate outside the Keep's own sight line.
+    if (isCastleBotMatch(g) && !raidTarget(g, this.myPlayer, to, true, site)) {
+      this.ui.showFieldBanner('Scout the approach to this Keep before attacking.', 'info', 2500);
+      return;
+    }
     const q=quantizeOrder(keep.cx,keep.cz);
     this.issue({t:'horder',p:this.myPlayer,k:'attack',rival:to,...(site!=null?{site}:{}),...q});this._showOrderMarker(q.x,q.z,'attack');
   }
@@ -10913,7 +10946,7 @@ class App {
     const picked = this._pickPointer(e);
     if (this._zoneArmed && e.button === 2) {
       this._zoneArmed = false;
-      this.ui.showBanner('Approve cancelled.', 'info', 1200);
+      this.ui.showFieldBanner('Approve cancelled.', 'info', 1200);
       return;
     }
     if (this._rallyArmed) {
@@ -10968,7 +11001,7 @@ class App {
       this.game.units.some(unit => unit.id === id && !unit.hero && !unit.dead && unit.hp > 0));
     const hero = this.game.heroes[this.myPlayer];
     if (target != null && hero && !canShootEnemy(hero, point)) {
-      this.ui.showBanner('Equip a ranged weapon or muster anti-air troops to engage flyers.', 'info');
+      this.ui.showFieldBanner('Equip a ranged weapon or muster anti-air troops to engage flyers.', 'info');
       return;
     }
     let heroSelected = !!hero && !hero.dead && this._selection.has(hero.id);
@@ -11095,7 +11128,7 @@ class App {
 
   _stanceBanner(stance) {
     const label = { defend: 'Defend bases', guard: 'Follow heroes', attack: 'Push lanes' }[stance];
-    if (label) this.ui.showBanner(label, 'info', 1400);
+    if (label) this.ui.showFieldBanner(label, 'info', 1400);
   }
 
   // Off-screen hero chip: whenever the player's hero is outside the view, pin
@@ -11146,14 +11179,16 @@ class App {
     const box = (id) => this.ui.root.querySelector(id)?.getBoundingClientRect();
     // Only HUD boxes anchored in the lower half of the viewport bound the
     // bottom lane: on phones the minimap sits top-right and must not count.
-    const bounds = [box('#actionbar'), box('#minimap-wrap'), box('#topbar')].filter(r => r?.height > 0);
+    const topbar = box('#topbar');
+    const bounds = [box('#actionbar'), box('#minimap-wrap'), topbar].filter(r => r?.height > 0);
     const laneTop = bounds
       .filter((r) => r && r.height > 0 && r.top > height / 2)
       .reduce((top, r) => Math.min(top, r.top), height);
     const css = getComputedStyle(document.documentElement);
     const px = (name, fallback) => parseFloat(css.getPropertyValue(name)) || fallback;
     const estimate = height - Math.max(px('--command-height', 140), px('--minimap-size', 140)) - px('--command-gap', 12);
-    const inset = { top: 72, left: 72, right: 72, bottom: (laneTop < height ? height - laneTop : estimate) + 24 };
+    const top = Math.max(72, (topbar?.bottom || 0) + 20);
+    const inset = { top, left: 72, right: 72, bottom: (laneTop < height ? height - laneTop : estimate) + 24 };
     this._hudInsetsCache = { size, inset, bounds };
     return inset;
   }
@@ -11201,6 +11236,8 @@ class App {
     if (selected && this.game._ownsPlot(this.myPlayer,selected) && this.game.firstSiegePlotVisible(selected) && !this.game.plotLocked(selected)) return selected;
     const hero = this.myHero();
     if (!hero || hero.dead) return null;
+    const opening = this._botOpening();
+    if (opening?.action === 'view') return opening.plot;
     // The hint uses the pay plate, which can differ from the plot center.
     const nearby = this._nearbyBuildTarget(hero);
     if (nearby) return nearby.plot;
@@ -11233,7 +11270,7 @@ class App {
     }
     const plot = this._plotForBuildKey();
     if (!plot) {
-      this.ui.showBanner('Click any plot or building to open its panel — building works from anywhere.', 'info', 1800);
+      this.ui.showFieldBanner('Click any plot or building to open its panel — building works from anywhere.', 'info', 1800);
       return;
     }
     if (!this._buildCardOpen || this._buildPlotId !== plot.id) {
@@ -11267,11 +11304,21 @@ class App {
     this._buildSiteIdx = null;
   }
 
-  _paintBuildCard(hero) {
+  _botOpening() {
+    if (!this.game?.castleBotsV2 || this.replay || this.mpRole === 'spectator' || this.paused
+      || this.missionIntro || this._preparingBattlefield || !this.ui.overlayHidden()
+      || this._buildingSelection.size || this._buildSiteIdx != null || this._crewSelected
+      || this._zoneArmed || this._rallyArmed || this._attackMoveArmed || this.pendingAbility != null) return null;
+    if (this._selection.size && !this._selection.has(this.myHero()?.id)) return null;
+    return botOpening(this.game, this.myPlayer, this._buildCardOpen ? this._buildPlotId : null);
+  }
+
+  _paintBuildCard(hero, opening = null) {
     this._updateRideClaim();
     if (this.replay || !this.game || this.game.over || !this._buildCardOpen) {
       this.ui.showBuildCard(null);
-      this._paintBuildNudge(hero);
+      if (opening) this.ui.showBuildHint(null);
+      else this._paintBuildNudge(hero);
       return;
     }
     if (this._buildSiteIdx != null) { this._paintSiteCard(hero); return; }
@@ -11419,7 +11466,7 @@ class App {
     if (!this._blockWarned[t]) {
       this._blockWarned[t] = true;
       const icon = t === TILE.WATER ? (this.map.isLava() ? '🌋' : '🌊') : t === TILE.FOREST ? '🌲' : '⛰️';
-      this.ui.showBanner(`${icon} ${label} — impassable. Follow the bright rim to find a way around.`, 'bad', 4500);
+      this.ui.showFieldBanner(`${icon} ${label} — impassable. Follow the bright rim to find a way around.`, 'bad', 4500);
       this.audio.deny();
     }
   }
@@ -11460,7 +11507,7 @@ class App {
     if (!heroAbility(h.def, slot) || heroAbility(h.def, slot).passive || abilityCooldown(h, slot) > 0) { this.audio.deny(); return; }
     const ab=heroAbility(h.def,slot);
     if (!heroAbilityUnlocked(h, slot)) {
-      this.ui.showBanner(`${ab.name} unlocks at level ${abilityRequiredLevel(ab)}.`, 'info');
+      this.ui.showFieldBanner(`${ab.name} unlocks at level ${abilityRequiredLevel(ab)}.`, 'info');
       return;
     }
     if ((h.spells?.mana ?? h.def.mana ?? 0) < spellManaCost(h,slot) || h.spells?.charges?.[slot]?.count === 0) {this.audio.deny();return;}
@@ -11472,12 +11519,12 @@ class App {
       if (ab.key === 'assassinate') {
         this._attackMoveArmed = false;
         this._rallyArmed = false;
-        this.ui.showBanner('Rail Lance · Click one visible enemy. Hold still while aiming.', 'info', 3500);
+        this.ui.showFieldBanner('Rail Lance · Click one visible enemy. Hold still while aiming.', 'info', 3500);
         return;
       }
       const targetHint = ab.friendlyRelay ? 'nearby ground or a friendly Keep or outpost'
         : ab.target === 'enemy' ? 'an enemy' : 'a point';
-      this.ui.showBanner(`${ab.name} · Select ${targetHint}. Select the ability again to cancel.`, 'info');
+      this.ui.showFieldBanner(`${ab.name} · Select ${targetHint}. Select the ability again to cancel.`, 'info');
       return;
     }
     if (Math.random() < 0.4) this.audio.bark(h.key, 'attack');
@@ -11993,18 +12040,20 @@ class App {
     // co-op pump). Replaying hundreds of stale FX events in one frame is a
     // hitch and an air-raid of sounds — keep only the freshest burst.
     if (g.events.length > 90) {
-      // Keep world changes, the earned opening payoff and the latest local
-      // order acknowledgement, in their original order. Never replay old combat FX.
+      // A busy frame can have more effects after the finishing blow. Keep
+      // results, world changes and the latest local order in their original order.
       const older = g.events.slice(0, g.events.length - 30);
       const lastOrder = older.findLastIndex(e => e.player === this.myPlayer && ['hold', 'rally', 'orderconfirmed'].includes(e.type));
       const lastLevel = older.findLastIndex(e => e.type === 'levelup' && e.heroId === this.myHero()?.id);
-      const keep = older.filter((e, i) => e.type === 'founded' || e.type === 'firstsiege'
+      const keep = older.filter((e, i) => e.type === 'victory' || e.type === 'defeat'
+        || e.type === 'founded' || e.type === 'firstsiege'
+        || (e.type === 'expansionLost' && isBotSiege(g))
         || (e.type === 'outpostAttack' && e.player === this.myPlayer) || i === lastOrder || i === lastLevel);
       g.events.splice(0, g.events.length - 30, ...keep);
     }
     const vision=fogVisionSources(g);
     const hiddenEffects=new Set(['shot','spit','zdeath','death','groundstrike','cast','stealth']);
-    for (const e of g.events) {
+    for (const e of castleBattleEvents(g, vision)) {
       if(hiddenEffects.has(e.type)) {
         const x=e.fx??e.x,z=e.fz??e.z;
         if(Number.isFinite(x) && !visibleInFog(vision,x,z) && !(Number.isFinite(e.tx)&&visibleInFog(vision,e.tx,e.tz)))continue;
@@ -12279,18 +12328,18 @@ class App {
         case 'packFull':
           if (e.player === this.myPlayer) {
             const key = this.binds().drop_item;
-            this.ui.showBanner(key ? `Field pack full. Open it to choose a find, or press ${keyLabel(key)} to drop the newest.`
+            this.ui.showFieldBanner(key ? `Field pack full. Open it to choose a find, or press ${keyLabel(key)} to drop the newest.`
               : 'Field pack full. Open it to choose a find to drop.', 'bad', 4000);
           }
           break;
         case 'dropBlocked':
-          if (e.player === this.myPlayer) this.ui.showBanner('No clear ground nearby. Your item stayed in the field pack.', 'bad', 3200);
+          if (e.player === this.myPlayer) this.ui.showFieldBanner('No clear ground nearby. Your item stayed in the field pack.', 'bad', 3200);
           break;
         case 'loot': {
           this.audio.build();
           this.burst(e.x, 1.0, e.z, { count: 18, color: 0xffe38a, speed: 2.0, life: 0.8, size: 0.5, up: 2.2 });
           const it = itemInfo(e.key);
-          if (it) this.ui.showBanner(`${it.icon} ${it.name}`, it.desc, 2600);
+          if (it) this.ui.showFieldBanner(`${it.icon} ${it.name}`, it.desc, 2600);
           break;
         }
         case 'income':
@@ -12355,21 +12404,21 @@ class App {
         }
         case 'claimStarted': {
           const site = this.map?.sites?.[e.site];
-          this.ui.showBanner(`🏳️ Claiming ${site?.name || 'the town'} — hold your ground · ${CLAIM_SECONDS}s`, '', 2600);
+          this.ui.showFieldBanner(`🏳️ Claiming ${site?.name || 'the town'} — hold your ground · ${CLAIM_SECONDS}s`, '', 2600);
           this.audio.click();
           break;
         }
         case 'claimDenied': {
           if (e.p !== this.myPlayer) break;
-          if (e.reason === 'gold') this.ui.showBanner(`💰 Claiming a town costs ${KEEP_PRICE} gold.`, '', 2800);
-          else this.ui.showBanner('🚩 Your hero must stand on the town\'s ground to claim it — ride to the flag.', '', 3200);
+          if (e.reason === 'gold') this.ui.showFieldBanner(`💰 Claiming a town costs ${KEEP_PRICE} gold.`, '', 2800);
+          else this.ui.showFieldBanner('🚩 Your hero must stand on the town\'s ground to claim it — ride to the flag.', '', 3200);
           this.audio.deny();
           break;
         }
         case 'claimEnded': {
-          if (e.reason === 'left') this.ui.showBanner('The claim broke — your hero left the town\'s ground.', '', 2800);
-          else if (e.reason === 'gold') this.ui.showBanner(`💰 The Keep\'s price (${KEEP_PRICE} gold) left the purse — claim again.`, '', 3000);
-          else if (e.reason === 'beaten') this.ui.showBanner('🏳️ A rival claimed that town first — choose another.', '', 3200);
+          if (e.reason === 'left') this.ui.showFieldBanner('The claim broke — your hero left the town\'s ground.', '', 2800);
+          else if (e.reason === 'gold') this.ui.showFieldBanner(`💰 The Keep\'s price (${KEEP_PRICE} gold) left the purse — claim again.`, '', 3000);
+          else if (e.reason === 'beaten') this.ui.showFieldBanner('🏳️ A rival claimed that town first — choose another.', '', 3200);
           break;
         }
         case 'outpostAttack': {
@@ -12377,17 +12426,25 @@ class App {
           const site=g.map.sites[e.site], name=castleClaimNotes[site?.referenceId]?.[0] || site?.name || 'Your outpost';
           this.ui.addPing(e.x,e.z);
           this.audio.underattack();
-          this.ui.showBanner(name+' is under attack!', 'warn', 4000);
+          this.ui.showFieldBanner(name+' is under attack!', 'warn', 4000);
           break;
         }
         case 'gateState': if(e.id!=null&&!e.blocked){const gp=this.game.plots.find(p=>p.id===e.id);if(gp?.gate){const gx=gp.gate[0]+.5,gz=gp.gate[1]+.5,col=e.open?0x3ee6d2:0xff7a3d;
             // A brief, faint ripple in the door's new state colour.
             this._spawnAbilityRing(gx,gz,{color:col,radius:1,to:3.5,life:.45,opacity:.35,width:.12});}}
-          if(e.player===this.myPlayer)this.ui.showBanner(e.blocked?'Gate still open — clear the crossing first.':e.open?'Gate open — anyone can pass.':(g.commanderBases||gameKit(g)?.doors)?'Gate shut.':'Gate defended — allies can pass.',e.blocked?'warn':'info',1600);break;
+          if(e.player===this.myPlayer)this.ui.showFieldBanner(e.blocked?'Gate still open — clear the crossing first.':e.open?'Gate open — anyone can pass.':(g.commanderBases||gameKit(g)?.doors)?'Gate shut.':'Gate defended — allies can pass.',e.blocked?'warn':'info',1600);break;
         case 'expansionLost': case 'expansionClaimed': {
+          if (e.type === 'expansionLost' && isBotSiege(g) && !this.netMode && !this.replay) {
+            if (g.over) break;
+            const loss = botBaseLoss(g, e, vision);
+            if (loss) {
+              this.ui.showFieldBanner(loss.text, loss.kind, 4000);
+              break;
+            }
+          }
           if(e.player===this.myPlayer){
             const site=g.map.sites[e.site],name=castleClaimNotes[site?.referenceId]?.[0]||site?.name||'Your outpost';
-            this.ui.showBanner(e.type==='expansionLost'?name+' lost — gold and troop production stopped.':name+' claimed as an outpost.',e.type==='expansionLost'?'bad':'good',3800);
+            this.ui.showFieldBanner(e.type==='expansionLost'?name+' lost — gold and troop production stopped.':name+' claimed as an outpost.',e.type==='expansionLost'?'bad':'good',3800);
           }
           break;
         }
@@ -12434,7 +12491,7 @@ class App {
         case 'firstsiege':
           this.audio.eventGain = 1;
           this.audio.levelup();
-          this.ui.showBanner(`FIRST SIEGE BROKEN · +${e.reward} gold. Repair, reinforce, then push the lanes.`, 'good', 3200);
+          this.ui.showFieldBanner(`FIRST SIEGE BROKEN · +${e.reward} gold. Repair, reinforce, then push the lanes.`, 'good', 3200);
           this._noteCoach({ type: 'firstsiege' });
           break;
         case 'rally':
@@ -12751,7 +12808,7 @@ class App {
     const step = this._tut.steps[this._tut.i];
     if (step && this._tutT >= step[0]) {
       const text=typeof step[1]==='function'?step[1]():step[1];
-      if(text)this.ui.showBanner(text, '', 5200);
+      if(text)this.ui.showFieldBanner(text, '', 5200);
       this._tut.i++;
       if (this._tut.i >= this._tut.steps.length) this._tut = null;
     }
@@ -13054,10 +13111,11 @@ class App {
 
       const mh = this.myHero();
       this.ui.showBranch(null);
-      this._paintBuildCard(mh);
+      const opening = this._botOpening();
+      this._paintBuildCard(mh, opening);
       const canOrder = !this.replay && this.mpRole !== 'spectator';
       this.ui.update(this.game, this.myPlayer, {
-        canOrder,
+        canOrder, opening,
         canClaim: canOrder && !this.paused && !this.missionIntro && !this._preparingBattlefield && this.ui.overlayHidden(),
         crewSelected: !!this._crewSelected,
         plotSelected: this._buildPlotId != null || this._buildingSelection.size > 0,
