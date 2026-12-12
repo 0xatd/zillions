@@ -4323,6 +4323,7 @@ export class UI {
   }
 
   showFieldBanner(text, cls, dur) {
+    if (this._matchOver) return null;
     const id = this.showBanner(text, cls, dur);
     (this._fieldToasts ??= new Set()).add(id);
     return id;
