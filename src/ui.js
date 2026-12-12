@@ -3538,7 +3538,7 @@ export class UI {
     }
     const q = (id) => this.root.querySelector(id);
     const founding=game.commanderBases ? game.canFound(p) : game.phase==='found';
-    this._paintCapture(game,p);
+    this._paintCapture(game,p,founding && controls.canClaim);
     const instantTownClaim = game.instantTownClaim && !game.commanderBases;
     const choosingTown = !!(instantTownClaim && founding && controls.canClaim);
     q('#topbar').classList.toggle('town-founding', choosingTown);
@@ -3618,10 +3618,12 @@ export class UI {
       const remaining = sites.filter(n => n.alive);
       const ops = knownSiegeOrders(game), quest = ops[0];
       const relations=game.castleRelations, dip=q('#siege-diplomacy');
+      const bots = relations && game.castleBotsV2 ? Object.keys(game.computerSeats).map(Number) : [];
+      const fixed = side => bots.some(i => relations.sides[i] === side && (relations.alive & (1 << i)));
       dip.hidden=!relations;
       if(relations && orders.open){
         const vision=fogVisionSources(game),targets=relations.sides.map((_,to)=>{const k=game.hqFor?.(to);return !!(k&&visibleInFog(vision,k.cx,k.cz));});
-        const key=JSON.stringify([p,relations,targets,game.commanderBases.map(b=>b.site),!!game.over]);
+        const key=JSON.stringify([p,relations,bots,targets,game.commanderBases.map(b=>b.site),!!game.over]);
         if(dip.dataset.key!==key){dip.dataset.key=key; dip.replaceChildren();
           relations.sides.forEach((side,to)=>{
             if(to===p)return;
@@ -3630,6 +3632,10 @@ export class UI {
             const ready=Boolean(game.hqFor(p)&&game.hqFor(to));
             btn.type='button';btn.textContent='Seat '+(to+1)+' · '+(!alive?'Defeated':allied?'Ally':!ready?'Awaiting Keeps':sent?'Offer sent':received?'Accept alliance':'Offer alliance');
             btn.disabled=game.over||!ready||!alive||allied||sent||!(relations.alive & (1<<p));
+            if (fixed(side) || fixed(relations.sides[p]) || bots.includes(to)) {
+              btn.textContent = (bots.includes(to) ? 'Bot ' : 'Seat ') + (to+1) + ' · ' + game.heroes[to].def.name + ' · ' + (!alive ? 'Defeated' : allied ? 'Ally' : 'Enemy');
+              btn.disabled = true;
+            }
             btn.onclick=()=>this.cb.onAlliance?.(to);dip.appendChild(btn);
             if(!game.over&&alive&&!allied&&targets[to]&&(relations.alive&(1<<p))){
               const raid=document.createElement('button');raid.type='button';raid.textContent='Attack Seat '+(to+1)+' Keep';raid.onclick=()=>{orders.open=false;this.cb.onRaidKeep?.(to);};dip.appendChild(raid);
@@ -3639,9 +3645,9 @@ export class UI {
       }
       const mission = longSiegeObjective(game, p, founding, sites, remaining);
       orders.classList.toggle('long-siege', !!mission);
-      const objective = mission ? mission.detail : relations ? 'Defeat rival Keeps or ally. Every member must agree; alliances last the match.' : remaining.length ? 'Destroy all enemy spawns to draw out the commander.' : 'All spawns destroyed. Defeat the commander to win.';
+      const objective = mission ? mission.detail : bots.length ? 'Destroy rival Keeps. Use Follow and attack a visible Keep to send your troops in. Bots stay on their starting teams.' : relations ? 'Defeat rival Keeps or ally. Every member must agree; alliances last the match.' : remaining.length ? 'Destroy all enemy spawns to draw out the commander.' : 'All spawns destroyed. Defeat the commander to win.';
       q('#siege-count').textContent = mission ? mission.count : relations ? 'Battle or Ally' : 'Spawns ' + (sites.length - remaining.length) + '/' + sites.length;
-      q('#siege-side').textContent = mission ? mission.action : relations ? 'Diplomacy' : quest ? (quest.kind === 'miniboss' ? 'Miniboss' : 'Side quest') : 'Orders';
+      q('#siege-side').textContent = mission ? mission.action : bots.length ? 'Teams' : relations ? 'Diplomacy' : quest ? (quest.kind === 'miniboss' ? 'Miniboss' : 'Side quest') : 'Orders';
       if (orders.open) {
         q('#siege-instruction').textContent = objective;
         const targets = q('#siege-targets');
@@ -3970,8 +3976,29 @@ export class UI {
     }
   }
 
-  _paintCapture(game,p){
+  _paintCapture(game,p,canRide){
     const box=this.root.querySelector('#site-capture'),state=game.captureStatus?.(p);
+    const hero = game.heroes[p];
+    if (!state && canRide && game.castleBotsV2 && game.castleCapture && !game.over && hero && !hero.dead && hero.orderKind !== 'move') {
+      // Use public map markers only. Occupation and fog still resolve on arrival.
+      let index = -1, distance = Infinity;
+      for (const [i, site] of game.map.sites.entries()) {
+        if (game.commanderBases.some((b, seat) => b.site === i && (!game.castleRelations || game.castleRelations.sides[p] === game.castleRelations.sides[seat]))) continue;
+        const d = Math.hypot(hero.x - site.x, hero.z - site.z);
+        if (d < distance) { index = i; distance = d; }
+      }
+      if (index >= 0) {
+        box.hidden = false;
+        const site = game.map.sites[index], ride = box.querySelector('button');
+        box.querySelector('b').textContent = castleClaimNotes[site.referenceId]?.[0] || site.name || 'Nearest ruin';
+        box.querySelector('span').textContent = 'Hold for 15s to found your Keep';
+        box.querySelector('progress').hidden = true;
+        ride.hidden = false;
+        ride.textContent = 'Ride to ruin';
+        ride.onclick = () => this.cb.onRideRuin(index);
+        return;
+      }
+    }
     box.hidden=!state||game.over;if(box.hidden)return;
     const site=game.map.sites[state.site],name=castleClaimNotes[site?.referenceId]?.[0]||site?.name||'Ruin';
     const mine=state.claimant===p,total=state.seconds||15,elapsed=Math.max(0,Math.min(total,state.progress||0));
@@ -3982,7 +4009,7 @@ export class UI {
     box.querySelector('b').textContent=name;
     box.querySelector('span').textContent=stateText;
     const progress=box.querySelector('progress');progress.hidden=!capturing&&!contested;progress.max=total;progress.value=elapsed;
-    const raid=box.querySelector('button');raid.hidden=!enemy||!game.hqFor(p);raid.onclick=raid.hidden?null:()=>this.cb.onRaidKeep?.(state.ownerSeat,annex?state.site:null);
+    const raid=box.querySelector('button');raid.textContent='Attack defenses';raid.hidden=!enemy||!game.hqFor(p);raid.onclick=raid.hidden?null:()=>this.cb.onRaidKeep?.(state.ownerSeat,annex?state.site:null);
   }
   _paintBig(big, className, html, disabled) {
     if (!big) return;
@@ -4932,16 +4959,54 @@ export class UI {
     }));
   }
 
+  openCastleBots() {
+    const map = this._selectedArcadeMap;
+    if (map?.level !== CASTLE_FLAGSHIP_ID) return;
+    this._pickedMapRules[map.id] = 'battle-or-ally';
+    const difficulty = this.selectedDiff;
+    const roster = ['draco', 'scott', 'sniper', 'tynor'].filter(key => key !== this.selectedHero);
+    this.cb.onLocalLobby?.(this.selectedLobbyMap(), {
+      1: { team: 0 },
+      2: { type: 'computer', team: 0, hero: roster[0], difficulty },
+      3: { type: 'computer', team: 1, hero: roster[1], difficulty },
+      4: { type: 'computer', team: 1, hero: roster[2], difficulty },
+    });
+  }
+
   showLocalHostSetup(map, hostSlots = {}) {
     this.showSetup({ custom: true, mode: map.mode, level: map.level, localHost: true });
     this.selectedLevel = map.level;
     const mp = this.root.querySelector('#mp-panel');
     mp.classList.remove('hidden');
     mp.innerHTML = '<div id="room-roster" class="roomroster"></div>';
+    if (map.level === CASTLE_FLAGSHIP_ID) {
+      // Change the rules without recreating the seats, difficulty or hero.
+      const row = document.createElement('div');
+      row.className = 'castle-rules';
+      row.innerHTML = `<select aria-label="Castle game type" id="castle-mode">
+        <option value="battle-or-ally">Team battle</option>
+        <option value="campaign">Defend together</option>
+      </select><span></span>`;
+      mp.prepend(row);
+      const mode = row.querySelector('select');
+      mode.value = map.mode;
+      mode.onchange = () => {
+        if (!this._localHostSetup) return;
+        this.selectedMode = mode.value;
+        (this._pickedMapRules ||= {})[map.id] = mode.value === 'campaign' ? 'siege' : 'battle-or-ally';
+        this.root.querySelector('#s-title').textContent = roomMapName(map.level, mode.value);
+        this.renderLocalHostRoster(this._castleSetupSlots);
+      };
+    }
     this.renderLocalHostRoster(hostSlots);
   }
 
   renderLocalHostRoster(hostSlots) {
+    this._castleSetupSlots = hostSlots;
+    const objective = this.root.querySelector('#mp-panel .castle-rules span');
+    if (objective) objective.textContent = this.selectedMode === 'campaign'
+      ? 'All commanders fight the invasion. Destroy 12 strongholds and defeat the Regent.'
+      : 'Survive the invasion and destroy rival Keeps. The last team standing wins.';
     const level = this.selectedLevel, mode = this.selectedMode;
     const maxPlayers = lobbySeatLimit(level, mode);
     const slots = normalizeHostSlots(hostSlots, maxPlayers);

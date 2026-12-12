@@ -408,6 +408,13 @@ class App {
       onBuildGroup: (offer) => this._orderFortificationGroup(offer),
       onToggleGate: (id, open) => this.issue({ t: 'setGate', p: this.myPlayer, id, open }),
       onReinforceDoor: (id) => this.issue({ t: 'reinforceDoor', p: this.myPlayer, id }),
+      onRideRuin: index => {
+        const g = this.game, p = this.myPlayer, site = g?.map.sites[index];
+        if (!site || !g.castleBotsV2 || !g.canFound(p) || g.captureStatus(p)) return;
+        const q = quantizeOrder(site.x, site.z + 3);
+        this.issue({t:'horder',p,k:'move',...q});
+        this._showOrderMarker(q.x,q.z,'move');
+      },
       onBuildFound: (site) => this._tryFound(site),
       isMatchLive: () => !!(this.game && !this.game.over),
       onRally: (g) => { this.audio.init(); this.issue({ t: 'rally', g, p: this.myPlayer }); },
@@ -547,7 +554,7 @@ class App {
       onCustomCreate: (options) => this.createCustomGame(options),
       onCustomJoin: (room) => this.joinOnlineGame(room),
       onCustomPlay: (map) => this.playArcadeMap(map),
-      onLocalLobby: (map) => this.openLocalLobby(map),
+      onLocalLobby: (map, slots) => this.openLocalLobby(map, slots),
       onHostSlot: (seat, slot) => this._setHostSlot(seat, slot),
       onChatSend: (text) => this._sendLobbyChat(text),
       onRoomChatSend: (text) => this._sendRoomChat(text, 'room'),
@@ -1620,6 +1627,8 @@ class App {
       ? `${level.name} — SURVIVAL. The siege never stops. A boss walks every fifth surge. How long can you last?`
       : mode === 'labyrinth'
       ? `${level.name} — raze every brood chamber, take its blessing, and kill ${level.boss.icon} ${level.boss.name} at the bottom. ${this.game.lives} lives.`
+      : mode === 'battle-or-ally' && level.castleFlagship
+      ? 'Hold a ruin for 15 seconds to found your Keep. Survive the invasion and destroy rival Keeps.'
       : this.game.ironRain && !level.castleFlagship
       ? `${level.name} — Defend the Keep. Destroy all hives and defeat their commander.`
       : this.game.ironRain
@@ -5095,6 +5104,7 @@ class App {
     if (sig === this._shareSig && this.ui.root.querySelector('#share-url')) return;
     this._shareSig = sig;
     this._shareRememberGuests();
+    const commanders = players.length + Object.values(this._shareLobby.hostSlots || {}).filter(s => s?.type === 'computer').length;
     const blocked = players.length > 1 && !gate.ready;
     const soloLeft = this._shareSoloBlocked();
     const offline = this._shareReach === 'connecting' || this._shareReach === 'reconnecting';
@@ -5109,12 +5119,14 @@ class App {
         : gate.notReady?.length
           ? `Waiting for ${gate.notReady.map((seat) => seat.name).join(', ')} to mark Ready.`
           : players.length > 1
-            ? `${players.length} commanders in this siege. Start when you are ready.`
+            ? `${commanders} commanders in this siege. Start when you are ready.`
             : 'Invite link ready. Set the map and difficulty, then send it.';
     const startLabel = entering
       ? `WAITING FOR ${waitingOn.join(', ').toUpperCase()} TO ENTER`
       : soloLeft
       ? (this._shareSoloConfirm ? 'PRESS AGAIN — START ALONE' : 'GUEST LEFT — START ALONE')
+      : gate.ready && commanders > players.length
+      ? `▶  START — ${commanders} HEROES`
       : shareStartLabel(players, gate, this.ui._startCopyFor(this._shareLobby.mode));
     this.ui.showShareHost({
       url: this._shareUrl,
@@ -6717,9 +6729,9 @@ class App {
       });
   }
 
-  openLocalLobby(map) {
+  openLocalLobby(map, slots = {}) {
     this._worldEncounter = null;
-    this._localHostSlots = {};
+    this._localHostSlots = normalizeHostSlots(slots, lobbySeatLimit(map.level, map.mode));
     this.ui.showLocalHostSetup(map, this._localHostSlots);
   }
 

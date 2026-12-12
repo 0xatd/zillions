@@ -2868,3 +2868,18 @@ button.field-card:is(:hover,:focus-visible) { border-color: var(--stripe); filte
   #screen-account .menu-list { justify-content: space-between; gap: 4px; }
   #screen-account .menu-list .menu-word { font-size: 13px; min-height: 38px; }
 }
+
+#screen-account #a-bots { border-color: #c0995c; color: #ffe2ac; background: #312d25; }
+.castle-rules {
+  display: flex; gap: 14px; align-items: center; color: #c4d8e6;
+  font: 14px/1.3 system-ui; max-width: 100%; min-width: 0;
+}
+#castle-mode {
+  flex: none; min-height: 44px; border: 1px solid #b49a67; border-radius: 4px;
+  padding: 6px 10px; color: #ffe0a0; background: #182635; font: 600 16px var(--font-display);
+}
+@media(max-width:640px) {
+  .castle-rules { gap: 8px; font-size: 12px; }
+  #castle-mode { padding: 3px; font-size: 14px; }
+}
+@media(max-width:389px) { .castle-rules { flex-wrap: wrap; } }

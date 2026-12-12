@@ -52,6 +52,10 @@ export function bindSiegeTitle(ui, roster, portraits) {
     const map = ui.selectLongSiege();
     if (map?.supportsSolo) ui.cb.onCustomPlay?.(map);
   };
+  q('#a-bots').onclick = () => {
+    if (!open() || !ui.selectLongSiege()) return;
+    ui.openCastleBots();
+  };
   q('#a-host').onclick = () => {
     if (open() && ui.selectLongSiege()?.supportsHosting) q('#cu-invite').click();
   };
