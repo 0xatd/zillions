@@ -149,3 +149,28 @@
  #ui.conquest-match #toasts {top:126px;right:100px;left:10px;width:auto}
  #banners small{max-width:calc(100% - 12px)}
 }
+
+#ui #screen-setup.briarford-room #herorow .hface-box {background-image:url('assets/menu/briarford-roles.webp');background-size:200% 200%;border-color:#a58a5d}
+#ui #screen-setup.briarford-room :is(.hface,.hicon,.habils,#setup-preview-canvas){display:none!important}
+#ui #screen-setup.briarford-room .room-team{font-weight:700;color:#f6d392}
+#ui.highContrast :is(.hero-standard,#banners button,#banners small,#topbar,#command-deck.armored-console,.title-siege,.hud-ability){background:#061018!important;color:#fff!important;border-color:#cfdee7!important}
+#ui.highContrast .hero-standard.self,#ui.highContrast #banners button.ordered{outline:3px solid #ffda5f}
+#ui.highContrast .hero-standard.enemy {border-style:dashed;border-width:2px}
+#ui.highContrast button:focus-visible {outline:3px solid #fff76d;outline-offset:1px}
+#ui.largeText .hero-standard {font-size:14px;width:68px}
+#ui.largeText #banners {width:min(650px,99vw)}
+#ui.largeText #banners button {font-size:clamp(12px,3vw,16px)}
+#ui.largeText #banners button span,#ui.largeText #banners small{font-size:clamp(12px,3vw,15px)}
+#ui.largeText #command-deck.armored-console .hud-ability-name{font-size:13px}
+#ui.largeText #command-deck.armored-console :is(#a-name,.uphead,.stance,.hero-select-key){font-size:14px}
+#ui.reduceEffects :is(.hero-standard,#command-deck *,#topbar *,#banners *,#hero-indicator){animation:none!important;transition:none!important}
+@media (max-width:370px) {
+ #ui.largeText #banners button {font-size:11px}
+ #ui.largeText #banners button span {font-size:11px}
+}
+#ui.conquest-match #command-deck.armored-console #fight-kit {display:none!important}
+#ui.conquest-match #command-deck.armored-console #a-face {overflow:hidden;max-height:100%}
+@media(min-width:960px) {
+ #ui.conquest-match #command-deck.armored-console #a-face{max-height:116px}
+ #ui.conquest-match #command-deck.armored-console #a-face .hud-portrait-static{background-size:auto 200%}
+}

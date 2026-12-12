@@ -50,3 +50,27 @@ export function bannerHero(hero) {
   const rename = a => a && names[a.name] ? { ...a, name: names[a.name] } : a;
   return { ...hero, ability: rename(hero.ability), abilities: hero.abilities?.map(rename) };
 }
+
+// Join order and WebRTC handshake order can differ. Only reorder before the
+// start barrier. On reconnect the existing index is the authority for commands.
+export function seatConquestGuests(host) {
+  const room = host.lobby?.game?._players;
+  const reserved = host._shareLobby?.seats;
+  if (host.peers.length < 2 || (!reserved && !room)) return;
+  const order = host.peers.map((peer, i) => {
+    const seat = reserved
+      ? reserved.find(r => r.id === peer.shareId)?.position
+      : room.find(r => r.user_id === host.peerUserIds[i])?.seat;
+    return { seat: seat || 99, i };
+  }).sort((a,b) => a.seat-b.seat);
+  for (const key of ['peers','peerUserIds','guestHeroes','guestNames','guestCmdQueues']) {
+    const snapshot = host[key].slice();
+    order.forEach(({i}, index) => { host[key][index] = snapshot[i]; });
+  }
+}
+
+export function conquestZoom(width, height) {
+  // A ranged duel should fit across a portrait display. Extra vertical
+  // space on tall phones can carry the minimap and touch controls.
+  return Math.max(37, Math.min(74, 32 * height / width));
+}

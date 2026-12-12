@@ -9,7 +9,7 @@ import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
 import { briarfordBuilding, briarfordUnit, heroTags, syncBriarford } from './briarford-art.js';
-import { fieldTeam } from './briarford.js';
+import { conquestZoom, fieldTeam, seatConquestGuests } from './briarford.js';
 import { expansionRadius } from './castle-expansions.js';
 import { clearTynorCues, syncTynorCues } from './tynor-visuals.js';
 import { clearNightshedEffects, queueNightshedEssence, queueNightshedImpact, syncNightshedEffects } from './nightshed-visuals.js';
@@ -310,7 +310,8 @@ class App {
     this._attackMoveArmed = false;
     this._zoneArmed = false;
     this._crewSelected = false;
-    this.motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const systemMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    this.motionPreference = { reduced: false, get matches() { return systemMotion.matches || this.reduced; } };
 
     this.speed = 1;
     this.paused = true;        // starts paused behind the menu
@@ -1308,6 +1309,7 @@ class App {
     try {
       if (this._shareLobby && !this._shareLobby.started && !this._shareCanLaunch()) return;
       const level = this.ui.selectedLevel || 1;
+      if (levelById(level).conquest) seatConquestGuests(this);
       const lineup = this._gameLineup(hero);
       if ((levelById(level).laneDuel || mode === 'battle-or-ally') && !hasRivalTeams(lineup)) {
         this.ui._clearBusy(); return;
@@ -1648,7 +1650,7 @@ class App {
     this.camYaw = 0;
     if (level.laneTest) {
       if (this._worldCameraDistance == null) this._worldCameraDistance = this.camDist;
-      this.camDist = level.conquest ? (innerWidth < 620 ? 44 : 37) : 32;
+      this.camDist = level.conquest ? conquestZoom(innerWidth, innerHeight) : 32;
       this._camDistTarget = null;
     } else if (this._worldCameraDistance != null) {
       this.camDist = this._worldCameraDistance;
@@ -11760,7 +11762,15 @@ class App {
   // Settings: apply immediately and persist to localStorage. Volume and mute
   // compose inside AudioSys (gain = base * volume, or 0 when muted); quality
   // routes through TacticalVisuals so lockstep sim state stays untouched.
+  _displayPreferences(s) {
+    for (const key of ['highContrast','largeText','reduceEffects']) {
+      if (typeof s[key] === 'boolean') this.ui.root.classList.toggle(key, s[key]);
+    }
+    if (typeof s.reduceEffects === 'boolean') this.motionPreference.reduced = s.reduceEffects;
+  }
+
   applySettings(s = {}) {
+    this._displayPreferences(s);
     try {
       const cur = JSON.parse(localStorage.getItem('zillions_settings') || '{}');
       localStorage.setItem('zillions_settings', JSON.stringify({ ...cur, ...s }));
@@ -11779,6 +11789,7 @@ class App {
     try { s = JSON.parse(localStorage.getItem('zillions_settings') || '{}'); } catch { /* ignore */ }
     if (s.volume !== undefined) this.audio.setVolume(s.volume);
     if (s.music !== undefined) this.audio.setMusicVolume(s.music);
+    this._displayPreferences(s);
     if (s.sfx === false) this.audio.setMuted(true);
     return s;
   }
@@ -11793,6 +11804,7 @@ class App {
 
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
+    if (this.game?.conquest && this._camDistTarget == null) this.camDist = conquestZoom(w,h);
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -11912,7 +11924,10 @@ class App {
       // Glued to the hero until the player pans. Tap Space to pin. Hold Space to follow.
       const lead = 1.6;
       const peek = this._keepPeek?.until > performance.now() && !h.mx && !h.mz && h.orderX == null ? this._keepPeek : null;
-      const tx = peek ? peek.x : h.x + (h.mx || 0) * lead;
+      // Leave room to see the enemy side on a narrow screen, without
+      // steering the camera toward concealed units or rotating the map.
+      const flank = this.game?.conquest && innerWidth < innerHeight ? (this.myPlayer < 2 ? 1 : -1) * 2.4 : 0;
+      const tx = peek ? peek.x : h.x + (h.mx || 0) * lead + flank;
       const tz = peek ? peek.z : h.z + (h.mz || 0) * lead;
       const k = 1 - Math.exp(-6 * dt);
       this.focus.x += (tx - this.focus.x) * k;

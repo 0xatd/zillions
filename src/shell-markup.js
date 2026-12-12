@@ -178,7 +178,7 @@ export function shellMarkup() {
           </div>
           <span class="title-map" id="a-format">2 VS 2 &nbsp; / &nbsp; BOTS FILL OPEN SEATS</span>
           <h2 id="a-siege-title">Briarford</h2>
-          <p id="a-objective">Take the three outposts to raise more troops. Lead them to destroy the enemy Keep.</p>
+          <p id="a-objective">Each outpost sends more troops. Lead them to destroy the enemy Keep.</p>
           <div class="title-picks">
             <div class="hero-medallion" aria-hidden="true"></div><img id="a-siege-face" alt="" width="60" height="60">
             <label>Hero<select id="a-hero"></select></label>
@@ -598,6 +598,9 @@ export function shellMarkup() {
             <div id="set-pane-video" class="setpane hidden">
               <div class="setrow"><span>Graphics quality</span><div class="modeseg" id="set-quality"><button class="diffbtn" data-q="low" type="button">Low</button><button class="diffbtn" data-q="medium" type="button">Medium</button><button class="diffbtn" data-q="high" type="button">High</button><button class="diffbtn" data-q="auto" type="button">Auto</button></div></div>
               <div class="sethint" id="set-quality-active">Auto</div>
+              <label class="setrow"><span>Higher contrast</span><input type="checkbox" id="set-highContrast"></label>
+              <label class="setrow"><span>Larger battle text</span><input type="checkbox" id="set-largeText"></label>
+              <label class="setrow"><span>Reduce battle motion</span><input type="checkbox" id="set-reduceEffects"></label>
               <div class="sethint">That line is the tier on screen right now. It changes as soon as you pick. High keeps shadows, reflections, and full materials on the city. Low stays on the fast matte path.</div>
             </div>
             <div id="set-pane-controls" class="setpane hidden">
