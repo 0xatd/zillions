@@ -1560,6 +1560,28 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
  #ui:has(#topbar:not(.hidden) #site-capture:not([hidden])) #toasts{top:188px;right:12px;max-width:min(340px,calc(100vw - 24px));}
 }
 
+/* Let the claim card or coach take over from the opening directions.
+   Keep notifications away from the Claim button while choosing a town. */
+@media (max-width: 900px) {
+  #messages .town-hint { display: none; }
+  #ui:has(#topbar.town-founding:not(.hidden) #site-claim[hidden]):has(#coach.hidden) .town-hint {
+    display: block;
+    position: fixed;
+    top: 152px;
+    left: 12px;
+    width: min(330px, calc(100vw - 24px));
+    box-sizing: border-box;
+    font-size: 15px;
+  }
+  #ui:has(#topbar.town-founding:not(.hidden)) #toasts { top: auto; bottom: 250px; }
+}
+@media (max-width: 900px) and (max-height: 540px) {
+  #topbar.town-founding #site-claim { max-width: 184px; }
+  #ui:has(#topbar.town-founding:not(.hidden)) .coach { left: 12px !important; width: min(290px, calc(50vw - 116px)); }
+  #ui:has(#topbar.town-founding:not(.hidden) #site-claim[hidden]):has(#coach.hidden) .town-hint,
+  #ui:has(#topbar.town-founding:not(.hidden)) #toasts { top: 68px; bottom: auto; width: calc(50vw - 116px); }
+}
+
 /* Shared focus and hierarchy for the title, browser, and match setup. */
 #screen-account .menu-soon,
 #screen-account .menu-soon:disabled,
