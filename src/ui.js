@@ -82,6 +82,7 @@ import { matchBlocksShell } from './shell-state.js';
 import { NavRouter } from './nav/router.js';
 import { shellMarkup } from './shell-markup.js';
 import { icon, renderToasts, menuFocus } from './ui-kit.js';
+import { menuPadEdge, navigateMenuPad } from './menu-pad.js';
 import { VENDORS, vendorEligibility, vendorRotation, vendorStock, vendorSellPrice, buyVendorItem, sellVendorItem } from './vendor.js';
 import { runEconomyMutation } from './economy.js';
 import { COMPONENTS, CRAFTING_MATERIALS, RECIPES, componentMods } from './crafting.js';
@@ -1064,24 +1065,20 @@ export class UI {
   }
 
   pollMenuPad() {
-    const pads = navigator.getGamepads?.();
-    if (!pads) return;
-    const pad = [...pads].find(Boolean);
+    const pad = Array.from(navigator.getGamepads?.() || []).find(Boolean);
     if (!pad) return;
+    const { state, action } = menuPadEdge(pad, this._pad);
+    this._pad = state;
+    if (!action || navigateMenuPad(this.root, action)) return;
     const list = this._menuActions();
     if (!list) return;
-    const up = !!pad.buttons[12]?.pressed || (pad.axes[1] || 0) < -0.65;
-    const down = !!pad.buttons[13]?.pressed || (pad.axes[1] || 0) > 0.65;
-    const confirm = !!pad.buttons[0]?.pressed;
-    const edge = (on, key) => {
-      this._pad = this._pad || {};
-      const was = this._pad[key];
-      this._pad[key] = on;
-      return on && !was;
-    };
-    if (edge(up, 'up')) menuFocus(list, -1);
-    if (edge(down, 'down')) menuFocus(list, 1);
-    if (edge(confirm, 'a')) list.querySelector('.is-focus')?.click();
+    if (action === 'up' || action === 'left') menuFocus(list, -1);
+    if (action === 'down' || action === 'right') menuFocus(list, 1);
+    if (action === 'accept') {
+      const focused = list.querySelector('.is-focus');
+      if (focused?.getClientRects().length) focused.click();
+      else menuFocus(list, 1);
+    }
   }
 
   showOverworld() {
@@ -1199,6 +1196,13 @@ export class UI {
     const button = this.root.querySelector('#a-continue');
     if (!button) return;
     button.hidden = !save;
+    if (!save) {
+      button.onclick = null;
+      if (button.classList.contains('is-focus')) {
+        button.classList.remove('is-focus');
+        this.root.querySelector('#a-conquest:not([hidden]), #a-solo:not([hidden] *)')?.classList.add('is-focus');
+      }
+    }
     if (save) {
       button.textContent = 'Continue · ' + save.map.name.replace(/^(Iron Rain — |Lane Test — |Trial of the )/, '');
       button.title = `${HEROES[save.hero].name} · ${DIFFICULTY[save.diff].label} · ${formatTime(save.time)} on this device`;
@@ -5688,6 +5692,7 @@ export class UI {
   showEnd(won, stats, threat, levelId, mode = 'campaign', best = 0, extra = null, game = null) {
     this.clearHeroLevelUp();
     this._matchOver = true;
+    this._pad = null;
     this.hideMatchChrome();
     this.pauseOpen = false;
     this.root.querySelector('#pause-veil')?.classList.add('hidden');

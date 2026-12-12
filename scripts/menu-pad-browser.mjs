@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { startReviewServer } from './playability-static-server.mjs';
+
+const server = await startReviewServer();
+const browser = await chromium.launch({ executablePath:process.env.CHROME_PATH,
+  args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport:{width:390,height:844}, hasTouch:true, reducedMotion:'reduce' });
+page.setDefaultTimeout(60000);
+const edges = (...keys) => page.evaluate(keys => {
+  const pad = window.__pad;
+  for (const key of keys) {
+    pad.buttons[key] = { pressed:true };
+    __app.ui.pollMenuPad();
+    pad.buttons[key].pressed = false;
+    __app.ui.pollMenuPad();
+  }
+  return [__app.ui._lastScreen, document.activeElement.id];
+}, keys);
+const A = 0, B = 1, up = 12, down = 13;
+const errors = [];
+try {
+  page.on('pageerror', e => errors.push(e.stack));
+  await page.route('**/*',route => new URL(route.request().url()).origin === server.url ? route.continue() : route.abort());
+  await page.goto(server.url + '/?assetBase=&quality=low', { waitUntil:'domcontentloaded' });
+  await page.locator('#a-conquest').waitFor();
+  await page.evaluate(() => {
+    window.__pad = { buttons:[], axes:[] };
+    Object.defineProperty(navigator,'getGamepads',{ configurable:true, value:()=>[window.__pad] });
+  });
+  assert.equal((await edges(down,down,A))[1], 'a-link');
+  assert.equal((await edges(down,down))[1], 'a-public');
+  await edges(B);
+  assert.ok(!await page.locator('#a-join-dialog').isVisible());
+  await edges(A,down,down,A);
+  await page.locator('#screen-custom.cu-rooms').waitFor();
+  await edges(B);
+  await page.locator('#a-conquest').waitFor();
+  console.log('Join dialog closes and reopens, public rooms open and Back returns to title.');
+  await edges(down,down,A);
+  await page.locator('#screen-daily').waitFor();
+  assert.equal((await edges(down))[1], 'daily-play');
+  await edges(B);
+  await page.locator('#a-conquest').waitFor();
+  await edges(up,A);
+  await page.locator('#screen-custom').waitFor();
+  const focus = async selector => {
+    for (let i=0;i<70;i++) {
+      if (await page.evaluate(s => document.activeElement?.matches(s), selector)) return;
+      await edges(down);
+    }
+    throw Error('Could not focus ' + selector);
+  };
+  await focus('[data-filter="labyrinth"]');
+  await edges(A);
+  await focus('.custom-map-row');
+  assert.equal((await edges(A))[1], 'cu-join');
+  assert.ok(await page.evaluate(() => !__app.game));
+  await edges(A);
+  await page.waitForFunction(() => __app.game?.levelId === 9001 && !__app._startLock && !__app._preparingBattlefield && !__app._loadingZoom);
+  console.log('Custom filters, rows and explicit Play passed.');
+  // Hold A across a battle ending. Do not release until results have had
+  // several normal animation frames in which to consume it.
+  await page.evaluate(() => {
+    window.__pad.buttons[0] = {pressed:true};
+    __app.game._gameOver(true);
+    __app._consumeEvents();
+  });
+  await page.locator('#b-next-scenario').waitFor();
+  await page.waitForFunction(() => __app.ui._pad?.accept === true);
+  await page.evaluate(() => { window.__pad.buttons[0].pressed = false; __app.ui.pollMenuPad(); });
+  assert.equal(await page.evaluate(() => __app.game.levelId),9001);
+  assert.equal((await edges(down))[1], 'b-next-scenario');
+  await edges(A);
+  await page.waitForFunction(() => __app.game?.levelId === 9002 && !__app._startLock && !__app._preparingBattlefield && !__app._loadingZoom);
+  await page.evaluate(() => { __app.game._gameOver(false); __app._consumeEvents(); __app.ui.pollMenuPad(); });
+  await edges(B);
+  await page.locator('#screen-custom').waitFor();
+  await edges(B);
+  await page.locator('#a-conquest').waitFor();
+  console.log('Daily and Custom Back, held A, Next, defeat Back and title return passed.');
+  await edges(down,A);
+  await page.locator('#screen-daily').waitFor();
+  await edges(down,A);
+  await page.waitForFunction(() => __app.game?.mode === 'daily' && !__app._preparingBattlefield && !__app._loadingZoom);
+  await page.evaluate(() => { __app.game._gameOver(false); __app._consumeEvents(); __app.ui.pollMenuPad(); });
+  await edges(B);
+  await page.locator('#a-conquest').waitFor();
+  assert.deepEqual(errors,[]);
+  console.log('Daily Siege launched and returned to title via the controller.');
+} catch (error) {
+  console.error(await page.evaluate(() => [__app.ui._lastScreen,document.activeElement?.id,document.body.innerText.slice(-400)]));
+  throw error;
+} finally { await browser.close(); await server.close(); }

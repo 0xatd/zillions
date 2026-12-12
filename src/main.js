@@ -13223,7 +13223,7 @@ class App {
     if (!this.game && this.titleSpace) {
       this._updateTitleSpace(t);
     }
-    if (!this.game) this.ui.pollMenuPad();
+    if (!this.game || (this.game.over && !this.replay)) this.ui.pollMenuPad();
 
     if(!this.game&&this._builderMesh)this._builderMesh.visible=false;
     if (this.game) {
