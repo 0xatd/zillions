@@ -32,7 +32,9 @@ Default branch: main
 - src/game.js owns deterministic simulation state.
 - src/config.js owns balance, heroes, levels, plots, and items.
 - src/terrain.js creates deterministic terrain and terrain-derived sites.
-- Play with bots uses src/lobby-computers.js for seats and teams, src/castle-computer.js for commander decisions and src/castle-invasion.js for independent invasion patrols. Battle 60 requires matching rooms and replays.
+- Play Conquest opens Briarford (1000008). src/conquest.js owns the posts and squads. src/briarford.js owns role presentation and peer ordering. src/briarford-art.js renders the field. src/conquest-hud.js and src/conquest-deck.js own the battle controls.
+- src/scenario-journey.js orders maps. src/local-scenarios.js stores solo runs. src/conquest-career.js keeps records in this browser. World progression stays separate.
+- Iron Rain Team battle uses src/lobby-computers.js for seats and teams, src/castle-computer.js for commander decisions and src/castle-invasion.js for independent invasion patrols. Battle 61 requires matching rooms and replays.
 - Bot match guidance lives in src/first-run.js. See src/castle-battle-alerts.js for visible threats and allied raids, and src/bot-siege-results.js for local reports and rematch eligibility.
 - The Long Siege uses src/castle-long-siege.js for combat, src/siege-doctrines.js for seeded offers and host choices, and src/siege-briefing.js for the HUD. See docs/iron-rain.md.
 - src/castle-reference.js and src/castle-reference-relief.js compose the local-only video terrain study; castle-detail-* modules own quadrant evidence and relief.

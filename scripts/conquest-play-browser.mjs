@@ -1,0 +1,122 @@
+// Real launcher, field orders, aimed spell, reinforcement, camp purchase,
+// natural ending and replay. Advance fixed ticks between visible decisions.
+// No account access, injected combat damage, scene replacement or online traffic.
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { chromium } from 'playwright';
+import { startReviewServer } from './playability-static-server.mjs';
+import { replayShare } from '../src/share-replay.js';
+
+const server = await startReviewServer();
+const browser = await chromium.launch({ executablePath:process.env.CHROME_PATH,
+  args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
+const errors = [], out = process.env.QA_OUTPUT;
+const origin = process.env.PLAY_URL || server.url;
+try {
+  if (out) await mkdir(out, {recursive:true});
+  const page = await browser.newPage({viewport:{width:1440,height:900}, reducedMotion:'reduce'});
+  page.setDefaultTimeout(100000);
+  page.on('pageerror', e=>{ console.error(e); errors.push(e.message); });
+  const shot = async label => {
+    if (out) await page.screenshot({path:out+'/'+label+'.jpg',quality:92});
+  };
+  const start = Date.now();
+  await page.goto(origin+'/?quality='+(process.env.PLAY_QUALITY||'low')+(process.env.PLAY_URL ? '' : '&assetBase='),
+    {waitUntil:'domcontentloaded'});
+  await page.waitForSelector('#a-conquest');
+  await page.evaluate(()=>document.fonts.ready);
+  await page.waitForTimeout(700);
+  await shot('Briarford');
+  await page.selectOption('#a-hero','sniper');
+  await page.selectOption('#a-difficulty','normal');
+  await page.click('#a-conquest');
+  await page.waitForFunction(()=>window.__app?.game?.conquest&&!__app._startLock&&!__app._loadingZoom&&!__app._preparingBattlefield);
+  const ready = Date.now()-start;
+  await page.waitForSelector('#banners');
+  await shot('West-Keep');
+  const post = id => page.locator('#banners [data-post="'+id+'"]');
+  await post(0).click();
+  await page.waitForFunction(()=>__app.game.hero.orderKind==='attack');
+  const advance = async seconds => page.evaluate(seconds=>{
+    const app = __app,g = app.game;
+    const start = performance.now();
+    let tick=0;
+    for (;tick<seconds*30&&!g.over;tick++) {
+      g.update(1/30);
+      if (tick%30===0 || g.over) app._consumeEvents();
+    }
+    return {tick,ms:performance.now()-start,time:g.time,over:g.over};
+  },seconds);
+  await advance(3);
+  await page.waitForTimeout(450);
+  await page.click('#bigaction');
+  await page.waitForFunction(()=> __app.pendingAbility===0);
+  const point = await page.evaluate(() => {
+    const a=__app;
+    const p=a._projectSelectionPoint(40.5,40.5,a.map.groundY(40.5,40.5),a.canvas.getBoundingClientRect());
+    return [p.x,p.y];
+  });
+  await page.mouse.click(...point);
+  await page.waitForFunction(()=>__app.game.hero.spells.charges[0].count<3);
+  await page.waitForTimeout(550);
+  await shot('Crossroads');
+  const samples=[];
+  let level=false, camp=false, firstPost=false;
+  for (let turns=0;turns<65;turns++) {
+    const s = await page.evaluate(()=>{
+      const a=__app, g = a.game,h = g.hero;
+      const sites = g.conquest.sites;
+      return {time:g.time, over:g.over, alive:!h.dead, posts: sites.filter(s=>s.owner===0).length,
+        next: sites.filter(s=>s.owner!==0).sort((p,q)=>Math.hypot(h.x-p.x,h.z-p.z)-Math.hypot(h.x-q.x,h.z-q.z))[0]?.id,
+        troops:g.conquest.reinforcements[0], level:h.level, points:h.skillPoints,
+        cast:h.spells.charges[0].count, hp:h.hp, order:h.orderKind, keep:g.hqFor(2)?.hp,
+        hunger:g.goldFor(0), peak:g.units.length, draws:a.renderer.info.render.calls};
+    });
+    if (s.over) break;
+    if (s.alive && !level && s.points && await page.locator('.uphead').isVisible()) {
+      await page.click('.uphead');
+      const opt = page.locator('#upgradepanel .upbtn:enabled').first();
+      if (await opt.isVisible()) {await opt.click(); level=true;}
+    }
+    if (s.alive && !camp && await page.locator('.camp-order button').isEnabled()) {
+      await page.click('.camp-order button');
+      await page.waitForFunction(()=>__app.game.plots.some(p=>p.ownerSeat===0&&p.kind==='camp_militia'&&(p.work||p.tier===2)));
+      camp=true;
+    }
+    if (!firstPost && s.troops) {
+      firstPost=s.time;
+      await shot('First-wave');
+    }
+    if (s.alive) {
+      const pick = s.posts >= 2 ? -2 : s.next;
+      if (pick != null) await post(pick).click();
+    }
+    const sim = await advance(12);
+    samples.push({...s,...sim});
+    if (sim.over) break;
+    await page.waitForTimeout(180);
+  }
+  await page.waitForSelector('.conquest-results h1');
+  await shot('Battle-report');
+  const recording = await page.evaluate(async () => {
+    const {buildShareReplay}=await import('/src/share-replay.js');
+    return buildShareReplay(__app.game);
+  });
+  assert.ok(recording);
+  const result = replayShare(recording);
+  const report = {
+    ready,level,camp,firstPost,seed:recording.seed,orders:recording.log.length,
+    frames:recording.frames,seconds:Math.round(recording.frames/30),
+    hash:result.hash, replay:result.status, won:result.won,
+    peakActors:Math.max(...samples.map(s=>s.peak)),peakDrawCalls:Math.max(...samples.map(s=>s.draws)),
+    batchMsPerTick:samples.reduce((n,s)=>n+s.ms,0)/samples.reduce((n,s)=>n+s.tick,0),
+  };
+  console.log(JSON.stringify(report));
+  if (out) {
+    await writeFile(out+'/replay.json',JSON.stringify(recording));
+    await writeFile(out+'/profile.json',JSON.stringify({report,samples}));
+  }
+  assert.equal(result.status,'verified');
+  assert.ok(camp && level && firstPost, 'An active game should fund a camp upgrade, a hero choice and a wave');
+  assert.deepEqual(errors,[]);
+} finally { await browser.close(); await server.close(); }

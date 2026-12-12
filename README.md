@@ -1,20 +1,50 @@
 # Zillions
 
-Zillions is a castle defense game for one to four players. Choose a hero,
-build a Keep, raise an army and lead it out to destroy the enemy strongholds.
-The Long Siege is the featured map. Custom Games has the rest of the maps
-and public lobbies.
+[Play Zillions](https://zillions.taborlin.co) · [Source](https://github.com/0xatd/zillions)
 
-Production: https://zillions.taborlin.co
+## Your first match in Briarford
+
+Pick a hero and choose **Play Conquest**. Two heroes share each Keep.
+The computer fills empty seats. Everyone starts at level one with the same
+resources. No account or campaign progress is required.
+
+1. Choose **Crossroads** to attack along the central road. Click a visible
+   rival to focus them. Aim your first ability with **Q** and select a point.
+   Use **Space** to bring the camera back to your hero.
+2. Clear the guards and keep a friendly hero in the circle for five seconds.
+   A rival inside the circle interrupts the capture. You get three soldiers
+   the instant the banner changes hands, then two every 19 seconds.
+3. Pick your next fight. South Ford is lightly guarded. North Ridge has four
+   guards. Stealing a post cuts the other side's supply. Choose **Call ally**
+   and a post to ask for help. Shift-click or hold a field post to call directly.
+4. Spend gold on **Train +1 per wave** to reinforce your personal camp's
+   21-second waves. Choose **Siege** to push with your troops and break the
+   enemy Keep. Choose **Defend** if the other team gets there first.
+
+### Bring friends
+
+**Invite friends** creates a private room. Send its link or use **Join a game**
+with the room code. Each guest picks a hero and selects **Ready** before the
+host starts. The first friend joins your side. The third and fourth players
+play against you. A returning guest can reopen their link during the match.
+**Play again** lets the host reopen a valid invite and guests ready up again.
+
+**Join a game** also has **Browse public lobbies** and **Host public Conquest**.
+Public hosting requires sign-in. Match chat reaches both sides. Ally calls
+stay on your side. Select a chat author for local controls. Copying report
+text does not submit it to anyone.
+
+### Between games
+
+Your last five Conquest results and totals per hero stay in this browser.
+**Daily Siege** gives everyone the day's challenge. **Custom Games** groups
+the longer adventures into Sieges, Iron Rain, Twin Outposts, Trials and
+Survival. Start with the first Siege to learn construction. Local solo saves
+belong to their maps. You can skip ahead without unlocking later maps.
 
 ## Play The Long Siege
 
-Choose a hero and difficulty on the title screen, then select **Play solo**.
-To play together, choose **Host with friends** and send the invite link.
-Friends can open it directly or choose **Join a game** and paste the link or
-room code. Each guest picks a hero and marks Ready before the host starts.
-After an invite match, **Play again** returns willing players to the same
-unexpired room. The host reopens it and guests ready up again.
+Choose **Iron Rain** and then **Solo siege** or **Host siege**.
 
 Claim a Keep, approve building ground and choose your first upgrade.
 Intercept the scouts, then lead two different camp troop types on Push
@@ -25,7 +55,7 @@ next difficulty. See [Iron Rain](docs/iron-rain.md) for the rules.
 
 ## Play with bots
 
-Choose **Play with bots** on the title screen for a 2v2 match. You start
+Choose **Iron Rain** and **Team battle** for a 2v2 siege. You start
 with one computer ally against two computer rivals. Pick each bot’s hero,
 difficulty and team before starting. Open a slot to make room for a friend.
 The invasion attacks every side and takes up no player slots.
@@ -51,7 +81,7 @@ After a local match, open **Battle report** to see how each commander
 fared. **Rematch** starts a new battle with the same heroes, teams and
 difficulty settings.
 
-## Your chapter
+## Your chapter in the legacy campaign
 
 Create a chapter and its founder, then lead continuous sieges. The Earth
 campaign map tracks your chapter's confirmed city captures. Victories recruit
@@ -66,9 +96,7 @@ companions, not competing identities for that founder. Quartermaster, Forge and
 skills are optional between-run choices; deploy without shopping first.
 
 
-Repository: https://github.com/0xatd/zillions
-
-## Your first siege
+## Your first campaign siege
 
 Choose a site and build your opening defense, army camp, or economy. One hive
 warns you before launching the first wave. Defend the Keep, fight beside your
@@ -150,9 +178,9 @@ their soft vision circles is almost black, including the minimap.
 - **Co-op** (Play Online) supports up to four players. Each player controls
   one hero; the players share gold, colony buildings, the enemy force, and the
   win condition. Rooms can be created, joined, rejoined, or watched.
-- **Invite link.** From the title, Invite copies one URL and puts that same
+- **Invite link.** From the title, Invite friends copies one URL and puts that same
   link in the address bar, so a refresh keeps the room. A friend opens it on
-  another device with no account and is seated as the default founder. The
+  another device with no account and chooses a hero. The
   host presses Start. The link expires after two hours. A bad link, a full
   siege, or a host who left is refused. A friend who already has a seat can
   rejoin after the start. A new friend cannot.
@@ -161,7 +189,7 @@ their soft vision circles is almost black, including the minimap.
   who is not on that Vercel team sees a sign-in page instead of the game.
   Test the invite on production, or with both browsers already allowed
   through that wall. The game does not add a bypass token to the link.
-- **Custom Games** opens from Play. Browse Maps to host a lobby or start solo, or
+- **Custom Games** opens from the title. Browse Maps to host a lobby or start solo, or
   browse Public lobbies to join. Multiplayer retains its seat and Ready checks.
 
 ## Accounts and Progression
