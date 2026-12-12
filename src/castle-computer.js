@@ -1,5 +1,6 @@
 // All decisions are derived from the current match. No private bot state,
 // additional random draws or client-local fog caches survive between turns.
+import { simulationCoordinate } from './simulation-coordinate.js';
 import { raidTarget, seatAllied } from './castle-rival-combat.js';
 import { CASTLE_OCCUPATION_RADIUS } from './castle-occupation.js';
 import { HERO_VISION_RADIUS, TROOP_VISION_RADIUS } from './fog-of-war.js';
@@ -24,10 +25,16 @@ function closest(origin, objects, radius = Infinity) {
   return best;
 }
 
+// A moving unit can differ by a few floating-point bits across engines.
+// Ground casts preserve explicit command coordinates in the spell state.
+function aim(point) {
+  return { x: simulationCoordinate(point.x), z: simulationCoordinate(point.z) };
+}
+
 function travel(hero, order, k, point) {
   if (hero.raidSeat == null && hero.orderKind === k && hero.orderX != null
     && distance2(point, { x: hero.orderX, z: hero.orderZ }) < .01) return;
-  order({ t: 'horder', k, x: point.x, z: point.z });
+  order({ t: 'horder', k, ...aim(point) });
 }
 
 function occupy(game, seat, hero, order) {
@@ -91,7 +98,7 @@ function lead(game, hero, order, enemy) {
     const range = ab.range || ab.radius || game.heroRange(hero);
     if (distance2(hero, enemy) > range ** 2) continue;
     const point = ab.heal || ab.spell === 'reinforce' ? hero : enemy;
-    const cast = { t: 'cast', slot, x: point.x, z: point.z };
+    const cast = { t: 'cast', slot, ...aim(point) };
     if (ab.target === 'enemy') cast.id = enemy.id;
     if (ab.spell && !spellTarget(game, hero, ab, cast)) continue;
     order(cast);

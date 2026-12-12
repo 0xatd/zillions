@@ -4,6 +4,7 @@ import { CASTLE_FLAGSHIP_ID, enableLocalCastleTrial, levelById, SIM_DT } from '.
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { guestCommand } from '../src/multiplayer-command.js';
+import { simulationCoordinate } from '../src/simulation-coordinate.js';
 import { raidTarget } from '../src/castle-rival-combat.js';
 import { commandScenarioComputer } from '../src/lane-computer.js';
 import { stateHash } from '../src/lockstep-hash.js';
@@ -13,11 +14,11 @@ const party = [
   { k: 'draco', computer: 'brutal' }, { k: 'sniper', computer: 'casual' },
 ];
 
-function match(mode) {
+function match(mode, roster = party) {
   enableLocalCastleTrial();
   const level = levelById(CASTLE_FLAGSHIP_ID);
   const map = new TerrainField(level.seed, level.theme, { size: level.size, nests: 0 });
-  return snap => new Game(map, 'normal', party, snap, level.id, mode, { rngSeed: 43, builderOpening: true });
+  return snap => new Game(map, 'normal', roster, snap, level.id, mode, { rngSeed: 43, builderOpening: true });
 }
 
 function run(game, seconds) {
@@ -36,6 +37,10 @@ test('four commanders found separate Keeps, develop, escort and raid through leg
       if (command.rival != null) {
         assert.equal(game.stanceFor(command.p), 'guard');
         assert.ok(raidTarget(game, command.p, command.rival, true));
+      }
+      if (command.t === 'cast' || command.t === 'horder') {
+        assert.equal(command.x, simulationCoordinate(command.x));
+        assert.equal(command.z, simulationCoordinate(command.z));
       }
       actions.push(command);
     }
@@ -115,4 +120,23 @@ test('only the nearest available army diverts to a distant critical ally', () =>
   assert.equal(game.stanceFor(3), 'guard');
   assert.equal(game.heroes[3].orderKind, 'move');
   assert.equal(game.heroes[3].orderX, ally.cx);
+});
+
+test('Tynor aims Faultline identically at moving targets across browser rounding differences', () => {
+  const make = match('campaign', [{ k: 'sniper' }, { k: 'tynor', computer: 'normal' }]);
+  const game = make();
+  run(game, 21);
+  const checkpoint = JSON.parse(JSON.stringify(game.snapshot()));
+  const fire = offset => {
+    const g = make(checkpoint), hero = g.heroes[1];
+    assert.ok(g.hqFor(1));
+    g.zombies = [];
+    const runner = g._spawnZombie('runner', hero.x+4, hero.z+1, true);
+    runner.z += offset;
+    commandScenarioComputer(g, 1);
+    const wave = hero.spells.effects.find(e => e.key === 'faultline');
+    assert.ok(wave);
+    return wave;
+  };
+  assert.deepEqual(fire(0), fire(3e-13));
 });
