@@ -11274,7 +11274,7 @@ class App {
     if (this.ui.pauseOpen) { this.closePauseMenu(); return; }
     if (!this.netMode) this.pause();
     this.ui.setMatchExit(this.netMode ? this.mpRole : null);
-    this.ui.showPause(this.netMode, help, this._questStatus());
+    this.ui.showPause(this.netMode, help, this._customBattle ? null : this._questStatus(), this._customBattle);
     this.pointerLock?.release();
   }
 
@@ -11290,6 +11290,7 @@ class App {
   }
 
   closePauseMenu() {
+    if (this.ui.cancelPauseConfirmation()) return;
     this.ui.hidePause();
     if (!this.netMode && this.game && !this.game.over) this.setSpeed(this.speed || 1);
     this.pointerLock?.sync();

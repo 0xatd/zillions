@@ -514,7 +514,15 @@ export class UI {
     // ----- pause menu -----
     q('#p-resume').onclick = () => this.cb.onResume();
     q('#p-help').onclick = () => this._showScreen('help');
-    q('#p-restart').onclick = () => this.cb.onRestart();
+    q('#p-restart').onclick = () => {
+      if (!this._soloCustomPause) { this.cb.onRestart(); return; }
+      this._askConfirm({
+        title: 'Restart this match?',
+        copy: 'You’ll lose this match’s progress and start again with the same map, hero and difficulty.',
+        confirm: 'Restart', danger: true, run: () => this.cb.onRestart(),
+      });
+      q('#room-confirm-cancel').focus();
+    };
     q('#p-quit').onclick = () => this._confirmMatchExit();
     q('#p-invite').onclick = () => this.cb.onShareInvite?.();
 
@@ -4956,17 +4964,30 @@ export class UI {
     this.root.querySelector('#shell-chrome')?.classList.add('hidden');
   }
 
-  showPause(netMode, help = false, quests = null) {
+  showPause(netMode, help = false, quests = null, customBattle = false) {
+    this._soloCustomPause = !!customBattle && !netMode;
+    this.root.querySelector('#screen-pause').classList.toggle('custom-solo', this._soloCustomPause);
     this.root.querySelector('#p-restart')?.classList.toggle('hidden', netMode || !!this.cb.isWorldBattle?.());
     this.pauseOpen = true;
     this._showScreen(help ? 'help' : 'pause');
     const note = this.root.querySelector('#p-note');
+    if (this._soloCustomPause) {
+      note.textContent = 'Custom matches aren’t saved. Restarting or quitting ends this run.';
+      return;
+    }
     const questHtml = (quests || []).map((q) => {
       const it = itemInfo(q.reward);
       return `<div class="questrow ${q.claimed ? 'done' : q.done ? 'done' : ''}">${q.claimed ? '🏅' : q.done ? '✅' : '⬜'} <b>${q.name}</b> — ${q.desc}${it ? ` <span class="qreward">${it.icon} ${it.name}</span>` : ''}</div>`;
     }).join('');
     note.innerHTML = (questHtml ? `<div class="questbox"><div class="steplabel">SIDE QUESTS</div>${questHtml}</div>` : '')
       + (netMode ? '⚠️ The battle keeps running while this menu is open.' : '');
+  }
+
+  cancelPauseConfirmation() {
+    if (!this._soloCustomPause || !this._confirmRun || this._confirmContext !== 'action') return false;
+    this.root.querySelector('#room-confirm-cancel').click();
+    this.root.querySelector('#p-restart').focus();
+    return true;
   }
 
   hidePause() {
