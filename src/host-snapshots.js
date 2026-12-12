@@ -6,6 +6,35 @@ import { SIM_DT } from './config.js';
 import { spellMoveSpeed } from './hero-spells.js';
 import { guestCommand } from './multiplayer-command.js';
 
+// A repeated procedural city build would grade the same terrain every
+// snapshot. Keep its mounted layout. The normal restore fills in plot state,
+// occupancy, buildings, heroes and targets from the host, even on a cache hit.
+function guestView(game) {
+  return class GuestView extends Game {
+    _sitePlots(site, ...rest) {
+      if (this.commanderBases || this.soloCastleExpansion || site !== game.site) return super._sitePlots(site, ...rest);
+      return game.plots.map(plot => ({ ...plot }));
+    }
+
+    _buildLaneSystems(site) {
+      if (this.commanderBases || this.soloCastleExpansion || this.site !== game.site) return super._buildLaneSystems(site);
+      this.laneGraph = game.laneGraph;
+      this.cityGi = game.cityGi;
+      for (const type of ['nodes', 'nests']) this[type].forEach((entry, i) => {
+        entry.gi = game[type][i].gi;
+        entry.offMap = game[type][i].offMap;
+      });
+    }
+
+    // Only AI uses the whole-map swarm and squad distance fields. Prediction
+    // still uses fresh occupancy, gates, ramps and the game's collision rules.
+    _updateFlow() {
+      this._computeEnclosure();
+      this.flowDirty = false;
+    }
+  };
+}
+
 export const SNAPSHOT_TICKS = 6; // 5 Hz on the 30 Hz simulation clock
 const INTERVAL = SNAPSHOT_TICKS * SIM_DT * 1000;
 const PART = 10000; // stay inside a single 12k share-relay envelope
@@ -231,7 +260,8 @@ export class SnapshotGuest {
     if (snap?.seed !== game.map.seed || snap.level !== game.levelId || snap.mode !== game.mode
       || !Array.isArray(snap.heroKeys) || snap.heroKeys.join() !== game.heroKeys.join()
       || !Array.isArray(events) || !Array.isArray(messages)) return game;
-    const next = new Game(game.map, snap.diff, snap.heroKeys, snap, snap.level, snap.mode);
+    this.View ??= guestView(game);
+    const next = new this.View(game.map, snap.diff, snap.heroKeys, snap, snap.level, snap.mode);
     // Founding changes terrain and plaza meshes. A lost effects packet must
     // not hide that transition on a later snapshot.
     const sites = next.commanderBases || [next];

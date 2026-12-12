@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { TILE, SIM_DT } from '../src/config.js';
+import { CAULDRON_ID, CASTLE_FLAGSHIP_ID, enableLocalCastleTrial, levelById, TILE, SIM_DT } from '../src/config.js';
 import { Game } from '../src/game.js';
+import { TerrainField } from '../src/terrain.js';
+import { tickOccupation } from '../src/castle-occupation.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { SnapshotGuest, SnapshotHost, SNAPSHOT_TICKS, selectSnapshotMode } from '../src/host-snapshots.js';
 
@@ -235,4 +237,56 @@ test('a replacement tab without snapshot support cannot displace a running guest
   receive.call(app, { ...replacement, hostSnapshots:1 });
   assert.equal(admitted.length, 1);
   assert.equal(app._shareGuestSessions.get('guest'), 'new');
+});
+
+function battlefield(levelId, mode) {
+  const level = levelById(levelId);
+  const terrain = new TerrainField(level.seed, level.theme, { size: level.size, nests: level.nests });
+  return new Game(terrain, 'normal', ['scott', 'alexander', 'draco'], null, level.id, mode, { rngSeed: 11 });
+}
+
+function applyState(host, view, guest, frame) {
+  guest.queue({ frame, ack: 0, snap: JSON.parse(JSON.stringify(host.snapshot())), events: [], messages: [] });
+  const now = frame * 1000 / 30;
+  guest.advance(view, now);
+  guest.advance(view, now + 200);
+  assert.equal(guest.frame, frame);
+  assert.equal(stateHash(view), stateHash(host));
+  assert.deepEqual(view.map.elev, host.map.elev, 'only grade the ground when the settlement is first built');
+  assert.deepEqual(view.map.tiles, host.map.tiles);
+  assert.deepEqual(view.occ, host.occ);
+}
+
+for (const [id, mode] of [[CAULDRON_ID, 'survival'], [1, 'campaign']]) {
+  test('successive snapshots preserve terrain and update buildings on ' + levelById(id).name, () => {
+    const host = battlefield(id, mode), view = battlefield(id, mode);
+    const guest = new SnapshotGuest(1, { epoch: 'hold' });
+    if (mode === 'campaign') host.foundCity(0);
+    applyState(host, view, guest, 6);
+    assert.ok(view.hq);
+    if (mode === 'campaign') assert.equal(view.events.filter(e => e.type === 'founded').length, 1);
+    view.events.length = 0;
+    host._damageBuilding(host.hq, 20);
+    applyState(host, view, guest, 12);
+    assert.equal(view.hq.hp, host.hq.hp);
+    assert.equal(view.events.some(e => e.type === 'founded'), false);
+    applyState(host, view, guest, 18);
+  });
+}
+
+test('the second commander can found another base after the first snapshot', () => {
+  enableLocalCastleTrial();
+  const host = battlefield(CASTLE_FLAGSHIP_ID, 'campaign'), view = battlefield(CASTLE_FLAGSHIP_ID, 'campaign');
+  const guest = new SnapshotGuest(1, { epoch: 'castle' });
+  host.zombies = [];
+  for (const [seat, name] of [[1, 'P13'], [0, 'P26']]) {
+    const site = host.map.sites.find(s => s.referenceId === name);
+    Object.assign(host.heroes[seat], { x: site.x, z: site.z + 3 });
+    tickOccupation(host, 15);
+    assert.ok(host.hqFor(seat));
+    applyState(host, view, guest, guest.frame + 6);
+    assert.equal(view.hqFor(seat).id, host.hqFor(seat).id);
+  }
+  assert.ok(view.hqFor(1));
+  assert.equal(new Set(view.plots.map(plot => plot.id)).size, host.plots.length);
 });
