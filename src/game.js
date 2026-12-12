@@ -79,6 +79,8 @@ const FIRST_SIEGE_KINDS = new Set(['house', 'farm', 'tower', 'camp_militia']);
 // Survival does not end on conquest. Rotate attacks across the captured
 // approaches on a fixed tick so a restore cannot reset or double-spawn them.
 const SURVIVAL_ASSAULT_TICKS = Math.round(24 / SIM_DT);
+const SURVIVAL_ESCORT_THRESHOLD = 48;
+const SURVIVAL_TROOPS_PER_BRUTE = 6;
 const FIRST_SIEGE_REWARD = 24;
 const FIRST_SIEGE_RELIEF = 180; // seconds after the opening build; no indefinite economy shelter
 
@@ -3398,7 +3400,15 @@ export class Game {
     const kitF = this.mode === 'survival' && gameKit(this);
     const typedF = kitF && this.waveNo > 0 ? waveTypeAt(this, this.waveNo) : null;
     const size = Math.min(Math.round(squad.size * (typedF?.size || 1)), room);
-    const spawned = typedF?.surround ? this._spawnSurround(size, typedF.mix) : this._spawnHorde(size, [], typedF?.mix || squad.types, front);
+    let spawned = typedF?.surround ? this._spawnSurround(size, typedF.mix) : this._spawnHorde(size, [], typedF?.mix || squad.types, front);
+    // After conquest, a large screen can erase an entire column before its
+    // first attack. Escort the normal wave with brutes on the same approach.
+    // Keep the existing enemy budget and every camp's full muster.
+    const troops = this.units.reduce((n, u) => n + (!u.hero && !u.dead && !u.temp ? 1 : 0), 0);
+    const escort = Math.floor((troops - SURVIVAL_ESCORT_THRESHOLD) / SURVIVAL_TROOPS_PER_BRUTE);
+    if (escort > 0 && room > spawned) {
+      spawned += this._spawnHorde(Math.min(escort, room - spawned), [], { brute: 1 }, front);
+    }
     if (spawned) {
       this.emit({type:'horde', wave:spawned, x:front.x, z:front.z});
       this.emit({type:'ping', x:front.x, z:front.z});
@@ -5215,7 +5225,10 @@ export class Game {
       }
     }
     f = { ox, oz, W, d, pass, edge };
-    if (this._goalFields.size > 96) this._goalFields.delete(this._goalFields.keys().next().value);
+    // Late Survival armies screen hundreds of approach tiles. Keep those
+    // windows warm between occupancy changes (~4 MiB for 384 local fields).
+    const limit = this.mode === 'survival' ? 384 : 97;
+    if (this._goalFields.size >= limit) this._goalFields.delete(this._goalFields.keys().next().value);
     this._goalFields.set(key, f);
     return f;
   }
@@ -7008,7 +7021,7 @@ export class Game {
       }
       const left = this.liveNests();
       this.emit({ type: 'nestdown', x: n.x, z: n.z });
-      this.msg(`🔥 A hive nest is razed! ${left ? `${left} still mustering.` : this.mode === 'survival' ? 'Your squads can screen the approaches. Enemy reinforcements will keep coming.' : 'The land holds its breath…'}`, 'info');
+      this.msg(`🔥 A hive nest is razed! ${left ? `${left} still mustering.` : this.mode === 'survival' ? 'Enemy columns keep coming. Large armies draw extra brutes.' : 'The land holds its breath…'}`, 'info');
       if (this.mode === 'labyrinth') {
         // A cleared chamber is the run's progress made physical: the fallen
         // now return here, and the chamber pays its blessing.

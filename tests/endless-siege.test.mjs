@@ -102,3 +102,74 @@ test('Survival uses living hives first and does not stockpile unlimited off-scre
   assert.ok(before>0);g.steps=19*interval;g._updateSurvivalFront();assert.equal(g.zombies.length,before);
   const fullHash=stateHash(g);g.steps++;assert.notEqual(stateHash(g),fullHash);
 });
+
+test('large permanent armies draw bounded brute escorts without replacing the normal column', () => {
+  const g = conquered();
+  g.steps = Math.round(24 / SIM_DT);
+  const front = g._survivalFronts()[0];
+  const muster = () => g._spawnUnit('ranger', front.x, front.z);
+  const column = () => {
+    g.events = [];
+    g.zombies = [];
+    g._updateSurvivalFront();
+    assert.equal(g.events.find(e => e.type === 'horde').wave, g.zombies.length);
+    return g.zombies.length;
+  };
+  const base = column();
+  for (let i = 0; i < 53; ++i) muster();
+  muster().dead = true;
+  muster().temp = true;
+  assert.equal(column(), base, 'heroes, casualties and temporary summons do not count');
+  muster();
+  assert.equal(column(), base + 1);
+  assert.equal(g.zombies.at(-1).type, 'brute');
+  for (let i = 0; i < 6; ++i) muster();
+  assert.equal(column(), base + 2);
+  assert.ok(g.zombies.slice(-2).every(z => z.type === 'brute'));
+  // Leave enemies alive, with a single reinforcement slot left.
+  const budget = Math.max(40, base * 4);
+  while (g.zombies.length < budget - 1) g._spawnZombie('walker', front.x, front.z, true, true);
+  g._updateSurvivalFront();
+  assert.equal(g.zombies.length, budget);
+  g._updateSurvivalFront();
+  assert.equal(g.zombies.length, budget);
+});
+
+test('a large Survival screen restores before the next escort and recruits without a supply cap', () => {
+  const g = conquered();
+  const camp = g.plots.find(p => p.kind === 'camp_militia' && !p.keep);
+  g._construct(camp, true);
+  const def = g.tierDef(camp, camp.tier);
+  for (let i = 0; i < 90; i++) g._spawnUnit('soldier', g.hero.x, g.hero.z);
+  g._campT = 0;
+  camp.musterT = 0;
+  const before = g.units.length;
+  g._updateCamps(SIM_DT);
+  assert.equal(g.units.length - before, def.count);
+  g.steps = Math.round(24 / SIM_DT) - 1;
+  g.time = g.steps * SIM_DT;
+  const snap = JSON.parse(JSON.stringify(g.snapshot()));
+  const step = game => {
+    game.events = [];
+    game.update(SIM_DT);
+    assert.ok(game.events.some(e => e.type === 'horde'));
+    assert.ok(game.zombies.slice(-7).every(z => z.type === 'brute'));
+    return stateHash(game);
+  };
+  const expected = step(g);
+  assert.equal(step(make(snap)), expected);
+});
+
+test('Survival retains large formations’ paths until occupancy changes and bounds the cache', () => {
+  const g = conquered();
+  const before = stateHash(g);
+  const first = g._goalField(0, 0);
+  for (let i = 1; i < 384; i++) g._goalField(i % g.map.size, Math.floor(i / g.map.size));
+  assert.equal(g._goalField(0, 0), first);
+  g._goalField(0, 0, true);
+  assert.equal(g._goalFields.size, 384);
+  assert.equal(stateHash(g), before);
+  const field = g._goalField(0, 0, true);
+  g._construct(g.plots.find(p => p.kind === 'camp_militia' && !p.keep), true);
+  assert.notEqual(g._goalField(0, 0, true), field);
+});
