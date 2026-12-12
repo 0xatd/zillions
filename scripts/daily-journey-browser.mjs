@@ -73,6 +73,7 @@ try {
   assert.ok(await page.evaluate(() => !__app._customBattle && !__app._match.ticket && !__app._soloSession));
   const result = await finish();
   recording = result.replay;
+  const guestReplay = await page.evaluate(() => __app._dailyReplay);
   assert.ok(recording);
   await shot('local-end');
   assert.match(await page.locator('#daily-status').innerText(), /local|device/i);
@@ -112,6 +113,22 @@ try {
   await page.reload({ waitUntil:'domcontentloaded' });
   await page.locator('#a-conquest').waitFor();
   assert.equal(await page.evaluate(() => localStorage.getItem('zillions:solo:labyrinth-9001')), save);
+  // Simulate an eligible guest returning to a saved run. Never contact
+  // an identity provider. A tap should move the exact recording into
+  // the existing sign-in outbox, without making any identity or score POST.
+  await page.evaluate(({ guestReplay, score }) => {
+    __app.auth.enabled = true;
+    __app._signIn = () => { window.requestedSignIn = true; };
+    __app._stashDaily(guestReplay, score, 'zillions_pending_daily_guest');
+  }, { guestReplay, score:result.score });
+  await tap('#a-daily');
+  await page.locator('#daily-submit-guest').waitFor();
+  assert.match(await page.locator('.daily-guest').innerText(), new RegExp('Guest score ' + result.score));
+  await shot('guest-return');
+  assert.ok(await page.evaluate(() => !window.requestedSignIn && !localStorage.getItem('zillions_pending_daily')));
+  await tap('#daily-submit-guest');
+  assert.ok(await page.evaluate(() => window.requestedSignIn && !localStorage.getItem('zillions_pending_daily_guest')));
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('zillions_pending_daily')).replay), guestReplay);
   assert.deepEqual(errors, []);
   assert.deepEqual(posts, []);
   console.log('Custom → Daily Siege → score → Watch → Play this seed → same score, no posts.');

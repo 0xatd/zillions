@@ -5581,7 +5581,12 @@ export class UI {
         <p>${hero ? `${hero.icon} ${this._esc(hero.name)}` : ''} · ${culture ? this._esc(culture.name) : ''} · ${challenge.waves?.length || challenge.waves || 0} waves</p>
         <ul class="daily-mods">${mods.map((mod) => `<li><b>${this._esc(mod.name)}</b> — ${this._esc(mod.detail)}</li>`).join('')}</ul>
         <p class="daily-goal">Found your Keep, then hold through the final wave.</p>
-        ${challenge.canSubmit && !board.staleClient && !this._signedIn ? '<p class="daily-guest">Guests can play. Sign in to submit a score for verification.</p>' : ''}`;
+        ${challenge.canSubmit && !board.staleClient && Number.isSafeInteger(challenge.guestScore)
+          ? `<p class="daily-guest">Guest score ${challenge.guestScore} · ${this._esc(challenge.guestDay)} UTC</p>
+             <button class="tbtn" type="button" id="daily-submit-guest">${this._signedIn ? 'Submit guest score' : 'Sign in to submit'}</button>`
+          : challenge.canSubmit && !board.staleClient && !this._signedIn ? '<p class="daily-guest">Guests can play. Sign in to submit a score for verification.</p>' : ''}`;
+      const submit = brief.querySelector('#daily-submit-guest');
+      if (submit) submit.onclick = () => this.cb.onDailySignIn?.();
     }
     const host = this.root.querySelector('#daily-board');
     if (!host) return;

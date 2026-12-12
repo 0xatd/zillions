@@ -576,8 +576,8 @@ class App {
       onGuestPlay: () => this._playAsGuest(),
       onDailyOpen: () => this._openDaily(),
       onDailyPlay: () => this._startDaily(),
-      onDailySignIn: () => { this._stashDaily(); return this._signIn(); },
-      onDailyEmail: (email) => { this._stashDaily(); this._signInWithEmail(email); },
+      onDailySignIn: () => this._approveGuestDaily(),
+      onDailyEmail: (email) => this._approveGuestDaily(email),
       onShareReplay: () => this._shareReplay(),
       onReplayToggle: () => this.setSpeed(0),
       onReplaySpeed: (speed) => this.setSpeed(speed),
@@ -3766,8 +3766,11 @@ class App {
     const challenge = dailyChallenge(dailyKey());
     this._dailyChallenge = challenge;
     const level = levelById(challenge.levelId);
+    this._dailyGuest = this._readStashedDaily(PENDING_DAILY_KEY + '_guest');
     const view = {
       ...challenge,
+      guestScore: this._dailyGuest?.score,
+      guestDay: this._dailyGuest?.replay.day,
       levelName: level?.name || 'Frontier',
       localSeed: challenge.seed,
       canSubmit: !!this.auth?.enabled,
@@ -3816,28 +3819,59 @@ class App {
     }
   }
 
-  _stashDaily() {
-    const replay = this._dailyReplay;
-    if (!replay) return;
+  // Guest replays stay separate from the login outbox until the player
+  // requests submission. The local score only selects a replay; the server
+  // still computes every leaderboard score from the recording.
+  _stashDaily(replay, score, key = PENDING_DAILY_KEY) {
+    if (!replay) return null;
+    const prior = this._readStashedDaily(key);
+    if (prior?.replay.day === replay.day && prior.replay.v === replay.v &&
+        Number.isSafeInteger(prior.score) && prior.score >= score) return prior;
     try {
-      localStorage.setItem(PENDING_DAILY_KEY, JSON.stringify({ v: 1, replay, savedAt: Date.now() }));
-      return true;
-    } catch { return false; }
+      const entry = { v: 1, replay, score, savedAt: Date.now() };
+      localStorage.setItem(key, JSON.stringify(entry));
+      return entry;
+    } catch { return null; }
   }
 
-  _readStashedDaily() {
+  async _approveGuestDaily(email) {
+    const key = PENDING_DAILY_KEY + '_guest';
+    // An interrupted Google redirect or email typo may lead to another click
+    // on the same results. Only retry the exact run shown on this screen.
+    const entry = this._readStashedDaily(key) || this._readStashedDaily();
+    if (!entry || JSON.stringify(entry) !== JSON.stringify(this._dailyGuest)) {
+      this.ui.showBanner('The saved run changed. Reopen Daily Siege to check it.', 'bad', 4500);
+      return;
+    }
+    const queued = this._stashDaily(entry.replay, entry.score);
+    if (!queued) {
+      this.ui.showBanner('This browser could not queue your score. Your guest run is still saved.', 'bad', 4500);
+      return;
+    }
+    this._dailyGuest = queued;
+    this._dropStashedDaily(entry, key);
+    if (!this.auth.isSignedIn()) return email == null ? this._signIn() : this._signInWithEmail(email);
+    if (this.ui.dailyBriefOpen()) this._openDaily();
+    if (this.auth.status().needsUsername) {
+      this.ui.showBanner('Choose a username in Account to submit your score.', '', 5000);
+      return;
+    }
+    return this._flushPendingDaily();
+  }
+
+  _readStashedDaily(key = PENDING_DAILY_KEY) {
     try {
-      const raw = JSON.parse(localStorage.getItem(PENDING_DAILY_KEY) || 'null');
+      const raw = JSON.parse(localStorage.getItem(key) || 'null');
       if (!raw?.replay || !acceptableDay(raw.replay.day, new Date())) return null;
       return raw;
     } catch { return null; }
   }
 
-  _dropStashedDaily(expected) {
+  _dropStashedDaily(expected, key = PENDING_DAILY_KEY) {
     try {
-      const current = this._readStashedDaily();
+      const current = this._readStashedDaily(key);
       if (expected && JSON.stringify(current) !== JSON.stringify(expected)) return;
-      localStorage.removeItem(PENDING_DAILY_KEY);
+      localStorage.removeItem(key);
     } catch { /* ignore */ }
   }
 
@@ -3848,14 +3882,20 @@ class App {
     this._dailyReplay = buildDailyReplay(this.game, challenge);
     // A failed write must never submit an older pending run as this one.
     const guest = !this.auth?.isSignedIn();
+    const pending = !this._dailyOutdated && this.auth?.enabled &&
+      this._stashDaily(this._dailyReplay, score, guest ? PENDING_DAILY_KEY + '_guest' : PENDING_DAILY_KEY);
+    this._dailyGuest = guest ? pending : null;
     const reason = this._dailyOutdated ? 'Local score only. Update the game to play today’s leaderboard challenge.'
       : !this.auth?.enabled ? 'Local score only. Leaderboard submission is unavailable here.'
-      : !this._stashDaily() ? 'Local score only. This browser could not save the run for submission.'
+      : !pending ? 'Local score only. This browser could not save the run for submission.'
       : this.auth.status().needsUsername ? 'Choose a username in Account to submit this score.' : '';
-    this._endExtras = { dailyGuest: !reason && guest, dailyStatus: reason,
+    const retained = pending && pending.replay !== this._dailyReplay;
+    const status = reason || (retained ? `Your best pending score is ${pending.score}. ` +
+      (guest ? 'Sign in to submit that run for verification.' : 'Checking that run…') : '');
+    this._endExtras = { dailyGuest: !reason && guest, dailyStatus: status,
       dailyScore: score, dailyLine: formatDailyStanding(standing) };
     if (!reason && !guest) queueMicrotask(() => {
-      this._submitStashedDaily().catch((err) => console.warn('daily submit failed', err));
+      this._submitStashedDaily({ expected: pending }).catch((err) => console.warn('daily submit failed', err));
     });
   }
 
@@ -3865,10 +3905,11 @@ class App {
     await this._submitStashedDaily({ quiet: true });
   }
 
-  async _submitStashedDaily({ quiet = false } = {}) {
+  async _submitStashedDaily({ quiet = false, expected = null } = {}) {
     const stashed = this._readStashedDaily();
     const current = this._dailyReplay;
-    if (!stashed || (!quiet && current && JSON.stringify(current) !== JSON.stringify(stashed.replay))) {
+    const replay = expected?.replay || current;
+    if (!stashed || (!quiet && replay && JSON.stringify(replay) !== JSON.stringify(stashed.replay))) {
       if (!quiet) this.ui.setDailyStatus('No matching score was available to submit.');
       return null;
     }
@@ -3878,7 +3919,9 @@ class App {
     try {
       const result = await dailyScoreRequest({ replay: stashed.replay });
       if (!result?.ok || !Number.isFinite(result.score) || !Number.isInteger(result.rank) || result.rank < 1) {
-        show('No leaderboard result was confirmed. This score is still pending on this device.');
+        const message = 'No leaderboard result was confirmed. This score is still pending on this device.';
+        if (quiet) this.ui.showBanner(message, '', 5000);
+        else show(message);
         return null;
       }
       this._dropStashedDaily(stashed);
