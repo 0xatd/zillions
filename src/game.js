@@ -556,6 +556,7 @@ export class Game {
         gateExit: u.gateExit ? 1 : 0, gateCool: snapNum(u.gateCool || 0),
         exitDx: u.exitDx != null ? snapNum(u.exitDx) : null,
         exitDz: u.exitDz != null ? snapNum(u.exitDz) : null,
+        ...(this.conquest && u.killCount ? { killCount: u.killCount } : {}),
         shield: snapNum(u.shieldHp || 0), spellBuffs:u.spellBuffs ? structuredClone(u.spellBuffs) : null,
         squad: u.squadId || null, squadI: u.squadIndex ?? -1, squadN: u.squadSize || 0,
         // Temporary allies (Tiger's clones, Aaron's spirit) carry a lifespan and
@@ -581,6 +582,7 @@ export class Game {
         attackRecovery: h.attackRecovery || 0, attackSerial: h.attackSerial || 0,
         coinAcc: snapNum(h._coinAcc || 0), auraT: snapNum(h._auraT || 0),
         focusId: h.focusId ?? null,
+        ...(this.conquest && h.killCount ? { killCount: h.killCount } : {}),
         ...(this.castleRelations ? {
           heroKills: h.heroKills, heroAssists: h.heroAssists, heroDeaths: h.heroDeaths,
           heroHits: { ...h.heroHits }, heroRewardStep: h.heroRewardStep,
@@ -849,6 +851,7 @@ export class Game {
       u.exitDx = us.exitDx ?? null;
       u.exitDz = us.exitDz ?? null;
       u.shieldHp = us.shield || 0;u.spellBuffs=us.spellBuffs ? structuredClone(us.spellBuffs) : null;
+      if (this.level.conquest) u.killCount = us.killCount || 0;
       u.squadId = us.squad || null;
       u.squadIndex = us.squadI ?? -1;
       u.squadSize = us.squadN || 0;
@@ -908,6 +911,7 @@ export class Game {
       h._restoreOrder = hs.order ?? Number.MAX_SAFE_INTEGER;
       h.cooldown = hs.atkCd || 0;
       h.focusId = hs.focusId ?? null;
+      if (this.level.conquest) h.killCount = hs.killCount || 0;
       h.heroKills = hs.heroKills || 0;
       h.heroAssists = hs.heroAssists || 0;
       h.heroDeaths = hs.heroDeaths || 0;
@@ -5003,7 +5007,7 @@ export class Game {
         const heal = ab.heal[r];
         const r2 = radius * radius;
         for (const ally of this.units) {
-          if (ally.dead || ally.hp <= 0) continue;
+          if (ally.dead || ally.hp <= 0 || !this.alliedUnits(h, ally)) continue;
           if (dist2(h.x, h.z, ally.x, ally.z) > r2) continue;
           ally.hp = Math.min(ally.maxHp, ally.hp + heal);
         }
@@ -5049,7 +5053,7 @@ export class Game {
     const r2 = radius * radius;
     let best = null, bestFrac = 0.97;
     for (const u of this.units) {
-      if (u.dead || u === h) continue;
+      if (u.dead || u === h || !this.alliedUnits(h, u)) continue;
       if (dist2(h.x, h.z, u.x, u.z) > r2) continue;
       const frac = u.hp / u.maxHp;
       if (frac < bestFrac) { bestFrac = frac; best = u; }
@@ -5891,7 +5895,7 @@ export class Game {
   // nothing and the hit is pure kinetic against no resistance, which is
   // exactly how every damage source behaved before types existed. That default
   // is why adding this axis moved no balance number.
-  damageZombie(zb, dmg, sx, sz, types = null, mods = null, pure = false) {
+  damageZombie(zb, dmg, sx, sz, types = null, mods = null, pure = false, source = null) {
     if (zb.hp <= 0) return;
     if (!pure) dmg = this._resolveTypedDamage(zb, dmg, types, mods);
     if (zb.boss && this.ironRain?.longSiege && regentExposed(zb)) dmg *= 1.5;
@@ -5907,6 +5911,7 @@ export class Game {
     if (zb.state !== AGGRO) zb.state = AGGRO;
     if (zb.hp <= 0) {
       zb.dead = true;
+      if (this.conquest && source) source.killCount = (source.killCount || 0) + 1;
       this.stats.kills++;
       if (zb.swarm) addCorpse(this, zb);
       if(this.level.castleFlagship)onCastleQuestKill(this,zb);
@@ -6028,7 +6033,7 @@ export class Game {
     const armor = (u.def.armor || 0) + ((mods && mods.armor) || 0) + (u.fortifyArmor || 0) + (u.auraArmor || 0) + (u.spells?.cullArmor || 0) + unitBuffMod(u,'armor');
     // Negative armour has to bite. Gating on `armor > 0` silently discarded
     // every doctrine drawback that traded armour away, making them free.
-    if (armor) dmg *= Math.max(0.25, Math.min(1.75, 1 - armor));
+    if (armor && !(this.conquest && options.pure)) dmg *= Math.max(0.25, Math.min(1.75, 1 - armor));
     if (!u.hero && this.siegeDoctrine?.choices[1] === 'armor') dmg *= 0.75;
     if (u.shieldHp > 0 && dmg > 0) {
       const absorb = Math.min(u.shieldHp, dmg);
@@ -6050,7 +6055,9 @@ export class Game {
     }
     u.hp -= dmg;
     const elimination = u.hero && this.castleRelations && dmg > 0 && recordHeroDamage(this, u, attackSource);
-    if(u.hp>0)spellOnAttackTaken(this,u,attackSource);
+    // A damage-over-time effect can tick every simulation step.
+    // Only actual attacks count toward Axe's next Counter Helix.
+    if (u.hp > 0 && !(this.conquest && options.spell)) spellOnAttackTaken(this, u, attackSource);
     if (u.hp <= 0) {
       u.dead = true;
       if (!u.hero && u.expeditionOwner != null) this.expeditionLosses[u.expeditionOwner] = (this.expeditionLosses[u.expeditionOwner] || 0) + 1;
@@ -7104,14 +7111,14 @@ export class Game {
       const hpBefore = target.hp;
       if (enemy) {
         const multiplier = combinedArms ? troopDamageMultiplier(u, enemy) : 1;
-        this.damageZombie(enemy, damage * multiplier, u.x, u.z, weapon.types || null);
+        this.damageZombie(enemy, damage * multiplier, u.x, u.z, weapon.types || null, null, false, u);
         if (weapon.splash) {
           const radius2 = weapon.splash ** 2;
           for (const other of nearbyBuckets(this._zombieBuckets, this.zombies, enemy.x, enemy.z, weapon.splash)) {
             if (other === enemy || other.dead || !canShootEnemy(u, other)) continue;
             if (dist2(enemy.x, enemy.z, other.x, other.z) > radius2) continue;
             const m = combinedArms ? troopDamageMultiplier(u, other) : 1;
-            this.damageZombie(other, damage * m * 0.55, u.x, u.z, weapon.types || null);
+            this.damageZombie(other, damage * m * 0.55, u.x, u.z, weapon.types || null, null, false, u);
           }
         }
       } else {

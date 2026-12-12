@@ -27,12 +27,12 @@ function impact(g, h, shot, target) {
     spellAfterAttack(g, h, target, shot.damage, { x: shot.fx, z: shot.fz });
   } else {
     applySpellAttackImpact(g, target, shot.onHit, shot.fx, shot.fz);
-    g.damageZombie(target, shot.damage, shot.fx, shot.fz, shot.types, shot.mods);
+    g.damageZombie(target, shot.damage, shot.fx, shot.fz, shot.types, shot.mods, false, h);
     spellAfterAttack(g, h, target, shot.damage, { x: shot.fx, z: shot.fz });
     if (isRykusRifle(h, shot.kind) && target.hp < before) g.wakeZombies(target.x, target.z, RYKUS_IMPACT_ALERT_RADIUS);
     if (shot.splash) for (const z of g.zombies) {
       if (z !== target && !z.dead && !!z.def.air === !!target.def.air && distance(z, target) <= shot.splash)
-        g.damageZombie(z, shot.damage * .55, shot.fx, shot.fz, shot.types, shot.mods);
+        g.damageZombie(z, shot.damage * .55, shot.fx, shot.fz, shot.types, shot.mods, false, h);
     }
   }
   g.emit({ type: 'heroimpact', kind: shot.kind, fromId: h.id, heroKey: h.key, serial: shot.serial, targetId: shot.id,

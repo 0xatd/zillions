@@ -89,9 +89,14 @@ function validRelayGround(g, h, x, z, localRange = Infinity) {
   if (!g._safeTile(x, z)) return false;
   const allied = actor => !g.alliedUnits || g.alliedUnits(h, actor);
   const point = { x, z };
-  if (d2(h, point) > localRange ** 2 + .01 && !g.buildings.some(building =>
-    building.alive && allied(building) && (building.kind === 'hq' || building.kind === 'outpost')
-    && d2(point, { x: building.cx, z: building.cz }) <= 8 ** 2)) return false;
+  if (d2(h, point) > localRange ** 2 + .01) {
+    const base = g.buildings.some(building => building.alive && allied(building)
+      && (building.kind === 'hq' || building.kind === 'outpost')
+      && d2(point, { x: building.cx, z: building.cz }) <= 8 ** 2);
+    const post = g.conquest?.sites.some(site => site.owner === g.castleRelations.sides[unitSeat(g, h)]
+      && d2(point, site) <= site.radius ** 2);
+    if (!base && !post) return false;
+  }
   const sight = fogVisionSources({
     units: g.units.filter(allied),
     buildings: g.buildings.filter(allied),
@@ -134,8 +139,8 @@ function hit(g,h,e,z) {
   }
   const damage = e.damage + (fractured ? e.fractureBonus : 0) + (crossedBand ? e.crossBandBonus || 0 : 0);
   const before = z.hp;
-  if (rival) g._damageUnit(z, damage, null, h);
-  else g.damageZombie(z, damage, h.x, h.z, e.types || null, null, !!e.pure);
+  if (rival) g._damageUnit(z, damage, null, h, { spell: true, pure: !!e.pure });
+  else g.damageZombie(z, damage, h.x, h.z, e.types || null, null, !!e.pure, h);
   const applied = before - Math.max(0, z.hp);
   if (h.key === 'nightshed' && applied > 0) {
     g.emit({ type: 'spellhit', heroKey: h.key, fromId: h.id, targetId: z.id,
@@ -147,6 +152,7 @@ function hit(g,h,e,z) {
 export function castSpell(g,h,slot,input={}) {
   const ab=heroAbility(h.def,slot);
   if(!ab?.spell||!heroAbilityUnlocked(h,slot)||h.dead||abilityCooldown(h,slot)>0)return false;
+  if (g.conquest && ab.channel && (h.mx || h.mz || h.dodgeT > 0)) return false;
   const s=spellState(h),rank=spellRank(h,slot),mana=value(ab.mana,rank);
   if(s.mana<mana)return false;
   let charge=null;
@@ -196,7 +202,7 @@ export function castSpell(g,h,slot,input={}) {
     effect.damage += spent * ab.essenceDamage;
     effect.essenceSpent = spent;
   }
-  if (ab.key === 'assassinate' && (h.orderKind === 'move' || h.orderKind === 'attack')) {
+  if ((ab.channel && g.conquest) || (ab.key === 'assassinate' && (h.orderKind === 'move' || h.orderKind === 'attack'))) {
     h.orderX = h.orderZ = h.orderId = h.orderKind = h.raidSeat = h.raidSite = h.focusId = null;
     h.moving = false;
   }
@@ -312,7 +318,12 @@ export function updateSpells(g,h,dt) {
       const z=opponents.find(z=>z.id===e.targetId&&!z.dead);
       if(z){
         if(e.radius){for(const other of opponents)if(d2(z,other)<=e.radius**2)hit(g,h,e,other);}else hit(g,h,e,z);
-        if(e.kind==='cull'&&z.boss&&z.dead){setAbilityCooldown(h,e.slot,0);s.cullArmor=(s.cullArmor||0)+.015;}g.emit({type:'shot',kind:'hero',heroKey:h.key,abilityKey:e.key,fromId:h.id,fx:h.x,fz:h.z,tx:z.x,tz:z.z,fy:1,targetAirHeight:z.def?.airHeight});}
+        if (e.kind === 'cull' && z.dead && (z.boss || (g.conquest && z.hero))) {
+          setAbilityCooldown(h, e.slot, 0);
+          s.cullArmor = (s.cullArmor || 0) + .015;
+        }
+        g.emit({type:'shot',kind:'hero',heroKey:h.key,abilityKey:e.key,fromId:h.id,fx:h.x,fz:h.z,tx:z.x,tz:z.z,fy:1,targetAirHeight:z.def?.airHeight});
+      }
     }
   }
   for(const {effect,target} of zoneHits.values())hit(g,h,effect,target);
@@ -371,7 +382,12 @@ export function spellOnAttackTaken(g,h,attacker) {
   s.helixHits=(s.helixHits||0)+1;
   if(s.helixHits<value(ab.attacks,rank)||s.helixCd>0)return;
   s.helixHits=0;s.helixCd=ab.cd;
-  for(const z of g.zombies)if(!z.dead&&d2(h,z)<=ab.radius**2)g.damageZombie(z,value(ab.damage,rank),h.x,h.z,null,null,true);
+  const damage = value(ab.damage, rank);
+  for (const z of g.conquest ? spellOpponents(g, h) : g.zombies) {
+    if (z.dead || d2(h, z) > ab.radius ** 2) continue;
+    if (g.conquest && isRivalSpellTarget(g, h, z)) g._damageUnit(z, damage, null, h, { spell: true, pure: true });
+    else g.damageZombie(z, damage, h.x, h.z, null, null, true, h);
+  }
   g.emit({type:'cast',heroId:h.id,x:h.x,z:h.z,radius:ab.radius,icon:'↻',key:'counter_helix'});
 }
 
@@ -387,10 +403,12 @@ export function spellAfterAttack(g,h,target,damage, origin = h) {
   const cleave=h.def.cleave;if(!cleave)return;
   const distance=Math.sqrt(d2(h,target));if(distance<.001)return;
   const dx=(target.x-h.x)/distance,dz=(target.z-h.z)/distance;
-  for(const z of g.zombies){
+  const splash = damage * value(cleave.share, spellRank(h, 3));
+  for (const z of g.conquest ? spellOpponents(g, h) : g.zombies) {
     if(z.dead||z.id===target.id)continue;
     const along=(z.x-h.x)*dx+(z.z-h.z)*dz,across=Math.abs((z.x-h.x)*dz-(z.z-h.z)*dx);
-    if(along>=distance&&along<=distance+cleave.distance&&across<=cleave.width*along/(distance+cleave.distance))
-      g.damageZombie(z,damage*value(cleave.share,spellRank(h,3)),h.x,h.z,{kinetic:1});
+    if (along < distance || along > distance + cleave.distance || across > cleave.width * along / (distance + cleave.distance)) continue;
+    if (g.conquest && isRivalSpellTarget(g, h, z)) g._damageUnit(z, splash, null, h, { spell: true });
+    else g.damageZombie(z, splash, h.x, h.z, { kinetic: 1 }, null, false, h);
   }
 }

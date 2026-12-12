@@ -49,7 +49,11 @@ export function stateHash(g) {
     for (const hero of g.heroes) h = (h * 31 + hashString(JSON.stringify([
       hero.weaveT || 0, hero.weaveDmg || 0, hero.weaveHits, hero.fortifyT, hero.fortifyArmor, hero.fortifyThorns,
     ]))) | 0;
+    // Battle Hunger ends on the target's next kill. Heroes retain that
+    // counter across revives even while absent from the active units list.
+    for (const u of g.heroes) if (u.killCount) h = (h * 31 + hashString(u.id + ':' + u.killCount)) | 0;
     for (const u of g.units) {
+      if (!u.hero && u.killCount) h = (h * 31 + hashString(u.id + ':' + u.killCount)) | 0;
       for (const value of [u.id, u.x, u.z, u.hp, u.cooldown, u.conquestPost ?? -1]) {
         h = (h * 31 + Math.round(value * 1024)) | 0;
       }
