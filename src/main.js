@@ -12363,7 +12363,7 @@ class App {
     }
     const vision=fogVisionSources(g);
     const hiddenEffects=new Set(['shot','spit','zdeath','death','groundstrike','cast','stealth']);
-    for (const e of castleBattleEvents(g, vision)) {
+    for (const e of castleBattleEvents(g, vision, this.myPlayer)) {
       if(hiddenEffects.has(e.type)) {
         const x=e.fx??e.x,z=e.fz??e.z;
         if(Number.isFinite(x) && !visibleInFog(vision,x,z) && !(Number.isFinite(e.tx)&&visibleInFog(vision,e.tx,e.tz)))continue;

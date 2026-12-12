@@ -11,24 +11,32 @@ export function visibleCastleRivals(game, vision) {
   return game.units.filter(u => !u.dead && u.hp > 0 && rivalInView(game, u) && visibleInFog(vision, u.x, u.z));
 }
 
-export function concealedCastleWarning(game, message) {
+function ownConquestAlarm(game, player, alarm) {
+  const sides = game.castleRelations.sides;
+  return Number.isInteger(player) && sides[player] != null && sides[player] === sides[alarm.ownerSeat];
+}
+
+export function concealedCastleWarning(game, message, player) {
   // A catch-up frame can trim the paired effect before the feed paints.
   const point = message.attack;
-  return !!(point && game.castleRelations && isCastleBotMatch(game)
-    && !visibleInFog(fogVisionSources(game), point.x, point.z));
+  if (!point || !game.castleRelations) return false;
+  if (game.conquest && !ownConquestAlarm(game, player, point)) return true;
+  return !!((game.conquest || isCastleBotMatch(game)) && !visibleInFog(fogVisionSources(game), point.x, point.z));
 }
 
 // Game._damageBuilding broadcasts its effects, paired ping and warning to
 // every seat. Keep the local presentation separate from that event log.
-export function castleBattleEvents(game, vision) {
+export function castleBattleEvents(game, vision, player) {
   const { events } = game;
-  if (!events.length || !game.castleRelations || !isCastleBotMatch(game)) return events;
+  if (!events.length || !game.castleRelations || !(game.conquest || isCastleBotMatch(game))) return events;
   const shown = [];
   for (let i = 0; i < events.length; i++) {
     const event = events[i], { type, x, z } = event;
     const next = events[i + 1];
     // A hive or boss can ping a public objective outside current vision.
-    const cityPing = type === 'ping' && next?.type === 'underattack' && next.x === x && next.z === z;
+    const cityPing = type === 'ping' && (game.conquest ? event.conquestAlarm
+      : next?.type === 'underattack' && next.x === x && next.z === z);
+    if (game.conquest && (cityPing || type === 'underattack') && !ownConquestAlarm(game, player, event)) continue;
     if (cityPing || type === 'underattack' || type === 'bhit' || type === 'breach' || type === 'bdestroyed') {
       if (!visibleInFog(vision, x, z)) continue;
       if (type === 'bhit' && event.fx !== undefined && !visibleInFog(vision, event.fx, event.fz)) {

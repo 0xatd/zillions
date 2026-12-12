@@ -141,6 +141,28 @@ try {
     assert.equal(await armed(), 'false');
     console.log('Verified world calls at', width, height);
   }
+  const alarm = await page.evaluate(() => {
+    const a = __app, g = a.game;
+    const tower = seat => g.buildings.find(b => b.ownerSeat === seat && b.kind === 'tower');
+    const ally = tower(1), enemy = tower(3);
+    // Seeing our attack does not make it a warning. A simultaneous attack
+    // on the allied bot's tower must reach our feed, minimap and audio.
+    Object.assign(g.heroes[0], {x:enemy.cx-4,z:enemy.cz});
+    g.events.length = 0;
+    g._damageBuilding(enemy,5,g.heroes[0]);
+    g._damageBuilding(ally,5,g.heroes[2]);
+    const before = a.ui.pings.length;
+    let sounds = 0;
+    a.audio.underattack = () => sounds++;
+    a._consumeEvents();
+    refresh();
+    return { sounds, expected:[ally.cx,ally.cz],
+      pings:a.ui.pings.slice(before).map(({x,z})=>[x,z]),
+      text:[...document.querySelectorAll('#messages .msg')].map(el=>el.textContent).filter(t=>t.includes('under attack')) };
+  });
+  assert.equal(alarm.sounds, 1);
+  assert.deepEqual(alarm.pings,[alarm.expected]);
+  assert.deepEqual(alarm.text,['West tower (seat 2) is under attack!']);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

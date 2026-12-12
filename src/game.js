@@ -464,6 +464,7 @@ export class Game {
       ...(this.siegeDoctrine ? { siegeDoctrine: structuredClone(this.siegeDoctrine) } : {}),
       ...(this.castleRelations ? {castleRelations:structuredClone(this.castleRelations)} : {}),
       ...(this.conquest ? { conquest: structuredClone(this.conquest) } : {}),
+      ...(this._conquestWarnings ? { conquestWarnings: structuredClone(this._conquestWarnings) } : {}),
       ...(this.commanderBases ? {commanderBases:structuredClone(this.commanderBases)} : {}),
       site: this.site, ...(this.commanderBases ? {commandHqId:this.hq?.id??null}:{}),
       stance: this.stance,
@@ -650,6 +651,7 @@ export class Game {
       this.dailyCleared = saved.cleared || 0;
     }
     if (this.level.conquest) this.conquest = structuredClone(snap.conquest);
+    if (this.conquest && snap.conquestWarnings) this._conquestWarnings = structuredClone(snap.conquestWarnings);
     this.time = snap.time;
     this.threat = snap.threat || 0;
     this.threatLevel = snap.threatLevel || 1;
@@ -1807,7 +1809,8 @@ export class Game {
       if (this.computerSeats[player]) return;
       message.player = player;
     }
-    if (attack && this.castleRelations && isCastleBotMatch(this)) message.attack = { x: attack.cx, z: attack.cz };
+    if (attack && this.conquest) message.attack = { x: attack.cx, z: attack.cz, ownerSeat: attack.ownerSeat };
+    else if (attack && this.castleRelations && isCastleBotMatch(this)) message.attack = { x: attack.cx, z: attack.cz };
     this.messages.push(message);
   }
   emit(e) { this.events.push(e); }
@@ -5930,7 +5933,23 @@ export class Game {
     b.hitT = this.time;
     this.emit({ type: 'bhit', x: b.cx, z: b.cz, fromId: source?.id, fx: source?.x, fz: source?.z });
     const outpost = this.castleRelations && b.expansionSite != null && this.expansionAt(b.expansionSite);
-    if (outpost && outpost.ownerSeat === b.ownerSeat) {
+    if (this.conquest) {
+      // One alarm per team, with an immediate escalation for a shared Keep.
+      // The tower/camp owner can be a bot. Their human partner still needs
+      // the warning, so route it by side on each client, not by controller.
+      const side = this.castleRelations.sides[b.ownerSeat];
+      const warnings = this._conquestWarnings ??= [null, null];
+      const prev = warnings[side];
+      const keep = b.kind === 'hq';
+      if (b.hp > 0 && (!prev || this.time - prev.at >= 20 || (keep && !prev.keep))) {
+        warnings[side] = { at: this.time, keep };
+        const name = keep ? 'Keep' : (b.kind === 'tower' ? 'tower' : 'camp') + ' (seat ' + (b.ownerSeat + 1) + ')';
+        this.msg((side ? 'East ' : 'West ') + name + ' is under attack!', 'warn', null, b);
+        const alarm = { x: b.cx, z: b.cz, ownerSeat: b.ownerSeat };
+        this.emit({ type: 'ping', conquestAlarm: true, ...alarm });
+        this.emit({ type: 'underattack', ...alarm });
+      }
+    } else if (outpost && outpost.ownerSeat === b.ownerSeat) {
       if (outpost.warnOwner !== b.ownerSeat || this.time - (outpost.warnAt ?? -99) > 20) {
         outpost.warnOwner = b.ownerSeat;
         outpost.warnAt = this.time;

@@ -4145,7 +4145,7 @@ export class UI {
     const list = game.messages;
     for (let i = list.lastIndexOf(this._feedTail) + 1; i < list.length; i++) {
       const m = list[i];
-      if (concealedCastleWarning(game, m)) continue;
+      if (concealedCastleWarning(game, m, player)) continue;
       if (m.seq != null) {
         if (m.seq < this.msgSeen) continue;
         this.msgSeen = m.seq + 1;
