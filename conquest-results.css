@@ -1,0 +1,77 @@
+#screen-results .endpanel.conquest-results {
+  width: min(640px, 100%);
+  background: linear-gradient(145deg,#163331,#0d2125 42%,#09191d);
+  border: 1px solid #937c54;
+  border-top: 3px solid #d8b070;
+  box-shadow: 0 18px 80px #000a, inset 0 0 0 4px #0c151bb3;
+  padding: 24px;
+}
+#screen-results .conquest-results .result-map {
+  margin: 0;
+  letter-spacing: .1em;
+  color: #edc88a;
+  font-size: 15px;
+}
+#screen-results .conquest-results h1 {
+  margin: 8px 0 6px;
+  font: normal 38px/1.15 Georgia,serif;
+  letter-spacing: .01em;
+  padding: 0;
+  border: none;
+}
+.conquest-results .conquest-outcome, .conquest-results .conquest-again { color:#c9dad8; margin: 4px 0 10px; }
+.conquest-score { width: 100%; border-collapse: collapse; font-size: 17px; color: #f4ead1; }
+.conquest-score :is(td,th) { text-align: right; padding: 5px 9px; font-variant-numeric: tabular-nums; }
+.conquest-score th:first-child { text-align: left; }
+.conquest-score thead { color: #b0c8c8; font-size: 15px; }
+.conquest-score .conquest-side th { background: #28514c; color: #fae4b5; border-left: 2px solid #82bfa7; }
+.conquest-score tbody + tbody .conquest-side th { background: #493938; border-color: #dd9e71; }
+.conquest-score .conquest-side span + span { float: right; font-weight: 500; color: #faf0dc; }
+.conquest-score .conquest-player { border-bottom: 1px solid #b2bead29; }
+.conquest-score .conquest-player th { vertical-align: middle; }
+.conquest-score .hero-medallion { display: inline-block; width: 30px; vertical-align: middle; margin-right: 4px; }
+.conquest-score small { display: inline-block; font-size: 14px; color: #b3c6c5; margin-left: 6px; font-weight: 500; }
+.conquest-results .conquest-again { font-size: 15px; margin-top: 10px; }
+#screen-results .conquest-results .endactions { margin-top: 12px; padding: 0; position: static; background: none; gap: 6px; }
+#screen-results .conquest-results .endactions :is(button,#b-restart,#b-share-replay) {
+  padding: 8px; min-width: 0; flex: 1; min-height: 44px; font-size: 15px; letter-spacing: normal;
+  order: 0; grid-column: auto; background: #15373a; color: #ecd8af; border: 1px solid #54756a; box-shadow: none;
+}
+#screen-results .conquest-results .endactions :is(#b-siege-rematch,#b-invite-rematch) {
+  background: linear-gradient(#ffe3a7,#d1a45f); border-color: #ffdf9a; color: #291b08;
+}
+#screen-results .conquest-results .endactions button:hover { filter: brightness(1.2); }
+#screen-results .conquest-results .endactions button:focus-visible { outline: 2px solid #ffe096; outline-offset: 2px; }
+#screen-results .conquest-results #replay-share-note { overflow-wrap: anywhere; margin: 10px 0 0; }
+@media (max-width:600px) {
+  #screen-results .endpanel.conquest-results { padding: 12px; }
+  #screen-results .conquest-results h1 { font-size: 31px; }
+  #screen-results .conquest-results .result-map {font-size: 14px;}
+  .conquest-score { font-size: 15px; }
+  .conquest-score thead { font-size: 13px; }
+  .conquest-score :is(td,th) { padding: 4px 5px; }
+  .conquest-score .conquest-side span + span { float: none; display:block; font-size: 13px; }
+  .conquest-score .hero-medallion { float: left; width: 29px; margin-right: 8px; }
+  .conquest-score .conquest-player small { display: block; margin: 0; font-size: 13px; }
+  #screen-results .conquest-results .endactions { margin-inline: 0; padding-top: 6px; }
+  #screen-results .conquest-results .endactions #b-invite-rematch { grid-column: 1/-1; }
+}
+@media (max-width:355px) {
+  .conquest-score .hero-medallion { display:none; }
+  .conquest-score :is(td,th) { padding-inline: 3px; }
+}
+@media (max-height:560px) and (min-width:560px) {
+  #screen-results .endpanel.conquest-results { padding: 8px 12px; }
+  #screen-results .conquest-results h1 { display: inline; font-size: 22px; }
+  .conquest-results .conquest-outcome { display:inline; margin-left: 8px; }
+  .conquest-score .hero-medallion { display: none; }
+  .conquest-score :is(td,th) { padding: 1px 5px; font-size: 14px; }
+  #screen-results .conquest-results .endactions { display:flex; margin: 6px 0 0; }
+}
+@media (max-height:600px) {
+  #screen-results .endpanel.conquest-results { padding: 7px 9px; }
+  #screen-results .conquest-results h1 { font-size: 22px; margin: 2px 0; }
+  #screen-results .conquest-results .endactions { margin-top: 5px; padding-top: 0; }
+  .conquest-results :is(.conquest-outcome,.conquest-again) { margin: 2px 0 4px; font-size: 14px; }
+  .conquest-score :is(td,th) { padding-block: 2px; }
+}

@@ -542,6 +542,7 @@ class App {
       onStance: (s) => s === 'rally' ? this._armRally() : this._orderStance(s),
       onRestart: () => this._restartOrReturn(),
       resultSeat: () => this.myPlayer,
+      onConquestInvite: () => this._inviteFromConquest(),
       inviteRematchRole: game => game === this.game && this._canInviteRematch() ? this.mpRole : null,
       onInviteRematch: () => this._inviteRematch(),
       canRematchSiege: game => this._canRematchSiege(game),
@@ -1535,7 +1536,7 @@ class App {
     await this.renderer.compileAsync(this.scene, this.camera);
     // Texture/buffer upload belongs to loading too, before startReady.
     this.tacticalVisuals.render();
-    if (this._customBattle && !snap && mp?.role !== 'spectator') {
+    if (this._customBattle && !snap && mp?.role !== 'spectator' && !level.conquest) {
       try { localStorage.setItem('zillions:last-custom-map', mode + '-' + levelId); } catch {}
     }
     this._netClockLast = performance.now();
@@ -2901,6 +2902,7 @@ class App {
       this.startGame(diff, hero, null, null, lineup);
       return;
     }
+    if (game?.conquest) return this._returnToBriarford();
     const custom = this._customBattle;
     const campaign = !custom && !!(game?.over && game.mode === 'campaign' && selectedMmoCharacter(this.profile));
     this._leaveSoloMatch(custom ? 'custom' : 'characters');
@@ -2967,6 +2969,7 @@ class App {
   // host's ready barrier are not safe to reconstruct mid-page.
   _quitToMenu() {
     if (this.netMode || this.onlineMode || this.lobby?.game) return this._leaveOnlineMatch();
+    if (this.game?.conquest) return this._returnToBriarford();
     const custom = this._customBattle;
     if (this._soloSession && !this.game?.over && !this._autosave(true)
         && !window.confirm('This browser could not save your run. Quit anyway and lose the latest progress?')) return;
@@ -6037,7 +6040,7 @@ class App {
           clearTimeout(this._reconnectT);
           this.ui.setWaiting(false);
           if (m.awaitStart && this.net?.open) this.net.send({ t: 'startReady' });
-          this.ui.showBanner(rejoining ? 'Reconnected to the battle.' : 'Battlefield synced.', '', 3500);
+          this.ui.showFieldBanner(rejoining ? 'Reconnected to the battle.' : 'Battlefield synced.', '', 3500);
         })
         .catch(() => {})
         .finally(() => {
@@ -6775,7 +6778,10 @@ class App {
       this._awaitInviteRematch = false;
       // Reload disposes the lockstep runtime; never consume the invite again
       // on that boot. Keep unrelated URL options and the saved world identity.
-      try { sessionStorage.setItem('zillions-return-custom','1'); } catch {}
+      try {
+        if (this.game?.conquest) sessionStorage.removeItem('zillions-return-custom');
+        else sessionStorage.setItem('zillions-return-custom','1');
+      } catch {}
       if (this._shareCode || new URLSearchParams(location.search).has('coop')) {
         try { sessionStorage.removeItem('zillions.share.host'); } catch {}
         const url=new URL(location.href);url.searchParams.delete('coop');url.searchParams.delete('custom');
@@ -7090,6 +7096,25 @@ class App {
     this.ui._showScreen('custom');
     this._renderCustomBrowser();
     return this.playArcadeMap({ level: game.levelId, mode: game.mode, localLineup: lineup });
+  }
+
+  _returnToBriarford() {
+    this._leaveSoloMatch('title');
+    this._customBattle = this.ui._customBattle = false;
+    this.ui._localHostSetup = false;
+    this.ui._showScreen('account');
+  }
+
+  _inviteFromConquest() {
+    const game = this.game;
+    if (this._startLock || this.ui._lastScreen !== 'results' || !game?.conquest || !this._canRematchSiege(game)) return;
+    this._returnToBriarford();
+    this.ui._customBattle = true;
+    this.ui.selectedMode = game.mode;
+    this.ui.selectedLevel = game.levelId;
+    this.ui.preselectHero(game.heroKeys[0]);
+    this.ui._chooseDifficulty(game.diffKey);
+    return this._requestShareInvite();
   }
 
   _nextScenario() {

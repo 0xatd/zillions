@@ -1,5 +1,6 @@
 import { drawBanners, updateBanners } from './conquest-hud.js';
 import { battleRole, bannerHero, fieldTeam } from './briarford.js';
+import { conquestResultsHtml } from './conquest-results.js';
 import { bindSiegeTitle } from './title-siege.js';
 import { siegeBriefing } from './siege-doctrines.js';
 import { botSiegeResult } from './bot-siege-results.js';
@@ -5677,7 +5678,7 @@ export class UI {
     const points = standing ? (extra?.dailyScore ?? dailyScore(standing)) : 0;
     const dailyLine = extra?.dailyLine || (standing ? formatDailyStanding(standing) : '');
     const rivals=mode==='battle-or-ally' && game?.castleRelations;
-    const draw=(rivals || game?.conquest) && !game.castleRelations.alive;
+    const draw=rivals && !game.castleRelations.alive;
     const next = extra?.solo?.next;
     const outposts = lv.laneTest && !lv.conquest;
     const chambers = labyrinth && game && trialProgress(game);
@@ -5694,14 +5695,14 @@ export class UI {
     const invite = extra?.customBattle && this.cb.inviteRematchRole?.(game);
     const rematch = extra?.customBattle && this.cb.canRematchSiege?.(game);
     const seat = this.cb.resultSeat?.() ?? 0;
-    const bots = game?.conquest || (rematch && !game.soloCastleExpansion) ? botSiegeResult(game, won, seat) : null;
+    const bots = rematch && !game.conquest && !game.soloCastleExpansion ? botSiegeResult(game, won) : null;
     const personalBest = extra?.solo?.best;
     const survivalRecord = Number.isFinite(personalBest)
       ? ` ${extra.solo.improved ? 'New solo best' : 'Solo best'} on ${DIFFICULTY[game.diffKey].label} · Threat ${personalBest}.`
       : extra?.customBattle || extra?.seedRun ? '' : ` Best: ${best}.`;
-    const harder = rematch && !bots && won && ({ casual: 'normal', normal: 'brutal' })[game.diffKey];
+    const harder = rematch && !game.conquest && !bots && won && ({ casual: 'normal', normal: 'brutal' })[game.diffKey];
     this._endMission = { won, mode, levelId: lv.id };
-    ov.innerHTML = `
+    ov.innerHTML = game?.conquest ? conquestResultsHtml(game, seat, { invite, rematch }, escapeHtml) : `
       <div class="panel endpanel ${won ? 'win' : 'lose'}">
         <p class="result-map">${escapeHtml(lv.name)}${bots ? ` · ${bots.mode} · ${DIFFICULTY[game.diffKey].label}` : ''}</p>
         <h1>${draw ? 'DRAW' : daily ? (won ? 'THE DAY IS HELD' : 'THE DAY IS LOST')
@@ -5747,7 +5748,7 @@ export class UI {
               <span>${row.status}</span>
             </li>`).join('')}
           </ul>
-          <p class="tagline">${game?.conquest ? 'Kills, deaths and assists · West against East' : 'Rematch keeps this lineup and randomizes starting positions.'}</p>` : `
+          <p class="tagline">Rematch keeps this lineup and randomizes starting positions.</p>` : `
         ${siege?.chosen.length ? `<p class="tagline">${siege.chosen.map(o => escapeHtml(o.name)).join(' · ')}</p>` : ''}
         <div class="howto stats">
           <div>🧟 Slain: <b>${stats.kills}</b></div>
@@ -5783,6 +5784,8 @@ export class UI {
     this._showScreen('results');
     this.setEndRewards(extra);
     ov.querySelector('#b-restart').onclick = () => this.cb.onRestart();
+    const inviteFriends = ov.querySelector('#b-conquest-invite');
+    if (inviteFriends) inviteFriends.onclick = () => this.cb.onConquestInvite();
     if (next) ov.querySelector('#b-next-scenario').onclick = () => this.cb.onNextScenario?.();
     if (invite) {
       const again = ov.querySelector('#b-invite-rematch');

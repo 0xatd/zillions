@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { conquestReport, conquestResultsHtml } from '../src/conquest-results.js';
+
+function battle(alive) {
+  return {
+    castleRelations: { sides: [0,0,1,1], alive },
+    conquest: { captures: [1,3], reinforcements: [2,12] },
+    computerSeats: { 3: 'normal' }, inputLog: [], time: 123,
+    heroes: [
+      { key: 'draco', def: { name: 'Draco' }, heroKills: 2, heroAssists: 1 },
+      { key: 'sniper', def: { name: 'Sniper' }, heroDeaths: 1 },
+      { key: 'sniper', def: { name: 'Sniper' }, heroKills: 1, heroDeaths: 2 },
+      { key: 'aaron', def: { name: 'Aaron' }, heroAssists: 1 },
+    ],
+  };
+}
+test('Each seat sees their team first and their own outcome, even with duplicate heroes', () => {
+  for (const mask of [0,3,12]) for (const seat of [0,1,2,3]) {
+    const result = conquestReport(battle(mask), seat);
+    assert.equal(result.won, !!(mask & (1 << seat)));
+    assert.equal(result.draw, mask === 0);
+    assert.equal(result.teams[0].name, seat < 2 ? 'West' : 'East');
+    assert.equal(result.teams[0].members[seat%2].label, 'You');
+    assert.equal(result.teams.flatMap(team => team.members).filter(row => row.label === 'You').length, 1);
+  }
+});
+test('Each side has its own outpost totals and individual hero K/D/A', () => {
+  const { teams: [east,west], outcome } = conquestReport(battle(12), 2);
+  assert.equal(outcome, 'Your team destroyed the West Keep.');
+  assert.deepEqual([east.captures, east.reinforcements, west.captures, west.reinforcements], [3,12,1,2]);
+  assert.deepEqual(east.members[0], { key: 'sniper', name: 'Sniper', label: 'You', kills: 1, deaths: 2, assists: 0 });
+  assert.match(east.members[1].label, /bot/);
+  assert.equal(west.members[0].label, 'Rival');
+  assert.equal(west.members[0].assists, 1);
+});
+test('Only eligible local matches offer bot rematches and switching to friends', () => {
+  const render = options => conquestResultsHtml(battle(0), 1, options, String);
+  const local = render({ rematch: true });
+  assert.match(local, /Both Keeps fell/);
+  assert.match(local, /b-siege-rematch/);
+  assert.match(local, /b-conquest-invite/);
+  assert.doesNotMatch(local, /b-invite-rematch/);
+  for (const invite of ['host','guest']) {
+    const room = render({ invite });
+    assert.match(room, /b-invite-rematch/);
+    assert.doesNotMatch(room, /b-conquest-invite|b-siege-rematch/);
+  }
+  const seed = render({});
+  assert.doesNotMatch(seed, /b-conquest-invite|rematch|Campaign|rewards/);
+  assert.match(seed, /Back to title/);
+});
