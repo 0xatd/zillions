@@ -1,3 +1,4 @@
+import { simulationCoordinate } from './simulation-coordinate.js';
 import { applyUnitBuff, unitBuffMod } from './combat-buffs.js';
 import { castleCanAttackSeat } from './castle-relations.js';
 import { unitSeat } from './castle-rival-combat.js';
@@ -126,7 +127,14 @@ export function castSpell(g,h,slot,input={}) {
   }
   const target=spellTarget(g,h,ab,input);
   if(!target)return false;
-  const effect={kind:ab.spell,slot,x:target.x,z:target.z,sx:h.x,sz:h.z,
+  const daily = g.mode === 'daily';
+  // Preserve validated ground coordinates supplied by a command. Other
+  // effects can take their target from a moving unit or the hero itself.
+  const exactTarget = daily || ab.requiresFooting
+    || (ab.target === 'point' && Number.isFinite(input.x) && Number.isFinite(input.z));
+  const effect={kind:ab.spell,slot,
+    x:simulationCoordinate(target.x,exactTarget),z:simulationCoordinate(target.z,exactTarget),
+    sx:simulationCoordinate(h.x,daily),sz:simulationCoordinate(h.z,daily),
     targetId:ab.target==='enemy'?target.id:null,delay:ab.delay||0,channel:!!ab.channel,
     damage:value(ab.damage,rank),stun:value(ab.stun,rank),radius:ab.radius||0,
     slow:ab.slow||0,heal:value(ab.heal,rank),types:ab.types||null,pure:!!ab.pure,
@@ -138,13 +146,17 @@ export function castSpell(g,h,slot,input={}) {
     effect.crossBandBonus = value(ab.crossBandBonus, rank);
   }
   if (ab.friendlyRelay) effect.relayRange = ab.range;
-  if(ab.projectileSpeed)effect.delay+=Math.sqrt(d2(h,target))/ab.projectileSpeed;
+  if(ab.projectileSpeed) {
+    const dx = effect.x - effect.sx, dz = effect.z - effect.sz;
+    effect.delay += Math.sqrt(dx * dx + dz * dz) / ab.projectileSpeed;
+  }
   if(ab.spell==='taunt'){effect.targets=g.zombies.filter(z=>!z.dead&&d2(h,z)<=ab.radius**2).map(z=>z.id);}
   if(ab.spell==='wave') {
-    const distance=Math.hypot(target.x-h.x,target.z-h.z);
+    const dx = effect.x - effect.sx, dz = effect.z - effect.sz;
+    const distance = daily ? Math.hypot(dx, dz) : Math.sqrt(dx * dx + dz * dz);
     if(distance<.001)return false;
-    effect.dx=(target.x-h.x)/distance;effect.dz=(target.z-h.z)/distance;
-    effect.x=h.x;effect.z=h.z;effect.speed=ab.speed;effect.remaining=ab.range;
+    effect.dx=dx/distance;effect.dz=dz/distance;
+    effect.x=effect.sx;effect.z=effect.sz;effect.speed=ab.speed;effect.remaining=ab.range;
   }
   if (ab.essenceDamage && s.essence > 0) {
     const spent = Math.min(s.essence, 3);

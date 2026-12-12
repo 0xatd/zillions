@@ -1,3 +1,4 @@
+import { simulationCoordinate } from './simulation-coordinate.js';
 import { canShootEnemy } from './combined-arms.js';
 import { castleCanAttackSeat } from './castle-relations.js';
 import { unitSeat } from './castle-rival-combat.js';
@@ -104,10 +105,15 @@ export function updateHeroAttack(g, h, dt, rofMult, rivalTarget = null) {
   const spell = nest ? {damage,onHit:null} : rollSpellAttack(g, h, target, damage);
   damage = spell.damage;
   const projectileSpeed = (w.signature && h.def.projectileSpeed) || 30;
-  const duration = w.melee ? 0 : Math.max(.08, Math.min(.45, distance(h, target) / projectileSpeed));
+  const flight = w.melee ? 0 : Math.max(.08, Math.min(.45, distance(h, target) / projectileSpeed));
+  // Different engines can disagree on the last bit of Math.hypot. The
+  // entire shot is hashed, so canonicalize flight time once at release.
+  const daily = g.mode === 'daily';
+  const duration = daily ? flight : Math.round(flight * 1e9) / 1e9;
   const serial = h.attackSerial = (h.attackSerial || 0) + 1;
   const shot = { serial, id: target.id, nest, ...(rival ? { rival: true } : {}), t: duration, damage, crit, kind, onHit: spell.onHit,
-    fx: h.x, fz: h.z, types: w.types ? { ...w.types } : null,
+    fx: simulationCoordinate(h.x, daily), fz: simulationCoordinate(h.z, daily),
+    types: w.types ? { ...w.types } : null,
     mods: { ...h.mods }, splash: w.splash || 0 };
   g.emit({ type: 'herorelease', kind, fromId: h.id, heroKey: h.key,
     fx: h.x, fz: h.z, tx: target.x, tz: target.z, fy: .9,

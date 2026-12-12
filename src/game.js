@@ -1,3 +1,4 @@
+import { simulationCoordinate } from './simulation-coordinate.js';
 import { authoredWardKey, fortificationFamily, normalizeRaiseGroup, sharedAuthoredWard, validFortificationIds } from './fortification-group.js';
 import { pushLaneDuel } from './lane-rival.js';
 import { advanceLaneTest, LANE_Z, laneTestPlots } from './lane-test.js';
@@ -6495,8 +6496,9 @@ export class Game {
 
   _moveZombie(zb, dx, dz, speed, dt, canAttack) {
     if (zb.stride) speed *= zb.stride;
-    const nx = zb.x + dx * speed * dt;
-    const nz = zb.z + dz * speed * dt;
+    const daily = this.mode === 'daily';
+    const nx = simulationCoordinate(zb.x + dx * speed * dt, daily);
+    const nz = simulationCoordinate(zb.z + dz * speed * dt, daily);
     const tx = nx | 0, tz = nz | 0;
     if (zb.def.air) {
       if (this.map.inBounds(Math.floor(nx), Math.floor(nz))) {
@@ -6544,14 +6546,18 @@ export class Game {
       // (a cliff notch) plan a short way round over open ground.
       const N = this.map.size, st = speed * dt;
       const free = (x, z) => this.map.isWalkable(x | 0, z | 0) && this.occ[(z | 0) * N + (x | 0)] === 0 && !groundBlocked(this, x, z);
-      if (Math.abs(dx) > 0.2 && free(zb.x + dx * st, zb.z)) {
-        zb.x += dx * st;
-      } else if (Math.abs(dz) > 0.2 && free(zb.x, zb.z + dz * st)) {
-        zb.z += dz * st;
+      const slideX = daily ? zb.x + dx * st : nx;
+      const slideZ = daily ? zb.z + dz * st : nz;
+      if (Math.abs(dx) > 0.2 && free(slideX, zb.z)) {
+        zb.x = slideX;
+      } else if (Math.abs(dz) > 0.2 && free(zb.x, slideZ)) {
+        zb.z = slideZ;
       } else {
         const det = this._detour(zb.x, zb.z, dx, dz, (x, z) => this.map.isWalkable(x, z));
-        if (det && this.map.isWalkable((zb.x + det[0] * st) | 0, (zb.z + det[1] * st) | 0)) {
-          const nx2 = zb.x + det[0] * st, nz2 = zb.z + det[1] * st;
+        if (det) {
+          const nx2 = simulationCoordinate(zb.x + det[0] * st, daily);
+          const nz2 = simulationCoordinate(zb.z + det[1] * st, daily);
+          if (!this.map.isWalkable(nx2 | 0, nz2 | 0)) return;
           const occ2 = this.occ[(nz2 | 0) * N + (nx2 | 0)];
           if (occ2 === 0) { zb.x = nx2; zb.z = nz2; }
           else if (zb.atkT <= 0) {
