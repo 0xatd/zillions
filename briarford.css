@@ -120,3 +120,15 @@
  #banners button{min-height:32px}
  #banners small{margin:0;font-size:11px}
 }
+
+@media(max-width:760px){#ui.conquest-match #command-deck.armored-console #minimap-wrap{top:122px}}
+@media(min-width:1080px) {
+ #ui.conquest-match #command-deck.armored-console {grid-template-columns:minmax(0,1fr) 224px}
+ #ui.conquest-match #command-deck.armored-console #actionbar.multi-kit .actionmain {grid-template-columns:minmax(220px,1fr) 84px minmax(190px,1.16fr)}
+}
+#ui.conquest-match #command-deck.armored-console,
+#ui.conquest-match #topbar{background:linear-gradient(145deg,#152f34fa,#0a161ef7);border:1px solid #b3915d;border-radius:6px;box-shadow:0 4px 14px #0006}
+#ui.conquest-match #command-deck.armored-console #a-face{border-color:#ecc886;box-shadow:0 0 0 2px #664f32}
+#ui.conquest-match #command-deck.armored-console .hud-ability-name {font-size:11px;overflow-wrap:normal;white-space:normal;color:#fff0d3}
+#ui.conquest-match #command-deck.armored-console .hud-ability {border-color:#617672}
+#ui.conquest-match #command-deck.armored-console .stance[aria-pressed=true]{background:#25615c;border-color:#ecc886}

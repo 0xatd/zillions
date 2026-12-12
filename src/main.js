@@ -8,6 +8,7 @@ import { raidTarget } from './castle-rival-combat.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
+import { briarfordBuilding, briarfordUnit, syncBriarford } from './briarford-art.js';
 import { fieldTeam } from './briarford.js';
 import { expansionRadius } from './castle-expansions.js';
 import { clearTynorCues, syncTynorCues } from './tynor-visuals.js';
@@ -1728,6 +1729,11 @@ class App {
   }
 
   _clearWorldMeshes() {
+    if (this.fieldArt) {
+      this.scene.remove(this.fieldArt.root);
+      this._disposeObject3D(this.fieldArt.root);
+      this.fieldArt = null;
+    }
     this._clearBuildingFootprints();
     this._clearCrewYard();
     this._plotRevealKey = null;
@@ -8941,6 +8947,7 @@ class App {
   // ---------------- building meshes ----------------
 
   _makeBuildingMesh(b) {
+    if (this.game?.conquest) return briarfordBuilding(b, rivalInView(this.game, b));
     // Colony-kit construction lives in building-art.js; the renderer only
     // supplies the wall-plot occupancy (the rampart line), the arch tiles,
     // each gate's principal tile and the keep (walls face away from it).
@@ -9244,6 +9251,9 @@ class App {
   }
 
   _makeUnitMesh(u) {
+    const field = !!this.game?.conquest;
+    const rival = field && rivalInView(this.game, u);
+    const tint = rival ? 0xff4b72 : 0x26eed3;
     const g = new THREE.Group();
     const body = new THREE.Group();
     g.add(body);
@@ -9258,7 +9268,7 @@ class App {
 
     if (u.hero) {
       const d = u.def;
-      const model = this._heroBody(u);
+      const model = field ? briarfordUnit(u, rival) : this._heroBody(u);
       if (u.key === 'sniper' && model.kind === 'marine') {
         const rig = bindRykusRig(model.node);
         if (rig) Object.assign(model, rig);
@@ -9294,7 +9304,7 @@ class App {
       g.add(back);
       const haloGeo = new THREE.RingGeometry(0.55, 0.7, 32);
       haloGeo.rotateX(-Math.PI / 2);
-      const halo = new THREE.Mesh(haloGeo, new THREE.MeshBasicMaterial({ color: 0xffcf4d, transparent: true, opacity: 0.9, depthWrite: false }));
+      const halo = new THREE.Mesh(haloGeo, new THREE.MeshBasicMaterial({ color: field && this.myHero() !== u ? tint : 0xffcf4d, transparent: true, opacity: 0.9, depthWrite: false }));
       halo.position.y = 0.03;
       g.add(halo);
       // Passive aura: a soft breathing ring at the aura's true radius.
@@ -9344,6 +9354,10 @@ class App {
         g.userData.weave = weave;
       }
       g.scale.setScalar(1.18);
+    } else if (field) {
+      const troop = briarfordUnit(u, rival);
+      body.add(troop.node);
+      g.userData.limbs = troop.limbs;
     } else if (hasArsenalModel(u.key)) {
       const rig = buildArsenalModel(u);
       body.add(rig.node);
@@ -9392,7 +9406,7 @@ class App {
         for (const part of model.weaponParts) weaponParts.push(part);
       }
     }
-    const team = u.hero ? (u.def?.color || 0x59c8ff) : (u.def?.color || 0x4a7ab8);
+    const team = field ? tint : u.hero ? (u.def?.color || 0x59c8ff) : (u.def?.color || 0x4a7ab8);
     const teamGeo = new THREE.RingGeometry(u.hero ? 0.78 : 0.32, u.hero ? 0.92 : 0.46, 28);
     teamGeo.rotateX(-Math.PI / 2);
     const teamRing = new THREE.Mesh(teamGeo, new THREE.MeshBasicMaterial({ color: team, transparent: true, opacity: 0.92, depthWrite: false }));
@@ -13099,6 +13113,7 @@ class App {
         this.impostors.begin();
         this._impostorOpen = true;
       }
+      if (this.game.conquest) syncBriarford(this, t);
       this._syncUnits(t, dt);
       this._syncBuilder(t);
       this._syncApprovedMarks();

@@ -18,7 +18,7 @@ const roles = {
 };
 export function battleRole(key) {
   const [tile, role, advice] = roles[key] || roles.turtle;
-  return { role, advice, position: (tile % 2 ? '100%' : '0%') + ' ' + (tile > 1 ? '100%' : '0%') };
+  return { tile, role, advice, position: (tile % 2 ? '100%' : '0%') + ' ' + (tile > 1 ? '100%' : '0%') };
 }
 
 // Human seats retain their network index. Vacancies become bots only at launch.
