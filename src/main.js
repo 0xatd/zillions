@@ -10,6 +10,7 @@ import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit,
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
 import { briarfordBuilding, briarfordUnit, heroTags, syncBriarford } from './briarford-art.js';
 import { conquestZoom, fieldTeam, seatConquestGuests } from './briarford.js';
+import { calledPost, callGesture, HOLD_TO_CALL_MS, postAt } from './conquest-calls.js';
 import { expansionRadius } from './castle-expansions.js';
 import { clearTynorCues, syncTynorCues } from './tynor-visuals.js';
 import { clearNightshedEffects, queueNightshedEssence, queueNightshedImpact, syncNightshedEffects } from './nightshed-visuals.js';
@@ -430,9 +431,14 @@ class App {
       onBuildGroup: (offer) => this._orderFortificationGroup(offer),
       onToggleGate: (id, open) => this.issue({ t: 'setGate', p: this.myPlayer, id, open }),
       onReinforceDoor: (id) => this.issue({ t: 'reinforceDoor', p: this.myPlayer, id }),
+      onStartCall: () => {
+        this.pendingAbility = null;
+        this._attackMoveArmed = this._rallyArmed = this._zoneArmed = false;
+      },
       onPost: (id, signal) => {
         const g = this.game, p = this.myPlayer;
-        if (!g?.conquest || g.over || this.replay || this.mpRole === 'spectator' || !this.ui.overlayHidden()) return;
+        if (!g?.conquest || g.over || this.replay || this.paused || this.missionIntro
+          || this._preparingBattlefield || this.mpRole === 'spectator' || !this.ui.overlayHidden()) return;
         const side = p >> 1;
         const site = id < 0 ? g.map.sites[id === -1 ? side : 1 - side] : g.conquest.sites[id];
         if (!site) return;
@@ -9959,19 +9965,35 @@ class App {
     if(!g)return;
     const vision=fogVisionSources(g),visible=(x,z)=>vision.some(v=>Math.hypot(v.x-x,v.z-z)<v.radius);
     let index=0;
-    const cue=(x,z,r,color,opacity=.8)=>{
+    const cue=(x,z,r,color,opacity=.8,publicPost=false)=>{
       if(index>=48)return;
       let mesh=this._combatCues[index];
-      if(!mesh) {
-        const geo=new THREE.RingGeometry(.86,1,48);geo.rotateX(-Math.PI/2);
-        mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color,transparent:true,depthWrite:false,side:THREE.DoubleSide}));
-        this._combatCues.push(mesh);
+      if (!mesh || mesh.userData.publicPost !== publicPost) {
+        if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); }
+        const geo=new THREE.RingGeometry(publicPost ? .975 : .86,1,64);geo.rotateX(-Math.PI/2);
+        mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color,transparent:true,depthTest:!publicPost,depthWrite:false,side:THREE.DoubleSide}));
+        mesh.userData.publicPost = publicPost;
+        // Only a public landmark requested by this team draws over fog.
+        if (publicPost) mesh.renderOrder = 10001;
+        this._combatCues[index] = mesh;
       }
       if(!mesh.parent)this.scene.add(mesh);
       mesh.visible=true;mesh.position.set(x,this.map.groundY(x,z)+.13,z);
       mesh.scale.setScalar(r);mesh.material.color.setHex(color);mesh.material.opacity=opacity;
       index++;
     };
+    if (g.conquest) {
+      const call = calledPost(g, this.myPlayer);
+      if (call) {
+        const pulse = this._portraitMotion.matches ? .5 : (g.time * .8) % 1;
+        cue(call.x, call.z, call.radius + .7 + pulse, 0x8ae1ff, .96 - pulse * .55, true);
+      }
+      const drag = this._boxDrag;
+      if (drag?.post && drag.touch && !drag.moved) {
+        const progress = Math.min(1, (performance.now() - drag.downAt) / HOLD_TO_CALL_MS);
+        if (progress > .28) cue(drag.post.x, drag.post.z, drag.post.radius * progress, 0x8ae1ff, .9, true);
+      }
+    }
     // Actual pending impacts, not event timers: pause/restore/Watch agree.
     for(const enemy of g.zombies) {
       const hit=enemy.windup;
@@ -10367,6 +10389,10 @@ class App {
       }
       // Let native buttons handle activation without also building/dodging or opening chat.
       if (e.target?.tagName === 'BUTTON' && (k === ' ' || k === 'enter')) return;
+      if (this.ui.banners?.panKey(actionFor(this.binds(), k, 'battle'))) {
+        e.preventDefault();
+        return;
+      }
       this.keys.add(k);
       if (this.game && k === 'enter' && this.netMode) {
         e.preventDefault();
@@ -10398,6 +10424,12 @@ class App {
       // Scoped: the battle loop can only ever pick an action that listens in a
       // battle. Conflict detection guarantees no two of those share a key.
       const act = actionFor(binds, k, 'battle');
+      if (act === 'menu' && this.ui.banners?.cancel()) {
+        e.preventDefault();
+        this._boxDrag = null;
+        this._paintSelectBox(null);
+        return;
+      }
       const intent = pauseIntent({ paused: this.paused, menuOpen: this.ui.pauseOpen, action: act });
       if (intent === 'resume-menu') { e.preventDefault(); this.closePauseMenu(); return; }
       if (intent === 'resume') { e.preventDefault(); this.setSpeed(0); return; }
@@ -10426,6 +10458,7 @@ class App {
           break;
         case 'attack_move':
           e.preventDefault();
+          this.ui.banners?.cancel();
           this._attackMoveArmed = !this._attackMoveArmed;
           this.ui.showFieldBanner(this._attackMoveArmed ? 'Attack-move armed. Click the ground, an enemy, or the minimap.' : 'Attack-move cancelled.', 'info', 1600);
           break;
@@ -10575,6 +10608,7 @@ class App {
         return;
       }
       if (e.button === 2 && this.pendingAbility != null) { this.pendingAbility = null; return; }
+      if (e.button === 2 && this.ui.banners?.cancel()) return;
       if (e.button === 2 || (e.button === 0 && this.pendingAbility == null && (this._attackMoveArmed || this._rallyArmed))) {
         this._issuePointerOrder(e);
         return;
@@ -10637,7 +10671,12 @@ class App {
         ? (closest > 13 || exactPlot?.kind === 'wall' || e.altKey ? exactPlot : null)
         : this._plotUnderPointer(e);
       if (startPlot) best = null;
+      const touch = e.pointerType === 'touch';
+      const calling = this.ui.banners?.calling();
+      const post = this.game.conquest && !this.paused && !this._zoneArmed && (touch || calling || e.shiftKey)
+        ? postAt(this.game, this._groundUnderPointer(e, rect, {terrainOnly:true})) : null;
       this._boxDrag={id:e.pointerId,x:e.clientX,y:e.clientY,shift:e.shiftKey,moved:false,
+        touch, calling, post, downAt: performance.now(),
         enemy:!!best?.enemy,unit:best?.unit||null,world:best?.world||null,
         zone:!!this._zoneArmed, ground:this._zoneArmed?this._groundUnderPointer(e, rect, {terrainOnly:true}):null,
         structure: startPlot && this._isSelectableBuilding(startPlot) ? startPlot : null};
@@ -10645,7 +10684,8 @@ class App {
     });
     cv.addEventListener('pointermove', (e) => {
       if (!this._boxDrag || e.pointerId !== this._boxDrag.id) return;
-      if (!this._boxDrag.moved && Math.hypot(e.clientX - this._boxDrag.x, e.clientY - this._boxDrag.y) < 5) return;
+      const threshold = this._boxDrag.touch && this._boxDrag.post ? 10 : 5;
+      if (!this._boxDrag.moved && Math.hypot(e.clientX - this._boxDrag.x, e.clientY - this._boxDrag.y) < threshold) return;
       this._boxDrag.moved = true;
       this._paintSelectBox(this._boxDrag.x, this._boxDrag.y, e.clientX, e.clientY);
     });
@@ -10654,6 +10694,11 @@ class App {
       const drag = this._boxDrag;
       this._boxDrag = null;
       this._paintSelectBox(null);
+      if (callGesture(drag, performance.now())) {
+        if (!drag.calling || this.ui.banners?.calling()) this.ui.banners?.signal(drag.post.id);
+        return;
+      }
+      if (drag.calling) return;
       if (drag.moved) {
         if (this._zoneArmed && drag.zone && drag.ground) {
           const end = this._groundUnderPointer(e, undefined, { terrainOnly: true });
@@ -11021,6 +11066,7 @@ class App {
   }
 
   _armZone() {
+    this.ui.banners?.cancel();
     if (!this.game || this.game.over || this.game.mode === 'labyrinth' || this.replay) return;
     if (!this.game.commanderBases && this.myPlayer !== 0) {
       this.ui.showFieldBanner('The host directs the shared colony crew.', 'info', 1600);
@@ -11077,6 +11123,7 @@ class App {
   }
 
   _armRally() {
+    this.ui.banners?.cancel();
     if (!this.game || this.game.over || this.game.mode === 'labyrinth') return;
     this._rallyArmed = !this._rallyArmed;
     this._attackMoveArmed = false;
@@ -11293,6 +11340,7 @@ class App {
   // aligned with the minimap: north is always north.
   _releaseBattleInput() {
     this.keys.clear();
+    this.ui.banners?.cancel();
     this._boxDrag = null;
     this._paintSelectBox(null);
   }
@@ -11687,6 +11735,7 @@ class App {
     }
     if ((h.spells?.mana ?? h.def.mana ?? 0) < spellManaCost(h,slot) || h.spells?.charges?.[slot]?.count === 0) {this.audio.deny();return;}
     if (ab.target==='point' || ab.target==='enemy') {
+      this.ui.banners?.cancel();
       this._attackMoveArmed = false;
       this._rallyArmed = false;
       this._zoneArmed = false;
@@ -11710,6 +11759,7 @@ class App {
     if (!this.game) return;
     this._finishMissionIntro();
     if (this.ui.pauseOpen) { this.closePauseMenu(); return; }
+    if (this.game.conquest) this._releaseBattleInput();
     if (!this.netMode) this.pause();
     this.ui.setMatchExit(this.netMode ? this.mpRole : null);
     this.ui.showPause(this.netMode, help, this._customBattle ? null : this._questStatus(), this._customBattle);
@@ -11755,6 +11805,7 @@ class App {
     }
     if (s === 0) this.paused = !this.paused;
     else { this.speed = this.netMode ? 1 : s; this.paused = false; }
+    if (this.game?.conquest && this.paused) this._releaseBattleInput();
     this.ui.setSpeedUI(this.speed, this.paused, this.netMode);
     this.pointerLock?.sync();
   }
@@ -11796,6 +11847,7 @@ class App {
 
   pause() {
     this.paused = true;
+    if (this.game?.conquest) this._releaseBattleInput();
     this.ui.setSpeedUI(this.speed, this.paused, this.netMode);
     this.pointerLock?.sync();
   }

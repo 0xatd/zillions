@@ -18,6 +18,7 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   page.setDefaultTimeout(100000);
   await page.goto(server.url + '/?quality=low&assetBase=', { waitUntil: 'domcontentloaded' });
+  await page.click('#a-classic');
   await page.click('#a-bots');
   await page.click('#s-start');
   await page.waitForFunction(() => __app.game?.castleBotsV2 && !__app._startLock && !__app._loadingZoom && !__app.missionIntro);

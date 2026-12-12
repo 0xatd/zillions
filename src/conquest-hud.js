@@ -1,4 +1,5 @@
 import { CAPTURE_SECONDS, WAVE_SECONDS } from './conquest.js';
+import { calledPost, orderedPostRoute, readBannerPad } from './conquest-calls.js';
 
 // Ownership, flag timers and the two fixed Keeps are public objectives.
 // Unit positions, damage, enemy casts and orders remain subject to fog.
@@ -11,6 +12,17 @@ const ink = (owner, team) => '#' + bannerInk(owner, team).toString(16);
 export function drawBanners(ctx, game, seat) {
   const team = seat >> 1;
   ctx.save();
+  const path = orderedPostRoute(game, seat);
+  if (path?.length) {
+    ctx.beginPath();
+    ctx.moveTo(...path[0]);
+    for (let i = 1; i < path.length; i++) ctx.lineTo(...path[i]);
+    ctx.lineWidth = 1.15;
+    ctx.strokeStyle = '#ffe9a6';
+    ctx.setLineDash([2, 1.5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   ctx.lineWidth = 1.2;
   ctx.strokeStyle = '#07121f';
   for (const [side, site] of game.map.sites.entries()) {
@@ -29,6 +41,16 @@ export function drawBanners(ctx, game, seat) {
     ctx.fill();
     ctx.stroke();
   }
+  const call = calledPost(game, seat);
+  if (call) {
+    ctx.beginPath();
+    ctx.arc(call.x, call.z, call.radius + 1.4, 0, Math.PI * 2);
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+    ctx.lineWidth = 1.45;
+    ctx.strokeStyle = '#8ae1ff';
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -44,31 +66,105 @@ function mount(ui, posts) {
   const call = root.querySelector('#ask-ally');
   const advise = root.querySelector('small');
   const buttons = [...root.querySelectorAll('[data-post]')];
+  let down = false;
+  const refresh = () => {
+    for (const button of buttons) {
+      button.disabled = call.disabled || (calling ? Number(button.dataset.post) < 0 : down);
+    }
+  };
+  const available = (enabled, dead) => {
+    if (call.disabled === !enabled && down === !!dead) return;
+    down = !!dead;
+    call.disabled = !enabled;
+    refresh();
+  };
   const toggle = value => {
+    if (calling === value) return;
     calling = value;
     call.setAttribute('aria-pressed', String(value));
     call.textContent = value ? 'Cancel' : 'Call ally';
     root.classList.toggle('requesting', calling);
-    if (calling) advise.textContent = 'Pick a post to call your ally there.';
+    refresh();
+    if (calling) {
+      ui.cb.onStartCall?.();
+      advise.textContent = 'Choose a banner or a circle on the field.';
+    }
   };
-  call.onclick = () => toggle(!calling);
-  for (const b of buttons) b.onclick = () => {
-    const id = Number(b.dataset.post);
-    if (!calling || id >= 0) ui.cb.onPost(id, calling);
+  const cancel = () => {
+    if (!calling) return false;
+    toggle(false);
+    return true;
+  };
+  const signal = id => {
+    if (call.hidden || call.disabled || !posts[id]) return;
+    ui.cb.onPost(id, true);
     toggle(false);
   };
+  call.title = 'Call your ally. Shift-click a post or hold it on the field. Controller Y opens calls.';
+  call.setAttribute('aria-description', call.title);
+  call.onclick = event => {
+    toggle(!calling);
+    if (event.detail) call.blur();
+  };
+  for (const b of buttons) b.onclick = event => {
+    const id = Number(b.dataset.post);
+    if (calling || (event.shiftKey && id >= 0)) signal(id);
+    else ui.cb.onPost(id, false);
+    if (event.detail) b.blur();
+  };
+  const center = buttons.find(b => b.dataset.post === '0');
+  const focused = () => root.contains(document.activeElement) && document.activeElement;
+  const navigate = direction => {
+    const enabled = [...buttons, call].filter(b => !b.hidden && !b.disabled);
+    if (!enabled.length) return;
+    const i = enabled.indexOf(focused());
+    const next = i < 0 ? (center.disabled ? enabled[0] : center)
+      : enabled[(i + direction + enabled.length) % enabled.length];
+    next.focus({ preventScroll: true });
+  };
+  const panKey = action => {
+    if (!focused()) return false;
+    if (action === 'camera_left' || action === 'camera_up') navigate(-1);
+    else if (action === 'camera_right' || action === 'camera_down') navigate(1);
+    else return false;
+    return true;
+  };
+  let previous;
+  const pollPad = enabled => {
+    const pad = Array.from(navigator.getGamepads?.() || []).find(Boolean);
+    const prior = previous;
+    previous = pad && readBannerPad(pad);
+    if (!prior || !previous || !enabled || call.disabled || call.hidden
+      || document.activeElement?.matches('input, textarea, select, [contenteditable=true]')
+      || document.querySelector('dialog[open]')) return;
+    const pressed = key => previous[key] && !prior[key];
+    if (pressed('cancel')) {
+      cancel();
+      if (focused()) document.activeElement.blur();
+    } else if (pressed('call')) {
+      toggle(!calling);
+      if (calling) center.focus({ preventScroll: true });
+    } else if (pressed('next')) navigate(1);
+    else if (pressed('previous')) navigate(-1);
+    else if (pressed('accept')) {
+      if (focused()) document.activeElement.click();
+      else navigate(1);
+    }
+  };
   ui.root.append(root);
-  return { root, buttons, call, advise, calling: () => calling };
+  return { root, buttons, call, advise, calling: () => calling, cancel, signal, panKey, pollPad, available };
 }
 
-export function updateBanners(ui, game, seat, controlling) {
+export function updateBanners(ui, game, seat, controlling, active = true) {
   const { sites, pings } = game.conquest;
-  const { root, buttons, advise, calling, call } = ui.banners ||= mount(ui, sites);
+  const { root, buttons, advise, calling, call, cancel, available } = ui.banners ||= mount(ui, sites);
   const team = seat >> 1, hero = game.heroes[seat], ping = pings?.[team];
-  const partner = ping && ping.until > game.time && ping.player !== seat ? sites[ping.site] : null;
-  const canOrder = controlling && !game.over;
-  call.hidden = !canOrder;
-  root.classList.toggle('watching', !canOrder);
+  const marked = calledPost(game, seat);
+  const canOrder = controlling && active && !game.over;
+  if (!canOrder) cancel();
+  call.hidden = !controlling;
+  available(canOrder, hero.dead);
+  root.classList.toggle('watching', !controlling);
   let nearest = null, near = Infinity;
   for (const b of buttons) {
     const id = Number(b.dataset.post);
@@ -85,7 +181,7 @@ export function updateBanners(ui, game, seat, controlling) {
         : side == null ? 'Hold 5s' : (ours ? 'Ours ' : 'Foe ') + Math.ceil(site.waveT) + 's';
       frac = site.claimant != null ? site.progress / CAPTURE_SECONDS : side == null ? 0 : 1 - site.waveT / WAVE_SECONDS;
       action = (calling() ? 'Call ally to ' : 'Attack-move to ') + site.name;
-      b.classList.toggle('help', site === partner);
+      b.classList.toggle('help', site === marked);
       b.classList.toggle('ordered', hero.orderX === site.x && hero.orderZ === site.z);
     } else {
       const hp = pct(game.hqFor(2 * side));
@@ -93,7 +189,6 @@ export function updateBanners(ui, game, seat, controlling) {
       frac = hp / 100;
       action = ours ? 'Return to your Keep' : 'Attack the enemy Keep';
     }
-    b.disabled = !canOrder || (calling() ? !site : hero.dead);
     const caption = action + ' · ' + status;
     if (b.title !== caption) {
       b.title = caption;
@@ -103,10 +198,11 @@ export function updateBanners(ui, game, seat, controlling) {
     b.style.setProperty('--ink', ink(side, team));
     b.style.setProperty('--pct', Math.min(100, Math.ceil(frac * 100)) + '%');
   }
-  const note = calling() ? 'Pick a post to call your ally there.'
+  const note = calling() ? 'Choose a banner or a circle on the field.'
     : !canOrder ? 'Destroy the enemy Keep to win.'
+    : marked && ping.player !== seat ? 'Ally needs help at ' + marked.name + '.'
+    : marked && ping.until - game.time > 9 ? 'Called your ally to ' + marked.name + '.'
     : hero.dead ? 'Return in ' + Math.ceil(hero.reviveT) + 's · You can still call your ally.'
-    : partner ? 'Ally needs help at ' + partner.name + '.'
     : ui.conquestNews?.game === game && ui.conquestNews.until > game.time ? ui.conquestNews.text
     : near < 6 && nearest.contested ? 'Clear rival heroes from the circle to capture.'
     : near < 6 && nearest.guards ? 'Defeat the guards to unlock the banner.'

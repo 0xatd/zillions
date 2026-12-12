@@ -3598,6 +3598,11 @@ export class UI {
       this.root.querySelector('#builder-toggle')?.setAttribute('aria-expanded', 'false');
     }
     this._updateBattleDetails(game, p, controls);
+    if (game.conquest && !game.over) {
+      const active = controls.canClaim ?? this.overlayHidden();
+      updateBanners(this, game, p, controls.canOrder !== false, active);
+      this.banners.pollPad(active);
+    }
     const builder=this.root.querySelector('#builder-controls'),b=game.commanderBases?game.commanderBases[p]?.crew:game.builders,sharedGuest=!game.commanderBases&&p!==0;
     builder.classList.toggle('hidden',!b||game.mode==='labyrinth'||game.over||!!this._battlePanel);
     if(b){
@@ -6377,7 +6382,6 @@ export class UI {
     }
 
     if (game.conquest && !game.over) {
-      updateBanners(this, game, p, controlling);
       drawBanners(ctx, game, p);
     }
 
