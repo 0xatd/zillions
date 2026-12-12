@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { bannerInk } from './conquest-hud.js';
-import { battleRole } from './briarford.js';
+import { battleRole, SIDE_NAMES } from './briarford.js';
 import { CAPTURE_SECONDS } from './conquest.js';
 
 const gold = 0xffc750, brass = 0xb37736, slate = 0x243243, oak = 0x73442e;
@@ -293,19 +293,22 @@ export function heroTags(app, canSee) {
     field.point = new THREE.Vector3();
     field.tags = game.heroes.map((hero, seat) => {
       const tag = document.createElement('div');
-      const mine = seat === app.myPlayer && !app.replay && app.mpRole !== 'spectator';
-      const ally = game.castleRelations.sides[seat] === (app.myPlayer >> 1);
+      const watching = app.replay || app.mpRole === 'spectator';
+      const mine = seat === app.myPlayer && !watching;
+      const side = game.castleRelations.sides[seat];
+      const ally = side === (app.myPlayer >> 1);
+      const prefix = watching ? SIDE_NAMES[side][0] + ' ' : ally ? '+ ' : '× ';
       tag.className = 'hero-standard ' + (mine ? 'self' : ally ? 'ally' : 'enemy');
       tag.setAttribute('aria-hidden','true');
       const label = document.createElement('span'), health = document.createElement('i');
       tag.append(label,health);
       app.ui.root.append(tag);
-      return { tag, label, health, mine, ally };
+      return { tag, label, health, mine, ally, prefix };
     });
   }
   const occupied = [];
   for (const [index, hero] of game.heroes.entries()) {
-    const { tag, label, health, mine, ally } = field.tags[index];
+    const { tag, label, health, mine, ally, prefix } = field.tags[index];
     if (hero.dead || game.over || (!ally && !canSee(hero))) { tag.hidden = true; continue; }
     const ndc = field.point.set(hero.x, map.groundY(hero.x,hero.z)+app._lift(hero)+3.22,hero.z).project(camera);
     if (Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z)) > 1) { tag.hidden = true; continue; }
@@ -315,7 +318,7 @@ export function heroTags(app, canSee) {
     occupied.push({x,y});
     tag.hidden = false;
     tag.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-100%)';
-    const title = (mine ? 'YOU' : (ally ? '+ ' : '× ') + hero.def.name.split(' ')[0]) + ' · ' + hero.level;
+    const title = (mine ? 'YOU' : prefix + hero.def.name.split(' ')[0]) + ' · ' + hero.level;
     if (title !== label.textContent) label.textContent = title;
     health.style.transform = 'scaleX(' + Math.max(0,hero.hp/hero.maxHp) + ')';
   }

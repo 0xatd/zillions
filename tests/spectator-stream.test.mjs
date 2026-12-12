@@ -14,10 +14,11 @@ let clock=1000;
 class Peer {
  constructor(ice){this.ice=ice;this.open=false;this.sent=[];}
  async host(){return 'offer';}
+ async connect(){}
  send(packet){this.sent.push(structuredClone(packet));this.deliver?.(structuredClone(packet));}
  destroy(){this.open=false;this.onClose?.();}
 }
-const deps={NetSession:Peer,SIM_DT,NET_STEP:2,NET_REDUNDANCY:4,NET_HISTORY:64,NET_SPECTATOR_BUFFER:1024,NET_PACE_SLOW:.94,NET_PACE_FAST:1.06,performance:{now:()=>clock},setTimeout:()=>0,clearTimeout:()=>{},adaptiveWindowTarget,consecutiveWindowCount,hasConsecutiveWindowBuffer,rememberWindow};
+const deps={NetSession:Peer,RoomRelay:Peer,setInterval:()=>0,SIM_DT,NET_STEP:2,NET_REDUNDANCY:4,NET_HISTORY:64,NET_SPECTATOR_BUFFER:1024,NET_PACE_SLOW:.94,NET_PACE_FAST:1.06,performance:{now:()=>clock},setTimeout:()=>0,clearTimeout:()=>{},adaptiveWindowTarget,consecutiveWindowCount,hasConsecutiveWindowBuffer,rememberWindow};
 function method(name){
  const start=source.search(new RegExp(`^  (?:async )?${name}\\(`,'m'));assert.ok(start>=0,`method ${name} exists`);
  const rest=source.slice(start+1),next=rest.search(/\n  (?:async )?[A-Za-z_]\w*\(/);
@@ -153,4 +154,36 @@ test('an established guest can ask its peer for a snapshot without a share link'
  guest._preparingBattlefield = true;
  assert.equal(guest._askForSnapshot(true, { manual: true }), false, 'an in-flight restore keeps its window buffer');
  assert.equal(sent.length, 1);
+});
+
+test('A public room reports the final seat on disconnect and ignores an obsolete relay', async () => {
+  const { seatConquestGuests } = await import('../src/briarford.js');
+  const messages = [];
+  const host = app('host', { msg: message => messages.push(message) });
+  Object.assign(host, {
+    netMode: false, guestHeroes: [], guestNames: [], peerUserIds: [],
+    _onKnock: method('_onKnock'), _roomRosterFromGame() {}, _syncSetupRoster() {},
+  });
+  const players = ['a','b','c'].map((user_id, index) => ({ user_id, seat: index + 2 }));
+  Object.assign(host.lobby, {
+    me: { id: 'host' }, game: { id: 'room', _players: players },
+    async refreshCurrentGameBounded() {}, touchGame() {},
+  });
+  host.ui.onlineStatus = () => {};
+  for (const from of ['c','a','b']) {
+    await host._onKnock({ from });
+    await host.onlinePending.get(from).onOpen();
+  }
+  const peer = host.peers[0];
+  seatConquestGuests(host);
+  host.netMode = host.startBarrier = true;
+  host.startReadyGuests = new Set([0, 1, 2]);
+  peer.destroy();
+  assert.deepEqual([...host.startReadyGuests], [0, 1]);
+  assert.match(messages[0], /Player 4 disconnected/);
+  host.peers[2] = new Peer();
+  host.startReadyGuests.add(2);
+  peer.destroy();
+  assert.equal(messages.length, 1);
+  assert.equal(host.startReadyGuests.size, 3);
 });

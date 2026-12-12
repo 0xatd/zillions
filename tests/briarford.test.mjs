@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { battleRole, bannerHero, conquestZoom, fieldTeam, seatConquestGuests } from '../src/briarford.js';
 import { HEROES, CONQUEST_ID, levelById, SIM_DT } from '../src/config.js';
 import { Game } from '../src/game.js';
+import { updateBanners } from '../src/conquest-hud.js';
 import { TerrainField } from '../src/terrain.js';
 import { guestCommand } from '../src/multiplayer-command.js';
 import { chatName, chatSender, hidePlayer, hiddenPlayer, relayChat, restorePlayers } from '../src/player-comfort.js';
@@ -90,4 +91,32 @@ test('Match chat assigns identity on the host, drops email-shaped labels and sup
     assert.ok(!hiddenPlayer('local-account'));
     assert.equal(values.size,0);
   } finally { delete globalThis.localStorage; }
+});
+
+test('Watch labels describe the two sides. Player orders return when a new match begins', () => {
+  const node = () => ({
+    classList: { toggle() {} }, style: { setProperty() {} },
+    getAttribute(k) { return this[k]; }, setAttribute(k,v) { this[k] = v; },
+    querySelector(k) { return this[k] ||= {}; },
+  });
+  const buttons = [-1, 0, 1, 2, -2].map(post => ({ ...node(), dataset: {post} }));
+  const ui = { banners: { buttons, root: node(), advise: {}, call: {}, cancel() {}, calling: () => false, available() {} } };
+  const game = {
+    hqFor: seat => ({hp: seat ? 70 : 30, maxHp: 100}), heroes: [{x:0,z:0}], time: 35,
+    conquest: { sites: [
+      {name:'Center',owner:0,waveT:9}, {name:'North',owner:1,waveT:4}, {name:'South',claimant:1,progress:2},
+    ] },
+  };
+  updateBanners(ui, game, 0, false);
+  assert.ok(ui.banners.call.hidden);
+  assert.deepEqual(buttons.map(b => b['aria-label']), [
+    'West Keep · 30%', 'Center · Next wave · West 9s', 'North · Next wave · East 4s',
+    'South · Capturing · East 3s', 'East Keep · 70%',
+  ]);
+  updateBanners(ui, game, 0, true);
+  assert.ok(!ui.banners.call.hidden);
+  assert.equal(buttons[0].b.textContent, 'Defend');
+  assert.equal(buttons[4].b.textContent, 'Siege');
+  assert.match(buttons[1]['aria-label'], /Attack-move.*Ours/);
+  assert.match(buttons[2]['aria-label'], /Attack-move.*Foe/);
 });

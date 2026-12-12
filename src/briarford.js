@@ -1,5 +1,7 @@
 import { conquestRoster } from './conquest.js';
 
+export const SIDE_NAMES = ['West', 'East'];
+
 // Shared presentation data for the opening, command strip and battle report.
 // These titles describe the existing kits. Stable hero keys still travel on the wire.
 const roles = {

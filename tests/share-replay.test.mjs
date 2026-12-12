@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
-import { SIM_DT, levelById } from '../src/config.js';
+import { CONQUEST_ID, SIM_DT, levelById } from '../src/config.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { LOBBY_PROTOCOL_VERSION, roomCompatibility } from '../src/online.js';
 import { SIM_HASH_SALT } from '../src/lockstep-hash.js';
@@ -11,7 +11,7 @@ import {
   SIM_VERSION, SHARE_LIMITS, boardReplayId, buildShareReplay, decideReplayPublish,
   openReplay, playReplayTo, replayProblem, replayShare, shareReplayFromDaily, validateShareReplay,
 } from '../src/share-replay.js';
-import { processReplayPublish, processReplayRead } from '../api/replay.js';
+import { processReplayPublish, processReplayRead, supabaseReplayStore } from '../api/replay.js';
 import { replayPageHtml, replayPageModel } from '../api/replay-page.js';
 import { walkAndClaim } from './helpers/claim.mjs';
 
@@ -162,6 +162,26 @@ test('the share route stores a guest replay once and refuses a stale simulation'
   assert.match(replayPageHtml(page), /<base href="\/">/);
   assert.match(replayPageHtml(page), /href="\/briarford\.css"/);
   assert.equal(replayPageModel({ id: 'nope', origin: 'https://zillions.taborlin.co', row: null }).status, 404);
+});
+
+test('Conquest links use the stored level, without loading the full recording or misreporting a draw', async () => {
+  for (const won of [false, true]) {
+    const store = supabaseReplayStore({
+      url: 'https://example.invalid', serviceKey: 'test',
+      async fetchImpl(url) {
+        const fields = new URL(url).searchParams.get('select').split(',');
+        assert.ok(fields.includes('level_id'));
+        assert.ok(!fields.includes('body'));
+        return { ok: true, json: async () => [{ mode: 'campaign', level_id: CONQUEST_ID, hero: 'sniper', won, seed: 42 }] };
+      },
+    });
+    const id = 'ABCDEFGH';
+    const page = replayPageModel({ id, origin: 'https://example.invalid', row: await store.preview(id) });
+    assert.match(page.title, /Conquest at Briarford/);
+    assert.match(page.description, /2v2 Conquest · seed 42/);
+    assert.doesNotMatch(page.description, /campaign|city|won|victory|defeat/i);
+    assert.match(replayPageHtml(page), /og:title" content="Zillions replay — Conquest at Briarford"/);
+  }
 });
 
 test('publish limits reject an oversized body and a full hour, and keep a duplicate', () => {

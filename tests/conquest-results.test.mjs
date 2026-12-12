@@ -51,3 +51,19 @@ test('Only eligible local matches offer bot rematches and switching to friends',
   assert.doesNotMatch(seed, /b-conquest-invite|rematch|Campaign|rewards/);
   assert.match(seed, /Back to title/);
 });
+
+test('Watching a Conquest match reports the actual winner without adopting a player or their actions', () => {
+  const stale = { invite: 'guest', rematch: true, career: { unavailable: true }, seedRun: true };
+  for (const [alive, headline, summary] of [
+    [0, 'Draw', 'Both Keeps fell.'],
+    [3, 'West wins', 'The East Keep fell.'],
+    [12, 'East wins', 'The West Keep fell.'],
+  ]) {
+    const html = conquestResultsHtml(battle(alive), -1, stale, String);
+    assert.ok(html.includes('<h1>' + headline + '</h1>'));
+    assert.ok(html.includes(summary));
+    assert.match(html, /Player 1[\s\S]+Player 2[\s\S]+Player 3[\s\S]+bot/);
+    assert.match(html, /Back to title/);
+    assert.doesNotMatch(html, /Your|You|Rival|Ally|Victory|Defeat|Practice|record|Play again|Share replay|Invite friends/i);
+  }
+});

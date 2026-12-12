@@ -1,6 +1,6 @@
 import { DIFFICULTY, HEROES } from './config.js';
 import { formatTime } from './utils.js';
-import { battleRole } from './briarford.js';
+import { battleRole, SIDE_NAMES } from './briarford.js';
 import { castleSideResult } from './castle-relations.js';
 
 // The game-level win flag belongs to seat zero. A guest may be defending
@@ -8,10 +8,13 @@ import { castleSideResult } from './castle-relations.js';
 export function conquestReport(game, seat) {
   const { sides } = game.castleRelations;
   const result = castleSideResult(game.castleRelations);
-  const side = sides[seat];
+  // Watch uses seat zero's camera but has no seat in the battle.
+  const watching = seat === -1;
+  const side = watching ? 0 : sides[seat];
+  const winner = sides[result?.winners[0]];
   const won = !!result?.winners.includes(seat);
   const teams = [side, 1 - side].map(team => ({
-    name: team === 0 ? 'West' : 'East',
+    name: SIDE_NAMES[team],
     captures: game.conquest.captures[team],
     reinforcements: game.conquest.reinforcements[team],
     members: game.heroes.flatMap((hero, index) => {
@@ -19,28 +22,31 @@ export function conquestReport(game, seat) {
       const difficulty = DIFFICULTY[game.computerSeats[index]];
       return [{
         name: hero.def.name, key: hero.key,
-        label: index === seat ? 'You' : difficulty ? difficulty.label + ' bot' : team === side ? 'Ally' : 'Rival',
+        label: index === seat ? 'You' : difficulty ? difficulty.label + ' bot'
+          : watching ? `Player ${index + 1}` : team === side ? 'Ally' : 'Rival',
         kills: hero.heroKills || 0, deaths: hero.heroDeaths || 0, assists: hero.heroAssists || 0,
       }];
     }),
   }));
   return {
-    teams, won, draw: !!result?.draw,
-    outcome: result?.draw ? 'Both Keeps fell.' : won ? `Your team destroyed the ${teams[1].name} Keep.` : `The ${teams[0].name} Keep fell.`,
+    teams, watching, won, draw: !!result?.draw,
+    headline: result?.draw ? 'Draw' : watching ? SIDE_NAMES[winner] + ' wins' : won ? 'Victory' : 'Defeat',
+    outcome: result?.draw ? 'Both Keeps fell.' : won ? `Your team destroyed the ${teams[1].name} Keep.` : `The ${SIDE_NAMES[1 - winner]} Keep fell.`,
   };
 }
 
-export function conquestResultsHtml(game, seat, { invite, rematch, career, seedRun }, escape) {
-  const { teams, won, draw, outcome } = conquestReport(game, seat);
-  return `<div class="panel endpanel conquest-results ${draw ? 'draw' : won ? 'win' : 'lose'}">
+export function conquestResultsHtml(game, seat, options, escape) {
+  const { teams, watching, won, draw, headline, outcome } = conquestReport(game, seat);
+  const { invite, rematch, career, seedRun } = watching ? {} : options;
+  return `<div class="panel endpanel conquest-results ${draw ? 'draw' : watching ? 'watching' : won ? 'win' : 'lose'}">
     <p class="result-map">Briarford · 2 vs 2 · ${formatTime(game.time)}</p>
-    <h1>${draw ? 'Draw' : won ? 'Victory' : 'Defeat'}</h1>
+    <h1>${headline}</h1>
     <p class="conquest-outcome">${outcome}</p>
     <table class="conquest-score" aria-label="Battle report">
       <thead><tr><th scope="col">Hero</th><th scope="col">Kills</th><th scope="col">Deaths</th><th scope="col">Assists</th></tr></thead>
       ${teams.map((team, i) => `<tbody>
         <tr class="conquest-side"><th colspan="4" scope="rowgroup">
-          <span>${team.name} · ${i ? 'Rivals' : 'Your team'}</span>
+          <span>${team.name}${watching ? '' : i ? ' · Rivals' : ' · Your team'}</span>
           <span>${team.captures} ${team.captures === 1 ? 'capture' : 'captures'} · ${team.reinforcements} troops from posts</span>
         </th></tr>
         ${team.members.map(member => `<tr class="conquest-player">
@@ -56,7 +62,7 @@ export function conquestResultsHtml(game, seat, { invite, rematch, career, seedR
       ${invite ? '<button class="startbtn primary" id="b-invite-rematch" type="button">Play again</button>' : ''}
       ${rematch ? `<button class="startbtn primary" id="b-siege-rematch" type="button">Play again</button>
         <button class="startbtn" type="button" id="b-conquest-invite">Invite friends</button>` : ''}
-      ${Array.isArray(game.inputLog) ? '<button class="startbtn" id="b-share-replay" type="button">Share replay</button>' : ''}
+      ${!watching && Array.isArray(game.inputLog) ? '<button class="startbtn" id="b-share-replay" type="button">Share replay</button>' : ''}
       <button class="startbtn" id="b-restart" type="button">Back to title</button>
     </div>
     <p id="replay-share-note" class="tagline hidden"></p>

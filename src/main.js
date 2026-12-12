@@ -547,7 +547,7 @@ class App {
       onAlliance: to => this.issue({t:'diplomacy',p:this.myPlayer,to,action:'offer'}),
       onStance: (s) => s === 'rally' ? this._armRally() : this._orderStance(s),
       onRestart: () => this._restartOrReturn(),
-      resultSeat: () => this.myPlayer,
+      resultSeat: () => this.game?.conquest && this.mpRole === 'spectator' ? -1 : this.myPlayer,
       onConquestInvite: () => this._inviteFromConquest(),
       inviteRematchRole: game => game === this.game && this._canInviteRematch() ? this.mpRole : null,
       onInviteRematch: () => this._inviteRematch(),
@@ -7309,21 +7309,21 @@ class App {
     peer.onMessage = (m) => { const live = this.peers.indexOf(peer); if (live >= 0) this._onHostMsg(live, m); };
     peer.onClose = () => {
       clearInterval(peer.offerRetry);
-      if (this.startBarrier) this.startReadyGuests.delete(this.peers.indexOf(peer));
       if (this.onlinePending?.get(sig.from) === peer) this.onlinePending.delete(sig.from);
-      if (this.netMode && this.game && !this.game.over && this.peers[idx] === peer) {
-        this.game.msg(`⚠️ Player ${idx + 2} disconnected — their hero fights on until they return.`, 'warn');
+      // Handshakes can complete out of order and the lobby can reseat peers.
+      const liveIdx = this.peers.indexOf(peer);
+      if (liveIdx < 0) return;
+      if (this.startBarrier) this.startReadyGuests.delete(liveIdx);
+      if (this.netMode && this.game && !this.game.over) {
+        this.game.msg(`⚠️ Player ${liveIdx + 2} disconnected — their hero fights on until they return.`, 'warn');
       } else if (!this.netMode) {
-        const liveIdx = this.peers.indexOf(peer);
-        if (liveIdx >= 0) {
-          this.peers.splice(liveIdx, 1);
-          this.guestHeroes.splice(liveIdx, 1);
-          this.guestNames.splice(liveIdx, 1);
-          this.guestCmdQueues.splice(liveIdx, 1);
-          this.peerUserIds.splice(liveIdx, 1);
-          this.lobby?.refreshCurrentGame().catch(() => {});
-          this._syncSetupRoster();
-        }
+        this.peers.splice(liveIdx, 1);
+        this.guestHeroes.splice(liveIdx, 1);
+        this.guestNames.splice(liveIdx, 1);
+        this.guestCmdQueues.splice(liveIdx, 1);
+        this.peerUserIds.splice(liveIdx, 1);
+        this.lobby?.refreshCurrentGame().catch(() => {});
+        this._syncSetupRoster();
       }
     };
     this.onlinePending.set(sig.from, peer);
@@ -13104,8 +13104,14 @@ class App {
           if(g.castleRelations){
             if(this.replay){this._noteReplayEnd();break;}
             const result=castleSideResult(g.castleRelations),won=result?.winners.includes(this.myPlayer)??false;
-            if(won)this.audio.victory();else this.audio.defeat();this.pause();this._recordGameEnd(won);
-            this.ui.showEnd(won,g.stats,g.threatLevel,g.levelId,g.mode,0,this._endExtras,g);break;
+            const watching = g.conquest && this.mpRole === 'spectator';
+            if (!watching) {
+              if (won) this.audio.victory();
+              else this.audio.defeat();
+            }
+            this.pause();
+            this._recordGameEnd(won);
+            this.ui.showEnd(won,g.stats,g.threatLevel,g.levelId,g.mode,0,watching ? null : this._endExtras,g);break;
           }
           if(e.type==='defeat'){
             if(this.replay){this._noteReplayEnd();break;}
@@ -13247,7 +13253,8 @@ class App {
       const nearby=g?.zombies?.filter(z=>!z.dead && hearingGain(listener,z)>0).length || 0;
       if (nearby >= 2) this._audioCombatUntil=t+5;
       const battleCue = this.castleScore.update(g, nearby, this.myPlayer);
-      this.audio.updateScene({inMatch:!!g,over:g?.over,won:localScoreWin(g, this.myPlayer),phase:g?.phase,
+      const watchingResult = g?.conquest && g.over && this.mpRole === 'spectator';
+      this.audio.updateScene({inMatch:!!g && !watchingResult,over:g?.over,won:localScoreWin(g, this.myPlayer),phase:g?.phase,
         castleCue: g ? battleCue : 'preparation',biome:g?.level?.theme?.terrain,combat:!!g && t<(this._audioCombatUntil || 0),
         select:!!document.querySelector('#screen-setup:not(.hidden)')});
     }

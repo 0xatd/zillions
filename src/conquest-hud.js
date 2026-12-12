@@ -1,3 +1,4 @@
+import { SIDE_NAMES } from './briarford.js';
 import { CAPTURE_SECONDS, WAVE_SECONDS } from './conquest.js';
 import { calledPost, orderedPostRoute, readBannerPad } from './conquest-calls.js';
 
@@ -165,6 +166,8 @@ export function updateBanners(ui, game, seat, controlling, active = true) {
   call.hidden = !controlling;
   available(canOrder, hero.dead);
   root.classList.toggle('watching', !controlling);
+  const group = controlling ? 'Conquest orders' : 'Conquest objectives';
+  if (root.getAttribute('aria-label') !== group) root.setAttribute('aria-label', group);
   let nearest = null, near = Infinity;
   for (const b of buttons) {
     const id = Number(b.dataset.post);
@@ -175,21 +178,31 @@ export function updateBanners(ui, game, seat, controlling, active = true) {
     if (site) {
       const d = Math.hypot(site.x - hero.x, site.z - hero.z);
       if (d < near) { nearest = site; near = d; }
-      status = site.contested ? 'Contested'
-        : site.guards ? site.guards + (site.guards === 1 ? ' guard' : ' guards')
-        : site.claimant != null ? (site.claimant === team ? 'Taking ' : 'Losing ') + Math.ceil(CAPTURE_SECONDS - site.progress) + 's'
-        : side == null ? 'Hold 5s' : (ours ? 'Ours ' : 'Foe ') + Math.ceil(site.waveT) + 's';
+      if (site.contested) status = 'Contested';
+      else if (site.guards) status = site.guards + (site.guards === 1 ? ' guard' : ' guards');
+      else if (site.claimant != null) {
+        const taking = !controlling ? SIDE_NAMES[site.claimant] : site.claimant === team ? 'Taking' : 'Losing';
+        status = taking + ' ' + Math.ceil(CAPTURE_SECONDS - site.progress) + 's';
+      } else if (side == null) status = controlling ? 'Hold 5s' : 'Neutral';
+      else {
+        const owner = !controlling ? SIDE_NAMES[side] : ours ? 'Ours' : 'Foe';
+        status = owner + ' ' + Math.ceil(site.waveT) + 's';
+      }
       frac = site.claimant != null ? site.progress / CAPTURE_SECONDS : side == null ? 0 : 1 - site.waveT / WAVE_SECONDS;
-      action = (calling() ? 'Call ally to ' : 'Attack-move to ') + site.name;
-      b.classList.toggle('ordered', hero.orderX === site.x && hero.orderZ === site.z);
+      action = controlling ? (calling() ? 'Call ally to ' : 'Attack-move to ') + site.name
+        : site.name + (site.claimant != null ? ' · Capturing' : side != null ? ' · Next wave' : '');
+      b.classList.toggle('ordered', controlling && hero.orderX === site.x && hero.orderZ === site.z);
     } else {
       const hp = pct(game.hqFor(2 * side));
       status = hp + '%';
       frac = hp / 100;
-      action = ours ? 'Return to your Keep' : 'Attack their Keep. Go with your waves to survive the towers.';
+      const label = controlling ? (ours ? 'Defend' : 'Siege') : SIDE_NAMES[side];
+      const title = b.querySelector('b');
+      if (title.textContent !== label) title.textContent = label;
+      action = !controlling ? label + ' Keep' : ours ? 'Return to your Keep' : 'Attack their Keep. Go with your waves to survive the towers.';
     }
     if (calling() && id < 0) action = id === -1 ? 'Call ally to defend' : 'Call ally to siege';
-    b.classList.toggle('help', id === marked?.id);
+    b.classList.toggle('help', controlling && id === marked?.id);
     const caption = action + ' · ' + status;
     if (b.getAttribute('aria-label') !== caption) {
       b.setAttribute('aria-label', caption);
@@ -200,6 +213,7 @@ export function updateBanners(ui, game, seat, controlling, active = true) {
   }
   const request = marked && (marked.id === -2 ? 'Siege ' : marked.id === -1 ? 'Defend ' : 'Help at ') + marked.name;
   const note = calling() ? 'Choose Defend, Siege or a post. Repeat an ally’s call to agree.'
+    : !controlling ? 'A post sends troops every ' + WAVE_SECONDS + 's. The last Keep standing wins.'
     : !canOrder ? 'Destroy the enemy Keep to win.'
     : marked && ping.ack && ping.until - game.time > 8 ? 'Agreed · ' + request
     : marked && !ping.ack && ping.player !== seat ? 'Ally needs help · ' + request

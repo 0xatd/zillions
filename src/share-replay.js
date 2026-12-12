@@ -10,7 +10,7 @@ import { BATTLE_VERSION } from './battle-versions.js';
 // match ran. SIM_VERSION is the gate: a replay from another simulation is
 // refused before any step runs, so an old log cannot desync a new build.
 // Bump SIM_VERSION when a simulation change can alter a result.
-import { CASTLE_FLAGSHIP_ID, SIM_DT, HEROES, CULTURE_ARMIES, DIFFICULTY, levelById, isLabyrinthLevel } from './config.js';
+import { CASTLE_FLAGSHIP_ID, CONQUEST_ID, SIM_DT, HEROES, CULTURE_ARMIES, DIFFICULTY, levelById, isLabyrinthLevel } from './config.js';
 import { TerrainField } from './terrain.js';
 import { Game, clearingYardsForSave } from './game.js';
 import { setFogViewer } from './fog-of-war.js';
@@ -302,6 +302,12 @@ export function shareReplayFromDaily(dailyReplay, { won = false } = {}) {
 }
 
 export function replayPreview(replay) {
+  // The stored win flag is West's. A false flag also covers draws and
+  // unfinished recordings, so describe the matchup without claiming a winner.
+  if (replay?.levelId === CONQUEST_ID) return {
+    title: 'Zillions replay — Conquest at Briarford',
+    description: `2v2 Conquest · seed ${replay.seed >>> 0} · Watch West and East fight for three posts and siege the opposing Keep.`,
+  };
   const names = leaderKeys(replay?.leaders).map((key) => HEROES[key]?.name || key);
   const who = names.length ? names.join(', ') : 'a siege';
   const title = `Zillions replay — ${who}`.slice(0, 80);
