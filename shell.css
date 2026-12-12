@@ -1631,15 +1631,31 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
 /* Keep the camp and spending buttons between Orders and the minimap.
    Fit the hero and abilities in one row so the lesson has room. */
 @media (min-width:500px) and (max-width:760px) and (max-height:500px) {
-  #ui:has(.siege-lesson:not(.hidden), #field-orders) #command-deck.armored-console {
-    & #actionbar .actionmain {grid-template-columns:150px minmax(0,1fr) 72px; grid-template-rows:60px;}
+  #ui:has(.siege-lesson:not(.hidden), #field-orders, .town-founding:not(.hidden) #siege-orders:not(.hidden)) #command-deck.armored-console {
+    & #actionbar .actionmain {grid-template-columns:144px minmax(0,1fr) 110px; grid-template-rows:60px;}
     & .hud-actions {grid-area:1/2;}
     & .hud-inventory {grid-area:1/3;}
+    & .hud-inventory .hud-kicker {line-height:10px;}
+    & :is(#a-items,#a-pack) {grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:1px;}
   }
   #ui .siege-lesson {z-index:29;}
+  #ui:has(.town-founding:not(.hidden) #siege-orders:not(.hidden)) {
+    & #site-claim:not([hidden]) {
+      top:64px; left:calc(50% + 40px); padding:4px; width:calc(100vw - 288px); max-width:300px;
+      grid-template-columns:minmax(0,1fr) 76px; align-items:center; gap:1px;
+    }
+    & #site-claim button {grid-area:1/2/3/3;}
+    & .siege-lesson {padding:3px; max-height:68px; overflow:auto;}
+    & .siege-lesson #coach-kicker {display:none;}
+    & .siege-lesson #coach-title {font-size:11px;}
+    & .siege-lesson #coach-skip {top:0; right:1px;}
+    & .siege-lesson #coach-body {line-height:11px; margin:2px 0;}
+    &:has(#site-claim:not([hidden])) :is(#hero-indicator,#toasts .toast-info) {display:none;}
+  }
+  #ui:has(.siege-lesson:not(.hidden)) #buildhint {display:none;}
   #ui:has(.siege-lesson:not(.hidden)):has(#field-orders) {
     & :is(#messages,#toasts) {top:86px; left:8px; right:auto; bottom:auto; width:168px;}
-    & :is(.msg,.toast) {padding:3px; font-size:11px; line-height:13px;}
+    & :is(.msg,.toast) {padding:1px 3px; font-size:11px; line-height:11px;}
   }
   #ui:has(#field-orders) .siege-lesson,
   #ui .siege-lesson:has(#coach-action:not(.hidden)) {
@@ -1649,6 +1665,7 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
     & #coach-body {font-size:11px; line-height:13px; margin:0;}
     & #coach-action {margin-top:3px;}
     & #coach-skip {top:auto; bottom:4px; height:40px;}
+    &:has(#coach-action.hidden) #coach-body {padding-right:68px;}
   }
 }
 

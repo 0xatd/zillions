@@ -33,7 +33,8 @@ try {
         await page.waitForTimeout(400);
         await shot(name);
         const blocked = await page.evaluate(() => {
-          const controls = document.querySelectorAll('#coach-action, #coach-skip, .field-toggle');
+          const controls = document.querySelectorAll('#coach-action, #coach-skip, .field-toggle'
+            + (innerWidth === 568 ? ', .hud-inventory button' : ''));
           return [...controls].filter(button => {
             const b = button.getBoundingClientRect();
             return b.top < 0 || b.bottom > innerHeight || (button.id === 'coach-action' && b.height < 40)
@@ -55,6 +56,15 @@ try {
       await start();
       const site = await page.locator('#site-claim b').innerText();
       await page.waitForFunction(name => document.querySelector('#coach-body').innerText.includes(name), site);
+      if (touch) {
+        await page.setViewportSize({ width: 568, height: 320 });
+        await page.waitForTimeout(400);
+        await shot('claim');
+        const claim = await page.locator('#site-claim button').boundingBox();
+        const deck = await page.locator('#command-deck').boundingBox();
+        assert.ok(claim.y + claim.height <= deck.y, 'Claim hidden under the command deck');
+        await page.setViewportSize(viewport);
+      }
       await shot('claim');
       await press('#site-claim button');
       await page.waitForFunction(() => document.querySelector('#coach-action').textContent === 'View Militia Camp');
