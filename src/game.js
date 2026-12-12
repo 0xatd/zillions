@@ -275,6 +275,11 @@ export class Game {
     this.builders = null;
     this.builderOpening = (snap ? snap.builderOpening === true : opts.builderOpening === true)
       && !opts.worldArmy?.length && supportsBuilderOpening(this.level, this.mode);
+    // Persist the simulation ruleset so old saves keep their original control
+    // and placement logic, including when an unclaimed town is founded later.
+    this.castleBotsV2 = !!(this.level.castleFlagship && this.builderOpening
+      && (this.mode === 'campaign' || this.mode === 'battle-or-ally')
+      && (!snap || snap.castleBotsV2 === true));
     this.armyRally = null;
     this.worldArmy = !this.level.castleFlagship && Array.isArray(opts.worldArmy) ? opts.worldArmy.slice(0,4).map(n=>Math.max(0,Math.min(40,Math.floor(Number(n)||0)))) : [];
     this.expeditionLosses = this.worldArmy.map(()=>0);
@@ -434,6 +439,7 @@ export class Game {
   snapshot() {
     return {
       v: SNAPSHOT_VERSION, seed: this.map.seed, diff: this.diffKey, heroKeys: this.heroKeys, level: this.levelId, mode: this.mode,
+      ...(this.castleBotsV2 ? { castleBotsV2: true } : {}),
       ...(this.level.laneDuel || Object.keys(this.computerSeats).length ? { computerSeats: { ...this.computerSeats } } : {}),
       culture: this.culture,
       ...(this.protectedEconomy ? { protectedEconomy: true } : {}),
@@ -1346,7 +1352,7 @@ export class Game {
   _sitePlots(siteIdx,p,expansion=false){
     if (this.level.laneTest) return laneTestPlots(this.level.laneDuel ? p : null, this.map.size);
     const site=this.map.sites[siteIdx];
-    const plots=generatePlots(this.map, site, { levelId: this.levelId, siteIdx, mode: this.mode, longSiege:this.ironRain?.longSiege, castlePlanVersion:this.castlePlanVersion,wickOak:this.wickOak,prismShelf:this.prismShelf,heronFerry:this.heronFerry,blueLung:this.blueLung,lanternWhale:this.lanternWhale,mourningLoom:this.mourningLoom,siphonCrown:this.siphonCrown,starling:this.starling,emberVault:this.emberVault,stormglass:this.stormglass,ravineSections:this.ravineSections,ravineGates:this.ravineGates,ledger:this.ledger,orchard:this.orchard,harpSections:this.harpSections,cutNorthThroat:this.cutNorthThroat,gripBastions:this.gripBastions,rainJar:this.rainJar,hartsTable:this.hartsTable,letterwing:this.letterwing,stoneFace:this.stoneFace,redKilns:this.redKilns,nightDial:this.nightDial,gripWorks:this.gripWorks,pearlBell:this.pearlBell,emptySaddle:this.emptySaddle,ninthDescent:this.ninthDescent,paintedGiant:this.paintedGiant,violetStair:this.violetStair,bellTrench:this.bellTrench,rotaryYard:this.rotaryYard,protectedGateTowers:this.protectedGateTowers,protectedEconomy:this.protectedEconomy,assemblySections:this.assemblySections,keelSections:this.keelSections,cutSections:this.cutSections,millGates:this.millGates,millSections:this.millSections,northBaySalvage:this.northBaySalvage,baySections:this.baySections,northBayLock:this.northBayLock });
+    const plots=generatePlots(this.map, site, { levelId: this.levelId, siteIdx, mode: this.mode, longSiege:this.castleBotsV2 || this.ironRain?.longSiege, castlePlanVersion:this.castlePlanVersion,wickOak:this.wickOak,prismShelf:this.prismShelf,heronFerry:this.heronFerry,blueLung:this.blueLung,lanternWhale:this.lanternWhale,mourningLoom:this.mourningLoom,siphonCrown:this.siphonCrown,starling:this.starling,emberVault:this.emberVault,stormglass:this.stormglass,ravineSections:this.ravineSections,ravineGates:this.ravineGates,ledger:this.ledger,orchard:this.orchard,harpSections:this.harpSections,cutNorthThroat:this.cutNorthThroat,gripBastions:this.gripBastions,rainJar:this.rainJar,hartsTable:this.hartsTable,letterwing:this.letterwing,stoneFace:this.stoneFace,redKilns:this.redKilns,nightDial:this.nightDial,gripWorks:this.gripWorks,pearlBell:this.pearlBell,emptySaddle:this.emptySaddle,ninthDescent:this.ninthDescent,paintedGiant:this.paintedGiant,violetStair:this.violetStair,bellTrench:this.bellTrench,rotaryYard:this.rotaryYard,protectedGateTowers:this.protectedGateTowers,protectedEconomy:this.protectedEconomy,assemblySections:this.assemblySections,keelSections:this.keelSections,cutSections:this.cutSections,millGates:this.millGates,millSections:this.millSections,northBaySalvage:this.northBaySalvage,baySections:this.baySections,northBayLock:this.northBayLock });
     if (!this.commanderBases && !expansion) return plots;
     // Adjacent authored layouts occasionally reuse the same masonry or farm.
     // The first claim reserves that footprint, including its not-yet-built plots.
@@ -4279,6 +4285,7 @@ export class Game {
     if(this.commanderBases)this.commanderBases[p].stance=st;else this.stance=st;
     if (st === 'defend') this._anchorDefense(p, true);
     if (st !== 'attack') for (const u of this.units) if (!u.hero && (!this.commanderBases || u.ownerSeat===p)) { u.route = null; u.targetGi = -1; u.gateExit = false; }
+    if (this.castleBotsV2 && this.computerSeats[p]) return;
     const who = h && h.def ? h.def.name.split(' ')[0] : null;
     this.msg(st === 'defend'
       ? `🛡️ ${who ? who + ' anchors the defense' : 'The army falls back'} — hold the line at the Keep and forward posts.`
@@ -6622,6 +6629,13 @@ export class Game {
   }
 
   _updateUnits(dt) {
+    // Once a hero starts a visible Keep raid, Follow squads can close the
+    // last few tiles instead of holding formation behind a ranged commander.
+    const raids = this.castleBotsV2 && this.castleRelations ? this.heroes.map((h, p) => {
+      if (h.dead || h.raidSeat == null || this.stanceFor(p) !== 'guard') return null;
+      const b = raidTarget(this, p, h.raidSeat, false, h.raidSite);
+      return b && dist2(h.x, h.z, b.cx, b.cz) <= HERO_VISION_RADIUS ** 2 ? b : null;
+    }) : null;
     const combinedArms = combinedArmsFor(this.levelId, this.mode);
     for (const u of this.units) {
       // Temporary allies (Tiger's clones, Aaron's spirit sentinel) expire on
@@ -6651,6 +6665,7 @@ export class Game {
         continue;
       }
 
+      let squadTarget = null;
       if (!u.hero) {
         if(tickDeck(this,u,dt)){} else if (u.holdOrder && (this.stanceFor(u.ownerSeat) === 'guard' || this.stanceFor(u.ownerSeat) === 'attack')) {
           // Long Siege lets the player detach a squad to hold an approach.
@@ -6677,7 +6692,14 @@ export class Game {
             const d = dist2(u.x, u.z, hh.x, hh.z);
             if (d < hd) { hd = d; h = hh; }
           }
-          if (h) {
+          const raid = raids?.[u.ownerSeat];
+          if (h && raid?.alive && !u.temp && dist2(u.x, u.z, h.x, h.z) <= 22 ** 2) {
+            squadTarget = raid;
+            const dx = raid.cx - u.x, dz = raid.cz - u.z, d = Math.hypot(dx, dz);
+            u.facing = Math.atan2(dx, dz);
+            u.moving = d > u.def.range + raid.size * .45
+              && this._moveActor(u, dx / d, dz / d, u.def.speed, dt, raid.cx, raid.cz);
+          } else if (h) {
             const facingX = Math.sin(h.facing || 0), facingZ = Math.cos(h.facing || 0);
             const [ox, oz] = this._formationOffset(u, facingX, facingZ, 1.05);
             const tx = h.x - facingX * 2.1 + ox, tz = h.z - facingZ * 2.1 + oz;
@@ -6722,7 +6744,7 @@ export class Game {
       const haste = u.hasteT > 0 ? (u.hasteMult || 1) : 1;
       if(this.castleRelations){
         const p=unitSeat(this,u),range=u.hero?this.heroRange(u):u.def.range;
-        const keep=u.hero && u.raidSeat!=null ? raidTarget(this,p,u.raidSeat,false,u.raidSite) : null;
+        const keep=u.hero && u.raidSeat!=null ? raidTarget(this,p,u.raidSeat,false,u.raidSite) : squadTarget;
         const target=keep && Math.hypot(keep.cx-u.x,keep.cz-u.z)<=range+keep.size*.5 ? keep :
           (this.hqFor(p) && rivalContact(this,p,u.x,u.z,range));
         if(target){

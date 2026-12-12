@@ -40,6 +40,7 @@ export function stateHash(g) {
   let h = (7 * 31 + salt) | 0;
   if (g.mode === 'survival') h = (h * 31 + (g.steps | 0)) | 0; // post-conquest reinforcement clock
   if (g.protectedEconomy) h = (h * 31 + 1) | 0;
+  if (g.castleBotsV2) h = (h * 31 + 60) | 0;
   if (g.computerSeats && Object.keys(g.computerSeats).length) h = (h * 31 + hashString(JSON.stringify(g.computerSeats))) | 0;
   if(g.castleRelations)h=(h*31+hashString(JSON.stringify([g.castleRelations,g.heroes.map(u=>u.raidSeat!=null?[u.raidSeat,u.raidSite??null]:null)])))|0;
   if(g.commanderBases){
