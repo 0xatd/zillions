@@ -21,6 +21,61 @@ test('private relay proves both directions; retries a dropped chunk without dupl
 test('relay refuses invalid identities before creating channels',()=>{
  assert.throws(()=>new RoomRelay({}, {room:'other:room',self:id(2),remote:id(3),session:id(4)}),/Invalid/);
 });
+// Model the actual filters so stale rows cannot pass by virtue of the mock.
+function roomLookup(row) {
+  let rows = [row];
+  return {
+    select() { return this; },
+    eq(key, value) { rows = rows.filter(r => r[key] === value); return this; },
+    in(key, values) { rows = rows.filter(r => values.includes(r[key])); return this; },
+    gt(key, value) { rows = rows.filter(r => r[key] > value); return this; },
+    limit(count) { return { data: rows.slice(0, count) }; },
+  };
+}
+
+test('room codes require a live host, including private rooms and running matches', async t => {
+  const { OnlineLobby } = await import('../src/online.js');
+  const now = Date.parse('2026-12-11T23:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  const lobby = new OnlineLobby();
+  const row = { id: id(1), code: 'ABC123', visibility: 'private' };
+  lobby.sb = { from: () => roomLookup(row) };
+  for (const status of ['open', 'in_game']) {
+    row.status = status;
+    for (const age of [0, 90_000, 119_999, 120_000, 180_000]) {
+      row.last_seen_at = new Date(now - age).toISOString();
+      const game = await lobby.findByCode(' abc123 ');
+      assert.equal(game?.id ?? null, age < 120_000 ? row.id : null, `${status} age ${age}`);
+    }
+  }
+  row.last_seen_at = new Date(now).toISOString();
+  assert.equal(await lobby.findByCode('OTHER'), null);
+  row.status = 'finished';
+  assert.equal(await lobby.findByCode(row.code), null);
+});
+
+test('in-game host heartbeats keep the room discoverable without rewriting setup', async () => {
+  const { OnlineLobby } = await import('../src/online.js');
+  const host = new OnlineLobby();
+  host.me = { id: id(2) };
+  const row = { id: id(1), code: 'ABC123', status: 'in_game', last_seen_at: new Date(0).toISOString() };
+  host.game = { id: row.id, host_id: host.me.id, status: row.status };
+  host.setMatchActive(true);
+  host.sb = { from: table => ({
+    ...roomLookup(row),
+    update(patch) {
+      if (table === 'rooms') {
+        assert.deepEqual(Object.keys(patch), ['last_seen_at']);
+        Object.assign(row, patch);
+      }
+      return this;
+    },
+  }) };
+  assert.equal(await host.findByCode(row.code), null);
+  await host.touchGame({});
+  assert.equal((await host.findByCode(row.code)).id, row.id);
+});
+
 test('a full active room restores only the signed-in guest’s existing seat and hero', async () => {
   const { OnlineLobby, LOBBY_PROTOCOL_VERSION } = await import('../src/online.js');
   const lobby = new OnlineLobby();
@@ -30,10 +85,20 @@ test('a full active room restores only the signed-in guest’s existing seat and
     protocol_version: LOBBY_PROTOCOL_VERSION,
     _players: [2, 3, 4, 5].map((n, i) => ({ user_id: id(n), seat: i + 1, hero: 'danny', ready: true })),
   };
+  const row = {
+    id: room.id, code: room.join_code, host_user_id: room.host_id, status: room.status,
+    room_players: room._players, metadata: { kind: 'custom', protocolVersion: LOBBY_PROTOCOL_VERSION },
+    last_seen_at: new Date(Date.now() - 90_000).toISOString(),
+  };
   const filters = {};
   let held = true;
+  let offline = false;
   lobby.sb = {
     from(table) {
+      if (table === 'rooms') {
+        if (offline) throw new Error('offline');
+        return roomLookup(row);
+      }
       assert.equal(table, 'room_players');
       return {
         update(patch) {
@@ -47,7 +112,6 @@ test('a full active room restores only the signed-in guest’s existing seat and
       };
     },
   };
-  lobby.findByCode = async () => room;
   lobby._joinGameChannel = async () => {};
   lobby._installPageHide = () => {};
   lobby.refreshCurrentGame = async () => {};
@@ -58,6 +122,18 @@ test('a full active room restores only the signed-in guest’s existing seat and
   assert.equal(lobby.game.players, 4);
   assert.equal(lobby._localRoomPlayer.hero, 'danny');
   assert.equal(lobby._localRoomPlayer.ready, true);
+  const original = lobby.game;
+  row.last_seen_at = new Date(0).toISOString();
+  await assert.rejects(lobby.joinGame(room), /room has closed/);
+  assert.equal(lobby.game, original, 'stale lookup must not clear an existing session');
+  row.last_seen_at = new Date().toISOString();
+  row.id = id(9);
+  await assert.rejects(lobby.joinGame(room), /room has closed/);
+  row.id = room.id;
+  offline = true;
+  await assert.rejects(lobby.joinGame(room), /offline/);
+  assert.equal(lobby.game, original, 'lookup failure must not clear an existing session');
+  offline = false;
   held = false;
   await assert.rejects(lobby.joinGame(room), /seat is no longer available/);
   lobby.me.id = id(6);

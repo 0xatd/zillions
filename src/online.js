@@ -853,6 +853,7 @@ export class OnlineLobby {
       .select(ROOM_SELECT)
       .eq('code', String(code).trim().toUpperCase())
       .in('status', ['open', 'in_game'])
+      .gt('last_seen_at', new Date(Date.now() - FRESH_MS).toISOString())
       .limit(1);
     return data?.[0] ? roomToGame(data[0]) : null;
   }
