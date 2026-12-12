@@ -187,7 +187,7 @@ export function updateBanners(ui, game, seat, controlling, active = true) {
       const hp = pct(game.hqFor(2 * side));
       status = hp + '%';
       frac = hp / 100;
-      action = ours ? 'Return to your Keep' : 'Attack the enemy Keep';
+      action = ours ? 'Return to your Keep' : 'Attack their Keep. Go with your waves to survive the towers.';
     }
     const caption = action + ' · ' + status;
     if (b.title !== caption) {
@@ -204,12 +204,14 @@ export function updateBanners(ui, game, seat, controlling, active = true) {
     : marked && ping.until - game.time > 9 ? 'Called your ally to ' + marked.name + '.'
     : hero.dead ? 'Return in ' + Math.ceil(hero.reviveT) + 's · You can still call your ally.'
     : ui.conquestNews?.game === game && ui.conquestNews.until > game.time ? ui.conquestNews.text
+    : hero.raidSeat != null ? 'Stay with your wave. The towers cover the Keep.'
     : near < 6 && nearest.contested ? 'Clear rival heroes from the circle to capture.'
     : near < 6 && nearest.guards ? 'Defeat the guards to unlock the banner.'
     : near < 6 && nearest.owner !== team ? 'Stay inside the ring for five seconds.'
     : sites.filter(s => s.owner === team).length >= 2 ? 'Siege their Keep with your waves, or protect your banners.'
     : hero.orderKind && game.time < 24 ? 'Clear the guards. Hold the circle for five seconds.'
-    : game.time < 24 ? 'Select Crossroads to send your hero into battle.'
+    : game.time < 10 ? 'Select Crossroads to send your hero into battle.'
+    : game.time < 24 ? 'South is quickest. North has more guards and rewards.'
     : 'Each banner sends troops every ' + WAVE_SECONDS + 's. Break the enemy Keep.';
   if (advise.textContent !== note) advise.textContent = note;
 }

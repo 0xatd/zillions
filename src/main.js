@@ -11428,7 +11428,7 @@ class App {
     // it the estimate would stick until the window resized. The class is read
     // (no layout) every frame; the boxes only on a cache miss.
     const barsUp = !this.ui.root.querySelector('#actionbar')?.classList.contains('hidden');
-    const size = `${window.innerWidth}x${window.innerHeight}|${barsUp ? 'bar' : 'nobar'}`;
+    const size = `${window.innerWidth}x${window.innerHeight}|${barsUp ? 'bar' : 'nobar'}|${!!this.game?.conquest}`;
     if (this._hudInsetsCache?.size === size) return this._hudInsetsCache.inset;
     const height = window.innerHeight;
     const box = (id) => this.ui.root.querySelector(id)?.getBoundingClientRect();
@@ -11442,7 +11442,7 @@ class App {
     const css = getComputedStyle(document.documentElement);
     const px = (name, fallback) => parseFloat(css.getPropertyValue(name)) || fallback;
     const estimate = height - Math.max(px('--command-height', 140), px('--minimap-size', 140)) - px('--command-gap', 12);
-    const top = Math.max(72, (topbar?.bottom || 0) + 20);
+    const top = Math.max(this.game?.conquest ? (height < 480 ? 115 : 148) : 72, (topbar?.bottom || 0) + 20);
     const inset = { top, left: 72, right: 72, bottom: (laneTop < height ? height - laneTop : estimate) + 24 };
     this._hudInsetsCache = { size, inset, bounds };
     return inset;

@@ -315,7 +315,7 @@ export function heroTags(app, canSee) {
     occupied.push({x,y});
     tag.hidden = false;
     tag.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-100%)';
-    const title = (mine ? 'YOU' : hero.def.name.split(' ')[0]) + ' · ' + hero.level;
+    const title = (mine ? 'YOU' : (ally ? '+ ' : '× ') + hero.def.name.split(' ')[0]) + ' · ' + hero.level;
     if (title !== label.textContent) label.textContent = title;
     health.style.transform = 'scaleX(' + Math.max(0,hero.hp/hero.maxHp) + ')';
   }

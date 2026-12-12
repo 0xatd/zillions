@@ -1,0 +1,82 @@
+// Four isolated players on a local relay. Avoid GPU contention from four
+// simultaneous WebGL canvases while testing seating, privacy and command flow.
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { startReviewServer } from './playability-static-server.mjs';
+import { relay } from './coop-test-relay.mjs';
+
+const server = await startReviewServer(), mail = await relay();
+const browser = await chromium.launch({executablePath: process.env.CHROME_PATH,
+  args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const pages = [], errors = [];
+const heroes = ['sniper','tynor','tiger','scott'];
+async function login(n, url) {
+  const page = await browser.newPage({viewport:{width:1200, height:750}, reducedMotion:'reduce'});
+  pages.push(page);
+  page.on('pageerror', error => { errors.push(error.message); console.error(error); });
+  page.setDefaultTimeout(65000);
+  await page.addInitScript(base => {
+    window.ZILLIONS_ASSET_BASE = location.origin;
+    window.__zillionsShareRelay = base;
+    localStorage.setItem('zillions_graphics_quality','low');
+    window.RTCPeerConnection = function () { throw Error('Relay test'); };
+  },mail.url);
+  await page.route('**/*', route => [server.url,mail.url].includes(new URL(route.request().url()).origin)
+    ? route.continue() : route.abort());
+  await page.goto(server.url + '/?quality=low&assetBase=',{waitUntil:'domcontentloaded'});
+  await page.selectOption('#a-hero', heroes[n]);
+  if (n === 0) await page.click('#a-friends');
+  else {
+    await page.click('#a-join');
+    await page.fill('#a-link',url);
+    await page.click('#a-join-form button');
+    await page.waitForSelector('#share-ready');
+  }
+  await page.waitForFunction(() => window.__app?.renderer && document.querySelector('#room-roster .roomslot'));
+  await page.evaluate(() => { __app.renderer.render = () => {}; });
+  return page;
+}
+try {
+  const host = await login(0);
+  const link = await host.locator('#share-url').inputValue();
+  assert.equal(new URL(link).origin,server.url);
+  for (let i=1; i<4; i++) {
+    const guest = await login(i,link);
+    await host.waitForFunction(n => __app.peers.length === n && __app.peers.every(p=>p.open),i);
+    await guest.waitForFunction(() => document.querySelector('#share-ready')?.disabled === false);
+    console.log('Connected player', i+1);
+  }
+  for (const guest of pages.slice(1)) await guest.click('#share-ready');
+  await host.waitForFunction(() => !document.querySelector('#s-start').disabled);
+  assert.deepEqual(await host.locator('#room-roster .room-team').allTextContents(), ['West','West','East','East']);
+  await host.click('#s-start');
+  await Promise.all(pages.map(page=>page.waitForFunction(()=>__app.game?.conquest && !__app.startBarrier && __app.simFrame>20)));
+  const roster = await Promise.all(pages.map(page=>page.evaluate(() => ({
+    slot:__app.myPlayer, seats:__app.game.heroKeys,bots:__app.game.computerSeats,
+  }))));
+  console.log('Seated',roster);
+  for (const [i, row] of roster.entries()) {
+    assert.equal(row.slot,i);
+    assert.deepEqual(row.seats,heroes);
+    assert.deepEqual(row.bots,{});
+  }
+  await pages[2].click('#ask-ally');
+  await pages[2].click('[data-post="2"]');
+  await pages[3].waitForSelector('[data-post="2"].help');
+  assert.equal(await host.locator('[data-post="2"].help').count(),0);
+  await Promise.all(pages.map(page => page.click('[data-post="0"]')));
+  await host.waitForFunction(()=>__app.game.heroes.every(h=>h.orderX===40.5 || Math.abs(h.x-40.5)<10));
+  // Test-only traffic. No account, public room, or external chat service.
+  await pages[1].evaluate(()=>__app._sendGameChat('Local test'));
+  await pages[3].getByText('Local test',{exact:true}).waitFor();
+  await pages[3].click('#gamechat-log .chatwho');
+  await pages[3].getByRole('button',{name:'Mute',exact:true}).click();
+  await pages[1].waitForTimeout(850);
+  await pages[1].evaluate(()=>__app._sendGameChat('Second local test'));
+  await host.getByText('Second local test',{exact:true}).waitFor();
+  assert.equal(await pages[3].locator('#gamechat-log .chatmsg').count(),0);
+  assert.equal(await pages[1].locator('#gamechat-log .chatmsg').count(),2);
+  assert.ok((await Promise.all(pages.map(page=>page.evaluate(()=>!__app.desynced)))).every(Boolean));
+  assert.deepEqual(errors,[]);
+  console.log('Four human heroes, both sides, post calls, local chat mute and orders passed.');
+} finally { await browser.close(); mail.server.close(); await server.close(); }

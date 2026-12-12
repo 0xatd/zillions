@@ -1,3 +1,4 @@
+import { updateConquestDeck } from './conquest-deck.js';
 import { chatSender, hiddenPlayer, protectChatLine, restorePlayers } from './player-comfort.js';
 import { drawBanners, updateBanners } from './conquest-hud.js';
 import { battleRole, bannerHero, fieldTeam } from './briarford.js';
@@ -2687,6 +2688,9 @@ export class UI {
 
   hideMatchChrome() {
     this.root.classList.remove('conquest-match');
+    this.conquestDeck?.orders.remove();
+    this.conquestDeck?.stats.remove();
+    this.conquestDeck = null;
     this.banners?.root.remove();
     this.banners = null;
     this.conquestNews = null;
@@ -3258,6 +3262,8 @@ export class UI {
     const face = this.root.querySelector('#a-face .hud-portrait-static');
     const klass = character ? MMO_CLASSES[character.classKey] : null;
     this.root.classList.toggle('conquest-match', !!game.conquest);
+    const push = this.root.querySelector('#stancebar [data-st=attack]');
+    push.title = game.conquest ? 'Send home troops to attack enemy towers and the Keep.' : 'All squads push the lanes to take nodes and siege hives.';
     face.style.backgroundPosition = game.conquest ? battleRole(h.key).position : '';
     face.innerHTML = game.conquest ? '' : character && !character.chapterLeader ? klass.icon : PORTRAITS[d.key] ? `<img src="${PORTRAITS[d.key]}" loading="lazy" decoding="async" onerror="this.parentElement.textContent='${d.icon}'" alt="">` : d.icon;
     this.root.querySelector('#a-name').textContent = character ? (character.chapterLeader ? character.name : `${character.name} · ${klass.name}`) : d.name;
@@ -3854,6 +3860,7 @@ export class UI {
           ? `❤️ <b>${game.lives}</b> ${game.lives === 1 ? 'life' : 'lives'} · choose a marked route and reach the Sunless Throne`
           : '❤️ <b>No lives left</b> — the next fall is final.';
     } else {
+      if (game.conquest) updateConquestDeck(this,game,p,controls.canOrder);
       const firstSiege = game.firstSiegeStatus?.();
       const localArmy=game.units.filter(u=>!u.hero&&!u.dead&&(!game.commanderBases||u.ownerSeat===p));
       const army=localArmy.length;
@@ -3869,10 +3876,11 @@ export class UI {
         ? `${army} troops in ${squads || army} formations · ${stanceText} · camps keep mustering`
         : 'Build militia, ranger, or sniper camps — they muster squads forever.';
       const waveStatus = firstSiege?.title.replace('CHOOSE YOUR OPENING','Choose opening').replace('FIRST SIEGE','Wave').replace('FIRST ATTACK','First wave').replace('REINFORCEMENTS ACTIVE','Reinforcements active').replace(' remain',' left');
-      armyStatus.textContent = waveStatus ? `${army} troops · ${waveStatus}`
+      const commandable = localArmy.filter(u => u.conquestPost == null).length;
+      armyStatus.textContent = game.conquest ? 'Home troops · ' + commandable : waveStatus ? `${army} troops · ${waveStatus}`
         : army ? `${army} troops · ${squads || army} formations`
         : controls.opening?.progress != null ? controls.opening.detail : 'No troops · Build a camp';
-      armyStatus.title = [firstSiege?.title, firstSiege?.detail, formationDetail].filter(Boolean).join(' ');
+      armyStatus.title = game.conquest ? 'Orders apply to your camp troops. Post troops march automatically.' : [firstSiege?.title, firstSiege?.detail, formationDetail].filter(Boolean).join(' ');
     }
     if (this._awarenessGame !== game || this._awarenessSeat !== p || this._awarenessActive !== controls.canOrder
       || !this._awareness || game.time < this._awarenessTime || game.time - this._awarenessTime >= .25) {
