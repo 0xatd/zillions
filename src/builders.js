@@ -374,6 +374,17 @@ export function placeCrewAtWork(g, crew, plot) {
  return atWork(g, plot, b.x, b.z);
 }
 
+// Keep the synchronized planner reason intact. Its payback estimate assumes
+// buildings generate gold, which is disabled on Survival holds.
+export function builderJobReason(game, crew, plot) {
+  if (game.economy?.income === 0 && categoryOf(plot.kind) === 'economy'
+      && ['build', 'upgrade'].includes(crew.job?.mode)) {
+    const name = game.tierDef(plot, plot.tier + 1)?.name || PLOT_KINDS[plot.kind].name;
+    return `${plot.tier ? 'Upgrading' : 'Building'} ${name} · no building income`;
+  }
+  return crew.reason;
+}
+
 export function builderStatus(game, crew = game.builders) {
   if (!crew) return '';
   // The last reason can describe a later order in the queue. Read the
@@ -389,6 +400,6 @@ export function builderStatus(game, crew = game.builders) {
   }
   const work = plot.work?.owner === 'crew' ? plot.work : null;
   const detail = work ? constructionTimeLeft(work, game.workRate(work)) : `${Math.ceil(crew.job.cost)} gold`;
-  const lead = crew.reason || `${crew.status} ${PLOT_KINDS[plot.kind]?.name || plot.kind}`;
+  const lead = builderJobReason(game, crew, plot) || `${crew.status} ${PLOT_KINDS[plot.kind]?.name || plot.kind}`;
   return `${lead} · ${detail}`;
 }

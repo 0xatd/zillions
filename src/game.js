@@ -1972,7 +1972,8 @@ export class Game {
     if (mode === 'upgrade' && current && def) {
       const bits = [];
       if (def.hp && def.hp !== current.hp) bits.push(`HP ${current.hp} → ${def.hp}`);
-      if ((def.income || 0) !== (current.income || 0)) bits.push(`income ${current.income || 0} → ${def.income || 0}`);
+      if (def.income && this.economy.income === 0) bits.push('No building income');
+      else if ((def.income || 0) !== (current.income || 0)) bits.push(`income ${current.income || 0} → ${def.income || 0}`);
       if ((def.dmg || 0) !== (current.dmg || 0)) bits.push(`damage ${current.dmg || 0} → ${def.dmg || 0}`);
       if ((def.count || 0) !== (current.count || 0)) bits.push(`squad ${current.count || 0} → ${def.count || 0}`);
       const change = bits.join(' · ');
@@ -1980,7 +1981,7 @@ export class Game {
     }
     if (def?.blurb) return def.blurb + workforce;
     const parts = [];
-    if (def?.income) parts.push(`income ${def.income}`);
+    if (def?.income) parts.push(this.economy.income === 0 ? 'No building income' : `income ${def.income}`);
     if (def?.dmg) parts.push(`${def.dmg} damage`);
     if (def?.count) parts.push(`${def.count} troops every ${def.every}s`);
     if (def?.hp) parts.push(`${def.hp} HP`);

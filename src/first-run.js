@@ -149,11 +149,25 @@ const TOUCH_COACH_COPY = {
   push: 'First siege broken. Tap Push lanes below. Escort your squads to a node to claim income and new defenses.',
 };
 
+export function survivalGoldHelp(game) {
+  if (game.mode !== 'survival' || game.economy?.income !== 0) return '';
+  return 'Buildings earn no gold. Move your hero near dropped coins to collect them. Hold lane nodes for steady income.';
+}
+
 export function coachPlan(game, { touch = false } = {}) {
   if (!game || game.mode === 'labyrinth' || game.mode === 'daily') return null;
   const plan = game.firstSiege ? COACH_SIEGE_PLAN : COACH_COLONY_PLAN;
-  if (!touch && !game.instantTownClaim && !game.ironRain) return plan;
+  const goldHelp = survivalGoldHelp(game);
+  if (!touch && !game.instantTownClaim && !game.ironRain && !goldHelp) return plan;
   const copy = touch ? { ...TOUCH_COACH_COPY } : {};
+  if (goldHelp) {
+    copy.build = 'Build a Militia Camp for troops or a Tower for defense. Buildings earn no gold here.';
+    copy.stances = (touch ? 'Tap Defend below. ' : 'Choose Defend or press {defend}. ') + goldHelp;
+    if (game.level?.kitWaves?.includes('surge')) {
+      copy.attack = (touch ? 'Tap a visible enemy, then choose Attack. ' : 'Right-click an enemy to attack. ')
+        + 'Swarms can climb the walls on all sides. Use your abilities where they pile up.';
+    }
+  }
   if (game.ironRain) {
     const push = touch ? 'Tap Push' : 'Choose Push or press {push}';
     copy.push = `First siege broken. ${push} and escort your squads to a node. Build a Forward Camp there to earn gold and reinforce the lane.`;
