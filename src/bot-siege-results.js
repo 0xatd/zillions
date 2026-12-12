@@ -1,3 +1,5 @@
+import { visibleInFog } from './fog-of-war.js';
+
 // This roster check is separate from the app's room, replay and reward guards.
 // A human guest, even one who has disconnected, is never replaced by a bot.
 export function isBotSiege(game) {
@@ -52,13 +54,19 @@ export function botSiegeResult(game, won) {
 
 // A main Keep and an outpost both emit expansionLost. Only outposts carry
 // expansionSite. Do not disclose positions, or replace the final result.
-export function botBaseLoss(game, event) {
+export function botBaseLoss(game, event, vision = []) {
   if (game.over) return null;
   const p = event.player, sides = game.castleRelations;
   const ally = !sides || sides.sides[p] === sides.sides[0];
   const home = game.hqFor(p);
   const outpost = event.expansionSite != null;
   if (outpost && home) return null;
+  // Eliminations are public. A surviving rival's Keep loss is only visible
+  // to a commander who can see the fallen site.
+  if (!ally && (sides.alive & (1 << p))) {
+    const site = game.map?.sites?.[event.site];
+    if (!site || !visibleInFog(vision, site.x, site.z)) return null;
+  }
   const owner = !p ? 'Your' : `${ally ? 'Ally' : 'Rival'} ${game.heroes[p].def.name}’s`;
   const loss = `${owner} ${outpost ? 'last outpost' : 'Keep'} fell.`;
   const detail = home ? 'An outpost still stands.'
