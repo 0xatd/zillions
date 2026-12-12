@@ -5976,16 +5976,20 @@ class App {
     // rate a few percent to hold its measured jitter target in the bank.
     // Network jitter then shows up as imperceptible speed drift, not freezes.
     if (this.mpRole === 'guest' || this.mpRole === 'spectator') {
-      const banked = this._windowsBuffered();
+      // Look ahead only far enough to saturate the recovery rate. The usual
+      // 32-window count can hide part of a long cold-load backlog.
+      const maxRate = 3;
+      const fullSpeedWindows = Math.ceil((maxRate - 1) / (NET_STEP * SIM_DT));
+      const banked = this._windowsBuffered(this.netBufferTarget + 2 + fullSpeedWindows);
       if (banked < this.netBufferTarget) dt *= NET_PACE_SLOW;
       else if (banked >= this.netBufferTarget + 2) {
         // A snapshot rebuild can bank seconds of commands. A fixed +6%
         // would take minutes to repay that loading delay. Drain a large
-        // consecutive backlog at up to 2x, easing back to normal jitter
+        // consecutive backlog at up to 3x, easing back to normal jitter
         // pacing near the target. Still execute every fixed tick/command;
         // the per-pump step cap and missing-window barrier stay in force.
         const excessSeconds = (banked - this.netBufferTarget - 2) * NET_STEP * SIM_DT;
-        dt *= Math.min(2, Math.max(NET_PACE_FAST, 1 + excessSeconds));
+        dt *= Math.min(maxRate, Math.max(NET_PACE_FAST, 1 + excessSeconds));
       }
     }
 
@@ -6068,9 +6072,9 @@ class App {
   }
 
   // Consecutive windows banked ahead of the guest's next lockstep boundary.
-  _windowsBuffered() {
+  _windowsBuffered(limit) {
     const w = Math.ceil(this.simFrame / NET_STEP);
-    return consecutiveWindowCount(this.inbox, w);
+    return consecutiveWindowCount(this.inbox, w, limit);
   }
 
   _broadcastFast(msg) {
