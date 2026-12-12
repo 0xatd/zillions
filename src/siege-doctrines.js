@@ -29,11 +29,11 @@ const incidents = [
     option('rangers', 'Call rangers', 'Two rangers join each Keep.'),
   ] },
   { title: 'Stranded convoy', detail: 'The convoy can spare one crew.', options: [
-    option('engineers', 'Send engineers', 'Restore 35% health to standing buildings.'),
+    option('engineers', 'Send engineers', 'Repair 35% building health. Gain 12 gold per Keep.'),
     option('soldiers', 'Call soldiers', 'Three soldiers join each Keep.'),
   ] },
   { title: 'Orbital relief', detail: 'One shuttle can reach the surface.', options: [
-    option('medics', 'Send medics', 'Fully heal living heroes and troops.'),
+    option('medics', 'Send medics', 'Heal all heroes and troops. Gain 12 gold per Keep.'),
     option('gold', 'Take gold', 'Gain 30 gold at each occupied Keep.'),
   ] },
 ];
@@ -100,16 +100,15 @@ function repair(game, fraction) {
 }
 
 function deliver(game, key) {
-  if (key === 'engineers') return repair(game, 0.35);
+  if (key === 'engineers') repair(game, 0.35);
   if (key === 'medics') {
     for (const u of game.units) if (!u.dead && u.hp > 0) u.hp = u.maxHp;
-    return;
   }
+  const amount = { chest: 40, gold: 30, engineers: 12, medics: 12 }[key];
   for (let seat = 0; seat < (game.commanderBases?.length ?? 1); seat++) {
     const keep = game.hqFor(seat);
     if (!keep?.alive) continue;
-    if (key === 'chest' || key === 'gold') {
-      const amount = key === 'chest' ? 40 : 30;
+    if (amount) {
       game._creditSeat(seat, amount);
       game.stats.coins += amount;
     } else if (key === 'soldiers' || key === 'rangers' || key === 'reserve') {

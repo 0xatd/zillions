@@ -172,3 +172,26 @@ test('Guest can found first and see choices, host orders benefit each occupied K
   assert.equal(stateHash(game), stateHash(restored));
   assert.deepEqual(siegeBriefing(game), siegeBriefing(restored));
 });
+
+test('Engineering and medical relief still pay gold when the entire garrison is healthy', () => {
+  const game = found();
+  const hero = game.heroes[0];
+  const troop = game._spawnUnit('ranger', game.hq.cx, game.hq.cz, null, 0);
+  const start = game.gold;
+  let deliveries = 0;
+  for (const event of game.siegeDoctrine.events) {
+    game.steps = event.at;
+    const { id, options } = siegeBriefing(game).event;
+    const aid = options.find(o => o.key === 'engineers' || o.key === 'medics');
+    if (!aid) continue;
+    if (deliveries >= 2) {
+      if (aid.key === 'engineers') game.hq.hp -= 100;
+      else { hero.hp -= 5; troop.hp -= 5; }
+    }
+    game.exec(command(id, aid.key));
+    deliveries++;
+    assert.equal(game.gold, start + deliveries * 12);
+    for (const unit of [game.hq, hero, troop]) assert.equal(unit.hp, unit.maxHp);
+  }
+  assert.equal(deliveries, 4);
+});
