@@ -443,7 +443,7 @@ class App {
         this._restoreHeroSelection();
         const k = id === -1 ? 'move' : 'attack';
         if (id === -1) q.x += side ? -4 : 4;
-        this.issue(id === -2 ? {t:'horder', p, k, rival:(1-side)*2} : {t:'horder', p, k, ...q});
+        this.issue(id === -2 ? {t:'horder', p, k, ...q, rival:(1-side)*2} : {t:'horder', p, k, ...q});
         this._showOrderMarker(q.x, q.z, k);
       },
       onRideRuin: index => {
