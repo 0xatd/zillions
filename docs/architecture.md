@@ -622,6 +622,19 @@ disposable. No commander slot or diplomacy state belongs to the invasion.
 Test local setup with `node scripts/castle-bots-browser.mjs` and invite
 rosters with `node scripts/siege-bot-roster-browser.mjs`.
 
+Bot match guidance in `src/first-run.js` reads the local commander's
+foundation, queued work and first squad. The guide uses existing build
+and stance orders. Construction messages carry the paying seat for local
+display. The HUD samples `src/castle-battle-alerts.js` with battlefield
+awareness and checks visibility again when centering the camera.
+`src/bot-siege-results.js` summarizes the final teams and surviving bases.
+Local rematches copy the starting lineup and use a fresh match seed.
+The room, spectator, replay and reward guards still apply.
+
+Run `node scripts/bot-opening-browser.mjs`,
+`node scripts/castle-battle-alerts-browser.mjs` and
+`node scripts/bot-siege-rematch-browser.mjs` for desktop and touch checks.
+
 Exercise the HUD and restart path with `scripts/siege-orders-browser.mjs`
 and `scripts/long-siege-rematch-browser.mjs`. Run
 `node scripts/compare-siege-replay.mjs recording.json chromium firefox`

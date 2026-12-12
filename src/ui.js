@@ -19,6 +19,7 @@ import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud
 import { castleQuestObjectives } from './castle-quests.js';
 import { battlefieldAwareness } from './battlefield-awareness.js';
 import { castleBattleAlerts, isCastleBotMatch, nearestBattleMarker } from './castle-battle-alerts.js';
+import { castleCanAttackSeat } from './castle-relations.js';
 import { LEADER_ARCHETYPES } from './leader-archetypes.js';
 import { heroCopy, bearing } from './campaign-presentation.js';
 import { tilesLabel } from './hero-indicator.js';
@@ -3799,6 +3800,29 @@ export class UI {
           battles.append(recall);
         }
       } else recall?.remove();
+      // Looking at a battle is camera-only. Joining it is a separate,
+      // deliberate order and must still have a visible target on click.
+      const hero = game.heroes[p];
+      const canJoin = front.kind === 'raid' && !hero.dead && hero.raidSeat !== front.owner
+        && castleCanAttackSeat(game.castleRelations, p, front.owner) && game.hqFor(p);
+      const join = battles.querySelector('#join-raid');
+      if (!canJoin || join?.dataset.owner !== String(front.owner)) {
+        join?.remove();
+        if (canJoin) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.id = 'join-raid';
+          button.dataset.owner = front.owner;
+          button.textContent = 'Join raid';
+          button.title = 'Send your hero to attack this Keep. Troops in Follow will join.';
+          button.onclick = () => {
+            if (hero.dead || !game.hqFor(p)) return;
+            const raid = castleBattleAlerts(game, p).some(a => a.kind === 'raid' && a.owner === front.owner);
+            if (raid) this.cb.onRaidKeep?.(front.owner);
+          };
+          battles.append(button);
+        }
+      }
     } else {
       this._front = null;
       const fightKey=awareness.fights.map(f=>`${f.x},${f.z}`).join(';');
@@ -4036,6 +4060,8 @@ export class UI {
 
   _paintCapture(game, p, canRide, opening) {
     const box = this.root.querySelector('#site-capture');
+    const state = opening ? null : game.captureStatus?.(p);
+    box.classList.toggle('held-site', state?.state === 'held');
     if (opening) {
       box.hidden = false;
       box.querySelector('b').textContent = opening.title;
@@ -4053,7 +4079,6 @@ export class UI {
       button.onclick = opening.action ? () => this.cb.onBotOpening(opening) : null;
       return;
     }
-    const state = game.captureStatus?.(p);
     const hero = game.heroes[p];
     if (!state && canRide && game.castleBotsV2 && game.castleCapture && !game.over && hero && !hero.dead && hero.orderKind !== 'move') {
       // Use public map markers only. Occupation and fog still resolve on arrival.

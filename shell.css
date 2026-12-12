@@ -1642,6 +1642,7 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
 }
 #ui #combat-locations button[data-kind="hit"] { --signal: #ff887e; }
 #ui #combat-locations button[data-kind="raid"] { --signal: #86ecd9; }
+#combat-locations #join-raid { min-height: 44px; color: #a2f5e5; border-color: #65aa9c; background: #123b38; }
 #combat-locations .castle-alert small { color: #e1eaf0; font-size: 12px; font-variant-numeric: tabular-nums; }
 #combat-locations .castle-alert span { grid-column: 2; grid-row: 1 / 3; font-weight: 600; }
 #combat-locations .castle-alert:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
@@ -2717,6 +2718,7 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
   #command-deck.armored-console { margin-left: 112px; width: calc(100vw - 122px); }
 }
 /* Keep bot match messages off the minimap and the order buttons. */
+#ui:has(#topbar.bot-match):has(#hero-indicator:not(.hidden)) :is(#site-capture.held-site, #buildhint) { display: none; }
 #ui:has(#field-orders.expanded) #topbar.bot-match #site-capture { visibility: hidden; }
 @media (max-width: 760px) {
   #ui:has(#topbar.bot-match:not(.hidden)):has(#field-orders.expanded, #siege-orders[open]) :is(#social-entry, #minimap-wrap) { visibility: hidden; }

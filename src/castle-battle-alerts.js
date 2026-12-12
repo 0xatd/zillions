@@ -3,6 +3,7 @@ import { fogVisionSources, rivalInView, visibleInFog } from './fog-of-war.js';
 
 const WATCH_RADIUS = 20;
 const HIT_SECONDS = 4;
+const keepHealth = keep => Math.max(1, Math.floor(100 * keep.hp / keep.maxHp)) + '% HP';
 
 export function isCastleBotMatch(game) {
   return !!(game.castleBotsV2 && game.commanderBases && Object.keys(game.computerSeats).length);
@@ -53,7 +54,7 @@ export function castleBattleAlerts(game, seat, sample) {
       if (ally >= 0) alerts.push({
         owner, x, z, kind: 'raid', priority: 4,
         title: `Ally raid · ${commander(ally)}`,
-        detail: `${commander(owner)}’s Keep · ${Math.ceil(keep.hp * 100 / keep.maxHp)}% HP`,
+        detail: `${commander(owner)}’s Keep · ${keepHealth(keep)}`,
       });
       continue;
     }
@@ -68,14 +69,13 @@ export function castleBattleAlerts(game, seat, sample) {
       if (d <= distance) { nearest = u; distance = d; }
     }
     if (!hit && !count) continue;
-    const hp = Math.ceil(keep.hp * 100 / keep.maxHp) + '% HP';
     const enemies = count === 1 ? '1 enemy' : `${count} enemies`;
     const location = own ? 'Your Keep' : `${commander(owner)}’s Keep`;
     alerts.push({
       owner, x, z, kind: hit ? 'hit' : 'approach',
       priority: (hit ? 0 : 2) + (own ? 0 : 1),
       title: hit ? `${location} under attack` : `${location} at risk`,
-      detail: [!own && 'Ally', hit ? hp : enemies, nearest && bearing({ x, z }, nearest)].filter(Boolean).join(' · '),
+      detail: [!own && 'Ally', hit ? keepHealth(keep) : enemies, nearest && bearing({ x, z }, nearest)].filter(Boolean).join(' · '),
     });
   }
   // Seat order breaks ties, so a crowd moving around cannot steal focus.

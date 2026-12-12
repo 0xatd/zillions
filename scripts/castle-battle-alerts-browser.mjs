@@ -85,6 +85,28 @@ try {
     app.ui.update(g, 0);
   });
   assert.equal(await front.count(), 0, 'quiet after the attack ends');
+  // An ally brings a rival Keep into sight while our hero stays home.
+  const prior = await page.evaluate(() => {
+    const app = __app, g = app.game, target = g.hqFor(2);
+    Object.assign(g.heroes[1], { x: target.cx, z: target.cz + 5, raidSeat: 2 });
+    g.time += .3;
+    app.ui.update(g, 0);
+    return g.inputLog.length;
+  });
+  assert.match(await front.textContent(), /Ally raid/);
+  await front.tap();
+  await page.evaluate(() => __app.ui.setHeroIndicator({ x: 130, y: 60, angle: 0, tiles: 75 }));
+  assert.equal(await page.locator('#site-capture.held-site').isVisible(), false, 'the rival Keep is not labelled as home');
+  const join = page.locator('#join-raid');
+  if (out) await page.screenshot({ path: out + '/raid-phone.jpg' });
+  await page.evaluate(() => { __app.game.heroes[1].raidSeat = null; });
+  await join.tap();
+  assert.equal(await page.evaluate(() => __app.game.inputLog.length), prior, 'a stale raid cannot issue an order');
+  await page.evaluate(() => { __app.game.heroes[1].raidSeat = 2; });
+  await join.tap();
+  const order = await page.evaluate(() => __app.game.inputLog.at(-1)[1]);
+  assert.equal(order.k, 'attack');
+  assert.equal(order.rival, 2);
   assert.deepEqual(errors, []);
   console.log('Castle battle alerts, camera clicks, touch, drag and orders passed.');
 } finally {
