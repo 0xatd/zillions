@@ -2542,3 +2542,77 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
     & #build-card .bc-close { grid-area: 1 / 3; }
   }
 }
+
+/* Iron Rain. The order button stays off the aiming line. Opening a
+   transmission leaves the field live and keeps camera controls available. */
+#field-orders {
+  position: absolute; z-index: var(--z-hud-float); top: 48px; left: 14px;
+  max-width: calc(100vw - 28px); color: var(--ink);
+  --signal: #a4c3d6;
+}
+#field-orders.available { --signal: #ffda8b; }
+#field-orders.urgent { --signal: #86ecd9; }
+#ui:has(#overlay:not(.hidden)) #field-orders,
+#ui:has(#siege-orders[open]) #field-orders,
+#ui:has(#battle-details:not(.hidden)) #field-orders,
+#ui:has(#topbar.hidden) #field-orders,
+#field-orders [hidden] { display: none; }
+.field-toggle, .field-panel {
+  border: 1px solid color-mix(in srgb, var(--signal) 50%, transparent);
+  background: linear-gradient(115deg, #142839fa, #091421fa);
+  border-radius: 4px; box-shadow: 0 3px 10px #0005;
+}
+.field-toggle {
+  display: flex; align-items: center; gap: 10px;
+  padding: 7px 10px; min-height: 40px;
+  color: var(--signal); cursor: pointer; font: inherit;
+}
+.field-toggle::before {
+  content: ''; width: 15px; height: 18px; background: currentColor;
+  clip-path: polygon(0 0, 50% 23%, 100% 0, 100% 23%, 50% 46%, 0 23%, 0 49%, 50% 71%, 100% 49%, 100% 74%, 50% 100%, 0 74%);
+}
+.field-toggle:hover, .field-toggle:focus-visible { border-color: var(--signal); }
+.field-title { font: 700 15px var(--font-display); letter-spacing: .025em; }
+.field-hint { margin-left: auto; font-size: 13px; color: var(--ink); }
+.field-timer { font-weight: 700; font-variant-numeric: tabular-nums; }
+.field-timer:empty { display: none; }
+.field-orders.expanded { width: min(606px, 100vw - 28px); }
+.expanded .field-toggle { width: 100%; border-radius: 4px 4px 0 0; }
+.field-panel {
+  padding: 10px; border-radius: 0 0 4px 4px; border-top: 0;
+  max-height: calc(100dvh - 104px); overflow: auto; overscroll-behavior: contain;
+}
+.field-description { color: #d0deea; padding: 0 2px 9px; font-size: 14px; }
+.field-cards { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 7px; }
+.field-card {
+  --stripe: #7cdaf1;
+  display: flex; flex-direction: column; gap: 4px;
+  font: inherit; color: #d4e2eb; font-size: 14px; line-height: 1.25;
+  padding: 11px; text-align: left; background: #183047;
+  border: 1px solid #456880; border-top: 3px solid var(--stripe); border-radius: 3px;
+}
+.field-card:nth-child(2) { --stripe: #b7c699; background: #223635; }
+.field-card:nth-child(3) { --stripe: #f6c784; background: #332e28; }
+.field-card strong { color: var(--stripe); font: 700 16px var(--font-display); }
+button.field-card { cursor: pointer; }
+button.field-card:is(:hover,:focus-visible) { border-color: var(--stripe); filter: brightness(1.22); }
+.field-history { font-size: 13px; color: var(--ink-dim); padding-top: 8px; }
+#bossbar.regent-open b { color: #90ffdb; }
+#bossbar.regent-open #boss-fill { background: #339e93; }
+#bossbar.regent-strike b { color: #ffe478; }
+#bossbar:is(.regent-strike,.regent-open) b { background: #091420eb; padding: 3px 8px; }
+@media (max-width: 900px), (max-height: 580px) {
+  #field-orders { left: 8px; top: 42px; max-width: calc(100vw - 16px); }
+  .field-toggle { padding: 4px 9px; min-height: 42px; gap: 7px; }
+  .field-panel { padding: 7px; }
+  .field-description { font-size: 13px; padding-bottom: 6px; }
+  .field-card { font-size: 13px; padding: 8px; }
+  #ui:has(#bossbar:not(.hidden)) #field-orders { top: 90px; }
+}
+@media (max-width: 540px) {
+  .field-cards { grid-auto-flow: row; grid-template-columns: 1fr; gap: 5px; }
+  .field-orders.expanded { width: calc(100vw - 16px); }
+  .field-card { border-top-width: 1px; border-left: 3px solid var(--stripe); gap: 2px; }
+  #field-orders { top: 60px; }
+  #field-orders .field-panel { max-height: calc(100dvh - 152px); }
+}

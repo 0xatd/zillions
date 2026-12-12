@@ -338,6 +338,7 @@ class App {
     };
     window.addEventListener('click', startMenuScore, { capture: true });
     this.ui = new UI(document.getElementById('ui'), {
+      onDoctrine: (id, choice) => this.issue({ t: 'doctrine', p: 0, id, choice }),
       onStart: (d, hero) => {
         if (this.mpRole === 'guest') return; // host launches the match
         if (this.mpRole === 'host' && this.onlineMode && this.lobby?.game && !this._launchCountdownComplete) {
@@ -11795,8 +11796,19 @@ class App {
       }
       this.audio.eventGain=eventHearingGain(this.myHero() || (this.isSpectator ? {x:this.focus.x,z:this.focus.z} : null),e);
       switch (e.type) {
+        case 'bossphase':
+          if (g.ironRain?.longSiege && visibleInFog(vision, e.x, e.z)) {
+            this._spawnAbilityRing(e.x, e.z, { color: 0x81ffef, radius: 5, to: 1, width: .32, life: .55, opacity: .9 });
+          }
+          break;
         case 'groundstrike': {
           if(visibleInFog(vision,e.x,e.z)) {
+            if (e.kind === 'regent') {
+              this._spawnAbilityRing(e.x, e.z, { color: 0xff6633, radius: .45, to: e.radius, width: .38, life: .34, opacity: .95 });
+              this._spawnAbilityRing(e.x, e.z, { color: 0xffda77, radius: .8, to: e.radius, width: .17, life: .58, opacity: .9 });
+              this.burst(e.x, .4, e.z, { count: this.motionPreference.matches ? 6 : 28, color: 0xffbb66, speed: 4, life: .52, size: .5, up: 4 });
+              break;
+            }
             if (e.heroKey === 'nightshed' && e.abilityKey === 'phase_brake') {
               this._spawnAbilityRing(e.x, e.z, { color: 0xb9f5ff, radius: .3, to: e.radius, width: .28, life: .38, opacity: .95 });
               this._spawnAbilityRing(e.x, e.z, { color: 0x8a83ff, radius: e.radius, to: e.radius * 1.18, width: .2, life: .4, opacity: .72 });

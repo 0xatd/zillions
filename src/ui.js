@@ -1,3 +1,6 @@
+import { siegeBriefing } from './siege-doctrines.js';
+import { updateBriefing } from './siege-briefing.js';
+import { regentExposed } from './castle-long-siege.js';
 import { ownedGate } from './castle-gates.js';
 import { gameKit } from './wall-kit.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
@@ -2559,6 +2562,8 @@ export class UI {
   }
 
   hideMatchChrome() {
+    this._fieldOrders?.root.remove();
+    this._fieldOrders = null;
     this.setWaiting(false);
     this.hideCoach();
     this.hideMissionIntro();
@@ -3412,6 +3417,7 @@ export class UI {
   }
 
   update(game, p = 0, controls = {}) {
+    if (game.level?.castleFlagship || this._fieldOrders) updateBriefing(this, game, p, controls.canOrder);
     const goldHelp = survivalGoldHelp(game);
     if(this._battleGame!==game){
       this._battleGame=game;this._battlePanel=null;this.clearHeroLevelUp();
@@ -4056,7 +4062,15 @@ export class UI {
     if (!zb || zb.dead) { bar.classList.add('hidden'); return; }
     bar.classList.remove('hidden');
     const B = zb.cfg || game.level.boss;
-    this.root.querySelector('#boss-name').textContent = `${B.icon} ${B.name}${zb.enraged ? ' — ENRAGED' : ''}`;
+    const regent = game.ironRain?.longSiege;
+    const strike = regent && zb.windup?.kind === 'regent';
+    const exposed = regent && regentExposed(zb);
+    bar.classList.toggle('regent-strike', !!strike);
+    bar.classList.toggle('regent-open', !!exposed);
+    this.root.querySelector('#boss-name').textContent = strike
+      ? `Dodge the strike · ${Math.max(0, zb.windup.t).toFixed(1)}s`
+      : exposed ? `Regent exposed · +50% damage · ${Math.max(0, zb.stunT).toFixed(1)}s`
+      : `${B.icon} ${B.name}${zb.enraged ? ' — ENRAGED' : ''}`;
     this.root.querySelector('#boss-fill').style.width = `${Math.max(0, (zb.hp / zb.maxHp) * 100)}%`;
   }
 
@@ -5242,6 +5256,7 @@ export class UI {
     const rivals=mode==='battle-or-ally' && game?.castleRelations;
     const draw=rivals && !game.castleRelations.alive;
     const review = rivals ? {cause:{title:draw?'No Keep survived':won?'Your side held the field':'Your side was defeated',detail:'This was a Battle or Ally match.',icon:'⚔️'},action:'Return to Custom Games for a rematch.'} : runReview({ won, stats, threat, mode, game });
+    const siege = game?.siegeDoctrine && siegeBriefing(game);
     this._endMission = { won, mode, levelId: lv.id };
     ov.innerHTML = `
       <div class="panel endpanel ${won ? 'win' : 'lose'}">
@@ -5263,11 +5278,16 @@ export class UI {
         <div id="end-rewards">${this._endRewardsHtml(extra)}</div>
         <p id="end-unlock" class="tagline hidden"></p>
         <div class="result-summary" aria-label="Battle outcome">
+          ${siege ? `
+          <div><strong>${formatTime(game.time)}</strong><span>Time fought</span></div>
+          <div><strong>${stats.nests || 0}/${game.nests.filter(n => !n.offMap).length}</strong><span>Fronts broken</span></div>
+          <div><strong>${stats.kills}</strong><span>Enemies slain</span></div>` : `
           <div><strong>${game ? game.units.filter(u => !u.hero && !u.dead && u.hp > 0).length : '—'}</strong><span>Troops standing</span></div>
           <div><strong>${stats.troopsLost ?? '—'}</strong><span>Troops lost</span></div>
-          <div><strong>${stats.lost || 0}</strong><span>Structures lost</span></div>
+          <div><strong>${stats.lost || 0}</strong><span>Structures lost</span></div>`}
         </div>
         <details class="battle-report"><summary>Battle report</summary>
+        ${siege?.chosen.length ? `<p class="tagline">${siege.chosen.map(o => escapeHtml(o.name)).join(' · ')}</p>` : ''}
         <div class="howto stats">
           <div>🧟 Slain: <b>${stats.kills}</b></div>
           <div>🪙 Coins collected: <b>${stats.coins}</b></div>
