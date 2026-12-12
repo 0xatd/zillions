@@ -105,6 +105,20 @@ test('cooperative opening respects another first camp and never directs a raid o
   assert.equal(botOpening(game, 0), null);
 });
 
+test('returning bot squads reuse full-map paths without changing the replay hash', () => {
+  const game = match('battle-or-ally')();
+  const before = stateHash(game);
+  const goal = i => game._goalField(120 + i % 20, 130 + Math.floor(i / 20), true);
+  const fields = Array.from({ length: 120 }, (_, i) => goal(i));
+  for (const [i, field] of fields.entries()) assert.equal(goal(i), field);
+  for (let i = 120; i <= 160; i++) goal(i);
+  assert.equal(game._goalFields.size, 160);
+  assert.equal(stateHash(game), before);
+  const last = goal(160);
+  game._occStamp = (game._occStamp || 0) + 1;
+  assert.notEqual(goal(160), last, 'changed occupancy still invalidates cached paths');
+});
+
 test('bot opening stays out of solo, human-only, legacy and finished games', () => {
   assert.equal(botOpening({ castleBotsV2: true, castleCapture: null }, 0), null);
   assert.equal(botOpening({ castleBotsV2: true, castleCapture: {}, computerSeats: {} }, 0), null);

@@ -5288,7 +5288,11 @@ export class Game {
     f = { ox, oz, W, d, pass, edge };
     // Large Survival and Long Siege armies use hundreds of target tiles. Keep those
     // windows warm between occupancy changes (~4 MiB for 384 local fields).
-    const limit = this.mode === 'survival' || this.ironRain?.longSiege ? 384 : 97;
+    // Returning bot armies can cycle through 120+ distinct defense tiles.
+    // A smaller FIFO evicts every field just before the next squad reuses it.
+    // At 384², 160 full fields retain at most 45 MiB of distance arrays.
+    const limit = this.mode === 'survival' || this.ironRain?.longSiege ? 384
+      : isCastleBotMatch(this) ? 160 : 97;
     if (this._goalFields.size >= limit) this._goalFields.delete(this._goalFields.keys().next().value);
     this._goalFields.set(key, f);
     return f;
