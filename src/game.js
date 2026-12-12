@@ -21,6 +21,7 @@ import {gameKit,doorTier,waveTypeAt,waveIndexAt,waveElapsed,WAVE_TYPES} from './
 import {rampartLayer,rampartStep,rampartStand,deckSegment,RAMPART_RANGE,rampartY} from './rampart.js';
 import { supportedSiegeVolley, exposeRegent, launchCastleScouts, regentExposed, tickRegent } from './castle-long-siege.js';
 import { STRONGHOLDS, fortressTiles, scheduleCastleOpening } from './castle-strongholds.js';
+import { tickCastleInvasion } from './castle-invasion.js';
 import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
@@ -2991,6 +2992,7 @@ export class Game {
     if(this.level.castleFlagship)tickCastleQuests(this,dt);
     if (this.mode === 'survival') this._updateKitWaves();
     if (pressureDt > 0) this._updateHives(pressureDt);
+    if (pressureDt > 0 && this.castleBotsV2) tickCastleInvasion(this);
     this._updateNodeBlight(dt);
     this._updateNodes(dt);
     if (this.mode === 'labyrinth') this._updateLabyrinthEncounters(dt);
