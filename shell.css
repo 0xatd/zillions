@@ -190,7 +190,33 @@ body { font-family: var(--font-display); }
 .coach { top: auto !important; right: auto !important; left: calc(var(--minimap-size) + 20px) !important; bottom: calc(var(--command-height) + 92px) !important; z-index: var(--z-hud); width: min(320px, 28vw); }
 #invitetoast, #waitind { top: 108px; left: 50%; right: auto; transform: translateX(-50%); z-index: var(--z-toast); }
 #bossbar { top: 48px; z-index: var(--z-hud); }
-#ui:has(#screen-pause:not(.hidden)) :is(#topbar, #actionbar, #minimap-wrap, #party-strip, #builder-controls) { visibility: hidden; }
+/* A restart can mount a new battlefield while the previous pause screen
+   remains inside the hidden overlay. Only mask the HUD for a visible menu. */
+#ui:has(#overlay:not(.hidden) #screen-pause:not(.hidden)) :is(
+  #topbar, #command-deck, #party-strip, #coach, #pause-veil, #hero-indicator,
+  #hero-locator, #wave-approach, #banner, #tooltip, #combat-alert
+) { visibility: hidden; }
+#ui:has(#overlay:not(.hidden) #screen-pause.custom-solo:not(.hidden)) :is(
+  #social-entry, #messages, #combat-locations, #battle-details, #bossbar
+) { visibility: hidden; }
+#screen-pause { background: rgba(3, 8, 14, .62); }
+#screen-pause.custom-solo:not(.hidden) ~ #room-confirm .roomconfirmactions {
+  margin-top: 12px;
+  gap: 12px;
+}
+#screen-pause.custom-solo:not(.hidden) ~ #room-confirm button { min-width: 86px; min-height: 44px; }
+#screen-pause.custom-solo #p-note {
+  margin: 12px 7vw;
+  padding: 12px;
+  font-size: 15px;
+  line-height: 1.35;
+  opacity: 1;
+}
+@media (max-height: 420px) and (min-width: 540px) {
+  #screen-pause.custom-solo .menu-list { padding-top: 3vh; }
+  #screen-pause.custom-solo .menu-word { font-size: 22px; min-height: 40px; }
+  #screen-pause.custom-solo #p-note { margin-block: 4px; padding: 4px 8px; }
+}
 @media (max-width: 900px) {
   #toasts { width: min(440px, calc(100vw - 24px)); }
   .account-card { left: 16px; top: auto; bottom: 72px; width: min(360px, calc(100vw - 32px)); }
