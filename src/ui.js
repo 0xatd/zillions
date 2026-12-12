@@ -4375,6 +4375,7 @@ export class UI {
     const card = this.root.querySelector('#coach');
     if (!card || !step) { this.hideCoach(); return; }
     card.classList.remove('hidden');
+    card.classList.toggle('siege-lesson', kicker === 'IRON RAIN');
     this._coachKeepRecovery = !!step.keepRecovery;
     this.root.querySelector('#coach-kicker').textContent = `${kicker} · ${index + 1}/${total}`;
     this.root.querySelector('#coach-title').textContent = step.title;

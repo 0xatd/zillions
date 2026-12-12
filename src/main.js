@@ -2563,8 +2563,13 @@ class App {
 
   _useCoachAction(expected) {
     if (!this._coach || this.replay || this.mpRole === 'spectator') return;
-    const action = firstSiegeRecovery(this.game, this.myPlayer)?.action;
+    const action = firstSiegeRecovery(this.game, this.myPlayer, coachStep(this._coach)?.id)?.action;
     if (!action || action.kind !== expected.kind || action.id !== expected.id) return;
+    if (action.kind === 'approve-home') {
+      if (this.netMode || this.paused || this._zoneArmed || !this.ui.overlayHidden()) return;
+      this.issue({ t: 'builderZone', p: this.myPlayer, ids: action.ids, on: true });
+      return;
+    }
     if (action.kind === 'plot') {
       const plot = this.game.plots.find(plot => plot.id === action.id);
       if (!plot || !this.game._ownsPlot(this.myPlayer, plot)) return;
@@ -12539,15 +12544,16 @@ class App {
         if (Math.hypot(hero.x - this._coachOrigin.x, hero.z - this._coachOrigin.z) > 1.4) events.push({ type: 'move' });
         if (this.game.phase !== 'found') events.push({ type: 'founded' });
         if (this.game.plots.some(plot => plot.kind !== 'hq' && plot.tier > 0)) events.push({ type: 'built' });
+        if (this.game.soloCastleExpansion && this.game.builders?.approved?.length) events.push({ type: 'approved' });
         if (this.game.firstSiege?.stage === 'complete') events.push({ type: 'firstsiege' });
         if (this._coachSawAttack) { events.push({ type: 'attack' }); this._coachSawAttack = false; }
         if (events.length) this._coach = coachApply(this._coach, events);
         const siege = this.game.firstSiege;
         const ride = coachStep(this._coach)?.id === 'ride' ? ridePointer(this.map?.sites, hero.x, hero.z, this.game.site) : null;
-        const recoveryTick = `${this.game.phase}:${siege?.stage}:${Math.floor(this.game.time * 4)}`;
+        const recoveryTick = `${this._coach.index}:${this.game.phase}:${siege?.stage}:${Math.floor(this.game.time * 4)}`;
         if (recoveryTick !== this._coachRecoveryTick) {
           this._coachRecoveryTick = recoveryTick;
-          this._coachRecovery = firstSiegeRecovery(this.game, this.myPlayer);
+          this._coachRecovery = firstSiegeRecovery(this.game, this.myPlayer, coachStep(this._coach)?.id);
         }
         const paintKey = `${this._coach?.index}|${this.game.phase}|${siege?.stage}|${siege?.waveIds.length}|${Math.ceil(this.game.nests[siege?.nestId]?.musterT || 0)}|${ride?.key || ''}|${this._coachRecovery?.key || ''}`;
         if (paintKey !== this._coachPaintKey) { this._coachPaintKey = paintKey; this._paintCoach(); }
