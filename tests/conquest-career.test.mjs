@@ -89,3 +89,20 @@ test('Only completed games count. Clearing or refusing local history never affec
   assert.equal(finishConquest(match(), 0, false).unavailable, true);
   assert.deepEqual(conquestCareer(), { heroes:{}, recent:[] });
 });
+
+test('A report can name the winning side’s most productive uninterrupted hold', t => {
+  storage(t);
+  const game = match();
+  game.conquest.sites = [{name:'South Ford'}];
+  const event = (time, side, capture) => {
+    game.time = time;
+    game.events = [{ type:capture ? 'conquestCapture' : 'conquestWave', site:0, side, count:capture ? 3 : 2 }];
+    noteConquestMoments(game,0);
+  };
+  event(12.2,1,true);
+  event(31.2,1,false);
+  event(47,0,true);
+  event(72,1,true);
+  assert.deepEqual(finishConquest(game,0,false).highlight,{name:'South Ford',time:12,side:1,troops:5});
+  assert.doesNotMatch(JSON.stringify(conquestCareer()),/South Ford/);
+});

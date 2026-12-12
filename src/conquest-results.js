@@ -41,7 +41,7 @@ export function conquestResultsHtml(game, seat, options, escape) {
   return `<div class="panel endpanel conquest-results ${draw ? 'draw' : watching ? 'watching' : won ? 'win' : 'lose'}">
     <p class="result-map">Briarford · 2 vs 2 · ${formatTime(game.time)}</p>
     <h1>${headline}</h1>
-    <p class="conquest-outcome">${outcome}</p>
+    <p class="conquest-outcome">${outcome}${highlightLine(career?.highlight,escape)}</p>
     <table class="conquest-score" aria-label="Battle report">
       <thead><tr><th scope="col">Hero</th><th scope="col">Kills</th><th scope="col">Deaths</th><th scope="col">Assists</th></tr></thead>
       ${teams.map((team, i) => `<tbody>
@@ -70,10 +70,16 @@ export function conquestResultsHtml(game, seat, options, escape) {
   </div>`;
 }
 
+function highlightLine(run,escape) {
+  if (!run) return '';
+  return ' ' + SIDE_NAMES[run.side] + ' took ' + escape(run.name) + ' at ' + formatTime(run.time)
+    + ' and raised ' + run.troops + ' troops there in one hold.';
+}
+
 function careerHtml(career, escape) {
   if (career.unavailable) return '<p class="conquest-again">Your browser could not save this result.</p>';
   const { heroes, total, recent, earned, badges, moments } = career;
-  const times = [['First order', moments.order], ['First takedown', moments.takedown], ['First team capture', moments.post]]
+  const times = [['First order', moments.order], ['First hit', moments.hit], ['First takedown', moments.takedown], ['First team capture', moments.post]]
     .filter(([,seconds]) => Number.isFinite(seconds)).sort((a,b) => a[1] - b[1]);
   times.push(['Finish', recent[0].seconds]);
   return `<details class="conquest-career">

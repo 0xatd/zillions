@@ -51,12 +51,30 @@ export function conquestMilestones(heroes) {
 // Observe presentation events before the catch-up filter. Keeping timestamps
 // outside the simulation leaves snapshots, lockstep checks and replays alone.
 const observed = new WeakMap();
+// At most three active runs and one best run per side. This snapshot of
+// the match story belongs to the result screen and is never uploaded.
+const holds = new WeakMap();
+function noteWave(game, event) {
+  const site = game.conquest.sites?.[event.site];
+  if (!site || !(event.count > 0)) return;
+  if (!holds.has(game)) holds.set(game,{ active:[], best:[] });
+  const { active, best } = holds.get(game);
+  if (event.type === 'conquestCapture') {
+    active[event.site] = { side:event.side, name:site.name, time:Math.floor(game.time), troops:0 };
+  }
+  const run = active[event.site];
+  if (!run || run.side !== event.side) return;
+  run.troops += event.count;
+  if (run.troops > (best[run.side]?.troops || 0)) best[run.side] = run;
+}
 export function noteConquestMoments(game, seat) {
   if (!Array.isArray(game.inputLog)) return; // Mid-match rejoins lack the opening.
   let moments = observed.get(game);
   if (!moments) observed.set(game, moments = {});
-  if (moments.post != null && moments.takedown != null) return;
   for (const event of game.events) {
+    if (event.type === 'conquestCapture' || event.type === 'conquestWave') noteWave(game,event);
+    if ((event.type === 'heroimpact' || event.type === 'spellhit') && event.damage > 0
+        && event.fromId === game.heroes[seat]?.id) moments.hit ??= game.time;
     if (event.type === 'conquestCapture' && event.side === game.castleRelations.sides[seat]) moments.post ??= game.time;
     if (event.type === 'heroElimination' && (event.player === seat || event.assists?.includes(seat))) moments.takedown ??= game.time;
   }
@@ -87,6 +105,8 @@ export function finishConquest(game, seat, network) {
     const { total, badges } = conquestMilestones(heroes);
     display = { ...updated, total, badges, earned: badges.filter(name => !prior.includes(name)), moments };
   } catch { display = { unavailable: true, moments }; }
+  const run = holds.get(game)?.best[game.castleRelations.sides[result.winners[0]]];
+  if (run && run.troops > 3) display.highlight = { ...run };
   recorded.set(game, display);
   return display;
 }
