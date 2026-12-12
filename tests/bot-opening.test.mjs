@@ -76,6 +76,14 @@ test('bot opening uses current build offers, real crew delays, explicit orders a
   assert.match(botOpening(restored, 0).detail, /enemy Keep.*visible.*Teams.*Attack/);
   until(restored, () => squad.plot.musterSeq > 1);
   assert.equal(botOpening(restored, 0), null);
+  const rival = restored.buildings.find(b => b.ownerSeat === 1 && b.kind === 'camp_militia');
+  assert.ok(rival);
+  const beforeLoss = restored.messages.length;
+  restored._destroyBuilding(rival, true);
+  assert.equal(restored.messages.length, beforeLoss, 'a rival camp does not ask the player to rebuild');
+  restored._destroyBuilding(restored.buildings.find(b => b.plotId === squad.plot.id), true);
+  assert.match(restored.messages.at(-1).text, /rebuild/);
+  assert.equal(restored.messages.at(-1).player, 0);
 });
 
 test('cooperative opening respects another first camp and never directs a raid on an ally', () => {

@@ -2973,7 +2973,7 @@ export class Game {
         ? `🧱 The wall is breached! Shut the ${open.map((q) => q.name || 'Ward Gate').join(' and ')} to seal that wing.`
         : b.kind === 'wall'
         ? '🧱 The wall is breached! Select the gate and rebuild it.'
-        : `${PLOT_KINDS[b.kind].icon} ${b.def.name} destroyed! Select the ruin and rebuild it at half price.`, 'bad');
+        : `${PLOT_KINDS[b.kind].icon} ${b.def.name} destroyed! Select the ruin and rebuild it at half price.`, 'bad', b.ownerSeat);
     }
   }
 

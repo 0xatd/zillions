@@ -88,7 +88,7 @@ try {
   // An ally brings a rival Keep into sight while our hero stays home.
   const prior = await page.evaluate(() => {
     const app = __app, g = app.game, target = g.hqFor(2);
-    Object.assign(g.heroes[1], { x: target.cx, z: target.cz + 5, raidSeat: 2 });
+    Object.assign(g.heroes[1], { x: target.cx, z: target.cz, raidSeat: 2 });
     g.time += .3;
     app.ui.update(g, 0);
     return g.inputLog.length;
@@ -107,6 +107,28 @@ try {
   const order = await page.evaluate(() => __app.game.inputLog.at(-1)[1]);
   assert.equal(order.k, 'attack');
   assert.equal(order.rival, 2);
+  await page.setViewportSize({ width: 844, height: 390 });
+  for (const id of ['#b-menu', '#locate-keep']) {
+    assert.ok(await page.locator(id).evaluate(button => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }), id + ' is accessible in landscape');
+  }
+  assert.ok(await page.evaluate(async () => {
+    const { buildShareReplay, openReplay, playReplayTo } = await import('/src/share-replay.js');
+    const { rivalInView, setFogViewer } = await import('/src/fog-of-war.js');
+    const app = __app;
+    app.game.update(1 / 30);
+    const session = openReplay(buildShareReplay(app.game));
+    app.replay = session;
+    playReplayTo(session, 5);
+    const before = app.game = session.game;
+    setFogViewer(before, app.myPlayer);
+    app._seekReplay(2);
+    app._advanceReplay(0);
+    return app.game !== before && rivalInView(app.game, app.game.heroes[2])
+      && !rivalInView(app.game, app.game.heroes[1]);
+  }), 'rewinding keeps the local side and fog of war');
   assert.deepEqual(errors, []);
   console.log('Castle battle alerts, camera clicks, touch, drag and orders passed.');
 } finally {

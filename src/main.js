@@ -4,6 +4,7 @@ import { buildPlotOutline, hudRevealDistance, plotOutlineEdges } from './plot-fo
 import { LiveHeroPortrait } from './live-hero-portrait.js';
 import { CASTLE_OCCUPATION_RADIUS } from './castle-occupation.js';
 import { castleBattleEvents } from './castle-battle-alerts.js';
+import { raidTarget } from './castle-rival-combat.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
@@ -1871,6 +1872,8 @@ class App {
       const result = playReplayTo(session, session.seekTo, { maxSteps: 240 });
       if (session.game !== before) {
         this.game = session.game;
+        // Rewinding replaces the Game. Its local fog viewer is not serialized.
+        setFogViewer(this.game, this.myPlayer);
         this._flushReplayPresentation();
       } else this.game = session.game;
       if (result.done) {
@@ -10930,6 +10933,11 @@ class App {
     const g=this.game,keep=site==null ? g?.hqFor?.(to) : g?.buildings.find(b=>b.alive && b.ownerSeat===to && b.expansionSite===site);
 
     if(!keep || !castleCanAttackSeat(g.castleRelations,this.myPlayer,to) || !visibleInFog(fogVisionSources(g),keep.cx,keep.cz))return;
+    // The route can pass through a gate outside the Keep's own sight line.
+    if (isCastleBotMatch(g) && !raidTarget(g, this.myPlayer, to, true, site)) {
+      this.ui.showFieldBanner('Scout the approach to this Keep before attacking.', 'info', 2500);
+      return;
+    }
     const q=quantizeOrder(keep.cx,keep.cz);
     this.issue({t:'horder',p:this.myPlayer,k:'attack',rival:to,...(site!=null?{site}:{}),...q});this._showOrderMarker(q.x,q.z,'attack');
   }
@@ -11171,14 +11179,16 @@ class App {
     const box = (id) => this.ui.root.querySelector(id)?.getBoundingClientRect();
     // Only HUD boxes anchored in the lower half of the viewport bound the
     // bottom lane: on phones the minimap sits top-right and must not count.
-    const bounds = [box('#actionbar'), box('#minimap-wrap'), box('#topbar')].filter(r => r?.height > 0);
+    const topbar = box('#topbar');
+    const bounds = [box('#actionbar'), box('#minimap-wrap'), topbar].filter(r => r?.height > 0);
     const laneTop = bounds
       .filter((r) => r && r.height > 0 && r.top > height / 2)
       .reduce((top, r) => Math.min(top, r.top), height);
     const css = getComputedStyle(document.documentElement);
     const px = (name, fallback) => parseFloat(css.getPropertyValue(name)) || fallback;
     const estimate = height - Math.max(px('--command-height', 140), px('--minimap-size', 140)) - px('--command-gap', 12);
-    const inset = { top: 72, left: 72, right: 72, bottom: (laneTop < height ? height - laneTop : estimate) + 24 };
+    const top = Math.max(72, (topbar?.bottom || 0) + 20);
+    const inset = { top, left: 72, right: 72, bottom: (laneTop < height ? height - laneTop : estimate) + 24 };
     this._hudInsetsCache = { size, inset, bounds };
     return inset;
   }

@@ -2304,7 +2304,7 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
   }
 }
 @media(min-width: 500px) and (max-height: 500px) {
-  #ui:has(#screen-setup.match-lobby:not(.hidden) .invasion-force) #social-entry {
+  #ui:has(#overlay:not(.hidden) #screen-setup.match-lobby:not(.hidden) .invasion-force) #social-entry {
     top: 8px; right: 12px; bottom: auto;
   }
   #screen-setup.match-lobby:has(.invasion-force) {

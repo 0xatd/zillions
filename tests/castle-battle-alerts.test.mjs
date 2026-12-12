@@ -64,6 +64,8 @@ test('damage takes priority, expires and never reports a fallen Keep', () => {
   for (const b of [ally, enemy]) Object.assign(b, { hp: 80, hitT: g.time });
   const owners = () => castleBattleAlerts(g, 0).map(a => a.owner);
   assert.deepEqual(owners(), [1, 0]);
+  Object.assign(own, { hp: 99.9, hitT: g.time });
+  assert.match(castleBattleAlerts(g, 0)[0].detail, /99% HP/);
   Object.assign(own, { hp: 40, hitT: g.time });
   assert.deepEqual(owners(), [0, 1]);
   assert.match(castleBattleAlerts(g, 0)[0].detail, /40% HP/);

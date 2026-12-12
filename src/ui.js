@@ -18,7 +18,7 @@ import {claimSiteIndex,castleClaimNotes} from './castle-claim.js';
 import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud-art.js';
 import { castleQuestObjectives } from './castle-quests.js';
 import { battlefieldAwareness } from './battlefield-awareness.js';
-import { castleCanAttackSeat } from './castle-relations.js';
+import { raidTarget } from './castle-rival-combat.js';
 import { castleBattleAlerts, concealedCastleWarning, nearestBattleMarker } from './castle-battle-alerts.js';
 import { LEADER_ARCHETYPES } from './leader-archetypes.js';
 import { heroCopy, bearing } from './campaign-presentation.js';
@@ -3804,7 +3804,7 @@ export class UI {
       // deliberate order and must still have a visible target on click.
       const hero = game.heroes[p];
       const canJoin = front.kind === 'raid' && !hero.dead && hero.raidSeat !== front.owner
-        && castleCanAttackSeat(game.castleRelations, p, front.owner) && game.hqFor(p);
+        && raidTarget(game, p, front.owner, true);
       const join = battles.querySelector('#join-raid');
       if (!canJoin || join?.dataset.owner !== String(front.owner)) {
         join?.remove();
