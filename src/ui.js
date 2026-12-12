@@ -2570,6 +2570,15 @@ export class UI {
     this.pauseOpen = false;
     this.root.querySelector('#pause-veil')?.classList.add('hidden');
     this.root.querySelector('#messages')?.replaceChildren();
+    // Only dismiss the field alert. Invitations and account notices can
+    // outlive the battle.
+    if (this._feedBanner != null) {
+      clearTimeout(this._toastTimers?.get(this._feedBanner));
+      this._toastTimers?.delete(this._feedBanner);
+      this.nav.dismissToast(this._feedBanner);
+      this._feedBanner = null;
+      this._paintToasts();
+    }
   }
 
   toggleCharacterScreen() {
@@ -3388,6 +3397,7 @@ export class UI {
     if (!notice) return;
     window.clearTimeout(this._heroLevelTimer);
     notice.querySelector('.hero-level-up-number').textContent = `Level ${level}`;
+    this._levelUpPoints = available;
     const pointLabel = earned === 1 ? 'skill point' : 'skill points';
     notice.querySelector('.hero-level-up-points').textContent = earned
       ? `+${earned} ${pointLabel} · ${available} unspent` : 'Health restored';
@@ -3396,6 +3406,7 @@ export class UI {
   }
 
   clearHeroLevelUp() {
+    this._levelUpPoints = null;
     window.clearTimeout(this._heroLevelTimer);
     this.root.querySelector('#hero-level-up')?.classList.add('hidden');
   }
@@ -3803,7 +3814,9 @@ export class UI {
       }
     }
 
-    this._paintMessages(game, instantTownClaim && founding);
+    // The last simulation step can emit a revival and defeat together.
+    // The result screen has already cleared the battlefield at this point.
+    if (!game.over) this._paintMessages(game, instantTownClaim && founding);
   }
 
   _paintMessages(game, choosingTown) {
@@ -3919,6 +3932,7 @@ export class UI {
     if (!panel || !game.heroUpgradeChoices) return;
     const choices = game.heroUpgradeChoices(h);
     const points = h.skillPoints || 0;
+    if (this._levelUpPoints != null && points < this._levelUpPoints) this.clearHeroLevelUp();
     const key = `${h.id}:${h.level}:${points}:${choices.map((c) => `${c.key}${c.rank}`).join('|')}`;
     panel.classList.toggle('hidden', points <= 0);
     if (points <= 0) {

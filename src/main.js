@@ -12081,7 +12081,7 @@ class App {
         case 'surge':
           this.audio.alarm();
           this._addShake(SHAKE.surge);
-          this.ui.showBanner(`☠️ THREAT ${e.level}`, 'Every hive musters at once', 2600);
+          // Game._surge queues the full warning for the battle feed.
           break;
         case 'nodeseen':
           this.audio.click();
