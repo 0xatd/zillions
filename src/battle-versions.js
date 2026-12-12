@@ -10,7 +10,8 @@
 // 58: Survival crews skip unproductive buildings and large armies draw
 // heavier reinforcements after the last hive falls.
 // 59: Long Siege scouts, combined arms, doctrines and Regent strikes.
-export const BATTLE_VERSION = 59;
+// 60: independent castle commanders, squad raids and invasion sorties.
+export const BATTLE_VERSION = 60;
 
 // 47: crew jobs and approved ground change the Daily Siege simulation.
 // A replay from 46 does not reproduce this simulation.

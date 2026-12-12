@@ -7,7 +7,7 @@ import { ownedGate } from './castle-gates.js';
 import { gameKit } from './wall-kit.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
-import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
+import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots, siegeLobbySides } from './lobby-computers.js';
 import { customMapCatalog, roomMapName, scriptedOpponent } from './custom-map-catalog.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
@@ -3543,7 +3543,7 @@ export class UI {
     }
     const q = (id) => this.root.querySelector(id);
     const founding=game.commanderBases ? game.canFound(p) : game.phase==='found';
-    this._paintCapture(game,p);
+    this._paintCapture(game,p,founding && controls.canClaim);
     const instantTownClaim = game.instantTownClaim && !game.commanderBases;
     const choosingTown = !!(instantTownClaim && founding && controls.canClaim);
     q('#topbar').classList.toggle('town-founding', choosingTown);
@@ -3623,10 +3623,12 @@ export class UI {
       const remaining = sites.filter(n => n.alive);
       const ops = knownSiegeOrders(game), quest = ops[0];
       const relations=game.castleRelations, dip=q('#siege-diplomacy');
+      const bots = relations && game.castleBotsV2 ? Object.keys(game.computerSeats).map(Number) : [];
+      const fixed = side => bots.some(i => relations.sides[i] === side && (relations.alive & (1 << i)));
       dip.hidden=!relations;
       if(relations && orders.open){
         const vision=fogVisionSources(game),targets=relations.sides.map((_,to)=>{const k=game.hqFor?.(to);return !!(k&&visibleInFog(vision,k.cx,k.cz));});
-        const key=JSON.stringify([p,relations,targets,game.commanderBases.map(b=>b.site),!!game.over]);
+        const key=JSON.stringify([p,relations,bots,targets,game.commanderBases.map(b=>b.site),!!game.over]);
         if(dip.dataset.key!==key){dip.dataset.key=key; dip.replaceChildren();
           relations.sides.forEach((side,to)=>{
             if(to===p)return;
@@ -3635,6 +3637,10 @@ export class UI {
             const ready=Boolean(game.hqFor(p)&&game.hqFor(to));
             btn.type='button';btn.textContent='Seat '+(to+1)+' · '+(!alive?'Defeated':allied?'Ally':!ready?'Awaiting Keeps':sent?'Offer sent':received?'Accept alliance':'Offer alliance');
             btn.disabled=game.over||!ready||!alive||allied||sent||!(relations.alive & (1<<p));
+            if (fixed(side) || fixed(relations.sides[p]) || bots.includes(to)) {
+              btn.textContent = (bots.includes(to) ? 'Bot ' : 'Seat ') + (to+1) + ' · ' + game.heroes[to].def.name + ' · ' + (!alive ? 'Defeated' : allied ? 'Ally' : 'Enemy');
+              btn.disabled = true;
+            }
             btn.onclick=()=>this.cb.onAlliance?.(to);dip.appendChild(btn);
             if(!game.over&&alive&&!allied&&targets[to]&&(relations.alive&(1<<p))){
               const raid=document.createElement('button');raid.type='button';raid.textContent='Attack Seat '+(to+1)+' Keep';raid.onclick=()=>{orders.open=false;this.cb.onRaidKeep?.(to);};dip.appendChild(raid);
@@ -3644,9 +3650,9 @@ export class UI {
       }
       const mission = longSiegeObjective(game, p, founding, sites, remaining);
       orders.classList.toggle('long-siege', !!mission);
-      const objective = mission ? mission.detail : relations ? 'Defeat rival Keeps or ally. Every member must agree; alliances last the match.' : remaining.length ? 'Destroy all enemy spawns to draw out the commander.' : 'All spawns destroyed. Defeat the commander to win.';
+      const objective = mission ? mission.detail : bots.length ? 'Destroy rival Keeps. Use Follow and attack a visible Keep to send your troops in. Bots stay on their starting teams.' : relations ? 'Defeat rival Keeps or ally. Every member must agree; alliances last the match.' : remaining.length ? 'Destroy all enemy spawns to draw out the commander.' : 'All spawns destroyed. Defeat the commander to win.';
       q('#siege-count').textContent = mission ? mission.count : relations ? 'Battle or Ally' : 'Spawns ' + (sites.length - remaining.length) + '/' + sites.length;
-      q('#siege-side').textContent = mission ? mission.action : relations ? 'Diplomacy' : quest ? (quest.kind === 'miniboss' ? 'Miniboss' : 'Side quest') : 'Orders';
+      q('#siege-side').textContent = mission ? mission.action : bots.length ? 'Teams' : relations ? 'Diplomacy' : quest ? (quest.kind === 'miniboss' ? 'Miniboss' : 'Side quest') : 'Orders';
       if (orders.open) {
         q('#siege-instruction').textContent = objective;
         const targets = q('#siege-targets');
@@ -3975,8 +3981,29 @@ export class UI {
     }
   }
 
-  _paintCapture(game,p){
+  _paintCapture(game,p,canRide){
     const box=this.root.querySelector('#site-capture'),state=game.captureStatus?.(p);
+    const hero = game.heroes[p];
+    if (!state && canRide && game.castleBotsV2 && game.castleCapture && !game.over && hero && !hero.dead && hero.orderKind !== 'move') {
+      // Use public map markers only. Occupation and fog still resolve on arrival.
+      let index = -1, distance = Infinity;
+      for (const [i, site] of game.map.sites.entries()) {
+        if (game.commanderBases.some((b, seat) => b.site === i && (!game.castleRelations || game.castleRelations.sides[p] === game.castleRelations.sides[seat]))) continue;
+        const d = Math.hypot(hero.x - site.x, hero.z - site.z);
+        if (d < distance) { index = i; distance = d; }
+      }
+      if (index >= 0) {
+        box.hidden = false;
+        const site = game.map.sites[index], ride = box.querySelector('button');
+        box.querySelector('b').textContent = castleClaimNotes[site.referenceId]?.[0] || site.name || 'Nearest ruin';
+        box.querySelector('span').textContent = 'Hold for 15s to found your Keep';
+        box.querySelector('progress').hidden = true;
+        ride.hidden = false;
+        ride.textContent = 'Ride to ruin';
+        ride.onclick = () => this.cb.onRideRuin(index);
+        return;
+      }
+    }
     box.hidden=!state||game.over;if(box.hidden)return;
     const site=game.map.sites[state.site],name=castleClaimNotes[site?.referenceId]?.[0]||site?.name||'Ruin';
     const mine=state.claimant===p,total=state.seconds||15,elapsed=Math.max(0,Math.min(total,state.progress||0));
@@ -3987,7 +4014,7 @@ export class UI {
     box.querySelector('b').textContent=name;
     box.querySelector('span').textContent=stateText;
     const progress=box.querySelector('progress');progress.hidden=!capturing&&!contested;progress.max=total;progress.value=elapsed;
-    const raid=box.querySelector('button');raid.hidden=!enemy||!game.hqFor(p);raid.onclick=raid.hidden?null:()=>this.cb.onRaidKeep?.(state.ownerSeat,annex?state.site:null);
+    const raid=box.querySelector('button');raid.textContent='Attack defenses';raid.hidden=!enemy||!game.hqFor(p);raid.onclick=raid.hidden?null:()=>this.cb.onRaidKeep?.(state.ownerSeat,annex?state.site:null);
   }
   _paintBig(big, className, html, disabled) {
     if (!big) return;
@@ -4937,16 +4964,54 @@ export class UI {
     }));
   }
 
+  openCastleBots() {
+    const map = this._selectedArcadeMap;
+    if (map?.level !== CASTLE_FLAGSHIP_ID) return;
+    this._pickedMapRules[map.id] = 'battle-or-ally';
+    const difficulty = this.selectedDiff;
+    const roster = ['draco', 'scott', 'sniper', 'tynor'].filter(key => key !== this.selectedHero);
+    this.cb.onLocalLobby?.(this.selectedLobbyMap(), {
+      1: { team: 0 },
+      2: { type: 'computer', team: 0, hero: roster[0], difficulty },
+      3: { type: 'computer', team: 1, hero: roster[1], difficulty },
+      4: { type: 'computer', team: 1, hero: roster[2], difficulty },
+    });
+  }
+
   showLocalHostSetup(map, hostSlots = {}) {
     this.showSetup({ custom: true, mode: map.mode, level: map.level, localHost: true });
     this.selectedLevel = map.level;
     const mp = this.root.querySelector('#mp-panel');
     mp.classList.remove('hidden');
     mp.innerHTML = '<div id="room-roster" class="roomroster"></div>';
+    if (map.level === CASTLE_FLAGSHIP_ID) {
+      // Change the rules without recreating the seats, difficulty or hero.
+      const row = document.createElement('div');
+      row.className = 'castle-rules';
+      row.innerHTML = `<select aria-label="Castle game type" id="castle-mode">
+        <option value="battle-or-ally">Team battle</option>
+        <option value="campaign">Defend together</option>
+      </select><span></span>`;
+      mp.prepend(row);
+      const mode = row.querySelector('select');
+      mode.value = map.mode;
+      mode.onchange = () => {
+        if (!this._localHostSetup) return;
+        this.selectedMode = mode.value;
+        (this._pickedMapRules ||= {})[map.id] = mode.value === 'campaign' ? 'siege' : 'battle-or-ally';
+        this.root.querySelector('#s-title').textContent = roomMapName(map.level, mode.value);
+        this.renderLocalHostRoster(this._castleSetupSlots);
+      };
+    }
     this.renderLocalHostRoster(hostSlots);
   }
 
   renderLocalHostRoster(hostSlots) {
+    this._castleSetupSlots = hostSlots;
+    const objective = this.root.querySelector('#mp-panel .castle-rules span');
+    if (objective) objective.textContent = this.selectedMode === 'campaign'
+      ? 'All commanders fight the invasion. Destroy 12 strongholds and defeat the Regent.'
+      : 'Survive the invasion and destroy rival Keeps. The last team standing wins.';
     const level = this.selectedLevel, mode = this.selectedMode;
     const maxPlayers = lobbySeatLimit(level, mode);
     const slots = normalizeHostSlots(hostSlots, maxPlayers);
@@ -4995,12 +5060,41 @@ export class UI {
     const hostHero = HEROES[typeof host?.hero === 'object' ? host.hero.k : host?.hero];
     const safeCode = String(code || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12);
     const option = (value, label, selection) => `<option value="${value}" ${selection === value ? 'selected' : ''}>${label}</option>`;
+    const siege = matchLobby && levelDef.castleFlagship;
+    const sides = siege && hostSlots != null
+      ? siegeLobbySides(mode, hostSlots, [...bySeat.keys()]) : null;
     const teamLabel = (seat) => {
-      if (mode !== 'battle-or-ally' || hostSlots == null) return '';
-      const team = hostSlots[seat]?.team ?? seat - 1;
-      if (!isHost) return `<small>Team ${team + 1}</small>`;
-      return `<label>Team <select ${savingSlots ? 'disabled' : ''} data-host-team="${seat}" aria-label="Player ${seat} team">${Array.from({ length: maxPlayers }, (_, i) => option(i, 'Team ' + (i + 1), team)).join('')}</select></label>`;
+      if (!sides?.battle) return '';
+      const team = sides.team(seat);
+      if (!isHost) return `<span class="room-team">Team ${team + 1}</span>`;
+      const choices = Array.from({ length: maxPlayers }, (_, i) => {
+        const side = i === sides.hostTeam ? 'Ally' : 'Enemy';
+        return option(i, seat === 1 ? 'Team ' + (i + 1) : `${i + 1} · ${side}`, team);
+      });
+      return `<label>Team <select ${savingSlots ? 'disabled' : ''} data-host-team="${seat}" aria-label="Player ${seat} team">${choices.join('')}</select></label>`;
     };
+    let heading = 'Commanders', guide = '';
+    if (sides) {
+      const { allies, enemies, battle, needsEnemy } = sides;
+      const counts = [
+        allies && `${allies} ally bot${allies === 1 ? '' : 's'}`,
+        enemies && `${enemies} enemy bot${enemies === 1 ? '' : 's'}`,
+      ];
+      heading = counts.filter(Boolean).join(' · ') || heading;
+      if (battle) {
+        guide = !isHost ? 'Ally and enemy labels refer to the host’s team.'
+          : needsEnemy && commanders === 1 ? 'Set a slot to Computer and pick a different team to start.'
+          : needsEnemy ? 'Move a commander to another team to start.'
+          : 'Give allies your team number. Pick another for enemies.';
+      } else {
+        guide = this._localHostSetup ? 'All bots are allies. Choose Team battle to add enemies.'
+          : 'All bots are allies. For enemy bots, host a Battle or Ally match.';
+      }
+      const closed = Object.values(hostSlots).filter(slot => slot.type === 'closed').length;
+      if (isHost && !this._localHostSetup && filled < maxPlayers && commanders + closed === maxPlayers) {
+        guide += ' Set a slot to Open to invite a friend.';
+      }
+    }
     const slots = [];
     for (let seat = 1; seat <= maxPlayers; seat++) {
       const p = bySeat.get(seat);
@@ -5033,23 +5127,31 @@ export class UI {
         const configured = hostSlots?.[seat];
         const type = configured?.type || 'open';
         const editable = isHost && hostSlots != null;
-        const role = levelDef.laneDuel || (mode === 'battle-or-ally' && (configured?.team ?? seat - 1) !== (hostSlots?.[1]?.team ?? 0)) ? 'Rival' : 'Ally';
+        const bot = type === 'computer';
+        const side = sides?.enemy(seat) ? 'Enemy' : 'Ally';
+        const siegeBot = sides && bot;
+        const compact = siegeBot && editable;
+        const name = bot ? `${siegeBot ? side + ' bot' : 'Computer'} · ${escapeHtml(HEROES[configured.hero].name)}`
+          : type === 'closed' ? 'Closed' : 'Open seat';
+        const role = siegeBot ? '' : levelDef.laneDuel ? 'Rival · ' : 'Ally · ';
         slots.push(`
-          <div class="roomslot open slot-${type}">
+          <div class="roomslot open slot-${type}${compact ? ' bot-editor' : ''}"${siegeBot ? ` data-side="${side}"` : ''}>
+            ${compact ? `<div class="bot-side"><span>P${seat}</span><strong>${side} bot</strong></div>` : `
             <span class="roomseat">P${seat}</span>
             <div class="roomslot-identity">
-              <b>${type === 'computer' ? `Computer · ${escapeHtml(HEROES[configured.hero].name)}` : type === 'closed' ? 'Closed' : 'Open seat'}</b>
-              ${type === 'computer' ? `<small>${role} · ${DIFFICULTY[configured.difficulty].label}</small>` : ''}
-            </div>
-            ${editable ? `<label>Slot <select ${savingSlots ? 'disabled' : ''} data-host-slot="${seat}" aria-label="Player ${seat} slot">${option('open', 'Open', type)}${option('computer', 'Computer', type)}${option('closed', 'Closed', type)}</select></label>
-              ${type === 'computer' ? `<label>Hero <select ${savingSlots ? 'disabled' : ''} data-computer-hero="${seat}" aria-label="Player ${seat} computer hero">${Object.entries(HEROES).map(([key, hero]) => option(key, escapeHtml(hero.name), configured.hero)).join('')}</select></label>
-              <label>Difficulty <select ${savingSlots ? 'disabled' : ''} data-computer-diff="${seat}" aria-label="Player ${seat} computer difficulty">${Object.entries(DIFFICULTY).map(([key, value]) => option(key, value.label, configured.difficulty)).join('')}</select></label>` : ''}` : ''}
-            ${type === 'computer' ? teamLabel(seat) : ''}
+              <b>${name}</b>
+              ${bot ? `<small>${role}${DIFFICULTY[configured.difficulty].label}</small>` : ''}
+            </div>`}
+            ${editable ? `<label>Slot <select ${savingSlots ? 'disabled' : ''} data-host-slot="${seat}" aria-label="Player ${seat} slot">${option('open', 'Open', type)}${option('computer', 'Computer', type)}${option('closed', 'Closed', type)}</select></label>` : ''}
+            ${bot ? teamLabel(seat) : ''}
+            ${bot && editable ? `<label>Hero <select ${savingSlots ? 'disabled' : ''} data-computer-hero="${seat}" aria-label="Player ${seat} computer hero">${Object.entries(HEROES).map(([key, hero]) => option(key, escapeHtml(hero.name), configured.hero)).join('')}</select></label>
+              <label>Difficulty <select ${savingSlots ? 'disabled' : ''} data-computer-diff="${seat}" aria-label="Player ${seat} computer difficulty">${Object.entries(DIFFICULTY).map(([key, value]) => option(key, value.label, configured.difficulty)).join('')}</select></label>` : ''}
           </div>`);
       }
     }
     const markup = `
-      ${matchLobby ? `<div class="room-roster-heading"><h3>Commanders</h3><span class="roomsettings">${commanders}/${maxPlayers} commanders</span></div>` : `
+      ${siege ? `<div class="scripted-opponent invasion-force"><strong>${escapeHtml(enemy)}</strong><span>Always hostile to every team</span></div>` : ''}
+      ${matchLobby ? `<div class="room-roster-heading"><h3>${heading}</h3><span class="roomsettings">${commanders}/${maxPlayers} commanders</span></div>` : `
       ${self ? '<div class="roomself"><span>✓ YOU ARE IN THIS ROOM</span><b></b><small>Your seat is locked in. The host starts the game.</small></div>' : ''}
       <div class="roomlaunch ${isHost ? 'host' : 'guest'}">
         <div>
@@ -5059,7 +5161,8 @@ export class UI {
           <small>${launchCopy}</small>
         </div>
       </div>`}
-      ${enemy ? `<div class="scripted-opponent"><span>Computer opponent</span><strong>${escapeHtml(enemy)}</strong></div>` : ''}
+      ${guide ? `<p class="room-side-guide" role="status">${guide}</p>` : ''}
+      ${!siege && enemy ? `<div class="scripted-opponent"><span>Computer opponent</span><strong>${escapeHtml(enemy)}</strong></div>` : ''}
       <div class="roomslots">${slots.join('')}</div>`
       + (matchLobby && launchText ? `<p class="match-lobby-status" role="status">${escapeHtml(launchText)}</p>` : '');
     if (box.roomMarkup === markup) return;

@@ -623,8 +623,12 @@ try {
     await guest.page.locator('#herorow [data-key=draco]').click();
   }
   if (computerSeat) {
-    await guest.page.getByText('Computer · Rykus', { exact: true }).waitFor();
-    await guest.page.getByText('Ally · Brutal', { exact: true }).waitFor();
+    const bot = guest.page.locator('#room-roster .slot-computer');
+    await bot.waitFor();
+    const siege = await bot.getAttribute('data-side') === 'Ally';
+    if (longSiegeInvite && !siege) throw Error('Guest should see an allied commander');
+    await bot.getByText(siege ? 'Ally bot · Rykus' : 'Computer · Rykus', { exact: true }).waitFor();
+    await bot.getByText(siege ? 'Brutal' : 'Ally · Brutal', { exact: true }).waitFor();
     const position = await guest.page.locator('.roomslot.you .roomseat').textContent();
     if (position !== 'P4') throw Error('Guest did not join the open fourth slot: ' + position);
   }

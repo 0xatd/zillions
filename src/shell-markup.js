@@ -181,7 +181,10 @@ export function shellMarkup() {
             <label>Difficulty<select id="a-difficulty"><option value="casual">Casual</option><option value="normal" selected>Normal</option><option value="brutal">Brutal</option></select></label>
           </div>
           <div id="a-role"></div>
-          <button type="button" id="a-solo">Play solo</button>
+          <div class="title-team">
+            <button type="button" id="a-solo">Play solo</button>
+            <button type="button" id="a-bots">Play with bots</button>
+          </div>
           <div class="title-team">
             <button type="button" id="a-host">Host with friends</button>
             <button type="button" id="a-join">Join a game</button>
