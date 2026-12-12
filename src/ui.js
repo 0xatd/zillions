@@ -1002,13 +1002,19 @@ export class UI {
     }));
   }
 
+  _menuActions() {
+    if (this.root.querySelector('dialog[open], #account-card:not(.hidden)')) return null;
+    const list = [...this.root.querySelectorAll('.menu-list')].find(node => node.offsetParent);
+    return list?.closest('.title-screen') || list;
+  }
+
   _wireMenuLists() {
-    this.root.addEventListener('keydown', (event) => {
-      if (this.root.querySelector('#social-panel')?.open) return;
+    window.addEventListener('keydown', (event) => {
+      if (event.defaultPrevented) return;
       if (event.target && /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
       if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
       if (event.key === 'Enter' && event.target?.closest('button')) return;
-      const list = [...this.root.querySelectorAll('.menu-list')].find((node) => node.offsetParent);
+      const list = this._menuActions();
       if (!list) return;
       if (event.key === 'Enter') {
         const focused = list.querySelector('.is-focus');
@@ -1021,12 +1027,11 @@ export class UI {
   }
 
   pollMenuPad() {
-    if (this.root.querySelector('#social-panel')?.open) return;
     const pads = navigator.getGamepads?.();
     if (!pads) return;
     const pad = [...pads].find(Boolean);
     if (!pad) return;
-    const list = [...this.root.querySelectorAll('.menu-list')].find((node) => node.offsetParent);
+    const list = this._menuActions();
     if (!list) return;
     const up = !!pad.buttons[12]?.pressed || (pad.axes[1] || 0) < -0.65;
     const down = !!pad.buttons[13]?.pressed || (pad.axes[1] || 0) > 0.65;

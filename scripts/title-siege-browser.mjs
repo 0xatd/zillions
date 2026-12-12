@@ -30,7 +30,31 @@ try {
       }), id + ' blocked at ' + width);
     }
   }
-  await tap('#a-join');
+  // Start with no focused control, as on a fresh keyboard-only visit.
+  const play = ['a-solo', ...(await page.locator('#a-bots').count() ? ['a-bots'] : []),
+    'a-host', 'a-join', 'a-play', 'nav-armory'];
+  for (const id of play.slice(1)) {
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.evaluate(() => document.activeElement.id), id);
+  }
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'a-play');
+  // Poll synchronously so the browser cannot consume the synthetic edges.
+  await page.evaluate(() => {
+    const pad = { buttons: [], axes: [] };
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] });
+    try {
+      for (const key of [12, 0]) {
+        pad.buttons[key] = { pressed: true };
+        __app.ui.pollMenuPad();
+        pad.buttons[key].pressed = false;
+        __app.ui.pollMenuPad();
+      }
+    } finally { delete navigator.getGamepads; }
+  });
+  assert.equal(await page.locator('#a-join-dialog').isVisible(), true);
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'a-link');
   await page.fill('#a-link', 'invalid');
   await tap('#a-join-form button');
   assert.match(await page.innerText('#a-link-error'), /invite/);
