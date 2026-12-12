@@ -2681,6 +2681,54 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
 @media (min-width: 761px) and (max-width: 940px) and (max-height: 500px) {
   #command-deck.armored-console { margin-left: 112px; width: calc(100vw - 122px); }
 }
+/* Keep bot match messages off the minimap and the order buttons. */
+@media (pointer: coarse) {
+  #topbar.bot-match #site-capture button:not([hidden]) { min-height: 44px; }
+}
+@media (max-width: 760px) and (min-height: 501px) {
+  #ui:has(#topbar.bot-match:not(.hidden)) {
+    & #minimap-wrap { top: 74px; }
+    & #social-entry { top: 166px; flex-direction: column-reverse; }
+    & #toasts { left: 12px; width: calc(100vw - 116px); top: 188px; bottom: auto; }
+    &:has(#field-orders):not(:has(.castle-alert)) #toasts { top: 232px; }
+    & #site-capture:not([hidden]) {
+      left: calc(50% - 46px); max-width: calc(100vw - 116px);
+      font-size: 12px; white-space: normal;
+    }
+    &:has(#field-orders) #site-capture:not([hidden]) { top: calc(var(--orders-top) + 48px); }
+    &:has(#field-orders.expanded) #site-capture { visibility: hidden; }
+    &:not(:has(#bossbar:not(.hidden))) { --orders-top: 74px; }
+  }
+}
+@media (min-width: 761px) {
+  #ui:has(#topbar.bot-match:not(.hidden)) #toasts {
+    top: 96px; bottom: auto; left: auto; right: 14px; width: min(310px, 26vw);
+  }
+}
+@media (min-width: 761px) and (min-height: 501px) {
+  #ui:has(#topbar.bot-match:not(.hidden)) {
+    & #messages { bottom: 186px; right: 14px; max-width: min(320px, 28vw); }
+    /* Slotted passives already have a button in the ability row. */
+    & #actionbar:has(.hud-passive) #fight-kit { display: none; }
+    & #actionbar.multi-kit :is(#bigaction.cast, #ability-slots button) {
+      padding: 3px 1px; gap: 2px; max-height: none;
+    }
+    & .hud-ability-name, & .hud-ability-meta { flex-shrink: 0; }
+    & .fight-ability { width: 16px; height: 16px; }
+    & .fight-ability .hud-glyph { height: 100%; }
+    & #fight-kit { margin-top: 1px; }
+  }
+}
+@media (min-width: 900px) and (min-height: 501px) {
+  #ui:has(#topbar.bot-match:not(.hidden)) {
+    & #actionbar.multi-kit .actionmain {
+      grid-template-columns: minmax(196px, .76fr) 86px minmax(0, 1fr);
+      gap: 6px;
+    }
+    & #heroplate { grid-template-columns: 62px minmax(0, 1fr); gap: 6px; }
+    & .hpportrait { width: 62px; }
+  }
+}
 /* A phone stacks the orders below the hero. Let a plot card use its
    natural height instead of splitting the stance row with six commands. */
 @media (max-width: 760px) {

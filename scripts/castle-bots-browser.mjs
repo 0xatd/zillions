@@ -46,6 +46,23 @@ try {
     console.log('Started',result);
     assert.deepEqual(result,[CASTLE_FLAGSHIP_ID,coop?'campaign':'battle-or-ally',
       {1:'normal',2:'brutal',3:'normal'},coop?null:[0,0,1,0],4,12]);
+    const layout = await page.evaluate(() => {
+      const box = selector => document.querySelector(selector)?.getBoundingClientRect();
+      const map = box('#minimap-wrap'), card = box('#site-capture');
+      const overlaps = (a, b) => !!(a?.height && b?.height && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top);
+      return {
+        mapBlocked: ['#topbar', '#site-capture', '#toasts'].some(id => overlaps(box(id), map)),
+        ordersBlocked: overlaps(card, box('#field-orders')),
+        buttonHeight: box('#site-capture button').height,
+        clipped: [...document.querySelectorAll('.hud-ability-name')].filter(el => el.scrollHeight > el.clientHeight + 1).map(el => el.textContent),
+        timedTutorial: !!__app._tut,
+      };
+    });
+    assert.equal(layout.mapBlocked, false);
+    assert.equal(layout.ordersBlocked, false);
+    assert.equal(layout.timedTutorial, false);
+    if (coop) assert.ok(layout.buttonHeight >= 44);
+    else assert.deepEqual(layout.clipped, []);
     await shot('start');
     await act('#site-capture button');
     await page.waitForFunction(() => __app.game.heroes[0].orderKind === 'move' || __app.game.captureStatus(0));
