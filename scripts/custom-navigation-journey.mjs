@@ -24,8 +24,10 @@ try {
   assert.equal(await overworld.isDisabled(), true);
   assert.equal(await overworld.locator('span').textContent(), 'Overworld');
   assert.equal(await overworld.locator('small').textContent(), 'Coming soon');
-  const [worldPosition, customPosition] = await Promise.all([overworld.boundingBox(), page.locator('#a-play').boundingBox()]);
-  assert.ok(worldPosition.y < customPosition.y);
+  assert.ok(await overworld.isHidden());
+  for (const selector of ['#a-conquest', '#a-daily', '#a-play']) {
+    assert.ok(await page.locator(selector).isVisible(), selector + ' reachable on the title');
+  }
   await page.locator('#a-play').click();
   assert.deepEqual((await page.locator('.custom-map-row b').allTextContents()).slice(0, 3),
     ['Greenfall Marches', 'Rotmire', 'Cinder Wastes']);

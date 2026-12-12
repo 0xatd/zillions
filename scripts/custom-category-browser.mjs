@@ -14,6 +14,7 @@ try{const p=await b.newPage();await p.goto(s.url+'/?assetBase=',{waitUntil:'domc
   await p.locator('[data-filter="iron-rain"]').click();
   assert.deepEqual(await p.locator('.custom-map-row b').allTextContents(), ['Iron Rain — The Long Siege']);
   await p.locator('.custom-map-row').first().click();
+  await p.selectOption('#cu-rules','siege');
   assert.equal(await p.locator('#cu-join').isEnabled(),true);
   await p.selectOption('#cu-rules','battle-or-ally');
   assert.equal(await p.locator('#cu-join').isEnabled(),false);

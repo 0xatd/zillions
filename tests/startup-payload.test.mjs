@@ -65,7 +65,7 @@ test('the deployment awaits the fielded heroes and a missing model is requested 
   assert.match(main, /const titleHero = selectedMmoCharacter\(this\.profile\)\?\.proxyHero;/);
   assert.match(main, /this\._loadArt\(\{ heroes: titleHero \? \[titleHero\] : \[\] \}\)/);
   // Replays field the recorded heroes through the same mesh path.
-  assert.match(main, /const replayHeroes = fieldedHeroNames\(opened\.replay\.heroes\)/);
+  assert.match(main, /const replayHeroes = fieldedHeroNames\(opened\.replay\.leaders\)/);
   assert.match(main, /'Loading replay heroes'/);
 });
 
