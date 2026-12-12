@@ -488,6 +488,8 @@ class App {
       onAlliance: to => this.issue({t:'diplomacy',p:this.myPlayer,to,action:'offer'}),
       onStance: (s) => s === 'rally' ? this._armRally() : this._orderStance(s),
       onRestart: () => this._restartOrReturn(),
+      inviteRematchRole: game => game === this.game && this._canInviteRematch() ? this.mpRole : null,
+      onInviteRematch: () => this._inviteRematch(),
       canRematchSiege: game => this._canRematchSiege(game),
       onRematchSiege: difficulty => this._rematchSiege(difficulty),
       isWorldBattle: () => !!this._match?.world,
@@ -538,6 +540,8 @@ class App {
       onOfflineContinue: () => this.ui.setAccount({ ready: true, enabled: false, signedIn: false, reason: 'static', name: this.profile.name }),
       onUsername: (username) => this._claimUsername(username),
       onLobbyOpen: () => this._openLobby(),
+      titleHero: () => this.profile && this._customHeroKey(),
+      onTitleHero: key => this._rememberCustomHero(key),
       onCustomOpen: () => this._openCustomGames(),
       onCustomRefresh: () => this._openCustomGames(true),
       onCustomCreate: (options) => this.createCustomGame(options),
@@ -1619,7 +1623,7 @@ class App {
       : this.game.ironRain && !level.castleFlagship
       ? `${level.name} — Defend the Keep. Destroy all hives and defeat their commander.`
       : this.game.ironRain
-      ? `${level.name} — IRON RAIN. Build and defend your economy. Destroy the enemy bases and their commander.`
+      ? `Defend your Keep. Break all 12 invasion fronts, then defeat the Regent.`
       : `${level.name} — raze every hive, then break the counterattack. ${level.boss.icon} ${level.boss.name} leads it.`, '', 4500);
     const h = this.myHero();
     if (h) this.focus.set(h.x, 0, h.z);
@@ -3432,11 +3436,14 @@ class App {
     return { t: 'hero', k: key, camp: this.campFor(key), name: this._publicName() };
   }
 
+  _rememberCustomHero(key) {
+    if (!this.profile || !Object.hasOwn(HEROES, key)) return;
+    this.profile.customHero = key;
+    this._storeProfileLocally();
+  }
+
   async _pickHero(key) {
-    if (this._isCustomBattle()) {
-      this.profile.customHero = key;
-      this._storeProfileLocally();
-    }
+    if (this._isCustomBattle()) this._rememberCustomHero(key);
     if ((this.ui.selectedMode || 'campaign') === 'campaign' && !this._isCustomBattle() && this.ui.selectedLeader && leaderHeroKey(this.ui.selectedLeader) === key) {
       try {
         const character = await this._bindDeployedLeader(this.ui.selectedLeader);
@@ -4344,6 +4351,12 @@ class App {
       this._shareCode = code;
       this._shareUrl = shareUrl(location.origin, code, lobby.custom);
       this._shareLobby = { ...lobby, seats: lobby.seats.map((seat) => ({ ...seat, linked: !!seat.host, transport: '' })) };
+      // A mailbox can replay the previous match's join followed by its
+      // Ready message. Never bind either to the reopened invite.
+      try {
+        const retired = JSON.parse(sessionStorage.getItem('zillions.share.retired') || 'null');
+        if (retired?.code === code) this._retiredShareSessions = new Set(retired.sessions);
+      } catch { /* no saved rematch */ }
       this._shareGuestSessions = new Map(lobby.seats.filter((seat) => !seat.host).map((seat) => [seat.id, seat.session]));
       this._shareSeen = new Set();
       this._shareHands = new Map();
@@ -4567,6 +4580,9 @@ class App {
     this._shareAnnounced = false;
     this._shareGuestShown = false;
     this._shareLobby = null;
+    this._retiredShareSessions = null;
+    this._nextInvite = false;
+    this._awaitInviteRematch = false;
     this.mpRole = 'guest';
     this._shareIcePromise = this.lobby?.iceServers?.length ? Promise.resolve(this.lobby.iceServers) : loadShareIceServers();
     this.ui._shareLive = true;
@@ -5164,6 +5180,7 @@ class App {
     // A page nonce rejects replayed mailbox traffic without comparing clocks.
     if (this.mpRole === 'guest' && message.t !== 'lobby'
       && (message.to !== this._shareSelf || message.session !== this._shareSession)) return;
+    if (this.mpRole === 'host' && this._retiredShareSessions?.has(message.session)) return;
     if (this.mpRole === 'host' && message.t === 'join' && message.session) {
       this._shareGuestSessions ??= new Map();
       this._shareGuestSessions.set(message.from, message.session);
@@ -5236,6 +5253,15 @@ class App {
 
   _onShareLobby(lobby) {
     if (!lobby || lobby.code !== this._shareCode) return;
+    // The host may already have returned to setup while a guest is still
+    // reading results. Join the new room only after that guest opts in.
+    if (this.netMode && this._shareLobby?.started && !lobby.started && this._customBattle) {
+      if (lobby.hostId === this._shareLobby.hostId && lobby.createdAt > this._shareLobby.createdAt) {
+        this._nextInvite = !lobby.closed && lobby.custom && lobby.expiresAt > Date.now();
+        if (this._nextInvite && this._awaitInviteRematch && this._canInviteRematch()) location.reload();
+      }
+      return;
+    }
     if (lobby.cancelledStart && lobby.cancelledStart === this._shareStartAttempt) {
       // A fresh page nonce rejects old begins/acks and rebuilds player slots
       // from the current roster, even if cancellation arrived mid-load.
@@ -5259,8 +5285,8 @@ class App {
     if (!this._shareAnnounced) {
       this._shareAnnounced = true;
       this._shareJoinedAt = Date.now();
-      // A running match owns this seat; a refreshed tab may still show its default founder.
-      const returning = lobby.started && lobby.seats?.find(seat => seat.id === this._shareSelf);
+      // A restored seat owns the hero choice, including between custom matches.
+      const returning = (lobby.started || lobby.custom) && lobby.seats?.find(seat => seat.id === this._shareSelf);
       if (returning?.hero) this.ui.preselectHero(returning.hero);
       else if (lobby.custom) this._selectCustomHero();
       this.audio?.init();
@@ -5707,6 +5733,9 @@ class App {
       }
     }
     this._shareLobby = null;
+    this._retiredShareSessions = null;
+    this._nextInvite = false;
+    this._awaitInviteRematch = false;
     this._shareCode = null;
     this._shareAnnounced = false;
     this._shareGuestShown = false;
@@ -6489,6 +6518,8 @@ class App {
 
   _reloadAfterMatch() {
     if (this._customBattle) {
+      this._nextInvite = false;
+      this._awaitInviteRematch = false;
       // Reload disposes the lockstep runtime; never consume the invite again
       // on that boot. Keep unrelated URL options and the saved world identity.
       try { sessionStorage.setItem('zillions-return-custom','1'); } catch {}
@@ -6507,10 +6538,26 @@ class App {
         if(this._shareEnding)return;
         this._shareLobby=closeLobby(this._shareLobby,Date.now());this._sharePublishLobby();
         const pending=new Set(this.peers.flatMap((peer,i)=>peer?.open?[i]:[]));
-        if(pending.size) await new Promise(resolve=>{
-          const timer=setTimeout(resolve,1200);
-          this._shareEnding={ack:i=>{pending.delete(i);if(!pending.size){clearTimeout(timer);resolve();}}};
-          this._broadcast({t:'customHostEnded',code:this._shareCode});
+        if (pending.size) await new Promise(resolve => {
+          const notice = { t: 'customHostEnded', code: this._shareCode };
+          // The relay can lose the end notice. Retry only on the same
+          // relay peer within the existing acknowledgement deadline.
+          const peers = this.peers.slice();
+          const retry = () => {
+            for (const i of pending) {
+              const peer = peers[i];
+              if (peer?.relay && peer.open && peer === this.peers[i]) peer.send(notice);
+            }
+          };
+          const retries = [300, 600, 900].map(delay => setTimeout(retry, delay));
+          const finish = () => {
+            for (const id of retries) clearTimeout(id);
+            clearTimeout(timer);
+            resolve();
+          };
+          const timer = setTimeout(finish, 1200);
+          this._shareEnding = { ack: i => { if (pending.delete(i) && !pending.size) finish(); } };
+          this._broadcast(notice);
         });
         this._shareEnding=null;
         if(this._tab?.ownsLease() && this._tab.lease()?.kind==='share'){this._tab.release();this._tab.touch();}
@@ -6644,10 +6691,14 @@ class App {
     this.ui.showCustomBrowser({ games, offline: !this.lobby?.connected || this._customRefreshFailed, signInRequired: this.authStatus?.enabled && !this.authStatus?.signedIn, loading: !!this._customRefreshPending, hostName: this._publicName() });
   }
 
-  _selectCustomHero(seatedHero) {
+  _customHeroKey(seatedHero) {
     const character = selectedMmoCharacter(this.profile);
     const legacy = this._legacyCustomHero || (this.profile.games > 0 ? this.profile.lastHero : null);
-    this.ui.preselectHero(customGameHero(seatedHero || this.profile.customHero, legacy, character?.proxyHero));
+    return customGameHero(seatedHero || this.profile.customHero, legacy, character?.proxyHero);
+  }
+
+  _selectCustomHero(seatedHero) {
+    this.ui.preselectHero(this._customHeroKey(seatedHero));
   }
 
   _openCustomGames(refresh = false) {
@@ -6718,6 +6769,49 @@ class App {
       this._localHostSlots = normalizeHostSlots({ ...this._localHostSlots, [seat]: slot }, limit);
       this.ui.renderLocalHostRoster(this._localHostSlots);
     }
+  }
+
+  _canInviteRematch() {
+    const room = this._shareLobby;
+    return !!(this.game?.over && this.netMode && this._customBattle && !this.onlineMode && !this.lobby?.game
+      && !this.replay && !this._shareEnding && room?.custom && room.started && !room.closed
+      && room.code === this._shareCode && room.expiresAt > Date.now() && room.seats.length > 1
+      && (this.mpRole === 'host' ? room.hostId === this._shareSelf
+        : this.mpRole === 'guest' && room.seats.some(seat => !seat.host && seat.id === this._shareSelf)));
+  }
+
+  _inviteRematch() {
+    if (this.ui._lastScreen !== 'results' || !this._canInviteRematch()) {
+      this.ui.showBanner('This invite has ended. Create a new invite in Custom Games.', 'bad', 5000);
+      return false;
+    }
+    if (this.mpRole === 'guest') {
+      this._awaitInviteRematch = true;
+      if (this._nextInvite) location.reload();
+      return true;
+    }
+    // Reuse the host refresh path so no lockstep windows, ready votes or
+    // WebRTC handshakes from the finished match enter the next one.
+    const now = Date.now();
+    const room = clearGuestReady({
+      ...this._shareLobby, started: false, createdAt: now, cancelledStart: null,
+      seats: this._shareLobby.seats.map(seat => ({
+        ...seat, joinedAt: now, session: '', linked: !!seat.host, transport: '',
+      })),
+    }, now);
+    try {
+      const sessions = [...(this._retiredShareSessions || []), ...this._shareLobby.seats.map(s => s.session).filter(Boolean)];
+      sessionStorage.setItem('zillions.share.retired', JSON.stringify({ code: room.code, sessions }));
+      sessionStorage.setItem('zillions.share.host', room.code);
+      localStorage.setItem('zillions.share.' + room.code, JSON.stringify({ lobby: publicShareLobby(room) }));
+    } catch {
+      this.ui.showBanner('Could not save the room. Allow browser storage or create a new invite.', 'bad', 5000);
+      return false;
+    }
+    this._stopShareHeartbeat();
+    this._shareLobby = room;
+    location.reload();
+    return true;
   }
 
   _canRematchSiege(game) {
@@ -9979,7 +10073,7 @@ class App {
     const cv = this.canvas;
     window.addEventListener('keydown', (e) => {
       queueMicrotask(() => this.pointerLock?.sync());
-      if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open]')) return;
+      if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open], #a-join-dialog[open]')) return;
       const k = bindKey(e);
       if (e.repeat) {
         const typing = e.target && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable);
