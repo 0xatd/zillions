@@ -7,7 +7,7 @@ export function isCastleBotMatch(game) {
 
 export function lobbySeatLimit(level, mode) {
   const map = levelById(level);
-  if (map.laneDuel) return 2;
+  if (map.laneDuel && !map.conquest) return 2;
   if (map.terrainStudy) return 1;
   return mode === 'labyrinth' ? 3 : 4;
 }

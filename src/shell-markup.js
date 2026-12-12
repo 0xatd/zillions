@@ -170,27 +170,37 @@ export function shellMarkup() {
       </div>
 
       <div id="screen-account" class="shell-screen title-screen">
-        <header class="title-identity"><span>CASTLE DEFENSE &nbsp; / &nbsp; 1–4 PLAYERS</span><h1>ZILLIONS</h1></header>
+        <header class="title-identity"><span>HERO BATTLES &nbsp; / &nbsp; 1–4 PLAYERS</span><h1>ZILLIONS</h1></header>
         <section class="title-siege" aria-labelledby="a-siege-title">
-          <span class="title-map">IRON RAIN</span>
-          <h2 id="a-siege-title">The Long Siege</h2>
-          <p>Build your Keep. Lead your army to destroy 12 enemy strongholds, then defeat the Regent.</p>
+          <div class="title-switch" role="group" aria-label="Battle">
+            <button id="a-front" type="button" aria-pressed="true">Conquest</button>
+            <button id="a-classic" type="button" aria-pressed="false">Iron Rain</button>
+          </div>
+          <span class="title-map" id="a-format">2 VS 2 &nbsp; / &nbsp; BOTS FILL OPEN SEATS</span>
+          <h2 id="a-siege-title">Briarford</h2>
+          <p id="a-objective">Take the three outposts to raise more troops. Lead them to destroy the enemy Keep.</p>
           <div class="title-picks">
-            <img id="a-siege-face" alt="" width="60" height="60">
+            <div class="hero-medallion" aria-hidden="true"></div><img id="a-siege-face" alt="" width="60" height="60">
             <label>Hero<select id="a-hero"></select></label>
             <label>Difficulty<select id="a-difficulty"><option value="casual">Casual</option><option value="normal" selected>Normal</option><option value="brutal">Brutal</option></select></label>
           </div>
           <div id="a-role"></div>
-          <div class="title-team">
-            <button type="button" id="a-solo">Play solo</button>
-            <button type="button" id="a-bots">Play with bots</button>
+          <button type="button" id="a-continue" hidden>Continue</button>
+          <button type="button" id="a-conquest">Play Conquest</button>
+          <div class="title-team" id="a-siege-actions" hidden>
+            <button type="button" id="a-solo">Solo siege</button>
+            <button type="button" id="a-bots">Team battle</button>
           </div>
           <div class="title-team">
-            <button type="button" id="a-host">Host with friends</button>
+            <button type="button" id="a-friends">Invite friends</button>
+            <button type="button" id="a-host" hidden>Host siege</button>
             <button type="button" id="a-join">Join a game</button>
           </div>
           <button type="button" class="menu-soon" id="a-world" disabled><span>Overworld</span><small>Coming soon</small></button>
-          <button type="button" id="a-play">Custom Games</button>
+          <div class="title-team title-library">
+            <button type="button" id="a-play">Custom Games</button>
+            <button type="button" id="a-daily">Daily Siege</button>
+          </div>
         </section>
         <dialog id="a-join-dialog" aria-labelledby="a-join-heading">
           <button type="button" id="a-join-close" aria-label="Close">×</button>
@@ -202,6 +212,7 @@ export function shellMarkup() {
             <button>Join friends</button>
           </form>
           <button type="button" id="a-public">Browse public lobbies</button>
+          <button type="button" id="a-open-conquest">Host public Conquest</button>
         </dialog>
         <footer class="title-tools">
           <nav class="menu-list" aria-label="Title menu">

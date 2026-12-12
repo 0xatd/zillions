@@ -1,7 +1,7 @@
 import { roomMapName } from './custom-map-catalog.js';
 import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
 import { lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
-import { CASTLE_FLAGSHIP_ID, isKitHold } from './config.js';
+import { CASTLE_FLAGSHIP_ID, CONQUEST_ID, isKitHold } from './config.js';
 // Pure lobby rules shared by the room browser and the match recovery path.
 // Nothing here reads the clock of another machine or the simulation RNG.
 
@@ -16,7 +16,7 @@ export const DESYNC_RECOVERY_WINDOW_MS = 60000;
 export function publicRoomMapAllowed(level, mode, custom) {
   const n = Number(level);
   if (!Number.isSafeInteger(n) || n < 1) return false;
-  if (n === LANE_DUEL_ID || n === LANE_TEST_ID) return !!custom && mode === 'campaign';
+  if (n === LANE_DUEL_ID || n === LANE_TEST_ID || n === CONQUEST_ID) return !!custom && mode === 'campaign';
   if (n === CASTLE_FLAGSHIP_ID) return !!custom && (mode === 'campaign' || mode === 'battle-or-ally');
   if (isKitHold(n)) return !!custom && mode === 'survival';
   return n <= 1000000 && ['campaign','survival','labyrinth'].includes(mode);

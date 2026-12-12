@@ -100,7 +100,7 @@ export function openConfirm(host, { title, copy, confirm, cancel, danger = false
 export function menuFocus(list, direction) {
   if (!list) return;
   const selector = list.matches('.title-screen')
-    ? '.title-siege button:enabled, .menu-list button:enabled'
+    ? '.title-siege button:enabled:not([hidden]):not([hidden] *), .menu-list button:enabled'
     : 'button:not(:disabled):not(.soon)';
   const items = [...list.querySelectorAll(selector)];
   if (!items.length) return;

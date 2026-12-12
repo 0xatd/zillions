@@ -8,6 +8,7 @@ import { raidTarget } from './castle-rival-combat.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
+import { fieldTeam } from './briarford.js';
 import { expansionRadius } from './castle-expansions.js';
 import { clearTynorCues, syncTynorCues } from './tynor-visuals.js';
 import { clearNightshedEffects, queueNightshedEssence, queueNightshedImpact, syncNightshedEffects } from './nightshed-visuals.js';
@@ -512,6 +513,7 @@ class App {
       onAlliance: to => this.issue({t:'diplomacy',p:this.myPlayer,to,action:'offer'}),
       onStance: (s) => s === 'rally' ? this._armRally() : this._orderStance(s),
       onRestart: () => this._restartOrReturn(),
+      resultSeat: () => this.myPlayer,
       inviteRematchRole: game => game === this.game && this._canInviteRematch() ? this.mpRole : null,
       onInviteRematch: () => this._inviteRematch(),
       canRematchSiege: game => this._canRematchSiege(game),
@@ -1295,7 +1297,7 @@ class App {
       const match = {
         world:ticket?.world||null,
         ticket: ticket?.ok ? ticket.ticket : null,
-        seed: ticket?.ok ? ticket.seed : (levelById(level).castleFlagship ? crypto.getRandomValues(new Uint32Array(1))[0] : null),
+        seed: ticket?.ok ? ticket.seed : (levelById(level).castleFlagship || levelById(level).conquest ? crypto.getRandomValues(new Uint32Array(1))[0] : null),
         roomId: ticket?.ok ? ticket.roomId : lobbyRoom,
         joinToken: ticket?.ok ? ticket.joinToken || null : null,
         error: ticket && !ticket.ok ? ticket.error : null,
@@ -1457,7 +1459,7 @@ class App {
     }
     this._match = this._beginMatchRecord({ snap, mp, heroKeys, levelId, mode, difficulty, soloTicket });
     // Host broadcasts the seed in its start payload; an offline solo run owns its own.
-    if (!snap && !mp && level.castleFlagship && this._match.seed == null) this._match.seed = forcedSeed ?? crypto.getRandomValues(new Uint32Array(1))[0];
+    if (!snap && !mp && (level.castleFlagship || level.conquest) && this._match.seed == null) this._match.seed = forcedSeed ?? crypto.getRandomValues(new Uint32Array(1))[0];
     if(snap&&this.auth?.isSignedIn()&&this._match.world&&!this._match.ticket){
       const restoredTicket=await this._requestMatchTicket({levelId,mode,difficulty,roomId:this._match.roomId,encounter:this._match.world.encounter});
       if (superseded()) return;
@@ -1618,7 +1620,7 @@ class App {
     this.camYaw = 0;
     if (level.laneTest) {
       if (this._worldCameraDistance == null) this._worldCameraDistance = this.camDist;
-      this.camDist = 32;
+      this.camDist = level.conquest ? (innerWidth < 620 ? 44 : 37) : 32;
       this._camDistTarget = null;
     } else if (this._worldCameraDistance != null) {
       this.camDist = this._worldCameraDistance;
@@ -1640,6 +1642,8 @@ class App {
     if (this.ui.setControlMode) this.ui.setControlMode();
     this.ui.showFieldBanner(replay
       ? `${level.name} — replay. Pause, change speed, or scrub. Follow the leader, or fly the camera.`
+      : level.conquest
+      ? 'Capture a post to send reinforcements. Destroy the rival Keep to win.'
       : level.laneDuel
       ? 'Twin Outposts Duel — lead your troops and destroy the rival Keep.'
       : level.laneTest
@@ -2825,7 +2829,7 @@ class App {
     if (game && !game.over) {
       const diff = game.diffKey || 'normal';
       // A rematch bypasses setup. Restart from Pause must retain its bots too.
-      const lineup = this._customBattle && isBotSiege(game) ? structuredClone(game.heroSetups) : null;
+      const lineup = this._customBattle && (game.level?.conquest || isBotSiege(game)) ? structuredClone(game.heroSetups) : null;
       const hero = lineup?.[0].k || this.ui.selectedHero;
       const mode = game.mode;
       const level = game.levelId;
@@ -3680,6 +3684,9 @@ class App {
       ? requested
       : (this._dailyChallenge?.day === dailyKey() ? this._dailyChallenge : dailyChallenge(dailyKey()));
     this._dailyChallenge = challenge;
+    this._worldEncounter = null;
+    this.ui._customBattle = false;
+    this.ui._localHostSetup = false;
     this.ui.selectedMode = 'daily';
     this.ui.selectedLevel = challenge.levelId;
     this.ui.selectedDiff = 'normal';
@@ -6849,6 +6856,7 @@ class App {
         const guest = this.guestHeroes[index] || 'scott';
         return { ...(typeof guest === 'string' ? { k: guest } : guest), human: true };
       })];
+    if (levelById(level)?.conquest) return fieldTeam(humans, this.ui.selectedDiff);
     const roomPlayers = this.lobby?.game?._players;
     const seats = roomPlayers ? [1, ...this.peers.map((_, i) =>
       roomPlayers.find(player => player.user_id === this.peerUserIds[i])?.seat ?? i + 2)]
@@ -6931,7 +6939,7 @@ class App {
   }
 
   _canRematchSiege(game) {
-    return !!(game?.over && game === this.game && (game.soloCastleExpansion || isBotSiege(game)) && this._customBattle
+    return !!(game?.over && game === this.game && (game.level?.conquest || game.soloCastleExpansion || isBotSiege(game)) && this._customBattle
       && !this.netMode && !this.mpRole && !this.onlineMode && !this.lobby?.game && !this._shareLobby
       && !this._match?.roomId && !this._match?.world && !this.replay && !this._seedRun);
   }
@@ -6943,7 +6951,7 @@ class App {
     if (this._startLock || this.ui._lastScreen !== 'results' || !this._canRematchSiege(game)) return;
     // Use the starting roster, not the current diplomacy state or setup controls.
     // Leave the old seed, world, ticket and input log behind.
-    const lineup = isBotSiege(game) ? structuredClone(game.heroSetups) : null;
+    const lineup = game.level?.conquest || isBotSiege(game) ? structuredClone(game.heroSetups) : null;
     this._leaveSoloMatch('custom');
     this.ui.preselectHero(game.heroKeys[0]);
     this.ui.selectedCulture = game.culture;

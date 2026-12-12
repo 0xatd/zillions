@@ -1,3 +1,4 @@
+import { battleRole } from './briarford.js';
 import { bindSiegeTitle } from './title-siege.js';
 import { siegeBriefing } from './siege-doctrines.js';
 import { botSiegeResult } from './bot-siege-results.js';
@@ -3175,6 +3176,8 @@ export class UI {
     }
     const face = this.root.querySelector('#a-face .hud-portrait-static');
     const klass = character ? MMO_CLASSES[character.classKey] : null;
+    this.root.classList.toggle('conquest-match', !!game.conquest);
+    face.style.backgroundPosition = game.conquest ? battleRole(h.key).position : '';
     face.innerHTML = character && !character.chapterLeader ? klass.icon : PORTRAITS[d.key] ? `<img src="${PORTRAITS[d.key]}" loading="lazy" decoding="async" onerror="this.parentElement.textContent='${d.icon}'" alt="">` : d.icon;
     this.root.querySelector('#a-name').textContent = character ? (character.chapterLeader ? character.name : `${character.name} · ${klass.name}`) : d.name;
     const big = this.root.querySelector('#bigaction');
@@ -5169,6 +5172,7 @@ export class UI {
     const hostHero = HEROES[typeof host?.hero === 'object' ? host.hero.k : host?.hero];
     const safeCode = String(code || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12);
     const option = (value, label, selection) => `<option value="${value}" ${selection === value ? 'selected' : ''}>${label}</option>`;
+    const conquest = levelDef.conquest;
     const siege = matchLobby && levelDef.castleFlagship;
     const sides = siege && hostSlots != null
       ? siegeLobbySides(mode, hostSlots, [...bySeat.keys()]) : null;
@@ -5183,6 +5187,10 @@ export class UI {
       return `<label>Team <select ${savingSlots ? 'disabled' : ''} data-host-team="${seat}" aria-label="Player ${seat} team">${choices.join('')}</select></label>`;
     };
     let heading = 'Commanders', guide = '';
+    if (conquest) {
+      heading = 'Briarford · 2 vs 2';
+      guide = 'The first two players defend the West Keep. The next two defend the East. Bots fill empty seats when you start.';
+    }
     if (sides) {
       const { allies, enemies, battle, needsEnemy } = sides;
       const counts = [
@@ -5235,13 +5243,13 @@ export class UI {
       } else {
         const configured = hostSlots?.[seat];
         const type = configured?.type || 'open';
-        const editable = isHost && hostSlots != null;
+        const editable = !conquest && isHost && hostSlots != null;
         const bot = type === 'computer';
         const side = sides?.enemy(seat) ? 'Enemy' : 'Ally';
         const siegeBot = sides && bot;
         const compact = siegeBot && editable;
         const name = bot ? `${siegeBot ? side + ' bot' : 'Computer'} · ${escapeHtml(HEROES[configured.hero].name)}`
-          : type === 'closed' ? 'Closed' : 'Open seat';
+          : type === 'closed' ? 'Closed' : conquest ? 'Open · Bot at start' : 'Open seat';
         const role = siegeBot ? '' : levelDef.laneDuel ? 'Rival · ' : 'Ally · ';
         slots.push(`
           <div class="roomslot open slot-${type}${compact ? ' bot-editor' : ''}"${siegeBot ? ` data-side="${side}"` : ''}>
@@ -5535,12 +5543,13 @@ export class UI {
     const points = standing ? (extra?.dailyScore ?? dailyScore(standing)) : 0;
     const dailyLine = extra?.dailyLine || (standing ? formatDailyStanding(standing) : '');
     const rivals=mode==='battle-or-ally' && game?.castleRelations;
-    const draw=rivals && !game.castleRelations.alive;
+    const draw=(rivals || game?.conquest) && !game.castleRelations.alive;
     const review = rivals ? {cause:{title:draw?'No Keep survived':won?'Your side held the field':'Your side was defeated',detail:'This was a Battle or Ally match.',icon:'⚔️'},action:'Return to Custom Games for a rematch.'} : runReview({ won, stats, threat, mode, game });
     const siege = game?.siegeDoctrine && siegeBriefing(game);
     const invite = extra?.customBattle && this.cb.inviteRematchRole?.(game);
     const rematch = extra?.customBattle && this.cb.canRematchSiege?.(game);
-    const bots = rematch && !game.soloCastleExpansion ? botSiegeResult(game, won) : null;
+    const seat = this.cb.resultSeat?.() ?? 0;
+    const bots = game?.conquest || (rematch && !game.soloCastleExpansion) ? botSiegeResult(game, won, seat) : null;
     const harder = rematch && !bots && won && ({ casual: 'normal', normal: 'brutal' })[game.diffKey];
     this._endMission = { won, mode, levelId: lv.id };
     ov.innerHTML = `
@@ -5579,12 +5588,12 @@ export class UI {
         ${bots ? `
           <ul class="bot-results">
             ${bots.roster.map(row => `<li>
-              <span><b>${escapeHtml(row.name)}</b> · ${row.difficulty ? DIFFICULTY[row.difficulty].label + ' bot' : 'You'}
+              <span><b>${escapeHtml(row.name)}</b> · ${row.difficulty ? DIFFICULTY[row.difficulty].label + ' bot' : row.label || 'You'}
                 ${row.team ? ` · Team ${row.team}` : ''}</span>
               <span>${row.status}</span>
             </li>`).join('')}
           </ul>
-          <p class="tagline">Rematch keeps this lineup and randomizes starting positions.</p>` : `
+          <p class="tagline">${game?.conquest ? 'Kills, deaths and assists · West against East' : 'Rematch keeps this lineup and randomizes starting positions.'}</p>` : `
         ${siege?.chosen.length ? `<p class="tagline">${siege.chosen.map(o => escapeHtml(o.name)).join(' · ')}</p>` : ''}
         <div class="howto stats">
           <div>🧟 Slain: <b>${stats.kills}</b></div>

@@ -8,7 +8,22 @@ export function isBotSiege(game) {
     && !lineup[0].computer && lineup.slice(1).every(hero => hero.computer));
 }
 
-export function botSiegeResult(game, won) {
+export function botSiegeResult(game, won, seat = 0) {
+  if (game.conquest) {
+    const side = game.castleRelations.sides[seat];
+    const { captures, reinforcements } = game.conquest;
+    return {
+      mode: '2 vs 2', outcome: !game.castleRelations.alive ? 'Both Keeps fell.'
+        : won ? 'Your team took the enemy Keep.' : 'Your Keep fell. Retake outposts to cut off reinforcements.',
+      stats: [['Posts captured', captures[side]], ['Troops from posts', reinforcements[side]]],
+      roster: game.heroes.map((hero, p) => ({
+        name: hero.def.name, difficulty: game.computerSeats[p],
+        label: p === seat ? 'You' : game.castleRelations.sides[p] === side ? 'Ally' : 'Rival',
+        team: game.castleRelations.sides[p] + 1,
+        status: [hero.heroKills, hero.heroDeaths, hero.heroAssists].map(n => n || 0).join(' / '),
+      })),
+    };
+  }
   const sides = game.castleRelations;
   const roster = game.heroes.map((hero, p) => {
     // hqFor falls back to a held outpost, which can keep a commander in play.

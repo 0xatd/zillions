@@ -6,18 +6,19 @@
   <!-- GLB host override. Leave content empty to use the R2 default in src/asset-base.js.
        Set https://assets.taborlin.co after that custom domain is attached to the bucket. -->
   <meta name="zillions-asset-base" content="">
-  <title>ZILLIONS — survive the horde</title>
+  <title>Zillions — Conquest at Briarford</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧟</text></svg>">
   <!-- The title screen's own bytes: the menu face (three latin weights, 47 KB)
-       and the hangar backdrop. Without these hints both wait for the CSS to
+       and the Briarford artwork. Without these hints both wait for the CSS to
        parse and the first layout, which shows a fallback face and an empty
        menu for a moment. Fonts must carry crossorigin to match @font-face. -->
   <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/rajdhani-latin-600-normal.woff2">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/rajdhani-latin-700-normal.woff2">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/rajdhani-latin-500-normal.woff2">
-  <link rel="preload" as="image" href="assets/menu/expedition-hangar.webp">
+  <link rel="preload" as="image" href="assets/menu/briarford.webp">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="briarford.css">
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/jsm/" } }
   </script>
