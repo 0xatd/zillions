@@ -1872,6 +1872,13 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
   letter-spacing: .08em;
 }
 .endpanel .result-summary strong { font-variant-numeric: tabular-nums; }
+.endpanel .bot-results { list-style: none; padding: 0; margin: 0; }
+.endpanel .bot-results li {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  padding: 10px 0; border-bottom: 1px solid #6a7a6c55;
+}
+.endpanel .bot-results b { color: #eee4cc; }
+.endpanel .bot-results li span:last-child { flex: none; color: #d3dfeb; }
 #screen-custom .custom-live-row {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
 }
