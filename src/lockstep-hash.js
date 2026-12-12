@@ -133,6 +133,9 @@ export function stateHash(g) {
     h = (h * 31 + hashString(JSON.stringify([unit.id, unit.camp ?? 0, Math.round(unit.holdX * 64), Math.round(unit.holdZ * 64), unit.holdOrder ? 1 : 0, unit.focusId ?? 0]))) | 0;
   }
   for (const hr of g.heroes) {
+    if (g.castleRelations) h = (h * 31 + hashString(JSON.stringify([
+      hr.heroKills, hr.heroAssists, hr.heroDeaths, hr.heroHits, hr.heroRewardStep, hr.xp, hr.reviveT,
+    ]))) | 0;
     if(hr.spellBuffs)h=(h*31+hashString(JSON.stringify(hr.spellBuffs)))|0;
     if (hr.spells) h = (h * 31 + hashString(JSON.stringify(hr.spells))) | 0;
     for (const cd of abilityCooldowns(hr)) h = (h * 31 + Math.round(cd * 1000)) | 0;

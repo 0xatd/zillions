@@ -1,9 +1,7 @@
 import { simulationCoordinate } from './simulation-coordinate.js';
 import { canShootEnemy } from './combined-arms.js';
-import { castleCanAttackSeat } from './castle-relations.js';
-import { unitSeat } from './castle-rival-combat.js';
 // Hero-only attack clock. Squads retain their autonomous combat behavior.
-import { rollSpellAttack, applySpellAttackImpact, spellAfterAttack } from './hero-spells.js';
+import { isRivalSpellTarget, rollSpellAttack, applySpellAttackImpact, spellAfterAttack } from './hero-spells.js';
 
 const RYKUS_MUZZLE_ALERT_RADIUS = 8;
 const RYKUS_IMPACT_ALERT_RADIUS = 4;
@@ -12,9 +10,8 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 function targetOf(g, h, attack) {
   if (attack.nest) return g.nests.find(n => n.id === attack.id && n.alive);
   if (attack.rival) {
-    const seat = unitSeat(g, h);
     return g.units.find(unit => unit.id === attack.id && !unit.dead && unit.hp > 0
-      && castleCanAttackSeat(g.castleRelations, seat, unitSeat(g, unit)));
+      && isRivalSpellTarget(g, h, unit));
   }
   return g.zombies.find(z => z.id === attack.id && !z.dead && z.hp > 0);
 }

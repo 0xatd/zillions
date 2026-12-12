@@ -28,8 +28,9 @@ import { tickCastleInvasion } from './castle-invasion.js';
 import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
+import { recordHeroDamage } from './hero-eliminations.js';
 import { tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
-import { applyRivalSpellControl, collectEssence, isRivalSpellTarget, spellOpponents, castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellRangeBonus, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
+import { applyRivalSpellControl, collectEssence, combatTarget, isRivalSpellTarget, spellOpponents, castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellRangeBonus, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
 import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
 // Core simulation — continuous siege.
 //
@@ -576,6 +577,10 @@ export class Game {
         attackRecovery: h.attackRecovery || 0, attackSerial: h.attackSerial || 0,
         coinAcc: snapNum(h._coinAcc || 0), auraT: snapNum(h._auraT || 0),
         focusId: h.focusId ?? null,
+        ...(this.castleRelations ? {
+          heroKills: h.heroKills, heroAssists: h.heroAssists, heroDeaths: h.heroDeaths,
+          heroHits: { ...h.heroHits }, heroRewardStep: h.heroRewardStep,
+        } : {}),
         target: h.target ? h.target.id : null, targetNest: h.targetNest ? h.targetNest.id : null,
         stealth: !!h.stealth, weaveT: snapNum(h.weaveT || 0), weaveDmg: snapNum(h.weaveDmg || 0),
         weaveKey: h.weaveKey || 0, hasteT: snapNum(h.hasteT || 0), hasteMult: snapNum(h.hasteMult || 1),
@@ -896,6 +901,11 @@ export class Game {
       h._restoreOrder = hs.order ?? Number.MAX_SAFE_INTEGER;
       h.cooldown = hs.atkCd || 0;
       h.focusId = hs.focusId ?? null;
+      h.heroKills = hs.heroKills || 0;
+      h.heroAssists = hs.heroAssists || 0;
+      h.heroDeaths = hs.heroDeaths || 0;
+      h.heroHits = { ...hs.heroHits };
+      h.heroRewardStep = hs.heroRewardStep || 0;
       h.retargetT = hs.rt || 0;
       h.facing = hs.facing || 0;
       h.moving = !!hs.moving;
@@ -4217,6 +4227,7 @@ export class Game {
       .filter(Boolean);
     if (!picked.length) return;
     const focus = c.k === 'attack' && Number.isSafeInteger(c.id) ? c.id : null;
+    if (this.castleRelations && focus != null && !combatTarget(this, picked[0], focus)) return;
     let cx = 0, cz = 0;
     for (const u of picked) { cx += u.x; cz += u.z; }
     cx /= picked.length; cz /= picked.length;
@@ -4381,6 +4392,7 @@ export class Game {
       mx: 0, mz: 0, sprint: false,
       orderX: null, orderZ: null, orderKind: null, orderId: null,
       attack: null, attackShots: [], attackRecovery: 0, attackSerial: 0,
+      heroKills: 0, heroAssists: 0, heroDeaths: 0, heroHits: {}, heroRewardStep: 0,
       cooldown: 0, target: null, facing: 0, retargetT: 0,
       level, xp: (camp && camp.xp) || 0, abilCd: 0, abilityCds: Array(6).fill(0),
       items, pack, blessings: [], itemMods: itemModsOnly, mods: { ...itemModsOnly }, upgrades,
@@ -4570,18 +4582,26 @@ export class Game {
   // The hero does not chase: movement remains entirely player controlled.
   canFocusEnemy(h, enemy) {
     return !!h && !h.dead && !!enemy && !enemy.dead && enemy.hp > 0 && canShootEnemy(h, enemy)
-      && dist2(h.x,h.z,enemy.x,enemy.z) < 19 ** 2
-      && dist2(h.x,h.z,enemy.x,enemy.z) <= this.heroRange(h) ** 2;
+      && dist2(h.x,h.z,enemy.x,enemy.z) < HERO_VISION_RADIUS ** 2
+      && dist2(h.x,h.z,enemy.x,enemy.z) <= this.heroRange(h) ** 2
+      && (!this.castleRelations || combatTarget(this, h, enemy.id) === enemy);
   }
 
   focusEnemy(player, id) {
     const h=this.heroes[player];
     if(!h || h.dead || !Number.isInteger(player))return;
-    if(id===null){h.focusId=null;h.retargetT=0;return;}
-    if(!Number.isInteger(id))return;
-    const enemy=this.zombies.find(z=>z.id===id);
-    if(!this.canFocusEnemy(h,enemy))return;
-    h.focusId=id;h.target=enemy;h.targetNest=null;h.retargetT=0;
+    const enemy = combatTarget(this, h, id);
+    if (id !== null && !this.canFocusEnemy(h, enemy)) return;
+    // A new priority can interrupt a windup, never an already released shot.
+    if (h.attack && h.attack.id !== id) cancelHeroAttack(h);
+    if (h.orderId != null || h.raidSeat != null || h.orderKind === 'stop') {
+      h.orderKind = 'hold';
+      h.orderX = h.orderZ = h.orderId = h.raidSeat = null;
+    }
+    h.focusId = id;
+    h.target = enemy && !isRivalSpellTarget(this, h, enemy) ? enemy : null;
+    h.targetNest = null;
+    h.retargetT = 0;
   }
 
   // Central command entry point — local input and remote co-op players both go
@@ -4627,17 +4647,21 @@ export class Game {
           h.raidSeat=c.rival;h.raidSite=c.site??null;cancelHeroAttack(h);h.target=null;h.targetNest=null;
           h.orderKind='attack';h.orderId=null;h.focusId=null;h.orderX=b.cx;h.orderZ=b.cz;h.mx=h.mz=0;break;
         }
-        h.raidSeat=null;
         const size = this.map?.size || 512;
         const q = (n) => Math.round(Number(n) * 64) / 64;
         const x = q(c.x), z = q(c.z);
         if (!Number.isFinite(x) || !Number.isFinite(z)) break;
+        if (this.castleRelations && c.k === 'attack' && c.id != null) {
+          const target = combatTarget(this, h, c.id);
+          if (!target || !canShootEnemy(h, target)) break;
+        }
+        h.raidSeat=null;
         if (!(c.k === 'attack' && h.orderKind === 'attack' && c.id != null && c.id === h.orderId)) cancelHeroAttack(h);
         h.target=null; h.targetNest=null; h.retargetT=0;
         h.orderX = Math.max(0, Math.min(size - 0.01, x));
         h.orderZ = Math.max(0, Math.min(size - 0.01, z));
         h.orderKind = c.k === 'attack' ? 'attack' : 'move';
-        h.orderId = Number.isInteger(c.id) ? c.id : null;
+        h.orderId = h.orderKind === 'attack' && Number.isInteger(c.id) ? c.id : null;
         h.mx = 0; h.mz = 0;
         h.focusId = h.orderKind === 'attack' ? h.orderId : null;
         break;
@@ -4988,6 +5012,30 @@ export class Game {
     if (this.brews.some((b) => b.t <= 0)) this.brews = this.brews.filter((b) => b.t > 0);
   }
 
+  _commanderRevive(h) {
+    const seat = unitSeat(this, h);
+    const home = this.hqFor(seat);
+    if (home) {
+      if (this.level.conquest) {
+        // Teammates return to separate tiles behind their shared Keep.
+        const rear = home.cx < this.map.size / 2 ? -5 : 5;
+        const at = this._reseat(home.cx + rear, home.cz + (seat % 2 ? 1.5 : -1.5), 3);
+        if (at) return at;
+      }
+      return this._reseat(...this._keepStand(home)) || this._keepStand(home);
+    }
+    // A scout can die before founding. The global HQ may be a rival's
+    // Keep. Try the seeded arrival, skipping approaches now held by rivals.
+    const arrivals = castleScoutArrivals(this.map, this.nests, this.nodes, this.heroSetups.length, this.rngSeed);
+    const hostile = this.buildings.filter(b => b.alive && (b.kind === 'hq' || b.expansionHall)
+      && !seatAllied(this, seat, b.ownerSeat));
+    for (let i = 0; i < arrivals.length; i++) {
+      const at = this._reseat(...arrivals[(seat + i) % arrivals.length]);
+      if (at && hostile.every(b => dist2(at[0], at[1], b.cx, b.cz) >= 18 ** 2)) return at;
+    }
+    return this._reseat(...arrivals[seat], 24) || this._frontierSpawnPoints(1)[0];
+  }
+
   _updateHeroOne(h, dt) {
     tickHeroProjectiles(this, h, dt);
     tickUnitBuffs(h,dt);
@@ -4995,6 +5043,7 @@ export class Game {
     updateSpells(this,h,dt);
     if (h.dead) {
       h.raidSeat=null;cancelHeroAttack(h);
+      h.focusId = h.target = h.targetNest = null;
       h.orderX = null; h.orderZ = null; h.orderKind = null; h.orderId = null;
       if (h.fallen) return; // out of lives — this fall is final
       h.reviveT = Math.max(0, h.reviveT - dt);
@@ -5007,9 +5056,8 @@ export class Game {
         if (this.mode === 'labyrinth' && this.checkpoint) {
           const at = this._walkableNear(this.checkpoint.x, this.checkpoint.z);
           h.x = at.x; h.z = at.z;
-        } else if (this.hq) {
-          const home = this.hqFor(this.heroes.indexOf(h)) || this.hq;
-          const at = this._keepStand(home);
+        } else if (this.castleCapture || this.hqFor(this.heroes.indexOf(h))) {
+          const at = this.commanderBases ? this._commanderRevive(h) : this._keepStand(this.hq);
           h.x = at[0]; h.z = at[1];
         } else {
           const [sx, sz] = this._frontierSpawnPoints(1)[0]; h.x = sx; h.z = sz;
@@ -5081,7 +5129,7 @@ export class Game {
   }
 
   // Click orders. The destination is part of the snapshot, so every peer
-  // walks the same line. Attack-move onto a unit chases that id until it dies.
+  // walks the same line. Pursuit ends on death, lost sight or an alliance.
   _followHeroOrder(h, baseSpeed, dt) {
     let tx = h.orderX, tz = h.orderZ, stop = 0.45;
     if(h.raidSeat!=null){
@@ -5090,6 +5138,13 @@ export class Game {
       tx=b.cx;tz=b.cz;stop=this.heroRange(h)+b.size*.48;
     }else if (h.orderKind === 'attack' && h.orderId == null) {
       const range = this.heroRange(h);
+      if (this.castleRelations) {
+        const p = unitSeat(this, h);
+        if (this.hqFor(p) && rivalContact(this, p, h.x, h.z, range, h)) {
+          h.moving = false;
+          return;
+        }
+      }
       // Unit targeting already chose between the hive and its guards. Keep
       // the original ground order while firing, then march on when it falls.
       // Labyrinth can have shielded nests and Daily has its own replay rules.
@@ -5104,15 +5159,16 @@ export class Game {
       if (target) { h.target=target; h.targetNest=null; h.moving=false; return; }
     }
     if (h.orderKind === 'attack' && h.orderId != null) {
-      const target = this.zombies.find((z) => z.id === h.orderId && !z.dead && z.hp > 0 && canShootEnemy(h, z));
-      if (!target) {
+      const target = combatTarget(this, h, h.orderId);
+      if (!target || !canShootEnemy(h, target)) {
+        cancelHeroAttack(h);
         h.orderX = null; h.orderZ = null; h.orderKind = null; h.orderId = null;
         h.focusId = null;
         h.moving = false;
         return;
       }
       tx = target.x; tz = target.z;
-      stop = Math.max(1.15, this.heroRange(h) * 0.86);
+      stop = isRivalSpellTarget(this, h, target) ? this.heroRange(h) : Math.max(1.15, this.heroRange(h) * 0.86);
     }
     const dx = tx - h.x, dz = tz - h.z;
     const dist = Math.hypot(dx, dz);
@@ -5127,6 +5183,7 @@ export class Game {
     const reach = localReach < 0 ? this._fieldReach(h, tx, tz, true) : localReach;
     if (reach < 0) {
       h.orderX = null; h.orderZ = null; h.orderKind = null; h.orderId = null;
+      h.focusId = null;
       h.moving = false;
       return;
     }
@@ -5875,10 +5932,11 @@ export class Game {
       this.damageZombie(attacker, dmg * thorns, u.x, u.z);
     }
     if (dmg > 0) {
-      const sourceKey = attacker?.type || attacker?.key || 'hive_blight';
+      const sourceKey = attackSource?.type || attackSource?.key || attackSource?.kind || 'hive_blight';
       this.stats.damageTaken[sourceKey] = (this.stats.damageTaken[sourceKey] || 0) + dmg;
     }
     u.hp -= dmg;
+    const elimination = u.hero && this.castleRelations && dmg > 0 && recordHeroDamage(this, u, attackSource);
     if(u.hp>0)spellOnAttackTaken(this,u,attackSource);
     if (u.hp <= 0) {
       u.dead = true;
@@ -5913,7 +5971,8 @@ export class Game {
           }
         } else {
           u.reviveT = 12 + 2.5 * u.level;
-          this.msg(`☠️ ${u.def.name} has fallen! Reviving at the Keep in ${Math.round(u.reviveT)}s…`, 'bad');
+          const where = this.castleCapture && !this.hqFor(unitSeat(this, u)) ? 'in the field' : 'at the Keep';
+          this.msg(`☠️ ${elimination || u.def.name + ' has fallen!'} Reviving ${where} in ${Math.round(u.reviveT)}s…`, 'bad');
         }
       }
     }
@@ -6793,17 +6852,48 @@ export class Game {
       if (u.hero && u.swapCd > 0) u.swapCd = Math.max(0, u.swapCd - dt);
       if (u.hero && u.weaveT > 0) { cancelHeroAttack(u); u.target = null; u.targetNest = null; continue; }
       const haste = u.hasteT > 0 ? (u.hasteMult || 1) : 1;
+      // Resolve the chosen target before looking for incidental contacts.
+      // A focused hero holds position. An attack order may pursue, but
+      // never fires at a bystander while the chosen target is out of reach.
+      const pursuing = u.hero && u.orderKind === 'attack' && u.orderId != null;
+      const priority = pursuing ? u.orderId : u.focusId;
+      let focus = null;
+      if (priority != null) {
+        focus = combatTarget(this, u, priority);
+        if (!focus || !canShootEnemy(u, focus) || (u.hero && !pursuing && !this.canFocusEnemy(u, focus))) {
+          u.focusId = null;
+          u.retargetT = 0;
+          focus = null;
+          if (pursuing) {
+            cancelHeroAttack(u);
+            u.target = u.targetNest = null;
+            continue; // _followHeroOrder releases the invalid pursuit.
+          }
+        }
+      }
       if(this.castleRelations){
         const p=unitSeat(this,u),range=u.hero?this.heroRange(u):u.def.range;
         const keep=u.hero && u.raidSeat!=null ? raidTarget(this,p,u.raidSeat,false,u.raidSite) : squadTarget;
-        const target=keep && Math.hypot(keep.cx-u.x,keep.cz-u.z)<=range+keep.size*.5 ? keep :
-          (this.hqFor(p) && rivalContact(this,p,u.x,u.z,range));
+        let target = null;
+        if (focus) {
+          if (isRivalSpellTarget(this, u, focus)) {
+            target = focus;
+            if (!u.hero && dist2(u.x, u.z, target.x, target.z) > range * range) {
+              u.target = u.targetNest = null;
+              continue;
+            }
+          }
+        } else if (keep && Math.hypot(keep.cx-u.x,keep.cz-u.z)<=range+keep.size*.5) {
+          target = keep;
+        } else if (this.hqFor(p)) {
+          target = rivalContact(this, p, u.x, u.z, range, u);
+        }
         if(target){
           u.target=null;u.targetNest=null;
-          if (this.level.laneDuel && u.hero && target.plotId == null) {
+          if (u.hero && target.plotId == null) {
             updateHeroAttack(this, u, dt, spellAttackSpeed(u) * haste * (1 + u.mods.rof), target);
           } else {
-            if (u.attack?.rival) cancelHeroAttack(u);
+            if (u.hero) cancelHeroAttack(u);
             if (u.cooldown <= 0) {
               const weapon = u.weapon || u.def;
               u.cooldown = 1 / Math.max(.1, weapon.rof || 1);
@@ -6812,16 +6902,6 @@ export class Game {
           }
           continue;
         }
-      }
-      let focus=null;
-      if(u.hero && u.focusId!=null) {
-        focus=this.zombies.find(z=>z.id===u.focusId);
-        if(!this.canFocusEnemy(u,focus)){u.focusId=null;focus=null;u.retargetT=0;}
-      }
-      // A box-selected attack order keeps its target while it lives.
-      if(!u.hero && u.focusId!=null) {
-        focus=this.zombies.find(z=>z.id===u.focusId&&!z.dead&&z.hp>0)||null;
-        if(!focus)u.focusId=null;
       }
       if (u.retargetT <= 0 || (u.target && u.target.dead) || (u.hero && !u.target && !u.targetNest)) {
         u.retargetT = 0.25;
@@ -6874,7 +6954,6 @@ export class Game {
         }
       }
       if(focus){u.target=focus;u.targetNest=null;}
-      if(u.hero && u.orderKind==='attack' && u.orderId!=null){u.target=this.zombies.find(z=>z.id===u.orderId&&!z.dead&&canShootEnemy(u,z))||null;u.targetNest=null;}
       if (u.hero) {
         updateHeroAttack(this, u, dt, spellAttackSpeed(u) * haste * (1 + u.mods.rof));
         continue;

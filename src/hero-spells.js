@@ -5,7 +5,7 @@ import { unitSeat } from './castle-rival-combat.js';
 // Deterministic multi-slot spell runtime. Pending casts are plain data and
 // belong to the hero snapshot, never to renderer timers or DOM callbacks.
 import {heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, setAbilityCooldown} from './hero-abilities.js';
-import {fogVisionSources, visibleInFog} from './fog-of-war.js';
+import {fogVisionSources, HERO_VISION_RADIUS, visibleInFog} from './fog-of-war.js';
 const d2=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
 const fractureBand = (origin, target) => {
   const distance = d2(origin, target);
@@ -49,6 +49,20 @@ function spellVision(game, hero) {
   if (!game.castleRelations) return fogVisionSources(game);
   const allied = unit => game.alliedUnits(hero, unit);
   return fogVisionSources({ units: game.units.filter(allied), buildings: game.buildings.filter(allied) });
+}
+
+// Commands and pursuit use the issuing side's sight, never the viewer of
+// this particular client. Most checks are inside the hero's own vision.
+export function combatTarget(game, actor, id) {
+  if (!actor || !Number.isSafeInteger(id)) return null;
+  let target = game.zombies.find(z => z.id === id);
+  if (!target && game.castleRelations) {
+    target = game.units.find(u => u.id === id);
+    if (!target || !isRivalSpellTarget(game, actor, target)) return null;
+  }
+  if (!target || target.dead || target.hp <= 0) return null;
+  if (!game.castleRelations || (actor.hero && !actor.dead && d2(actor, target) < HERO_VISION_RADIUS ** 2)) return target;
+  return visibleInFog(spellVision(game, actor), target.x, target.z) ? target : null;
 }
 
 export function applyRivalSpellControl(unit, caster, stun, slow) {
@@ -317,7 +331,7 @@ export function rollSpellAttack(g,h,target,damage) {
 
 export function applySpellAttackImpact(g,target,onHit,fx,fz,caster = null) {
   if(!onHit || target.dead || target.hp<=0)return;
-  if (g.level?.laneDuel && caster) applyRivalSpellControl(target, caster, onHit.stun, 0);
+  if (caster && isRivalSpellTarget(g, caster, target)) applyRivalSpellControl(target, caster, onHit.stun, 0);
   else target.stunT=Math.max(target.stunT||0,onHit.stun||0);
   if(!target.boss&&onHit.knockback){
     const d=Math.hypot(target.x-fx,target.z-fz)||1;

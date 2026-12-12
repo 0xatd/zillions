@@ -1,6 +1,7 @@
 // Deliberate raids are siege orders against a rival's Keep, not damage
 // packets. Neither a peer's cursor nor the renderer chooses range or damage.
 import {loseExpansion} from './castle-expansions.js';
+import {canShootEnemy} from './combined-arms.js';
 import {castleCanAttackSeat,eliminateCastleSeat,castleSideResult} from './castle-relations.js';
 import {HERO_VISION_RADIUS,TROOP_VISION_RADIUS} from './fog-of-war.js';
 export const unitSeat=(g,u)=>u?.ownerSeat ?? (u?.hero?g.heroes.indexOf(u):-1);
@@ -13,7 +14,7 @@ export function raidTarget(g,p,to,visible=false,site=null){
    // The approach meets the outer defenses first. Stable ID breaks distance ties.
    const h=g.heroes[p],sector=g.buildings.filter(x=>x.alive&&x.expansionSite===site&&x.ownerSeat===to);
    b=sector.filter(x=>x.def.dmg&&!x.expansionHall).sort((a,b)=>Math.hypot(a.cx-h.x,a.cz-h.z)-Math.hypot(b.cx-h.x,b.cz-h.z)||a.id-b.id)[0]||sector.find(x=>x.expansionHall);
- }else b=g.buildings.find(k=>k.alive&&k.kind==='hq'&&k.ownerSeat===to);
+ }else b=g.level?.conquest ? g.hqFor(to) : g.buildings.find(k=>k.alive&&k.kind==='hq'&&k.ownerSeat===to);
  if(!b)return null;
  // A shutter on this actual approach intercepts the raid. A commander
  // flanking from another direction need not clear unrelated doors.
@@ -21,7 +22,7 @@ export function raidTarget(g,p,to,visible=false,site=null){
  if(len2){
    let near=Infinity,door=null;
    for(const w of g.buildings){
-     if(!w.alive||!w.gate||w.ownerSeat!==to||g.occ[w.z*g.map.size+w.x]!==w.id)continue;
+     if(!w.alive||!w.gate||w.ownerSeat!==b.ownerSeat||g.occ[w.z*g.map.size+w.x]!==w.id)continue;
      const t=((w.cx-h.x)*dx+(w.cz-h.z)*dz)/len2;
      if(t<0||t>=1||t>=near||Math.hypot(w.cx-h.x-t*dx,w.cz-h.z-t*dz)>1.25)continue;
      near=t;door=w;
@@ -32,11 +33,14 @@ export function raidTarget(g,p,to,visible=false,site=null){
    Math.hypot(u.x-b.cx,u.z-b.cz)<(u.hero?HERO_VISION_RADIUS:TROOP_VISION_RADIUS)))return null;
  return b;
 }
-export function rivalContact(g,from,x,z,range){
+export function rivalContact(g,from,x,z,range,shooter=null){
  if(!g.castleRelations)return null;let best=null,d2=range*range;
  for(const u of g.units){
-  const p=unitSeat(g,u);if(u.dead||!g.hqFor(p)||!castleCanAttackSeat(g.castleRelations,from,p))continue;
-  const d=(u.x-x)**2+(u.z-z)**2;if(d<d2){d2=d;best=u;}
+  const d=(u.x-x)**2+(u.z-z)**2;
+  if(u.dead||u.hp<=0||d>d2||(best&&d===d2)||(shooter&&!canShootEnemy(shooter,u)))continue;
+  const p=unitSeat(g,u);
+  if(!castleCanAttackSeat(g.castleRelations,from,p)||!g.hqFor(p))continue;
+  d2=d;best=u;
  }
  return best;
 }
