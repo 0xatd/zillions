@@ -96,6 +96,41 @@ try {
   await frame();
   assert.equal(await page.evaluate(() => __app.myHero().skillPoints), 0);
   assert.ok(await page.locator('#hero-level-up').isHidden(), 'spent point still advertised');
+  // Continue this match to its own result. Keep an unrelated notice in
+  // the queue for the final frame to check that only battle alerts clear.
+  const result = await page.evaluate(() => {
+    const app = __app, game = app.game, ui = app.ui;
+    for (let i = 0; i < 30 * 1500 && !game.over; i++) {
+      game.update(1 / 30);
+      if (game.over) break;
+      if (i % 30 === 0) {
+        app._consumeEvents();
+        ui._paintMessages(game, false);
+      }
+    }
+    if (!game.over) throw Error('Match did not finish');
+    const active = ui.nav.toasts.some(item => item.id === ui._feedBanner);
+    const other = ui.nav.toast('Background sync complete', { severity: 'good' });
+    app._consumeEvents();
+    app.frame();
+    const retained = ui.nav.toasts.some(item => item.id === other.id);
+    ui.nav.dismissToast(other.id);
+    ui._paintToasts();
+    return { active, retained, time: game.time, threat: game.threatLevel };
+  });
+  assert.ok(result.active, 'battle alert needed to exercise teardown');
+  assert.ok(result.retained, 'unrelated notice was discarded');
+  console.log('Natural result', result);
+  for (const [width, height] of [[390, 844], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    await frame();
+    assert.ok(await page.locator('#b-restart').isVisible());
+    assert.equal(await page.locator('#toasts .toast-bad, #messages .msg').count(), 0);
+    if (out) await page.screenshot({ path: out + '/result-' + width + '.png' });
+  }
+  await tap('#b-restart');
+  await page.locator('#cu-join').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#toasts .toast-bad').count(), 0);
   assert.deepEqual(errors, []);
   console.log('Greenfall level-up, upgrades under attack and touch spending passed at all five phone sizes.');
 } finally {

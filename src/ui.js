@@ -2570,6 +2570,15 @@ export class UI {
     this.pauseOpen = false;
     this.root.querySelector('#pause-veil')?.classList.add('hidden');
     this.root.querySelector('#messages')?.replaceChildren();
+    // Only dismiss the field alert. Invitations and account notices can
+    // outlive the battle.
+    if (this._feedBanner != null) {
+      clearTimeout(this._toastTimers?.get(this._feedBanner));
+      this._toastTimers?.delete(this._feedBanner);
+      this.nav.dismissToast(this._feedBanner);
+      this._feedBanner = null;
+      this._paintToasts();
+    }
   }
 
   toggleCharacterScreen() {
@@ -3805,7 +3814,9 @@ export class UI {
       }
     }
 
-    this._paintMessages(game, instantTownClaim && founding);
+    // The last simulation step can emit a revival and defeat together.
+    // The result screen has already cleared the battlefield at this point.
+    if (!game.over) this._paintMessages(game, instantTownClaim && founding);
   }
 
   _paintMessages(game, choosingTown) {
