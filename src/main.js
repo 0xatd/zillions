@@ -488,6 +488,8 @@ class App {
       onAlliance: to => this.issue({t:'diplomacy',p:this.myPlayer,to,action:'offer'}),
       onStance: (s) => s === 'rally' ? this._armRally() : this._orderStance(s),
       onRestart: () => this._restartOrReturn(),
+      canRematchSiege: game => this._canRematchSiege(game),
+      onRematchSiege: difficulty => this._rematchSiege(difficulty),
       isWorldBattle: () => !!this._match?.world,
       onRetry: () => this._retryMission(),
       canRetry: (game) => !this._match?.world && retryAllowed({
@@ -6711,6 +6713,26 @@ class App {
       this._localHostSlots = normalizeHostSlots({ ...this._localHostSlots, [seat]: slot }, limit);
       this.ui.renderLocalHostRoster(this._localHostSlots);
     }
+  }
+
+  _canRematchSiege(game) {
+    return !!(game?.over && game === this.game && game.soloCastleExpansion && this._customBattle
+      && !this.netMode && !this.mpRole && !this.onlineMode && !this.lobby?.game && !this._shareLobby
+      && !this._match?.roomId && !this._match?.world && !this.replay && !this._seedRun);
+  }
+
+  _rematchSiege(difficulty) {
+    // Read the current run at click time. The hidden result buttons must
+    // not hold the previous map and its units in memory after teardown.
+    const game = this.game;
+    if (this._startLock || this.ui._lastScreen !== 'results' || !this._canRematchSiege(game)) return;
+    this._leaveSoloMatch('custom');
+    this.ui.preselectHero(game.heroKeys[0]);
+    const nextDiff = difficulty || game.diffKey;
+    if (this.ui.selectedDiff !== nextDiff) this.ui._chooseDifficulty(nextDiff);
+    this.ui._showScreen('custom');
+    this._renderCustomBrowser();
+    return this.playArcadeMap({ level: game.levelId, mode: game.mode });
   }
 
   playArcadeMap(map) {

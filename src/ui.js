@@ -31,7 +31,7 @@ import { CHAPTER_CULTURES, recruitmentAllowed, CHAPTER_ROSTER_LIMIT, CHAPTER_LEA
 // owns hero state, abilities, building actions, and army stance.
 import {
   PLOT_KINDS, DIFFICULTY, LEVELS, CUSTOM_LEVELS, levelById, isGalaxyLevel, ITEMS, itemInfo, itemMods, PACK_SLOTS,
-  HEROES, HERO_MAX_LEVEL, xpForLevel, abilityRank, LABYRINTH_LEVELS, CULTURE_ARMIES, cultureKey, CAULDRON_ID, SPILLWAY_ID,
+  HEROES, HERO_MAX_LEVEL, xpForLevel, abilityRank, LABYRINTH_LEVELS, CULTURE_ARMIES, cultureKey, CAULDRON_ID, SPILLWAY_ID, CASTLE_FLAGSHIP_ID,
 } from './config.js';
 // These compact stills are generated from the same model used for each playable hero.
 const PORTRAITS = Object.fromEntries(Object.keys(HEROES).map(k => [k, 'assets/heroes/portraits/live_'+k+'.webp']));
@@ -386,6 +386,15 @@ export class UI {
       if (!this._selectedArcadeMap) return;
       (this._pickedMapRules ||= {})[this._selectedArcadeMap.id] = event.target.value;
       this._renderCustomRows();
+    };
+    q('#cu-siege').onclick = () => {
+      const siege = this._arcadeMaps().find(map => map.level === CASTLE_FLAGSHIP_ID);
+      if (!siege?.supportsSolo || q('#cu-siege').hidden) return;
+      // The rival ruleset shares this map but cannot be played solo.
+      (this._pickedMapRules ||= {})[siege.id] = 'siege';
+      this._selectedArcadeMap = siege;
+      this._renderCustomRows();
+      this.cb.onCustomPlay?.(siege);
     };
     q('#cu-join').onclick = () => {
       const map = this.selectedLobbyMap();
@@ -1161,6 +1170,8 @@ export class UI {
       const variants = map.rulesets?.map(rule => rule.label).join(' ') || '';
       return !mapQuery || `${map.name} ${variants} ${this._modeLabel(map.mode,map.level)} ${levelById(map.level)?.castleFlagship ? 'Custom Castle Defense CCD' : ''}`.toLowerCase().includes(mapQuery);
     });
+    this.root.querySelector('#cu-siege').hidden = rooms || !!mapQuery
+      || !maps.some(map => map.level === CASTLE_FLAGSHIP_ID && map.supportsSolo);
     // A filtered-out map must not stay playable.
     this._selectedArcadeMap = maps.find((map) => map.id === this._selectedArcadeMap?.id) || null;
     this._customThumbObserver?.disconnect();
@@ -5263,6 +5274,8 @@ export class UI {
     const draw=rivals && !game.castleRelations.alive;
     const review = rivals ? {cause:{title:draw?'No Keep survived':won?'Your side held the field':'Your side was defeated',detail:'This was a Battle or Ally match.',icon:'⚔️'},action:'Return to Custom Games for a rematch.'} : runReview({ won, stats, threat, mode, game });
     const siege = game?.siegeDoctrine && siegeBriefing(game);
+    const rematch = extra?.customBattle && this.cb.canRematchSiege?.(game);
+    const harder = rematch && won && ({ casual: 'normal', normal: 'brutal' })[game.diffKey];
     this._endMission = { won, mode, levelId: lv.id };
     ov.innerHTML = `
       <div class="panel endpanel ${won ? 'win' : 'lose'}">
@@ -5278,6 +5291,8 @@ export class UI {
             : `${lv.name} claimed the whole company. The chambers keep what falls in them.`)
           : survival
           ? `The dead are endless — but you drove ${lv.name} to Threat ${threat}.${threat >= best ? ' 🏅 A new personal best!' : ` Best: ${best}.`}`
+          : rematch && won
+          ? 'You destroyed every invasion front and defeated the Regent.'
           : won
           ? `${lv.name} is yours. Every hive is ash and their commander is defeated.`
           : `The dead took the Keep at Threat ${threat}.`}</p>
@@ -5313,7 +5328,9 @@ export class UI {
         ${daily && !extra?.seedRun ? `<p class="tagline" id="daily-status">${extra?.dailyGuest ? 'Sign in to put this score on today\'s board.' : 'Checking the run…'}</p>` : ''}
         ${daily && extra?.dailyGuest && !extra?.seedRun ? `<div class="endactions"><button class="startbtn primary" id="b-daily-save" type="button">Save your score</button></div>
           <form id="b-daily-email" class="email-login"><label for="daily-email">Or save with email</label><input id="daily-email" type="email" placeholder="you@example.com" required><button class="menubtn" type="submit">Email me a sign-in link</button></form>` : ''}
-        <div class="endactions">
+        <div class="endactions${rematch ? ' siege-rematch' : ''}">
+          ${rematch ? '<button class="startbtn primary" id="b-siege-rematch" type="button">Rematch</button>' : ''}
+          ${harder ? `<button class="startbtn" id="b-siege-harder" type="button">Try ${DIFFICULTY[harder].label}</button>` : ''}
           ${!extra?.customBattle && !won && mode === 'campaign' && this.cb.canRetry?.(game) ? '<button class="startbtn" id="b-retry">Retry mission</button>' : ''}
           ${Array.isArray(game?.inputLog) ? '<button class="startbtn" id="b-share-replay" type="button">Share replay</button>' : ''}
           <button class="startbtn primary" id="b-restart">${extra?.customBattle ? 'Back' : daily ? 'Back' : mode === 'campaign' ? 'Back' : won ? 'Continue' : 'Try again'}</button>
@@ -5323,6 +5340,10 @@ export class UI {
     this._showScreen('results');
     this.setEndRewards(extra);
     ov.querySelector('#b-restart').onclick = () => this.cb.onRestart();
+    if (rematch) {
+      ov.querySelector('#b-siege-rematch').onclick = () => this.cb.onRematchSiege();
+      if (harder) ov.querySelector('#b-siege-harder').onclick = () => this.cb.onRematchSiege(harder);
+    }
     const save = ov.querySelector('#b-daily-save');
     if (save) save.onclick = () => { save.disabled = true; this.cb.onDailySignIn?.(); };
     const email = ov.querySelector('#b-daily-email');

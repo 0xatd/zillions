@@ -777,6 +777,26 @@ button:disabled {cursor:not-allowed;}
  #screen-results .endactions #b-restart {grid-column:1/-1;}
  #screen-results .endactions .startbtn {min-height:44px;font-size:13px;padding:10px;}
 }
+#screen-results .siege-rematch #b-restart {
+  order:1; grid-column:auto; color:#cbdae3; border:1px solid #758e9d66; background:#1a2d3a;
+}
+#screen-results .siege-rematch #b-siege-rematch {
+  color:#121b24; background:linear-gradient(135deg,#e2c994,#b99254); border-color:#edcf92;
+}
+@media (max-width:600px) {
+  #screen-results .siege-rematch:not(:has(#b-siege-harder)) #b-siege-rematch {grid-column:1/-1;}
+}
+@media (max-height:500px) {
+  #screen-results .endpanel:has(.siege-rematch) h1 {padding-bottom:4px; margin-bottom:4px; font-size:24px;}
+  #screen-results .endpanel:has(.siege-rematch) :is(.tagline,.battle-report) {margin:4px 0;}
+  #screen-results .endpanel:has(.siege-rematch) .result-summary {margin:6px 0; padding:4px 0;}
+  #screen-results .endpanel:has(.siege-rematch) .result-summary strong {font-size:24px;}
+  #screen-results .siege-rematch {margin-top:8px;}
+}
+@media (min-width:500px) and (max-height:500px) {
+  #screen-results .siege-rematch {display:flex; flex-wrap:nowrap;}
+  #screen-results .siege-rematch .startbtn {padding-inline:6px;}
+}
 /* Every title entry uses the same environment, including after world navigation. */
 #screen-account.title-screen {display:block;inset:0;padding:0;overflow:auto;background:linear-gradient(90deg,#03091099,rgba(3,9,16,.18) 70%),url('assets/menu/expedition-hangar.webp') center/cover;}
 #screen-account .title-identity {position:relative;top:auto;left:auto;padding:0;}
@@ -1456,6 +1476,17 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
 .cu-views {grid-area:views;display:flex;gap:4px;padding:0 16px;background:#081321;}
 .cu-views button {border:0;border-bottom:2px solid transparent;padding:12px 18px;background:none;color:#aebfd3;font:inherit;cursor:pointer;}
 .cu-views button[aria-pressed=true] {color:white;border-color:#e0ba62;}
+.cu-views #cu-siege {
+  margin-left:auto; min-height:44px; padding:4px 16px;
+  color:#ffe2a0; border:1px solid #987642; border-radius:4px;
+  background:linear-gradient(#443521,#211c17); font-weight:700; line-height:1.15;
+}
+.cu-views #cu-siege span {display:block; font-size:12px; color:#eedcc1; font-weight:500;}
+.cu-views #cu-siege:hover {border-color:#ffe2a0; background:#503b1f;}
+@media (max-width:480px) {
+  #screen-custom .cu-views:has(#cu-siege:not([hidden])) {padding:0 4px;}
+  #screen-custom .cu-views:has(#cu-siege:not([hidden])) button {padding-inline:6px; font-size:14px;}
+}
 #screen-custom:not(.cu-rooms) :is(.play-join,#cu-join-live,#cu-refresh,#l-create-join),
 #screen-custom.cu-rooms :is(#cu-list,.custom-list-head,#cu-join,#cu-create,#cu-invite,#cu-host-visibility,#play-match) {display:none;}
 #screen-custom.cu-rooms .custom-list-panel {display:flex;flex-direction:column;}
