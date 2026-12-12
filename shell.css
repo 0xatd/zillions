@@ -1473,19 +1473,51 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
 
 /* The catalog and room browser are peers; a solo player never needs a room. */
 #screen-custom {padding-top:0;grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"head head head" "views views views" "nav list detail" "nav actions actions";}
-.cu-views {grid-area:views;display:flex;gap:4px;padding:0 16px;background:#081321;}
-.cu-views button {border:0;border-bottom:2px solid transparent;padding:12px 18px;background:none;color:#aebfd3;font:inherit;cursor:pointer;}
+#screen-custom .custom-list-head {grid-template-columns:1fr auto;}
+.cu-browser-head {grid-area:views;display:flex;gap:12px;padding:0 16px;background:#081321;}
+.cu-views {display:flex;gap:4px;}
+.cu-views button {border:0;border-bottom:2px solid transparent;padding:12px 18px;background:none;color:#aebfd3;font:inherit;cursor:pointer;white-space:nowrap;}
 .cu-views button[aria-pressed=true] {color:white;border-color:#e0ba62;}
-.cu-views #cu-siege {
-  margin-left:auto; min-height:44px; padding:4px 16px;
-  color:#ffe2a0; border:1px solid #987642; border-radius:4px;
-  background:linear-gradient(#443521,#211c17); font-weight:700; line-height:1.15;
+#cu-feature:not([hidden]) {
+  flex:1; display:flex; align-items:center; gap:10px; padding:10px 16px;
+  border-left:2px solid #e0ba62; background:linear-gradient(100deg,#342b20,#151e27);
 }
-.cu-views #cu-siege span {display:block; font-size:12px; color:#eedcc1; font-weight:500;}
-.cu-views #cu-siege:hover {border-color:#ffe2a0; background:#503b1f;}
-@media (max-width:480px) {
-  #screen-custom .cu-views:has(#cu-siege:not([hidden])) {padding:0 4px;}
-  #screen-custom .cu-views:has(#cu-siege:not([hidden])) button {padding-inline:6px; font-size:14px;}
+#cu-feature > div {flex:1;}
+#cu-feature h2 {margin:0; font-size:21px; color:#ffe2a0;}
+#cu-feature h2 span {display:inline-block; margin-left:10px; color:#e4c79a; font-size:13px; font-weight:500;}
+#cu-feature p {margin:3px 0 0; font-size:15px; line-height:1.25; color:#e0e8ee;}
+#cu-feature button {
+  min-height:44px; padding:6px 18px; font:inherit; font-weight:700; cursor:pointer; white-space:nowrap;
+  color:#f7e5c5; border:1px solid #967b53; border-radius:4px; background:#262a30;
+}
+#cu-feature #cu-siege {background:#e4c177; color:#241e13;}
+#cu-feature button:hover {filter:brightness(1.2);}
+@media (max-width:1100px) {
+  #screen-custom .cu-browser-head {padding:0; gap:6px;}
+  #screen-custom .cu-browser-head button {padding-inline:10px;}
+  #cu-feature:not([hidden]) {padding:6px 10px; gap:6px;}
+  #cu-feature h2 {font-size:18px;}
+  #cu-feature p {font-size:14px;}
+}
+@media (max-width:760px) {
+  #screen-custom .cu-browser-head {flex-direction:column; gap:0;}
+  #screen-custom .custom-list-head {display:none;}
+  #screen-custom:has(#cu-feature:not([hidden])) .custom-list-panel {
+    max-height:clamp(132px,20dvh,210px); padding:4px 0;
+  }
+}
+@media (min-width:500px) and (max-width:760px) {
+  #screen-custom:not(.cu-rooms) .custom-nav {
+    display:flex; flex-direction:row; align-items:center; justify-content:space-between;
+  }
+  #screen-custom .custom-nav #cu-mode-filters {margin:0;}
+  #screen-custom:not(.cu-rooms) .custom-nav label {flex:1;}
+}
+@media (max-width:540px) {
+  #cu-feature:not([hidden]) {flex-wrap:wrap;}
+  #cu-feature > div {flex-basis:100%;}
+  #cu-feature button {flex:1;}
+  #cu-feature h2 span {margin-left:4px; font-size:12px;}
 }
 #screen-custom:not(.cu-rooms) :is(.play-join,#cu-join-live,#cu-refresh,#l-create-join),
 #screen-custom.cu-rooms :is(#cu-list,.custom-list-head,#cu-join,#cu-create,#cu-invite,#cu-host-visibility,#play-match) {display:none;}
@@ -1508,7 +1540,7 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
  #screen-custom {display:flex;padding:0 10px 12px;overflow:auto;gap:6px;}
  #screen-custom .custom-head {order:0;padding:12px 72px 12px 4px;grid-template-columns:auto 1fr auto;}
  #screen-custom .custom-head h1 {font-size:17px;letter-spacing:0;}
- #screen-custom .cu-views {order:1;}
+ #screen-custom .cu-browser-head {order:1;}
  #screen-custom .custom-detail {order:2;}
  #screen-custom .custom-actions {order:3;position:static;}
  #screen-custom .custom-nav {order:4;padding:6px;grid-template-columns:1fr;}
@@ -1564,6 +1596,11 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
  #screen-custom .custom-head {padding:7px 0;gap:5px;}
  #social-entry {gap:4px;}
  #players-online {font-size:10px;padding-inline:4px;}
+}
+@media(max-width:440px) {
+ #screen-custom .custom-head h1 {font-size:15px;}
+ #screen-custom .custom-head .tbtn {padding-inline:5px;}
+ #screen-custom .custom-filter {padding-inline:4px; letter-spacing:.05em;}
 }
 #cu-join-live[hidden] {display:none !important;}
 

@@ -390,11 +390,20 @@ export function shellMarkup() {
 
       <div id="screen-custom" class="custom-browser shell-screen hidden">
         <header class="custom-head"><button class="tbtn" id="cu-back" type="button">Back</button><h1>Custom Games</h1><button class="tbtn" id="cu-settings" type="button">Settings</button><div id="cu-social-area"></div></header>
-        <nav class="cu-views" aria-label="Browse Custom Games">
-          <button type="button" id="cu-maps-view" aria-pressed="true">Maps</button>
-          <button type="button" id="cu-rooms-view" aria-pressed="false">Public lobbies</button>
-          <button type="button" id="cu-siege" hidden><span>Iron Rain · Solo</span>Start The Long Siege</button>
-        </nav>
+        <div class="cu-browser-head">
+          <nav class="cu-views" aria-label="Browse Custom Games">
+            <button type="button" id="cu-maps-view" aria-pressed="true">Maps</button>
+            <button type="button" id="cu-rooms-view" aria-pressed="false">Public lobbies</button>
+          </nav>
+          <section id="cu-feature" aria-labelledby="cu-feature-name" hidden>
+            <div>
+              <h2 id="cu-feature-name">The Long Siege <span>Featured · Iron Rain · 1–4 players</span></h2>
+              <p>Build a Keep, raise an army and break 12 invasion fronts to face the Regent.</p>
+            </div>
+            <button type="button" id="cu-siege" aria-label="Start solo in The Long Siege">Start solo</button>
+            <button type="button" id="cu-siege-host" aria-label="Host by link in The Long Siege">Host by link</button>
+          </section>
+        </div>
         <aside class="custom-nav">
           <div class="custom-filter-group" id="cu-mode-filters">
             <span>MODE</span>
@@ -408,7 +417,7 @@ export function shellMarkup() {
 
         </aside>
         <main class="custom-list-panel">
-          <div class="custom-list-head"><span>Available maps</span></div>
+          <div class="custom-list-head"><span>Available maps</span><span>Players</span></div>
           <div class="play-scroll">
             <div id="cu-list" class="custom-game-list"></div>
             <section class="play-join" aria-label="Join a friend">

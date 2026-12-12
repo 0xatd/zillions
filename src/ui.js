@@ -376,11 +376,7 @@ export class UI {
     q('#cu-refresh').onclick = () => this.cb.onCustomRefresh && this.cb.onCustomRefresh();
     q('#cu-search').oninput = () => this._renderCustomRows();
     for (const filter of this.root.querySelectorAll('.custom-filter')) filter.onclick = () => {
-      this._customFilter = filter.dataset.filter;
-      for (const other of this.root.querySelectorAll('.custom-filter')) {
-        other.classList.toggle('sel', other === filter);
-        other.setAttribute('aria-pressed', String(other === filter));
-      }
+      this._setCustomFilter(filter.dataset.filter);
       this._renderCustomRows();
     };
     q('#cu-rules').onchange = (event) => {
@@ -389,13 +385,10 @@ export class UI {
       this._renderCustomRows();
     };
     q('#cu-siege').onclick = () => {
-      const siege = this._arcadeMaps().find(map => map.level === CASTLE_FLAGSHIP_ID);
-      if (!siege?.supportsSolo || q('#cu-siege').hidden) return;
-      // The rival ruleset shares this map but cannot be played solo.
-      (this._pickedMapRules ||= {})[siege.id] = 'siege';
-      this._selectedArcadeMap = siege;
-      this._renderCustomRows();
-      this.cb.onCustomPlay?.(siege);
+      if (!q('#cu-feature').hidden && this.selectLongSiege()) q('#cu-join').click();
+    };
+    q('#cu-siege-host').onclick = () => {
+      if (!q('#cu-feature').hidden && this.selectLongSiege()) q('#cu-invite').click();
     };
     q('#cu-join').onclick = () => {
       const map = this.selectedLobbyMap();
@@ -1147,6 +1140,31 @@ export class UI {
     return { ...map, ...overrides };
   }
 
+  _setCustomFilter(category) {
+    this._customFilter = category;
+    for (const filter of this.root.querySelectorAll('.custom-filter')) {
+      const selected = filter.dataset.filter === category;
+      filter.classList.toggle('sel', selected);
+      filter.setAttribute('aria-pressed', String(selected));
+    }
+  }
+
+  selectLongSiege() {
+    const siege = this._arcadeMaps().find(map => map.level === CASTLE_FLAGSHIP_ID);
+    if (!siege?.supportsSolo) return null;
+    const search = this.root.querySelector('#cu-search');
+    this._customQueries ||= {};
+    if (this._customView === 'rooms') this._customQueries.rooms = search.value;
+    this._customView = 'maps';
+    this._customQueries.maps = search.value = '';
+    this._setCustomFilter('all');
+    // Battle or Ally shares this map. The shortcuts always use the siege rules.
+    (this._pickedMapRules ||= {})[siege.id] = 'siege';
+    this._selectedArcadeMap = siege;
+    this._renderCustomRows();
+    return this.selectedLobbyMap();
+  }
+
   _renderCustomRows() {
     const rooms = this._customView === 'rooms';
     this.root.querySelector('#screen-custom').classList.toggle('cu-rooms', rooms);
@@ -1172,8 +1190,9 @@ export class UI {
       const variants = map.rulesets?.map(rule => rule.label).join(' ') || '';
       return !mapQuery || `${map.name} ${variants} ${this._modeLabel(map.mode,map.level)} ${levelById(map.level)?.castleFlagship ? 'Custom Castle Defense CCD' : ''}`.toLowerCase().includes(mapQuery);
     });
-    this.root.querySelector('#cu-siege').hidden = rooms || !!mapQuery
-      || !maps.some(map => map.level === CASTLE_FLAGSHIP_ID && map.supportsSolo);
+    const featured = maps.find(map => map.level === CASTLE_FLAGSHIP_ID);
+    this.root.querySelector('#cu-feature').hidden = rooms || !!mapQuery || !featured?.supportsSolo;
+    this.root.querySelector('#cu-siege-host').hidden = !featured?.supportsHosting;
     // A filtered-out map must not stay playable.
     this._selectedArcadeMap = maps.find((map) => map.id === this._selectedArcadeMap?.id) || null;
     this._customThumbObserver?.disconnect();
