@@ -9,7 +9,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH,
 try {
   const out = process.env.QA_OUTPUT;
   if (out) await mkdir(out, { recursive: true });
-  for (const phone of [false, true]) {
+  for (const [phone, coop] of [[false, false], [true, false], [true, true]]) {
     const viewport = phone ? { width: 390, height: 844 } : { width: 1280, height: 720 };
     const page = await browser.newPage({ viewport, hasTouch: phone, isMobile: phone, reducedMotion: 'reduce' });
     const errors = [];
@@ -19,10 +19,11 @@ try {
     const act = selector => page.locator(selector)[phone ? 'tap' : 'click']();
     const shot = async label => {
       console.log(viewport.width, label, await capture.innerText(), await capture.boundingBox());
-      if (out) await page.screenshot({ path: out + '/' + label + (phone ? '-phone' : '') + '.jpg' });
+      if (out) await page.screenshot({ path: out + '/' + label + (coop ? '-coop' : '') + (phone ? '-phone' : '') + '.jpg' });
     };
     await page.goto(server.url + '/?quality=low&assetBase=', { waitUntil: 'domcontentloaded' });
     await act('#a-bots');
+    if (coop) await page.selectOption('#castle-mode', 'campaign');
     await act('#s-start');
     await page.waitForFunction(() => __app.game?.castleBotsV2 && !__app._startLock && !__app._loadingZoom && !__app.missionIntro);
     await act('#site-capture button');
@@ -55,15 +56,16 @@ try {
       const g = __app.game;
       for (let i = 0; i < 600 && !g.units.some(u => !u.hero && u.ownerSeat === 0); i++) g.update(1 / 30);
     });
-    await page.waitForFunction(() => document.querySelector('#site-capture button').textContent === 'Follow');
+    await page.waitForFunction(label => document.querySelector('#site-capture button').textContent === label, coop ? 'Push' : 'Follow');
     await shot('troops');
     assert.match(await capture.innerText(), /troops? defending/i);
     assert.equal(await page.evaluate(() => __app.game.stanceFor(0)), 'defend');
     await act('#site-capture button');
-    await page.waitForFunction(() => __app.game.stanceFor(0) === 'guard'
-      && document.querySelector('#site-capture b').textContent.includes('following'));
-    await shot('follow');
-    assert.match(await capture.innerText(), /enemy Keep.*visible.*Teams.*Attack/i);
+    await page.waitForFunction(coop => __app.game.stanceFor(0) === (coop ? 'attack' : 'guard')
+      && document.querySelector('#site-capture b').textContent.includes(coop ? 'advancing' : 'following'), coop);
+    await shot(coop ? 'push' : 'follow');
+    assert.match(await capture.innerText(), coop ? /front.*diamond/ : /enemy Keep.*visible.*Teams.*Attack/i);
+    assert.doesNotMatch(await page.locator('#messages').innerText(), /forms the army around|pushes the lanes/);
     assert.equal(await page.locator('#build-card').isVisible(), false);
     assert.deepEqual(errors, []);
     await page.close();
