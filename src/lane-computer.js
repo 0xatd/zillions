@@ -221,7 +221,9 @@ function commandConquestComputer(game, seat) {
   const cover = { x: home.cx + (side ? -5 : 5), z: home.cz };
   const retreat = hero.orderKind === 'move' && hero.orderX === cover.x && hero.orderZ === cover.z;
   const pressure = nearby.some(u => u.hero) || nearby.length >= 2;
-  const withdraw = difficulty === 'brutal' ? .34 : difficulty === 'normal' ? .23 : 0;
+  // Casual yields a contested approach while the hero can still escape.
+  // Brutal stays for the last exchange. Health and regen are unchanged.
+  const withdraw = difficulty === 'brutal' ? .18 : difficulty === 'casual' ? .48 : .23;
   if ((retreat && distance(hero, cover) > 1.5) ||
       (pressure && hero.hp < hero.maxHp * withdraw && distance(hero, cover) > 9)) {
     approach(cover, 'move');
@@ -264,12 +266,18 @@ function commandConquestComputer(game, seat) {
   const risk = post => distance(hero, post) + 12 * foes.filter(enemy => distance(enemy, post) < 10).length
     + (duplicate(post) ? 18 : 0);
   const nearest = open.sort((a, b) => risk(a) - risk(b))[0];
-  if (held < 2 || (held === 2 && seat % 2)) {
+  // With two posts, a Brutal pair cuts off the last source of hostile
+  // reinforcements before committing both heroes to the Keep.
+  if (held < 2 || (held === 2 && (seat % 2 || difficulty === 'brutal'))) {
     const current = open.find(post => distance(hero, post) <= post.radius);
     const cutOff = !held && posts.every(post => post.owner !== null);
     const redirect = cutOff || preferred.owner === side || duplicate(preferred);
     const post = current || (redirect ? nearest : preferred);
-    approach(post);
+    // A ranged attack-move can stop just outside capture range. Cross
+    // that last stretch on foot once the guards are gone, then fight.
+    const range = distance(hero, post);
+    const secure = difficulty === 'brutal' && !post.guards && range > post.radius && range < 10;
+    approach(post, secure ? 'move' : 'attack');
     return;
   }
   if (hero.raidSeat !== rival) order({ t: 'horder', k: 'attack', rival });

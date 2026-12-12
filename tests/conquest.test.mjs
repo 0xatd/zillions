@@ -346,3 +346,43 @@ test('An East victory is a West defeat in the recording and cannot claim world p
     { log: [[0, { t: 'stance', p: 2, s: 'defend' }]] },
   ]) assert.equal(validateShareReplay({ ...replay, ...extra }).ok, false);
 });
+
+test('Casual yields under pressure earlier, while Brutal risks a final exchange', () => {
+  for (const [difficulty, hp, retreat] of [
+    ['casual', .4, true], ['normal', .4, false], ['normal', .2, true],
+    ['brutal', .2, false], ['brutal', .15, true],
+  ]) {
+    const g = start('sniper', null, difficulty);
+    const hero = g.heroes[2], enemy = g.heroes[0];
+    hero.x = 45; hero.z = 40; hero.hp = hero.maxHp * hp;
+    enemy.x = 44; enemy.z = 40;
+    const keep = g.hqFor(2);
+    commandLaneComputer(g, 2);
+    const underCover = hero.orderKind === 'move' && hero.orderX === keep.cx - 5 && hero.orderZ === keep.cz;
+    assert.equal(underCover, retreat, difficulty + ' at ' + hp);
+    assert.equal(hero.hp, hero.maxHp * hp);
+  }
+});
+
+test('Brutal clears the last hostile post before a siege and closes the gap under fire', () => {
+  const g = start('sniper', null, 'brutal');
+  const hero = g.heroes[2];
+  const [centre, north, south] = g.conquest.sites;
+  north.owner = south.owner = 1;
+  centre.owner = 0;
+  hero.x = centre.x + 6;
+  hero.z = centre.z;
+  commandLaneComputer(g, 2);
+  assert.equal(hero.orderKind, 'attack', 'fight guards first');
+  assert.equal(hero.raidSeat, null);
+  g.zombies = g.zombies.filter(z => !centre.guardIds.includes(z.id));
+  advanceConquest(g, SIM_DT);
+  commandLaneComputer(g, 2);
+  assert.deepEqual([hero.orderKind, hero.orderX, hero.orderZ], ['move', centre.x, centre.z]);
+  hero.x = centre.x;
+  commandLaneComputer(g, 2);
+  assert.equal(hero.orderKind, 'hold');
+  advanceConquest(g, CAPTURE_SECONDS);
+  commandLaneComputer(g, 2);
+  assert.equal(hero.raidSeat, 0);
+});
