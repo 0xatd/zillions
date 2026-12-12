@@ -260,7 +260,10 @@ export function stepLockedPointer(state, event, hit) {
     const pressed = press && press.button === button ? press.target : null;
     if (press && press.button === button) press = null;
     const target = clickTarget(pressed, blocked ? null : hit);
-    if (target && !controlBlocksActivation(target)) dispatches.push({ target, type: event.type, kind: 'mouse' });
+    // Some browsers deliver a secondary click during pointer lock. Routing
+    // it as a primary click would also cast the spell or activate the menu.
+    const type = button === 0 ? event.type : 'auxclick';
+    if (target && !controlBlocksActivation(target)) dispatches.push({ target, type, kind: 'mouse' });
   } else if (!blocked) {
     // Pointer Events only release once all mouse buttons are up. Supply the
     // original drag's pointerup when its own button releases first.

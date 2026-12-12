@@ -154,6 +154,10 @@ test('a click follows the press, not whichever control the cursor is released ov
     button,
   );
   assert.equal(same.dispatches.at(-1).target, button);
+  const secondary = stepLockedPointer(
+    { ...same, press:{ button:2, target:button } }, {type:'click',button:2}, button);
+  assert.equal(secondary.dispatches.at(-1).type,'auxclick');
+  assert.equal(secondary.press,null);
 });
 
 test('a locked wheel scrolls an overflow panel and leaves a handled wheel alone', () => {

@@ -23,6 +23,8 @@ export function castBarrier(hero, slot) {
   const ab = heroAbility(hero.def,slot);
   if (!ab || ab.passive) return '';
   if (unitBuffMod(hero, 'stun')) return 'Stunned. Wait before casting.';
+  if (unitBuffMod(hero, 'taunt')) return 'Taunted. Wait before casting.';
+  if (ab.channel && (hero.mx || hero.mz || hero.dodgeT > 0)) return 'Stand still to channel ' + ab.name + '.';
   const cd = abilityCooldown(hero, slot), charge = hero.spells?.charges?.[slot];
   if (cd > 0) return ab.name + ' ready in ' + Math.ceil(cd) + 's.';
   if (charge?.count === 0) return 'Next charge in ' + Math.ceil(charge.t) + 's.';
@@ -55,7 +57,14 @@ export function bindQuickCast(ui, hero, enabled) {
     ui.showFieldBanner(name + (on ? ' · Key casts at cursor' : ' · Key opens aim preview'), 'info', 2100);
     markQuickCast(button,hero,slot);
   }
-  big.oncontextmenu = other.oncontextmenu = enabled ? toggle : null;
+  // Pointer lock routes a virtual pointerdown to the HUD and deliberately
+  // suppresses the context menu. Use that same event on unlocked desktops.
+  big.onpointerdown = other.onpointerdown = enabled
+    ? event => { if (event.button === 2) toggle(event); } : null;
+  big.oncontextmenu = other.oncontextmenu = enabled ? event => {
+    event.preventDefault();
+    if (event.button !== 2) toggle(event);
+  } : null;
   if (enabled) markQuickCast(big,hero,0);
   else {
     big.removeAttribute('data-quick');
