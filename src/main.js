@@ -1686,12 +1686,12 @@ class App {
     this._boxDrag = null;
     if (this.ui.setControlMode) this.ui.setControlMode();
     const brief = scenarioBrief(level, mode) || level;
-    this.ui.showFieldBanner(replay
+    // Briarford already guides the first order under the post buttons.
+    // A second arrival message would cover the controls on small screens.
+    if (!level.conquest || replay || (snap && this._customBattle && !mp)) this.ui.showFieldBanner(replay
       ? `${brief.name} — replay. Pause, change speed, or scrub. Follow the leader, or fly the camera.`
       : snap && this._customBattle && !mp
       ? `${brief.name} · Solo run resumed.`
-      : level.conquest
-      ? 'Capture a post to send reinforcements. Destroy the rival Keep to win.'
       : level.laneDuel
       ? 'Twin Outposts Duel — lead your troops and destroy the rival Keep.'
       : level.laneTest

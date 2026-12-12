@@ -219,7 +219,7 @@ export function updateBanners(ui, game, seat, controlling, active = true) {
     : !canOrder ? 'Destroy the enemy Keep to win.'
     : danger ? ui.conquestAlarm.text + (hero.dead ? ' Return in ' + Math.ceil(hero.reviveT) + 's.' : '')
     : marked && ping.ack && ping.until - game.time > 8 ? 'Agreed · ' + request
-    : marked && !ping.ack && ping.player !== seat ? 'Ally needs help · ' + request
+    : marked && !ping.ack && ping.player !== seat ? 'Ally call · ' + request
     : marked && ping.until - game.time > 9 ? 'Called ally · ' + request
     : hero.dead ? 'Return in ' + Math.ceil(hero.reviveT) + 's · You can still call your ally.'
     : ui.conquestNews?.game === game && ui.conquestNews.until > game.time ? ui.conquestNews.text

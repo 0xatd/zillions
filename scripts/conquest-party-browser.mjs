@@ -60,6 +60,29 @@ try {
     assert.deepEqual(row.seats,heroes);
     assert.deepEqual(row.bots,{});
   }
+  // A private guest has Friends visible during battle. Leave the
+  // minimap and the last spell reachable on either side of the breakpoints.
+  for (const [width,height] of [[390,844],[568,320],[761,630],[844,390],[1100,700],[1160,720]]) {
+    const guest = pages[1];
+    await guest.setViewportSize({width,height});
+    const trouble = await guest.evaluate(() => {
+      const rect = sel => document.querySelector(sel).getBoundingClientRect();
+      const social = rect('#social-entry');
+      const issues = [];
+      if (!social.width || !social.height) issues.push('missing Friends');
+      for (const sel of ['#minimap-wrap','#banners','#command-deck']) {
+        const area = rect(sel);
+        if (social.x < area.right && social.right > area.x && social.y < area.bottom && social.bottom > area.y)
+          issues.push('Friends overlaps ' + sel);
+      }
+      const abilities = rect('.hud-actions');
+      const orders = rect('#command-orders');
+      if (orders.width && abilities.y < orders.bottom && abilities.bottom > orders.y &&
+          abilities.x < orders.right && abilities.right > orders.x) issues.push('orders over spells');
+      return issues;
+    });
+    assert.deepEqual(trouble, [], 'guest viewport ' + width + 'x' + height + ': ' + trouble);
+  }
   await pages[2].click('#ask-ally');
   await pages[2].click('[data-post="2"]');
   await pages[3].waitForSelector('[data-post="2"].help');
