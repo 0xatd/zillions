@@ -33,6 +33,28 @@ export function roomMapName(level, mode) {
   return levelById(level).name;
 }
 
+// Deployment and arrival share a short objective. Keep presentation names
+// separate from terrain names when two modes use the same level.
+export function scenarioBrief(level, mode) {
+  let blurb;
+  if (mode === 'survival') {
+    if (level.id === CAULDRON_ID) blurb = 'Your Keep is ready. Guard all four gates and hold as long as you can.';
+    else if (level.id === SPILLWAY_ID) blurb = 'Your Keep is ready. Defend the bridge and causeway against endless waves.';
+    else if (level.id === 1) blurb = 'Found a Keep at a gold flag and hold as long as you can. Waves continue after the last hive falls.';
+  } else if (mode === 'labyrinth' && level.labyrinth) {
+    blurb = `Choose a path at each fork. Clear four chambers and defeat ${level.boss.name}.`;
+  } else if (mode === 'battle-or-ally' && level.castleFlagship) {
+    blurb = IRON_RAIN_RULES.find(rule => rule.mode === mode)?.description;
+  } else if (mode === 'campaign') {
+    if (level.castleFlagship) blurb = 'Found your Keep. Break all 12 invasion fronts, then defeat the Regent.';
+    else if (level.laneTest && !level.laneDuel) blurb = 'Escort your troops down the lane. Defend the West Keep and destroy the East Outpost.';
+    else if (LEVELS.some(map => map.id === level.id)) {
+      blurb = `Claim a gold flag to build your Keep. Destroy all ${level.nests} hives and defeat ${level.boss.name}.`;
+    }
+  }
+  return blurb ? { name: roomMapName(level.id, mode), blurb } : null;
+}
+
 const IRON_RAIN_RULES = [
   { key: 'siege', label: 'The Long Siege' },
   { key: 'battle-or-ally', label: 'Battle or Ally', mode: 'battle-or-ally',

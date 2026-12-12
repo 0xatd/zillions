@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { customMapCatalog } from '../src/custom-map-catalog.js';
+import { customMapCatalog, scenarioBrief } from '../src/custom-map-catalog.js';
 import { CAULDRON_ID, CASTLE_FLAGSHIP_ID, SPILLWAY_ID, levelById } from '../src/config.js';
 import { LANE_DUEL_ID } from '../src/lane-test.js';
 import { TerrainField } from '../src/terrain.js';
@@ -45,6 +45,31 @@ test('the public 13-map catalog has five independent paths and no forced crossov
   assert.equal(localScenario(LANE_DUEL_ID,'campaign'), undefined);
   assert.equal(localScenario(CASTLE_FLAGSHIP_ID,'battle-or-ally'), undefined);
   assert.equal(localScenario(1,'daily'), undefined);
+});
+
+test('each scenario opens with its own name, first action and win or survival objective', () => {
+  for (const map of customMapCatalog()) {
+    const level = levelById(map.level);
+    const brief = scenarioBrief(level, map.mode);
+    assert.equal(brief.name, map.name);
+    if (map.mode === 'labyrinth') {
+      assert.match(brief.blurb, /fork.*four chambers/);
+      assert.ok(brief.blurb.includes(level.boss.name));
+    } else if (map.mode === 'survival') {
+      if (level.kitHold) assert.match(brief.blurb, /Keep is ready.*(four gates|bridge and causeway)/);
+      else assert.match(brief.blurb, /gold flag.*continue after the last hive/);
+    } else if (level.castleFlagship) assert.match(brief.blurb, /12 invasion fronts.*Regent/);
+    else if (level.laneTest) assert.match(brief.blurb, /West Keep.*East Outpost/);
+    else {
+      assert.ok(brief.blurb.includes(level.nests + ' hives'));
+      assert.ok(brief.blurb.includes(level.boss.name));
+    }
+  }
+  assert.equal(scenarioBrief(levelById(1), 'daily'), null);
+  assert.equal(scenarioBrief(levelById(LANE_DUEL_ID), 'campaign'), null);
+  const rivals = scenarioBrief(levelById(CASTLE_FLAGSHIP_ID), 'battle-or-ally');
+  assert.match(rivals.name, /Battle or Ally/);
+  assert.match(rivals.blurb, /ruin.*last side/);
 });
 
 test('either fork of the labyrinth leaves four required chambers and does not count sealed ones', () => {

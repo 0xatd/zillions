@@ -164,6 +164,7 @@ import {
 import { discardSolo, finishSolo, localScenario, saveSolo, soloSave } from './local-scenarios.js';
 import { finishConquest, noteConquestMoments } from './conquest-career.js';
 import { seedLineup } from './scenario-journey.js';
+import { scenarioBrief } from './custom-map-catalog.js';
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey, screenShakeLevel } from './keybinds.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
@@ -1455,7 +1456,7 @@ class App {
     }
     this._finishMissionIntro();
     const deploymentLevel = levelById(snap?.level || mp?.level || this.ui.selectedLevel || 1);
-    this.ui.setDeploymentLoading(true, deploymentLevel);
+    this.ui.setDeploymentLoading(true, deploymentLevel, undefined, snap?.mode || mp?.mode || this.ui.selectedMode);
     try {
     this._ensurePresentation();
     // The host can finish startup first and send window zero while this guest
@@ -1684,30 +1685,27 @@ class App {
     this._lastBuildingClick = null;
     this._boxDrag = null;
     if (this.ui.setControlMode) this.ui.setControlMode();
+    const brief = scenarioBrief(level, mode) || level;
     this.ui.showFieldBanner(replay
-      ? `${level.name} — replay. Pause, change speed, or scrub. Follow the leader, or fly the camera.`
+      ? `${brief.name} — replay. Pause, change speed, or scrub. Follow the leader, or fly the camera.`
       : snap && this._customBattle && !mp
-      ? `${level.name} · Solo run resumed.`
+      ? `${brief.name} · Solo run resumed.`
       : level.conquest
       ? 'Capture a post to send reinforcements. Destroy the rival Keep to win.'
       : level.laneDuel
       ? 'Twin Outposts Duel — lead your troops and destroy the rival Keep.'
       : level.laneTest
-      ? 'Twin Outposts — fight beside your troops, upgrade the West Keep, and destroy the East Outpost.'
+      ? `Twin Outposts — ${brief.blurb}`
       : level.terrainStudy
       ? `${level.name} — explore the landscape and choose a founding pocket. No enemy waves in this pass.`
       : mode === 'daily'
       ? `${level.name} — DAILY SIEGE. Same map, same waves, same modifiers for every commander today.`
-      : level.kitHold
-      ? `${level.name} — Your Keep is ready. Defend the gates and reinforce your walls.`
-      : mode === 'survival'
-      ? `${level.name} — SURVIVAL. The siege never stops. A boss walks every fifth surge. How long can you last?`
-      : mode === 'labyrinth'
-      ? `${level.name} · Defeat ${level.boss.name} in the Sunless Throne.`
+      : mode === 'survival' || mode === 'labyrinth'
+      ? `${brief.name} · ${brief.blurb}`
       : mode === 'battle-or-ally' && level.castleFlagship
       ? 'Hold a ruin for 15 seconds to found your Keep. Survive the invasion and destroy rival Keeps.'
       : this.game.ironRain && !level.castleFlagship
-      ? `${level.name} — Defend the Keep. Destroy all hives and defeat their commander.`
+      ? `${level.name} — ${brief.blurb || 'Defend the Keep. Destroy all hives and defeat their commander.'}`
       : this.game.ironRain
       ? `Defend your Keep. Break all 12 invasion fronts, then defeat the Regent.`
       : `${level.name} — raze every hive, then break the counterattack. ${level.boss.icon} ${level.boss.name} leads it.`, '', 4500);
@@ -1855,7 +1853,7 @@ class App {
       return;
     }
     const level = levelById(opened.replay.levelId);
-    this.ui.setDeploymentLoading(true, level, 'Loading replay');
+    this.ui.setDeploymentLoading(true, level, 'Loading replay', opened.replay.mode);
     this._finishMissionIntro();
     try {
       this.audio.init();

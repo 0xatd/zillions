@@ -15,7 +15,7 @@ import { gameKit } from './wall-kit.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
 import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit, normalizeHostSlots, siegeLobbySides } from './lobby-computers.js';
-import { customMapCatalog, roomMapName, scriptedOpponent } from './custom-map-catalog.js';
+import { customMapCatalog, roomMapName, scenarioBrief, scriptedOpponent } from './custom-map-catalog.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { soloRecord, soloSummaries } from './local-scenarios.js';
 import { trialProgress } from './scenario-journey.js';
@@ -4479,7 +4479,9 @@ export class UI {
 
   showMissionIntro(level, onSkip) {
     this.root.querySelector('#mission-intro-title').textContent = level.name;
-    this.root.querySelector('.mission-intro-copy p').textContent = level.terrainStudy ? 'Explore the recorded landscape. Test a base pocket. No enemy waves in this first terrain pass.' : 'Establish your colony. Secure the lanes. Destroy the hives.';
+    this.root.querySelector('.mission-intro-copy p').textContent = level.terrainStudy
+      ? 'Explore the recorded landscape. Test a base pocket. No enemy waves in this first terrain pass.'
+      : scenarioBrief(level, 'campaign')?.blurb || 'Establish your colony. Secure the lanes. Destroy the hives.';
     this.root.querySelector('#mission-intro-skip').onclick = onSkip;
     this.root.querySelector('#mission-intro').classList.remove('hidden');
     this.root.classList.add('mission-arrival');
@@ -4494,12 +4496,13 @@ export class UI {
     if (skip) { skip.onclick = null; skip.blur(); }
   }
 
-  setDeploymentLoading(on, level = null, phase = 'Preparing the battlefield…') {
+  setDeploymentLoading(on, level = null, phase = 'Preparing the battlefield…', mode = this.selectedMode) {
     const el = this.root.querySelector('#deployment-screen');
     if (!el) return;
     if (level) {
-      this.root.querySelector('#deployment-title').textContent = level.name;
-      this.root.querySelector('#deployment-detail').textContent = level.blurb || 'Establish a colony. Hold the approaches. Push the siege outward.';
+      const brief = scenarioBrief(level, mode) || level;
+      this.root.querySelector('#deployment-title').textContent = brief.name;
+      this.root.querySelector('#deployment-detail').textContent = brief.blurb || 'Establish a colony. Hold the approaches. Push the siege outward.';
     }
     this.root.querySelector('#deployment-phase').textContent = phase;
     const bar = this.root.querySelector('#deployment-bar');
@@ -5744,7 +5747,7 @@ export class UI {
     this._endMission = { won, mode, levelId: lv.id };
     ov.innerHTML = game?.conquest ? conquestResultsHtml(game, seat, { invite, rematch, career: extra?.career, seedRun: extra?.seedRun }, escapeHtml) : `
       <div class="panel endpanel ${won ? 'win' : 'lose'}">
-        <p class="result-map">${escapeHtml(lv.name)}${bots ? ` · ${bots.mode} · ${DIFFICULTY[game.diffKey].label}` : ''}</p>
+        <p class="result-map">${escapeHtml(survival ? roomMapName(lv.id, mode) : lv.name)}${bots ? ` · ${bots.mode} · ${DIFFICULTY[game.diffKey].label}` : ''}</p>
         <h1>${draw ? 'DRAW' : daily ? (won ? 'THE DAY IS HELD' : 'THE DAY IS LOST')
           : labyrinth ? (won ? 'TRIAL CLEARED' : 'TRIAL LOST')
           : survival ? `THREAT ${threat}` : won ? 'VICTORY' : 'DEFEAT'}</h1>
@@ -5758,7 +5761,7 @@ export class UI {
             : `${lv.name} claimed the whole company. The chambers keep what falls in them.`)
           : survival
           ? `Your defenses held for ${formatTime(game.time)}.${survivalRecord}`
-          : rematch && won
+          : lv.castleFlagship && won
           ? 'You destroyed every invasion front and defeated the Regent.'
           : won
           ? `${lv.name} is yours. Every hive is ash and their commander is defeated.`
