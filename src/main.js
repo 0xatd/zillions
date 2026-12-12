@@ -180,7 +180,7 @@ import {
   FOG_BOUNDARY_FEATHER,
   FOG_EXPLORED_VEIL,
   FOG_INNER_VEIL,
-  fogVisionSources, fogBuildingSources, fogMobileSources, paintBuildingSight, rememberFog, carryFogExploration, setFogViewer,rivalInView,
+  fogVisionSources, fogBuildingSources, fogMobileSources, paintBuildingSight, rememberFog, carryFogExploration, setFogViewer,rivalInView,hiddenByWeave,
   MAX_VISION_SOURCES,
 } from './fog-of-war.js';
 
@@ -8602,7 +8602,7 @@ class App {
     }
     for (const u of g.units) {
       if (g.conquest && u.hero) continue;
-      if (u.hp < u.maxHp && (!rivalInView(g, u) || visibleInFog(vision, u.x, u.z))) {
+      if (u.hp < u.maxHp && !hiddenByWeave(g,u) && (!rivalInView(g, u) || visibleInFog(vision, u.x, u.z))) {
         add(u.x, gy(u.x, u.z) + this._lift(u) + arsenalHeight(u) + 1.45, u.z, Math.max(0, u.hp / u.maxHp), 0.8);
       }
     }
@@ -9557,7 +9557,7 @@ class App {
     let marinesSeen = 0;
     const g = this.game,vision=g.castleRelations?fogVisionSources(g):null;
     let rykusVision = vision;
-    if (g.conquest) heroTags(this, u => visibleInFog(vision,u.x,u.z));
+    if (g.conquest) heroTags(this, u => !hiddenByWeave(g,u) && visibleInFog(vision,u.x,u.z));
     const seen = new Set();
     for (const u of g.units) {
       seen.add(u.id);
@@ -9568,7 +9568,7 @@ class App {
         rec = { mesh, u, lastHp: u.hp };
         this.unitMeshes.set(u.id, rec);
       }
-      if(vision && rivalInView(g,u) && !visibleInFog(vision,u.x,u.z)){rec.mesh.visible=false;continue;}
+      if(hiddenByWeave(g,u) || (vision && rivalInView(g,u) && !visibleInFog(vision,u.x,u.z))){rec.mesh.visible=false;continue;}
       if (u.hp < rec.lastHp && !u.dead) rec.hit = { t: 0.22, dur: 0.22 };
       const teamRing = rec.mesh.userData.teamRing;
       if (teamRing) teamRing.material.color.setHex(rec.hit ? 0xfff6ee : teamRing.userData.teamColor);
@@ -10180,7 +10180,7 @@ class App {
     const selected=this.ui._battlePanel;
     if(selected?.mode==='unit' && selected.enemy && selected.game===this.game) {
       const unit=this.game.zombies.find(u=>u.id===selected.id)
-        || this.game.units.find(u=>u.id===selected.id && rivalInView(this.game, u));
+        || this.game.units.find(u=>u.id===selected.id && rivalInView(this.game, u) && !hiddenByWeave(this.game,u));
       const visible=unit && !unit.dead && unit.hp>0 && fogVisionSources(this.game).some(v=>Math.hypot(v.x-unit.x,v.z-unit.z)<v.radius);
       if(visible) {
         if(!this._inspectRing){
@@ -10493,7 +10493,7 @@ class App {
       : [[this.game.units, false], [this.game.zombies, true]];
     let best=null,closest=railTargeting ? 30 : 26;
     for(const [actors,enemy] of actorsBySide)for(const unit of actors){
-      if(unit.dead||unit.hp<=0)continue;
+      if(unit.dead||unit.hp<=0||hiddenByWeave(this.game,unit))continue;
       if (!railTargeting && (enemy || rivalInView(this.game, unit)) && !visibleInFog(vision, unit.x, unit.z)) continue;
       const height = this.map.groundY(unit.x, unit.z) + this._lift(unit) + arsenalHeight(unit);
       const world = new THREE.Vector3(unit.x, height + (unit.def.air ? 0.1 : unit.hero ? 1.3 : 0.9), unit.z);
@@ -10619,6 +10619,7 @@ class App {
         case 'hero_stop': case 'hero_hold':
           e.preventDefault();
           this._attackMoveArmed=false; this.pendingAbility=null;
+          this._clearOrderMarker();
           this.issue({t:'hhalt',p:this.myPlayer,k:act==='hero_stop'?'stop':'hold'});
           this.ui.showFieldBanner(act==='hero_stop'?'Stopped':'Holding position', 'info', 900);
           break;
@@ -11364,7 +11365,7 @@ class App {
     const vision = fogVisionSources(this.game);
     let best = null, closest = 26;
     const opponents = this.game.castleRelations
-      ? [...this.game.zombies, ...this.game.units.filter(u => rivalInView(this.game, u))]
+      ? [...this.game.zombies, ...this.game.units.filter(u => rivalInView(this.game, u) && !hiddenByWeave(this.game,u))]
       : this.game.zombies;
     for (const unit of opponents) {
       if (unit.dead || unit.hp <= 0) continue;
@@ -11422,13 +11423,17 @@ class App {
     return hit ? { x: hit.point.x, z: hit.point.z } : null;
   }
 
+  _clearOrderMarker() {
+    if (!this._orderMarker) return;
+    this.scene.remove(this._orderMarker);
+    this._orderMarker.geometry.dispose();
+    this._orderMarker.material.dispose();
+    this._orderMarker = null;
+    this._orderMarkerLife = 0;
+  }
+
   _showOrderMarker(x, z, kind) {
-    if (this._orderMarker) {
-      this.scene.remove(this._orderMarker);
-      this._orderMarker.geometry.dispose();
-      this._orderMarker.material.dispose();
-      this._orderMarker = null;
-    }
+    this._clearOrderMarker();
     const geo = new THREE.RingGeometry(0.28, 0.5, 28);
     geo.rotateX(-Math.PI / 2);
     const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
@@ -13342,12 +13347,7 @@ class App {
         const life = this._orderMarkerLife;
         this._orderMarker.material.opacity = Math.max(0, life / 0.7);
         this._orderMarker.scale.setScalar(1 + (0.7 - Math.max(life, 0)) * 0.85);
-        if (life <= 0) {
-          this.scene.remove(this._orderMarker);
-          this._orderMarker.geometry.dispose();
-          this._orderMarker.material.dispose();
-          this._orderMarker = null;
-        }
+        if (life <= 0) this._clearOrderMarker();
       }
       this.map.syncLabyrinthDoors?.(this.game);
       this._syncBuildings(dt);

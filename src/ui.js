@@ -57,7 +57,7 @@ import { dailyScore, formatDailyStanding, modifierInfo } from './daily.js';
 import { combatAlert, firstWaveApproach, pauseVeilHidden, runReview } from './combat-readability.js';
 import { TERRAIN_SHAPES, TerrainField } from './terrain.js';
 import { CITY_PLANS } from './plots.js';
-import { FOG_BOUNDARY_FEATHER, fogVisionSources, rememberFog, visibleInFog, rivalInView } from './fog-of-war.js';
+import { FOG_BOUNDARY_FEATHER, fogVisionSources, rememberFog, visibleInFog, rivalInView, hiddenByWeave } from './fog-of-war.js';
 import { nodeRoute, routeWaypoints } from './lanes.js';
 import { drawCinderGate, drawControlledHero, MINIMAP_SHROUD, MINIMAP_MARKERS as MM } from './minimap.js';
 import { cinderGateLandmarks } from './cinder-fortress-plan.js';
@@ -3521,7 +3521,7 @@ export class UI {
         ${selection.touch && canOrder ? `<button class="field-item-action" type="button" data-move-to-loot="${loot.id}">Move to item</button>` : ''}`;
     } else {
       const rival = selection.enemy && game.castleRelations
-        && game.units.find(u => u.id === selection.id && rivalInView(game, u));
+        && game.units.find(u => u.id === selection.id && rivalInView(game, u) && !hiddenByWeave(game,u));
       const unit = rival || (selection.enemy ? game.zombies : game.units).find(u => u.id === selection.id);
       const visible=!selection.enemy||fogVisionSources(game).some(s=>Math.hypot(s.x-unit?.x,s.z-unit?.z)<s.radius);
       if(selection.game!==game||!unit||unit.dead||unit.hp<=0||!visible){this._battlePanel=null;panel.classList.add('hidden');clearDock();return;}
@@ -6143,7 +6143,7 @@ export class UI {
     for (const u of game.units) {
       if (u.hero || u.dead || u.hp <= 0) continue;
       const rival = rivalInView(game, u);
-      if (rival && !visibleInFog(contactVision, u.x, u.z)) continue;
+      if (rival && (hiddenByWeave(game,u) || !visibleInFog(contactVision, u.x, u.z))) continue;
       ctx.fillStyle = botMatch && rival ? '#ff6256' : '#43d17c';
       ctx.fillRect(u.x - 1, u.z - 1, 2, 2);
     }
@@ -6388,7 +6388,7 @@ export class UI {
     const controlledHero = controlling ? game.heroes[p] : null;
     for (const u of game.units) {
       if (!u.hero || u === controlledHero || u.dead || u.hp <= 0
-        || (rivalInView(game,u) && !visibleInFog(contactVision,u.x,u.z))) continue;
+        || (rivalInView(game,u) && (hiddenByWeave(game,u) || !visibleInFog(contactVision,u.x,u.z)))) continue;
       circle(u.x, u.z, 3.2);
       ctx.fillStyle = outline;
       ctx.fill();

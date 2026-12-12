@@ -194,7 +194,7 @@ function commandConquestComputer(game, seat) {
   const difficulty = game.computerSeats[seat];
   const allies = game.units.filter(u => !u.dead && game.alliedUnits(hero, u));
   const sight = fogVisionSources({ units: allies, buildings: game.buildings.filter(b => game.alliedUnits(hero, b)) });
-  const foes = game.units.filter(u => !u.dead && !game.alliedUnits(hero, u) && visibleInFog(sight, u.x, u.z));
+  const foes = game.units.filter(u => !u.dead && !(u.weaveT > 0) && !game.alliedUnits(hero, u) && visibleInFog(sight, u.x, u.z));
   const homeThreat = foes.some(u => Math.hypot(u.x - home.cx, u.z - home.cz) < 13);
   if (difficulty !== 'casual' || hero.level >= 3) buy(game, seat, ['camp_militia'], homeThreat);
   if (hero.skillPoints > 0) {

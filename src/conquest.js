@@ -150,7 +150,7 @@ export function advanceConquest(g, dt) {
     post.guards = g.zombies.filter(z => !z.dead && post.guardIds.includes(z.id)).length;
     let present = 0;
     for (const [seat, hero] of g.heroes.entries()) {
-      if (!hero.dead && Math.hypot(hero.x - post.x, hero.z - post.z) <= post.radius) {
+      if (!hero.dead && !(hero.weaveT > 0) && Math.hypot(hero.x - post.x, hero.z - post.z) <= post.radius) {
         present |= 1 << g.castleRelations.sides[seat];
       }
     }

@@ -32,7 +32,7 @@ import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { recordHeroDamage } from './hero-eliminations.js';
 import { tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
-import { tauntTarget, applyRivalSpellControl, collectEssence, combatTarget, isRivalSpellTarget, spellOpponents, castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellRangeBonus, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
+import { tauntTarget, tauntRivals, applyRivalSpellControl, collectEssence, combatTarget, isRivalSpellTarget, spellOpponents, castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellRangeBonus, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
 import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
 // Core simulation — continuous siege.
 //
@@ -504,6 +504,7 @@ export class Game {
         ...(this._manT != null ? { manT: snapNum(this._manT) } : {}),
       },
       brews: this.brews.map((b) => ({
+        ...(b.ownerSeat != null ? { ownerSeat: b.ownerSeat } : {}),
         x: snapNum(b.x), z: snapNum(b.z), r: snapNum(b.r),
         t: snapNum(b.t), slow: snapNum(b.slow), tickT: snapNum(b.tickT || 0),
       })),
@@ -586,6 +587,7 @@ export class Game {
         } : {}),
         target: h.target ? h.target.id : null, targetNest: h.targetNest ? h.targetNest.id : null,
         stealth: !!h.stealth, weaveT: snapNum(h.weaveT || 0), weaveDmg: snapNum(h.weaveDmg || 0),
+        ...(h.weaveHits ? { weaveHits: [...h.weaveHits] } : {}),
         weaveKey: h.weaveKey || 0, hasteT: snapNum(h.hasteT || 0), hasteMult: snapNum(h.hasteMult || 1),
         shield: snapNum(h.shieldHp || 0), spellBuffs:h.spellBuffs ? structuredClone(h.spellBuffs) : null,
         fortifyT: snapNum(h.fortifyT || 0), fortifyArmor: snapNum(h.fortifyArmor || 0), fortifyThorns: snapNum(h.fortifyThorns || 0),
@@ -807,6 +809,7 @@ export class Game {
       return { id, x, z, v };
     });
     this.brews = (snap.brews || []).map((b) => ({
+      ...(b.ownerSeat != null ? { ownerSeat: b.ownerSeat } : {}),
       x: b.x, z: b.z, r: b.r, t: b.t, slow: b.slow, tickT: b.tickT || 0,
     }));
 
@@ -931,6 +934,7 @@ export class Game {
       h.stealth = !!hs.stealth;
       h.weaveT = hs.weaveT || 0;
       h.weaveDmg = hs.weaveDmg || 0;
+      if (hs.weaveHits) h.weaveHits = [...hs.weaveHits];
       h.weaveKey = hs.weaveKey || 0;
       h.hasteT = hs.hasteT || 0;
       h.hasteMult = hs.hasteMult || 1;
@@ -4860,11 +4864,19 @@ export class Game {
     switch (ab.cast) {
       case 'aoeDmg': {
         const r2 = ab.radius * ab.radius;
+        // Full Hammer damage is tuned for hordes and would one-shot a
+        // healthy opposing marksman. Keep the stun and a shorter PvP burst.
+        if (this.conquest && h.key === 'scott') for (const u of this.units) {
+          if (u.dead || dist2(h.x,h.z,u.x,u.z)>r2 || !isRivalSpellTarget(this,h,u)) continue;
+          const before = u.hp;
+          this._damageUnit(u, Math.round(ab.dmg[r]*ultMult*.4), null, h, {spell:true});
+          if (!u.dead && u.hp < before) applyRivalSpellControl(u, h, ab.stun[r], 0);
+        }
         for (const zb of this.zombies) {
           if (zb.dead) continue;
           if (dist2(h.x, h.z, zb.x, zb.z) <= r2) {
             if (ab.stun) zb.stunT = Math.max(zb.stunT || 0, ab.stun[r]);
-            this.damageZombie(zb, ab.dmg[r] * ultMult, h.x, h.z);
+            this.damageZombie(zb, ab.dmg[r] * ultMult, h.x, h.z, null, null, false, h);
           }
         }
         break;
@@ -4890,10 +4902,10 @@ export class Game {
           }
           if (isRivalSpellTarget(this, h, zb)) {
             applyRivalSpellControl(zb, h, ab.stun[r], 0);
-            this._damageUnit(zb, ab.dmg[r] * ultMult, null, h);
+            this._damageUnit(zb, ab.dmg[r] * ultMult, null, h, {spell:true});
           } else {
             zb.stunT = Math.max(zb.stunT || 0, ab.stun[r]);
-            this.damageZombie(zb, ab.dmg[r] * ultMult, bx, bz);
+            this.damageZombie(zb, ab.dmg[r] * ultMult, bx, bz, null, null, false, h);
           }
         }
         for (let step = ab.hop || 3; step > 0.4; step -= 0.4) {
@@ -4913,6 +4925,7 @@ export class Game {
         h.weaveT = ab.dur[r];
         h.weaveDmg = ab.dmg[r] * ultMult;
         h.weaveKey = (h.weaveKey || 0) + 1;
+        if (this.conquest) h.weaveHits = [];
         this.emit({ type: 'stealth', x: h.x, z: h.z });
         break;
       case 'fortify': {
@@ -4921,6 +4934,7 @@ export class Game {
         h.fortifyT = ab.dur[r];
         h.fortifyArmor = ab.armor[r];
         h.fortifyThorns = ab.thorns[r];
+        tauntRivals(this, h, ab.radius || 7, h.fortifyT);
         const r2 = (ab.radius || 7) * (ab.radius || 7);
         for (const zb of this.zombies) {
           if (zb.dead) continue;
@@ -4935,9 +4949,14 @@ export class Game {
         const r2 = ab.radius * ab.radius;
         for (const zb of this.zombies) {
           if (zb.dead) continue;
-          if (dist2(h.x, h.z, zb.x, zb.z) <= r2) this.damageZombie(zb, ab.dmg[r] * ultMult, h.x, h.z);
+          if (dist2(h.x, h.z, zb.x, zb.z) <= r2) this.damageZombie(zb, ab.dmg[r] * ultMult, h.x, h.z, null, null, false, h);
         }
-        this.brews.push({ x: h.x, z: h.z, r: ab.radius, t: ab.dur[r], slow: ab.slow[r], tickT: 0 });
+        if (this.conquest) for (const u of this.units) {
+          if (u.dead || dist2(h.x,h.z,u.x,u.z)>r2 || !isRivalSpellTarget(this,h,u)) continue;
+          this._damageUnit(u, ab.dmg[r] * ultMult, null, h, {spell:true});
+        }
+        this.brews.push({ x: h.x, z: h.z, r: ab.radius, t: ab.dur[r], slow: ab.slow[r], tickT: 0,
+          ...(this.conquest ? { ownerSeat:p } : {}) });
         break;
       }
       case 'clone': {
@@ -5052,6 +5071,11 @@ export class Game {
       const pulse = brew.tickT <= 0;
       if (pulse) brew.tickT = stagger;
       const r2 = brew.r * brew.r;
+      const brewer = this.conquest && this.heroes[brew.ownerSeat];
+      if (brewer) for (const u of this.units) {
+        if (u.dead || u.dodgeIT > 0 || dist2(brew.x,brew.z,u.x,u.z)>r2 || !isRivalSpellTarget(this,brewer,u)) continue;
+        applyRivalSpellControl(u, brewer, pulse ? .35 : 0, 1 - brew.slow);
+      }
       for (const zb of this.zombies) {
         if (zb.dead) continue;
         if (dist2(brew.x, brew.z, zb.x, zb.z) > r2) continue;
@@ -5140,15 +5164,20 @@ export class Game {
     if (h.weaveT > 0) {
       h.weaveT -= dt;
       const tag = h.id + ':' + h.weaveKey;
-      for (const zb of this.zombies) {
-        if (zb.dead || zb._weaveTag === tag) continue;
+      // A caster-owned list survives a reconnect and two simultaneous
+      // Weaves cannot overwrite each other's marks on a shared target.
+      const hits = this.conquest ? (h.weaveHits ??= []) : null;
+      for (const zb of this.conquest ? spellOpponents(this,h) : this.zombies) {
+        if (zb.dead || (hits ? hits.includes(zb.id) : zb._weaveTag === tag)) continue;
         if (dist2(h.x, h.z, zb.x, zb.z) <= 1.8) {
-          zb._weaveTag = tag;
-          this.damageZombie(zb, h.weaveDmg, h.x, h.z);
+          if (hits) hits.push(zb.id);
+          else zb._weaveTag = tag;
+          if (this.conquest && isRivalSpellTarget(this,h,zb)) this._damageUnit(zb, h.weaveDmg, null, h, {spell:true});
+          else this.damageZombie(zb, h.weaveDmg, h.x, h.z, null, null, false, h);
           this.emit({ type: 'weavehit', x: zb.x, z: zb.z });
         }
       }
-      if (h.weaveT <= 0 && h.stealth) h.stealth = false;
+      if (h.weaveT <= 0 && h.stealth) { h.stealth = false; h.weaveHits = null; }
     }
 
     // Direct WASD movement (Thronefall-style): slide along blockers, pass
@@ -5982,8 +6011,8 @@ export class Game {
   // (zombie melee/ranged, blight DoT) gets the same defensive resolution.
   // `attacker` is the zombie that dealt the hit, when one is available — pass
   // null for damage sources thorns should not reflect against (e.g. blight).
-  _damageUnit(u, dmg, attacker = null, attackSource = attacker) {
-    if(u.dead||u.hp<=0)return;
+  _damageUnit(u, dmg, attacker = null, attackSource = attacker, options = {}) {
+    if(u.dead||u.hp<=0||(this.conquest && u.weaveT > 0))return;
     // Mid-roll, and inside the invulnerable window, nothing lands. The window
     // is shorter than the roll, so a late dodge still eats the hit.
     if (u.hero && u.dodgeT > 0 && (u.dodgeIT || 0) > 0) {
@@ -6008,7 +6037,12 @@ export class Game {
     }
     const thorns = (u.def.thorns || 0) + ((mods && mods.thorns) || 0) + (u.fortifyThorns || 0);
     if (thorns > 0 && dmg > 0 && attacker && !attacker.dead) {
-      this.damageZombie(attacker, dmg * thorns, u.x, u.z);
+      this.damageZombie(attacker, dmg * thorns, u.x, u.z, null, null, false, u);
+    } else if (this.conquest && u.key === 'turtle' && thorns > 0 && dmg > 0 && !options.reflected
+      && attackSource && !attackSource.dead && attackSource.plotId == null && isRivalSpellTarget(this,u,attackSource)) {
+      // Reflect only damage actually dealt. Thorns cannot reflect thorns
+      // back indefinitely or amplify a large overkill against a weakened hero.
+      this._damageUnit(attackSource, Math.min(dmg,u.hp) * thorns, null, u, {reflected:true,spell:true});
     }
     if (dmg > 0) {
       const sourceKey = attackSource?.type || attackSource?.key || attackSource?.kind || 'hive_blight';

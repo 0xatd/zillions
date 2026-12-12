@@ -41,6 +41,7 @@ export function raidTarget(g,p,to,visible=false,site=null){
 // Before founding, a scout can settle a standoff with another scout in
 // the same circle. Leaving it breaks pursuit and invalidates flying shots.
 export function rivalCanEngage(g,from,shooter,target){
+ if(g.conquest && target?.weaveT>0)return false;
  const to=unitSeat(g,target);
  if(!castleCanAttackSeat(g.castleRelations,from,to))return false;
  if(g.hqFor(from))return !!g.hqFor(to);
