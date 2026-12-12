@@ -77,6 +77,50 @@ test('spectator startup restores the snapshot frame before requesting buffered w
  await watcher._onGuestMsg({t:'w',w:24,c:[{t:'cast',p:0}],p:[]});assert.equal(watcher.inbox.get(24)[0].t,'cast');
 });
 
+test('guest pacing preserves jitter behavior and counts only consecutive windows', () => {
+  for (const [windows, rate] of [[2, .94], [3, 1], [5, 1.06], [11, 1.4], [20, 2], [35, 3]]) {
+    const guest = app('guest', { exec() {}, update() {} });
+    guest.netBufferTarget = 3;
+    // Later windows beyond a hole must never accelerate the simulation.
+    for (let w = 0; w < 100; w++) if (w !== windows) guest.inbox.set(w, []);
+    clock += SIM_DT * 1000;
+    guest._advanceNetSim();
+    const advanced = guest.simFrame + guest.acc / SIM_DT;
+    assert.ok(Math.abs(advanced - rate) < 1e-6, `${windows} banked windows step at ${rate}x, got ${advanced}`);
+  }
+});
+
+test('a long restore backlog executes every command, tick and hash within the pump cap', () => {
+  let ticks = 0;
+  const commands = [], hashes = [];
+  const guest = app('guest', {
+    exec(command) { commands.push([ticks, command.id]); },
+    update(dt) { assert.equal(dt, SIM_DT); ticks++; },
+  });
+  guest.net = { send(message) { if (message.t === 'h') hashes.push([message.w, message.h]); } };
+  guest._stateHash = () => ticks;
+  guest.netBufferTarget = 3;
+  // 64 seconds queued. A 10 FPS guest must repay most of it within 35s.
+  const windows = 960;
+  for (let w = 0; w < windows; w++) guest.inbox.set(w, [{ id: w }]);
+  for (let frame = 0; frame < 350; frame++) {
+    for (let w = windows + Math.floor(frame * 1.5); w < windows + Math.floor((frame + 1) * 1.5); w++) {
+      guest.inbox.set(w, [{ id: w }]);
+    }
+    const previous = ticks;
+    // One late pump at the start would otherwise run more than ten ticks.
+    clock += frame === 0 ? 160 : frame === 1 ? 40 : 100;
+    guest._advanceNetSim();
+    if (frame === 0) assert.equal(ticks, 10);
+    assert.ok(ticks - previous <= 10, 'at most ten fixed ticks per pump');
+  }
+  const gap = windows * 2 + 35 * 30 - ticks;
+  assert.ok(gap >= 0 && gap <= 45, `guest is still ${gap} frames behind`);
+  assert.equal(ticks, guest.simFrame);
+  assert.deepEqual(commands, Array.from({ length: Math.ceil(ticks / 2) }, (_, i) => [i * 2, i]));
+  assert.deepEqual(hashes, Array.from({ length: Math.floor((ticks - 1) / 60) }, (_, i) => [(i + 1) * 30, (i + 1) * 60]));
+});
+
 test('reloaded guest drains a loading backlog promptly without skipping commands or diverging',()=>{
  const host=app('host');const guest=app('guest',game(host.game.snapshot()));
  guest.net={send(){}};guest.netBufferTarget=3;guest.netPrimed=false;
