@@ -21,7 +21,12 @@ export function conquestRoster(roster, savedSeats = null, difficulty = 'normal')
   const keys = roster.map(entry => typeof entry === 'string' ? entry : entry?.k);
   const used = new Set(keys);
   return FILL.map((fallback, seat) => {
-    const k = keys[seat] || (used.has(fallback) ? FILL.find(key => !used.has(key)) : fallback);
+    // A solo Rift mage vacates the middle lane opponent slot. Match
+    // the mage with a Hunter there. The Ranger's extra reach locks the
+    // default mage out of the opening fight on the direct crossing.
+    const replacement = seat === 2 && keys.length === 1 && keys[0] === 'tiger'
+      ? 'tynor' : FILL.find(key => !used.has(key));
+    const k = keys[seat] || (used.has(fallback) ? replacement : fallback);
     used.add(k);
     // A snapshot stores bare hero keys and a separate computer seat map.
     // Reconstruct the same metadata for replays and rematches as for play.

@@ -32,6 +32,16 @@ test('Vacant seats honor the advertised challenge. Each hero can play with disti
   }
 });
 
+test('A solo Rift mage faces a Hunter at Crossroads and explicit rosters stay intact', () => {
+  for (const level of ['casual','normal','brutal']) {
+    const party = fieldTeam([{ k:'tiger' }], level);
+    assert.deepEqual(party.map(p=>p.k), ['tiger','draco','tynor','turtle']);
+    assert.equal(party[2].computer, level);
+    const guests = ['tiger','tynor','sniper','turtle'];
+    assert.deepEqual(fieldTeam(guests, level).map(p=>p.k), guests);
+  }
+});
+
 test('Lobby seat order survives out-of-order handshakes for both invitations and public rooms', () => {
   for (const invite of [true,false]) {
     const guestIds = ['c','a','b'];

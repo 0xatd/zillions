@@ -8,9 +8,9 @@ Pick a hero and choose **Play Conquest**. Two heroes share each Keep.
 The computer fills empty seats. Everyone starts at level one with the same
 resources. No account or campaign progress is required.
 
-1. Choose **Crossroads** to attack along the central road. Click a visible
-   rival to focus them. Aim your first ability with **Q** and select a point.
-   Use **Space** to bring the camera back to your hero.
+1. Choose **Crossroads** to attack along the central road. Right-click a
+   visible rival to focus them. Aim your first ability with **Q** and select
+   a point. Use **Space** to bring the camera back to your hero.
 2. Clear the guards and keep a friendly hero in the circle for five seconds.
    A rival inside the circle interrupts the capture. You get three soldiers
    the instant the banner changes hands, then two every 19 seconds.
@@ -25,6 +25,10 @@ resources. No account or campaign progress is required.
 Right-click a targeted ability on the battle deck to toggle quick cast for
 that ability. Its key then casts at your cursor. Click the ability normally
 to preview range and area. Right-click the field to cancel aiming.
+
+Difficulty changes how opponents fight. Casual opponents retreat early.
+Brutal opponents try to cut off your last post before a siege. A computer
+teammate plays on Normal and responds to your calls on every setting.
 
 ### Bring friends
 
