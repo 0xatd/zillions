@@ -245,11 +245,23 @@ export function generatePlots(map, anchor = null, opts = {}) {
   return plots;
 }
 
+// Equal distances decide which footprint receives a synchronized plot ID.
+// Math.hypot can differ by one rounding step between engines. Scale the two
+// finite grid offsets explicitly to preserve the established V8 ordering.
+function castlePlotDistance(x, z) {
+  const scale = Math.max(Math.abs(x), Math.abs(z));
+  if (!scale) return 0;
+  const ratio = Math.min(Math.abs(x), Math.abs(z)) / scale;
+  return scale * Math.sqrt(1 + ratio * ratio);
+}
+
 function makeLayoutPlots(map, anchor, opts) {
   if (map.referenceStudy) {
-    const site=anchor || map.sites[0],plots=castleStudyPlots(map,site,opts.castlePlanVersion);
+    const distance = opts.longSiege ? castlePlotDistance : Math.hypot;
+    const site = anchor || map.sites[0];
+    const plots = castleStudyPlots(map, site, opts.castlePlanVersion, distance);
     const original = opts.protectedEconomy ? new Map(plots.map(plot => [plot.id, placement(plot)])) : null;
-    const finish = result => original ? protectCastleEconomy(map, site, result, original) : result;
+    const finish = result => original ? protectCastleEconomy(map, site, result, original, distance) : result;
     if(opts.pearlBell&&site.referenceId==='played-SW')return finish(caissonPlots(map,plots));
     if(opts.emptySaddle&&site.referenceId==='defended-west-cove')return finish(saddlePlots(map,plots));
     if(opts.ninthDescent&&site.referenceId==='P27')return finish(descentPlots(map,plots));

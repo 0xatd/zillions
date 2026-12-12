@@ -338,6 +338,7 @@ class App {
     };
     window.addEventListener('click', startMenuScore, { capture: true });
     this.ui = new UI(document.getElementById('ui'), {
+      onDoctrine: (id, choice) => this.issue({ t: 'doctrine', p: 0, id, choice }),
       onStart: (d, hero) => {
         if (this.mpRole === 'guest') return; // host launches the match
         if (this.mpRole === 'host' && this.onlineMode && this.lobby?.game && !this._launchCountdownComplete) {
@@ -487,6 +488,8 @@ class App {
       onAlliance: to => this.issue({t:'diplomacy',p:this.myPlayer,to,action:'offer'}),
       onStance: (s) => s === 'rally' ? this._armRally() : this._orderStance(s),
       onRestart: () => this._restartOrReturn(),
+      canRematchSiege: game => this._canRematchSiege(game),
+      onRematchSiege: difficulty => this._rematchSiege(difficulty),
       isWorldBattle: () => !!this._match?.world,
       onRetry: () => this._retryMission(),
       canRetry: (game) => !this._match?.world && retryAllowed({
@@ -691,7 +694,7 @@ class App {
     this._bootReplay();
     this.ui.setAccount(this.authStatus);
     this.ui.setCampaign(this.profile.campaign || 0);
-    if (this.profile.lastHero) this.ui.preselectHero(this.profile.lastHero);
+    if (this.profile.lastHero && !this.ui._customBattle) this.ui.preselectHero(this.profile.lastHero);
     const save = this._loadSave();
     if (save) this.ui.setContinue(save.snap);
     this.showLoginBackdrop();
@@ -2560,8 +2563,13 @@ class App {
 
   _useCoachAction(expected) {
     if (!this._coach || this.replay || this.mpRole === 'spectator') return;
-    const action = firstSiegeRecovery(this.game, this.myPlayer)?.action;
+    const action = firstSiegeRecovery(this.game, this.myPlayer, coachStep(this._coach)?.id)?.action;
     if (!action || action.kind !== expected.kind || action.id !== expected.id) return;
+    if (action.kind === 'approve-home') {
+      if (this.netMode || this.paused || this._zoneArmed || !this.ui.overlayHidden()) return;
+      this.issue({ t: 'builderZone', p: this.myPlayer, ids: action.ids, on: true });
+      return;
+    }
     if (action.kind === 'plot') {
       const plot = this.game.plots.find(plot => plot.id === action.id);
       if (!plot || !this.game._ownsPlot(this.myPlayer, plot)) return;
@@ -6712,6 +6720,26 @@ class App {
     }
   }
 
+  _canRematchSiege(game) {
+    return !!(game?.over && game === this.game && game.soloCastleExpansion && this._customBattle
+      && !this.netMode && !this.mpRole && !this.onlineMode && !this.lobby?.game && !this._shareLobby
+      && !this._match?.roomId && !this._match?.world && !this.replay && !this._seedRun);
+  }
+
+  _rematchSiege(difficulty) {
+    // Read the current run at click time. The hidden result buttons must
+    // not hold the previous map and its units in memory after teardown.
+    const game = this.game;
+    if (this._startLock || this.ui._lastScreen !== 'results' || !this._canRematchSiege(game)) return;
+    this._leaveSoloMatch('custom');
+    this.ui.preselectHero(game.heroKeys[0]);
+    const nextDiff = difficulty || game.diffKey;
+    if (this.ui.selectedDiff !== nextDiff) this.ui._chooseDifficulty(nextDiff);
+    this.ui._showScreen('custom');
+    this._renderCustomBrowser();
+    return this.playArcadeMap({ level: game.levelId, mode: game.mode });
+  }
+
   playArcadeMap(map) {
     if (!map || this._startLock) return;
     this._worldEncounter = null;
@@ -9579,7 +9607,9 @@ class App {
     // Actual pending impacts, not event timers: pause/restore/Watch agree.
     for(const enemy of g.zombies) {
       const hit=enemy.windup;
-      if(enemy.dead||!hit||!visible(enemy.x,enemy.z)||!visible(hit.x,hit.z))continue;
+      if (enemy.dead || !hit || !visible(hit.x, hit.z)) continue;
+      // A retreat can put the Regent in fog before the marked ground leaves sight.
+      if (hit.kind !== 'regent' && !visible(enemy.x, enemy.z)) continue;
       const p=1-hit.t/hit.duration;
       cue(hit.x,hit.z,hit.r,hit.kind==='acid'?0xdfff55:0xff7844,.95);
       cue(hit.x,hit.z,Math.max(.15,hit.r*p),0xffffff,.65);
@@ -11795,8 +11825,19 @@ class App {
       }
       this.audio.eventGain=eventHearingGain(this.myHero() || (this.isSpectator ? {x:this.focus.x,z:this.focus.z} : null),e);
       switch (e.type) {
+        case 'bossphase':
+          if (g.ironRain?.longSiege && visibleInFog(vision, e.x, e.z)) {
+            this._spawnAbilityRing(e.x, e.z, { color: 0x81ffef, radius: 5, to: 1, width: .32, life: .55, opacity: .9 });
+          }
+          break;
         case 'groundstrike': {
           if(visibleInFog(vision,e.x,e.z)) {
+            if (e.kind === 'regent') {
+              this._spawnAbilityRing(e.x, e.z, { color: 0xff6633, radius: .45, to: e.radius, width: .38, life: .34, opacity: .95 });
+              this._spawnAbilityRing(e.x, e.z, { color: 0xffda77, radius: .8, to: e.radius, width: .17, life: .58, opacity: .9 });
+              this.burst(e.x, .4, e.z, { count: this.motionPreference.matches ? 6 : 28, color: 0xffbb66, speed: 4, life: .52, size: .5, up: 4 });
+              break;
+            }
             if (e.heroKey === 'nightshed' && e.abilityKey === 'phase_brake') {
               this._spawnAbilityRing(e.x, e.z, { color: 0xb9f5ff, radius: .3, to: e.radius, width: .28, life: .38, opacity: .95 });
               this._spawnAbilityRing(e.x, e.z, { color: 0x8a83ff, radius: e.radius, to: e.radius * 1.18, width: .2, life: .4, opacity: .72 });
@@ -12503,15 +12544,16 @@ class App {
         if (Math.hypot(hero.x - this._coachOrigin.x, hero.z - this._coachOrigin.z) > 1.4) events.push({ type: 'move' });
         if (this.game.phase !== 'found') events.push({ type: 'founded' });
         if (this.game.plots.some(plot => plot.kind !== 'hq' && plot.tier > 0)) events.push({ type: 'built' });
+        if (this.game.soloCastleExpansion && this.game.builders?.approved?.length) events.push({ type: 'approved' });
         if (this.game.firstSiege?.stage === 'complete') events.push({ type: 'firstsiege' });
         if (this._coachSawAttack) { events.push({ type: 'attack' }); this._coachSawAttack = false; }
         if (events.length) this._coach = coachApply(this._coach, events);
         const siege = this.game.firstSiege;
         const ride = coachStep(this._coach)?.id === 'ride' ? ridePointer(this.map?.sites, hero.x, hero.z, this.game.site) : null;
-        const recoveryTick = `${this.game.phase}:${siege?.stage}:${Math.floor(this.game.time * 4)}`;
+        const recoveryTick = `${this._coach.index}:${this.game.phase}:${siege?.stage}:${Math.floor(this.game.time * 4)}`;
         if (recoveryTick !== this._coachRecoveryTick) {
           this._coachRecoveryTick = recoveryTick;
-          this._coachRecovery = firstSiegeRecovery(this.game, this.myPlayer);
+          this._coachRecovery = firstSiegeRecovery(this.game, this.myPlayer, coachStep(this._coach)?.id);
         }
         const paintKey = `${this._coach?.index}|${this.game.phase}|${siege?.stage}|${siege?.waveIds.length}|${Math.ceil(this.game.nests[siege?.nestId]?.musterT || 0)}|${ride?.key || ''}|${this._coachRecovery?.key || ''}`;
         if (paintKey !== this._coachPaintKey) { this._coachPaintKey = paintKey; this._paintCoach(); }

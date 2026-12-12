@@ -61,4 +61,5 @@ export function scheduleCastleOpening(nests, graph, cityGi) {
   for (const [index, { nest }] of fronts.entries()) {
     nest.musterT = index < 2 ? 30 : 30 + (index - 1) * 28;
   }
+  return fronts[0]?.nest;
 }

@@ -1,7 +1,8 @@
 // First-run presentation rules. This module never touches the simulation,
 // the lockstep hash, or the seeded sim random source.
 import { CULTURE_ARMIES, cultureKey, HEROES, PLOT_KINDS } from './config.js';
-import { KEEP_PRICE } from './claim.js';
+import { KEEP_PRICE, nearbyTownClaim } from './claim.js';
+import { castleClaimNotes } from './castle-claim.js';
 import { heroAbilityEntries } from './hero-abilities.js';
 import { fogVisionSources, visibleInFog } from './fog-of-war.js';
 import { CHAPTER_COLORS, CHAPTER_EMBLEMS, CHAPTER_LEADERS, leaderRecord, recruitmentAllowed } from './chapter.js';
@@ -178,14 +179,24 @@ export function coachPlan(game, { touch = false } = {}) {
       : `Press {build} near a gold flag to build your Keep for ${KEEP_PRICE} gold. Right-click the ground to move. Rings on the minimap mark available sites.`;
     copy.found = touch ? 'Tap the gold flag and choose Claim.' : 'Stand near the gold flag and press {build} to claim the town.';
   }
-  return {
-    ...plan,
-    steps: plan.steps.map(step => ({ ...step, body: copy[step.id] || step.body })),
-  };
+  const steps = plan.steps.map(step => ({ ...step, body: copy[step.id] || step.body }));
+  if (game.soloCastleExpansion && game.builderOpening) {
+    // Solo starts in claim range, and the first paid building is the player's
+    // choice. Offer automatic spending separately after that building stands.
+    const byId = Object.fromEntries(steps.map(step => [step.id, step]));
+    const { ride, build, stances, attack } = byId;
+    return { kicker: 'IRON RAIN', steps: [
+      ride, build,
+      { id: 'approve', title: 'Choose builder orders', body: 'Use Builders to approve individual plots or skip this lesson to keep building manually.' },
+      { ...stances, body: 'Builders can now spend on approved plots. Pause spending in Builders. Choose Defend to guard the Keep.' },
+      attack,
+    ] };
+  }
+  return { ...plan, steps };
 }
 
 export function freshCoach(plan = COACH_SIEGE_PLAN) {
-  return { kicker: plan.kicker, steps: plan.steps, index: 0, moved: false, founded: false, built: false,
+  return { kicker: plan.kicker, steps: plan.steps, index: 0, moved: false, founded: false, built: false, approved: false,
     attacked: false, defended: false, won: false, pushed: false };
 }
 
@@ -195,6 +206,7 @@ export function coachAdvance(coach, event) {
     moved: coach.moved || event.type === 'move',
     founded: coach.founded || event.type === 'founded',
     built: coach.built || event.type === 'built',
+    approved: coach.approved || event.type === 'approved',
     attacked: coach.attacked || event.type === 'attack',
     defended: coach.defended || (event.type === 'stance' && event.stance === 'defend'),
     won: coach.won || event.type === 'firstsiege',
@@ -205,7 +217,7 @@ export function coachAdvance(coach, event) {
   // The starting stance is already Defend. A squad can win this wave
   // without a stance change or a personal hit from the hero.
   const satisfied = { ride: next.founded, move: next.moved || next.founded, found: next.founded, build: next.built,
-    stances: next.defended || next.won, attack: next.attacked || next.won, victory: next.won, push: next.pushed };
+    approve: next.approved, stances: next.defended || next.won, attack: next.attacked || next.won, victory: next.won, push: next.pushed };
   const steps = next.steps || COACH_STEPS;
   while (next.index < steps.length && satisfied[steps[next.index].id]) next.index++;
   return next;
@@ -265,9 +277,9 @@ function damagedDefense(game) {
   };
 }
 
-function openingCamp(game, player) {
+function openingCamp(game, player, plots = game.plots) {
   if (!game.builderOpening) return null;
-  for (const camp of game.plots) {
+  for (const camp of plots) {
     if (camp.kind !== 'camp_militia' || !game._ownsPlot(player, camp)) continue;
     const offer = game.plotOffers(camp).find(o => o.mode === 'build' && o.cost <= game.gold);
     if (!offer) continue;
@@ -281,7 +293,47 @@ function openingCamp(game, player) {
   return null;
 }
 
-export function firstSiegeRecovery(game, player = 0) {
+function soloSiegeLesson(game, lesson) {
+  if (lesson === 'ride' && game.phase === 'found') {
+    const site = game.map.sites[nearbyTownClaim(game)];
+    if (!site) return null;
+    const name = castleClaimNotes[site.referenceId]?.[0] || site.name;
+    return {
+      key: 'claim:' + name, title: 'Found your Keep',
+      body: `Choose Claim at ${name} for ${KEEP_PRICE} gold. Build a Militia Camp next to train troops.`,
+    };
+  }
+  if ((lesson !== 'build' && lesson !== 'approve') || game.phase !== 'live'
+      || !game.builders || game.builders.approved.length) return null;
+  const home = game.plots.filter(plot => plot.expansionSite == null && plot.kind !== 'outpost'
+    && plot.nodeId == null && plot.keep == null && plot.outerDefense == null && plot.role !== 'outer'
+    && game._ownsPlot(0, plot));
+  if (lesson === 'build') {
+    const pending = home.find(plot => plot.work && !plot.tier);
+    if (pending) return {
+      key: 'raising:' + pending.id, title: 'Construction underway',
+      body: 'Guard your Keep while the builder works. Each camp trains and replaces its troops automatically.',
+    };
+    return openingCamp(game, 0, home);
+  }
+  if (!home.length) return null;
+  const crew = game.builders;
+  if (crew.paused) return {
+    key: 'paused', title: 'Builders paused', body: 'Resume automatic work in Builders, or skip this lesson to keep building manually.',
+  };
+  const ids = home.map(plot => plot.id);
+  const key = [crew.order, crew.reserve, ...ids].join(':');
+  return {
+    key, title: 'Allow automatic building?',
+    body: `Builders can spend gold on ${ids.length} home plots, keeping ${crew.reserve} in reserve. To pick plots, use Builders → Approve ground.`,
+    action: { kind: 'approve-home', id: key, ids, label: 'Approve home plots' },
+  };
+}
+
+export function firstSiegeRecovery(game, player = 0, lesson = null) {
+  if (game?.soloCastleExpansion && game.builderOpening && !game.over && player === 0 && lesson) {
+    return soloSiegeLesson(game, lesson);
+  }
   const siege = game?.firstSiege;
   if (game?.levelId !== 1 || game.phase !== 'live' || game.over) return null;
   if (siege?.stage === 'opening') {

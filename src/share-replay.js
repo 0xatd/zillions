@@ -1,3 +1,4 @@
+import { validSiegeOrder } from './siege-doctrines.js';
 import { supportsInstantTownClaim } from './claim.js';
 import { supportsBuilderOpening } from './builders.js';
 import { normalizeRaiseGroup } from './fortification-group.js';
@@ -9,7 +10,7 @@ import { BATTLE_VERSION } from './battle-versions.js';
 // match ran. SIM_VERSION is the gate: a replay from another simulation is
 // refused before any step runs, so an old log cannot desync a new build.
 // Bump SIM_VERSION when a simulation change can alter a result.
-import { SIM_DT, HEROES, CULTURE_ARMIES, DIFFICULTY, levelById, isLabyrinthLevel } from './config.js';
+import { CASTLE_FLAGSHIP_ID, SIM_DT, HEROES, CULTURE_ARMIES, DIFFICULTY, levelById, isLabyrinthLevel } from './config.js';
 import { TerrainField } from './terrain.js';
 import { Game, clearingYardsForSave } from './game.js';
 import { stateHash } from './lockstep-hash.js';
@@ -144,6 +145,7 @@ export function canonicalReplay(replay) {
   if (replay.worldArmy?.length) body.worldArmy = [...replay.worldArmy];
   if (replay.builderOpening) body.builderOpening = true;
   if (replay.instantTownClaim) body.instantTownClaim = true;
+  if (replay.castleRules != null) body.castleRules = replay.castleRules;
   if (replay.protectedEconomy === false) body.protectedEconomy = false;
   if (replay.mode === 'daily') body.day = replay.day;
   return body;
@@ -182,6 +184,10 @@ export function validateShareReplay(raw) {
     || (raw.instantTownClaim && (raw.worldArmy?.length || !supportsInstantTownClaim(level, raw.mode))))) {
     return fail('invalid_replay', 'instantTownClaim');
   }
+  if (raw.castleRules != null && (!level.castleFlagship || !raw.builderOpening
+    || raw.mode !== 'campaign' || raw.castleRules !== 58)) {
+    return fail('invalid_replay', 'castleRules');
+  }
   if (raw.protectedEconomy != null && (!level.castleFlagship || typeof raw.protectedEconomy !== 'boolean')) {
     return fail('invalid_replay', 'protectedEconomy');
   }
@@ -205,12 +211,15 @@ export function validateShareReplay(raw) {
     const [step, cmd] = entry;
     if (!Number.isInteger(step) || step < last || step > frames) return fail('invalid_replay', 'log_order');
     if (!validCommand(cmd)) return fail('invalid_replay', 'log_command');
+    if (cmd.t === 'doctrine' && (raw.mode !== 'campaign' || levelId !== CASTLE_FLAGSHIP_ID
+      || !raw.builderOpening || raw.castleRules === 58 || !validSiegeOrder(cmd))) return fail('invalid_replay', 'log_command');
     last = step;
     cleanLog.push([step, cmd]);
   }
   const replay = canonicalReplay({
     seed, mode: raw.mode, levelId, difficulty: raw.difficulty, culture: raw.culture,
     leaders, worldArmy: raw.worldArmy, builderOpening: raw.builderOpening, instantTownClaim: raw.instantTownClaim, protectedEconomy: raw.protectedEconomy,
+    castleRules: raw.castleRules,
     frames, hash: raw.hash | 0, won: !!raw.won, day, log: cleanLog,
   });
   if (shareReplayBytes(replay) > SHARE_LIMITS.maxBytes) return fail('replay_too_large');
@@ -233,6 +242,9 @@ export function buildShareReplay(game, { leaders, difficulty } = {}) {
     worldArmy: game.worldArmy,
     builderOpening: game.builderOpening,
     instantTownClaim: game.instantTownClaim,
+    // A resumed save keeps its original rules even when shared by a new build.
+    castleRules: game.level.castleFlagship && game.builderOpening && game.mode === 'campaign'
+      && !game.ironRain?.longSiege ? 58 : undefined,
     protectedEconomy: game.level.castleFlagship && !game.protectedEconomy ? false : undefined,
     frames: game.steps,
     hash: stateHash(game),
@@ -307,6 +319,7 @@ export function createReplayGame(replay, snap = null, map = null, mapFactory = d
     builderOpening: replay.builderOpening,
     instantTownClaim: replay.instantTownClaim,
     protectedEconomy: replay.protectedEconomy,
+    castleRules: replay.castleRules,
     ...(daily ? { daily } : {}),
   });
   return { game, map: field };
