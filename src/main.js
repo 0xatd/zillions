@@ -4351,6 +4351,12 @@ class App {
       this._shareCode = code;
       this._shareUrl = shareUrl(location.origin, code, lobby.custom);
       this._shareLobby = { ...lobby, seats: lobby.seats.map((seat) => ({ ...seat, linked: !!seat.host, transport: '' })) };
+      // A mailbox can replay the previous match's join followed by its
+      // Ready message. Never bind either to the reopened invite.
+      try {
+        const retired = JSON.parse(sessionStorage.getItem('zillions.share.retired') || 'null');
+        if (retired?.code === code) this._retiredShareSessions = new Set(retired.sessions);
+      } catch { /* no saved rematch */ }
       this._shareGuestSessions = new Map(lobby.seats.filter((seat) => !seat.host).map((seat) => [seat.id, seat.session]));
       this._shareSeen = new Set();
       this._shareHands = new Map();
@@ -4574,6 +4580,7 @@ class App {
     this._shareAnnounced = false;
     this._shareGuestShown = false;
     this._shareLobby = null;
+    this._retiredShareSessions = null;
     this._nextInvite = false;
     this._awaitInviteRematch = false;
     this.mpRole = 'guest';
@@ -5173,6 +5180,7 @@ class App {
     // A page nonce rejects replayed mailbox traffic without comparing clocks.
     if (this.mpRole === 'guest' && message.t !== 'lobby'
       && (message.to !== this._shareSelf || message.session !== this._shareSession)) return;
+    if (this.mpRole === 'host' && this._retiredShareSessions?.has(message.session)) return;
     if (this.mpRole === 'host' && message.t === 'join' && message.session) {
       this._shareGuestSessions ??= new Map();
       this._shareGuestSessions.set(message.from, message.session);
@@ -5725,6 +5733,7 @@ class App {
       }
     }
     this._shareLobby = null;
+    this._retiredShareSessions = null;
     this._nextInvite = false;
     this._awaitInviteRematch = false;
     this._shareCode = null;
@@ -6775,6 +6784,8 @@ class App {
       })),
     }, now);
     try {
+      const sessions = [...(this._retiredShareSessions || []), ...this._shareLobby.seats.map(s => s.session).filter(Boolean)];
+      sessionStorage.setItem('zillions.share.retired', JSON.stringify({ code: room.code, sessions }));
       sessionStorage.setItem('zillions.share.host', room.code);
       localStorage.setItem('zillions.share.' + room.code, JSON.stringify({ lobby: publicShareLobby(room) }));
     } catch {

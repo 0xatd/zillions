@@ -109,3 +109,25 @@ test('Back, teardown and opening a second invite discard previous rematch intent
   app._onShareLobby({ ...app._shareLobby, started: false, createdAt: Date.now() });
   assert.equal(state.reloads, 1, 'new invite requires its own opt-in');
 });
+
+test('a replayed join and Ready from a finished match cannot reclaim or approve a reopened seat', () => {
+  const { app, state } = fixture('host');
+  app._inviteRematch();
+  const retired = JSON.parse(state.storage.get('zillions.share.retired'));
+  assert.equal(retired.code, app._shareCode);
+  assert.deepEqual(retired.sessions, ['old']);
+  app._retiredShareSessions = new Set(retired.sessions);
+  app._shareGuestSessions = new Map([['22222222', '']]);
+  const joins = [];
+  app._acceptShareGuest = msg => joins.push(msg.session);
+  const sourceBody = source.slice(source.indexOf('  _onShareMessage('), source.indexOf('  _onShareLobby('));
+  const receive = new Function('return ({' + sourceBody + '})._onShareMessage')();
+  const old = { from: '22222222', session: 'old' };
+  receive.call(app, { ...old, t: 'join' });
+  receive.call(app, { ...old, t: 'ready', ready: true });
+  assert.equal(app._shareLobby.seats[1].ready, false);
+  receive.call(app, { ...old, session: 'fresh', t: 'join' });
+  receive.call(app, { ...old, t: 'join' });
+  assert.deepEqual(joins, ['fresh']);
+  assert.equal(app._shareGuestSessions.get(old.from), 'fresh');
+});
