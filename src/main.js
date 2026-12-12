@@ -12426,7 +12426,7 @@ class App {
         case 'expansionLost': case 'expansionClaimed': {
           if (e.type === 'expansionLost' && isBotSiege(g) && !this.netMode && !this.replay) {
             if (g.over) break;
-            const loss = botBaseLoss(g, e);
+            const loss = botBaseLoss(g, e, vision);
             if (loss) {
               this.ui.showFieldBanner(loss.text, loss.kind, 4000);
               break;

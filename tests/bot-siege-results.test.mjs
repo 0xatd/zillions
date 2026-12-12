@@ -63,3 +63,16 @@ test('Keep loss distinguishes elimination from holding an outpost and rebuilding
   g.over = true;
   assert.equal(botBaseLoss(g, { player: 0 }), null);
 });
+
+test('a rival losing a Keep while holding an outpost requires sight, elimination is public', () => {
+  const g = game();
+  g.map = { sites: [{ x: 45, z: 18 }] };
+  g.castleRelations.alive |= 1 << 1;
+  g.hqFor = () => ({ expansionHall: true });
+  const event = { player: 1, site: 0 };
+  assert.equal(botBaseLoss(g, event, [{ x: 20, z: 18, radius: 10 }]), null);
+  assert.match(botBaseLoss(g, event, [{ x: 42, z: 19, radius: 10 }]).text, /Keep fell/);
+  g.castleRelations.alive &= ~(1 << 1);
+  g.hqFor = () => null;
+  assert.match(botBaseLoss(g, { ...event, expansionSite: 0 }, []).text, /eliminated/);
+});
