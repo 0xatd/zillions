@@ -5945,8 +5945,14 @@ export class Game {
       if(attackSource)attackSource.killCount=(attackSource.killCount||0)+1;
       this.emit({ type: 'udeath', x: u.x, z: u.z, fromId: u.id, kind: u.key, airHeight: u.def.airHeight });
       if (this.castleRelations) {
+        const waveTroop = this.level.conquest && !u.temp && !u.hero && (u.key === 'soldier' || u.key === 'ranger');
         for (const hero of this.heroes) {
-          if (hero !== u && !this.alliedUnits(hero, u)) collectEssence(this, hero, u);
+          if (hero.dead || this.alliedUnits(hero, u)) continue;
+          collectEssence(this, hero, u);
+          if (waveTroop && dist2(hero.x, hero.z, u.x, u.z) < XP_RADIUS ** 2) {
+            this.addXp(hero, 12);
+            this._creditSeat(unitSeat(this, hero), 2);
+          }
         }
       }
       if (u.hero) {
