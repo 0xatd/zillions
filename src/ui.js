@@ -1,5 +1,6 @@
 import { bindSiegeTitle } from './title-siege.js';
 import { siegeBriefing } from './siege-doctrines.js';
+import { botSiegeResult } from './bot-siege-results.js';
 import { longSiegeObjective } from './long-siege-objective.js';
 import { updateBriefing } from './siege-briefing.js';
 import { regentExposed } from './castle-long-siege.js';
@@ -2613,12 +2614,17 @@ export class UI {
     this.pauseOpen = false;
     this.root.querySelector('#pause-veil')?.classList.add('hidden');
     this.root.querySelector('#messages')?.replaceChildren();
-    // Only dismiss the field alert. Invitations and account notices can
-    // outlive the battle.
-    if (this._feedBanner != null) {
-      clearTimeout(this._toastTimers?.get(this._feedBanner));
-      this._toastTimers?.delete(this._feedBanner);
-      this.nav.dismissToast(this._feedBanner);
+    // Field notices can overlap the results or survive a quick rematch.
+    // Leave invitations and account notices alone.
+    const field = this._fieldToasts || new Set();
+    if (this._feedBanner != null) field.add(this._feedBanner);
+    if (field.size) {
+      for (const id of field) {
+        clearTimeout(this._toastTimers?.get(id));
+        this._toastTimers?.delete(id);
+        this.nav.dismissToast(id);
+      }
+      field.clear();
       this._feedBanner = null;
       this._paintToasts();
     }
@@ -4247,6 +4253,12 @@ export class UI {
     el.classList.toggle('hidden', !on);
   }
 
+  showFieldBanner(text, cls, dur) {
+    const id = this.showBanner(text, cls, dur);
+    (this._fieldToasts ??= new Set()).add(id);
+    return id;
+  }
+
   showBanner(text, cls = '', dur = 3500) {
     const severity = cls === 'bad' ? 'bad' : cls === 'good' ? 'good' : 'info';
     if (severity === 'info' && this._game && !this._game.over && this.overlayHidden()) {
@@ -4259,6 +4271,7 @@ export class UI {
     if (previous) clearTimeout(previous);
     this._toastTimers.set(item.id, setTimeout(() => {
       this.nav.dismissToast(item.id);
+      this._fieldToasts?.delete(item.id);
       this._toastTimers.delete(item.id);
       this._paintToasts();
     }, dur));
@@ -5431,15 +5444,16 @@ export class UI {
     const siege = game?.siegeDoctrine && siegeBriefing(game);
     const invite = extra?.customBattle && this.cb.inviteRematchRole?.(game);
     const rematch = extra?.customBattle && this.cb.canRematchSiege?.(game);
-    const harder = rematch && won && ({ casual: 'normal', normal: 'brutal' })[game.diffKey];
+    const bots = rematch && !game.soloCastleExpansion ? botSiegeResult(game, won) : null;
+    const harder = rematch && !bots && won && ({ casual: 'normal', normal: 'brutal' })[game.diffKey];
     this._endMission = { won, mode, levelId: lv.id };
     ov.innerHTML = `
       <div class="panel endpanel ${won ? 'win' : 'lose'}">
-        <p class="result-map">${escapeHtml(lv.name)}</p>
+        <p class="result-map">${escapeHtml(lv.name)}${bots ? ` · ${bots.mode} · ${DIFFICULTY[game.diffKey].label}` : ''}</p>
         <h1>${draw ? 'DRAW' : daily ? (won ? 'THE DAY IS HELD' : 'THE DAY IS LOST')
           : labyrinth ? (won ? 'TRIAL CLEARED' : 'TRIAL LOST')
           : survival ? `THREAT ${threat}` : won ? 'VICTORY' : 'DEFEAT'}</h1>
-        <p class="tagline">${rivals ? review.cause.title : daily
+        <p class="tagline">${bots ? bots.outcome : rivals ? review.cause.title : daily
           ? `${dailyLine}. Score <b>${points}</b>.`
           : labyrinth
           ? (won
@@ -5455,7 +5469,9 @@ export class UI {
         <div id="end-rewards">${this._endRewardsHtml(extra)}</div>
         <p id="end-unlock" class="tagline hidden"></p>
         <div class="result-summary" aria-label="Battle outcome">
-          ${siege ? `
+          ${bots ? `
+          <div><strong>${formatTime(game.time)}</strong><span>Time fought</span></div>
+          ${bots.stats.map(([label, value]) => `<div><strong>${value}</strong><span>${label}</span></div>`).join('')}` : siege ? `
           <div><strong>${formatTime(game.time)}</strong><span>Time fought</span></div>
           <div><strong>${stats.nests || 0}/${game.nests.filter(n => !n.offMap).length}</strong><span>Fronts broken</span></div>
           <div><strong>${stats.kills}</strong><span>Enemies slain</span></div>` : `
@@ -5464,6 +5480,15 @@ export class UI {
           <div><strong>${stats.lost || 0}</strong><span>Structures lost</span></div>`}
         </div>
         <details class="battle-report"><summary>Battle report</summary>
+        ${bots ? `
+          <ul class="bot-results">
+            ${bots.roster.map(row => `<li>
+              <span><b>${escapeHtml(row.name)}</b> · ${row.difficulty ? DIFFICULTY[row.difficulty].label + ' bot' : 'You'}
+                ${row.team ? ` · Team ${row.team}` : ''}</span>
+              <span>${row.status}</span>
+            </li>`).join('')}
+          </ul>
+          <p class="tagline">Rematch keeps this lineup and randomizes starting positions.</p>` : `
         ${siege?.chosen.length ? `<p class="tagline">${siege.chosen.map(o => escapeHtml(o.name)).join(' · ')}</p>` : ''}
         <div class="howto stats">
           <div>🧟 Slain: <b>${stats.kills}</b></div>
@@ -5477,7 +5502,7 @@ export class UI {
           <div class="steplabel">${won ? 'WHAT WORKED' : 'WHY THE RUN ENDED'}</div>
           <div class="reviewcause"><span>${review.cause.icon}</span><div><b>${review.cause.title}</b><small>${review.cause.detail}</small></div></div>
           <div class="reviewaction"><b>NEXT MOVE</b><span>${review.action}</span></div>
-        </div>
+        </div>`}
         </details>
         ${extra?.customBattle ? '<p class="tagline">Custom battle · No campaign progress or rewards.</p>' : ''}
         ${extra?.seedRun ? '<p class="tagline">Seed run. Rewards are not recorded.</p>' : ''}
