@@ -5297,6 +5297,7 @@ export class UI {
     const draw=rivals && !game.castleRelations.alive;
     const review = rivals ? {cause:{title:draw?'No Keep survived':won?'Your side held the field':'Your side was defeated',detail:'This was a Battle or Ally match.',icon:'⚔️'},action:'Return to Custom Games for a rematch.'} : runReview({ won, stats, threat, mode, game });
     const siege = game?.siegeDoctrine && siegeBriefing(game);
+    const invite = extra?.customBattle && this.cb.inviteRematchRole?.(game);
     const rematch = extra?.customBattle && this.cb.canRematchSiege?.(game);
     const harder = rematch && won && ({ casual: 'normal', normal: 'brutal' })[game.diffKey];
     this._endMission = { won, mode, levelId: lv.id };
@@ -5351,7 +5352,9 @@ export class UI {
         ${daily && !extra?.seedRun ? `<p class="tagline" id="daily-status">${extra?.dailyGuest ? 'Sign in to put this score on today\'s board.' : 'Checking the run…'}</p>` : ''}
         ${daily && extra?.dailyGuest && !extra?.seedRun ? `<div class="endactions"><button class="startbtn primary" id="b-daily-save" type="button">Save your score</button></div>
           <form id="b-daily-email" class="email-login"><label for="daily-email">Or save with email</label><input id="daily-email" type="email" placeholder="you@example.com" required><button class="menubtn" type="submit">Email me a sign-in link</button></form>` : ''}
+        ${invite ? '<p class="tagline">' + (invite === 'host' ? 'Reopen this invite and wait for your friends to ready up.' : 'Play again to join the host when they reopen this invite.') + '</p>' : ''}
         <div class="endactions${rematch ? ' siege-rematch' : ''}">
+          ${invite ? '<button class="startbtn primary" id="b-invite-rematch" type="button">Play again</button>' : ''}
           ${rematch ? '<button class="startbtn primary" id="b-siege-rematch" type="button">Rematch</button>' : ''}
           ${harder ? `<button class="startbtn" id="b-siege-harder" type="button">Try ${DIFFICULTY[harder].label}</button>` : ''}
           ${!extra?.customBattle && !won && mode === 'campaign' && this.cb.canRetry?.(game) ? '<button class="startbtn" id="b-retry">Retry mission</button>' : ''}
@@ -5363,6 +5366,14 @@ export class UI {
     this._showScreen('results');
     this.setEndRewards(extra);
     ov.querySelector('#b-restart').onclick = () => this.cb.onRestart();
+    if (invite) {
+      const again = ov.querySelector('#b-invite-rematch');
+      again.onclick = () => {
+        if (!this.cb.onInviteRematch()) return;
+        again.disabled = true;
+        again.textContent = invite === 'host' ? 'Opening room…' : 'Waiting for host…';
+      };
+    }
     if (rematch) {
       ov.querySelector('#b-siege-rematch').onclick = () => this.cb.onRematchSiege();
       if (harder) ov.querySelector('#b-siege-harder').onclick = () => this.cb.onRematchSiege(harder);

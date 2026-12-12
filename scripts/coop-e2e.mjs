@@ -8,6 +8,7 @@
 // --webrtc-start requires bidirectional WebRTC at startup. A guest reload
 // may negotiate a different route. Check both ends again and print the route.
 // By default we force relay fallback, including in CI.
+// Local results and rematch: --invite-rematch --custom-roster --startup-only --transport-only.
 // Local Long Siege invite: --long-siege-invite --custom-roster --startup-only --transport-only.
 // Live match controls: pass --live-coop-controls with --custom-roster --startup-only.
 // Combine Cinder stress with --combined-arms to verify co-op mustering.
@@ -768,6 +769,11 @@ try {
   if (heroCombat) {
     const { verifyCoopHeroCombat } = await import('./coop-hero-combat-case.mjs');
     console.log('Co-op hero shot and cancelled channel:', await verifyCoopHeroCombat(host, guest));
+  }
+  if (process.argv.includes('--invite-rematch')) {
+    if (!customRoster || !mailbox || !process.argv.includes('--startup-only')) throw Error('Use local --custom-roster --startup-only for rematch QA');
+    const { verifyInviteRematch } = await import('./coop-rematch-case.mjs');
+    await verifyInviteRematch({ host, guest, code, configureRender, probe });
   }
   if (longSiegeInvite) {
     const { verifySiegeOrders } = await import('./coop-siege-orders-case.mjs');

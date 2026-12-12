@@ -488,6 +488,8 @@ class App {
       onAlliance: to => this.issue({t:'diplomacy',p:this.myPlayer,to,action:'offer'}),
       onStance: (s) => s === 'rally' ? this._armRally() : this._orderStance(s),
       onRestart: () => this._restartOrReturn(),
+      inviteRematchRole: game => game === this.game && this._canInviteRematch() ? this.mpRole : null,
+      onInviteRematch: () => this._inviteRematch(),
       canRematchSiege: game => this._canRematchSiege(game),
       onRematchSiege: difficulty => this._rematchSiege(difficulty),
       isWorldBattle: () => !!this._match?.world,
@@ -5237,6 +5239,15 @@ class App {
 
   _onShareLobby(lobby) {
     if (!lobby || lobby.code !== this._shareCode) return;
+    // The host may already have returned to setup while a guest is still
+    // reading results. Join the new room only after that guest opts in.
+    if (this.netMode && this._shareLobby?.started && !lobby.started && this._customBattle) {
+      if (lobby.hostId === this._shareLobby.hostId && lobby.createdAt > this._shareLobby.createdAt) {
+        this._nextInvite = !lobby.closed && lobby.custom && lobby.expiresAt > Date.now();
+        if (this._nextInvite && this._awaitInviteRematch && this._canInviteRematch()) location.reload();
+      }
+      return;
+    }
     if (lobby.cancelledStart && lobby.cancelledStart === this._shareStartAttempt) {
       // A fresh page nonce rejects old begins/acks and rebuilds player slots
       // from the current roster, even if cancellation arrived mid-load.
@@ -5260,8 +5271,8 @@ class App {
     if (!this._shareAnnounced) {
       this._shareAnnounced = true;
       this._shareJoinedAt = Date.now();
-      // A running match owns this seat; a refreshed tab may still show its default founder.
-      const returning = lobby.started && lobby.seats?.find(seat => seat.id === this._shareSelf);
+      // A restored seat owns the hero choice, including between custom matches.
+      const returning = (lobby.started || lobby.custom) && lobby.seats?.find(seat => seat.id === this._shareSelf);
       if (returning?.hero) this.ui.preselectHero(returning.hero);
       else if (lobby.custom) this._selectCustomHero();
       this.audio?.init();
@@ -6723,6 +6734,47 @@ class App {
       this._localHostSlots = normalizeHostSlots({ ...this._localHostSlots, [seat]: slot }, limit);
       this.ui.renderLocalHostRoster(this._localHostSlots);
     }
+  }
+
+  _canInviteRematch() {
+    const room = this._shareLobby;
+    return !!(this.game?.over && this.netMode && this._customBattle && !this.onlineMode && !this.lobby?.game
+      && !this.replay && !this._shareEnding && room?.custom && room.started && !room.closed
+      && room.code === this._shareCode && room.expiresAt > Date.now() && room.seats.length > 1
+      && (this.mpRole === 'host' ? room.hostId === this._shareSelf
+        : this.mpRole === 'guest' && room.seats.some(seat => !seat.host && seat.id === this._shareSelf)));
+  }
+
+  _inviteRematch() {
+    if (this.ui._lastScreen !== 'results' || !this._canInviteRematch()) {
+      this.ui.showBanner('This invite has ended. Create a new invite in Custom Games.', 'bad', 5000);
+      return false;
+    }
+    if (this.mpRole === 'guest') {
+      this._awaitInviteRematch = true;
+      if (this._nextInvite) location.reload();
+      return true;
+    }
+    // Reuse the host refresh path so no lockstep windows, ready votes or
+    // WebRTC handshakes from the finished match enter the next one.
+    const now = Date.now();
+    const room = clearGuestReady({
+      ...this._shareLobby, started: false, createdAt: now, cancelledStart: null,
+      seats: this._shareLobby.seats.map(seat => ({
+        ...seat, joinedAt: now, session: '', linked: !!seat.host, transport: '',
+      })),
+    }, now);
+    try {
+      sessionStorage.setItem('zillions.share.host', room.code);
+      localStorage.setItem('zillions.share.' + room.code, JSON.stringify({ lobby: publicShareLobby(room) }));
+    } catch {
+      this.ui.showBanner('Could not save the room. Allow browser storage or create a new invite.', 'bad', 5000);
+      return false;
+    }
+    this._stopShareHeartbeat();
+    this._shareLobby = room;
+    location.reload();
+    return true;
   }
 
   _canRematchSiege(game) {

@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { clearGuestReady, publicShareLobby, createLobby, markStarted, seatGuest } from '../src/share-link.js';
+
+const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+function fixture(role) {
+  const storage = new Map();
+  const state = { reloads: 0, stopped: 0, storage };
+  const deps = { clearGuestReady, publicShareLobby, location: { reload() { state.reloads++; } },
+    localStorage: { setItem(k, v) { storage.set(k, v); } }, sessionStorage: { setItem(k, v) { storage.set(k, v); } } };
+  const methods = source.slice(source.indexOf('  _canInviteRematch('), source.indexOf('  _canRematchSiege('));
+  const receive = source.slice(source.indexOf('  _onShareLobby('), source.indexOf('  async _acceptShareGuest('));
+  const App = new Function(...Object.keys(deps), 'return class App { ' + methods + receive + ' }')(...Object.values(deps));
+  const now = Date.now() - 30000;
+  let room = createLobby({ code: 'abc2345678', hostId: '11111111', hero: 'tynor', level: 3, custom: true, difficulty: 'brutal', now });
+  room = seatGuest(room, { id: '22222222', hero: 'draco', ready: true }, now).lobby;
+  Object.assign(room.seats[1], { session: 'old', linked: true, transport: 'relay' });
+  const app = Object.assign(new App(), {
+    game: { over: true }, mpRole: role, netMode: true, _customBattle: true,
+    _shareLobby: markStarted(room, now), _shareCode: room.code, _shareSelf: role === 'host' ? '11111111' : '22222222',
+    ui: { _lastScreen: 'results', showBanner() {} }, _stopShareHeartbeat() { state.stopped++; },
+  });
+  return { app, state, deps };
+}
+
+test('host keeps the invite lifetime and seats while clearing previous connections and Ready', () => {
+  const { app, state } = fixture('host');
+  const original = app._shareLobby;
+  assert.equal(app._inviteRematch(), true);
+  assert.equal(state.reloads, 1);
+  assert.equal(state.stopped, 1);
+  assert.equal(state.storage.get('zillions.share.host'), original.code);
+  const { lobby } = JSON.parse(state.storage.get('zillions.share.' + original.code));
+  assert.equal(lobby.started, false);
+  assert.equal(lobby.expiresAt, original.expiresAt);
+  assert.equal(lobby.level, 3);
+  assert.equal(lobby.difficulty, 'brutal');
+  assert.deepEqual(lobby.seats.map(s => [s.hero, s.ready, s.linked, s.session, s.transport]),
+    [['tynor', true, true, '', ''], ['draco', false, false, '', '']]);
+  assert.equal(app._inviteRematch(), false);
+  assert.equal(state.reloads, 1);
+});
+
+test('guest stays on results until both players opt in, in either order', () => {
+  for (const guestFirst of [false, true]) {
+    const { app, state } = fixture('guest');
+    const next = { ...app._shareLobby, started: false, createdAt: Date.now() };
+    if (guestFirst) app._inviteRematch();
+    app._onShareLobby({ ...next, hostId: 'someone-else' });
+    app._onShareLobby({ ...next, createdAt: app._shareLobby.createdAt });
+    app._onShareLobby({ ...next, closed: true });
+    assert.equal(state.reloads, 0);
+    app._onShareLobby(next);
+    assert.equal(state.reloads, guestFirst ? 1 : 0);
+    if (!guestFirst) app._inviteRematch();
+    assert.equal(state.reloads, 1);
+    assert.equal(state.storage.size, 0);
+  }
+});
+
+test('active, expired, closed, spectator, unseated, account and solo sessions cannot reopen an invite', () => {
+  for (const patch of [{ game: { over: false } }, { mpRole: 'spectator' }, { _shareSelf: 'stranger' },
+    { onlineMode: true }, { lobby: { game: {} } }, { netMode: false }, { _customBattle: false }, { replay: {} }]) {
+    const { app } = fixture('host');
+    assert.equal(Object.assign(app, patch)._canInviteRematch(), false);
+  }
+  for (const patch of [{ expiresAt: 1 }, { closed: true }, { started: false }]) {
+    const { app } = fixture('guest');
+    Object.assign(app._shareLobby, patch);
+    assert.equal(app._canInviteRematch(), false);
+  }
+});
+
+test('storage refusal leaves the results and heartbeat available', () => {
+  const { app, state, deps } = fixture('host');
+  deps.localStorage.setItem = () => { throw Error('blocked'); };
+  assert.equal(app._inviteRematch(), false);
+  assert.equal(state.reloads + state.stopped, 0);
+  assert.equal(app._shareLobby.started, true);
+});
