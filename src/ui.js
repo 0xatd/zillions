@@ -18,6 +18,7 @@ import {claimSiteIndex,castleClaimNotes} from './castle-claim.js';
 import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud-art.js';
 import { castleQuestObjectives } from './castle-quests.js';
 import { battlefieldAwareness } from './battlefield-awareness.js';
+import { castleBattleAlerts, isCastleBotMatch, nearestBattleMarker } from './castle-battle-alerts.js';
 import { LEADER_ARCHETYPES } from './leader-archetypes.js';
 import { heroCopy, bearing } from './campaign-presentation.js';
 import { tilesLabel } from './hero-indicator.js';
@@ -118,7 +119,6 @@ export class UI {
     this.cb = cb;
     this.nav = new NavRouter();
     this.shell = this.nav;
-    this._contactTime = -1;
     this._stance = null;
     this._nearestContact = null;
     this._upgradesOpen = false;
@@ -163,6 +163,17 @@ export class UI {
       // capture must never abort the camera jump.
       if (event.isTrusted) {
         try { minimap.setPointerCapture(event.pointerId); } catch { /* capture is optional */ }
+      }
+      // Only snap the initial look. Dragging and tactical orders retain the
+      // original coordinates even when they cross a marked Keep.
+      const game = this._minimapGame;
+      if (this._minimapAlerts?.length && this._awarenessGame === game) {
+        const scale = game.map.size / minimap.getBoundingClientRect().width;
+        const marker = nearestBattleMarker(this._minimapAlerts, point, 8 * scale);
+        if (marker && castleBattleAlerts(game, this._awarenessSeat).some(a => a.owner === marker.owner)) {
+          this.cb.onLook?.(marker.x, marker.z);
+          return;
+        }
       }
       this.cb.onLook?.(...point);
     });
@@ -3733,38 +3744,70 @@ export class UI {
         : controls.opening?.progress != null ? controls.opening.detail : 'No troops · Build a camp';
       armyStatus.title = [firstSiege?.title, firstSiege?.detail, formationDetail].filter(Boolean).join(' ');
     }
-    if (this._awarenessGame !== game || !this._awareness || game.time < this._awarenessTime || game.time - this._awarenessTime >= .25) {
+    if (this._awarenessGame !== game || this._awarenessSeat !== p || this._awarenessActive !== controls.canOrder
+      || !this._awareness || game.time < this._awarenessTime || game.time - this._awarenessTime >= .25) {
       this._awarenessGame = game;
+      this._awarenessSeat = p;
+      this._awarenessActive = controls.canOrder;
       this._awarenessTime = game.time;
-      this._awareness = battlefieldAwareness(game,p);
+      this._awareness = battlefieldAwareness(game, p, controls.canOrder);
+      const { nearest } = this._awareness;
+      const hero = game.heroes[p];
+      q('#r-z').title = nearest ? `Nearest visible enemy: ${bearing(hero, nearest)} · ${Math.round(nearest.distance)} tiles` : 'No enemies currently in allied sight. Scout the marked lanes.';
+      q('#r-z').setAttribute('aria-label', q('#r-z').title);
+      this._nearestContact = nearest ? `nearest ${bearing(hero, nearest)} ${Math.round(nearest.distance)}` : '';
     }
     const awareness = this._awareness;
     q('#r-z').textContent = `Visible ${awareness.enemies}`;
     q('#r-army').textContent = `Troops ${awareness.troops}`;
     q('#r-army').title = Object.entries(awareness.composition).map(([name,count])=>`${name}: ${count}`).join(' · ') || 'Build camps to recruit troops';
-    const battles=q('#combat-locations');
-    battles.classList.toggle('hidden',game.over || !this.overlayHidden() || !awareness.fights.length);
-    const fightKey=awareness.fights.map(f=>`${f.x},${f.z}`).join(';');
-    if(this._fightKey!==fightKey){
-      this._fightKey=fightKey;battles.replaceChildren();
-      awareness.fights.forEach((f,i)=>{const button=document.createElement('button');button.type='button';button.textContent=`⚔ Battle ${i+1}`;button.title='Look at this fight';button.onclick=()=>this.cb.onLook?.(f.x,f.z);battles.append(button);});
-    }
-    if (game.time - (this._contactTime ?? -1) >= .5) {
-      this._contactTime = game.time;
-      const sources = fogVisionSources(game), hero = game.heroes[p];
-      let nearest = null, distance = Infinity;
-      for (const enemy of game.zombies) {
-        if (enemy.dead || !visibleInFog(sources, enemy.x, enemy.z)) continue;
-        const d = Math.hypot(enemy.x - hero?.x, enemy.z - hero?.z);
-        if (d < distance) { distance = d; nearest = enemy; }
+    const currentAlert = combatAlert(game, p);
+    const battles = q('#combat-locations');
+    const front = awareness.alerts[0];
+    const coversKeep = front?.owner === p && currentAlert?.key.startsWith('keep');
+    battles.classList.toggle('hidden', game.over || !this.overlayHidden() || (!front && !awareness.fights.length));
+    if (front) {
+      // Reuse the focused button as strength, bearing and urgency change.
+      if (this._front !== front) {
+        this._front = front;
+        this._fightKey = null;
+        let button = battles.querySelector('.castle-alert');
+        if (!button) {
+          button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'castle-alert';
+          button.innerHTML = '<b aria-live="polite"></b><small></small><span>View ›</span>';
+          battles.replaceChildren(button);
+        }
+        button.dataset.kind = front.kind;
+        if (button.firstChild.textContent !== front.title) button.firstChild.textContent = front.title;
+        button.querySelector('small').textContent = front.detail;
+        button.onclick = () => {
+          const current = castleBattleAlerts(game, p).find(a => a.owner === front.owner);
+          if (current) this.cb.onLook?.(current.x, current.z);
+        };
       }
-      q('#r-z').title = nearest ? `Nearest visible enemy: ${bearing(hero, nearest)} · ${Math.round(distance)} tiles` : 'No enemies currently in allied sight. Scout the marked lanes.';
-      q('#r-z').setAttribute('aria-label', q('#r-z').title);
-      // "Visible 3 · E" read as code; say what the letter and number are.
-      this._nearestContact = nearest ? `nearest ${bearing(hero, nearest)} ${Math.round(distance)}` : '';
+      // Fold the existing Keep advisory into this row without losing Recall.
+      let recall = battles.querySelector('#recall-army');
+      if (coversKeep && localStance !== 'defend') {
+        if (!recall) {
+          recall = document.createElement('button');
+          recall.id = 'recall-army';
+          recall.type = 'button';
+          recall.textContent = 'Recall army';
+          recall.onclick = () => this.cb.onStance?.('defend');
+          battles.append(recall);
+        }
+      } else recall?.remove();
+    } else {
+      this._front = null;
+      const fightKey=awareness.fights.map(f=>`${f.x},${f.z}`).join(';');
+      if(this._fightKey!==fightKey){
+        this._fightKey=fightKey;battles.replaceChildren();
+        awareness.fights.forEach((f,i)=>{const button=document.createElement('button');button.type='button';button.textContent=`⚔ Battle ${i+1}`;button.title='Look at this fight';button.onclick=()=>this.cb.onLook?.(f.x,f.z);battles.append(button);});
+      }
     }
     if (this._nearestContact) q('#r-z').textContent += ` · ${this._nearestContact}`;
-    const currentAlert = combatAlert(game, p);
     if (longSiege && currentAlert?.tone === 'boss') {
       currentAlert.title = game.boss.enraged ? 'REGENT ENRAGED' : 'THE LAST REGENT';
       currentAlert.detail = game.ironRain.longSiege
@@ -3772,7 +3815,7 @@ export class UI {
         : 'Defeat the Regent before your Keep falls.';
     }
     const coachCoversKeep = this._coachKeepRecovery && !this._battlePanel && !this._buildCardKey;
-    const alert = coachCoversKeep && currentAlert?.key.startsWith('keep') ? null : currentAlert;
+    const alert = (coachCoversKeep || coversKeep) && currentAlert?.key.startsWith('keep') ? null : currentAlert;
     const alertBox = q('#combat-alert');
     const keep = game.commanderBases ? game.hqFor(p) : game.buildings?.find(b => b.kind === 'hq' && b.alive);
     const keepStatus = keep ? `${Math.ceil(keep.hp)} / ${keep.maxHp} HP · ${bearing(game.heroes[p], {x:keep.cx, z:keep.cz})}` : '';
@@ -5823,6 +5866,7 @@ export class UI {
     ctx.clearRect(0, 0, N, N);
 
     const contactVision=fogVisionSources(game);
+    const botMatch = isCastleBotMatch(game);
     // Plots: ghost outlines; built plots solid.
     for (const p of game.plots) {
       if (p.kind === 'wall' || rivalInView(game,p)) continue;
@@ -5831,8 +5875,9 @@ export class UI {
       ctx.fillRect(p.x, p.z, p.size, p.size);
     }
     for (const b of game.buildings) {
-      if(rivalInView(game,b)&&!visibleInFog(contactVision,b.cx,b.cz))continue;
-      ctx.fillStyle = b.kind === 'hq' ? '#ffd75e' : b.kind === 'wall' ? '#c9b48a' : '#efeadb';
+      const rival = rivalInView(game, b);
+      if (rival && !visibleInFog(contactVision, b.cx, b.cz)) continue;
+      ctx.fillStyle = botMatch && rival ? '#ff6256' : b.kind === 'hq' ? '#ffd75e' : b.kind === 'wall' ? '#c9b48a' : '#efeadb';
       ctx.fillRect(b.x, b.z, b.size, b.size);
     }
     ctx.fillStyle = '#ffd75e';
@@ -5846,9 +5891,11 @@ export class UI {
       ctx.fillStyle = '#0b0e13';
       ctx.fillRect(l.x - 0.4, l.z - 0.4, 0.8, 0.8);
     }
-    ctx.fillStyle = '#43d17c';
     for (const u of game.units) {
-      if (u.hero || u.dead || u.hp <= 0 || (rivalInView(game,u)&&!visibleInFog(contactVision,u.x,u.z))) continue;
+      if (u.hero || u.dead || u.hp <= 0) continue;
+      const rival = rivalInView(game, u);
+      if (rival && !visibleInFog(contactVision, u.x, u.z)) continue;
+      ctx.fillStyle = botMatch && rival ? '#ff6256' : '#43d17c';
       ctx.fillRect(u.x - 1, u.z - 1, 2, 2);
     }
     ctx.fillStyle = '#e6493a';
@@ -6123,6 +6170,24 @@ export class UI {
       ctx.stroke();
     }
     this.pings = this.pings.filter((p) => p.t > 0);
+
+    this._minimapAlerts = [];
+    if (controlling && !game.over && this._awarenessGame === game && this._awarenessSeat === p) {
+      const scale = N / (top.clientWidth || N);
+      for (const alert of this._awareness.alerts) {
+        const { x, z, kind } = alert;
+        if (!visibleInFog(contactVision, x, z)) continue;
+        this._minimapAlerts.push(alert);
+        if (kind === 'raid') diamond(x, z, 7 * scale);
+        else circle(x, z, 5.5 * scale);
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 3.5 * scale;
+        ctx.stroke();
+        ctx.strokeStyle = kind === 'raid' ? '#86ecd9' : kind === 'hit' ? '#ff887e' : '#ffda8b';
+        ctx.lineWidth = 1.75 * scale;
+        ctx.stroke();
+      }
+    }
 
     // The camera frame: a white outline over a dark one, so it reads as a
     // frame on light and dark charts alike — and never as another marker.
