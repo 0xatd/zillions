@@ -1,5 +1,6 @@
 import { bindSiegeTitle } from './title-siege.js';
 import { siegeBriefing } from './siege-doctrines.js';
+import { longSiegeObjective } from './long-siege-objective.js';
 import { updateBriefing } from './siege-briefing.js';
 import { regentExposed } from './castle-long-siege.js';
 import { ownedGate } from './castle-gates.js';
@@ -3561,17 +3562,18 @@ export class UI {
     const frac = Math.max(0, Math.min(1, (game.threat || 0) % 1));
     const siege = game.upcomingSiege();
     const launch = siege.length ? Math.min(...siege.map(({ seconds }) => seconds)) : null;
-    const baseCount = siege.length > 1 ? ` · ${siege.length} fronts` : '';
+    const longSiege = game.level.castleFlagship && game.ironRain && !game.castleRelations;
+    const baseCount = !longSiege && siege.length > 1 ? ` · ${siege.length} fronts` : '';
     const soloLongSiege = game.level.castleFlagship && game.ironRain && !game.commanderBases;
     const raiders = soloLongSiege && game.zombies.some(zombie => zombie.wave && !zombie.dead);
     const specialist = siege.filter(front => front.roster && front.seconds <= 7).sort((a, b) => a.seconds - b.seconds)[0];
     const clock = game.waveClock?.();
     q('#r-day').innerHTML = game.level.terrainStudy ? '<b>Terrain exploration</b>' : founding
-      ? game.castleCapture ? '<b>Scout a ruin</b>' : '🏳️ <b>Claim your ground</b>'
+      ? game.castleCapture ? '<b>Scout a ruin</b>' : longSiege ? (choosingTown && !q('#site-claim').hidden ? '<b>At a gold flag</b>' : '<b>Find a gold flag</b>') : '🏳️ <b>Claim your ground</b>'
       : game.ironRain?.prep > 0
         ? `<b>Prepare ${Math.ceil(game.ironRain.prep)}s${baseCount}</b>`
       : game.finalStand
-        ? labyrinth ? '👑 <b>The champion walks</b>' : game.ironRain ? '<b>Defeat the commander</b>' : '☠️ <b>Final counterattack</b>'
+        ? labyrinth ? '👑 <b>The champion walks</b>' : longSiege ? '<b>Final battle</b>' : game.ironRain ? '<b>Defeat the commander</b>' : '☠️ <b>Final counterattack</b>'
         : labyrinth
           ? `${['🕯️ <b>Quiet</b>', '👣 <b>Something follows</b>', '☠️ <b>The pursuit</b>', '🚨 <b>The flood</b>'][game.pursuitStage || 0]}<i class="threatbar" style="--f:${Math.min(100, ((game.pursuitTime || 0) / 360) * 100).toFixed(0)}%"></i>`
           : game.mode === 'daily'
@@ -3587,7 +3589,7 @@ export class UI {
     q('#r-day').title = specialist
       ? specialist.roster.response
       : soloLongSiege && launch !== null
-        ? `Next launch in ${launch}s${baseCount}. Raiders march from the marked strongholds after launching.`
+        ? `Next launch in ${launch}s from ${siege.length} marked ${siege.length === 1 ? 'front' : 'fronts'}. Raiders march from the marked strongholds after launching.`
         : siege.length ? 'Marked hives are next to muster. Dashed lines show likely approaches.' : '';
     q('#r-day').classList.toggle('danger', !!game.finalStand || frac > 0.85 || (launch !== null && launch <= 10));
     // In the labyrinth the front is chambers and lives, not nodes and camps.
@@ -3635,20 +3637,33 @@ export class UI {
           });
         }
       }
-      const objective = relations ? 'Defeat rival Keeps or ally. Every member must agree; alliances last the match.' : remaining.length ? 'Destroy all enemy spawns to draw out the commander.' : 'All spawns destroyed. Defeat the commander to win.';
-      q('#siege-count').textContent = relations ? 'Battle or Ally' : 'Spawns ' + (sites.length - remaining.length) + '/' + sites.length;
-      q('#siege-side').textContent = relations ? 'Diplomacy' : quest ? (quest.kind === 'miniboss' ? 'Miniboss' : 'Side quest') : 'Orders';
+      const mission = longSiegeObjective(game, p, founding, sites, remaining);
+      orders.classList.toggle('long-siege', !!mission);
+      const objective = mission ? mission.detail : relations ? 'Defeat rival Keeps or ally. Every member must agree; alliances last the match.' : remaining.length ? 'Destroy all enemy spawns to draw out the commander.' : 'All spawns destroyed. Defeat the commander to win.';
+      q('#siege-count').textContent = mission ? mission.count : relations ? 'Battle or Ally' : 'Spawns ' + (sites.length - remaining.length) + '/' + sites.length;
+      q('#siege-side').textContent = mission ? mission.action : relations ? 'Diplomacy' : quest ? (quest.kind === 'miniboss' ? 'Miniboss' : 'Side quest') : 'Orders';
       if (orders.open) {
         q('#siege-instruction').textContent = objective;
-        q('#siege-targets').textContent = relations ? '' : remaining.map(n => n.name).filter(Boolean).join(' · ');
+        const targets = q('#siege-targets');
+        if (mission?.nearest) {
+          let focus = targets.querySelector('button');
+          if (!focus) {
+            focus = document.createElement('button');
+            focus.type = 'button';
+            targets.replaceChildren(focus);
+          }
+          const front = mission.nearest;
+          focus.textContent = `Locate ${front.name} · ${mission.direction}`;
+          focus.onclick = () => { orders.open = false; this.cb.onLook?.(front.x, front.z); };
+        } else targets.textContent = relations || mission ? '' : remaining.map(n => n.name).filter(Boolean).join(' · ');
         const entries = relations ? [] : ops.map(o => ({...o, direction:bearing(game.heroes[p],o)}));
         const list=q('#siege-quests');
-        const key=JSON.stringify(entries.map(o=>[o.title,o.text,o.direction,o.progress]));
+        const key=JSON.stringify([!!mission, entries.map(o=>[o.title,o.text,o.direction,o.progress])]);
         // Retain focused buttons as time or health changes.
         entries.forEach((o,i)=>{
           let button=list.children[i];
           if(!button){button=document.createElement('button');button.type='button';list.append(button);}
-          if (key!==this._siegeJournalKey) button.textContent=[o.title,o.direction,o.text,o.progress].filter(Boolean).join(' · ');
+          if (key!==this._siegeJournalKey) button.textContent=[mission && 'Optional',o.title,o.direction,o.text,o.progress].filter(Boolean).join(' · ');
           button.onclick=()=>{orders.open=false;this.cb.onLook?.(o.x,o.z);};
         });
         while(list.children.length>entries.length)list.lastElementChild.remove();
@@ -3730,6 +3745,12 @@ export class UI {
     }
     if (this._nearestContact) q('#r-z').textContent += ` · ${this._nearestContact}`;
     const currentAlert = combatAlert(game, p);
+    if (longSiege && currentAlert?.tone === 'boss') {
+      currentAlert.title = game.boss.enraged ? 'REGENT ENRAGED' : 'THE LAST REGENT';
+      currentAlert.detail = game.ironRain.longSiege
+        ? 'Dodge the strike or stun the Regent. Attack while exposed.'
+        : 'Defeat the Regent before your Keep falls.';
+    }
     const coachCoversKeep = this._coachKeepRecovery && !this._battlePanel && !this._buildCardKey;
     const alert = coachCoversKeep && currentAlert?.key.startsWith('keep') ? null : currentAlert;
     const alertBox = q('#combat-alert');

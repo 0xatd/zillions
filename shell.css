@@ -1634,6 +1634,13 @@ body:has(#cu-create-panel:not(.hidden)) #social-entry {visibility:hidden;}
 #siege-orders p {margin:.25em 0 .55em;color:#bdcfc9;}
 #siege-orders :is(p,strong):empty {display:none;}
 #siege-orders section {max-height:min(50vh,24rem);overflow:auto;overscroll-behavior:contain;}
+#topbar:has(#siege-orders.long-siege[open]) {z-index:calc(var(--z-menu) - 1);}
+#ui:has(#topbar:not(.hidden) #siege-orders.long-siege[open]) #toasts {z-index:var(--z-hud-float);}
+#topbar:has(#siege-orders.long-siege[open]) #site-claim {visibility:hidden;}
+#siege-orders.long-siege summary {padding-block:6px;}
+#siege-orders.long-siege #siege-side {color:#ffe199;font-weight:600;}
+#siege-orders.long-siege #siege-count {font-variant-numeric:tabular-nums;}
+#siege-orders.long-siege #siege-targets button {width:100%;min-height:40px;padding:6px 9px;white-space:normal;text-align:left;font:inherit;border:1px solid #809685;border-radius:4px;color:#ffe199;background:#203a3c;cursor:pointer;}
 #siege-diplomacy button, #siege-quests button {display:block;width:100%;background:transparent;color:#eed593;border:0;border-top:1px solid #50605b;padding:.55rem 0;text-align:left;font:inherit;white-space:normal;cursor:pointer;}
 
 /* Let the long scouting decision breathe instead of clipping it inside a phone ability slot. */
