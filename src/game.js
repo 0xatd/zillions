@@ -280,7 +280,7 @@ export class Game {
     // and placement logic, including when an unclaimed town is founded later.
     this.castleBotsV2 = !!(this.level.castleFlagship && this.builderOpening
       && (this.mode === 'campaign' || this.mode === 'battle-or-ally')
-      && (!snap || snap.castleBotsV2 === true));
+      && (snap ? snap.castleBotsV2 === true : opts.castleRules == null));
     this.armyRally = null;
     this.worldArmy = !this.level.castleFlagship && Array.isArray(opts.worldArmy) ? opts.worldArmy.slice(0,4).map(n=>Math.max(0,Math.min(40,Math.floor(Number(n)||0)))) : [];
     this.expeditionLosses = this.worldArmy.map(()=>0);

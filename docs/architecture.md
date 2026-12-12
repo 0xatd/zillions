@@ -566,6 +566,9 @@ the schedule and choices in snapshots and lockstep hashes. Battle 60
 requires matching peers and shared replays. Daily remains at 47.
 
 New flagship battles record `castleBotsV2` in the snapshot and state hash.
+When a player shares a resumed battle, `castleRules` preserves the earlier
+simulation rules. Release 58 predates field orders and release 59 predates
+computer commanders. New recordings omit the override.
 Old saves retain their previous rules. `src/castle-computer.js` runs on
 the existing computer turn and issues normal commands. Each peer computes
 the same orders from the roster and simulation state, so replays only need
