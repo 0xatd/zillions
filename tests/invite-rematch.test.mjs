@@ -11,7 +11,12 @@ function fixture(role) {
     localStorage: { setItem(k, v) { storage.set(k, v); } }, sessionStorage: { setItem(k, v) { storage.set(k, v); } } };
   const methods = source.slice(source.indexOf('  _canInviteRematch('), source.indexOf('  _canRematchSiege('));
   const receive = source.slice(source.indexOf('  _onShareLobby('), source.indexOf('  async _acceptShareGuest('));
-  const App = new Function(...Object.keys(deps), 'return class App { ' + methods + receive + ' }')(...Object.values(deps));
+  const teardown = source.slice(source.indexOf('  _teardownShare('), source.indexOf('  async _onGuestMsg('));
+  const join = source.slice(source.indexOf('  _joinShareLink('), source.indexOf('  _bindShareTransport('));
+  const reload = source.slice(source.indexOf('  _reloadAfterMatch('), source.indexOf('  async _leaveOnlineMatch('));
+  Object.assign(deps, { loadShareIceServers: async () => [], setInterval: () => 1, clearTimeout: () => {}, history: { replaceState() {} } });
+  deps.location.href = 'https://example.test/?coop=abc2345678';
+  const App = new Function(...Object.keys(deps), 'return class App { ' + methods + receive + teardown + join + reload + ' }')(...Object.values(deps));
   const now = Date.now() - 30000;
   let room = createLobby({ code: 'abc2345678', hostId: '11111111', hero: 'tynor', level: 3, custom: true, difficulty: 'brutal', now });
   room = seatGuest(room, { id: '22222222', hero: 'draco', ready: true }, now).lobby;
@@ -78,4 +83,29 @@ test('storage refusal leaves the results and heartbeat available', () => {
   assert.equal(app._inviteRematch(), false);
   assert.equal(state.reloads + state.stopped, 0);
   assert.equal(app._shareLobby.started, true);
+});
+
+test('Back, teardown and opening a second invite discard previous rematch intent', () => {
+  const { app, state } = fixture('guest');
+  assert.equal(app._inviteRematch(), true);
+  app._reloadAfterMatch();
+  assert.equal(app._awaitInviteRematch, false);
+  assert.equal(state.reloads, 1);
+  app._onShareLobby({ ...app._shareLobby, started: false, createdAt: Date.now() });
+  assert.equal(state.reloads, 1, 'late room update must not redirect a guest leaving the match');
+  app._awaitInviteRematch = true;
+  app._teardownShare();
+  assert.equal(app._nextInvite, false);
+  assert.equal(app._awaitInviteRematch, false);
+  Object.assign(app, {
+    _nextInvite: true, _awaitInviteRematch: true, _shareSelfId: () => '22222222',
+    _bindShareTransport() {}, _startShareHeartbeat() {},
+  });
+  app.ui.showShareNotice = () => {};
+  app._joinShareLink('def2345678');
+  assert.equal(app._nextInvite, false);
+  assert.equal(app._awaitInviteRematch, false);
+  app._shareLobby = { ...fixture('guest').app._shareLobby, code: 'def2345678' };
+  app._onShareLobby({ ...app._shareLobby, started: false, createdAt: Date.now() });
+  assert.equal(state.reloads, 1, 'new invite requires its own opt-in');
 });

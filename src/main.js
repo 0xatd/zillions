@@ -4574,6 +4574,8 @@ class App {
     this._shareAnnounced = false;
     this._shareGuestShown = false;
     this._shareLobby = null;
+    this._nextInvite = false;
+    this._awaitInviteRematch = false;
     this.mpRole = 'guest';
     this._shareIcePromise = this.lobby?.iceServers?.length ? Promise.resolve(this.lobby.iceServers) : loadShareIceServers();
     this.ui._shareLive = true;
@@ -5723,6 +5725,8 @@ class App {
       }
     }
     this._shareLobby = null;
+    this._nextInvite = false;
+    this._awaitInviteRematch = false;
     this._shareCode = null;
     this._shareAnnounced = false;
     this._shareGuestShown = false;
@@ -6505,6 +6509,8 @@ class App {
 
   _reloadAfterMatch() {
     if (this._customBattle) {
+      this._nextInvite = false;
+      this._awaitInviteRematch = false;
       // Reload disposes the lockstep runtime; never consume the invite again
       // on that boot. Keep unrelated URL options and the saved world identity.
       try { sessionStorage.setItem('zillions-return-custom','1'); } catch {}
