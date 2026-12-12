@@ -1,18 +1,24 @@
 # Zillions
 
-Zillions is a browser siege game. Pick a hero, found a colony on a
-terrain-shaped map, fund towers and camps with gold, push lane nodes, and burn
-out every hive before Threat buries you. Play alone or with up to three friends
-in lockstep co-op.
+Zillions is a castle defense game for one to four players. Choose a hero,
+build a Keep, raise an army and lead it out to destroy the enemy strongholds.
+The Long Siege is the featured map. Custom Games has the rest of the maps
+and public lobbies.
 
 Production: https://zillions.taborlin.co
 
 ## Play The Long Siege
 
-Open Custom Games and choose **Start The Long Siege** for a solo run.
+Choose a hero and difficulty on the title screen, then select **Play solo**.
+To play together, choose **Host with friends** and send the invite link.
+Friends can open it directly or choose **Join a game** and paste the link or
+room code. Each guest picks a hero and marks Ready before the host starts.
+After an invite match, **Play again** returns willing players to the same
+unexpired room. The host reopens it and guests ready up again.
+
 Claim a Keep, approve building ground and choose your first upgrade.
 Intercept the scouts, then lead two different camp troop types on Push
-to break the twelve fronts. When the Regent strikes, move out of the ring
+to break the twelve fronts. Open the Fronts counter to locate the nearest target. When the Regent strikes, move out of the ring
 or interrupt it to open a three-second damage window. Rematch rolls a new
 seed with your hero and difficulty. A win also unlocks a shortcut to the
 next difficulty. See [Iron Rain](docs/iron-rain.md) for the rules.

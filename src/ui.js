@@ -1,4 +1,6 @@
+import { bindSiegeTitle } from './title-siege.js';
 import { siegeBriefing } from './siege-doctrines.js';
+import { longSiegeObjective } from './long-siege-objective.js';
 import { updateBriefing } from './siege-briefing.js';
 import { regentExposed } from './castle-long-siege.js';
 import { ownedGate } from './castle-gates.js';
@@ -259,7 +261,7 @@ export class UI {
     q('#chapter-identity-close').onclick=closeAffiliation;
     q('#chapter-identity').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeAffiliation();}});
     q('#world-back').onclick=()=>this._showScreen('main');
-    q('#a-play').onclick = () => this._playFromTitle();
+    this._syncSiegeTitle = bindSiegeTitle(this, heroesByArtQuality(), PORTRAITS);
     q('#m-daily').onclick = () => this.cb.onDailyOpen?.();
     q('#daily-play').onclick = () => { this._busy(q('#daily-play')); this.cb.onDailyPlay?.(); };
     q('#a-invite').onclick = () => { this._busy(q('#a-invite')); this.cb.onShareInvite?.(); };
@@ -375,11 +377,7 @@ export class UI {
     q('#cu-refresh').onclick = () => this.cb.onCustomRefresh && this.cb.onCustomRefresh();
     q('#cu-search').oninput = () => this._renderCustomRows();
     for (const filter of this.root.querySelectorAll('.custom-filter')) filter.onclick = () => {
-      this._customFilter = filter.dataset.filter;
-      for (const other of this.root.querySelectorAll('.custom-filter')) {
-        other.classList.toggle('sel', other === filter);
-        other.setAttribute('aria-pressed', String(other === filter));
-      }
+      this._setCustomFilter(filter.dataset.filter);
       this._renderCustomRows();
     };
     q('#cu-rules').onchange = (event) => {
@@ -388,13 +386,10 @@ export class UI {
       this._renderCustomRows();
     };
     q('#cu-siege').onclick = () => {
-      const siege = this._arcadeMaps().find(map => map.level === CASTLE_FLAGSHIP_ID);
-      if (!siege?.supportsSolo || q('#cu-siege').hidden) return;
-      // The rival ruleset shares this map but cannot be played solo.
-      (this._pickedMapRules ||= {})[siege.id] = 'siege';
-      this._selectedArcadeMap = siege;
-      this._renderCustomRows();
-      this.cb.onCustomPlay?.(siege);
+      if (!q('#cu-feature').hidden && this.selectLongSiege()) q('#cu-join').click();
+    };
+    q('#cu-siege-host').onclick = () => {
+      if (!q('#cu-feature').hidden && this.selectLongSiege()) q('#cu-invite').click();
     };
     q('#cu-join').onclick = () => {
       const map = this.selectedLobbyMap();
@@ -895,6 +890,7 @@ export class UI {
   }
 
   _paintScreen(name) {
+    if (name === 'account') this._syncSiegeTitle?.();
     // One Friends trigger, in the header while browsing, global elsewhere.
     const social=this.root.querySelector('#social-entry'), slot=this.root.querySelector('#cu-social-area');
     if (name==='custom' && social && slot && social.parentNode!==slot) slot.append(social);
@@ -1006,13 +1002,19 @@ export class UI {
     }));
   }
 
+  _menuActions() {
+    if (this.root.querySelector('dialog[open], #account-card:not(.hidden)')) return null;
+    const list = [...this.root.querySelectorAll('.menu-list')].find(node => node.offsetParent);
+    return list?.closest('.title-screen') || list;
+  }
+
   _wireMenuLists() {
-    this.root.addEventListener('keydown', (event) => {
-      if (this.root.querySelector('#social-panel')?.open) return;
+    window.addEventListener('keydown', (event) => {
+      if (event.defaultPrevented) return;
       if (event.target && /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
       if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
       if (event.key === 'Enter' && event.target?.closest('button')) return;
-      const list = [...this.root.querySelectorAll('.menu-list')].find((node) => node.offsetParent);
+      const list = this._menuActions();
       if (!list) return;
       if (event.key === 'Enter') {
         const focused = list.querySelector('.is-focus');
@@ -1025,12 +1027,11 @@ export class UI {
   }
 
   pollMenuPad() {
-    if (this.root.querySelector('#social-panel')?.open) return;
     const pads = navigator.getGamepads?.();
     if (!pads) return;
     const pad = [...pads].find(Boolean);
     if (!pad) return;
-    const list = [...this.root.querySelectorAll('.menu-list')].find((node) => node.offsetParent);
+    const list = this._menuActions();
     if (!list) return;
     const up = !!pad.buttons[12]?.pressed || (pad.axes[1] || 0) < -0.65;
     const down = !!pad.buttons[13]?.pressed || (pad.axes[1] || 0) > 0.65;
@@ -1145,6 +1146,31 @@ export class UI {
     return { ...map, ...overrides };
   }
 
+  _setCustomFilter(category) {
+    this._customFilter = category;
+    for (const filter of this.root.querySelectorAll('.custom-filter')) {
+      const selected = filter.dataset.filter === category;
+      filter.classList.toggle('sel', selected);
+      filter.setAttribute('aria-pressed', String(selected));
+    }
+  }
+
+  selectLongSiege() {
+    const siege = this._arcadeMaps().find(map => map.level === CASTLE_FLAGSHIP_ID);
+    if (!siege?.supportsSolo) return null;
+    const search = this.root.querySelector('#cu-search');
+    this._customQueries ||= {};
+    if (this._customView === 'rooms') this._customQueries.rooms = search.value;
+    this._customView = 'maps';
+    this._customQueries.maps = search.value = '';
+    this._setCustomFilter('all');
+    // Battle or Ally shares this map. The shortcuts always use the siege rules.
+    (this._pickedMapRules ||= {})[siege.id] = 'siege';
+    this._selectedArcadeMap = siege;
+    this._renderCustomRows();
+    return this.selectedLobbyMap();
+  }
+
   _renderCustomRows() {
     const rooms = this._customView === 'rooms';
     this.root.querySelector('#screen-custom').classList.toggle('cu-rooms', rooms);
@@ -1170,8 +1196,9 @@ export class UI {
       const variants = map.rulesets?.map(rule => rule.label).join(' ') || '';
       return !mapQuery || `${map.name} ${variants} ${this._modeLabel(map.mode,map.level)} ${levelById(map.level)?.castleFlagship ? 'Custom Castle Defense CCD' : ''}`.toLowerCase().includes(mapQuery);
     });
-    this.root.querySelector('#cu-siege').hidden = rooms || !!mapQuery
-      || !maps.some(map => map.level === CASTLE_FLAGSHIP_ID && map.supportsSolo);
+    const featured = maps.find(map => map.level === CASTLE_FLAGSHIP_ID);
+    this.root.querySelector('#cu-feature').hidden = rooms || !!mapQuery || !featured?.supportsSolo;
+    this.root.querySelector('#cu-siege-host').hidden = !featured?.supportsHosting;
     // A filtered-out map must not stay playable.
     this._selectedArcadeMap = maps.find((map) => map.id === this._selectedArcadeMap?.id) || null;
     this._customThumbObserver?.disconnect();
@@ -3540,17 +3567,18 @@ export class UI {
     const frac = Math.max(0, Math.min(1, (game.threat || 0) % 1));
     const siege = game.upcomingSiege();
     const launch = siege.length ? Math.min(...siege.map(({ seconds }) => seconds)) : null;
-    const baseCount = siege.length > 1 ? ` · ${siege.length} fronts` : '';
+    const longSiege = game.level.castleFlagship && game.ironRain && !game.castleRelations;
+    const baseCount = !longSiege && siege.length > 1 ? ` · ${siege.length} fronts` : '';
     const soloLongSiege = game.level.castleFlagship && game.ironRain && !game.commanderBases;
     const raiders = soloLongSiege && game.zombies.some(zombie => zombie.wave && !zombie.dead);
     const specialist = siege.filter(front => front.roster && front.seconds <= 7).sort((a, b) => a.seconds - b.seconds)[0];
     const clock = game.waveClock?.();
     q('#r-day').innerHTML = game.level.terrainStudy ? '<b>Terrain exploration</b>' : founding
-      ? game.castleCapture ? '<b>Scout a ruin</b>' : '🏳️ <b>Claim your ground</b>'
+      ? game.castleCapture ? '<b>Scout a ruin</b>' : longSiege ? (choosingTown && !q('#site-claim').hidden ? '<b>At a gold flag</b>' : '<b>Find a gold flag</b>') : '🏳️ <b>Claim your ground</b>'
       : game.ironRain?.prep > 0
         ? `<b>Prepare ${Math.ceil(game.ironRain.prep)}s${baseCount}</b>`
       : game.finalStand
-        ? labyrinth ? '👑 <b>The champion walks</b>' : game.ironRain ? '<b>Defeat the commander</b>' : '☠️ <b>Final counterattack</b>'
+        ? labyrinth ? '👑 <b>The champion walks</b>' : longSiege ? '<b>Final battle</b>' : game.ironRain ? '<b>Defeat the commander</b>' : '☠️ <b>Final counterattack</b>'
         : labyrinth
           ? `${['🕯️ <b>Quiet</b>', '👣 <b>Something follows</b>', '☠️ <b>The pursuit</b>', '🚨 <b>The flood</b>'][game.pursuitStage || 0]}<i class="threatbar" style="--f:${Math.min(100, ((game.pursuitTime || 0) / 360) * 100).toFixed(0)}%"></i>`
           : game.mode === 'daily'
@@ -3566,7 +3594,7 @@ export class UI {
     q('#r-day').title = specialist
       ? specialist.roster.response
       : soloLongSiege && launch !== null
-        ? `Next launch in ${launch}s${baseCount}. Raiders march from the marked strongholds after launching.`
+        ? `Next launch in ${launch}s from ${siege.length} marked ${siege.length === 1 ? 'front' : 'fronts'}. Raiders march from the marked strongholds after launching.`
         : siege.length ? 'Marked hives are next to muster. Dashed lines show likely approaches.' : '';
     q('#r-day').classList.toggle('danger', !!game.finalStand || frac > 0.85 || (launch !== null && launch <= 10));
     // In the labyrinth the front is chambers and lives, not nodes and camps.
@@ -3614,20 +3642,33 @@ export class UI {
           });
         }
       }
-      const objective = relations ? 'Defeat rival Keeps or ally. Every member must agree; alliances last the match.' : remaining.length ? 'Destroy all enemy spawns to draw out the commander.' : 'All spawns destroyed. Defeat the commander to win.';
-      q('#siege-count').textContent = relations ? 'Battle or Ally' : 'Spawns ' + (sites.length - remaining.length) + '/' + sites.length;
-      q('#siege-side').textContent = relations ? 'Diplomacy' : quest ? (quest.kind === 'miniboss' ? 'Miniboss' : 'Side quest') : 'Orders';
+      const mission = longSiegeObjective(game, p, founding, sites, remaining);
+      orders.classList.toggle('long-siege', !!mission);
+      const objective = mission ? mission.detail : relations ? 'Defeat rival Keeps or ally. Every member must agree; alliances last the match.' : remaining.length ? 'Destroy all enemy spawns to draw out the commander.' : 'All spawns destroyed. Defeat the commander to win.';
+      q('#siege-count').textContent = mission ? mission.count : relations ? 'Battle or Ally' : 'Spawns ' + (sites.length - remaining.length) + '/' + sites.length;
+      q('#siege-side').textContent = mission ? mission.action : relations ? 'Diplomacy' : quest ? (quest.kind === 'miniboss' ? 'Miniboss' : 'Side quest') : 'Orders';
       if (orders.open) {
         q('#siege-instruction').textContent = objective;
-        q('#siege-targets').textContent = relations ? '' : remaining.map(n => n.name).filter(Boolean).join(' · ');
+        const targets = q('#siege-targets');
+        if (mission?.nearest) {
+          let focus = targets.querySelector('button');
+          if (!focus) {
+            focus = document.createElement('button');
+            focus.type = 'button';
+            targets.replaceChildren(focus);
+          }
+          const front = mission.nearest;
+          focus.textContent = `Locate ${front.name} · ${mission.direction}`;
+          focus.onclick = () => { orders.open = false; this.cb.onLook?.(front.x, front.z); };
+        } else targets.textContent = relations || mission ? '' : remaining.map(n => n.name).filter(Boolean).join(' · ');
         const entries = relations ? [] : ops.map(o => ({...o, direction:bearing(game.heroes[p],o)}));
         const list=q('#siege-quests');
-        const key=JSON.stringify(entries.map(o=>[o.title,o.text,o.direction,o.progress]));
+        const key=JSON.stringify([!!mission, entries.map(o=>[o.title,o.text,o.direction,o.progress])]);
         // Retain focused buttons as time or health changes.
         entries.forEach((o,i)=>{
           let button=list.children[i];
           if(!button){button=document.createElement('button');button.type='button';list.append(button);}
-          if (key!==this._siegeJournalKey) button.textContent=[o.title,o.direction,o.text,o.progress].filter(Boolean).join(' · ');
+          if (key!==this._siegeJournalKey) button.textContent=[mission && 'Optional',o.title,o.direction,o.text,o.progress].filter(Boolean).join(' · ');
           button.onclick=()=>{orders.open=false;this.cb.onLook?.(o.x,o.z);};
         });
         while(list.children.length>entries.length)list.lastElementChild.remove();
@@ -3709,6 +3750,12 @@ export class UI {
     }
     if (this._nearestContact) q('#r-z').textContent += ` · ${this._nearestContact}`;
     const currentAlert = combatAlert(game, p);
+    if (longSiege && currentAlert?.tone === 'boss') {
+      currentAlert.title = game.boss.enraged ? 'REGENT ENRAGED' : 'THE LAST REGENT';
+      currentAlert.detail = game.ironRain.longSiege
+        ? 'Dodge the strike or stun the Regent. Attack while exposed.'
+        : 'Defeat the Regent before your Keep falls.';
+    }
     const coachCoversKeep = this._coachKeepRecovery && !this._battlePanel && !this._buildCardKey;
     const alert = coachCoversKeep && currentAlert?.key.startsWith('keep') ? null : currentAlert;
     const alertBox = q('#combat-alert');
@@ -3868,6 +3915,9 @@ export class UI {
         if (this._seenMessages.has(m)) continue;
         this._seenMessages.add(m);
       }
+      // The Claim card and objective replace the generic Build hint in this opening.
+      if (choosingTown && game.ironRain?.longSiege && m.t === 0 && m.kind === 'info'
+        && m.text.includes('use Build to found your city')) continue;
       if (m.kind === 'bad') {
         if (this._feedBanner != null) this.nav.dismissToast(this._feedBanner);
         this._feedBanner = this.showBanner(m.text, 'bad');
@@ -4541,7 +4591,7 @@ export class UI {
     if (status && state.ready) {
       if (needsUsername) status.textContent = state.error || 'Choose a username for this Zillions account.';
       else if (state.signedIn) status.textContent = `Signed in as @${state.username || state.name || 'Commander'}.`;
-      else if (offlineAllowed) status.textContent = 'Offline · Play solo in Custom Games.';
+      else if (offlineAllowed) status.textContent = 'Offline · Solo play available.';
       else if (!state.enabled) status.textContent = state.error || 'Cloud sign-in is unavailable. You can still play as a guest.';
       else status.textContent = state.error || 'Play as a guest or sign in to add friends.';
     }
@@ -4579,6 +4629,7 @@ export class UI {
 
   setProfile(p) {
     this._profile = p;
+    if (this._lastScreen === 'account') this._syncSiegeTitle?.();
     this._labyrinthClears = p.labyrinthClears || {};
     const nameEl = this.root.querySelector('#prof-name-display');
     const publicName = p.username || p.name || 'Commander';
@@ -5275,6 +5326,7 @@ export class UI {
     const draw=rivals && !game.castleRelations.alive;
     const review = rivals ? {cause:{title:draw?'No Keep survived':won?'Your side held the field':'Your side was defeated',detail:'This was a Battle or Ally match.',icon:'⚔️'},action:'Return to Custom Games for a rematch.'} : runReview({ won, stats, threat, mode, game });
     const siege = game?.siegeDoctrine && siegeBriefing(game);
+    const invite = extra?.customBattle && this.cb.inviteRematchRole?.(game);
     const rematch = extra?.customBattle && this.cb.canRematchSiege?.(game);
     const harder = rematch && won && ({ casual: 'normal', normal: 'brutal' })[game.diffKey];
     this._endMission = { won, mode, levelId: lv.id };
@@ -5329,7 +5381,9 @@ export class UI {
         ${daily && !extra?.seedRun ? `<p class="tagline" id="daily-status">${extra?.dailyGuest ? 'Sign in to put this score on today\'s board.' : 'Checking the run…'}</p>` : ''}
         ${daily && extra?.dailyGuest && !extra?.seedRun ? `<div class="endactions"><button class="startbtn primary" id="b-daily-save" type="button">Save your score</button></div>
           <form id="b-daily-email" class="email-login"><label for="daily-email">Or save with email</label><input id="daily-email" type="email" placeholder="you@example.com" required><button class="menubtn" type="submit">Email me a sign-in link</button></form>` : ''}
+        ${invite ? '<p class="tagline">' + (invite === 'host' ? 'Reopen this invite and wait for your friends to ready up.' : 'Play again to join the host when they reopen this invite.') + '</p>' : ''}
         <div class="endactions${rematch ? ' siege-rematch' : ''}">
+          ${invite ? '<button class="startbtn primary" id="b-invite-rematch" type="button">Play again</button>' : ''}
           ${rematch ? '<button class="startbtn primary" id="b-siege-rematch" type="button">Rematch</button>' : ''}
           ${harder ? `<button class="startbtn" id="b-siege-harder" type="button">Try ${DIFFICULTY[harder].label}</button>` : ''}
           ${!extra?.customBattle && !won && mode === 'campaign' && this.cb.canRetry?.(game) ? '<button class="startbtn" id="b-retry">Retry mission</button>' : ''}
@@ -5341,6 +5395,14 @@ export class UI {
     this._showScreen('results');
     this.setEndRewards(extra);
     ov.querySelector('#b-restart').onclick = () => this.cb.onRestart();
+    if (invite) {
+      const again = ov.querySelector('#b-invite-rematch');
+      again.onclick = () => {
+        if (!this.cb.onInviteRematch()) return;
+        again.disabled = true;
+        again.textContent = invite === 'host' ? 'Opening room…' : 'Waiting for host…';
+      };
+    }
     if (rematch) {
       ov.querySelector('#b-siege-rematch').onclick = () => this.cb.onRematchSiege();
       if (harder) ov.querySelector('#b-siege-harder').onclick = () => this.cb.onRematchSiege(harder);

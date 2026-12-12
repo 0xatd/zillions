@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { HEROES } from '../src/config.js';
 import {WORLD_PLAY_ENABLED} from '../src/modes.js';
 const source=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
 const begin=source.indexOf('  async _applyAuth('),end=source.indexOf('\n  _restartOrReturn()',begin);
@@ -34,10 +35,14 @@ test('signing in during a custom battle does not navigate away from the match',a
 
 test('custom hero selection never rebinds a saved world leader',async()=>{
  const begin=source.indexOf('  async _pickHero('),end=source.indexOf('\n  _roomRosterFromGame(',begin);
+ const remember = source.indexOf('  _rememberCustomHero(');
+ const _rememberCustomHero = new Function('HEROES', `return ({${source.slice(remember,begin)}})._rememberCustomHero`)(HEROES);
  const pick=new Function('leaderHeroKey',`return ({${source.slice(begin,end)}})._pickHero`)(()=> 'scott');
  const bound=[],sent=[],stored=[];
- const app={ui:{selectedMode:'campaign',selectedLeader:'vanguard'},profile:{},_storeProfileLocally(){stored.push(this.profile.customHero);},_isCustomBattle:()=>true,
+ const app={_rememberCustomHero,ui:{selectedMode:'campaign',selectedLeader:'vanguard'},profile:{},_storeProfileLocally(){stored.push(this.profile.customHero);},_isCustomBattle:()=>true,
   _bindDeployedLeader:async key=>{bound.push(key);return{proxyHero:'scott'};},_heroPayload:key=>({k:key}),net:{open:true,send:msg=>sent.push(msg)},mpRole:'guest'};
+ app._rememberCustomHero('unknown');
+ assert.deepEqual(stored, [], 'invalid title selections do not replace a saved hero');
  await pick.call(app,'scott');assert.deepEqual(bound,[]);assert.deepEqual(sent,[{k:'scott'}]);
  assert.deepEqual(stored,['scott'],'the custom hero preference is persisted');
  app._isCustomBattle=()=>false;await pick.call(app,'scott');assert.deepEqual(bound,['vanguard'],'world deployment retains identity binding');

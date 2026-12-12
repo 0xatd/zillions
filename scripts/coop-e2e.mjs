@@ -8,6 +8,7 @@
 // --webrtc-start requires bidirectional WebRTC at startup. A guest reload
 // may negotiate a different route. Check both ends again and print the route.
 // By default we force relay fallback, including in CI.
+// Local results and rematch: --invite-rematch --custom-roster --startup-only --transport-only.
 // Local Long Siege invite: --long-siege-invite --custom-roster --startup-only --transport-only.
 // Live match controls: pass --live-coop-controls with --custom-roster --startup-only.
 // Combine Cinder stress with --combined-arms to verify co-op mustering.
@@ -45,7 +46,9 @@ const profiledPages = [];
 const observedPages = [];
 const transportOnly = process.argv.includes('--transport-only');
 const customRoster = process.argv.includes('--custom-roster');
-const longSiegeInvite = process.argv.includes('--long-siege-invite');
+// Add --title-siege to the Long Siege case to use both title shortcuts.
+const titleSiege = process.argv.includes('--title-siege');
+const longSiegeInvite = titleSiege || process.argv.includes('--long-siege-invite');
 if (longSiegeInvite && (!customRoster || !process.argv.includes('--startup-only') || liveUrl || liveRealtime)) {
   throw Error('Long Siege invite QA requires local --custom-roster --startup-only.');
 }
@@ -534,7 +537,10 @@ try {
   const host = await context('host');
   await host.page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
   await configureRender(host.page);
-  if(siegePlayers || customRoster || !await host.page.locator('#a-invite').isVisible()){
+  if (titleSiege) {
+    await host.page.locator('#a-hero').selectOption(customHostKey);
+    await host.page.locator('#a-host').click();
+  } else if(siegePlayers || customRoster || !await host.page.locator('#a-invite').isVisible()){
     await host.page.locator('#a-play').click();
     await host.page.locator('.custom-map-row').first().waitFor();
     const maps = host.page.locator('.custom-map-row');
@@ -576,7 +582,16 @@ try {
   }
   console.log('co-op: host invite survived refresh; opening guest');
   const guest = await context('guest');
-  await guest.page.goto(guestTarget, { waitUntil: 'domcontentloaded' });
+  if (titleSiege) {
+    await guest.page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
+    await guest.page.locator('#a-hero').selectOption('scott');
+    await guest.page.locator('#a-join').click();
+    await guest.page.locator('#a-link').fill(guestTarget);
+    await Promise.all([
+      guest.page.waitForURL(url => url.searchParams.get('coop') === code, { waitUntil: 'domcontentloaded' }),
+      guest.page.locator('#a-join-form button').click(),
+    ]);
+  } else await guest.page.goto(guestTarget, { waitUntil: 'domcontentloaded' });
   await configureRender(guest.page).catch(error=>{throw Error(error.message+' '+JSON.stringify(guest.notes.slice(-12)));});
   await guest.page.getByText(/You're in as /).waitFor({ timeout: worldArmyFixture ? 80000 : 20000 }).catch(async (error) => {
     const body = await guest.page.locator('body').innerText().catch(() => '');
@@ -596,6 +611,7 @@ try {
   });
   if(customRoster){
     if(await host.page.evaluate(()=>__app.ui.selectedHero)!==customHostKey)throw Error('Host hero lost on invite refresh');
+    if (titleSiege && await guest.page.evaluate(() => __app.ui.selectedHero) !== 'scott') throw Error('Guest title hero lost');
     const matchOptions=guest.page.locator('#match-options');
     if(await matchOptions.isVisible()&&!await matchOptions.evaluate(options=>options.open)) await matchOptions.locator('summary').click();
     const heroes=guest.page.locator('#herorow .herocard:enabled:visible');
@@ -759,6 +775,11 @@ try {
   if (longSiegeInvite) {
     const { verifySiegeOrders } = await import('./coop-siege-orders-case.mjs');
     await verifySiegeOrders({ host, guest, participants, probe, collectLiveHashes, configureRender });
+  }
+  if (process.argv.includes('--invite-rematch')) {
+    if (!customRoster || !mailbox || !process.argv.includes('--startup-only')) throw Error('Use local --custom-roster --startup-only for rematch QA');
+    const { verifyInviteRematch } = await import('./coop-rematch-case.mjs');
+    await verifyInviteRematch({ host, guest, code, configureRender, probe });
   }
   let siegeEvidence;
   if (siegePlayers) siegeEvidence = await exerciseCinder(participants, probe);
