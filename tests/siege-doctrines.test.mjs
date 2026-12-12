@@ -243,3 +243,45 @@ test('Crossfire improves tower damage and the convoy can reinforce a defended Ke
   game.exec(command('event-1', 'soldiers'));
   assert.equal(soldiers(), before + 3);
 });
+
+test('a resumed pre-Long Siege save shares the original combat and economy rules', () => {
+  const old = snapshot(make());
+  delete old.ironRain.longSiege;
+  delete old.siegeDoctrine;
+  delete old.castleBotsV2;
+  const game = make(old);
+  game.inputLog = [];
+  game.exec({ t: 'found', p: 0, s: nearbyTownClaim(game) });
+  game.update(SIM_DT);
+  const replay = buildShareReplay(game);
+  assert.equal(replayShare(replay, { mapFactory: () => map }).status, 'verified');
+  assert.equal(replay.castleRules, 58);
+  assert.equal(validateShareReplay({ ...replay, castleRules: '58' }).ok, false);
+  assert.equal(validateShareReplay({ ...replay, castleRules: 99 }).ok, false);
+});
+
+test('battle 59 saves retain field orders and pre-bot rules in shared replays', () => {
+  const old = snapshot(make());
+  delete old.castleBotsV2;
+  const game = make(old);
+  game.inputLog = [];
+  game.exec({ t: 'found', p: 0, s: nearbyTownClaim(game) });
+  game.exec(command('orders-0', 'muster'));
+  game.update(SIM_DT);
+  const replay = buildShareReplay(game);
+  assert.equal(replayShare(replay, { mapFactory: () => map }).status, 'verified');
+  assert.equal(replay.castleRules, 59);
+  assert.equal(validateShareReplay({ ...replay, castleRules: 58 }).ok, false);
+});
+
+test('a resumed pre-bot team battle shares without enabling new commander rules', () => {
+  const party = ['scott', 'danny'];
+  const old = snapshot(make(null, party, {}, 'battle-or-ally'));
+  delete old.castleBotsV2;
+  const game = make(old, party, {}, 'battle-or-ally');
+  game.inputLog = [];
+  game.update(SIM_DT);
+  const replay = buildShareReplay(game);
+  assert.equal(replayShare(replay, { mapFactory: () => map }).status, 'verified');
+  assert.equal(replay.castleRules, 59);
+});

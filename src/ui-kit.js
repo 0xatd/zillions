@@ -99,7 +99,10 @@ export function openConfirm(host, { title, copy, confirm, cancel, danger = false
 
 export function menuFocus(list, direction) {
   if (!list) return;
-  const items = [...list.querySelectorAll('button:not(:disabled):not(.soon)')];
+  const selector = list.matches('.title-screen')
+    ? '.title-siege button:enabled, .menu-list button:enabled'
+    : 'button:not(:disabled):not(.soon)';
+  const items = [...list.querySelectorAll(selector)];
   if (!items.length) return;
   const current = items.findIndex((button) => button.classList.contains('is-focus'));
   const next = current < 0 ? 0 : (current + direction + items.length) % items.length;

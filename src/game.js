@@ -280,7 +280,7 @@ export class Game {
     // and placement logic, including when an unclaimed town is founded later.
     this.castleBotsV2 = !!(this.level.castleFlagship && this.builderOpening
       && (this.mode === 'campaign' || this.mode === 'battle-or-ally')
-      && (!snap || snap.castleBotsV2 === true));
+      && (snap ? snap.castleBotsV2 === true : opts.castleRules == null));
     this.armyRally = null;
     this.worldArmy = !this.level.castleFlagship && Array.isArray(opts.worldArmy) ? opts.worldArmy.slice(0,4).map(n=>Math.max(0,Math.min(40,Math.floor(Number(n)||0)))) : [];
     this.expeditionLosses = this.worldArmy.map(()=>0);
@@ -373,7 +373,7 @@ export class Game {
     this.soloCastleExpansion = this.level.castleFlagship && this.mode === 'campaign' && this.heroKeys.length === 1;
     // The existing ironRain snapshot carries this opt-in across saves.
     if (this.level.castleFlagship && this.ironRain && this.builderOpening
-        && (!snap || snap.ironRain?.longSiege)) {
+        && (snap ? snap.ironRain?.longSiege : opts.castleRules !== 58)) {
       this.ironRain.longSiege = true;
       // One hero must cross the whole map. Keep all twelve fronts, but
       // shorten solo sieges. Rebuild maximum HP before restoring current HP.
