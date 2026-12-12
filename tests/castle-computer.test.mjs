@@ -92,3 +92,27 @@ test('cooperative commanders upgrade, push fronts, relieve an ally and prioritiz
   assert.equal(game.stanceFor(seat), 'defend');
   assert.equal(hero.orderX, home.cx + 4);
 });
+
+test('only the nearest available army diverts to a distant critical ally', () => {
+  const game = match('campaign')();
+  run(game, 21);
+  game.zombies = [];
+  const ally = game.hqFor(2);
+  for (const seat of [1, 3]) {
+    const hero = game.heroes[seat];
+    for (let i = 0; i < 7; i++) game._spawnUnit('soldier', hero.x + i, hero.z, null, seat);
+    commandScenarioComputer(game, seat);
+    assert.equal(game.stanceFor(seat), 'attack');
+  }
+  game._spawnZombie('runner', ally.cx + 4, ally.cz, true);
+  ally.hp *= .7;
+  commandScenarioComputer(game, 3);
+  assert.equal(game.stanceFor(3), 'attack');
+  ally.hp *= .5;
+  commandScenarioComputer(game, 1);
+  commandScenarioComputer(game, 3);
+  assert.equal(game.stanceFor(1), 'attack');
+  assert.equal(game.stanceFor(3), 'guard');
+  assert.equal(game.heroes[3].orderKind, 'move');
+  assert.equal(game.heroes[3].orderX, ally.cx);
+});

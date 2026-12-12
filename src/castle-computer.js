@@ -146,12 +146,22 @@ export function commandCastleComputer(game, seat) {
   for (const [p] of game.commanderBases.entries()) {
     if (p === seat || !seatAllied(game, seat, p)) continue;
     const ally = game.hqFor(p);
-    if (ally && ally.hp < ally.maxHp * .8 && closest(center(ally), enemies, 14)) distressed.push(center(ally));
+    if (!ally || ally.hp >= ally.maxHp * .8 || !closest(center(ally), enemies, 14)) continue;
+    const point = center(ally);
+    if (distance2(hero, point) >= policy.reinforce ** 2) {
+      // A distant critical Keep gets the nearest available escort, so
+      // the other armies can keep fighting on their own fronts.
+      if (ally.hp >= ally.maxHp * .6) continue;
+      const available = game.heroes.filter((h, i) => i !== p && game.computerSeats[i]
+        && !h.dead && seatAllied(game, p, i) && game.stanceFor(i) !== 'defend');
+      if (closest(point, available) !== hero) continue;
+    }
+    distressed.push(point);
   }
-  const relief = closest(hero, distressed, policy.reinforce);
+  const relief = closest(hero, distressed);
   if (relief) {
     stance('guard');
-    return travel(hero, order, 'attack', relief);
+    return travel(hero, order, distance2(hero, relief) > HERO_VISION_RADIUS ** 2 ? 'move' : 'attack', relief);
   }
   if (game.castleRelations) {
     stance('guard');
