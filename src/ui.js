@@ -112,7 +112,6 @@ export class UI {
     this.cb = cb;
     this.nav = new NavRouter();
     this.shell = this.nav;
-    this.msgSeen = 0;
     this._contactTime = -1;
     this._stance = null;
     this._nearestContact = null;
@@ -3042,7 +3041,6 @@ export class UI {
   // ---------- in-game HUD ----------
 
   initHUD(game, p, character = null) {
-    this.msgSeen = 0;
     this._contactTime = -1;
     this._stance = null;
     this._nearestContact = null;
@@ -3790,23 +3788,50 @@ export class UI {
       }
     }
 
-    // Messages feed.
-    const feed = q('#messages');
-    for (const m of game.messages) {
-      const seq = m.seq ?? 0;
-      if (seq < this.msgSeen) continue;
-      this.msgSeen = seq + 1;
+    this._paintMessages(game, instantTownClaim && founding);
+  }
+
+  _paintMessages(game, choosingTown) {
+    const feed = this.root.querySelector('#messages');
+    if (game !== this._feedGame) {
+      this._feedGame = game;
+      this._feedTail = null;
+      this._seenMessages = new WeakSet();
+      this.msgSeen = 0;
+      feed.replaceChildren();
+      if (this._feedBanner != null) {
+        this.nav.dismissToast(this._feedBanner);
+        this._feedBanner = null;
+        this._paintToasts();
+      }
+    }
+    // Game.msg appends objects without sequence numbers. Follow the last
+    // object across front trims, falling back to identity if it disappeared.
+    const list = game.messages;
+    for (let i = list.lastIndexOf(this._feedTail) + 1; i < list.length; i++) {
+      const m = list[i];
+      if (m.seq != null) {
+        if (m.seq < this.msgSeen) continue;
+        this.msgSeen = m.seq + 1;
+      } else {
+        if (this._seenMessages.has(m)) continue;
+        this._seenMessages.add(m);
+      }
+      if (m.kind === 'bad') {
+        if (this._feedBanner != null) this.nav.dismissToast(this._feedBanner);
+        this._feedBanner = this.showBanner(m.text, 'bad');
+      }
       const div = document.createElement('div');
       div.className = 'msg ' + m.kind;
-      const townHint = instantTownClaim && founding && m.kind === 'info' && m.t === 0 && window.innerWidth <= 900;
+      const townHint = choosingTown && m.kind === 'info' && m.t === 0 && window.innerWidth <= 900;
       if (townHint) div.classList.add('town-hint');
       div.textContent = townHint ? 'Ride to a gold flag, then choose Claim to build your Keep.' : m.text;
       feed.appendChild(div);
       while (feed.children.length > 5) feed.removeChild(feed.firstChild);
       setTimeout(() => { div.classList.add('fade'); }, 6000);
       setTimeout(() => { div.remove(); }, 7000);
-      if (m.kind === 'bad') this.showBanner(m.text, 'bad');
     }
+    this._feedTail = list.at(-1);
   }
 
   // Rewriting the button every frame destroyed the element under the cursor
@@ -4100,6 +4125,7 @@ export class UI {
       this._toastTimers.delete(item.id);
       this._paintToasts();
     }, dur));
+    return item.id;
   }
 
   _paintToasts() {
