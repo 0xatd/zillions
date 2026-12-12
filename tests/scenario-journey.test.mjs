@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { customMapCatalog } from '../src/custom-map-catalog.js';
+import { CAULDRON_ID, CASTLE_FLAGSHIP_ID, SPILLWAY_ID, levelById } from '../src/config.js';
+import { LANE_DUEL_ID } from '../src/lane-test.js';
+import { TerrainField } from '../src/terrain.js';
+import { Game } from '../src/game.js';
+import { stateHash } from '../src/lockstep-hash.js';
+import { seedLineup, trialProgress } from '../src/scenario-journey.js';
+import { discardSolo, finishSolo, localScenario, nextScenario, saveSolo, soloRecord, soloSave, soloSummaries } from '../src/local-scenarios.js';
+
+function storage(t) {
+  const data = new Map([['zillions_save','campaign']]);
+  const original = Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  Object.defineProperty(globalThis,'localStorage',{ configurable: true, value: {
+    getItem: key => data.get(key) ?? null,
+    setItem: (key, value) => data.set(key, value),
+    removeItem: key => data.delete(key),
+  } });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else delete globalThis.localStorage;
+  });
+  return data;
+}
+function start(map, save) {
+  const level = levelById(map.level);
+  const field = new TerrainField(level.seed, level.theme, level);
+  const game = new Game(field, 'normal', save?.heroes || 'sniper', save?.snap, map.level, map.mode,
+    { rngSeed: 442, instantTownClaim: true, builderOpening: true });
+  game.inputLog = save?.log || [];
+  return game;
+}
+
+test('the public 13-map catalog has five independent paths and no forced crossover', () => {
+  const maps = customMapCatalog();
+  assert.deepEqual(maps.map(map => map.route.title), [
+    ...Array(5).fill('Sieges'), 'Iron Rain', 'Twin Outposts', ...Array(3).fill('Trials'), ...Array(3).fill('Survival'),
+  ]);
+  assert.equal(nextScenario(localScenario(1,'campaign')).level, 2);
+  assert.equal(nextScenario(localScenario(5,'campaign')), undefined);
+  assert.equal(nextScenario(localScenario(1,'survival')).level, CAULDRON_ID);
+  assert.equal(nextScenario(localScenario(CAULDRON_ID,'survival')).level, SPILLWAY_ID);
+  assert.equal(nextScenario(localScenario(9001,'labyrinth')).level, 9002);
+  assert.equal(localScenario(LANE_DUEL_ID,'campaign'), undefined);
+  assert.equal(localScenario(CASTLE_FLAGSHIP_ID,'battle-or-ally'), undefined);
+  assert.equal(localScenario(1,'daily'), undefined);
+});
+
+test('either fork of the labyrinth leaves four required chambers and does not count sealed ones', () => {
+  const game = start(localScenario(9001, 'labyrinth'));
+  assert.deepEqual(trialProgress(game), { total:4, cleared:0 });
+  const room = game.map.labyrinthLayout.rooms[2];
+  Object.assign(game.hero, { x:room.x, z:room.z });
+  game._updateLabyrinthEncounters(1 / 30);
+  assert.equal(game.labyrinthEncounters.filter(e => e.status === 'sealed').length, 1);
+  assert.deepEqual(trialProgress(game), { total:4, cleared:0 });
+  game.nests[0].alive = false;
+  assert.deepEqual(trialProgress(game), { total:4, cleared:1 });
+});
+
+test('a solo siege resumes without touching the campaign slot, and stale tabs cannot overwrite or clear it', t => {
+  const data = storage(t);
+  const map = localScenario(CASTLE_FLAGSHIP_ID, 'campaign');
+  const game = start(map);
+  game.foundCity(0);
+  for (let i=0; i<30; ++i) game.update(1/30);
+  const session = { map };
+  assert.ok(saveSolo(session, game));
+  const saved = soloSave(map);
+  assert.equal(saved.snap.rngSeed, game.rngSeed);
+  assert.equal(stateHash(start(map,saved)), stateHash(game));
+  assert.deepEqual(soloSummaries().map(s => s.map.id), [map.id]);
+  const stale = { ...session };
+  assert.ok(saveSolo(session, game));
+  assert.equal(saveSolo(stale,game), false);
+  discardSolo(stale);
+  assert.ok(soloSave(map));
+  discardSolo(session);
+  assert.deepEqual([...data], [['zillions_save','campaign']]);
+});
+
+test('incompatible, malformed and multiplayer saves are never offered to a solo player', t => {
+  const data = storage(t);
+  const map = localScenario(9001, 'labyrinth');
+  const game = start(map);
+  assert.ok(saveSolo({map},game));
+  const saved = soloSave(map);
+  const key = 'zillions:solo:' + map.id;
+  for (const change of [{ v:-1 }, { heroKeys:['scott','sniper'] }, { commanderBases:[{}] }, { mode:'daily' }, { level:1 }]) {
+    data.set(key, JSON.stringify({ ...saved, snap:{ ...saved.snap, ...change } }));
+    assert.equal(soloSave(map), null);
+  }
+  data.set(key, '{');
+  assert.equal(soloSave(map), null);
+  assert.equal(data.get('zillions_save'), 'campaign');
+});
+
+test('survival records are device-local per map and difficulty, and ties are not improvements', t => {
+  storage(t);
+  const map = localScenario(1,'survival');
+  const score = (threatLevel, diffKey = 'normal') => finishSolo({map}, {threatLevel,diffKey}, false);
+  assert.equal(score(4).best, 4);
+  assert.equal(score(4).improved, false);
+  assert.equal(score(2).best, 4);
+  assert.equal(score(5).improved, true);
+  assert.equal(score(3,'brutal').best, 3);
+  assert.equal(soloRecord(localScenario(SPILLWAY_ID,'survival'),'normal'), null);
+  assert.equal(soloRecord(map,'normal').plays, 4);
+  localStorage.setItem = () => { throw new Error('quota'); };
+  assert.equal(score(9).best, undefined);
+  assert.equal(soloRecord(map,'normal').best, 5);
+});
+
+test('Play this seed retains opposing teams, computer difficulty and all leaders without editing the recording', () => {
+  const spec = { difficulty:'normal', leaders:[
+    { k:'tynor', team:2 }, { k:'scott', team:2, computer:'casual' },
+    { k:'draco', team:1, computer:'brutal' }, { k:'sniper', team:1, human:true },
+  ] };
+  const lineup = seedLineup(spec);
+  assert.deepEqual(lineup.slice(0,3), spec.leaders.slice(0,3));
+  assert.deepEqual(lineup[3], { k:'sniper', team:1, computer:'normal' });
+  assert.equal(spec.leaders[3].human, true);
+  assert.deepEqual(seedLineup({ leaders:['scott'] }), [{ k:'scott' }]);
+});

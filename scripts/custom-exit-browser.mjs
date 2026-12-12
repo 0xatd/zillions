@@ -19,7 +19,7 @@ try{
  await p.reload({waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.__app?.ui);
  const loaded=await p.evaluate(()=>__app.profile.mmoCharacters.find(c=>c.name==='a beast'));assert.equal(loaded.classKey,'recon');
  await p.locator('#a-play').click();await p.locator('#cu-list button').filter({hasText:'Endless Siege'}).click();
- async function start(){await p.locator('#cu-join').click();await p.waitForFunction(()=>__app.game?.mode==='survival'&&!__app._preparingBattlefield,null,{timeout:120000});if(await p.locator('#mission-intro-skip').isVisible())await p.locator('#mission-intro-skip').click();}
+ async function start(){await p.locator(await p.locator('#cu-continue').isVisible()?'#cu-continue':'#cu-join').click();await p.waitForFunction(()=>__app.game?.mode==='survival'&&!__app._preparingBattlefield,null,{timeout:120000});if(await p.locator('#mission-intro-skip').isVisible())await p.locator('#mission-intro-skip').click();}
  async function returned(){await p.waitForFunction(()=>!__app.game&&__app.ui._lastScreen==='custom'&&__app.ui._selectedArcadeMap?.id==='survival-1');assert.equal(await p.locator('#screen-main').isVisible(),false);}
  await start();await p.keyboard.press('Escape');await p.locator('#p-quit').click();await returned();await p.screenshot({path:out+'/endless-return.png'});evidence.soloQuit='custom:survival-1';
  await start();await p.evaluate(()=>{const a=__app,g=a.game;g.over=true;g.won=false;a.ui.showEnd(false,g.stats,g.threatLevel,g.levelId,g.mode,0,{customBattle:true},g);});await p.locator('#b-restart').click();await returned();evidence.resultsBack='custom:survival-1';

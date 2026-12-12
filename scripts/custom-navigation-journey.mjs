@@ -22,7 +22,8 @@ try {
   await verifySocialEntry('Online —');
   const overworld = page.locator('#a-world');
   assert.equal(await overworld.isDisabled(), true);
-  assert.match(await overworld.innerText(), /Overworld\s+Coming soon/i);
+  assert.equal(await overworld.locator('span').textContent(), 'Overworld');
+  assert.equal(await overworld.locator('small').textContent(), 'Coming soon');
   const [worldPosition, customPosition] = await Promise.all([overworld.boundingBox(), page.locator('#a-play').boundingBox()]);
   assert.ok(worldPosition.y < customPosition.y);
   await page.locator('#a-play').click();

@@ -1,3 +1,4 @@
+import { trialProgress } from './scenario-journey.js';
 import { simulationCoordinate } from './simulation-coordinate.js';
 import { authoredWardKey, fortificationFamily, normalizeRaiseGroup, sharedAuthoredWard, validFortificationIds } from './fortification-group.js';
 import { bannerHero } from './briarford.js';
@@ -1168,8 +1169,8 @@ export class Game {
     this.labyrinthEncounters = (this.map.labyrinthLayout?.encounters || []).map((e) => ({
       key: e.key, nest: e.nest, status: 'waiting', wave: 0, waveT: 0,
     }));
-    const chambers = this.liveNests();
-    this.msg(`🌀 The labyrinth opens. ${chambers} brood chambers stand between you and its champion — raze each one, take its blessing, and keep moving. ${this.lives} lives.`, 'info');
+    const { total } = trialProgress(this);
+    this.msg(`🌀 Choose one path at each fork. Clear ${total} chambers and defeat the champion. ${this.lives} lives.`, 'info');
   }
 
   // The start sanctuary: of the flattened sites the terrain offers, take the

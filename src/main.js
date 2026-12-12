@@ -156,6 +156,8 @@ import {
   buildShareReplay, leaderKey, openReplay, playReplayTo, replayIdFromLocation,
   replayProblem, shareReplayPath,
 } from './share-replay.js';
+import { discardSolo, finishSolo, localScenario, saveSolo, soloSave } from './local-scenarios.js';
+import { seedLineup } from './scenario-journey.js';
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey, screenShakeLevel } from './keybinds.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
@@ -591,6 +593,9 @@ class App {
       onCustomCreate: (options) => this.createCustomGame(options),
       onCustomJoin: (room) => this.joinOnlineGame(room),
       onCustomPlay: (map) => this.playArcadeMap(map),
+      onContinueSolo: map => this._continueSolo(map),
+      canSaveSolo: () => !!this._soloSession,
+      onNextScenario: () => this._nextScenario(),
       onLocalLobby: (map, slots) => this.openLocalLobby(map, slots),
       onHostSlot: (seat, slot) => this._setHostSlot(seat, slot),
       onChatSend: (text) => this._sendLobbyChat(text),
@@ -687,6 +692,9 @@ class App {
       this.profile.lastHero = initialCharacter.proxyHero;
     }
     this.autosaveT = 20;
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this._soloSession) this._autosave(true);
+    });
     window.addEventListener('beforeunload', () => {
       this._autosave(true);
       // A refresh is also an unload. Publishing close/leave here races the
@@ -745,6 +753,7 @@ class App {
     if (this.profile.lastHero && !this.ui._customBattle) this.ui.preselectHero(this.profile.lastHero);
     const save = this._loadSave();
     if (save) this.ui.setContinue(save.snap);
+    this.ui.refreshSoloSaves();
     this.showLoginBackdrop();
     this._initAuth();
 
@@ -1449,7 +1458,7 @@ class App {
     const level = levelById(levelId);
     if(level.castleTrial || level.laneTest)this._customBattle=true; // never grant campaign progression or rewards
     const seed = snap ? snap.seed : daily ? daily.mapSeed : level.seed;
-    const heroKeys = snap ? snap.heroKeys : daily ? daily.hero : mp ? mp.heroes
+    const heroKeys = snap ? localLineup || snap.heroKeys : daily ? daily.hero : mp ? mp.heroes
       : localLineup ? localLineup
       : (this.ui._localHostSetup || (this._shareLobby?.custom && this.mpRole === 'host')) ? this._gameLineup(heroKey) : { k: heroKey, camp: this.campFor(heroKey) };
     // The base culture: a resumed run keeps its own, a guest takes the host's,
@@ -1660,6 +1669,8 @@ class App {
     if (this.ui.setControlMode) this.ui.setControlMode();
     this.ui.showFieldBanner(replay
       ? `${level.name} — replay. Pause, change speed, or scrub. Follow the leader, or fly the camera.`
+      : snap && this._customBattle && !mp
+      ? `${level.name} · Solo run resumed.`
       : level.conquest
       ? 'Capture a post to send reinforcements. Destroy the rival Keep to win.'
       : level.laneDuel
@@ -1670,10 +1681,12 @@ class App {
       ? `${level.name} — explore the landscape and choose a founding pocket. No enemy waves in this pass.`
       : mode === 'daily'
       ? `${level.name} — DAILY SIEGE. Same map, same waves, same modifiers for every commander today.`
+      : level.kitHold
+      ? `${level.name} — Your Keep is ready. Defend the gates and reinforce your walls.`
       : mode === 'survival'
       ? `${level.name} — SURVIVAL. The siege never stops. A boss walks every fifth surge. How long can you last?`
       : mode === 'labyrinth'
-      ? `${level.name} — raze every brood chamber, take its blessing, and kill ${level.boss.icon} ${level.boss.name} at the bottom. ${this.game.lives} lives.`
+      ? `${level.name} · Defeat ${level.boss.name} in the Sunless Throne.`
       : mode === 'battle-or-ally' && level.castleFlagship
       ? 'Hold a ruin for 15 seconds to found your Keep. Survive the invasion and destroy rival Keeps.'
       : this.game.ironRain && !level.castleFlagship
@@ -1691,7 +1704,8 @@ class App {
     }
     // Opening lessons open on arrival, not on the first wave: the frame loop
     // starts them on the first frame the mission intro is gone.
-    this._pendingLessons = !replay && !level.laneTest && this.mpRole !== 'spectator';
+    this._pendingLessons = !replay && !level.laneTest && !level.kitHold
+      && !(snap && this._customBattle) && this.mpRole !== 'spectator';
   }
 
   // The first lesson fires on 'Enter battlefield' (or the intro's own end).
@@ -1829,7 +1843,7 @@ class App {
       }
       setActiveCulture(cultureKey(opened.replay.culture));
       // The recorded heroes' models load under the same label as the kit.
-      const replayHeroes = fieldedHeroNames(opened.replay.heroes).filter((name) => name !== 'nightshed' && !marineHeroLoaded(name));
+      const replayHeroes = fieldedHeroNames(opened.replay.leaders).filter((name) => name !== 'nightshed' && !marineHeroLoaded(name));
       if (replayHeroes.length) this.ui.setDeploymentLoading(true, null, 'Loading replay heroes');
       await Promise.all([loadKitCulture(cultureKey(opened.replay.culture)), this._loadArt({ heroes: replayHeroes })]);
       this._match = null;
@@ -1985,6 +1999,8 @@ class App {
     this.ui.hideReplayBar();
     this._clearWorldMeshes();
     this._startingSeedRun = true;
+    this.ui._localHostSetup = false;
+    this.ui._customBattle = spec.mode !== 'daily' && !spec.worldArmy?.length;
     this._forcedSeed = spec.mode === 'daily' ? null : (spec.seed >>> 0);
     this.ui.selectedCulture = spec.culture;
     setActiveCulture(cultureKey(spec.culture));
@@ -2001,7 +2017,11 @@ class App {
       this.ui.selectedLevel = spec.levelId;
       this.ui.selectedDiff = spec.difficulty;
       this.ui.selectedHero = hero;
-      await this.startGame(spec.difficulty, hero);
+      const lineup = seedLineup(spec);
+      await this.startGame(spec.difficulty, hero, null, null, lineup);
+      if (spec.leaders.slice(1).some(seat => !seat.computer)) {
+        this.ui.showFieldBanner('You control the first hero. Computers fill the other player seats.', '', 6000);
+      }
     } catch (error) {
       this._seedRun = false;
       this.ui.showBanner('That seed could not be started.', 'bad', 4000);
@@ -2679,12 +2699,13 @@ class App {
       [62, `🔧 Click a damaged building and choose Repair. Select a tower and press ${tower} to change what it shoots.`],
     ];
     // The labyrinth trials have no colony, no gold and no army: base-building
-    // advice there is noise. Give them their own three opening notes.
+    // advice there is noise. Give them their own opening notes.
     const center = keyLabel(binds.camera_center);
+    const touch = window.matchMedia('(pointer: coarse)').matches;
     const labSteps = [
-      [1.5, '🕹️ Right-click the ground to move. Right-click an enemy to attack-move. Hold SHIFT to sprint.'],
-      [6, `🌀 No colony and no army in this trial — just you. Your abilities stay on their keys, and ${center} brings the camera back to you.`],
-      [16, '⚔️ Every brood chamber is guarded. Raze each one, take its blessing, and keep moving: the champion waits below.'],
+      [5, touch ? 'Tap open ground to move. Tap a visible enemy and choose Attack.'
+        : `Right-click to move or attack. Hold Shift to sprint. Press ${center} to find your hero.`],
+      [14, 'Break a chamber’s heart to earn a blessing. At each fork, entering a room seals the other path.'],
     ];
     this._tut = { steps: this.game?.mode === 'labyrinth' ? labSteps : steps, i: 0 };
   }
@@ -2847,11 +2868,19 @@ class App {
     if (game && !game.over) {
       const diff = game.diffKey || 'normal';
       // A rematch bypasses setup. Restart from Pause must retain its bots too.
-      const lineup = this._customBattle && (game.level?.conquest || isBotSiege(game)) ? structuredClone(game.heroSetups) : null;
+      const lineup = this._customBattle && game.heroSetups.length > 1 ? structuredClone(game.heroSetups) : null;
       const hero = lineup?.[0].k || this.ui.selectedHero;
       const mode = game.mode;
       const level = game.levelId;
+      const session = this._soloSession;
+      if (session) discardSolo(session);
+      const seedRun = this._seedRun;
       this._leaveSoloMatch();
+      if (session) this._soloSession = { map: session.map };
+      if (seedRun) {
+        this._startingSeedRun = true;
+        this._forcedSeed = game.rngSeed;
+      }
       this.ui.selectedMode = mode;
       this.ui.selectedLevel = level;
       this.startGame(diff, hero, null, null, lineup);
@@ -2924,6 +2953,8 @@ class App {
   _quitToMenu() {
     if (this.netMode || this.onlineMode || this.lobby?.game) return this._leaveOnlineMatch();
     const custom = this._customBattle;
+    if (this._soloSession && !this.game?.over && !this._autosave(true)
+        && !window.confirm('This browser could not save your run. Quit anyway and lose the latest progress?')) return;
     this._leaveSoloMatch(custom ? 'custom' : 'characters');
     if (custom) { this._customBattle=false; return this._openCustomGames(); }
     this.ui._playTab = 'campaign';
@@ -2931,6 +2962,7 @@ class App {
   }
 
   _leaveSoloMatch(destination = 'characters') {
+    this._soloSession = null;
     this._loadingZoom = false;
     this.paused = false;
     this.missionIntro = null;
@@ -3434,8 +3466,17 @@ class App {
       }
       if (hostMatch) await this._launchHostMatch(difficulty, hero, mode);
       else {
+        const map = this._isCustomBattle() && !this.mpRole && !this.lobby?.game && !this._shareLobby
+          && !localLineup && (!this.ui._localHostSetup || this._gameLineup(hero).length === 1)
+          && localScenario(this.ui.selectedLevel, mode);
+        const save = map && soloSave(map);
+        if (save && !window.confirm(`Start ${map.name} over? This replaces its unfinished solo run on this device.`)) {
+          this.ui._clearBusy();
+          return;
+        }
         this._sealShareLobby();
         await this.startGame(difficulty, hero, null, null, localLineup);
+        this._soloSession = map && this.game?.heroKeys.length === 1 ? { map, when: save?.when } : null;
       }
     } catch (err) {
       this.ui._clearBusy();
@@ -3633,6 +3674,21 @@ class App {
   // host frame hitch becomes a stall broadcast to all guests, and stringify +
   // localStorage on the hot path was a guaranteed periodic hitch.
   _autosave(force = false) {
+    if (this._customBattle && this._soloSession && this.game && !this.netMode && !this.replay && !this._seedRun && !this.game.over) {
+      const session = this._soloSession;
+      const persist = () => {
+        if (session !== this._soloSession || !this.game || this.game.over) return;
+        const saved = saveSolo(session, this.game);
+        if (!saved && !session.warned) {
+          session.warned = true;
+          this.ui.showBanner('Solo save failed. Check browser storage and close other tabs playing this map.', 'bad', 6500);
+        }
+        return saved;
+      };
+      if (!force && typeof requestIdleCallback === 'function') requestIdleCallback(persist, { timeout: 3000 });
+      else return persist();
+      return;
+    }
     if (!this.game || this._customBattle || this.replay || this._seedRun || this.game.over || this.game.mode === 'daily' || this.mpRole === 'guest' || this.mpRole === 'spectator') return;
     if (!force && this.paused) return;
     try {
@@ -3804,6 +3860,10 @@ class App {
     if (this.mpRole === 'spectator') return;
     if (this._customBattle) {
       this._endExtras = { customBattle:true, local:true, grants:[], quests:[] };
+      if (this._soloSession && !this.netMode && !this.replay && !this._seedRun) {
+        this._endExtras.solo = finishSolo(this._soloSession, this.game, won);
+        this._soloSession = null;
+      }
       this._netPumpStop();
       this.lobby?.setMatchActive(false);
       if (this.lobby?.game && this.mpRole === 'host') this.lobby.endGame();
@@ -4131,6 +4191,42 @@ class App {
     }
   }
 
+  async _continueSolo(map) {
+    if (this._startLock || this.game || this.netMode || this.lobby?.game || this.mpRole || this._shareLobby) return;
+    const save = soloSave(map);
+    if (!save) {
+      this.ui.showBanner('This solo save is no longer available.', 'bad', 4500);
+      this.ui.refreshSoloSaves();
+      return;
+    }
+    this._startLock = true;
+    const { snap } = save;
+    this._worldEncounter = null;
+    this.ui._localHostSetup = false;
+    this.ui._customBattle = true;
+    this.ui.selectScenario(map);
+    this.ui.selectedMode = snap.mode;
+    this.ui.selectedLevel = snap.level;
+    this.ui.selectedCulture = snap.culture;
+    this.ui.preselectHero(snap.heroKeys[0]);
+    this.ui._chooseDifficulty(snap.diff);
+    // Resume only the local roster and log. Never hydrate a ticket, account
+    // encounter or room identifier from a custom save.
+    this._resumeMatch = { seed: snap.rngSeed, heroes: save.heroes, log: Array.isArray(save.log) ? save.log : null };
+    try {
+      await this.startGame(snap.diff, null, null, snap, save.heroes);
+      this._soloSession = { map, when: save.when };
+    } catch (error) {
+      this._resumeMatch = null;
+      this._leaveSoloMatch('custom');
+      this._openCustomGames();
+      this.ui.showBanner('This run could not be restored. The saved copy is unchanged.', 'bad', 6000);
+      console.warn('custom restore failed', error);
+    } finally {
+      this._startLock = false;
+    }
+  }
+
   async continueGame() {
     const save = this._loadSave();
     if (!save) return;
@@ -4434,13 +4530,14 @@ class App {
       if (lobby.custom) this.ui.preselectHero(lobby.seats.find(s=>s.host)?.hero);
       if (lobby.started) {
         // A saved lobby is not a running host simulation. End this invite
-        // rather than advertise an unrejoinable match; keep the autosave
-        // available through the ordinary solo Resume path.
+        // rather than advertise an unrejoinable match. Custom rooms have no solo autosave.
         this._shareLobby = closeLobby(this._shareLobby, Date.now());
         this._bindShareTransport('host');
         this._sharePublishLobby();
         this._leaveShareLink();
-        this.ui.showBanner('The invite ended when the host refreshed. Resume your saved siege from Play Solo.', '', 8000);
+        this.ui.showBanner(lobby.custom
+          ? 'Refreshing ended the shared match. Host a new game to invite your friends again.'
+          : 'The invite ended when the host refreshed. Resume your saved siege from Play Solo.', '', 8000);
         return;
       }
       this.ui.showSetup({ mode: lobby.mode || 'campaign', share:true, custom:!!lobby.custom || isLocalCastleTrial(lobby.level) });
@@ -6978,6 +7075,18 @@ class App {
     this.ui._showScreen('custom');
     this._renderCustomBrowser();
     return this.playArcadeMap({ level: game.levelId, mode: game.mode, localLineup: lineup });
+  }
+
+  _nextScenario() {
+    const next = this._endExtras?.solo?.next;
+    if (this._startLock || this.ui._lastScreen !== 'results' || !this.game?.over || this.netMode || !next) return;
+    const previous = this.game;
+    this._leaveSoloMatch('custom');
+    this.ui.selectScenario(next);
+    this.ui.preselectHero(previous.heroKeys[0]);
+    this.ui._showScreen('custom');
+    this._renderCustomBrowser();
+    return this.playArcadeMap(next);
   }
 
   playArcadeMap(map) {

@@ -1,11 +1,14 @@
 import { CUSTOM_LEVELS, LABYRINTH_LEVELS, LEVELS, CASTLE_FLAGSHIP_ID, CAULDRON_ID, SPILLWAY_ID, levelById } from './config.js';
 import { LANE_DUEL_ID } from './lane-test.js';
+import { scenarioCollections } from './scenario-journey.js';
 import { combinedArmsFor } from './combined-arms.js';
 
 const CAMPAIGN_DESCRIPTIONS = {
   1: 'Build a frontier fortress, hold the forest approaches, then lead your army against three hives.',
   2: 'Fortify a river bend, then choose between safe nearby income and richer deposits farther from your defenses.',
   3: 'Defend an exposed industrial outpost. Shift your hero and reserves between separated enemy approaches.',
+  4: 'Scout the hollows before committing your army. Break four hives and stop the Gravelord from raising the dead.',
+  5: 'Defend the three passes across the rift. Destroy five hives and bring down the Zillion.',
 };
 
 // Scripted scenario forces are separate from the computer commanders a host can seat.
@@ -57,7 +60,7 @@ export function customMapCatalog({ includeLocal = false } = {}) {
       localOnly: !level.laneTest && !level.castleTrial && !level.castleFlagship,
       laneRules: !!level.laneTest,
       rulesets: level.laneTest ? LANE_RULES : level.castleFlagship ? IRON_RAIN_RULES : null,
-      description: level.blurb,
+      description: level.laneTest ? 'Start with a Keep and troops. Escort your first wave down the lane to destroy the East Outpost.' : level.blurb,
     })),
     ...LABYRINTH_LEVELS.map(level => ({
       id: `labyrinth-${level.id}`,
@@ -65,7 +68,7 @@ export function customMapCatalog({ includeLocal = false } = {}) {
       mode: 'labyrinth',
       name: level.name,
       players: '1–3',
-      description: level.blurb || level.desc || 'Descend into a compact hero trial.',
+      description: `Lead your hero without a base. Choose a path at two forks, clear four chambers and defeat ${level.boss.name}.`,
     })),
     {
       id: 'survival-1',
@@ -82,7 +85,7 @@ export function customMapCatalog({ includeLocal = false } = {}) {
       name: 'The Cauldron',
       players: '1–4',
       format: 'Prebuilt hold · four lanes',
-      description: levelById(CAULDRON_ID).blurb,
+      description: 'A fortress stands ready. Move between its four gates to stop the horde. Climb the ramps to fight from the walls.',
     },
     {
       id: `survival-${SPILLWAY_ID}`,
@@ -91,10 +94,10 @@ export function customMapCatalog({ includeLocal = false } = {}) {
       name: 'The Spillway',
       players: '1–4',
       format: 'Ridge and river hold · four lanes',
-      description: levelById(SPILLWAY_ID).blurb,
+      description: 'Begin on a fortified ridge. Defend the bridge and causeway, then fall back when swarms climb the walls.',
     },
   ];
-  return maps.map(map => {
+  return scenarioCollections(maps).map(map => {
     const arsenal = combinedArmsFor(map.level, map.mode);
     return {
       ...map,

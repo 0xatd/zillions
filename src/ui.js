@@ -13,6 +13,8 @@ import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
 import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit, normalizeHostSlots, siegeLobbySides } from './lobby-computers.js';
 import { customMapCatalog, roomMapName, scriptedOpponent } from './custom-map-catalog.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
+import { soloRecord, soloSummaries } from './local-scenarios.js';
+import { trialProgress } from './scenario-journey.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
 import { expansionRadius } from './castle-expansions.js';
 import { claimState, nearbyTownClaim } from './claim.js';
@@ -389,11 +391,13 @@ export class UI {
       this._renderCustomRows();
       if (view === 'rooms') this.cb.onCustomRefresh?.();
     };
+    q('#cu-browse').onclick = () => q('#cu-maps-view').click();
+    q('#cu-bots').onclick = () => { if (this.selectLongSiege()) this.openCastleBots(); };
     q('#cu-refresh').onclick = () => this.cb.onCustomRefresh && this.cb.onCustomRefresh();
     q('#cu-search').oninput = () => this._renderCustomRows();
     for (const filter of this.root.querySelectorAll('.custom-filter')) filter.onclick = () => {
       this._setCustomFilter(filter.dataset.filter);
-      this._renderCustomRows();
+      this._renderCustomRows(true);
     };
     q('#cu-rules').onchange = (event) => {
       if (!this._selectedArcadeMap) return;
@@ -905,7 +909,10 @@ export class UI {
   }
 
   _paintScreen(name) {
-    if (name === 'account') this._syncSiegeTitle?.();
+    if (name === 'account') {
+      this._syncSiegeTitle?.();
+      this.refreshSoloSaves();
+    }
     // One Friends trigger, in the header while browsing, global elsewhere.
     const social=this.root.querySelector('#social-entry'), slot=this.root.querySelector('#cu-social-area');
     if (name==='custom' && social && slot && social.parentNode!==slot) slot.append(social);
@@ -987,6 +994,7 @@ export class UI {
     }
     this._syncCustomPicks();
     this._refreshMatchOptions();
+    if (this._lastScreen === 'custom') this._refreshMapRecords();
     this.cb.onDifficultyPick?.(key);
   }
 
@@ -1105,6 +1113,7 @@ export class UI {
       card.onmouseenter=e=>{if(!window.matchMedia('(hover: none)').matches)this._showTip(e,this._heroTip(h));};
       card.querySelector('.hface')?.classList.remove('hidden');
     }
+    this.refreshSoloSaves();
     this._customHost = hostName;
     this._loadHeroPortraits();
     this._customGames = offline ? [] : games;
@@ -1170,6 +1179,40 @@ export class UI {
     }
   }
 
+  refreshSoloSaves() {
+    this._soloSaves = soloSummaries();
+    const save = this._soloSaves[0];
+    const button = this.root.querySelector('#a-continue');
+    if (!button) return;
+    button.hidden = !save;
+    if (save) {
+      button.textContent = 'Continue · ' + save.map.name.replace(/^(Iron Rain — |Lane Test — |Trial of the )/, '');
+      button.title = `${HEROES[save.hero].name} · ${DIFFICULTY[save.diff].label} · ${formatTime(save.time)} on this device`;
+      button.onclick = () => this.cb.onContinueSolo?.(save.map);
+    }
+  }
+
+  _refreshMapRecords() {
+    const map = this.selectedLobbyMap();
+    const line = this.root.querySelector('#cu-record');
+    if (!line || !map) return;
+    const record = soloRecord(map, this.selectedDiff);
+    line.hidden = !record;
+    if (!record) return;
+    const label = map.mode === 'survival' ? 'Best threat ' + record.best : record.cleared ? 'Cleared' : 'Uncleared';
+    line.textContent = `${label} · ${record.plays} solo ${record.plays === 1 ? 'run' : 'runs'} on ${DIFFICULTY[this.selectedDiff].label}`;
+  }
+
+  selectScenario(map) {
+    this._customInitialized = true;
+    this._customQueries ||= {};
+    this._customQueries.maps = this.root.querySelector('#cu-search').value = '';
+    this._customView = 'maps';
+    this._setCustomFilter('all');
+    this._selectedArcadeMap = map;
+    if (map.rulesets) (this._pickedMapRules ||= {})[map.id] = map.rulesets[0].key;
+  }
+
   selectLongSiege() {
     const siege = this._arcadeMaps().find(map => map.level === CASTLE_FLAGSHIP_ID);
     if (!siege?.supportsSolo) return null;
@@ -1186,7 +1229,7 @@ export class UI {
     return this.selectedLobbyMap();
   }
 
-  _renderCustomRows() {
+  _renderCustomRows(selectFirst = false) {
     const rooms = this._customView === 'rooms';
     this.root.querySelector('#screen-custom').classList.toggle('cu-rooms', rooms);
     for (const view of ['maps', 'rooms']) this.root.querySelector('#cu-'+view+'-view').setAttribute('aria-pressed', String(view === (rooms ? 'rooms' : 'maps')));
@@ -1207,15 +1250,15 @@ export class UI {
     // A reserved category is not a promise that CCD is available to launch.
     this.root.querySelector('[data-filter="iron-rain"]').hidden=!catalog.some(map=>customCategory(map.mode,levelById(map.level))==='iron-rain');
     const maps = catalog.filter((map) => {
-      if (this._customFilter !== 'all' && customCategory(map.mode,levelById(map.level)) !== this._customFilter) return false;
+      if (this._customFilter !== 'all' && map.route?.key !== this._customFilter) return false;
       const variants = map.rulesets?.map(rule => rule.label).join(' ') || '';
-      return !mapQuery || `${map.name} ${variants} ${this._modeLabel(map.mode,map.level)} ${levelById(map.level)?.castleFlagship ? 'Custom Castle Defense CCD' : ''}`.toLowerCase().includes(mapQuery);
+      return !mapQuery || `${map.name} ${map.route?.title || ''} ${map.route?.role || ''} ${variants} ${this._modeLabel(map.mode,map.level)} ${levelById(map.level)?.castleFlagship ? 'Custom Castle Defense CCD' : ''}`.toLowerCase().includes(mapQuery);
     });
     const featured = maps.find(map => map.level === CASTLE_FLAGSHIP_ID);
     this.root.querySelector('#cu-feature').hidden = rooms || !!mapQuery || !featured?.supportsSolo;
     this.root.querySelector('#cu-siege-host').hidden = !featured?.supportsHosting;
     // A filtered-out map must not stay playable.
-    this._selectedArcadeMap = maps.find((map) => map.id === this._selectedArcadeMap?.id) || null;
+    this._selectedArcadeMap = maps.find((map) => map.id === this._selectedArcadeMap?.id) || (selectFirst && maps[0]) || null;
     this._customThumbObserver?.disconnect();
     if (!this._customThumbObserver && typeof IntersectionObserver === 'function') {
       this._customThumbObserver = new IntersectionObserver((entries, observer) => {
@@ -1231,7 +1274,10 @@ export class UI {
       const row = document.createElement('button');
       row.type = 'button';
       row.className = `custom-map-row${this._selectedArcadeMap?.id === map.id ? ' selected' : ''}`;
-      row.innerHTML = `<span class="custom-map-icon" aria-hidden="true"><canvas width="48" height="48"></canvas></span><span><b>${escapeHtml(map.name)}</b><small>${this._modeLabel(map.mode,map.level)}</small></span><span class="custom-player-count" aria-label="Players ${map.players}">${map.players}</span>`;
+      const route = map.route;
+      const routeLabel = route ? `${route.title}${route.total > 1 ? ' ' + route.number + '/' + route.total : ''}` : this._modeLabel(map.mode,map.level);
+      const saved = this._soloSaves?.some(save => save.map.id === map.id);
+      row.innerHTML = `<span class="custom-map-icon" aria-hidden="true"><canvas width="48" height="48"></canvas></span><span><b>${escapeHtml(map.name)}</b><small>${routeLabel} · ${saved ? 'Saved here' : escapeHtml(route?.role || map.rules || '')}</small></span><span class="custom-player-count" aria-label="Players ${map.players}">${map.players}</span>`;
       row.setAttribute('aria-pressed', String(map.id === this._selectedArcadeMap?.id));
       row.onclick = () => { this._selectedArcadeMap = map; this._renderCustomRows(); box.querySelector('.selected')?.focus({preventScroll:true}); };
       box.appendChild(row);
@@ -1250,6 +1296,7 @@ export class UI {
       return `${game.name} ${game.host_name} ${setup.mapName} ${setup.mode} ${setup.difficulty}`.toLowerCase().includes(roomQuery);
     });
     // Refresh and search must drop a room that is no longer listed.
+    this.root.querySelector('#cu-empty').hidden = !rooms || !!this._customLoading || games.length > 0 || !catalog.some(map => map.level === CASTLE_FLAGSHIP_ID);
     this._selectedCustomGame = games.find((game) => game.id === this._selectedCustomGame?.id) || null;
     liveBox?.replaceChildren();
     for (const game of games) {
@@ -1269,6 +1316,11 @@ export class UI {
     const map = this.selectedLobbyMap();
     const game = this._selectedCustomGame;
     this.root.querySelector('#cu-detail').classList.toggle('cu-no-room', rooms && !game);
+    const resume = this.root.querySelector('#cu-continue');
+    const save = !rooms && map && this._soloSaves?.find(item => item.map.level === map.level && item.map.mode === map.mode);
+    resume.hidden = !save;
+    resume.onclick = save ? () => this.cb.onContinueSolo?.(save.map) : null;
+    if (save) resume.textContent = `Continue · ${HEROES[save.hero].name} · ${DIFFICULTY[save.diff].label} · ${formatTime(save.time)}`;
     if (detail) {
       const showGame = rooms && game;
       const roomSetup = showGame ? publicRoomSetup(game) : null;
@@ -1279,10 +1331,13 @@ export class UI {
       detail.innerHTML = showGame
         ? `${overline('LOBBY')}<h2>${escapeHtml(game.name || 'Game')}</h2><p>${escapeHtml(roomSetup.mapName)} · ${(DIFFICULTY[roomSetup.difficulty] || DIFFICULTY.normal).label}</p><dl><div><dt>HOST</dt><dd>@${escapeHtml(game.host_name || 'unknown')}</dd></div><div><dt>PLAYERS</dt><dd>${game.players || 1}/${game.max_players || 4}</dd></div></dl>`
         : rooms ? '<h2>Join a lobby</h2><p>Select a listed lobby, or use an invite code.</p>' : map
-          ? `${overline(this._modeLabel(map.mode,map.level))}<div class="custom-map-preview"></div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p>${map.rules ? `<p class="custom-map-rules">${escapeHtml(map.rules)}</p>` : ''}<dl><div><dt>MODE</dt><dd>${this._modeLabel(map.mode,map.level)}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div></dl>`
+          ? `${overline(map.route ? map.route.title + (map.route.total > 1 ? ' · ' + map.route.number + ' of ' + map.route.total : '') : this._modeLabel(map.mode,map.level))}<div class="custom-map-preview"></div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p><p id="cu-record" hidden></p>${map.rules ? `<p class="custom-map-rules">${escapeHtml(map.rules)}</p>` : ''}<dl><div><dt>MODE</dt><dd>${this._modeLabel(map.mode,map.level)}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div></dl>`
           : '<span class="modeeyebrow">MAP</span><h2>Choose a map</h2><p>Pick a map and a mode, then play alone or with a friend.</p>';
     }
-    if (map && !rooms) this._customMapPreview(map.level);
+    if (map && !rooms) {
+      this._customMapPreview(map.level);
+      this._refreshMapRecords();
+    }
     this.root.querySelector('#cu-invite').disabled = !map?.supportsHosting;
     const rules = this.root.querySelector('#cu-rules');
     const options = map?.rulesets;
@@ -1298,7 +1353,11 @@ export class UI {
     const stage = this.root.querySelector('#cu-stage');
     stage.hidden = rooms || !map || map.level === LANE_DUEL_ID || lobbySeatLimit(map.level, map.mode) < 2;
     if (play) {
-      play.textContent = map?.level === LANE_DUEL_ID ? 'Set up duel' : 'Play solo';
+      play.textContent = save ? 'Start over' : map?.level === LANE_DUEL_ID ? 'Set up duel' : 'Play solo';
+      play.classList.toggle('primary', !save);
+      resume.classList.toggle('primary', !!save);
+      stage.classList.toggle('primary', !!map && !map.supportsSolo);
+      play.hidden = map?.mode === 'battle-or-ally';
       play.disabled = !map?.supportsSolo;
     }
     if (host) { host.textContent = 'Host game'; host.disabled = !map?.supportsHosting; }
@@ -3588,6 +3647,8 @@ export class UI {
     // Threat: the clock that replaced nightfall. The bar inside the chip fills
     // toward the next surge, so "something is coming" is always legible.
     const labyrinth = game.mode === 'labyrinth';
+    q('#r-gold').classList.toggle('hidden', labyrinth);
+    q('#r-army').classList.toggle('hidden', labyrinth);
     const held = game.heldNodes ? game.heldNodes() : 0;
     const nests = game.liveNests ? game.liveNests() : 0;
     const frac = Math.max(0, Math.min(1, (game.threat || 0) % 1));
@@ -3599,7 +3660,8 @@ export class UI {
     const raiders = soloLongSiege && game.zombies.some(zombie => zombie.wave && !zombie.dead);
     const specialist = siege.filter(front => front.roster && front.seconds <= 7).sort((a, b) => a.seconds - b.seconds)[0];
     const clock = game.waveClock?.();
-    q('#r-day').innerHTML = game.level.terrainStudy ? '<b>Terrain exploration</b>' : founding
+    const outposts = game.level.laneTest && !game.level.conquest;
+    q('#r-day').innerHTML = outposts ? (game.level.laneDuel ? '<b>Duel</b>' : '<b>Lane practice</b>') : game.level.terrainStudy ? '<b>Terrain exploration</b>' : founding
       ? game.castleCapture ? '<b>Scout a ruin</b>' : longSiege ? (choosingTown && !q('#site-claim').hidden ? '<b>At a gold flag</b>' : '<b>Find a gold flag</b>') : '🏳️ <b>Claim your ground</b>'
       : game.ironRain?.prep > 0
         ? `<b>Prepare ${Math.ceil(game.ironRain.prep)}s${baseCount}</b>`
@@ -3617,7 +3679,7 @@ export class UI {
                 ? `<b>Muster ${launch}s${baseCount}</b>`
               : raiders ? '<b>Raiders on the field</b>'
               : `<b>Threat ${game.threatLevel}</b><i class="threatbar" style="--f:${(frac * 100).toFixed(0)}%"></i>`;
-    q('#r-day').title = specialist
+    q('#r-day').title = outposts ? 'Escort your troops across the lane.' : specialist
       ? specialist.roster.response
       : soloLongSiege && launch !== null
         ? `Next launch in ${launch}s from ${siege.length} marked ${siege.length === 1 ? 'front' : 'fronts'}. Raiders march from the marked strongholds after launching.`
@@ -3625,10 +3687,15 @@ export class UI {
     q('#r-day').classList.toggle('danger', !!game.finalStand || frac > 0.85 || (launch !== null && launch <= 10));
     // In the labyrinth the front is chambers and lives, not nodes and camps.
     if (labyrinth) {
-      const chambers = game.nests.filter((n) => !n.offMap).length;
-      q('#r-front').innerHTML = `🌀 <b>${chambers - nests}</b>/${chambers} · ❤️ <b>${game.lives}</b>`;
+      const { cleared, total } = trialProgress(game);
+      q('#r-front').innerHTML = `Chambers <b>${cleared}/${total}</b> · ❤️ <b>${game.lives}</b>`;
       q('#r-front').title = 'Brood chambers razed · shared lives left';
       q('#r-front').classList.toggle('danger', game.lives === 0);
+    } else if (outposts) {
+      const objective = game.level.laneDuel ? (p === 0 ? 'East Keep' : 'West Keep') : 'East Outpost';
+      q('#r-front').textContent = 'Destroy ' + objective;
+      q('#r-front').title = 'Defend your Keep and destroy the ' + objective + '.';
+      q('#r-front').classList.remove('danger');
     } else if (game.soloCastleExpansion) {
       const count = game.castleExpansions.filter(post => post.state === 'held').length;
       q('#r-front').innerHTML = `Outposts <b>${count}</b> · Hives <b>${nests}</b>`;
@@ -3636,6 +3703,7 @@ export class UI {
       q('#r-front').classList.remove('danger');
     } else {
       const total = game.activeNodes ? game.activeNodes().length : game.nodes.length;
+      q('#r-front').title = 'Lane nodes held and active hives';
       q('#r-front').innerHTML = `Nodes <b>${held}</b>/${total} · Hives <b>${nests}</b>`;
       q('#r-front').classList.toggle('danger', held === 0 && game.phase !== 'found');
     }
@@ -5329,7 +5397,9 @@ export class UI {
     this._showScreen(help ? 'help' : 'pause');
     const note = this.root.querySelector('#p-note');
     if (this._soloCustomPause) {
-      note.textContent = 'Custom matches aren’t saved. Restarting or quitting ends this run.';
+      note.textContent = this.cb.canSaveSolo?.()
+        ? 'Quit to save this run on this device. Restart replaces it. Campaign rewards aren’t saved.'
+        : 'This match won’t be saved when you quit.';
       return;
     }
     const questHtml = (quests || []).map((q) => {
@@ -5548,12 +5618,27 @@ export class UI {
     const dailyLine = extra?.dailyLine || (standing ? formatDailyStanding(standing) : '');
     const rivals=mode==='battle-or-ally' && game?.castleRelations;
     const draw=(rivals || game?.conquest) && !game.castleRelations.alive;
-    const review = rivals ? {cause:{title:draw?'No Keep survived':won?'Your side held the field':'Your side was defeated',detail:'This was a Battle or Ally match.',icon:'⚔️'},action:'Return to Custom Games for a rematch.'} : runReview({ won, stats, threat, mode, game });
+    const next = extra?.solo?.next;
+    const outposts = lv.laneTest && !lv.conquest;
+    const chambers = labyrinth && game && trialProgress(game);
+    const defense = lv.laneDuel ? 'rival Keep' : 'East Outpost';
+    const review = outposts ? {
+      cause: { icon: '⚔️', title: won ? 'The lane is yours' : 'Your Keep fell',
+        detail: won ? `Your forces destroyed the ${defense}.` : 'The enemy broke through your defenses.' },
+      action: 'Escort a fresh wave of troops and upgrade your camp between attacks.',
+    } : labyrinth && won ? {
+      cause: { icon: '⚔️', title: 'The champion fell', detail: `You defeated ${escapeHtml(lv.boss.name)}.` },
+      action: 'Take the other path at a fork to fight a different encounter.',
+    } : rivals ? {cause:{title:draw?'No Keep survived':won?'Your side held the field':'Your side was defeated',detail:'This was a Battle or Ally match.',icon:'⚔️'},action:'Return to Custom Games for a rematch.'} : runReview({ won, stats, threat, mode, game });
     const siege = game?.siegeDoctrine && siegeBriefing(game);
     const invite = extra?.customBattle && this.cb.inviteRematchRole?.(game);
     const rematch = extra?.customBattle && this.cb.canRematchSiege?.(game);
     const seat = this.cb.resultSeat?.() ?? 0;
     const bots = game?.conquest || (rematch && !game.soloCastleExpansion) ? botSiegeResult(game, won, seat) : null;
+    const personalBest = extra?.solo?.best;
+    const survivalRecord = Number.isFinite(personalBest)
+      ? ` ${extra.solo.improved ? 'New solo best' : 'Solo best'} on ${DIFFICULTY[game.diffKey].label} · Threat ${personalBest}.`
+      : extra?.customBattle || extra?.seedRun ? '' : ` Best: ${best}.`;
     const harder = rematch && !bots && won && ({ casual: 'normal', normal: 'brutal' })[game.diffKey];
     this._endMission = { won, mode, levelId: lv.id };
     ov.innerHTML = `
@@ -5562,14 +5647,16 @@ export class UI {
         <h1>${draw ? 'DRAW' : daily ? (won ? 'THE DAY IS HELD' : 'THE DAY IS LOST')
           : labyrinth ? (won ? 'TRIAL CLEARED' : 'TRIAL LOST')
           : survival ? `THREAT ${threat}` : won ? 'VICTORY' : 'DEFEAT'}</h1>
-        <p class="tagline">${bots ? bots.outcome : rivals ? review.cause.title : daily
+        <p class="tagline">${bots ? bots.outcome : outposts
+          ? won ? `You destroyed the ${defense}.` : 'Your Keep fell.'
+          : rivals ? review.cause.title : daily
           ? `${dailyLine}. Score <b>${points}</b>.`
           : labyrinth
           ? (won
-            ? `${lv.name} is behind you. Every chamber is silent and the champion is dead — you walked out.`
+            ? `You cleared the route and defeated ${escapeHtml(lv.boss.name)}.`
             : `${lv.name} claimed the whole company. The chambers keep what falls in them.`)
           : survival
-          ? `The dead are endless — but you drove ${lv.name} to Threat ${threat}.${threat >= best ? ' 🏅 A new personal best!' : ` Best: ${best}.`}`
+          ? `Your defenses held for ${formatTime(game.time)}.${survivalRecord}`
           : rematch && won
           ? 'You destroyed every invasion front and defeated the Regent.'
           : won
@@ -5578,7 +5665,10 @@ export class UI {
         <div id="end-rewards">${this._endRewardsHtml(extra)}</div>
         <p id="end-unlock" class="tagline hidden"></p>
         <div class="result-summary" aria-label="Battle outcome">
-          ${bots ? `
+          ${chambers ? `
+          <div><strong>${formatTime(game.time)}</strong><span>Time fought</span></div>
+          <div><strong>${chambers.cleared}/${chambers.total}</strong><span>Chambers cleared</span></div>
+          <div><strong>${stats.heroDeaths || 0}</strong><span>Heroes fallen</span></div>` : bots ? `
           <div><strong>${formatTime(game.time)}</strong><span>Time fought</span></div>
           ${bots.stats.map(([label, value]) => `<div><strong>${value}</strong><span>${label}</span></div>`).join('')}` : siege ? `
           <div><strong>${formatTime(game.time)}</strong><span>Time fought</span></div>
@@ -5602,10 +5692,10 @@ export class UI {
         <div class="howto stats">
           <div>🧟 Slain: <b>${stats.kills}</b></div>
           <div>🪙 Coins collected: <b>${stats.coins}</b></div>
-          <div>${labyrinth ? `🌀 Chambers razed: <b>${stats.nests || 0}</b>` : `🔥 Hive nests razed: <b>${stats.nests || 0}</b>`}</div>
+          <div>${outposts ? `Target · <b>${defense}</b>` : labyrinth ? `🌀 Chambers razed: <b>${stats.nests || 0}</b>` : `🔥 Hive nests razed: <b>${stats.nests || 0}</b>`}</div>
           ${labyrinth ? `<div>☠️ Heroes fallen: <b>${stats.heroDeaths || 0}</b></div>` : `<div>🏗️ Structures raised: <b>${stats.built}</b> (includes upgrades)</div>`}
-          ${labyrinth ? '' : `<div>🚩 Lane nodes taken: <b>${stats.nodes || 0}</b> (held at once: ${stats.bestHeld || 0})</div>`}
-          <div>${daily ? `⚔️ Waves survived: <b>${standing?.waves || 0}</b>` : `☠️ Threat reached: <b>${threat}</b>`}</div>
+          ${labyrinth || outposts ? '' : `<div>🚩 Lane nodes taken: <b>${stats.nodes || 0}</b> (held at once: ${stats.bestHeld || 0})</div>`}
+          <div>${labyrinth || outposts ? `Time · <b>${formatTime(game.time)}</b>` : daily ? `⚔️ Waves survived: <b>${standing?.waves || 0}</b>` : `☠️ Threat reached: <b>${threat}</b>`}</div>
         </div>
         <div class="runreview ${won ? 'success' : 'failure'}">
           <div class="steplabel">${won ? 'WHAT WORKED' : 'WHY THE RUN ENDED'}</div>
@@ -5620,6 +5710,7 @@ export class UI {
           <form id="b-daily-email" class="email-login"><label for="daily-email">Or save with email</label><input id="daily-email" type="email" placeholder="you@example.com" required><button class="menubtn" type="submit">Email me a sign-in link</button></form>` : ''}
         ${invite ? '<p class="tagline">' + (invite === 'host' ? 'Reopen this invite and wait for your friends to ready up.' : 'Play again to join the host when they reopen this invite.') + '</p>' : ''}
         <div class="endactions${rematch ? ' siege-rematch' : ''}">
+          ${next ? `<button class="startbtn primary" id="b-next-scenario" type="button">Next · ${escapeHtml(next.name)}</button>` : ''}
           ${invite ? '<button class="startbtn primary" id="b-invite-rematch" type="button">Play again</button>' : ''}
           ${rematch ? '<button class="startbtn primary" id="b-siege-rematch" type="button">Rematch</button>' : ''}
           ${harder ? `<button class="startbtn" id="b-siege-harder" type="button">Try ${DIFFICULTY[harder].label}</button>` : ''}
@@ -5632,6 +5723,7 @@ export class UI {
     this._showScreen('results');
     this.setEndRewards(extra);
     ov.querySelector('#b-restart').onclick = () => this.cb.onRestart();
+    if (next) ov.querySelector('#b-next-scenario').onclick = () => this.cb.onNextScenario?.();
     if (invite) {
       const again = ov.querySelector('#b-invite-rematch');
       again.onclick = () => {

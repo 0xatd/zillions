@@ -411,21 +411,22 @@ export function shellMarkup() {
           </nav>
           <section id="cu-feature" aria-labelledby="cu-feature-name" hidden>
             <div>
-              <h2 id="cu-feature-name">The Long Siege <span>Featured · Iron Rain · 1–4 players</span></h2>
-              <p>Build a Keep, raise an army and break 12 invasion fronts to face the Regent.</p>
+              <h2 id="cu-feature-name">The Long Siege <span>Iron Rain · About 2 hours</span></h2>
+              <p>Break 12 invasion fronts and defeat the Regent.</p>
             </div>
-            <button type="button" id="cu-siege" aria-label="Start solo in The Long Siege">Start solo</button>
+            <button type="button" id="cu-siege" aria-label="Start solo in The Long Siege">Play Long Siege</button>
             <button type="button" id="cu-siege-host" aria-label="Host by link in The Long Siege">Host by link</button>
           </section>
         </div>
         <aside class="custom-nav">
           <div class="custom-filter-group" id="cu-mode-filters">
-            <span>MODE</span>
+            <span>COLLECTIONS</span>
             <button class="custom-filter sel" aria-pressed="true" data-filter="all" type="button">All</button>
-            <button class="custom-filter" aria-pressed="false" data-filter="campaign" type="button">Campaign</button>
+            <button class="custom-filter" aria-pressed="false" data-filter="campaign" type="button">Sieges</button>
             <button class="custom-filter" aria-pressed="false" data-filter="iron-rain" type="button" hidden>Iron Rain</button>
+            <button class="custom-filter" aria-pressed="false" data-filter="outposts" type="button">Twin Outposts</button>
+            <button class="custom-filter" aria-pressed="false" data-filter="labyrinth" type="button">Trials</button>
             <button class="custom-filter" aria-pressed="false" data-filter="survival" type="button">Survival</button>
-            <button class="custom-filter" aria-pressed="false" data-filter="labyrinth" type="button">Labyrinth</button>
           </div>
           <label>SEARCH<input id="cu-search" placeholder="Map or host" autocomplete="off"></label>
 
@@ -437,12 +438,18 @@ export function shellMarkup() {
             <section class="play-join" aria-label="Join a friend">
               <h2>Public lobbies</h2>
               <div id="cu-live" class="custom-game-list"></div>
+              <div id="cu-empty" hidden>
+                <h3>Play without waiting</h3>
+                <button type="button" class="menubtn primary" id="cu-bots">Play with bots</button>
+                <button type="button" class="menubtn" id="cu-browse">Choose a map</button>
+              </div>
             </section>
           </div>
           <div class="mphint" id="cu-note" role="status"></div><button class="tbtn" id="cu-sign-in" type="button" hidden>Open Account</button>
         </main>
         <aside class="custom-detail" id="cu-detail">
           <div id="cu-detail-copy"><span class="modeeyebrow">MAP</span><h2>Choose a map</h2><p>Pick a map and a mode, then play alone or with a friend.</p></div>
+          <button id="cu-continue" type="button" class="menubtn" hidden>Continue</button>
           <div class="play-match" id="play-match">
             <details id="cu-pick-diff"><summary>Difficulty · <b id="cu-diff-name">Normal</b></summary>
             <div class="diffseg" id="play-diff"></div></details>
