@@ -45,7 +45,9 @@ const profiledPages = [];
 const observedPages = [];
 const transportOnly = process.argv.includes('--transport-only');
 const customRoster = process.argv.includes('--custom-roster');
-const longSiegeInvite = process.argv.includes('--long-siege-invite');
+// Add --title-siege to the Long Siege case to use both title shortcuts.
+const titleSiege = process.argv.includes('--title-siege');
+const longSiegeInvite = titleSiege || process.argv.includes('--long-siege-invite');
 if (longSiegeInvite && (!customRoster || !process.argv.includes('--startup-only') || liveUrl || liveRealtime)) {
   throw Error('Long Siege invite QA requires local --custom-roster --startup-only.');
 }
@@ -534,7 +536,10 @@ try {
   const host = await context('host');
   await host.page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
   await configureRender(host.page);
-  if(siegePlayers || customRoster || !await host.page.locator('#a-invite').isVisible()){
+  if (titleSiege) {
+    await host.page.locator('#a-hero').selectOption(customHostKey);
+    await host.page.locator('#a-host').click();
+  } else if(siegePlayers || customRoster || !await host.page.locator('#a-invite').isVisible()){
     await host.page.locator('#a-play').click();
     await host.page.locator('.custom-map-row').first().waitFor();
     const maps = host.page.locator('.custom-map-row');
@@ -576,7 +581,15 @@ try {
   }
   console.log('co-op: host invite survived refresh; opening guest');
   const guest = await context('guest');
-  await guest.page.goto(guestTarget, { waitUntil: 'domcontentloaded' });
+  if (titleSiege) {
+    await guest.page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
+    await guest.page.locator('#a-join').click();
+    await guest.page.locator('#a-link').fill(guestTarget);
+    await Promise.all([
+      guest.page.waitForURL(url => url.searchParams.get('coop') === code, { waitUntil: 'domcontentloaded' }),
+      guest.page.locator('#a-join-form button').click(),
+    ]);
+  } else await guest.page.goto(guestTarget, { waitUntil: 'domcontentloaded' });
   await configureRender(guest.page).catch(error=>{throw Error(error.message+' '+JSON.stringify(guest.notes.slice(-12)));});
   await guest.page.getByText(/You're in as /).waitFor({ timeout: worldArmyFixture ? 80000 : 20000 }).catch(async (error) => {
     const body = await guest.page.locator('body').innerText().catch(() => '');
