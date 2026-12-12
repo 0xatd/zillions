@@ -69,7 +69,7 @@ import { VENDORS, vendorEligibility, vendorRotation, vendorStock, vendorSellPric
 import { runEconomyMutation } from './economy.js';
 import { COMPONENTS, CRAFTING_MATERIALS, RECIPES, componentMods } from './crafting.js';
 import { firstHourStep, equipmentPreview, compactDeltas, missionRewardSummary } from './first-hour.js';
-import { QUICK_DEFAULTS, abilityBar, cultureExplain, leaderHeroKey, leaderRoster } from './first-run.js';
+import { QUICK_DEFAULTS, abilityBar, cultureExplain, leaderHeroKey, leaderRoster, survivalGoldHelp } from './first-run.js';
 import { heroesByArtQuality } from './marine-hero-art.js';
 
 const CRAFT_VENDOR_PRICES = { alloy_shard: 8, phase_flux: 18, prism_dust: 32, ascendant_core: 120 };
@@ -3395,8 +3395,12 @@ export class UI {
   }
 
   update(game, p = 0, controls = {}) {
+    const goldHelp = survivalGoldHelp(game);
     if(this._battleGame!==game){
       this._battleGame=game;this._battlePanel=null;this.clearHeroLevelUp();
+      const economy = this.root.querySelector('[data-builder-order="economy"]');
+      this._economyTitle ??= economy.title;
+      economy.title = goldHelp || this._economyTitle;
       this.root.querySelector('#builder-options')?.classList.add('hidden');
       this.root.querySelector('#builder-toggle')?.setAttribute('aria-expanded', 'false');
     }
@@ -3454,9 +3458,12 @@ export class UI {
       for(const control of [reserve,pause])control.disabled=sharedGuest;
       pause.textContent = b.paused ? 'Resume automatic work' : 'Pause automatic work';
       for(const kind of ['tower','wall']){const field=this.root.querySelector('#builder-'+kind);if(document.activeElement!==field)field.value=b.branches?.[kind]||'ask';field.disabled=sharedGuest;}
-      const description = Object.hasOwn(BUILDER_FOCUS, b.order)
-        ? 'Builders choose the best ' + focusTitle.toLowerCase() + ' inside approved ground, including an upgrade when it pays back sooner.'
-        : { maintain: 'Repair and rebuild approved structures only.', develop: 'Compare economy, defense, troops, and the workshop inside approved ground.',
+      const description = goldHelp && ['economy', 'prosper', 'develop'].includes(b.order)
+        ? goldHelp
+        : Object.hasOwn(BUILDER_FOCUS, b.order)
+          ? 'Builders choose the best ' + focusTitle.toLowerCase() + ' inside approved ground'
+            + (goldHelp ? '.' : ', including an upgrade when it pays back sooner.')
+          : { maintain: 'Repair and rebuild approved structures only.', develop: 'Compare economy, defense, troops, and the workshop inside approved ground.',
             expand: 'Work approved frontier holdings.', fortify: 'Build walls and towers inside approved ground.',
             prosper: 'Grow income inside approved ground.', mobilize: 'Build troop camps inside approved ground.' }[b.order] || '';
       const prefix = b.paused ? (game.builderOpening
@@ -3475,7 +3482,7 @@ export class UI {
     const controlMode = controls.controlMode || 'build';
     this.setControlMode(controlMode);
     q('#r-gold').innerHTML = `Gold <b>${Math.floor(game.commanderBases ? game.goldFor(p) : game.gold)}</b><small class="income-rate">+${((game.commanderBases?.[p]?.incomeRate ?? game.incomeRate ?? 0) * 60).toFixed(1)}/min</small>`;
-    q('#r-gold').title = 'Gold · income from surviving buildings. Captured ground needs a Forward Camp in Iron Rain. Building and repair spending reduces the balance.';
+    q('#r-gold').title = goldHelp || 'Gold · income from surviving buildings. Captured ground needs a Forward Camp in Iron Rain. Building and repair spending reduces the balance.';
 
     // Threat: the clock that replaced nightfall. The bar inside the chip fills
     // toward the next surge, so "something is coming" is always legible.

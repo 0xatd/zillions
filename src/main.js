@@ -1,4 +1,4 @@
-import { builderStatus } from './builders.js';
+import { builderJobReason, builderStatus } from './builders.js';
 import { buildCrewYard, crewYardTiles } from './crew-yard-art.js';
 import { buildPlotOutline, hudRevealDistance, plotOutlineEdges } from './plot-footprints.js';
 import { LiveHeroPortrait } from './live-hero-portrait.js';
@@ -8165,7 +8165,9 @@ class App {
       const splash = def.splash ? ' splash' : '';
       roles.push(compact ? `${def.dmg} dmg` : `${def.dmg} damage${splash}, ${def.range} tile range.`);
     }
-    if (def.income) {
+    if (def.income && this.game?.economy.income === 0) {
+      roles.push(compact ? 'No income' : 'Buildings earn no gold here.');
+    } else if (def.income) {
       const perMinute = def.income / SIEGE.incomePeriod * 60 * (this.game?.economy.income || 1) * (1 + (this.game?.relicMods.income || 0));
       const current = this.game?.buildings.find(b => b.plotId === plot.id && b.alive);
       const currentRate = (current?.def.income || 0) / SIEGE.incomePeriod * 60 * (this.game?.economy.income || 1) * (1 + (this.game?.relicMods.income || 0));
@@ -9794,7 +9796,7 @@ class App {
         const crew = game.commanderBases ? game.commanderBases[this.myPlayer]?.crew : game.builders;
         const marked = crew?.approved?.includes(plot.id) ? 'Auto-build approved' : 'Manual orders';
         const job = plot.work?.manualCrew ? 'Player order'
-          : crew?.job?.id === plot.id && crew.reason ? crew.reason : marked;
+          : crew?.job?.id === plot.id && crew.reason ? builderJobReason(game, crew, plot) : marked;
         const details = fortificationFamily(plot)
           ? `${plot.tiles.length} tile${plot.tiles.length === 1 ? '' : 's'} · ${job}` : `${plot.tier ? 'Building' : 'Build site'} · ${job}`;
         this.ui.showBattleSelection(plot.name || PLOT_KINDS[plot.kind].name, details);
@@ -9884,7 +9886,7 @@ class App {
         gr.add(flag);
         const clearing = node.kind === 'clearing';
         const perMinute = PLOT_KINDS.kiln.tiers[0].income / SIEGE.incomePeriod * 60
-          * (g.economy?.income || 1) * (1 + (g.relicMods?.income || 0));
+          * (g.economy?.income ?? 1) * (1 + (g.relicMods?.income || 0));
         const label = this._makeLabelSprite(
           clearing ? String(node.name || '').toUpperCase() : (node.def ? node.def.icon : '🚩'),
           clearing ? `Field kiln · +${perMinute.toFixed(1)} gold/min` : String(node.name || '').toUpperCase(),
