@@ -154,15 +154,21 @@ try {
     const before = a.ui.pings.length;
     let sounds = 0;
     a.audio.underattack = () => sounds++;
+    // Clash with an ordinary notification and the outstanding teammate
+    // call. The next HUD frame must prioritize the team warning.
+    g.msg('Upgrade complete.', 'info');
     a._consumeEvents();
     refresh();
+    refresh();
     return { sounds, expected:[ally.cx,ally.cz],
+      alert:document.querySelector('#banners button.alarm')?.dataset.post,
       pings:a.ui.pings.slice(before).map(({x,z})=>[x,z]),
-      text:[...document.querySelectorAll('#messages .msg')].map(el=>el.textContent).filter(t=>t.includes('under attack')) };
+      text:document.querySelector('#banners small').textContent };
   });
   assert.equal(alarm.sounds, 1);
   assert.deepEqual(alarm.pings,[alarm.expected]);
-  assert.deepEqual(alarm.text,['West tower (seat 2) is under attack!']);
+  assert.equal(alarm.text,'West tower (seat 2) is under attack!');
+  assert.equal(alarm.alert,'-1');
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

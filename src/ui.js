@@ -2699,7 +2699,7 @@ export class UI {
     this.conquestDeck = null;
     this.banners?.root.remove();
     this.banners = null;
-    this.conquestNews = null;
+    this.conquestNews = this.conquestAlarm = null;
     this._fieldOrders?.root.remove();
     this._fieldOrders = null;
     this.setWaiting(false);
@@ -4165,7 +4165,10 @@ export class UI {
       if (choosingTown && game.ironRain?.longSiege && m.t === 0 && m.kind === 'info'
         && m.text.includes('use Build to found your city')) continue;
       if (game.conquest) {
-        this.conquestNews = { game, until: game.time + 2.8, text: m.text };
+        // A level-up or capture may arrive in the very same update. Keep the
+        // team's warning visible independently of the latest routine notice.
+        if (m.attack) this.conquestAlarm = { game, until: game.time + 4, text: m.text };
+        else this.conquestNews = { game, until: game.time + 2.8, text: m.text };
         continue;
       }
       if (m.kind === 'bad') {

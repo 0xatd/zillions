@@ -162,6 +162,7 @@ export function updateBanners(ui, game, seat, controlling, active = true) {
   const team = seat >> 1, hero = game.heroes[seat], ping = pings?.[team];
   const marked = calledPost(game, seat);
   const canOrder = controlling && active && !game.over;
+  const danger = controlling && ui.conquestAlarm?.game === game && ui.conquestAlarm.until > game.time;
   if (!canOrder) cancel();
   call.hidden = !controlling;
   available(canOrder, hero.dead);
@@ -196,7 +197,8 @@ export function updateBanners(ui, game, seat, controlling, active = true) {
       const hp = pct(game.hqFor(2 * side));
       status = hp + '%';
       frac = hp / 100;
-      const label = controlling ? (ours ? 'Defend' : 'Siege') : SIDE_NAMES[side];
+      const label = controlling ? (ours ? (danger ? 'Defend!' : 'Defend') : 'Siege') : SIDE_NAMES[side];
+      b.classList.toggle('alarm', !!danger && ours);
       const title = b.querySelector('b');
       if (title.textContent !== label) title.textContent = label;
       action = !controlling ? label + ' Keep' : ours ? 'Return to your Keep' : 'Attack their Keep. Go with your waves to survive the towers.';
@@ -215,6 +217,7 @@ export function updateBanners(ui, game, seat, controlling, active = true) {
   const note = calling() ? 'Choose Defend, Siege or a post. Repeat an ally’s call to agree.'
     : !controlling ? 'A post sends troops every ' + WAVE_SECONDS + 's. The last Keep standing wins.'
     : !canOrder ? 'Destroy the enemy Keep to win.'
+    : danger ? ui.conquestAlarm.text + (hero.dead ? ' Return in ' + Math.ceil(hero.reviveT) + 's.' : '')
     : marked && ping.ack && ping.until - game.time > 8 ? 'Agreed · ' + request
     : marked && !ping.ack && ping.player !== seat ? 'Ally needs help · ' + request
     : marked && ping.until - game.time > 9 ? 'Called ally · ' + request
