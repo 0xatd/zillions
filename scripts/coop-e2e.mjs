@@ -5,6 +5,9 @@
 // storage, and both talk to that relay. This machine's CI job has no Supabase
 // key, so it cannot open the production websocket.
 //
+// --webrtc-start requires bidirectional WebRTC at startup. A guest reload
+// may negotiate a different route. Check both ends again and print the route.
+// By default we force relay fallback, including in CI.
 // Live match controls: pass --live-coop-controls with --custom-roster --startup-only.
 // Combine Cinder stress with --combined-arms to verify co-op mustering.
 // Cinder stress: `node scripts/coop-e2e.mjs --siege-stress=2` or `--siege-stress=3`.
@@ -24,6 +27,10 @@ import { extname, join, normalize } from 'node:path';
 import { chromium } from 'playwright';
 
 const liveUrl = process.argv.find((arg, index) => process.argv[index - 1] === '--url') || '';
+const webRTCStart = process.argv.includes('--webrtc-start');
+if (webRTCStart && process.argv.some(arg => arg === '--guest-sync-recovery' || arg.startsWith('--siege-stress='))) {
+  throw Error('--webrtc-start cannot exercise relay outage or loss fixtures');
+}
 const liveRealtime = process.argv.includes('--live-realtime');
 // Local fixture supplies only match metadata. It does not fake an API,
 // authenticate users, or establish signed-in shared-world integration.
@@ -247,18 +254,39 @@ function watch(page, label) {
   return lines;
 }
 
+async function verifyInviteRoute(host, guest, stage) {
+  if (!webRTCStart) return;
+  const peers = await Promise.all([host, guest].map(({ page }) => page.evaluate(async () => {
+    const app = window.__app;
+    const peer = app.mpRole === 'host' ? app.peers[0] : app.net;
+    if (!peer?.open) return { route: 'closed' };
+    if (peer.relay) return { route: 'relay' };
+    if (!peer.pc || peer.ch?.readyState !== 'open') return { route: 'unavailable' };
+    const report = await peer.pc.getStats();
+    const channel = [...report.values()].find(entry =>
+      entry.type === 'data-channel' && entry.dataChannelIdentifier === peer.ch.id);
+    return { route: 'WebRTC', sent: channel?.messagesSent, received: channel?.messagesReceived };
+  })));
+  console.log('co-op:', stage, 'host and guest routes', JSON.stringify(peers));
+  if (stage === 'reload' && peers.every(peer => peer.route === 'relay')) return;
+  if (!peers.every(peer => peer.route === 'WebRTC' && peer.sent > 0 && peer.received > 0)) {
+    throw Error(`No bidirectional WebRTC traffic at ${stage}: ${JSON.stringify(peers)}`);
+  }
+}
+
 async function context(label) {
   const ctx = await browser.newContext({ viewport: constructionProbe ? { width: 840, height: 620 } : { width: 1280, height: 900 } });
   if(constructionProbe)await ctx.addInitScript(()=>{localStorage.setItem('zillions_graphics_quality','low');window.ZILLIONS_ASSET_BASE='';});
-  await ctx.addInitScript((relayUrl) => {
+  await ctx.addInitScript(({ relayUrl, allowWebRTC }) => {
     window.__zillionsProbeEnabled = true;
     if (relayUrl) window.__zillionsShareRelay = relayUrl;
+    if (allowWebRTC) return;
     // Same-NAT peers often never open a data channel. The match has to start
     // on the realtime relay anyway.
     window.RTCPeerConnection = function RTCPeerConnection() {
       throw new Error('webrtc blocked');
     };
-  }, mailbox?.url || '');
+  }, { relayUrl: mailbox?.url || '', allowWebRTC: webRTCStart });
   if (siegePlayers || guestSyncRecovery) await ctx.addInitScript(({ base, unlockCinder }) => {
     if (location.origin !== base) return;
     window.ZILLIONS_ASSET_BASE = base;
@@ -713,6 +741,7 @@ try {
     throw new Error(`sims did not tick together ${JSON.stringify(last)} host=${JSON.stringify(await dump(host.page, host.notes))} guest=${JSON.stringify(await dump(guest.page, guest.notes))}`);
   }
   console.log('co-op: both simulations running');
+  await verifyInviteRoute(host, guest, 'startup');
   if (heroCombat) {
     const { verifyCoopHeroCombat } = await import('./coop-hero-combat-case.mjs');
     console.log('Co-op hero shot and cancelled channel:', await verifyCoopHeroCombat(host, guest));
@@ -923,6 +952,7 @@ try {
     throw new Error(`guest did not rejoin the running sim ${JSON.stringify(lastRejoin)}\nGUEST:\n${body.slice(0, 800)}`);
   }
   console.log(`co-op: reload recovered in ${120000 - (rejoinDeadline - Date.now())}ms after page load; frame gap ${Math.abs(rejoined.hostProbe.frame - rejoined.guestProbe.frame)}`);
+  await verifyInviteRoute(host, guest, 'reload');
   await verifyWorldArmy('reload');
   if (siegeEvidence) {
     const restored = await collectLiveHashes(participants, probe, beforeDrop.frame);
@@ -946,7 +976,7 @@ try {
   }
   }
   const via = liveUrl ? 'the live URL' : liveRealtime ? 'production Supabase Realtime' : 'the in-process relay';
-  console.log(`${process.argv.includes('--startup-only') ? 'coop startup diagnostic' : 'coop e2e'} passed against ${via} with WebRTC blocked${transportOnly ? ' (transport isolation: GPU draws disabled)' : ''}`);
+  console.log(`${process.argv.includes('--startup-only') ? 'coop startup diagnostic' : 'coop e2e'} passed against ${via} with WebRTC ${webRTCStart ? 'verified at startup' : 'blocked'}${transportOnly ? ' (transport isolation: GPU draws disabled)' : ''}`);
   }
 } catch(error) {
   console.error(error.message);
