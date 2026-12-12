@@ -39,9 +39,14 @@ test('Draco launches a readable signature projectile and commits damage on conta
   updateHeroAttack(game, hero, 0.24, 1);
   const release = game.events.find(event => event.type === 'herorelease');
   assert.equal(release.color, 0x89eadb);
-  assert.equal(release.duration, 6 / 23);
+  // A six-tile flight at 23 tiles per second is stored to the nearest
+  // nanosecond, identically in the visual event and the pending shot.
+  assert.equal(release.duration, 0.260869565);
+  assert.equal(hero.attackShots[0].t, release.duration);
   assert.equal(enemy.hp, hp);
-  tickHeroProjectiles(game, hero, 0.30);
+  tickHeroProjectiles(game, hero, 0.26);
+  assert.equal(enemy.hp, hp, 'still in flight');
+  tickHeroProjectiles(game, hero, 0.001);
   assert.ok(enemy.hp < hp);
 });
 
