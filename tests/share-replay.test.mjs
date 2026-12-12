@@ -160,6 +160,7 @@ test('the share route stores a guest replay once and refuses a stale simulation'
   assert.match(page.title, /Scott/);
   assert.equal(page.url, 'https://zillions.taborlin.co/r/ABCDEFGH');
   assert.match(replayPageHtml(page), /<base href="\/">/);
+  assert.match(replayPageHtml(page), /href="\/briarford\.css"/);
   assert.equal(replayPageModel({ id: 'nope', origin: 'https://zillions.taborlin.co', row: null }).status, 404);
 });
 

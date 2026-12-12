@@ -1915,7 +1915,9 @@ class App {
     if (!this.replay || this.replay.checked || (this.replay.step < this.replay.replay.frames && !this.game.over)) return;
     this.replay.checked = true;
     this.replay.paused = true;
-    this.replay.hashOk = this.replay.step === this.replay.replay.frames && (stateHash(this.game) | 0) === (this.replay.replay.hash | 0);
+    this.replay.hashOk = this.replay.step === this.replay.replay.frames
+      && (stateHash(this.game) | 0) === (this.replay.replay.hash | 0)
+      && (!this.game.conquest || this.game.won === this.replay.replay.won);
     this.ui.setReplayBar(this._replayBarState());
   }
 

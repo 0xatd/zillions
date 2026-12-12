@@ -13,6 +13,7 @@ import { BATTLE_VERSION } from './battle-versions.js';
 import { CASTLE_FLAGSHIP_ID, SIM_DT, HEROES, CULTURE_ARMIES, DIFFICULTY, levelById, isLabyrinthLevel } from './config.js';
 import { TerrainField } from './terrain.js';
 import { Game, clearingYardsForSave } from './game.js';
+import { setFogViewer } from './fog-of-war.js';
 import { stateHash } from './lockstep-hash.js';
 import { dailyChallenge, validDay } from './daily.js';
 
@@ -74,6 +75,11 @@ function validCommand(cmd) {
     if (key.length > 16) return false;
     const value = cmd[key];
     if (group && key === 'ids') continue;
+    if (cmd.t === 'uorder' && key === 'ids') {
+      if (!Array.isArray(value) || !value.length || value.length > 64
+        || value.some(id => !Number.isSafeInteger(id) || id < 0)) return false;
+      continue;
+    }
     if (cmd.t === 'builderZone' && key === 'ids') {
       if (!Array.isArray(value) || value.length > 400 || value.some((id) => !Number.isInteger(id) || id < 0 || id > 1e7)) return false;
       continue;
@@ -174,6 +180,15 @@ export function validateShareReplay(raw) {
   const leaders = normalizeLeaders(raw.leaders);
   if (!leaders) return fail('invalid_replay', 'leaders');
   if (level.laneDuel && (raw.mode !== 'campaign' || leaders.length !== (level.conquest ? 4 : 2))) return fail('invalid_replay', 'rival_setup');
+  if (level.conquest) {
+    // Every online seat records its fixed side. Never let the preview
+    // claim a different lineup or a world expedition the game will ignore.
+    if (raw.worldArmy?.length) return fail('invalid_replay', 'worldArmy');
+    if (leaders.some((entry, seat) => entry.camp || entry.team !== (seat >> 1)
+        || (seat === 0 ? entry.computer : !entry.computer && !entry.human))) {
+      return fail('invalid_replay', 'rival_setup');
+    }
+  }
   if (raw.mode === 'battle-or-ally' && (!level.castleFlagship || leaders.length < 2)) return fail('invalid_replay', 'rival_setup');
   if (raw.worldArmy != null && (!Array.isArray(raw.worldArmy) || raw.worldArmy.length > leaders.length || raw.worldArmy.some(n => !Number.isInteger(n) || n < 0 || n > 40) || (raw.worldArmy.length && raw.mode !== 'campaign'))) return fail('invalid_replay', 'worldArmy');
   if (raw.builderOpening != null && (typeof raw.builderOpening !== 'boolean'
@@ -212,6 +227,11 @@ export function validateShareReplay(raw) {
     const [step, cmd] = entry;
     if (!Number.isInteger(step) || step < last || step > frames) return fail('invalid_replay', 'log_order');
     if (!validCommand(cmd)) return fail('invalid_replay', 'log_command');
+    if (level.conquest) {
+      const seat = cmd.p ?? 0;
+      if (!Number.isInteger(seat) || seat < 0 || seat >= leaders.length || leaders[seat].computer)
+        return fail('invalid_replay', 'log_command');
+    }
     if (cmd.t === 'doctrine' && (raw.mode !== 'campaign' || levelId !== CASTLE_FLAGSHIP_ID
       || !raw.builderOpening || raw.castleRules === 58 || !validSiegeOrder(cmd))) return fail('invalid_replay', 'log_command');
     last = step;
@@ -324,6 +344,9 @@ export function createReplayGame(replay, snap = null, map = null, mapFactory = d
     castleRules: replay.castleRules,
     ...(daily ? { daily } : {}),
   });
+  // Replays follow seat zero from frame one. Seeking recreates the Game,
+  // so establish the same view for fresh and restored recordings.
+  setFogViewer(game, 0);
   return { game, map: field };
 }
 
@@ -405,7 +428,8 @@ export function replayShare(raw, options = {}) {
   if (session.status !== 'ready') return session;
   playReplayTo(session, session.replay.frames, { maxSteps: Infinity, snapEvery: options.snapEvery, snapCap: options.snapCap });
   const hash = stateHash(session.game);
-  if ((hash | 0) !== (session.replay.hash | 0)) {
+  if ((hash | 0) !== (session.replay.hash | 0)
+    || (session.game.conquest && !!session.game.won !== session.replay.won)) {
     return { status: 'mismatch', hash, steps: session.step, session };
   }
   return { status: 'verified', hash, steps: session.step, won: !!session.game.won, session };

@@ -67,5 +67,7 @@ export function finishCastleSides(g){
   g.msg(h.def.name+"'s Keep fell. That commander is out.",'warn');
  }
  g._fallenKeeps=null;
- const result=castleSideResult(s);if(result)g._gameOver(!result.draw);
+ const result=castleSideResult(s);
+ // Shared replays use seat zero. Each live commander sees their own side.
+ if(result)g._gameOver(g.conquest ? result.winners.includes(0) : !result.draw);
 }

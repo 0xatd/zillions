@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { CONQUEST_ID, SIM_DT, levelById } from '../src/config.js';
 import { CAPTURE_SECONDS, WAVE_SECONDS, advanceConquest } from '../src/conquest.js';
 import { commandLaneComputer } from '../src/lane-computer.js';
+import { buildShareReplay, openReplay, playReplayTo, replayShare, validateShareReplay } from '../src/share-replay.js';
+import { rivalInView } from '../src/fog-of-war.js';
 import { guestCommand } from '../src/multiplayer-command.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
@@ -307,4 +309,40 @@ test('A Brutal pair splits a comeback and punishes a stationary rival', () => {
   const burst = caster.spells.effects[0];
   assert.equal(burst.slot, 3);
   assert.deepEqual([burst.x, burst.z], [target.x, target.z]);
+});
+
+test('Replay launch and rewind both follow West and preserve human squad orders', () => {
+  const g = start(['tynor', 'scott', 'turtle', 'draco']);
+  g.inputLog = [];
+  const troop = g.units.find(u => !u.hero && u.ownerSeat === 2);
+  g.exec({ t: 'uorder', p: 2, ids: [troop.id], k: 'move', x: 50, z: 40 });
+  for (let i = 0; i < 40; i++) g.update(SIM_DT);
+  const replay = buildShareReplay(g);
+  assert.deepEqual(replay.leaders.map(l => l.team), [0, 0, 1, 1]);
+  assert.equal(replayShare(replay).status, 'verified');
+  const session = openReplay(replay);
+  const check = () => assert.deepEqual(session.game.heroes.map(hero => rivalInView(session.game, hero)), [false, false, true, true]);
+  check();
+  const initial = session.game;
+  playReplayTo(session, 40, { snapEvery: 10 });
+  playReplayTo(session, 12);
+  assert.notEqual(session.game, initial);
+  check();
+});
+
+test('An East victory is a West defeat in the recording and cannot claim world power', () => {
+  const g = start('sniper');
+  g.inputLog = [];
+  while (!g.over && g.time < 600) g.update(SIM_DT);
+  assert.deepEqual(castleSideResult(g.castleRelations)?.winners, [2, 3]);
+  const replay = buildShareReplay(g);
+  assert.equal(replay.won, false);
+  assert.equal(replayShare(replay).status, 'verified');
+  assert.equal(replayShare({ ...replay, won: true }).status, 'mismatch');
+  for (const extra of [
+    { worldArmy: [17] },
+    { leaders: replay.leaders.map(l => ({ ...l, camp: { level: 3 } })) },
+    { leaders: replay.leaders.map(l => ({ ...l, team: 0 })) },
+    { log: [[0, { t: 'stance', p: 2, s: 'defend' }]] },
+  ]) assert.equal(validateShareReplay({ ...replay, ...extra }).ok, false);
 });
