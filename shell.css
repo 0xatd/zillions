@@ -2658,3 +2658,17 @@ button.field-card:is(:hover,:focus-visible) { border-color: var(--stripe); filte
   #ui:has(#field-orders) #combat-locations button { font-size: 12px; padding: 7px 4px; }
   #field-orders .field-panel { max-height: calc(100dvh - 152px); }
 }
+/* Leave the wrapped top bar and minimap clear during the Regent fight. */
+@media (max-width: 900px), (max-height: 580px) {
+  #ui:has(#field-orders) #bossbar {
+    top: 65px; left: 8px; transform: none; width: min(560px, calc(100vw - 116px));
+  }
+  #ui:has(#field-orders) #bossbar b { font-size: 13px; padding: 2px; }
+  #ui:has(#field-orders):has(#bossbar:not(.hidden)) { --orders-top: 105px; }
+  #ui:has(#field-orders) #combat-alert.boss { display: none; }
+}
+@media (min-width: 500px) and (max-height: 480px) {
+  #ui:has(#field-orders) #bossbar { left: 182px; width: calc(100vw - 290px); }
+  #ui:has(#field-orders):has(#bossbar:not(.hidden)) { --orders-top: 65px; }
+  #ui:has(#field-orders.expanded) #bossbar { visibility: hidden; }
+}

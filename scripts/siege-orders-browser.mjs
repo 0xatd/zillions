@@ -70,6 +70,25 @@ try {
   assert.equal(result.commands.length, 2);
   assert.equal(result.commands[1][1].choice, result.event);
   assert.ok(result.event);
+  // Freeze drawing after the live checks. Stage just the HUD for a late
+  // fight so the upgrade toggle cannot silently cover the battle shortcut.
+  await page.evaluate(() => {
+    __app.renderer.setAnimationLoop(null);
+    const battles = document.querySelector('#combat-locations');
+    const jump = document.createElement('button');
+    jump.textContent = '⚔ Battle 1';
+    battles.replaceChildren(jump);
+    battles.classList.remove('hidden');
+    document.querySelector('#bossbar').classList.remove('hidden');
+    document.querySelector('#boss-name').textContent = 'Dodge the strike · 2.0s';
+  });
+  for (const [width, height] of [[1280, 720], [390, 844], [568, 320]]) {
+    await page.setViewportSize({ width, height });
+    assert.ok(await page.locator('#combat-locations button').evaluate(el => {
+      const b = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+    }), 'Battle jump blocked at ' + width);
+  }
   assert.deepEqual(errors, []);
   console.log('First orders and timed event passed.', JSON.stringify(result));
 } finally {
