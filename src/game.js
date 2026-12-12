@@ -19,6 +19,7 @@ import {castleScoutArrivals} from './castle-scout-arrivals.js';
 import {station,tickDeck,wallHeight,orderDeck,groundBlocked,rampBlockTiles} from './castle-wall-walk.js';
 import {gameKit,doorTier,waveTypeAt,waveIndexAt,waveElapsed,WAVE_TYPES} from './wall-kit.js';
 import {rampartLayer,rampartStep,rampartStand,deckSegment,RAMPART_RANGE,rampartY} from './rampart.js';
+import { supportedSiegeVolley, exposeRegent, launchCastleScouts, regentExposed, tickRegent } from './castle-long-siege.js';
 import { STRONGHOLDS, fortressTiles, scheduleCastleOpening } from './castle-strongholds.js';
 import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
@@ -364,6 +365,16 @@ export class Game {
       && !this.commanderBases && !opts.worldArmy?.length && supportsInstantTownClaim(this.level, this.mode);
     this.castleCapture=this.commanderBases && !this.level.laneDuel ? (snap?structuredClone(snap.castleCapture||null):{}) : null;
     this.soloCastleExpansion = this.level.castleFlagship && this.mode === 'campaign' && this.heroKeys.length === 1;
+    // The existing ironRain snapshot carries this opt-in across saves.
+    if (this.level.castleFlagship && this.ironRain && this.builderOpening
+        && (!snap || snap.ironRain?.longSiege)) {
+      this.ironRain.longSiege = true;
+      // One hero must cross the whole map. Keep all twelve fronts, but
+      // shorten solo sieges. Rebuild maximum HP before restoring current HP.
+      if (this.soloCastleExpansion && this.diffKey !== 'brutal') {
+        for (const nest of this.nests) nest.hp = nest.maxHp = Math.round(nest.maxHp * 0.9);
+      }
+    }
     this.castleExpansions = this.commanderBases || this.soloCastleExpansion ? structuredClone(snap?.castleExpansions || []) : null;
     this.castleRelations=this.commanderBases && (this.mode==='battle-or-ally' || this.level.laneDuel) ? (snap ? structuredClone(snap.castleRelations||null) : newCastleRelations('battle-or-ally',this.heroKeys.length)) : null;
     if (!snap && this.castleRelations && this.mode === 'battle-or-ally') {
@@ -1373,10 +1384,11 @@ export class Game {
     this._construct(hqPlot, true); // the Keep rises with the founding
     const keep=this.buildings.find(b=>b.plotId===hqPlot.id);
     if(first || !this.hq?.alive)this.hq=keep;
+    let localFront;
     if (first) {
       this._buildLaneSystems(site);
       if (this.level.castleFlagship && this.ironRain && !this.commanderBases) {
-        scheduleCastleOpening(this.nests, this.laneGraph, this.cityGi);
+        localFront = scheduleCastleOpening(this.nests, this.laneGraph, this.cityGi);
       }
     }
     this.heroes.forEach((h, i) => {
@@ -1442,6 +1454,7 @@ export class Game {
     if(!this.castleCapture){
     this.msg(`🏰 ${founder ? founder.def.name : 'The company'} claims the town${where} for ${KEEP_PRICE} gold!${shape} Choose your opening: Economy, Defense, or Army.`, 'info');
     } else this.msg(`🏰 ${founder ? founder.def.name : 'The company'} founds the city${where}!${shape} Choose your opening: Economy, Defense, or Army.`, 'info');
+    if (localFront && this.ironRain.longSiege) launchCastleScouts(this, localFront);
   }
 
   firstSiegeRelief() {
@@ -3372,6 +3385,10 @@ export class Game {
       for (const type of support) spawned += this._spawnHorde(1, [nest.id], { [type]: 1 });
       spawned += this._spawnHorde(Math.max(0, fromNest - 1 - support.length), [nest.id], w.types);
     } else spawned += this._spawnHorde(Math.max(0, fromNest), [nest.id], w.types);
+    // A Brutal front sends a heavy escort with each column until razed.
+    if (this.ironRain?.longSiege && this.diffKey === 'brutal') {
+      spawned += this._spawnHorde(1, [nest.id], { brute: 1 });
+    }
     if (firstSiege) {
       for (const zombie of this.zombies) if (!before.has(zombie.id)) this.firstSiege.waveIds.push(zombie.id);
       this.firstSiege.stage = 'defend';
@@ -4267,6 +4284,8 @@ export class Game {
       ? `🛡️ ${who ? who + ' anchors the defense' : 'The army falls back'} — hold the line at the Keep and forward posts.`
       : st === 'guard'
       ? `🚩 ${who ? who + ' forms the army around ' + h.def.name : 'The army forms up around the heroes'}.`
+      : this.ironRain?.longSiege && this.soloCastleExpansion
+      ? '⚔️ Push! Bring your hero and two different camp troop types to a stronghold for +35% troop damage against it.'
       : `⚔️ ${who ? who + ' pushes' : 'The army pushes'} the lanes — take the nodes, then the hives!`, 'info');
     this.emit({
       type: st === 'defend' ? 'hold' : 'rally', stance: st, player: p,
@@ -5237,9 +5256,9 @@ export class Game {
       }
     }
     f = { ox, oz, W, d, pass, edge };
-    // Late Survival armies screen hundreds of approach tiles. Keep those
+    // Large Survival and Long Siege armies use hundreds of target tiles. Keep those
     // windows warm between occupancy changes (~4 MiB for 384 local fields).
-    const limit = this.mode === 'survival' ? 384 : 97;
+    const limit = this.mode === 'survival' || this.ironRain?.longSiege ? 384 : 97;
     if (this._goalFields.size >= limit) this._goalFields.delete(this._goalFields.keys().next().value);
     this._goalFields.set(key, f);
     return f;
@@ -5428,7 +5447,8 @@ export class Game {
       state: AGGRO, dirX: 0, dirZ: 0, timer: 0,
       atkT: 0, targetU: null, phase: this.rng() * Math.PI * 2,
       wave: true, hitFlash: 0, boss: true, cfg: B, route: null, routeI: 0, frenzy: 0,
-      armor: B.armor || 0, spawnT: B.spawn ? B.spawn.every : 0, roarT: B.roar ? B.roar.every : 0,
+      armor: B.armor || 0, spawnT: B.spawn ? B.spawn.every : 0,
+      roarT: this.ironRain?.longSiege ? 3 : B.roar?.every ?? 0,
     };
     this.zombies.push(zb);
     this.boss = zb;
@@ -5464,7 +5484,7 @@ export class Game {
       }
     }
     // Bosses shrug off most crowd control.
-    if (zb.stunT > 0.8) zb.stunT = 0.8;
+    if (zb.stunT > 0.8 && !(this.ironRain?.longSiege && regentExposed(zb))) zb.stunT = 0.8;
     if (zb.slowT > 0 && zb.slowMul < 0.75) zb.slowMul = 0.75;
     if (B.spawn) {
       zb.spawnT -= dt;
@@ -5477,7 +5497,8 @@ export class Game {
         this.emit({ type: 'brood', x: zb.x, z: zb.z });
       }
     }
-    if (B.roar) {
+    if (this.ironRain?.longSiege) tickRegent(this, zb, dt);
+    else if (B.roar) {
       zb.roarT -= dt;
       if (zb.roarT <= 0) {
         zb.roarT = B.roar.every;
@@ -5671,6 +5692,7 @@ export class Game {
   damageZombie(zb, dmg, sx, sz, types = null, mods = null, pure = false) {
     if (zb.hp <= 0) return;
     if (!pure) dmg = this._resolveTypedDamage(zb, dmg, types, mods);
+    if (zb.boss && this.ironRain?.longSiege && regentExposed(zb)) dmg *= 1.5;
     zb.hp -= dmg;
     const bcfg = zb.cfg;
     if (zb.boss && bcfg && bcfg.enrage && !zb.enraged && zb.hp < zb.maxHp * bcfg.enrage) {
@@ -6444,6 +6466,7 @@ export class Game {
       // Fixed ground impact cannot pass through a cliff or an intact wall.
       return segOpen(hit.x,hit.z,u.x,u.z,groundOpen);
     }).sort((a,b)=>dist2(a.x,a.z,hit.x,hit.z)-dist2(b.x,b.z,hit.x,hit.z)||a.id-b.id);
+    if (hit.kind === 'regent' && !victims.some(u => u.id === hit.targetId)) exposeRegent(this, zb);
     // Full damage at the impact centre; the surrounding splash shares one
     // small budget. A crowded gate must not multiply one brute's damage by
     // the number of troops, since autonomous squads cannot dodge individually.
@@ -6814,7 +6837,8 @@ export class Game {
           }
         }
       } else {
-        this._damageNest(nest, damage * (weapon.groundDamage || 1));
+        const supported = this.ironRain?.longSiege && this.soloCastleExpansion && supportedSiegeVolley(this, u, nest);
+        this._damageNest(nest, damage * (weapon.groundDamage || 1) * (supported ? 1.35 : 1));
       }
       this.emit({
         type: 'shot', kind: u.key, fromId: u.id, heroKey: null,
