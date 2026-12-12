@@ -1122,7 +1122,8 @@ export class Game {
     this.heroSetups.forEach((e, i) => this._spawnHero(e.k, spawns[i][0], spawns[i][1], e.camp));
     this._scatterCreeps();
     this._scatterLoot();
-    this.msg(this.castleCapture ? occupationIntro : '🏳️ The frontier is yours to claim. Ride to a marked site and use Build to found your city.', 'info');
+    // In bot matches the capture panel covers both the ride and the timer.
+    if (!this._hasCastleBots()) this.msg(this.castleCapture ? occupationIntro : '🏳️ The frontier is yours to claim. Ride to a marked site and use Build to found your city.', 'info');
   }
 
   // ---------- labyrinth setup ----------
@@ -1460,9 +1461,11 @@ export class Game {
     const plan = hqPlot && hqPlot.plan;
     const where = site.name ? ` at ${site.name}` : '';
     const shape = ['defended-west-cove','P27','P23','P21','P18','P15','P22','P20','P16','P13','P12','P02','P04','P05','P07','P08','P10','P11'].includes(site.referenceId) ? ' '+site.hint : plan ? ` The plan is a ${plan.label}: ${plan.blurb}` : '';
-    if(!this.castleCapture){
-    this.msg(`🏰 ${founder ? founder.def.name : 'The company'} claims the town${where} for ${KEEP_PRICE} gold!${shape} Choose your opening: Economy, Defense, or Army.`, 'info');
-    } else this.msg(`🏰 ${founder ? founder.def.name : 'The company'} founds the city${where}!${shape} Choose your opening: Economy, Defense, or Army.`, 'info');
+    if (!this.castleCapture) {
+      this.msg(`🏰 ${founder ? founder.def.name : 'The company'} claims the town${where} for ${KEEP_PRICE} gold!${shape} Choose your opening: Economy, Defense, or Army.`, 'info');
+    } else if (!this._hasCastleBots()) {
+      this.msg(`🏰 ${founder ? founder.def.name : 'The company'} founds the city${where}!${shape} Choose your opening: Economy, Defense, or Army.`, 'info');
+    }
     if (localFront && this.ironRain.longSiege) launchCastleScouts(this, localFront);
   }
 
@@ -1765,7 +1768,20 @@ export class Game {
 
   // ---------- helpers ----------
 
-  msg(text, kind = 'info') { this.messages.push({ text, kind, t: this.time }); }
+  _hasCastleBots() {
+    return this.castleBotsV2 && this.castleCapture && Object.keys(this.computerSeats).length > 0;
+  }
+
+  msg(text, kind = 'info', player = null) {
+    const message = { text, kind, t: this.time };
+    // Builder feedback belongs to the commander who paid for it. Shared
+    // cities still have a single queue and a single public feed.
+    if (this.commanderBases && this.castleBotsV2 && player != null) {
+      if (this.computerSeats[player]) return;
+      message.player = player;
+    }
+    this.messages.push(message);
+  }
   emit(e) { this.events.push(e); }
 
   get isNight() { return false; } // kept so old call sites read false, not undefined
@@ -2029,7 +2045,7 @@ export class Game {
     if(!this._ownsPlot(payer,plot))return false;
     const cost = action?.cost;
     if (!(cost > 0) || this.goldFor(payer) < cost - 1e-6) {
-      if (owner.owner === 'hero') this.msg('Not enough gold.', 'info');
+      if (owner.owner === 'hero') this.msg('Not enough gold.', 'info', payer);
       return false;
     }
     const mode = action.mode === 'build' && plot.tier > 0 ? 'upgrade' : action.mode;
@@ -2055,7 +2071,7 @@ export class Game {
       const label = action.label || PLOT_KINDS[plot.kind].name;
       crew.reason = `${verb} ${label}: player order`;
       const order = mode === 'repair' ? `Repair ${this.tierDef(plot, plot.tier)?.name || PLOT_KINDS[plot.kind].name}` : label;
-      this.msg(`Queued for builders · ${order}`, 'info');
+      this.msg(`Queued for builders · ${order}`, 'info', payer);
     }
     plot.payFx = 0.35;
     const h = this.heroes[owner.player | 0] || this.heroes[0];
@@ -2067,7 +2083,7 @@ export class Game {
     });
     if (owner.owner !== 'crew') {
       const verb = mode === 'repair' ? 'Repairing' : mode === 'rebuild' ? 'Rebuilding' : mode === 'upgrade' ? 'Upgrading' : 'Building';
-      this.msg(`${verb} ${action.label || PLOT_KINDS[plot.kind].name} · ${time.toFixed(1)}s`, 'info');
+      this.msg(`${verb} ${action.label || PLOT_KINDS[plot.kind].name} · ${time.toFixed(1)}s`, 'info', payer);
     }
     return true;
   }
@@ -2098,7 +2114,7 @@ export class Game {
       n: Math.min(24, Math.max(1, Math.ceil(work.cost))), v: work.cost,
     });
     const coins = Math.ceil(work.cost);
-    this.msg(`↩️ ${coins} gold returned.`, 'info');
+    this.msg(`↩️ ${coins} gold returned.`, 'info', work.player);
     return true;
   }
 
@@ -2186,11 +2202,11 @@ export class Game {
     const purchase = this.fortificationGroupOffers(request.ids, player)
       .find(offer => offer.key === request.b && offer.mode === request.mode && offer.cost === request.cost);
     if (!purchase) {
-      this.msg('Selected defenses changed. Check their current cost.', 'info');
+      this.msg('Selected defenses changed. Check their current cost.', 'info', player);
       return false;
     }
     if (this.goldFor(player) < purchase.cost - 1e-6) {
-      this.msg('Not enough gold for the selected defenses.', 'info');
+      this.msg('Not enough gold for the selected defenses.', 'info', player);
       return false;
     }
     // All orders are validated before the treasury or any plot changes.
@@ -2236,7 +2252,7 @@ export class Game {
     if (work.mode === 'repair') {
       this._repairPlot(plot, work.hp || work.cost * SIEGE.repairHpPerGold);
       this.stats.repaired += work.cost;
-      this.msg('Repair complete.', 'info');
+      this.msg('Repair complete.', 'info', work.player);
       return;
     }
     if (work.branch) plot.branch = work.branch;
@@ -2317,7 +2333,7 @@ export class Game {
     plot.ruined = false;
     if (plot.kind === 'workshop' || plot.kind === 'hq') refreshBuilderWorkforce(this,plot.ownerSeat ?? 0);
     if (plotMusterRoster(PLOT_KINDS[plot.kind], def).length) plot.musterT = this._campEvery(def.every);
-    this.msg(`${PLOT_KINDS[plot.kind].icon} ${def.name} stands again.`, 'info');
+    this.msg(`${PLOT_KINDS[plot.kind].icon} ${def.name} stands again.`, 'info', plot.ownerSeat);
   }
 
   _construct(plot, free = false) {
@@ -2376,9 +2392,11 @@ export class Game {
       if (roster.length) {
         const troops = roster.map(({ key, count }) => `${count} ${this.unitDef(key).name}${count === 1 ? '' : 's'}`).join(' · ');
         const guard = def.dmg ? ` Short-range guns add ${def.dmg} damage at ${def.range} tiles.` : '';
-        this.msg(`${PLOT_KINDS[plot.kind].icon} ${def.name} raised: ${troops} every ${def.every}s.${guard} Defend holds each base; Follow escorts heroes; Push takes the lanes.`, 'info');
+        const advice = this._hasCastleBots()
+          ? '' : ' Defend holds each base; Follow escorts heroes; Push takes the lanes.';
+        this.msg(`${PLOT_KINDS[plot.kind].icon} ${def.name} raised: ${troops} every ${def.every}s.${guard}${advice}`, 'info', plot.ownerSeat);
       } else {
-        this.msg(`${PLOT_KINDS[plot.kind].icon} ${def.name} ${plot.tier > 1 ? 'upgraded' : 'raised'}!`, 'info');
+        this.msg(`${PLOT_KINDS[plot.kind].icon} ${def.name} ${plot.tier > 1 ? 'upgraded' : 'raised'}!`, 'info', plot.ownerSeat);
       }
       if (this.firstSiege?.stage === 'opening' && plot.tier === 1 && FIRST_SIEGE_KINDS.has(plot.kind)) {
         this.firstSiege.stage = 'warning';

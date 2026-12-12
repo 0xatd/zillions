@@ -1,6 +1,7 @@
 // First-run presentation rules. This module never touches the simulation,
 // the lockstep hash, or the seeded sim random source.
 import { CULTURE_ARMIES, cultureKey, HEROES, PLOT_KINDS } from './config.js';
+import { constructionPercent, constructionTimeLeft } from './plot-presentation.js';
 import { KEEP_PRICE, nearbyTownClaim } from './claim.js';
 import { castleClaimNotes } from './castle-claim.js';
 import { heroAbilityEntries } from './hero-abilities.js';
@@ -288,6 +289,68 @@ function openingCamp(game, player, plots = game.plots) {
       title: 'Prepare your first defense',
       body: `Choose Build for ${offer.cost} gold to train troops. You can also start with a Tower for defense or a Field for income.`,
       action: { kind: 'plot', id: camp.id, label: 'View Militia Camp' },
+    };
+  }
+  return null;
+}
+
+// Continue the ruin prompt through the first squad. Read the local plot and
+// crew each time so a refund, delay or restored save needs no tutorial state.
+export function botOpening(game, player, selectedPlot = null) {
+  if (!game?.castleBotsV2 || !game.castleCapture || !Object.keys(game.computerSeats).length
+    || game.computerSeats[player] || game.phase !== 'live' || game.over || !game.hqFor(player)) return null;
+  const hero = game.heroes[player];
+  if (!hero || hero.dead || hero.raidSeat != null) return null;
+  const territory = game.captureStatus(player);
+  if (territory && (territory.state !== 'held' || territory.site !== game.commanderBases[player].site)) return null;
+
+  const camps = game.plots.filter(plot => plot.ownerSeat === player && PLOT_KINDS[plot.kind]?.unit);
+  const camp = camps.find(plot => plot.tier) || camps.find(plot => plot.work);
+  if (selectedPlot != null && camp && selectedPlot !== camp.id) return null;
+  if (camp?.tier) {
+    // The first reinforcement ends the lesson, including after a reload.
+    if (camp.musterSeq !== 1 || camp.ruined || camp.work || camps.some(plot => plot !== camp && plot.tier)) return null;
+    const troops = game.units.filter(u => !u.hero && !u.dead && u.ownerSeat === player && u.camp === camp.id).length;
+    if (!troops) return null;
+    const strength = troops === 1 ? '1 troop' : `${troops} troops`;
+    const stance = game.stanceFor(player);
+    if (stance === 'defend') return {
+      title: strength + ' defending your Keep', detail: 'Follow sends them with your hero.',
+      action: 'follow', label: 'Follow', plot: camp,
+    };
+    if (stance !== 'guard') return null;
+    return {
+      title: strength + ' following your hero',
+      detail: game.castleRelations
+        ? 'Scout an enemy Keep. When it’s visible, choose Teams → Attack.'
+        : 'Lead your troops to an enemy spawn or use Push to advance.',
+    };
+  }
+
+  if (camp?.work) {
+    const delay = game.crewUpgradeStatus(camp);
+    const remaining = constructionTimeLeft(camp.work, game.workRate(camp.work));
+    return {
+      title: PLOT_KINDS[camp.kind].name,
+      detail: delay === 'Travelling' ? 'Builders on the way' : delay || `Building · ${remaining} left`,
+      progress: constructionPercent(camp.work),
+    };
+  }
+
+  // Prefer militia, but an overlapping claim can remove that foundation.
+  camps.sort((a, b) => Number(b.kind === 'camp_militia') - Number(a.kind === 'camp_militia'));
+  for (const plot of camps) {
+    const offer = game.plotOffers(plot).find(o => o.mode === 'build');
+    if (!offer) continue;
+    if (selectedPlot != null && selectedPlot !== plot.id) return null;
+    const price = Math.ceil(offer.cost) + ' gold';
+    const afford = game.goldFor(player) + 1e-6 >= offer.cost;
+    if (selectedPlot === plot.id) return {
+      title: offer.label, detail: afford ? `Choose Build below · ${price}` : `You need ${price} to build.`,
+    };
+    return {
+      title: 'Your Keep is ready', detail: `Train your first squad · ${price}`,
+      action: 'view', label: 'View ' + offer.label, plot,
     };
   }
   return null;

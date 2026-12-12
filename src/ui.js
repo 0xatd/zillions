@@ -3544,7 +3544,7 @@ export class UI {
     }
     const q = (id) => this.root.querySelector(id);
     const founding=game.commanderBases ? game.canFound(p) : game.phase==='found';
-    this._paintCapture(game,p,founding && controls.canClaim);
+    this._paintCapture(game, p, founding && controls.canClaim, controls.opening);
     const instantTownClaim = game.instantTownClaim && !game.commanderBases;
     const choosingTown = !!(instantTownClaim && founding && controls.canClaim);
     q('#topbar').classList.toggle('town-founding', choosingTown);
@@ -3722,7 +3722,9 @@ export class UI {
         ? `${army} troops in ${squads || army} formations · ${stanceText} · camps keep mustering`
         : 'Build militia, ranger, or sniper camps — they muster squads forever.';
       const waveStatus = firstSiege?.title.replace('CHOOSE YOUR OPENING','Choose opening').replace('FIRST SIEGE','Wave').replace('FIRST ATTACK','First wave').replace('REINFORCEMENTS ACTIVE','Reinforcements active').replace(' remain',' left');
-      armyStatus.textContent = waveStatus ? `${army} troops · ${waveStatus}` : army ? `${army} troops · ${squads || army} formations` : 'No troops · Build a camp';
+      armyStatus.textContent = waveStatus ? `${army} troops · ${waveStatus}`
+        : army ? `${army} troops · ${squads || army} formations`
+        : controls.opening?.progress != null ? controls.opening.detail : 'No troops · Build a camp';
       armyStatus.title = [firstSiege?.title, firstSiege?.detail, formationDetail].filter(Boolean).join(' ');
     }
     if (this._awarenessGame !== game || !this._awareness || game.time < this._awarenessTime || game.time - this._awarenessTime >= .25) {
@@ -3893,10 +3895,10 @@ export class UI {
 
     // The last simulation step can emit a revival and defeat together.
     // The result screen has already cleared the battlefield at this point.
-    if (!game.over) this._paintMessages(game, instantTownClaim && founding);
+    if (!game.over) this._paintMessages(game, instantTownClaim && founding, p);
   }
 
-  _paintMessages(game, choosingTown) {
+  _paintMessages(game, choosingTown, player = 0) {
     const feed = this.root.querySelector('#messages');
     if (game !== this._feedGame) {
       this._feedGame = game;
@@ -3922,6 +3924,7 @@ export class UI {
         if (this._seenMessages.has(m)) continue;
         this._seenMessages.add(m);
       }
+      if (m.player != null && m.player !== player) continue;
       // The Claim card and objective replace the generic Build hint in this opening.
       if (choosingTown && game.ironRain?.longSiege && m.t === 0 && m.kind === 'info'
         && m.text.includes('use Build to found your city')) continue;
@@ -3982,8 +3985,26 @@ export class UI {
     }
   }
 
-  _paintCapture(game,p,canRide){
-    const box=this.root.querySelector('#site-capture'),state=game.captureStatus?.(p);
+  _paintCapture(game, p, canRide, opening) {
+    const box = this.root.querySelector('#site-capture');
+    if (opening) {
+      box.hidden = false;
+      box.querySelector('b').textContent = opening.title;
+      box.querySelector('span').textContent = opening.detail;
+      const progress = box.querySelector('progress');
+      progress.hidden = opening.progress == null;
+      if (!progress.hidden) {
+        progress.setAttribute('aria-label', 'Construction progress');
+        progress.max = 100;
+        progress.value = opening.progress;
+      }
+      const button = box.querySelector('button');
+      button.hidden = !opening.action;
+      button.textContent = opening.label || '';
+      button.onclick = opening.action ? () => this.cb.onBotOpening(opening) : null;
+      return;
+    }
+    const state = game.captureStatus?.(p);
     const hero = game.heroes[p];
     if (!state && canRide && game.castleBotsV2 && game.castleCapture && !game.over && hero && !hero.dead && hero.orderKind !== 'move') {
       // Use public map markers only. Occupation and fog still resolve on arrival.
@@ -4014,7 +4035,11 @@ export class UI {
     const stateText=enemy?'Enemy command center — destroy it to capture this site.':contested?'Contested · timer paused until enemies leave.':capturing?(mine||state.claimant==null?'Hold the site':'Another commander is capturing')+' · '+Math.ceil(total-elapsed)+'s':state.state==='held'?ownership+(annex?' outpost':' Keep'):(state.reason||'Capture unavailable');
     box.querySelector('b').textContent=name;
     box.querySelector('span').textContent=stateText;
-    const progress=box.querySelector('progress');progress.hidden=!capturing&&!contested;progress.max=total;progress.value=elapsed;
+    const progress = box.querySelector('progress');
+    progress.setAttribute('aria-label', 'Time held');
+    progress.hidden = !capturing && !contested;
+    progress.max = total;
+    progress.value = elapsed;
     const raid=box.querySelector('button');raid.textContent='Attack defenses';raid.hidden=!enemy||!game.hqFor(p);raid.onclick=raid.hidden?null:()=>this.cb.onRaidKeep?.(state.ownerSeat,annex?state.site:null);
   }
   _paintBig(big, className, html, disabled) {
