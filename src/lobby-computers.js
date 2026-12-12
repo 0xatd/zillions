@@ -41,3 +41,20 @@ export function addComputerCommanders(heroes, raw, limit = 4, seats = heroes.map
 export function hasRivalTeams(lineup) {
   return lineup.some((hero, index) => (hero.team ?? index) !== (lineup[0].team ?? 0));
 }
+
+// Roster labels use the same physical seat defaults as addComputerCommanders.
+// A guest can be on the opposite side, so always describe sides from the host.
+export function siegeLobbySides(mode, slots, humanSeats) {
+  const team = seat => slots[seat]?.team ?? seat - 1;
+  const hostTeam = team(1);
+  const battle = mode === 'battle-or-ally';
+  const enemy = seat => battle && team(seat) !== hostTeam;
+  const bots = Object.keys(slots).filter(seat => slots[seat].type === 'computer');
+  const enemies = bots.filter(enemy).length;
+  return {
+    team, hostTeam, battle, enemy,
+    allies: bots.length - enemies,
+    enemies,
+    needsEnemy: battle && !enemies && !humanSeats.some(enemy),
+  };
+}

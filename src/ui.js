@@ -7,7 +7,7 @@ import { ownedGate } from './castle-gates.js';
 import { gameKit } from './wall-kit.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
-import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
+import { addComputerCommanders, hasRivalTeams, lobbySeatLimit, normalizeHostSlots, siegeLobbySides } from './lobby-computers.js';
 import { customMapCatalog, roomMapName, scriptedOpponent } from './custom-map-catalog.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
@@ -5055,12 +5055,41 @@ export class UI {
     const hostHero = HEROES[typeof host?.hero === 'object' ? host.hero.k : host?.hero];
     const safeCode = String(code || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12);
     const option = (value, label, selection) => `<option value="${value}" ${selection === value ? 'selected' : ''}>${label}</option>`;
+    const siege = matchLobby && levelDef.castleFlagship;
+    const sides = siege && hostSlots != null
+      ? siegeLobbySides(mode, hostSlots, [...bySeat.keys()]) : null;
     const teamLabel = (seat) => {
-      if (mode !== 'battle-or-ally' || hostSlots == null) return '';
-      const team = hostSlots[seat]?.team ?? seat - 1;
-      if (!isHost) return `<small>Team ${team + 1}</small>`;
-      return `<label>Team <select ${savingSlots ? 'disabled' : ''} data-host-team="${seat}" aria-label="Player ${seat} team">${Array.from({ length: maxPlayers }, (_, i) => option(i, 'Team ' + (i + 1), team)).join('')}</select></label>`;
+      if (!sides?.battle) return '';
+      const team = sides.team(seat);
+      if (!isHost) return `<span class="room-team">Team ${team + 1}</span>`;
+      const choices = Array.from({ length: maxPlayers }, (_, i) => {
+        const side = i === sides.hostTeam ? 'Ally' : 'Enemy';
+        return option(i, seat === 1 ? 'Team ' + (i + 1) : `${i + 1} · ${side}`, team);
+      });
+      return `<label>Team <select ${savingSlots ? 'disabled' : ''} data-host-team="${seat}" aria-label="Player ${seat} team">${choices.join('')}</select></label>`;
     };
+    let heading = 'Commanders', guide = '';
+    if (sides) {
+      const { allies, enemies, battle, needsEnemy } = sides;
+      const counts = [
+        allies && `${allies} ally bot${allies === 1 ? '' : 's'}`,
+        enemies && `${enemies} enemy bot${enemies === 1 ? '' : 's'}`,
+      ];
+      heading = counts.filter(Boolean).join(' · ') || heading;
+      if (battle) {
+        guide = !isHost ? 'Ally and enemy labels refer to the host’s team.'
+          : needsEnemy && commanders === 1 ? 'Set a slot to Computer and pick a different team to start.'
+          : needsEnemy ? 'Move a commander to another team to start.'
+          : 'Give allies your team number. Pick another for enemies.';
+      } else {
+        guide = this._localHostSetup ? 'All bots are allies. Choose Team battle to add enemies.'
+          : 'All bots are allies. For enemy bots, host a Battle or Ally match.';
+      }
+      const closed = Object.values(hostSlots).filter(slot => slot.type === 'closed').length;
+      if (isHost && !this._localHostSetup && filled < maxPlayers && commanders + closed === maxPlayers) {
+        guide += ' Set a slot to Open to invite a friend.';
+      }
+    }
     const slots = [];
     for (let seat = 1; seat <= maxPlayers; seat++) {
       const p = bySeat.get(seat);
@@ -5093,23 +5122,31 @@ export class UI {
         const configured = hostSlots?.[seat];
         const type = configured?.type || 'open';
         const editable = isHost && hostSlots != null;
-        const role = levelDef.laneDuel || (mode === 'battle-or-ally' && (configured?.team ?? seat - 1) !== (hostSlots?.[1]?.team ?? 0)) ? 'Rival' : 'Ally';
+        const bot = type === 'computer';
+        const side = sides?.enemy(seat) ? 'Enemy' : 'Ally';
+        const siegeBot = sides && bot;
+        const compact = siegeBot && editable;
+        const name = bot ? `${siegeBot ? side + ' bot' : 'Computer'} · ${escapeHtml(HEROES[configured.hero].name)}`
+          : type === 'closed' ? 'Closed' : 'Open seat';
+        const role = siegeBot ? '' : levelDef.laneDuel ? 'Rival · ' : 'Ally · ';
         slots.push(`
-          <div class="roomslot open slot-${type}">
+          <div class="roomslot open slot-${type}${compact ? ' bot-editor' : ''}"${siegeBot ? ` data-side="${side}"` : ''}>
+            ${compact ? `<div class="bot-side"><span>P${seat}</span><strong>${side} bot</strong></div>` : `
             <span class="roomseat">P${seat}</span>
             <div class="roomslot-identity">
-              <b>${type === 'computer' ? `Computer · ${escapeHtml(HEROES[configured.hero].name)}` : type === 'closed' ? 'Closed' : 'Open seat'}</b>
-              ${type === 'computer' ? `<small>${role} · ${DIFFICULTY[configured.difficulty].label}</small>` : ''}
-            </div>
-            ${editable ? `<label>Slot <select ${savingSlots ? 'disabled' : ''} data-host-slot="${seat}" aria-label="Player ${seat} slot">${option('open', 'Open', type)}${option('computer', 'Computer', type)}${option('closed', 'Closed', type)}</select></label>
-              ${type === 'computer' ? `<label>Hero <select ${savingSlots ? 'disabled' : ''} data-computer-hero="${seat}" aria-label="Player ${seat} computer hero">${Object.entries(HEROES).map(([key, hero]) => option(key, escapeHtml(hero.name), configured.hero)).join('')}</select></label>
-              <label>Difficulty <select ${savingSlots ? 'disabled' : ''} data-computer-diff="${seat}" aria-label="Player ${seat} computer difficulty">${Object.entries(DIFFICULTY).map(([key, value]) => option(key, value.label, configured.difficulty)).join('')}</select></label>` : ''}` : ''}
-            ${type === 'computer' ? teamLabel(seat) : ''}
+              <b>${name}</b>
+              ${bot ? `<small>${role}${DIFFICULTY[configured.difficulty].label}</small>` : ''}
+            </div>`}
+            ${editable ? `<label>Slot <select ${savingSlots ? 'disabled' : ''} data-host-slot="${seat}" aria-label="Player ${seat} slot">${option('open', 'Open', type)}${option('computer', 'Computer', type)}${option('closed', 'Closed', type)}</select></label>` : ''}
+            ${bot ? teamLabel(seat) : ''}
+            ${bot && editable ? `<label>Hero <select ${savingSlots ? 'disabled' : ''} data-computer-hero="${seat}" aria-label="Player ${seat} computer hero">${Object.entries(HEROES).map(([key, hero]) => option(key, escapeHtml(hero.name), configured.hero)).join('')}</select></label>
+              <label>Difficulty <select ${savingSlots ? 'disabled' : ''} data-computer-diff="${seat}" aria-label="Player ${seat} computer difficulty">${Object.entries(DIFFICULTY).map(([key, value]) => option(key, value.label, configured.difficulty)).join('')}</select></label>` : ''}
           </div>`);
       }
     }
     const markup = `
-      ${matchLobby ? `<div class="room-roster-heading"><h3>Commanders</h3><span class="roomsettings">${commanders}/${maxPlayers} commanders</span></div>` : `
+      ${siege ? `<div class="scripted-opponent invasion-force"><strong>${escapeHtml(enemy)}</strong><span>Always hostile to every team</span></div>` : ''}
+      ${matchLobby ? `<div class="room-roster-heading"><h3>${heading}</h3><span class="roomsettings">${commanders}/${maxPlayers} commanders</span></div>` : `
       ${self ? '<div class="roomself"><span>✓ YOU ARE IN THIS ROOM</span><b></b><small>Your seat is locked in. The host starts the game.</small></div>' : ''}
       <div class="roomlaunch ${isHost ? 'host' : 'guest'}">
         <div>
@@ -5119,7 +5156,8 @@ export class UI {
           <small>${launchCopy}</small>
         </div>
       </div>`}
-      ${enemy ? `<div class="scripted-opponent"><span>Computer opponent</span><strong>${escapeHtml(enemy)}</strong></div>` : ''}
+      ${guide ? `<p class="room-side-guide" role="status">${guide}</p>` : ''}
+      ${!siege && enemy ? `<div class="scripted-opponent"><span>Computer opponent</span><strong>${escapeHtml(enemy)}</strong></div>` : ''}
       <div class="roomslots">${slots.join('')}</div>`
       + (matchLobby && launchText ? `<p class="match-lobby-status" role="status">${escapeHtml(launchText)}</p>` : '');
     if (box.roomMarkup === markup) return;
