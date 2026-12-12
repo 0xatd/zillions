@@ -1,0 +1,54 @@
+import { replayShare } from '../src/share-replay.js';
+
+// Exercise both players through the same post buttons used during a match.
+// Do not move heroes, clear guards or transplant a simulation between tabs.
+export async function verifyConquest({ host, guest, participants, probe, collectLiveHashes }) {
+  const peers = participants.map(({ page }) => page);
+  const initial = await Promise.all(peers.map(page => page.evaluate(() => {
+    const app = window.__app, g = app.game;
+    if (!app._customBattle || app._match?.ticket || app._match?.world || app._soloSession) {
+      throw Error('An invited commander entered a progression match');
+    }
+    return { seat: app.myPlayer, conquest: !!g.conquest, heroes: g.heroKeys,
+      sides: g.castleRelations?.sides, bots: Object.keys(g.computerSeats),
+      shared: g.hqFor(0) === g.hqFor(1) && g.hqFor(2) === g.hqFor(3) && g.hqFor(0) !== g.hqFor(2) };
+  })));
+  if (!initial.every((p, index) => p.seat === index && p.conquest && p.shared
+    && p.heroes.join(',') === 'tynor,scott,tiger,turtle'
+    && p.sides.join(',') === '0,0,1,1' && p.bots.join(',') === '2,3')) {
+    throw Error('Unexpected Conquest seats ' + JSON.stringify(initial));
+  }
+
+  const north = '#banners [data-post="1"]';
+  await host.page.locator('#ask-ally').click();
+  await host.page.locator(north).click();
+  await guest.page.waitForFunction(() => {
+    const call = window.__app?.game?.conquest?.pings[0];
+    return call?.site === 1 && call.player === 0 && document.querySelector('#banners [data-post="1"].help');
+  });
+  await Promise.all(peers.map(page => page.locator(north).click()));
+  await Promise.all(peers.map(page => page.waitForFunction(() => {
+    const g = window.__app.game, post = g.conquest.sites[1];
+    return g.heroes.slice(0, 2).every(h => Math.hypot(h.x - post.x, h.z - post.z) < 13);
+  }, null, { timeout: 60000 })));
+  await Promise.all(peers.map(page => page.waitForFunction(() => {
+    const g = window.__app.game;
+    return g.conquest.sites[1].owner === 0 && g.conquest.reinforcements[0] >= 3;
+  }, null, { timeout: 90000 })));
+  const firstFrame = (await probe(host.page)).frame;
+  await guest.page.locator('#banners [data-post="-2"]').click();
+  await host.page.waitForFunction(() => window.__app.game.heroes[1].raidSeat === 2);
+  const result = await collectLiveHashes(participants, probe, firstFrame, 'Conquest');
+  // Only serialize inside the host. A separate headless Game plays the
+  // recording, leaving the browser's lockstep state and profile untouched.
+  const replay = await host.page.evaluate(async () => {
+    const { buildShareReplay } = await import('/src/share-replay.js');
+    const app = window.__app;
+    return buildShareReplay(app.game, { leaders: app.game.heroSetups });
+  });
+  if (!replay || replay.worldArmy?.length) throw Error('Missing or misclassified custom replay');
+  const check = replayShare(replay);
+  if (check.status !== 'verified') throw Error('Conquest replay failed: ' + check.status);
+  console.log('Conquest replay verified', check.steps, check.hash);
+  console.log('Conquest: both commanders took North Ridge, guest ordered a siege, matching hashes', JSON.stringify(result.agreed));
+}
