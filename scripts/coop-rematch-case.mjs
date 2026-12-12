@@ -49,6 +49,17 @@ export async function verifyInviteRematch({ host, guest, code, configureRender, 
   if (frames.length < 3 || frames.some(frame => logs[0].get(frame) !== logs[1].get(frame))) throw Error('Rematch state mismatch');
   console.log('Same invite, heroes and settings, fresh Ready, matching frames', frames);
   await finish(false);
+  // The relay handles control messages on the same lossy path as windows.
+  // Lose exactly the first close notice and require normal guest recovery.
+  await host.page.evaluate(() => {
+    const peer = window.__app.peers[0];
+    if (!peer.relay) return;
+    const send = peer.send.bind(peer);
+    peer.send = message => {
+      if (message.t !== 'customHostEnded') return send(message);
+      peer.send = send;
+    };
+  });
   await host.page.locator('#b-restart').click();
   for (const page of pages) await page.waitForFunction(() => window.__app?.ui._lastScreen === 'custom'
     && !window.__app.game && !new URL(location.href).searchParams.has('coop'), null, { timeout: 60000 });

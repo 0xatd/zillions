@@ -6538,10 +6538,26 @@ class App {
         if(this._shareEnding)return;
         this._shareLobby=closeLobby(this._shareLobby,Date.now());this._sharePublishLobby();
         const pending=new Set(this.peers.flatMap((peer,i)=>peer?.open?[i]:[]));
-        if(pending.size) await new Promise(resolve=>{
-          const timer=setTimeout(resolve,1200);
-          this._shareEnding={ack:i=>{pending.delete(i);if(!pending.size){clearTimeout(timer);resolve();}}};
-          this._broadcast({t:'customHostEnded',code:this._shareCode});
+        if (pending.size) await new Promise(resolve => {
+          const notice = { t: 'customHostEnded', code: this._shareCode };
+          // The relay can lose the end notice. Retry only on the same
+          // relay peer within the existing acknowledgement deadline.
+          const peers = this.peers.slice();
+          const retry = () => {
+            for (const i of pending) {
+              const peer = peers[i];
+              if (peer?.relay && peer.open && peer === this.peers[i]) peer.send(notice);
+            }
+          };
+          const retries = [300, 600, 900].map(delay => setTimeout(retry, delay));
+          const finish = () => {
+            for (const id of retries) clearTimeout(id);
+            clearTimeout(timer);
+            resolve();
+          };
+          const timer = setTimeout(finish, 1200);
+          this._shareEnding = { ack: i => { if (pending.delete(i) && !pending.size) finish(); } };
+          this._broadcast(notice);
         });
         this._shareEnding=null;
         if(this._tab?.ownsLease() && this._tab.lease()?.kind==='share'){this._tab.release();this._tab.touch();}
