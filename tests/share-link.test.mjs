@@ -258,6 +258,14 @@ test('Custom invitations honour Ready and connection without applying campaign u
     const ready = setSeatReady(joined, GUEST, true, NOW + 2);
     assert.equal(shareLaunchReady(ready).ready, false);
     assert.equal(shareLaunchReady(ready, connected).ready, true);
-    assert.equal(shareLaunchReady({ ...ready, custom: false }, connected).ready, false);
+    for (const custom of [false, 'true', 1]) {
+      assert.equal(shareLaunchReady({ ...ready, custom }, connected).ready, false);
+    }
+    const incompatible = { ...claim, id: THIRD, clientVersion: 'stale' };
+    assert.equal(admitGuest(room, incompatible, NOW + 3).reason, 'incompatible');
+    assert.equal(admitGuest(room, { ...claim, id: HOST }, NOW + 3).reason, 'invalid');
+    const started = markStarted(ready, NOW + 4);
+    assert.equal(admitGuest(started, { ...claim, id: THIRD }, NOW + 5).reason, 'started');
+    assert.equal(admitGuest(started, { ...claim, id: GUEST }, NOW + 5).seat, 2);
   }
 });

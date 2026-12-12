@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CONQUEST_ID, SIM_DT, levelById } from '../src/config.js';
 import { CAPTURE_SECONDS, WAVE_SECONDS, advanceConquest } from '../src/conquest.js';
+import { guestCommand } from '../src/multiplayer-command.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { stateHash } from '../src/lockstep-hash.js';
@@ -136,4 +137,26 @@ test('Restored controller metadata recreates the same replay and rematch lineup'
   const restored = start(snapshot.heroKeys, snapshot);
   assert.deepEqual(restored.heroSetups, g.heroSetups);
   assert.deepEqual(start(restored.heroSetups).computerSeats, g.computerSeats);
+});
+
+test('An invited ally can call a post but cannot redirect the host, buy their camp or switch sides', () => {
+  const g = start(['tynor', 'scott']);
+  const send = input => guestCommand(input, 1, g.heroes.length, g);
+  const post = g.conquest.sites[1];
+  const rally = { t: 'rally', x: post.x, z: post.z };
+  for (const p of [0, 2, 3]) {
+    assert.equal(send({ ...rally, p }), null);
+    assert.equal(send({ ...rally, t: 'horder', k: 'attack', p }), null);
+  }
+  g.exec(send(rally));
+  assert.equal(g.conquest.pings[0].player, 1);
+  assert.equal(g.conquest.pings[1], null);
+  assert.equal(g.heroes[0].orderKind, null);
+  const camp = g.plots.find(p => p.ownerSeat === 0 && p.kind === 'camp_militia');
+  g.commanderBases[1].gold = 100;
+  g.exec(send({ t: 'raise', id: camp.id }));
+  assert.ok(!camp.work);
+  assert.equal(g.goldFor(1), 100);
+  g.exec(send({ t: 'diplomacy', action: 'offer', to: 2 }));
+  assert.deepEqual(g.castleRelations.sides, [0, 0, 1, 1]);
 });
