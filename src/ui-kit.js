@@ -97,15 +97,17 @@ export function openConfirm(host, { title, copy, confirm, cancel, danger = false
   });
 }
 
-export function menuFocus(list, direction) {
+export function menuFocus(list, direction, gamepad = false) {
   if (!list) return;
   const selector = list.matches('.title-screen')
     ? '.title-siege button:enabled:not([hidden]):not([hidden] *), .menu-list button:enabled'
+      + (gamepad ? ', .title-picks select:enabled' : '')
     : 'button:not(:disabled):not(.soon)';
   const items = [...list.querySelectorAll(selector)];
   if (!items.length) return;
   const current = items.findIndex((button) => button.classList.contains('is-focus'));
   const next = current < 0 ? 0 : (current + direction + items.length) % items.length;
-  for (const button of items) button.classList.toggle('is-focus', button === items[next]);
+  list.querySelector('.is-focus')?.classList.remove('is-focus');
+  items[next].classList.add('is-focus');
   items[next].focus();
 }

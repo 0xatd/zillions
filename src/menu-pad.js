@@ -15,6 +15,7 @@ const panels = {
   'screen-custom': { back: '#cu-back', primary: '#cu-continue, #cu-join, #cu-stage, #cu-join-live, #cu-bots' },
   'screen-results': { back: '#b-restart', primary: '#b-next-scenario, #b-invite-rematch, #b-siege-rematch, #b-restart' },
   'a-join-dialog': { back: '#a-join-close', primary: '#a-link' },
+  'account-card': { back: '#account-close', primary: '#account-close' },
 };
 
 function controls(panel) {
@@ -23,13 +24,23 @@ function controls(panel) {
       && getComputedStyle(el).visibility === 'visible');
 }
 
+function cycleChoice(el, action) {
+  if (el?.tagName !== 'SELECT' || !['left', 'right', 'accept'].includes(action)) return false;
+  const options = [...el.options].filter(option => !option.disabled);
+  if (!options.length) return true;
+  const at = options.indexOf(el.selectedOptions[0]);
+  el.value = options[(at + (action === 'left' ? -1 : 1) + options.length) % options.length].value;
+  el.dispatchEvent(new Event('change', { bubbles:true }));
+  return true;
+}
+
 // Use the same buttons, forms and callbacks as touch. Never fall through to
 // the title when a different dialog, loading screen or battle owns input.
 export function navigateMenuPad(root, action) {
   const dialog = root.querySelector('dialog[open]');
   if (root.querySelector('#deployment-screen:not(.hidden), #room-confirm:not(.hidden), #overlay.hidden')) return true;
-  const panel = dialog || root.querySelector('#screen-daily:not(.hidden), #screen-custom:not(.hidden), #screen-results:not(.hidden)');
-  if (!panel) return false;
+  const panel = dialog || root.querySelector('#screen-account:not(.hidden) #account-card:not(.hidden), #screen-daily:not(.hidden), #screen-custom:not(.hidden), #screen-results:not(.hidden)');
+  if (!panel) return cycleChoice(root.querySelector('#screen-account:not(.hidden) .title-picks select.is-focus'), action);
   const spec = panels[panel.id];
   if (!spec) return true;
   const items = controls(panel);
@@ -45,14 +56,8 @@ export function navigateMenuPad(root, action) {
   else {
     const el = items[current];
     const direction = action === 'up' || action === 'left' ? -1 : 1;
-    if (el.tagName === 'SELECT' && ['left','right','accept'].includes(action)) {
-      const options = [...el.options].filter(option => !option.disabled);
-      if (options.length) {
-        const at = options.indexOf(el.selectedOptions[0]);
-        el.value = options[(at + direction + options.length) % options.length].value;
-        el.dispatchEvent(new Event('change', { bubbles:true }));
-      }
-    } else if (action === 'accept') {
+    if (cycleChoice(el, action)) return true;
+    if (action === 'accept') {
       if (el.id === 'a-link') el.form.requestSubmit();
       else el.click();
       // Clicking a map replaces every row. Move to the action for the

@@ -124,6 +124,6 @@
   #daily-board .daily-board :is(th,td):nth-child(4) { display:none; }
 }
 
-#ui :is(#screen-daily,#screen-custom,#screen-results,#a-join-dialog) :is(.pad-focus:focus,:focus-visible) {
+#ui :is(#screen-daily,#screen-custom,#screen-results,#a-join-dialog,#account-card) :is(.pad-focus:focus,:focus-visible) {
   outline: 2px solid #ffe3a7; outline-offset: -2px;
 }

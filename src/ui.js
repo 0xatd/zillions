@@ -1073,8 +1073,8 @@ export class UI {
     if (!action || navigateMenuPad(this.root, action)) return;
     const list = this._menuActions();
     if (!list) return;
-    if (action === 'up' || action === 'left') menuFocus(list, -1);
-    if (action === 'down' || action === 'right') menuFocus(list, 1);
+    if (action === 'up' || action === 'left') menuFocus(list, -1, true);
+    if (action === 'down' || action === 'right') menuFocus(list, 1, true);
     if (action === 'accept') {
       const focused = list.querySelector('.is-focus');
       if (focused?.getClientRects().length) focused.click();
@@ -4907,6 +4907,8 @@ export class UI {
     if (loginDivider) loginDivider.classList.toggle('hidden', !state.enabled || !!state.signedIn || needsUsername);
     if (offline) offline.classList.toggle('hidden', !offlineAllowed || !!state.signedIn);
     if (usernameForm) usernameForm.classList.toggle('hidden', !needsUsername);
+    const heading = this.root.querySelector('#account-card h2');
+    if (heading) heading.textContent = state.signedIn ? (needsUsername ? 'Choose a username' : 'Account') : 'Sign in';
     if (this.cb.isMatchLive?.()) return;
     if (needsUsername) {
       this._accountAccepted = false;

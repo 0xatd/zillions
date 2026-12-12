@@ -17,7 +17,7 @@ const edges = (...keys) => page.evaluate(keys => {
   }
   return [__app.ui._lastScreen, document.activeElement.id];
 }, keys);
-const A = 0, B = 1, up = 12, down = 13;
+const A = 0, B = 1, up = 12, down = 13, left = 14, right = 15;
 const errors = [];
 try {
   page.on('pageerror', e => errors.push(e.stack));
@@ -28,10 +28,48 @@ try {
     window.__pad = { buttons:[], axes:[] };
     Object.defineProperty(navigator,'getGamepads',{ configurable:true, value:()=>[window.__pad] });
   });
+  assert.equal(await page.locator('#screen-account .is-focus').getAttribute('id'), 'a-conquest');
+  const hero = await page.inputValue('#a-hero');
+  assert.equal((await edges(up,right))[1], 'a-difficulty');
+  assert.equal(await page.inputValue('#a-difficulty'), 'brutal');
+  assert.equal((await edges(left,up,A))[1], 'a-hero');
+  assert.notEqual(await page.inputValue('#a-hero'), hero);
+  assert.equal(await page.inputValue('#a-difficulty'), 'normal');
+  assert.equal((await edges(left,down,down))[1], 'a-conquest');
+  assert.equal(await page.inputValue('#a-hero'), hero);
+  assert.ok(await page.evaluate(() => !__app.game));
+  console.log('Play stays first. Hero and difficulty cycle without starting a game.');
   assert.equal((await edges(down,down,A))[1], 'a-link');
   assert.equal((await edges(down,down))[1], 'a-public');
   await edges(B);
   assert.ok(!await page.locator('#a-join-dialog').isVisible());
+  // A local auth fixture exercises the guest prompt without any sign-in.
+  await page.evaluate(() => __app.ui.setAccount({ ready:true, enabled:true, signedIn:false }));
+  await edges(A,down,down,down,A);
+  assert.match(await page.innerText('#a-link-error'), /Sign in to host/);
+  assert.equal(await page.innerText('#a-siege-title'), 'Briarford');
+  assert.equal(await page.evaluate(() => __app.ui._lastScreen), 'account');
+  assert.equal((await edges(A))[1], 'a-google');
+  await edges(B);
+  assert.ok(!await page.locator('#account-card').isVisible());
+  await page.evaluate(() => __app.ui.setAccount({ ready:true, enabled:false, signedIn:false, reason:'static' }));
+  await edges(A,down,down,down,A);
+  assert.match(await page.innerText('#a-link-error'), /Sign-in is unavailable/);
+  assert.equal(await page.innerText('#a-link-error button'), 'Invite friends');
+  await edges(B);
+  console.log('Guest public hosting stays on Briarford and offers Account or a private invite.');
+  await page.evaluate(() => {
+    __app.ui.setAccount({ ready:true, enabled:true, signedIn:true, username:'local_fixture' });
+    window.__create = __app.ui.cb.onCustomCreate;
+    __app.ui.cb.onCustomCreate = options => { window.__hosted = options; };
+  });
+  await edges(A,down,down,down,A);
+  assert.deepEqual(await page.evaluate(() => [window.__hosted?.mapId, window.__hosted?.visibility]), [1000008, 'public']);
+  await edges(B);
+  await page.evaluate(() => {
+    __app.ui.cb.onCustomCreate = window.__create;
+    __app.ui.setAccount({ ready:true, enabled:false, signedIn:false, reason:'static' });
+  });
   await edges(A,down,down,A);
   await page.locator('#screen-custom.cu-rooms').waitFor();
   await edges(B);

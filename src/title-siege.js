@@ -120,6 +120,27 @@ export function bindSiegeTitle(ui, roster, portraits) {
   };
   q('#a-join-close').onclick = () => dialog.close();
   q('#a-open-conquest').onclick = () => {
+    const needsName = ui._signedIn && !q('#a-username-form').classList.contains('hidden');
+    if (!ui._signedIn || needsName) {
+      if (classic) choose(false);
+      const login = !q('#a-google').classList.contains('hidden');
+      const error = q('#a-link-error');
+      error.textContent = needsName ? 'Choose a username before hosting a public match.'
+        : login ? 'Sign in to host a public match. You can send a private invite as a guest.'
+        : 'Public matches need an account. Sign-in is unavailable here, but private invites still work.';
+      const next = document.createElement('button');
+      next.type = 'button';
+      next.textContent = login || needsName ? 'Open Account' : 'Invite friends';
+      next.onclick = () => {
+        dialog.close();
+        if (!login && !needsName) return conquest('link');
+        q('#account-card').classList.remove('hidden');
+        q(needsName ? '#a-username' : '#a-google').focus();
+      };
+      error.append(next);
+      next.focus();
+      return;
+    }
     dialog.close();
     conquest('public');
   };
