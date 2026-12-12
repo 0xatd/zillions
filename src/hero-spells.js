@@ -42,6 +42,24 @@ export function spellOpponents(game, hero) {
   return [...game.zombies, ...game.units.filter(unit => isRivalSpellTarget(game, hero, unit))];
 }
 
+// Use the ordinary timed buff snapshot. A taunt overrides movement and
+// targeting temporarily. It never rewrites the player's queued destination.
+export function tauntRivals(game, caster, radius, duration, heroes = false) {
+  if (!game.conquest) return;
+  for (const unit of game.units) {
+    if (unit.dead || (unit.hero && !heroes) || d2(caster, unit) > radius ** 2
+      || !isRivalSpellTarget(game, caster, unit)) continue;
+    applyUnitBuff(unit, 'taunt', caster.id, duration, { taunt: caster.id });
+    if (unit.hero) unit.attack = null;
+  }
+}
+
+export function tauntTarget(game, unit) {
+  if (!game.conquest || !unit.spellBuffs) return null;
+  const id = unitBuffMod(unit, 'taunt');
+  return id ? game.heroes.find(hero => hero.id === id && !hero.dead) : null;
+}
+
 function spellVision(game, hero) {
   if (!game.castleRelations) return fogVisionSources(game);
   const allied = unit => game.alliedUnits(hero, unit);
@@ -161,7 +179,10 @@ export function castSpell(g,h,slot,input={}) {
     const dx = effect.x - effect.sx, dz = effect.z - effect.sz;
     effect.delay += Math.sqrt(dx * dx + dz * dz) / ab.projectileSpeed;
   }
-  if(ab.spell==='taunt'){effect.targets=g.zombies.filter(z=>!z.dead&&d2(h,z)<=ab.radius**2).map(z=>z.id);}
+  if (ab.spell === 'taunt') {
+    effect.targets = g.zombies.filter(z => !z.dead && d2(h, z) <= ab.radius ** 2).map(z => z.id);
+    tauntRivals(g, h, ab.radius, ab.duration, true);
+  }
   if(ab.spell==='wave') {
     const dx = effect.x - effect.sx, dz = effect.z - effect.sz;
     const distance = daily ? Math.hypot(dx, dz) : Math.sqrt(dx * dx + dz * dz);
@@ -223,7 +244,7 @@ export function updateSpells(g,h,dt) {
   const opponents = s.effects.length ? spellOpponents(g, h) : [];
   for(const e of s.effects) {
     if (e.kind === 'redeploy' && h.stunT > 0) continue;
-    if (e.channel && (h.dead || h.mx || h.mz || h.moving || h.orderKind === 'move' || h.dodgeT > 0 || (g.castleRelations && unitBuffMod(h, 'stun')))) continue;
+    if (e.channel && (h.dead || h.mx || h.mz || h.moving || h.orderKind === 'move' || h.dodgeT > 0 || (g.castleRelations && unitBuffMod(h, 'stun')) || tauntTarget(g, h))) continue;
     // Spend only the portion of this tick after the wind-up ends.
     let activeDt=dt;
     if(e.delay>0){const delay=e.delay;e.delay=Math.max(0,delay-dt);activeDt=Math.max(0,dt-delay);if(!activeDt){keep.push(e);continue;}}

@@ -32,7 +32,7 @@ import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { recordHeroDamage } from './hero-eliminations.js';
 import { tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
-import { applyRivalSpellControl, collectEssence, combatTarget, isRivalSpellTarget, spellOpponents, castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellRangeBonus, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
+import { tauntTarget, applyRivalSpellControl, collectEssence, combatTarget, isRivalSpellTarget, spellOpponents, castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellRangeBonus, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
 import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
 // Core simulation — continuous siege.
 //
@@ -4051,6 +4051,7 @@ export class Game {
   dodgeRoll(p = 0, dx = null, dz = null) {
     const h = this.heroes[p];
     if (!h || h.dead) return;
+    if (this.conquest && (unitBuffMod(h, 'stun') || tauntTarget(this, h))) return;
     if (h.dodgeCd > 0 || h.dodgeT > 0) { this.emit({ type: 'deny' }); return; }
     // Roll where you are pointed. Standing still rolls the way you face, so
     // the button always does something.
@@ -4839,7 +4840,7 @@ export class Game {
   castAbility(p = 0, slot = 0, input = {}) {
     if (!Number.isInteger(p) || p < 0) return;
     const h = this.heroes[p];
-    if (!h || h.dead || (this.conquest && unitBuffMod(h,'stun'))) return;
+    if (!h || h.dead || (this.conquest && (unitBuffMod(h, 'stun') || tauntTarget(this, h)))) return;
     const ab = heroAbility(h.def, slot);
     if (!ab || ab.passive || !heroAbilityUnlocked(h, slot)) return;
     if (ab.spell) { if (!castSpell(this,h,slot,input)) this.emit({type:'deny'}); else cancelHeroAttack(h); return; }
@@ -5163,7 +5164,10 @@ export class Game {
       h.facing = Math.atan2(h.dodgeX || 0, h.dodgeZ || 0);
       return;
     }
-    if (h.mx !== 0 || h.mz !== 0) {
+    const forced = tauntTarget(this, h);
+    if (forced) {
+      this._approachTaunter(h, forced, baseSpeed, dt);
+    } else if (h.mx !== 0 || h.mz !== 0) {
       const len = Math.hypot(h.mx, h.mz) || 1;
       // Thronefall gallop rule: sprint only at full health.
       const canSprint = h.sprint && h.hp >= h.maxHp - 0.5;
@@ -5176,6 +5180,14 @@ export class Game {
     } else {
       h.moving = false;
     }
+  }
+
+  _approachTaunter(unit, target, speed, dt) {
+    const dx = target.x - unit.x, dz = target.z - unit.z;
+    const distance = Math.hypot(dx, dz);
+    const reach = unit.hero ? this.heroRange(unit) : unit.def.range;
+    unit.facing = Math.atan2(dx, dz);
+    unit.moving = distance > reach && this._moveActor(unit, dx / distance, dz / distance, speed, dt, target.x, target.z);
   }
 
   // Click orders. The destination is part of the snapshot, so every peer
@@ -6022,6 +6034,9 @@ export class Game {
         }
       }
       if (u.hero) {
+        if (this.conquest) {
+          for (const unit of this.units) if (unit.spellBuffs) delete unit.spellBuffs['taunt:' + u.id];
+        }
         this.stats.heroDeaths++;
         this.emit({ type: 'herodown', heroId: u.id });
         if (this.mode === 'labyrinth') {
@@ -6849,8 +6864,10 @@ export class Game {
       }
 
       let squadTarget = null;
+      const forced = tauntTarget(this, u);
       if (!u.hero) {
-        if (u.conquestPost != null) this._pushLane(u, dt);
+        if (forced) this._approachTaunter(u, forced, u.def.speed, dt);
+        else if (u.conquestPost != null) this._pushLane(u, dt);
         else if(tickDeck(this,u,dt)){} else if (u.holdOrder && (this.stanceFor(u.ownerSeat) === 'guard' || this.stanceFor(u.ownerSeat) === 'attack')) {
           // Long Siege lets the player detach a squad to hold an approach.
           // A new stance spends the order, or a later click replaces it.
@@ -6931,8 +6948,8 @@ export class Game {
       // never fires at a bystander while the chosen target is out of reach.
       const pursuing = u.hero && u.orderKind === 'attack' && u.orderId != null;
       const priority = pursuing ? u.orderId : u.focusId;
-      let focus = null;
-      if (priority != null) {
+      let focus = forced;
+      if (!forced && priority != null) {
         focus = combatTarget(this, u, priority);
         if (!focus || !canShootEnemy(u, focus) || (u.hero && !pursuing && !this.canFocusEnemy(u, focus))) {
           u.focusId = null;
@@ -6965,7 +6982,7 @@ export class Game {
         if(target){
           u.target=null;u.targetNest=null;
           if (u.hero && target.plotId == null) {
-            updateHeroAttack(this, u, dt, spellAttackSpeed(u) * haste * (1 + u.mods.rof), target);
+            updateHeroAttack(this, u, dt, spellAttackSpeed(u) * haste * (1 + u.mods.rof), target, !!forced);
           } else {
             if (u.hero) cancelHeroAttack(u);
             if (u.cooldown <= 0) {
