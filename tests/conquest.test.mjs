@@ -50,14 +50,80 @@ test('Guards and opponents deny capture, a clear hold reinforces now and on each
   g.heroes[2].x = 60;
   advanceConquest(g, CAPTURE_SECONDS);
   assert.equal(post.owner, 0);
-  assert.equal(guests().length, 2);
+  assert.equal(guests().length, 3);
   advanceConquest(g, WAVE_SECONDS);
-  assert.equal(guests().length, 4);
+  assert.equal(guests().length, 5);
   g.heroes[0].x = 20;
   enter(g.heroes[2]);
   advanceConquest(g, CAPTURE_SECONDS);
   assert.equal(post.owner, 1);
   assert.deepEqual(g.conquest.captures, [1, 1]);
-  assert.deepEqual(g.conquest.reinforcements, [4, 2]);
-  assert.ok(guests().slice(-2).every(u => u.ownerSeat >= 2));
+  assert.deepEqual(g.conquest.reinforcements, [5, 3]);
+  assert.ok(guests().slice(-3).every(u => u.ownerSeat >= 2));
+});
+
+test('A post rally directs the allied bot, expires and leaves human and enemy orders alone', () => {
+  const g = start();
+  assert.deepEqual(g.heroKeys, ['sniper', 'draco', 'tiger', 'turtle']);
+  const post = g.conquest.sites[2];
+  g.exec({ t: 'rally', p: 0, x: post.x + 2, z: post.z });
+  assert.deepEqual(g.conquest.pings, [{ player: 0, site: 2, until: 12 }, null]);
+  assert.equal(g.stanceFor(0), 'attack');
+  for (let i = 0; i < 15; i++) g.update(SIM_DT);
+  assert.equal(g.heroes[1].orderZ, post.z);
+  assert.equal(g.heroes[0].orderKind, null);
+  assert.equal(g.conquest.pings[1], null);
+  for (let i = 15; i < 12 / SIM_DT; i++) g.update(SIM_DT);
+  assert.equal(g.conquest.pings[0], null);
+  g.exec({ t: 'rally', p: 0, x: 23, z: 40 });
+  assert.equal(g.stanceFor(0), 'rally');
+  assert.equal(g.conquest.pings[0], null);
+});
+
+test('Conquest bots defeat guards, take posts and finish an undefended match after resuming', () => {
+  const g = start();
+  g.inputLog = [];
+  for (let i = 0; i < 13 / SIM_DT; i++) g.update(SIM_DT);
+  const snapshot = JSON.parse(JSON.stringify(g.snapshot()));
+  const before = stateHash(g);
+  assert.ok(g.zombies.length < 8);
+  const finish = game => {
+    while (!game.over && game.steps < 600 / SIM_DT) game.update(SIM_DT);
+    assert.ok(game.conquest.captures[1] > 0);
+    assert.deepEqual(castleSideResult(game.castleRelations)?.winners, [2, 3]);
+    assert.ok(game.time >= 90, 'a beginner should have time to return and fight');
+    return [game.steps, stateHash(game)];
+  };
+  const result = finish(g);
+  assert.deepEqual(g.inputLog, [], 'computer actions must regenerate without playback commands');
+  const restored = start(snapshot.heroKeys, snapshot);
+  assert.equal(stateHash(restored), before);
+  const post = restored.conquest.sites[0];
+  post.progress += 1;
+  assert.notEqual(stateHash(restored), before, 'capture clock belongs to the lockstep state');
+  post.progress = snapshot.conquest.sites[0].progress;
+  assert.deepEqual(finish(restored), result);
+});
+
+test('The Keep, flank and post footprints are connected and starting forces are equal', () => {
+  const g = start(['tynor', 'tynor', 'tynor', 'tynor']);
+  assert.deepEqual(g.computerSeats, {});
+  const open = (x, z) => g._safeTile(x + .5, z + .5);
+  const queue = [[19, 39]];
+  const seen = new Set();
+  for (const [x, z] of queue) {
+    const i = g.map.idx(x, z);
+    if (seen.has(i) || !open(x, z)) continue;
+    seen.add(i);
+    queue.push([x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]);
+  }
+  for (const actor of [...g.conquest.sites, ...g.units, ...g.zombies]) {
+    assert.ok(seen.has(g.map.idx(Math.floor(actor.x), Math.floor(actor.z))));
+  }
+  for (const seat of [0, 1]) {
+    const troops = p => g.units.filter(u => u.ownerSeat === p).map(u => [u.key, u.maxHp]);
+    assert.deepEqual(troops(seat), troops(seat + 2));
+    assert.equal(g.hqFor(seat).maxHp, g.hqFor(seat + 2).maxHp);
+    assert.equal(g.goldFor(seat), g.goldFor(seat + 2));
+  }
 });

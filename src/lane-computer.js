@@ -146,7 +146,7 @@ function commandConquestComputer(game, seat) {
   const foes = game.units.filter(u => !u.dead && !game.alliedUnits(hero, u)
     && allies.some(a => distance(a, u) < (a.hero ? HERO_VISION_RADIUS : TROOP_VISION_RADIUS)));
   const homeThreat = foes.some(u => Math.hypot(u.x - home.cx, u.z - home.cz) < 13);
-  buy(game, seat, ['camp_militia', 'tower'], homeThreat);
+  buy(game, seat, ['camp_militia'], homeThreat);
   if (hero.skillPoints > 0) {
     const choice = game.heroUpgradeChoices(hero).find(item => item.rank < item.max && hero.level >= (item.requiredLevel || 1));
     if (choice) order({ t: 'heroUpgrade', key: choice.key });
@@ -167,22 +167,31 @@ function commandConquestComputer(game, seat) {
     }
   };
 
-  if (homeThreat && (seat % 2 || home.hp < home.maxHp * .55)) {
+  const posts = game.conquest.sites;
+  const ping = game.conquest.pings[side];
+  if (ping && ping.player !== seat) {
+    approach(posts[ping.site]);
+    return;
+  }
+  const held = posts.filter(post => post.owner === side).length;
+  if (homeThreat && (seat % 2 || (held && home.hp < home.maxHp * .55))) {
     approach({ x: home.cx + (side ? -5 : 5), z: home.cz });
     return;
   }
 
   // Divide duties between the centre and the outside path. A partner can
   // finish an interrupted claim. Re-enter a lost lane before the next wave.
-  const posts = game.conquest.sites;
-  const held = posts.filter(post => post.owner === side).length;
   const open = posts.filter(post => post.owner !== side);
   const flank = side ? 2 : 1;
   const preferred = posts[seat % 2 ? flank : 0];
-  const nearest = open.sort((a, b) => distance(hero, a) - distance(hero, b))[0];
+  // When pushed off every post, look for an undefended route back into
+  // the fight. Score only enemies inside allied vision, never hidden units.
+  const risk = post => distance(hero, post) + 12 * foes.filter(enemy => distance(enemy, post) < 10).length;
+  const nearest = open.sort((a, b) => risk(a) - risk(b))[0];
   if (held < 2 || (held === 2 && seat % 2)) {
     const current = open.find(post => distance(hero, post) <= post.radius);
-    const post = current || (preferred.owner !== side ? preferred : nearest);
+    const cutOff = !held && posts.every(post => post.owner !== null);
+    const post = current || (cutOff || preferred.owner === side ? nearest : preferred);
     approach(post);
     return;
   }

@@ -3,7 +3,7 @@ import { simulationCoordinate } from './simulation-coordinate.js';
 import { authoredWardKey, fortificationFamily, normalizeRaiseGroup, sharedAuthoredWard, validFortificationIds } from './fortification-group.js';
 import { bannerHero } from './briarford.js';
 import { conquestPlots } from './lane-conquest.js';
-import { advanceConquest, conquestRoster, conquestTier, guardConquestPost, setupConquest } from './conquest.js';
+import { advanceConquest, conquestRoster, conquestTier, guardConquestPost, pingConquestPost, setupConquest } from './conquest.js';
 import { pushLaneDuel } from './lane-rival.js';
 import { advanceLaneTest, LANE_Z, laneTestPlots } from './lane-test.js';
 import { commandLaneComputer, commandScenarioComputer } from './lane-computer.js';
@@ -1795,7 +1795,7 @@ export class Game {
     const message = { text, kind, t: this.time };
     // Builder feedback belongs to the commander who paid for it. Shared
     // cities still have a single queue and a single public feed.
-    if (player != null && isCastleBotMatch(this)) {
+    if (player != null && (this.conquest || isCastleBotMatch(this))) {
       if (this.computerSeats[player]) return;
       message.player = player;
     }
@@ -1850,7 +1850,7 @@ export class Game {
 
   // What the next purchase on this plot is, or null when maxed / awaiting a branch pick.
   nextTier(plot) {
-    if (this.level.conquest && plot.kind !== 'camp_militia') return null;
+    if (this.level.conquest && (plot.kind !== 'camp_militia' || plot.tier >= 2)) return null;
     if(plot.expansionHall)return null; // Specialist troops, defenses and economy use the adjacent plots.
     const kind = PLOT_KINDS[plot.kind];
     const idx = plot.tier + 1;
@@ -1927,7 +1927,7 @@ export class Game {
   // What an order at this plot would do and what it
   // costs. One verb, four jobs: raise, upgrade, rebuild a ruin, repair damage.
   plotAction(plot) {
-    if (this.level.conquest && plot?.kind === 'hq') return null;
+    if (this.level.conquest && plot?.kind !== 'camp_militia') return null;
     if (!plot || plot.work || this.plotLocked(plot)) return null;
     if (plot.ruined) {
       const def = this.tierDef(plot, plot.tier);
@@ -2992,6 +2992,10 @@ export class Game {
       if (b.kind === 'hq') { this.defeatCause = 'keep_destroyed'; this._gameOver(false); return; }
       const plot = this.plots.find((p) => p.id === b.plotId);
       if (plot) plot.ruined = true;
+      if (this.conquest && b.kind === 'tower') {
+        this.msg(`${b.ownerSeat < 2 ? 'West' : 'East'} tower destroyed.`, 'warn');
+        return;
+      }
       // Nothing rebuilds itself any more — a ruin is a bill.
       const open = breach?.into > 0 ? wingGates(this, breach.into).filter((q) => q.gateOpen) : [];
       this.msg(open.length
@@ -4077,7 +4081,10 @@ export class Game {
   // ---------- units ----------
 
   // The definition this match's culture musters for a trade.
-  unitDef(key) { return unitDefFor(this.culture, key); }
+  unitDef(key) {
+    const def = unitDefFor(this.culture, key);
+    return this.level.conquest && key === 'soldier' ? { ...def, hp: 130, dmg: 12, range: 7.75, rof: 2 } : def;
+  }
 
   _spawnUnit(key, x, z, camp = null, seat = null, upgrade = null) {
     const base = this.unitDef(key);
@@ -4315,6 +4322,7 @@ export class Game {
   setRally(x, z, p = 0) {
     if (!this.heroes[p] || this.mode === 'labyrinth' || this.phase !== 'live' || this.over
       || !Number.isFinite(x) || !Number.isFinite(z) || !this._safeTile(x,z)) return;
+    if (this.conquest && pingConquestPost(this, p, x, z)) return;
     this._clearUnitOrders(p);
     if(this.commanderBases){
       if(!this.hqFor(p))return;

@@ -3,19 +3,20 @@
 import { POSTS } from './lane-conquest.js';
 
 export const CAPTURE_SECONDS = 5;
-export const WAVE_SECONDS = 18;
+export const WAVE_SECONDS = 19;
 const POST_RADIUS = 4.5;
-const FILL = ['sniper', 'draco', 'sniper', 'draco'];
+const FILL = ['sniper', 'draco', 'tiger', 'turtle'];
 
 // Network seats are humans first, then configured computers. A short lineup
 // fills at the end, never displacing an invited human. Persistent power and
 // arbitrary team overrides stay outside the arena, including on a rematch.
 export function conquestRoster(roster) {
+  const host = roster[0]?.k || roster[0];
   return FILL.map((fallback, seat) => {
     const entry = roster[seat];
     const computer = entry == null ? 'normal' : entry.computer;
     return {
-      k: typeof entry === 'string' ? entry : entry?.k || fallback,
+      k: typeof entry === 'string' ? entry : entry?.k || (seat === 1 && host === 'draco' ? 'tiger' : fallback),
       team: seat >> 1, camp: null,
       ...(seat && computer ? { computer } : entry?.human ? { human: true } : {}),
     };
@@ -23,10 +24,10 @@ export function conquestRoster(roster) {
 }
 
 export function conquestTier(kind, tier, base) {
-  if (kind === 'hq') return { ...base, hp: 10500, income: 0 };
-  if (kind === 'tower') return { ...base, hp: 1450, dmg: 24, range: 11.5, cost: 75 };
+  if (kind === 'hq') return { ...base, hp: 22500, income: 0 };
+  if (kind === 'tower') return { ...base, hp: 2300, dmg: 25, range: 11.5 };
   if (kind === 'camp_militia') {
-    return { ...base, count: tier, every: 21, income: 14, cost: [24, 42, 90][tier - 1] };
+    return { ...base, count: tier, every: 21, income: 14, cost: tier === 2 ? 42 : base.cost };
   }
   return base;
 }
@@ -50,7 +51,7 @@ export function setupConquest(g) {
   for (const plot of g.plots) g._construct(plot, true);
   g.hq = g.hqFor(0);
   g.conquest = {
-    captures: [0, 0], reinforcements: [0, 0],
+    captures: [0, 0], reinforcements: [0, 0], pings: [null, null],
     sites: POSTS.map((post, id) => {
       const guards = id === 0 ? ['brute', 'spitter'] : ['walker', 'runner', 'spitter'];
       const guardIds = guards.map((key, index) =>
@@ -80,17 +81,33 @@ export function guardConquestPost(g, enemy, dt) {
 function sendWave(g, post, captured) {
   const side = post.owner;
   const direction = side === 0 ? 1 : -1;
-  for (let i = 0; i < 2; i++) {
-    const u = g._spawnUnit('soldier', post.x + direction * 1.6, post.z + (i ? 1 : -1), null, side * 2 + i);
+  const count = captured ? 3 : 2;
+  for (let i = 0; i < count; i++) {
+    const z = post.z + (i - (count - 1) / 2) * 2;
+    const u = g._spawnUnit('soldier', post.x + direction * 1.6, z, null, side * 2 + i % 2);
     u.conquestPost = post.id;
   }
-  g.conquest.reinforcements[side] += 2;
+  g.conquest.reinforcements[side] += count;
   post.waveT = WAVE_SECONDS;
   g.emit({ type: captured ? 'conquestCapture' : 'conquestWave', site: post.id,
-    side, x: post.x, z: post.z, count: 2 });
+    side, x: post.x, z: post.z, count });
+}
+
+// A rally on a post is a request to the other commander, never a change to
+// their input or a forced order on a human. Other rallies stay army orders.
+export function pingConquestPost(g, player, x, z) {
+  const side = g.castleRelations.sides[player];
+  const post = g.conquest.sites.find(s => Math.hypot(x - s.x, z - s.z) <= s.radius);
+  if (!post || side == null || !g.hqFor(player)) return false;
+  g.conquest.pings[side] = { player, site: post.id, until: g.time + 12 };
+  g.emit({ type: 'conquestPing', player, site: post.id, x: post.x, z: post.z });
+  return true;
 }
 
 export function advanceConquest(g, dt) {
+  for (const [team, ping] of g.conquest.pings.entries()) {
+    if (ping && ping.until <= g.time + 1e-8) g.conquest.pings[team] = null;
+  }
   g._updateIncome(dt);
   g._updateScouting();
   for (const post of g.conquest.sites) {
