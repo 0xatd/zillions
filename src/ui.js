@@ -3044,7 +3044,13 @@ export class UI {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
 
-  setCampaign(cleared) { this._buildLevelRow(cleared || 0); }
+  setCampaign(cleared) {
+    // Boot and later profile sync can run after an invite restores its map.
+    // Keep progress for the next setup without replacing the live room's picks.
+    this._campaignCleared = cleared || 0;
+    if (this._shareLive && this._customBattle) return;
+    this._buildLevelRow(this._campaignCleared);
+  }
 
   _heroTip(h) {
     const a = h.ability;

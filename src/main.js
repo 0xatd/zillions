@@ -692,7 +692,7 @@ class App {
     this._bootReplay();
     this.ui.setAccount(this.authStatus);
     this.ui.setCampaign(this.profile.campaign || 0);
-    if (this.profile.lastHero) this.ui.preselectHero(this.profile.lastHero);
+    if (this.profile.lastHero && !this.ui._customBattle) this.ui.preselectHero(this.profile.lastHero);
     const save = this._loadSave();
     if (save) this.ui.setContinue(save.snap);
     this.showLoginBackdrop();
