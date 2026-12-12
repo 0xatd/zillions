@@ -109,8 +109,9 @@ export class SnapshotHost {
   receive(index, packet, game) {
     const seat = this.seats[index];
     if (!seat || packet.epoch !== seat.epoch) return;
-    if (packet.t === 'worldDone' && packet.frame === this.finalFrame) {
+    if (packet.t === 'worldDone' && this.finalFrame != null && packet.frame === this.finalFrame) {
       seat.done = true;
+      if (this.seats.every(s => s.done)) this.resendResult = null;
       return;
     }
     if (!Array.isArray(packet.inputs)) return;
@@ -165,8 +166,9 @@ export class SnapshotHost {
     if (!parts.length || parts.length > MAX_PARTS) throw new Error('Oversized battlefield snapshot');
     if (result) this.finalFrame = frame;
     this.metrics.published++;
-    const send = () => {
+    const send = only => {
       for (const [index, { peer, epoch, ack }] of recipients.entries()) {
+        if (only != null && index !== only) continue;
         const seat = this.seats[index];
         if (seat.epoch !== epoch || seat.done || !peer?.open || peer.ch?.bufferedAmount > 256000) continue;
         try {
@@ -181,7 +183,10 @@ export class SnapshotHost {
     send();
     // No next periodic snapshot follows a result. Repeat this exact frame
     // so the recipient can fill missing fragments without replaying effects.
-    if (result) for (const ms of [300, 800, 1600, 3200]) setTimeout(send, ms);
+    if (result) {
+      this.resendResult = send;
+      for (const ms of [300, 800, 1600, 3200]) setTimeout(() => this.resendResult?.(), ms);
+    }
   }
 }
 
@@ -214,7 +219,12 @@ export class SnapshotGuest {
   }
 
   issue(c, now, peer) {
-    if (this.pending.length >= MAX_INPUTS) return;
+    if (this.pending.length >= MAX_INPUTS) {
+      // Direction changes are edge-triggered. A lost release would keep
+      // moving forever. Never rewrite an already transmitted sequence.
+      if (c.t === 'hdir') this.deferredDirection = { c, at: now };
+      return;
+    }
     this.pending.push({ n: ++this.sequence, c, at: now });
     this.flush(now, peer);
   }
@@ -279,6 +289,11 @@ export class SnapshotGuest {
     next.messages = game.messages.concat(messages).slice(-64);
     if (result) Object.assign(next, { over: true, won: !!result.won, defeatCause: result.defeatCause, questResults: result.questResults });
     this.pending = this.pending.filter(input => input.n > ack);
+    if (this.deferredDirection && this.pending.length < MAX_INPUTS && !next.over) {
+      this.pending.push({ n: ++this.sequence, ...this.deferredDirection });
+      this.deferredDirection = null;
+      this.lastSend = -Infinity;
+    }
     this.frame = frame;
     this.receivedAt = now;
     this.applied++;
@@ -317,7 +332,7 @@ export class SnapshotGuest {
       if (game.over) peer?.send({ t: 'worldDone', epoch: this.epoch, frame: this.frame });
     } else if (this.receivedAt != null && now - Math.max(this.receivedAt, this.pending.at(-1)?.at ?? 0) <= 2 * INTERVAL) {
       const hero = game.heroes[this.player];
-      const direction = this.pending.findLast(input => input.c.t === 'hdir');
+      const direction = this.deferredDirection ?? this.pending.findLast(input => input.c.t === 'hdir');
       if (direction) game.exec(direction.c, { record: false });
       move(game, hero, Math.min(100, now - this.lastAdvance));
     }

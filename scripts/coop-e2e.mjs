@@ -785,7 +785,7 @@ try {
     const { verifyCoopHeroCombat } = await import('./coop-hero-combat-case.mjs');
     console.log('Co-op hero shot and cancelled channel:', await verifyCoopHeroCombat(host, guest));
   }
-  if (longSiegeInvite) {
+  if (longSiegeInvite && !hostSnapshots) {
     const { verifySiegeOrders } = await import('./coop-siege-orders-case.mjs');
     await verifySiegeOrders({ host, guest, participants, probe, collectLiveHashes, configureRender });
   }

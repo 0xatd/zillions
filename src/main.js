@@ -5238,7 +5238,7 @@ class App {
     else if (message.t === 'began' && this.mpRole === 'host' && message.from) {
       this._shareNoteBegan(message.from, message.attempt);
     }
-    else if ((message.t === 'catchup' || message.t === 'snap') && this.mpRole === 'host' && message.from && this.game && !this.game.over && this.netMode) {
+    else if ((message.t === 'catchup' || message.t === 'snap') && this.mpRole === 'host' && message.from && this.game && this.netMode && (!this.game.over || this._snapshotHost?.resendResult)) {
       const idx = this.peers.findIndex((peer) => peer.shareId === message.from);
       if (idx >= 0) this._sendGuestResync(idx, message.t === 'snap' ? message.recovery : null);
     }
@@ -5946,8 +5946,16 @@ class App {
   // Host snapshot, same message a reload receives when its relay peer opens.
   _sendGuestResync(idx, recovery) {
     const peer = this.peers[idx];
-    if (!peer || !this.game || this.game.over || !this.netMode) return;
+    if (!peer || !this.game || !this.netMode) return;
     const now = Date.now();
+    if (this.game.over) {
+      // Only a connected snapshot guest can need a final frame after
+      // the automatic retries. Both recovery routes share the rate limit.
+      if (!this._snapshotHost?.resendResult || now - (peer._resyncAt || 0) < 1000) return;
+      peer._resyncAt = now;
+      this._snapshotHost.resendResult(idx);
+      return;
+    }
     // Legacy/unsolicited reloads keep their old behavior. A tagged request
     // can be retransmitted after loss, but not on every redundant window.
     recovery = typeof recovery === 'string' && /^[0-9a-f-]{36}$/i.test(recovery) ? recovery : undefined;

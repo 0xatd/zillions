@@ -290,3 +290,54 @@ test('the second commander can found another base after the first snapshot', () 
   assert.ok(view.hqFor(1));
   assert.equal(new Set(view.plots.map(plot => plot.id)).size, host.plots.length);
 });
+
+test('a full input window preserves the last direction change until space opens', () => {
+  const host = new SnapshotHost('boot', 1), guest = new SnapshotGuest(1, host.cursor(0));
+  const live = game(2), view = game(2), up = link();
+  for (let i = 0; i < 64; i++) guest.issue({ ...dir(1), p: 1 }, i, up);
+  guest.issue({ ...dir(-1), p: 1 }, 70, up);
+  guest.issue({ ...dir(0), p: 1 }, 80, up);
+  assert.equal(guest.pending.length, 64);
+  host.receive(0, up.sent.at(-1), live);
+  host.step(live, []);
+  assert.equal(live.heroes[1].mx, 1);
+  guest.queue({ frame: 1, ack: host.cursor(0).ack, snap: live.snapshot(), events: [], messages: [] });
+  guest.advance(view, 220, up);
+  assert.equal(view.heroes[1].mx, 0, 'release affects local prediction');
+  guest.advance(view, 360, up);
+  host.receive(0, up.sent.at(-1), live);
+  host.step(live, []);
+  assert.equal(live.heroes[1].mx, 0, 'release reaches the host');
+  assert.equal(host.cursor(0).ack, 65);
+});
+
+test('a guest can request the final frame after missing all scheduled retries', async t => {
+  const host = new SnapshotHost('boot', 2), guest = new SnapshotGuest(1, host.cursor(0));
+  const live = game(3), view = game(3), up = link(), a = link(), b = link();
+  const retries = [];
+  t.mock.method(globalThis, 'setTimeout', fn => retries.push(fn));
+  live._gameOver(false);
+  await host.publish(live, 67, [a, b]);
+  for (const retry of retries) retry();
+  a.sent.length = b.sent.length = 0;
+  const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const start = source.indexOf('  _sendGuestResync(');
+  const end = source.indexOf('  _canAskForSnapshot(', start);
+  const resend = new Function('return ({' + source.slice(start, end) + '})._sendGuestResync')();
+  const app = { peers: [a,b], game: live, netMode: true, _snapshotHost: host };
+  resend.call(app, 0);
+  const count = a.sent.length;
+  assert.ok(count > 0);
+  resend.call(app, 0);
+  assert.equal(a.sent.length, count, 'coalesce duplicate requests');
+  assert.equal(b.sent.length, 0, 'only reply to the requesting seat');
+  for (const piece of a.sent) await guest.receive(piece);
+  guest.advance(view, 5000, up);
+  assert.equal(view.over, true);
+  assert.equal(view.won, false);
+  assert.equal(guest.frame, 67);
+  host.receive(0, up.sent.at(-1), live);
+  a._resyncAt = 0;
+  resend.call(app, 0);
+  assert.equal(a.sent.length, count, 'stop after acknowledgment');
+});

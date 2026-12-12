@@ -51,7 +51,7 @@ export async function verifyHostSnapshots(host, guest, configureRender) {
   console.log('Reload resumed the same hero in a fresh input session at frame', after.frame);
 
   // Complete the next actual simulation step with a controlled defeat.
-  // Drop the first terminal transfer and verify retries recover it exactly once.
+  // Drop every scheduled transfer. The guest must request the result after the outage.
   await guest.evaluate(() => {
     const a = __app, record = a._recordGameEnd.bind(a);
     window.results = [];
@@ -60,11 +60,11 @@ export async function verifyHostSnapshots(host, guest, configureRender) {
   await host.evaluate(() => {
     const a = __app, game = a.game, step = game.update.bind(game);
     const peer = a.peers[0], send = peer.send.bind(peer);
-    let dropped = false;
+    let firstResultAt;
     peer.send = packet => {
-      if (!dropped && game.over && packet.t === 'world' && packet.frame === a.simFrame) {
-        dropped = true;
-        return;
+      if (game.over && packet.t === 'world' && packet.frame === a.simFrame) {
+        firstResultAt ??= performance.now();
+        if (performance.now() - firstResultAt < 4000) return;
       }
       send(packet);
     };

@@ -222,14 +222,17 @@ host advances combat at 30 ticks per second. `src/host-snapshots.js` accepts
 numbered inputs for the transport’s seat, validates them with `guestCommand`,
 and records executed commands in the host’s normal replay log. A gap in one
 guest’s sequence holds only that seat’s later commands. The guest repeats
-pending inputs until the host acknowledges them.
+pending inputs until the host acknowledges them. If the queue fills, the
+guest keeps the latest movement direction, including a key release, until
+an acknowledgment frees space.
 
 Every six ticks the host captures a complete `Game.snapshot()` and compresses
 it once for all recipients. There is one encoder job at a time. A busy
 encoder skips a periodic capture and prioritizes the final result. Each
 recipient can discard a partial or old frame and use the next complete one.
 The final frame carries the outcome and repeats for up to 3.2 seconds unless
-acknowledged. There is no guarantee of delivery during a sustained outage.
+acknowledged. A connected guest that missed every retry can request that
+frame again while the host remains on the results screen.
 
 Guests restore the host state into the mounted battlefield. They interpolate
 remote actors over 200 milliseconds and predict only direct movement of their
