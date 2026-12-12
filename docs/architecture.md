@@ -180,7 +180,7 @@ files must not turn back into pointer text.
 `supabase/schema.sql` defines the durable schema.
 
 Co-op rooms support one to four players. The first player hosts the room.
-The mission uses host-sequenced lockstep. A dropped player can rejoin during a grace
+By default the mission uses host-sequenced lockstep. A dropped player can rejoin during a grace
 period; the host sends its snapshot and the guest resumes that frame. If a
 window hash disagrees, the host sends the same snapshot before the match is
 abandoned. The simulation rules do not change.
@@ -206,6 +206,50 @@ gap.
 
 Do not resume a guest from nonconsecutive windows. A gap must stop execution
 until the missing window arrives.
+
+## Host snapshot experiment
+
+In each tab, set `sessionStorage.setItem('zillions.hostSnapshots', '1')`
+before hosting or opening a Custom Games invite. Use the same tab for a
+reload. Remove the key to opt out of future matches. The host checks each
+guest’s capability against its current session. One to three roster entries
+can use this path. A mixed lobby starts in lockstep. An active snapshot
+match rejects a replacement tab without the capability. Account rooms, Watch,
+ordinary saves, reward validation and the default protocol stay unchanged.
+
+`src/main.js` keeps the Ready and loading barriers. After launch, only the
+host advances combat at 30 ticks per second. `src/host-snapshots.js` accepts
+numbered inputs for the transport’s seat, validates them with `guestCommand`,
+and records executed commands in the host’s normal replay log. A gap in one
+guest’s sequence holds only that seat’s later commands. The guest repeats
+pending inputs until the host acknowledges them. If the queue fills, the
+guest keeps the latest movement direction, including a key release, until
+an acknowledgment frees space.
+
+Every six ticks the host captures a complete `Game.snapshot()` and compresses
+it once for all recipients. There is one encoder job at a time. A busy
+encoder skips a periodic capture and prioritizes the final result. Each
+recipient can discard a partial or old frame and use the next complete one.
+The final frame carries the outcome and repeats for up to 3.2 seconds unless
+acknowledged. A connected guest that missed every retry can request that
+frame again while the host remains on the results screen.
+
+Guests restore the host state into the mounted battlefield. They interpolate
+remote actors over 200 milliseconds and predict only direct movement of their
+own hero. The next snapshot corrects position and state, then replays pending
+directions. Click orders, abilities, purchases and damage wait for the host.
+A warm correction keeps the input sequence. A replacement connection gets
+a fresh sequence and the same seat. The canonical snapshot format stays
+unchanged. Custom Games still have no persistent Resume or host migration.
+
+Run `node tests/host-snapshots.test.mjs` for controlled loss, duplicate and
+reordered inputs, restore and interpolation. Run
+`node scripts/coop-e2e.mjs --custom-roster --startup-only --host-snapshots --transport-only`
+for two isolated Chromium clients on the local relay. The latter disables
+GPU drawing and WebRTC, measures application payload bytes per simulation
+second, and times capture and restore. Compression and decoding times include
+asynchronous waits. Large late battles and constrained networks still need
+profiling before a broader rollout.
 
 ## Multiplayer Room Flow
 

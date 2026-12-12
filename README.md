@@ -183,6 +183,10 @@ Custom Games, select your active lobby and choose Rejoin. This restores
 your existing guest seat even in a full room. For an invite link, reopen
 the link in the same tab. The host sends a fresh snapshot in either case.
 
+An [opt-in host snapshot experiment](docs/architecture.md#host-snapshot-experiment)
+is available for one to three players in Custom Games invites. Ordinary
+matches retain the existing lockstep protocol.
+
 ## Heroes
 
 The canonical roster is:

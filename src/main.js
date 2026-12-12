@@ -67,6 +67,7 @@ import { spellOpponents, spellTarget, spellManaCost } from './hero-spells.js';
 import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
 import { chapterLeaderStyle, chapterIdentity, chapterFounder, CHAPTER_LEADERS, leaderAvailable, leaderRecord, recruitmentAllowed } from './chapter.js';
 import { QUICK_DEFAULTS, customGameHero, coachAdvance, coachApply, coachComplete, coachPlan, coachStep, firstSiegeRecovery, freshCoach, leaderHeroKey, localRetryHeroes, normalizeQuickSetup, pauseIntent, randomizeQuickSetup, ridePointer, fittedLabel } from './first-run.js';
+import { SnapshotHost, SnapshotGuest, SNAPSHOT_TICKS, snapshotsEnabled, selectSnapshotMode } from './host-snapshots.js';
 import { guestCommand } from './multiplayer-command.js';
 import { gateSupports } from './rampart-art-plan.js';
 import { terrainOccludesHero, structuresOccludeHero, installHeroOcclusionShell } from './hero-visibility.js';
@@ -1286,6 +1287,9 @@ class App {
       const shared = sharedMatchFields(match);
       const culture = cultureKey(this.ui.selectedCulture);
       const seated = (this._shareLobby?.seats || []).filter((seat) => !seat.host);
+      const authority = !lobbyRoom && selectSnapshotMode(this._shareLobby, seated,
+        this._snapshotCapabilities, this._shareGuestSessions, lineup.length)
+        ? { epoch: crypto.randomUUID() } : null;
       if (seated.length) {
         const missing = seated.filter((seat) => !this.peers.some((peer) => peer.shareId === seat.id && peer.open));
         if (missing.length) {
@@ -1301,7 +1305,7 @@ class App {
         this._shareBeginFinished = false;
         this._shareBeginAt = Date.now();
         this._shareBeginReminded = false;
-        this._shareBeginPayload = { d, heroes, level, mode, culture, match: shared, attempt: crypto.randomUUID() };
+        this._shareBeginPayload = { d, heroes, level, mode, culture, match: shared, attempt: crypto.randomUUID(), ...(authority ? { authority } : {}) };
         this.startExpectedGuests = seated.length;
         this.startReadyGuests.clear();
         this.startBarrier = true;
@@ -1316,7 +1320,7 @@ class App {
       this.startReadyGuests.clear();
       this.startBarrier = !matchStartReady(this.startExpectedGuests, 0);
       this.peers.forEach((p, i) => p.send({ t: 'start', d, heroes, you: i + 1, level, mode, culture, match: shared }));
-      await this.startGame(d, null, { heroes, myPlayer: 0, role: 'host', level, mode, culture, match });
+      await this.startGame(d, null, { heroes, myPlayer: 0, role: 'host', level, mode, culture, match, authority });
     } finally {
       this._hostLaunching = false;
     }
@@ -1520,6 +1524,10 @@ class App {
     this.myPlayer = mp ? mp.myPlayer : 0;
     setFogViewer(this.game,mp?.role==='spectator'?null:this.myPlayer);
     this.netMode = !!mp;
+    this._snapshotHost = mp?.authority && mp.role === 'host'
+      ? new SnapshotHost(mp.authority.epoch, this.peers.length) : null;
+    this._snapshotGuest = mp?.authority && mp.role === 'guest'
+      ? new SnapshotGuest(mp.myPlayer, mp.authority, mp.frame) : null;
     this._netPumpStop();
     if (this.netMode) {
       this.mpRole = mp.role;
@@ -3028,6 +3036,7 @@ class App {
     if (this.mpRole === 'spectator') return;
     if (!this.netMode) { this.game.exec(cmd); return; }
     if (this.mpRole === 'host') this.outbox.push(cmd);
+    else if (this._snapshotGuest) this._snapshotGuest.issue(cmd, performance.now(), this.net);
     else this.net.send({ t: 'cmd', c: cmd });
   }
 
@@ -4185,7 +4194,8 @@ class App {
         this.ui.setWaiting(true, `⏳ Waiting for ${pending} player${pending === 1 ? '' : 's'} to load…`);
       }
     }
-    else if (m.t === 'cmd') {
+    else if (m.t === 'input' || m.t === 'worldDone') this._snapshotHost?.receive(idx, m, this.game);
+    else if (m.t === 'cmd' && !this._snapshotHost) {
       const command = guestCommand(m.c, idx + 1, this.game?.heroes.length || 0,this.game);
       if (command && this.guestCmdQueues[idx]) this.guestCmdQueues[idx].push(command);
     }
@@ -4671,9 +4681,10 @@ class App {
   _sharePublish(partial) {
     if (!this._shareCode || !this._shareSelf) return;
     const session = this.mpRole === 'host'
-      ? this._shareGuestSessions?.get(partial.to)
+      ? partial.session ?? this._shareGuestSessions?.get(partial.to)
       : this._shareSession;
     const message = { v: 1, id: shareMessageId(), at: Date.now(), from: this._shareSelf, ...partial, session };
+    if (partial.t === 'join' && snapshotsEnabled()) message.hostSnapshots = 1;
     for (const hub of this._shareHubList || []) {
       try { hub.publish(this._shareCode, message); } catch { /* one transport can fail */ }
     }
@@ -4814,9 +4825,9 @@ class App {
       return;
     }
     this._shareBeginFinished = true;
-    const { d, heroes, level, mode, culture, match } = this._shareBeginPayload;
+    const { d, heroes, level, mode, culture, match, authority } = this._shareBeginPayload;
     this._sealShareLobby();
-    await this.startGame(d, null, { heroes, myPlayer: 0, role: 'host', level, mode, culture, match });
+    await this.startGame(d, null, { heroes, myPlayer: 0, role: 'host', level, mode, culture, match, authority });
     this.startBarrier = false;
     this._netClockLast = performance.now();
     this.acc = 0;
@@ -4869,6 +4880,7 @@ class App {
 
   async _acceptShareBegin(start) {
     if (!start || this.mpRole === 'host') return;
+    if (start.authority && (!this._shareLobby?.custom || !snapshotsEnabled())) return;
     if (start.attempt && start.attempt === this._shareLobby?.cancelledStart) return;
     if (this._shareBeginLoading) return;
     if (this._shareLobby?.started && !this.game && !start.snap) {
@@ -4887,7 +4899,7 @@ class App {
       this.ui.setWaiting(true, '⏳ Loading the shared battlefield…');
       const match = this._sharedMatch(start.match);
       if (start.snap) await this.startGame(start.snap.diff, null, { myPlayer: start.you, role: 'guest', match }, start.snap);
-      else await this.startGame(start.d, null, { heroes: start.heroes, myPlayer: start.you, role: 'guest', level: start.level, mode: start.mode, culture: start.culture, match });
+      else await this.startGame(start.d, null, { heroes: start.heroes, myPlayer: start.you, role: 'guest', level: start.level, mode: start.mode, culture: start.culture, match, authority: start.authority });
       if (generation !== this._shareGeneration) return;
       this._shareBeginAcked = true;
       this._sharePublish({ t: 'began', attempt: start.attempt });
@@ -5194,8 +5206,17 @@ class App {
       && (message.to !== this._shareSelf || message.session !== this._shareSession)) return;
     if (this.mpRole === 'host' && this._retiredShareSessions?.has(message.session)) return;
     if (this.mpRole === 'host' && message.t === 'join' && message.session) {
+      // Do not evict a working session for an incompatible replacement.
+      if (this._snapshotHost && message.hostSnapshots !== 1) {
+        this._sharePublish({ t: 'reject', to: message.from, session: message.session, reason: 'incompatible' });
+        return;
+      }
       this._shareGuestSessions ??= new Map();
       this._shareGuestSessions.set(message.from, message.session);
+      if (message.hostSnapshots === 1) {
+        this._snapshotCapabilities ??= new Map();
+        this._snapshotCapabilities.set(message.from, message.session);
+      }
     }
     if (this.mpRole === 'host' && message.t !== 'join' && message.t !== 'lobby'
       && message.session !== this._shareGuestSessions?.get(message.from)) return;
@@ -5217,7 +5238,7 @@ class App {
     else if (message.t === 'began' && this.mpRole === 'host' && message.from) {
       this._shareNoteBegan(message.from, message.attempt);
     }
-    else if ((message.t === 'catchup' || message.t === 'snap') && this.mpRole === 'host' && message.from && this.game && !this.game.over && this.netMode) {
+    else if ((message.t === 'catchup' || message.t === 'snap') && this.mpRole === 'host' && message.from && this.game && this.netMode && (!this.game.over || this._snapshotHost?.resendResult)) {
       const idx = this.peers.findIndex((peer) => peer.shareId === message.from);
       if (idx >= 0) this._sendGuestResync(idx, message.t === 'snap' ? message.recovery : null);
     }
@@ -5500,6 +5521,7 @@ class App {
       }
       peer.send({
         t: 'resync', snap: this.game.snapshot(), you: idx + 1, frame: this.simFrame, match: this._sharedMatchFields(),
+        ...(this._snapshotHost ? { authority: this._snapshotHost.attach(idx) } : {}),
       });
       this.ui.showBanner(`${this.guestNames[idx] || 'A friend'} reconnected.`, '', 2500);
       return;
@@ -5717,6 +5739,9 @@ class App {
     this._shareGeneration = (this._shareGeneration || 0) + 1;
     this._shareBeginLoading = false;
     this._shareBeginAcked = false;
+    this._snapshotCapabilities?.clear();
+    this._snapshotHost = null;
+    this._snapshotGuest = null;
     this._sharePendingJoins?.clear();
     this._stopShareHeartbeat();
     clearTimeout(this._shareDiscover);
@@ -5755,6 +5780,8 @@ class App {
   }
 
   async _onGuestMsg(m) {
+    if (m.t === 'world') return this._snapshotGuest?.receive(m);
+    if (m.t === 'w' && this._snapshotGuest) return;
     // Only the established host peer can end this invitation. A temporary
     // disconnect or public browser announcement must never eject a guest.
     if(m.t==='customHostEnded') {
@@ -5803,6 +5830,8 @@ class App {
       this.ui.showBanner('Watching live — camera controls work, battle controls are read-only.', '', 5000);
     }
     else if (m.t === 'resync') {
+      if (m.authority && (!this._shareLobby?.custom || !snapshotsEnabled())) return;
+      if (this._snapshotGuest && (!m.authority || m.frame < this.simFrame)) return;
       // Mid-game rejoin: the host froze one sim tick into a snapshot; rebuild
       // from it, then pick up lockstep at the host's frame counter using the
       // windows banked while the sim was rebuilding. A second snapshot while
@@ -5810,6 +5839,10 @@ class App {
       // A rebuild that never finishes used to leave this flag set, which then
       // refused every later snapshot and froze the guest on the same window.
       if (m.recovery && m.recovery !== this._pendingRecovery) return;
+      if (this._snapshotGuest && m.authority.epoch === this._snapshotGuest.epoch) {
+        this._snapshotGuest.queue({ frame: m.frame, ack: m.authority.ack, snap: m.snap, events: [], messages: [] });
+        return;
+      }
       if (this._resyncing && (this._preparingBattlefield || performance.now() < this._resyncRetryAt)) return;
       const rejoining = !this.game || this._reconnectSince || this._shareLostAt;
       this._resyncing = true;
@@ -5823,7 +5856,7 @@ class App {
       this.ui.setWaiting(true, 'Restoring the battlefield from the host…');
       for (const [pw, pc] of m.recent || []) if (pw != null && pc) buf.set(pw, pc);
       this.startGame(m.snap.diff, null, {
-        myPlayer: m.you, role: 'guest', preserveFog: true, resyncBuffer: buf, match: this._sharedMatch(m.match),
+        myPlayer: m.you, role: 'guest', authority: m.authority, frame: m.frame, preserveFog: true, resyncBuffer: buf, match: this._sharedMatch(m.match),
       }, m.snap)
         .then(() => {
           if (this._resyncBuffer !== buf) return; // a timed-out attempt was replaced
@@ -5913,8 +5946,16 @@ class App {
   // Host snapshot, same message a reload receives when its relay peer opens.
   _sendGuestResync(idx, recovery) {
     const peer = this.peers[idx];
-    if (!peer || !this.game || this.game.over || !this.netMode) return;
+    if (!peer || !this.game || !this.netMode) return;
     const now = Date.now();
+    if (this.game.over) {
+      // Only a connected snapshot guest can need a final frame after
+      // the automatic retries. Both recovery routes share the rate limit.
+      if (!this._snapshotHost?.resendResult || now - (peer._resyncAt || 0) < 1000) return;
+      peer._resyncAt = now;
+      this._snapshotHost.resendResult(idx);
+      return;
+    }
     // Legacy/unsolicited reloads keep their old behavior. A tagged request
     // can be retransmitted after loss, but not on every redundant window.
     recovery = typeof recovery === 'string' && /^[0-9a-f-]{36}$/i.test(recovery) ? recovery : undefined;
@@ -5927,6 +5968,7 @@ class App {
     peer.send({
       t: 'resync', snap: this.game.snapshot(), you: idx + 1, frame: this.simFrame,
       match: this._sharedMatchFields(), recent, recovery,
+      ...(this._snapshotHost ? { authority: this._snapshotHost.cursor(idx) } : {}),
     });
   }
 
@@ -6019,6 +6061,39 @@ class App {
     else if (action === 'resync') this._askForSnapshot(true);
   }
 
+  _advanceSnapshots(now, dt) {
+    if (this._snapshotGuest) {
+      if (this._resyncing) return;
+      const guest = this._snapshotGuest;
+      guest.startedAt ??= now;
+      this.game = guest.advance(this.game, now, this.net);
+      this.simFrame = guest.frame;
+      const waiting = now - (guest.receivedAt ?? guest.startedAt) > 3000;
+      if (waiting && this._shareLobby?.closed) {
+        this.ui.setWaiting(true, 'This invite has closed. Use Menu to leave the siege.');
+        return;
+      }
+      if (waiting && !this._shareLostAt) this._askForSnapshot(false);
+      if (!waiting && guest.applied && this._pendingRecovery) this._finishRecovery();
+      if (!this._shareLostAt && !this._shareLobby?.closed && (guest.applied || waiting) && guest.waiting !== waiting) {
+        guest.waiting = waiting;
+        this.ui.setWaiting(waiting, 'Waiting for the host’s battlefield…');
+      }
+      return;
+    }
+    this.acc += dt;
+    while (this.acc >= SIM_DT && !this.game.over) {
+      this._snapshotHost.step(this.game, this.outbox);
+      this.outbox.length = 0;
+      this.simFrame++;
+      this.acc -= SIM_DT;
+      if (this.simFrame % SNAPSHOT_TICKS === 0 || this.game.over) {
+        this._snapshotHost.publish(this.game, this.simFrame, this.peers)
+          .catch(error => console.warn('Snapshot delivery failed', error));
+      }
+    }
+  }
+
   // Host-sequenced lockstep: the host merges every player's commands into
   // numbered windows and broadcasts them; guests advance only as windows
   // arrive, so all sims stay in step. Driven by BOTH the render loop and the
@@ -6035,6 +6110,11 @@ class App {
     const now = performance.now();
     let dt = Math.min((now - (this._netClockLast ?? now)) / 1000, 0.25);
     this._netClockLast = now;
+
+    if (this._snapshotHost || this._snapshotGuest) {
+      this._advanceSnapshots(now, dt);
+      return;
+    }
 
     // Adaptive pacing: instead of stall-and-burst, a guest drifts its sim
     // rate a few percent to hold its measured jitter target in the bank.
@@ -9227,7 +9307,7 @@ class App {
       // Render-only local lead makes a guest's own hero answer immediately
       // while lockstep catches up. Never apply this to the host or another
       // guest: their meshes must stay on confirmed simulation positions.
-      if (u === g.heroes[this.myPlayer] && this.mpRole === 'guest' && !u.dead && this.lastDir) {
+      if (!this._snapshotGuest && u === g.heroes[this.myPlayer] && this.mpRole === 'guest' && !u.dead && this.lastDir) {
         if (this._leadX === undefined) { this._leadX = 0; this._leadZ = 0; }
         const spd = (u.def.speed || 3.5) * (u.sprintMul || 1);
         const look = 0.16;

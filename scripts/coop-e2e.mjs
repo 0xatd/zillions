@@ -46,6 +46,10 @@ const profiledPages = [];
 const observedPages = [];
 const transportOnly = process.argv.includes('--transport-only');
 const customRoster = process.argv.includes('--custom-roster');
+const hostSnapshots = process.argv.includes('--host-snapshots');
+if (hostSnapshots && (!customRoster || liveUrl || liveRealtime || !process.argv.includes('--startup-only'))) {
+  throw Error('Snapshot QA requires a local --custom-roster --startup-only match.');
+}
 // Add --title-siege to the Long Siege case to use both title shortcuts.
 const titleSiege = process.argv.includes('--title-siege');
 const longSiegeInvite = titleSiege || process.argv.includes('--long-siege-invite');
@@ -304,6 +308,7 @@ async function context(label) {
     localStorage.setItem('zillions_profile', JSON.stringify({ ...profile, campaign: Math.max(profile.campaign || 0, 2) }));
   }, { base: origin, unlockCinder: !!siegePlayers });
   if(customRoster && mailbox)await ctx.addInitScript(base=>{window.ZILLIONS_ASSET_BASE=base;},origin);
+  if (hostSnapshots) await ctx.addInitScript(() => sessionStorage.setItem('zillions.hostSnapshots', '1'));
   const page = await ctx.newPage();
   page.setDefaultTimeout(worldArmyFixture || constructionProbe ? 80000 : 30000);
   const notes = watch(page, label);
@@ -772,11 +777,15 @@ try {
   }
   await verifyInviteRoute(host, guest, 'startup');
   console.log('co-op: both simulations running');
+  if (hostSnapshots) {
+    const { verifyHostSnapshots } = await import('./coop-host-snapshot-case.mjs');
+    await verifyHostSnapshots(host.page, guest.page, configureRender);
+  }
   if (heroCombat) {
     const { verifyCoopHeroCombat } = await import('./coop-hero-combat-case.mjs');
     console.log('Co-op hero shot and cancelled channel:', await verifyCoopHeroCombat(host, guest));
   }
-  if (longSiegeInvite) {
+  if (longSiegeInvite && !hostSnapshots) {
     const { verifySiegeOrders } = await import('./coop-siege-orders-case.mjs');
     await verifySiegeOrders({ host, guest, participants, probe, collectLiveHashes, configureRender });
   }
