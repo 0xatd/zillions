@@ -11999,7 +11999,9 @@ class App {
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
     if (this.game?.conquest && this._camDistTarget == null) this.camDist = conquestZoom(w,h);
-    this.renderer.setSize(w, h);
+    // CSS follows rotation immediately, even before the resize event.
+    // Three should scale the drawing buffer without pinning the hit area.
+    this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.tacticalVisuals.resize(w, h);

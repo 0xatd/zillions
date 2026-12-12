@@ -58,6 +58,16 @@ try {
   for (const [width, height] of [[1280, 720], [390, 844], [320, 656], [844, 390]]) {
     const touch = width !== 1280;
     await page.setViewportSize({ width, height });
+    // CSS must follow orientation even before the next resize event. The
+    // harness pauses the animation loop, so wait for the real projection and
+    // DPR-scaled drawing buffer before manually drawing and picking a rival.
+    assert.deepEqual(await page.evaluate(() => [__app.canvas.clientWidth, __app.canvas.clientHeight]), [width, height]);
+    await page.waitForFunction(() => {
+      const { camera, renderer, canvas } = __app, ratio = renderer.getPixelRatio();
+      return camera.aspect === innerWidth / innerHeight
+        && canvas.width === Math.floor(innerWidth * ratio)
+        && canvas.height === Math.floor(innerHeight * ratio);
+    }, undefined, { timeout: 5000 });
     const { clientX: x, clientY: y } = await page.evaluate(() => {
       const a = __app;
       a._clearSelection();
