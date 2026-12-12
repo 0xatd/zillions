@@ -4839,7 +4839,7 @@ export class Game {
   castAbility(p = 0, slot = 0, input = {}) {
     if (!Number.isInteger(p) || p < 0) return;
     const h = this.heroes[p];
-    if (!h || h.dead) return;
+    if (!h || h.dead || (this.conquest && unitBuffMod(h,'stun'))) return;
     const ab = heroAbility(h.def, slot);
     if (!ab || ab.passive || !heroAbilityUnlocked(h, slot)) return;
     if (ab.spell) { if (!castSpell(this,h,slot,input)) this.emit({type:'deny'}); else cancelHeroAttack(h); return; }

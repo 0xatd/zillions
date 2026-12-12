@@ -258,3 +258,6 @@
  #ui.conquest-match .gamechatlog{max-height:50px}
  #ui.conquest-match #toasts{max-width:260px;left:10px;top:100px}
 }
+
+#ui.conquest-match [data-quick] kbd { color:#172838; background:#86ffe1; border-color:#d8fff4 }
+#ui.conquest-match [data-quick] kbd:before {content:'↯';font-weight:bold}

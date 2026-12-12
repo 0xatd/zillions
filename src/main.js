@@ -71,6 +71,7 @@ import {FriendParty,partyCode} from './friend-party.js';
 import {showFriendParty} from './friend-party-ui.js';
 import {visibleInFog} from './fog-of-war.js';
 import {eventHearingGain, hearingGain} from './audio-distance.js';
+import { castBarrier, isQuickCast } from './field-casting.js';
 import { combatTarget, spellOpponents, spellTarget, spellManaCost } from './hero-spells.js';
 import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
 import { chapterLeaderStyle, chapterIdentity, chapterFounder, CHAPTER_LEADERS, leaderAvailable, leaderRecord, recruitmentAllowed } from './chapter.js';
@@ -10085,7 +10086,7 @@ class App {
         cue(hero.x, hero.z, 4, 0xcba0ff, .45);
         cue(hero.x, hero.z, 7, 0xffcf8a, .45);
       }
-      if (hero.key === 'nightshed' && this._pointer?.in && ab?.target === 'point') {
+      if ((g.conquest || hero.key === 'nightshed') && this._pointer?.in && ab?.target === 'point') {
         const point = this._groundUnderPointer({ clientX: this._pointer.x, clientY: this._pointer.y },
           this.canvas.getBoundingClientRect(), { terrainOnly: true });
         if (point && spellTarget(g, hero, ab, point)) {
@@ -10095,7 +10096,9 @@ class App {
               const x = hero.x + Math.sin(yaw) * distance, z = hero.z + Math.cos(yaw) * distance;
               if (visible(x, z)) cue(x, z, .3, 0x98ffdf, .8);
             }
-          } else cue(point.x, point.z, ab.radius, ab.color, .9);
+          } else cue(point.x, point.z, ab.radius || .75, ab.color || 0x8dffe5, .9);
+        } else if (point && g.conquest) {
+          cue(point.x, point.z, .65, 0xff7788, .82);
         }
       }
     }
@@ -10437,6 +10440,60 @@ class App {
 
   // ---------------- input ----------------
 
+  // An aimed click and a quick cast share visibility, range, projection
+  // and target validation. Return a pick only when no spell owns the click.
+  _battlePick(e) {
+    const rect=this.canvas.getBoundingClientRect(),vision=fogVisionSources(this.game);
+    const caster = this.myHero();
+    const pending = heroAbility(caster?.def, this.pendingAbility);
+    const railTargeting = pending?.key === 'assassinate';
+    const actorsBySide = railTargeting
+      ? [[spellOpponents(this.game, caster), true]]
+      : [[this.game.units, false], [this.game.zombies, true]];
+    let best=null,closest=railTargeting ? 30 : 26;
+    for(const [actors,enemy] of actorsBySide)for(const unit of actors){
+      if(unit.dead||unit.hp<=0)continue;
+      if (!railTargeting && (enemy || rivalInView(this.game, unit)) && !visibleInFog(vision, unit.x, unit.z)) continue;
+      const height = this.map.groundY(unit.x, unit.z) + this._lift(unit) + arsenalHeight(unit);
+      const world = new THREE.Vector3(unit.x, height + (unit.def.air ? 0.1 : unit.hero ? 1.3 : 0.9), unit.z);
+      const screen=world.clone().project(this.camera);
+      if(screen.z< -1||screen.z>1)continue;
+      const distance=Math.hypot(rect.left+(screen.x+1)*rect.width/2-e.clientX,rect.top+(1-screen.y)*rect.height/2-e.clientY);
+      if (distance >= closest) continue;
+      if (railTargeting && !spellTarget(this.game, caster, pending, { id: unit.id })) continue;
+      if (rivalInView(this.game, unit) && this._enemyBehindCover(world)) continue;
+      closest = distance;
+      best = { unit, enemy: enemy || rivalInView(this.game, unit), world };
+    }
+    if (this.pendingAbility != null) {
+      const slot=this.pendingAbility,h=this.myHero(),ab=heroAbility(h?.def,slot);
+      if (!h || h.dead || !ab) {this.pendingAbility=null;return;}
+      if (ab.target==='enemy') {
+        if (!best?.enemy) {
+          this.ui.showFieldBanner(railTargeting ? 'Select one visible enemy in range.' : 'Select a visible enemy.', 'info');
+          return;
+        }
+        const target={id:best.unit.id};
+        if (!spellTarget(this.game,h,ab,target)) {this.ui.showFieldBanner('Target is out of range or hidden.', 'info');return;}
+        this.issue({t:'cast',p:this.myPlayer,slot,...target});
+      } else {
+        const castOnEnemy = h.key === 'nightshed' && best?.enemy && closest < 18
+          && spellOpponents(this.game, h).includes(best.unit);
+        const target = castOnEnemy ? { x: best.unit.x, z: best.unit.z }
+          : this._groundUnderPointer(e, rect, { terrainOnly: true });
+        if (!target) return;
+        if (!spellTarget(this.game, h, ab, target)) {
+          const hint = ab.friendlyRelay ? 'Choose visible, open ground nearby or at a friendly base.' : 'Choose a point your hero can reach with this ability.';
+          this.ui.showFieldBanner(hint, 'info');
+          return;
+        }
+        this.issue({t:'cast',p:this.myPlayer,slot,...target});
+      }
+      this.pendingAbility=null;return;
+    }
+    return { rect, best, closest };
+  }
+
   _setupInput() {
     const cv = this.canvas;
     window.addEventListener('keydown', (e) => {
@@ -10515,7 +10572,7 @@ class App {
           e.preventDefault();
           const def = this.myHero()?.def;
           const slot = castSlot(act, isHeld(binds, this.keys, 'second_bar'), def);
-          if (slot != null && !heroAbility(def, slot)?.passive) this.tryCast(slot);
+          if (slot != null && !heroAbility(def, slot)?.passive) this.tryCast(slot, true);
           break;
         }
         case 'hero_stop': case 'hero_hold':
@@ -10682,54 +10739,9 @@ class App {
         return;
       }
       if (e.button !== 0 || this.replay || this.mpRole === 'spectator') return;
-      const rect=cv.getBoundingClientRect(),vision=fogVisionSources(this.game);
-      const caster = this.myHero();
-      const pending = heroAbility(caster?.def, this.pendingAbility);
-      const railTargeting = pending?.key === 'assassinate';
-      const actorsBySide = railTargeting
-        ? [[spellOpponents(this.game, caster), true]]
-        : [[this.game.units, false], [this.game.zombies, true]];
-      let best=null,closest=railTargeting ? 30 : 26;
-      for(const [actors,enemy] of actorsBySide)for(const unit of actors){
-        if(unit.dead||unit.hp<=0)continue;
-        if (!railTargeting && (enemy || rivalInView(this.game, unit)) && !visibleInFog(vision, unit.x, unit.z)) continue;
-        const height = this.map.groundY(unit.x, unit.z) + this._lift(unit) + arsenalHeight(unit);
-        const world = new THREE.Vector3(unit.x, height + (unit.def.air ? 0.1 : unit.hero ? 1.3 : 0.9), unit.z);
-        const screen=world.clone().project(this.camera);
-        if(screen.z< -1||screen.z>1)continue;
-        const distance=Math.hypot(rect.left+(screen.x+1)*rect.width/2-e.clientX,rect.top+(1-screen.y)*rect.height/2-e.clientY);
-        if (distance >= closest) continue;
-        if (railTargeting && !spellTarget(this.game, caster, pending, { id: unit.id })) continue;
-        if (rivalInView(this.game, unit) && this._enemyBehindCover(world)) continue;
-        closest = distance;
-        best = { unit, enemy: enemy || rivalInView(this.game, unit), world };
-      }
-      if (this.pendingAbility != null) {
-        const slot=this.pendingAbility,h=this.myHero(),ab=heroAbility(h?.def,slot);
-        if (!h || h.dead || !ab) {this.pendingAbility=null;return;}
-        if (ab.target==='enemy') {
-          if (!best?.enemy) {
-            this.ui.showFieldBanner(railTargeting ? 'Select one visible enemy in range.' : 'Select a visible enemy.', 'info');
-            return;
-          }
-          const target={id:best.unit.id};
-          if (!spellTarget(this.game,h,ab,target)) {this.ui.showFieldBanner('Target is out of range or hidden.', 'info');return;}
-          this.issue({t:'cast',p:this.myPlayer,slot,...target});
-        } else {
-          const castOnEnemy = h.key === 'nightshed' && best?.enemy && closest < 18
-            && spellOpponents(this.game, h).includes(best.unit);
-          const target = castOnEnemy ? { x: best.unit.x, z: best.unit.z }
-            : this._groundUnderPointer(e, rect, { terrainOnly: true });
-          if (!target) return;
-          if (!spellTarget(this.game, h, ab, target)) {
-            const hint = ab.friendlyRelay ? 'Choose visible, open ground nearby or at a friendly base.' : 'Choose a point your hero can reach with this ability.';
-            this.ui.showFieldBanner(hint, 'info');
-            return;
-          }
-          this.issue({t:'cast',p:this.myPlayer,slot,...target});
-        }
-        this.pendingAbility=null;return;
-      }
+      const hit = this._battlePick(e);
+      if (!hit) return;
+      let { rect, best, closest } = hit;
       // A press is always a potential box. What it means is decided on
       // release: no movement makes it a click (unit, plot, flag or clear
       // ground), movement makes it a box-select.
@@ -11788,27 +11800,42 @@ class App {
     }
   }
 
-  tryCast(slot = 0) {
-    if (!this.game) return;
+  tryCast(slot = 0, keyboard = false) {
+    if (!this.game || this.game.over || this.replay || this.mpRole === 'spectator') return;
     if (this.pendingAbility === slot) {
       this.pendingAbility = null;
       return;
     }
     const h = this.myHero();
     if (!h || h.dead) return;
-    if (!heroAbility(h.def, slot) || heroAbility(h.def, slot).passive || abilityCooldown(h, slot) > 0) { this.audio.deny(); return; }
     const ab=heroAbility(h.def,slot);
+    if (!ab || ab.passive) { this.audio.deny(); return; }
     if (!heroAbilityUnlocked(h, slot)) {
       this.ui.showFieldBanner(`${ab.name} unlocks at level ${abilityRequiredLevel(ab)}.`, 'info');
       return;
     }
-    if ((h.spells?.mana ?? h.def.mana ?? 0) < spellManaCost(h,slot) || h.spells?.charges?.[slot]?.count === 0) {this.audio.deny();return;}
+    if (this.game.conquest) {
+      const reason = castBarrier(h,slot);
+      if (reason) { this.ui.showFieldBanner(reason,'info',1300); this.audio.deny(); return; }
+    } else if (abilityCooldown(h,slot)>0 || (h.spells?.mana ?? h.def.mana ?? 0) < spellManaCost(h,slot)
+      || h.spells?.charges?.[slot]?.count === 0) { this.audio.deny(); return; }
     if (ab.target==='point' || ab.target==='enemy') {
       this.ui.banners?.cancel();
       this._attackMoveArmed = false;
       this._rallyArmed = false;
       this._zoneArmed = false;
       this.pendingAbility=slot;
+      if (keyboard && this.game.conquest && isQuickCast(h,slot)) {
+        const cursor = this._pointer;
+        if (!cursor?.in || document.elementFromPoint(cursor.x, cursor.y) !== this.canvas) {
+          this.ui.showFieldBanner('Move the cursor over the battlefield first.', 'info', 1300);
+        } else {
+          this._battlePick({clientX:cursor.x, clientY:cursor.y});
+        }
+        // A miss must never arm the next unrelated mouse press.
+        this.pendingAbility = null;
+        return;
+      }
       if (ab.key === 'assassinate') {
         this._attackMoveArmed = false;
         this._rallyArmed = false;

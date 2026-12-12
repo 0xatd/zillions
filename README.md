@@ -22,6 +22,10 @@ resources. No account or campaign progress is required.
    21-second waves. Choose **Siege** to push with your troops and break the
    enemy Keep. Choose **Defend** if the other team gets there first.
 
+Right-click a targeted ability on the battle deck to toggle quick cast for
+that ability. Its key then casts at your cursor. Click the ability normally
+to preview range and area. Right-click the field to cancel aiming.
+
 ### Bring friends
 
 **Invite friends** creates a private room. Send its link or use **Join a game**

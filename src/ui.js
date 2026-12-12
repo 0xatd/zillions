@@ -36,6 +36,7 @@ import { buildCardHtml, BUILD_VERBS } from './build-panel.js';
 import { commandButtonsHtml, normalizeCommandActions, unitGridHtml } from './hud-commands.js';
 import { constructionPercent, constructionTimeLeft } from './plot-presentation.js';
 import { publicRoomSetup } from './lobby-reliability.js';
+import { bindQuickCast, fieldHint, markQuickCast } from './field-casting.js';
 import { combatTarget, spellManaCost } from './hero-spells.js';
 import { heroAbilities, heroAbilityEntries, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
 import { CHAPTER_CULTURES, recruitmentAllowed, CHAPTER_ROSTER_LIMIT, CHAPTER_LEADERS, CHAPTER_COLORS, CHAPTER_EMBLEMS, chapterIdentity, chapterFounder, chapterCities, conquestCount, leaderAvailable, leaderRecord } from './chapter.js';
@@ -3273,6 +3274,7 @@ export class UI {
     face.innerHTML = game.conquest ? '' : character && !character.chapterLeader ? klass.icon : PORTRAITS[d.key] ? `<img src="${PORTRAITS[d.key]}" loading="lazy" decoding="async" onerror="this.parentElement.textContent='${d.icon}'" alt="">` : d.icon;
     this.root.querySelector('#a-name').textContent = character ? (character.chapterLeader ? character.name : `${character.name} · ${klass.name}`) : d.name;
     const big = this.root.querySelector('#bigaction');
+    bindQuickCast(this, h, !!game.conquest);
     this.root.querySelector('#ability-slots').onclick = e => {
       const button = e.target.closest('[data-ability-slot]');
       if (button && !button.disabled) this.cb.onCast(Number(button.dataset.abilitySlot));
@@ -3287,7 +3289,8 @@ export class UI {
       if (this._bigMode === 'found' || e.pointerType === 'touch' || (!e.movementX && !e.movementY)) return;
       if (!this.tooltip.classList.contains('hidden')) { this._moveTip(e); return; }
       const hh = this._game ? this._game.heroes[this._p] : null;
-      if (hh) this._showTip(e, this._heroTip(heroCopy(hh.def, this._hudCharacter)));
+      if (hh) this._showTip(e, this._heroTip(heroCopy(hh.def, this._hudCharacter))
+        + (game.conquest ? '<p>' + escapeHtml(fieldHint(hh,0)) + '</p>' : ''));
     };
     big.onpointerleave = () => this._hideTip();
     this._game = game;
@@ -4095,6 +4098,10 @@ export class UI {
       if (this._abilitySlotMarkup !== slotMarkup) {
         this._abilitySlotMarkup = slotMarkup;
         slots.innerHTML = slotMarkup;
+        if (game.conquest) for (const button of slots.querySelectorAll('[data-ability-slot]')) {
+          const slot = Number(button.dataset.abilitySlot);
+          markQuickCast(button,h,slot);
+        }
       }
 
       // The one big contextual button: found the city, or cast the signature ability.
