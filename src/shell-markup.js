@@ -361,7 +361,11 @@ export function shellMarkup() {
 
       <div id="screen-custom" class="custom-browser shell-screen hidden">
         <header class="custom-head"><button class="tbtn" id="cu-back" type="button">Back</button><h1>Custom Games</h1><button class="tbtn" id="cu-settings" type="button">Settings</button><div id="cu-social-area"></div></header>
-        <nav class="cu-views" aria-label="Browse Custom Games"><button type="button" id="cu-maps-view" aria-pressed="true">Maps</button><button type="button" id="cu-rooms-view" aria-pressed="false">Public lobbies</button></nav>
+        <nav class="cu-views" aria-label="Browse Custom Games">
+          <button type="button" id="cu-maps-view" aria-pressed="true">Maps</button>
+          <button type="button" id="cu-rooms-view" aria-pressed="false">Public lobbies</button>
+          <button type="button" id="cu-siege" hidden><span>Iron Rain · Solo</span>Start The Long Siege</button>
+        </nav>
         <aside class="custom-nav">
           <div class="custom-filter-group" id="cu-mode-filters">
             <span>MODE</span>

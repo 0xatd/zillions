@@ -7,6 +7,16 @@ in lockstep co-op.
 
 Production: https://zillions.taborlin.co
 
+## Play The Long Siege
+
+Open Custom Games and choose **Start The Long Siege** for a solo run.
+Claim a Keep, approve building ground and choose your first upgrade.
+Intercept the scouts, then lead two different camp troop types on Push
+to break the twelve fronts. When the Regent strikes, move out of the ring
+or interrupt it to open a three-second damage window. Rematch rolls a new
+seed with your hero and difficulty. A win also unlocks a shortcut to the
+next difficulty. See [Iron Rain](docs/iron-rain.md) for the rules.
+
 ## Your chapter
 
 Create a chapter and its founder, then lead continuous sieges. The Earth

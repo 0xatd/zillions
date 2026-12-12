@@ -52,7 +52,7 @@ export function castleEconomyCoverage(map, site, plots) {
 // Preserve hand-authored economy and annexes. Repack ordinary plots onto the
 // sheltered side of the existing walls, without paving, raising or cutting
 // through the registered reference terrain.
-export function protectCastleEconomy(map, site, plots, original) {
+export function protectCastleEconomy(map, site, plots, original, distance = Math.hypot) {
   if (!plots.some(plot => plot.kind === 'wall')) return plots;
   const { covered, sheltered } = castleEconomyCoverage(map, site, plots);
   const keep = plots.find(plot => plot.kind === 'hq');
@@ -110,7 +110,7 @@ export function protectCastleEconomy(map, site, plots, original) {
         const cells = footprint(candidate);
         if (cells.some(([tx, tz]) => !map.isBuildable(tx, tz) || occupation.has(map.idx(tx, tz))
           || protectedStreets.has(map.idx(tx, tz)) || gateApproaches.some(([gx, gz]) => Math.hypot(tx - gx, tz - gz) < 2))) continue;
-        const cost = Math.hypot(x - plot.x, z - plot.z);
+        const cost = distance(x - plot.x, z - plot.z);
         candidates.push({ candidate, cells, cost });
       }
     }
