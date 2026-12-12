@@ -67,7 +67,7 @@ export function shellMarkup() {
     <div id="gamechat" class="gamechat hidden">
       <div class="gamechatlog" id="gamechat-log"></div>
       <div class="gamechatrow hidden" id="gamechat-row">
-        <input id="gamechat-input" aria-label="Team chat message" maxlength="500" placeholder="Team chat…">
+        <input id="gamechat-input" aria-label="Match chat, visible to both sides" maxlength="500" placeholder="Match chat · Everyone can read this">
         <button class="tbtn" id="gamechat-send">Send</button>
       </div>
     </div>
@@ -593,6 +593,8 @@ export function shellMarkup() {
               <label class="setrow"><span>Master volume</span><input type="range" id="set-vol" min="0" max="100" value="100"><b id="set-vol-val">100%</b></label>
               <label class="setrow"><span>Music volume</span><input type="range" id="set-music" min="0" max="100" value="100"><b id="set-music-val">100%</b></label>
               <label class="setrow"><span>Sound effects</span><input type="checkbox" id="set-sfx"><b id="set-sfx-val"></b></label>
+              <div class="setrow"><span>Player messages</span><button type="button" class="tbtn" id="reset-chat">Reset mutes and blocks</button></div>
+              <div class="sethint">Select a chat name to mute for this tab, copy a report or block account messages and invites on this device.</div>
               <div class="sethint">Mute or restore sound anytime with <kbd>M</kbd>.</div>
             </div>
             <div id="set-pane-video" class="setpane hidden">

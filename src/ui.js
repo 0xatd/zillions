@@ -1,3 +1,4 @@
+import { chatSender, hiddenPlayer, protectChatLine, restorePlayers } from './player-comfort.js';
 import { drawBanners, updateBanners } from './conquest-hud.js';
 import { battleRole, bannerHero, fieldTeam } from './briarford.js';
 import { conquestResultsHtml } from './conquest-results.js';
@@ -519,6 +520,11 @@ export class UI {
       const box = q('#set-' + key);
       box.onchange = () => this.cb.onSettings?.({ [key]: box.checked });
     }
+    q('#reset-chat').onclick = () => this._askConfirm({
+      title:'Allow hidden senders?',
+      copy:'Clear chat mutes in this tab and player blocks on this device.',
+      confirm:'Allow', run: () => this.showBanner(restorePlayers() ? 'Messages restored.' : 'Could not clear stored blocks.'),
+    });
     const vol = q('#set-vol'), mus = q('#set-music'), sfx = q('#set-sfx');
     // Show the current state before the first toggle; the saved settings may never arrive.
     q('#set-sfx-val').textContent = sfx.checked ? 'ON' : 'OFF';
@@ -5860,15 +5866,7 @@ export class UI {
   lobbyChatAdd(m) {
     const log = this.root.querySelector('#l-chatlog');
     if (!log) return;
-    const div = document.createElement('div');
-    div.className = 'chatmsg';
-    const when = new Date(m.created_at);
-    div.innerHTML = `<span class="chatwho"></span> <span class="chattext"></span><span class="chatwhen">${when.getHours()}:${String(when.getMinutes()).padStart(2, '0')}</span>`;
-    div.querySelector('.chatwho').textContent = m.name;
-    div.querySelector('.chattext').textContent = m.text;
-    log.appendChild(div);
-    while (log.children.length > 60) log.removeChild(log.firstChild);
-    log.scrollTop = log.scrollHeight;
+    this._appendChatLine(log, m);
   }
 
   lobbyFriends(friends = []) {
@@ -5970,12 +5968,14 @@ export class UI {
   }
 
   _appendChatLine(log, m, max = 60) {
+    if (hiddenPlayer(chatSender(m))) return;
     const div = document.createElement('div');
     div.className = 'chatmsg';
     const when = new Date(m.created_at || Date.now());
     div.innerHTML = `<span class="chatwho"></span> <span class="chattext"></span><span class="chatwhen">${when.getHours()}:${String(when.getMinutes()).padStart(2, '0')}</span>`;
     div.querySelector('.chatwho').textContent = m.name || 'Commander';
     div.querySelector('.chattext').textContent = m.text || '';
+    protectChatLine(this, div, m);
     log.appendChild(div);
     while (log.children.length > max) log.removeChild(log.firstChild);
     log.scrollTop = log.scrollHeight;
@@ -6036,6 +6036,7 @@ export class UI {
   }
 
   showInviteToast(inv, onAccept) {
+    if (hiddenPlayer(inv.fromId)) return;
     if (inv.partyCode) {
       const item = this.nav.toast(`${inv.fromName} invites you to their party`, { severity:'info', ttl:30000, actions:[{label:'Join party',run:()=>onAccept?.()}] }); this._paintToasts();
       setTimeout(() => { this.nav.dismissToast(item.id); this._paintToasts(); }, 30000); return;

@@ -8,6 +8,7 @@ import { raidTarget } from './castle-rival-combat.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
+import { relayChat } from './player-comfort.js';
 import { briarfordBuilding, briarfordUnit, heroTags, syncBriarford } from './briarford-art.js';
 import { conquestZoom, fieldTeam, seatConquestGuests } from './briarford.js';
 import { calledPost, callGesture, HOLD_TO_CALL_MS, postAt } from './conquest-calls.js';
@@ -610,6 +611,7 @@ class App {
       onChatSend: (text) => this._sendLobbyChat(text),
       onRoomChatSend: (text) => this._sendRoomChat(text, 'room'),
       onGameChatSend: (text) => this._sendGameChat(text),
+      isLocalMessage: message => message.user_id ? message.user_id === this.lobby?.me?.id : message.sender === this.myPlayer,
       onAddFriend: (handle) => this._addFriend(handle),
       onAcceptFriend: (id) => this._acceptFriend(id),
       onRemoveFriend: (id) => this._removeFriend(id),
@@ -4383,9 +4385,15 @@ class App {
       if (peer && m.recovery && peer._sentRecovery === m.recovery) peer._doneRecovery = m.recovery;
     }
     else if (m.t === 'h') this._checkGuestHash(m.w, m.h, idx);
-    else if (m.t === 'chat') {
-      this.ui.gameChatAdd(m);
-      this._broadcast(m);
+    else if (m.t === 'chat' && this.netMode && !this.lobby?.game) {
+      const peer = this.peers[idx];
+      if (!peer || performance.now() < (peer.chatAfter || 0)) return;
+      const guest = this._shareLobby?.seats.find(s => s.id === peer.shareId);
+      const msg = relayChat(m.text, guest?.name || this.guestNames[idx], idx+1);
+      if (!msg) return;
+      peer.chatAfter = performance.now() + 550;
+      this.ui.gameChatAdd(msg);
+      this._broadcast(msg);
     }
   }
 
@@ -6053,7 +6061,10 @@ class App {
       this.desynced = true;
       this.ui.showBanner('⚠️ Games desynced — everyone should refresh and reconnect.', 'bad', 10000);
     }
-    else if (m.t === 'chat') this.ui.gameChatAdd(m);
+    else if (m.t === 'chat' && this.netMode && !this.lobby?.game) {
+      const msg = relayChat(m.text, m.name, m.sender);
+      if (msg && msg.sender !== this.myPlayer) this.ui.gameChatAdd(msg);
+    }
   }
 
   _stateHash() {
@@ -6877,24 +6888,16 @@ class App {
     }
   }
 
-  _localChatMessage(text) {
-    return {
-      t: 'chat',
-      id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
-      name: this.profile.username || this.profile.name || 'Commander',
-      text: String(text || '').replace(/\s+/g, ' ').trim().slice(0, 500),
-      created_at: new Date().toISOString(),
-    };
-  }
-
   async _sendGameChat(text) {
     if (!this.game || !this.netMode) return;
     if (this.lobby?.game) {
       await this._sendRoomChat(text, 'game');
       return;
     }
-    const msg = this._localChatMessage(text);
-    if (!msg.text) return;
+    if (performance.now() < (this._chatAfter || 0)) return;
+    const msg = relayChat(text, this._publicName(), this.myPlayer);
+    if (!msg) return;
+    this._chatAfter = performance.now() + 550;
     this.ui.gameChatAdd(msg);
     if (this.mpRole === 'host') this._broadcast(msg);
     else if (this.net?.open) this.net.send(msg);

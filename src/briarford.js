@@ -1,3 +1,5 @@
+import { conquestRoster } from './conquest.js';
+
 // Shared presentation data for the opening, command strip and battle report.
 // These titles describe the existing kits. Stable hero keys still travel on the wire.
 const roles = {
@@ -23,18 +25,8 @@ export function battleRole(key) {
 
 // Human seats retain their network index. Vacancies become bots only at launch.
 export function fieldTeam(humans, difficulty) {
-  const reserve = ['sniper', 'draco', 'tiger', 'turtle'];
-  const used = new Set(humans.map(h => h.k));
-  return reserve.map((key, i) => {
-    const hero = humans[i];
-    const team = i < 2 ? 0 : 1;
-    if (hero) return { k: hero.k, team, ...(i ? {human: true} : {}) };
-    const partner = used.has(key) ? reserve.find(k => !used.has(k)) : key;
-    used.add(partner);
-    return { k: partner, team, computer: difficulty || 'normal' };
-  });
+  return conquestRoster(humans, null, difficulty);
 }
-
 
 // Keep ability keys, ranks and cooldowns intact for saves and command playback.
 const names = {
