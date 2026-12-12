@@ -394,10 +394,10 @@ class App {
           this._lookAt(...this.game.plotCenter(opening.plot));
           this._paintBuildCard(this.myHero());
           this.ui.focusBuildCard();
-        } else if (opening.action === 'follow') {
+        } else if (opening.action === 'follow' || opening.action === 'push') {
           this._closeBuildPanel();
           this._restoreHeroSelection();
-          this._orderStance('guard');
+          this._orderStance(opening.action === 'push' ? 'attack' : 'guard');
         }
       },
       onBuildHint: plot => {

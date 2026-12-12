@@ -69,7 +69,10 @@ test('bot opening uses current build offers, real crew delays, explicit orders a
   const notices = restored.messages.filter(m => /Queued for builders|raised:|upgraded!/.test(m.text));
   assert.equal(notices.length, 1);
   assert.equal(notices[0].player, 0);
+  const beforeFollow = restored.messages.length;
   restored.exec({ t: 'stance', p: 0, s: 'guard' });
+  assert.equal(restored.messages.length, beforeFollow);
+  assert.ok(restored.events.some(e => e.type === 'rally' && e.stance === 'guard' && e.player === 0));
   assert.match(botOpening(restored, 0).detail, /enemy Keep.*visible.*Teams.*Attack/);
   until(restored, () => squad.plot.musterSeq > 1);
   assert.equal(botOpening(restored, 0), null);
@@ -81,11 +84,16 @@ test('cooperative opening respects another first camp and never directs a raid o
   const ranger = game.plots.find(p => p.kind === 'camp_ranger' && p.ownerSeat === 0);
   game.exec({ t: 'raise', id: ranger.id, p: 0, b: 'build' });
   assert.equal(botOpening(game, 0).title, 'Ranger Camp');
-  until(game, () => botOpening(game, 0)?.action === 'follow');
-  game.exec({ t: 'stance', p: 0, s: 'guard' });
-  assert.match(botOpening(game, 0).detail, /enemy spawn/);
-  assert.doesNotMatch(botOpening(game, 0).detail, /Teams|Keep/);
+  until(game, () => botOpening(game, 0)?.action === 'push');
+  assert.equal(botOpening(game, 0).label, 'Push');
+  assert.equal(game.stanceFor(0), 'defend');
+  const beforePush = game.messages.length;
   game.exec({ t: 'stance', p: 0, s: 'attack' });
+  assert.equal(game.messages.length, beforePush);
+  assert.ok(game.events.some(e => e.type === 'rally' && e.stance === 'attack' && e.player === 0));
+  assert.match(botOpening(game, 0).detail, /front.*diamond/);
+  assert.doesNotMatch(botOpening(game, 0).detail, /Teams|Keep/);
+  game.exec({ t: 'stance', p: 0, s: 'guard' });
   assert.equal(botOpening(game, 0), null);
 });
 

@@ -314,6 +314,17 @@ export function botOpening(game, player, selectedPlot = null) {
     if (!troops) return null;
     const strength = troops === 1 ? '1 troop' : `${troops} troops`;
     const stance = game.stanceFor(player);
+    if (!game.castleRelations) {
+      if (stance === 'defend') return {
+        title: strength + ' defending your Keep', detail: 'Push sends them toward enemy fronts.',
+        action: 'push', label: 'Push', plot: camp,
+      };
+      if (stance !== 'attack') return null;
+      return {
+        title: strength + ' advancing',
+        detail: 'Lead your troops to a front marked by a diamond on the minimap.',
+      };
+    }
     if (stance === 'defend') return {
       title: strength + ' defending your Keep', detail: 'Follow sends them with your hero.',
       action: 'follow', label: 'Follow', plot: camp,
@@ -321,9 +332,7 @@ export function botOpening(game, player, selectedPlot = null) {
     if (stance !== 'guard') return null;
     return {
       title: strength + ' following your hero',
-      detail: game.castleRelations
-        ? 'Scout an enemy Keep. When it’s visible, choose Teams → Attack.'
-        : 'Lead your troops to an enemy spawn or use Push to advance.',
+      detail: 'Scout an enemy Keep. When it’s visible, choose Teams → Attack.',
     };
   }
 
