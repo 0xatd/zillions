@@ -266,6 +266,18 @@ export class AudioSys {
     this._tone(0.7, { freq: 900, type: 'sawtooth', gain: 0.1, slide: -650, attack: 0.02 });
   }
 
+  // A rising fifth for a won banner, a lower falling answer for a loss.
+  // Coalesce simultaneous captures so a pair of flanks cannot drown a duel.
+  bannerCall(ours) {
+    if (!this.ctx || this.muted || this.now() < (this.nextCall || 0)) return;
+    this.nextCall = this.now() + .8;
+    this.beds?.duck();
+    const [root, end] = ours ? [392, 587] : [294, 196];
+    this._tone(.48, {freq: root, type:'triangle', attack:.028, gain:.12, dest:this.master});
+    this._later(() => this._tone(.72, {freq:end, type:'triangle', attack:.036, gain:.117, dest:this.master}), 145);
+    this._later(() => this._tone(.86, {freq:end*2, attack:.01, gain:.043, dest:this.master}), 164);
+  }
+
   underattack() {
     this.beds?.duck();
     this._tone(0.16, { freq: 520, type: 'square', gain: 0.09 });

@@ -97,6 +97,7 @@ try {
   await host.close();
 
   const coop = await open(site.url + '/?quality=low');
+  await coop.locator('#a-classic').tap();
   await coop.locator('#a-host').tap();
   await coop.locator('#share-url').waitFor();
   await coop.selectOption('[data-host-slot="2"]', 'computer');

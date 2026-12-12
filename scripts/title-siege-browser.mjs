@@ -17,12 +17,12 @@ try {
   page.setDefaultTimeout(90000);
   const tap = id => page.locator(id).tap();
   await page.goto(server.url + '/?assetBase=&quality=low', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => document.querySelector('#a-siege-face')?.naturalWidth);
+  await page.waitForSelector('#a-conquest');
   for (const [width, height] of [[1280,720],[844,390],[568,320],[320,568],[375,667],[390,844]]) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(300);
     if (out) await page.screenshot({ path: out + '/title-' + width + '.jpg' });
-    for (const id of ['#a-solo','#a-host','#a-join','#a-play','#a-hero','#a-difficulty']) {
+    for (const id of ['#a-conquest','#a-friends','#a-join','#a-play','#a-daily','#a-hero','#a-difficulty','#a-classic']) {
       assert.ok(await page.locator(id).evaluate(el => {
         const r = el.getBoundingClientRect();
         return r.x >= 0 && r.right <= innerWidth && r.y >= 0 && r.bottom <= innerHeight
@@ -31,12 +31,13 @@ try {
     }
   }
   // Start with no focused control, as on a fresh keyboard-only visit.
-  const play = ['a-solo', ...(await page.locator('#a-bots').count() ? ['a-bots'] : []),
-    'a-host', 'a-join', 'a-play', 'nav-armory'];
+  const play = ['a-conquest', 'a-friends', 'a-join', 'a-play', 'a-daily', 'nav-armory'];
   for (const id of play.slice(1)) {
     await page.keyboard.press('ArrowDown');
     assert.equal(await page.evaluate(() => document.activeElement.id), id);
   }
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'a-daily');
   await page.keyboard.press('ArrowUp');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'a-play');
   // Poll synchronously so the browser cannot consume the synthetic edges.
@@ -61,6 +62,9 @@ try {
   await tap('#a-public');
   await page.waitForSelector('#screen-custom.cu-rooms');
   await tap('#cu-back');
+  await tap('#a-classic');
+  for (const id of ['#a-solo','#a-bots','#a-host']) assert.ok(await page.locator(id).isVisible());
+  await page.waitForFunction(() => document.querySelector('#a-siege-face')?.naturalWidth);
   await page.selectOption('#a-hero', 'scott');
   await page.selectOption('#a-difficulty', 'brutal');
   await tap('#a-solo');

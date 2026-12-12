@@ -8,7 +8,7 @@ import { raidTarget } from './castle-rival-combat.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
-import { briarfordBuilding, briarfordUnit, syncBriarford } from './briarford-art.js';
+import { briarfordBuilding, briarfordUnit, heroTags, syncBriarford } from './briarford-art.js';
 import { fieldTeam } from './briarford.js';
 import { expansionRadius } from './castle-expansions.js';
 import { clearTynorCues, syncTynorCues } from './tynor-visuals.js';
@@ -1730,6 +1730,7 @@ class App {
 
   _clearWorldMeshes() {
     if (this.fieldArt) {
+      this.fieldArt.tags?.forEach(({tag}) => tag.remove());
       this.scene.remove(this.fieldArt.root);
       this._disposeObject3D(this.fieldArt.root);
       this.fieldArt = null;
@@ -1962,7 +1963,7 @@ class App {
   async _shareReplay() {
     const button = this.ui.root.querySelector('#b-share-replay');
     const replay = buildShareReplay(this.game, {
-      leaders: this._match?.heroes || this.game?.heroSetups,
+      leaders: this.game?.conquest ? this.game.heroSetups : this._match?.heroes || this.game?.heroSetups,
       difficulty: this.game?.diffKey,
     });
     if (!replay) {
@@ -8482,6 +8483,7 @@ class App {
       if (n.alive && n.hp < n.maxHp && visibleInFog(vision,n.x,n.z)) add(n.x, gy(n.x, n.z) + 2.6, n.z, n.hp / n.maxHp, 2.2);
     }
     for (const u of g.units) {
+      if (g.conquest && u.hero) continue;
       if (u.hp < u.maxHp && (!rivalInView(g, u) || visibleInFog(vision, u.x, u.z))) {
         add(u.x, gy(u.x, u.z) + this._lift(u) + arsenalHeight(u) + 1.45, u.z, Math.max(0, u.hp / u.maxHp), 0.8);
       }
@@ -9437,6 +9439,7 @@ class App {
     let marinesSeen = 0;
     const g = this.game,vision=g.castleRelations?fogVisionSources(g):null;
     let rykusVision = vision;
+    if (g.conquest) heroTags(this, u => visibleInFog(vision,u.x,u.z));
     const seen = new Set();
     for (const u of g.units) {
       seen.add(u.id);
@@ -11697,7 +11700,7 @@ class App {
       this.ui.showFieldBanner(`${ab.name} · Select ${targetHint}. Select the ability again to cancel.`, 'info');
       return;
     }
-    if (Math.random() < 0.4) this.audio.bark(h.key, 'attack');
+    if (!this.game?.conquest && Math.random() < 0.4) this.audio.bark(h.key, 'attack');
     this.issue({ t: 'cast', p: this.myPlayer, slot });
   }
 
@@ -12238,9 +12241,13 @@ class App {
           this._spawnAbilityRing(e.x, e.z, { color: ours ? 0x6bffe1 : 0xff7186, radius: 1, to: post.radius,
             width: captured ? .36 : .14, life: captured ? .95 : .52, opacity: captured ? .96 : .5 });
           if (captured) {
-            this.ui.showFieldBanner(post.name + (ours ? ' won · +' + e.count + ' troops marching' : ' lost · Enemy wave on the way'), ours ? 'good' : 'bad', 2100);
-            if (ours) this.audio.build();
-            else this.audio.underattack();
+            this.ui.conquestNews = { until: g.time + 2.8, game: g,
+              text: post.name + (ours ? ' won · +' + e.count + ' troops marching' : ' lost · Enemy troops on the march') };
+            this.audio.bannerCall(ours);
+            if (!this.motionPreference.matches && visibleInFog(vision, e.x, e.z)) {
+              this.burst(e.x, .6, e.z, { count: 26, color: ours ? 0x70ffe6 : 0xff8878,
+                speed: 3.2, life: .68, size: .44, up: 4.8 });
+            }
           }
           break;
         }
@@ -12272,6 +12279,13 @@ class App {
           if(e.fromId===this.myHero()?.id)this._coachSawAttack=true;
           if(!visibleInFog(vision,e.fx,e.fz)&&!visibleInFog(vision,e.tx,e.tz))break;
           if(e.kind==='melee')break; // melee sound and flash belong at contact
+          if (g.conquest) {
+            const foe = rivalInView(g, g.heroes.find(h => h.id === e.fromId) || {});
+            const color = foe ? 0xff9593 : e.heroKey === 'sniper' ? 0xffec97 : 0x84ffe6;
+            this.audio.shoot('ranger');
+            this._spawnProjectile(e, {kind:'ranger', dur:e.duration, arc:.68, color, trail:color, impact:null});
+            break;
+          }
           if (e.heroKey === 'sniper' && e.kind === 'hero') {
             const muzzle = this._muzzlePoint(e, 'sniper');
             this.audio.shoot('sniper');
@@ -12343,7 +12357,8 @@ class App {
             if (e.fromId === this.myHero()?.id) this._addShake(SHAKE.assassinate);
             const muzzle = this._muzzlePoint(e, 'sniper');
             const hit = this._targetPoint(e, 'sniper');
-            this.audio.railLance();
+            if (g.conquest) this.audio.shoot('ranger');
+            else this.audio.railLance();
             if (visibleInFog(vision, e.fx, e.fz)) {
               this.burst(muzzle.x, muzzle.y, muzzle.z,
                 { count: 10, color: 0xffe3ac, speed: 3.5, life: 0.18, size: 0.94, spread: 0.55, up: 0.35 });
@@ -12409,7 +12424,7 @@ class App {
             this._towerRecoil(e.fx, e.fz, e.tx, e.tz);
             break;
           }
-          this.audio.shoot(e.kind === 'hero' ? 'soldier' : e.kind === 'ballista' || e.kind === 'outpostSiege' ? 'sniper' : e.kind === 'outpost' ? 'tower' : e.kind);
+          this.audio.shoot(g.conquest ? 'ranger' : e.kind === 'hero' ? 'soldier' : e.kind === 'ballista' || e.kind === 'outpostSiege' ? 'sniper' : e.kind === 'outpost' ? 'tower' : e.kind);
           this._spawnProjectile(e, {
             ty: e.kind === 'ballista' ? 0.8 : undefined,
             impact: {
@@ -12896,11 +12911,13 @@ class App {
           break;
         }
         case 'herodown':
+          if (g.conquest && e.heroId !== this.myHero()?.id) break;
           this.audio.herodown();
           this._addShake(SHAKE.heroDown);
           break;
         case 'revive':
-          this.audio.revive();
+          if (g.conquest && e.heroId !== this.myHero()?.id && !visibleInFog(vision,e.x,e.z)) break;
+          if (!g.conquest || e.heroId === this.myHero()?.id) this.audio.revive();
           this.burst(e.x, 0.3, e.z, { count: 24, color: 0x9fd6ff, speed: 1.4, life: 0.8, size: 0.55, up: 2.8 });
           break;
         case 'victory': case 'defeat': {

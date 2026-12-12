@@ -4585,7 +4585,7 @@ export class Game {
     this._refreshHeroDerived(h);
     const choice = this.heroUpgradeChoices(h).find((c) => c.key === key);
     this.emit({ type: key === 'aura' ? 'auraupgrade' : 'heroupgrade', heroId: h.id, x: h.x, z: h.z });
-    this.msg(`⭐ ${h.def.name} upgraded ${choice ? `${choice.icon} ${choice.name}` : key} to rank ${h.upgrades[key]}.`, 'info');
+    this.msg(`⭐ ${h.def.name} upgraded ${choice ? `${choice.icon} ${choice.name}` : key} to rank ${h.upgrades[key]}.`, 'info', this.conquest ? p : null);
   }
 
   // Optional hero-only attack priority. Inspection never issues this command.
@@ -4733,7 +4733,7 @@ export class Game {
         type: 'levelup', heroId: h.id, level: h.level, x: h.x, z: h.z,
         pointsEarned: Math.max(0, (h.skillPoints || 0) - oldPoints), skillPoints: h.skillPoints || 0,
       });
-      this.msg(`⭐ ${h.def.name} reached level ${h.level}!`, 'info');
+      if (!this.conquest) this.msg(`⭐ ${h.def.name} reached level ${h.level}!`, 'info');
     }
     if (h.level >= HERO_MAX_LEVEL) h.xp = 0;
   }
@@ -5073,7 +5073,7 @@ export class Game {
           const [sx, sz] = this._frontierSpawnPoints(1)[0]; h.x = sx; h.z = sz;
         }
         this.units.push(h);
-        this.emit({ type: 'revive', x: h.x, z: h.z });
+        this.emit({ type: 'revive', heroId: h.id, x: h.x, z: h.z });
         this.msg(`${h.def.icon} ${h.def.name} has returned to the fight!`, 'info');
       }
       return;
@@ -5967,7 +5967,7 @@ export class Game {
       }
       if (u.hero) {
         this.stats.heroDeaths++;
-        this.emit({ type: 'herodown' });
+        this.emit({ type: 'herodown', heroId: u.id });
         if (this.mode === 'labyrinth') {
           // A fall spends a shared life. Out of lives, the fall is final —
           // and when the last hero is down, the labyrinth keeps them.
@@ -5988,7 +5988,8 @@ export class Game {
         } else {
           u.reviveT = 12 + 2.5 * u.level;
           const where = this.castleCapture && !this.hqFor(unitSeat(this, u)) ? 'in the field' : 'at the Keep';
-          this.msg(`☠️ ${elimination || u.def.name + ' has fallen!'} Reviving ${where} in ${Math.round(u.reviveT)}s…`, 'bad');
+          if (this.conquest) this.msg(elimination || u.def.name + ' has fallen.', 'info');
+          else this.msg(`☠️ ${elimination || u.def.name + ' has fallen!'} Reviving ${where} in ${Math.round(u.reviveT)}s…`, 'bad');
         }
       }
     }

@@ -132,3 +132,20 @@
 #ui.conquest-match #command-deck.armored-console .hud-ability-name {font-size:11px;overflow-wrap:normal;white-space:normal;color:#fff0d3}
 #ui.conquest-match #command-deck.armored-console .hud-ability {border-color:#617672}
 #ui.conquest-match #command-deck.armored-console .stance[aria-pressed=true]{background:#25615c;border-color:#ecc886}
+#ui.conquest-match :is(#combat-locations,#hero-locator),
+#ui.conquest-match:has(#upgradepanel:not(.hidden)) #hero-level-up,
+#ui:not(.conquest-match) .hero-standard,
+#ui:has(#overlay:not(.hidden)) :is(#banners,.hero-standard){display:none!important}
+.hero-standard {
+ position:absolute;top:0;left:0;width:62px;border:1px solid #102726;box-shadow:0 1px 5px #0009;
+ background:#151b22;pointer-events:none;text-align:center;line-height:1.16;z-index:2;
+ font-size:12px;font-weight:700;color:var(--livery);border-radius:3px;--livery:#60eed4;
+}
+.hero-standard.enemy {--livery:#ff8490}
+.hero-standard.self {--livery:#ffdc88;border-color:#ffc65d}
+.hero-standard i {display:block;height:4px;background:var(--livery);transform-origin:0 0}
+@media (max-width:760px) {
+ .hero-standard {width:54px;font-size:11px}
+ #ui.conquest-match #toasts {top:126px;right:100px;left:10px;width:auto}
+ #banners small{max-width:calc(100% - 12px)}
+}

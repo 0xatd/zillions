@@ -21,7 +21,7 @@ try {
       if (out) await page.screenshot({path:out+'/'+label+(coop?'-phone':'')+'.jpg'});
     };
     await page.goto(server.url+'/?quality=low&assetBase=',{waitUntil:'domcontentloaded'});
-    await page.waitForSelector('#a-bots');
+    await act('#a-classic');
     await shot('title');
     await act('#a-bots');
     await page.waitForSelector('#castle-mode');

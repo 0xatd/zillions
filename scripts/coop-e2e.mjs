@@ -544,6 +544,7 @@ try {
   await configureRender(host.page);
   if (titleSiege) {
     await host.page.locator('#a-hero').selectOption(customHostKey);
+    await host.page.locator('#a-classic').click();
     await host.page.locator('#a-host').click();
   } else if(siegePlayers || customRoster || !await host.page.locator('#a-invite').isVisible()){
     await host.page.locator('#a-play').click();

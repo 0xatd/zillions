@@ -107,6 +107,7 @@ export function updateBanners(ui, game, seat, controlling) {
     : !canOrder ? 'Destroy the enemy Keep to win.'
     : hero.dead ? 'Return in ' + Math.ceil(hero.reviveT) + 's · You can still call your ally.'
     : partner ? 'Ally needs help at ' + partner.name + '.'
+    : ui.conquestNews?.game === game && ui.conquestNews.until > game.time ? ui.conquestNews.text
     : near < 6 && nearest.contested ? 'Clear rival heroes from the circle to capture.'
     : near < 6 && nearest.guards ? 'Defeat the guards to unlock the banner.'
     : near < 6 && nearest.owner !== team ? 'Stay inside the ring for five seconds.'

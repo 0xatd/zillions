@@ -2677,6 +2677,7 @@ export class UI {
     this.root.classList.remove('conquest-match');
     this.banners?.root.remove();
     this.banners = null;
+    this.conquestNews = null;
     this._fieldOrders?.root.remove();
     this._fieldOrders = null;
     this.setWaiting(false);
@@ -4108,6 +4109,10 @@ export class UI {
       // The Claim card and objective replace the generic Build hint in this opening.
       if (choosingTown && game.ironRain?.longSiege && m.t === 0 && m.kind === 'info'
         && m.text.includes('use Build to found your city')) continue;
+      if (game.conquest) {
+        this.conquestNews = { game, until: game.time + 2.8, text: m.text };
+        continue;
+      }
       if (m.kind === 'bad') {
         if (this._feedBanner != null) this.nav.dismissToast(this._feedBanner);
         this._feedBanner = this.showBanner(m.text, 'bad');
