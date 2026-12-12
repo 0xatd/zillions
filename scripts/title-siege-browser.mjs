@@ -18,7 +18,7 @@ try {
   const tap = id => page.locator(id).tap();
   await page.goto(server.url + '/?assetBase=&quality=low', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.querySelector('#a-siege-face')?.naturalWidth);
-  for (const [width, height] of [[1280,720],[568,320],[375,667],[390,844]]) {
+  for (const [width, height] of [[1280,720],[844,390],[568,320],[320,568],[375,667],[390,844]]) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(300);
     if (out) await page.screenshot({ path: out + '/title-' + width + '.jpg' });

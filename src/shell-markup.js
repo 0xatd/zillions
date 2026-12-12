@@ -174,7 +174,7 @@ export function shellMarkup() {
         <section class="title-siege" aria-labelledby="a-siege-title">
           <span class="title-map">IRON RAIN</span>
           <h2 id="a-siege-title">The Long Siege</h2>
-          <p>Build your Keep. Lead your army against 12 invasion fronts. Defeat the Regent.</p>
+          <p>Build your Keep. Lead your army to destroy 12 enemy strongholds, then defeat the Regent.</p>
           <div class="title-picks">
             <img id="a-siege-face" alt="" width="60" height="60">
             <label>Hero<select id="a-hero"></select></label>

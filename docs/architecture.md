@@ -542,6 +542,14 @@ See `leader-navigation.md` for current boundaries.
 
 ## Standalone game presentation
 
+The title opens The Long Siege through the same Custom Games setup used
+by the map browser. `src/title-siege.js` binds solo, host and join controls.
+It accepts a room code or extracts one from a custom invite, keeping navigation
+on the current origin. Hero picks use the custom profile preference.
+`src/long-siege-objective.js` reads public targets and local troop state for
+the HUD. The invite rematch goes through a new page session and fresh guest
+readiness. Public database rooms still end when the match ends.
+
 The title keeps Overworld as a disabled, separate destination. Custom Games
 browses standalone maps and real rooms. The catalog in
 `src/custom-map-catalog.js` supplies the map order, availability and published
