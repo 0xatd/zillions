@@ -243,3 +243,19 @@ test('Crossfire improves tower damage and the convoy can reinforce a defended Ke
   game.exec(command('event-1', 'soldiers'));
   assert.equal(soldiers(), before + 3);
 });
+
+test('a resumed pre-Long Siege save shares the original combat and economy rules', () => {
+  const old = snapshot(make());
+  delete old.ironRain.longSiege;
+  delete old.siegeDoctrine;
+  delete old.castleBotsV2;
+  const game = make(old);
+  game.inputLog = [];
+  game.exec({ t: 'found', p: 0, s: nearbyTownClaim(game) });
+  game.update(SIM_DT);
+  const replay = buildShareReplay(game);
+  assert.equal(replayShare(replay, { mapFactory: () => map }).status, 'verified');
+  assert.equal(replay.castleRules, 58);
+  assert.equal(validateShareReplay({ ...replay, castleRules: '58' }).ok, false);
+  assert.equal(validateShareReplay({ ...replay, castleRules: 99 }).ok, false);
+});

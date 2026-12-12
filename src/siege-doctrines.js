@@ -43,7 +43,7 @@ const windowTicks = ticks(25);
 
 export function createSiegeDoctrine(game, snap) {
   if (game.levelId !== CASTLE_FLAGSHIP_ID || game.mode !== 'campaign' || !game.builderOpening
-    || !game.ironRain || game.castleRelations || game.worldArmy.length) return null;
+    || !game.ironRain?.longSiege || game.castleRelations || game.worldArmy.length) return null;
   if (snap) return structuredClone(snap.siegeDoctrine ?? null);
 
   // Deal each incident once per cycle, without repeating across the boundary.

@@ -367,7 +367,7 @@ export class Game {
     this.soloCastleExpansion = this.level.castleFlagship && this.mode === 'campaign' && this.heroKeys.length === 1;
     // The existing ironRain snapshot carries this opt-in across saves.
     if (this.level.castleFlagship && this.ironRain && this.builderOpening
-        && (!snap || snap.ironRain?.longSiege)) {
+        && (snap ? snap.ironRain?.longSiege : opts.castleRules !== 58)) {
       this.ironRain.longSiege = true;
       // One hero must cross the whole map. Keep all twelve fronts, but
       // shorten solo sieges. Rebuild maximum HP before restoring current HP.
