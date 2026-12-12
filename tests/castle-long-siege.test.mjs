@@ -148,3 +148,35 @@ test('the Regent punishes standing still, a stun interrupts, and enrage shortens
   game.damageZombie(boss, boss.maxHp, hero.x, hero.z);
   assert.equal(game.won, true);
 });
+
+test('Long Siege keeps the same plot IDs across rounding differences in grid distances', () => {
+  const game = make();
+  const parcels = () => [
+    ['defended-west-cove', [12, 15]],
+    ['P14', [15, 18]],
+    ['P21', [19]],
+  ].map(([referenceId, ids]) => {
+    const site = map.sites.findIndex(s => s.referenceId === referenceId);
+    const plots = game._sitePlots(site, 0);
+    return ids.map(id => {
+      const { kind, cx, cz } = plots.find(p => p.id === id);
+      return [kind, cx, cz];
+    });
+  });
+  const expected = [
+    [['house', 72, 112], ['house', 70, 108]],
+    [['house', 311, 207], ['house', 295, 203]],
+    [['mine', 67, 364]],
+  ];
+  assert.deepEqual(parcels(), expected);
+  // For small integer grid offsets, a direct square root and a scaled
+  // hypotenuse can round to adjacent doubles. Both are valid engine results.
+  const native = Math.hypot;
+  try {
+    Math.hypot = (...values) => values.length === 2
+      ? Math.sqrt(values[0] ** 2 + values[1] ** 2) : native(...values);
+    assert.deepEqual(parcels(), expected);
+  } finally {
+    Math.hypot = native;
+  }
+});

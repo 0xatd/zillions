@@ -2,7 +2,7 @@ import {PLOT_KINDS} from './config.js';
 import {assignCastleRoles,castleSiteStrategy} from './castle-site-strategy.js';
 // Study-only colony fitting: NEVER flatten/clear the registered reference.
 // These are Zillions playtest plots, not claims about WC3 building placement.
-export function castleStudyPlots(map,site,version=2) {
+export function castleStudyPlots(map,site,version=2,distance=Math.hypot) {
   const N=map.size,cx=site.x,cz=site.z,taken=new Set(),streets=[];
   const key=(x,z)=>z*N+x;
   const reserve=(x,z,size,pad=1)=>{
@@ -65,10 +65,10 @@ export function castleStudyPlots(map,site,version=2) {
   for(const kind of kinds) {
     const size=kind.startsWith('camp_')?3:2,candidates=[];
     for(let z=cz-22;z<=cz+22;z++)for(let x=cx-22;x<=cx+22;x++) {
-      const d=Math.hypot(x+size/2-cx,z+size/2-cz);if(d>22||d<6||!canFit(x,z,size))continue;
+      const d=distance(x+size/2-cx,z+size/2-cz);if(d>22||d<6||!canFit(x,z,size))continue;
       const ideal=kind==='tower'?17:kind.startsWith('camp_')?10:13;
       const shorePost=shoreline&&plots.length<=2;
-      let score=shorePost?Math.hypot(x+size/2-(cx+(plots.length===1?-5:5)),z+size/2-(cz+10)):Math.abs(d-ideal);
+      let score=shorePost?distance(x+size/2-(cx+(plots.length===1?-5:5)),z+size/2-(cz+10)):Math.abs(d-ideal);
       if(shorePost&&ford){
         // Both legal, dry shoulders must cover the actual traversable ford
         // sample. Never adjust terrain, weapon range or route reservations.
