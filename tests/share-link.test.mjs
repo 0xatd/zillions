@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { CONQUEST_ID } from '../src/config.js';
+import { LANE_DUEL_ID, LANE_TEST_ID } from '../src/lane-test.js';
 import assert from 'node:assert/strict';
 import {
   SHARE_MAX_PLAYERS, SHARE_STALE_MS, SHARE_TTL_MS,
@@ -244,4 +246,18 @@ test('custom invite retains its scope and selected heroes without changing campa
   assert.equal(new URL(shareUrl('https://test.invalid',CODE,view.custom)).searchParams.get('custom'),'1');
   assert.equal(publicShareLobby(lobby()).custom,false);
   assert.equal(new URL(shareUrl('https://test.invalid',CODE)).searchParams.has('custom'),false);
+});
+
+test('Custom invitations honour Ready and connection without applying campaign unlocks', () => {
+  for (const level of [CONQUEST_ID, LANE_TEST_ID, LANE_DUEL_ID, 5]) {
+    const room = lobby({ custom: true, level });
+    const joined = seatGuest(room, { id: GUEST, ...claim }, NOW + 1).lobby;
+    const connected = new Set([GUEST]);
+    assert.deepEqual(shareBlockers(publicShareLobby(joined)), []);
+    assert.equal(shareLaunchReady(joined, connected).ready, false);
+    const ready = setSeatReady(joined, GUEST, true, NOW + 2);
+    assert.equal(shareLaunchReady(ready).ready, false);
+    assert.equal(shareLaunchReady(ready, connected).ready, true);
+    assert.equal(shareLaunchReady({ ...ready, custom: false }, connected).ready, false);
+  }
 });

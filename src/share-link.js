@@ -163,7 +163,9 @@ export function shareClientMatch(lobby, guest = {}) {
 }
 
 export function shareBlockers(lobby) {
-  if (isLocalCastleTrial(lobby?.level) || (lobby?.mode || 'campaign') !== 'campaign') return [];
+  // Match public custom rooms. An invite still needs every player connected
+  // and Ready, but custom scenario IDs are not campaign unlock requirements.
+  if (lobby?.custom === true || isLocalCastleTrial(lobby?.level) || (lobby?.mode || 'campaign') !== 'campaign') return [];
   const level = Math.max(1, Math.floor(Number(lobby?.level) || 1));
   return (lobby?.seats || [])
     .filter((seat) => shareUnlocked(seat.unlockedLevel) < level)
