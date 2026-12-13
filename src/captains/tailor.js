@@ -1,4 +1,4 @@
-import { fabricJoint, shade, sides, mix } from './sculpt.js';
+import { fabricJoint, joint, shade, sides, mix } from './sculpt.js';
 
 export const gold = 0xf2b64e, brass = 0xab6133, sun = 0xffec9b;
 export const steel = 0x9ebacb, silver = 0xe3f3ff, slate = 0x273247;
@@ -75,8 +75,8 @@ export function sleeves({ paint, pair, build }, {
 
 // The knuckles curve around a local upright grip. Open fingers articulate
 // the splayed casting gesture and leave the palm visible from above.
-export function gloves({ paint, pair }, {
-  palm = boot, fingers = palm, cuff = brass, open = [], width = 1, armored = false,
+export function gloves({ paint, pair, before }, {
+  palm = boot, fingers = palm, cuff = brass, open = [], width = 1, armored = false, release,
 } = {}) {
   for (const { hand, s } of pair) {
     const { cloth, metal } = paint(hand);
@@ -86,10 +86,19 @@ export function gloves({ paint, pair }, {
     if (grip) {
       for (let i = 0; i < 3; i++) {
         const y = (i - 1) * .055;
-        knuckle.tube(fingers, [
+        const hinge=release ? joint(hand,`knuckle_${s>0?'l':'r'}_${i}`,s*.087*width,y*width,.021*width) : null;
+        const layer=hinge ? paint(hinge)[armored?'metal':'cloth'] : knuckle;
+        layer.tube(fingers, [
           [s*.087,y,.021,.037,.051],[s*.048,y,.083,.036,.049],
           [-s*.017,y,.092,.034,.045],[-s*.052,y,.038,.03,.034],
-        ].map(([x,y,z,w,d])=>[x*width,y*width,z*width,w*width,d*width]),5,{axis:[0,1,0]});
+        ].map(([x,y,z,w,d])=>[
+          x*width-(hinge?.position.x||0),y*width-(hinge?.position.y||0),z*width-(hinge?.position.z||0),w*width,d*width,
+        ]),5,{axis:[0,1,0]});
+        if(hinge)before.push(q=>{
+          const spread=release(q,s);
+          hinge.rotation.y=s*1.135*spread;
+          hinge.rotation.x=(1-i)*.217*spread;
+        });
       }
       knuckle.tube(fingers,[[-s*.008,.102,-.05,.052],[-s*.072,.091,-.016,.049],
         [-s*.092,.047,.047,.036],[-s*.064,.021,.064,.023]],5);
