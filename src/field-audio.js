@@ -48,6 +48,41 @@ class Sound {
     this.end = Math.max(this.end, base + n);
   }
 
+  // Resonant air from a moving band-pass filter. Normalize its gain
+  // so rustles and pitched whistles stay in balance during a sweep.
+  air(at, duration, volume, start, end, attack = .01, q = 1.1) {
+    const n = samples(duration), base = samples(at);
+    const peak = Math.min(n-1,Math.max(1,samples(attack)));
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    let b, a1, a2, gain;
+    for (let i = 0; i < n; i++) {
+      if (i % 16 === 0) {
+        const hz = start*(end/start)**(i/n);
+        const w = TAU*hz/FIELD_RATE;
+        const a = Math.sin(w)/(2*q);
+        b = a/(1+a);
+        a1 = 2*Math.cos(w)/(1+a);
+        a2 = (1-a)/(1+a);
+        gain = volume/Math.sqrt(b);
+      }
+      const x = this.noise();
+      const y = b*(x-x2)+a1*y1-a2*y2;
+      x2 = x1; x1 = x;
+      y2 = y1; y1 = y;
+      const envelope = i<peak ? i/peak : ((n-i)/(n-peak))**2;
+      this.data[base+i] += y*gain*envelope;
+    }
+    this.end = Math.max(this.end,base+n);
+  }
+
+  // A wooden transient has a hollow body and shorter, higher resonances.
+  knock(at, duration, volume, hz) {
+    this.tone(at,duration,volume,hz,hz*.94,.0015);
+    this.tone(at+.001,duration*.49,volume*.66,hz*2.48,hz*2.39,.001);
+    this.tone(at,duration*.31,volume*.35,hz*3.19,hz*3.14,.001);
+    this.air(at,.44*duration,volume*.81,hz*6,hz*1.9,.001,2.4);
+  }
+
   pluck(at, duration, volume, hz, damping = .982) {
     // Karplus–Strong. Impart a short noisy snap, then recirculate the
     // flexing string through a lossy two-sample average.

@@ -96,3 +96,24 @@ test('late group casts cannot monopolize the local strike budget', () => {
   bus.dispose();
   assert.ok(sounds.every(s=>s.stopped));
 });
+
+test('spell gestures have distinct bounded samples and leave room for other captains', () => {
+  const effects = new Map();
+  for (const [key,voice] of Object.entries(fieldScore)) {
+    for (const [spell,cues] of Object.entries(voice.spells || {})) {
+      for (const cue of Object.keys(cues)) {
+        const label = [key,spell,cue].join('/');
+        const data = synthFieldSound(key,cue,spell);
+        const rms = Math.sqrt(data.reduce((n,x)=>n+x*x,0)/data.length);
+        assert.ok(data.length>FIELD_RATE*.09 && data.length<FIELD_RATE,label+' length');
+        assert.ok(data.every(v=>Math.abs(v)<.62),label+' peak');
+        assert.ok(rms>.012 && rms<.071,label+' rms '+rms);
+        assert.ok(Math.abs(data.at(-1))<.005,label+' releases cleanly');
+        const id = createHash('sha256').update(data).digest('hex');
+        assert.ok(!effects.has(id),label+' is identical to '+effects.get(id));
+        effects.set(id,label);
+      }
+    }
+  }
+  assert.ok(effects.size>=8);
+});

@@ -200,3 +200,25 @@ export function sweep(f, center, start, angle, radius, width, paint, opacity, ri
     rim = edge; inner = root; lip = bevel;
   }
 }
+
+// One continuous ribbon. Adjacent segments share the same corners even at
+// a bend. Reject individual hidden segments on the path through the shroud.
+export function ribbon(f, path, width, paint, alpha, steps = 9) {
+  let p, left, right, show;
+  let next = path(0);
+  for (let i = 0; i <= steps; i++) {
+    const q = i / steps;
+    const cur = next;
+    if (i < steps) next = path((i+1)/steps);
+    const prior = p || cur;
+    const dx = next.x - prior.x;
+    const slope = .78*(next.z-prior.z) - .63*(next.y-prior.y);
+    const [a,b] = sides(cur,slope,.63*dx,-.78*dx,width(q));
+    const seen = f.visible(cur.x,cur.z);
+    if (show && seen) {
+      f.ink.strip(left,a,p,cur,paint.shade,alpha,paint.main);
+      f.ink.strip(p,cur,right,b,paint.main,alpha,paint.light);
+    }
+    p = cur; left = a; right = b; show = seen;
+  }
+}

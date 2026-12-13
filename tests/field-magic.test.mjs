@@ -242,3 +242,72 @@ test('a guard projectile never draws a path to an unseen endpoint', () => {
   assert.equal(consume({type:'weavehit',x:27,z:18}),false);
   assert.equal(app._fieldMagic,undefined);
 });
+
+test('Hawkeye follows the held cast and cancels without a lingering aim line or delayed cue', () => {
+  const {app,game,hero,rival,send,draw,shape,vision}=fixture('sniper',1);
+  const ab={key:'assassinate',spell:'bolt',delay:2,channel:true};
+  hero.def.abilities=[null,null,ab];
+  const effect={key:ab.key,kind:'bolt',slot:2,channel:true,delay:2,
+    sx:hero.x,sz:hero.z,x:rival.x,z:rival.z,targetId:rival.id};
+  hero.spells.effects=[effect];
+  send({type:'cast',x:21,z:18,slot:2,key:ab.key,targetX:27,targetZ:18});
+  draw();
+  const beats=[];
+  app._fieldMagic.audio.play=(a,l,p,k,c)=>beats.push(c);
+  const guide=shape();
+  assert.ok(guide.length);
+  assert.equal(app._fieldMagic.queue.length,0,'no secondary animation');
+  effect.delay=1;
+  draw();
+  draw();
+  assert.deepEqual(beats,['draw']);
+  assert.notDeepEqual(shape(),guide);
+  vision[0]={x:rival.x,z:rival.z,radius:4};
+  draw();
+  assert.ok(shape().length,'warning on defender despite hidden shooter');
+  assert.ok(shape().length<guide.length,'no tether leading to shooter');
+  for (const mesh of app.scene.children) {
+    const {geometry}=mesh;
+    const pos=geometry.attributes.position;
+    for(let i=0;i<geometry.drawRange.count;i++)assert.ok(pos.getX(i)>23);
+  }
+  hero.spells.effects=[];
+  game.time=3;
+  draw();
+  assert.equal(shape().length,0);
+  assert.deepEqual(beats,['draw'],'cancelled cast cannot play lock or impact');
+  hero.spells.effects=[{...effect,delay:.2}];
+  vision[0].radius=20;
+  draw();
+  assert.deepEqual(beats,['draw'],'catching up never replays missed beats');
+});
+
+test('Thorn Rain follows its cast origin, then falls over the field, including through restore', () => {
+  const {app,hero,game,send,draw,shape}=fixture('sniper');
+  const ab={key:'shrapnel',delay:1.2,duration:10,spell:'zone',radius:4};
+  hero.def.abilities=[ab];
+  const effect={key:ab.key,kind:'zone',slot:0,radius:4,sx:21,sz:18,x:27,z:18,delay:.47,t:10};
+  hero.spells.effects=[effect];
+  send({type:'cast',x:21,z:18,slot:0,key:ab.key,targetX:27,targetZ:18});
+  game.time=.73;
+  draw();
+  const flight=shape();
+  assert.ok(flight.length);
+  hero.x-=2;
+  hero.facing+=1;
+  draw();
+  assert.deepEqual(shape(),flight);
+  effect.delay=0;
+  effect.t=8.3;
+  game.time=2.9;
+  draw();
+  const rain=shape();
+  assert.notDeepEqual(rain,flight);
+  clearFieldMagic(app);
+  app.game=JSON.parse(JSON.stringify(game));
+  draw();
+  assert.deepEqual(shape(),rain,'active weather is derived from duration');
+  app.game.heroes[0].spells.effects=[];
+  draw();
+  assert.deepEqual(shape(),[]);
+});

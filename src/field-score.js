@@ -1,17 +1,25 @@
+import { rangerScore } from './field-bow-score.js';
+
 // Three notes per captain also set the pitch family for their spells.
 // Short attacks tell apart a plucked bow, turning blades, magic and stone.
 // The contact note answers in the same register, with a percussive body.
 export const fieldScore = {
   sniper: {
+    spells: rangerScore,
     chord: [392,587,784],
     release(s) {
-      s.pluck(0,.19,.173,294);
-      s.wind(.006,.128,.14,3500,880,.012);
-      s.tone(.012,.092,.052,605,321);
+      s.pluck(0,.19,.126,294,.97);
+      s.knock(.002,.087,.051,177);
+      s.pluck(.009,.157,.05,414,.959);
+      s.air(.004,.196,.072,3300,820,.022,1.84);
+      s.air(.02,.171,.044,1460,624,.046,4.2);
+      s.tone(.01,.195,.049,611,547,.009);
     },
     contact(s) {
-      s.thud(0,.125,.114,153);
-      s.pluck(.006,.116,.09,392,.964);
+      s.knock(0,.136,.105,132);
+      s.air(.006,.143,.078,1170,303,.012,1.4);
+      s.pluck(.012,.146,.05,371,.95);
+      s.tone(.017,.145,.047,129,73,.012);
     },
   },
   alexander: {
@@ -264,6 +272,8 @@ const great = new Set(['choir','meridian','assassinate','compression_well','drea
 
 export function perform(s, key, cue, spell) {
   const voice = fieldScore[key];
+  const track = voice.spells?.[spell]?.[cue];
+  if (track) return track(s);
   if (cue === 'release' || cue === 'contact') return voice[cue](s);
   const [a,b,c] = voice.chord;
   if (cue === 'strike') {
