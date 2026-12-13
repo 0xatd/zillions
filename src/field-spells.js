@@ -2,6 +2,7 @@ import { FIELD_PAINT, carriedField, guardAim } from './field-combat-art.js';
 import {
   TAU, between, clamp01, glint, glow, heading, lift, offset, out, shard, streak, sweep, variation,
 } from './field-strokes.js';
+import { bloomBurst, serpentField, takeEssence, venomMark, willowCast } from './field-serpent.js';
 import { dawnStrike, flashover, gatherStorm, sparkCast, sunSeal, takeEmber, wildfire } from './field-dawn.js';
 import { splinters, wing } from './field-attacks.js';
 import { fracture, hartField, hartStrike, looseTines, splitGem } from './field-hart.js';
@@ -77,23 +78,11 @@ function wave(f, e, ability, key, paint, hostile) {
   const p = f.floor(x,z,.32), a = Math.atan2(dx,dz);
   const travel = Math.max(.01, ability.range-e.remaining);
   const tail = Math.min(travel, f.reduced ? .85 : 3.5);
-  const turn = f.time * 8;
-  const count = f.low ? 5 : 9;
   glow(f,p,r*1.34,paint.main,.6,true);
   for (const side of [-1,1]) {
     const edge = offset(p,a,0,side * r);
     const rear = offset(edge,a,-tail*.86,side*-.34);
     if (f.visible(rear.x,rear.z)) streak(f.ink,edge,rear,.094,hostile ? danger : support,.93,0,paint.main,.1);
-  }
-  if (key === 'nightshed') {
-    for (let i = 0; i < count; i++) {
-      const v = i / count;
-      const root = offset(p,a,-tail*v,Math.sin(v*TAU+turn)*.36);
-      for (const side of [-1,1]) {
-        const tip = offset(root,a,.37,side*r*(.69-.21*v), (.83-.47*v)*(1+Math.sin(i))+.25);
-        shard(f,root,tip,.19,paint,1-v*v,.23);
-      }
-    }
   }
 }
 
@@ -216,6 +205,10 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
       const p = f.floor(e.x,e.z,.19);
       if (e.key==='dragon_slave') wildfire(f,p,e,ab,hostile,ab.range-e.remaining<5 ? muzzle(hero,e,p) : null);
       else if (e.key==='light_strike_array') sunSeal(f,p,e,ab);
+      else if (hero.key==='nightshed' && (e.kind==='tide' || e.key==='faultline' || e.key==='soulbloom')) {
+        const start = e.key==='faultline' && ab.range-e.remaining<7.3 ? muzzle(hero,e,p) : null;
+        serpentField(f,p,e,ab,hostile,start);
+      }
       else if (hero.key==='tynor') {
         const start = e.key==='faultline' && ab.range-e.remaining<8 ? muzzle(hero,e,p) : null;
         hartField(f,p,e,ab,hostile,start);
@@ -271,9 +264,9 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
       for (const [id,until] of Object.entries(spells.fractures)) {
         const unit = game.units.find(u=>u.id===Number(id)) || game.zombies.find(u=>u.id===Number(id));
         if (!unit || unit.dead || until<=game.time || hiddenByWeave(game,unit) || !f.visible(unit.x,unit.z)) continue;
-        // Lorn's captain marks are already on the health banner.
-        if (hero.key==='tynor' && unit.hero) continue;
-        const height = (unit.hero ? 2.54 : guardAim(unit)?.mark ?? 1.82)+(unit.def?.airHeight || 0);
+        // Captains have health banners with their own mark text.
+        if (unit.hero) continue;
+        const height = (guardAim(unit)?.mark ?? 1.82)+(unit.def?.airHeight || 0);
         const p = f.floor(unit.x,unit.z,height);
         const size = Math.sqrt(f.lineScale || 1);
         if (hero.key==='tynor') {
@@ -314,6 +307,8 @@ function strike(f,cue,t,alpha) {
       return splitSnare(f,cue,t,alpha);
     case 'kiln_heart':
       return kilnHeart(f,cue,t,alpha);
+    case 'soulbloom':
+      return bloomBurst(f,cue,t,alpha);
     case 'light_strike_array':
     case 'laguna_blade':
       return dawnStrike(f,cue,t,alpha);
@@ -398,6 +393,7 @@ function spellStart(f,cue,t,alpha) {
   const { p,hand,yaw,spell,paint } = cue;
   const c = lift(p,.31);
   const r = cue.radius || 2.5;
+  if (cue.key==='nightshed') return willowCast(f,cue,t,alpha);
   if (cue.key==='lina') return sparkCast(f,cue,t,alpha);
   if (cue.key==='tynor') return looseTines(f,cue,t,alpha);
   if (cue.key==='danny') return partVeil(f,cue,t,alpha);
@@ -444,11 +440,14 @@ function spellStart(f,cue,t,alpha) {
   if (!f.reduced) splinters(f,hand,paint,t,6,.92,.49,3,yaw,1.48);
 }
 
-export function drawSpellCue(f,cue,age,heroes) {
+export function drawSpellCue(f,cue,age) {
   const { p, type, paint, spell } = cue;
   const alpha = 1-age*age;
   const t = f.reduced ? .32 : out(age);
-  if (cue.key==='tynor' && (type==='fracturemark' || type==='fractureburst')) return fracture(f,cue,t,alpha);
+  if (type==='fracturemark' || type==='fractureburst') {
+    if (cue.key==='nightshed') return venomMark(f,cue,t,alpha);
+    if (cue.key==='tynor') return fracture(f,cue,t,alpha);
+  }
   if (type==='soul') return takeEmber(f,cue,t,alpha);
   if (type==='spellhit' && cue.key==='lina') {
     if (spell==='dragon_slave') flashover(f,p,0,t,alpha);
@@ -499,16 +498,7 @@ export function drawSpellCue(f,cue,age,heroes) {
     splinters(f,start,paint,t,15,1.93,2.61,4);
     return;
   }
-  if (type === 'nightshedEssence') {
-    const hero = heroes.find(h=>h.id===cue.id);
-    if (!hero || hero.dead || !f.visible(hero.x,hero.z)) return;
-    const end = f.floor(hero.x,hero.z,1.31);
-    const pos = f.reduced ? end : between(lift(p,.43),end,age*age,.95*Math.sin(age*Math.PI));
-    if (!f.visible(pos.x,pos.z)) return;
-    glint(f,pos,.26,paint.accent,alpha);
-    glow(f,pos,.56,paint.main,alpha*.62);
-    return;
-  }
+  if (type==='nightshedEssence') return takeEssence(f,cue,age,alpha);
   if (type==='spellhit' && cue.key==='vesper') return silkImpact(f,p,age,alpha);
   if (type==='spellhit' && cue.key==='iska') return breakIce(f,p,age,alpha,cue.strong);
   const hit = type === 'spellhit' ? p : lift(p,.82);
