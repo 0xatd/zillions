@@ -35,7 +35,7 @@ export function coatTails({ paint, pelvis, before }, {
     [-length,width,.437,-.173,0,lining],
     [-length+.025,width,.435,-.168,0,trim],[-length+.071,width,.428,-.151,0,trim],
     [-length+.11,width*.974,.407,-.126],[-length*.53,width*.823,.331,-.094],
-    [-.18,.319,.262,-.037],[-.023,.283,.243,0,0,shade(hue,.73)],
+    [-.18,.302,.235,-.028],[-.076,.234,.209,0,0,shade(hue,.73)],
   ];
   cloth.stack(hue,cut,16,{arc:TAU-gap*2,start:gap,warp:sweep});
   for(const s of sides) {
