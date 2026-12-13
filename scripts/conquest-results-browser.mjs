@@ -176,8 +176,14 @@ try {
     await Promise.all(pages.map(page => page.waitForFunction(() => window.__app?._shareLobby
       && !__app.game && !__app._shareLobby.started)));
     await guest.getByText(/You're in as /).waitFor();
-    assert.notEqual(await guest.evaluate(() => __app._shareSession), session);
+    const joined = await guest.evaluate(() => __app._shareSession);
+    assert.notEqual(joined, session);
+    // A guest can see the published invite while the reloaded host is
+    // still setting up the room. Check readiness for that guest session.
+    await host.waitForFunction(id => window.__app?._shareLobby?.seats.some(s => !s.host && s.session === id)
+      && document.querySelector('#share-url'), joined);
     assert.ok(await host.locator('#s-start').isDisabled());
+    assert.ok(await host.evaluate(() => __app._shareLobby.seats.every(s => s.host || !s.ready)));
     assert.deepEqual(await start(), first);
     console.log('Same room, lineup, new session and new Ready passed.');
     await Promise.all(pages.map(page => finish(page, 0)));
