@@ -4,7 +4,7 @@ import { CONQUEST_ID, levelById, SIM_DT } from '../src/config.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { stateHash } from '../src/lockstep-hash.js';
-import { spellAfterAttack, spellOnAttackTaken, updateSpells } from '../src/hero-spells.js';
+import { spellAfterAttack, spellOnAttackTaken, spellState, updateSpells } from '../src/hero-spells.js';
 import { tickHeroProjectiles, updateHeroAttack } from '../src/hero-attacks.js';
 
 const level = levelById(CONQUEST_ID);
@@ -206,6 +206,52 @@ test('field pulses count each beat once across a save even without an enemy in r
       for (let i = 0; i < total * 30; i++) updateSpells(match, match.hero, SIM_DT);
       assert.deepEqual(cues(match).map(e => [e.pulse, e.total]),
         Array.from({ length:total - 1 }, (_, i) => [i + 2, total]), key);
+    }
+  }
+});
+
+test('an empowered attack announces its bonus on release and on actual damage including restored shots', () => {
+  for (const [key, field, bonus] of [
+    ['scott', 'faultT', 'fault_charge'], ['danny', 'ambushT', 'ambush'],
+    ['corvin', 'quillT', 'sharp_quill'], ['kesh', 'heat', 'hot_blood'],
+  ]) for (const trial of ['normal', 'charged', 'shielded']) {
+    const g = arena(key), h = g.hero, target = g.heroes[2];
+    target.x = 31;
+    if (trial !== 'normal') spellState(h)[field] = 2;
+    if (trial === 'shielded') target.shieldHp = 500;
+    const hits = [];
+    for (let i = 0; i < 30 && !g.events.some(e => e.type === 'herorelease'); i++) {
+      updateHeroAttack(g, h, SIM_DT, 1, target, false, hits);
+    }
+    const release = g.events.find(e => e.type === 'herorelease');
+    assert.equal(release?.empowered, trial === 'normal' ? undefined : bonus, key + ' ' + trial);
+    let match = g;
+    if (h.attackShots.length) {
+      assert.ok(!('empowered' in h.attackShots[0]));
+      match = arena(key, JSON.parse(JSON.stringify(g.snapshot())));
+      tickHeroProjectiles(match, match.hero, .6);
+    } else {
+      for (const hit of hits) hit();
+    }
+    const impact = match.events.find(e => e.type === 'heroimpact');
+    assert.equal(impact.serial, release.serial);
+    assert.equal(impact.empowered, trial === 'charged' ? bonus : undefined, key + ' ' + trial);
+  }
+});
+
+test('targeted spell shots identify the recipient and only lethal Dusk Fall signals a refresh', () => {
+  for (const [key, slot] of [['corvin', 2], ['sven', 0], ['sniper', 2], ['axe', 2]]) {
+    for (const low of [true, false]) {
+      const g = arena(key), h = g.hero, target = g.heroes[2];
+      target.x = 31;
+      target.hp = target.maxHp = low ? 10 : 1000;
+      g.exec({ t:'cast', p:0, slot, id:target.id, x:target.x, z:target.z });
+      updateSpells(g, h, 3);
+      const shot = g.events.find(e => e.type === 'shot' && e.heroId === h.id);
+      assert.equal(shot?.targetId, target.id, key);
+      const hit = g.events.find(e => e.type === 'spellhit' && e.targetId === target.id);
+      assert.ok(hit, key);
+      assert.equal(!!hit.refreshed, key === 'corvin' && low, key);
     }
   }
 });

@@ -469,7 +469,8 @@ export function updateSpells(g,h,dt,impacts=null) {
       const z=opponents.find(z=>z.id===e.targetId&&!z.dead);
       if(z){
         if(e.radius){for(const other of opponents)if(d2(z,other)<=e.radius**2)hit(g,h,e,other,impacts);}else hit(g,h,e,z,impacts);
-        g.emit({type:'shot',...spellSource(h,e),kind:'hero',fromId:h.id,fx:h.x,fz:h.z,tx:z.x,tz:z.z,fy:1,targetAirHeight:z.def?.airHeight});
+        g.emit({ type:'shot', ...spellSource(h,e), kind:'hero', fromId:h.id, fx:h.x, fz:h.z,
+          tx:z.x, tz:z.z, fy:1, targetAirHeight:z.def?.airHeight, ...(g.conquest ? { targetId:z.id } : {}) });
       }
     } else if (tickCaptainEffect(g, h, e, activeDt, opponents,
       (target, strike) => hit(g, h, strike, target, impacts))) {
