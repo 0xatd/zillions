@@ -151,9 +151,9 @@ const vesper = captain({
 }, [
   {
     key: 'moon_stitch', name: 'Moon Stitch', icon: '✧', spell: 'blast', target: 'point',
-    range: 11, radius: 2.9, delay: .1, cd: [6.5, 6, 5.5], mana: 47,
+    range: 11, radius: 2.9, delay: .1, cd: [6.5, 6, 5.5], mana: 47, threadDiscount: 6,
     damage: [55, 79, 108], heal: [44, 61, 81], color: 0xfabded,
-    desc: 'Mend allies and hurt enemies in a circle. Spend your silver thread for extra healing.',
+    desc: 'Mend allies and hurt enemies in a circle. Spend each silver thread for extra healing and 6 less mana.',
   },
   {
     key: 'silk_stream', name: 'Silk Stream', icon: '≋', spell: 'wave', target: 'point',
@@ -170,7 +170,7 @@ const vesper = captain({
   {
     key: 'silver_thread', name: 'Silver Thread', icon: '⁂', passive: true,
     capacity: 3, bonus: [11, 16, 21],
-    desc: 'Each basic hit spins one silver thread, up to 3. Each thread strengthens your next Moon Stitch.',
+    desc: 'Each basic hit spins one silver thread, up to 3. Each one adds healing to Moon Stitch and saves 6 mana.',
   },
 ]);
 

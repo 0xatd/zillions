@@ -30,12 +30,17 @@ export function castInLane(game, hero, difficulty, allies, nearby, order) {
   if (hero.key === 'vesper') {
     // A wounded partner may have escaped pursuit. Healing still works when
     // there is no visible enemy to use as an aim point.
-    const hurt = allies.filter(u => u.hero && u.hp < u.maxHp * .8 && distance(hero, u) <= 11)
+    const hurt = allies.filter(u => u.hero && !(u.weaveT > 0) && u.hp < u.maxHp * .8 && distance(hero, u) <= 11)
       .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.id - b.id);
     const ally = hurt[0];
-    if (support && ally && (hurt.length > 1 || ally.hp < ally.maxHp * .45) && cast(2, ally)) return;
-    if (ally && cast(0, ally)) return;
-    if (support && (target || ally) && cast(1, target || ally)) return;
+    // Aim between two allies when both fit. Keep a margin for their
+    // movement before impact. A lone ally can share a Stitch with a foe.
+    const center = (slot, second) => second && distance(ally, second) < heroAbility(hero.def, slot).radius * 1.75
+      ? { x:(ally.x + second.x) / 2, z:(ally.z + second.z) / 2 } : ally;
+    if (support && ally && (hurt.length > 1 || ally.hp < ally.maxHp * .45) && cast(2, center(2, hurt[1]))) return;
+    if (ally && cast(0, center(0, hurt[1] || target))) return;
+    const line = hurt.find(u => u !== hero) || target;
+    if (support && line && cast(1, line)) return;
     if (target) cast(0, target);
     return;
   }
@@ -128,7 +133,7 @@ export function castInLane(game, hero, difficulty, allies, nearby, order) {
     if (support && (foe || nearby.length > 2)) cast(2, target);
   } else if (hero.key === 'john') {
     if (nearest <= hero.def.ability.radius && cast(0, hero)) return;
-    const wounded = allies.find(u=>u.hero && u.hp < u.maxHp * .75 && distance(u,hero) <= 8);
+    const wounded = allies.find(u=>u.hero && !(u.weaveT > 0) && u.hp < u.maxHp * .75 && distance(u,hero) <= 8);
     if (wounded && support && cast(1, wounded)) return;
     if (support && (foe || nearby.length > 2)) cast(2, target);
   } else if (hero.key === 'aaron') {
@@ -161,7 +166,7 @@ export function castInLane(game, hero, difficulty, allies, nearby, order) {
   } else if (hero.key === 'tynor' || hero.key === 'nightshed') {
     const marked = hero.spells?.fractures?.[target.id] > game.time;
     if (support && hero.key === 'nightshed') {
-      const weak = allies.find(u => u.hero && u.hp < u.maxHp * .65 && distance(hero,u) < 9);
+      const weak = allies.find(u => u.hero && !(u.weaveT > 0) && u.hp < u.maxHp * .65 && distance(hero,u) < 9);
       if (weak && cast(2,weak)) return;
       if (!marked && cast(1,target)) return;
       if (!marked && hero.spells?.effects.some(e => e.kind === 'tide' && e.remaining > 0)) return;
