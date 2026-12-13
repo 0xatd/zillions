@@ -44,7 +44,7 @@ const clearance = {
   torren: [1.75, 2.55, -0.2, 0.25],
   turtle: [1.65, 2.80, 0, 0.3],
   tynor: [1.30, 2.90, -0.05, 0.05],
-  vesper: [1.65, 2.90, 0.05, -0.1],
+  vesper: [1.65, 3.00, 0, -0.1],
 };
 
 export function stageFit(node,key) {

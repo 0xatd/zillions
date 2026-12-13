@@ -126,9 +126,9 @@ export function figure(key, foe, shape = {}) {
   const livery = foe
     ? { flag: 0xc82e4d, lining: 0x771d42, gem: 0xff8b82 }
     : { flag: 0x109995, lining: 0x104964, gem: 0x66ffdd };
-  const before = [], after = [];
+  const before = [], after = [], afterBlend = [];
   const rig = { key, node, build, paint, pelvis, body, head, right, left, limbs,
-    pair: [right, left], before, after, livery };
+    pair: [right, left], before, after, afterBlend, livery };
   rig.finish = () => {
     for (const part of rig.pair) part.sole = soleProfile(paint(part.foot), build.ankle);
     const deform = bind();
@@ -151,6 +151,9 @@ export function figure(key, foe, shape = {}) {
           reconnect(thigh,shin,build.thigh);
           reconnect(shin,foot,build.shin);
         }
+        // Short links such as silk and bowstrings must meet their ends
+        // again after the captured rotations have been blended.
+        for (const attach of afterBlend) attach();
       }
       deform();
     }
