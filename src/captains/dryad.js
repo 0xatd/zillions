@@ -1,4 +1,4 @@
-import { figure, reach } from './rig.js';
+import { ease, figure, reach } from './rig.js';
 import { fabricJoint, joint, shade, sides, TAU } from './sculpt.js';
 import { face, lock } from './faces.js';
 import { gem, gloves, gold } from './tailor.js';
@@ -58,12 +58,15 @@ function crown(rig) {
       [.641,.437,.005,.146,-.051,-.034,.061,2],[.572,.261,.011,.027,-.154,.013,.057,1],
       [.476,.322,-.031,.041,.078,-.187,.073,2],[.692,.25,-.004,.121,-.108,.047,.062,2],
     ]) leaf(cloth,grove[c],[s*x,y,z],[s*(x+dx),y+dy,z+dz],w,[s*.46,.67,.87]);
-    before.push(({time,step,walk,motion,spell,surge,down})=>{
+    before.push(({time,step,walk,motion,spell,surge,down,cast})=>{
       horn.rotation.set(-.048*walk-.024*step+.063*s*spell,
         s*(.063*Math.sin(time*1.71)*motion+.236*spell),s*(.106*walk-.113*surge+.289*down));
       for(let i=0;i<bud.length;i++){
-        const open=1+.046*Math.sin(time*3.04+i*1.27)*motion+.431*spell+.137*surge;
-        bud[i].scale.set(open,open,1.071-.736*spell);
+        // Open a wave of flowers from the brow out to the branch tips.
+        const delay=Math.abs(bud[i].position.x)*.278;
+        const wave=spell*ease(delay,delay+.163,1-cast);
+        const open=1+.046*Math.sin(time*3.04+i*1.27)*motion+.444*wave+.144*surge;
+        bud[i].scale.set(open,open,1.071-.736*wave);
       }
     });
   }
@@ -71,28 +74,57 @@ function crown(rig) {
 
 function features(rig) {
   const {head,paint,before}=rig;
-  face(rig,{skin:0xc97b4b,iris:0xb2ea27,brow:0x5a3b22,mouth:0x9b4234,arch:.162,square:.061,
-    lash:1.103,point:1.856,nose:.808,smile:-.006});
-  const {cloth,metal}=paint(head);
+  face(rig,{skin:0xc47a46,iris:0xc2e951,brow:0x5a3b22,mouth:0x8d4134,arch:.146,square:.147,
+    lash:1.033,ears:false,nose:.965,smile:.003,age:.327,lipWidth:1.093,fullness:1.147,gentle:.197});
+  const {cloth}=paint(head);
+  // A pale edge beside a dark channel gives the cheek the same grain
+  // as the knots in the branches. Trace the cheeks before adding hair.
+  for(const s of sides) {
+    const furrow=rows=>cloth.patch(cedar,rows.map(([x,y,w])=>{
+      const tip=(a,b,c,h)=>[s*a,b,cloth.depthAt(s*a,b)+h,c];
+      return [tip(x,y+w,bark,.004),tip(x,y,0x7e4230,.005),tip(x+w,y-w,russet,.002)];
+    }));
+    furrow([[.213,-.013,.003],[.167,-.043,.007],[.153,-.078,.011],
+      [.126,-.086,.009],[.121,-.107,.004],[.099,-.123,.002]]);
+    furrow([[.159,-.078,.003],[.174,-.098,.007],[.167,-.129,.009],
+      [.139,-.156,.006],[.127,-.199,.002]]);
+    furrow([[.205,-.052,.006],[.191,-.09,.009],[.161,-.124,.003]]);
+    const dust=paint(head).metal;
+    for(const [x,y,r] of [[.061,-.054,.006],[.092,-.062,.008],[.107,-.044,.004],
+      [.124,-.059,.006],[.183,-.039,.004],[.077,-.073,.003]]) {
+      const z=cloth.depthAt(s*x,y)+.005;
+      dust.facet(0xffbd68,[[s*x-r,y,z],[s*x,y-r,z],[s*x+r,y,z],[s*x,y+r,z]],
+        [s*x,y,z+.005,0xffdf94]);
+    }
+  }
   cloth.stack(moss,[
     [-.134,.204,.102,-.161],[-.03,.293,.223,-.083],[.171,.301,.253,-.046],
     [.253,.224,.211,-.028],[.311,.11,.133,-.047],
   ],12);
   for(const s of sides) {
-    knot(cloth,[[s*.217,-.027,.132,.012],[s*.178,-.071,.174,.018],
-      [s*.128,-.091,.211,.009],[s*.111,-.121,.207,.002]],4);
-    knot(cloth,[[s*.174,-.074,.172,.01],[s*.168,-.111,.169,.008],
-      [s*.185,-.151,.132,.001]],4);
-    cloth.tube(0x67372a,[[s*.237,-.036,.058,.021],[s*.294,.011,.063,.024],[s*.364,.123,.034,.002]],5);
-    gem(metal,gold,s*.252,-.064,.064,.024,.038,.023,5);
-    for(let i=0;i<3;i++) {
-      const x=s*(.063+.033*i);
-      cloth.oval(0xf5c284,x,-.059+.013*Math.cos(i*4),.223-.015*i,.006,.006,.004,4,3);
-    }
+    const ear=joint(head,s<0?'ear_r':'ear_l',s*.205,-.023,.041);
+    const shell=paint(ear);
+    shell.cloth.tube(0xbd7449,[
+      [0,-.011,0,.086,.058,cedar],[s*.053,.008,.012,.079,.043],
+      [s*.124,.071,.023,.056,.036],[s*.194,.124,.033,.023,.022,bark],
+      [s*.256,.136,.028,.002,.002,0xffce73],
+    ],6,{axis:[0,1,0]});
+    shell.cloth.tube(heart,[[s*.021,-.021,.034,.029],[s*.071,.026,.046,.039,.017],
+      [s*.107,.057,.054,.021,.013],[s*.174,.116,.055,.002]],5,{axis:[0,1,0]});
+    gem(shell.metal,gold,s*.043,-.051,.054,.026,.041,.024,5);
+    before.push(q=>{
+      const twitch=ease(.71,.99,Math.sin(q.time*1.667+s))**2;
+      ear.rotation.z=s*(.057*q.breath+.182*twitch*q.motion+.103*q.wind-.161*q.hurt-.42*q.down);
+      ear.rotation.y=s*(.178*q.step+.063*q.walk-.205*q.surge);
+    });
     lock(cloth,moss,[
       [s*.121,.285,.077,.075],[s*.195,.168,.134,.081],[s*.239,.089,.115,.066],
       [s*.218,.012,.127,.035],[s*.23,-.078,.121,.003],
     ]);
+    lock(cloth,0x475521,[
+      [s*.083,.194,.183,.05],[s*.171,.174,.201,.038],[s*.223,.138,.151,.034],
+      [s*.229,.066,.143,.017],[s*.203,.041,.16,.004],
+    ],{caps:false});
     leaf(cloth,grove[1],[s*.101,.245,.084],[s*.276,.095,.156],.072,[s*.43,.716,.731]);
     leaf(cloth,grove[2],[s*.133,.241,.08],[s*.319,.112,.051],.069,[s*.45,.6,.98]);
     leaf(cloth,grove[0],[s*.143,.196,.172],[s*.21,.027,.172],.042,[s*.61,.31,.73]);
@@ -119,6 +151,19 @@ function features(rig) {
       [x*1.32,-.491+.047*Math.abs(i),-.193,.032],[x*1.62,-.539+.048*Math.abs(i),-.266,.003],
     ]);
     leaf(curls,grove[(i+7)%3],[x*1.25,.101,-.133],[x*1.094,-.243,-.207],.082,[x,.42,-1]);
+  }
+  for(const s of sides) {
+    lock(curls,0x42602c,[
+      [s*.181,.141,.121,.073],[s*.267,.014,.118,.084],[s*.249,-.129,.086,.063],
+      [s*.319,-.168,.12,.061],[s*.344,-.238,.063,.044],[s*.299,-.282,.012,.006],
+    ],{caps:false});
+    lock(curls,moss,[
+      [s*.134,.081,.069,.069],[s*.224,.043,.031,.084],[s*.344,-.009,-.042,.067],
+      [s*.337,-.114,-.073,.059],[s*.372,-.19,-.122,.036],[s*.445,-.176,-.128,.002],
+    ],{caps:false});
+    leaf(curls,grove[1],[s*.206,.069,.118],[s*.33,-.074,.116],.073,[s*.744,.156,.811]);
+    leaf(curls,grove[0],[s*.259,-.133,.109],[s*.391,-.154,.142],.047,[s*.641,.119,.872]);
+    flower(rig,tresses,s*.237,-.159,-.182,.086,{yaw:s*2.381});
   }
   flower(rig,tresses,-.179,-.086,-.193,.107,{yaw:2.809});
   flower(rig,tresses,.117,-.148,-.218,.089,{yaw:-2.88});
@@ -162,6 +207,11 @@ function raiment(rig) {
     [.421,.273,.186,.008],[.488,.294,.153],[.553,.14,.11],[.656,.091,.096],
   ],12,{warp(p,a,i){ p[3]=i>5?russet:shade(cedar,1+.41*Math.sin(a*5+i*.87)); }});
   for(const s of sides) {
+    // The narrow ridge runs up from the collar and forks under the jaw.
+    knot(chest.cloth,[[s*.185,.437,.109,.032],[s*.085,.519,.113,.039],
+      [s*.063,.563,.089,.03],[s*.079,.724,.064,.021]],5);
+    knot(chest.cloth,[[s*.084,.533,.115,.024],[s*.019,.577,.098,.019],
+      [s*.029,.63,.099,.003]],5);
     for(let i=0;i<5;i++){
       const x=i*.044*s,y=.232+i*.031;
       leaf(chest.cloth,i%2?bark:0xb96127,[x*.42,y,.179-.006*i],
@@ -181,6 +231,8 @@ function raiment(rig) {
   gem(chest.light,livery.gem,0,.065,.222,.037,.068,.023);
   const skirt=fabricJoint(pelvis,'leaf_skirt',0,.067,0);
   const train=paint(skirt).cloth;
+  const hem=fabricJoint(skirt,'leaf_hem',0,-.115,0);
+  paint(skirt).bend={child:hem,weight:(_,y)=>ease(.061,.418,-y)};
   train.stack(moss,[[-.36,.384,.321,-.05],[-.147,.331,.261,-.016],[-.019,.223,.176]],12,
     {warp(p,a,i){ if(!i)p[1]+=.079*Math.cos(a)-.044*Math.cos(4*a); }});
   for(let i=0;i<19;i++){
@@ -191,10 +243,12 @@ function raiment(rig) {
     if(i%2)leaf(train,grove[i%3],[x*.212,0,z*.193],
       [Math.sin(a-.233)*.404,-.226,Math.cos(a-.233)*.344],.095,[x,.18,z],.35);
   }
-  before.push(({walk,step,spell,breath})=>{
-    skirt.rotation.set(.114*step+.021*breath,-.146*walk+.08*spell,-.059*walk);
-    skirt.scale.x=1+.198*spell;
-    skirt.scale.z=1+.223*spell;
+  before.push(({walk,step,phase,spell,surge,breath})=>{
+    const trail=step*Math.sin(TAU*phase-1.52);
+    const flare=.166*spell+.167*surge;
+    skirt.rotation.set(.112*step+.024*breath,-.118*walk+.112*spell,-.052*walk);
+    hem.rotation.set(.184*step+.083*trail+.044*breath,-.181*trail+.139*surge,.091*trail);
+    hem.scale.set(1+flare,1-.513*flare,1+flare+.107*step);
   });
   for(const {arm,fore,s} of pair){
     const upper=paint(arm),lower=paint(fore);
@@ -237,35 +291,48 @@ function branch(rig) {
   joint(switchwood,'socket_muzzle',-.044,.671,.139);
   const heart=flower(rig,left.hand,0,.124,.119,.127,{pitch:-.829});
   joint(heart,'socket_ability',0,0,.043);
-  before.push(({draw,wind,strike,spell,time,motion,down})=>{
-    seed.scale.setScalar((1+.53*wind-.71*strike+.061*Math.cos(time*3.79)*motion)*(1-.93*down));
-    seed.rotation.y=time*.871*motion+draw*1.01;
-    heart.scale.setScalar(.871+.101*Math.sin(time*2.14)*motion+.891*spell);
+  before.push(({draw,hold,recovery,spell,skill,time,motion,down})=>{
+    const pulse=draw*1.53+hold*(1.53-2.351*ease(1,.819,recovery));
+    seed.scale.setScalar((1+.381*pulse+.061*Math.cos(time*3.79)*motion)*(1-.93*down));
+    seed.rotation.y=time*.871*motion+1.01*Math.max(draw,hold);
+    const blossom=skill==='thorn_seed'?.212:.891;
+    heart.scale.setScalar(.871+.101*Math.sin(time*2.14)*motion+blossom*spell);
   });
 }
 
-function flourish({body,head,left,right,before}) {
+function flourish({body,pelvis,head,left,right,before}) {
   before.push(q=>{
-    const {step,walk,breath,wind,strike,spell,surge,skill,loose}=q;
+    const {step,breath,spell,surge,skill,loose}=q;
     const bloom=skill==='wild_bloom'?spell:0;
     const grove=skill==='heartwood'?spell:0;
     const seed=spell-grove-bloom;
+    const arc=ease(.382,.981,q.charge);
+    const wind=q.wind*(1-arc);
+    const impact=Math.max(q.hold,arc*q.draw);
+    const steady=Math.max(spell,impact,wind);
+    const walk=q.walk*(1-steady);
     const spread=bloom+.61*grove;
-    const thrust=strike+.711*seed;
-    body.rotation.y+=.197-.618*wind+.39*thrust-.154*spread;
-    body.rotation.x+=.053-.181*wind+.224*thrust-.176*spread;
-    body.position.y+=.083*wind-.092*seed+.046*grove;
+    const thrust=impact+.77*seed;
+    const dip=.047*seed+.03*bloom;
+
+    // Thorn Seed drives the sprig forward, Wild Bloom clears a circle
+    // and Heartwood turns the branch upright beside a raised palm.
+    body.rotation.y=body.rotation.y*(1-steady)+.174-.471*wind+.364*thrust-.154*spread;
+    body.rotation.x+=.053-.147*wind+.203*thrust-.161*spread-.154*step*steady;
+    body.position.y+=.047*wind-.092*seed+.053*grove-.071*bloom;
+    pelvis.position.y-=dip;
     head.rotation.y-=.76*body.rotation.y;
-    head.rotation.x-=.091+.046*step+.156*grove;
-    reach(right.hand,-.467-.028*walk-.156*wind+.27*thrust-.228*spread,
-      1.078+.124*walk+.031*breath+.237*wind+.131*strike+.352*spread-.143*seed,
-      .321+.099*walk+.014*step+.369*thrust-.129*wind,
-      .234+.174*walk-.48*wind+1.012*thrust+.19*loose,
-      .067-.208*wind+.101*thrust,.351-.473*thrust+.462*bloom-.243*grove);
-    reach(left.hand,.421+.049*walk-.15*thrust+.287*spread-.127*wind,
-      1.136-.111*walk+.043*breath+.351*spread+.167*surge,
-      .412-.151*walk+.127*wind-.11*loose,
-      -.067-.169*walk-.347*wind-.492*spread-.361*seed,-.312+.28*bloom,.231*thrust);
+    head.rotation.x-=.083+.046*step+.109*grove-.088*step*steady;
+    right.elbow.set(-.688,-.91,-.683);
+    reach(right.hand,-.477-.028*walk-.118*wind+.272*thrust-.219*spread+.082*grove,
+      1.078+.108*walk+.031*breath+.244*wind+.134*impact+.217*bloom-.073*grove-.107*seed,
+      .321+.099*walk+.021*step+.36*thrust-.063*wind-.133*grove,
+      .211+.149*walk-.48*wind+1.056*thrust+.177*loose+.256*seed-.183*grove,
+      .067-.208*wind+.101*thrust,.383-.476*thrust+.691*bloom-.334*grove);
+    reach(left.hand,.451+.039*walk+.086*seed+.339*bloom+.293*grove-.131*wind,
+      1.109-.091*walk+.031*breath+.218*bloom+.452*grove+.138*surge,
+      .386-.134*walk+.113*wind-.148*impact-.184*seed-.183*bloom-.143*grove,
+      -.067-.169*walk-.347*wind-.41*spread-.273*seed,-.312+.28*bloom,.198*thrust-.37*grove);
   });
 }
 
