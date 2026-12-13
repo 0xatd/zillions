@@ -24,14 +24,22 @@ export function swapSeat(keys, position, pick) {
   return next;
 }
 
-// The crossing is easier to learn with a front-line partner against
-// two short-range rivals. Practice drills use the standard opponents.
+// The crossing is easier to learn with a front-line partner. On Normal
+// the player can learn to answer Corvin's early dive. Keep each seat's
+// combat role when the player takes one of the default captains.
+const openings = {
+  casual:[['turtle','draco'], ['sven','axe'], ['danny','corvin']],
+  normal:[['draco','turtle'], ['sven','axe'], ['corvin','danny']],
+};
+
 export function soloLineup(hero, difficulty, custom, practice = false) {
   const lineup = fieldTeam([{ k:hero }],difficulty);
-  const formation = custom || (difficulty === 'casual' && !practice && clashes[0][1]);
-  if (!formation) return lineup;
-  const picks = swapSeat(formation,0,hero);
-  return lineup.map((seat,i) => ({ ...seat, k:picks[i] }));
+  let picks;
+  if (custom) picks = swapSeat(custom,0,hero);
+  else if (!practice && Object.hasOwn(openings,difficulty)) {
+    picks = [hero,...openings[difficulty].map(([lead,alt]) => hero === lead ? alt : lead)];
+  }
+  return picks ? lineup.map((seat,i) => ({ ...seat, k:picks[i] })) : lineup;
 }
 
 const labels = ['You','Ally','Rival 1','Rival 2'];
@@ -133,7 +141,10 @@ export function bindSoloTeams(ui, roster, select) {
   function paint() {
     const preset = clashes.findIndex(([,picks]) => picks.every((k,i)=>draft[i]===k));
     clash.value = automatic ? 'default' : preset < 0 ? 'custom' : String(preset);
-    q('#teams-plan').textContent = clashes[preset]?.[2] ||
+    const plan = automatic && difficulty.value === 'normal' && draft[3] === 'corvin'
+      ? 'Call ' + names[draft[1]].split(' ')[0] + ' to the crossing. Watch for Corvin’s dive and guard his return feather.'
+      : clashes[preset]?.[2];
+    q('#teams-plan').textContent = plan ||
       'Select a seat, then pick a hero below. Choosing a hero already in play swaps the two seats.';
     for (const [i,b] of seats.entries()) {
       const k = draft[i];

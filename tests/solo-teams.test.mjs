@@ -15,10 +15,15 @@ test('five opening matchups use twenty distinct heroes once each', () => {
   }
 });
 
-test('Casual starts at the broken bridge while drills keep their scripted matchup', () => {
+test('the opening lineups preserve distinct seats while drills keep their scripted matchup', () => {
   for (const k of Object.keys(HEROES)) {
     const team = soloLineup(k,'casual');
-    assert.deepEqual(team.map(seat => seat.k),swapSeat(clashes[0][1],0,k));
+    assert.deepEqual(team.map(seat => seat.k),[k,k==='turtle'?'draco':'turtle',
+      k==='sven'?'axe':'sven',k==='danny'?'corvin':'danny']);
+    const normal = soloLineup(k,'normal');
+    assert.deepEqual(normal.map(seat => seat.k),[k,k==='draco'?'turtle':'draco',
+      k==='sven'?'axe':'sven',k==='corvin'?'danny':'corvin']);
+    assert.equal(new Set(normal.map(seat=>seat.k)).size,4);
     assert.deepEqual(team.map(seat => seat.computer),[undefined,'normal','casual','casual']);
     assert.deepEqual(soloLineup(k,'casual',null,true),fieldTeam([{k}],'casual'));
   }
@@ -26,7 +31,7 @@ test('Casual starts at the broken bridge while drills keep their scripted matchu
 
 test('quick-picking every possible lead never duplicates a bot or modifies the configured team', () => {
   for (const k of Object.keys(HEROES)) {
-    assert.deepEqual(soloLineup(k,'normal',null),fieldTeam([{k}],'normal'));
+    assert.deepEqual(soloLineup(k,'brutal',null),fieldTeam([{k}],'brutal'));
     for (const [,keys] of clashes) {
       const original = keys.slice();
       const team = soloLineup(k,'brutal',keys);

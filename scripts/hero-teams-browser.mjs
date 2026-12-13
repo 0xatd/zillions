@@ -18,6 +18,7 @@ try {
   const keys = () => page.locator('#teams-seats button').evaluateAll(seats=>seats.map(b=>b.dataset.hero));
   await tap('#a-teams');
   const initial = await keys();
+  assert.deepEqual(initial,['sniper','draco','sven','corvin']);
   await tap('#teams-close');
   await page.selectOption('#a-difficulty','casual');
   await tap('#a-teams');
