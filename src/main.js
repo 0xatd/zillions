@@ -23,7 +23,8 @@ import { watchmen } from './briarford-watch.js';
 import { briarfordBuilding, briarfordUnit, heroTags, syncBriarford } from './briarford-art.js';
 import { acceptsUnitOrder, rallyAllowed } from './army-orders.js';
 import { nextRivals } from './conquest-rivals.js';
-import { conquestZoom, fieldTeam, guestPlayer, seatConquestGuests } from './briarford.js';
+import { stories as heroStories } from './hero-stories.js';
+import { battleRole, conquestZoom, fieldTeam, guestPlayer, seatConquestGuests } from './briarford.js';
 import { setBannerAim } from './conquest-hud.js';
 import { calledPost, callGesture, HOLD_TO_CALL_MS, postAt } from './conquest-calls.js';
 import { expansionRadius } from './castle-expansions.js';
@@ -10804,6 +10805,10 @@ class App {
     if (!this._selection.size) { this.ui.showBattleSelection(''); return; }
     const units = game.units.filter(unit => this._selection.has(unit.id) && !unit.dead && unit.hp > 0);
     if (units.length > 1) this.ui.showBattleSelection(`${units.length} units`, this._summarizeSelected(units, unit => unit.def.name));
+    else if (game.conquest && units[0]?.hero) {
+      const key = units[0].key;
+      this.ui.showBattleSelection(heroStories[key]?.group, battleRole(key).role);
+    }
     else this.ui.showBattleSelection(units[0]?.def.name || '', units[0]?.hero ? 'Hero' : units.length ? 'Troop' : '');
   }
 

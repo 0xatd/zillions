@@ -7,7 +7,7 @@ import { syncKeepCircle } from './keep-circle.js';
 import { briarfordPaths } from './briarford-paths.js';
 import { bannerCourts } from './briarford-courts.js';
 import { courtyards, groundContact } from './briarford-ground.js';
-import { placeHeroLabels } from './hero-labels.js';
+import { placeHeroLabels, releaseCue } from './hero-labels.js';
 import { fieldCondition } from './field-combat-art.js';
 import { bannerInk } from './conquest-hud.js';
 import { SIDE_NAMES } from './briarford.js';
@@ -279,14 +279,16 @@ export function heroTags(app, canSee) {
       const status = document.createElement('small');
       status.hidden = true;
       tag.append(status,label,health);
+      const timing = mine ? document.createElement('b') : null;
+      if (timing) tag.append(timing);
       app.ui.root.append(tag);
-      return { tag, label, health, status, mine, ally, prefix };
+      return { tag, label, health, status, timing, mine, ally, prefix };
     });
   }
   app._hudInsets?.();
   const labels = [];
   for (const [index, hero] of game.heroes.entries()) {
-    const { tag, label, health, status, mine, ally, prefix } = field.tags[index];
+    const { tag, label, health, status, timing, mine, ally, prefix } = field.tags[index];
     if (hero.dead || game.over || (!ally && !canSee(hero))) { tag.hidden = true; continue; }
     const ndc = field.point.set(hero.x, map.groundY(hero.x,hero.z)+app._lift(hero)+3.46,hero.z).project(camera);
     if (Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z)) > 1) { tag.hidden = true; continue; }
@@ -308,7 +310,15 @@ export function heroTags(app, canSee) {
     const title = (mine ? 'YOU' : prefix + hero.def.name.split(' ')[0]) + ' · ' + hero.level;
     const half = Math.max(34, title.length * 3);
     const radius = Math.max(12, Math.round((foot - y) * .36));
-    labels.push({ tag, mine, x, y, foot, half, radius, height:condition ? 40 : 24 });
+    if (timing) {
+      const cue = releaseCue(hero);
+      if (cue) {
+        if (timing.dataset.phase !== cue.phase) timing.dataset.phase = cue.phase;
+        timing.style.transform = 'scaleX(' + Math.max(.08, Math.min(1, cue.progress)) + ')';
+      } else if (timing.dataset.phase) delete timing.dataset.phase;
+    }
+    const height = (condition ? 40 : 24) + (mine ? 4 : 0);
+    labels.push({ tag, mine, x, y, foot, half, radius, height });
     tag.classList.toggle('targetable', app._hoverRival === hero.id);
     tag.hidden = false;
     if (title !== label.textContent) label.textContent = title;

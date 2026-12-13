@@ -1,3 +1,21 @@
+import { heroAbility } from './hero-abilities.js';
+
+// A full bar means a basic attack has committed. A projectile can still be
+// travelling when it becomes safe to move. Read the simulation directly so a
+// refused order, pause or reconnect cannot advance the indicator on its own.
+export function releaseCue(hero) {
+  if (!hero.dead) {
+    for (const effect of hero.spells?.effects || []) {
+      if (!effect.channel || effect.delay <= 0) continue;
+      const delay = heroAbility(hero.def, effect.slot)?.delay;
+      if (delay > 0) return { phase:'channel', progress:1 - effect.delay / delay };
+    }
+    if (hero.attack) return { phase:'windup', progress:1 - hero.attack.t / hero.attack.duration };
+    if (hero.attackRecovery > 0) return { phase:'released', progress:1 };
+  }
+  return null;
+}
+
 // Lay out the four screen-space nameplates from projected head and foot
 // positions. No DOM measurements during battle. Hidden heroes are absent
 // from both the list and the obstacles, including during a replay.

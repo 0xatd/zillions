@@ -1811,7 +1811,15 @@ export class UI {
     const binds = this._binds || loadBinds();
     for (const el of this.root.querySelectorAll('[data-bind]')) {
       const slot = el.querySelector('b');
-      if (slot) slot.textContent = keyLabel(binds[el.dataset.bind]);
+      if (slot) {
+        const key = binds[el.dataset.bind];
+        const compact = el.id === 'a-face' && key === '`';
+        slot.textContent = compact ? key : keyLabel(key);
+        if (el.id === 'a-face') {
+          slot.classList.toggle('short-key', compact);
+          el.title = key ? 'Select hero (' + keyLabel(key) + ') · Double-click to center' : 'Double-click to center';
+        }
+      }
     }
     for (const el of this.root.querySelectorAll('[data-bind-label]')) {
       const key = binds[el.dataset.bindLabel];
@@ -4136,8 +4144,15 @@ export class UI {
     // Hero plate.
     const h = game.heroes[p];
     if (h) {
-      q('#a-lvl').title = this._hudCharacter ? `Leader level ${this._hudCharacter.level} is permanent. Match upgrades apply during this siege.` : 'Level during this siege';
-      q('#a-lvl').textContent = h.dead ? `☠️ ${Math.ceil(h.reviveT)}s` : `Match Lv ${h.level}`;
+      const need = xpForLevel(h.level);
+      const level = q('#a-lvl');
+      const xp = game.conquest && !h.dead ? (h.level >= HERO_MAX_LEVEL
+        ? 'Max' : Math.floor(h.xp) + '/' + need + ' XP') : '';
+      if (xp && level.dataset.xp !== xp) level.dataset.xp = xp;
+      else if (!xp && level.dataset.xp) delete level.dataset.xp;
+      level.title = xp ? 'Match level ' + h.level + ' · ' + xp
+        : this._hudCharacter ? `Leader level ${this._hudCharacter.level} is permanent. Match upgrades apply during this siege.` : 'Level during this siege';
+      level.textContent = h.dead ? `☠️ ${Math.ceil(h.reviveT)}s` : (game.conquest ? 'Lv ' : 'Match Lv ') + h.level;
       q('#a-hp').style.width = `${Math.max(0, (h.hp / h.maxHp) * 100)}%`;
       const healing = !!keepHealRate(game, h, p);
       q('#a-hp').classList.toggle('recovering', healing);
@@ -4155,7 +4170,6 @@ export class UI {
       value.textContent = capacity ? Math.floor(mana) + ' ' + (h.def.resource || 'MP') + (charging ? ' ↑' : '') : '';
       bar.style.width = capacity ? Math.max(0, Math.min(100, mana / capacity * 100)) + '%' : '0%';
       q('#a-hp').parentElement.classList.toggle('critical', !h.dead && h.hp / h.maxHp <= 0.25);
-      const need = xpForLevel(h.level);
       q('#a-xp').style.width = h.level >= HERO_MAX_LEVEL ? '100%' : `${(h.xp / need) * 100}%`;
 
       // Item row: the gear this hero carries through the campaign.
@@ -4180,14 +4194,21 @@ export class UI {
 
       const stats = game.heroStats ? game.heroStats(h) : null;
       if (stats) {
-        q('#herostats').innerHTML = `
+        const box = q('#herostats');
+        const output = game.conquest && !stats.auraRadius;
+        const html = `
           <span><b>${Math.round(stats.damage)}</b><small>DMG</small></span>
           <span><b>${stats.rate.toFixed(1)}</b><small>APS</small></span>
           <span><b>${stats.range.toFixed(1)}</b><small>RNG</small></span>
           <span><b>${stats.speed.toFixed(1)}</b><small>SPD</small></span>
           <span><b>${stats.regen.toFixed(1)}</b><small>REG</small></span>
-          <span class="aurastat"><b>${stats.auraRadius.toFixed(1)}</b><small>AURA</small></span>
+          ${output ? `<span title="Basic damage per second before armor, critical hits and special effects"><b>${Math.round(stats.damage * stats.rate)}</b><small>DPS</small></span>`
+            : `<span class="aurastat" title="Aura radius · ${stats.auraAllies} allies and ${stats.auraEnemies} enemies affected"><b>${stats.auraRadius.toFixed(1)}</b><small>AURA</small></span>`}
           <em>${h.def.aura ? `${h.def.aura.icon} ${stats.auraAllies} ally · ${stats.auraEnemies} enemy affected` : 'Abilities · select a target to cast'}</em>`;
+        if (this._lastStats?.box !== box || this._lastStats.html !== html) {
+          box.innerHTML = html;
+          this._lastStats = { box, html };
+        }
       }
 
       this._updateUpgradePanel(game, h, controls.canOrder !== false);

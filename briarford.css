@@ -195,6 +195,15 @@
 .hero-standard.enemy {--livery:#ff8490}
 .hero-standard.self {--livery:#ffdc88;border-color:#ffc65d}
 .hero-standard i {display:block;height:4px;background:var(--livery);transform-origin:0 0}
+.hero-standard.self b {display:block;height:3px;margin-top:1px}
+.hero-standard.self b[data-phase=windup] {background:#ff9b4a}
+.hero-standard.self b[data-phase=channel] {background:#dfa5ff;transform-origin:left}
+.hero-standard.self b[data-phase=released] {background:#54f3bd;box-shadow:inset 4px 0 #faffec,inset -4px 0 #faffec}
+.conquest-match #command-deck.armored-console #heroplate .hpinfo {container-type:inline-size}
+@container (min-width:105px) {
+  .conquest-match #a-lvl[data-xp]::after {content:" · " attr(data-xp);font-variant-numeric:tabular-nums}
+}
+#command-deck #a-face .hero-select-key.short-key {font:700 15px/.85 monospace;padding:2px 3px 0}
 #ui.conquest-match:has(#overlay.hidden) #toasts {top:130px}
 @media (max-width:760px) {
  .hero-standard {width:54px;font-size:11px}
