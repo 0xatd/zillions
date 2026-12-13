@@ -597,11 +597,20 @@ Long Siege. `src/title-siege.js` owns the launcher and parses invites locally.
 - `src/briarford.js` maps existing kits to visual roles and orders peers by
   room seat before start. `src/conquest.js` owns the fixed pairs, home camps,
   neutral guards, team capture clocks, reinforcements and ally calls.
-  Empty seats become computers at launch. A computer ally runs at Normal.
+  Empty seats become computers at launch. In Together, the host's computer
+  ally runs at Normal. Opponents maps two human participants to seats
+  0 and 2. Both computer partners use the room's challenge setting.
+  Resolve transport peer indices against the frozen roster with
+  `guestPlayer`, including chat, reconnect and input validation.
 - `src/hero-attacks.js` and `src/hero-eliminations.js` share combat rules.
   `src/lane-computer.js` issues ordinary orders. Keep locations and banners
   are public. Rival targeting still requires vision. Commands, post states,
   bot seats and combat credit must agree after restore, replay or rejoin.
+- `src/conquest-kits.js` adapts the roster for this field alone. The spell
+  bar maps display keys to persistent simulation slots. `src/army-orders.js`
+  shares selection and acceptance rules. Keep legacy rally decoding separate
+  from new `armyRally` and `callPost` actions. `src/field-orders.js` validates
+  the buyer and post, times refunds, and records wave members and damage.
 - `src/briarford-art.js` batches scenery. `src/conquest-hud.js` projects the
   current objectives. `src/conquest-deck.js` exposes army and camp orders.
   `src/conquest-results.js` renders the final report. `src/conquest-career.js`
@@ -618,6 +627,20 @@ data. Use `node scripts/conquest-party-browser.mjs` for four peers and
 `node scripts/coop-e2e.mjs --conquest --transport-only` for guest rejoin.
 These use a local server by default. Set `CHROME_PATH` for a system Chromium.
 
+For paired openings use `node scripts/conquest-openings.mjs --all`.
+`node scripts/conquest-pushes.mjs sniper normal 123456 --verify` runs four
+matched policies, replays each game from its inputs and independently
+continues a 90-second JSON save. Add `--rivals` to cycle alternate opponents
+using the adaptive policy. These are comparisons of scripted orders. A
+cutoff is inconclusive.
+
+`scripts/conquest-opponents-browser.mjs` checks private sides, rejoin and
+Watch from East. `scripts/conquest-decisions-browser.mjs` stages gold and
+ownership to exercise midgame choices. `scripts/solo-route-browser.mjs`
+stages outcomes to test saved progress. `scripts/solo-trials-check.mjs`
+plays through four complete Trials with real orders and a restored
+checkpoint between rooms.
+
 ### Scenario compatibility
 
 The title keeps Overworld as a disabled, separate destination. Custom Games
@@ -632,9 +655,14 @@ The Long Siege uses `src/castle-long-siege.js` for scouts, mixed troop
 support and Regent combat. `src/siege-doctrines.js` owns seeded offers and
 host orders. `src/siege-briefing.js` renders them without advancing time.
 The simulation stores accepted orders in the command log and includes
-the schedule and choices in snapshots and lockstep hashes. Battle 61
+the schedule and choices in snapshots and lockstep hashes. Battle 62
 requires matching peers and shared replays. Daily remains at 47 and the
 save schema stays at 21.
+
+New standalone solo Trials opt into `soloTrial` at launch. This flag
+selects room-specific waves and heart health, persists in saves and replays,
+and is hashed. Unmarked saves and network Trials retain the original rules.
+The named scenario destinations submit normal attack orders on activation.
 
 New flagship battles record `castleBotsV2` in the snapshot and state hash.
 When a player shares a resumed battle, `castleRules` preserves the earlier

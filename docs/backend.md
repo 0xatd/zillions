@@ -422,6 +422,14 @@ card tags, then loads the game. The viewer plays, pauses, runs at 1×, 2×,
 the leader or flies a free camera, and can start a new run on that seed.
 A seed run does not grant rewards.
 
+Conquest replay links can include a one-based human seat, for example
+`/r/<id>?seat=3` for East in Opponents. Watch checks the roster, falling
+back to the host for an invalid or computer seat. The seat selects a
+view and is separate from the stored replay and its identity. Conquest
+rejoin includes the complete input history when it fits both 48,000 bytes
+and the transport allowance. Otherwise rejoin takes priority and sharing
+an incomplete guest recording is disabled.
+
 The table is `public.replays`. Migration
 `supabase/migrations/20261125000200_share_replays.sql` enables RLS and grants
 nothing to `anon` or `authenticated`. Only the service role reads and writes,
