@@ -90,6 +90,27 @@ class Sound {
     this.end = Math.max(this.end,base+n);
   }
 
+  // A sung vowel opens from a hum. Derive the partials from the same
+  // gently wavering breath, weighting them by the two vowel resonances.
+  voice(at,duration,volume,hz) {
+    const base=samples(at), n=samples(duration);
+    const formant=f=>.37/(1+((f-696)/188)**2)+.23/(1+((f-1180)/223)**2);
+    const h2=formant(2*hz), h3=formant(3*hz), h4=formant(4*hz);
+    const step=TAU*hz/FIELD_RATE;
+    let phase=0;
+    for (let i=0;i<n;i++) {
+      const age=i/n, breath=Math.min(1,age*3.7);
+      const gain=Math.sin(Math.PI*age**.82)*volume;
+      const vibrato=Math.sin(i*TAU*(4.4+hz*.0015)/FIELD_RATE);
+      phase+=step*(1-.036*(1-breath)**2+.0061*breath*vibrato);
+      const y=Math.sin(phase), c=2*Math.cos(phase);
+      const second=c*y, third=c*second-y, fourth=c*third-second;
+      const vowel=second*h2+third*h3+fourth*h4;
+      this.data[base+i]+=gain*(.81*y+breath*vowel);
+    }
+    this.end=Math.max(this.end,base+n);
+  }
+
   // A wooden transient has a hollow body and shorter, higher resonances.
   knock(at, duration, volume, hz) {
     this.tone(at,duration,volume,hz,hz*.94,.0015);
