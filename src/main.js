@@ -3082,6 +3082,7 @@ class App {
       this.ui.showBanner('This battle belongs to your fleet. Resume it, or return to the world to withdraw.','info',6000);return;
     }
     if (game && !game.over) {
+      if (this._practice?.game === game) return this._retryPractice();
       const diff = game.diffKey || 'normal';
       // A rematch bypasses setup. Restart from Pause must retain its bots too.
       const lineup = this._customBattle && (this._soloSession || game.heroSetups.length > 1) ? structuredClone(game.heroSetups) : null;

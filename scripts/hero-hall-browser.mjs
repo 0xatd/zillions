@@ -265,6 +265,16 @@ try {
   await page.waitForTimeout(90);
   await draw();
   assert.ok((await readyState()).steps>0);
+  // The pause-menu restart must preserve the same unrecorded practice.
+  await page.tap('#b-menu');
+  await page.tap('#p-restart');
+  await page.tap('#room-confirm-leave');
+  await page.waitForFunction(() => !__app._startLock && !__app.ui.pauseOpen && !__app._preparingBattlefield);
+  await draw();
+  assert.ok(await page.evaluate(() => __app._practice?.game === __app.game &&
+    __app.game.hero.level === 4 && !__app.paused), 'Pause > Restart stays in level-four Practice');
+  assert.deepEqual(await readyState(), ready, 'no career log, same seed and same lineup after restarting');
+  assert.equal(await page.locator('#hero-practice').count(), 1);
   await page.tap('#practice-swap');
   await page.waitForSelector('#hero-hall[open]');
   assert.equal(await page.getAttribute('#hall-roster [aria-pressed=true]','data-hero'), 'kesh');
