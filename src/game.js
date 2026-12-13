@@ -4009,6 +4009,9 @@ export class Game {
   // Drop an item on the ground where something died — the only loot the player
   // sees coming.
   dropLoot(x, z, key) {
+    // Keep the shared enemy loot roll in the seeded sequence, but never
+    // grant siege equipment on a field with no visible pack or item slots.
+    if (this.conquest) return;
     const spot = this._lootSpot(x, z);
     if (!spot) return;
     const l = { id: this.nextId++, key, x: spot[0], z: spot[1], hidden: false, cool: LOOT_DROP_COOLDOWN };
@@ -4660,7 +4663,8 @@ export class Game {
       {
         // Not every ult is a pure nuke (Turtle fortifies, Tiger clones, Aaron
         // summons) — keep this label honest for all of them.
-        key: 'ult', icon: h.def.ability.icon, name: `${h.def.ability.name} Rank`,
+        key: 'ult', icon: h.def.ability.icon,
+        name: this.conquest ? h.def.ability.name : `${h.def.ability.name} Rank`,
         ...(h.def.legacyUpgrades ? { requiredLevel: abilityRequiredLevel(h.def.ability, h.upgrades.ult + 1) } : {}),
         desc: h.def.legacyUpgrades
           ? 'Strengthen ' + h.def.ability.name + ' and improve ' + h.def.abilities[2].name + ' at levels 6, 8 and 10.'

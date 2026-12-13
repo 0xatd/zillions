@@ -392,3 +392,23 @@ test('Brutal clears the last hostile post before a siege and closes the gap unde
   commandLaneComputer(g, 2);
   assert.equal(hero.raidSeat, 0);
 });
+
+test('the Crossroads brute pays gold and XP without adding hidden siege equipment', () => {
+  const game = start('scott'), h = game.hero;
+  const brute = game.zombies.find(z => z.type === 'brute');
+  Object.assign(h,{ x:brute.x, z:brute.z-1 });
+  game.rng = () => .01; // Forces the siege loot roll below six percent.
+  game.damageZombie(brute,10000,h.x,h.z,null,null,true,h);
+  assert.equal(brute.dead,true);
+  assert.ok(game.coins.length > 0);
+  assert.ok(h.xp > 0);
+  assert.deepEqual(game.loot,[]);
+  assert.ok(!game.events.some(e=>e.type==='lootdrop'));
+});
+
+test('Cairn sees one rank label when he upgrades Earthfall', () => {
+  const game = start('scott');
+  game.addXp(game.hero,450);
+  game.upgradeHero(0,'ult');
+  assert.equal(game.messages.at(-1).text,'Earthfall · Rank 1');
+});
