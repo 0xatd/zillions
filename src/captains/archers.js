@@ -104,7 +104,7 @@ function longbow(rig, stave, trim, edge, jewel) {
 
 function laurel({ metal, light },point) {
   for(const s of sides) {
-    const branch = (u,t,w)=>[...point(u*s,t,.059),w];
+    const branch = (u,t,w)=>[...point(u*s,t,.02),w];
     metal.tube(gold,[branch(0,.74,.013),branch(.24,.65,.017),branch(.411,.465,.017),branch(.36,.239,.005)],5);
     for(let i=0;i<4;i++) {
       const t=.65-.102*i, u=.214+.171*Math.sin(i*.72);
@@ -112,7 +112,7 @@ function laurel({ metal, light },point) {
       metal.tube(sun,[branch(u,t,.006),branch(u-.096,t-.038,.038),branch(u-.137,t-.114,.003)],4);
     }
   }
-  const [x,y,z]=point(0,.521,.112);
+  const [x,y,z]=point(0,.521,.039);
   gem(metal,gold,x,y,z,.111,.182,.035);
   gem(light,0xffe886,x,y,z-.031,.067,.119,.028);
 }

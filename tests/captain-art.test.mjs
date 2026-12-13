@@ -73,3 +73,25 @@ test('Rykus draws the string to his cheek and sights along his shot', () => {
   assert.ok(part(actor, 'nocked_arrow').scale.x < .01);
   dispose(actor.node);
 });
+
+test('A spell, a shield plant and a sword hit lead from their corresponding joint', () => {
+  const mage = briarfordUnit({hero:true,key:'tiger'});
+  const mageOrigin = point(mage,'socket_muzzle');
+  mage.pose({charge:1});
+  assert.ok(point(mage,'socket_muzzle').z > mageOrigin.z + .1);
+  mage.pose({cast:.62,skill:'dread_well'});
+  const pull=point(mage,'spark_r');
+  mage.pose({cast:.62,skill:'unmake'});
+  assert.ok(point(mage,'spark_r').y > pull.y + .19);
+  dispose(mage.node);
+  const guard=briarfordUnit({hero:true,key:'turtle'});
+  const shield=point(guard,'socket_ability');
+  guard.pose({cast:.62,skill:'bastion'});
+  assert.ok(point(guard,'socket_ability').z > shield.z + .21);
+  guard.pose({charge:1});
+  assert.ok(point(guard,'socket_muzzle').z > 1.6);
+  guard.pose({down:1});
+  assert.ok(point(guard,'head').y < .53);
+  assert.ok(point(guard,'socket_muzzle').x < -.46);
+  dispose(guard.node);
+});

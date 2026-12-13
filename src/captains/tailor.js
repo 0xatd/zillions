@@ -142,7 +142,12 @@ export function cloak({ body, paint, before, build }, {
   const { cloth, metal } = paint(mantle);
   const zAt = (u, t) => -.123 - t*.334 + u*u*.19 + Math.cos(3*Math.PI*u)*(.047 - t*.012);
   const hem = (u,t) => -length*t + (Math.abs(u)**3 * .184 + split*Math.cos(3*Math.PI*u)) * t*t;
-  const point = (u,t,offset=0) => [width * u * (.81 + .29*t),hem(u,t),zAt(u,t)-offset];
+  const point = (u,t,offset=0) => {
+    // Project embroidery onto the actual folds between mesh columns.
+    const i=Math.floor(u*6), f=u*6-i;
+    return [width*u*(.81+.29*t), mix(hem(i/6,t),hem((i+1)/6,t),f),
+      mix(zAt(i/6,t),zAt((i+1)/6,t),f)-offset];
+  };
   const section = (t, c, offset=0) => Array.from({length:13},(_,j)=>{
     const u = j/6 - 1;
     return [...point(u,t,offset),shade(c,(j%2 ? .66 : 1.21)*(.87+t*.21))];

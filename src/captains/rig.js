@@ -150,7 +150,8 @@ function poseLimbs({ body, head, pelvis, build, pair }, q) {
       hand.position.x = mix(hand.position.x, s * .86, fall);
       hand.position.y = mix(hand.position.y, .14, knee * .48 + fall * .52);
       hand.position.z = mix(hand.position.z, -.52, fall);
-      hand.rotation.z = mix(hand.rotation.z, s * 1.43, fall);
+      hand.rotation.set(mix(hand.rotation.x, -1.47, fall),
+        mix(hand.rotation.y, -.35 * s, fall), mix(hand.rotation.z, 0, fall));
     }
   }
   for (const limb of pair) {
