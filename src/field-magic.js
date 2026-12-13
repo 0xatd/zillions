@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { FIELD_PAINT, carriedField, castMotionSeconds, castSocket, guardAim } from './field-combat-art.js';
 import { drawWindup, drawProjectile, drawRelease, drawContact } from './field-attacks.js';
 import { fieldWidthScale } from './field-zones.js';
+import { halfTurns } from './field-brew.js';
 import { reliefScout } from './field-marshal.js';
 import { drawActiveSpells, drawSpellCue } from './field-spells.js';
 import { hearingGain } from './audio-distance.js';
@@ -144,7 +145,10 @@ export function consumeFieldEvent(app, e, vision) {
     return !visible(e.tx ?? e.x,e.tz ?? e.z) || (e.fx != null && !visible(e.fx,e.fz));
   }
   if (e.recipients?.length) healingCues(app,e,hero,visible);
-  if (e.type==='brewzone' || e.type==='stealth' || e.type==='fortify') return true;
+  if (e.type==='stealth' || e.type==='fortify') return true;
+  // Reprieve sends one event per actual stagger. The other fields use
+  // this event on every simulation step and are drawn from live state.
+  if (e.type==='brewzone' && e.abilityKey!=='brew') return true;
   // Point spells already carry the whole area gesture in groundstrike.
   if (e.type==='mend' && (e.abilityKey==='moon_stitch' || e.abilityKey==='kiln_heart')) return true;
   const key = hero.key, spell = e.abilityKey || e.empowered || e.key;
@@ -209,7 +213,7 @@ export function consumeFieldEvent(app, e, vision) {
       info.range = ability.range;
       info.halfAngle = ability.halfAngle;
     }
-    const wave = spell==='faultline' || spell==='dragon_slave' || spell==='rift_lance';
+    const wave = spell==='barrel_roll' || spell==='faultline' || spell==='dragon_slave' || spell==='rift_lance';
     const hand = handPoint(app,hero,p,yaw,castSocket(key,spell));
     if (wave || spell === 'shrapnel' || spell === 'thorn_seed' || spell==='trueflight' || spell==='briar_snare') {
       const fx = fieldMagic(app);
@@ -283,7 +287,7 @@ export function consumeFieldEvent(app, e, vision) {
     const hit = from ? offset(chest,yaw,target ? -.43 : -(guard?.front ?? .18)) : chest;
     if (basic) {
       const melee = e.kind === 'melee';
-      if ((key==='turtle' || key==='corvin' || key==='torren' || key==='kesh') && melee && from) {
+      if ((key==='john' || key==='turtle' || key==='corvin' || key==='torren' || key==='kesh') && melee && from) {
         const origin = ground(e.fx,e.fz);
         const sword = handPoint(app,hero,origin,yaw,'muzzle');
         if (visible(sword.x,sword.z)) info.sword = sword;
@@ -346,6 +350,13 @@ export function consumeFieldEvent(app, e, vision) {
     info.pulse = e.pulse;
     info.final = e.pulse===e.total;
   }
+  if (e.type==='brewzone' && spell==='brew') sound(p,'stagger');
+  if (e.type==='mend' && spell==='barrel_roll') sound(p,'break');
+  if (e.type==='mend' && spell==='second_wind') {
+    info.recipient=hero.id;
+    info.soaked=!!e.soaked;
+    sound(p,e.soaked ? 'double' : 'mend');
+  }
   if (e.type === 'mend' && spell === 'heartwood') sound(p,'strike');
   if (e.type==='mend' && spell==='moonwake') sound(p,'beat'+(e.pulse || 1));
   if (e.type === 'shieldproc' && key === 'turtle') {
@@ -380,6 +391,21 @@ export function consumeFieldEvent(app, e, vision) {
   const life = cueSeconds[e.type] || .57;
   record(fx,{...info,type:e.type,p,from,yaw,strong:strong || e.crossedBand},life);
   return true;
+}
+
+// One knock per half-turn. Track the keg independently from the
+// thrower, so it stays audible as it rolls into a new listener's view.
+function rollingBeat(app,fx,hero,visible) {
+  for (const e of hero.spells?.effects || []) {
+    if (e.key!=='barrel_roll') continue;
+    const step=halfTurns(e), prior=fx.channels.get(e);
+    fx.channels.set(e,step);
+    if (prior==null || step<=prior || !visible(e.x,e.z)) continue;
+    const viewer=app.myHero();
+    fx.audio.play(app.audio,viewer || (app.isSpectator ? app.focus : null),e,hero.key,'roll',{
+      spell:e.key,local:hero===viewer,serial:step,
+    });
+  }
 }
 
 // Only play beats crossed during the visible channel or taunt. A
@@ -442,6 +468,7 @@ export function syncFieldMagic(app, visible) {
   if (f.crowded) f.low = true;
   for (const hero of game.heroes) {
     if (!FIELD_PAINT[hero.key]) continue;
+    if (hero.key==='john') rollingBeat(app,fx,hero,visible);
     if (hiddenByWeave(game,hero)) {
       liveShots(f,app,fx,hero,true);
       continue;

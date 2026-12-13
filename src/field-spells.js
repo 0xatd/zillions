@@ -2,6 +2,7 @@ import { FIELD_PAINT, carriedField, guardAim } from './field-combat-art.js';
 import {
   TAU, between, clamp01, glint, glow, heading, lift, offset, out, shard, streak, sweep, variation,
 } from './field-strokes.js';
+import { barrelDistance, barrelRoll, brewPatch, lastDrop, unstopper } from './field-brew.js';
 import { benediction, openWard, raiseSun, sanctuary, spiritGate } from './field-choir.js';
 import { bloomBurst, serpentField, takeEssence, venomMark, willowCast } from './field-serpent.js';
 import { dawnStrike, flashover, gatherStorm, sparkCast, sunSeal, takeEmber, wildfire } from './field-dawn.js';
@@ -26,7 +27,6 @@ import { hiddenByWeave, rivalInView } from './fog-of-war.js';
 
 const healing = { shade:0x114436, main:0x4ce499, light:0xe6ffcc, accent:0x93f589 };
 const danger = 0xff6353;
-const support = 0x54f3cf;
 
 function cross(f, p, r, alpha) {
   // Face the camera. Paint both arms of the dark silhouette before
@@ -40,19 +40,6 @@ function cross(f, p, r, alpha) {
     streak(f.ink,offset(p,0,0,-extent),offset(p,0,0,extent),width,color,alpha,width);
   }
   glow(f,p,r*2.5,healing.main,alpha*.46);
-}
-
-function blessing(f, p, r, t, alpha) {
-  const n = f.low ? 5 : 9;
-  for (let i = 0; i < n; i++) {
-    const a = TAU * (i+.1)/n;
-    const base = offset(p,a,r*(.43+variation(i)*.46));
-    if (!f.visible(base.x,base.z)) continue;
-    const y = f.reduced ? .3 : .19 + 1.22*t;
-    const at = f.floor(base.x,base.z,y);
-    cross(f,at,.24,alpha);
-    if (!f.reduced) streak(f.light,at,lift(at,-.84*t),.08,healing.main,alpha*.7);
-  }
 }
 
 function lightning(f, a, b, paint, alpha, seed, width) {
@@ -69,34 +56,6 @@ function lightning(f, a, b, paint, alpha, seed, width) {
       streak(f.light,next,end,.06,paint.accent,alpha);
     }
     prev = next;
-  }
-}
-
-// Crests extend across the simulated collision width. The afterimage
-// grows behind the front and never projects beyond its travel distance.
-function wave(f, e, ability, key, paint, hostile) {
-  const { x,z,radius:r,dx,dz } = e;
-  const p = f.floor(x,z,.32), a = Math.atan2(dx,dz);
-  const travel = Math.max(.01, ability.range-e.remaining);
-  const tail = Math.min(travel, f.reduced ? .85 : 3.5);
-  glow(f,p,r*1.34,paint.main,.6,true);
-  for (const side of [-1,1]) {
-    const edge = offset(p,a,0,side * r);
-    const rear = offset(edge,a,-tail*.86,side*-.34);
-    if (f.visible(rear.x,rear.z)) streak(f.ink,edge,rear,.094,hostile ? danger : support,.93,0,paint.main,.1);
-  }
-}
-
-function ward(f, e, p, paint) {
-  const r = e.radius;
-  const strength = clamp01(e.t * 2);
-  const spin = f.time * .81;
-  if (e.heal) {
-    blessing(f,p,r,f.reduced ? .3 : .34 + .16*Math.sin(spin*3),strength*.83);
-    for (let i = 0; i < 3; i++) {
-      const angle = TAU * i/3 + spin;
-      sweep(f,p,angle,1.4,r*.69,.13,paint,.48*strength,.19);
-    }
   }
 }
 
@@ -170,6 +129,9 @@ function targetSpell(f, game, hero, e, ab, paint, hostile, muzzle) {
 }
 
 export function drawActiveSpells(f, game, viewer, muzzle) {
+  for (const brew of game.brews || []) {
+    if (f.visible(brew.x,brew.z)) brewPatch(f,f.floor(brew.x,brew.z),brew);
+  }
   for (const hero of game.heroes) {
     const paint = FIELD_PAINT[hero.key];
     if (!paint) continue;
@@ -225,7 +187,11 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
       else if (e.key === 'heartwood') heartwood(f,p,e,ab);
       else if (e.key === 'shrapnel') thornRain(f,e,p,e.delay>0 ? muzzle(hero,e,p) : null,ab,hostile);
       else if (e.key === 'windstep') windPatch(f,p,e,ab);
-      else if (e.kind === 'wave') wave(f,e,ab,hero.key,paint,hostile);
+      else if (e.key==='barrel_roll') {
+        const near=barrelDistance(e)<1.83;
+        barrelRoll(f,p,e,hostile,near ? muzzle(hero,e,p) : null);
+      }
+      else if (e.key==='hearthmist') brewPatch(f,p,e,true);
       else if (e.kind==='feather') {
         // Opponents see the anchor but never learn whether the route
         // is open, or where its owner is standing beyond the shroud.
@@ -235,7 +201,6 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
         anchorFeather(f,p,e,ab,hostile,recall ? (ready ? 'ready' : 'blocked') : null);
       }
       else if (e.delay>0 && e.radius) warning(f,e,p,ab,paint,hostile);
-      else if (e.kind==='zone' || e.kind==='ward' || e.kind==='pulse' || e.kind==='seed') ward(f,e,p,paint);
     }
     if (hero.dead || !f.visible(hero.x,hero.z) || hiddenByWeave(game,hero)) continue;
     if (hero.spellBuffs || viewer?.key==='iska') winterTouch(f,hero,game.heroes,game.time,viewer);
@@ -309,6 +274,8 @@ function strike(f,cue,t,alpha) {
       return splitSnare(f,cue,t,alpha);
     case 'kiln_heart':
       return kilnHeart(f,cue,t,alpha);
+    case 'hearthmist':
+      return lastDrop(f,cue,t,alpha);
     case 'still_ward':
       return openWard(f,cue,t,alpha);
     case 'soulbloom':
@@ -397,6 +364,7 @@ function spellStart(f,cue,t,alpha) {
   const { p,hand,yaw,spell,paint } = cue;
   const c = lift(p,.31);
   const r = cue.radius || 2.5;
+  if (cue.key==='john') return unstopper(f,cue,t,alpha);
   if (cue.key==='aaron') return raiseSun(f,cue,t,alpha);
   if (cue.key==='nightshed') return willowCast(f,cue,t,alpha);
   if (cue.key==='lina') return sparkCast(f,cue,t,alpha);
@@ -425,7 +393,6 @@ function spellStart(f,cue,t,alpha) {
       return stoneStrike(f,c,r,paint,t,alpha);
     case 'counter_helix':
     case 'berserkers_call':
-    case 'brew':
     case 'warcry':
       for (let i=0; i<3; i++) {
         const a = i*TAU/3 + yaw + t*1.59;
@@ -488,13 +455,13 @@ export function drawSpellCue(f,cue,age) {
   }
   if (type === 'seedgrowth') return rootGrowth(f,cue,t,alpha);
   if (type === 'shieldproc' && cue.key==='turtle') return receiveShield(f,cue,t,alpha);
+  if (type==='brewzone') return lastDrop(f,cue,t,alpha);
   if (type === 'mend') {
+    if (cue.key==='john') return lastDrop(f,cue,t,alpha);
     if (cue.key==='aaron') return benediction(f,cue,t,alpha);
     if (spell==='moonwake') return moonPulse(f,cue,t,alpha);
     if (spell === 'heartwood') return greenPulse(f,lift(p,.21),cue.radius,t,alpha,cue.hostile);
     if (spell === 'relay_step') return waystoneCrossing(f,cue,t,alpha);
-    blessing(f,p,cue.radius || 3,t,alpha);
-    glow(f,lift(p,.23),cue.radius || 3,healing.main,.4*alpha,true);
     return;
   }
   if (type === 'summon') {

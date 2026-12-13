@@ -51,6 +51,7 @@ const primaryCasts = {
   nightshed:['faultline','soulbloom'],
   torren:['bell_quake'],
   rowan:['thorn_seed'],
+  corvin:['raven_step'],
   iska:['rime_lance'],
   john:['hearthmist'],
   sven:['great_cleave'],
