@@ -37,7 +37,7 @@ import { attackHaste, tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
 import { primeAmbush } from './veteran-spells.js';
 import { emitCast, emitSpellHit, spellSource } from './spell-events.js';
 import { tauntTarget, tauntRivals, applyRivalSpellControl, collectEssence, combatTarget, isRivalSpellTarget, spellOpponents, castSpell, updateSpells, updateConquestSpells, spellAttackSpeed, spellMoveSpeed, spellRangeBonus, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
-import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
+import { dodgeProtected, heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
 // Core simulation — continuous siege.
 //
 // There is no day, no night and no bell. Both sides run an economy: your camps
@@ -4955,7 +4955,7 @@ export class Game {
         for (const zb of spellOpponents(this, h)) {
           if (zb.dead) continue;
           const d2v = dist2(bx, bz, zb.x, zb.z);
-          if (d2v > r2) continue;
+          if (d2v > r2 || (this.conquest && dodgeProtected(zb))) continue;
           const d = Math.sqrt(d2v) || 1;
           // Fling away from the blast (bosses are too heavy to throw).
           if (!zb.boss) {
@@ -5186,7 +5186,7 @@ export class Game {
       const r2 = brew.r * brew.r;
       const brewer = this.conquest && this.heroes[brew.ownerSeat];
       if (brewer) for (const u of this.units) {
-        if (u.dead || u.dodgeIT > 0 || dist2(brew.x,brew.z,u.x,u.z)>r2 || !isRivalSpellTarget(this,brewer,u)) continue;
+        if (u.dead || dodgeProtected(u) || dist2(brew.x,brew.z,u.x,u.z)>r2 || !isRivalSpellTarget(this,brewer,u)) continue;
         applyRivalSpellControl(u, brewer, pulse ? .35 : 0, 1 - brew.slow);
       }
       for (const zb of this.zombies) {
@@ -6152,18 +6152,18 @@ export class Game {
   // `attacker` is the zombie that dealt the hit, when one is available — pass
   // null for damage sources thorns should not reflect against (e.g. blight).
   _damageUnit(u, dmg, attacker = null, attackSource = attacker, options = {}) {
-    if(u.dead||u.hp<=0||(this.conquest && u.weaveT > 0))return;
+    if (u.dead || u.hp <= 0 || (this.conquest && u.weaveT > 0)) return false;
     // Mid-roll, and inside the invulnerable window, nothing lands. The window
     // is shorter than the roll, so a late dodge still eats the hit.
-    if (u.hero && u.dodgeT > 0 && (u.dodgeIT || 0) > 0) {
+    if (dodgeProtected(u)) {
       this.emit({ type: 'evade', x: u.x, z: u.z });
-      return;
+      return false;
     }
     const mods = u.mods || null;
     const evade = (u.def.evadeChance || 0) + ((mods && mods.evadeChance) || 0);
     if (dmg > 0 && evade > 0 && this.rng() < evade) {
       this.emit({ type: 'evade', x: u.x, z: u.z });
-      return;
+      return false;
     }
     const armor = (u.def.armor || 0) + ((mods && mods.armor) || 0) + (u.fortifyArmor || 0) + (u.auraArmor || 0) + (u.spells?.cullArmor || 0) + unitBuffMod(u,'armor');
     // Negative armour has to bite. Gating on `armor > 0` silently discarded
@@ -6250,6 +6250,7 @@ export class Game {
         }
       }
     }
+    return true; // A shield can absorb a hit that still made contact.
   }
 
   _gameOver(won) {

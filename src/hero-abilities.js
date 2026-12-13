@@ -33,6 +33,12 @@ export function heroAbilityUnlocked(hero, slot = 0) {
   return !!ability && (hero.level || 1) >= abilityRequiredLevel(ability);
 }
 
+// A roll travels farther than its protection lasts. Resolve contact at
+// impact, including spells and projectiles launched before the roll began.
+export function dodgeProtected(unit) {
+  return !!unit.hero && unit.dodgeT > 0 && unit.dodgeIT > 0;
+}
+
 export function abilityCooldown(hero, slot = 0) {
   const value = slot === 0 ? hero.abilCd : hero.abilityCds?.[slot];
   return Number.isFinite(value) ? Math.max(0, value) : 0;

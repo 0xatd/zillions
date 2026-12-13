@@ -27,12 +27,19 @@ export function cancelHeroAttack(h) { h.attack = null; h.attackRecovery = 0; }
 function impact(g, h, shot, target) {
   if (!target) return;
   const before = target.hp;
+  let landed = true;
   if (shot.nest) g._damageNest(target, shot.damage);
   else if (shot.building) g._damageBuilding(target, shot.damage, h);
   else if (shot.rival) {
-    applySpellAttackImpact(g, target, shot.onHit, shot.fx, shot.fz, h);
-    g._damageUnit(target, shot.damage, null, h);
-    spellAfterAttack(g, h, target, shot.damage, { x: shot.fx, z: shot.fz }, shot.onHit);
+    // Historical castle attacks apply control before damage. On this field
+    // a dodge or evade must also avoid marks, cleave and resource gain.
+    if (!g.conquest) applySpellAttackImpact(g, target, shot.onHit, shot.fx, shot.fz, h);
+    const contact = g._damageUnit(target, shot.damage, null, h);
+    landed = !g.conquest || contact;
+    if (landed) {
+      if (g.conquest) applySpellAttackImpact(g, target, shot.onHit, shot.fx, shot.fz, h);
+      spellAfterAttack(g, h, target, shot.damage, { x: shot.fx, z: shot.fz }, shot.onHit);
+    }
   } else {
     applySpellAttackImpact(g, target, shot.onHit, shot.fx, shot.fz);
     g.damageZombie(target, shot.damage, shot.fx, shot.fz, shot.types, shot.mods, false, h);
@@ -46,7 +53,8 @@ function impact(g, h, shot, target) {
   g.emit({ type: 'heroimpact', kind: shot.kind, fromId: h.id, heroKey: h.key, serial: shot.serial, targetId: shot.id,
     fx: shot.fx, fz: shot.fz, ...aimPoint(shot, target),
     damage: Math.max(0, before - (shot.building ? Math.max(0, target.hp) : target.hp)),
-    crit: shot.crit, precision: !!shot.onHit && isRykusRifle(h, shot.kind) });
+    ...(landed ? {} : { evaded:true }),
+    crit: landed && shot.crit, precision: landed && !!shot.onHit && isRykusRifle(h, shot.kind) });
 }
 
 function aimPoint(shot, target, defaultKind) {

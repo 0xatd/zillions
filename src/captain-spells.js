@@ -1,7 +1,7 @@
 // Captain-specific spell rules. All timers, resources and target IDs live
 // in the existing hero.spells or unit.spellBuffs snapshots. A hit callback
 // joins the same simultaneous volley as other spells in hero-spells.js.
-import { abilityValue as value } from './hero-abilities.js';
+import { abilityValue as value, dodgeProtected } from './hero-abilities.js';
 import { applyUnitBuff, unitBuffMod } from './combat-buffs.js';
 import { moveBySpell } from './conquest-kits.js';
 import { simulationCoordinate } from './simulation-coordinate.js';
@@ -235,7 +235,7 @@ function rush(game, hero, e, opponents, hit) {
   let count = 0;
   for (const target of opponents) {
     if (!alive(target) || !touchesPath(target, e.sx, e.sz, dx / length, dz / length, length, e.radius)) continue;
-    count++;
+    if (!dodgeProtected(target)) count++;
     hit(target, e);
   }
   if (count && e.armor && alive(hero)) {
@@ -250,7 +250,7 @@ function fan(hero, e, opponents, hit) {
     const dx = target.x - e.sx, dz = target.z - e.sz;
     const distance = Math.sqrt(dx * dx + dz * dz);
     if (!alive(target) || distance > e.range || dx * e.dx + dz * e.dz < e.cosine * distance) continue;
-    count++;
+    if (!dodgeProtected(target)) count++;
     hit(target, e);
   }
   if (count && alive(hero)) addResource(hero, 'heat', count);
@@ -260,7 +260,7 @@ function seed(game, hero, e, dt, opponents, hit) {
   if (e.rootT == null) {
     e.rootT = e.root;
     for (const target of opponents) if (inCircle(e, target)) {
-      e.hit.push(target.id);
+      if (!dodgeProtected(target)) e.hit.push(target.id);
       hit(target, e);
     }
     areaCue(game, hero, e);

@@ -10,7 +10,7 @@ import { applyUnitBuff, unitBuffMod } from './combat-buffs.js';
 import { rivalCanEngage, unitSeat } from './castle-rival-combat.js';
 // Deterministic multi-slot spell runtime. Pending casts are plain data and
 // belong to the hero snapshot, never to renderer timers or DOM callbacks.
-import {abilityValue as value, heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, setAbilityCooldown} from './hero-abilities.js';
+import {abilityValue as value, dodgeProtected, heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, setAbilityCooldown} from './hero-abilities.js';
 import {fogVisionSources, HERO_VISION_RADIUS, visibleInFog} from './fog-of-war.js';
 const d2=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
 const fractureBand = (origin, target) => {
@@ -53,7 +53,7 @@ export function spellOpponents(game, hero) {
 export function tauntRivals(game, caster, radius, duration, heroes = false) {
   if (!game.conquest) return;
   for (const unit of game.units) {
-    if (unit.dead || (unit.hero && !heroes) || d2(caster, unit) > radius ** 2
+    if (unit.dead || dodgeProtected(unit) || (unit.hero && !heroes) || d2(caster, unit) > radius ** 2
       || !isRivalSpellTarget(game, caster, unit)) continue;
     applyUnitBuff(unit, 'taunt', caster.id, duration, { taunt: caster.id });
     if (unit.hero) unit.attack = null;
@@ -148,8 +148,8 @@ function hit(g,h,e,z,impacts) {
     return;
   }
   const rival = isRivalSpellTarget(g, h, z);
+  if (g.conquest && rival && dodgeProtected(z)) return;
   if (h.def.trait) {
-    if (rival && z.dodgeT > 0 && z.dodgeIT > 0) return;
     e = captainHit(g, h, e, z);
     if (rival && e.root) applyUnitBuff(z, 'thorn_root', h.id, e.root, { root: 1 });
   }
@@ -270,6 +270,8 @@ export function castSpell(g,h,slot,input={}) {
     s.effects = s.effects.filter(e => !e.channel);
     const landing = takeStride(g, h, ab, effect);
     if (landing) s.effects.push(landing);
+  } else if (g.conquest && ab.spell === 'curse' && dodgeProtected(target)) {
+    g.emit({ type:'evade', x:target.x, z:target.z });
   } else if (ab.spell !== 'aim' && ab.spell !== 'buff') s.effects.push(effect);
   if ((ab.key === 'phase_brake' || ab.key === 'compression_well') && !h.def.venom) {
     g.emit({ type: 'fractureset', x: target.x, z: target.z, radius: ab.radius, duration: ab.delay, color: ab.color });
@@ -305,7 +307,7 @@ function updateCoilTide(g, h, e, dt, opponents, impacts) {
   e.z = e.remaining > 0 ? e.z + travel * e.dz : e.endZ;
   if (!e.remaining) e.t -= Math.max(0, dt - travel / e.speed);
   for (const target of opponents) {
-    if (target.dead || target.hp <= 0 || target.dodgeIT > 0
+    if (target.dead || target.hp <= 0 || dodgeProtected(target)
         || !touchesPath(target, x, z, e.dx, e.dz, travel, e.radius)) continue;
     if (e.hit.includes(target.id)) {
       slowTarget(g, h, target, e.slow);
@@ -415,6 +417,7 @@ export function updateSpells(g,h,dt,impacts=null) {
     } else if(e.kind==='ward') {
       const duration=Math.min(activeDt,e.t);e.t-=duration;
       for(const z of opponents)if(!z.dead&&d2(e,z)<=e.radius**2){
+        if (g.conquest && dodgeProtected(z)) continue;
         if (e.slow && isRivalSpellTarget(g, h, z)) applyRivalSpellControl(z, h, 0, e.slow);
         else if(e.slow){z.slowT=Math.max(z.slowT||0,.6);z.slowMul=Math.min(z.slowMul??1,e.slow);}
         if(e.damage)hit(g,h,{...e,damage:e.damage*duration,stun:0},z,impacts);

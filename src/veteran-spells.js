@@ -1,6 +1,6 @@
 // Additional Briarford spells for the veteran captains. The original four
 // single-action campaign heroes carry no trait or extra state outside a match.
-import { abilityValue as value } from './hero-abilities.js';
+import { abilityValue as value, dodgeProtected } from './hero-abilities.js';
 import { applyUnitBuff } from './combat-buffs.js';
 import { spellSource } from './spell-events.js';
 
@@ -132,12 +132,12 @@ function shock(game, hero, e, dt, opponents, hit) {
 function snare(game, hero, e, dt, opponents, hit) {
   if (e.rootT == null) {
     const target = opponents.find(u => u.id === e.targetId && !u.dead);
-    if (!target) return false;
+    if (!target || dodgeProtected(target)) return false;
     const cursed = hero.spells.effects.some(other => other.key === 'nightthorn' && other.t > 0
       && other.targetId === target.id && other.kills === (target.killCount || 0));
     e.rootT = e.t;
     for (const unit of opponents) {
-      if (unit.dead || (unit !== target && (!cursed || d2(unit, target) > e.radius ** 2))) continue;
+      if (unit.dead || dodgeProtected(unit) || (unit !== target && (!cursed || d2(unit, target) > e.radius ** 2))) continue;
       e.hit.push(unit.id);
       hit(unit, { ...e, root: e.rootT, damage: unit === target ? e.damage : e.damage / 2 });
     }
