@@ -2,6 +2,7 @@
 // reconnect and lockstep are live. Only the alarms and ending are staged.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { captureLocalFailure } from './capture-local-failure.mjs';
 import { startReviewServer } from './playability-static-server.mjs';
 import { relay } from './coop-test-relay.mjs';
 import { replayShare } from '../src/share-replay.js';
@@ -244,4 +245,7 @@ try {
   await watch(recording);
   assert.deepEqual(errors,[]);
   console.log('Fresh Ready, East and West, private calls, reload, team outcome and rematch passed');
+} catch (error) {
+  await captureLocalFailure(browser);
+  throw error;
 } finally { await browser.close(); mail.server.close(); await server.close(); }

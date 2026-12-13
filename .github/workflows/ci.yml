@@ -54,6 +54,18 @@ jobs:
         env:
           ZILLIONS_COOP_QA_DIR: artifacts/invite
         run: npm run test:coop -- --conquest
+      - name: Check rival seats, East Watch and rematch
+        env:
+          QA_FAILURES: artifacts/opponents
+        run: node scripts/conquest-opponents-browser.mjs
+      - name: Check Army, Scores and War orders on touch
+        env:
+          QA_FAILURES: artifacts/touch
+        run: node scripts/conquest-decisions-browser.mjs
+      - name: Verify public fallback and solo progression
+        run: |
+          QA_FAILURES=artifacts/browse node scripts/conquest-public-browser.mjs
+          QA_FAILURES=artifacts/trials node scripts/solo-route-browser.mjs
       - name: Save failed Briarford runs
         if: failure()
         uses: actions/upload-artifact@v4

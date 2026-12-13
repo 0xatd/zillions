@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
+import { captureLocalFailure } from './capture-local-failure.mjs';
 import { startReviewServer } from './playability-static-server.mjs';
 
 const server = await startReviewServer();
@@ -136,4 +137,7 @@ try {
   assert.deepEqual(await actors(),other);
   assert.deepEqual(errors,[]);
   console.log('Scores, ESC, reserved gold, escort visibility, reserves, alternate rivals and exact rematch passed');
+} catch (error) {
+  await captureLocalFailure(browser);
+  throw error;
 } finally { await browser.close(); await server.close(); }

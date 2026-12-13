@@ -2,6 +2,7 @@
 // starts a match, from the public browser reached through the title dialog.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { captureLocalFailure } from './capture-local-failure.mjs';
 import { startReviewServer } from './playability-static-server.mjs';
 import { CONQUEST_ID } from '../src/config.js';
 
@@ -61,4 +62,7 @@ try {
     ['sven','brutal',{1:'normal',2:'brutal',3:'brutal'}]);
   assert.deepEqual(errors,[]);
   console.log('Public browse, refresh, full, incompatible, starting, rejoin and offline fallback passed');
+} catch (error) {
+  await captureLocalFailure(browser);
+  throw error;
 } finally { await browser.close(); await server.close(); }

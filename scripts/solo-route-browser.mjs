@@ -2,6 +2,7 @@
 // outcomes are staged so this check doesn't depend on hours of waves.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { captureLocalFailure } from './capture-local-failure.mjs';
 import { startReviewServer } from './playability-static-server.mjs';
 
 const server = await startReviewServer();
@@ -111,4 +112,7 @@ try {
   assert.equal(await page.locator('#cu-suggested').count(), 0);
   assert.deepEqual(errors, []);
   console.log('Trial 1 loss, exact retry, victory, 1/3 after reload, Trial 2 suggestion and protected Trial 3 save passed.');
+} catch (error) {
+  await captureLocalFailure(browser);
+  throw error;
 } finally { await browser.close(); await server.close(); }
