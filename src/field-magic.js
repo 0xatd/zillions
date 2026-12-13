@@ -208,7 +208,7 @@ export function consumeFieldEvent(app, e, vision) {
       info.range = ability.range;
       info.halfAngle = ability.halfAngle;
     }
-    const wave = (key==='tynor' && spell==='faultline') || spell==='dragon_slave';
+    const wave = (key==='tynor' && spell==='faultline') || spell==='dragon_slave' || spell==='rift_lance';
     const muzzle = wave || spell==='shrapnel' || spell==='bell_quake' || spell==='trueflight';
     const hand = handPoint(app,hero,p,yaw,muzzle ? 'muzzle' : 'ability');
     if (wave || spell === 'shrapnel' || spell === 'thorn_seed' || spell==='trueflight' || spell==='briar_snare') {

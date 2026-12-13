@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fixture } from './field-fx-fixture.mjs';
+const { Group }=await import('three');
+
+test('Zarek opens Rift Lance at the palm and his other bearings at the staff', () => {
+  const {hero,app,game,send,draw,shape}=fixture('tiger');
+  hero.def.abilities=[
+    {key:'rift_lance',spell:'wave',radius:1.55,range:12},
+    {key:'stillpoint',spell:'blast',radius:2.6,delay:.55},
+    {key:'dread_well',spell:'zone',radius:3.6,delay:.25,duration:6},
+    {key:'unmake',spell:'blast',radius:3.8,delay:.7},
+  ];
+  const mesh=new Group();
+  const palm=mesh.userData.muzzle=new Group();
+  const staff=mesh.userData.ability=new Group();
+  mesh.add(palm,staff);
+  palm.position.set(0,1.16,.63);
+  staff.position.set(0,2.42,-.34);
+  mesh.rotation.y=Math.PI/2;
+  app.unitMeshes.set(hero.id,{mesh});
+  const wave={kind:'wave',key:'rift_lance',slot:0,x:22.61,z:18,sx:21,sz:18,
+    dx:1,dz:0,remaining:10.39,radius:1.55,delay:0};
+  hero.spells.effects=[wave];
+  for (const [slot,ab] of hero.def.abilities.entries()) {
+    send({type:'cast',abilityKey:ab.key,slot,x:21,z:18,targetX:27,targetZ:18});
+    const fx=app._fieldMagic;
+    const cue=fx.queue.at(-1);
+    const h=cue.hand.y-app.map.groundY(21,18);
+    assert.ok(Math.abs(h-(slot===0 ? 1.16 : 2.42))<1e-8);
+    if (!slot) assert.equal(fx.launch.get(wave),cue.hand);
+    game.time+=.97;
+  }
+  draw();
+  const sample=shape();
+  assert.ok(sample.length);
+  palm.position.set(0,1.4,1.83);
+  hero.x=19;
+  draw();
+  assert.deepEqual(shape(),sample);
+});
