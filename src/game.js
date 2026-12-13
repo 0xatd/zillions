@@ -34,7 +34,7 @@ import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { recordHeroDamage } from './hero-eliminations.js';
 import { tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
-import { tauntTarget, tauntRivals, applyRivalSpellControl, collectEssence, combatTarget, isRivalSpellTarget, spellOpponents, castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellRangeBonus, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
+import { tauntTarget, tauntRivals, applyRivalSpellControl, collectEssence, combatTarget, isRivalSpellTarget, spellOpponents, castSpell, updateSpells, updateConquestSpells, spellAttackSpeed, spellMoveSpeed, spellRangeBonus, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
 import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
 // Core simulation — continuous siege.
 //
@@ -4740,7 +4740,11 @@ export class Game {
           const target = combatTarget(this, h, c.id);
           if (!target || !canShootEnemy(h, target)) break;
         }
-        if (!sameAttack(h,c,x,z,this.conquest)) cancelHeroAttack(h);
+        const repeat = sameAttack(h,c,x,z,this.conquest);
+        // An identical march must not rescan the guards or wind up sooner.
+        // A held focus can still be cleared, and a pursuit tracks its target.
+        if (this.conquest && repeat && c.id == null && h.focusId == null) break;
+        if (!repeat) cancelHeroAttack(h);
         h.raidSeat=h.raidSite=null;
         h.target=null; h.targetNest=null; h.retargetT=0;
         h.orderX = Math.max(0, Math.min(size - 0.01, x));
@@ -5055,6 +5059,13 @@ export class Game {
     const contacts = this.conquest ? new Map() : null;
     if (contacts) {
       for (const h of this.heroes) tickHeroProjectiles(this, h, dt);
+      // Finish every due spell before any captain regenerates or moves.
+      // Stuns from earlier ticks and incoming basic shots still interrupt.
+      for (const h of this.heroes) {
+        tickUnitBuffs(h, dt);
+        tickAbilityCooldowns(h, dt);
+      }
+      updateConquestSpells(this, dt);
       // Both heroes get credit in a trade. Only survivors can earn XP,
       // regardless of which hit was visited first in this combat tick.
       const defeats = this._volleyDefeats;
@@ -5165,10 +5176,12 @@ export class Game {
   }
 
   _updateHeroOne(h, dt, contacts = null) {
-    if (!contacts) tickHeroProjectiles(this, h, dt);
-    tickUnitBuffs(h,dt);
-    tickAbilityCooldowns(h, dt);
-    updateSpells(this,h,dt);
+    if (!contacts) {
+      tickHeroProjectiles(this, h, dt);
+      tickUnitBuffs(h, dt);
+      tickAbilityCooldowns(h, dt);
+      updateSpells(this, h, dt);
+    }
     if (h.dead) {
       h.raidSeat=null;cancelHeroAttack(h);
       h.focusId = h.target = h.targetNest = null;

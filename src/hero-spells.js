@@ -122,8 +122,12 @@ export function spellTarget(g,h,ab,input={}) {
   if (ab.requiresFooting && (!Number.isFinite(input.x) || !Number.isFinite(input.z) || !validRelayGround(g, h, x, z, ab.friendlyRelay ? range : Infinity))) return null;
   return {x,z};
 }
-function hit(g,h,e,z) {
+function hit(g,h,e,z,impacts) {
   if(z.dead||z.hp<=0)return;
+  if (impacts && z.hero) {
+    impacts.push({ caster: h, effect: e, target: z });
+    return;
+  }
   const rival = isRivalSpellTarget(g, h, z);
   if (rival) applyRivalSpellControl(z, h, e.stun, e.slow);
   else {
@@ -144,6 +148,11 @@ function hit(g,h,e,z) {
   if (rival) g._damageUnit(z, damage, null, h, { spell: true, pure: !!e.pure });
   else g.damageZombie(z, damage, h.x, h.z, e.types || null, null, !!e.pure, h);
   const applied = before - Math.max(0, z.hp);
+  if (e.kind === 'cull' && z.id === e.targetId && z.dead && (z.boss || (g.conquest && z.hero))) {
+    setAbilityCooldown(h, e.slot, 0);
+    const s = spellState(h);
+    s.cullArmor = (s.cullArmor || 0) + .015;
+  }
   if (h.key === 'nightshed' && applied > 0) {
     g.emit({ type: 'spellhit', heroKey: h.key, fromId: h.id, targetId: z.id,
       abilityKey: e.key, tx: z.x, tz: z.z, damage: applied, crit: !!crossedBand,
@@ -241,7 +250,17 @@ export function castSpell(g,h,slot,input={}) {
     ...(h.key === 'nightshed' ? { targetX: target.x, targetZ: target.z } : {}) });
   return true;
 }
-export function updateSpells(g,h,dt) {
+// Resolve the tick's existing effects against all captains before applying
+// their hits. A simultaneous stun cannot cancel an already due channel,
+// and a kill earned this tick cannot erase an incoming curse tick. Healing
+// lands before this volley. Ground units keep their normal hit timing.
+export function updateConquestSpells(g, dt) {
+  const impacts = [];
+  for (const hero of g.heroes) updateSpells(g, hero, dt, impacts);
+  for (const { caster, effect, target } of impacts) hit(g, caster, effect, target);
+}
+
+export function updateSpells(g,h,dt,impacts=null) {
   if(!h.def.mana&&!h.spells)return;
   const s=spellState(h);
   if(!h.dead)s.mana=Math.min(h.def.mana||0,s.mana+(h.def.manaRegen||0)*dt);
@@ -275,7 +294,7 @@ export function updateSpells(g,h,dt) {
     } else if(e.kind==='curse') {
       const z=opponents.find(z=>z.id===e.targetId&&!z.dead);
       if(!z||(z.killCount||0)!==e.kills)continue;
-      const duration=Math.min(activeDt,e.t);e.t-=duration;hit(g,h,{...e,damage:e.damage*duration},z);
+      const duration=Math.min(activeDt,e.t);e.t-=duration;hit(g,h,{...e,damage:e.damage*duration},z,impacts);
       if(e.t>0&&!z.dead)keep.push(e);
     } else if(e.kind==='wave') {
       const travel=Math.min(e.remaining,e.speed*activeDt),ax=e.x,az=e.z;
@@ -283,7 +302,7 @@ export function updateSpells(g,h,dt) {
       for(const z of opponents) {
         if(z.dead||e.hit.includes(z.id))continue;
         const along=Math.max(0,Math.min(travel,(z.x-ax)*e.dx+(z.z-az)*e.dz));
-        if((z.x-ax-e.dx*along)**2+(z.z-az-e.dz*along)**2<=e.radius**2){e.hit.push(z.id);hit(g,h,e,z);}
+        if((z.x-ax-e.dx*along)**2+(z.z-az-e.dz*along)**2<=e.radius**2){e.hit.push(z.id);hit(g,h,e,z,impacts);}
       }
       if (e.key !== 'faultline') g.emit({type:'brewzone',x:e.x,z:e.z,r:e.radius,color:e.color||0xffb347});
       if(e.remaining>0)keep.push(e);
@@ -311,7 +330,7 @@ export function updateSpells(g,h,dt) {
       for(const z of opponents)if(!z.dead&&d2(e,z)<=e.radius**2){
         if (e.slow && isRivalSpellTarget(g, h, z)) applyRivalSpellControl(z, h, 0, e.slow);
         else if(e.slow){z.slowT=Math.max(z.slowT||0,.6);z.slowMul=Math.min(z.slowMul??1,e.slow);}
-        if(e.damage)hit(g,h,{...e,damage:e.damage*duration,stun:0},z);
+        if(e.damage)hit(g,h,{...e,damage:e.damage*duration,stun:0},z,impacts);
       }
       if(e.heal)for(const ally of g.units)if((!g.alliedUnits||g.alliedUnits(h,ally))&&!ally.dead&&ally.hp>0&&d2(e,ally)<=e.radius**2)ally.hp=Math.min(ally.maxHp,ally.hp+e.heal*duration);
       if(e.t>0)keep.push(e);
@@ -325,22 +344,18 @@ export function updateSpells(g,h,dt) {
       if(e.t>0)keep.push(e);
       g.emit({type:'brewzone',x:e.x,z:e.z,r:e.radius,color:e.color||0xffb347});
     } else if(e.kind==='blast') {
-      for(const z of opponents)if(d2(e,z)<=e.radius**2)hit(g,h,e,z);
+      for(const z of opponents)if(d2(e,z)<=e.radius**2)hit(g,h,e,z,impacts);
       g.emit({type:'groundstrike',x:e.x,z:e.z,radius:e.radius,color:e.color||0xff7844,
         ...(h.key === 'nightshed' ? { abilityKey:e.key, heroKey:h.key } : {}) });
     } else if(e.kind==='bolt'||e.kind==='cull') {
       const z=opponents.find(z=>z.id===e.targetId&&!z.dead);
       if(z){
-        if(e.radius){for(const other of opponents)if(d2(z,other)<=e.radius**2)hit(g,h,e,other);}else hit(g,h,e,z);
-        if (e.kind === 'cull' && z.dead && (z.boss || (g.conquest && z.hero))) {
-          setAbilityCooldown(h, e.slot, 0);
-          s.cullArmor = (s.cullArmor || 0) + .015;
-        }
+        if(e.radius){for(const other of opponents)if(d2(z,other)<=e.radius**2)hit(g,h,e,other,impacts);}else hit(g,h,e,z,impacts);
         g.emit({type:'shot',kind:'hero',heroKey:h.key,abilityKey:e.key,fromId:h.id,fx:h.x,fz:h.z,tx:z.x,tz:z.z,fy:1,targetAirHeight:z.def?.airHeight});
       }
     }
   }
-  for(const {effect,target} of zoneHits.values())hit(g,h,effect,target);
+  for(const {effect,target} of zoneHits.values())hit(g,h,effect,target,impacts);
   s.effects=keep;
 }
 export function spellRangeBonus(h) {
