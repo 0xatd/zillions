@@ -1,3 +1,4 @@
+import { attackHaste } from './combat-buffs.js';
 import { rivalContact, strikeRival } from './castle-rival-combat.js';
 
 export function pushLaneDuel(game, unit, dt, frame = null) {
@@ -20,7 +21,7 @@ export function pushLaneDuel(game, unit, dt, frame = null) {
   if (distance <= range + target.size * .5) {
     unit.moving = false;
     if (unit.cooldown <= 0) {
-      unit.cooldown = 1 / unit.def.rof;
+      unit.cooldown = 1 / (unit.def.rof * (game.conquest ? attackHaste(unit) : 1));
       strikeRival(game, unit, target, unit.def.dmg * (unit.auraDmg || 1), frame?.hits);
     }
   } else {

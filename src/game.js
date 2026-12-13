@@ -33,7 +33,7 @@ import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { recordHeroDamage } from './hero-eliminations.js';
-import { tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
+import { attackHaste, tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
 import { tauntTarget, tauntRivals, applyRivalSpellControl, collectEssence, combatTarget, isRivalSpellTarget, spellOpponents, castSpell, updateSpells, updateConquestSpells, spellAttackSpeed, spellMoveSpeed, spellRangeBonus, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
 import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
 // Core simulation — continuous siege.
@@ -566,6 +566,7 @@ export class Game {
         exitDx: u.exitDx != null ? snapNum(u.exitDx) : null,
         exitDz: u.exitDz != null ? snapNum(u.exitDz) : null,
         ...(this.conquest && u.killCount ? { killCount: u.killCount } : {}),
+        ...(this.conquest && u.auraArmor ? { auraArmor: snapNum(u.auraArmor) } : {}),
         shield: snapNum(u.shieldHp || 0), spellBuffs:u.spellBuffs ? structuredClone(u.spellBuffs) : null,
         squad: u.squadId || null, squadI: u.squadIndex ?? -1, squadN: u.squadSize || 0,
         // Temporary allies (Tiger's clones, Aaron's spirit) carry a lifespan and
@@ -600,6 +601,7 @@ export class Game {
         stealth: !!h.stealth, weaveT: snapNum(h.weaveT || 0), weaveDmg: snapNum(h.weaveDmg || 0),
         ...(h.weaveHits ? { weaveHits: [...h.weaveHits] } : {}),
         weaveKey: h.weaveKey || 0, hasteT: snapNum(h.hasteT || 0), hasteMult: snapNum(h.hasteMult || 1),
+        ...(this.conquest && h.auraArmor ? { auraArmor: snapNum(h.auraArmor) } : {}),
         shield: snapNum(h.shieldHp || 0), spellBuffs:h.spellBuffs ? structuredClone(h.spellBuffs) : null,
         fortifyT: snapNum(h.fortifyT || 0), fortifyArmor: snapNum(h.fortifyArmor || 0), fortifyThorns: snapNum(h.fortifyThorns || 0),
         summonId: h._summonId != null ? h._summonId : null, procT: { ...(h._procT || {}) },
@@ -859,6 +861,9 @@ export class Game {
       u.gateCool = us.gateCool || 0;
       u.exitDx = us.exitDx ?? null;
       u.exitDz = us.exitDz ?? null;
+      // Guards strike before this tick's aura refresh. Preserve the armor
+      // in effect at the snapshot boundary, including a pending slam.
+      if (this.level.conquest) u.auraArmor = snapNum(us.auraArmor);
       u.shieldHp = us.shield || 0;u.spellBuffs=us.spellBuffs ? structuredClone(us.spellBuffs) : null;
       if (this.level.conquest) u.killCount = us.killCount || 0;
       u.squadId = us.squad || null;
@@ -951,6 +956,7 @@ export class Game {
       h.weaveKey = hs.weaveKey || 0;
       h.hasteT = hs.hasteT || 0;
       h.hasteMult = hs.hasteMult || 1;
+      if (this.level.conquest) h.auraArmor = snapNum(hs.auraArmor);
       h.shieldHp = hs.shield || 0;
       h.fortifyT = hs.fortifyT || 0;
       h.fortifyArmor = hs.fortifyArmor || 0;
@@ -4588,7 +4594,7 @@ export class Game {
     return {
       damage: this.heroDmg(h),
       range: this.heroRange(h),
-      rate: spellAttackSpeed(h) * (h.weapon || h.def).rof * (1 + ((h.mods && h.mods.rof) || 0)),
+      rate: spellAttackSpeed(h) * attackHaste(h) * (h.weapon || h.def).rof * (1 + ((h.mods && h.mods.rof) || 0)),
       speed: (1+unitBuffMod(h,'speed')) * spellMoveSpeed(h) * h.def.speed * (1 + 0.025 * (h.level - 1)) * (1 + ((h.mods && h.mods.speed) || 0)),
       regen: h.def.regen + 0.25 * (h.level - 1) + ((h.mods && h.mods.regen) || 0),
       cooldown: spellCooldownBase(h) * Math.max(0.15, cdMult),
@@ -6352,6 +6358,9 @@ export class Game {
   _updateAuras(dt) {
     for (const u of this.units) {
       if (!u.hero) u.auraDmg = 1;
+      // Troops recalculate support from the living captains every tick.
+      // Only heroes have a saved haste timer on this field.
+      if (this.conquest && !u.hero) u.auraHaste = 1;
       u.auraCrit = 0;
       u.auraArmor = 0;
       if (u.auraSources) u.auraSources.length = 0; else u.auraSources = [];
@@ -6379,7 +6388,12 @@ export class Game {
           if (effect.regen) u.hp = Math.min(u.maxHp, u.hp + effect.regen * dt);
           if (effect.crit) u.auraCrit = Math.max(u.auraCrit || 0, effect.crit);
           if (effect.armor) u.auraArmor = Math.max(u.auraArmor || 0, effect.armor);
-          if (effect.haste) { u.hasteT = Math.max(u.hasteT || 0, 0.4); u.hasteMult = Math.max(u.hasteMult || 1, 1 + effect.haste); }
+          if (effect.haste && this.conquest && !u.hero) {
+            u.auraHaste = Math.max(u.auraHaste, 1 + effect.haste);
+          } else if (effect.haste) {
+            u.hasteT = Math.max(u.hasteT || 0, 0.4);
+            u.hasteMult = Math.max(u.hasteMult || 1, 1 + effect.haste);
+          }
         }
       }
       if (effect.slow || effect.drain) {
@@ -7107,7 +7121,7 @@ export class Game {
       // between worlds: no gunfire until the threads release him.
       if (u.hero && u.swapCd > 0) u.swapCd = Math.max(0, u.swapCd - dt);
       if (u.hero && u.weaveT > 0) { cancelHeroAttack(u); u.target = null; u.targetNest = null; continue; }
-      const haste = u.hasteT > 0 ? (u.hasteMult || 1) : 1;
+      const haste = attackHaste(u);
       // Resolve the chosen target before looking for incidental contacts.
       // A focused hero holds position. An attack order may pursue, but
       // never fires at a bystander while the chosen target is out of reach.
@@ -7158,8 +7172,12 @@ export class Game {
             if (u.hero) cancelHeroAttack(u);
             if (u.cooldown <= 0) {
               const weapon = u.weapon || u.def;
-              u.cooldown = 1 / Math.max(.1, weapon.rof || 1);
-              strikeRival(this, u, target, u.hero ? this.heroDmg(u) : u.def.dmg * (u.auraDmg || 1), frame?.hits);
+              const fieldTroop = this.conquest && !u.hero;
+              u.cooldown = 1 / Math.max(.1, (weapon.rof || 1) * (fieldTroop ? haste : 1));
+              // Like hero attacks, troops can crit a rival but never a building.
+              const crit = fieldTroop && target.plotId == null && u.auraCrit > 0 && this.rng() < u.auraCrit;
+              const damage = u.hero ? this.heroDmg(u) : u.def.dmg * (u.auraDmg || 1) * (crit ? 1.75 : 1);
+              strikeRival(this, u, target, damage, frame?.hits);
             }
           }
           continue;

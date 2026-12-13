@@ -57,6 +57,8 @@ export function stateHash(g) {
     // counter across revives even while absent from the active units list.
     for (const u of g.heroes) if (u.killCount) h = (h * 31 + hashString(u.id + ':' + u.killCount)) | 0;
     for (const u of g.units) {
+      if (u.auraArmor) h = (h * 31 + Math.round(u.auraArmor * 10000)) | 0;
+      if (u.hero && u.hasteMult > 1) h = (h * 31 + hashString(JSON.stringify([u.hasteT, u.hasteMult]))) | 0;
       if (u.conquestPost === -1) h = (h * 31 + Math.round(u.expireT * 1024)) | 0;
       if (!u.hero && u.killCount) h = (h * 31 + hashString(u.id + ':' + u.killCount)) | 0;
       for (const value of [u.id, u.x, u.z, u.hp, u.cooldown, u.conquestPost ?? -1]) {

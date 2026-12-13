@@ -657,7 +657,7 @@ export const HEROES = {
       {
         key: 'glass_sight', name: 'Glass Sight', icon: '🔭', spell: 'aim', target: 'self',
         cd: [16, 14, 12], mana: 40, duration: 4, rangeBonus: [2, 2.5, 3], attackSpeed: [0.35, 0.5, 0.65],
-        desc: 'For four seconds, see farther and fire faster. Movement drops to 35% while the sight is up.',
+        desc: 'For four seconds, attacks reach farther and fire faster. Movement drops to 35% while the sight is up.',
       },
       {
         key: 'meridian', name: 'Meridian', icon: '✦', spell: 'bolt', target: 'enemy', channel: true,
