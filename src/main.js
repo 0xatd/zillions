@@ -1622,7 +1622,8 @@ class App {
     try { this.frame(); } finally { this._warmupFrame = false; }
     await this.renderer.compileAsync(this.scene, this.camera);
     // Texture/buffer upload belongs to loading too, before startReady.
-    this.tacticalVisuals.render(!!this.game?.conquest);
+    this.tacticalVisuals.setFieldLook(!!this.game?.conquest);
+    this.tacticalVisuals.render();
     if (this._customBattle && !this._seedRun && !snap && mp?.role !== 'spectator' && !level.conquest) {
       try { localStorage.setItem('zillions:last-custom-map', mode + '-' + levelId); } catch {}
     }
@@ -14205,7 +14206,8 @@ class App {
     this.tacticalVisuals.update(dt);
     if (this._preparingBattlefield) return;
     this.renderer.info.reset();
-    this.tacticalVisuals.render(!!this.game?.conquest);
+    this.tacticalVisuals.setFieldLook(!!this.game?.conquest);
+    this.tacticalVisuals.render();
     if (this.perfHud) {
       const info = this.renderer.info.render;
       this.perfHud.update({

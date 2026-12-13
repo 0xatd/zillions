@@ -552,11 +552,14 @@ export class TacticalVisuals {
     this.composer.setSize(width, height);
   }
 
-  render(field = this.fieldLook) {
+  setFieldLook(field) {
     if (field !== this.fieldLook) {
       this.fieldLook = field;
       this._applyPostLook();
     }
+  }
+
+  render() {
     // One present per animation frame. The composer path (high) is the only
     // place that draws the scene more than once, and that second draw is the
     // outline prepass. Low and medium draw the scene once.
