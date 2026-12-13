@@ -11021,7 +11021,8 @@ class App {
           this._cancelAim();
           this._rallyArmed = this._zoneArmed = false;
           this._attackMoveArmed = !this._attackMoveArmed;
-          this.ui.showFieldBanner(this._attackMoveArmed ? 'Attack-move armed. Click the ground, an enemy, or the minimap.' : 'Attack-move cancelled.', 'info', 1600);
+          if (!this.game.conquest) this.ui.showFieldBanner(this._attackMoveArmed
+            ? 'Attack-move armed. Click the ground, an enemy, or the minimap.' : 'Attack-move cancelled.', 'info', 1600);
           break;
         case 'camera_center':
           e.preventDefault();
@@ -11675,9 +11676,8 @@ class App {
     this._attackMoveArmed = false;
     this._zoneArmed = false;
     this._cancelAim();
-    const hint = this.game.conquest ? 'Rally camp troops · Choose ground, a post or a Keep.'
-      : 'Choose a rally point. Left-click to confirm, right-click to cancel.';
-    this.ui.showFieldBanner(this._rallyArmed ? hint : 'Rally cancelled.', 'info', 2400);
+    if (!this.game.conquest) this.ui.showFieldBanner(this._rallyArmed
+      ? 'Choose a rally point. Left-click to confirm, right-click to cancel.' : 'Rally cancelled.', 'info', 2400);
   }
 
   _raidKeep(to,site=null){
@@ -14108,6 +14108,7 @@ class App {
         plotSelected: this._buildPlotId != null || this._buildingSelection.size > 0,
         zoneArmed: !!this._zoneArmed,
         rallyArmed: !!this._rallyArmed,
+        attackMoveArmed: !!this._attackMoveArmed,
       });
       if (this.game.over) this.ui.suppressPauseVeil();
       this._updateWaveApproach();

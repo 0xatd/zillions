@@ -3724,7 +3724,7 @@ export class UI {
     this._updateBattleDetails(game, p, controls);
     if (game.conquest && !game.over) {
       const active = controls.canClaim ?? this.overlayHidden();
-      updateBanners(this, game, p, controls.canOrder !== false, active, controls.rallyArmed);
+      updateBanners(this, game, p, controls.canOrder !== false, active, controls);
       this.banners.pollPad(active);
     }
     const builder=this.root.querySelector('#builder-controls'),b=game.commanderBases?game.commanderBases[p]?.crew:game.builders,sharedGuest=!game.commanderBases&&p!==0;

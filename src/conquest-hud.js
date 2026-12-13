@@ -223,7 +223,8 @@ function escortAdvice(game, seat, team) {
   return game.conquest.sites[current.site].name + ' · ' + effect + ' · ' + Math.ceil(current.until-game.time) + 's';
 }
 
-export function updateBanners(ui, game, seat, controlling, active = true, rally = false) {
+export function updateBanners(ui, game, seat, controlling, active = true, controls = {}) {
+  const { rallyArmed:rally, attackMoveArmed:attack } = controls;
   const { sites, pings } = game.conquest;
   const { root, buttons, calling, call, cancel, available } = ui.banners ||= mount(ui, sites);
   const team = seat >> 1, hero = game.heroes[seat], ping = pings?.[team];
@@ -299,6 +300,7 @@ export function updateBanners(ui, game, seat, controlling, active = true, rally 
     : !canOrder ? 'Destroy the enemy Keep to win.'
     : danger ? ui.conquestAlarm.text + (hero.dead ? ' Return in ' + Math.ceil(hero.reviveT) + 's.' : '')
     : rally ? 'Rally camp troops · Choose ground, a post or a Keep. Press Rally again to cancel.'
+    : attack && !hero.dead ? 'Attack-move · Choose ground, a foe or the minimap. Esc cancels.'
     : marked && ping.ack && ping.until - game.time > 8 ? 'Agreed · ' + request
     : marked && !ping.ack && ping.player !== seat ? 'Ally call · ' + request
     : marked && ping.until - game.time > 9 ? 'Called ally · ' + request
@@ -325,7 +327,7 @@ export function updateBanners(ui, game, seat, controlling, active = true, rally 
   // objectives and the player's own order. Aim, rally, drills, existing
   // pings, and calls from a teammate always take precedence.
   const ally = game.heroes[seat ^ 1];
-  const march = game.time < 12 && canOrder && !marked && !rally && !ui.practiceHint
+  const march = game.time < 12 && canOrder && !marked && !rally && !attack && !ui.practiceHint
     && !ally?.dead && ally?.def && hero.orderKind === 'attack' && hero.orderId == null
     && hero.hp > hero.maxHp * .25 && sites.find(s => s.guards && s.owner == null
       && s.x === hero.orderX && s.z === hero.orderZ);
