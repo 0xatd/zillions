@@ -164,7 +164,7 @@ import {
 } from './daily.js';
 import {
   buildShareReplay, leaderKey, openReplay, playReplayTo, replayIdFromLocation,
-  replayProblem, replayViewer, shareReplayPath,
+  replayProblem, replayViewer, shareReplayPath, withGuestRecording,
 } from './share-replay.js';
 import { discardSolo, finishSolo, localScenario, saveSolo, soloSave } from './local-scenarios.js';
 import { finishConquest, noteConquestMoments } from './conquest-career.js';
@@ -1557,7 +1557,8 @@ class App {
     // continues the log it saved. A resume without one, and a spectator, cannot
     // be replayed from the first step.
     if (mp?.role !== 'spectator') {
-      this.game.inputLog = snap ? (this._match.log ? [...this._match.log] : null) : [];
+      const log = this._match.log || (this.game.conquest && mp?.role === 'guest' && mp.recording);
+      this.game.inputLog = snap ? (Array.isArray(log) ? log.slice() : null) : [];
     }
     if (!this._customBattle && mode !== 'daily' && this.auth?.isSignedIn() && mp?.role !== 'spectator' && !this._match.ticket && !this._match.ticketPromise) {
       this.ui.showBanner(`Rewards are unavailable for this match (${this._match.error || 'no match ticket'}).`, 'bad', 6000);
@@ -4557,10 +4558,10 @@ class App {
     const peer = this.peers[idx];
     if (!peer?.open || !this.game) return;
     this.ui.showBanner('Restoring the shared battlefield…', '', 2500);
-    peer.send({
+    peer.send(withGuestRecording({
       t: 'resync', snap: this.game.snapshot(), you: this._guestPlayer(idx), frame: this.simFrame,
       match: this._sharedMatchFields(), reason: 'desync',
-    });
+    }, this.game, peer));
   }
 
   async joinGame(code) {
@@ -5830,10 +5831,10 @@ class App {
         this.peerUserIds.push(null);
         idx = this.peers.length - 1;
       }
-      peer.send({
+      peer.send(withGuestRecording({
         t: 'resync', snap: this.game.snapshot(), you: this._guestPlayer(idx), frame: this.simFrame, match: this._sharedMatchFields(),
         ...(this._snapshotHost ? { authority: this._snapshotHost.attach(idx) } : {}),
-      });
+      }, this.game, peer));
       this.ui.showBanner(`${this.guestNames[idx] || 'A friend'} reconnected.`, '', 2500);
       return;
     }
@@ -6168,6 +6169,7 @@ class App {
       for (const [pw, pc] of m.recent || []) if (pw != null && pc) buf.set(pw, pc);
       this.startGame(m.snap.diff, null, {
         myPlayer: m.you, role: 'guest', authority: m.authority, frame: m.frame, preserveFog: true, resyncBuffer: buf, match: this._sharedMatch(m.match),
+        recording: m.recording,
       }, m.snap)
         .then(() => {
           if (this._resyncBuffer !== buf) return; // a timed-out attempt was replaced
@@ -6279,11 +6281,11 @@ class App {
     peer._sentRecovery = recovery;
     peer._resyncAt = now;
     const recent = [...this._windowHistory.entries()].slice(-32);
-    peer.send({
+    peer.send(withGuestRecording({
       t: 'resync', snap: this.game.snapshot(), you: this._guestPlayer(idx), frame: this.simFrame,
       match: this._sharedMatchFields(), recent, recovery,
       ...(this._snapshotHost ? { authority: this._snapshotHost.cursor(idx) } : {}),
-    });
+    }, this.game, peer));
   }
 
   _canAskForSnapshot() {

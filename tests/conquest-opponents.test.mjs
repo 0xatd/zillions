@@ -6,7 +6,7 @@ import { TerrainField } from '../src/terrain.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { fieldTeam, guestPlayer } from '../src/briarford.js';
 import { guestCommand } from '../src/multiplayer-command.js';
-import { buildShareReplay, replayShare, replayViewer, shareReplayPath } from '../src/share-replay.js';
+import { buildShareReplay, replayShare, replayViewer, shareReplayPath, withGuestRecording } from '../src/share-replay.js';
 import { replayPageHtml, replayPageModel } from '../api/replay-page.js';
 import { calledPost } from '../src/conquest-calls.js';
 import { admitGuest, applyShareReady, createLobby, markStarted, publicShareLobby, releaseGuest,
@@ -85,6 +85,22 @@ test('Watch keeps the requested human seat in Conquest only, including canonical
   assert.equal(replayViewer(1,'3',leaders),0);
   assert.equal(page('3',1).url,origin+shareReplayPath(id));
   assert.equal(shareReplayPath('attack/xyz',2),null);
+});
+
+test('Conquest recovery carries only a complete, bounded input history with room for the snapshot', () => {
+  const packet = {t:'resync',snap:{steps:180},recent:[[179,[{t:'hhalt',p:2,k:'hold'}]]]};
+  const entries = [[0,{t:'hhalt',p:2,k:'hold'}],[12,{t:'callPost',p:2,site:0}]];
+  const game = { conquest:{}, inputLog:entries.slice(), ticket:'private', messages:['private chat'] };
+  const relay = {relay:true};
+  const recovery = withGuestRecording(packet,game,relay);
+  game.inputLog.push([182,{t:'callPost',p:2,site:1}]);
+  assert.deepEqual(recovery,{...packet,recording:entries});
+  assert.equal(withGuestRecording(packet,game,{pc:{sctp:{maxMessageSize:65}}}),packet);
+  assert.ok(withGuestRecording(packet,game,{pc:{sctp:{maxMessageSize:65536}}}).recording);
+  for (const opts of [{conquest:null}, {inputLog:null}, {inputLog:Array(2000).fill(entries[0])}]) {
+    assert.equal(withGuestRecording(packet,{...game,...opts},relay),packet);
+  }
+  assert.deepEqual(withGuestRecording(packet,{...game,inputLog:[]},relay).recording,[]);
 });
 
 test('the transport slot can only control East, before and after a snapshot, and replays verify', () => {

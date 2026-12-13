@@ -170,6 +170,18 @@ export function shareReplayBytes(value) {
   return new TextEncoder().encode(JSON.stringify(value)).length;
 }
 
+// A guest's fresh page has no earlier inputs. Keep the complete recording
+// alongside a Conquest snapshot when small enough. Never risk the recovery
+// itself, or offer an incomplete replay. The relay splits into 12k chunks.
+export function withGuestRecording(packet, game, peer) {
+  const log = game.inputLog;
+  if (!game.conquest || !Array.isArray(log) || log.length > SHARE_LIMITS.maxLog) return packet;
+  const cap = peer.pc?.sctp?.maxMessageSize || 65536;
+  const bytes = shareReplayBytes(log);
+  if (bytes > 48000 || (!peer.relay && shareReplayBytes(packet) + bytes + 64 > cap)) return packet;
+  return { ...packet, recording: log.slice() };
+}
+
 export function validateShareReplay(raw) {
   if (!isObj(raw)) return fail('missing_replay');
   if (raw.v !== SHARE_REPLAY_VERSION) return fail('unsupported_replay_version');

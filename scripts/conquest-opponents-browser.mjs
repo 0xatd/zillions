@@ -5,11 +5,13 @@ import { chromium } from 'playwright';
 import { startReviewServer } from './playability-static-server.mjs';
 import { relay } from './coop-test-relay.mjs';
 import { replayShare } from '../src/share-replay.js';
+import { replayPageHtml, replayPageModel } from '../api/replay-page.js';
 
 const server = await startReviewServer(), mail = await relay();
 const browser = await chromium.launch({executablePath: process.env.CHROME_PATH,
   args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const errors = [], out = process.env.QA_OUTPUT;
+const replayId = 'C4stL9Ab';
 
 async function client(hero) {
   const page = await browser.newPage({viewport:{width:1280,height:720}, reducedMotion:'reduce'});
@@ -55,6 +57,59 @@ async function agree(pages) {
   assert.ok(joined.length >= 2);
   for (const [frame, hash] of joined) assert.equal(new Map(west).get(frame), hash);
   console.log('Agreed frames', joined.map(([frame]) => frame));
+}
+// Exercise the real share URL, Watch shell and player with local storage
+// stubs. Neither an account nor an external replay service is used here.
+async function share(guest) {
+  let record;
+  await guest.route(server.url+'/api/replay', r => {
+    record = r.request().postDataJSON().replay;
+    return r.fulfill({ json:{ok:true,id:replayId} });
+  });
+  const {url,note} = await guest.evaluate(async () => {
+    let note, url;
+    __app.ui.setReplayShareNote = message => { note=message; };
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:async link=>{ url=link; }}});
+    await __app._shareReplay();
+    return {url,note};
+  });
+  assert.equal(url,server.url+'/r/'+replayId+'?seat=3',note);
+  assert.ok(record && record.log.some(([,c])=>c.p===2));
+  assert.equal(replayShare(record).status,'verified');
+  console.log('East recording verified',record.frames);
+  return {url,record};
+}
+async function watch({url,record}) {
+  const viewer = await browser.newPage({viewport:{width:1280,height:720}});
+  viewer.setDefaultTimeout(70000);
+  viewer.on('pageerror', err=>{ errors.push(err.message); console.error(err); });
+  await viewer.addInitScript(() => {
+    window.ZILLIONS_ASSET_BASE = location.origin;
+    localStorage.setItem('zillions_graphics_quality','low');
+  });
+  await viewer.route('**/*', r => {
+    const request = r.request().url();
+    if (request===url) {
+      const model = replayPageModel({origin:server.url,id:replayId,row:{level_id:record.levelId,seed:record.seed},
+        seat:new URL(url).searchParams.get('seat')});
+      return r.fulfill({contentType:'text/html',body:replayPageHtml(model)});
+    }
+    if (request===server.url+'/api/replay?id='+replayId) return r.fulfill({json:{ok:true,replay:record}});
+    return new URL(request).origin===server.url ? r.continue() : r.abort();
+  });
+  await viewer.goto(url,{waitUntil:'domcontentloaded'});
+  await configure(viewer);
+  await viewer.click('#replaybar [data-speed="4"]');
+  await viewer.waitForFunction(()=>__app.replay?.checked);
+  assert.deepEqual(await viewer.evaluate(()=>[__app.myPlayer,__app.replay.hashOk]),[2,true]);
+  await viewer.evaluate(()=>__app._seekReplay(5));
+  await viewer.waitForFunction(()=>!__app.replay.seeking);
+  assert.deepEqual(await fog(viewer),[[true,true,false,false],true,false,true]);
+  await shot(viewer,'watch');
+  await viewer.click('#replay-seed');
+  await viewer.waitForFunction(()=>__app._seedRun && __app.game?.conquest && !__app.replay);
+  assert.deepEqual(await viewer.evaluate(()=>[__app.myPlayer,location.search,location.pathname]),[0,'','/']);
+  console.log('Shared East Watch, rewind and fresh solo seed passed');
 }
 try {
   const host = await client('sniper');
@@ -123,11 +178,15 @@ try {
   assert.deepEqual(await roster(guest),first[1]);
   await guest.click('[data-post="-1"]');
   await host.waitForFunction(()=>__app.game.heroes[2].orderKind==='move' && __app.game.heroes[2].orderX>55);
+  await guest.waitForFunction(()=>__app.game.inputLog?.some(([,c])=>c.p===2 && c.t==='horder' && c.k==='move' && c.x>55));
   await agree(pages);
   console.log('East restored and ordered in',Date.now()-t,'ms');
-  const record = await host.evaluate(async()=> (await import('/src/share-replay.js')).buildShareReplay(__app.game));
-  assert.ok(record && record.log.some(([,c])=>c.p===2));
-  assert.equal(replayShare(record).status,'verified');
+  const recording = await share(guest);
+  const hostLog = await host.evaluate(steps=>__app.game.inputLog.filter(([step])=>step<steps),recording.record.frames);
+  assert.deepEqual(hostLog.filter(([,c])=>c.p===2 && c.t==='horder').map(([,c])=>c.k),['attack','move']);
+  assert.deepEqual(recording.record.log,hostLog,'catch-up commands must be recorded exactly once');
+  assert.equal(JSON.stringify(recording.record).includes('East here'),false);
+  console.log('Host and East inputs match',hostLog.length);
   // Stage the same outcome for both peers after all live checks.
   for (const page of [guest,host]) {
     const text = await page.evaluate(() => {
@@ -165,6 +224,8 @@ try {
   await Promise.all(pages.map(running));
   assert.deepEqual(await Promise.all(pages.map(roster)),first);
   await agree(pages);
+  await Promise.all(pages.map(page=>page.close()));
+  await watch(recording);
   assert.deepEqual(errors,[]);
   console.log('Fresh Ready, East and West, private calls, reload, team outcome and rematch passed');
 } finally { await browser.close(); mail.server.close(); await server.close(); }

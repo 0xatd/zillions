@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import { guestPlayer } from '../src/briarford.js';
+import { withGuestRecording } from '../src/share-replay.js';
 const src=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
 function endpoints(){
  let now=50000;
@@ -9,7 +10,7 @@ function endpoints(){
  function method(name){
   const begin=src.search(new RegExp('^  (?:async )?'+name+'\\(','m'));
   const tail=src.slice(begin+1),end=tail.search(/\n  (?:async )?[A-Za-z_]\w*\(/);
-  return new Function('Date','performance','NET_STEP','guestPlayer','return ({'+src.slice(begin,begin+1+end)+'\n}).'+name)(clock,clock,2,guestPlayer);
+  return new Function('Date','performance','NET_STEP','guestPlayer','withGuestRecording','return ({'+src.slice(begin,begin+1+end)+'\n}).'+name)(clock,clock,2,guestPlayer,withGuestRecording);
  }
  const guestPackets=[],share=[],hostPackets=[];
  const peer={send:m=>hostPackets.push(m),sendFast:m=>hostPackets.push(m)};
@@ -19,11 +20,18 @@ function endpoints(){
  for(const n of ['_onGuestMsg','_shareSendCatchup','_teardownShare','_cancelGuestRestore','_leaveOnlineRoom','_handleRoomClosed','_requestMissingWindow','_canAskForSnapshot','_askForSnapshot','_finishRecovery','_recoveryId'])guest[n]=method(n);
  return {host,guest,guestPackets,hostPackets,share,tick};
 }
-test('a numbered catch-up restores the East human past their opponent’s bot',()=>{
- const {host,hostPackets}=endpoints();
- Object.assign(host.game,{conquest:{},heroSetups:[{}, {computer:'normal'}, {human:true}, {computer:'normal'}]});
- host._sendGuestResync(0,'lost-window');
+test('a numbered catch-up restores the East human and passes the complete recording through once',async()=>{
+ const {host,guest,hostPackets}=endpoints();
+ const inputLog=[[82,{t:'callPost',p:2,site:1}]];
+ Object.assign(host.game,{inputLog,conquest:{},heroSetups:[{}, {computer:'normal'}, {human:true}, {computer:'normal'}]});
+ guest._pendingRecovery='11111111-2222-3333-4444-555555555555';
+ host._sendGuestResync(0,guest._pendingRecovery);
  assert.equal(hostPackets[0].you,2);
+ let restores=0;
+ guest.startGame=async (diff,key,mp)=>{ restores++; assert.deepEqual(mp.recording,inputLog); };
+ await guest._onGuestMsg(hostPackets[0]); await new Promise(setImmediate);
+ await guest._onGuestMsg(hostPackets[0]);
+ assert.equal(restores,1);
 });
 test('lost request/response retry without duplicate costly rebuilds; lost ACK is safe',async()=>{
  const {host,guest,guestPackets,hostPackets,share,tick}=endpoints();
