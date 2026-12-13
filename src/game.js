@@ -6177,6 +6177,10 @@ export class Game {
       this._counterHit(attackSource, Math.min(dmg,u.hp) * thorns, u, {reflected:true,spell:true});
     }
     if (dmg > 0) {
+      if (options.cue) {
+        this.emit(options.cue);
+        options.cue = null;
+      }
       const sourceKey = attackSource?.type || attackSource?.key || attackSource?.kind || 'hive_blight';
       this.stats.damageTaken[sourceKey] = (this.stats.damageTaken[sourceKey] || 0) + dmg;
     }
