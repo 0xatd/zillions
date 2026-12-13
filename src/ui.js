@@ -18,7 +18,7 @@ import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit,
 import { customMapCatalog, roomMapName, scenarioBrief, scriptedOpponent } from './custom-map-catalog.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { lastSoloDifficulty, soloProgress, soloRecord, soloSummaries } from './local-scenarios.js';
-import { soloRoutePanel, soloRouteActions } from './solo-route.js';
+import { soloRoutePanel, soloRouteActions, trialPractice } from './solo-route.js';
 import { trialProgress } from './scenario-journey.js';
 import { updateScenarioOrders } from './scenario-orders.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
@@ -1034,6 +1034,9 @@ export class UI {
 
   _markHero(key) {
     this._syncCustomPicks();
+    // Continue uses the saved hero, even after changing the new-game pick.
+    const tip = this.root.querySelector('#cu-detail .trial-practice');
+    if (tip && this.root.querySelector('#cu-continue').hidden) tip.textContent = trialPractice(key);
     this._refreshMatchOptions();
     for (const card of this.root.querySelectorAll('.herocard')) card.classList.toggle('sel', card.dataset.key === key);
   }
@@ -1243,13 +1246,13 @@ export class UI {
     return lastSoloDifficulty(this.selectedLobbyMap());
   }
 
-  _refreshMapRecords() {
+  _refreshMapRecords(save) {
     const map = this.selectedLobbyMap();
     const line = this.root.querySelector('#cu-record');
     if (!line || !map) return;
     const progress = soloProgress(map, this.selectedDiff);
     if (progress) {
-      line.insertAdjacentHTML('afterend', soloRoutePanel(progress, escapeHtml));
+      line.insertAdjacentHTML('afterend', soloRoutePanel(progress, escapeHtml, false, save?.hero || this.selectedHero));
       const suggestion = this.root.querySelector('#cu-suggested');
       if (suggestion) suggestion.onclick = () => this.browseScenario(progress.suggested);
     }
@@ -1410,7 +1413,7 @@ export class UI {
     }
     if (map && !rooms) {
       this._customMapPreview(map.level);
-      this._refreshMapRecords();
+      this._refreshMapRecords(save);
     }
     this.root.querySelector('#cu-invite').disabled = !map?.supportsHosting;
     const rules = this.root.querySelector('#cu-rules');
@@ -5893,7 +5896,7 @@ export class UI {
           <div><strong>${stats.troopsLost ?? '—'}</strong><span>Troops lost</span></div>
           <div><strong>${stats.lost || 0}</strong><span>Structures lost</span></div>`}
         </div>
-        ${solo ? soloRoutePanel(solo.progress, escapeHtml, true) : ''}
+        ${solo ? soloRoutePanel(solo.progress, escapeHtml, true, game.heroKeys[0]) : ''}
         <details class="battle-report"><summary>Battle report</summary>
         ${bots ? `
           <ul class="bot-results">

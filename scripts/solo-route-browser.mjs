@@ -36,6 +36,7 @@ try {
     el.scrollWidth <= el.clientWidth + 1), 'horizontal overflow in ' + selector);
 
   await page.goto(server.url + '/?assetBase=&quality=low', { waitUntil: 'domcontentloaded' });
+  await page.selectOption('#a-hero', 'john');
   await tap('#a-play');
   await tap('[data-filter="labyrinth"]');
   await page.locator('.custom-map-row').nth(2).tap();
@@ -44,6 +45,7 @@ try {
   await tap('#b-menu');
   await tap('#p-quit');
   await page.locator('#cu-continue').waitFor();
+  assert.match(await text('#cu-detail .trial-practice'), /John.*Hearthmist/);
   const original = await third();
   assert.ok(original);
   await tap('[data-filter="labyrinth"]');
@@ -52,7 +54,8 @@ try {
   await tap('#play-diff [data-diff="brutal"]');
   await tap('#cu-pick-diff summary');
   await tap('#cu-pick-hero summary');
-  await tap('#play-heroes [data-key="tiger"]');
+  await page.locator('#play-heroes [data-key="tiger"]').press('Enter');
+  assert.match(await text('#cu-detail .trial-practice'), /Tiger.*Stillpoint/);
   await tap('#cu-pick-hero summary');
   await tap('#cu-join');
   await ready(9001);
@@ -63,6 +66,7 @@ try {
   await finish(false);
   assert.match(await text('#screen-results .solo-route'), /Trials · 0\/3 cleared/);
   assert.match(await text('.solo-actions .primary'), /Retry/);
+  assert.match(await text('#screen-results .trial-practice'), /Tiger.*Stillpoint/);
   assert.match(await text('#b-next-scenario'), /Skip to Drowned Vault/);
   await fits('.solo-actions');
   await shot('loss');
@@ -84,7 +88,7 @@ try {
   assert.match(await text('#cu-record'), /2 solo runs/);
   assert.equal(await text('#cu-diff-name'), 'Brutal');
   assert.equal(await third(), original);
-  for (const [width, height] of [[1366,768], [844,390], [390,844], [320,568]]) {
+  for (const [width, height] of [[1366,768], [844,390], [390,844], [568,320], [320,568]]) {
     await page.setViewportSize({width,height});
     await page.locator('#cu-suggested').scrollIntoViewIfNeeded();
     await fits('#screen-custom');
@@ -103,6 +107,12 @@ try {
   assert.ok(await page.evaluate(() => !__app.game));
   assert.equal(await third(), original, 'unrelated saved game is byte-for-byte intact');
   assert.match(await text('#cu-detail .solo-route'), /Trials · 2\/3 cleared/);
+  assert.match(await text('#cu-detail .trial-practice'), /John.*Hearthmist/);
+  await tap('#cu-pick-hero summary');
+  await tap('#play-heroes [data-key="turtle"]');
+  await tap('#cu-pick-hero summary');
+  assert.match(await text('#cu-hero-name'), /Turtle/);
+  assert.match(await text('#cu-detail .trial-practice'), /John.*Hearthmist/);
   await shot('existing-save');
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.selectOption('#a-difficulty', 'casual');

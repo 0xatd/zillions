@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { customMapCatalog, scenarioBrief } from '../src/custom-map-catalog.js';
-import { CAULDRON_ID, CASTLE_FLAGSHIP_ID, SPILLWAY_ID, levelById } from '../src/config.js';
+import { CAULDRON_ID, CASTLE_FLAGSHIP_ID, HEROES, SPILLWAY_ID, levelById } from '../src/config.js';
 import { LANE_DUEL_ID } from '../src/lane-test.js';
 import { TerrainField } from '../src/terrain.js';
 import { Game } from '../src/game.js';
@@ -176,6 +176,22 @@ test('all thirteen solo maps have practice advice and five independent routes wi
   }
   assert.equal(maps.length, 13);
   assert.equal(new Set(routes.values()).size, 5);
+});
+
+test('Trial advice follows the hero and names the changed Briarford abilities', t => {
+  storage(t);
+  const trial = soloProgress(localScenario(9001, 'labyrinth'), 'normal');
+  const advice = hero => soloRoutePanel(trial, String, false, hero);
+  for (const [key, hero] of Object.entries(HEROES)) {
+    assert.ok(advice(key).includes(hero.name.split(' ')[0]), hero.name);
+    assert.equal(advice(key), soloRoutePanel(trial, String, true, key));
+  }
+  for (const [key, spell] of Object.entries({
+    scott:'Stonebound', danny:'Nightthorn', turtle:'Bastion', john:'Hearthmist',
+    sniper:'Windstep', nightshed:'Soulbloom', lina:'Wildfire', axe:'Challenge', sven:'Thunderclap',
+  })) assert.ok(advice(key).includes(spell), key);
+  const campaign = soloProgress(localScenario(1, 'campaign'), 'normal');
+  assert.ok(soloRoutePanel(campaign, String, false, 'scott').includes(campaign.route.practice));
 });
 
 test('a loss offers retry first, never awards a clear and leaves gaps visible after a skip', t => {

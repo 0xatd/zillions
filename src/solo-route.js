@@ -4,17 +4,42 @@ function shortName(map) {
   return map.name.replace(/^(Trial of the |Iron Rain — |Lane Test — )/, '');
 }
 
-export function soloRoutePanel(progress, escape, results = false) {
+// A Trial uses the original kit. Six heroes change abilities in Briarford,
+// and three fight under another name. Teach the move that carries across.
+const trialTips = {
+  scott: 'Scott swings Gravity Hammer up close. Leap with Stonebound before Earthfall.',
+  alexander: 'Stagger a foe with Trueflight. Alexander’s Kickback Charge becomes Vault.',
+  danny: 'Walk through foes with Daniel’s Weave. Nightthorn ends stealth.',
+  turtle: 'Draw attacks with Turtle’s Last Stand. Bastion gives nearby allies armor.',
+  john: 'Slow a crowd with John’s Last Call. Hearthmist heals allies in its circle.',
+  tiger: 'Slow foes in Tiger’s Dread Well, then stun them with Stillpoint.',
+  aaron: 'Call Aaron’s Astral Sentinel. Stay close to heal it with Mending Pulse.',
+  lina: 'Line up a crowd for Lina’s Dragon Slave. Mira does it with Wildfire.',
+  sniper: 'Rykus slows groups with Microdrone Field. Windstep replaces Longglass.',
+  axe: 'Axe draws foes with Berserker’s Call. Brann uses Challenge.',
+  sven: 'Stun a group with Sven’s Storm Hammer. Aldren uses Thunderclap.',
+  tynor: 'Mark enemies with Tynor’s shots. Change range before casting Faultline.',
+  nightshed: 'Detonate venom with Nightshed’s Faultline. Soulbloom replaces Compression Well.',
+  draco: 'Heal allies in Draco’s Relay Field. Look for War Banner in Briarford.',
+};
+
+export function trialPractice(hero) {
+  return trialTips[hero] || 'Dodge heavy hits and look for an opening.';
+}
+
+export function soloRoutePanel(progress, escape, results = false, hero = null) {
   if (!progress) return results ? '<p class="tagline">Solo progress could not be saved on this device.</p>' : '';
   const { route, label, steps, difficulty, suggested } = progress;
   const link = !results && suggested && (suggested.route.key === route.key
     ? 'Next · ' + shortName(suggested) : 'Explore ' + suggested.route.title);
+  const advice = route.key === 'labyrinth'
+    ? `<span class="trial-practice">${escape(trialPractice(hero))}</span>` : escape(route.practice);
   const marks = steps.map(step => `<i class="${step.done ? 'done' : ''}"></i>`).join('');
   return `<section class="solo-route" aria-label="Solo progress on this device">
     <div><strong>${escape(route.title)} · ${label}</strong>
       <span class="route-marks" aria-hidden="true">${marks}</span>
       <span>${DIFFICULTY[difficulty].label}</span></div>
-    <p><b>Briarford practice</b> · ${escape(route.practice)}</p>
+    <p><b>Briarford practice</b> · ${advice}</p>
     ${link ? `<button type="button" id="cu-suggested">${escape(link)} <span aria-hidden="true">→</span></button>` : ''}
   </section>`;
 }
