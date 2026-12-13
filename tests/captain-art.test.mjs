@@ -189,7 +189,7 @@ test('Casting palms fan four fingers and keep the thumbs on the outer edge', () 
   dispose(actor.node);
 });
 
-test('Rykus draws the string to his cheek and sights along his shot', () => {
+test('Fen draws the string to his cheek and sights along his shot', () => {
   const actor = briarfordUnit({ hero: true, key: 'sniper' });
   actor.pose({ charge: 1 });
   const hand = point(actor, 'hand_r'), arrow = point(actor, 'nocked_arrow');
@@ -522,7 +522,7 @@ test('Earned traits wind silk, kindle scales and light the paired blades until s
   dispose(raven.node);
 });
 
-test('Alexander sights along his focus and releases his other hand to throw', () => {
+test('Osric sights along his focus and releases his other hand to throw', () => {
   const model=briarfordUnit({hero:true,key:'alexander'});
   for(const input of [{}, {move:.8,phase:.58}, {charge:1}, {channel:1}, {recovery:.53}]) {
     model.pose(input);
@@ -612,7 +612,7 @@ test('Nix releases the attack and curse crescents from opposite hands', () => {
   dispose(model.node);
 });
 
-test('Tynor draws with his right hand and casts his wards from the open grip', () => {
+test('Lorn draws with his right hand and casts his wards from the open grip', () => {
   const model=briarfordUnit({hero:true,key:'tynor'});
   const antler=part(model,'stag_light_l');
   model.pose({charge:.32});
@@ -861,6 +861,19 @@ test('Brann heaves and lands with both hands, turns once, then recovers', () => 
   assert.ok(part(model,'victory_l_3').scale.x < .01);
   model.pose({skill:'battle_hunger',cast:.57});
   assert.ok(point(model,'socket_ability').z > .73);
+  assert.ok(part(model,'knuckle_l_1').rotation.y > .73);
+  // Both paths pass through the front guard. Prevent a reversal of the
+  // supporting forearm as it frees the haft at the start of a roar.
+  const support=part(model,'forearm_l');
+  const last=support.quaternion.clone();
+  for(let i=0;i<29;i++){
+    const t=i/60;
+    model.pose({skill:'berserkers_call',cast:Math.max(0,1-t/.46),
+      move:1,phase:.375+1.91*t,time:1.875+t});
+    if(i)assert.ok(last.angleTo(support.quaternion)<.62);
+    assert.ok(support.scale.y < 1.01);
+    last.copy(support.quaternion);
+  }
   model.pose();
   assert.ok(look() > .9);
   dispose(model.node);
