@@ -1,7 +1,7 @@
 // Additional Briarford spells for the veteran captains. The original four
 // single-action campaign heroes carry no trait or extra state outside a match.
 import { abilityValue as value, dodgeProtected } from './hero-abilities.js';
-import { applyUnitBuff } from './combat-buffs.js';
+import { applyUnitBuff, tickCombatTimer } from './combat-buffs.js';
 import { healTarget, spellSource } from './spell-events.js';
 
 const d2 = (a,b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
@@ -88,11 +88,11 @@ export function secondWind(game, hero, rank) {
 
 export function tickVeteranTraits(game, hero, dt, rank) {
   const state = hero.spells, { trait } = hero.def;
-  if (state.faultT) state.faultT = hero.dead ? 0 : Math.max(0, state.faultT - dt);
-  if (state.ambushT) state.ambushT = hero.dead ? 0 : Math.max(0, state.ambushT - dt);
+  if (state.faultT) state.faultT = hero.dead ? 0 : tickCombatTimer(state.faultT, dt, true);
+  if (state.ambushT) state.ambushT = hero.dead ? 0 : tickCombatTimer(state.ambushT, dt, true);
   if (hero.dead && state.brewHits) state.brewHits = 0;
   if (trait.key !== 'shell_guard') return;
-  state.shellT = Math.max(0, (state.shellT || 0) - dt);
+  state.shellT = tickCombatTimer(state.shellT || 0, dt, true);
   if (hero.dead || state.shellT) return;
   let best;
   for (const ally of game.units) {

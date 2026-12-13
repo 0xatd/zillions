@@ -33,7 +33,7 @@ import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { recordHeroDamage } from './hero-eliminations.js';
-import { attackHaste, tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
+import { attackHaste, FIELD_TIME_EPSILON, tickCombatTimer, tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
 import { primeAmbush } from './veteran-spells.js';
 import { emitCast, emitSpellHit, healTarget, spellSource } from './spell-events.js';
 import { slowGuard, tickGuardSlows } from './conquest-control.js';
@@ -5148,8 +5148,8 @@ export class Game {
       // Finish every due spell before any captain regenerates or moves.
       // Stuns from earlier ticks and incoming basic shots still interrupt.
       for (const h of this.heroes) {
-        tickUnitBuffs(h, dt);
-        tickAbilityCooldowns(h, dt);
+        tickUnitBuffs(h, dt, true);
+        tickAbilityCooldowns(h, dt, true);
       }
       updateConquestSpells(this, dt);
       // Both heroes get credit in a trade. Only survivors can earn XP,
@@ -5219,8 +5219,8 @@ export class Game {
     if (!this.brews.length) return;
     const stagger = 1.4;
     for (const brew of this.brews) {
-      brew.t -= dt;
-      brew.tickT = (brew.tickT ?? 0) - dt;
+      brew.t = tickCombatTimer(brew.t, dt, this.conquest);
+      brew.tickT = tickCombatTimer(brew.tickT ?? 0, dt, this.conquest);
       const pulse = brew.tickT <= 0;
       if (pulse) brew.tickT = stagger;
       const r2 = brew.r * brew.r;
@@ -5313,7 +5313,7 @@ export class Game {
 
     // Turtle's Last Stand: armor/thorns spike expires on its own clock.
     if (h.fortifyT > 0) {
-      h.fortifyT -= dt;
+      h.fortifyT = tickCombatTimer(h.fortifyT, dt, this.conquest);
       if (h.fortifyT <= 0) { h.fortifyT = 0; h.fortifyArmor = 0; h.fortifyThorns = 0; }
     }
 
@@ -5322,7 +5322,7 @@ export class Game {
 
     // The Weave: while it lasts, cut everything brushed against (once per cast).
     if (h.weaveT > 0) {
-      h.weaveT -= dt;
+      h.weaveT = this.conquest ? tickCombatTimer(h.weaveT, dt, true) : h.weaveT - dt;
       const tag = h.id + ':' + h.weaveKey;
       // A caster-owned list survives a reconnect and two simultaneous
       // Weaves cannot overwrite each other's marks on a shared target.
@@ -6678,7 +6678,11 @@ export class Game {
         continue;
       }
 
-      if (zb.stunT > 0) { zb.stunT -= dt; zb.windup=null; continue; }
+      if (zb.stunT > 0) {
+        zb.stunT = this.conquest ? tickCombatTimer(zb.stunT, dt, true) : zb.stunT - dt;
+        zb.windup = null;
+        continue;
+      }
       if (zb.windup) {
         this._resolveEnemyWindup(zb,dt);
         continue;
@@ -7130,12 +7134,12 @@ export class Game {
       // _damageUnit never revives or rewards a non-hero unit's death.
       if (!u.dead && u.expireT != null) {
         u.expireT -= dt;
-        if (u.expireT <= 0) {
+        if (u.expireT <= (this.conquest ? FIELD_TIME_EPSILON : 0)) {
           u.dead = true;
           this.emit({ type: 'expire', x: u.x, z: u.z });
         }
       }
-      if (!u.hero) tickUnitBuffs(u,dt);
+      if (!u.hero) tickUnitBuffs(u, dt, this.conquest);
       if (u.hasteT > 0) u.hasteT -= dt;
       if (u.dead || u.hero) { if (u.hero) { u.cooldown -= dt; u.retargetT -= dt; } } else {
         u.cooldown -= dt;
