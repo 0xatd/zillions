@@ -5339,9 +5339,11 @@ export class Game {
         if (dist2(h.x, h.z, zb.x, zb.z) <= 1.8) {
           if (hits) hits.push(zb.id);
           else zb._weaveTag = tag;
-          if (this.conquest && isRivalSpellTarget(this,h,zb)) this._damageUnit(zb, h.weaveDmg, null, h, {spell:true});
-          else this.damageZombie(zb, h.weaveDmg, h.x, h.z, null, null, false, h);
-          this.emit({ type: 'weavehit', x: zb.x, z: zb.z });
+          if (this.conquest && isRivalSpellTarget(this,h,zb)) {
+            if (!this._damageUnit(zb, h.weaveDmg, null, h, {spell:true})) continue;
+          } else this.damageZombie(zb, h.weaveDmg, h.x, h.z, null, null, false, h);
+          this.emit({ type:'weavehit', x:zb.x, z:zb.z,
+            ...(this.conquest ? { ...spellSource(h, h.def.ability, 0), targetId:zb.id } : {}) });
         }
       }
       if (h.weaveT <= 0 && h.stealth) {
