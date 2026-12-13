@@ -219,6 +219,30 @@ test('Rykus draws the string to his cheek and sights along his shot', () => {
   dispose(actor.node);
 });
 
+test('Zarek turns the palm shard forward and arrests both satellites for Stillpoint', () => {
+  const actor=briarfordUnit({hero:true,key:'tiger'});
+  const crystal=part(actor,'lance');
+  const direction=()=>crystal.localToWorld(new THREE.Vector3(0,1,0)).sub(point(actor,'lance')).normalize();
+  assert.ok(direction().y>.99);
+  actor.pose({charge:1});
+  assert.ok(direction().z>.996);
+  actor.pose({recovery:1});
+  assert.ok(crystal.scale.y<.01);
+  actor.pose({skill:'stillpoint',cast:.72,time:3});
+  const a=point(actor,'spark_l'), b=point(actor,'spark_r');
+  assert.ok(Math.abs(a.y-b.y)<.005);
+  actor.pose({skill:'stillpoint',cast:.609,time:3.081});
+  assert.ok(point(actor,'spark_l').distanceTo(a)<.001);
+  assert.ok(point(actor,'spark_r').distanceTo(b)<.001);
+  for(const phase of [0,.22,.43,.58,.75,.94]) {
+    actor.pose({skill:'unmake',cast:.54,time:1,move:1,phase});
+    assert.ok(part(actor,'forearm_r').scale.y<1.01);
+    assert.ok(point(actor,'spark_r').y>point(actor,'head').y+.248);
+    assert.ok(point(actor,'spark_l').y>point(actor,'head').y+.248);
+  }
+  dispose(actor.node);
+});
+
 test('A spell, a shield plant and a sword hit lead from their corresponding joint', () => {
   const mage = briarfordUnit({hero:true,key:'tiger'});
   const mageOrigin = point(mage,'socket_muzzle');

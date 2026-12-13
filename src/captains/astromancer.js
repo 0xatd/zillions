@@ -1,16 +1,16 @@
-import { fabricJoint, joint, shade, sides, TAU } from './sculpt.js';
-import { figure, reach } from './rig.js';
-import { face } from './faces.js';
+import { fabricJoint, joint, mix, shade, sides, TAU } from './sculpt.js';
+import { ease, figure, reach } from './rig.js';
+import { face, lock } from './faces.js';
 import { boots, gloves, tunic, gem, gold, sun, ink } from './tailor.js';
 import { collar, coatTails, tabard } from './regalia.js';
 import { star, crystal, loop } from './inlays.js';
 
 const twilight=0x343172, plum=0x522895, violet=0x8555dc, piping=0xd9aa62;
-const sky=0x9ec3ff, umber=0x90503b, velvet=0x211d46;
+const sky=0x9ec3ff, umber=0x804734, velvet=0x211d46;
 const amethyst=[0xab61ff,0x6a24c8,0xffd5ff];
 const lilac=[0xcb85ff,0x923cef,0xffebfe];
 
-function curls({head,paint}) {
+function curls({head,paint,before}) {
   const {cloth,metal} = paint(head);
   const raven=0x211528;
   cloth.stack(raven,[[-.168,.186,.119,-.082],[-.06,.257,.218,-.069],
@@ -35,29 +35,53 @@ function curls({head,paint}) {
       [s*.224,.112,.082,.046],[s*.248,.054,.133,.059],
       [s*.243,-.012,.115,.042],[s*.214,-.032,.118,.013],
     ],6);
+    const side=joint(head,s<0?'curls_r':'curls_l',s*.161,.123,.091);
+    const hair=paint(side).cloth;
+    for(let i=0;i<3;i++) {
+      const x=i*.048, drop=i*.049;
+      const tuft=(u,v,z,w)=>[s*(u+x),v-drop,z-.101*i,w,w*.844];
+      lock(hair,i%2?0x25172b:0x352139,[
+        tuft(.023,.042,.064,.04),tuft(.071,.003,.074,.059),tuft(.113,-.043,.063,.043),
+        tuft(.099,-.097,.085,.029),tuft(.066,-.094,.099,.016),tuft(.058,-.071,.089,.003),
+      ],{caps:false});
+    }
+    lock(hair,raven,[
+      [s*-.032,.051,.019,.059],[s*.009,.004,.067,.061],[s*.029,-.006,.127,.048],
+      [s*.012,-.047,.134,.028],[s*.037,-.074,.111,.015],[s*.052,-.062,.093,.003],
+    ],{caps:false});
+    before.push(q=>{
+      side.rotation.x=.083*q.step+.041*q.breath+.117*q.strike-.133*q.wind;
+      side.rotation.z=s*(.047*q.breath+.096*q.surge)+.123*q.walk;
+    });
     loop(metal,piping,s*.248,-.104,.108,.026,.051,.008,8,s*.354);
     if(s<0) star(metal,sun,s*.255,-.155,.115,.026,.05);
   }
+  lock(cloth,raven,[[.021,.218,.127,.067],[-.055,.164,.198,.06],[-.051,.115,.232,.047],
+    [-.012,.097,.249,.032],[.017,.133,.236,.014],[.004,.154,.228,.003]],{caps:false});
 }
 
 function observatoryHat({head,paint,before}) {
   const hat=fabricJoint(head,'hat',0,.171,-.035);
-  const {cloth,metal,light}=paint(hat);
-  hat.scale.y=.844;
+  const {cloth,metal}=paint(hat);
+  hat.scale.y=.951;
   const brim = [
     [-.026,.249,.232,0,0,ink],[-.067,.468,.404,0,0,velvet],
     [-.088,.633,.522,0,0,plum],[-.075,.661,.551,0,0,piping],
     [-.038,.653,.548,0,0,gold],[-.031,.616,.519,0,0,twilight],
     [-.014,.438,.397,0,0,twilight],[.019,.291,.267,0,0,velvet],
   ];
-  cloth.stack(twilight,brim,20,{caps:false,warp(p,a,i){
+  const seam=[];
+  cloth.stack(twilight,brim,20,{caps:false,warp(p,a,i,j){
     const edge=1-Math.abs(i-3.5)/4.5;
     p[1]+=edge*(.076*Math.sin(2*a-.52)+.061*Math.cos(a)+.029*Math.sin(3*a+.8))
       +.087*edge*Math.max(0,Math.cos(a));
     p[2]*=1-.177*Math.max(0,Math.cos(a));
     if(i===5) p[3]=shade(p[3],1+.222*Math.sin(a*5));
+    if(i===5||i===6) (seam[i-5]??=[])[j]=p;
   }});
-  cloth.stack(twilight,[
+  const folds=[];
+  const cap=paint(joint(hat,'crown')).cloth;
+  cap.stack(twilight,[
     [-.019,.342,.299,0,0,velvet],[.037,.37,.319,0,0,gold],
     [.081,.359,.314,0,0,plum],[.132,.344,.296,-.003,.012,plum],
     [.158,.347,.293,-.014,.017,piping],[.179,.321,.288,-.028,.016,twilight],
@@ -66,31 +90,61 @@ function observatoryHat({head,paint,before}) {
     [.549,.126,.115,-.159,-.251,0x4e387e],
     [.575,.077,.064,-.137,-.368,0x7061a3],[.553,.03,.028,-.108,-.478,piping],
     [.48,.011,.016,-.057,-.536,sun],
-  ],12,{warp(p,a,i){
+  ],12,{warp(p,a,i,j){
     p[1]+=(i<6?.026:.023)*Math.sin(a*2-.67);
     if(i>5) p[3]=shade(p[3],.96+.196*Math.cos(3*a+.27*i));
     if(i>8) p[1]-=.043*Math.sin(a);
+    (folds[i]??=[])[j]=p;
   }});
-  // A raised filigree and stone mark the front even in silhouette.
+  // Carry the chart up the rear seam. Every segment follows an edge
+  // of the hat, keeping its tiny stars attached in the elevated view.
+  const route=[[5,7],[6,7],[7,6],[7,5],[8,5],[9,5],[9,6],[10,6]];
+  const sites=route.map(([i,j],index)=>{
+    const [x,y,z]=folds[i][j], a=j*TAU/12;
+    const p=[x+.007*Math.sin(a),y+.009,z+.008*Math.cos(a)];
+    if(index===1||index===3||index===5||index===7) {
+      const stitch=joint(hat,'seam_star',...p,-.749,a);
+      const r=index===3?.053:.029;
+      star(paint(stitch).metal,sun,0,0,0,r,r*1.237);
+    }
+    return [...p,.006];
+  });
+  metal.tube(piping,sites,4,{caps:false});
+  // Raise the court filigree directly from the crown, independently
+  // of the brim where its front edge curls up in front of the band.
+  const wire=(x,y,w)=>[x,y,cap.depthAt(x,y)+.011,w];
   for(const s of sides){
-    metal.tube(gold,[
-      [s*.03,.119,.339,.017],[s*.139,.145,.317,.015],
-      [s*.202,.198,.257,.015],[s*.172,.237,.21,.012],[s*.132,.211,.228,.006],
-    ],4);
-    star(metal,piping,s*.246,.131,.237,.04,.056);
+    metal.tube(gold,[wire(s*.03,.119,.017),wire(s*.139,.145,.015),
+      wire(s*.202,.198,.015),wire(s*.172,.237,.012),wire(s*.132,.211,.006)],4);
+    star(metal,piping,...wire(s*.246,.131,.04),.056);
   }
-  gem(metal,gold,0,.171,.361,.098,.147,.044);
-  crystal(light,amethyst,0,.179,.409,.05,.093);
+  const crest=joint(hat,'crest',0,.166,cap.depthAt(0,.166)+.018,-.351);
+  gem(paint(crest).metal,gold,0,0,0,.098,.139,.059);
+  crystal(paint(crest).light,lilac,0,.003,.057,.05,.092);
   const thread = [
-    [.139,.182,.263,.009],[.193,.222,.186,.012],[.196,.271,.131,.009],
-    [.161,.305,.108,.01],[.093,.329,.126,.008],[.021,.348,.125,.007],
-    [-.084,.39,.108,.004],
+    wire(.139,.182,.009),wire(.193,.222,.012),wire(.196,.271,.009),
+    wire(.161,.305,.01),wire(.093,.329,.008),wire(.021,.348,.007),
+    wire(-.084,.39,.004),
   ];
   metal.tube(piping,thread,4);
   for (const [x,y,z,w] of thread.filter((_,i)=>i%2)) star(metal,sun,x,y,z,.027,.037);
-  for (const [x,z,size] of [[-.439,.007,.067],[-.391,.141,.044],[-.513,.099,.03]]) {
-    const ornament=joint(hat,'constellation',x,.038,z,-1.238,.111,.148);
-    star(paint(ornament).metal,piping,0,0,0,size,size*1.3);
+  // A ring of eight stars is stitched into the upper surface. The
+  // embroidery follows the brim’s folds even when it turns edge-on.
+  function point(u,v,h=.009) {
+    const j=Math.floor(u), x=u-j, a=j%20, b=(j+1)%20;
+    const w=Math.max(0,x+v-1);
+    return [0,1,2].map(i=>seam[0][a][i]*(1-x-v+w)+seam[0][b][i]*(x-w)
+      +seam[1][a][i]*(v-w)+seam[1][b][i]*w+(i===1?h:0));
+  }
+  metal.tube(piping,Array.from({length:21},(_,j)=>[...point(j,.387),.0085]),4,
+    {axis:[0,1,0],caps:false});
+  for(const j of [2,4,6,9,11,14,16,18]){
+    const size=j%3===0 ? 1 : .81;
+    const edge=Array.from({length:8},(_,i)=>{
+      const a=TAU*i/8,r=i%2?.34:1;
+      return [...point(j+.276*size*r*Math.sin(a),.388+.361*size*r*Math.cos(a),.014),i%2?piping:sun];
+    });
+    metal.facet(sun,edge,point(j,.388,.036));
   }
   const pendent=joint(hat,'pendant',-.527,.486,-.061);
   const pendant=paint(pendent);
@@ -164,15 +218,19 @@ function stole({body,paint,before,livery}) {
     row(.655,.241,-.273,plum),row(.322,.247,-.155,twilight),
     row(.163,.286,-.106,twilight),row(0,.273,-.049,plum),
   ]);
-  const site=(x,t)=>[x,-t,-.069-.4*t];
+  const site=(x,t)=>[x,-t,cloth.depthAt(x,-t,false)-.013];
   for(const [x,t,r] of [[0,.41,.061],[-.101,.339,.027],[.096,.271,.021],
     [-.117,.527,.021],[.119,.566,.027],[.032,.624,.018]]){
     star(metal,sun,...site(x,t),r,r*1.321);
   }
   metal.tube(piping,[[-.1,.338],[0,.41],[.096,.272],[.119,.566],[.031,.624],[-.119,.527],[0,.41]]
     .map(([x,t])=>[...site(x,t),.006]),4);
-  before.push(({step,walk,spell,breath})=>{
-    stole.rotation.set(.381*step+.101*spell+.063*breath,.058*walk,.087*walk);
+  const tail=fabricJoint(stole,'chart_hem',0,-.291,-.148);
+  paint(stole).bend={child:tail,weight:(_,y)=>ease(.21,.766,-y)};
+  before.push(({step,walk,spell,surge,breath,phase,follow})=>{
+    stole.rotation.set(.268*step+.101*spell+.039*breath,.058*walk,.087*walk);
+    tail.rotation.set(.236*step+.173*surge-.071*breath,
+      .164*step*Math.sin(phase*TAU-.98)-.091*follow,.057*walk);
   });
 }
 
@@ -203,7 +261,7 @@ function astrolabe({left,paint,before}) {
   });
 }
 
-function constellation({right,paint,node,before}) {
+function constellation({right,paint,node,after}) {
   const stone=joint(right.hand,'lance',0,.197,.124);
   crystal(paint(stone).light,amethyst,0,0,0,.112,.197,6);
   joint(stone,'socket_muzzle',0,0,.029);
@@ -212,54 +270,80 @@ function constellation({right,paint,node,before}) {
     crystal(paint(light).light,amethyst,0,0,0,.085,.157);
     return light;
   });
-  before.push(({time,step,walk,wind,strike,spell,surge,skill,motion,down})=>{
-    const power=.94 + .077*Math.sin(time*3.56)*motion+.3*wind-.63*strike;
-    stone.rotation.set(.071+strike*.88+surge,time*1.413*motion+2.322*spell,.132*walk);
-    stone.position.y=.197+.029*Math.sin(time*4.4)*motion+.16*wind;
-    stone.scale.setScalar(power*(1-.997*down));
+  const local=stone.quaternion.clone();
+  after.push(q=>{
+    const {time,step,walk,wind,strike,spell,surge,skill,motion,down}=q;
+    const lance=skill==='rift_lance'?spell:0;
+    const push=Math.max(strike,lance);
+    const shed=Math.max(q.hold,lance*ease(.792,.555,q.cast));
+    const power=.94+.077*Math.sin(time*3.56)*motion+.197*wind+.122*q.draw;
+    // Keep a floating shard upright through the curl of the wrist. It
+    // tips towards the target as his hand turns over, then leaves.
+    stone.rotation.set(.071+1.479*push+.112*surge,
+      time*1.413*motion+2.322*spell,.104*walk*(1-push),'ZXY');
+    local.copy(right.hand.quaternion).invert();
+    stone.quaternion.premultiply(local);
+    stone.position.set(0,.263+.021*Math.sin(time*4.4)*motion+.031*wind-.061*push,
+      .082+.209*push+.073*surge).applyQuaternion(local);
+    stone.scale.setScalar(Math.max(.001,power*(1-down)*(1-shed)));
     for(let i=0;i<2;i++) {
       const s=sides[i],gem=lights[i];
       const orbit=motion*time*1.77+i*3.03;
       const collapse=skill==='dread_well'?surge:0;
-      gem.position.set(s*(.719+.169*spell-.16*wind-.176*collapse)+.033*Math.sin(orbit),
-        1.518+.129*Math.sin(orbit)+s*.138+.184*wind+.274*spell-.529*collapse-.87*down,
-        -.147+.31*Math.cos(orbit)-.21*step+.279*strike);
-      gem.rotation.set(.105*Math.cos(orbit),orbit*1.517,.175*s+.126*walk);
+      const lift=skill==='unmake'?spell:0;
+      const still=skill==='stillpoint'?spell:0;
+      // Keep the high satellite above his casting arm and the low one
+      // below the dial. Unmake lifts the pair over the brim, Dread Well
+      // draws them down to either side and Stillpoint arrests their spin.
+      const cycle=Math.sin(orbit)*(1-still);
+      const h=mix(s<0?1.982:1.322,2.316,lift);
+      gem.position.set(s*(.957+.067*spell-.157*collapse)+.053*cycle,
+        mix(h,1.717,still)+.119*cycle+.06*wind-.571*collapse-.887*down,
+        -.124+.15*Math.cos(orbit)*(1-still)-.212*step+.077*strike);
+      gem.rotation.set(.105*Math.cos(orbit)*(1-still),Math.sin(orbit)*1.731*(1-still),
+        (.175*s+.126*walk)*(1-still));
       gem.scale.setScalar((.91+.158*spell-.411*strike)*(1-.997*down));
     }
   });
 }
 
-function gesture({body,head,left,right,before}) {
-  before.push(({step,walk,breath,wind,strike,loose,skill,spell,surge})=>{
+function gesture({body,pelvis,head,left,right,before}) {
+  before.push(q=>{
+    const {step,walk,breath,loose,skill,spell,surge}=q;
     const pin=skill==='stillpoint'?spell:0;
     const pull=skill==='dread_well'?spell:0;
     const rupture=skill==='unmake'?spell:0;
     const line=spell-pull-pin-rupture;
-    const gather=wind+pull*.6;
-    const push=strike+line*.85;
-    body.rotation.y-=.156+.427*gather-.514*push;
-    body.rotation.x+=.034-.144*gather+.134*push-.244*rupture;
-    body.position.y+=.069*gather+.058*pin-.1*pull+.063*rupture;
+    const castOut=ease(.384,.981,q.charge);
+    const gather=q.wind*(1-castOut)+pull*.6;
+    const push=Math.max(castOut*q.draw,q.hold)+line*.898;
+    const steady=Math.max(gather,push,spell);
+    const stride=walk*(1-steady);
+    body.rotation.y-=.156+.411*gather-.517*push+.197*pin;
+    body.rotation.x+=.034-.112*gather+.107*push-.177*rupture-.138*step*steady;
+    body.position.y+=.048*gather+.035*pin-.1*pull+.058*rupture;
+    pelvis.position.y=body.position.y;
     head.rotation.y-=.734*body.rotation.y;
-    head.rotation.x-=.097-.094*gather+.126*rupture;
+    head.rotation.x-=.083-.094*gather+.089*rupture-.106*step*steady;
     body.position.x-=.042*push;
     right.elbow.set(-.93,-.77,-.38);
     left.elbow.set(.879,-.69,-.41);
-    reach(left.hand,.557+.09*walk-.119*pin+.268*rupture,.998+.054*walk+.029*breath+.198*pin+.297*rupture,
-      .3-.108*walk+.173*pin+.162*pull,.12+.139*walk+.624*pin+.241*pull,
-      .219-.124*push,-.231-.19*gather+.232*pin-.337*rupture);
-    reach(right.hand,-.456-.104*walk+.293*push-.085*gather+.139*pin-.294*rupture,
-      1.141-.106*walk+.044*breath+.199*gather+.184*push+.203*pin+.423*rupture+.069*surge,
-      .421+.087*walk+.049*step-.104*gather+.321*push+.03*loose+.103*pin,
-      -.174-.071*walk-.53*push-.314*pin+.712*pull-.843*rupture,
-      -.138+.46*push-.51*gather,.053-.45*push-.217*rupture);
+    reach(left.hand,.557+.09*stride+.087*pin+.198*rupture,
+      .998+.054*stride+.029*breath+.134*pin+.267*rupture,
+      .3-.108*stride+.213*pin+.162*pull,.12+.139*stride+.702*pin+.241*pull,
+      .219-.124*push,-.231-.19*gather+.034*pin-.304*rupture);
+    reach(right.hand,-.456-.104*stride+.227*push-.109*gather+.073*pin-.239*rupture,
+      1.141-.106*stride+.044*breath+.187*gather+.179*push+.169*pin+.391*rupture+.056*surge,
+      .421+.087*stride+.049*step*(1-steady)-.104*gather+.281*push+.03*loose+.068*pin-.086*rupture,
+      -.174-.071*stride+.454*push-.314*pin+.741*pull-.314*rupture,
+      -.138+.34*push-.51*gather,.053-.122*push-.217*rupture);
   });
 }
 
 export function astromancer(foe) {
-  const rig=figure('tiger',foe,{neck:.803,shoulder:.486,span:.301,scale:1.039});
-  face(rig,{skin:umber,iris:0xf2a138,brow:0x23152a,arch:.096,square:.62,mouth:0x733e42,nose:.93});
+  const rig=figure('tiger',foe,{neck:.803,shoulder:.486,span:.313,upper:.371,fore:.369,scale:1.039});
+  face(rig,{skin:umber,iris:0xf2a138,brow:0x23152a,arch:.077,square:.826,mouth:0x914e46,
+    nose:1.111,bridge:1.273,age:.367,lipWidth:1.093,fullness:1.393,smile:.001});
   curls(rig);
   observatoryHat(rig);
   robes(rig);
