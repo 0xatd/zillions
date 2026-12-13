@@ -15,7 +15,7 @@ import { HitFeedback, heroContactPoint } from './hit-feedback.js';
 import { heroAbility } from './hero-abilities.js';
 
 const CUE_LIMIT = 56;
-const cueSeconds = { heat:.39, fleececharge:.28, nightshedEssence:.68, shot:.38 };
+const cueSeconds = { weavehit:.37, heat:.39, fleececharge:.28, nightshedEssence:.68, shot:.38 };
 const fieldTypes = new Set([
   'herorelease','heroimpact','spellhit','cast','stride','shot','groundstrike',
   'grenade','fortify','mend','summon','brewzone','stealth','weavehit','shieldproc',
@@ -71,21 +71,25 @@ function arrival(app, source, target, rival) {
   return point(x, app.map.groundY(x,z)+y, z);
 }
 
-function liveShots(f, app, fx, hero) {
+function liveShots(f, app, fx, hero, concealed) {
   for (const shot of hero.attackShots || []) {
+    // A witnessed crescent can finish flying when Nix starts the Weave.
+    // Keep its saved launch point. Never reconstruct an unseen release.
+    const released = fx.releases.get(shot);
+    if (concealed && !released) continue;
     const target = resolveTarget(app.game,shot);
     if (!target || hiddenByWeave(app.game,target) || !f.visible(shot.fx,shot.fz)) continue;
     const origin = f.floor(shot.fx,shot.fz,0);
     const to = arrival(app,origin,target,shot.rival);
     if (!f.visible(to.x,to.z)) continue;
-    const released = fx.releases.get(shot);
     const from = released?.from || offset(origin,heading(origin,to),.72,0,1.3);
     // Old saves predate shot.duration. Recovery from those saves still
     // follows the remaining lifetime and can never replay a release sound.
     const duration = shot.duration || released?.duration || Math.max(.08, Math.min(.45,
       Math.hypot(to.x-shot.fx,to.z-shot.fz) / (hero.def.projectileSpeed || 30)));
     const q = clamp01(1 - shot.t / duration);
-    drawProjectile(f,hero.key,from,to,q,rivalInView(app.game,hero),shot.serial,released?.focus);
+    const focus = released?.focus || (hero.key==='danny' && shot.onHit?.bonus>0);
+    drawProjectile(f,hero.key,from,to,q,rivalInView(app.game,hero),shot.serial,focus);
   }
 }
 
@@ -172,7 +176,7 @@ export function consumeFieldEvent(app, e, vision) {
     const fx = fieldMagic(app);
     const from = handPoint(app,hero,origin,yaw,'muzzle');
     const shot = hero.attackShots?.find(s => s.serial === serial);
-    if (shot) fx.releases.set(shot,{from,duration:e.duration,focus:hero.spells?.aimT>0});
+    if (shot) fx.releases.set(shot,{from,duration:e.duration,focus:hero.spells?.aimT>0 || spell==='ambush'});
     record(fx,{...info,type:'release',p:from,yaw},.15);
     return true;
   }
@@ -197,7 +201,7 @@ export function consumeFieldEvent(app, e, vision) {
     }
     const muzzle = spell==='shrapnel' || spell==='bell_quake' || spell==='trueflight';
     const hand = handPoint(app,hero,p,yaw,muzzle ? 'muzzle' : 'ability');
-    if (spell === 'shrapnel' || spell === 'thorn_seed' || spell==='trueflight') {
+    if (spell === 'shrapnel' || spell === 'thorn_seed' || spell==='trueflight' || spell==='briar_snare') {
       const fx = fieldMagic(app);
       const volley = hero.spells?.effects?.find(v=>v.key === spell && v.delay>0 && !fx.launch.has(v));
       if (volley) fx.launch.set(volley,hand);
@@ -291,6 +295,7 @@ export function consumeFieldEvent(app, e, vision) {
     }
   }
   if (e.type === 'nightshedEssence' && (hidden || hero.dead || !visible(hero.x,hero.z))) return true;
+  if (e.type==='weavehit') sound(p,'strike');
   if (e.type==='thread' || e.type==='heat') {
     info.recipient = hero.id;
     sound(p,e.type==='thread' ? 'take'+e.thread : 'coal'+e.heat);
@@ -325,6 +330,7 @@ export function consumeFieldEvent(app, e, vision) {
     const finish = (info.final && spell==='whiteout') || (spell==='iron_fleece' && info.counters===4);
     let note = finish ? 'finish' : 'strike';
     if (spell==='moon_stitch') note='stitch'+(e.thread || 0);
+    if (spell==='briar_snare' && info.radius>1) note='split';
     if (spell==='kiln_heart') note='burst'+(e.heat || 0);
     if (spell==='caldera') note=info.final ? 'finish' : e.pulse%2 ? 'strike' : 'answer';
     sound(p,note,info.spell);
@@ -393,13 +399,17 @@ export function syncFieldMagic(app, visible) {
   f.crowded = crowded(f,game,fx.queue);
   if (f.crowded) f.low = true;
   for (const hero of game.heroes) {
-    if (!FIELD_PAINT[hero.key] || hiddenByWeave(game,hero)) continue;
+    if (!FIELD_PAINT[hero.key]) continue;
+    if (hiddenByWeave(game,hero)) {
+      liveShots(f,app,fx,hero,true);
+      continue;
+    }
     if (!hero.dead && (hero.key==='sniper' || hero.key==='torren' || hero.key==='alexander')) channelBeats(app,fx,hero,visible);
     if (!hero.dead && hero.attack && visible(hero.x,hero.z)) {
       const pos = f.floor(hero.x,hero.z,0);
       const hand = handPoint(app,hero,pos,hero.facing,'muzzle');
       const rigged = !!app.unitMeshes?.get(hero.id)?.mesh?.userData?.muzzle;
-      const offhand = hero.key==='corvin' ? handPoint(app,hero,pos,hero.facing,'ability') : null;
+      const offhand = hero.key==='corvin' || hero.key==='danny' ? handPoint(app,hero,pos,hero.facing,'ability') : null;
       drawWindup(f,hero,hand,clamp01(1-hero.attack.t/hero.attack.duration),rigged,offhand);
     }
     liveShots(f,app,fx,hero);

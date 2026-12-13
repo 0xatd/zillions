@@ -1,5 +1,6 @@
 // Anticipation comes from the attack clock, flight from the live shot, and
 // contact only from the impact event. Cancelling a draw leaves no missile.
+import { moonCut, silverDraw, spinningMoon } from './field-weave.js';
 import { brassBolt, cockBow, splitBolt } from './field-compass.js';
 import { clawCut, warmClaws } from './field-kiln.js';
 import { silkDart, silkDraw, silkImpact } from './field-silk.js';
@@ -27,6 +28,7 @@ export function drawWindup(f, hero, hand, t, rigged = false, offhand = null) {
   if (!paint) return;
   const a = hero.facing, q = f.reduced ? .5 : t;
   const alpha = .24 + .76 * t;
+  if (hero.key==='danny') return silverDraw(f,hand,offhand,a,q,alpha,hero.spells?.ambushT>0);
   if (hero.key==='alexander') return cockBow(f,hand,a,q,alpha,hero.spells?.aimT>0);
   if (hero.key==='kesh') return warmClaws(f,hand,a,q,alpha,hero.spells?.heat || 0);
   if (hero.key==='vesper') return silkDraw(f,hand,a,q,alpha);
@@ -157,10 +159,7 @@ function projectileHead(f, key, p, a, paint, q, focus) {
     flame(f,offset(p,a,.22),offset(p,a,-1.23,0,.27),.32,1,turn);
     glint(f,lift(p,.12),.27,ember.light,.83);
   } else if (key === 'danny') {
-    for (let i = 0; i < 2; i++) {
-      sweep(f,p,a+turn+i*Math.PI,2.74,.43,.19,silver,1,0,.11);
-    }
-    shard(f,offset(p,a,-.34),offset(p,a,.27),.12,paint);
+    spinningMoon(f,p,a,q,focus);
   } else if (key === 'vesper') {
     silkDart(f,p,a,q);
   } else if (key === 'tiger') {
@@ -268,6 +267,7 @@ export function drawContact(f, cue, t) {
   glint(f,p,size * (.36 + .37 * alpha),strong ? 0xffbb35 : col.light,alpha,serial * .31);
   splinters(f,p,col,t,strong ? 15 : 9,size * 1.42,size*.86,serial);
   if (key === 'sniper') rangerHit(f,cue,t,alpha);
+  else if (key==='danny') moonCut(f,p,f.reduced ? .48 : t,alpha,cue.empowered==='ambush');
   else if (key === 'alexander') splitBolt(f,cue,t,alpha);
   else if (key === 'vesper') silkImpact(f,p,t,alpha);
   else if (key === 'tiger') starHit(f,p,t,alpha);
