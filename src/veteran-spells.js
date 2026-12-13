@@ -7,7 +7,10 @@ import { spellSource } from './spell-events.js';
 const d2 = (a,b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 
 function cue(game, hero, e, type, point, radius) {
-  game.emit({ type, ...spellSource(hero, e), x: point.x, z: point.z, radius, color: e.color });
+  game.emit({
+    type, ...spellSource(hero, e), x: point.x, z: point.z, radius, color: e.color,
+    ...(type === 'shieldproc' ? { targetId: point.id } : {}),
+  });
 }
 
 export function primeAmbush(hero) {
