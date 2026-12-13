@@ -101,3 +101,37 @@ test('the rim grows inward only when a distant phone view would lose the arming 
   draw();
   assert.equal(radius(8),inner);
 });
+
+test('Aftershock changes the same outer boundary and restarts its clock for the echo', () => {
+  const shock={kind:'shock',key:'aftershock',slot:2,x:25,z:18,radius:4.4,core:2.5,delay:.25,echoDelay:.7};
+  const caster=hero(shock);
+  caster.def.abilities[2]={key:shock.key,delay:.25,echoDelay:.7,core:2.5,radius:4.4};
+  const game={conquest:{},heroes:[caster],castleRelations:{sides:[0]}};
+  const app={game,scene:new Scene(),map:{groundY:(x,z)=>.02*x+.03*z}};
+  const draw=()=>syncFieldZones(app,()=>true);
+  draw();
+  const marker=app._fieldZones.get(shock);
+  const edge=()=>{
+    const {position}=marker.geometry.attributes;
+    assert.ok(Math.abs(position.getY(0)-app.map.groundY(position.getX(0),position.getZ(0))-.15)<1e-5);
+    return Math.hypot(position.getX(0)-shock.x,position.getZ(0)-shock.z);
+  };
+  assert.ok(Math.abs(edge()-2.535)<1e-5);
+  assert.equal(marker.geometry.drawRange.count,marker.userData.base);
+  shock.delay=.125;
+  draw();
+  const half=marker.geometry.drawRange.count;
+  assert.ok(half>marker.userData.base);
+  shock.echo=true;
+  shock.delay=.7;
+  draw();
+  assert.equal(marker,app._fieldZones.get(shock));
+  assert.ok(Math.abs(edge()-4.435)<1e-5);
+  assert.equal(marker.geometry.drawRange.count,marker.userData.base);
+  shock.delay=.35;
+  draw();
+  assert.equal(marker.geometry.drawRange.count,half);
+  caster.spells.effects=[];
+  draw();
+  assert.equal(marker.parent,null);
+});

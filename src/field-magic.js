@@ -94,7 +94,7 @@ function liveShots(f, app, fx, hero, concealed) {
     const duration = shot.duration || released?.duration || Math.max(.08, Math.min(.45,
       Math.hypot(to.x-shot.fx,to.z-shot.fz) / (hero.def.projectileSpeed || 30)));
     const q = clamp01(1 - shot.t / duration);
-    const focus = released?.focus || (hero.key==='danny' && shot.onHit?.bonus>0);
+    const focus = released?.focus || ((hero.key==='danny' || hero.key==='scott') && shot.onHit?.bonus>0);
     drawProjectile(f,hero.key,from,to,q,rivalInView(app.game,hero),shot.serial,focus);
   }
 }
@@ -189,7 +189,7 @@ export function consumeFieldEvent(app, e, vision) {
     const fx = fieldMagic(app);
     const from = handPoint(app,hero,origin,yaw,'muzzle');
     const shot = hero.attackShots?.find(s => s.serial === serial);
-    if (shot) fx.releases.set(shot,{from,duration:e.duration,focus:hero.spells?.aimT>0 || spell==='ambush'});
+    if (shot) fx.releases.set(shot,{from,duration:e.duration,focus:hero.spells?.aimT>0 || spell==='ambush' || spell==='fault_charge'});
     record(fx,{...info,type:'release',p:from,yaw},.15);
     return true;
   }
@@ -230,7 +230,7 @@ export function consumeFieldEvent(app, e, vision) {
     const end = !hidden && visible(e.x,e.z) ? ground(e.x,e.z) : null;
     if (!from && !end) return true;
     const yaw = from && end ? heading(from,end) : 0;
-    if (spell === 'bastion' && from) sound(from,'depart');
+    if ((spell==='bastion' || spell==='stonebound') && from) sound(from,'depart');
     if (spell === 'wing_recall' && end) sound(end,'return');
     record(fieldMagic(app),{...info,type:'stride',p:end || from,from,end,yaw},.43);
     return true;
@@ -295,6 +295,12 @@ export function consumeFieldEvent(app, e, vision) {
           const blade = handPoint(app,hero,origin,yaw,'ability');
           if (visible(blade.x,blade.z)) info.offhand = blade;
         }
+      }
+      if (key==='scott' && spell==='fault_charge' && from && e.damage>0) {
+        const d=Math.hypot(p.x-from.x,p.z-from.z);
+        const angle=d>=.001 ? yaw : e.dx!=null ? Math.atan2(e.dx,e.dz) : hero.facing;
+        const reach=(ability?.range ?? hero.def.trait?.range)-d;
+        if (reach>0) info.fan={origin:p,length:reach,yaw:angle};
       }
       if (target?.key === 'turtle' && target.fortifyT>0 && e.damage>0 && from) {
         info.thorns = true;
@@ -378,6 +384,10 @@ export function consumeFieldEvent(app, e, vision) {
   if (e.type === 'groundstrike' || e.type === 'shot' || e.type === 'grenade') {
     const finish = (info.final && spell==='whiteout') || (spell==='iron_fleece' && info.counters===4);
     let note = finish ? 'finish' : 'strike';
+    if (spell==='aftershock' && e.radius>ability?.core) {
+      info.inner=ability.core*.7;
+      note='echo';
+    }
     if (spell==='soulbloom' && e.essenceSpent>0) {
       info.spent=e.essenceSpent;
       note='bloom'+info.spent;
@@ -388,7 +398,10 @@ export function consumeFieldEvent(app, e, vision) {
     if (spell==='caldera') note=info.final ? 'finish' : e.pulse%2 ? 'strike' : 'answer';
     sound(p,note,info.spell);
   }
-  const life = cueSeconds[e.type] || .57;
+  // Clear the spent center before the echo. The second impact leaves
+  // the inner eye safe, so old rubble must not hang over that warning.
+  const core = e.type==='groundstrike' && spell==='aftershock' && !info.inner;
+  const life = core ? .31 : cueSeconds[e.type] || .57;
   record(fx,{...info,type:e.type,p,from,yaw,strong:strong || e.crossedBand},life);
   return true;
 }

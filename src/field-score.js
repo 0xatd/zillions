@@ -1,3 +1,4 @@
+import { quarryScore, stoneContact, stoneRelease } from './field-quarry-score.js';
 import { brewScore, cupContact, cupRelease } from './field-brew-score.js';
 import { dawnScore, ignite, singe, kilnScore, clawRelease, clawContact } from './field-ember-score.js';
 import { silkScore, silkRelease, silkContact } from './field-silk-score.js';
@@ -92,16 +93,9 @@ export const fieldScore = {
   },
   scott: {
     chord: [98,147,220],
-    release(s) {
-      s.thud(0,.17,.133,111);
-      s.wind(.025,.202,.292,481,1320,.043);
-      s.wind(.042,.056,.12,2110,610);
-    },
-    contact(s) {
-      s.thud(0,.246,.189,83);
-      s.thud(.034,.136,.103,168);
-      s.wind(.079,.09,.122,2030,670);
-    },
+    spells: quarryScore,
+    release: stoneRelease,
+    contact: stoneContact,
   },
   john: {
     chord: [165,247,330],

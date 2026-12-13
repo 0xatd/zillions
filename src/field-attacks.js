@@ -1,5 +1,6 @@
 // Anticipation comes from the attack clock, flight from the live shot, and
 // contact only from the impact event. Cancelling a draw leaves no missile.
+import { capstone, loadStone, rockContact } from './field-quarry.js';
 import { tankard, tipCup } from './field-brew.js';
 import { dove, kindleSun, scatterDown } from './field-choir.js';
 import { bite, viperDart, willowSeed } from './field-serpent.js';
@@ -30,6 +31,7 @@ export function drawWindup(f, hero, hand, t, rigged = false, offhand = null) {
   if (!paint) return;
   const a = hero.facing, q = f.reduced ? .5 : t;
   const alpha = .24 + .76 * t;
+  if (hero.key==='scott') return loadStone(f,hand,a,q,alpha,hero.spells?.faultT>0);
   if (hero.key==='john') return tipCup(f,hand,a,q,alpha,hero.spells?.brewHits || 0);
   if (hero.key==='aaron') return kindleSun(f,hand,a,q,alpha);
   if (hero.key==='nightshed') return willowSeed(f,hand,a,q,alpha);
@@ -116,17 +118,6 @@ function fletched(f, p, a, paint) {
   glint(f,p,.19,paint.light,.65,.42);
 }
 
-function splinteredStone(f, p, a, paint) {
-  const edge = offset(p,a,.37,0,.05);
-  shard(f, offset(p,a,-.45), edge, .36, paint, 1, .39);
-  for (let i = 0; i < 4; ++i) {
-    const q = offset(p, a, -.22 * i, (i % 2 ? .21 : -.27), .09 * Math.cos(i));
-    const root = offset(q,a,-.17);
-    shard(f,root,offset(q,a,.17),.19/(i+1),paint);
-    streak(f.light, lift(q,.12),offset(q,a,.16,0,.21),.041,paint.accent,.96);
-  }
-}
-
 export { flame } from './field-dawn.js';
 
 export function wing(f, root, a, side, size, paint, alpha) {
@@ -143,7 +134,7 @@ function projectileHead(f, key, p, a, paint, q, focus) {
   if (key==='alexander') return brassBolt(f,p,a,focus);
   if (key==='tynor') return antlerArrow(f,p,a);
   if (key==='sniper') return fletched(f,p,a,paint);
-  if (key === 'scott') return splinteredStone(f,p,a,paint);
+  if (key==='scott') return capstone(f,p,a,q,focus);
   const turn = f.reduced ? 0 : q * TAU;
   if (key === 'lina') {
     fireSeed(f,p,a,q);
@@ -257,12 +248,8 @@ export function drawContact(f, cue, t) {
   else if (key==='aaron') scatterDown(f,p,yaw,f.reduced ? .35 : t,alpha);
   else if (key === 'nightshed') bite(f,p,yaw,f.reduced ? .42 : t,alpha);
   else if (key === 'lina') flashover(f,p,yaw,f.reduced ? .43 : t,alpha);
-  else if (key === 'scott') {
-    for (let i = 0; i < 4; ++i) {
-      const root = offset(p,i*1.62,.3+out(t)*.62,0,.23*alpha);
-      shard(f,root,offset(root,i*1.62,.34,0,.26),.14*alpha,col,alpha);
-    }
-  } else if (key === 'rowan') {
+  else if (key==='scott') rockContact(f,cue,f.reduced ? .71 : out(t),alpha);
+  else if (key === 'rowan') {
     blossomImpact(f,p,t,alpha);
   }
 }
