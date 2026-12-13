@@ -108,6 +108,61 @@ test('a capture pays the visible captains inside the ring once, then a quiet pos
   }
 });
 
+const levelFourXp = xpForLevel(1) + xpForLevel(2) + xpForLevel(3);
+test('each captain earns capture XP at the level they had before taking the banner', () => {
+  for (const seat of [0, 2]) {
+    const g = openPosts(), site = g.conquest.sites[1];
+    const [claimant, ally] = g.heroes.slice(seat, seat + 2);
+    place(claimant, site);
+    place(ally, site, site.radius);
+    g.addXp(claimant, levelFourXp - 25);
+    g.addXp(ally, levelFourXp);
+    advanceConquest(g, CAPTURE_SECONDS - SIM_DT);
+    assert.equal(site.owner, null);
+    const copy = arena('vesper', JSON.parse(JSON.stringify(g.snapshot())));
+    for (const game of [g, copy]) {
+      advanceConquest(game, SIM_DT);
+      assert.equal(game.conquest.sites[1].owner, seat >> 1);
+      const team = game.heroes.slice(seat, seat + 2);
+      assert.deepEqual(team.map(h => [h.level, h.xp]), [[4, 0], [4, 40]]);
+      advanceConquest(game, CAPTURE_SECONDS);
+      assert.deepEqual(team.map(h => h.xp), [0, 40]);
+    }
+    assert.equal(stateHash(g), stateHash(copy));
+  }
+});
+
+test('field takedowns pay each participant at the right level once per victim cooldown', () => {
+  for (const seat of [0, 2]) for (const killerUnlocks of [true, false]) {
+    const g = openPosts(), target = g.heroes[seat ^ 2];
+    const [killer, helper] = g.heroes.slice(seat, seat + 2);
+    g.addXp(killer, killerUnlocks ? levelFourXp - 24 : levelFourXp);
+    g.addXp(helper, killerUnlocks ? levelFourXp : levelFourXp - 12);
+    g.steps = 776;
+    target.heroRewardStep = 777;
+    g._damageUnit(target, 2, null, helper);
+    const saved = JSON.parse(JSON.stringify(g.snapshot()));
+    const copy = arena('vesper', saved);
+    const finish = game => {
+      game._damageUnit(game.heroes[seat ^ 2], 5000, null, game.heroes[seat]);
+      const event = game.events.find(e => e.type === 'heroElimination');
+      return [event.xp, ...event.assistXp];
+    };
+    for (const game of [g, copy]) {
+      game.steps++;
+      assert.deepEqual(finish(game), killerUnlocks ? [24, 18] : [36, 12]);
+      const team = game.heroes.slice(seat, seat + 2);
+      assert.deepEqual(team.map(h => h.level), [4, 4]);
+      assert.deepEqual(team.map(h => h.xp), killerUnlocks ? [0, 18] : [36, 0]);
+      assert.equal(game.heroes[seat ^ 2].heroRewardStep, game.steps + 1800);
+    }
+    assert.equal(stateHash(g), stateHash(copy));
+    const locked = arena('vesper', saved);
+    assert.deepEqual(finish(locked), [0, 0]);
+    assert.equal(locked.heroes[seat ^ 2].heroRewardStep, 777);
+  }
+});
+
 test('one skirmish reward covers both approaches, skips the opening and stops at level 4', () => {
   const g = openPosts();
   const [west, ally, east, hidden] = g.heroes;
