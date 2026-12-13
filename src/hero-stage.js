@@ -37,7 +37,7 @@ const clearance = {
   lina: [1.55, 2.70, -0.05, 0.25],
   nightshed: [1.80, 3.00, -0.15, 0.3],
   rowan: [1.45, 2.70, -0.1, 0.2],
-  scott: [1.50, 2.85, -0.05, 0.05],
+  scott: [1.45, 2.75, -0.05, 0.25],
   sniper: [1.40, 2.90, -0.05, 0.05],
   sven: [2.10, 3.20, 0, 0.35],
   tiger: [1.45, 2.85, 0.1, 0.25],
@@ -69,8 +69,11 @@ export function stageFit(node,key) {
 // Choose each archer’s clear side. Near-frontal views separate the
 // marshal’s palm from his beard, Pell’s swing from his shield and
 // Rowan’s blossoming palm from her eyes. Turning Kesh the other way
-// shows both his open jaw and the full sweep of his tail.
-const openingYaw = { sniper:.433, tynor:-.55, draco:-.143, turtle:.22, rowan:-.128, kesh:.748 };
+// shows both his open jaw and the full sweep of his tail. Cairn
+// needs room for the shards that leave his right hand.
+const openingYaw = {
+  sniper:.433, tynor:-.55, draco:-.143, turtle:.22, rowan:-.128, kesh:.748, scott:-.183,
+};
 
 // One shared portrait renderer. The dialog owns its canvas only while open.
 // A turntable parent keeps drag independent from the animation rig's lean.

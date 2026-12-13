@@ -763,7 +763,7 @@ test('Hobb swings his tankard, grounds the keg and releases it only for Barrel R
   dispose(model.node);
 });
 
-test('Scott plants his fists and primes his casting hand after Stonebound', () => {
+test('Cairn plants his fists and primes his casting hand after Stonebound', () => {
   const model=briarfordUnit({hero:true,key:'scott'});
   const stance=point(model,'foot_l').y;
   model.pose({cast:.96,skill:'stonebound'});
@@ -778,8 +778,26 @@ test('Scott plants his fists and primes his casting hand after Stonebound', () =
   model.pose({fault:true,charge:1});
   assert.ok(point(model,'socket_muzzle').z > 1.28);
   assert.ok(part(model,'fault_charge').scale.x > 1);
+  assert.ok(part(model,'rear_seal').scale.x>1.2);
+  assert.ok(part(model,'finger_r_1').rotation.y<-.6);
   model.pose();
   assert.ok(part(model,'fault_charge').scale.x < .01);
+  assert.equal(Math.abs(part(model,'finger_r_1').rotation.y),0);
+  // The elbow used to reverse when the moving shoulder overtook
+  // the fist. Cover the swings and the recovery on the same stride.
+  for(const action of ['attack','hammer','aftershock']){
+    const forearm=part(model,action==='aftershock'?'forearm_l':'forearm_r');
+    const last=forearm.quaternion.clone();
+    for(let frame=0;frame<=28;frame++){
+      const t=frame/60;
+      const state=action!=='attack'?{skill:action,cast:Math.max(0,1-t/.46)}:
+        t<.18?{charge:t/.18}:{recovery:1-(t-.18)/.31};
+      model.pose({...state,move:1,phase:.25+1.91*t,time:1.25+t});
+      if(frame)assert.ok(forearm.quaternion.angleTo(last)<.55);
+      assert.ok(forearm.scale.y<1.01);
+      last.copy(forearm.quaternion);
+    }
+  }
   dispose(model.node);
 });
 
