@@ -2,7 +2,7 @@
 // Draw the same release effects at the moving sockets, plus a small cast
 // motif for each hero. The practice field shows the full targeting area.
 import * as THREE from 'three';
-import { FIELD_PAINT } from './field-combat-art.js';
+import { FIELD_PAINT, castSocket } from './field-combat-art.js';
 import { drawWindup, drawRelease, blossom, wing, flame, splinters } from './field-attacks.js';
 import { FieldAudio } from './field-audio.js';
 import { FieldStrokes, TAU, offset, lift, glint, glow, point, shard, sweep, streak } from './field-strokes.js';
@@ -151,11 +151,11 @@ export function stageEffects(scene, pivot, hero, audio, preference) {
       brush.begin({ motionPreference:preference, game:{ time:elapsed } }, () => true);
       if (active && FIELD_PAINT[key]) {
         const angle = actor.facing = pivot.rotation.y;
-        const socket = action === 'attack' || clip?.heldShot ? weapon : magic;
+        const skill = clip?.skill || pose.skill;
+        const socket = action === 'attack' || castSocket(key,skill) === 'muzzle' ? weapon : magic;
         if (socket) socket.getWorldPosition(pos);
         else pos.set(-.36, 1.25, .32);
         if (action === 'cast') {
-          const skill = clip?.skill || pose.skill;
           const ability = hero.abilities.find(a => a.key === skill);
           const delay = clip?.second || clip?.delay;
           if (delay >= .2 && elapsed < delay) countdown(brush,key,elapsed/delay);
