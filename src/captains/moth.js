@@ -1,0 +1,340 @@
+import { figure, reach } from './rig.js';
+import { fabricJoint, joint, shade, blend, mix, sides, TAU } from './sculpt.js';
+import { face, lock } from './faces.js';
+import { gem, gloves, gold, sun } from './tailor.js';
+import { star, crystal } from './inlays.js';
+import { flower, jasmine, leaf } from './botany.js';
+import { filament } from './silk.js';
+
+const wisteria=0x9a77bd, lavender=0xb99cda, cream=0xffe3b4, shell=0xfff1de;
+const wine=0x542e6f, night=0x332051, mauve=0xb460a3, peach=0xe89e83;
+const moon=0xffdfa3, white=0xffedea, skin=0xd8a7d7, hair=0xe1cfea;
+
+const forewing=[
+  [.013,.026],[.062,.192],[.236,.413],[.501,.627],[.812,.747],[1.052,.792],
+  [1.217,.788],[1.218,.691],[1.178,.533],[1.164,.374],[1.112,.216],[1.071,.089],
+  [.956,-.031],[.823,-.084],[.665,-.126],[.421,-.114],[.202,-.077],
+];
+const hindwing=[
+  [.021,.014],[.167,.089],[.408,.116],[.669,.081],[.819,-.038],[.936,-.17],
+  [1.007,-.284],[.946,-.489],[.862,-.617],[.703,-.703],[.691,-.869],
+  [.749,-1.089],[.639,-1.011],[.543,-.754],[.321,-.647],[.209,-.601],[.096,-.436],[.037,-.241],
+];
+
+// A crescent in the XY plane. Both edges terminate at the same horns,
+// with the interior scooped out toward the lit side of the crescent.
+function moonMark(layer,center,r,place,shadeA,shadeB) {
+  const rim=[];
+  for(let i=0;i<=8;i++) {
+    const t=i/8;
+    const x=center[0]+r*Math.sin(t*Math.PI);
+    const y=center[1]+r*Math.cos(t*Math.PI);
+    rim.push([
+      place(x,y,shadeA),
+      place(center[0]+r*Math.sin(t*Math.PI)*.36,y,shadeB),
+    ]);
+  }
+  layer.patch(shadeA,rim);
+}
+
+function vane({paint},s,pivot,high) {
+  const {cloth,metal,light}=paint(pivot);
+  const rim=high?forewing:hindwing;
+  const cx=high?.766:.562,cy=high?.353:-.339;
+  const place=(x,y,c,offset=0)=>{
+    const curl=.094*Math.sin(x*3.126)-.082*y+.061*Math.sin(y*4.06)-.071*x*x;
+    return [x*s,y,curl+offset,c];
+  };
+  const ring=(t,c,k=0)=>rim.map(([x,y],i)=>{
+    const vein=i%2?1.126:.837;
+    const light=high&&i<6?blend(c,wine,.36):c;
+    return place(mix(cx,x,t),mix(cy,y,t),shade(light,vein),k);
+  });
+  cloth.patch(wisteria,[
+    ring(.002,night),ring(.269,wine),ring(.391,wisteria),ring(.593,high?cream:lavender),
+    ring(.717,high?shell:cream),ring(.811,high?peach:cream),ring(.846,mauve),ring(.93,wine),
+    ring(.956,high?cream:wisteria),ring(1,night),
+  ],{closed:true,flip:s<0});
+  const border=rim.slice(0,high?7:5).map(([x,y],i)=>{
+    const [u,v,z]=place(x,y,night);
+    return [u,v,z,.047-.006*i,.038-.004*i,i%2?wine:night];
+  });
+  cloth.tube(night,border,5,{axis:[0,0,1]});
+  // Curved gold veins fan out from the leading edge. Irises and veins
+  // are inlaid on both sides of the flapping wings.
+  for(const front of sides){
+    const placeMark=(x,y,c)=>place(x,y,c,front*.038);
+    const dots=(r,c,z)=>Array.from({length:10},(_,j)=>{
+      const a=TAU*j/10;
+      return place(cx+Math.sin(a)*r,cy+Math.cos(a)*r*.951,c,front*z);
+    });
+    cloth.patch(night,[dots(.004,night,.016),dots(.127,wine,.021),dots(.164,moon,.021),
+      dots(.194,peach,.021)],{closed:true,flip:s*front<0});
+    moonMark(light,[cx,cy],.117,placeMark,gold,sun);
+    for(const i of (high?[3,5,7,9,11,13,15]:[4,6,8,11,14,16])) {
+      const [x,y]=rim[i];
+      const point=(t,w,c)=>{
+        const ux=mix(cx,x,t),uy=mix(cy,y,t);
+        const angle=Math.atan2(y-cy,x-cx);
+        return place(ux-w*Math.sin(angle),uy+w*Math.cos(angle),c,front*.024);
+      };
+      const begin=high?.493:.514;
+      cloth.triangle(peach,point(begin,.002,wine),point(.838,.009,mauve),point(.828,-.008,peach));
+      metal.triangle(gold,point(.913,.017,moon),point(.883,-.019,moon),point(.856,.008,white));
+      cloth.triangle(cream,point(.846,.017,moon),point(.861,-.018,cream),point(.961,0,shell));
+    }
+  }
+}
+
+function wings(rig) {
+  const {body,before}=rig;
+  for(const s of sides){
+    const upper=fabricJoint(body,s>0?'upper_wing_l':'upper_wing_r',s*.073,.488,-.19);
+    const lower=fabricJoint(body,s>0?'lower_wing_l':'lower_wing_r',s*.059,.412,-.26);
+    vane(rig,s,upper,true);
+    vane(rig,s,lower,false);
+    before.push(({time,wind,strike,step,walk,spell,surge,down,motion,skill})=>{
+      const stroke=time*6.161;
+      const lift=Math.sin(stroke)*motion;
+      const lag=Math.sin(stroke-.631)*motion;
+      const raise=skill==='moonwake'?spell:0;
+      const fold=skill==='silk_stream'?spell:0;
+      upper.rotation.set(.031-.193*step+.052*lag+.126*strike-.117*down,
+        s*mix(.411+.341*lift+.139*step+.315*wind-.239*strike-.281*surge+.271*fold,.068,down),
+        s*(.019+.084*lag+.099*raise+.041*spell-.116*step-.148*strike-.223*down)+.061*walk);
+      lower.rotation.set(.061+.119*lag+.186*step-.139*down,
+        upper.rotation.y+s*mix(.158+.126*(lag-lift)+.051*step+.026*fold,.081,down),
+        s*(.044+.097*lift+.156*raise-.199*step-.146*strike-.166*down)+.081*walk);
+    });
+  }
+}
+
+function curls(rig) {
+  const {head,paint,before}=rig;
+  face(rig,{skin,iris:0x7560d8,brow:wine,mouth:0xb14572,square:-.091,
+    lash:1.148,nose:.831,arch:.063,smile:.017,lipWidth:.841,gentle:1,ears:false});
+  const {cloth,light}=paint(head);
+  cloth.stack(wisteria,[
+    [-.183,.241,.137,-.128],[-.091,.303,.183,-.096],[.081,.301,.241,-.086],
+    [.174,.289,.239,-.028,0,hair],[.257,.233,.221,-.021,0,hair],[.314,.102,.139],
+  ],12);
+  for(const s of sides) {
+    for(let i=0;i<5;i++) {
+      const x=(.077+i*.022), y=-.052-.013*Math.cos(i*2.134);
+      const point=(u,v)=>[x*s+u,y+v,.247-x*.277];
+      light.facet(i%2?moon:white,[point(-.006,0),point(0,.01),point(.006,0),point(0,-.009)],
+        [x*s,y,.251-x*.275]);
+    }
+    cloth.tube(wine,[[s*.104,.048,.242,.005],[s*.142,.049,.226,.013],
+      [s*.18,.067,.208,.007],[s*.191,.084,.203,.002]],4);
+    for(let i=0;i<3;i++) {
+      lock(cloth,i===1?hair:white,[
+        [s*(.013+i*.043),.228,.176-i*.036,.054],[s*.062,.28,.161-i*.071,.071],
+        [s*.137,.247,.171-i*.062,.085],[s*(.208+i*.023),.171+i*.047,.149-i*.079,.079],
+        [s*(.267+i*.013),.094,.097-i*.101,.073],[s*.276,.021,.094-i*.106,.058],
+        [s*.248,-.032,.144-i*.113,.052],[s*.244,-.111,.129-i*.103,.048],
+        [s*.292,-.159,.117-i*.083,.043],[s*.307,-.211,.144-i*.071,.021],
+        [s*.283,-.241,.161-i*.063,.004],
+      ]);
+    }
+    lock(cloth,shell,[
+      [s*.092,.212,.191,.043],[s*.178,.151,.171,.055],[s*.216,.072,.181,.031],
+      [s*.254,.006,.132,.032],[s*.219,-.058,.167,.021],[s*.196,-.114,.153,.002],
+    ]);
+    const plumes=fabricJoint(head,s>0?'ear_l':'ear_r',s*.204,-.064,.026);
+    const tuft=paint(plumes).cloth;
+    for(let i=0;i<4;i++) {
+      const rim=[0xad88c8,0xffdfad,shell];
+      leaf(tuft,rim[Math.min(2,i)],[0,0,0],[s*(.184+i*.034),-.22+i*.069,-.016*i],
+        .066,[s*.161,.461,1],.33);
+    }
+    flower(rig,head,s*.269,.16,.151,.104,{palette:jasmine,pitch:-.452,yaw:s*.659});
+    const antenna=joint(head,s>0?'feeler_l':'feeler_r',s*.114,.228,.087);
+    const branch=paint(antenna);
+    const bow=(t,u=0)=>[s*(.184*t+.134*t*t+u),.456*t-.116*t*t-u*.64,.063*t];
+    branch.metal.tube(gold,Array.from({length:7},(_,i)=>[...bow(i/6),.022-i*.003]),5);
+    for(let i=1;i<11;i++) {
+      const t=i/11;
+      const fork=.018+.061*Math.sin(t*Math.PI);
+      for(const side of sides) {
+        const u=side*fork;
+        branch.light.triangle(moon,[...bow(t-.034),gold],[...bow(t+.088,u),white],[...bow(t+.024),moon]);
+      }
+    }
+    before.push(({step,walk,time,motion,wind,spell,down})=>{
+      plumes.rotation.z=s*(.078+.113*spell-.214*step)+.08*walk;
+      antenna.rotation.set(-.436*step+.046*Math.sin(time*4.111)*motion-.213*wind+.123*spell,
+        s*.136*step,s*(.194+.077*Math.cos(time*3.244+s)*motion-.186*spell-.469*down)+.081*walk);
+    });
+  }
+  for(const s of sides) {
+    const tendril=fabricJoint(head,'tendril',s*.219,-.107,-.046);
+    const strand=paint(tendril).cloth;
+    lock(strand,hair,[[0,.021,.086,.064],[s*.046,-.081,.184,.061],
+      [s*.025,-.189,.244,.049],[s*.048,-.264,.269,.043],[s*.063,-.334,.258,.041],
+      [s*.016,-.421,.176,.029],[s*.038,-.461,.153,.017],[s*.089,-.427,.161,.002]]);
+    before.push(({step,walk,wind,spell,breath})=>{
+      tendril.rotation.set(.021+.26*step-.117*spell,-s*.041,s*.137+.166*walk+.061*breath+.131*wind);
+    });
+  }
+  const mane=fabricJoint(head,'silk_curls',0,.097,-.143);
+  const locks=paint(mane).cloth;
+  for(let i=-3;i<=3;i++){
+    const x=i*.071,t=Math.abs(i)/3;
+    lock(locks,i%2?wisteria:hair,[
+      [x,.131,-.031,.061],[x*1.11,.027,-.118,.097],[x*1.37,-.112,-.097,.09],
+      [x*1.278,-.264,-.183,.104],[x*1.47,-.37,-.231,.07],
+      [x*1.183,-.574+t*.098,-.168,.059],[x*1.419,-.648+t*.157,-.244,.021],
+      [x*1.264,-.57+t*.123,-.301,.002],
+    ]);
+  }
+  for(const s of sides) {
+    lock(locks,hair,[[s*.176,.113,-.081,.061],[s*.212,.016,-.188,.076],
+      [s*.126,-.076,-.219,.066],[s*.051,-.08,-.206,.051],[0,-.094,-.224,.023]]);
+    lock(locks,shell,[[s*.051,.14,-.077,.061],[s*.028,.023,-.161,.077],
+      [s*.064,-.073,-.234,.054],[s*.118,-.19,-.226,.051],[s*.164,-.264,-.207,.023]]);
+  }
+  for(let i=0;i<3;i++){
+    flower(rig,mane,(i-1)*.183,-.119-.076*Math.abs(i-1),-.258,.081,{palette:jasmine,yaw:Math.PI});
+  }
+  star(light,moon,.021,.147,.226,.023,.043);
+  lock(cloth,shell,[[.116,.231,.157,.064],[.074,.267,.199,.07],[.027,.293,.204,.057],
+    [-.036,.284,.231,.046],[-.066,.258,.241,.039],[-.077,.207,.251,.028],
+    [-.071,.163,.244,.018],[-.102,.13,.211,.001]]);
+  before.push(({walk,step,time,motion,spell})=>{
+    mane.rotation.x=.121+.211*step+.197*spell;
+    mane.rotation.z=.106*Math.cos(time*2.781)*motion+.166*walk;
+  });
+}
+
+function silk(rig) {
+  const {paint,pair,build,before,body,pelvis,livery}=rig;
+  const {cloth,metal,light}=paint(body);
+  cloth.stack(wine,[
+    [-.036,.241,.19],[.051,.213,.179],[.188,.179,.137],[.349,.257,.197,.021],
+    [.439,.253,.178,.011,0,wisteria],[.497,.246,.169],[.568,.133,.1],
+    [.691,.096,.096,0,0,skin],
+  ],10);
+  for(const s of sides) {
+    metal.tube(gold,[
+      [s*.136,.521,.124,.027],[s*.147,.442,.211,.021],
+      [s*.059,.321,.234,.033],[s*.09,.218,.146,.019],[0,.086,.178,.012],
+    ],4);
+  }
+  gem(metal,gold,0,.354,.244,.111,.131,.038);
+  gem(metal,night,0,.354,.266,.088,.111,.031);
+  moonMark(light,[0,.364],.083,(x,y,c)=>[x,y,.304,c],moon,white);
+  cloth.stack(livery.flag,[[.001,.231,.193],[.036,.243,.211],[.107,.221,.184],
+    [.12,.211,.172,0,0,gold]],10,{warp(p,a){p[1]+=.033*Math.sin(a+.319);}});
+  gem(light,livery.gem,0,.073,.219,.042,.06,.021,4);
+  const skirt=fabricJoint(pelvis,'petal_skirt',0,.049,0);
+  const fabric=paint(skirt).cloth;
+  fabric.stack(wisteria,[
+    [-.613,.391,.371,-.119,0,wine],[-.563,.406,.381,-.103,0,peach],
+    [-.514,.384,.336,-.086,0,cream],[-.283,.323,.306,-.031],[-.046,.219,.191],
+  ],14,{warp(p,a,i,j){
+    p[1]+=(.229*Math.cos(a)+.061*(j%2))*(1-i*.25);
+    p[3]=shade(p[3],j%2?.677:1.094);
+  }});
+  for(let i=0;i<10;i++){
+    const a=TAU*i/10,x=Math.sin(a),z=Math.cos(a);
+    leaf(fabric,i%2?shell:lavender,[x*.224,0,z*.183],
+      [x*.416,-.429+.147*z,z*.442-.039],.16,[x,.161,z],.471);
+  }
+  before.push(({step,walk,spell,time,motion,wind})=>{
+    skirt.rotation.set(.038+.423*step+.073*spell,.048*Math.sin(time*2.72)*motion-.139*walk,.107*walk);
+    skirt.scale.set(1+.338*spell+.171*wind,1,1+.33*spell);
+  });
+  const {upper:u,fore:l,shin:k,thigh:t}=build;
+  for(const {arm,fore,thigh,shin,foot,s} of pair) {
+    const a=paint(arm),b=paint(fore);
+    a.cloth.stack(cream,[[-u-.044,.061],[-u,.08,undefined,0,0,mauve],
+      [-.164,.118],[-.099,.123,undefined,0,0,livery.flag],[.078,.119]],7);
+    for(let i=0;i<5;i++){
+      const angle=TAU*i/5,x=Math.sin(angle),z=Math.cos(angle);
+      leaf(a.cloth,i%2?cream:shell,[0,.074,0],[s*.101+x*.178,-.164+s*.073*x,z*.181],.1,[x,.75,z]);
+    }
+    for(let i=0;i<3;i++) {
+      const x=s*.047*i;
+      leaf(a.metal,i===1?moon:gold,[x*.46,.039,.091],[s*.082+x,-.107+i*.024,.148-i*.015],
+        .033,[s*.407,.461,1],.253);
+    }
+    b.cloth.stack(lavender,[[-l,.081,undefined,0,0,gold],[-l+.073,.089],
+      [-.122,.097,undefined,0,0,shell],[-.067,.124],[.026,.076]],7);
+    paint(thigh).cloth.stack(wine,[[-t-.029,.066],[-t+.051,.096],[-.166,.13],[.036,.106]],6);
+    paint(shin).cloth.stack(wisteria,[[-k-.034,.061],[-k+.046,.066],[-.161,.099],
+      [-.091,.11,undefined,0,0,cream],[.033,.083]],6);
+    paint(foot).cloth.stack(wine,[[-.117,.063,.121,.119,0,gold],[-.07,.087,.159,.097],
+      [.005,.083,.121,.013],[.062,.068,.077,-.009]],6);
+    gem(paint(foot).metal,gold,0,.013,.148,.034,.066,.047,4);
+  }
+  gloves(rig,{palm:skin,fingers:skin,cuff:gold,open:[1],width:.797});
+}
+
+function spindle(rig) {
+  const {paint,before,right,left}=rig;
+  const staff=joint(right.hand,'weapon');
+  const {metal}=paint(staff);
+  metal.stack(gold,[[-.317,.007],[-.241,.076],[-.132,.046],[.108,.041],[.27,.028]],7);
+  const spool=joint(staff,'spindle',0,.292,0);
+  const core=paint(spool);
+  core.cloth.stack(lavender,[[-.147,.084],[-.129,.127],[-.059,.134,undefined,0,0,shell],
+    [.109,.121,undefined,0,0,hair],[.161,.047,undefined,0,0,peach]],8,{
+    warp(p,a,i){if(i>1&&i<4)p[1]+=.038*Math.sin(a*2);},
+  });
+  for(const s of sides)core.metal.stack(gold,[
+    [s*.119,.157],[s*.147,.154,undefined,0,0,moon],[s*.187,.069],
+  ],8);
+  crystal(core.light,[lavender,wine,white],0,.294,0,.079,.149);
+  joint(staff,'socket_muzzle',0,.641,0);
+  const bobbin=joint(left.hand,'stitch',0,.163,.096);
+  star(paint(bobbin).light,moon,0,0,0,.118,.166);
+  joint(bobbin,'socket_ability',0,0,0);
+  const tip=(point,hand,y,z)=>point.set(0,y,z).applyQuaternion(hand.quaternion).add(hand.position);
+  filament(rig,p=>tip(p,right.hand,.279,.126),p=>tip(p,left.hand,.163,.096),{color:moon,sag:.146});
+  before.push(({time,motion,wind,strike,spell,surge,down})=>{
+    spool.rotation.y=time*2.782*motion-wind*1.637+strike*1.33+spell*3.34;
+    bobbin.scale.setScalar((.813+.192*Math.sin(time*3.24)*motion+.517*spell+.351*surge)*(1-down));
+  });
+}
+
+function dance({body,pelvis,head,pair,left,right,build,before}) {
+  before.push(({time,motion,walk,step,skill,wind,strike,spell,surge,loose,down})=>{
+    const stitch=skill==='moon_stitch'?spell:0;
+    const ribbon=skill==='silk_stream'?spell:0;
+    const call=spell-ribbon-stitch;
+    const lift=Math.sin(time*6.161-1.21)*motion*.052+.107*call+.065*wind-.063*strike;
+    const turn=Math.sin(time*2.78)*motion;
+    body.position.y=pelvis.position.y=build.hip+lift;
+    body.rotation.y+=.119-.647*wind+.561*strike-.142*stitch+.203*ribbon;
+    body.rotation.x+=-.026-.183*wind+.209*strike-.136*call+.158*ribbon;
+    head.rotation.y-=.736*body.rotation.y;
+    head.rotation.x-=.063+.141*call;
+    for(const {foot,s} of pair){
+      const fly=1-down;
+      foot.position.set(s*(.086+.019*turn),build.ankle+fly*(.267+lift*.477+.052*s+.089*step),
+        s*.139+(.117*walk-.166*step-.042)*fly);
+      foot.rotation.x=.679*fly;
+    }
+    reach(right.hand,-.451-.088*walk-.159*wind+.213*strike-.268*call+.169*ribbon+.207*stitch,
+      1.148+lift+.036*turn+.162*wind+.161*strike+.301*call+.104*ribbon-.156*stitch,
+      .359+.087*walk-.153*wind+.387*strike+.138*ribbon+.181*stitch,
+      .236+.158*walk-.32*wind+1.063*strike+.681*ribbon+.419*stitch,
+      .219-.319*wind+.017*strike+.216*ribbon,.317+.113*turn-.344*strike-.454*stitch+.294*call);
+    reach(left.hand,.421+.061*walk-.222*wind+.121*strike+.316*call-.198*ribbon-.129*stitch,
+      1.118+lift-.074*turn+.242*wind+.254*call+.279*surge+.067*ribbon+.093*stitch,
+      .413-.09*walk+.071*wind-.214*strike+.241*ribbon+.137*stitch+.051*loose,
+      -.173-.084*walk-.247*wind-.365*call+.231*ribbon+.184*stitch,-.414+.359*call,.171*wind-.121*surge);
+  });
+}
+
+export function moth(foe) {
+  const rig=figure('vesper',foe,{hip:.993,span:.266,shoulder:.478,neck:.824,
+    upper:.359,fore:.362,thigh:.408,shin:.419,ankle:.112,stance:.137,scale:1.026});
+  wings(rig);
+  curls(rig);
+  silk(rig);
+  spindle(rig);
+  dance(rig);
+  return rig.finish();
+}

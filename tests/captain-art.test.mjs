@@ -174,3 +174,26 @@ test('Torren guards first and slams the bell rim to floor height on delayed impa
   assert.ok(point(ram,'socket_ability').x > .66);
   dispose(ram.node);
 });
+
+test('Vesper keeps her silk attached as her hands and four wings change pose', () => {
+  const weaver=briarfordUnit({hero:true,key:'vesper'});
+  const wing=part(weaver,'upper_wing_l');
+  const lag=part(weaver,'lower_wing_l');
+  weaver.pose({time:.254});
+  const narrow=wing.rotation.y;
+  weaver.pose({time:.764});
+  assert.ok(narrow > wing.rotation.y + .5);
+  assert.ok(lag.rotation.y > wing.rotation.y);
+  for(const input of [
+    {time:.13}, {move:1,phase:.87}, {charge:1}, {recovery:.41},
+    {cast:.62,skill:'moon_stitch'}, {cast:.62,skill:'moonwake'}, {cast:.62,skill:'silk_stream'},
+  ]) {
+    weaver.pose(input);
+    const tip=part(weaver,'thread_7').localToWorld(new THREE.Vector3(0,1,0));
+    assert.ok(tip.distanceTo(point(weaver,'socket_ability')) < 1e-6);
+    const first=point(weaver,'thread_0');
+    const spindle=part(weaver,'weapon').localToWorld(new THREE.Vector3(0,.279,.126));
+    assert.ok(first.distanceTo(spindle) < 1e-6);
+  }
+  dispose(weaver.node);
+});
