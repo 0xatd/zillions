@@ -2,7 +2,7 @@
 // timed zones and travelling waves. The short queue below is solely for the
 // follow-through of events that actually happened in this viewer's sight.
 import * as THREE from 'three';
-import { FIELD_PAINT, carriedField, castMotionSeconds } from './field-combat-art.js';
+import { FIELD_PAINT, carriedField, castMotionSeconds, guardAim } from './field-combat-art.js';
 import { drawWindup, drawProjectile, drawRelease, drawContact } from './field-attacks.js';
 import { fieldWidthScale } from './field-zones.js';
 import { reliefScout } from './field-marshal.js';
@@ -15,7 +15,7 @@ import { HitFeedback, heroContactPoint } from './hit-feedback.js';
 import { heroAbility } from './hero-abilities.js';
 
 const CUE_LIMIT = 56;
-const cueSeconds = { weavehit:.37, heat:.39, fleececharge:.28, nightshedEssence:.68, shot:.38 };
+const cueSeconds = { fracturemark:.32, weavehit:.37, heat:.39, fleececharge:.28, nightshedEssence:.68, shot:.38 };
 const fieldTypes = new Set([
   'herorelease','heroimpact','spellhit','cast','stride','shot','groundstrike',
   'grenade','fortify','mend','summon','brewzone','stealth','weavehit','shieldproc',
@@ -66,6 +66,11 @@ function arrival(app, source, target, rival) {
     const contact = heroContactPoint({ targetKind:'building', targetSize:target.size,
       fx:source.x, fz:source.z, tx:target.cx, tz:target.cz });
     x = contact.tx; z = contact.tz;
+  }
+  const guard = guardAim(target);
+  if (guard) {
+    const center = point(x,app.map.groundY(x,z)+guard.height,z);
+    return offset(center,heading(source,center),-guard.front);
   }
   const y = building ? 1.52 : (target.hero ? 1.28 : rival ? .82 : .73) + (target.def?.airHeight || 0);
   return point(x, app.map.groundY(x,z)+y, z);
@@ -199,11 +204,12 @@ export function consumeFieldEvent(app, e, vision) {
       info.range = ability.range;
       info.halfAngle = ability.halfAngle;
     }
-    const muzzle = spell==='shrapnel' || spell==='bell_quake' || spell==='trueflight';
+    const arrow = key==='tynor' && spell==='faultline';
+    const muzzle = arrow || spell==='shrapnel' || spell==='bell_quake' || spell==='trueflight';
     const hand = handPoint(app,hero,p,yaw,muzzle ? 'muzzle' : 'ability');
-    if (spell === 'shrapnel' || spell === 'thorn_seed' || spell==='trueflight' || spell==='briar_snare') {
+    if (arrow || spell === 'shrapnel' || spell === 'thorn_seed' || spell==='trueflight' || spell==='briar_snare') {
       const fx = fieldMagic(app);
-      const volley = hero.spells?.effects?.find(v=>v.key === spell && v.delay>0 && !fx.launch.has(v));
+      const volley = hero.spells?.effects?.find(v=>v.key === spell && (arrow || v.delay>0) && !fx.launch.has(v));
       if (volley) fx.launch.set(volley,hand);
     }
     const aim = aimed && visible(e.targetX,e.targetZ) ? ground(e.targetX,e.targetZ) : null;
@@ -233,7 +239,8 @@ export function consumeFieldEvent(app, e, vision) {
     const rec = app.unitMeshes?.get(id);
     if (rec && !hero.dead && spell!=='trueflight') rec.channelShot = {t:.31,yaw};
   }
-  if (e.type==='shot') info.height = (target ? 1.26 : .81)+(e.targetAirHeight || 0);
+  const guard = e.targetId==null || target ? null : guardAim(game.zombies.find(u=>u.id===e.targetId));
+  if (e.type==='shot') info.height = (target ? 1.26 : guard?.height ?? .81)+(e.targetAirHeight || 0);
   const fx = fieldMagic(app);
   if (e.type === 'heroimpact' || e.type === 'spellhit') {
     const basic = e.type === 'heroimpact';
@@ -255,8 +262,9 @@ export function consumeFieldEvent(app, e, vision) {
       try { app.audio.hitConfirm(strong); }
       finally { app.audio.eventGain = prior; }
     }
-    const chest = lift(p,(target ? 1.28 : e.targetKind === 'building' ? 1.52 : .78) + (e.targetAirHeight || 0));
-    const hit = from ? offset(chest,yaw,target ? -.43 : -.18) : chest;
+    const height = target ? 1.28 : e.targetKind==='building' ? 1.52 : guard?.height ?? .78;
+    const chest = lift(p,height+(e.targetAirHeight || 0));
+    const hit = from ? offset(chest,yaw,target ? -.43 : -(guard?.front ?? .18)) : chest;
     if (basic) {
       const melee = e.kind === 'melee';
       if ((key==='turtle' || key==='corvin' || key==='torren' || key==='kesh') && melee && from) {
@@ -295,6 +303,11 @@ export function consumeFieldEvent(app, e, vision) {
     }
   }
   if (e.type === 'nightshedEssence' && (hidden || hero.dead || !visible(hero.x,hero.z))) return true;
+  if (key==='tynor' && (e.type==='fracturemark' || e.type==='fractureburst')) {
+    info.height = target ? 1.31 : guard?.height ?? .83;
+    info.crossed = !!e.crossedBand;
+    sound(p,e.type==='fracturemark' ? 'mark' : info.crossed ? 'crossed' : 'split','fracture_rounds');
+  }
   if (e.type==='weavehit') sound(p,'strike');
   if (e.type==='thread' || e.type==='heat') {
     info.recipient = hero.id;

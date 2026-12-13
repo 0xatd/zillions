@@ -180,3 +180,108 @@ export const compassScore = {
     },
   },
 };
+
+// Lorn tunes two strings a fifth apart. A stopped note returns at a
+// higher octave when a split mark breaks across a range boundary.
+export function hartRelease(s) {
+  s.knock(0,.117,.078,178);
+  s.pluck(.003,.182,.104,220,.984);
+  s.pluck(.016,.171,.093,330,.981);
+  s.air(.008,.156,.07,2070,3130,.016,1.8);
+  s.air(.029,.196,.041,1105,742,.047,6.4);
+  s.tone(.015,.187,.066,283,342,.014);
+}
+
+export function hartContact(s) {
+  s.air(0,.084,.093,2530,627,.003);
+  s.knock(.002,.162,.106,231);
+  s.pluck(.003,.097,.088,438,.969);
+  s.tone(.014,.093,.073,330,122);
+}
+
+function clink(s,at,note,gain) {
+  s.ring(at,.28,gain,note,4,.004);
+  s.bell(at,.19,gain*.64,note*1.98,1.51);
+  s.knock(at,.064,gain*.57,note*.32);
+}
+
+function crack(s,crossed) {
+  s.air(.018,.29,.073,2840,844,.009);
+  s.pluck(.029,.217,.094,196,.968);
+  s.tone(.02,.251,.092,173,69);
+  clink(s,0,588,.077);
+  if (!crossed) return;
+  s.air(.038,.36,.054,1165,238,.037,2.3);
+  clink(s,.056,880,.088);
+  clink(s,.109,1176,.066);
+  s.ring(.061,.45,.047,294,4,.021);
+  s.thud(.027,.237,.105,101);
+}
+
+export const hartScore = {
+  fracture_rounds: {
+    mark(s) {
+      s.air(.001,.134,.034,2340,1730,.009,2.1);
+      clink(s,.013,440,.067);
+      s.pluck(.035,.147,.07,880,.987);
+    },
+    split(s) { crack(s,false); },
+    crossed(s) { crack(s,true); },
+  },
+  faultline: {
+    cast(s) {
+      s.pluck(0,.19,.112,147,.984);
+      s.pluck(.016,.21,.091,220,.977);
+      s.air(0,.294,.087,193,1940,.028);
+      s.air(.041,.397,.079,858,314,.039,3.4);
+      for (let i=0;i<4;i++) {
+        const at = .014+i*.049;
+        s.knock(at,.083,.084,286-i*30);
+        s.air(at,.042,.051,2470,1130);
+      }
+    },
+    strike(s) {
+      s.air(0,.118,.091,1840,321,.005);
+      s.thud(.005,.172,.109,177);
+      s.pluck(.01,.151,.079,330,.961);
+      s.knock(.015,.138,.084,132);
+    },
+  },
+  phase_brake: {
+    cast(s) {
+      // Ratchet up and stop just before the arrest.
+      for (const [at,note] of [[0,294],[.16,330],[.284,440],[.369,588]]) {
+        s.knock(at,.09,.076,note*.71);
+        s.pluck(at+.003,.138,.069,note,.972);
+        s.air(at,.114,.047,note*5,note*2,.019);
+      }
+      s.tone(.018,.48,.066,147,440,.152);
+      s.air(0,.52,.081,436,2250,.207,3.2);
+    },
+    strike(s) {
+      clink(s,.004,741,.091);
+      s.ring(.008,.41,.077,370,7);
+      s.knock(0,.163,.108,146);
+      s.air(.007,.13,.097,1850,184,.017);
+      s.thud(.012,.134,.093,125);
+    },
+  },
+  compression_well: {
+    cast(s) {
+      s.pluck(0,.21,.117,220);
+      s.horn(.003,.467,.09,147,.41);
+      s.ring(.089,.525,.071,440,9,.125);
+      s.air(.008,.529,.092,2460,247,.203,2.2);
+      s.tone(.006,.431,.079,86,182,.093);
+    },
+    strike(s) {
+      s.air(0,.634,.087,1420,133,.039,2);
+      s.air(.028,.661,.048,738,288,.11,6.2);
+      s.thud(.004,.277,.133,143);
+      s.horn(.04,.71,.073,110,.35);
+      s.ring(.053,.62,.073,220,9,.046);
+      s.ring(.091,.656,.042,660,5,.092);
+      for (let i=0;i<4;i++) s.air(.032+i*.127,.23,.054,1280,440,.039,3.2);
+    },
+  },
+};

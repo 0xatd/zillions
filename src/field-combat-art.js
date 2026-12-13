@@ -28,6 +28,19 @@ export const FIELD_PAINT = {
   kesh:      paint(0x752221, 0xf34a14, 0xffe659, 0xff9225),
 };
 
+// Neutral river guards use different meshes and posture from a foot
+// soldier. Keep strikes on the near shoulder and marks above the head.
+export function guardAim(unit) {
+  const s = unit?.def?.scale || 1;
+  switch (unit?.type) {
+    case 'runner': return { height:.77*s, front:.49*s, mark:1.32*s+.73 };
+    case 'spitter': return { height:.92*s+.19, front:.46*s, mark:1.93*s+.84 };
+    case 'brute':
+    case 'walker': return { height:1.13*s, front:.61*s, mark:1.97*s+.76 };
+    default: return null;
+  }
+}
+
 // A stationary trap can outlive its caster. A carried area would
 // disclose the carrier's exact position if it survived concealment.
 export function carriedField(spell) {

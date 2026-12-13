@@ -1,8 +1,9 @@
-import { FIELD_PAINT, carriedField } from './field-combat-art.js';
+import { FIELD_PAINT, carriedField, guardAim } from './field-combat-art.js';
 import {
   TAU, between, clamp01, glint, glow, heading, lift, offset, out, shard, streak, sweep, variation,
 } from './field-strokes.js';
 import { flame, splinters, wing } from './field-attacks.js';
+import { fracture, hartField, hartStrike, looseTines, splitGem } from './field-hart.js';
 import { boundBriar, flyingBriar, nightthorn, partVeil, splitSnare, theWeave, weaveCut } from './field-weave.js';
 import { burstCompass, compassAim, compassStrike, glassSight, openSight, vault } from './field-compass.js';
 import { breatheFire, caldera, catchHeat, kilnHeart, scorch, vent } from './field-kiln.js';
@@ -75,7 +76,6 @@ function wave(f, e, ability, key, paint, hostile) {
   const p = f.floor(x,z,.32), a = Math.atan2(dx,dz);
   const travel = Math.max(.01, ability.range-e.remaining);
   const tail = Math.min(travel, f.reduced ? .85 : 3.5);
-  const origin = offset(p,a,-tail);
   const turn = f.time * 8;
   const count = f.low ? 5 : 9;
   glow(f,p,r*1.34,paint.main,.6,true);
@@ -103,51 +103,19 @@ function wave(f, e, ability, key, paint, hostile) {
         shard(f,root,tip,.19,paint,1-v*v,.23);
       }
     }
-  } else if (key === 'tynor') {
-    for (const side of [-1,1]) {
-      const tail = offset(origin,a,0,.61*r*side);
-      const start = offset(p,a,-.45,r*side);
-      streak(f.ink,start,tail,.18,paint.main,.79,.036,paint.shade,.17);
-      shard(f,start,offset(p,a,.56),.17,paint);
-      lightning(f,origin,start,paint,.72,side+4,.05);
-    }
-    shard(f,origin,offset(p,a,.73,0,.19),.19,paint,1,.77);
   }
-}
-
-function arcaneWell(f, p, r, paint, strength, gravity) {
-  const twist = f.time * (gravity ? 1.53 : -.91);
-  for (let arm = 0; arm < 3; arm++) {
-    const start = twist+arm*TAU/3;
-    let last = offset(p,start,r*.87);
-    for (let k = 1; k <= 10; k++) {
-      const t = k/10;
-      const next = offset(p,start + t*(gravity?3:-3),r*(.86-.71*t),0,.22*t);
-      streak(f.ink,last,next,.17,paint.main,strength*(.18+t*.48),.174,paint.shade);
-      streak(f.light,last,next,.049,paint.accent,strength*.58,.05);
-      last = next;
-    }
-  }
-  const center = lift(p,.47);
-  shard(f,p,lift(p,1.21),.34,paint,strength);
-  glow(f,center,.94,paint.main,strength*.46);
 }
 
 function ward(f, e, p, paint) {
   const r = e.radius;
   const strength = clamp01(e.t * 2);
   const spin = f.time * .81;
-  switch (e.key) {
-    case 'compression_well':
-      return arcaneWell(f,p,r,paint,strength,e.key==='compression_well');
-    default:
-      if (e.heal) {
-        blessing(f,p,r,f.reduced ? .3 : .34 + .16*Math.sin(spin*3),strength*.83);
-        for (let i = 0; i < 3; i++) {
-          const angle = TAU * i/3 + spin;
-          sweep(f,p,angle,1.4,r*.69,.13,paint,.48*strength,.19);
-        }
-      }
+  if (e.heal) {
+    blessing(f,p,r,f.reduced ? .3 : .34 + .16*Math.sin(spin*3),strength*.83);
+    for (let i = 0; i < 3; i++) {
+      const angle = TAU * i/3 + spin;
+      sweep(f,p,angle,1.4,r*.69,.13,paint,.48*strength,.19);
+    }
   }
 }
 
@@ -193,7 +161,7 @@ function targetSpell(f, game, hero, e, ab, paint, hostile, muzzle) {
   if (!target || target.dead || hiddenByWeave(game,target) || !f.visible(target.x,target.z)) return;
   if (e.key==='nightthorn') return nightthorn(f,target,e);
   if (e.key==='briar_snare') {
-    const to=f.floor(target.x,target.z,(target.hero ? 1.11 : .76)+(target.def?.airHeight || 0));
+    const to=f.floor(target.x,target.z,(target.hero ? 1.11 : guardAim(target)?.height ?? .76)+(target.def?.airHeight || 0));
     return flyingBriar(f,muzzle(hero,e,to),to,e,ab);
   }
   if (e.key==='dusk_fall') {
@@ -201,7 +169,7 @@ function targetSpell(f, game, hero, e, ab, paint, hostile, muzzle) {
     return duskMark(f,foot,e,ab,hostile);
   }
   if (e.key==='assassinate' || e.key==='meridian' || e.key==='trueflight') {
-    const to = f.floor(target.x,target.z,(target.hero ? 1.31 : .88) + (target.def?.airHeight || 0));
+    const to = f.floor(target.x,target.z,(target.hero ? 1.31 : guardAim(target)?.height ?? .88) + (target.def?.airHeight || 0));
     const start = muzzle(hero,e,to);
     if (e.key==='assassinate') hawkeye(f,start,to,clamp01(1-e.delay/ab.delay),hostile);
     else compassAim(f,start,to,e,ab,hostile);
@@ -251,7 +219,11 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
       }
       if (!f.visible(e.x,e.z)) continue;
       const p = f.floor(e.x,e.z,.19);
-      if (hero.key==='vesper') silkField(f,p,e,ab,hostile);
+      if (hero.key==='tynor') {
+        const start = e.key==='faultline' && ab.range-e.remaining<8 ? muzzle(hero,e,p) : null;
+        hartField(f,p,e,ab,hostile,start);
+      }
+      else if (hero.key==='vesper') silkField(f,p,e,ab,hostile);
       else if (hero.key==='iska') frostField(f,p,e,ab,hostile);
       else if (hero.key === 'tiger') astrolabe(f,p,e,ab,hostile);
       else if (e.key === 'thorn_seed') thornPatch(f,p,e,ab,e.delay>0 ? muzzle(hero,e,p) : null);
@@ -299,9 +271,17 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
       for (const [id,until] of Object.entries(spells.fractures)) {
         const unit = game.units.find(u=>u.id===Number(id)) || game.zombies.find(u=>u.id===Number(id));
         if (!unit || unit.dead || until<=game.time || hiddenByWeave(game,unit) || !f.visible(unit.x,unit.z)) continue;
-        const p = f.floor(unit.x,unit.z,unit.hero ? 2.54 : 1.58);
-        shard(f,lift(p,-.24),lift(p,.36),.19,paint);
-        glint(f,p,.32,paint.light,.88);
+        // Lorn's captain marks are already on the health banner.
+        if (hero.key==='tynor' && unit.hero) continue;
+        const height = (unit.hero ? 2.54 : guardAim(unit)?.mark ?? 1.82)+(unit.def?.airHeight || 0);
+        const p = f.floor(unit.x,unit.z,height);
+        const size = Math.sqrt(f.lineScale || 1);
+        if (hero.key==='tynor') {
+          splitGem(f,p,size);
+          continue;
+        }
+        shard(f,lift(p,-.31*size),lift(p,.38*size),.23*size,paint);
+        glint(f,p,.33*size,paint.light,.88);
       }
     }
   }
@@ -379,18 +359,9 @@ function strike(f,cue,t,alpha) {
       return iceStrike(f,cue,t,alpha);
     case 'moon_stitch':
       return moonStitch(f,cue,t,alpha);
-    case 'phase_brake': {
-      const count = f.low ? 7 : 12;
-      for (let i = 0; i < count; i++) {
-        const a = TAU * i/count;
-        const foot = offset(base,a,r * (.53+.26*variation(i)));
-        if (!f.visible(foot.x,foot.z)) continue;
-        const tip = offset(foot,a,.36,0,alpha*(1.11+variation(i+4)));
-        shard(f,foot,tip,.24,paint,alpha,.23);
-        glint(f,tip,.27,paint.light,alpha,a);
-      }
-      break;
-    }
+    case 'phase_brake':
+    case 'compression_well':
+      return hartStrike(f,cue,t,alpha);
     case 'unmake':
     case 'stillpoint':
     case 'dread_well':
@@ -438,6 +409,7 @@ function spellStart(f,cue,t,alpha) {
   const { p,hand,yaw,spell,paint } = cue;
   const c = lift(p,.31);
   const r = cue.radius || 2.5;
+  if (cue.key==='tynor') return looseTines(f,cue,t,alpha);
   if (cue.key==='danny') return partVeil(f,cue,t,alpha);
   if (cue.key==='alexander') return openSight(f,cue,t,alpha);
   if (cue.key==='kesh') return breatheFire(f,cue,t,alpha);
@@ -486,6 +458,7 @@ export function drawSpellCue(f,cue,age,heroes) {
   const { p, type, paint, spell } = cue;
   const alpha = 1-age*age;
   const t = f.reduced ? .32 : out(age);
+  if (cue.key==='tynor' && (type==='fracturemark' || type==='fractureburst')) return fracture(f,cue,t,alpha);
   if (type==='weavehit') return weaveCut(f,p,t,alpha);
   if (type==='heat') return catchHeat(f,cue,t,alpha);
   if (type==='groundstrike' && spell==='caldera') return vent(f,cue,age,alpha);
