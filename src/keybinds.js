@@ -78,7 +78,7 @@ export const ACTIONS = [
   },
   {
     id: 'move_up', name: 'Move hero north', scopes: ['battle'], context: 'movement', default: 'numpad8', held: true,
-    desc: 'Optional direct move. Right-click is the main order.',
+    desc: 'Right-click to move. Shift and right-click to queue your next Conquest hero order.',
   },
   { id: 'move_left', name: 'Move hero west', scopes: ['battle'], context: 'movement', default: 'numpad4', held: true },
   { id: 'move_down', name: 'Move hero south', scopes: ['battle'], context: 'movement', default: 'numpad2', held: true },

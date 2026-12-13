@@ -14,6 +14,8 @@ import { fieldSwing, showStride } from './field-combat-art.js';
 import { clearFieldMagic, consumeFieldEvent, syncFieldMagic } from './field-magic.js';
 import { syncFieldZones, clearFieldZones } from './field-zones.js';
 import { preparePractice, mountPractice } from './hero-practice.js';
+import { HeroRoute } from './hero-route.js';
+import { markRoute } from './route-markers.js';
 import { orderPulse, orderSigil, silhouetteDistance } from './order-feedback.js';
 import { createAimRibbon } from './aim-ribbon.js';
 import { heroStage } from './hero-stage.js';
@@ -1825,6 +1827,7 @@ class App {
     clearRykusFields(this);
     clearFieldZones(this);
     clearFieldMagic(this);
+    this._heroRoute = null;
     delete this.canvas.dataset.order;
     this._hoverRival = null;
     for (const rec of this.buildingMeshes?.values() || []) {
@@ -3242,6 +3245,10 @@ class App {
     if (this.replay) return;
     if (!this.game || this.missionIntro) return;
     if (this.mpRole === 'spectator') return;
+    if (this.game.conquest && cmd.p === this.myPlayer) {
+      if (cmd.t === 'horder') this._heroRoute ||= new HeroRoute();
+      this._heroRoute?.issued(cmd, this.game.time);
+    }
     if (!this.netMode) { this.game.exec(cmd); return; }
     if (this.mpRole === 'host') this.outbox.push(cmd);
     else if (this._snapshotGuest) this._snapshotGuest.issue(cmd, performance.now(), this.net);
@@ -7451,18 +7458,17 @@ class App {
 
   playArcadeMap(map) {
     if (!map || this._startLock) return;
-    if (map.practice && (this.game || this.mpRole || this.netMode || this.lobby?.game ||
-        this._shareLobby || !levelById(map.level)?.conquest)) {
-      this.ui.showBanner('Leave the current room before starting practice.', 'info', 3000);
-      return;
-    }
+    const practice = map.practice === true;
+    if (practice && (this.game || this.mpRole || this.netMode || this.lobby?.game ||
+        this._shareLobby || !levelById(map.level)?.conquest))
+      return this.ui.showBanner('Leave the current room before starting practice.', 'info', 3000);
     this._worldEncounter = null;
     this.ui._localHostSetup = false;
     this.ui._customBattle = true;
     this.ui.selectedMode = map.mode || 'campaign';
     this.ui.selectedLevel = Number(map.level) || 1;
-    const difficulty = map.practice ? 'casual' : this.ui.selectedDiff || 'normal';
-    return this._launchPrepared(difficulty, this.ui.selectedHero, this.ui.selectedMode, false, map.localLineup, map.practice === true);
+    const difficulty = practice ? 'casual' : this.ui.selectedDiff || 'normal';
+    return this._launchPrepared(difficulty, this.ui.selectedHero, this.ui.selectedMode, false, map.localLineup, practice);
   }
 
   async createCustomGame({ name, mapId, mode, mapName, difficulty, maxPlayers, visibility = 'public' } = {}) {
@@ -11690,7 +11696,7 @@ class App {
     if (!order) return;
     const point = picked.enemy ? picked.unit : picked.ground;
     if (!point) return;
-    this._issueWorldOrder(order.k, point, picked.enemy ? picked.unit.id : null);
+    this._issueWorldOrder(order.k, point, picked.enemy ? picked.unit.id : null, e.button === 2 && e.shiftKey);
   }
 
   _issueMinimapOrder(x, z, button) {
@@ -11725,7 +11731,7 @@ class App {
     this._issueWorldOrder('attack', unit, id);
   }
 
-  _issueWorldOrder(kind, point, target = null) {
+  _issueWorldOrder(kind, point, target = null, append = false) {
     if (!this.game || this.game.over || this.replay || this.mpRole === 'spectator' || this.missionIntro) return;
     // The selection takes the order: troops move as one, the hero when he is
     // in it — or when nothing else is, which is the classic hero-only flow.
@@ -11752,9 +11758,43 @@ class App {
       return;
     }
     const orders = selectionOrders({ troops, hero: heroSelected, k: kind, x: point.x, z: point.z, id: target });
+    if (append && this.game.conquest && this._heroRoute && heroSelected && !troops.length) {
+      const queued = this._heroRoute.append(hero, { ...orders[0], p:this.myPlayer });
+      if (queued === 'repeat') return;
+      if (queued === 'full') {
+        this.ui.showFieldBanner('Route full · Up to eight more orders', 'info', 1200);
+        return;
+      }
+      if (queued === 'queued') {
+        this._showOrderMarker(orders[0].x, orders[0].z, kind);
+        const n = this._heroRoute.pending.length;
+        this.ui.showFieldBanner(n === 1 ? 'One order queued' : n + ' orders queued', 'info', 850);
+        return;
+      }
+    }
     for (const cmd of orders) this.issue({...cmd,p:this.myPlayer});
     const marker = orders[0];
     if (marker) this._showOrderMarker(marker.x, marker.z, kind);
+  }
+
+  _advanceRoute() {
+    const path = this._heroRoute, game = this.game;
+    if (!path) return;
+    const hero = this.myHero();
+    if (!game?.conquest || this.replay || this.mpRole === 'spectator' || game.over) path.clear();
+    if (path.current && !this.paused && !this._preparingBattlefield && !this.missionIntro) {
+      const leg = path.next(hero, game.time, id => {
+        const target = combatTarget(game, hero, id);
+        return target && !hiddenByWeave(game, target) && canShootEnemy(hero, target)
+          && visibleInFog(fogVisionSources(game), target.x, target.z);
+      });
+      if (leg) {
+        this.issue(leg);
+        this._showOrderMarker(leg.x, leg.z, leg.k);
+      }
+    }
+    markRoute(this, path);
+    if (!path.current) this._heroRoute = null;
   }
 
   _enemyBehindCover(world) {
@@ -13798,6 +13838,7 @@ class App {
         for (const event of keep) this.game.events.push(event);
       }
       this._consumeEvents();
+      if (this._heroRoute) this._advanceRoute();
       this._presentHold = this._presentHold || this._hitStop > 0;
       if (this._orderMarker) {
         this._orderMarkerLife -= dt;
