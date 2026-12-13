@@ -8,6 +8,9 @@ export const BANNER_TIME = 24;
 export const PENDING_TIME = 30;
 export const ARMOR_DISTANCE = 5;
 const near = (a,b,d) => (a.x-b.x)**2 + (a.z-b.z)**2 <= d*d;
+// The refund wins a tie with wave departure. Use the wave clock's
+// tolerance so repeated fixed steps cannot move that tie by one tick.
+const reservationExpired = (g, plan) => g.time + 1e-8 >= plan.until;
 
 // Keep every future-affecting value in the snapshotted, hashed Conquest
 // state. Unit ids link an order to the wave it actually sent.
@@ -92,7 +95,7 @@ export function claimBanner(g, post) {
   const orders = g.conquest.orders;
   const plan = orders?.pending[post.id];
   if (!plan) return null;
-  if (plan.side !== post.owner || g.time >= plan.until) {
+  if (plan.side !== post.owner || reservationExpired(g, plan)) {
     cancelPending(g, orders, post.id);
     return null;
   }
@@ -108,7 +111,7 @@ export function advanceOrders(g) {
   const orders = g.conquest.orders;
   if (!orders) return;
   for (const [site, plan] of orders.pending.entries()) {
-    if (plan && (g.time >= plan.until || g.conquest.sites[site].owner !== plan.side))
+    if (plan && (reservationExpired(g, plan) || g.conquest.sites[site].owner !== plan.side))
       cancelPending(g, orders, site);
   }
   if (!orders.waves.length) return;

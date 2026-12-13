@@ -416,8 +416,7 @@ export function syncBriarford(app, t) {
   }
 }
 
-// Each commander can have a single live standard. Reuse these meshes on
-// the next purchase and let fieldArt.root own their complete lifetime.
+// Reuse these meshes on the next purchase. The field owns their lifetime.
 function movingStandard(foe) {
   const { box, jewel, finish } = sculpt(), [cloth, shade, light] = livery(foe);
   box(oak,0,1.46,0,.085,2.76,.085);
@@ -439,7 +438,7 @@ function movingStandard(foe) {
   return {group, pole, aura, range};
 }
 
-function showStandards(app, canSee) {
+export function showStandards(app, canSee) {
   const {game,fieldArt:field,map} = app, team = app.myPlayer >> 1;
   const flags = field.flags ??= new Map();
   for (const flag of flags.values()) flag.group.visible = false;
@@ -449,12 +448,16 @@ function showStandards(app, canSee) {
     const bearer = game.units.find(u => u.id === wave.ids[0] && !u.dead);
     const foe = wave.side !== team;
     if (!bearer || (foe && !canSee(bearer))) continue;
-    if (!flags.has(wave.seat)) {
-      const flag = movingStandard(foe);
-      flags.set(wave.seat, flag);
+    // The cooldown starts at purchase. A held wave can still be bearing
+    // a standard when the same commander sends the next one.
+    const slot = flags.get(wave.seat)?.group.visible ? wave.seat + game.heroes.length : wave.seat;
+    let flag = flags.get(slot);
+    if (!flag) {
+      flag = movingStandard(foe);
+      flags.set(slot, flag);
       field.root.add(flag.group);
     }
-    const {group, pole, aura, range} = flags.get(wave.seat);
+    const {group, pole, aura, range} = flag;
     group.visible = true;
     group.position.set(bearer.x,map.groundY(bearer.x,bearer.z),bearer.z);
     pole.rotation.y = Math.atan2(app.camera.position.x - bearer.x,app.camera.position.z - bearer.z);

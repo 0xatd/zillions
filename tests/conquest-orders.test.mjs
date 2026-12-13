@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CONQUEST_ID, SIM_DT, levelById } from '../src/config.js';
 import { advanceConquest, CAPTURE_SECONDS } from '../src/conquest.js';
-import { advanceOrders, fieldOrderBlock, ORDER_RECOVERY, RESERVE_TIME, FIELD_COST } from '../src/field-orders.js';
+import { advanceOrders, fieldOrderBlock, ORDER_RECOVERY, RESERVE_TIME, FIELD_COST, PENDING_TIME } from '../src/field-orders.js';
 import { unitBuffMod, tickUnitBuffs } from '../src/combat-buffs.js';
 import { guestCommand } from '../src/multiplayer-command.js';
 import { Game } from '../src/game.js';
@@ -93,6 +93,87 @@ test('Losing the flag or holding up a wave cancels and refunds the right seat on
     assert.equal(orders.waves.length,0);
     assert.equal(g.stats.spent,spent);
   }
+});
+
+// Run the post and income clocks without moving the heroes out of the circle.
+function tickPosts(g, frames) {
+  for (let i = 0; i < frames; i++) {
+    g.time += SIM_DT;
+    g.steps++;
+    advanceConquest(g, SIM_DT);
+  }
+}
+
+test('a wave at the reservation deadline refunds exactly once, including after restore', () => {
+  const fixture = field().snapshot();
+  // At these times the sum of 900 steps falls just below and just above
+  // the exact deadline. A wave one tick earlier still earns the banner.
+  for (const now of [80, 270]) for (const offset of [-1, 0, 1]) {
+    const g = start(fixture);
+    g.time = now;
+    const post = g.conquest.sites[0];
+    post.waveT = 19;
+    const spent = g.stats.spent;
+    buy(g, 0, 1);
+    for (const h of [g.hero, g.heroes[2]]) Object.assign(h, { x:post.x, z:post.z });
+    const hold = Math.round((PENDING_TIME - post.waveT) / SIM_DT) + offset;
+    tickPosts(g, hold);
+    for (const h of [g.hero, g.heroes[2]]) h.x = post.x - 8;
+    tickPosts(g, Math.round(PENDING_TIME / SIM_DT) - hold - 1);
+    const resumed = start(JSON.parse(JSON.stringify(g.snapshot())));
+    for (const battle of [g, resumed]) {
+      const { orders, reinforcements } = battle.conquest;
+      tickPosts(battle, 1);
+      assert.equal(orders.pending[0], null);
+      assert.equal(orders.standards[0], offset < 0 ? 1 : 0);
+      assert.equal(orders.ready[1] > 0, offset < 0);
+      assert.equal(reinforcements[0], offset < 0 ? 3 : offset === 0 ? 2 : 0);
+      tickPosts(battle, 2);
+      assert.equal(reinforcements[0], offset < 0 ? 3 : 2);
+      const charge = offset < 0 ? FIELD_COST : 0;
+      assert.equal(battle.stats.spent - spent, charge);
+      assert.equal(battle.goldFor(0) - battle.goldFor(1), charge);
+    }
+    assert.equal(stateHash(g), stateHash(resumed));
+  }
+});
+
+test('two active standards from one commander stay distinct and respect fog', async () => {
+  await import('../scripts/resolve-three.mjs');
+  const { Group } = await import('three');
+  const { showStandards } = await import('../src/briarford-art.js');
+  const g = field(), { orders, sites } = g.conquest;
+  // The first purchase takes 26s to launch. Its 24s effect overlaps a
+  // second wave departing just after the 45s purchase cooldown.
+  sites[0].waveT = 19;
+  Object.assign(sites[1], { owner:0, waveT:7.5 });
+  buy(g, 0);
+  for (const h of [g.hero, g.heroes[2]]) Object.assign(h, { x:sites[0].x, z:sites[0].z });
+  tickPosts(g, 7 * 30);
+  g.heroes[2].x -= 8;
+  tickPosts(g, (ORDER_RECOVERY - 7) * 30);
+  buy(g, 1);
+  tickPosts(g, 15);
+  assert.deepEqual(orders.waves.map(w => [w.seat, w.escorted]), [[0,true],[0,false]]);
+  const bearers = orders.waves.map(w => g.units.find(u => u.id === w.ids[0]));
+  const view = myPlayer => ({ game:g, myPlayer, fieldArt:{root:new Group()},
+    map:{groundY:() => 0}, camera:{position:{x:0,z:0}} });
+  const visible = app => [...app.fieldArt.flags.values()].filter(f => f.group.visible);
+  const ally = view(1), rival = view(2);
+  showStandards(ally, () => true);
+  assert.deepEqual(visible(ally).map(f => [f.group.position.z,f.aura.visible,f.range.visible]),
+    [[bearers[0].z,true,false],[bearers[1].z,false,true]]);
+  showStandards(rival, u => u === bearers[1]);
+  assert.equal(visible(rival).length, 1);
+  assert.equal(visible(rival)[0].group.position.z, bearers[1].z);
+  assert.equal(visible(rival)[0].range.visible, false);
+  showStandards(rival, () => false);
+  assert.equal(visible(rival).length, 0);
+  bearers[0].dead = true;
+  showStandards(ally, () => true);
+  assert.equal(visible(ally).length, 1);
+  assert.equal(visible(ally)[0].group.position.z, bearers[1].z);
+  assert.equal(ally.fieldArt.root.children.length, 2);
 });
 
 test('The bearer protects nearby troops only with an allied visible hero in escort range', () => {
