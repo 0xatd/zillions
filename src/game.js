@@ -36,7 +36,7 @@ import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-
 import { recordHeroDamage } from './hero-eliminations.js';
 import { attackHaste, tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
 import { primeAmbush } from './veteran-spells.js';
-import { emitCast, emitSpellHit, spellSource } from './spell-events.js';
+import { emitCast, emitSpellHit, healTarget, spellSource } from './spell-events.js';
 import { slowGuard, tickGuardSlows } from './conquest-control.js';
 import { tauntTarget, tauntRivals, applyRivalSpellControl, collectEssence, combatTarget, isRivalSpellTarget, spellOpponents, castSpell, updateSpells, updateConquestSpells, spellAttackSpeed, spellMoveSpeed, spellRangeBonus, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
 import { dodgeProtected, heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
@@ -4866,7 +4866,19 @@ export class Game {
     h._summonId = null;
   }
 
+  // Shorten a formation offset along its own ray. Never cross a wall or
+  // put a spirit on the far bank just because the endpoint is walkable.
+  _fieldSummonPoint(origin, x, z) {
+    for (let scale = 1; scale >= .25; scale -= .25) {
+      const sx = simulationCoordinate(origin.x + scale * (x - origin.x));
+      const sz = simulationCoordinate(origin.z + scale * (z - origin.z));
+      if (this.clearStride(origin, sx, sz)) return [sx, sz];
+    }
+    return [origin.x, origin.z];
+  }
+
   _spawnSentinel(h, stats, x, z) {
+    if (this.conquest) [x, z] = this._fieldSummonPoint(h, x, z);
     const u = this._spawnUnit('aaron_spirit', x, z, null,this.heroes.indexOf(h));
     const hp = Math.max(1, Math.round(stats.hp));
     const dmg = Math.max(1, Math.round(stats.dmg));
@@ -4899,7 +4911,8 @@ export class Game {
     for (let index = 0; index < count; index++) {
       const angle = 2 * Math.PI * index / count;
       const sx = x + Math.cos(angle) * 1.1, sz = z + Math.sin(angle) * 1.1;
-      const spawn = this._safeTile(sx, sz) && this._walkLine(x, z, sx, sz) ? [sx, sz] : [x, z];
+      const spawn = this.conquest ? this._fieldSummonPoint({x, z}, sx, sz)
+        : this._safeTile(sx, sz) && this._walkLine(x, z, sx, sz) ? [sx, sz] : [x, z];
       const unit = this._spawnUnit('ranger', spawn[0], spawn[1], null, seat);
       unit.squadId = squadId;
       unit.squadIndex = index;
@@ -5076,17 +5089,19 @@ export class Game {
         this._fadeSentinels(h);
         const dirX = Math.sin(h.facing), dirZ = Math.cos(h.facing);
         const sx = h.x + dirX * 1.6, sz = h.z + dirZ * 1.6;
-        this._spawnSentinel(h, { hp: ab.hp[r], dmg: ab.dmg[r] * ultMult, dur: ab.dur[r] }, sx, sz);
-        this.emit({ type: 'summon', ...source, x: sx, z: sz });
+        const { id, x, z } = this._spawnSentinel(h, { hp: ab.hp[r], dmg: ab.dmg[r] * ultMult, dur: ab.dur[r] }, sx, sz);
+        this.emit({ type: 'summon', ...source, ...(this.conquest ? { x, z, spirits:[{ id, x, z }] } : { x:sx, z:sz }) });
         break;
       }
       case 'choir': {
         this._fadeSentinels(h);
         const dirX = Math.sin(h.facing), dirZ = Math.cos(h.facing);
         const sideX = dirZ, sideZ = -dirX;
+        const spirits = [], recipients = this.conquest ? [] : null;
         for (const side of [-1.3, 1.3]) {
           const sx = h.x + dirX * 1.5 + sideX * side, sz = h.z + dirZ * 1.5 + sideZ * side;
-          this._spawnSentinel(h, { hp: ab.hp[r], dmg: ab.dmg[r] * ultMult, dur: ab.dur[r] }, sx, sz);
+          const { id, x, z } = this._spawnSentinel(h, { hp: ab.hp[r], dmg: ab.dmg[r] * ultMult, dur: ab.dur[r] }, sx, sz);
+          if (this.conquest) spirits.push({ id, x, z });
         }
         const radius = ab.radius || 7;
         const heal = ab.heal[r];
@@ -5094,10 +5109,11 @@ export class Game {
         for (const ally of this.units) {
           if (ally.dead || ally.hp <= 0 || !this.alliedUnits(h, ally)) continue;
           if (dist2(h.x, h.z, ally.x, ally.z) > r2) continue;
-          ally.hp = Math.min(ally.maxHp, ally.hp + heal);
+          healTarget(ally, heal, recipients);
         }
-        this.emit({ type: 'summon', ...source, x: h.x, z: h.z, count: 2 });
-        this.emit({ type: 'mend', ...source, x: h.x, z: h.z, radius, color: 0xf0d060 });
+        this.emit({ type: 'summon', ...source, x: h.x, z: h.z, count: 2, ...(this.conquest ? { spirits } : {}) });
+        this.emit({ type: 'mend', ...source, x: h.x, z: h.z, radius, color: 0xf0d060,
+          ...(recipients?.length ? { recipients } : {}) });
         break;
       }
     }

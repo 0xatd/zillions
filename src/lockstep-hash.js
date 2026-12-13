@@ -72,6 +72,12 @@ export function stateHash(g) {
       if (!u.hero && u.shieldHp) h = (h * 31 + hashString(u.id + ':' + Math.round(u.shieldHp * 1024))) | 0;
       if (u.auraArmor) h = (h * 31 + Math.round(u.auraArmor * 10000)) | 0;
       if (u.hero && u.hasteMult > 1) h = (h * 31 + hashString(JSON.stringify([u.hasteT, u.hasteMult]))) | 0;
+      // Recasting replaces one captain's helpers. Scouts and spirits also
+      // have their own expiry and per-rank stats, independent of the owner.
+      if (u.temp && u.ownerHeroId != null) h = (h * 31 + hashString(JSON.stringify([
+        u.key, u.ownerHeroId, Math.round(u.expireT * 1024), u.def.hp, u.def.dmg, u.def.range,
+        u.def.rof, u.def.speed, u.squadId, u.squadIndex, u.squadSize,
+      ]))) | 0;
       if (u.conquestPost === -1) h = (h * 31 + Math.round(u.expireT * 1024)) | 0;
       if (!u.hero && u.killCount) h = (h * 31 + hashString(u.id + ':' + u.killCount)) | 0;
       for (const value of [u.id, u.x, u.z, u.hp, u.cooldown, u.conquestPost ?? -1]) {
