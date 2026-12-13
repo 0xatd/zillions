@@ -30,7 +30,7 @@ const clearance = {
   axe: [2.10, 3.30, -0.2, 0.3],
   corvin: [1.75, 2.95, 0, 0.2],
   danny: [1.60, 2.45, 0.05, 0],
-  draco: [1.65, 2.95, -0.15, 0.25],
+  draco: [1.75, 2.95, -0.1, 0.3],
   iska: [1.35, 2.90, -0.05, 0.2],
   john: [1.60, 2.50, 0, 0.15],
   kesh: [1.90, 2.60, -0.05, -0.15],
@@ -66,6 +66,10 @@ export function stageFit(node,key) {
   };
 }
 
+// Choose each archer’s clear side. A near-frontal view separates
+// the marshal’s raised palm from his standard and beard.
+const openingYaw = { sniper:.433, tynor:-.55, draco:-.143 };
+
 // One shared portrait renderer. The dialog owns its canvas only while open.
 // A turntable parent keeps drag independent from the animation rig's lean.
 export function heroStage(renderer, mount, hero, dispose, audio) {
@@ -77,9 +81,7 @@ export function heroStage(renderer, mount, hero, dispose, audio) {
   const fit = stageFit(model.node,key);
   const pivot = new THREE.Group();
   pivot.add(model.node);
-  // Silhouette the green hood against the quiver. Show the antlers
-  // from the other side, where the lowered bow clears the face.
-  pivot.rotation.y = key==='sniper' ? .433 : key==='tynor' ? -.55 : -.38;
+  pivot.rotation.y = openingYaw[key] ?? -.38;
   scene.add(pivot, new THREE.HemisphereLight(0xe0f1ff, 0x967451, 1.68));
   function light(color, strength, x, y, z) {
     const l = new THREE.DirectionalLight(color, strength);
