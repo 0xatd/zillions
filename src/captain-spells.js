@@ -113,12 +113,17 @@ export function tickCaptainTraits(game, hero, dt, rank) {
   }
 }
 
+// Use the same cap for a prospective finisher and the actual impact.
+// The latter reads health again after any intervening healing or damage.
+export function duskFallBonus(target, missing, limit) {
+  return Math.min(limit, Math.max(0, target.maxHp - target.hp) * missing);
+}
+
 // Apply target-specific conditions at impact, after any simultaneous healing.
 // Each Iska tracks only her own Chill, including when both sides pick her.
 export function captainHit(game, hero, effect, target) {
   if (effect.key === 'dusk_fall') {
-    const missing = Math.max(0, target.maxHp - target.hp);
-    const bonus = Math.min(effect.limit, missing * effect.missing);
+    const bonus = duskFallBonus(target, effect.missing, effect.limit);
     return { ...effect, damage: effect.damage + bonus, crit: bonus === effect.limit };
   }
   if (hero.key !== 'iska') return effect;

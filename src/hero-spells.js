@@ -212,7 +212,14 @@ function hit(g,h,e,z,impacts) {
     const s = spellState(h);
     s.cullArmor = (s.cullArmor || 0) + .015;
   }
-  if(h.def.fierySoul){const s=spellState(h);s.soul=Math.min(7,s.soul+1);s.soulT=16;}
+  if (h.def.fierySoul) {
+    const state = spellState(h), stacks = state.soul;
+    state.soul = Math.min(7, stacks + 1);
+    state.soulT = 16;
+    if (g.conquest && state.soul > stacks) {
+      g.emit({ type:'soul', ...spellSource(h,heroAbility(h.def,3),3), x:h.x, z:h.z, soul:state.soul });
+    }
+  }
 }
 export function castSpell(g,h,slot,input={}) {
   const ab=heroAbility(h.def,slot);
