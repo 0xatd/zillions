@@ -1,3 +1,4 @@
+import { starScore, starRelease, starContact } from './field-arcane-score.js';
 import { marshalScore } from './field-crown-score.js';
 import { rangerScore } from './field-bow-score.js';
 
@@ -64,16 +65,9 @@ export const fieldScore = {
   },
   tiger: {
     chord: [147,220,349],
-    release(s) {
-      s.tone(0,.257,.11,236,79,.031);
-      s.tone(.014,.177,.082,147,688,.022);
-      s.wind(0,.216,.127,831,2350,.05);
-    },
-    contact(s) {
-      s.thud(0,.22,.12,91);
-      s.tone(.014,.182,.074,372,164,.011);
-      s.tone(.019,.113,.044,392,90,.007);
-    },
+    spells: starScore,
+    release: starRelease,
+    contact: starContact,
   },
   lina: {
     chord: [196,294,494],

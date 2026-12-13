@@ -404,3 +404,60 @@ test('a live and visible Torren completes the bell gesture on the slam, includin
   send({...action,type:'groundstrike'});
   assert.equal(rec.cast,null);
 });
+
+test('Tiger shows four separate bearings, restores a running well and freezes its spiral at reduced motion', () => {
+  const {app,hero,game,draw,shape,vision}=fixture('tiger',1);
+  const abilities=[
+    {key:'rift_lance',spell:'wave',radius:1.55,range:12},
+    {key:'stillpoint',spell:'blast',radius:2.6,delay:.55},
+    {key:'dread_well',spell:'zone',radius:3.6,delay:.25,duration:6},
+    {key:'unmake',spell:'blast',radius:3.8,delay:.7},
+  ];
+  hero.def.abilities=abilities;
+  const effects=abilities.map((ab,slot)=>({
+    key:ab.key,slot,kind:ab.spell,x:27,z:18,radius:ab.radius,t:ab.duration||0,
+    delay:(ab.delay||0)*.46,dx:1,dz:0,remaining:6,
+  }));
+  vision[0]={x:27,z:18,radius:4.1};
+  const bearings=new Set();
+  for (const item of effects) {
+    hero.spells.effects=[item];
+    draw();
+    assert.ok(shape().length,item.key);
+    bearings.add(JSON.stringify(shape()));
+    if (item.kind==='wave') {
+      for (const mesh of app.scene.children) {
+        const {attributes,drawRange}=mesh.geometry;
+        for (let i=0;i<drawRange.count;i++) assert.ok(attributes.position.getX(i)>22);
+      }
+    }
+  }
+  assert.equal(bearings.size,4);
+  hero.spells.effects=effects;
+  draw();
+  assert.ok(shape().length<1500*21,'one entire kit fits comfortably inside the two batches');
+  const well=effects[2];
+  well.delay=0;
+  hero.spells.effects=[well];
+  game.time=2.41;
+  well.t=3.84;
+  draw();
+  const active=shape();
+  const snapshot=JSON.stringify(game);
+  clearFieldMagic(app);
+  app.game=JSON.parse(snapshot);
+  draw();
+  assert.deepEqual(shape(),active);
+  app.game.time+=.1;
+  draw();
+  assert.notDeepEqual(shape(),active);
+  app.motionPreference.matches=true;
+  draw();
+  const fixed=shape();
+  app.game.time+=.1;
+  draw();
+  assert.deepEqual(shape(),fixed);
+  vision.length=0;
+  draw();
+  assert.deepEqual(shape(),[]);
+});

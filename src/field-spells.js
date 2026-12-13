@@ -4,6 +4,7 @@ import {
 } from './field-strokes.js';
 import { blossom, flame, splinters, wing } from './field-attacks.js';
 import { hawkeye, hawkStrike, rainImpact, thornRain, windPatch, windstep } from './field-ranger.js';
+import { astrolabe, starFall, takeBearing } from './field-astrolabe.js';
 import { commandSignal, marshalCall, showRelief, vanguard, waystoneCrossing } from './field-marshal.js';
 import { heroAbility } from './hero-abilities.js';
 import { hiddenByWeave, rivalInView } from './fog-of-war.js';
@@ -114,17 +115,6 @@ function wave(f, e, ability, key, paint, hostile) {
       lightning(f,origin,start,paint,.72,side+4,.05);
     }
     shard(f,origin,offset(p,a,.73,0,.19),.19,paint,1,.77);
-  } else if (key === 'tiger') {
-    const tip = offset(p,a,.6,0,.26);
-    streak(f.ink,tip,origin,.67,paint.shade,.96,.08);
-    for (const side of [-1,1]) {
-      const edge = offset(p,a,-1.09,r*side,.19);
-      shard(f,edge,tip,.24,paint);
-      shard(f,origin,edge,.19,paint,.82);
-      sweep(f,lift(origin,.16),a-1.01*side,1.37*side,.72,.18,paint,.7,.13);
-    }
-    shard(f,origin,tip,.29,paint,.92,.71);
-    glint(f,tip,.5,paint.accent,1,.15);
   }
 }
 
@@ -165,7 +155,6 @@ function ward(f, e, p, paint) {
   const strength = clamp01(e.t * 2);
   const spin = f.time * .81;
   switch (e.key) {
-    case 'dread_well':
     case 'compression_well':
       return arcaneWell(f,p,r,paint,strength,e.key==='compression_well');
     case 'thorn_seed':
@@ -201,7 +190,7 @@ function ward(f, e, p, paint) {
 function warning(f, e, p, ab, paint, hostile) {
   const t = clamp01(1-e.delay/(ab.delay||e.delay));
   const size = e.radius * (f.reduced ? .66 : .91-.61*out(t));
-  const n = e.key === 'light_strike_array' ? 8 : e.key === 'stillpoint' ? 3 : 5;
+  const n = e.key === 'light_strike_array' ? 8 : 5;
   for (let i = 0; i < n; i++) {
     const a = i * TAU/n;
     const tip = offset(p,a,size,0,.12);
@@ -288,7 +277,8 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
       }
       if (!f.visible(e.x,e.z)) continue;
       const p = f.floor(e.x,e.z,.19);
-      if (e.key === 'shrapnel') thornRain(f,e,p,e.delay>0 ? muzzle(hero,e,p) : null,ab,hostile);
+      if (hero.key === 'tiger') astrolabe(f,p,e,ab,hostile);
+      else if (e.key === 'shrapnel') thornRain(f,e,p,e.delay>0 ? muzzle(hero,e,p) : null,ab,hostile);
       else if (e.key === 'windstep') windPatch(f,p,e,ab);
       else if (e.kind === 'wave') wave(f,e,ab,hero.key,paint,hostile);
       else if (e.kind === 'feather') shard(f,p,offset(p,.65,.58,0,1.46),.23,paint);
@@ -420,9 +410,8 @@ function strike(f,cue,t,alpha) {
     }
     case 'unmake':
     case 'stillpoint':
-      arcaneWell(f,base,r,paint,alpha,false);
-      splinters(f,base,paint,t,16,r,2.31,6);
-      break;
+    case 'dread_well':
+      return starFall(f,cue,t,alpha);
     default:
       stoneStrike(f,base,r,paint,t,alpha);
   }
@@ -463,6 +452,7 @@ function spellStart(f,cue,t,alpha) {
   const { p,hand,yaw,spell,paint } = cue;
   const c = lift(p,.31);
   const r = cue.radius || 2.5;
+  if (cue.key==='tiger') return takeBearing(f,cue,t,alpha);
   glow(f,hand,.79,paint.main,alpha*.61);
   glint(f,hand,.41+.22*t,paint.light,alpha,.17);
   switch (spell) {

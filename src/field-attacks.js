@@ -1,6 +1,7 @@
 // Anticipation comes from the attack clock, flight from the live shot, and
 // contact only from the impact event. Cancelling a draw leaves no missile.
 import { marshalDart, marshalHit } from './field-marshal.js';
+import { starDart, starHit } from './field-astrolabe.js';
 import { rangerHit } from './field-ranger.js';
 import { FIELD_PAINT, fieldShot } from './field-combat-art.js';
 import {
@@ -155,9 +156,7 @@ function projectileHead(f, key, p, a, paint, q) {
     sweep(f, p,a-1.82,3.64,.39,.22,paint,1,.1,.04);
     glint(f,p,.25,paint.accent,.99,turn);
   } else if (key === 'tiger') {
-    shard(f,offset(p,a,-.44),offset(p,a,.38),.32,paint);
-    for (let i = 0; i < 3; i++) sweep(f,p,turn+TAU*i/3,1.58,.46,.075,paint,.95,0,.11);
-    glint(f,lift(p,.17),.31,paint.accent,.87,a);
+    starDart(f,p,a,q);
   } else if (key === 'nightshed') {
     for (const side of [-1,1]) {
       const jaw = offset(p,a,-.59,side*.26);
@@ -220,11 +219,11 @@ export function drawProjectile(f, key, from, to, q, hostile, serial) {
   }
   const floor = f.floor(p.x,p.z,.15);
   glow(f,floor,long ? .47 : .77,paint.main,.29,true);
-  glow(f,p,long ? .42 : .75,paint.main,.51);
+  glow(f,p,long ? .42 : .75,paint.main,key==='tiger' ? .31 : .51);
   projectileHead(f,key,p,yaw,paint,q);
 }
 
-function meleeArc(f, { key, from, p, yaw, paint }, t) {
+function meleeArc(f, { key, from, p, yaw, paint, evaded }, t) {
   const d = Math.max(.95,Math.min(2.4,Math.hypot(p.x - from.x,p.z - from.z)));
   const a = yaw + (f.reduced ? 0 : (out(t) - .5) * .85);
   const alpha = 1-t*t;
@@ -256,7 +255,7 @@ function meleeArc(f, { key, from, p, yaw, paint }, t) {
       break;
     case 'john':
       sweep(f,center,a-.93,1.91,d+.14,.42,paint,alpha,.28,-.44);
-      splinters(f,p,paint,t,8,1.19,1.2,3,yaw,Math.PI);
+      if (!evaded) splinters(f,p,paint,t,8,1.19,1.2,3,yaw,Math.PI);
       break;
     case 'turtle':
       sweep(f,center,a-.96,1.88,d+.25,.31,paint,alpha,.11,.49);
@@ -284,6 +283,7 @@ export function drawContact(f, cue, t) {
   glint(f,p,size * (.36 + .37 * alpha),strong ? 0xffbb35 : col.light,alpha,serial * .31);
   splinters(f,p,col,t,strong ? 15 : 9,size * 1.42,size*.86,serial);
   if (key === 'sniper') rangerHit(f,cue,t,alpha);
+  else if (key === 'tiger') starHit(f,p,t,alpha);
   else if (key === 'draco') marshalHit(f,p,t,alpha);
   else if (key === 'lina' && !f.reduced) {
     for (let i = -1; i <= 1; i++) {
