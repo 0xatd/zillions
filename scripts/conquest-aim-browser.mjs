@@ -240,6 +240,71 @@ try {
     assert.deepEqual((await orders()).at(-1),{...expected,stepIn:true});
     console.log(width, height, 'touch tap, slide, HUD release, pause and short walk passed');
   }
+  await page.setViewportSize({width:1280, height:720});
+  await page.goto(server.url + '/?quality=low&assetBase=', { waitUntil:'domcontentloaded' });
+  await page.selectOption('#a-hero', 'rowan');
+  await page.click('#a-conquest');
+  await page.waitForFunction(() => __app.game?.conquest && !__app._startLock
+    && !__app._loadingZoom && !__app.missionIntro);
+  await page.evaluate(() => __app.renderer.setAnimationLoop(null));
+  const patch = () => page.evaluate(() => {
+    const a = __app, g = a.game, hero = a.myHero();
+    a._cameraPinned = a._cameraLock = a._recenter = false;
+    a._controlHero();
+    g.exec({t:'hhalt', p:0, k:'stop'});
+    Object.assign(hero, {x:30.5, z:40.5});
+    a.focus.set(43.5, a.map.groundY(43.5, 40.5), 40.5);
+    a.camDist = a._camDistTarget = innerWidth < 500 ? 68 : 37;
+    a.paused = true;
+    a.frame();
+    a.frame();
+    a.paused = false;
+    a.ui.update(g, 0, {canOrder:true, canClaim:true});
+    const p = a._projectSelectionPoint(43.5, 40.5, 0, a.canvas.getBoundingClientRect());
+    return {x:Math.round(p.x), y:Math.round(p.y)};
+  });
+  const marked = () => page.evaluate(() => {
+    const a = __app;
+    a._updateCombatCues();
+    return a._combatCues.some(m => m.visible && m.material.color.getHex() === 0xffbc51
+      && Math.hypot(m.position.x-43.5,m.position.z-40.5) < .2);
+  });
+  const spot = await patch();
+  const mana = () => page.evaluate(() => __app.myHero().spells.mana);
+  const full = await mana();
+  await page.keyboard.press('q');
+  await page.mouse.move(spot.x,spot.y);
+  assert.ok(await marked(), 'preview the chosen patch');
+  assert.match(await advice.innerText(), /Step into range/);
+  await page.mouse.click(spot.x,spot.y);
+  const placed = (await orders()).at(-1);
+  assert.deepEqual(placed, {t:'cast', p:0, slot:0, x:placed.x, z:placed.z, stepIn:true});
+  assert.equal(await pending(), null);
+  assert.ok(await marked(), 'keep the patch marked after committing');
+  await page.evaluate(() => __app.ui.update(__app.game, 0, {canOrder:true, canClaim:true}));
+  assert.match(await advice.innerText(), /Moving to cast Thorn Seed/);
+  await page.keyboard.press('Escape');
+  assert.equal(await marked(), false);
+  assert.equal(await mana(), full);
+
+  await page.setViewportSize({width:390, height:844});
+  const destination = await patch();
+  await ability.tap({timeout:5000});
+  await finger('touchStart', destination);
+  await page.waitForFunction(() => __app._touchAim);
+  assert.ok(await marked(), 'touch previews the same patch');
+  await finger('touchEnd');
+  const order = (await orders()).at(-1);
+  assert.ok(order.stepIn);
+  assert.equal(await mana(), full);
+  assert.deepEqual(await page.evaluate(() => {
+    const g = __app.game, hero = __app.myHero();
+    for (let i=0; i<45 && hero.spells.approach; i++) g.update(1/30);
+    return g.events.filter(e => e.type==='cast' && e.heroId===hero.id).map(e => [e.targetX, e.targetZ]);
+  }), [[order.x, order.z]]);
+  assert.ok(await mana() < full);
+  assert.equal(await marked(), false);
+  console.log('Ground spells stay marked through the approach and cast once on arrival');
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
