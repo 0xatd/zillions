@@ -1,5 +1,5 @@
 import { ESCORT_DISTANCE } from './field-orders.js';
-import { SIDE_NAMES } from './briarford.js';
+import { bannerName, SIDE_NAMES } from './briarford.js';
 import { CAPTURE_SECONDS, WAVE_SECONDS, atHomeKeep, keepHealWait, keepHealRate } from './conquest.js';
 import { calledPost, orderedPostRoute, readBannerPad } from './conquest-calls.js';
 
@@ -63,10 +63,11 @@ function mount(ui, posts) {
   const button = (name, id) => '<button type="button" data-post="' + id + '"><b>' + name + '</b><span></span></button>';
   root.innerHTML = '<div>' + button('Defend', -1) + [1, 0, 2].map(i => button(posts[i].name, i)).join('')
     + button('Siege', -2) + '<button type="button" id="ask-ally" aria-pressed="false" title="Ask your ally for help at a post">Call ally</button></div>'
-    + '<small role="status"></small>';
+    + '<small role="status"></small><button type="button" id="join-march" hidden></button>';
   let calling = false;
   const call = root.querySelector('#ask-ally');
   const advise = root.querySelector('small');
+  const join = root.querySelector('#join-march');
   const buttons = [...root.querySelectorAll('[data-post]')];
   let down = false;
   const refresh = () => {
@@ -88,6 +89,8 @@ function mount(ui, posts) {
     root.classList.toggle('requesting', calling);
     refresh();
     if (calling) {
+      join.hidden = true;
+      advise.hidden = false;
       ui.cb.onStartCall?.();
       advise.textContent = 'Choose Defend, Siege or a post. Repeat an ally’s call to agree.';
     }
@@ -101,6 +104,14 @@ function mount(ui, posts) {
     if (call.hidden || call.disabled || (id !== -1 && id !== -2 && !posts[id])) return;
     ui.cb.onPost(id, true);
     toggle(false);
+  };
+  // A signal uses the existing ping path. Never move either player or
+  // replace the march that prompted the suggestion.
+  join.onclick = () => {
+    if (join.hidden) return;
+    signal(Number(join.dataset.site));
+    join.hidden = true;
+    advise.hidden = false;
   };
   call.title = 'Call your ally. Shift-click a post or hold it on the field. Controller Y opens calls.';
   call.setAttribute('aria-description', call.title);
@@ -178,7 +189,7 @@ function mount(ui, posts) {
     }
   };
   ui.root.append(root);
-  return { root, buttons, call, advise, calling: () => calling, cancel, signal, panKey, pollPad, available,
+  return { root, buttons, call, advise, join, calling: () => calling, cancel, signal, panKey, pollPad, available,
     closeUpgrade, toggleUpgrade };
 }
 
@@ -188,6 +199,11 @@ export function setBannerAim(ui, text = '') {
   const row = ui.banners;
   if (!row) return;
   row.aim = text;
+  if (row.join) {
+    const show = row.invite != null && row.canAim && !text;
+    row.join.hidden = !show;
+    row.advise.hidden = show;
+  }
   const line = row.canAim && text || row.note || '';
   if (row.advise.textContent !== line) row.advise.textContent = line;
 }
@@ -305,6 +321,21 @@ export function updateBanners(ui, game, seat, controlling, active = true, rally 
     : game.time < 10 ? 'Select Crossroads to send your hero into battle.'
     : game.time < 24 ? 'South is quickest. North has more guards and rewards.'
     : 'Each banner sends troops every ' + WAVE_SECONDS + 's. Break the enemy Keep.';
+  // Offer help on the first march to a guarded post. Read only public
+  // objectives and the player's own order. Aim, rally, drills, existing
+  // pings, and calls from a teammate always take precedence.
+  const ally = game.heroes[seat ^ 1];
+  const march = game.time < 12 && canOrder && !marked && !rally && !ui.practiceHint
+    && !ally?.dead && ally?.def && hero.orderKind === 'attack' && hero.orderId == null
+    && hero.hp > hero.maxHp * .25 && sites.find(s => s.guards && s.owner == null
+      && s.x === hero.orderX && s.z === hero.orderZ);
+  ui.banners.invite = march ? march.id : null;
+  if (march) {
+    const join = ui.banners.join;
+    const text = 'Call ' + bannerName(ally.def).split(' ')[0] + ' to ' + march.name;
+    if (join.textContent !== text) join.textContent = text;
+    join.dataset.site = String(march.id);
+  }
   ui.banners.note = note;
   ui.banners.canAim = canOrder && !hero.dead && !danger && !calling();
   setBannerAim(ui, ui.banners.aim);

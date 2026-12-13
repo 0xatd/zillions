@@ -115,7 +115,14 @@
 @media (pointer:coarse) and (max-width:680px) { #ui.conquest-match .upkeys {display:none} }
 #banners.requesting button:disabled {opacity:.56}
 #banners.watching>div{grid-template-columns:repeat(5,1fr)}
-#banners button[hidden]{display:none}
+#banners #join-march {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  background:linear-gradient(#174255,#0b263c);border-color:#8ae1ff;color:#e2f9ff;
+  padding:4px 14px;min-height:33px;margin-top:3px;font-weight:700
+}
+#banners #join-march::before {content:'';width:8px;height:8px;border-radius:50%;border:2px solid #8ae1ff;box-shadow:0 0 6px #8ae1ff99}
+#banners #join-march:hover {background:#225b6a}
+#banners #join-march[hidden],#banners button[hidden],#banners small[hidden]{display:none}
 #banners small{display:inline-block;margin-top:4px;padding:4px 12px;border-radius:4px;background:#071825d4;font-size:14px}
 @media(max-width:740px),(max-height:600px){
  #banners{top:50px;width:min(420px,99vw)}

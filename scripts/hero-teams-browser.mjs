@@ -18,6 +18,14 @@ try {
   const keys = () => page.locator('#teams-seats button').evaluateAll(seats=>seats.map(b=>b.dataset.hero));
   await tap('#a-teams');
   const initial = await keys();
+  await tap('#teams-close');
+  await page.selectOption('#a-difficulty','casual');
+  await tap('#a-teams');
+  assert.deepEqual(await keys(),['sniper','turtle','sven','danny']);
+  await tap('#teams-close');
+  await page.selectOption('#a-difficulty','normal');
+  await tap('#a-teams');
+  assert.deepEqual(await keys(),initial);
   assert.equal(await page.locator('#teams-pool button').count(),20);
   await tap('#teams-shuffle');
   const shuffled = await keys();
@@ -47,6 +55,11 @@ try {
   await tap('#a-conquest');
   await page.waitForFunction(()=>window.__app?.game?.conquest&&__app.game.steps>2&&!__app._loadingZoom&&!__app._startLock);
   await tap('#banners [data-post="2"]');
+  await page.waitForSelector('#join-march:visible');
+  assert.equal(await page.textContent('#join-march'),'Call John to South Ford');
+  await tap('#join-march');
+  await page.waitForFunction(()=>__app.game.conquest.pings[0]?.site===2 && __app.ui.banners.join.hidden);
+  assert.equal(await page.evaluate(()=>__app.game.inputLog.filter(([,c])=>c.t==='horder').length),1);
   const match = await page.evaluate(async()=>{
     const g=__app.game;
     return { keys:g.heroKeys, seats:g.heroSetups.map(e=>e.computer||'player'),

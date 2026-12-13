@@ -24,10 +24,13 @@ export function swapSeat(keys, position, pick) {
   return next;
 }
 
-export function soloLineup(hero, difficulty, custom) {
+// The crossing is easier to learn with a front-line partner against
+// two short-range rivals. Practice drills use the standard opponents.
+export function soloLineup(hero, difficulty, custom, practice = false) {
   const lineup = fieldTeam([{ k:hero }],difficulty);
-  if (!custom) return lineup;
-  const picks = swapSeat(custom,0,hero);
+  const formation = custom || (difficulty === 'casual' && !practice && clashes[0][1]);
+  if (!formation) return lineup;
+  const picks = swapSeat(formation,0,hero);
   return lineup.map((seat,i) => ({ ...seat, k:picks[i] }));
 }
 
@@ -81,8 +84,9 @@ export function bindSoloTeams(ui, roster, select) {
       value.every(k => keys.includes(k))) saved = value;
   } catch { /* Local preferences can be blocked. */ }
 
-  const lineup = (hero,difficulty) => soloLineup(hero,difficulty,saved);
-  const current = () => lineup(select.value,'normal').map(seat => seat.k);
+  const difficulty = ui.root.querySelector('#a-difficulty');
+  const lineup = (hero,level,practice) => soloLineup(hero,level,saved,practice);
+  const current = () => lineup(select.value,difficulty.value).map(seat => seat.k);
   function sync(k,classic) {
     row.hidden = !!classic;
     const mini = opener.querySelector('.team-mini');
@@ -154,7 +158,7 @@ export function bindSoloTeams(ui, roster, select) {
 
   clash.onchange = () => {
     automatic = clash.value === 'default';
-    if (automatic) draft = soloLineup(draft[0],'normal').map(seat => seat.k);
+    if (automatic) draft = soloLineup(draft[0],difficulty.value).map(seat => seat.k);
     else if (clash.value !== 'custom') draft = clashes[Number(clash.value)][1].slice();
     focus = 0;
     paint();

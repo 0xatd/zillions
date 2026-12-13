@@ -15,6 +15,15 @@ test('five opening matchups use twenty distinct heroes once each', () => {
   }
 });
 
+test('Casual starts at the broken bridge while drills keep their scripted matchup', () => {
+  for (const k of Object.keys(HEROES)) {
+    const team = soloLineup(k,'casual');
+    assert.deepEqual(team.map(seat => seat.k),swapSeat(clashes[0][1],0,k));
+    assert.deepEqual(team.map(seat => seat.computer),[undefined,'normal','casual','casual']);
+    assert.deepEqual(soloLineup(k,'casual',null,true),fieldTeam([{k}],'casual'));
+  }
+});
+
 test('quick-picking every possible lead never duplicates a bot or modifies the configured team', () => {
   for (const k of Object.keys(HEROES)) {
     assert.deepEqual(soloLineup(k,'normal',null),fieldTeam([{k}],'normal'));

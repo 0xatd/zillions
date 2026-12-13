@@ -34,7 +34,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
     if (!open()) return;
     ui.preselectHero(key);
     ui.cb.onCustomPlay?.({ level:CONQUEST_ID, mode:'campaign', practice:true,
-      localLineup:teams.lineup(key, 'casual') });
+      localLineup:teams.lineup(key, 'casual', true) });
   });
   const showHero = () => {
     if (hero.selectedIndex < 0) hero.selectedIndex = 0;
@@ -86,7 +86,11 @@ export function bindSiegeTitle(ui, roster, portraits) {
     showHero();
   };
   let difficultyPicked = false;
-  difficulty.onchange = () => { difficultyPicked = true; ui.selectedDiff = difficulty.value; };
+  difficulty.onchange = () => {
+    difficultyPicked = true;
+    ui.selectedDiff = difficulty.value;
+    teams.sync(hero.value, classic);
+  };
   function open(scenarios = false) {
     const diff = difficulty.value;
     const restore = scenarios && !difficultyPicked && !ui._customInitialized;
