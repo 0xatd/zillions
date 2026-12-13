@@ -157,6 +157,8 @@ test('Shell Guard chooses an endangered allied hero over a troop and cannot refr
   assert.equal(hero.spells.shellT, 9);
   updateConquestSpells(g, 9);
   assert.equal(unitBuffMod(troop, 'armor'), .15);
+  assert.deepEqual(g.events.filter(e => e.type === 'shieldproc' && e.abilityKey === 'shell_guard')
+    .map(e => e.targetId), [ally.id, troop.id]);
 });
 
 test('Iron Circle follows Turtle and shields each friendly unit once, including later arrivals', () => {
@@ -176,6 +178,8 @@ test('Iron Circle follows Turtle and shields each friendly unit once, including 
   updateConquestSpells(g, 1);
   assert.equal(ally.shieldHp, 0);
   assert.equal(troop.shieldHp, 45);
+  assert.deepEqual(g.events.filter(e => e.type === 'shieldproc' && e.abilityKey === 'iron_circle')
+    .map(e => e.targetId), [hero.id, ally.id, troop.id]);
   const shielded = stateHash(g);
   troop.shieldHp = 0;
   assert.notEqual(stateHash(g), shielded);
