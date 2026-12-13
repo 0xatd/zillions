@@ -200,7 +200,8 @@ function cleave(rig){
       .595-.279*hammer-.551*shout,
       1.248+.057*breath+.439*thrower-.289*hammer+.107*shout,
       .329+.493*hammer+.037*shout,
-      -.588*thrower+1.591*hammer,-.137*thrower-.627*shout,.447*shout+.325*hammer);
+      -.588*thrower+1.591*hammer-.819*hammer*ease(.495,.329,q.cast),
+      -.137*thrower-.627*shout,.447*shout+.325*hammer);
     support(free);
   });
 }

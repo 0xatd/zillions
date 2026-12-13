@@ -65,6 +65,23 @@ test('Briarford captains retain their grips, limits and moving surfaces across q
   }
 });
 
+test('Casting palms fan four fingers and keep the thumbs on the outer edge', () => {
+  const actor=briarfordUnit({hero:true,key:'iska'});
+  for(const [suffix,s] of [['l',1],['r',-1]]) {
+    actor.pose();
+    const fingers=Array.from({length:4},(_,i)=>part(actor,'finger_'+suffix+'_'+i));
+    const thumb=part(actor,'thumb_'+suffix);
+    assert.ok(thumb.position.x*s>0);
+    const spread=()=>Math.abs(fingers[0].rotation.y-fingers[3].rotation.y);
+    const rest=spread();
+    actor.pose({cast:.56,skill:'ice_break'});
+    assert.ok(spread()>rest+.2);
+    actor.pose({down:1});
+    assert.ok(fingers[2].rotation.x < -.16);
+  }
+  dispose(actor.node);
+});
+
 test('Rykus draws the string to his cheek and sights along his shot', () => {
   const actor = briarfordUnit({ hero: true, key: 'sniper' });
   actor.pose({ charge: 1 });
