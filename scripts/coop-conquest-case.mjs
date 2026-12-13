@@ -29,19 +29,22 @@ export async function orderNorth(host, guest) {
 // A slow browser can be fighting the first wave before it finishes its
 // opening clicks. A death clears the order. Send one new order for that
 // life, independently for each player, through the same visible button.
-async function reachNorth(page, seat) {
-  let deaths = 0, clicks = 1;
+async function captureNorth(page, seat) {
+  let deaths = 0, clicks = 1, arrived = false;
   for (;;) {
-    const next = await page.waitForFunction(({seat, deaths}) => {
+    const next = await page.waitForFunction(({seat, deaths, arrived}) => {
       const g = window.__app.game, post = g.conquest.sites[1], hero = g.heroes[seat];
       const near = h => Math.hypot(h.x - post.x, h.z - post.z) < 13;
-      if (g.heroes.slice(0, 2).every(near)) return 'arrived';
+      // A hero can die between reaching the fight and taking the flag.
+      if (!arrived && g.heroes.slice(0, 2).every(near)) return 'arrived';
+      if (arrived && post.owner === 0 && g.conquest.reinforcements[0] >= 3) return 'captured';
       if (hero.heroDeaths > deaths && !hero.dead && !near(hero) && hero.orderX == null) return hero.heroDeaths;
       return false;
-    }, { seat, deaths }, { timeout: 60000 });
+    }, { seat, deaths, arrived }, { timeout: 90000 });
     const result = await next.jsonValue();
-    if (result === 'arrived') return clicks;
-    if (clicks >= 3) throw Error('Could not reach North Ridge after two respawns');
+    if (result === 'arrived') { arrived = true; continue; }
+    if (result === 'captured') return clicks;
+    if (clicks >= 3) throw Error('Could not take North Ridge after two respawns');
     deaths = result;
     await page.locator('#banners [data-post="1"]').click();
     clicks++;
@@ -66,11 +69,7 @@ export async function verifyConquest({ host, guest, participants, probe, collect
     throw Error('Unexpected Conquest seats ' + JSON.stringify(initial));
   }
 
-  const clicks = await Promise.all(peers.map(reachNorth));
-  await Promise.all(peers.map(page => page.waitForFunction(() => {
-    const g = window.__app.game;
-    return g.conquest.sites[1].owner === 0 && g.conquest.reinforcements[0] >= 3;
-  }, null, { timeout: 90000 })));
+  const clicks = await Promise.all(peers.map(captureNorth));
   const firstFrame = (await probe(host.page)).frame;
   await guest.page.locator('#banners [data-post="-2"]').click();
   await host.page.waitForFunction(() => window.__app.game.heroes[1].raidSeat === 2);
