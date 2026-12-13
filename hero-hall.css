@@ -64,6 +64,16 @@
   background:linear-gradient(110deg,#07171e,#103138); border-bottom:1px solid var(--line);
 }
 #hero-hall h2 { font:normal 27px/1.15 Georgia,serif; color:#fae5b5; letter-spacing:.02em }
+#hero-hall :is(#hall-copy,#hall-link) {
+  margin-left:auto; width:104px; padding:7px 4px; border:1px solid #6c806d; border-radius:3px;
+  color:#ffe1a3; font:600 15px var(--font-display); background:#102a32;
+}
+#hero-hall #hall-link {font:400 14px system-ui}
+@media(max-width:400px) {
+  #hero-hall .hall-header {gap:5px}
+  #hero-hall .hall-header h2 {font-size:19px}
+  #hero-hall :is(#hall-copy,#hall-link) {width:86px; min-height:36px}
+}
 #hero-hall #hall-close { font:normal 28px/1 system-ui; width:38px; height:38px; padding-bottom:5px }
 .hall-body {
   display:grid; grid-template-columns:minmax(270px,29%) minmax(228px,1fr) minmax(305px,34%);

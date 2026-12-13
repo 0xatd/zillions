@@ -80,6 +80,22 @@ const captains = {
   sven:'Aldren', axe:'Brann',
 };
 export function bannerName(hero) { return captains[hero.key] || hero.name; }
+// A public hero recommendation opens the menu. Build from the origin so
+// a player in a private room never shares an invite code or login fragment.
+export function captainUrl(origin, hero) {
+  const url = new URL('/',origin);
+  url.searchParams.set('hero',bannerName(hero).toLowerCase());
+  return url.href;
+}
+
+export function linkedCaptain(search, roster) {
+  const params = new URLSearchParams(search);
+  if (params.has('coop') || params.has('replay') || params.has('custom')) return null;
+  const name = params.get('hero')?.toLowerCase();
+  if (!name) return null;
+  return roster.find(([,hero]) => bannerName(hero).toLowerCase() === name)?.[0] ?? null;
+}
+
 const names = {
   'Dragon Slave': 'Wildfire', 'Light Strike Array': 'Sun Seal',
   'Laguna Blade': 'Skyfire', 'Fiery Soul': 'Embers',

@@ -2,7 +2,7 @@ import { bindSoloTeams } from './solo-teams.js';
 import { bindHeroHall } from './hero-hall.js';
 import { CONQUEST_ID } from './config.js';
 import { conquestCareer } from './conquest-career.js';
-import { bannerName, paintCaptain, battleRole, fieldTeam } from './briarford.js';
+import { bannerName, linkedCaptain, paintCaptain, battleRole, fieldTeam } from './briarford.js';
 import { parseShareLocation, shareUrl } from './share-link.js';
 
 // Only carry an issued room code into this build. Never navigate to an
@@ -25,6 +25,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
   const hero = q('#a-hero'), difficulty = q('#a-difficulty');
   const face = q('#a-siege-face');
   let classic = false;
+  let suggested = linkedCaptain(location.search, roster);
   for (const [key, h] of roster) hero.add(new Option(bannerName(h), key));
   const teams = bindSoloTeams(ui, roster, hero);
   const hall = bindHeroHall(ui, roster, key => {
@@ -58,6 +59,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
   };
   function choose(isSiege) {
     classic = isSiege;
+    if (suggested) hero.value = classic ? ui.cb.titleHero?.() || 'sniper' : suggested;
     for (const [i, [, h]] of roster.entries()) hero.options[i].text = classic ? h.name : bannerName(h);
     q('#a-front').setAttribute('aria-pressed', String(!classic));
     q('#a-classic').setAttribute('aria-pressed', String(classic));
@@ -77,11 +79,12 @@ export function bindSiegeTitle(ui, roster, portraits) {
   q('#a-conquest').classList.add('is-focus');
   face.onerror = () => { face.hidden = true; };
   hero.onchange = () => {
+    suggested = null;
     ui.cb.onTitleHero(hero.value);
     showHero();
   };
   const sync = () => {
-    hero.value = ui.cb.titleHero?.() || 'sniper';
+    hero.value = (!classic && suggested) || ui.cb.titleHero?.() || 'sniper';
     difficulty.value = ui.selectedDiff || 'normal';
     showHero();
   };

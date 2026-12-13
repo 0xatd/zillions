@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { battleRole, bannerHero, conquestZoom, fieldTeam, seatConquestGuests } from '../src/briarford.js';
+import { battleRole, bannerHero, captainUrl, linkedCaptain, conquestZoom, fieldTeam, seatConquestGuests } from '../src/briarford.js';
 import { HEROES, CONQUEST_ID, levelById, SIM_DT } from '../src/config.js';
 import { Game } from '../src/game.js';
 import { updateBanners } from '../src/conquest-hud.js';
@@ -158,4 +158,17 @@ test('Watch labels describe the two sides. Player orders return when a new match
   assert.equal(buttons[4].b.textContent, 'Siege');
   assert.match(buttons[1]['aria-label'], /Attack-move.*Ours/);
   assert.match(buttons[2]['aria-label'], /Attack-move.*Foe/);
+});
+
+test('a public recommendation names one fantasy captain and never carries room details',()=>{
+  const roster = Object.entries(HEROES);
+  for (const [key,hero] of roster) {
+    const link = new URL(captainUrl('https://example.test/private?coop=room&custom=1#foo',hero));
+    const field = bannerHero(hero);
+    assert.equal(link.href,'https://example.test/?hero='+field.name.toLowerCase());
+    assert.equal(link.href,captainUrl(link.origin,field));
+    assert.equal(linkedCaptain(link.search,roster),key);
+  }
+  for (const query of ['?hero=rykus','?hero=toString','?hero=fen&coop=room','?hero=fen&custom=1','?replay=2&hero=lorn'])
+    assert.equal(linkedCaptain(query,roster),null);
 });

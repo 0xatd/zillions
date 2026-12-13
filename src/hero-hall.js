@@ -1,4 +1,4 @@
-import { bannerHero, battleRole, paintCaptain } from './briarford.js';
+import { bannerHero, battleRole, captainUrl, paintCaptain } from './briarford.js';
 import { bindBattleFilm } from './hero-film.js';
 import { drillSteps } from './hero-combos.js';
 import { stories, roles } from './hero-stories.js';
@@ -63,6 +63,8 @@ function rankNotes(def, entry) {
 function hallMarkup() {
   return `<div class="hall-header">
     <h2 id="hall-heading">Hall of Heroes</h2>
+    <button type="button" id="hall-copy" aria-live="polite">Copy link</button>
+    <input id="hall-link" hidden readonly aria-label="Hero link for sharing">
     <button type="button" id="hall-close" aria-label="Close hero hall" autofocus>×</button>
   </div>
   <div class="hall-body">
@@ -198,9 +200,28 @@ export function bindHeroHall(ui, roster, choose, practice) {
   }
   for (const button of poses.children) button.onclick = () => pose(button.dataset.pose);
 
+  const copy = q('#hall-copy'), link = q('#hall-link');
+  copy.onclick = async () => {
+    const url = link.value;
+    try {
+      await navigator.clipboard.writeText(url);
+      if (link.value === url) copy.textContent = 'Copied';
+    } catch {
+      if (!dialog.open || link.value !== url) return;
+      copy.hidden = true;
+      link.hidden = false;
+      link.select();
+    }
+  };
+  link.onfocus = () => link.select();
   function inspect(key) {
     const hero = heroes.get(key), info = stories[key], binds = loadBinds();
     current = key;
+    copy.hidden = false;
+    copy.textContent = 'Copy link';
+    copy.title = 'Copy a link to ' + hero.name + ' on the Conquest menu. Use Invite friends to share a match.';
+    link.hidden = true;
+    link.value = captainUrl(location.origin,hero);
     q('#hall-entry').scrollTop = 0;
     film.select(hero, () => audible);
     mark(list, 'hero', key);

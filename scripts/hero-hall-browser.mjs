@@ -46,9 +46,15 @@ try {
     const portrait = page.locator('#hall-roster button[aria-pressed=true]');
     assert.equal(await portrait.getAttribute('data-hero'), key);
     assert.equal(await page.textContent('#hall-name'),bannerName(HEROES[key]));
+    assert.equal(await page.inputValue('#hall-link'),server.url + '/?hero=' + bannerName(HEROES[key]).toLowerCase());
     assert.ok(await page.textContent('#hall-text'));
     assert.equal(await page.locator('#hall-stage canvas').count(), 1);
   }
+  // Simulate a blocked clipboard without touching the host's clipboard.
+  await page.evaluate(() => Object.defineProperty(navigator,'clipboard',{configurable:true, value:undefined}));
+  await page.click('#hall-copy');
+  await page.waitForSelector('#hall-link:visible');
+  assert.equal(await page.evaluate(()=>document.activeElement.id), 'hall-link');
   await page.selectOption('#hall-filter','Magic');
   await page.click('#hall-roster [data-hero=iska]');
   await page.click('#hall-spells [data-spell=ice_break]');
