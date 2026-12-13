@@ -56,8 +56,8 @@ test('Ready retries until the host confirms, but setup changes cancel the vote',
 });
 test('automatic connection retry preserves the chosen hero and Ready vote',()=>{
  let join;
- const app={_shareLobby:{seats:[{id:'guest',hero:'alexander',ready:true}]},_shareHands:new Map(),_acceptShareGuest:m=>{join=m}};
- method('_shareKickLink','_shareSendPing',{LOBBY_PROTOCOL_VERSION:24,CLIENT_VERSION:'test'}).call(app,{from:'guest',t:'here',name:'Guest'});
+ const app={_shareLobby:{seats:[{id:'guest',hero:'alexander',ready:true,session:'active'}]},_shareHands:new Map(),_acceptShareGuest:m=>{join=m}};
+ method('_shareKickLink','_shareSendPing',{LOBBY_PROTOCOL_VERSION:24,CLIENT_VERSION:'test'}).call(app,{from:'guest',session:'active',t:'here',name:'Guest'});
  assert.equal(join.hero,'alexander');assert.equal(join.ready,true);
 });
 test('failed account-room handshake reports the error instead of throwing a ReferenceError',async()=>{

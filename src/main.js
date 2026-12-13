@@ -5103,8 +5103,10 @@ class App {
   // on every 2s check-in.
   _shareKickLink(message) {
     if (!message?.from || this._shareLobby?.started) return;
+    // A delayed heartbeat can repair a handshake, never claim a seat.
+    const seat = this._shareLobby?.seats?.find(s => !s.host && s.id === message.from);
+    if (!seat?.session || seat.session !== message.session || seat.transport === 'relay') return;
     if (this._shareWebrtcFailed?.has(message.from)) return;
-    if (this._shareLobby?.seats?.find((seat) => seat.id === message.from)?.transport === 'relay') return;
     const peer = this._shareHands?.get(message.from);
     if (peer?.open || peer?.relay || this._sharePendingJoins?.has(message.from)) return;
     const last = this._shareOfferAt?.get(message.from) || 0;
@@ -5112,9 +5114,9 @@ class App {
     void this._acceptShareGuest({
       ...message,
       t: 'join',
-      hero: this._shareLobby?.seats?.find((seat) => seat.id === message.from)?.hero,
+      hero: seat.hero,
       claim: true,
-      ready: !!this._shareLobby?.seats?.find((seat) => seat.id === message.from)?.ready,
+      ready: !!seat.ready,
       rejoin: !!peer,
       protocolVersion: LOBBY_PROTOCOL_VERSION,
       clientVersion: CLIENT_VERSION,
@@ -5740,6 +5742,11 @@ class App {
       this._sharePublish({ t: 'reject', to: message.from, session: message.session, reason: decision.reason });
       return;
     }
+    const previous = this._shareLobby.seats.find(seat => seat.id === message.from);
+    if (previous?.session && previous.session !== message.session) {
+      this._retireSharePage(previous);
+      message = { ...message, rejoin: true };
+    }
     const guestName = this._shareGuestLabel(message.name, message.from);
     if (message.rejoin) {
       this._shareSeatedAt ??= new Map();
@@ -5794,20 +5801,24 @@ class App {
     this._sharePendingJoins.add(message.from);
     const generation = this._shareGeneration;
     const ice = this.lobby?.iceServers?.length ? this.lobby.iceServers : await (this._shareIcePromise || loadShareIceServers());
+    if (generation !== this._shareGeneration || this._shareGuestSessions?.get(message.from) !== message.session) return;
     this._sharePendingJoins.delete(message.from);
     const liveMatch = !!(this._shareLobby?.started && this.netMode && this.game && !this.game.over);
-    if (generation !== this._shareGeneration || !this._shareLobby || !this._shareLobby.seats.some(s => s.id === message.from)) return;
+    if (!this._shareLobby?.seats.some(s => s.id === message.from)) return;
     if (this._shareLobby.started && !liveMatch) return;
     if (this._shareLobby.seats.find((seat) => seat.id === message.from)?.transport === 'relay') return;
     const peer = new NetSession(ice);
     peer.shareId = message.from;
     this._shareHands.set(message.from, peer);
     this._attachNetDiagnostics(peer);
+    const current = () => this._shareHands?.get(message.from) === peer;
     peer.onOpen = () => {
+      if (!current()) return;
       this._bindSharePeer(peer, message.from);
       try { peer.send({ t: 'probe', n: 1 }); } catch { /* channel closed */ }
     };
     peer.onMessage = (incoming) => {
+      if (!current()) return;
       if (incoming?.t === 'probe') { try { peer.send({ t: 'probeAck', n: incoming.n }); } catch { /* ignore */ } return; }
       if (incoming?.t === 'probeAck') {
         this._shareWebrtcPong ??= new Set();
@@ -5819,7 +5830,7 @@ class App {
       if (idx >= 0) this._onHostMsg(idx, incoming);
     };
     peer.onClose = () => {
-      if (this._shareHands?.get(message.from) !== peer || peer.relay) return;
+      if (!current() || peer.relay) return;
       this._shareWebrtcFailed ??= new Set();
       this._shareWebrtcFailed.add(message.from);
       this._shareHands.delete(message.from);
@@ -5827,10 +5838,10 @@ class App {
         (seat) => seat.id === message.from ? { ...seat, linked: false, transport: '' } : seat) };
       this._shareConsiderLink(message.from);
     };
-    peer.onIce = (cand) => this._sharePublish({ t: 'ice', to: message.from, cand });
+    peer.onIce = (cand) => { if (current()) this._sharePublish({ t: 'ice', to: message.from, cand }); };
     try {
       const sdp = await peer.hostTrickle();
-      if (!this._shareHands?.has(message.from)) return;
+      if (!current()) return;
       if (this._shareLobby?.started && !(this.netMode && this.game && !this.game.over)) return;
       this._sharePublish({ t: 'offer', to: message.from, sdp });
       this._shareOfferAt ??= new Map();
@@ -5839,9 +5850,10 @@ class App {
       this._sharePublishLobby();
       this._renderShareHost();
     } catch {
+      if (!current()) return;
       this._shareWebrtcFailed ??= new Set();
       this._shareWebrtcFailed.add(message.from);
-      if (this._shareHands?.get(message.from) === peer) this._shareHands.delete(message.from);
+      this._shareHands.delete(message.from);
       peer.onClose = null;
       try { peer.destroy(); } catch { /* ignore */ }
       this._shareConsiderLink(message.from);
@@ -5960,6 +5972,29 @@ class App {
     if (peer) peer.addIce(message.cand);
   }
 
+  // A page can send its last Join after the host has removed it or a new
+  // page has taken its place. Remember the page nonce, never ban the player.
+  _retireSharePage({ id, session }) {
+    if (session) {
+      this._retiredShareSessions ??= new Set();
+      this._retiredShareSessions.add(session);
+      try {
+        sessionStorage.setItem('zillions.share.retired', JSON.stringify({
+          code: this._shareCode, sessions: [...this._retiredShareSessions],
+        }));
+      } catch { /* Still retired in this tab until reload. */ }
+      if (this._shareGuestSessions?.get(id) === session) this._shareGuestSessions.delete(id);
+      if (this._snapshotCapabilities?.get(id) === session) this._snapshotCapabilities.delete(id);
+    }
+    this._sharePendingJoins?.delete(id);
+    this._shareOfferAt?.delete(id);
+    this._shareSeatedAt?.delete(id);
+    this._shareSawPing?.delete(id);
+    this._shareSawPong?.delete(id);
+    this._shareWebrtcPong?.delete(id);
+    this._shareWebrtcFailed?.delete(id);
+  }
+
   _dropShareGuest(id) {
     if (!this._shareLobby) return;
     if (this._shareLobby.started || this.netMode) {
@@ -5971,21 +6006,10 @@ class App {
       }
       return;
     }
-    const peer = this._shareHands?.get(id);
-    if (peer?.shareDropped) return;
-    if (peer) {
-      peer.shareDropped = true;
-      this._shareHands.delete(id);
-      const idx = this.peers.indexOf(peer);
-      if (idx >= 0) {
-        this.peers.splice(idx, 1);
-        this.guestHeroes.splice(idx, 1);
-        this.guestNames.splice(idx, 1);
-        this.guestCmdQueues.splice(idx, 1);
-        this.peerUserIds.splice(idx, 1);
-      }
-      try { peer.destroy(); } catch { /* already closed */ }
-    }
+    const seat = this._shareLobby.seats.find(s => !s.host && s.id === id);
+    if (!seat) return;
+    this._retireSharePage(seat);
+    this._dropShareHand(id);
     this._shareLobby = releaseGuest(this._shareLobby, id, Date.now());
     this._cancelShareBegin();
     this._shareSig = '';
@@ -6096,6 +6120,16 @@ class App {
     this._snapshotHost = null;
     this._snapshotGuest = null;
     this._sharePendingJoins?.clear();
+    this._shareGuestSessions?.clear();
+    this._shareOfferAt?.clear();
+    this._shareSeatedAt?.clear();
+    this._shareSawPing?.clear();
+    this._shareSawPong?.clear();
+    this._shareWebrtcPong?.clear();
+    this._shareWebrtcFailed?.clear();
+    if (this.mpRole === 'host') {
+      try { sessionStorage.removeItem('zillions.share.retired'); } catch { /* private mode */ }
+    }
     this._stopShareHeartbeat();
     clearTimeout(this._shareDiscover);
     this._shareDiscover = null;
@@ -6999,7 +7033,10 @@ class App {
         else sessionStorage.setItem('zillions-return-custom','1');
       } catch {}
       if (this._shareCode || new URLSearchParams(location.search).has('coop')) {
-        try { sessionStorage.removeItem('zillions.share.host'); } catch {}
+        try {
+          sessionStorage.removeItem('zillions.share.host');
+          if (this.mpRole === 'host') sessionStorage.removeItem('zillions.share.retired');
+        } catch {}
         const url=new URL(location.href);url.searchParams.delete('coop');url.searchParams.delete('custom');
         history.replaceState(null,'',url);
       }

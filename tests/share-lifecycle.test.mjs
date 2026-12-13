@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createBrowserHub,createSupabaseHub} from '../src/share-bus.js';
 import * as links from '../src/share-link.js';
+import { CLIENT_VERSION, LOBBY_PROTOCOL_VERSION } from '../src/online.js';
+import { CONQUEST_ID } from '../src/config.js';
 const source=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
 function method(name,next,bindings={}) {
  const code=source.slice(source.indexOf(`  ${name}(`),source.indexOf(`  ${next}(`));
@@ -54,6 +56,75 @@ test('a stale private rejoin leaves the live session and transport intact', () =
  receive.call(app,join);
  assert.deepEqual(joins,['replacement']);
  assert.equal(app._shareGuestSessions.get(id),'replacement');
+});
+
+test('removing a guest retires that page, preserves the seat on real retries and accepts a new page', async () => {
+ const guest='22222222', host='11111111', code='abc2345678', now=Date.now();
+ const data = new Map();
+ const storage = { getItem:k=>data.get(k), setItem:(k,v)=>data.set(k,v), removeItem:k=>data.delete(k) };
+ const sent=[], linksOpened=[];
+ class Peer {
+  constructor() { linksOpened.push(this); }
+  hostTrickle() { return Promise.resolve('offer'); }
+  destroy() { this.closed=true; }
+ }
+ const env = { ...links, CLIENT_VERSION, LOBBY_PROTOCOL_VERSION, NetSession:Peer,
+  localStorage:storage, sessionStorage:storage, location:{reload(){},origin:'https://test.invalid'} };
+ const room=links.createLobby({code,hostId:host,hero:'scott',now,level:CONQUEST_ID,custom:true});
+ const app={
+  mpRole:'host', _shareCode:code, _shareSelf:host, _shareLobby:room, _shareHands:new Map(),
+  peers:[], guestNames:[], guestHeroes:[], guestCmdQueues:[], peerUserIds:[],
+  _sharePublish:m=>sent.push(m), _sharePublishLobby(){}, _shareSendPing(){}, _shareGuestLabel:()=> 'Guest',
+  _shareSelfId:()=>host, _renderShareHost(){}, _attachNetDiagnostics(){}, _cancelShareBegin(){},
+  _stopShareHeartbeat(){}, _startShareHeartbeat(){}, _rememberShareHost(){}, _bindShareTransport(){},
+  ui:{_lastScreen:'results',preselectHero(){},showSetup(){},setRoomSettings(){}},
+ };
+ for (const name of ['_onShareMessage','_shareKickLink','_acceptShareGuest','_retireSharePage','_dropShareGuest',
+  '_removeRoomPlayer','_dropShareHand','_canInviteRematch','_inviteRematch','_resumeShareHost','_teardownShare']) {
+  const start=source.search(new RegExp('^  (?:async )?'+name+'\\(','m'));
+  const body=source.slice(start,source.indexOf('\n  }',start)+4);
+  app[name]=new Function(...Object.keys(env),'return ({'+body+'}).'+name)(...Object.values(env));
+ }
+ const join=session=>app._onShareMessage({from:guest,session,t:'join',hero:'john',
+  protocolVersion:LOBBY_PROTOCOL_VERSION,clientVersion:CLIENT_VERSION});
+ const here=session=>app._onShareMessage({from:guest,session,t:'here',name:'Guest'});
+ let finish;
+ app._shareIcePromise=new Promise(resolve=>{finish=resolve});
+ join('first');
+ assert.equal(app._shareLobby.seats.length,2);
+ await app._removeRoomPlayer(guest);
+ assert.ok(sent.some(m=>m.t==='reject'&&m.reason==='removed'&&m.to===guest));
+ assert.equal(app._shareLobby.seats.length,1);
+ here('first');
+ join('first');
+ assert.equal(app._shareLobby.seats.length,1);
+ join('second');
+ finish([]);
+ await new Promise(setImmediate);
+ assert.equal(linksOpened.length,1,'late ICE lookup cannot reopen the removed page');
+ assert.equal(app._shareLobby.seats[1].session,'second');
+ assert.equal(app._shareLobby.seats[1].ready,false);
+ app._shareOfferAt.set(guest,now-20000);
+ here('second');
+ await new Promise(setImmediate);
+ assert.equal(linksOpened.length,2,'a heartbeat can retry a stalled handshake for its own seat');
+ assert.equal(app._shareLobby.seats[1].hero,'john');
+ join('third');
+ await new Promise(setImmediate);
+ join('second');
+ assert.equal(app._shareLobby.seats[1].session,'third','a superseded page cannot reclaim the connection');
+ Object.assign(app,{_shareLobby:links.markStarted(app._shareLobby,now),netMode:true,_customBattle:true,game:{over:true}});
+ assert.ok(app._inviteRematch());
+ Object.assign(app,{netMode:false,game:null,_retiredShareSessions:null});
+ app._resumeShareHost(code);
+ for (const session of ['first','second','third']) join(session);
+ assert.equal(app._shareLobby.seats[1].session,'','earlier pages stay retired after host reload');
+ join('fourth');
+ await new Promise(setImmediate);
+ assert.equal(app._shareLobby.seats[1].session,'fourth');
+ app._teardownShare();
+ assert.equal(app._shareGuestSessions.size,0);
+ assert.equal(data.has('zillions.share.retired'),false);
 });
 
 test('an old host cannot start a guest recovery or replace a current live roster', () => {
