@@ -228,17 +228,23 @@ function fieldAbilities(hero) {
 // Mouse, touch and the command receiver share the same landing calculation.
 // Input beyond reach selects the direction. Never cross a wall or cut a
 // blocked diagonal. A failed landing spends neither mana nor cooldown.
-export function strideTarget(game, hero, ability, input) {
-  if ((!game.conquest && !ability.pathStrike) || hero.dodgeT > 0 || !Number.isFinite(input.x) || !Number.isFinite(input.z)
+export const STRIDE_MINIMUM = .6;
+export function strideEnd(game, hero, ability, input) {
+  if (!Number.isFinite(input.x) || !Number.isFinite(input.z)
     || input.x < 0 || input.z < 0 || input.x >= game.map.size || input.z >= game.map.size) return null;
   const dx = input.x - hero.x, dz = input.z - hero.z;
   const distance = Math.sqrt(dx * dx + dz * dz);
-  if (distance < .6) return null;
+  if (distance < STRIDE_MINIMUM) return null;
   const factor = Math.min(1, ability.range / distance);
   const x = simulationCoordinate(hero.x + factor * dx);
   const z = simulationCoordinate(hero.z + factor * dz);
-  if (!game.clearStride(hero, x, z)) return null;
   return { x, z };
+}
+
+export function strideTarget(game, hero, ability, input) {
+  if ((!game.conquest && !ability.pathStrike) || hero.dodgeT > 0) return null;
+  const end = strideEnd(game, hero, ability, input);
+  return end && game.clearStride(hero, end.x, end.z) ? end : null;
 }
 
 // A dash through a fight on the way to a post can continue that march.

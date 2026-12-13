@@ -1,3 +1,4 @@
+import { STRIDE_MINIMUM, strideEnd } from './conquest-kits.js';
 import { approachPoint } from './cast-approach.js';
 import { hiddenByWeave, visibleInFog } from './fog-of-war.js';
 import { spellOpponents, spellTarget } from './hero-spells.js';
@@ -32,7 +33,30 @@ export function resolveSpellAim(game, caster, ability, vision, { project, covere
     if (enemy) return walk || { input: null, target: null };
   }
   const input = ground();
-  return { input, target: input && spellTarget(game, caster, ability, input) };
+  const target = input && spellTarget(game, caster, ability, input);
+  if (!target && input && game.conquest && ability.spell === 'stride') {
+    const warning = strideWarning(game, caster, ability, input);
+    if (warning) return { input, target, warning };
+  }
+  return { input, target };
+}
+
+// Only sample a rejected path. Use the same reach, collision and blocked
+// diagonal checks as the order, without choosing a different destination.
+function strideWarning(game, hero, ability, input) {
+  const end = strideEnd(game, hero, ability, input);
+  if (!end) return Math.hypot(input.x - hero.x, input.z - hero.z) < STRIDE_MINIMUM
+    ? { hint:'Aim farther from your hero.' } : null;
+  if (game.clearStride(hero, end.x, end.z)) return null;
+  const dx = end.x - hero.x, dz = end.z - hero.z;
+  let start = 0, stop = 1;
+  for (let i=0; i<8; i++) {
+    const mid = (start + stop) / 2;
+    if (game.clearStride(hero, hero.x + dx * mid, hero.z + dz * mid)) start = mid;
+    else stop = mid;
+  }
+  return { hit:{ x:hero.x + dx * start, z:hero.z + dz * start },
+    hint:'Path blocked. Aim before the cross or to one side.' };
 }
 
 export function aimHint(ability) {

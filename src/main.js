@@ -10530,18 +10530,23 @@ class App {
           if (crossed) cue(target.x, target.z, r + .34, 0xfff7cf, .9);
         }
       }
-      let closing = false;
+      let advice = '';
+      const ribbon = () => {
+        this._aimRibbon ||= createAimRibbon();
+        if (!this._aimRibbon.mesh.parent) this.scene.add(this._aimRibbon.mesh);
+        return this._aimRibbon;
+      };
       const cursor = this._touchAim || (this._pointer?.in && this._pointer);
       if (ab && (g.conquest || hero.key === 'nightshed') && cursor
         && document.elementFromPoint(cursor.x, cursor.y) === this.canvas) {
-        const { input, target: point, approach } = this._spellAim({
+        const { input, target: point, approach, warning } = this._spellAim({
           clientX: cursor.x, clientY: cursor.y, pointerType: this._touchAim ? 'touch' : 'mouse',
         }, hero, ab, vision);
         if (point) {
           if (ab.target === 'enemy') {
             const ink = approach ? 0xffbc51 : 0x72faff;
             if (approach) {
-              closing = true;
+              advice = 'Step into range and cast.';
               const dx = approach.x - hero.x, dz = approach.z - hero.z, length = Math.hypot(dx,dz);
               for (let i=.65; i<length-.5; i+=.55) cue(hero.x+dx*i/length, hero.z+dz*i/length, .13, ink);
               cue(approach.x, approach.z, .42, ink, .95);
@@ -10549,9 +10554,7 @@ class App {
             cue(point.x, point.z, point.hero ? 1.18 : .78, ink, .98);
             if (ab.radius) cue(point.x, point.z, ab.radius, ink, .58);
           } else if (ab.spell === 'fan' || ab.spell === 'wave' || ab.pathStrike) {
-            const ribbon = this._aimRibbon ||= createAimRibbon();
-            if (!ribbon.mesh.parent) this.scene.add(ribbon.mesh);
-            const end = ribbon.draw(this.map, hero, point, ab);
+            const end = ribbon().draw(this.map, hero, point, ab);
             if (end && ab.endRadius) cue(end.x, end.z, ab.endRadius, 0x98ffdf, .84);
           } else if (ab.spell === 'stride') {
             const dx = point.x - hero.x, dz = point.z - hero.z, length = Math.hypot(dx, dz);
@@ -10562,20 +10565,21 @@ class App {
           } else {
             if (ab.core) cue(point.x, point.z, ab.core, 0x98ffdf, .84);
             if (ab.spell === 'tide' && (point.x !== hero.x || point.z !== hero.z)) {
-              const ribbon = this._aimRibbon ||= createAimRibbon();
-              if (!ribbon.mesh.parent) this.scene.add(ribbon.mesh);
-              ribbon.draw(this.map, hero, point, ab);
+              ribbon().draw(this.map, hero, point, ab);
             }
             cue(point.x, point.z, ab.radius || .75, ab.color || 0x8dffe5, .9);
           }
         } else if (input && g.conquest && ab.target === 'point') {
           cue(input.x, input.z, .65, 0xff7788, .82);
+          advice = warning?.hint;
+          if (warning?.hit) ribbon().drawStop(this.map, hero, warning.hit);
         }
       }
-      if (closing && !this._stepHint) {
-        this._stepHint = this.ui.banners?.aim || ab.name;
-        setBannerAim(this.ui, ab.name + ' · Step into range and cast.');
-      } else if (!closing && this._stepHint) {
+      if (advice) {
+        this._stepHint ||= this.ui.banners?.aim || ab.name;
+        const message = ab.name + ' · ' + advice;
+        if (message !== this.ui.banners?.aim) setBannerAim(this.ui, message);
+      } else if (this._stepHint) {
         setBannerAim(this.ui, this._stepHint);
         this._stepHint = null;
       }
@@ -10978,10 +10982,13 @@ class App {
         this.ui.showFieldBanner(barrier, 'info', 1300);
         return this._cancelAim();
       }
-      const { input, target } = this._spellAim(e, hero, ab, vision, rect);
+      const { input, target, warning } = this._spellAim(e, hero, ab, vision, rect);
       if (!target) {
-        if (this.game.conquest && !quick) setBannerAim(this.ui, ab.name + ' · ' + aimHint(ab));
-        else this.ui.showFieldBanner(aimHint(ab), 'info', 1500);
+        const hint = warning?.hint || aimHint(ab);
+        if (this.game.conquest && !quick) {
+          if (warning) this._stepHint ||= ab.name + ' · ' + aimHint(ab);
+          setBannerAim(this.ui, ab.name + ' · ' + hint);
+        } else this.ui.showFieldBanner(hint, 'info', 1500);
         return;
       }
       this._castWhenReady(hero, slot, input);

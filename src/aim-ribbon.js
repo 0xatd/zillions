@@ -22,7 +22,35 @@ export function createAimRibbon() {
   mesh.name = 'directional-cast';
   const light = new THREE.Color(0x99ffec);
   const tint = new THREE.Color();
+  const danger = new THREE.Color(0xff464d);
+  const rim = new THREE.Color(0xffedcc);
   let count;
+  function finish() {
+    geometry.setDrawRange(0, count);
+    position.needsUpdate = color.needsUpdate = true;
+  }
+  // Dashes stop at the first obstruction. Trace the cross on the near
+  // side of a solid footprint so a Keep cannot cover the whole marker.
+  function drawStop(map, hero, hit) {
+    count = 0;
+    const vx = hit.x - hero.x, vz = hit.z - hero.z;
+    const length = Math.hypot(vx, vz);
+    const dx = length ? vx/length : 1, dz = length ? vz/length : 0;
+    function add(along, side, c) {
+      const x = hero.x + dx*along + dz*side, z = hero.z + dz*along - dx*side;
+      position.setXYZ(count, x, map.groundY(x,z) + .21, z);
+      color.setXYZW(count++, c.r, c.g, c.b, .96);
+    }
+    function strip(a, b, from, to, width) {
+      add(a,from-width,rim); add(a,from+width,danger); add(b,to-width,rim);
+      add(b,to-width,rim); add(a,from+width,danger); add(b,to+width,danger);
+    }
+    const start = Math.max(.18, length - 1.23);
+    for (let i=.52; i<start-.35; i+=.63) strip(i,i+.32,0,0,.077);
+    for (const side of [-.6,.6]) strip(start, start+1.16, side, -side, .17);
+    mesh.visible = true;
+    finish();
+  }
   function draw(map, hero, point, ability) {
     const shape = aimShape(hero, point, ability);
     mesh.visible = !!shape;
@@ -55,9 +83,8 @@ export function createAimRibbon() {
       vertex({ x:end.x - dx * .66 + sign * dz * .41, z:end.z - dz * .66 - sign * dx * .41 }, tint, .9);
       vertex({ x:end.x - dx * .4, z:end.z - dz * .4 }, light, .95);
     }
-    geometry.setDrawRange(0, count);
-    position.needsUpdate = color.needsUpdate = true;
+    finish();
     return end;
   }
-  return { mesh, draw };
+  return { mesh, draw, drawStop };
 }
