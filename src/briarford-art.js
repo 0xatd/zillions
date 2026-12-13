@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { captains } from './captains/roster.js';
+import { pennant } from './briarford-pennant.js';
+import { bannerCourts } from './briarford-courts.js';
 import { courtyards, groundContact } from './briarford-ground.js';
 import { placeHeroLabels } from './hero-labels.js';
 import { fieldCondition } from './field-combat-art.js';
@@ -334,11 +336,17 @@ function ring(radius, width, y) {
 function makeStandard(site, map) {
   const group = new THREE.Group(), { box, round, jewel, finish } = sculpt();
   const r = site.radius, z = -r+.63;
-  round(slate,0,.18,z,.69,.85,.36);
-  round(stone,0,.43,z,.46,.67,.25);
-  round(brass,0,2.02,z,.075,.091,3.64);
-  jewel(gold,0,3.99,z,.2,.36);
-  box(gold,.81,3.6,z,1.95,.074,.07);
+  round(slate,0,.14,z,.74,.86,.28);
+  round(stone,0,.34,z,.71,.75,.16);
+  round(0x766659,0,.455,z,.52,.61,.078);
+  round(brass,0,.58,z,.23,.45,.22);
+  round(oak,0,2.23,z,.069,.092,3.27);
+  for (const h of [.74,1,2.35,3.75,3.9]) round(gold,0,h,z,.113,.113,.09);
+  jewel(gold,0,4.11,z,.179,.31);
+  for (let i=0;i<8;i++) {
+    const a = (i+.5)*Math.PI/4;
+    box(brass,.5*Math.sin(a),.438,z+.5*Math.cos(a),.068,.036,.31,0,a);
+  }
   for (let j=0;j<16;j++) {
     const angle = (j+.5)*Math.PI/8, x = Math.sin(angle)*(r+.24), dz = Math.cos(angle)*(r+.24);
     const corner = j%4===1 || j%4===2;
@@ -350,19 +358,12 @@ function makeStandard(site, map) {
       jewel(gold,x,.818,dz,.15,.19);
     }
   }
-  const banner = new THREE.Group();
-  const drape = new THREE.Mesh(new THREE.BoxGeometry(1.55,1.18,.085), new THREE.MeshLambertMaterial());
-  drape.position.set(.875,0,0);
-  const crest = sculpt();
-  crest.jewel(ivory,.875,0,.065,.29,.43);
-  crest.jewel(gold,.875,0,.156,.126,.248);
-  crest.box(gold,.875,-.51,0,1.552,.07,.107);
-  banner.add(drape,crest.finish());
-  banner.position.set(0,2.92,z);
+  const flag = pennant(site.id);
+  flag.mesh.position.set(0,3.05,z);
   const base = ring(r,.171,.086), arc = ring(r-.2,.21,.096);
-  group.add(finish(), banner, base, arc);
+  group.add(finish(), flag.mesh, base, arc);
   group.position.set(site.x,map.groundY(site.x,site.z),site.z);
-  return { group, banner, drape, base, arc };
+  return { group, flag, base, arc };
 }
 
 function verge(map) {
@@ -400,15 +401,15 @@ export function syncBriarford(app, t) {
   const { sites } = app.game.conquest, team = app.myPlayer >> 1;
   if (!app.fieldArt) {
     const root = new THREE.Group(), posts = sites.map(site => makeStandard(site, app.map));
-    root.add(courtyards(app.map), verge(app.map), ...posts.map(post => post.group));
+    root.add(courtyards(app.map), bannerCourts(app.map, sites), verge(app.map), ...posts.map(post => post.group));
     app.scene.add(root);
     app.fieldArt = {root, posts};
   }
   for (const site of sites) {
-    const { banner, drape, base, arc } = app.fieldArt.posts[site.id];
+    const { flag, base, arc } = app.fieldArt.posts[site.id];
     const color = bannerInk(site.owner, team);
-    drape.material.color.setHex(site.owner == null ? 0xc0803d : livery(site.owner !== team)[0]);
-    banner.rotation.y = app.motionPreference.matches ? 0 : Math.sin(t*2.1+site.id)*.176;
+    flag.update(site.owner == null ? null : site.owner !== team, t, app.motionPreference.matches);
+    flag.mesh.position.y = 3.05 - (app.motionPreference.matches ? 0 : 1.23 * site.progress / CAPTURE_SECONDS);
     base.material.color.setHex(color);
     base.material.opacity = !site.contested || app.motionPreference.matches ? .85 : .72+.265*Math.sin(6*t);
     arc.visible = site.progress > 0;
