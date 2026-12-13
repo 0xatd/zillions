@@ -5071,6 +5071,10 @@ export class Game {
       const defeats = this._volleyDefeats;
       this._volleyDefeats = null;
       if (defeats) for (const [hero, source] of defeats) {
+        // A nearby Oracle must survive the volley to gather essence, too.
+        for (const witness of this.heroes) {
+          if (!this.alliedUnits(witness, hero)) collectEssence(this, witness, hero);
+        }
         this.msg(recordHeroDamage(this, hero, source) || hero.def.name + ' has fallen.', 'info');
       }
       for (const h of this.heroes) {
@@ -6133,7 +6137,7 @@ export class Game {
       if (!u.hero) this.stats.troopsLost = (this.stats.troopsLost || 0) + 1;
       if(attackSource)attackSource.killCount=(attackSource.killCount||0)+1;
       this.emit({ type: 'udeath', x: u.x, z: u.z, fromId: u.id, kind: u.key, airHeight: u.def.airHeight });
-      if (this.castleRelations) {
+      if (this.castleRelations && !defer) {
         const waveTroop = this.level.conquest && !u.temp && !u.hero && (u.key === 'soldier' || u.key === 'ranger');
         for (const hero of this.heroes) {
           if (hero.dead || this.alliedUnits(hero, u)) continue;

@@ -4,6 +4,7 @@ import { CONQUEST_ID, levelById, SIM_DT } from '../src/config.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { abilityCooldown } from '../src/hero-abilities.js';
+import { spellAfterAttack } from '../src/hero-spells.js';
 import { stateHash } from '../src/lockstep-hash.js';
 
 const level = levelById(CONQUEST_ID);
@@ -82,6 +83,53 @@ test('death, a prior stun or a movement order still interrupts a pending channel
     assert.equal(other.hp, other.maxHp);
     assert.equal(caster.spells.effects.length, 0);
   }
+});
+
+test('a released bolt can finish its target after the caster dies', () => {
+  const g = duel('alexander', 'sniper'), [caster, , other] = g.heroes;
+  other.hp = 1;
+  cast(g, 0, 0);
+  g._damageUnit(caster, 9999, null, other);
+  tick(g, 6);
+  assert.ok(caster.dead && other.dead);
+  assert.deepEqual([caster.heroKills, caster.xp], [1, 0]);
+});
+
+test('only living observers gain essence after a simultaneous spell or basic attack trade', () => {
+  for (const spell of [true, false]) {
+    const g = duel('nightshed', 'nightshed', 'nightshed');
+    const [west, ally, east] = g.heroes;
+    Object.assign(ally, { x: 39.5, z: 43.5 });
+    for (const p of [0, 2]) {
+      const h = g.heroes[p], target = g.heroes[2 - p];
+      h.hp = 1;
+      if (spell) cast(g, p, 0);
+      else {
+        h.cooldown = 0;
+        g.exec({ t: 'horder', p, k: 'attack', id: target.id, x: target.x, z: target.z });
+      }
+    }
+    tick(g, 30);
+    assert.ok(west.dead && east.dead && !ally.dead);
+    assert.deepEqual([west, ally, east].map(h => h.spells.essence || 0), [0, 1, 0]);
+  }
+});
+
+test('two allied Oracles spend their own marks and each collect once from one death', () => {
+  const g = duel('nightshed', 'sniper', 'nightshed');
+  const [west, ally, target] = g.heroes;
+  Object.assign(ally, { x: west.x, z: west.z });
+  target.hp = 200;
+  for (const p of [0, 1]) {
+    spellAfterAttack(g, g.heroes[p], target, 1, { x: target.x - 8, z: target.z });
+    cast(g, p, 0);
+  }
+  tick(g, 8);
+  assert.equal(target.heroDeaths, 1);
+  assert.deepEqual([west.heroAssists, ally.heroKills], [1, 1]);
+  assert.deepEqual([west.spells.essence, ally.spells.essence], [1, 1]);
+  const bursts = g.events.filter(e => e.type === 'fractureburst' && e.crossedBand);
+  assert.deepEqual(bursts.map(e => e.fromId), [west.id, ally.id]);
 });
 
 test('two spells landing on one captain credit one kill, the prior hit, and no duplicate execution', () => {
