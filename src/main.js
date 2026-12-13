@@ -9981,7 +9981,7 @@ class App {
           channel: channel ? clamp(((meridian ? 1.35 : 2) - channel.delay) * 3, 0, 1) : 0,
           cast: rec.cast ? rec.cast.t / rec.cast.dur : 0, skill: rec.cast?.kind,
           shroud: clamp((u.weaveT || 0)*5, 0, 1), ambush: u.spells?.ambushT > 0,
-          heat: u.spells?.heat, threads: u.spells?.thread, sharp: u.spells?.quillT > 0,
+          heat: u.spells?.heat, soul: u.spells?.soul, threads: u.spells?.thread, sharp: u.spells?.quillT > 0,
           hit: rec.hit ? rec.hit.t / rec.hit.dur : 0, reduced,
         });
       } else if (body) {

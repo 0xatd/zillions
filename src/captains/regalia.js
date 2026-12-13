@@ -50,6 +50,7 @@ export function coatTails({ paint, pelvis, before }, {
     back.rotation.x=.34*step+.13*spell+.021*breath;
     back.rotation.y=-.134*walk;
   });
+  return back;
 }
 
 export function tabard({ paint, pelvis, before }, {

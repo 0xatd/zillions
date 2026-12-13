@@ -42,6 +42,27 @@ class Surface {
     return i;
   }
 
+  // Project fine embroidery onto the triangle directly beneath it. This
+  // keeps the thread attached to the moving fold even in a profile view.
+  depthAt(x,y,front=true) {
+    const p=this.points, faces=this.indices;
+    let best=front ? -Infinity : Infinity;
+    for(let i=0;i<faces.length;i+=3) {
+      const a=faces[i]*3, b=faces[i+1]*3, d=faces[i+2]*3;
+      const ux=p[b]-p[a], uy=p[b+1]-p[a+1];
+      const vx=p[d]-p[a], vy=p[d+1]-p[a+1];
+      const det=ux*vy-uy*vx;
+      if(Math.abs(det)<1e-10) continue;
+      const dx=x-p[a], dy=y-p[a+1];
+      const u=(dx*vy-dy*vx)/det, v=(dy*ux-dx*uy)/det;
+      if(u<-.0001||v<-.0001||u+v>1.0001)continue;
+      const z=p[a+2]*(1-u-v)+p[b+2]*u+p[d+2]*v;
+      best=front ? Math.max(best,z) : Math.min(best,z);
+    }
+    if(!Number.isFinite(best)) throw new RangeError('Embroidery outside garment');
+    return best;
+  }
+
   // A row of points starts on the forward meridian and wraps clockwise
   // from above. Open patches also serve for hand-painted hems and faces.
   patch(c, rows, { closed = false, caps = false, flat = false, flip = false } = {}) {
