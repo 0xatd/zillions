@@ -1,4 +1,4 @@
-// Tiger's three survey stones leave their sockets to mark bearings.
+// Zarek's survey stones leave their sockets to mark bearings.
 // The aperture, needles and broken plates are keyed to simulation time,
 // including while an enemy can see the danger but not the caster.
 import { FIELD_PAINT } from './field-combat-art.js';
@@ -42,18 +42,24 @@ export function starHit(f,p,t,alpha) {
 
 // Break a line of ground apart between two curved flanges. Cap its
 // length to the distance already travelled, including out of a fog bank.
-function lance(f,e,p,ab,hostile) {
+function lance(f,e,p,ab,hostile,start) {
   const yaw = Math.atan2(e.dx,e.dz), r = e.radius;
-  const trail = Math.min(f.reduced ? 1.3 : 4.05,Math.max(.04,ab.range-e.remaining));
+  const distance = Math.max(.04,ab.range-e.remaining);
+  const trail = Math.min(f.reduced ? 1.3 : 4.05,distance);
   const tip = offset(p,yaw,.35,0,.39);
-  const line = t => offset(p,yaw,-t*trail,.085*Math.sin(t*4),.22+.12*Math.sin(t*4));
+  const strand = (t,x,y) => {
+    const q=offset(p,yaw,-t*trail,x,y);
+    if (!start || f.reduced || distance-t*trail>2.21) return q;
+    return between(start,q,out(clamp01((distance-t*trail-.46)/1.75)));
+  };
+  const line = t => strand(t,.085*Math.sin(t*4),.22+.12*Math.sin(t*4));
   const lip = hostile ? 0xff6b4f : 0x66f0e4;
   ribbon(f,line,t=>(.51-.23*t)*Math.sin((t*.71+.29)*Math.PI),voidInk,.84);
   const fault = t => offset(line(t),yaw,0,.11*Math.sin(t*14),.07);
   ribbon(f,fault,t=>.13*(1-t),edge,.85);
   for (const side of [-1,1]) {
-    const track = t => offset(p,yaw,-t*trail,.91*r*side*Math.sin(t*3.11),.21+.76*t);
-    const tail = t => offset(p,yaw,-t*trail,side*r*(.21+.67*Math.sin(t*4.3)),.42+.22*t);
+    const track = t => strand(t,.91*r*side*Math.sin(t*3.11),.21+.76*t);
+    const tail = t => strand(t,side*r*(.21+.67*Math.sin(t*4.3)),.42+.22*t);
     ribbon(f,track,t=>.132*Math.sin(Math.PI*t)**.55,iris,.92,f.low ? 11 : 17);
     ribbon(f,tail,t=>.056*Math.sin(Math.PI*t),brass,.89);
     const hinge = offset(p,yaw,-.82,side*(r-.05),0);
@@ -70,7 +76,7 @@ function lance(f,e,p,ab,hostile) {
       streak(f.ink,spot,offset(spot,yaw,-.52),.08,edge.main,1-t,0,edge.light);
     }
   }
-  const point = offset(p,yaw,-Math.min(2.6,trail),0,.24);
+  const point = strand(Math.min(1,2.6/trail),0,.24);
   if (f.visible(point.x,point.z)) {
     shard(f,point,tip,.33,iris,1,.72);
     streak(f.light,tip,point,.095,iris.light,.94);
@@ -187,12 +193,12 @@ function collapse(f,p,r,progress) {
   glint(f,lift(p,.51),.26+t*.48,iris.light,.84,.78);
 }
 
-export function astrolabe(f,p,e,ab,hostile) {
+export function astrolabe(f,p,e,ab,hostile,start) {
   const r = e.radius;
   const progress = clamp01(1-(e.delay||0)/(ab.delay||1));
   switch (e.key) {
     case 'rift_lance':
-      return lance(f,e,p,ab,hostile);
+      return lance(f,e,p,ab,hostile,start);
     case 'stillpoint':
       return compass(f,p,r,out(progress),1,false);
     case 'dread_well':

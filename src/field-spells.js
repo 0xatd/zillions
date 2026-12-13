@@ -222,7 +222,10 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
       }
       else if (hero.key==='vesper') silkField(f,p,e,ab,hostile);
       else if (hero.key==='iska') frostField(f,p,e,ab,hostile);
-      else if (hero.key === 'tiger') astrolabe(f,p,e,ab,hostile);
+      else if (hero.key === 'tiger') {
+        const start=e.key==='rift_lance' && ab.range-e.remaining<6.3 && e.sx!=null ? muzzle(hero,e,p) : null;
+        astrolabe(f,p,e,ab,hostile,start);
+      }
       else if (e.key === 'thorn_seed') thornPatch(f,p,e,ab,e.delay>0 ? muzzle(hero,e,p) : null);
       else if (e.key === 'heartwood') heartwood(f,p,e,ab);
       else if (e.key === 'shrapnel') thornRain(f,e,p,e.delay>0 ? muzzle(hero,e,p) : null,ab,hostile);
