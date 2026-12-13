@@ -75,8 +75,10 @@ export function fieldKit(hero) {
   // displays slot 2 on R. These substitutions only apply inside Briarford.
   if (hero.key === 'sniper' || hero.key === 'nightshed') {
     const abilities = hero.abilities.slice();
-    if (hero.key === 'sniper') abilities[1] = windstep;
-    else abilities[2] = soulbloom;
+    if (hero.key === 'sniper') {
+      abilities[1] = windstep;
+      abilities[2] = { ...abilities[2], rankLevels: [4, 6, 8] };
+    } else abilities[2] = soulbloom;
     return { ...hero, abilities };
   }
   return hero;

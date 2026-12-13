@@ -35,10 +35,11 @@ test('Rykus uses display keys but simulation slots for unlocks, cooldowns and ai
   const binds = { ...defaultBinds(), ability4: 'f' };
   assert.equal(abilityKeyLabel(binds, r.position), 'F');
   assert.equal(r.slot, 2);
-  assert.equal(spellStateForBar(hero, r).meta, 'Level 6');
+  assert.equal(spellStateForBar(hero, r).meta, 'Level 4');
+  assert.deepEqual(HEROES.sniper.abilities[2].rankLevels, [6,9,12]);
   assert.equal(spellStateForBar(hero, w).meta, 'Level 2');
   assert.equal(spellStateForBar(hero, q, 0).state, 'aiming');
-  hero.level = 6;
+  hero.level = 4;
   const passive = spellStateForBar(hero, w);
   assert.ok(passive.disabled);
   assert.equal(passive.state, 'passive');

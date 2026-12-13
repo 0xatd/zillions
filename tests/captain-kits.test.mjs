@@ -372,3 +372,21 @@ test('each new rival can cast its primary through the ordinary combat command', 
     assert.ok(abilityCooldown(hero, 0) > 0);
   }
 });
+
+test('field waves and fans accept a distant direction but reject zero aim before spending', () => {
+  for (const key of ['iska','lina','tiger','tynor','nightshed','vesper','kesh']) {
+    const g = arena(key);
+    const h = g.hero, slot = key === 'vesper' ? 1 : 0, ab = h.def.abilities[slot];
+    const mana = h.spells.mana;
+    assert.equal(spellTarget(g, h, ab, h), null, key);
+    g.exec({ t:'cast', slot, p:0, x:h.x, z:h.z });
+    assert.equal(h.spells.mana, mana);
+    assert.equal(abilityCooldown(h, slot), 0);
+    const far = { x:70, z:40 };
+    const point = spellTarget(g, h, ab, far);
+    assert.ok(Math.abs(point.x - h.x - ab.range) < .000001);
+    assert.equal(point.z, h.z);
+    cast(g, slot, far);
+    assert.equal(h.spells.effects[0].remaining ?? h.spells.effects[0].range, ab.range);
+  }
+});
