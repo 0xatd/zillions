@@ -5,6 +5,9 @@ import { abilityValue as value } from './hero-abilities.js';
 import { applyUnitBuff, unitBuffMod } from './combat-buffs.js';
 import { moveBySpell } from './conquest-kits.js';
 import { simulationCoordinate } from './simulation-coordinate.js';
+import {
+  giveCircleShields, prepareVeteranSpell, secondWind, tickVeteranEffect, tickVeteranTraits,
+} from './veteran-spells.js';
 import { spellSource } from './spell-events.js';
 
 const d2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
@@ -57,6 +60,9 @@ export function captainAttackImpact(game, hero, target, rank) {
     case 'winter_touch':
       if (alive(target)) markChill(game, hero, target, value(trait.duration, rank));
       break;
+    case 'second_wind':
+      secondWind(game, hero, rank);
+      break;
     case 'silver_thread':
       addResource(hero, 'thread', 1);
       break;
@@ -72,7 +78,8 @@ export function recordGuardHit(hero) {
   }
 }
 
-export function tickCaptainTraits(game, hero, dt) {
+export function tickCaptainTraits(game, hero, dt, rank) {
+  if (hero.def.legacyUpgrades) return tickVeteranTraits(game, hero, dt, rank);
   const state = hero.spells;
   if (state.quillT) state.quillT = hero.dead ? 0 : Math.max(0, state.quillT - dt);
   if (state.chill) {
@@ -127,6 +134,7 @@ export function prepareCaptainSpell(game, hero, ability, e, rank, traitRank) {
     e.interval = ability.interval;
     e.total = ability.duration / ability.interval;
   }
+  if (hero.def.legacyUpgrades) return prepareVeteranSpell(hero, ability, e, rank);
   switch (e.key) {
     case 'thorn_seed':
       e.growth = 0;
@@ -285,7 +293,7 @@ function bloom(game, hero, e, opponents, hit) {
 }
 
 function pulse(game, hero, e, dt, opponents, hit) {
-  if (e.key === 'caldera') follow(hero, e);
+  if (e.key === 'caldera' || e.key === 'iron_circle') follow(hero, e);
   e.t -= dt;
   // Pulse on arrival and each full interval thereafter. Cap the count
   // independently of floating point remainder on the very last tick.
@@ -297,6 +305,7 @@ function pulse(game, hero, e, dt, opponents, hit) {
         if (seed.kind === 'seed' && d2(e, seed) <= e.radius ** 2) grow(seed, hero.def.trait);
       }
     }
+    if (e.shield) giveCircleShields(game, hero, e);
     if (e.heal) healCircle(game, hero, e);
     const strike = { ...e, final: e.pulses === e.total };
     for (const target of opponents) if (inCircle(e, target)) hit(target, strike);
@@ -330,10 +339,10 @@ export function tickCaptainEffect(game, hero, e, dt, opponents, hit) {
       bloom(game, hero, e, opponents, hit);
       return false;
     case 'pulse':
-      if (e.key === 'caldera' && hero.dead) return false;
+      if ((e.key === 'caldera' || e.key === 'iron_circle') && hero.dead) return false;
       pulse(game, hero, e, dt, opponents, hit);
       return e.t > 1e-8;
     default:
-      return false;
+      return tickVeteranEffect(game, hero, e, dt, opponents, hit);
   }
 }

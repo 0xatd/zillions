@@ -34,6 +34,7 @@ import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { recordHeroDamage } from './hero-eliminations.js';
 import { attackHaste, tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
+import { primeAmbush } from './veteran-spells.js';
 import { emitCast, emitSpellHit, spellSource } from './spell-events.js';
 import { tauntTarget, tauntRivals, applyRivalSpellControl, collectEssence, combatTarget, isRivalSpellTarget, spellOpponents, castSpell, updateSpells, updateConquestSpells, spellAttackSpeed, spellMoveSpeed, spellRangeBonus, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
 import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
@@ -4634,13 +4635,17 @@ export class Game {
       },
       {
         key: 'passive2', icon: passives[1]?.icon || '◆', name: passives[1]?.name || 'Passive II',
-        desc: passives[1]?.desc || 'Improves survivability or utility.',
+        desc: h.def.legacyUpgrades
+          ? passives[1].desc + ' Also improves ' + h.def.trait.name + '.'
+          : passives[1]?.desc || 'Improves survivability or utility.',
       },
       {
         // Not every ult is a pure nuke (Turtle fortifies, Tiger clones, Aaron
         // summons) — keep this label honest for all of them.
         key: 'ult', icon: h.def.ability.icon, name: `${h.def.ability.name} Rank`,
-        desc: 'Unlocks a stronger tier of your special, and +25% damage per rank where it deals any.',
+        desc: h.def.legacyUpgrades
+          ? 'Strengthen ' + h.def.ability.name + ' and improve ' + h.def.abilities[2].name + ' at levels 6 and 8.'
+          : 'Unlocks a stronger tier of your special, and +25% damage per rank where it deals any.',
       },
     ].map((choice) => publish({ ...choice, rank: h.upgrades[choice.key] || 0, max: HERO_UPGRADE_MAX }));
   }
@@ -4912,6 +4917,7 @@ export class Game {
     let target = h;
     switch (ab.cast) {
       case 'aoeDmg': {
+        if (h.def.trait?.key === 'fault_charge') spellState(h).faultT = h.def.trait.duration;
         const r2 = ab.radius * ab.radius;
         // Full Hammer damage is tuned for hordes and would one-shot a
         // healthy opposing marksman. Keep the stun and a shorter PvP burst.
@@ -5280,7 +5286,11 @@ export class Game {
           this.emit({ type: 'weavehit', x: zb.x, z: zb.z });
         }
       }
-      if (h.weaveT <= 0 && h.stealth) { h.stealth = false; h.weaveHits = null; }
+      if (h.weaveT <= 0 && h.stealth) {
+        h.stealth = false;
+        h.weaveHits = null;
+        primeAmbush(h);
+      }
     }
 
     // Direct WASD movement (Thronefall-style): slide along blockers, pass
@@ -6511,7 +6521,7 @@ export class Game {
     let rooted;
     for (const hero of this.heroes) for (const e of hero.spells?.effects || []) {
       if (e.kind === 'taunt' && e.t > 0 && !hero.dead) for (const id of e.targets) taunted.set(id, hero);
-      if (e.kind === 'seed' && e.rootT > 0) {
+      if ((e.kind === 'seed' || e.kind === 'snare') && e.rootT > 0) {
         rooted ||= new Set();
         for (const id of e.hit) rooted.add(id);
       }

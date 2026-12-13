@@ -32,11 +32,11 @@ function impact(g, h, shot, target) {
   else if (shot.rival) {
     applySpellAttackImpact(g, target, shot.onHit, shot.fx, shot.fz, h);
     g._damageUnit(target, shot.damage, null, h);
-    spellAfterAttack(g, h, target, shot.damage, { x: shot.fx, z: shot.fz });
+    spellAfterAttack(g, h, target, shot.damage, { x: shot.fx, z: shot.fz }, shot.onHit);
   } else {
     applySpellAttackImpact(g, target, shot.onHit, shot.fx, shot.fz);
     g.damageZombie(target, shot.damage, shot.fx, shot.fz, shot.types, shot.mods, false, h);
-    spellAfterAttack(g, h, target, shot.damage, { x: shot.fx, z: shot.fz });
+    spellAfterAttack(g, h, target, shot.damage, { x: shot.fx, z: shot.fz }, shot.onHit);
     if (isRykusRifle(h, shot.kind) && target.hp < before) g.wakeZombies(target.x, target.z, RYKUS_IMPACT_ALERT_RADIUS);
     if (shot.splash) for (const z of g.zombies) {
       if (z !== target && !z.dead && !!z.def.air === !!target.def.air && distance(z, target) <= shot.splash)

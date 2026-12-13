@@ -86,19 +86,26 @@ export function castInLane(game, hero, difficulty, allies, nearby, order) {
     if (brutal && group >= 2 && cast(2, target)) return;
     cast(0, target);
   } else if (hero.key === 'sniper') {
+    if (support && nearest < 3.5 && nearest > .05) {
+      const back = -heroAbility(hero.def, 1).range / nearest;
+      if (cast(1, { x:hero.x + (close.x - hero.x) * back, z:hero.z + (close.z - hero.z) * back })) return;
+    }
     if (support && foe && !hero.moving && cast(2, foe)) return;
     // Keep a charge for the next fight instead of overlapping identical zones.
     if (!hero.spells?.effects.some(e => e.kind === 'zone' && distance(e, target) < e.radius)) cast(0, target);
   } else if (hero.key === 'turtle') {
     if (nearest < hero.def.ability.radius && cast(0, hero)) return;
+    if (support && (foe || nearby.length > 2) && nearest < 4.8 && cast(2, hero)) return;
     if (support && foe && reach > 2 && reach <= 6 && hero.hp > hero.maxHp * .5) cast(1, foe);
   } else if (hero.key === 'scott') {
     if (nearest <= hero.def.ability.radius && cast(0, hero)) return;
-    if (support && reach > 2 && reach < 7 && hero.hp > hero.maxHp * .4) cast(1, target);
+    if (support && reach > 2 && reach < 7 && hero.hp > hero.maxHp * .4 && cast(1, target)) return;
+    if (support && (foe || nearby.length > 2)) cast(2, target);
   } else if (hero.key === 'john') {
     if (nearest <= hero.def.ability.radius && cast(0, hero)) return;
     const wounded = allies.find(u=>u.hero && u.hp < u.maxHp * .75 && distance(u,hero) <= 8);
-    if (wounded && support) cast(1, wounded);
+    if (wounded && support && cast(1, wounded)) return;
+    if (support && (foe || nearby.length > 2)) cast(2, target);
   } else if (hero.key === 'aaron') {
     const hurt = allies.filter(u=>u.hero && u.hp < u.maxHp * .8 && distance(hero,u) < 6.5);
     const spirits = allies.filter(u=>u.ownerHeroId === hero.id);
@@ -109,6 +116,7 @@ export function castInLane(game, hero, difficulty, allies, nearby, order) {
   } else if (hero.key === 'danny') {
     if (hero.weaveT > 1) return;
     if (support && foe && cast(1,foe)) return;
+    if (support && foe && cast(2,foe)) return;
     // Invisible heroes cannot claim. Save stealth for a contested post
     // or an escape, so a lone guard cannot stall a clear capture.
     if (foe && (hero.hp < hero.maxHp * .45 || reach < 4)) cast(0, hero);
@@ -130,9 +138,11 @@ export function castInLane(game, hero, difficulty, allies, nearby, order) {
     if (support && hero.key === 'nightshed') {
       const weak = allies.find(u => u.hero && u.hp < u.maxHp * .65 && distance(hero,u) < 9);
       if (weak && cast(2,weak)) return;
+      if (!marked && cast(1,target)) return;
+      if (!marked && hero.spells?.effects.some(e => e.kind === 'tide' && e.remaining > 0)) return;
     }
     if (support && hero.key === 'tynor' && (marked || nearby.length > 2) && cast(2,target)) return;
-    if (support && (marked || foe) && cast(1,target)) return;
+    if (support && hero.key === 'tynor' && (marked || foe) && cast(1,target)) return;
     cast(0,target);
   } else if (hero.key === 'alexander') {
     if (support && nearest < 5 && cast(1,hero)) return;

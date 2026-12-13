@@ -56,7 +56,11 @@ export function stateHash(g) {
     // Battle Hunger ends on the target's next kill. Heroes retain that
     // counter across revives even while absent from the active units list.
     for (const u of g.heroes) if (u.killCount) h = (h * 31 + hashString(u.id + ':' + u.killCount)) | 0;
+    // Shields persist outside the current aura and absorb future damage.
+    // Heroes can leave the active unit list temporarily during a respawn.
+    for (const hero of g.heroes) if (hero.shieldHp) h = (h * 31 + hashString(hero.id + ':' + Math.round(hero.shieldHp * 1024))) | 0;
     for (const u of g.units) {
+      if (!u.hero && u.shieldHp) h = (h * 31 + hashString(u.id + ':' + Math.round(u.shieldHp * 1024))) | 0;
       if (u.auraArmor) h = (h * 31 + Math.round(u.auraArmor * 10000)) | 0;
       if (u.hero && u.hasteMult > 1) h = (h * 31 + hashString(JSON.stringify([u.hasteT, u.hasteMult]))) | 0;
       if (u.conquestPost === -1) h = (h * 31 + Math.round(u.expireT * 1024)) | 0;

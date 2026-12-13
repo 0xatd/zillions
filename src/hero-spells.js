@@ -2,6 +2,7 @@ import {
   captainAttackDamage, captainAttackImpact, captainHit, healCircle, prepareCaptainSpell, recordGuardHit,
   slam, tickCaptainEffect, tickCaptainTraits, touchesPath,
 } from './captain-spells.js';
+import { scatterShards, veteranAttack } from './veteran-spells.js';
 import { emitCast, emitSpellHit, spellSource } from './spell-events.js';
 import { strideTarget, takeStride } from './conquest-kits.js';
 import { simulationCoordinate } from './simulation-coordinate.js';
@@ -161,17 +162,17 @@ function hit(g,h,e,z,impacts) {
   const fractures = h.spells?.fractures;
   const fractured = e.fractureBonus && (fractures?.[z.id] || 0) > g.time;
   const band = h.spells?.fractureBands?.[z.id];
-  const crossedBand = fractured && band != null && band !== fractureBand({ x: e.sx, z: e.sz }, z);
+  const crossedBand = fractured && !h.def.venom && band != null && band !== fractureBand({ x: e.sx, z: e.sz }, z);
   if (fractured) {
     delete fractures[z.id];
     if (h.spells.fractureBands) delete h.spells.fractureBands[z.id];
-    g.emit({ type: 'fractureburst', fromId: h.id, targetId: z.id, x: z.x, z: z.z, crossedBand });
+    g.emit({ type: 'fractureburst', fromId: h.id, targetId: z.id, x: z.x, z: z.z, crossedBand, venom: !!h.def.venom });
   }
   const damage = e.damage + (fractured ? e.fractureBonus : 0) + (crossedBand ? e.crossBandBonus || 0 : 0);
   const before = z.hp;
   if (rival) g._damageUnit(z, damage, null, h, { spell: true, pure: !!e.pure });
   else g.damageZombie(z, damage, h.x, h.z, e.types || null, null, !!e.pure, h);
-  emitSpellHit(g, h, e, z, before, !!crossedBand || !!e.crit);
+  emitSpellHit(g, h, e, z, before, !!crossedBand || !!e.crit || !!(fractured && h.def.venom));
   if (e.key === 'dusk_fall' && z.dead) setAbilityCooldown(h, 0, 0);
   if (e.kind === 'cull' && z.id === e.targetId && z.dead && (z.boss || (g.conquest && z.hero))) {
     setAbilityCooldown(h, e.slot, 0);
@@ -220,13 +221,22 @@ export function castSpell(g,h,slot,input={}) {
     effect.targets = g.zombies.filter(z => !z.dead && d2(h, z) <= ab.radius ** 2).map(z => z.id);
     tauntRivals(g, h, ab.radius, ab.duration, true);
   }
+  if (ab.spell === 'tide') {
+    const dx = effect.x - effect.sx, dz = effect.z - effect.sz;
+    const length = Math.sqrt(dx * dx + dz * dz);
+    Object.assign(effect, {
+      endX: effect.x, endZ: effect.z, x: effect.sx, z: effect.sz,
+      dx: dx / (length || 1), dz: dz / (length || 1), remaining: length, speed: ab.speed, earned: 0,
+    });
+  }
   if(ab.spell==='wave' || ab.spell==='fan') {
     const dx = effect.x - effect.sx, dz = effect.z - effect.sz;
     const distance = daily ? Math.hypot(dx, dz) : Math.sqrt(dx * dx + dz * dz);
     if(distance<.001)return false;
     effect.dx=dx/distance;effect.dz=dz/distance;
     if (ab.spell === 'wave') {
-      effect.x=effect.sx;effect.z=effect.sz;effect.speed=ab.speed;effect.remaining=ab.range;
+      effect.x=effect.sx;effect.z=effect.sz;effect.speed=ab.speed;
+      effect.remaining = ab.landAtAim ? Math.min(ab.range, distance) : ab.range;
     }
   }
   if (h.def.trait) prepareCaptainSpell(g, h, ab, effect, rank, spellRank(h, 3));
@@ -254,11 +264,6 @@ export function castSpell(g,h,slot,input={}) {
     s.aimRate = value(ab.attackSpeed, rank);
   }
   setAbilityCooldown(h,slot,value(ab.cd,rank)*Math.max(.15,1-h.mods.cdr));
-  if (ab.key === 'nightthorn') {
-    h.stealth = false;
-    h.weaveT = 0;
-    h.weaveHits = null;
-  }
   if (ab.spell === 'stride') {
     // Crossing the field interrupts a channel even when the player lands
     // stationary. Released basic projectiles remain on their original clock.
@@ -266,12 +271,59 @@ export function castSpell(g,h,slot,input={}) {
     const landing = takeStride(g, h, ab, effect);
     if (landing) s.effects.push(landing);
   } else if (ab.spell !== 'aim' && ab.spell !== 'buff') s.effects.push(effect);
-  if (ab.key === 'phase_brake' || ab.key === 'compression_well') {
+  if ((ab.key === 'phase_brake' || ab.key === 'compression_well') && !h.def.venom) {
     g.emit({ type: 'fractureset', x: target.x, z: target.z, radius: ab.radius, duration: ab.delay, color: ab.color });
   }
   emitCast(g, h, ab, slot, target);
   return true;
 }
+function markFracture(g, h, target, origin) {
+  const state = spellState(h), fractures = state.fractures ||= {};
+  const isNew = (fractures[target.id] || 0) <= g.time;
+  if (isNew && !h.def.venom) (state.fractureBands ||= {})[target.id] = fractureBand(origin, target);
+  fractures[target.id] = g.time + value(h.def.fractureDuration, spellRank(h, 3));
+  if (isNew) g.emit({ type: 'fracturemark', fromId: h.id, targetId: target.id, x: target.x, z: target.z,
+    venom: !!h.def.venom });
+}
+
+function slowTarget(g, h, target, slow) {
+  if (isRivalSpellTarget(g, h, target)) applyRivalSpellControl(target, h, 0, slow);
+  else {
+    target.slowMul = Math.min(target.slowT > 0 ? target.slowMul : 1, slow);
+    target.slowT = Math.max(target.slowT || 0, .6);
+  }
+}
+
+// The leading pool moves at a fixed speed and stays at the chosen point.
+// Contact renews the slow, but each enemy can only donate essence, take
+// damage and receive a mark once per pool.
+function updateCoilTide(g, h, e, dt, opponents, impacts) {
+  const x = e.x, z = e.z;
+  const travel = Math.min(e.remaining, e.speed * dt);
+  e.remaining -= travel;
+  e.x = e.remaining > 0 ? e.x + travel * e.dx : e.endX;
+  e.z = e.remaining > 0 ? e.z + travel * e.dz : e.endZ;
+  if (!e.remaining) e.t -= Math.max(0, dt - travel / e.speed);
+  for (const target of opponents) {
+    if (target.dead || target.hp <= 0 || target.dodgeIT > 0
+        || !touchesPath(target, x, z, e.dx, e.dz, travel, e.radius)) continue;
+    if (e.hit.includes(target.id)) {
+      slowTarget(g, h, target, e.slow);
+      continue;
+    }
+    e.hit.push(target.id);
+    markFracture(g, h, target, e);
+    if (!h.dead && e.earned < 3 && (h.spells.essence || 0) < h.def.essenceCapacity) {
+      e.earned++;
+      h.spells.essence = (h.spells.essence || 0) + 1;
+      g.emit({ type: 'nightshedEssence', ...spellSource(h, e), x: target.x, z: target.z, count: h.spells.essence });
+    }
+    hit(g, h, e, target, impacts);
+  }
+  g.emit({ type:'brewzone', ...spellSource(h, e), x:e.x, z:e.z, r:e.radius, color:e.color });
+  return e.t > 1e-8;
+}
+
 // Resolve the tick's existing effects against all captains before applying
 // their hits. A simultaneous stun cannot cancel an already due channel,
 // and a kill earned this tick cannot erase an incoming curse tick. Healing
@@ -283,10 +335,10 @@ export function updateConquestSpells(g, dt) {
 }
 
 export function updateSpells(g,h,dt,impacts=null) {
-  if(!h.def.mana&&!h.spells)return;
+  if(!h.def.mana&&!h.spells&&!h.def.trait)return;
   const s=spellState(h);
   if(!h.dead)s.mana=Math.min(h.def.mana||0,s.mana+(h.def.manaRegen||0)*dt);
-  if (h.def.trait) tickCaptainTraits(g, h, dt);
+  if (h.def.trait) tickCaptainTraits(g, h, dt, h.key === 'turtle' ? spellRank(h, 3) : 0);
   s.helixCd=Math.max(0,(s.helixCd||0)-dt);
   s.aimT=Math.max(0,(s.aimT||0)-dt);
   for(const [slot,charge] of Object.entries(s.charges||{})){
@@ -320,6 +372,8 @@ export function updateSpells(g,h,dt,impacts=null) {
       if(!z||(z.killCount||0)!==e.kills)continue;
       const duration=Math.min(activeDt,e.t);e.t-=duration;hit(g,h,{...e,damage:e.damage*duration},z,impacts);
       if(e.t>0&&!z.dead)keep.push(e);
+    } else if (e.kind === 'tide') {
+      if (updateCoilTide(g, h, e, activeDt, opponents, impacts)) keep.push(e);
     } else if(e.kind==='wave') {
       const travel=Math.min(e.remaining,e.speed*activeDt),ax=e.x,az=e.z;
       e.x+=e.dx*travel;e.z+=e.dz*travel;e.remaining-=travel;
@@ -338,6 +392,7 @@ export function updateSpells(g,h,dt,impacts=null) {
       }
       if (e.key !== 'faultline') g.emit({type:'brewzone',...spellSource(h,e),x:e.x,z:e.z,r:e.radius,color:e.color||0xffb347});
       if(e.remaining>0)keep.push(e);
+      else if (e.endHeal) healCircle(g, h, { ...e, heal: e.endHeal, radius: e.endRadius });
     } else if(e.kind==='mend') {
       for(const ally of g.units)if((!g.alliedUnits||g.alliedUnits(h,ally))&&!ally.dead&&ally.hp>0&&d2(e,ally)<=e.radius**2)ally.hp=Math.min(ally.maxHp,ally.hp+e.heal);
       g.emit({type:'mend',...spellSource(h,e),x:e.x,z:e.z,radius:e.radius,color:e.color||0xb7f0c8});
@@ -419,6 +474,10 @@ export function rollSpellAttack(g,h,target,damage) {
     spellState(h);
     const rank = spellRank(h, 3);
     damage += captainAttackDamage(h, rank);
+    if (h.def.legacyUpgrades) {
+      onHit = veteranAttack(h, rank);
+      damage += onHit?.bonus || 0;
+    }
     if (h.key === 'iska') onHit = { slow: value(h.def.trait.slow, rank) };
   }
   if(h.def.headshot&&heroAbilityUnlocked(h,3)&&g.rng()<h.def.headshot.chance) {
@@ -469,19 +528,16 @@ export function spellOnAttackTaken(g,h,attacker) {
   emitCast(g, h, { ...heroAbility(h.def, 3), radius: ab.radius }, 3);
 }
 
-export function spellAfterAttack(g,h,target,damage, origin = h) {
+export function spellAfterAttack(g,h,target,damage, origin = h, onHit = null) {
+  if (onHit?.shards) {
+    scatterShards(g, h, target, origin, onHit, spellOpponents(g, h),
+      (unit, effect) => hit(g, h, effect, unit));
+  }
   if (h.def.trait) {
     spellState(h);
     captainAttackImpact(g, h, target, spellRank(h, 3));
   }
-  if (h.def.fractureDuration && !target.dead && target.hp > 0) {
-    const state = spellState(h);
-    const fractures = state.fractures ||= {};
-    const isNew = (fractures[target.id] || 0) <= g.time;
-    if (isNew) (state.fractureBands ||= {})[target.id] = fractureBand(origin, target);
-    fractures[target.id] = g.time + value(h.def.fractureDuration, spellRank(h, 3));
-    if (isNew) g.emit({ type: 'fracturemark', fromId: h.id, targetId: target.id, x: target.x, z: target.z });
-  }
+  if (h.def.fractureDuration && !target.dead && target.hp > 0) markFracture(g, h, target, origin);
   const cleave=h.def.cleave;if(!cleave)return;
   const distance=Math.sqrt(d2(h,target));if(distance<.001)return;
   const dx=(target.x-h.x)/distance,dz=(target.z-h.z)/distance;
