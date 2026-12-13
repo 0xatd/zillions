@@ -5,6 +5,7 @@ export function spellSource(hero, effect, slot = effect.slot) {
 }
 
 export function emitCast(game, hero, ability, slot, target = hero) {
+  if (hero === game.hero && ['ward','curse','zone'].includes(ability.spell)) game.practiceContacts?.add(ability.key);
   game.emit({
     type: 'cast', ...spellSource(hero, ability, slot), key: ability.key,
     x: hero.x, z: hero.z, targetX: target.x, targetZ: target.z,
@@ -16,6 +17,11 @@ export function emitSpellHit(game, hero, effect, target, before, crit = false) {
   const damage = before - Math.max(0, target.hp);
   if (damage <= 0) return;
   const continuous = ['ward', 'zone', 'curse'].includes(effect.kind);
+  // Practice only needs the first effective tick after each cast. Do
+  // not create damage labels or signed match events for these ticks.
+  if (continuous && hero === game.hero && game.practiceContacts?.delete(effect.key)) {
+    game.emit({ type:'practicecontact', ...spellSource(hero, effect), damage });
+  }
   // Nightshed's hit labels combine her ongoing damage. Other lingering
   // fields have one visible area cue, not a fresh label every 30th second.
   if (hero.key !== 'nightshed' && (!game.conquest || continuous)) return;

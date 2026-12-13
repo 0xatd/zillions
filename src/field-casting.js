@@ -52,7 +52,7 @@ export function castBarrier(hero, slot, ahead = 0) {
   if (unitBuffMod(hero, 'taunt')) return 'Taunted. Wait before casting.';
   if ((ab.spell === 'stride' || ab.spell === 'redeploy' || ab.cast === 'grenade') && unitBuffMod(hero, 'root'))
     return 'Rooted. Wait before moving.';
-  if (ab.spell === 'stride' && hero.dodgeT > 0) return 'Finish your roll first.';
+  if ((ab.spell === 'stride' || (ab.cast === 'grenade' && hero.def.abilities)) && hero.dodgeT > 0) return 'Finish your roll first.';
   if (ab.channel && (hero.mx || hero.mz || hero.dodgeT > 0)) return 'Stand still to channel ' + ab.name + '.';
   const cd = abilityCooldown(hero, slot), charge = hero.spells?.charges?.[slot];
   if (cd > ahead) return ab.name + ' ready in ' + Math.ceil(cd) + 's.';

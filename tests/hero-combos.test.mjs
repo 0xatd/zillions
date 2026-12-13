@@ -40,7 +40,9 @@ test('auto-attacking never rewinds a combo after spending its resource', () => {
   const hit = { type:'heroimpact', fromId:26, damage:3 };
   const cast = key => ({ type:'cast', heroId:26, key });
   assert.ok(advanceDrill(drills.vesper, { at:0 }, { id:26 }, [
-    hit, cast('moon_stitch'), hit, cast('silk_stream'),
+    hit, cast('moon_stitch'), hit,
+    { type:'groundstrike', heroId:26, abilityKey:'moon_stitch', thread:1 },
+    { type:'spellhit', heroId:26, abilityKey:'silk_stream', damage:51 },
   ], 1).done);
 });
 
@@ -87,4 +89,56 @@ for (const key of Object.keys(HEROES)) test(key + ' can finish the suggested pra
     advance(6);
   }
   assert.ok(progress.done);
+});
+
+test('a delayed seal can follow the wave and finishing spell without awarding a missed combo',()=>{
+  const hero={id:33};
+  const cast=key=>({type:'cast',heroId:33,key});
+  const hit=abilityKey=>({type:'spellhit',heroId:33,abilityKey,damage:20});
+  const steps=drills.lina;
+  const castAll=advanceDrill(steps,{at:0},hero,steps.map(s=>cast(s.key)),1);
+  assert.deepEqual(castAll.pending,[0,1]);
+  const two=advanceDrill(steps,castAll,hero,[
+    hit(steps[1].key),hit(steps[2].key),{...hit(steps[0].key),heroId:9},
+  ],2);
+  assert.deepEqual(two.pending,[0]);
+  assert.ok(!two.done);
+  assert.ok(advanceDrill(steps,two,hero,[hit(steps[0].key)],2.1).done);
+  assert.equal(advanceDrill(steps,two,hero,[hit(steps[0].key)],11).at,1);
+});
+
+test('an interrupted Waystone, an empty Kiln Heart and an ordinary Vanguard shot do not graduate',()=>{
+  const hero={id:7};
+  const last=(key,events)=>advanceDrill(drills[key],{at:2,until:20},hero,events,1).done;
+  const signal=(type,abilityKey)=>({type,heroId:7,abilityKey});
+  const waystone=signal('mend','relay_step');
+  assert.ok(!last('draco',[{...waystone,arrival:false}]));
+  assert.ok(last('draco',[{...waystone,arrival:true}]));
+  const burst=signal('groundstrike','kiln_heart');
+  assert.ok(!last('kesh',[{...burst,heat:0}]));
+  assert.ok(last('kesh',[{...burst,heat:2}]));
+  const step = (empowered)=>advanceDrill(drills.scott,{at:1,until:20},hero,[
+    {type:'heroimpact',fromId:7,damage:32,empowered},
+  ],2).at;
+  assert.equal(step(null),1);
+  assert.equal(step('fault_charge'),2);
+});
+
+test('throwing a ground spell into empty space does not earn practice credit',()=>{
+  const g=new Game(map,'casual',fieldTeam(['sniper'],'casual'),null,level.id,'campaign',{rngSeed:721});
+  preparePractice(g);
+  const h=g.hero;
+  const loop=(x,z)=>{
+    g.exec({t:'cast',p:0,slot:0,x,z});
+    let touches=0;
+    for(let n=0;n<68;n++){
+      g.update(SIM_DT);
+      touches+=g.events.filter(e=>e.type==='practicecontact'&&e.heroId===h.id).length;
+      g.events.length=0;
+    }
+    return touches;
+  };
+  assert.equal(loop(h.x-6,h.z),0);
+  const post=g.conquest.sites[0];
+  assert.equal(loop(post.x,post.z),1);
 });

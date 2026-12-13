@@ -10,6 +10,7 @@ import { spellState } from './hero-spells.js';
 export function preparePractice(game) {
   if (!game.conquest || game.steps || game.over) throw Error('Practice needs a fresh Conquest match');
   game.inputLog = null;
+  game.practiceContacts = new Set();
   const post = game.conquest.sites[0];
   for (const [seat, hero] of game.heroes.entries()) {
     for (let level = hero.level; level < 4; level++) game.addXp(hero, xpForLevel(level));
@@ -87,7 +88,9 @@ export function mountPractice(app) {
       next?.setAttribute('data-practice-next', '');
     }
     if (progress.done) ui.practiceHint = 'Combo complete · Retry for a fresh fight';
-    else {
+    else if (!step) {
+      ui.practiceHint = 'Waiting for ' + steps[progress.pending[0]].name + ' to land · Retry for a fresh fight';
+    } else {
       const seconds = progress.at ? ' · ' + Math.max(1, Math.ceil(progress.until - game.time)) + 's' : '';
       ui.practiceHint = (progress.at + 1) + '/' + steps.length + ' · ' + step.label + ' · ' + step.hint + seconds;
     }
