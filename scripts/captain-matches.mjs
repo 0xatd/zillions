@@ -12,6 +12,8 @@
 // node scripts/captain-matches.mjs all normal 1213 --solo --east --verify
 // node scripts/captain-matches.mjs corvin normal 2231 --solo --windups --rotate
 // --learn submits only the first skill and decides once per second.
+// --cadence=N sets ticks between decisions (9 by default, 30 with --learn).
+// --call asks the partner to join the pilot at the opening post once.
 // --dodge rolls in response to visible incoming shots and delayed blasts.
 // --windups also reacts to aimed bolts and melee swings about to land.
 // --rotate seeks open posts away from the ally and secures all three before a raid.
@@ -43,6 +45,9 @@ const args = process.argv.slice(2);
 const [captain = 'sniper', difficulty = 'normal', seedArg = '1213'] = args.filter(a => !a.startsWith('--'));
 const option = (name, fallback) => args.find(s => s.startsWith('--' + name + '='))?.split('=')[1] ?? fallback;
 const verify = args.includes('--verify'), rivals = args.includes('--rivals'), learn = args.includes('--learn');
+const call = args.includes('--call');
+const cadence = Number(option('cadence',learn ? 30 : 9));
+assert.ok(Number.isSafeInteger(cadence) && cadence > 0, 'Use a positive tick count for --cadence');
 const windups = args.includes('--windups');
 const dodge = windups || args.includes('--dodge'), rotate = args.includes('--rotate'), recover = args.includes('--recover');
 const east = args.includes('--east'), solo = args.includes('--solo');
@@ -145,7 +150,8 @@ function match(roster) {
   let dead = 0, low = 0, rolls = 0, evaded = 0, saved, hash, nextCommand;
   while (!g.over && g.steps < seconds / SIM_DT) {
     if (host) host();
-    if (g.steps % (learn ? 30 : 9) === 0) decide(g);
+    if (call && g.steps === 0) issuePilotOrder(g,seat,{ t:'callPost', site:lane });
+    if (g.steps % cadence === 0) decide(g);
     g.update(SIM_DT);
     if (hero.dead) dead++;
     else if (hero.def.mana && hero.spells?.mana < spellManaCost(hero, 0)) low++;
@@ -182,7 +188,7 @@ function match(roster) {
   }
   const outcome = castleSideResult(g.castleRelations);
   const result = !g.over ? 'cutoff' : outcome.draw ? 'draw' : outcome.winners.includes(seat) ? 'win' : 'loss';
-  console.log(JSON.stringify({ key:hero.key, roster:g.heroKeys, seat, difficulty, seed, opening, learn, dodge, windups, rotate, recover, rolls, evaded, result,
+  console.log(JSON.stringify({ key:hero.key, roster:g.heroKeys, seat, difficulty, seed, opening, learn, cadence, call, dodge, windups, rotate, recover, rolls, evaded, result,
     time:round(g.time), levels, casts, first, missed:active.map(e => e.ability.key).filter(key => !casts[key]),
     kills:hero.heroKills, deaths:hero.heroDeaths, assists:hero.heroAssists,
     deadSeconds:round(dead * SIM_DT), belowFirstSkillCostSeconds:round(low * SIM_DT),
