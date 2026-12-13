@@ -88,8 +88,12 @@ export function clearFieldZones(app) {
 
 // At maximum distance a phone can show less than one pixel of a rim
 // or aim line. Eighth steps avoid reprojecting on every eased zoom tick.
+const renderSize = new THREE.Vector2();
 export function fieldWidthScale(app) {
-  const height = app.renderer?.domElement?.clientHeight;
+  // getSize stores CSS pixels independently of the render scale. A DOM
+  // measurement here can force layout immediately after a HUD update.
+  const renderer = app.renderer;
+  const height = renderer?.getSize?.(renderSize).y ?? renderer?.domElement?.clientHeight;
   const pixel = height && app.camera?.fov && app.camDist
     ? 2*Math.tan(app.camera.fov*Math.PI/360)*app.camDist/height : 0;
   return Math.round(Math.min(2.125,Math.max(1,pixel*15.25))*8)/8;

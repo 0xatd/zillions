@@ -91,7 +91,10 @@ test('the rim grows inward only when a distant phone view would lose the arming 
   assert.ok(Math.abs(outer-area.radius)<1e-4);
   assert.ok(Math.abs(outer-inner-.095)<1e-4);
   app.camDist=95;
-  app.renderer.domElement.clientHeight=390;
+  app.renderer.getSize=out=>out.set(844,390);
+  Object.defineProperty(app.renderer.domElement,'clientHeight',{
+    get() { throw new Error('forced layout in the active view'); },
+  });
   draw();
   assert.equal(mesh,app._fieldZones.get(area));
   assert.equal(radius(0),shadow);
@@ -134,4 +137,33 @@ test('Aftershock changes the same outer boundary and restarts its clock for the 
   caster.spells.effects=[];
   draw();
   assert.equal(marker.parent,null);
+});
+
+test('overlapping pools lower glare only inside the overlap of visible rims', async () => {
+  const { FieldStrokes, glow, glint } = await import('../src/field-strokes.js');
+  const areas=Array.from({length:5},(_,i)=>hero({kind:'zone',slot:0,x:20+i,z:40,radius:4,t:7,delay:0}));
+  const game={conquest:{},heroes:areas,castleRelations:{sides:[0,0,1,1,1]},time:1};
+  const app={game,scene:new Scene(),map:{groundY:()=>0}};
+  setFogViewer(game,0);
+  const brush=new FieldStrokes(app.scene);
+  function flare(x,visible) {
+    syncFieldZones(app,visible);
+    brush.begin(app,visible);
+    brush.zones=app._fieldZones;
+    const center=brush.floor(x,40);
+    glow(brush,center,1.8,0xffbb70,.8);
+    const base=brush.light.color.getW(2);
+    const n=brush.light.count;
+    glint(brush,center,.7,0xf5feff,.8);
+    return [base,brush.light.color.getW(n)];
+  }
+  const full=flare(17,()=>true);
+  assert.ok(full[0]>.79 && full[1]>.79);
+  const [glowAlpha,spark]=flare(21,()=>true);
+  assert.ok(glowAlpha<full[0]*.4);
+  assert.ok(spark>glowAlpha && spark<full[1]);
+  assert.deepEqual(flare(21,x=>x<22),full);
+  clearFieldZones(app);
+  brush.dispose();
+  assert.equal(app.scene.children.length,0);
 });

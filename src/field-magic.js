@@ -501,6 +501,7 @@ export function syncFieldMagic(app, visible) {
   fx.audio.prepare(app.audio,app.myHero()?.key);
   f.begin(app,visible);
   f.lineScale = fieldWidthScale(app);
+  f.zones = app._fieldZones;
   f.crowded = crowded(f,game,fx.queue);
   if (f.crowded) f.low = true;
   for (const hero of game.heroes) {
