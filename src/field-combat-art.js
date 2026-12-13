@@ -68,3 +68,23 @@ export function showStride(app, e, visible) {
       life:.18 + t * .24, size:.41, spread:.15, up:.45 });
   }
 }
+
+// Short labels keep an ongoing interruption or channel visible in the
+// same place as the hero's health. Call only after the fog check.
+export function fieldCondition(hero, heroes) {
+  let stun = 0, forced = 0, guard = 0;
+  for (const effect of Object.values(hero.spellBuffs || {})) {
+    if (effect.mods.stun) stun = Math.max(stun, effect.t);
+    if (effect.mods.taunt && heroes.some(h => h.id === effect.mods.taunt && !h.dead))
+      forced = Math.max(forced, effect.t);
+    if (effect.kind === 'bastion') guard = Math.max(guard, effect.t);
+  }
+  const remaining = t => (Math.ceil(t * 10) / 10).toFixed(1);
+  if (stun) return 'Stun ' + remaining(stun);
+  if (forced) return 'Taunt ' + remaining(forced);
+  const aiming = hero.spells?.effects.find(e => e.channel && e.delay > 0);
+  if (aiming) return 'Cast ' + remaining(aiming.delay);
+  if (hero.weaveT > 0) return 'Veil ' + remaining(hero.weaveT);
+  if (guard) return 'Guard ' + remaining(guard);
+  return '';
+}

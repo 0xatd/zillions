@@ -163,6 +163,11 @@
  background:#151b22;pointer-events:none;text-align:center;line-height:1.16;z-index:2;
  font-size:12px;font-weight:700;color:var(--livery);border-radius:3px;--livery:#60eed4;
 }
+.hero-standard small:not([hidden]) {
+ display:block;white-space:nowrap;color:#dbffee;background:#16504d;font-size:11px;
+ line-height:15px;font-variant-numeric:tabular-nums;letter-spacing:.01em;
+}
+.hero-standard small.control {color:#ffefba;background:#723340}
 .hero-standard.enemy {--livery:#ff8490}
 .hero-standard.self {--livery:#ffdc88;border-color:#ffc65d}
 .hero-standard i {display:block;height:4px;background:var(--livery);transform-origin:0 0}

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fieldCondition } from './field-combat-art.js';
 import { bannerInk } from './conquest-hud.js';
 import { battleRole, SIDE_NAMES } from './briarford.js';
 import { CAPTURE_SECONDS } from './conquest.js';
@@ -356,21 +357,30 @@ export function heroTags(app, canSee) {
       tag.className = 'hero-standard ' + (mine ? 'self' : ally ? 'ally' : 'enemy');
       tag.setAttribute('aria-hidden','true');
       const label = document.createElement('span'), health = document.createElement('i');
-      tag.append(label,health);
+      const status = document.createElement('small');
+      status.hidden = true;
+      tag.append(status,label,health);
       app.ui.root.append(tag);
-      return { tag, label, health, mine, ally, prefix };
+      return { tag, label, health, status, mine, ally, prefix };
     });
   }
   const occupied = [];
   for (const [index, hero] of game.heroes.entries()) {
-    const { tag, label, health, mine, ally, prefix } = field.tags[index];
+    const { tag, label, health, status, mine, ally, prefix } = field.tags[index];
     if (hero.dead || game.over || (!ally && !canSee(hero))) { tag.hidden = true; continue; }
     const ndc = field.point.set(hero.x, map.groundY(hero.x,hero.z)+app._lift(hero)+3.22,hero.z).project(camera);
     if (Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z)) > 1) { tag.hidden = true; continue; }
     const x = Math.round((1+ndc.x)*innerWidth/2);
     let y = Math.round((1-ndc.y)*innerHeight/2);
-    while (occupied.some(p => Math.abs(p.x-x)<72 && Math.abs(p.y-y)<26)) y -= 26;
-    occupied.push({x,y});
+    const condition = fieldCondition(hero, game.heroes);
+    if (condition !== status.textContent) {
+      status.textContent = condition;
+      status.hidden = !condition;
+      status.classList.toggle('control', /^(Stun|Taunt)/.test(condition));
+    }
+    const height = condition ? 42 : 26;
+    while (occupied.some(p => Math.abs(p.x-x) < 72 && y > p.top && y - height < p.y)) y -= 14;
+    occupied.push({x, y, top:y-height});
     tag.hidden = false;
     tag.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-100%)';
     const title = (mine ? 'YOU' : prefix + hero.def.name.split(' ')[0]) + ' · ' + hero.level;
