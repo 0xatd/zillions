@@ -50,6 +50,12 @@ const soulbloom = {
 export function fieldKit(hero) {
   // A campaign aura covers a small squad. On this field it can cover
   // two commanders' troops and every wave leaving the same post.
+  // Troop damage starts at 1× and selects the strongest nearby multiplier.
+  // The original definition stores the bonus fraction, which never beats 1.
+  if (hero.key === 'tiger') {
+    return { ...hero, aura: { ...hero.aura, dmgMult:1.12,
+      desc:'Nearby allied troops deal 12% more damage.' } };
+  }
   if (hero.key === 'aaron') {
     const ability = { ...hero.abilities[0], hp:[140,195,260], dmg:[15,22,29], dur:[10,12,14], cd:19,
       desc:'Call a sentinel for 10, 12 or 14 seconds. It replaces any spirits still fighting.' };

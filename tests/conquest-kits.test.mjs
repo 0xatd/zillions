@@ -211,3 +211,21 @@ test('Briarford limits stacked wave support and gives rivals time between sentin
   assert.equal(HEROES.aaron.ability.hp[0],280);
   assert.equal(HEROES.alexander.aura.regen,6);
 });
+
+test("Tiger's aura strengthens nearby friendly troops, never enemies or other heroes", () => {
+  const g = field('sniper');
+  const [hero,tiger] = g.heroes;
+  const {x,z} = tiger;
+  const near = g._spawnUnit('soldier',x,z,null,0);
+  const far = g._spawnUnit('soldier',x+10,z,null,0);
+  const enemy = g._spawnUnit('soldier',x,z,null,2);
+  g._updateAuras(SIM_DT);
+  assert.equal(near.auraDmg,1.12);
+  assert.equal(far.auraDmg,1);
+  assert.equal(enemy.auraDmg,1);
+  assert.ok(!(hero.auraDmg > 1));
+  tiger.dead = true;
+  g._updateAuras(SIM_DT);
+  assert.equal(near.auraDmg,1);
+  assert.equal(HEROES.tiger.aura.dmgMult,.12);
+});
