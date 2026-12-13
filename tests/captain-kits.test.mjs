@@ -6,7 +6,7 @@ import { Game } from '../src/game.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { heroAbilityEntries, abilityCooldown } from '../src/hero-abilities.js';
 import {
-  spellAfterAttack, rollSpellAttack, applySpellAttackImpact, spellState, spellTarget,
+  spellAfterAttack, spellManaCost, rollSpellAttack, applySpellAttackImpact, spellState, spellTarget,
   tauntTarget, updateConquestSpells,
 } from '../src/hero-spells.js';
 import { unitBuffMod } from '../src/combat-buffs.js';
@@ -274,6 +274,39 @@ test('Vesper spends thread only on a valid stitch and heals allies while damagin
   for (const u of [friend, ally]) assert.equal(u.hp, Math.min(u.maxHp, 1 + 44 + 33));
   for (const u of [rival, troop, guard]) assert.equal(u.hp, 945);
   assert.equal(h.hp, h.maxHp);
+});
+
+test('each Silver Thread discounts only Moon Stitch and pays for a valid cast exactly once', () => {
+  const g = arena('vesper'), h = g.hero, rival = g.heroes[2];
+  for (const cost of [47, 41, 35, 29]) {
+    assert.equal(spellManaCost(h, 0), cost);
+    assert.equal(spellManaCost(h, 1), 64);
+    assert.equal(spellManaCost(h, 2), 115);
+    spellAfterAttack(g, h, rival, 20);
+  }
+  const order = { t:'cast', p:0, slot:0, x:rival.x, z:rival.z };
+  h.spells.mana = 28;
+  g.exec(order);
+  assert.equal(h.spells.thread, 3);
+  assert.equal(h.spells.mana, 28);
+  assert.equal(abilityCooldown(h, 0), 0);
+  h.spells.mana = 29;
+  g.exec({ ...order, x:70 });
+  assert.equal(h.spells.thread, 3);
+  assert.equal(h.spells.mana, 29);
+  const copy = restored(g);
+  for (const match of [g, copy]) {
+    const hero = match.hero, commands = [];
+    castInLane(match, hero, 'normal', [hero], [match.heroes[2]], cmd => commands.push(cmd));
+    assert.equal(commands[0].slot, 0);
+    match.exec({ ...commands[0], p:0 });
+    assert.equal(hero.spells.thread, 0);
+    assert.equal(hero.spells.mana, 0);
+    assert.equal(hero.spells.effects.at(-1).thread, 3);
+    assert.equal(spellManaCost(hero, 0), 47);
+    tick(match, 4);
+  }
+  assert.equal(stateHash(copy), stateHash(g));
 });
 
 test('Vesper heals and damages each crossing once and Moonwake never heals a rival', () => {

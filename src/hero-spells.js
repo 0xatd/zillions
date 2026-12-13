@@ -25,7 +25,11 @@ export function spellRank(h, slot = 0) {
   return rank;
 }
 export function spellCooldownBase(h,slot=0) { return value(heroAbility(h.def,slot)?.cd,spellRank(h,slot)); }
-export function spellManaCost(h,slot) { return value(heroAbility(h.def,slot)?.mana,spellRank(h,slot)); }
+export function spellManaCost(h, slot) {
+  const ab = heroAbility(h.def, slot);
+  const cost = value(ab?.mana, spellRank(h, slot));
+  return ab?.threadDiscount ? Math.max(0, cost - ab.threadDiscount * (h.spells?.thread || 0)) : cost;
+}
 export function spellState(h) {
   return h.spells ||= {mana:h.def.mana||0,effects:[],soul:0,soulT:0,charges:{},aimT:0,aimRange:0,helixHits:0,helixCd:0,cullArmor:0};
 }
@@ -185,7 +189,7 @@ export function castSpell(g,h,slot,input={}) {
   const ab=heroAbility(h.def,slot);
   if(!ab?.spell||!heroAbilityUnlocked(h,slot)||h.dead||abilityCooldown(h,slot)>0)return false;
   if (g.conquest && ab.channel && (h.mx || h.mz || h.dodgeT > 0)) return false;
-  const s=spellState(h),rank=spellRank(h,slot),mana=value(ab.mana,rank);
+  const s=spellState(h),rank=spellRank(h,slot),mana=spellManaCost(h,slot);
   if(s.mana<mana)return false;
   let charge=null;
   if(ab.charges){
