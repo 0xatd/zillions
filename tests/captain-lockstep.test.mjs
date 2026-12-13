@@ -93,3 +93,24 @@ test('Osric locks the same range bonus into a flying shot on both sides of a mov
   const legacy = rollSpellAttack({},h,{x:3,z:4},50);
   assert.equal(legacy.damage,50*(1+Math.sqrt(8)*.018));
 });
+
+test('a step-in order compares walked distance on the grid without rounding the requested point', () => {
+  const game = field('draco'), hero = game.heroes[1];
+  Object.assign(hero, { x:40, z:40 });
+  game.exec({ t:'cast', p:1, slot:0, x:52, z:40, stepIn:true });
+  assert.ok(hero.spells.approach);
+  const walk = hero.spells.approach;
+  // Actual remaining distances after four steps toward the same seed.
+  walk.left = 2.898000000000003;
+  const hash = stateHash(game);
+  walk.left = 2.8980000000000086;
+  const copy = field('draco', saved(game));
+  assert.equal(stateHash(copy), hash);
+  assert.equal(copy.heroes[1].spells.approach.left, walk.left);
+  for (const [key, delta] of [['left',1/64], ['x',1e-12], ['until',1], ['slot',1]]) {
+    const order = copy.heroes[1].spells.approach;
+    order[key] += delta;
+    assert.notEqual(stateHash(copy), hash, key);
+    Object.assign(order, walk);
+  }
+});

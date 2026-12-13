@@ -191,7 +191,13 @@ export function stateHash(g) {
     if(hr.spellBuffs)h=(h*31+hashString(JSON.stringify(hr.spellBuffs)))|0;
     if (hr.spells) {
       const computer = g.conquest && g.computerSeats?.[g.heroes.indexOf(hr)];
-      h = (h * 31 + hashString(JSON.stringify(hr.spells, computer ? fieldPath : null))) | 0;
+      // Only the distance walked is derived from moving coordinates.
+      // A person's ground point, target, deadline and slot stay exact.
+      const walk = g.conquest && hr.spells.approach;
+      const spells = walk ? {
+        ...hr.spells, approach: { ...walk, left: simulationCoordinate(walk.left) },
+      } : hr.spells;
+      h = (h * 31 + hashString(JSON.stringify(spells, computer ? fieldPath : null))) | 0;
     }
     for (const cd of abilityCooldowns(hr)) h = (h * 31 + Math.round(cd * 1000)) | 0;
     h=(h*31+(hr.focusId??0))|0;
