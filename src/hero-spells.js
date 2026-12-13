@@ -1,6 +1,6 @@
 import {
-  captainAttackDamage, captainAttackImpact, captainHit, healCircle, prepareCaptainSpell, recordGuardHit,
-  slam, tickCaptainEffect, tickCaptainTraits, touchesPath,
+  areaCue, captainAttackDamage, captainAttackImpact, captainHit, healCircle, prepareCaptainSpell,
+  recordGuardHit, resolveKilnHeart, slam, tickCaptainEffect, tickCaptainTraits, touchesPath,
 } from './captain-spells.js';
 import { slowGuard } from './conquest-control.js';
 import { scatterShards, veteranAttack } from './veteran-spells.js';
@@ -484,9 +484,10 @@ export function updateSpells(g,h,dt,impacts=null) {
       if(e.t>0)keep.push(e);
       g.emit({type:'brewzone',...spellSource(h,e),x:e.x,z:e.z,r:e.radius,color:e.color||0xffb347});
     } else if(e.kind==='blast') {
+      if (e.key === 'kiln_heart') resolveKilnHeart(h, e);
       if (e.heal) healCircle(g, h, e);
       for(const z of opponents)if(d2(e,z)<=e.radius**2)hit(g,h,e,z,impacts);
-      g.emit({type:'groundstrike',...spellSource(h,e),x:e.x,z:e.z,radius:e.radius,color:e.color||0xff7844});
+      areaCue(g, h, e);
     } else if(e.kind==='bolt'||e.kind==='cull') {
       const z=opponents.find(z=>z.id===e.targetId&&!z.dead);
       if(z){

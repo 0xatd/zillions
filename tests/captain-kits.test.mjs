@@ -341,6 +341,8 @@ test('Vesper spends thread only on a valid stitch and heals allies while damagin
   assert.equal(h.spells.thread, 0);
   updateConquestSpells(g, .11);
   for (const u of [friend, ally]) assert.equal(u.hp, Math.min(u.maxHp, 1 + 44 + 33));
+  const cues = g.events.filter(e => e.abilityKey === 'moon_stitch' && ['mend', 'groundstrike'].includes(e.type));
+  assert.deepEqual(cues.map(e => e.thread), [3, 3]);
   for (const u of [rival, troop, guard]) assert.equal(u.hp, 945);
   assert.equal(h.hp, h.maxHp);
 });
@@ -490,5 +492,33 @@ test('field waves and fans accept a distant direction but reject zero aim before
     assert.equal(point.z, h.z);
     cast(g, slot, far);
     assert.equal(h.spells.effects[0].remaining ?? h.spells.effects[0].range, ab.range);
+  }
+});
+
+test('Kesh banks or spends heat in command order even when a whole combo arrives on one step', () => {
+  for (const [slots, before, spent, banked] of [
+    [[0, 1], 0, 3, 0], [[0, 1], 3, 4, 0], [[1, 0], 2, 2, 3], [[2, 0, 1], 0, 4, 0], [[1, 2], 4, 4, 1],
+  ]) {
+    const g = arena('kesh');
+    targets(g, 32);
+    g.hero.spells.heat = before;
+    g.hero.hp = 75;
+    for (const slot of slots) cast(g, slot);
+    const copy = restored(g);
+    for (const match of [g, copy]) {
+      const [hero, , rival] = match.heroes;
+      updateConquestSpells(match, SIM_DT);
+      const burst = 32 + 15 * spent;
+      assert.equal(hero.hp, 75 + burst);
+      assert.equal(rival.hp, 1000 - burst - (slots.includes(0) ? 77 : 0) - (slots.includes(2) ? 29 : 0));
+      assert.equal(hero.spells.heat, banked);
+      const cues = match.events.filter(e => e.abilityKey === 'kiln_heart' && ['mend', 'groundstrike'].includes(e.type));
+      assert.deepEqual(cues.map(e => e.heat), [spent, spent]);
+      if (slots.includes(2)) {
+        const pulse = match.events.find(e => e.abilityKey === 'caldera' && e.pulse === 1);
+        assert.equal(pulse.heat, 1);
+      }
+    }
+    assert.equal(stateHash(g), stateHash(copy));
   }
 });
