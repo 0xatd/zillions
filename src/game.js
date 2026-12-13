@@ -34,6 +34,7 @@ import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { recordHeroDamage } from './hero-eliminations.js';
 import { attackHaste, tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
+import { emitCast, emitSpellHit, spellSource } from './spell-events.js';
 import { tauntTarget, tauntRivals, applyRivalSpellControl, collectEssence, combatTarget, isRivalSpellTarget, spellOpponents, castSpell, updateSpells, updateConquestSpells, spellAttackSpeed, spellMoveSpeed, spellRangeBonus, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
 import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
 // Core simulation — continuous siege.
@@ -4906,6 +4907,9 @@ export class Game {
     const cdBase = Array.isArray(ab.cd) ? ab.cd[Math.min(ab.cd.length - 1, r)] : ab.cd;
     setAbilityCooldown(h, slot, cdBase * Math.max(0.15, 1 - h.mods.cdr));
 
+    const source = spellSource(h, ab, slot);
+    const effect = { key: ab.key, slot };
+    let target = h;
     switch (ab.cast) {
       case 'aoeDmg': {
         const r2 = ab.radius * ab.radius;
@@ -4915,13 +4919,16 @@ export class Game {
           if (u.dead || dist2(h.x,h.z,u.x,u.z)>r2 || !isRivalSpellTarget(this,h,u)) continue;
           const before = u.hp;
           this._damageUnit(u, Math.round(ab.dmg[r]*ultMult*.4), null, h, {spell:true});
+          emitSpellHit(this, h, effect, u, before);
           if (!u.dead && u.hp < before) applyRivalSpellControl(u, h, ab.stun[r], 0);
         }
         for (const zb of this.zombies) {
           if (zb.dead) continue;
           if (dist2(h.x, h.z, zb.x, zb.z) <= r2) {
             if (ab.stun) zb.stunT = Math.max(zb.stunT || 0, ab.stun[r]);
+            const before = zb.hp;
             this.damageZombie(zb, ab.dmg[r] * ultMult, h.x, h.z, null, null, false, h);
+            emitSpellHit(this, h, effect, zb, before);
           }
         }
         break;
@@ -4945,6 +4952,7 @@ export class Game {
               zb.x = nx; zb.z = nz;
             }
           }
+          const before = zb.hp;
           if (isRivalSpellTarget(this, h, zb)) {
             applyRivalSpellControl(zb, h, ab.stun[r], 0);
             this._damageUnit(zb, ab.dmg[r] * ultMult, null, h, {spell:true});
@@ -4952,6 +4960,7 @@ export class Game {
             zb.stunT = Math.max(zb.stunT || 0, ab.stun[r]);
             this.damageZombie(zb, ab.dmg[r] * ultMult, bx, bz, null, null, false, h);
           }
+          emitSpellHit(this, h, effect, zb, before);
         }
         for (let step = ab.hop || 3; step > 0.4; step -= 0.4) {
           const nx = ox - dirX * step, nz = oz - dirZ * step;
@@ -4960,7 +4969,8 @@ export class Game {
             break;
           }
         }
-        this.emit({ type: 'grenade', fx: ox, fz: oz, tx: bx, tz: bz, r: ab.radius });
+        target = { x: bx, z: bz };
+        this.emit({ type: 'grenade', ...source, fx: ox, fz: oz, tx: bx, tz: bz, r: ab.radius });
         break;
       }
       case 'weave':
@@ -4971,7 +4981,7 @@ export class Game {
         h.weaveDmg = ab.dmg[r] * ultMult;
         h.weaveKey = (h.weaveKey || 0) + 1;
         if (this.conquest) h.weaveHits = [];
-        this.emit({ type: 'stealth', x: h.x, z: h.z });
+        this.emit({ type: 'stealth', ...source, x: h.x, z: h.z });
         break;
       case 'fortify': {
         // Turtle: an armor/thorns spike plus an instant taunt — anything close
@@ -4985,7 +4995,7 @@ export class Game {
           if (zb.dead) continue;
           if (dist2(h.x, h.z, zb.x, zb.z) <= r2) zb.targetU = h;
         }
-        this.emit({ type: 'fortify', x: h.x, z: h.z, r: ab.radius || 7 });
+        this.emit({ type: 'fortify', ...source, x: h.x, z: h.z, r: ab.radius || 7 });
         break;
       }
       case 'brew': {
@@ -4994,11 +5004,16 @@ export class Game {
         const r2 = ab.radius * ab.radius;
         for (const zb of this.zombies) {
           if (zb.dead) continue;
-          if (dist2(h.x, h.z, zb.x, zb.z) <= r2) this.damageZombie(zb, ab.dmg[r] * ultMult, h.x, h.z, null, null, false, h);
+          if (dist2(h.x, h.z, zb.x, zb.z) > r2) continue;
+          const before = zb.hp;
+          this.damageZombie(zb, ab.dmg[r] * ultMult, h.x, h.z, null, null, false, h);
+          emitSpellHit(this, h, effect, zb, before);
         }
         if (this.conquest) for (const u of this.units) {
           if (u.dead || dist2(h.x,h.z,u.x,u.z)>r2 || !isRivalSpellTarget(this,h,u)) continue;
+          const before = u.hp;
           this._damageUnit(u, ab.dmg[r] * ultMult, null, h, {spell:true});
+          emitSpellHit(this, h, effect, u, before);
         }
         this.brews.push({ x: h.x, z: h.z, r: ab.radius, t: ab.dur[r], slow: ab.slow[r], tickT: 0,
           ...(this.conquest ? { ownerSeat:p } : {}) });
@@ -5024,7 +5039,7 @@ export class Game {
           u.holdX = x; u.holdZ = z;
           u.temp = true; u.expireT = dur; u.ownerHeroId = h.id;
         }
-        this.emit({ type: 'clone', x: h.x, z: h.z, count });
+        this.emit({ type: 'clone', ...source, x: h.x, z: h.z, count });
         break;
       }
       case 'summon': {
@@ -5033,7 +5048,7 @@ export class Game {
         const dirX = Math.sin(h.facing), dirZ = Math.cos(h.facing);
         const sx = h.x + dirX * 1.6, sz = h.z + dirZ * 1.6;
         this._spawnSentinel(h, { hp: ab.hp[r], dmg: ab.dmg[r] * ultMult, dur: ab.dur[r] }, sx, sz);
-        this.emit({ type: 'summon', x: sx, z: sz });
+        this.emit({ type: 'summon', ...source, x: sx, z: sz });
         break;
       }
       case 'choir': {
@@ -5052,13 +5067,13 @@ export class Game {
           if (dist2(h.x, h.z, ally.x, ally.z) > r2) continue;
           ally.hp = Math.min(ally.maxHp, ally.hp + heal);
         }
-        this.emit({ type: 'summon', x: h.x, z: h.z, count: 2 });
-        this.emit({ type: 'mend', x: h.x, z: h.z, radius, color: 0xf0d060 });
+        this.emit({ type: 'summon', ...source, x: h.x, z: h.z, count: 2 });
+        this.emit({ type: 'mend', ...source, x: h.x, z: h.z, radius, color: 0xf0d060 });
         break;
       }
     }
     this.wakeZombies(h.x, h.z, 8);
-    this.emit({ type: 'cast', heroId: h.id, x: h.x, z: h.z, radius: ab.radius || 3, icon: ab.icon, key: ab.key });
+    emitCast(this, h, ab, slot, target);
   }
 
   _updateHero(dt) {
@@ -5168,7 +5183,8 @@ export class Game {
         zb.slowMul = Math.min(zb.slowMul ?? 1, brew.slow);
         if (pulse) zb.stunT = Math.max(zb.stunT || 0, 0.35);
       }
-      if (pulse) this.emit({ type: 'brewzone', x: brew.x, z: brew.z, r: brew.r });
+      if (pulse) this.emit({ type: 'brewzone', ...(brewer ? spellSource(brewer, brewer.def.ability, 0) : {}),
+        x: brew.x, z: brew.z, r: brew.r });
     }
     if (this.brews.some((b) => b.t <= 0)) this.brews = this.brews.filter((b) => b.t > 0);
   }

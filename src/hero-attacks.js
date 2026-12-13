@@ -138,7 +138,7 @@ export function updateHeroAttack(g, h, dt, rofMult, rivalTarget = null, forced =
   const serial = h.attackSerial = (h.attackSerial || 0) + 1;
   const shot = { serial, id: target.id, nest,
     ...(building ? { building: true, releaseStep: g.steps } : rival ? { rival: true } : {}),
-    t: duration, damage, crit, kind, onHit: spell.onHit,
+    t: duration, ...(g.conquest && duration ? { duration } : {}), damage, crit, kind, onHit: spell.onHit,
     fx: simulationCoordinate(h.x, daily), fz: simulationCoordinate(h.z, daily),
     types: w.types ? { ...w.types } : null,
     mods: { ...h.mods }, splash: w.splash || 0 };
