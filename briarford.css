@@ -399,3 +399,18 @@
   background-image:url('assets/menu/briarford-wilds.webp');
   background-size:300% 200%;
 }
+
+/* The free cursor and captured mouse use the same actions and hotspots. */
+#game[data-order=move]{cursor:url("assets/menu/point-field.svg") 2 2,auto}
+#game[data-order=attack]{cursor:url("assets/menu/point-rival.svg") 2 2,crosshair}
+#game[data-order=aim]{cursor:url("assets/menu/point-cast.svg") 16 16,crosshair}
+body:has(#game:is([data-order=move],[data-order=attack],[data-order=aim])) #lock-cursor.on {
+  width:32px; height:32px; margin:-2px 0 0 -2px;
+  background:url("assets/menu/point-field.svg") no-repeat;
+  & svg {display:none}
+}
+body:has(#game[data-order=attack]) #lock-cursor.on {background-image:url("assets/menu/point-rival.svg")}
+body:has(#game[data-order=aim]) #lock-cursor.on {
+  background-image:url("assets/menu/point-cast.svg"); margin:-16px 0 0 -16px
+}
+.hero-standard.enemy.targetable {outline:2px solid #ffc477; box-shadow:0 0 9px #e65542}

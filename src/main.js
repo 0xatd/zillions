@@ -14,6 +14,7 @@ import { fieldSwing, showStride } from './field-combat-art.js';
 import { clearFieldMagic, consumeFieldEvent, syncFieldMagic } from './field-magic.js';
 import { syncFieldZones, clearFieldZones } from './field-zones.js';
 import { preparePractice, mountPractice } from './hero-practice.js';
+import { orderPulse, orderSigil, silhouetteDistance } from './order-feedback.js';
 import { createAimRibbon } from './aim-ribbon.js';
 import { heroStage } from './hero-stage.js';
 import { briarfordBuilding, briarfordUnit, heroTags, syncBriarford } from './briarford-art.js';
@@ -1824,6 +1825,8 @@ class App {
     clearRykusFields(this);
     clearFieldZones(this);
     clearFieldMagic(this);
+    delete this.canvas.dataset.order;
+    this._hoverRival = null;
     for (const rec of this.buildingMeshes?.values() || []) {
       this.scene.remove(rec.mesh);
       this._disposeObject3D(rec.mesh);
@@ -10417,6 +10420,20 @@ class App {
       cue(hero.x,hero.z,g.heroRange(hero),0x7edac1,.25);
     if(hero?.attack)cue(hero.x,hero.z,.65,0xffd27a,.35+.6*(1-hero.attack.t/hero.attack.duration));
     if (hero?.dead && this.pendingAbility != null) this._cancelAim();
+    if (g.conquest) {
+      const p = this._pointer;
+      const live = hero && !hero.dead && !g.over && !this.replay && !this.paused && this.mpRole !== 'spectator';
+      const world = live && p?.in && !this._boxDrag && document.elementFromPoint(p.x,p.y) === this.canvas;
+      const aiming = this.pendingAbility != null || this._zoneArmed || this._rallyArmed;
+      const hovered = world && !aiming && this._visibleOpponentAt({ clientX:p.x, clientY:p.y },
+        this.canvas.getBoundingClientRect(), vision);
+      if (hovered) {
+        cue(hovered.x, hovered.z, hovered.hero ? 1.16 : .72, 0xff8059, .93);
+        this._hoverRival = hovered.id;
+      } else this._hoverRival = null;
+      const mode = !world ? '' : aiming ? 'aim' : hovered || this._attackMoveArmed ? 'attack' : 'move';
+      if (this.canvas.dataset.order !== mode) this.canvas.dataset.order = mode;
+    }
     if(hero&&!hero.dead&&this.pendingAbility!=null){
       const ab = heroAbility(hero.def, this.pendingAbility);
       if (ab?.range && ab.key !== 'assassinate') cue(hero.x, hero.z, ab.range, 0x7edac1, .4);
@@ -10807,9 +10824,16 @@ class App {
     const world = new THREE.Vector3(unit.x, height + (unit.def.air ? .1 : unit.hero ? 1.3 : .9), unit.z);
     const screen = world.clone().project(this.camera);
     if (screen.z < -1 || screen.z > 1) return null;
-    const distance = Math.hypot(rect.left + (screen.x + 1) * rect.width / 2 - e.clientX,
-      rect.top + (1 - screen.y) * rect.height / 2 - e.clientY);
-    return { world, distance };
+    const dx = e.clientX - rect.left - (screen.x + 1) * rect.width / 2;
+    const dy = e.clientY - rect.top - (1 - screen.y) * rect.height / 2;
+    if (this.game.conquest && unit.hero) {
+      const crown = world.clone();
+      crown.y += 1.04;
+      crown.project(this.camera);
+      return { world, distance:silhouetteDistance(dx, dy, (crown.x - screen.x) * rect.width / 2,
+        (screen.y - crown.y) * rect.height / 2, e.pointerType === 'touch') };
+    }
+    return { world, distance:Math.hypot(dx, dy) };
   }
 
   _spellAim(e, hero, ability, vision, rect = this.canvas.getBoundingClientRect()) {
@@ -11739,20 +11763,27 @@ class App {
     return false;
   }
 
+  _visibleOpponentAt(e, rect, vision) {
+    const hits = [];
+    const consider = unit => {
+      if (unit.dead || unit.hp <= 0 || !visibleInFog(vision, unit.x, unit.z)) return;
+      const hit = this._unitPointerHit(unit, e, rect);
+      if (hit && hit.distance < 26) hits.push({ unit, hit });
+    };
+    for (const unit of this.game.zombies) consider(unit);
+    if (this.game.castleRelations) for (const unit of this.game.units) {
+      if (rivalInView(this.game, unit) && !hiddenByWeave(this.game, unit)) consider(unit);
+    }
+    // Most moves miss every unit. Only raycast actual candidates for cover.
+    hits.sort((a, b) => a.hit.distance - b.hit.distance);
+    return hits.find(row => !this._enemyBehindCover(row.hit.world))?.unit || null;
+  }
+
   _pickPointer(e) {
     const cv = this.canvas;
     const rect = cv.getBoundingClientRect();
     const vision = fogVisionSources(this.game);
-    let best = null, closest = 26;
-    const opponents = this.game.castleRelations
-      ? [...this.game.zombies, ...this.game.units.filter(u => rivalInView(this.game, u) && !hiddenByWeave(this.game,u))]
-      : this.game.zombies;
-    for (const unit of opponents) {
-      if (unit.dead || unit.hp <= 0) continue;
-      if (!vision.some((v) => Math.hypot(v.x - unit.x, v.z - unit.z) < v.radius)) continue;
-      const hit = this._unitPointerHit(unit, e, rect);
-      if (hit && hit.distance < closest && !this._enemyBehindCover(hit.world)) { closest = hit.distance; best = unit; }
-    }
+    const best = this._visibleOpponentAt(e, rect, vision);
     if(!best && this.game.castleRelations){
       const ray=new THREE.Raycaster();
       ray.setFromCamera(new THREE.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),this.camera);
@@ -11810,12 +11841,16 @@ class App {
 
   _showOrderMarker(x, z, kind) {
     this._clearOrderMarker();
-    const geo = new THREE.RingGeometry(0.28, 0.5, 28);
-    geo.rotateX(-Math.PI / 2);
-    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-      color: kind === 'attack' ? 0xff4d3a : 0xf3c53d,
-      transparent: true, opacity: 0.92, depthWrite: false,
-    }));
+    let mesh;
+    if (this.game?.conquest) mesh = orderSigil(kind === 'attack');
+    else {
+      const geo = new THREE.RingGeometry(0.28, 0.5, 28);
+      geo.rotateX(-Math.PI / 2);
+      mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+        color: kind === 'attack' ? 0xff4d3a : 0xf3c53d,
+        transparent: true, opacity: 0.92, depthWrite: false,
+      }));
+    }
     mesh.position.set(x, (this.map?.groundY(x, z) || 0) + 0.12, z);
     this.scene.add(mesh);
     this._orderMarker = mesh;
@@ -13760,8 +13795,9 @@ class App {
       if (this._orderMarker) {
         this._orderMarkerLife -= dt;
         const life = this._orderMarkerLife;
-        this._orderMarker.material.opacity = Math.max(0, life / 0.7);
-        this._orderMarker.scale.setScalar(1 + (0.7 - Math.max(life, 0)) * 0.85);
+        const pulse = this.game.conquest ? orderPulse(life, this.motionPreference.matches) : null;
+        this._orderMarker.material.opacity = pulse?.opacity ?? Math.max(0, life / 0.7);
+        this._orderMarker.scale.setScalar(pulse?.size ?? (1 + (0.7 - Math.max(life, 0)) * 0.85));
         if (life <= 0) this._clearOrderMarker();
       }
       this.map.syncLabyrinthDoors?.(this.game);

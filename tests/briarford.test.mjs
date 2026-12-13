@@ -10,7 +10,9 @@ import { chatName, chatSender, hidePlayer, hiddenPlayer, relayChat, restorePlaye
 
 test('Field kits preserve base heroes and all unchanged slot keys and ranks', () => {
   for (const hero of Object.values(HEROES)) {
+    const original = structuredClone(hero);
     const art = bannerHero(hero);
+    assert.deepEqual(hero, original);
     assert.equal(art.key,hero.key);
     assert.equal(art.ability.key,hero.ability.key);
     const fieldOnly = { sniper: [1,'windstep'], nightshed: [2,'soulbloom'],
@@ -23,6 +25,10 @@ test('Field kits preserve base heroes and all unchanged slot keys and ranks', ()
       if (hero.key === 'sniper' && i === 2) {
         assert.deepEqual(art.abilities[i].rankLevels, [4, 6, 8]);
         assert.deepEqual(ab.rankLevels, [6, 9, 12]);
+      } else if (['lina','axe','sven','tynor','nightshed','draco'].includes(hero.key)) {
+        assert.deepEqual(art.abilities[i].rankLevels, [[1,2,4],[2,3,5],[4,6,8],[1,3,5]][i]);
+      } else if (['alexander','tiger','aaron'].includes(hero.key)) {
+        assert.deepEqual(art.abilities[i].rankLevels, [[1,2,4],[1,3,5],[2,4,6],[4,6,8]][i]);
       } else assert.deepEqual(art.abilities[i].rankLevels, ab.rankLevels);
     }
     assert.ok(art.abilities.filter(a => !a.passive).length >= 2);

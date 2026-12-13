@@ -516,6 +516,7 @@ export function heroTags(app, canSee) {
     const half = Math.max(34, title.length * 3);
     const radius = Math.max(12, Math.round((foot - y) * .36));
     labels.push({ tag, mine, x, y, foot, half, radius, height:condition ? 40 : 24 });
+    tag.classList.toggle('targetable', app._hoverRival === hero.id);
     tag.hidden = false;
     if (title !== label.textContent) label.textContent = title;
     health.style.transform = 'scaleX(' + Math.max(0,hero.hp/hero.maxHp) + ')';
