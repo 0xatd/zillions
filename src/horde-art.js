@@ -567,7 +567,15 @@ export class HordeArt {
     this.scene = scene;
     this.max = max;
     this.sets = {};
-    for (const [type, buildParts] of Object.entries(BUILDERS)) {
+    this.install(BUILDERS, max, kit);
+  }
+
+  // Small field-only casts can share the animation, tint and disposal
+  // paths without reserving the entire swarm capacity for each shape.
+  install(builders, max, kit = null) {
+    const scene = this.scene;
+    for (const [type, buildParts] of Object.entries(builders)) {
+      if (Object.hasOwn(this.sets,type)) continue;
       const parts = (kit && kitParts(kit, type)) || buildParts();
       const bodyMat = applyRim(
         toyMat({ vertexColors: true }),
@@ -612,7 +620,7 @@ export class HordeArt {
   write(type, x, y, z, pitch, yaw, roll, sx, sy, sz, t, phase, lunge, tint, eyeHex, windup = 0) {
     const set = this.sets[type] || this.sets.walker;
     const i = set.cursor;
-    if (i >= this.max) return;
+    if (i >= set.body.instanceMatrix.count) return;
     set.cursor = i + 1;
     _d.position.set(x, y, z);
     // Turn first, then pitch about the body's own side axis: a bug flat on

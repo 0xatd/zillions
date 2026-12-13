@@ -27,7 +27,7 @@ export function fabricJoint(...args) {
 }
 
 const rgb = new THREE.Color();
-class Surface {
+export class Surface {
   constructor() {
     this.points = [];
     this.colors = [];

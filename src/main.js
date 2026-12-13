@@ -19,6 +19,7 @@ import { markRoute } from './route-markers.js';
 import { orderPulse, orderSigil, silhouetteDistance } from './order-feedback.js';
 import { createAimRibbon } from './aim-ribbon.js';
 import { heroStage } from './hero-stage.js';
+import { watchmen } from './briarford-watch.js';
 import { briarfordBuilding, briarfordUnit, heroTags, syncBriarford } from './briarford-art.js';
 import { acceptsUnitOrder, rallyAllowed } from './army-orders.js';
 import { nextRivals } from './conquest-rivals.js';
@@ -1620,7 +1621,7 @@ class App {
     try { this.frame(); } finally { this._warmupFrame = false; }
     await this.renderer.compileAsync(this.scene, this.camera);
     // Texture/buffer upload belongs to loading too, before startReady.
-    this.tacticalVisuals.render();
+    this.tacticalVisuals.render(!!this.game?.conquest);
     if (this._customBattle && !this._seedRun && !snap && mp?.role !== 'spectator' && !level.conquest) {
       try { localStorage.setItem('zillions:last-custom-map', mode + '-' + levelId); } catch {}
     }
@@ -8560,6 +8561,10 @@ class App {
     const g = this.game;
     const n = Math.min(g.zombies.length, ZMAX);
     const c = this._zcolor;
+    if (g.conquest && !this.horde.sets.post_walker) {
+      this.horde.install(watchmen, 8);
+      this._applyShadowBudget();
+    }
     this.horde.begin();
     const vision=fogVisionSources(g);
     const preset = this.tacticalVisuals?.preset;
@@ -8612,6 +8617,19 @@ class App {
       else c.setRGB(1.12, 0.78, 0.72);
       // Eyes: hunting dead burn red, idle wanderers smoulder amber.
       const eyeHex = zb.auraSources && zb.auraSources.length ? 0x7fd6ff : zb.state === 2 ? 0xff4636 : 0xd8973a;
+      if (g.conquest && this.horde.sets['post_' + zb.type]) {
+        const quiet = this.motionPreference.matches;
+        const hover = zb.type === 'spitter';
+        const amount = quiet ? lunge * .22 : lunge;
+        const breathe = quiet ? 0 : Math.sin(t * (hover ? 3 : 6) + zb.phase);
+        if (!zb.hitFlash && !zb.auraSources?.length && !lunge) c.setRGB(1,1,1);
+        this.horde.write('post_' + zb.type, px + ax / ad * amount,
+          ground + (hover ? .19 + .083 * breathe : .017 * breathe), pz + az / ad * amount,
+          .04 + amount * .61, yaw, breathe * .035, s * pulse, s * (2 - pulse), s * pulse,
+          quiet ? 0 : t, zb.phase, amount, c,
+          zb.auraSources?.length ? 0x99e7ff : lunge ? 0xff451c : 0xffdd66, windup);
+        continue;
+      }
       // Climbing: nose up the pile and the wall face, nose down over the
       // deck. A bug pressing high on a heap rears against the wall.
       let climbPitch = 0;
@@ -14169,7 +14187,7 @@ class App {
     this.tacticalVisuals.update(dt);
     if (this._preparingBattlefield) return;
     this.renderer.info.reset();
-    this.tacticalVisuals.render();
+    this.tacticalVisuals.render(!!this.game?.conquest);
     if (this.perfHud) {
       const info = this.renderer.info.render;
       this.perfHud.update({
