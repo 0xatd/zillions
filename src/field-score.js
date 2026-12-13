@@ -1,7 +1,7 @@
 import { dawnScore, ignite, singe, kilnScore, clawRelease, clawContact } from './field-ember-score.js';
 import { silkScore, silkRelease, silkContact } from './field-silk-score.js';
 import { moonRelease, moonContact, ravenScore, talonRelease, talonContact, weaveScore } from './field-blade-score.js';
-import { groveScore, thornRelease, thornContact } from './field-garden-score.js';
+import { groveScore, thornRelease, thornContact, serpentScore, willowRelease, willowContact } from './field-garden-score.js';
 import { ramScore, maulRelease, maulContact, shieldScore, swordRelease, swordContact } from './field-iron-score.js';
 import { frostScore, spindleRelease, spindleContact, starScore, starRelease, starContact } from './field-arcane-score.js';
 import { marshalScore } from './field-crown-score.js';
@@ -61,16 +61,10 @@ export const fieldScore = {
   },
   nightshed: {
     chord: [440,523,659],
-    release(s) {
-      s.wind(0,.219,.191,3380,2142,.03);
-      s.tone(.012,.195,.07,412,707,.02);
-      s.tone(.046,.134,.056,586,759,.012);
-    },
-    contact(s) {
-      s.wind(0,.139,.176,2720,711);
-      s.tone(.006,.1,.11,380,141);
-      s.tone(.047,.089,.063,621,237);
-    },
+    spells: serpentScore,
+    fixedPitch: true,
+    release: willowRelease,
+    contact: willowContact,
   },
   draco: {
     spells: marshalScore,

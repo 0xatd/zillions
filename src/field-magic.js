@@ -2,7 +2,7 @@
 // timed zones and travelling waves. The short queue below is solely for the
 // follow-through of events that actually happened in this viewer's sight.
 import * as THREE from 'three';
-import { FIELD_PAINT, carriedField, castMotionSeconds, guardAim } from './field-combat-art.js';
+import { FIELD_PAINT, carriedField, castMotionSeconds, castSocket, guardAim } from './field-combat-art.js';
 import { drawWindup, drawProjectile, drawRelease, drawContact } from './field-attacks.js';
 import { fieldWidthScale } from './field-zones.js';
 import { reliefScout } from './field-marshal.js';
@@ -201,16 +201,16 @@ export function consumeFieldEvent(app, e, vision) {
     const p = ground(e.x,e.z);
     const aimed = e.targetX != null && (e.x !== e.targetX || e.z !== e.targetZ);
     const yaw = aimed ? Math.atan2(e.targetX-e.x,e.targetZ-e.z) : hero.facing;
-    sound(p,'cast');
+    if (e.essenceSpent>0) info.spent=e.essenceSpent;
+    sound(p,info.spent ? 'draw'+info.spent : 'cast');
     if (spell === 'assassinate' || spell === 'meridian' || spell === 'relay_step') return true; // drawn from live channel state
     if (spell==='cinder_fan' && !ability) return true;
     if (spell==='cinder_fan') {
       info.range = ability.range;
       info.halfAngle = ability.halfAngle;
     }
-    const wave = (key==='tynor' && spell==='faultline') || spell==='dragon_slave' || spell==='rift_lance';
-    const muzzle = wave || spell==='shrapnel' || spell==='bell_quake' || spell==='trueflight';
-    const hand = handPoint(app,hero,p,yaw,muzzle ? 'muzzle' : 'ability');
+    const wave = spell==='faultline' || spell==='dragon_slave' || spell==='rift_lance';
+    const hand = handPoint(app,hero,p,yaw,castSocket(key,spell));
     if (wave || spell === 'shrapnel' || spell === 'thorn_seed' || spell==='trueflight' || spell==='briar_snare') {
       const fx = fieldMagic(app);
       const volley = hero.spells?.effects?.find(v=>v.key === spell && (wave || v.delay>0) && !fx.launch.has(v));
@@ -239,11 +239,11 @@ export function consumeFieldEvent(app, e, vision) {
   const p = ground(x,z);
   const yaw = from ? heading(from,p) : 0;
   if (e.type==='shot' && from && (spell==='assassinate' || spell==='meridian' || spell==='trueflight')) {
-    from = handPoint(app,hero,ground(e.fx,e.fz),yaw,'muzzle');
+    from = handPoint(app,hero,ground(e.fx,e.fz),yaw,castSocket(key,spell));
     const rec = app.unitMeshes?.get(id);
     if (rec && !hero.dead && spell!=='trueflight') rec.channelShot = {t:.31,yaw};
   }
-  if (e.type==='shot' && from && spell==='laguna_blade') from=handPoint(app,hero,ground(e.fx,e.fz),yaw,'ability');
+  if (e.type==='shot' && from && spell==='laguna_blade') from=handPoint(app,hero,ground(e.fx,e.fz),yaw,castSocket(key,spell));
   const guard = e.targetId==null || target ? null : guardAim(game.zombies.find(u=>u.id===e.targetId));
   if (e.type==='shot') info.height = (target ? 1.26 : guard?.height ?? .81)+(e.targetAirHeight || 0);
   const fx = fieldMagic(app);
@@ -290,7 +290,7 @@ export function consumeFieldEvent(app, e, vision) {
     } else {
       if (info.refreshed && !hidden && visible(hero.x,hero.z)) info.refreshSide = hero.x>p.x ? -1 : 1;
       record(fx,{...info,type:'spellhit',p:hit},info.refreshed ? .61 : .27);
-      if (ability?.spell==='wave' || ability?.spell==='fan' || spell==='raven_step' || spell==='horn_rush') sound(hit,'strike');
+      if (ability?.spell==='wave' || ability?.spell==='tide' || ability?.spell==='fan' || spell==='raven_step' || spell==='horn_rush') sound(hit,'strike');
       if (spell==='dusk_fall' && info.refreshed) sound(hit,'renew');
     }
     return true;
@@ -307,10 +307,14 @@ export function consumeFieldEvent(app, e, vision) {
       sound(p,'clasp'+info.counters);
     }
   }
-  if (e.type === 'nightshedEssence' && (hidden || hero.dead || !visible(hero.x,hero.z))) return true;
-  if (key==='tynor' && (e.type==='fracturemark' || e.type==='fractureburst')) {
+  if (e.type==='nightshedEssence') {
+    if (hidden || hero.dead || !local || !visible(hero.x,hero.z)) return true;
+    info.count=e.count;
+    if (hero.spells?.essence===e.count) sound(ground(hero.x,hero.z),'seed'+e.count,'fracture_rounds');
+  }
+  if (e.type==='fracturemark' || e.type==='fractureburst') {
     info.height = target ? 1.31 : guard?.height ?? .83;
-    info.crossed = !!e.crossedBand;
+    info.crossed = key==='tynor' && !!e.crossedBand;
     sound(p,e.type==='fracturemark' ? 'mark' : info.crossed ? 'crossed' : 'split','fracture_rounds');
   }
   if (e.type==='weavehit') sound(p,'strike');
@@ -352,6 +356,10 @@ export function consumeFieldEvent(app, e, vision) {
   if (e.type === 'groundstrike' || e.type === 'shot' || e.type === 'grenade') {
     const finish = (info.final && spell==='whiteout') || (spell==='iron_fleece' && info.counters===4);
     let note = finish ? 'finish' : 'strike';
+    if (spell==='soulbloom' && e.essenceSpent>0) {
+      info.spent=e.essenceSpent;
+      note='bloom'+info.spent;
+    }
     if (spell==='moon_stitch') note='stitch'+(e.thread || 0);
     if (spell==='briar_snare' && info.radius>1) note='split';
     if (spell==='kiln_heart') note='burst'+(e.heat || 0);
@@ -457,10 +465,15 @@ export function syncFieldMagic(app, visible) {
       cue.p = f.floor(unit.x,unit.z,0);
     }
     if (!visible(cue.p.x,cue.p.z)) continue;
+    if (cue.type==='nightshedEssence') {
+      const owner = app.myHero();
+      if (!owner || owner.id!==cue.id || owner.dead || hiddenByWeave(game,owner) || !visible(owner.x,owner.z)) continue;
+      cue.end=handPoint(app,owner,f.floor(owner.x,owner.z,0),owner.facing,'muzzle');
+    }
     fx.queue[used++] = cue;
     if (cue.type === 'release') drawRelease(f,cue.key,cue.p,cue.yaw,age);
     else if (cue.type === 'contact') drawContact(f,cue,age);
-    else drawSpellCue(f,cue,age,game.heroes);
+    else drawSpellCue(f,cue,age);
   }
   fx.queue.length = used;
   f.commit();

@@ -126,7 +126,7 @@ export function syncFieldZones(app, visible) {
   for (const hero of game.heroes) for (const effect of hero.spells?.effects || []) {
     const follows = effect.kind === 'guard' || carriedField(effect.key);
     if (follows && (hero.dead || hiddenByWeave(game,hero))) continue;
-    if (!follows && !['blast','ward','zone','pulse','seed'].includes(effect.kind)) continue;
+    if (!follows && !['blast','ward','zone','pulse','seed','tide'].includes(effect.kind)) continue;
     const ab = heroAbility(hero.def,effect.slot);
     show(hero,effect,follows ? hero : effect,effect.radius,ab?.duration,ab?.delay);
   }

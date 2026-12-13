@@ -1,5 +1,6 @@
 // Anticipation comes from the attack clock, flight from the live shot, and
 // contact only from the impact event. Cancelling a draw leaves no missile.
+import { bite, viperDart, willowSeed } from './field-serpent.js';
 import { fireSeed, flashover, kindle } from './field-dawn.js';
 import { antlerArrow, antlerDraw, jadeFlecks } from './field-hart.js';
 import { moonCut, silverDraw, spinningMoon } from './field-weave.js';
@@ -27,6 +28,7 @@ export function drawWindup(f, hero, hand, t, rigged = false, offhand = null) {
   if (!paint) return;
   const a = hero.facing, q = f.reduced ? .5 : t;
   const alpha = .24 + .76 * t;
+  if (hero.key==='nightshed') return willowSeed(f,hand,a,q,alpha);
   if (hero.key==='lina') return kindle(f,hand,a,q,alpha,hero.spells?.soul || 0);
   if (hero.key==='tynor') return antlerDraw(f,hand,a,q,alpha);
   if (hero.key==='danny') return silverDraw(f,hand,offhand,a,q,alpha,hero.spells?.ambushT>0);
@@ -148,12 +150,7 @@ function projectileHead(f, key, p, a, paint, q, focus) {
   } else if (key === 'tiger') {
     starDart(f,p,a,q);
   } else if (key === 'nightshed') {
-    for (const side of [-1,1]) {
-      const jaw = offset(p,a,-.59,side*.26);
-      shard(f,jaw,offset(p,a,.29,side*.06),.16,paint);
-      shard(f,offset(p,a,-1.12),jaw,.093,paint);
-    }
-    glint(f,p,.29,paint.light,.87);
+    viperDart(f,p,a,q);
   } else if (key === 'rowan') {
     thornDart(f,p,a,turn);
   } else if (key === 'iska') {
@@ -257,6 +254,7 @@ export function drawContact(f, cue, t) {
   else if (key === 'tiger') starHit(f,p,t,alpha);
   else if (key === 'iska') breakIce(f,p,t,alpha);
   else if (key === 'draco') marshalHit(f,p,t,alpha);
+  else if (key === 'nightshed') bite(f,p,yaw,f.reduced ? .42 : t,alpha);
   else if (key === 'lina') flashover(f,p,yaw,f.reduced ? .43 : t,alpha);
   else if (key === 'scott') {
     for (let i = 0; i < 4; ++i) {
