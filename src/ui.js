@@ -35,7 +35,7 @@ import { tilesLabel } from './hero-indicator.js';
 import { buildCardHtml, BUILD_VERBS } from './build-panel.js';
 import { commandButtonsHtml, normalizeCommandActions, unitGridHtml } from './hud-commands.js';
 import { constructionPercent, constructionTimeLeft } from './plot-presentation.js';
-import { publicRoomSetup } from './lobby-reliability.js';
+import { publicRoomAction, publicRoomSetup } from './lobby-reliability.js';
 import { bindQuickCast, fieldHint, markQuickCast } from './field-casting.js';
 import { combatTarget, spellManaCost } from './hero-spells.js';
 import { heroAbilities, heroAbilityEntries, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
@@ -399,7 +399,10 @@ export class UI {
       if (view === 'rooms') this.cb.onCustomRefresh?.();
     };
     q('#cu-browse').onclick = () => q('#cu-maps-view').click();
-    q('#cu-bots').onclick = () => { if (this.selectLongSiege()) this.openCastleBots(); };
+    q('#cu-bots').onclick = () => {
+      if (this._playBriarfordFromRooms) return this._playBriarfordFromRooms();
+      if (this.selectLongSiege()) this.openCastleBots();
+    };
     q('#cu-refresh').onclick = () => this.cb.onCustomRefresh && this.cb.onCustomRefresh();
     q('#cu-search').oninput = () => this._renderCustomRows();
     for (const filter of this.root.querySelectorAll('.custom-filter')) filter.onclick = () => {
@@ -428,7 +431,7 @@ export class UI {
       if (map) this.cb.onLocalLobby?.(map);
     };
     q('#cu-join-live').onclick = () => {
-      if (this._selectedCustomGame) this.cb.onCustomJoin?.(this._selectedCustomGame);
+      if (publicRoomAction(this._selectedCustomGame)) this.cb.onCustomJoin?.(this._selectedCustomGame);
     };
     q('#cu-invite').onclick = () => {
       const map = this.selectedLobbyMap();
@@ -1315,7 +1318,10 @@ export class UI {
       return `${game.name} ${game.host_name} ${setup.mapName} ${setup.mode} ${setup.difficulty}`.toLowerCase().includes(roomQuery);
     });
     // Refresh and search must drop a room that is no longer listed.
-    this.root.querySelector('#cu-empty').hidden = !rooms || !!this._customLoading || games.length > 0 || !catalog.some(map => map.level === CASTLE_FLAGSHIP_ID);
+    const fallback = !!this._playBriarfordFromRooms;
+    this.root.querySelector('#cu-empty').hidden = !rooms || !!this._customLoading || games.some(publicRoomAction)
+      || (!fallback && !catalog.some(map => map.level === CASTLE_FLAGSHIP_ID));
+    this.root.querySelector('#cu-bots').textContent = fallback ? 'Play Briarford with bots' : 'Play with bots';
     this._selectedCustomGame = games.find((game) => game.id === this._selectedCustomGame?.id) || null;
     liveBox?.replaceChildren();
     for (const game of games) {
@@ -1382,17 +1388,16 @@ export class UI {
     if (host) { host.textContent = 'Host game'; host.disabled = !map?.supportsHosting; }
     this.root.querySelector('#l-create-join').disabled = !!this._customOffline || !!this._customSignInRequired;
     if (join) {
-      const rejoining = game?.status === 'in_game' && game.canRejoin;
-      const openSeat = game?.status === 'open' && Number(game.players || 1) < Number(game.max_players || 4);
-      join.textContent = rejoining ? 'Rejoin' : 'Join';
-      join.disabled = (!openSeat && !rejoining) || game?.protocol_compatible === false;
+      const action = publicRoomAction(game);
+      join.textContent = action || 'Join';
+      join.disabled = !action;
       join.hidden = join.disabled;
     }
     if (note) {
       note.classList.toggle('offline', rooms && !this._customLoading && !!this._customOffline);
       const mapCopy = maps.length ? '' : 'No maps match.';
       const gameCopy = this._customLoading ? 'Looking for public lobbies…' : this._customSignInRequired ? 'Sign in to browse public lobbies.' : this._customOffline
-        ? 'Public lobbies are unavailable. Try Refresh, or play solo from Maps.'
+        ? 'Public lobbies are unavailable. Try Refresh or play with bots.'
         : games.length ? '' : query ? 'No matching lobbies.' : 'No public lobbies yet.';
       note.textContent = rooms ? gameCopy : mapCopy;
     }

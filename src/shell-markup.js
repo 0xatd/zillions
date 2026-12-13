@@ -437,12 +437,12 @@ export function shellMarkup() {
             <div id="cu-list" class="custom-game-list"></div>
             <section class="play-join" aria-label="Join a friend">
               <h2>Public lobbies</h2>
-              <div id="cu-live" class="custom-game-list"></div>
               <div id="cu-empty" hidden>
                 <h3>Play without waiting</h3>
                 <button type="button" class="menubtn primary" id="cu-bots">Play with bots</button>
                 <button type="button" class="menubtn" id="cu-browse">Choose a map</button>
               </div>
+              <div id="cu-live" class="custom-game-list"></div>
             </section>
           </div>
           <div class="mphint" id="cu-note" role="status"></div><button class="tbtn" id="cu-sign-in" type="button" hidden>Open Account</button>

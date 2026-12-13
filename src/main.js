@@ -7066,7 +7066,10 @@ class App {
 
   _openCustomGames(refresh = false) {
     this._worldEncounter=null;
-    if (!refresh) this._selectCustomHero();
+    if (!refresh) {
+      this.ui._playBriarfordFromRooms = null;
+      this._selectCustomHero();
+    }
     this.ui._showScreen('custom');
     if ((this.authStatus?.enabled && !this.authStatus.signedIn) || (!refresh && this.ui._customView !== 'rooms')) { this._renderCustomBrowser(); return; }
     if (this._customRefreshPending) return;
