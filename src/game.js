@@ -5062,6 +5062,16 @@ export class Game {
     const contacts = this.conquest ? new Map() : null;
     if (contacts) {
       for (const h of this.heroes) tickHeroProjectiles(this, h, dt);
+      // Apply all earned reactions, even if a simultaneous counter
+      // already killed the responding hero. Earlier hits still interrupt
+      // channels, and both deaths settle in the same volley below.
+      if (this._counterHits) {
+        const counters = this._counterHits;
+        this._counterHits = null;
+        for (const [target, damage, source, options] of counters) {
+          this._damageUnit(target, damage, null, source, options);
+        }
+      }
       // Finish every due spell before any captain regenerates or moves.
       // Stuns from earlier ticks and incoming basic shots still interrupt.
       for (const h of this.heroes) {
@@ -6089,6 +6099,14 @@ export class Game {
     if (b.hp <= 0) this._destroyBuilding(b, true);
   }
 
+  // A returning hit must not erase another hero's response to a strike
+  // already arriving this tick. Only Conquest batches physical attacks.
+  _counterHit(target, damage, source, options) {
+    if (this._volleyDefeats && target.hero) {
+      (this._counterHits ||= []).push([target, damage, source, options]);
+    } else this._damageUnit(target, damage, null, source, options);
+  }
+
   // Single choke point for damage landing on a hero OR a squad unit. Evade,
   // armor, shield-absorb and thorns-reflect all live here so every attacker
   // (zombie melee/ranged, blight DoT) gets the same defensive resolution.
@@ -6125,7 +6143,7 @@ export class Game {
       && attackSource && !attackSource.dead && attackSource.plotId == null && isRivalSpellTarget(this,u,attackSource)) {
       // Reflect only damage actually dealt. Thorns cannot reflect thorns
       // back indefinitely or amplify a large overkill against a weakened hero.
-      this._damageUnit(attackSource, Math.min(dmg,u.hp) * thorns, null, u, {reflected:true,spell:true});
+      this._counterHit(attackSource, Math.min(dmg,u.hp) * thorns, u, {reflected:true,spell:true});
     }
     if (dmg > 0) {
       const sourceKey = attackSource?.type || attackSource?.key || attackSource?.kind || 'hive_blight';

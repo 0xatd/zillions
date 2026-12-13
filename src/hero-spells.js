@@ -414,7 +414,7 @@ export function spellOnAttackTaken(g,h,attacker) {
   const damage = value(ab.damage, rank);
   for (const z of g.conquest ? spellOpponents(g, h) : g.zombies) {
     if (z.dead || d2(h, z) > ab.radius ** 2) continue;
-    if (g.conquest && isRivalSpellTarget(g, h, z)) g._damageUnit(z, damage, null, h, { spell: true, pure: true });
+    if (g.conquest && isRivalSpellTarget(g, h, z)) g._counterHit(z, damage, h, { spell: true, pure: true });
     else g.damageZombie(z, damage, h.x, h.z, null, null, true, h);
   }
   g.emit({type:'cast',heroId:h.id,x:h.x,z:h.z,radius:ab.radius,icon:'↻',key:'counter_helix'});

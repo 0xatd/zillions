@@ -4,7 +4,7 @@ import { CONQUEST_ID, levelById, SIM_DT } from '../src/config.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { abilityCooldown } from '../src/hero-abilities.js';
-import { spellAfterAttack } from '../src/hero-spells.js';
+import { spellAfterAttack, spellState } from '../src/hero-spells.js';
 import { stateHash } from '../src/lockstep-hash.js';
 
 const level = levelById(CONQUEST_ID);
@@ -176,6 +176,55 @@ test('a healing pulse on the impact tick protects either side equally', () => {
     hp.push(healer.hp);
   }
   assert.equal(hp[0], hp[1]);
+});
+
+test('mirrored South attack-moves trigger both earned Counter Helixes, including after restore', () => {
+  const roster = ['axe', 'nightshed', 'axe', 'nightshed'];
+  const g = new Game(new TerrainField(level.seed, level.theme, level), 'normal', roster,
+    null, level.id, 'campaign', { rngSeed: 3816266512 });
+  const post = g.conquest.sites[2];
+  for (let p = 0; p < 4; p++) g.exec({ t: 'horder', p, k: 'attack', x: post.x, z: post.z });
+  tick(g, 416);
+  const copy = start(roster, JSON.parse(JSON.stringify(g.snapshot())));
+  for (const match of [g, copy]) {
+    const [west, , east] = match.heroes;
+    assert.equal(west.hp, east.hp);
+    assert.deepEqual([west.spells.helixHits, east.spells.helixHits], [6, 6]);
+    match.events.length = 0;
+    tick(match);
+    assert.equal(match.events.filter(e => e.key === 'counter_helix').length, 2);
+    assert.equal(match.events.filter(e => e.type === 'heroimpact').length, 2);
+    assert.ok(west.dead && east.dead);
+    assert.deepEqual([west.heroKills, east.heroKills], [1, 1]);
+    assert.deepEqual(match.events.filter(e => e.type === 'heroElimination').map(e => e.xp), [0, 0]);
+  }
+  assert.equal(stateHash(g), stateHash(copy));
+});
+
+test('Last Stand and Counter Helix both land when the same pair of swings earns them', () => {
+  for (const seat of [0, 2]) {
+    const g = seat === 0 ? duel('axe', 'turtle') : duel('turtle', 'axe');
+    const axe = g.heroes[seat], turtle = g.heroes[2 - seat];
+    cast(g, 2 - seat, 0);
+    for (const p of [0, 2]) {
+      const h = g.heroes[p], target = g.heroes[2 - p];
+      h.x = p ? 40.5 : 39.5;
+      h.cooldown = 0;
+      g.exec({ t: 'horder', p, k: 'attack', id: target.id, x: target.x, z: target.z });
+    }
+    tick(g);
+    for (const h of [axe, turtle]) h.attack.t = SIM_DT;
+    spellState(axe).helixHits = 6;
+    // Each normal hit leaves enough health for its victim to react.
+    axe.hp = g.heroDmg(turtle) + 3;
+    turtle.hp = 90;
+    g.events.length = 0;
+    tick(g);
+    assert.equal(g.events.filter(e => e.key === 'counter_helix').length, 1);
+    assert.ok(axe.dead && turtle.dead);
+    assert.deepEqual([axe.heroKills, turtle.heroKills], [1, 1]);
+    assert.deepEqual([axe.xp, turtle.xp], [0, 0]);
+  }
 });
 
 test('repeated North attack-moves cannot reroll the chosen guard or accelerate a shot', () => {
