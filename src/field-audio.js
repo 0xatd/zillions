@@ -268,7 +268,10 @@ export class FieldAudio {
     this.next.set(gate, ctx.currentTime + (cue === 'contact' ? .068 : .086));
     const voice = ctx.createBufferSource();
     voice.buffer = this.instrument(ctx,key,cue,spell);
-    voice.playbackRate.value = (strong ? 1.07 : 1) * (serial ? [1,.966,1.034,.983,1.014][serial%5] : 1);
+    // A sequence like Moonwake continues over several regular attacks.
+    // Keep its strings in tune when the next hit advances the attack serial.
+    const varied = (strong ? 1.07 : 1) * (serial ? [1,.966,1.034,.983,1.014][serial%5] : 1);
+    voice.playbackRate.value = fieldScore[key].fixedPitch ? 1 : varied;
     const volume = ctx.createGain();
     volume.gain.value = range * (local ? 1 : .61) * (strong ? 1.14 : 1);
     voice.connect(volume);

@@ -3,6 +3,7 @@ import {
   TAU, between, clamp01, glint, glow, heading, lift, offset, out, shard, streak, sweep, variation,
 } from './field-strokes.js';
 import { flame, splinters, wing } from './field-attacks.js';
+import { moonPulse, moonStitch, silkField, silkImpact, silverThread, spinSilk, trailSilk } from './field-silk.js';
 import { calledTo, catchBlow, earthquake, fleece, ironGuard, liftBell, ramCharge, toll } from './field-bell.js';
 import { anchorFeather, duskMark, duskStrike, ravenStride, razorHit, razorRing } from './field-raven.js';
 import { breakIce, frostField, iceStrike, tipIce, winterTouch } from './field-frost.js';
@@ -21,11 +22,15 @@ const danger = 0xff6353;
 const support = 0x54f3cf;
 
 function cross(f, p, r, alpha) {
-  for (let i = 0; i < 2; i++) {
-    const a = i * Math.PI/2, w = r * .31;
-    const left = offset(p,a,-r), right = offset(p,a,r);
-    streak(f.ink,left,right,w*1.4,healing.shade,alpha*.86,w*1.4);
-    streak(f.ink,left,right,w,healing.light,alpha,w);
+  // Face the camera. Paint both arms of the dark silhouette before
+  // the light inset, keeping the center open even on a small screen.
+  for (let i=0;i<2;i++) {
+    const extent = r * (i ? .91 : 1.08);
+    const width = r * (i ? .293 : .447);
+    const color = i ? healing.light : healing.shade;
+    const tip = side => offset(p,0,-side*extent*.78,0,side*extent*.63);
+    streak(f.ink,tip(-1),tip(1),width,color,alpha,width);
+    streak(f.ink,offset(p,0,0,-extent),offset(p,0,0,extent),width,color,alpha,width);
   }
   glow(f,p,r*2.5,healing.main,alpha*.46);
 }
@@ -86,17 +91,6 @@ function wave(f, e, ability, key, paint, hostile) {
       const summit = offset(base,a,-tail*(1-.3*Math.abs(v)),v*.24,height);
       flame(f,base,summit,f.low ? .34 : .28,.89,turn+i);
     }
-  } else if (key === 'vesper') {
-    for (const side of [-1,1]) {
-      let last = offset(p,a,0,side*r,.31);
-      for (let i = 1; i <= 13; i++) {
-        const v = i / 13;
-        const next = offset(p,a,-tail*v,side*Math.cos(v*TAU)*r*(1-.36*v),.49+.34*side*Math.sin(v*TAU));
-        streak(f.ink,last,next,.111,side>0?paint.light:paint.accent,1-v,.112);
-        last = next;
-      }
-    }
-    glint(f,lift(p,.6),.56,paint.light,1);
   } else if (key === 'nightshed') {
     for (let i = 0; i < count; i++) {
       const v = i / count;
@@ -265,7 +259,8 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
       }
       if (!f.visible(e.x,e.z)) continue;
       const p = f.floor(e.x,e.z,.19);
-      if (hero.key==='iska') frostField(f,p,e,ab,hostile);
+      if (hero.key==='vesper') silkField(f,p,e,ab,hostile);
+      else if (hero.key==='iska') frostField(f,p,e,ab,hostile);
       else if (hero.key === 'tiger') astrolabe(f,p,e,ab,hostile);
       else if (e.key === 'thorn_seed') thornPatch(f,p,e,ab,e.delay>0 ? muzzle(hero,e,p) : null);
       else if (e.key === 'heartwood') heartwood(f,p,e,ab);
@@ -289,6 +284,7 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
       armorBadge(f,hero,hostile);
       bindRoot(f,hero);
       ironGuard(f,hero);
+      trailSilk(f,hero);
       for (const name in hero.spellBuffs) {
         const effect = hero.spellBuffs[name];
         if (!effect.mods.taunt) continue;
@@ -405,6 +401,7 @@ function strike(f,cue,t,alpha) {
     case 'ice_break':
       return iceStrike(f,cue,t,alpha);
     case 'moon_stitch':
+      return moonStitch(f,cue,t,alpha);
     case 'phase_brake': {
       const count = f.low ? 7 : 12;
       for (let i = 0; i < count; i++) {
@@ -463,6 +460,7 @@ function spellStart(f,cue,t,alpha) {
   const { p,hand,yaw,spell,paint } = cue;
   const c = lift(p,.31);
   const r = cue.radius || 2.5;
+  if (cue.key==='vesper') return spinSilk(f,cue,t,alpha);
   if (cue.key==='torren') return liftBell(f,cue,t,alpha);
   if (cue.key==='corvin') {
     if (spell==='dusk_fall') glint(f,hand,.49,paint.light,alpha,.41);
@@ -522,6 +520,7 @@ export function drawSpellCue(f,cue,age,heroes) {
   const { p, type, paint, spell } = cue;
   const alpha = 1-age*age;
   const t = f.reduced ? .32 : out(age);
+  if (type==='thread') return silverThread(f,cue,t,alpha);
   if (type==='fleececharge') return catchBlow(f,cue,t,alpha);
   if (type==='groundstrike' && cue.key==='torren') return earthquake(f,cue,age);
   if (cue.key==='corvin') {
@@ -547,6 +546,7 @@ export function drawSpellCue(f,cue,age,heroes) {
   if (type === 'seedgrowth') return rootGrowth(f,cue,t,alpha);
   if (type === 'shieldproc' && cue.key==='turtle') return receiveShield(f,cue,t,alpha);
   if (type === 'mend') {
+    if (spell==='moonwake') return moonPulse(f,cue,t,alpha);
     if (spell === 'heartwood') return greenPulse(f,lift(p,.21),cue.radius,t,alpha,cue.hostile);
     if (spell === 'relay_step') return waystoneCrossing(f,cue,t,alpha);
     blessing(f,p,cue.radius || 3,t,alpha);
@@ -570,6 +570,7 @@ export function drawSpellCue(f,cue,age,heroes) {
     glow(f,pos,.56,paint.main,alpha*.62);
     return;
   }
+  if (type==='spellhit' && cue.key==='vesper') return silkImpact(f,p,age,alpha);
   if (type==='spellhit' && cue.key==='iska') return breakIce(f,p,age,alpha,cue.strong);
   const hit = type === 'spellhit' ? p : lift(p,.82);
   const scale = cue.strong ? 1.6 : 1;

@@ -18,7 +18,7 @@ const cueSeconds = { fleececharge:.28, nightshedEssence:.68, shot:.38 };
 const fieldTypes = new Set([
   'herorelease','heroimpact','spellhit','cast','stride','shot','groundstrike',
   'grenade','fortify','mend','summon','brewzone','stealth','weavehit','shieldproc',
-  'fracturemark','fractureburst','nightshedEssence','seedgrowth','fleececharge',
+  'fracturemark','fractureburst','nightshedEssence','seedgrowth','fleececharge','thread',
 ]);
 
 export function clearFieldMagic(app) {
@@ -110,6 +110,12 @@ function healingCues(app,e,caster,visible) {
     if (elapsed>=0 && elapsed<.72) continue;
     prior.set(key,game.time);
     record(fx,{type:'heal',recipient:hero.id,amount:recipient.heal,p:recipient},.54);
+    if (e.abilityKey==='silk_stream') {
+      const viewer = app.myHero();
+      fx.audio.play(app.audio,viewer || (app.isSpectator ? app.focus : null),recipient,caster.key,'mend',{
+        spell:e.abilityKey,local:viewer===caster || viewer===hero,
+      });
+    }
   }
 }
 
@@ -128,7 +134,9 @@ export function consumeFieldEvent(app, e, vision) {
     return !visible(e.tx ?? e.x,e.tz ?? e.z) || (e.fx != null && !visible(e.fx,e.fz));
   }
   if (e.recipients?.length) healingCues(app,e,hero,visible);
-  if (e.type === 'brewzone' || e.type === 'stealth' || e.type === 'fortify') return true;
+  if (e.type==='brewzone' || e.type==='stealth' || e.type==='fortify') return true;
+  // Point spells already carry the whole area gesture in groundstrike.
+  if (e.type==='mend' && e.abilityKey==='moon_stitch') return true;
   const key = hero.key, spell = e.abilityKey || e.empowered || e.key;
   const paint = FIELD_PAINT[key];
   const ability = e.slot == null
@@ -141,9 +149,11 @@ export function consumeFieldEvent(app, e, vision) {
   const hidden = hiddenByWeave(game,hero);
   const target = e.targetId == null ? null : game.heroes.find(h => h.id === e.targetId);
   if (hiddenByWeave(game,target)) return true;
+  if (e.type==='thread' && (!local || hidden || hero.dead)) return true;
   if (hidden && (e.type==='groundstrike' || e.type==='fleececharge') && carriedField(spell)) return true;
   const info = { key, id, spell, paint, hostile, serial, strong, radius:e.radius || e.r || ability?.radius };
   if (e.empowered) info.empowered = e.empowered;
+  if (e.thread!=null) info.thread = e.thread;
   if (e.refreshed) info.refreshed = true;
   const ground = (x,z,y = 0) => point(x,app.map.groundY(x,z)+y,z);
   const sound = (pos,cue,voice=spell) => fieldMagic(app).audio.play(app.audio,listener,pos,key,cue,{
@@ -269,6 +279,10 @@ export function consumeFieldEvent(app, e, vision) {
     }
   }
   if (e.type === 'nightshedEssence' && (hidden || hero.dead || !visible(hero.x,hero.z))) return true;
+  if (e.type==='thread') {
+    info.recipient = hero.id;
+    sound(p,'take'+e.thread);
+  }
   if (e.type === 'seedgrowth') {
     info.growth = e.growth;
     sound(p,e.growth===1 ? 'bud' : 'open');
@@ -278,6 +292,7 @@ export function consumeFieldEvent(app, e, vision) {
     info.final = e.pulse===e.total;
   }
   if (e.type === 'mend' && spell === 'heartwood') sound(p,'strike');
+  if (e.type==='mend' && spell==='moonwake') sound(p,'beat'+(e.pulse || 1));
   if (e.type === 'shieldproc' && key === 'turtle') {
     info.recipient = e.targetId;
     if (spell === 'shell_guard') sound(p,'strike');
@@ -296,7 +311,8 @@ export function consumeFieldEvent(app, e, vision) {
   if (e.type==='groundstrike' && spell==='thorn_seed' && e.radius>ability?.radius) info.spell='deep_roots';
   if (e.type === 'groundstrike' || e.type === 'shot' || e.type === 'grenade') {
     const finish = (info.final && spell==='whiteout') || (spell==='iron_fleece' && info.counters===4);
-    sound(p,finish ? 'finish' : 'strike',info.spell);
+    const note = spell==='moon_stitch' ? 'stitch'+(e.thread || 0) : finish ? 'finish' : 'strike';
+    sound(p,note,info.spell);
   }
   const life = cueSeconds[e.type] || .57;
   record(fx,{...info,type:e.type,p,from,yaw,strong:strong || e.crossedBand},life);

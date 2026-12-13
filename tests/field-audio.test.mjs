@@ -152,3 +152,20 @@ test('idle preparation shares instruments without playing, survives practice swa
   assert.equal(idle.pending.size,0);
   assert.equal(bus.cache.size,0);
 });
+
+test('Vesper keeps her Moonwake harmony when a basic attack or critical strike changes the serial', () => {
+  const {audio,sounds}=stage();
+  const bus=new FieldAudio();
+  const p={x:0,z:0};
+  for (const serial of [1,2,3,4]) {
+    bus.play(audio,p,p,'vesper','beat'+serial,{spell:'moonwake',serial});
+    bus.play(audio,p,p,'vesper','contact',{strong:serial===3,serial});
+    audio.ctx.currentTime+=1;
+  }
+  assert.equal(sounds.length,8);
+  assert.ok(sounds.every(voice=>voice.playbackRate.value===1));
+  assert.ok(sounds[5].dest.gain.value>sounds[3].dest.gain.value,'crit retains its accent');
+  bus.play(audio,p,p,'torren','contact',{serial:3});
+  assert.notEqual(sounds.at(-1).playbackRate.value,1,'other instruments keep natural variation');
+  bus.dispose();
+});
