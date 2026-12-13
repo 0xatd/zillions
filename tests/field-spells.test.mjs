@@ -7,9 +7,10 @@ import { TerrainField } from '../src/terrain.js';
 import { updateSpells } from '../src/hero-spells.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { setFogViewer } from '../src/fog-of-war.js';
+import { fieldScore } from '../src/field-score.js';
 import { FIELD_PAINT } from '../src/field-combat-art.js';
 const { Scene } = await import('three');
-const { consumeFieldEvent, syncFieldMagic, clearFieldMagic } = await import('../src/field-magic.js');
+const { consumeFieldEvent, syncFieldMagic, clearFieldMagic, seekFieldMagic } = await import('../src/field-magic.js');
 const { syncFieldZones, clearFieldZones } = await import('../src/field-zones.js');
 
 const lane = levelById(CONQUEST_ID);
@@ -62,6 +63,7 @@ test('every available field kit renders its active spells without changing match
       const app = duel(key);
       const { game } = app;
       const label = key+'/'+ability.key;
+      assert.equal(typeof fieldScore[key].spells[ability.key]?.cast,'function',label+' has its own score');
       const enemy = game.heroes[2];
       game.exec({ t:'cast',p:0,slot,id:enemy.id,x:enemy.x,z:enemy.z });
       assert.ok(game.events.some(e=>e.type==='cast'),label+' casts');
@@ -83,4 +85,38 @@ test('every available field kit renders its active spells without changing match
       assert.equal(app.scene.children.length,0,label+' cleanup');
     }
   }
+});
+
+test('Watch clears gestures on every seek and keeps only the score and drawing buffers on rewind', () => {
+  const app=duel('sniper');
+  seekFieldMagic(app);
+  syncFieldMagic(app,seen);
+  const fx=app._fieldMagic;
+  const ready={};
+  fx.audio.cache.set('sniper:release:',ready);
+  const strokes=fx.strokes;
+  const start=app.scene.children.length;
+  for(let i=0;i<6;i++) {
+    const hero=app.game.hero;
+    const event={type:'herorelease',heroId:hero.id,heroKey:hero.key,fx:30,fz:40,tx:31.8,tz:40,serial:1};
+    consumeFieldEvent(app,event,vision);
+    syncFieldMagic(app,seen);
+    assert.equal(fx.queue.length,1);
+    assert.ok(strokes.light.mesh.visible);
+    const prior=[fx.releases,fx.launch,fx.channels,fx.healing];
+    if (i%2) app.game=duel('sniper').game;
+    seekFieldMagic(app);
+    assert.equal(fx.game,app.game);
+    assert.equal(fx.queue.length,0);
+    assert.equal(strokes.light.mesh.visible,false);
+    assert.equal(strokes.ink.mesh.visible,false);
+    assert.equal(fx.audio.cache.get('sniper:release:'),ready);
+    for (const current of [fx.releases,fx.launch,fx.channels,fx.healing]) assert.ok(!prior.includes(current));
+    syncFieldMagic(app,seen);
+    assert.equal(app._fieldMagic.strokes,strokes);
+    assert.equal(app.scene.children.length,start);
+  }
+  clearFieldMagic(app);
+  assert.equal(fx.audio.cache.size,0);
+  assert.equal(app.scene.children.length,0);
 });

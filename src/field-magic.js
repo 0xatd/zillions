@@ -32,13 +32,30 @@ export function clearFieldMagic(app) {
   app._fieldMagic = null;
 }
 
+function fieldTimeline(game) {
+  return { game, queue:[], releases:new WeakMap(), launch:new WeakMap(),
+    channels:new WeakMap(), healing:new WeakMap() };
+}
+
+// A Watch seek may advance the same game or replace it entirely. Neither
+// old gestures nor their callbacks may carry over. Reuse ready instruments
+// and the two geometry allocations while scrubbing within a recording.
+export function seekFieldMagic(app) {
+  const fx=app._fieldMagic;
+  if (!fx) return;
+  fx.audio.silence();
+  const f=fx.strokes;
+  f.visible=f.zones=f.map=null;
+  f.ink.count=f.light.count=0;
+  f.commit();
+  Object.assign(fx,fieldTimeline(app.game));
+}
+
 function fieldMagic(app) {
   if (app._fieldMagic?.game !== app.game) {
     clearFieldMagic(app);
     app._fieldMagic = {
-      game: app.game, strokes: new FieldStrokes(app.scene), audio: new FieldAudio(),
-      queue: [], releases: new WeakMap(), launch: new WeakMap(), channels: new WeakMap(),
-      healing: new WeakMap(),
+      ...fieldTimeline(app.game),strokes:new FieldStrokes(app.scene),audio:new FieldAudio(),
     };
   }
   return app._fieldMagic;
@@ -498,7 +515,7 @@ export function syncFieldMagic(app, visible) {
   const game = app.game;
   if (!game?.conquest) return;
   const fx = fieldMagic(app), f = fx.strokes;
-  fx.audio.prepare(app.audio,app.myHero()?.key);
+  fx.audio.prepare(app.audio,app.myHero()?.key || game.heroes[0]?.key,globalThis,game.heroes);
   f.begin(app,visible);
   f.lineScale = fieldWidthScale(app);
   f.zones = app._fieldZones;

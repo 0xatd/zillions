@@ -115,7 +115,7 @@ test('spell gestures have distinct bounded samples and leave room for other capt
       }
     }
   }
-  assert.ok(effects.size>=8);
+  assert.ok(effects.size>=200);
 });
 
 test('idle preparation shares instruments without playing, survives practice swaps and cancels on teardown', () => {
@@ -168,4 +168,25 @@ test('Vesper keeps her Moonwake harmony when a basic attack or critical strike c
   bus.play(audio,p,p,'torren','contact',{serial:3});
   assert.notEqual(sounds.at(-1).playbackRate.value,1,'other instruments keep natural variation');
   bus.dispose();
+});
+
+test('a seek cuts the previous voices immediately and lets the same note play at the new time', () => {
+  const { audio,sounds,buffers,nodes }=stage();
+  const bus=new FieldAudio(), p={x:0,z:0};
+  for (let i=0;i<8;i++) {
+    bus.play(audio,p,p,'axe','strike',{spell:'culling_blade'});
+    assert.equal(sounds.length,i+1);
+    assert.equal(buffers.length,1);
+    bus.silence();
+    assert.equal(bus.active.size,0);
+    assert.ok(sounds.every(v=>v.stopped));
+    assert.ok(nodes.every(n=>!n.dest));
+  }
+  assert.ok(bus.cache.size);
+  bus.dispose();
+  assert.equal(bus.cache.size,0);
+});
+
+test('the Hall arrival of Moonwake plays the first true field pulse', () => {
+  assert.deepEqual(synthFieldSound('vesper','strike','moonwake'),synthFieldSound('vesper','beat1','moonwake'));
 });

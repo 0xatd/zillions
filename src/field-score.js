@@ -12,13 +12,11 @@ import { frostScore, spindleRelease, spindleContact, starScore, starRelease, sta
 import { choirScore, doveRelease, doveContact, marshalScore } from './field-crown-score.js';
 import { rangerScore, compassScore, brassRelease, brassContact, hartScore, hartRelease, hartContact } from './field-bow-score.js';
 
-// Three notes per captain also set the pitch family for their spells.
 // Short attacks tell apart a plucked bow, turning blades, magic and stone.
 // The contact note answers in the same register, with a percussive body.
 export const fieldScore = {
   sniper: {
     spells: rangerScore,
-    chord: [392,587,784],
     release(s) {
       s.pluck(0,.19,.126,294,.97);
       s.knock(.002,.087,.051,177);
@@ -35,37 +33,31 @@ export const fieldScore = {
     },
   },
   alexander: {
-    chord: [330,494,660],
     spells: compassScore,
     release: brassRelease,
     contact: brassContact,
   },
   tynor: {
-    chord: [294,440,880],
     spells: hartScore,
     release: hartRelease,
     contact: hartContact,
   },
   danny: {
-    chord: [370,554,659],
     spells: weaveScore,
     release: moonRelease,
     contact: moonContact,
   },
   tiger: {
-    chord: [147,220,349],
     spells: starScore,
     release: starRelease,
     contact: starContact,
   },
   lina: {
-    chord: [196,294,494],
     spells: dawnScore,
     release: ignite,
     contact: singe,
   },
   nightshed: {
-    chord: [440,523,659],
     spells: serpentScore,
     fixedPitch: true,
     release: willowRelease,
@@ -73,7 +65,6 @@ export const fieldScore = {
   },
   draco: {
     spells: marshalScore,
-    chord: [262,392,523],
     release(s) {
       s.horn(.002,.159,.046,393,.39);
       s.air(.003,.208,.076,1970,513,.027,2.1);
@@ -90,114 +81,73 @@ export const fieldScore = {
   aaron: {
     spells: choirScore,
     fixedPitch: true,
-    chord: [523,659,784],
     release: doveRelease,
     contact: doveContact,
   },
   scott: {
-    chord: [98,147,220],
     spells: quarryScore,
     release: stoneRelease,
     contact: stoneContact,
   },
   john: {
-    chord: [165,247,330],
     spells: brewScore,
     release: cupRelease,
     contact: cupContact,
   },
   turtle: {
-    chord: [294,370,440],
     spells: shieldScore,
     release: swordRelease,
     contact: swordContact,
   },
   sven: {
-    chord: [220,330,440],
     spells: oathScore,
     release: bladeRelease,
     contact: bladeContact,
   },
   axe: {
-    chord: [110,165,262],
     spells: highlandScore,
     release: axeRelease,
     contact: axeContact,
   },
   rowan: {
-    chord: [294,349,587],
     spells: groveScore,
     release: thornRelease,
     contact: thornContact,
   },
   iska: {
-    chord: [494,587,988],
     spells: frostScore,
     release: spindleRelease,
     contact: spindleContact,
   },
   corvin: {
-    chord: [185,277,440],
     spells: ravenScore,
     release: talonRelease,
     contact: talonContact,
   },
   torren: {
-    chord: [123,185,247],
     spells: ramScore,
     release: maulRelease,
     contact: maulContact,
   },
   vesper: {
-    chord: [392,494,740],
     fixedPitch: true,
     spells: silkScore,
     release: silkRelease,
     contact: silkContact,
   },
   kesh: {
-    chord: [131,196,311],
     spells: kilnScore,
     release: clawRelease,
     contact: clawContact,
   },
 };
 
-// Offsets are in seconds on one local buffer. Delayed abilities get the
-// arrival sound on the simulation event, never as a tail of the cast.
-const quiet = new Set(['weave','windstep','raven_step','nightthorn','wing_recall']);
-const shelter = new Set(['still_ward','mending_pulse','hearthmist','soulbloom','bastion','fortify','warcry','iron_fleece','relay_field']);
-const great = new Set(['choir','meridian','assassinate','compression_well','dread_well','unmake','gods_strength',
-  'laguna_blade','culling_blade','whiteout','heartwood','moonwake','caldera','bell_quake','dusk_fall','relay_step']);
-
-export function perform(s, key, cue, spell) {
-  const voice = fieldScore[key];
-  const track = voice.spells?.[spell]?.[cue];
-  if (track) return track(s);
-  if (cue === 'release' || cue === 'contact') return voice[cue](s);
-  const [a,b,c] = voice.chord;
-  if (cue === 'strike') {
-    voice.contact(s);
-    s.wind(.017,.278,.216,961,220);
-    s.tone(.029,.237,.073,b,a*.52);
-  } else if (quiet.has(spell)) {
-    s.wind(0,.27,.203,3040,571,.019);
-    s.tone(.019,.36,.083,a*1.5,c*.51,.018);
-    s.pluck(.035,.242,.081,b);
-  } else if (shelter.has(spell)) {
-    s.wind(.006,.48,.163,1060,3340,.105);
-    s.bell(.008,.531,.097,a,2.01);
-    s.bell(.054,.553,.081,b,1.5);
-    s.tone(.11,.497,.069,c,c,.092);
-  } else if (great.has(spell)) {
-    voice.release(s);
-    s.tone(.017,.536,.125,a*.5,a,.043);
-    s.tone(.071,.476,.099,b*.5,b,.054);
-    s.bell(.112,.54,.09,c,1.5);
-    s.wind(.038,.547,.283,580,2670,.167);
-  } else {
-    voice.release(s);
-    s.wind(.022,.311,.224,612,2510,.028);
-    s.tone(.032,.27,.093,a*.78,b,.038);
-  }
+// Hall previews have one arrival, even for a multi-pulse spell. The
+// field asks for every beat by name on its own simulation event.
+export function perform(s,key,cue,spell) {
+  const voice=fieldScore[key];
+  if (spell==='moonwake' && cue==='strike') cue='beat1';
+  const note=voice.spells[spell]?.[cue];
+  if (note) note(s);
+  else if (cue==='release' || cue==='contact') voice[cue](s);
 }
