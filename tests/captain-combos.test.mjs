@@ -289,7 +289,7 @@ test('Brann ends Blood Oath on a kill and Reversal counts direct attacks through
   assert.equal(g.events.filter(e => e.type === 'groundstrike' && e.abilityKey === 'counter_helix').length, 1);
 });
 
-test('Scott’s charged shards keep the firing direction through an overlap and a turn', () => {
+test('Cairn’s charged shards keep the firing direction through an overlap and a turn', () => {
   for (const gap of [0,2]) {
     const g = arena('scott'), [h, , front, behind] = g.heroes;
     front.x = h.x + gap;
@@ -299,12 +299,15 @@ test('Scott’s charged shards keep the firing direction through an overlap and 
     h.spells.faultT = 1;
     release(g);
     assert.equal(h.spells.faultT, 0);
-    // The target can reach the firing position while Scott turns away.
+    // The target can reach the firing position while Cairn turns away.
     front.x = h.x;
     h.facing = 0;
     const loaded = restore(g);
     for (const run of [g, loaded]) {
       for (let i = 0; i < 6; i++) tickHeroProjectiles(run, run.hero, SIM_DT);
+      const shards = run.events.find(e => e.type === 'heroimpact' && e.empowered === 'fault_charge');
+      assert.deepEqual([shards.dx,shards.dz], [1,0]);
+      assert.deepEqual([shards.fx,shards.fz], [h.x,h.z]);
       assert.equal(run.heroes[3].hp, behind.maxHp - 24);
       assert.equal(run.units.find(u => u.id === outside.id).hp, outside.maxHp);
     }
