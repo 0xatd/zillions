@@ -1,5 +1,6 @@
 // Anticipation comes from the attack clock, flight from the live shot, and
 // contact only from the impact event. Cancelling a draw leaves no missile.
+import { rangerHit } from './field-ranger.js';
 import { FIELD_PAINT, fieldShot } from './field-combat-art.js';
 import {
   TAU, between, clamp01, glint, glow, heading, lift, mix, offset, out, point, shard, streak, sweep, variation,
@@ -12,12 +13,15 @@ const silver = { shade: 0x6476a5, main: 0xc6d7f7, light: 0xfffcf1 };
 const pink = { shade: 0xbf3858, main: 0xff86a7, light: 0xffd8e0 };
 const bow = new Set(['sniper', 'tynor', 'alexander']);
 
-export function drawWindup(f, hero, hand, t) {
+export function drawWindup(f, hero, hand, t, rigged = false) {
   const paint = FIELD_PAINT[hero.key];
   if (!paint) return;
   const a = hero.facing, q = f.reduced ? .5 : t;
   const alpha = .24 + .76 * t;
-  if (bow.has(hero.key)) {
+  if (hero.key === 'sniper' && rigged) {
+    // The rig already draws the nocked shaft between the hands.
+    glint(f,hand,.21+.17*q,paint.light,alpha,.28);
+  } else if (bow.has(hero.key)) {
     const arrow = offset(hand, a, .45 - .32 * q);
     const nock = offset(arrow, a, -.65 - q * .48);
     streak(f.ink, nock, arrow, .034, paint.shade, alpha, .05, paint.light);
@@ -278,7 +282,8 @@ export function drawContact(f, cue, t) {
   glow(f,p,size * (.92 + .42 * t),col.main,alpha*core);
   glint(f,p,size * (.36 + .37 * alpha),strong ? 0xffbb35 : col.light,alpha,serial * .31);
   splinters(f,p,col,t,strong ? 15 : 9,size * 1.42,size*.86,serial);
-  if (key === 'lina' && !f.reduced) {
+  if (key === 'sniper') rangerHit(f,cue,t,alpha);
+  else if (key === 'lina' && !f.reduced) {
     for (let i = -1; i <= 1; i++) {
       const root = offset(p,yaw,0,i * (.17+.26*out(t)),.3*t);
       flame(f,root,offset(root,yaw,.21,i*.23,.8*alpha),.16*alpha,.91*alpha,t*TAU+i);

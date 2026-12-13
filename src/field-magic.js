@@ -32,7 +32,7 @@ function fieldMagic(app) {
     clearFieldMagic(app);
     app._fieldMagic = {
       game: app.game, strokes: new FieldStrokes(app.scene), audio: new FieldAudio(),
-      queue: [], releases: new WeakMap(),
+      queue: [], releases: new WeakMap(), launch: new WeakMap(), channels: new WeakMap(),
     };
   }
   return app._fieldMagic;
@@ -40,7 +40,7 @@ function fieldMagic(app) {
 
 function handPoint(app, hero, center, yaw, socket) {
   const mesh = app.unitMeshes?.get(hero.id)?.mesh;
-  const node = mesh?.userData[socket] || mesh?.getObjectByName('socket_' + socket);
+  const node = mesh?.userData?.[socket] || mesh?.getObjectByName('socket_' + socket);
   if (node && mesh.visible) {
     const delta = node.getWorldPosition(new THREE.Vector3()).sub(mesh.position);
     return offset(center, yaw - mesh.rotation.y, delta.z, delta.x, delta.y);
@@ -119,7 +119,9 @@ export function consumeFieldEvent(app, e, vision) {
   if (hiddenByWeave(game,target)) return true;
   const info = { key, id, spell, paint, hostile, serial, strong, radius:e.radius || e.r || ability?.radius };
   const ground = (x,z,y = 0) => point(x,app.map.groundY(x,z)+y,z);
-  const sound = (pos,cue) => fieldMagic(app).audio.play(app.audio,listener,pos,key,cue,{spell,local,serial,strong});
+  const sound = (pos,cue,voice=spell) => fieldMagic(app).audio.play(app.audio,listener,pos,key,cue,{
+    spell:voice,local,serial,strong,
+  });
 
   if (e.type === 'herorelease') {
     if (local) app._coachSawAttack = true;
@@ -143,13 +145,19 @@ export function consumeFieldEvent(app, e, vision) {
     }
     const duration = ability?.spell === 'stride' ? .31 : ability?.delay >= .5 ? .64 : .46;
     const rec = app.unitMeshes?.get(id);
-    if (rec) rec.cast = { t:duration, dur:duration, kind:spell, targetX:e.targetX, targetZ:e.targetZ };
+    if (rec && spell !== 'assassinate') rec.cast = { t:duration, dur:duration, kind:spell, targetX:e.targetX, targetZ:e.targetZ };
     const p = ground(e.x,e.z);
     const aimed = e.targetX != null && (e.x !== e.targetX || e.z !== e.targetZ);
     const yaw = aimed ? Math.atan2(e.targetX-e.x,e.targetZ-e.z) : hero.facing;
-    const hand = handPoint(app,hero,p,yaw,'ability');
-    const aim = aimed && visible(e.targetX,e.targetZ) ? ground(e.targetX,e.targetZ) : null;
     sound(p,'cast');
+    if (spell === 'assassinate') return true; // state-driven, disappears the instant aim breaks
+    const hand = handPoint(app,hero,p,yaw,spell === 'shrapnel' ? 'muzzle' : 'ability');
+    if (spell === 'shrapnel') {
+      const fx = fieldMagic(app);
+      const volley = hero.spells?.effects?.find(v=>v.key === spell && v.delay>0 && !fx.launch.has(v));
+      if (volley) fx.launch.set(volley,hand);
+    }
+    const aim = aimed && visible(e.targetX,e.targetZ) ? ground(e.targetX,e.targetZ) : null;
     record(fieldMagic(app),{...info,type:'cast',p,yaw,hand,aim},duration);
     return true;
   }
@@ -166,9 +174,10 @@ export function consumeFieldEvent(app, e, vision) {
   const contact = heroContactPoint(e);
   const x = contact.tx ?? e.x, z = contact.tz ?? e.z;
   if (!visible(x,z)) return true;
-  const from = !hidden && e.fx != null && visible(e.fx,e.fz) ? ground(e.fx,e.fz,1.03) : null;
+  let from = !hidden && e.fx != null && visible(e.fx,e.fz) ? ground(e.fx,e.fz,1.03) : null;
   const p = ground(x,z);
   const yaw = from ? heading(from,p) : 0;
+  if (from && spell === 'assassinate') from = handPoint(app,hero,ground(e.fx,e.fz),yaw,'muzzle');
   const fx = fieldMagic(app);
   if (e.type === 'heroimpact' || e.type === 'spellhit') {
     const basic = e.type === 'heroimpact';
@@ -187,7 +196,7 @@ export function consumeFieldEvent(app, e, vision) {
     const hit = from ? offset(chest,yaw,target ? -.43 : -.18) : chest;
     if (basic) {
       const melee = e.kind === 'melee';
-      if (e.damage > 0) sound(hit,'contact');
+      if (e.damage > 0) sound(hit,'contact',e.precision ? 'headshot' : spell);
       record(fx,{...info,type:'contact',from,p:hit,yaw,melee,blocked:!(e.damage>0)},strong ? .37 : melee ? .3 : .24);
     } else {
       record(fx,{...info,type:'spellhit',p:hit},.27);
@@ -202,6 +211,22 @@ export function consumeFieldEvent(app, e, vision) {
   return true;
 }
 
+// Evaluate tension against the live effect. A cancelled cast or a fast
+// restore cannot leave a delayed sound or replay a string of old tones.
+function channelBeats(app, fx, hero, visible) {
+  for (const e of hero.spells?.effects || []) {
+    if (e.key !== 'assassinate' || !e.channel || e.delay<=0) continue;
+    const beat = e.delay < .28 ? 2 : e.delay < 1.06 ? 1 : 0;
+    const prior = fx.channels.get(e);
+    fx.channels.set(e,beat);
+    if (prior == null || beat <= prior || !visible(hero.x,hero.z)) continue;
+    const viewer = app.myHero();
+    fx.audio.play(app.audio,viewer || (app.isSpectator ? app.focus : null),hero,hero.key,beat===1?'draw':'lock',{
+      spell:e.key,local:viewer===hero,
+    });
+  }
+}
+
 export function syncFieldMagic(app, visible) {
   const game = app.game;
   if (!game?.conquest) return;
@@ -209,14 +234,25 @@ export function syncFieldMagic(app, visible) {
   f.begin(app,visible);
   for (const hero of game.heroes) {
     if (!FIELD_PAINT[hero.key] || hiddenByWeave(game,hero)) continue;
+    if (!hero.dead && hero.key === 'sniper') channelBeats(app,fx,hero,visible);
     if (!hero.dead && hero.attack && visible(hero.x,hero.z)) {
       const pos = f.floor(hero.x,hero.z,0);
       const hand = handPoint(app,hero,pos,hero.facing,'muzzle');
-      drawWindup(f,hero,hand,clamp01(1-hero.attack.t/hero.attack.duration));
+      const rigged = !!app.unitMeshes?.get(hero.id)?.mesh?.userData?.muzzle;
+      drawWindup(f,hero,hand,clamp01(1-hero.attack.t/hero.attack.duration),rigged);
     }
     liveShots(f,app,fx,hero);
   }
-  drawActiveSpells(f,game,app.myHero());
+  function muzzle(hero,e,target) {
+    if (hiddenByWeave(game,hero) || !visible(e.sx,e.sz)) return null;
+    const center = f.floor(e.sx,e.sz,0), yaw = heading(center,target);
+    // A launched volley keeps its origin if its caster moves. A channel
+    // continues to pull from the live bow until released or cancelled.
+    const p = e.channel ? handPoint(app,hero,center,yaw,'muzzle')
+      : fx.launch.get(e) || offset(center,yaw,.93,0,1.56);
+    return visible(p.x,p.z) ? p : null;
+  }
+  drawActiveSpells(f,game,app.myHero(),muzzle);
   let used = 0;
   for (const cue of fx.queue) {
     const age = (game.time - cue.born) / cue.life;

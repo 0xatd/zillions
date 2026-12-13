@@ -3,6 +3,7 @@ import {
   TAU, between, clamp01, glint, glow, heading, lift, offset, out, shard, streak, sweep, variation,
 } from './field-strokes.js';
 import { blossom, flame, splinters, wing } from './field-attacks.js';
+import { hawkeye, hawkStrike, rainImpact, thornRain, windPatch, windstep } from './field-ranger.js';
 import { heroAbility } from './hero-abilities.js';
 import { hiddenByWeave, rivalInView } from './fog-of-war.js';
 
@@ -180,24 +181,6 @@ function ward(f, e, p, paint) {
       thorns(f,p,r,paint,strength,e.growth || 1);
       if (e.key === 'heartwood') blessing(f,p,r,.36,.65*strength);
       return;
-    case 'windstep':
-      return thorns(f,p,r,FIELD_PAINT.rowan,strength);
-    case 'shrapnel': {
-      const count = f.low ? 4 : 7;
-      for (let i=0; i<count; i++) {
-        const age = f.reduced ? .87 : (f.time * 1.74 + i/count) % 1;
-        const a = i*2.4 + (f.reduced ? 0 : Math.floor(f.time*1.74 + i/count)*.62);
-        const base = offset(p,a,r*(.31+.48*variation(i+3)));
-        if (!f.visible(base.x,base.z)) continue;
-        const q = lift(base,Math.max(0,.76-age)*5.9);
-        const tail = offset(q,.1,-.24,0,.93);
-        streak(f.ink,q,tail,.047,paint.light,strength,.031,paint.accent);
-        shard(f,lift(q,.37),q,.104,paint,strength);
-        if (age>.73) glint(f,q,.36,paint.light,strength);
-        else streak(f.light,tail,lift(tail,.68),.074,paint.main,strength);
-      }
-      return;
-    }
     case 'relay_field':
       pennant(f,p,.96,paint,1.12,strength);
       return;
@@ -278,9 +261,14 @@ function bolt(f, target, e, ab, paint, hostile) {
   }
 }
 
-function targetSpell(f, game, e, ab, paint, hostile) {
+function targetSpell(f, game, hero, e, ab, paint, hostile, muzzle) {
   const target = game.units.find(u=>u.id===e.targetId) || game.zombies.find(u=>u.id===e.targetId);
   if (!target || target.dead || hiddenByWeave(game,target) || !f.visible(target.x,target.z)) return;
+  if (e.key === 'assassinate') {
+    const to = f.floor(target.x,target.z,(target.hero ? 1.31 : .88) + (target.def?.airHeight || 0));
+    hawkeye(f,muzzle(hero,e,to),to,clamp01(1-e.delay/ab.delay),hostile);
+    return;
+  }
   if (e.kind !== 'curse') return bolt(f,target,e,ab,paint,hostile);
   const p = f.floor(target.x,target.z,.57);
   for (let i = 0; i < 3; i++) {
@@ -290,7 +278,7 @@ function targetSpell(f, game, e, ab, paint, hostile) {
   }
 }
 
-export function drawActiveSpells(f, game, viewer) {
+export function drawActiveSpells(f, game, viewer, muzzle) {
   for (const hero of game.heroes) {
     const paint = FIELD_PAINT[hero.key];
     if (!paint) continue;
@@ -300,12 +288,14 @@ export function drawActiveSpells(f, game, viewer) {
       const ab = heroAbility(hero.def,e.slot);
       if (!ab) continue;
       if (e.kind === 'bolt' || e.kind === 'cull' || e.kind === 'curse') {
-        targetSpell(f,game,e,ab,paint,hostile);
+        targetSpell(f,game,hero,e,ab,paint,hostile,muzzle);
         continue;
       }
       if (!f.visible(e.x,e.z)) continue;
       const p = f.floor(e.x,e.z,.19);
-      if (e.kind === 'wave') wave(f,e,ab,hero.key,paint,hostile);
+      if (e.key === 'shrapnel') thornRain(f,e,p,e.delay>0 ? muzzle(hero,e,p) : null,ab,hostile);
+      else if (e.key === 'windstep') windPatch(f,p,e,ab);
+      else if (e.kind === 'wave') wave(f,e,ab,hero.key,paint,hostile);
       else if (e.kind === 'feather') shard(f,p,offset(p,.65,.58,0,1.46),.23,paint);
       else if (e.delay>0 && e.radius) warning(f,e,p,ab,paint,hostile);
       else if (e.kind==='zone' || e.kind==='ward' || e.kind==='pulse' || e.kind==='seed') ward(f,e,p,paint);
@@ -376,7 +366,10 @@ function strike(f,cue,t,alpha) {
       splinters(f,lift(base,.6),bolt,t,19,r,2.22,4);
       break;
     }
+    case 'shrapnel':
+      return rainImpact(f,p,r,t,alpha);
     case 'assassinate':
+      return hawkStrike(f,cue,t,alpha);
     case 'meridian':
     case 'trueflight': {
       const mark = lift(base,1);
@@ -442,6 +435,7 @@ function strike(f,cue,t,alpha) {
 }
 
 function stride(f,cue,t,alpha) {
+  if (cue.spell === 'windstep') return windstep(f,cue,t,alpha);
   const { from,end,paint,key,yaw } = cue;
   const depart = from && f.visible(from.x,from.z);
   const arrive = end && f.visible(end.x,end.z);
@@ -477,6 +471,8 @@ function spellStart(f,cue,t,alpha) {
   glow(f,hand,.79,paint.main,alpha*.61);
   glint(f,hand,.41+.22*t,paint.light,alpha,.17);
   switch (spell) {
+    case 'shrapnel':
+      return; // the live volley has its own timeline
     case 'hammer':
       return stoneStrike(f,c,r,paint,t,alpha);
     case 'cinder_fan': {
