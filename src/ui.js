@@ -2753,7 +2753,7 @@ export class UI {
     this.root.querySelector('#scenario-orders')?.remove();
     this._spellBar?.dispose();
     this._spellBar = null;
-    this.root.classList.remove('conquest-match');
+    this.root.classList.remove('conquest-match', 'solo-scenario');
     this.conquestDeck?.score.dialog.remove();
     this.conquestDeck?.field?.menu.remove();
     this.conquestDeck?.orders.remove();
@@ -3329,6 +3329,7 @@ export class UI {
     const face = this.root.querySelector('#a-face .hud-portrait-static');
     const klass = character ? MMO_CLASSES[character.classKey] : null;
     this.root.classList.toggle('conquest-match', !!game.conquest);
+    this.root.classList.toggle('solo-scenario', !!this._customBattle && !game.conquest && game.heroes.length === 1);
     const push = this.root.querySelector('#stancebar [data-st=attack]');
     push.title = game.conquest ? 'Send home troops to attack enemy towers and the Keep.' : 'All squads push the lanes to take nodes and siege hives.';
     face.style.backgroundPosition = game.conquest ? battleRole(h.key).position : '';
