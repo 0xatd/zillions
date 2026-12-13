@@ -38,6 +38,8 @@ export function soloLineup(hero, difficulty, custom, practice = false) {
   if (custom) picks = swapSeat(custom,0,hero);
   else if (!practice && Object.hasOwn(openings,difficulty)) {
     picks = [hero,...openings[difficulty].map(([lead,alt]) => hero === lead ? alt : lead)];
+    // A diving duelist needs an ally who can arrive with him.
+    if (difficulty === 'normal' && hero === 'corvin') picks[1] = 'torren';
   }
   return picks ? lineup.map((seat,i) => ({ ...seat, k:picks[i] })) : lineup;
 }
@@ -144,7 +146,7 @@ export function bindSoloTeams(ui, roster, select) {
     const plan = automatic && difficulty.value === 'normal' && draft[3] === 'corvin'
       ? 'Call ' + names[draft[1]].split(' ')[0] + ' to the crossing. Watch for Corvin’s dive and guard his return feather.'
       : automatic && difficulty.value === 'normal' && draft[0] === 'corvin'
-        ? 'Dive past Pell when he uses Last Stand. Strike his partner and return to your feather.'
+        ? 'Follow Torren’s charge. Dive past Pell when he uses Last Stand and return to your feather.'
         : clashes[preset]?.[2];
     q('#teams-plan').textContent = plan ||
       'Select a seat, then pick a hero below. Choosing a hero already in play swaps the two seats.';
