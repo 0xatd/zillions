@@ -9704,6 +9704,7 @@ class App {
       g.userData.heroArt = model.kind;
       if (model.pose) {
         g.userData.captainPose = model.pose;
+        g.userData.captainStride = model.strideLength;
         g.userData.muzzle = model.node.getObjectByName('socket_muzzle');
         g.userData.ability = model.node.getObjectByName('socket_ability');
       }
@@ -9971,6 +9972,7 @@ class App {
       const groundedHero = u.hero && !bob && (serpent || (limbs?.legL && limbs?.legR));
       const gait = groundedHero ? advanceHeroLocomotion(rec.locomotion, u, dt, {
         aim: !!(u.attack || u.attackRecovery > 0 || channel || rec.cast), reduced,
+        strideLength: captainPose && rec.mesh.userData.captainStride * rec.mesh.scale.z,
       }) : null;
       if (gait) {
         rec.locomotion = gait;

@@ -25,7 +25,7 @@ function foot(phase, amount, motion, forward) {
 // The gait belongs to one displayed model. Drive its phase from confirmed
 // travel, not wall time or keypresses, so stops, stalls and pause cannot walk
 // the figure in place. Between fixed sim ticks, ease toward the new phase.
-export function advanceHeroLocomotion(state, unit, dt, { aim = false, reduced = false } = {}) {
+export function advanceHeroLocomotion(state, unit, dt, { aim = false, reduced = false, strideLength } = {}) {
   const desired = Number.isFinite(unit.facing) ? unit.facing : 0;
   if (!state) state = {
     x: unit.x, z: unit.z, pending: 0, phase: .07, yaw: desired, blend: 0, pace: 0, sampleTime: 0, bank: 0,
@@ -44,10 +44,14 @@ export function advanceHeroLocomotion(state, unit, dt, { aim = false, reduced = 
     state.yaw = desired;
     state.sampleTime = 0;
   } else if (moving && traveled > 1e-4) {
-    const speed = Math.min(nominal * 1.6, traveled / Math.max(1 / 45, state.sampleTime));
-    state.pace = damp(state.pace, speed / nominal, 18, Math.max(1 / 45, state.sampleTime));
+    const sample = Math.max(strideLength ? 1 / 120 : 1 / 45, state.sampleTime);
+    const speed = Math.min(nominal * 1.6, traveled / sample);
+    state.pace = damp(state.pace, speed / nominal, 18, sample);
     state.sampleTime = 0;
-    state.pending += traveled / (2.20 + .28 * state.pace);
+    // A captain's model supplies the distance covered in one cycle.
+    // Shorten the cycle with the reach of the legs under a slow.
+    const cycle = strideLength ? strideLength * clamp(state.pace * 1.2, .32, 1) : 2.20 + .28 * state.pace;
+    state.pending += traveled / cycle;
   }
   if (!moving || state.sampleTime > .095) state.pace = damp(state.pace, 0, 18, dt);
   const step = state.pending * (1 - Math.exp(-(moving ? 27 : 19) * dt));

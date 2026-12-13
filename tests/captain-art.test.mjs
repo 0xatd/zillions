@@ -5,6 +5,7 @@ const THREE = await import('three');
 const { briarfordUnit } = await import('../src/briarford-art.js');
 const { dressObject, disposePresentationMaterial } = await import('../src/presentation.js');
 
+const { advanceHeroLocomotion } = await import('../src/hero-locomotion.js');
 const { captains } = await import('../src/captains/roster.js');
 const roster = Object.keys(captains);
 const part = (actor, name) => actor.node.getObjectByName(name);
@@ -61,6 +62,31 @@ test('Briarford captains retain their grips, limits and moving surfaces across q
     assert.ok(geometry[0].attributes.position.array.every((x,i) => Math.abs(x-idle[i]) < 1e-6),
       key + ' should return to rest');
     for (let i = 0; i < surfaces.length; i++) assert.equal(surfaces[i].geometry, geometry[i]);
+    dispose(actor.node);
+  }
+});
+
+test('Hooves, roots and short boots keep a support foot still at lane speed', () => {
+  for (const key of ['rowan','torren','john','corvin','turtle','scott','axe']) {
+    const actor=briarfordUnit({hero:true,key});
+    const speed=key==='scott' ? 2 : 4;
+    const dt=key==='john' || key==='torren' ? 1/30 : 1/60, scale=1.18;
+    const strideLength=actor.strideLength*scale;
+    const unit={def:{speed:4},moving:true,x:0,z:0,facing:0};
+    let gait=null, last, count=0;
+    for (let i=0;i<169;i++) {
+      unit.z=speed*dt*i;
+      gait=advanceHeroLocomotion(gait,unit,dt,{strideLength});
+      if (i<60 || gait.phase<.115 || gait.phase>.35) { last=null; continue; }
+      actor.pose({move:gait.blend,phase:gait.phase});
+      const planted=point(actor,'foot_l').z*scale+unit.z;
+      if (last!=null) {
+        assert.ok(Math.abs(last-planted)<.001,key+' slides');
+        count++;
+      }
+      last=planted;
+    }
+    assert.ok(count>10,key);
     dispose(actor.node);
   }
 });
