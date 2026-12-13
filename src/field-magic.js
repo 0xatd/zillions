@@ -17,7 +17,7 @@ const CUE_LIMIT = 56;
 const fieldTypes = new Set([
   'herorelease','heroimpact','spellhit','cast','stride','shot','groundstrike',
   'grenade','fortify','mend','summon','brewzone','stealth','weavehit','shieldproc',
-  'fracturemark','fractureburst','nightshedEssence',
+  'fracturemark','fractureburst','nightshedEssence','seedgrowth',
 ]);
 
 export function clearFieldMagic(app) {
@@ -34,6 +34,7 @@ function fieldMagic(app) {
     app._fieldMagic = {
       game: app.game, strokes: new FieldStrokes(app.scene), audio: new FieldAudio(),
       queue: [], releases: new WeakMap(), launch: new WeakMap(), channels: new WeakMap(),
+      healing: new WeakMap(),
     };
   }
   return app._fieldMagic;
@@ -91,6 +92,26 @@ function record(fx, cue, life) {
   fx.queue.push({ ...cue, born:fx.game.time, life });
 }
 
+// A continuous field may restore health on every fixed tick. Show a
+// single glint per recipient and spell, independent of whether the
+// healer or the center of the field is also in sight.
+function healingCues(app,e,caster,visible) {
+  const game = app.game;
+  const key = caster.id+':'+e.abilityKey;
+  for (const recipient of e.recipients) {
+    if (!(recipient.heal>0) || !visible(recipient.x,recipient.z)) continue;
+    const hero = game.heroes.find(h=>h.id===recipient.id);
+    if (!hero || hero.dead || hiddenByWeave(game,hero)) continue;
+    const fx = fieldMagic(app);
+    let prior = fx.healing.get(hero);
+    if (!prior) fx.healing.set(hero,prior=new Map());
+    const elapsed = game.time-prior.get(key);
+    if (elapsed>=0 && elapsed<.72) continue;
+    prior.set(key,game.time);
+    record(fx,{type:'heal',recipient:hero.id,amount:recipient.heal,p:recipient},.54);
+  }
+}
+
 // Return true for events owned here, including invisible events. A hidden
 // event must never fall back to an audible legacy effect.
 export function consumeFieldEvent(app, e, vision) {
@@ -105,6 +126,7 @@ export function consumeFieldEvent(app, e, vision) {
   if (!hero || !FIELD_PAINT[hero.key]) {
     return !visible(e.tx ?? e.x,e.tz ?? e.z) || (e.fx != null && !visible(e.fx,e.fz));
   }
+  if (e.recipients?.length) healingCues(app,e,hero,visible);
   if (e.type === 'brewzone' || e.type === 'stealth' || e.type === 'fortify') return true;
   const key = hero.key, spell = e.abilityKey || e.key;
   const paint = FIELD_PAINT[key];
@@ -154,7 +176,7 @@ export function consumeFieldEvent(app, e, vision) {
     sound(p,'cast');
     if (spell === 'assassinate' || spell === 'relay_step') return true; // drawn from live channel state
     const hand = handPoint(app,hero,p,yaw,spell === 'shrapnel' ? 'muzzle' : 'ability');
-    if (spell === 'shrapnel') {
+    if (spell === 'shrapnel' || spell === 'thorn_seed') {
       const fx = fieldMagic(app);
       const volley = hero.spells?.effects?.find(v=>v.key === spell && v.delay>0 && !fx.launch.has(v));
       if (volley) fx.launch.set(volley,hand);
@@ -227,6 +249,11 @@ export function consumeFieldEvent(app, e, vision) {
     if (rec) rec.cast = {t:.39,dur:.39,kind:'bell_quake_impact'};
   }
   if (e.type === 'nightshedEssence' && (hidden || hero.dead || !visible(hero.x,hero.z))) return true;
+  if (e.type === 'seedgrowth') {
+    info.growth = e.growth;
+    sound(p,e.growth===1 ? 'bud' : 'open');
+  }
+  if (e.type === 'mend' && spell === 'heartwood') sound(p,'strike');
   if (e.type === 'shieldproc' && key === 'turtle') {
     info.recipient = e.targetId;
     if (spell === 'shell_guard') sound(p,'strike');
@@ -240,7 +267,10 @@ export function consumeFieldEvent(app, e, vision) {
     info.arrival = e.arrival ?? (Math.hypot(hero.x-x,hero.z-z)<.1);
     sound(p,info.arrival ? 'strike' : 'depart');
   }
-  if (e.type === 'groundstrike' || e.type === 'shot' || e.type === 'grenade') sound(p,'strike');
+  // A fresh seed and a mature patch are the same simulation effect.
+  // Its second strike has the actual, enlarged radius.
+  if (e.type==='groundstrike' && spell==='thorn_seed' && e.radius>ability?.radius) info.spell='deep_roots';
+  if (e.type === 'groundstrike' || e.type === 'shot' || e.type === 'grenade') sound(p,'strike',info.spell);
   const life = e.type === 'nightshedEssence' ? .68 : e.type === 'shot' ? .38 : .57;
   record(fx,{...info,type:e.type,p,from,yaw,strong:strong || e.crossedBand},life);
   return true;
@@ -262,12 +292,37 @@ function channelBeats(app, fx, hero, visible) {
   }
 }
 
+// Reserve room for hits when several long-lived areas coincide. Use
+// one detail level across every captain so ordering cannot starve the
+// last cast. An unseen spell must not change the visible detail level.
+function crowded(f,game,queue) {
+  if (queue.length>=18) {
+    let active=0;
+    for (const cue of queue) {
+      if (cue.recipient!=null || game.time<cue.born || game.time>=cue.born+cue.life) continue;
+      if (f.visible(cue.p.x,cue.p.z) && ++active>=18) return true;
+    }
+  }
+  let total=0;
+  for (const hero of game.heroes) total+=hero.spells?.effects?.length || 0;
+  if (total<6) return false;
+  let seen=0;
+  for (const hero of game.heroes) {
+    if (hiddenByWeave(game,hero)) continue;
+    for (const e of hero.spells?.effects || [])
+      if (e.x!=null && f.visible(e.x,e.z) && ++seen>=6) return true;
+  }
+  return false;
+}
+
 export function syncFieldMagic(app, visible) {
   const game = app.game;
   if (!game?.conquest) return;
   const fx = fieldMagic(app), f = fx.strokes;
   fx.audio.prepare(app.audio,app.myHero()?.key);
   f.begin(app,visible);
+  f.crowded = crowded(f,game,fx.queue);
+  if (f.crowded) f.low = true;
   for (const hero of game.heroes) {
     if (!FIELD_PAINT[hero.key] || hiddenByWeave(game,hero)) continue;
     if (!hero.dead && hero.key === 'sniper') channelBeats(app,fx,hero,visible);

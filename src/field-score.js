@@ -1,3 +1,4 @@
+import { groveScore, thornRelease, thornContact } from './field-garden-score.js';
 import { shieldScore, swordRelease, swordContact } from './field-iron-score.js';
 import { starScore, starRelease, starContact } from './field-arcane-score.js';
 import { marshalScore } from './field-crown-score.js';
@@ -181,16 +182,9 @@ export const fieldScore = {
   },
   rowan: {
     chord: [294,349,587],
-    release(s) {
-      s.pluck(0,.212,.12,349,.989);
-      s.wind(.004,.177,.161,2240,323,.019);
-      s.tone(.024,.14,.069,678,700);
-    },
-    contact(s) {
-      s.pluck(.002,.128,.147,174,.946);
-      s.wind(.006,.07,.155,2900,961);
-      s.tone(.008,.107,.079,329,133);
-    },
+    spells: groveScore,
+    release: thornRelease,
+    contact: thornContact,
   },
   iska: {
     chord: [494,587,988],
