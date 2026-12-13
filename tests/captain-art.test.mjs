@@ -65,6 +65,21 @@ test('Briarford captains retain their grips, limits and moving surfaces across q
   }
 });
 
+test('Mantles carry a separate hem that trails the shoulder turn', () => {
+  for(const key of ['draco','sven','sniper','torren','nightshed','turtle']) {
+    const model=briarfordUnit({hero:true,key});
+    const hem=part(model,'cloak_hem');
+    assert.equal(hem.parent,part(model,'mantle'));
+    model.pose({move:1,phase:0});
+    const forward=hem.quaternion.clone();
+    model.pose({move:1,phase:.5});
+    assert.ok(hem.quaternion.angleTo(forward)>.15,key);
+    model.pose({move:1,phase:0});
+    assert.ok(hem.quaternion.angleTo(forward)<1e-6,key);
+    dispose(model.node);
+  }
+});
+
 test('Casting palms fan four fingers and keep the thumbs on the outer edge', () => {
   const actor=briarfordUnit({hero:true,key:'iska'});
   for(const [suffix,s] of [['l',1],['r',-1]]) {

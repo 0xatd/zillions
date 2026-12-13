@@ -27,7 +27,7 @@ export function fabricJoint(...args) {
 }
 
 const rgb = new THREE.Color();
-class Surface {
+export class Surface {
   constructor() {
     this.points = [];
     this.colors = [];
@@ -198,7 +198,19 @@ function assemble(root, kind, parts) {
     for (const i of surface.indices) indices.push(start / 3 + i);
     coords.push(...surface.points);
     colors.push(...surface.colors);
-    runs.push({ pivot, start, end: coords.length });
+    let bend = null;
+    if (layers.bend) {
+      // Blend one additional joint into long panels. Derive all vertex
+      // weights at bind time so the trim and the cloth share the curve.
+      const { child, weight } = layers.bend;
+      child.updateMatrix();
+      const weights = new Float32Array(surface.points.length / 3);
+      for (let j=0, i=0; j<weights.length; j++, i+=3) {
+        weights[j] = weight(surface.points[i],surface.points[i+1],surface.points[i+2]);
+      }
+      bend = { child, weights, bind:child.matrix.clone().invert() };
+    }
+    runs.push({ pivot, start, end: coords.length, bend });
   }
   if (!indices.length) return null;
   const geometry = new THREE.BufferGeometry();
@@ -223,29 +235,47 @@ function assemble(root, kind, parts) {
   root.add(mesh);
   const matrix = new THREE.Matrix4(), norm = new THREE.Matrix3();
   return function update(inverse) {
-    for (const { pivot, start, end } of runs) {
+    for (const { pivot, start, end, bend } of runs) {
       const m = matrix.multiplyMatrices(inverse, pivot.matrixWorld).elements;
       const n = norm.getNormalMatrix(matrix).elements;
-      const cloth = pivot.userData.drape;
       for (let i = start; i < end; i += 3) {
         const x = orig[i], y = orig[i + 1], z = orig[i + 2];
         xyz[i]     = m[0]*x + m[4]*y + m[8]*z + m[12];
         xyz[i + 1] = m[1]*x + m[5]*y + m[9]*z + m[13];
         xyz[i + 2] = m[2]*x + m[6]*y + m[10]*z + m[14];
-        // Let a hem gather and spread over the floor as the knees give.
-        // Apply the same contact to stitching, trim and attached ornaments.
-        if (cloth && xyz[i + 1] < .0625) {
-          const depth = .0625 - xyz[i + 1];
-          const dx = xyz[i] - m[12], dz = xyz[i + 2] - m[14];
-          const slip = Math.min(.651, depth * .71 / Math.sqrt(.045 + dx*dx + dz*dz));
-          xyz[i] += dx * slip;
-          xyz[i + 1] = .0625 / (1 + 16 * depth);
-          xyz[i + 2] += dz * slip;
-        }
         const u = dirs[i], v = dirs[i + 1], w = dirs[i + 2];
         nrm[i]     = n[0]*u + n[3]*v + n[6]*w;
         nrm[i + 1] = n[1]*u + n[4]*v + n[7]*w;
         nrm[i + 2] = n[2]*u + n[5]*v + n[8]*w;
+      }
+      const baseX = m[12], baseZ = m[14];
+      if (bend) {
+        matrix.multiplyMatrices(inverse, bend.child.matrixWorld).multiply(bend.bind);
+        norm.getNormalMatrix(matrix);
+        for (let i=start, j=0; i<end; i+=3, j++) {
+          const k = bend.weights[j];
+          if (!k) continue;
+          const x = orig[i], y = orig[i+1], z = orig[i+2];
+          const u = dirs[i], v = dirs[i+1], w = dirs[i+2];
+          xyz[i]   = mix(xyz[i],   m[0]*x + m[4]*y + m[8]*z + m[12], k);
+          xyz[i+1] = mix(xyz[i+1], m[1]*x + m[5]*y + m[9]*z + m[13], k);
+          xyz[i+2] = mix(xyz[i+2], m[2]*x + m[6]*y + m[10]*z + m[14], k);
+          nrm[i]   = mix(nrm[i],   n[0]*u + n[3]*v + n[6]*w, k);
+          nrm[i+1] = mix(nrm[i+1], n[1]*u + n[4]*v + n[7]*w, k);
+          nrm[i+2] = mix(nrm[i+2], n[2]*u + n[5]*v + n[8]*w, k);
+        }
+      }
+      if (!pivot.userData.drape) continue;
+      // Let a hem gather and spread over the floor as the knees give.
+      // Apply the same contact to stitching, trim and attached ornaments.
+      for (let i=start; i<end; i+=3) {
+        if (xyz[i+1] >= .0625) continue;
+        const depth = .0625 - xyz[i+1];
+        const dx = xyz[i] - baseX, dz = xyz[i+2] - baseZ;
+        const slip = Math.min(.651, depth * .71 / Math.sqrt(.045 + dx*dx + dz*dz));
+        xyz[i] += dx * slip;
+        xyz[i+1] = .0625 / (1 + 16 * depth);
+        xyz[i+2] += dz * slip;
       }
     }
     position.needsUpdate = normal.needsUpdate = true;

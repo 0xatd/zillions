@@ -186,6 +186,11 @@ export function cloak({ body, paint, before, build }, {
 }) {
   const mantle = fabricJoint(body,'mantle',0,build.shoulder+.041,-.139);
   const { cloth, metal } = paint(mantle);
+  const tail = fabricJoint(mantle,'cloak_hem',0,-length*.268,-.199);
+  paint(mantle).bend = {
+    child:tail,
+    weight:(_,y)=>Math.min(1, Math.max(0, (-y/length-.21)/.691)),
+  };
   const zAt = (u, t) => -.123 - t*.334 + u*u*.19 + Math.cos(3*Math.PI*u)*(.047 - t*.012);
   const hem = (u,t) => -length*t + (Math.abs(u)**3 * .184 + split*Math.cos(3*Math.PI*u)) * t*t;
   const point = (u,t,offset=0) => {
@@ -199,15 +204,25 @@ export function cloak({ body, paint, before, build }, {
     return [...point(u,t,offset),shade(c,(j%2 ? .66 : 1.21)*(.87+t*.21))];
   });
   cloth.patch(fabric,[section(0,shade(fabric,.7)),section(.17,fabric),section(.55,fabric),
-    section(.89,fabric),section(.925,border),section(.964,border),section(.984,fabric),section(1,shade(fabric,.52))]);
+    section(.73,fabric),section(.89,fabric),section(.925,border),section(.964,border),section(.984,fabric),section(1,shade(fabric,.52))]);
   for(const s of sides) {
-    const welt = [0,.17,.55,.89,.978].map(t=>[...point(s,t),.019]);
+    const welt = [0,.17,.55,.73,.89,.978].map(t=>[...point(s,t),.019]);
     metal.tube(border,welt,4);
   }
   if (ornament) ornament(paint(mantle),point);
-  before.push(({time,breath,walk,step,spell,motion,down})=>{
-    mantle.rotation.set(lift + (.063 + .038*breath + .066*walk + .46*step + .25*spell) * (1-down),
-      .053*Math.sin(time*2.3)*motion+.075*walk, .041*Math.sin(time*2.93)*motion - .115*walk);
+  before.push(({time,breath,walk,step,phase,spell,motion,down,bank,wind,strike,follow,hurt})=>{
+    const run = phase*Math.PI*2;
+    const trail = Math.sin(run-1.21)*step;
+    const air = (1-down)*motion;
+    // The shoulders carry a short, tight section. The heavier border
+    // reaches full extension later, and twists against the torso's turn.
+    mantle.rotation.set(
+      lift + (.079 + .031*breath + .057*walk + .311*step + .18*spell + .097*hurt) * (1-down),
+      .047*Math.sin(time*2.3)*air+.067*walk, .049*Math.sin(time*2.93)*air-.071*walk);
+    tail.rotation.set(
+      .051*Math.sin(time*2.3-.63)*air+.091*step+.084*step*Math.cos(2*run-.73)+.077*follow,
+      .058*Math.sin(time*1.94-.72)*air+.089*trail+.129*wind-.117*strike,
+      .047*Math.sin(time*2.93-.81)*air-.087*trail+.48*bank-.117*wind+.163*follow);
   });
   return mantle;
 }
