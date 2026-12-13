@@ -55,7 +55,11 @@ function hallMarkup() {
       </div>
     </section>
   </div>
-  <footer class="hall-footer"><button type="button" id="hall-pick"></button></footer>`;
+  <footer class="hall-footer">
+    <small id="hall-practice-note">Practice starts at level 4 against bots. No wins or losses recorded.</small>
+    <button type="button" id="hall-practice" aria-describedby="hall-practice-note">Practice</button>
+    <button type="button" id="hall-pick"></button>
+  </footer>`;
 }
 
 function portrait(hero, choose, labeled) {
@@ -79,7 +83,7 @@ function mark(parent, key, value) {
   }
 }
 
-export function bindHeroHall(ui, roster, choose) {
+export function bindHeroHall(ui, roster, choose, practice) {
   const q = selector => ui.root.querySelector(selector);
   const heroes = new Map(roster.map(([key, hero]) => [key, bannerHero(hero)]));
   const order = Object.keys(stories).filter(key => heroes.has(key));
@@ -169,6 +173,7 @@ export function bindHeroHall(ui, roster, choose) {
   }
   function open(key, inRoom) {
     room = inRoom;
+    q('#hall-practice').hidden = q('#hall-practice-note').hidden = !!inRoom;
     tab = 'story';
     filter.value = '';
     dialog.showModal();
@@ -177,6 +182,7 @@ export function bindHeroHall(ui, roster, choose) {
     list.querySelector('[aria-pressed=true]')?.scrollIntoView({ block:'nearest', inline:'nearest' });
     q('.hall-body').scrollTop = 0;
   }
+  ui.openPracticeHall = key => open(key, false);
   ui.openRoomHall = () => open(ui.selectedHero, true);
   const release = () => {
     viewer?.dispose();
@@ -190,6 +196,11 @@ export function bindHeroHall(ui, roster, choose) {
   dialog.onclose = () => { if (!dialog.open) release(); };
   q('#hall-close').onclick = ui.closeHeroHall;
   q('#a-roster').onclick = q('#a-explore').onclick = () => open(q('#a-hero').value, false);
+  q('#hall-practice').onclick = () => {
+    if (room) return;
+    ui.closeHeroHall();
+    practice(current);
+  };
   q('#hall-pick').onclick = () => {
     ui.closeHeroHall();
     if (room) q('#herorow .herocard[data-key="' + current + '"]')?.click();

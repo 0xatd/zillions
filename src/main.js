@@ -13,6 +13,7 @@ import { relayChat } from './player-comfort.js';
 import { fieldSwing, showStride } from './field-combat-art.js';
 import { clearFieldMagic, consumeFieldEvent, syncFieldMagic } from './field-magic.js';
 import { syncFieldZones, clearFieldZones } from './field-zones.js';
+import { preparePractice, mountPractice } from './hero-practice.js';
 import { createAimRibbon } from './aim-ribbon.js';
 import { heroStage } from './hero-stage.js';
 import { briarfordBuilding, briarfordUnit, heroTags, syncBriarford } from './briarford-art.js';
@@ -1489,7 +1490,9 @@ class App {
 
   // ---------------- game start ----------------
 
-  async startGame(difficulty, heroKey, mp = null, snap = null, localLineup = null) {
+  async startGame(difficulty, heroKey, mp = null, snap = null, localLineup = null, practice = false) {
+    this._practice?.dispose();
+    this._practice = null;
     // A delayed asset request can settle after the guest has already
     // started a newer recovery. Only the owner of the window buffer may
     // mount the battlefield or clear that attempt's loading indicator.
@@ -1590,6 +1593,7 @@ class App {
       const log = this._match.log || (this.game.conquest && mp?.role === 'guest' && mp.recording);
       this.game.inputLog = snap ? (Array.isArray(log) ? log.slice() : null) : [];
     }
+    if (practice) preparePractice(this.game);
     if (!this._customBattle && mode !== 'daily' && this.auth?.isSignedIn() && mp?.role !== 'spectator' && !this._match.ticket && !this._match.ticketPromise) {
       this.ui.showBanner(`Rewards are unavailable for this match (${this._match.error || 'no match ticket'}).`, 'bad', 6000);
     }
@@ -1607,6 +1611,7 @@ class App {
     if (this._customBattle && !this._seedRun && !snap && mp?.role !== 'spectator' && !level.conquest) {
       try { localStorage.setItem('zillions:last-custom-map', mode + '-' + levelId); } catch {}
     }
+    if (practice) this._practice = mountPractice(this);
     this._netClockLast = performance.now();
     this.acc = 0;
     } catch (error) {
@@ -3062,6 +3067,13 @@ class App {
   // Solo returns drop the battlefield and rebuild the menu scene in place.
   // A live room still reloads: WebRTC seats, the lockstep inbox, and the
   // host's ready barrier are not safe to reconstruct mid-page.
+  _finishPractice(browse) {
+    if (this._practice?.game !== this.game || !this._practice || this.netMode || this.replay) return;
+    const key = this.game.heroes[0].key;
+    this._returnToBriarford();
+    if (browse) this.ui.openPracticeHall(key);
+  }
+
   _quitToMenu() {
     if (this.netMode || this.onlineMode || this.lobby?.game) return this._leaveOnlineMatch();
     if (this.game?.conquest || this.game?.mode === 'daily') return this._returnToBriarford();
@@ -3075,6 +3087,8 @@ class App {
   }
 
   _leaveSoloMatch(destination = 'characters') {
+    this._practice?.dispose();
+    this._practice = null;
     this._soloSession = null;
     this._loadingZoom = false;
     this.paused = false;
@@ -3563,7 +3577,7 @@ class App {
     return selectedMmoCharacter(this.profile) || character;
   }
 
-  async _launchPrepared(difficulty, hero, mode, hostMatch, localLineup = null) {
+  async _launchPrepared(difficulty, hero, mode, hostMatch, localLineup = null, practice = false) {
     if (this._startLock) return;
     this._startLock = true;
     const mapName = levelById(this.ui.selectedLevel || 1).name;
@@ -3589,7 +3603,7 @@ class App {
           return;
         }
         this._sealShareLobby();
-        await this.startGame(difficulty, hero, null, null, localLineup);
+        await this.startGame(difficulty, hero, null, null, localLineup, practice);
         this._soloSession = map && this.game?.heroKeys.length === 1 ? { map, when: save?.when } : null;
       }
     } catch (err) {
@@ -7434,12 +7448,17 @@ class App {
 
   playArcadeMap(map) {
     if (!map || this._startLock) return;
+    if (map.practice && (this.game || this.mpRole || this.netMode || this.lobby?.game ||
+        this._shareLobby || !levelById(map.level)?.conquest)) {
+      this.ui.showBanner('Leave the current room before starting practice.', 'info', 3000);
+      return;
+    }
     this._worldEncounter = null;
     this.ui._localHostSetup = false;
     this.ui._customBattle = true;
     this.ui.selectedMode = map.mode || 'campaign';
     this.ui.selectedLevel = Number(map.level) || 1;
-    return this._launchPrepared(this.ui.selectedDiff || 'normal', this.ui.selectedHero, this.ui.selectedMode, false, map.localLineup);
+    return this._launchPrepared(this.ui.selectedDiff || 'normal', this.ui.selectedHero, this.ui.selectedMode, false, map.localLineup, map.practice === true);
   }
 
   async createCustomGame({ name, mapId, mode, mapName, difficulty, maxPlayers, visibility = 'public' } = {}) {
@@ -10426,7 +10445,15 @@ class App {
             cue(point.x, point.z, .65, 0x98ffdf, .95);
             const impact = ab.key === 'windstep' ? hero : point;
             if (ab.radius) cue(impact.x, impact.z, ab.radius, ab.color, .75);
-          } else cue(point.x, point.z, ab.radius || .75, ab.color || 0x8dffe5, .9);
+          } else {
+            if (ab.core) cue(point.x, point.z, ab.core, 0x98ffdf, .84);
+            if (ab.spell === 'tide' && (point.x !== hero.x || point.z !== hero.z)) {
+              const ribbon = this._aimRibbon ||= createAimRibbon();
+              if (!ribbon.mesh.parent) this.scene.add(ribbon.mesh);
+              ribbon.draw(this.map, hero, point, ab);
+            }
+            cue(point.x, point.z, ab.radius || .75, ab.color || 0x8dffe5, .9);
+          }
         } else if (input && g.conquest && ab.target === 'point') {
           cue(input.x, input.z, .65, 0xff7788, .82);
         }
@@ -12248,7 +12275,7 @@ class App {
         this.canvas.setAttribute('data-aiming', '');
         const touch = window.matchMedia('(pointer:coarse)').matches;
         const hint = ab.channel ? 'Select an enemy and hold still.'
-          : ab.spell === 'stride' || ab.friendlyRelay ? aimHint(ab)
+          : ab.spell === 'stride' || ab.friendlyRelay || ab.spell === 'fan' || ab.spell === 'wave' ? aimHint(ab)
           : touch ? (ab.target === 'enemy' ? 'Tap an enemy or drag to aim.' : 'Tap ground or drag to aim.')
           : ab.target === 'enemy' ? 'Select an enemy. Right-click cancels.' : 'Select ground. Right-click cancels.';
         setBannerAim(this.ui, ab.name + ' · ' + hint);
@@ -12791,7 +12818,7 @@ class App {
 
   _consumeEvents() {
     const g = this.game;
-    if (g.conquest && !this.replay && !this._seedRun && this.mpRole !== 'spectator') noteConquestMoments(g, this.myPlayer);
+    if (g.conquest && !this.replay && !this._practice && !this._seedRun && this.mpRole !== 'spectator') noteConquestMoments(g, this.myPlayer);
     // The sim can run many ticks per frame (catch-up after a hidden tab, the
     // co-op pump). Replaying hundreds of stale FX events in one frame is a
     // hitch and an air-raid of sounds — keep only the freshest burst.
@@ -13531,6 +13558,10 @@ class App {
           this.burst(e.x, 0.3, e.z, { count: 24, color: 0x9fd6ff, speed: 1.4, life: 0.8, size: 0.55, up: 2.8 });
           break;
         case 'victory': case 'defeat': {
+          if (this._practice?.game === g) {
+            queueMicrotask(() => { if (this.game === g) this._finishPractice(true); });
+            break;
+          }
           if(g.castleRelations){
             if(this.replay){this._noteReplayEnd();break;}
             const result=castleSideResult(g.castleRelations),won=result?.winners.includes(this.myPlayer)??false;

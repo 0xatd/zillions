@@ -500,7 +500,7 @@ export function heroTags(app, canSee) {
   for (const [index, hero] of game.heroes.entries()) {
     const { tag, label, health, status, mine, ally, prefix } = field.tags[index];
     if (hero.dead || game.over || (!ally && !canSee(hero))) { tag.hidden = true; continue; }
-    const ndc = field.point.set(hero.x, map.groundY(hero.x,hero.z)+app._lift(hero)+3.22,hero.z).project(camera);
+    const ndc = field.point.set(hero.x, map.groundY(hero.x,hero.z)+app._lift(hero)+3.46,hero.z).project(camera);
     if (Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z)) > 1) { tag.hidden = true; continue; }
     const x = Math.round((1+ndc.x)*innerWidth/2);
     const y = Math.round((1-ndc.y)*innerHeight/2);

@@ -5,7 +5,7 @@ export function aimShape(hero, point, ability) {
   const distance = Math.hypot(x, z);
   if (distance < .001) return null;
   const fan = ability.spell === 'fan';
-  const stop = ability.spell === 'stride' || ability.landAtAim;
+  const stop = ability.spell === 'stride' || ability.spell === 'tide' || ability.landAtAim;
   const length = stop ? Math.min(distance, ability.range) : ability.range;
   const dx = x / distance, dz = z / distance;
   const outline = [];

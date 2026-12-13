@@ -11,7 +11,7 @@ const roles = {
   tiger: [1, 'Rift mage', 'Pull enemies together and strike the whole group.'],
   aaron: [3, 'Warden', 'Mend your allies and call guardians into the fight.'],
   tynor: [0, 'Hunter', 'Mark a target and burst it down before it escapes.'],
-  nightshed: [1, 'Oracle', 'Spend essence on a burst of damage or nourish allies with Soulbloom.'],
+  nightshed: [1, 'Oracle', 'Mark enemies with Coil Tide. Burst the marks with Venom Fang or heal with Soulbloom.'],
   lina: [1, 'Pyromancer', 'Catch a group in flame and finish a single rival.'],
   sven: [2, 'Knight', 'Stun the front line and cleave nearby enemies.'],
   axe: [2, 'Berserker', 'Draw the enemy in and finish wounded targets.'],

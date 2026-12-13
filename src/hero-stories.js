@@ -30,7 +30,7 @@ export const stories = {
   turtle: {
     group: 'Frontline', difficulty: 1,
     story: 'Turtle Voss built a little roof of shields over the families huddled on the old bridge. His apprentices painted a turtle on the underside to keep the children smiling. The name stuck.',
-    play: 'Rush to a threatened friend with Bastion. Use Last Stand once enemy troops surround you so your friend can step away.',
+    play: 'Rush to a wounded friend with Bastion. Use Last Stand as troops surround you. Walk beside your friend to keep them inside Iron Circle.',
     counter: 'Stop firing while Last Stand reflects damage. Make him spend Bastion before pursuing the ally he guards.',
   },
   axe: {
@@ -48,13 +48,13 @@ export const stories = {
   scott: {
     group: 'Skirmish', difficulty: 1,
     story: 'Scott English went into the quarry collapse with a handbell and came out three days later in a suit of walking stone. A faint chime still sounds from his chest when anyone knocks.',
-    play: 'Leap past the guards with Stonebound. Wait for the first stun to wear off before you follow with Earthfall.',
+    play: 'Leap in with Stonebound. Fire a primed shot through the guards, then slam Earthfall as they recover. Drop Aftershock across their escape.',
     counter: 'Step out of the landing area. After he jumps he needs to get close to make Earthfall count.',
   },
   danny: {
     group: 'Skirmish', difficulty: 3,
     story: 'Daniel Donovan learned to slip through walls in the town gaol. He went back the next night for the other prisoners. Now two rival bailiffs pay him to steal each other’s warrants.',
-    play: 'Use The Weave to pass through a crowd. Cast Nightthorn as you arrive at the post so you become visible and can capture it.',
+    play: 'Pass through a crowd in The Weave. Cast Nightthorn as you reach the post. Shoot once for Ambush, then spread Briar Snare from the cursed target.',
     counter: 'Hold your ground while he is hidden. If he curses you, finish a weak soldier to clear Nightthorn.',
   },
   corvin: {
@@ -96,7 +96,7 @@ export const stories = {
   nightshed: {
     group: 'Magic', difficulty: 3,
     story: 'Nightshed keeps a garden of lanterns for those the river took. Each spring she lowers one into the current. This year it floated upstream and came to rest beneath the walls of the East Keep.',
-    play: 'Build essence as enemies fall. When an ally is in trouble, save three for Soulbloom and fight inside its healing circle.',
+    play: 'Roll Coil Tide through the wave to store essence. Spend it with Venom Fang to burst the marks, or save it for Soulbloom to heal a friend.',
     counter: 'Avoid giving her a crowd of dying troops. Separate her from the ally she wants to heal.',
   },
   draco: {
@@ -114,7 +114,7 @@ export const stories = {
   john: {
     group: 'Support', difficulty: 1,
     story: 'John Marlowe keeps the inn at Crossroads. His doors have stayed open through every siege. A painted line down the middle of the floor lets enemies share a fire without breaking their oaths.',
-    play: 'Spill Reprieve in the path of the enemy wave. Lay Hearthmist over your own front line so your troops can stay in the fight.',
+    play: 'Fight in Reprieve for double healing on your third hit. Aim Barrel Roll through the wave so it breaks beside a wounded friend.',
     counter: 'Force his friends to choose between chasing you and staying inside the mist.',
   },
   vesper: {

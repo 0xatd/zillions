@@ -20,7 +20,10 @@ test('Field kits preserve base heroes and all unchanged slot keys and ranks', ()
     for (const [i, ab] of (hero.abilities || [hero.ability]).entries()) {
       if (i === slot) continue;
       assert.equal(art.abilities[i].key, ab.key);
-      assert.deepEqual(art.abilities[i].rankLevels, ab.rankLevels);
+      if (hero.key === 'sniper' && i === 2) {
+        assert.deepEqual(art.abilities[i].rankLevels, [4, 6, 8]);
+        assert.deepEqual(ab.rankLevels, [6, 9, 12]);
+      } else assert.deepEqual(art.abilities[i].rankLevels, ab.rankLevels);
     }
     assert.ok(art.abilities.filter(a => !a.passive).length >= 2);
     assert.ok(battleRole(hero.key).tile >= 0);

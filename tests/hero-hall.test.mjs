@@ -25,7 +25,7 @@ test('the Hall, title portraits and battle kits describe the same 20 playable he
     lore.add(story);
     const def = bannerHero(HEROES[key]);
     const entries = hallSpells(def);
-    assert.equal(entries.length, def.abilities.length);
+    assert.equal(entries.length, 4, key);
     for (const row of entries) {
       assert.equal(def.abilities[row.slot], row.ability);
       assert.ok(row.facts.includes('Level ' + (row.ability.rankLevels?.[0] || 1)));

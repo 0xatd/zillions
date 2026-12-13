@@ -28,6 +28,11 @@ export function bindSiegeTitle(ui, roster, portraits) {
   const hall = bindHeroHall(ui, roster, key => {
     hero.value = key;
     hero.dispatchEvent(new Event('change', { bubbles:true }));
+  }, key => {
+    if (!open()) return;
+    ui.preselectHero(key);
+    ui.cb.onCustomPlay?.({ level:CONQUEST_ID, mode:'campaign', practice:true,
+      localLineup:fieldTeam([{ k:key }], ui.selectedDiff) });
   });
   const showHero = () => {
     if (hero.selectedIndex < 0) hero.selectedIndex = 0;

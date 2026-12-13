@@ -164,3 +164,38 @@
   #hall-entry { padding:14px 18px }
   #hero-hall .hall-spell { width:54px }
 }
+
+#hero-hall #hall-practice-note { margin-right:auto; color:#afcdcc }
+#hero-hall #hall-practice, #hero-practice button {
+  color:#ffebbf; border:1px solid #8b8567; padding:10px 25px; border-radius:4px;
+  background:linear-gradient(#21474a,#102d35); font-size:20px;
+}
+#hero-practice {
+  position:absolute; top:10px; right:12px; z-index:4;
+  display:flex; align-items:center; gap:5px; padding:4px 6px;
+  background:#091e27f2; color:#f8dda1; border:1px solid #ac905d; border-radius:5px;
+  font:700 15px var(--font-display);
+}
+#hero-practice button { padding:5px 9px; font:700 15px var(--font-display); cursor:pointer }
+#hero-practice button:hover,#hero-practice button:focus-visible { background:#356467 }
+#ui:has(#overlay:not(.hidden)) #hero-practice { display:none }
+@media(max-width:1220px) {
+  #hero-practice { top:48px; flex-direction:column; right:6px; min-width:58px }
+  #hero-practice button { padding:6px 2px; width:100% }
+}
+@media(max-width:760px) {
+  #hero-practice { top:123px; font-size:13px; padding:3px; gap:3px }
+  #ui:has(#hero-practice) #social-entry { display:none }
+  #hero-practice button { font-size:14px }
+  #hero-hall #hall-practice-note { display:none }
+  #hero-hall #hall-pick { width:auto; flex:1; min-width:0; padding:8px 2px }
+  #hero-hall #hall-practice { padding:8px 12px }
+}
+
+@media(max-width:760px) and (min-height:501px) {
+  #hero-practice { left:6px; right:auto }
+}
+@media(max-height:500px) {
+  #hero-practice { top:97px; right:4px; padding:3px; gap:2px; min-width:54px }
+  #hero-practice button { padding:5px 3px; font-size:13px }
+}
