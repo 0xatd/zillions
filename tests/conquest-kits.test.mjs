@@ -143,6 +143,7 @@ test('Soulbloom spends essence for healing without changing Tynor or other modes
   assert.equal(heroAbility(HEROES.nightshed,2).key,'compression_well');
   assert.equal(heroAbility(field('tynor').hero.def,2).key,'compression_well');
   assert.equal(castSlot('ability4',false,h.def),2);
+  g.addXp(h, 340);
   h.spells.essence = 5;
   ally.hp -= 100;
   g.castAbility(0,2,{x:70,z:40});
@@ -158,6 +159,7 @@ test('Field skill casts can be issued by a guest and survive a mid-effect rejoin
   for (const key of ['scott','turtle','sniper','john','danny','nightshed']) {
     const g = field(key, null, true), h = g.heroes[1];
     const slot = key === 'nightshed' ? 2 : 1;
+    if (key === 'nightshed') g.addXp(h, 340);
     const cmd = guestCommand({ t:'cast', p:1, slot, x:27, z:40, id:g.heroes[2].id },1,4,g);
     assert.equal(cmd?.p,1);
     g.exec(cmd);

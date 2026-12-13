@@ -135,7 +135,22 @@ function serpentKit(hero) {
   return { ...hero, venom: true, ability: venom, abilities: [venom, pool, soulbloom, trait] };
 }
 
-export function fieldKit(hero) {
+// Original field captains used the campaign's all-ready lineups. Give them
+// the same milestones as the other captains without reassigning any hotkey,
+// saved upgrade or simulation slot. Apply these after the field substitutions.
+const fourActives = new Set(['alexander', 'tiger', 'aaron']);
+const threeActives = new Set(['lina', 'axe', 'sven', 'tynor', 'nightshed', 'draco']);
+export function fieldKit(base) {
+  const hero = fieldAbilities(base);
+  if (!fourActives.has(hero.key) && !threeActives.has(hero.key)) return hero;
+  const levels = fourActives.has(hero.key)
+    ? [[1, 2, 4], [1, 3, 5], [2, 4, 6], [4, 6, 8]]
+    : [[1, 2, 4], [2, 3, 5], [4, 6, 8], [1, 3, 5]];
+  const abilities = hero.abilities.map((ability, slot) => ({ ...ability, rankLevels: levels[slot] }));
+  return { ...hero, ability: abilities[0], abilities };
+}
+
+function fieldAbilities(hero) {
   // A campaign aura covers a small squad. On this field it can cover
   // two commanders' troops and every wave leaving the same post.
   // Troop damage starts at 1× and selects the strongest nearby multiplier.
@@ -165,7 +180,7 @@ export function fieldKit(hero) {
     const abilities = hero.abilities.slice();
     abilities[1] = windstep;
     abilities[2] = { ...abilities[2], rankLevels: [4, 6, 8] };
-    return { ...hero, abilities };
+    return { ...hero, ability: abilities[0], abilities };
   }
   return hero;
 }
