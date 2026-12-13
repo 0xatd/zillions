@@ -1,3 +1,5 @@
+import { loadBinds } from './keybinds.js';
+import { advanceDrill, drillSteps } from './hero-combos.js';
 import { xpForLevel } from './config.js';
 import { heroAbilityEntries, setAbilityCooldown } from './hero-abilities.js';
 import { spellState } from './hero-spells.js';
@@ -45,14 +47,41 @@ export function mountPractice(app) {
     <button type="button" id="practice-swap">Heroes</button>
     <button type="button" id="practice-end">Exit</button>`;
   const active = () => app.game === game && !app.netMode && !app.replay && !game.over && !app._startLock;
+  const hero = game.heroes[0];
+  let binds = ui._binds || loadBinds();
+  let steps = drillSteps(hero.def, binds);
+  let progress = { at:0 }, next;
+  const update = () => {
+    if (ui._binds && ui._binds !== binds) {
+      binds = ui._binds;
+      steps = drillSteps(hero.def, binds);
+    }
+    progress = advanceDrill(steps, progress, hero, game.events, game.time);
+    const step = steps[progress.at];
+    const key = hero.dead ? null : step?.key;
+    if (!key || !next?.isConnected || next.dataset.spell !== key) {
+      next?.removeAttribute('data-practice-next');
+      next = key && ui.root.querySelector('.spell-tile[data-spell="' + key + '"]');
+      next?.setAttribute('data-practice-next', '');
+    }
+    if (progress.done) ui.practiceHint = 'Combo complete · Refill to try again';
+    else {
+      const seconds = progress.at ? ' · ' + Math.max(1, Math.ceil(progress.until - game.time)) + 's' : '';
+      ui.practiceHint = (progress.at + 1) + '/' + steps.length + ' · ' + step.label + ' · ' + step.hint + seconds;
+    }
+  };
   root.querySelector('#practice-fill').onclick = () => {
     if (!active()) return;
-    const hero = game.heroes[0];
+    progress = { at:0 };
     refillPractice(hero);
     ui.showFieldBanner(hero.dead ? 'Returning to the Keep' : 'Health, mana and spells restored', 'info', 1200);
   };
   root.querySelector('#practice-swap').onclick = () => { if (active()) app._finishPractice(true); };
   root.querySelector('#practice-end').onclick = () => { if (active()) app._finishPractice(false); };
   ui.root.append(root);
-  return { game, dispose:() => root.remove() };
+  return { game, update, dispose() {
+    root.remove();
+    ui.practiceHint = '';
+    next?.removeAttribute('data-practice-next');
+  } };
 }

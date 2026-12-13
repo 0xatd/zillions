@@ -282,6 +282,7 @@ export function updateBanners(ui, game, seat, controlling, active = true, rally 
     : marked && !ping.ack && ping.player !== seat ? 'Ally call · ' + request
     : marked && ping.until - game.time > 9 ? 'Called ally · ' + request
     : hero.dead ? 'Return in ' + Math.ceil(hero.reviveT) + 's · You can still call your ally.'
+    : ui.practiceHint ? ui.practiceHint
     : ui.conquestNews?.game === game && ui.conquestNews.until > game.time ? ui.conquestNews.text
     : escort ? escort
     : hero.raidSeat != null ? 'Stay with your wave. The towers cover the Keep.'

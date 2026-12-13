@@ -32,7 +32,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
     if (!open()) return;
     ui.preselectHero(key);
     ui.cb.onCustomPlay?.({ level:CONQUEST_ID, mode:'campaign', practice:true,
-      localLineup:fieldTeam([{ k:key }], ui.selectedDiff) });
+      localLineup:fieldTeam([{ k:key }], 'casual') });
   });
   const showHero = () => {
     if (hero.selectedIndex < 0) hero.selectedIndex = 0;

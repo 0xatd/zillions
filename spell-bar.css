@@ -115,6 +115,10 @@
   & .spell-tile[data-state="low"] .hud-ability-meta {color:#91ceff}
   & .spell-tile[data-state="passive"] .hud-ability-meta {color:#bcd4ca}
   & .spell-tile[data-state="passive"] .spell-meter {display:none}
+  & .spell-tile[data-practice-next]:enabled {
+    --spell-trim:#ffdb88;
+    box-shadow:0 0 0 2px #ffcd6a,0 0 12px #e99e36aa;
+  }
   & .spell-tile[data-state="aiming"] {
     --spell-trim:#82f7ed;
     box-shadow:0 0 0 2px #82f7ed77,0 0 14px #00dad8a3;

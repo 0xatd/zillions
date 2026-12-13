@@ -1,4 +1,5 @@
 import { bannerHero, battleRole, paintCaptain } from './briarford.js';
+import { drillSteps } from './hero-combos.js';
 import { stories, roles } from './hero-stories.js';
 import { heroAbilityEntries } from './hero-abilities.js';
 import { spellHelp, spellStateForBar } from './spell-bar.js';
@@ -56,7 +57,7 @@ function hallMarkup() {
     </section>
   </div>
   <footer class="hall-footer">
-    <small id="hall-practice-note">Practice starts at level 4 against bots. No wins or losses recorded.</small>
+    <small id="hall-practice-note">Practice at level 4 against Casual bots. No wins or losses recorded.</small>
     <button type="button" id="hall-practice" aria-describedby="hall-practice-note">Practice</button>
     <button type="button" id="hall-pick"></button>
   </footer>`;
@@ -115,7 +116,14 @@ export function bindHeroHall(ui, roster, choose, practice) {
   function read(which) {
     tab = which;
     mark(q('#hall-tabs'), 'tab', tab);
-    q('#hall-text').textContent = stories[current][tab];
+    const text = q('#hall-text');
+    text.textContent = stories[current][tab];
+    if (tab === 'play') {
+      const drill = document.createElement('strong');
+      drill.textContent = 'Practice combo · ' + drillSteps(heroes.get(current), loadBinds())
+        .map(step => step.label).join(' → ');
+      text.prepend(drill);
+    }
   }
   for (const button of q('#hall-tabs').children) button.onclick = () => read(button.dataset.tab);
   function pose(name, spell) {

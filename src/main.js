@@ -7461,7 +7461,8 @@ class App {
     this.ui._customBattle = true;
     this.ui.selectedMode = map.mode || 'campaign';
     this.ui.selectedLevel = Number(map.level) || 1;
-    return this._launchPrepared(this.ui.selectedDiff || 'normal', this.ui.selectedHero, this.ui.selectedMode, false, map.localLineup, map.practice === true);
+    const difficulty = map.practice ? 'casual' : this.ui.selectedDiff || 'normal';
+    return this._launchPrepared(difficulty, this.ui.selectedHero, this.ui.selectedMode, false, map.localLineup, map.practice === true);
   }
 
   async createCustomGame({ name, mapId, mode, mapName, difficulty, maxPlayers, visibility = 'public' } = {}) {
@@ -12858,6 +12859,7 @@ class App {
 
   _consumeEvents() {
     const g = this.game;
+    if (this._practice?.game === g) this._practice.update();
     if (g.conquest && !this.replay && !this._practice && !this._seedRun && this.mpRole !== 'spectator') noteConquestMoments(g, this.myPlayer);
     // The sim can run many ticks per frame (catch-up after a hidden tab, the
     // co-op pump). Replaying hundreds of stale FX events in one frame is a

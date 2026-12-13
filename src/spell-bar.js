@@ -270,7 +270,7 @@ export function createSpellBar(ui, hero) {
       heading.textContent = priorHeading;
       delete dock.dataset.spells;
       dock.style.removeProperty('--spell-count');
-      for (const attr of ['data-spell','data-state','data-tone','data-stock','data-primed','data-quick','aria-description','aria-pressed']) big.removeAttribute(attr);
+      for (const attr of ['data-spell','data-practice-next','data-state','data-tone','data-stock','data-primed','data-quick','aria-description','aria-pressed']) big.removeAttribute(attr);
       big.style.removeProperty('--spell-column');
       big.style.removeProperty('--spell-left');
     },

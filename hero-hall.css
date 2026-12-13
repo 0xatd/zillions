@@ -119,6 +119,7 @@
 #hall-ability { min-height:144px }
 #hero-hall #hall-ability p { margin:6px 0 8px; color:#d8e1da }
 #hall-ability small { display:block; font-size:13px; color:#94c8c9 }
+#hall-text strong { display:block; color:var(--gold); font:650 13px/1.4 system-ui,sans-serif; margin-bottom:5px }
 #hero-hall #hall-text { font:normal 17px/1.45 Georgia,serif; color:#e8d8bc; margin-top:12px; min-height:7.3em }
 .hall-footer { border-top:1px solid var(--line); border-bottom:0; justify-content:flex-end }
 #hero-hall #hall-pick {
