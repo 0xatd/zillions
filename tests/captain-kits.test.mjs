@@ -229,6 +229,67 @@ test('Corvin cannot return through a new wall and Dusk Fall refreshes his dash o
   }
 });
 
+test('a forward Raven Step or Horn Rush keeps an ordered march to a post, including through restore', () => {
+  for (const key of ['corvin', 'torren']) {
+    const g = arena(key), h = g.hero;
+    for (const foe of g.heroes.slice(2)) place(foe, 60);
+    g.exec({ t:'horder', p:0, k:'attack', x:43, z:43 });
+    cast(g, 0, { x:34, z:40 });
+    assert.equal(h.x, 34);
+    assert.deepEqual([h.orderKind, h.orderX, h.orderZ], ['attack', 43, 43], key);
+    const copy = restored(g);
+    assert.equal(stateHash(copy), stateHash(g));
+    for (const match of [g, copy]) tick(match, 15);
+    assert.ok(h.x > 34, key);
+    assert.equal(stateHash(copy), stateHash(g));
+    if (key === 'corvin') {
+      cast(g, 1);
+      assert.equal(h.x, 30);
+      assert.equal(h.orderKind, null);
+      tick(g, 8);
+      assert.equal(h.x, 30);
+    }
+  }
+});
+
+test('retreats, sidesteps, overshoots and dashes off a pursuit end the previous march', () => {
+  for (const key of ['corvin', 'torren']) {
+    for (const mode of ['back', 'side', 'past', 'pursuit', 'move', 'raid']) {
+      const g = arena(key), h = g.hero;
+      const rival = place(g.heroes[2], 37);
+      const order = { t:'horder', k:mode === 'move' ? 'move' : 'attack', p:0, x:40, z:40 };
+      if (mode === 'pursuit') order.id = rival.id;
+      if (mode === 'raid') order.rival = 2;
+      if (mode === 'past') order.x = 32;
+      g.exec(order);
+      if (mode === 'pursuit') assert.equal(h.orderId, rival.id);
+      else if (mode === 'raid') assert.equal(h.raidSeat, 2);
+      else assert.equal(h.orderKind, order.k);
+      const x = mode === 'back' ? 26 : mode === 'side' ? 30 : 34;
+      cast(g, 0, { x, z:mode === 'side' ? 44 : 40 });
+      assert.deepEqual([h.orderKind, h.orderId, h.orderX, h.orderZ, h.raidSeat],
+        [null, null, null, null, null], key + ' ' + mode);
+    }
+  }
+});
+
+test('Corvin does not earn a fresh Quill or a phantom dash at his own feather', () => {
+  const g = arena('corvin'), [h, , rival] = g.heroes;
+  cast(g, 0);
+  updateConquestSpells(g, SIM_DT);
+  assert.equal(rollSpellAttack(g, h, rival, 40).damage, 75);
+  place(h, 30);
+  place(rival, 31);
+  const hp = rival.hp;
+  g.events.length = 0;
+  cast(g, 1);
+  updateConquestSpells(g, SIM_DT);
+  assert.equal(rival.hp, hp - 59);
+  assert.ok(!g.events.some(e => e.type === 'stride'));
+  assert.ok(!h.spells.effects.some(e => e.kind === 'feather'));
+  assert.equal(rollSpellAttack(g, h, rival, 40).damage, 40);
+});
+
 test('Torren charges through the line, gains capped armor and guards allies for a delayed counter', () => {
   const g = arena('torren'), [h, ally] = g.heroes;
   const enemies = targets(g);
