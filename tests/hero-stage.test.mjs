@@ -57,3 +57,20 @@ test('Hall casts and attack previews use two bounded surfaces and release them o
     assert.equal(stage.children.length, 0);
   }
 });
+
+test('turntable framing retains the full sweep of every hero and off-center accessory', async () => {
+  const { framingRadius } = await import('../src/hero-stage.js');
+  const { captains } = await import('../src/captains/roster.js');
+  for (const [key, make] of Object.entries(captains)) {
+    const actor = make(false);
+    const radius = framingRadius(actor.node);
+    assert.ok(radius>.5 && radius<3,key);
+    for(let i=0; i<12; i++) {
+      actor.pose({time:i*.43});
+      actor.node.rotation.y=i*Math.PI/6;
+      const b=new THREE.Box3().setFromObject(actor.node,true);
+      assert.ok(Math.max(-b.min.x,b.max.x)<radius*1.09,key+' at '+i*30);
+    }
+    actor.node.traverse(mesh => { mesh.geometry?.dispose(); mesh.material?.dispose(); });
+  }
+});

@@ -2,6 +2,24 @@ import * as THREE from 'three';
 import { stageEffects } from './hero-stage-effects.js';
 import { briarfordUnit } from './briarford-art.js';
 
+// The longest axis of a box misses objects swept out to one side,
+// e.g. a hand-held crystal turning towards the camera. Measure the radial
+// extent of the actual mesh before yaw to fit the full turn, even on mobile.
+export function framingRadius(node) {
+  node.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  let squared = 0;
+  node.traverse(mesh => {
+    const position = mesh.geometry?.attributes.position;
+    if (!position) return;
+    for (let i=0; i<position.count; i++) {
+      v.fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld);
+      squared = Math.max(squared,v.x*v.x+v.z*v.z);
+    }
+  });
+  return Math.sqrt(squared);
+}
+
 // One shared portrait renderer. The dialog owns its canvas only while open.
 // A turntable parent keeps drag independent from the animation rig's lean.
 export function heroStage(renderer, mount, hero, dispose, audio) {
@@ -25,6 +43,7 @@ export function heroStage(renderer, mount, hero, dispose, audio) {
   const bounds = new THREE.Box3().setFromObject(model.node, true);
   const size = bounds.getSize(new THREE.Vector3());
   const span = Math.max(size.y, 1);
+  const extent = Math.max(framingRadius(model.node)*1.09, span*.415);
   const center = bounds.min.y + span * .54;
   camera.position.set(0, center + 1.8, 11);
   camera.lookAt(0, center, 0);
@@ -85,7 +104,7 @@ export function heroStage(renderer, mount, hero, dispose, audio) {
         width = w;
         height = h;
         const aspect = w / h;
-        const half = Math.max(span * .72, Math.max(size.x, size.z, span * .69) * .6 / aspect);
+        const half = Math.max(span * .72, extent / aspect);
         camera.top = half;
         camera.bottom = -half;
         camera.right = half * aspect;
