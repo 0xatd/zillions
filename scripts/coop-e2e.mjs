@@ -1049,6 +1049,10 @@ try {
     await mkdir(process.env.ZILLIONS_COOP_QA_DIR,{recursive:true});
     for(const {page,label,notes} of observedPages){
       if(page.isClosed())continue;
+      if (conquest && !liveUrl && !liveRealtime) {
+        const replay = await page.evaluate(async()=> (await import('/src/share-replay.js')).buildShareReplay(window.__app?.game)).catch(()=>null);
+        if (replay) await writeFile(join(process.env.ZILLIONS_COOP_QA_DIR, label+'-replay.json'), JSON.stringify(replay)).catch(()=>{});
+      }
       await writeFile(join(process.env.ZILLIONS_COOP_QA_DIR,`${label}-failure.json`),JSON.stringify(await dump(page,notes),null,2)).catch(()=>{});
       await page.screenshot({path:join(process.env.ZILLIONS_COOP_QA_DIR,`${label}-failure.png`), timeout:5000}).catch(()=>{});
     }

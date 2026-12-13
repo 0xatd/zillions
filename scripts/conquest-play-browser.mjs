@@ -12,9 +12,10 @@ const browser = await chromium.launch({ executablePath:process.env.CHROME_PATH,
   args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
 const errors = [], out = process.env.QA_OUTPUT;
 const origin = process.env.PLAY_URL || server.url;
+let page;
 try {
   if (out) await mkdir(out, {recursive:true});
-  const page = await browser.newPage({viewport:{width:1440,height:900}, reducedMotion:'reduce'});
+  page = await browser.newPage({viewport:{width:1440,height:900}, reducedMotion:'reduce'});
   page.setDefaultTimeout(100000);
   page.on('pageerror', e=>{ console.error(e); errors.push(e.message); });
   const shot = async label => {
@@ -53,7 +54,8 @@ try {
   await page.waitForFunction(()=> __app.pendingAbility===0);
   const point = await page.evaluate(() => {
     const a=__app;
-    const p=a._projectSelectionPoint(40.5,40.5,a.map.groundY(40.5,40.5),a.canvas.getBoundingClientRect());
+    const {x,z} = a.game.conquest.sites[0];
+    const p=a._projectSelectionPoint(x,z,a.map.groundY(x,z),a.canvas.getBoundingClientRect());
     return [p.x,p.y];
   });
   await page.mouse.click(...point);
@@ -61,7 +63,7 @@ try {
   await page.waitForTimeout(550);
   await shot('Crossroads');
   const samples=[];
-  let level=false, camp=false, firstPost=false;
+  let level=false, camp=false, firstPost=false, purchase=false;
   for (let turns=0;turns<65;turns++) {
     const s = await page.evaluate(()=>{
       const a=__app, g = a.game,h = g.hero;
@@ -82,6 +84,19 @@ try {
       await page.click('.camp-order button');
       await page.waitForFunction(()=>__app.game.plots.some(p=>p.ownerSeat===0&&p.kind==='camp_militia'&&(p.work||p.tier===2)));
       camp=true;
+    }
+    if (camp && s.alive && !purchase && s.hunger >= 30 && await page.locator('.camp-order button[data-action="orders"]:enabled').count()) {
+      await page.click('.camp-order button');
+      const menu = page.locator('#field-orders[open]');
+      if (await menu.isVisible()) {
+        await shot('War-orders');
+        const banner = menu.locator('.posts button:enabled').first();
+        const choice = await banner.count() ? banner : menu.locator('.defend:enabled');
+        if (await choice.count()) {
+          await choice.click();
+          purchase = await page.evaluate(()=>__app.game.conquest.orders.ready[0] > __app.game.time);
+        } else await page.keyboard.press('Escape');
+      }
     }
     if (!firstPost && s.troops) {
       firstPost=s.time;
@@ -110,7 +125,7 @@ try {
   assert.ok(recording);
   const result = replayShare(recording);
   const report = {
-    ready,level,camp,firstPost,seed:recording.seed,orders:recording.log.length,
+    ready,level,camp,purchase,firstPost,seed:recording.seed,orders:recording.log.length,
     frames:recording.frames,seconds:Math.round(recording.frames/30),
     hash:result.hash, replay:result.status, won:result.won,
     peakActors:Math.max(...samples.map(s=>s.peak)),peakDrawCalls:Math.max(...samples.map(s=>s.draws)),
@@ -125,4 +140,11 @@ try {
   assert.equal(await page.locator('.conquest-results.win').count(),Number(result.won));
   assert.ok(camp && level && firstPost, 'An active game should fund a camp upgrade, a hero choice and a wave');
   assert.deepEqual(errors,[]);
+} catch(error) {
+  if (out && page && !page.isClosed()) {
+    await page.screenshot({path:out+'/failure.png',timeout:5000}).catch(()=>{});
+    const replay = await page.evaluate(async()=> (await import('/src/share-replay.js')).buildShareReplay(window.__app?.game)).catch(()=>null);
+    if (replay) await writeFile(out+'/failure-replay.json',JSON.stringify(replay));
+  }
+  throw error;
 } finally { await browser.close(); await server.close(); }
