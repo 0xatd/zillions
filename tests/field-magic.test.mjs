@@ -461,3 +461,30 @@ test('Tiger shows four separate bearings, restores a running well and freezes it
   draw();
   assert.deepEqual(shape(),[]);
 });
+
+test('a rapid combo keeps its actual hit values separate even on a rotated field camera', async () => {
+  const {HitFeedback}=await import('../src/hit-feedback.js');
+  const original=globalThis.document;
+  const painted=[];
+  const ctx={strokeText(){},fillText:value=>painted.push(value)};
+  globalThis.document={createElement:()=>({getContext:()=>ctx})};
+  try {
+    for (const fieldYaw of [0,Math.PI/2,.83]) {
+      const labels=new HitFeedback(new Scene());
+      for (const damage of [18,21,54]) {
+        labels.show({tx:21,tz:18,heroKey:'tiger',damage,field:true,fieldYaw});
+        labels.update(.07);
+      }
+      assert.deepEqual(painted.splice(0),['18','21','54']);
+      const offsets=labels.active.map(({sprite,x,z})=>
+        (sprite.position.x-x)*Math.cos(fieldYaw)-(sprite.position.z-z)*Math.sin(fieldYaw));
+      assert.ok(offsets[0]>.7 && offsets[1]<-.7);
+      assert.ok(Math.abs(offsets[2])>1.8);
+      labels.update(.01,(x,z)=>x!==21 || z!==18);
+      assert.equal(labels.active.length,0,'visibility still follows the actual damage point');
+    }
+  } finally {
+    if (original===undefined) delete globalThis.document;
+    else globalThis.document=original;
+  }
+});

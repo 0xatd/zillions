@@ -190,7 +190,7 @@ export function consumeFieldEvent(app, e, vision) {
       return true;
     }
     const labels = app.hitFeedback ??= new HitFeedback(app.scene,(x,z) => app.map.groundY(x,z));
-    const marker = { ...contact, field:true };
+    const marker = { ...contact, field:true, fieldYaw:app.camYaw };
     if (basic) labels.show(marker);
     else labels.addSpellHit(marker);
     if (e.continuous) return true;
