@@ -10,6 +10,7 @@ export function face(rig, {
   skin = chestnut, iris = 0x7b9940, brow = raven, mouth = 0x873c36, square = .5,
   lash = 1, arch = .13, point = 0, ears = true, mouthOpen = 0, nose = 1, age = 0, smile = .007,
   lipWidth = 1, gentle = 0, glow = false, masked = false, bridge = 1, fullness = 1,
+  sclera = ivory, pupil = ink,
 } = {}) {
   const { head, paint, before } = rig;
   const { cloth } = paint(head);
@@ -46,12 +47,12 @@ export function face(rig, {
       [lidRow(-.073,-.004,.002,shadow),lidRow(-.017,-.036,.003,shadow),lidRow(.031,-.032,.003,shadow),lidRow(.083,.013,.001,under)],
       [lidRow(-.071,.006,.009,ink),lidRow(-.014,.04,.016,ink),lidRow(.041,.043,.015,ink),lidRow(.089,.027,.004,ink)],
     ]);
-    eye.cloth.patch(ivory,[
+    eye.cloth.patch(sclera,[
       [eyeWing(-.061,-.001,.017),eyeWing(-.023,-.023,.018),eyeWing(.014,-.025,.018),eyeWing(.062,-.008,.013)],
       [eyeWing(-.052,.006,.018),eyeWing(-.021,.021,.018),eyeWing(.019,.026,.018),eyeWing(.063,.014,.014)],
     ]);
     (glow ? eye.light : eye.cloth).oval(iris,-s*.005,.001,.022,.033*lash,.031*lash,.011,8,4);
-    eye.cloth.oval(ink,-s*.007,.004,.032,.017*lash,.021*lash,.007,7,3);
+    eye.cloth.oval(pupil,-s*.007,.004,.032,.017*lash,.021*lash,.007,7,3);
     eye.light.oval(0xfffdcf,-s*.007-.009,.012,.04,.0078,.008,.005,5,3);
     eye.cloth.tube(ink,[
       [...eyeWing(-.061,.006,.018),.005],[...eyeWing(-.021,.025,.025),.008],
@@ -105,7 +106,7 @@ export function lock(layer, color, spine, options = {}) {
 // An open, lined hood. Successive arches run from the nape over the
 // crown into a pointed brow. Its front hem casts a deep shadow line.
 export function hood({ head, paint }, {
-  fabric, rim=gold, lining=ink, height=1, width=1, point=0, leaves=false, embroidery,
+  fabric, rim=gold, lining=ink, height=1, width=1, point=0, leaves=false, embroidery, cut,
 }) {
   const { cloth, metal } = paint(head);
   const section = [
@@ -134,6 +135,7 @@ export function hood({ head, paint }, {
     arch(.191,.912,.894,-.008,lining,true),
     arch(.008,.817,.779,-.014,lining),
   ];
+  if (cut) cut(folds);
   cloth.patch(fabric,folds);
   if (embroidery) embroidery(paint(head),folds);
   cloth.stack(fabric,[[-.334,.248,.158,-.124],[-.17,.285,.199,-.15],[-.026,.297,.182,-.174],

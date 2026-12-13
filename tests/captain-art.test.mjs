@@ -576,7 +576,7 @@ test('Osric tips the brim without flipping the wrist and clears his face on the 
   dispose(actor.node);
 });
 
-test('Danny releases the attack and curse crescents from opposite hands', () => {
+test('Nix releases the attack and curse crescents from opposite hands', () => {
   const model=briarfordUnit({hero:true,key:'danny'});
   const right=part(model,'weapon'), left=part(model,'sister_moon');
   const fingers=part(model,'knuckle_r_1');
@@ -594,6 +594,14 @@ test('Danny releases the attack and curse crescents from opposite hands', () => 
   model.pose({ambush:true});
   assert.ok(sneak < point(model,'head').y-.061);
   assert.ok(part(model,'mark_l').scale.y >= 1);
+  const fringe=part(model,'fringe'), rest=fringe.quaternion.clone();
+  for(const skill of ['nightthorn','briar_snare','weave']) {
+    model.pose({skill,cast:.53,move:1,phase:.12});
+    assert.ok(fringe.quaternion.angleTo(rest)>.44);
+    assert.ok(part(model,'forearm_l').scale.y<1.01);
+    if(skill==='nightthorn')assert.ok(point(model,'socket_ability').z>1.13);
+    if(skill==='briar_snare')assert.ok(point(model,'socket_ability').y<1);
+  }
   dispose(model.node);
 });
 
