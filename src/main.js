@@ -6468,6 +6468,7 @@ class App {
       return;
     }
 
+    let carryTicks = 3;
     // Adaptive pacing: instead of stall-and-burst, a guest drifts its sim
     // rate a few percent to hold its measured jitter target in the bank.
     // Network jitter then shows up as imperceptible speed drift, not freezes.
@@ -6484,7 +6485,13 @@ class App {
         // consecutive backlog at up to 3x, easing back to normal jitter
         // pacing near the target. Still execute every fixed tick/command;
         // the per-pump step cap and missing-window barrier stay in force.
-        const excessSeconds = (banked - this.netBufferTarget - 2) * NET_STEP * SIM_DT;
+        // A slow draw may queue several worker messages together. Retain
+        // at most half a second of already received work across those
+        // callbacks, without consuming the jitter buffer or raising the
+        // ten-tick limit on any individual pump.
+        const excessTicks = (banked - this.netBufferTarget - 2) * NET_STEP;
+        carryTicks = Math.max(3, Math.min(Math.floor(.5 / SIM_DT), excessTicks - 10));
+        const excessSeconds = excessTicks * SIM_DT;
         dt *= Math.min(maxRate, Math.max(NET_PACE_FAST, 1 + excessSeconds));
       }
     }
@@ -6561,7 +6568,7 @@ class App {
       this.acc -= SIM_DT;
       steps++;
     }
-    if (steps === 10 || stalled) this.acc = Math.min(this.acc, SIM_DT * 3);
+    if (steps === 10 || stalled) this.acc = Math.min(this.acc, SIM_DT * (stalled ? 3 : carryTicks));
     this.netStallT = stalled ? this.netStallT + dt : 0;
     this._trackStall?.(stalled, missingWindow);
     const stallAge = this._stallSince ? performance.now() - this._stallSince : 0;
