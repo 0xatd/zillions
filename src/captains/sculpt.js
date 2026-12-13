@@ -224,6 +224,7 @@ function assemble(root, kind, parts) {
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0,1,0),0);
   const normal = geometry.getAttribute('normal');
   const xyz = position.array, nrm = normal.array;
   const orig = xyz.slice(), dirs = nrm.slice();
@@ -279,7 +280,17 @@ function assemble(root, kind, parts) {
       }
     }
     position.needsUpdate = normal.needsUpdate = true;
-    geometry.boundingBox = geometry.boundingSphere = null;
+    // A moving surface is tested against the camera and shadow frusta.
+    // Measure one sphere about chest height from the already packed data,
+    // avoiding a second scan for a temporary box on every render pass.
+    let radiusSq = 0;
+    for (let i=0; i<xyz.length; i+=3) {
+      const x=xyz[i], y=xyz[i+1]-1, z=xyz[i+2];
+      radiusSq = Math.max(radiusSq, x*x+y*y+z*z);
+    }
+    geometry.boundingSphere.center.set(0,1,0);
+    geometry.boundingSphere.radius = Math.sqrt(radiusSq)+.001;
+    geometry.boundingBox = null;
   };
 }
 
