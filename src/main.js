@@ -86,6 +86,7 @@ import {visibleInFog} from './fog-of-war.js';
 import {eventHearingGain, hearingGain} from './audio-distance.js';
 import { CAST_AHEAD, castBarrier, castWait, isQuickCast, recheckCast } from './field-casting.js';
 import { aimHint, resolveSpellAim } from './field-aim.js';
+import { faultlineMarks } from './faultline-marks.js';
 import { combatTarget, spellOpponents, spellManaCost } from './hero-spells.js';
 import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
 import { chapterLeaderStyle, chapterIdentity, chapterFounder, CHAPTER_LEADERS, leaderAvailable, leaderRecord, recruitmentAllowed } from './chapter.js';
@@ -10520,6 +10521,12 @@ class App {
       if (ab?.crossBandBonus) {
         cue(hero.x, hero.z, 4, 0xcba0ff, .45);
         cue(hero.x, hero.z, 7, 0xffcf8a, .45);
+        for (const { target, crossed } of faultlineMarks(g, hero, ab)) {
+          if (!visible(target.x, target.z)) continue;
+          const r = target.hero ? 1.15 : .75;
+          cue(target.x, target.z, r, crossed ? 0xffda78 : 0xd1acff, .95);
+          if (crossed) cue(target.x, target.z, r + .34, 0xfff7cf, .9);
+        }
       }
       let closing = false;
       const cursor = this._touchAim || (this._pointer?.in && this._pointer);

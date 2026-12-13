@@ -18,7 +18,7 @@ export const stories = {
   tynor: {
     group: 'Ranged', difficulty: 3,
     story: 'Tynor hunted the white stag of North Ridge for seven winters. When he finally caught it in a snare he cut it free. Now its antlers appear above his brow whenever he finds a fresh trail.',
-    play: 'Mark a rival up close. Back away as they enter Stasis and send Faultline through the mark from farther off.',
+    play: 'Mark a rival up close and catch them in Stasis. Back away until Faultline shows a damage bonus, then send the wave through the double ring.',
     counter: 'Avoid standing in line with marked allies. Follow him when he backs away to deny the change in distance.',
   },
   sven: {

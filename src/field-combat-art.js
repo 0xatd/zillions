@@ -1,3 +1,5 @@
+import { reachableMark } from './faultline-marks.js';
+
 // Body, facet, lit edge and accent are the captain's own colors. Only the
 // wake changes sides. Keep these distinct from the common danger markers.
 function paint(shade, main, light, accent, arc = 0) {
@@ -132,7 +134,10 @@ export function fieldCondition(hero, heroes, time = 0, viewer = null) {
     const chill = viewer.spells?.chill?.[hero.id];
     if (chill > time) return 'Chill ' + remaining(chill - time);
     const mark = viewer.spells?.fractures?.[hero.id];
-    if (mark > time) return (viewer.key === 'nightshed' ? 'Venom ' : 'Mark ') + remaining(mark - time);
+    if (mark > time) {
+      const crossed = viewer.key === 'tynor' && reachableMark(viewer, hero, viewer.def?.ability, time)?.crossed;
+      return (viewer.key === 'nightshed' ? 'Venom ' : crossed ? 'Mark+ ' : 'Mark ') + remaining(mark - time);
+    }
   }
   return '';
 }

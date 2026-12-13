@@ -97,6 +97,7 @@ const fieldText = {
   'Extended Supply': 'Vanguard scouts stay in the field for an extra 3, 5 or 8 seconds.',
   'Relay Step': 'Channel to visible open ground nearby or by a friendly Keep or post. Movement, roots and stuns interrupt Waystone.',
   'Relief Column': 'Call scouts to visible open ground. Defend holds them there. Push sends them down the lane.',
+  'Faultline': 'Send a wave through marked enemies. Cross a range line at 4 or 7 before casting for extra damage. Aim for double rings.',
   'Fracture Rounds': 'Hits mark enemies for 6, 8 or 10 seconds. Change distance before using Faultline for a stronger burst.',
   'The Weave': 'Slip through enemies with attack-move, cutting each once. You cannot capture a post while hidden.',
   'Last Stand': 'Raise your armor and reflect attacks. Nearby guards and soldiers turn to face you.',

@@ -1,4 +1,5 @@
 import { abilityValue } from './hero-abilities.js';
+import { faultlineMarks } from './faultline-marks.js';
 import { recallBlock } from './wing-recall.js';
 import { spellRank } from './hero-spells.js';
 
@@ -19,6 +20,15 @@ export function spellCounter(hero, { slot, ability: a }, game) {
   if (hero.dead) return null;
   if (!slot && hero.def.essenceCapacity) return stacks(s.essence, hero.def.essenceCapacity, 'essence');
   switch (a.key) {
+    case 'faultline': {
+      const marks = faultlineMarks(game, hero, a);
+      if (!marks.length) return null;
+      if (!marks.some(m => m.crossed)) {
+        return { badge:'◇', full:false, mode:'Marked', text:'Cross the 4 or 7 range line for extra damage' };
+      }
+      const bonus = abilityValue(a.crossBandBonus, spellRank(hero, slot));
+      return { badge:'+' + bonus, full:true, mode:'Crossed', text:'+' + bonus + ' damage on double-ring marks' };
+    }
     case 'fiery_soul': return stacks(s.soul, 7, 'embers');
     case 'counter_helix':
       return time(s.helixCd, 'Recharging', false) ||

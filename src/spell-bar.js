@@ -33,7 +33,7 @@ export function spellStateForBar(hero, entry, pending, queued, game) {
     : wait > 0 || count === 0 ? 'cooling'
     : mana < cost ? 'low'
     : pending === slot ? 'aiming' : 'ready';
-  if (counter?.mode && (state !== 'ready' || castBarrier(hero,slot))) {
+  if (counter?.mode && ((state !== 'ready' && state !== 'aiming') || castBarrier(hero,slot))) {
     counter.full = false;
     counter.mode = '';
   }
