@@ -120,10 +120,8 @@ export function setShareOpponents(room, opponents, now) {
     || room.seats.length > 2 || opponents === shareOpponents(room)) return room;
   // Switching back to the previous arrangement must not resurrect an old
   // Ready vote still in flight from that arrangement.
-  return touchLobby({
+  return clearGuestReady({
     ...room, opponents, maxPlayers: opponents ? 2 : lobbySeatLimit(room.level, room.mode),
-    seats: room.seats.map(seat => seat.host ? seat
-      : { ...seat, ready: false, readyEpoch: (seat.readyEpoch || 0) + 1 }),
   }, now);
 }
 
@@ -366,16 +364,21 @@ function withShareSeats(lobby, seats, now) {
 
 export function shareReadySetup(room, id) {
   const seat = room?.seats?.find(s => s.id === id);
-  const setup = [room?.mode, room?.level, room?.difficulty, room?.hostSlots, seat?.hero];
-  if (room?.level === CONQUEST_ID) {
+  if (!seat || seat.host) return null;
+  // Compare the setup as displayed to the guest, including normalized bot slots.
+  const slots = normalizeHostSlots(room.hostSlots, lobbySeatLimit(room.level, room.mode), shareLobbyPositions(room));
+  let position = seat.position;
+  if (room.level === CONQUEST_ID) {
     const index = fieldIndex(room.seats, id);
-    setup.push(room.createdAt, index === 1 && shareOpponents(room) ? 2 : index, seat?.readyEpoch || 0, seat?.session || '');
+    position = index === 1 && shareOpponents(room) ? 2 : index;
   }
-  return JSON.stringify(setup);
+  return JSON.stringify([room.mode, room.level, room.difficulty, slots, seat.hero,
+    room.createdAt, position, seat.readyEpoch || 0, seat.session || '']);
 }
 
 export function applyShareReady(room, message, now) {
-  if (room?.level === CONQUEST_ID && message.setup !== shareReadySetup(room, message.from)) return room;
+  if (!room || room.started || room.closed || typeof message?.ready !== 'boolean'
+    || typeof message.setup !== 'string' || message.setup !== shareReadySetup(room, message.from)) return room;
   return setSeatReady(room, message.from, message.ready, now);
 }
 
@@ -409,6 +412,7 @@ export function withSeatHero(lobby, id, hero, name, now) {
         hero: nextHero,
         name: name ? shareName(name) : seat.name,
         ready: seat.host ? true : nextHero !== seat.hero ? false : !!seat.ready,
+        ...(!seat.host && nextHero !== seat.hero ? { readyEpoch: (seat.readyEpoch || 0) + 1 } : {}),
       };
     }),
   }, now);
@@ -431,7 +435,9 @@ export function closeLobby(lobby, now) {
 export function clearGuestReady(lobby, now) {
   return touchLobby({
     ...lobby,
-    seats: (lobby?.seats || []).map((seat) => (seat.host ? { ...seat, ready: true } : { ...seat, ready: false })),
+    // A setup can change and change back before a pending vote arrives.
+    seats: (lobby?.seats || []).map(seat => seat.host ? { ...seat, ready: true }
+      : { ...seat, ready: false, readyEpoch: (seat.readyEpoch || 0) + 1 }),
   }, now);
 }
 

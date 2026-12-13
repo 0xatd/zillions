@@ -109,8 +109,12 @@ test('removing a guest retires that page, preserves the seat on real retries and
  await new Promise(setImmediate);
  assert.equal(linksOpened.length,2,'a heartbeat can retry a stalled handshake for its own seat');
  assert.equal(app._shareLobby.seats[1].hero,'john');
+ app._onShareMessage({from:guest,session:'second',t:'ready',ready:true,
+  setup:links.shareReadySetup(links.publicShareLobby(app._shareLobby),guest)});
+ assert.equal(app._shareLobby.seats[1].ready,true);
  join('third');
  await new Promise(setImmediate);
+ assert.equal(app._shareLobby.seats[1].ready,false,'a new page cannot inherit the old page’s Ready vote');
  join('second');
  assert.equal(app._shareLobby.seats[1].session,'third','a superseded page cannot reclaim the connection');
  Object.assign(app,{_shareLobby:links.markStarted(app._shareLobby,now),netMode:true,_customBattle:true,game:{over:true}});

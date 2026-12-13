@@ -1,5 +1,6 @@
 import test from 'node:test';
-import { CONQUEST_ID } from '../src/config.js';
+import { CASTLE_FLAGSHIP_ID, CONQUEST_ID } from '../src/config.js';
+import { customMapCatalog } from '../src/custom-map-catalog.js';
 import { LANE_DUEL_ID, LANE_TEST_ID } from '../src/lane-test.js';
 import assert from 'node:assert/strict';
 import {
@@ -285,6 +286,39 @@ test('Custom invitations honour Ready and connection without applying campaign u
     const started = markStarted(ready, NOW + 4);
     assert.equal(admitGuest(started, { ...claim, id: THIRD }, NOW + 5).reason, 'started');
     assert.equal(admitGuest(started, { ...claim, id: GUEST }, NOW + 5).seat, 2);
+  }
+});
+
+test('every private scenario accepts a current Ready vote and rejects votes from earlier setups', () => {
+  const maps = [
+    ...customMapCatalog().filter(map => map.supportsHosting),
+    {level:CONQUEST_ID, mode:'campaign'},
+    {level:LANE_DUEL_ID, mode:'campaign'},
+    {level:CASTLE_FLAGSHIP_ID, mode:'battle-or-ally'},
+  ];
+  const vote = (room, ready=true) => ({
+    from: GUEST, ready, setup: shareReadySetup(JSON.parse(JSON.stringify(publicShareLobby(room))), GUEST),
+  });
+  const open = new Set([GUEST]);
+  for (const {level,mode} of maps) {
+    const room = lobby({custom:true,level,mode});
+    room.hostSlots = {3:{type:'computer',hero:'axe',difficulty:'normal'}};
+    const staged = seatGuest(room, {id:GUEST,hero:'john',...claim}, NOW + 1).lobby;
+    staged.seats[1].session = 'first-page';
+    const old = vote(staged);
+    const ready = applyShareReady(staged, old, NOW + 2);
+    assert.equal(shareLaunchReady(ready,open).ready,true,mode + ' ' + level);
+    const changed = clearGuestReady({...ready,difficulty:'brutal'}, NOW + 3);
+    const reverted = clearGuestReady({...changed,difficulty:'normal'}, NOW + 4);
+    const hero = withSeatHero(withSeatHero(staged,GUEST,'axe','Guest',NOW + 5),GUEST,'john','Guest',NOW + 6);
+    const refreshed = structuredClone(staged);
+    refreshed.seats[1].session = 'second-page';
+    for (const current of [changed,reverted,hero,refreshed]) {
+      assert.equal(applyShareReady(current, old, NOW + 7), current, 'retired vote');
+      const confirmed = applyShareReady(current, vote(current), NOW + 8);
+      assert.equal(shareLaunchReady(confirmed,open).ready,true);
+      assert.equal(shareLaunchReady(applyShareReady(confirmed, vote(confirmed,false), NOW + 9),open).ready,false);
+    }
   }
 });
 

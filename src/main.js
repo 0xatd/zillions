@@ -116,7 +116,7 @@ import {
   admitGuest, clearGuestReady, closeLobby, createLobby, hostStillHere, markStarted, parseShareLocation, publicShareLobby,
   randomShareCode, reapStaleSeats, releaseGuest, seatDisplayName, seatGuest, applyShareReady, shareReadySetup, shareBlockers, shareFailureCopy, shareGuestName, shareHero, shareId, shareLaunchReady, shareMessageId, shareSeatState, shareLobbyPositions,
   shareName, shareRoster, shareStartLabel, shareUrl, SHARE_DISCOVER_MS, SHARE_HEARTBEAT_MS, SHARE_LINK_FALLBACK_MS, touchLobby, touchSeatActivity, withSeatHero,
-  setShareOpponents, shareClientMatch, shareOpponents,
+  setSeatReady, setShareOpponents, shareClientMatch, shareOpponents,
 } from './share-link.js';
 import { createTabSession } from './tab-session.js';
 import { desyncRecovery, roomStartLabel, shareRejoinStep, withinRejoinGrace } from './lobby-reliability.js';
@@ -5745,6 +5745,7 @@ class App {
     const previous = this._shareLobby.seats.find(seat => seat.id === message.from);
     if (previous?.session && previous.session !== message.session) {
       this._retireSharePage(previous);
+      if (!this._shareLobby.started) this._shareLobby = setSeatReady(this._shareLobby, message.from, false, Date.now());
       message = { ...message, rejoin: true };
     }
     const guestName = this._shareGuestLabel(message.name, message.from);
@@ -5782,14 +5783,13 @@ class App {
     }
     if (!decision.rejoining) {
       this._shareLobby = seatGuest(this._shareLobby, {
-        id: message.from, name: guestName, hero: message.hero, ready: !!message.ready, claim: true,
+        id: message.from, name: guestName, hero: message.hero, claim: true,
         protocolVersion: message.protocolVersion, clientVersion: message.clientVersion,
         unlockedLevel: message.unlockedLevel,
       }, Date.now()).lobby;
     } else {
       this._shareLobby = withSeatHero(this._shareLobby, message.from, message.hero, guestName, Date.now());
     }
-    if (message.ready) this._shareLobby = applyShareReady(this._shareLobby, message, Date.now());
     this._shareLobby = { ...this._shareLobby, seats: this._shareLobby.seats.map(
       (seat) => seat.id === message.from ? { ...seat, session: message.session || seat.session } : seat) };
     this._sharePublishLobby();
