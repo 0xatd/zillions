@@ -16,6 +16,33 @@ export function approachColumn(fromX, goalX) {
   return Number.isInteger(goalX) && fromX < goalX ? goalX - 1 : Math.floor(goalX);
 }
 
+// All open ground in Briarford is connected. A click in water, a cliff
+// or a building means its closest walkable tile, favouring the near side
+// on a tie. Stop scanning once even the nearest centre in the next ring
+// is farther away. This uses no path state or random draws.
+export function nearestConquestGround(game, hero, x, z) {
+  const size = game.map.size, cx = Math.floor(x), cz = Math.floor(z);
+  let best = null, gap = Infinity, travel = Infinity;
+  for (let r = 1; r < size && (r - .5) ** 2 <= gap; r++) {
+    for (let j = Math.max(0, cz - r); j <= Math.min(size - 1, cz + r); j++) {
+      // Only visit the perimeter. Interior rows have two end tiles.
+      const stride = Math.abs(j - cz) === r ? 1 : 2 * r;
+      for (let i = cx - r; i <= cx + r; i += stride) {
+        if (i < 0 || i >= size) continue;
+        const px = i + .5, pz = j + .5;
+        const d = (x - px) ** 2 + (z - pz) ** 2;
+        if (d > gap || !game._safeTile(px, pz)) continue;
+        const walk = (hero.x - px) ** 2 + (hero.z - pz) ** 2;
+        if (d === gap && walk >= travel) continue;
+        best = [px, pz];
+        gap = d;
+        travel = walk;
+      }
+    }
+  }
+  return best || [x, z];
+}
+
 export function buildConquestTerrain(map, tile) {
   const size = map.size;
   map.elev = new Float32Array(size * size).fill(.38);

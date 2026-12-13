@@ -4,7 +4,7 @@ import { authoredWardKey, fortificationFamily, normalizeRaiseGroup, sharedAuthor
 import { bannerHero } from './briarford.js';
 import { acceptsUnitOrder, rallyAllowed, sameAttack } from './army-orders.js';
 import { issueFieldOrder, noteBannerDamage } from './field-orders.js';
-import { approachColumn, conquestPlots } from './lane-conquest.js';
+import { approachColumn, conquestPlots, nearestConquestGround } from './lane-conquest.js';
 import { advanceConquest, callKeep, callPost, conquestRoster, conquestTier, guardConquestPost, guardTieSide, pingConquestPost, setupConquest } from './conquest.js';
 import { pushLaneDuel } from './lane-rival.js';
 import { advanceLaneTest, LANE_Z, laneTestPlots } from './lane-test.js';
@@ -5303,6 +5303,13 @@ export class Game {
       const position = contacts?.get(h) || target;
       tx = position.x; tz = position.z;
       stop = isRivalSpellTarget(this, h, target) ? this.heroRange(h) : Math.max(1.15, this.heroRange(h) * 0.86);
+    } else if (this.conquest && h.raidSeat == null) {
+      // Leave the command intact for Attack reissues and save/restore.
+      // At a column boundary route on the open side, even if the blocked
+      // side is closer to the hero. One command quantum disambiguates it.
+      const open = this._safeTile(tx, tz);
+      if (Number.isInteger(tx) && open !== this._safeTile(tx - .5, tz)) tx += (open ? 1 : -1) / 64;
+      else if (!open) [tx, tz] = nearestConquestGround(this, h, tx, tz);
     }
     const dx = tx - h.x, dz = tz - h.z;
     const dist = Math.hypot(dx, dz);
