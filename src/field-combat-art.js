@@ -54,10 +54,11 @@ const primaryCasts = {
   corvin:['raven_step'],
   iska:['rime_lance'],
   john:['hearthmist'],
-  sven:['great_cleave'],
+  sven:['great_cleave','gods_strength'],
   axe:['culling_blade','counter_helix'],
 };
 export function castSocket(key,spell) {
+  if (key==='kesh' && (spell==='kiln_heart' || spell==='caldera')) return 'chest';
   return primaryCasts[key]?.includes(spell) ? 'muzzle' : 'ability';
 }
 

@@ -45,6 +45,7 @@ test('channel shots stay on their strings and the two woodland captains alternat
   for (const [key,primary,other] of [
     ['sniper',['shrapnel','assassinate'],['windstep']],
     ['alexander',['trueflight','meridian'],['grenade']],
+    ['sven',['gods_strength','great_cleave'],['storm_hammer','warcry']],
     ['corvin',['raven_step'],['wing_recall','dusk_fall']],
     ['rowan',['thorn_seed'],['wild_bloom','heartwood']],
     ['nightshed',['faultline','soulbloom'],['phase_brake']],
@@ -55,4 +56,25 @@ test('channel shots stay on their strings and the two woodland captains alternat
     for (const spell of primary) assert.equal(castSocket(key,spell),'muzzle',key+' '+spell);
     for (const spell of other) assert.equal(castSocket(key,spell),'ability',key+' '+spell);
   }
+});
+
+test('Kesh keeps the breath at his face but carries the two self casts at his chest', () => {
+  const {hero,app,send}=fixture('kesh');
+  hero.def.abilities=[{key:'cinder_fan',range:5.4,halfAngle:55},{key:'kiln_heart'},{key:'caldera'}];
+  const mesh=new Group();
+  const face=mesh.userData.ability=new Group(), chest=new Group();
+  face.position.y=1.92;
+  chest.position.y=1.13;
+  chest.name='socket_chest';
+  mesh.add(face,chest);
+  app.unitMeshes.set(hero.id,{mesh});
+  function pose(slot) {
+    send({type:'cast',abilityKey:hero.def.abilities[slot].key,slot,x:21,z:18,targetX:25,targetZ:18});
+    return +(app._fieldMagic.queue.at(-1).hand.y-app.map.groundY(21,18)).toFixed(2);
+  }
+  assert.equal(pose(0),1.92);
+  assert.equal(pose(1),1.13);
+  assert.equal(pose(2),1.13);
+  mesh.remove(chest);
+  assert.equal(pose(2),1.92);
 });

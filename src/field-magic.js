@@ -45,7 +45,8 @@ function fieldMagic(app) {
 
 function handPoint(app, hero, center, yaw, socket) {
   const mesh = app.unitMeshes?.get(hero.id)?.mesh;
-  const node = mesh?.userData?.[socket] || mesh?.getObjectByName('socket_' + socket);
+  const node = mesh?.userData?.[socket] || mesh?.getObjectByName('socket_' + socket)
+    || (socket==='chest' && (mesh?.userData?.ability || mesh?.getObjectByName('socket_ability')));
   if (node && mesh.visible) {
     const delta = node.getWorldPosition(new THREE.Vector3()).sub(mesh.position);
     return offset(center, yaw - mesh.rotation.y, delta.z, delta.x, delta.y);
