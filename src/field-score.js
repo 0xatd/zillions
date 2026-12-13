@@ -1,4 +1,4 @@
-import { kilnScore, clawRelease, clawContact } from './field-ember-score.js';
+import { dawnScore, ignite, singe, kilnScore, clawRelease, clawContact } from './field-ember-score.js';
 import { silkScore, silkRelease, silkContact } from './field-silk-score.js';
 import { moonRelease, moonContact, ravenScore, talonRelease, talonContact, weaveScore } from './field-blade-score.js';
 import { groveScore, thornRelease, thornContact } from './field-garden-score.js';
@@ -55,16 +55,9 @@ export const fieldScore = {
   },
   lina: {
     chord: [196,294,494],
-    release(s) {
-      s.wind(0,.183,.42,640,2180,.015);
-      s.wind(.014,.068,.105,3220,1510);
-      s.tone(.008,.18,.103,303,119,.024);
-    },
-    contact(s) {
-      s.thud(0,.17,.129,121);
-      s.wind(.003,.164,.247,1810,255);
-      s.wind(.041,.05,.123,3200,1610);
-    },
+    spells: dawnScore,
+    release: ignite,
+    contact: singe,
   },
   nightshed: {
     chord: [440,523,659],

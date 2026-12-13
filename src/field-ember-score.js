@@ -138,3 +138,107 @@ export const kilnScore={
     finish:crack(94,true),
   },
 };
+
+// Mira uses faster air and a ringing harmonic above each ignition.
+// Her seven local Ember notes climb from A to its upper octave.
+function flicker(s,at,hz,volume) {
+  s.ring(at,.256,volume,hz,4.7,.007);
+  s.tone(at+.004,.16,volume*.52,hz*2.01,hz*2.09,.021);
+  s.air(at+.014,.124,volume*.64,hz*1.41,hz*2.49,.026,5.3);
+}
+
+export function ignite(s) {
+  s.air(.002,.188,.079,496,1947,.031,1.53);
+  s.tone(.009,.186,.091,321,131,.014);
+  s.air(.014,.161,.067,2742,522,.017,2.46);
+  s.air(.011,.19,.047,987,1380,.054,6.8);
+  crackle(s,.007,.059,4);
+}
+
+export function singe(s) {
+  s.thud(0,.186,.136,127);
+  s.air(.003,.177,.096,2522,396,.008,1.86);
+  s.air(.022,.147,.068,644,202,.018,2.32);
+  crackle(s,.019,.063,4);
+}
+
+function gather(hz,full=false) {
+  return s=>{
+    // Leave the attack of Sun Seal and the near thunder crack clear.
+    flicker(s,.047,hz,.078);
+    s.pluck(.039,.093,.066,hz*1.5,.97);
+    if (full) {
+      flicker(s,.098,hz*1.5,.046);
+      s.ring(.103,.373,.036,hz/2,2.37);
+      crackle(s,.127,.034,3);
+    }
+  };
+}
+
+export const dawnScore={
+  fiery_soul:{
+    ember1:gather(440),ember2:gather(494),ember3:gather(554),ember4:gather(588),
+    ember5:gather(659),ember6:gather(740),ember7:gather(880,true),
+  },
+  dragon_slave:{
+    cast(s) {
+      // A long wingbeat and a short whistle as each feather opens.
+      s.air(.006,.479,.089,321,1897,.049,1.61);
+      s.air(.048,.599,.072,2376,339,.077,1.47);
+      s.air(.047,.476,.058,731,1483,.118,7.83);
+      s.tone(.064,.357,.059,535,884,.048);
+      s.tone(.034,.394,.093,179,101,.028);
+      s.air(.174,.38,.046,173,783,.119,1.2);
+      crackle(s,.024,.047,10);
+    },
+    strike(s) {
+      s.tone(0,.273,.118,224,67);
+      s.air(.003,.236,.093,3415,319,.007);
+      s.thud(.037,.25,.071,95);
+      crackle(s,.021,.073,5);
+    },
+  },
+  light_strike_array:{
+    cast(s) {
+      s.tone(.003,.457,.089,144,523,.051);
+      s.air(.005,.421,.071,253,3320,.143,2.16);
+      flicker(s,.007,294,.087);
+      flicker(s,.145,440,.067);
+      flicker(s,.239,588,.059);
+      flicker(s,.301,880,.057);
+    },
+    strike(s) {
+      s.thud(.003,.341,.157,124);
+      s.tone(.041,.373,.104,128,63);
+      s.air(.001,.256,.091,2637,402,.007);
+      s.air(.027,.48,.083,307,1268,.061,1.72);
+      s.ring(.042,.457,.054,294,6.64);
+      s.ring(.077,.423,.041,588,4.13);
+      crackle(s,.113,.061,9);
+    },
+  },
+  laguna_blade:{
+    cast(s) {
+      s.air(.003,.247,.089,771,3941,.127,3.53);
+      s.tone(.012,.221,.102,169,479,.027);
+      s.tone(.029,.207,.049,364,964,.049);
+      s.pluck(.001,.089,.096,220,.964);
+      crackle(s,.026,.034,4);
+    },
+    strike(s) {
+      // The near crack splits, followed by a much lower diffuse roll.
+      for (const [at,hz,gain] of [[0,3947,.102],[.024,2481,.086],[.069,1624,.069]]) {
+        s.air(at,.104,gain,hz,346,.001,1.29);
+        s.tone(at,.062,gain*.91,hz*.53,143);
+      }
+      s.thud(.006,.287,.132,117);
+      s.tone(.014,.36,.103,219,51);
+      s.air(.085,.63,.081,614,87,.094,1.42);
+      s.air(.17,.614,.069,187,63,.136,1.72);
+      s.thud(.146,.438,.096,79);
+      s.thud(.279,.461,.068,63);
+      s.thud(.424,.38,.059,99);
+      crackle(s,.197,.051,10);
+    },
+  },
+};
