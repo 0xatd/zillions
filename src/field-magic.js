@@ -2,7 +2,7 @@
 // timed zones and travelling waves. The short queue below is solely for the
 // follow-through of events that actually happened in this viewer's sight.
 import * as THREE from 'three';
-import { FIELD_PAINT, carriedField } from './field-combat-art.js';
+import { FIELD_PAINT, carriedField, castMotionSeconds } from './field-combat-art.js';
 import { drawWindup, drawProjectile, drawRelease, drawContact } from './field-attacks.js';
 import { reliefScout } from './field-marshal.js';
 import { drawActiveSpells, drawSpellCue } from './field-spells.js';
@@ -167,7 +167,7 @@ export function consumeFieldEvent(app, e, vision) {
     if (local && !app.replay && app.mpRole !== 'spectator') {
       app._battlePortrait?.noteCast(hero,spell,performance.now());
     }
-    const duration = ability?.spell === 'stride' ? .31 : ability?.delay >= .5 ? .64 : .46;
+    const duration = castMotionSeconds(ability);
     const rec = app.unitMeshes?.get(id);
     if (rec && spell !== 'assassinate') rec.cast = { t:duration, dur:duration, kind:spell, targetX:e.targetX, targetZ:e.targetZ };
     const p = ground(e.x,e.z);
@@ -253,6 +253,10 @@ export function consumeFieldEvent(app, e, vision) {
     info.growth = e.growth;
     sound(p,e.growth===1 ? 'bud' : 'open');
   }
+  if (e.pulse>0) {
+    info.pulse = e.pulse;
+    info.final = e.pulse===e.total;
+  }
   if (e.type === 'mend' && spell === 'heartwood') sound(p,'strike');
   if (e.type === 'shieldproc' && key === 'turtle') {
     info.recipient = e.targetId;
@@ -270,7 +274,10 @@ export function consumeFieldEvent(app, e, vision) {
   // A fresh seed and a mature patch are the same simulation effect.
   // Its second strike has the actual, enlarged radius.
   if (e.type==='groundstrike' && spell==='thorn_seed' && e.radius>ability?.radius) info.spell='deep_roots';
-  if (e.type === 'groundstrike' || e.type === 'shot' || e.type === 'grenade') sound(p,'strike',info.spell);
+  if (e.type === 'groundstrike' || e.type === 'shot' || e.type === 'grenade') {
+    const finish = info.final && spell==='whiteout';
+    sound(p,finish ? 'finish' : 'strike',info.spell);
+  }
   const life = e.type === 'nightshedEssence' ? .68 : e.type === 'shot' ? .38 : .57;
   record(fx,{...info,type:e.type,p,from,yaw,strong:strong || e.crossedBand},life);
   return true;

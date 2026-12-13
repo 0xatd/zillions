@@ -89,6 +89,23 @@ export function showStride(app, e, visible) {
   }
 }
 
+// Match the gesture clock in the Hall and on the field. Held channels
+// follow their live effect until they release or are interrupted.
+export const castMotionSeconds = ab => ab?.spell === 'stride' ? .31 : ab?.delay >= .5 ? .64 : .46;
+
+// A real control buff keeps the ice in place through saves, impossible
+// to mistake for a freeze if the victim escaped or evaded a shatter.
+export function frozenFor(hero,heroes) {
+  if (!hero.spellBuffs) return 0;
+  let remaining = 0;
+  for (const h of heroes) {
+    if (h.key!=='iska') continue;
+    const stun = hero.spellBuffs['rival_stun:'+h.id];
+    if (stun?.mods.stun && stun.t>remaining) remaining = stun.t;
+  }
+  return remaining;
+}
+
 // Short labels keep an ongoing interruption or channel visible in the
 // same place as the hero's health. Call only after the fog check.
 export function fieldCondition(hero, heroes, time = 0, viewer = null) {
@@ -101,7 +118,7 @@ export function fieldCondition(hero, heroes, time = 0, viewer = null) {
     if (effect.kind === 'bastion' || effect.kind === 'iron_fleece' || effect.kind === 'shell_guard') guard = Math.max(guard, effect.t);
   }
   const remaining = t => (Math.ceil(t * 10) / 10).toFixed(1);
-  if (stun) return 'Stun ' + remaining(stun);
+  if (stun) return (frozenFor(hero,heroes)>=stun ? 'Freeze ' : 'Stun ') + remaining(stun);
   if (root) return 'Root ' + remaining(root);
   if (forced) return 'Taunt ' + remaining(forced);
   const aiming = hero.spells?.effects?.find(e => e.channel && e.delay > 0);

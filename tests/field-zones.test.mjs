@@ -76,3 +76,28 @@ test('Reprieve retains the cast rank through upgrades and restore, including the
   assert.equal(timer(),2*half);
   clearFieldZones(app);
 });
+
+test('the rim grows inward only when a distant phone view would lose the arming band', () => {
+  const area={kind:'pulse',slot:0,x:22,z:16,radius:4.3,t:4,delay:0};
+  const game={conquest:{},heroes:[hero(area)]};
+  const app={game,scene:new Scene(),map:{groundY:()=>0},camDist:37,
+    renderer:{domElement:{clientHeight:900}},camera:{fov:30}};
+  setFogViewer(game,0);
+  const draw=()=>syncFieldZones(app,()=>true);
+  draw();
+  const mesh=app._fieldZones.get(area), pos=mesh.geometry.attributes.position;
+  const radius=i=>Math.hypot(pos.getX(i)-area.x,pos.getZ(i)-area.z);
+  const shadow=radius(0), outer=radius(6), inner=radius(8);
+  assert.ok(Math.abs(outer-area.radius)<1e-4);
+  assert.ok(Math.abs(outer-inner-.095)<1e-4);
+  app.camDist=95;
+  app.renderer.domElement.clientHeight=390;
+  draw();
+  assert.equal(mesh,app._fieldZones.get(area));
+  assert.equal(radius(0),shadow);
+  assert.equal(radius(6),outer);
+  assert.ok(outer-radius(8)>.18);
+  app.camDist=37;
+  draw();
+  assert.equal(radius(8),inner);
+});
