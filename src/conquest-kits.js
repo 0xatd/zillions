@@ -147,6 +147,10 @@ export function fieldKit(base) {
     ? [[1, 2, 4], [1, 3, 5], [2, 4, 6], [4, 6, 8]]
     : [[1, 2, 4], [2, 3, 5], [4, 6, 8], [1, 3, 5]];
   const abilities = hero.abilities.map((ability, slot) => ({ ...ability, rankLevels: levels[slot] }));
+  // A full mana bar can cover one complete sequence even at top ranks.
+  // Preserve opening costs and the campaign versions of both finishers.
+  if (hero.key === 'tiger') abilities[3].mana = [160, 175, 190];
+  if (hero.key === 'lina') abilities[2].mana = [150, 250, 350];
   return { ...hero, ability: abilities[0], abilities };
 }
 
