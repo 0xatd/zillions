@@ -14,7 +14,7 @@ const POST_XP_TICKS = Math.round(5 / SIM_DT);
 const SKIRMISH_RADIUS = 12;
 const GUARD_RANGE = 9;
 const KEEP_MANA_TICKS = Math.round(1 / SIM_DT);
-const KEEP_RADIUS = 10;
+export const KEEP_RADIUS = 10;
 export const KEEP_HEAL_DELAY = Math.round(3 / SIM_DT);
 const FILL = ['sniper', 'draco', 'tiger', 'turtle'];
 // The direct crossing has a brute. North offers extra kills at the cost of
