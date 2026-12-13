@@ -73,47 +73,84 @@ export function sleeves({ paint, pair, build }, {
   }
 }
 
-// The knuckles curve around a local upright grip. Open fingers articulate
-// the splayed casting gesture and leave the palm visible from above.
-export function gloves({ paint, pair, before }, {
+// A clenched hand wraps four fingers round the upright grip. Releasing
+// a thrown object uncurls the fingers at both the knuckle and the second
+// joint, then the thumb. Armoured and soft gloves share these pivots.
+function gripHand({ paint, before }, hand, s, width, layer, fingers, cuff, release) {
+  const surface=paint(hand)[layer];
+  const tag=s>0 ? 'l' : 'r';
+  for (let i=0; i<4; i++) {
+    const t=i-1.5, y=t*.047, tip=.953+.047*Math.cos(i-1.75);
+    const spine=[
+      [s*.087,y,.019,.033,.049], [s*.045,y,.083,.032,.046],
+      [-s*.016*tip,y,.095,.031,.041],[-s*.061*tip,y,.041,.029,.033],
+    ].map(p=>p.map(v=>v*width));
+    const options={axis:[0,1,0],start:Math.PI/4};
+    if (!release) {
+      surface.tube(fingers,spine,4,options);
+      continue;
+    }
+    const jointAt=(parent,name,p)=>joint(parent,name+'_'+tag+'_'+i,p[0],p[1],p[2]);
+    const local=(rows,at)=>rows.map(p=>p.map((v,k)=>k<3?v-at[k]:v));
+    const first=jointAt(hand,'finger',spine[0]);
+    const base=local(spine.slice(0,2),spine[0]);
+    const middle=jointAt(first,'knuckle',base[1]);
+    paint(first)[layer].tube(fingers,base,4,{...options,caps:false});
+    paint(middle)[layer].tube(fingers,local(spine.slice(1),spine[1]),4,options);
+    before.push(q=>{
+      const spread=release(q,s);
+      first.rotation.y=s*.648*spread;
+      first.rotation.x=-.108*t*spread;
+      middle.rotation.y=s*1.176*spread;
+    });
+  }
+  const thumb=release ? joint(hand,'thumb_'+tag,-s*.008*width,.102*width,-.05*width) : null;
+  (thumb ? paint(thumb)[layer] : surface).tube(fingers,[
+    [-s*.008,.102,-.05,.052],[-s*.072,.091,-.016,.049],
+    [-s*.092,.047,.047,.036],[-s*.064,.021,.064,.023],
+  ].map(p=>p.map((v,k)=>v*width-(thumb && k<3 ? thumb.position.getComponent(k) : 0))),5);
+  if (thumb) before.push(q=>thumb.rotation.x=-.951*release(q,s));
+  paint(hand).metal.tube(cuff,[[s*.107,-.07,-.056,.014],[s*.127,.008,-.01,.019],
+    [s*.103,.071,.035,.014]].map(p=>p.map(x=>x*width)),4);
+}
+
+// For open palms local +Y is the palm normal, +Z points along the
+// fingers. Cup the fingertips under a spell, then fan them at release.
+function palmUp({ paint, before }, hand, s, width, layer, fingers) {
+  const tag=s>0 ? 'l' : 'r';
+  for(let i=0; i<4; i++){
+    const t=i-1.5;
+    const tip=[.166,.198,.211,.193][i];
+    const knuckle=joint(hand,'finger_'+tag+'_'+i,s*t*.047*width,0,.055*width);
+    paint(knuckle)[layer].tube(fingers,[
+      [0,0,-.049,.03],[0,.012,.061,.028],
+      [0,.021,tip-.051,.023],[0,.058,tip,.018],
+    ].map(p=>p.map(v=>v*width)),5);
+    before.push(q=>{
+      const extend=q.surge+.49*q.strike+.31*q.loose;
+      const curl=.085*q.breath+.119*q.step+.381*q.wind+.33*q.hurt+.35*q.down;
+      knuckle.rotation.x=.067-.239*q.spell+.454*extend-curl*(1.12-.14*t);
+      knuckle.rotation.y=s*t*(.123+.133*extend);
+    });
+  }
+  const thumb=joint(hand,'thumb_'+tag,s*.068*width,.013*width,-.028*width);
+  paint(thumb)[layer].tube(fingers,[[0,0,0,.047],[s*.051,.022,.047,.038],
+    [s*.075,.067,.093,.027],[s*.071,.084,.13,.019]].map(p=>p.map(v=>v*width)),5);
+  before.push(q=>thumb.rotation.y=s*(.21*q.spell+.198*q.strike-.244*q.wind-.347*q.down));
+}
+
+export function gloves(rig, {
   palm = boot, fingers = palm, cuff = brass, open = [], width = 1, armored = false, release,
 } = {}) {
-  for (const { hand, s } of pair) {
-    const { cloth, metal } = paint(hand);
-    const grip = !open.includes(s);
-    const knuckle = armored ? metal : cloth;
-    cloth.oval(palm,s*.041,0,-.025,.085*width,.12*width,.104*width,7,4);
-    if (grip) {
-      for (let i = 0; i < 3; i++) {
-        const y = (i - 1) * .055;
-        const hinge=release ? joint(hand,`knuckle_${s>0?'l':'r'}_${i}`,s*.087*width,y*width,.021*width) : null;
-        const layer=hinge ? paint(hinge)[armored?'metal':'cloth'] : knuckle;
-        layer.tube(fingers, [
-          [s*.087,y,.021,.037,.051],[s*.048,y,.083,.036,.049],
-          [-s*.017,y,.092,.034,.045],[-s*.052,y,.038,.03,.034],
-        ].map(([x,y,z,w,d])=>[
-          x*width-(hinge?.position.x||0),y*width-(hinge?.position.y||0),z*width-(hinge?.position.z||0),w*width,d*width,
-        ]),5,{axis:[0,1,0]});
-        if(hinge)before.push(q=>{
-          const spread=release(q,s);
-          hinge.rotation.y=s*1.135*spread;
-          hinge.rotation.x=(1-i)*.217*spread;
-        });
-      }
-      knuckle.tube(fingers,[[-s*.008,.102,-.05,.052],[-s*.072,.091,-.016,.049],
-        [-s*.092,.047,.047,.036],[-s*.064,.021,.064,.023]],5);
-      metal.tube(cuff,[[s*.107,-.07,-.056,.014],[s*.127,.008,-.01,.019],[s*.103,.071,.035,.014]],4);
+  for (const { hand, s } of rig.pair) {
+    const { cloth } = rig.paint(hand);
+    const layer = armored ? 'metal' : 'cloth';
+    if (open.includes(s)) {
+      cloth.oval(palm,0,0,-.006,.108*width,.067*width,.117*width,7,4);
+      palmUp(rig, hand, s, width, layer, fingers);
     } else {
-      for(let i = 0; i < 4; i++) {
-        const x = (i - 1.5) * .048;
-        const tip = .249 - .034 * Math.abs(i - 1.3);
-        knuckle.tube(fingers,[
-          [s*.04+x,.02,.009,.034],[s*.036+x,.02,.091,.031],
-          [s*.034+x*1.41,.037,tip-.043,.025],[s*.029+x*1.57,.083,tip,.018],
-        ],5);
-      }
-      knuckle.tube(fingers,[[0,.01,-.033,.053],[-s*.085,.014,.012,.044],
-        [-s*.117,.088,.068,.033],[-s*.116,.116,.097,.021]],5);
+      cloth.oval(palm,s*.041*width,0,-.025*width,.085*width,.12*width,.104*width,7,4);
+      gripHand(rig, hand, s, width, layer, fingers, cuff, release);
     }
   }
 }
