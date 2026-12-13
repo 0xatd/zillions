@@ -114,7 +114,7 @@ test('a pulse already in flight can finish marking before a later Faultline wave
   assert.equal(stateHash(g), stateHash(loaded));
 });
 
-test('Nightshed assigns essence in command order and casts Fang without a distance requirement', () => {
+test('Sivra assigns essence in command order and casts Fang without a distance requirement', () => {
   for (const first of [0,2]) {
     const g = arena('nightshed'), [h, ally, foe] = g.heroes;
     h.spells.essence = 4;
@@ -125,6 +125,7 @@ test('Nightshed assigns essence in command order and casts Fang without a distan
     cast(g, 2 - first);
     const spent = first === 0 ? 3 : 1;
     assert.deepEqual(h.spells.effects.map(e => e.essenceSpent), [3,1]);
+    assert.deepEqual(g.events.filter(e => e.type === 'cast').map(e => e.essenceSpent), [3,1]);
     assert.equal(h.spells.essence, 0);
     const loaded = restore(g);
     for (const run of [g,loaded]) {
@@ -308,5 +309,31 @@ test('Scott’s charged shards keep the firing direction through an overlap and 
       assert.equal(run.units.find(u => u.id === outside.id).hp, outside.maxHp);
     }
     assert.equal(stateHash(loaded), stateHash(g));
+  }
+});
+
+test('Soulbloom announces its landing once, including saved and unpowered casts', () => {
+  for (const amount of [0,1,2,3,6]) {
+    const g = arena('nightshed');
+    g.hero.spells.essence = amount;
+    cast(g,2);
+    const spent = Math.min(3,amount);
+    assert.equal(g.events.find(e => e.type === 'cast').essenceSpent,spent);
+    const cues = game => game.events.filter(e => e.type === 'groundstrike');
+    for (let i = 0; i < 8; i++) updateConquestSpells(g,SIM_DT);
+    assert.equal(cues(g).length,0);
+    const waiting = restore(g);
+    updateConquestSpells(waiting,SIM_DT);
+    const [cue] = cues(waiting);
+    assert.equal(cue.abilityKey,'soulbloom');
+    assert.equal(cue.heroId,waiting.hero.id);
+    assert.equal(cue.essenceSpent,spent);
+    const opened = restore(waiting);
+    for (const run of [waiting,opened]) {
+      for (let i = 0; i < 120; i++) updateConquestSpells(run,SIM_DT);
+    }
+    assert.equal(cues(waiting).length,1);
+    assert.equal(cues(opened).length,0);
+    assert.equal(stateHash(opened),stateHash(waiting));
   }
 });

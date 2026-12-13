@@ -4,11 +4,12 @@ export function spellSource(hero, effect, slot = effect.slot) {
   return { heroId: hero.id, heroKey: hero.key, abilityKey: effect.key, slot };
 }
 
-export function emitCast(game, hero, ability, slot, target = hero) {
+export function emitCast(game, hero, ability, slot, target = hero, effect) {
   if (hero === game.hero && ['ward','curse','zone'].includes(ability.spell)) game.practiceContacts?.add(ability.key);
   game.emit({
     type: 'cast', ...spellSource(hero, ability, slot), key: ability.key,
     x: hero.x, z: hero.z, targetX: target.x, targetZ: target.z,
+    ...(game.conquest && (ability.essenceDamage || ability.essenceHeal) ? { essenceSpent:effect?.essenceSpent || 0 } : {}),
     radius: ability.radius || 3, icon: ability.icon, color: ability.color || hero.def.trim,
   });
 }
