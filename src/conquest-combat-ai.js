@@ -1,6 +1,7 @@
 import { abilityCooldown, heroAbility, heroAbilityUnlocked } from './hero-abilities.js';
 import { spellManaCost, spellTarget, spellRank, tauntTarget } from './hero-spells.js';
 import { unitBuffMod } from './combat-buffs.js';
+import { atHomeKeep } from './conquest.js';
 import { unitSeat } from './castle-rival-combat.js';
 
 const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
@@ -92,7 +93,18 @@ export function castInLane(game, hero, difficulty, allies, nearby, order) {
     if (distance(hero, target) < 6) cast(0, hero);
     return;
   }
-  if (!target) return;
+  if (!target) {
+    // An instant pulse can catch a running ally. A lingering mist needs a
+    // stationary one. Both can save their mana at a friendly Keep.
+    if (!support || (hero.key !== 'aaron' && hero.key !== 'john')) return;
+    const pulse = hero.key === 'aaron', heal = heroAbility(hero.def, 1);
+    const wounded = allies.filter(u => u.hero && !(u.weaveT > 0) && u.hp < u.maxHp * .6
+      && (pulse || !u.moving) && distance(hero, u) <= (pulse ? heal.radius : heal.range)
+      && !atHomeKeep(game, u, unitSeat(game, u)))
+      .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.id - b.id)[0];
+    if (wounded) cast(1, pulse ? hero : wounded);
+    return;
+  }
   const reach = distance(hero, target);
   const close = nearby[0], nearest = distance(hero, close);
   if (hero.key === 'rowan') {
@@ -194,7 +206,9 @@ export function castInLane(game, hero, difficulty, allies, nearby, order) {
     if (support && hero.key === 'tynor' && (marked || foe) && cast(1,target)) return;
     cast(0,target);
   } else if (hero.key === 'alexander') {
-    if (support && nearest < 5 && cast(1,hero)) return;
+    const ahead = (close.x - hero.x) * Math.sin(hero.facing) + (close.z - hero.z) * Math.cos(hero.facing);
+    if (support && nearest < 5 && ahead > 1e-6 && !(hero.dodgeT > 0)
+        && !unitBuffMod(hero, 'root') && cast(1,hero)) return;
     if (support && foe && reach > 5 && !hero.moving && cast(3,foe)) return;
     if (cast(0,target)) return;
     if (support && reach > 5) cast(2,hero);

@@ -58,7 +58,7 @@ test('Reinforcements and new rival pairs use their actual second spells at appro
     const g=start([key,'sniper','draco','turtle']);
     const [hero,ally,foe]=g.heroes;
     g.addXp(hero,10000);
-    Object.assign(hero,{x:30,z:40});
+    Object.assign(hero,{x:30,z:40,facing:Math.PI/2});
     Object.assign(foe,{x:30+range,z:40,hp:95});
     Object.assign(ally,{x:30,z:41,hp:40});
     const orders = [];
@@ -211,5 +211,44 @@ test('Brutal buys an available finisher while Normal spreads the early points', 
     assert.equal(plan[4], 'ult');
     if (mode === 'normal') assert.equal(new Set(plan.slice(0, 4)).size, 4);
     else assert.equal(plan[2], 'ult');
+  }
+});
+
+test('Alexander keeps Vault for a pursuer in front of him and can still shoot when pinned', () => {
+  for (const state of ['facing', 'back', 'pinned', 'rolling']) {
+    const g = start(['alexander','john','sven','turtle']);
+    const [hero, , foe] = g.heroes;
+    Object.assign(hero, { x:30, z:40, level:2, facing:(state === 'back' ? -1 : 1) * Math.PI / 2 });
+    Object.assign(foe, { x:33, z:40 });
+    if (state === 'pinned') hero.spellBuffs = { root:{ kind:'thorn_root', t:1, mods:{ root:1 } } };
+    if (state === 'rolling') hero.dodgeT = .1;
+    const orders = laneOrders(g, 0, [foe]);
+    assert.deepEqual(orders.map(o => o.slot), [state === 'facing' ? 1 : 0], state);
+    assert.ok(abilityCooldown(hero, orders[0].slot) > 0, state);
+    assert.equal(hero.x < 30, state === 'facing');
+  }
+});
+
+test('Aaron and John find hurt partners after pursuit, saving healing at home or in cover', () => {
+  for (const key of ['aaron','john']) for (const seat of [0,2]) {
+    const g = start(seat === 0 ? [key,'danny','sven','lina'] : ['sven','lina',key,'danny']);
+    const hero = g.heroes[seat], ally = g.heroes[seat + 1], keep = g.hqFor(seat);
+    Object.assign(hero, { x:keep.cx, z:keep.cz, level:2 });
+    Object.assign(ally, { x:keep.cx + 4, z:keep.cz, hp:40 });
+    assert.deepEqual(laneOrders(g, seat), []);
+    Object.assign(hero, { x:35, z:40 });
+    Object.assign(ally, { x:39, z:40, weaveT:2 });
+    assert.deepEqual(laneOrders(g, seat), []);
+    ally.weaveT = 0;
+    if (key === 'john') {
+      ally.moving = true;
+      assert.deepEqual(laneOrders(g, seat), []);
+      ally.moving = false;
+    }
+    const orders = laneOrders(g, seat);
+    assert.deepEqual(orders.map(o => o.slot), [1], key);
+    assert.ok(abilityCooldown(hero, 1) > 0);
+    g.update(SIM_DT);
+    assert.ok(ally.hp > 40 + 4 * SIM_DT, key);
   }
 });
