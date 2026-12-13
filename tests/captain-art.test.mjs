@@ -157,3 +157,20 @@ test('Corvin thrusts with one talon and crosses the pair at different heights in
   assert.ok(point(bird,'socket_ability').z > 1.1);
   dispose(bird.node);
 });
+
+test('Torren guards first and slams the bell rim to floor height on delayed impact', () => {
+  const ram=briarfordUnit({hero:true,key:'torren'});
+  const beard=part(ram,'wool_beard');
+  const jaw=beard.rotation.x;
+  ram.pose({cast:.56,skill:'horn_rush'});
+  assert.ok(beard.rotation.x > jaw + .18);
+  ram.pose({cast:.56,skill:'iron_fleece'});
+  assert.ok(point(ram,'socket_ability').z > 1.09);
+  ram.pose({cast:.56,skill:'bell_quake'});
+  assert.ok(point(ram,'socket_muzzle').y > 1.2);
+  ram.pose({cast:.56,skill:'bell_quake_impact'});
+  const bell=point(ram,'socket_muzzle');
+  assert.ok(bell.z > 1.29 && bell.y > 0 && bell.y < .081);
+  assert.ok(point(ram,'socket_ability').x > .66);
+  dispose(ram.node);
+});
