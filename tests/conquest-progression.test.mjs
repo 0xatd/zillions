@@ -23,7 +23,7 @@ function arena(key, snapshot = null) {
   return g;
 }
 
-test('every captain learns a second action by level 2 and a finisher at level 4 on their own key', () => {
+test('every captain learns a second action by level 2 and a finisher at level 4 on the fourth key', () => {
   for (const [key, base] of Object.entries(HEROES)) {
     const before = structuredClone(base);
     const game = arena(key);
@@ -37,9 +37,12 @@ test('every captain learns a second action by level 2 and a finisher at level 4 
     assert.deepEqual(active.map(({ ability }) => abilityRequiredLevel(ability)),
       fourActive ? [1, 1, 2, 4] : [1, 2, 4], key);
     if (base.abilities) {
-      assert.deepEqual(entries.map(e => e.slot), heroAbilityEntries(base).map(e => e.slot), key);
+      const order = ['lina','axe','sven','tynor','draco'].includes(key)
+        ? [0, 1, 3, 2] : heroAbilityEntries(base).map(e => e.slot);
+      assert.deepEqual(entries.map(e => e.slot), order, key);
     }
     const finish = active.at(-1);
+    assert.equal(finish.position,3,key);
     for (let lvl = 1; lvl <= 4; lvl++) {
       const ready = active.filter(e => heroAbilityUnlocked(hero, e.slot));
       assert.equal(ready.length, (fourActive ? 1 : 0) + (lvl < 2 ? 1 : lvl < 4 ? 2 : 3), key);
