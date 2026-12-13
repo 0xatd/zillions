@@ -411,6 +411,22 @@ test('Aldren keeps his support grip through the sweep and opens it for a hammer'
   assert.ok(part(model,'storm_hammer').scale.x > .96);
   model.pose({cast:.39,skill:'storm_hammer'});
   assert.ok(part(model,'storm_hammer').scale.x < .01);
+  assert.ok(part(model,'knuckle_l_1').rotation.y > .78);
+  // A long follow-through carries the tip left of the target, then the
+  // catch draws it back to guard more slowly than the cutting stroke.
+  const fastest = frames => {
+    let speed=0, last;
+    for (const frame of frames) {
+      model.pose(frame);
+      const tip=point(model,'socket_muzzle');
+      if (last) speed=Math.max(speed,tip.distanceTo(last));
+      last=tip;
+    }
+    return speed;
+  };
+  const cut=fastest(Array.from({length:17},(_,i)=>({charge:i/16})));
+  const catchUp=fastest(Array.from({length:15},(_,i)=>({recovery:1-i/14})));
+  assert.ok(catchUp<cut);
   model.pose({might:true});
   assert.ok(part(model,'gilded_fuller').scale.x > .9);
   dispose(model.node);

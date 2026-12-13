@@ -105,8 +105,11 @@ function motion({ time = 0, phase = time * 1.78, move = 0, charge = 0, recovery 
   const approach = ease(.61, 1, charge);
   const wind = ease(0, .56, charge) * (1 - approach) * weight;
   const strike = (approach + ease(.04, .85, recovery)) * weight;
+  // Heavy swings pass through the mark early, leaving a longer interval to
+  // catch the weight of the weapon and return it to a ready position.
+  const follow = ease(1, .693, recovery) * ease(.012, .693, recovery) * weight;
   return { time, phase, step, walk, breath, hurt, bank: bank * motion, skill, cast, spell, surge, recovery,
-    motion, reduced, draw, hold, loose, wind, strike, down, channel: channel * weight, heat, threads, sharp, sightUp, shroud, ambush, soul, essence, brewHits, fault, might, victories };
+    motion, reduced, draw, hold, loose, wind, strike, follow, down, channel: channel * weight, heat, threads, sharp, sightUp, shroud, ambush, soul, essence, brewHits, fault, might, victories };
 }
 
 function stance({ body, pelvis, head, build, pair }, q) {
