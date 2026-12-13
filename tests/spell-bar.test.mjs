@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { castSlot } from '../src/combat-input.js';
 import { HEROES } from '../src/config.js';
 import { bannerHero } from '../src/briarford.js';
 import { heroAbilityEntries } from '../src/hero-abilities.js';
@@ -91,4 +92,23 @@ test("Mira's embers show the remaining window without replacing the stack count"
   const expired = spellStateForBar(hero,entry);
   assert.equal(expired.counter.badge,'0/7');
   assert.doesNotMatch(spellHelp(hero,entry,expired).facts,/left/);
+});
+
+test('the fourth key unlocks a finisher at level four for every Conquest hero', () => {
+  for (const key of Object.keys(HEROES)) {
+    const hero = leader(key);
+    const ult = heroAbilityEntries(hero.def)[3];
+    assert.equal(ult.position,3,key);
+    assert.equal(abilityKeyLabel(defaultBinds(),ult.position),'R',key);
+    assert.equal(castSlot('ability4',false,hero.def),ult.slot,key);
+    assert.ok(!ult.ability.passive,key);
+    assert.equal(spellStateForBar(hero,ult).meta,'Level 4',key);
+    hero.level=4;
+    assert.equal(spellStateForBar(hero,ult).state,'ready',key);
+    assert.equal(ult.ability.key,hero.def.abilities[ult.slot].key,key);
+  }
+  for (const key of ['tynor','axe','sven','lina','draco']) {
+    assert.equal(castSlot('ability4',false,bannerHero(HEROES[key])),2);
+    assert.equal(castSlot('ability4',false,HEROES[key]),3);
+  }
 });

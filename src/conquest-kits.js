@@ -185,7 +185,9 @@ export function fieldKit(base) {
   if (fourActives.has(hero.key)) return {
     ...hero, ability: abilities[0], abilities, passives: [], aura: { ...hero.aura, fixed: true },
   };
-  return { ...hero, ability: abilities[0], abilities };
+  // Every level-four finisher is on the fourth key. Preserve the saved
+  // slot for cooldowns, upgrades and recorded commands.
+  return { ...hero, ability: abilities[0], abilities, abilitySlots:[0, 1, 3, 2] };
 }
 
 function fieldAbilities(hero) {

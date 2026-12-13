@@ -11,5 +11,6 @@ export const films = {
   "vesper": "Vesper casts Moonwake over Torren, then sends Silk Stream through friend and foe. Moon Stitch spends three threads to heal Torren and hurt Fen.",
   "kesh": "Kesh catches Aldren and Osric in Cinder Fan, then pursues them with Caldera. Kiln Heart spends four heat to keep him in the fight.",
   "alexander": "Osric staggers Torren with Trueflight and uses Vault to regain distance. He opens Glass Sight, then tracks Torren with Meridian.",
-  "danny": "Nix slips through Pell and Halvar in the Weave, then fires an Ambush shot. Nightthorn lets Briar Snare catch both rivals."
+  "danny": "Nix slips through Pell and Halvar in the Weave, then fires an Ambush shot. Nightthorn lets Briar Snare catch both rivals.",
+  "tynor": "Lorn marks Torren inside Vortex and backs away until Mark+ appears. He casts Stasis, then breaks the mark with a stronger Faultline."
 };

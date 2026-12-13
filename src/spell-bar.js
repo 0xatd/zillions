@@ -1,5 +1,5 @@
 // Conquest only. The display position owns the key. The simulation slot owns
-// the spell, cooldown, target and charges. Rykus and Nightshed reorder them.
+// the spell, cooldown, target and charges, even when the order differs.
 import { abilityCooldown, abilityRequiredLevel, heroAbilityEntries } from './hero-abilities.js';
 import { spellCooldownBase, spellManaCost, spellRank } from './hero-spells.js';
 import { abilityKeyLabel, loadBinds } from './keybinds.js';
