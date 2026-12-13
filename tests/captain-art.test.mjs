@@ -276,3 +276,26 @@ test('Danny releases the attack and curse crescents from opposite hands', () => 
   assert.ok(part(model,'mark_l').scale.y >= 1);
   dispose(model.node);
 });
+
+test('Tynor draws with his right hand and casts his wards from the open grip', () => {
+  const model=briarfordUnit({hero:true,key:'tynor'});
+  const antler=part(model,'stag_light_l');
+  model.pose({charge:.32});
+  assert.ok(point(model,'bowstring_top').distanceTo(point(model,'hand_r')) < .015);
+  model.pose({charge:1});
+  assert.ok(point(model,'hand_r').distanceTo(point(model,'nocked_arrow')) < .001);
+  assert.ok(part(model,'nocked_arrow').getWorldDirection(new THREE.Vector3()).z > .998);
+  assert.ok(antler.scale.x > 1.1);
+  model.pose({cast:.72,skill:'faultline'});
+  assert.ok(part(model,'nocked_arrow').scale.x > .85);
+  for(const cast of [.43,.32,.24,.1]) {
+    model.pose({cast,skill:'faultline'});
+    assert.ok(part(model,'nocked_arrow').scale.x < .01);
+  }
+  model.pose({cast:.6,skill:'phase_brake'});
+  const low=point(model,'socket_ability');
+  assert.ok(part(model,'hart_sigil').scale.x > .7);
+  model.pose({cast:.6,skill:'compression_well'});
+  assert.ok(point(model,'socket_ability').y > low.y + .51);
+  dispose(model.node);
+});

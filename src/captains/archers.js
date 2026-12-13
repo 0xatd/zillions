@@ -6,7 +6,7 @@ import { cloak, boots, gloves, sleeves, tunic, gem, boot, ink, ivory, leather, b
 
 const spruce = 0x09574a, fern = 0x21835b, pine = 0x113b3d, chartreuse = 0xbcdd58;
 
-function quiver({ body, paint, before }, wood, trim, fletch) {
+export function quiver({ body, paint, before }, wood, trim, fletch) {
   const holder = joint(body,'quiver',-.386,.244,-.361,.17,0,.422);
   before.push(({down})=>{
     const slip=ease(.39,.81,down);
@@ -41,9 +41,10 @@ function quiver({ body, paint, before }, wood, trim, fletch) {
       ]);
     }
   }
+  return holder;
 }
 
-function longbow(rig, stave, trim, edge, jewel) {
+export function longbow(rig, stave, trim, edge, jewel, { branch, draw, string=0xffdc86 }={}) {
   const {paint, left, right, after}=rig;
   left.rest={x:0,y:1.381,z:-1.571,width:.846,height:.148};
   const bow=joint(left.hand,'weapon');
@@ -62,7 +63,8 @@ function longbow(rig, stave, trim, edge, jewel) {
     ];
     cloth.tube(stave,curve,7);
     metal.tube(edge,curve.map(([x,y,z,,d],i)=>[x,y,z+d*.96,i<3?.028:.015]),5);
-    for(const flank of sides) {
+    if (branch) branch({cloth,metal,light},s);
+    else for(const flank of sides) {
       metal.tube(trim,[
         [flank*.032,s*.156,.038,.018],
         [flank*.058,s*.24,.087,.046,.03],
@@ -80,7 +82,7 @@ function longbow(rig, stave, trim, edge, jewel) {
   // These pivots use the same space as the solved grips.
   const strings = sides.map(s=>{
     const line = joint(rig.node,'bowstring_'+(s>0?'top':'base'));
-    paint(line).light.stack(0xffdc86,[[0,.009],[1,.009]],4);
+    paint(line).light.stack(string,[[0,.009],[1,.009]],4);
     return line;
   });
   const bolt=joint(rig.node,'nocked_arrow');
@@ -89,11 +91,20 @@ function longbow(rig, stave, trim, edge, jewel) {
   shaft.light.tube(jewel,[[0,0,.702,.034],[0,0,.77,.061],[0,0,.914,.003]],4);
   const nock = new THREE.Vector3(), stop = new THREE.Vector3(), v = new THREE.Vector3();
   const axis = new THREE.Vector3(0,1,0), forward = new THREE.Vector3(0,0,1);
+  function slackPoint(hand) {
+    return nock.set(0,.073,-.284).applyQuaternion(hand.quaternion).add(hand.position);
+  }
+  if (draw) rig.before.push(q=>{
+    const tension=draw(q);
+    const loading=q.cast ? ease(.657,.837,q.cast) : 1;
+    const capture=ease(.04,.31,tension)*ease(.927,.354,tension)*(1-q.down)*loading;
+    right.hand.position.lerp(slackPoint(left.hand),capture);
+  });
   after.push(q=>{
     const {hand} = left;
-    const pull = ease(.31,.83,q.draw + q.channel + q.spell*(1-q.surge)) * (1-q.down);
-    nock.set(0,.073,-.284).applyQuaternion(hand.quaternion).add(hand.position);
-    nock.lerp(right.hand.position,pull);
+    const tension = draw ? draw(q) : q.draw + q.channel + q.spell*(1-q.surge);
+    const pull = ease(.31,.83,tension) * (1-q.down);
+    slackPoint(hand).lerp(right.hand.position,pull);
     for (let i=0;i<2;i++) {
       const wire=strings[i];
       stop.set(0,sides[i]*.828,-.284).applyQuaternion(hand.quaternion).add(hand.position);
@@ -107,6 +118,7 @@ function longbow(rig, stave, trim, edge, jewel) {
     bolt.quaternion.setFromUnitVectors(forward,v.subVectors(stop,nock).normalize());
     bolt.scale.setScalar(Math.max(.0001,pull));
   });
+  return bow;
 }
 
 function laurel({ metal, light },point) {
