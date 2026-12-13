@@ -2,6 +2,7 @@ import { FIELD_PAINT, carriedField, guardAim } from './field-combat-art.js';
 import {
   TAU, between, clamp01, glint, glow, heading, lift, offset, out, shard, streak, sweep, variation,
 } from './field-strokes.js';
+import { crumble, earthfall, shock, shockWarning, stonebound } from './field-quarry.js';
 import { barrelDistance, barrelRoll, brewPatch, lastDrop, unstopper } from './field-brew.js';
 import { benediction, openWard, raiseSun, sanctuary, spiritGate } from './field-choir.js';
 import { bloomBurst, serpentField, takeEssence, venomMark, willowCast } from './field-serpent.js';
@@ -167,6 +168,7 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
       if (!f.visible(e.x,e.z)) continue;
       const p = f.floor(e.x,e.z,.19);
       if (e.key==='dragon_slave') wildfire(f,p,e,ab,hostile,ab.range-e.remaining<5 ? muzzle(hero,e,p) : null);
+      else if (e.key==='aftershock') shockWarning(f,p,e,ab,hostile);
       else if (e.key==='still_ward') sanctuary(f,p,e,ab,hostile);
       else if (e.key==='light_strike_array') sunSeal(f,p,e,ab);
       else if (hero.key==='nightshed' && (e.kind==='tide' || e.key==='faultline' || e.key==='soulbloom')) {
@@ -268,6 +270,9 @@ function strike(f,cue,t,alpha) {
   const base = lift(p,.19);
   const r = cue.radius || 1.35;
   switch (spell) {
+    case 'stonebound':
+    case 'aftershock':
+      return shock(f,cue,t,alpha);
     case 'iron_circle':
       return ironPulse(f,cue,t,alpha);
     case 'briar_snare':
@@ -332,38 +337,14 @@ function stride(f,cue,t,alpha) {
   if (cue.spell === 'windstep') return windstep(f,cue,t,alpha);
   if (cue.spell==='horn_rush') return ramCharge(f,cue,t,alpha);
   if (cue.spell === 'bastion') return rush(f,cue,t,alpha);
-  const { from,end,paint,key,yaw } = cue;
-  const depart = from && f.visible(from.x,from.z);
-  const arrive = end && f.visible(end.x,end.z);
-  if (depart) splinters(f,from,paint,t,9,1.42,1.11,3);
-  if (arrive) {
-    glint(f,lift(end,.49),.87,paint.light,alpha,.43);
-    splinters(f,lift(end,.17),paint,t,12,1.7,1.37,5);
-  }
-  if (f.reduced || !depart || !arrive) return;
-  const n = 10;
-  for (const side of [-1,1]) {
-    let last = offset(from,yaw,0,.27*side,.28);
-    for (let i = 1; i <= n; i++) {
-      const q = i/n;
-      const curve = Math.sin(q*Math.PI);
-      const height = key === 'scott' ? 1.78 : .4;
-      const pos = between(from,end,q,.28+curve*height);
-      const next = offset(pos,yaw,0,side*(.26+.28*curve));
-      if (f.visible(last.x,last.z) && f.visible(next.x,next.z)) {
-        streak(f.ink,last,next,.12,paint.main,alpha*(.41+q*.52),.119,paint.light);
-        streak(f.light,last,next,.042,paint.accent,alpha,.041);
-        if (i%2===0) shard(f,next,offset(next,yaw,-.47,side*.24,.22),.092,paint,alpha);
-      }
-      last = next;
-    }
-  }
+  if (cue.spell==='stonebound') return stonebound(f,cue,t,alpha);
 }
 
 function spellStart(f,cue,t,alpha) {
   const { p,hand,yaw,spell,paint } = cue;
   const c = lift(p,.31);
   const r = cue.radius || 2.5;
+  if (cue.key==='scott') return earthfall(f,cue,t,alpha);
   if (cue.key==='john') return unstopper(f,cue,t,alpha);
   if (cue.key==='aaron') return raiseSun(f,cue,t,alpha);
   if (cue.key==='nightshed') return willowCast(f,cue,t,alpha);
@@ -389,8 +370,6 @@ function spellStart(f,cue,t,alpha) {
       return commandSignal(f,cue,t,alpha);
     case 'shrapnel':
       return; // the live volley has its own timeline
-    case 'hammer':
-      return stoneStrike(f,c,r,paint,t,alpha);
     case 'counter_helix':
     case 'berserkers_call':
     case 'warcry':
@@ -429,6 +408,7 @@ export function drawSpellCue(f,cue,age) {
   if (type==='weavehit') return weaveCut(f,p,t,alpha);
   if (type==='heat') return catchHeat(f,cue,t,alpha);
   if (type==='groundstrike' && spell==='caldera') return vent(f,cue,age,alpha);
+  if (type==='spellhit' && cue.key==='scott') return crumble(f,p,t,alpha,spell==='fault_charge');
   if (type==='spellhit' && cue.key==='kesh') return scorch(f,p,t,alpha);
   if (type==='thread') return silverThread(f,cue,t,alpha);
   if (type==='fleececharge') return catchBlow(f,cue,t,alpha);

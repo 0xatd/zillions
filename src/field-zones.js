@@ -126,16 +126,21 @@ export function syncFieldZones(app, visible) {
   for (const hero of game.heroes) for (const effect of hero.spells?.effects || []) {
     const follows = effect.kind === 'guard' || carriedField(effect.key);
     if (follows && (hero.dead || hiddenByWeave(game,hero))) continue;
-    if (!follows && !['blast','ward','zone','pulse','seed','tide'].includes(effect.kind)) continue;
+    if (!follows && !['blast','ward','zone','pulse','seed','tide','shock'].includes(effect.kind)) continue;
     const ab = heroAbility(hero.def,effect.slot);
-    show(hero,effect,follows ? hero : effect,effect.radius,ab?.duration,ab?.delay);
+    if (effect.kind==='shock') {
+      // Aftershock changes both radius and timer between the central
+      // crack and the outer band. Keep the mesh, moving its bearings.
+      const r=effect.echo ? effect.radius : effect.core;
+      show(hero,effect,effect,r,0,effect.echo ? effect.echoDelay : ab?.delay);
+    } else show(hero,effect,follows ? hero : effect,effect.radius,ab?.duration,ab?.delay);
   }
   for (const brew of game.brews || []) {
     const hero = game.heroes[brew.ownerSeat];
     if (!hero) continue;
     const ability = heroAbility(hero.def,0);
     // Reprieve stores its distinct slow strength in the cast and save.
-    // Resolve its original duration even if John upgraded while it ran.
+    // Resolve its original duration even if Hobb upgraded while it ran.
     const saved = ability.slow?.indexOf(brew.slow);
     const rank = saved>=0 ? saved : spellRank(hero,0);
     show(hero,brew,brew,brew.r,ability.dur?.[rank]);
