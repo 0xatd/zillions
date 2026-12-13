@@ -185,6 +185,7 @@ import { scenarioBrief } from './custom-map-catalog.js';
 import { scenarioTargets } from './scenario-orders.js';
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey, screenShakeLevel } from './keybinds.js';
+import { applyHeroPad, padAim, readHeroPad } from './hero-pad.js';
 import { aimPanGain, frameConquest, HeroCameraEdge } from './hero-camera.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
 import { pointerOrder, selectionOrders, unitsInBox, plotsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, SHAKE, bumpShake, stepCameraShake, armHitStop, tickHitStop, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
@@ -419,6 +420,7 @@ class App {
         }
       },
       onCast: (slot = 0) => this.tryCast(slot),
+      usingHeroPad: () => this._padActive,
       pendingSpell: () => this.pendingAbility,
       queuedSpell: () => this._earlyCast?.cmd.slot,
       onBotOpening: expected => {
@@ -1844,7 +1846,8 @@ class App {
     clearFieldMagic(this);
     this._heroRoute = null;
     this._earlyCast = null;
-    this._heroEdge = null;
+    this._heroEdge = this._padCast = this._heroPad = null;
+    this._padActive = false;
     delete this.canvas.dataset.order;
     this._hoverRival = null;
     for (const rec of this.buildingMeshes?.values() || []) {
@@ -10537,11 +10540,13 @@ class App {
         return this._aimRibbon;
       };
       const cursor = this._touchAim || (this._pointer?.in && this._pointer);
-      if (ab && (g.conquest || hero.key === 'nightshed') && cursor
-        && document.elementFromPoint(cursor.x, cursor.y) === this.canvas) {
-        const { input, target: point, approach, warning } = this._spellAim({
-          clientX: cursor.x, clientY: cursor.y, pointerType: this._touchAim ? 'touch' : 'mouse',
-        }, hero, ab, vision);
+      if (ab && (g.conquest || hero.key === 'nightshed') && (this._padCast || (cursor
+        && document.elementFromPoint(cursor.x, cursor.y) === this.canvas))) {
+        const { input, target: point, approach, warning } = this._padCast
+          ? this._padAim(hero,ab,this._padCast.aim,vision)
+          : this._spellAim({
+            clientX: cursor.x, clientY: cursor.y, pointerType: this._touchAim ? 'touch' : 'mouse',
+          }, hero, ab, vision);
         if (point) {
           if (ab.target === 'enemy') {
             const ink = approach ? 0xffbc51 : 0x72faff;
@@ -10936,9 +10941,13 @@ class App {
 
   // ---------------- input ----------------
 
-  _unitPointerHit(unit, e, rect) {
+  _unitAimPoint(unit) {
     const height = this.map.groundY(unit.x, unit.z) + this._lift(unit) + arsenalHeight(unit);
-    const world = new THREE.Vector3(unit.x, height + (unit.def.air ? .1 : unit.hero ? 1.3 : .9), unit.z);
+    return new THREE.Vector3(unit.x, height + (unit.def.air ? .1 : unit.hero ? 1.3 : .9), unit.z);
+  }
+
+  _unitPointerHit(unit, e, rect) {
+    const world = this._unitAimPoint(unit);
     const screen = world.clone().project(this.camera);
     if (screen.z < -1 || screen.z > 1) return null;
     const dx = e.clientX - rect.left - (screen.x + 1) * rect.width / 2;
@@ -10953,6 +10962,17 @@ class App {
     return { world, distance:Math.hypot(dx, dy) };
   }
 
+  _padAim(hero, ability, stick, vision = fogVisionSources(this.game)) {
+    const rect = this.canvas.getBoundingClientRect();
+    return padAim(this.game,hero,ability,vision,stick,unit => {
+      const world = this._unitAimPoint(unit);
+      const p = world.clone().project(this.camera);
+      if (Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z)) > 1) return null;
+      const x = rect.left + (1+p.x)*rect.width/2, y = rect.top + (1-p.y)*rect.height/2;
+      return document.elementFromPoint(x,y) === this.canvas ? world : null;
+    }, world => this._enemyBehindCover(world));
+  }
+
   _spellAim(e, hero, ability, vision, rect = this.canvas.getBoundingClientRect()) {
     return resolveSpellAim(this.game, hero, ability, vision, {
       touch: e.pointerType === 'touch',
@@ -10965,7 +10985,7 @@ class App {
 
   _cancelAim() {
     this.canvas.removeAttribute('data-aiming');
-    this._touchAim = null;
+    this._touchAim = this._padCast = null;
     this.pendingAbility = null;
     this._stepHint = null;
     setBannerAim(this.ui);
@@ -10982,7 +11002,9 @@ class App {
         this.ui.showFieldBanner(barrier, 'info', 1300);
         return this._cancelAim();
       }
-      const { input, target, warning } = this._spellAim(e, hero, ab, vision, rect);
+      const { input, target, warning } = !e && this._padCast
+        ? this._padAim(hero,ab,this._padCast.aim,vision)
+        : this._spellAim(e,hero,ab,vision,rect);
       if (!target) {
         const hint = warning?.hint || aimHint(ab);
         if (this.game.conquest && !quick) {
@@ -11014,6 +11036,11 @@ class App {
       queueMicrotask(() => this.pointerLock?.sync());
       if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open], #a-join-dialog[open], #hero-hall[open], #hero-teams[open], #war-orders[open], #field-scoreboard[open]')) return;
       const k = bindKey(e);
+      if (!e.repeat && this._padActive) {
+        this._padActive = false;
+        this._heroPad?.reset();
+        if (this._padCast && k !== 'escape') this._cancelAim();
+      }
       if (e.repeat) {
         const typing = e.target && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable);
         if (this.game && !typing) {
@@ -11263,6 +11290,11 @@ class App {
         coarse: !!window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches,
       }),
     });
+    window.addEventListener('pointerdown', () => {
+      if (this._padCast) this._cancelAim();
+      this._heroPad?.reset();
+      this._padActive = false;
+    },true);
     cv.addEventListener('pointerdown', (e) => {
       if (this.game?.conquest && !this.replay) {
         (this._heroEdge ||= new HeroCameraEdge()).commit({ x:e.clientX, y:e.clientY, in:true });
@@ -12172,12 +12204,18 @@ class App {
     if (isHeld(binds, this.keys, 'move_down')) dz += 1;
     if (isHeld(binds, this.keys, 'move_left')) dx -= 1;
     if (isHeld(binds, this.keys, 'move_right')) dx += 1;
-    const s = isHeld(binds, this.keys, 'sprint');
+    const pad = this.game.conquest && readHeroPad(this, editing || !!dx || !!dz);
+    if (pad) {
+      dx = pad.move.x;
+      dz = pad.move.z;
+    }
+    const s = !!pad?.sprint || isHeld(binds, this.keys, 'sprint');
     const last = this.lastDir;
     if (Math.abs(dx - last.x) > 0.001 || Math.abs(dz - last.z) > 0.001 || s !== last.s) {
       this.lastDir = { x: dx, z: dz, s };
       this.issue({ t: 'hdir', p: this.myPlayer, x: dx, z: dz, s });
     }
+    if (pad) applyHeroPad(this,pad);
   }
 
   // B with nothing selected: the nearest actionable plot within
@@ -12729,7 +12767,7 @@ class App {
       if (held('down', 'camera_down')) panZ += 1;
       if (held('left', 'camera_left')) panX -= 1;
       if (held('right', 'camera_right')) panX += 1;
-      if (feel.edgePan !== false && this._pointer?.in) {
+      if (!this._padActive && feel.edgePan !== false && this._pointer?.in) {
         const pan = this.game.conquest
           ? (this._heroEdge ||= new HeroCameraEdge()).pan(this._pointer, innerWidth, innerHeight, performance.now())
           : edgePanDelta(this._pointer.x, this._pointer.y, window.innerWidth, window.innerHeight);

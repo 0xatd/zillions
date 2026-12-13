@@ -403,6 +403,8 @@ enemy attack-moves onto that enemy and shows a red marker.
 | T | Change the nearest tower target rule |
 | Z | Drop the newest field item |
 | U | Conquest upgrades. Use arrows to choose, Enter to spend and Esc to close. On a controller use X, D-pad, A and B. Y opens ally calls. |
+| Left stick / right stick | Conquest movement / aim on a standard gamepad. Push fully to sprint at full health. Click left to dodge or right to pursue a visible enemy (hold if none is close). View recenters the camera. |
+| LB, RB, LT, RT | Conquest abilities, left to right. Hold and aim with the right stick, then release to cast. B cancels. Self casts fire on press. |
 | C | Character and equipment screen |
 | G | The Lattice |
 | Enter | Match chat (both sides) |

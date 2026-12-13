@@ -49,7 +49,7 @@ export function drillSteps(def, binds) {
   const entries = heroAbilityEntries(def);
   return drills[def.key].map(step => {
     const skill = entries.find(entry => entry.ability.key === step.key);
-    return { ...step, label:skill ? abilityKeyLabel(binds, skill.position) : 'Hit',
+    return { ...step, position:skill?.position, label:skill ? abilityKeyLabel(binds, skill.position) : 'Hit',
       name:skill?.ability.name || 'Basic attack' };
   });
 }

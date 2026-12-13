@@ -1,3 +1,4 @@
+import { shoulderLabels } from './hero-pad.js';
 import { loadBinds } from './keybinds.js';
 import { advanceDrill, drillSteps } from './hero-combos.js';
 import { xpForLevel } from './config.js';
@@ -92,7 +93,8 @@ export function mountPractice(app) {
       ui.practiceHint = 'Waiting for ' + steps[progress.pending[0]].name + ' to land · Retry for a fresh fight';
     } else {
       const seconds = progress.at ? ' · ' + Math.max(1, Math.ceil(progress.until - game.time)) + 's' : '';
-      ui.practiceHint = (progress.at + 1) + '/' + steps.length + ' · ' + step.label + ' · ' + step.hint + seconds;
+      const label = app._padActive ? (shoulderLabels[step.position] || 'Click right stick') : step.label;
+      ui.practiceHint = (progress.at + 1) + '/' + steps.length + ' · ' + label + ' · ' + step.hint + seconds;
     }
   };
   root.querySelector('#practice-fill').onclick = () => {

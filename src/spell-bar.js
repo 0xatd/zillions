@@ -4,6 +4,7 @@ import { abilityCooldown, abilityRequiredLevel, heroAbilityEntries } from './her
 import { spellCooldownBase, spellManaCost, spellRank } from './hero-spells.js';
 import { abilityKeyLabel, loadBinds } from './keybinds.js';
 import { CAST_AHEAD, castRestriction, isQuickCast } from './field-casting.js';
+import { shoulderLabels } from './hero-pad.js';
 import { spellCounter } from './spell-counters.js';
 import { spellEmblem } from './spell-emblems.js';
 import { currentStrength } from './spell-growth.js';
@@ -110,11 +111,11 @@ function makeTile(button, hero, entry) {
   return { button, entry, key, timer: button.querySelector('.spell-time'), meta: button.querySelector('.hud-ability-meta') };
 }
 
-function paintTile(row, hero, binds, pending, queued, game) {
+function paintTile(row, hero, binds, pending, queued, game, pad) {
   const { button, entry, key, timer, meta } = row;
   const state = spellStateForBar(hero, entry, pending, queued, game);
-  const binding = entry.ability.passive ? '' : abilityKeyLabel(binds, entry.position);
-  const quick = isQuickCast(hero, entry.slot);
+  const binding = entry.ability.passive ? '' : pad ? shoulderLabels[entry.position] : abilityKeyLabel(binds, entry.position);
+  const quick = !pad && isQuickCast(hero, entry.slot);
   const badge = state.counter?.badge ?? state.count;
   const deficit = state.state === 'low' ? Math.ceil(state.cost - (hero.spells?.mana ?? 0)) : 0;
   const rank = spellRank(hero, entry.slot);
@@ -272,7 +273,8 @@ export function createSpellBar(ui, hero) {
     const pending = ui.cb.pendingSpell?.();
     const binds = ui._binds || initialBinds;
     const queued = ui.cb.queuedSpell?.();
-    for (const row of rows) paintTile(row, hero, binds, pending, queued, ui._game);
+    const pad = ui.cb.usingHeroPad?.();
+    for (const row of rows) paintTile(row, hero, binds, pending, queued, ui._game, pad);
     if (!inspecting) return;
     if (!ui.overlayHidden()) dismiss();
     else if (inspecting.code !== inspecting.row.code) {

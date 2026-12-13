@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import { fieldTeam, guestPlayer } from '../src/briarford.js';
 import { buildShareReplay, replayShare, withGuestRecording } from '../src/share-replay.js';
+import { applyHeroPad, readHeroPad } from '../src/hero-pad.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { CONQUEST_ID, levelById, SIM_DT } from '../src/config.js';
@@ -16,7 +17,7 @@ function endpoints(){
  function method(name){
   const begin=src.search(new RegExp('^  (?:async )?'+name+'\\(','m'));
   const tail=src.slice(begin+1),end=tail.search(/\n  (?:async )?[A-Za-z_]\w*\(/);
-  const deps = { Date:clock, performance:clock, NET_STEP:2, guestPlayer, withGuestRecording, guestCommand, isHeld, document:{} };
+  const deps = { Date:clock, performance:clock, NET_STEP:2, guestPlayer, withGuestRecording, guestCommand, isHeld, readHeroPad, applyHeroPad, document:{} };
   return new Function(...Object.keys(deps),'return ({'+src.slice(begin,begin+1+end)+'\n}).'+name)(...Object.values(deps));
  }
  const guestPackets=[],share=[],hostPackets=[];
