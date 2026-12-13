@@ -252,6 +252,15 @@ function continuesAttack(hero, ability, x, z) {
   return dot > length2 && dot * dot >= .25 * length2 * (tx * tx + tz * tz);
 }
 
+// When two centers coincide an attack has no direction vector. Retain
+// the caster's last bearing on the same grid as a released projectile.
+export function fieldFacing(hero) {
+  return {
+    dx: simulationCoordinate(Math.sin(hero.facing || 0)),
+    dz: simulationCoordinate(Math.cos(hero.facing || 0)),
+  };
+}
+
 export function moveBySpell(game, hero, ability, effect) {
   const { x, z } = effect;
   const march = game.conquest && continuesAttack(hero, ability, x, z);

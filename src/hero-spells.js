@@ -5,7 +5,7 @@ import {
 import { slowGuard } from './conquest-control.js';
 import { scatterShards, veteranAttack } from './veteran-spells.js';
 import { emitCast, emitSpellHit, healTarget, spellSource } from './spell-events.js';
-import { strideTarget, takeStride } from './conquest-kits.js';
+import { fieldFacing, strideTarget, takeStride } from './conquest-kits.js';
 import { simulationCoordinate } from './simulation-coordinate.js';
 import { applyUnitBuff, FIELD_TIME_EPSILON, tickCombatTimer, unitBuffMod } from './combat-buffs.js';
 import { rivalCanEngage, unitSeat } from './castle-rival-combat.js';
@@ -626,8 +626,10 @@ export function spellAfterAttack(g,h,target,damage, origin = h, onHit = null) {
   }
   if (h.def.fractureDuration && !target.dead && target.hp > 0) markFracture(g, h, target, origin);
   const cleave=h.def.cleave;if(!cleave)return;
-  const distance=Math.sqrt(d2(h,target));if(distance<.001)return;
-  const dx=(target.x-h.x)/distance,dz=(target.z-h.z)/distance;
+  const distance = Math.sqrt(d2(h, target));
+  if (distance < .001 && !g.conquest) return;
+  const { dx, dz } = distance < .001 ? fieldFacing(h)
+    : { dx:(target.x - h.x) / distance, dz:(target.z - h.z) / distance };
   const splash = damage * value(cleave.share, spellRank(h, 3));
   let struck = false;
   for (const z of g.conquest ? spellOpponents(g, h) : g.zombies) {
@@ -640,7 +642,7 @@ export function spellAfterAttack(g,h,target,damage, origin = h, onHit = null) {
     if (!struck && g.conquest && z.hp < before) {
       struck = true;
       g.emit({ type:'groundstrike', ...spellSource(h, heroAbility(h.def, 3), 3),
-        x:target.x, z:target.z, fx:origin.x, fz:origin.z, radius:cleave.width, color:0xa1ddff });
+        x:target.x, z:target.z, fx:origin.x, fz:origin.z, dx, dz, radius:cleave.width, color:0xa1ddff });
     }
   }
 }
