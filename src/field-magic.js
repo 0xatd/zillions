@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { FIELD_PAINT, carriedField, castMotionSeconds } from './field-combat-art.js';
 import { drawWindup, drawProjectile, drawRelease, drawContact } from './field-attacks.js';
+import { fieldWidthScale } from './field-zones.js';
 import { reliefScout } from './field-marshal.js';
 import { drawActiveSpells, drawSpellCue } from './field-spells.js';
 import { hearingGain } from './audio-distance.js';
@@ -84,7 +85,7 @@ function liveShots(f, app, fx, hero) {
     const duration = shot.duration || released?.duration || Math.max(.08, Math.min(.45,
       Math.hypot(to.x-shot.fx,to.z-shot.fz) / (hero.def.projectileSpeed || 30)));
     const q = clamp01(1 - shot.t / duration);
-    drawProjectile(f,hero.key,from,to,q,rivalInView(app.game,hero),shot.serial);
+    drawProjectile(f,hero.key,from,to,q,rivalInView(app.game,hero),shot.serial,released?.focus);
   }
 }
 
@@ -171,7 +172,7 @@ export function consumeFieldEvent(app, e, vision) {
     const fx = fieldMagic(app);
     const from = handPoint(app,hero,origin,yaw,'muzzle');
     const shot = hero.attackShots?.find(s => s.serial === serial);
-    if (shot) fx.releases.set(shot,{from,duration:e.duration});
+    if (shot) fx.releases.set(shot,{from,duration:e.duration,focus:hero.spells?.aimT>0});
     record(fx,{...info,type:'release',p:from,yaw},.15);
     return true;
   }
@@ -183,20 +184,20 @@ export function consumeFieldEvent(app, e, vision) {
     }
     const duration = castMotionSeconds(ability);
     const rec = app.unitMeshes?.get(id);
-    if (rec && spell !== 'assassinate') rec.cast = { t:duration, dur:duration, kind:spell, targetX:e.targetX, targetZ:e.targetZ };
+    if (rec && spell !== 'assassinate' && spell!=='meridian') rec.cast = { t:duration, dur:duration, kind:spell, targetX:e.targetX, targetZ:e.targetZ };
     const p = ground(e.x,e.z);
     const aimed = e.targetX != null && (e.x !== e.targetX || e.z !== e.targetZ);
     const yaw = aimed ? Math.atan2(e.targetX-e.x,e.targetZ-e.z) : hero.facing;
     sound(p,'cast');
-    if (spell === 'assassinate' || spell === 'relay_step') return true; // drawn from live channel state
+    if (spell === 'assassinate' || spell === 'meridian' || spell === 'relay_step') return true; // drawn from live channel state
     if (spell==='cinder_fan' && !ability) return true;
     if (spell==='cinder_fan') {
       info.range = ability.range;
       info.halfAngle = ability.halfAngle;
     }
-    const muzzle = spell==='shrapnel' || spell==='bell_quake';
+    const muzzle = spell==='shrapnel' || spell==='bell_quake' || spell==='trueflight';
     const hand = handPoint(app,hero,p,yaw,muzzle ? 'muzzle' : 'ability');
-    if (spell === 'shrapnel' || spell === 'thorn_seed') {
+    if (spell === 'shrapnel' || spell === 'thorn_seed' || spell==='trueflight') {
       const fx = fieldMagic(app);
       const volley = hero.spells?.effects?.find(v=>v.key === spell && v.delay>0 && !fx.launch.has(v));
       if (volley) fx.launch.set(volley,hand);
@@ -223,7 +224,12 @@ export function consumeFieldEvent(app, e, vision) {
   let from = !hidden && e.fx != null && visible(e.fx,e.fz) ? ground(e.fx,e.fz,1.03) : null;
   const p = ground(x,z);
   const yaw = from ? heading(from,p) : 0;
-  if (from && spell === 'assassinate') from = handPoint(app,hero,ground(e.fx,e.fz),yaw,'muzzle');
+  if (e.type==='shot' && from && (spell==='assassinate' || spell==='meridian' || spell==='trueflight')) {
+    from = handPoint(app,hero,ground(e.fx,e.fz),yaw,'muzzle');
+    const rec = app.unitMeshes?.get(id);
+    if (rec && !hero.dead && spell!=='trueflight') rec.channelShot = {t:.31,yaw};
+  }
+  if (e.type==='shot') info.height = (target ? 1.26 : .81)+(e.targetAirHeight || 0);
   const fx = fieldMagic(app);
   if (e.type === 'heroimpact' || e.type === 'spellhit') {
     const basic = e.type === 'heroimpact';
@@ -333,9 +339,10 @@ export function consumeFieldEvent(app, e, vision) {
 function channelBeats(app, fx, hero, visible) {
   for (const e of hero.spells?.effects || []) {
     const bell = e.key==='bell_quake';
-    if (!bell && (e.key!=='assassinate' || !e.channel || e.delay<=0)) continue;
+    const lens = e.key==='meridian';
+    if (!bell && ((!lens && e.key!=='assassinate') || !e.channel || e.delay<=0)) continue;
     const beat = bell ? (e.t<=.5 ? 2 : e.t<=1 ? 1 : 0)
-      : e.delay < .28 ? 2 : e.delay < 1.06 ? 1 : 0;
+      : e.delay < (lens ? .23 : .28) ? 2 : e.delay < (lens ? .74 : 1.06) ? 1 : 0;
     const prior = fx.channels.get(e);
     fx.channels.set(e,beat);
     if (prior == null || beat <= prior || !visible(hero.x,hero.z)) continue;
@@ -382,11 +389,12 @@ export function syncFieldMagic(app, visible) {
   const fx = fieldMagic(app), f = fx.strokes;
   fx.audio.prepare(app.audio,app.myHero()?.key);
   f.begin(app,visible);
+  f.lineScale = fieldWidthScale(app);
   f.crowded = crowded(f,game,fx.queue);
   if (f.crowded) f.low = true;
   for (const hero of game.heroes) {
     if (!FIELD_PAINT[hero.key] || hiddenByWeave(game,hero)) continue;
-    if (!hero.dead && (hero.key==='sniper' || hero.key==='torren')) channelBeats(app,fx,hero,visible);
+    if (!hero.dead && (hero.key==='sniper' || hero.key==='torren' || hero.key==='alexander')) channelBeats(app,fx,hero,visible);
     if (!hero.dead && hero.attack && visible(hero.x,hero.z)) {
       const pos = f.floor(hero.x,hero.z,0);
       const hand = handPoint(app,hero,pos,hero.facing,'muzzle');

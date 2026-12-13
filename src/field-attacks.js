@@ -1,5 +1,6 @@
 // Anticipation comes from the attack clock, flight from the live shot, and
 // contact only from the impact event. Cancelling a draw leaves no missile.
+import { brassBolt, cockBow, splitBolt } from './field-compass.js';
 import { clawCut, warmClaws } from './field-kiln.js';
 import { silkDart, silkDraw, silkImpact } from './field-silk.js';
 import { liftMaul, swingMaul } from './field-bell.js';
@@ -26,6 +27,7 @@ export function drawWindup(f, hero, hand, t, rigged = false, offhand = null) {
   if (!paint) return;
   const a = hero.facing, q = f.reduced ? .5 : t;
   const alpha = .24 + .76 * t;
+  if (hero.key==='alexander') return cockBow(f,hand,a,q,alpha,hero.spells?.aimT>0);
   if (hero.key==='kesh') return warmClaws(f,hand,a,q,alpha,hero.spells?.heat || 0);
   if (hero.key==='vesper') return silkDraw(f,hand,a,q,alpha);
   if (hero.key==='torren') return liftMaul(f,hand,a,q,alpha);
@@ -146,7 +148,8 @@ export function wing(f, root, a, side, size, paint, alpha) {
 
 export { blossom } from './field-grove.js';
 
-function projectileHead(f, key, p, a, paint, q) {
+function projectileHead(f, key, p, a, paint, q, focus) {
+  if (key==='alexander') return brassBolt(f,p,a,focus);
   if (bow.has(key)) return fletched(f,key,p,a,paint);
   if (key === 'scott') return splinteredStone(f,p,a,paint);
   const turn = f.reduced ? 0 : q * TAU;
@@ -181,7 +184,7 @@ function projectileHead(f, key, p, a, paint, q) {
   }
 }
 
-export function drawProjectile(f, key, from, to, q, hostile, serial) {
+export function drawProjectile(f, key, from, to, q, hostile, serial, focus = false) {
   const paint = fieldShot(key,hostile);
   const yaw = heading(from,to);
   const arc = paint.arc * (f.reduced ? .33 : 1);
@@ -216,7 +219,7 @@ export function drawProjectile(f, key, from, to, q, hostile, serial) {
   const floor = f.floor(p.x,p.z,.15);
   glow(f,floor,long ? .47 : .77,paint.main,.29,true);
   glow(f,p,long ? .42 : .75,paint.main,key==='tiger' || key==='rowan' || key==='iska' || key==='vesper' ? .31 : .51);
-  projectileHead(f,key,p,yaw,paint,q);
+  projectileHead(f,key,p,yaw,paint,q,focus);
 }
 
 function meleeArc(f, cue, t) {
@@ -265,6 +268,7 @@ export function drawContact(f, cue, t) {
   glint(f,p,size * (.36 + .37 * alpha),strong ? 0xffbb35 : col.light,alpha,serial * .31);
   splinters(f,p,col,t,strong ? 15 : 9,size * 1.42,size*.86,serial);
   if (key === 'sniper') rangerHit(f,cue,t,alpha);
+  else if (key === 'alexander') splitBolt(f,cue,t,alpha);
   else if (key === 'vesper') silkImpact(f,p,t,alpha);
   else if (key === 'tiger') starHit(f,p,t,alpha);
   else if (key === 'iska') breakIce(f,p,t,alpha);

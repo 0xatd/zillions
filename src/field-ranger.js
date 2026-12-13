@@ -201,7 +201,7 @@ export function hawkeye(f, from, target, t, hostile) {
     const begin = between(from,target,i/n);
     const end = between(from,target,(i+.43+.5*t)/n);
     if (!f.visible(begin.x,begin.z) || !f.visible(end.x,end.z)) continue;
-    const w = .027+.034*t;
+    const w = (.027+.034*t)*(f.lineScale || 1);
     streak(f.ink,begin,end,w+.023,amber.shade,alpha*.74,w+.023);
     streak(f.ink,begin,end,w,color,alpha,w,amber.light);
     if (i%3===1 && t>.62 && !f.reduced) {
