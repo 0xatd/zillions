@@ -40,3 +40,19 @@ export function aimPanGain(dx, dz, distance, aspect) {
   const drift = Math.hypot(dx,dz);
   return drift > free ? (drift - free) / drift : 0;
 }
+
+// In portrait the lower deck and its upgrade prompt consume the bottom
+// 280 px. Keep the focus above that deck even at 320 × 568. Apply a lens
+// shift so the map plane, pointer rays and projected labels agree. Do not
+// move the field when a prompt opens or while the player is aiming.
+export function frameConquest(camera, width, height, active) {
+  const raised = active && width <= 760 && height > 500;
+  const view = camera.view;
+  if (!raised) {
+    if (view?.enabled) camera.clearViewOffset();
+    return;
+  }
+  const lift = Math.min(64, Math.round(height * .11));
+  if (!view?.enabled || view.width !== width || view.height !== height || view.offsetY !== lift)
+    camera.setViewOffset(width,height,0,lift,width,height);
+}

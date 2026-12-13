@@ -185,7 +185,7 @@ import { scenarioBrief } from './custom-map-catalog.js';
 import { scenarioTargets } from './scenario-orders.js';
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey, screenShakeLevel } from './keybinds.js';
-import { aimPanGain, HeroCameraEdge } from './hero-camera.js';
+import { aimPanGain, frameConquest, HeroCameraEdge } from './hero-camera.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
 import { pointerOrder, selectionOrders, unitsInBox, plotsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, SHAKE, bumpShake, stepCameraShake, armHitStop, tickHitStop, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
 import { heroKeyIntent } from './hud-commands.js';
@@ -12636,6 +12636,7 @@ class App {
     // Three should scale the drawing buffer without pinning the hit area.
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
+    frameConquest(this.camera,w,h,this.game?.conquest);
     this.camera.updateProjectionMatrix();
     this.tacticalVisuals.resize(w, h);
   }
@@ -12708,6 +12709,7 @@ class App {
   }
 
   _updateCamera(dt) {
+    frameConquest(this.camera,innerWidth,innerHeight,this.game?.conquest);
     if (!this.game) return;
     if (this._camDistTarget != null) {
       this.camDist += (this._camDistTarget - this.camDist) * (1 - Math.exp(-8 * dt));

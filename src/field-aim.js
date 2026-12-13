@@ -56,7 +56,7 @@ function strideWarning(game, hero, ability, input) {
     else stop = mid;
   }
   return { hit:{ x:hero.x + dx * start, z:hero.z + dz * start },
-    hint:'Path blocked. Aim before the cross or to one side.' };
+    hint:'Path blocked. Aim short of the ×.' };
 }
 
 export function aimHint(ability) {
