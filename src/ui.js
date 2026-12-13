@@ -1,5 +1,6 @@
 import { updateConquestDeck } from './conquest-deck.js';
 import { chatSender, hiddenPlayer, protectChatLine, restorePlayers } from './player-comfort.js';
+import { atHomeKeep } from './conquest.js';
 import { drawBanners, updateBanners } from './conquest-hud.js';
 import { paintCaptain, battleRole, bannerHero, bannerName, fieldTeam } from './briarford.js';
 import { conquestResultsHtml } from './conquest-results.js';
@@ -4137,9 +4138,18 @@ export class UI {
       q('#a-lvl').textContent = h.dead ? `☠️ ${Math.ceil(h.reviveT)}s` : `Match Lv ${h.level}`;
       q('#a-hp').style.width = `${Math.max(0, (h.hp / h.maxHp) * 100)}%`;
       q('#hud-hp-text').textContent = `${Math.max(0,Math.ceil(h.hp))} / ${Math.ceil(h.maxHp)} HP`;
-      q('#hud-resource-fill').parentElement.hidden = !h.def.mana;
-      q('#hud-resource-text').textContent = h.def.mana ? `${Math.floor(h.spells?.mana ?? h.def.mana)} ${h.def.resource || 'MP'}` : '';
-      q('#hud-resource-fill').style.width = h.def.mana ? `${Math.max(0,Math.min(100,(h.spells?.mana ?? h.def.mana)/h.def.mana*100))}%` : '0%';
+      const bar = q('#hud-resource-fill'), value = q('#hud-resource-text');
+      const capacity = h.def.mana || 0, mana = h.spells?.mana ?? capacity;
+      const charging = mana < capacity && atHomeKeep(game, h, p);
+      const explanation = !game.conquest || !capacity ? ''
+        : charging ? 'At the Keep · Restoring 4% extra mana each second'
+        : 'Move within 10 tiles of your Keep to recover mana faster';
+      bar.parentElement.hidden = !capacity;
+      bar.parentElement.classList.toggle('recovering', charging);
+      value.classList.toggle('recovering', charging);
+      if (value.title !== explanation) bar.parentElement.title = value.title = explanation;
+      value.textContent = capacity ? Math.floor(mana) + ' ' + (h.def.resource || 'MP') + (charging ? ' ↑' : '') : '';
+      bar.style.width = capacity ? Math.max(0, Math.min(100, mana / capacity * 100)) + '%' : '0%';
       q('#a-hp').parentElement.classList.toggle('critical', !h.dead && h.hp / h.maxHp <= 0.25);
       const need = xpForLevel(h.level);
       q('#a-xp').style.width = h.level >= HERO_MAX_LEVEL ? '100%' : `${(h.xp / need) * 100}%`;

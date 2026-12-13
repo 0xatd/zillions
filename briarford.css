@@ -414,3 +414,13 @@ body:has(#game[data-order=aim]) #lock-cursor.on {
   background-image:url("assets/menu/point-cast.svg"); margin:-16px 0 0 -16px
 }
 .hero-standard.enemy.targetable {outline:2px solid #ffc477; box-shadow:0 0 9px #e65542}
+
+/* The Keep bonus is positional. Show it even when the narrow HUD hides MP. */
+#ui.conquest-match #command-deck.armored-console #hud-resource-text.recovering { color:#7efbea }
+#ui.conquest-match #command-deck.armored-console .hud-resource.recovering {
+  border-color:#81dace;
+  box-shadow:0 0 5px #62d9c65e;
+}
+#ui.conquest-match #command-deck.armored-console .hud-resource.recovering i {
+  background:linear-gradient(#b5fffa, #39b4bd);
+}

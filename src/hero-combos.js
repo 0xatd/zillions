@@ -11,9 +11,9 @@ const hit = hint => ({ type:'heroimpact', hint });
 export const drills = {
   sniper: [cast('shrapnel','Rain on the guards'), cast('windstep','Step back'), strike('assassinate','Hold still for Hawkeye')],
   alexander: [strike('trueflight','Stagger a rival'), cast('grenade','Vault back'), cast('glass_sight','Extend your reach')],
-  tynor: [hit('Mark a foe with an attack'), cast('phase_brake','Place Stasis'), strike('faultline','Back up and hit the mark', true)],
+  tynor: [hit('Mark a foe'), cast('phase_brake','Place Stasis'), strike('faultline','Back up and hit the mark', true)],
   scott: [cast('stonebound','Leap into a crowd'), hit('Fire the primed shot'), cast('hammer','Use Earthfall up close')],
-  sven: [strike('storm_hammer','Stun a foe'), cast('warcry','Use Stand Fast'), hit('Land a basic attack')],
+  sven: [strike('storm_hammer','Stun a foe'), cast('warcry','Use Stand Fast'), hit('Strike with your blade')],
   turtle: [cast('bastion','Rush into the fight'), cast('fortify','Draw attacks'), cast('iron_circle','Shield the group')],
   axe: [cast('battle_hunger','Curse a foe'), cast('berserkers_call','Draw the crowd'), strike('culling_blade','Hit a weakened foe')],
   torren: [strike('horn_rush','Rush through a foe'), cast('iron_fleece','Brace for hits'), cast('bell_quake','Call the crowd to you')],
@@ -23,12 +23,12 @@ export const drills = {
   tiger: [cast('dread_well','Group the guards'), cast('stillpoint','Stun the group'), strike('rift_lance','Hit them with Rift Lance')],
   lina: [cast('light_strike_array','Set a Sun Seal'), strike('dragon_slave','Hit with Wildfire'), cast('laguna_blade','Finish with Skyfire')],
   iska: [strike('rime_lance','Chill a foe'), strike('ice_break','Freeze a chilled foe', true)],
-  rowan: [cast('thorn_seed','Plant beneath a foe'), hit('Hit to grow the patch'), strike('wild_bloom','Land Wild Bloom')],
+  rowan: [cast('thorn_seed','Plant beneath a foe'), hit('Grow the patch'), strike('wild_bloom','Land Wild Bloom')],
   nightshed: [strike('phase_brake','Roll the tide at a foe'), strike('faultline','Burst a venom mark', true)],
   draco: [cast('relief_column','Call in scouts'), cast('relay_field','Bless the wave'), cast('relay_step','Move to friendly ground')],
   aaron: [cast('summon','Call a sentinel'), cast('still_ward','Set a ward nearby'), cast('mending_pulse','Mend your allies')],
   john: [cast('brew','Spill Reprieve'), hit('Strike from the puddle'), cast('barrel_roll','Roll a keg through the fight')],
-  vesper: [hit('Spin thread with an attack'), cast('moon_stitch','Spend the thread'), cast('silk_stream','Aim across both teams')],
+  vesper: [hit('Spin a thread'), cast('moon_stitch','Spend the thread'), cast('silk_stream','Aim across both teams')],
 };
 
 function matches(step, event, hero) {

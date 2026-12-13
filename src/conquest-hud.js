@@ -1,6 +1,6 @@
 import { ESCORT_DISTANCE } from './field-orders.js';
 import { SIDE_NAMES } from './briarford.js';
-import { CAPTURE_SECONDS, WAVE_SECONDS } from './conquest.js';
+import { CAPTURE_SECONDS, WAVE_SECONDS, atHomeKeep } from './conquest.js';
 import { calledPost, orderedPostRoute, readBannerPad } from './conquest-calls.js';
 
 // Ownership, flag timers and the two fixed Keeps are public objectives.
@@ -273,6 +273,7 @@ export function updateBanners(ui, game, seat, controlling, active = true, rally 
   }
   const request = marked && (marked.id === -2 ? 'Siege ' : marked.id === -1 ? 'Defend ' : 'Help at ') + marked.name;
   const escort = controlling && !hero.dead && escortAdvice(game,seat,team);
+  const resting = hero.spells?.mana < hero.def?.mana && atHomeKeep(game, hero, seat);
   const note = calling() ? 'Choose Defend, Siege or a post. Repeat an ally’s call to agree.'
     : !controlling ? 'A post sends troops every ' + WAVE_SECONDS + 's. The last Keep standing wins.'
     : !canOrder ? 'Destroy the enemy Keep to win.'
@@ -284,12 +285,14 @@ export function updateBanners(ui, game, seat, controlling, active = true, rally 
     : hero.dead ? 'Return in ' + Math.ceil(hero.reviveT) + 's · You can still call your ally.'
     : ui.practiceHint ? ui.practiceHint
     : ui.conquestNews?.game === game && ui.conquestNews.until > game.time ? ui.conquestNews.text
+    : resting && hero.spells.mana < hero.def.mana * .9 ? 'At the Keep · Recover 4% extra mana each second.'
     : escort ? escort
     : hero.raidSeat != null ? 'Stay with your wave. The towers cover the Keep.'
     : near < 6 && nearest.contested ? 'Clear rival heroes from the circle to capture.'
     : near < 6 && nearest.guards ? 'Defeat the guards to unlock the banner.'
     : near < 6 && nearest.owner !== team ? 'Stay inside the ring for five seconds.'
     : sites.filter(s => s.owner === team).length >= 2 ? 'Siege their Keep with your waves, or protect your banners.'
+    : !resting && hero.spells?.mana < hero.def?.mana * .1 ? 'Low mana · Return to your Keep to recharge faster.'
     : hero.orderKind && game.time < 24 ? 'Clear the guards. Hold the circle for five seconds.'
     : game.time < 10 ? 'Select Crossroads to send your hero into battle.'
     : game.time < 24 ? 'South is quickest. North has more guards and rewards.'
