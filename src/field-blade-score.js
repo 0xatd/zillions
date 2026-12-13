@@ -107,3 +107,91 @@ export const ravenScore = {
     },
   },
 };
+
+// Nix's thrown crescents beat faster than Corvin's paired blades. A
+// second swirl and ringing overtone distinguish the primed Ambush.
+function crescent(s,at,hz,gain) {
+  for (const t of [0,.054,.107]) {
+    s.air(at+t,.088,gain,1428,4748,.032,3.17);
+    s.air(at+t+.031,.062,gain*.61,3386,913,.021,2.71);
+  }
+  s.ring(at+.018,.267,gain*.91,hz,8.13,.019);
+  s.ring(at+.034,.14,gain*.61,hz*1.347,15.75,.008);
+}
+
+export function moonRelease(s) {
+  crescent(s,.003,1037,.069);
+  s.pluck(0,.142,.084,419,.964);
+}
+
+export function moonContact(s) {
+  knife(s,.006,.107,1174);
+  s.thud(.002,.173,.113,146);
+  s.air(.024,.132,.063,2516,304,.011,2.78);
+}
+
+function snare(s,split) {
+  s.thud(.006,.289,.154,124);
+  s.air(.004,.381,.074,2398,433,.044,1.89);
+  s.knock(.023,.183,.113,246);
+  s.pluck(.057,.241,.142,164,.983);
+  for (const [at,hz] of [[.081,540],[.116,411],[.148,297]]) {
+    s.knock(at,.113,.078,hz);
+    s.air(at,.069,.049,hz*6,hz,.001,1.91);
+  }
+  if (split) {
+    for (const [at,hz] of [[.164,329],[.208,494],[.233,659],[.274,830]]) {
+      s.pluck(at,.319,.096,hz,.99);
+      s.ring(at+.008,.369,.043,hz*1.503,6.21,.011);
+    }
+    s.air(.187,.417,.057,483,2718,.158,2.63);
+  }
+}
+
+export const weaveScore={
+  weave:{
+    cast(s) {
+      s.air(0,.451,.072,4514,293,.069,3.54);
+      s.air(.053,.472,.071,1251,231,.157,2.79);
+      s.tone(.023,.214,.087,496,146,.009);
+      s.ring(.107,.43,.046,277,5.6,.128);
+    },
+    strike(s) {
+      s.air(.004,.189,.077,4249,721,.016,2.48);
+      knife(s,.003,.074,1318);
+      s.tone(0,.151,.116,732,117,.009);
+    },
+  },
+  nightthorn:{
+    cast(s) {
+      crescent(s,0,739,.061);
+      s.pluck(.031,.296,.134,185,.983);
+      s.air(.084,.357,.061,2163,223,.127,3.49);
+      s.ring(.107,.474,.059,277,3.18,.064);
+      s.ring(.129,.458,.048,554,4.41,.093);
+    },
+  },
+  ambush:{
+    release(s) {
+      crescent(s,.002,880,.061);
+      crescent(s,.077,1331,.063);
+      s.knock(.003,.158,.113,344);
+      s.air(.031,.183,.067,3481,718,.017,1.61);
+    },
+    contact(s) {
+      moonContact(s);
+      s.thud(.063,.217,.134,87);
+      knife(s,.068,.097,739);
+    },
+  },
+  briar_snare:{
+    cast(s) {
+      s.pluck(0,.318,.144,277,.981);
+      s.pluck(.073,.243,.117,369,.97);
+      s.air(.026,.334,.072,465,3038,.156,3.17);
+      s.air(.167,.289,.061,2736,621,.086,3.42);
+    },
+    strike:s=>snare(s,false),
+    split:s=>snare(s,true),
+  },
+};

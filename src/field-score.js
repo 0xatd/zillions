@@ -1,6 +1,6 @@
 import { kilnScore, clawRelease, clawContact } from './field-ember-score.js';
 import { silkScore, silkRelease, silkContact } from './field-silk-score.js';
-import { ravenScore, talonRelease, talonContact } from './field-blade-score.js';
+import { moonRelease, moonContact, ravenScore, talonRelease, talonContact, weaveScore } from './field-blade-score.js';
 import { groveScore, thornRelease, thornContact } from './field-garden-score.js';
 import { ramScore, maulRelease, maulContact, shieldScore, swordRelease, swordContact } from './field-iron-score.js';
 import { frostScore, spindleRelease, spindleContact, starScore, starRelease, starContact } from './field-arcane-score.js';
@@ -51,16 +51,9 @@ export const fieldScore = {
   },
   danny: {
     chord: [370,554,659],
-    release(s) {
-      s.wind(0,.082,.177,1460,3370,.009);
-      s.wind(.036,.097,.12,1640,762,.017);
-      s.bell(.012,.125,.061,1110,2.3);
-    },
-    contact(s) {
-      s.wind(0,.091,.19,3220,1560);
-      s.tone(.003,.086,.075,566,251);
-      s.bell(.015,.104,.039,1400);
-    },
+    spells: weaveScore,
+    release: moonRelease,
+    contact: moonContact,
   },
   tiger: {
     chord: [147,220,349],

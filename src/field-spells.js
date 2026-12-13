@@ -3,6 +3,7 @@ import {
   TAU, between, clamp01, glint, glow, heading, lift, offset, out, shard, streak, sweep, variation,
 } from './field-strokes.js';
 import { flame, splinters, wing } from './field-attacks.js';
+import { boundBriar, flyingBriar, nightthorn, partVeil, splitSnare, theWeave, weaveCut } from './field-weave.js';
 import { burstCompass, compassAim, compassStrike, glassSight, openSight, vault } from './field-compass.js';
 import { breatheFire, caldera, catchHeat, kilnHeart, scorch, vent } from './field-kiln.js';
 import { moonPulse, moonStitch, silkField, silkImpact, silverThread, spinSilk, trailSilk } from './field-silk.js';
@@ -190,6 +191,11 @@ function bolt(f, target, e, ab, paint, hostile) {
 function targetSpell(f, game, hero, e, ab, paint, hostile, muzzle) {
   const target = game.units.find(u=>u.id===e.targetId) || game.zombies.find(u=>u.id===e.targetId);
   if (!target || target.dead || hiddenByWeave(game,target) || !f.visible(target.x,target.z)) return;
+  if (e.key==='nightthorn') return nightthorn(f,target,e);
+  if (e.key==='briar_snare') {
+    const to=f.floor(target.x,target.z,(target.hero ? 1.11 : .76)+(target.def?.airHeight || 0));
+    return flyingBriar(f,muzzle(hero,e,to),to,e,ab);
+  }
   if (e.key==='dusk_fall') {
     const foot = f.floor(target.x,target.z,.21+(target.def?.airHeight || 0));
     return duskMark(f,foot,e,ab,hostile);
@@ -239,7 +245,7 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
         marshalCall(f,game,hero,e,ab,hostile);
         continue;
       }
-      if (e.kind === 'bolt' || e.kind === 'cull' || e.kind === 'curse') {
+      if (e.kind === 'bolt' || e.kind === 'cull' || e.kind === 'curse' || e.kind==='snare') {
         targetSpell(f,game,hero,e,ab,paint,hostile,muzzle);
         continue;
       }
@@ -268,7 +274,7 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
     if (hero.spellBuffs || viewer?.key==='iska') winterTouch(f,hero,game.heroes,game.time,viewer);
     if (hero.spellBuffs) {
       armorBadge(f,hero,hostile);
-      bindRoot(f,hero);
+      if (!boundBriar(f,hero,game.heroes)) bindRoot(f,hero);
       ironGuard(f,hero);
       trailSilk(f,hero);
       for (const name in hero.spellBuffs) {
@@ -279,7 +285,8 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
           calledTo(f,hero,caller,effect.t);
       }
     }
-    if (hero.key==='alexander' && spells?.aimT>0) glassSight(f,hero,hostile);
+    if (hero.key==='danny' && hero.weaveT>0) theWeave(f,hero);
+    else if (hero.key==='alexander' && spells?.aimT>0) glassSight(f,hero,hostile);
     else if (hero.key==='turtle' && hero.fortifyT>0) spines(f,hero,hostile);
     else if ((hero.fortifyT>0 && hero.key!=='torren') || spells?.aimT>0 || hero.weaveT>0) {
       const q = f.floor(hero.x,hero.z,.57);
@@ -323,6 +330,8 @@ function strike(f,cue,t,alpha) {
   switch (spell) {
     case 'iron_circle':
       return ironPulse(f,cue,t,alpha);
+    case 'briar_snare':
+      return splitSnare(f,cue,t,alpha);
     case 'kiln_heart':
       return kilnHeart(f,cue,t,alpha);
     case 'light_strike_array': {
@@ -429,6 +438,7 @@ function spellStart(f,cue,t,alpha) {
   const { p,hand,yaw,spell,paint } = cue;
   const c = lift(p,.31);
   const r = cue.radius || 2.5;
+  if (cue.key==='danny') return partVeil(f,cue,t,alpha);
   if (cue.key==='alexander') return openSight(f,cue,t,alpha);
   if (cue.key==='kesh') return breatheFire(f,cue,t,alpha);
   if (cue.key==='vesper') return spinSilk(f,cue,t,alpha);
@@ -468,10 +478,6 @@ function spellStart(f,cue,t,alpha) {
     case 'gods_strength':
       for (const side of [-1,1]) wing(f,lift(c,.61),yaw,side,1.73,paint,alpha);
       return;
-    case 'weave':
-      for (const side of [-1,1])
-        sweep(f,lift(c,.42),yaw+side*(1.1+t*1.4),side*1.83,1.49-.62*t,.28,paint,alpha,.38,-.28);
-      return;
   }
   if (!f.reduced) splinters(f,hand,paint,t,6,.92,.49,3,yaw,1.48);
 }
@@ -480,6 +486,7 @@ export function drawSpellCue(f,cue,age,heroes) {
   const { p, type, paint, spell } = cue;
   const alpha = 1-age*age;
   const t = f.reduced ? .32 : out(age);
+  if (type==='weavehit') return weaveCut(f,p,t,alpha);
   if (type==='heat') return catchHeat(f,cue,t,alpha);
   if (type==='groundstrike' && spell==='caldera') return vent(f,cue,age,alpha);
   if (type==='spellhit' && cue.key==='kesh') return scorch(f,p,t,alpha);
