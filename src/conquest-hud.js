@@ -1,3 +1,4 @@
+import { heroAbility } from './hero-abilities.js';
 import { ESCORT_DISTANCE } from './field-orders.js';
 import { bannerName, SIDE_NAMES } from './briarford.js';
 import { CAPTURE_SECONDS, WAVE_SECONDS, atHomeKeep, keepHealWait, keepHealRate } from './conquest.js';
@@ -301,6 +302,7 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
     : danger ? ui.conquestAlarm.text + (hero.dead ? ' Return in ' + Math.ceil(hero.reviveT) + 's.' : '')
     : rally ? 'Rally camp troops · Choose ground, a post or a Keep. Press Rally again to cancel.'
     : attack && !hero.dead ? 'Attack-move · Choose ground, a foe or the minimap. Esc cancels.'
+    : hero.spells?.approach && !hero.dead ? 'Moving to cast ' + heroAbility(hero.def,hero.spells.approach.slot).name + ' · Esc cancels.'
     : marked && ping.ack && ping.until - game.time > 8 ? 'Agreed · ' + request
     : marked && !ping.ack && ping.player !== seat ? 'Ally call · ' + request
     : marked && ping.until - game.time > 9 ? 'Called ally · ' + request

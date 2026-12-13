@@ -1,5 +1,6 @@
 import { heroAbility, abilityCooldown } from './hero-abilities.js';
-import { spellManaCost, spellTarget } from './hero-spells.js';
+import { approachPoint } from './cast-approach.js';
+import { combatTarget, spellManaCost, spellTarget } from './hero-spells.js';
 import { unitBuffMod } from './combat-buffs.js';
 
 // Keys affect keyboard shortcuts only. Clicking or tapping a spell still
@@ -38,6 +39,7 @@ export function recheckCast(game, hero, request, now) {
   if (castWait(hero,cmd.slot) > 0) return null;
   if (targeted(ability)) {
     const target = spellTarget(game,hero,ability,cmd);
+    if (!target && cmd.stepIn) return !!approachPoint(game,hero,ability,combatTarget(game,hero,cmd.id));
     if (!target || (ability.target === 'enemy' && target.weaveT > 0)) return false;
   }
   return true;

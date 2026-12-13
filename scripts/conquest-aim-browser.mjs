@@ -33,7 +33,7 @@ try {
       hero.abilCd = 0;
       hero.spells.mana = hero.def.mana;
       hero.spells.effects = [];
-      Object.assign(hero, { x: crowded ? 35 : 39, z: 40.5 });
+      Object.assign(hero, { x: crowded === 'step' ? 31.5 : crowded ? 35 : 39, z: 40.5 });
       Object.assign(foe, { x: 40.5, z: 40.5 });
       Object.assign(ally, { x: crowded ? 41 : 20, z: 40.5 });
       a.focus.set(foe.x, a.map.groundY(foe.x, foe.z), foe.z);
@@ -46,7 +46,7 @@ try {
       const point = u => a._projectSelectionPoint(u.x, u.z, 1.3, a.canvas.getBoundingClientRect());
       const f = point(foe), b = point(ally);
       // Inside enemy snap range but a little closer to the ally.
-      const x = Math.round(crowded ? .4 * f.x + .6 * b.x : f.x);
+      const x = Math.round(crowded === true ? .4 * f.x + .6 * b.x : f.x);
       const y = Math.round(f.y);
       if (document.elementFromPoint(x, y) !== a.canvas) throw Error('HUD obscures the target');
       return { x, y };
@@ -139,6 +139,44 @@ try {
   assert.ok(await page.evaluate(() => __app._heroIsOnlySelection()));
   console.log('Desktop focus, spell reticle, ordinary and quick casts, stealth, stun and attack-move passed');
 
+  const walk = await stage('step');
+  const amber = () => page.evaluate(() => {
+    const a = __app, foe = a.game.heroes[2];
+    a._updateCombatCues();
+    return a._combatCues.some(m => m.visible && m.position.x === foe.x && m.position.z === foe.z
+      && m.material.color.getHex() === 0xffbc51);
+  });
+  await ability.click();
+  await page.mouse.move(walk.x,walk.y);
+  assert.ok(await amber(), 'an amber walk preview on the foe');
+  assert.match(await advice.innerText(), /Step into range/);
+  await page.mouse.move(walk.x - 120,walk.y);
+  assert.equal(await amber(), false);
+  assert.doesNotMatch(await advice.innerText(), /Step into range/);
+  await page.mouse.move(walk.x,walk.y);
+  assert.ok(await amber());
+  if (process.env.QA_OUTPUT) {
+    await page.evaluate(() => __app.tacticalVisuals.render());
+    await page.screenshot({path: process.env.QA_OUTPUT + '/amber.jpg'});
+  }
+  await page.mouse.click(walk.x,walk.y);
+  assert.deepEqual((await orders()).at(-1), {...expected, stepIn:true});
+  await redraw();
+  assert.match(await advice.innerText(), /Moving to cast Thunderclap/);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => __app.myHero().orderKind),'stop');
+  await stage('step');
+  await page.mouse.move(walk.x,walk.y);
+  await page.keyboard.press('q');
+  await page.mouse.click(walk.x,walk.y);
+  assert.ok(await page.evaluate(() => {
+    const a=__app,g=a.game,h=a.myHero();
+    g.exec({t:'hhalt',k:'stop',p:2});
+    if (!h.spells.approach || h.abilCd>0) return false;
+    for (let i=0;i<45 && !h.abilCd;i++) g.update(1/30);
+    return !h.spells.approach && h.abilCd>0 && h.x>=33.5;
+  }), 'cast only upon reaching range');
+  console.log('Amber preview, cancellation and cast on arrival passed');
   const cdp = await page.context().newCDPSession(page);
   const finger = (type, point) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] });
   for (const [width, height] of [[390, 844], [844, 390], [568, 320], [320, 656]]) {
@@ -193,7 +231,14 @@ try {
     assert.equal(await pending(), null);
     assert.doesNotMatch(await advice.innerText(), /Thunderclap/);
     assert.equal((await orders()).length, start + 2);
-    console.log(width, height, 'touch tap, slide, HUD release and pause passed');
+    const far = await stage('step');
+    await ability.tap({timeout:5000});
+    await finger('touchStart',far);
+    await page.waitForFunction(() => __app._touchAim, null, {timeout:2000});
+    assert.ok(await amber());
+    await finger('touchEnd');
+    assert.deepEqual((await orders()).at(-1),{...expected,stepIn:true});
+    console.log(width, height, 'touch tap, slide, HUD release, pause and short walk passed');
   }
   assert.deepEqual(errors, []);
 } finally {

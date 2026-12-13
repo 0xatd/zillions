@@ -106,6 +106,10 @@ export function guestCommand(input, player, playerCount, game=null) {
       if (input.slot !== undefined && !validAbilitySlot(input.slot)) return null;
       if (input.id !== undefined && !integer(input.id)) return null;
       if ((input.x !== undefined || input.z !== undefined) && !(Number.isFinite(input.x) && Number.isFinite(input.z) && input.x >= 0 && input.z >= 0)) return null;
+      if (input.stepIn !== undefined) {
+        if (input.stepIn !== true || input.slot === undefined || input.id === undefined || input.x !== undefined) return null;
+        return { ...command, slot:input.slot, id:input.id, stepIn:true };
+      }
       return {...command, ...(input.slot !== undefined ? {slot:input.slot} : {}), ...(input.id !== undefined ? {id:input.id} : {}), ...(input.x !== undefined ? {x:input.x,z:input.z} : {})};
     case 'towerpri':
       // The tower picked in the building panel, if any; else the nearest.

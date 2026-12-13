@@ -10470,16 +10470,24 @@ class App {
         cue(hero.x, hero.z, 4, 0xcba0ff, .45);
         cue(hero.x, hero.z, 7, 0xffcf8a, .45);
       }
+      let closing = false;
       const cursor = this._touchAim || (this._pointer?.in && this._pointer);
       if (ab && (g.conquest || hero.key === 'nightshed') && cursor
         && document.elementFromPoint(cursor.x, cursor.y) === this.canvas) {
-        const { input, target: point } = this._spellAim({
+        const { input, target: point, approach } = this._spellAim({
           clientX: cursor.x, clientY: cursor.y, pointerType: this._touchAim ? 'touch' : 'mouse',
         }, hero, ab, vision);
         if (point) {
           if (ab.target === 'enemy') {
-            cue(point.x, point.z, point.hero ? 1.18 : .78, 0x72faff, .98);
-            if (ab.radius) cue(point.x, point.z, ab.radius, 0x72faff, .58);
+            const ink = approach ? 0xffbc51 : 0x72faff;
+            if (approach) {
+              closing = true;
+              const dx = approach.x - hero.x, dz = approach.z - hero.z, length = Math.hypot(dx,dz);
+              for (let i=.65; i<length-.5; i+=.55) cue(hero.x+dx*i/length, hero.z+dz*i/length, .13, ink);
+              cue(approach.x, approach.z, .42, ink, .95);
+            }
+            cue(point.x, point.z, point.hero ? 1.18 : .78, ink, .98);
+            if (ab.radius) cue(point.x, point.z, ab.radius, ink, .58);
           } else if (ab.spell === 'fan' || ab.spell === 'wave' || ab.pathStrike) {
             const ribbon = this._aimRibbon ||= createAimRibbon();
             if (!ribbon.mesh.parent) this.scene.add(ribbon.mesh);
@@ -10503,6 +10511,13 @@ class App {
         } else if (input && g.conquest && ab.target === 'point') {
           cue(input.x, input.z, .65, 0xff7788, .82);
         }
+      }
+      if (closing && !this._stepHint) {
+        this._stepHint = this.ui.banners?.aim || ab.name;
+        setBannerAim(this.ui, ab.name + ' · Step into range and cast.');
+      } else if (!closing && this._stepHint) {
+        setBannerAim(this.ui, this._stepHint);
+        this._stepHint = null;
       }
     }
     for(const caster of g.heroes)for(const e of caster.spells?.effects||[]){
@@ -10873,6 +10888,7 @@ class App {
   _spellAim(e, hero, ability, vision, rect = this.canvas.getBoundingClientRect()) {
     return resolveSpellAim(this.game, hero, ability, vision, {
       touch: e.pointerType === 'touch',
+      stepIn: !!this.game.conquest,
       project: unit => this._unitPointerHit(unit, e, rect),
       covered: world => this._enemyBehindCover(world),
       ground: () => this._groundUnderPointer(e, rect, { terrainOnly: true }),
@@ -10883,6 +10899,7 @@ class App {
     this.canvas.removeAttribute('data-aiming');
     this._touchAim = null;
     this.pendingAbility = null;
+    this._stepHint = null;
     setBannerAim(this.ui);
   }
 
@@ -11087,6 +11104,10 @@ class App {
         case 'menu':
           if (this._earlyCast) { this._earlyCast = null; break; }
           if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed || this._zoneArmed) {this._cancelAim();this._attackMoveArmed=false;this._rallyArmed=false;this._zoneArmed=false;break;}
+          if (this.game.conquest && this.myHero()?.spells?.approach) {
+            this.issue({ t:'hhalt', p:this.myPlayer, k:'stop' });
+            break;
+          }
           if (this.game.conquest && this.ui.banners?.closeUpgrade()) break;
           // Esc peels one layer at a time: the selection, then the building
           // panel, then an inspected enemy, then the menu.

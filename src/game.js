@@ -31,6 +31,7 @@ import { STRONGHOLDS, fortressTiles, scheduleCastleOpening } from './castle-stro
 import { tickCastleInvasion } from './castle-invasion.js';
 import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
+import { beginApproach, checkApproach, stepApproach, stopApproach } from './cast-approach.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { recordHeroDamage } from './hero-eliminations.js';
 import { attackHaste, tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
@@ -4710,6 +4711,8 @@ export class Game {
     }
     if (record && this.inputLog && !this.over && c && typeof c === 'object') this.inputLog.push([this.steps, JSON.parse(JSON.stringify(c))]);
     if(this.castleRelations && (this.over || !(this.castleRelations.alive & (1<<(c.p??0)))))return;
+    if (this.conquest && (c.t === 'horder' || c.t === 'hhalt' || c.t === 'focus' || c.t === 'dodge'
+      || c.t === 'cast' || (c.t === 'hdir' && (c.x || c.z)))) stopApproach(this.heroes[c.p ?? 0]);
     switch (c.t) {
       case 'expandBase':
         if (!this.castleCapture && !claimExpansion(this, c.p ?? 0, c.s)) this.emit({ type: 'deny' });
@@ -4774,7 +4777,10 @@ export class Game {
         break;
       }
       case 'uorder': this.orderUnits(c); break;
-      case 'cast': this.castAbility(c.p ?? 0, c.slot ?? 0, c); break;
+      case 'cast':
+        if (c.stepIn === true && beginApproach(this, this.heroes[c.p ?? 0], c.slot, c.id)) break;
+        this.castAbility(c.p ?? 0, c.slot ?? 0, c);
+        break;
       case 'focus': this.focusEnemy(c.p ?? 0, c.id); break;
       case 'raise': this.orderRaise(c); break;
       case 'raiseGroup': this.orderRaiseGroup(c); break;
@@ -5126,6 +5132,7 @@ export class Game {
         }
         this.msg(recordHeroDamage(this, hero, source) || hero.def.name + ' has fallen.', 'info');
       }
+      for (const [seat,h] of this.heroes.entries()) if (h.spells?.approach) checkApproach(this,h,seat);
       for (const h of this.heroes) {
         if (h.dead || h.orderKind !== 'attack' || h.raidSeat != null) continue;
         const target = h.orderId != null ? combatTarget(this, h, h.orderId)
@@ -5332,6 +5339,8 @@ export class Game {
         * (h.weaveT > 0 ? h.def.ability.speed || 1.5 : 1);
       h.moving = this._moveActor(h, h.mx / len, h.mz / len, spd, dt);
       h.facing = Math.atan2(h.mx, h.mz);
+    } else if (this.conquest && h.spells?.approach) {
+      stepApproach(this,h,baseSpeed,dt);
     } else if (h.orderX != null && h.orderZ != null) {
       this._followHeroOrder(h, baseSpeed, dt, contacts);
     } else {

@@ -1,9 +1,10 @@
+import { approachPoint } from './cast-approach.js';
 import { hiddenByWeave, visibleInFog } from './fog-of-war.js';
 import { spellOpponents, spellTarget } from './hero-spells.js';
 
 // Both the reticle and the command use this pick. Keep the original input
 // separate from the resolved point: the simulation may shorten a dash.
-export function resolveSpellAim(game, caster, ability, vision, { project, covered, ground, touch }) {
+export function resolveSpellAim(game, caster, ability, vision, { project, covered, ground, touch, stepIn = false }) {
   const enemy = ability.target === 'enemy';
   if (enemy || caster.key === 'nightshed') {
     // Nightshed's area spells snap only on a close click. Ranking starts
@@ -18,12 +19,17 @@ export function resolveSpellAim(game, caster, ability, vision, { project, covere
     }
     // Only raycast nearby candidates, in screen order. An unreachable
     // enemy cannot mask a slightly more distant valid pick.
-    for (const { unit, world } of hits.sort((a, b) => a.distance - b.distance)) {
+    let walk = null;
+    for (const { unit, world, distance } of hits.sort((a, b) => a.distance - b.distance)) {
       const input = enemy ? { id: unit.id } : { x: unit.x, z: unit.z };
       const target = spellTarget(game, caster, ability, input);
       if (target && !covered(world)) return { input, target };
+      if (!target && !walk && enemy && stepIn && distance < (touch ? 20 : 15)) {
+        const approach = approachPoint(game, caster, ability, unit);
+        if (approach && !covered(world)) walk = { input:{ ...input, stepIn:true }, target:unit, approach };
+      }
     }
-    if (enemy) return { input: null, target: null };
+    if (enemy) return walk || { input: null, target: null };
   }
   const input = ground();
   return { input, target: input && spellTarget(game, caster, ability, input) };
