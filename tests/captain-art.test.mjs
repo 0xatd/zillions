@@ -351,3 +351,20 @@ test('Aaron conducts from the wheel, then raises both wings for Choir', () => {
   assert.ok(point(model,'hand_r').y > height+.48);
   dispose(model.node);
 });
+
+test('John swings his tankard, grounds the keg and releases it only for Barrel Roll', () => {
+  const model=briarfordUnit({hero:true,key:'john'});
+  model.pose({charge:1});
+  assert.ok(point(model,'socket_muzzle').z > 1.35);
+  model.pose({cast:.55,skill:'hearthmist',brewHits:2});
+  assert.ok(part(model,'weapon').getWorldDirection(new THREE.Vector3()).y < -.9);
+  assert.equal(part(model,'brew_hit_2').scale.x,1);
+  model.pose({cast:.55,skill:'brew'});
+  const keg=point(model,'barrel_floor');
+  assert.ok(keg.y >= 0 && keg.y < .042);
+  assert.equal(part(model,'barrel_grip').scale.x,1);
+  assert.ok(part(model,'brew_hit_1').scale.x < .1);
+  model.pose({cast:.51,skill:'barrel_roll'});
+  assert.ok(part(model,'barrel_grip').scale.x < .01);
+  dispose(model.node);
+});
