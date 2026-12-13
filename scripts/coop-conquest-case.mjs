@@ -26,6 +26,29 @@ export async function orderNorth(host, guest) {
     window.__app.game.inputLog.filter(([,c]) => c.t === 'horder').map(([frame,c]) => [frame,c.p])));
 }
 
+// A slow browser can be fighting the first wave before it finishes its
+// opening clicks. A death clears the order. Send one new order for that
+// life, independently for each player, through the same visible button.
+async function reachNorth(page, seat) {
+  let deaths = 0, clicks = 1;
+  for (;;) {
+    const next = await page.waitForFunction(({seat, deaths}) => {
+      const g = window.__app.game, post = g.conquest.sites[1], hero = g.heroes[seat];
+      const near = h => Math.hypot(h.x - post.x, h.z - post.z) < 13;
+      if (g.heroes.slice(0, 2).every(near)) return 'arrived';
+      if (hero.heroDeaths > deaths && !hero.dead && !near(hero) && hero.orderX == null) return hero.heroDeaths;
+      return false;
+    }, { seat, deaths }, { timeout: 60000 });
+    const result = await next.jsonValue();
+    if (result === 'arrived') return clicks;
+    if (clicks >= 3) throw Error('Could not reach North Ridge after two respawns');
+    deaths = result;
+    await page.locator('#banners [data-post="1"]').click();
+    clicks++;
+    console.log('Conquest: ordered North after respawn', { seat, deaths });
+  }
+}
+
 export async function verifyConquest({ host, guest, participants, probe, collectLiveHashes }) {
   const peers = participants.map(({ page }) => page);
   const initial = await Promise.all(peers.map(page => page.evaluate(() => {
@@ -43,10 +66,7 @@ export async function verifyConquest({ host, guest, participants, probe, collect
     throw Error('Unexpected Conquest seats ' + JSON.stringify(initial));
   }
 
-  await Promise.all(peers.map(page => page.waitForFunction(() => {
-    const g = window.__app.game, post = g.conquest.sites[1];
-    return g.heroes.slice(0, 2).every(h => Math.hypot(h.x - post.x, h.z - post.z) < 13);
-  }, null, { timeout: 60000 })));
+  const clicks = await Promise.all(peers.map(reachNorth));
   await Promise.all(peers.map(page => page.waitForFunction(() => {
     const g = window.__app.game;
     return g.conquest.sites[1].owner === 0 && g.conquest.reinforcements[0] >= 3;
@@ -64,7 +84,8 @@ export async function verifyConquest({ host, guest, participants, probe, collect
   });
   if (!replay || replay.worldArmy?.length) throw Error('Missing or misclassified custom replay');
   const orders = replay.log.filter(([,c]) => c.t === 'horder');
-  if (orders.length !== 3 || orders.filter(([,c]) => c.p === 1).length !== 2) {
+  clicks[1]++; // the guest's siege order
+  if (clicks.some((count, seat) => orders.filter(([,c]) => c.p === seat).length !== count)) {
     throw Error('Missing or repeated player orders ' + JSON.stringify(orders));
   }
   const check = replayShare(replay);
