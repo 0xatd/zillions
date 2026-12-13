@@ -270,19 +270,19 @@ function fling({body,head,pelvis,right,left,before}) {
     right.elbow.set(-.86,.009,-1.332);
     left.elbow.set(.791,-.661,-.581);
     reach(right.hand,
-      -.537+.054*walk-.126*wind+.41*strike+.14*loose-.137*sneak-.148*snare,
+      -.537+.054*walk-.06*run*(1-sneak)-.143*wind+.41*strike+.14*loose-.137*sneak-.148*snare,
       .976+.675*wind+.317*strike-.096*loose+.045*walk+.14*run+.182*snare,
-      .604-.473*wind+.256*strike-.127*loose-.197*walk-.244*sneak-.116*run-.193*curse,
+      .604-.473*wind+.282*strike-.127*loose-.197*walk-.244*sneak-.116*run-.193*curse,
       -.271-1.039*wind+.571*strike+.351*loose-.154*walk-.573*sneak,
-      -.874+.133*wind+.924*strike+.294*loose-.343*run,
-      -.246-.112*walk+1.466*strike+.566*wind);
+      -.874+.133*wind+.924*strike+.294*loose+.05*run,
+      .354-.112*walk+.866*strike-.294*wind+.278*spell);
     reach(left.hand,
-      .677+.026*breath-.069*curse-.46*send-.241*snare+.029*walk+.071*sneak,
+      .677+.026*breath-.069*curse-.46*send-.121*snare+.029*walk+.071*sneak,
       .914+.246*wind+.471*curse-.151*send+.396*snare-.336*plant-.066*walk+.094*sneak,
-      .309+.256*wind-.169*strike+.061*curse+.41*send+.22*snare+.081*plant+.169*walk-.254*sneak,
-      -.471-.717*curse+1.427*send+.357*snare+.728*plant-.227*run+.278*walk,
+      .309+.256*wind-.169*strike+.061*curse+.41*send+.16*snare+.141*plant+.169*walk-.254*sneak,
+      -.471-.717*curse+1.427*send+.357*snare+.512*plant-.227*run+.278*walk,
       1.228-.575*wind-.246*curse-.835*send-.359*snare-.671*plant+.106*run,
-      .481+.23*strike+.756*send-.421*plant);
+      .894+.23*strike+.721*curse+.222*send+.652*sneak+.458*plant+.67*snare);
   });
   right.rest={height:.263,x:.113,y:0,z:1.466};
   left.rest={height:.263,x:.113,y:0,z:-1.466};

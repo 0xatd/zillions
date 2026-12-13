@@ -601,6 +601,13 @@ test('Nix releases the attack and curse crescents from opposite hands', () => {
     assert.ok(part(model,'forearm_l').scale.y<1.01);
     if(skill==='nightthorn')assert.ok(point(model,'socket_ability').z>1.13);
     if(skill==='briar_snare')assert.ok(point(model,'socket_ability').y<1);
+    for(let frame=0;frame<=12;frame++) {
+      model.pose({skill,cast:1-frame/12,move:1,phase:.75+frame/24});
+      for(const side of [-1,1]) {
+        const tip=left.localToWorld(new THREE.Vector3(0,.396*side,-.248));
+        assert.ok(tip.distanceTo(point(model,'head'))>.36);
+      }
+    }
   }
   dispose(model.node);
 });
