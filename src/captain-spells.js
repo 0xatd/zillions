@@ -16,7 +16,11 @@ const inCircle = (e, u) => alive(u) && d2(e, u) <= e.radius ** 2;
 
 function areaCue(game, hero, effect, type = 'groundstrike', recipients) {
   const { x, z, radius, color } = effect;
-  game.emit({ type, ...spellSource(hero, effect), x, z, radius, color, ...(recipients?.length ? { recipients } : {}) });
+  game.emit({
+    type, ...spellSource(hero, effect), x, z, radius, color,
+    ...(recipients?.length ? { recipients } : {}),
+    ...(effect.kind === 'pulse' && effect.pulses > 0 ? { pulse: effect.pulses, total: effect.total } : {}),
+  });
 }
 
 function addResource(hero, key, count) {
