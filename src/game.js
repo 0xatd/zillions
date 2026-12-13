@@ -36,6 +36,7 @@ import { recordHeroDamage } from './hero-eliminations.js';
 import { attackHaste, tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
 import { primeAmbush } from './veteran-spells.js';
 import { emitCast, emitSpellHit, spellSource } from './spell-events.js';
+import { slowGuard, tickGuardSlows } from './conquest-control.js';
 import { tauntTarget, tauntRivals, applyRivalSpellControl, collectEssence, combatTarget, isRivalSpellTarget, spellOpponents, castSpell, updateSpells, updateConquestSpells, spellAttackSpeed, spellMoveSpeed, spellRangeBonus, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
 import { dodgeProtected, heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
 // Core simulation — continuous siege.
@@ -629,6 +630,7 @@ export class Game {
         windup: z.windup ? { ...z.windup } : null, killCount:z.killCount||0,
         targetU: z.targetU ? z.targetU.id : null, anim: snapNum(z.phase || 0), hit: snapNum(z.hitFlash || 0),
         stun: snapNum(z.stunT || 0), slow: snapNum(z.slowT || 0), slowMul: snapNum(z.slowMul || 1),
+        ...(z.fieldSlows ? { fieldSlows: { ...z.fieldSlows } } : {}),
         progress: snapNum(z.progressT || 0), px: snapNum(z.px || 0), pz: snapNum(z.pz || 0),
         retarget: snapNum(z.retarget || 0), stuck: snapNum(z.stuckT || 0), burst: !!z.burst,
         route: snapRoute(z.route), routeI: z.routeI || 0, routeStuck: snapNum(z.routeStuck || 0),
@@ -996,6 +998,7 @@ export class Game {
       zb.timer = meta.timer || 0; zb.atkT = meta.atk || 0;
       zb.windup = meta.windup ? { ...meta.windup } : null;zb.killCount=meta.killCount||0;
       zb.phase = meta.anim || 0; zb.hitFlash = meta.hit || 0;
+      if (meta.fieldSlows) zb.fieldSlows = { ...meta.fieldSlows };
       zb.stunT = meta.stun || 0; zb.slowT = meta.slow || 0; zb.slowMul = meta.slowMul || 1;
       zb.progressT = meta.progress || 0; zb.px = meta.px || 0; zb.pz = meta.pz || 0;
       zb.retarget = meta.retarget || 0; zb.stuckT = meta.stuck || 0; zb.burst = !!meta.burst;
@@ -4933,7 +4936,7 @@ export class Game {
           const before = u.hp;
           this._damageUnit(u, ab.dmg[r], null, h, {spell:true});
           emitSpellHit(this, h, effect, u, before);
-          if (!u.dead && u.hp < before) applyRivalSpellControl(u, h, ab.stun[r], 0);
+          if (!u.dead && u.hp < before) applyRivalSpellControl(u, h, ab.stun[r], 0, this.conquest);
         }
         for (const zb of this.zombies) {
           if (zb.dead) continue;
@@ -4967,7 +4970,7 @@ export class Game {
           }
           const before = zb.hp;
           if (isRivalSpellTarget(this, h, zb)) {
-            applyRivalSpellControl(zb, h, ab.stun[r], 0);
+            applyRivalSpellControl(zb, h, ab.stun[r], 0, this.conquest);
             this._damageUnit(zb, ab.dmg[r] * ultMult, null, h, {spell:true});
           } else {
             zb.stunT = Math.max(zb.stunT || 0, ab.stun[r]);
@@ -5187,14 +5190,16 @@ export class Game {
       const brewer = this.conquest && this.heroes[brew.ownerSeat];
       if (brewer) for (const u of this.units) {
         if (u.dead || dodgeProtected(u) || dist2(brew.x,brew.z,u.x,u.z)>r2 || !isRivalSpellTarget(this,brewer,u)) continue;
-        applyRivalSpellControl(u, brewer, pulse ? .35 : 0, 1 - brew.slow);
+        applyRivalSpellControl(u, brewer, pulse ? .35 : 0, 1 - brew.slow, this.conquest);
       }
       for (const zb of this.zombies) {
         if (zb.dead) continue;
         if (dist2(brew.x, brew.z, zb.x, zb.z) > r2) continue;
-        const speed = brewer ? 1 - brew.slow : brew.slow;
-        zb.slowMul = Math.min(brewer && !(zb.slowT > 0) ? 1 : zb.slowMul ?? 1, speed);
-        zb.slowT = Math.max(zb.slowT || 0, 0.5);
+        if (brewer) slowGuard(zb, 1 - brew.slow, .5);
+        else {
+          zb.slowMul = Math.min(zb.slowMul ?? 1, brew.slow);
+          zb.slowT = Math.max(zb.slowT || 0, 0.5);
+        }
         if (pulse) zb.stunT = Math.max(zb.stunT || 0, 0.35);
       }
       if (pulse) this.emit({ type: 'brewzone', ...(brewer ? spellSource(brewer, brewer.def.ability, 0) : {}),
@@ -6451,7 +6456,8 @@ export class Game {
           h.auraEnemies++;
           zb.auraSources.push(aura.key);
           if (!applyTick) continue;
-          if (effect.slow) {
+          if (this.conquest && effect.slow) slowGuard(zb, effect.slow, .5);
+          else if (effect.slow) {
             zb.slowT = Math.max(zb.slowT || 0, 0.5);
             zb.slowMul = effect.slow;
           }
@@ -6599,6 +6605,7 @@ export class Game {
       zb.atkT -= dt;
 
       if (zb.boss) this._updateBoss(zb, dt);
+      const guardSpeed = zb.fieldSlows ? tickGuardSlows(zb, dt) : null;
 
       // On the wall: up the pile, over the deck, down inside.
       if (zb.climb) { stepClimb(this, zb, dt); continue; }
@@ -6617,7 +6624,8 @@ export class Game {
         continue;
       }
       let speedMul = 1 + (zb.frenzy ? (zb.def.call ? 0 : 0.3) : 0);
-      if (zb.slowT > 0) { zb.slowT -= dt; speedMul *= zb.slowMul; }
+      if (guardSpeed != null) speedMul *= guardSpeed;
+      else if (zb.slowT > 0) { zb.slowT -= dt; speedMul *= zb.slowMul; }
       zb.speedMul = rooted?.has(zb.id) ? 0 : speedMul;
 
       if (this.conquest) {

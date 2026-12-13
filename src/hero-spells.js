@@ -2,6 +2,7 @@ import {
   captainAttackDamage, captainAttackImpact, captainHit, healCircle, prepareCaptainSpell, recordGuardHit,
   slam, tickCaptainEffect, tickCaptainTraits, touchesPath,
 } from './captain-spells.js';
+import { slowGuard } from './conquest-control.js';
 import { scatterShards, veteranAttack } from './veteran-spells.js';
 import { emitCast, emitSpellHit, healTarget, spellSource } from './spell-events.js';
 import { strideTarget, takeStride } from './conquest-kits.js';
@@ -95,9 +96,16 @@ export function combatTarget(game, actor, id) {
   return visibleInFog(spellVision(game, actor), target.x, target.z) ? target : null;
 }
 
-export function applyRivalSpellControl(unit, caster, stun, slow) {
-  if (stun) applyUnitBuff(unit, 'rival_stun', caster.id, stun, { stun: 1 });
-  if (slow) applyUnitBuff(unit, 'rival_slow', caster.id, .6, { speed: slow - 1 });
+export function applyRivalSpellControl(unit, caster, stun, slow, field = false) {
+  if (stun) {
+    const remaining = field && unit.spellBuffs?.['rival_stun:' + caster.id]?.t;
+    applyUnitBuff(unit, 'rival_stun', caster.id, Math.max(stun, remaining || 0), { stun: 1 });
+  }
+  if (slow) {
+    // Different strengths expire independently within the same slow group.
+    const source = field ? caster.id + ':' + slow : caster.id;
+    applyUnitBuff(unit, 'rival_slow', source, .6, { speed: slow - 1 });
+  }
 }
 
 function validRelayGround(g, h, x, z, localRange = Infinity) {
@@ -162,10 +170,11 @@ function hit(g,h,e,z,impacts) {
     e = captainHit(g, h, e, z);
     if (rival && e.root) applyUnitBuff(z, 'thorn_root', h.id, e.root, { root: 1 });
   }
-  if (rival) applyRivalSpellControl(z, h, e.stun, e.slow);
+  if (rival) applyRivalSpellControl(z, h, e.stun, e.slow, g.conquest);
   else {
     if(e.stun)z.stunT=Math.max(z.stunT||0,e.stun);
-    if(e.slow){z.slowT=Math.max(z.slowT||0,.6);z.slowMul=Math.min(z.slowMul??1,e.slow);}
+    if (g.conquest && e.slow) slowGuard(z, e.slow);
+    else if(e.slow){z.slowT=Math.max(z.slowT||0,.6);z.slowMul=Math.min(z.slowMul??1,e.slow);}
   }
   if (!e.damage) return;
   const fractures = h.spells?.fractures;
@@ -298,7 +307,8 @@ function markFracture(g, h, target, origin) {
 }
 
 function slowTarget(g, h, target, slow) {
-  if (isRivalSpellTarget(g, h, target)) applyRivalSpellControl(target, h, 0, slow);
+  if (isRivalSpellTarget(g, h, target)) applyRivalSpellControl(target, h, 0, slow, g.conquest);
+  else if (g.conquest) slowGuard(target, slow);
   else {
     target.slowMul = Math.min(target.slowT > 0 ? target.slowMul : 1, slow);
     target.slowT = Math.max(target.slowT || 0, .6);
@@ -445,7 +455,8 @@ export function updateSpells(g,h,dt,impacts=null) {
       const duration=Math.min(activeDt,e.t);e.t-=duration;
       for(const z of opponents)if(!z.dead&&d2(e,z)<=e.radius**2){
         if (g.conquest && dodgeProtected(z)) continue;
-        if (e.slow && isRivalSpellTarget(g, h, z)) applyRivalSpellControl(z, h, 0, e.slow);
+        if (e.slow && isRivalSpellTarget(g, h, z)) applyRivalSpellControl(z, h, 0, e.slow, g.conquest);
+        else if (g.conquest && e.slow) slowGuard(z, e.slow);
         else if(e.slow){z.slowT=Math.max(z.slowT||0,.6);z.slowMul=Math.min(z.slowMul??1,e.slow);}
         if(e.damage)hit(g,h,{...e,damage:e.damage*duration,stun:0},z,impacts);
       }
@@ -521,10 +532,11 @@ export function rollSpellAttack(g,h,target,damage) {
 
 export function applySpellAttackImpact(g,target,onHit,fx,fz,caster = null) {
   if(!onHit || target.dead || target.hp<=0)return;
-  if (caster && isRivalSpellTarget(g, caster, target)) applyRivalSpellControl(target, caster, onHit.stun, onHit.slow);
+  if (caster && isRivalSpellTarget(g, caster, target)) applyRivalSpellControl(target, caster, onHit.stun, onHit.slow, g.conquest);
   else {
     target.stunT=Math.max(target.stunT||0,onHit.stun||0);
-    if (onHit.slow) {
+    if (g.conquest && onHit.slow) slowGuard(target, onHit.slow);
+    else if (onHit.slow) {
       target.slowMul = Math.min(target.slowT > 0 ? target.slowMul : 1, onHit.slow);
       target.slowT = Math.max(target.slowT || 0, .6);
     }
