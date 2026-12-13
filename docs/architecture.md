@@ -594,7 +594,19 @@ Long Siege. `src/title-siege.js` owns the launcher and parses invites locally.
 
 ### Conquest
 
-- `src/briarford.js` maps existing kits to visual roles and orders peers by
+- `src/briarford.js` gives each of the twenty captains a field name,
+  portrait and class. Keep the underlying keys for saves and packets.
+  Conquest names are separate from campaign identities. The Hall, hero
+  recommendations, room and battle report use those same field identities.
+  `src/hero-hall.js` and `src/hero-stories.js` provide the roster and lore.
+  Read rank numbers from live ability definitions. `src/hero-stage.js` uses
+  the same articulated models in `src/captains/` as the game. Clips in
+  `src/hero-film.js` load only on request and release the media on close.
+- `src/solo-teams.js` owns optional local matchups and seat swaps. The
+  solo practice mode in `src/hero-practice.js` starts at level four.
+  `src/hero-combos.js` checks the player's own actions against game events.
+  Practice never issues a ticket, persists results or joins a room.
+- `src/briarford.js` orders peers by
   room seat before start. `src/conquest.js` owns the fixed pairs, home camps,
   neutral guards, team capture clocks, reinforcements and ally calls.
   Empty seats become computers at launch. In Together, the host's computer
@@ -615,6 +627,18 @@ Long Siege. `src/title-siege.js` owns the launcher and parses invites locally.
   shares selection and acceptance rules. Keep legacy rally decoding separate
   from new `armyRally` and `callPost` actions. `src/field-orders.js` validates
   the buyer and post, times refunds, and records wave members and damage.
+- `src/field-aim.js` resolves the preview and click. `src/field-casting.js`
+  rechecks buffered input. `src/hero-pad.js` translates a standard controller
+  into regular commands. `src/hero-route.js` queues local intent and submits
+  each order when ready. Only issued inputs travel to peers or a replay.
+  `src/cast-approach.js` resolves an accepted short walk to an enemy or
+  visible point on every peer. The walk budget, target and expiry live
+  in the hero's spell state. A fixed point never follows an enemy.
+- `src/field-magic.js` and `src/field-audio.js` use visible events and live
+  spell state to play effects. Keep render clocks and scene objects out of
+  snapshots and hashes. `src/field-report.js` compares team contributions
+  at game end. Keep captures, rival hero damage, ally healing and new
+  shielding in the simulation for save, replay and reconnect.
 - `src/briarford-art.js` batches scenery. `src/conquest-hud.js` projects the
   current objectives. `src/conquest-deck.js` exposes army and camp orders.
   `src/conquest-results.js` renders the final report. `src/conquest-career.js`
@@ -630,6 +654,13 @@ steps between UI actions. Set `QA_OUTPUT` to collect screenshots and replay
 data. Use `node scripts/conquest-party-browser.mjs` for four peers and
 `node scripts/coop-e2e.mjs --conquest --transport-only` for guest rejoin.
 These use a local server by default. Set `CHROME_PATH` for a system Chromium.
+
+Run `node scripts/hero-hall-browser.mjs` for the roster and mode switch,
+`node scripts/hero-films-browser.mjs` for on-demand playback,
+`node scripts/hero-teams-browser.mjs` for seat assignments and
+`node scripts/menu-pad-browser.mjs` for controller navigation.
+`node scripts/conquest-aim-browser.mjs` covers mouse and touch placement.
+`node scripts/hero-pad-browser.mjs` checks standard controller casts.
 
 For paired openings use `node scripts/conquest-openings.mjs --all`.
 `node scripts/conquest-pushes.mjs sniper normal 123456 --verify` runs four
@@ -663,7 +694,7 @@ The Long Siege uses `src/castle-long-siege.js` for scouts, mixed troop
 support and Regent combat. `src/siege-doctrines.js` owns seeded offers and
 host orders. `src/siege-briefing.js` renders them without advancing time.
 The simulation stores accepted orders in the command log and includes
-the schedule and choices in snapshots and lockstep hashes. Battle 62
+the schedule and choices in snapshots and lockstep hashes. Battle 63
 requires matching peers and shared replays. Daily remains at 47 and the
 save schema stays at 21.
 
