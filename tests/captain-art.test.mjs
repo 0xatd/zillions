@@ -219,6 +219,27 @@ test('Fen draws the string to his cheek and sights along his shot', () => {
   dispose(actor.node);
 });
 
+test('Both marksmen maintain the sight line at speed and the bowstrings stay tied on impact', () => {
+  for (const key of ['sniper','tynor']) {
+    const actor=briarfordUnit({hero:true,key});
+    for(let i=0;i<12;i++){
+      actor.pose({charge:1,phase:i/12,time:i/24,move:1,bank:.16*Math.sin(i)});
+      const nock=point(actor,'nocked_arrow');
+      assert.ok(Math.abs(point(actor,'eye_r').x-nock.x)<.061,key);
+      assert.ok(point(actor,'hand_r').distanceTo(nock)<.001,key);
+    }
+    for(const down of [.021,.08,.139,.201,.25]){
+      actor.pose({fromLastPose:true,down});
+      for(const end of ['top','base']){
+        const wire=part(actor,'bowstring_'+end);
+        const tip=wire.localToWorld(new THREE.Vector3(0,1,0));
+        assert.ok(tip.distanceTo(point(actor,'tip_'+end))<.001,key);
+      }
+    }
+    dispose(actor.node);
+  }
+});
+
 test('Zarek turns the palm shard forward and arrests both satellites for Stillpoint', () => {
   const actor=briarfordUnit({hero:true,key:'tiger'});
   const crystal=part(actor,'lance');

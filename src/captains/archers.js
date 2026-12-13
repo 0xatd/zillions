@@ -126,9 +126,20 @@ export function longbow(rig, stave, trim, edge, jewel, { branch, draw, string=0x
     const flex=.068*ease(.328,.91,tension)*hold-.019*pulse;
     slackPoint(hand).lerp(right.hand.position,caught);
     nock.z+=.027*pulse;
+    for(const {limb,s} of limbs)limb.rotation.x=-s*flex;
+    const size=Math.max(.0001,ease(.347,.589,tension)*hold);
+    bolt.scale.set(size,size,Math.min(1,3*size));
+    attach(hand);
+  });
+  rig.afterBlend.push(()=>{
+    // During a fall, use the retained draw and the blended limb tips.
+    // Interpolating each half separately would leave gaps at both tips.
+    nock.copy(strings[0].position);
+    attach(left.hand);
+  });
+  function attach(hand){
     for (let i=0;i<2;i++) {
-      const {s,limb,tip}=limbs[i];
-      limb.rotation.x=-s*flex;
+      const {limb,tip}=limbs[i];
       const wire=strings[i];
       stop.copy(tip.position).applyQuaternion(limb.quaternion).applyQuaternion(hand.quaternion).add(hand.position);
       wire.position.copy(nock);
@@ -139,9 +150,7 @@ export function longbow(rig, stave, trim, edge, jewel, { branch, draw, string=0x
     stop.set(0,.079,.095).applyQuaternion(hand.quaternion).add(hand.position);
     bolt.position.copy(nock);
     bolt.quaternion.setFromUnitVectors(forward,v.subVectors(stop,nock).normalize());
-    const size=Math.max(.0001,ease(.347,.589,tension)*hold);
-    bolt.scale.set(size,size,Math.min(1,3*size));
-  });
+  }
   return bow;
 }
 
@@ -336,30 +345,40 @@ export function ranger(foe) {
     const leap=skill==='windstep'?spell:0;
     const rain=spell-leap;
     const shot=Math.min(1,draw+hold+channel+rain);
-    const aim=ease(.004,.921,shot);
+    const aim=shot;
+    const rise=Math.sin(Math.PI*aim);
+    // Let the feet keep running while the shoulders settle around
+    // a steady sight line. The eye follows the same line as the nock.
+    body.position.x*=1-.78*aim;
+    body.rotation.x+=.221*q.hurt*(aim+leap+.39*rise)-.188*step*aim;
+    body.rotation.y*=1-.81*aim;
+    body.rotation.z*=1-.86*aim-.691*leap-.366*rise;
+    head.rotation.x+=.128*step*aim-.139*q.hurt*(aim+leap);
+    head.rotation.y*=1-.92*aim;
+    head.rotation.z*=1-.78*aim;
     const lift=rain*.196;
     const kick=Math.max(loose*(1-draw),rain*ease(.604,.332,q.cast));
-    body.rotation.y-=.317+.58*aim+.451*leap;
+    body.rotation.y-=.317+.544*aim+.451*leap;
     body.rotation.x+=.034-.046*aim-.073*kick+.225*leap;
     body.position.y-=.047*aim+.124*leap;
     pelvis.position.y=body.position.y;
     head.rotation.y-=body.rotation.y*.839;
     head.rotation.x-=.112-.131*aim+.219*rain+.106*leap;
-    head.rotation.y+=.091*aim;
-    body.position.z-=.036*aim;
-    left.elbow.set(.29+.493*leap,-1+.264*leap,-.08-.621*leap);
-    right.elbow.set(-.918,-.86+.94*aim,-.417);
+    head.rotation.y+=.126*aim;
+    body.position.z-=.053*aim;
+    left.elbow.set(.429+.4*leap,-1+.39*leap,-.184-.73*leap);
+    right.elbow.set(-1.062,-.526+.481*aim,-.159);
     reach(left.hand,
-      mix(.417,-.128,aim)+.176*leap,
+      mix(.417,-.149,aim)-.137*rise+.176*leap,
       mix(1.087+.028*breath-.116*walk,1.47,aim)+lift+.061*kick-.184*leap,
-      mix(.46+.087*step,.801,aim)-.037*kick-.051*rain-.315*leap,
-      .074-.145*walk-.153*shot-.32*lift-.322*leap,
-      .662-.636*aim+.294*leap, -.633+.521*aim+.147*walk-.624*leap);
+      mix(.46+.087*step,.784,aim)+.044*rise-.037*kick-.043*rain-.315*leap,
+      .074-.145*walk*(1-aim)-.153*shot-.32*lift-.322*leap,
+      .662-.636*aim+.294*leap, -.633+.521*aim+.147*walk*(1-aim)-.624*leap);
     reach(right.hand,
-      mix(-.211-.183*walk*(1-.6*leap),-.116,aim)-.148*kick-.212*leap,
+      mix(-.244-.129*walk*(1-.6*leap),-.138,aim)-.148*kick-.212*leap,
       mix(1.051+.152*walk,1.551,aim)+lift*.21+.062*kick+.048*leap,
-      mix(.402-.156*walk*(1-.52*leap),.314,aim)-.082*kick+.207*leap-.072*leap*step,
-      -.271-.128*walk+.208*kick,.35+.173*aim-.278*kick,
+      mix(.416-.111*walk*(1-.52*leap),.327,aim)-.019*kick+.074*rise+.104*leap+.008*leap*step,
+      -.271-.128*walk*(1-aim)+.208*kick,.35+.173*aim-.278*kick,
       .034+.221*aim-.176*leap);
   });
   longbow(rig,0xa66326,gold,0xffdc70,chartreuse,{draw:drawArrow});

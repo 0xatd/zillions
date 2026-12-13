@@ -203,33 +203,38 @@ function stalk(rig) {
     body.position.y-=.054*aim+.093*shock-.087*well;
     pelvis.position.y=body.position.y;
     // Settle into the sight line during a moving shot.
-    body.rotation.x-=.188*step*aim;
-    body.rotation.z+=.038*walk*aim;
-    head.rotation.x+=.128*step*aim;
+    const gather=Math.sin(Math.PI*aim);
+    body.position.x*=1-.81*aim;
+    body.rotation.x+=.226*q.hurt*(aim+shock+.39*gather)-.188*step*(aim+.793*shock);
+    body.rotation.y*=1-.84*aim;
+    body.rotation.z*=1-.84*aim-.327*gather-.762*shock;
+    head.rotation.x+=.128*step*(aim+.793*shock)-.132*q.hurt*(aim+shock);
+    head.rotation.y*=1-.81*aim;
+    head.rotation.z*=1-.81*aim;
     body.rotation.y-=.428+.384*aim+.209*shock-.21*well;
-    body.rotation.x+=.107-.108*aim-.083*looseShot+.216*shock-.219*well;
+    body.rotation.x+=.107-.108*aim-.083*looseShot+.174*shock-.219*well;
     body.position.z-=.063*aim;
     head.rotation.y+=.057+.115*aim-.81*body.rotation.y;
     head.rotation.x-=.103-.199*aim+.146*shock-.224*well;
-    right.elbow.set(-.872,-.746+.953*aim+.139*fault,-.232);
+    right.elbow.set(-1.064,-.415+.511*aim+.047*fault,-.132);
     // The basic shot rides parallel to the horizon. Faultline is driven
     // into the ground, then its force rocks him back on the rear heel.
-    body.rotation.x+=.084*fault-.141*fault*looseShot;
+    body.rotation.x+=.066*fault-.121*fault*looseShot;
     head.rotation.x+=.058*fault;
     body.rotation.z-=.059*fault;
     head.rotation.z+=.048*fault;
-    left.elbow.set(.37,-.89,-.319);
+    left.elbow.set(.394+.351*shock,-.89,-.319-.481*shock);
     reach(left.hand,
-      mix(.404-.106*walk,-.14,aim)-.147*Math.sin(Math.PI*aim)+.187*well+.151*shock,
+      mix(.404-.106*walk,-.167,aim)-.151*gather+.187*well+.151*shock,
       mix(1.021-.072*walk+.018*breath,1.513,aim)+.058*looseShot+.712*well-.084*shock-.114*fault,
-      mix(.511+.031*step,.782,aim)-.026*looseShot-.192*shock-.144*well,
+      mix(.511+.031*step,.781,aim)+.056*gather-.026*looseShot-.134*shock-.144*well,
       -.342+.319*aim+.186*walk*(1-aim)-.279*looseShot+.179*fault+.41*shock-.134*well,
       .285-.227*aim+.181*step*(1-aim)+.289*well+.459*shock,
       -.881+.765*aim-.209*fault+(.063*walk-.234*step)*(1-aim)+.041*well-.369*shock);
     reach(right.hand,
-      mix(-.296+.062*walk,-.122,aim)-.217*looseShot-.147*well-.031*shock,
+      mix(-.296+.062*walk,-.149,aim)-.171*looseShot-.147*well-.163*shock,
       mix(1.116+.065*walk+.042*step,1.589,aim)+.071*looseShot+.718*well+.068*shock-.353*surge*shock,
-      mix(.387-.141*walk,.293,aim)-.106*looseShot+.031*fault+.147*shock-.149*well,
+      mix(.413-.097*walk,.321,aim)-.041*looseShot+.022*fault+.052*shock+.077*gather-.149*well,
       -.196-.088*walk-.161*aim+.227*looseShot-.489*well+.798*shock,
       .296+.058*walk+.33*aim-.311*looseShot-.427*well-.281*shock,
       .287+.048*walk+.142*aim+.328*well);
