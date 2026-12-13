@@ -318,6 +318,12 @@
 }
 
 #ui.conquest-match .army-small{display:none}
+/* On narrow phones, truncate the network readout before it can push
+   Keep or Menu down into the post buttons. */
+@media(max-width:599px){
+ #ui.conquest-match #topbar:has(#netdiag:not(.hidden)){flex-wrap:nowrap}
+ #ui.conquest-match #netdiag{min-width:0;overflow:hidden;text-overflow:ellipsis}
+}
 @media(max-width:380px){
  #ui.conquest-match #topbar #r-army{display:none}
  #ui.conquest-match #topbar #r-gold small{display:none}

@@ -92,6 +92,16 @@ try {
   const west=new Map(data[0].hash), shared=data[1].hash.filter(([n])=>west.has(n));
   assert.ok(shared.length>=2);
   for(const [n,hash] of shared) assert.equal(west.get(n),hash);
+  assert.ok(await guest.evaluate(() => {
+    // Long relay diagnostics must shrink before the Menu wraps under the posts.
+    const net = document.querySelector('#netdiag');
+    const text = net.textContent;
+    net.textContent = '⚠ relay 128ms · J104 · B3/5';
+    const posts = document.querySelector('#banners > div').getBoundingClientRect();
+    const menu = document.querySelector('#b-menu').getBoundingClientRect();
+    net.textContent = text;
+    return menu.height > 0 && menu.right <= innerWidth && menu.bottom <= posts.top;
+  }), 'guest Menu is fully visible at 390px');
   // A reconnect notice shares the line beneath the five field orders.
   for (const page of peers) {
     const visible = await page.evaluate(() => {

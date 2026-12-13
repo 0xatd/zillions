@@ -30,6 +30,9 @@ try {
   await shot('Briarford');
   await page.selectOption('#a-hero','sniper');
   await page.selectOption('#a-difficulty','normal');
+  // Exercise the opening that previously stranded Fen alone at South Ford.
+  // Leave a deployed site's normal matchmaking and seed selection alone.
+  if (!process.env.PLAY_URL) await page.evaluate(()=>{ __app._forcedSeed = 649576624; });
   await page.click('#a-conquest');
   await page.waitForFunction(()=>window.__app?.game?.conquest&&!__app._startLock&&!__app._loadingZoom&&!__app._preparingBattlefield);
   const ready = Date.now()-start;
@@ -67,6 +70,12 @@ try {
   await page.waitForTimeout(550);
   assert.equal(await page.evaluate(()=>document.pointerLockElement===null),true,'The field click must keep absolute aiming active');
   await shot('Crossroads');
+  // Ask Halvar to join the rotation before committing the hero. Repeating
+  // the same solo attack into both defenders can lose without a first wave.
+  await page.click('#ask-ally');
+  await post(2).click();
+  assert.ok(await page.evaluate(()=>__app.game.inputLog.some(([,c])=>
+    c.t==='callPost' && c.site===2 && c.p===0)), 'ally called to South Ford');
   const samples=[];
   let level=false, camp=false, firstPost=false, purchase=false;
   for (let turns=0;turns<65;turns++) {
@@ -111,9 +120,6 @@ try {
       await shot('First-wave');
     }
     if (s.alive) {
-      // After Thorn Rain at the crossing, rotate to the lightly guarded
-      // South Ford for the first wave. Charging back into the same contested
-      // circle after every death can leave neither side with a capture.
       const pick = !firstPost ? 2 : s.posts >= 2 ? -2 : s.next;
       // On software-rendered high settings a hero can die while screenshots
       // or upgrades are in flight. Only issue orders for a living commander.
