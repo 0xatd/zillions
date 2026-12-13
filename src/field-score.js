@@ -1,6 +1,6 @@
 import { groveScore, thornRelease, thornContact } from './field-garden-score.js';
 import { shieldScore, swordRelease, swordContact } from './field-iron-score.js';
-import { starScore, starRelease, starContact } from './field-arcane-score.js';
+import { frostScore, spindleRelease, spindleContact, starScore, starRelease, starContact } from './field-arcane-score.js';
 import { marshalScore } from './field-crown-score.js';
 import { rangerScore } from './field-bow-score.js';
 
@@ -188,16 +188,9 @@ export const fieldScore = {
   },
   iska: {
     chord: [494,587,988],
-    release(s) {
-      s.bell(0,.209,.075,891,2.27);
-      s.bell(.018,.166,.047,1177,2.31);
-      s.wind(0,.128,.138,2971,1299,.013);
-    },
-    contact(s) {
-      s.bell(.003,.166,.068,1241,2.13);
-      s.wind(.002,.147,.177,3540,1784);
-      s.thud(.01,.104,.091,181);
-    },
+    spells: frostScore,
+    release: spindleRelease,
+    contact: spindleContact,
   },
   corvin: {
     chord: [185,277,440],

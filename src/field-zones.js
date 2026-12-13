@@ -60,14 +60,14 @@ function buildZone(r, style) {
 
 // Heartwood feeds a growing thicket, and a caster can carry a field.
 // Move the existing band, retaining line widths and conforming to ground.
-function place(mesh, map, x, z, r) {
+function place(mesh, map, x, z, r, scale) {
   const data = mesh.userData;
-  if (data.x === x && data.z === z && data.r === r) return;
-  data.x = x; data.z = z; data.r = r;
+  if (data.x === x && data.z === z && data.r === r && data.scale === scale) return;
+  data.x = x; data.z = z; data.r = r; data.scale = scale;
   const pos = mesh.geometry.attributes.position;
   const dir = data.directions;
   for (let i = 0; i < dir.length; i += 3) {
-    const radius = r + dir[i+1];
+    const radius = r + (dir[i+1]>0 ? dir[i+1] : dir[i+1]*scale);
     const px = x + dir[i]*radius, pz = z + dir[i+2]*radius;
     pos.setXYZ(i/3, px, map.groundY(px,pz) + .15, pz);
   }
@@ -90,6 +90,13 @@ export function syncFieldZones(app, visible) {
   const game = app.game;
   if (!game?.conquest) return;
   const zones = app._fieldZones ??= new Map();
+  // At maximum distance a phone can show less than one pixel of the
+  // hostile rim. Thicken only its inward edge and preserve the real
+  // boundary. Eighth steps avoid reprojecting on every eased zoom tick.
+  const height = app.renderer?.domElement?.clientHeight;
+  const pixel = height && app.camera?.fov && app.camDist
+    ? 2*Math.tan(app.camera.fov*Math.PI/360)*app.camDist/height : 0;
+  const scale = Math.round(Math.min(2.125,Math.max(1,pixel*15.25))*8)/8;
   for (const mesh of zones.values()) mesh.visible = false;
   function show(hero, effect, center, r, duration, delay) {
     if (!r || !visible(center.x,center.z)) return;
@@ -107,7 +114,7 @@ export function syncFieldZones(app, visible) {
       zones.set(effect,mesh);
       app.scene.add(mesh);
     }
-    place(mesh,app.map,center.x,center.z,r);
+    place(mesh,app.map,center.x,center.z,r,Math.min(r,scale));
     mesh.visible = true;
     mesh.geometry.setDrawRange(0, mesh.userData.base + 6 * Math.round(steps * Math.min(1,Math.max(0,fraction))));
     mesh.material.opacity = arming ? .97 : .58 + .24 * Math.min(1,effect.t);

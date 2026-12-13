@@ -3,6 +3,7 @@
 import { thornDart, blossomImpact } from './field-grove.js';
 import { sentinelCut, deflect } from './field-bastion.js';
 import { marshalDart, marshalHit } from './field-marshal.js';
+import { spindle, breakIce } from './field-frost.js';
 import { starDart, starHit } from './field-astrolabe.js';
 import { rangerHit } from './field-ranger.js';
 import { FIELD_PAINT, fieldShot } from './field-combat-art.js';
@@ -30,6 +31,8 @@ export function drawWindup(f, hero, hand, t, rigged = false) {
     streak(f.ink, nock, arrow, .034, paint.shade, alpha, .05, paint.light);
     shard(f, offset(arrow, a, -.23), arrow, .08, paint, alpha);
     glint(f, arrow, .18 + .16 * q, paint.main, alpha * .83, .1);
+  } else if (hero.key==='iska') {
+    spindle(f,offset(hand,a,.34),a,q,alpha,.31+.57*q);
   } else if (hero.def.melee) {
     const heavy = hero.key === 'axe' || hero.key === 'torren';
     const tip = offset(hand, a, .14, 0, heavy ? .19 : .11);
@@ -162,13 +165,7 @@ function projectileHead(f, key, p, a, paint, q) {
   } else if (key === 'rowan') {
     thornDart(f,p,a,turn);
   } else if (key === 'iska') {
-    const start = offset(p,a,-.84);
-    shard(f,start,offset(p,a,.31),.23,paint,1,.33);
-    for (const side of [-1,1]) {
-      const rear = offset(start,a,-.22,side*.34);
-      shard(f,rear,offset(p,a,-.26,side*.12),.1,paint);
-    }
-    glint(f,lift(start,.08),.31,paint.accent,.93,.3);
+    spindle(f,p,a,q,1);
   } else if (key === 'draco') {
     marshalDart(f,p,a,q);
   } else if (key === 'aaron') {
@@ -211,7 +208,7 @@ export function drawProjectile(f, key, from, to, q, hostile, serial) {
   }
   const floor = f.floor(p.x,p.z,.15);
   glow(f,floor,long ? .47 : .77,paint.main,.29,true);
-  glow(f,p,long ? .42 : .75,paint.main,key==='tiger' || key==='rowan' ? .31 : .51);
+  glow(f,p,long ? .42 : .75,paint.main,key==='tiger' || key==='rowan' || key==='iska' ? .31 : .51);
   projectileHead(f,key,p,yaw,paint,q);
 }
 
@@ -275,6 +272,7 @@ export function drawContact(f, cue, t) {
   splinters(f,p,col,t,strong ? 15 : 9,size * 1.42,size*.86,serial);
   if (key === 'sniper') rangerHit(f,cue,t,alpha);
   else if (key === 'tiger') starHit(f,p,t,alpha);
+  else if (key === 'iska') breakIce(f,p,t,alpha);
   else if (key === 'draco') marshalHit(f,p,t,alpha);
   else if (key === 'lina' && !f.reduced) {
     for (let i = -1; i <= 1; i++) {

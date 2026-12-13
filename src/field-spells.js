@@ -3,6 +3,7 @@ import {
   TAU, between, clamp01, glint, glow, heading, lift, offset, out, shard, streak, sweep, variation,
 } from './field-strokes.js';
 import { flame, splinters, wing } from './field-attacks.js';
+import { breakIce, frostField, iceStrike, tipIce, winterTouch } from './field-frost.js';
 import { bindRoot, greenPulse, groveStrike, heartwood, raiseBranch, rootGrowth, thornPatch } from './field-grove.js';
 import { hawkeye, hawkStrike, rainImpact, thornRain, windPatch, windstep } from './field-ranger.js';
 import { armorBadge, ironCircle, ironPulse, lastStand, receiveShield, rush, spines } from './field-bastion.js';
@@ -81,13 +82,6 @@ function wave(f, e, ability, key, paint, hostile) {
       const summit = offset(base,a,-tail*(1-.3*Math.abs(v)),v*.24,height);
       flame(f,base,summit,f.low ? .34 : .28,.89,turn+i);
     }
-  } else if (key === 'iska') {
-    shard(f,origin,offset(p,a,.86,0,.52),.42,paint);
-    for (const side of [-1,1]) for (let k = 0; k < 3; ++k) {
-      const start = offset(origin,a,k*.27,side*(.58+.26*k),.06);
-      shard(f,start,offset(p,a,-k*.36,side*(.38+.32*k),.86-.17*k),.23,paint,.91);
-      glint(f,start,.22,paint.accent,.8,.15);
-    }
   } else if (key === 'vesper') {
     for (const side of [-1,1]) {
       let last = offset(p,a,0,side*r,.31);
@@ -145,13 +139,6 @@ function ward(f, e, p, paint) {
   switch (e.key) {
     case 'compression_well':
       return arcaneWell(f,p,r,paint,strength,e.key==='compression_well');
-    case 'whiteout':
-      for (let i=0;i<(f.low?9:18);i++) {
-        const age = f.reduced ? .73 : (f.time*.86+i*.127)%1;
-        const snow = offset(p,i*2.4+spin,r*(.23+.59*variation(i)),0,2.8*(1-age));
-        glint(f,snow,.18,paint.light,strength,.27*i);
-      }
-      return;
     case 'caldera':
       for (let i=0;i<7;i++) {
         const q = offset(p,i*2.4,r*(.52+.28*variation(i)));
@@ -264,7 +251,8 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
       }
       if (!f.visible(e.x,e.z)) continue;
       const p = f.floor(e.x,e.z,.19);
-      if (hero.key === 'tiger') astrolabe(f,p,e,ab,hostile);
+      if (hero.key==='iska') frostField(f,p,e,ab,hostile);
+      else if (hero.key === 'tiger') astrolabe(f,p,e,ab,hostile);
       else if (e.key === 'thorn_seed') thornPatch(f,p,e,ab,e.delay>0 ? muzzle(hero,e,p) : null);
       else if (e.key === 'heartwood') heartwood(f,p,e,ab);
       else if (e.key === 'shrapnel') thornRain(f,e,p,e.delay>0 ? muzzle(hero,e,p) : null,ab,hostile);
@@ -275,6 +263,7 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
       else if (e.kind==='zone' || e.kind==='ward' || e.kind==='pulse' || e.kind==='seed') ward(f,e,p,paint);
     }
     if (hero.dead || !f.visible(hero.x,hero.z) || hiddenByWeave(game,hero)) continue;
+    if (hero.spellBuffs || viewer?.key==='iska') winterTouch(f,hero,game.heroes,game.time,viewer);
     if (hero.spellBuffs) {
       armorBadge(f,hero,hostile);
       bindRoot(f,hero);
@@ -385,9 +374,10 @@ function strike(f,cue,t,alpha) {
     case 'deep_roots':
     case 'wild_bloom':
       return groveStrike(f,cue,t,alpha);
-    case 'moon_stitch':
     case 'whiteout':
     case 'ice_break':
+      return iceStrike(f,cue,t,alpha);
+    case 'moon_stitch':
     case 'phase_brake': {
       const count = f.low ? 7 : 12;
       for (let i = 0; i < count; i++) {
@@ -445,6 +435,7 @@ function spellStart(f,cue,t,alpha) {
   const { p,hand,yaw,spell,paint } = cue;
   const c = lift(p,.31);
   const r = cue.radius || 2.5;
+  if (cue.key==='iska') return tipIce(f,cue,t,alpha);
   if (cue.key==='rowan') return raiseBranch(f,cue,t,alpha);
   if (cue.key==='tiger') return takeBearing(f,cue,t,alpha);
   glow(f,hand,.79,paint.main,alpha*.61);
@@ -540,6 +531,7 @@ export function drawSpellCue(f,cue,age,heroes) {
     glow(f,pos,.56,paint.main,alpha*.62);
     return;
   }
+  if (type==='spellhit' && cue.key==='iska') return breakIce(f,p,age,alpha,cue.strong);
   const hit = type === 'spellhit' ? p : lift(p,.82);
   const scale = cue.strong ? 1.6 : 1;
   glint(f,hit,scale*.53,paint.light,alpha,.73);

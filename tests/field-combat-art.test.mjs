@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fieldShot, fieldCondition, showStride, fieldSwing } from '../src/field-combat-art.js';
+import { castMotionSeconds, fieldShot, fieldCondition, showStride, fieldSwing } from '../src/field-combat-art.js';
 
 test('Control takes priority over channels and expires with the actual source', () => {
   const h = {spells:{effects:[{channel:true, delay:.39}]},spellBuffs:{
@@ -45,4 +45,11 @@ test('Field shot wakes distinguish teams and melee wind-up resets cleanly', () =
   fieldSwing(actor,limbs,body,0,0,false);
   assert.equal(body.rotation.y,0);
   assert.equal(limbs.armR.rotation.z,0);
+});
+
+test('the Hall and the match share the same cast duration for each gesture', () => {
+  assert.equal(castMotionSeconds({spell:'stride',delay:1}),.31);
+  assert.equal(castMotionSeconds({spell:'pulse',delay:.35}),.46);
+  assert.equal(castMotionSeconds({spell:'blast',delay:.5}),.64);
+  assert.equal(castMotionSeconds(undefined),.46);
 });
