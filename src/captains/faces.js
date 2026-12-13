@@ -9,7 +9,7 @@ export const chestnut = 0xc8774f, copper = 0x975337, pale = 0xf5b283;
 export function face(rig, {
   skin = chestnut, iris = 0x7b9940, brow = raven, mouth = 0x873c36, square = .5,
   lash = 1, arch = .13, point = 0, ears = true, mouthOpen = 0, nose = 1, age = 0, smile = .007,
-  lipWidth = 1, gentle = 0, glow = false, masked = false,
+  lipWidth = 1, gentle = 0, glow = false, masked = false, bridge = 1, fullness = 1,
 } = {}) {
   const { head, paint, before } = rig;
   const { cloth } = paint(head);
@@ -29,13 +29,13 @@ export function face(rig, {
   ],16,{warp(p,a) {if(Math.cos(a)>0)p[2]+=.038*Math.sin(a)**2;}});
   // Compact bridge, tip and alae, with warm creases below the nostrils.
   cloth.patch(skin,[
-    [[-.049,-.096,.222,under],[0,-.104,.24,shadow],[.049,-.096,.222,under]],
-    [[-.056,-.081,.225,shadow],[0,-.078,.226+.064*nose,skin],[.056,-.081,.225,shadow]],
-    [[-.033,-.051,.227],[0,-.055,.23+.057*nose,shade(skin,1.19)],[.033,-.051,.227]],
+    [[-.049*bridge,-.096,.222,under],[0,-.104,.24,shadow],[.049*bridge,-.096,.222,under]],
+    [[-.056*bridge,-.081,.225,shadow],[0,-.078,.226+.064*nose,skin],[.056*bridge,-.081,.225,shadow]],
+    [[-.033*bridge,-.051,.227],[0,-.055,.23+.057*nose,shade(skin,1.19)],[.033*bridge,-.051,.227]],
     [[-.029,.044,.224],[0,.062,.243],[.029,.044,.224]],
   ]);
   for (const s of sides) {
-    cloth.tube(shadow,[[s*.014,-.098,.244,.006],[s*.033,-.091,.245,.009],[s*.047,-.093,.229,.004]],4);
+    cloth.tube(shadow,[[s*.014*bridge,-.098,.244,.006],[s*.033*bridge,-.091,.245,.009],[s*.047*bridge,-.093,.229,.004]],4);
     // The lid groups close over the irises on a short blink. One
     // glint per iris remains visible in the selection turntable.
     const lid = joint(head,s>0?'eye_l':'eye_r',.106*s,.011,.212,0,.354*s,arch*s);
@@ -89,9 +89,9 @@ export function face(rig, {
   const outer = .086*lipWidth, inner = .036*lipWidth;
   const lips = (y,z,h) => [[-outer,y+smile,z-.023*lipWidth,.004],[-inner,y,z-.002,h],
     [0,y-.002,z+.006,h*.84],[inner,y,z-.002,h],[outer,y+smile,z-.023*lipWidth,.003]];
-  cloth.tube(mouth,lips(-.135,.222,.012),5,{axis:[0,1,0]});
+  cloth.tube(mouth,lips(-.135,.222,.012*fullness),5,{axis:[0,1,0]});
   cloth.tube(shade(mouth,.31),lips(-.144,.223,.006+mouthOpen),4,{axis:[0,1,0]});
-  cloth.tube(lip,lips(-.156-mouthOpen,.217,.012),5,{axis:[0,1,0]});
+  cloth.tube(lip,lips(-.156-mouthOpen,.217,.012*fullness),5,{axis:[0,1,0]});
 }
 
 export function lock(layer, color, spine, options = {}) {
