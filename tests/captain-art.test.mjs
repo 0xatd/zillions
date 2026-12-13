@@ -420,8 +420,24 @@ test('Tynor draws with his right hand and casts his wards from the open grip', (
   assert.ok(point(model,'hand_r').distanceTo(point(model,'nocked_arrow')) < .001);
   assert.ok(part(model,'nocked_arrow').getWorldDirection(new THREE.Vector3()).z > .998);
   assert.ok(antler.scale.x > 1.1);
+  const height=antler.scale.x;
+  model.pose({recovery:1});
+  assert.ok(Math.abs(antler.scale.x-height) < .001);
+  for(const phase of [.1,.29,.55,.87]) {
+    model.pose({charge:1,phase,move:1,time:phase*3});
+    const arrow=point(model,'nocked_arrow');
+    assert.ok(Math.abs(point(model,'eye_r').x-arrow.x)<.08);
+    assert.ok(point(model,'hand_r').distanceTo(arrow)<.001);
+    assert.ok(part(model,'forearm_l').scale.y<1.01);
+  }
   model.pose({cast:.72,skill:'faultline'});
   assert.ok(part(model,'nocked_arrow').scale.x > .85);
+  assert.ok(part(model,'nocked_arrow').getWorldDirection(new THREE.Vector3()).y < -.19);
+  const anchor=point(model,'hand_r');
+  for(const cast of [.66,.61,.58,.53]) {
+    model.pose({cast,skill:'faultline'});
+    assert.ok(point(model,'hand_r').z <= anchor.z+.006);
+  }
   for(const cast of [.43,.32,.24,.1]) {
     model.pose({cast,skill:'faultline'});
     assert.ok(part(model,'nocked_arrow').scale.x < .01);
