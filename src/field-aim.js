@@ -1,5 +1,5 @@
 import { STRIDE_MINIMUM, strideEnd } from './conquest-kits.js';
-import { approachPoint } from './cast-approach.js';
+import { approachPoint, fieldApproach } from './cast-approach.js';
 import { hiddenByWeave, visibleInFog } from './fog-of-war.js';
 import { spellOpponents, spellTarget } from './hero-spells.js';
 
@@ -34,9 +34,17 @@ export function resolveSpellAim(game, caster, ability, vision, { project, covere
   }
   const input = ground();
   const target = input && spellTarget(game, caster, ability, input);
+  if (!target && input && game.conquest && stepIn && fieldApproach(ability)) {
+    const approach = approachPoint(game, caster, ability, input);
+    if (approach) return { input:{ ...input, stepIn:true }, target:input, approach };
+    return { input, target, warning:{ hint:'Aim closer or move into range.' } };
+  }
   if (!target && input && game.conquest && ability.spell === 'stride') {
     const warning = strideWarning(game, caster, ability, input);
     if (warning) return { input, target, warning };
+  }
+  if (!target && input && game.conquest && ability.requiresFooting) {
+    return { input, target, warning:{ hint:aimHint(ability) } };
   }
   return { input, target };
 }
@@ -63,6 +71,7 @@ export function aimHint(ability) {
   if (ability.spell === 'fan' || (ability.spell === 'wave' && !ability.landAtAim)) return 'Aim away from your hero to choose a direction.';
   if (ability.spell === 'stride') return 'Choose open ground with a clear path.';
   if (ability.friendlyRelay) return 'Choose visible open ground nearby or by a friendly Keep or post. Stand still.';
+  if (ability.requiresFooting) return 'Choose visible open ground inside the circle.';
   if (ability.channel && ability.target === 'enemy') return 'Select a visible enemy and stand still.';
   if (ability.target === 'enemy') return 'Select a visible enemy in range.';
   return 'Choose a point your hero can reach with this ability.';

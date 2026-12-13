@@ -87,6 +87,13 @@ function spellVision(game, hero) {
   return fogVisionSources({ units: game.units.filter(allied), buildings: game.buildings.filter(allied) });
 }
 
+// A ground order contains only a fixed point. Do not search for an
+// actor near that point or depend on the camera following the caster.
+export function visibleCastPoint(game, hero, point) {
+  return d2(hero,point) < HERO_VISION_RADIUS ** 2
+    || visibleInFog(spellVision(game,hero),point.x,point.z);
+}
+
 // Commands and pursuit use the issuing side's sight, never the viewer of
 // this particular client. Most checks are inside the hero's own vision.
 export function combatTarget(game, actor, id) {

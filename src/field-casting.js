@@ -39,7 +39,10 @@ export function recheckCast(game, hero, request, now) {
   if (castWait(hero,cmd.slot) > 0) return null;
   if (targeted(ability)) {
     const target = spellTarget(game,hero,ability,cmd);
-    if (!target && cmd.stepIn) return !!approachPoint(game,hero,ability,combatTarget(game,hero,cmd.id));
+    if (!target && cmd.stepIn) {
+      const point = ability.target === 'point' ? cmd : combatTarget(game,hero,cmd.id);
+      return !!approachPoint(game,hero,ability,point);
+    }
     if (!target || (ability.target === 'enemy' && target.weaveT > 0)) return false;
   }
   return true;

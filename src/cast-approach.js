@@ -1,9 +1,8 @@
-// An explicit, short walk to land a unit-targeted spell. No order on a
-// hidden unit, no navigation around walls and no repeated pursuit. The
-// command carries only the target id. Peers decide the path and release
-// from the issuing side's vision in the same fixed-step simulation.
+// A short walk to land a spell on a visible opponent or a fixed patch
+// of ground. A ground order never picks up or follows a unit. Peers
+// compute movement and release from the same pre-move positions.
 import { abilityCooldown, heroAbility, heroAbilityUnlocked } from './hero-abilities.js';
-import { combatTarget, spellManaCost, spellState, spellTarget, tauntTarget } from './hero-spells.js';
+import { combatTarget, spellManaCost, spellState, spellTarget, tauntTarget, visibleCastPoint } from './hero-spells.js';
 import { unitBuffMod } from './combat-buffs.js';
 import { cancelHeroAttack } from './hero-attacks.js';
 
@@ -14,13 +13,28 @@ const LIMIT = 3.5;
 const WALK_EPSILON = 1e-10;
 const length = (x,z) => Math.sqrt(x*x + z*z);
 
-export function approachPoint(game, hero, ability, unit, remaining = LIMIT) {
-  if (!game.conquest || !unit || hero.mx || hero.mz || hero.spells?.effects?.some(e=>e.channel && e.delay>0)
-    || ability?.target !== 'enemy' || !ability.spell || !ability.range
-    || unit.weaveT > 0 || hero.dodgeT > 0 || unitBuffMod(hero,'root')) return null;
-  const dx=unit.x-hero.x, dz=unit.z-hero.z, d=length(dx,dz);
+// Dashes, aimed bearings and relay orders have their own precise
+// targeting contracts. A failed escape must never start a walk.
+const fields = new Set(['blast','pulse','seed','shock','tide','ward','zone']);
+
+export function fieldApproach(ability) {
+  return ability?.target === 'point' && fields.has(ability.spell)
+    && !ability.requiresFooting && !ability.friendlyRelay && !ability.channel;
+}
+
+export function approachPoint(game, hero, ability, point, remaining = LIMIT) {
+  if (!game.conquest || !point || !ability?.spell || !ability.range
+    || hero.mx || hero.mz || hero.spells?.effects?.some(e=>e.channel && e.delay>0)
+    || hero.dodgeT > 0 || unitBuffMod(hero,'root')) return null;
+  if (ability.target === 'enemy') {
+    if (point.weaveT > 0) return null;
+  } else if (!fieldApproach(ability) || point.id != null ||
+    !Number.isFinite(point.x) || !Number.isFinite(point.z) || point.x < 0 || point.z < 0
+    || point.x >= game.map.size || point.z >= game.map.size) return null;
+  const dx=point.x-hero.x, dz=point.z-hero.z, d=length(dx,dz);
   const gap=d-ability.range;
   if (gap<=0 || remaining<=0 || gap>remaining+WALK_EPSILON) return null;
+  if (ability.target === 'point' && !visibleCastPoint(game, hero, point)) return null;
   const part=Math.min(remaining+WALK_EPSILON,gap+.04)/d;
   const x=hero.x+dx*part, z=hero.z+dz*part;
   return game.clearStride(hero,x,z) ? {x,z} : null;
@@ -35,11 +49,12 @@ function eligible(game,hero,slot) {
   return (hero.spells?.mana ?? hero.def.mana ?? 0) >= spellManaCost(hero,slot);
 }
 
-export function beginApproach(game,hero,slot,id) {
+export function beginApproach(game,hero,slot,id,ground) {
   if (!game.conquest || !eligible(game,hero,slot)) return false;
   const ability=heroAbility(hero.def,slot);
-  const foe=combatTarget(game,hero,id);
-  const dest=approachPoint(game,hero,ability,foe);
+  const target=id == null ? ground : combatTarget(game,hero,id);
+  if ((ability?.target === 'enemy') !== (id != null)) return false;
+  const dest=approachPoint(game,hero,ability,target);
   if (!dest) return false;
   cancelHeroAttack(hero);
   hero.raidSeat=hero.raidSite=hero.orderId=hero.focusId=hero.target=hero.targetNest=null;
@@ -47,7 +62,8 @@ export function beginApproach(game,hero,slot,id) {
   hero.orderX=dest.x;
   hero.orderZ=dest.z;
   // Lives beside the other spell state for snapshots, Watch and hashes.
-  spellState(hero).approach={slot,id,left:LIMIT,until:game.steps+45};
+  const input = id == null ? {x:ground.x,z:ground.z} : {id};
+  spellState(hero).approach={slot,...input,left:LIMIT,until:game.steps+45};
   return true;
 }
 
@@ -67,15 +83,17 @@ export function checkApproach(game,hero,seat) {
   const { id,slot,left,until }=order;
   if (hero.orderKind!=='move' || !eligible(game,hero,slot) || game.steps>until) return stopApproach(hero);
   const ability=heroAbility(hero.def,slot);
-  const foe=combatTarget(game,hero,id);
-  if (!foe || foe.weaveT>0 || ability?.target!=='enemy') return stopApproach(hero);
-  if (spellTarget(game,hero,ability,{id})) {
+  const point=id == null ? order : combatTarget(game,hero,id);
+  if (id == null ? !fieldApproach(ability) || !visibleCastPoint(game,hero,point)
+    : !point || point.weaveT>0 || ability?.target!=='enemy') return stopApproach(hero);
+  const input = id == null ? {x:order.x,z:order.z} : {id};
+  if (spellTarget(game,hero,ability,input)) {
     stopApproach(hero);
-    hero.facing=Math.atan2(foe.x-hero.x,foe.z-hero.z);
-    game.castAbility(seat,slot,{id});
+    hero.facing=Math.atan2(point.x-hero.x,point.z-hero.z);
+    game.castAbility(seat,slot,input);
     return;
   }
-  const dest=approachPoint(game,hero,ability,foe,left);
+  const dest=approachPoint(game,hero,ability,point,left);
   if (!dest) return stopApproach(hero);
   hero.orderX=dest.x;
   hero.orderZ=dest.z;

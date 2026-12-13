@@ -10517,6 +10517,11 @@ class App {
       const live = hero && !hero.dead && !g.over && !this.replay && !this.paused && this.mpRole !== 'spectator';
       const world = live && p?.in && !this._boxDrag && document.elementFromPoint(p.x,p.y) === this.canvas;
       const aiming = this.pendingAbility != null || this._zoneArmed || this._rallyArmed;
+      // Keep the chosen patch marked while the local caster closes the gap.
+      const order = live && !aiming && hero.spells?.approach;
+      if (order && order.id == null && visible(order.x, order.z)) {
+        cue(order.x, order.z, heroAbility(hero.def, order.slot)?.radius || .75, 0xffbc51, .88);
+      }
       const hovered = world && !aiming && this._visibleOpponentAt({ clientX:p.x, clientY:p.y },
         this.canvas.getBoundingClientRect(), vision);
       if (hovered) {
@@ -10554,14 +10559,14 @@ class App {
             clientX: cursor.x, clientY: cursor.y, pointerType: this._touchAim ? 'touch' : 'mouse',
           }, hero, ab, vision);
         if (point) {
+          const ink = approach ? 0xffbc51 : 0x72faff;
+          if (approach) {
+            advice = 'Step into range and cast.';
+            const dx = approach.x - hero.x, dz = approach.z - hero.z, length = Math.hypot(dx,dz);
+            for (let i=.65; i<length-.5; i+=.55) cue(hero.x+dx*i/length, hero.z+dz*i/length, .13, ink);
+            cue(approach.x, approach.z, .42, ink, .95);
+          }
           if (ab.target === 'enemy') {
-            const ink = approach ? 0xffbc51 : 0x72faff;
-            if (approach) {
-              advice = 'Step into range and cast.';
-              const dx = approach.x - hero.x, dz = approach.z - hero.z, length = Math.hypot(dx,dz);
-              for (let i=.65; i<length-.5; i+=.55) cue(hero.x+dx*i/length, hero.z+dz*i/length, .13, ink);
-              cue(approach.x, approach.z, .42, ink, .95);
-            }
             cue(point.x, point.z, point.hero ? 1.18 : .78, ink, .98);
             if (ab.radius) cue(point.x, point.z, ab.radius, ink, .58);
           } else if (ab.spell === 'fan' || ab.spell === 'wave' || ab.pathStrike) {
@@ -10578,7 +10583,7 @@ class App {
             if (ab.spell === 'tide' && (point.x !== hero.x || point.z !== hero.z)) {
               ribbon().draw(this.map, hero, point, ab);
             }
-            cue(point.x, point.z, ab.radius || .75, ab.color || 0x8dffe5, .9);
+            cue(point.x, point.z, ab.radius || .75, approach ? ink : ab.color || 0x8dffe5, .9);
           }
         } else if (input && g.conquest && ab.target === 'point') {
           cue(input.x, input.z, .65, 0xff7788, .82);

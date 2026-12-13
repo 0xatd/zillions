@@ -32,7 +32,7 @@ import { STRONGHOLDS, fortressTiles, scheduleCastleOpening } from './castle-stro
 import { tickCastleInvasion } from './castle-invasion.js';
 import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
-import { beginApproach, checkApproach, stepApproach, stopApproach } from './cast-approach.js';
+import { beginApproach, checkApproach, fieldApproach, stepApproach, stopApproach } from './cast-approach.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
 import { recordHeroDamage } from './hero-eliminations.js';
 import { attackHaste, FIELD_TIME_EPSILON, tickCombatTimer, tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
@@ -4792,7 +4792,12 @@ export class Game {
       }
       case 'uorder': this.orderUnits(c); break;
       case 'cast':
-        if (c.stepIn === true && beginApproach(this, this.heroes[c.p ?? 0], c.slot, c.id)) break;
+        if (c.stepIn === true) {
+          const h = this.heroes[c.p ?? 0];
+          const ab = heroAbility(h?.def,c.slot);
+          if (!this.conquest || !h || (c.id == null ? !fieldApproach(ab) : ab?.target !== 'enemy')) break;
+          if (beginApproach(this, h, c.slot, c.id, c)) break;
+        }
         this.castAbility(c.p ?? 0, c.slot ?? 0, c);
         break;
       case 'focus': this.focusEnemy(c.p ?? 0, c.id); break;
