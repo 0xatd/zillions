@@ -17,13 +17,14 @@ try {
     return route.continue();
   });
   await page.goto(server.url + '/?assetBase=', { waitUntil:'domcontentloaded' });
-  const heroes = await page.evaluate(async () => {
-    const [{ UI }, { Game }, { TerrainField }, { levelById, HEROES }] =
-      await Promise.all(['ui','game','terrain','config'].map(name => import('/src/' + name + '.js')));
+  const cases = await page.evaluate(async () => {
+    const [{ UI }, { Game }, { TerrainField }, { levelById, HEROES, CAULDRON_ID }, { customMapCatalog }] =
+      await Promise.all(['ui','game','terrain','config','custom-map-catalog'].map(name => import('/src/' + name + '.js')));
     const ui = new UI(document.querySelector('#ui'), {canSaveSolo:() => true});
     ui.showCustomBrowser();
     ui.hideOverlay();
     window.showKit = (hero, level, mode) => {
+      ui.hideMatchChrome();
       const info = levelById(level);
       const game = new Game(new TerrainField(info.seed, info.theme, info), 'normal', hero, null, level, mode,
         { builderOpening:true, instantTownClaim:true, soloTrial:true });
@@ -33,11 +34,13 @@ try {
       ui.update(game, 0, {canOrder:true, canClaim:true});
     };
     await document.fonts.ready;
-    return Object.keys(HEROES);
+    return customMapCatalog().filter(map => map.route && map.supportsSolo).flatMap(({level,mode}) => {
+      const hero = mode === 'labyrinth' ? 'sniper' : mode === 'survival' ? 'john' : 'alexander';
+      const roster = level === CAULDRON_ID ? Object.keys(HEROES) : [hero];
+      return roster.map(key => [key, level, mode]);
+    });
   });
   const sizes = [[320,568],[390,844],[568,320],[667,375],[761,390],[844,390],[761,600],[920,560],[1024,768],[1152,768],[1280,720],[1366,768]];
-  const cases = heroes.map(key => [key, 1000006, 'survival']);
-  cases.push(['alexander', 1, 'campaign'], ['sniper', 9001, 'labyrinth'], ['john', 1, 'survival']);
   for (const kit of cases) {
     await page.evaluate(args => showKit(...args), kit);
     for (const [width, height] of sizes) {
