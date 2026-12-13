@@ -14,7 +14,8 @@ const POST_XP_TICKS = Math.round(5 / SIM_DT);
 const SKIRMISH_RADIUS = 12;
 const GUARD_RANGE = 9;
 const KEEP_MANA_TICKS = Math.round(1 / SIM_DT);
-const KEEP_MANA_RADIUS = 10;
+const KEEP_RADIUS = 10;
+export const KEEP_HEAL_DELAY = Math.round(3 / SIM_DT);
 const FILL = ['sniper', 'draco', 'tiger', 'turtle'];
 // The direct crossing has a brute. North offers extra kills at the cost of
 // two ranged guards, while South is the quickest way to start a wave.
@@ -206,12 +207,27 @@ export function atHomeKeep(game, hero, seat) {
   if (!game?.conquest || !hero || hero.dead || hero.hp <= 0 || game.heroes[seat] !== hero) return false;
   const keep = game.hqFor(seat);
   return !!keep?.alive && keep.hp > 0
-    && (hero.x - keep.cx) ** 2 + (hero.z - keep.cz) ** 2 <= KEEP_MANA_RADIUS ** 2;
+    && (hero.x - keep.cx) ** 2 + (hero.z - keep.cz) ** 2 <= KEEP_RADIUS ** 2;
 }
 
-function recoverAtKeep(g) {
+// The quiet period starts at the last loss of health, including damage
+// taken out on the road. It can elapse while the captain is running home.
+export function keepHealWait(game, hero, seat) {
+  if (!atHomeKeep(game, hero, seat) || hero.hp >= hero.maxHp) return 0;
+  return Math.max(0, (hero.spells?.keepHealAt || 0) - game.steps) * SIM_DT;
+}
+
+export function keepHealRate(game, hero, seat) {
+  if (!hero || hero.hp >= hero.maxHp || (hero.spells?.keepHealAt || 0) > game?.steps) return 0;
+  return atHomeKeep(game, hero, seat) ? hero.maxHp * .05 : 0;
+}
+
+function recoverAtKeep(g, dt) {
+  const manaTick = g.steps > 0 && g.steps % KEEP_MANA_TICKS === 0;
   for (const [seat, hero] of g.heroes.entries()) {
-    if (hero.spells?.mana < hero.def.mana && atHomeKeep(g, hero, seat)) g._restoreFieldMana(hero, .04);
+    if (manaTick && hero.spells?.mana < hero.def.mana && atHomeKeep(g, hero, seat)) g._restoreFieldMana(hero, .04);
+    const rate = keepHealRate(g, hero, seat);
+    if (rate) hero.hp = Math.min(hero.maxHp, hero.hp + rate * dt);
   }
 }
 
@@ -221,7 +237,7 @@ export function advanceConquest(g, dt) {
   }
   g._updateIncome(dt);
   g._updateScouting();
-  if (g.steps > 0 && g.steps % KEEP_MANA_TICKS === 0) recoverAtKeep(g);
+  recoverAtKeep(g, dt);
   for (const post of g.conquest.sites) {
     post.guards = g.zombies.filter(z => !z.dead && post.guardIds.includes(z.id)).length;
   }

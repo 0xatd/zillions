@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CONQUEST_ID, HEROES, levelById, xpForLevel, SIM_DT } from '../src/config.js';
-import { advanceConquest, atHomeKeep, CAPTURE_SECONDS } from '../src/conquest.js';
+import { advanceConquest, atHomeKeep, keepHealRate, keepHealWait, CAPTURE_SECONDS } from '../src/conquest.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
@@ -224,6 +224,9 @@ test('ordinary campaign levels preserve their previous mana behavior, revival an
   assert.equal(hero.spells.mana, 0);
   campaign._damageUnit(hero, 10000);
   assert.equal(hero.reviveT, 17);
+  assert.equal(hero.spells.keepHealAt, undefined);
+  assert.equal(keepHealWait(campaign, hero, 0), 0);
+  assert.equal(keepHealRate(campaign, hero, 0), 0);
 });
 
 test('each fully upgraded field kit can afford one full sequence from a full mana bar', () => {
@@ -293,4 +296,76 @@ test('the Keep indicator shares the exact boundary and seat used by mana recover
   guest.dead = false;
   home.hp = 0;
   assert.ok(!atHomeKeep(g, guest, 1));
+});
+
+test('Keep recovery begins after three quiet seconds and restarts on health loss only', () => {
+  const g = arena('iska'), h = g.hero, home = g.hqFor(0);
+  Object.assign(h, { x:home.cx + 6, z:home.cz });
+  g._damageUnit(h, 100, null, g.heroes[2]);
+  const hurt = h.hp;
+  assert.equal(keepHealWait(g, h, 0), 3);
+  assert.equal(keepHealWait(g, h, 1), 0);
+  assert.equal(keepHealRate(g, h, 0), 0);
+  g.steps += 89;
+  assert.equal(keepHealWait(g, h, 0), SIM_DT);
+  advanceConquest(g, SIM_DT);
+  assert.equal(h.hp, hurt);
+  h.shieldHp = 25;
+  g._damageUnit(h, 10, null, g.heroes[2]);
+  assert.equal(h.shieldHp, 15);
+  g.steps++;
+  advanceConquest(g, SIM_DT);
+  assert.equal(keepHealWait(g, h, 0), 0);
+  assert.equal(keepHealRate(g, h, 0), h.maxHp * .05);
+  assert.equal(h.hp, hurt + keepHealRate(g, h, 0) * SIM_DT);
+  g._damageUnit(h, 16);
+  const grazed = h.hp;
+  g.steps += 89;
+  advanceConquest(g, SIM_DT);
+  assert.equal(h.hp, grazed);
+  g.steps++;
+  advanceConquest(g, SIM_DT);
+  assert.ok(h.hp > grazed);
+});
+
+test('a guest recovers only when injured inside their living Keep, with or without mana', () => {
+  const g = arena('iska');
+  for (const seat of [0, 1, 2, 3]) {
+    const hero = g.heroes[seat], keep = g.hqFor(seat);
+    Object.assign(hero, { hp: hero.maxHp - .1, x:keep.cx + (seat < 2 ? 10 : -10), z:keep.cz });
+    assert.equal(keepHealRate(g, hero, seat), hero.maxHp * .05);
+  }
+  advanceConquest(g, SIM_DT);
+  for (const h of g.heroes) assert.equal(h.hp, h.maxHp);
+  const [hero, guest, foe, tank] = g.heroes;
+  for (const h of g.heroes) h.hp = 100;
+  hero.x += .01;
+  guest.dead = true;
+  Object.assign(foe, { x:hero.x - 1, z:hero.z });
+  g.hqFor(3).alive = false;
+  advanceConquest(g, SIM_DT);
+  assert.deepEqual(g.heroes.map(h => h.hp), [100, 100, 100, 100]);
+  assert.deepEqual(g.heroes.map((h, p) => keepHealRate(g, h, p)), [0, 0, 0, 0]);
+  assert.equal(tank.def.mana || 0, 0);
+});
+
+test('the Keep healing lock is hashed and survives a save partway through a retreat', () => {
+  const g = arena('iska'), h = g.hero, home = g.hqFor(0);
+  Object.assign(h, { x:home.cx + 5, z:home.cz });
+  g._damageUnit(h, 175, null, g.zombies[0]);
+  for (let i = 0; i < 22; i++) g.update(SIM_DT);
+  const copy = arena('iska', JSON.parse(JSON.stringify(g.snapshot())));
+  assert.equal(stateHash(g), stateHash(copy));
+  const deadline = h.spells.keepHealAt;
+  assert.equal(deadline, 90);
+  h.spells.keepHealAt--;
+  assert.notEqual(stateHash(g), stateHash(copy));
+  h.spells.keepHealAt = deadline;
+  for (let i = 0; i < 165; i++) {
+    g.update(SIM_DT);
+    copy.update(SIM_DT);
+    if (i % 16 === 0) assert.equal(stateHash(g), stateHash(copy));
+  }
+  assert.equal(stateHash(g), stateHash(copy));
+  assert.ok(g.hero.hp > g.hero.maxHp - 130);
 });
