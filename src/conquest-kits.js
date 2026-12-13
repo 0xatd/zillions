@@ -224,13 +224,27 @@ export function strideTarget(game, hero, ability, input) {
   return { x, z };
 }
 
+// A dash through a fight on the way to a post can continue that march.
+// A retreat, sideways dodge or dash past the post must not pull the hero
+// back toward danger. Never keep a pursuit or a siege across a stride.
+function continuesAttack(hero, ability, x, z) {
+  if (!ability.pathStrike || hero.orderKind !== 'attack' || hero.orderId != null || hero.raidSeat != null
+    || !Number.isFinite(hero.orderX) || !Number.isFinite(hero.orderZ)) return false;
+  const dx = x - hero.x, dz = z - hero.z;
+  const tx = hero.orderX - hero.x, tz = hero.orderZ - hero.z;
+  const dot = dx * tx + dz * tz, length2 = dx * dx + dz * dz;
+  // Within 60 degrees of the route and the goal still lies ahead.
+  return dot > length2 && dot * dot >= .25 * length2 * (tx * tx + tz * tz);
+}
+
 export function moveBySpell(game, hero, ability, effect) {
   const { x, z } = effect;
+  const march = game.conquest && continuesAttack(hero, ability, x, z);
   hero.facing = Math.atan2(x - hero.x, z - hero.z);
   hero.x = x;
   hero.z = z;
   hero.raidSeat = hero.raidSite = hero.focusId = hero.target = hero.targetNest = null;
-  hero.orderKind = hero.orderId = hero.orderX = hero.orderZ = null;
+  if (!march) hero.orderKind = hero.orderId = hero.orderX = hero.orderZ = null;
   hero.moving = false;
   hero.retargetT = 0;
   game.emit({ type: 'stride', key: ability.key, ...spellSource(hero, effect), fx: effect.sx, fz: effect.sz,

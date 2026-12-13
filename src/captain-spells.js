@@ -129,11 +129,13 @@ function recall(game, hero, ability, effect) {
   const anchor = state.effects.find(e => e.kind === 'feather' && e.t > 0);
   // Keep the slash centered at departure, even if the return is blocked.
   effect.kind = 'blast';
-  if (!anchor || unitBuffMod(hero, 'root') || hero.dodgeT > 0
-    || d2(hero, anchor) > ability.returnRange ** 2 || !game.clearStride(hero, anchor.x, anchor.z)) return;
+  if (!anchor) return;
+  state.effects = state.effects.filter(e => e !== anchor);
+  const distance2 = d2(hero, anchor);
+  if (unitBuffMod(hero, 'root') || hero.dodgeT > 0 || distance2 < .6 ** 2
+    || distance2 > ability.returnRange ** 2 || !game.clearStride(hero, anchor.x, anchor.z)) return;
   moveBySpell(game, hero, ability, { ...effect, x: anchor.x, z: anchor.z });
   state.quillT = hero.def.trait.duration;
-  state.effects = state.effects.filter(e => e !== anchor);
 }
 
 // Called only after all target, cooldown and resource checks succeed.
