@@ -381,3 +381,53 @@ test('cancellation survives lost broadcasts, reloads an in-flight guest and reje
  const begin=new Function(`return ({${source.slice(start,end)}})._acceptShareBegin`)();
  await begin.call({mpRole:'guest',_shareLobby:{cancelledStart:'old'},startGame(){throw Error('stale begin restarted loading')}},{attempt:'old'});
 });
+
+test('late WebRTC candidates and replies leave both sides on the open share relay', () => {
+ const id='22222222', host='11111111', session='current', now=Date.now();
+ const room=links.createLobby({code:'abc2345678',hostId:host,hero:'scott',now});
+ const lobby=links.seatGuest(room,{id,name:'Guest'},now).lobby;
+ const peer=createShareRelayPeer(id), guest=createShareRelayPeer(host);
+ const receive=method('_onShareMessage','_onShareLobby',links);
+ const both={_shareLobby:lobby,_acceptShareIce:method('_acceptShareIce','_retireSharePage')};
+ const west={...both,mpRole:'host',_shareSelf:host,_shareHands:new Map([[id,peer]]),
+  _shareGuestSessions:new Map([[id,session]]),_acceptShareAnswer:method('_acceptShareAnswer','_acceptShareIce')};
+ const east={...both,mpRole:'guest',_shareSelf:id,_shareSession:session,net:guest};
+ const actions=[];
+ peer.onMessage=m=>actions.push(m.c.site);
+ guest._emit=m=>peer.deliver(m);
+ peer.markOpen();
+ guest.markOpen();
+ const toHost={from:id,to:host,session}, toGuest={from:host,to:id,session};
+ for (const cand of [{candidate:'delayed'},null]) {
+  receive.call(east,{...toGuest,t:'ice',cand});
+  receive.call(west,{...toHost,t:'ice',cand});
+ }
+ receive.call(west,{...toHost,t:'answer',sdp:'late'});
+ east.net.send({t:'cmd',c:{t:'callPost',site:1}});
+ assert.deepEqual(actions,[1]);
+});
+
+test('a guest that switched to relay while awaiting ICE settings keeps its connection', async () => {
+ const id='22222222', host='11111111';
+ const app={_shareSelf:id,_shareSession:'current',_shareLobby:{hostId:host},_shareIcePromise:Promise.resolve([])};
+ const offer=method('async _acceptShareOffer','_acceptShareAnswer',{
+  NetSession:class { constructor(){assert.fail('replacing the open relay');} },
+ });
+ const waiting=offer.call(app,{to:id,from:host,session:'current',id:'offer'});
+ const relay=createShareRelayPeer(host);
+ app.net=relay;
+ relay.markOpen();
+ await waiting;
+ assert.equal(app.net,relay);
+});
+
+test('the direct connection still receives answers and ICE including the final null candidate', () => {
+ const calls=[];
+ const peer={async acceptReply(sdp){calls.push(sdp);},async addIce(cand){calls.push(cand);}};
+ const app={mpRole:'host',_shareSelf:'a',_shareHands:new Map([['b',peer]])};
+ const accept=method('_acceptShareIce','_retireSharePage');
+ method('_acceptShareAnswer','_acceptShareIce').call(app,{to:'a',from:'b',sdp:'reply'});
+ accept.call(app,{to:'a',from:'b',cand:'first'});
+ accept.call({mpRole:'guest',_shareSelf:'b',net:peer},{to:'b',from:'a',cand:null});
+ assert.deepEqual(calls,['reply','first',null]);
+});

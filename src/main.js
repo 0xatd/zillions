@@ -5947,7 +5947,8 @@ class App {
       try { this.net.destroy(); } catch { /* replace a dead handshake */ }
     }
     const ice = this.lobby?.iceServers?.length ? this.lobby.iceServers : await (this._shareIcePromise || loadShareIceServers());
-    if (generation !== this._shareGeneration || this._shareOffered !== message.id) return;
+    // Relay discovery can finish while the ICE configuration is loading.
+    if (generation !== this._shareGeneration || this._shareOffered !== message.id || this.net?.open) return;
     const net = new NetSession(ice);
     this.net = net;
     this._attachNetDiagnostics(net);
@@ -5986,13 +5987,14 @@ class App {
   _acceptShareAnswer(message) {
     if (message.to !== this._shareSelf) return;
     const peer = this._shareHands?.get(message.from);
-    if (peer) peer.acceptReply(message.sdp).catch(() => {});
+    // A late answer or candidate can belong to the direct connection we replaced.
+    if (peer && !peer.relay) peer.acceptReply(message.sdp).catch(() => {});
   }
 
   _acceptShareIce(message) {
     if (message.to !== this._shareSelf) return;
     const peer = this.mpRole === 'host' ? this._shareHands?.get(message.from) : this.net;
-    if (peer) peer.addIce(message.cand);
+    if (peer && !peer.relay) peer.addIce(message.cand);
   }
 
   // A page can send its last Join after the host has removed it or a new
