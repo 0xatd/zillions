@@ -4,7 +4,7 @@ import { CONQUEST_ID, levelById, SIM_DT } from '../src/config.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { stateHash } from '../src/lockstep-hash.js';
-import { updateSpells } from '../src/hero-spells.js';
+import { spellAfterAttack, spellOnAttackTaken, updateSpells } from '../src/hero-spells.js';
 import { tickHeroProjectiles, updateHeroAttack } from '../src/hero-attacks.js';
 
 const level = levelById(CONQUEST_ID);
@@ -59,4 +59,53 @@ test('an in-flight projectile retains its release duration and lands exactly onc
     assert.ok(match.heroes[2].hp < target.maxHp);
   }
   assert.equal(stateHash(game), stateHash(restored));
+});
+
+function strikes(game, key) {
+  return game.events.filter(e => e.type === 'groundstrike' && e.abilityKey === key);
+}
+
+test('Thorn Rain lands once after its delay even when restored between cast and impact', () => {
+  const g = arena('sniper');
+  g.exec({ t:'cast', p:0, slot:0, x:33, z:40 });
+  updateSpells(g, g.hero, 1);
+  assert.equal(strikes(g, 'shrapnel').length, 0);
+  const saved = arena('sniper', JSON.parse(JSON.stringify(g.snapshot())));
+  for (const match of [g, saved]) {
+    updateSpells(match, match.hero, .3);
+    updateSpells(match, match.hero, .5);
+    const hits = strikes(match, 'shrapnel');
+    assert.equal(hits.length, 1);
+    assert.deepEqual([hits[0].x, hits[0].z, hits[0].slot], [33,40,0]);
+    assert.ok(match.events.indexOf(hits[0]) < match.events.findIndex(e => e.type === 'brewzone'));
+  }
+});
+
+test('Great Cleave gives one cue for the whole sweep and none when the flank is empty', () => {
+  const g = arena('sven');
+  const [hero, , primary, other] = g.heroes;
+  Object.assign(primary, { x:31, z:40 });
+  spellAfterAttack(g, hero, primary, 55);
+  assert.equal(strikes(g, 'great_cleave').length, 0);
+  Object.assign(other, { x:32, z:40 });
+  g._spawnZombie('brute', 33, 40, true);
+  spellAfterAttack(g, hero, primary, 55);
+  const hits = strikes(g, 'great_cleave');
+  assert.equal(hits.length, 1);
+  assert.deepEqual([hits[0].heroId, hits[0].slot, hits[0].x, hits[0].fx], [hero.id, 3, 31, 30]);
+});
+
+test('Counter Helix waits for the deferred damage and a fully absorbed counter stays quiet', () => {
+  for (const shielded of [false, true]) {
+    const g = arena('axe');
+    const [hero, , first, other] = g.heroes;
+    for (const target of [first, other]) {
+      Object.assign(target, { x:31, z:40, shieldHp:shielded ? 150 : 0 });
+    }
+    g._volleyDefeats = [];
+    for (let i = 0; i < 7; i++) spellOnAttackTaken(g, hero, first);
+    assert.equal(strikes(g, 'counter_helix').length, 0);
+    g._updateHero(SIM_DT);
+    assert.equal(strikes(g, 'counter_helix').length, shielded ? 0 : 1);
+  }
 });

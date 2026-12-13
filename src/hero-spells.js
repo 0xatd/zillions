@@ -423,6 +423,9 @@ export function updateSpells(g,h,dt,impacts=null) {
       if(e.t>0)keep.push(e);
       g.emit({type:'brewzone',...spellSource(h,e),x:e.x,z:e.z,r:e.radius,color:e.color||0x8fd6ff});
     } else if(e.kind==='zone') {
+      if (g.conquest && e.key === 'shrapnel' && e.t === heroAbility(h.def, e.slot).duration) {
+        g.emit({ type:'groundstrike', ...spellSource(h, e), x:e.x, z:e.z, radius:e.radius, color:e.color });
+      }
       const duration=Math.min(activeDt,e.t);e.t-=duration;
       for(const z of opponents)if(!z.dead&&d2(e,z)<=e.radius**2){
         const damage=e.damage*duration,prior=zoneHits.get(z.id);
@@ -520,10 +523,22 @@ export function spellOnAttackTaken(g,h,attacker) {
   if(s.helixHits<value(ab.attacks,rank)||s.helixCd>0)return;
   s.helixHits=0;s.helixCd=ab.cd;
   const damage = value(ab.damage, rank);
+  // Only the first confirmed hit shows the spin. Captain damage can be
+  // deferred until the end of this volley, so share one cue across it.
+  const cue = g.conquest ? { type:'groundstrike', ...spellSource(h, heroAbility(h.def, 3), 3),
+    x:h.x, z:h.z, radius:ab.radius, color:0xecae61 } : null;
+  const options = { spell:true, pure:true, cue };
   for (const z of g.conquest ? spellOpponents(g, h) : g.zombies) {
     if (z.dead || d2(h, z) > ab.radius ** 2) continue;
-    if (g.conquest && isRivalSpellTarget(g, h, z)) g._counterHit(z, damage, h, { spell: true, pure: true });
-    else g.damageZombie(z, damage, h.x, h.z, null, null, true, h);
+    if (g.conquest && isRivalSpellTarget(g, h, z)) g._counterHit(z, damage, h, options);
+    else {
+      const before = z.hp;
+      g.damageZombie(z, damage, h.x, h.z, null, null, true, h);
+      if (options.cue && z.hp < before) {
+        g.emit(options.cue);
+        options.cue = null;
+      }
+    }
   }
   emitCast(g, h, { ...heroAbility(h.def, 3), radius: ab.radius }, 3);
 }
@@ -542,11 +557,18 @@ export function spellAfterAttack(g,h,target,damage, origin = h, onHit = null) {
   const distance=Math.sqrt(d2(h,target));if(distance<.001)return;
   const dx=(target.x-h.x)/distance,dz=(target.z-h.z)/distance;
   const splash = damage * value(cleave.share, spellRank(h, 3));
+  let struck = false;
   for (const z of g.conquest ? spellOpponents(g, h) : g.zombies) {
     if(z.dead||z.id===target.id)continue;
     const along=(z.x-h.x)*dx+(z.z-h.z)*dz,across=Math.abs((z.x-h.x)*dz-(z.z-h.z)*dx);
     if (along < distance || along > distance + cleave.distance || across > cleave.width * along / (distance + cleave.distance)) continue;
+    const before = z.hp;
     if (g.conquest && isRivalSpellTarget(g, h, z)) g._damageUnit(z, splash, null, h, { spell: true });
     else g.damageZombie(z, splash, h.x, h.z, { kinetic: 1 }, null, false, h);
+    if (!struck && g.conquest && z.hp < before) {
+      struck = true;
+      g.emit({ type:'groundstrike', ...spellSource(h, heroAbility(h.def, 3), 3),
+        x:target.x, z:target.z, fx:origin.x, fz:origin.z, radius:cleave.width, color:0xa1ddff });
+    }
   }
 }
