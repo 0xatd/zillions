@@ -286,6 +286,15 @@ function spindle(rig) {
     [s*.119,.157],[s*.147,.154,undefined,0,0,moon],[s*.187,.069],
   ],8);
   crystal(core.light,[lavender,wine,white],0,.294,0,.079,.149);
+  // Silver Thread is wound onto the spindle as up to three gold bands.
+  for(let i=0;i<3;i++) {
+    const band=joint(spool,'silk_band_'+(i+1),0,(i-1)*.071,0);
+    paint(band).light.stack(moon,[[-.021,.133,undefined,0,0,mauve],[.004,.146],[.027,.136,undefined,0,0,sun]],
+      8,{caps:false});
+    before.push(({threads,wind,down})=>{
+      band.scale.setScalar((threads>i ? 1+.06*wind:.001)*(1-down));
+    });
+  }
   joint(staff,'socket_muzzle',0,.641,0);
   const bobbin=joint(left.hand,'stitch',0,.163,.096);
   star(paint(bobbin).light,moon,0,0,0,.118,.166);

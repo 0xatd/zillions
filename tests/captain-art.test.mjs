@@ -197,3 +197,40 @@ test('Vesper keeps her silk attached as her hands and four wings change pose', (
   }
   dispose(weaver.node);
 });
+
+test('Kesh swings with his tail, then breathes from the opening at his muzzle', () => {
+  const lizard=briarfordUnit({hero:true,key:'kesh'});
+  const tail=point(lizard,'tail_ember');
+  const jaw=part(lizard,'jaw').rotation.x;
+  lizard.pose({charge:1});
+  assert.ok(point(lizard,'socket_muzzle').z > 1.55);
+  assert.ok(tail.distanceTo(point(lizard,'tail_ember')) > .41);
+  lizard.pose({cast:.56,skill:'cinder_fan'});
+  assert.ok(part(lizard,'jaw').rotation.x > jaw + .62);
+  assert.ok(point(lizard,'socket_ability').z > point(lizard,'head').z + .5);
+  lizard.pose({cast:.56,skill:'caldera'});
+  assert.ok(point(lizard,'hand_l').distanceTo(point(lizard,'hand_r')) > 1.44);
+  dispose(lizard.node);
+});
+
+test('Earned traits wind silk, kindle scales and light the paired blades until spent', () => {
+  for (const [key,trait,max,partName] of [
+    ['vesper','threads',3,'silk_band_'], ['kesh','heat',4,'heat_'],
+  ]) {
+    const model=briarfordUnit({hero:true,key});
+    for(let i=max;i>=0;i--) {
+      const input=Object.freeze({[trait]:i});
+      model.pose(input);
+      for(let n=1;n<=max;n++) {
+        assert.equal(part(model,partName+n).scale.y > .5,n<=i);
+      }
+    }
+    dispose(model.node);
+  }
+  const raven=briarfordUnit({hero:true,key:'corvin'});
+  raven.pose({sharp:true});
+  assert.ok(part(raven,'sharp_quill').scale.x > .91);
+  raven.pose();
+  assert.ok(part(raven,'sharp_quill').scale.x < .02);
+  dispose(raven.node);
+});
