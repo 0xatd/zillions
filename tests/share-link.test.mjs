@@ -1,8 +1,10 @@
 import test from 'node:test';
+import { CONQUEST_ID } from '../src/config.js';
+import { LANE_DUEL_ID, LANE_TEST_ID } from '../src/lane-test.js';
 import assert from 'node:assert/strict';
 import {
   SHARE_MAX_PLAYERS, SHARE_STALE_MS, SHARE_TTL_MS,
-  admitGuest, clearGuestReady, closeLobby, createLobby, createShareCode, hostStillHere, markStarted, parseShareLocation,
+  admitGuest, applyShareReady, shareReadySetup, clearGuestReady, closeLobby, createLobby, createShareCode, hostStillHere, markStarted, parseShareLocation,
   publicShareLobby, reapStaleSeats, releaseGuest, seatDisplayName, seatGuest, setSeatReady, shareBlockers, shareFailureCopy, shareGuestName, shareLaunchReady, shareRoster, shareStartLabel, shareUrl, SHARE_CONNECT_GRACE_MS, touchLobby, touchSeatActivity, withSeatHero,
 } from '../src/share-link.js';
 import { CLIENT_VERSION, LOBBY_PROTOCOL_VERSION } from '../src/online.js';
@@ -244,4 +246,51 @@ test('custom invite retains its scope and selected heroes without changing campa
   assert.equal(new URL(shareUrl('https://test.invalid',CODE,view.custom)).searchParams.get('custom'),'1');
   assert.equal(publicShareLobby(lobby()).custom,false);
   assert.equal(new URL(shareUrl('https://test.invalid',CODE)).searchParams.has('custom'),false);
+});
+
+test('Custom invitations honour Ready and connection without applying campaign unlocks', () => {
+  for (const level of [CONQUEST_ID, LANE_TEST_ID, LANE_DUEL_ID, 5]) {
+    const room = lobby({ custom: true, level });
+    const joined = seatGuest(room, { id: GUEST, ...claim }, NOW + 1).lobby;
+    const connected = new Set([GUEST]);
+    assert.deepEqual(shareBlockers(publicShareLobby(joined)), []);
+    assert.equal(shareLaunchReady(joined, connected).ready, false);
+    const ready = setSeatReady(joined, GUEST, true, NOW + 2);
+    assert.equal(shareLaunchReady(ready).ready, false);
+    assert.equal(shareLaunchReady(ready, connected).ready, true);
+    for (const custom of [false, 'true', 1]) {
+      assert.equal(shareLaunchReady({ ...ready, custom }, connected).ready, false);
+    }
+    const incompatible = { ...claim, id: THIRD, clientVersion: 'stale' };
+    assert.equal(admitGuest(room, incompatible, NOW + 3).reason, 'incompatible');
+    assert.equal(admitGuest(room, { ...claim, id: HOST }, NOW + 3).reason, 'invalid');
+    const started = markStarted(ready, NOW + 4);
+    assert.equal(admitGuest(started, { ...claim, id: THIRD }, NOW + 5).reason, 'started');
+    assert.equal(admitGuest(started, { ...claim, id: GUEST }, NOW + 5).seat, 2);
+  }
+});
+
+test('Conquest requires fresh Ready when a vacant seat moves a guest across teams', () => {
+  let room = lobby({level:CONQUEST_ID, custom:true});
+  room = seatGuest(room, {id:GUEST,hero:'tynor'}, NOW + 1).lobby;
+  room = seatGuest(room, {id:THIRD,hero:'tiger',ready:true}, NOW + 2).lobby;
+  assert.equal(room.seats[2].ready, false);
+  const vote = room => ({from:THIRD,ready:true,setup:shareReadySetup(publicShareLobby(room), THIRD)});
+  const east = vote(room);
+  room = applyShareReady(room, east, NOW + 3);
+  assert.equal(room.seats[2].ready, true);
+  for (const west of [
+    releaseGuest(room, GUEST, NOW + 4),
+    reapStaleSeats(room, NOW + 3 + SHARE_CONNECT_GRACE_MS, {openIds:new Set([THIRD])}).lobby,
+  ]) {
+    assert.equal(west.seats[1].id, THIRD);
+    assert.equal(west.seats[1].ready, false);
+    assert.equal(applyShareReady(west, east, NOW + 5).seats[1].ready, false, 'stale retry');
+    const ready = applyShareReady(west, vote(west), NOW + 6);
+    assert.equal(shareLaunchReady(ready, new Set([THIRD])).ready,true);
+    const refilled = seatGuest(ready,{id:FOURTH}, NOW + 7).lobby;
+    assert.equal(refilled.seats[1].ready, false, 'a new guest filled the earlier position');
+    assert.equal(applyShareReady(refilled, east, NOW + 8).seats[1].ready,false, 'pre-removal vote is retired');
+    assert.equal(applyShareReady(refilled, vote(refilled), NOW + 9).seats[1].ready,true);
+  }
 });

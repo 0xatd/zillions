@@ -1,3 +1,9 @@
+import { updateConquestDeck } from './conquest-deck.js';
+import { chatSender, hiddenPlayer, protectChatLine, restorePlayers } from './player-comfort.js';
+import { drawBanners, updateBanners } from './conquest-hud.js';
+import { battleRole, bannerHero, fieldTeam } from './briarford.js';
+import { conquestResultsHtml } from './conquest-results.js';
+import { clearConquestCareer } from './conquest-career.js';
 import { bindSiegeTitle } from './title-siege.js';
 import { siegeBriefing } from './siege-doctrines.js';
 import { botSiegeResult } from './bot-siege-results.js';
@@ -9,8 +15,10 @@ import { gameKit } from './wall-kit.js';
 import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
 import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit, normalizeHostSlots, siegeLobbySides } from './lobby-computers.js';
-import { customMapCatalog, roomMapName, scriptedOpponent } from './custom-map-catalog.js';
+import { customMapCatalog, roomMapName, scenarioBrief, scriptedOpponent } from './custom-map-catalog.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
+import { soloRecord, soloSummaries } from './local-scenarios.js';
+import { trialProgress } from './scenario-journey.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
 import { expansionRadius } from './castle-expansions.js';
 import { claimState, nearbyTownClaim } from './claim.js';
@@ -19,6 +27,7 @@ import {assembleBattleHUD, abilityGlyph, itemGlyph, hudGlyph} from './battle-hud
 import { castleQuestObjectives } from './castle-quests.js';
 import { battlefieldAwareness } from './battlefield-awareness.js';
 import { raidTarget } from './castle-rival-combat.js';
+import { scoutRide } from './castle-scout-orders.js';
 import { castleBattleAlerts, concealedCastleWarning, nearestBattleMarker } from './castle-battle-alerts.js';
 import { LEADER_ARCHETYPES } from './leader-archetypes.js';
 import { heroCopy, bearing } from './campaign-presentation.js';
@@ -27,7 +36,8 @@ import { buildCardHtml, BUILD_VERBS } from './build-panel.js';
 import { commandButtonsHtml, normalizeCommandActions, unitGridHtml } from './hud-commands.js';
 import { constructionPercent, constructionTimeLeft } from './plot-presentation.js';
 import { publicRoomSetup } from './lobby-reliability.js';
-import { spellManaCost } from './hero-spells.js';
+import { bindQuickCast, fieldHint, markQuickCast } from './field-casting.js';
+import { combatTarget, spellManaCost } from './hero-spells.js';
 import { heroAbilities, heroAbilityEntries, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
 import { CHAPTER_CULTURES, recruitmentAllowed, CHAPTER_ROSTER_LIMIT, CHAPTER_LEADERS, CHAPTER_COLORS, CHAPTER_EMBLEMS, chapterIdentity, chapterFounder, chapterCities, conquestCount, leaderAvailable, leaderRecord } from './chapter.js';
 // DOM HUD and menus. The outer shell is multiplayer-first: Play Online leads
@@ -47,7 +57,7 @@ import { dailyScore, formatDailyStanding, modifierInfo } from './daily.js';
 import { combatAlert, firstWaveApproach, pauseVeilHidden, runReview } from './combat-readability.js';
 import { TERRAIN_SHAPES, TerrainField } from './terrain.js';
 import { CITY_PLANS } from './plots.js';
-import { FOG_BOUNDARY_FEATHER, fogVisionSources, rememberFog, visibleInFog, rivalInView } from './fog-of-war.js';
+import { FOG_BOUNDARY_FEATHER, fogVisionSources, rememberFog, visibleInFog, rivalInView, hiddenByWeave } from './fog-of-war.js';
 import { nodeRoute, routeWaypoints } from './lanes.js';
 import { drawCinderGate, drawControlledHero, MINIMAP_SHROUD, MINIMAP_MARKERS as MM } from './minimap.js';
 import { cinderGateLandmarks } from './cinder-fortress-plan.js';
@@ -73,6 +83,7 @@ import { matchBlocksShell } from './shell-state.js';
 import { NavRouter } from './nav/router.js';
 import { shellMarkup } from './shell-markup.js';
 import { icon, renderToasts, menuFocus } from './ui-kit.js';
+import { menuPadEdge, navigateMenuPad } from './menu-pad.js';
 import { VENDORS, vendorEligibility, vendorRotation, vendorStock, vendorSellPrice, buyVendorItem, sellVendorItem } from './vendor.js';
 import { runEconomyMutation } from './economy.js';
 import { COMPONENTS, CRAFTING_MATERIALS, RECIPES, componentMods } from './crafting.js';
@@ -171,7 +182,7 @@ export class UI {
       if (this._minimapAlerts?.length && this._awarenessGame === game) {
         const scale = game.map.size / minimap.getBoundingClientRect().width;
         const marker = nearestBattleMarker(this._minimapAlerts, point, 8 * scale);
-        if (marker && castleBattleAlerts(game, this._awarenessSeat).some(a => a.owner === marker.owner)) {
+        if (marker && castleBattleAlerts(game, this._awarenessSeat).some(a => a.owner === marker.owner && a.site === marker.site)) {
           this.cb.onLook?.(marker.x, marker.z);
           return;
         }
@@ -387,11 +398,13 @@ export class UI {
       this._renderCustomRows();
       if (view === 'rooms') this.cb.onCustomRefresh?.();
     };
+    q('#cu-browse').onclick = () => q('#cu-maps-view').click();
+    q('#cu-bots').onclick = () => { if (this.selectLongSiege()) this.openCastleBots(); };
     q('#cu-refresh').onclick = () => this.cb.onCustomRefresh && this.cb.onCustomRefresh();
     q('#cu-search').oninput = () => this._renderCustomRows();
     for (const filter of this.root.querySelectorAll('.custom-filter')) filter.onclick = () => {
       this._setCustomFilter(filter.dataset.filter);
-      this._renderCustomRows();
+      this._renderCustomRows(true);
     };
     q('#cu-rules').onchange = (event) => {
       if (!this._selectedArcadeMap) return;
@@ -508,6 +521,15 @@ export class UI {
         if (t.dataset.tab === 'controls') this._renderKeybinds();
       };
     }
+    for (const key of ['highContrast','largeText','reduceEffects']) {
+      const box = q('#set-' + key);
+      box.onchange = () => this.cb.onSettings?.({ [key]: box.checked });
+    }
+    q('#reset-chat').onclick = () => this._askConfirm({
+      title:'Allow hidden senders?',
+      copy:'Clear chat mutes in this tab and player blocks on this device.',
+      confirm:'Allow', run: () => this.showBanner(restorePlayers() ? 'Messages restored.' : 'Could not clear stored blocks.'),
+    });
     const vol = q('#set-vol'), mus = q('#set-music'), sfx = q('#set-sfx');
     // Show the current state before the first toggle; the saved settings may never arrive.
     q('#set-sfx-val').textContent = sfx.checked ? 'ON' : 'OFF';
@@ -903,7 +925,10 @@ export class UI {
   }
 
   _paintScreen(name) {
-    if (name === 'account') this._syncSiegeTitle?.();
+    if (name === 'account') {
+      this._syncSiegeTitle?.();
+      this.refreshSoloSaves();
+    }
     // One Friends trigger, in the header while browsing, global elsewhere.
     const social=this.root.querySelector('#social-entry'), slot=this.root.querySelector('#cu-social-area');
     if (name==='custom' && social && slot && social.parentNode!==slot) slot.append(social);
@@ -985,6 +1010,7 @@ export class UI {
     }
     this._syncCustomPicks();
     this._refreshMatchOptions();
+    if (this._lastScreen === 'custom') this._refreshMapRecords();
     this.cb.onDifficultyPick?.(key);
   }
 
@@ -1040,24 +1066,20 @@ export class UI {
   }
 
   pollMenuPad() {
-    const pads = navigator.getGamepads?.();
-    if (!pads) return;
-    const pad = [...pads].find(Boolean);
+    const pad = Array.from(navigator.getGamepads?.() || []).find(Boolean);
     if (!pad) return;
+    const { state, action } = menuPadEdge(pad, this._pad);
+    this._pad = state;
+    if (!action || navigateMenuPad(this.root, action)) return;
     const list = this._menuActions();
     if (!list) return;
-    const up = !!pad.buttons[12]?.pressed || (pad.axes[1] || 0) < -0.65;
-    const down = !!pad.buttons[13]?.pressed || (pad.axes[1] || 0) > 0.65;
-    const confirm = !!pad.buttons[0]?.pressed;
-    const edge = (on, key) => {
-      this._pad = this._pad || {};
-      const was = this._pad[key];
-      this._pad[key] = on;
-      return on && !was;
-    };
-    if (edge(up, 'up')) menuFocus(list, -1);
-    if (edge(down, 'down')) menuFocus(list, 1);
-    if (edge(confirm, 'a')) list.querySelector('.is-focus')?.click();
+    if (action === 'up' || action === 'left') menuFocus(list, -1, true);
+    if (action === 'down' || action === 'right') menuFocus(list, 1, true);
+    if (action === 'accept') {
+      const focused = list.querySelector('.is-focus');
+      if (focused?.getClientRects().length) focused.click();
+      else menuFocus(list, 1);
+    }
   }
 
   showOverworld() {
@@ -1103,6 +1125,7 @@ export class UI {
       card.onmouseenter=e=>{if(!window.matchMedia('(hover: none)').matches)this._showTip(e,this._heroTip(h));};
       card.querySelector('.hface')?.classList.remove('hidden');
     }
+    this.refreshSoloSaves();
     this._customHost = hostName;
     this._loadHeroPortraits();
     this._customGames = offline ? [] : games;
@@ -1168,6 +1191,47 @@ export class UI {
     }
   }
 
+  refreshSoloSaves() {
+    this._soloSaves = soloSummaries();
+    const save = this._soloSaves[0];
+    const button = this.root.querySelector('#a-continue');
+    if (!button) return;
+    button.hidden = !save;
+    if (!save) {
+      button.onclick = null;
+      if (button.classList.contains('is-focus')) {
+        button.classList.remove('is-focus');
+        this.root.querySelector('#a-conquest:not([hidden]), #a-solo:not([hidden] *)')?.classList.add('is-focus');
+      }
+    }
+    if (save) {
+      button.textContent = 'Continue · ' + save.map.name.replace(/^(Iron Rain — |Lane Test — |Trial of the )/, '');
+      button.title = `${HEROES[save.hero].name} · ${DIFFICULTY[save.diff].label} · ${formatTime(save.time)} on this device`;
+      button.onclick = () => this.cb.onContinueSolo?.(save.map);
+    }
+  }
+
+  _refreshMapRecords() {
+    const map = this.selectedLobbyMap();
+    const line = this.root.querySelector('#cu-record');
+    if (!line || !map) return;
+    const record = soloRecord(map, this.selectedDiff);
+    line.hidden = !record;
+    if (!record) return;
+    const label = map.mode === 'survival' ? 'Best threat ' + record.best : record.cleared ? 'Cleared' : 'Uncleared';
+    line.textContent = `${label} · ${record.plays} solo ${record.plays === 1 ? 'run' : 'runs'} on ${DIFFICULTY[this.selectedDiff].label}`;
+  }
+
+  selectScenario(map) {
+    this._customInitialized = true;
+    this._customQueries ||= {};
+    this._customQueries.maps = this.root.querySelector('#cu-search').value = '';
+    this._customView = 'maps';
+    this._setCustomFilter('all');
+    this._selectedArcadeMap = map;
+    if (map.rulesets) (this._pickedMapRules ||= {})[map.id] = map.rulesets[0].key;
+  }
+
   selectLongSiege() {
     const siege = this._arcadeMaps().find(map => map.level === CASTLE_FLAGSHIP_ID);
     if (!siege?.supportsSolo) return null;
@@ -1184,7 +1248,7 @@ export class UI {
     return this.selectedLobbyMap();
   }
 
-  _renderCustomRows() {
+  _renderCustomRows(selectFirst = false) {
     const rooms = this._customView === 'rooms';
     this.root.querySelector('#screen-custom').classList.toggle('cu-rooms', rooms);
     for (const view of ['maps', 'rooms']) this.root.querySelector('#cu-'+view+'-view').setAttribute('aria-pressed', String(view === (rooms ? 'rooms' : 'maps')));
@@ -1205,15 +1269,15 @@ export class UI {
     // A reserved category is not a promise that CCD is available to launch.
     this.root.querySelector('[data-filter="iron-rain"]').hidden=!catalog.some(map=>customCategory(map.mode,levelById(map.level))==='iron-rain');
     const maps = catalog.filter((map) => {
-      if (this._customFilter !== 'all' && customCategory(map.mode,levelById(map.level)) !== this._customFilter) return false;
+      if (this._customFilter !== 'all' && map.route?.key !== this._customFilter) return false;
       const variants = map.rulesets?.map(rule => rule.label).join(' ') || '';
-      return !mapQuery || `${map.name} ${variants} ${this._modeLabel(map.mode,map.level)} ${levelById(map.level)?.castleFlagship ? 'Custom Castle Defense CCD' : ''}`.toLowerCase().includes(mapQuery);
+      return !mapQuery || `${map.name} ${map.route?.title || ''} ${map.route?.role || ''} ${variants} ${this._modeLabel(map.mode,map.level)} ${levelById(map.level)?.castleFlagship ? 'Custom Castle Defense CCD' : ''}`.toLowerCase().includes(mapQuery);
     });
     const featured = maps.find(map => map.level === CASTLE_FLAGSHIP_ID);
     this.root.querySelector('#cu-feature').hidden = rooms || !!mapQuery || !featured?.supportsSolo;
     this.root.querySelector('#cu-siege-host').hidden = !featured?.supportsHosting;
     // A filtered-out map must not stay playable.
-    this._selectedArcadeMap = maps.find((map) => map.id === this._selectedArcadeMap?.id) || null;
+    this._selectedArcadeMap = maps.find((map) => map.id === this._selectedArcadeMap?.id) || (selectFirst && maps[0]) || null;
     this._customThumbObserver?.disconnect();
     if (!this._customThumbObserver && typeof IntersectionObserver === 'function') {
       this._customThumbObserver = new IntersectionObserver((entries, observer) => {
@@ -1229,7 +1293,10 @@ export class UI {
       const row = document.createElement('button');
       row.type = 'button';
       row.className = `custom-map-row${this._selectedArcadeMap?.id === map.id ? ' selected' : ''}`;
-      row.innerHTML = `<span class="custom-map-icon" aria-hidden="true"><canvas width="48" height="48"></canvas></span><span><b>${escapeHtml(map.name)}</b><small>${this._modeLabel(map.mode,map.level)}</small></span><span class="custom-player-count" aria-label="Players ${map.players}">${map.players}</span>`;
+      const route = map.route;
+      const routeLabel = route ? `${route.title}${route.total > 1 ? ' ' + route.number + '/' + route.total : ''}` : this._modeLabel(map.mode,map.level);
+      const saved = this._soloSaves?.some(save => save.map.id === map.id);
+      row.innerHTML = `<span class="custom-map-icon" aria-hidden="true"><canvas width="48" height="48"></canvas></span><span><b>${escapeHtml(map.name)}</b><small>${routeLabel} · ${saved ? 'Saved here' : escapeHtml(route?.role || map.rules || '')}</small></span><span class="custom-player-count" aria-label="Players ${map.players}">${map.players}</span>`;
       row.setAttribute('aria-pressed', String(map.id === this._selectedArcadeMap?.id));
       row.onclick = () => { this._selectedArcadeMap = map; this._renderCustomRows(); box.querySelector('.selected')?.focus({preventScroll:true}); };
       box.appendChild(row);
@@ -1248,6 +1315,7 @@ export class UI {
       return `${game.name} ${game.host_name} ${setup.mapName} ${setup.mode} ${setup.difficulty}`.toLowerCase().includes(roomQuery);
     });
     // Refresh and search must drop a room that is no longer listed.
+    this.root.querySelector('#cu-empty').hidden = !rooms || !!this._customLoading || games.length > 0 || !catalog.some(map => map.level === CASTLE_FLAGSHIP_ID);
     this._selectedCustomGame = games.find((game) => game.id === this._selectedCustomGame?.id) || null;
     liveBox?.replaceChildren();
     for (const game of games) {
@@ -1267,6 +1335,11 @@ export class UI {
     const map = this.selectedLobbyMap();
     const game = this._selectedCustomGame;
     this.root.querySelector('#cu-detail').classList.toggle('cu-no-room', rooms && !game);
+    const resume = this.root.querySelector('#cu-continue');
+    const save = !rooms && map && this._soloSaves?.find(item => item.map.level === map.level && item.map.mode === map.mode);
+    resume.hidden = !save;
+    resume.onclick = save ? () => this.cb.onContinueSolo?.(save.map) : null;
+    if (save) resume.textContent = `Continue · ${HEROES[save.hero].name} · ${DIFFICULTY[save.diff].label} · ${formatTime(save.time)}`;
     if (detail) {
       const showGame = rooms && game;
       const roomSetup = showGame ? publicRoomSetup(game) : null;
@@ -1277,10 +1350,13 @@ export class UI {
       detail.innerHTML = showGame
         ? `${overline('LOBBY')}<h2>${escapeHtml(game.name || 'Game')}</h2><p>${escapeHtml(roomSetup.mapName)} · ${(DIFFICULTY[roomSetup.difficulty] || DIFFICULTY.normal).label}</p><dl><div><dt>HOST</dt><dd>@${escapeHtml(game.host_name || 'unknown')}</dd></div><div><dt>PLAYERS</dt><dd>${game.players || 1}/${game.max_players || 4}</dd></div></dl>`
         : rooms ? '<h2>Join a lobby</h2><p>Select a listed lobby, or use an invite code.</p>' : map
-          ? `${overline(this._modeLabel(map.mode,map.level))}<div class="custom-map-preview"></div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p>${map.rules ? `<p class="custom-map-rules">${escapeHtml(map.rules)}</p>` : ''}<dl><div><dt>MODE</dt><dd>${this._modeLabel(map.mode,map.level)}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div></dl>`
+          ? `${overline(map.route ? map.route.title + (map.route.total > 1 ? ' · ' + map.route.number + ' of ' + map.route.total : '') : this._modeLabel(map.mode,map.level))}<div class="custom-map-preview"></div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p><p id="cu-record" hidden></p>${map.rules ? `<p class="custom-map-rules">${escapeHtml(map.rules)}</p>` : ''}<dl><div><dt>MODE</dt><dd>${this._modeLabel(map.mode,map.level)}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div></dl>`
           : '<span class="modeeyebrow">MAP</span><h2>Choose a map</h2><p>Pick a map and a mode, then play alone or with a friend.</p>';
     }
-    if (map && !rooms) this._customMapPreview(map.level);
+    if (map && !rooms) {
+      this._customMapPreview(map.level);
+      this._refreshMapRecords();
+    }
     this.root.querySelector('#cu-invite').disabled = !map?.supportsHosting;
     const rules = this.root.querySelector('#cu-rules');
     const options = map?.rulesets;
@@ -1296,7 +1372,11 @@ export class UI {
     const stage = this.root.querySelector('#cu-stage');
     stage.hidden = rooms || !map || map.level === LANE_DUEL_ID || lobbySeatLimit(map.level, map.mode) < 2;
     if (play) {
-      play.textContent = map?.level === LANE_DUEL_ID ? 'Set up duel' : 'Play solo';
+      play.textContent = save ? 'Start over' : map?.level === LANE_DUEL_ID ? 'Set up duel' : 'Play solo';
+      play.classList.toggle('primary', !save);
+      resume.classList.toggle('primary', !!save);
+      stage.classList.toggle('primary', !!map && !map.supportsSolo);
+      play.hidden = map?.mode === 'battle-or-ally';
       play.disabled = !map?.supportsSolo;
     }
     if (host) { host.textContent = 'Host game'; host.disabled = !map?.supportsHosting; }
@@ -2613,6 +2693,13 @@ export class UI {
   }
 
   hideMatchChrome() {
+    this.root.classList.remove('conquest-match');
+    this.conquestDeck?.orders.remove();
+    this.conquestDeck?.stats.remove();
+    this.conquestDeck = null;
+    this.banners?.root.remove();
+    this.banners = null;
+    this.conquestNews = this.conquestAlarm = null;
     this._fieldOrders?.root.remove();
     this._fieldOrders = null;
     this.setWaiting(false);
@@ -2803,7 +2890,11 @@ export class UI {
       card.classList.toggle('hidden', !selected);
       card.disabled = !selected;
       card.classList.toggle('sel', card.dataset.key === this.selectedHero);
-      const displayHero = heroCopy(HEROES[card.dataset.key], selected ? character : null);
+      const key = card.dataset.key;
+      const isField = !!card.closest('.briarford-room');
+      const displayHero = isField ? { ...bannerHero(HEROES[key]), tagline: battleRole(key).role } :
+        heroCopy(HEROES[key], selected ? character : null);
+      card.querySelector('.hface-box').style.backgroundPosition = isField ? battleRole(key).position : '';
       card.querySelector('b').textContent = displayHero.name;
       card.querySelector('small').textContent = displayHero.tagline;
       card.onmouseenter = e => this._showTip(e, this._heroTip(displayHero));
@@ -2853,6 +2944,7 @@ export class UI {
     // The Long Siege as that mission.
     const mapLevel = level != null ? Number(level) : this.selectedLevel;
     const mapInfo = levelById(mapLevel);
+    setupScreen.classList.toggle('briarford-room', !!mapInfo.conquest);
     const category = this._modeLabel(mode, mapLevel);
     const named = mapInfo?.name || 'Battle';
     const customTitle = named.startsWith(`${category} —`) ? named : `${named} — ${category}`;
@@ -2886,7 +2978,7 @@ export class UI {
     this.setStartButton({ text: mapInfo?.terrainStudy ? '▶ EXPLORE TERRAIN' : this._startCopyFor(mode), disabled: false, title: '' });
     const previewCharacter = this._customBattle ? null : this._sheetCharacter();
     const canvas = setupScreen.querySelector('#setup-preview-canvas');
-    if (this._customBattle) {
+    if (this._customBattle && !mapInfo.conquest) {
       setupScreen.querySelector('#herorow').before(canvas);
       this.cb.onCharacterPreview?.({matchPick:true,proxyHero:this.selectedHero,canvasId:'setup-preview-canvas'});
     } else setupScreen.querySelector('.setup-stage').prepend(canvas);
@@ -2906,7 +2998,7 @@ export class UI {
     if (online) {
       mp.dataset.init = '1';
       mp.innerHTML = `
-        <div class="room-commandbar"><strong>${online.visibility === 'private' ? 'Private' : 'Public'} room</strong><span>Join code <code translate="no">${escapeHtml(online.join_code || '')}</code></span></div>
+        <div class="room-commandbar"><strong>${online.visibility === 'private' ? 'Private room' : 'Public room · Your name is visible'}</strong><span>Join code <code translate="no">${escapeHtml(online.join_code || '')}</code></span></div>
         <div class="mprow"><span class="mpstatus" id="online-status" role="status">Waiting for players</span></div>
         <div id="room-roster" class="roomroster"></div>
         <button class="diffbtn roomready hidden" id="room-ready" type="button">Ready</button>
@@ -3175,9 +3267,14 @@ export class UI {
     }
     const face = this.root.querySelector('#a-face .hud-portrait-static');
     const klass = character ? MMO_CLASSES[character.classKey] : null;
-    face.innerHTML = character && !character.chapterLeader ? klass.icon : PORTRAITS[d.key] ? `<img src="${PORTRAITS[d.key]}" loading="lazy" decoding="async" onerror="this.parentElement.textContent='${d.icon}'" alt="">` : d.icon;
+    this.root.classList.toggle('conquest-match', !!game.conquest);
+    const push = this.root.querySelector('#stancebar [data-st=attack]');
+    push.title = game.conquest ? 'Send home troops to attack enemy towers and the Keep.' : 'All squads push the lanes to take nodes and siege hives.';
+    face.style.backgroundPosition = game.conquest ? battleRole(h.key).position : '';
+    face.innerHTML = game.conquest ? '' : character && !character.chapterLeader ? klass.icon : PORTRAITS[d.key] ? `<img src="${PORTRAITS[d.key]}" loading="lazy" decoding="async" onerror="this.parentElement.textContent='${d.icon}'" alt="">` : d.icon;
     this.root.querySelector('#a-name').textContent = character ? (character.chapterLeader ? character.name : `${character.name} · ${klass.name}`) : d.name;
     const big = this.root.querySelector('#bigaction');
+    bindQuickCast(this, h, !!game.conquest);
     this.root.querySelector('#ability-slots').onclick = e => {
       const button = e.target.closest('[data-ability-slot]');
       if (button && !button.disabled) this.cb.onCast(Number(button.dataset.abilitySlot));
@@ -3192,7 +3289,8 @@ export class UI {
       if (this._bigMode === 'found' || e.pointerType === 'touch' || (!e.movementX && !e.movementY)) return;
       if (!this.tooltip.classList.contains('hidden')) { this._moveTip(e); return; }
       const hh = this._game ? this._game.heroes[this._p] : null;
-      if (hh) this._showTip(e, this._heroTip(heroCopy(hh.def, this._hudCharacter)));
+      if (hh) this._showTip(e, this._heroTip(heroCopy(hh.def, this._hudCharacter))
+        + (game.conquest ? '<p>' + escapeHtml(fieldHint(hh,0)) + '</p>' : ''));
     };
     big.onpointerleave = () => this._hideTip();
     this._game = game;
@@ -3422,7 +3520,9 @@ export class UI {
       html = `<h3>Field loot</h3>${this._itemSummary(item)}<p>Walk over this item to collect it.</p>
         ${selection.touch && canOrder ? `<button class="field-item-action" type="button" data-move-to-loot="${loot.id}">Move to item</button>` : ''}`;
     } else {
-      const unit=(selection.enemy?game.zombies:game.units).find(u=>u.id===selection.id);
+      const rival = selection.enemy && game.castleRelations
+        && game.units.find(u => u.id === selection.id && rivalInView(game, u) && !hiddenByWeave(game,u));
+      const unit = rival || (selection.enemy ? game.zombies : game.units).find(u => u.id === selection.id);
       const visible=!selection.enemy||fogVisionSources(game).some(s=>Math.hypot(s.x-unit?.x,s.z-unit?.z)<s.radius);
       if(selection.game!==game||!unit||unit.dead||unit.hp<=0||!visible){this._battlePanel=null;panel.classList.add('hidden');clearDock();return;}
       if (!selection.enemy && unit.hero) { showDock(''); return; }
@@ -3437,6 +3537,35 @@ export class UI {
       }[unit.windup?.kind];
       const activity=windup?windup:unit.target?'Engaging a target':unit.moving?'Moving':selection.enemy?'Holding position':({defend:'Defending the city',guard:'Following the hero',attack:'Pushing the lanes'}[game.stanceFor?.(unit.ownerSeat ?? player) ?? game.stance]||'Holding position');
       const hp=Math.max(0,Math.ceil(unit.hp)),max=Math.ceil(unit.maxHp);
+      if (rival) {
+        const hero = game.heroes[player];
+        const attackable = combatTarget(game, hero, rival.id);
+        const focused = hero?.focusId === rival.id;
+        const limited = hero && !canShootEnemy(hero, rival);
+        const focus = game.canFocusEnemy(hero, rival);
+        const order = !attackable ? 'Scouts can duel only in the same empty ruin.'
+          : limited ? 'Use a ranged weapon against flyers.'
+          : hero?.orderId === rival.id ? 'Pursuing. Clear to hold position.'
+          : focused ? 'Focusing in range. Clear for automatic attacks.'
+          : focus ? 'Attack pursues. Focus holds position.'
+          : 'Attack to approach. Focus when in range.';
+        // Keep the buttons in place while health ticks. Replacing a button
+        // between pointerdown and pointerup swallows taps during a fight.
+        const actions = canOrder && hero && !hero.dead ? `
+          <div class="rival-orders">
+            <button class="focus-enemy" type="button" data-attack-enemy="${rival.id}" ${!attackable || limited ? 'disabled' : ''}>Attack</button>
+            <button class="focus-enemy" type="button" data-focus-enemy="${focused ? 'clear' : rival.id}" ${!focused && !focus ? 'disabled' : ''}>${focused ? 'Clear' : 'Focus'}</button>
+          </div>
+          <p>${order}</p>` : '';
+        showDock(`<div class="rival-inspect">
+          <h3>${escapeHtml(def.name || 'Rival')}${unit.hero ? ' · L' + unit.level : ''} <small data-rival-health></small></h3>
+          ${actions}
+          <p>${unit.hero ? 'Enemy hero' : 'Enemy troop'} · ${Math.round(stats?.damage ?? def.dmg ?? 0)} damage · ${(stats?.range ?? def.range ?? 0).toFixed(1)} range</p>
+        </div>`);
+        const health = card.querySelector('[data-rival-health]');
+        if (health) health.textContent = `${hp} / ${max} HP`;
+        return;
+      }
       html=`<h3>${escapeHtml(def.name||(unit.type?unit.type[0].toUpperCase()+unit.type.slice(1):'Unit'))}</h3><p>${selection.enemy?'Enemy':unit.hero?'Allied hero':'Allied troop'} · ${escapeHtml(activity)}</p><div class="inspect-health"><span style="width:${Math.max(0,Math.min(100,unit.hp/unit.maxHp*100))}%"></span></div><b>${hp} / ${max} HP</b><dl><dt>Damage</dt><dd>${Math.round(stats?.damage??def.dmg??0)}</dd><dt>Range</dt><dd>${(stats?.range??def.ranged??def.range??.75).toFixed(1)}</dd><dt>Speed</dt><dd>${(stats?.speed??(selection.enemy?def.chase:def.speed)??0).toFixed(1)}</dd></dl>${def.desc?`<p>${escapeHtml(def.desc)}</p>`:''}`;
     }
     if(selection.mode==='unit' && selection.enemy) {
@@ -3491,6 +3620,11 @@ export class UI {
       this.root.querySelector('#builder-toggle')?.setAttribute('aria-expanded', 'false');
     }
     this._updateBattleDetails(game, p, controls);
+    if (game.conquest && !game.over) {
+      const active = controls.canClaim ?? this.overlayHidden();
+      updateBanners(this, game, p, controls.canOrder !== false, active);
+      this.banners.pollPad(active);
+    }
     const builder=this.root.querySelector('#builder-controls'),b=game.commanderBases?game.commanderBases[p]?.crew:game.builders,sharedGuest=!game.commanderBases&&p!==0;
     builder.classList.toggle('hidden',!b||game.mode==='labyrinth'||game.over||!!this._battlePanel);
     if(b){
@@ -3581,6 +3715,8 @@ export class UI {
     // Threat: the clock that replaced nightfall. The bar inside the chip fills
     // toward the next surge, so "something is coming" is always legible.
     const labyrinth = game.mode === 'labyrinth';
+    q('#r-gold').classList.toggle('hidden', labyrinth);
+    q('#r-army').classList.toggle('hidden', labyrinth);
     const held = game.heldNodes ? game.heldNodes() : 0;
     const nests = game.liveNests ? game.liveNests() : 0;
     const frac = Math.max(0, Math.min(1, (game.threat || 0) % 1));
@@ -3592,7 +3728,8 @@ export class UI {
     const raiders = soloLongSiege && game.zombies.some(zombie => zombie.wave && !zombie.dead);
     const specialist = siege.filter(front => front.roster && front.seconds <= 7).sort((a, b) => a.seconds - b.seconds)[0];
     const clock = game.waveClock?.();
-    q('#r-day').innerHTML = game.level.terrainStudy ? '<b>Terrain exploration</b>' : founding
+    const outposts = game.level.laneTest && !game.level.conquest;
+    q('#r-day').innerHTML = outposts ? (game.level.laneDuel ? '<b>Duel</b>' : '<b>Lane practice</b>') : game.level.terrainStudy ? '<b>Terrain exploration</b>' : founding
       ? game.castleCapture ? '<b>Scout a ruin</b>' : longSiege ? (choosingTown && !q('#site-claim').hidden ? '<b>At a gold flag</b>' : '<b>Find a gold flag</b>') : '🏳️ <b>Claim your ground</b>'
       : game.ironRain?.prep > 0
         ? `<b>Prepare ${Math.ceil(game.ironRain.prep)}s${baseCount}</b>`
@@ -3610,7 +3747,7 @@ export class UI {
                 ? `<b>Muster ${launch}s${baseCount}</b>`
               : raiders ? '<b>Raiders on the field</b>'
               : `<b>Threat ${game.threatLevel}</b><i class="threatbar" style="--f:${(frac * 100).toFixed(0)}%"></i>`;
-    q('#r-day').title = specialist
+    q('#r-day').title = outposts ? 'Escort your troops across the lane.' : specialist
       ? specialist.roster.response
       : soloLongSiege && launch !== null
         ? `Next launch in ${launch}s from ${siege.length} marked ${siege.length === 1 ? 'front' : 'fronts'}. Raiders march from the marked strongholds after launching.`
@@ -3618,10 +3755,15 @@ export class UI {
     q('#r-day').classList.toggle('danger', !!game.finalStand || frac > 0.85 || (launch !== null && launch <= 10));
     // In the labyrinth the front is chambers and lives, not nodes and camps.
     if (labyrinth) {
-      const chambers = game.nests.filter((n) => !n.offMap).length;
-      q('#r-front').innerHTML = `🌀 <b>${chambers - nests}</b>/${chambers} · ❤️ <b>${game.lives}</b>`;
+      const { cleared, total } = trialProgress(game);
+      q('#r-front').innerHTML = `Chambers <b>${cleared}/${total}</b> · ❤️ <b>${game.lives}</b>`;
       q('#r-front').title = 'Brood chambers razed · shared lives left';
       q('#r-front').classList.toggle('danger', game.lives === 0);
+    } else if (outposts) {
+      const objective = game.level.laneDuel ? (p === 0 ? 'East Keep' : 'West Keep') : 'East Outpost';
+      q('#r-front').textContent = 'Destroy ' + objective;
+      q('#r-front').title = 'Defend your Keep and destroy the ' + objective + '.';
+      q('#r-front').classList.remove('danger');
     } else if (game.soloCastleExpansion) {
       const count = game.castleExpansions.filter(post => post.state === 'held').length;
       q('#r-front').innerHTML = `Outposts <b>${count}</b> · Hives <b>${nests}</b>`;
@@ -3629,6 +3771,7 @@ export class UI {
       q('#r-front').classList.remove('danger');
     } else {
       const total = game.activeNodes ? game.activeNodes().length : game.nodes.length;
+      q('#r-front').title = 'Lane nodes held and active hives';
       q('#r-front').innerHTML = `Nodes <b>${held}</b>/${total} · Hives <b>${nests}</b>`;
       q('#r-front').classList.toggle('danger', held === 0 && game.phase !== 'found');
     }
@@ -3646,8 +3789,10 @@ export class UI {
       const fixed = side => bots.some(i => relations.sides[i] === side && (relations.alive & (1 << i)));
       dip.hidden=!relations;
       if(relations && orders.open){
-        const vision=fogVisionSources(game),targets=relations.sides.map((_,to)=>{const k=game.hqFor?.(to);return !!(k&&visibleInFog(vision,k.cx,k.cz));});
-        const key=JSON.stringify([p,relations,bots,targets,game.commanderBases.map(b=>b.site),!!game.over]);
+        const vision = fogVisionSources(game);
+        const targets = game.buildings.filter(b => b.alive && (b.kind === 'hq' || b.expansionHall)
+          && visibleInFog(vision, b.cx, b.cz));
+        const key=JSON.stringify([p,relations,bots,targets.map(b => b.id),game.commanderBases.map(b=>b.site),!!game.over]);
         if(dip.dataset.key!==key){dip.dataset.key=key; dip.replaceChildren();
           relations.sides.forEach((side,to)=>{
             if(to===p)return;
@@ -3661,8 +3806,17 @@ export class UI {
               btn.disabled = true;
             }
             btn.onclick=()=>this.cb.onAlliance?.(to);dip.appendChild(btn);
-            if(!game.over&&alive&&!allied&&targets[to]&&(relations.alive&(1<<p))){
-              const raid=document.createElement('button');raid.type='button';raid.textContent='Attack Seat '+(to+1)+' Keep';raid.onclick=()=>{orders.open=false;this.cb.onRaidKeep?.(to);};dip.appendChild(raid);
+            if (!game.over && ready && alive && !allied && (relations.alive & (1 << p))) {
+              for (const target of targets) {
+                if (target.ownerSeat !== to) continue;
+                const raid = document.createElement('button');
+                raid.type = 'button';
+                const site = target.expansionSite;
+                const name = site == null ? 'Keep' : 'outpost · ' + (game.map.sites[site]?.name || (site + 1));
+                raid.textContent = 'Attack Seat ' + (to + 1) + ' ' + name;
+                raid.onclick = () => { orders.open = false; this.cb.onRaidKeep?.(to, site ?? null); };
+                dip.appendChild(raid);
+              }
             }
           });
         }
@@ -3725,6 +3879,7 @@ export class UI {
           ? `❤️ <b>${game.lives}</b> ${game.lives === 1 ? 'life' : 'lives'} · choose a marked route and reach the Sunless Throne`
           : '❤️ <b>No lives left</b> — the next fall is final.';
     } else {
+      if (game.conquest) updateConquestDeck(this,game,p,controls.canOrder);
       const firstSiege = game.firstSiegeStatus?.();
       const localArmy=game.units.filter(u=>!u.hero&&!u.dead&&(!game.commanderBases||u.ownerSeat===p));
       const army=localArmy.length;
@@ -3740,10 +3895,11 @@ export class UI {
         ? `${army} troops in ${squads || army} formations · ${stanceText} · camps keep mustering`
         : 'Build militia, ranger, or sniper camps — they muster squads forever.';
       const waveStatus = firstSiege?.title.replace('CHOOSE YOUR OPENING','Choose opening').replace('FIRST SIEGE','Wave').replace('FIRST ATTACK','First wave').replace('REINFORCEMENTS ACTIVE','Reinforcements active').replace(' remain',' left');
-      armyStatus.textContent = waveStatus ? `${army} troops · ${waveStatus}`
+      const commandable = localArmy.filter(u => u.conquestPost == null).length;
+      armyStatus.textContent = game.conquest ? 'Home troops · ' + commandable : waveStatus ? `${army} troops · ${waveStatus}`
         : army ? `${army} troops · ${squads || army} formations`
         : controls.opening?.progress != null ? controls.opening.detail : 'No troops · Build a camp';
-      armyStatus.title = [firstSiege?.title, firstSiege?.detail, formationDetail].filter(Boolean).join(' ');
+      armyStatus.title = game.conquest ? 'Orders apply to your camp troops. Post troops march automatically.' : [firstSiege?.title, firstSiege?.detail, formationDetail].filter(Boolean).join(' ');
     }
     if (this._awarenessGame !== game || this._awarenessSeat !== p || this._awarenessActive !== controls.canOrder
       || !this._awareness || game.time < this._awarenessTime || game.time - this._awarenessTime >= .25) {
@@ -3784,7 +3940,7 @@ export class UI {
         if (button.firstChild.textContent !== front.title) button.firstChild.textContent = front.title;
         button.querySelector('small').textContent = front.detail;
         button.onclick = () => {
-          const current = castleBattleAlerts(game, p).find(a => a.owner === front.owner);
+          const current = castleBattleAlerts(game, p).find(a => a.owner === front.owner && a.site === front.site);
           if (current) this.cb.onLook?.(current.x, current.z);
         };
       }
@@ -3803,22 +3959,24 @@ export class UI {
       // Looking at a battle is camera-only. Joining it is a separate,
       // deliberate order and must still have a visible target on click.
       const hero = game.heroes[p];
-      const canJoin = front.kind === 'raid' && !hero.dead && hero.raidSeat !== front.owner
-        && raidTarget(game, p, front.owner, true);
+      const canJoin = front.kind === 'raid' && !hero.dead
+        && (hero.raidSeat !== front.owner || (hero.raidSite ?? null) !== front.site)
+        && raidTarget(game, p, front.owner, true, front.site);
       const join = battles.querySelector('#join-raid');
-      if (!canJoin || join?.dataset.owner !== String(front.owner)) {
+      if (!canJoin || join?.dataset.owner !== String(front.owner) || join?.dataset.site !== String(front.site)) {
         join?.remove();
         if (canJoin) {
           const button = document.createElement('button');
           button.type = 'button';
           button.id = 'join-raid';
           button.dataset.owner = front.owner;
+          button.dataset.site = front.site;
           button.textContent = 'Join raid';
-          button.title = 'Send your hero to attack this Keep. Troops in Follow will join.';
+          button.title = 'Send your hero to attack this ' + (front.site == null ? 'Keep' : 'outpost') + '. Troops in Follow will join.';
           button.onclick = () => {
             if (hero.dead || !game.hqFor(p)) return;
-            const raid = castleBattleAlerts(game, p).some(a => a.kind === 'raid' && a.owner === front.owner);
-            if (raid) this.cb.onRaidKeep?.(front.owner);
+            const raid = castleBattleAlerts(game, p).some(a => a.kind === 'raid' && a.owner === front.owner && a.site === front.site);
+            if (raid) this.cb.onRaidKeep?.(front.owner, front.site);
           };
           battles.append(button);
         }
@@ -3940,6 +4098,10 @@ export class UI {
       if (this._abilitySlotMarkup !== slotMarkup) {
         this._abilitySlotMarkup = slotMarkup;
         slots.innerHTML = slotMarkup;
+        if (game.conquest) for (const button of slots.querySelectorAll('[data-ability-slot]')) {
+          const slot = Number(button.dataset.abilitySlot);
+          markQuickCast(button,h,slot);
+        }
       }
 
       // The one big contextual button: found the city, or cast the signature ability.
@@ -3990,7 +4152,7 @@ export class UI {
     const list = game.messages;
     for (let i = list.lastIndexOf(this._feedTail) + 1; i < list.length; i++) {
       const m = list[i];
-      if (concealedCastleWarning(game, m)) continue;
+      if (concealedCastleWarning(game, m, player)) continue;
       if (m.seq != null) {
         if (m.seq < this.msgSeen) continue;
         this.msgSeen = m.seq + 1;
@@ -4002,6 +4164,13 @@ export class UI {
       // The Claim card and objective replace the generic Build hint in this opening.
       if (choosingTown && game.ironRain?.longSiege && m.t === 0 && m.kind === 'info'
         && m.text.includes('use Build to found your city')) continue;
+      if (game.conquest) {
+        // A level-up or capture may arrive in the very same update. Keep the
+        // team's warning visible independently of the latest routine notice.
+        if (m.attack) this.conquestAlarm = { game, until: game.time + 4, text: m.text };
+        else this.conquestNews = { game, until: game.time + 2.8, text: m.text };
+        continue;
+      }
       if (m.kind === 'bad') {
         if (this._feedBanner != null) this.nav.dismissToast(this._feedBanner);
         this._feedBanner = this.showBanner(m.text, 'bad');
@@ -4080,32 +4249,25 @@ export class UI {
       button.onclick = opening.action ? () => this.cb.onBotOpening(opening) : null;
       return;
     }
-    const hero = game.heroes[p];
-    if (!state && canRide && game.castleBotsV2 && game.castleCapture && !game.over && hero && !hero.dead && hero.orderKind !== 'move') {
-      // Use public map markers only. Occupation and fog still resolve on arrival.
-      let index = -1, distance = Infinity;
-      for (const [i, site] of game.map.sites.entries()) {
-        if (game.commanderBases.some((b, seat) => b.site === i && (!game.castleRelations || game.castleRelations.sides[p] === game.castleRelations.sides[seat]))) continue;
-        const d = Math.hypot(hero.x - site.x, hero.z - site.z);
-        if (d < distance) { index = i; distance = d; }
-      }
-      if (index >= 0) {
-        box.hidden = false;
-        const site = game.map.sites[index], ride = box.querySelector('button');
-        box.querySelector('b').textContent = castleClaimNotes[site.referenceId]?.[0] || site.name || 'Nearest ruin';
-        box.querySelector('span').textContent = 'Hold for 15s to found your Keep';
-        box.querySelector('progress').hidden = true;
-        ride.hidden = false;
-        ride.textContent = 'Ride to ruin';
-        ride.onclick = () => this.cb.onRideRuin(index);
-        return;
-      }
+    const route = canRide && scoutRide(game, p, state);
+    if (route) {
+      box.hidden = false;
+      const site = game.map.sites[route.index], ride = box.querySelector('button');
+      const destination = castleClaimNotes[site.referenceId]?.[0] || site.name || 'Nearest ruin';
+      box.querySelector('b').textContent = state ? 'Next · ' + destination : destination;
+      box.querySelector('span').textContent = !state ? 'Hold for 15s to found your Keep'
+        : state.contested ? 'Contested · clear or leave' : 'Occupied · choose another ruin';
+      box.querySelector('progress').hidden = true;
+      ride.hidden = false;
+      ride.textContent = state ? 'Ride to next ruin' : 'Ride to ruin';
+      ride.onclick = () => this.cb.onRideRuin(route.index);
+      return;
     }
     box.hidden=!state||game.over;if(box.hidden)return;
     const site=game.map.sites[state.site],name=castleClaimNotes[site?.referenceId]?.[0]||site?.name||'Ruin';
     const mine=state.claimant===p,total=state.seconds||15,elapsed=Math.max(0,Math.min(total,state.progress||0));
     const enemy=state.state==='enemy', capturing=state.state==='capturing',contested=state.state==='contested'||state.contested;
-    const annex=game.expansionAt?.(state.site);
+    const annex=game.expansionAt?.(state.site)?.state === 'held';
     const ownership=state.ownerSeat===p?'Your':(game.castleRelations&&game.castleRelations.sides[state.ownerSeat]!==game.castleRelations.sides[p])?'Enemy':'Allied';
     const stateText=enemy?'Enemy command center — destroy it to capture this site.':contested?'Contested · timer paused until enemies leave.':capturing?(mine||state.claimant==null?'Hold the site':'Another commander is capturing')+' · '+Math.ceil(total-elapsed)+'s':state.state==='held'?ownership+(annex?' outpost':' Keep'):(state.reason||'Capture unavailable');
     box.querySelector('b').textContent=name;
@@ -4320,7 +4482,9 @@ export class UI {
 
   showMissionIntro(level, onSkip) {
     this.root.querySelector('#mission-intro-title').textContent = level.name;
-    this.root.querySelector('.mission-intro-copy p').textContent = level.terrainStudy ? 'Explore the recorded landscape. Test a base pocket. No enemy waves in this first terrain pass.' : 'Establish your colony. Secure the lanes. Destroy the hives.';
+    this.root.querySelector('.mission-intro-copy p').textContent = level.terrainStudy
+      ? 'Explore the recorded landscape. Test a base pocket. No enemy waves in this first terrain pass.'
+      : scenarioBrief(level, 'campaign')?.blurb || 'Establish your colony. Secure the lanes. Destroy the hives.';
     this.root.querySelector('#mission-intro-skip').onclick = onSkip;
     this.root.querySelector('#mission-intro').classList.remove('hidden');
     this.root.classList.add('mission-arrival');
@@ -4335,12 +4499,13 @@ export class UI {
     if (skip) { skip.onclick = null; skip.blur(); }
   }
 
-  setDeploymentLoading(on, level = null, phase = 'Preparing the battlefield…') {
+  setDeploymentLoading(on, level = null, phase = 'Preparing the battlefield…', mode = this.selectedMode) {
     const el = this.root.querySelector('#deployment-screen');
     if (!el) return;
     if (level) {
-      this.root.querySelector('#deployment-title').textContent = level.name;
-      this.root.querySelector('#deployment-detail').textContent = level.blurb || 'Establish a colony. Hold the approaches. Push the siege outward.';
+      const brief = scenarioBrief(level, mode) || level;
+      this.root.querySelector('#deployment-title').textContent = brief.name;
+      this.root.querySelector('#deployment-detail').textContent = brief.blurb || 'Establish a colony. Hold the approaches. Push the siege outward.';
     }
     this.root.querySelector('#deployment-phase').textContent = phase;
     const bar = this.root.querySelector('#deployment-bar');
@@ -4501,6 +4666,9 @@ export class UI {
 
   // Sync the settings controls to persisted values (startup restore).
   setSettingsUI(s = {}) {
+    for (const key of ['highContrast','largeText','reduceEffects']) {
+      this.root.querySelector('#set-' + key).checked = s[key] === true;
+    }
     if (s.volume !== undefined) {
       const v = Math.round(s.volume * 100);
       this.root.querySelector('#set-vol').value = v;
@@ -4638,7 +4806,8 @@ export class UI {
   _renderAbilityPreview(selector, heroKey) {
     const host = this.root.querySelector(selector);
     if (!host) return;
-    const hero = HEROES[heroKey] || HEROES.scott;
+    const selected = HEROES[heroKey] || HEROES.scott;
+    const hero = selector === '#setup-abilities' && levelById(this.selectedLevel).conquest ? bannerHero(selected) : selected;
     const binds = this._binds || loadBinds();
     host.innerHTML = abilityBar(hero, [0, 1, 2, 3, 4, 5].map(position => abilityKeyLabel(binds, position)))
       .map(slot => `<div class="qslot ${slot.state}" title="${escapeHtml(slot.detail)}">${slot.state === 'passive'
@@ -4741,6 +4910,8 @@ export class UI {
     if (loginDivider) loginDivider.classList.toggle('hidden', !state.enabled || !!state.signedIn || needsUsername);
     if (offline) offline.classList.toggle('hidden', !offlineAllowed || !!state.signedIn);
     if (usernameForm) usernameForm.classList.toggle('hidden', !needsUsername);
+    const heading = this.root.querySelector('#account-card h2');
+    if (heading) heading.textContent = state.signedIn ? (needsUsername ? 'Choose a username' : 'Account') : 'Sign in';
     if (this.cb.isMatchLive?.()) return;
     if (needsUsername) {
       this._accountAccepted = false;
@@ -4938,7 +5109,7 @@ export class UI {
     });
   }
 
-  showShareGuest({ hostSlots = null, status, players, level = 1, mode = 'campaign', difficulty = 'normal', maxPlayers = 4, ready = false, rejoining = false } = {}) {
+  showShareGuest({ hostSlots = null, status, players, canReady = false, level = 1, mode = 'campaign', difficulty = 'normal', maxPlayers = 4, ready = false, rejoining = false } = {}) {
     this._shareLive = true;
     this._clearBusy();
     this.root.querySelector('#screen-setup')?.classList.add('sharemode');
@@ -4959,6 +5130,7 @@ export class UI {
     const readyButton = mp.querySelector('#share-ready');
     if (readyButton) {
       setup?.querySelector('#match-ready-actions').append(readyButton);
+      readyButton.disabled = !canReady;
       readyButton.onclick = () => this.cb.onShareReady?.(!ready);
       if (readyFocused) readyButton.focus({ preventScroll: true });
     }
@@ -5147,6 +5319,11 @@ export class UI {
     if (!box) return;
     const matchLobby = this.root.querySelector('#screen-setup.match-lobby');
     box.classList.remove('hidden');
+    // Conquest fills from the back. Gaps left by guests before launch
+    // close in seat order, the same ordering used by seatConquestGuests.
+    const conquest = levelById(level || 1).conquest;
+    if (conquest) players = [...players].sort((a,b) => a.seat - b.seat)
+      .map((p,i) => ({...p,seat:i+1}));
     const bySeat = new Map();
     for (const p of players) {
       const seat = Math.max(1, Math.min(maxPlayers, Number(p.seat || bySeat.size + 1)));
@@ -5169,10 +5346,12 @@ export class UI {
     const hostHero = HEROES[typeof host?.hero === 'object' ? host.hero.k : host?.hero];
     const safeCode = String(code || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12);
     const option = (value, label, selection) => `<option value="${value}" ${selection === value ? 'selected' : ''}>${label}</option>`;
+    const lineup = conquest ? fieldTeam(players.map(p => ({ k: typeof p.hero === 'object' ? p.hero?.k : p.hero })), difficulty) : null;
     const siege = matchLobby && levelDef.castleFlagship;
     const sides = siege && hostSlots != null
       ? siegeLobbySides(mode, hostSlots, [...bySeat.keys()]) : null;
     const teamLabel = (seat) => {
+      if (conquest) return '<span class="room-team">' + (seat <= 2 ? 'West' : 'East') + '</span>';
       if (!sides?.battle) return '';
       const team = sides.team(seat);
       if (!isHost) return `<span class="room-team">Team ${team + 1}</span>`;
@@ -5183,6 +5362,10 @@ export class UI {
       return `<label>Team <select ${savingSlots ? 'disabled' : ''} data-host-team="${seat}" aria-label="Player ${seat} team">${choices.join('')}</select></label>`;
     };
     let heading = 'Commanders', guide = '';
+    if (conquest) {
+      heading = 'Briarford · 2 vs 2';
+      guide = 'Your first guest fights beside you. Bots fill open seats at launch. All heroes start at level 1 with no gear.';
+    }
     if (sides) {
       const { allies, enemies, battle, needsEnemy } = sides;
       const counts = [
@@ -5210,7 +5393,7 @@ export class UI {
       if (p) {
         const label = p.host ? 'HOST' : `P${seat}`;
         const hero = HEROES[typeof p.hero === 'object' ? p.hero?.k : p.hero];
-        const heroLabel = hero ? escapeHtml(hero.name) + ' · ' : '';
+        const heroLabel = hero ? escapeHtml((conquest ? bannerHero(hero).name : hero.name) + (conquest ? ' · ' + battleRole(hero.key).role : '')) + ' · ' : '';
         const name = p.you ? (!p.name || p.name === 'You' ? 'You' : `${p.name} (you)`) : p.name || `Player ${seat}`;
         const state = p.state === 'connected' ? (p.ready ? 'ready · connected' : 'connected')
           : p.state === 'reconnecting' ? 'reconnecting'
@@ -5235,13 +5418,13 @@ export class UI {
       } else {
         const configured = hostSlots?.[seat];
         const type = configured?.type || 'open';
-        const editable = isHost && hostSlots != null;
+        const editable = !conquest && isHost && hostSlots != null;
         const bot = type === 'computer';
         const side = sides?.enemy(seat) ? 'Enemy' : 'Ally';
         const siegeBot = sides && bot;
         const compact = siegeBot && editable;
         const name = bot ? `${siegeBot ? side + ' bot' : 'Computer'} · ${escapeHtml(HEROES[configured.hero].name)}`
-          : type === 'closed' ? 'Closed' : 'Open seat';
+          : type === 'closed' ? 'Closed' : conquest ? 'Open · ' + escapeHtml(bannerHero(HEROES[lineup[seat - 1].k]).name) + ' bot' : 'Open seat';
         const role = siegeBot ? '' : levelDef.laneDuel ? 'Rival · ' : 'Ally · ';
         slots.push(`
           <div class="roomslot open slot-${type}${compact ? ' bot-editor' : ''}"${siegeBot ? ` data-side="${side}"` : ''}>
@@ -5252,7 +5435,7 @@ export class UI {
               ${bot ? `<small>${role}${DIFFICULTY[configured.difficulty].label}</small>` : ''}
             </div>`}
             ${editable ? `<label>Slot <select ${savingSlots ? 'disabled' : ''} data-host-slot="${seat}" aria-label="Player ${seat} slot">${option('open', 'Open', type)}${option('computer', 'Computer', type)}${option('closed', 'Closed', type)}</select></label>` : ''}
-            ${bot ? teamLabel(seat) : ''}
+            ${bot || conquest ? teamLabel(seat) : ''}
             ${bot && editable ? `<label>Hero <select ${savingSlots ? 'disabled' : ''} data-computer-hero="${seat}" aria-label="Player ${seat} computer hero">${Object.entries(HEROES).map(([key, hero]) => option(key, escapeHtml(hero.name), configured.hero)).join('')}</select></label>
               <label>Difficulty <select ${savingSlots ? 'disabled' : ''} data-computer-diff="${seat}" aria-label="Player ${seat} computer difficulty">${Object.entries(DIFFICULTY).map(([key, value]) => option(key, value.label, configured.difficulty)).join('')}</select></label>` : ''}
           </div>`);
@@ -5317,7 +5500,9 @@ export class UI {
     this._showScreen(help ? 'help' : 'pause');
     const note = this.root.querySelector('#p-note');
     if (this._soloCustomPause) {
-      note.textContent = 'Custom matches aren’t saved. Restarting or quitting ends this run.';
+      note.textContent = this.cb.canSaveSolo?.()
+        ? 'Quit to save this run on this device. Restart replaces it. Campaign rewards aren’t saved.'
+        : 'This match won’t be saved when you quit.';
       return;
     }
     const questHtml = (quests || []).map((q) => {
@@ -5404,7 +5589,13 @@ export class UI {
         <p class="tagline">${this._esc(challenge.day)} UTC · ${this._esc(challenge.levelName || '')}</p>
         <p>${hero ? `${hero.icon} ${this._esc(hero.name)}` : ''} · ${culture ? this._esc(culture.name) : ''} · ${challenge.waves?.length || challenge.waves || 0} waves</p>
         <ul class="daily-mods">${mods.map((mod) => `<li><b>${this._esc(mod.name)}</b> — ${this._esc(mod.detail)}</li>`).join('')}</ul>
-        <p class="guest-note">Guests can play. Sign in to submit a score.</p>`;
+        <p class="daily-goal">Found your Keep, then hold through the final wave.</p>
+        ${challenge.canSubmit && !board.staleClient && Number.isSafeInteger(challenge.guestScore)
+          ? `<p class="daily-guest">Guest score ${challenge.guestScore} · ${this._esc(challenge.guestDay)} UTC</p>
+             <button class="tbtn" type="button" id="daily-submit-guest">${this._signedIn ? 'Submit guest score' : 'Sign in to submit'}</button>`
+          : challenge.canSubmit && !board.staleClient && !this._signedIn ? '<p class="daily-guest">Guests can play. Sign in to submit a score for verification.</p>' : ''}`;
+      const submit = brief.querySelector('#daily-submit-guest');
+      if (submit) submit.onclick = () => this.cb.onDailySignIn?.();
     }
     const host = this.root.querySelector('#daily-board');
     if (!host) return;
@@ -5522,6 +5713,7 @@ export class UI {
   showEnd(won, stats, threat, levelId, mode = 'campaign', best = 0, extra = null, game = null) {
     this.clearHeroLevelUp();
     this._matchOver = true;
+    this._pad = null;
     this.hideMatchChrome();
     this.pauseOpen = false;
     this.root.querySelector('#pause-veil')?.classList.add('hidden');
@@ -5536,28 +5728,46 @@ export class UI {
     const dailyLine = extra?.dailyLine || (standing ? formatDailyStanding(standing) : '');
     const rivals=mode==='battle-or-ally' && game?.castleRelations;
     const draw=rivals && !game.castleRelations.alive;
-    const review = rivals ? {cause:{title:draw?'No Keep survived':won?'Your side held the field':'Your side was defeated',detail:'This was a Battle or Ally match.',icon:'⚔️'},action:'Return to Custom Games for a rematch.'} : runReview({ won, stats, threat, mode, game });
+    const next = extra?.solo?.next;
+    const outposts = lv.laneTest && !lv.conquest;
+    const chambers = labyrinth && game && trialProgress(game);
+    const defense = lv.laneDuel ? 'rival Keep' : 'East Outpost';
+    const review = outposts ? {
+      cause: { icon: '⚔️', title: won ? 'The lane is yours' : 'Your Keep fell',
+        detail: won ? `Your forces destroyed the ${defense}.` : 'The enemy broke through your defenses.' },
+      action: 'Escort a fresh wave of troops and upgrade your camp between attacks.',
+    } : labyrinth && won ? {
+      cause: { icon: '⚔️', title: 'The champion fell', detail: `You defeated ${escapeHtml(lv.boss.name)}.` },
+      action: 'Take the other path at a fork to fight a different encounter.',
+    } : rivals ? {cause:{title:draw?'No Keep survived':won?'Your side held the field':'Your side was defeated',detail:'This was a Battle or Ally match.',icon:'⚔️'},action:'Return to Custom Games for a rematch.'} : runReview({ won, stats, threat, mode, game });
     const siege = game?.siegeDoctrine && siegeBriefing(game);
     const invite = extra?.customBattle && this.cb.inviteRematchRole?.(game);
     const rematch = extra?.customBattle && this.cb.canRematchSiege?.(game);
-    const bots = rematch && !game.soloCastleExpansion ? botSiegeResult(game, won) : null;
-    const harder = rematch && !bots && won && ({ casual: 'normal', normal: 'brutal' })[game.diffKey];
+    const seat = this.cb.resultSeat?.() ?? 0;
+    const bots = rematch && !game.conquest && !game.soloCastleExpansion ? botSiegeResult(game, won) : null;
+    const personalBest = extra?.solo?.best;
+    const survivalRecord = Number.isFinite(personalBest)
+      ? ` ${extra.solo.improved ? 'New solo best' : 'Solo best'} on ${DIFFICULTY[game.diffKey].label} · Threat ${personalBest}.`
+      : extra?.customBattle || extra?.seedRun ? '' : ` Best: ${best}.`;
+    const harder = rematch && !game.conquest && !bots && won && ({ casual: 'normal', normal: 'brutal' })[game.diffKey];
     this._endMission = { won, mode, levelId: lv.id };
-    ov.innerHTML = `
+    ov.innerHTML = game?.conquest ? conquestResultsHtml(game, seat, { invite, rematch, career: extra?.career, seedRun: extra?.seedRun }, escapeHtml) : `
       <div class="panel endpanel ${won ? 'win' : 'lose'}">
-        <p class="result-map">${escapeHtml(lv.name)}${bots ? ` · ${bots.mode} · ${DIFFICULTY[game.diffKey].label}` : ''}</p>
+        <p class="result-map">${escapeHtml(survival ? roomMapName(lv.id, mode) : lv.name)}${bots ? ` · ${bots.mode} · ${DIFFICULTY[game.diffKey].label}` : ''}</p>
         <h1>${draw ? 'DRAW' : daily ? (won ? 'THE DAY IS HELD' : 'THE DAY IS LOST')
           : labyrinth ? (won ? 'TRIAL CLEARED' : 'TRIAL LOST')
           : survival ? `THREAT ${threat}` : won ? 'VICTORY' : 'DEFEAT'}</h1>
-        <p class="tagline">${bots ? bots.outcome : rivals ? review.cause.title : daily
+        <p class="tagline">${bots ? bots.outcome : outposts
+          ? won ? `You destroyed the ${defense}.` : 'Your Keep fell.'
+          : rivals ? review.cause.title : daily
           ? `${dailyLine}. Score <b>${points}</b>.`
           : labyrinth
           ? (won
-            ? `${lv.name} is behind you. Every chamber is silent and the champion is dead — you walked out.`
+            ? `You cleared the route and defeated ${escapeHtml(lv.boss.name)}.`
             : `${lv.name} claimed the whole company. The chambers keep what falls in them.`)
           : survival
-          ? `The dead are endless — but you drove ${lv.name} to Threat ${threat}.${threat >= best ? ' 🏅 A new personal best!' : ` Best: ${best}.`}`
-          : rematch && won
+          ? `Your defenses held for ${formatTime(game.time)}.${survivalRecord}`
+          : lv.castleFlagship && won
           ? 'You destroyed every invasion front and defeated the Regent.'
           : won
           ? `${lv.name} is yours. Every hive is ash and their commander is defeated.`
@@ -5565,7 +5775,10 @@ export class UI {
         <div id="end-rewards">${this._endRewardsHtml(extra)}</div>
         <p id="end-unlock" class="tagline hidden"></p>
         <div class="result-summary" aria-label="Battle outcome">
-          ${bots ? `
+          ${chambers ? `
+          <div><strong>${formatTime(game.time)}</strong><span>Time fought</span></div>
+          <div><strong>${chambers.cleared}/${chambers.total}</strong><span>Chambers cleared</span></div>
+          <div><strong>${stats.heroDeaths || 0}</strong><span>Heroes fallen</span></div>` : bots ? `
           <div><strong>${formatTime(game.time)}</strong><span>Time fought</span></div>
           ${bots.stats.map(([label, value]) => `<div><strong>${value}</strong><span>${label}</span></div>`).join('')}` : siege ? `
           <div><strong>${formatTime(game.time)}</strong><span>Time fought</span></div>
@@ -5579,7 +5792,7 @@ export class UI {
         ${bots ? `
           <ul class="bot-results">
             ${bots.roster.map(row => `<li>
-              <span><b>${escapeHtml(row.name)}</b> · ${row.difficulty ? DIFFICULTY[row.difficulty].label + ' bot' : 'You'}
+              <span><b>${escapeHtml(row.name)}</b> · ${row.difficulty ? DIFFICULTY[row.difficulty].label + ' bot' : row.label || 'You'}
                 ${row.team ? ` · Team ${row.team}` : ''}</span>
               <span>${row.status}</span>
             </li>`).join('')}
@@ -5589,10 +5802,10 @@ export class UI {
         <div class="howto stats">
           <div>🧟 Slain: <b>${stats.kills}</b></div>
           <div>🪙 Coins collected: <b>${stats.coins}</b></div>
-          <div>${labyrinth ? `🌀 Chambers razed: <b>${stats.nests || 0}</b>` : `🔥 Hive nests razed: <b>${stats.nests || 0}</b>`}</div>
+          <div>${outposts ? `Target · <b>${defense}</b>` : labyrinth ? `🌀 Chambers razed: <b>${stats.nests || 0}</b>` : `🔥 Hive nests razed: <b>${stats.nests || 0}</b>`}</div>
           ${labyrinth ? `<div>☠️ Heroes fallen: <b>${stats.heroDeaths || 0}</b></div>` : `<div>🏗️ Structures raised: <b>${stats.built}</b> (includes upgrades)</div>`}
-          ${labyrinth ? '' : `<div>🚩 Lane nodes taken: <b>${stats.nodes || 0}</b> (held at once: ${stats.bestHeld || 0})</div>`}
-          <div>${daily ? `⚔️ Waves survived: <b>${standing?.waves || 0}</b>` : `☠️ Threat reached: <b>${threat}</b>`}</div>
+          ${labyrinth || outposts ? '' : `<div>🚩 Lane nodes taken: <b>${stats.nodes || 0}</b> (held at once: ${stats.bestHeld || 0})</div>`}
+          <div>${labyrinth || outposts ? `Time · <b>${formatTime(game.time)}</b>` : daily ? `⚔️ Waves survived: <b>${standing?.waves || 0}</b>` : `☠️ Threat reached: <b>${threat}</b>`}</div>
         </div>
         <div class="runreview ${won ? 'success' : 'failure'}">
           <div class="steplabel">${won ? 'WHAT WORKED' : 'WHY THE RUN ENDED'}</div>
@@ -5600,25 +5813,41 @@ export class UI {
           <div class="reviewaction"><b>NEXT MOVE</b><span>${review.action}</span></div>
         </div>`}
         </details>
-        ${extra?.customBattle ? '<p class="tagline">Custom battle · No campaign progress or rewards.</p>' : ''}
-        ${extra?.seedRun ? '<p class="tagline">Seed run. Rewards are not recorded.</p>' : ''}
-        ${daily && !extra?.seedRun ? `<p class="tagline" id="daily-status">${extra?.dailyGuest ? 'Sign in to put this score on today\'s board.' : 'Checking the run…'}</p>` : ''}
-        ${daily && extra?.dailyGuest && !extra?.seedRun ? `<div class="endactions"><button class="startbtn primary" id="b-daily-save" type="button">Save your score</button></div>
-          <form id="b-daily-email" class="email-login"><label for="daily-email">Or save with email</label><input id="daily-email" type="email" placeholder="you@example.com" required><button class="menubtn" type="submit">Email me a sign-in link</button></form>` : ''}
+        ${extra?.customBattle && !extra.seedRun ? '<p class="tagline">Custom battle · No campaign progress or rewards.</p>' : ''}
+        ${extra?.seedRun ? `<p class="tagline">${daily ? 'Practice score only. This seed run does not enter the leaderboard.' : 'Seed run. Rewards are not recorded.'}</p>` : ''}
+        ${daily && !extra?.seedRun ? `<p class="tagline" id="daily-status">${extra?.dailyStatus || (extra?.dailyGuest ? 'Sign in to submit this score for verification.' : 'Checking the run…')}</p>` : ''}
+        ${daily && extra?.dailyGuest && !extra?.seedRun ? `<div class="endactions"><button class="startbtn primary" id="b-daily-save" type="button">Sign in with Google</button></div>
+          <form id="b-daily-email" class="email-login"><label for="daily-email">Or sign in with email</label><input id="daily-email" type="email" placeholder="you@example.com" required><button class="menubtn" type="submit">Email me a sign-in link</button></form>` : ''}
         ${invite ? '<p class="tagline">' + (invite === 'host' ? 'Reopen this invite and wait for your friends to ready up.' : 'Play again to join the host when they reopen this invite.') + '</p>' : ''}
         <div class="endactions${rematch ? ' siege-rematch' : ''}">
+          ${next ? `<button class="startbtn primary" id="b-next-scenario" type="button">Next · ${escapeHtml(next.name)}</button>` : ''}
           ${invite ? '<button class="startbtn primary" id="b-invite-rematch" type="button">Play again</button>' : ''}
           ${rematch ? '<button class="startbtn primary" id="b-siege-rematch" type="button">Rematch</button>' : ''}
           ${harder ? `<button class="startbtn" id="b-siege-harder" type="button">Try ${DIFFICULTY[harder].label}</button>` : ''}
           ${!extra?.customBattle && !won && mode === 'campaign' && this.cb.canRetry?.(game) ? '<button class="startbtn" id="b-retry">Retry mission</button>' : ''}
           ${Array.isArray(game?.inputLog) ? '<button class="startbtn" id="b-share-replay" type="button">Share replay</button>' : ''}
-          <button class="startbtn primary" id="b-restart">${extra?.customBattle ? 'Back' : daily ? 'Back' : mode === 'campaign' ? 'Back' : won ? 'Continue' : 'Try again'}</button>
+          <button class="startbtn primary" id="b-restart">${extra?.customBattle ? 'Back' : daily ? 'Back to title' : mode === 'campaign' ? 'Back' : won ? 'Continue' : 'Try again'}</button>
         </div>
         <p id="replay-share-note" class="tagline hidden"></p>
       </div>`;
     this._showScreen('results');
     this.setEndRewards(extra);
     ov.querySelector('#b-restart').onclick = () => this.cb.onRestart();
+    const clear = ov.querySelector('#b-clear-career');
+    if (clear) clear.onclick = () => {
+      if (!window.confirm('Clear all Conquest records and badges on this device? Your solo saves will stay.')) return;
+      if (clearConquestCareer()) {
+        const panel = clear.closest('details');
+        const message = document.createElement('p');
+        message.className = 'conquest-career';
+        message.setAttribute('role', 'status');
+        message.textContent = 'Conquest record cleared on this device.';
+        panel.replaceWith(message);
+      } else this.showBanner('This browser could not clear the record.', 'bad', 4000);
+    };
+    const inviteFriends = ov.querySelector('#b-conquest-invite');
+    if (inviteFriends) inviteFriends.onclick = () => this.cb.onConquestInvite();
+    if (next) ov.querySelector('#b-next-scenario').onclick = () => this.cb.onNextScenario?.();
     if (invite) {
       const again = ov.querySelector('#b-invite-rematch');
       again.onclick = () => {
@@ -5632,7 +5861,11 @@ export class UI {
       if (harder) ov.querySelector('#b-siege-harder').onclick = () => this.cb.onRematchSiege(harder);
     }
     const save = ov.querySelector('#b-daily-save');
-    if (save) save.onclick = () => { save.disabled = true; this.cb.onDailySignIn?.(); };
+    if (save) save.onclick = async () => {
+      save.disabled = true;
+      try { await this.cb.onDailySignIn?.(); }
+      finally { save.disabled = false; }
+    };
     const email = ov.querySelector('#b-daily-email');
     if (email) email.onsubmit = (event) => {
       event.preventDefault();
@@ -5692,15 +5925,7 @@ export class UI {
   lobbyChatAdd(m) {
     const log = this.root.querySelector('#l-chatlog');
     if (!log) return;
-    const div = document.createElement('div');
-    div.className = 'chatmsg';
-    const when = new Date(m.created_at);
-    div.innerHTML = `<span class="chatwho"></span> <span class="chattext"></span><span class="chatwhen">${when.getHours()}:${String(when.getMinutes()).padStart(2, '0')}</span>`;
-    div.querySelector('.chatwho').textContent = m.name;
-    div.querySelector('.chattext').textContent = m.text;
-    log.appendChild(div);
-    while (log.children.length > 60) log.removeChild(log.firstChild);
-    log.scrollTop = log.scrollHeight;
+    this._appendChatLine(log, m);
   }
 
   lobbyFriends(friends = []) {
@@ -5802,12 +6027,14 @@ export class UI {
   }
 
   _appendChatLine(log, m, max = 60) {
+    if (hiddenPlayer(chatSender(m))) return;
     const div = document.createElement('div');
     div.className = 'chatmsg';
     const when = new Date(m.created_at || Date.now());
     div.innerHTML = `<span class="chatwho"></span> <span class="chattext"></span><span class="chatwhen">${when.getHours()}:${String(when.getMinutes()).padStart(2, '0')}</span>`;
     div.querySelector('.chatwho').textContent = m.name || 'Commander';
     div.querySelector('.chattext').textContent = m.text || '';
+    protectChatLine(this, div, m);
     log.appendChild(div);
     while (log.children.length > max) log.removeChild(log.firstChild);
     log.scrollTop = log.scrollHeight;
@@ -5868,6 +6095,7 @@ export class UI {
   }
 
   showInviteToast(inv, onAccept) {
+    if (hiddenPlayer(inv.fromId)) return;
     if (inv.partyCode) {
       const item = this.nav.toast(`${inv.fromName} invites you to their party`, { severity:'info', ttl:30000, actions:[{label:'Join party',run:()=>onAccept?.()}] }); this._paintToasts();
       setTimeout(() => { this.nav.dismissToast(item.id); this._paintToasts(); }, 30000); return;
@@ -5921,7 +6149,7 @@ export class UI {
     for (const u of game.units) {
       if (u.hero || u.dead || u.hp <= 0) continue;
       const rival = rivalInView(game, u);
-      if (rival && !visibleInFog(contactVision, u.x, u.z)) continue;
+      if (rival && (hiddenByWeave(game,u) || !visibleInFog(contactVision, u.x, u.z))) continue;
       ctx.fillStyle = botMatch && rival ? '#ff6256' : '#43d17c';
       ctx.fillRect(u.x - 1, u.z - 1, 2, 2);
     }
@@ -6166,7 +6394,7 @@ export class UI {
     const controlledHero = controlling ? game.heroes[p] : null;
     for (const u of game.units) {
       if (!u.hero || u === controlledHero || u.dead || u.hp <= 0
-        || (rivalInView(game,u) && !visibleInFog(contactVision,u.x,u.z))) continue;
+        || (rivalInView(game,u) && (hiddenByWeave(game,u) || !visibleInFog(contactVision,u.x,u.z)))) continue;
       circle(u.x, u.z, 3.2);
       ctx.fillStyle = outline;
       ctx.fill();
@@ -6214,6 +6442,10 @@ export class UI {
         ctx.lineWidth = 1.75 * scale;
         ctx.stroke();
       }
+    }
+
+    if (game.conquest && !game.over) {
+      drawBanners(ctx, game, p);
     }
 
     // The camera frame: a white outline over a dark one, so it reads as a

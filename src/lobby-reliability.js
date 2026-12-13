@@ -1,7 +1,7 @@
 import { roomMapName } from './custom-map-catalog.js';
 import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
 import { lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
-import { CASTLE_FLAGSHIP_ID, isKitHold } from './config.js';
+import { CASTLE_FLAGSHIP_ID, CONQUEST_ID, isKitHold } from './config.js';
 // Pure lobby rules shared by the room browser and the match recovery path.
 // Nothing here reads the clock of another machine or the simulation RNG.
 
@@ -16,7 +16,7 @@ export const DESYNC_RECOVERY_WINDOW_MS = 60000;
 export function publicRoomMapAllowed(level, mode, custom) {
   const n = Number(level);
   if (!Number.isSafeInteger(n) || n < 1) return false;
-  if (n === LANE_DUEL_ID || n === LANE_TEST_ID) return !!custom && mode === 'campaign';
+  if (n === LANE_DUEL_ID || n === LANE_TEST_ID || n === CONQUEST_ID) return !!custom && mode === 'campaign';
   if (n === CASTLE_FLAGSHIP_ID) return !!custom && (mode === 'campaign' || mode === 'battle-or-ally');
   if (isKitHold(n)) return !!custom && mode === 'survival';
   return n <= 1000000 && ['campaign','survival','labyrinth'].includes(mode);
@@ -73,6 +73,19 @@ export function committedSetupPatch(game, fields = {}, revision = 1) {
     mode: metadata.mode,
     setupRevision: metadata.setupRevision,
   };
+}
+
+// The invite and public lobbies show consecutive human seats in
+// Conquest. Reordering database rows alone does not move a player.
+export function conquestSeatChanged(previous, current) {
+  if (current?.level !== CONQUEST_ID || previous?.level !== CONQUEST_ID || current.status !== 'open') return false;
+  const guests = room => (room._players || []).filter(p => p.user_id !== room.host_id)
+    .sort((a,b) => a.seat - b.seat);
+  const before = guests(previous).map(p => p.user_id);
+  return guests(current).some((p,index) => {
+    const old = before.indexOf(p.user_id);
+    return old !== -1 && old !== index && p.ready;
+  });
 }
 
 // A slow room read must not paint an older map over a setup the host already

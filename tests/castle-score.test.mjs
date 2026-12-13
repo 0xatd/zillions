@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CASTLE_CUES, CastleScoreDirector } from '../src/castle-score.js';
+import { CASTLE_CUES, CastleScoreDirector, localScoreWin } from '../src/castle-score.js';
 import { CastleScorePlayer } from '../src/castle-score-player.js';
 
 function scoreGame(time = 0) {
@@ -177,4 +177,31 @@ test('a late or failed stream cannot take over sound after the scene changes', a
   } finally {
     player.dispose();
   }
+});
+
+test('Briarford scores the local side, uses public objectives and resolves opposite results', () => {
+  const west = { x:0,z:0 }, east = { x:40,z:40 };
+  const first = { x:40, z:42, contested:true, owner:null };
+  const homes = [{hp:500,maxHp:500},{hp:500,maxHp:500}];
+  const game = {
+    time:12, heroes:[west, west, east, east], conquest:{sites:[first, {owner:1}]},
+    castleRelations:{sides:[0,0,1,1],alive:15}, hqFor(seat){return homes[seat >> 1];},
+  };
+  const cue = seat => new CastleScoreDirector().update(game,0,seat);
+  assert.equal(cue(0),'scouting');
+  assert.equal(cue(3),'assault');
+  first.contested = false;
+  first.owner = 1;
+  assert.equal(cue(3),'rally');
+  assert.equal(cue(1),'scouting');
+  homes[0].hp = 120;
+  assert.equal(cue(0),'warning');
+  east.dead = true;
+  assert.equal(cue(2),'repair');
+  game.over = true;
+  game.castleRelations.alive = 12;
+  assert.equal(cue(0),null);
+  assert.equal(localScoreWin(game,1),false);
+  assert.equal(localScoreWin(game,2),true);
+  assert.equal(localScoreWin({over:true,won:true},0),true);
 });

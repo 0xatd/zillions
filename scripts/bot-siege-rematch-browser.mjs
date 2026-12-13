@@ -26,6 +26,7 @@ try {
       if (out) await page.screenshot({ path: out + '/' + (coop ? 'phone-' : 'desktop-') + label + '.jpg' });
     };
     await page.goto(server.url + '/?quality=low&assetBase=', { waitUntil: 'domcontentloaded' });
+    await press('#a-classic');
     await press('#a-bots');
     await page.selectOption('[data-computer-hero="3"]', 'sniper');
     await page.selectOption('[data-computer-diff="3"]', 'brutal');

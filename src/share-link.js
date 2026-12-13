@@ -15,7 +15,7 @@ import { lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 // the room limit. A guest decides the host left from its own receipt clock,
 // or from server presence, never by subtracting the host's wall clock.
 
-import { HEROES,CASTLE_FLAGSHIP_ID,isLocalCastleTrial } from './config.js';
+import { HEROES,CASTLE_FLAGSHIP_ID,CONQUEST_ID,isLocalCastleTrial } from './config.js';
 import { CLIENT_VERSION, LOBBY_PROTOCOL_VERSION } from './online.js';
 
 export const SHARE_MAX_PLAYERS = 4;
@@ -132,6 +132,7 @@ export function publicShareLobby(lobby) {
     seats: (lobby.seats || []).map((seat) => ({
       id: seat.id,
       ...(seat.position ? { position: seat.position } : {}),
+      ...(seat.readyEpoch ? { readyEpoch: seat.readyEpoch } : {}),
       name: shareName(seat.name),
       hero: shareHero(seat.hero),
       host: !!seat.host,
@@ -163,7 +164,9 @@ export function shareClientMatch(lobby, guest = {}) {
 }
 
 export function shareBlockers(lobby) {
-  if (isLocalCastleTrial(lobby?.level) || (lobby?.mode || 'campaign') !== 'campaign') return [];
+  // Match public custom rooms. An invite still needs every player connected
+  // and Ready, but custom scenario IDs are not campaign unlock requirements.
+  if (lobby?.custom === true || isLocalCastleTrial(lobby?.level) || (lobby?.mode || 'campaign') !== 'campaign') return [];
   const level = Math.max(1, Math.floor(Number(lobby?.level) || 1));
   return (lobby?.seats || [])
     .filter((seat) => shareUnlocked(seat.unlockedLevel) < level)
@@ -238,7 +241,7 @@ export function reapStaleSeats(lobby, now, {
     return true;
   });
   if (!dropped.length) return { lobby, dropped };
-  return { lobby: touchLobby({ ...lobby, seats }, at), dropped };
+  return { lobby: withShareSeats(lobby, seats, at), dropped };
 }
 
 export function touchSeatActivity(lobby, id, now) {
@@ -319,6 +322,40 @@ export function touchLobby(lobby, now) {
   return { ...lobby, seenAt: Number(now) || lobby.seenAt };
 }
 
+// The field closes gaps in position order. A guest who crossed from
+// East to West (or changed lane partner) needs to confirm that assignment.
+// Remember the change even if another join immediately fills the gap.
+function fieldIndex(seats, id) {
+  const positions = seats.map((s,i) => ({ id:s.id, position:s.position ?? i + 1 }));
+  return positions.sort((a,b) => a.position - b.position).findIndex(s => s.id === id);
+}
+
+function withShareSeats(lobby, seats, now) {
+  if (lobby.level === CONQUEST_ID) {
+    seats = seats.map(seat => {
+      if (seat.host) return seat;
+      const before = fieldIndex(lobby.seats, seat.id);
+      if (before < 0 || before === fieldIndex(seats, seat.id)) return seat;
+      return { ...seat, ready:false, readyEpoch:(seat.readyEpoch || 0) + 1 };
+    });
+  }
+  return touchLobby({ ...lobby, seats }, now);
+}
+
+export function shareReadySetup(room, id) {
+  const seat = room?.seats?.find(s => s.id === id);
+  const setup = [room?.mode, room?.level, room?.difficulty, room?.hostSlots, seat?.hero];
+  if (room?.level === CONQUEST_ID) {
+    setup.push(room.createdAt, fieldIndex(room.seats, id), seat?.readyEpoch || 0, seat?.session || '');
+  }
+  return JSON.stringify(setup);
+}
+
+export function applyShareReady(room, message, now) {
+  if (room?.level === CONQUEST_ID && message.setup !== shareReadySetup(room, message.from)) return room;
+  return setSeatReady(room, message.from, message.ready, now);
+}
+
 export function seatGuest(lobby, guest, now) {
   const decision = admitGuest(lobby, guest, now);
   if (!decision.ok || decision.rejoining || decision.seated) return { lobby, ...decision };
@@ -328,13 +365,13 @@ export function seatGuest(lobby, guest, now) {
     name: shareName(guest.name),
     hero: shareHero(guest.hero),
     host: false,
-    ready: !!guest.ready,
+    ready: lobby.level !== CONQUEST_ID && !!guest.ready,
     linked: false,
     transport: '',
     unlockedLevel: shareUnlocked(guest.unlockedLevel),
     joinedAt: Number(now) || 0,
   }];
-  return { lobby: touchLobby({ ...lobby, seats }, now), ...decision, seat: seats.length };
+  return { lobby: withShareSeats(lobby, seats, now), ...decision, seat: seats.length };
 }
 
 export function withSeatHero(lobby, id, hero, name, now) {
@@ -357,10 +394,7 @@ export function withSeatHero(lobby, id, hero, name, now) {
 // Free a seat only before the siege starts. After start the hero fights on.
 export function releaseGuest(lobby, id, now) {
   if (!lobby || lobby.started) return lobby;
-  return touchLobby({
-    ...lobby,
-    seats: lobby.seats.filter((seat) => seat.host || seat.id !== id),
-  }, now);
+  return withShareSeats(lobby, lobby.seats.filter((seat) => seat.host || seat.id !== id), now);
 }
 
 export function markStarted(lobby, now) {

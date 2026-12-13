@@ -1,9 +1,7 @@
 import { simulationCoordinate } from './simulation-coordinate.js';
 import { canShootEnemy } from './combined-arms.js';
-import { castleCanAttackSeat } from './castle-relations.js';
-import { unitSeat } from './castle-rival-combat.js';
 // Hero-only attack clock. Squads retain their autonomous combat behavior.
-import { rollSpellAttack, applySpellAttackImpact, spellAfterAttack } from './hero-spells.js';
+import { isRivalSpellTarget, rollSpellAttack, applySpellAttackImpact, spellAfterAttack } from './hero-spells.js';
 
 const RYKUS_MUZZLE_ALERT_RADIUS = 8;
 const RYKUS_IMPACT_ALERT_RADIUS = 4;
@@ -12,9 +10,8 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 function targetOf(g, h, attack) {
   if (attack.nest) return g.nests.find(n => n.id === attack.id && n.alive);
   if (attack.rival) {
-    const seat = unitSeat(g, h);
     return g.units.find(unit => unit.id === attack.id && !unit.dead && unit.hp > 0
-      && castleCanAttackSeat(g.castleRelations, seat, unitSeat(g, unit)));
+      && isRivalSpellTarget(g, h, unit));
   }
   return g.zombies.find(z => z.id === attack.id && !z.dead && z.hp > 0);
 }
@@ -30,12 +27,12 @@ function impact(g, h, shot, target) {
     spellAfterAttack(g, h, target, shot.damage, { x: shot.fx, z: shot.fz });
   } else {
     applySpellAttackImpact(g, target, shot.onHit, shot.fx, shot.fz);
-    g.damageZombie(target, shot.damage, shot.fx, shot.fz, shot.types, shot.mods);
+    g.damageZombie(target, shot.damage, shot.fx, shot.fz, shot.types, shot.mods, false, h);
     spellAfterAttack(g, h, target, shot.damage, { x: shot.fx, z: shot.fz });
     if (isRykusRifle(h, shot.kind) && target.hp < before) g.wakeZombies(target.x, target.z, RYKUS_IMPACT_ALERT_RADIUS);
     if (shot.splash) for (const z of g.zombies) {
       if (z !== target && !z.dead && !!z.def.air === !!target.def.air && distance(z, target) <= shot.splash)
-        g.damageZombie(z, shot.damage * .55, shot.fx, shot.fz, shot.types, shot.mods);
+        g.damageZombie(z, shot.damage * .55, shot.fx, shot.fz, shot.types, shot.mods, false, h);
     }
   }
   g.emit({ type: 'heroimpact', kind: shot.kind, fromId: h.id, heroKey: h.key, serial: shot.serial, targetId: shot.id,
@@ -55,8 +52,8 @@ export function tickHeroProjectiles(g, h, dt) {
   h.attackRecovery = Math.max(0, (h.attackRecovery || 0) - dt);
 }
 
-export function updateHeroAttack(g, h, dt, rofMult, rivalTarget = null) {
-  if (h.moving || h.mx || h.mz || h.orderKind === 'move' || h.orderKind === 'stop'
+export function updateHeroAttack(g, h, dt, rofMult, rivalTarget = null, forced = false) {
+  if (h.moving || (!forced && (h.mx || h.mz || h.orderKind === 'move' || h.orderKind === 'stop'))
     || h.dodgeT > 0 || h.weaveT > 0 || h.stunT > 0
     || h.spells?.effects?.some(effect => effect.channel && effect.delay > 0)) {
     cancelHeroAttack(h); return;

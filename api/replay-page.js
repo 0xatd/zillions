@@ -1,7 +1,6 @@
 // HTML for /r/<id>. Crawlers read the Open Graph tags from this response.
 // The browser then loads the same game and plays the replay.
 import { REPLAY_ID, replayPreview } from '../src/share-replay.js';
-import { HEROES } from '../src/config.js';
 import { supabaseReplayStore } from './replay.js';
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
@@ -44,6 +43,7 @@ function page({ status = 200, title, description, url, replayId }) {
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧟</text></svg>">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/shell.css">
+  <link rel="stylesheet" href="/briarford.css">
   <script type="importmap">
     { "imports": { "three": "/vendor/three.module.js", "three/addons/": "/vendor/jsm/" } }
   </script>
@@ -70,15 +70,14 @@ export function replayPageModel({ id, row, origin }) {
       replayId: REPLAY_ID.test(id || '') ? id : '',
     };
   }
-  const names = HEROES[row.hero]?.name || row.hero || 'a siege';
   const preview = replayPreview({
+    levelId: Number(row.level_id),
     leaders: [row.hero],
     won: !!row.won,
     mode: row.mode,
     seed: Number(row.seed) || 0,
   });
-  const title = row.hero && HEROES[row.hero] ? `Zillions replay — ${names}` : preview.title;
-  return { status: 200, title, description: preview.description, url, replayId: id };
+  return { status: 200, ...preview, url, replayId: id };
 }
 
 export default async function handler(req, res) {

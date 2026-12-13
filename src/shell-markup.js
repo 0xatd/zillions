@@ -67,7 +67,7 @@ export function shellMarkup() {
     <div id="gamechat" class="gamechat hidden">
       <div class="gamechatlog" id="gamechat-log"></div>
       <div class="gamechatrow hidden" id="gamechat-row">
-        <input id="gamechat-input" aria-label="Team chat message" maxlength="500" placeholder="Team chat…">
+        <input id="gamechat-input" aria-label="Match chat, visible to both sides" maxlength="500" placeholder="Match chat · Everyone can read this">
         <button class="tbtn" id="gamechat-send">Send</button>
       </div>
     </div>
@@ -170,27 +170,37 @@ export function shellMarkup() {
       </div>
 
       <div id="screen-account" class="shell-screen title-screen">
-        <header class="title-identity"><span>CASTLE DEFENSE &nbsp; / &nbsp; 1–4 PLAYERS</span><h1>ZILLIONS</h1></header>
+        <header class="title-identity"><span>HERO BATTLES &nbsp; / &nbsp; 1–4 PLAYERS</span><h1>ZILLIONS</h1></header>
         <section class="title-siege" aria-labelledby="a-siege-title">
-          <span class="title-map">IRON RAIN</span>
-          <h2 id="a-siege-title">The Long Siege</h2>
-          <p>Build your Keep. Lead your army to destroy 12 enemy strongholds, then defeat the Regent.</p>
+          <div class="title-switch" role="group" aria-label="Battle">
+            <button id="a-front" type="button" aria-pressed="true">Conquest</button>
+            <button id="a-classic" type="button" aria-pressed="false">Iron Rain</button>
+          </div>
+          <span class="title-map" id="a-format">2 VS 2 &nbsp; / &nbsp; ~5 MIN &nbsp; / &nbsp; BOT FILL</span>
+          <h2 id="a-siege-title">Briarford</h2>
+          <p id="a-objective">Capture outposts to raise more troops. Lead them to destroy the enemy Keep.</p>
           <div class="title-picks">
-            <img id="a-siege-face" alt="" width="60" height="60">
+            <div class="hero-medallion" aria-hidden="true"></div><img id="a-siege-face" alt="" width="60" height="60">
             <label>Hero<select id="a-hero"></select></label>
             <label>Difficulty<select id="a-difficulty"><option value="casual">Casual</option><option value="normal" selected>Normal</option><option value="brutal">Brutal</option></select></label>
           </div>
           <div id="a-role"></div>
-          <div class="title-team">
-            <button type="button" id="a-solo">Play solo</button>
-            <button type="button" id="a-bots">Play with bots</button>
+          <button type="button" id="a-continue" hidden>Continue</button>
+          <button type="button" id="a-conquest">Play Conquest</button>
+          <div class="title-team" id="a-siege-actions" hidden>
+            <button type="button" id="a-solo">Solo siege</button>
+            <button type="button" id="a-bots">Team battle</button>
           </div>
           <div class="title-team">
-            <button type="button" id="a-host">Host with friends</button>
+            <button type="button" id="a-friends">Invite friends</button>
+            <button type="button" id="a-host" hidden>Host siege</button>
             <button type="button" id="a-join">Join a game</button>
           </div>
           <button type="button" class="menu-soon" id="a-world" disabled><span>Overworld</span><small>Coming soon</small></button>
-          <button type="button" id="a-play">Custom Games</button>
+          <div class="title-team title-library">
+            <button type="button" id="a-play">Custom Games</button>
+            <button type="button" id="a-daily">Daily Siege</button>
+          </div>
         </section>
         <dialog id="a-join-dialog" aria-labelledby="a-join-heading">
           <button type="button" id="a-join-close" aria-label="Close">×</button>
@@ -202,6 +212,7 @@ export function shellMarkup() {
             <button>Join friends</button>
           </form>
           <button type="button" id="a-public">Browse public lobbies</button>
+          <button type="button" id="a-open-conquest">Host public Conquest</button>
         </dialog>
         <footer class="title-tools">
           <nav class="menu-list" aria-label="Title menu">
@@ -400,21 +411,22 @@ export function shellMarkup() {
           </nav>
           <section id="cu-feature" aria-labelledby="cu-feature-name" hidden>
             <div>
-              <h2 id="cu-feature-name">The Long Siege <span>Featured · Iron Rain · 1–4 players</span></h2>
-              <p>Build a Keep, raise an army and break 12 invasion fronts to face the Regent.</p>
+              <h2 id="cu-feature-name">The Long Siege <span>Iron Rain · About 2 hours</span></h2>
+              <p>Break 12 invasion fronts and defeat the Regent.</p>
             </div>
-            <button type="button" id="cu-siege" aria-label="Start solo in The Long Siege">Start solo</button>
+            <button type="button" id="cu-siege" aria-label="Start solo in The Long Siege">Play Long Siege</button>
             <button type="button" id="cu-siege-host" aria-label="Host by link in The Long Siege">Host by link</button>
           </section>
         </div>
         <aside class="custom-nav">
           <div class="custom-filter-group" id="cu-mode-filters">
-            <span>MODE</span>
+            <span>COLLECTIONS</span>
             <button class="custom-filter sel" aria-pressed="true" data-filter="all" type="button">All</button>
-            <button class="custom-filter" aria-pressed="false" data-filter="campaign" type="button">Campaign</button>
+            <button class="custom-filter" aria-pressed="false" data-filter="campaign" type="button">Sieges</button>
             <button class="custom-filter" aria-pressed="false" data-filter="iron-rain" type="button" hidden>Iron Rain</button>
+            <button class="custom-filter" aria-pressed="false" data-filter="outposts" type="button">Twin Outposts</button>
+            <button class="custom-filter" aria-pressed="false" data-filter="labyrinth" type="button">Trials</button>
             <button class="custom-filter" aria-pressed="false" data-filter="survival" type="button">Survival</button>
-            <button class="custom-filter" aria-pressed="false" data-filter="labyrinth" type="button">Labyrinth</button>
           </div>
           <label>SEARCH<input id="cu-search" placeholder="Map or host" autocomplete="off"></label>
 
@@ -426,12 +438,18 @@ export function shellMarkup() {
             <section class="play-join" aria-label="Join a friend">
               <h2>Public lobbies</h2>
               <div id="cu-live" class="custom-game-list"></div>
+              <div id="cu-empty" hidden>
+                <h3>Play without waiting</h3>
+                <button type="button" class="menubtn primary" id="cu-bots">Play with bots</button>
+                <button type="button" class="menubtn" id="cu-browse">Choose a map</button>
+              </div>
             </section>
           </div>
           <div class="mphint" id="cu-note" role="status"></div><button class="tbtn" id="cu-sign-in" type="button" hidden>Open Account</button>
         </main>
         <aside class="custom-detail" id="cu-detail">
           <div id="cu-detail-copy"><span class="modeeyebrow">MAP</span><h2>Choose a map</h2><p>Pick a map and a mode, then play alone or with a friend.</p></div>
+          <button id="cu-continue" type="button" class="menubtn" hidden>Continue</button>
           <div class="play-match" id="play-match">
             <details id="cu-pick-diff"><summary>Difficulty · <b id="cu-diff-name">Normal</b></summary>
             <div class="diffseg" id="play-diff"></div></details>
@@ -575,11 +593,16 @@ export function shellMarkup() {
               <label class="setrow"><span>Master volume</span><input type="range" id="set-vol" min="0" max="100" value="100"><b id="set-vol-val">100%</b></label>
               <label class="setrow"><span>Music volume</span><input type="range" id="set-music" min="0" max="100" value="100"><b id="set-music-val">100%</b></label>
               <label class="setrow"><span>Sound effects</span><input type="checkbox" id="set-sfx"><b id="set-sfx-val"></b></label>
+              <div class="setrow"><span>Player messages</span><button type="button" class="tbtn" id="reset-chat">Reset mutes and blocks</button></div>
+              <div class="sethint">Select a chat name to mute for this tab, copy a report or block account messages and invites on this device.</div>
               <div class="sethint">Mute or restore sound anytime with <kbd>M</kbd>.</div>
             </div>
             <div id="set-pane-video" class="setpane hidden">
               <div class="setrow"><span>Graphics quality</span><div class="modeseg" id="set-quality"><button class="diffbtn" data-q="low" type="button">Low</button><button class="diffbtn" data-q="medium" type="button">Medium</button><button class="diffbtn" data-q="high" type="button">High</button><button class="diffbtn" data-q="auto" type="button">Auto</button></div></div>
               <div class="sethint" id="set-quality-active">Auto</div>
+              <label class="setrow"><span>Higher contrast</span><input type="checkbox" id="set-highContrast"></label>
+              <label class="setrow"><span>Larger battle text</span><input type="checkbox" id="set-largeText"></label>
+              <label class="setrow"><span>Reduce battle motion</span><input type="checkbox" id="set-reduceEffects"></label>
               <div class="sethint">That line is the tier on screen right now. It changes as soon as you pick. High keeps shadows, reflections, and full materials on the city. Low stays on the fast matte path.</div>
             </div>
             <div id="set-pane-controls" class="setpane hidden">

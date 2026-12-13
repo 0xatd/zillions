@@ -1,0 +1,129 @@
+/* The selected map owns the main action. The expedition shortcuts are
+   secondary and always name their destination. */
+#screen-custom #cu-feature:not([hidden]) {
+  padding: 5px 10px;
+  background: none;
+  border-color: #364449;
+}
+#screen-custom #cu-feature #cu-siege,
+#screen-custom #cu-feature #cu-siege-host {
+  font-size: 14px;
+  min-height: 44px;
+  background: transparent;
+  color: #d3c6ab;
+  border: 1px solid #6a5d42;
+}
+#screen-custom #cu-feature h2 { font-size: 17px; }
+#screen-custom #cu-feature p { font-size: 14px; }
+#screen-custom #cu-mode-filters button { font: 600 16px/1.15 Rajdhani, sans-serif; letter-spacing: .025em; }
+#screen-custom #cu-mode-filters button:hover { color: white; }
+#screen-custom #cu-list .custom-map-row b { font-size: 15px; }
+#screen-custom #cu-list .custom-map-row small { font-size: 13px; line-height: 1.25; letter-spacing: normal; }
+#screen-custom #cu-list .custom-map-row.selected {
+  background: linear-gradient(95deg,#393229,#18222b);
+  border-color: #af9057;
+}
+#screen-custom #cu-list .custom-map-row.selected b { color: #ffdfa0; }
+#screen-custom #cu-list .custom-map-row.selected small { color: #ddd3c3; }
+#screen-custom #cu-record { color: #dfc58b; font-size: 14px; }
+#screen-custom #cu-detail #cu-continue { width: 100%; flex-shrink: 0; min-height: 44px; white-space: normal; }
+#screen-custom #cu-detail-copy { display: flow-root; }
+#screen-custom .custom-actions #cu-join:not(.primary) { background: #132330; color: #efdebf; }
+#screen-custom .custom-actions button.primary { min-height: 44px; }
+#screen-custom :is(#cu-join,#cu-continue,#cu-empty,#cu-record)[hidden] { display: none; }
+#screen-custom #cu-empty { padding: 10px; }
+#screen-custom #cu-empty h3 { font-size: 18px; margin: 8px 0; }
+#screen-custom #cu-empty button { margin: 4px; min-height: 44px; }
+#screen-results #b-next-scenario { white-space: normal; min-height: 44px; }
+@media (max-width: 1100px) {
+  #screen-custom #cu-mode-filters { gap: 2px; margin-block: 0; }
+  #screen-custom #cu-mode-filters button { font-size: 14px; padding-inline: 8px; }
+  #screen-custom #cu-mode-filters > span { display: none; }
+  #screen-custom #cu-feature > div { display: none; }
+  #screen-custom #cu-feature:not([hidden]) { justify-content: end; }
+  #screen-custom .custom-nav label { margin: 0; }
+  #screen-custom:not(.cu-rooms) .custom-nav { padding: 4px 10px; }
+}
+@media (max-width: 760px) {
+  #screen-custom #cu-mode-filters { flex-wrap: nowrap; overflow-x: auto; }
+  #screen-custom #cu-mode-filters button { flex: none; }
+  #screen-custom #cu-feature:not([hidden]) { flex-wrap: nowrap; padding: 2px 0; border: none; }
+  #screen-custom #cu-feature button { flex: 1; }
+  #screen-custom:not(.cu-rooms) .custom-nav { display: grid; grid-template-columns: minmax(0,1fr); padding: 0; gap: 2px; }
+  #screen-custom:not(.cu-rooms) .custom-nav label { display: flex; align-items: center; padding: 0 6px; }
+  #screen-custom .custom-nav #cu-search { padding: 7px; }
+  #screen-custom:not(.cu-rooms) #cu-detail { padding: 8px; }
+  #screen-custom #cu-detail-copy p { margin: 4px 0; font-size: 14px; line-height: 1.3; }
+  #screen-custom #cu-detail-copy .custom-map-preview { width: 80px; height: 80px; margin: 4px 12px 4px 0; }
+  #screen-custom #cu-detail-copy h2 { font-size: 19px; }
+  #screen-custom #play-match summary { padding: 5px 4px; }
+  #screen-custom #cu-selected-preview { width: 36px; height: 36px; }
+  #screen-custom #cu-list .custom-map-row { padding: 5px 8px; gap: 8px; }
+  #screen-custom #cu-list .custom-map-row small { font-size: 12px; }
+  #screen-custom #cu-list .custom-map-row b { font-size: 14px; }
+}
+#screen-results .endactions:has(#b-next-scenario) #b-restart {
+  order: 1;
+  grid-column: auto;
+  background: #1a2d3a;
+  color: #cbdae3;
+  border: 1px solid #758e9d66;
+  box-shadow: none;
+}
+#screen-results .endactions #b-next-scenario {
+  background: linear-gradient(#e4cb95,#ac8d55);
+  color: #121b24;
+  grid-column: 1 / -1;
+}
+#screen-custom #cu-note { color: #d2c7bb; font-size: 14px; line-height: 1.3; }
+#screen-custom #cu-empty button { margin-left: 0; }
+@media (max-width: 460px) {
+  #screen-custom #cu-mode-filters { display: grid; grid-template-columns: repeat(3, 1fr); }
+  #screen-custom #cu-mode-filters button { padding-inline: 4px; text-align: center; }
+}
+@media (min-width:761px) and (max-width:1100px) and (max-height:500px) {
+  #screen-custom.custom-browser { display: grid; gap: 2px; }
+  #screen-custom .custom-list-panel:has(#cu-list) { min-height: 0; grid-template-rows: minmax(0,1fr) auto; }
+  #screen-custom #cu-detail { min-height: 0; }
+  #screen-custom #cu-detail-copy h2 { margin: 3px 0; font-size: 18px; }
+  #screen-custom #cu-detail-copy p { font-size: 14px; margin: 4px 0; line-height: 1.2; }
+  #screen-custom #cu-list .custom-map-row { min-height: 54px; padding-block: 6px; }
+  #screen-custom .custom-actions button { min-height: 44px; padding: 6px; }
+}
+
+/* Leave the shared Friends button above the Daily header on phones. */
+#screen-daily.shell-screen { padding: 64px 18px 24px; }
+#screen-daily > * { box-sizing: border-box; max-width: 620px; margin-inline: auto; }
+#screen-daily .setuphead { padding: 0; margin-bottom: 14px; }
+#screen-daily .setuphead h2 { font: 30px Georgia,serif; color: #efdebb; }
+#screen-daily .info-back { min-height: 40px; }
+#screen-daily #daily-brief, #screen-daily #daily-board {
+  background: linear-gradient(135deg,#142f35ef,#0b1c24f7);
+  border: 1px solid #617772; padding: 16px; font-size: 17px; line-height: 1.35;
+}
+#screen-daily #daily-brief { border-top: 2px solid #e2be77; }
+#daily-brief .tagline { font-size: 15px; color:#ffe1a5; margin: 0 0 8px; }
+#daily-brief .daily-mods { padding-left: 18px; margin: 10px 0; }
+#daily-brief .daily-goal { margin-top: 10px; color:#ffe0ad; }
+#daily-brief .daily-guest { color:#bbd2db; font-size:15px; margin-top: 8px; }
+#screen-daily .daily-actions { margin-block: 16px; }
+#screen-daily #daily-play { width:100%; margin:0; border-radius:3px; background:linear-gradient(#ffe3a7,#d1a45f); box-shadow:none; }
+#daily-board .daily-board { margin-top: 10px; font-size: 15px; }
+#daily-board .daily-board :is(th,td) { padding-inline:4px; }
+#daily-board .daily-board td:nth-child(2) { overflow-wrap:anywhere; }
+#daily-board .daily-board a { display:inline-block; padding-block:10px; }
+#screen-results #b-daily-save { grid-column:1/-1; }
+#screen-results .endactions:has(#b-daily-save) { position:static; margin:0; padding:0; background:none; border:0; }
+#ui.replay-view :is(#b-menu,#messages,#social-entry,#site-capture,#site-claim) { display:none !important; }
+#ui.replay-view #replaybar button { min-height: 39px; }
+@media (max-width:500px) {
+  #screen-daily.shell-screen { padding-inline: 12px; }
+  #screen-daily #daily-board { padding:10px; }
+  #daily-board .daily-board { font-size: 14px; }
+  #daily-board .daily-board :is(th,td) { padding-inline:2px; }
+  #daily-board .daily-board :is(th,td):nth-child(4) { display:none; }
+}
+
+#ui :is(#screen-daily,#screen-custom,#screen-results,#a-join-dialog,#account-card) :is(.pad-focus:focus,:focus-visible) {
+  outline: 2px solid #ffe3a7; outline-offset: -2px;
+}

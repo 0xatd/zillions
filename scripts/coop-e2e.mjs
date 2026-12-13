@@ -9,6 +9,7 @@
 // may negotiate a different route. Check both ends again and print the route.
 // By default we force relay fallback, including in CI.
 // Local results and rematch: --invite-rematch --custom-roster --startup-only --transport-only.
+// Local Conquest host, ally call, guest siege and reload: --conquest.
 // Local Long Siege invite: --long-siege-invite --custom-roster --startup-only --transport-only.
 // Live match controls: pass --live-coop-controls with --custom-roster --startup-only.
 // Combine Cinder stress with --combined-arms to verify co-op mustering.
@@ -49,6 +50,10 @@ const customRoster = process.argv.includes('--custom-roster');
 const hostSnapshots = process.argv.includes('--host-snapshots');
 if (hostSnapshots && (!customRoster || liveUrl || liveRealtime || !process.argv.includes('--startup-only'))) {
   throw Error('Snapshot QA requires a local --custom-roster --startup-only match.');
+}
+const conquest = process.argv.includes('--conquest');
+if (conquest && (liveUrl || liveRealtime || customRoster || process.argv.includes('--title-siege'))) {
+  throw Error('Conquest runs as a local invite from the title screen.');
 }
 // Add --title-siege to the Long Siege case to use both title shortcuts.
 const titleSiege = process.argv.includes('--title-siege');
@@ -299,7 +304,7 @@ async function context(label) {
       throw new Error('webrtc blocked');
     };
   }, { relayUrl: mailbox?.url || '', allowWebRTC: webRTCStart });
-  if (siegePlayers || guestSyncRecovery) await ctx.addInitScript(({ base, unlockCinder }) => {
+  if (siegePlayers || guestSyncRecovery || conquest) await ctx.addInitScript(({ base, unlockCinder }) => {
     if (location.origin !== base) return;
     window.ZILLIONS_ASSET_BASE = base;
     localStorage.setItem('zillions_graphics_quality', 'low');
@@ -542,8 +547,12 @@ try {
   const host = await context('host');
   await host.page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
   await configureRender(host.page);
-  if (titleSiege) {
+  if (conquest) {
     await host.page.locator('#a-hero').selectOption(customHostKey);
+    await host.page.locator('#a-friends').click();
+  } else if (titleSiege) {
+    await host.page.locator('#a-hero').selectOption(customHostKey);
+    await host.page.locator('#a-classic').click();
     await host.page.locator('#a-host').click();
   } else if(siegePlayers || customRoster || !await host.page.locator('#a-invite').isVisible()){
     await host.page.locator('#a-play').click();
@@ -587,7 +596,7 @@ try {
   }
   console.log('co-op: host invite survived refresh; opening guest');
   const guest = await context('guest');
-  if (titleSiege) {
+  if (titleSiege || conquest) {
     await guest.page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
     await guest.page.locator('#a-hero').selectOption('scott');
     await guest.page.locator('#a-join').click();
@@ -785,6 +794,10 @@ try {
     const { verifyCoopHeroCombat } = await import('./coop-hero-combat-case.mjs');
     console.log('Co-op hero shot and cancelled channel:', await verifyCoopHeroCombat(host, guest));
   }
+  if (conquest) {
+    const { verifyConquest } = await import('./coop-conquest-case.mjs');
+    await verifyConquest({ host, guest, participants, probe, collectLiveHashes });
+  }
   if (longSiegeInvite && !hostSnapshots) {
     const { verifySiegeOrders } = await import('./coop-siege-orders-case.mjs');
     await verifySiegeOrders({ host, guest, participants, probe, collectLiveHashes, configureRender });
@@ -912,7 +925,7 @@ try {
     console.log('Both participants returned to the map browser, no stale peer/host key or invite URL; invite closed; host ended first: '+hostEnds);
   }
   if (!process.argv.includes('--startup-only') && !guestSyncRecovery) {
-  if (!liveRealtime && !siegePlayers) {
+  if (!liveRealtime && !siegePlayers && !conquest) {
     // CPU throttle slows the guest toward the 10 FPS the live retest saw.
     // One long frame can make a single sample look older than 5s; a guest
     // that is still waiting a second later has actually stuck.
@@ -1002,6 +1015,10 @@ try {
   console.log(`co-op: reload recovered in ${120000 - (rejoinDeadline - Date.now())}ms after page load; frame gap ${Math.abs(rejoined.hostProbe.frame - rejoined.guestProbe.frame)}`);
   await verifyInviteRoute(host, guest, 'reload');
   await verifyWorldArmy('reload');
+  if (conquest) {
+    const { agreed } = await collectLiveHashes(participants, probe, beforeDrop.frame + 1, 'Conquest rejoin');
+    console.log('Conquest: guest returned to the same match, matching hashes', JSON.stringify(agreed));
+  }
   if (siegeEvidence) {
     const restored = await collectLiveHashes(participants, probe, beforeDrop.frame);
     siegeEvidence.reconnect = { frameGap: Math.abs(rejoined.hostProbe.frame - rejoined.guestProbe.frame), ...restored };

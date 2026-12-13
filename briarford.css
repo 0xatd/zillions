@@ -1,0 +1,305 @@
+/* The same banners identify each side on the field, map and scoreboard. */
+#screen-account.title-screen {
+  background-image:linear-gradient(90deg,#030c18a1,transparent 42%,#030e1977 80%),
+    linear-gradient(0deg,#030d16ed,transparent 29%),url("assets/menu/briarford.webp");
+  background-size:cover;
+}
+#screen-account .title-identity {padding-top:2vh}
+#screen-account .title-identity h1 {
+  font:normal clamp(48px,5.6vw,100px)/1.2 Georgia,serif;letter-spacing:.09em;
+  color:#fff2d0;text-shadow:0 3px 8px #050c14,0 0 42px #000c;
+}
+#screen-account .title-identity span {color:#ffe1a3}
+#screen-account .title-siege,#a-join-dialog{
+  background:linear-gradient(130deg,#122d34f7,#07141bf7 70%);border-color:#927950;
+  border-top:2px solid #eacb8f;box-shadow:0 0 0 4px #0a161b88,0 18px 60px #0009;
+}
+#screen-account .title-siege [hidden]{display:none!important}
+#screen-account .title-siege h2 {font:normal clamp(34px,3.2vw,54px)/1.1 Georgia,serif;letter-spacing:-.02em;color:#ffeecc}
+#screen-account .title-map {color:#f6d79b;letter-spacing:.16em}
+#screen-account .title-switch{display:flex;border-bottom:1px solid #7c6947;gap:8px;margin-bottom:10px}
+#screen-account .title-switch button{
+  background:none;border:0;border-bottom:3px solid transparent;border-radius:0;
+  font-size:17px;letter-spacing:.04em;color:#b9c7c8;min-height:39px
+}
+#screen-account .title-switch button[aria-pressed=true]{color:#ffe2a8;border-color:#e4b86d}
+#screen-account :is(#a-conquest,#a-solo){color:#291b08;background:linear-gradient(#ffe3a7,#d1a45f);
+  box-shadow:inset 0 0 0 2px #fbe6ae6b;border-color:#ffdf9a;font-size:21px;min-height:52px}
+#screen-account :is(#a-friends,#a-host,#a-bots,#a-join,#a-continue),#a-open-conquest{background:linear-gradient(#1a4148,#123239);border-color:#487071}
+#screen-account #a-continue{color:#ffe5b3}
+#screen-account .title-library button{border:0;background:none;color:#ecd8af;min-height:36px;font-size:16px}
+#screen-account #a-world{display:none}
+#screen-account #a-role{min-height:2.4em;color:#b5d4d3}
+#screen-account .title-picks{border-color:#506063}
+#screen-account :is(.title-team,.title-switch) button:hover,#screen-account #a-conquest:hover{filter:brightness(1.17)}
+#a-open-conquest{margin-top:9px}
+.hero-medallion,.conquest-match #a-face .hud-portrait-static{
+  background-image:url('assets/menu/briarford-roles.webp');background-size:200% 200%;
+  border:1px solid #caa675;border-radius:5px
+}
+.hero-medallion{width:58px;aspect-ratio:1}
+#screen-account .title-tools button{color:#fbeed2}
+#screen-account .title-status{color:#bdcfd1}
+#screen-account select{color-scheme:dark}
+#screen-account .title-team{grid-template-columns:1fr 1fr}
+#screen-setup.match-lobby,#screen-custom,#screen-results,#screen-daily{background-image:linear-gradient(120deg,#06181dee,#041019ee),url("assets/menu/briarford.webp");background-size:cover}
+@media(max-width:840px) and (min-height:561px){
+ #screen-account.title-screen{background-position:28% center}
+ #screen-account .title-identity h1{font-size:44px}
+ #screen-account .title-identity{padding-top:0}
+ #screen-account .title-siege{gap:7px}
+ #screen-account .title-switch{margin:0 0 5px}
+ #screen-account .title-siege h2{font-size:34px}
+ #screen-account .title-picks{padding-top:10px}
+ #screen-account .title-siege p{margin-bottom:3px}
+ .hero-medallion{width:46px}
+}
+@media(max-height:740px){
+ #screen-account .title-siege{gap:6px;padding:14px}
+ #screen-account .title-switch{margin:0 0 4px}
+ #screen-account .title-picks{padding-top:8px}
+ #screen-account .title-siege h2{font-size:30px}
+ #screen-account .title-siege p{margin:0;font-size:14px;line-height:1.25}
+ #screen-account .title-identity{padding-top:0}
+ #screen-account :is(#a-conquest,#a-solo){min-height:43px;font-size:18px}
+}
+@media(max-height:610px){
+ #screen-account .title-siege{gap:5px;padding:10px}
+ #screen-account .title-map,#screen-account #a-role{display:none}
+ #screen-account .title-siege h2{font-size:24px}
+ #screen-account .title-switch button,#screen-account .title-library button{min-height:31px;font-size:15px}
+ #screen-account .title-picks{border:0;padding:0}
+ #screen-account .title-identity h1{font-size:32px}
+ #screen-account .title-siege p{font-size:12px}
+ #screen-account .title-switch{margin:0}
+ .hero-medallion{width:40px}
+}
+@media(max-height:400px){
+ #screen-account .title-siege h2,#screen-account #a-objective{display:none}
+ #screen-account .title-siege{padding:6px;gap:4px}
+ #screen-account .title-siege :is(button,select),#screen-account .title-library button,
+ #screen-account :is(#a-conquest,#a-solo){min-height:32px;font-size:14px}
+}
+@media(max-width:360px){
+ #screen-account .title-identity h1{font-size:30px}
+ #screen-account .title-identity span{font-size:10px}
+ #screen-account .title-team button{font-size:14px}
+}
+
+#ui.conquest-match :is(#r-front,#r-day,#r-z,#site-capture,#siege-orders,#site-claim),
+.conquest-match #a-face .hud-portrait-canvas {display:none!important}
+.conquest-match #a-face .hud-portrait-static {display:block;position:absolute;inset:0;visibility:visible!important}
+#banners {
+  position:absolute;z-index:var(--z-hud);pointer-events:none;top:46px;left:50%;transform:translateX(-50%);
+  width:min(520px,97vw);color:#f5f0d8;text-align:center;font-variant-numeric:tabular-nums
+}
+#banners>div {pointer-events:auto;display:grid;grid-template-columns:.79fr 1.2fr 1.2fr 1.2fr .79fr .85fr;
+  padding:3px;gap:3px;background:#081623e8;border-radius:7px;border:1px solid #af9164;box-shadow:0 4px 16px #0005}
+#banners button {position:relative;pointer-events:auto;display:grid;align-content:center;justify-items:center;
+  border-radius:3px;color:#fff5dd;font-size:13px;background:linear-gradient(#233d42,#0e202d);padding:4px 0 6px;
+  min-width:0;min-height:40px;border:1px solid #556163;box-shadow:none;line-height:1.15;letter-spacing:0;text-transform:none}
+#banners button span {color:var(--ink);font-size:12px}
+#banners button:after {content:'';position:absolute;left:0;bottom:0;width:var(--pct,0);height:3px;background:var(--ink)}
+#banners button:hover,#banners button.ordered,#banners .help,#banners button[aria-pressed=true],#banners button:focus-visible {
+  background:#32545a;border-color:#ffe8ac;box-shadow:inset 0 1px 4px #eed6a447
+}
+#banners button:disabled {opacity:1;cursor:default}
+#banners button.help {border-color:#8ae1ff;box-shadow:inset 0 0 0 1px #8ae1ff,0 0 6px #62c3fc66}
+#banners button.alarm {background:#692531;color:#fff3d1;border-color:#ffa380;box-shadow:inset 0 0 0 1px #ffa380}
+#banners button:focus-visible {outline:2px solid #fff0b7;outline-offset:1px}
+#banners.requesting button:disabled {opacity:.56}
+#banners.watching>div{grid-template-columns:repeat(5,1fr)}
+#banners button[hidden]{display:none}
+#banners small{display:inline-block;margin-top:4px;padding:4px 12px;border-radius:4px;background:#071825d4;font-size:14px}
+@media(max-width:740px),(max-height:600px){
+ #banners{top:50px;width:min(420px,99vw)}
+ #banners>div{padding:2px;gap:1px}
+ #banners button{font-size:clamp(10px,2.85vw,12px);padding:2px 0 4px;min-height:38px}
+ #banners button span{font-size:10px}
+ #banners small{font-size:12px;padding:3px 7px}
+}
+@media(max-height:480px){
+ #banners{top:39px}
+ #banners button{min-height:32px}
+ #banners small{margin:0;font-size:11px}
+}
+
+/* The social entry also appears during private matches. Keep it off
+   the right-hand minimap and the central row of outpost commands. */
+@media(max-width:940px) {
+ #ui.conquest-match:has(#overlay.hidden) #players-online {display:none}
+ #ui.conquest-match:has(#overlay.hidden) #social-toggle {padding:8px 10px}
+}
+@media(max-width:760px) {
+ #ui.conquest-match #command-deck.armored-console #minimap-wrap{top:122px}
+ #ui.conquest-match:has(#overlay.hidden) #social-entry {top:124px;bottom:auto;left:8px;right:auto}
+ #ui.conquest-match #command-deck #a-face .hero-select-key {display:none}
+ #ui.conquest-match #command-deck #actionbar .hud-actions button {padding-inline:0}
+}
+@media(pointer:coarse) and (min-height:501px) {
+ /* Extend Follow into the gap above the deck, leaving the spell row free. */
+ #ui.conquest-match #command-deck #camera-lock {position:relative}
+ #ui.conquest-match #command-deck #camera-lock::before {content:"";position:absolute;inset:-15px -4px -5px}
+}
+@media(max-width:760px) and (max-height:500px) {
+ #ui.conquest-match:has(#overlay.hidden) #social-entry {top:104px;left:auto;right:8px}
+}
+@media(min-width:1080px) {
+ #ui.conquest-match #command-deck.armored-console {grid-template-columns:minmax(0,1fr) 224px}
+ #ui.conquest-match #command-deck.armored-console #actionbar.multi-kit .actionmain {grid-template-columns:minmax(220px,1fr) 84px minmax(190px,1.16fr)}
+}
+#ui.conquest-match #command-deck.armored-console,
+#ui.conquest-match #topbar{background:linear-gradient(145deg,#152f34fa,#0a161ef7);border:1px solid #b3915d;border-radius:6px;box-shadow:0 4px 14px #0006}
+#ui.conquest-match #command-deck.armored-console #a-face{border-color:#ecc886;box-shadow:0 0 0 2px #664f32}
+#ui.conquest-match #command-deck.armored-console .hud-ability-name {font-size:11px;overflow-wrap:normal;white-space:normal;color:#fff0d3}
+#ui.conquest-match #command-deck.armored-console .hud-ability {border-color:#617672}
+#ui.conquest-match #command-deck.armored-console .stance[aria-pressed=true]{background:#25615c;border-color:#ecc886}
+#ui.conquest-match :is(#combat-locations,#hero-locator),
+#ui.conquest-match:has(#upgradepanel:not(.hidden)) #hero-level-up,
+#ui:not(.conquest-match) .hero-standard,
+#ui:has(#overlay:not(.hidden)) :is(#banners,.hero-standard){display:none!important}
+.hero-standard {
+ position:absolute;top:0;left:0;width:62px;border:1px solid #102726;box-shadow:0 1px 5px #0009;
+ background:#151b22;pointer-events:none;text-align:center;line-height:1.16;z-index:2;
+ font-size:12px;font-weight:700;color:var(--livery);border-radius:3px;--livery:#60eed4;
+}
+.hero-standard.enemy {--livery:#ff8490}
+.hero-standard.self {--livery:#ffdc88;border-color:#ffc65d}
+.hero-standard i {display:block;height:4px;background:var(--livery);transform-origin:0 0}
+#ui.conquest-match:has(#overlay.hidden) #toasts {top:130px}
+@media (max-width:760px) {
+ .hero-standard {width:54px;font-size:11px}
+ #ui.conquest-match:has(#overlay.hidden) #toasts {top:163px;right:100px;left:10px;width:auto}
+ #banners small{max-width:calc(100% - 12px)}
+}
+
+#ui #screen-setup.briarford-room #herorow .hface-box {background-image:url('assets/menu/briarford-roles.webp');background-size:200% 200%;border-color:#a58a5d}
+#ui #screen-setup.briarford-room :is(.hface,.hicon,.habils,#setup-preview-canvas){display:none!important}
+#ui #screen-setup.briarford-room .room-team{font-weight:700;color:#f6d392}
+#ui.highContrast :is(.hero-standard,#banners button,#banners small,#topbar,#command-deck.armored-console,.title-siege,.hud-ability){background:#061018!important;color:#fff!important;border-color:#cfdee7!important}
+#ui.highContrast .hero-standard.self,#ui.highContrast #banners button.ordered{outline:3px solid #ffda5f}
+#ui.highContrast .hero-standard.enemy {border-style:dashed;border-width:2px}
+#ui.highContrast button:focus-visible {outline:3px solid #fff76d;outline-offset:1px}
+#ui.largeText .hero-standard {font-size:14px;width:68px}
+#ui.largeText #banners {width:min(650px,99vw)}
+#ui.largeText #banners button {font-size:clamp(12px,3vw,16px)}
+#ui.largeText #banners button span,#ui.largeText #banners small{font-size:clamp(12px,3vw,15px)}
+#ui.largeText #command-deck.armored-console .hud-ability-name{font-size:13px}
+#ui.largeText #command-deck.armored-console :is(#a-name,.uphead,.stance,.hero-select-key){font-size:14px}
+#ui.reduceEffects :is(.hero-standard,#command-deck *,#topbar *,#banners *,#hero-indicator){animation:none!important;transition:none!important}
+@media (max-width:370px) {
+ #ui.largeText #banners button {font-size:11px}
+ #ui.largeText #banners button span {font-size:11px}
+}
+#ui.conquest-match #command-deck.armored-console #fight-kit {display:none!important}
+#ui.conquest-match #command-deck.armored-console #a-face {overflow:hidden;max-height:100%}
+@media(min-width:960px) {
+ #ui.conquest-match #command-deck.armored-console #a-face{max-height:116px}
+ #ui.conquest-match #command-deck.armored-console #a-face .hud-portrait-static{background-size:auto 200%}
+}
+
+#ui button.chatwho {pointer-events:auto;display:inline;font:inherit;font-weight:700;min-width:0;min-height:22px;max-width:100%;padding:0;border:0;background:none;color:#ffdc8e;overflow-wrap:anywhere}
+#ui button.chatwho:hover {text-decoration:underline}
+#ui .chat-actions {display:flex;flex-wrap:wrap;gap:4px;padding:4px 0;pointer-events:auto}
+#ui .chat-actions button{font:inherit;color:white;background:#172b36;border:1px solid #98856a;border-radius:3px;padding:6px}
+#ui .chatmsg .chattext{overflow-wrap:anywhere;user-select:text}
+#ui.conquest-match .gamechatlog:empty{display:none}
+@media(max-width:760px){#ui.conquest-match .gamechat{left:8px;bottom:294px;width:calc(100vw - 16px)} #ui.conquest-match .gamechatlog{max-height:80px}}
+
+#ui.conquest-match #command-deck.armored-console .hud-inventory {display:none}
+#ui.conquest-match .field-score {
+  grid-column:2;grid-row:1;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:3px;color:#fff3da;font-variant-numeric:tabular-nums
+}
+.field-score time{font-size:16px;color:#f2d090}
+.field-score small,.camp-order span{color:#c0d4ce;font-size:12px}
+.field-score strong{font-size:15px}
+#ui.conquest-match .camp-order {display:grid;gap:3px;place-items:center;margin-top:8px}
+#ui.conquest-match :is(.camp-order,.field-score) button {
+  border-radius:4px;cursor:pointer;padding:4px 7px;font:600 13px/1.2 Rajdhani,sans-serif;
+  background:#274648;border:1px solid #c1a773;color:#ffe4aa;min-height:30px
+}
+#ui.conquest-match .camp-order button{width:100%}
+#ui.conquest-match :is(.camp-order,.field-score) button:disabled{cursor:default;border-color:#667770;background:#193137;color:#cbdbd9}
+@media(max-width:760px){
+ #ui.conquest-match .field-score{grid-row:1/3}
+ #ui.conquest-match .camp-order {grid-column:2;grid-row:1/3;margin:0;align-content:center;line-height:1.08}
+ #ui.conquest-match .camp-order button{min-height:38px}
+ #ui.conquest-match .field-score button{min-height:36px}
+}
+@media(max-height:480px){
+ #ui.conquest-match .camp-order {margin:0}
+ #ui.conquest-match .camp-order span {display:none}
+ #ui.conquest-match .camp-order button{min-height:24px;font-size:11px;padding:2px}
+ #ui.conquest-match .field-score {gap:0}
+ #ui.conquest-match .field-score button{min-height:22px}
+}
+
+#ui.conquest-match .army-small{display:none}
+@media(max-width:380px){
+ #ui.conquest-match #topbar #r-army{display:none}
+ #ui.conquest-match #topbar #r-gold small{display:none}
+ #ui.conquest-match #topbar{flex-wrap:nowrap}
+}
+/* The fixed minimap is outside the deck grid. Use the spare right
+   margin at small laptop sizes to fit all four spells. */
+@media(min-width:941px) and (max-width:1239px) {
+ #ui.conquest-match #command-deck.armored-console {width:calc(100vw - 280px);margin-left:140px}
+}
+@media(min-width:1100px) and (max-width:1239px) {
+ #ui.conquest-match #command-deck.armored-console {width:calc(100vw - 350px);margin-left:175px}
+}
+@media(max-width:1239px) and (min-width:761px){
+ #ui.conquest-match #command-deck.armored-console #actionbar.multi-kit .actionmain,
+ #ui.conquest-match #command-deck.armored-console #actionbar .actionmain {
+   grid-template-columns:minmax(0,1fr) 62px minmax(205px,1.14fr);gap:4px
+ }
+ #ui.conquest-match #command-deck.armored-console .hud-ability-name{font-size:10px;line-height:11px}
+ #ui.conquest-match #command-deck.armored-console #actionbar .hud-actions button{padding-inline:0}
+ #ui.conquest-match #command-deck.armored-console #heroplate {grid-template-columns:62px minmax(0,1fr);gap:6px}
+ #ui.conquest-match #command-deck.armored-console #a-face {width:100%;max-height:86px;align-self:center}
+ #ui.conquest-match #command-deck.armored-console #a-face .hud-portrait-static {background-size:auto 200%}
+ #ui.conquest-match #command-deck.armored-console #herostats {grid-template-columns:repeat(2,minmax(0,1fr));gap:1px}
+}
+@media(min-width:761px) and (max-width:999px) {
+ #ui.conquest-match #command-deck.armored-console {grid-template-columns:minmax(0,1fr) 188px;padding-inline:6px}
+ #ui.conquest-match #command-deck.armored-console #heroplate {grid-template-columns:48px minmax(0,1fr);gap:4px}
+ #ui.conquest-match #command-deck.armored-console #hud-vitals {display:grid;grid-template-columns:1fr;gap:0}
+ #ui.conquest-match #command-deck.armored-console #hud-resource-text {margin-left:0}
+ #ui.conquest-match #command-deck.armored-console #a-face {max-height:64px}
+ #ui.conquest-match #command-deck.armored-console #herostats,
+ #ui.conquest-match #command-deck #a-face .hero-select-key {display:none!important}
+}
+@media(max-height:500px) and (max-width:760px) {
+ #ui.conquest-match #command-deck.armored-console{
+   display:block;left:4px;bottom:4px;right:4px;width:auto;min-height:0;height:78px;padding:4px
+ }
+ #ui.conquest-match #command-deck.armored-console #minimap-wrap {left:6px;right:auto;top:auto;bottom:90px;width:65px;height:65px}
+ #ui.conquest-match #command-deck.armored-console #actionbar{height:100%;padding:0;grid-template-rows:16px 1fr;gap:2px}
+ #ui.conquest-match #command-deck.armored-console #actionbar .commandtop{height:16px;min-height:0}
+ #ui.conquest-match #command-deck.armored-console #actionbar .commandtop button{height:16px}
+ #ui.conquest-match #command-deck.armored-console #actionbar .actionmain,
+ #ui.conquest-match #command-deck.armored-console #actionbar.multi-kit .actionmain{
+   grid-template-columns:minmax(0,1fr) 60px minmax(0,1.2fr);
+   grid-template-rows:minmax(0,1fr);gap:4px
+ }
+ #ui.conquest-match #command-deck.armored-console #heroplate{height:50px;align-items:center}
+ #ui.conquest-match #command-deck.armored-console .hud-actions{grid-column:3;grid-row:1}
+ #ui.conquest-match #command-deck.armored-console .field-score{grid-column:2;grid-row:1;gap:2px}
+ #ui.conquest-match #command-deck.armored-console .field-score button{width:100%;height:24px}
+ #ui.conquest-match #command-deck.armored-console .field-score :is(small,time,strong){display:none}
+ #ui.conquest-match .army-small{display:block}
+ #ui.conquest-match #command-deck.armored-console #command-orders {
+   display:none;position:absolute;left:auto;right:0;bottom:84px;min-width:310px;
+   background:#0e222bf5;padding:6px;border:1px solid #9f8355;z-index:5
+ }
+ #ui.conquest-match #command-deck.armored-console:has(.army-small[aria-expanded=true]) #command-orders{display:grid}
+ #ui.conquest-match #command-deck.armored-console .hud-ability-name{font-size:10px}
+ #ui.conquest-match #hero-indicator {max-height:26px}
+ #ui.conquest-match .gamechat{bottom:87px;left:80px;width:245px}
+ #ui.conquest-match .gamechatlog{max-height:50px}
+ #ui.conquest-match:has(#overlay.hidden) #toasts{max-width:260px;left:10px;top:100px}
+}
+
+#ui.conquest-match [data-quick] kbd { color:#172838; background:#86ffe1; border-color:#d8fff4 }
+#ui.conquest-match [data-quick] kbd:before {content:'↯';font-weight:bold}

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { CONQUEST_ID } from '../src/config.js';
 import { roomLaunchReadiness } from '../src/multiplayer-readiness.js';
 import { OnlineLobby } from '../src/online.js';
 import assert from 'node:assert/strict';
@@ -142,4 +143,36 @@ test('a hash mismatch restores a snapshot before it becomes terminal', () => {
   assert.equal(stopped.action, 'terminal');
   assert.equal(withinRejoinGrace(1_000, 91_000), true);
   assert.equal(withinRejoinGrace(1_000, 91_001), false);
+});
+
+test('Public Conquest reopens Ready after team changes, independent of row ordering', async () => {
+  const lobby = new OnlineLobby();
+  const host = { user_id:HOST,seat:1,ready:true };
+  const ally = { user_id:GUEST,seat:2,ready:false };
+  const rival = { user_id:'rival',seat:3,ready:true };
+  const row = { id:'room',host_user_id:HOST,status:'open',difficulty:'normal',
+    metadata:{level:CONQUEST_ID,kind:'custom'},room_players:[rival,ally,host] };
+  lobby.me = {id:HOST};
+  lobby.game = {...row,host_id:HOST,level:CONQUEST_ID,_players:[host,ally,rival]};
+  const seen = [];
+  lobby.cb.onRoom = game => seen.push(roomLaunchReadiness(game,3).ready);
+  const writes = [];
+  lobby.sb = {from:table => ({
+    select: () => ({eq:() => ({maybeSingle:() => ({data:row})})}),
+    update(patch) {
+      writes.push([table,patch]);
+      return table === 'rooms' ? {eq:() => ({})} : {eq:() => ({neq:() => ({})})};
+    },
+  })};
+  await lobby.refreshCurrentGame();
+  assert.equal(writes.length,0,'same teams after reordering');
+  row.room_players = [host,rival];
+  await lobby.refreshCurrentGame();
+  assert.equal(writes[0][1].metadata.setupRevision,1);
+  assert.deepEqual(writes[1],['room_players',{ready:false}]);
+  assert.ok(seen.length && !seen.includes(true));
+  assert.equal(lobby.game._players[1].ready,false);
+  assert.equal(roomLaunchReadiness(lobby.game,2).ready,false);
+  lobby.game._players[1].ready=true;
+  assert.equal(roomLaunchReadiness(lobby.game,2).ready,true);
 });

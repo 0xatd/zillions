@@ -1,4 +1,18 @@
 
+# Standalone game update · 2026-12-12
+
+The title now opens on Briarford. Play Conquest starts a fantasy two-on-two
+match against computer opponents. Invite friends and Join a game use the
+same roster and field. Iron Rain preserves the longer sci-fi siege. Custom
+Games groups the other scenarios into suggested routes. Daily Siege is a
+separate title action. These entry points supersede older menu descriptions
+below. The shared overworld stays disabled.
+
+New players can play immediately. World characters, items and account
+progress never affect Conquest strength or receive Conquest rewards.
+Guests can use private links. Public rooms use the existing account service.
+Solo map progress and Conquest history stay on this device.
+
 ## Iron Rain scenario style — 2026-11-27
 
 Alex approved the six build/defend/conquer rules for this style only and chose **Iron Rain** (planetary invasion / Red Rising inspiration). Implement against existing maps first. Shared rules and explicit exceptions: `docs/iron-rain.md`. A narrated playthrough/map tour is intended to reveal reusable mechanics and map-specific variation, not just support a one-to-one layout copy. Do not treat proposed reference timings as verified original-map rules.
@@ -429,13 +443,9 @@ implemented. A persistent shared world is out of scope.
 
 ## Production UX Rules
 
-- Production must be account-first.
-- Boot opens the title. There is no logo delay. The title is a short left-aligned
-  word list over the live planet: Play, Armory, Settings, and Account. Enter
-  World is a smaller disabled line labelled Coming soon. Credits is a footer
-  link. Account holds sign-in, the username claim, and log out.
-- Play opens one Custom Games screen. It does not require a world character.
-  Enter World does not open the campaign.
+- Production opens on the standalone title. Accounts remain available.
+- Play Conquest and Custom Games require no world character. Overworld
+  remains disabled. See the standalone update at the top of this document.
 - Character Select shows a large character preview and a roster, plus Create
   Character. Picking a card sets the active character. The selected identity is shown where relevant. An account owns multiple characters. A character joins or
   creates games.

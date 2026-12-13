@@ -112,7 +112,7 @@ export function supabaseReplayStore({ url, serviceKey, fetchImpl = fetch }) {
     },
     async preview(id) {
       const response = await fetchImpl(
-        `${url}/rest/v1/replays?id=eq.${id}&select=id,sim_version,mode,seed,hero,won,frames,day&limit=1`,
+        `${url}/rest/v1/replays?id=eq.${id}&select=id,sim_version,mode,level_id,seed,hero,won,frames,day&limit=1`,
         { headers },
       );
       if (!response.ok) return null;

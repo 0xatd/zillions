@@ -240,7 +240,7 @@ own hero. The next snapshot corrects position and state, then replays pending
 directions. Click orders, abilities, purchases and damage wait for the host.
 A warm correction keeps the input sequence. A replacement connection gets
 a fresh sequence and the same seat. The canonical snapshot format stays
-unchanged. Custom Games still have no persistent Resume or host migration.
+unchanged. Hosted games have no persistent Resume or host migration.
 
 Run `node tests/host-snapshots.test.mjs` for controlled loss, duplicate and
 reordered inputs, restore and interpolation. Run
@@ -586,13 +586,39 @@ See `leader-navigation.md` for current boundaries.
 
 ## Standalone game presentation
 
-The title opens The Long Siege through the same Custom Games setup used
-by the map browser. `src/title-siege.js` binds solo, bot, host and join controls.
-It accepts a room code or extracts one from a custom invite, keeping navigation
-on the current origin. Hero picks use the custom profile preference.
-`src/long-siege-objective.js` reads public targets and local troop state for
-the HUD. The invite rematch goes through a new page session and fresh guest
-readiness. Public database rooms still end when the match ends.
+The primary action launches Briarford as standalone Custom Game 1000008.
+The browser lists 13 other scenarios. The Iron Rain tab still launches The
+Long Siege. `src/title-siege.js` owns the launcher and parses invites locally.
+`src/scenario-journey.js` defines the suggested order and objective summaries.
+`src/local-scenarios.js` keeps solo progress separate from account progression.
+
+### Conquest
+
+- `src/briarford.js` maps existing kits to visual roles and orders peers by
+  room seat before start. `src/conquest.js` owns the fixed pairs, home camps,
+  neutral guards, team capture clocks, reinforcements and ally calls.
+  Empty seats become computers at launch. A computer ally runs at Normal.
+- `src/hero-attacks.js` and `src/hero-eliminations.js` share combat rules.
+  `src/lane-computer.js` issues ordinary orders. Keep locations and banners
+  are public. Rival targeting still requires vision. Commands, post states,
+  bot seats and combat credit must agree after restore, replay or rejoin.
+- `src/briarford-art.js` batches scenery. `src/conquest-hud.js` projects the
+  current objectives. `src/conquest-deck.js` exposes army and camp orders.
+  `src/conquest-results.js` renders the final report. `src/conquest-career.js`
+  stores five recent outcomes and totals by hero locally. Watch, spectators
+  and seed practice are excluded. No persistent gear or world rewards apply.
+- `src/player-comfort.js` supplies local chat controls. Chat travels separately
+  from simulation commands. The host assigns author seats. Ally calls use the
+  simulation and only teammates see their markers. The invite rematch uses
+  a fresh ready barrier. Public database rooms end with the match.
+
+Run `node scripts/conquest-play-browser.mjs` for a complete match with fixed
+steps between UI actions. Set `QA_OUTPUT` to collect screenshots and replay
+data. Use `node scripts/conquest-party-browser.mjs` for four peers and
+`node scripts/coop-e2e.mjs --conquest --transport-only` for guest rejoin.
+These use a local server by default. Set `CHROME_PATH` for a system Chromium.
+
+### Scenario compatibility
 
 The title keeps Overworld as a disabled, separate destination. Custom Games
 browses standalone maps and real rooms. The catalog in
@@ -606,8 +632,9 @@ The Long Siege uses `src/castle-long-siege.js` for scouts, mixed troop
 support and Regent combat. `src/siege-doctrines.js` owns seeded offers and
 host orders. `src/siege-briefing.js` renders them without advancing time.
 The simulation stores accepted orders in the command log and includes
-the schedule and choices in snapshots and lockstep hashes. Battle 60
-requires matching peers and shared replays. Daily remains at 47.
+the schedule and choices in snapshots and lockstep hashes. Battle 61
+requires matching peers and shared replays. Daily remains at 47 and the
+save schema stays at 21.
 
 New flagship battles record `castleBotsV2` in the snapshot and state hash.
 When a player shares a resumed battle, `castleRules` preserves the earlier

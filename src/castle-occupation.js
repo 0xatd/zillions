@@ -17,6 +17,11 @@ function owner(g,s){
  if(home>=0)return home;
  const e=g.expansionAt(s);return e?.state==='held'?e.ownerSeat:null;
 }
+export function sameNeutralRuin(g,h,other){
+ if(!g.castleCapture||!h?.hero||!other?.hero)return false;
+ const site=nearbySite(g,h);
+ return site>=0 && site===nearbySite(g,other) && owner(g,site)==null;
+}
 function contested(g,p,s){
  const site=g.map.sites[s],hero=g.heroes[p];
  return g.zombies.some(z=>near(z,site)) || (!!g.castleRelations &&

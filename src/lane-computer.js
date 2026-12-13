@@ -1,5 +1,8 @@
 import { commandCastleComputer } from './castle-computer.js';
-import { TROOP_VISION_RADIUS, HERO_VISION_RADIUS } from './fog-of-war.js';
+import { abilityCooldown, heroAbility, heroAbilityUnlocked } from './hero-abilities.js';
+import { spellManaCost, spellTarget } from './hero-spells.js';
+import { unitBuffMod } from './combat-buffs.js';
+import { TROOP_VISION_RADIUS, HERO_VISION_RADIUS, fogVisionSources, visibleInFog } from './fog-of-war.js';
 import { LANE_Z } from './lane-test.js';
 
 const computerOrder = Object.freeze({ record: false });
@@ -27,6 +30,7 @@ function buy(game, seat, priorities, keepThreatened) {
 }
 
 export function commandLaneComputer(game, seat) {
+  if (game.conquest) return commandConquestComputer(game, seat);
   const hero = game.heroes[seat], home = game.hqFor(seat), enemyKeep = game.hqFor(1 - seat);
   if (!hero || hero.dead || !home || !enemyKeep) return;
   const policy = hero.key === 'sniper' ? policies.Rykus : policies.Draco;
@@ -134,4 +138,148 @@ export function commandScenarioComputer(game, seat) {
   const follow = hero.hp < hero.maxHp * .35 && home ? { x: home.cx, z: home.cz } : partner;
   if (follow && distance(hero, follow) > 6) order({ t: 'horder', k: 'move', x: follow.x, z: follow.z });
   else if (hero.orderKind !== 'hold') order({ t: 'hhalt', k: 'hold' });
+}
+
+// Only the four reserve heroes enter a vacant Conquest seat. All decisions
+// go through the regular controls, including mana, targeting and channel rules.
+function castInLane(game, hero, difficulty, allies, nearby, order) {
+  const foe = nearby.find(u => u.hero);
+  const target = difficulty === 'casual' ? nearby[0] : foe || nearby[0];
+  if (!target) return;
+  const cast = (slot, point) => {
+    const ab = heroAbility(hero.def, slot);
+    if (!ab || ab.passive || !heroAbilityUnlocked(hero, slot) || abilityCooldown(hero, slot)
+        || (hero.spells?.mana ?? hero.def.mana ?? 0) < spellManaCost(hero, slot)
+        || hero.spells?.charges?.[slot]?.count === 0) return false;
+    const input = { t: 'cast', slot, x: point.x, z: point.z };
+    if (ab.target === 'enemy') input.id = point.id;
+    if (ab.spell && !spellTarget(game, hero, ab, input)) return false;
+    if (ab.spell === 'wave' && distance(hero, point) < .01) return false;
+    order(input);
+    return true;
+  };
+
+  const brutal = difficulty === 'brutal';
+  const support = brutal || (difficulty !== 'casual' && hero.level >= 2);
+  if (hero.key === 'draco') {
+    const wounded = allies.filter(u => u.hp < u.maxHp * .8 && distance(hero, u) < 11)
+      .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+    if (wounded && cast(0, wounded)) return;
+    if (support && (foe || nearby.length >= 3) && cast(1, hero)) return;
+    if (distance(hero, target) < 6) cast(0, hero);
+  } else if (hero.key === 'tiger') {
+    const group = nearby.filter(u => distance(target, u) < 3).length;
+    // Against heroes, Brutal follows a stun with a delayed burst. Save
+    // enough mana to use it instead of emptying the pool on lane troops.
+    const exposed = foe && (group >= 2 || !foe.moving || unitBuffMod(foe, 'stun') || foe.hp < 160);
+    if (brutal && exposed && cast(3, foe)) return;
+    if (brutal && !foe && hero.spells?.mana < spellManaCost(hero, 3) + spellManaCost(hero, 1)) return;
+    if (support && (foe || group >= 2) && cast(1, target)) return;
+    if (brutal && group >= 2 && cast(2, target)) return;
+    cast(0, target);
+  } else if (hero.key === 'sniper') {
+    if (support && foe && !hero.moving && cast(2, foe)) return;
+    // Keep a charge for the next fight instead of overlapping identical zones.
+    if (!hero.spells?.effects.some(e => e.kind === 'zone' && distance(e, target) < e.radius)) cast(0, target);
+  } else if (hero.key !== 'turtle' || distance(hero, target) < hero.def.ability.radius) {
+    cast(0, target);
+  }
+}
+
+function commandConquestComputer(game, seat) {
+  const hero = game.heroes[seat], side = seat >> 1;
+  const home = game.hqFor(seat), rival = 2 - side * 2, keep = game.hqFor(rival);
+  if (!hero || hero.dead || !home || !keep) return;
+  const order = fields => game.exec({ p: seat, ...fields }, computerOrder);
+  const difficulty = game.computerSeats[seat];
+  const allies = game.units.filter(u => !u.dead && game.alliedUnits(hero, u));
+  const sight = fogVisionSources({ units: allies, buildings: game.buildings.filter(b => game.alliedUnits(hero, b)) });
+  const foes = game.units.filter(u => !u.dead && !(u.weaveT > 0) && !game.alliedUnits(hero, u) && visibleInFog(sight, u.x, u.z));
+  const homeThreat = foes.some(u => Math.hypot(u.x - home.cx, u.z - home.cz) < 13);
+  if (difficulty !== 'casual' || hero.level >= 3) buy(game, seat, ['camp_militia'], homeThreat);
+  if (hero.skillPoints > 0) {
+    const choice = game.heroUpgradeChoices(hero).find(item => item.rank < item.max && hero.level >= (item.requiredLevel || 1));
+    if (choice) order({ t: 'heroUpgrade', key: choice.key });
+  }
+
+  if (unitBuffMod(hero, 'stun') || hero.spells?.effects.some(e => e.channel)) return;
+  const nearby = [...foes, ...game.zombies].filter(u => !u.dead && distance(hero, u) < 10)
+    .sort((a, b) => distance(hero, a) - distance(hero, b) || a.id - b.id);
+  castInLane(game, hero, difficulty, allies, nearby, order);
+  if (hero.spells?.effects.some(e => e.channel)) return;
+  const approach = (point, k = 'attack') => {
+    if (distance(hero, point) < 1.5) {
+      if (hero.orderKind !== 'hold') order({ t: 'hhalt', k: 'hold' });
+    } else if (hero.orderKind !== k || hero.orderX !== point.x || hero.orderZ !== point.z) {
+      order({ t: 'horder', k, x: point.x, z: point.z });
+    }
+  };
+
+  // Follow the same move order until back under the towers. A retreat
+  // survives a save and does not reset each time the last attacker falls
+  // just outside vision. Nobody gets bonus healing or a free teleport.
+  const cover = { x: home.cx + (side ? -5 : 5), z: home.cz };
+  const retreat = hero.orderKind === 'move' && hero.orderX === cover.x && hero.orderZ === cover.z;
+  const pressure = nearby.some(u => u.hero) || nearby.length >= 2;
+  // Casual yields a contested approach while the hero can still escape.
+  // Brutal stays for the last exchange. Health and regen are unchanged.
+  const withdraw = difficulty === 'brutal' ? .18 : difficulty === 'casual' ? .48 : .23;
+  if ((retreat && distance(hero, cover) > 1.5) ||
+      (pressure && hero.hp < hero.maxHp * withdraw && distance(hero, cover) > 9)) {
+    approach(cover, 'move');
+    return;
+  }
+  if (difficulty === 'brutal') {
+    const weakest = nearby.filter(u => u.hero && game.canFocusEnemy(hero, u))
+      .sort((a, b) => a.hp - b.hp)[0];
+    if (weakest && hero.focusId !== weakest.id && hero.raidSeat == null) order({ t: 'focus', id: weakest.id });
+  }
+
+  const posts = game.conquest.sites;
+  const ping = game.conquest.pings[side];
+  if (ping && ping.player !== seat) {
+    if (ping.site === -1) approach(cover);
+    else if (ping.site === -2) {
+      if (hero.raidSeat !== rival) order({ t: 'horder', k: 'attack', rival });
+      if (hero.raidSeat !== rival) approach({ x: keep.cx + (side ? 7 : -7), z: keep.cz });
+    } else approach(posts[ping.site]);
+    ping.ack = true;
+    return;
+  }
+  const held = posts.filter(post => post.owner === side).length;
+  if (homeThreat && (seat % 2 || (held && home.hp < home.maxHp * .55))) {
+    approach(cover);
+    return;
+  }
+
+  // Divide duties between the centre and the outside path. A partner can
+  // finish an interrupted claim. Re-enter a lost lane before the next wave.
+  const open = posts.filter(post => post.owner !== side);
+  const flank = side ? 2 : 1;
+  const preferred = posts[seat % 2 ? flank : 0];
+  // When pushed off every post, look for an undefended route back into
+  // the fight. Score only enemies inside allied vision, never hidden units.
+  // A computer pair can divide open posts. A human's private destination
+  // never directs a bot. Their explicit call above always takes priority.
+  const partner = difficulty === 'brutal' && game.computerSeats[seat ^ 1] && game.heroes[seat ^ 1];
+  const duplicate = post => partner && !partner.dead && partner.orderX === post.x && partner.orderZ === post.z;
+  const risk = post => distance(hero, post) + 12 * foes.filter(enemy => distance(enemy, post) < 10).length
+    + (duplicate(post) ? 18 : 0);
+  const nearest = open.sort((a, b) => risk(a) - risk(b))[0];
+  // With two posts, a Brutal pair cuts off the last source of hostile
+  // reinforcements before committing both heroes to the Keep.
+  if (held < 2 || (held === 2 && (seat % 2 || difficulty === 'brutal'))) {
+    const current = open.find(post => distance(hero, post) <= post.radius);
+    const cutOff = !held && posts.every(post => post.owner !== null);
+    const redirect = cutOff || preferred.owner === side || duplicate(preferred);
+    const post = current || (redirect ? nearest : preferred);
+    // A ranged attack-move can stop just outside capture range. Cross
+    // that last stretch on foot once the guards are gone, then fight.
+    const range = distance(hero, post);
+    const secure = difficulty === 'brutal' && !post.guards && range > post.radius && range < 10;
+    approach(post, secure ? 'move' : 'attack');
+    return;
+  }
+  if (hero.raidSeat !== rival) order({ t: 'horder', k: 'attack', rival });
+  if (hero.raidSeat !== rival) approach({ x: keep.cx + (side ? 7 : -7), z: keep.cz });
 }

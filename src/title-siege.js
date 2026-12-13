@@ -1,3 +1,6 @@
+import { CONQUEST_ID } from './config.js';
+import { conquestCareer } from './conquest-career.js';
+import { bannerName, battleRole, fieldTeam } from './briarford.js';
 import { parseShareLocation, shareUrl } from './share-link.js';
 
 // Only carry an issued room code into this build. Never navigate to an
@@ -19,14 +22,44 @@ export function bindSiegeTitle(ui, roster, portraits) {
   const q = selector => ui.root.querySelector(selector);
   const hero = q('#a-hero'), difficulty = q('#a-difficulty');
   const face = q('#a-siege-face');
-  q('#a-solo').classList.add('is-focus');
-  for (const [key, h] of roster) hero.add(new Option(h.name, key));
+  let classic = false;
+  for (const [key, h] of roster) hero.add(new Option(bannerName(h), key));
   const showHero = () => {
     const [key, h] = roster.find(([key]) => key === hero.value);
-    face.hidden = false;
-    face.src = portraits[key];
-    q('#a-role').textContent = h.tagline;
+    const style = battleRole(key);
+    face.hidden = !classic;
+    if (classic) face.src = portraits[key];
+    q('.hero-medallion').hidden = classic;
+    q('.hero-medallion').style.backgroundPosition = style.position;
+    const role = q('#a-role');
+    role.textContent = classic ? h.tagline : style.role + ' · ' + style.advice;
+    const record = !classic && conquestCareer().heroes[key];
+    if (record) {
+      const line = document.createElement('span');
+      line.id = 'a-career';
+      line.textContent = `${bannerName(h)} on this device · ${record.wins} of ${record.games} won`;
+      role.append(line);
+    }
   };
+  function choose(isSiege) {
+    classic = isSiege;
+    for (const [i, [, h]] of roster.entries()) hero.options[i].text = classic ? h.name : bannerName(h);
+    q('#a-front').setAttribute('aria-pressed', String(!classic));
+    q('#a-classic').setAttribute('aria-pressed', String(classic));
+    q('#a-siege-actions').hidden = q('#a-host').hidden = !classic;
+    q('#a-conquest').hidden = q('#a-friends').hidden = classic;
+    q('#a-format').textContent = classic ? 'THE LONG SIEGE  /  1–4 PLAYERS' : '2 VS 2  /  ~5 MIN  /  BOT FILL';
+    q('#a-siege-title').textContent = classic ? 'Iron Rain' : 'Briarford';
+    q('#a-objective').textContent = classic
+      ? 'Break twelve fronts to face the Regent, or choose Team battle to fight rival Keeps.'
+      : 'Capture outposts to raise more troops. Lead them to destroy the enemy Keep.';
+    for (const btn of ui.root.querySelectorAll('#screen-account .is-focus')) btn.classList.remove('is-focus');
+    q(classic ? '#a-solo' : '#a-conquest').classList.add('is-focus');
+    showHero();
+  }
+  q('#a-front').onclick = () => choose(false);
+  q('#a-classic').onclick = () => choose(true);
+  q('#a-conquest').classList.add('is-focus');
   face.onerror = () => { face.hidden = true; };
   hero.onchange = () => {
     ui.cb.onTitleHero(hero.value);
@@ -45,6 +78,24 @@ export function bindSiegeTitle(ui, roster, portraits) {
     ui._chooseDifficulty(diff);
     return true;
   }
+  function conquest(action) {
+    if (!open()) return;
+    ui._localHostSetup = false;
+    ui._customBattle = true;
+    ui.selectedMode = 'campaign';
+    ui.selectedLevel = CONQUEST_ID;
+    ui.preselectHero(hero.value);
+    if (action === 'link') return ui.cb.onShareInvite?.();
+    if (action === 'public') return ui.cb.onCustomCreate?.({
+      name: 'Briarford · Conquest', mapId: CONQUEST_ID, mode: 'campaign', mapName: 'Conquest — Briarford',
+      visibility: 'public', difficulty: ui.selectedDiff, maxPlayers: 4,
+    });
+    return ui.cb.onCustomPlay?.({level: CONQUEST_ID, mode:'campaign',
+      localLineup:fieldTeam([{k: hero.value}], ui.selectedDiff)});
+  }
+  q('#a-conquest').onclick = () => conquest('local');
+  q('#a-friends').onclick = () => conquest('link');
+  q('#a-daily').onclick = () => ui.cb.onDailyOpen?.();
   q('#a-play').onclick = () => {
     if (open() && ui._customView === 'rooms') q('#cu-maps-view').click();
   };
@@ -68,6 +119,31 @@ export function bindSiegeTitle(ui, roster, portraits) {
     dialog.showModal();
   };
   q('#a-join-close').onclick = () => dialog.close();
+  q('#a-open-conquest').onclick = () => {
+    const needsName = ui._signedIn && !q('#a-username-form').classList.contains('hidden');
+    if (!ui._signedIn || needsName) {
+      if (classic) choose(false);
+      const login = !q('#a-google').classList.contains('hidden');
+      const error = q('#a-link-error');
+      error.textContent = needsName ? 'Choose a username before hosting a public match.'
+        : login ? 'Sign in to host a public match. You can send a private invite as a guest.'
+        : 'Public matches need an account. Sign-in is unavailable here, but private invites still work.';
+      const next = document.createElement('button');
+      next.type = 'button';
+      next.textContent = login || needsName ? 'Open Account' : 'Invite friends';
+      next.onclick = () => {
+        dialog.close();
+        if (!login && !needsName) return conquest('link');
+        q('#account-card').classList.remove('hidden');
+        q(needsName ? '#a-username' : '#a-google').focus();
+      };
+      error.append(next);
+      next.focus();
+      return;
+    }
+    dialog.close();
+    conquest('public');
+  };
   q('#a-public').onclick = () => {
     dialog.close();
     if (open()) q('#cu-rooms-view').click();
@@ -76,8 +152,15 @@ export function bindSiegeTitle(ui, roster, portraits) {
     event.preventDefault();
     const target = customInviteTarget(link.value, location.origin);
     if (target) location.assign(target);
-    else {
-      q('#a-link-error').textContent = 'Paste a Custom Games invite link or its 10-character code.';
+    else if (/^[A-Za-z0-9]{6}$/.test(link.value.trim())) {
+      if (!ui._signedIn) {
+        q('#a-link-error').textContent = 'This is an account room. Sign in first, or ask your friend for an invite link.';
+        return;
+      }
+      dialog.close();
+      if (open()) ui.cb.onJoinCode?.(link.value.trim().toUpperCase());
+    } else {
+      q('#a-link-error').textContent = 'Paste an invite link, a 10-character invite or a 6-character room code.';
       link.focus();
     }
   };

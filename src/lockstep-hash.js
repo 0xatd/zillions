@@ -43,6 +43,23 @@ export function stateHash(g) {
   if (g.castleBotsV2) h = (h * 31 + 60) | 0;
   if (g.computerSeats && Object.keys(g.computerSeats).length) h = (h * 31 + hashString(JSON.stringify(g.computerSeats))) | 0;
   if(g.castleRelations)h=(h*31+hashString(JSON.stringify([g.castleRelations,g.heroes.map(u=>u.raidSeat!=null?[u.raidSeat,u.raidSite??null]:null)])))|0;
+  if (g.conquest) {
+    h = (h * 31 + hashString(JSON.stringify(g.conquest))) | 0;
+    h = (h * 31 + hashString(JSON.stringify(g.brews.map(b=>[b.ownerSeat,b.x,b.z,b.r,b.t,b.slow,b.tickT])))) | 0;
+    for (const hero of g.heroes) h = (h * 31 + hashString(JSON.stringify([
+      hero.weaveT || 0, hero.weaveDmg || 0, hero.weaveHits, hero.fortifyT, hero.fortifyArmor, hero.fortifyThorns,
+    ]))) | 0;
+    // Battle Hunger ends on the target's next kill. Heroes retain that
+    // counter across revives even while absent from the active units list.
+    for (const u of g.heroes) if (u.killCount) h = (h * 31 + hashString(u.id + ':' + u.killCount)) | 0;
+    for (const u of g.units) {
+      if (!u.hero && u.killCount) h = (h * 31 + hashString(u.id + ':' + u.killCount)) | 0;
+      for (const value of [u.id, u.x, u.z, u.hp, u.cooldown, u.conquestPost ?? -1]) {
+        h = (h * 31 + Math.round(value * 1024)) | 0;
+      }
+    }
+    for (const p of g.plots) if (p.musterT != null) h = (h * 31 + Math.round(p.musterT * 1000)) | 0;
+  }
   if(g.commanderBases){
     h=(h*31+hashString(JSON.stringify(g.commanderBases)))|0;
     if(g.castleCapture)h=(h*31+hashString(JSON.stringify(g.castleCapture)))|0;
@@ -124,6 +141,9 @@ export function stateHash(g) {
     h = (h * 31 + hashString(JSON.stringify([unit.id, unit.camp ?? 0, Math.round(unit.holdX * 64), Math.round(unit.holdZ * 64), unit.holdOrder ? 1 : 0, unit.focusId ?? 0]))) | 0;
   }
   for (const hr of g.heroes) {
+    if (g.castleRelations) h = (h * 31 + hashString(JSON.stringify([
+      hr.heroKills, hr.heroAssists, hr.heroDeaths, hr.heroHits, hr.heroRewardStep, hr.xp, hr.reviveT,
+    ]))) | 0;
     if(hr.spellBuffs)h=(h*31+hashString(JSON.stringify(hr.spellBuffs)))|0;
     if (hr.spells) h = (h * 31 + hashString(JSON.stringify(hr.spells))) | 0;
     for (const cd of abilityCooldowns(hr)) h = (h * 31 + Math.round(cd * 1000)) | 0;

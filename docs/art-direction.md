@@ -3,6 +3,19 @@
 This document defines the production target for Zillions 3D art. It applies to
 units, heroes, buildings, and defensive works.
 
+## Briarford · 2026-12-12
+
+The title and Conquest field share a fantasy setting. Use the original art
+in `assets/menu/` for the valley and four role portraits. Keep the portrait
+associated with its kit on the title and battle deck. In the 3D field,
+profiles, cloaks and headgear distinguish roles. Banners, rings, labels
+and team livery convey ownership even with motion reduced. Check the field
+at the default camera distance on both phone and desktop.
+
+Batch static masonry and vegetation. Keep moving heroes, flags and capture
+progress separate. Respect fog and dispose of field resources on exit.
+The older sci-fi references below continue to apply to Iron Rain.
+
 ## Reference priority — Alex, 2026-11-21
 
 Read [Art Quality Standard](art-quality-standard.md). StarCraft II now leads

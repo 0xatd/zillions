@@ -1,11 +1,10 @@
 import { simulationCoordinate } from './simulation-coordinate.js';
 import { applyUnitBuff, unitBuffMod } from './combat-buffs.js';
-import { castleCanAttackSeat } from './castle-relations.js';
-import { unitSeat } from './castle-rival-combat.js';
+import { rivalCanEngage, unitSeat } from './castle-rival-combat.js';
 // Deterministic multi-slot spell runtime. Pending casts are plain data and
 // belong to the hero snapshot, never to renderer timers or DOM callbacks.
 import {heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, setAbilityCooldown} from './hero-abilities.js';
-import {fogVisionSources, visibleInFog} from './fog-of-war.js';
+import {fogVisionSources, HERO_VISION_RADIUS, visibleInFog} from './fog-of-war.js';
 const d2=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
 const fractureBand = (origin, target) => {
   const distance = d2(origin, target);
@@ -35,9 +34,7 @@ export function collectEssence(game, hero, enemy) {
 
 export function isRivalSpellTarget(game, hero, target) {
   if (!game.castleRelations) return false;
-  const from = unitSeat(game, hero), to = unitSeat(game, target);
-  return castleCanAttackSeat(game.castleRelations, from, to)
-    && !!game.hqFor(from) && !!game.hqFor(to);
+  return rivalCanEngage(game, unitSeat(game, hero), hero, target);
 }
 
 export function spellOpponents(game, hero) {
@@ -45,10 +42,42 @@ export function spellOpponents(game, hero) {
   return [...game.zombies, ...game.units.filter(unit => isRivalSpellTarget(game, hero, unit))];
 }
 
+// Use the ordinary timed buff snapshot. A taunt overrides movement and
+// targeting temporarily. It never rewrites the player's queued destination.
+export function tauntRivals(game, caster, radius, duration, heroes = false) {
+  if (!game.conquest) return;
+  for (const unit of game.units) {
+    if (unit.dead || (unit.hero && !heroes) || d2(caster, unit) > radius ** 2
+      || !isRivalSpellTarget(game, caster, unit)) continue;
+    applyUnitBuff(unit, 'taunt', caster.id, duration, { taunt: caster.id });
+    if (unit.hero) unit.attack = null;
+  }
+}
+
+export function tauntTarget(game, unit) {
+  if (!game.conquest || !unit.spellBuffs) return null;
+  const id = unitBuffMod(unit, 'taunt');
+  return id ? game.heroes.find(hero => hero.id === id && !hero.dead) : null;
+}
+
 function spellVision(game, hero) {
   if (!game.castleRelations) return fogVisionSources(game);
   const allied = unit => game.alliedUnits(hero, unit);
   return fogVisionSources({ units: game.units.filter(allied), buildings: game.buildings.filter(allied) });
+}
+
+// Commands and pursuit use the issuing side's sight, never the viewer of
+// this particular client. Most checks are inside the hero's own vision.
+export function combatTarget(game, actor, id) {
+  if (!actor || !Number.isSafeInteger(id)) return null;
+  let target = game.zombies.find(z => z.id === id);
+  if (!target && game.castleRelations) {
+    target = game.units.find(u => u.id === id);
+    if (!target || !isRivalSpellTarget(game, actor, target)) return null;
+  }
+  if (!target || target.dead || target.hp <= 0) return null;
+  if (!game.castleRelations || (actor.hero && !actor.dead && d2(actor, target) < HERO_VISION_RADIUS ** 2)) return target;
+  return visibleInFog(spellVision(game, actor), target.x, target.z) ? target : null;
 }
 
 export function applyRivalSpellControl(unit, caster, stun, slow) {
@@ -60,9 +89,14 @@ function validRelayGround(g, h, x, z, localRange = Infinity) {
   if (!g._safeTile(x, z)) return false;
   const allied = actor => !g.alliedUnits || g.alliedUnits(h, actor);
   const point = { x, z };
-  if (d2(h, point) > localRange ** 2 + .01 && !g.buildings.some(building =>
-    building.alive && allied(building) && (building.kind === 'hq' || building.kind === 'outpost')
-    && d2(point, { x: building.cx, z: building.cz }) <= 8 ** 2)) return false;
+  if (d2(h, point) > localRange ** 2 + .01) {
+    const base = g.buildings.some(building => building.alive && allied(building)
+      && (building.kind === 'hq' || building.kind === 'outpost')
+      && d2(point, { x: building.cx, z: building.cz }) <= 8 ** 2);
+    const post = g.conquest?.sites.some(site => site.owner === g.castleRelations.sides[unitSeat(g, h)]
+      && d2(point, site) <= site.radius ** 2);
+    if (!base && !post) return false;
+  }
   const sight = fogVisionSources({
     units: g.units.filter(allied),
     buildings: g.buildings.filter(allied),
@@ -105,8 +139,8 @@ function hit(g,h,e,z) {
   }
   const damage = e.damage + (fractured ? e.fractureBonus : 0) + (crossedBand ? e.crossBandBonus || 0 : 0);
   const before = z.hp;
-  if (rival) g._damageUnit(z, damage, null, h);
-  else g.damageZombie(z, damage, h.x, h.z, e.types || null, null, !!e.pure);
+  if (rival) g._damageUnit(z, damage, null, h, { spell: true, pure: !!e.pure });
+  else g.damageZombie(z, damage, h.x, h.z, e.types || null, null, !!e.pure, h);
   const applied = before - Math.max(0, z.hp);
   if (h.key === 'nightshed' && applied > 0) {
     g.emit({ type: 'spellhit', heroKey: h.key, fromId: h.id, targetId: z.id,
@@ -118,6 +152,7 @@ function hit(g,h,e,z) {
 export function castSpell(g,h,slot,input={}) {
   const ab=heroAbility(h.def,slot);
   if(!ab?.spell||!heroAbilityUnlocked(h,slot)||h.dead||abilityCooldown(h,slot)>0)return false;
+  if (g.conquest && ab.channel && (h.mx || h.mz || h.dodgeT > 0)) return false;
   const s=spellState(h),rank=spellRank(h,slot),mana=value(ab.mana,rank);
   if(s.mana<mana)return false;
   let charge=null;
@@ -150,7 +185,10 @@ export function castSpell(g,h,slot,input={}) {
     const dx = effect.x - effect.sx, dz = effect.z - effect.sz;
     effect.delay += Math.sqrt(dx * dx + dz * dz) / ab.projectileSpeed;
   }
-  if(ab.spell==='taunt'){effect.targets=g.zombies.filter(z=>!z.dead&&d2(h,z)<=ab.radius**2).map(z=>z.id);}
+  if (ab.spell === 'taunt') {
+    effect.targets = g.zombies.filter(z => !z.dead && d2(h, z) <= ab.radius ** 2).map(z => z.id);
+    tauntRivals(g, h, ab.radius, ab.duration, true);
+  }
   if(ab.spell==='wave') {
     const dx = effect.x - effect.sx, dz = effect.z - effect.sz;
     const distance = daily ? Math.hypot(dx, dz) : Math.sqrt(dx * dx + dz * dz);
@@ -164,7 +202,7 @@ export function castSpell(g,h,slot,input={}) {
     effect.damage += spent * ab.essenceDamage;
     effect.essenceSpent = spent;
   }
-  if (ab.key === 'assassinate' && (h.orderKind === 'move' || h.orderKind === 'attack')) {
+  if ((ab.channel && g.conquest) || (ab.key === 'assassinate' && (h.orderKind === 'move' || h.orderKind === 'attack'))) {
     h.orderX = h.orderZ = h.orderId = h.orderKind = h.raidSeat = h.raidSite = h.focusId = null;
     h.moving = false;
   }
@@ -212,7 +250,7 @@ export function updateSpells(g,h,dt) {
   const opponents = s.effects.length ? spellOpponents(g, h) : [];
   for(const e of s.effects) {
     if (e.kind === 'redeploy' && h.stunT > 0) continue;
-    if (e.channel && (h.dead || h.mx || h.mz || h.moving || h.orderKind === 'move' || h.dodgeT > 0 || (g.castleRelations && unitBuffMod(h, 'stun')))) continue;
+    if (e.channel && (h.dead || h.mx || h.mz || h.moving || h.orderKind === 'move' || h.dodgeT > 0 || (g.castleRelations && unitBuffMod(h, 'stun')) || tauntTarget(g, h))) continue;
     // Spend only the portion of this tick after the wind-up ends.
     let activeDt=dt;
     if(e.delay>0){const delay=e.delay;e.delay=Math.max(0,delay-dt);activeDt=Math.max(0,dt-delay);if(!activeDt){keep.push(e);continue;}}
@@ -280,7 +318,12 @@ export function updateSpells(g,h,dt) {
       const z=opponents.find(z=>z.id===e.targetId&&!z.dead);
       if(z){
         if(e.radius){for(const other of opponents)if(d2(z,other)<=e.radius**2)hit(g,h,e,other);}else hit(g,h,e,z);
-        if(e.kind==='cull'&&z.boss&&z.dead){setAbilityCooldown(h,e.slot,0);s.cullArmor=(s.cullArmor||0)+.015;}g.emit({type:'shot',kind:'hero',heroKey:h.key,abilityKey:e.key,fromId:h.id,fx:h.x,fz:h.z,tx:z.x,tz:z.z,fy:1,targetAirHeight:z.def?.airHeight});}
+        if (e.kind === 'cull' && z.dead && (z.boss || (g.conquest && z.hero))) {
+          setAbilityCooldown(h, e.slot, 0);
+          s.cullArmor = (s.cullArmor || 0) + .015;
+        }
+        g.emit({type:'shot',kind:'hero',heroKey:h.key,abilityKey:e.key,fromId:h.id,fx:h.x,fz:h.z,tx:z.x,tz:z.z,fy:1,targetAirHeight:z.def?.airHeight});
+      }
     }
   }
   for(const {effect,target} of zoneHits.values())hit(g,h,effect,target);
@@ -317,7 +360,7 @@ export function rollSpellAttack(g,h,target,damage) {
 
 export function applySpellAttackImpact(g,target,onHit,fx,fz,caster = null) {
   if(!onHit || target.dead || target.hp<=0)return;
-  if (g.level?.laneDuel && caster) applyRivalSpellControl(target, caster, onHit.stun, 0);
+  if (caster && isRivalSpellTarget(g, caster, target)) applyRivalSpellControl(target, caster, onHit.stun, 0);
   else target.stunT=Math.max(target.stunT||0,onHit.stun||0);
   if(!target.boss&&onHit.knockback){
     const d=Math.hypot(target.x-fx,target.z-fz)||1;
@@ -339,7 +382,12 @@ export function spellOnAttackTaken(g,h,attacker) {
   s.helixHits=(s.helixHits||0)+1;
   if(s.helixHits<value(ab.attacks,rank)||s.helixCd>0)return;
   s.helixHits=0;s.helixCd=ab.cd;
-  for(const z of g.zombies)if(!z.dead&&d2(h,z)<=ab.radius**2)g.damageZombie(z,value(ab.damage,rank),h.x,h.z,null,null,true);
+  const damage = value(ab.damage, rank);
+  for (const z of g.conquest ? spellOpponents(g, h) : g.zombies) {
+    if (z.dead || d2(h, z) > ab.radius ** 2) continue;
+    if (g.conquest && isRivalSpellTarget(g, h, z)) g._damageUnit(z, damage, null, h, { spell: true, pure: true });
+    else g.damageZombie(z, damage, h.x, h.z, null, null, true, h);
+  }
   g.emit({type:'cast',heroId:h.id,x:h.x,z:h.z,radius:ab.radius,icon:'↻',key:'counter_helix'});
 }
 
@@ -355,10 +403,12 @@ export function spellAfterAttack(g,h,target,damage, origin = h) {
   const cleave=h.def.cleave;if(!cleave)return;
   const distance=Math.sqrt(d2(h,target));if(distance<.001)return;
   const dx=(target.x-h.x)/distance,dz=(target.z-h.z)/distance;
-  for(const z of g.zombies){
+  const splash = damage * value(cleave.share, spellRank(h, 3));
+  for (const z of g.conquest ? spellOpponents(g, h) : g.zombies) {
     if(z.dead||z.id===target.id)continue;
     const along=(z.x-h.x)*dx+(z.z-h.z)*dz,across=Math.abs((z.x-h.x)*dz-(z.z-h.z)*dx);
-    if(along>=distance&&along<=distance+cleave.distance&&across<=cleave.width*along/(distance+cleave.distance))
-      g.damageZombie(z,damage*value(cleave.share,spellRank(h,3)),h.x,h.z,{kinetic:1});
+    if (along < distance || along > distance + cleave.distance || across > cleave.width * along / (distance + cleave.distance)) continue;
+    if (g.conquest && isRivalSpellTarget(g, h, z)) g._damageUnit(z, splash, null, h, { spell: true });
+    else g.damageZombie(z, splash, h.x, h.z, { kinetic: 1 }, null, false, h);
   }
 }

@@ -1,5 +1,9 @@
+import { trialProgress } from './scenario-journey.js';
 import { simulationCoordinate } from './simulation-coordinate.js';
 import { authoredWardKey, fortificationFamily, normalizeRaiseGroup, sharedAuthoredWard, validFortificationIds } from './fortification-group.js';
+import { bannerHero } from './briarford.js';
+import { conquestPlots } from './lane-conquest.js';
+import { advanceConquest, callKeep, conquestRoster, conquestTier, guardConquestPost, pingConquestPost, setupConquest } from './conquest.js';
 import { pushLaneDuel } from './lane-rival.js';
 import { advanceLaneTest, LANE_Z, laneTestPlots } from './lane-test.js';
 import { commandLaneComputer, commandScenarioComputer } from './lane-computer.js';
@@ -26,8 +30,9 @@ import { tickCastleInvasion } from './castle-invasion.js';
 import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
+import { recordHeroDamage } from './hero-eliminations.js';
 import { tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
-import { applyRivalSpellControl, collectEssence, isRivalSpellTarget, spellOpponents, castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellRangeBonus, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
+import { tauntTarget, tauntRivals, applyRivalSpellControl, collectEssence, combatTarget, isRivalSpellTarget, spellOpponents, castSpell, updateSpells, spellAttackSpeed, spellMoveSpeed, spellRangeBonus, spellState, spellOnAttackTaken, spellCooldownBase, spellManaCost, spellRank, SPELL_UPGRADE_KEYS } from './hero-spells.js';
 import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, abilityCooldowns, setAbilityCooldown, tickAbilityCooldowns } from './hero-abilities.js';
 // Core simulation — continuous siege.
 //
@@ -283,7 +288,7 @@ export class Game {
       && (this.mode === 'campaign' || this.mode === 'battle-or-ally')
       && (snap ? snap.castleBotsV2 === true : opts.castleRules == null));
     this.armyRally = null;
-    this.worldArmy = !this.level.castleFlagship && Array.isArray(opts.worldArmy) ? opts.worldArmy.slice(0,4).map(n=>Math.max(0,Math.min(40,Math.floor(Number(n)||0)))) : [];
+    this.worldArmy = !this.level.castleFlagship && !this.level.conquest && Array.isArray(opts.worldArmy) ? opts.worldArmy.slice(0,4).map(n=>Math.max(0,Math.min(40,Math.floor(Number(n)||0)))) : [];
     this.expeditionLosses = this.worldArmy.map(()=>0);
     this.worldArmyDeployed = false;
     // Iron Rain is the standalone build/defend/conquer style. Expedition armies
@@ -328,14 +333,15 @@ export class Game {
 
     // heroKeys entries: 'scott' (fresh) or { k, camp: { level, xp, items, relics } }
     // — the WC3-style persistent campaign hero each player brings along.
-    const roster = Array.isArray(heroKeys) ? heroKeys : [heroKeys];
+    const requested = Array.isArray(heroKeys) ? heroKeys : [heroKeys];
+    const roster = this.level.conquest ? conquestRoster(snap?.heroKeys || requested, snap?.computerSeats, difficulty) : requested;
     this.heroSetups = (this.level.laneDuel && roster.length === 1 ? [...roster, 'sniper'] : roster)
       .map((e) => (typeof e === 'string' ? { k: e, camp: null } : { k: e.k, camp: e.camp || null, ...(Number.isInteger(e.team) && e.team >= 0 && e.team < 4 ? { team: e.team } : {}), ...(Object.hasOwn(DIFFICULTY, e.computer) ? { computer: e.computer } : e.human === true ? { human: true } : {}) }));
     this.heroKeys = this.heroSetups.map((e) => e.k);
     this.computerSeats = snap?.computerSeats ?? Object.fromEntries(this.heroSetups.flatMap((hero, index) =>
       index > 0 && hero.computer ? [[index, hero.computer]] : []));
     // Legacy Twin Outposts duel saves had an implicit computer in seat two.
-    if (this.level.laneDuel && !snap?.computerSeats && typeof roster[1] !== 'object') {
+    if (this.level.laneDuel && !this.level.conquest && !snap?.computerSeats && typeof roster[1] !== 'object') {
       this.computerSeats[1] ??= difficulty;
     }
     this.relics = [];
@@ -391,6 +397,7 @@ export class Game {
     else {
       if (this.mode === 'daily') this._installDaily(opts?.daily);
       if (this.mode === 'labyrinth') this._setupLabyrinth();
+      else if (this.level.conquest) setupConquest(this);
       else if (this.level.laneTest) this._setupLaneTest();
       else if (this.level.kitHold) this._setupCauldron();
       else this._setupStart();
@@ -456,6 +463,8 @@ export class Game {
       ...(this.castleExpansions?.length?{castleExpansions:structuredClone(this.castleExpansions)}:{}),
       ...(this.siegeDoctrine ? { siegeDoctrine: structuredClone(this.siegeDoctrine) } : {}),
       ...(this.castleRelations ? {castleRelations:structuredClone(this.castleRelations)} : {}),
+      ...(this.conquest ? { conquest: structuredClone(this.conquest) } : {}),
+      ...(this._conquestWarnings ? { conquestWarnings: structuredClone(this._conquestWarnings) } : {}),
       ...(this.commanderBases ? {commanderBases:structuredClone(this.commanderBases)} : {}),
       site: this.site, ...(this.commanderBases ? {commandHqId:this.hq?.id??null}:{}),
       stance: this.stance,
@@ -495,6 +504,7 @@ export class Game {
         ...(this._manT != null ? { manT: snapNum(this._manT) } : {}),
       },
       brews: this.brews.map((b) => ({
+        ...(b.ownerSeat != null ? { ownerSeat: b.ownerSeat } : {}),
         x: snapNum(b.x), z: snapNum(b.z), r: snapNum(b.r),
         t: snapNum(b.t), slow: snapNum(b.slow), tickT: snapNum(b.tickT || 0),
       })),
@@ -531,6 +541,7 @@ export class Game {
         order: this.units.indexOf(u),
         hp: snapNum(u.hp), camp: u.camp || 0,
         ...(u.rosterUpgrade ? { rosterUpgrade: u.rosterUpgrade } : {}),
+        ...(u.conquestPost != null ? { conquestPost: u.conquestPost } : {}),
         ...(u.sortiePhase ? {
           sortiePhase: u.sortiePhase, sortieTarget: u.sortieTarget.map(snapNum),
           sortieExit: u.sortieExit.map(snapNum),
@@ -545,6 +556,7 @@ export class Game {
         gateExit: u.gateExit ? 1 : 0, gateCool: snapNum(u.gateCool || 0),
         exitDx: u.exitDx != null ? snapNum(u.exitDx) : null,
         exitDz: u.exitDz != null ? snapNum(u.exitDz) : null,
+        ...(this.conquest && u.killCount ? { killCount: u.killCount } : {}),
         shield: snapNum(u.shieldHp || 0), spellBuffs:u.spellBuffs ? structuredClone(u.spellBuffs) : null,
         squad: u.squadId || null, squadI: u.squadIndex ?? -1, squadN: u.squadSize || 0,
         // Temporary allies (Tiger's clones, Aaron's spirit) carry a lifespan and
@@ -570,8 +582,14 @@ export class Game {
         attackRecovery: h.attackRecovery || 0, attackSerial: h.attackSerial || 0,
         coinAcc: snapNum(h._coinAcc || 0), auraT: snapNum(h._auraT || 0),
         focusId: h.focusId ?? null,
+        ...(this.conquest && h.killCount ? { killCount: h.killCount } : {}),
+        ...(this.castleRelations ? {
+          heroKills: h.heroKills, heroAssists: h.heroAssists, heroDeaths: h.heroDeaths,
+          heroHits: { ...h.heroHits }, heroRewardStep: h.heroRewardStep,
+        } : {}),
         target: h.target ? h.target.id : null, targetNest: h.targetNest ? h.targetNest.id : null,
         stealth: !!h.stealth, weaveT: snapNum(h.weaveT || 0), weaveDmg: snapNum(h.weaveDmg || 0),
+        ...(h.weaveHits ? { weaveHits: [...h.weaveHits] } : {}),
         weaveKey: h.weaveKey || 0, hasteT: snapNum(h.hasteT || 0), hasteMult: snapNum(h.hasteMult || 1),
         shield: snapNum(h.shieldHp || 0), spellBuffs:h.spellBuffs ? structuredClone(h.spellBuffs) : null,
         fortifyT: snapNum(h.fortifyT || 0), fortifyArmor: snapNum(h.fortifyArmor || 0), fortifyThorns: snapNum(h.fortifyThorns || 0),
@@ -636,6 +654,8 @@ export class Game {
       this.dailyWave = saved.wave || 0;
       this.dailyCleared = saved.cleared || 0;
     }
+    if (this.level.conquest) this.conquest = structuredClone(snap.conquest);
+    if (this.conquest && snap.conquestWarnings) this._conquestWarnings = structuredClone(snap.conquestWarnings);
     this.time = snap.time;
     this.threat = snap.threat || 0;
     this.threatLevel = snap.threatLevel || 1;
@@ -791,6 +811,7 @@ export class Game {
       return { id, x, z, v };
     });
     this.brews = (snap.brews || []).map((b) => ({
+      ...(b.ownerSeat != null ? { ownerSeat: b.ownerSeat } : {}),
       x: b.x, z: b.z, r: b.r, t: b.t, slow: b.slow, tickT: b.tickT || 0,
     }));
 
@@ -804,6 +825,7 @@ export class Game {
     for (const us of snap.units) {
       const u = this._spawnUnit(us.k, us.x, us.z, us.camp || null, us.ownerSeat, us.rosterUpgrade);
       if (us.ownerSeat != null) u.ownerSeat = us.ownerSeat;
+      if (us.conquestPost != null) u.conquestPost = us.conquestPost;
       u.expeditionOwner = us.expeditionOwner ?? null;
       if (us.k === 'strike_plane') {
         u.sortiePhase = us.sortiePhase;
@@ -829,6 +851,7 @@ export class Game {
       u.exitDx = us.exitDx ?? null;
       u.exitDz = us.exitDz ?? null;
       u.shieldHp = us.shield || 0;u.spellBuffs=us.spellBuffs ? structuredClone(us.spellBuffs) : null;
+      if (this.level.conquest) u.killCount = us.killCount || 0;
       u.squadId = us.squad || null;
       u.squadIndex = us.squadI ?? -1;
       u.squadSize = us.squadN || 0;
@@ -888,6 +911,12 @@ export class Game {
       h._restoreOrder = hs.order ?? Number.MAX_SAFE_INTEGER;
       h.cooldown = hs.atkCd || 0;
       h.focusId = hs.focusId ?? null;
+      if (this.level.conquest) h.killCount = hs.killCount || 0;
+      h.heroKills = hs.heroKills || 0;
+      h.heroAssists = hs.heroAssists || 0;
+      h.heroDeaths = hs.heroDeaths || 0;
+      h.heroHits = { ...hs.heroHits };
+      h.heroRewardStep = hs.heroRewardStep || 0;
       h.retargetT = hs.rt || 0;
       h.facing = hs.facing || 0;
       h.moving = !!hs.moving;
@@ -909,6 +938,7 @@ export class Game {
       h.stealth = !!hs.stealth;
       h.weaveT = hs.weaveT || 0;
       h.weaveDmg = hs.weaveDmg || 0;
+      if (hs.weaveHits) h.weaveHits = [...hs.weaveHits];
       h.weaveKey = hs.weaveKey || 0;
       h.hasteT = hs.hasteT || 0;
       h.hasteMult = hs.hasteMult || 1;
@@ -994,6 +1024,14 @@ export class Game {
     }
     this.units.sort((a, b) => (a._restoreOrder ?? 0) - (b._restoreOrder ?? 0));
     for (const u of this.units) delete u._restoreOrder;
+    // Before the rival takedown counters, saves could keep a displaced
+    // builder and deleted plot IDs at a fallen Keep. Repair those saves
+    // only. Current saves retain in-progress outpost jobs and routes.
+    if (this.castleCapture && this.castleRelations && snap.heroes[0]?.heroKills == null) {
+      this.commanderBases.forEach((base,p) => {
+        if (base.site < 0 && base.crew && this.hqFor(p)?.expansionHall) this._maybeLastCenterLost(p, true);
+      });
+    }
     if (hadDirectArmyOrders && (this.stance === 'defend' || this.stance === 'rally')) this._anchorDefense();
     if (snap.v < 20) {
       const defenders = this.units.filter(unit => !unit.hero && this.stanceFor(unit.ownerSeat) === 'defend'
@@ -1118,7 +1156,7 @@ export class Game {
     this.claims = [];
     this.foundedAt = null;
     const spawns = this.level.castleFlagship
-      ? castleScoutArrivals(this.map, this.nests, this.nodes, this.heroSetups.length, this.rngSeed)
+      ? castleScoutArrivals(this.map, this.nests, this.nodes, this.heroSetups.length, this.rngSeed, this.castleRelations?.sides)
       : this._frontierSpawnPoints(this.heroSetups.length);
     this.heroSetups.forEach((e, i) => this._spawnHero(e.k, spawns[i][0], spawns[i][1], e.camp));
     this._scatterCreeps();
@@ -1149,8 +1187,8 @@ export class Game {
     this.labyrinthEncounters = (this.map.labyrinthLayout?.encounters || []).map((e) => ({
       key: e.key, nest: e.nest, status: 'waiting', wave: 0, waveT: 0,
     }));
-    const chambers = this.liveNests();
-    this.msg(`🌀 The labyrinth opens. ${chambers} brood chambers stand between you and its champion — raze each one, take its blessing, and keep moving. ${this.lives} lives.`, 'info');
+    const { total } = trialProgress(this);
+    this.msg(`🌀 Choose one path at each fork. Clear ${total} chambers and defeat the champion. ${this.lives} lives.`, 'info');
   }
 
   // The start sanctuary: of the flattened sites the terrain offers, take the
@@ -1336,6 +1374,7 @@ export class Game {
     return !this.over && (this.commanderBases ? Number.isInteger(p) && !!this.commanderBases[p] && !this.hqFor(p) && !this.heroes[p]?.dead : this.phase==='found');
   }
   hqFor(p=0) {
+    if (this.level.conquest) p -= p % 2;
     return this.commanderBases ? this.buildings.find(b=>b.kind==='hq' && b.alive && b.ownerSeat===p) || this.buildings.find(b=>b.expansionHall && b.alive && b.ownerSeat===p) || null : this.hq;
   }
   goldFor(p=0) { return this.commanderBases ? this.commanderBases[p]?.gold ?? 0 : this.gold; }
@@ -1355,6 +1394,7 @@ export class Game {
   expansionAt(site){return expansionAt(this,site);}
   expansionQuote(p,site){return expansionQuote(this,p,site);}
   _sitePlots(siteIdx,p,expansion=false){
+    if (this.level.conquest) return conquestPlots(p);
     if (this.level.laneTest) return laneTestPlots(this.level.laneDuel ? p : null, this.map.size);
     const site=this.map.sites[siteIdx];
     const plots=generatePlots(this.map, site, { levelId: this.levelId, siteIdx, mode: this.mode, longSiege:this.castleBotsV2 || this.ironRain?.longSiege, castlePlanVersion:this.castlePlanVersion,wickOak:this.wickOak,prismShelf:this.prismShelf,heronFerry:this.heronFerry,blueLung:this.blueLung,lanternWhale:this.lanternWhale,mourningLoom:this.mourningLoom,siphonCrown:this.siphonCrown,starling:this.starling,emberVault:this.emberVault,stormglass:this.stormglass,ravineSections:this.ravineSections,ravineGates:this.ravineGates,ledger:this.ledger,orchard:this.orchard,harpSections:this.harpSections,cutNorthThroat:this.cutNorthThroat,gripBastions:this.gripBastions,rainJar:this.rainJar,hartsTable:this.hartsTable,letterwing:this.letterwing,stoneFace:this.stoneFace,redKilns:this.redKilns,nightDial:this.nightDial,gripWorks:this.gripWorks,pearlBell:this.pearlBell,emptySaddle:this.emptySaddle,ninthDescent:this.ninthDescent,paintedGiant:this.paintedGiant,violetStair:this.violetStair,bellTrench:this.bellTrench,rotaryYard:this.rotaryYard,protectedGateTowers:this.protectedGateTowers,protectedEconomy:this.protectedEconomy,assemblySections:this.assemblySections,keelSections:this.keelSections,cutSections:this.cutSections,millGates:this.millGates,millSections:this.millSections,northBaySalvage:this.northBaySalvage,baySections:this.baySections,northBayLock:this.northBayLock });
@@ -1773,11 +1813,12 @@ export class Game {
     const message = { text, kind, t: this.time };
     // Builder feedback belongs to the commander who paid for it. Shared
     // cities still have a single queue and a single public feed.
-    if (player != null && isCastleBotMatch(this)) {
+    if (player != null && (this.conquest || isCastleBotMatch(this))) {
       if (this.computerSeats[player]) return;
       message.player = player;
     }
-    if (attack && this.castleRelations && isCastleBotMatch(this)) message.attack = { x: attack.cx, z: attack.cz };
+    if (attack && this.conquest) message.attack = { x: attack.cx, z: attack.cz, ownerSeat: attack.ownerSeat };
+    else if (attack && this.castleRelations && isCastleBotMatch(this)) message.attack = { x: attack.cx, z: attack.cz };
     this.messages.push(message);
   }
   emit(e) { this.events.push(e); }
@@ -1797,6 +1838,7 @@ export class Game {
     if(plot.expansionHall && tier===1)return {...kind.tiers[0],name:'Chartered Outpost',hp:CHARTER.hp,income:CHARTER.income,every:CHARTER.musterEvery,count:CHARTER.count};
     const t = kind.tiers[tier - 1];
     if (!t) return null;
+    if (this.level.conquest) return conquestTier(plot.kind, tier, t);
     // A Forward Camp is shaped by the ground under it: stone makes it tough,
     // open ground lets it muster more.
     if (plot.kind === 'outpost') {
@@ -1827,6 +1869,7 @@ export class Game {
 
   // What the next purchase on this plot is, or null when maxed / awaiting a branch pick.
   nextTier(plot) {
+    if (this.level.conquest && (plot.kind !== 'camp_militia' || plot.tier >= 2)) return null;
     if(plot.expansionHall)return null; // Specialist troops, defenses and economy use the adjacent plots.
     const kind = PLOT_KINDS[plot.kind];
     const idx = plot.tier + 1;
@@ -1903,6 +1946,7 @@ export class Game {
   // What an order at this plot would do and what it
   // costs. One verb, four jobs: raise, upgrade, rebuild a ruin, repair damage.
   plotAction(plot) {
+    if (this.level.conquest && plot?.kind !== 'camp_militia') return null;
     if (!plot || plot.work || this.plotLocked(plot)) return null;
     if (plot.ruined) {
       const def = this.tierDef(plot, plot.tier);
@@ -2744,10 +2788,15 @@ export class Game {
   // Camps and outposts muster a fresh squad on their own timer — this is the
   // faucet that replaced the dawn refill.
   _updateCamps(dt) {
-    this._campT -= dt;
-    if (this._campT > 0) return;
-    const step = 0.5;
-    this._campT = step;
+    // Four home camps have individual 21-second clocks. Resolve them on
+    // the same tick as the banners so upgrading one cannot shift a wave
+    // by a pooled half-second or add a frame to every half-second tick.
+    const step = this.conquest ? dt : 0.5;
+    if (!this.conquest) {
+      this._campT -= dt;
+      if (this._campT > 0) return;
+      this._campT = step;
+    }
     const training = this.siegeDoctrine?.choices[0] === 'muster' ? step * 1.25 : step;
     for (const plot of this.plots) {
       if (plot.expansionSite != null && this.plotLocked(plot)) continue;
@@ -2758,7 +2807,7 @@ export class Game {
       if (!standing) continue;
       const every = this._campEvery(def.every);
       plot.musterT = (plot.musterT != null ? plot.musterT : every) - training;
-      if (plot.musterT <= 0) {
+      if (plot.musterT <= (this.conquest ? 1e-8 : 0)) {
         plot.musterT = every;
         this._muster(plot, def);
       }
@@ -2916,6 +2965,8 @@ export class Game {
   }
 
   _destroyBuilding(b, byZombie) {
+    const lostHome = byZombie && this.castleCapture && (b.kind === 'hq' || b.expansionHall)
+      && this.hqFor(b.ownerSeat) === b;
     b.alive = false;
     b.hp = 0;
     for (let dz = 0; dz < b.size; dz++) for (let dx = 0; dx < b.size; dx++) {
@@ -2931,7 +2982,7 @@ export class Game {
       this.stats.lost++;loseExpansion(this,b.expansionSite);
       if(this.hq===b)this.hq=this.buildings.find(k=>k.kind==='hq'||k.expansionHall)||null;
       if (this.stanceFor(b.ownerSeat) === 'defend') this._anchorDefense(b.ownerSeat);
-      this._maybeLastCenterLost(b.ownerSeat);return;
+      this._maybeLastCenterLost(b.ownerSeat, lostHome);return;
     }
     // A kit wall tile or door down: the swarm pours in, the stretch's troops
     // fall back to the next line.
@@ -2962,11 +3013,15 @@ export class Game {
           this.emit({type:'expansionLost',site,player:owner,ownerSeat:owner});
         }
         if(this.hq===b)this.hq=this.buildings.find(k=>k.kind==='hq'||k.expansionHall)||null;
-        this._maybeLastCenterLost(b.ownerSeat);return;
+        this._maybeLastCenterLost(b.ownerSeat, lostHome);return;
       }
       if (b.kind === 'hq') { this.defeatCause = 'keep_destroyed'; this._gameOver(false); return; }
       const plot = this.plots.find((p) => p.id === b.plotId);
       if (plot) plot.ruined = true;
+      if (this.conquest && b.kind === 'tower') {
+        this.msg(`${b.ownerSeat < 2 ? 'West' : 'East'} tower destroyed.`, 'warn');
+        return;
+      }
       // Nothing rebuilds itself any more — a ruin is a bill.
       const open = breach?.into > 0 ? wingGates(this, breach.into).filter((q) => q.gateOpen) : [];
       this.msg(open.length
@@ -2977,8 +3032,30 @@ export class Game {
     }
   }
 
-  _maybeLastCenterLost(p){
-    if(this.hqFor(p))return;
+  _maybeLastCenterLost(p, lostHome = false){
+    const home = this.hqFor(p);
+    if (home) {
+      if (lostHome && home.expansionHall) {
+        // Do not leave the crew working at a deleted plot, or make a
+        // surviving outpost wait for a cross-map walk to start building.
+        const crew = this.commanderBases[p].crew;
+        if (crew) {
+          const remaining = new Set(this.plots.filter(q => q.ownerSeat === p).map(q => q.id));
+          crew.approved = (crew.approved || []).filter(id => remaining.has(id));
+          if (crew.manualQueue) crew.manualQueue = crew.manualQueue.filter(id => remaining.has(id));
+          if (!remaining.has(crew.job?.id)) {
+            [crew.x, crew.z] = this._commanderRevive(this.heroes[p]);
+            Object.assign(crew, { job: null, route: [], paid: 0, replan: 0, frontier: null });
+          }
+        }
+        if (this.stanceFor(p) === 'defend') this._anchorDefense(p, true);
+      }
+      return;
+    }
+    if (this.level.conquest) {
+      (this._fallenKeeps ??= []).push(p, p + 1);
+      return;
+    }
     if(this.castleRelations){(this._fallenKeeps??=[]).push(p);return;}
     if(this.commanderBases.some((b,i)=>this.hqFor(i)||(!b.crew && !this.heroes[i]?.fallen)))return;
     this.defeatCause='keep_destroyed';this._gameOver(false);
@@ -2987,6 +3064,7 @@ export class Game {
   // ---------- the siege clock ----------
 
   _updateSiege(dt) {
+    if (this.level.conquest) { advanceConquest(this, dt); return; }
     if (this.level.laneTest) { advanceLaneTest(this, dt); return; }
     if (this.level.terrainStudy) { this._updateIncome(dt); this._updateScouting(); return; }
     if (this.phase !== 'live' || this.over) return;
@@ -3981,6 +4059,7 @@ export class Game {
   dodgeRoll(p = 0, dx = null, dz = null) {
     const h = this.heroes[p];
     if (!h || h.dead) return;
+    if (this.conquest && (unitBuffMod(h, 'stun') || tauntTarget(this, h))) return;
     if (h.dodgeCd > 0 || h.dodgeT > 0) { this.emit({ type: 'deny' }); return; }
     // Roll where you are pointed. Standing still rolls the way you face, so
     // the button always does something.
@@ -4047,7 +4126,10 @@ export class Game {
   // ---------- units ----------
 
   // The definition this match's culture musters for a trade.
-  unitDef(key) { return unitDefFor(this.culture, key); }
+  unitDef(key) {
+    const def = unitDefFor(this.culture, key);
+    return this.level.conquest && key === 'soldier' ? { ...def, hp: 130, dmg: 12, range: 7.75, rof: 2 } : def;
+  }
 
   _spawnUnit(key, x, z, camp = null, seat = null, upgrade = null) {
     const base = this.unitDef(key);
@@ -4199,6 +4281,7 @@ export class Game {
       .filter(Boolean);
     if (!picked.length) return;
     const focus = c.k === 'attack' && Number.isSafeInteger(c.id) ? c.id : null;
+    if (this.castleRelations && focus != null && !combatTarget(this, picked[0], focus)) return;
     let cx = 0, cz = 0;
     for (const u of picked) { cx += u.x; cz += u.z; }
     cx /= picked.length; cz /= picked.length;
@@ -4284,6 +4367,7 @@ export class Game {
   setRally(x, z, p = 0) {
     if (!this.heroes[p] || this.mode === 'labyrinth' || this.phase !== 'live' || this.over
       || !Number.isFinite(x) || !Number.isFinite(z) || !this._safeTile(x,z)) return;
+    if (this.conquest && pingConquestPost(this, p, x, z)) return;
     this._clearUnitOrders(p);
     if(this.commanderBases){
       if(!this.hqFor(p))return;
@@ -4310,7 +4394,7 @@ export class Game {
     if (this.castleBotsV2 && this.computerSeats[p]) return;
     const who = h && h.def ? h.def.name.split(' ')[0] : null;
     // Bot matches acknowledge the player's order through the stance banner.
-    if (!isCastleBotMatch(this)) this.msg(st === 'defend'
+    if (!this.level.conquest && !isCastleBotMatch(this)) this.msg(st === 'defend'
       ? `🛡️ ${who ? who + ' anchors the defense' : 'The army falls back'} — hold the line at the Keep and forward posts.`
       : st === 'guard'
       ? `🚩 ${who ? who + ' forms the army around ' + h.def.name : 'The army forms up around the heroes'}.`
@@ -4328,7 +4412,7 @@ export class Game {
 
   // camp: the persistent campaign hero — { level, xp, items } (WC3-style).
   _spawnHero(key, x, z, camp = null) {
-    const d = HEROES[key];
+    const d = this.level.conquest ? bannerHero(HEROES[key]) : HEROES[key];
     const items = camp && camp.items ? [...camp.items] : [];
     // The pack is what this hero picked up in THIS run. It counts toward their
     // stats the moment it goes in, and it is the only gear that grows during a
@@ -4363,6 +4447,7 @@ export class Game {
       mx: 0, mz: 0, sprint: false,
       orderX: null, orderZ: null, orderKind: null, orderId: null,
       attack: null, attackShots: [], attackRecovery: 0, attackSerial: 0,
+      heroKills: 0, heroAssists: 0, heroDeaths: 0, heroHits: {}, heroRewardStep: 0,
       cooldown: 0, target: null, facing: 0, retargetT: 0,
       level, xp: (camp && camp.xp) || 0, abilCd: 0, abilityCds: Array(6).fill(0),
       items, pack, blessings: [], itemMods: itemModsOnly, mods: { ...itemModsOnly }, upgrades,
@@ -4545,25 +4630,34 @@ export class Game {
     this._refreshHeroDerived(h);
     const choice = this.heroUpgradeChoices(h).find((c) => c.key === key);
     this.emit({ type: key === 'aura' ? 'auraupgrade' : 'heroupgrade', heroId: h.id, x: h.x, z: h.z });
-    this.msg(`⭐ ${h.def.name} upgraded ${choice ? `${choice.icon} ${choice.name}` : key} to rank ${h.upgrades[key]}.`, 'info');
+    if (this.conquest) this.msg((choice?.name || key) + ' · Rank ' + h.upgrades[key], 'info', p);
+    else this.msg(`⭐ ${h.def.name} upgraded ${choice ? `${choice.icon} ${choice.name}` : key} to rank ${h.upgrades[key]}.`, 'info');
   }
 
   // Optional hero-only attack priority. Inspection never issues this command.
   // The hero does not chase: movement remains entirely player controlled.
   canFocusEnemy(h, enemy) {
     return !!h && !h.dead && !!enemy && !enemy.dead && enemy.hp > 0 && canShootEnemy(h, enemy)
-      && dist2(h.x,h.z,enemy.x,enemy.z) < 19 ** 2
-      && dist2(h.x,h.z,enemy.x,enemy.z) <= this.heroRange(h) ** 2;
+      && dist2(h.x,h.z,enemy.x,enemy.z) < HERO_VISION_RADIUS ** 2
+      && dist2(h.x,h.z,enemy.x,enemy.z) <= this.heroRange(h) ** 2
+      && (!this.castleRelations || combatTarget(this, h, enemy.id) === enemy);
   }
 
   focusEnemy(player, id) {
     const h=this.heroes[player];
     if(!h || h.dead || !Number.isInteger(player))return;
-    if(id===null){h.focusId=null;h.retargetT=0;return;}
-    if(!Number.isInteger(id))return;
-    const enemy=this.zombies.find(z=>z.id===id);
-    if(!this.canFocusEnemy(h,enemy))return;
-    h.focusId=id;h.target=enemy;h.targetNest=null;h.retargetT=0;
+    const enemy = combatTarget(this, h, id);
+    if (id !== null && !this.canFocusEnemy(h, enemy)) return;
+    // A new priority can interrupt a windup, never an already released shot.
+    if (h.attack && h.attack.id !== id) cancelHeroAttack(h);
+    if (h.orderId != null || h.raidSeat != null || h.orderKind === 'stop') {
+      h.orderKind = 'hold';
+      h.orderX = h.orderZ = h.orderId = h.raidSeat = null;
+    }
+    h.focusId = id;
+    h.target = enemy && !isRivalSpellTarget(this, h, enemy) ? enemy : null;
+    h.targetNest = null;
+    h.retargetT = 0;
   }
 
   // Central command entry point — local input and remote co-op players both go
@@ -4580,6 +4674,7 @@ export class Game {
         if (!this.castleCapture && !claimExpansion(this, c.p ?? 0, c.s)) this.emit({ type: 'deny' });
         break;
       case 'diplomacy':
+        if (this.level.conquest) break;
         if(c.action==='offer' && this.hqFor(c.p) && this.hqFor(c.to) && offerCastleAlliance(this.castleRelations,c.p,c.to))
           this.msg('Diplomacy updated.','info');
         break;
@@ -4603,22 +4698,29 @@ export class Game {
         const h = this.heroes[c.p || 0];
         if (!h || h.dead) break;
         if(c.rival!=null){
-          const b=c.k==='attack' && raidTarget(this,c.p,c.rival,true,c.site);
+          // Bind the actual site now. Losing a Keep must not redirect an
+          // existing raid towards some other, potentially hidden outpost.
+          const site = c.site ?? this.hqFor(c.rival)?.expansionSite ?? null;
+          const b=c.k==='attack' && raidTarget(this,c.p,c.rival,true,site);
           if(!b)break;
-          h.raidSeat=c.rival;h.raidSite=c.site??null;cancelHeroAttack(h);h.target=null;h.targetNest=null;
+          h.raidSeat=c.rival;h.raidSite=site;cancelHeroAttack(h);h.target=null;h.targetNest=null;
           h.orderKind='attack';h.orderId=null;h.focusId=null;h.orderX=b.cx;h.orderZ=b.cz;h.mx=h.mz=0;break;
         }
-        h.raidSeat=null;
         const size = this.map?.size || 512;
         const q = (n) => Math.round(Number(n) * 64) / 64;
         const x = q(c.x), z = q(c.z);
         if (!Number.isFinite(x) || !Number.isFinite(z)) break;
+        if (this.castleRelations && c.k === 'attack' && c.id != null) {
+          const target = combatTarget(this, h, c.id);
+          if (!target || !canShootEnemy(h, target)) break;
+        }
+        h.raidSeat=null;
         if (!(c.k === 'attack' && h.orderKind === 'attack' && c.id != null && c.id === h.orderId)) cancelHeroAttack(h);
         h.target=null; h.targetNest=null; h.retargetT=0;
         h.orderX = Math.max(0, Math.min(size - 0.01, x));
         h.orderZ = Math.max(0, Math.min(size - 0.01, z));
         h.orderKind = c.k === 'attack' ? 'attack' : 'move';
-        h.orderId = Number.isInteger(c.id) ? c.id : null;
+        h.orderId = h.orderKind === 'attack' && Number.isInteger(c.id) ? c.id : null;
         h.mx = 0; h.mz = 0;
         h.focusId = h.orderKind === 'attack' ? h.orderId : null;
         break;
@@ -4631,6 +4733,7 @@ export class Game {
       case 'unraise': this.orderCancel(c); break;
       case 'heroUpgrade': this.upgradeHero(c.p || 0, c.key); break;
       case 'builderOrder': case 'builderPause': case 'builderReserve': case 'builderDoctrine': case 'builderZone': builderCommand(this,c); break;
+      case 'callKeep': callKeep(this, c.p ?? 0, c.attack); break;
       case 'rally': this.setRally(c.x,c.z,c.p || 0); break;
       case 'stance': this.setStance(c.s, c.p || 0); break;
       case 'restoreRuin': {
@@ -4680,7 +4783,7 @@ export class Game {
         type: 'levelup', heroId: h.id, level: h.level, x: h.x, z: h.z,
         pointsEarned: Math.max(0, (h.skillPoints || 0) - oldPoints), skillPoints: h.skillPoints || 0,
       });
-      this.msg(`⭐ ${h.def.name} reached level ${h.level}!`, 'info');
+      if (!this.conquest) this.msg(`⭐ ${h.def.name} reached level ${h.level}!`, 'info');
     }
     if (h.level >= HERO_MAX_LEVEL) h.xp = 0;
   }
@@ -4746,7 +4849,7 @@ export class Game {
   castAbility(p = 0, slot = 0, input = {}) {
     if (!Number.isInteger(p) || p < 0) return;
     const h = this.heroes[p];
-    if (!h || h.dead) return;
+    if (!h || h.dead || (this.conquest && (unitBuffMod(h, 'stun') || tauntTarget(this, h)))) return;
     const ab = heroAbility(h.def, slot);
     if (!ab || ab.passive || !heroAbilityUnlocked(h, slot)) return;
     if (ab.spell) { if (!castSpell(this,h,slot,input)) this.emit({type:'deny'}); else cancelHeroAttack(h); return; }
@@ -4765,11 +4868,19 @@ export class Game {
     switch (ab.cast) {
       case 'aoeDmg': {
         const r2 = ab.radius * ab.radius;
+        // Full Hammer damage is tuned for hordes and would one-shot a
+        // healthy opposing marksman. Keep the stun and a shorter PvP burst.
+        if (this.conquest && h.key === 'scott') for (const u of this.units) {
+          if (u.dead || dist2(h.x,h.z,u.x,u.z)>r2 || !isRivalSpellTarget(this,h,u)) continue;
+          const before = u.hp;
+          this._damageUnit(u, Math.round(ab.dmg[r]*ultMult*.4), null, h, {spell:true});
+          if (!u.dead && u.hp < before) applyRivalSpellControl(u, h, ab.stun[r], 0);
+        }
         for (const zb of this.zombies) {
           if (zb.dead) continue;
           if (dist2(h.x, h.z, zb.x, zb.z) <= r2) {
             if (ab.stun) zb.stunT = Math.max(zb.stunT || 0, ab.stun[r]);
-            this.damageZombie(zb, ab.dmg[r] * ultMult, h.x, h.z);
+            this.damageZombie(zb, ab.dmg[r] * ultMult, h.x, h.z, null, null, false, h);
           }
         }
         break;
@@ -4795,10 +4906,10 @@ export class Game {
           }
           if (isRivalSpellTarget(this, h, zb)) {
             applyRivalSpellControl(zb, h, ab.stun[r], 0);
-            this._damageUnit(zb, ab.dmg[r] * ultMult, null, h);
+            this._damageUnit(zb, ab.dmg[r] * ultMult, null, h, {spell:true});
           } else {
             zb.stunT = Math.max(zb.stunT || 0, ab.stun[r]);
-            this.damageZombie(zb, ab.dmg[r] * ultMult, bx, bz);
+            this.damageZombie(zb, ab.dmg[r] * ultMult, bx, bz, null, null, false, h);
           }
         }
         for (let step = ab.hop || 3; step > 0.4; step -= 0.4) {
@@ -4818,6 +4929,7 @@ export class Game {
         h.weaveT = ab.dur[r];
         h.weaveDmg = ab.dmg[r] * ultMult;
         h.weaveKey = (h.weaveKey || 0) + 1;
+        if (this.conquest) h.weaveHits = [];
         this.emit({ type: 'stealth', x: h.x, z: h.z });
         break;
       case 'fortify': {
@@ -4826,6 +4938,7 @@ export class Game {
         h.fortifyT = ab.dur[r];
         h.fortifyArmor = ab.armor[r];
         h.fortifyThorns = ab.thorns[r];
+        tauntRivals(this, h, ab.radius || 7, h.fortifyT);
         const r2 = (ab.radius || 7) * (ab.radius || 7);
         for (const zb of this.zombies) {
           if (zb.dead) continue;
@@ -4840,9 +4953,14 @@ export class Game {
         const r2 = ab.radius * ab.radius;
         for (const zb of this.zombies) {
           if (zb.dead) continue;
-          if (dist2(h.x, h.z, zb.x, zb.z) <= r2) this.damageZombie(zb, ab.dmg[r] * ultMult, h.x, h.z);
+          if (dist2(h.x, h.z, zb.x, zb.z) <= r2) this.damageZombie(zb, ab.dmg[r] * ultMult, h.x, h.z, null, null, false, h);
         }
-        this.brews.push({ x: h.x, z: h.z, r: ab.radius, t: ab.dur[r], slow: ab.slow[r], tickT: 0 });
+        if (this.conquest) for (const u of this.units) {
+          if (u.dead || dist2(h.x,h.z,u.x,u.z)>r2 || !isRivalSpellTarget(this,h,u)) continue;
+          this._damageUnit(u, ab.dmg[r] * ultMult, null, h, {spell:true});
+        }
+        this.brews.push({ x: h.x, z: h.z, r: ab.radius, t: ab.dur[r], slow: ab.slow[r], tickT: 0,
+          ...(this.conquest ? { ownerSeat:p } : {}) });
         break;
       }
       case 'clone': {
@@ -4889,7 +5007,7 @@ export class Game {
         const heal = ab.heal[r];
         const r2 = radius * radius;
         for (const ally of this.units) {
-          if (ally.dead || ally.hp <= 0) continue;
+          if (ally.dead || ally.hp <= 0 || !this.alliedUnits(h, ally)) continue;
           if (dist2(h.x, h.z, ally.x, ally.z) > r2) continue;
           ally.hp = Math.min(ally.maxHp, ally.hp + heal);
         }
@@ -4935,7 +5053,7 @@ export class Game {
     const r2 = radius * radius;
     let best = null, bestFrac = 0.97;
     for (const u of this.units) {
-      if (u.dead || u === h) continue;
+      if (u.dead || u === h || !this.alliedUnits(h, u)) continue;
       if (dist2(h.x, h.z, u.x, u.z) > r2) continue;
       const frac = u.hp / u.maxHp;
       if (frac < bestFrac) { bestFrac = frac; best = u; }
@@ -4957,6 +5075,11 @@ export class Game {
       const pulse = brew.tickT <= 0;
       if (pulse) brew.tickT = stagger;
       const r2 = brew.r * brew.r;
+      const brewer = this.conquest && this.heroes[brew.ownerSeat];
+      if (brewer) for (const u of this.units) {
+        if (u.dead || u.dodgeIT > 0 || dist2(brew.x,brew.z,u.x,u.z)>r2 || !isRivalSpellTarget(this,brewer,u)) continue;
+        applyRivalSpellControl(u, brewer, pulse ? .35 : 0, 1 - brew.slow);
+      }
       for (const zb of this.zombies) {
         if (zb.dead) continue;
         if (dist2(brew.x, brew.z, zb.x, zb.z) > r2) continue;
@@ -4969,6 +5092,30 @@ export class Game {
     if (this.brews.some((b) => b.t <= 0)) this.brews = this.brews.filter((b) => b.t > 0);
   }
 
+  _commanderRevive(h) {
+    const seat = unitSeat(this, h);
+    const home = this.hqFor(seat);
+    if (home) {
+      if (this.level.conquest) {
+        // Teammates return to separate tiles behind their shared Keep.
+        const rear = home.cx < this.map.size / 2 ? -5 : 5;
+        const at = this._reseat(home.cx + rear, home.cz + (seat % 2 ? 1.5 : -1.5), 3);
+        if (at) return at;
+      }
+      return this._reseat(...this._keepStand(home)) || this._keepStand(home);
+    }
+    // A scout can die before founding. The global HQ may be a rival's
+    // Keep. Try the seeded arrival, skipping approaches now held by rivals.
+    const arrivals = castleScoutArrivals(this.map, this.nests, this.nodes, this.heroSetups.length, this.rngSeed, this.castleRelations?.sides);
+    const hostile = this.buildings.filter(b => b.alive && (b.kind === 'hq' || b.expansionHall)
+      && !seatAllied(this, seat, b.ownerSeat));
+    for (let i = 0; i < arrivals.length; i++) {
+      const at = this._reseat(...arrivals[(seat + i) % arrivals.length]);
+      if (at && hostile.every(b => dist2(at[0], at[1], b.cx, b.cz) >= 18 ** 2)) return at;
+    }
+    return this._reseat(...arrivals[seat], 24) || this._frontierSpawnPoints(1)[0];
+  }
+
   _updateHeroOne(h, dt) {
     tickHeroProjectiles(this, h, dt);
     tickUnitBuffs(h,dt);
@@ -4976,6 +5123,7 @@ export class Game {
     updateSpells(this,h,dt);
     if (h.dead) {
       h.raidSeat=null;cancelHeroAttack(h);
+      h.focusId = h.target = h.targetNest = null;
       h.orderX = null; h.orderZ = null; h.orderKind = null; h.orderId = null;
       if (h.fallen) return; // out of lives — this fall is final
       h.reviveT = Math.max(0, h.reviveT - dt);
@@ -4988,15 +5136,14 @@ export class Game {
         if (this.mode === 'labyrinth' && this.checkpoint) {
           const at = this._walkableNear(this.checkpoint.x, this.checkpoint.z);
           h.x = at.x; h.z = at.z;
-        } else if (this.hq) {
-          const home = this.hqFor(this.heroes.indexOf(h)) || this.hq;
-          const at = this._keepStand(home);
+        } else if (this.castleCapture || this.hqFor(this.heroes.indexOf(h))) {
+          const at = this.commanderBases ? this._commanderRevive(h) : this._keepStand(this.hq);
           h.x = at[0]; h.z = at[1];
         } else {
           const [sx, sz] = this._frontierSpawnPoints(1)[0]; h.x = sx; h.z = sz;
         }
         this.units.push(h);
-        this.emit({ type: 'revive', x: h.x, z: h.z });
+        this.emit({ type: 'revive', heroId: h.id, x: h.x, z: h.z });
         this.msg(`${h.def.icon} ${h.def.name} has returned to the fight!`, 'info');
       }
       return;
@@ -5021,15 +5168,20 @@ export class Game {
     if (h.weaveT > 0) {
       h.weaveT -= dt;
       const tag = h.id + ':' + h.weaveKey;
-      for (const zb of this.zombies) {
-        if (zb.dead || zb._weaveTag === tag) continue;
+      // A caster-owned list survives a reconnect and two simultaneous
+      // Weaves cannot overwrite each other's marks on a shared target.
+      const hits = this.conquest ? (h.weaveHits ??= []) : null;
+      for (const zb of this.conquest ? spellOpponents(this,h) : this.zombies) {
+        if (zb.dead || (hits ? hits.includes(zb.id) : zb._weaveTag === tag)) continue;
         if (dist2(h.x, h.z, zb.x, zb.z) <= 1.8) {
-          zb._weaveTag = tag;
-          this.damageZombie(zb, h.weaveDmg, h.x, h.z);
+          if (hits) hits.push(zb.id);
+          else zb._weaveTag = tag;
+          if (this.conquest && isRivalSpellTarget(this,h,zb)) this._damageUnit(zb, h.weaveDmg, null, h, {spell:true});
+          else this.damageZombie(zb, h.weaveDmg, h.x, h.z, null, null, false, h);
           this.emit({ type: 'weavehit', x: zb.x, z: zb.z });
         }
       }
-      if (h.weaveT <= 0 && h.stealth) h.stealth = false;
+      if (h.weaveT <= 0 && h.stealth) { h.stealth = false; h.weaveHits = null; }
     }
 
     // Direct WASD movement (Thronefall-style): slide along blockers, pass
@@ -5046,7 +5198,10 @@ export class Game {
       h.facing = Math.atan2(h.dodgeX || 0, h.dodgeZ || 0);
       return;
     }
-    if (h.mx !== 0 || h.mz !== 0) {
+    const forced = tauntTarget(this, h);
+    if (forced) {
+      this._approachTaunter(h, forced, baseSpeed, dt);
+    } else if (h.mx !== 0 || h.mz !== 0) {
       const len = Math.hypot(h.mx, h.mz) || 1;
       // Thronefall gallop rule: sprint only at full health.
       const canSprint = h.sprint && h.hp >= h.maxHp - 0.5;
@@ -5061,8 +5216,16 @@ export class Game {
     }
   }
 
+  _approachTaunter(unit, target, speed, dt) {
+    const dx = target.x - unit.x, dz = target.z - unit.z;
+    const distance = Math.hypot(dx, dz);
+    const reach = unit.hero ? this.heroRange(unit) : unit.def.range;
+    unit.facing = Math.atan2(dx, dz);
+    unit.moving = distance > reach && this._moveActor(unit, dx / distance, dz / distance, speed, dt, target.x, target.z);
+  }
+
   // Click orders. The destination is part of the snapshot, so every peer
-  // walks the same line. Attack-move onto a unit chases that id until it dies.
+  // walks the same line. Pursuit ends on death, lost sight or an alliance.
   _followHeroOrder(h, baseSpeed, dt) {
     let tx = h.orderX, tz = h.orderZ, stop = 0.45;
     if(h.raidSeat!=null){
@@ -5071,6 +5234,13 @@ export class Game {
       tx=b.cx;tz=b.cz;stop=this.heroRange(h)+b.size*.48;
     }else if (h.orderKind === 'attack' && h.orderId == null) {
       const range = this.heroRange(h);
+      if (this.castleRelations) {
+        const p = unitSeat(this, h);
+        if (rivalContact(this, p, h.x, h.z, range, h)) {
+          h.moving = false;
+          return;
+        }
+      }
       // Unit targeting already chose between the hive and its guards. Keep
       // the original ground order while firing, then march on when it falls.
       // Labyrinth can have shielded nests and Daily has its own replay rules.
@@ -5085,15 +5255,16 @@ export class Game {
       if (target) { h.target=target; h.targetNest=null; h.moving=false; return; }
     }
     if (h.orderKind === 'attack' && h.orderId != null) {
-      const target = this.zombies.find((z) => z.id === h.orderId && !z.dead && z.hp > 0 && canShootEnemy(h, z));
-      if (!target) {
+      const target = combatTarget(this, h, h.orderId);
+      if (!target || !canShootEnemy(h, target)) {
+        cancelHeroAttack(h);
         h.orderX = null; h.orderZ = null; h.orderKind = null; h.orderId = null;
         h.focusId = null;
         h.moving = false;
         return;
       }
       tx = target.x; tz = target.z;
-      stop = Math.max(1.15, this.heroRange(h) * 0.86);
+      stop = isRivalSpellTarget(this, h, target) ? this.heroRange(h) : Math.max(1.15, this.heroRange(h) * 0.86);
     }
     const dx = tx - h.x, dz = tz - h.z;
     const dist = Math.hypot(dx, dz);
@@ -5108,6 +5279,7 @@ export class Game {
     const reach = localReach < 0 ? this._fieldReach(h, tx, tz, true) : localReach;
     if (reach < 0) {
       h.orderX = null; h.orderZ = null; h.orderKind = null; h.orderId = null;
+      h.focusId = null;
       h.moving = false;
       return;
     }
@@ -5723,7 +5895,7 @@ export class Game {
   // nothing and the hit is pure kinetic against no resistance, which is
   // exactly how every damage source behaved before types existed. That default
   // is why adding this axis moved no balance number.
-  damageZombie(zb, dmg, sx, sz, types = null, mods = null, pure = false) {
+  damageZombie(zb, dmg, sx, sz, types = null, mods = null, pure = false, source = null) {
     if (zb.hp <= 0) return;
     if (!pure) dmg = this._resolveTypedDamage(zb, dmg, types, mods);
     if (zb.boss && this.ironRain?.longSiege && regentExposed(zb)) dmg *= 1.5;
@@ -5739,6 +5911,7 @@ export class Game {
     if (zb.state !== AGGRO) zb.state = AGGRO;
     if (zb.hp <= 0) {
       zb.dead = true;
+      if (this.conquest && source) source.killCount = (source.killCount || 0) + 1;
       this.stats.kills++;
       if (zb.swarm) addCorpse(this, zb);
       if(this.level.castleFlagship)onCastleQuestKill(this,zb);
@@ -5807,7 +5980,23 @@ export class Game {
     b.hitT = this.time;
     this.emit({ type: 'bhit', x: b.cx, z: b.cz, fromId: source?.id, fx: source?.x, fz: source?.z });
     const outpost = this.castleRelations && b.expansionSite != null && this.expansionAt(b.expansionSite);
-    if (outpost && outpost.ownerSeat === b.ownerSeat) {
+    if (this.conquest) {
+      // One alarm per team, with an immediate escalation for a shared Keep.
+      // The tower/camp owner can be a bot. Their human partner still needs
+      // the warning, so route it by side on each client, not by controller.
+      const side = this.castleRelations.sides[b.ownerSeat];
+      const warnings = this._conquestWarnings ??= [null, null];
+      const prev = warnings[side];
+      const keep = b.kind === 'hq';
+      if (b.hp > 0 && (!prev || this.time - prev.at >= 20 || (keep && !prev.keep))) {
+        warnings[side] = { at: this.time, keep };
+        const name = keep ? 'Keep' : (b.kind === 'tower' ? 'tower' : 'camp') + ' (seat ' + (b.ownerSeat + 1) + ')';
+        this.msg((side ? 'East ' : 'West ') + name + ' is under attack!', 'warn', null, b);
+        const alarm = { x: b.cx, z: b.cz, ownerSeat: b.ownerSeat };
+        this.emit({ type: 'ping', conquestAlarm: true, ...alarm });
+        this.emit({ type: 'underattack', ...alarm });
+      }
+    } else if (outpost && outpost.ownerSeat === b.ownerSeat) {
       if (outpost.warnOwner !== b.ownerSeat || this.time - (outpost.warnAt ?? -99) > 20) {
         outpost.warnOwner = b.ownerSeat;
         outpost.warnAt = this.time;
@@ -5827,8 +6016,8 @@ export class Game {
   // (zombie melee/ranged, blight DoT) gets the same defensive resolution.
   // `attacker` is the zombie that dealt the hit, when one is available — pass
   // null for damage sources thorns should not reflect against (e.g. blight).
-  _damageUnit(u, dmg, attacker = null, attackSource = attacker) {
-    if(u.dead||u.hp<=0)return;
+  _damageUnit(u, dmg, attacker = null, attackSource = attacker, options = {}) {
+    if(u.dead||u.hp<=0||(this.conquest && u.weaveT > 0))return;
     // Mid-roll, and inside the invulnerable window, nothing lands. The window
     // is shorter than the roll, so a late dodge still eats the hit.
     if (u.hero && u.dodgeT > 0 && (u.dodgeIT || 0) > 0) {
@@ -5844,7 +6033,7 @@ export class Game {
     const armor = (u.def.armor || 0) + ((mods && mods.armor) || 0) + (u.fortifyArmor || 0) + (u.auraArmor || 0) + (u.spells?.cullArmor || 0) + unitBuffMod(u,'armor');
     // Negative armour has to bite. Gating on `armor > 0` silently discarded
     // every doctrine drawback that traded armour away, making them free.
-    if (armor) dmg *= Math.max(0.25, Math.min(1.75, 1 - armor));
+    if (armor && !(this.conquest && options.pure)) dmg *= Math.max(0.25, Math.min(1.75, 1 - armor));
     if (!u.hero && this.siegeDoctrine?.choices[1] === 'armor') dmg *= 0.75;
     if (u.shieldHp > 0 && dmg > 0) {
       const absorb = Math.min(u.shieldHp, dmg);
@@ -5853,14 +6042,22 @@ export class Game {
     }
     const thorns = (u.def.thorns || 0) + ((mods && mods.thorns) || 0) + (u.fortifyThorns || 0);
     if (thorns > 0 && dmg > 0 && attacker && !attacker.dead) {
-      this.damageZombie(attacker, dmg * thorns, u.x, u.z);
+      this.damageZombie(attacker, dmg * thorns, u.x, u.z, null, null, false, u);
+    } else if (this.conquest && u.key === 'turtle' && thorns > 0 && dmg > 0 && !options.reflected && !options.spell
+      && attackSource && !attackSource.dead && attackSource.plotId == null && isRivalSpellTarget(this,u,attackSource)) {
+      // Reflect only damage actually dealt. Thorns cannot reflect thorns
+      // back indefinitely or amplify a large overkill against a weakened hero.
+      this._damageUnit(attackSource, Math.min(dmg,u.hp) * thorns, null, u, {reflected:true,spell:true});
     }
     if (dmg > 0) {
-      const sourceKey = attacker?.type || attacker?.key || 'hive_blight';
+      const sourceKey = attackSource?.type || attackSource?.key || attackSource?.kind || 'hive_blight';
       this.stats.damageTaken[sourceKey] = (this.stats.damageTaken[sourceKey] || 0) + dmg;
     }
     u.hp -= dmg;
-    if(u.hp>0)spellOnAttackTaken(this,u,attackSource);
+    const elimination = u.hero && this.castleRelations && dmg > 0 && recordHeroDamage(this, u, attackSource);
+    // A damage-over-time effect can tick every simulation step.
+    // Only actual attacks count toward Axe's next Counter Helix.
+    if (u.hp > 0 && !(this.conquest && options.spell)) spellOnAttackTaken(this, u, attackSource);
     if (u.hp <= 0) {
       u.dead = true;
       if (!u.hero && u.expeditionOwner != null) this.expeditionLosses[u.expeditionOwner] = (this.expeditionLosses[u.expeditionOwner] || 0) + 1;
@@ -5868,13 +6065,22 @@ export class Game {
       if(attackSource)attackSource.killCount=(attackSource.killCount||0)+1;
       this.emit({ type: 'udeath', x: u.x, z: u.z, fromId: u.id, kind: u.key, airHeight: u.def.airHeight });
       if (this.castleRelations) {
+        const waveTroop = this.level.conquest && !u.temp && !u.hero && (u.key === 'soldier' || u.key === 'ranger');
         for (const hero of this.heroes) {
-          if (hero !== u && !this.alliedUnits(hero, u)) collectEssence(this, hero, u);
+          if (hero.dead || this.alliedUnits(hero, u)) continue;
+          collectEssence(this, hero, u);
+          if (waveTroop && dist2(hero.x, hero.z, u.x, u.z) < XP_RADIUS ** 2) {
+            this.addXp(hero, 12);
+            this._creditSeat(unitSeat(this, hero), 2);
+          }
         }
       }
       if (u.hero) {
+        if (this.conquest) {
+          for (const unit of this.units) if (unit.spellBuffs) delete unit.spellBuffs['taunt:' + u.id];
+        }
         this.stats.heroDeaths++;
-        this.emit({ type: 'herodown' });
+        this.emit({ type: 'herodown', heroId: u.id });
         if (this.mode === 'labyrinth') {
           // A fall spends a shared life. Out of lives, the fall is final —
           // and when the last hero is down, the labyrinth keeps them.
@@ -5894,7 +6100,10 @@ export class Game {
           }
         } else {
           u.reviveT = 12 + 2.5 * u.level;
-          this.msg(`☠️ ${u.def.name} has fallen! Reviving at the Keep in ${Math.round(u.reviveT)}s…`, 'bad');
+          const home = this.hqFor(unitSeat(this, u));
+          const where = this.castleCapture && !home ? 'in the field' : home?.expansionHall ? 'at the outpost' : 'at the Keep';
+          if (this.conquest) this.msg(elimination || u.def.name + ' has fallen.', 'info');
+          else this.msg(`☠️ ${elimination || u.def.name + ' has fallen!'} Reviving ${where} in ${Math.round(u.reviveT)}s…`, 'bad');
         }
       }
     }
@@ -6250,6 +6459,10 @@ export class Game {
       if (zb.slowT > 0) { zb.slowT -= dt; speedMul *= zb.slowMul; }
       zb.speedMul = speedMul;
 
+      if (this.conquest) {
+        if (guardConquestPost(this, zb, dt)) continue;
+        zb.state = AGGRO;
+      }
       if (zb.state === IDLE) {
         if (zb.wave) { zb.state = AGGRO; continue; } // horde zombies never rest
         if (zb.timer <= 0) {
@@ -6693,8 +6906,11 @@ export class Game {
       }
 
       let squadTarget = null;
+      const forced = tauntTarget(this, u);
       if (!u.hero) {
-        if(tickDeck(this,u,dt)){} else if (u.holdOrder && (this.stanceFor(u.ownerSeat) === 'guard' || this.stanceFor(u.ownerSeat) === 'attack')) {
+        if (forced) this._approachTaunter(u, forced, u.def.speed, dt);
+        else if (u.conquestPost != null) this._pushLane(u, dt);
+        else if(tickDeck(this,u,dt)){} else if (u.holdOrder && (this.stanceFor(u.ownerSeat) === 'guard' || this.stanceFor(u.ownerSeat) === 'attack')) {
           // Long Siege lets the player detach a squad to hold an approach.
           // A new stance spends the order, or a later click replaces it.
           u.route = null;
@@ -6769,17 +6985,48 @@ export class Game {
       if (u.hero && u.swapCd > 0) u.swapCd = Math.max(0, u.swapCd - dt);
       if (u.hero && u.weaveT > 0) { cancelHeroAttack(u); u.target = null; u.targetNest = null; continue; }
       const haste = u.hasteT > 0 ? (u.hasteMult || 1) : 1;
+      // Resolve the chosen target before looking for incidental contacts.
+      // A focused hero holds position. An attack order may pursue, but
+      // never fires at a bystander while the chosen target is out of reach.
+      const pursuing = u.hero && u.orderKind === 'attack' && u.orderId != null;
+      const priority = pursuing ? u.orderId : u.focusId;
+      let focus = forced;
+      if (!forced && priority != null) {
+        focus = combatTarget(this, u, priority);
+        if (!focus || !canShootEnemy(u, focus) || (u.hero && !pursuing && !this.canFocusEnemy(u, focus))) {
+          u.focusId = null;
+          u.retargetT = 0;
+          focus = null;
+          if (pursuing) {
+            cancelHeroAttack(u);
+            u.target = u.targetNest = null;
+            continue; // _followHeroOrder releases the invalid pursuit.
+          }
+        }
+      }
       if(this.castleRelations){
         const p=unitSeat(this,u),range=u.hero?this.heroRange(u):u.def.range;
         const keep=u.hero && u.raidSeat!=null ? raidTarget(this,p,u.raidSeat,false,u.raidSite) : squadTarget;
-        const target=keep && Math.hypot(keep.cx-u.x,keep.cz-u.z)<=range+keep.size*.5 ? keep :
-          (this.hqFor(p) && rivalContact(this,p,u.x,u.z,range));
+        let target = null;
+        if (focus) {
+          if (isRivalSpellTarget(this, u, focus)) {
+            target = focus;
+            if (!u.hero && dist2(u.x, u.z, target.x, target.z) > range * range) {
+              u.target = u.targetNest = null;
+              continue;
+            }
+          }
+        } else if (keep && Math.hypot(keep.cx-u.x,keep.cz-u.z)<=range+keep.size*.5) {
+          target = keep;
+        } else if (u.hero || this.hqFor(p)) {
+          target = rivalContact(this, p, u.x, u.z, range, u);
+        }
         if(target){
           u.target=null;u.targetNest=null;
-          if (this.level.laneDuel && u.hero && target.plotId == null) {
-            updateHeroAttack(this, u, dt, spellAttackSpeed(u) * haste * (1 + u.mods.rof), target);
+          if (u.hero && target.plotId == null) {
+            updateHeroAttack(this, u, dt, spellAttackSpeed(u) * haste * (1 + u.mods.rof), target, !!forced);
           } else {
-            if (u.attack?.rival) cancelHeroAttack(u);
+            if (u.hero) cancelHeroAttack(u);
             if (u.cooldown <= 0) {
               const weapon = u.weapon || u.def;
               u.cooldown = 1 / Math.max(.1, weapon.rof || 1);
@@ -6788,16 +7035,6 @@ export class Game {
           }
           continue;
         }
-      }
-      let focus=null;
-      if(u.hero && u.focusId!=null) {
-        focus=this.zombies.find(z=>z.id===u.focusId);
-        if(!this.canFocusEnemy(u,focus)){u.focusId=null;focus=null;u.retargetT=0;}
-      }
-      // A box-selected attack order keeps its target while it lives.
-      if(!u.hero && u.focusId!=null) {
-        focus=this.zombies.find(z=>z.id===u.focusId&&!z.dead&&z.hp>0)||null;
-        if(!focus)u.focusId=null;
       }
       if (u.retargetT <= 0 || (u.target && u.target.dead) || (u.hero && !u.target && !u.targetNest)) {
         u.retargetT = 0.25;
@@ -6850,7 +7087,6 @@ export class Game {
         }
       }
       if(focus){u.target=focus;u.targetNest=null;}
-      if(u.hero && u.orderKind==='attack' && u.orderId!=null){u.target=this.zombies.find(z=>z.id===u.orderId&&!z.dead&&canShootEnemy(u,z))||null;u.targetNest=null;}
       if (u.hero) {
         updateHeroAttack(this, u, dt, spellAttackSpeed(u) * haste * (1 + u.mods.rof));
         continue;
@@ -6875,14 +7111,14 @@ export class Game {
       const hpBefore = target.hp;
       if (enemy) {
         const multiplier = combinedArms ? troopDamageMultiplier(u, enemy) : 1;
-        this.damageZombie(enemy, damage * multiplier, u.x, u.z, weapon.types || null);
+        this.damageZombie(enemy, damage * multiplier, u.x, u.z, weapon.types || null, null, false, u);
         if (weapon.splash) {
           const radius2 = weapon.splash ** 2;
           for (const other of nearbyBuckets(this._zombieBuckets, this.zombies, enemy.x, enemy.z, weapon.splash)) {
             if (other === enemy || other.dead || !canShootEnemy(u, other)) continue;
             if (dist2(enemy.x, enemy.z, other.x, other.z) > radius2) continue;
             const m = combinedArms ? troopDamageMultiplier(u, other) : 1;
-            this.damageZombie(other, damage * m * 0.55, u.x, u.z, weapon.types || null);
+            this.damageZombie(other, damage * m * 0.55, u.x, u.z, weapon.types || null, null, false, u);
           }
         }
       } else {

@@ -65,7 +65,7 @@ test('the deployment awaits the fielded heroes and a missing model is requested 
   assert.match(main, /const titleHero = selectedMmoCharacter\(this\.profile\)\?\.proxyHero;/);
   assert.match(main, /this\._loadArt\(\{ heroes: titleHero \? \[titleHero\] : \[\] \}\)/);
   // Replays field the recorded heroes through the same mesh path.
-  assert.match(main, /const replayHeroes = fieldedHeroNames\(opened\.replay\.heroes\)/);
+  assert.match(main, /const replayHeroes = fieldedHeroNames\(opened\.replay\.leaders\)/);
   assert.match(main, /'Loading replay heroes'/);
 });
 
@@ -74,5 +74,5 @@ test('the title screen preloads its own fonts and backdrop', async () => {
   for (const weight of [500, 600, 700]) {
     assert.match(html, new RegExp(`<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/rajdhani-latin-${weight}-normal\\.woff2">`));
   }
-  assert.match(html, /<link rel="preload" as="image" href="assets\/menu\/expedition-hangar\.webp">/);
+  assert.match(html, /<link rel="preload" as="image" href="assets\/menu\/briarford\.webp">/);
 });

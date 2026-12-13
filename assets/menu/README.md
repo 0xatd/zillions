@@ -13,3 +13,10 @@ right35% quiet/dark for roster. No people, logos, typography or UI in artwork.
 
 This is a static environment backplate, not a playable world or a 3D scene.
 Characters in front of it are rendered by the live game's shared model builder.
+## Briarford
+
+The Briarford painting and role portraits are original AI-generated artwork
+from the native image tool on December 12, 2026. The painting shows a knight
+with a sun standard looking out toward a citadel. The four role portraits
+share a two-by-two atlas. Each WebP is encoded from the full PNG. These are
+static menu and HUD assets. The battlefield uses real-time Three.js geometry.

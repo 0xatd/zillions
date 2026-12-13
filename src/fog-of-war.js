@@ -12,6 +12,9 @@ export const FOG_EXPLORED_VEIL = 0.54;
 // Keep the viewer out of serialized or lockstep state.
 const viewers=new WeakMap();
 export function setFogViewer(game,seat){if(game)viewers.set(game,seat);}
+export function hiddenByWeave(game,unit){
+  return !!(game?.conquest && unit?.weaveT > 0 && rivalInView(game,unit));
+}
 export function rivalInView(game,unit){
   const p=viewers.get(game),s=game?.castleRelations;
   if(!s||!Number.isInteger(p))return false;

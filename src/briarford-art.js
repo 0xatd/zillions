@@ -1,0 +1,380 @@
+import * as THREE from 'three';
+import { bannerInk } from './conquest-hud.js';
+import { battleRole, SIDE_NAMES } from './briarford.js';
+import { CAPTURE_SECONDS } from './conquest.js';
+
+const gold = 0xffc750, brass = 0xb37736, slate = 0x243243, oak = 0x73442e;
+const ivory = 0xeee1b5, stone = 0xb8aa96, silver = 0xb9d1d4, black = 0x111725;
+const livery = foe => foe ? [0xc34052, 0x6d243f, 0xff8b77] : [0x128a8d, 0x154263, 0x64ffdc];
+
+// Bake colors and facet normals once per articulated part. No individual
+// draw calls for trim, gemstones, roof tiles or battlements.
+function sculpt() {
+  const position = [], color = [];
+  function add(geo, c, x, y, z) {
+    const rgb = new THREE.Color(c);
+    const pos = geo.getAttribute('position'), index = geo.index;
+    for (let i = 0, n = index?.count ?? pos.count; i < n; i++) {
+      const j = index ? index.getX(i) : i;
+      position.push(pos.getX(j) + x, pos.getY(j) + y, pos.getZ(j) + z);
+      color.push(rgb.r, rgb.g, rgb.b);
+    }
+    geo.dispose();
+  }
+  const box = (c,x,y,z,w,h,d,rx=0,ry=0,rz=0) =>
+    add(new THREE.BoxGeometry(w,h,d).rotateX(rx).rotateY(ry).rotateZ(rz),c,x,y,z);
+  const round = (c,x,y,z,t,b,h,n=8) =>
+    add(new THREE.CylinderGeometry(t,b,h,n).rotateY(Math.PI/n),c,x,y,z);
+  const jewel = (c,x,y,z,r,h=r) => add(new THREE.OctahedronGeometry(r).scale(1,h/r,1),c,x,y,z);
+  function finish() {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+    geo.computeVertexNormals();
+    const model = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({vertexColors:true}));
+    model.castShadow = model.receiveShadow = true;
+    return model;
+  }
+  return { box, round, jewel, finish };
+}
+
+export function briarfordBuilding(b, foe) {
+  const { box, round, jewel, finish } = sculpt(), [cloth,roof,rune] = livery(foe);
+  function turret(x, z, w, h, spire) {
+    round(slate,x,.18,z,w*1.1,w*1.23,.36);
+    round(stone,x,h/2,z,w*.88,w,h);
+    round(ivory,x,h-.25,z,w*1.18,w*.9,.42);
+    round(roof,x,h-.04,z,w*1.2,w*1.2,.19);
+    for (let j = 0; j < 8; j++) {
+      const a = j*Math.PI/4;
+      const sx = Math.sin(a), sz = Math.cos(a);
+      box(ivory,x+w*sx,h+.2,z+w*sz,w*.46,.46,w*.32,0,a);
+      box(slate,x+.85*w*sx,h-.97,z+.85*w*sz,w*.24,.52,.08,0,a);
+      box(0xffc761,x+.87*w*sx,h-.91,z+.87*w*sz,w*.12,.27,.09,0,a);
+    }
+    if (spire) {
+      round(roof,x,h+.46,z,w*.63,w*1.09,.98);
+      round(cloth,x,h+1.2,z,.04,w*.8,1.2);
+      jewel(gold,x,h+1.9,z,.14,.34);
+    } else {
+      round(gold,x,h+.11,z,w*.76,w*.8,.16);
+      jewel(rune,x,h+.62,z,.47,.74);
+    }
+  }
+  if (b.kind === 'hq') {
+    box(slate,0,.22,0,5.3,.48,5.3);
+    box(stone,0,1.35,0,4.75,2.68,4.72);
+    box(ivory,0,2.64,0,4.85,.26,4.84);
+    box(roof,0,2.85,0,4.78,.14,4.78);
+    for (const i of [-1,1]) {
+      for (const j of [-1,1]) turret(i*2, j*2,.74, j<0 ? 4.35 : 3.15,true);
+      for (let j=-2; j<=2; j++) {
+        box(ivory,j*.59,3,i*2.26,.34,.48,.35);
+        box(ivory,i*2.26,3,j*.59,.35,.48,.34);
+      }
+      box(slate,i*2.39,1.07,0,.1,2,1.68);
+      box(oak,i*2.45,1,0,.08,1.85,1.4);
+      for (const j of [-1,1]) box(gold,i*2.51,.97,j*.22,.07,.2,.13);
+      box(cloth,i,1.88,2.42,.55,1.18,.05);
+      jewel(gold,i,1.86,2.49,.18,.31);
+    }
+    box(slate,0,1.1,2.4,1.25,2.14,.16);
+    box(oak,0,1,2.51,1.04,1.98,.1);
+    for (let j=-2; j<=2; j++) box(brass,j*.21,1,2.58,.054,1.99,.07);
+    turret(0,-.42,1.38,4.9,true);
+    round(gold,0,7.31,-.42,.044,.066,1.58);
+    box(cloth,.72,7.65,-.42,1.4,.75,.08);
+    jewel(gold,.62,7.65,-.35,.22,.3);
+  } else if (b.kind === 'tower') {
+    turret(0,0,1,2.72,false);
+    box(cloth,0,1.47,.96,.57,1.46,.05);
+    jewel(gold,0,1.5,1,.23,.38);
+  } else {
+    box(oak,0,.2,0,2.42,.4,2.32);
+    box(ivory,0,.87,0,2.23,1.39,2.05);
+    for (const i of [-1,1]) {
+      for (const j of [-1,1]) box(oak,i*1.02,.89,j*.99,.22,1.5,.2);
+      box(roof,i*.64,1.91,0,1.7,.34,2.56,0,0,-i*.6);
+      box(cloth,i*.64,1.98,0,1.8,.32,1.73,0,0,-i*.6);
+      box(oak,i*1.15,1.23,0,.16,.15,2.23);
+      box(slate,i*1.12,.85,0,.08,.55,.64);
+      box(gold,i*1.18,.85,0,.04,.36,.41);
+    }
+    box(gold,0,2.5,0,.17,.17,2.55);
+    box(slate,0,.74,1.07,.82,1.45,.09);
+    box(oak,0,1.57,1.14,2.33,.16,.13);
+    if (b.plotTier > 1) turret(.95,-.72,.55,2.3,true);
+  }
+  return finish();
+}
+
+export function briarfordUnit(u, foe) {
+  const node = new THREE.Group(), limbs = {};
+  const [cloth, trim, glow] = livery(foe);
+  const hero = !!u.hero;
+  const tile = hero ? battleRole(u.key).tile : 2;
+  const heavy = tile === 2, mage = tile === 1, marshal = tile === 3;
+  const { box, round, jewel, finish } = sculpt();
+  // Boots pivot at the hip. The cloak and pauldrons follow the torso.
+  for (const s of [-1,1]) {
+    const foot = sculpt(), hand = sculpt();
+    foot.box(slate,0,-.17,0,.23,.36,.23);
+    foot.box(oak,0,-.39,.04,.24,.23,.34);
+    foot.box(hero ? gold : silver,0,-.29,0,.26,.075,.27);
+    hand.box(trim,0,-.13,.075,.21,.45,.22,-.4);
+    hand.box(brass,0,-.26,.16,.25,.15,.28,-.4);
+    hand.box(slate,0,-.34,.25,.21,.16,.22);
+    hand.round(heavy ? silver : cloth,0,-.017,0,.15,.23,.24,6);
+    hand.round(hero ? gold : stone,0,-.124,0,.24,.24,.055,6);
+    if (s < 0 && heavy) {
+      hand.box(trim,-.04,-.3,.43,.57,.77,.15);
+      hand.box(cloth,-.04,-.3,.53,.44,.64,.06);
+      hand.jewel(gold,-.04,-.3,.6,.16,.25);
+    }
+    if (s > 0) {
+      if (mage || marshal) {
+        hand.round(oak,0,-.16,.36,.055,.055,1.65,6);
+        hand.jewel(gold,0,.69,.36,.24,.32);
+        hand.jewel(mage ? 0xd7a2ff : glow,0,.86,.36,.16,.26);
+      } else if (heavy) {
+        hand.box(gold,0,-.2,.41,.46,.09,.14);
+        hand.jewel(silver,0,.18,.52,.136,.57);
+      } else {
+        for (const i of [-1,1]) hand.box(gold,0,-.31+i*.38,.47,.09,.87,.13,-i*.51);
+        hand.box(ivory,0,-.31,.254,.018,1.48,.018);
+      }
+    }
+    const arm = hand.finish(), leg = foot.finish(), suffix = s < 0 ? 'L' : 'R';
+    arm.position.set(s*(heavy ? .46 : .4),1.13,0);
+    leg.position.set(s*.16,.51,0);
+    node.add(arm,leg);
+    limbs['arm'+suffix] = arm;
+    limbs['leg'+suffix] = leg;
+  }
+  round(trim,0,.59,0,.28,.4,.36);
+  round(heavy ? silver : cloth,0,.93,0,.446,.327,.53,6);
+  round(brass,0,.75,0,.377,.354,.108);
+  box(cloth,0,.87,-.375,.78,1.14,.16,.31);
+  box(gold,0,.34,-.546,.81,.073,.17,.31);
+  if (hero) jewel(gold,0,.92,-.49,.158,.272);
+  round(hero ? gold : trim,0,1.2,0,.37,.41,.125);
+  jewel(glow,0,1.12,.385,.119,.145);
+  round(black,0,1.458,.06,.29,.233,.39);
+  for (const sign of [-1,1]) box(glow,sign*.116,1.45,.31,.121,.055,.05,0,0,sign*.14);
+  if (heavy) {
+    round(silver,0,1.66,0,.165,.36,.346);
+    round(hero ? gold : cloth,0,1.528,0,.35,.375,.074);
+    box(silver,0,1.43,.343,.055,.21,.04);
+    if (hero) box(cloth,0,1.903,-.126,.123,.294,.626,-.25);
+  } else if (marshal) {
+    round(ivory,0,1.64,-.085,.208,.341,.321);
+    jewel(ivory,0,1.27,.29,.216,.34);
+    for (let i=-1; i<=1; i++) jewel(gold,i*.244,1.72,.202,.095,.218);
+  } else {
+    round(trim,0,1.444,-.11,.37,.414,.498);
+    round(cloth,0,1.769,0,.07,.446,.409);
+    if (mage) {
+      round(brass,0,1.617,0,.62,.61,.08);
+      round(trim,0,1.939,0,.055,.443,.64);
+      jewel(glow,0,2.29,0,.1);
+    } else {
+      for (let i=0; i<3; i++) box(ivory,-.349+i*.085,1.33,-.38,.046,.918,.046,0,0,.399);
+    }
+  }
+  // The crown and shoulders remain visible at the game's overhead angle.
+  // Bake individual silhouettes into the torso, preserving the four role
+  // families and team cloth without adding materials or draw calls.
+  if (hero) {
+    const crest = (color, x, y, z, w, h, tilt) => box(color,x,y,z,w,h,.134,0,0,tilt);
+    for (const side of [-1,1]) {
+      switch (u.key) {
+        case 'turtle':
+          box(brass,side*.27,1.06,-.49,.28,.97,.22,.3,0,side*.28);
+          round(silver,side*.39,1.74,-.13,.035,.126,.45,5);
+          break;
+        case 'axe':
+          crest(ivory,side*.46,1.75,0,.19,.62,-side*.9);
+          crest(ivory,side*.67,2,.01,.116,.35,side*.19);
+          break;
+        case 'sven':
+          for (let j=0;j<3;j++) crest(gold,side*(.37+j*.083),1.61+j*.16,-.08,.127,.47,-side*.93);
+          break;
+        case 'scott':
+          box(brass,side*.46,1.22,0,.39,.32,.68);
+          box(glow,side*.46,1.394,0,.234,.044,.39);
+          break;
+        case 'john':
+          round(oak,side*.34,.775,-.56,.191,.191,.66,7);
+          for (const h of [.596,.958]) round(brass,side*.34,h,-.56,.21,.21,.07,7);
+          break;
+        case 'nightshed':
+          for (let j=0;j<3;j++) jewel(0xa4f78d,side*(.29+.135*j),1.66-j*.15,-.22,.151,.417);
+          break;
+        case 'lina':
+          jewel(0xff9736,.43*side,1.82,-.1,.17,.44);
+          jewel(0xffde58,.43*side,2.08,-.1,.085,.253);
+          break;
+        case 'tiger':
+          jewel(0xc58dff,side*.545,1.27,.064,.217,.318);
+          break;
+        case 'aaron':
+          for (let j=0;j<4;j++) crest(ivory,side*(.325+j*.14),1.3+j*.127,-.39,.177,.72,-side*.748);
+          break;
+        case 'tynor':
+          jewel(0x83e1c0,side*.276,1.83,-.1,.152,.409);
+          break;
+        case 'danny':
+          crest(0xb6b1ef,side*.45,1.41,-.367,.115,.882,-side*.639);
+          break;
+      }
+    }
+    if (u.key === 'alexander') {
+      round(oak,0,1.672,0,.678,.693,.096,10);
+      round(trim,0,1.856,0,.325,.409,.339,8);
+      crest(ivory,.448,1.96,.099,.125,.72,-.65);
+    }
+    if (u.key === 'draco') jewel(gold,0,1.86,-.01,.172,.36);
+    if (u.key === 'sniper') crest(0x9ac977,-.287,1.864,-.168,.14,.693,.73);
+  }
+  node.add(finish());
+  node.scale.setScalar(hero ? 1.09 : .634);
+  return { node, limbs, kind: 'briarford' };
+}
+
+function ring(radius, width, y) {
+  const geo = new THREE.RingGeometry(radius-width, radius, 96).rotateX(-Math.PI/2).rotateY(-Math.PI/2);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent:true, depthWrite:false, opacity:.84 }));
+  mesh.position.y = y;
+  return mesh;
+}
+
+// Low silhouettes below the flag leave the entire capture zone playable.
+// Dress the northern ridge in grey stone and the ford in reeds and timbers.
+function makeStandard(site, map) {
+  const group = new THREE.Group(), { box, round, jewel, finish } = sculpt();
+  const r = site.radius, z = -r+.63;
+  round(slate,0,.18,z,.69,.85,.36);
+  round(stone,0,.43,z,.46,.67,.25);
+  round(brass,0,2.02,z,.075,.091,3.64);
+  jewel(gold,0,3.99,z,.2,.36);
+  box(gold,.81,3.6,z,1.95,.074,.07);
+  for (let j=0;j<16;j++) {
+    const angle = (j+.5)*Math.PI/8, x = Math.sin(angle)*(r+.24), dz = Math.cos(angle)*(r+.24);
+    const corner = j%4===1 || j%4===2;
+    if (!corner) box(stone,x,.095,dz,.92,.16,.31,0,angle);
+    else {
+      const rock = site.id===1;
+      round(rock ? slate : oak,x,.31,dz,.15,.24,.69,6);
+      round(rock ? stone : brass,x,.64,dz,.22,.22,.139,6);
+      jewel(gold,x,.818,dz,.15,.19);
+    }
+  }
+  const banner = new THREE.Group();
+  const drape = new THREE.Mesh(new THREE.BoxGeometry(1.55,1.18,.085), new THREE.MeshLambertMaterial());
+  drape.position.set(.875,0,0);
+  const crest = sculpt();
+  crest.jewel(ivory,.875,0,.065,.29,.43);
+  crest.jewel(gold,.875,0,.156,.126,.248);
+  crest.box(gold,.875,-.51,0,1.552,.07,.107);
+  banner.add(drape,crest.finish());
+  banner.position.set(0,2.92,z);
+  const base = ring(r,.171,.086), arc = ring(r-.2,.21,.096);
+  group.add(finish(), banner, base, arc);
+  group.position.set(site.x,map.groundY(site.x,site.z),site.z);
+  return { group, banner, drape, base, arc };
+}
+
+function verge(map) {
+  const { box, round, jewel, finish } = sculpt();
+  for (const sign of [-1,1]) {
+    for (const side of [-1,1]) {
+      for (let i=0;i<=7;i++) {
+        const x = 40 + side*(23+i*1.16), z = 40.5+sign*(6.12+.14*i);
+        const y = map.groundY(x,z);
+        round(oak,x,y+.36,z,.075,.125,.79,5);
+        if (i<7) for (const h of [.23,.56]) box(0x966438,x+side*.58,y+h,z+sign*.07,1.25,.105,.085,0,-side*sign*.12);
+      }
+      for (let i=0;i<28;i++) {
+        const x = 40 + side*(6+i*.905);
+        const z = 40.5 + sign*(3.54+.92*Math.sin(i*.72)+.38*Math.cos(i*2));
+        const y = map.groundY(x,z);
+        if (i%3===1) {
+          for (const j of [-1,0,1]) {
+            jewel(0x579140,x+j*.16,y+.124,z+.21*j,.14,.25);
+            jewel(sign<0 ? 0xeca3c0 : 0xffdc6c,x+j*.16,y+.367,z+.21*j,.092);
+          }
+        } else jewel(i%2 ? 0x999581 : 0xc7b699,x,y,z,.15+.14*Math.sin(i*3.5),.22);
+      }
+      for (let i=0;i<52;i++) {
+        const x = 40 + side*(5.8+i*.357);
+        const z = 40.5 + sign*(.968+.287*Math.sin(i*2+side));
+        box(i%3 ? 0xba9471 : 0xd8b991,x,map.groundY(x,z)+.014,z,.342,.043,.37,0,Math.sin(i)*.162);
+      }
+    }
+  }
+  return finish();
+}
+
+export function syncBriarford(app, t) {
+  const { sites } = app.game.conquest, team = app.myPlayer >> 1;
+  if (!app.fieldArt) {
+    const root = new THREE.Group(), posts = sites.map(site => makeStandard(site, app.map));
+    root.add(verge(app.map), ...posts.map(post => post.group));
+    app.scene.add(root);
+    app.fieldArt = {root, posts};
+  }
+  for (const site of sites) {
+    const { banner, drape, base, arc } = app.fieldArt.posts[site.id];
+    const color = bannerInk(site.owner, team);
+    drape.material.color.setHex(site.owner == null ? 0xc0803d : livery(site.owner !== team)[0]);
+    banner.rotation.y = app.motionPreference.matches ? 0 : Math.sin(t*2.1+site.id)*.176;
+    base.material.color.setHex(color);
+    base.material.opacity = !site.contested || app.motionPreference.matches ? .85 : .72+.265*Math.sin(6*t);
+    arc.visible = site.progress > 0;
+    if (arc.visible) {
+      arc.material.color.setHex(bannerInk(site.claimant, team));
+      arc.geometry.setDrawRange(0, 6*Math.ceil(96*site.progress/CAPTURE_SECONDS));
+    }
+  }
+}
+
+// Short, screen-space tags live just above each visible hero. Keep these
+// separate from hit testing and drop them with the battlefield on restart.
+export function heroTags(app, canSee) {
+  const field = app.fieldArt;
+  if (!field) return;
+  const { game, camera, map } = app;
+  if (!field.tags) {
+    field.point = new THREE.Vector3();
+    field.tags = game.heroes.map((hero, seat) => {
+      const tag = document.createElement('div');
+      const watching = app.replay || app.mpRole === 'spectator';
+      const mine = seat === app.myPlayer && !watching;
+      const side = game.castleRelations.sides[seat];
+      const ally = side === (app.myPlayer >> 1);
+      const prefix = watching ? SIDE_NAMES[side][0] + ' ' : ally ? '+ ' : '× ';
+      tag.className = 'hero-standard ' + (mine ? 'self' : ally ? 'ally' : 'enemy');
+      tag.setAttribute('aria-hidden','true');
+      const label = document.createElement('span'), health = document.createElement('i');
+      tag.append(label,health);
+      app.ui.root.append(tag);
+      return { tag, label, health, mine, ally, prefix };
+    });
+  }
+  const occupied = [];
+  for (const [index, hero] of game.heroes.entries()) {
+    const { tag, label, health, mine, ally, prefix } = field.tags[index];
+    if (hero.dead || game.over || (!ally && !canSee(hero))) { tag.hidden = true; continue; }
+    const ndc = field.point.set(hero.x, map.groundY(hero.x,hero.z)+app._lift(hero)+3.22,hero.z).project(camera);
+    if (Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z)) > 1) { tag.hidden = true; continue; }
+    const x = Math.round((1+ndc.x)*innerWidth/2);
+    let y = Math.round((1-ndc.y)*innerHeight/2);
+    while (occupied.some(p => Math.abs(p.x-x)<72 && Math.abs(p.y-y)<26)) y -= 26;
+    occupied.push({x,y});
+    tag.hidden = false;
+    tag.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-100%)';
+    const title = (mine ? 'YOU' : prefix + hero.def.name.split(' ')[0]) + ' · ' + hero.level;
+    if (title !== label.textContent) label.textContent = title;
+    health.style.transform = 'scaleX(' + Math.max(0,hero.hp/hero.maxHp) + ')';
+  }
+}

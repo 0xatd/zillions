@@ -1,7 +1,7 @@
 // All decisions are derived from the current match. No private bot state,
 // additional random draws or client-local fog caches survive between turns.
 import { simulationCoordinate } from './simulation-coordinate.js';
-import { raidTarget, seatAllied } from './castle-rival-combat.js';
+import { raidTarget, scoutsSeeBuilding, seatAllied, unitSeat } from './castle-rival-combat.js';
 import { CASTLE_OCCUPATION_RADIUS } from './castle-occupation.js';
 import { HERO_VISION_RADIUS, TROOP_VISION_RADIUS } from './fog-of-war.js';
 import { abilityCooldown, heroAbilities, heroAbilityUnlocked } from './hero-abilities.js';
@@ -41,9 +41,19 @@ function occupy(game, seat, hero, order) {
   // Occupation is automatic. Respect allies already holding a circle and
   // yield to an earlier arrival instead of contesting it indefinitely.
   const sites = game.map.sites.filter((site, index) => {
-    if (game.commanderBases.some(b => b.site === index) || game.expansionAt(index)?.state === 'held') return false;
+    if (game.commanderBases.some(b => b.site === index)) return false;
+    // An ally on the way has first choice. Other teams' orders are private.
+    if (game.heroes.some((other, p) => p !== seat && !other.dead && seatAllied(game, seat, p)
+      && other.orderKind === 'move' && !game.hqFor(p) && (p < seat || !game.computerSeats[p])
+      && distance2({x:other.orderX,z:other.orderZ},site) < CASTLE_OCCUPATION_RADIUS ** 2)) return false;
+    const expansion = game.expansionAt(index);
+    if (expansion?.state === 'held' && seatAllied(game, seat, expansion.ownerSeat)) return false;
     // Do not infer enemy positions outside this commander's own vision.
     if (distance2(hero, site) > (HERO_VISION_RADIUS - CASTLE_OCCUPATION_RADIUS) ** 2) return true;
+    // Established armies cannot fight a scout. Do not stand forever even
+    // if we were the first claimant when they arrived.
+    if (expansion?.state === 'held' || game.units.some(u => !u.dead && !game.alliedUnits(hero, u)
+      && distance2(u,site) < CASTLE_OCCUPATION_RADIUS ** 2 && game.hqFor(unitSeat(game,u)))) return false;
     const claimant = game.castleCapture[index]?.claimant;
     if (claimant != null) return claimant === seat;
     return !game.heroes.some((other, p) => p !== seat && !other.dead
@@ -106,19 +116,51 @@ function lead(game, hero, order, enemy) {
   }
 }
 
+// Sweep public landmarks without using hidden outpost coordinates. The
+// destination doubles as the cursor, so reconnect needs no private timer.
+function scoutRuins(game, hero, order, home) {
+  const remaining = [...game.map.sites], route = [];
+  let at = home;
+  while (remaining.length) {
+    at = closest(at, remaining);
+    route.push(at);
+    remaining.splice(remaining.indexOf(at), 1);
+  }
+  const cursor = hero.orderKind === 'move' ? route.findIndex(site =>
+    distance2(site, { x: hero.orderX, z: hero.orderZ }) < .01) : -1;
+  for (let i = 0; i < route.length; i++) {
+    const site = route[(Math.max(0, cursor) + i) % route.length];
+    if (distance2(hero, site) < (HERO_VISION_RADIUS - 3) ** 2) continue;
+    if (i === 0 && cursor >= 0) return;
+    if (game._fieldReach(hero, site.x, site.z, true) >= 0) return travel(hero, order, 'move', site);
+  }
+}
+
 function raid(game, seat, hero, order, home) {
   // A city's founding site is announced to everyone. Approach that public
   // landmark, but only issue the actual raid once allied scouts have sight.
   const targets = [];
+  let search = false;
   for (const [rival, base] of game.commanderBases.entries()) {
-    if (seatAllied(game, seat, rival) || !game.hqFor(rival) || base.site < 0) continue;
-    if (hero.raidSeat === rival) return;
-    targets.push({ ...game.map.sites[base.site], rival });
+    if (seatAllied(game, seat, rival) || !game.hqFor(rival)) continue;
+    if (hero.raidSeat === rival && raidTarget(game, seat, rival, false, hero.raidSite)) return;
+    if (base.site >= 0) targets.push({ ...game.map.sites[base.site], rival });
+    else {
+      search = true;
+      for (const hall of game.buildings) {
+        if (!hall.alive || !hall.expansionHall || hall.ownerSeat !== rival || !scoutsSeeBuilding(game, seat, hall)) continue;
+        targets.push({ ...center(hall), rival, site: hall.expansionSite });
+      }
+    }
   }
   const target = closest(home, targets);
-  if (!target) return;
-  if (raidTarget(game, seat, target.rival, true)) {
-    order({ t: 'horder', k: 'attack', rival: target.rival, x: target.x, z: target.z });
+  if (!target) {
+    if (search) scoutRuins(game, hero, order, home);
+    return;
+  }
+  if (raidTarget(game, seat, target.rival, true, target.site)) {
+    order({ t: 'horder', k: 'attack', rival: target.rival, x: target.x, z: target.z,
+      ...(target.site != null ? { site: target.site } : {}) });
   } else travel(hero, order, 'move', target);
 }
 
