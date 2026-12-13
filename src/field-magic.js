@@ -128,7 +128,7 @@ export function consumeFieldEvent(app, e, vision) {
   }
   if (e.recipients?.length) healingCues(app,e,hero,visible);
   if (e.type === 'brewzone' || e.type === 'stealth' || e.type === 'fortify') return true;
-  const key = hero.key, spell = e.abilityKey || e.key;
+  const key = hero.key, spell = e.abilityKey || e.empowered || e.key;
   const paint = FIELD_PAINT[key];
   const ability = e.slot == null
     ? hero.def.abilities?.find(a => a.key === spell) : heroAbility(hero.def,e.slot);
@@ -142,6 +142,8 @@ export function consumeFieldEvent(app, e, vision) {
   if (hiddenByWeave(game,target)) return true;
   if (hidden && e.type==='groundstrike' && carriedField(spell)) return true;
   const info = { key, id, spell, paint, hostile, serial, strong, radius:e.radius || e.r || ability?.radius };
+  if (e.empowered) info.empowered = e.empowered;
+  if (e.refreshed) info.refreshed = true;
   const ground = (x,z,y = 0) => point(x,app.map.groundY(x,z)+y,z);
   const sound = (pos,cue,voice=spell) => fieldMagic(app).audio.play(app.audio,listener,pos,key,cue,{
     spell:voice,local,serial,strong,
@@ -192,6 +194,7 @@ export function consumeFieldEvent(app, e, vision) {
     if (!from && !end) return true;
     const yaw = from && end ? heading(from,end) : 0;
     if (spell === 'bastion' && from) sound(from,'depart');
+    if (spell === 'wing_recall' && end) sound(end,'return');
     record(fieldMagic(app),{...info,type:'stride',p:end || from,from,end,yaw},.43);
     return true;
   }
@@ -228,9 +231,14 @@ export function consumeFieldEvent(app, e, vision) {
     const hit = from ? offset(chest,yaw,target ? -.43 : -.18) : chest;
     if (basic) {
       const melee = e.kind === 'melee';
-      if (key === 'turtle' && melee && from) {
-        const sword = handPoint(app,hero,ground(e.fx,e.fz),yaw,'muzzle');
+      if ((key==='turtle' || key==='corvin') && melee && from) {
+        const origin = ground(e.fx,e.fz);
+        const sword = handPoint(app,hero,origin,yaw,'muzzle');
         if (visible(sword.x,sword.z)) info.sword = sword;
+        if (key==='corvin') {
+          const blade = handPoint(app,hero,origin,yaw,'ability');
+          if (visible(blade.x,blade.z)) info.offhand = blade;
+        }
       }
       if (target?.key === 'turtle' && target.fortifyT>0 && e.damage>0 && from) {
         info.thorns = true;
@@ -239,8 +247,10 @@ export function consumeFieldEvent(app, e, vision) {
       if (e.damage > 0) sound(hit,'contact',e.precision ? 'headshot' : spell);
       record(fx,{...info,type:'contact',from,p:hit,yaw,melee,blocked:!(e.damage>0)},strong ? .37 : melee ? .3 : .24);
     } else {
-      record(fx,{...info,type:'spellhit',p:hit},.27);
-      if (ability?.spell === 'wave') sound(hit,'strike');
+      if (info.refreshed && !hidden && visible(hero.x,hero.z)) info.refreshSide = hero.x>p.x ? -1 : 1;
+      record(fx,{...info,type:'spellhit',p:hit},info.refreshed ? .61 : .27);
+      if (ability?.spell==='wave' || spell==='raven_step') sound(hit,'strike');
+      if (spell==='dusk_fall' && info.refreshed) sound(hit,'renew');
     }
     return true;
   }
@@ -337,7 +347,8 @@ export function syncFieldMagic(app, visible) {
       const pos = f.floor(hero.x,hero.z,0);
       const hand = handPoint(app,hero,pos,hero.facing,'muzzle');
       const rigged = !!app.unitMeshes?.get(hero.id)?.mesh?.userData?.muzzle;
-      drawWindup(f,hero,hand,clamp01(1-hero.attack.t/hero.attack.duration),rigged);
+      const offhand = hero.key==='corvin' ? handPoint(app,hero,pos,hero.facing,'ability') : null;
+      drawWindup(f,hero,hand,clamp01(1-hero.attack.t/hero.attack.duration),rigged,offhand);
     }
     liveShots(f,app,fx,hero);
   }

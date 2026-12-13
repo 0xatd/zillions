@@ -119,6 +119,27 @@ class Sound {
     this.end = Math.max(this.end,base+n);
   }
 
+  // A rough animal call. Two slightly different pitches lock and
+  // separate, with each breath catching on a few irregular pulses.
+  rasp(at, duration, volume, hz, fall = .62) {
+    const n = samples(duration), base = samples(at);
+    let phase = 0, second = 0, breath = 0;
+    for (let i=0;i<n;i++) {
+      const t = i/n, start = Math.min(1,t/.123);
+      const loudness = start*Math.min(1,((1-t)/.61)**1.43);
+      const tremor = Math.sin(i*TAU*48/FIELD_RATE+1.9*Math.sin(i*TAU*13/FIELD_RATE));
+      breath += .23*(this.noise()-breath);
+      const pitch = hz*(.836+.164*start)*(1+(fall-1)*t*t);
+      phase += TAU*pitch*(1+.057*tremor+.62*breath)/FIELD_RATE;
+      second += TAU*pitch*(1.127-.44*breath)/FIELD_RATE;
+      const wave = Math.sin(phase+.12*tremor)+.61*Math.sin(second);
+      const over = Math.sin(phase*2)+.69*Math.sin(phase*3)+.48*Math.sin(second*5);
+      const voice = .47*wave+.64*over*loudness+1.14*breath;
+      this.data[base+i] += volume*loudness*(.76+.24*tremor)*voice;
+    }
+    this.end = Math.max(this.end,base+n);
+  }
+
   pluck(at, duration, volume, hz, damping = .982) {
     // Karplus–Strong. Impart a short noisy snap, then recirculate the
     // flexing string through a lossy two-sample average.

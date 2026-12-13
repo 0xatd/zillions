@@ -1,3 +1,4 @@
+import { ravenScore, talonRelease, talonContact } from './field-blade-score.js';
 import { groveScore, thornRelease, thornContact } from './field-garden-score.js';
 import { shieldScore, swordRelease, swordContact } from './field-iron-score.js';
 import { frostScore, spindleRelease, spindleContact, starScore, starRelease, starContact } from './field-arcane-score.js';
@@ -194,15 +195,9 @@ export const fieldScore = {
   },
   corvin: {
     chord: [185,277,440],
-    release(s) {
-      s.wind(0,.077,.176,3090,890,.008);
-      s.wind(.026,.096,.143,641,1864,.016);
-    },
-    contact(s) {
-      s.bell(.007,.141,.068,728,2.94);
-      s.pluck(.013,.097,.153,232,.94);
-      s.tone(.02,.11,.091,312,88);
-    },
+    spells: ravenScore,
+    release: talonRelease,
+    contact: talonContact,
   },
   torren: {
     chord: [123,185,247],
