@@ -81,6 +81,7 @@ const clip = (key,skill,action = 'cast') => previewClip(bannerHero(HEROES[key]),
 test('held shots release on time, Torren slams after the taunt and travel skills are short', () => {
   for (const [key, skill, delay] of [['sniper','assassinate',2],['alexander','meridian',1.35]]) {
     const c = clip(key,skill);
+    assert.equal(previewMotion(c,.05).cast,0);
     assert.equal(previewMotion(c,delay-.001).channel,1);
     assert.equal(previewMotion(c,delay).recovery,1);
     assert.equal(previewMotion(c,delay+.34).recovery,0);

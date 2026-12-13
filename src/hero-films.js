@@ -10,5 +10,6 @@ export const films = {
   "torren": "Torren drives through both rivals with Horn Rush, then braces with Iron Fleece. Bell Quake draws them into the retaliation and the final slam.",
   "vesper": "Vesper casts Moonwake over Torren, then sends Silk Stream through friend and foe. Moon Stitch spends three threads to heal Torren and hurt Fen.",
   "kesh": "Kesh catches Aldren and Osric in Cinder Fan, then pursues them with Caldera. Kiln Heart spends four heat to keep him in the fight.",
-  "alexander": "Osric staggers Torren with Trueflight and uses Vault to regain distance. He opens Glass Sight, then tracks Torren with Meridian."
+  "alexander": "Osric staggers Torren with Trueflight and uses Vault to regain distance. He opens Glass Sight, then tracks Torren with Meridian.",
+  "danny": "Nix slips through Pell and Halvar in the Weave, then fires an Ambush shot. Nightthorn lets Briar Snare catch both rivals."
 };

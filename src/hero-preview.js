@@ -55,7 +55,7 @@ export function previewMotion(clip, elapsed) {
     pose.cast = remaining(elapsed - second,.39);
   }
   if (heldShot) {
-    if (skill === 'assassinate') pose.cast = 0;
+    pose.cast = 0;
     if (elapsed < delay) pose.channel = unit(elapsed*3);
     else pose.recovery = remaining(elapsed - delay, .31);
   }
