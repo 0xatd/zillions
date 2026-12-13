@@ -124,4 +124,3 @@ export const stories = {
     counter: 'Come from the flank. Make her turn away from the troops she is trying to heal.',
   },
 };
-

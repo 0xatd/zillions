@@ -125,6 +125,7 @@ export function stageEffects(scene, pivot, hero, audio, preference) {
   const key = hero.key, origin = { x:0, z:0 };
   const weapon = pivot.getObjectByName('socket_muzzle');
   const magic = pivot.getObjectByName('socket_ability') || weapon;
+  const sockets = { muzzle:weapon, ability:magic, chest:pivot.getObjectByName('socket_chest') || magic };
   const pos = new THREE.Vector3(), voice = new FieldAudio();
   const actor = { key, def:hero, facing:0 };
   let enabled = false, brush, played;
@@ -152,7 +153,7 @@ export function stageEffects(scene, pivot, hero, audio, preference) {
       if (active && FIELD_PAINT[key]) {
         const angle = actor.facing = pivot.rotation.y;
         const skill = clip?.skill || pose.skill;
-        const socket = action === 'attack' || castSocket(key,skill) === 'muzzle' ? weapon : magic;
+        const socket = action === 'attack' ? weapon : sockets[castSocket(key,skill)] || magic;
         if (socket) socket.getWorldPosition(pos);
         else pos.set(-.36, 1.25, .32);
         if (action === 'cast') {
