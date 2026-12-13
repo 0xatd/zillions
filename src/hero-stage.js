@@ -129,6 +129,13 @@ export function heroStage(renderer, mount, hero, dispose, audio) {
   }
   draw(performance.now());
   return {
+    suspend(hidden) {
+      cancelAnimationFrame(frame);
+      if (!hidden) {
+        dirty = true;
+        frame = requestAnimationFrame(draw);
+      }
+    },
     sound:effects.sound,
     muted:effects.muted,
     play(name, spell) {

@@ -1,4 +1,5 @@
 import { bannerHero, battleRole, paintCaptain } from './briarford.js';
+import { bindBattleFilm } from './hero-film.js';
 import { drillSteps } from './hero-combos.js';
 import { stories, roles } from './hero-stories.js';
 import { heroAbilityEntries } from './hero-abilities.js';
@@ -31,6 +32,7 @@ function hallMarkup() {
     <section class="hall-preview" aria-label="Hero model">
       <div id="hall-stage" tabindex="0" aria-label="Drag or press left or right to turn"></div>
       <button type="button" id="hall-audio" aria-pressed="false" aria-label="Preview sound">Sound off</button>
+      <button type="button" id="hall-watch" hidden aria-haspopup="dialog"><span aria-hidden="true">▶</span> In battle</button>
       <div id="hall-poses" role="group" aria-label="Animation">
         <button type="button" data-pose="idle" aria-pressed="true">Idle</button>
         <button type="button" data-pose="run">Run</button>
@@ -98,6 +100,7 @@ export function bindHeroHall(ui, roster, choose, practice) {
   const list = q('#hall-roster'), filter = q('#hall-filter'), poses = q('#hall-poses');
   const spells = q('#hall-spells'), stage = q('#hall-stage');
   let current, tab = 'story', room = false, viewer, audible = false;
+  const film = bindBattleFilm(dialog, hidden => viewer?.suspend(hidden));
   const listen = q('#hall-audio');
   function sound(on) {
     audible = !!viewer?.sound(on);
@@ -146,6 +149,7 @@ export function bindHeroHall(ui, roster, choose, practice) {
   function inspect(key) {
     const hero = heroes.get(key), info = stories[key], binds = loadBinds();
     current = key;
+    film.select(hero, () => audible);
     mark(list, 'hero', key);
     q('#hall-role').textContent = info.group + '  /  ' + battleRole(key).role;
     q('#hall-name').textContent = hero.name;
@@ -206,6 +210,7 @@ export function bindHeroHall(ui, roster, choose, practice) {
   ui.openPracticeHall = key => open(key, false);
   ui.openRoomHall = () => open(ui.selectedHero, true);
   const release = () => {
+    film.close();
     viewer?.dispose();
     viewer = null;
     audible = false;

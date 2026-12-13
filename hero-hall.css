@@ -207,3 +207,34 @@
   #hero-practice { top:97px; right:4px; padding:3px; gap:2px; min-width:54px }
   #hero-practice button { padding:5px 3px; font-size:13px }
 }
+
+#hero-hall #hall-watch {
+  position:absolute; top:10px; right:10px; color:#ffe4a8;
+  background:#051722ed; border:1px solid #ae925a; border-radius:4px;
+  font:650 12px/1.4 system-ui; padding:6px 9px;
+}
+#hall-watch span { margin-right:.25em; font-size:.9em }
+#hero-hall #hall-film {
+  margin:auto; width:min(900px,95vw); max-height:95dvh; padding:0;
+  color:#e8eddf; background:#091d25; border:1px solid var(--leaf); border-radius:6px;
+  font:15px/1.45 system-ui; text-align:left;
+}
+#hall-film::backdrop { background:#010911ec }
+#hall-film header, #hall-film footer {
+  display:flex; align-items:center; justify-content:space-between; gap:14px; padding:10px 16px;
+}
+#hero-hall #film-heading { color:var(--gold); font:normal 24px/1.15 Georgia,serif }
+#hero-hall #film-close { width:38px; height:38px; font:normal 26px system-ui; flex-shrink:0 }
+#hall-film video { width:100%; max-height:calc(95dvh - 160px); aspect-ratio:16/9; display:block; background:black }
+#hero-hall #film-error { color:#ffd18a; padding:24px }
+#hero-hall #film-slow {
+  white-space:nowrap; color:var(--gold); font:700 14px system-ui; padding:11px;
+  border:1px solid var(--line); border-radius:4px; background:#102f3b;
+}
+#hero-hall #film-slow[aria-pressed=true] { color:#172725; background:var(--gold) }
+@media(max-width:620px), (max-height:500px) {
+  #hall-film header,#hall-film footer { padding:4px 9px; gap:8px }
+  #hero-hall #film-heading { font-size:18px }
+  #hero-hall #hall-film { font-size:13px }
+  #hall-film video { max-height:calc(95dvh - 112px) }
+}
