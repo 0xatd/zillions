@@ -5562,13 +5562,14 @@ class App {
       return;
     }
     clearTimeout(this._shareDiscover);
-    if (!(lobby.seats || []).some((seat) => seat.id === this._shareSelf
-      && (!this._shareSession || seat.session === this._shareSession))) this._shareAnnounced = false;
+    const mine = lobby.seats?.find(seat => seat.id === this._shareSelf);
+    const seated = !!mine && (!this._shareSession || mine.session === this._shareSession);
+    if (!seated) this._shareAnnounced = false;
     if (!this._shareAnnounced) {
       this._shareAnnounced = true;
       this._shareJoinedAt = Date.now();
       // A restored seat owns the hero choice, including between custom matches.
-      const returning = (lobby.started || lobby.custom) && lobby.seats?.find(seat => seat.id === this._shareSelf);
+      const returning = (lobby.started || lobby.custom) && mine;
       if (returning?.hero) this.ui.preselectHero(returning.hero);
       else if (lobby.custom) this._selectCustomHero();
       this.audio?.init();
@@ -5577,9 +5578,9 @@ class App {
         protocolVersion: LOBBY_PROTOCOL_VERSION, clientVersion: CLIENT_VERSION,
         unlockedLevel: highestUnlockedLevel(this.profile?.campaign),
         ready: false,
-        // A fresh page that opens a siege already in progress has no armed
-        // rejoin flag. The host still has to replace the dead data channel.
-        rejoin: !!(lobby.started || this._shareRejoinArmed || (this.netMode && !this.net?.open)),
+        // A relay can still look open on the host after a guest reload.
+        // Replace that page's channel before Start as well as in a match.
+        rejoin: !!((mine && !seated) || lobby.started || this._shareRejoinArmed || (this.netMode && !this.net?.open)),
       });
       this._shareSendPing(lobby.hostId);
     }
@@ -5598,8 +5599,6 @@ class App {
       });
     }
     const players = shareRoster(lobby, this._shareSelf);
-    const mine = lobby.seats.find((seat) => seat.id === this._shareSelf);
-    const seated = !!mine && (!this._shareSession || mine.session === this._shareSession);
     const sig = `${seated}:${JSON.stringify(players)}:${JSON.stringify(lobby.hostSlots)}:${lobby.mode}:${lobby.level}:${lobby.difficulty}:${lobby.maxPlayers}:${this.net?.open ? 'open' : 'wait'}`;
     this._ensureGuestRelay?.();
     if (this.netMode && this.game) return;

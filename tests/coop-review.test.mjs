@@ -79,6 +79,8 @@ test('a lost reload join is retried until the host echoes this page session',()=
  const receive=method('_onShareLobby','async _acceptShareGuest',{...links,highestUnlockedLevel:()=>1,LOBBY_PROTOCOL_VERSION:24,CLIENT_VERSION:'test'});
  receive.call(app,room);receive.call(app,room);
  assert.equal(sent.filter(m=>m.t==='join').length,2);
+ assert.deepEqual(sent.filter(m=>m.t==='join').map(m=>m.rejoin),[true,true],
+   'the host must replace a previous page’s still-open relay even before Start');
  room.seats[1].session='new-page';receive.call(app,room);
  assert.equal(sent.filter(m=>m.t==='join').length,2);
  assert.equal(links.publicShareLobby(room).seats[1].session,'new-page');
