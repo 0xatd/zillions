@@ -1,6 +1,7 @@
 import { DIFFICULTY, HEROES } from './config.js';
 import { formatTime } from './utils.js';
 import { bannerName, battleRole, SIDE_NAMES } from './briarford.js';
+import { nextRivals } from './conquest-rivals.js';
 import { castleSideResult } from './castle-relations.js';
 
 // The game-level win flag belongs to seat zero. A guest may be defending
@@ -49,6 +50,8 @@ function orderReport(team) {
 export function conquestResultsHtml(game, seat, options, escape) {
   const { teams, watching, won, draw, headline, outcome } = conquestReport(game, seat);
   const { invite, rematch, career, seedRun } = watching ? {} : options;
+  const rivals = rematch && nextRivals(game);
+  const pair = rivals && rivals.slice(2).map(entry=>escape(bannerName(HEROES[entry.k]).split(' ')[0])).join(' &amp; ');
   return `<div class="panel endpanel conquest-results ${draw ? 'draw' : watching ? 'watching' : won ? 'win' : 'lose'}">
     <p class="result-map">Briarford · 2 vs 2 · ${formatTime(game.time)}</p>
     <h1>${headline}</h1>
@@ -73,6 +76,7 @@ export function conquestResultsHtml(game, seat, options, escape) {
     <div class="endactions">
       ${invite ? '<button class="startbtn primary" id="b-invite-rematch" type="button">Play again</button>' : ''}
       ${rematch ? `<button class="startbtn primary" id="b-siege-rematch" type="button">Play again</button>
+        ${pair ? `<button class="startbtn" type="button" id="b-new-rivals" title="Play with the same ally and difficulty against new rivals">Face ${pair}</button>` : ''}
         <button class="startbtn" type="button" id="b-conquest-invite">Invite friends</button>` : ''}
       ${!watching && Array.isArray(game.inputLog) ? '<button class="startbtn" id="b-share-replay" type="button">Share replay</button>' : ''}
       <button class="startbtn" id="b-restart" type="button">Back to title</button>

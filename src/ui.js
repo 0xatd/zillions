@@ -5862,6 +5862,8 @@ export class UI {
     };
     const inviteFriends = ov.querySelector('#b-conquest-invite');
     if (inviteFriends) inviteFriends.onclick = () => this.cb.onConquestInvite();
+    const newRivals = ov.querySelector('#b-new-rivals');
+    if (newRivals) newRivals.onclick = () => this.cb.onNewRivals();
     if (next) ov.querySelector('#b-next-scenario').onclick = () => this.cb.onNextScenario?.();
     if (invite) {
       const again = ov.querySelector('#b-invite-rematch');

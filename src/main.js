@@ -13,6 +13,7 @@ import { relayChat } from './player-comfort.js';
 import { fieldShot, fieldSwing, showStride } from './field-combat-art.js';
 import { briarfordBuilding, briarfordUnit, heroTags, syncBriarford } from './briarford-art.js';
 import { conquestZoom, fieldTeam, seatConquestGuests } from './briarford.js';
+import { nextRivals } from './conquest-rivals.js';
 import { setBannerAim } from './conquest-hud.js';
 import { calledPost, callGesture, HOLD_TO_CALL_MS, postAt } from './conquest-calls.js';
 import { expansionRadius } from './castle-expansions.js';
@@ -574,6 +575,7 @@ class App {
       onRestart: () => this._restartOrReturn(),
       resultSeat: () => this.game?.conquest && this.mpRole === 'spectator' ? -1 : this.myPlayer,
       onConquestInvite: () => this._inviteFromConquest(),
+      onNewRivals: () => this._rematchSiege(null, true),
       inviteRematchRole: game => game === this.game && this._canInviteRematch() ? this.mpRole : null,
       onInviteRematch: () => this._inviteRematch(),
       canRematchSiege: game => this._canRematchSiege(game),
@@ -7188,14 +7190,16 @@ class App {
       && !this._match?.roomId && !this._match?.world && !this.replay && !this._seedRun);
   }
 
-  _rematchSiege(difficulty) {
+  _rematchSiege(difficulty, rotateRivals = false) {
     // Read the current run at click time. The hidden result buttons must
     // not hold the previous map and its units in memory after teardown.
     const game = this.game;
     if (this._startLock || this.ui._lastScreen !== 'results' || !this._canRematchSiege(game)) return;
     // Use the starting roster, not the current diplomacy state or setup controls.
     // Leave the old seed, world, ticket and input log behind.
-    const lineup = game.level?.conquest || isBotSiege(game) ? structuredClone(game.heroSetups) : null;
+    const lineup = rotateRivals ? nextRivals(game)
+      : game.level?.conquest || isBotSiege(game) ? structuredClone(game.heroSetups) : null;
+    if (rotateRivals && !lineup) return;
     this._leaveSoloMatch('custom');
     this.ui.preselectHero(game.heroKeys[0]);
     this.ui.selectedCulture = game.culture;
