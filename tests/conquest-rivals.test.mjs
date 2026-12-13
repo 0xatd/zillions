@@ -5,7 +5,7 @@ import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { nextRivals } from '../src/conquest-rivals.js';
 import { conquestRoster } from '../src/conquest.js';
-import { castInLane } from '../src/conquest-combat-ai.js';
+import { castInLane, chooseLaneUpgrade } from '../src/conquest-combat-ai.js';
 import { abilityCooldown } from '../src/hero-abilities.js';
 import { buildShareReplay, replayShare } from '../src/share-replay.js';
 import { stateHash } from '../src/lockstep-hash.js';
@@ -165,5 +165,51 @@ test('support orders never mark the exact location of an invisible teammate', ()
     for (const order of laneOrders(g, 0, [rival])) {
       assert.ok(order.x !== ally.x || order.z !== ally.z, key);
     }
+  }
+});
+
+test('every field AI spends legal points and keeps room for signature and finisher upgrades', () => {
+  for (const key of Object.keys(HEROES)) {
+    for (const difficulty of ['casual', 'normal', 'brutal']) {
+      const g = start([key, 'sniper', 'tiger', 'turtle']), h = g.hero;
+      const msg = key + ' ' + difficulty;
+      for (let level = 1; level <= 10; level++) {
+        h.level = level;
+        g._refreshHeroDerived(h);
+        const choice = chooseLaneUpgrade(g, h, difficulty);
+        if (!h.skillPoints) {
+          assert.ok(!choice, msg);
+          continue;
+        }
+        assert.ok(choice && choice.rank < choice.max && (!choice.requiredLevel || choice.requiredLevel <= level), msg);
+        g.exec({ t:'heroUpgrade', p:0, key:choice.key });
+        assert.equal(h.upgrades[choice.key], choice.rank + 1, msg);
+        assert.equal(h.skillPoints, 0, msg);
+      }
+      if (h.def.legacyUpgrades) {
+        assert.ok(h.upgrades.ult >= 2, msg);
+        if (difficulty !== 'brutal') assert.ok(Object.values(h.upgrades).every(r => r >= 2), msg);
+      } else {
+        assert.deepEqual(Object.values(h.upgrades), [2, 2, 2, 2], msg);
+      }
+    }
+  }
+});
+
+test('Brutal buys an available finisher while Normal spreads the early points', () => {
+  for (const mode of ['normal', 'brutal']) {
+    const g = start(['turtle', 'sniper', 'tiger', 'axe']);
+    const hero = g.hero, plan = [];
+    for (let level = 2; level <= 6; level++) {
+      hero.level = level;
+      g._refreshHeroDerived(hero);
+      const choice = chooseLaneUpgrade(g, hero, mode);
+      plan.push(choice.key);
+      g.exec({ t:'heroUpgrade', p:0, key:choice.key });
+    }
+    assert.equal(plan[0], 'ult');
+    assert.equal(plan[4], 'ult');
+    if (mode === 'normal') assert.equal(new Set(plan.slice(0, 4)).size, 4);
+    else assert.equal(plan[2], 'ult');
   }
 });

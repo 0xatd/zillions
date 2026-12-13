@@ -5,6 +5,25 @@ import { unitSeat } from './castle-rival-combat.js';
 
 const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 
+// In the old first-choice order a veteran could spend all nine points
+// before reaching the branch shared by the signature and finisher.
+export function chooseLaneUpgrade(game, hero, difficulty) {
+  if (!hero.skillPoints || hero.dead) return null;
+  const available = game.heroUpgradeChoices(hero).filter(c => c.rank < c.max && hero.level >= (c.requiredLevel || 1));
+  if (available.length < 2) return available[0] || null;
+  // Three-active kits save their finisher in slot 2. Four-active kits
+  // save it in slot 3. Normal develops each branch before specializing.
+  const finish = hero.def.abilities[3].passive ? 'ult' : 'passive2';
+  const priority = hero.def.legacyUpgrades
+    ? ['ult', 'passive2', 'passive1', 'aura']
+    : [finish, 'aura', 'passive1', finish === 'ult' ? 'passive2' : 'ult'];
+  return available.sort((a, b) => {
+    if (difficulty !== 'brutal' && a.rank !== b.rank) return a.rank - b.rank;
+    if (difficulty === 'casual') return 0;
+    return priority.indexOf(a.key) - priority.indexOf(b.key);
+  })[0];
+}
+
 // Decide from local sight. Resolve the same targets, cooldowns and mana
 // costs as the player and submit at most one spell on this decision tick.
 export function castInLane(game, hero, difficulty, allies, nearby, order) {

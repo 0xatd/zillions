@@ -1,6 +1,6 @@
 import { fieldOrderBlock, FIELD_COST } from './field-orders.js';
 import { commandCastleComputer } from './castle-computer.js';
-import { castInLane } from './conquest-combat-ai.js';
+import { castInLane, chooseLaneUpgrade } from './conquest-combat-ai.js';
 import { unitBuffMod } from './combat-buffs.js';
 import { TROOP_VISION_RADIUS, HERO_VISION_RADIUS, fogVisionSources, visibleInFog } from './fog-of-war.js';
 import { LANE_Z } from './lane-test.js';
@@ -172,10 +172,8 @@ function commandConquestComputer(game, seat) {
   const homeThreat = foes.some(u => Math.hypot(u.x - home.cx, u.z - home.cz) < 13);
   if (difficulty !== 'casual' || hero.level >= 3) buy(game, seat, ['camp_militia'], homeThreat);
   if (difficulty !== 'casual') planFieldOrder(game, seat, allies, homeThreat, home, order);
-  if (hero.skillPoints > 0) {
-    const choice = game.heroUpgradeChoices(hero).find(item => item.rank < item.max && hero.level >= (item.requiredLevel || 1));
-    if (choice) order({ t: 'heroUpgrade', key: choice.key });
-  }
+  const choice = chooseLaneUpgrade(game, hero, difficulty);
+  if (choice) order({ t: 'heroUpgrade', key: choice.key });
 
   if (unitBuffMod(hero, 'stun') || hero.spells?.effects.some(e => e.channel)) return;
   const nearby = [...foes, ...game.zombies].filter(u => !u.dead && distance(hero, u) < 10)
