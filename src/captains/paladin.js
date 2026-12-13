@@ -166,7 +166,8 @@ function dawnblade(rig) {
   before.push(q=>{
     const {skill,cast,spell,might}=q;
     fuller.scale.setScalar(might||skill==='gods_strength'&&spell>.42 ? 1 : .001);
-    mallet.scale.setScalar(.001+(skill==='storm_hammer'?ease(.998,.831,cast)*ease(.491,.612,cast):0));
+    // Let the support hand clear the brim before the hammer forms.
+    mallet.scale.setScalar(.001+(skill==='storm_hammer'?ease(.871,.727,cast)*ease(.491,.612,cast):0));
   });
   right.rest={x:-1.555,y:.94,z:.103,height:.183,width:.794,depth:-.591};
 }
@@ -183,23 +184,28 @@ function cleave(rig){
     const hammer=thrower*ease(.77,.512,q.cast);
     body.position.y-=.049*wind+.074*strike+.023*follow-.062*power+.041*hammer;
     pelvis.position.y=body.position.y;
+    const intent=Math.min(1,wind+strike+follow+spell);
+    body.rotation.x*=1-.76*intent;
+    body.rotation.z*=1-.72*intent;
+    body.rotation.y*=1-.74*intent;
+    head.rotation.x+=.121*step*intent;
     body.rotation.y+=.129-.817*wind+.428*strike+.297*follow+.153*thrower-.698*hammer;
-    body.rotation.x+=.061-.207*wind+.113*strike-.139*shout-.196*power-.081*thrower+.214*hammer;
+    body.rotation.x+=.061-.207*wind+.084*strike-.139*shout-.109*power-.081*thrower+.214*hammer;
     head.rotation.y-=.864*body.rotation.y;
     head.rotation.x-=.111-.128*strike+.101*shout+.113*hammer;
     right.elbow.set(-.96,-.573+.248*wind,-.241);
-    left.elbow.set(1.106,-.693+.181*strike,.364-.587*thrower);
+    left.elbow.set(1.106,-.693+.181*strike-.412*thrower,.567-1.66*thrower+.137*power);
     reach(right.hand,
       -.262-.213*wind+.225*strike+.398*follow-.341*free+.031*walk,
-      1.106+.027*breath+.127*wind+.098*strike+.024*follow-.137*free+.179*power-.078*walk,
-      .591-.189*wind+.219*strike-.128*follow-.231*free+.062*power+.033*step,
+      1.106+.027*breath+.127*wind+.098*strike+.024*follow-.137*free+.226*power-.078*walk*(1-intent),
+      .626-.193*wind+.236*strike-.013*follow-.261*free+.128*power+.033*step,
       .342+.684*wind+1.304*strike+.36*follow+.048*walk-.314*power,
       -.183-.831*wind+.284*strike+.821*follow-.154*free-.111*walk,
       .682-.255*wind-.621*strike-.194*follow-.338*free-.682*power);
     reach(left.hand,
-      .595-.279*hammer-.551*shout,
-      1.248+.057*breath+.439*thrower-.289*hammer+.107*shout,
-      .329+.493*hammer+.037*shout,
+      .617-.298*hammer-.573*shout-.036*(thrower-hammer),
+      1.248+.057*breath+.36*thrower-.21*hammer+.107*shout,
+      .414+.411*hammer-.048*shout,
       -.588*thrower+1.591*hammer-.819*hammer*ease(.495,.329,q.cast),
       -.137*thrower-.627*shout,.447*shout+.325*hammer);
     support(free);

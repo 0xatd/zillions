@@ -283,10 +283,17 @@ function stance({body,pelvis,head,before,right,left}) {
     const free=toss+focus;
     body.position.y-=.091*aim+.078*toss;
     pelvis.position.y=body.position.y;
+    // Keep the front shoulder under the supporting palm as the body
+    // rocks back. The eyes and both grips then travel as one.
+    body.rotation.y*=1-.854*aim;
+    body.rotation.z*=1-.78*aim-.541*toss-.351*Math.sin(Math.PI*aim);
+    body.rotation.x+=.198*q.hurt*(toss+aim);
+    head.rotation.y*=1-.854*aim;
+    head.rotation.z*=1-.78*aim;
     body.rotation.y-=.158+.591*aim+.33*toss;
     body.rotation.x+=.053+.088*aim-.129*recoil-.1*toss-.173*step*aim;
     body.position.z-=.037*heavy;
-    body.rotation.z+=.059*walk*aim;
+    body.rotation.z+=.011*walk*aim;
     head.rotation.x+=.113*step*aim;
     head.rotation.y-=.889*body.rotation.y;
     head.rotation.x-=.11-.052*aim-.104*focus*surge;
@@ -294,19 +301,19 @@ function stance({body,pelvis,head,before,right,left}) {
     eye.copy(sightLine.position).applyQuaternion(head.quaternion).add(head.position)
       .applyQuaternion(body.quaternion).add(body.position);
     right.elbow.set(-.947,-.641+.436*aim,-.181);
-    left.elbow.set(.331+.693*focus,-.96+.445*focus,-.173-.295*focus);
+    left.elbow.set(.331+.693*focus+.703*toss,-.96+.445*focus+.324*toss,-.173-.295*focus-.644*toss);
     reach(right.hand,
-      mix(-.286-.065*walk,eye.x,aim)-.146*free-.061*recoil,
+      mix(-.286-.065*walk,eye.x,aim)-.146*free-.036*recoil,
       mix(.969+.036*breath-.084*walk,eye.y-.24,aim)-.121*toss+.008*recoil-.093*focus,
-      mix(.291-.076*walk,eye.z+.041,aim)+.077*recoil+.021*step*(1-aim),
+      mix(.291-.076*walk,eye.z+.061,aim)+.054*recoil+.021*step*(1-aim),
       mix(-.164+.134*step+.051*walk,0,aim)-.191*recoil+.587*toss+.116*focus,
       mix(.723+.151*walk,0,aim)-.749*toss-.184*focus,
       mix(.297-.087*walk,0,aim)+.16*toss);
     support.set(.044,-.006,.447).applyQuaternion(right.hand.quaternion).add(right.hand.position);
     reach(left.hand,
-      mix(support.x,.617-.243*surge*toss,toss),
+      mix(support.x,.577-.191*surge*toss,toss),
       mix(support.y,1.522-.271*surge*toss,toss),
-      mix(support.z,.377+.37*surge*toss,toss),
+      mix(support.z,.421+.321*surge*toss,toss),
       mix(Math.PI/2+right.hand.rotation.x,-.937+.637*surge,toss),
       mix(right.hand.rotation.y,-.61,toss),mix(.094,.289,toss));
     if(focus>0) {

@@ -594,6 +594,14 @@ test('Osric tips the brim without flipping the wrist and clears his face on the 
     assert.ok(fore.scale.y<1.02);
     if(frame===4) assert.ok(point(actor,'socket_muzzle').y>held.y+.21);
   }
+  // Start moving through the release without separating either hand.
+  for(let frame=0;frame<18;frame++){
+    const t=frame/60;
+    actor.pose({skill:'meridian',recovery:1-t/.31,move:1,time:t,phase:.885+1.91*t});
+    const rest=part(actor,'weapon').localToWorld(new THREE.Vector3(.044,-.006,.447));
+    assert.ok(rest.distanceTo(point(actor,'hand_l'))<1e-6);
+    assert.ok(fore.scale.y<1.01);
+  }
   dispose(actor.node);
 });
 
@@ -835,6 +843,15 @@ test('Aldren keeps his support grip through the sweep and opens it for a hammer'
   }
   model.pose({cast:.57,skill:'warcry'});
   assert.ok(part(model,'shout').scale.y > .8);
+  for(let i=1;i<=12;i++){
+    model.pose({cast:1-i/27.6,skill:'storm_hammer',move:1,phase:i/30+.875});
+    const hammer=part(model,'storm_hammer');
+    if(i===3)assert.ok(hammer.scale.x<.01);
+    if(hammer.scale.x>.1){
+      const edge=hammer.localToWorld(new THREE.Vector3(-.223,.372,0));
+      assert.ok(edge.distanceTo(point(model,'head'))>.3);
+    }
+  }
   model.pose({cast:.65,skill:'storm_hammer'});
   assert.ok(support().distanceTo(point(model,'hand_l')) > .67);
   assert.ok(part(model,'storm_hammer').scale.x > .96);
