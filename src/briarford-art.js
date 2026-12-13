@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { courtyards, groundContact } from './briarford-ground.js';
 import { fieldCondition } from './field-combat-art.js';
 import { bannerInk } from './conquest-hud.js';
 import { battleRole, SIDE_NAMES } from './briarford.js';
@@ -321,7 +322,7 @@ export function syncBriarford(app, t) {
   const { sites } = app.game.conquest, team = app.myPlayer >> 1;
   if (!app.fieldArt) {
     const root = new THREE.Group(), posts = sites.map(site => makeStandard(site, app.map));
-    root.add(verge(app.map), ...posts.map(post => post.group));
+    root.add(courtyards(app.map), verge(app.map), ...posts.map(post => post.group));
     app.scene.add(root);
     app.fieldArt = {root, posts};
   }
@@ -393,6 +394,7 @@ export function heroTags(app, canSee) {
   const field = app.fieldArt;
   if (!field) return;
   const { game, camera, map } = app;
+  groundContact(app, canSee);
   showStandards(app, canSee);
   if (!field.tags) {
     field.point = new THREE.Vector3();

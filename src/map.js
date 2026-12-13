@@ -357,7 +357,9 @@ export class GameMap extends TerrainField {
     group.add(buildCliffCrown(this, tileCH));
 
     // Water plane above sunken tiles.
-    const waterGeo = new THREE.PlaneGeometry(N, N);
+    // From Briarford's Keeps the camera can see beyond the offshore tiles.
+    const extent = this.theme?.conquest ? N * 3 : N;
+    const waterGeo = new THREE.PlaneGeometry(extent, extent);
     const waterMat = waterMaterial(this);
     const water = new THREE.Mesh(waterGeo, waterMat);
     water.rotation.x = -Math.PI / 2;

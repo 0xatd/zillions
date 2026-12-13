@@ -2110,6 +2110,8 @@ class App {
   // four. Falls back to a plain ring if the plan is not known yet.
   _syncCommanderPlazas(){
     if(this.plaza){this.scene.remove(this.plaza);this._disposeObject3D(this.plaza);}
+    // Briarford has one stone court per Keep, shared by its commanders.
+    if (this.game.conquest) { this.plaza = null; return; }
     this.plaza=new THREE.Group();
     this.game.commanderBases.forEach((b,p)=>{
       const site=this.map.sites[b.site];
@@ -12506,7 +12508,8 @@ class App {
         }
       `,
     });
-    const geometry = new THREE.PlaneGeometry(size, size);
+    const coverage = this.game.conquest ? size * 3 : size;
+    const geometry = new THREE.PlaneGeometry(coverage, coverage);
     geometry.rotateX(-Math.PI / 2);
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(size / 2, 0.04, size / 2);
