@@ -420,9 +420,18 @@ export function updateSpells(g,h,dt,impacts=null) {
   for(const e of s.effects) {
     if (e.kind === 'redeploy' && (h.stunT > 0 || unitBuffMod(h, 'root'))) continue;
     if (e.channel && (h.dead || h.mx || h.mz || h.moving || h.orderKind === 'move' || h.dodgeT > 0 || (g.castleRelations && unitBuffMod(h, 'stun')) || tauntTarget(g, h))) continue;
-    // Spend only the portion of this tick after the wind-up ends.
-    let activeDt=dt;
-    if(e.delay>0){const delay=e.delay;e.delay=Math.max(0,delay-dt);activeDt=Math.max(0,dt-delay);if(!activeDt){keep.push(e);continue;}}
+    // An instant strike can land exactly on the boundary. A lingering
+    // field opens there too, but its first damage accrues on the next step.
+    let activeDt = dt;
+    if (e.delay > 0) {
+      const delay = e.delay;
+      e.delay = tickCombatTimer(delay, dt, g.conquest);
+      activeDt = tickCombatTimer(dt, delay, g.conquest);
+      if (g.conquest ? e.delay > 0 : !activeDt) {
+        keep.push(e);
+        continue;
+      }
+    }
     if (g.conquest && !e.opened && (e.key === 'shrapnel' || e.key === 'dread_well' || e.key === 'compression_well')) {
       // At 30 Hz, the first active slice can be too small to change the remaining duration.
       e.opened = true;
