@@ -411,3 +411,29 @@ test('Aldren keeps his support grip through the sweep and opens it for a hammer'
   assert.ok(part(model,'gilded_fuller').scale.x > .9);
   dispose(model.node);
 });
+
+test('Brann heaves and lands with both hands, turns once, then recovers', () => {
+  const model=briarfordUnit({hero:true,key:'axe'});
+  const blade=part(model,'weapon');
+  for(const q of [{},{move:.81,phase:.28},{charge:.61},{charge:1},{recovery:.4},
+    {cast:.77,skill:'culling_blade'}, {cast:.438,skill:'culling_blade'},
+    {cast:.51,skill:'counter_helix'}]) {
+    model.pose(q);
+    const grip=blade.localToWorld(new THREE.Vector3(0,-.311,0));
+    assert.ok(grip.distanceTo(point(model,'hand_l')) < 1e-5);
+    if(q.cast===.438 || q.charge===1) assert.ok(point(model,'socket_muzzle').z > 1.86);
+  }
+  const look=()=>part(model,'head').getWorldDirection(new THREE.Vector3()).z;
+  assert.ok(look() < -.9);
+  model.pose({cast:.51,skill:'counter_helix',reduced:true});
+  assert.ok(look() > .85);
+  model.pose({skill:'berserkers_call',cast:.57,victories:2});
+  assert.ok(part(model,'shout').scale.y > .9);
+  assert.equal(part(model,'victory_l_2').scale.x,1);
+  assert.ok(part(model,'victory_l_3').scale.x < .01);
+  model.pose({skill:'battle_hunger',cast:.57});
+  assert.ok(point(model,'socket_ability').z > .73);
+  model.pose();
+  assert.ok(look() > .9);
+  dispose(model.node);
+});
