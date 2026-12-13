@@ -36,7 +36,8 @@ import { buildCardHtml, BUILD_VERBS } from './build-panel.js';
 import { commandButtonsHtml, normalizeCommandActions, unitGridHtml } from './hud-commands.js';
 import { constructionPercent, constructionTimeLeft } from './plot-presentation.js';
 import { publicRoomAction, publicRoomSetup } from './lobby-reliability.js';
-import { bindQuickCast, fieldHint, markQuickCast } from './field-casting.js';
+import { bindQuickCast } from './field-casting.js';
+import { createSpellBar } from './spell-bar.js';
 import { combatTarget, spellManaCost } from './hero-spells.js';
 import { heroAbilities, heroAbilityEntries, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
 import { CHAPTER_CULTURES, recruitmentAllowed, CHAPTER_ROSTER_LIMIT, CHAPTER_LEADERS, CHAPTER_COLORS, CHAPTER_EMBLEMS, chapterIdentity, chapterFounder, chapterCities, conquestCount, leaderAvailable, leaderRecord } from './chapter.js';
@@ -921,6 +922,7 @@ export class UI {
       return;
     }
     if (ov) ov.classList.remove('hidden');
+    this._spellBar?.dismiss();
     const screen = this.nav.screen();
     this._lastScreen = screen || name;
     this._paintScreen(screen);
@@ -2698,6 +2700,8 @@ export class UI {
   }
 
   hideMatchChrome() {
+    this._spellBar?.dispose();
+    this._spellBar = null;
     this.root.classList.remove('conquest-match');
     this.conquestDeck?.field?.menu.remove();
     this.conquestDeck?.orders.remove();
@@ -3280,6 +3284,10 @@ export class UI {
     face.innerHTML = game.conquest ? '' : character && !character.chapterLeader ? klass.icon : PORTRAITS[d.key] ? `<img src="${PORTRAITS[d.key]}" loading="lazy" decoding="async" onerror="this.parentElement.textContent='${d.icon}'" alt="">` : d.icon;
     this.root.querySelector('#a-name').textContent = character ? (character.chapterLeader ? character.name : `${character.name} · ${klass.name}`) : d.name;
     const big = this.root.querySelector('#bigaction');
+    this._spellBar?.dispose();
+    this._abilitySlotMarkup = null;
+    this._spellBar = game.conquest ? createSpellBar(this, h) : null;
+    if (game.conquest) this._bigMode = 'cast';
     bindQuickCast(this, h, !!game.conquest);
     this.root.querySelector('#ability-slots').onclick = e => {
       const button = e.target.closest('[data-ability-slot]');
@@ -3291,12 +3299,11 @@ export class UI {
     };
     // Play Solo can leave the cursor where this ability appears. Only
     // deliberate pointer movement should reveal the full hero description.
-    big.onpointermove = (e) => {
+    big.onpointermove = game.conquest ? null : (e) => {
       if (this._bigMode === 'found' || e.pointerType === 'touch' || (!e.movementX && !e.movementY)) return;
       if (!this.tooltip.classList.contains('hidden')) { this._moveTip(e); return; }
       const hh = this._game ? this._game.heroes[this._p] : null;
-      if (hh) this._showTip(e, this._heroTip(heroCopy(hh.def, this._hudCharacter))
-        + (game.conquest ? '<p>' + escapeHtml(fieldHint(hh,0)) + '</p>' : ''));
+      if (hh) this._showTip(e, this._heroTip(heroCopy(hh.def, this._hudCharacter)));
     };
     big.onpointerleave = () => this._hideTip();
     this._game = game;
@@ -4081,62 +4088,64 @@ export class UI {
 
       this._updateUpgradePanel(game, h);
 
-      const slots = q('#ability-slots');
-      const foundingWithKit = founding && !game.castleCapture && !instantTownClaim && !!h.def.abilities;
-      slots.closest('.hud-actions')?.classList.toggle('founding-with-kit', foundingWithKit);
-      slots.hidden = false;
-      const slotMarkup = heroAbilityEntries(h.def).map(({ ability, slot, position }) => {
-        if (!ability || (slot === 0 && !foundingWithKit)) return '';
-        const locked = !heroAbilityUnlocked(h, slot);
-        const requirement = locked ? `Level ${abilityRequiredLevel(ability)}` : '';
-        if (ability.passive) {
-          if (!h.def.abilitySlots || position >= 4) return '';
-          return `<button type="button" disabled class="hud-ability hud-passive" aria-label="${escapeHtml(ability.name + ', passive')}" title="${escapeHtml(ability.desc || '')}">${abilityGlyph(ability)}<span class="hud-ability-name">${escapeHtml(ability.name)}</span><span class="hud-ability-meta">${requirement || 'Passive'}</span></button>`;
-        }
-        const label = abilityKeyLabel(this._binds || loadBinds(), position);
-        const cd = abilityCooldown(h, slot);
-        const aiming = ability.key === 'assassinate' && h.spells?.effects?.some(effect => effect.key === ability.key && effect.delay > 0);
-        const charge=h.spells?.charges?.[slot];
-        const empty=charge?.count===0;
-        const noMana=(h.spells?.mana ?? h.def.mana ?? 0)<spellManaCost(h,slot);
-        return `<button class="hud-ability${position >= 4 ? ' hud-secondary-ability' : ''}" data-ability-slot="${slot}" ${h.dead || locked || cd > 0 || empty || noMana ? 'disabled' : ''} aria-label="${escapeHtml(ability.name)}" title="${escapeHtml(`${ability.name} — ${ability.desc || ''}`)}"><kbd>${label}</kbd>${abilityGlyph(ability)}<span class="hud-ability-name">${escapeHtml(ability.name)}</span><small>${requirement || (aiming ? 'Aiming' : noMana ? 'Low mana' : empty ? Math.ceil(charge.t)+'s' : cd > 0 ? Math.ceil(cd) + 's' : '')}</small></button>`;
-      }).join('');
-      if (this._abilitySlotMarkup !== slotMarkup) {
-        this._abilitySlotMarkup = slotMarkup;
-        slots.innerHTML = slotMarkup;
-        if (game.conquest) for (const button of slots.querySelectorAll('[data-ability-slot]')) {
-          const slot = Number(button.dataset.abilitySlot);
-          markQuickCast(button,h,slot);
-        }
-      }
-
-      // The one big contextual button: found the city, or cast the signature ability.
-      const big = q('#bigaction');
-      const ab = h.def.ability;
-      if (founding && !game.castleCapture && !instantTownClaim) {
-        this._bigMode = 'found';
-        const index = claimSiteIndex(game.map.sites, h);
-        this._claimIndex = index;
-        const site = game.map.sites[index];
-        const note = game.map.referenceStudy && game.castlePlanVersion >= 1 && castleClaimNotes[site?.referenceId];
-        const occupied=index>=0 && game.commanderBases?.some(b=>b.site===index);
-        const title = occupied ? 'Already claimed' : note ? 'Claim ' + note[0] : site ? 'Found the city HERE' : 'Found the city — return to the flag';
-        big.removeAttribute('aria-label');
-        this._paintBig(big, 'bigaction bell' + (note ? ' fortress-claim' : ''), `<span class="btext">${escapeHtml(title)}<small>${escapeHtml(note ? note[1] : this._keyLabel('build'))}</small></span>`, h.dead || occupied || (!site && game.map.referenceStudy && game.castlePlanVersion >= 1));
-      } else {
-        this._bigMode = 'cast';
-        const cd = Math.max(0, h.abilCd);
-        const rank = abilityRank(h.level, h.upgrades);
-        const ultRank = (h.upgrades?.ult || 0);
-        big.setAttribute('aria-label', ab.name);
-        this._paintBig(big, 'bigaction cast' + (cd > 0 || h.dead ? ' cooling' : ' ready'), `<kbd>${this._keyLabel('ability1')}</kbd>${abilityGlyph(ab)}<span class="hud-ability-name">${escapeHtml(ab.name)}</span><span class="hud-ability-meta">${h.def.essenceCapacity ? `${h.spells?.essence || 0}/${h.def.essenceCapacity} essence` : ab.charges ? `${h.spells?.charges?.[0]?.count ?? ab.charges}/${ab.charges} charges` : !h.def.mana ? `Rank ${rank} · Ult ${ultRank}` : ''}</span>` +
-          (cd > 0 ? `<span class="bcd">${Math.ceil(cd)}</span>` : ''), h.dead || cd > 0 || h.spells?.charges?.[0]?.count===0 || (h.spells?.mana ?? h.def.mana ?? 0)<spellManaCost(h,0));
-      }
+      if (game.conquest) this._spellBar?.update(h);
+      else this._paintScenarioAbilities(game, h, founding, instantTownClaim);
     }
 
     // The last simulation step can emit a revival and defeat together.
     // The result screen has already cleared the battlefield at this point.
     if (!game.over) this._paintMessages(game, instantTownClaim && founding, p);
+  }
+
+  _paintScenarioAbilities(game, h, founding, instantTownClaim) {
+    const q = selector => this.root.querySelector(selector);
+    const slots = q('#ability-slots');
+    const foundingWithKit = founding && !game.castleCapture && !instantTownClaim && !!h.def.abilities;
+    slots.closest('.hud-actions')?.classList.toggle('founding-with-kit', foundingWithKit);
+    slots.hidden = false;
+    const slotMarkup = heroAbilityEntries(h.def).map(({ ability, slot, position }) => {
+      if (!ability || (slot === 0 && !foundingWithKit)) return '';
+      const locked = !heroAbilityUnlocked(h, slot);
+      const requirement = locked ? `Level ${abilityRequiredLevel(ability)}` : '';
+      if (ability.passive) {
+        if (!h.def.abilitySlots || position >= 4) return '';
+        return `<button type="button" disabled class="hud-ability hud-passive" aria-label="${escapeHtml(ability.name + ', passive')}" title="${escapeHtml(ability.desc || '')}">${abilityGlyph(ability)}<span class="hud-ability-name">${escapeHtml(ability.name)}</span><span class="hud-ability-meta">${requirement || 'Passive'}</span></button>`;
+      }
+      const label = abilityKeyLabel(this._binds || loadBinds(), position);
+      const cd = abilityCooldown(h, slot);
+      const aiming = ability.key === 'assassinate' && h.spells?.effects?.some(effect => effect.key === ability.key && effect.delay > 0);
+      const charge=h.spells?.charges?.[slot];
+      const empty=charge?.count===0;
+      const noMana=(h.spells?.mana ?? h.def.mana ?? 0)<spellManaCost(h,slot);
+      return `<button class="hud-ability${position >= 4 ? ' hud-secondary-ability' : ''}" data-ability-slot="${slot}" ${h.dead || locked || cd > 0 || empty || noMana ? 'disabled' : ''} aria-label="${escapeHtml(ability.name)}" title="${escapeHtml(`${ability.name} — ${ability.desc || ''}`)}"><kbd>${label}</kbd>${abilityGlyph(ability)}<span class="hud-ability-name">${escapeHtml(ability.name)}</span><small>${requirement || (aiming ? 'Aiming' : noMana ? 'Low mana' : empty ? Math.ceil(charge.t)+'s' : cd > 0 ? Math.ceil(cd) + 's' : '')}</small></button>`;
+    }).join('');
+    if (this._abilitySlotMarkup !== slotMarkup) {
+      this._abilitySlotMarkup = slotMarkup;
+      slots.innerHTML = slotMarkup;
+    }
+
+    // The one big contextual button: found the city, or cast the signature ability.
+    const big = q('#bigaction');
+    const ab = h.def.ability;
+    if (founding && !game.castleCapture && !instantTownClaim) {
+      this._bigMode = 'found';
+      const index = claimSiteIndex(game.map.sites, h);
+      this._claimIndex = index;
+      const site = game.map.sites[index];
+      const note = game.map.referenceStudy && game.castlePlanVersion >= 1 && castleClaimNotes[site?.referenceId];
+      const occupied=index>=0 && game.commanderBases?.some(b=>b.site===index);
+      const title = occupied ? 'Already claimed' : note ? 'Claim ' + note[0] : site ? 'Found the city HERE' : 'Found the city — return to the flag';
+      big.removeAttribute('aria-label');
+      this._paintBig(big, 'bigaction bell' + (note ? ' fortress-claim' : ''), `<span class="btext">${escapeHtml(title)}<small>${escapeHtml(note ? note[1] : this._keyLabel('build'))}</small></span>`, h.dead || occupied || (!site && game.map.referenceStudy && game.castlePlanVersion >= 1));
+    } else {
+      this._bigMode = 'cast';
+      const cd = Math.max(0, h.abilCd);
+      const rank = abilityRank(h.level, h.upgrades);
+      const ultRank = (h.upgrades?.ult || 0);
+      big.setAttribute('aria-label', ab.name);
+      this._paintBig(big, 'bigaction cast' + (cd > 0 || h.dead ? ' cooling' : ' ready'), `<kbd>${this._keyLabel('ability1')}</kbd>${abilityGlyph(ab)}<span class="hud-ability-name">${escapeHtml(ab.name)}</span><span class="hud-ability-meta">${h.def.essenceCapacity ? `${h.spells?.essence || 0}/${h.def.essenceCapacity} essence` : ab.charges ? `${h.spells?.charges?.[0]?.count ?? ab.charges}/${ab.charges} charges` : !h.def.mana ? `Rank ${rank} · Ult ${ultRank}` : ''}</span>` +
+        (cd > 0 ? `<span class="bcd">${Math.ceil(cd)}</span>` : ''), h.dead || cd > 0 || h.spells?.charges?.[0]?.count===0 || (h.spells?.mana ?? h.def.mana ?? 0)<spellManaCost(h,0));
+    }
   }
 
   _paintMessages(game, choosingTown, player = 0) {

@@ -76,6 +76,7 @@ export function bindQuickCast(ui, hero, enabled) {
 // The first button is persistent, other slots are rebuilt only on change.
 export function markQuickCast(button,hero,slot) {
   button.toggleAttribute('data-quick',isQuickCast(hero,slot));
+  if (button.dataset.spell) return; // The Conquest preview also handles touch and live cooldowns.
   const hint = fieldHint(hero,slot);
   if (hint) {
     button.setAttribute('aria-description',hint);

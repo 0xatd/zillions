@@ -403,6 +403,7 @@ class App {
         }
       },
       onCast: (slot = 0) => this.tryCast(slot),
+      pendingSpell: () => this.pendingAbility,
       onBotOpening: expected => {
         const opening = this._botOpening();
         if (!opening?.action || opening.action !== expected.action || opening.plot !== expected.plot) return;
