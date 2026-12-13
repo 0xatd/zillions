@@ -11784,7 +11784,12 @@ class App {
       x >= box.left && x <= box.right && y + 18 >= box.top && y - 18 <= box.bottom);
     const marker = heroIndicator(ndc, { width, height, inset, covered,
       distance: Math.hypot(h.x - this.focus.x, h.z - this.focus.z) });
-    this.ui.setHeroIndicator(marker);
+    // On a short screen the expanded picker can reach above the
+    // centerline. A horizontal marker must not cover its controls either.
+    const upgrade = this._hudInsetsCache.upgrade;
+    const overlaps = marker && upgrade && marker.y + 18 > upgrade.top
+      && marker.x + 72 > upgrade.left && marker.x - 72 < upgrade.right;
+    this.ui.setHeroIndicator(overlaps ? null : marker);
     const inView = Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z)) <= 1;
     this.ui.setHeroLocator(!marker && inView ? { x, y: Math.max(22, y) } : null);
   }
@@ -11800,14 +11805,19 @@ class App {
     // it the estimate would stick until the window resized. The class is read
     // (no layout) every frame; the boxes only on a cache miss.
     const barsUp = !this.ui.root.querySelector('#actionbar')?.classList.contains('hidden');
-    const size = `${window.innerWidth}x${window.innerHeight}|${barsUp ? 'bar' : 'nobar'}|${!!this.game?.conquest}`;
+    // The upgrade picker is positioned above the deck and does not
+    // increase the action bar's own height. Re-measure it on state changes.
+    const picker = this.game?.conquest ? this.ui.root.querySelector('#upgradepanel:not(.hidden)') : null;
+    const pickerState = picker ? (this.ui._upgradesOpen ? 'open' : 'prompt') : 'none';
+    const size = `${window.innerWidth}x${window.innerHeight}|${barsUp ? 'bar' : 'nobar'}|${!!this.game?.conquest}|${pickerState}`;
     if (this._hudInsetsCache?.size === size) return this._hudInsetsCache.inset;
     const height = window.innerHeight;
     const box = (id) => this.ui.root.querySelector(id)?.getBoundingClientRect();
     // Only HUD boxes anchored in the lower half of the viewport bound the
     // bottom lane: on phones the minimap sits top-right and must not count.
     const topbar = box('#topbar');
-    const bounds = [box('#actionbar'), box('#minimap-wrap'), topbar].filter(r => r?.height > 0);
+    const upgrade = picker?.getBoundingClientRect();
+    const bounds = [box('#actionbar'), box('#minimap-wrap'), topbar, upgrade].filter(r => r?.height > 0);
     const laneTop = bounds
       .filter((r) => r && r.height > 0 && r.top > height / 2)
       .reduce((top, r) => Math.min(top, r.top), height);
@@ -11815,8 +11825,10 @@ class App {
     const px = (name, fallback) => parseFloat(css.getPropertyValue(name)) || fallback;
     const estimate = height - Math.max(px('--command-height', 140), px('--minimap-size', 140)) - px('--command-gap', 12);
     const top = Math.max(this.game?.conquest ? (height < 480 ? 115 : 148) : 72, (topbar?.bottom || 0) + 20);
-    const inset = { top, left: 72, right: 72, bottom: (laneTop < height ? height - laneTop : estimate) + 24 };
-    this._hudInsetsCache = { size, inset, bounds };
+    const bottom = Math.max(laneTop < height ? height - laneTop : estimate,
+      upgrade?.height ? height - upgrade.top : 0);
+    const inset = { top, left: 72, right: 72, bottom: bottom + 24 };
+    this._hudInsetsCache = { size, inset, bounds, upgrade: upgrade?.height ? upgrade : null };
     return inset;
   }
 

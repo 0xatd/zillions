@@ -76,6 +76,16 @@ async function exercise(method) {
   },keys);
   await pad(14,14,0);
   assert.deepEqual(await orders(),[0,2,1]);
+  // Prime the live cache before an upgrade is unlocked. Panning away
+  // should never put the recenter button on top of the upgrade picker.
+  const checkUpgradeClearance=async () => {
+    const gap=await page.evaluate(()=>{
+      const panel=document.querySelector('#upgradepanel');
+      return panel.getBoundingClientRect().top - (innerHeight-__app._hudInsets().bottom);
+    });
+    assert.ok(gap>=18, 'The off-screen hero button overlaps upgrades by '+(18-gap)+'px');
+  };
+  await page.evaluate(()=>__app._hudInsets());
   const capture=await page.evaluate(()=>{
     const a=__app,g=a.game;
     for (let i=0;i<720 && !g.over && (g.conquest.sites[1].owner!==0 || !g.hero.skillPoints);i++) g.update(1/30);
@@ -84,6 +94,7 @@ async function exercise(method) {
     return [g.conquest.sites[1].owner,g.hero.level];
   });
   assert.deepEqual(capture,[0,2]);
+  await checkUpgradeClearance();
   const head=page.locator('.uphead');
   assert.match(await head.innerText(),/U.*Pad X/i);
   const captureState = await page.evaluate(()=>{
@@ -97,6 +108,7 @@ async function exercise(method) {
   const selected=()=>page.evaluate(()=>[...document.querySelectorAll('.upbtn:enabled')].indexOf(document.activeElement));
   if (method==='pad') {
     await pad(2);
+    await checkUpgradeClearance();
     assert.equal(await selected(),0);
     await pad(3); // Y still opens calls
     assert.equal(await head.getAttribute('aria-expanded'),'false');
