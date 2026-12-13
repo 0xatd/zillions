@@ -1,3 +1,4 @@
+import { silkScore, silkRelease, silkContact } from './field-silk-score.js';
 import { ravenScore, talonRelease, talonContact } from './field-blade-score.js';
 import { groveScore, thornRelease, thornContact } from './field-garden-score.js';
 import { ramScore, maulRelease, maulContact, shieldScore, swordRelease, swordContact } from './field-iron-score.js';
@@ -207,16 +208,10 @@ export const fieldScore = {
   },
   vesper: {
     chord: [392,494,740],
-    release(s) {
-      s.tone(0,.24,.077,493,528,.029);
-      s.tone(.026,.24,.062,733,776,.037);
-      s.tone(.064,.175,.04,1110,1160,.021);
-    },
-    contact(s) {
-      s.bell(0,.289,.064,734,1.51);
-      s.tone(.008,.128,.075,461,276);
-      s.wind(.004,.124,.083,3600,1100);
-    },
+    fixedPitch: true,
+    spells: silkScore,
+    release: silkRelease,
+    contact: silkContact,
   },
   kesh: {
     chord: [131,196,311],

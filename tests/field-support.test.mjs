@@ -184,3 +184,20 @@ test('four simultaneous groves fit without suppressing the last cast, and hidden
   assert.ok(light.count<light.position.count*.84);
   assert.equal(app._fieldMagic.queue.length,8);
 });
+
+test('a heal reads as a plus from above with both arms equally visible', () => {
+  const {app,hero,send,draw}=fixture('rowan',0,true);
+  send({type:'brewzone',x:21,z:18,abilityKey:'heartwood',slot:2,
+    recipients:[{id:hero.id,x:21,z:18,heal:35}]});
+  draw();
+  const {count,position,color}=app._fieldMagic.strokes.ink;
+  const horizontal=[],vertical=[];
+  for (let i=0;i<count;i++) {
+    if (color.getY(i)<.75) continue;
+    horizontal.push(position.getX(i));
+    vertical.push(position.getY(i)*.63-position.getZ(i)*.78);
+  }
+  const span=values=>Math.max(...values)-Math.min(...values);
+  assert.ok(span(horizontal)>.48);
+  assert.ok(Math.abs(span(horizontal)-span(vertical))<.015);
+});
