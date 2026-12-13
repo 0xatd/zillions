@@ -1643,7 +1643,16 @@ class App {
     if (this._customBattle && !this._seedRun && !snap && mp?.role !== 'spectator' && !level.conquest) {
       try { localStorage.setItem('zillions:last-custom-map', mode + '-' + levelId); } catch {}
     }
-    if (practice) this._practice = mountPractice(this);
+    // A launch button can sit inside the scrolling margin. Absorb mouse
+    // movement through the loading screen before the first live frame.
+    if (level.conquest) (this._heroEdge ||= new HeroCameraEdge()).commit(this._pointer);
+    if (practice) {
+      this._practice = mountPractice(this);
+      // Give players time to read Start and Refill before pressing them.
+      this.ui.root.querySelector('#hero-practice').addEventListener('pointermove', e => {
+        this._heroEdge.commit({ x:e.clientX, y:e.clientY, in:true });
+      });
+    }
     this._netClockLast = performance.now();
     this.acc = 0;
     } catch (error) {
@@ -11333,15 +11342,17 @@ class App {
         coarse: !!window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches,
       }),
     });
-    window.addEventListener('pointerdown', () => {
+    window.addEventListener('pointerdown', (e) => {
       if (this._padCast) this._cancelAim();
       this._heroPad?.reset();
       this._padActive = false;
-    },true);
-    cv.addEventListener('pointerdown', (e) => {
-      if (this.game?.conquest && !this.replay) {
+      // A HUD press, like a field order, holds its spot until the
+      // pointer moves away. The exposed rim still pans normally.
+      if (this.game?.conquest && !this.replay && (e.target === cv || e.target.closest?.('button'))) {
         (this._heroEdge ||= new HeroCameraEdge()).commit({ x:e.clientX, y:e.clientY, in:true });
       }
+    },true);
+    cv.addEventListener('pointerdown', (e) => {
       if (this.replay && this.replay.follow === false && (e.button === 2 || e.button === 1)) {
         this._replayDrag = { x: e.clientX, y: e.clientY, dx: 0, dy: 0, id: e.pointerId };
         return;

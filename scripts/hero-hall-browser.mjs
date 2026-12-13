@@ -5,6 +5,7 @@ import { chromium } from 'playwright';
 import { startReviewServer } from './playability-static-server.mjs';
 import { bannerName } from '../src/briarford.js';
 import { HEROES } from '../src/config.js';
+import { LOCK_MARGIN } from '../src/pointer-lock.js';
 
 const server = await startReviewServer();
 const browser = await chromium.launch({ executablePath:process.env.CHROME_PATH,
@@ -83,14 +84,28 @@ try {
   // visible opponent even on a CPU renderer. No changed stats or units.
   await page.evaluate(() => {
     __app.renderer.setAnimationLoop(null);
-    __app.setFeel({ ...__app.feel(), lockMouse:false });
+    __app.setFeel({ ...__app.feel(), lockMouse:false, edgePan:true });
   });
   await page.click('#a-explore');
   await page.click('#hall-roster [data-hero=kesh]');
+  // The Practice button is in the bottom scrolling band in landscape.
+  await page.setViewportSize({ width:844, height:390 });
   await page.click('#hall-practice');
   await page.waitForFunction(() => window.__app?.game?.conquest && !__app._startLock && !__app._preparingBattlefield);
   const draw = () => page.evaluate(() => __app.frame());
-  await draw();
+  const dwell = async (pinned, label) => {
+    const nearEdge = await page.evaluate(margin => {
+      const p = __app._pointer;
+      return p?.in && Math.min(p.x, p.y, innerWidth - p.x, innerHeight - p.y) < margin;
+    }, LOCK_MARGIN);
+    assert.ok(nearEdge, label + ' must exercise edge panning');
+    await draw();
+    await page.waitForTimeout(180); // exceed the camera's 125 ms grace period
+    await draw();
+    assert.equal(await page.evaluate(() => __app._cameraPinned), pinned, label);
+  };
+  await dwell(true, 'entering Practice keeps the hero in view');
+  await page.setViewportSize({ width:1440, height:900 });
   const practice = await page.evaluate(() => {
     const { game } = __app;
     return { level:game.hero.level, key:game.hero.key, log:game.inputLog, network:__app.netMode };
@@ -108,6 +123,20 @@ try {
   assert.equal(ready.steps,0);
   assert.equal(ready.waiting,true);
   assert.equal(ready.guards,8);
+  // On desktop the same issue can occur at the top edge.
+  await page.click('.speed[data-s="1"]');
+  await dwell(true, 'pressing a toolbar button');
+  await page.hover('#practice-run');
+  await dwell(true, 'reading the Start tooltip');
+  await page.click('#practice-run');
+  await dwell(true, 'clicking Start');
+  assert.ok((await readyState()).steps > 0);
+  await page.mouse.move(1438,350);
+  await dwell(false, 'moving to the rim still pans');
+  await page.click('#practice-run');
+  await page.waitForFunction(() => __app._practice?.waiting && !__app._startLock);
+  await dwell(true, 'Retry pins the fresh hero');
+  assert.deepEqual(await readyState(),ready);
   await shot('practice');
   await page.keyboard.press('u');
   const upgrade = page.locator('#upgradepanel .upbtn');
