@@ -4860,10 +4860,11 @@ export class Game {
     h._summonId = null;
   }
 
-  // Shorten a formation offset along its own ray. Never cross a wall or
-  // put a spirit on the far bank just because the endpoint is walkable.
-  _fieldSummonPoint(origin, x, z) {
-    for (let scale = 1; scale >= .25; scale -= .25) {
+  // Shorten recoil or a formation offset along its own ray. Never cross
+  // a wall just because the endpoint beyond it is walkable.
+  _clearFieldOffset(origin, x, z, steps = 4) {
+    for (let i = steps; i > 0; i--) {
+      const scale = i / steps;
       const sx = simulationCoordinate(origin.x + scale * (x - origin.x));
       const sz = simulationCoordinate(origin.z + scale * (z - origin.z));
       if (this.clearStride(origin, sx, sz)) return [sx, sz];
@@ -4872,7 +4873,7 @@ export class Game {
   }
 
   _spawnSentinel(h, stats, x, z) {
-    if (this.conquest) [x, z] = this._fieldSummonPoint(h, x, z);
+    if (this.conquest) [x, z] = this._clearFieldOffset(h, x, z);
     const u = this._spawnUnit('aaron_spirit', x, z, null,this.heroes.indexOf(h));
     const hp = Math.max(1, Math.round(stats.hp));
     const dmg = Math.max(1, Math.round(stats.dmg));
@@ -4905,7 +4906,7 @@ export class Game {
     for (let index = 0; index < count; index++) {
       const angle = 2 * Math.PI * index / count;
       const sx = x + Math.cos(angle) * 1.1, sz = z + Math.sin(angle) * 1.1;
-      const spawn = this.conquest ? this._fieldSummonPoint({x, z}, sx, sz)
+      const spawn = this.conquest ? this._clearFieldOffset({x, z}, sx, sz)
         : this._safeTile(sx, sz) && this._walkLine(x, z, sx, sz) ? [sx, sz] : [x, z];
       const unit = this._spawnUnit('ranger', spawn[0], spawn[1], null, seat);
       unit.squadId = squadId;
@@ -4929,7 +4930,7 @@ export class Game {
     const ab = heroAbility(h.def, slot);
     if (!ab || ab.passive || !heroAbilityUnlocked(h, slot)) return;
     if (ab.spell) { if (!castSpell(this,h,slot,input)) this.emit({type:'deny'}); else cancelHeroAttack(h); return; }
-    if (!ab.cast || (ab.cast === 'grenade' && unitBuffMod(h, 'root'))) return;
+    if (!ab.cast || (ab.cast === 'grenade' && (unitBuffMod(h, 'root') || (this.conquest && h.dodgeT > 0)))) return;
     if (abilityCooldown(h, slot) > 0) { this.emit({ type: 'deny' }); return; }
     const ranked = !!h.def.abilities;
     const r = ranked ? spellRank(h, slot) : abilityRank(h.level, h.upgrades) - 1;
@@ -4968,10 +4969,11 @@ export class Game {
         break;
       }
       case 'grenade': {
-        // Concussion grenade ahead + a small hop back (Sniper's scepter trick).
+        // Vault recoils against the original facing while the charge pushes outward.
         const dirX = Math.sin(h.facing), dirZ = Math.cos(h.facing);
         const ox = h.x, oz = h.z;
-        const bx = h.x + dirX * (ab.range || 4), bz = h.z + dirZ * (ab.range || 4);
+        const bx = simulationCoordinate(h.x + dirX * (ab.range || 4), !this.conquest);
+        const bz = simulationCoordinate(h.z + dirZ * (ab.range || 4), !this.conquest);
         const r2 = ab.radius * ab.radius;
         for (const zb of spellOpponents(this, h)) {
           if (zb.dead) continue;
@@ -4979,12 +4981,15 @@ export class Game {
           if (d2v > r2 || (this.conquest && dodgeProtected(zb))) continue;
           const evadeChecked = this.conquest && isRivalSpellTarget(this, h, zb);
           if (evadeChecked && this._passiveEvade(zb)) continue;
-          const d = Math.sqrt(d2v) || 1;
-          // Fling away from the blast (bosses are too heavy to throw).
+          // The exact center has no outward vector. Use the direction of
+          // the throw there so an accurate hit does not lose its shove.
           if (!zb.boss) {
+            const d = Math.sqrt(d2v) || (this.conquest ? 0 : 1);
             const push = ab.knock[r] * (1 - d / (ab.radius + 0.001)) + 0.6;
-            const nx = zb.x + ((zb.x - bx) / d) * push, nz = zb.z + ((zb.z - bz) / d) * push;
-            if (this.map.isWalkable(nx | 0, nz | 0) && this.occ[(nz | 0) * this.map.size + (nx | 0)] === 0) {
+            const nx = zb.x + (d ? (zb.x - bx) / d : dirX) * push;
+            const nz = zb.z + (d ? (zb.z - bz) / d : dirZ) * push;
+            if (this.conquest) [zb.x, zb.z] = this._clearFieldOffset(zb, nx, nz, 8);
+            else if (this.map.isWalkable(nx | 0, nz | 0) && this.occ[(nz | 0) * this.map.size + (nx | 0)] === 0) {
               zb.x = nx; zb.z = nz;
             }
           }
@@ -4998,7 +5003,15 @@ export class Game {
           }
           emitSpellHit(this, h, effect, zb, before);
         }
-        for (let step = ab.hop || 3; step > 0.4; step -= 0.4) {
+        if (this.conquest) {
+          const hop = ab.hop || 3;
+          [h.x, h.z] = this._clearFieldOffset(h, ox - dirX * hop, oz - dirZ * hop, 8);
+          if (h.x !== ox || h.z !== oz) {
+            h.spells.effects = h.spells.effects.filter(e => !e.channel);
+            this.emit({ type:'stride', key:ab.key, ...source, fx:ox, fz:oz, x:h.x, z:h.z,
+              radius:ab.radius, color:ab.color || h.def.trim });
+          }
+        } else for (let step = ab.hop || 3; step > 0.4; step -= 0.4) {
           const nx = ox - dirX * step, nz = oz - dirZ * step;
           if (this.map.isWalkable(nx | 0, nz | 0) && this.occ[(nz | 0) * this.map.size + (nx | 0)] === 0) {
             h.x = nx; h.z = nz;
@@ -5006,7 +5019,8 @@ export class Game {
           }
         }
         target = { x: bx, z: bz };
-        this.emit({ type: 'grenade', ...source, fx: ox, fz: oz, tx: bx, tz: bz, r: ab.radius });
+        this.emit({ type: 'grenade', ...source, fx: ox, fz: oz, tx: bx, tz: bz, r: ab.radius,
+          ...(this.conquest ? { endX:h.x, endZ:h.z } : {}) });
         break;
       }
       case 'weave':

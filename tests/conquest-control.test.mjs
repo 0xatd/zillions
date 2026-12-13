@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { CONQUEST_ID, levelById, SIM_DT } from '../src/config.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
-import { applySpellAttackImpact, spellAfterAttack, updateSpells } from '../src/hero-spells.js';
+import { applySpellAttackImpact, spellAfterAttack, spellState, updateSpells } from '../src/hero-spells.js';
 import { tickUnitBuffs, unitBuffMod } from '../src/combat-buffs.js';
 import { stateHash } from '../src/lockstep-hash.js';
 
@@ -137,4 +137,47 @@ test('Deep Roots reaches a new outer ring without reapplying the snare at any ra
     assert.equal(unitBuffMod(edge, 'root'), 0);
     assert.equal(beyond.hp, 1000);
   }
+});
+
+test('Vault clips both recoil and displacement at occupied cells, keeping the original facing', () => {
+  const g = arena('alexander'), [h, , foe] = g.heroes;
+  h.facing = Math.PI / 2;
+  foe.x = 35.6;
+  g.zombies = [];
+  const start = {x:h.x, z:h.z}, other = {x:foe.x, z:foe.z};
+  g.occ[40 * map.size + 28] = 100;
+  g.occ[40 * map.size + 36] = 101;
+  g.exec({ t:'cast', p:0, slot:1 });
+  assert.ok(h.x < 30 && h.x >= 29);
+  assert.ok(foe.x > 35.6 && foe.x < 36);
+  assert.ok(g.clearStride(start, h.x, h.z));
+  assert.ok(g.clearStride(other, foe.x, foe.z));
+  assert.equal(h.facing, Math.PI / 2);
+  const stride = g.events.find(e => e.type === 'stride' && e.abilityKey === 'grenade');
+  const blast = g.events.find(e => e.type === 'grenade');
+  assert.deepEqual([stride.fx,stride.fz,stride.x,stride.z], [start.x,start.z,h.x,h.z]);
+  assert.deepEqual([blast.endX,blast.endZ], [h.x,h.z]);
+});
+
+test('Vault moves a target at dead center forward, cancels Meridian and leaves Trueflight in the air', () => {
+  const g = arena('alexander'), [h, , foe] = g.heroes;
+  h.facing = Math.PI / 2;
+  foe.x = 35;
+  g.zombies = [];
+  for (const slot of [3,0,1]) g.exec({ t:'cast', p:0, slot, id:foe.id });
+  assert.ok(foe.x > 35);
+  assert.deepEqual(h.spells.effects.map(e => e.key), ['trueflight']);
+  updateSpells(g, h, 2);
+  assert.equal(foe.hp, foe.maxHp - 72 - 84);
+});
+
+test('a dodge cannot chain into Vault before the roll ends', () => {
+  const g = arena('alexander'), h = g.hero;
+  spellState(h).mana = 100;
+  g.exec({ t:'dodge', p:0, x:1, z:0 });
+  assert.ok(h.dodgeT > 0);
+  g.exec({ t:'cast', p:0, slot:1 });
+  assert.equal(h.abilityCds[1], 0);
+  assert.equal(h.spells.mana, 100);
+  assert.equal(g.events.some(e => e.type === 'grenade'), false);
 });
