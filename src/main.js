@@ -10973,7 +10973,7 @@ class App {
     if (this.pendingAbility != null) {
       const slot = this.pendingAbility, hero = this.myHero(), ab = heroAbility(hero?.def, slot);
       if (!hero || hero.dead || !ab) return this._cancelAim();
-      const barrier = this.game.conquest && castBarrier(hero, slot, CAST_AHEAD);
+      const barrier = this.game.conquest && castBarrier(hero, slot, CAST_AHEAD, this.game);
       if (barrier) {
         this.ui.showFieldBanner(barrier, 'info', 1300);
         return this._cancelAim();
@@ -12478,7 +12478,7 @@ class App {
       return;
     }
     if (this.game.conquest) {
-      const reason = castBarrier(h,slot,CAST_AHEAD);
+      const reason = castBarrier(h,slot,CAST_AHEAD,this.game);
       if (reason) { this.ui.showFieldBanner(reason,'info',1300); this.audio.deny(); return; }
     } else if (abilityCooldown(h,slot)>0 || (h.spells?.mana ?? h.def.mana ?? 0) < spellManaCost(h,slot)
       || h.spells?.charges?.[slot]?.count === 0) { this.audio.deny(); return; }
@@ -12504,8 +12504,7 @@ class App {
       if (this.game.conquest) {
         this.canvas.setAttribute('data-aiming', '');
         const touch = window.matchMedia('(pointer:coarse)').matches;
-        const hint = ab.channel ? 'Select an enemy and hold still.'
-          : ab.spell === 'stride' || ab.friendlyRelay || ab.spell === 'fan' || ab.spell === 'wave' ? aimHint(ab)
+        const hint = ab.channel || ab.spell === 'stride' || ab.friendlyRelay || ab.spell === 'fan' || ab.spell === 'wave' ? aimHint(ab)
           : touch ? (ab.target === 'enemy' ? 'Tap an enemy or drag to aim.' : 'Tap ground or drag to aim.')
           : ab.target === 'enemy' ? 'Select an enemy. Right-click cancels.' : 'Select ground. Right-click cancels.';
         setBannerAim(this.ui, ab.name + ' · ' + hint);

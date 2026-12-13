@@ -236,7 +236,7 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
         // is open, or where its owner is standing beyond the shroud.
         const recall = hero===viewer && !hero.dead ? heroAbility(hero.def,1) : null;
         const ready = recall && hero.level>=abilityRequiredLevel(recall)
-          && !castBarrier(hero,1) && !recallBlock(game,hero,recall,e);
+          && !castBarrier(hero,1,0,game) && !recallBlock(game,hero,recall,e);
         anchorFeather(f,p,e,ab,hostile,recall ? (ready ? 'ready' : 'blocked') : null);
       }
       else if (e.delay>0 && e.radius) warning(f,e,p,ab,paint,hostile);

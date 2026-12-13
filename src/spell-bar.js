@@ -3,7 +3,7 @@
 import { abilityCooldown, abilityRequiredLevel, heroAbilityEntries } from './hero-abilities.js';
 import { spellCooldownBase, spellManaCost, spellRank } from './hero-spells.js';
 import { abilityKeyLabel, loadBinds } from './keybinds.js';
-import { CAST_AHEAD, castBarrier, isQuickCast } from './field-casting.js';
+import { CAST_AHEAD, castRestriction, isQuickCast } from './field-casting.js';
 import { spellCounter } from './spell-counters.js';
 import { spellEmblem } from './spell-emblems.js';
 import { currentStrength } from './spell-growth.js';
@@ -25,6 +25,7 @@ export function spellStateForBar(hero, entry, pending, queued, game) {
   const channel = a.channel && hero.spells?.effects?.some(e => e.slot === slot && e.delay > 0);
   const wait = count === 0 ? Math.max(cd, charges?.t || 0) : cd;
   const counter = hero.level < required ? null : spellCounter(hero, entry, game);
+  const block = castRestriction(hero, a, game);
   const state = hero.level < required ? 'locked'
     : a.passive ? 'passive'
     : hero.dead ? 'down'
@@ -32,14 +33,16 @@ export function spellStateForBar(hero, entry, pending, queued, game) {
     : queued === slot ? 'queued'
     : wait > 0 || count === 0 ? 'cooling'
     : mana < cost ? 'low'
+    : block ? 'blocked'
     : pending === slot ? 'aiming' : 'ready';
-  if (counter?.mode && ((state !== 'ready' && state !== 'aiming') || castBarrier(hero,slot))) {
+  if (counter?.mode && state !== 'ready' && state !== 'aiming') {
     counter.full = false;
     counter.mode = '';
   }
   const meta = state === 'locked' ? 'Level ' + required
     : state === 'down' ? 'Down'
     : state === 'passive' ? 'Passive'
+    : state === 'blocked' ? block.label
     : state === 'low' ? 'Low mana'
     : state === 'aiming' ? 'Aiming'
     : state === 'channel' ? 'Casting'
@@ -50,9 +53,9 @@ export function spellStateForBar(hero, entry, pending, queued, game) {
   // shows time until the next charge, not the much shorter cast lockout.
   const fraction = charges?.t > 0 ? charges.t / a.recharge : cd / duration;
   return {
-    state, meta, required, cost, duration, count, counter,
+    state, meta, required, cost, duration, count, counter, restriction:block?.reason,
     disabled: state !== 'ready' && state !== 'aiming'
-      && !(state === 'cooling' && wait > 0 && wait <= CAST_AHEAD && mana >= cost),
+      && !(state === 'cooling' && !block && wait > 0 && wait <= CAST_AHEAD && mana >= cost),
     timer: state === 'cooling' ? (wait < 1 ? Math.ceil(wait*10)/10 : Math.ceil(wait)) + 's' : '',
     progress: Math.round(Math.min(1, fraction || 0) * 100),
   };
@@ -69,6 +72,7 @@ export function spellHelp(hero, entry, state, quick) {
   info.push(...currentStrength(hero, entry));
   if (state.counter) info.push(state.counter.text);
   const note = state.state === 'locked' ? 'Unlocks at level ' + state.required
+    : state.state === 'blocked' ? state.restriction
     : state.state === 'cooling' ? 'Ready in ' + state.timer
     : state.state === 'low' ? 'Need ' + Math.ceil(state.cost - (hero.spells?.mana ?? 0)) + ' more mana'
     : state.state === 'down' ? 'Available after revival'
@@ -114,7 +118,7 @@ function paintTile(row, hero, binds, pending, queued, game) {
   const badge = state.counter?.badge ?? state.count;
   const deficit = state.state === 'low' ? Math.ceil(state.cost - (hero.spells?.mana ?? 0)) : 0;
   const rank = spellRank(hero, entry.slot);
-  const code = [binding, quick, rank, state.state, state.meta, state.timer, state.count, state.duration, badge, state.counter?.text, state.counter?.block, deficit].join('/');
+  const code = [binding, quick, rank, state.state, state.meta, state.timer, state.count, state.duration, state.restriction, badge, state.counter?.text, state.counter?.block, deficit].join('/');
   if (state.progress !== row.progress) {
     row.progress = state.progress;
     button.style.setProperty('--spell-left', state.progress + '%');

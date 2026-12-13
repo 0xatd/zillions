@@ -31,7 +31,7 @@ export function markRecall(app) {
   if (!anchor) return;
   const slot = hero.def.abilities.findIndex(a => a.key === 'wing_recall');
   const spell = hero.def.abilities[slot];
-  if (!spell || hero.level < abilityRequiredLevel(spell) || castBarrier(hero,slot)
+  if (!spell || hero.level < abilityRequiredLevel(spell) || castBarrier(hero,slot,0,game)
     || recallBlock(game,hero,spell,anchor)) return;
   const dx=anchor.x-hero.x, dz=anchor.z-hero.z;
   const range=Math.hypot(dx,dz);

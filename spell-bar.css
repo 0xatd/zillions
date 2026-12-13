@@ -102,7 +102,7 @@
     height:2px; position:absolute; inset:auto 0 0;
     background:linear-gradient(90deg,var(--spell-tone) calc(100% - var(--spell-left)),#09171b 0);
   }
-  & .spell-tile:is([data-state="locked"],[data-state="down"],[data-state="low"],[data-state="cooling"]) .spell-picture {
+  & .spell-tile:is([data-state="locked"],[data-state="down"],[data-state="blocked"],[data-state="low"],[data-state="cooling"]) .spell-picture {
     filter:grayscale(.65) brightness(.69);
   }
   & .spell-tile:disabled {--spell-trim:#506365; cursor:help}
@@ -113,6 +113,7 @@
   & .spell-tile[data-state="cooling"] .spell-meter {
     background:linear-gradient(90deg,#bde4fc calc(100% - var(--spell-left)),#09171b 0);
   }
+  & .spell-tile[data-state="blocked"] .hud-ability-meta {color:#ffc1a8}
   & .spell-tile[data-state="locked"] .hud-ability-meta {color:#efcb88}
   & .spell-tile[data-state="low"] .hud-ability-meta {color:#91ceff}
   & .spell-tile[data-state="passive"] .hud-ability-meta {color:#bcd4ca}
@@ -150,7 +151,7 @@
 @container spell (height < 86px) {
   #ui.conquest-match #command-deck.armored-console #actionbar .hud-actions[data-spells] {
     & .spell-copy { min-height:0; padding:2px 0; }
-    & .spell-tile:is([data-state="locked"],[data-state="low"],[data-state="aiming"]) .spell-copy { min-height:15px; }
+    & .spell-tile:is([data-state="locked"],[data-state="low"],[data-state="blocked"],[data-state="aiming"]) .spell-copy { min-height:15px; }
     & .spell-copy .hud-ability-meta { display:none; }
     & .spell-tile[data-mana]::after {
       content:attr(data-mana); position:absolute; right:0; bottom:0; grid-area:1/1/2/2;
@@ -159,12 +160,12 @@
       font:700 10px/12px system-ui,sans-serif; letter-spacing:0;
     }
     & .spell-tile[data-mana] .spell-ranks:not(:empty) {font-size:7px; letter-spacing:0; padding:1px}
-    & .spell-tile:is([data-state="locked"],[data-state="low"],[data-state="aiming"]) .spell-copy .hud-ability-name {
+    & .spell-tile:is([data-state="locked"],[data-state="low"],[data-state="blocked"],[data-state="aiming"]) .spell-copy .hud-ability-name {
       display:none;
     }
     & .spell-tile[data-state="locked"] .spell-copy .hud-ability-meta,
     & .spell-tile[data-state="low"] .spell-copy .hud-ability-meta,
-    & .spell-tile[data-state="aiming"] .spell-copy .hud-ability-meta {
+    & .spell-tile:is([data-state="blocked"],[data-state="aiming"]) .spell-copy .hud-ability-meta {
       position:absolute; inset:auto 0 0; display:block; color:#fff4ce; background:#0a1b22ef;
       font:600 11px/15px system-ui,sans-serif;
     }
@@ -173,7 +174,7 @@
 @container spell (height < 65px) {
   #ui.conquest-match #command-deck.armored-console #actionbar .hud-actions[data-spells] {
     & .spell-copy { padding:0; }
-    & .spell-tile:is([data-state="locked"],[data-state="low"],[data-state="aiming"]) .spell-copy { min-height:0; }
+    & .spell-tile:is([data-state="locked"],[data-state="low"],[data-state="blocked"],[data-state="aiming"]) .spell-copy { min-height:0; }
     & .spell-copy .hud-ability-name { display:none; }
     & .spell-picture { border-radius:2px; }
     & .spell-time { font-size:15px; }
@@ -188,10 +189,10 @@
       padding:0 12px 0 42px; grid-area:1/1;
     }
     & .spell-copy .hud-ability-name,
-    & .spell-tile:is([data-state="locked"],[data-state="low"],[data-state="aiming"]) .spell-copy .hud-ability-name {
+    & .spell-tile:is([data-state="locked"],[data-state="low"],[data-state="blocked"],[data-state="aiming"]) .spell-copy .hud-ability-name {
       display:block;
     }
-    & .spell-tile:is([data-state="locked"],[data-state="low"],[data-state="aiming"]) .spell-copy .hud-ability-meta {
+    & .spell-tile:is([data-state="locked"],[data-state="low"],[data-state="blocked"],[data-state="aiming"]) .spell-copy .hud-ability-meta {
       position:static; background:none; color:#f6d993;
     }
   }
