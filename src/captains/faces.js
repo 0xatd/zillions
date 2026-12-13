@@ -8,7 +8,7 @@ export const chestnut = 0xc8774f, copper = 0x975337, pale = 0xf5b283;
 // eye sockets. Skull proportions, lids, jaw, skin and lips vary by actor.
 export function face(rig, {
   skin = chestnut, iris = 0x7b9940, brow = raven, mouth = 0x873c36, square = .5,
-  lash = 1, arch = .13, point = 0, ears = true, mouthOpen = 0, nose = 1, age = 0,
+  lash = 1, arch = .13, point = 0, ears = true, mouthOpen = 0, nose = 1, age = 0, smile = .007,
 } = {}) {
   const { head, paint, before } = rig;
   const { cloth } = paint(head);
@@ -84,8 +84,8 @@ export function face(rig, {
         [s*(.265+point*.057),.031+point*.055,.029,.006,.004]],4,{axis:[0,1,0]});
     }
   }
-  const lips = (y,z,h) => [[-.086,y+.007,z-.023,.004],[-.036,y,z-.002,h],[0,y-.002,z+.006,h*.84],
-    [.036,y,z-.002,h],[.086,y+.007,z-.023,.003]];
+  const lips = (y,z,h) => [[-.086,y+smile,z-.023,.004],[-.036,y,z-.002,h],[0,y-.002,z+.006,h*.84],
+    [.036,y,z-.002,h],[.086,y+smile,z-.023,.003]];
   cloth.tube(mouth,lips(-.135,.222,.012),5,{axis:[0,1,0]});
   cloth.tube(shade(mouth,.31),lips(-.144,.223,.006+mouthOpen),4,{axis:[0,1,0]});
   cloth.tube(lip,lips(-.156-mouthOpen,.217,.012),5,{axis:[0,1,0]});
