@@ -52,7 +52,14 @@ test('Briarford captains retain their grips, limits and moving surfaces across q
         actor.pose(state);
         assert.notDeepEqual(geometry[0].attributes.position.array, idle);
         for (const g of geometry) {
-          assert.ok(g.attributes.position.array.every(Number.isFinite), key + ' position');
+          const { center, radius } = g.boundingSphere;
+          const xyz=g.attributes.position.array;
+          let farthest=0;
+          for(let j=0; j<xyz.length; j+=3) {
+            const x=xyz[j]-center.x, y=xyz[j+1]-center.y, z=xyz[j+2]-center.z;
+            farthest=Math.max(farthest,x*x+y*y+z*z);
+          }
+          assert.ok(Number.isFinite(farthest) && farthest<=radius*radius,key+' render bounds');
           assert.ok(g.attributes.normal.array.every(Number.isFinite), key + ' normal');
         }
       }
