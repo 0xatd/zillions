@@ -238,6 +238,26 @@ test('Broad Sweep follows Aldren’s facing when soldiers crowd into the same sp
   assert.deepEqual([cue.fx, cue.fz, cue.dx, cue.dz], [h.x, h.z, 1, 0]);
 });
 
+test('Aldren and Cairn hit a stacked soldier from either side without reaching in front of the first', () => {
+  // The same overlapping lane soldiers on Node and JavaScriptCore.
+  for (const key of ['sven', 'scott']) for (const side of [1, -1]) {
+    for (const x of [20.30794860347737, 20.307948603477385]) {
+      const g = arena(key), [hero, , first, second] = g.heroes;
+      const flip = value => side === 1 ? value : 80 - value;
+      Object.assign(hero, { x:flip(x), z:flip(38.6601343557126) });
+      const point = { x:flip(20.719999999999807), z:flip(40.5) };
+      Object.assign(first, point);
+      Object.assign(second, point);
+      const soldier = (dx, dz) => g._spawnUnit('soldier', point.x + side * dx, point.z + side * dz, null, 2);
+      const justBehind = soldier(0, 1e-6), towardCaster = soldier(0, -1e-6), flank = soldier(3, 0);
+      const shards = key === 'scott' ? { bonus:24, shards:hero.def.trait.range } : null;
+      spellAfterAttack(g, hero, first, 100, hero, shards);
+      for (const unit of [second, justBehind]) assert.ok(unit.hp < unit.maxHp, key);
+      for (const unit of [first, towardCaster, flank]) assert.equal(unit.hp, unit.maxHp, key);
+    }
+  }
+});
+
 test('Brann pierces armor with Final Toll, only resetting on a defeated captain', () => {
   for (const rank of [0,1,2]) for (const state of ['lethal','shield','troop','evaded']) {
     const g = arena('axe'), [h, , rival] = g.heroes;

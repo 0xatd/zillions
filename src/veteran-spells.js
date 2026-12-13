@@ -2,7 +2,7 @@
 // single-action campaign heroes carry no trait or extra state outside a match.
 import { abilityValue as value, dodgeProtected } from './hero-abilities.js';
 import { applyUnitBuff, tickCombatTimer } from './combat-buffs.js';
-import { fieldFacing } from './conquest-kits.js';
+import { fieldFacing, insideSweep } from './conquest-kits.js';
 import { grantShield } from './conquest-contributions.js';
 import { healTarget, spellSource } from './spell-events.js';
 
@@ -71,10 +71,7 @@ export function scatterShards(game, hero, target, origin, onHit, opponents, hit)
   const effect = { key: 'fault_charge', slot: 3, damage: onHit.bonus };
   for (const unit of opponents) {
     if (unit.dead || unit.id === target.id) continue;
-    const x = unit.x - origin.x, z = unit.z - origin.z;
-    const along = (x * dx + z * dz) / scale;
-    const across = Math.abs(x * dz - z * dx) / scale;
-    if (along >= length && along <= onHit.shards && across <= 1 + (along - length) * .5) hit(unit, effect);
+    if (insideSweep(unit, target, dx / scale, dz / scale, onHit.shards - length, 1, .5)) hit(unit, effect);
   }
 }
 
