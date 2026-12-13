@@ -497,6 +497,7 @@ export function heroTags(app, canSee) {
       return { tag, label, health, status, mine, ally, prefix };
     });
   }
+  app._hudInsets?.();
   const labels = [];
   for (const [index, hero] of game.heroes.entries()) {
     const { tag, label, health, status, mine, ally, prefix } = field.tags[index];
@@ -507,6 +508,11 @@ export function heroTags(app, canSee) {
     const y = Math.round((1-ndc.y)*innerHeight/2);
     ndc.set(hero.x, map.groundY(hero.x,hero.z) + app._lift(hero), hero.z).project(camera);
     const foot = Math.round((1-ndc.y)*innerHeight/2);
+    if (!mine && app._hudInsetsCache?.labels?.some(box =>
+      x >= box.left && x <= box.right && y >= box.top && foot < box.bottom)) {
+      tag.hidden = true;
+      continue;
+    }
     const condition = fieldCondition(hero, game.heroes, game.time, app.myHero());
     if (condition !== status.textContent) {
       status.textContent = condition;
@@ -523,10 +529,11 @@ export function heroTags(app, canSee) {
     health.style.transform = 'scaleX(' + Math.max(0,hero.hp/hero.maxHp) + ')';
   }
   labels.sort((a, b) => Number(b.mine) - Number(a.mine));
-  placeHeroLabels(labels, innerWidth);
-  for (const { tag, px, py, x } of labels) {
+  placeHeroLabels(labels, innerWidth, app._hudInsetsCache?.labels);
+  for (const { tag, px, py, x, foot, height } of labels) {
     tag.style.transform = 'translate(' + px + 'px,' + py + 'px) translate(-50%,-100%)';
-    if (Math.abs(px - x) >= 24) tag.dataset.side = px > x ? 'right' : 'left';
+    if (py >= foot + height - 3 && Math.abs(px - x) < 30) tag.dataset.side = 'below';
+    else if (Math.abs(px - x) >= 24) tag.dataset.side = px > x ? 'right' : 'left';
     else if (tag.dataset.side) delete tag.dataset.side;
   }
 }

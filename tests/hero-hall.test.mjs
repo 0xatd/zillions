@@ -99,3 +99,18 @@ test('a crowded spawn preserves the player label and leaves the player silhouett
       assert.ok(Math.abs(a.px - b.px) >= a.half + b.half || Math.abs(a.py - b.py) >= a.height);
   }
 });
+
+test('nameplates tuck close to a crowded top edge instead of covering the post controls', () => {
+  const group = [[422,76],[467,64],[369,72],[505,91]].map(([x,y],i) =>
+    ({ x,y,foot:y+58,half:34,height:i===1 ? 40 : 24,radius:17 }));
+  const orders = {left:212,right:632,top:39,bottom:100};
+  const menu = {left:173,right:627,top:0,bottom:35};
+  placeHeroLabels(group,844,[orders,menu]);
+  for (const a of group) {
+    assert.ok(a.py-a.height >= orders.bottom);
+    assert.ok(Math.abs(a.px-a.x)<68);
+    for (const b of group) if (a !== b) {
+      assert.ok(Math.abs(a.px-b.px)>=a.half+b.half || a.py-a.height>=b.py || b.py-b.height>=a.py);
+    }
+  }
+});

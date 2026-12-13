@@ -12021,7 +12021,9 @@ class App {
     const bottom = Math.max(laneTop < height ? height - laneTop : estimate,
       upgrade?.height ? height - upgrade.top : 0);
     const inset = { top, left: 72, right: 72, bottom: bottom + 24 };
-    this._hudInsetsCache = { size, inset, bounds, upgrade: upgrade?.height ? upgrade : null };
+    const labels = this.game?.conquest
+      ? [...bounds, box('#banners'), box('#hero-practice')].filter(r => r?.height > 0) : bounds;
+    this._hudInsetsCache = { size, inset, bounds, labels, upgrade: upgrade?.height ? upgrade : null };
     return inset;
   }
 

@@ -173,6 +173,7 @@
 .hero-standard[data-side]::after {
   content:"";position:absolute;bottom:-1px;border:4px solid transparent;
 }
+.hero-standard[data-side=below]::after {top:-9px;left:calc(50% - 4px);bottom:auto;border-bottom-color:var(--livery)}
 .hero-standard[data-side=right]::after {right:100%;border-right-color:var(--livery)}
 .hero-standard[data-side=left]::after {left:100%;border-left-color:var(--livery)}
 .hero-standard small:not([hidden]) {
