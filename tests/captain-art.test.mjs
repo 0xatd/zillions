@@ -151,6 +151,27 @@ test('Mantles carry a separate hem that trails the shoulder turn', () => {
   }
 });
 
+test('Halvar plants the standard and commands through the full stride without stretching', () => {
+  const actor=briarfordUnit({hero:true,key:'draco'});
+  const base=point(actor,'ferrule');
+  const fly=part(actor,'fly'), turn=fly.quaternion.clone();
+  assert.ok(base.y>=0 && base.y<.016);
+  actor.pose({time:1.24});
+  assert.ok(point(actor,'ferrule').distanceTo(base)<.002);
+  assert.ok(fly.quaternion.angleTo(turn)>.08);
+  actor.pose({skill:'relay_field',cast:.79});
+  assert.ok(point(actor,'ferrule').y>.22);
+  actor.pose({skill:'relay_field',cast:.54});
+  assert.ok(point(actor,'ferrule').distanceTo(base)<.012);
+  for(const phase of [0,.21,.43,.67,.89]) {
+    for(const skill of ['relay_step','relay_field','relief_column']) {
+      actor.pose({skill,phase,move:1,cast:.56});
+      for(const side of ['l','r']) assert.ok(part(actor,'forearm_'+side).scale.y<1.015);
+    }
+  }
+  dispose(actor.node);
+});
+
 test('Casting palms fan four fingers and keep the thumbs on the outer edge', () => {
   const actor=briarfordUnit({hero:true,key:'iska'});
   for(const [suffix,s] of [['l',1],['r',-1]]) {
