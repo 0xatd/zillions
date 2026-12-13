@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CONQUEST_ID, HEROES, levelById, xpForLevel } from '../src/config.js';
+import { CONQUEST_ID, HEROES, levelById, xpForLevel, SIM_DT } from '../src/config.js';
+import { advanceConquest, CAPTURE_SECONDS } from '../src/conquest.js';
+import { stateHash } from '../src/lockstep-hash.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { heroAbilityEntries, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from '../src/hero-abilities.js';
@@ -72,4 +74,140 @@ test('a saved higher rank cannot bypass the level 6 and 8 milestones for a field
       assert.equal(spellRank(hero, slot), level < 6 ? 0 : level < 8 ? 1 : 2, key);
     }
   }
+});
+
+function openPosts() {
+  const g = arena('vesper');
+  g.zombies = [];
+  g.units = g.heroes.slice();
+  for (const [i, hero] of g.heroes.entries()) Object.assign(hero, { x:i < 2 ? 15 : 65, z:40 });
+  return g;
+}
+const place = (unit, post, dx = 0, dz = 0) => Object.assign(unit, { x:post.x + dx, z:post.z + dz });
+
+test('a capture pays the visible captains inside the ring once, then a quiet post stops paying', () => {
+  for (const side of [0, 1]) {
+    const g = openPosts(), site = g.conquest.sites[0];
+    const team = g.heroes.slice(side * 2, side * 2 + 2);
+    const enemy = g.heroes[2 - side * 2];
+    place(team[0], site);
+    place(team[1], site, site.radius);
+    place(enemy, site);
+    enemy.weaveT = 10;
+    advanceConquest(g, CAPTURE_SECONDS);
+    assert.equal(site.owner, side);
+    assert.deepEqual(team.map(u => u.xp), [25, 25]);
+    assert.equal(enemy.xp, 0);
+    place(team[1], site, 9);
+    for (g.steps = 300; g.steps <= 6000; g.steps += 150) advanceConquest(g, SIM_DT);
+    assert.deepEqual(team.map(u => u.xp), [25, 25]);
+    assert.equal(enemy.xp, 0);
+  }
+});
+
+test('one skirmish reward covers both approaches, skips the opening and stops at level 4', () => {
+  const g = openPosts();
+  const [west, ally, east, hidden] = g.heroes;
+  const [mid] = g.conquest.sites;
+  for (const hero of g.heroes) place(hero, mid, 0, -8.5);
+  ally.dead = true;
+  hidden.weaveT = 1;
+  g.steps = 150;
+  advanceConquest(g, SIM_DT);
+  assert.deepEqual(g.heroes.map(u => u.xp), [0,0,0,0]);
+  g.steps = 300;
+  advanceConquest(g, SIM_DT);
+  assert.deepEqual(g.heroes.map(u => u.xp), [25,0,25,0]);
+  g.steps++;
+  advanceConquest(g, SIM_DT);
+  assert.deepEqual(g.heroes.map(u => u.xp), [25,0,25,0]);
+  g.addXp(west, 425);
+  assert.equal(west.level, 4);
+  g.steps = 450;
+  advanceConquest(g, SIM_DT);
+  assert.equal(west.xp, 0);
+  assert.equal(east.xp, 50);
+  place(east, mid, -15);
+  g.steps = 600;
+  advanceConquest(g, SIM_DT);
+  assert.equal(east.xp, 50);
+});
+
+test('post XP covers a guard, claiming a ring and defending against troops but excludes a distant ally', () => {
+  for (const kind of ['guard', 'claim', 'defense']) {
+    const g = openPosts(), site = g.conquest.sites[0];
+    const [hero, ally] = g.heroes;
+    if (kind === 'guard') {
+      place(hero, site, 8);
+      site.guardIds = [g._spawnZombie('walker', site.x, site.z, false).id];
+    } else if (kind === 'claim') {
+      place(hero, site);
+      place(ally, site, 5);
+    } else {
+      place(hero, site, -10);
+      site.owner = 0;
+      g._spawnUnit('soldier', site.x + 1, site.z, null, 2);
+    }
+    g.steps = 300;
+    advanceConquest(g, SIM_DT);
+    assert.equal(hero.xp, 25, kind);
+    assert.equal(ally.xp, 0, kind);
+  }
+});
+
+test('a save immediately before an XP pulse keeps the clock, unlock and restoration in step', () => {
+  const g = arena('iska');
+  g.steps = 299;
+  g.time = g.steps * SIM_DT;
+  g.hero.xp = 55;
+  g.hero.spells.mana = 0;
+  const copy = arena('iska', JSON.parse(JSON.stringify(g.snapshot())));
+  assert.equal(stateHash(g), stateHash(copy));
+  copy.steps--;
+  assert.notEqual(stateHash(g), stateHash(copy));
+  copy.steps++;
+  for (const match of [g, copy]) {
+    match.update(SIM_DT);
+    assert.equal(match.hero.level, 2);
+    assert.ok(heroAbilityUnlocked(match.hero, 1));
+    assert.ok(match.hero.spells.mana >= match.hero.def.mana / 4);
+  }
+  assert.equal(stateHash(g), stateHash(copy));
+});
+
+test('field mana returns on level and revival without cancelling a long cooldown or exceeding capacity', () => {
+  const g = arena('sniper');
+  const hero = g.hero;
+  hero.spells.mana = 0;
+  g.addXp(hero, 80);
+  assert.equal(hero.spells.mana, 125);
+  hero.abilityCds[2] = 20;
+  g._damageUnit(hero, 10000, null, g.heroes[2]);
+  assert.ok(hero.dead);
+  hero.reviveT = 2 * SIM_DT;
+  g.update(SIM_DT);
+  assert.equal(hero.spells.mana, 125);
+  const copy = arena('sniper', JSON.parse(JSON.stringify(g.snapshot())));
+  for (const match of [g, copy]) {
+    match.update(SIM_DT);
+    const h = match.hero;
+    assert.ok(!h.dead);
+    assert.equal(h.spells.mana, 300);
+    assert.ok(abilityCooldown(h, 2) > 19);
+    match.addXp(h, 370);
+    assert.equal(h.spells.mana, h.def.mana);
+  }
+  assert.equal(stateHash(g), stateHash(copy));
+});
+
+test('ordinary campaign levels preserve their previous mana behavior and skills', () => {
+  const mission = levelById(1);
+  const campaign = new Game(new TerrainField(mission.seed, mission.theme, mission), 'normal',
+    'lina', null, mission.id, 'campaign', { rngSeed: 42842 });
+  const hero = campaign.hero;
+  assert.equal(hero.key, 'lina');
+  assert.ok(heroAbilityUnlocked(hero, 2));
+  spellState(hero).mana = 0;
+  campaign.addXp(hero, 80);
+  assert.equal(hero.spells.mana, 0);
 });
