@@ -104,8 +104,7 @@ function paintTile(row, hero, binds, pending) {
   const quick = isQuickCast(hero, entry.slot);
   const badge = state.counter?.badge ?? state.count;
   const deficit = state.state === 'low' ? Math.ceil(state.cost - (hero.spells?.mana ?? 0)) : 0;
-  const rank = hero.def.legacyUpgrades && entry.slot === 0
-    ? hero.upgrades?.ult || 0 : spellRank(hero, entry.slot);
+  const rank = spellRank(hero, entry.slot);
   const code = [binding, quick, rank, state.state, state.meta, state.timer, state.count, state.duration, badge, deficit].join('/');
   if (state.progress !== row.progress) {
     row.progress = state.progress;

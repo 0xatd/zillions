@@ -64,7 +64,7 @@ function delta({label, values, format}, rank) {
 
 export function currentStrength(hero, entry) {
   const { def } = hero, { ability:a, slot } = entry;
-  const rank = def.legacyUpgrades && slot === 0 ? Math.min(2, hero.upgrades?.ult || 0) : spellRank(hero, slot);
+  const rank = spellRank(hero, slot);
   // Only describe effect values here. Live costs and timings are already
   // shown separately and may depend on equipment and built-up charges.
   return scaling(def, a).filter(f => !['Cooldown','Mana'].includes(f.label))
@@ -85,7 +85,8 @@ function veteranChanges(game, hero, choice) {
     const a = hero.def.ability;
     const details = scaling(hero.def, a).map(f => delta(f,rank)).filter(Boolean);
     const finisher = hero.def.abilities[2];
-    return [...details, finisher.name + ' at level ' + (finisher.rankLevels[rank + 1] ?? 10)];
+    return [...details, finisher.name + ' at level ' + finisher.rankLevels[rank + 1],
+      ...scaling(hero.def, finisher).map(f => delta(f,rank)).filter(Boolean)];
   }
   const labels = { dmg:'Damage', rof:'Attack speed', range:'Range', regen:'Regen', speed:'Move speed',
     hp:'Health', armor:'Armor', thorns:'Thorns', critChance:'Crit', evadeChance:'Dodge' };
@@ -100,7 +101,7 @@ function veteranChanges(game, hero, choice) {
 // spend points on attributes and traits, so they have their own legend.
 export function growthChoices(game, hero, choices) {
   if (hero.def.legacyUpgrades) return choices.map(choice => ({
-    ...choice, gains:veteranChanges(game, hero, choice),
+    ...choice, gains:choice.rank < choice.max ? veteranChanges(game, hero, choice) : [],
   }));
   return heroAbilityEntries(hero.def).map(({ability, slot, position}) => {
     const choice = choices.find(c => c.key === SPELL_UPGRADE_KEYS[slot]);

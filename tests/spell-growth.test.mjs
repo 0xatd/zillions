@@ -42,3 +42,21 @@ test('Rykus, Rowan and Iska show the right effect at the purchased rank', () => 
   assert.deepEqual(currentStrength(rowan,heroAbilityEntries(rowan.def)[0]), ['Damage 84','Root 1.2s']);
   assert.deepEqual(options(leader('iska',1))[2].gains, ['Duration 4s → 5s','Slow 22% → 29%']);
 });
+
+test('veterans have real gains at the last upgrade and display their separate finisher thresholds', () => {
+  for (const key of ['scott','turtle','john','danny']) {
+    const hero = leader(key,2);
+    const choices = options(hero);
+    assert.ok(choices.every(c => c.gains.length >= 2),key);
+    assert.equal(choices.find(c => c.key === 'ult').requiredLevel,6);
+    const special = choices.find(c => c.key === 'ult').gains;
+    assert.ok(special.includes(hero.def.abilities[2].name + ' at level 10'));
+    assert.ok(options(leader(key,3)).every(c => !c.gains.length));
+  }
+  const turtle = leader('turtle',3);
+  const entries = heroAbilityEntries(turtle.def);
+  assert.deepEqual(currentStrength(turtle,entries[0]), ['Armor 60%','Duration 4.5s']);
+  assert.deepEqual(currentStrength(turtle,entries[3]), ['Shield 108','Damage 30']);
+  turtle.level = 8;
+  assert.deepEqual(currentStrength(turtle,entries[3]), ['Shield 83','Damage 23']);
+});
