@@ -41,6 +41,27 @@ export function guardAim(unit) {
   }
 }
 
+// Share the hand used by a cast in the Hall and on the field. A
+// captain's primary attack always leaves from the muzzle. For a spell
+// that can be a bowstring, a bell, a sprig or a torch.
+const primaryCasts = {
+  sniper:['shrapnel','assassinate'],
+  alexander:['trueflight','meridian'],
+  tynor:['faultline'],
+  tiger:['rift_lance'],
+  lina:['dragon_slave'],
+  nightshed:['faultline','soulbloom'],
+  torren:['bell_quake'],
+  rowan:['thorn_seed'],
+  iska:['rime_lance'],
+  john:['hearthmist'],
+  sven:['great_cleave'],
+  axe:['culling_blade','counter_helix'],
+};
+export function castSocket(key,spell) {
+  return primaryCasts[key]?.includes(spell) ? 'muzzle' : 'ability';
+}
+
 // A stationary trap can outlive its caster. A carried area would
 // disclose the carrier's exact position if it survived concealment.
 export function carriedField(spell) {
