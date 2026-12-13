@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import '../scripts/resolve-three.mjs';
+const THREE = await import('three');
+const { briarfordUnit } = await import('../src/briarford-art.js');
+const { dressObject, disposePresentationMaterial } = await import('../src/presentation.js');
+
+const roster = ['sniper'];
+const part = (actor, name) => actor.node.getObjectByName(name);
+const point = (actor, name) => part(actor, name).getWorldPosition(new THREE.Vector3());
+
+function dispose(node) {
+  node.traverse(o => {
+    if (!o.isMesh) return;
+    o.geometry.dispose();
+    disposePresentationMaterial(o.material);
+  });
+}
+
+test('Briarford captains retain their grips, limits and moving surfaces across quality changes', () => {
+  for (const key of roster) {
+    const actor = briarfordUnit(Object.freeze({ key, hero: true }), false);
+    assert.equal(actor.kind, 'briarford');
+    assert.equal(actor.node.name, 'asset_root');
+    for (const name of ['body','arm_l','arm_r','leg_l','leg_r','weapon','socket_muzzle','socket_ability']) {
+      assert.ok(part(actor, name), key + ' missing ' + name);
+    }
+    const surfaces = actor.node.children.filter(o => o.isMesh);
+    const triangles = surfaces.reduce((sum, o) => sum + o.geometry.index.count / 3, 0);
+    assert.ok(triangles <= 8000, key + ' has ' + triangles + ' triangles');
+    assert.ok(surfaces.length <= 4 && surfaces.length > 0);
+    const geometry = surfaces.map(o => o.geometry);
+    const idle = geometry[0].attributes.position.array.slice();
+    const root = new THREE.Group();
+    root.add(actor.node);
+    root.position.set(41, .34, 13);
+    root.rotation.y = 1.54;
+    root.updateMatrixWorld();
+    for (const pbr of [false, true, false]) {
+      dressObject(actor.node, pbr);
+      assert.equal(surfaces[0].material.isMeshStandardMaterial, pbr || undefined);
+      for (const state of [
+        { move: 1, phase: .84 }, { charge: 1 }, { recovery: .7 },
+        { cast: .6 }, { hit: .7 }, { down: .91 }, { move: .7, reduced: true },
+      ]) {
+        actor.pose(state);
+        assert.notDeepEqual(geometry[0].attributes.position.array, idle);
+        for (const g of geometry) {
+          assert.ok(g.attributes.position.array.every(Number.isFinite), key + ' position');
+          assert.ok(g.attributes.normal.array.every(Number.isFinite), key + ' normal');
+        }
+      }
+    }
+    actor.pose();
+    assert.deepEqual(geometry[0].attributes.position.array, idle, key + ' should return to rest');
+    for (let i = 0; i < surfaces.length; i++) assert.equal(surfaces[i].geometry, geometry[i]);
+    dispose(actor.node);
+  }
+});
+
+test('Rykus draws the string to his cheek and sights along his shot', () => {
+  const actor = briarfordUnit({ hero: true, key: 'sniper' });
+  actor.pose({ charge: 1 });
+  const hand = point(actor, 'hand_r'), arrow = point(actor, 'nocked_arrow');
+  assert.ok(hand.distanceTo(arrow) < .001);
+  assert.ok(Math.abs(arrow.x - point(actor, 'eye_r').x) < .07);
+  assert.ok(part(actor, 'nocked_arrow').getWorldDirection(new THREE.Vector3()).z > .998);
+  for (const name of ['bowstring_top', 'bowstring_base']) assert.ok(point(actor, name).distanceTo(hand) < .001);
+  actor.pose({ recovery: .98 });
+  assert.ok(part(actor, 'nocked_arrow').scale.x < .01);
+  dispose(actor.node);
+});

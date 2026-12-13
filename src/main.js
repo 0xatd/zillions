@@ -9622,6 +9622,11 @@ class App {
         g.add(g.userData.rykusTells.node);
       }
       g.userData.heroArt = model.kind;
+      if (field && model.pose) {
+        g.userData.captainPose = model.pose;
+        g.userData.muzzle = model.node.getObjectByName('socket_muzzle');
+        g.userData.ability = model.node.getObjectByName('socket_ability');
+      }
       if (model.kind === 'serpent') g.userData.tynorSerpent = model.rig;
       g.userData.limbs = model.limbs;
       if (model.kind === 'marine') {
@@ -9875,6 +9880,7 @@ class App {
       const pose = unitPose(artState, t * (artState === 'run' ? 10 : 1.8) + u.id, {
         pulse: cuePulse, melee: attackKind === 'melee',
       });
+      const captainPose = rec.mesh.userData.captainPose;
       const rykus = rec.mesh.userData.rykusTells;
       const channel = rykus ? rykusChannel(u) : null;
       const limbs = rec.mesh.userData.limbs;
@@ -9964,6 +9970,18 @@ class App {
           terrainOffset: (localX, localZ) =>
             (this.map.groundY(x + scale * (localX * cos + localZ * sin), z + scale * (localZ * cos - localX * sin)) - y) / scale,
         });
+      } else if (captainPose) {
+        if (!u.moving && rec.cast?.targetX != null && !channel) {
+          const x = rec.cast.targetX - u.x, z = rec.cast.targetZ - u.z;
+          if (x*x + z*z > .01) rec.mesh.rotation.y = Math.atan2(x, z);
+        }
+        captainPose({
+          time: t + (u.id % 11) * .61, phase: gait?.phase, move: gait?.blend, bank: gait?.bank,
+          charge: u.attack ? clamp(1 - u.attack.t / u.attack.duration, 0, 1) : 0,
+          recovery: Math.max(0, attackPulse), channel: channel ? clamp((2 - channel.delay) * 3, 0, 1) : 0,
+          cast: rec.cast ? rec.cast.t / rec.cast.dur : 0, skill: rec.cast?.kind,
+          hit: rec.hit ? rec.hit.t / rec.hit.dur : 0, reduced,
+        });
       } else if (body) {
         body.position.x = gait?.pose.x || 0;
         body.position.y = pose.y;
@@ -9971,7 +9989,7 @@ class App {
         body.rotation.x = pose.pitch;
         body.rotation.z = pose.roll;
       }
-      if (limbs) {
+      if (limbs && !captainPose) {
         const stride = pose.stride;
         if (walk) applyRykusWalk(walkRig, walk);
         else if (gait) applyHeroLegPose(limbs, gait.legs, rec.mesh.userData.marineHero ? marineHeroForwardZ(u.key) : 1);
@@ -9996,7 +10014,7 @@ class App {
           if (limbs.armR) limbs.armR.rotation.x = stride * 0.55 - attackPulse * 0.65 - (artState === 'cast' ? cuePulse * 1.05 : 0);
         }
       }
-      if (g.conquest && u.hero) {
+      if (g.conquest && u.hero && !captainPose) {
         const draw = u.attack && !rec.cast ? clamp(1 - u.attack.t / u.attack.duration, 0, 1) : 0;
         fieldSwing(u, limbs, body, draw, Math.max(0, attackPulse), reduced);
       }
@@ -10053,6 +10071,7 @@ class App {
           rec.mesh.traverse((o) => {
             if (o.isMesh && !o.userData.keepOpacity) {
               o.material.transparent = true;
+              if (captainPose) o.material.forceSinglePass = true;
               o.material.opacity = wantOp;
             }
           });
@@ -10109,6 +10128,25 @@ class App {
     for (const [id, rec] of this.unitMeshes) {
       if (!seen.has(id)) {
         const rig = rec.mesh.userData.arsenal;
+        // Simulation removes a fallen hero immediately. Retain just the
+        // visible figure for its collapse, never a target, aura or fog cue.
+        const { captainPose, body, occlusionShells } = rec.mesh.userData;
+        if (captainPose && rec.u.dead && rec.mesh.visible && !hiddenByWeave(g, rec.u)
+          && (!rivalInView(g, rec.u) || visibleInFog(vision, rec.u.x, rec.u.z))) {
+          const reduced = this.motionPreference.matches;
+          rec.fallTime = (rec.fallTime || 0) + dt;
+          const progress = rec.fallTime / (reduced ? .2 : .91);
+          if (progress < 1) {
+            for (const child of rec.mesh.children) child.visible = child === body;
+            for (const shell of occlusionShells || []) shell.visible = false;
+            captainPose({ time: t, down: reduced ? .38 : Math.min(1, progress * 1.19), reduced });
+            const fade = reduced ? progress : clamp((progress - .75) * 4, 0, 1);
+            body.traverse(o => {
+              if (o.isMesh && !o.userData.keepOpacity) o.material.opacity = (rec.op ?? 1) * (1 - fade);
+            });
+            continue;
+          }
+        }
         if (rec.destroyT > 0 && rig) {
           rec.destroyT -= dt;
           animateArsenal(rig, { ...rec.u, dead: true, moving: false }, {
