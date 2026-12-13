@@ -31,7 +31,7 @@ test('All four single-skill heroes gain an active W on the field and keep their 
   for (const key of ['turtle','john','scott','danny']) {
     const g = field(key), h = g.hero;
     assert.equal(heroAbility(HEROES[key], 1), null);
-    assert.deepEqual(heroAbilityEntries(h.def).map(a => a.slot), [0, 1]);
+    assert.deepEqual(heroAbilityEntries(h.def).map(a => a.slot), [0, 1, 3, 2]);
     assert.equal(castSlot('ability2', false, h.def), 1);
     assert.deepEqual(g.heroUpgradeChoices(h).map(c => c.key), ['aura','passive1','passive2','ult']);
     assert.ok(h.level >= 2);

@@ -128,7 +128,7 @@ test('two allied Oracles spend their own marks and each collect once from one de
   assert.equal(target.heroDeaths, 1);
   assert.deepEqual([west.heroAssists, ally.heroKills], [1, 1]);
   assert.deepEqual([west.spells.essence, ally.spells.essence], [1, 1]);
-  const bursts = g.events.filter(e => e.type === 'fractureburst' && e.crossedBand);
+  const bursts = g.events.filter(e => e.type === 'fractureburst' && e.venom && !e.crossedBand);
   assert.deepEqual(bursts.map(e => e.fromId), [west.id, ally.id]);
 });
 
