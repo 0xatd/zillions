@@ -233,8 +233,8 @@ function stalk(rig) {
       -.881+.765*aim-.209*fault+(.063*walk-.234*step)*(1-aim)+.041*well-.369*shock);
     reach(right.hand,
       mix(-.296+.062*walk,-.149,aim)-.171*looseShot-.147*well-.163*shock,
-      mix(1.116+.065*walk+.042*step,1.589,aim)+.071*looseShot+.718*well+.068*shock-.353*surge*shock,
-      mix(.413-.097*walk,.321,aim)-.041*looseShot+.022*fault+.052*shock+.077*gather-.149*well,
+      mix(1.116+.065*walk+.042*step,1.589,aim)+.071*looseShot+.718*well+.068*shock-.337*surge*shock,
+      mix(.413-.097*walk,.321,aim)-.041*looseShot+.022*fault+.035*shock+.077*gather-.149*well,
       -.196-.088*walk-.161*aim+.227*looseShot-.489*well+.798*shock,
       .296+.058*walk+.33*aim-.311*looseShot-.427*well-.281*shock,
       .287+.048*walk+.142*aim+.328*well);

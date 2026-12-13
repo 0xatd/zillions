@@ -320,11 +320,12 @@ function gesture({body,pelvis,head,left,right,before}) {
     const steady=Math.max(gather,push,spell);
     const stride=walk*(1-steady);
     body.rotation.y-=.156+.411*gather-.517*push+.197*pin;
-    body.rotation.x+=.034-.112*gather+.107*push-.177*rupture-.138*step*steady;
+    body.rotation.z*=1-.683*q.hurt;
+    body.rotation.x+=.034+.129*q.hurt-.112*gather+.107*push-.177*rupture-.138*step*steady;
     body.position.y+=.048*gather+.035*pin-.1*pull+.058*rupture;
     pelvis.position.y=body.position.y;
     head.rotation.y-=.734*body.rotation.y;
-    head.rotation.x-=.083-.094*gather+.089*rupture-.106*step*steady;
+    head.rotation.x-=.083+.061*q.hurt-.094*gather+.089*rupture-.106*step*steady;
     body.position.x-=.042*push;
     right.elbow.set(-.93,-.77,-.38);
     left.elbow.set(.879,-.69,-.41);

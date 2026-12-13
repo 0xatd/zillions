@@ -216,11 +216,12 @@ function brace({body,head,pelvis,left,right,before}) {
     body.position.copy(pelvis.position);
     body.position.z+=.093*impact+.059*rush+.034*plant;
     body.rotation.y+=-.236-.458*draw+.849*impact-.188*rush+.116*stand-.084*plant;
-    body.rotation.x+=.049+.13*step-.164*draw+.158*impact+.258*rush-.123*stand+.087*plant
+    body.rotation.z*=1-.633*hurt;
+    body.rotation.x+=.049+.104*hurt+.13*step-.164*draw+.158*impact+.258*rush-.123*stand+.087*plant
       -.267*step*intent;
     body.rotation.z+=.076*draw-.137*impact-.056*step+.072*plant;
     head.rotation.y-=.779*body.rotation.y;
-    head.rotation.x-=.128+.186*rush+.127*stand+.106*step-.193*step*intent-.039*plant;
+    head.rotation.x-=.128+.048*hurt+.186*rush+.127*stand+.106*step-.193*step*intent-.039*plant;
 
     // Open both arms to call Last Stand. Bastion leads with the shield.
     // For Iron Circle its lower point meets the floor as his knees bend.

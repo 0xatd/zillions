@@ -318,11 +318,14 @@ function flourish({body,pelvis,head,left,right,before}) {
     // Thorn Seed drives the sprig forward, Wild Bloom clears a circle
     // and Heartwood turns the branch upright beside a raised palm.
     body.rotation.y=body.rotation.y*(1-steady)+.174-.471*wind+.364*thrust-.154*spread;
-    body.rotation.x+=.053-.147*wind+.203*thrust-.161*spread-.154*step*steady;
+    // Take a moving hit through the hips. This leaves enough reach
+    // to finish the bloom even as the shoulders recoil.
+    body.rotation.z*=1-.686*q.hurt;
+    body.rotation.x+=.053+.114*q.hurt-.147*wind+.203*thrust-.161*spread-.154*step*steady;
     body.position.y+=.047*wind-.092*seed+.053*grove-.071*bloom;
     pelvis.position.y-=dip;
     head.rotation.y-=.76*body.rotation.y;
-    head.rotation.x-=.083+.046*step+.109*grove-.088*step*steady;
+    head.rotation.x-=.083+.054*q.hurt+.046*step+.109*grove-.088*step*steady;
     right.elbow.set(-.688,-.91,-.683);
     reach(right.hand,-.477-.028*walk-.118*wind+.272*thrust-.219*spread+.082*grove,
       1.078+.108*walk+.031*breath+.244*wind+.134*impact+.217*bloom-.073*grove-.107*seed,

@@ -136,6 +136,24 @@ test('Hooves, roots and short boots keep a support foot still at lane speed', ()
   }
 });
 
+test('Turning through a hit leaves the next cast within reach of each shoulder', async () => {
+  const { HEROES }=await import('../src/config.js');
+  const { bannerHero }=await import('../src/briarford.js');
+  const { previewClip, previewMotion }=await import('../src/hero-preview.js');
+  for(const [key,skill,start] of [['rowan','wild_bloom',.625],['tiger','stillpoint',.625],
+    ['tynor','phase_brake',.125],['turtle','fortify',.625]]){
+    const actor=briarfordUnit({hero:true,key});
+    const clip=previewClip(bannerHero(HEROES[key]),'cast',skill);
+    for(let frame=0;frame<25;frame++){
+      const t=frame/60;
+      actor.pose({...previewMotion(clip,t),time:t,phase:start+1.91*t,move:1,
+        hit:Math.max(0,1-t/.23),bank:-.2*Math.exp(-13*t)});
+      for(const arm of ['forearm_l','forearm_r']) assert.ok(part(actor,arm).scale.y<1.005,key);
+    }
+    dispose(actor.node);
+  }
+});
+
 test('Mantles carry a separate hem that trails the shoulder turn', () => {
   for(const key of ['draco','sven','sniper','torren','nightshed','turtle']) {
     const model=briarfordUnit({hero:true,key});
