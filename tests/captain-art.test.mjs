@@ -19,6 +19,10 @@ function dispose(node) {
 }
 
 test('Briarford captains retain their grips, limits and moving surfaces across quality changes', () => {
+  assert.deepEqual([...roster].sort(), [
+    'aaron','alexander','axe','corvin','danny','draco','iska','john','kesh','lina',
+    'nightshed','rowan','scott','sniper','sven','tiger','torren','turtle','tynor','vesper',
+  ]);
   for (const key of roster) {
     const actor = briarfordUnit(Object.freeze({ key, hero: true }), false);
     assert.equal(actor.kind, 'briarford');
