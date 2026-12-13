@@ -293,11 +293,18 @@ test('Rowan spreads the boughs, Iska raises a blizzard and casts from moving ice
   const dryad=briarfordUnit({hero:true,key:'rowan'});
   const blossom=part(dryad,'branch_l').getObjectByName('bloom');
   const size=blossom.scale.x;
+  const buds=part(dryad,'branch_l').children.filter(p=>p.name==='bloom');
+  const tip=buds.reduce((a,b)=>a.position.x>b.position.x?a:b);
+  dryad.pose({cast:.816,skill:'wild_bloom'});
+  assert.ok(blossom.scale.x>tip.scale.x+.21,'the inner flowers open first');
   dryad.pose({cast:.54,skill:'thorn_seed'});
   const seed=point(dryad,'socket_muzzle');
   dryad.pose({cast:.54,skill:'wild_bloom'});
   assert.ok(point(dryad,'socket_muzzle').x < seed.x - .47);
   assert.ok(blossom.scale.x > size * 1.4);
+  assert.ok(tip.scale.x > 1.4);
+  assert.ok(part(dryad,'leaf_hem').scale.x>1.27);
+  assert.equal(part(dryad,'leaf_skirt').scale.x,1);
   dryad.pose({cast:.54,skill:'heartwood'});
   assert.ok(point(dryad,'socket_ability').y > 1.71);
   dispose(dryad.node);
