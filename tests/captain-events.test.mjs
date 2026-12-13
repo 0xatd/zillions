@@ -81,8 +81,10 @@ test('Thorn Rain lands once after its delay even when restored between cast and 
   }
 });
 
-test('delayed fields open once after their warning on the 30 Hz clock, even across a save', () => {
-  for (const [key, slot] of [['sniper',0], ['tiger',2], ['tynor',2]]) {
+test('ground fields announce the first active step once at 30 Hz, even across a save', () => {
+  for (const [key, slot] of [
+    ['sniper',0], ['tiger',2], ['tynor',2], ['nightshed',2], ['aaron',2], ['john',1],
+  ]) {
     const g = arena(key);
     const ability = g.hero.def.abilities[slot];
     g.exec({ t:'cast', p:0, slot, x:33, z:40 });
@@ -93,6 +95,7 @@ test('delayed fields open once after their warning on the 30 Hz clock, even acro
       if (frame * SIM_DT < ability.delay) assert.equal(cues.length, 0, key);
       count += cues.length;
       if (cues.length && !saved) {
+        assert.equal(frame, Math.max(1, Math.ceil((ability.delay || 0) / SIM_DT)), key);
         const cue = cues[0];
         assert.deepEqual([cue.slot, cue.heroId, cue.x, cue.z, cue.radius], [slot, g.hero.id, 33, 40, ability.radius]);
         assert.ok(g.events.indexOf(cue) < g.events.findIndex(e => e.type === 'brewzone'));
