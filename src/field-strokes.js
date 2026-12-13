@@ -164,8 +164,23 @@ export function shard(f, a, b, width, paint, opacity = 1, shoulder = .44) {
   ink.triangle(hi, l, b, light, opacity);
 }
 
+// Several pulses can land together. Temper only the additive flare inside
+// overlapping visible zones, leaving outlines, timers and distant hits alone.
+function exposure(f,p) {
+  if (!f.zones || f.zones.size<3) return 1;
+  let overlap=0;
+  for (const zone of f.zones.values()) {
+    const { x,z,r }=zone.userData;
+    const inside=r*r-(p.x-x)**2-(p.z-z)**2;
+    // Cross a moving rim gradually, without switching a spark on or off.
+    if (inside>0) overlap+=Math.min(1,inside/(.29*r*r));
+  }
+  return overlap<=2 ? 1 : 1/(1+.88*(overlap-2));
+}
+
 // Painted falloff without a texture, light source or dependency on bloom.
 export function glow(f, p, radius, color, opacity, ground = false) {
+  opacity *= exposure(f,p);
   if (opacity < .01 || radius < .01) return;
   const n = f.low ? 8 : 14;
   const ring = (c, s) => point(p.x + c * radius, p.y + (ground ? 0 : .63 * s * radius), p.z - (ground ? 1 : .78) * s * radius);
@@ -179,6 +194,7 @@ export function glow(f, p, radius, color, opacity, ground = false) {
 }
 
 export function glint(f, p, r, color, opacity, tilt = 0) {
+  opacity *= Math.sqrt(exposure(f,p));
   for (let k = 0; k < 4; ++k) {
     const a = k * Math.PI / 2 + tilt;
     const tip = (c, s, size) => point(p.x + c * size, p.y + .63 * s * size, p.z - .78 * s * size);
