@@ -12,6 +12,7 @@ import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
 import { relayChat } from './player-comfort.js';
 import { fieldShot, fieldSwing, showStride } from './field-combat-art.js';
 import { briarfordBuilding, briarfordUnit, heroTags, syncBriarford } from './briarford-art.js';
+import { acceptsUnitOrder, rallyAllowed } from './army-orders.js';
 import { nextRivals } from './conquest-rivals.js';
 import { conquestZoom, fieldTeam, guestPlayer, seatConquestGuests } from './briarford.js';
 import { setBannerAim } from './conquest-hud.js';
@@ -465,7 +466,9 @@ class App {
           this.issue(id < 0 ? { t:'callKeep', p, attack:id === -2 } : {t:'callPost', p, site:id});
           return;
         }
+        if (this._rallyArmed && id >= 0) return this._placeRally(q);
         if (!this.myHero() || this.myHero().dead) return;
+        this._rallyArmed = false;
         this._cancelAim();
         this._attackMoveArmed = false;
         this._restoreHeroSelection();
@@ -543,7 +546,8 @@ class App {
       },
       onBlessing: (i) => this.issue({ t: 'blessing', i, p: this.myPlayer }),
       onLook: (x, z) => this._lookAt(x, z),
-      onMinimapOrder: (x, z, button) => this._issueMinimapOrder(x, z, button),
+      onMinimapOrder: (x, z, button, touch) => (!touch || (this._rallyArmed && this.game?.conquest))
+        && this._issueMinimapOrder(x, z, button),
       onBuilder: (c) => this.issue({...c,p:this.myPlayer}),
       onApproveZone: () => this._armZone(),
       onUpgradeSelection: () => this._upgradeSelection(),
@@ -11386,6 +11390,15 @@ class App {
     this.issue({t:'horder',p:this.myPlayer,k:'attack',rival:to,...(site!=null?{site}:{}),...q});this._showOrderMarker(q.x,q.z,'attack');
   }
 
+  _placeRally(q) {
+    if (this.game.conquest && !rallyAllowed(this.game,this.myPlayer,q.x,q.z)) {
+      this.ui.showFieldBanner('Choose open ground or select a post for your camp troops.', 'info', 2000);
+      return;
+    }
+    this.issue({t:this.game.conquest ? 'armyRally' : 'rally', p:this.myPlayer, ...q});
+    this._rallyArmed = false;
+  }
+
   _issuePointerOrder(e) {
     const picked = this._pickPointer(e);
     if (this._zoneArmed && e.button === 2) {
@@ -11397,8 +11410,7 @@ class App {
       if (e.button === 2) { this._rallyArmed = false; return; }
       if (e.button === 0 && picked.ground) {
         const q = quantizeOrder(picked.ground.x, picked.ground.z);
-        this.issue({t:this.game.conquest ? 'armyRally' : 'rally',p:this.myPlayer,...q});
-        this._rallyArmed = false;
+        this._placeRally(q);
       }
       return;
     }
@@ -11414,6 +11426,10 @@ class App {
   _issueMinimapOrder(x, z, button) {
     if (!this.game || this.game.over || this.replay || this.mpRole === 'spectator'
       || this.paused || this.missionIntro || this._preparingBattlefield || !this.ui.overlayHidden()) return false;
+    if (this._rallyArmed && this.game.conquest && button === 0) {
+      this._placeRally(quantizeOrder(x,z));
+      return true;
+    }
     if (this.pendingAbility != null || this._rallyArmed) {
       if (button === 2) {
         if (this.pendingAbility != null) this._cancelAim();
@@ -11444,8 +11460,7 @@ class App {
     // The selection takes the order: troops move as one, the hero when he is
     // in it — or when nothing else is, which is the classic hero-only flow.
     const troops = combinedArmsFor(this.game.levelId, this.game.mode) ? [] : [...this._selection].filter(id =>
-      this.game.units.some(unit => unit.id === id && !unit.hero && !unit.dead && unit.hp > 0
-        && unit.conquestPost == null && (!this.game.commanderBases || unit.ownerSeat === this.myPlayer)));
+      this.game.units.some(unit => unit.id === id && acceptsUnitOrder(this.game, unit, this.myPlayer)));
     const hero = this.game.heroes[this.myPlayer];
     if (target != null && this.game.castleRelations && !combatTarget(this.game, hero, target)) {
       this.ui.showFieldBanner('Scouts can duel only in the same empty ruin.', 'info', 2200);

@@ -168,3 +168,30 @@ test('Pending, escorted and reserve state round-trip in lockstep and affect hash
   assert.ok(g.conquest.orders.waves.length);
   check(g,saved());
 });
+
+test('Repeating an identical attack-move preserves the swing while changing course interrupts it', () => {
+  const play = repeat => {
+    const g = start();
+    const {x,z} = g.conquest.sites[0];
+    Object.assign(g.hero,{x:x-6,z});
+    const order = {t:'horder',p:0,k:'attack',x,z};
+    g.exec(order);
+    for(let i=0;i<65;i++) {
+      if(repeat) g.exec(order);
+      g.update(SIM_DT);
+    }
+    return g;
+  };
+  const a = play(false), b = play(true);
+  assert.deepEqual(a.zombies.map(z=>z.hp),b.zombies.map(z=>z.hp));
+  assert.deepEqual(a.hero.shots,b.hero.shots);
+  assert.equal(a.hero.cooldown,b.hero.cooldown);
+  const g = start();
+  const {x,z} = g.conquest.sites[0];
+  Object.assign(g.hero,{x:x-6,z});
+  g.exec({t:'horder',p:0,k:'attack',x,z});
+  g.update(SIM_DT);
+  assert.ok(g.hero.attack);
+  g.exec({t:'horder',p:0,k:'attack',x,z:z+4});
+  assert.equal(g.hero.attack,null);
+});

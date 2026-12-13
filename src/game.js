@@ -2,6 +2,7 @@ import { trialProgress } from './scenario-journey.js';
 import { simulationCoordinate } from './simulation-coordinate.js';
 import { authoredWardKey, fortificationFamily, normalizeRaiseGroup, sharedAuthoredWard, validFortificationIds } from './fortification-group.js';
 import { bannerHero } from './briarford.js';
+import { acceptsUnitOrder, rallyAllowed, sameAttack } from './army-orders.js';
 import { issueFieldOrder, noteBannerDamage } from './field-orders.js';
 import { approachColumn, conquestPlots } from './lane-conquest.js';
 import { advanceConquest, callKeep, callPost, conquestRoster, conquestTier, guardConquestPost, guardTieSide, pingConquestPost, setupConquest } from './conquest.js';
@@ -4281,7 +4282,7 @@ export class Game {
     const picked = [...new Set(Array.isArray(c.ids) ? c.ids : [])]
       .filter((id) => Number.isSafeInteger(id))
       .sort((a, b) => a - b)
-      .map((id) => this.units.find((u) => u.id === id && (!this.commanderBases || u.ownerSeat===(c.p??0)) && !u.dead && !u.hero && u.hp > 0 && u.conquestPost == null && !this._isReliefTroop(u)))
+      .map((id) => this.units.find((u) => u.id === id && acceptsUnitOrder(this,u,c.p??0)))
       .filter(Boolean);
     if (!picked.length) return;
     const focus = c.k === 'attack' && Number.isSafeInteger(c.id) ? c.id : null;
@@ -4369,8 +4370,7 @@ export class Game {
   }
 
   setRally(x, z, p = 0, armyOnly = false) {
-    if (!this.heroes[p] || this.mode === 'labyrinth' || this.phase !== 'live' || this.over
-      || !Number.isFinite(x) || !Number.isFinite(z) || !this._safeTile(x,z)) return;
+    if (!rallyAllowed(this,p,x,z)) return;
     if (this.conquest && !armyOnly && pingConquestPost(this, p, x, z)) return;
     this._clearUnitOrders(p);
     if(this.commanderBases){
@@ -4379,7 +4379,8 @@ export class Game {
     }else{this.armyRally={x,z};this.stance='rally';}
     this._anchorDefense(p, true);
     for (const u of this.units) if (!u.hero && (!this.commanderBases || u.ownerSeat===p)) {u.route=null;u.targetGi=-1;u.gateExit=false;}
-    this.msg('Army rally point set. Troops will gather and hold.');
+    if (this.conquest) this.msg('Camp troops will gather and hold.', 'info', p);
+    else this.msg('Army rally point set. Troops will gather and hold.');
   }
 
   setStance(st, p = 0) {
@@ -4728,8 +4729,8 @@ export class Game {
           const target = combatTarget(this, h, c.id);
           if (!target || !canShootEnemy(h, target)) break;
         }
-        h.raidSeat=null;
-        if (!(c.k === 'attack' && h.orderKind === 'attack' && c.id != null && c.id === h.orderId)) cancelHeroAttack(h);
+        if (!sameAttack(h,c,x,z,this.conquest)) cancelHeroAttack(h);
+        h.raidSeat=h.raidSite=null;
         h.target=null; h.targetNest=null; h.retargetT=0;
         h.orderX = Math.max(0, Math.min(size - 0.01, x));
         h.orderZ = Math.max(0, Math.min(size - 0.01, z));

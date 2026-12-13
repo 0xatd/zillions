@@ -169,7 +169,7 @@ export class UI {
       const point = minimapPoint(event);
       if (!point) return;
       event.preventDefault();
-      if (event.pointerType !== 'touch' && this.cb.onMinimapOrder?.(...point, event.button)) return;
+      if (this.cb.onMinimapOrder?.(...point, event.button, event.pointerType === 'touch')) return;
       if (event.button !== 0) return;
       minimapPointer = event.pointerId;
       // Synthetic pointers (tests, automation) have no active pointer to capture; a failed
