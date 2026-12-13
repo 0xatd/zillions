@@ -58,6 +58,28 @@ try {
     pad.buttons[button].pressed = false;
     refresh();
   }, button);
+  // Keep the first-wave suggestion out of ongoing captures and calls.
+  const tips = await page.evaluate(() => {
+    const { game:g, ui } = __app, h = g.hero, field = g.conquest, ford = field.sites[2];
+    const read = () => { refresh(); return ui.banners.advise.textContent; };
+    const prev = { dead:h.dead, reviveT:h.reviveT, heroDeaths:h.heroDeaths };
+    Object.assign(h, { dead:true, reviveT:7, heroDeaths:1 });
+    const tips = [read()];
+    ford.contested = true;
+    tips.push(read());
+    ford.contested = false;
+    ford.claimant = 1;
+    tips.push(read());
+    ford.claimant = null;
+    field.captures[0]++;
+    tips.push(read());
+    field.captures[0]--;
+    Object.assign(h, prev);
+    refresh();
+    return tips;
+  });
+  assert.match(tips[0], /Return in 7s.*Call your ally to South Ford/);
+  for (const text of tips.slice(1)) assert.doesNotMatch(text, /South Ford/);
   const center = await page.evaluate(() => postPoint(0));
   const before = await heroOrders();
   await page.keyboard.down('Shift');

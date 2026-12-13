@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { captainBust } from './captain-bust.js';
 import { unitArtState, unitPose, twoHandedArmPitch } from './art-state.js';
 import { poseTynorSerpent } from './tynor-serpent-art.js';
 import { rykusRiflePose } from './rykus-animation.js';
@@ -6,6 +7,7 @@ import { rykusRiflePose } from './rykus-animation.js';
 const IDLE_INTERVAL = 1000 / 12;
 const ACTION_INTERVAL = 1000 / 20;
 const CAST_MS = 560;
+const BUST_DIRECTION = new THREE.Vector3(.012, .042, 1).normalize();
 const CAMERA_DIRECTION = new THREE.Vector3(0.26, 0.09, 0.96).normalize();
 const HALF_FOV_TANGENT = Math.tan(THREE.MathUtils.degToRad(14));
 
@@ -37,6 +39,7 @@ export class LiveHeroPortrait {
       this.disposeModel(this.model.node);
       this.model = null;
     }
+    this.bust = null;
     this.hero = null;
     this.limbs = [];
     this.cast = null;
@@ -67,7 +70,9 @@ export class LiveHeroPortrait {
     const center = head ? head.getWorldPosition(new THREE.Vector3()) : bounds.getCenter(new THREE.Vector3());
     if (!head) center.y = bounds.min.y + length * 0.8;
     this.center = center;
-    this.cropHeight = length * (rig ? 0.61 : 0.56);
+    this.bust = this.model.kind === 'briarford' && this.model.pose && head
+      ? captainBust(hero,this.model,this.pivot,center) : null;
+    this.cropHeight = this.bust?.height || length * (rig ? 0.61 : 0.56);
     this.limbs = Object.entries(limbs || {}).filter(([, limb]) => limb)
       .map(([name, limb]) => ({ name, limb, rest: limb.rotation.x }));
   }
@@ -104,8 +109,26 @@ export class LiveHeroPortrait {
         return;
       }
     }
-    const elapsed = Math.min(0.15, Math.max(0, (now - (this.lastDraw ?? now)) / 1000));
     const phase = now / 1000;
+    if (this.bust) {
+      this.bust.animate(phase, !!casting, channel, casting?.key,
+        this.cast ? (now + CAST_MS - this.cast.until)/1000 : 0);
+    } else this.animate(hero, state, casting, channel, phase, now);
+
+    if (changed || resized || this.bust) {
+      this.camera.aspect = width / height;
+      const fitWidth = this.cropHeight * 0.65;
+      const fitHeight = Math.max(this.cropHeight, fitWidth / this.camera.aspect);
+      const distance = fitHeight / (2 * HALF_FOV_TANGENT);
+      this.camera.position.copy(this.center).addScaledVector(this.bust ? BUST_DIRECTION : CAMERA_DIRECTION, distance);
+      this.camera.lookAt(this.center);
+      this.camera.updateProjectionMatrix();
+    }
+    this.paint(renderer, width, height, now, state);
+  }
+
+  animate(hero, state, casting, channel, phase, now) {
+    const elapsed = Math.min(0.15, Math.max(0, (now - (this.lastDraw ?? now)) / 1000));
     const windup = hero.attack ? 1 - hero.attack.t / (hero.attack.duration || 1) : 0;
     const recoil = hero.attack ? 0 : Math.min(1, (hero.attackRecovery || 0) / 0.24);
     const charge = channel ? 0.55 : casting ? Math.sin((casting.until - now) / CAST_MS * Math.PI) : 0;
@@ -127,15 +150,9 @@ export class LiveHeroPortrait {
           : side * pose.stride * 0.42 - charge * 0.7);
     }
 
-    if (changed || resized) {
-      this.camera.aspect = width / height;
-      const fitWidth = this.cropHeight * 0.65;
-      const fitHeight = Math.max(this.cropHeight, fitWidth / this.camera.aspect);
-      const distance = fitHeight / (2 * HALF_FOV_TANGENT);
-      this.camera.position.copy(this.center).addScaledVector(CAMERA_DIRECTION, distance);
-      this.camera.lookAt(this.center);
-      this.camera.updateProjectionMatrix();
-    }
+  }
+
+  paint(renderer, width, height, now, state) {
     const scale = Math.min(1.5, 144 / Math.max(width, height));
     const w = Math.max(2, Math.round(width * scale)), h = Math.max(2, Math.round(height * scale));
     try {

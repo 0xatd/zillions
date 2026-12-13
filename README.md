@@ -8,8 +8,26 @@ Pick a hero and choose **Play Conquest**. Two heroes share each Keep.
 The computer fills empty seats. Everyone starts at level one with the same
 resources. No account or campaign progress is required.
 
+For a guided start, open **Hall of Heroes** from the title or choose the
+large portrait next to the hero selector. The twenty captains are grouped
+by Frontline, Skirmish, Ranged, Magic and Support. Pick a portrait to
+read the story, see how to fight as that hero or against them, and try
+their animations. Select a skill to see its ranks. **In battle** plays a
+short encounter with an optional half-speed view.
+
+Try [Rowan](https://zillions.taborlin.co/?hero=rowan) in **Practice**.
+Everyone starts at level four. Move or cast when ready. Plant Thorn Seed
+under an enemy, hit them inside the patch to make it grow, then burst it
+with Wild Bloom. The prompts advance on successful actions. **Refill**
+restores health, mana, charges and cooldowns. Practice leaves no record.
+
+For a full match, **Solo teams** lets you pick your partner and both
+rivals. **The last orchard** pairs Rowan with Corvin against Kesh and
+Vesper. Choose **Use teams**, then **Play Conquest**. If you prefer a
+ranged opening, try [Fen](https://zillions.taborlin.co/?hero=fen).
+
 1. Choose **Crossroads** to attack along the central road. Right-click a
-   visible rival to focus them. With Rykus, press **Q** and choose where
+   visible rival to focus them. With Fen, press **Q** and choose where
    Thorn Rain should land. Use **Space** to center the camera on your hero.
 2. Clear the guards and keep a friendly hero in the circle for five seconds.
    A rival inside the circle interrupts the capture. You get three soldiers
@@ -34,6 +52,23 @@ and pick open ground to Windstep out of reach.
 The thorns left behind slow pursuers. On touch, hold a spell to inspect it,
 tap to aim and tap the field to cast. Tapping the spell again cancels.
 
+### Timing and movement
+
+- Watch the line under your hero's health. Orange shows a basic attack
+  winding up. When it turns green, the attack has been released and you
+  can move. Stay still during a violet channel.
+- **Shift** + right-click adds up to eight more orders. **S** stops.
+  **V** dodges. At level four, **R** unlocks your strongest spell.
+- An amber path and ring mean your hero can walk up to 3.5 tiles to cast
+  on the chosen enemy or patch of ground. **Esc** cancels the walk.
+  Mana and cooldown start when you cast. A chosen patch stays put even
+  if the enemy leaves it.
+- On a standard controller, move with the left stick and aim with the
+  right. **LB**, **RB**, **LT** and **RT** match the four cards from left
+  to right. Hold to aim a targeted spell and release to cast. **B**
+  cancels. Click the left stick to dodge or the right stick to attack a
+  visible target in range. With no target the right click holds position.
+
 Watch the ground. Red teeth point into rival spells. Green crosses mark
 friendly healing, and turquoise dashes mark other friendly spells. The
 bright band fills before impact and drains as the effect wears off.
@@ -54,6 +89,9 @@ teammate plays on Normal and responds to your calls on every setting.
 
 ### Bring friends
 
+**Copy link** in the Hall shares a hero choice. It opens the title with
+that captain selected for Conquest. Your room code stays private.
+
 **Invite friends** creates a private room. Send its link or use **Join a game**
 with the room code. Each guest picks a hero and selects **Ready** before the
 host starts. **Together** puts the first friend on your side. The third
@@ -73,8 +111,20 @@ text does not submit it to anyone.
 
 **Play again** keeps your lineup. In a solo match you can also choose the
 named rival pair to face a different team with the same partner. The report
-shows each side's banner damage and strongest push. Your last five Conquest
-results and totals per hero stay in this browser.
+shows each side's banner damage and strongest push. **Team stats** compares
+captures, damage to rival heroes, healing for allies and shields granted to
+allies. Both partners can earn credit for the same capture. Your last five
+Conquest results and totals per hero stay in this browser.
+
+In a shared Conquest replay, choose a spell in the playback bar to jump
+one second before its next order at half speed. Choose it again to cycle
+through the other attempts. A recorded order can include a cancelled
+approach. Pause to examine the fight, or choose **Replay** at the end.
+
+Briarford uses its own character names and art. For example, Fen is the
+ranger in Conquest. The older campaign keeps Rykus and his equipment.
+When switching modes, check the ability cards for the local kit.
+
 **Daily Siege** gives everyone the day's challenge. **Custom Games** groups
 the longer adventures into Sieges, Iron Rain, Twin Outposts, Trials and
 Survival. Start with the first Siege to learn construction. Local solo saves
@@ -409,6 +459,13 @@ enemy attack-moves onto that enemy and shows a red marker.
 | P | Pause a solo game |
 | M | Mute audio |
 | Esc | Open the game menu |
+
+**Conquest on a standard gamepad.** Move with the left stick and aim with
+the right. Push fully to sprint at full health. Click the left stick to dodge
+or the right stick to pursue a nearby visible enemy. If none is close, you
+hold position. View centers the camera. LB, RB, LT and RT follow the ability
+bar from left to right. Hold to aim, release to cast, or press B to cancel.
+Self casts fire on press.
 
 The camera starts on the hero. Panning or edge-scrolling lets go of that
 follow. Tap Space to pin it again. Hold Space to follow the hero while the

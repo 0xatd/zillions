@@ -10,12 +10,21 @@ import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
 import { relayChat } from './player-comfort.js';
-import { fieldShot, fieldSwing, showStride } from './field-combat-art.js';
+import { fieldSwing, showStride } from './field-combat-art.js';
+import { clearFieldMagic, seekFieldMagic, consumeFieldEvent, syncFieldMagic } from './field-magic.js';
 import { syncFieldZones, clearFieldZones } from './field-zones.js';
+import { preparePractice, mountPractice } from './hero-practice.js';
+import { HeroRoute } from './hero-route.js';
+import { markRoute } from './route-markers.js';
+import { orderPulse, orderSigil, silhouetteDistance } from './order-feedback.js';
+import { createAimRibbon } from './aim-ribbon.js';
+import { heroStage } from './hero-stage.js';
+import { watchmen } from './briarford-watch.js';
 import { briarfordBuilding, briarfordUnit, heroTags, syncBriarford } from './briarford-art.js';
 import { acceptsUnitOrder, rallyAllowed } from './army-orders.js';
 import { nextRivals } from './conquest-rivals.js';
-import { conquestZoom, fieldTeam, guestPlayer, seatConquestGuests } from './briarford.js';
+import { stories as heroStories } from './hero-stories.js';
+import { battleRole, conquestZoom, fieldTeam, guestPlayer, seatConquestGuests } from './briarford.js';
 import { setBannerAim } from './conquest-hud.js';
 import { calledPost, callGesture, HOLD_TO_CALL_MS, postAt } from './conquest-calls.js';
 import { expansionRadius } from './castle-expansions.js';
@@ -76,8 +85,9 @@ import {FriendParty,partyCode} from './friend-party.js';
 import {showFriendParty} from './friend-party-ui.js';
 import {visibleInFog} from './fog-of-war.js';
 import {eventHearingGain, hearingGain} from './audio-distance.js';
-import { castBarrier, isQuickCast } from './field-casting.js';
+import { CAST_AHEAD, castBarrier, castWait, isQuickCast, recheckCast } from './field-casting.js';
 import { aimHint, resolveSpellAim } from './field-aim.js';
+import { faultlineMarks } from './faultline-marks.js';
 import { combatTarget, spellOpponents, spellManaCost } from './hero-spells.js';
 import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
 import { chapterLeaderStyle, chapterIdentity, chapterFounder, CHAPTER_LEADERS, leaderAvailable, leaderRecord, recruitmentAllowed } from './chapter.js';
@@ -107,7 +117,7 @@ import { Game, runScore, isCompatibleSnapshot, clearingYardsForSave } from './ga
 import { UI } from './ui.js';
 import { CastleScoreDirector, localScoreWin } from './castle-score.js';
 import { AudioSys } from './audio.js';
-import { loadAssets, loadMarineHero, marineHeroLoaded, reloadMarineHeroes, releaseRetiredHeroTextures, loadKitCulture, assetClone, assetPart, hasKit, kitClone, kitMaterials, kitGeometry } from './assets.js';
+import { loadAssets, loadMarineHero, marineHeroLoaded, reloadMarineHeroes, releaseRetiredHeroTextures, loadFieldScenery, loadKitCulture, assetClone, assetPart, hasKit, kitClone, kitMaterials, kitGeometry } from './assets.js';
 import { allowsSeparateWeaponRecoil, applyTwoHandArms, fieldedHeroNames, marineHeroForwardZ, marineHeroHasLod, marineHeroUsesLod, materialTextures, twoHandArmCues } from './marine-hero-art.js';
 import { loadMarineKit, marineKitReady, marineForUnit, setMarineLod, MARINE_FLAGS } from './marine-assembler.js';
 import { NetSession } from './net.js';
@@ -175,6 +185,8 @@ import { scenarioBrief } from './custom-map-catalog.js';
 import { scenarioTargets } from './scenario-orders.js';
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey, screenShakeLevel } from './keybinds.js';
+import { applyHeroPad, padAim, readHeroPad } from './hero-pad.js';
+import { aimPanGain, frameConquest, HeroCameraEdge } from './hero-camera.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
 import { pointerOrder, selectionOrders, unitsInBox, plotsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, SHAKE, bumpShake, stepCameraShake, armHitStop, tickHitStop, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
 import { heroKeyIntent } from './hud-commands.js';
@@ -204,6 +216,7 @@ const NET_PACE_FAST = 1.06;  // guest sim rate when the bank is overfull
 const _tmpColA = new THREE.Color();
 // Scratch for the camera's ground-footprint measurement (see _viewGroundExtent).
 const _ndc = new THREE.Vector2();
+const _barViewport = new THREE.Vector2();
 const _cornerRay = new THREE.Raycaster();
 const _groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const _groundHit = new THREE.Vector3();
@@ -408,7 +421,9 @@ class App {
         }
       },
       onCast: (slot = 0) => this.tryCast(slot),
+      usingHeroPad: () => this._padActive,
       pendingSpell: () => this.pendingAbility,
+      queuedSpell: () => this._earlyCast?.cmd.slot,
       onBotOpening: expected => {
         const opening = this._botOpening();
         if (!opening?.action || opening.action !== expected.action || opening.plot !== expected.plot) return;
@@ -633,6 +648,12 @@ class App {
       onReplayToggle: () => this.setSpeed(0),
       onReplaySpeed: (speed) => this.setSpeed(speed),
       onReplaySeek: (step) => this._seekReplay(step),
+      onReplayCast: step => {
+        if (!this.replay || !this.game?.conquest) return;
+        this._seekReplay(step);
+        if (!this.replay.follow) this._toggleReplayFollow();
+        this.setSpeed(.5);
+      },
       onReplayFollow: () => this._toggleReplayFollow(),
       onReplaySeed: () => this._playReplaySeed(),
       onReplayExit: () => { location.href = '/'; },
@@ -654,6 +675,8 @@ class App {
       onUsername: (username) => this._claimUsername(username),
       onLobbyOpen: () => this._openLobby(),
       titleHero: () => this.profile && this._customHeroKey(),
+      onHeroStage: (container, hero) => heroStage(this._getPortraitRenderer(), container, hero,
+        scene => this._disposeObject3D(scene), this.audio),
       onTitleHero: key => this._rememberCustomHero(key),
       onCustomOpen: () => this._openCustomGames(),
       onCustomRefresh: () => this._openCustomGames(true),
@@ -761,6 +784,7 @@ class App {
     }
     this.autosaveT = 20;
     document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.game?.conquest) this._releaseBattleInput();
       if (document.hidden && this._soloSession) this._autosave(true);
     });
     window.addEventListener('beforeunload', () => {
@@ -868,10 +892,8 @@ class App {
     this._presentationReady = true;
     const started = performance.now();
     this._setupZombieMeshes();
-    // The title stage shows a marine hero only for a selected character; that
-    // one model loads with the art, the rest wait for the match that fields them.
-    const titleHero = selectedMmoCharacter(this.profile)?.proxyHero;
-    this._loadArt({ heroes: titleHero ? [titleHero] : [] }).catch(() => {});
+    // The title and Hall use the fantasy roster. Legacy character previews
+    // request their own models on first use. Defer the siege kit until launch.
     this._boot = { ...(this._boot || {}), hordeMs: Math.round(performance.now() - started) };
     window.__zillionsBoot = this._boot;
   }
@@ -1279,6 +1301,9 @@ class App {
   }
 
   _renderCharacterPreview() {
+    // The title launcher briefly mounts the custom browser underneath
+    // deployment. Its hidden selection belongs to the siege roster.
+    if (this._loadingZoom || this._preparingBattlefield || this._startLock) return;
     for (const [id,p] of this.characterPreviews || []) {
       if (!p.canvas.isConnected) {this._disposeObject3D(p.model);this.characterPreviews.delete(id);continue;}
       if (!p.canvas.getClientRects().length || !p.canvas.clientWidth || !p.canvas.clientHeight) continue;
@@ -1314,16 +1339,24 @@ class App {
   _renderBattlePortrait() {
     const hero = !this.replay && this.mpRole !== 'spectator' ? this.myHero() : null;
     this._portraitMotion ||= window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (!hero || this._portraitMotion.matches || this.game?.over || this.game?.conquest) {
+    const field = !!this.game?.conquest;
+    const painted = field && (this.tacticalVisuals.quality !== 'high' || this.motionPreference.matches);
+    if (!hero || this._portraitMotion.matches || this.game?.over || painted) {
       if (this._battlePortrait?.hero) this._battlePortrait.clear();
       return;
     }
     if (document.hidden) return;
+    // Keep the model resident across revives. While the hero is down
+    // the original painting and respawn clock carry the HUD.
+    if (field && hero.dead) {
+      this._battlePortrait?.canvas.classList.remove('portrait-live');
+      return;
+    }
     if (!this._battlePortrait) {
       const canvas = this.ui.root.querySelector('#a-face .hud-portrait-canvas');
       if (!canvas) return;
       this._battlePortrait = new LiveHeroPortrait(canvas, {
-        makeModel: (unit) => this._heroBody(unit),
+        makeModel: unit => this.game?.conquest ? briarfordUnit(unit, false) : this._heroBody(unit),
         disposeModel: (model) => this._disposeObject3D(model),
         renderer: () => this._getPortraitRenderer(),
       });
@@ -1484,7 +1517,9 @@ class App {
 
   // ---------------- game start ----------------
 
-  async startGame(difficulty, heroKey, mp = null, snap = null, localLineup = null) {
+  async startGame(difficulty, heroKey, mp = null, snap = null, localLineup = null, practice = false) {
+    this._practice?.dispose();
+    this._practice = null;
     // A delayed asset request can settle after the guest has already
     // started a newer recovery. Only the owner of the window buffer may
     // mount the battlefield or clear that attempt's loading indicator.
@@ -1507,8 +1542,11 @@ class App {
       return;
     }
     this._finishMissionIntro();
-    const deploymentLevel = levelById(snap?.level || mp?.level || this.ui.selectedLevel || 1);
-    this.ui.setDeploymentLoading(true, deploymentLevel, undefined, snap?.mode || mp?.mode || this.ui.selectedMode);
+    const mode = snap ? snap.mode || 'campaign' : mp ? mp.mode || 'campaign' : this.ui.selectedMode || 'campaign';
+    const daily = mode === 'daily' ? (this._dailyChallenge || dailyChallenge(dailyKey())) : null;
+    const levelId = snap ? snap.level || 1 : daily ? daily.levelId : mp ? mp.level || 1 : this.ui.selectedLevel || 1;
+    const level = levelById(levelId);
+    this.ui.setDeploymentLoading(true, level, undefined, mode);
     try {
     this._ensurePresentation();
     // The host can finish startup first and send window zero while this guest
@@ -1517,15 +1555,16 @@ class App {
     const matchInbox = inboxForMatchStart(mp?.role, this.inbox);
     this.audio.init();
     this._loadingZoom = true;
-    if (!this.assetsLoaded) {
+    if (level.conquest) {
+      this.ui.setDeploymentLoading(true, null, 'Preparing the valley');
+      await loadFieldScenery();
+      if (superseded()) return;
+      setMapKit(kitGeometry);
+    } else if (!this.assetsLoaded) {
       this.ui.setDeploymentLoading(true, null, 'Loading expedition assets');
       await this._loadArt();
       if (superseded()) return;
     }
-    const mode = snap ? snap.mode || 'campaign' : mp ? mp.mode || 'campaign' : this.ui.selectedMode || 'campaign';
-    const daily = mode === 'daily' ? (this._dailyChallenge || dailyChallenge(dailyKey())) : null;
-    const levelId = snap ? snap.level || 1 : daily ? daily.levelId : mp ? mp.level || 1 : this.ui.selectedLevel || 1;
-    const level = levelById(levelId);
     if(level.castleTrial || level.laneTest)this._customBattle=true; // never grant campaign progression or rewards
     const seed = snap ? snap.seed : daily ? daily.mapSeed : level.seed;
     const heroKeys = snap ? localLineup || snap.heroKeys : daily ? daily.hero : mp ? mp.heroes
@@ -1536,15 +1575,16 @@ class App {
     // muster (sim) and which kit the base is built from (art).
     const cultureId = cultureKey(daily ? daily.culture : snap ? snap.culture : mp ? mp.culture : this.ui.selectedCulture);
     setActiveCulture(cultureId);
-    // The colony kit and the fielded heroes' models load under one honest
-    // label, so the first battlefield frame shows the painted heroes rather
-    // than the kit stand-ins.
-    const fieldedHeroes = fieldedHeroNames(heroKeys).filter((name) => name !== 'nightshed' && !marineHeroLoaded(name));
-    this.ui.setDeploymentLoading(true, null, fieldedHeroes.length ? 'Loading colony kit and heroes' : 'Loading colony kit');
-    await Promise.all([loadKitCulture(cultureId), this._loadArt({ heroes: fieldedHeroes })]);
-    if (superseded()) return;
+    // Conquest renders its own captains, squads, guards and buildings.
+    if (!level.conquest) {
+      const fieldedHeroes = fieldedHeroNames(heroKeys).filter((name) => name !== 'nightshed' && !marineHeroLoaded(name));
+      this.ui.setDeploymentLoading(true, null, fieldedHeroes.length ? 'Loading colony kit and heroes' : 'Loading colony kit');
+      await Promise.all([loadKitCulture(cultureId), this._loadArt({ heroes: fieldedHeroes })]);
+      if (superseded()) return;
+    }
     // A seed run uses the shared match seed and does not take a reward ticket.
-    const forcedSeed = Number.isInteger(this._forcedSeed) ? this._forcedSeed >>> 0 : null;
+    const forcedSeed = Number.isInteger(practice?.seed) ? practice.seed >>> 0
+      : Number.isInteger(this._forcedSeed) ? this._forcedSeed >>> 0 : null;
     this._forcedSeed = null;
     // Solo signed-in runs fetch their ticket (and match seed) first.
     const soloTicket = !snap && !mp && mode !== 'daily' && forcedSeed == null
@@ -1585,6 +1625,7 @@ class App {
       const log = this._match.log || (this.game.conquest && mp?.role === 'guest' && mp.recording);
       this.game.inputLog = snap ? (Array.isArray(log) ? log.slice() : null) : [];
     }
+    if (practice) preparePractice(this.game);
     if (!this._customBattle && mode !== 'daily' && this.auth?.isSignedIn() && mp?.role !== 'spectator' && !this._match.ticket && !this._match.ticketPromise) {
       this.ui.showBanner(`Rewards are unavailable for this match (${this._match.error || 'no match ticket'}).`, 'bad', 6000);
     }
@@ -1598,9 +1639,20 @@ class App {
     try { this.frame(); } finally { this._warmupFrame = false; }
     await this.renderer.compileAsync(this.scene, this.camera);
     // Texture/buffer upload belongs to loading too, before startReady.
+    this.tacticalVisuals.setFieldLook(!!this.game?.conquest);
     this.tacticalVisuals.render();
     if (this._customBattle && !this._seedRun && !snap && mp?.role !== 'spectator' && !level.conquest) {
       try { localStorage.setItem('zillions:last-custom-map', mode + '-' + levelId); } catch {}
+    }
+    // A launch button can sit inside the scrolling margin. Absorb mouse
+    // movement through the loading screen before the first live frame.
+    if (level.conquest) (this._heroEdge ||= new HeroCameraEdge()).commit(this._pointer);
+    if (practice) {
+      this._practice = mountPractice(this);
+      // Give players time to read Start and Refill before pressing them.
+      this.ui.root.querySelector('#hero-practice').addEventListener('pointermove', e => {
+        this._heroEdge.commit({ x:e.clientX, y:e.clientY, in:true });
+      });
     }
     this._netClockLast = performance.now();
     this.acc = 0;
@@ -1630,9 +1682,6 @@ class App {
     this._cinderGates = null;
     for (const c of this.payCoins) this.scene.remove(c.mesh);
     this.payCoins = [];
-    for (const p of this.projectiles) this._destroyProjectile(p);
-    this.projectiles = [];
-    if (this._projCore) { this._projCore.count = 0; this._projTrail.count = 0; }
     this.zombieAttacks.clear();
     this.lastPay = false;
     this._endExtras = null;
@@ -1689,7 +1738,6 @@ class App {
     this._clearNestMeshes();
     this._clearLootMeshes();
     this._clearNodeMarkers();
-    this.hitFeedback?.clear();
     if(this._builderMesh){this.scene.remove(this._builderMesh);this._disposeObject3D(this._builderMesh);this._builderMesh=null;}
     const localSite=this.game.site;
     if(this.game.commanderBases){
@@ -1744,7 +1792,7 @@ class App {
     const brief = scenarioBrief(level, mode) || level;
     // Briarford already guides the first order under the post buttons.
     // A second arrival message would cover the controls on small screens.
-    if (!level.conquest || replay || (snap && this._customBattle && !mp)) this.ui.showFieldBanner(replay
+    if (!level.conquest || (snap && this._customBattle && !mp)) this.ui.showFieldBanner(replay
       ? `${brief.name} — replay. Pause, change speed, or scrub. Follow the leader, or fly the camera.`
       : snap && this._customBattle && !mp
       ? `${brief.name} · Solo run resumed.`
@@ -1798,7 +1846,46 @@ class App {
     else if (this.game.mode !== 'daily') this._startTutorial();
   }
 
+  // Paused Watch frames have no elapsed time to age out old effects.
+  // Drop the draw counts as well as the records behind the pooled meshes.
+  _clearBattleEffects() {
+    for (const {mesh} of this.abilityFx) {
+      mesh.removeFromParent();
+      this._disposeObject3D(mesh);
+    }
+    this.abilityFx.length = 0;
+    for (const p of this.projectiles) this._destroyProjectile(p);
+    this.projectiles.length = 0;
+    if (this._projCore) this._projCore.count = this._projTrail.count = 0;
+    this.pcount = 0;
+    this.points.geometry.setDrawRange(0, 0);
+    if (this.corpses) this.corpses.length = 0;
+    if (this.corpseMesh) this.corpseMesh.count = 0;
+    this._clearOrderMarker();
+    this.hitFeedback?.clear();
+    this._hitFeel = { hold:0, gap:0 };
+    this._hitStop = 0;
+    this._presentHold = false;
+  }
+
   _clearWorldMeshes() {
+    this._clearBattleEffects();
+    this.castleScore.update(null);
+    this._clearCombatCues();
+    this._clearApprovedMarks();
+    this._kitUpSeen = null;
+    this._kitUp?.clear();
+    this.tacticalVisuals.setSelection([]);
+    for (const {group} of this._selectionRings.values()) {
+      group.removeFromParent();
+      this._disposeObject3D(group);
+    }
+    this._selectionRings.clear();
+    if (this._inspectRing) {
+      this._inspectRing.removeFromParent();
+      this._disposeObject3D(this._inspectRing);
+      this._inspectRing = null;
+    }
     if (this.fieldArt) {
       this.fieldArt.tags?.forEach(({tag}) => tag.remove());
       this.scene.remove(this.fieldArt.root);
@@ -1813,6 +1900,16 @@ class App {
     clearNightshedEffects(this);
     clearRykusFields(this);
     clearFieldZones(this);
+    if (this.replay?.seeking && this.game?.conquest) seekFieldMagic(this);
+    else clearFieldMagic(this);
+    this.shake = 0;
+    this._hudInsetsCache = null;
+    this._heroRoute = null;
+    this._earlyCast = null;
+    this._heroEdge = this._padCast = this._heroPad = null;
+    this._padActive = false;
+    delete this.canvas.dataset.order;
+    this._hoverRival = null;
     for (const rec of this.buildingMeshes?.values() || []) {
       this.scene.remove(rec.mesh);
       this._disposeObject3D(rec.mesh);
@@ -1833,13 +1930,10 @@ class App {
     this._clearLootMeshes();
     this._clearSiteMarkers();
     if (this.plaza) { this.scene.remove(this.plaza); this._disposeObject3D(this.plaza); this.plaza = null; }
-    for (const p of this.projectiles || []) this._destroyProjectile?.(p);
-    this.projectiles = [];
     for (const c of this.payCoins || []) this.scene.remove(c.mesh);
     this.payCoins = [];
     this.coinBorn?.clear();
     if (this.coinMesh) this.coinMesh.count = 0;
-    if (this.corpseMesh) this.corpseMesh.count = 0;
     this.horde?.begin();
     this.horde?.commit();
     // Kit scenery, the wall-foot heaps and the night lights belong to the
@@ -1868,6 +1962,10 @@ class App {
       : 'This replay does not match the recorded result.';
     return {
       paused: !!session.paused,
+      finished: session.checked,
+      hero: this.game.conquest ? this.myHero() : null,
+      viewer: session.viewer,
+      log: session.replay.log,
       seeking: !!session.seeking,
       speed: session.speed,
       frames,
@@ -1918,15 +2016,20 @@ class App {
     try {
       this.audio.init();
       this._clearMenuBackdrop();
-      if (!this.assetsLoaded) {
-        this.ui.setDeploymentLoading(true, null, 'Loading expedition assets');
-        await this._loadArt();
-      }
+      this._ensurePresentation();
       setActiveCulture(cultureKey(opened.replay.culture));
-      // The recorded heroes' models load under the same label as the kit.
-      const replayHeroes = fieldedHeroNames(opened.replay.leaders).filter((name) => name !== 'nightshed' && !marineHeroLoaded(name));
-      if (replayHeroes.length) this.ui.setDeploymentLoading(true, null, 'Loading replay heroes');
-      await Promise.all([loadKitCulture(cultureKey(opened.replay.culture)), this._loadArt({ heroes: replayHeroes })]);
+      if (level.conquest) {
+        await loadFieldScenery();
+        setMapKit(kitGeometry);
+      } else {
+        if (!this.assetsLoaded) {
+          this.ui.setDeploymentLoading(true, null, 'Loading expedition assets');
+          await this._loadArt();
+        }
+        const replayHeroes = fieldedHeroNames(opened.replay.leaders).filter((name) => name !== 'nightshed' && !marineHeroLoaded(name));
+        if (replayHeroes.length) this.ui.setDeploymentLoading(true, null, 'Loading replay heroes');
+        await Promise.all([loadKitCulture(cultureKey(opened.replay.culture)), this._loadArt({ heroes: replayHeroes })]);
+      }
       this._match = null;
       this.netMode = false;
       this.mpRole = null;
@@ -1965,6 +2068,14 @@ class App {
     this.replay.seekTo = Math.max(0, Math.min(frames, step | 0));
     this.replay.seeking = this.replay.seekTo !== this.replay.step;
     this.replay.checked = false;
+    if (this.replay.seeking && this.game.conquest) {
+      // Clear transient gestures before jumping to another fight.
+      seekFieldMagic(this);
+      this._clearBattleEffects();
+      for (const rec of this.unitMeshes.values()) {
+        rec.cast = rec.hit = rec.attack = rec.channelShot = null;
+      }
+    }
     this.ui.setReplayBar(this._replayBarState());
   }
 
@@ -1977,7 +2088,7 @@ class App {
   _noteReplayEnd() {
     if (!this.replay || this.replay.checked || (this.replay.step < this.replay.replay.frames && !this.game.over)) return;
     this.replay.checked = true;
-    this.replay.paused = true;
+    this.paused = this.replay.paused = true;
     this.replay.hashOk = this.replay.step === this.replay.replay.frames
       && (stateHash(this.game) | 0) === (this.replay.replay.hash | 0)
       && (!this.game.conquest || this.game.won === this.replay.replay.won);
@@ -2971,6 +3082,7 @@ class App {
       this.ui.showBanner('This battle belongs to your fleet. Resume it, or return to the world to withdraw.','info',6000);return;
     }
     if (game && !game.over) {
+      if (this._practice?.game === game) return this._retryPractice();
       const diff = game.diffKey || 'normal';
       // A rematch bypasses setup. Restart from Pause must retain its bots too.
       const lineup = this._customBattle && (this._soloSession || game.heroSetups.length > 1) ? structuredClone(game.heroSetups) : null;
@@ -3056,6 +3168,25 @@ class App {
   // Solo returns drop the battlefield and rebuild the menu scene in place.
   // A live room still reloads: WebRTC seats, the lockstep inbox, and the
   // host's ready barrier are not safe to reconstruct mid-page.
+  _retryPractice() {
+    const g=this.game;
+    if (this._startLock || !g?.conquest || this._practice?.game !== g || this.netMode || this.replay || g.over) return;
+    this._releaseBattleInput();
+    this._earlyCast=null;
+    this._heroRoute?.clear();
+    // Reuse the level, participants and battle seed. Launch through the
+    // normal local reset so no cast, fog or temporary summon survives.
+    return this._launchPrepared(g.diffKey, g.hero.key, g.mode, false,
+      structuredClone(g.heroSetups), { seed:g.rngSeed });
+  }
+
+  _finishPractice(browse) {
+    if (this._practice?.game !== this.game || !this._practice || this.netMode || this.replay) return;
+    const key = this.game.heroes[0].key;
+    this._returnToBriarford();
+    if (browse) this.ui.openPracticeHall(key);
+  }
+
   _quitToMenu() {
     if (this.netMode || this.onlineMode || this.lobby?.game) return this._leaveOnlineMatch();
     if (this.game?.conquest || this.game?.mode === 'daily') return this._returnToBriarford();
@@ -3069,6 +3200,8 @@ class App {
   }
 
   _leaveSoloMatch(destination = 'characters') {
+    this._practice?.dispose();
+    this._practice = null;
     this._soloSession = null;
     this._loadingZoom = false;
     this.paused = false;
@@ -3100,12 +3233,8 @@ class App {
       this.fogOfWar.material.dispose();
       this.fogOfWar = null;
     }
-    if (this.corpseMesh) this.corpseMesh.count = 0;
-    this.corpses = this.corpses || [];
-    this.corpses.length = 0;
     for (const fx of this.blockFx || []) { this.scene.remove(fx.mesh); this._disposeObject3D(fx.mesh); }
     this.blockFx = [];
-    this.hitFeedback?.clear?.();
     this.game = null;
     this.map = null;
     this.netMode = false;
@@ -3219,6 +3348,13 @@ class App {
     if (this.replay) return;
     if (!this.game || this.missionIntro) return;
     if (this.mpRole === 'spectator') return;
+    if (this.game.conquest && cmd.p === this.myPlayer) {
+      this._practice?.command(cmd);
+      if (this._earlyCast && (['horder','hhalt','focus','dodge','cast'].includes(cmd.t)
+        || (cmd.t === 'hdir' && (cmd.x || cmd.z)))) this._earlyCast = null;
+      if (cmd.t === 'horder') this._heroRoute ||= new HeroRoute();
+      this._heroRoute?.issued(cmd, this.game.time);
+    }
     if (!this.netMode) { this.game.exec(cmd); return; }
     if (this.mpRole === 'host') this.outbox.push(cmd);
     else if (this._snapshotGuest) this._snapshotGuest.issue(cmd, performance.now(), this.net);
@@ -3557,7 +3693,7 @@ class App {
     return selectedMmoCharacter(this.profile) || character;
   }
 
-  async _launchPrepared(difficulty, hero, mode, hostMatch, localLineup = null) {
+  async _launchPrepared(difficulty, hero, mode, hostMatch, localLineup = null, practice = false) {
     if (this._startLock) return;
     this._startLock = true;
     const mapName = levelById(this.ui.selectedLevel || 1).name;
@@ -3583,7 +3719,7 @@ class App {
           return;
         }
         this._sealShareLobby();
-        await this.startGame(difficulty, hero, null, null, localLineup);
+        await this.startGame(difficulty, hero, null, null, localLineup, practice);
         this._soloSession = map && this.game?.heroKeys.length === 1 ? { map, when: save?.when } : null;
       }
     } catch (err) {
@@ -7428,12 +7564,17 @@ class App {
 
   playArcadeMap(map) {
     if (!map || this._startLock) return;
+    const practice = map.practice === true;
+    if (practice && (this.game || this.mpRole || this.netMode || this.lobby?.game ||
+        this._shareLobby || !levelById(map.level)?.conquest))
+      return this.ui.showBanner('Leave the current room before starting practice.', 'info', 3000);
     this._worldEncounter = null;
     this.ui._localHostSetup = false;
     this.ui._customBattle = true;
     this.ui.selectedMode = map.mode || 'campaign';
     this.ui.selectedLevel = Number(map.level) || 1;
-    return this._launchPrepared(this.ui.selectedDiff || 'normal', this.ui.selectedHero, this.ui.selectedMode, false, map.localLineup);
+    const difficulty = practice ? 'casual' : this.ui.selectedDiff || 'normal';
+    return this._launchPrepared(difficulty, this.ui.selectedHero, this.ui.selectedMode, false, map.localLineup, practice);
   }
 
   async createCustomGame({ name, mapId, mode, mapName, difficulty, maxPlayers, visibility = 'public' } = {}) {
@@ -8377,8 +8518,7 @@ class App {
   // Load GLB art once; when the toy kit lands, hand it to the map props and
   // rebuild the horde pools on kit geometry. Presentation only.
   // `heroes` names the marine heroes the caller needs in place before it
-  // goes on: the title character's at boot, a match's fielded heroes at
-  // deployment. Other marine heroes load when a mesh first asks for them.
+  // goes on: a siege's fielded heroes at deployment. Other marine heroes load when a mesh first asks for them.
   _loadArt(options = {}) {
     // Seeded kit marines for colony troops (default on; ?marines=0 opts out).
     // The kit loads alongside the art so the first troops already use it.
@@ -8511,6 +8651,10 @@ class App {
     const g = this.game;
     const n = Math.min(g.zombies.length, ZMAX);
     const c = this._zcolor;
+    if (g.conquest && !this.horde.sets.post_walker) {
+      this.horde.install(watchmen, 8);
+      this._applyShadowBudget();
+    }
     this.horde.begin();
     const vision=fogVisionSources(g);
     const preset = this.tacticalVisuals?.preset;
@@ -8563,6 +8707,19 @@ class App {
       else c.setRGB(1.12, 0.78, 0.72);
       // Eyes: hunting dead burn red, idle wanderers smoulder amber.
       const eyeHex = zb.auraSources && zb.auraSources.length ? 0x7fd6ff : zb.state === 2 ? 0xff4636 : 0xd8973a;
+      if (g.conquest && this.horde.sets['post_' + zb.type]) {
+        const quiet = this.motionPreference.matches;
+        const hover = zb.type === 'spitter';
+        const amount = quiet ? lunge * .22 : lunge;
+        const breathe = quiet ? 0 : Math.sin(t * (hover ? 3 : 6) + zb.phase);
+        if (!zb.hitFlash && !zb.auraSources?.length && !lunge) c.setRGB(1,1,1);
+        this.horde.write('post_' + zb.type, px + ax / ad * amount,
+          ground + (hover ? .19 + .083 * breathe : .017 * breathe), pz + az / ad * amount,
+          .04 + amount * .61, yaw, breathe * .035, s * pulse, s * (2 - pulse), s * pulse,
+          quiet ? 0 : t, zb.phase, amount, c,
+          zb.auraSources?.length ? 0x99e7ff : lunge ? 0xff451c : 0xffdd66, windup);
+        continue;
+      }
       // Climbing: nose up the pile and the wall face, nose down over the
       // deck. A bug pressing high on a heap rears against the wall.
       let climbPitch = 0;
@@ -8806,12 +8963,13 @@ class App {
       const prior=wallWorst.get(b.plotId);
       if(!prior || b.hp/b.maxHp < prior.hp/prior.maxHp)wallWorst.set(b.plotId,b);
     }
+    const heightPx = damaged.length ? Math.max(1,this.renderer.getSize(_barViewport).y) : 1;
     for (const b of damaged) {
       if(b.kind==='wall' && wallWorst.get(b.plotId)!==b)continue;
       const height=this.buildingMeshes.get(b.id)?.healthHeight ?? this._buildingHeight(b.kind);
       const y=gy(b.cx,b.cz)+height+.6;
       const distance=this.camera.position.distanceTo((this._barPoint||(this._barPoint=new THREE.Vector3())).set(b.cx,y,b.cz));
-      const pixel=2*Math.tan(this.camera.fov*Math.PI/360)*distance/Math.max(1,this.renderer.domElement.clientHeight);
+      const pixel=2*Math.tan(this.camera.fov*Math.PI/360)*distance/heightPx;
       add(b.cx,y,b.cz,b.hp/b.maxHp,Math.max(1.6,48*pixel),Math.max(1.5,(b.hp/b.maxHp<=.3?7:5)*pixel/.12),true);
     }
     for (const n of g.nests) {
@@ -9558,6 +9716,7 @@ class App {
   // One appearance decision for the battlefield, account stage, Armory and
   // Custom Games. A customized character never borrows a named hero's GLB.
   _heroBody(u) {
+    if (!u.characterStyle && HEROES[u.key]?.trait) return briarfordUnit(u, false);
     if (u.key === 'nightshed' && !u.characterStyle) {
       const rig = buildTynorSerpent();
       return { kind: 'serpent', node: rig.node, rig };
@@ -9611,7 +9770,7 @@ class App {
         if (rig) Object.assign(model, rig);
       }
       body.add(model.node);
-      if (u.key === 'sniper') {
+      if (!field && u.key === 'sniper') {
         g.userData.rykusChest = model.chest;
         g.userData.rykusWalk = model.walk;
         g.userData.rykusMuzzle = assetPart(model.node, 'socket_muzzle');
@@ -9619,6 +9778,12 @@ class App {
         g.add(g.userData.rykusTells.node);
       }
       g.userData.heroArt = model.kind;
+      if (model.pose) {
+        g.userData.captainPose = model.pose;
+        g.userData.captainStride = model.strideLength;
+        g.userData.muzzle = model.node.getObjectByName('socket_muzzle');
+        g.userData.ability = model.node.getObjectByName('socket_ability');
+      }
       if (model.kind === 'serpent') g.userData.tynorSerpent = model.rig;
       g.userData.limbs = model.limbs;
       if (model.kind === 'marine') {
@@ -9636,13 +9801,13 @@ class App {
       const backGeo = new THREE.RingGeometry(0.46, 0.8, 32);
       backGeo.rotateX(-Math.PI / 2);
       const back = new THREE.Mesh(backGeo, new THREE.MeshBasicMaterial({ color: 0x14100c, transparent: true, opacity: 0.42, depthWrite: false }));
-      back.position.y = 0.025;
+      back.position.y = field ? .075 : .025;
       back.userData.keepOpacity = true;
       g.add(back);
       const haloGeo = new THREE.RingGeometry(0.55, 0.7, 32);
       haloGeo.rotateX(-Math.PI / 2);
       const halo = new THREE.Mesh(haloGeo, new THREE.MeshBasicMaterial({ color: field && this.myHero() !== u ? tint : 0xffcf4d, transparent: true, opacity: 0.9, depthWrite: false }));
-      halo.position.y = 0.03;
+      halo.position.y = field ? .08 : .03;
       g.add(halo);
       // Passive aura: a soft breathing ring at the aura's true radius.
       // (The whole hero group is scaled 1.18×, so compensate.)
@@ -9695,6 +9860,7 @@ class App {
       const troop = briarfordUnit(u, rival);
       body.add(troop.node);
       g.userData.limbs = troop.limbs;
+      g.userData.companyPose = troop.animate;
     } else if (hasArsenalModel(u.key)) {
       const rig = buildArsenalModel(u);
       body.add(rig.node);
@@ -9747,7 +9913,7 @@ class App {
     const teamGeo = new THREE.RingGeometry(u.hero ? 0.78 : 0.32, u.hero ? 0.92 : 0.46, 28);
     teamGeo.rotateX(-Math.PI / 2);
     const teamRing = new THREE.Mesh(teamGeo, new THREE.MeshBasicMaterial({ color: team, transparent: true, opacity: 0.92, depthWrite: false }));
-    teamRing.position.y = 0.04;
+    teamRing.position.y = field ? .085 : .04;
     teamRing.userData.keepOpacity = true;
     teamRing.userData.teamColor = team;
     g.add(teamRing);
@@ -9764,7 +9930,7 @@ class App {
     return g;
   }
 
-  _syncUnits(t, dt = 0) {
+  _syncUnits(t, dt = 0, jumping = false) {
     if (this._presentHold) return;
     // Marine LOD: full kit near the camera, ~1.5k-tri kit beyond a cut-off
     // that pulls in as the army grows or the camera zooms out.
@@ -9784,6 +9950,11 @@ class App {
         this.scene.add(mesh);
         rec = { mesh, u, lastHp: u.hp };
         this.unitMeshes.set(u.id, rec);
+      }
+      // On a jump, start hit and movement cues at the new playhead.
+      if (jumping) {
+        rec.lastHp = u.hp;
+        rec.weaveTrail = null;
       }
       if(hiddenByWeave(g,u) || (vision && rivalInView(g,u) && !visibleInFog(vision,u.x,u.z))){rec.mesh.visible=false;continue;}
       if (u.hp < rec.lastHp && !u.dead) rec.hit = { t: 0.22, dur: 0.22 };
@@ -9872,13 +10043,17 @@ class App {
       const pose = unitPose(artState, t * (artState === 'run' ? 10 : 1.8) + u.id, {
         pulse: cuePulse, melee: attackKind === 'melee',
       });
+      const captainPose = rec.mesh.userData.captainPose;
       const rykus = rec.mesh.userData.rykusTells;
-      const channel = rykus ? rykusChannel(u) : null;
+      const meridian = captainPose && u.key === 'alexander' && !u.dead
+        ? u.spells?.effects?.find(e => e.key === 'meridian' && e.delay > 0) : null;
+      const channel = u.hero && u.key === 'sniper' ? rykusChannel(u) : meridian;
       const limbs = rec.mesh.userData.limbs;
       const reduced = this.motionPreference.matches;
       const groundedHero = u.hero && !bob && (serpent || (limbs?.legL && limbs?.legR));
       const gait = groundedHero ? advanceHeroLocomotion(rec.locomotion, u, dt, {
         aim: !!(u.attack || u.attackRecovery > 0 || channel || rec.cast), reduced,
+        strideLength: captainPose && rec.mesh.userData.captainStride * rec.mesh.scale.z,
       }) : null;
       if (gait) {
         rec.locomotion = gait;
@@ -9961,6 +10136,38 @@ class App {
           terrainOffset: (localX, localZ) =>
             (this.map.groundY(x + scale * (localX * cos + localZ * sin), z + scale * (localZ * cos - localX * sin)) - y) / scale,
         });
+      } else if (captainPose) {
+        if (!u.moving && rec.cast?.targetX != null && !channel) {
+          const x = rec.cast.targetX - u.x, z = rec.cast.targetZ - u.z;
+          if (x*x + z*z > .01) rec.mesh.rotation.y = Math.atan2(x, z);
+        }
+        // Channeled shots resolve separately from a basic attack. The
+        // next draw can begin while the hand is still following through.
+        let release = 0;
+        if (rec.channelShot) {
+          const shot = rec.channelShot;
+          if (channel || rec.cast || shot.t <= 0 || u.attackRecovery > 0) rec.channelShot = null;
+          else {
+            release = shot.t / .31;
+            if (!u.moving && !u.attack) rec.mesh.rotation.y = shot.yaw;
+            shot.t -= dt;
+          }
+        }
+        captainPose({
+          time: t + (u.id % 11) * .61, phase: gait?.phase, move: gait?.blend, bank: gait?.bank,
+          charge: u.attack ? clamp(1 - u.attack.t / u.attack.duration, 0, 1) : 0,
+          recovery: Math.max(release, attackPulse), sightUp: clamp((u.spells?.aimT || 0)*4, 0, 1),
+          channel: channel ? clamp(((meridian ? 1.35 : 2) - channel.delay) * 3, 0, 1) : 0,
+          cast: rec.cast ? rec.cast.t / rec.cast.dur : 0,
+          skill: rec.cast?.kind ?? (release && u.key==='alexander' ? 'meridian' : ''),
+          shroud: clamp((u.weaveT || 0)*5, 0, 1), ambush: u.spells?.ambushT > 0,
+          heat: u.spells?.heat, soul: u.spells?.soul, essence: u.spells?.essence,
+          victories: Math.round((u.spells?.cullArmor || 0) / .015),
+          might: u.key === 'sven' && u.spellBuffs?.[`gods_strength:${u.id}`]?.t > 0,
+          brewHits: u.spells?.brewHits, fault: u.spells?.faultT > 0,
+          threads: u.spells?.thread, sharp: u.spells?.quillT > 0,
+          hit: rec.hit ? rec.hit.t / rec.hit.dur : 0, reduced,
+        });
       } else if (body) {
         body.position.x = gait?.pose.x || 0;
         body.position.y = pose.y;
@@ -9968,7 +10175,9 @@ class App {
         body.rotation.x = pose.pitch;
         body.rotation.z = pose.roll;
       }
-      if (limbs) {
+      if (rec.mesh.userData.companyPose) {
+        rec.mesh.userData.companyPose(t + u.id * .61, pose.stride, attackPulse, reduced);
+      } else if (limbs && !captainPose) {
         const stride = pose.stride;
         if (walk) applyRykusWalk(walkRig, walk);
         else if (gait) applyHeroLegPose(limbs, gait.legs, rec.mesh.userData.marineHero ? marineHeroForwardZ(u.key) : 1);
@@ -9993,7 +10202,7 @@ class App {
           if (limbs.armR) limbs.armR.rotation.x = stride * 0.55 - attackPulse * 0.65 - (artState === 'cast' ? cuePulse * 1.05 : 0);
         }
       }
-      if (g.conquest && u.hero) {
+      if (g.conquest && u.hero && !captainPose) {
         const draw = u.attack && !rec.cast ? clamp(1 - u.attack.t / u.attack.duration, 0, 1) : 0;
         fieldSwing(u, limbs, body, draw, Math.max(0, attackPulse), reduced);
       }
@@ -10050,6 +10259,7 @@ class App {
           rec.mesh.traverse((o) => {
             if (o.isMesh && !o.userData.keepOpacity) {
               o.material.transparent = true;
+              if (captainPose) o.material.forceSinglePass = true;
               o.material.opacity = wantOp;
             }
           });
@@ -10106,6 +10316,25 @@ class App {
     for (const [id, rec] of this.unitMeshes) {
       if (!seen.has(id)) {
         const rig = rec.mesh.userData.arsenal;
+        // Simulation removes a fallen hero immediately. Retain just the
+        // visible figure for its collapse, never a target, aura or fog cue.
+        const { captainPose, body, occlusionShells } = rec.mesh.userData;
+        if (!jumping && captainPose && rec.u.dead && rec.mesh.visible && !hiddenByWeave(g, rec.u)
+          && (!rivalInView(g, rec.u) || visibleInFog(vision, rec.u.x, rec.u.z))) {
+          const reduced = this.motionPreference.matches;
+          rec.fallTime = (rec.fallTime || 0) + dt;
+          const progress = rec.fallTime / (reduced ? .2 : .91);
+          if (progress < 1) {
+            for (const child of rec.mesh.children) child.visible = child === body;
+            for (const shell of occlusionShells || []) shell.visible = false;
+            if (!reduced) captainPose({ time:t, down:Math.min(1,progress*1.19), fromLastPose:true });
+            const fade = reduced ? progress : clamp((progress - .75) * 4, 0, 1);
+            body.traverse(o => {
+              if (o.isMesh && !o.userData.keepOpacity) o.material.opacity = (rec.op ?? 1) * (1 - fade);
+            });
+            continue;
+          }
+        }
         if (rec.destroyT > 0 && rig) {
           rec.destroyT -= dt;
           animateArsenal(rig, { ...rec.u, dead: true, moving: false }, {
@@ -10265,14 +10494,23 @@ class App {
     if(b.route[0])m.rotation.y=Math.atan2(b.route[0][0]-b.x,b.route[0][1]-b.z);
   }
 
+  _clearApprovedMarks() {
+    this._zoneGame = null;
+    if (this._zoneMarks) {
+      this._zoneMarks.removeFromParent();
+      this._disposeObject3D(this._zoneMarks);
+      this._zoneMarks = null;
+    }
+  }
+
   _syncApprovedMarks() {
     const g=this.game;
     const crew=g?.commanderBases?g.commanderBases[this.myPlayer]?.crew:g?.builders;
     const ids=crew?.approved||[];
     const key=ids.join(',');
     if(this._zoneKey===key&&this._zoneGame===g)return;
+    this._clearApprovedMarks();
     this._zoneKey=key;this._zoneGame=g;
-    if(this._zoneMarks){this._zoneMarks.removeFromParent();this._disposeObject3D(this._zoneMarks);this._zoneMarks=null;}
     if(!ids.length||!this.map)return;
     const group=new THREE.Group();group.name='approved-zones';
     for(const id of ids){
@@ -10286,15 +10524,28 @@ class App {
     this._zoneMarks=group;this.scene.add(group);
   }
 
+  _clearCombatCues() {
+    for (const mesh of this._combatCues || []) {
+      mesh.removeFromParent();
+      this._disposeObject3D(mesh);
+    }
+    if (this._aimRibbon) {
+      this._aimRibbon.mesh.removeFromParent();
+      this._disposeObject3D(this._aimRibbon.mesh);
+      this._aimRibbon = null;
+    }
+    this._combatCues = [];
+    this._combatCueGame = null;
+  }
+
   // Outline the one object the local hero can act on; presentation only.
   _updateCombatCues(dt = 0) {
     const g=this.game;
     if(this._combatCueGame!==g) {
-      for(const mesh of this._combatCues||[]) {
-        mesh.removeFromParent();mesh.geometry.dispose();mesh.material.dispose();
-      }
-      this._combatCues=[];this._combatCueGame=g;
+      this._clearCombatCues();
+      this._combatCueGame=g;
     }
+    if (this._aimRibbon) this._aimRibbon.mesh.visible = false;
     for(const mesh of this._combatCues)mesh.visible=false;
     if(!g)return;
     const vision=fogVisionSources(g),visible=(x,z)=>vision.some(v=>Math.hypot(v.x-x,v.z-z)<v.radius);
@@ -10347,37 +10598,92 @@ class App {
       cue(hero.x,hero.z,g.heroRange(hero),0x7edac1,.25);
     if(hero?.attack)cue(hero.x,hero.z,.65,0xffd27a,.35+.6*(1-hero.attack.t/hero.attack.duration));
     if (hero?.dead && this.pendingAbility != null) this._cancelAim();
+    if (g.conquest) {
+      const p = this._pointer;
+      const live = hero && !hero.dead && !g.over && !this.replay && !this.paused && this.mpRole !== 'spectator';
+      const world = live && p?.in && !this._boxDrag && document.elementFromPoint(p.x,p.y) === this.canvas;
+      const aiming = this.pendingAbility != null || this._zoneArmed || this._rallyArmed;
+      // Keep the chosen patch marked while the local caster closes the gap.
+      const order = live && !aiming && hero.spells?.approach;
+      if (order && order.id == null && visible(order.x, order.z)) {
+        cue(order.x, order.z, heroAbility(hero.def, order.slot)?.radius || .75, 0xffbc51, .88);
+      }
+      const hovered = world && !aiming && this._visibleOpponentAt({ clientX:p.x, clientY:p.y },
+        this.canvas.getBoundingClientRect(), vision);
+      if (hovered) {
+        cue(hovered.x, hovered.z, hovered.hero ? 1.16 : .72, 0xff8059, .93);
+        this._hoverRival = hovered.id;
+      } else this._hoverRival = null;
+      const mode = !world ? '' : aiming ? 'aim' : hovered || this._attackMoveArmed ? 'attack' : 'move';
+      if (this.canvas.dataset.order !== mode) this.canvas.dataset.order = mode;
+    }
     if(hero&&!hero.dead&&this.pendingAbility!=null){
       const ab = heroAbility(hero.def, this.pendingAbility);
       if (ab?.range && ab.key !== 'assassinate') cue(hero.x, hero.z, ab.range, 0x7edac1, .4);
       if (ab?.crossBandBonus) {
         cue(hero.x, hero.z, 4, 0xcba0ff, .45);
         cue(hero.x, hero.z, 7, 0xffcf8a, .45);
+        for (const { target, crossed } of faultlineMarks(g, hero, ab)) {
+          if (!visible(target.x, target.z)) continue;
+          const r = target.hero ? 1.15 : .75;
+          cue(target.x, target.z, r, crossed ? 0xffda78 : 0xd1acff, .95);
+          if (crossed) cue(target.x, target.z, r + .34, 0xfff7cf, .9);
+        }
       }
+      let advice = '';
+      const ribbon = () => {
+        this._aimRibbon ||= createAimRibbon();
+        if (!this._aimRibbon.mesh.parent) this.scene.add(this._aimRibbon.mesh);
+        return this._aimRibbon;
+      };
       const cursor = this._touchAim || (this._pointer?.in && this._pointer);
-      if (ab && (g.conquest || hero.key === 'nightshed') && cursor
-        && document.elementFromPoint(cursor.x, cursor.y) === this.canvas) {
-        const { input, target: point } = this._spellAim({
-          clientX: cursor.x, clientY: cursor.y, pointerType: this._touchAim ? 'touch' : 'mouse',
-        }, hero, ab, vision);
+      if (ab && (g.conquest || hero.key === 'nightshed') && (this._padCast || (cursor
+        && document.elementFromPoint(cursor.x, cursor.y) === this.canvas))) {
+        const { input, target: point, approach, warning } = this._padCast
+          ? this._padAim(hero,ab,this._padCast.aim,vision)
+          : this._spellAim({
+            clientX: cursor.x, clientY: cursor.y, pointerType: this._touchAim ? 'touch' : 'mouse',
+          }, hero, ab, vision);
         if (point) {
+          const ink = approach ? 0xffbc51 : 0x72faff;
+          if (approach) {
+            advice = 'Step into range and cast.';
+            const dx = approach.x - hero.x, dz = approach.z - hero.z, length = Math.hypot(dx,dz);
+            for (let i=.65; i<length-.5; i+=.55) cue(hero.x+dx*i/length, hero.z+dz*i/length, .13, ink);
+            cue(approach.x, approach.z, .42, ink, .95);
+          }
           if (ab.target === 'enemy') {
-            cue(point.x, point.z, point.hero ? 1.18 : .78, 0x72faff, .98);
-            if (ab.radius) cue(point.x, point.z, ab.radius, 0x72faff, .58);
+            cue(point.x, point.z, point.hero ? 1.18 : .78, ink, .98);
+            if (ab.radius) cue(point.x, point.z, ab.radius, ink, .58);
+          } else if (ab.spell === 'fan' || ab.spell === 'wave' || ab.pathStrike) {
+            const end = ribbon().draw(this.map, hero, point, ab);
+            if (end && ab.endRadius) cue(end.x, end.z, ab.endRadius, 0x98ffdf, .84);
           } else if (ab.spell === 'stride') {
             const dx = point.x - hero.x, dz = point.z - hero.z, length = Math.hypot(dx, dz);
             for (let i = 1; i < length - .65; i += .7) cue(hero.x + dx * i / length, hero.z + dz * i / length, .14, 0x98ffdf);
             cue(point.x, point.z, .65, 0x98ffdf, .95);
-          } else if (ab.spell === 'wave') {
-            const yaw = Math.atan2(point.x - hero.x, point.z - hero.z);
-            for (let distance = 2; distance <= ab.range; distance += 1.8) {
-              const x = hero.x + Math.sin(yaw) * distance, z = hero.z + Math.cos(yaw) * distance;
-              if (visible(x, z)) cue(x, z, .3, 0x98ffdf, .8);
+            const impact = ab.key === 'windstep' ? hero : point;
+            if (ab.radius) cue(impact.x, impact.z, ab.radius, ab.color, .75);
+          } else {
+            if (ab.core) cue(point.x, point.z, ab.core, 0x98ffdf, .84);
+            if (ab.spell === 'tide' && (point.x !== hero.x || point.z !== hero.z)) {
+              ribbon().draw(this.map, hero, point, ab);
             }
-          } else cue(point.x, point.z, ab.radius || .75, ab.color || 0x8dffe5, .9);
+            cue(point.x, point.z, ab.radius || .75, approach ? ink : ab.color || 0x8dffe5, .9);
+          }
         } else if (input && g.conquest && ab.target === 'point') {
           cue(input.x, input.z, .65, 0xff7788, .82);
+          advice = warning?.hint;
+          if (warning?.hit) ribbon().drawStop(this.map, hero, warning.hit);
         }
+      }
+      if (advice) {
+        this._stepHint ||= this.ui.banners?.aim || ab.name;
+        const message = ab.name + ' · ' + advice;
+        if (message !== this.ui.banners?.aim) setBannerAim(this.ui, message);
+      } else if (this._stepHint) {
+        setBannerAim(this.ui, this._stepHint);
+        this._stepHint = null;
       }
     }
     for(const caster of g.heroes)for(const e of caster.spells?.effects||[]){
@@ -10392,18 +10698,24 @@ class App {
           }
         }
       }
-      if ((e.kind === 'reinforce' || e.kind === 'redeploy') && visible(e.x, e.z)) {
+      if (!g.conquest && (e.kind === 'reinforce' || e.kind === 'redeploy') && visible(e.x, e.z)) {
         cue(e.x, e.z, e.radius, e.color, .9);
       }
     }
-    if(hero&&!hero.dead&&target&&!target.dead&&visible(target.x,target.z)) {
+    if (hero && !hero.dead && target && !target.dead && !hiddenByWeave(g,target) && visible(target.x,target.z)) {
       const chosen = hero.orderId === target.id || hero.focusId === target.id;
       cue(target.x, target.z, target.hero ? .93 : .45, chosen ? 0xffc44c : 0xff7777, .95);
     }
-    syncTynorCues(this, g, hero, visible);
-    syncNightshedEffects(this, g, visible, dt);
-    syncRykusFields(this, g.heroes, visible, performance.now() / 1000);
-    syncFieldZones(this, visible);
+    if (g.conquest) {
+      syncFieldZones(this, visible);
+      // Intermediate seek chunks must not establish a beat for channel
+      // audio. Resume at the destination with a fresh timing baseline.
+      if (!this.replay?.seeking) syncFieldMagic(this, visible);
+    } else {
+      syncTynorCues(this, g, hero, visible);
+      syncNightshedEffects(this, g, visible, dt);
+      syncRykusFields(this, g.heroes, visible, performance.now() / 1000);
+    }
   }
 
   // Outline what the player selected: own units with a ring each, an
@@ -10440,7 +10752,12 @@ class App {
       if(mesh)meshes.push(mesh);
     }
     this._paintSelectionRings(alive);
-    if(alive.length){this.tacticalVisuals.setSelection(meshes,0x83e8ff);return;}
+    if (alive.length) {
+      const soft = !!this.game.conquest && alive.some(unit => unit.hero)
+        && !this.ui.root.classList.contains('highContrast');
+      this.tacticalVisuals.setSelection(meshes, soft ? 0xffe5a2 : 0x83e8ff, soft);
+      return;
+    }
     if(enemyShown){this.tacticalVisuals.setSelection([]);return;}
     if (this._buildingSelection.size) {
       const meshes = [...this.buildingMeshes.values()]
@@ -10596,6 +10913,10 @@ class App {
     if (!this._selection.size) { this.ui.showBattleSelection(''); return; }
     const units = game.units.filter(unit => this._selection.has(unit.id) && !unit.dead && unit.hp > 0);
     if (units.length > 1) this.ui.showBattleSelection(`${units.length} units`, this._summarizeSelected(units, unit => unit.def.name));
+    else if (game.conquest && units[0]?.hero) {
+      const key = units[0].key;
+      this.ui.showBattleSelection(heroStories[key]?.group, battleRole(key).role);
+    }
     else this.ui.showBattleSelection(units[0]?.def.name || '', units[0]?.hero ? 'Hero' : units.length ? 'Troop' : '');
   }
 
@@ -10631,7 +10952,7 @@ class App {
       const color=unit.hero?0xffdf72:0x83e8ff;
       ring.halo.material.color.setHex(color);
       ring.disc.material.color.setHex(color);
-      ring.group.scale.setScalar(1+Math.sin(t*4+unit.id)*.05);
+      ring.group.scale.setScalar(this.motionPreference.matches ? 1 : 1+Math.sin(t*4+unit.id)*.05);
       ring.group.visible=true;ring.group.position.set(unit.x,this.map.groundY(unit.x,unit.z)+.1,unit.z);
     }
     for(const [id,ring] of this._selectionRings)if(!seen.has(id))ring.group.visible=false;
@@ -10719,19 +11040,42 @@ class App {
 
   // ---------------- input ----------------
 
-  _unitPointerHit(unit, e, rect) {
+  _unitAimPoint(unit) {
     const height = this.map.groundY(unit.x, unit.z) + this._lift(unit) + arsenalHeight(unit);
-    const world = new THREE.Vector3(unit.x, height + (unit.def.air ? .1 : unit.hero ? 1.3 : .9), unit.z);
+    return new THREE.Vector3(unit.x, height + (unit.def.air ? .1 : unit.hero ? 1.3 : .9), unit.z);
+  }
+
+  _unitPointerHit(unit, e, rect) {
+    const world = this._unitAimPoint(unit);
     const screen = world.clone().project(this.camera);
     if (screen.z < -1 || screen.z > 1) return null;
-    const distance = Math.hypot(rect.left + (screen.x + 1) * rect.width / 2 - e.clientX,
-      rect.top + (1 - screen.y) * rect.height / 2 - e.clientY);
-    return { world, distance };
+    const dx = e.clientX - rect.left - (screen.x + 1) * rect.width / 2;
+    const dy = e.clientY - rect.top - (1 - screen.y) * rect.height / 2;
+    if (this.game.conquest && unit.hero) {
+      const crown = world.clone();
+      crown.y += 1.04;
+      crown.project(this.camera);
+      return { world, distance:silhouetteDistance(dx, dy, (crown.x - screen.x) * rect.width / 2,
+        (screen.y - crown.y) * rect.height / 2, e.pointerType === 'touch') };
+    }
+    return { world, distance:Math.hypot(dx, dy) };
+  }
+
+  _padAim(hero, ability, stick, vision = fogVisionSources(this.game)) {
+    const rect = this.canvas.getBoundingClientRect();
+    return padAim(this.game,hero,ability,vision,stick,unit => {
+      const world = this._unitAimPoint(unit);
+      const p = world.clone().project(this.camera);
+      if (Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z)) > 1) return null;
+      const x = rect.left + (1+p.x)*rect.width/2, y = rect.top + (1-p.y)*rect.height/2;
+      return document.elementFromPoint(x,y) === this.canvas ? world : null;
+    }, world => this._enemyBehindCover(world));
   }
 
   _spellAim(e, hero, ability, vision, rect = this.canvas.getBoundingClientRect()) {
     return resolveSpellAim(this.game, hero, ability, vision, {
       touch: e.pointerType === 'touch',
+      stepIn: !!this.game.conquest,
       project: unit => this._unitPointerHit(unit, e, rect),
       covered: world => this._enemyBehindCover(world),
       ground: () => this._groundUnderPointer(e, rect, { terrainOnly: true }),
@@ -10740,8 +11084,9 @@ class App {
 
   _cancelAim() {
     this.canvas.removeAttribute('data-aiming');
-    this._touchAim = null;
+    this._touchAim = this._padCast = null;
     this.pendingAbility = null;
+    this._stepHint = null;
     setBannerAim(this.ui);
   }
 
@@ -10751,18 +11096,23 @@ class App {
     if (this.pendingAbility != null) {
       const slot = this.pendingAbility, hero = this.myHero(), ab = heroAbility(hero?.def, slot);
       if (!hero || hero.dead || !ab) return this._cancelAim();
-      const barrier = this.game.conquest && castBarrier(hero, slot);
+      const barrier = this.game.conquest && castBarrier(hero, slot, CAST_AHEAD, this.game);
       if (barrier) {
         this.ui.showFieldBanner(barrier, 'info', 1300);
         return this._cancelAim();
       }
-      const { input, target } = this._spellAim(e, hero, ab, vision, rect);
+      const { input, target, warning } = !e && this._padCast
+        ? this._padAim(hero,ab,this._padCast.aim,vision)
+        : this._spellAim(e,hero,ab,vision,rect);
       if (!target) {
-        if (this.game.conquest && !quick) setBannerAim(this.ui, ab.name + ' · ' + aimHint(ab));
-        else this.ui.showFieldBanner(aimHint(ab), 'info', 1500);
+        const hint = warning?.hint || aimHint(ab);
+        if (this.game.conquest && !quick) {
+          if (warning) this._stepHint ||= ab.name + ' · ' + aimHint(ab);
+          setBannerAim(this.ui, ab.name + ' · ' + hint);
+        } else this.ui.showFieldBanner(hint, 'info', 1500);
         return;
       }
-      this.issue({ t: 'cast', p: this.myPlayer, slot, ...input });
+      this._castWhenReady(hero, slot, input);
       return this._cancelAim();
     }
 
@@ -10781,10 +11131,24 @@ class App {
 
   _setupInput() {
     const cv = this.canvas;
+    // Return pointer users to the field. Otherwise Space after a click
+    // reactivates the focused control (Start has already become Retry).
+    // Keep native keyboard activation and dialog focus intact.
+    this.ui.root.addEventListener('click', (e) => {
+      if (!e.detail || !this.game?.conquest || this.replay) return;
+      const button = e.target.closest?.('button');
+      if (button === document.activeElement && button?.closest('#hero-practice, #topbar, #command-deck, #minimap-wrap')
+          && !button.closest('dialog')) button.blur();
+    }, true);
     window.addEventListener('keydown', (e) => {
       queueMicrotask(() => this.pointerLock?.sync());
-      if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open], #a-join-dialog[open], #war-orders[open], #field-scoreboard[open]')) return;
+      if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open], #a-join-dialog[open], #hero-hall[open], #hero-teams[open], #war-orders[open], #field-scoreboard[open], #field-report[open]')) return;
       const k = bindKey(e);
+      if (!e.repeat && this._padActive) {
+        this._padActive = false;
+        this._heroPad?.reset();
+        if (this._padCast && k !== 'escape') this._cancelAim();
+      }
       if (e.repeat) {
         const typing = e.target && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable);
         if (this.game && !typing) {
@@ -10861,6 +11225,16 @@ class App {
         }
         case 'ability1': case 'ability2': case 'ability3': case 'ability4': {
           e.preventDefault();
+          // U gives keyboard focus to the picker. Spend on the visible
+          // slot even if it is passive. Never cast through a locked choice.
+          if (this.game.conquest && this.ui._upgradesOpen && !this.replay &&
+              e.target?.closest?.('#upgradepanel') && this.ui.overlayHidden()) {
+            const option = this.ui.root.querySelector('#upgradepanel [data-position="' + (Number(act.at(-1)) - 1) + '"]');
+            if (option) {
+              if (!option.disabled) option.click();
+              break;
+            }
+          }
           const def = this.myHero()?.def;
           const slot = castSlot(act, isHeld(binds, this.keys, 'second_bar'), def);
           if (slot != null && !heroAbility(def, slot)?.passive) this.tryCast(slot, true);
@@ -10880,7 +11254,8 @@ class App {
           this._cancelAim();
           this._rallyArmed = this._zoneArmed = false;
           this._attackMoveArmed = !this._attackMoveArmed;
-          this.ui.showFieldBanner(this._attackMoveArmed ? 'Attack-move armed. Click the ground, an enemy, or the minimap.' : 'Attack-move cancelled.', 'info', 1600);
+          if (!this.game.conquest) this.ui.showFieldBanner(this._attackMoveArmed
+            ? 'Attack-move armed. Click the ground, an enemy, or the minimap.' : 'Attack-move cancelled.', 'info', 1600);
           break;
         case 'camera_center':
           e.preventDefault();
@@ -10932,7 +11307,13 @@ class App {
         case 'lattice_panel': e.preventDefault(); this.ui.showCharacterSheet('lattice'); break;
         case 'mute': this.audio.setMuted(!this.audio.muted); this.ui.setMuteUI(this.audio.muted); break;
         case 'pause': e.preventDefault(); this.setSpeed(0); break;
-        case 'menu': if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed || this._zoneArmed) {this._cancelAim();this._attackMoveArmed=false;this._rallyArmed=false;this._zoneArmed=false;break;}
+        case 'menu':
+          if (this._earlyCast) { this._earlyCast = null; break; }
+          if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed || this._zoneArmed) {this._cancelAim();this._attackMoveArmed=false;this._rallyArmed=false;this._zoneArmed=false;break;}
+          if (this.game.conquest && this.myHero()?.spells?.approach) {
+            this.issue({ t:'hhalt', p:this.myPlayer, k:'stop' });
+            break;
+          }
           if (this.game.conquest && this.ui.banners?.closeUpgrade()) break;
           // Esc peels one layer at a time: the selection, then the building
           // panel, then an inspected enemy, then the menu.
@@ -10991,6 +11372,7 @@ class App {
       this._pointer = { x, y, in: true };
     }, () => {
       if (this._pointer) this._pointer.in = false;
+      this._heroEdge?.reset();
     });
     this.pointerLock = createMatchPointerLock({
       canvas: cv,
@@ -11016,6 +11398,16 @@ class App {
         coarse: !!window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches,
       }),
     });
+    window.addEventListener('pointerdown', (e) => {
+      if (this._padCast) this._cancelAim();
+      this._heroPad?.reset();
+      this._padActive = false;
+      // A HUD press, like a field order, holds its spot until the
+      // pointer moves away. The exposed rim still pans normally.
+      if (this.game?.conquest && !this.replay && (e.target === cv || e.target.closest?.('button'))) {
+        (this._heroEdge ||= new HeroCameraEdge()).commit({ x:e.clientX, y:e.clientY, in:true });
+      }
+    },true);
     cv.addEventListener('pointerdown', (e) => {
       if (this.replay && this.replay.follow === false && (e.button === 2 || e.button === 1)) {
         this._replayDrag = { x: e.clientX, y: e.clientY, dx: 0, dy: 0, id: e.pointerId };
@@ -11528,9 +11920,8 @@ class App {
     this._attackMoveArmed = false;
     this._zoneArmed = false;
     this._cancelAim();
-    const hint = this.game.conquest ? 'Rally camp troops · Choose ground, a post or a Keep.'
-      : 'Choose a rally point. Left-click to confirm, right-click to cancel.';
-    this.ui.showFieldBanner(this._rallyArmed ? hint : 'Rally cancelled.', 'info', 2400);
+    if (!this.game.conquest) this.ui.showFieldBanner(this._rallyArmed
+      ? 'Choose a rally point. Left-click to confirm, right-click to cancel.' : 'Rally cancelled.', 'info', 2400);
   }
 
   _raidKeep(to,site=null){
@@ -11577,7 +11968,7 @@ class App {
     if (!order) return;
     const point = picked.enemy ? picked.unit : picked.ground;
     if (!point) return;
-    this._issueWorldOrder(order.k, point, picked.enemy ? picked.unit.id : null);
+    this._issueWorldOrder(order.k, point, picked.enemy ? picked.unit.id : null, e.button === 2 && e.shiftKey);
   }
 
   _issueMinimapOrder(x, z, button) {
@@ -11612,7 +12003,7 @@ class App {
     this._issueWorldOrder('attack', unit, id);
   }
 
-  _issueWorldOrder(kind, point, target = null) {
+  _issueWorldOrder(kind, point, target = null, append = false) {
     if (!this.game || this.game.over || this.replay || this.mpRole === 'spectator' || this.missionIntro) return;
     // The selection takes the order: troops move as one, the hero when he is
     // in it — or when nothing else is, which is the classic hero-only flow.
@@ -11639,9 +12030,43 @@ class App {
       return;
     }
     const orders = selectionOrders({ troops, hero: heroSelected, k: kind, x: point.x, z: point.z, id: target });
+    if (append && this.game.conquest && this._heroRoute && heroSelected && !troops.length) {
+      const queued = this._heroRoute.append(hero, { ...orders[0], p:this.myPlayer });
+      if (queued === 'repeat') return;
+      if (queued === 'full') {
+        this.ui.showFieldBanner('Route full · Up to eight more orders', 'info', 1200);
+        return;
+      }
+      if (queued === 'queued') {
+        this._showOrderMarker(orders[0].x, orders[0].z, kind);
+        const n = this._heroRoute.pending.length;
+        this.ui.showFieldBanner(n === 1 ? 'One order queued' : n + ' orders queued', 'info', 850);
+        return;
+      }
+    }
     for (const cmd of orders) this.issue({...cmd,p:this.myPlayer});
     const marker = orders[0];
     if (marker) this._showOrderMarker(marker.x, marker.z, kind);
+  }
+
+  _advanceRoute() {
+    const path = this._heroRoute, game = this.game;
+    if (!path) return;
+    const hero = this.myHero();
+    if (!game?.conquest || this.replay || this.mpRole === 'spectator' || game.over) path.clear();
+    if (path.current && !this.paused && !this._preparingBattlefield && !this.missionIntro) {
+      const leg = path.next(hero, game.time, id => {
+        const target = combatTarget(game, hero, id);
+        return target && !hiddenByWeave(game, target) && canShootEnemy(hero, target)
+          && visibleInFog(fogVisionSources(game), target.x, target.z);
+      });
+      if (leg) {
+        this.issue(leg);
+        this._showOrderMarker(leg.x, leg.z, leg.k);
+      }
+    }
+    markRoute(this, path);
+    if (!path.current) this._heroRoute = null;
   }
 
   _enemyBehindCover(world) {
@@ -11656,20 +12081,27 @@ class App {
     return false;
   }
 
+  _visibleOpponentAt(e, rect, vision) {
+    const hits = [];
+    const consider = unit => {
+      if (unit.dead || unit.hp <= 0 || !visibleInFog(vision, unit.x, unit.z)) return;
+      const hit = this._unitPointerHit(unit, e, rect);
+      if (hit && hit.distance < 26) hits.push({ unit, hit });
+    };
+    for (const unit of this.game.zombies) consider(unit);
+    if (this.game.castleRelations) for (const unit of this.game.units) {
+      if (rivalInView(this.game, unit) && !hiddenByWeave(this.game, unit)) consider(unit);
+    }
+    // Most moves miss every unit. Only raycast actual candidates for cover.
+    hits.sort((a, b) => a.hit.distance - b.hit.distance);
+    return hits.find(row => !this._enemyBehindCover(row.hit.world))?.unit || null;
+  }
+
   _pickPointer(e) {
     const cv = this.canvas;
     const rect = cv.getBoundingClientRect();
     const vision = fogVisionSources(this.game);
-    let best = null, closest = 26;
-    const opponents = this.game.castleRelations
-      ? [...this.game.zombies, ...this.game.units.filter(u => rivalInView(this.game, u) && !hiddenByWeave(this.game,u))]
-      : this.game.zombies;
-    for (const unit of opponents) {
-      if (unit.dead || unit.hp <= 0) continue;
-      if (!vision.some((v) => Math.hypot(v.x - unit.x, v.z - unit.z) < v.radius)) continue;
-      const hit = this._unitPointerHit(unit, e, rect);
-      if (hit && hit.distance < closest && !this._enemyBehindCover(hit.world)) { closest = hit.distance; best = unit; }
-    }
+    const best = this._visibleOpponentAt(e, rect, vision);
     if(!best && this.game.castleRelations){
       const ray=new THREE.Raycaster();
       ray.setFromCamera(new THREE.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),this.camera);
@@ -11727,12 +12159,16 @@ class App {
 
   _showOrderMarker(x, z, kind) {
     this._clearOrderMarker();
-    const geo = new THREE.RingGeometry(0.28, 0.5, 28);
-    geo.rotateX(-Math.PI / 2);
-    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-      color: kind === 'attack' ? 0xff4d3a : 0xf3c53d,
-      transparent: true, opacity: 0.92, depthWrite: false,
-    }));
+    let mesh;
+    if (this.game?.conquest) mesh = orderSigil(kind === 'attack');
+    else {
+      const geo = new THREE.RingGeometry(0.28, 0.5, 28);
+      geo.rotateX(-Math.PI / 2);
+      mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+        color: kind === 'attack' ? 0xff4d3a : 0xf3c53d,
+        transparent: true, opacity: 0.92, depthWrite: false,
+      }));
+    }
     mesh.position.set(x, (this.map?.groundY(x, z) || 0) + 0.12, z);
     this.scene.add(mesh);
     this._orderMarker = mesh;
@@ -11759,11 +12195,33 @@ class App {
   // pipe only on change. Right-click orders are the main move. Directions stay
   // aligned with the minimap: north is always north.
   _releaseBattleInput() {
+    this._earlyCast = null;
     this.keys.clear();
     this.ui.banners?.cancel();
-    if (this.game?.conquest) this._cancelAim();
     this._boxDrag = null;
     this._paintSelectBox(null);
+    if (!this.game?.conquest) return;
+    this._cancelAim();
+    this._heroPad?.reset();
+
+    // A hidden tab can stop drawing before the next input poll. The room
+    // clock keeps running. Release held movement through its normal window
+    // without cancelling a click order, buffered route or approach.
+    if (!this.netMode || this.game.over || this.replay || this.missionIntro) return;
+    const guest = this.mpRole === 'guest' && this.net?.open;
+    if (!guest && this.mpRole !== 'host') return;
+    // During a repair the relay can still owe a press or a release.
+    if (guest) this.lastDir = this.net.pendingDirection ?? this.lastDir;
+    if (!this.lastDir?.x && !this.lastDir?.z && !this.lastDir?.s) return;
+    const idle = { x:0, z:0, s:false };
+    try {
+      this.issue({ t:'hdir', p:this.myPlayer, ...idle });
+      this.lastDir = idle;
+    } catch (error) {
+      // A data channel may close before its close callback. Leave the
+      // previous direction intact so the next input poll can retry.
+      if (!guest || !['InvalidStateError','OperationError'].includes(error?.name)) throw error;
+    }
   }
 
   _orderStance(stance) {
@@ -11827,7 +12285,13 @@ class App {
     // increase the action bar's own height. Re-measure it on state changes.
     const picker = this.game?.conquest ? this.ui.root.querySelector('#upgradepanel:not(.hidden)') : null;
     const pickerState = picker ? (this.ui._upgradesOpen ? 'open' : 'prompt') : 'none';
-    const size = `${window.innerWidth}x${window.innerHeight}|${barsUp ? 'bar' : 'nobar'}|${!!this.game?.conquest}|${pickerState}`;
+    // The post row and its message have different widths. The message
+    // can wrap, disappear or become a call button without a resize.
+    const row = this.game?.conquest && this.ui.banners;
+    const notice = row && (row.join.hidden ? row.advise : row.join);
+    const large = this.ui.root.classList.contains('largeText');
+    const size = `${window.innerWidth}x${window.innerHeight}|${barsUp ? 'bar' : 'nobar'}|${!!this.game?.conquest}|${pickerState}`
+      + (row ? '|' + large + '|' + this.ui.overlayHidden() + '|' + notice.id + '|' + notice.textContent : '');
     if (this._hudInsetsCache?.size === size) return this._hudInsetsCache.inset;
     const height = window.innerHeight;
     const box = (id) => this.ui.root.querySelector(id)?.getBoundingClientRect();
@@ -11846,7 +12310,9 @@ class App {
     const bottom = Math.max(laneTop < height ? height - laneTop : estimate,
       upgrade?.height ? height - upgrade.top : 0);
     const inset = { top, left: 72, right: 72, bottom: bottom + 24 };
-    this._hudInsetsCache = { size, inset, bounds, upgrade: upgrade?.height ? upgrade : null };
+    const labels = this.game?.conquest
+      ? [...bounds, box('#banners > div'), notice?.getBoundingClientRect(), box('#hero-practice')].filter(r => r?.height > 0) : bounds;
+    this._hudInsetsCache = { size, inset, bounds, labels, large, upgrade: upgrade?.height ? upgrade : null };
     return inset;
   }
 
@@ -11875,12 +12341,18 @@ class App {
     if (isHeld(binds, this.keys, 'move_down')) dz += 1;
     if (isHeld(binds, this.keys, 'move_left')) dx -= 1;
     if (isHeld(binds, this.keys, 'move_right')) dx += 1;
-    const s = isHeld(binds, this.keys, 'sprint');
+    const pad = this.game.conquest && readHeroPad(this, editing || !!dx || !!dz);
+    if (pad) {
+      dx = pad.move.x;
+      dz = pad.move.z;
+    }
+    const s = !!pad?.sprint || isHeld(binds, this.keys, 'sprint');
     const last = this.lastDir;
     if (Math.abs(dx - last.x) > 0.001 || Math.abs(dz - last.z) > 0.001 || s !== last.s) {
       this.lastDir = { x: dx, z: dz, s };
       this.issue({ t: 'hdir', p: this.myPlayer, x: dx, z: dz, s });
     }
+    if (pad) applyHeroPad(this,pad);
   }
 
   // B with nothing selected: the nearest actionable plot within
@@ -12153,6 +12625,28 @@ class App {
     }
   }
 
+  _castWhenReady(hero, slot, input) {
+    const cmd = { t:'cast', p:this.myPlayer, slot, ...input };
+    this._heroEdge?.commit(this._pointer);
+    if (this.game.conquest && castWait(hero,slot) > 0) {
+      this._earlyCast = { cmd, actor:hero, at:this.game.time, until:performance.now()+350 };
+    } else this.issue(cmd);
+  }
+
+  _advanceCast() {
+    const request = this._earlyCast;
+    if (this.paused || this.replay || document.hidden || !this.ui.overlayHidden() ||
+        this.mpRole === 'spectator' || this.myPlayer !== request.cmd.p) {
+      this._earlyCast = null;
+      return;
+    }
+    const ready = recheckCast(this.game, this.myHero(), request, performance.now());
+    if (ready == null) return;
+    this._earlyCast = null;
+    if (ready) this.issue(request.cmd);
+    else this.ui.showFieldBanner('Cast interrupted.', 'info', 800);
+  }
+
   tryCast(slot = 0, keyboard = false) {
     if (!this.game || this.game.over || this.replay || this.mpRole === 'spectator') return;
     if (this.pendingAbility === slot) return this._cancelAim();
@@ -12166,10 +12660,11 @@ class App {
       return;
     }
     if (this.game.conquest) {
-      const reason = castBarrier(h,slot);
+      const reason = castBarrier(h,slot,CAST_AHEAD,this.game);
       if (reason) { this.ui.showFieldBanner(reason,'info',1300); this.audio.deny(); return; }
     } else if (abilityCooldown(h,slot)>0 || (h.spells?.mana ?? h.def.mana ?? 0) < spellManaCost(h,slot)
       || h.spells?.charges?.[slot]?.count === 0) { this.audio.deny(); return; }
+    this._earlyCast = null;
     this._cancelAim();
     if (ab.target==='point' || ab.target==='enemy') {
       this.ui.banners?.cancel();
@@ -12191,8 +12686,7 @@ class App {
       if (this.game.conquest) {
         this.canvas.setAttribute('data-aiming', '');
         const touch = window.matchMedia('(pointer:coarse)').matches;
-        const hint = ab.channel ? 'Select an enemy and hold still.'
-          : ab.spell === 'stride' || ab.friendlyRelay ? aimHint(ab)
+        const hint = ab.channel || ab.spell === 'stride' || ab.friendlyRelay || ab.spell === 'fan' || ab.spell === 'wave' ? aimHint(ab)
           : touch ? (ab.target === 'enemy' ? 'Tap an enemy or drag to aim.' : 'Tap ground or drag to aim.')
           : ab.target === 'enemy' ? 'Select an enemy. Right-click cancels.' : 'Select ground. Right-click cancels.';
         setBannerAim(this.ui, ab.name + ' · ' + hint);
@@ -12208,7 +12702,7 @@ class App {
       return;
     }
     if (!this.game?.conquest && Math.random() < 0.4) this.audio.bark(h.key, 'attack');
-    this.issue({ t: 'cast', p: this.myPlayer, slot });
+    this._castWhenReady(h, slot);
   }
 
   togglePauseMenu(help = false) {
@@ -12244,8 +12738,9 @@ class App {
   // Co-op runs locked at 1x — the lockstep would stall otherwise.
   setSpeed(s) {
     if (this.replay) {
+      if (this.replay.checked && this.replay.paused) this._seekReplay(0);
       if (s === 0) this.replay.paused = !this.replay.paused;
-      else if (s === 1 || s === 2 || s === 4 || s === 8) {
+      else if (s === .5 || s === 1 || s === 2 || s === 4 || s === 8) {
         this.replay.speed = s;
         this.replay.paused = false;
       }
@@ -12317,6 +12812,7 @@ class App {
     // Three should scale the drawing buffer without pinning the hit area.
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
+    frameConquest(this.camera,w,h,this.game?.conquest);
     this.camera.updateProjectionMatrix();
     this.tacticalVisuals.resize(w, h);
   }
@@ -12349,6 +12845,7 @@ class App {
   // looks elsewhere. One path for Space, the Hero button when there is no
   // Keep, and the off-screen hero chip.
   _centerOnHero() {
+    this._heroEdge?.commit(this._pointer);
     this._cameraPinned = true;
     this._recenter = true;
   }
@@ -12388,6 +12885,7 @@ class App {
   }
 
   _updateCamera(dt) {
+    frameConquest(this.camera,innerWidth,innerHeight,this.game?.conquest);
     if (!this.game) return;
     if (this._camDistTarget != null) {
       this.camDist += (this._camDistTarget - this.camDist) * (1 - Math.exp(-8 * dt));
@@ -12407,8 +12905,10 @@ class App {
       if (held('down', 'camera_down')) panZ += 1;
       if (held('left', 'camera_left')) panX -= 1;
       if (held('right', 'camera_right')) panX += 1;
-      if (feel.edgePan !== false && this._pointer?.in) {
-        const pan = edgePanDelta(this._pointer.x, this._pointer.y, window.innerWidth, window.innerHeight);
+      if (!this._padActive && feel.edgePan !== false && this._pointer?.in) {
+        const pan = this.game.conquest
+          ? (this._heroEdge ||= new HeroCameraEdge()).pan(this._pointer, innerWidth, innerHeight, performance.now())
+          : edgePanDelta(this._pointer.x, this._pointer.y, window.innerWidth, window.innerHeight);
         panX += pan.panX;
         panZ += pan.panZ;
       }
@@ -12439,9 +12939,11 @@ class App {
       const flank = this.game?.conquest && innerWidth < innerHeight ? (this.myPlayer < 2 ? 1 : -1) * 2.4 : 0;
       const tx = peek ? peek.x : h.x + (h.mx || 0) * lead + flank;
       const tz = peek ? peek.z : h.z + (h.mz || 0) * lead;
-      const k = 1 - Math.exp(-6 * dt);
-      this.focus.x += (tx - this.focus.x) * k;
-      this.focus.z += (tz - this.focus.z) * k;
+      const dx = tx - this.focus.x, dz = tz - this.focus.z;
+      const steady = this.game.conquest && this.pendingAbility != null && !this._cameraLock && !heldFollow;
+      const k = (1 - Math.exp(-6 * dt)) * (steady ? aimPanGain(dx,dz,this.camDist,this.camera.aspect) : 1);
+      this.focus.x += dx * k;
+      this.focus.z += dz * k;
     } else if ((panX || panZ) && !this._presentHold) {
       const len = Math.max(1, Math.hypot(panX, panZ));
       this.focus.x += (panX / len) * 30 * dt;
@@ -12735,7 +13237,8 @@ class App {
 
   _consumeEvents() {
     const g = this.game;
-    if (g.conquest && !this.replay && !this._seedRun && this.mpRole !== 'spectator') noteConquestMoments(g, this.myPlayer);
+    if (this._practice?.game === g) this._practice.update();
+    if (g.conquest && !this.replay && !this._practice && !this._seedRun && this.mpRole !== 'spectator') noteConquestMoments(g, this.myPlayer);
     // The sim can run many ticks per frame (catch-up after a hidden tab, the
     // co-op pump). Replaying hundreds of stale FX events in one frame is a
     // hitch and an air-raid of sounds — keep only the freshest burst.
@@ -12754,6 +13257,7 @@ class App {
     const vision=fogVisionSources(g);
     const hiddenEffects=new Set(['shot','spit','zdeath','death','groundstrike','cast','stealth']);
     for (const e of castleBattleEvents(g, vision, this.myPlayer)) {
+      if (g.conquest && consumeFieldEvent(this, e, vision)) continue;
       if(hiddenEffects.has(e.type)) {
         const x=e.fx??e.x,z=e.fz??e.z;
         if(Number.isFinite(x) && !visibleInFog(vision,x,z) && !(Number.isFinite(e.tx)&&visibleInFog(vision,e.tx,e.tz)))continue;
@@ -12830,13 +13334,6 @@ class App {
           if(e.fromId===this.myHero()?.id)this._coachSawAttack=true;
           if(!visibleInFog(vision,e.fx,e.fz)&&!visibleInFog(vision,e.tx,e.tz))break;
           if(e.kind==='melee')break; // melee sound and flash belong at contact
-          if (g.conquest) {
-            const foe = rivalInView(g, g.heroes.find(h => h.id === e.fromId) || {});
-            const { sound, ...shot } = fieldShot(e.heroKey, foe);
-            this.audio.shoot(sound);
-            this._spawnProjectile(heroContactPoint(e), {kind:'ranger', dur:e.duration, ...shot, impact:null});
-            break;
-          }
           if (e.heroKey === 'sniper' && e.kind === 'hero') {
             const muzzle = this._muzzlePoint(e, 'sniper');
             this.audio.shoot('sniper');
@@ -13481,6 +13978,10 @@ class App {
           this.burst(e.x, 0.3, e.z, { count: 24, color: 0x9fd6ff, speed: 1.4, life: 0.8, size: 0.55, up: 2.8 });
           break;
         case 'victory': case 'defeat': {
+          if (this._practice?.game === g) {
+            queueMicrotask(() => { if (this.game === g) this._finishPractice(true); });
+            break;
+          }
           if(g.castleRelations){
             if(this.replay){this._noteReplayEnd();break;}
             const result=castleSideResult(g.castleRelations),won=result?.winners.includes(this.myPlayer)??false;
@@ -13604,6 +14105,10 @@ class App {
     this.pointerLock?.sync();
     if (this._preparingBattlefield && !this._warmupFrame) return;
     const dt = Math.min(this.clock.getDelta(), 0.1);
+    // Keep the camera on wall time. Play the recorded captain's gesture,
+    // gait and particles on the same timeline as the recorded spells.
+    const watching = this.replay && this.game?.conquest;
+    const motionDt = watching ? (this.replay.paused || this.replay.seeking ? 0 : dt * this.replay.speed) : dt;
     const hit = tickHitStop(this._hitFeel, dt);
     this._hitFeel = { hold: hit.hold, gap: hit.gap };
     this._hitStop = hit.hold;
@@ -13624,7 +14129,7 @@ class App {
     this._updateHeroIndicator();
     this._beginCull();
     const hitVision=this.game ? fogVisionSources(this.game) : [];
-    this.hitFeedback?.update(this._hitStop > 0 ? 0 : dt,(x,z)=>visibleInFog(hitVision,x,z));
+    this.hitFeedback?.update(this._hitStop > 0 ? 0 : motionDt,(x,z)=>visibleInFog(hitVision,x,z));
 
     this._audioSceneAt = (this._audioSceneAt || 0) - dt;
     if (this._audioSceneAt <= 0) {
@@ -13639,7 +14144,9 @@ class App {
         select:!!document.querySelector('#screen-setup:not(.hidden)')});
     }
 
-    if (!this.game && this.titleSpace) {
+    // The Briarford title is opaque. Resume the character stage only
+    // once another screen can actually show it.
+    if (!this.game && this.titleSpace && this.ui._lastScreen !== 'account') {
       this._updateTitleSpace(t);
     }
     if (!this.game || (this.game.over && !this.replay)) this.ui.pollMenuPad();
@@ -13647,6 +14154,7 @@ class App {
     if(!this.game&&this._builderMesh)this._builderMesh.visible=false;
     if (this.game) {
       if (!this._preparingBattlefield && !this.missionIntro && !this.replay) this._updateHeroInput();
+      const jumping = this.replay?.seeking;
       if (this.replay) this._advanceReplay(dt);
       else if (!this._preparingBattlefield && !this.paused && !this.game.over && !this.missionIntro) {
         const simStarted = performance.now();
@@ -13656,7 +14164,8 @@ class App {
           this._advanceNetSim();
           simTicks = Math.max(0, this.simFrame - before);
         } else {
-          this.acc += dt * this.speed;
+          if (this._practice?.waiting) this.acc = 0;
+          else this.acc += dt * this.speed;
           let steps = 0;
           while (this.acc >= SIM_DT && steps < 10) {
             this.game.update(SIM_DT);
@@ -13669,18 +14178,21 @@ class App {
         if (simTicks > 0) this._simTickMs = (performance.now() - simStarted) / simTicks;
       }
 
-      if (this.replay && (this.replay.speed > 2 || this.replay.seeking) && this.game.events) {
+      if (this.replay && (this.replay.speed > 2 || jumping) && this.game.events) {
         const keep = this.game.events.filter((event) => event.type === 'victory' || event.type === 'defeat');
         this.game.events.length = 0;
         for (const event of keep) this.game.events.push(event);
       }
       this._consumeEvents();
+      if (this._earlyCast) this._advanceCast();
+      if (this._heroRoute) this._advanceRoute();
       this._presentHold = this._presentHold || this._hitStop > 0;
       if (this._orderMarker) {
         this._orderMarkerLife -= dt;
         const life = this._orderMarkerLife;
-        this._orderMarker.material.opacity = Math.max(0, life / 0.7);
-        this._orderMarker.scale.setScalar(1 + (0.7 - Math.max(life, 0)) * 0.85);
+        const pulse = this.game.conquest ? orderPulse(life, this.motionPreference.matches) : null;
+        this._orderMarker.material.opacity = pulse?.opacity ?? Math.max(0, life / 0.7);
+        this._orderMarker.scale.setScalar(pulse?.size ?? (1 + (0.7 - Math.max(life, 0)) * 0.85));
         if (life <= 0) this._clearOrderMarker();
       }
       this.map.syncLabyrinthDoors?.(this.game);
@@ -13692,8 +14204,9 @@ class App {
         this.impostors.begin();
         this._impostorOpen = true;
       }
-      if (this.game.conquest) syncBriarford(this, t);
-      this._syncUnits(t, dt);
+      const poseTime = watching ? this.game.time + this.replay.acc : t;
+      if (this.game.conquest) syncBriarford(this, poseTime);
+      this._syncUnits(poseTime, motionDt, watching && jumping);
       this._syncBuilder(t);
       this._syncApprovedMarks();
       this._syncCrewYard();
@@ -13778,7 +14291,7 @@ class App {
       this._updateBlockedHint(dt);
       this._updateBlockFx(dt);
       this._updateCoins(t);
-      this._updateZombieMeshes(t, dt);
+      this._updateZombieMeshes(poseTime, motionDt);
       if (this._impostorOpen) {
         this.impostors.commit();
         this._impostorOpen = false;
@@ -13885,6 +14398,7 @@ class App {
         plotSelected: this._buildPlotId != null || this._buildingSelection.size > 0,
         zoneArmed: !!this._zoneArmed,
         rallyArmed: !!this._rallyArmed,
+        attackMoveArmed: !!this._attackMoveArmed,
       });
       if (this.game.over) this.ui.suppressPauseVeil();
       this._updateWaveApproach();
@@ -13904,15 +14418,16 @@ class App {
       }
     }
 
-    this._updateParticles(dt);
-    this._updateCorpses(dt);
-    this._updatePayCoins(dt);
-    this._updateProjectiles(dt);
-    this._updateAbilityFx(dt);
+    this._updateParticles(motionDt);
+    this._updateCorpses(motionDt);
+    this._updatePayCoins(motionDt);
+    this._updateProjectiles(motionDt);
+    this._updateAbilityFx(motionDt);
     this._updateGateAnims(dt);
     this.tacticalVisuals.update(dt);
     if (this._preparingBattlefield) return;
     this.renderer.info.reset();
+    this.tacticalVisuals.setFieldLook(!!this.game?.conquest);
     this.tacticalVisuals.render();
     if (this.perfHud) {
       const info = this.renderer.info.render;

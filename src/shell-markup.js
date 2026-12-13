@@ -180,13 +180,16 @@ export function shellMarkup() {
           <h2 id="a-siege-title">Briarford</h2>
           <p id="a-objective">Capture outposts to raise more troops. Lead them to destroy the enemy Keep.</p>
           <div class="title-picks">
-            <div class="hero-medallion" aria-hidden="true"></div><img id="a-siege-face" alt="" width="60" height="60">
+            <button class="hero-medallion" id="a-roster" type="button" title="Explore heroes" aria-haspopup="dialog" aria-label="Explore heroes"><span>Heroes</span></button><img id="a-siege-face" alt="" width="60" height="60">
             <label>Hero<select id="a-hero"></select></label>
             <label>Difficulty<select id="a-difficulty"><option value="casual">Casual</option><option value="normal" selected>Normal</option><option value="brutal">Brutal</option></select></label>
           </div>
           <div id="a-role"></div>
           <button type="button" id="a-continue" hidden>Continue</button>
-          <button type="button" id="a-conquest">Play Conquest</button>
+          <div id="a-solo-row">
+            <button type="button" id="a-conquest">Play Conquest</button>
+            <button type="button" id="a-teams" aria-haspopup="dialog"><span>Solo teams</span><span class="team-mini"></span></button>
+          </div>
           <div class="title-team" id="a-siege-actions" hidden>
             <button type="button" id="a-solo">Solo siege</button>
             <button type="button" id="a-bots">Team battle</button>
@@ -215,6 +218,10 @@ export function shellMarkup() {
           <button type="button" id="a-open-conquest">Host public Conquest</button>
         </dialog>
         <footer class="title-tools">
+          <div id="a-company">
+            <button type="button" id="a-explore" aria-haspopup="dialog">Hall of Heroes <span>›</span></button>
+            <div id="a-portraits" role="group" aria-label="Choose a hero"></div>
+          </div>
           <nav class="menu-list" aria-label="Title menu">
             <button type="button" class="menu-word" id="nav-armory">Armory</button>
             <button type="button" class="menu-word" id="a-settings">Settings</button>
@@ -567,8 +574,8 @@ export function shellMarkup() {
           <div><b>Shortcuts</b> · Attack-move <kbd data-bind-label="attack_move"></kbd> · Dodge <kbd data-bind-label="dodge"></kbd> · Center camera <kbd data-bind-label="camera_center"></kbd></div>
         </div>
         <div class="howto glass" data-guide="siege" data-title="How to play">
-          <div><b>You are the hero.</b> Right-click ground to move or an enemy to pursue and attack. <kbd data-bind-label="attack_move"></kbd> + click attack-moves. <kbd data-bind-label="hero_stop"></kbd> stops; <kbd data-bind-label="hero_hold"></kbd> holds position. Move after your shot releases to kite; moving before release cancels the attack. Use the hotkeys shown on active ability cards to cast them. <kbd data-bind-label="dodge"></kbd> dodge-rolls. <kbd data-bind-label="select_hero"></kbd> reselects your hero; press it twice to center the camera. Tap <kbd data-bind-label="camera_center"></kbd> to pin the camera, or hold it to follow. The hero portrait does the same: click to select, double-click to center.</div>
-          <div><b>Select like an RTS.</b> Left-click to select a unit or building. Drag from the ground to select troops. Drag from a building or double-click it to select matching structures. Shift adds to the selection. Right-click moves the selection. With nothing selected, right-click commands your hero. <kbd data-bind-label="menu"></kbd> returns to the hero, then closes panels, then opens the menu. Build orders replace the stance buttons while a plot is selected.</div>
+          <div><b>You are the hero.</b> Right-click ground to move or an enemy to pursue and attack. <kbd data-bind-label="attack_move"></kbd> + click attack-moves. <kbd data-bind-label="hero_stop"></kbd> stops; <kbd data-bind-label="hero_hold"></kbd> holds position. In Conquest, watch the line under your health. Orange means you’re winding up a basic attack. When it fills and turns green, you can move without cancelling the attack. Stay still during a violet channel. Use the hotkeys shown on active ability cards to cast them. <kbd data-bind-label="dodge"></kbd> dodge-rolls. <kbd data-bind-label="select_hero"></kbd> reselects your hero; press it twice to center the camera. Tap <kbd data-bind-label="camera_center"></kbd> to pin the camera, or hold it to follow. The hero portrait does the same: click to select, double-click to center.</div>
+          <div><b>Select like an RTS.</b> Left-click to select a unit or building. Drag from the ground to select troops. Drag from a building or double-click it to select matching structures. Shift adds to the selection. Right-click moves the selection. With nothing selected, right-click commands your hero. In Conquest, hold Shift and right-click to queue moves or attacks for your hero. Stop or issue a new order to clear the route. <kbd data-bind-label="menu"></kbd> returns to the hero, then closes panels, then opens the menu. Build orders replace the stance buttons while a plot is selected.</div>
           <div><b>One resource: gold.</b> Income is credited automatically; coins drop from kills, captured nodes and razed hives. Ride through them to collect.</div>
           <div><b>The city is pre-planned.</b> Click any foundation or building — from anywhere on the map — to open its panel, or press <kbd data-bind-label="build"></kbd> for the nearest one. The card lists the price. Click the order, or press <kbd data-bind-label="build"></kbd> again, and the building rises after a few seconds. <kbd data-bind-label="cancel_build"></kbd> refunds it.</div>
           <div><b>Camps muster automatically.</b> Each camp sends out a fresh squad on a timer. Press <kbd data-bind-label="stance_push"></kbd> to send the army down the lanes. If the colony has a Motor Pool, choose which vehicles it musters.</div>

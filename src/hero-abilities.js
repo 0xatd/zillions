@@ -1,3 +1,5 @@
+import { tickCombatTimer } from './combat-buffs.js';
+
 // Shared slot contract. Legacy leaders keep their original first ability.
 // Authored kits use six slots: Q W E R, then the secondary bar with Q and W.
 export const ABILITY_SLOT_COUNT = 6;
@@ -20,6 +22,10 @@ export function heroAbilityEntries(def) {
 export function heroAbility(def, slot = 0) {
   return validAbilitySlot(slot) ? heroAbilities(def)[slot] || null : null;
 }
+export function abilityValue(value, rank) {
+  return Array.isArray(value) ? value[Math.min(value.length - 1, rank)] : value || 0;
+}
+
 export function abilityRequiredLevel(ability, rank = 0) {
   return ability?.rankLevels?.[rank] || 1;
 }
@@ -27,6 +33,12 @@ export function abilityRequiredLevel(ability, rank = 0) {
 export function heroAbilityUnlocked(hero, slot = 0) {
   const ability = heroAbility(hero?.def, slot);
   return !!ability && (hero.level || 1) >= abilityRequiredLevel(ability);
+}
+
+// A roll travels farther than its protection lasts. Resolve contact at
+// impact, including spells and projectiles launched before the roll began.
+export function dodgeProtected(unit) {
+  return !!unit.hero && unit.dodgeT > 0 && unit.dodgeIT > 0;
 }
 
 export function abilityCooldown(hero, slot = 0) {
@@ -42,6 +54,8 @@ export function setAbilityCooldown(hero, slot, value) {
   hero.abilityCds[slot] = Math.max(0, value);
   if (slot === 0) hero.abilCd = hero.abilityCds[slot];
 }
-export function tickAbilityCooldowns(hero, dt) {
-  for (let slot = 0; slot < ABILITY_SLOT_COUNT; slot++) setAbilityCooldown(hero, slot, abilityCooldown(hero, slot) - dt);
+export function tickAbilityCooldowns(hero, dt, field = false) {
+  for (let slot = 0; slot < ABILITY_SLOT_COUNT; slot++) {
+    setAbilityCooldown(hero, slot, tickCombatTimer(abilityCooldown(hero, slot), dt, field));
+  }
 }

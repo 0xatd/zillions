@@ -53,9 +53,12 @@ const GradeShader = {
       float dark = 1.0 - smoothstep(0.02, 0.32, luma);
       c = mix(c, uShadowCol * (0.55 + luma * 1.6), dark * uShadowAmt);
       vec2 d = vUv - 0.5;
-      float v = smoothstep(0.85, 0.25, dot(d, d) * 2.0);
+      float v = 1.0 - smoothstep(0.25, 0.85, dot(d, d) * 2.0);
       c *= mix(1.0, v, uVignette);
-      gl_FragColor = vec4(c, texel.a);
+      // Saturation can send a channel below zero on bright team rings.
+      // The following SMAA pass raises colors to a fractional power.
+      // Keep HDR highlights while avoiding NaNs at high-contrast edges.
+      gl_FragColor = vec4(max(c, vec3(0.0)), texel.a);
     }`,
 };
 
@@ -139,6 +142,7 @@ const SsaoShader = {
     uInverseProjection: { value: new THREE.Matrix4() },
     uResolution: { value: new THREE.Vector2(1, 1) },
     uRadiusPx: { value: 16 },
+    uJitter: { value: 1 },
     uBias: { value: 0.03 },
     uIntensity: { value: 0.72 },
     uFloor: { value: 0.58 },
@@ -156,6 +160,7 @@ const SsaoShader = {
     uniform mat4 uInverseProjection;
     uniform vec2 uResolution;
     uniform float uRadiusPx;
+    uniform float uJitter;
     uniform float uBias;
     uniform float uIntensity;
     uniform float uFloor;
@@ -173,7 +178,8 @@ const SsaoShader = {
         return;
       }
       vec3 pos = viewPos(vUv, depth);
-      vec3 n = normalize(cross(dFdx(pos), dFdy(pos)));
+      vec3 crossN = cross(dFdx(pos), dFdy(pos));
+      vec3 n = crossN * inversesqrt(max(dot(crossN, crossN), 1.0e-16));
       if (dot(n, pos) > 0.0) n = -n;
       float px = uRadiusPx * (28.0 / clamp(-pos.z, 8.0, 90.0));
       vec2 texel = 1.0 / uResolution;
@@ -182,7 +188,9 @@ const SsaoShader = {
       float seed = fract(sin(dot(vUv, vec2(12.9898, 78.233))) * 43758.5453);
       for (int i = 0; i < COUNT; i++) {
         float fi = float(i);
-        float ang = fi * 2.39996323 + seed * 6.2831853;
+        // A fixed spiral keeps thin, moving silhouettes free of pixel
+        // noise at the close field camera. Other scenes keep dithering.
+        float ang = fi * 2.39996323 + seed * 6.2831853 * uJitter;
         float rad = px * (fi + 0.5) / float(COUNT);
         vec2 uv = vUv + vec2(cos(ang), sin(ang)) * rad * texel;
         float sampleDepth = texture2D(tDepth, uv).x;
@@ -422,27 +430,29 @@ export class TacticalVisuals {
   _applyPostLook() {
     const full = this.preset?.post === 'full';
     const premium = full && this.preset?.toneMapping === 'agx';
+    const field = premium && this.fieldLook;
     if (this.ao) {
       this.ao.enabled = full && !!this.preset?.ao;
-      this.ao.uniforms.uIntensity.value = premium ? 1.15 : 0.72;
-      this.ao.uniforms.uFloor.value = premium ? 0.42 : 0.58;
+      this.ao.uniforms.uJitter.value = field ? 0 : 1;
+      this.ao.uniforms.uIntensity.value = field ? .72 : premium ? 1.15 : 0.72;
+      this.ao.uniforms.uFloor.value = field ? .62 : premium ? 0.42 : 0.58;
     }
     if (this.bloom) {
       this.bloom.enabled = full;
-      this.bloom.strength = premium ? 0.4 : 0.3;
+      this.bloom.strength = field ? .33 : premium ? 0.4 : 0.3;
       this.bloom.radius = premium ? 0.34 : 0.22;
       this.bloom.threshold = premium ? 0.84 : 0.95;
     }
     if (this.grade) {
       this.grade.enabled = full;
-      this.grade.uniforms.uSat.value = premium ? 1.06 : 1;
-      this.grade.uniforms.uLift.value = premium ? 0.02 : 0;
-      this.grade.uniforms.uVignette.value = premium ? 0.32 : 0.12;
-      this.grade.uniforms.uShadowAmt.value = premium ? 0.14 : 0.42;
+      this.grade.uniforms.uSat.value = field ? 1.18 : premium ? 1.06 : 1;
+      this.grade.uniforms.uLift.value = field ? .004 : premium ? 0.02 : 0;
+      this.grade.uniforms.uVignette.value = field ? .22 : premium ? 0.32 : 0.12;
+      this.grade.uniforms.uShadowAmt.value = field ? .09 : premium ? 0.14 : 0.42;
     }
     if (this.ink) {
       this.ink.enabled = full;
-      this.ink.uniforms.uStrength.value = premium ? 0.22 : 0.46;
+      this.ink.uniforms.uStrength.value = field ? .27 : premium ? 0.22 : 0.46;
     }
     if (this.smaa) this.smaa.enabled = full;
   }
@@ -496,7 +506,13 @@ export class TacticalVisuals {
     return this.applyQuality(nextQualityChoice(this.choice));
   }
 
-  setSelection(objects, color = 0xffdf72) {
+  setSelection(objects, color = 0xffdf72, soft = false) {
+    // Short heroes already have a team band and a selection circle.
+    // Avoid bleeding a second halo over faces, gear and stance cues.
+    this.outline.edgeStrength = soft ? 1.1 : 4.2;
+    this.outline.edgeThickness = soft ? .72 : 1.25;
+    this.outline.edgeGlow = soft ? .06 : .45;
+    this.outline.pulsePeriod = soft ? 0 : 1.8;
     this.outline.selectedObjects = this.quality === 'high' ? objects.filter(Boolean) : [];
     this.outline.visibleEdgeColor.setHex(color);
   }
@@ -534,6 +550,13 @@ export class TacticalVisuals {
 
   resize(width, height) {
     this.composer.setSize(width, height);
+  }
+
+  setFieldLook(field) {
+    if (field !== this.fieldLook) {
+      this.fieldLook = field;
+      this._applyPostLook();
+    }
   }
 
   render() {

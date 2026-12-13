@@ -22,7 +22,7 @@ try {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(300);
     if (out) await page.screenshot({ path: out + '/title-' + width + '.jpg' });
-    for (const id of ['#a-conquest','#a-friends','#a-join','#a-play','#a-daily','#a-hero','#a-difficulty','#a-classic']) {
+    for (const id of ['#a-conquest','#a-teams','#a-friends','#a-join','#a-play','#a-daily','#a-hero','#a-difficulty','#a-classic']) {
       assert.ok(await page.locator(id).evaluate(el => {
         const r = el.getBoundingClientRect();
         return r.x >= 0 && r.right <= innerWidth && r.y >= 0 && r.bottom <= innerHeight
@@ -31,7 +31,7 @@ try {
     }
   }
   // Start with no focused control, as on a fresh keyboard-only visit.
-  const play = ['a-conquest', 'a-friends', 'a-join', 'a-play', 'a-daily', 'nav-armory'];
+  const play = ['a-conquest', 'a-teams', 'a-friends', 'a-join', 'a-play', 'a-daily', 'nav-armory'];
   for (const id of play.slice(1)) {
     await page.keyboard.press('ArrowDown');
     assert.equal(await page.evaluate(() => document.activeElement.id), id);

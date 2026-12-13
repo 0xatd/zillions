@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { aimPanGain, frameConquest, HeroCameraEdge } from '../src/hero-camera.js';
+
+test('aiming in a scrolling margin is distinct from a deliberate edge pan', () => {
+  const edge = new HeroCameraEdge();
+  const pan = (x,time) => edge.pan({x,y:340},1280,720,time).panX;
+  assert.equal(pan(1260,0),0);
+  assert.equal(pan(1260,100),0);
+  edge.commit({x:1260,y:340,in:true});
+  assert.equal(pan(1262,2300),0);
+  assert.equal(pan(1278,2450),0);
+  assert.ok(pan(1278,2600)>.9);
+  assert.ok(pan(1278,3100)>.9);
+  assert.equal(pan(2,3102),0);
+  assert.ok(pan(2,3260)<-.9);
+  edge.reset();
+  assert.equal(pan(2,3420),0);
+  assert.equal(pan(100,3580),0);
+  assert.equal(pan(2,3780),0);
+});
+
+test('a manual spell holds still for a short approach, then gradually follows on a long walk',()=>{
+  assert.equal(aimPanGain(0,0,32,1.7),0);
+  assert.equal(aimPanGain(1.1,-2,32,1.7),0);
+  assert.equal(aimPanGain(0,3.2,47,1.7),0);
+  assert.ok(Math.abs(aimPanGain(3,-4,47,1.7)-.36)<1e-8);
+  const portrait=aimPanGain(2,1,32,.45);
+  assert.ok(portrait>0&&portrait<1);
+});
+
+test('portrait framing clears upgrades and keeps pick rays on the projected world point after rotation',async()=>{
+  await import('../scripts/resolve-three.mjs');
+  const { PerspectiveCamera, Vector3, Raycaster, Plane } = await import('three');
+  const camera = new PerspectiveCamera(30,1,.5,600);
+  camera.position.set(40,36,71);
+  camera.lookAt(40,0,40);
+  camera.updateMatrixWorld();
+  const ground = new Plane(new Vector3(0,1,0),0);
+  for (const [w,h,active,lift] of [[320,568,true,62],[390,844,true,64],[844,390,true,0],
+      [1440,840,true,0],[320,568,true,62],[320,568,false,0]]) {
+    camera.aspect = w/h;
+    camera.updateProjectionMatrix();
+    frameConquest(camera,w,h,active);
+    const foot = new Vector3(40,0,40).project(camera);
+    assert.ok(Math.abs(h*(1-foot.y)/2 - (h/2-lift)) < 1e-5);
+    const target = new Vector3(44,0,38);
+    const pointer = target.clone().project(camera);
+    const ray = new Raycaster();
+    ray.setFromCamera(pointer,camera);
+    assert.ok(ray.ray.intersectPlane(ground,new Vector3()).distanceTo(target)<1e-5);
+  }
+});

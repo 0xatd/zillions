@@ -14,6 +14,10 @@ const panels = {
   'screen-daily': { back: '.info-back', primary: '#daily-play' },
   'screen-custom': { back: '#cu-back', primary: '#cu-continue, #cu-join, #cu-stage, #cu-join-live, #cu-bots' },
   'screen-results': { back: '#b-restart', primary: '#b-solo-retry, #b-next-scenario, #b-browse-route, #b-invite-rematch, #b-siege-rematch, #b-restart' },
+  'field-report': { back: '#report-close', primary: '[data-measure][aria-pressed="true"]' },
+  'hero-hall': { back: '#hall-close', primary: '#hall-pick' },
+  'hall-film': { back: '#film-close', primary: '#film-slow' },
+  'hero-teams': { back: '#teams-close', primary: '#teams-save' },
   'a-join-dialog': { back: '#a-join-close', primary: '#a-link' },
   'account-card': { back: '#account-close', primary: '#account-close' },
 };
@@ -34,10 +38,37 @@ function cycleChoice(el, action) {
   return true;
 }
 
+// Portrait grids reflow by width and role filter. Stay in the same
+// column on vertical moves, then leave the entire grid at either end.
+function gridNeighbor(items, el, action) {
+  if (action !== 'up' && action !== 'down') return;
+  const grid = el.closest('#hall-roster,#teams-pool,#teams-seats');
+  if (!grid) return;
+  const cells = items.filter(item => grid.contains(item));
+  const first = items.indexOf(cells[0]);
+  const step = action === 'up' ? -1 : 1;
+  const from = el.getBoundingClientRect();
+  let next, row = Infinity, column = Infinity;
+  for (const cell of cells) {
+    const to = cell.getBoundingClientRect();
+    const dy = (to.top - from.top) * step;
+    if (dy < 1 || dy > row) continue;
+    const dx = Math.abs(to.left - from.left);
+    if (dy < row || dx < column) {
+      next = cell;
+      row = dy;
+      column = dx;
+    }
+  }
+  return next || items[step === 1 ? first + cells.length : first - 1];
+}
+
 // Use the same buttons, forms and callbacks as touch. Never fall through to
 // the title when a different dialog, loading screen or battle owns input.
 export function navigateMenuPad(root, action) {
-  const dialog = root.querySelector('dialog[open]');
+  // The battle film opens as a child modal of the Hall. Back should
+  // return to the captain with the same filter, tab and preview.
+  const dialog = root.querySelector('dialog[open] dialog[open]') || root.querySelector('dialog[open]');
   if (root.querySelector('#deployment-screen:not(.hidden), #room-confirm:not(.hidden), #overlay.hidden')) return true;
   const panel = dialog || root.querySelector('#screen-account:not(.hidden) #account-card:not(.hidden), #screen-daily:not(.hidden), #screen-custom:not(.hidden), #screen-results:not(.hidden)');
   if (!panel) return cycleChoice(root.querySelector('#screen-account:not(.hidden) .title-picks select.is-focus'), action);
@@ -65,7 +96,7 @@ export function navigateMenuPad(root, action) {
       if (el.matches('.custom-map-row, .custom-live-row')) {
         focus(controls(panel).find(button => button.matches(spec.primary)));
       }
-    } else focus(items[(current + direction + items.length) % items.length]);
+    } else focus(gridNeighbor(items, el, action) || items[(current + direction + items.length) % items.length]);
   }
   return true;
 }

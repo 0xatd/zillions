@@ -1,13 +1,23 @@
 // Two commanders share a Keep. Each captain controls an income stream,
 // a tower and a camp. Field posts always send their troops down the lane.
+import { contributionRows } from './conquest-contributions.js';
 import { fieldOrders, claimBanner, advanceOrders } from './field-orders.js';
 import { POSTS } from './lane-conquest.js';
+import { SIM_DT } from './config.js';
 import { hashString } from './items.js';
 import { makeRNG } from './utils.js';
 
 export const CAPTURE_SECONDS = 5;
 export const WAVE_SECONDS = 19;
 const POST_RADIUS = 4.5;
+const POST_XP = 25;
+const LEVEL_FOUR_CAPTURE_XP = 40;
+const POST_XP_TICKS = Math.round(5 / SIM_DT);
+const SKIRMISH_RADIUS = 12;
+const GUARD_RANGE = 9;
+const KEEP_MANA_TICKS = Math.round(1 / SIM_DT);
+export const KEEP_RADIUS = 10;
+export const KEEP_HEAL_DELAY = Math.round(3 / SIM_DT);
 const FILL = ['sniper', 'draco', 'tiger', 'turtle'];
 // The direct crossing has a brute. North offers extra kills at the cost of
 // two ranged guards, while South is the quickest way to start a wave.
@@ -83,6 +93,7 @@ export function setupConquest(g) {
       return { id, ...post, radius: POST_RADIUS, owner: null, claimant: null,
         progress: 0, contested: false, guards: guards.length, guardIds, waveT: 0 };
     }),
+    contributions: contributionRows(g),
   };
   g.messages.length = 0;
 }
@@ -92,7 +103,7 @@ export function setupConquest(g) {
 export function guardConquestPost(g, enemy, dt) {
   const post = g.conquest.sites.find(s => s.guardIds.includes(enemy.id));
   if (!post) return false;
-  const range = 9;
+  const range = GUARD_RANGE;
   const close = g.units.some(u => !u.dead && Math.hypot(post.x - u.x, post.z - u.z) < range);
   const dx = post.x - enemy.x, dz = post.z - enemy.z;
   const d = Math.hypot(dx, dz);
@@ -171,17 +182,75 @@ function signal(g, player, id, point) {
   return true;
 }
 
+const canClaim = hero => !hero.dead && !(hero.weaveT > 0);
+const within = (a, b, range) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2 <= range ** 2;
+const inRing = (hero, post) => canClaim(hero) && within(hero, post, post.radius);
+
+// Share the early levels with supports and defenders even when a teammate
+// lands the last blow. A quiet post, cloaked hero or distant camp pays nothing.
+// The approaches overlap, so count the first qualifying fight only.
+function skirmishXp(g) {
+  for (const [seat, hero] of g.heroes.entries()) {
+    if (hero.level >= 4 || !canClaim(hero)) continue;
+    const side = g.castleRelations.sides[seat];
+    const engaged = g.conquest.sites.some(post => {
+      if (!within(hero, post, SKIRMISH_RADIUS)) return false;
+      if (!post.guards && post.owner !== side && inRing(hero, post)) return true;
+      if (post.guards && Math.hypot(hero.x - post.x, hero.z - post.z) < GUARD_RANGE) return true;
+      return g.units.some(u => canClaim(u) && !g.alliedUnits(hero, u)
+        && within(u, post, SKIRMISH_RADIUS) && within(u, hero, SKIRMISH_RADIUS));
+    });
+    if (engaged) g.addXp(hero, POST_XP);
+  }
+}
+
+// The HUD and the refill share the same seat and boundary, including
+// for a guest following the other side.
+export function atHomeKeep(game, hero, seat) {
+  if (!game?.conquest || !hero || hero.dead || hero.hp <= 0 || game.heroes[seat] !== hero) return false;
+  const keep = game.hqFor(seat);
+  return !!keep?.alive && keep.hp > 0
+    && (hero.x - keep.cx) ** 2 + (hero.z - keep.cz) ** 2 <= KEEP_RADIUS ** 2;
+}
+
+// The quiet period starts at the last loss of health, including damage
+// taken out on the road. It can elapse while the captain is running home.
+export function keepHealWait(game, hero, seat) {
+  if (!atHomeKeep(game, hero, seat) || hero.hp >= hero.maxHp) return 0;
+  return Math.max(0, (hero.spells?.keepHealAt || 0) - game.steps) * SIM_DT;
+}
+
+export function keepHealRate(game, hero, seat) {
+  if (!hero || hero.hp >= hero.maxHp || (hero.spells?.keepHealAt || 0) > game?.steps) return 0;
+  return atHomeKeep(game, hero, seat) ? hero.maxHp * .05 : 0;
+}
+
+function recoverAtKeep(g, dt) {
+  const manaTick = g.steps > 0 && g.steps % KEEP_MANA_TICKS === 0;
+  for (const [seat, hero] of g.heroes.entries()) {
+    if (manaTick && hero.spells?.mana < hero.def.mana && atHomeKeep(g, hero, seat)) g._restoreFieldMana(hero, .04);
+    const rate = keepHealRate(g, hero, seat);
+    if (rate) hero.hp = Math.min(hero.maxHp, hero.hp + rate * dt);
+  }
+}
+
 export function advanceConquest(g, dt) {
   for (const [team, ping] of g.conquest.pings.entries()) {
     if (ping && ping.until <= g.time + 1e-8) g.conquest.pings[team] = null;
   }
   g._updateIncome(dt);
   g._updateScouting();
+  recoverAtKeep(g, dt);
   for (const post of g.conquest.sites) {
     post.guards = g.zombies.filter(z => !z.dead && post.guardIds.includes(z.id)).length;
+  }
+  // Let both opening squads reach the line before the first five-second
+  // interval. An arrival bonus could turn a guard tie into an instant heal.
+  if (g.steps >= 2 * POST_XP_TICKS && g.steps % POST_XP_TICKS === 0) skirmishXp(g);
+  for (const post of g.conquest.sites) {
     let present = 0;
     for (const [seat, hero] of g.heroes.entries()) {
-      if (!hero.dead && !(hero.weaveT > 0) && Math.hypot(hero.x - post.x, hero.z - post.z) <= post.radius) {
+      if (inRing(hero, post)) {
         present |= 1 << g.castleRelations.sides[seat];
       }
     }
@@ -199,6 +268,10 @@ export function advanceConquest(g, dt) {
       post.claimant = null;
       post.progress = 0;
       g.conquest.captures[claimant]++;
+      for (const [seat, hero] of g.heroes.entries()) if (inRing(hero, post)) {
+        g.conquest.contributions[seat].captures++;
+        g.addXp(hero, hero.level >= 4 ? LEVEL_FOUR_CAPTURE_XP : POST_XP);
+      }
       sendWave(g, post, true);
     } else if (post.owner !== null && !post.contested) {
       // An uncontested attacker cuts off the previous side's reinforcements.

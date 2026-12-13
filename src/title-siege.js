@@ -1,6 +1,8 @@
+import { bindSoloTeams } from './solo-teams.js';
+import { bindHeroHall } from './hero-hall.js';
 import { CONQUEST_ID } from './config.js';
 import { conquestCareer } from './conquest-career.js';
-import { bannerName, battleRole, fieldTeam } from './briarford.js';
+import { bannerName, linkedCaptain, paintCaptain, battleRole, fieldTeam } from './briarford.js';
 import { parseShareLocation, shareUrl } from './share-link.js';
 
 // Only carry an issued room code into this build. Never navigate to an
@@ -23,14 +25,28 @@ export function bindSiegeTitle(ui, roster, portraits) {
   const hero = q('#a-hero'), difficulty = q('#a-difficulty');
   const face = q('#a-siege-face');
   let classic = false;
+  let suggested = linkedCaptain(location.search, roster);
   for (const [key, h] of roster) hero.add(new Option(bannerName(h), key));
+  const teams = bindSoloTeams(ui, roster, hero);
+  const hall = bindHeroHall(ui, roster, key => {
+    hero.value = key;
+    hero.dispatchEvent(new Event('change', { bubbles:true }));
+  }, key => {
+    if (!open()) return;
+    ui.preselectHero(key);
+    ui.cb.onCustomPlay?.({ level:CONQUEST_ID, mode:'campaign', practice:true,
+      localLineup:teams.lineup(key, 'casual', true) });
+  });
   const showHero = () => {
+    if (hero.selectedIndex < 0) hero.selectedIndex = 0;
+    hall.sync(hero.value, classic);
+    teams.sync(hero.value, classic);
     const [key, h] = roster.find(([key]) => key === hero.value);
     const style = battleRole(key);
     face.hidden = !classic;
     if (classic) face.src = portraits[key];
     q('.hero-medallion').hidden = classic;
-    q('.hero-medallion').style.backgroundPosition = style.position;
+    paintCaptain(q('.hero-medallion'), key);
     const role = q('#a-role');
     role.textContent = classic ? h.tagline : style.role + ' · ' + style.advice;
     const record = !classic && conquestCareer().heroes[key];
@@ -43,6 +59,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
   };
   function choose(isSiege) {
     classic = isSiege;
+    if (suggested) hero.value = classic ? ui.cb.titleHero?.() || 'sniper' : suggested;
     for (const [i, [, h]] of roster.entries()) hero.options[i].text = classic ? h.name : bannerName(h);
     q('#a-front').setAttribute('aria-pressed', String(!classic));
     q('#a-classic').setAttribute('aria-pressed', String(classic));
@@ -62,16 +79,21 @@ export function bindSiegeTitle(ui, roster, portraits) {
   q('#a-conquest').classList.add('is-focus');
   face.onerror = () => { face.hidden = true; };
   hero.onchange = () => {
+    suggested = null;
     ui.cb.onTitleHero(hero.value);
     showHero();
   };
   const sync = () => {
-    hero.value = ui.cb.titleHero?.() || 'sniper';
+    hero.value = (!classic && suggested) || ui.cb.titleHero?.() || 'sniper';
     difficulty.value = ui.selectedDiff || 'normal';
     showHero();
   };
   let difficultyPicked = false;
-  difficulty.onchange = () => { difficultyPicked = true; ui.selectedDiff = difficulty.value; };
+  difficulty.onchange = () => {
+    difficultyPicked = true;
+    ui.selectedDiff = difficulty.value;
+    teams.sync(hero.value, classic);
+  };
   function open(scenarios = false) {
     const diff = difficulty.value;
     const restore = scenarios && !difficultyPicked && !ui._customInitialized;
@@ -93,7 +115,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
       visibility: 'public', difficulty: ui.selectedDiff, maxPlayers: 4,
     });
     return ui.cb.onCustomPlay?.({level: CONQUEST_ID, mode:'campaign',
-      localLineup:fieldTeam([{k: fromRooms ? ui.selectedHero : hero.value}], ui.selectedDiff)});
+      localLineup:fromRooms ? fieldTeam([{k:ui.selectedHero}], ui.selectedDiff) : teams.lineup(hero.value, ui.selectedDiff)});
   }
   q('#a-conquest').onclick = () => conquest('local');
   q('#a-friends').onclick = () => conquest('link');

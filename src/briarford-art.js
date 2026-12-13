@@ -1,13 +1,21 @@
 import * as THREE from 'three';
+import { companyUnit } from './briarford-company.js';
+import { captains } from './captains/roster.js';
+import { pennant } from './briarford-pennant.js';
+import { markRecall } from './recall-route.js';
+import { syncKeepCircle } from './keep-circle.js';
+import { briarfordPaths } from './briarford-paths.js';
+import { bannerCourts } from './briarford-courts.js';
 import { courtyards, groundContact } from './briarford-ground.js';
+import { placeHeroLabels, releaseCue } from './hero-labels.js';
 import { fieldCondition } from './field-combat-art.js';
 import { bannerInk } from './conquest-hud.js';
-import { battleRole, SIDE_NAMES } from './briarford.js';
+import { SIDE_NAMES } from './briarford.js';
 import { ARMOR_DISTANCE, ESCORT_DISTANCE } from './field-orders.js';
 import { CAPTURE_SECONDS } from './conquest.js';
 
 const gold = 0xffc750, brass = 0xb37736, slate = 0x243243, oak = 0x73442e;
-const ivory = 0xeee1b5, stone = 0xb8aa96, silver = 0xb9d1d4, black = 0x111725;
+const ivory = 0xeee1b5, stone = 0xb8aa96;
 const livery = foe => foe ? [0xc34052, 0x6d243f, 0xff8b77] : [0x128a8d, 0x154263, 0x64ffdc];
 
 // Bake colors and facet normals once per articulated part. No individual
@@ -111,212 +119,9 @@ export function briarfordBuilding(b, foe) {
   return finish();
 }
 
-// Small details disappear first at low quality. Give the moving hands
-// distinct profiles as well as color, baked into the two existing arms.
-function fieldRelic(hand, key, cloth, glow) {
-  const { round, box, jewel } = hand;
-  round(oak,0,-.16,.36,.055,.055,1.65,6);
-  round(gold,0,.51,.36,.126,.08,.17,6);
-  switch (key) {
-    case 'draco':
-      box(gold,.14,.72,.36,.72,.07,.08);
-      box(cloth,.26,.41,.36,.42,.57,.081);
-      box(gold,.26,.22,.36,.44,.067,.087);
-      jewel(glow,0,.86,.36,.153);
-      break;
-    case 'nightshed':
-      for (const sign of [-1,1]) box(0xa4f78d,sign*.14,.69,.36,.094,.456,.089,0,0,-sign*.58);
-      jewel(0x4df8c2,0,.857,.36,.161,.29);
-      break;
-    case 'lina':
-      round(gold,0,.58,.36,.225,.08,.179,7);
-      jewel(0xff7320,0,.813,.36,.216,.417);
-      jewel(0xffed95,.04,.752,.531,.117,.235);
-      break;
-    case 'aaron':
-      for (let i=0; i<3; i++) box(gold,0,.78,.36,.099,.657,.089,0,0,i*Math.PI/3);
-      jewel(ivory,0,.78,.36,.19);
-      break;
-    default:
-      round(gold,0,.615,.36,.236,.1,.14);
-      jewel(0xc392ff,0,.867,.36,.237,.288);
-      round(ivory,0,.866,.36,.25,.25,.049);
-  }
-}
-
-function heavyHands(hand, key, left, cloth, trim, glow) {
-  const { round, box, jewel } = hand;
-  if (key === 'scott') {
-    box(slate,0,-.295,.398,.43,.468,.59);
-    for (const z of [.23,.56]) box(brass,0,-.29,z,.482,.516,.123);
-    box(glow,0,-.28,.712,.241,.256,.073);
-  } else if (key === 'john') {
-    const size = left ? .158 : .264;
-    round(oak,0,-.207,.455,size,size,size*2.95);
-    for (const sign of [-1,1]) round(gold,0,-.207+sign*size,.455,size+.02,size+.02,.078);
-    if (left) jewel(ivory,0,.01,.455,.177,.09);
-  } else if (key === 'axe') {
-    if (left) return;
-    round(oak,0,-.077,.37,.062,.063,1.32,5);
-    for (const sign of [-1,1]) {
-      box(slate,sign*.17,.371,.37,.32,.225,.16,0,0,sign*.25);
-      box(silver,sign*.302,.411,.37,.167,.471,.106,0,0,-sign*.23);
-    }
-    jewel(gold,0,.41,.46,.117);
-  } else if (left) {
-    const size = key==='turtle' ? 1.39 : 1;
-    box(trim,-.04,-.3,.43,.57*size,.77*size,.15);
-    box(cloth,-.04,-.3,.53,.44*size,.64*size,.06);
-    if (key==='turtle') {
-      for (const side of [-1,1]) box(gold,-.04+side*.318,-.3,.55,.06,1,.058);
-    }
-    jewel(gold,-.04,-.3,.6,.16*size,.25*size);
-  } else {
-    box(gold,0,-.2,.41,.46,.09,.14);
-    jewel(silver,0,.18,.52,.136,key==='sven' ? .77 : .57);
-    if (key==='sven') jewel(glow,0,.18,.648,.06,.64);
-  }
-}
-
 export function briarfordUnit(u, foe) {
-  const node = new THREE.Group(), limbs = {};
-  const [cloth, trim, glow] = livery(foe);
-  const hero = !!u.hero;
-  const tile = hero ? battleRole(u.key).tile : 2;
-  const heavy = tile === 2, mage = tile === 1, marshal = tile === 3;
-  const { box, round, jewel, finish } = sculpt();
-  // Boots pivot at the hip. The cloak and pauldrons follow the torso.
-  for (const s of [-1,1]) {
-    const foot = sculpt(), hand = sculpt();
-    foot.box(slate,0,-.17,0,.23,.36,.23);
-    foot.box(oak,0,-.39,.04,.24,.23,.34);
-    foot.box(hero ? gold : silver,0,-.29,0,.26,.075,.27);
-    hand.box(trim,0,-.13,.075,.21,.45,.22,-.4);
-    hand.box(brass,0,-.26,.16,.25,.15,.28,-.4);
-    hand.box(slate,0,-.34,.25,.21,.16,.22);
-    hand.round(heavy ? silver : cloth,0,-.017,0,.15,.23,.24,6);
-    hand.round(hero ? gold : stone,0,-.124,0,.24,.24,.055,6);
-    if (heavy) heavyHands(hand, hero ? u.key : null, s < 0, cloth, trim, glow);
-    else if (s > 0) {
-      if (mage || marshal) fieldRelic(hand,u.key,cloth,glow);
-      else {
-        const color = u.key==='danny' ? 0xb6b1ef : u.key==='tynor' ? 0x83e1c0 : gold;
-        for (const i of [-1,1]) hand.box(color,i*.12,-.31+i*.348,.47,.09,.85,.13,-i*.51,0,-.29);
-        hand.box(ivory,0,-.31,.254,.024,1.42,.024,0,0,-.29);
-      }
-    }
-    const arm = hand.finish(), leg = foot.finish(), suffix = s < 0 ? 'L' : 'R';
-    arm.position.set(s*(heavy ? .46 : .4),1.13,0);
-    leg.position.set(s*.16,.51,0);
-    node.add(arm,leg);
-    limbs['arm'+suffix] = arm;
-    limbs['leg'+suffix] = leg;
-  }
-  round(trim,0,.59,0,.28,.4,.36);
-  round(heavy ? silver : cloth,0,.93,0,.446,.327,.53,6);
-  round(brass,0,.75,0,.377,.354,.108);
-  box(cloth,0,.87,-.375,.78,1.14,.16,.31);
-  box(gold,0,.34,-.546,.81,.073,.17,.31);
-  if (hero) jewel(gold,0,.92,-.49,.158,.272);
-  round(hero ? gold : trim,0,1.2,0,.37,.41,.125);
-  jewel(glow,0,1.12,.385,.119,.145);
-  round(black,0,1.458,.06,.29,.233,.39);
-  for (const sign of [-1,1]) box(glow,sign*.116,1.45,.31,.121,.055,.05,0,0,sign*.14);
-  if (heavy) {
-    round(silver,0,1.66,0,.165,.36,.346);
-    round(hero ? gold : cloth,0,1.528,0,.35,.375,.074);
-    box(silver,0,1.43,.343,.055,.21,.04);
-    if (u.key === 'john') {
-      round(oak,0,1.697,0,.511,.515,.084,9);
-      round(trim,0,1.816,0,.212,.343,.21,9);
-      jewel(oak,0,1.234,.361,.23,.344);
-    } else if (u.key === 'axe') {
-      round(0x672c23,0,1.78,-.033,.22,.36,.301);
-      jewel(0xb74d29,0,1.228,.314,.254,.352);
-    } else if (u.key === 'scott') {
-      box(brass,0,1.721,0,.625,.38,.671);
-      box(slate,0,1.867,0,.676,.135,.69);
-      box(glow,0,1.941,0,.344,.039,.38);
-    } else if (hero) box(cloth,0,1.903,-.126,.123,.294,.626,-.25);
-  } else if (marshal) {
-    round(ivory,0,1.64,-.085,.208,.341,.321);
-    jewel(ivory,0,1.27,.29,.216,.34);
-    for (let i=-1; i<=1; i++) jewel(gold,i*.244,1.72,.202,.095,.218);
-  } else {
-    round(trim,0,1.444,-.11,.37,.414,.498);
-    round(u.key === 'danny' ? 0x4c3b70 : cloth,0,1.769,0,.07,.446,.409);
-    if (u.key === 'lina') {
-      round(gold,0,1.656,0,.432,.422,.128);
-      jewel(0xff883d,0,1.968,-.151,.366,.47);
-    } else if (u.key === 'nightshed') {
-      jewel(0x91e585,0,1.894,-.134,.184,.362);
-      jewel(gold,0,1.625,.376,.103,.162);
-    } else if (mage) {
-      round(brass,0,1.617,0,.62,.61,.08);
-      round(trim,0,1.939,0,.055,.443,.64);
-      jewel(glow,0,2.29,0,.1);
-    } else {
-      for (let i=0; i<3; i++) box(ivory,-.349+i*.085,1.33,-.38,.046,.918,.046,0,0,.399);
-    }
-  }
-  // The crown and shoulders remain visible at the game's overhead angle.
-  // Bake individual silhouettes into the torso, preserving the four role
-  // families and team cloth without adding materials or draw calls.
-  if (hero) {
-    const crest = (color, x, y, z, w, h, tilt) => box(color,x,y,z,w,h,.134,0,0,tilt);
-    for (const side of [-1,1]) {
-      switch (u.key) {
-        case 'turtle':
-          box(brass,side*.27,1.06,-.49,.28,.97,.22,.3,0,side*.28);
-          round(silver,side*.39,1.74,-.13,.035,.126,.45,5);
-          break;
-        case 'axe':
-          crest(ivory,side*.46,1.75,0,.19,.62,-side*.9);
-          crest(ivory,side*.67,2,.01,.116,.35,side*.19);
-          break;
-        case 'sven':
-          for (let j=0;j<3;j++) crest(gold,side*(.37+j*.083),1.61+j*.16,-.08,.127,.47,-side*.93);
-          break;
-        case 'scott':
-          box(brass,side*.46,1.22,0,.39,.32,.68);
-          box(glow,side*.46,1.394,0,.234,.044,.39);
-          break;
-        case 'john':
-          round(oak,side*.34,.775,-.56,.191,.191,.66,7);
-          for (const h of [.596,.958]) round(brass,side*.34,h,-.56,.21,.21,.07,7);
-          break;
-        case 'nightshed':
-          for (let j=0;j<3;j++) jewel(0xa4f78d,side*(.29+.135*j),1.66-j*.15,-.22,.151,.417);
-          break;
-        case 'lina':
-          jewel(0xff9736,.43*side,1.82,-.1,.17,.44);
-          jewel(0xffde58,.43*side,2.08,-.1,.085,.253);
-          break;
-        case 'tiger':
-          jewel(0xc58dff,side*.545,1.27,.064,.217,.318);
-          break;
-        case 'aaron':
-          for (let j=0;j<4;j++) crest(ivory,side*(.325+j*.14),1.3+j*.127,-.39,.177,.72,-side*.748);
-          break;
-        case 'tynor':
-          jewel(0x83e1c0,side*.276,1.83,-.1,.152,.409);
-          break;
-        case 'danny':
-          crest(0xb6b1ef,side*.45,1.41,-.367,.115,.882,-side*.639);
-          break;
-      }
-    }
-    if (u.key === 'alexander') {
-      round(oak,0,1.672,0,.678,.693,.096,10);
-      round(trim,0,1.856,0,.325,.409,.339,8);
-      crest(ivory,.448,1.96,.099,.125,.72,-.65);
-    }
-    if (u.key === 'draco') jewel(gold,0,1.86,-.01,.172,.36);
-    if (u.key === 'sniper') crest(0x9ac977,-.287,1.864,-.168,.14,.693,.73);
-  }
-  node.add(finish());
-  node.scale.setScalar(hero ? 1.09 : .634);
-  return { node, limbs, kind: 'briarford' };
+  if (u.hero && Object.hasOwn(captains, u.key)) return captains[u.key](foe);
+  return companyUnit(u.key, foe);
 }
 
 function ring(radius, width, y) {
@@ -331,11 +136,17 @@ function ring(radius, width, y) {
 function makeStandard(site, map) {
   const group = new THREE.Group(), { box, round, jewel, finish } = sculpt();
   const r = site.radius, z = -r+.63;
-  round(slate,0,.18,z,.69,.85,.36);
-  round(stone,0,.43,z,.46,.67,.25);
-  round(brass,0,2.02,z,.075,.091,3.64);
-  jewel(gold,0,3.99,z,.2,.36);
-  box(gold,.81,3.6,z,1.95,.074,.07);
+  round(slate,0,.14,z,.74,.86,.28);
+  round(stone,0,.34,z,.71,.75,.16);
+  round(0x766659,0,.455,z,.52,.61,.078);
+  round(brass,0,.58,z,.23,.45,.22);
+  round(oak,0,2.23,z,.069,.092,3.27);
+  for (const h of [.74,1,2.35,3.75,3.9]) round(gold,0,h,z,.113,.113,.09);
+  jewel(gold,0,4.11,z,.179,.31);
+  for (let i=0;i<8;i++) {
+    const a = (i+.5)*Math.PI/4;
+    box(brass,.5*Math.sin(a),.438,z+.5*Math.cos(a),.068,.036,.31,0,a);
+  }
   for (let j=0;j<16;j++) {
     const angle = (j+.5)*Math.PI/8, x = Math.sin(angle)*(r+.24), dz = Math.cos(angle)*(r+.24);
     const corner = j%4===1 || j%4===2;
@@ -347,23 +158,16 @@ function makeStandard(site, map) {
       jewel(gold,x,.818,dz,.15,.19);
     }
   }
-  const banner = new THREE.Group();
-  const drape = new THREE.Mesh(new THREE.BoxGeometry(1.55,1.18,.085), new THREE.MeshLambertMaterial());
-  drape.position.set(.875,0,0);
-  const crest = sculpt();
-  crest.jewel(ivory,.875,0,.065,.29,.43);
-  crest.jewel(gold,.875,0,.156,.126,.248);
-  crest.box(gold,.875,-.51,0,1.552,.07,.107);
-  banner.add(drape,crest.finish());
-  banner.position.set(0,2.92,z);
+  const flag = pennant(site.id);
+  flag.mesh.position.set(0,3.05,z);
   const base = ring(r,.171,.086), arc = ring(r-.2,.21,.096);
-  group.add(finish(), banner, base, arc);
+  group.add(finish(), flag.mesh, base, arc);
   group.position.set(site.x,map.groundY(site.x,site.z),site.z);
-  return { group, banner, drape, base, arc };
+  return { group, flag, base, arc };
 }
 
-function verge(map) {
-  const { box, round, jewel, finish } = sculpt();
+function rails(map) {
+  const { box, round, finish } = sculpt();
   for (const sign of [-1,1]) {
     for (const side of [-1,1]) {
       for (let i=0;i<=7;i++) {
@@ -371,22 +175,6 @@ function verge(map) {
         const y = map.groundY(x,z);
         round(oak,x,y+.36,z,.075,.125,.79,5);
         if (i<7) for (const h of [.23,.56]) box(0x966438,x+side*.58,y+h,z+sign*.07,1.25,.105,.085,0,-side*sign*.12);
-      }
-      for (let i=0;i<28;i++) {
-        const x = 40 + side*(6+i*.905);
-        const z = 40.5 + sign*(3.54+.92*Math.sin(i*.72)+.38*Math.cos(i*2));
-        const y = map.groundY(x,z);
-        if (i%3===1) {
-          for (const j of [-1,0,1]) {
-            jewel(0x579140,x+j*.16,y+.124,z+.21*j,.14,.25);
-            jewel(sign<0 ? 0xeca3c0 : 0xffdc6c,x+j*.16,y+.367,z+.21*j,.092);
-          }
-        } else jewel(i%2 ? 0x999581 : 0xc7b699,x,y,z,.15+.14*Math.sin(i*3.5),.22);
-      }
-      for (let i=0;i<52;i++) {
-        const x = 40 + side*(5.8+i*.357);
-        const z = 40.5 + sign*(.968+.287*Math.sin(i*2+side));
-        box(i%3 ? 0xba9471 : 0xd8b991,x,map.groundY(x,z)+.014,z,.342,.043,.37,0,Math.sin(i)*.162);
       }
     }
   }
@@ -397,15 +185,17 @@ export function syncBriarford(app, t) {
   const { sites } = app.game.conquest, team = app.myPlayer >> 1;
   if (!app.fieldArt) {
     const root = new THREE.Group(), posts = sites.map(site => makeStandard(site, app.map));
-    root.add(courtyards(app.map), verge(app.map), ...posts.map(post => post.group));
+    root.add(courtyards(app.map), bannerCourts(app.map, sites), rails(app.map), briarfordPaths(app.map), ...posts.map(post => post.group));
     app.scene.add(root);
     app.fieldArt = {root, posts};
   }
+  syncKeepCircle(app, t);
+  markRecall(app);
   for (const site of sites) {
-    const { banner, drape, base, arc } = app.fieldArt.posts[site.id];
+    const { flag, base, arc } = app.fieldArt.posts[site.id];
     const color = bannerInk(site.owner, team);
-    drape.material.color.setHex(site.owner == null ? 0xc0803d : livery(site.owner !== team)[0]);
-    banner.rotation.y = app.motionPreference.matches ? 0 : Math.sin(t*2.1+site.id)*.176;
+    flag.update(site.owner == null ? null : site.owner !== team, t, app.motionPreference.matches);
+    flag.mesh.position.y = 3.05 - (app.motionPreference.matches ? 0 : 1.23 * site.progress / CAPTURE_SECONDS);
     base.material.color.setHex(color);
     base.material.opacity = !site.contested || app.motionPreference.matches ? .85 : .72+.265*Math.sin(6*t);
     arc.visible = site.progress > 0;
@@ -489,31 +279,61 @@ export function heroTags(app, canSee) {
       const status = document.createElement('small');
       status.hidden = true;
       tag.append(status,label,health);
+      const timing = mine ? document.createElement('b') : null;
+      if (timing) tag.append(timing);
       app.ui.root.append(tag);
-      return { tag, label, health, status, mine, ally, prefix };
+      return { tag, label, health, status, timing, mine, ally, prefix };
     });
   }
-  const occupied = [];
+  app._hudInsets?.();
+  const labels = [];
   for (const [index, hero] of game.heroes.entries()) {
-    const { tag, label, health, status, mine, ally, prefix } = field.tags[index];
+    const { tag, label, health, status, timing, mine, ally, prefix } = field.tags[index];
     if (hero.dead || game.over || (!ally && !canSee(hero))) { tag.hidden = true; continue; }
-    const ndc = field.point.set(hero.x, map.groundY(hero.x,hero.z)+app._lift(hero)+3.22,hero.z).project(camera);
+    const ndc = field.point.set(hero.x, map.groundY(hero.x,hero.z)+app._lift(hero)+3.46,hero.z).project(camera);
     if (Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z)) > 1) { tag.hidden = true; continue; }
     const x = Math.round((1+ndc.x)*innerWidth/2);
-    let y = Math.round((1-ndc.y)*innerHeight/2);
-    const condition = fieldCondition(hero, game.heroes);
+    const y = Math.round((1-ndc.y)*innerHeight/2);
+    ndc.set(hero.x, map.groundY(hero.x,hero.z) + app._lift(hero), hero.z).project(camera);
+    const foot = Math.round((1-ndc.y)*innerHeight/2);
+    // A small screen can put the head under a call and the feet
+    // under the minimap. Don't float a name over an unrelated hero.
+    const covered = py => app._hudInsetsCache?.labels?.some(box =>
+      x >= box.left && x <= box.right && py >= box.top && py < box.bottom);
+    if (!mine && covered(y) && covered((y+foot)/2) && covered(foot)) {
+      tag.hidden = true;
+      continue;
+    }
+    const condition = fieldCondition(hero, game.heroes, game.time, app.myHero());
     if (condition !== status.textContent) {
       status.textContent = condition;
       status.hidden = !condition;
-      status.classList.toggle('control', /^(Stun|Taunt)/.test(condition));
+      status.classList.toggle('control', /^(Stun|Taunt|Root|Freeze)/.test(condition));
     }
-    const height = condition ? 42 : 26;
-    while (occupied.some(p => Math.abs(p.x-x) < 72 && y > p.top && y - height < p.y)) y -= 14;
-    occupied.push({x, y, top:y-height});
-    tag.hidden = false;
-    tag.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-100%)';
     const title = (mine ? 'YOU' : prefix + hero.def.name.split(' ')[0]) + ' · ' + hero.level;
+    const large = app._hudInsetsCache?.large;
+    const half = large ? Math.max(36, title.length * 3.5) : Math.max(34, title.length * 3);
+    const radius = Math.max(12, Math.round((foot - y) * .36));
+    if (timing) {
+      const cue = releaseCue(hero);
+      if (cue) {
+        if (timing.dataset.phase !== cue.phase) timing.dataset.phase = cue.phase;
+        timing.style.transform = 'scaleX(' + Math.max(.08, Math.min(1, cue.progress)) + ')';
+      } else if (timing.dataset.phase) delete timing.dataset.phase;
+    }
+    const height = (condition ? 40 : 24) + (mine ? 4 : 0) + (large ? 3 : 0);
+    labels.push({ tag, mine, x, y, foot, half, radius, height });
+    tag.classList.toggle('targetable', app._hoverRival === hero.id);
+    tag.hidden = false;
     if (title !== label.textContent) label.textContent = title;
     health.style.transform = 'scaleX(' + Math.max(0,hero.hp/hero.maxHp) + ')';
+  }
+  labels.sort((a, b) => Number(b.mine) - Number(a.mine));
+  placeHeroLabels(labels, innerWidth, app._hudInsetsCache?.labels);
+  for (const { tag, px, py, x, foot, height } of labels) {
+    tag.style.transform = 'translate(' + px + 'px,' + py + 'px) translate(-50%,-100%)';
+    if (py >= foot + height - 3 && Math.abs(px - x) < 30) tag.dataset.side = 'below';
+    else if (Math.abs(px - x) >= 24) tag.dataset.side = px > x ? 'right' : 'left';
+    else if (tag.dataset.side) delete tag.dataset.side;
   }
 }

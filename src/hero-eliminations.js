@@ -32,14 +32,16 @@ export function recordHeroDamage(game, target, source) {
   }
   // The opening duel awards the site. It cannot be farmed for XP.
   const available = game.steps >= target.heroRewardStep && !!game.hqFor(victim);
-  const reward = (seat, amount) => {
+  const reward = (seat, base, afterUnlock) => {
     const hero = game.heroes[seat];
     if (!available || !fought(seat) || hero.dead || hero.level >= HERO_MAX_LEVEL) return 0;
+    // Pay at the recipient’s level before the hit grants any XP.
+    const amount = game.conquest && hero.level >= 4 ? afterUnlock : base;
     game.addXp(hero, amount);
     return amount;
   };
-  const xp = reward(player, 24);
-  const assistXp = assists.map(seat => reward(seat, 12));
+  const xp = reward(player, 24, 36);
+  const assistXp = assists.map(seat => reward(seat, 12, 18));
   if (xp || assistXp.some(Boolean)) target.heroRewardStep = game.steps + REWARD_STEPS;
   game.emit({ type: 'heroElimination', player, victim, assists, xp, assistXp });
   const name = (seat, amount) => game.heroes[seat].def.name + (amount ? ` (+${amount} XP)` : '');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { battleRole, bannerHero, conquestZoom, fieldTeam, seatConquestGuests } from '../src/briarford.js';
+import { battleRole, bannerHero, captainUrl, linkedCaptain, conquestZoom, fieldTeam, seatConquestGuests } from '../src/briarford.js';
 import { HEROES, CONQUEST_ID, levelById, SIM_DT } from '../src/config.js';
 import { Game } from '../src/game.js';
 import { updateBanners } from '../src/conquest-hud.js';
@@ -10,8 +10,11 @@ import { chatName, chatSender, hidePlayer, hiddenPlayer, relayChat, restorePlaye
 
 test('Field kits preserve base heroes and all unchanged slot keys and ranks', () => {
   for (const hero of Object.values(HEROES)) {
+    const original = structuredClone(hero);
     const art = bannerHero(hero);
+    assert.deepEqual(hero, original);
     assert.equal(art.key,hero.key);
+    if (hero.mana) assert.equal(art.resource,'MP');
     assert.equal(art.ability.key,hero.ability.key);
     const fieldOnly = { sniper: [1,'windstep'], nightshed: [2,'soulbloom'],
       scott: [1,'stonebound'], turtle: [1,'bastion'], john: [1,'hearthmist'], danny: [1,'nightthorn'] };
@@ -20,12 +23,26 @@ test('Field kits preserve base heroes and all unchanged slot keys and ranks', ()
     for (const [i, ab] of (hero.abilities || [hero.ability]).entries()) {
       if (i === slot) continue;
       assert.equal(art.abilities[i].key, ab.key);
-      assert.deepEqual(art.abilities[i].rankLevels, ab.rankLevels);
+      if (['scott','danny','john','turtle'].includes(hero.key) && i === 0) {
+        assert.deepEqual(art.abilities[i].rankLevels,[1,2,4,6]);
+        assert.deepEqual(art.abilities[2].rankLevels,[4,6,8,10]);
+        assert.equal(ab.rankLevels,undefined);
+      } else if (hero.key === 'sniper' && i === 2) {
+        assert.deepEqual(art.abilities[i].rankLevels, [4, 6, 8]);
+        assert.deepEqual(ab.rankLevels, [6, 9, 12]);
+      } else if (['lina','axe','sven','tynor','nightshed','draco'].includes(hero.key)) {
+        assert.deepEqual(art.abilities[i].rankLevels, [[1,2,4],[2,3,5],[4,6,8],[1,3,5]][i]);
+      } else if (['alexander','tiger','aaron'].includes(hero.key)) {
+        assert.deepEqual(art.abilities[i].rankLevels, [[1,2,4],[1,3,5],[2,4,6],[4,6,8]][i]);
+      } else assert.deepEqual(art.abilities[i].rankLevels, ab.rankLevels);
     }
     assert.ok(art.abilities.filter(a => !a.passive).length >= 2);
     assert.ok(battleRole(hero.key).tile >= 0);
   }
-  const portraits = new Set(Object.keys(HEROES).map(key => battleRole(key).position));
+  const portraits = new Set(Object.keys(HEROES).map(key => {
+    const { atlas, position } = battleRole(key);
+    return atlas + ' ' + position;
+  }));
   assert.equal(portraits.size, Object.keys(HEROES).length);
   assert.equal(battleRole('sniper').position, '0% 0%');
   assert.equal(battleRole('draco').position, '100% 33.333333333333336%');
@@ -141,4 +158,17 @@ test('Watch labels describe the two sides. Player orders return when a new match
   assert.equal(buttons[4].b.textContent, 'Siege');
   assert.match(buttons[1]['aria-label'], /Attack-move.*Ours/);
   assert.match(buttons[2]['aria-label'], /Attack-move.*Foe/);
+});
+
+test('a public recommendation names one fantasy captain and never carries room details',()=>{
+  const roster = Object.entries(HEROES);
+  for (const [key,hero] of roster) {
+    const link = new URL(captainUrl('https://example.test/private?coop=room&custom=1#foo',hero));
+    const field = bannerHero(hero);
+    assert.equal(link.href,'https://example.test/?hero='+field.name.toLowerCase());
+    assert.equal(link.href,captainUrl(link.origin,field));
+    assert.equal(linkedCaptain(link.search,roster),key);
+  }
+  for (const query of ['?hero=rykus','?hero=toString','?hero=fen&coop=room','?hero=fen&custom=1','?replay=2&hero=lorn'])
+    assert.equal(linkedCaptain(query,roster),null);
 });

@@ -431,6 +431,15 @@ function restoreTo(session, goal) {
   while (session.cursor < log.length && log[session.cursor][0] < session.step) session.cursor++;
 }
 
+function playOrders(session) {
+  const { step, replay:{log} } = session;
+  while (session.cursor < log.length && log[session.cursor][0] < step) session.cursor++;
+  while (session.cursor < log.length && log[session.cursor][0] === step) {
+    session.game.exec(log[session.cursor][1]);
+    session.cursor++;
+  }
+}
+
 // Advance to `target`, restoring the nearest snapshot when the target is behind
 // the playhead. `maxSteps` lets a viewer spread a long seek across frames.
 export function playReplayTo(session, target, { maxSteps = Infinity, snapEvery = SHARE_LIMITS.snapEvery, snapCap = SHARE_LIMITS.snapCap } = {}) {
@@ -439,18 +448,16 @@ export function playReplayTo(session, target, { maxSteps = Infinity, snapEvery =
   if (goal < session.step) restoreTo(session, goal);
   let steps = 0;
   while (session.step < goal && !session.game.over && steps < maxSteps) {
-    const step = session.step;
-    const log = session.replay.log;
-    while (session.cursor < log.length && log[session.cursor][0] < step) session.cursor++;
-    while (session.cursor < log.length && log[session.cursor][0] === step) {
-      session.game.exec(log[session.cursor][1]);
-      session.cursor++;
-    }
+    playOrders(session);
     session.game.update(SIM_DT);
     session.step = session.game.steps;
     steps++;
     rememberSnap(session, snapEvery, snapCap);
   }
+  // A mid-match recording may have ended between the last input and
+  // the next simulation update. Include the input without adding a tick.
+  // Intermediate seeks still stop before the orders on their boundary.
+  if (session.step === session.replay.frames && !session.game.over) playOrders(session);
   return { done: session.step >= goal || !!session.game.over, step: session.step };
 }
 

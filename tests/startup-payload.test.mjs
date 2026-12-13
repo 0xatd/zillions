@@ -23,6 +23,25 @@ test('fieldedHeroNames reads the Game heroKeys shapes and keeps only marine hero
   for (const name of fieldedHeroNames([{ k: 'sniper' }, 'draco'])) assert.ok(MARINE_HERO_NAMES.includes(name));
 });
 
+test('Briarford loads the shared terrain once and can still open a full siege', async () => {
+  requested.length = 0;
+  const first = assets.loadFieldScenery();
+  assert.equal(assets.loadFieldScenery(),first);
+  const siege = assets.loadKitCulture('european');
+  await Promise.all([first,siege]);
+  assert.equal(assets.loadFieldScenery(),siege);
+  const names = requested.map(path=>path.split('/').pop().split('?')[0]);
+  const props = ['bridge_span.glb','prop_cliff.glb','prop_rock_a.glb','prop_rock_b.glb'];
+  // The offline stub can see both the CDN and the local fallback.
+  for (const name of props) {
+    const paths = requested.filter(path=>path.endsWith('/'+name));
+    assert.ok(paths.length);
+    assert.equal(paths.length,new Set(paths).size,name);
+  }
+  assert.ok(names.includes('unit_soldier.glb'));
+  assert.ok(names.includes('hero_scott.glb'));
+});
+
 test('loadAssets without heroes requests no marine hero GLB', async () => {
   requested.length = 0;
   await assets.loadAssets();
@@ -62,8 +81,8 @@ test('the deployment awaits the fielded heroes and a missing model is requested 
   assert.match(main, /'Loading colony kit and heroes'/);
   assert.match(main, /this\._requestHeroModel\(u\.key\)/);
   assert.match(main, /_requestHeroModel\(name\) \{/);
-  assert.match(main, /const titleHero = selectedMmoCharacter\(this\.profile\)\?\.proxyHero;/);
-  assert.match(main, /this\._loadArt\(\{ heroes: titleHero \? \[titleHero\] : \[\] \}\)/);
+  const startup = main.slice(main.indexOf('  _ensurePresentation() {'),main.indexOf('  showMenuBackdrop('));
+  assert.doesNotMatch(startup, /_loadArt\(|loadMarineKit\(|loadKitCulture\(/);
   // Replays field the recorded heroes through the same mesh path.
   assert.match(main, /const replayHeroes = fieldedHeroNames\(opened\.replay\.leaders\)/);
   assert.match(main, /'Loading replay heroes'/);

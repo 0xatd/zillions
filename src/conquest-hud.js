@@ -1,6 +1,7 @@
+import { heroAbility } from './hero-abilities.js';
 import { ESCORT_DISTANCE } from './field-orders.js';
-import { SIDE_NAMES } from './briarford.js';
-import { CAPTURE_SECONDS, WAVE_SECONDS } from './conquest.js';
+import { bannerName, SIDE_NAMES } from './briarford.js';
+import { CAPTURE_SECONDS, WAVE_SECONDS, atHomeKeep, keepHealWait, keepHealRate } from './conquest.js';
 import { calledPost, orderedPostRoute, readBannerPad } from './conquest-calls.js';
 
 // Ownership, flag timers and the two fixed Keeps are public objectives.
@@ -63,10 +64,11 @@ function mount(ui, posts) {
   const button = (name, id) => '<button type="button" data-post="' + id + '"><b>' + name + '</b><span></span></button>';
   root.innerHTML = '<div>' + button('Defend', -1) + [1, 0, 2].map(i => button(posts[i].name, i)).join('')
     + button('Siege', -2) + '<button type="button" id="ask-ally" aria-pressed="false" title="Ask your ally for help at a post">Call ally</button></div>'
-    + '<small role="status"></small>';
+    + '<small role="status"></small><button type="button" id="join-march" hidden></button>';
   let calling = false;
   const call = root.querySelector('#ask-ally');
   const advise = root.querySelector('small');
+  const join = root.querySelector('#join-march');
   const buttons = [...root.querySelectorAll('[data-post]')];
   let down = false;
   const refresh = () => {
@@ -88,6 +90,8 @@ function mount(ui, posts) {
     root.classList.toggle('requesting', calling);
     refresh();
     if (calling) {
+      join.hidden = true;
+      advise.hidden = false;
       ui.cb.onStartCall?.();
       advise.textContent = 'Choose Defend, Siege or a post. Repeat an ally’s call to agree.';
     }
@@ -101,6 +105,14 @@ function mount(ui, posts) {
     if (call.hidden || call.disabled || (id !== -1 && id !== -2 && !posts[id])) return;
     ui.cb.onPost(id, true);
     toggle(false);
+  };
+  // A signal uses the existing ping path. Never move either player or
+  // replace the march that prompted the suggestion.
+  join.onclick = () => {
+    if (join.hidden) return;
+    signal(Number(join.dataset.site));
+    join.hidden = true;
+    advise.hidden = false;
   };
   call.title = 'Call your ally. Shift-click a post or hold it on the field. Controller Y opens calls.';
   call.setAttribute('aria-description', call.title);
@@ -178,7 +190,7 @@ function mount(ui, posts) {
     }
   };
   ui.root.append(root);
-  return { root, buttons, call, advise, calling: () => calling, cancel, signal, panKey, pollPad, available,
+  return { root, buttons, call, advise, join, calling: () => calling, cancel, signal, panKey, pollPad, available,
     closeUpgrade, toggleUpgrade };
 }
 
@@ -188,6 +200,11 @@ export function setBannerAim(ui, text = '') {
   const row = ui.banners;
   if (!row) return;
   row.aim = text;
+  if (row.join) {
+    const show = row.invite != null && row.canAim && !text;
+    row.join.hidden = !show;
+    row.advise.hidden = show;
+  }
   const line = row.canAim && text || row.note || '';
   if (row.advise.textContent !== line) row.advise.textContent = line;
 }
@@ -207,7 +224,8 @@ function escortAdvice(game, seat, team) {
   return game.conquest.sites[current.site].name + ' · ' + effect + ' · ' + Math.ceil(current.until-game.time) + 's';
 }
 
-export function updateBanners(ui, game, seat, controlling, active = true, rally = false) {
+export function updateBanners(ui, game, seat, controlling, active = true, controls = {}) {
+  const { rallyArmed:rally, attackMoveArmed:attack } = controls;
   const { sites, pings } = game.conquest;
   const { root, buttons, calling, call, cancel, available } = ui.banners ||= mount(ui, sites);
   const team = seat >> 1, hero = game.heroes[seat], ping = pings?.[team];
@@ -273,26 +291,63 @@ export function updateBanners(ui, game, seat, controlling, active = true, rally 
   }
   const request = marked && (marked.id === -2 ? 'Siege ' : marked.id === -1 ? 'Defend ' : 'Help at ') + marked.name;
   const escort = controlling && !hero.dead && escortAdvice(game,seat,team);
+  const resting = hero.spells?.mana < hero.def?.mana && atHomeKeep(game, hero, seat);
+  const hurt = hero.hp > 0 && hero.hp < hero.maxHp;
+  const healing = hurt && keepHealRate(game, hero, seat);
+  const wait = hurt && keepHealWait(game, hero, seat);
+  const banners = sites.filter(s => s.owner === team).length;
+  // After a failed opening, point out the lighter South guard. Only the
+  // public flag state is known here. Never imply the way is undefended.
+  const south = sites[2];
+  const detour = hero.heroDeaths > 0 && !marked && !ui.practiceHint
+    && game.conquest.captures[team] === 0 && south.owner == null
+    && !south.contested && south.claimant == null;
   const note = calling() ? 'Choose Defend, Siege or a post. Repeat an ally’s call to agree.'
     : !controlling ? 'A post sends troops every ' + WAVE_SECONDS + 's. The last Keep standing wins.'
     : !canOrder ? 'Destroy the enemy Keep to win.'
     : danger ? ui.conquestAlarm.text + (hero.dead ? ' Return in ' + Math.ceil(hero.reviveT) + 's.' : '')
     : rally ? 'Rally camp troops · Choose ground, a post or a Keep. Press Rally again to cancel.'
+    : attack && !hero.dead ? 'Attack-move · Choose ground, a foe or the minimap. Esc cancels.'
+    : hero.spells?.approach && !hero.dead ? 'Moving to cast ' + heroAbility(hero.def,hero.spells.approach.slot).name + ' · Esc cancels.'
     : marked && ping.ack && ping.until - game.time > 8 ? 'Agreed · ' + request
     : marked && !ping.ack && ping.player !== seat ? 'Ally call · ' + request
     : marked && ping.until - game.time > 9 ? 'Called ally · ' + request
-    : hero.dead ? 'Return in ' + Math.ceil(hero.reviveT) + 's · You can still call your ally.'
+    : hero.dead ? 'Return in ' + Math.ceil(hero.reviveT) + 's · '
+      + (detour ? 'Call your ally to South Ford.' : 'You can still call your ally.')
+    : ui.practiceHint ? ui.practiceHint
     : ui.conquestNews?.game === game && ui.conquestNews.until > game.time ? ui.conquestNews.text
+    : healing ? 'At the Keep · Recovering ' + Math.round(healing) + ' HP each second.'
+    : wait > 0 ? 'At the Keep · Avoid damage for ' + Math.ceil(wait) + 's to start healing.'
+    : resting && hero.spells.mana < hero.def.mana * .9 ? 'At the Keep · Recover 4% extra mana each second.'
     : escort ? escort
     : hero.raidSeat != null ? 'Stay with your wave. The towers cover the Keep.'
     : near < 6 && nearest.contested ? 'Clear rival heroes from the circle to capture.'
     : near < 6 && nearest.guards ? 'Defeat the guards to unlock the banner.'
     : near < 6 && nearest.owner !== team ? 'Stay inside the ring for five seconds.'
-    : sites.filter(s => s.owner === team).length >= 2 ? 'Siege their Keep with your waves, or protect your banners.'
+    : hero.hp < hero.maxHp * .25 ? 'Low health · Choose Defend to recover at the Keep.'
+    : banners === 3 ? 'Lead your waves to the enemy Keep. Siege sends you in.'
+    : banners === 2 ? 'Hold your lead. Take the last banner for a third wave.'
+    : !resting && hero.spells?.mana < hero.def?.mana * .1 ? 'Low mana · Return to your Keep to recharge faster.'
+    : detour && !hero.orderKind && atHomeKeep(game,hero,seat) ? 'Try South Ford for your first wave.'
     : hero.orderKind && game.time < 24 ? 'Clear the guards. Hold the circle for five seconds.'
     : game.time < 10 ? 'Select Crossroads to send your hero into battle.'
     : game.time < 24 ? 'South is quickest. North has more guards and rewards.'
     : 'Each banner sends troops every ' + WAVE_SECONDS + 's. Break the enemy Keep.';
+  // Offer help on the first march to a guarded post. Read only public
+  // objectives and the player's own order. Aim, rally, drills, existing
+  // pings, and calls from a teammate always take precedence.
+  const ally = game.heroes[seat ^ 1];
+  const march = game.time < 12 && canOrder && !marked && !rally && !attack && !ui.practiceHint
+    && !ally?.dead && ally?.def && hero.orderKind === 'attack' && hero.orderId == null
+    && hero.hp > hero.maxHp * .25 && sites.find(s => s.guards && s.owner == null
+      && s.x === hero.orderX && s.z === hero.orderZ);
+  ui.banners.invite = march ? march.id : null;
+  if (march) {
+    const join = ui.banners.join;
+    const text = 'Call ' + bannerName(ally.def).split(' ')[0] + ' to ' + march.name;
+    if (join.textContent !== text) join.textContent = text;
+    join.dataset.site = String(march.id);
+  }
   ui.banners.note = note;
   ui.banners.canAim = canOrder && !hero.dead && !danger && !calling();
   setBannerAim(ui, ui.banners.aim);

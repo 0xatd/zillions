@@ -1,17 +1,20 @@
 // Conquest only. The display position owns the key. The simulation slot owns
-// the spell, cooldown, target and charges. Rykus and Nightshed reorder them.
+// the spell, cooldown, target and charges, even when the order differs.
 import { abilityCooldown, abilityRequiredLevel, heroAbilityEntries } from './hero-abilities.js';
-import { spellCooldownBase, spellManaCost } from './hero-spells.js';
+import { spellCooldownBase, spellManaCost, spellRank } from './hero-spells.js';
 import { abilityKeyLabel, loadBinds } from './keybinds.js';
-import { isQuickCast } from './field-casting.js';
+import { CAST_AHEAD, castRestriction, isQuickCast } from './field-casting.js';
+import { shoulderLabels } from './hero-pad.js';
+import { spellCounter } from './spell-counters.js';
 import { spellEmblem } from './spell-emblems.js';
+import { currentStrength } from './spell-growth.js';
 
 const aimType = a => a.passive ? 'Passive' : a.target === 'enemy' ? 'Visible enemy'
   : a.target === 'point' ? 'Ground target' : 'Instant';
 const aimed = a => a.target === 'enemy' || a.target === 'point';
-const seconds = n => +n.toFixed(1) + 's';
+const seconds = n => +n.toFixed(2) + 's';
 
-export function spellStateForBar(hero, entry, pending) {
+export function spellStateForBar(hero, entry, pending, queued, game) {
   const { ability: a, slot } = entry;
   const required = abilityRequiredLevel(a);
   const cost = spellManaCost(hero, slot);
@@ -21,28 +24,40 @@ export function spellStateForBar(hero, entry, pending) {
   const charges = hero.spells?.charges?.[slot];
   const count = charges?.count ?? a.charges;
   const channel = a.channel && hero.spells?.effects?.some(e => e.slot === slot && e.delay > 0);
-  const wait = count === 0 ? charges?.t || 0 : cd;
+  const wait = count === 0 ? Math.max(cd, charges?.t || 0) : cd;
+  const counter = hero.level < required ? null : spellCounter(hero, entry, game);
+  const block = castRestriction(hero, a, game);
   const state = hero.level < required ? 'locked'
     : a.passive ? 'passive'
     : hero.dead ? 'down'
     : channel ? 'channel'
+    : queued === slot ? 'queued'
     : wait > 0 || count === 0 ? 'cooling'
     : mana < cost ? 'low'
+    : block ? 'blocked'
     : pending === slot ? 'aiming' : 'ready';
+  if (counter?.mode && state !== 'ready' && state !== 'aiming') {
+    counter.full = false;
+    counter.mode = '';
+  }
   const meta = state === 'locked' ? 'Level ' + required
     : state === 'down' ? 'Down'
     : state === 'passive' ? 'Passive'
+    : state === 'blocked' ? block.label
     : state === 'low' ? 'Low mana'
     : state === 'aiming' ? 'Aiming'
     : state === 'channel' ? 'Casting'
+    : state === 'queued' ? 'Queued'
+    : state === 'ready' && counter?.mode ? counter.mode
     : cost ? cost + ' MP' : aimType(a);
   // Refill progress remains visible even with charges left. An empty stack
   // shows time until the next charge, not the much shorter cast lockout.
   const fraction = charges?.t > 0 ? charges.t / a.recharge : cd / duration;
   return {
-    state, meta, required, cost, duration, count,
-    disabled: state !== 'ready' && state !== 'aiming',
-    timer: state === 'cooling' ? Math.ceil(wait) + 's' : '',
+    state, meta, required, cost, duration, count, counter, restriction:block?.reason,
+    disabled: state !== 'ready' && state !== 'aiming'
+      && !(state === 'cooling' && !block && wait > 0 && wait <= CAST_AHEAD && mana >= cost),
+    timer: state === 'cooling' ? (wait < 1 ? Math.ceil(wait*10)/10 : Math.ceil(wait)) + 's' : '',
     progress: Math.round(Math.min(1, fraction || 0) * 100),
   };
 }
@@ -52,15 +67,18 @@ export function spellHelp(hero, entry, state, quick) {
   const info = [];
   if (state.cost) info.push(state.cost + ' mana');
   if (a.range && aimed(a)) info.push('Range ' + a.range);
-  if (a.delay) info.push(seconds(a.delay) + (a.channel ? ' channel' : ' delay'));
+  if (a.delay) info.push(seconds(a.delay) + (a.channel ? ' channel' : a.projectileSpeed ? ' windup' : ' delay'));
   if (a.charges) info.push(state.count + '/' + a.charges + ' charges');
   else if (state.duration > 0 && !a.passive) info.push(seconds(state.duration) + ' cooldown');
-  if (!slot && hero.def.essenceCapacity) info.push((hero.spells?.essence || 0) + '/' + hero.def.essenceCapacity + ' essence');
+  info.push(...currentStrength(hero, entry));
+  if (state.counter) info.push(state.counter.text);
   const note = state.state === 'locked' ? 'Unlocks at level ' + state.required
+    : state.state === 'blocked' ? state.restriction
     : state.state === 'cooling' ? 'Ready in ' + state.timer
     : state.state === 'low' ? 'Need ' + Math.ceil(state.cost - (hero.spells?.mana ?? 0)) + ' more mana'
     : state.state === 'down' ? 'Available after revival'
     : state.state === 'channel' ? 'Stand still to finish casting'
+    : state.state === 'queued' ? 'Queued · Escape cancels'
     : state.state === 'aiming' ? 'Select a target or press again to cancel'
     : a.passive ? 'Triggers automatically'
     : aimed(a) ? 'Quick cast ' + (quick ? 'on' : 'off') + ' · Right-click to change'
@@ -82,7 +100,7 @@ function makeTile(button, hero, entry) {
   button.innerHTML = `<span class="spell-picture">${svg}</span>
     <span class="spell-curtain"></span><kbd></kbd><span class="spell-time"></span>
     <span class="spell-copy"><span class="hud-ability-name"></span><span class="hud-ability-meta"></span></span>
-    <span class="spell-meter"></span>`;
+    <span class="spell-ranks" aria-hidden="true"></span><span class="spell-meter"></span>`;
   const name = button.querySelector('.hud-ability-name');
   // Optional breaks keep compound words legible in the narrow desktop deck.
   const split = /^(Thunder|Stone|Hearth|Night|Soul|Wind|True|Earth)(clap|bound|mist|thorn|bloom|step|flight|fall)$/.exec(a.name);
@@ -93,15 +111,15 @@ function makeTile(button, hero, entry) {
   return { button, entry, key, timer: button.querySelector('.spell-time'), meta: button.querySelector('.hud-ability-meta') };
 }
 
-function paintTile(row, hero, binds, pending) {
+function paintTile(row, hero, binds, pending, queued, game, pad) {
   const { button, entry, key, timer, meta } = row;
-  const state = spellStateForBar(hero, entry, pending);
-  const binding = entry.ability.passive ? '' : abilityKeyLabel(binds, entry.position);
-  const quick = isQuickCast(hero, entry.slot);
-  const essence = !entry.slot && hero.def.essenceCapacity
-    ? (hero.spells?.essence || 0) + '/' + hero.def.essenceCapacity : '';
+  const state = spellStateForBar(hero, entry, pending, queued, game);
+  const binding = entry.ability.passive ? '' : pad ? shoulderLabels[entry.position] : abilityKeyLabel(binds, entry.position);
+  const quick = !pad && isQuickCast(hero, entry.slot);
+  const badge = state.counter?.badge ?? state.count;
   const deficit = state.state === 'low' ? Math.ceil(state.cost - (hero.spells?.mana ?? 0)) : 0;
-  const code = [binding, quick, state.state, state.meta, state.timer, state.count, state.duration, essence, deficit].join('/');
+  const rank = spellRank(hero, entry.slot);
+  const code = [binding, quick, rank, state.state, state.meta, state.timer, state.count, state.duration, state.restriction, badge, state.counter?.text, state.counter?.block, deficit].join('/');
   if (state.progress !== row.progress) {
     row.progress = state.progress;
     button.style.setProperty('--spell-left', state.progress + '%');
@@ -112,11 +130,16 @@ function paintTile(row, hero, binds, pending) {
   key.textContent = binding;
   meta.textContent = state.meta;
   timer.textContent = state.timer;
+  button.querySelector('.spell-ranks').textContent = rank ? '◆'.repeat(rank) : '';
   button.disabled = state.disabled;
   button.dataset.state = state.state;
+  if (state.cost && state.state === 'ready') button.dataset.mana = state.cost;
+  else delete button.dataset.mana;
   button.toggleAttribute('data-quick', quick);
-  if (state.count != null) button.dataset.stock = state.count;
-  if (essence) button.dataset.stock = essence;
+  if (badge != null) button.dataset.stock = badge;
+  else delete button.dataset.stock;
+  button.toggleAttribute('data-primed', !!state.counter?.full);
+  button.toggleAttribute('data-slash-only', !!state.counter?.block);
   if (aimed(entry.ability)) button.setAttribute('aria-pressed', String(state.state === 'aiming'));
   const help = spellHelp(hero, entry, state, quick);
   button.setAttribute('aria-description', [binding, help.type, help.facts, entry.ability.desc, help.note].filter(Boolean).join('. '));
@@ -249,7 +272,9 @@ export function createSpellBar(ui, hero) {
     hero = current;
     const pending = ui.cb.pendingSpell?.();
     const binds = ui._binds || initialBinds;
-    for (const row of rows) paintTile(row, hero, binds, pending);
+    const queued = ui.cb.queuedSpell?.();
+    const pad = ui.cb.usingHeroPad?.();
+    for (const row of rows) paintTile(row, hero, binds, pending, queued, ui._game, pad);
     if (!inspecting) return;
     if (!ui.overlayHidden()) dismiss();
     else if (inspecting.code !== inspecting.row.code) {
@@ -268,7 +293,7 @@ export function createSpellBar(ui, hero) {
       heading.textContent = priorHeading;
       delete dock.dataset.spells;
       dock.style.removeProperty('--spell-count');
-      for (const attr of ['data-spell','data-state','data-tone','data-stock','data-quick','aria-description','aria-pressed']) big.removeAttribute(attr);
+      for (const attr of ['data-spell','data-practice-next','data-state','data-tone','data-stock','data-primed','data-quick','aria-description','aria-pressed']) big.removeAttribute(attr);
       big.style.removeProperty('--spell-column');
       big.style.removeProperty('--spell-left');
     },

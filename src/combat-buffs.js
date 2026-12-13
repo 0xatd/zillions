@@ -7,9 +7,18 @@ export function applyUnitBuff(unit,kind,source,duration,mods) {
   unit.spellBuffs ||= {};
   unit.spellBuffs[`${kind}:${source}`]={kind,t:duration,mods:{...mods}};
 }
-export function tickUnitBuffs(unit,dt) {
+// Field commands may arrive on the precise tick a lock expires. At 30 Hz
+// subtracting a whole cooldown can otherwise leave a few trillionths of
+// a second, costing a full extra tick. Older modes keep their replay clock.
+export const FIELD_TIME_EPSILON = 1e-8;
+export function tickCombatTimer(value, dt, field) {
+  const remaining = value - dt;
+  return remaining <= (field ? FIELD_TIME_EPSILON : 0) ? 0 : remaining;
+}
+
+export function tickUnitBuffs(unit,dt,field = false) {
   for(const [key,buff] of Object.entries(unit.spellBuffs||{})) {
-    buff.t=Math.max(0,buff.t-dt);
+    buff.t = tickCombatTimer(buff.t, dt, field);
     if(!buff.t)delete unit.spellBuffs[key];
   }
 }

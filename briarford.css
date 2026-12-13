@@ -1,4 +1,30 @@
 @import url("./spell-bar.css");
+@import url("./hero-hall.css");
+@import url("./solo-teams.css");
+/* The valley is already preloaded. Paint it while the modules arrive. */
+#launch-screen {
+  display:grid; place-items:end center; height:100%; width:100%;
+  text-align:center; color:#fff2d0; background:linear-gradient(0deg,#020a12 0%,#04141cef 14%,#05151eb0 33%,transparent 66%),
+    url("assets/menu/briarford.webp") center / cover;
+  background-color:#081822;
+}
+#launch-screen > div { padding:12px 24px clamp(18px,8dvh,85px); text-shadow:0 2px 12px #000; }
+#launch-screen span { color:#ffda92; letter-spacing:.38em; font:600 14px system-ui; }
+#launch-screen h1 { margin:5px 0 16px; font:normal clamp(38px,min(8vw,10vh),85px)/1.1 Georgia,serif; letter-spacing:.09em; }
+#launch-screen p { max-width:430px; margin:auto; font:16px/1.4 system-ui; }
+#launch-screen:not(.failed) p::before {
+  content:""; display:inline-block; width:8px; height:8px; margin:0 12px 2px 0;
+  transform:rotate(45deg); background:#f7cb79; box-shadow:0 0 9px #ffaf31;
+}
+@media (prefers-reduced-motion:no-preference) {
+  #launch-screen p::before { animation:valley-pulse .85s ease-in-out infinite alternate; }
+  @keyframes valley-pulse { to {opacity:.28} }
+}
+#launch-screen button {
+  background:#ffdc9a; color:#162026; border:1px solid #e7b868; border-radius:4px;
+  font:bold 16px system-ui; padding:12px 32px; margin-top:14px; cursor:pointer; pointer-events:auto;
+}
+
 /* The same banners identify each side on the field, map and scoreboard. */
 #screen-account.title-screen {
   background-image:linear-gradient(90deg,#030c18a1,transparent 42%,#030e1977 80%),
@@ -87,9 +113,12 @@
  #screen-account .title-team button{font-size:14px}
 }
 
-#ui.conquest-match :is(#r-front,#r-day,#r-z,#site-capture,#siege-orders,#site-claim),
-.conquest-match #a-face .hud-portrait-canvas {display:none!important}
-.conquest-match #a-face .hud-portrait-static {display:block;position:absolute;inset:0;visibility:visible!important}
+#ui.conquest-match :is(#r-front,#r-day,#r-z,#site-capture,#siege-orders,#site-claim){display:none!important}
+.conquest-match #a-face .hud-portrait-static {
+  display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  height:100%;min-width:100%;aspect-ratio:1
+}
+.conquest-match #a-face .hud-portrait-canvas {background:radial-gradient(ellipse at 45% 60%,#ba8437 0,#71412c 28%,#233f4d 67%,#0b2433 100%)}
 #banners {
   position:absolute;z-index:var(--z-hud);pointer-events:none;top:46px;left:50%;transform:translateX(-50%);
   width:min(520px,97vw);color:#f5f0d8;text-align:center;font-variant-numeric:tabular-nums
@@ -113,7 +142,16 @@
 @media (pointer:coarse) and (max-width:680px) { #ui.conquest-match .upkeys {display:none} }
 #banners.requesting button:disabled {opacity:.56}
 #banners.watching>div{grid-template-columns:repeat(5,1fr)}
-#banners button[hidden]{display:none}
+#banners #join-march {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  background:linear-gradient(#174255,#0b263c);border-color:#8ae1ff;color:#e2f9ff;
+  padding:4px 14px;min-height:33px;margin-top:3px;font-weight:700
+}
+#banners #join-march::before {content:'';width:8px;height:8px;border-radius:50%;border:2px solid #8ae1ff;box-shadow:0 0 6px #8ae1ff99}
+#banners #join-march:hover {background:#225b6a}
+#banners #join-march[hidden],#banners button[hidden],#banners small[hidden]{display:none}
+/* Reserve the single line beneath the posts for connection status. */
+#ui.conquest-match:has(#waitind:not(.hidden)) #banners :is(small, #join-march) {display:none}
 #banners small{display:inline-block;margin-top:4px;padding:4px 12px;border-radius:4px;background:#071825d4;font-size:14px}
 @media(max-width:740px),(max-height:600px){
  #banners{top:50px;width:min(420px,99vw)}
@@ -167,6 +205,14 @@
  background:#151b22;pointer-events:none;text-align:center;line-height:1.16;z-index:2;
  font-size:12px;font-weight:700;color:var(--livery);border-radius:3px;--livery:#60eed4;
 }
+.hero-standard span {display:block;white-space:nowrap;padding:0 3px}
+.hero-standard:has(span) {width:max-content; min-width:60px}
+.hero-standard[data-side]::after {
+  content:"";position:absolute;bottom:-1px;border:4px solid transparent;
+}
+.hero-standard[data-side=below]::after {top:-9px;left:calc(50% - 4px);bottom:auto;border-bottom-color:var(--livery)}
+.hero-standard[data-side=right]::after {right:100%;border-right-color:var(--livery)}
+.hero-standard[data-side=left]::after {left:100%;border-left-color:var(--livery)}
 .hero-standard small:not([hidden]) {
  display:block;white-space:nowrap;color:#dbffee;background:#16504d;font-size:11px;
  line-height:15px;font-variant-numeric:tabular-nums;letter-spacing:.01em;
@@ -175,6 +221,15 @@
 .hero-standard.enemy {--livery:#ff8490}
 .hero-standard.self {--livery:#ffdc88;border-color:#ffc65d}
 .hero-standard i {display:block;height:4px;background:var(--livery);transform-origin:0 0}
+.hero-standard.self b {display:block;height:3px;margin-top:1px}
+.hero-standard.self b[data-phase=windup] {background:#ff9b4a}
+.hero-standard.self b[data-phase=channel] {background:#dfa5ff;transform-origin:left}
+.hero-standard.self b[data-phase=released] {background:#54f3bd;box-shadow:inset 4px 0 #faffec,inset -4px 0 #faffec}
+.conquest-match #command-deck.armored-console #heroplate .hpinfo {container:plate / inline-size}
+@container plate (min-width:105px) {
+  .conquest-match #a-lvl[data-xp]::after {content:" · " attr(data-xp);font-variant-numeric:tabular-nums}
+}
+#command-deck #a-face .hero-select-key.short-key {font:700 15px/.85 monospace;padding:2px 3px 0}
 #ui.conquest-match:has(#overlay.hidden) #toasts {top:130px}
 @media (max-width:760px) {
  .hero-standard {width:54px;font-size:11px}
@@ -219,7 +274,6 @@
 #ui.conquest-match #command-deck.armored-console #a-face {overflow:hidden;max-height:100%}
 @media(min-width:960px) {
  #ui.conquest-match #command-deck.armored-console #a-face{max-height:116px}
- #ui.conquest-match #command-deck.armored-console #a-face .hud-portrait-static{background-size:auto 400%}
 }
 
 #ui button.chatwho {pointer-events:auto;display:inline;font:inherit;font-weight:700;min-width:0;min-height:22px;max-width:100%;padding:0;border:0;background:none;color:#ffdc8e;overflow-wrap:anywhere}
@@ -264,6 +318,12 @@
 }
 
 #ui.conquest-match .army-small{display:none}
+/* On narrow phones, truncate the network readout before it can push
+   Keep or Menu down into the post buttons. */
+@media(max-width:599px){
+ #ui.conquest-match #topbar:has(#netdiag:not(.hidden)){flex-wrap:nowrap}
+ #ui.conquest-match #netdiag{min-width:0;overflow:hidden;text-overflow:ellipsis}
+}
 @media(max-width:380px){
  #ui.conquest-match #topbar #r-army{display:none}
  #ui.conquest-match #topbar #r-gold small{display:none}
@@ -286,7 +346,6 @@
  #ui.conquest-match #command-deck.armored-console #actionbar .hud-actions button{padding-inline:0}
  #ui.conquest-match #command-deck.armored-console #heroplate {grid-template-columns:62px minmax(0,1fr);gap:6px}
  #ui.conquest-match #command-deck.armored-console #a-face {width:100%;max-height:86px;align-self:center}
- #ui.conquest-match #command-deck.armored-console #a-face .hud-portrait-static {background-size:auto 400%}
  #ui.conquest-match #command-deck.armored-console #herostats {grid-template-columns:repeat(2,minmax(0,1fr));gap:1px}
 }
 @media(min-width:761px) and (max-width:999px) {
@@ -329,6 +388,19 @@
  #ui.conquest-match .gamechat{bottom:87px;left:80px;width:245px}
  #ui.conquest-match .gamechatlog{max-height:50px}
  #ui.conquest-match:has(#overlay.hidden) #toasts{max-width:260px;left:10px;top:100px}
+}
+
+/* Place practice notices opposite the controls. The dismiss button must
+   never sit on Refill, including just after an order or a rotation. */
+#ui.conquest-match:has(#hero-practice):has(#overlay.hidden) #toasts {
+  left:10px; right:auto; width:fit-content; max-width:min(260px,calc(100% - 104px))
+}
+@media (max-width:760px) and (min-height:501px) {
+  /* Portrait puts the map on the right and the controls on the left. */
+  #ui.conquest-match:has(#hero-practice):has(#overlay.hidden) #toasts {
+    top:122px; left:auto; right:98px; max-width:min(260px,calc(100% - 170px))
+  }
+  #ui.conquest-match:has(#hero-practice) #toasts .toast {padding:3px 6px; gap:4px; font-size:14px}
 }
 
 #ui.conquest-match [data-quick] kbd { color:#172838; background:#86ffe1; border-color:#d8fff4 }
@@ -382,4 +454,97 @@
 #war-orders .posts{clear:both}
 @media(max-height:400px),(max-width:400px){
  #war-orders section::before,#war-orders .defend::before{width:32px;height:32px;margin-right:6px}
+}
+
+/* The second portrait sheet is three by two, including inside a mixed team. */
+.hero-medallion[data-atlas="wilds"],
+.conquest-match #a-face .hud-portrait-static[data-atlas="wilds"],
+#ui #screen-setup.briarford-room #herorow .hface-box[data-atlas="wilds"] {
+  background-image:url('assets/menu/briarford-wilds.webp');
+  background-size:300% 200%;
+}
+
+/* The free cursor and captured mouse use the same actions and hotspots. */
+#game[data-order=move]{cursor:url("assets/menu/point-field.svg") 2 2,auto}
+#game[data-order=attack]{cursor:url("assets/menu/point-rival.svg") 2 2,crosshair}
+#game[data-order=aim]{cursor:url("assets/menu/point-cast.svg") 16 16,crosshair}
+body:has(#game:is([data-order=move],[data-order=attack],[data-order=aim])) #lock-cursor.on {
+  width:32px; height:32px; margin:-2px 0 0 -2px;
+  background:url("assets/menu/point-field.svg") no-repeat;
+  & svg {display:none}
+}
+body:has(#game[data-order=attack]) #lock-cursor.on {background-image:url("assets/menu/point-rival.svg")}
+body:has(#game[data-order=aim]) #lock-cursor.on {
+  background-image:url("assets/menu/point-cast.svg"); margin:-16px 0 0 -16px
+}
+.hero-standard.enemy.targetable {outline:2px solid #ffc477; box-shadow:0 0 9px #e65542}
+
+/* The Keep bonus is positional. Show it even when the narrow HUD hides MP. */
+#ui.conquest-match #command-deck.armored-console #hud-resource-text.recovering { color:#7efbea }
+#ui.conquest-match #command-deck.armored-console .hud-resource.recovering {
+  border-color:#81dace;
+  box-shadow:0 0 5px #62d9c65e;
+}
+#ui.conquest-match #command-deck.armored-console .hud-resource.recovering i {
+  background:linear-gradient(#b5fffa, #39b4bd);
+}
+#ui.conquest-match #command-deck.armored-console #a-hp.recovering {
+  background:linear-gradient(#d9ffba,#4deea2);
+  box-shadow:0 0 9px #74ffa4;
+}
+
+@container plate (min-width:123px) {
+  #ui.conquest-match #command-deck.armored-console #hud-vitals {display:flex;gap:4px}
+  #ui.conquest-match #command-deck.armored-console #hud-resource-text {display:inline;margin-left:0}
+}
+
+/* In Watch, only the recorded seat's spell orders become chapter links. */
+#replaybar:has(#watch-captain) {
+  background:#071b22f5; border-color:#947445; border-top-color:#e3c387;
+  gap:6px; padding:8px; max-width:1200px; margin:auto;
+}
+#watch-captain {
+  display:flex; flex:1 1 100%; gap:8px; align-items:center;
+  color:#ffdc9d; font:600 17px/1.1 Rajdhani,system-ui;
+}
+#watch-captain .hero-medallion {width:41px;border:1px solid #c79553;}
+#watch-captain small {display:block;color:#b9d3d2;font:13px/1.35 system-ui;}
+#replaybar #watch-captain .watch-order {
+  display:flex; align-items:center; gap:5px; justify-content:center; min-height:40px;
+  padding:3px 10px; font:600 16px/1.14 Rajdhani,system-ui; border-color:#607879; background:#0f313a;
+}
+#replaybar #watch-captain .watch-order:hover {border-color:#ffe29a; color:#ffe29a;}
+#watch-captain .watch-order svg {display:block;width:30px;height:30px;filter:drop-shadow(0 0 4px var(--spell-edge));}
+#replaybar #replay-note:empty { display:none; }
+#replaybar #replay-play { min-width:64px; }
+#replaybar #replay-scrub { accent-color:#f7c47e; }
+@media(max-width:1000px),(max-height:540px) {
+  #ui.replay-view #replaybar {left:4px;right:4px;bottom:4px;gap:4px;padding:5px;justify-content:center}
+  #ui.replay-view #replaybar button {padding:4px 7px;min-height:36px;font:600 14px Rajdhani,system-ui;}
+  #ui.replay-view #watch-captain {gap:4px;}
+  #ui.replay-view #watch-captain .watch-order {padding:2px 5px;min-height:36px;}
+  #watch-captain .hero-medallion {width:35px}
+  #watch-captain b {font-size:16px}
+  #watch-captain small {font-size:12px}
+  #watch-captain .watch-order svg {width:26px;height:26px}
+  #replay-time {font-size:12px}
+  #replaybar #replay-note {font-size:12px;text-align:center;}
+}
+@media(max-width:790px) {
+  #watch-captain .watch-order span {display:none;}
+  #replaybar #replay-scrub {flex-basis:calc(100% - 110px);}
+  #ui.replay-view #replaybar button {min-width:37px}
+  #ui.replay-view #replaybar #replay-play {min-width:55px}
+}
+@media(max-width:366px) {
+  #watch-captain .hero-medallion {display:none}
+  #ui.replay-view #watch-captain small {font-size:11px}
+}
+@media(max-width:790px) and (max-height:460px) {
+  #ui.replay-view #replaybar {gap:3px;padding:3px;}
+  #ui.replay-view #replaybar button {min-height:32px; padding:1px 5px;}
+  #watch-captain {flex:0 0 auto;}
+  #watch-captain .hero-medallion {display:none}
+  #ui.replay-view #watch-captain .watch-order {min-height:32px; padding:1px 4px}
+  #replaybar #replay-scrub {flex:1 1 115px;}
 }

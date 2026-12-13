@@ -3,14 +3,28 @@
 This document defines the production target for Zillions 3D art. It applies to
 units, heroes, buildings, and defensive works.
 
-## Briarford · 2026-12-12
+## Briarford · 2026-12-13
 
 The title and Conquest field share a fantasy setting. Use the original art
-in `assets/menu/` for the valley and four role portraits. Keep the portrait
-associated with its kit on the title and battle deck. In the 3D field,
-profiles, cloaks and headgear distinguish roles. Banners, rings, labels
-and team livery convey ownership even with motion reduced. Check the field
-at the default camera distance on both phone and desktop.
+in `assets/menu/` for the valley, Hall and twenty captain portraits.
+`battleRole` selects the same portrait for the title, Hall, room, field and
+results. Preserve the order of both atlases. Casts and hits should be legible
+at the default camera distance on phone and desktop. Keep the visual center,
+silhouette, crest and characteristic colors consistent with the portrait.
+Use shape, ring and label as well as color to show ownership.
+
+The Hall and battlefield share the articulated rigs in `src/captains/`.
+Check the rest pose, both sides of the stride, anticipation, contact,
+recovery, casting, defeat and return. Projectiles start at the appropriate
+moving hand or implement. A cancelled attack must produce no hit. Check
+reduced motion and Low quality. Keep large gestures clear of the ability
+cards and preserve the distinction between a hostile area, healing and a
+friendly effect. The camera and visual effects cannot reveal hidden units.
+
+Battle demonstrations in `assets/heroes/field/` are staged in the engine
+with the game models, effects and sound. Choose the clip by stable key
+and update `src/hero-films.js` if the action changes. Review the hero in
+the actual match with fog, HUD and opponents as well as on the Hall stage.
 
 Batch static masonry and vegetation. Keep moving heroes, flags and capture
 progress separate. Respect fog and dispose of field resources on exit.

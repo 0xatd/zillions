@@ -2,7 +2,7 @@ import { simulationCoordinate } from './simulation-coordinate.js';
 import { canShootEnemy } from './combined-arms.js';
 import { castleCanAttackSeat } from './castle-relations.js';
 // Hero-only attack clock. Squads retain their autonomous combat behavior.
-import { isRivalSpellTarget, rollSpellAttack, applySpellAttackImpact, spellAfterAttack } from './hero-spells.js';
+import { fractureBand, isRivalSpellTarget, rollSpellAttack, applySpellAttackImpact, spellAfterAttack } from './hero-spells.js';
 
 const RYKUS_MUZZLE_ALERT_RADIUS = 8;
 const RYKUS_IMPACT_ALERT_RADIUS = 4;
@@ -24,29 +24,47 @@ function targetOf(g, h, attack) {
 }
 export function cancelHeroAttack(h) { h.attack = null; h.attackRecovery = 0; }
 
-function impact(g, h, shot, target) {
+function impact(g, h, shot, target, meleeBonus = null) {
   if (!target) return;
   const before = target.hp;
+  const origin = { x:shot.fx, z:shot.fz, band:shot.fractureBand };
+  let landed = true;
   if (shot.nest) g._damageNest(target, shot.damage);
   else if (shot.building) g._damageBuilding(target, shot.damage, h);
   else if (shot.rival) {
-    applySpellAttackImpact(g, target, shot.onHit, shot.fx, shot.fz, h);
-    g._damageUnit(target, shot.damage, null, h);
-    spellAfterAttack(g, h, target, shot.damage, { x: shot.fx, z: shot.fz });
+    // Historical castle attacks apply control before damage. On this field
+    // a dodge or evade must also avoid marks, cleave and resource gain.
+    if (!g.conquest) applySpellAttackImpact(g, target, shot.onHit, shot.fx, shot.fz, h);
+    const contact = g._damageUnit(target, shot.damage, null, h);
+    landed = !g.conquest || contact;
+    if (landed) {
+      if (g.conquest) applySpellAttackImpact(g, target, shot.onHit, shot.fx, shot.fz, h);
+      spellAfterAttack(g, h, target, shot.damage, origin, shot.onHit);
+    }
   } else {
     applySpellAttackImpact(g, target, shot.onHit, shot.fx, shot.fz);
     g.damageZombie(target, shot.damage, shot.fx, shot.fz, shot.types, shot.mods, false, h);
-    spellAfterAttack(g, h, target, shot.damage, { x: shot.fx, z: shot.fz });
+    spellAfterAttack(g, h, target, shot.damage, origin, shot.onHit);
     if (isRykusRifle(h, shot.kind) && target.hp < before) g.wakeZombies(target.x, target.z, RYKUS_IMPACT_ALERT_RADIUS);
     if (shot.splash) for (const z of g.zombies) {
       if (z !== target && !z.dead && !!z.def.air === !!target.def.air && distance(z, target) <= shot.splash)
         g.damageZombie(z, shot.damage * .55, shot.fx, shot.fz, shot.types, shot.mods, false, h);
     }
   }
+  // A ranged bonus was already saved on the shot. A melee charge only
+  // needs to survive the current simultaneous volley.
+  const empowered = meleeBonus || (g.conquest && shot.onHit?.bonus && h.def.trait?.key);
+  const boosted = empowered && landed && target.hp < before;
+  // Overlapping shard targets need the firing direction from release.
+  // The shooter might have turned by now, even after a saved flight.
+  const shards = boosted && empowered === 'fault_charge' && shot.onHit?.dx != null;
   g.emit({ type: 'heroimpact', kind: shot.kind, fromId: h.id, heroKey: h.key, serial: shot.serial, targetId: shot.id,
     fx: shot.fx, fz: shot.fz, ...aimPoint(shot, target),
     damage: Math.max(0, before - (shot.building ? Math.max(0, target.hp) : target.hp)),
-    crit: shot.crit, precision: !!shot.onHit && isRykusRifle(h, shot.kind) });
+    ...(landed ? {} : { evaded:true }),
+    ...(boosted ? { empowered } : {}),
+    ...(shards ? { dx:shot.onHit.dx, dz:shot.onHit.dz } : {}),
+    crit: landed && shot.crit, precision: landed && !!shot.onHit && isRykusRifle(h, shot.kind) });
 }
 
 function aimPoint(shot, target, defaultKind) {
@@ -104,7 +122,8 @@ export function updateHeroAttack(g, h, dt, rofMult, rivalTarget = null, forced =
   const reach = g.heroRange(h) + (building ? target.size / 2 : nest ? 2.5 : 0);
   const length = Math.hypot(dx, dz);
   if (length > reach) { h.attack = null; return; }
-  h.facing = Math.atan2(dx, dz);
+  const cone = g.conquest && (h.def.cleave || h.def.trait?.key === 'fault_charge');
+  if (!cone || length >= .001) h.facing = Math.atan2(dx, dz);
   if (!h.attack) {
     if (h.cooldown > 1e-8) return;
     const cycle = 1 / Math.max(.01, w.rof * rofMult);
@@ -128,6 +147,7 @@ export function updateHeroAttack(g, h, dt, rofMult, rivalTarget = null, forced =
     damage *= (w.critMult || 1.75) + (h.mods.critMult || 0); crit = true;
   }
   const spell = nest || building ? {damage,onHit:null} : rollSpellAttack(g, h, target, damage);
+  const empowered = g.conquest && spell.damage > damage && h.def.trait?.key;
   damage = spell.damage;
   const projectileSpeed = (w.signature && h.def.projectileSpeed) || 30;
   const flight = w.melee ? 0 : Math.max(.08, Math.min(.45, length / projectileSpeed));
@@ -138,16 +158,17 @@ export function updateHeroAttack(g, h, dt, rofMult, rivalTarget = null, forced =
   const serial = h.attackSerial = (h.attackSerial || 0) + 1;
   const shot = { serial, id: target.id, nest,
     ...(building ? { building: true, releaseStep: g.steps } : rival ? { rival: true } : {}),
-    t: duration, damage, crit, kind, onHit: spell.onHit,
+    t: duration, ...(g.conquest && duration ? { duration } : {}), damage, crit, kind, onHit: spell.onHit,
     fx: simulationCoordinate(h.x, daily), fz: simulationCoordinate(h.z, daily),
     types: w.types ? { ...w.types } : null,
     mods: { ...h.mods }, splash: w.splash || 0 };
+  if (g.conquest && !nest && !building && h.key === 'tynor') shot.fractureBand = fractureBand(h, target);
   g.emit({ type: 'herorelease', kind, fromId: h.id, heroKey: h.key,
     fx: h.x, fz: h.z, ...aimPoint(shot, target, 'enemy'), fy: .9,
     ...(w.signature && h.def.projectileColor ? { color: h.def.projectileColor } : {}),
-    serial, targetId: target.id, duration });
+    serial, targetId: target.id, duration, ...(empowered ? { empowered } : {}) });
   if (duration) (h.attackShots ||= []).push(shot);
-  else if (hits) hits.push(() => impact(g, h, shot, targetOf(g, h, shot)));
-  else impact(g, h, shot, target);
+  else if (hits) hits.push(() => impact(g, h, shot, targetOf(g, h, shot), empowered));
+  else impact(g, h, shot, target, empowered);
   if (!building && w.noise > 0) g.wakeZombies(h.x, h.z, rykusRifle ? Math.min(w.noise, RYKUS_MUZZLE_ALERT_RADIUS) : w.noise);
 }

@@ -1,7 +1,10 @@
 import { updateConquestDeck } from './conquest-deck.js';
 import { chatSender, hiddenPlayer, protectChatLine, restorePlayers } from './player-comfort.js';
+import { atHomeKeep, keepHealRate } from './conquest.js';
 import { drawBanners, updateBanners } from './conquest-hud.js';
-import { battleRole, bannerHero, bannerName, fieldTeam } from './briarford.js';
+import { paintCaptain, battleRole, bannerHero, bannerName, fieldTeam } from './briarford.js';
+import { bindFieldReport } from './field-report.js';
+import { replayCaptain } from './replay-captain.js';
 import { conquestResultsHtml } from './conquest-results.js';
 import { clearConquestCareer } from './conquest-career.js';
 import { bindSiegeTitle } from './title-siege.js';
@@ -40,6 +43,8 @@ import { constructionPercent, constructionTimeLeft } from './plot-presentation.j
 import { publicRoomAction, publicRoomSetup } from './lobby-reliability.js';
 import { bindQuickCast } from './field-casting.js';
 import { createSpellBar } from './spell-bar.js';
+import { growthChoices } from './spell-growth.js';
+import { spellEmblem } from './spell-emblems.js';
 import { combatTarget, spellManaCost } from './hero-spells.js';
 import { heroAbilities, heroAbilityEntries, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
 import { CHAPTER_CULTURES, recruitmentAllowed, CHAPTER_ROSTER_LIMIT, CHAPTER_LEADERS, CHAPTER_COLORS, CHAPTER_EMBLEMS, chapterIdentity, chapterFounder, chapterCities, conquestCount, leaderAvailable, leaderRecord } from './chapter.js';
@@ -911,6 +916,7 @@ export class UI {
   }
 
   _showScreen(name) {
+    this.closeHeroHall?.();
     if (name === 'squad') { this.openSocial(); return; }
     if (this.cb.isMatchLive?.() && matchBlocksShell(name)) return;
     this.root.querySelector('#social-panel')?.close();
@@ -1807,7 +1813,15 @@ export class UI {
     const binds = this._binds || loadBinds();
     for (const el of this.root.querySelectorAll('[data-bind]')) {
       const slot = el.querySelector('b');
-      if (slot) slot.textContent = keyLabel(binds[el.dataset.bind]);
+      if (slot) {
+        const key = binds[el.dataset.bind];
+        const compact = el.id === 'a-face' && key === '`';
+        slot.textContent = compact ? key : keyLabel(key);
+        if (el.id === 'a-face') {
+          slot.classList.toggle('short-key', compact);
+          el.title = key ? 'Select hero (' + keyLabel(key) + ') · Double-click to center' : 'Double-click to center';
+        }
+      }
     }
     for (const el of this.root.querySelectorAll('[data-bind-label]')) {
       const key = binds[el.dataset.bindLabel];
@@ -1862,6 +1876,9 @@ export class UI {
       <div class="setrow"><span>Screen shake</span><div class="modeseg" id="set-screen-shake" role="radiogroup" aria-label="Screen shake">${shakeButton('off', 'Off')}${shakeButton('low', 'Low')}${shakeButton('full', 'Full')}</div></div>
       <p class="bindgroupdesc">Low is the default: a short, light jolt. Full is stronger. Off removes camera shake. This choice stays on this computer and does not change the battle. Reduced motion in the operating system also removes shake.</p>
       <p class="bindgroupdesc">WASD camera pan moves Ability II and attack-move off W and A. Arrow keys keep panning either way. Space centers on your hero.</p>
+      <h3>Conquest controller</h3>
+      <p class="bindgroupdesc">Move with the left stick. Push fully to sprint at full health. Click it to dodge. Aim with the right stick and click it to chase a visible enemy or hold if none is in reach. View centers the camera.</p>
+      <p class="bindgroupdesc">LB, RB, LT and RT follow the ability bar from left to right. Hold to aim, release to cast, or press B to cancel. Self casts fire on press. X opens upgrades and Y opens calls. Use the D-pad and A to choose.</p>
     </div>`;
     box.innerHTML = options + conflictNote + groups;
 
@@ -2769,6 +2786,7 @@ export class UI {
   }
 
   hideOverlay() {
+    this.closeHeroHall?.();
     this.root.querySelector('#overlay').classList.add('hidden');
     this.nav.enterMatch();
   }
@@ -2980,7 +2998,7 @@ export class UI {
       const isField = !!card.closest('.briarford-room');
       const displayHero = isField ? { ...bannerHero(HEROES[key]), tagline: battleRole(key).role } :
         heroCopy(HEROES[key], selected ? character : null);
-      card.querySelector('.hface-box').style.backgroundPosition = isField ? battleRole(key).position : '';
+      paintCaptain(card.querySelector('.hface-box'), isField && key);
       card.querySelector('b').textContent = displayHero.name;
       card.querySelector('small').textContent = displayHero.tagline;
       card.onmouseenter = e => this._showTip(e, this._heroTip(displayHero));
@@ -3049,6 +3067,14 @@ export class UI {
     const diffLabel = setupScreen.querySelector('.diff-label');
     if (fieldLabel) fieldLabel.innerHTML = online ? 'MAP &amp; MISSION <span id="warstatus" class="warstatus"></span>' : 'Battlefield <span id="warstatus" class="warstatus"></span>';
     if (heroLabel) heroLabel.innerHTML = online ? 'YOUR HERO <small>Choose the character kit you bring into this room.</small>' : 'Your hero <small>— right-click to move or attack-move. Active abilities display their hotkeys.</small>';
+    if (heroLabel && mapInfo.conquest) {
+      const inspect = document.createElement('button');
+      inspect.type = 'button';
+      inspect.id = 'room-explore';
+      inspect.textContent = 'Hall of Heroes';
+      inspect.onclick = () => this.openRoomHall?.();
+      heroLabel.replaceChildren(inspect);
+    }
     if (heroLabel && mode === 'campaign' && !this._customBattle && this._sheetCharacter()) heroLabel.innerHTML = 'EXPEDITION LEADER <small>Selected in your chapter. Go back to change leader or equipment.</small>';
     this._refreshBindLabels();
     if (diffLabel) diffLabel.textContent = online ? 'ROOM DIFFICULTY' : 'Difficulty';
@@ -3356,7 +3382,7 @@ export class UI {
     this.root.classList.toggle('solo-scenario', !!this._customBattle && !game.conquest && game.heroes.length === 1);
     const push = this.root.querySelector('#stancebar [data-st=attack]');
     push.title = game.conquest ? 'Send home troops to attack enemy towers and the Keep.' : 'All squads push the lanes to take nodes and siege hives.';
-    face.style.backgroundPosition = game.conquest ? battleRole(h.key).position : '';
+    paintCaptain(face, game.conquest && h.key);
     face.innerHTML = game.conquest ? '' : character && !character.chapterLeader ? klass.icon : PORTRAITS[d.key] ? `<img src="${PORTRAITS[d.key]}" loading="lazy" decoding="async" onerror="this.parentElement.textContent='${d.icon}'" alt="">` : d.icon;
     this.root.querySelector('#a-name').textContent = character ? (character.chapterLeader ? character.name : `${character.name} · ${klass.name}`) : d.name;
     const big = this.root.querySelector('#bigaction');
@@ -3711,7 +3737,7 @@ export class UI {
     this._updateBattleDetails(game, p, controls);
     if (game.conquest && !game.over) {
       const active = controls.canClaim ?? this.overlayHidden();
-      updateBanners(this, game, p, controls.canOrder !== false, active, controls.rallyArmed);
+      updateBanners(this, game, p, controls.canOrder !== false, active, controls);
       this.banners.pollPad(active);
     }
     const builder=this.root.querySelector('#builder-controls'),b=game.commanderBases?game.commanderBases[p]?.crew:game.builders,sharedGuest=!game.commanderBases&&p!==0;
@@ -4123,15 +4149,32 @@ export class UI {
     // Hero plate.
     const h = game.heroes[p];
     if (h) {
-      q('#a-lvl').title = this._hudCharacter ? `Leader level ${this._hudCharacter.level} is permanent. Match upgrades apply during this siege.` : 'Level during this siege';
-      q('#a-lvl').textContent = h.dead ? `☠️ ${Math.ceil(h.reviveT)}s` : `Match Lv ${h.level}`;
-      q('#a-hp').style.width = `${Math.max(0, (h.hp / h.maxHp) * 100)}%`;
-      q('#hud-hp-text').textContent = `${Math.max(0,Math.ceil(h.hp))} / ${Math.ceil(h.maxHp)} HP`;
-      q('#hud-resource-fill').parentElement.hidden = !h.def.mana;
-      q('#hud-resource-text').textContent = h.def.mana ? `${Math.floor(h.spells?.mana ?? h.def.mana)} ${h.def.resource || 'MP'}` : '';
-      q('#hud-resource-fill').style.width = h.def.mana ? `${Math.max(0,Math.min(100,(h.spells?.mana ?? h.def.mana)/h.def.mana*100))}%` : '0%';
-      q('#a-hp').parentElement.classList.toggle('critical', !h.dead && h.hp / h.maxHp <= 0.25);
       const need = xpForLevel(h.level);
+      const level = q('#a-lvl');
+      const xp = game.conquest && !h.dead ? (h.level >= HERO_MAX_LEVEL
+        ? 'Max' : Math.floor(h.xp) + '/' + need + ' XP') : '';
+      if (xp && level.dataset.xp !== xp) level.dataset.xp = xp;
+      else if (!xp && level.dataset.xp) delete level.dataset.xp;
+      level.title = xp ? 'Match level ' + h.level + ' · ' + xp
+        : this._hudCharacter ? `Leader level ${this._hudCharacter.level} is permanent. Match upgrades apply during this siege.` : 'Level during this siege';
+      level.textContent = h.dead ? `☠️ ${Math.ceil(h.reviveT)}s` : (game.conquest ? 'Lv ' : 'Match Lv ') + h.level;
+      q('#a-hp').style.width = `${Math.max(0, (h.hp / h.maxHp) * 100)}%`;
+      const healing = !!keepHealRate(game, h, p);
+      q('#a-hp').classList.toggle('recovering', healing);
+      q('#hud-hp-text').textContent = `${Math.max(0,Math.ceil(h.hp))} / ${Math.ceil(h.maxHp)} HP` + (healing ? ' ↑' : '');
+      const bar = q('#hud-resource-fill'), value = q('#hud-resource-text');
+      const capacity = h.def.mana || 0, mana = h.spells?.mana ?? capacity;
+      const charging = mana < capacity && atHomeKeep(game, h, p);
+      const explanation = !game.conquest || !capacity ? ''
+        : charging ? 'At the Keep · Restoring 4% extra mana each second'
+        : 'Move within 10 tiles of your Keep to recover mana faster';
+      bar.parentElement.hidden = !capacity;
+      bar.parentElement.classList.toggle('recovering', charging);
+      value.classList.toggle('recovering', charging);
+      if (value.title !== explanation) bar.parentElement.title = value.title = explanation;
+      value.textContent = capacity ? Math.floor(mana) + ' ' + (h.def.resource || 'MP') + (charging ? ' ↑' : '') : '';
+      bar.style.width = capacity ? Math.max(0, Math.min(100, mana / capacity * 100)) + '%' : '0%';
+      q('#a-hp').parentElement.classList.toggle('critical', !h.dead && h.hp / h.maxHp <= 0.25);
       q('#a-xp').style.width = h.level >= HERO_MAX_LEVEL ? '100%' : `${(h.xp / need) * 100}%`;
 
       // Item row: the gear this hero carries through the campaign.
@@ -4156,14 +4199,21 @@ export class UI {
 
       const stats = game.heroStats ? game.heroStats(h) : null;
       if (stats) {
-        q('#herostats').innerHTML = `
+        const box = q('#herostats');
+        const output = game.conquest && !stats.auraRadius;
+        const html = `
           <span><b>${Math.round(stats.damage)}</b><small>DMG</small></span>
           <span><b>${stats.rate.toFixed(1)}</b><small>APS</small></span>
           <span><b>${stats.range.toFixed(1)}</b><small>RNG</small></span>
           <span><b>${stats.speed.toFixed(1)}</b><small>SPD</small></span>
           <span><b>${stats.regen.toFixed(1)}</b><small>REG</small></span>
-          <span class="aurastat"><b>${stats.auraRadius.toFixed(1)}</b><small>AURA</small></span>
+          ${output ? `<span title="Basic damage per second before armor, critical hits and special effects"><b>${Math.round(stats.damage * stats.rate)}</b><small>DPS</small></span>`
+            : `<span class="aurastat" title="Aura radius · ${stats.auraAllies} allies and ${stats.auraEnemies} enemies affected"><b>${stats.auraRadius.toFixed(1)}</b><small>AURA</small></span>`}
           <em>${h.def.aura ? `${h.def.aura.icon} ${stats.auraAllies} ally · ${stats.auraEnemies} enemy affected` : 'Abilities · select a target to cast'}</em>`;
+        if (this._lastStats?.box !== box || this._lastStats.html !== html) {
+          box.innerHTML = html;
+          this._lastStats = { box, html };
+        }
       }
 
       this._updateUpgradePanel(game, h, controls.canOrder !== false);
@@ -4421,13 +4471,31 @@ export class UI {
       this._updateUpgradePanel(game, h, controlling, !event?.detail);
     };
     const row = panel.querySelector('.uprow');
-    for (const choice of choices) {
+    const binds = game.conquest && (this._binds || loadBinds());
+    for (const choice of (game.conquest ? growthChoices(game,h,choices) : choices)) {
       const button = document.createElement('button');
       const capped = choice.rank >= choice.max;
       button.className = 'upbtn' + (capped ? ' capped' : '');
       const locked = h.level < (choice.requiredLevel || 1);
       button.disabled = capped || locked;
-      button.innerHTML = `
+      if (game.conquest) {
+        const icon = choice.spell && spellEmblem(h.key, choice.spell);
+        const binding = icon && abilityKeyLabel(binds, choice.position);
+        const lines = capped ? ['Max rank'] : locked ? ['Level ' + choice.requiredLevel] : choice.gains;
+        const notes = [choice.desc, ...(!capped ? choice.gains : [])].join(' · ');
+        if (icon) {
+          button.dataset.tone = icon.tone;
+          button.dataset.position = choice.position;
+        }
+        button.title = notes;
+        button.setAttribute('aria-description', notes);
+        button.innerHTML = `
+          ${icon ? '<span class="spell-picture">' + icon.svg + '</span>' : ''}
+          <b>${escapeHtml(choice.name)}</b>
+          ${binding ? '<kbd>' + escapeHtml(binding) + '</kbd>' : ''}
+          <small>${lines.slice(0,2).map(escapeHtml).join('<br>')}</small>
+          <span class="uppips">${upgradePipMarkup(choice.rank, choice.max)}</span>`;
+      } else button.innerHTML = `
         <span class="upicon">${choice.icon}</span>
         <b>${choice.name}</b>
         <small>${capped ? 'Max rank' : locked ? `Rank requires level ${choice.requiredLevel}` : escapeHtml(heroCopy({ name: h.def.name, desc: choice.desc }, this._hudCharacter).desc)}</small>
@@ -4752,7 +4820,7 @@ export class UI {
     const veil = this.root.querySelector('#pause-veil');
     const menusOpen = !this.root.querySelector('#overlay').classList.contains('hidden');
     if (veil) {
-      veil.classList.toggle('hidden', pauseVeilHidden({
+      veil.classList.toggle('hidden', this.root.classList.contains('replay-view') || pauseVeilHidden({
         paused, menusOpen, pauseOpen: this.pauseOpen, matchOver: !!this._matchOver,
       }));
       const speedLine = veil.querySelector('#pause-veil-speed');
@@ -5458,7 +5526,8 @@ export class UI {
     if (roomHeading) roomHeading.textContent = roomMapName(level || 1, mode);
     const host = players.find((p) => p.host);
     const self = players.find((p) => p.you);
-    const hostHero = HEROES[typeof host?.hero === 'object' ? host.hero.k : host?.hero];
+    const hostHero = HEROES[typeof host?.hero === 'object' ? host.hero?.k : host?.hero];
+    const hostFallback = conquest && hostHero ? bannerName(hostHero) : hostHero?.name;
     const safeCode = String(code || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12);
     const option = (value, label, selection) => `<option value="${value}" ${selection === value ? 'selected' : ''}>${label}</option>`;
     const lineup = conquest ? fieldTeam(players.map(p => ({ k: typeof p.hero === 'object' ? p.hero?.k : p.hero })), difficulty, paired) : null;
@@ -5551,7 +5620,7 @@ export class UI {
         const siegeBot = sides && bot;
         const compact = siegeBot && editable;
         const name = paired ? (seat === 3 ? 'Waiting for opponent' : escapeHtml(bannerHero(HEROES[lineup[seat - 1].k]).name) + ' · ' + escapeHtml(difficultyDef.label) + ' bot')
-          : bot ? `${siegeBot ? side + ' bot' : 'Computer'} · ${escapeHtml(HEROES[configured.hero].name)}`
+          : bot ? `${siegeBot ? side + ' bot' : 'Computer'} · ${escapeHtml(conquest ? bannerName(HEROES[configured.hero]) : HEROES[configured.hero].name)}`
           : type === 'closed' ? 'Closed' : conquest ? 'Open · ' + escapeHtml(bannerHero(HEROES[lineup[seat - 1].k]).name) + ' bot' : 'Open seat';
         const role = siegeBot ? '' : levelDef.laneDuel ? 'Rival · ' : 'Ally · ';
         slots.push(`
@@ -5577,7 +5646,7 @@ export class UI {
         <div>
           <span class="roomeyebrow">Host's game setup${safeCode ? ` · ${safeCode}` : ''}</span>
           <b>${escapeHtml(levelDef.name.startsWith(modeCopy + ' —') ? levelDef.name : `${levelDef.name} · ${modeCopy}`)}</b>
-          <span class="roomsettings">${difficultyDef.label} · ${escapeHtml(host?.name || hostHero?.name || 'Host')} · ${commanders}/${maxPlayers} commanders</span>
+          <span class="roomsettings">${difficultyDef.label} · ${escapeHtml(host?.name || hostFallback || 'Host')} · ${commanders}/${maxPlayers} commanders</span>
           <small>${launchCopy}</small>
         </div>
       </div>`}
@@ -5795,6 +5864,7 @@ export class UI {
       bar.id = 'replaybar';
       bar.innerHTML = `
         <button type="button" id="replay-play">Pause</button>
+        <button type="button" data-speed="0.5">½×</button>
         <button type="button" data-speed="1">1×</button>
         <button type="button" data-speed="2">2×</button>
         <button type="button" data-speed="4">4×</button>
@@ -5816,6 +5886,8 @@ export class UI {
       bar.querySelector('#replay-seed').onclick = () => this.cb.onReplaySeed?.();
       bar.querySelector('#replay-exit').onclick = () => this.cb.onReplayExit?.();
     }
+    bar.querySelector('#watch-captain')?.remove();
+    this._replayCaptain = replayCaptain(bar, state, step=>this.cb.onReplayCast?.(step));
     bar.classList.remove('hidden');
     this.setReplayBar(state);
   }
@@ -5823,13 +5895,16 @@ export class UI {
   setReplayBar(state) {
     const bar = this.root.querySelector('#replaybar');
     if (!bar || !state) return;
-    bar.querySelector('#replay-play').textContent = state.seeking ? '…' : (state.paused ? 'Play' : 'Pause');
+    this._replayCaptain?.(state);
+    const play = bar.querySelector('#replay-play');
+    const label = state.seeking ? '…' : state.finished ? 'Replay' : state.paused ? 'Play' : 'Pause';
+    if (play.textContent !== label) play.textContent = label;
     for (const button of bar.querySelectorAll('[data-speed]')) {
       button.classList.toggle('sel', Number(button.dataset.speed) === state.speed);
     }
     const scrub = bar.querySelector('#replay-scrub');
     scrub.max = String(Math.max(1, state.frames | 0));
-    if (document.activeElement !== scrub) scrub.value = String(state.step | 0);
+    if (!scrub.matches(':active')) scrub.value = String(state.step | 0);
     bar.querySelector('#replay-time').textContent = state.label || '';
     const follow = bar.querySelector('#replay-follow');
     follow.textContent = state.follow ? 'Follow leader' : 'Free camera';
@@ -5838,6 +5913,8 @@ export class UI {
   }
 
   hideReplayBar() {
+    this._replayCaptain = null;
+    this.root.querySelector('#watch-captain')?.remove();
     this.root.classList.remove('replay-view');
     this.root.querySelector('#replaybar')?.classList.add('hidden');
   }
@@ -5968,6 +6045,7 @@ export class UI {
       </div>`;
     this._showScreen('results');
     this.setEndRewards(extra);
+    if (game?.conquest) bindFieldReport(ov);
     ov.querySelector('#b-restart').onclick = () => this.cb.onRestart();
     const clear = ov.querySelector('#b-clear-career');
     if (clear) clear.onclick = () => {

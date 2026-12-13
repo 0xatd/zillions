@@ -899,6 +899,9 @@ export class GameMap extends TerrainField {
     const groupOK = new Map();
     const wholeGroup = (s) => {
       if (!s.g) return true;
+      // Briarford's two outlying capture circles occupy the open frontier.
+      // A decorative ruin here would look like cover and hide small units.
+      if (this.theme?.conquest && s.g.startsWith('ruin')) return false;
       if (!groupOK.has(s.g)) groupOK.set(s.g, propClear(this, s.gx, s.gz, { radius: s.gr, road: 0.3, wall: 1.2 }));
       return groupOK.get(s.g);
     };

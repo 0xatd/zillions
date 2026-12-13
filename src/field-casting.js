@@ -1,5 +1,6 @@
 import { heroAbility, abilityCooldown } from './hero-abilities.js';
-import { spellManaCost } from './hero-spells.js';
+import { approachPoint } from './cast-approach.js';
+import { combatTarget, spellManaCost, spellTarget, tauntTarget } from './hero-spells.js';
 import { unitBuffMod } from './combat-buffs.js';
 
 // Keys affect keyboard shortcuts only. Clicking or tapping a spell still
@@ -19,16 +20,60 @@ export function isQuickCast(hero, slot) {
   return remembered.get(key);
 }
 
-export function castBarrier(hero, slot) {
+// Accept inputs up to four simulation ticks early. Stun, movement, aim,
+// mana and vision checks are never relaxed. This is a local input, so only
+// the eventual ordinary cast is sent to peers or recorded in a replay.
+export const CAST_AHEAD = 4 / 30 + 1e-6;
+
+export function castWait(hero, slot) {
+  const charge = hero.spells?.charges?.[slot];
+  return Math.max(abilityCooldown(hero,slot), charge?.count === 0 ? charge.t : 0);
+}
+
+export function recheckCast(game, hero, request, now) {
+  const { cmd, actor, at, until } = request;
+  if (hero !== actor || hero.dead || game.over || game.time < at ||
+      game.time - at > CAST_AHEAD + .12 || now > until) return false;
+  const ability = heroAbility(hero.def,cmd.slot);
+  if (!ability || castBarrier(hero,cmd.slot,CAST_AHEAD,game)) return false;
+  if (castWait(hero,cmd.slot) > 0) return null;
+  if (targeted(ability)) {
+    const target = spellTarget(game,hero,ability,cmd);
+    if (!target && cmd.stepIn) {
+      const point = ability.target === 'point' ? cmd : combatTarget(game,hero,cmd.id);
+      return !!approachPoint(game,hero,ability,point);
+    }
+    if (!target || (ability.target === 'enemy' && target.weaveT > 0)) return false;
+  }
+  return true;
+}
+
+// Match Game.castAbility on the same tick. In particular, a dead taunter
+// releases control even if the old status is still counting down.
+export function castRestriction(hero, ab, game) {
+  if (!ab || ab.passive) return null;
+  if (hero.spellBuffs) {
+    if (unitBuffMod(hero, 'stun')) return { label:'Stun', reason:'Stunned. Wait before casting.' };
+    if (game?.conquest ? tauntTarget(game, hero) : unitBuffMod(hero, 'taunt'))
+      return { label:'Taunt', reason:'Taunted. Wait before casting.' };
+    if ((ab.spell === 'stride' || ab.spell === 'redeploy' || ab.cast === 'grenade') && unitBuffMod(hero,'root'))
+      return { label:'Root', reason:'Rooted. Wait before moving.' };
+  }
+  if (hero.dodgeT > 0 && (ab.spell === 'stride' || (ab.cast === 'grenade' && hero.def.abilities)))
+    return { label:'Roll', reason:'Finish your roll first.' };
+  if (ab.channel && (hero.mx || hero.mz || hero.dodgeT > 0))
+    return { label:'Stop', reason:'Stand still to channel ' + ab.name + '.' };
+  return null;
+}
+
+export function castBarrier(hero, slot, ahead = 0, game) {
   const ab = heroAbility(hero.def,slot);
   if (!ab || ab.passive) return '';
-  if (unitBuffMod(hero, 'stun')) return 'Stunned. Wait before casting.';
-  if (unitBuffMod(hero, 'taunt')) return 'Taunted. Wait before casting.';
-  if (ab.spell === 'stride' && hero.dodgeT > 0) return 'Finish your roll first.';
-  if (ab.channel && (hero.mx || hero.mz || hero.dodgeT > 0)) return 'Stand still to channel ' + ab.name + '.';
+  const block = castRestriction(hero, ab, game);
+  if (block) return block.reason;
   const cd = abilityCooldown(hero, slot), charge = hero.spells?.charges?.[slot];
-  if (cd > 0) return ab.name + ' ready in ' + Math.ceil(cd) + 's.';
-  if (charge?.count === 0) return 'Next charge in ' + Math.ceil(charge.t) + 's.';
+  if (cd > ahead) return ab.name + ' ready in ' + Math.ceil(cd) + 's.';
+  if (charge?.count === 0 && !(charge.t > 0 && charge.t <= ahead)) return 'Next charge in ' + Math.ceil(charge.t) + 's.';
   const short = spellManaCost(hero,slot) - (hero.spells?.mana ?? hero.def.mana ?? 0);
   if (short > 0) return 'Need ' + Math.ceil(short) + ' more mana.';
   return '';

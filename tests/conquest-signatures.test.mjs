@@ -152,3 +152,23 @@ test('four live signatures, move, hold and stop reproduce through a save and a s
   assert.equal(result.status,'verified');
   assert.equal(result.hash,stateHash(g));
 });
+
+test('Weave cues identify the caster and each contact without marking an evaded target', () => {
+  for (const dodged of [false,true]) {
+    const {g,hero,rival,troop,guard} = close('danny');
+    if (dodged) rival.dodgeT = rival.dodgeIT = .1;
+    cast(g);
+    g._updateHeroOne(hero,SIM_DT);
+    rival.dodgeT = rival.dodgeIT = 0;
+    g._updateHeroOne(hero,SIM_DT);
+    const hits = g.events.filter(e => e.type === 'weavehit');
+    const targets = dodged ? [troop,guard] : [rival,troop,guard];
+    assert.equal(hits.length, targets.length);
+    for (const target of targets) {
+      assert.deepEqual(hits.find(e => e.targetId === target.id), {
+        type:'weavehit', heroId:hero.id, heroKey:'danny', slot:0, abilityKey:'weave',
+        targetId:target.id, x:target.x, z:target.z,
+      });
+    }
+  }
+});

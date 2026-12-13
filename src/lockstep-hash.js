@@ -1,5 +1,6 @@
 import { BATTLE_VERSION, DAILY_SIM_VERSION } from './battle-versions.js';
 import { abilityCooldowns } from './hero-abilities.js';
+import { simulationCoordinate } from './simulation-coordinate.js';
 // The lockstep state hash.
 //
 // Every peer computes this over its own simulation each window and compares.
@@ -35,6 +36,14 @@ import { EQUIP_SLOTS, MOD_KEYS, hashString } from './items.js';
 // A protocol-54 peer still finishes work on a timer, so it cannot share a room.
 export const SIM_HASH_SALT = BATTLE_VERSION;
 
+// Computers aim at moving units, whose last coordinate bit can differ
+// across engines. Compare those points and the paths derived from them
+// on the movement grid. Keep every human spell order and timer exact.
+const pathKeys = new Set(['x', 'z', 'dx', 'dz', 'endX', 'endZ', 'remaining']);
+function fieldPath(key, value) {
+  return typeof value === 'number' && pathKeys.has(key) ? simulationCoordinate(value) : value;
+}
+
 export function stateHash(g) {
   const salt = g.mode === 'daily' ? DAILY_SIM_VERSION : SIM_HASH_SALT;
   let h = (7 * 31 + salt) | 0;
@@ -45,20 +54,47 @@ export function stateHash(g) {
   if (g.computerSeats && Object.keys(g.computerSeats).length) h = (h * 31 + hashString(JSON.stringify(g.computerSeats))) | 0;
   if(g.castleRelations)h=(h*31+hashString(JSON.stringify([g.castleRelations,g.heroes.map(u=>u.raidSeat!=null?[u.raidSeat,u.raidSite??null]:null)])))|0;
   if (g.conquest) {
+    h = (h * 31 + (g.steps | 0)) | 0; // post skirmishes and guard ties
     h = (h * 31 + g.nextId) | 0;
     h = (h * 31 + hashString(JSON.stringify(g.conquest))) | 0;
     // A pending siege shot uses the structure id, independent of its plot.
     for (const b of g.buildings) h = (h * 31 + b.id) | 0;
-    h = (h * 31 + hashString(JSON.stringify(g.brews.map(b=>[b.ownerSeat,b.x,b.z,b.r,b.t,b.slow,b.tickT])))) | 0;
+    // Brew centers inherit the caster's position, even for human seats.
+    h = (h * 31 + hashString(JSON.stringify(g.brews.map(b => [
+      b.ownerSeat, simulationCoordinate(b.x), simulationCoordinate(b.z), b.r, b.t, b.slow, b.tickT,
+    ])))) | 0;
     for (const hero of g.heroes) h = (h * 31 + hashString(JSON.stringify([
       hero.weaveT || 0, hero.weaveDmg || 0, hero.weaveHits, hero.fortifyT, hero.fortifyArmor, hero.fortifyThorns,
     ]))) | 0;
+    // The next hostile aura pulse determines both troop damage and leech.
+    for (const hero of g.heroes) if (hero._auraT) h = (h * 31 + hashString(hero.id + ':' + hero._auraT)) | 0;
+    // A held sprint changes the first step after a roll, even before
+    // the captain's position can reveal a missing release command.
+    for (const hero of g.heroes) if (hero.sprint) h = (h * 31 + hero.id) | 0;
+    // The active protection window and roll travel have separate clocks.
+    // Round the normalized direction to ignore Math.hypot's last bit.
+    for (const hero of g.heroes) if (hero.dodgeCd > 0 || hero.dodgeT > 0) {
+      h = (h * 31 + hashString(JSON.stringify([hero.id, hero.dodgeT, hero.dodgeIT, hero.dodgeCd,
+        Math.round(hero.dodgeX * 1e9), Math.round(hero.dodgeZ * 1e9)]))) | 0;
+    }
     // Battle Hunger ends on the target's next kill. Heroes retain that
     // counter across revives even while absent from the active units list.
     for (const u of g.heroes) if (u.killCount) h = (h * 31 + hashString(u.id + ':' + u.killCount)) | 0;
+    // Shields persist outside the current aura and absorb future damage.
+    // Heroes can leave the active unit list temporarily during a respawn.
+    for (const hero of g.heroes) if (hero.shieldHp) h = (h * 31 + hashString(hero.id + ':' + Math.round(hero.shieldHp * 1024))) | 0;
+    for (const z of g.zombies) if (z.dead) h = (h * 31 + z.id) | 0;
     for (const u of g.units) {
+      if (u.dead) h = (h * 31 + u.id) | 0;
+      if (!u.hero && u.shieldHp) h = (h * 31 + hashString(u.id + ':' + Math.round(u.shieldHp * 1024))) | 0;
       if (u.auraArmor) h = (h * 31 + Math.round(u.auraArmor * 10000)) | 0;
       if (u.hero && u.hasteMult > 1) h = (h * 31 + hashString(JSON.stringify([u.hasteT, u.hasteMult]))) | 0;
+      // Recasting replaces one captain's helpers. Scouts and spirits also
+      // have their own expiry and per-rank stats, independent of the owner.
+      if (u.temp && u.ownerHeroId != null) h = (h * 31 + hashString(JSON.stringify([
+        u.key, u.ownerHeroId, Math.round(u.expireT * 1024), u.def.hp, u.def.dmg, u.def.range,
+        u.def.rof, u.def.speed, u.squadId, u.squadIndex, u.squadSize,
+      ]))) | 0;
       if (u.conquestPost === -1) h = (h * 31 + Math.round(u.expireT * 1024)) | 0;
       if (!u.hero && u.killCount) h = (h * 31 + hashString(u.id + ':' + u.killCount)) | 0;
       for (const value of [u.id, u.x, u.z, u.hp, u.cooldown, u.conquestPost ?? -1]) {
@@ -118,6 +154,7 @@ export function stateHash(g) {
   h = (h * 31 + g.stats.kills) | 0;
   for (const enemy of g.zombies) {
     for (const value of [enemy.hp,enemy.stunT||0,enemy.slowT||0,enemy.slowMul??1,enemy.killCount||0,enemy.state??0,enemy.targetU?.id||0]) h=(h*31+Math.round(value*1000))|0;
+    if (enemy.fieldSlows) h = (h * 31 + hashString(JSON.stringify(enemy.fieldSlows))) | 0;
     const w=enemy.windup;
     if(w) {
       h=(h*31+hashString(w.kind))|0;
@@ -152,7 +189,16 @@ export function stateHash(g) {
       hr.heroKills, hr.heroAssists, hr.heroDeaths, hr.heroHits, hr.heroRewardStep, hr.xp, hr.reviveT,
     ]))) | 0;
     if(hr.spellBuffs)h=(h*31+hashString(JSON.stringify(hr.spellBuffs)))|0;
-    if (hr.spells) h = (h * 31 + hashString(JSON.stringify(hr.spells))) | 0;
+    if (hr.spells) {
+      const computer = g.conquest && g.computerSeats?.[g.heroes.indexOf(hr)];
+      // Only the distance walked is derived from moving coordinates.
+      // A person's ground point, target, deadline and slot stay exact.
+      const walk = g.conquest && hr.spells.approach;
+      const spells = walk ? {
+        ...hr.spells, approach: { ...walk, left: simulationCoordinate(walk.left) },
+      } : hr.spells;
+      h = (h * 31 + hashString(JSON.stringify(spells, computer ? fieldPath : null))) | 0;
+    }
     for (const cd of abilityCooldowns(hr)) h = (h * 31 + Math.round(cd * 1000)) | 0;
     h=(h*31+(hr.focusId??0))|0;
     h=(h*31+hashString(JSON.stringify([hr.orderKind,!!hr.moving,hr.mx||0,hr.mz||0,hr.attack||null,hr.attackShots||[],hr.attackRecovery||0,hr.attackSerial||0,hr.cooldown])))|0;

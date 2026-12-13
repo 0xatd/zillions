@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { CONQUEST_ID, levelById, SIM_DT } from '../src/config.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
+import { tickUnitBuffs, unitBuffMod } from '../src/combat-buffs.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { pushLaneDuel } from '../src/lane-rival.js';
 
@@ -111,4 +112,81 @@ test('leaving Warding Field before the next shot agrees across a JSON restore', 
     if (!i) assert.equal(troop.cooldown, 1 / troop.def.rof);
     assert.equal(stateHash(g),stateHash(copy));
   }
+});
+
+test('Heavy Gravity catches visible rival troops and guards without slowing captains or allies', () => {
+  const g = field('scott'), [h, , foe] = g.heroes;
+  g.units = [...g.heroes];
+  const guard = g.zombies[0];
+  g.zombies = [guard];
+  Object.assign(guard, { x:27, z:40 });
+  const near = g._spawnUnit('soldier',27,40,null,2);
+  const ally = g._spawnUnit('soldier',27,40,null,1);
+  const edge = g._spawnUnit('ranger',32,40,null,3);
+  const concealed = g._spawnUnit('soldier',27,40,null,3);
+  concealed.weaveT = 1;
+  g._updateAuras(SIM_DT);
+  assert.equal(unitBuffMod(near,'speed'), .65 - 1);
+  assert.equal(guard.slowMul, .65);
+  assert.equal(h.auraEnemies, 2);
+  for (const unit of [foe, ally, edge, concealed]) assert.equal(unitBuffMod(unit,'speed'), 0);
+  h.upgrades.aura = 3;
+  for (let i = 0; i < 9; i++) g._updateAuras(SIM_DT);
+  const speed = g.heroAuraEffect(h).slow;
+  assert.equal(guard.slowMul, speed);
+  assert.equal(unitBuffMod(edge,'speed'), speed - 1);
+  tickUnitBuffs(edge, .61);
+  assert.equal(unitBuffMod(edge,'speed'), 0);
+});
+
+test('Daniel drains nearby soldiers on the guard clock with healing capped at three targets', () => {
+  const g = field('danny'), [h, , rival] = g.heroes;
+  g.units = [...g.heroes];
+  g.zombies = [];
+  h.hp = 25;
+  const foes = Array.from({length:6}, () => g._spawnUnit('soldier',27,40,null,2));
+  const ally = g._spawnUnit('soldier',27,40,null,1);
+  const distant = g._spawnUnit('soldier',33,40,null,2);
+  for (let i = 0; i < 90; i++) g._updateAuras(SIM_DT);
+  for (const unit of foes) assert.equal(unit.hp, unit.maxHp - 15);
+  for (const unit of [rival, ally, distant]) assert.equal(unit.hp, unit.maxHp);
+  assert.equal(h.hp, 25 + 3 * 15 * .5);
+  h.weaveT = 2;
+  for (let i = 0; i < 15; i++) g._updateAuras(SIM_DT);
+  assert.equal(h.auraEnemies, 0);
+  assert.equal(h.hp, 25 + 3 * 15 * .5);
+  for (const unit of foes) {
+    assert.equal(unit.hp, unit.maxHp - 15);
+    assert.equal(unit.auraSources.length, 0);
+  }
+});
+
+test('a shield or overkill cannot give Daniel extra health, and a saved pulse retains its deadline', () => {
+  const g = field('danny'), h = g.hero;
+  g.units = [...g.heroes];
+  g.zombies = [];
+  h.hp = 25;
+  const shielded = g._spawnUnit('soldier',27,40,null,2);
+  shielded.shieldHp = 3;
+  const weak = g._spawnUnit('soldier',27,40,null,2);
+  weak.hp = .5;
+  g._updateAuras(SIM_DT);
+  assert.equal(h.hp, 25.25);
+  assert.equal(shielded.hp, shielded.maxHp);
+  assert.equal(shielded.shieldHp, 1.5);
+  assert.ok(weak.dead);
+  g.units = g.units.filter(u => !u.dead);
+  const copy = field('danny', JSON.parse(JSON.stringify(g.snapshot())));
+  assert.equal(stateHash(g), stateHash(copy));
+  copy.hero._auraT += SIM_DT;
+  assert.notEqual(stateHash(g), stateHash(copy));
+  copy.hero._auraT = h._auraT;
+  for (const match of [g, copy]) {
+    for (let i = 0; i < 9; i++) match._updateAuras(SIM_DT);
+    assert.equal(match.hero.hp, 25.25);
+    assert.equal(match.units.find(u => u.id === shielded.id).shieldHp, 0);
+    for (let i = 0; i < 9; i++) match._updateAuras(SIM_DT);
+    assert.equal(match.hero.hp, 26);
+  }
+  assert.equal(stateHash(g), stateHash(copy));
 });

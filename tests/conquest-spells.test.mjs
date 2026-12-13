@@ -16,6 +16,7 @@ function arena(key, rival = 'sven', snap = null) {
     for (const [seat, h] of g.heroes.entries()) {
       h.x = [30, 29, 31, 32][seat];
       h.z = 44;
+      g.addXp(h, 450); // Exercise complete skill sets at level 4.
       spellState(h);
     }
   }

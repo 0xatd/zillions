@@ -14,7 +14,8 @@
 // 61: Conquest, targeted rival attacks, takedowns, assists and paired scout starts.
 // 62: Briarford field skills, timed Keep attacks, field orders and separate
 // army rallies and calls. Older clients lack the new command and seat rules.
-export const BATTLE_VERSION = 62;
+// 63: six new heroes and their active effects, charges and combat commands.
+export const BATTLE_VERSION = 63;
 
 // 47: crew jobs and approved ground change the Daily Siege simulation.
 // A replay from 46 does not reproduce this simulation.

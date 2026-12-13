@@ -141,6 +141,7 @@ test('Restored controller metadata recreates the same replay and rematch lineup'
   const restored = start(snapshot.heroKeys, snapshot);
   assert.deepEqual(restored.heroSetups, g.heroSetups);
   assert.deepEqual(start(restored.heroSetups).computerSeats, g.computerSeats);
+  assert.ok(!restored.messages.some(m => m.text.includes('city stands')), 'rejoining should not show a siege message');
 });
 
 test('An invited ally can call a post but cannot redirect the host, buy their camp or switch sides', () => {
@@ -189,8 +190,11 @@ test('Changing difficulty scales opponents and leaves the allied reserve dependa
 });
 
 test('The selected difficulty teaches both teams to spend mana on support and control', () => {
-  for (const [difficulty, level, secondary] of [
-    ['casual', 2, false], ['normal', 1, false], ['normal', 2, true], ['brutal', 1, true],
+  // Tiger has four active skills and starts with two. Draco gains his
+  // second action at level 2 even on Brutal.
+  for (const [difficulty, level, slots] of [
+    ['casual', 2, [0, 0]], ['normal', 1, [0, 0]], ['normal', 2, [1, 1]],
+    ['brutal', 1, [0, 1]], ['brutal', 2, [1, 1]],
   ]) {
     const g = start(['sniper', { k: 'draco', computer: difficulty }], null, difficulty);
     assert.deepEqual(g.computerSeats, { 1: difficulty, 2: difficulty, 3: difficulty });
@@ -207,7 +211,7 @@ test('The selected difficulty teaches both teams to spend mana on support and co
       const hero = g.heroes[seat];
       commandLaneComputer(g, seat);
       const spell = hero.spells.effects[0];
-      assert.equal(spell.slot, Number(secondary));
+      assert.equal(spell.slot, slots[seat - 1]);
       assert.ok(hero.spells.mana < hero.def.mana);
       hero.spells.mana = 0;
       for (let i = 0; i < 8; i++) commandLaneComputer(g, seat);
@@ -306,7 +310,10 @@ test('A Brutal pair splits a comeback and punishes a stationary rival', () => {
   target.x = caster.x - 5;
   target.z = caster.z;
   commandLaneComputer(g, 2);
-  const burst = caster.spells.effects[0];
+  assert.equal(caster.spells.effects[0].slot, 1);
+  g.addXp(caster, 450);
+  commandLaneComputer(g, 2);
+  const burst = caster.spells.effects[1];
   assert.equal(burst.slot, 3);
   assert.deepEqual([burst.x, burst.z], [target.x, target.z]);
 });
@@ -385,4 +392,24 @@ test('Brutal clears the last hostile post before a siege and closes the gap unde
   advanceConquest(g, CAPTURE_SECONDS);
   commandLaneComputer(g, 2);
   assert.equal(hero.raidSeat, 0);
+});
+
+test('the Crossroads brute pays gold and XP without adding hidden siege equipment', () => {
+  const game = start('scott'), h = game.hero;
+  const brute = game.zombies.find(z => z.type === 'brute');
+  Object.assign(h,{ x:brute.x, z:brute.z-1 });
+  game.rng = () => .01; // Forces the siege loot roll below six percent.
+  game.damageZombie(brute,10000,h.x,h.z,null,null,true,h);
+  assert.equal(brute.dead,true);
+  assert.ok(game.coins.length > 0);
+  assert.ok(h.xp > 0);
+  assert.deepEqual(game.loot,[]);
+  assert.ok(!game.events.some(e=>e.type==='lootdrop'));
+});
+
+test('Cairn sees one rank label when he upgrades Earthfall', () => {
+  const game = start('scott');
+  game.addXp(game.hero,450);
+  game.upgradeHero(0,'ult');
+  assert.equal(game.messages.at(-1).text,'Earthfall · Rank 1');
 });

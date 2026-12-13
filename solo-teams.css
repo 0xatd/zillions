@@ -1,0 +1,108 @@
+#a-solo-row { display:grid; grid-template-columns:minmax(0,1fr) 30%; gap:6px }
+#screen-account #a-teams {
+  display:grid; justify-items:center; align-content:center; gap:2px;
+  font:700 14px/1.1 var(--font-display); color:#e9dcc0; min-height:0;
+  min-width:0; padding:2px; border-color:#816f51;
+}
+#screen-account #a-teams:hover { background:#254950; border-color:#e7c284 }
+#a-teams .team-mini { display:flex; align-items:center; gap:2px; color:#84a7a9; font-size:12px; min-width:0 }
+#a-teams .hero-medallion { width:clamp(16px,2.4dvh,23px); border-radius:2px; box-sizing:border-box; border-color:#d16556 }
+#a-teams .hero-medallion:first-child { border-color:#72ddc5 }
+@media (max-height:470px),(max-width:345px) { #a-teams .team-mini {display:none} }
+
+#hero-teams {
+  padding:0; width:min(890px,96vw); max-width:98vw;
+  max-height:96dvh; min-height:0; box-sizing:border-box; margin:auto;
+  color:#fff0ce; border:1px solid #af8c5a; border-radius:10px;
+  background:linear-gradient(135deg,#18343bfa,#091823f7 60%),url('assets/menu/hero-hall.webp') center/cover;
+  font:600 16px/1.15 var(--font-display); pointer-events:auto;
+  box-shadow:0 30px 80px #020b11e6;
+}
+#hero-teams[open] { display:flex; flex-direction:column }
+#hero-teams::backdrop { background:#020f19df }
+#hero-teams :is(button,select) {
+  font:inherit; border:1px solid #47636a; color:#e2eff0; background:#102930;
+  border-radius:5px; cursor:pointer; min-width:0; padding:6px 10px;
+}
+#hero-teams :is(button,select):focus-visible { outline:2px solid white; outline-offset:1px }
+#hero-teams :is(button:hover,button[aria-pressed=true]) {
+  border-color:#ffdb88; color:#fff2ca; background:#21494b;
+}
+#hero-teams :is(header,footer) {
+  display:flex; flex-shrink:0; align-items:center; justify-content:space-between;
+  gap:12px; background:#07181bd4; padding:12px 22px;
+}
+#hero-teams header { border-bottom:1px solid #b695585e }
+#hero-teams header small { color:#d7b879; font-size:12px; letter-spacing:.2em }
+#hero-teams h2 { font:normal clamp(24px,4dvh,36px)/1.15 Georgia,serif; margin:0 }
+#hero-teams footer { border-top:1px solid #b695585e }
+#hero-teams #teams-save {
+  padding:10px 25px; flex-shrink:0; font-size:20px; color:#251707;
+  background:linear-gradient(#ffe5ae,#d2a966); border-color:#ffe3a7;
+}
+#hero-teams #teams-save:hover { filter:brightness(1.12) }
+#hero-teams .teams-content { overflow:auto; min-height:0; padding:14px 22px 20px; overscroll-behavior:contain }
+.teams-config { display:flex; align-items:center; gap:10px; margin-bottom:14px }
+.teams-config label { font-size:15px; color:#b7cccc }
+#hero-teams #teams-clash { background:#07181b; flex:1; max-width:270px }
+#teams-shuffle { margin-left:auto }
+#teams-seats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px }
+#hero-teams #teams-seats button {
+  display:grid; gap:2px 9px; grid-template-columns:42% minmax(0,1fr); align-items:center;
+  grid-template-rows:1fr auto 1fr; text-align:left; padding:8px;
+  background:linear-gradient(110deg,#11373b,#14303a 75%); color:#f7f3e5;
+}
+#hero-teams #teams-seats [data-seat="1"] { margin-right:7px }
+#hero-teams #teams-seats [data-seat="2"] { margin-left:7px }
+#hero-teams #teams-seats button:nth-child(n+3) { background:linear-gradient(110deg,#442e37,#211d29) }
+#hero-teams #teams-seats button[aria-pressed=true] { border-color:#ffdd91; box-shadow:0 0 0 1px #f8ca80,0 0 14px #ffd68f30 }
+#teams-seats .hero-medallion { width:100%; grid-area:1/1/4/2; box-sizing:border-box }
+#teams-seats b { font-size:20px }
+#teams-seats small { color:#99e2d7; align-self:end; font-size:14px }
+#teams-seats button:nth-child(n+3) small { color:#ffa097 }
+#teams-seats .role { color:#c0cbcf; align-self:start; font-size:14px }
+#teams-plan,#teams-info { font:500 14px/1.35 system-ui,sans-serif; color:#dfebeb }
+#teams-plan { color:#e9d4a3; margin:14px auto; text-align:center }
+#teams-pool { display:grid; grid-template-columns:repeat(10,minmax(0,1fr)); gap:8px }
+#hero-teams #teams-pool button { position:relative; padding:2px 2px 4px; font-size:15px; text-align:center }
+#teams-pool .hero-medallion { display:block; width:100%; box-sizing:border-box; margin-bottom:3px; border:0; border-radius:3px }
+#teams-pool [data-taken]::before {
+  position:absolute; top:0; left:0; background:#093335f5; color:#befff3;
+  padding:2px 4px; border-radius:4px 0; font-size:13px; content:attr(data-taken);
+}
+#teams-pool [data-taken^="Rival"]::before { color:#ffd2c9; background:#491623f5 }
+@media(max-width:850px) {
+  #hero-teams #teams-seats button { grid-template-columns:1fr; grid-template-rows:auto auto auto; justify-items:center; padding:5px 2px }
+  #teams-seats .hero-medallion { grid-area:2/1; width:min(100%,67px) }
+  #teams-seats .role { display:none }
+  #teams-seats b { font-size:15px }
+  #teams-seats {gap:4px}
+  #teams-pool {grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+  #hero-teams .teams-content {padding:10px}
+  #hero-teams :is(header,footer) {padding:9px 10px}
+  #hero-teams #teams-save {padding:9px 11px;font-size:17px}
+  #teams-plan,#teams-info {font-size:12px}
+}
+@media(max-width:540px) {
+  #hero-teams #teams-seats button[data-seat] {margin:0}
+  #teams-clash {width:100px}
+  #teams-pool {gap:4px}
+  #hero-teams #teams-pool button {font-size:12px}
+  #hero-teams .teams-config label,#hero-teams header small {display:none}
+  #hero-teams .teams-config {margin-bottom:8px}
+  #hero-teams #teams-plan {margin:8px 0}
+  #teams-info {max-height:65px; overflow:auto}
+}
+@media(max-height:530px) and (min-width:541px) {
+  #hero-teams header small,#teams-seats .hero-medallion,#hero-teams #teams-pool button .hero-medallion+span {display:none}
+  #hero-teams :is(header,footer) {padding:5px 10px}
+  #teams-pool {grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}
+  #hero-teams .teams-content {padding:6px 10px}
+  #hero-teams .teams-config {margin-bottom:6px}
+  #hero-teams #teams-seats button {display:flex; justify-content:center; flex-wrap:wrap; padding:5px}
+  #teams-seats .role {display:none}
+  #teams-seats b {font-size:15px}
+  #teams-plan {margin:5px}
+  #teams-info {font-size:12px}
+  #hero-teams #teams-save {font-size:16px;padding:7px 12px}
+}

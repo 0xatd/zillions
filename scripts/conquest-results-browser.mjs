@@ -50,6 +50,9 @@ async function finish(page, seat) {
     game.heroes[0].heroAssists = 1;
     game.conquest.captures = [2, 1];
     game.conquest.reinforcements = [8, 2];
+    Object.assign(game.conquest.contributions[0],{damage:1543,healing:93.56,captures:2});
+    Object.assign(game.conquest.contributions[1],{damage:284,healing:4142,shields:160,captures:1});
+    Object.assign(game.conquest.contributions[2],{damage:2421,healing:283,captures:1});
     game._damageBuilding(game.hqFor(i), 99999);
     game.update(1/30);
     __app._consumeEvents();
@@ -93,6 +96,26 @@ try {
     assert.ok(await host.locator('.conquest-results').evaluate(e =>
       e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1), 'overflow ' + width);
   }
+  for (const [width,height] of [[1366,768],[844,390],[568,320],[320,568],[390,844]]) {
+    await host.setViewportSize({ width,height });
+    await host.click('#b-field-report');
+    await host.waitForSelector('#field-report[open]');
+    for (const [key,total] of [['damage','1,543'],['captures','2'],['shields','0'],['healing','94']]) {
+      await host.click('[data-measure="'+key+'"]');
+      assert.equal(await host.locator('#field-report section:visible .compare-hero strong').first().textContent(),total);
+      assert.equal(await host.locator('#field-report section:visible .compare-hero').count(),4);
+      const tracks = await host.locator('#field-report section:visible .compare-track').evaluateAll(list=>
+        list.map(el=>el.getBoundingClientRect().width));
+      assert.ok(Math.min(...tracks)>80 && Math.max(...tracks)-Math.min(...tracks)<1,'chart scale '+width);
+      assert.equal(await host.locator('#field-report section:visible .hero-medallion:visible').count(),4);
+      assert.ok(await host.locator('#field-report').evaluate(el=>el.scrollHeight <= el.clientHeight+1
+        && el.scrollWidth <= el.clientWidth+1),'comparison overflow '+width+' '+key);
+    }
+    await shot(host, 'stats-'+width);
+    if (width===568) await host.keyboard.press('Escape');
+    else await host.click('#report-close');
+    assert.equal(await host.locator('#field-report[open]').count(),0);
+  }
   assert.match(await host.locator('.conquest-career summary').textContent(), /1 of 1 won.*First victory/);
   await host.locator('.conquest-career summary').click();
   assert.match(await host.locator('.conquest-career').innerText(), /2 captures.*8 troops/);
@@ -110,7 +133,7 @@ try {
   await shot(host, 'loss');
   await host.click('#b-restart');
   await title(host);
-  assert.match(await host.locator('#a-career').innerText(), /Tynor.*1 of 2 won/);
+  assert.match(await host.locator('#a-career').innerText(), /Lorn.*1 of 2 won/);
   await shot(host, 'title');
   await host.selectOption('#a-hero', 'draco');
   assert.equal(await host.locator('#a-career').count(), 0);
@@ -176,8 +199,14 @@ try {
     await Promise.all(pages.map(page => page.waitForFunction(() => window.__app?._shareLobby
       && !__app.game && !__app._shareLobby.started)));
     await guest.getByText(/You're in as /).waitFor();
-    assert.notEqual(await guest.evaluate(() => __app._shareSession), session);
+    const joined = await guest.evaluate(() => __app._shareSession);
+    assert.notEqual(joined, session);
+    // A guest can see the published invite while the reloaded host is
+    // still setting up the room. Check readiness for that guest session.
+    await host.waitForFunction(id => window.__app?._shareLobby?.seats.some(s => !s.host && s.session === id)
+      && document.querySelector('#share-url'), joined);
     assert.ok(await host.locator('#s-start').isDisabled());
+    assert.ok(await host.evaluate(() => __app._shareLobby.seats.every(s => s.host || !s.ready)));
     assert.deepEqual(await start(), first);
     console.log('Same room, lineup, new session and new Ready passed.');
     await Promise.all(pages.map(page => finish(page, 0)));

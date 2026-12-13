@@ -39,6 +39,8 @@ export const MARINE_HERO_ART_TIER = Object.freeze({
   lina: 3, // not in MARINE_HERO_NAMES: no GLB, procedural stand-in on the field
   axe: 3, // not in MARINE_HERO_NAMES: no GLB, procedural stand-in on the field
   sven: 3, // not in MARINE_HERO_NAMES: no GLB, procedural stand-in on the field
+  // These six use their original articulated field models in every mode.
+  rowan: 2, iska: 2, corvin: 2, torren: 2, vesper: 2, kesh: 2,
 });
 
 // A hero missing from the table (a future roster entry with no art record
