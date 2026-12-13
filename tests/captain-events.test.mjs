@@ -186,3 +186,26 @@ test('personal healing reports the capped health restored without emitting a sec
     assert.deepEqual(cues[0].recipients, [{ id:h.id, x:30, z:40, heal:1 }], key);
   }
 });
+
+test('field pulses count each beat once across a save even without an enemy in range', () => {
+  for (const [key, type, total] of [
+    ['rowan', 'mend', 5], ['iska', 'groundstrike', 4], ['vesper', 'mend', 4],
+    ['kesh', 'groundstrike', 5], ['turtle', 'groundstrike', 6],
+  ]) {
+    const g = arena(key);
+    g.units = [...g.heroes];
+    g.zombies = [];
+    Object.assign(g.heroes[2], { x:55, z:40 });
+    g.exec({ t:'cast', p:0, slot:2, x:30, z:40 });
+    const cues = game => game.events.filter(e => e.type === type && e.slot === 2 && e.heroId === game.hero.id);
+    for (let i = 0; i < 16; i++) updateSpells(g, g.hero, SIM_DT);
+    assert.deepEqual(cues(g).map(e => [e.pulse, e.total]), [[1, total]], key);
+    const copy = arena(key, JSON.parse(JSON.stringify(g.snapshot())));
+    for (const match of [g, copy]) {
+      match.events.length = 0;
+      for (let i = 0; i < total * 30; i++) updateSpells(match, match.hero, SIM_DT);
+      assert.deepEqual(cues(match).map(e => [e.pulse, e.total]),
+        Array.from({ length:total - 1 }, (_, i) => [i + 2, total]), key);
+    }
+  }
+});
