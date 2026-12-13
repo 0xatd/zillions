@@ -87,7 +87,7 @@ function roomToGame(row) {
   const hasRoster = Array.isArray(row.room_players);
   const players = row.room_players || [];
   const metadata = row.metadata || {};
-  return {
+  const game = {
     id: row.id,
     name: row.name,
     host_id: row.host_user_id,
@@ -100,7 +100,6 @@ function roomToGame(row) {
     metadata,
     protocol_version: Number(metadata.protocolVersion || 0),
     client_version: String(metadata.clientVersion || 'legacy'),
-    protocol_compatible: roomCompatibility(row).compatible,
     difficulty: row.difficulty || 'normal',
     // Custom games (the WC3 browser) ride the same rooms with a kind tag.
     custom: metadata.kind === 'custom',
@@ -113,19 +112,27 @@ function roomToGame(row) {
     updated_at: row.updated_at || row.last_seen_at,
     _players: players,
   };
+  game.protocol_compatible = roomCompatibility(game).compatible;
+  return game;
 }
 
 export function roomCompatibility(game) {
   const protocol = Number(game?.protocol_version ?? game?.metadata?.protocolVersion ?? 0);
   const md = game?.metadata || {};
+  // Callers can check just a protocol. A persisted room always has a
+  // normalized client_version, including "legacy" when its build is absent.
+  const sameBuild = [game?.client_version, md.clientVersion].every(version => version === undefined || version === CLIENT_VERSION);
   const allowed = publicRoomMapAllowed(md.level ?? game?.level ?? 1, md.mode ?? game?.mode ?? 'campaign', md.kind === 'custom' || game?.custom);
+  let reason = '';
+  if (!allowed) reason = 'Unsupported map or game mode in this room.';
+  else if (!protocol) reason = 'This room was created by an older game build. Refresh both players and create a new room.';
+  else if (protocol !== LOBBY_PROTOCOL_VERSION) reason = `This room uses multiplayer protocol ${protocol}. Your game uses ${LOBBY_PROTOCOL_VERSION}. Refresh both players and create a new room.`;
+  else if (!sameBuild) reason = 'This room uses a different game build. Refresh both players and create a new room.';
   return {
-    compatible: protocol === LOBBY_PROTOCOL_VERSION && allowed,
+    compatible: !reason,
     expected: LOBBY_PROTOCOL_VERSION,
     actual: protocol,
-    reason: !allowed ? 'Unsupported map or game mode in this room.' : protocol
-      ? `This room uses multiplayer protocol ${protocol}; your game uses ${LOBBY_PROTOCOL_VERSION}. Refresh both players and create a new room.`
-      : 'This room was created by an older game build. Refresh both players and create a new room.',
+    reason,
   };
 }
 
