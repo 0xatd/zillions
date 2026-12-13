@@ -98,6 +98,24 @@ test('an old client cannot take a share seat, and a locked mission cannot launch
   assert.equal(shareLaunchReady({ ...ready, level: 4 }, open).ready, false);
 });
 
+test('an existing seat cannot rejoin across builds in either direction, even after launch', () => {
+  const guest = { id: GUEST, ...claim };
+  const mismatches = [{ protocolVersion: LOBBY_PROTOCOL_VERSION - 1 }, { clientVersion: 'stale' }];
+  for (const options of [{}, { custom:true, level:CONQUEST_ID }, { custom:true, level:9001, mode:'labyrinth' }]) {
+    const staged = seatGuest(lobby(options), guest, NOW + 1).lobby;
+    for (const room of [staged, markStarted(staged, NOW + 2)]) {
+      const broadcast = publicShareLobby(room);
+      for (const mismatch of mismatches) {
+        assert.equal(admitGuest({ ...broadcast, ...mismatch }, { id:GUEST }, NOW + 3).reason, 'incompatible');
+        assert.equal(admitGuest(room, { ...guest, ...mismatch }, NOW + 3).reason, 'incompatible');
+      }
+      assert.equal(admitGuest(room, { id:GUEST, claim:true }, NOW + 3).reason, 'incompatible');
+      assert.equal(admitGuest(broadcast, { id:GUEST }, NOW + 3).seat, 2, 'heartbeat needs only the seat');
+      assert.equal(admitGuest(room, guest, NOW + 3).seat, 2);
+    }
+  }
+});
+
 test('share ice prefers the deployment relay list', async () => {
   const turn = [{ urls: 'turn:example.test:3478', username: 'siege', credential: 'secret' }];
   const servers = await loadShareIceServers(async () => ({ ok: true, json: async () => ({ iceServers: turn }) }));

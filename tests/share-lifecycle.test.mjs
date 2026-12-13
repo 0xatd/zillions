@@ -28,6 +28,50 @@ test('a guest sees subsequent host difficulty and mission changes',()=>{
  method('_onShareLobby','async _acceptShareGuest',{...links}).call(app,{...room,level:2,difficulty:'brutal'});
  assert.equal(rendered.difficulty,'brutal','difficulty-only update must refresh the visible room summary');
 });
+test('a stale private rejoin leaves the live session and transport intact', () => {
+ const id='22222222', now=Date.now();
+ const room=links.createLobby({code:'abc2345678',hostId:'11111111',hero:'scott',now});
+ const lobby=links.markStarted(links.seatGuest(room,{id,name:'Guest'},now).lobby,now);
+ const send=[], joins=[], pings=[];
+ const app={
+  mpRole:'host', _shareLobby:lobby, _shareSelf:lobby.hostId,
+  _shareGuestSessions:new Map([[id,'active']]), _snapshotCapabilities:new Map([[id,'active']]),
+  _sharePublish:m=>send.push(m), _acceptShareGuest:m=>joins.push(m.session),
+  _shareGuestLabel:()=> 'Guest', _shareKickLink:m=>pings.push(m.session),
+ };
+ const receive=method('_onShareMessage','_onShareLobby',links);
+ const join={t:'join',from:id,session:'replacement',rejoin:true,hostSnapshots:1,
+  protocolVersion:room.protocolVersion,clientVersion:room.clientVersion};
+ receive.call(app,{...join,protocolVersion:room.protocolVersion-1});
+ receive.call(app,{...join,session:'older',clientVersion:undefined});
+ receive.call(app,{...join,session:undefined});
+ assert.deepEqual(send, ['replacement','older'].map(session=>({t:'reject',to:id,session,reason:'incompatible'})));
+ assert.equal(app._shareGuestSessions.get(id),'active');
+ assert.equal(app._snapshotCapabilities.get(id),'active');
+ assert.deepEqual(joins,[], 'no transport replacement');
+ receive.call(app,{t:'here',from:id,session:'active'});
+ assert.deepEqual(pings,['active'], 'unversioned heartbeat for the existing page is still accepted');
+ receive.call(app,join);
+ assert.deepEqual(joins,['replacement']);
+ assert.equal(app._shareGuestSessions.get(id),'replacement');
+});
+
+test('an old host cannot start a guest recovery or replace a current live roster', () => {
+ const id='22222222', now=Date.now();
+ const room=links.createLobby({code:'abc2345678',hostId:'11111111',hero:'scott',now});
+ const lobby=links.markStarted(links.seatGuest(room,{id},now).lobby,now);
+ const old={...links.publicShareLobby(lobby),protocolVersion:lobby.protocolVersion-1};
+ const failures=[];
+ const app={_shareSelf:id,_shareCode:lobby.code,_failShare:r=>failures.push(r)};
+ const receive=method('_onShareLobby','async _acceptShareGuest',links);
+ receive.call(app,old);
+ assert.deepEqual(failures,['incompatible']);
+ Object.assign(app,{netMode:true,_shareLobby:lobby});
+ receive.call(app,old);
+ assert.equal(app._shareLobby,lobby);
+ assert.deepEqual(failures,['incompatible']);
+});
+
 test('an unacked guest blocks the start and the host keeps resending',()=>{
  const launch=source.slice(source.indexOf('  async _launchHostMatch('),source.indexOf('  _sharedMatchFields('));
  const waitAt=launch.indexOf('if (seated.length)');
@@ -86,6 +130,16 @@ test('refreshing a started invite closes its stale lobby and leaves saved-game r
  method('_resumeShareHost','async _requestShareInvite',bindings).call(app,code);
  assert.equal(heartbeat,false,'dead host cannot advertise a live match');
  assert.equal(published?.closed,true);assert.equal(app.mpRole,null);assert.equal(screen,'main');
+ assert.equal(storage.get('zillions_save'),'original-save');
+ const stale={...lobby,started:false,protocolVersion:lobby.protocolVersion-1};
+ storage.set(`zillions.share.${code}`,JSON.stringify({lobby:stale}));
+ let warning;
+ app.ui.showBanner=text=>{warning=text};
+ published=null;
+ method('_resumeShareHost','async _requestShareInvite',bindings).call(app,code);
+ assert.equal(heartbeat,false,'a refreshed host cannot advertise a previous build');
+ assert.equal(published?.closed,true);
+ assert.match(warning,/different game version/);
  assert.equal(storage.get('zillions_save'),'original-save');
 });
 

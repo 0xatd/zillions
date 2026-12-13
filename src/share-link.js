@@ -318,14 +318,15 @@ export function admitGuest(lobby, guest, now, liveness = {}) {
   const seated = lobby.seats.find((seat) => seat.id === id && !seat.host);
   if (!lobby.started && !hostStillHere(lobby, at, liveness)) return { ok: false, reason: 'host_left' };
   if (!lobby.started && at >= Number(lobby.expiresAt || 0)) return { ok: false, reason: 'expired' };
+  // A reload can fetch a newer simulation while the host is still playing.
+  // Holding a seat does not make those lockstep versions compatible.
+  const versions = shareClientMatch(lobby, guest);
+  if (!versions.ok) return versions;
   if (lobby.started) {
-    if (shareOpponents(lobby) && !shareClientMatch(lobby, guest).ok) return { ok: false, reason: 'incompatible' };
     return seated
       ? { ok: true, seat: seatNumber(lobby, id), seated: true, started: true }
       : { ok: false, reason: 'started' };
   }
-  const versions = shareClientMatch(lobby, guest);
-  if (!versions.ok) return versions;
   if (seated) return { ok: true, seat: seatNumber(lobby, id), rejoining: true };
   if (shareOpponents(lobby) && lobby.seats.length >= 2) return { ok: false, reason: 'full' };
   const limit = lobbySeatLimit(lobby.level, lobby.mode);

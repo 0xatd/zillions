@@ -4707,14 +4707,14 @@ class App {
       this.mpRole = 'host';
       this.ui._shareLive = true;
       if (lobby.custom) this.ui.preselectHero(lobby.seats.find(s=>s.host)?.hero);
-      if (lobby.started) {
-        // A saved lobby is not a running host simulation. End this invite
-        // rather than advertise an unrejoinable match. Custom rooms have no solo autosave.
+      if (lobby.started || !shareClientMatch(lobby).ok) {
+        // A refreshed host cannot resume an in-flight simulation or keep
+        // advertising seats under the previous build's protocol.
         this._shareLobby = closeLobby(this._shareLobby, Date.now());
         this._bindShareTransport('host');
-        this._sharePublishLobby();
+        if (lobby.started) this._sharePublishLobby(); // _leaveShareLink closes staging rooms.
         this._leaveShareLink();
-        this.ui.showBanner(lobby.custom
+        this.ui.showBanner(!lobby.started ? shareFailureCopy('incompatible') : lobby.custom
           ? 'Refreshing ended the shared match. Host a new game to invite your friends again.'
           : 'The invite ended when the host refreshed. Resume your saved siege from Play Solo.', '', 8000);
         return;
@@ -5548,10 +5548,12 @@ class App {
     if (this.mpRole === 'guest' && message.t !== 'lobby'
       && (message.to !== this._shareSelf || message.session !== this._shareSession)) return;
     if (this.mpRole === 'host' && this._retiredShareSessions?.has(message.session)) return;
-    if (this.mpRole === 'host' && message.t === 'join' && message.session) {
-      // Do not evict a working session for an incompatible replacement.
-      if ((this._snapshotHost && message.hostSnapshots !== 1) || (this._shareLobby?.opponents
-        && !shareClientMatch(this._shareLobby, { ...message, claim: true }).ok)) {
+    if (this.mpRole === 'host' && message.t === 'join') {
+      // A real join always has a page nonce. Never send a stale rejection
+      // to the incumbent session or replace its transport before validation.
+      if (!message.session) return;
+      if ((this._snapshotHost && message.hostSnapshots !== 1)
+        || !shareClientMatch(this._shareLobby, { ...message, claim: true }).ok) {
         this._sharePublish({ t: 'reject', to: message.from, session: message.session, reason: 'incompatible' });
         return;
       }
@@ -5630,6 +5632,9 @@ class App {
 
   _onShareLobby(lobby) {
     if (!lobby || lobby.code !== this._shareCode) return;
+    // Ignore obsolete mailbox traffic before it can replace a live roster,
+    // cancel a launch or offer a rematch on another simulation.
+    if ((this.net?.open || this.netMode) && !shareClientMatch(lobby).ok) return;
     // The host may already have returned to setup while a guest is still
     // reading results. Join the new room only after that guest opts in.
     if (this.netMode && this._shareLobby?.started && !lobby.started && this._customBattle) {
@@ -5727,6 +5732,14 @@ class App {
 
   async _acceptShareGuest(message) {
     if (this.mpRole !== 'host' || !this._shareLobby || !shareId(message.from)) return;
+    const decision = admitGuest(this._shareLobby, {
+      id: message.from, claim: true,
+      protocolVersion: message.protocolVersion, clientVersion: message.clientVersion,
+    }, Date.now());
+    if (!decision.ok) {
+      this._sharePublish({ t: 'reject', to: message.from, session: message.session, reason: decision.reason });
+      return;
+    }
     const guestName = this._shareGuestLabel(message.name, message.from);
     if (message.rejoin) {
       this._shareSeatedAt ??= new Map();
@@ -5759,14 +5772,6 @@ class App {
         return;
       }
       this._dropShareHand(message.from);
-    }
-    const decision = admitGuest(this._shareLobby, {
-      id: message.from, claim: true,
-      protocolVersion: message.protocolVersion, clientVersion: message.clientVersion,
-    }, Date.now());
-    if (!decision.ok) {
-      this._sharePublish({ t: 'reject', to: message.from, reason: decision.reason });
-      return;
     }
     if (!decision.rejoining) {
       this._shareLobby = seatGuest(this._shareLobby, {

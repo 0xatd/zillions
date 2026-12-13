@@ -7,6 +7,8 @@ import { TerrainField } from '../src/terrain.js';
 import { tickOccupation } from '../src/castle-occupation.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { SnapshotGuest, SnapshotHost, SNAPSHOT_TICKS, selectSnapshotMode } from '../src/host-snapshots.js';
+import { shareClientMatch } from '../src/share-link.js';
+import { CLIENT_VERSION, LOBBY_PROTOCOL_VERSION } from '../src/online.js';
 
 function game(players, snap = null) {
   const size = 48;
@@ -221,15 +223,17 @@ test('a replacement tab without snapshot support cannot displace a running guest
   const appSource = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   const start = appSource.indexOf('  _onShareMessage(');
   const end = appSource.indexOf('  _onShareLobby(', start);
-  const receive = new Function('return ({' + appSource.slice(start, end) + '})._onShareMessage')();
+  const receive = new Function('shareClientMatch', 'return ({' + appSource.slice(start, end) + '})._onShareMessage')(shareClientMatch);
   const sent = [], admitted = [];
+  const versions = { protocolVersion: LOBBY_PROTOCOL_VERSION, clientVersion: CLIENT_VERSION };
   const app = {
     mpRole: 'host', _shareSelf: 'host', _snapshotHost: new SnapshotHost('game', 1),
+    _shareLobby: versions,
     _shareGuestSessions: new Map([['guest', 'active']]),
     _sharePublish: packet => sent.push(packet),
     _acceptShareGuest: packet => admitted.push(packet),
   };
-  const replacement = { t:'join', from:'guest', session:'new' };
+  const replacement = { t:'join', from:'guest', session:'new', ...versions };
   receive.call(app, replacement);
   assert.equal(app._shareGuestSessions.get('guest'), 'active');
   assert.deepEqual(sent, [{t:'reject', to:'guest', session:'new', reason:'incompatible'}]);
