@@ -14,7 +14,7 @@ const near = (a,b,d) => (a.x-b.x)**2 + (a.z-b.z)**2 <= d*d;
 export function fieldOrders() {
   return {
     ready: [0,0,0,0], pending: [null,null,null], waves: [],
-    reserves: [0,0], damage: [0,0], standards: [0,0],
+    reserves: [0,0], damage: [0,0], standards: [0,0], bestWave: [null,null],
   };
 }
 
@@ -99,7 +99,7 @@ export function claimBanner(g, post) {
   orders.pending[post.id] = null;
   orders.standards[plan.side]++;
   const wave = { site: post.id, seat: plan.seat, side: plan.side, ids: [],
-    until:g.time + BANNER_TIME, escorted:false };
+    sent:g.time, damage:0, until:g.time + BANNER_TIME, escorted:false };
   orders.waves.push(wave);
   return wave;
 }
@@ -134,5 +134,14 @@ export function noteBannerDamage(g, building, source, damage) {
   const orders = g.conquest?.orders;
   if (!orders || building.kind !== 'hq' || !source || source.conquestPost == null) return;
   const wave = orders.waves.find(w => w.ids.includes(source.id));
-  if (wave) orders.damage[wave.side] += Math.max(0, Math.min(building.hp, damage));
+  if (!wave) return;
+  // Count the actual push, including survivors that reach the Keep after
+  // the enchantment ends. Overkill and attacks by other units don't count.
+  const amount = Math.max(0, Math.min(building.hp, damage));
+  orders.damage[wave.side] += amount;
+  wave.damage = (wave.damage || 0) + amount;
+  const best = orders.bestWave ??= [null,null];
+  if (wave.damage > (best[wave.side]?.damage ?? 0)) {
+    best[wave.side] = { site: wave.site, sent: wave.sent ?? wave.until - BANNER_TIME, damage: wave.damage };
+  }
 }

@@ -2,6 +2,7 @@ import { DIFFICULTY, HEROES } from './config.js';
 import { formatTime } from './utils.js';
 import { bannerName, battleRole, SIDE_NAMES } from './briarford.js';
 import { nextRivals } from './conquest-rivals.js';
+import { POSTS } from './lane-conquest.js';
 import { castleSideResult } from './castle-relations.js';
 
 // The game-level win flag belongs to seat zero. A guest may be defending
@@ -21,6 +22,7 @@ export function conquestReport(game, seat) {
     standards: game.conquest.orders?.standards[team] || 0,
     damage: Math.round(game.conquest.orders?.damage[team] || 0),
     reserves: game.conquest.orders?.reserves[team] || 0,
+    bestWave: game.conquest.orders?.bestWave?.[team],
     members: game.heroes.flatMap((hero, index) => {
       if (sides[index] !== team) return [];
       const difficulty = DIFFICULTY[game.computerSeats[index]];
@@ -44,6 +46,9 @@ function orderReport(team) {
   if (team.standards) lines.push(team.standards + (team.standards === 1 ? ' banner wave' : ' banner waves')
     + ' dealt ' + team.damage + ' Keep damage');
   if (team.reserves) lines.push(team.reserves + (team.reserves === 1 ? ' reserve call' : ' reserve calls'));
+  const wave = team.bestWave, post = POSTS[wave?.site];
+  if (post && wave.damage > 0 && team.standards > 1)
+    lines.push('Biggest push · ' + post.name + ' at ' + formatTime(wave.sent) + ' dealt ' + Math.round(wave.damage));
   return lines.length ? '<small class="war-record">' + lines.join(' · ') + '</small>' : '';
 }
 

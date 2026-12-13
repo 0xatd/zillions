@@ -77,7 +77,9 @@ export function updateOrderMenu(ui, game, seat, enabled, plot, offer) {
   const wait = Math.ceil((orders?.ready[seat] || 0) - game.time);
   const queued = orders?.pending.findIndex(p => p?.seat === seat);
   const post = game.conquest.sites[queued];
-  const title = post ? 'Escort ' + post.name + ' · ' + Math.ceil(post.waveT) + 's'
+  const held = post && (post.contested || post.claimant != null);
+  const title = held ? 'Wave held · refund in ' + Math.ceil(orders.pending[queued].until - game.time) + 's'
+    : post ? 'Escort ' + post.name + ' · ' + Math.ceil(post.waveT) + 's'
     : wait > 0 ? 'War orders · ' + wait + 's' : 'War orders · ' + FIELD_COST + ' gold';
   set(camp, title);
   if (camp.dataset.action !== 'orders' || deck.field.plot !== plot) {

@@ -1,3 +1,4 @@
+import { ESCORT_DISTANCE } from './field-orders.js';
 import { SIDE_NAMES } from './briarford.js';
 import { CAPTURE_SECONDS, WAVE_SECONDS } from './conquest.js';
 import { calledPost, orderedPostRoute, readBannerPad } from './conquest-calls.js';
@@ -166,6 +167,21 @@ export function setBannerAim(ui, text = '') {
   if (row.advise.textContent !== line) row.advise.textContent = line;
 }
 
+// Use only friendly banners for guidance. A purchase is public, but the
+// rival bearer and its survival remain private outside line of sight.
+function escortAdvice(game, seat, team) {
+  const waves = game.conquest.orders?.waves;
+  if (!waves?.length) return '';
+  let current;
+  for (const wave of waves) {
+    if (wave.side !== team || wave.until <= game.time || (current && wave.seat !== seat)) continue;
+    if (game.units.some(u => !u.dead && u.id === wave.ids[0])) current = wave;
+  }
+  if (!current) return '';
+  const effect = current.escorted ? 'Troops gain 25% armor' : 'Stay within ' + ESCORT_DISTANCE + ' tiles for armor';
+  return game.conquest.sites[current.site].name + ' · ' + effect + ' · ' + Math.ceil(current.until-game.time) + 's';
+}
+
 export function updateBanners(ui, game, seat, controlling, active = true) {
   const { sites, pings } = game.conquest;
   const { root, buttons, calling, call, cancel, available } = ui.banners ||= mount(ui, sites);
@@ -228,6 +244,7 @@ export function updateBanners(ui, game, seat, controlling, active = true) {
     b.style.setProperty('--pct', Math.min(100, Math.ceil(frac * 100)) + '%');
   }
   const request = marked && (marked.id === -2 ? 'Siege ' : marked.id === -1 ? 'Defend ' : 'Help at ') + marked.name;
+  const escort = controlling && !hero.dead && escortAdvice(game,seat,team);
   const note = calling() ? 'Choose Defend, Siege or a post. Repeat an ally’s call to agree.'
     : !controlling ? 'A post sends troops every ' + WAVE_SECONDS + 's. The last Keep standing wins.'
     : !canOrder ? 'Destroy the enemy Keep to win.'
@@ -237,6 +254,7 @@ export function updateBanners(ui, game, seat, controlling, active = true) {
     : marked && ping.until - game.time > 9 ? 'Called ally · ' + request
     : hero.dead ? 'Return in ' + Math.ceil(hero.reviveT) + 's · You can still call your ally.'
     : ui.conquestNews?.game === game && ui.conquestNews.until > game.time ? ui.conquestNews.text
+    : escort ? escort
     : hero.raidSeat != null ? 'Stay with your wave. The towers cover the Keep.'
     : near < 6 && nearest.contested ? 'Clear rival heroes from the circle to capture.'
     : near < 6 && nearest.guards ? 'Defeat the guards to unlock the banner.'

@@ -195,3 +195,29 @@ test('Repeating an identical attack-move preserves the swing while changing cour
   g.exec({t:'horder',p:0,k:'attack',x,z:z+4});
   assert.equal(g.hero.attack,null);
 });
+
+test('Best push includes later hits by the same wave, excludes overkill and persists after the troops fall', () => {
+  const g = field(), { orders, sites } = g.conquest;
+  buy(g,0);
+  Object.assign(sites[1],{owner:0,waveT:2,guards:0});
+  buy(g,1,1);
+  advanceConquest(g,2);
+  const [a,b] = orders.waves;
+  const hit = (wave, n, amount) => g._damageBuilding(g.hqFor(2),amount,g.units.find(u=>u.id===wave.ids[n]));
+  g.hqFor(2).hp = 93;
+  hit(a,1,15);
+  hit(b,0,25);
+  assert.equal(orders.bestWave[0].site,1);
+  hit(a,2,30);
+  assert.deepEqual(orders.bestWave[0],{site:0,sent:a.sent,damage:45});
+  for (const u of g.units) if (a.ids.includes(u.id)) u.dead = true;
+  advanceOrders(g);
+  assert.deepEqual(orders.waves,[b]);
+  const save = start(JSON.parse(JSON.stringify(g.snapshot())));
+  assert.deepEqual(save.conquest.orders.bestWave,orders.bestWave);
+  hit(b,2,90);
+  assert.equal(orders.bestWave[0].damage,48);
+  assert.equal(orders.damage[0],93);
+  assert.equal(orders.bestWave[1],null);
+});
+
