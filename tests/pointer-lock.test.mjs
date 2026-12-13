@@ -357,6 +357,12 @@ test('a match click locks, later movement hits the control under the software cu
   assert.equal(positions.at(-1).x, 120);
   assert.equal(positions.at(-1).y, 64);
 
+  const keyboard = fire('click', { target: button, detail: 0, pointerType: '' });
+  const pad = fire('click', { target: button, detail: 0, isTrusted: false });
+  assert.equal(keyboard.stopped, undefined, 'Enter stays with the focused HUD control');
+  assert.equal(pad.stopped, undefined, 'controller activation stays with its chosen post');
+  assert.deepEqual(lock.cursor(), { x: 120, y: 64 });
+
   doc.hit = button;
   const move = fire('pointermove', { movementX: 30, movementY: 8, timeStamp: 4 });
   fire('mousemove', { movementX: 30, movementY: 8, timeStamp: 4 });
