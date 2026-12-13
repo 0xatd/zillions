@@ -10,6 +10,35 @@ export function heroContactPoint(event) {
   return { ...event, tx: event.tx + dx * scale, tz: event.tz + dz * scale };
 }
 
+// Put the newest values on opposite shoulders before using farther
+// slots. Project nearby text onto the axes of the field camera so
+// simultaneous hits cannot accidentally read as a larger number.
+function fieldLabel(active, event, sprite, width) {
+  const yaw=event.fieldYaw || 0;
+  const c=Math.cos(yaw), s=Math.sin(yaw);
+  const {position}=sprite;
+  let cost=Infinity, best=.79;
+  for (const shift of [.79,-.79,1.94,-1.94]) {
+    let overlap=0;
+    for (const other of active) {
+      const p=other.sprite.position;
+      const x=p.x-position.x, z=p.z-position.z;
+      const gap=Math.abs(x*c-z*s-shift);
+      const height=Math.abs(.64*(p.y-position.y)-.77*(x*s+z*c));
+      if (height>.29*(sprite.scale.y+other.sprite.scale.y)) continue;
+      const space=(width+other.width)*.5+.12;
+      if (gap<space) overlap+=(space-gap)*other.sprite.material.opacity;
+    }
+    if (overlap<cost) {
+      best=shift;
+      cost=overlap;
+      if (!cost) break;
+    }
+  }
+  position.x+=c*best;
+  position.z-=s*best;
+}
+
 // Bounded, presentation-only hero hit numbers. Inspired by the useful portion
 // of PR #124; no HUD rewrite, hidden indicators, or simulation hit-stop.
 export class HitFeedback {
@@ -44,10 +73,14 @@ export class HitFeedback {
     const y=this.groundY(event.tx,event.tz)+(event.field ? 2.1 : 1.8)+(event.targetAirHeight || 0);
     // A captain's head and overhead name leave very little vertical room.
     // Keep the label just beside the shoulder, still gated on the real hit.
-    if (event.field) sprite.renderOrder = 41;
-    sprite.position.set(event.tx + (event.field ? .76 : 0),y,event.tz);
+    sprite.position.set(event.tx,y,event.tz);
+    const width=(text.length*.31+.08)*scale;
+    if (event.field) {
+      sprite.renderOrder=41;
+      fieldLabel(this.active,event,sprite,width);
+    }
     this.scene.add(sprite);
-    this.active.push({sprite,age:0,x:event.tx,z:event.tz,y});
+    this.active.push({sprite,width,age:0,x:event.tx,z:event.tz,y});
   }
   update(dt,visible=()=>true) {
     for (const [key, pending] of this.spellTicks) {
