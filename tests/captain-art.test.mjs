@@ -332,3 +332,22 @@ test('Nightshed banks essence in the crook and plants its root for Soulbloom', (
   assert.ok(point(model,'socket_ability').y > 1.59);
   dispose(model.node);
 });
+
+test('Aaron conducts from the wheel, then raises both wings for Choir', () => {
+  const model=briarfordUnit({hero:true,key:'aaron'});
+  const folded=part(model,'primaries_l').rotation.y;
+  model.pose({charge:1});
+  assert.ok(point(model,'socket_muzzle').z > 1.01);
+  model.pose({cast:.57,skill:'still_ward'});
+  const ward=point(model,'socket_ability');
+  model.pose({cast:.57,skill:'summon'});
+  assert.ok(point(model,'socket_ability').y > ward.y+.39);
+  assert.ok(part(model,'luminous_halo').scale.x < .1);
+  model.pose({cast:.57,skill:'mending_pulse'});
+  const height=point(model,'hand_r').y;
+  model.pose({cast:.57,skill:'choir'});
+  assert.ok(part(model,'luminous_halo').scale.x > 1);
+  assert.ok(part(model,'primaries_l').rotation.y < folded-.36);
+  assert.ok(point(model,'hand_r').y > height+.48);
+  dispose(model.node);
+});
