@@ -366,6 +366,12 @@ test('Corvin thrusts with one talon and crosses the pair at different heights in
   bird.pose({charge:1});
   assert.ok(point(bird,'socket_muzzle').z > 1.51);
   assert.ok(point(bird,'socket_ability').z < -.41);
+  const floor=point(bird,'foot_r').y;
+  bird.pose({cast:.8,skill:'dusk_fall'});
+  assert.ok(point(bird,'foot_r').y>floor+.13,'the boots lift on the upward sweep');
+  bird.pose({cast:1-.18/.46,skill:'dusk_fall'});
+  assert.ok(point(bird,'socket_muzzle').x>.18 && point(bird,'socket_ability').x<-.18,
+    'the talons cross at the delayed strike');
   bird.pose({cast:.51,skill:'dusk_fall'});
   const first=point(bird,'socket_muzzle'), second=point(bird,'socket_ability');
   assert.ok(first.x > .18 && second.x < -.18);
@@ -373,6 +379,20 @@ test('Corvin thrusts with one talon and crosses the pair at different heights in
   assert.ok(point(bird,'hand_r').distanceTo(point(bird,'hand_l')) > .5);
   bird.pose({cast:.51,skill:'wing_recall'});
   assert.ok(point(bird,'socket_ability').z > 1.1);
+  // Moving into the cut used to flip the right forearm in one frame.
+  // Sample both windups, retaining enough time to see the full release.
+  for(const skill of ['attack','raven_step']) {
+    const joint=part(bird,'forearm_'+(skill==='attack'?'r':'l'));
+    const last=joint.quaternion.clone();
+    for(let frame=0;frame<11;frame++) {
+      const t=frame/60, phase=(skill==='attack'?.25:0)+1.91*t;
+      const swing=skill==='attack'?{charge:Math.min(1,t/.14)}:{cast:1-t/.31};
+      bird.pose({time:t,move:1,phase,skill,...swing});
+      if(frame) assert.ok(joint.quaternion.angleTo(last)<.67,skill+' wrist flip at '+frame);
+      for(const side of ['r','l'])assert.ok(part(bird,'forearm_'+side).scale.y<1.01);
+      last.copy(joint.quaternion);
+    }
+  }
   dispose(bird.node);
 });
 

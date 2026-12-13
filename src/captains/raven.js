@@ -8,8 +8,8 @@ import { crystal } from './inlays.js';
 const midnight=0x171526, plum=0x352546, onyx=0x0f1020, edge=0x65598d;
 const rust=0x682c23, copper=0xd87433, gilt=0xffbd6b;
 const quills=[
-  [0x181221,0x242038,0x745b9c],[0x151429,0x251d42,0x823f99],
-  [0x14101d,0x23253c,0x50689a],[0x141023,0x261c36,0x4b3769],
+  [0x141224,0x212038,0x664683],[0x141429,0x221731,0x573670],
+  [0x0e1424,0x181a32,0x475580],[0x141023,0x271632,0x442d63],
 ];
 const amber=0xff9e2f, hot=0xffefa0, dusk=0xaf69ff;
 
@@ -20,16 +20,16 @@ function mask({head,paint,before}) {
   cloth.stack(midnight,[
     [-.268,.099,.097,.053],[-.231,.153,.159,.033],[-.138,.204,.207,.013],
     [-.03,.246,.23],[.073,.264,.239],[.18,.251,.196],[.274,.151,.144],
-  ],12);
+  ],12,{caps:false});
   for(const s of sides) {
     const p=(x,y,z,color=rust)=>[s*x,y,z,color];
     const at=(x,y,z,r,color=copper)=>[s*x,y,z,r,r,color];
     // Taper the jaw under the cheek guard. A hint of skin and a short
     // crease are visible behind the lower edge, clearest in profile.
     cloth.patch(0x783c2c,[
-      [p(.019,-.254,.142),p(.117,-.226,.131),p(.149,-.184,.072)],
-      [p(.021,-.173,.219),p(.124,-.18,.192),p(.177,-.116,.126)],
-      [p(.031,-.061,.243),p(.139,-.054,.212),p(.184,-.042,.145)],
+      [p(.019,-.254,.142,onyx),p(.117,-.226,.131,0x522e2c),p(.149,-.184,.072,onyx)],
+      [p(.021,-.173,.219,rust),p(.124,-.18,.192,0x894728),p(.177,-.116,.126,0x452223)],
+      [p(.031,-.061,.243,onyx),p(.139,-.054,.212,rust),p(.184,-.042,.145,onyx)],
     ],{flip:s<0});
     cloth.tube(onyx,[at(.031,-.161,.235,.012,onyx),at(.081,-.166,.21,.009,onyx),
       at(.104,-.174,.197,.003,onyx)],4);
@@ -55,6 +55,16 @@ function mask({head,paint,before}) {
       [p(.083,-.039,.319,gilt),p(.173,-.024,.237,copper),p(.226,.003,.169,rust),p(.269,.054,.1,gilt)],
       [p(.053,.003,.312,copper),p(.126,.009,.264,midnight),p(.209,.061,.17,midnight),p(.298,.121,.083,copper)],
     ],{flip:s<0});
+    // Engrave a pair of curling flourishes beneath each eye. The tiny
+    // shadow edge keeps the gilt stroke visible in a bright light.
+    const gild=rows=>metal.patch(gilt,rows.map(([x,y,z,w])=>[
+      p(x,y-w,z,rust),p(x,y,z+.003,gilt),p(x,y+w,z,copper),
+    ]),{flip:s<0});
+    gild([[.032,-.213,.427,.002],[.052,-.149,.401,.007],[.083,-.105,.357,.006],
+      [.098,-.08,.329,.004],[.102,-.052,.309,.006],[.089,-.058,.326,.005],
+      [.086,-.069,.335,.004],[.094,-.071,.329,.002]]);
+    gild([[.135,-.068,.283,.003],[.173,-.039,.248,.009],[.21,-.024,.202,.007],
+      [.227,.012,.175,.005],[.207,.008,.198,.006],[.207,-.002,.203,.001]]);
     const eye=joint(head,s>0?'eye_l':'eye_r',s*.137,.037,.265,0,.583*s,.417*s);
     const gaze=paint(eye);
     const edge=(x,y,z,color)=>[s*x,y,z,color];
@@ -64,7 +74,8 @@ function mask({head,paint,before}) {
     gaze.light.facet(amber,[edge(-.07,-.01,.018,rust),edge(.014,-.016,.024,amber),
       edge(.082,.002,.012,rust),edge(.016,.012,.026,hot),edge(-.026,.01,.021,hot)],
     edge(.008,0,.032,hot));
-    before.push(({wind,strike,spell,hurt,down})=>{
+    before.push(({wind,strike,spell,hurt,down,sharp})=>{
+      eye.scale.x=1+(sharp?.156:0);
       eye.scale.y=(1+.198*wind+.367*spell-.247*strike-.257*hurt)*(1-down*.991);
     });
     const ridge=[
@@ -109,29 +120,43 @@ function crest({head,paint,before}) {
     [.013,.28,.264,-.062],[.129,.189,.238,-.041],[.167,.083,.131,-.074]],10);
   for(let i=-3;i<=3;i++){
     const f=Math.abs(i)/3;
-    feather(cloth,quills[(i+4)%4],[i*.052,.041,.169-.031*f],
-      [i*.139,.436-.267*f-.043*Math.sin(i*3.84),-.615+.132*f],.104,[i*.28,1,0],1.218,-.234);
+    feather(cloth,quills[(i+4)%4],[i*.052,.047,.184-.031*f],
+      [i*.132-.121,.456-.283*f-.077*Math.sin(i*3.84),-.712+.227*f],.091,[i*.28,1,0],1.219,-.341);
   }
   for(const s of sides)for(let i=0;i<8;i++){
     const t=i/7;
     feather(cloth,quills[(i+2)%4],[s*(.197+.037*t),.1-.36*t,.114-.048*t],
-      [s*(.478+.048*Math.sin(t*3)),.144-.571*t+.081*Math.sin(i*3.861),-.584+.227*t],
+      [s*(.409+.041*Math.sin(t*3)),.144-.569*t+.083*Math.sin(i*3.861),-.511+.157*t],
       .108,[s,.93-t,.438],.644,s*.463);
-    if(i<6)feather(cloth,quills[(i+1)%4],[s*.107,.04-.263*t,-.094],
+    if(i<4)feather(cloth,quills[(i+1)%4],[s*.107,.04-.263*t,-.094],
       [s*(.3+.064*Math.sin(t*5)),.096-.612*t,-.611+.053*t],.141,
       [s,.671-t,-.614],.324,-s*.351);
   }
   for(const s of sides)for(let i=0;i<5;i++){
     feather(cloth,quills[(i+2)%4],[s*(.121+.034*i),.139-.079*i,.169-.026*i],
-      [s*(.435+.037*i),.219-.157*i+.054*Math.cos(i*5),-.431+.053*i],
+      [s*(.394+.031*i),.264-.156*i+.089*Math.cos(i*5),-.468+.058*i],
       .114,[s,.617-i*.257,.773],.607,s*.498);
   }
   for(let i=0;i<5;i++)feather(cloth,quills[(i+1)%4],[(i-2)*.074,.116,-.192],
     [(i-2)*.131,-.232+Math.sin(i*2)*.088,-.631],.117,[0,.28,-1],.846);
-  before.push(({breath,step,walk,wind,strike,spell,surge,down})=>{
-    crown.rotation.set(.061-.151*step+.181*wind-.207*strike+.153*spell+.16*down,
-      -.092*walk+.039*breath,-.062*walk-.079*surge);
-    crown.scale.x=1+.139*spell+.046*wind;
+  // Narrow temple quills lift above the copper points. Interleave
+  // the nape below them so the plume reads equally well from behind.
+  for(const s of sides) {
+    feather(cloth,quills[2],[s*.089,.066,.191],[s*.369,.305,-.313],.084,[s,.51,.581],.94,s*.13);
+    feather(cloth,quills[1],[s*.106,.087,-.154],[s*.201,.133,-.704],.148,[s*.36,.86,-.511],.476,-s*.183);
+    feather(cloth,quills[0],[s*.132,.013,-.29],[s*.169,-.334,-.574],.124,[s*.31,.18,-1],.753,s*.301);
+  }
+  feather(cloth,quills[2],[.083,.107,-.127],[-.086,.063,-.694],.176,[0,.735,-.917],.49,-.316);
+  const tips=fabricJoint(crown,'crest_tips',0,.079,-.162);
+  paint(crown).bend={child:tips,weight:(_,y,z)=>ease(.146,.649,-z+.083*y)};
+  before.push(({time,motion,breath,step,walk,wind,strike,spell,surge,down,skill})=>{
+    const furl=skill==='raven_step'?spell:0;
+    const lift=motion*Math.cos(time*3.44);
+    crown.rotation.set(.061-.114*step+.152*wind-.137*strike+.108*spell+.16*down,
+      -.076*walk+.039*breath,-.061*walk-.079*surge);
+    tips.rotation.set(.047*lift+.163*wind-.146*strike-.217*furl-.098*step,
+      .076*lift+.263*walk-.251*surge,.133*walk-.146*surge);
+    tips.scale.x=1+.198*spell+.117*wind-.261*furl;
   });
 }
 
@@ -151,6 +176,14 @@ function mantle(rig) {
     return [.408*Math.sin(a),.211+edge(a,4),.282*Math.cos(a),.015];
   }),5);
   for(const s of sides) {
+    // Inner facing and beaded gold trim follow the raised collar.
+    const lip=(u,v,d,c)=>[s*u,v,d,c];
+    trim.metal.patch(rust,[
+      [lip(.227,-.015,.178,onyx),lip(.281,.066,.134,plum),lip(.376,.106,.031,rust)],
+      [lip(.213,.026,.211,rust),lip(.327,.192,.167,plum),lip(.407,.301,.043,plum)],
+      [lip(.211,.036,.221,copper),lip(.327,.207,.171,copper),lip(.407,.314,.059,gilt)],
+      [lip(.209,.057,.212,onyx),lip(.323,.219,.163,rust),lip(.403,.332,.051,onyx)],
+    ],{flip:s<0});
     cloth.tube(0x5a2e30,[[s*.268,.48,.103,.067,.041],[s*.117,.367,.239,.066,.037],
       [-s*.089,.249,.199,.062,.026],[-s*.214,.121,.123,.044,.029]],6);
     metal.tube(copper,[[s*.283,.464,.114,.013],[s*.123,.311,.275,.012],
@@ -184,10 +217,10 @@ function mantle(rig) {
     const cap=fabricJoint(arm,'down',.052*s,0,0);
     const shoulder=paint(cap);
     shoulder.cloth.stack(livery.flag,[[-.239,.141],[-.174,.143],[-.146,.142,undefined,0,0,copper]],8);
-    for(let i=0;i<9;i++) {
-      const a=TAU*i/9, x=Math.sin(a),z=Math.cos(a);
+    for(let i=0;i<7;i++) {
+      const a=TAU*i/7, x=Math.sin(a),z=Math.cos(a);
       feather(shoulder.cloth,quills[i%4],[0,.082,0],
-        [s*.194+x*.296,-.173+s*x*.162,z*.271-.089],.114,[x,.782,z],.74,s*.461);
+        [s*.194+x*.296,-.173+s*x*.162,z*.271-.089],.139,[x,.782,z],.74,s*.461);
     }
     shoulder.metal.tube(copper,[[0,.121,.081,.012],[s*.167,.116,.082,.022],
       [s*.334,.077,.012,.011],[s*.44,.038,-.054,.003]],5);
@@ -201,9 +234,17 @@ function mantle(rig) {
     ],fin(.053,-.515,-.642,gilt));
   }
   crystal(back.light,[dusk,0x56397a,0xf8c9ff],0,-.497,-.659,.049,.109);
-  before.push(({walk,step,wind,strike,spell,surge,down})=>{
-    wings.rotation.set(.083+.347*step+.18*spell+.184*strike-.498*down,.104*walk-.138*wind,.116*walk);
-    wings.scale.set(1+.411*spell+.137*surge,.953+.132*wind,1+.117*step);
+  const train=fabricJoint(wings,'pinions',0,-.282,-.246);
+  back.bend={child:train,weight:(_,y,z)=>ease(.247,.844,-y-.194*z)};
+  before.push(q=>{
+    const {time,motion,walk,step,wind,strike,spell,surge,down,skill}=q;
+    const recall=skill==='wing_recall'?spell:0;
+    const dart=skill==='raven_step'?spell:0;
+    wings.rotation.set(.063+.218*step+.168*spell+.131*strike-.42*down,.093*walk-.103*wind,.079*walk);
+    wings.scale.x=1+.36*spell+.183*surge+.157*recall;
+    train.rotation.set(.216*step+.181*dart+.109*strike+.061*Math.sin(time*3.44)*motion,
+      .252*walk-.431*recall,-.175*wind+.239*strike+.211*walk-.341*recall);
+    train.scale.set(1+.151*surge,.976+.149*wind,1+.123*step);
   });
   for(const s of sides) {
     const hip=fabricJoint(rig.pelvis,'quill_tassets',s*.238,.013,.027);
@@ -271,35 +312,52 @@ function talons(rig) {
 
 function dance({body,head,pelvis,left,right,before}) {
   before.push(q=>{
-    const {skill,step,walk,wind,strike,loose,spell,surge,breath}=q;
-    const cut=skill==='raven_step'?spell:0;
+    const {skill,step,spell,surge,breath,loose}=q;
+    // His basic strike has a 140 ms windup. Start the cut
+    // early enough to cross the target smoothly on the release tick.
+    const swing=ease(.115,.991,q.charge);
+    const wind=ease(0,.33,q.charge)*(1-swing)*q.weight;
+    const strike=Math.max(q.hold,q.weight*swing);
+    const dash=skill==='raven_step'?spell:0;
     const retreat=skill==='wing_recall'?spell:0;
-    const drop=spell-cut-retreat;
-    const poise=drop*ease(.57,.74,q.cast);
-    const land=drop*ease(.74,.49,q.cast);
-    const draw=wind+.69*poise;
-    const thrust=strike+.451*cut+land;
-    const flourish=retreat*surge;
-    pelvis.position.y-=.052+.056*step+.083*wind+.126*cut+.127*flourish-.178*poise+.114*land;
+    const turn=retreat*surge;
+    const drop=spell-dash-retreat;
+    const land=drop*ease(.116,.439,1-q.cast);
+    const rise=drop-land;
+    const steady=Math.max(wind,strike,spell);
+    const walk=q.walk*(1-steady);
+    const run=step*(1-steady);
+    pelvis.position.y-=.052+.043*run+.048*wind+.131*dash+.09*turn-.191*rise+.154*land;
     body.position.copy(pelvis.position);
-    body.rotation.x+=.106+.059*step+.069*draw+.185*thrust+.161*cut;
-    body.rotation.y+=-.367-.71*draw+.92*thrust+.441*loose-1.081*flourish;
-    body.rotation.z+=-.127*draw+.159*thrust+.171*cut;
-    head.rotation.y-=.819*body.rotation.y;
-    head.rotation.x-=.158+.156*cut+.063*step;
-    left.elbow.set(.881,-.581,-.51);
-    right.elbow.set(-.849,-.613,-.616);
-    reach(right.hand,-.521-.091*walk-.114*draw+.398*thrust-.093*land+.264*loose-.149*retreat,
-      .969-.089*walk+.026*breath+.442*draw+.204*thrust+.223*cut+.233*flourish+.367*poise-.186*land,
-      .357-.161*walk-.553*draw+.414*thrust-.069*loose+.21*cut-.408*flourish,
-      .917+.138*walk-1.246*draw+.695*thrust+.217*cut+.137*retreat+.088*land,
-      -.369+.273*draw+.489*thrust+.706*loose-.53*retreat+.416*land,.687-.267*draw-.604*thrust-.601*cut-.138*land);
-    reach(left.hand,.438+.076*walk-.243*draw+.201*thrust-.217*flourish+.191*poise-.312*land,
-      1.114+.139*walk+.017*breath+.119*draw-.151*thrust+.478*poise+.127*retreat+.211*land,
-      .412+.163*walk+.219*draw-.446*thrust-.355*cut+.34*flourish+.587*land,
-      .294-.149*walk+.613*draw-.916*thrust-.58*cut+.978*retreat+2.246*land-.861*poise,
-      .337-.837*draw+.194*thrust+.163*poise-.569*flourish-1.034*land,
-      -.461+.166*draw-.469*thrust-.696*cut+.936*flourish+1.134*land);
+    body.rotation.x+=.098+.041*run+.107*wind+.189*strike+.329*dash+.203*land-.168*step*steady+.147*q.hurt*steady;
+    body.rotation.y=body.rotation.y*(1-steady)-.244-.376*wind+.668*strike+.251*loose+
+      .233*dash-.162*retreat-.58*turn+.29*land;
+    body.rotation.z=body.rotation.z*(1-.647*steady)-.086*wind+.092*strike-.127*dash+.085*turn;
+    head.rotation.y-=.813*body.rotation.y;
+    head.rotation.x-=.147+.201*dash+.058*run-.094*step*steady+.089*land;
+    right.foot.position.y+=.214*rise;
+    left.foot.position.y+=.171*rise;
+    left.elbow.set(.832,-.383,-.921);
+    right.elbow.set(-.831,-.346,-.812);
+
+    // Stab with the right, sweep wide on the dash, lead with the left on
+    // recall. For the finisher keep the right blade below the returning
+    // left one so their crescent edges clear as they cross.
+    reach(right.hand,-.574-.071*walk-.103*wind+.44*strike+.118*loose-.016*dash-.067*turn+.201*land,
+      .934-.058*walk+.026*breath+.229*wind+.269*strike-.093*loose-.043*dash+
+        .114*retreat+.073*turn+.701*rise-.118*land,
+      .377-.131*walk-.021*wind+.381*strike-.133*loose+.256*dash-.211*turn+.063*rise+.323*land,
+      .878+.132*walk-.429*wind+.579*strike+.234*loose+.056*dash+.224*turn-.986*rise+.951*land,
+      -.338-.16*wind+.405*strike+.597*loose-.231*dash-.618*turn+.112*rise+1.24*land,
+      .693+.281*wind-.606*strike+.084*dash-.301*turn-.291*rise-.648*land);
+    reach(left.hand,.463+.059*walk-.066*wind+.178*strike+.166*dash-.021*retreat-.231*turn+
+        .134*rise-.104*land,
+      1.096+.097*walk+.017*breath+.141*wind-.151*strike-.121*dash-.061*retreat+
+        .548*rise+.034*land,
+      .432+.117*walk+.118*wind-.341*strike-.113*dash+.134*retreat+.152*turn+.021*rise+.197*land,
+      .291-.149*walk+.263*wind-1.286*strike+.246*dash+1.271*retreat-.551*rise+1.36*land,
+      .336+.068*wind-.157*strike+.343*dash-.786*turn-.28*rise-1.453*land,
+      -.517-.249*wind-.189*strike-.719*dash+.913*turn+.189*rise+.436*land);
   });
 }
 
