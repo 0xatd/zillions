@@ -66,6 +66,25 @@ try {
   assert.equal(practice.log, null);
   assert.ok(!practice.network);
   await shot('practice');
+  await page.keyboard.press('u');
+  const upgrade = page.locator('#upgradepanel .upbtn');
+  assert.deepEqual(await upgrade.locator('b').allTextContents(),
+    ['Cinder Fan','Kiln Heart','Hot Blood','Caldera']);
+  assert.match(await upgrade.first().innerText(), /77 → 110/);
+  await shot('upgrades');
+  await page.keyboard.press('r'); // Caldera is usable but its upgrade isn't.
+  await draw();
+  assert.deepEqual(await page.evaluate(() => [__app.game.hero.skillPoints, __app.pendingAbility ?? null]), [3,null]);
+  await page.keyboard.press('e'); // Passive in the third display position, saved at slot 3.
+  await draw();
+  assert.deepEqual(await page.evaluate(() => [__app.game.hero.skillPoints,
+    __app.game.hero.upgrades.passive2, __app.game.hero.upgrades.ult]), [2,1,0]);
+  await page.keyboard.press('q');
+  await draw();
+  assert.equal(await page.evaluate(() => __app.game.hero.upgrades.aura), 1);
+  assert.equal(await page.locator('[data-spell=cinder_fan].spell-tile .spell-ranks').innerText(), '◆');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#upgradepanel .uphead').getAttribute('aria-expanded'), 'false');
   const spot = async (target, lift = 0) => page.evaluate(({ target, lift }) => {
     const a = __app;
     const actor = target === 'post' ? a.game.conquest.sites[0] : a.game.heroes[2];

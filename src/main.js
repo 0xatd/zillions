@@ -10980,6 +10980,16 @@ class App {
         }
         case 'ability1': case 'ability2': case 'ability3': case 'ability4': {
           e.preventDefault();
+          // U gives keyboard focus to the picker. Spend on the visible
+          // slot even if it is passive. Never cast through a locked choice.
+          if (this.game.conquest && this.ui._upgradesOpen && !this.replay &&
+              e.target?.closest?.('#upgradepanel') && this.ui.overlayHidden()) {
+            const option = this.ui.root.querySelector('#upgradepanel [data-position="' + (Number(act.at(-1)) - 1) + '"]');
+            if (option) {
+              if (!option.disabled) option.click();
+              break;
+            }
+          }
           const def = this.myHero()?.def;
           const slot = castSlot(act, isHeld(binds, this.keys, 'second_bar'), def);
           if (slot != null && !heroAbility(def, slot)?.passive) this.tryCast(slot, true);

@@ -1,24 +1,24 @@
 /* Briarford spell art is drawn in two enamel tones with a dark keyline.
    The same colors follow each spell into its hover and touch preview. */
-:is(.spell-tile,.spell-preview,.hall-spell)[data-tone="amber"] {
+:is(.spell-tile,.spell-preview,.hall-spell,.upbtn)[data-tone="amber"] {
   --spell-tone:#ffa241; --spell-light:#fff1b2; --spell-edge:#451604; --spell-glow:#ce501f;
 }
-:is(.spell-tile,.spell-preview,.hall-spell)[data-tone="ruby"] {
+:is(.spell-tile,.spell-preview,.hall-spell,.upbtn)[data-tone="ruby"] {
   --spell-tone:#ff6043; --spell-light:#ffdf88; --spell-edge:#470b1f; --spell-glow:#d32839;
 }
-:is(.spell-tile,.spell-preview,.hall-spell)[data-tone="sun"] {
+:is(.spell-tile,.spell-preview,.hall-spell,.upbtn)[data-tone="sun"] {
   --spell-tone:#fbb93b; --spell-light:#fff8cd; --spell-edge:#412315; --spell-glow:#b68832;
 }
-:is(.spell-tile,.spell-preview,.hall-spell)[data-tone="jade"] {
+:is(.spell-tile,.spell-preview,.hall-spell,.upbtn)[data-tone="jade"] {
   --spell-tone:#34e1b8; --spell-light:#e9ffac; --spell-edge:#002a28; --spell-glow:#008a73;
 }
-:is(.spell-tile,.spell-preview,.hall-spell)[data-tone="sky"] {
+:is(.spell-tile,.spell-preview,.hall-spell,.upbtn)[data-tone="sky"] {
   --spell-tone:#54bbff; --spell-light:#ddfffc; --spell-edge:#0a2344; --spell-glow:#116ab5;
 }
-:is(.spell-tile,.spell-preview,.hall-spell)[data-tone="violet"] {
+:is(.spell-tile,.spell-preview,.hall-spell,.upbtn)[data-tone="violet"] {
   --spell-tone:#b68cff; --spell-light:#ffefff; --spell-edge:#240a48; --spell-glow:#6633ac;
 }
-:is(.spell-tile,.spell-preview,.hall-spell)[data-tone="plum"] {
+:is(.spell-tile,.spell-preview,.hall-spell,.upbtn)[data-tone="plum"] {
   --spell-tone:#fb64ae; --spell-light:#fff2ae; --spell-edge:#470e3c; --spell-glow:#b01263;
 }
 
@@ -216,3 +216,72 @@
 #ui.conquest-match .spell-preview[hidden] { display:none; }
 #ui.conquest-match.highContrast :is(.spell-tile,.spell-preview) { border-color:#ecfff9; color:#fff; }
 #ui.conquest-match.largeText .spell-preview { font-size:16px; }
+
+#ui.conquest-match .spell-ranks:not(:empty) {
+  position:absolute; grid-area:1/1; left:0; bottom:0; padding:1px 2px;
+  font:700 9px/10px system-ui,sans-serif; letter-spacing:1px;
+  color:#ffe083; background:#081520de; border-radius:0 4px 0 0;
+}
+
+#ui.conquest-match #command-deck #upgradepanel {
+  & .uphead { margin:0; }
+  & .uprow:not(.hidden) {
+    min-height:0; margin-top:5px; height:auto; grid-template-columns:repeat(4,minmax(0,1fr));
+  }
+  & .upbtn {
+    position:relative; padding:5px 6px; gap:3px 5px;
+    grid-template-columns:auto minmax(0,1fr) auto;
+    grid-template-rows:auto 32px 10px; min-height:82px;
+    background:linear-gradient(140deg,#263d45,#14222d);
+  }
+  & .upbtn:focus {background:linear-gradient(140deg,#215957,#19383d)}
+  & .upbtn:disabled {opacity:.65}
+  & .spell-picture {grid-area:1/1; width:28px; height:28px; border-radius:4px}
+  & .upbtn b {grid-area:1/2; font:700 13px/14px Rajdhani,system-ui,sans-serif; overflow-wrap:anywhere}
+  & .upbtn:not([data-position]) b {grid-column:1/-1}
+  & .upbtn kbd {
+    grid-area:1/3; display:none; max-width:34px; overflow:hidden; text-overflow:ellipsis;
+    color:#ffebbf; font:700 11px/18px system-ui,sans-serif; letter-spacing:0;
+    padding:0 4px; border-radius:3px; background:#08151b; border:1px solid #e3c8898c;
+  }
+  &:focus-within .upbtn kbd { display:block }
+  & .upbtn small {
+    grid-area:2/1/3/-1; color:#dfedec; opacity:1; font:500 12px/15px system-ui,sans-serif;
+    margin:0; font-variant-numeric:tabular-nums;
+  }
+  & .uppips {grid-area:3/1/4/-1; color:#ffdc86; font:600 10px/10px system-ui,sans-serif; margin:0}
+  @media (max-width:1150px), (max-height:680px) {
+    & .uprow:not(.hidden) {gap:4px; margin-top:3px}
+    & .upbtn {padding:4px; min-height:64px; grid-template-rows:24px 26px 10px; gap:1px 3px}
+    & .upbtn b {font-size:12px; line-height:12px}
+    & .upbtn small {font:600 12px/13px Rajdhani,system-ui,sans-serif}
+    & .spell-picture {width:22px; height:22px}
+  }
+  @media (max-width:690px) and (min-height:501px) {
+    & .uprow:not(.hidden) {grid-template-columns:repeat(2,minmax(0,1fr))}
+    & .upbtn {grid-template-rows:24px 26px 10px; gap:1px 3px; min-height:64px; padding:4px}
+  }
+  @media (max-height:430px), (max-width:680px) and (max-height:720px) {
+    & .upbtn {grid-template-rows:24px 26px}
+    & .upbtn b {font-size:11px}
+    & .uppips {display:none}
+  }
+  @media (max-width:860px) and (max-height:500px) {
+    & .spell-picture {display:none}
+    & .upbtn b {grid-column:1/3}
+    & .upbtn small {font-size:11px}
+  }
+}
+
+/* The short portrait deck leaves no space for the mini map over the picker. */
+@media (max-width:760px) and (max-height:710px) {
+  #ui.conquest-match:has(#upgradepanel:not(.hidden) .uprow:not(.hidden)) :is(#minimap-wrap,#hero-practice,#social-entry) {
+    visibility:hidden;
+  }
+}
+
+@media (max-width:760px) and (max-height:500px) {
+  #ui.conquest-match #command-deck.armored-console #upgradepanel:not(.hidden) {
+    max-height:min(148px,calc(100dvh - 186px));
+  }
+}

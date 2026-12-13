@@ -41,6 +41,8 @@ import { constructionPercent, constructionTimeLeft } from './plot-presentation.j
 import { publicRoomAction, publicRoomSetup } from './lobby-reliability.js';
 import { bindQuickCast } from './field-casting.js';
 import { createSpellBar } from './spell-bar.js';
+import { growthChoices } from './spell-growth.js';
+import { spellEmblem } from './spell-emblems.js';
 import { combatTarget, spellManaCost } from './hero-spells.js';
 import { heroAbilities, heroAbilityEntries, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
 import { CHAPTER_CULTURES, recruitmentAllowed, CHAPTER_ROSTER_LIMIT, CHAPTER_LEADERS, CHAPTER_COLORS, CHAPTER_EMBLEMS, chapterIdentity, chapterFounder, chapterCities, conquestCount, leaderAvailable, leaderRecord } from './chapter.js';
@@ -4441,13 +4443,31 @@ export class UI {
       this._updateUpgradePanel(game, h, controlling, !event?.detail);
     };
     const row = panel.querySelector('.uprow');
-    for (const choice of choices) {
+    const binds = game.conquest && (this._binds || loadBinds());
+    for (const choice of (game.conquest ? growthChoices(game,h,choices) : choices)) {
       const button = document.createElement('button');
       const capped = choice.rank >= choice.max;
       button.className = 'upbtn' + (capped ? ' capped' : '');
       const locked = h.level < (choice.requiredLevel || 1);
       button.disabled = capped || locked;
-      button.innerHTML = `
+      if (game.conquest) {
+        const icon = choice.spell && spellEmblem(h.key, choice.spell);
+        const binding = icon && abilityKeyLabel(binds, choice.position);
+        const lines = capped ? ['Max rank'] : locked ? ['Level ' + choice.requiredLevel] : choice.gains;
+        const notes = [choice.desc, ...(!capped ? choice.gains : [])].join(' · ');
+        if (icon) {
+          button.dataset.tone = icon.tone;
+          button.dataset.position = choice.position;
+        }
+        button.title = notes;
+        button.setAttribute('aria-description', notes);
+        button.innerHTML = `
+          ${icon ? '<span class="spell-picture">' + icon.svg + '</span>' : ''}
+          <b>${escapeHtml(choice.name)}</b>
+          ${binding ? '<kbd>' + escapeHtml(binding) + '</kbd>' : ''}
+          <small>${lines.slice(0,2).map(escapeHtml).join('<br>')}</small>
+          <span class="uppips">${upgradePipMarkup(choice.rank, choice.max)}</span>`;
+      } else button.innerHTML = `
         <span class="upicon">${choice.icon}</span>
         <b>${choice.name}</b>
         <small>${capped ? 'Max rank' : locked ? `Rank requires level ${choice.requiredLevel}` : escapeHtml(heroCopy({ name: h.def.name, desc: choice.desc }, this._hudCharacter).desc)}</small>

@@ -1,11 +1,12 @@
 // Conquest only. The display position owns the key. The simulation slot owns
 // the spell, cooldown, target and charges. Rykus and Nightshed reorder them.
 import { abilityCooldown, abilityRequiredLevel, heroAbilityEntries } from './hero-abilities.js';
-import { spellCooldownBase, spellManaCost } from './hero-spells.js';
+import { spellCooldownBase, spellManaCost, spellRank } from './hero-spells.js';
 import { abilityKeyLabel, loadBinds } from './keybinds.js';
 import { isQuickCast } from './field-casting.js';
 import { spellCounter } from './spell-counters.js';
 import { spellEmblem } from './spell-emblems.js';
+import { currentStrength } from './spell-growth.js';
 
 const aimType = a => a.passive ? 'Passive' : a.target === 'enemy' ? 'Visible enemy'
   : a.target === 'point' ? 'Ground target' : 'Instant';
@@ -57,6 +58,7 @@ export function spellHelp(hero, entry, state, quick) {
   if (a.delay) info.push(seconds(a.delay) + (a.channel ? ' channel' : ' delay'));
   if (a.charges) info.push(state.count + '/' + a.charges + ' charges');
   else if (state.duration > 0 && !a.passive) info.push(seconds(state.duration) + ' cooldown');
+  info.push(...currentStrength(hero, entry));
   if (state.counter) info.push(state.counter.text);
   const note = state.state === 'locked' ? 'Unlocks at level ' + state.required
     : state.state === 'cooling' ? 'Ready in ' + state.timer
@@ -84,7 +86,7 @@ function makeTile(button, hero, entry) {
   button.innerHTML = `<span class="spell-picture">${svg}</span>
     <span class="spell-curtain"></span><kbd></kbd><span class="spell-time"></span>
     <span class="spell-copy"><span class="hud-ability-name"></span><span class="hud-ability-meta"></span></span>
-    <span class="spell-meter"></span>`;
+    <span class="spell-ranks" aria-hidden="true"></span><span class="spell-meter"></span>`;
   const name = button.querySelector('.hud-ability-name');
   // Optional breaks keep compound words legible in the narrow desktop deck.
   const split = /^(Thunder|Stone|Hearth|Night|Soul|Wind|True|Earth)(clap|bound|mist|thorn|bloom|step|flight|fall)$/.exec(a.name);
@@ -102,7 +104,9 @@ function paintTile(row, hero, binds, pending) {
   const quick = isQuickCast(hero, entry.slot);
   const badge = state.counter?.badge ?? state.count;
   const deficit = state.state === 'low' ? Math.ceil(state.cost - (hero.spells?.mana ?? 0)) : 0;
-  const code = [binding, quick, state.state, state.meta, state.timer, state.count, state.duration, badge, deficit].join('/');
+  const rank = hero.def.legacyUpgrades && entry.slot === 0
+    ? hero.upgrades?.ult || 0 : spellRank(hero, entry.slot);
+  const code = [binding, quick, rank, state.state, state.meta, state.timer, state.count, state.duration, badge, deficit].join('/');
   if (state.progress !== row.progress) {
     row.progress = state.progress;
     button.style.setProperty('--spell-left', state.progress + '%');
@@ -113,6 +117,7 @@ function paintTile(row, hero, binds, pending) {
   key.textContent = binding;
   meta.textContent = state.meta;
   timer.textContent = state.timer;
+  button.querySelector('.spell-ranks').textContent = rank ? '◆'.repeat(rank) : '';
   button.disabled = state.disabled;
   button.dataset.state = state.state;
   button.toggleAttribute('data-quick', quick);
