@@ -6216,6 +6216,11 @@ class App {
           if (this._resyncBuffer !== buf) return; // a timed-out attempt was replaced
           const next = Math.ceil(m.frame / NET_STEP);
           for (const k of [...buf.keys()]) { if (k < next) buf.delete(k); }
+          // The old page may have disappeared with a movement key down.
+          // Compare the new page's keys with the restored direction so a
+          // release goes through lockstep once, preserving click orders.
+          const hero = this._customBattle && !this._snapshotGuest && this.game?.heroes?.[m.you];
+          if (hero) this.lastDir = { x: hero.mx, z: hero.mz, s: hero.sprint };
           // A recovery receipt must not swallow the loaded acknowledgment.
           // The empty catch below used to drop startReady when bookkeeping threw.
           try { this._finishRecovery?.(); } catch { /* loss of the receipt is safe */ }
