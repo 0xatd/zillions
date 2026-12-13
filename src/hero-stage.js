@@ -1,12 +1,14 @@
 import * as THREE from 'three';
+import { stageEffects } from './hero-stage-effects.js';
 import { briarfordUnit } from './briarford-art.js';
 
 // One shared portrait renderer. The dialog owns its canvas only while open.
 // A turntable parent keeps drag independent from the animation rig's lean.
-export function heroStage(renderer, mount, key, dispose) {
+export function heroStage(renderer, mount, hero, dispose, audio) {
   if (!renderer) return null;
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 40);
+  const { key } = hero;
   const model = briarfordUnit({ key, hero:true }, false);
   const pivot = new THREE.Group();
   pivot.add(model.node);
@@ -23,7 +25,7 @@ export function heroStage(renderer, mount, key, dispose) {
   const bounds = new THREE.Box3().setFromObject(model.node, true);
   const size = bounds.getSize(new THREE.Vector3());
   const span = Math.max(size.y, 1);
-  const center = bounds.min.y + span * .5;
+  const center = bounds.min.y + span * .54;
   camera.position.set(0, center + 1.8, 11);
   camera.lookAt(0, center, 0);
 
@@ -39,12 +41,15 @@ export function heroStage(renderer, mount, key, dispose) {
   const contact = new THREE.Mesh(new THREE.PlaneGeometry(span, span * .8),
     new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(canvas), transparent:true, depthWrite:false }));
   contact.rotation.x = -Math.PI / 2;
-  contact.position.y = bounds.min.y + .006;
+  contact.position.y = Math.min(0, bounds.min.y) + .006;
   scene.add(contact);
 
   const controller = new AbortController();
   const { signal } = controller;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const effects = stageEffects(scene, pivot, hero, audio, reduced);
+  const period = 1 / hero.rof;
+  const windup = Math.min(period * .3, hero.attackWindup ?? (hero.melee ? .28 : key === 'sniper' ? .24 : .18));
   let pointer, x, action = 'idle', began = 0, skill;
   let frame, last = -Infinity, width, height, dirty = true;
   mount.replaceChildren(renderer.domElement);
@@ -97,20 +102,25 @@ export function heroStage(renderer, mount, key, dispose) {
       action = 'idle';
       mount.parentElement.querySelector('[data-pose=idle]')?.setAttribute('aria-pressed', 'true');
     }
-    const strike = action === 'attack' ? elapsed % 1.18 : -1;
-    model.pose?.({
+    const strike = action === 'attack' ? elapsed % period : -1;
+    const pose = {
       time:reduced.matches && action === 'idle' ? 0 : now / 1000,
       move:action === 'run' ? 1 : 0,
-      charge:strike >= 0 && strike < .36 ? strike / .36 : 0,
-      recovery:strike >= .36 ? Math.max(0, 1 - (strike - .36) / .36) : 0,
+      charge:strike >= 0 && strike < windup ? strike / windup : 0,
+      recovery:strike >= windup ? Math.max(0, 1 - (strike - windup) / .31) : 0,
       cast:action === 'cast' ? Math.max(0, 1 - elapsed / .64) : 0, skill,
       hit:0, down:0, reduced:reduced.matches && action === 'idle',
-    });
+    };
+    model.pose?.(pose);
+    effects.update(action, elapsed, pose);
     renderer.render(scene, camera);
   }
   draw(performance.now());
   return {
+    sound:effects.sound,
+    muted:effects.muted,
     play(name, spell) {
+      effects.start(name, spell);
       action = name;
       began = performance.now();
       skill = spell;
@@ -121,6 +131,7 @@ export function heroStage(renderer, mount, key, dispose) {
       controller.abort();
       resize.disconnect();
       renderer.domElement.remove();
+      effects.dispose();
       dispose(scene);
     },
   };

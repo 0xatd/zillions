@@ -30,6 +30,7 @@ function hallMarkup() {
     </section>
     <section class="hall-preview" aria-label="Hero model">
       <div id="hall-stage" tabindex="0" aria-label="Drag or press left or right to turn"></div>
+      <button type="button" id="hall-audio" aria-pressed="false" aria-label="Preview sound">Sound off</button>
       <div id="hall-poses" role="group" aria-label="Animation">
         <button type="button" data-pose="idle" aria-pressed="true">Idle</button>
         <button type="button" data-pose="run">Run</button>
@@ -96,7 +97,17 @@ export function bindHeroHall(ui, roster, choose, practice) {
   ui.root.append(dialog);
   const list = q('#hall-roster'), filter = q('#hall-filter'), poses = q('#hall-poses');
   const spells = q('#hall-spells'), stage = q('#hall-stage');
-  let current, tab = 'story', room = false, viewer;
+  let current, tab = 'story', room = false, viewer, audible = false;
+  const listen = q('#hall-audio');
+  function sound(on) {
+    audible = !!viewer?.sound(on);
+    listen.textContent = audible ? 'Sound on' : 'Sound off';
+    listen.setAttribute('aria-pressed', String(audible));
+  }
+  listen.onclick = () => {
+    sound(!audible);
+    if (audible) spells.querySelector('[aria-pressed=true]')?.click();
+  };
   filter.add(new Option('All heroes (' + order.length + ')', ''));
   for (const role of roles) filter.add(new Option(role, role));
   for (const key of order) {
@@ -143,8 +154,10 @@ export function bindHeroHall(ui, roster, choose, practice) {
       ['Easy', 'Intermediate', 'Advanced'][info.difficulty - 1]].join(' · ');
     read(tab);
     viewer?.dispose();
-    viewer = ui.cb.onHeroStage?.(stage, key);
+    viewer = ui.cb.onHeroStage?.(stage, hero);
     poses.hidden = !viewer;
+    listen.hidden = !viewer || viewer.muted;
+    sound(audible);
     if (!viewer) {
       const face = document.createElement('div');
       face.className = 'hero-medallion';
@@ -195,6 +208,7 @@ export function bindHeroHall(ui, roster, choose, practice) {
   const release = () => {
     viewer?.dispose();
     viewer = null;
+    audible = false;
   };
   ui.closeHeroHall = () => {
     if (!dialog.open) return;

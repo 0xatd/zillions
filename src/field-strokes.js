@@ -88,9 +88,9 @@ class StrokeLayer {
 }
 
 export class FieldStrokes {
-  constructor(scene) {
-    this.ink = new StrokeLayer(scene, false, 8192);
-    this.light = new StrokeLayer(scene, true, 4096);
+  constructor(scene, budget = 4096) {
+    this.ink = new StrokeLayer(scene, false, budget * 2);
+    this.light = new StrokeLayer(scene, true, budget);
   }
 
   begin({ map, game, motionPreference, tacticalVisuals }, visible) {
