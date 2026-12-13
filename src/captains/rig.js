@@ -8,6 +8,7 @@ export function ease(a, b, v) {
   return t * t * (3 - 2 * t);
 }
 
+const contactTime = .49;
 const downAxis = new THREE.Vector3(0, -1, 0);
 const along = new THREE.Vector3(), bend = new THREE.Vector3(), offset = new THREE.Vector3();
 
@@ -35,6 +36,36 @@ function chain(upper, lower, end, lengthA, lengthB, pole) {
 export function reach(hand, x, y, z, rx = 0, ry = 0, rz = 0) {
   hand.position.set(x, y, z);
   hand.rotation.set(rx, ry, rz, 'YXZ');
+}
+
+// Collect the underside in the ankle's frame. Rooted toes, cloven hooves
+// and heavy boots have different heels and cannot share a fixed radius.
+function soleProfile(layers, ankle) {
+  const sole=[];
+  for (const { points } of [layers.cloth,layers.metal]) {
+    for(let i=0; i<points.length; i+=3) {
+      if(points[i+1] < -ankle*.5) sole.push(points[i+1],points[i+2]);
+    }
+  }
+  return sole;
+}
+
+// Roll around the current contact patch. Translating the ankle along the
+// foot's own axis keeps the heel or toe fixed in space through the roll.
+function footContact(foot, sole, pitch, yaw) {
+  if(!sole.length) return;
+  const c=Math.cos(pitch), s=Math.sin(pitch);
+  let min=Infinity, slide=0;
+  for(let i=0;i<sole.length;i+=2) {
+    const y=sole[i], z=sole[i+1];
+    const ground=y*c-z*s;
+    if(ground>=min)continue;
+    min=ground;
+    slide=z*(1-c)-y*s;
+  }
+  foot.position.x+=slide*Math.sin(yaw);
+  foot.position.y-=min;
+  foot.position.z+=slide*Math.cos(yaw);
 }
 
 // Local bind pose. Shoulder and neck heights are relative to the waist.
@@ -69,6 +100,7 @@ export function figure(key, foe, shape = {}) {
   const rig = { key, node, build, paint, pelvis, body, head, right, left, limbs,
     pair: [right, left], before, after, livery };
   rig.finish = () => {
+    for (const part of rig.pair) part.sole = soleProfile(paint(part.foot), build.ankle);
     const deform = bind();
     function pose(input = {}) {
       const q = motion(input);
@@ -80,7 +112,8 @@ export function figure(key, foe, shape = {}) {
     }
     pose();
     contactTint(node);
-    return { node, limbs, kind: 'briarford', pose };
+    const strideLength = 2 * build.step * build.scale / contactTime;
+    return { node, limbs, kind: 'briarford', pose, strideLength };
   };
   return rig;
 }
@@ -114,7 +147,7 @@ function motion({ time = 0, phase = time * 1.78, move = 0, charge = 0, recovery 
 
 function stance({ body, pelvis, head, build, pair }, q) {
   const { step, walk, phase, breath, hurt, motion, bank } = q;
-  const bounce = step * (.042 * Math.cos(2 * TAU * phase - 1.56) - .018);
+  const bounce = step * (-.036 * Math.cos(2 * TAU * phase - .43) - .029);
   const sway = Math.sin(q.time * 1.58) * motion * (1 - step);
   pelvis.position.set(.038 * walk + .012 * sway, build.hip + bounce + .012 * breath, -.04 * hurt);
   pelvis.rotation.set(0, -.115 * step * Math.cos(TAU * phase), -.044 * walk);
@@ -123,14 +156,24 @@ function stance({ body, pelvis, head, build, pair }, q) {
     .17 * step * Math.cos(TAU * phase) + .043 * sway, -.08 * walk - bank + .1 * hurt);
   head.rotation.set(-.065 - .128 * step + .16 * hurt + .026 * breath,
     -.68 * body.rotation.y + .072 * sway, -.6 * body.rotation.z);
-  for (const { s, foot, knee, hand, elbow } of pair) {
+  for (const { s, foot, knee, hand, elbow, sole } of pair) {
     const contact = (phase + (s > 0 ? 0 : .5)) % 1;
-    const swing = clamp((contact - .49) / .51, 0, 1);
-    const lift = Math.sin(Math.PI * swing);
-    const stride = contact <= .49 ? 1 - 2 * contact / .49 : -Math.cos(swing * Math.PI);
-    foot.position.set(s * (build.stance + mix(.066, 0, step)), build.ankle + lift * .205 * step,
+    const swing = clamp((contact-contactTime) / (1-contactTime),0,1);
+    const lift = Math.sin(Math.PI*swing)**1.28;
+    // Match the backward ground velocity at both ends of the free swing.
+    // A slight overshoot lets the knee gather before the next heel strike.
+    const arc = swing*(1-swing)*(1-2*swing);
+    const stride = contact <= contactTime ? 1-2*contact/contactTime
+      : 2*(ease(0,1,swing) - arc*(1-contactTime)/contactTime)-1;
+    const heel = 1-ease(0,.108,contact)+ease(.896,1,contact);
+    const toe = ease(.354,contactTime,contact)*ease(.681,contactTime,contact);
+    const pitch = (.314*toe-.149*heel+lift*(.31-.414*swing))*step;
+    const yaw = s*mix(.27,.08,step);
+    foot.position.set(s * (build.stance + mix(.066, 0, step)),
+      (sole.length ? 0 : build.ankle) + lift * .176 * step,
       mix(s * .128, stride * build.step, step));
-    foot.rotation.set(lift * (.45 - .62 * swing) * step, s * mix(.27, .08, step), 0);
+    foot.rotation.set(pitch, yaw, 0);
+    footContact(foot, sole, pitch, yaw);
     knee.set(s * .224, 0, 1);
     elbow.set(s * .59, -.89, -.62);
     reach(hand, s * (build.span + .135), build.hip + .05 + .116 * walk * s, .267 - s * walk * .21, -.22, s * .2, s * .09);
