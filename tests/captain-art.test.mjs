@@ -683,7 +683,7 @@ test('Mira keeps the heartfire upright and lights one ringlet per stack', () => 
   dispose(model.node);
 });
 
-test('Nightshed banks essence in the crook and plants its root for Soulbloom', () => {
+test('Sivra banks essence in the crook and plants its root for Soulbloom', () => {
   const model=briarfordUnit({hero:true,key:'nightshed'});
   for(let essence=0;essence<=6;essence++){
     model.pose({essence});
@@ -695,6 +695,16 @@ test('Nightshed banks essence in the crook and plants its root for Soulbloom', (
   const ground=point(model,'root_tip');
   assert.ok(ground.y >= 0 && ground.y < .053);
   assert.ok(point(model,'socket_ability').y > 1.59);
+  for(const cast of [.58,.55,.52]) {
+    model.pose({cast,skill:'soulbloom'});
+    assert.ok(point(model,'root_tip').distanceTo(ground)<.02);
+  }
+  model.pose({skill:'phase_brake',cast:.55,move:1});
+  assert.ok(point(model,'socket_ability').z>.97);
+  for(const phase of [.125,.25,.625,.875]){
+    model.pose({skill:'faultline',move:1,phase,cast:.55});
+    for(const side of ['l','r'])assert.ok(part(model,'forearm_'+side).scale.y<1.01);
+  }
   dispose(model.node);
 });
 

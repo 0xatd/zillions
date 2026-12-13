@@ -1,4 +1,4 @@
-import { figure, reach } from './rig.js';
+import { ease, figure, reach } from './rig.js';
 import { fabricJoint, joint, mix, shade, sides } from './sculpt.js';
 import { boots, cloak, gem, gloves, gold, sun, ink } from './tailor.js';
 import { face, hood, lock } from './faces.js';
@@ -6,7 +6,7 @@ import { flower, jasmine, leaf } from './botany.js';
 import { crystal } from './inlays.js';
 import { coatTails, tabard } from './regalia.js';
 
-const peach=0xe9a574, hair=0x2b1c21, gloss=0x603633, spruce=0x0c5347, velvet=0x087664, shadow=0x0d3139;
+const peach=0xe6a076, hair=0x271a21, gloss=0x5d3533, spruce=0x0c5347, velvet=0x087664, shadow=0x0d3139;
 const ivy=0x699236, spring=0xd6e480, ash=0x693527, oak=0x9f582c, gilt=0xdca951;
 const jade=[0x3cffac,0x167759,0xc2ffdc], mint=0x70f6ae;
 
@@ -14,26 +14,37 @@ function embroidery({metal,cloth},folds) {
   for(const s of sides) {
     const edge=(i,j,w)=> {
       const p=folds[i][6+s*j];
-      return [p[0]+s*.009,p[1]+.011,p[2],w];
+      return [p[0]+s*.004*j/6,p[1]+.005*(1-j/6),p[2],w];
     };
     metal.tube(gilt,[edge(3,0,.006),edge(3,1,.009),edge(3,2,.009),edge(3,3,.009),
       edge(3,4,.011),edge(3,5,.013),edge(3,6,.009)],4);
     for(let j=1;j<=5;j++){
       leaf(cloth,j%2?ivy:spring,edge(3,j).slice(0,3),edge(2,j-1).slice(0,3),.042,[s*.71,.61,0]);
     }
+    const sprig=(i,j)=>edge(i,j).slice(0,3);
+    metal.tube(gilt,[edge(3,4,.012),edge(2,4,.013),edge(1,3,.01),edge(1,2,.009),edge(1,1,.007),edge(1,0,.008)],4,{caps:false});
+    leaf(metal,gold,sprig(1,3),sprig(2,2),.031,[s*.301,0,-1]);
+    leaf(metal,gold,sprig(1,2),sprig(2,1),.029,[s*.11,.21,-1]);
+    leaf(cloth,ivy,sprig(1,1),sprig(2,0),.053,[s*.117,.25,-1]);
   }
 }
 
 function circlet(rig) {
   const {head,paint,before}=rig;
   const {metal,cloth}=paint(head);
-  face(rig,{skin:peach,iris:mint,glow:true,brow:hair,arch:.044,gentle:1.031,smile:.004,
-    mouth:0xb74b3f,lipWidth:1.087,ears:false,nose:.962,lash:1.186,square:.067});
+  face(rig,{skin:peach,iris:0x58e29c,glow:true,brow:hair,arch:.028,gentle:1.114,smile:-.004,
+    mouth:0x95483e,lipWidth:1.031,ears:false,nose:.971,lash:1.107,square:.129,
+    fullness:1.213,bridge:.931,mouthOpen:.003,sclera:0xeed2aa});
   hood(rig,{fabric:spruce,rim:gilt,lining:shadow,width:1.212,height:1.071,point:.008,leaves:true,embroidery});
-  cloth.stack(hair,[[.183,.22,.19],[.219,.201,.192],[.258,.17,.16],[.292,.098,.099]],9);
+  cloth.stack(hair,[[.126,.236,.213],[.183,.22,.19],[.219,.201,.192],[.258,.17,.16],[.292,.098,.099]],9);
   for(const s of sides) {
-    cloth.tube(ink,[[s*.079,.034,.248,.006],[s*.157,.046,.218,.011],
-      [s*.196,.067,.193,.004]],4);
+    const eye=head.getObjectByName(s>0?'eye_l':'eye_r');
+    before.push(({wind,spell,essence})=>eye.scale.y*=.706+.167*spell-.113*wind+.012*essence);
+    cloth.tube(ink,[[s*.079,.029,.248,.006],[s*.157,.038,.218,.011],
+      [s*.196,.062,.193,.004]],4);
+    lock(cloth,hair,[[s*.011,.189,.111,.091],[s*.074,.168,.174,.061],
+      [s*.14,.143,.196,.051],[s*.181,.087,.186,.049],[s*.211,.021,.171,.027],
+      [s*.167,-.054,.177,.003]],{caps:false});
     lock(cloth,hair,[[s*.044,.194,.117,.076],[s*.121,.219,.111,.087],
       [s*.185,.133,.146,.094,.059],[s*.239,.041,.131,.052,.059],
       [s*.243,-.047,.15,.039],[s*.203,-.153,.182,.008]]);
@@ -45,24 +56,37 @@ function circlet(rig) {
       lock(paint(curls).cloth,hair,[
         [s*.015,.108,-.092,.044,.051],[s*.01,.036,.037-d,.087,.061],
         [s*(.041+d),-.049,.067,.056,.068],[s*(.073+d),-.142,.097-d,.056,.055],
-        [s*(.031+d),-.211,.193-d,.051,.049],[s*(-.029+d),-.294,.241-d,.059,.041],
-        [s*(.027+d),-.364,.249-d,.032,.037],[s*(-.008+d),-.421,.236-d,.005,.009],
-      ]);
+        [s*(.031+d),-.211,.193-d,.051,.049],[s*(.017+d),-.294,.215-d,.059,.041],
+        [s*(.027+d),-.381,.249-d,.059,.051],[s*(.076+d),-.442,.242-d,.057,.041],
+        [s*(.044+d),-.517,.265-d,.04,.038],[s*(-.014+d),-.545,.257-d,.02,.029],
+        [s*(-.032+d),-.592,.231-d,.004,.004],
+      ],{caps:false});
     }
-    const drop=joint(head,s>0?'willow_jewel_l':'willow_jewel_r',s*.219,-.053,.238);
+    const gleam=paint(curls);
+    lock(gleam.cloth,gloss,[
+      [s*.018,-.055,.104,.006],[s*.047,-.123,.143,.018],[s*.051,-.212,.227,.024],
+      [s*.009,-.288,.257,.017],[s*.021,-.368,.291,.017],[s*.059,-.442,.282,.023],
+      [s*.021,-.523,.293,.014],[s*-.014,-.552,.262,.004],
+    ],{caps:false});
+    const end=fabricJoint(curls,'willow_curl',s*.021,-.28,.256);
+    gleam.bend={child:end,weight:(_,y)=>ease(.217,.563,-y)};
+    const drop=joint(head,s>0?'willow_jewel_l':'willow_jewel_r',s*.194,-.057,.198);
     const pendant=paint(drop);
-    pendant.metal.tube(gilt,[[0,0,0,.012],[s*.01,-.108,.083,.011]],5);
+    pendant.metal.tube(gilt,[[0,0,0,.012],[s*.004,-.088,.073,.011],[s*.003,-.129,.092,.009]],5);
     gem(pendant.metal,gold,0,0,0,.027,.027,.024,4);
-    crystal(pendant.light,jade,s*.009,-.155,.129,.031,.072);
+    crystal(pendant.light,jade,s*.003,-.147,.119,.034,.078);
     metal.tube(gold,[[0,.15,.247,.014],[s*.104,.201,.204,.021],[s*.196,.175,.177,.017],
       [s*.274,.133,.133,.006]],5);
     leaf(metal,spring,[0,.143,.243],[s*.137,.255,.217],.039);
-    flower(rig,head,s*.218,.184,.319,.122,{palette:jasmine,yaw:.28*s,pitch:-.47});
+    const blossom=flower(rig,head,s*.236,.183,.319,.112,{palette:jasmine,yaw:.28*s,pitch:-.47});
     flower(rig,head,s*.304,.104,.306,.084,{palette:jasmine,yaw:.63*s,pitch:-.29});
-    leaf(cloth,ivy,[s*.19,.141,.301],[s*.166,.342,.315],.044);
+    leaf(cloth,ivy,[s*.209,.141,.301],[s*.172,.342,.315],.044);
     leaf(cloth,spring,[s*.24,.159,.293],[s*.374,.209,.314],.042);
     leaf(cloth,ivy,[s*.298,.087,.29],[s*.442,.019,.33],.052);
-    before.push(({time,motion,step,walk,breath,wind,strike})=>{
+    before.push(({time,motion,step,walk,breath,wind,strike,surge,bank,essence,skill})=>{
+      blossom.scale.setScalar(.96+.027*essence+.311*(skill==='soulbloom'?surge:0)+.047*breath);
+      end.rotation.set(.166*step-.133*wind+.074*walk,-.179*surge*s+.18*bank,
+        .181*walk+.103*breath*s+.192*strike);
       curls.rotation.x=.113*step-.042*wind-.091*breath+.072*walk;
       curls.rotation.y=s*.101*breath+.126*walk-.188*strike;
       drop.rotation.set(.23*step+.081*walk,.111*walk,.216*walk+.029*Math.sin(time*3.318+s)*motion);
@@ -85,6 +109,12 @@ function vines({metal,cloth,light},point) {
       leaf(metal,gold,pt(s*x,t),pt(s*(x+.171),t-.109),.056,[0,0,-1]);
       leaf(cloth,spring,pt(s*x,t),pt(s*(x-.184),t-.076),.048,[0,0,-1]);
     }
+  }
+  for(const s of sides) {
+    metal.tube(gold,[0,.103,.126,.059,0].map((u,i)=>{
+      const p=pt(s*u,[.05,.16,.222,.309,.351][i]);
+      return [...p,[.013,.011,.009,.008,.004][i]];
+    }),4,{caps:false});
   }
   const [x,y,z]=pt(0,.553);
   for(let i=0;i<7;i++){
@@ -120,7 +150,7 @@ function robe(rig) {
   cloak(rig,{fabric:shadow,border:gilt,ornament:vines,width:.62,length:1.197,split:.076,lift:.042});
   cloth.stack(velvet,[[.271,.271,.259],[.316,.331,.267,0,0,gold],
     [.367,.406,.286],[.437,.429,.279],[.514,.402,.21],[.567,.339,.178,0,0,shadow]],14,{
-    warp(p,a){p[1]+=.142*Math.sin(a)**2;}
+    warp(p,a){p[1]+=.142*Math.sin(a)**2;p[2]+=Math.max(0,-Math.cos(a))**4*.083;}
   });
   cloth.stack(livery.flag,[[-.024,.267,.224],[.012,.269,.222],[.111,.237,.183]],12,{
     warp(p,a){p[1]-=.047*Math.sin(a);}
@@ -223,40 +253,50 @@ function crook(rig) {
 
 function trance({body,pelvis,head,right,left,before}){
   before.push(q=>{
-    const {wind,strike,loose,skill,spell,surge,walk,step,breath}=q;
+    const {wind,strike,loose,skill,spell,surge,breath}=q;
     const bloom=skill==='soulbloom'?spell:0;
     const wave=skill==='faultline'?spell:0;
-    const halt=spell-bloom-wave;
+    const tide=spell-bloom-wave;
     const thrust=strike+surge*wave;
-    const plant=surge*bloom;
-    body.rotation.y+=.214-.571*wind+.301*strike-.47*halt;
-    body.rotation.x+=.035-.239*wind+.137*strike-.112*spell+.291*plant;
-    body.position.y+=.057*wind+.088*spell-.176*plant;
+    const still=1-Math.max(spell,wind+strike);
+    const walk=still*q.walk, step=still*q.step;
+    const turn=tide*surge;
+    // Keep the willow grounded briefly while the free palm unfurls.
+    const plant=bloom*ease(.755,.583,q.cast)*ease(.224,.425,q.cast);
+    body.rotation.y+=.214-.571*wind+.301*thrust-.514*tide-.127*turn;
+    body.rotation.x+=.035-.193*wind+.127*thrust-.079*spell+.278*plant;
+    body.rotation.z*=.267+.441*still;
+    body.position.y+=.052*wind+.061*spell-.162*plant-.046*turn;
     pelvis.position.y=body.position.y;
-    head.rotation.x-=.026-.114*wind+.143*plant;
+    head.rotation.x-=.101-.096*wind+.126*plant;
     head.rotation.y-=.823*body.rotation.y;
-    right.elbow.set(-.57,-.81+.46*wind,-.521);
+    right.elbow.set(-.57,-.64,-.821);
     left.elbow.set(.621,-.881,-.395);
     reach(right.hand,
-      -.661-.058*wind+.423*thrust+.063*walk+.18*plant,
-      mix(1.081+.047*breath+.377*wind+.192*thrust+.237*spell-.049*walk+.084*step,.987,plant),
-      .341-.291*wind+.392*thrust-.078*loose+.113*plant-.129*walk,
-      mix(.073-.543*wind+1.198*thrust-.127*step+.121*walk-.217*bloom,.05,plant),
-      -.179+.272*thrust-.146*wind+.059*walk,
-      mix(.326+.116*wind-.305*thrust-.177*bloom-.123*walk,.083,plant));
+      -.647-.051*wind+.305*thrust+.063*walk-.061*plant+.018*tide,
+      mix(1.081+.037*breath+.377*wind+.196*thrust+.134*spell-.049*walk+.084*step,.984,plant),
+      .351-.206*wind+.356*thrust-.051*loose+.111*plant-.129*walk-.127*tide,
+      mix(.073-.531*wind+1.061*thrust-.127*step+.121*walk-.217*bloom,.05,plant),
+      -.179+.29*thrust-.146*wind+.059*walk,
+      mix(.326+.116*wind-.233*thrust-.177*bloom-.123*walk,.083,plant));
     reach(left.hand,
-      .548+.103*strike-.384*wind-.192*halt+.212*bloom+.042*walk,
-      1.139+.161*wind-.098*strike+.267*bloom+.222*halt+.154*surge-.087*walk,
-      .277+.272*wind+.278*halt+.088*wave-.119*bloom+.126*walk,
-      -.159-.379*halt+.159*strike-.207*bloom+.282*step,
-      .759-.608*wind+.067*bloom-.719*halt+.141*walk,
-      .157+.141*strike-.488*halt-.219*wave);
+      .548+.103*strike-.217*wind+.134*tide-.415*turn+.186*bloom+.042*walk,
+      1.139+.161*wind-.098*strike+.267*bloom+.239*tide-.124*turn+.172*plant-.087*walk+.104*wave,
+      .277+.251*wind+.092*tide+.376*turn-.017*wave-.119*bloom+.126*walk,
+      -.159-.424*tide+.391*turn+.159*strike-.501*bloom+.282*step,
+      .759-.608*wind+.048*bloom-.351*tide-.494*turn+.141*walk,
+      .157+.141*strike-.484*tide+1.296*turn-.219*wave);
   });
 }
 
 export function willow(foe) {
   const rig=figure('nightshed',foe,{hip:.918,shoulder:.486,span:.281,neck:.812,stance:.13,
     thigh:.426,shin:.415,upper:.363,fore:.352,ankle:.123,scale:1.078});
+  rig.before.push(q=>{
+    const flick=ease(.357,.996,q.charge);
+    q.wind=ease(0,.427,q.charge)*(1-flick)*q.weight;
+    q.strike=Math.max(q.hold,flick*q.weight);
+  });
   circlet(rig);
   robe(rig);
   crook(rig);
