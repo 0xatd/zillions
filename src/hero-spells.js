@@ -13,6 +13,11 @@ import { rivalCanEngage, unitSeat } from './castle-rival-combat.js';
 // belong to the hero snapshot, never to renderer timers or DOM callbacks.
 import {abilityValue as value, dodgeProtected, heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, setAbilityCooldown} from './hero-abilities.js';
 import {fogVisionSources, HERO_VISION_RADIUS, visibleInFog} from './fog-of-war.js';
+// Announce these fields only on activation. Later zone cues keep
+// showing the field, including after a guest rebuild.
+const FIELD_OPENINGS = new Set([
+  'shrapnel', 'dread_well', 'compression_well', 'soulbloom', 'still_ward', 'hearthmist',
+]);
 const d2=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
 export function fractureBand(origin, target) {
   const distance = d2(origin, target);
@@ -439,8 +444,7 @@ export function updateSpells(g,h,dt,impacts=null) {
         continue;
       }
     }
-    if (g.conquest && !e.opened && (e.key === 'shrapnel' || e.key === 'dread_well' || e.key === 'compression_well'
-        || e.key === 'soulbloom')) {
+    if (g.conquest && !e.opened && FIELD_OPENINGS.has(e.key)) {
       // At 30 Hz, the first active slice can be too small to change the remaining duration.
       e.opened = true;
       g.emit({ type:'groundstrike', ...spellSource(h, e), x:e.x, z:e.z, radius:e.radius, color:e.color,
