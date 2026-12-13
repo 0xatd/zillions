@@ -42,7 +42,7 @@ const clearance = {
   sven: [2.10, 3.20, 0, 0.35],
   tiger: [1.45, 2.85, 0.1, 0.25],
   torren: [1.90, 2.55, -0.3, 0.1],
-  turtle: [1.65, 2.70, 0.05, 0.3],
+  turtle: [1.65, 2.80, 0, 0.3],
   tynor: [1.30, 2.90, -0.05, 0.05],
   vesper: [1.65, 2.90, 0.05, -0.1],
 };
@@ -66,9 +66,9 @@ export function stageFit(node,key) {
   };
 }
 
-// Choose each archer’s clear side. A near-frontal view separates
-// the marshal’s raised palm from his standard and beard.
-const openingYaw = { sniper:.433, tynor:-.55, draco:-.143 };
+// Choose each archer’s clear side. Near-frontal views separate the
+// marshal’s palm from his beard and the sentinel’s swing from his shield.
+const openingYaw = { sniper:.433, tynor:-.55, draco:-.143, turtle:.22 };
 
 // One shared portrait renderer. The dialog owns its canvas only while open.
 // A turntable parent keeps drag independent from the animation rig's lean.

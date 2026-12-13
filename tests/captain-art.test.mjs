@@ -265,6 +265,30 @@ test('A spell, a shield plant and a sword hit lead from their corresponding join
   dispose(guard.node);
 });
 
+test('Pell plants Iron Circle, opens Last Stand and leads Bastion without an elbow flip', () => {
+  const actor=briarfordUnit({hero:true,key:'turtle'});
+  const shield=part(actor,'heater'), arm=part(actor,'forearm_r');
+  const pointAtFloor=()=>shield.localToWorld(new THREE.Vector3(0,-.643,.123));
+  actor.pose({skill:'iron_circle',cast:.636});
+  const low=pointAtFloor();
+  assert.ok(low.y>0 && low.y<.017);
+  actor.pose({skill:'iron_circle',cast:.58,time:2.1});
+  assert.ok(pointAtFloor().distanceTo(low)<.003);
+  actor.pose({skill:'fortify',cast:.61});
+  assert.ok(pointAtFloor().x>low.x+.61);
+  assert.ok(pointAtFloor().y>low.y+.55);
+  let prev;
+  for(let i=0;i<19;i++){
+    const t=i/60;
+    actor.pose({move:1,phase:.25+1.91*t,time:1.25+t,skill:'bastion',cast:1-t/.31});
+    if(prev) assert.ok(prev.angleTo(arm.quaternion)<.64);
+    prev=arm.quaternion.clone();
+  }
+  actor.pose({down:1});
+  assert.ok(part(actor,'visor_l').scale.y<.005);
+  dispose(actor.node);
+});
+
 test('Rowan spreads the boughs, Iska raises a blizzard and casts from moving ice', () => {
   const dryad=briarfordUnit({hero:true,key:'rowan'});
   const blossom=part(dryad,'branch_l').getObjectByName('bloom');
