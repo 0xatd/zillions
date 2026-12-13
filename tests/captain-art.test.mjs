@@ -445,6 +445,30 @@ test('Vesper keeps her silk attached as her hands and four wings change pose', (
     const spindle=part(weaver,'weapon').localToWorld(new THREE.Vector3(0,.279,.126));
     assert.ok(first.distanceTo(spindle) < 1e-6);
   }
+  const feather=part(weaver,'forewing_tip');
+  weaver.pose({time:.09,phase:.21,move:1});
+  const front=feather.rotation.y;
+  const glide=point(weaver,'foot_l');
+  weaver.pose({time:.09,phase:.47,move:1});
+  assert.ok(glide.distanceTo(point(weaver,'foot_l'))<1e-6);
+  weaver.pose({time:.52,phase:.47,move:1});
+  assert.ok(Math.abs(feather.rotation.y-front)>.15);
+  weaver.pose({time:.52,skill:'silk_stream',cast:.69});
+  // A knockout during the cast preserves every link and its glint.
+  weaver.pose({down:.144,fromLastPose:true});
+  let last=part(weaver,'weapon').localToWorld(new THREE.Vector3(0,.279,.126));
+  const glint=point(weaver,'silver_transfer');
+  let nearest=Infinity;
+  for(let i=0;i<8;i++) {
+    const piece=part(weaver,'thread_'+i);
+    const start=piece.getWorldPosition(new THREE.Vector3());
+    assert.ok(last.distanceTo(start)<1e-6);
+    last=piece.localToWorld(new THREE.Vector3(0,1,0));
+    const closest=new THREE.Line3(start,last).closestPointToPoint(glint,true,new THREE.Vector3());
+    nearest=Math.min(nearest,glint.distanceTo(closest));
+  }
+  assert.ok(last.distanceTo(point(weaver,'socket_ability'))<1e-6);
+  assert.ok(nearest<1e-6);
   dispose(weaver.node);
 });
 
