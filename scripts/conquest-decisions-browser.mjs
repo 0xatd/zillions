@@ -82,9 +82,12 @@ try {
   await page.waitForFunction(()=>document.querySelector('.camp-order button').disabled);
   await page.keyboard.press('p');
   await page.waitForFunction(()=>!document.querySelector('.camp-order button').disabled);
-  for(const [width,height] of [[1366,768],[390,844],[320,568],[568,320]]) {
+  for(const [width,height] of [[1366,768],[860,640],[390,844],[320,568],[568,320]]) {
     await page.setViewportSize({width,height});
     await page.waitForFunction(w=>innerWidth===w,width);
+    const face = page.locator('#a-face .hud-portrait-static');
+    const atlas = await face.evaluate(el=>getComputedStyle(el).backgroundSize);
+    assert.match(atlas,/^(auto|400%) 400%$/, 'show only one captain at width '+width);
     await page.getByRole('button',{name:'Scores',exact:true}).tap();
     assert.equal(await scores.locator('.conquest-player').count(),4);
     assert.equal(await scores.locator('.war-record').count(),0);
