@@ -177,8 +177,10 @@ try {
   assert.notEqual(session, await guest.evaluate(()=>__app._shareSession));
   assert.deepEqual(await roster(guest),first[1]);
   await guest.click('[data-post="-1"]');
-  await host.waitForFunction(()=>__app.game.heroes[2].orderKind==='move' && __app.game.heroes[2].orderX>55);
-  await guest.waitForFunction(()=>__app.game.inputLog?.some(([,c])=>c.p===2 && c.t==='horder' && c.k==='move' && c.x>55));
+  // If the hero just respawned on the destination, the move can complete
+  // before the next browser frame. Inspect both players' accepted orders.
+  await Promise.all(pages.map(page=>page.waitForFunction(()=>
+    __app.game.inputLog?.some(([,c])=>c.p===2 && c.t==='horder' && c.k==='move' && c.x>55))));
   await agree(pages);
   console.log('East restored and ordered in',Date.now()-t,'ms');
   const recording = await share(guest);
@@ -187,12 +189,18 @@ try {
   assert.deepEqual(recording.record.log,hostLog,'catch-up commands must be recorded exactly once');
   assert.equal(JSON.stringify(recording.record).includes('East here'),false);
   console.log('Host and East inputs match',hostLog.length);
-  // Stage the same outcome for both peers after all live checks.
-  for (const page of [guest,host]) {
+  // Freeze both clients before staging effects. A slow reload can overlap
+  // a real attack, leaving the team's 20-second warning cooldown active.
+  await Promise.all(pages.map(page=>page.evaluate(()=>__app.pause())));
+  await Promise.all(pages.map(async page => {
     const text = await page.evaluate(() => {
       const a=__app, g=a.game;
-      g._damageBuilding(g.hqFor(2), 3, g.heroes[0]);
-      g._damageBuilding(g.hqFor(0), 3, g.heroes[2]);
+      g._conquestWarnings = null;
+      a.ui.conquestAlarm = null;
+      for (const seat of [2,0]) {
+        const keep = g.hqFor(seat);
+        g._damageBuilding(keep, Math.min(3,keep.hp/2), g.heroes[2-seat]);
+      }
       a._consumeEvents();
       // The HUD reads new messages at the end of its update, and the
       // next render promotes the defending side's alarm to the hint row.
@@ -201,13 +209,17 @@ try {
       return document.querySelector('#banners small').textContent;
     });
     assert.match(text,page===guest ? /East Keep.*under attack/ : /West Keep.*under attack/);
-    await page.evaluate(()=>__app.game._damageBuilding(__app.game.hqFor(0),999999,__app.game.heroes[2]));
+    await page.evaluate(()=>{
+      const a=__app, g=a.game;
+      g._damageBuilding(g.hqFor(0),999999,g.heroes[2]);
+      a._consumeEvents();
+    });
     await page.waitForSelector('#b-invite-rematch');
     assert.equal(await page.locator('.conquest-results h1').textContent(),page===guest?'Victory':'Defeat');
     const last = await page.evaluate(async()=> (await import('/src/conquest-career.js')).conquestCareer().recent[0]);
     assert.equal(last.hero,page===guest?'sven':'sniper');
     assert.equal(last.won,page===guest);
-  }
+  }));
   await guest.click('#b-invite-rematch');
   await host.click('#b-invite-rematch');
   await Promise.all(pages.map(async page => {
