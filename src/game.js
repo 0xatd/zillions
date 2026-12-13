@@ -4654,12 +4654,19 @@ export class Game {
     if (id !== null && !this.canFocusEnemy(h, enemy)) return;
     // A new priority can interrupt a windup, never an already released shot.
     if (h.attack && h.attack.id !== id) cancelHeroAttack(h);
-    if (h.orderId != null || h.raidSeat != null || h.orderKind === 'stop') {
+    // Rival inspection offers two distinct orders. Attack pursues, Focus
+    // holds, even if the last order was a march rather than an attack.
+    const rival = enemy && isRivalSpellTarget(this, h, enemy);
+    // The computer uses focus to prioritize a target *during* its route.
+    // Cancelling that route would restart its windup on every decision.
+    const hold = rival && !this.computerSeats[player];
+    if (hold || h.orderId != null || h.raidSeat != null || h.orderKind === 'stop') {
       h.orderKind = 'hold';
-      h.orderX = h.orderZ = h.orderId = h.raidSeat = null;
+      h.orderX = h.orderZ = h.orderId = h.raidSeat = h.raidSite = null;
     }
+    if (hold) { h.mx = h.mz = 0; h.moving = false; }
     h.focusId = id;
-    h.target = enemy && !isRivalSpellTarget(this, h, enemy) ? enemy : null;
+    h.target = enemy && !rival ? enemy : null;
     h.targetNest = null;
     h.retargetT = 0;
   }

@@ -13,6 +13,7 @@ import { relayChat } from './player-comfort.js';
 import { fieldShot, fieldSwing, showStride } from './field-combat-art.js';
 import { briarfordBuilding, briarfordUnit, heroTags, syncBriarford } from './briarford-art.js';
 import { conquestZoom, fieldTeam, seatConquestGuests } from './briarford.js';
+import { setBannerAim } from './conquest-hud.js';
 import { calledPost, callGesture, HOLD_TO_CALL_MS, postAt } from './conquest-calls.js';
 import { expansionRadius } from './castle-expansions.js';
 import { clearTynorCues, syncTynorCues } from './tynor-visuals.js';
@@ -73,7 +74,8 @@ import {showFriendParty} from './friend-party-ui.js';
 import {visibleInFog} from './fog-of-war.js';
 import {eventHearingGain, hearingGain} from './audio-distance.js';
 import { castBarrier, isQuickCast } from './field-casting.js';
-import { combatTarget, spellOpponents, spellTarget, spellManaCost } from './hero-spells.js';
+import { aimHint, resolveSpellAim } from './field-aim.js';
+import { combatTarget, spellOpponents, spellManaCost } from './hero-spells.js';
 import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
 import { chapterLeaderStyle, chapterIdentity, chapterFounder, CHAPTER_LEADERS, leaderAvailable, leaderRecord, recruitmentAllowed } from './chapter.js';
 import { QUICK_DEFAULTS, botOpening, customGameHero, coachAdvance, coachApply, coachComplete, coachPlan, coachStep, firstSiegeRecovery, freshCoach, leaderHeroKey, localRetryHeroes, normalizeQuickSetup, pauseIntent, randomizeQuickSetup, ridePointer, fittedLabel } from './first-run.js';
@@ -438,7 +440,7 @@ class App {
       onToggleGate: (id, open) => this.issue({ t: 'setGate', p: this.myPlayer, id, open }),
       onReinforceDoor: (id) => this.issue({ t: 'reinforceDoor', p: this.myPlayer, id }),
       onStartCall: () => {
-        this.pendingAbility = null;
+        this._cancelAim();
         this._attackMoveArmed = this._rallyArmed = this._zoneArmed = false;
       },
       onPost: (id, signal) => {
@@ -454,6 +456,8 @@ class App {
           return;
         }
         if (!this.myHero() || this.myHero().dead) return;
+        this._cancelAim();
+        this._attackMoveArmed = false;
         this._restoreHeroSelection();
         const k = id === -1 ? 'move' : 'attack';
         if (id === -1) q.x += side ? -4 : 4;
@@ -543,7 +547,18 @@ class App {
         this._paintBuildCard(this.myHero());
         this.ui.focusBuildCard();
       },
-      onFocusEnemy: (id) => this.issue({t:'focus',p:this.myPlayer,id}),
+      onFocusEnemy: id => {
+        const g = this.game;
+        if (g?.castleRelations && id != null) {
+          const unit = combatTarget(g, this.myHero(), id);
+          if (unit && rivalInView(g, unit) && g.canFocusEnemy(this.myHero(), unit)) {
+            this._cancelAim();
+            this._attackMoveArmed = false;
+            this._clearOrderMarker();
+          }
+        }
+        this.issue({ t: 'focus', p: this.myPlayer, id });
+      },
       onAttackEnemy: id => this._attackInspectedEnemy(id),
       onRaidKeep: (to,site) => this._raidKeep(to,site),
       onAlliance: to => this.issue({t:'diplomacy',p:this.myPlayer,to,action:'offer'}),
@@ -1445,7 +1460,7 @@ class App {
     if(this._customBattle)this._worldEncounter=null;
     this._seedRun = !!this._startingSeedRun;
     this._startingSeedRun = false;
-    this.pendingAbility = null;
+    this._cancelAim();
     this._attackMoveArmed = false;
     this._rallyArmed = false;
     this._zoneArmed = false;
@@ -10128,6 +10143,7 @@ class App {
     if(hero&&!hero.dead&&(this._attackMoveArmed||hero.attack||hero.orderKind==='attack'||hero.orderKind==='hold'))
       cue(hero.x,hero.z,g.heroRange(hero),0x7edac1,.25);
     if(hero?.attack)cue(hero.x,hero.z,.65,0xffd27a,.35+.6*(1-hero.attack.t/hero.attack.duration));
+    if (hero?.dead && this.pendingAbility != null) this._cancelAim();
     if(hero&&!hero.dead&&this.pendingAbility!=null){
       const ab = heroAbility(hero.def, this.pendingAbility);
       if (ab?.range && ab.key !== 'assassinate') cue(hero.x, hero.z, ab.range, 0x7edac1, .4);
@@ -10135,19 +10151,29 @@ class App {
         cue(hero.x, hero.z, 4, 0xcba0ff, .45);
         cue(hero.x, hero.z, 7, 0xffcf8a, .45);
       }
-      if ((g.conquest || hero.key === 'nightshed') && this._pointer?.in && ab?.target === 'point') {
-        const point = this._groundUnderPointer({ clientX: this._pointer.x, clientY: this._pointer.y },
-          this.canvas.getBoundingClientRect(), { terrainOnly: true });
-        if (point && spellTarget(g, hero, ab, point)) {
-          if (ab.spell === 'wave') {
+      const cursor = this._touchAim || (this._pointer?.in && this._pointer);
+      if (ab && (g.conquest || hero.key === 'nightshed') && cursor
+        && document.elementFromPoint(cursor.x, cursor.y) === this.canvas) {
+        const { input, target: point } = this._spellAim({
+          clientX: cursor.x, clientY: cursor.y, pointerType: this._touchAim ? 'touch' : 'mouse',
+        }, hero, ab, vision);
+        if (point) {
+          if (ab.target === 'enemy') {
+            cue(point.x, point.z, point.hero ? 1.18 : .78, 0x72faff, .98);
+            if (ab.radius) cue(point.x, point.z, ab.radius, 0x72faff, .58);
+          } else if (ab.spell === 'stride') {
+            const dx = point.x - hero.x, dz = point.z - hero.z, length = Math.hypot(dx, dz);
+            for (let i = 1; i < length - .65; i += .7) cue(hero.x + dx * i / length, hero.z + dz * i / length, .14, 0x98ffdf);
+            cue(point.x, point.z, .65, 0x98ffdf, .95);
+          } else if (ab.spell === 'wave') {
             const yaw = Math.atan2(point.x - hero.x, point.z - hero.z);
             for (let distance = 2; distance <= ab.range; distance += 1.8) {
               const x = hero.x + Math.sin(yaw) * distance, z = hero.z + Math.cos(yaw) * distance;
               if (visible(x, z)) cue(x, z, .3, 0x98ffdf, .8);
             }
           } else cue(point.x, point.z, ab.radius || .75, ab.color || 0x8dffe5, .9);
-        } else if (point && g.conquest) {
-          cue(point.x, point.z, .65, 0xff7788, .82);
+        } else if (input && g.conquest && ab.target === 'point') {
+          cue(input.x, input.z, .65, 0xff7788, .82);
         }
       }
     }
@@ -10489,56 +10515,62 @@ class App {
 
   // ---------------- input ----------------
 
-  // An aimed click and a quick cast share visibility, range, projection
-  // and target validation. Return a pick only when no spell owns the click.
-  _battlePick(e) {
-    const rect=this.canvas.getBoundingClientRect(),vision=fogVisionSources(this.game);
-    const caster = this.myHero();
-    const pending = heroAbility(caster?.def, this.pendingAbility);
-    const railTargeting = pending?.key === 'assassinate';
-    const actorsBySide = railTargeting
-      ? [[spellOpponents(this.game, caster), true]]
-      : [[this.game.units, false], [this.game.zombies, true]];
-    let best=null,closest=railTargeting ? 30 : 26;
-    for(const [actors,enemy] of actorsBySide)for(const unit of actors){
-      if(unit.dead||unit.hp<=0||hiddenByWeave(this.game,unit))continue;
-      if (!railTargeting && (enemy || rivalInView(this.game, unit)) && !visibleInFog(vision, unit.x, unit.z)) continue;
-      const height = this.map.groundY(unit.x, unit.z) + this._lift(unit) + arsenalHeight(unit);
-      const world = new THREE.Vector3(unit.x, height + (unit.def.air ? 0.1 : unit.hero ? 1.3 : 0.9), unit.z);
-      const screen=world.clone().project(this.camera);
-      if(screen.z< -1||screen.z>1)continue;
-      const distance=Math.hypot(rect.left+(screen.x+1)*rect.width/2-e.clientX,rect.top+(1-screen.y)*rect.height/2-e.clientY);
-      if (distance >= closest) continue;
-      if (railTargeting && !spellTarget(this.game, caster, pending, { id: unit.id })) continue;
-      if (rivalInView(this.game, unit) && this._enemyBehindCover(world)) continue;
-      closest = distance;
-      best = { unit, enemy: enemy || rivalInView(this.game, unit), world };
-    }
+  _unitPointerHit(unit, e, rect) {
+    const height = this.map.groundY(unit.x, unit.z) + this._lift(unit) + arsenalHeight(unit);
+    const world = new THREE.Vector3(unit.x, height + (unit.def.air ? .1 : unit.hero ? 1.3 : .9), unit.z);
+    const screen = world.clone().project(this.camera);
+    if (screen.z < -1 || screen.z > 1) return null;
+    const distance = Math.hypot(rect.left + (screen.x + 1) * rect.width / 2 - e.clientX,
+      rect.top + (1 - screen.y) * rect.height / 2 - e.clientY);
+    return { world, distance };
+  }
+
+  _spellAim(e, hero, ability, vision, rect = this.canvas.getBoundingClientRect()) {
+    return resolveSpellAim(this.game, hero, ability, vision, {
+      touch: e.pointerType === 'touch',
+      project: unit => this._unitPointerHit(unit, e, rect),
+      covered: world => this._enemyBehindCover(world),
+      ground: () => this._groundUnderPointer(e, rect, { terrainOnly: true }),
+    });
+  }
+
+  _cancelAim() {
+    this.canvas.removeAttribute('data-aiming');
+    this._touchAim = null;
+    this.pendingAbility = null;
+    setBannerAim(this.ui);
+  }
+
+  // Return a selection pick only when no spell owns the click.
+  _battlePick(e, quick = false) {
+    const rect = this.canvas.getBoundingClientRect(), vision = fogVisionSources(this.game);
     if (this.pendingAbility != null) {
-      const slot=this.pendingAbility,h=this.myHero(),ab=heroAbility(h?.def,slot);
-      if (!h || h.dead || !ab) {this.pendingAbility=null;return;}
-      if (ab.target==='enemy') {
-        if (!best?.enemy) {
-          this.ui.showFieldBanner(railTargeting ? 'Select one visible enemy in range.' : 'Select a visible enemy.', 'info');
-          return;
-        }
-        const target={id:best.unit.id};
-        if (!spellTarget(this.game,h,ab,target)) {this.ui.showFieldBanner('Target is out of range or hidden.', 'info');return;}
-        this.issue({t:'cast',p:this.myPlayer,slot,...target});
-      } else {
-        const castOnEnemy = h.key === 'nightshed' && best?.enemy && closest < 18
-          && spellOpponents(this.game, h).includes(best.unit);
-        const target = castOnEnemy ? { x: best.unit.x, z: best.unit.z }
-          : this._groundUnderPointer(e, rect, { terrainOnly: true });
-        if (!target) return;
-        if (!spellTarget(this.game, h, ab, target)) {
-          const hint = ab.friendlyRelay ? 'Choose visible, open ground nearby or at a friendly base.' : 'Choose a point your hero can reach with this ability.';
-          this.ui.showFieldBanner(hint, 'info');
-          return;
-        }
-        this.issue({t:'cast',p:this.myPlayer,slot,...target});
+      const slot = this.pendingAbility, hero = this.myHero(), ab = heroAbility(hero?.def, slot);
+      if (!hero || hero.dead || !ab) return this._cancelAim();
+      const barrier = this.game.conquest && castBarrier(hero, slot);
+      if (barrier) {
+        this.ui.showFieldBanner(barrier, 'info', 1300);
+        return this._cancelAim();
       }
-      this.pendingAbility=null;return;
+      const { input, target } = this._spellAim(e, hero, ab, vision, rect);
+      if (!target) {
+        if (this.game.conquest && !quick) setBannerAim(this.ui, ab.name + ' · ' + aimHint(ab));
+        else this.ui.showFieldBanner(aimHint(ab), 'info', 1500);
+        return;
+      }
+      this.issue({ t: 'cast', p: this.myPlayer, slot, ...input });
+      return this._cancelAim();
+    }
+
+    let best = null, closest = 26;
+    for (const [actors, enemy] of [[this.game.units, false], [this.game.zombies, true]]) for (const unit of actors) {
+      if (unit.dead || unit.hp <= 0 || hiddenByWeave(this.game, unit)) continue;
+      const rival = rivalInView(this.game, unit);
+      if ((enemy || rival) && !visibleInFog(vision, unit.x, unit.z)) continue;
+      const hit = this._unitPointerHit(unit, e, rect);
+      if (!hit || hit.distance >= closest || (rival && this._enemyBehindCover(hit.world))) continue;
+      closest = hit.distance;
+      best = { unit, enemy: enemy || rival, world: hit.world };
     }
     return { rect, best, closest };
   }
@@ -10626,7 +10658,8 @@ class App {
         }
         case 'hero_stop': case 'hero_hold':
           e.preventDefault();
-          this._attackMoveArmed=false; this.pendingAbility=null;
+          this._attackMoveArmed = this._zoneArmed = this._rallyArmed = false;
+          this._cancelAim();
           this._clearOrderMarker();
           this.issue({t:'hhalt',p:this.myPlayer,k:act==='hero_stop'?'stop':'hold'});
           this.ui.showFieldBanner(act==='hero_stop'?'Stopped':'Holding position', 'info', 900);
@@ -10634,6 +10667,8 @@ class App {
         case 'attack_move':
           e.preventDefault();
           this.ui.banners?.cancel();
+          this._cancelAim();
+          this._rallyArmed = this._zoneArmed = false;
           this._attackMoveArmed = !this._attackMoveArmed;
           this.ui.showFieldBanner(this._attackMoveArmed ? 'Attack-move armed. Click the ground, an enemy, or the minimap.' : 'Attack-move cancelled.', 'info', 1600);
           break;
@@ -10687,7 +10722,7 @@ class App {
         case 'lattice_panel': e.preventDefault(); this.ui.showCharacterSheet('lattice'); break;
         case 'mute': this.audio.setMuted(!this.audio.muted); this.ui.setMuteUI(this.audio.muted); break;
         case 'pause': e.preventDefault(); this.setSpeed(0); break;
-        case 'menu': if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed || this._zoneArmed) {this.pendingAbility=null;this._attackMoveArmed=false;this._rallyArmed=false;this._zoneArmed=false;break;}
+        case 'menu': if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed || this._zoneArmed) {this._cancelAim();this._attackMoveArmed=false;this._rallyArmed=false;this._zoneArmed=false;break;}
           // Esc peels one layer at a time: the selection, then the building
           // panel, then an inspected enemy, then the menu.
           if (this._crewSelected || ((this._selection.size || this._buildingSelection.size) && !this._heroIsOnlySelection())) { this._controlHero(); break; }
@@ -10778,17 +10813,25 @@ class App {
       this.audio.init();
       if (!this.game || this.game.over || !this.ui.root.querySelector('#overlay').classList.contains('hidden')) return;
       if (e.pointerType === 'touch' && !e.isPrimary) {
+        if (this._touchAim) this._cancelAim();
         this._boxDrag = null;
         this._paintSelectBox(null);
         return;
       }
-      if (e.button === 2 && this.pendingAbility != null) { this.pendingAbility = null; return; }
+      if (e.button === 2 && this.pendingAbility != null) return this._cancelAim();
       if (e.button === 2 && this.ui.banners?.cancel()) return;
       if (e.button === 2 || (e.button === 0 && this.pendingAbility == null && (this._attackMoveArmed || this._rallyArmed))) {
         this._issuePointerOrder(e);
         return;
       }
       if (e.button !== 0 || this.replay || this.mpRole === 'spectator') return;
+      // Finger aiming has no hover. Reserve the gesture until release so
+      // a thumb can adjust the reticle without also moving or calling.
+      if (e.pointerType === 'touch' && this.game.conquest && this.pendingAbility != null) {
+        this._touchAim = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        if (e.isTrusted) cv.setPointerCapture?.(e.pointerId);
+        return;
+      }
       const hit = this._battlePick(e);
       if (!hit) return;
       let { rect, best, closest } = hit;
@@ -10813,6 +10856,11 @@ class App {
       if (e.isTrusted && !this.pointerLock?.isLocked()) cv.setPointerCapture?.(e.pointerId);
     });
     cv.addEventListener('pointermove', (e) => {
+      if (this._touchAim && this._touchAim.id === e.pointerId) {
+        this._touchAim.x = e.clientX;
+        this._touchAim.y = e.clientY;
+        return;
+      }
       if (!this._boxDrag || e.pointerId !== this._boxDrag.id) return;
       const threshold = this._boxDrag.touch && this._boxDrag.post ? 10 : 5;
       if (!this._boxDrag.moved && Math.hypot(e.clientX - this._boxDrag.x, e.clientY - this._boxDrag.y) < threshold) return;
@@ -10820,6 +10868,15 @@ class App {
       this._paintSelectBox(this._boxDrag.x, this._boxDrag.y, e.clientX, e.clientY);
     });
     cv.addEventListener('pointerup', (e) => {
+      if (this._touchAim && this._touchAim.id === e.pointerId) {
+        this._touchAim = null;
+        if (!this.game || this.game.over || this.paused || this.replay || this.mpRole === 'spectator'
+          || !this.ui.overlayHidden() || document.elementFromPoint(e.clientX, e.clientY) !== cv) {
+          return this._cancelAim();
+        }
+        this._battlePick(e);
+        return;
+      }
       if (!this._boxDrag || e.pointerId !== this._boxDrag.id) return;
       const drag = this._boxDrag;
       this._boxDrag = null;
@@ -10841,6 +10898,7 @@ class App {
       this._clickSelect(drag, e);
     });
     cv.addEventListener('pointercancel', () => {
+      if (this._touchAim) this._cancelAim();
       this._boxDrag = null;
       this._paintSelectBox(null);
     });
@@ -11207,7 +11265,7 @@ class App {
     this._zoneArmed = !this._zoneArmed;
     this._rallyArmed = false;
     this._attackMoveArmed = false;
-    this.pendingAbility = null;
+    this._cancelAim();
     this._crewSelected = true;
     this._paintBattleSelectionSummary();
     this.ui.showFieldBanner(this._zoneArmed
@@ -11258,7 +11316,7 @@ class App {
     this._rallyArmed = !this._rallyArmed;
     this._attackMoveArmed = false;
     this._zoneArmed = false;
-    this.pendingAbility = null;
+    this._cancelAim();
     this.ui.showFieldBanner(this._rallyArmed ? 'Choose a rally point. Left-click to confirm, right-click to cancel.' : 'Rally cancelled.', 'info', 2400);
   }
 
@@ -11306,7 +11364,7 @@ class App {
       || this.paused || this.missionIntro || this._preparingBattlefield || !this.ui.overlayHidden()) return false;
     if (this.pendingAbility != null || this._rallyArmed) {
       if (button === 2) {
-        if (this.pendingAbility != null) this.pendingAbility = null;
+        if (this.pendingAbility != null) this._cancelAim();
         else this._rallyArmed = false;
         return true;
       }
@@ -11324,6 +11382,8 @@ class App {
     if (!this.game || this.game.over || this.replay || this.mpRole === 'spectator') return;
     const unit = combatTarget(this.game, this.myHero(), id);
     if (!unit || !visibleInFog(fogVisionSources(this.game), unit.x, unit.z)) return;
+    this._cancelAim();
+    this._attackMoveArmed = false;
     this._issueWorldOrder('attack', unit, id);
   }
 
@@ -11378,12 +11438,8 @@ class App {
     for (const unit of opponents) {
       if (unit.dead || unit.hp <= 0) continue;
       if (!vision.some((v) => Math.hypot(v.x - unit.x, v.z - unit.z) < v.radius)) continue;
-      const height = this.map.groundY(unit.x, unit.z) + this._lift(unit) + arsenalHeight(unit);
-      const world = new THREE.Vector3(unit.x, height + (unit.def.air ? 0.1 : unit.hero ? 1.3 : 0.9), unit.z);
-      const screen = world.clone().project(this.camera);
-      if (screen.z < -1 || screen.z > 1) continue;
-      const distance = Math.hypot(rect.left + (screen.x + 1) * rect.width / 2 - e.clientX, rect.top + (1 - screen.y) * rect.height / 2 - e.clientY);
-      if (distance < closest && !this._enemyBehindCover(world)) { closest = distance; best = unit; }
+      const hit = this._unitPointerHit(unit, e, rect);
+      if (hit && hit.distance < closest && !this._enemyBehindCover(hit.world)) { closest = hit.distance; best = unit; }
     }
     if(!best && this.game.castleRelations){
       const ray=new THREE.Raycaster();
@@ -11476,6 +11532,7 @@ class App {
   _releaseBattleInput() {
     this.keys.clear();
     this.ui.banners?.cancel();
+    if (this.game?.conquest) this._cancelAim();
     this._boxDrag = null;
     this._paintSelectBox(null);
   }
@@ -11856,10 +11913,8 @@ class App {
 
   tryCast(slot = 0, keyboard = false) {
     if (!this.game || this.game.over || this.replay || this.mpRole === 'spectator') return;
-    if (this.pendingAbility === slot) {
-      this.pendingAbility = null;
-      return;
-    }
+    if (this.pendingAbility === slot) return this._cancelAim();
+    if (this.game.conquest && (this.paused || !this.ui.overlayHidden())) return;
     const h = this.myHero();
     if (!h || h.dead) return;
     const ab=heroAbility(h.def,slot);
@@ -11873,6 +11928,7 @@ class App {
       if (reason) { this.ui.showFieldBanner(reason,'info',1300); this.audio.deny(); return; }
     } else if (abilityCooldown(h,slot)>0 || (h.spells?.mana ?? h.def.mana ?? 0) < spellManaCost(h,slot)
       || h.spells?.charges?.[slot]?.count === 0) { this.audio.deny(); return; }
+    this._cancelAim();
     if (ab.target==='point' || ab.target==='enemy') {
       this.ui.banners?.cancel();
       this._attackMoveArmed = false;
@@ -11884,16 +11940,24 @@ class App {
         if (!cursor?.in || document.elementFromPoint(cursor.x, cursor.y) !== this.canvas) {
           this.ui.showFieldBanner('Move the cursor over the battlefield first.', 'info', 1300);
         } else {
-          this._battlePick({clientX:cursor.x, clientY:cursor.y});
+          this._battlePick({clientX:cursor.x, clientY:cursor.y}, true);
         }
         // A miss must never arm the next unrelated mouse press.
-        this.pendingAbility = null;
+        this._cancelAim();
+        return;
+      }
+      if (this.game.conquest) {
+        this.canvas.setAttribute('data-aiming', '');
+        const touch = window.matchMedia('(pointer:coarse)').matches;
+        const hint = ab.channel ? 'Select an enemy and hold still.'
+          : ab.spell === 'stride' || ab.friendlyRelay ? aimHint(ab)
+          : touch ? (ab.target === 'enemy' ? 'Tap an enemy or drag to aim.' : 'Tap ground or drag to aim.')
+          : ab.target === 'enemy' ? 'Select an enemy. Right-click cancels.' : 'Select ground. Right-click cancels.';
+        setBannerAim(this.ui, ab.name + ' · ' + hint);
         return;
       }
       if (ab.key === 'assassinate') {
-        this._attackMoveArmed = false;
-        this._rallyArmed = false;
-        this.ui.showFieldBanner((this.game.conquest ? 'Hawkeye' : 'Rail Lance') + ' · Click one visible enemy. Hold still while aiming.', 'info', 3500);
+        this.ui.showFieldBanner('Rail Lance · Click one visible enemy. Hold still while aiming.', 'info', 3500);
         return;
       }
       const targetHint = ab.friendlyRelay ? 'nearby ground or a friendly Keep or outpost'

@@ -212,6 +212,10 @@
 @media(max-width:760px){#ui.conquest-match .gamechat{left:8px;bottom:294px;width:calc(100vw - 16px)} #ui.conquest-match .gamechatlog{max-height:80px}}
 
 #ui.conquest-match #command-deck.armored-console .hud-inventory {display:none}
+/* Only a primed spell claims a slide across the field. */
+#game[data-aiming] {touch-action:none}
+/* The inspect card takes both deck columns, including the score's slot. */
+#ui.conquest-match #command-deck.armored-console #actionbar:has(#selection-card:not(.hidden)) .field-score {display:none}
 #ui.conquest-match .field-score {
   grid-column:2;grid-row:1;display:flex;flex-direction:column;align-items:center;
   justify-content:center;gap:3px;color:#fff3da;font-variant-numeric:tabular-nums
@@ -289,6 +293,8 @@
    grid-template-rows:minmax(0,1fr);gap:4px
  }
  #ui.conquest-match #command-deck.armored-console #heroplate{height:50px;align-items:center}
+ /* In the single-row deck the rival's name takes the summary's space. */
+ #ui.conquest-match #actionbar:has(.rival-inspect) .commandtop :is(.hud-console-title,#battle-selection-summary){visibility:hidden}
  #ui.conquest-match #command-deck.armored-console .hud-actions{grid-column:3;grid-row:1}
  #ui.conquest-match #command-deck.armored-console .field-score{grid-column:2;grid-row:1;gap:2px}
  #ui.conquest-match #command-deck.armored-console .field-score button{width:100%;height:24px}

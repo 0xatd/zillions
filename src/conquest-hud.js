@@ -156,9 +156,19 @@ function mount(ui, posts) {
   return { root, buttons, call, advise, calling: () => calling, cancel, signal, panKey, pollPad, available };
 }
 
+// Aiming borrows the hint line. Alarm and call instructions take priority.
+// Keep the underlying note current so a click or Escape restores it at once.
+export function setBannerAim(ui, text = '') {
+  const row = ui.banners;
+  if (!row) return;
+  row.aim = text;
+  const line = row.canAim && text || row.note || '';
+  if (row.advise.textContent !== line) row.advise.textContent = line;
+}
+
 export function updateBanners(ui, game, seat, controlling, active = true) {
   const { sites, pings } = game.conquest;
-  const { root, buttons, advise, calling, call, cancel, available } = ui.banners ||= mount(ui, sites);
+  const { root, buttons, calling, call, cancel, available } = ui.banners ||= mount(ui, sites);
   const team = seat >> 1, hero = game.heroes[seat], ping = pings?.[team];
   const marked = calledPost(game, seat);
   const canOrder = controlling && active && !game.over;
@@ -232,5 +242,7 @@ export function updateBanners(ui, game, seat, controlling, active = true) {
     : game.time < 10 ? 'Select Crossroads to send your hero into battle.'
     : game.time < 24 ? 'South is quickest. North has more guards and rewards.'
     : 'Each banner sends troops every ' + WAVE_SECONDS + 's. Break the enemy Keep.';
-  if (advise.textContent !== note) advise.textContent = note;
+  ui.banners.note = note;
+  ui.banners.canAim = canOrder && !hero.dead && !danger && !calling();
+  setBannerAim(ui, ui.banners.aim);
 }
