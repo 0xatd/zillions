@@ -7,7 +7,7 @@ function shortName(map) {
 // A Trial uses its own roster. Pair each familiar move with the captain
 // who can use the same tactic on the Briarford field.
 const trialTips = {
-  scott: 'Scott swings Gravity Hammer up close. In Conquest, Cairn can leap in before Earthfall.',
+  scott: 'Scott swings Gravity Hammer up close. In Conquest, Cairn can use Stonebound before Earthfall.',
   alexander: 'Stagger a foe with Alexander’s Trueflight. In Conquest, Osric can follow it with Vault.',
   danny: 'Walk through foes with Daniel’s Weave. In Conquest, Nix can break cover with Nightthorn.',
   turtle: 'Draw attacks with Turtle’s Last Stand. In Conquest, Pell can rush to a friend with Bastion.',
@@ -19,7 +19,7 @@ const trialTips = {
   axe: 'Axe draws foes with Berserker’s Call. In Conquest, Brann uses Challenge.',
   sven: 'Stun a group with Sven’s Storm Hammer. In Conquest, Aldren uses Thunderclap.',
   tynor: 'Mark enemies with Tynor’s shots. In Conquest, Lorn can change range to empower Faultline.',
-  nightshed: 'Burst venom with Nightshed’s Faultline. In Conquest, Sivra can spend essence to heal.',
+  nightshed: 'Burst venom with Nightshed’s Faultline. In Conquest, Sivra can spend essence to heal with Soulbloom.',
   draco: 'Heal allies in Draco’s Relay Field. In Conquest, Halvar can do the same with War Banner.',
   rowan: 'Plant Rowan’s Thorn Seed where the horde will stop. Grow it with basic hits before Wild Bloom.',
   iska: 'Send Iska’s Rime Lance down the corridor. Freeze chilled targets with Ice Break.',
