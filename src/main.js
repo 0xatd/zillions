@@ -10910,7 +10910,7 @@ class App {
     const cv = this.canvas;
     window.addEventListener('keydown', (e) => {
       queueMicrotask(() => this.pointerLock?.sync());
-      if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open], #a-join-dialog[open], #hero-hall[open], #war-orders[open], #field-scoreboard[open]')) return;
+      if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open], #a-join-dialog[open], #hero-hall[open], #hero-teams[open], #war-orders[open], #field-scoreboard[open]')) return;
       const k = bindKey(e);
       if (e.repeat) {
         const typing = e.target && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable);

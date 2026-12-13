@@ -1,5 +1,6 @@
 @import url("./spell-bar.css");
 @import url("./hero-hall.css");
+@import url("./solo-teams.css");
 /* The same banners identify each side on the field, map and scoreboard. */
 #screen-account.title-screen {
   background-image:linear-gradient(90deg,#030c18a1,transparent 42%,#030e1977 80%),
