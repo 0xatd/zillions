@@ -4540,7 +4540,7 @@ export class Game {
     h.weapon = weaponFor(h.key, h.equipment, h.activeSet || 0, h.def) || h.weapon;
     h.maxHp = h.def.hp + h.def.levelHp * heroGrowthUnits(h.level) + h.mods.hp;
     h.skillPoints = Math.min(heroUnspentUpgrades(h.level, h.upgrades), this.heroUpgradeChoices(h).reduce((sum,c)=>sum+Math.max(0,c.max-c.rank),0));
-    h.auraRank = h.upgrades.aura || 0;
+    h.auraRank = this._heroAuraRank(h);
     h.ultRank = h.upgrades.ult || 0;
     h.auraRadius = this.heroAuraRadius(h);
     if (!keepHp) h.hp = h.maxHp;
@@ -4569,15 +4569,19 @@ export class Game {
     return 1 + ((h.upgrades && h.upgrades.ult) || 0) * 0.25;
   }
 
+  _heroAuraRank(h) {
+    return h.def.aura?.fixed ? 0 : (h.upgrades?.aura || 0);
+  }
+
   heroAuraRadius(h) {
     const aura = h.def.aura;
     if (!aura) return 0;
-    return aura.radius * (1 + ((h.mods && h.mods.auraR) || 0) + ((h.upgrades && h.upgrades.aura) || 0) * 0.16);
+    return aura.radius * (1 + ((h.mods && h.mods.auraR) || 0) + this._heroAuraRank(h) * 0.16);
   }
 
   heroAuraEffect(h) {
     const aura = h.def.aura;
-    const rank = (h.upgrades && h.upgrades.aura) || 0;
+    const rank = this._heroAuraRank(h);
     if (!aura) return null;
     return {
       radius: this.heroAuraRadius(h),
@@ -4631,7 +4635,8 @@ export class Game {
     return [
       {
         key: 'aura', icon: h.def.aura?.icon || '◯', name: h.def.aura?.name || 'Aura',
-        desc: 'Bigger aura radius and stronger aura effect.',
+        desc: h.def.legacyUpgrades ? h.def.aura.desc + ' Increase strength and reach.'
+          : 'Bigger aura radius and stronger aura effect.',
       },
       {
         key: 'passive1', icon: passives[0]?.icon || '◆', name: passives[0]?.name || 'Passive I',
@@ -6461,11 +6466,26 @@ export class Game {
         }
       }
       if (effect.slow || effect.drain) {
+        if (this.conquest && h.weaveT > 0) continue;
         h._auraT = (h._auraT || 0) - dt;
         const tick = 0.3;
-        const applyTick = h._auraT <= 0;
+        const applyTick = h._auraT <= (this.conquest ? 1e-8 : 0);
         if (applyTick) h._auraT = tick;
         let drained = 0;
+        if (this.conquest) for (const u of nearbyBuckets(this._unitBuckets, this.units, h.x, h.z, radius)) {
+          if (u.hero || u.dead || !isRivalSpellTarget(this, h, u)) continue;
+          const distance = dist2(h.x, h.z, u.x, u.z);
+          if (distance > r2 || (distance >= HERO_VISION_RADIUS ** 2 && !combatTarget(this, h, u.id))) continue;
+          h.auraEnemies++;
+          u.auraSources.push(aura.key);
+          if (!applyTick) continue;
+          if (effect.slow) applyRivalSpellControl(u, h, 0, effect.slow, this.conquest);
+          if (effect.drain) {
+            const before = u.hp;
+            this._damageUnit(u, effect.drain * tick, null, h, { spell:true });
+            drained += before - Math.max(0, u.hp);
+          }
+        }
         for (const zb of nearbyBuckets(this._zombieBuckets, this.zombies, h.x, h.z, radius)) {
           if (zb.dead) continue;
           if (dist2(h.x, h.z, zb.x, zb.z) > r2) continue;
@@ -6478,11 +6498,14 @@ export class Game {
             zb.slowMul = effect.slow;
           }
           if (effect.drain) {
-            const bite = Math.min(zb.hp, effect.drain * tick);
+            const before = zb.hp;
             this.damageZombie(zb, effect.drain * tick);
-            drained += bite;
+            drained += this.conquest ? before - Math.max(0, zb.hp) : Math.min(before, effect.drain * tick);
           }
         }
+        // Dense waves still take the drain, but cannot turn a whole lane
+        // into more healing than three unshielded enemies would provide.
+        if (this.conquest && effect.drain) drained = Math.min(drained, 3 * effect.drain * tick);
         if (applyTick && drained > 0 && effect.leech) h.hp = Math.min(h.maxHp, h.hp + drained * effect.leech);
       } else {
         for (const zb of nearbyBuckets(this._zombieBuckets, this.zombies, h.x, h.z, radius)) {

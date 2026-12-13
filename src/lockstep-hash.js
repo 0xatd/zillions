@@ -54,6 +54,8 @@ export function stateHash(g) {
     for (const hero of g.heroes) h = (h * 31 + hashString(JSON.stringify([
       hero.weaveT || 0, hero.weaveDmg || 0, hero.weaveHits, hero.fortifyT, hero.fortifyArmor, hero.fortifyThorns,
     ]))) | 0;
+    // The next hostile aura pulse determines both troop damage and leech.
+    for (const hero of g.heroes) if (hero._auraT) h = (h * 31 + hashString(hero.id + ':' + hero._auraT)) | 0;
     // The active protection window and roll travel have separate clocks.
     // Round the normalized direction to ignore Math.hypot's last bit.
     for (const hero of g.heroes) if (hero.dodgeCd > 0 || hero.dodgeT > 0) {
