@@ -10233,7 +10233,7 @@ class App {
           if (progress < 1) {
             for (const child of rec.mesh.children) child.visible = child === body;
             for (const shell of occlusionShells || []) shell.visible = false;
-            captainPose({ time: t, down: reduced ? .38 : Math.min(1, progress * 1.19), reduced });
+            if (!reduced) captainPose({ time:t, down:Math.min(1,progress*1.19), fromLastPose:true });
             const fade = reduced ? progress : clamp((progress - .75) * 4, 0, 1);
             body.traverse(o => {
               if (o.isMesh && !o.userData.keepOpacity) o.material.opacity = (rec.op ?? 1) * (1 - fade);
