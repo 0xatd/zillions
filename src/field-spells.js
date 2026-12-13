@@ -2,6 +2,7 @@ import { FIELD_PAINT, carriedField, guardAim } from './field-combat-art.js';
 import {
   TAU, between, clamp01, glint, glow, heading, lift, offset, out, shard, streak, sweep, variation,
 } from './field-strokes.js';
+import { benediction, openWard, raiseSun, sanctuary, spiritGate } from './field-choir.js';
 import { bloomBurst, serpentField, takeEssence, venomMark, willowCast } from './field-serpent.js';
 import { dawnStrike, flashover, gatherStorm, sparkCast, sunSeal, takeEmber, wildfire } from './field-dawn.js';
 import { splinters, wing } from './field-attacks.js';
@@ -204,6 +205,7 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
       if (!f.visible(e.x,e.z)) continue;
       const p = f.floor(e.x,e.z,.19);
       if (e.key==='dragon_slave') wildfire(f,p,e,ab,hostile,ab.range-e.remaining<5 ? muzzle(hero,e,p) : null);
+      else if (e.key==='still_ward') sanctuary(f,p,e,ab,hostile);
       else if (e.key==='light_strike_array') sunSeal(f,p,e,ab);
       else if (hero.key==='nightshed' && (e.kind==='tide' || e.key==='faultline' || e.key==='soulbloom')) {
         const start = e.key==='faultline' && ab.range-e.remaining<7.3 ? muzzle(hero,e,p) : null;
@@ -307,6 +309,8 @@ function strike(f,cue,t,alpha) {
       return splitSnare(f,cue,t,alpha);
     case 'kiln_heart':
       return kilnHeart(f,cue,t,alpha);
+    case 'still_ward':
+      return openWard(f,cue,t,alpha);
     case 'soulbloom':
       return bloomBurst(f,cue,t,alpha);
     case 'light_strike_array':
@@ -393,6 +397,7 @@ function spellStart(f,cue,t,alpha) {
   const { p,hand,yaw,spell,paint } = cue;
   const c = lift(p,.31);
   const r = cue.radius || 2.5;
+  if (cue.key==='aaron') return raiseSun(f,cue,t,alpha);
   if (cue.key==='nightshed') return willowCast(f,cue,t,alpha);
   if (cue.key==='lina') return sparkCast(f,cue,t,alpha);
   if (cue.key==='tynor') return looseTines(f,cue,t,alpha);
@@ -484,6 +489,7 @@ export function drawSpellCue(f,cue,age) {
   if (type === 'seedgrowth') return rootGrowth(f,cue,t,alpha);
   if (type === 'shieldproc' && cue.key==='turtle') return receiveShield(f,cue,t,alpha);
   if (type === 'mend') {
+    if (cue.key==='aaron') return benediction(f,cue,t,alpha);
     if (spell==='moonwake') return moonPulse(f,cue,t,alpha);
     if (spell === 'heartwood') return greenPulse(f,lift(p,.21),cue.radius,t,alpha,cue.hostile);
     if (spell === 'relay_step') return waystoneCrossing(f,cue,t,alpha);
@@ -493,9 +499,7 @@ export function drawSpellCue(f,cue,age) {
   }
   if (type === 'summon') {
     if (spell === 'relief_column') return vanguard(f,cue,t,alpha);
-    const start = lift(p,.23);
-    for (const side of [-1,1]) wing(f,lift(start,.92),.3,side,1.53,paint,alpha);
-    splinters(f,start,paint,t,15,1.93,2.61,4);
+    if (cue.key==='aaron') return spiritGate(f,p,spell==='choir',t,alpha);
     return;
   }
   if (type==='nightshedEssence') return takeEssence(f,cue,age,alpha);

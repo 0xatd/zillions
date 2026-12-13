@@ -4,7 +4,7 @@ import { moonRelease, moonContact, ravenScore, talonRelease, talonContact, weave
 import { groveScore, thornRelease, thornContact, serpentScore, willowRelease, willowContact } from './field-garden-score.js';
 import { ramScore, maulRelease, maulContact, shieldScore, swordRelease, swordContact } from './field-iron-score.js';
 import { frostScore, spindleRelease, spindleContact, starScore, starRelease, starContact } from './field-arcane-score.js';
-import { marshalScore } from './field-crown-score.js';
+import { choirScore, doveRelease, doveContact, marshalScore } from './field-crown-score.js';
 import { rangerScore, compassScore, brassRelease, brassContact, hartScore, hartRelease, hartContact } from './field-bow-score.js';
 
 // Three notes per captain also set the pitch family for their spells.
@@ -83,16 +83,11 @@ export const fieldScore = {
     },
   },
   aaron: {
+    spells: choirScore,
+    fixedPitch: true,
     chord: [523,659,784],
-    release(s) {
-      s.tone(0,.218,.086,536,523,.017);
-      s.tone(.03,.197,.064,784,788,.019);
-      s.wind(0,.153,.124,1860,3260,.025);
-    },
-    contact(s) {
-      s.bell(.002,.281,.073,660,1.5);
-      s.tone(.008,.119,.083,413,266);
-    },
+    release: doveRelease,
+    contact: doveContact,
   },
   scott: {
     chord: [98,147,220],

@@ -232,6 +232,17 @@ export function consumeFieldEvent(app, e, vision) {
     return true;
   }
 
+  if (key==='aaron' && e.type==='summon') {
+    // Either sentinel may arrive in view even if the other spirit or
+    // the summoner is out of sight. Gate each spawn independently.
+    for (const entry of e.spirits || [e]) {
+      if (visible(entry.x,entry.z)) {
+        record(fieldMagic(app),{...info,type:'summon',p:ground(entry.x,entry.z)},.59);
+      }
+    }
+    return true;
+  }
+
   const contact = heroContactPoint(e);
   const x = contact.tx ?? e.x, z = contact.tz ?? e.z;
   if (!visible(x,z)) return true;

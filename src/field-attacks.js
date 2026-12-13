@@ -1,5 +1,6 @@
 // Anticipation comes from the attack clock, flight from the live shot, and
 // contact only from the impact event. Cancelling a draw leaves no missile.
+import { dove, kindleSun, scatterDown } from './field-choir.js';
 import { bite, viperDart, willowSeed } from './field-serpent.js';
 import { fireSeed, flashover, kindle } from './field-dawn.js';
 import { antlerArrow, antlerDraw, jadeFlecks } from './field-hart.js';
@@ -28,6 +29,7 @@ export function drawWindup(f, hero, hand, t, rigged = false, offhand = null) {
   if (!paint) return;
   const a = hero.facing, q = f.reduced ? .5 : t;
   const alpha = .24 + .76 * t;
+  if (hero.key==='aaron') return kindleSun(f,hand,a,q,alpha);
   if (hero.key==='nightshed') return willowSeed(f,hand,a,q,alpha);
   if (hero.key==='lina') return kindle(f,hand,a,q,alpha,hero.spells?.soul || 0);
   if (hero.key==='tynor') return antlerDraw(f,hand,a,q,alpha);
@@ -158,8 +160,7 @@ function projectileHead(f, key, p, a, paint, q, focus) {
   } else if (key === 'draco') {
     marshalDart(f,p,a,q);
   } else if (key === 'aaron') {
-    for (const side of [-1, 1]) wing(f,p,a,side,.56,paint,1);
-    glint(f,p,.44,paint.light,1,.1);
+    dove(f,p,a,q);
   }
 }
 
@@ -197,7 +198,7 @@ export function drawProjectile(f, key, from, to, q, hostile, serial, focus = fal
   }
   const floor = f.floor(p.x,p.z,.15);
   glow(f,floor,long ? .47 : .77,paint.main,.29,true);
-  glow(f,p,long ? .42 : .75,paint.main,key==='tiger' || key==='rowan' || key==='iska' || key==='vesper' ? .31 : .51);
+  glow(f,p,long ? .42 : .75,paint.main,key==='aaron' || key==='tiger' || key==='rowan' || key==='iska' || key==='vesper' ? .31 : .51);
   projectileHead(f,key,p,yaw,paint,q,focus);
 }
 
@@ -254,6 +255,7 @@ export function drawContact(f, cue, t) {
   else if (key === 'tiger') starHit(f,p,t,alpha);
   else if (key === 'iska') breakIce(f,p,t,alpha);
   else if (key === 'draco') marshalHit(f,p,t,alpha);
+  else if (key==='aaron') scatterDown(f,p,yaw,f.reduced ? .35 : t,alpha);
   else if (key === 'nightshed') bite(f,p,yaw,f.reduced ? .42 : t,alpha);
   else if (key === 'lina') flashover(f,p,yaw,f.reduced ? .43 : t,alpha);
   else if (key === 'scott') {
