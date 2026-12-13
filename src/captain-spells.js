@@ -275,10 +275,7 @@ function fan(hero, e, opponents, hit) {
 function seed(game, hero, e, dt, opponents, hit) {
   if (e.rootT == null) {
     e.rootT = e.root;
-    for (const target of opponents) if (inCircle(e, target)) {
-      if (!dodgeProtected(target)) e.hit.push(target.id);
-      hit(target, e);
-    }
+    for (const target of opponents) if (inCircle(e, target)) hit(target, e);
     areaCue(game, hero, e);
   }
   if (!e.mature && e.growth >= hero.def.trait.capacity) {

@@ -166,9 +166,18 @@ function hit(g,h,e,z,impacts) {
   }
   const rival = isRivalSpellTarget(g, h, z);
   if (g.conquest && rival && dodgeProtected(z)) return;
+  // Keep randomness in actual impact order, after any simultaneous healing.
+  // Evading one damage tick cannot dispel an existing field or curse.
+  const ongoing = e.kind === 'zone' || e.kind === 'ward' || e.kind === 'curse';
+  const evadeChecked = g.conquest && rival && !ongoing && e.damage > 0;
+  if (evadeChecked && g._passiveEvade(z)) return;
+  if (e.kind === 'tide') earnTideMark(g, h, e, z);
   if (h.def.trait) {
     e = captainHit(g, h, e, z);
-    if (rival && e.root) applyUnitBuff(z, 'thorn_root', h.id, e.root, { root: 1 });
+    if (e.root) {
+      e.hit.push(z.id);
+      if (rival) applyUnitBuff(z, 'thorn_root', h.id, e.root, { root: 1 });
+    }
   }
   if (rival) applyRivalSpellControl(z, h, e.stun, e.slow, g.conquest);
   else {
@@ -188,7 +197,7 @@ function hit(g,h,e,z,impacts) {
   }
   const damage = e.damage + (fractured ? e.fractureBonus : 0) + (crossedBand ? e.crossBandBonus || 0 : 0);
   const before = z.hp;
-  if (rival) g._damageUnit(z, damage, null, h, { spell: true, pure: !!e.pure });
+  if (rival) g._damageUnit(z, damage, null, h, { spell: true, pure: !!e.pure, evadeChecked });
   else g.damageZombie(z, damage, h.x, h.z, e.types || null, null, !!e.pure, h);
   emitSpellHit(g, h, e, z, before, !!crossedBand || !!e.crit || !!(fractured && h.def.venom));
   if (e.key === 'dusk_fall' && z.dead) setAbilityCooldown(h, 0, 0);
@@ -306,6 +315,14 @@ function markFracture(g, h, target, origin) {
     venom: !!h.def.venom });
 }
 
+function earnTideMark(g, h, e, target) {
+  markFracture(g, h, target, e);
+  if (h.dead || e.earned >= 3 || (h.spells.essence || 0) >= h.def.essenceCapacity) return;
+  e.earned++;
+  h.spells.essence = (h.spells.essence || 0) + 1;
+  g.emit({ type: 'nightshedEssence', ...spellSource(h, e), x: target.x, z: target.z, count: h.spells.essence });
+}
+
 function slowTarget(g, h, target, slow) {
   if (isRivalSpellTarget(g, h, target)) applyRivalSpellControl(target, h, 0, slow, g.conquest);
   else if (g.conquest) slowGuard(target, slow);
@@ -333,12 +350,6 @@ function updateCoilTide(g, h, e, dt, opponents, impacts) {
       continue;
     }
     e.hit.push(target.id);
-    markFracture(g, h, target, e);
-    if (!h.dead && e.earned < 3 && (h.spells.essence || 0) < h.def.essenceCapacity) {
-      e.earned++;
-      h.spells.essence = (h.spells.essence || 0) + 1;
-      g.emit({ type: 'nightshedEssence', ...spellSource(h, e), x: target.x, z: target.z, count: h.spells.essence });
-    }
     hit(g, h, e, target, impacts);
   }
   g.emit({ type:'brewzone', ...spellSource(h, e), x:e.x, z:e.z, r:e.radius, color:e.color });
