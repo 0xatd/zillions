@@ -1,5 +1,6 @@
 // Anticipation comes from the attack clock, flight from the live shot, and
 // contact only from the impact event. Cancelling a draw leaves no missile.
+import { hew, hone } from './field-highland.js';
 import { greatblade, overhead } from './field-oath.js';
 import { capstone, loadStone, rockContact } from './field-quarry.js';
 import { tankard, tipCup } from './field-brew.js';
@@ -21,7 +22,7 @@ import { starDart, starHit } from './field-astrolabe.js';
 import { rangerHit } from './field-ranger.js';
 import { FIELD_PAINT, fieldShot } from './field-combat-art.js';
 import {
-  TAU, between, clamp01, glint, glow, heading, lift, mix, offset, out, point, shard, streak, sweep, variation,
+  TAU, between, clamp01, glint, glow, heading, lift, mix, offset, out, point, shard, streak, variation,
 } from './field-strokes.js';
 
 const silver = { shade: 0x6476a5, main: 0xc6d7f7, light: 0xfffcf1 };
@@ -32,6 +33,7 @@ export function drawWindup(f, hero, hand, t, rigged = false, offhand = null) {
   if (!paint) return;
   const a = hero.facing, q = f.reduced ? .5 : t;
   const alpha = .24 + .76 * t;
+  if (hero.key==='axe') return hone(f,hand,a,q,alpha);
   if (hero.key==='sven') return greatblade(f,hero,hand,a,q,alpha);
   if (hero.key==='scott') return loadStone(f,hand,a,q,alpha,hero.spells?.faultT>0);
   if (hero.key==='john') return tipCup(f,hand,a,q,alpha,hero.spells?.brewHits || 0);
@@ -56,11 +58,6 @@ export function drawWindup(f, hero, hand, t, rigged = false, offhand = null) {
     glint(f, arrow, .18 + .16 * q, paint.main, alpha * .83, .1);
   } else if (hero.key==='iska') {
     spindle(f,offset(hand,a,.34),a,q,alpha,.31+.57*q);
-  } else if (hero.def.melee) {
-    const heavy = hero.key === 'axe';
-    const tip = offset(hand, a, .14, 0, heavy ? .19 : .11);
-    streak(f.light, tip, offset(tip,a,-.25,0,.56*q), .067, paint.light, alpha);
-    glint(f, tip, (.14 + .19 * q) * (heavy ? 1.35 : 1), paint.accent, alpha, -.55);
   } else {
     const n = 3;
     for (let i = 0; i < n; i++) {
@@ -198,23 +195,14 @@ export function drawProjectile(f, key, from, to, q, hostile, serial, focus = fal
 }
 
 function meleeArc(f, cue, t) {
-  const { key, from, p, yaw, paint } = cue;
+  const { key } = cue;
   if (key==='sven') return overhead(f,cue,t);
   if (key==='john') return tankard(f,cue,t);
   if (key==='kesh') return clawCut(f,cue,t);
   if (key==='torren') return swingMaul(f,cue,t);
   if (key==='corvin') return talons(f,cue,t);
   if (key==='turtle') return sentinelCut(f,cue,t);
-  const d = Math.max(.95,Math.min(2.4,Math.hypot(p.x - from.x,p.z - from.z)));
-  const a = yaw + (f.reduced ? 0 : (out(t) - .5) * .85);
-  const alpha = 1-t*t;
-  const center = lift(from, .21);
-  switch (key) {
-    case 'axe':
-      sweep(f,center,a-1.54,2.93,d+.3,.59,paint,alpha,.08,-.58);
-      sweep(f,center,a-1.22,2.48,d+.52,.16,paint,alpha*.68,.08,-.58);
-      break;
-  }
+  if (key==='axe') return hew(f,cue,t);
 }
 
 export function drawContact(f, cue, t) {
