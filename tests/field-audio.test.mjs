@@ -190,3 +190,104 @@ test('a seek cuts the previous voices immediately and lets the same note play at
 test('the Hall arrival of Moonwake plays the first true field pulse', () => {
   assert.deepEqual(synthFieldSound('vesper','strike','moonwake'),synthFieldSound('vesper','beat1','moonwake'));
 });
+
+function synthesisWorker() {
+  const workers=[];
+  class Worker {
+    constructor(url,options) {
+      assert.equal(options.type,'module');
+      assert.ok(url.pathname.endsWith('/field-audio-worker.js'));
+      workers.push(this);
+    }
+    postMessage(jobs) { this.jobs=jobs; }
+    terminate() { this.stopped=true; }
+    deliver(index,pcm=synthFieldSound(...this.jobs[index])) {
+      this.onmessage({data:{index,pcm}});
+    }
+  }
+  return { Worker,workers };
+}
+
+test('a single finite task prepares the public draft and never replaces a first strike', () => {
+  const {audio,sounds,buffers}=stage();
+  const bus=new FieldAudio(), platform=synthesisWorker();
+  const heroes=['tiger','rowan','vesper','rowan'].map(key=>({key}));
+  bus.prepare(audio,'vesper',platform,heroes);
+  bus.prepare(audio,'vesper',platform,heroes);
+  assert.equal(platform.workers.length,1);
+  const worker=platform.workers[0];
+  assert.deepEqual(worker.jobs.slice(0,6),[
+    ['vesper','release'],['vesper','contact'],['tiger','release'],['tiger','contact'],['rowan','release'],['rowan','contact'],
+  ]);
+  assert.equal(new Set(worker.jobs.map(job=>job.join('/'))).size,worker.jobs.length);
+  const p={x:4,z:0};
+  bus.play(audio,p,p,'vesper','release');
+  const original=sounds[0].buffer;
+  for (let i=0;i<worker.jobs.length;i++) worker.deliver(i);
+  assert.equal(bus.cache.get('vesper:release:'),original);
+  assert.equal(buffers.length,worker.jobs.length);
+  assert.equal(sounds.length,1);
+  assert.ok(worker.stopped);
+  assert.equal(bus.cancelPreparation,null);
+  assert.deepEqual(bus.cache.get('rowan:cast:heartwood').getChannelData(0),synthFieldSound('rowan','cast','heartwood'));
+  bus.silence();
+  bus.prepare(audio,'vesper',platform,heroes);
+  assert.equal(platform.workers.length,1,'a warm seek needs no further task');
+  bus.dispose();
+});
+
+test('an old batch cannot cross a seek, mute or teardown even for the same captain', () => {
+  const {audio,buffers}=stage();
+  const bus=new FieldAudio(), platform=synthesisWorker();
+  const prepare=()=>{
+    bus.prepare(audio,'scott',platform);
+    return platform.workers.at(-1);
+  };
+  const first=prepare();
+  first.deliver(0);
+  bus.silence();
+  assert.ok(first.stopped);
+  const next=prepare();
+  assert.deepEqual(next.jobs[0],['scott','contact'],'retain the release');
+  first.deliver(1);
+  assert.equal(buffers.length,1);
+  audio.muted=true;
+  next.deliver(0);
+  assert.ok(next.stopped);
+  assert.equal(buffers.length,1);
+  audio.muted=false;
+  const last=prepare();
+  bus.dispose();
+  last.deliver(0);
+  assert.equal(bus.cache.size,0);
+  assert.equal(buffers.length,1);
+  assert.equal(platform.workers.length,3);
+});
+
+test('an unavailable module worker preserves idle preparation and live playback', () => {
+  for (const blocked of [false,true]) {
+    const {audio,buffers,sounds}=stage();
+    const bus=new FieldAudio(), platform=synthesisWorker();
+    const pending=new Set();
+    platform.requestIdleCallback=fn=>{pending.add(fn);return fn;};
+    platform.cancelIdleCallback=fn=>pending.delete(fn);
+    if (blocked) platform.Worker=class {constructor(){throw new Error('worker unavailable');}};
+    bus.prepare(audio,'john',platform);
+    if (!blocked) {
+      const worker=platform.workers[0];
+      worker.onerror({preventDefault(){}});
+      assert.ok(worker.stopped);
+    }
+    assert.equal(pending.size,1);
+    const [fill]=pending;
+    pending.delete(fill);
+    fill({timeRemaining:()=>18});
+    assert.equal(buffers.length,1);
+    const p={x:0,z:0};
+    bus.play(audio,p,p,'john','release');
+    assert.equal(sounds.length,1);
+    assert.equal(buffers.length,1);
+    bus.dispose();
+    assert.equal(pending.size,0);
+  }
+});

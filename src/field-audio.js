@@ -224,6 +224,23 @@ export function synthFieldSound(key, cue, spell) {
   return notes.finish(cue!=='release' && cue!=='contact');
 }
 
+const soundId=(key,cue,spell)=>key+':'+cue+':'+(spell || '');
+
+function openingNotes(key,heroes) {
+  const keys=new Set([key]);
+  for (const hero of heroes || []) if (fieldScore[hero.key]) keys.add(hero.key);
+  const basics=[],casts=[],other=[];
+  for (const k of keys) {
+    basics.push([k,'release'],[k,'contact']);
+    for (const [spell,cues] of Object.entries(fieldScore[k].spells)) {
+      for (const cue of Object.keys(cues)) {
+        (cue==='cast' ? casts : other).push([k,cue,spell]);
+      }
+    }
+  }
+  return [...basics,...casts,...other];
+}
+
 // Each listener has their own kit cache and voice budget. Keep strike
 // feedback audible amid simultaneous casts and bound co-op catch-up.
 const VOICES = 18;
@@ -234,11 +251,11 @@ export class FieldAudio {
     this.next = new Map();
   }
 
-  instrument(ctx,key,cue,spell) {
-    const id = key + ':' + cue + ':' + (spell || '');
+  instrument(ctx,key,cue,spell,pcm) {
+    const id = soundId(key,cue,spell);
     let sample = this.cache.get(id);
     if (!sample) {
-      const data = synthFieldSound(key,cue,spell);
+      const data = pcm || synthFieldSound(key,cue,spell);
       sample = ctx.createBuffer(1,data.length,FIELD_RATE);
       sample.getChannelData(0).set(data);
       this.cache.set(id,sample);
@@ -246,48 +263,73 @@ export class FieldAudio {
     return sample;
   }
 
-  // Warm the four drafted kits without playing anything. Use a single
-  // idle slot across the roster, putting ordinary attacks before spells.
-  // Jobs depend only on public picks, never on a hidden captain's actions.
-  prepare(audio,key,idle=globalThis,heroes=null) {
+  // Render only the public draft. An unprepared first strike still plays
+  // synchronously. A late worker result cannot replace a playing buffer.
+  prepare(audio,key,platform=globalThis,heroes=null) {
     const ctx=audio?.ctx;
-    if (!key || !ctx || audio.muted || !fieldScore[key]
-      || !idle.requestIdleCallback || !idle.cancelIdleCallback) return;
+    if (!key || !ctx || audio.muted || !fieldScore[key]) return;
     if (this.prepared===key && this.roster===heroes) return;
     this.cancelPreparation?.();
+    this.cancelPreparation=null;
     this.prepared=key;
     this.roster=heroes;
-    const keys=new Set([key]);
-    for (const hero of heroes || []) if (fieldScore[hero.key]) keys.add(hero.key);
-    const jobs=[], spells=[];
-    for (const k of keys) {
-      jobs.push([k,'release'],[k,'contact']);
-      for (const [spell,cues] of Object.entries(fieldScore[k].spells)) {
-        for (const cue of Object.keys(cues)) spells.push([k,cue,spell]);
-      }
-    }
-    jobs.push(...spells);
-    let token;
-    const cancel=()=>idle.cancelIdleCallback(token);
-    const fill=deadline=>{
-      if (this.cancelPreparation!==cancel) return;
-      if (ctx!==audio.ctx || audio.muted) {
-        this.prepared=this.roster=this.cancelPreparation=null;
-        return;
-      }
-      if (deadline.timeRemaining()>=7) {
-        while (jobs.length) {
-          const [k,cue,spell]=jobs.shift();
-          if (this.cache.has(k+':'+cue+':'+(spell || ''))) continue;
-          this.instrument(ctx,k,cue,spell);
-          break;
-        }
-      }
-      if (jobs.length) token=idle.requestIdleCallback(fill);
-      else this.cancelPreparation=null;
+    const jobs=openingNotes(key,heroes).filter(job=>!this.cache.has(soundId(...job)));
+    if (!jobs.length) return;
+
+    // Check the token as well as the key. Rapid scrubbing can replace a
+    // match with another featuring exactly the same four captains.
+    const current=cancel=>{
+      if (this.cancelPreparation!==cancel) return false;
+      if (audio.ctx===ctx && !audio.muted) return true;
+      cancel();
+      this.prepared=this.roster=this.cancelPreparation=null;
+      return false;
     };
-    this.cancelPreparation=cancel;
-    token=idle.requestIdleCallback(fill);
+    const idle=()=>{
+      if (!platform.requestIdleCallback || !platform.cancelIdleCallback) return;
+      let token, misses=0;
+      const cancel=()=>platform.cancelIdleCallback(token);
+      const fill=deadline=>{
+        if (!current(cancel)) return;
+        if (deadline.timeRemaining()>=7) {
+          this.instrument(ctx,...jobs.shift());
+          misses=0;
+        } else misses++;
+        if (jobs.length && misses<8) token=platform.requestIdleCallback(fill);
+        else this.cancelPreparation=null;
+      };
+      this.cancelPreparation=cancel;
+      token=platform.requestIdleCallback(fill);
+    };
+
+    if (!platform.Worker) return idle();
+    let worker;
+    try {
+      worker=new platform.Worker(new URL('./field-audio-worker.js',import.meta.url),{type:'module'});
+      const cancel=()=>worker.terminate();
+      this.cancelPreparation=cancel;
+      worker.onmessage=({data:{index,pcm}})=>{
+        if (!current(cancel)) return;
+        const [k,cue,spell]=jobs[index];
+        this.instrument(ctx,k,cue,spell,pcm);
+        if (index===jobs.length-1) {
+          cancel();
+          this.cancelPreparation=null;
+        }
+      };
+      worker.onerror=event=>{
+        event.preventDefault();
+        if (!current(cancel)) return;
+        cancel();
+        this.cancelPreparation=null;
+        idle();
+      };
+      worker.postMessage(jobs);
+    } catch {
+      worker?.terminate();
+      this.cancelPreparation=null;
+      idle();
+    }
   }
 
   play(audio, listener, source, key, cue, { spell, local, serial = 0, strong } = {}) {
@@ -295,7 +337,7 @@ export class FieldAudio {
     if (!ctx || !audio.master || audio.muted || !fieldScore[key]) return;
     const range = hearingGain(listener, source);
     if (range < .007) return;
-    const id = key + ':' + cue + ':' + (spell || '');
+    const id = soundId(key,cue,spell);
     const gate = id + ':' + (local ? 'own' : 'near');
     if (ctx.currentTime < (this.next.get(gate) || 0)) return;
     if (this.active.size >= VOICES - (local ? 0 : 4)) return;
