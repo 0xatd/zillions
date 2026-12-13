@@ -423,32 +423,96 @@ export function unpackShareLink(pending, message) {
   catch { return null; }
 }
 
-// Same send/sendFast/onMessage shape as a WebRTC peer, over the share channel.
-export function createShareRelayPeer(id) {
+// Relay broadcasts can disappear in either direction. Carry outstanding
+// orders in issue order, acknowledging them on the recipient's next normal
+// host window. Only the inner commands ever reach guestCommand / the replay.
+// The share hub checks a page nonce before delivery. A new page gets a new
+// peer and fresh counters, while a same-page snapshot keeps its receipts.
+const MAX_RELAY_ORDERS = 32;
+const RETRY_AFTER_MS = 150;
+const STALE_AFTER_MS = 2000;
+
+export function createShareRelayPeer(id, now = () => performance.now()) {
   let open = false;
   const queued = [];
+  const pending = [];
+  let sent = 0, received = 0, lastSend = 0, deferredDirection = null;
+  function sendOrders() {
+    lastSend = now();
+    const commands = pending.map(({ c, at }) => {
+      // After an outage, don't replay old clicks or purchases. Movement
+      // is edge-triggered, so its last state (including release) still matters.
+      if (lastSend - at <= STALE_AFTER_MS || c.t === 'hdir') return c;
+      return null;
+    });
+    const c = commands.pop();
+    peer._emit?.({ t: 'cmd', seq: sent, prior: commands, c });
+  }
+  function acknowledge(ack) {
+    if (!Number.isSafeInteger(ack) || ack < sent - pending.length || ack > sent) return;
+    const confirmed = sent - pending.length;
+    pending.splice(0, ack - confirmed);
+    if (deferredDirection && pending.length < MAX_RELAY_ORDERS) {
+      pending.push(deferredDirection);
+      deferredDirection = null;
+      sent++;
+      sendOrders();
+    } else if (pending.length && now() - lastSend >= RETRY_AFTER_MS) sendOrders();
+  }
+  function notify(obj) {
+    try { peer.onMessage?.(obj); } catch { /* a bad command does not kill the seat */ }
+  }
   const peer = {
     shareId: id,
     relay: true,
     get open() { return open; },
-    send(obj) { peer._emit?.(obj); },
+    get pendingDirection() {
+      const order = deferredDirection ?? pending.findLast(({ c }) => c.t === 'hdir');
+      if (!order) return null;
+      const { x, z, s } = order.c;
+      return { x, z, s };
+    },
+    send(obj) {
+      if (obj?.t === 'w') return peer._emit?.({ ...obj, cmdAck: received });
+      if (obj?.t !== 'cmd') return peer._emit?.(obj);
+      const order = { c: obj.c, at: now() };
+      if (pending.length >= MAX_RELAY_ORDERS) {
+        if (obj.c.t === 'hdir') deferredDirection = order;
+        return;
+      }
+      pending.push(order);
+      sent++;
+      sendOrders();
+    },
     sendFast(obj) { peer.send(obj); },
     deliver(obj) {
       if (!open) { queued.push(obj); return; }
-      try { peer.onMessage?.(obj); } catch { /* a bad command does not kill the seat */ }
+      if (obj?.t === 'w') acknowledge(obj.cmdAck);
+      if (obj?.t !== 'cmd' || obj.seq === undefined) return notify(obj);
+      const { seq, prior } = obj;
+      if (!Number.isSafeInteger(seq) || seq <= received || !Array.isArray(prior)
+        || prior.length >= MAX_RELAY_ORDERS || seq <= prior.length || seq - prior.length > received + 1) return;
+      const commands = [...prior, obj.c];
+      const first = seq - prior.length;
+      // A rejected or expired order consumes its number too. Never submit
+      // the original click twice when two windows pass on the wire.
+      while (received < seq) {
+        received++;
+        const c = commands[received - first];
+        if (c) notify({ t: 'cmd', c });
+      }
     },
     markOpen() {
       if (open) return;
       open = true;
       try { peer.onOpen?.(); } catch { /* ignore */ }
-      for (const obj of queued.splice(0)) {
-        try { peer.onMessage?.(obj); } catch { /* ignore */ }
-      }
+      for (const obj of queued.splice(0)) peer.deliver(obj);
     },
     destroy() {
       const was = open;
       open = false;
-      queued.length = 0;
+      queued.length = pending.length = 0;
+      deferredDirection = null;
       if (was) { try { peer.onClose?.(); } catch { /* ignore */ } }
     },
   };

@@ -162,13 +162,14 @@ function relay({ drop = 0, random = Math.random } = {}) {
         recovery.blocked++;
         res.writeHead(204); res.end(); return;
       }
-      // Window and snapshot bodies travel as link messages. Dropping some of
-      // them is the loss a slow guest sees. Lobby traffic is not a link.
-      // Drop whole window packets. Snapshot chunks stay, so a missed window
-      // can still be rebuilt once the guest asks.
+      // Drop a real guest order every Conquest run, in addition to random
+      // loss in both directions. Snapshot chunks stay available for repair.
       if (body.message?.t === 'link' && !body.message.chunk) {
         linkTraffic.eligible++;
-        if (drop && !liveControls && random() < drop) {
+        const loseOrder = conquest && !linkTraffic.lostOrder && message.body?.t === 'cmd'
+          && message.body.c?.t === 'horder';
+        if (loseOrder) linkTraffic.lostOrder = true;
+        if (loseOrder || (drop && !liveControls && random() < drop)) {
           linkTraffic.dropped++;
           res.writeHead(204); res.end(); return;
         }
@@ -767,6 +768,13 @@ try {
         || (computerSeat && actual.computers[2] !== 'brutal'))throw Error('Custom hero mismatch or unwanted founder: '+JSON.stringify(actual));
     }
     console.log('Custom heroes confirmed on both peers without creating persistent characters:', customHostKey, 'draco');
+  }
+  // An idle hero can die to the first wave while slower machines sample
+  // gold and clock skew. Play the opening as soon as the start gate clears.
+  if (conquest) {
+    const { orderNorth } = await import('./coop-conquest-case.mjs');
+    await orderNorth(host, guest);
+    if (!webRTCStart && !mailbox.linkTraffic.lostOrder) throw Error('Guest order loss fixture missed');
   }
   let synced = null;
   const deadline = Date.now() + 90000;

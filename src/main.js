@@ -6254,6 +6254,9 @@ class App {
       const buf = new Map();
       this._resyncBuffer = buf;
       this.ui.setWaiting(true, 'Restoring the battlefield from the host…');
+      // A direction still in transit can land after this snapshot. Remember
+      // it across the async restore so releasing the key sends a stop.
+      const pendingDirection = this.net?.pendingDirection;
       for (const [pw, pc] of m.recent || []) if (pw != null && pc) buf.set(pw, pc);
       this.startGame(m.snap.diff, null, {
         myPlayer: m.you, role: 'guest', authority: m.authority, frame: m.frame, preserveFog: true, resyncBuffer: buf, match: this._sharedMatch(m.match),
@@ -6267,7 +6270,7 @@ class App {
           // Compare the new page's keys with the restored direction so a
           // release goes through lockstep once, preserving click orders.
           const hero = this._customBattle && !this._snapshotGuest && this.game?.heroes?.[m.you];
-          if (hero) this.lastDir = { x: hero.mx, z: hero.mz, s: hero.sprint };
+          if (hero) this.lastDir = pendingDirection ?? { x: hero.mx, z: hero.mz, s: hero.sprint };
           // A recovery receipt must not swallow the loaded acknowledgment.
           // The empty catch below used to drop startReady when bookkeeping threw.
           try { this._finishRecovery?.(); } catch { /* loss of the receipt is safe */ }

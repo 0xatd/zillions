@@ -3,6 +3,29 @@ import { replayShare } from '../src/share-replay.js';
 
 // Exercise both players through the same post buttons used during a match.
 // Do not move heroes, clear guards or transplant a simulation between tabs.
+export async function orderNorth(host, guest) {
+  const peers = [host.page, guest.page];
+  await Promise.all(peers.map(page => page.waitForFunction(() => {
+    const a = window.__app;
+    return a?.game?.conquest && a.netMode && !a.startBarrier && !a._preparingBattlefield
+      && a.simFrame > 0 && a.ui.overlayHidden();
+  }, null, { timeout: 90000 })));
+  const north = '#banners [data-post="1"]';
+  await host.page.locator('#ask-ally').click();
+  await host.page.locator(north).click();
+  await guest.page.waitForFunction(() => {
+    const call = window.__app?.game?.conquest?.pings[0];
+    return call?.site === 1 && call.player === 0 && document.querySelector('#banners [data-post="1"].help');
+  });
+  await Promise.all(peers.map(page => page.locator(north).click()));
+  await Promise.all(peers.map(page => page.waitForFunction(() => {
+    const log = window.__app.game.inputLog;
+    return [0,1].every(seat => log.some(([,c]) => c.t === 'horder' && c.p === seat));
+  }, null, { timeout: 15000 })));
+  console.log('Conquest opening orders recorded at', await host.page.evaluate(() =>
+    window.__app.game.inputLog.filter(([,c]) => c.t === 'horder').map(([frame,c]) => [frame,c.p])));
+}
+
 export async function verifyConquest({ host, guest, participants, probe, collectLiveHashes }) {
   const peers = participants.map(({ page }) => page);
   const initial = await Promise.all(peers.map(page => page.evaluate(() => {
@@ -20,14 +43,6 @@ export async function verifyConquest({ host, guest, participants, probe, collect
     throw Error('Unexpected Conquest seats ' + JSON.stringify(initial));
   }
 
-  const north = '#banners [data-post="1"]';
-  await host.page.locator('#ask-ally').click();
-  await host.page.locator(north).click();
-  await guest.page.waitForFunction(() => {
-    const call = window.__app?.game?.conquest?.pings[0];
-    return call?.site === 1 && call.player === 0 && document.querySelector('#banners [data-post="1"].help');
-  });
-  await Promise.all(peers.map(page => page.locator(north).click()));
   await Promise.all(peers.map(page => page.waitForFunction(() => {
     const g = window.__app.game, post = g.conquest.sites[1];
     return g.heroes.slice(0, 2).every(h => Math.hypot(h.x - post.x, h.z - post.z) < 13);
@@ -48,6 +63,10 @@ export async function verifyConquest({ host, guest, participants, probe, collect
     return buildShareReplay(app.game, { leaders: app.game.heroSetups });
   });
   if (!replay || replay.worldArmy?.length) throw Error('Missing or misclassified custom replay');
+  const orders = replay.log.filter(([,c]) => c.t === 'horder');
+  if (orders.length !== 3 || orders.filter(([,c]) => c.p === 1).length !== 2) {
+    throw Error('Missing or repeated player orders ' + JSON.stringify(orders));
+  }
   const check = replayShare(replay);
   if (check.status !== 'verified') throw Error('Conquest replay failed: ' + check.status);
   console.log('Conquest replay verified', check.steps, check.hash);
