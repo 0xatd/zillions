@@ -423,7 +423,9 @@ export function updateSpells(g,h,dt,impacts=null) {
       if(e.t>0)keep.push(e);
       g.emit({type:'brewzone',...spellSource(h,e),x:e.x,z:e.z,r:e.radius,color:e.color||0x8fd6ff});
     } else if(e.kind==='zone') {
-      if (g.conquest && e.key === 'shrapnel' && e.t === heroAbility(h.def, e.slot).duration) {
+      if (g.conquest && e.key === 'shrapnel' && !e.opened) {
+        // At 30 Hz, the first active slice can be too small to change the remaining duration.
+        e.opened = true;
         g.emit({ type:'groundstrike', ...spellSource(h, e), x:e.x, z:e.z, radius:e.radius, color:e.color });
       }
       const duration=Math.min(activeDt,e.t);e.t-=duration;

@@ -81,6 +81,18 @@ test('Thorn Rain lands once after its delay even when restored between cast and 
   }
 });
 
+test('Thorn Rain opens exactly once on the 30 Hz field clock', () => {
+  const g = arena('sniper');
+  g.exec({ t:'cast', p:0, slot:0, x:33, z:40 });
+  let count = 0;
+  for (let frame = 1; frame <= 45; frame++) {
+    updateSpells(g, g.hero, 1/30);
+    count += strikes(g, 'shrapnel').length;
+    g.events = [];
+  }
+  assert.equal(count, 1);
+});
+
 test('Great Cleave gives one cue for the whole sweep and none when the flank is empty', () => {
   const g = arena('sven');
   const [hero, , primary, other] = g.heroes;
