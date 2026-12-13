@@ -3,7 +3,7 @@ import {
   slam, tickCaptainEffect, tickCaptainTraits, touchesPath,
 } from './captain-spells.js';
 import { scatterShards, veteranAttack } from './veteran-spells.js';
-import { emitCast, emitSpellHit, spellSource } from './spell-events.js';
+import { emitCast, emitSpellHit, healTarget, spellSource } from './spell-events.js';
 import { strideTarget, takeStride } from './conquest-kits.js';
 import { simulationCoordinate } from './simulation-coordinate.js';
 import { applyUnitBuff, unitBuffMod } from './combat-buffs.js';
@@ -335,6 +335,16 @@ function updateCoilTide(g, h, e, dt, opponents, impacts) {
   return e.t > 1e-8;
 }
 
+function healNearby(game, hero, effect, amount) {
+  const recipients = game.conquest ? [] : null;
+  for (const ally of game.units) {
+    if (ally.dead || ally.hp <= 0 || d2(effect, ally) > effect.radius ** 2
+        || (game.alliedUnits && !game.alliedUnits(hero, ally))) continue;
+    healTarget(ally, amount, recipients);
+  }
+  return recipients;
+}
+
 // Resolve the tick's existing effects against all captains before applying
 // their hits. A simultaneous stun cannot cancel an already due channel,
 // and a kill earned this tick cannot erase an incoming curse tick. Healing
@@ -400,18 +410,21 @@ export function updateSpells(g,h,dt,impacts=null) {
           hit(g,h,e,z,impacts);
         }
       }
+      const recipients = g.conquest && e.heal ? [] : null;
       if (e.heal) for (const ally of g.units) {
         if (ally.dead || ally.hp <= 0 || e.hit.includes(ally.id) || !g.alliedUnits(h, ally)) continue;
         if (!touchesPath(ally, ax, az, e.dx, e.dz, travel, e.radius)) continue;
         e.hit.push(ally.id);
-        ally.hp = Math.min(ally.maxHp, ally.hp + e.heal);
+        healTarget(ally, e.heal, recipients);
       }
-      if (e.key !== 'faultline') g.emit({type:'brewzone',...spellSource(h,e),x:e.x,z:e.z,r:e.radius,color:e.color||0xffb347});
+      if (e.key !== 'faultline') g.emit({ type:'brewzone', ...spellSource(h,e), x:e.x, z:e.z, r:e.radius,
+        color:e.color||0xffb347, ...(recipients?.length ? { recipients } : {}) });
       if(e.remaining>0)keep.push(e);
       else if (e.endHeal) healCircle(g, h, { ...e, heal: e.endHeal, radius: e.endRadius });
     } else if(e.kind==='mend') {
-      for(const ally of g.units)if((!g.alliedUnits||g.alliedUnits(h,ally))&&!ally.dead&&ally.hp>0&&d2(e,ally)<=e.radius**2)ally.hp=Math.min(ally.maxHp,ally.hp+e.heal);
-      g.emit({type:'mend',...spellSource(h,e),x:e.x,z:e.z,radius:e.radius,color:e.color||0xb7f0c8});
+      const recipients = healNearby(g, h, e, e.heal);
+      g.emit({ type:'mend', ...spellSource(h,e), x:e.x, z:e.z, radius:e.radius, color:e.color||0xb7f0c8,
+        ...(recipients?.length ? { recipients } : {}) });
     } else if (e.kind === 'reinforce' || e.kind === 'redeploy') {
       if (h.dead || !validRelayGround(g, h, e.x, e.z, e.relayRange)) continue;
       if (e.kind === 'reinforce') {
@@ -436,9 +449,10 @@ export function updateSpells(g,h,dt,impacts=null) {
         else if(e.slow){z.slowT=Math.max(z.slowT||0,.6);z.slowMul=Math.min(z.slowMul??1,e.slow);}
         if(e.damage)hit(g,h,{...e,damage:e.damage*duration,stun:0},z,impacts);
       }
-      if(e.heal)for(const ally of g.units)if((!g.alliedUnits||g.alliedUnits(h,ally))&&!ally.dead&&ally.hp>0&&d2(e,ally)<=e.radius**2)ally.hp=Math.min(ally.maxHp,ally.hp+e.heal*duration);
+      const recipients = e.heal && healNearby(g, h, e, e.heal * duration);
       if(e.t>0)keep.push(e);
-      g.emit({type:'brewzone',...spellSource(h,e),x:e.x,z:e.z,r:e.radius,color:e.color||0x8fd6ff});
+      g.emit({ type:'brewzone', ...spellSource(h,e), x:e.x, z:e.z, r:e.radius, color:e.color||0x8fd6ff,
+        ...(recipients?.length ? { recipients } : {}) });
     } else if(e.kind==='zone') {
       const duration=Math.min(activeDt,e.t);e.t-=duration;
       for(const z of opponents)if(!z.dead&&d2(e,z)<=e.radius**2){

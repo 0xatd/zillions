@@ -24,3 +24,13 @@ export function emitSpellHit(game, hero, effect, target, before, crit = false) {
     tx: target.x, tz: target.z, targetAirHeight: target.def?.airHeight || 0, damage, crit, continuous,
   });
 }
+
+// Record only effective captain healing on the existing cue. A pulse may
+// also heal dozens of troops, but these do not need individual effects.
+export function healTarget(unit, amount, recipients) {
+  const before = unit.hp;
+  unit.hp = Math.min(unit.maxHp, before + amount);
+  if (recipients && unit.hero && unit.hp > before) {
+    recipients.push({ id:unit.id, x:unit.x, z:unit.z, heal:unit.hp - before });
+  }
+}

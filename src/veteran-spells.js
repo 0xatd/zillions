@@ -2,14 +2,15 @@
 // single-action campaign heroes carry no trait or extra state outside a match.
 import { abilityValue as value, dodgeProtected } from './hero-abilities.js';
 import { applyUnitBuff } from './combat-buffs.js';
-import { spellSource } from './spell-events.js';
+import { healTarget, spellSource } from './spell-events.js';
 
 const d2 = (a,b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 
-function cue(game, hero, e, type, point, radius) {
+function cue(game, hero, e, type, point, radius, recipients) {
   game.emit({
     type, ...spellSource(hero, e), x: point.x, z: point.z, radius, color: e.color,
     ...(type === 'shieldproc' ? { targetId: point.id } : {}),
+    ...(recipients?.length ? { recipients } : {}),
   });
 }
 
@@ -80,8 +81,9 @@ export function secondWind(game, hero, rank) {
   state.brewHits = 0;
   const seat = game.heroes.indexOf(hero);
   const soaked = game.brews.some(e => e.ownerSeat === seat && e.t > 0 && d2(e, hero) <= e.r ** 2);
-  hero.hp = Math.min(hero.maxHp, hero.hp + value(trait.heal, rank) * (soaked ? 2 : 1));
-  cue(game, hero, { ...trait, slot: 3 }, 'mend', hero, 1.5);
+  const recipients = [];
+  healTarget(hero, value(trait.heal, rank) * (soaked ? 2 : 1), recipients);
+  cue(game, hero, { ...trait, slot: 3 }, 'mend', hero, 1.5, recipients);
 }
 
 export function tickVeteranTraits(game, hero, dt, rank) {

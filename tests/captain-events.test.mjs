@@ -143,3 +143,46 @@ test('Waystone identifies departure and arrival at their actual coordinates', ()
   assert.deepEqual(pulses.map(e => [e.arrival, e.heroId, e.slot, e.x, e.z]),
     [[false, game.hero.id, 2, 30, 40], [true, game.hero.id, 2, 33, 40]]);
 });
+
+test('healing cues identify only captains who recovered health, once per effect', () => {
+  for (const [key, slot, type] of [
+    ['vesper', 0, 'mend'], ['vesper', 1, 'brewzone'], ['vesper', 2, 'mend'],
+    ['rowan', 2, 'mend'], ['aaron', 1, 'mend'], ['draco', 0, 'brewzone'],
+    ['nightshed', 2, 'brewzone'], ['john', 1, 'brewzone'],
+  ]) {
+    const g = arena(key), [h, ally, rival] = g.heroes;
+    const troop = g._spawnUnit('soldier', 31, 40, null, 0);
+    troop.hp = 1;
+    h.hp = h.maxHp - 2;
+    Object.assign(ally, { x:31, z:40, hp:ally.maxHp - 1 });
+    Object.assign(rival, { x:31, z:40, hp:120 });
+    g.exec({ t:'cast', p:0, slot, x:31, z:40 });
+    updateSpells(g, h, .75);
+    const cues = g.events.filter(e => e.type === type && e.recipients);
+    assert.equal(cues.length, 1, key);
+    assert.deepEqual(cues[0].recipients, [
+      { id:h.id, x:30, z:40, heal:2 },
+      { id:ally.id, x:31, z:40, heal:1 },
+    ], key);
+    assert.ok(troop.hp > 1);
+    g.events.length = 0;
+    updateSpells(g, h, 1);
+    assert.ok(!g.events.some(e => e.recipients), key + ' full health');
+  }
+});
+
+test('personal healing reports the capped health restored without emitting a second cue', () => {
+  for (const key of ['kesh', 'john']) {
+    const g = arena(key), [h, , rival] = g.heroes;
+    h.hp -= 1;
+    if (key === 'kesh') {
+      g.exec({ t:'cast', p:0, slot:1 });
+      updateSpells(g, h, .3);
+    } else {
+      for (let i = 0; i < 3; i++) spellAfterAttack(g, h, rival, 20);
+    }
+    const cues = g.events.filter(e => e.type === 'mend');
+    assert.equal(cues.length, 1, key);
+    assert.deepEqual(cues[0].recipients, [{ id:h.id, x:30, z:40, heal:1 }], key);
+  }
+});
