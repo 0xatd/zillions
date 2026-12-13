@@ -275,28 +275,29 @@ test('A public room reports the final seat on disconnect and ignores an obsolete
   assert.equal(replayShare(buildShareReplay(copy)).status,'verified');
 });
 
-test('a guest can catch up when heavy renders deliver several worker heartbeats together', () => {
+for (const delay of [450, 750, 1000]) test(`guest drains batched heartbeats after ${delay}ms renders`, () => {
   const inputs = [];
   const guest = app('guest', { exec(c){inputs.push(c.w);}, update(){} });
   guest.net = { send(){} };
   guest.netBufferTarget = 3;
   guest._stateHash = () => guest.simFrame;
   // Thirty-three seconds of history, then the host sends 15 windows/s.
-  // A 450ms stall groups the worker heartbeats behind the same draw.
+  // Slow draws group worker heartbeats, even on the same wall clock tick.
   let sent = 0;
-  for (let batch = 1; batch <= 180; batch++) {
-    const target = 496 + Math.floor(batch * .45 * 15);
+  for (let batch = 1; batch * delay <= 90000; batch++) {
+    const target = 496 + Math.floor(batch * delay / 1000 * 15);
     while (sent < target) {
       guest.inbox.set(sent,[{w:sent}]);
       sent++;
     }
-    clock += 450;
-    for (let pump = 0; pump < 6; pump++) {
+    clock += delay;
+    for (let pump = 0; pump < Math.floor(delay / 67); pump++) {
       const previous = guest.simFrame;
       guest._advanceNetSim();
       assert.ok(guest.simFrame - previous <= 10);
     }
   }
-  assert.ok(sent*2-guest.simFrame <= 45, 'a delayed guest must make up lost ground');
+  const gap = sent * 2 - guest.simFrame;
+  assert.ok(gap >= 0 && gap <= 45, `a delayed guest is still ${gap} ticks behind`);
   assert.deepEqual(inputs,Array.from({length:Math.ceil(guest.simFrame/2)},(_,i)=>i));
 });

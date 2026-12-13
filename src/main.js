@@ -6460,7 +6460,8 @@ class App {
       return;
     }
     const now = performance.now();
-    let dt = Math.min((now - (this._netClockLast ?? now)) / 1000, 0.25);
+    const elapsed = (now - (this._netClockLast ?? now)) / 1000;
+    let dt = Math.min(elapsed, 0.25);
     this._netClockLast = now;
 
     if (this._snapshotHost || this._snapshotGuest) {
@@ -6485,14 +6486,15 @@ class App {
         // consecutive backlog at up to 3x, easing back to normal jitter
         // pacing near the target. Still execute every fixed tick/command;
         // the per-pump step cap and missing-window barrier stay in force.
-        // A slow draw may queue several worker messages together. Retain
-        // at most half a second of already received work across those
-        // callbacks, without consuming the jitter buffer or raising the
-        // ten-tick limit on any individual pump.
         const excessTicks = (banked - this.netBufferTarget - 2) * NET_STEP;
-        carryTicks = Math.max(3, Math.min(Math.floor(.5 / SIM_DT), excessTicks - 10));
         const excessSeconds = excessTicks * SIM_DT;
-        dt *= Math.min(maxRate, Math.max(NET_PACE_FAST, 1 + excessSeconds));
+        const rate = Math.min(maxRate, Math.max(NET_PACE_FAST, 1 + excessSeconds));
+        // Long draws can batch a second of worker messages. The usual
+        // 250ms wall-clock cap at 3x would leave a 1 FPS guest falling
+        // further behind. Credit up to 500ms for confirmed excess only,
+        // carrying that work across callbacks in chunks of ten ticks.
+        dt = Math.max(dt * rate, Math.min(excessSeconds, Math.min(elapsed, .5) * rate));
+        carryTicks = Math.max(3, Math.min(Math.floor(1.25 / SIM_DT), excessTicks - 10));
       }
     }
 
