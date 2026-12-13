@@ -27,7 +27,7 @@ export function framingRadius(node, x = 0, z = 0) {
 const clearance = {
   aaron: [1.60, 3.15, 0.1, 0.2],
   alexander: [1.45, 2.85, -0.1, 0.25],
-  axe: [2.10, 3.30, -0.2, 0.3],
+  axe: [2.15, 3.30, -0.15, 0.35],
   corvin: [1.80, 2.85, 0, 0.1],
   danny: [1.65, 2.40, 0.05, -0.05],
   draco: [1.75, 2.95, -0.1, 0.3],

@@ -6,7 +6,7 @@ import { pelt, plait } from './mantles.js';
 import { tabard } from './regalia.js';
 import { brace } from './haft.js';
 
-const skin=0xc77952, scar=0x803833, beard=0x962c12, mane=0x5f1a10, ginger=0xc24914;
+const skin=0xc77952, scar=0x803833, beard=0x962c12, mane=0x5f1a10, ginger=0xc24f1a;
 const bronze=0xba6632, ash=0x75524a, soot=0x291f27, horn=0xc9a378, copper=0xe69343;
 const garnet=0x962133, red=0xc93a2b, ember=0xff922c;
 
@@ -17,6 +17,14 @@ function beardAndMane(rig) {
     bridge:1.216,age:.81,ears:false,lipWidth:1.192,mouth:0x642324,smile:-.007});
   shout(rig,'berserkers_call',{width:.097,depth:.243});
   const {cloth}=paint(head);
+  const ridge=(x,y,d)=>[x,y,cloth.depthAt(x,y)+.001,d];
+  for(let i=0;i<3;i++){
+    const x=.019*i;
+    cloth.tube(scar,[ridge(-.073-x,.14,.003),ridge(-.097-x,.095,.007),
+      ridge(-.132-x,.063,.003)],4,{caps:false});
+    cloth.tube(scar,[ridge(-.119-x,-.014,.005),ridge(-.137-x,-.049,.008),
+      ridge(-.163-x,-.089,.002)],4,{caps:false});
+  }
   cloth.stack(mane,[
     [-.218,.26,.177,-.119],[.011,.297,.237,-.061],[.183,.298,.251,-.026],
     [.261,.244,.21,-.038],[.312,.193,.145,-.038],
@@ -28,48 +36,56 @@ function beardAndMane(rig) {
   ],9);
   for(const s of sides) {
     lock(cloth,beard,[[s*.062,.23,.165,.073],[s*.164,.187,.15,.093],[s*.221,.114,.121,.077],
-      [s*.273,.042,.066,.082],[s*.25,-.06,.124,.049],[s*.222,-.189,.191,.004]]);
+      [s*.273,.042,.066,.082],[s*.25,-.06,.124,.049],[s*.222,-.189,.191,.004]],{caps:false});
     lock(cloth,mane,[[s*.186,-.031,.114,.041],[s*.211,-.12,.15,.069],
-      [s*.164,-.198,.183,.078],[s*.097,-.273,.213,.066],[s*.051,-.366,.169,.014]]);
+      [s*.164,-.198,.183,.078],[s*.097,-.273,.213,.066],[s*.051,-.366,.169,.014]],{caps:false});
+    lock(cloth,beard,[[s*.207,-.061,.151,.025],[s*.194,-.141,.218,.051],
+      [s*.224,-.208,.191,.033],[s*.189,-.256,.196,.055],
+      [s*.223,-.321,.186,.029],[s*.191,-.373,.241,.003]],{caps:false});
     lock(cloth,ginger,[[s*.026,-.101,.236,.026],[s*.092,-.116,.25,.037],
-      [s*.151,-.147,.219,.041],[s*.201,-.213,.221,.034],[s*.211,-.251,.202,.003]]);
+      [s*.151,-.147,.219,.041],[s*.201,-.213,.221,.034],[s*.211,-.251,.202,.003]],{caps:false});
     for(let i=0;i<3;i++){
       const x=.036+.055*i;
       lock(tufts.cloth,i%2?ginger:beard,[
         [x*s,-.041,.064,.041],[s*(x+.027),-.104,.167,.076],
         [x*s,-.166,.184,.072],[s*(x-.03),-.24,.21,.058],
-        [x*s,-.262,.232,.027],[s*(x+.029),-.324,.204,.004],
-      ]);
+        [x*s,-.262,.232,.027],[s*(x+.029),-.342+(i%2)*.042*s,.231,.004],
+      ],{caps:false});
     }
     lock(cloth,ginger,[[s*.088,.209,.157,.016],
-      [s*.153,.193,.208,.024],[s*.204,.101,.187,.018],[s*.235,.076,.183,.004]]);
+      [s*.153,.193,.208,.024],[s*.204,.101,.187,.018],[s*.235,.076,.183,.004]],{caps:false});
+    lock(tufts.cloth,0xc46324,[[s*.007,-.067,.089,.008],[s*.084,-.083,.198,.04],
+      [s*.147,-.115,.243,.04],[s*.13,-.169,.244,.024],
+      [s*.173,-.247,.242,.027],[s*.161,-.287,.274,.004]],{caps:false});
     const braid=fabricJoint(chin,s>0?'braid_l':'braid_r',s*.092,-.201,.207);
     plait(rig,braid,{hue:beard,shadeColor:mane,trim:bronze,span:.22,width:.067,count:2,bend:.041});
     const hair=fabricJoint(head,s>0?'mane_l':'mane_r',s*.151,.137,-.139);
+    const trailing=joint(hair,'mane_tip_'+(s<0?'r':'l'),0,-.238,0);
+    paint(hair).bend={child:trailing,weight:(_,y)=>ease(.132,.541,-y)};
     for(let j=0;j<5;j++) {
       const a=j*.697, x=.217*Math.cos(a)*s, z=-.21*Math.sin(a);
       lock(paint(hair).cloth,j%2?mane:beard,[
         [x*.27,.119,z*.4,.111],[x*.61,.007,z*.72,.132],[x,-.141,z,.117],
         [x*.88,-.279,z-.088,.109],[x*1.17,-.38,z-.116,.084],
-        [x*1.25,-.479,z-.083,.035],[x*.9,-.583,z-.091,.004],
-      ]);
+        [x*1.25,-.479,z-.083,.035],[x*.9,-.583+.037*Math.sin(j*5),z-.091,.004],
+      ],{caps:false});
     }
     before.push(q=>{
       hair.rotation.set(.104+.493*q.step+.193*q.strike+.219*q.spell,
         q.wind*.234-q.strike*.254+.123*q.walk,s*(.073+.066*q.breath));
+      trailing.rotation.set(.167*q.step-.347*q.wind+.401*q.strike,
+        -.301*q.walk+.288*q.strike,s*(.134*q.breath+.285*q.spell)+.091*q.walk);
       braid.rotation.z=s*.176+.143*q.walk-.127*q.strike;
     });
   }
-  for(let i=0;i<3;i++){
-    const x=.021*i;
-    cloth.tube(scar,[[-.084-x,.159,.211,.004],[-.136-x,.087,.21,.008],
-      [-.176-x,.012,.18,.004]],4);
-    cloth.tube(scar,[[-.127-x,-.019,.216,.006],[-.153-x,-.066,.197,.007],
-      [-.171-x,-.096,.17,.004]],4);
-  }
-  lock(cloth,ginger,[[-.066,.154,.174,.031],[-.114,.24,.177,.083],
-    [.036,.316,.106,.12],[.102,.351,-.026,.087],[.113,.247,-.211,.048],
-    [.053,.218,-.262,.004]]);
+  lock(cloth,beard,[[-.226,.105,.188,.009],[-.116,.204,.185,.082],
+    [-.028,.307,.164,.109],[.079,.337,.067,.09],[.117,.297,-.124,.083],
+    [.053,.212,-.264,.004]],{caps:false});
+  lock(cloth,ginger,[[-.283,.003,.19,.004],[-.192,.137,.218,.034],
+    [-.079,.146,.211,.04],[-.041,.226,.224,.038],[.059,.301,.156,.052],
+    [.147,.34,.111,.013]],{caps:false});
+  lock(cloth,beard,[[.287,.057,.154,.005],[.181,.124,.173,.041],
+    [.161,.194,.214,.045],[.099,.246,.167,.068],[.012,.289,.168,.021]],{caps:false});
   before.push(q=>{
     const call=q.skill==='berserkers_call'?q.spell:0;
     chin.position.y=-.182-.051*call;
@@ -105,14 +121,15 @@ function horns({head,paint}){
       p[3]=shade(p[3],j%2?.722:1.161);
     }});
     metal.tube(bronze,[section(.026,-.007,0,.137),section(.065,0,-.009,.162,bronze),
-      section(.133,.008,-.026,.143,bronze),section(.156,.007,-.031,.136)],8);
+      section(.133,.008,-.026,.143,bronze),section(.156,.007,-.031,.136)],8,{caps:false});
   }
 }
 
 function harness(rig) {
   const {body,paint,pair,build,livery,before}=rig;
   boots(rig,{trousers:soot,upper:ash,shin:slate,toe:ash,cuff:bronze,width:1.215});
-  gloves(rig,{palm:soot,fingers:ash,cuff:copper,width:1.176});
+  gloves(rig,{palm:soot,fingers:ash,cuff:copper,width:1.176,
+    release:(q,s)=>s>0&&q.skill==='battle_hunger'?q.spell:0});
   const {cloth,metal}=paint(body);
   cloth.stack(garnet,[
     [-.216,.454,.311],[-.186,.468,.34,0,0,bronze],[-.093,.381,.248],
@@ -122,7 +139,7 @@ function harness(rig) {
   cloth.stack(soot,[[-.077,.384,.286],[-.023,.371,.284],[.072,.341,.259]],12);
   tabard(rig,{panel:livery.flag,edge:bronze,width:.185,length:.573});
   gem(metal,bronze,0,.009,.287,.097,.113,.044);
-  pelt(rig,{hue:0xaa7747,shadeColor:0x6b3d27,width:.578,depth:.347,rise:.124,pieces:18});
+  pelt(rig,{hue:0xaa7747,shadeColor:0x6b3d27,width:.578,depth:.347,rise:.124,pieces:16});
   for(const {arm,s,fore} of pair) {
     cloth.tube(soot,[[s*.317,.431,.138,.074],[s*.17,.294,.258,.067],
       [-s*.091,.17,.25,.059],[-s*.271,.021,.187,.063]],6);
@@ -147,7 +164,7 @@ function headsman({right,left,paint}) {
   const axe=joint(right.hand,'weapon');
   const {metal,cloth}=paint(axe);
   cloth.stack(soot,[[-.534,.044],[-.476,.071],[-.183,.062],[.143,.062],[.711,.053],[1.112,.069]],7);
-  for(const h of [-.479,.186,.67,1.104])metal.stack(bronze,[[h-.037,.081],[h,.098],[h+.034,.081]],6);
+  for(const h of [-.479,.186,.67,1.104])metal.stack(bronze,[[h-.037,.081],[h,.098],[h+.034,.081]],6,{caps:false});
   for(const s of sides) {
     for(const t of sides) {
       const point=(x,y,z,c)=>[s*x,y,t*z,c];
@@ -186,27 +203,29 @@ function hew(rig){
     const hex=skill==='battle_hunger'?spell:0;
     const helix=skill==='counter_helix'?spell:0;
     const execute=skill==='culling_blade';
-    const finish=execute ? ease(.631,.442,cast)*ease(.021,.32,cast) : 0;
-    const heft=wind+(execute ? spell*ease(.457,.689,cast) : 0);
-    const chop=strike+finish;
-    const free=roar+hex;
-    body.rotation.y+=.117-.494*heft+.456*chop+.363*loose-.487*hex;
-    body.rotation.x+=.072-.336*heft+.236*chop+.103*loose-.191*roar;
-    body.position.y+=.112*heft-.113*chop-.109*loose+.061*roar;
-    pelvis.position.y=body.position.y+.066*chop+.077*loose;
+    const finish=execute ? ease(.743,.447,cast)*ease(.023,.393,cast) : 0;
+    const heft=wind+(execute ? spell*(1-finish)*ease(.406,.597,cast) : 0);
+    const chop=Math.max(strike,finish);
+    const free=roar+hex, arc=4*heft*chop;
+    const lock=1-Math.max(spell,wind+strike);
+    body.rotation.y=body.rotation.y*(.19+.81*lock)+.117-.467*heft+.371*chop+.233*loose-.487*hex;
+    body.rotation.x=body.rotation.x*(.2+.8*lock)+.072-.234*heft+.108*chop+.053*loose-.159*roar;
+    body.rotation.z*=.211+.512*lock;
+    body.position.y+=.083*heft-.096*chop-.041*loose+.051*roar-.081*helix;
+    pelvis.position.y=body.position.y+.056*chop+.071*loose;
     head.rotation.y-=.798*body.rotation.y;
-    head.rotation.x-=.086-.21*heft-.213*chop+.127*roar;
-    right.elbow.set(-.943,-.583+.356*heft,-.176);
-    left.elbow.set(.826,-.644+.264*heft,.221);
+    head.rotation.x-=.13-.135*heft-.127*chop+.127*roar;
+    right.elbow.set(-.943,-.583+.321*heft,-.434);
+    left.elbow.set(.632,-.644+.137*heft,.737-1.4*free);
     reach(right.hand,
-      -.24-.218*heft+.152*chop+.042*walk-.361*free-.114*helix,
-      1.019+.024*breath+.659*heft-.04*chop-.028*loose-.026*walk+.307*roar,
-      .551-.293*heft+.164*chop-.177*free+.086*step,
-      .741-1.135*heft+.991*chop+.187*loose+.387*helix-.653*roar,
+      -.232-.139*heft+.139*chop+.037*walk*lock-.361*free-.114*helix,
+      1.019+.024*breath+.59*heft-.04*chop-.028*loose-.026*walk*lock+.307*roar,
+      .666-.189*heft+.226*chop+.154*loose-.246*free+.057*step*lock+.118*arc,
+      .741-1.135*heft+.991*chop+.042*loose+.387*helix-.653*roar,
       -.179+.032*heft+.218*chop+.181*loose-.178*helix-.245*hex,
       .841-.267*heft-.776*chop-.141*loose-.423*roar-.343*helix);
     right.hand.rotateY(.913-.312*heft+.541*chop+.726*loose-.517*roar);
-    reach(left.hand,.748-.381*hex,1.173+.494*roar+.144*hex,.142+.568*hex,
+    reach(left.hand,.749-.383*hex-.135*roar,1.173+.353*roar+.144*hex,.433+.325*hex,
       -.777*roar-.117*hex,.098-.289*hex,.397*hex);
     support(free);
   });
@@ -230,6 +249,11 @@ function hew(rig){
 export function highlander(foe){
   const rig=figure('axe',foe,{hip:.831,shoulder:.486,span:.389,neck:.793,
     upper:.417,fore:.406,thigh:.384,shin:.381,ankle:.124,step:.374,stance:.174,scale:1.086,seat:.464});
+  rig.before.push(q=>{
+    const cut=ease(.419,.993,q.charge);
+    q.wind=ease(0,.481,q.charge)*(1-cut)*q.weight;
+    q.strike=Math.max(q.hold,cut*q.weight);
+  });
   beardAndMane(rig);
   horns(rig);
   harness(rig);
