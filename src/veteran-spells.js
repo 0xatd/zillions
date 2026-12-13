@@ -11,6 +11,7 @@ function cue(game, hero, e, type, point, radius, recipients) {
   game.emit({
     type, ...spellSource(hero, e), x: point.x, z: point.z, radius, color: e.color,
     ...(type === 'shieldproc' ? { targetId: point.id } : {}),
+    ...(e.soaked ? { soaked:true } : {}),
     ...(recipients?.length ? { recipients } : {}),
   });
 }
@@ -85,7 +86,7 @@ export function secondWind(game, hero, rank) {
   const soaked = game.brews.some(e => e.ownerSeat === seat && e.t > 0 && d2(e, hero) <= e.r ** 2);
   const recipients = [];
   healTarget(hero, value(trait.heal, rank) * (soaked ? 2 : 1), recipients);
-  cue(game, hero, { ...trait, slot: 3 }, 'mend', hero, 1.5, recipients);
+  cue(game, hero, { ...trait, slot: 3, soaked }, 'mend', hero, 1.5, recipients);
 }
 
 export function tickVeteranTraits(game, hero, dt, rank) {
