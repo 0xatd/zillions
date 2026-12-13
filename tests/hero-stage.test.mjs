@@ -108,6 +108,7 @@ test('the Hall demonstrates carried resources and the attack speed of a full Emb
   assert.equal(previewMotion(clip('alexander','glass_sight'),.32).sightUp,1);
   assert.equal(previewMotion(attack('nightshed','fracture_rounds'),.22).essence,6);
   assert.equal(previewMotion(clip('nightshed','soulbloom'),.26).essence,0);
+  assert.equal(previewMotion(attack('john','second_wind'),1.33).brewHits,2);
   assert.equal(previewMotion(attack('john','second_wind'),2.33).heal,true);
 });
 

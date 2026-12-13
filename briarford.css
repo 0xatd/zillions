@@ -89,9 +89,9 @@
  #screen-account .title-team button{font-size:14px}
 }
 
-#ui.conquest-match :is(#r-front,#r-day,#r-z,#site-capture,#siege-orders,#site-claim),
-.conquest-match #a-face .hud-portrait-canvas {display:none!important}
-.conquest-match #a-face .hud-portrait-static {display:block;position:absolute;inset:0;visibility:visible!important}
+#ui.conquest-match :is(#r-front,#r-day,#r-z,#site-capture,#siege-orders,#site-claim){display:none!important}
+.conquest-match #a-face .hud-portrait-static {display:block;position:absolute;inset:0}
+.conquest-match #a-face .hud-portrait-canvas {background:radial-gradient(ellipse at 45% 60%,#ba8437 0,#71412c 28%,#233f4d 67%,#0b2433 100%)}
 #banners {
   position:absolute;z-index:var(--z-hud);pointer-events:none;top:46px;left:50%;transform:translateX(-50%);
   width:min(520px,97vw);color:#f5f0d8;text-align:center;font-variant-numeric:tabular-nums

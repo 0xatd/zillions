@@ -43,6 +43,7 @@ export function previewMotion(clip, elapsed) {
     if (skill === 'sharp_quill') pose.sharp = !landed;
     if (skill === 'ambush') pose.ambush = !landed;
     if (key === 'nightshed' && clip.passive) pose.essence = 6;
+    if (key === 'john') pose.brewHits = hits%3;
     if (skill === 'second_wind' && hits%3===0 && landed) pose.heal = true;
     return pose;
   }

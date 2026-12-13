@@ -1325,16 +1325,24 @@ class App {
   _renderBattlePortrait() {
     const hero = !this.replay && this.mpRole !== 'spectator' ? this.myHero() : null;
     this._portraitMotion ||= window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (!hero || this._portraitMotion.matches || this.game?.over || this.game?.conquest) {
+    const field = !!this.game?.conquest;
+    const painted = field && (this.tacticalVisuals.quality !== 'high' || this.motionPreference.matches);
+    if (!hero || this._portraitMotion.matches || this.game?.over || painted) {
       if (this._battlePortrait?.hero) this._battlePortrait.clear();
       return;
     }
     if (document.hidden) return;
+    // Keep the model resident across revives. While the hero is down
+    // the original painting and respawn clock carry the HUD.
+    if (field && hero.dead) {
+      this._battlePortrait?.canvas.classList.remove('portrait-live');
+      return;
+    }
     if (!this._battlePortrait) {
       const canvas = this.ui.root.querySelector('#a-face .hud-portrait-canvas');
       if (!canvas) return;
       this._battlePortrait = new LiveHeroPortrait(canvas, {
-        makeModel: (unit) => this._heroBody(unit),
+        makeModel: unit => this.game?.conquest ? briarfordUnit(unit, false) : this._heroBody(unit),
         disposeModel: (model) => this._disposeObject3D(model),
         renderer: () => this._getPortraitRenderer(),
       });
