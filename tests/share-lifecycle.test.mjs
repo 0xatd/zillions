@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createBrowserHub,createSupabaseHub} from '../src/share-bus.js';
+import {createBrowserHub,createSupabaseHub,createShareRelayPeer} from '../src/share-bus.js';
 import * as links from '../src/share-link.js';
 import { CLIENT_VERSION, LOBBY_PROTOCOL_VERSION } from '../src/online.js';
 import { CONQUEST_ID } from '../src/config.js';
@@ -92,6 +92,35 @@ test('a stale private rejoin leaves the live session and transport intact', () =
  receive.call(app,join);
  assert.deepEqual(joins,['replacement']);
  assert.equal(app._shareGuestSessions.get(id),'replacement');
+});
+
+test('a repeated join from a live relay page preserves its input receipts and current hero', async () => {
+ const id='22222222', now=Date.now();
+ const room=links.createLobby({code:'abc2345678',hostId:'11111111',hero:'scott',now});
+ const lobby=links.markStarted(links.seatGuest(room,{id,name:'Guest',hero:'tynor'},now).lobby,now);
+ Object.assign(lobby.seats[1],{session:'current',transport:'relay',linked:true});
+ const peer=createShareRelayPeer(id), guest=createShareRelayPeer(room.hostId);
+ const actions=[], published=[];
+ peer.onMessage=m=>actions.push(m.c.site);
+ peer._emit=m=>guest.deliver(m);
+ guest._emit=m=>peer.deliver(m);
+ peer.markOpen();
+ guest.markOpen();
+ const app={
+  mpRole:'host', _shareLobby:lobby, _shareHands:new Map([[id,peer]]), peers:[peer],
+  _shareGuestLabel:()=> 'Guest', _sharePublishLobby(){published.push(this._shareLobby);},
+  _dropShareHand(){assert.fail('same page lost its open relay');},
+ };
+ guest.send({t:'cmd', c:{t:'callPost',p:1,site:0}});
+ peer.sendFast({t:'w',w:0,c:[],p:[]});
+ const join=method('async _acceptShareGuest','_bindSharePeer',links);
+ await join.call(app,{from:id,session:'current',rejoin:true,hero:'scott',
+  protocolVersion:room.protocolVersion,clientVersion:room.clientVersion});
+ assert.equal(published.length,1);
+ assert.equal(published[0].seats[1].hero,'tynor');
+ assert.equal(published[0].seats[1].transport,'relay');
+ guest.send({t:'cmd', c:{t:'callPost',p:1,site:1}});
+ assert.deepEqual(actions,[0,1]);
 });
 
 test('removing a guest retires that page, preserves the seat on real retries and accepts a new page', async () => {

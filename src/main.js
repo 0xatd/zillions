@@ -5756,6 +5756,16 @@ class App {
       return;
     }
     const previous = this._shareLobby.seats.find(seat => seat.id === message.from);
+    // An older lobby broadcast can prompt the same page to repeat its
+    // rejoin. Its relay is still open. Resetting only the host's counter
+    // would silently strand all subsequent orders behind a sequence gap.
+    const incumbent = this._shareHands?.get(message.from);
+    if (message.rejoin && previous?.session && previous.session === message.session
+      && incumbent?.relay && incumbent.open) {
+      this._shareLobby = touchSeatActivity(this._shareLobby, message.from, Date.now());
+      this._sharePublishLobby();
+      return;
+    }
     if (previous?.session && previous.session !== message.session) {
       this._retireSharePage(previous);
       if (!this._shareLobby.started) this._shareLobby = setSeatReady(this._shareLobby, message.from, false, Date.now());
