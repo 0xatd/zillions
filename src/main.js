@@ -9977,6 +9977,7 @@ class App {
           charge: u.attack ? clamp(1 - u.attack.t / u.attack.duration, 0, 1) : 0,
           recovery: Math.max(0, attackPulse), channel: channel ? clamp((2 - channel.delay) * 3, 0, 1) : 0,
           cast: rec.cast ? rec.cast.t / rec.cast.dur : 0, skill: rec.cast?.kind,
+          heat: u.spells?.heat, threads: u.spells?.thread, sharp: u.spells?.quillT > 0,
           hit: rec.hit ? rec.hit.t / rec.hit.dur : 0, reduced,
         });
       } else if (body) {

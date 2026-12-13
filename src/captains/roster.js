@@ -7,6 +7,7 @@ import { frostQueen } from './ice-queen.js';
 import { raven } from './raven.js';
 import { ramKnight } from './ram.js';
 import { moth } from './moth.js';
+import { salamander } from './salamander.js';
 
 export const captains = {
   sniper: ranger,
@@ -18,4 +19,5 @@ export const captains = {
   corvin: raven,
   torren: ramKnight,
   vesper: moth,
+  kesh: salamander,
 };

@@ -221,7 +221,7 @@ function mantle(rig) {
 }
 
 function talons(rig) {
-  const {paint,pair}=rig;
+  const {paint,pair,before}=rig;
   for(const {s,hand,shin} of pair){
     const boot=paint(shin);
     const at=(x,y,z,r)=>[s*x,y,z,r];
@@ -231,11 +231,27 @@ function talons(rig) {
     gem(boot.metal,copper,s*.031,-.139,.159,.042,.107,.021,5);
     feather(boot.cloth,quills[0],[s*.083,-.273,.008],[s*.198,.026,-.061],.091,[s,.41,.51],.643);
     const grip=joint(hand,s<0?'weapon':'recall_blade');
-    const {cloth,metal,light}=paint(grip);
+    const {cloth,metal}=paint(grip);
     cloth.stack(midnight,[[-.207,.051],[-.139,.047],[.129,.049],[.188,.041]],6);
     gem(metal,copper,0,-.196,0,.067,.095,.064,5);
     gem(metal,rust,0,.171,0,.143,.088,.076,5);
-    crystal(light,[dusk,0x493567,0xfff9ff],0,.172,.061,.044,.081,4);
+    const jewel=joint(grip,'quill_jewel',0,.172,.061);
+    crystal(paint(jewel).light,[dusk,0x493567,0xfff9ff],0,0,0,.044,.081,4);
+    const cut=joint(grip,'sharp_quill');
+    // The earned strike shows on the blade until a hit consumes it.
+    for(const v of sides) {
+      paint(cut).light.patch(dusk,[
+        [[.008*s,.29,.052*v],[.036*s,.299,.059*v,0xffe0ff]],
+        [[.081*s,.443,.051*v],[.122*s,.452,.058*v]],
+        [[.09*s,.638,.049*v],[.131*s,.643,.039*v,0xffedfc]],
+        [[.033*s,.796,.021*v],[.061*s,.803,.026*v]],
+        [[-.064*s,.929,.004*v],[-.058*s,.922,.004*v,0xfff9f8]],
+      ]);
+    }
+    before.push(({sharp,wind,down})=>{
+      jewel.scale.setScalar(sharp ? 1.694+.263*wind : 1);
+      cut.scale.setScalar(sharp ? 1-down : .001);
+    });
     for(const v of sides) {
       metal.tube(copper,[[0,.142,0,.043],[v*.163,.137,0,.054],
         [v*.239,.224,0,.024],[v*.254,.327,0,.004]],5);
