@@ -21,9 +21,18 @@ const roles = {
   scott: [2, 'Vanguard', 'Leap into a crowd and stun it with Earthfall.'],
   danny: [0, 'Skirmisher', 'Slip through rivals unseen. Cast Nightthorn to reveal yourself and capture.'],
 };
+// The first fourteen portraits in the 4×4 atlas belong to the captains.
+const portraits = [
+  'sniper', 'alexander', 'danny', 'tynor',
+  'tiger', 'lina', 'nightshed', 'draco',
+  'aaron', 'john', 'scott', 'turtle',
+  'sven', 'axe',
+];
 export function battleRole(key) {
   const [tile, role, advice] = roles[key] || roles.turtle;
-  return { tile, role, advice, position: (tile % 2 ? '100%' : '0%') + ' ' + (tile > 1 ? '100%' : '0%') };
+  const index = portraits.indexOf(key in roles ? key : 'turtle');
+  const position = (index % 4) * 100 / 3 + '% ' + Math.floor(index / 4) * 100 / 3 + '%';
+  return { tile, role, advice, position };
 }
 
 // Normal rooms fill in joining order. A private opposing pair keeps the

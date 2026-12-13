@@ -115,6 +115,10 @@
   #ui #field-scoreboard .hero-medallion{display:none}
 }
 @media(max-height:420px){
-  #ui #field-scoreboard .conquest-score :is(td,th){padding:2px 4px}
+  #ui #field-scoreboard{padding-block:3px 6px}
+  #ui #field-scoreboard .conquest-score :is(td,th){padding:1px 4px}
+  #ui #field-scoreboard .conquest-player small{display:inline;margin-left:3px}
+  #ui #field-scoreboard .conquest-side span + span{display:inline;float:right}
+  #ui #field-scoreboard header button{height:38px}
   #ui #field-scoreboard .hero-medallion{display:none}
 }

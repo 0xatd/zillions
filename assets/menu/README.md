@@ -17,6 +17,10 @@ Characters in front of it are rendered by the live game's shared model builder.
 
 The Briarford painting and role portraits are original AI-generated artwork
 from the native image tool on December 12, 2026. The painting shows a knight
-with a sun standard looking out toward a citadel. The four role portraits
-share a two-by-two atlas. Each WebP is encoded from the full PNG. These are
+with a sun standard looking out toward a citadel. The original two-by-two role painting was superseded
+by briarford-captains.webp, an original 4×4 illustration produced with the
+built-in image generator on December 12, 2026. This 768px WebP holds all
+fourteen captains in the order listed in src/briarford.js, followed by the
+banner and reserve shield. CSS selects cells on the title, hero picker,
+field, war orders and reports. These are
 static menu and HUD assets. The battlefield uses real-time Three.js geometry.

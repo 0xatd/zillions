@@ -111,6 +111,73 @@ export function briarfordBuilding(b, foe) {
   return finish();
 }
 
+// Small details disappear first at low quality. Give the moving hands
+// distinct profiles as well as color, baked into the two existing arms.
+function fieldRelic(hand, key, cloth, glow) {
+  const { round, box, jewel } = hand;
+  round(oak,0,-.16,.36,.055,.055,1.65,6);
+  round(gold,0,.51,.36,.126,.08,.17,6);
+  switch (key) {
+    case 'draco':
+      box(gold,.14,.72,.36,.72,.07,.08);
+      box(cloth,.26,.41,.36,.42,.57,.081);
+      box(gold,.26,.22,.36,.44,.067,.087);
+      jewel(glow,0,.86,.36,.153);
+      break;
+    case 'nightshed':
+      for (const sign of [-1,1]) box(0xa4f78d,sign*.14,.69,.36,.094,.456,.089,0,0,-sign*.58);
+      jewel(0x4df8c2,0,.857,.36,.161,.29);
+      break;
+    case 'lina':
+      round(gold,0,.58,.36,.225,.08,.179,7);
+      jewel(0xff7320,0,.813,.36,.216,.417);
+      jewel(0xffed95,.04,.752,.531,.117,.235);
+      break;
+    case 'aaron':
+      for (let i=0; i<3; i++) box(gold,0,.78,.36,.099,.657,.089,0,0,i*Math.PI/3);
+      jewel(ivory,0,.78,.36,.19);
+      break;
+    default:
+      round(gold,0,.615,.36,.236,.1,.14);
+      jewel(0xc392ff,0,.867,.36,.237,.288);
+      round(ivory,0,.866,.36,.25,.25,.049);
+  }
+}
+
+function heavyHands(hand, key, left, cloth, trim, glow) {
+  const { round, box, jewel } = hand;
+  if (key === 'scott') {
+    box(slate,0,-.295,.398,.43,.468,.59);
+    for (const z of [.23,.56]) box(brass,0,-.29,z,.482,.516,.123);
+    box(glow,0,-.28,.712,.241,.256,.073);
+  } else if (key === 'john') {
+    const size = left ? .158 : .264;
+    round(oak,0,-.207,.455,size,size,size*2.95);
+    for (const sign of [-1,1]) round(gold,0,-.207+sign*size,.455,size+.02,size+.02,.078);
+    if (left) jewel(ivory,0,.01,.455,.177,.09);
+  } else if (key === 'axe') {
+    if (left) return;
+    round(oak,0,-.077,.37,.062,.063,1.32,5);
+    for (const sign of [-1,1]) {
+      box(slate,sign*.17,.371,.37,.32,.225,.16,0,0,sign*.25);
+      box(silver,sign*.302,.411,.37,.167,.471,.106,0,0,-sign*.23);
+    }
+    jewel(gold,0,.41,.46,.117);
+  } else if (left) {
+    const size = key==='turtle' ? 1.39 : 1;
+    box(trim,-.04,-.3,.43,.57*size,.77*size,.15);
+    box(cloth,-.04,-.3,.53,.44*size,.64*size,.06);
+    if (key==='turtle') {
+      for (const side of [-1,1]) box(gold,-.04+side*.318,-.3,.55,.06,1,.058);
+    }
+    jewel(gold,-.04,-.3,.6,.16*size,.25*size);
+  } else {
+    box(gold,0,-.2,.41,.46,.09,.14);
+    jewel(silver,0,.18,.52,.136,key==='sven' ? .77 : .57);
+    if (key==='sven') jewel(glow,0,.18,.648,.06,.64);
+  }
+}
+
 export function briarfordUnit(u, foe) {
   const node = new THREE.Group(), limbs = {};
   const [cloth, trim, glow] = livery(foe);
@@ -129,22 +196,13 @@ export function briarfordUnit(u, foe) {
     hand.box(slate,0,-.34,.25,.21,.16,.22);
     hand.round(heavy ? silver : cloth,0,-.017,0,.15,.23,.24,6);
     hand.round(hero ? gold : stone,0,-.124,0,.24,.24,.055,6);
-    if (s < 0 && heavy) {
-      hand.box(trim,-.04,-.3,.43,.57,.77,.15);
-      hand.box(cloth,-.04,-.3,.53,.44,.64,.06);
-      hand.jewel(gold,-.04,-.3,.6,.16,.25);
-    }
-    if (s > 0) {
-      if (mage || marshal) {
-        hand.round(oak,0,-.16,.36,.055,.055,1.65,6);
-        hand.jewel(gold,0,.69,.36,.24,.32);
-        hand.jewel(mage ? 0xd7a2ff : glow,0,.86,.36,.16,.26);
-      } else if (heavy) {
-        hand.box(gold,0,-.2,.41,.46,.09,.14);
-        hand.jewel(silver,0,.18,.52,.136,.57);
-      } else {
-        for (const i of [-1,1]) hand.box(gold,0,-.31+i*.38,.47,.09,.87,.13,-i*.51);
-        hand.box(ivory,0,-.31,.254,.018,1.48,.018);
+    if (heavy) heavyHands(hand, hero ? u.key : null, s < 0, cloth, trim, glow);
+    else if (s > 0) {
+      if (mage || marshal) fieldRelic(hand,u.key,cloth,glow);
+      else {
+        const color = u.key==='danny' ? 0xb6b1ef : u.key==='tynor' ? 0x83e1c0 : gold;
+        for (const i of [-1,1]) hand.box(color,i*.12,-.31+i*.348,.47,.09,.85,.13,-i*.51,0,-.29);
+        hand.box(ivory,0,-.31,.254,.024,1.42,.024,0,0,-.29);
       }
     }
     const arm = hand.finish(), leg = foot.finish(), suffix = s < 0 ? 'L' : 'R';
@@ -168,15 +226,32 @@ export function briarfordUnit(u, foe) {
     round(silver,0,1.66,0,.165,.36,.346);
     round(hero ? gold : cloth,0,1.528,0,.35,.375,.074);
     box(silver,0,1.43,.343,.055,.21,.04);
-    if (hero) box(cloth,0,1.903,-.126,.123,.294,.626,-.25);
+    if (u.key === 'john') {
+      round(oak,0,1.697,0,.511,.515,.084,9);
+      round(trim,0,1.816,0,.212,.343,.21,9);
+      jewel(oak,0,1.234,.361,.23,.344);
+    } else if (u.key === 'axe') {
+      round(0x672c23,0,1.78,-.033,.22,.36,.301);
+      jewel(0xb74d29,0,1.228,.314,.254,.352);
+    } else if (u.key === 'scott') {
+      box(brass,0,1.721,0,.625,.38,.671);
+      box(slate,0,1.867,0,.676,.135,.69);
+      box(glow,0,1.941,0,.344,.039,.38);
+    } else if (hero) box(cloth,0,1.903,-.126,.123,.294,.626,-.25);
   } else if (marshal) {
     round(ivory,0,1.64,-.085,.208,.341,.321);
     jewel(ivory,0,1.27,.29,.216,.34);
     for (let i=-1; i<=1; i++) jewel(gold,i*.244,1.72,.202,.095,.218);
   } else {
     round(trim,0,1.444,-.11,.37,.414,.498);
-    round(cloth,0,1.769,0,.07,.446,.409);
-    if (mage) {
+    round(u.key === 'danny' ? 0x4c3b70 : cloth,0,1.769,0,.07,.446,.409);
+    if (u.key === 'lina') {
+      round(gold,0,1.656,0,.432,.422,.128);
+      jewel(0xff883d,0,1.968,-.151,.366,.47);
+    } else if (u.key === 'nightshed') {
+      jewel(0x91e585,0,1.894,-.134,.184,.362);
+      jewel(gold,0,1.625,.376,.103,.162);
+    } else if (mage) {
       round(brass,0,1.617,0,.62,.61,.08);
       round(trim,0,1.939,0,.055,.443,.64);
       jewel(glow,0,2.29,0,.1);

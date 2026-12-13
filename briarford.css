@@ -35,7 +35,7 @@
 #screen-account :is(.title-team,.title-switch) button:hover,#screen-account #a-conquest:hover{filter:brightness(1.17)}
 #a-open-conquest{margin-top:9px}
 .hero-medallion,.conquest-match #a-face .hud-portrait-static{
-  background-image:url('assets/menu/briarford-roles.webp');background-size:200% 200%;
+  background-image:url('assets/menu/briarford-captains.webp');background-size:400% 400%;
   border:1px solid #caa675;border-radius:5px
 }
 .hero-medallion{width:58px;aspect-ratio:1}
@@ -179,7 +179,7 @@
  #banners small{max-width:calc(100% - 12px)}
 }
 
-#ui #screen-setup.briarford-room #herorow .hface-box {background-image:url('assets/menu/briarford-roles.webp');background-size:200% 200%;border-color:#a58a5d}
+#ui #screen-setup.briarford-room #herorow .hface-box {background-image:url('assets/menu/briarford-captains.webp');background-size:400% 400%;border-color:#a58a5d}
 #ui #screen-setup.briarford-room :is(.hface,.hicon,.habils,#setup-preview-canvas){display:none!important}
 #ui #screen-setup.briarford-room .room-team{font-weight:700;color:#f6d392}
 #screen-setup.briarford-room .invite-sides {
@@ -368,4 +368,15 @@
  #ui #war-orders :is(span,small){font-size:12px}
  #war-orders section{padding:4px 0;margin:4px 0}
  #war-orders p{margin:1px 0 5px}
+}
+
+#war-orders section::before, #war-orders .defend::before {
+ content:"";float:left;width:46px;height:46px;margin:0 10px 3px 0;
+ border:1px solid #caa675;border-radius:5px;
+ background:url('assets/menu/briarford-captains.webp') 66.666667% 100% / 400% 400%
+}
+#war-orders .defend::before{background-position:100% 100%}
+#war-orders .posts{clear:both}
+@media(max-height:400px),(max-width:400px){
+ #war-orders section::before,#war-orders .defend::before{width:32px;height:32px;margin-right:6px}
 }

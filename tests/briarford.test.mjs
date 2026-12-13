@@ -25,6 +25,10 @@ test('Field kits preserve base heroes and all unchanged slot keys and ranks', ()
     assert.ok(art.abilities.filter(a => !a.passive).length >= 2);
     assert.ok(battleRole(hero.key).tile >= 0);
   }
+  const portraits = new Set(Object.keys(HEROES).map(key => battleRole(key).position));
+  assert.equal(portraits.size, Object.keys(HEROES).length);
+  assert.equal(battleRole('sniper').position, '0% 0%');
+  assert.equal(battleRole('draco').position, '100% 33.333333333333336%');
   assert.equal(bannerHero(HEROES.sniper).ability.name,'Thorn Rain');
   assert.equal(HEROES.sniper.ability.name,'Microdrone Field');
   assert.equal(conquestZoom(1280,720),37);
