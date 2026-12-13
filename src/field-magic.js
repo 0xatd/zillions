@@ -515,7 +515,8 @@ export function syncFieldMagic(app, visible) {
   const game = app.game;
   if (!game?.conquest) return;
   const fx = fieldMagic(app), f = fx.strokes;
-  fx.audio.prepare(app.audio,app.myHero()?.key || game.heroes[0]?.key,globalThis,game.heroes);
+  if (!app.replay?.seeking)
+    fx.audio.prepare(app.audio,app.myHero()?.key || game.heroes[0]?.key,globalThis,game.heroes);
   f.begin(app,visible);
   f.lineScale = fieldWidthScale(app);
   f.zones = app._fieldZones;
