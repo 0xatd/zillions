@@ -96,6 +96,30 @@ try {
   const record = await page.evaluate(async () =>
     (await import('/src/share-replay.js')).buildShareReplay(__app.game));
   assert.equal(replayShare(record).status,'verified');
+  // A hurried right-click 20px from the right edge used to scroll the
+  // camera off the hero on the next frame and keep scrolling indefinitely.
+  await page.evaluate(() => __app.setFeel({...__app.feel(),edgePan:true}));
+  await page.mouse.move(720,350);
+  await page.keyboard.press('Space');
+  await draw();
+  const pinned = () => page.evaluate(() => __app._cameraPinned);
+  assert.equal(await pinned(),true);
+  await page.mouse.click(1420,350,{button:'right'});
+  await page.waitForTimeout(180);
+  await draw();
+  await page.waitForTimeout(180);
+  await draw();
+  assert.equal(await pinned(),true,'edge click is an order');
+  await page.mouse.move(1437,336);
+  await draw();
+  await page.waitForTimeout(180);
+  await draw();
+  assert.equal(await pinned(),false,'deliberate edge dwell pans');
+  await page.keyboard.press('Space');
+  await draw();
+  await page.waitForTimeout(180);
+  await draw();
+  assert.equal(await pinned(),true,'return to hero wins over an unmoved pointer');
   assert.deepEqual(errors,[]);
   console.log('Three Shift orders, Stop, replacement, markers, buffered cast and replay passed.');
 } finally {

@@ -182,6 +182,7 @@ import { scenarioBrief } from './custom-map-catalog.js';
 import { scenarioTargets } from './scenario-orders.js';
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey, screenShakeLevel } from './keybinds.js';
+import { HeroCameraEdge } from './hero-camera.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
 import { pointerOrder, selectionOrders, unitsInBox, plotsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, SHAKE, bumpShake, stepCameraShake, armHitStop, tickHitStop, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
 import { heroKeyIntent } from './hud-commands.js';
@@ -1830,6 +1831,7 @@ class App {
     clearFieldMagic(this);
     this._heroRoute = null;
     this._earlyCast = null;
+    this._heroEdge = null;
     delete this.canvas.dataset.order;
     this._hoverRival = null;
     for (const rec of this.buildingMeshes?.values() || []) {
@@ -11131,6 +11133,7 @@ class App {
       this._pointer = { x, y, in: true };
     }, () => {
       if (this._pointer) this._pointer.in = false;
+      this._heroEdge?.reset();
     });
     this.pointerLock = createMatchPointerLock({
       canvas: cv,
@@ -11157,6 +11160,9 @@ class App {
       }),
     });
     cv.addEventListener('pointerdown', (e) => {
+      if (this.game?.conquest && !this.replay) {
+        (this._heroEdge ||= new HeroCameraEdge()).commit({ x:e.clientX, y:e.clientY, in:true });
+      }
       if (this.replay && this.replay.follow === false && (e.button === 2 || e.button === 1)) {
         this._replayDrag = { x: e.clientX, y: e.clientY, dx: 0, dy: 0, id: e.pointerId };
         return;
@@ -12343,6 +12349,7 @@ class App {
 
   _castWhenReady(hero, slot, input) {
     const cmd = { t:'cast', p:this.myPlayer, slot, ...input };
+    this._heroEdge?.commit(this._pointer);
     if (this.game.conquest && castWait(hero,slot) > 0) {
       this._earlyCast = { cmd, actor:hero, at:this.game.time, until:performance.now()+350 };
     } else this.issue(cmd);
@@ -12559,6 +12566,7 @@ class App {
   // looks elsewhere. One path for Space, the Hero button when there is no
   // Keep, and the off-screen hero chip.
   _centerOnHero() {
+    this._heroEdge?.commit(this._pointer);
     this._cameraPinned = true;
     this._recenter = true;
   }
@@ -12618,7 +12626,9 @@ class App {
       if (held('left', 'camera_left')) panX -= 1;
       if (held('right', 'camera_right')) panX += 1;
       if (feel.edgePan !== false && this._pointer?.in) {
-        const pan = edgePanDelta(this._pointer.x, this._pointer.y, window.innerWidth, window.innerHeight);
+        const pan = this.game.conquest
+          ? (this._heroEdge ||= new HeroCameraEdge()).pan(this._pointer, innerWidth, innerHeight, performance.now())
+          : edgePanDelta(this._pointer.x, this._pointer.y, window.innerWidth, window.innerHeight);
         panX += pan.panX;
         panZ += pan.panZ;
       }
