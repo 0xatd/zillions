@@ -2,6 +2,7 @@
 // Keep each fold, inset and carved edge in the same indexed surface as the
 // rest of its finish. All pivots share three draw calls, including the gear.
 import * as THREE from 'three';
+import { paintGrain } from './finish.js';
 
 export const TAU = Math.PI * 2;
 export const sides = [-1, 1];
@@ -148,6 +149,7 @@ function finish(kind) {
   const metal = kind === 'metal';
   material.userData = { tiered: true, pbrRoughness: metal ? .38 : .82,
     pbrMetalness: metal ? .36 : .01, pbrEnv: metal ? .88 : .32 };
+  paintGrain(material, metal);
   material.onBeforeCompile = reflectedLight;
   return material;
 }
@@ -171,6 +173,11 @@ function assemble(root, kind, parts) {
   const position = new THREE.Float32BufferAttribute(coords, 3);
   geometry.setAttribute('position', position);
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const uv = [];
+  for(let i=0;i<coords.length;i+=3) {
+    uv.push(1.47*coords[i]+.94*coords[i+2],1.38*coords[i+1]+.61*coords[i+2]);
+  }
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const normal = geometry.getAttribute('normal');

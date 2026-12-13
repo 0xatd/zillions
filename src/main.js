@@ -9624,7 +9624,7 @@ class App {
         g.add(g.userData.rykusTells.node);
       }
       g.userData.heroArt = model.kind;
-      if (field && model.pose) {
+      if (model.pose) {
         g.userData.captainPose = model.pose;
         g.userData.muzzle = model.node.getObjectByName('socket_muzzle');
         g.userData.ability = model.node.getObjectByName('socket_ability');
