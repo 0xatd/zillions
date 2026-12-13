@@ -1,5 +1,6 @@
 // Anticipation comes from the attack clock, flight from the live shot, and
 // contact only from the impact event. Cancelling a draw leaves no missile.
+import { greatblade, overhead } from './field-oath.js';
 import { capstone, loadStone, rockContact } from './field-quarry.js';
 import { tankard, tipCup } from './field-brew.js';
 import { dove, kindleSun, scatterDown } from './field-choir.js';
@@ -31,6 +32,7 @@ export function drawWindup(f, hero, hand, t, rigged = false, offhand = null) {
   if (!paint) return;
   const a = hero.facing, q = f.reduced ? .5 : t;
   const alpha = .24 + .76 * t;
+  if (hero.key==='sven') return greatblade(f,hero,hand,a,q,alpha);
   if (hero.key==='scott') return loadStone(f,hand,a,q,alpha,hero.spells?.faultT>0);
   if (hero.key==='john') return tipCup(f,hand,a,q,alpha,hero.spells?.brewHits || 0);
   if (hero.key==='aaron') return kindleSun(f,hand,a,q,alpha);
@@ -197,6 +199,7 @@ export function drawProjectile(f, key, from, to, q, hostile, serial, focus = fal
 
 function meleeArc(f, cue, t) {
   const { key, from, p, yaw, paint } = cue;
+  if (key==='sven') return overhead(f,cue,t);
   if (key==='john') return tankard(f,cue,t);
   if (key==='kesh') return clawCut(f,cue,t);
   if (key==='torren') return swingMaul(f,cue,t);
@@ -210,10 +213,6 @@ function meleeArc(f, cue, t) {
     case 'axe':
       sweep(f,center,a-1.54,2.93,d+.3,.59,paint,alpha,.08,-.58);
       sweep(f,center,a-1.22,2.48,d+.52,.16,paint,alpha*.68,.08,-.58);
-      break;
-    case 'sven':
-      sweep(f,center,a-1.66,3.1,d+.29,.47,paint,alpha,.07,.06);
-      sweep(f,center,a-1.66,2.62,d+.34,.14,silver,alpha,.07,.06);
       break;
   }
 }

@@ -1,13 +1,16 @@
 import { FIELD_PAINT, carriedField, guardAim } from './field-combat-art.js';
 import {
-  TAU, between, clamp01, glint, glow, heading, lift, offset, out, shard, streak, sweep, variation,
+  TAU, clamp01, glint, glow, heading, lift, offset, out, shard, streak, sweep, variation,
 } from './field-strokes.js';
+import {
+  broadSweep, catchStandard, hammerTravel, raiseStandard, standFast, thunderclap, thunderImpact, thunderMark,
+} from './field-oath.js';
 import { crumble, earthfall, shock, shockWarning, stonebound } from './field-quarry.js';
 import { barrelDistance, barrelRoll, brewPatch, lastDrop, unstopper } from './field-brew.js';
 import { benediction, openWard, raiseSun, sanctuary, spiritGate } from './field-choir.js';
 import { bloomBurst, serpentField, takeEssence, venomMark, willowCast } from './field-serpent.js';
 import { dawnStrike, flashover, gatherStorm, sparkCast, sunSeal, takeEmber, wildfire } from './field-dawn.js';
-import { splinters, wing } from './field-attacks.js';
+import { splinters } from './field-attacks.js';
 import { fracture, hartField, hartStrike, looseTines, splitGem } from './field-hart.js';
 import { boundBriar, flyingBriar, nightthorn, partVeil, splitSnare, theWeave, weaveCut } from './field-weave.js';
 import { burstCompass, compassAim, compassStrike, glassSight, openSight, vault } from './field-compass.js';
@@ -43,23 +46,6 @@ function cross(f, p, r, alpha) {
   glow(f,p,r*2.5,healing.main,alpha*.46);
 }
 
-function lightning(f, a, b, paint, alpha, seed, width) {
-  const yaw = heading(a,b);
-  let prev = a;
-  for (let i = 1; i <= 8; ++i) {
-    const v = variation(seed+i);
-    const next = offset(between(a,b,i/8),yaw,0,i===8 ? 0 : (v-.5)*.76);
-    if (!f.visible(next.x,next.z)) return;
-    streak(f.ink,prev,next,width*1.4,paint.main,alpha,width);
-    streak(f.light,prev,next,width,paint.light,alpha,.57*width);
-    if (v > .58 && !f.low && !f.reduced && i<7) {
-      const end = offset(next,yaw,.39,i%2 ? -.61 : .61,-.63);
-      streak(f.light,next,end,.06,paint.accent,alpha);
-    }
-    prev = next;
-  }
-}
-
 function warning(f, e, p, ab, paint, hostile) {
   const t = clamp01(1-e.delay/(ab.delay||e.delay));
   const size = e.radius * (f.reduced ? .66 : .91-.61*out(t));
@@ -80,26 +66,25 @@ function bolt(f, target, e, ab, paint, hostile) {
   const from = f.floor(e.sx,e.sz,1.29), to = f.floor(target.x,target.z,1.05);
   const a = heading(from,to);
   const delay = (ab.delay || 0) + (ab.projectileSpeed ? Math.hypot(e.x-e.sx,e.z-e.sz)/ab.projectileSpeed : 0);
-  if (e.key === 'storm_hammer') {
-    const t = clamp01(1-e.delay/Math.max(.07,delay-(ab.delay || 0)));
-    const p = between(from,to,t,f.reduced ? .2 : Math.sin(t*Math.PI)*1.64);
-    const top = offset(p,a,.24,0,.42);
-    streak(f.ink,lift(p,-.42),top,.087,paint.shade,1,.11,paint.main);
-    shard(f,offset(top,a,0,-.55),offset(top,a,0,.55),.38,paint);
-    glow(f,p,.79,paint.light,.57);
-  } else {
-    const q = delay ? clamp01(1-e.delay/delay) : 1;
-    const p = lift(to,.33+.68*(1-q));
-    glint(f,p,.46+q*.32,paint.accent,.89,.31);
-    for (const side of [-1,1]) {
-      shard(f,offset(p,a,0,side*.56,.31),p,.121,paint,.78);
-    }
+  const q = delay ? clamp01(1-e.delay/delay) : 1;
+  const p = lift(to,.33+.68*(1-q));
+  glint(f,p,.46+q*.32,paint.accent,.89,.31);
+  for (const side of [-1,1]) {
+    shard(f,offset(p,a,0,side*.56,.31),p,.121,paint,.78);
   }
 }
 
 function targetSpell(f, game, hero, e, ab, paint, hostile, muzzle) {
   const target = game.units.find(u=>u.id===e.targetId) || game.zombies.find(u=>u.id===e.targetId);
   if (!target || target.dead || hiddenByWeave(game,target) || !f.visible(target.x,target.z)) return;
+  if (e.key==='storm_hammer') {
+    const travel=hammerTravel(e,ab);
+    if (e.delay>travel+1e-6 || travel<=0) return;
+    const h=(target.hero ? 1.26 : guardAim(target)?.height ?? .91)+(target.def?.airHeight || 0);
+    const to=f.floor(target.x,target.z,h);
+    const start=muzzle(hero,e,to,travel-e.delay);
+    return thunderclap(f,start,to,clamp01(1-e.delay/travel),hostile);
+  }
   if (e.key==='laguna_blade') {
     const y=(target.hero ? 1.22 : guardAim(target)?.height ?? .88)+(target.def?.airHeight || 0);
     return gatherStorm(f,f.floor(target.x,target.z,y),e,ab,hostile);
@@ -211,13 +196,16 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
       if (!boundBriar(f,hero,game.heroes)) bindRoot(f,hero);
       ironGuard(f,hero);
       trailSilk(f,hero);
+      let rally=0;
       for (const name in hero.spellBuffs) {
         const effect = hero.spellBuffs[name];
+        if (effect.kind==='warcry') rally=Math.max(rally,effect.t);
         if (!effect.mods.taunt) continue;
         const caller = game.heroes.find(h=>h.id===effect.mods.taunt);
         if (caller && !caller.dead && !hiddenByWeave(game,caller) && f.visible(caller.x,caller.z))
           calledTo(f,hero,caller,effect.t);
       }
+      if (rally>0) standFast(f,hero,rally);
     }
     if (hero.key==='danny' && hero.weaveT>0) theWeave(f,hero);
     else if (hero.key==='alexander' && spells?.aimT>0) glassSight(f,hero,hostile);
@@ -266,7 +254,7 @@ function stoneStrike(f,p,r,paint,t,alpha) {
 }
 
 function strike(f,cue,t,alpha) {
-  const { spell,paint,p,from,yaw } = cue;
+  const { spell,paint,p,yaw } = cue;
   const base = lift(p,.19);
   const r = cue.radius || 1.35;
   switch (spell) {
@@ -288,13 +276,10 @@ function strike(f,cue,t,alpha) {
     case 'light_strike_array':
     case 'laguna_blade':
       return dawnStrike(f,cue,t,alpha);
-    case 'storm_hammer': {
-      const bolt = FIELD_PAINT.iska;
-      lightning(f,base,lift(base,6.1),bolt,alpha,6,.134*alpha);
-      if (from && f.visible(from.x,from.z)) lightning(f,from,lift(base,1.22),bolt,alpha,4,.081);
-      splinters(f,lift(base,.6),bolt,t,19,r,2.22,4);
-      break;
-    }
+    case 'storm_hammer':
+      return thunderImpact(f,cue,t,alpha);
+    case 'great_cleave':
+      return broadSweep(f,cue,t,alpha);
     case 'shrapnel':
       return rainImpact(f,p,r,t,alpha);
     case 'assassinate':
@@ -344,6 +329,7 @@ function spellStart(f,cue,t,alpha) {
   const { p,hand,yaw,spell,paint } = cue;
   const c = lift(p,.31);
   const r = cue.radius || 2.5;
+  if (cue.key==='sven') return raiseStandard(f,cue,t,alpha);
   if (cue.key==='scott') return earthfall(f,cue,t,alpha);
   if (cue.key==='john') return unstopper(f,cue,t,alpha);
   if (cue.key==='aaron') return raiseSun(f,cue,t,alpha);
@@ -372,7 +358,6 @@ function spellStart(f,cue,t,alpha) {
       return; // the live volley has its own timeline
     case 'counter_helix':
     case 'berserkers_call':
-    case 'warcry':
       for (let i=0; i<3; i++) {
         const a = i*TAU/3 + yaw + t*1.59;
         sweep(f,c,a,1.88,r*(.62+.36*t),.36,paint,alpha,.26);
@@ -384,9 +369,6 @@ function spellStart(f,cue,t,alpha) {
     case 'bastion':
     case 'iron_circle':
       return; // protective geometry is drawn on the actual recipients
-    case 'gods_strength':
-      for (const side of [-1,1]) wing(f,lift(c,.61),yaw,side,1.73,paint,alpha);
-      return;
   }
   if (!f.reduced) splinters(f,hand,paint,t,6,.92,.49,3,yaw,1.48);
 }
@@ -408,6 +390,8 @@ export function drawSpellCue(f,cue,age) {
   if (type==='weavehit') return weaveCut(f,p,t,alpha);
   if (type==='heat') return catchHeat(f,cue,t,alpha);
   if (type==='groundstrike' && spell==='caldera') return vent(f,cue,age,alpha);
+  if (type==='standard') return catchStandard(f,cue,t,alpha);
+  if (type==='spellhit' && spell==='storm_hammer') return thunderMark(f,p,t,alpha);
   if (type==='spellhit' && cue.key==='scott') return crumble(f,p,t,alpha,spell==='fault_charge');
   if (type==='spellhit' && cue.key==='kesh') return scorch(f,p,t,alpha);
   if (type==='thread') return silverThread(f,cue,t,alpha);
