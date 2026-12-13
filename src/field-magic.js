@@ -14,11 +14,11 @@ import { HitFeedback, heroContactPoint } from './hit-feedback.js';
 import { heroAbility } from './hero-abilities.js';
 
 const CUE_LIMIT = 56;
-const cueSeconds = { fleececharge:.28, nightshedEssence:.68, shot:.38 };
+const cueSeconds = { heat:.39, fleececharge:.28, nightshedEssence:.68, shot:.38 };
 const fieldTypes = new Set([
   'herorelease','heroimpact','spellhit','cast','stride','shot','groundstrike',
   'grenade','fortify','mend','summon','brewzone','stealth','weavehit','shieldproc',
-  'fracturemark','fractureburst','nightshedEssence','seedgrowth','fleececharge','thread',
+  'fracturemark','fractureburst','nightshedEssence','seedgrowth','fleececharge','thread','heat',
 ]);
 
 export function clearFieldMagic(app) {
@@ -136,7 +136,7 @@ export function consumeFieldEvent(app, e, vision) {
   if (e.recipients?.length) healingCues(app,e,hero,visible);
   if (e.type==='brewzone' || e.type==='stealth' || e.type==='fortify') return true;
   // Point spells already carry the whole area gesture in groundstrike.
-  if (e.type==='mend' && e.abilityKey==='moon_stitch') return true;
+  if (e.type==='mend' && (e.abilityKey==='moon_stitch' || e.abilityKey==='kiln_heart')) return true;
   const key = hero.key, spell = e.abilityKey || e.empowered || e.key;
   const paint = FIELD_PAINT[key];
   const ability = e.slot == null
@@ -149,11 +149,12 @@ export function consumeFieldEvent(app, e, vision) {
   const hidden = hiddenByWeave(game,hero);
   const target = e.targetId == null ? null : game.heroes.find(h => h.id === e.targetId);
   if (hiddenByWeave(game,target)) return true;
-  if (e.type==='thread' && (!local || hidden || hero.dead)) return true;
+  if ((e.type==='thread' || e.type==='heat') && (!local || hidden || hero.dead)) return true;
   if (hidden && (e.type==='groundstrike' || e.type==='fleececharge') && carriedField(spell)) return true;
   const info = { key, id, spell, paint, hostile, serial, strong, radius:e.radius || e.r || ability?.radius };
   if (e.empowered) info.empowered = e.empowered;
   if (e.thread!=null) info.thread = e.thread;
+  if (e.heat!=null) info.heat = e.heat;
   if (e.refreshed) info.refreshed = true;
   const ground = (x,z,y = 0) => point(x,app.map.groundY(x,z)+y,z);
   const sound = (pos,cue,voice=spell) => fieldMagic(app).audio.play(app.audio,listener,pos,key,cue,{
@@ -188,6 +189,11 @@ export function consumeFieldEvent(app, e, vision) {
     const yaw = aimed ? Math.atan2(e.targetX-e.x,e.targetZ-e.z) : hero.facing;
     sound(p,'cast');
     if (spell === 'assassinate' || spell === 'relay_step') return true; // drawn from live channel state
+    if (spell==='cinder_fan' && !ability) return true;
+    if (spell==='cinder_fan') {
+      info.range = ability.range;
+      info.halfAngle = ability.halfAngle;
+    }
     const muzzle = spell==='shrapnel' || spell==='bell_quake';
     const hand = handPoint(app,hero,p,yaw,muzzle ? 'muzzle' : 'ability');
     if (spell === 'shrapnel' || spell === 'thorn_seed') {
@@ -243,7 +249,7 @@ export function consumeFieldEvent(app, e, vision) {
     const hit = from ? offset(chest,yaw,target ? -.43 : -.18) : chest;
     if (basic) {
       const melee = e.kind === 'melee';
-      if ((key==='turtle' || key==='corvin' || key==='torren') && melee && from) {
+      if ((key==='turtle' || key==='corvin' || key==='torren' || key==='kesh') && melee && from) {
         const origin = ground(e.fx,e.fz);
         const sword = handPoint(app,hero,origin,yaw,'muzzle');
         if (visible(sword.x,sword.z)) info.sword = sword;
@@ -261,7 +267,7 @@ export function consumeFieldEvent(app, e, vision) {
     } else {
       if (info.refreshed && !hidden && visible(hero.x,hero.z)) info.refreshSide = hero.x>p.x ? -1 : 1;
       record(fx,{...info,type:'spellhit',p:hit},info.refreshed ? .61 : .27);
-      if (ability?.spell==='wave' || spell==='raven_step' || spell==='horn_rush') sound(hit,'strike');
+      if (ability?.spell==='wave' || ability?.spell==='fan' || spell==='raven_step' || spell==='horn_rush') sound(hit,'strike');
       if (spell==='dusk_fall' && info.refreshed) sound(hit,'renew');
     }
     return true;
@@ -279,9 +285,9 @@ export function consumeFieldEvent(app, e, vision) {
     }
   }
   if (e.type === 'nightshedEssence' && (hidden || hero.dead || !visible(hero.x,hero.z))) return true;
-  if (e.type==='thread') {
+  if (e.type==='thread' || e.type==='heat') {
     info.recipient = hero.id;
-    sound(p,'take'+e.thread);
+    sound(p,e.type==='thread' ? 'take'+e.thread : 'coal'+e.heat);
   }
   if (e.type === 'seedgrowth') {
     info.growth = e.growth;
@@ -311,7 +317,10 @@ export function consumeFieldEvent(app, e, vision) {
   if (e.type==='groundstrike' && spell==='thorn_seed' && e.radius>ability?.radius) info.spell='deep_roots';
   if (e.type === 'groundstrike' || e.type === 'shot' || e.type === 'grenade') {
     const finish = (info.final && spell==='whiteout') || (spell==='iron_fleece' && info.counters===4);
-    const note = spell==='moon_stitch' ? 'stitch'+(e.thread || 0) : finish ? 'finish' : 'strike';
+    let note = finish ? 'finish' : 'strike';
+    if (spell==='moon_stitch') note='stitch'+(e.thread || 0);
+    if (spell==='kiln_heart') note='burst'+(e.heat || 0);
+    if (spell==='caldera') note=info.final ? 'finish' : e.pulse%2 ? 'strike' : 'answer';
     sound(p,note,info.spell);
   }
   const life = cueSeconds[e.type] || .57;
@@ -342,21 +351,27 @@ function channelBeats(app, fx, hero, visible) {
 // one detail level across every captain so ordering cannot starve the
 // last cast. An unseen spell must not change the visible detail level.
 function crowded(f,game,queue) {
-  if (queue.length>=18) {
-    let active=0;
-    for (const cue of queue) {
-      if (cue.recipient!=null || game.time<cue.born || game.time>=cue.born+cue.life) continue;
-      if (f.visible(cue.p.x,cue.p.z) && ++active>=18) return true;
-    }
-  }
+  // Twelve large cues can be too many even with fewer than six
+  // ongoing fields. Count both against the same triangle allowance.
+  const limit = 18;
   let total=0;
   for (const hero of game.heroes) total+=hero.spells?.effects?.length || 0;
-  if (total<6) return false;
-  let seen=0;
+  if (3*total+2*queue.length<limit) return false;
+  let cost=0;
   for (const hero of game.heroes) {
     if (hiddenByWeave(game,hero)) continue;
-    for (const e of hero.spells?.effects || [])
-      if (e.x!=null && f.visible(e.x,e.z) && ++seen>=6) return true;
+    for (const e of hero.spells?.effects || []) {
+      const center = carriedField(e.key) ? hero : e;
+      if (center.x==null || center.dead || !f.visible(center.x,center.z)) continue;
+      cost+=3;
+      if (cost>=limit) return true;
+    }
+  }
+  for (const cue of queue) {
+    if (cue.recipient!=null || game.time<cue.born || game.time>=cue.born+cue.life) continue;
+    if (!f.visible(cue.p.x,cue.p.z)) continue;
+    cost+=cue.type==='cast' || cue.type==='groundstrike' ? 2 : 1;
+    if (cost>=limit) return true;
   }
   return false;
 }

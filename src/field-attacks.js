@@ -1,5 +1,6 @@
 // Anticipation comes from the attack clock, flight from the live shot, and
 // contact only from the impact event. Cancelling a draw leaves no missile.
+import { clawCut, warmClaws } from './field-kiln.js';
 import { silkDart, silkDraw, silkImpact } from './field-silk.js';
 import { liftMaul, swingMaul } from './field-bell.js';
 import { talons, readyQuill } from './field-raven.js';
@@ -25,6 +26,7 @@ export function drawWindup(f, hero, hand, t, rigged = false, offhand = null) {
   if (!paint) return;
   const a = hero.facing, q = f.reduced ? .5 : t;
   const alpha = .24 + .76 * t;
+  if (hero.key==='kesh') return warmClaws(f,hand,a,q,alpha,hero.spells?.heat || 0);
   if (hero.key==='vesper') return silkDraw(f,hand,a,q,alpha);
   if (hero.key==='torren') return liftMaul(f,hand,a,q,alpha);
   if (hero.key==='corvin') return readyQuill(f,hand,offhand,a,q,alpha,hero.spells?.quillT>0);
@@ -219,6 +221,7 @@ export function drawProjectile(f, key, from, to, q, hostile, serial) {
 
 function meleeArc(f, cue, t) {
   const { key, from, p, yaw, paint, evaded } = cue;
+  if (key==='kesh') return clawCut(f,cue,t);
   if (key==='torren') return swingMaul(f,cue,t);
   if (key==='corvin') return talons(f,cue,t);
   if (key==='turtle') return sentinelCut(f,cue,t);
@@ -227,10 +230,6 @@ function meleeArc(f, cue, t) {
   const alpha = 1-t*t;
   const center = lift(from, .21);
   switch (key) {
-    case 'kesh':
-      for (let k = -1; k <= 1; ++k)
-        sweep(f,lift(center,.24*k),a-1.34+.15*k,2.38,d+.08*k,.165,paint,alpha,0,-.38);
-      break;
     case 'axe':
       sweep(f,center,a-1.54,2.93,d+.3,.59,paint,alpha,.08,-.58);
       sweep(f,center,a-1.22,2.48,d+.52,.16,paint,alpha*.68,.08,-.58);
