@@ -1,5 +1,6 @@
 // Anticipation comes from the attack clock, flight from the live shot, and
 // contact only from the impact event. Cancelling a draw leaves no missile.
+import { thornDart, blossomImpact } from './field-grove.js';
 import { sentinelCut, deflect } from './field-bastion.js';
 import { marshalDart, marshalHit } from './field-marshal.js';
 import { starDart, starHit } from './field-astrolabe.js';
@@ -13,7 +14,6 @@ const jade = FIELD_PAINT.tynor;
 const ember = FIELD_PAINT.lina;
 const garnet = FIELD_PAINT.alexander;
 const silver = { shade: 0x6476a5, main: 0xc6d7f7, light: 0xfffcf1 };
-const pink = { shade: 0xbf3858, main: 0xff86a7, light: 0xffd8e0 };
 const bow = new Set(['sniper', 'tynor', 'alexander']);
 
 export function drawWindup(f, hero, hand, t, rigged = false) {
@@ -133,13 +133,7 @@ export function wing(f, root, a, side, size, paint, alpha) {
   }
 }
 
-export function blossom(f, p, r, angle, alpha) {
-  for (let i = 0; i < 5; i++) {
-    const a = angle + i * TAU / 5;
-    shard(f, p, offset(p,a,r,0,.32*r),.35*r,pink,alpha,.66);
-  }
-  glint(f,lift(p,r*.28),r*.5,0xffe466,alpha,.23);
-}
+export { blossom } from './field-grove.js';
 
 function projectileHead(f, key, p, a, paint, q) {
   if (bow.has(key)) return fletched(f,key,p,a,paint);
@@ -166,10 +160,7 @@ function projectileHead(f, key, p, a, paint, q) {
     }
     glint(f,p,.29,paint.light,.87);
   } else if (key === 'rowan') {
-    const bud = offset(p,a,-.46);
-    for (const side of [-1,1]) shard(f,bud,offset(bud,a,-.46,side*.29),.11,paint);
-    shard(f,bud,offset(p,a,.27),.15,paint,1,.29);
-    blossom(f,lift(bud,.05),.23,turn,.98);
+    thornDart(f,p,a,turn);
   } else if (key === 'iska') {
     const start = offset(p,a,-.84);
     shard(f,start,offset(p,a,.31),.23,paint,1,.33);
@@ -220,7 +211,7 @@ export function drawProjectile(f, key, from, to, q, hostile, serial) {
   }
   const floor = f.floor(p.x,p.z,.15);
   glow(f,floor,long ? .47 : .77,paint.main,.29,true);
-  glow(f,p,long ? .42 : .75,paint.main,key==='tiger' ? .31 : .51);
+  glow(f,p,long ? .42 : .75,paint.main,key==='tiger' || key==='rowan' ? .31 : .51);
   projectileHead(f,key,p,yaw,paint,q);
 }
 
@@ -296,6 +287,6 @@ export function drawContact(f, cue, t) {
       shard(f,root,offset(root,i*1.62,.34,0,.26),.14*alpha,col,alpha);
     }
   } else if (key === 'rowan') {
-    blossom(f,lift(p,.16),.42+.15*t,t*.7,alpha);
+    blossomImpact(f,p,t,alpha);
   }
 }

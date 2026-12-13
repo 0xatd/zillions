@@ -2,7 +2,8 @@ import { FIELD_PAINT, carriedField } from './field-combat-art.js';
 import {
   TAU, between, clamp01, glint, glow, heading, lift, offset, out, shard, streak, sweep, variation,
 } from './field-strokes.js';
-import { blossom, flame, splinters, wing } from './field-attacks.js';
+import { flame, splinters, wing } from './field-attacks.js';
+import { bindRoot, greenPulse, groveStrike, heartwood, raiseBranch, rootGrowth, thornPatch } from './field-grove.js';
 import { hawkeye, hawkStrike, rainImpact, thornRain, windPatch, windstep } from './field-ranger.js';
 import { armorBadge, ironCircle, ironPulse, lastStand, receiveShield, rush, spines } from './field-bastion.js';
 import { astrolabe, starFall, takeBearing } from './field-astrolabe.js';
@@ -137,20 +138,6 @@ function arcaneWell(f, p, r, paint, strength, gravity) {
   glow(f,center,.94,paint.main,strength*.46);
 }
 
-function thorns(f, p, r, paint, strength, bloom = 0) {
-  const count = f.low ? 6 : 10;
-  for (let i = 0; i < count; i++) {
-    const a = i*TAU/count;
-    const base = offset(p,a,r*(.58 + .23*variation(i+6)));
-    if (!f.visible(base.x,base.z)) continue;
-    const root = f.floor(base.x,base.z,.19);
-    const tip = offset(root,a,.21,.38,.28+.59*variation(i+2));
-    shard(f,root,tip,.107,paint,strength,.18);
-    shard(f,root,offset(root,a,-.23,.11,.38),.081,paint,strength,.21);
-    if (bloom && i%3===0) blossom(f,tip,.16+.052*bloom,a,strength);
-  }
-}
-
 function ward(f, e, p, paint) {
   const r = e.radius;
   const strength = clamp01(e.t * 2);
@@ -158,12 +145,6 @@ function ward(f, e, p, paint) {
   switch (e.key) {
     case 'compression_well':
       return arcaneWell(f,p,r,paint,strength,e.key==='compression_well');
-    case 'thorn_seed':
-    case 'heartwood':
-      thorns(f,p,r,paint,strength,e.growth || 1);
-      if (e.key === 'heartwood') blessing(f,p,r,.36,.65*strength);
-      return;
-
     case 'whiteout':
       for (let i=0;i<(f.low?9:18);i++) {
         const age = f.reduced ? .73 : (f.time*.86+i*.127)%1;
@@ -284,6 +265,8 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
       if (!f.visible(e.x,e.z)) continue;
       const p = f.floor(e.x,e.z,.19);
       if (hero.key === 'tiger') astrolabe(f,p,e,ab,hostile);
+      else if (e.key === 'thorn_seed') thornPatch(f,p,e,ab,e.delay>0 ? muzzle(hero,e,p) : null);
+      else if (e.key === 'heartwood') heartwood(f,p,e,ab);
       else if (e.key === 'shrapnel') thornRain(f,e,p,e.delay>0 ? muzzle(hero,e,p) : null,ab,hostile);
       else if (e.key === 'windstep') windPatch(f,p,e,ab);
       else if (e.kind === 'wave') wave(f,e,ab,hero.key,paint,hostile);
@@ -292,7 +275,10 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
       else if (e.kind==='zone' || e.kind==='ward' || e.kind==='pulse' || e.kind==='seed') ward(f,e,p,paint);
     }
     if (hero.dead || !f.visible(hero.x,hero.z) || hiddenByWeave(game,hero)) continue;
-    if (hero.spellBuffs) armorBadge(f,hero,hostile);
+    if (hero.spellBuffs) {
+      armorBadge(f,hero,hostile);
+      bindRoot(f,hero);
+    }
     if (hero.key==='turtle' && hero.fortifyT>0) spines(f,hero,hostile);
     else if (hero.fortifyT>0 || spells?.aimT>0 || hero.weaveT>0) {
       const q = f.floor(hero.x,hero.z,.57);
@@ -330,7 +316,7 @@ function stoneStrike(f,p,r,paint,t,alpha) {
 }
 
 function strike(f,cue,t,alpha) {
-  const { spell,key,paint,p,from,yaw } = cue;
+  const { spell,paint,p,from,yaw } = cue;
   const base = lift(p,.19);
   const r = cue.radius || 1.35;
   switch (spell) {
@@ -395,26 +381,22 @@ function strike(f,cue,t,alpha) {
       splinters(f,base,paint,t,14,size,1.69,3);
       break;
     }
+    case 'thorn_seed':
+    case 'deep_roots':
+    case 'wild_bloom':
+      return groveStrike(f,cue,t,alpha);
     case 'moon_stitch':
     case 'whiteout':
     case 'ice_break':
-    case 'phase_brake':
-    case 'thorn_seed':
-    case 'wild_bloom': {
+    case 'phase_brake': {
       const count = f.low ? 7 : 12;
       for (let i = 0; i < count; i++) {
         const a = TAU * i/count;
         const foot = offset(base,a,r * (.53+.26*variation(i)));
         if (!f.visible(foot.x,foot.z)) continue;
-        if (key === 'rowan') {
-          const bud = offset(foot,a,.34,0,1.04*alpha);
-          shard(f,foot,bud,.127,paint,alpha,.19);
-          blossom(f,bud,spell==='thorn_seed' ? .17 : .38,a+t*1.4,alpha);
-        } else {
-          const tip = offset(foot,a,.36,0,alpha*(1.11+variation(i+4)));
-          shard(f,foot,tip,.24,paint,alpha,.23);
-          glint(f,tip,.27,paint.light,alpha,a);
-        }
+        const tip = offset(foot,a,.36,0,alpha*(1.11+variation(i+4)));
+        shard(f,foot,tip,.24,paint,alpha,.23);
+        glint(f,tip,.27,paint.light,alpha,a);
       }
       break;
     }
@@ -463,6 +445,7 @@ function spellStart(f,cue,t,alpha) {
   const { p,hand,yaw,spell,paint } = cue;
   const c = lift(p,.31);
   const r = cue.radius || 2.5;
+  if (cue.key==='rowan') return raiseBranch(f,cue,t,alpha);
   if (cue.key==='tiger') return takeBearing(f,cue,t,alpha);
   glow(f,hand,.79,paint.main,alpha*.61);
   glint(f,hand,.41+.22*t,paint.light,alpha,.17);
@@ -520,8 +503,21 @@ export function drawSpellCue(f,cue,age,heroes) {
   if (type === 'cast') return spellStart(f,cue,t,alpha);
   if (type === 'stride') return stride(f,cue,t,alpha);
   if (type === 'groundstrike' || type === 'shot' || type === 'grenade') return strike(f,cue,t,alpha);
+  if (type === 'heal') {
+    const mark = offset(p,0,.34,-.86,1.21+.81*t);
+    const r = .23+.09*clamp01(cue.amount/24);
+    cross(f,mark,r,alpha);
+    if (!f.reduced) {
+      const foot = lift(mark,-.49*t);
+      streak(f.light,mark,foot,.067,healing.main,.7*alpha);
+      glint(f,offset(mark,.68,0,-.31,-.29),.136,healing.light,.84*alpha);
+    }
+    return;
+  }
+  if (type === 'seedgrowth') return rootGrowth(f,cue,t,alpha);
   if (type === 'shieldproc' && cue.key==='turtle') return receiveShield(f,cue,t,alpha);
   if (type === 'mend') {
+    if (spell === 'heartwood') return greenPulse(f,lift(p,.21),cue.radius,t,alpha,cue.hostile);
     if (spell === 'relay_step') return waystoneCrossing(f,cue,t,alpha);
     blessing(f,p,cue.radius || 3,t,alpha);
     glow(f,lift(p,.23),cue.radius || 3,healing.main,.4*alpha,true);
