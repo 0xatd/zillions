@@ -25,7 +25,7 @@ export function framingRadius(node, x = 0, z = 0) {
 // between the feet. Measure each captain through the running, attack and
 // cast poses offline. Entries are radius, projected peak, circle X and Z.
 const clearance = {
-  aaron: [1.65, 3.15, 0.25, -0.05],
+  aaron: [1.60, 3.15, 0.1, 0.2],
   alexander: [1.45, 2.85, -0.1, 0.25],
   axe: [2.10, 3.30, -0.2, 0.3],
   corvin: [1.80, 2.85, 0, 0.1],
