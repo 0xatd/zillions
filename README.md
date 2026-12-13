@@ -116,6 +116,11 @@ captures, damage to rival heroes, healing for allies and shields granted to
 allies. Both partners can earn credit for the same capture. Your last five
 Conquest results and totals per hero stay in this browser.
 
+In a shared Conquest replay, choose a spell in the playback bar to jump
+one second before its next order at half speed. Choose it again to cycle
+through the other attempts. A recorded order can include a cancelled
+approach. Pause to examine the fight, or choose **Replay** at the end.
+
 Briarford uses its own character names and art. For example, Fen is the
 ranger in Conquest. The older campaign keeps Rykus and his equipment.
 When switching modes, check the ability cards for the local kit.

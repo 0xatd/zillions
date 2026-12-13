@@ -1,24 +1,24 @@
 /* Briarford spell art is drawn in two enamel tones with a dark keyline.
    The same colors follow each spell into its hover and touch preview. */
-:is(.spell-tile,.spell-preview,.hall-spell,.upbtn)[data-tone="amber"] {
+:is(.spell-tile,.spell-preview,.hall-spell,.upbtn,.watch-order)[data-tone="amber"] {
   --spell-tone:#ffa241; --spell-light:#fff1b2; --spell-edge:#451604; --spell-glow:#ce501f;
 }
-:is(.spell-tile,.spell-preview,.hall-spell,.upbtn)[data-tone="ruby"] {
+:is(.spell-tile,.spell-preview,.hall-spell,.upbtn,.watch-order)[data-tone="ruby"] {
   --spell-tone:#ff6043; --spell-light:#ffdf88; --spell-edge:#470b1f; --spell-glow:#d32839;
 }
-:is(.spell-tile,.spell-preview,.hall-spell,.upbtn)[data-tone="sun"] {
+:is(.spell-tile,.spell-preview,.hall-spell,.upbtn,.watch-order)[data-tone="sun"] {
   --spell-tone:#fbb93b; --spell-light:#fff8cd; --spell-edge:#412315; --spell-glow:#b68832;
 }
-:is(.spell-tile,.spell-preview,.hall-spell,.upbtn)[data-tone="jade"] {
+:is(.spell-tile,.spell-preview,.hall-spell,.upbtn,.watch-order)[data-tone="jade"] {
   --spell-tone:#34e1b8; --spell-light:#e9ffac; --spell-edge:#002a28; --spell-glow:#008a73;
 }
-:is(.spell-tile,.spell-preview,.hall-spell,.upbtn)[data-tone="sky"] {
+:is(.spell-tile,.spell-preview,.hall-spell,.upbtn,.watch-order)[data-tone="sky"] {
   --spell-tone:#54bbff; --spell-light:#ddfffc; --spell-edge:#0a2344; --spell-glow:#116ab5;
 }
-:is(.spell-tile,.spell-preview,.hall-spell,.upbtn)[data-tone="violet"] {
+:is(.spell-tile,.spell-preview,.hall-spell,.upbtn,.watch-order)[data-tone="violet"] {
   --spell-tone:#b68cff; --spell-light:#ffefff; --spell-edge:#240a48; --spell-glow:#6633ac;
 }
-:is(.spell-tile,.spell-preview,.hall-spell,.upbtn)[data-tone="plum"] {
+:is(.spell-tile,.spell-preview,.hall-spell,.upbtn,.watch-order)[data-tone="plum"] {
   --spell-tone:#fb64ae; --spell-light:#fff2ae; --spell-edge:#470e3c; --spell-glow:#b01263;
 }
 

@@ -639,6 +639,11 @@ Long Siege. `src/title-siege.js` owns the launcher and parses invites locally.
   snapshots and hashes. `src/field-report.js` compares team contributions
   at game end. Keep captures, rival hero damage, ally healing and new
   shielding in the simulation for save, replay and reconnect.
+- `loadFieldScenery` in `src/assets.js` shares bridge and rock templates
+  with the full siege kit. Keep the roster, practice, Conquest matches and
+  their replays independent of the marine models. `src/replay-captain.js`
+  indexes only the chosen seat's cast commands. It maps the display
+  position to the saved slot and never executes a new command.
 - `src/briarford-art.js` batches scenery. `src/conquest-hud.js` projects the
   current objectives. `src/conquest-deck.js` exposes army and camp orders.
   `src/conquest-results.js` renders the final report. `src/conquest-career.js`

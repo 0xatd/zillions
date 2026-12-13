@@ -476,3 +476,54 @@ body:has(#game[data-order=aim]) #lock-cursor.on {
   #ui.conquest-match #command-deck.armored-console #hud-vitals {display:flex;gap:4px}
   #ui.conquest-match #command-deck.armored-console #hud-resource-text {display:inline;margin-left:0}
 }
+
+/* In Watch, only the recorded seat's spell orders become chapter links. */
+#replaybar:has(#watch-captain) {
+  background:#071b22f5; border-color:#947445; border-top-color:#e3c387;
+  gap:6px; padding:8px; max-width:1200px; margin:auto;
+}
+#watch-captain {
+  display:flex; flex:1 1 100%; gap:8px; align-items:center;
+  color:#ffdc9d; font:600 17px/1.1 Rajdhani,system-ui;
+}
+#watch-captain .hero-medallion {width:41px;border:1px solid #c79553;}
+#watch-captain small {display:block;color:#b9d3d2;font:13px/1.35 system-ui;}
+#replaybar #watch-captain .watch-order {
+  display:flex; align-items:center; gap:5px; justify-content:center; min-height:40px;
+  padding:3px 10px; font:600 16px/1.14 Rajdhani,system-ui; border-color:#607879; background:#0f313a;
+}
+#replaybar #watch-captain .watch-order:hover {border-color:#ffe29a; color:#ffe29a;}
+#watch-captain .watch-order svg {display:block;width:30px;height:30px;filter:drop-shadow(0 0 4px var(--spell-edge));}
+#replaybar #replay-note:empty { display:none; }
+#replaybar #replay-play { min-width:64px; }
+#replaybar #replay-scrub { accent-color:#f7c47e; }
+@media(max-width:1000px),(max-height:540px) {
+  #ui.replay-view #replaybar {left:4px;right:4px;bottom:4px;gap:4px;padding:5px;justify-content:center}
+  #ui.replay-view #replaybar button {padding:4px 7px;min-height:36px;font:600 14px Rajdhani,system-ui;}
+  #ui.replay-view #watch-captain {gap:4px;}
+  #ui.replay-view #watch-captain .watch-order {padding:2px 5px;min-height:36px;}
+  #watch-captain .hero-medallion {width:35px}
+  #watch-captain b {font-size:16px}
+  #watch-captain small {font-size:12px}
+  #watch-captain .watch-order svg {width:26px;height:26px}
+  #replay-time {font-size:12px}
+  #replaybar #replay-note {font-size:12px;text-align:center;}
+}
+@media(max-width:790px) {
+  #watch-captain .watch-order span {display:none;}
+  #replaybar #replay-scrub {flex-basis:calc(100% - 110px);}
+  #ui.replay-view #replaybar button {min-width:37px}
+  #ui.replay-view #replaybar #replay-play {min-width:55px}
+}
+@media(max-width:366px) {
+  #watch-captain .hero-medallion {display:none}
+  #ui.replay-view #watch-captain small {font-size:11px}
+}
+@media(max-width:790px) and (max-height:460px) {
+  #ui.replay-view #replaybar {gap:3px;padding:3px;}
+  #ui.replay-view #replaybar button {min-height:32px; padding:1px 5px;}
+  #watch-captain {flex:0 0 auto;}
+  #watch-captain .hero-medallion {display:none}
+  #ui.replay-view #watch-captain .watch-order {min-height:32px; padding:1px 4px}
+  #replaybar #replay-scrub {flex:1 1 115px;}
+}

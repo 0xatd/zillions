@@ -4,6 +4,7 @@ import { atHomeKeep, keepHealRate } from './conquest.js';
 import { drawBanners, updateBanners } from './conquest-hud.js';
 import { paintCaptain, battleRole, bannerHero, bannerName, fieldTeam } from './briarford.js';
 import { bindFieldReport } from './field-report.js';
+import { replayCaptain } from './replay-captain.js';
 import { conquestResultsHtml } from './conquest-results.js';
 import { clearConquestCareer } from './conquest-career.js';
 import { bindSiegeTitle } from './title-siege.js';
@@ -4819,7 +4820,7 @@ export class UI {
     const veil = this.root.querySelector('#pause-veil');
     const menusOpen = !this.root.querySelector('#overlay').classList.contains('hidden');
     if (veil) {
-      veil.classList.toggle('hidden', pauseVeilHidden({
+      veil.classList.toggle('hidden', this.root.classList.contains('replay-view') || pauseVeilHidden({
         paused, menusOpen, pauseOpen: this.pauseOpen, matchOver: !!this._matchOver,
       }));
       const speedLine = veil.querySelector('#pause-veil-speed');
@@ -5863,6 +5864,7 @@ export class UI {
       bar.id = 'replaybar';
       bar.innerHTML = `
         <button type="button" id="replay-play">Pause</button>
+        <button type="button" data-speed="0.5">½×</button>
         <button type="button" data-speed="1">1×</button>
         <button type="button" data-speed="2">2×</button>
         <button type="button" data-speed="4">4×</button>
@@ -5884,6 +5886,8 @@ export class UI {
       bar.querySelector('#replay-seed').onclick = () => this.cb.onReplaySeed?.();
       bar.querySelector('#replay-exit').onclick = () => this.cb.onReplayExit?.();
     }
+    bar.querySelector('#watch-captain')?.remove();
+    this._replayCaptain = replayCaptain(bar, state, step=>this.cb.onReplayCast?.(step));
     bar.classList.remove('hidden');
     this.setReplayBar(state);
   }
@@ -5891,13 +5895,16 @@ export class UI {
   setReplayBar(state) {
     const bar = this.root.querySelector('#replaybar');
     if (!bar || !state) return;
-    bar.querySelector('#replay-play').textContent = state.seeking ? '…' : (state.paused ? 'Play' : 'Pause');
+    this._replayCaptain?.(state);
+    const play = bar.querySelector('#replay-play');
+    const label = state.seeking ? '…' : state.finished ? 'Replay' : state.paused ? 'Play' : 'Pause';
+    if (play.textContent !== label) play.textContent = label;
     for (const button of bar.querySelectorAll('[data-speed]')) {
       button.classList.toggle('sel', Number(button.dataset.speed) === state.speed);
     }
     const scrub = bar.querySelector('#replay-scrub');
     scrub.max = String(Math.max(1, state.frames | 0));
-    if (document.activeElement !== scrub) scrub.value = String(state.step | 0);
+    if (!scrub.matches(':active')) scrub.value = String(state.step | 0);
     bar.querySelector('#replay-time').textContent = state.label || '';
     const follow = bar.querySelector('#replay-follow');
     follow.textContent = state.follow ? 'Follow leader' : 'Free camera';
@@ -5906,6 +5913,8 @@ export class UI {
   }
 
   hideReplayBar() {
+    this._replayCaptain = null;
+    this.root.querySelector('#watch-captain')?.remove();
     this.root.classList.remove('replay-view');
     this.root.querySelector('#replaybar')?.classList.add('hidden');
   }

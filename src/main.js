@@ -216,6 +216,7 @@ const NET_PACE_FAST = 1.06;  // guest sim rate when the bank is overfull
 const _tmpColA = new THREE.Color();
 // Scratch for the camera's ground-footprint measurement (see _viewGroundExtent).
 const _ndc = new THREE.Vector2();
+const _barViewport = new THREE.Vector2();
 const _cornerRay = new THREE.Raycaster();
 const _groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const _groundHit = new THREE.Vector3();
@@ -647,6 +648,12 @@ class App {
       onReplayToggle: () => this.setSpeed(0),
       onReplaySpeed: (speed) => this.setSpeed(speed),
       onReplaySeek: (step) => this._seekReplay(step),
+      onReplayCast: step => {
+        if (!this.replay || !this.game?.conquest) return;
+        this._seekReplay(step);
+        if (!this.replay.follow) this._toggleReplayFollow();
+        this.setSpeed(.5);
+      },
       onReplayFollow: () => this._toggleReplayFollow(),
       onReplaySeed: () => this._playReplaySeed(),
       onReplayExit: () => { location.href = '/'; },
@@ -1779,7 +1786,7 @@ class App {
     const brief = scenarioBrief(level, mode) || level;
     // Briarford already guides the first order under the post buttons.
     // A second arrival message would cover the controls on small screens.
-    if (!level.conquest || replay || (snap && this._customBattle && !mp)) this.ui.showFieldBanner(replay
+    if (!level.conquest || (snap && this._customBattle && !mp)) this.ui.showFieldBanner(replay
       ? `${brief.name} — replay. Pause, change speed, or scrub. Follow the leader, or fly the camera.`
       : snap && this._customBattle && !mp
       ? `${brief.name} · Solo run resumed.`
@@ -1916,6 +1923,10 @@ class App {
       : 'This replay does not match the recorded result.';
     return {
       paused: !!session.paused,
+      finished: session.checked,
+      hero: this.game.conquest ? this.myHero() : null,
+      viewer: session.viewer,
+      log: session.replay.log,
       seeking: !!session.seeking,
       speed: session.speed,
       frames,
@@ -2018,6 +2029,16 @@ class App {
     this.replay.seekTo = Math.max(0, Math.min(frames, step | 0));
     this.replay.seeking = this.replay.seekTo !== this.replay.step;
     this.replay.checked = false;
+    if (this.replay.seeking && this.game.conquest) {
+      // Clear transient gestures before jumping to another fight.
+      clearFieldMagic(this);
+      this.hitFeedback?.clear();
+      for (const rec of this.unitMeshes.values()) {
+        rec.cast = rec.hit = rec.attack = rec.channelShot = null;
+      }
+      this._hitFeel = { hold:0, gap:0 };
+      this._presentHold = false;
+    }
     this.ui.setReplayBar(this._replayBarState());
   }
 
@@ -2030,7 +2051,7 @@ class App {
   _noteReplayEnd() {
     if (!this.replay || this.replay.checked || (this.replay.step < this.replay.replay.frames && !this.game.over)) return;
     this.replay.checked = true;
-    this.replay.paused = true;
+    this.paused = this.replay.paused = true;
     this.replay.hashOk = this.replay.step === this.replay.replay.frames
       && (stateHash(this.game) | 0) === (this.replay.replay.hash | 0)
       && (!this.game.conquest || this.game.won === this.replay.replay.won);
@@ -8908,12 +8929,13 @@ class App {
       const prior=wallWorst.get(b.plotId);
       if(!prior || b.hp/b.maxHp < prior.hp/prior.maxHp)wallWorst.set(b.plotId,b);
     }
+    const heightPx = damaged.length ? Math.max(1,this.renderer.getSize(_barViewport).y) : 1;
     for (const b of damaged) {
       if(b.kind==='wall' && wallWorst.get(b.plotId)!==b)continue;
       const height=this.buildingMeshes.get(b.id)?.healthHeight ?? this._buildingHeight(b.kind);
       const y=gy(b.cx,b.cz)+height+.6;
       const distance=this.camera.position.distanceTo((this._barPoint||(this._barPoint=new THREE.Vector3())).set(b.cx,y,b.cz));
-      const pixel=2*Math.tan(this.camera.fov*Math.PI/360)*distance/Math.max(1,this.renderer.domElement.clientHeight);
+      const pixel=2*Math.tan(this.camera.fov*Math.PI/360)*distance/heightPx;
       add(b.cx,y,b.cz,b.hp/b.maxHp,Math.max(1.6,48*pixel),Math.max(1.5,(b.hp/b.maxHp<=.3?7:5)*pixel/.12),true);
     }
     for (const n of g.nests) {
@@ -12627,8 +12649,9 @@ class App {
   // Co-op runs locked at 1x — the lockstep would stall otherwise.
   setSpeed(s) {
     if (this.replay) {
+      if (this.replay.checked && this.replay.paused) this._seekReplay(0);
       if (s === 0) this.replay.paused = !this.replay.paused;
-      else if (s === 1 || s === 2 || s === 4 || s === 8) {
+      else if (s === .5 || s === 1 || s === 2 || s === 4 || s === 8) {
         this.replay.speed = s;
         this.replay.paused = false;
       }
@@ -13993,6 +14016,10 @@ class App {
     this.pointerLock?.sync();
     if (this._preparingBattlefield && !this._warmupFrame) return;
     const dt = Math.min(this.clock.getDelta(), 0.1);
+    // Keep the camera on wall time. Play the recorded captain's gesture,
+    // gait and particles on the same timeline as the recorded spells.
+    const watching = this.replay && this.game?.conquest;
+    const motionDt = watching ? (this.replay.paused || this.replay.seeking ? 0 : dt * this.replay.speed) : dt;
     const hit = tickHitStop(this._hitFeel, dt);
     this._hitFeel = { hold: hit.hold, gap: hit.gap };
     this._hitStop = hit.hold;
@@ -14013,7 +14040,7 @@ class App {
     this._updateHeroIndicator();
     this._beginCull();
     const hitVision=this.game ? fogVisionSources(this.game) : [];
-    this.hitFeedback?.update(this._hitStop > 0 ? 0 : dt,(x,z)=>visibleInFog(hitVision,x,z));
+    this.hitFeedback?.update(this._hitStop > 0 ? 0 : motionDt,(x,z)=>visibleInFog(hitVision,x,z));
 
     this._audioSceneAt = (this._audioSceneAt || 0) - dt;
     if (this._audioSceneAt <= 0) {
@@ -14038,6 +14065,7 @@ class App {
     if(!this.game&&this._builderMesh)this._builderMesh.visible=false;
     if (this.game) {
       if (!this._preparingBattlefield && !this.missionIntro && !this.replay) this._updateHeroInput();
+      const jumping = this.replay?.seeking;
       if (this.replay) this._advanceReplay(dt);
       else if (!this._preparingBattlefield && !this.paused && !this.game.over && !this.missionIntro) {
         const simStarted = performance.now();
@@ -14061,7 +14089,7 @@ class App {
         if (simTicks > 0) this._simTickMs = (performance.now() - simStarted) / simTicks;
       }
 
-      if (this.replay && (this.replay.speed > 2 || this.replay.seeking) && this.game.events) {
+      if (this.replay && (this.replay.speed > 2 || jumping) && this.game.events) {
         const keep = this.game.events.filter((event) => event.type === 'victory' || event.type === 'defeat');
         this.game.events.length = 0;
         for (const event of keep) this.game.events.push(event);
@@ -14087,8 +14115,9 @@ class App {
         this.impostors.begin();
         this._impostorOpen = true;
       }
-      if (this.game.conquest) syncBriarford(this, t);
-      this._syncUnits(t, dt);
+      const poseTime = watching ? this.game.time + this.replay.acc : t;
+      if (this.game.conquest) syncBriarford(this, poseTime);
+      this._syncUnits(poseTime, motionDt);
       this._syncBuilder(t);
       this._syncApprovedMarks();
       this._syncCrewYard();
@@ -14173,7 +14202,7 @@ class App {
       this._updateBlockedHint(dt);
       this._updateBlockFx(dt);
       this._updateCoins(t);
-      this._updateZombieMeshes(t, dt);
+      this._updateZombieMeshes(poseTime, motionDt);
       if (this._impostorOpen) {
         this.impostors.commit();
         this._impostorOpen = false;
@@ -14300,11 +14329,11 @@ class App {
       }
     }
 
-    this._updateParticles(dt);
-    this._updateCorpses(dt);
-    this._updatePayCoins(dt);
-    this._updateProjectiles(dt);
-    this._updateAbilityFx(dt);
+    this._updateParticles(motionDt);
+    this._updateCorpses(motionDt);
+    this._updatePayCoins(motionDt);
+    this._updateProjectiles(motionDt);
+    this._updateAbilityFx(motionDt);
     this._updateGateAnims(dt);
     this.tacticalVisuals.update(dt);
     if (this._preparingBattlefield) return;
