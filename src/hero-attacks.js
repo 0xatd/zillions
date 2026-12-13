@@ -2,7 +2,7 @@ import { simulationCoordinate } from './simulation-coordinate.js';
 import { canShootEnemy } from './combined-arms.js';
 import { castleCanAttackSeat } from './castle-relations.js';
 // Hero-only attack clock. Squads retain their autonomous combat behavior.
-import { isRivalSpellTarget, rollSpellAttack, applySpellAttackImpact, spellAfterAttack } from './hero-spells.js';
+import { fractureBand, isRivalSpellTarget, rollSpellAttack, applySpellAttackImpact, spellAfterAttack } from './hero-spells.js';
 
 const RYKUS_MUZZLE_ALERT_RADIUS = 8;
 const RYKUS_IMPACT_ALERT_RADIUS = 4;
@@ -27,6 +27,7 @@ export function cancelHeroAttack(h) { h.attack = null; h.attackRecovery = 0; }
 function impact(g, h, shot, target, meleeBonus = null) {
   if (!target) return;
   const before = target.hp;
+  const origin = { x:shot.fx, z:shot.fz, band:shot.fractureBand };
   let landed = true;
   if (shot.nest) g._damageNest(target, shot.damage);
   else if (shot.building) g._damageBuilding(target, shot.damage, h);
@@ -38,12 +39,12 @@ function impact(g, h, shot, target, meleeBonus = null) {
     landed = !g.conquest || contact;
     if (landed) {
       if (g.conquest) applySpellAttackImpact(g, target, shot.onHit, shot.fx, shot.fz, h);
-      spellAfterAttack(g, h, target, shot.damage, { x: shot.fx, z: shot.fz }, shot.onHit);
+      spellAfterAttack(g, h, target, shot.damage, origin, shot.onHit);
     }
   } else {
     applySpellAttackImpact(g, target, shot.onHit, shot.fx, shot.fz);
     g.damageZombie(target, shot.damage, shot.fx, shot.fz, shot.types, shot.mods, false, h);
-    spellAfterAttack(g, h, target, shot.damage, { x: shot.fx, z: shot.fz }, shot.onHit);
+    spellAfterAttack(g, h, target, shot.damage, origin, shot.onHit);
     if (isRykusRifle(h, shot.kind) && target.hp < before) g.wakeZombies(target.x, target.z, RYKUS_IMPACT_ALERT_RADIUS);
     if (shot.splash) for (const z of g.zombies) {
       if (z !== target && !z.dead && !!z.def.air === !!target.def.air && distance(z, target) <= shot.splash)
@@ -155,6 +156,7 @@ export function updateHeroAttack(g, h, dt, rofMult, rivalTarget = null, forced =
     fx: simulationCoordinate(h.x, daily), fz: simulationCoordinate(h.z, daily),
     types: w.types ? { ...w.types } : null,
     mods: { ...h.mods }, splash: w.splash || 0 };
+  if (g.conquest && !nest && !building && h.key === 'tynor') shot.fractureBand = fractureBand(h, target);
   g.emit({ type: 'herorelease', kind, fromId: h.id, heroKey: h.key,
     fx: h.x, fz: h.z, ...aimPoint(shot, target, 'enemy'), fy: .9,
     ...(w.signature && h.def.projectileColor ? { color: h.def.projectileColor } : {}),

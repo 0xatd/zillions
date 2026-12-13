@@ -14,10 +14,10 @@ import { rivalCanEngage, unitSeat } from './castle-rival-combat.js';
 import {abilityValue as value, dodgeProtected, heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, setAbilityCooldown} from './hero-abilities.js';
 import {fogVisionSources, HERO_VISION_RADIUS, visibleInFog} from './fog-of-war.js';
 const d2=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
-const fractureBand = (origin, target) => {
+export function fractureBand(origin, target) {
   const distance = d2(origin, target);
   return distance < 16 ? 0 : distance < 49 ? 1 : 2;
-};
+}
 export const SPELL_UPGRADE_KEYS = ['aura','passive1','ult','passive2'];
 export function spellRank(h, slot = 0) {
   // Veterans improve Q and R together. Their W has a fixed strength and
@@ -189,7 +189,13 @@ function hit(g,h,e,z,impacts) {
   const fractures = h.spells?.fractures;
   const fractured = e.fractureBonus && (fractures?.[z.id] || 0) > g.time;
   const band = h.spells?.fractureBands?.[z.id];
-  const crossedBand = fractured && !h.def.venom && band != null && band !== fractureBand({ x: e.sx, z: e.sz }, z);
+  let crossedBand = false;
+  if (fractured && !h.def.venom && band != null) {
+    // Old waves resolve against the impact point. New field waves use
+    // what the player could see when they committed to that direction.
+    const castBand = e.castBands ? e.castBands[z.id] : fractureBand({ x:e.sx, z:e.sz }, z);
+    crossedBand = castBand != null && castBand !== band;
+  }
   if (fractured) {
     delete fractures[z.id];
     if (h.spells.fractureBands) delete h.spells.fractureBands[z.id];
@@ -238,6 +244,17 @@ export function castSpell(g,h,slot,input={}) {
   if (ab.fractureBonus) {
     effect.fractureBonus = value(ab.fractureBonus, rank);
     effect.crossBandBonus = value(ab.crossBandBonus, rank);
+    if (g.conquest && effect.crossBandBonus) {
+      // A pulse in flight can still mark before the wave arrives. Save
+      // only a visible target's distance band, never its coordinates.
+      const ids = new Set(Object.keys(s.fractures || {}).map(Number));
+      for (const shot of h.attackShots || []) if (shot.fractureBand != null) ids.add(shot.id);
+      effect.castBands = {};
+      for (const id of ids) {
+        const visible = combatTarget(g, h, id);
+        if (visible) effect.castBands[id] = fractureBand(h, visible);
+      }
+    }
   }
   if (ab.friendlyRelay) effect.relayRange = ab.range;
   if(ab.projectileSpeed) {
@@ -309,7 +326,7 @@ export function castSpell(g,h,slot,input={}) {
 function markFracture(g, h, target, origin) {
   const state = spellState(h), fractures = state.fractures ||= {};
   const isNew = (fractures[target.id] || 0) <= g.time;
-  if (isNew && !h.def.venom) (state.fractureBands ||= {})[target.id] = fractureBand(origin, target);
+  if (isNew && !h.def.venom) (state.fractureBands ||= {})[target.id] = origin.band ?? fractureBand(origin, target);
   fractures[target.id] = g.time + value(h.def.fractureDuration, spellRank(h, 3));
   if (isNew) g.emit({ type: 'fracturemark', fromId: h.id, targetId: target.id, x: target.x, z: target.z,
     venom: !!h.def.venom });
