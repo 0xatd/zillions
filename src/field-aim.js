@@ -43,7 +43,7 @@ export function resolveSpellAim(game, caster, ability, vision, { project, covere
     const warning = strideWarning(game, caster, ability, input);
     if (warning) return { input, target, warning };
   }
-  if (!target && input && game.conquest && ability.requiresFooting) {
+  if (!target && input && game.conquest && ability.requiresFooting && ability.spell !== 'stride') {
     return { input, target, warning:{ hint:aimHint(ability) } };
   }
   return { input, target };
