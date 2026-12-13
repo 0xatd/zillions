@@ -9982,6 +9982,7 @@ class App {
           cast: rec.cast ? rec.cast.t / rec.cast.dur : 0, skill: rec.cast?.kind,
           shroud: clamp((u.weaveT || 0)*5, 0, 1), ambush: u.spells?.ambushT > 0,
           heat: u.spells?.heat, soul: u.spells?.soul, essence: u.spells?.essence,
+          victories: Math.round((u.spells?.cullArmor || 0) / .015),
           might: u.key === 'sven' && u.spellBuffs?.[`gods_strength:${u.id}`]?.t > 0,
           brewHits: u.spells?.brewHits, fault: u.spells?.faultT > 0,
           threads: u.spells?.thread, sharp: u.spells?.quillT > 0,

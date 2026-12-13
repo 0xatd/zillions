@@ -17,6 +17,7 @@ import { chorister } from './chorister.js';
 import { cooper } from './cooper.js';
 import { colossus } from './colossus.js';
 import { paladin } from './paladin.js';
+import { highlander } from './highlander.js';
 
 export const captains = {
   sniper: ranger,
@@ -38,4 +39,5 @@ export const captains = {
   john: cooper,
   scott: colossus,
   sven: paladin,
+  axe: highlander,
 };
