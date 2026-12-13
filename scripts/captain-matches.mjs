@@ -5,12 +5,14 @@
 // node scripts/captain-matches.mjs all normal 1213 --verify
 // node scripts/captain-matches.mjs sniper casual 1213 --opening=south --learn
 // node scripts/captain-matches.mjs corvin brutal 1213 --rivals --seconds=360
+// node scripts/captain-matches.mjs rowan normal 1213 --team=corvin,kesh,vesper --verify
 //
 // --learn submits only the first skill and decides once per second.
 // --dodge rolls in response to visible incoming shots and delayed blasts.
 // --rotate seeks open posts away from the ally and secures all three before a raid.
 // --recover waits at a safe allied Keep until 70% health.
 // --verify checks a mid-fight JSON save and the full share replay for each row.
+// --team specifies three other captains in ally, rival, rival order.
 // --rivals cycles all available paired opponents, preserving the player's ally.
 import assert from 'node:assert/strict';
 import { CONQUEST_ID, DIFFICULTY, DODGE_IFRAMES, HEROES, SIM_DT, levelById } from '../src/config.js';
@@ -37,6 +39,12 @@ const dodge = args.includes('--dodge'), rotate = args.includes('--rotate'), reco
 const seed = Number(seedArg), seconds = Number(option('seconds', 480)), opening = option('opening', 'center');
 const lane = ['center', 'north', 'south'].indexOf(opening);
 const keys = captain === 'all' ? Object.keys(HEROES) : [captain];
+const team = option('team', '').split(',').filter(Boolean);
+if (team.length) {
+  assert.ok(!rivals && captain !== 'all', '--team uses one captain and one opposing pair');
+  assert.ok(team.length === 3 && team.every(k => Object.hasOwn(HEROES, k))
+    && new Set([captain, ...team]).size === 4, 'Use --team=ally,rival,rival with four distinct captains');
+}
 assert.ok(keys.every(key => Object.hasOwn(HEROES, key)) && Object.hasOwn(DIFFICULTY, difficulty));
 assert.ok(lane >= 0 && (seed >>> 0) === seed && Number.isInteger(seconds) && seconds > 0);
 const level = levelById(CONQUEST_ID);
@@ -178,6 +186,7 @@ function match(roster) {
 for (const key of keys) {
   const seen = new Set();
   let roster = fieldTeam([key], difficulty);
+  if (team.length) roster = roster.map((seat, i) => i ? { ...seat, k:team[i - 1] } : seat);
   while (roster && !seen.has(roster.slice(2).map(h => h.k).join())) {
     seen.add(roster.slice(2).map(h => h.k).join());
     roster = match(roster);
