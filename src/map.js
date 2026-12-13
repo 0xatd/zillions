@@ -28,7 +28,11 @@ export function setMapKit(provider) { MAP_KIT = provider; }
 function kitGeo(name, part) {
   const k = MAP_KIT && MAP_KIT(name, part);
   if (!k) return null;
-  return k.geometry.clone().translate(k.pivot.x, k.pivot.y, k.pivot.z);
+  const copy = k.geometry.clone().translate(k.pivot.x, k.pivot.y, k.pivot.z);
+  // Three shares userData through clone(). Only the template lives across
+  // matches. Teardown must be free to release this map's translated copy.
+  copy.userData = { ...copy.userData, kitShared:false };
+  return copy;
 }
 import { makeRNG, makeNoise } from './utils.js';
 
