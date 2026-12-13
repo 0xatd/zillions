@@ -61,11 +61,43 @@ try {
   assert.equal(after.length,before.length+2);
   assert.ok(after.at(-1)[0] > after.at(-2)[0] && after.at(-2)[0] > before.at(-1)[0]);
   assert.deepEqual(await draw(),[0,false]);
+  // Exercise a real cooldown edge with Iska's ground skill. Stop must
+  // supersede the first buffered click. The next click should cast once.
+  const aim = async () => {
+    await page.keyboard.press('q');
+    await page.mouse.click(...spots[0]);
+  };
+  await aim();
+  const wait = await page.evaluate(() => {
+    const g = __app.game;
+    for (let i=0; i<220 && g.hero.abilCd>0.12; i++) g.update(1/30);
+    return g.hero.abilCd;
+  });
+  assert.ok(wait > 0 && wait <= .12);
+  await aim();
+  assert.equal(await page.evaluate(() => __app._earlyCast?.cmd.slot), 0);
+  await page.keyboard.press('s');
+  assert.equal(await page.evaluate(() => __app._earlyCast), null);
+  await aim();
+  assert.deepEqual(await page.evaluate(() => {
+    const a=__app,g=a.game;
+    const casts = () => g.inputLog.filter(([,c]) => c.t==='cast' && !c.p).length;
+    const before=casts();
+    let remaining;
+    for(let i=0; i<8; i++) {
+      g.update(1/30);
+      if (a._earlyCast) {
+        remaining=g.hero.abilCd;
+        a._advanceCast();
+      }
+    }
+    return [before,remaining,casts(),!!a._earlyCast];
+  }),[1,0,2,false]);
   const record = await page.evaluate(async () =>
     (await import('/src/share-replay.js')).buildShareReplay(__app.game));
   assert.equal(replayShare(record).status,'verified');
   assert.deepEqual(errors,[]);
-  console.log('Three Shift orders, Stop, replacement, markers and replay passed.');
+  console.log('Three Shift orders, Stop, replacement, markers, buffered cast and replay passed.');
 } finally {
   await browser.close();
   await server.close();

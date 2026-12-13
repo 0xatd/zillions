@@ -1,5 +1,5 @@
 import { heroAbility, abilityCooldown } from './hero-abilities.js';
-import { spellManaCost } from './hero-spells.js';
+import { spellManaCost, spellTarget } from './hero-spells.js';
 import { unitBuffMod } from './combat-buffs.js';
 
 // Keys affect keyboard shortcuts only. Clicking or tapping a spell still
@@ -19,7 +19,31 @@ export function isQuickCast(hero, slot) {
   return remembered.get(key);
 }
 
-export function castBarrier(hero, slot) {
+// Accept inputs up to four simulation ticks early. Stun, movement, aim,
+// mana and vision checks are never relaxed. This is a local input, so only
+// the eventual ordinary cast is sent to peers or recorded in a replay.
+export const CAST_AHEAD = 4 / 30 + 1e-6;
+
+export function castWait(hero, slot) {
+  const charge = hero.spells?.charges?.[slot];
+  return Math.max(abilityCooldown(hero,slot), charge?.count === 0 ? charge.t : 0);
+}
+
+export function recheckCast(game, hero, request, now) {
+  const { cmd, actor, at, until } = request;
+  if (hero !== actor || hero.dead || game.over || game.time < at ||
+      game.time - at > CAST_AHEAD + .12 || now > until) return false;
+  const ability = heroAbility(hero.def,cmd.slot);
+  if (!ability || castBarrier(hero,cmd.slot,CAST_AHEAD)) return false;
+  if (castWait(hero,cmd.slot) > 0) return null;
+  if (targeted(ability)) {
+    const target = spellTarget(game,hero,ability,cmd);
+    if (!target || (ability.target === 'enemy' && target.weaveT > 0)) return false;
+  }
+  return true;
+}
+
+export function castBarrier(hero, slot, ahead = 0) {
   const ab = heroAbility(hero.def,slot);
   if (!ab || ab.passive) return '';
   if (unitBuffMod(hero, 'stun')) return 'Stunned. Wait before casting.';
@@ -29,8 +53,8 @@ export function castBarrier(hero, slot) {
   if (ab.spell === 'stride' && hero.dodgeT > 0) return 'Finish your roll first.';
   if (ab.channel && (hero.mx || hero.mz || hero.dodgeT > 0)) return 'Stand still to channel ' + ab.name + '.';
   const cd = abilityCooldown(hero, slot), charge = hero.spells?.charges?.[slot];
-  if (cd > 0) return ab.name + ' ready in ' + Math.ceil(cd) + 's.';
-  if (charge?.count === 0) return 'Next charge in ' + Math.ceil(charge.t) + 's.';
+  if (cd > ahead) return ab.name + ' ready in ' + Math.ceil(cd) + 's.';
+  if (charge?.count === 0 && !(charge.t > 0 && charge.t <= ahead)) return 'Next charge in ' + Math.ceil(charge.t) + 's.';
   const short = spellManaCost(hero,slot) - (hero.spells?.mana ?? hero.def.mana ?? 0);
   if (short > 0) return 'Need ' + Math.ceil(short) + ' more mana.';
   return '';

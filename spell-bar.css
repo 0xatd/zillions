@@ -285,3 +285,8 @@
     max-height:min(148px,calc(100dvh - 186px));
   }
 }
+
+#ui.conquest-match #command-deck .spell-tile[data-state="queued"] {
+  outline:2px solid #fff1ac; outline-offset:-3px;
+  & .spell-picture { filter:brightness(1.4) }
+}

@@ -83,7 +83,7 @@ import {FriendParty,partyCode} from './friend-party.js';
 import {showFriendParty} from './friend-party-ui.js';
 import {visibleInFog} from './fog-of-war.js';
 import {eventHearingGain, hearingGain} from './audio-distance.js';
-import { castBarrier, isQuickCast } from './field-casting.js';
+import { CAST_AHEAD, castBarrier, castWait, isQuickCast, recheckCast } from './field-casting.js';
 import { aimHint, resolveSpellAim } from './field-aim.js';
 import { combatTarget, spellOpponents, spellManaCost } from './hero-spells.js';
 import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
@@ -416,6 +416,7 @@ class App {
       },
       onCast: (slot = 0) => this.tryCast(slot),
       pendingSpell: () => this.pendingAbility,
+      queuedSpell: () => this._earlyCast?.cmd.slot,
       onBotOpening: expected => {
         const opening = this._botOpening();
         if (!opening?.action || opening.action !== expected.action || opening.plot !== expected.plot) return;
@@ -1828,6 +1829,7 @@ class App {
     clearFieldZones(this);
     clearFieldMagic(this);
     this._heroRoute = null;
+    this._earlyCast = null;
     delete this.canvas.dataset.order;
     this._hoverRival = null;
     for (const rec of this.buildingMeshes?.values() || []) {
@@ -3246,6 +3248,8 @@ class App {
     if (!this.game || this.missionIntro) return;
     if (this.mpRole === 'spectator') return;
     if (this.game.conquest && cmd.p === this.myPlayer) {
+      if (this._earlyCast && (['horder','hhalt','focus','dodge','cast'].includes(cmd.t)
+        || (cmd.t === 'hdir' && (cmd.x || cmd.z)))) this._earlyCast = null;
       if (cmd.t === 'horder') this._heroRoute ||= new HeroRoute();
       this._heroRoute?.issued(cmd, this.game.time);
     }
@@ -10871,7 +10875,7 @@ class App {
     if (this.pendingAbility != null) {
       const slot = this.pendingAbility, hero = this.myHero(), ab = heroAbility(hero?.def, slot);
       if (!hero || hero.dead || !ab) return this._cancelAim();
-      const barrier = this.game.conquest && castBarrier(hero, slot);
+      const barrier = this.game.conquest && castBarrier(hero, slot, CAST_AHEAD);
       if (barrier) {
         this.ui.showFieldBanner(barrier, 'info', 1300);
         return this._cancelAim();
@@ -10882,7 +10886,7 @@ class App {
         else this.ui.showFieldBanner(aimHint(ab), 'info', 1500);
         return;
       }
-      this.issue({ t: 'cast', p: this.myPlayer, slot, ...input });
+      this._castWhenReady(hero, slot, input);
       return this._cancelAim();
     }
 
@@ -11062,7 +11066,9 @@ class App {
         case 'lattice_panel': e.preventDefault(); this.ui.showCharacterSheet('lattice'); break;
         case 'mute': this.audio.setMuted(!this.audio.muted); this.ui.setMuteUI(this.audio.muted); break;
         case 'pause': e.preventDefault(); this.setSpeed(0); break;
-        case 'menu': if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed || this._zoneArmed) {this._cancelAim();this._attackMoveArmed=false;this._rallyArmed=false;this._zoneArmed=false;break;}
+        case 'menu':
+          if (this._earlyCast) { this._earlyCast = null; break; }
+          if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed || this._zoneArmed) {this._cancelAim();this._attackMoveArmed=false;this._rallyArmed=false;this._zoneArmed=false;break;}
           if (this.game.conquest && this.ui.banners?.closeUpgrade()) break;
           // Esc peels one layer at a time: the selection, then the building
           // panel, then an inspected enemy, then the menu.
@@ -11934,6 +11940,7 @@ class App {
   // pipe only on change. Right-click orders are the main move. Directions stay
   // aligned with the minimap: north is always north.
   _releaseBattleInput() {
+    this._earlyCast = null;
     this.keys.clear();
     this.ui.banners?.cancel();
     if (this.game?.conquest) this._cancelAim();
@@ -12330,6 +12337,27 @@ class App {
     }
   }
 
+  _castWhenReady(hero, slot, input) {
+    const cmd = { t:'cast', p:this.myPlayer, slot, ...input };
+    if (this.game.conquest && castWait(hero,slot) > 0) {
+      this._earlyCast = { cmd, actor:hero, at:this.game.time, until:performance.now()+350 };
+    } else this.issue(cmd);
+  }
+
+  _advanceCast() {
+    const request = this._earlyCast;
+    if (this.paused || this.replay || document.hidden || !this.ui.overlayHidden() ||
+        this.mpRole === 'spectator' || this.myPlayer !== request.cmd.p) {
+      this._earlyCast = null;
+      return;
+    }
+    const ready = recheckCast(this.game, this.myHero(), request, performance.now());
+    if (ready == null) return;
+    this._earlyCast = null;
+    if (ready) this.issue(request.cmd);
+    else this.ui.showFieldBanner('Cast interrupted.', 'info', 800);
+  }
+
   tryCast(slot = 0, keyboard = false) {
     if (!this.game || this.game.over || this.replay || this.mpRole === 'spectator') return;
     if (this.pendingAbility === slot) return this._cancelAim();
@@ -12343,10 +12371,11 @@ class App {
       return;
     }
     if (this.game.conquest) {
-      const reason = castBarrier(h,slot);
+      const reason = castBarrier(h,slot,CAST_AHEAD);
       if (reason) { this.ui.showFieldBanner(reason,'info',1300); this.audio.deny(); return; }
     } else if (abilityCooldown(h,slot)>0 || (h.spells?.mana ?? h.def.mana ?? 0) < spellManaCost(h,slot)
       || h.spells?.charges?.[slot]?.count === 0) { this.audio.deny(); return; }
+    this._earlyCast = null;
     this._cancelAim();
     if (ab.target==='point' || ab.target==='enemy') {
       this.ui.banners?.cancel();
@@ -12385,7 +12414,7 @@ class App {
       return;
     }
     if (!this.game?.conquest && Math.random() < 0.4) this.audio.bark(h.key, 'attack');
-    this.issue({ t: 'cast', p: this.myPlayer, slot });
+    this._castWhenReady(h, slot);
   }
 
   togglePauseMenu(help = false) {
@@ -13851,6 +13880,7 @@ class App {
         for (const event of keep) this.game.events.push(event);
       }
       this._consumeEvents();
+      if (this._earlyCast) this._advanceCast();
       if (this._heroRoute) this._advanceRoute();
       this._presentHold = this._presentHold || this._hitStop > 0;
       if (this._orderMarker) {

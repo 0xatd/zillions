@@ -3,7 +3,7 @@
 import { abilityCooldown, abilityRequiredLevel, heroAbilityEntries } from './hero-abilities.js';
 import { spellCooldownBase, spellManaCost, spellRank } from './hero-spells.js';
 import { abilityKeyLabel, loadBinds } from './keybinds.js';
-import { isQuickCast } from './field-casting.js';
+import { CAST_AHEAD, isQuickCast } from './field-casting.js';
 import { spellCounter } from './spell-counters.js';
 import { spellEmblem } from './spell-emblems.js';
 import { currentStrength } from './spell-growth.js';
@@ -13,7 +13,7 @@ const aimType = a => a.passive ? 'Passive' : a.target === 'enemy' ? 'Visible ene
 const aimed = a => a.target === 'enemy' || a.target === 'point';
 const seconds = n => +n.toFixed(1) + 's';
 
-export function spellStateForBar(hero, entry, pending) {
+export function spellStateForBar(hero, entry, pending, queued) {
   const { ability: a, slot } = entry;
   const required = abilityRequiredLevel(a);
   const cost = spellManaCost(hero, slot);
@@ -23,12 +23,13 @@ export function spellStateForBar(hero, entry, pending) {
   const charges = hero.spells?.charges?.[slot];
   const count = charges?.count ?? a.charges;
   const channel = a.channel && hero.spells?.effects?.some(e => e.slot === slot && e.delay > 0);
-  const wait = count === 0 ? charges?.t || 0 : cd;
+  const wait = count === 0 ? Math.max(cd, charges?.t || 0) : cd;
   const counter = hero.level < required ? null : spellCounter(hero, entry);
   const state = hero.level < required ? 'locked'
     : a.passive ? 'passive'
     : hero.dead ? 'down'
     : channel ? 'channel'
+    : queued === slot ? 'queued'
     : wait > 0 || count === 0 ? 'cooling'
     : mana < cost ? 'low'
     : pending === slot ? 'aiming' : 'ready';
@@ -38,14 +39,16 @@ export function spellStateForBar(hero, entry, pending) {
     : state === 'low' ? 'Low mana'
     : state === 'aiming' ? 'Aiming'
     : state === 'channel' ? 'Casting'
+    : state === 'queued' ? 'Queued'
     : cost ? cost + ' MP' : aimType(a);
   // Refill progress remains visible even with charges left. An empty stack
   // shows time until the next charge, not the much shorter cast lockout.
   const fraction = charges?.t > 0 ? charges.t / a.recharge : cd / duration;
   return {
     state, meta, required, cost, duration, count, counter,
-    disabled: state !== 'ready' && state !== 'aiming',
-    timer: state === 'cooling' ? Math.ceil(wait) + 's' : '',
+    disabled: state !== 'ready' && state !== 'aiming'
+      && !(state === 'cooling' && wait > 0 && wait <= CAST_AHEAD && mana >= cost),
+    timer: state === 'cooling' ? (wait < 1 ? Math.ceil(wait*10)/10 : Math.ceil(wait)) + 's' : '',
     progress: Math.round(Math.min(1, fraction || 0) * 100),
   };
 }
@@ -65,6 +68,7 @@ export function spellHelp(hero, entry, state, quick) {
     : state.state === 'low' ? 'Need ' + Math.ceil(state.cost - (hero.spells?.mana ?? 0)) + ' more mana'
     : state.state === 'down' ? 'Available after revival'
     : state.state === 'channel' ? 'Stand still to finish casting'
+    : state.state === 'queued' ? 'Queued · Escape cancels'
     : state.state === 'aiming' ? 'Select a target or press again to cancel'
     : a.passive ? 'Triggers automatically'
     : aimed(a) ? 'Quick cast ' + (quick ? 'on' : 'off') + ' · Right-click to change'
@@ -97,9 +101,9 @@ function makeTile(button, hero, entry) {
   return { button, entry, key, timer: button.querySelector('.spell-time'), meta: button.querySelector('.hud-ability-meta') };
 }
 
-function paintTile(row, hero, binds, pending) {
+function paintTile(row, hero, binds, pending, queued) {
   const { button, entry, key, timer, meta } = row;
-  const state = spellStateForBar(hero, entry, pending);
+  const state = spellStateForBar(hero, entry, pending, queued);
   const binding = entry.ability.passive ? '' : abilityKeyLabel(binds, entry.position);
   const quick = isQuickCast(hero, entry.slot);
   const badge = state.counter?.badge ?? state.count;
@@ -255,7 +259,8 @@ export function createSpellBar(ui, hero) {
     hero = current;
     const pending = ui.cb.pendingSpell?.();
     const binds = ui._binds || initialBinds;
-    for (const row of rows) paintTile(row, hero, binds, pending);
+    const queued = ui.cb.queuedSpell?.();
+    for (const row of rows) paintTile(row, hero, binds, pending, queued);
     if (!inspecting) return;
     if (!ui.overlayHidden()) dismiss();
     else if (inspecting.code !== inspecting.row.code) {
