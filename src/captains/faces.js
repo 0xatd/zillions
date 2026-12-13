@@ -9,7 +9,7 @@ export const chestnut = 0xc8774f, copper = 0x975337, pale = 0xf5b283;
 export function face(rig, {
   skin = chestnut, iris = 0x7b9940, brow = raven, mouth = 0x873c36, square = .5,
   lash = 1, arch = .13, point = 0, ears = true, mouthOpen = 0, nose = 1, age = 0, smile = .007,
-  lipWidth = 1, gentle = 0,
+  lipWidth = 1, gentle = 0, glow = false, masked = false,
 } = {}) {
   const { head, paint, before } = rig;
   const { cloth } = paint(head);
@@ -50,7 +50,7 @@ export function face(rig, {
       [eyeWing(-.061,-.001,.017),eyeWing(-.023,-.023,.018),eyeWing(.014,-.025,.018),eyeWing(.062,-.008,.013)],
       [eyeWing(-.052,.006,.018),eyeWing(-.021,.021,.018),eyeWing(.019,.026,.018),eyeWing(.063,.014,.014)],
     ]);
-    eye.cloth.oval(iris,-s*.005,.001,.022,.033*lash,.031*lash,.011,8,4);
+    (glow ? eye.light : eye.cloth).oval(iris,-s*.005,.001,.022,.033*lash,.031*lash,.011,8,4);
     eye.cloth.oval(ink,-s*.007,.004,.032,.017*lash,.021*lash,.007,7,3);
     eye.light.oval(0xfffdcf,-s*.007-.009,.012,.04,.0078,.008,.005,5,3);
     eye.cloth.tube(ink,[
@@ -85,6 +85,7 @@ export function face(rig, {
         [s*(.265+point*.057),.031+point*.055,.029,.006,.004]],4,{axis:[0,1,0]});
     }
   }
+  if (masked) return;
   const outer = .086*lipWidth, inner = .036*lipWidth;
   const lips = (y,z,h) => [[-outer,y+smile,z-.023*lipWidth,.004],[-inner,y,z-.002,h],
     [0,y-.002,z+.006,h*.84],[inner,y,z-.002,h],[outer,y+smile,z-.023*lipWidth,.003]];
@@ -104,7 +105,7 @@ export function lock(layer, color, spine, options = {}) {
 // An open, lined hood. Successive arches run from the nape over the
 // crown into a pointed brow. Its front hem casts a deep shadow line.
 export function hood({ head, paint }, {
-  fabric, rim=gold, lining=ink, height=1, width=1, point=0, leaves=false,
+  fabric, rim=gold, lining=ink, height=1, width=1, point=0, leaves=false, embroidery,
 }) {
   const { cloth, metal } = paint(head);
   const section = [
@@ -121,7 +122,7 @@ export function hood({ head, paint }, {
     ];
   });
   const edge=arch(.226,.982,.96,-.004,rim,true);
-  cloth.patch(fabric,[
+  const folds=[
     arch(-.402,.07,.165,-.139,shade(fabric,.59)),
     arch(-.348,.651,.77,-.022,shade(fabric,.79)),
     arch(-.202,.94,.94,.006,fabric),
@@ -132,7 +133,9 @@ export function hood({ head, paint }, {
     edge,
     arch(.191,.912,.894,-.008,lining,true),
     arch(.008,.817,.779,-.014,lining),
-  ]);
+  ];
+  cloth.patch(fabric,folds);
+  if (embroidery) embroidery(paint(head),folds);
   cloth.stack(fabric,[[-.334,.248,.158,-.124],[-.17,.285,.199,-.15],[-.026,.297,.182,-.174],
     [.154,.222,.156,-.14],[.24,.154,.124,-.094]],10);
   metal.tube(rim,edge.map(([x,y,z])=>[x,y,z,.013]),5);
@@ -147,4 +150,5 @@ export function hood({ head, paint }, {
       }
     }
   }
+  return edge;
 }

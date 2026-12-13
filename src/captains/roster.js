@@ -9,6 +9,7 @@ import { ramKnight } from './ram.js';
 import { moth } from './moth.js';
 import { salamander } from './salamander.js';
 import { cavalier } from './cavalier.js';
+import { weaver } from './weaver.js';
 
 export const captains = {
   sniper: ranger,
@@ -22,4 +23,5 @@ export const captains = {
   vesper: moth,
   kesh: salamander,
   alexander: cavalier,
+  danny: weaver,
 };

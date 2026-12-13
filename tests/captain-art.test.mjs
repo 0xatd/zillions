@@ -255,3 +255,24 @@ test('Alexander sights along his focus and releases his other hand to throw', ()
   assert.ok(part(model,'kickback_charge').scale.x < .1);
   dispose(model.node);
 });
+
+test('Danny releases the attack and curse crescents from opposite hands', () => {
+  const model=briarfordUnit({hero:true,key:'danny'});
+  const right=part(model,'weapon'), left=part(model,'sister_moon');
+  const fingers=part(model,'knuckle_r_1');
+  model.pose({charge:.54});
+  assert.ok(point(model,'socket_muzzle').y > point(model,'head').y);
+  assert.equal(right.scale.x,1);
+  model.pose({recovery:.92});
+  assert.ok(right.scale.x < .01 && Math.abs(fingers.rotation.y) > 1);
+  assert.equal(left.scale.x,1);
+  model.pose({skill:'nightthorn',cast:.48});
+  assert.ok(left.scale.x < .024);
+  assert.equal(right.scale.x,1);
+  model.pose({shroud:1});
+  const sneak=point(model,'head').y;
+  model.pose({ambush:true});
+  assert.ok(sneak < point(model,'head').y-.061);
+  assert.ok(part(model,'mark_l').scale.y >= 1);
+  dispose(model.node);
+});
