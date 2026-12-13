@@ -70,12 +70,14 @@ export function bindSiegeTitle(ui, roster, portraits) {
     difficulty.value = ui.selectedDiff || 'normal';
     showHero();
   };
-  difficulty.onchange = () => { ui.selectedDiff = difficulty.value; };
-  function open() {
+  let difficultyPicked = false;
+  difficulty.onchange = () => { difficultyPicked = true; ui.selectedDiff = difficulty.value; };
+  function open(scenarios = false) {
     const diff = difficulty.value;
+    const restore = scenarios && !difficultyPicked && !ui._customInitialized;
     ui._playFromTitle();
     if (ui._lastScreen !== 'custom') return false;
-    ui._chooseDifficulty(diff);
+    ui._chooseDifficulty((restore && ui.lastScenarioDifficulty()) || diff);
     return true;
   }
   function conquest(action, fromRooms = false) {
@@ -97,7 +99,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
   q('#a-friends').onclick = () => conquest('link');
   q('#a-daily').onclick = () => ui.cb.onDailyOpen?.();
   q('#a-play').onclick = () => {
-    if (open() && ui._customView === 'rooms') q('#cu-maps-view').click();
+    if (open(true) && ui._customView === 'rooms') q('#cu-maps-view').click();
   };
   q('#a-solo').onclick = () => {
     if (!open()) return;

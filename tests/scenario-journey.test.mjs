@@ -7,7 +7,8 @@ import { TerrainField } from '../src/terrain.js';
 import { Game } from '../src/game.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { seedLineup, trialProgress } from '../src/scenario-journey.js';
-import { discardSolo, finishSolo, localScenario, nextScenario, saveSolo, soloRecord, soloSave, soloSummaries } from '../src/local-scenarios.js';
+import { soloRouteActions, soloRoutePanel } from '../src/solo-route.js';
+import { discardSolo, finishSolo, lastSoloDifficulty, localScenario, nextScenario, saveSolo, soloProgress, soloRecord, soloSave, soloSummaries } from '../src/local-scenarios.js';
 
 function storage(t) {
   const data = new Map([['zillions_save','campaign']]);
@@ -149,4 +150,69 @@ test('Play this seed retains opposing teams, computer difficulty and all leaders
   assert.deepEqual(lineup[3], { k:'sniper', team:1, computer:'normal' });
   assert.equal(spec.leaders[3].human, true);
   assert.deepEqual(seedLineup({ leaders:['scott'] }), [{ k:'scott' }]);
+});
+
+test('all thirteen solo maps have practice advice and five independent routes with optional suggestions', t => {
+  storage(t);
+  const routes = new Map();
+  const maps = customMapCatalog().filter(map => map.route);
+  for (const map of maps) {
+    const start = soloProgress(map, 'normal');
+    assert.ok(start.route.practice);
+    assert.equal(start.route.total, start.steps.length);
+    assert.equal(start.suggested, null);
+    routes.set(map.route.key, map.route.practice);
+    const { progress, next } = finishSolo({ map }, { diffKey: 'normal', threatLevel: 4 }, map.mode !== 'survival');
+    assert.equal(progress.label, map.route.number + '/' + map.route.total + (map.mode === 'survival' ? ' tried' : ' cleared'));
+    assert.ok(soloProgress(map, 'brutal').label.startsWith('0/'));
+    assert.equal(lastSoloDifficulty(map), 'normal');
+    if (next) {
+      assert.equal(progress.suggested.id, next.id);
+      assert.equal(next.route.key, map.route.key);
+    } else {
+      assert.notEqual(progress.suggested.route.key, map.route.key);
+      assert.match(soloRoutePanel(progress, String), /Explore/);
+    }
+  }
+  assert.equal(maps.length, 13);
+  assert.equal(new Set(routes.values()).size, 5);
+});
+
+test('a loss offers retry first, never awards a clear and leaves gaps visible after a skip', t => {
+  const data = storage(t);
+  const map = localScenario(9001, 'labyrinth');
+  const result = win => finishSolo({ map }, { diffKey: 'brutal', threatLevel: 1 }, win);
+  const lost = result(false);
+  assert.equal(lost.progress.label, '0/3 cleared');
+  const actions = soloRouteActions(lost, false, false, String);
+  assert.match(actions, /^<button class="startbtn primary" id="b-solo-retry"/);
+  assert.match(actions, /Skip to Drowned Vault/);
+  const won = result(true);
+  assert.match(soloRouteActions(won, true, false, String), /^<button class="startbtn primary" id="b-next-scenario"/);
+  assert.equal(won.progress.label, '1/3 cleared');
+  assert.equal(won.progress.suggested.level, 9002);
+  assert.equal(result(false).progress.label, '1/3 cleared');
+  const last = localScenario(9003, 'labyrinth');
+  const final = finishSolo({ map: last }, { diffKey: 'brutal', threatLevel: 1 }, true);
+  assert.equal(final.next, undefined);
+  assert.equal(final.progress.suggested.level, 9002);
+  assert.equal(final.progress.label, '2/3 cleared');
+  assert.equal(data.get('zillions_save'), 'campaign');
+  localStorage.setItem = () => { throw Error('quota'); };
+  assert.equal(result(true).progress, undefined);
+  assert.equal(soloRecord(map, 'brutal').plays, 3);
+});
+
+test('a solo record cannot leak into the duel or battle rules that share the same map row', t => {
+  const data = storage(t);
+  for (const map of customMapCatalog().filter(map => map.rulesets)) {
+    const key = 'zillions:record:' + map.id + ':normal';
+    data.set(key, JSON.stringify({ plays: 1, best: 4, cleared: true }));
+    assert.equal(soloProgress(map, 'normal').label, '1/1 cleared');
+    const alternate = { ...map, ...map.rulesets[1] };
+    assert.equal(soloRecord(alternate, 'normal'), null);
+    assert.equal(soloProgress(alternate, 'normal'), null);
+    data.set(key, JSON.stringify({ plays: -1, best: 4, cleared: 'yes' }));
+    assert.equal(soloRecord(map, 'normal'), null);
+  }
 });

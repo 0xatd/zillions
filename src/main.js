@@ -643,7 +643,7 @@ class App {
       onCustomPlay: (map) => this.playArcadeMap(map),
       onContinueSolo: map => this._continueSolo(map),
       canSaveSolo: () => !!this._soloSession,
-      onNextScenario: () => this._nextScenario(),
+      onNextScenario: action => this._nextScenario(action),
       onLocalLobby: (map, slots) => this.openLocalLobby(map, slots),
       onHostSlot: (seat, slot) => this._setHostSlot(seat, slot),
       onChatSend: (text) => this._sendLobbyChat(text),
@@ -2940,7 +2940,7 @@ class App {
     if (game && !game.over) {
       const diff = game.diffKey || 'normal';
       // A rematch bypasses setup. Restart from Pause must retain its bots too.
-      const lineup = this._customBattle && game.heroSetups.length > 1 ? structuredClone(game.heroSetups) : null;
+      const lineup = this._customBattle && (this._soloSession || game.heroSetups.length > 1) ? structuredClone(game.heroSetups) : null;
       const hero = lineup?.[0].k || this.ui.selectedHero;
       const mode = game.mode;
       const level = game.levelId;
@@ -3541,7 +3541,8 @@ class App {
       if (hostMatch) await this._launchHostMatch(difficulty, hero, mode);
       else {
         const map = this._isCustomBattle() && !this.mpRole && !this.lobby?.game && !this._shareLobby
-          && !localLineup && (!this.ui._localHostSetup || this._gameLineup(hero).length === 1)
+          && (!localLineup || (localLineup.length === 1 && !localLineup[0].computer))
+          && (!this.ui._localHostSetup || this._gameLineup(hero).length === 1)
           && localScenario(this.ui.selectedLevel, mode);
         const save = map && soloSave(map);
         if (save && !window.confirm(`Start ${map.name} over? This replaces its unfinished solo run on this device.`)) {
@@ -7274,16 +7275,29 @@ class App {
     return this._requestShareInvite();
   }
 
-  _nextScenario() {
-    const next = this._endExtras?.solo?.next;
-    if (this._startLock || this.ui._lastScreen !== 'results' || !this.game?.over || this.netMode || !next) return;
+  _nextScenario(action = 'next') {
+    const solo = this._endExtras?.solo;
     const previous = this.game;
+    if (this._startLock || this.ui._lastScreen !== 'results' || !previous?.over || !solo
+        || !this._customBattle || this.netMode || this.mpRole || this.onlineMode || this._shareLobby
+        || this.lobby?.game || this.replay || this._seedRun || previous.heroSetups?.length !== 1
+        || solo.map.id !== localScenario(previous.levelId, previous.mode)?.id) return;
+    const target = action === 'retry' ? solo.map : action === 'browse' ? solo.progress?.suggested : solo.next;
+    if (!target) return;
     this._leaveSoloMatch('custom');
-    this.ui.selectScenario(next);
+    this.ui.selectScenario(target);
     this.ui.preselectHero(previous.heroKeys[0]);
+    this.ui.selectedCulture = previous.culture;
+    if (this.ui.selectedDiff !== previous.diffKey) this.ui._chooseDifficulty(previous.diffKey);
     this.ui._showScreen('custom');
     this._renderCustomBrowser();
-    return this.playArcadeMap(next);
+    // A different collection is a suggestion. Another tab may also have
+    // saved the target since the outcome was shown. Let the player choose.
+    if (action === 'browse' || (action === 'next' && solo.nextSaved) || soloSave(target)) {
+      this.ui.browseScenario(target);
+      return;
+    }
+    return this.playArcadeMap({ ...target, localLineup: structuredClone(previous.heroSetups) });
   }
 
   playArcadeMap(map) {

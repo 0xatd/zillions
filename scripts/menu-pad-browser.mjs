@@ -112,6 +112,7 @@ try {
   await edges(A);
   await page.waitForFunction(() => __app.game?.levelId === 9002 && !__app._startLock && !__app._preparingBattlefield && !__app._loadingZoom);
   await page.evaluate(() => { __app.game._gameOver(false); __app._consumeEvents(); __app.ui.pollMenuPad(); });
+  assert.equal((await edges(down))[1], 'b-solo-retry', 'a loss defaults to Retry, not Skip');
   await edges(B);
   await page.locator('#screen-custom').waitFor();
   await edges(B);

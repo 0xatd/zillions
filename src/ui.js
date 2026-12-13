@@ -17,7 +17,8 @@ import { LANE_DUEL_ID, LANE_TEST_ID } from './lane-test.js';
 import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit, normalizeHostSlots, siegeLobbySides } from './lobby-computers.js';
 import { customMapCatalog, roomMapName, scenarioBrief, scriptedOpponent } from './custom-map-catalog.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
-import { soloRecord, soloSummaries } from './local-scenarios.js';
+import { lastSoloDifficulty, soloProgress, soloRecord, soloSummaries } from './local-scenarios.js';
+import { soloRoutePanel, soloRouteActions } from './solo-route.js';
 import { trialProgress } from './scenario-journey.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
 import { expansionRadius } from './castle-expansions.js';
@@ -1017,7 +1018,7 @@ export class UI {
     }
     this._syncCustomPicks();
     this._refreshMatchOptions();
-    if (this._lastScreen === 'custom') this._refreshMapRecords();
+    if (this._lastScreen === 'custom') this._renderCustomRows();
     this.cb.onDifficultyPick?.(key);
   }
 
@@ -1159,6 +1160,23 @@ export class UI {
       this._selectedArcadeMap = maps.find(m => m.id === last) || maps.find(m => m.id === 'campaign-1');
     }
     this._renderCustomRows();
+    if (!this._mapListSize && typeof ResizeObserver === 'function') {
+      // Rotating a phone can turn a visible trial into a selection far down
+      // the list. Keep the row beside its details without scrolling the page.
+      const box = this.root.querySelector('#cu-list');
+      this._mapListSize = new ResizeObserver(() => {
+        const selected = box.querySelector('.selected');
+        if (!selected?.getClientRects().length) return;
+        const scroller = box.scrollHeight > box.clientHeight ? box : box.closest('.custom-list-panel');
+        if (scroller.scrollHeight <= scroller.clientHeight) return;
+        const row = selected.getBoundingClientRect();
+        const top = row.top - scroller.getBoundingClientRect().top;
+        if (top < 0 || top + row.height > scroller.clientHeight) {
+          scroller.scrollTop += top - (scroller.clientHeight - row.height) / 2;
+        }
+      });
+      this._mapListSize.observe(box.closest('.custom-list-panel'));
+    }
   }
 
   setPlayersOnline(count) {
@@ -1220,11 +1238,21 @@ export class UI {
     }
   }
 
+  lastScenarioDifficulty() {
+    return lastSoloDifficulty(this.selectedLobbyMap());
+  }
+
   _refreshMapRecords() {
     const map = this.selectedLobbyMap();
     const line = this.root.querySelector('#cu-record');
     if (!line || !map) return;
-    const record = soloRecord(map, this.selectedDiff);
+    const progress = soloProgress(map, this.selectedDiff);
+    if (progress) {
+      line.insertAdjacentHTML('afterend', soloRoutePanel(progress, escapeHtml));
+      const suggestion = this.root.querySelector('#cu-suggested');
+      if (suggestion) suggestion.onclick = () => this.browseScenario(progress.suggested);
+    }
+    const record = progress?.current.record;
     line.hidden = !record;
     if (!record) return;
     const label = map.mode === 'survival' ? 'Best threat ' + record.best : record.cleared ? 'Cleared' : 'Uncleared';
@@ -1239,6 +1267,16 @@ export class UI {
     this._setCustomFilter('all');
     this._selectedArcadeMap = map;
     if (map.rulesets) (this._pickedMapRules ||= {})[map.id] = map.rulesets[0].key;
+  }
+
+  browseScenario(map) {
+    this.selectScenario(map);
+    this._setCustomFilter(map.route.key);
+    this._renderCustomRows();
+    const selected = this.root.querySelector('#cu-list .selected');
+    selected?.focus({ preventScroll: true });
+    selected?.scrollIntoView({ block: 'nearest' });
+    this.root.querySelector('#cu-detail').scrollTop = 0;
   }
 
   selectLongSiege() {
@@ -1305,7 +1343,11 @@ export class UI {
       const route = map.route;
       const routeLabel = route ? `${route.title}${route.total > 1 ? ' ' + route.number + '/' + route.total : ''}` : this._modeLabel(map.mode,map.level);
       const saved = this._soloSaves?.some(save => save.map.id === map.id);
-      row.innerHTML = `<span class="custom-map-icon" aria-hidden="true"><canvas width="48" height="48"></canvas></span><span><b>${escapeHtml(map.name)}</b><small>${routeLabel} · ${saved ? 'Saved here' : escapeHtml(route?.role || map.rules || '')}</small></span><span class="custom-player-count" aria-label="Players ${map.players}">${map.players}</span>`;
+      const record = soloRecord(map, this.selectedDiff);
+      const status = saved ? 'Saved here' : record && map.mode === 'survival' ? 'Best threat ' + record.best
+        : record?.cleared ? 'Cleared' : record ? 'Retry' : '';
+      row.classList.toggle('solo-played', !!status);
+      row.innerHTML = `<span class="custom-map-icon" aria-hidden="true"><canvas width="48" height="48"></canvas></span><span><b>${escapeHtml(map.name)}</b><small>${routeLabel} · ${escapeHtml(status || route?.role || map.rules || '')}</small></span><span class="custom-player-count" aria-label="Players ${map.players}">${map.players}</span>`;
       row.setAttribute('aria-pressed', String(map.id === this._selectedArcadeMap?.id));
       row.onclick = () => { this._selectedArcadeMap = map; this._renderCustomRows(); box.querySelector('.selected')?.focus({preventScroll:true}); };
       box.appendChild(row);
@@ -5768,7 +5810,8 @@ export class UI {
     const dailyLine = extra?.dailyLine || (standing ? formatDailyStanding(standing) : '');
     const rivals=mode==='battle-or-ally' && game?.castleRelations;
     const draw=rivals && !game.castleRelations.alive;
-    const next = extra?.solo?.next;
+    const solo = extra?.solo;
+    const next = solo?.next;
     const outposts = lv.laneTest && !lv.conquest;
     const chambers = labyrinth && game && trialProgress(game);
     const defense = lv.laneDuel ? 'rival Keep' : 'East Outpost';
@@ -5828,6 +5871,7 @@ export class UI {
           <div><strong>${stats.troopsLost ?? '—'}</strong><span>Troops lost</span></div>
           <div><strong>${stats.lost || 0}</strong><span>Structures lost</span></div>`}
         </div>
+        ${solo ? soloRoutePanel(solo.progress, escapeHtml, true) : ''}
         <details class="battle-report"><summary>Battle report</summary>
         ${bots ? `
           <ul class="bot-results">
@@ -5859,14 +5903,14 @@ export class UI {
         ${daily && extra?.dailyGuest && !extra?.seedRun ? `<div class="endactions"><button class="startbtn primary" id="b-daily-save" type="button">Sign in with Google</button></div>
           <form id="b-daily-email" class="email-login"><label for="daily-email">Or sign in with email</label><input id="daily-email" type="email" placeholder="you@example.com" required><button class="menubtn" type="submit">Email me a sign-in link</button></form>` : ''}
         ${invite ? '<p class="tagline">' + (invite === 'host' ? 'Reopen this invite and wait for your friends to ready up.' : 'Play again to join the host when they reopen this invite.') + '</p>' : ''}
-        <div class="endactions${rematch ? ' siege-rematch' : ''}">
-          ${next ? `<button class="startbtn primary" id="b-next-scenario" type="button">Next · ${escapeHtml(next.name)}</button>` : ''}
+        <div class="endactions${rematch ? ' siege-rematch' : ''}${solo ? ' solo-actions' : ''}">
           ${invite ? '<button class="startbtn primary" id="b-invite-rematch" type="button">Play again</button>' : ''}
           ${rematch ? '<button class="startbtn primary" id="b-siege-rematch" type="button">Rematch</button>' : ''}
           ${harder ? `<button class="startbtn" id="b-siege-harder" type="button">Try ${DIFFICULTY[harder].label}</button>` : ''}
+          ${soloRouteActions(solo, won, rematch, escapeHtml)}
           ${!extra?.customBattle && !won && mode === 'campaign' && this.cb.canRetry?.(game) ? '<button class="startbtn" id="b-retry">Retry mission</button>' : ''}
           ${Array.isArray(game?.inputLog) ? '<button class="startbtn" id="b-share-replay" type="button">Share replay</button>' : ''}
-          <button class="startbtn primary" id="b-restart">${extra?.customBattle ? 'Back' : daily ? 'Back to title' : mode === 'campaign' ? 'Back' : won ? 'Continue' : 'Try again'}</button>
+          <button class="startbtn${solo ? '' : ' primary'}" id="b-restart">${extra?.customBattle ? 'Back' : daily ? 'Back to title' : mode === 'campaign' ? 'Back' : won ? 'Continue' : 'Try again'}</button>
         </div>
         <p id="replay-share-note" class="tagline hidden"></p>
       </div>`;
@@ -5899,9 +5943,14 @@ export class UI {
       };
     }
     if (rematch) {
-      ov.querySelector('#b-siege-rematch').onclick = () => this.cb.onRematchSiege();
+      ov.querySelector('#b-siege-rematch').onclick = solo
+        ? () => this.cb.onNextScenario?.('retry') : () => this.cb.onRematchSiege();
       if (harder) ov.querySelector('#b-siege-harder').onclick = () => this.cb.onRematchSiege(harder);
     }
+    const retrySolo = ov.querySelector('#b-solo-retry');
+    if (retrySolo) retrySolo.onclick = () => this.cb.onNextScenario?.('retry');
+    const browse = ov.querySelector('#b-browse-route');
+    if (browse) browse.onclick = () => this.cb.onNextScenario?.('browse');
     const save = ov.querySelector('#b-daily-save');
     if (save) save.onclick = async () => {
       save.disabled = true;
