@@ -10,6 +10,7 @@ import { moth } from './moth.js';
 import { salamander } from './salamander.js';
 import { cavalier } from './cavalier.js';
 import { weaver } from './weaver.js';
+import { hart } from './hart.js';
 
 export const captains = {
   sniper: ranger,
@@ -24,4 +25,5 @@ export const captains = {
   kesh: salamander,
   alexander: cavalier,
   danny: weaver,
+  tynor: hart,
 };
