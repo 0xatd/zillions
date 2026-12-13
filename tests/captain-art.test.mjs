@@ -234,3 +234,24 @@ test('Earned traits wind silk, kindle scales and light the paired blades until s
   assert.ok(part(raven,'sharp_quill').scale.x < .02);
   dispose(raven.node);
 });
+
+test('Alexander sights along his focus and releases his other hand to throw', () => {
+  const model=briarfordUnit({hero:true,key:'alexander'});
+  for(const input of [{}, {move:.8,phase:.58}, {charge:1}, {channel:1}, {recovery:.53}]) {
+    model.pose(input);
+    const rest=part(model,'weapon').localToWorld(new THREE.Vector3(.044,-.006,.447));
+    assert.ok(rest.distanceTo(point(model,'hand_l')) < 1e-6);
+    if(input.charge || input.channel) {
+      const eye=point(model,'eye_r'), sight=point(model,'glass_sight');
+      assert.ok(eye.z < sight.z);
+      assert.ok(Math.hypot(eye.x-sight.x,eye.y-sight.y) < .001);
+    }
+  }
+  model.pose({skill:'grenade',cast:.69});
+  const rest=part(model,'weapon').localToWorld(new THREE.Vector3(.044,-.006,.447));
+  assert.ok(rest.distanceTo(point(model,'hand_l')) > .49);
+  assert.ok(part(model,'kickback_charge').scale.x > .7);
+  model.pose({skill:'grenade',cast:.53});
+  assert.ok(part(model,'kickback_charge').scale.x < .1);
+  dispose(model.node);
+});
