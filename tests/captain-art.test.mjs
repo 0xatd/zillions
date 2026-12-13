@@ -95,3 +95,33 @@ test('A spell, a shield plant and a sword hit lead from their corresponding join
   assert.ok(point(guard,'socket_muzzle').x < -.46);
   dispose(guard.node);
 });
+
+test('Rowan spreads the boughs, Iska raises a blizzard and casts from moving ice', () => {
+  const dryad=briarfordUnit({hero:true,key:'rowan'});
+  const blossom=part(dryad,'branch_l').getObjectByName('bloom');
+  const size=blossom.scale.x;
+  dryad.pose({cast:.54,skill:'thorn_seed'});
+  const seed=point(dryad,'socket_muzzle');
+  dryad.pose({cast:.54,skill:'wild_bloom'});
+  assert.ok(point(dryad,'socket_muzzle').x < seed.x - .47);
+  assert.ok(blossom.scale.x > size * 1.4);
+  dryad.pose({cast:.54,skill:'heartwood'});
+  assert.ok(point(dryad,'socket_ability').y > 1.71);
+  dispose(dryad.node);
+
+  const queen=briarfordUnit({hero:true,key:'iska'});
+  const braid=part(queen,'rear_plait'),floe=part(queen,'ice_floe');
+  const relaxed=braid.rotation.x;
+  queen.pose({move:1,phase:.47,time:1.1});
+  assert.ok(braid.rotation.x > relaxed+.27);
+  assert.ok(floe.rotation.y > .32);
+  queen.pose({cast:.54,skill:'rime_lance'});
+  assert.ok(point(queen,'socket_muzzle').z > 1.21);
+  queen.pose({cast:.54,skill:'ice_break'});
+  const smash=point(queen,'socket_ability');
+  queen.pose({cast:.54,skill:'whiteout'});
+  assert.ok(point(queen,'socket_ability').y > smash.y + .45);
+  queen.pose({down:1});
+  assert.ok(floe.scale.x < .01);
+  dispose(queen.node);
+});
