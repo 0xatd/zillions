@@ -82,3 +82,23 @@
   #ui:has(#scenario-orders) #toasts { top:158px; }
   #ui:has(#scenario-orders) #bossbar { top:150px; }
 }
+@media (min-width:500px) and (max-height:500px) {
+  #ui:has(#scenario-orders:not([data-route="outpost"])):has(#combat-locations.hidden) {
+    & :is(#toasts,#messages) {
+      left:8px; right:auto; top:90px; bottom:auto; width:calc(50vw - 54px);
+    }
+    & :is(.toast,.msg) { padding:4px 7px; font-size:14px; line-height:1.2; }
+    & #toasts:not(:empty) ~ #messages { visibility:hidden; }
+  }
+}
+@media (min-width:500px) and (max-width:760px) and (max-height:360px) {
+  /* On short phones the extra selection row hides the hero at spawn.
+     Keep Follow on the hero row and retain the full spell hit areas. */
+  #ui:has(#scenario-orders:not([data-route="outpost"])) #command-deck.armored-console:has(#selection-card.hidden) {
+    padding-block:3px;
+    & #actionbar { grid-template-rows:auto; }
+    & .commandtop { position:absolute; top:3px; right:88px; z-index:1; }
+    & #battle-selection-summary { display:none; }
+    & .hpinfo { padding-right:90px; }
+  }
+}

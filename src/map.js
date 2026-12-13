@@ -448,9 +448,11 @@ export class GameMap extends TerrainField {
     const rooms = this.labyrinthLayout.rooms;
     const bridge = rooms[2], reliquary = rooms[3], cells = rooms[5];
     const gallery = rooms[6], gate = rooms[7], throne = rooms[8], start = rooms[0];
-    // Last Lantern: a tall blue beacon visible from the first junction.
-    addPillar(start.x, start.z + 3, stone, 5.5);
-    addBox(start.x, start.z + 3, 1.3, 0.35, 1.3, blue, 5.4);
+    // Frame the spawn opposite the gold flag. A pillar directly south
+    // of the Last Lantern hides the hero from the opening camera.
+    const lampX = start.x - 3.5, lampZ = start.z + 2.5;
+    addPillar(lampX, lampZ, stone, 5.5);
+    addBox(lampX, lampZ, 1.3, 0.35, 1.3, blue, 5.4);
     // Ash Bridge rails and broken pylons frame a narrow defense lane.
     for (const dx of [-10, -5, 0, 5, 10]) for (const dz of [-4.8, 4.8]) addPillar(bridge.x + dx, bridge.z + dz, stone, 2.2);
     // The Reliquary is a ring of red-lit monoliths.

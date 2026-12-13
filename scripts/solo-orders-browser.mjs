@@ -56,9 +56,15 @@ try {
   assert.equal(await buttons.count(), 2);
   assert.deepEqual(await orders(), []);
   await shot('fork');
-  for (const [width,height] of [[320,568],[667,375],[1024,650],[390,844]]) {
+  for (const [width,height] of [[320,568],[568,320],[667,375],[1024,650],[390,844]]) {
     await page.setViewportSize({width,height});
-    await page.waitForTimeout(150);
+    await page.waitForFunction(() => {
+      const { game, camera, focus } = __app;
+      const { x, z } = game.hero;
+      const hero = focus.clone().set(x, game.map.groundY(x, z) + .8, z).project(camera);
+      const deck = document.querySelector('#command-deck').getBoundingClientRect();
+      return (1 - hero.y) * innerHeight / 2 + 12 < deck.top;
+    }, null, { timeout: 12000 });
     await shot('fork-' + width);
     assert.ok(await buttons.evaluateAll(nodes => nodes.every(button => {
       const b = button.getBoundingClientRect();

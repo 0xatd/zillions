@@ -2347,6 +2347,12 @@ class App {
           || (this.game.level.castleFlagship && castleClaimNotes[s.referenceId]?.[0]) || s.name || `SITE ${i + 1}`,
         caption: sanctuary ? 'Sanctuary' : this.game.soloCastleExpansion ? 'Base site' : 'Founding site',
       });
+      if (sanctuary && beacon.label) {
+        // Center the sanctuary name over the clearing, away from the minimap.
+        beacon.label.position.x = 0;
+        beacon.label.position.z = 1.6;
+        beacon.label.scale.multiplyScalar(.82);
+      }
       beacon.group.position.set(s.x, this.map.groundY(s.x, s.z), s.z);
       beacon.groundAt = (x, z) => this.map.groundY(s.x + x, s.z + z) - beacon.group.position.y;
       for (const path of s.switchbacks || []) {
