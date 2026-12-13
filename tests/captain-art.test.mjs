@@ -410,6 +410,18 @@ test('Torren guards first and slams the bell rim to floor height on delayed impa
   const bell=point(ram,'socket_muzzle');
   assert.ok(bell.z > 1.29 && bell.y > 0 && bell.y < .081);
   assert.ok(point(ram,'socket_ability').x > .66);
+  const cup=part(ram,'bell');
+  for(const phase of [0,.17,.49,.62,.81]) {
+    ram.pose({move:1,phase,cast:.56,skill:'bell_quake_impact'});
+    assert.ok(part(ram,'forearm_r').scale.y<1.01);
+    assert.ok(part(ram,'forearm_l').scale.y<1.01);
+    const lip=cup.localToWorld(new THREE.Vector3(0,.305,0));
+    assert.ok(lip.y>=0 && lip.y<.014,'the actual bell lip meets the floor');
+    for(const surface of ram.node.children.filter(node=>node.isMesh)){
+      const positions=surface.geometry.attributes.position.array;
+      for(let i=1;i<positions.length;i+=3) assert.ok(positions[i]>-.001);
+    }
+  }
   dispose(ram.node);
 });
 

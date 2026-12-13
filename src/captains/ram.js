@@ -15,18 +15,18 @@ function horns({head,paint}) {
     const root=joint(head,s<0?'horn_r':'horn_l');
     const {metal}=paint(root);
     const coil=[];
-    for(let i=0;i<=34;i++) {
-      const t=i/34, a=Math.PI-t*TAU*1.362;
+    for(let i=0;i<=36;i++) {
+      const t=i/36, a=Math.PI-t*TAU*1.382;
       const radius=.37-.251*t;
       const x=s*(.463+.126*t+Math.cos(a)*radius);
       const y=.077-.149*t+Math.sin(a)*radius;
       const z=-.146+.089*Math.sin(a*.52)+.553*ease(.053,.916,t);
-      const w=(.184-.041*t-.132*t*t)*(i%2?.92:1.028);
-      const color = i===34?gold:t>.79?(i%2?bronze:gold):(i%2?umber:bronze);
+      const w=(.191-.047*t-.136*t*t)*(i%2?.899:1.036);
+      const color = i===36?gold:t>.813?(i%2?bronze:gold):(i%2?0x452625:0x935026);
       coil.push([x,y,z,w,w*.972,color]);
     }
     metal.tube(bronze,coil,7,{axis:[0,0,1],warp(p,a,i,j){
-      p[3]=shade(p[3],(j%3===1?.695:1.162)+.134*Math.sin(a));
+      p[3]=shade(p[3],(j%3===1?.692:1.173)+.161*Math.sin(a)+.118*Math.cos(3.41*i+.467*j));
     }});
   }
 }
@@ -34,19 +34,19 @@ function horns({head,paint}) {
 function face(rig) {
   const {head,paint,before}=rig;
   const {cloth}=paint(head);
-  const pink=0xa2665b;
+  const pink=0x885848;
   cloth.stack(fleece,[
     [-.279,.12,.151,.026,0,shadow],[-.205,.23,.211,.014],
     [-.101,.303,.24,-.002],[.028,.317,.257],[.109,.297,.265,.011,0,parchment],
     [.239,.261,.234,-.02],[.311,.187,.19,-.024,0,ivory],
-  ],12);
+  ],12,{caps:false});
   // The long bridge and overlapping lower jaw are shaped independently so
   // the mouth can open when the horns lower and the charge begins.
   cloth.stack(parchment,[
     [-.14,.116,.079,.351,0,shadow],[-.112,.164,.113,.331],
-    [-.039,.151,.133,.326],[.061,.122,.156,.287],
+    [-.039,.153,.136,.326],[.061,.121,.151,.286,0,fleece],
     [.146,.106,.123,.231],[.198,.085,.096,.191,0,ivory],
-  ],10);
+  ],10,{caps:false});
   cloth.stack(pink,[
     [-.059,.044,.03,.458,0,umber],[-.031,.106,.058,.437],
     [.016,.124,.049,.426],[.042,.076,.031,.406,0,shadow],
@@ -56,19 +56,32 @@ function face(rig) {
   lower.cloth.stack(parchment,[[-.147,.096,.081,.059,0,shadow],[-.079,.167,.134,.086],
     [-.023,.174,.146,.091],[.008,.129,.137,.085,0,umber]],9);
   for(const s of sides){
-    cloth.oval(ink,s*.063,.002,.467,.042,.022,.021,6,3);
+    cloth.oval(ink,s*.063,-.002,.466,.038,.023,.024,6,3);
     cloth.tube(shadow,[[0,-.032,.49,.007],[0,-.084,.476,.007],
       [s*.061,-.121,.441,.011],[s*.131,-.131,.392,.004]],4);
     const eye=joint(head,s<0?'eye_r':'eye_l',s*.168,.061,.265,0,s*.623,s*.149);
     const iris=paint(eye);
     iris.cloth.oval(umber,0,0,0,.089,.061,.036,7,3);
     iris.cloth.oval(amber,0,-.002,.027,.059,.041,.032,7,3);
-    iris.cloth.oval(ink,-s*.003,.002,.056,.037,.019,.011,6,3);
+    iris.cloth.oval(ink,-s*.003,.002,.056,.041,.014,.012,6,3);
     iris.light.oval(ivory,-.008,.013,.069,.009,.009,.005,5,3);
-    before.push(({time,hurt,down,reduced})=>{
+    iris.cloth.tube(shadow,[[-s*.073,.009,.027,.006],[-s*.021,.029,.059,.012],
+      [s*.034,.038,.052,.011],[s*.085,.014,.023,.003]],4,{caps:false});
+    const ear=joint(head,s<0?'ear_r':'ear_l',s*.219,-.082,-.049);
+    const shell=paint(ear).cloth;
+    shell.tube(parchment,[[0,.043,0,.069,.033,fleece],[s*.112,.014,-.044,.091,.039],
+      [s*.213,-.031,-.037,.077,.026,ivory],[s*.263,-.075,.046,.007,.01,fleece]],4,
+      {axis:[0,1,0],caps:false});
+    shell.facet(pink,[[s*.05,.043,.019],[s*.143,.076,.002],[s*.229,-.042,.006],[s*.13,-.037,.001]],
+      [s*.127,.011,.009,fleece]);
+    before.push(({time,hurt,down,wind,spell,reduced,motion,walk})=>{
       const blink=Math.max(0,1-Math.abs((time+1.07)%3.72-.124)/.112);
-      eye.scale.y=Math.max(.047,1-(reduced?0:blink)-.47*hurt-.961*down);
+      eye.scale.y=Math.max(.047,.971-(reduced?0:blink)-.47*hurt-.961*down-.161*wind-.093*spell);
+      ear.rotation.z=s*(.116*walk+.112*motion*Math.sin(time*3.1+s)-.34*hurt-.21*down);
+      ear.rotation.y=-s*(.143*wind+.213*spell);
     });
+    cloth.tube(fleece,[[s*.081,.047,.348,.012],[s*.143,.003,.293,.019],
+      [s*.196,.011,.256,.014],[s*.231,.039,.218,.007]],4,{caps:false});
     lock(cloth,ivory,[[s*.071,.103,.332,.026],[s*.126,.123,.311,.048],
       [s*.204,.158,.267,.062],[s*.284,.161,.178,.046],[s*.347,.137,.074,.019]]);
     for(let i=0;i<4;i++) {
@@ -76,14 +89,14 @@ function face(rig) {
       lock(cloth,i%2?ivory:parchment,[
         [s*(.134+w),.031,.233-w*.713,.041],[s*(.167+w),-.099+.011*i,.264-w*.924,.083],
         [s*(.171+w),-.144,.24-w*.94,.061],[s*(.201+w),-.211-.047*Math.sin(i*2.4),.255-w*.847,.011],
-      ]);
+      ],{caps:false});
     }
     for(let i=0;i<3;i++) {
       const x=.046*i, q=i*.031;
       lock(lower.cloth,i===1?parchment:ivory,[
         [s*x,-.034,.143,.061],[s*(x+.041),-.108,.169-q,.061],
-        [s*(x+.013),-.174+.016*i,.137-q,.041],[s*(x+.052),-.211+.017*i,.16-q,.004],
-      ]);
+        [s*(x+.013),-.187+.016*i,.137-q,.041],[s*(x+.052),-.246+.015*i,.16-q,.004],
+      ],{caps:false});
     }
   }
   for(let i=-3;i<=3;i++){
@@ -93,7 +106,7 @@ function face(rig) {
       [x+.017,.318+z-t*.031,.047,.112],[x*.886,.254+z,-.156,.098],
       [x*.913+.028,.092,-.239+z,.116],[x-.017,-.087,-.289,.095],
       [x*1.22,-.193+z,-.315,.009],
-    ]);
+    ],{caps:false});
   }
   for(let i=-2;i<=2;i++) {
     const x=i*.076;
@@ -101,10 +114,19 @@ function face(rig) {
       [x,.224,.159,.062],[x-.061,.293,.179,.069],
       [x-.04,.349+.027*Math.sin(i*3.761),.092,.064],
       [x+.043,.34,.119,.042],[x+.069,.304,.153,.009],
-    ]);
+    ],{caps:false});
   }
-  before.push(({spell,skill,wind,hurt,surge,time,motion})=>{
+  for(const s of sides) {
+    lock(cloth,fleece,[[s*.139,-.042,.229,.039],[s*.192,-.093,.257,.042],
+      [s*.193,-.166,.26,.037],[s*.139,-.208,.267,.024],[s*.156,-.247,.256,.007]],{caps:false});
+    lock(cloth,parchment,[[s*.159,.014,-.236,.071],[s*.244,-.132,-.244,.068],
+      [s*.221,-.206,-.247,.054],[s*.303,-.234,-.229,.008]],{caps:false});
+  }
+  const tufts=fabricJoint(jaw,'fleece_tip',0,-.104,.084);
+  lower.bend={child:tufts,weight:(_,y)=>ease(.066,.239,-y)};
+  before.push(({spell,skill,wind,hurt,surge,time,motion,walk,step})=>{
     const shout=(skill==='horn_rush'?1:.38)*spell;
+    tufts.rotation.set(.201*step-.229*surge+.102*Math.cos(time*3.01)*motion,.069*wind,.193*walk);
     jaw.rotation.x=.057+.042*Math.sin(time*2.66)*motion+.276*shout+.091*wind+.14*hurt+.066*surge;
   });
   horns(rig);
@@ -122,10 +144,10 @@ function hooves({pair,paint,build}) {
     });
     lower.metal.stack(bronze,[[-.268,.141],[-.247,.146,undefined,0,0,gold],[-.217,.145]],8);
     gem(lower.metal,gold,0,-.111,.164,.059,.133,.028,5);
-    lower.metal.stack(umber,[[-build.shin-.059,.139,undefined,0,0,bronze],[-build.shin-.021,.151],
-      [-build.shin+.004,.146]],8);
-    lower.cloth.stack(fleece,[[-build.shin-.031,.152],[-.296,.147],[-.233,.119,undefined,0,0,shadow]],9,{
-      warp(p,a,i,j){if(i===0&&j%2===0)p[1]-=.021;},
+    lower.metal.stack(umber,[[-build.shin-.038,.124,undefined,0,0,bronze],[-build.shin-.014,.13],
+      [-build.shin+.012,.133]],8);
+    lower.cloth.stack(fleece,[[-build.shin-.024,.129],[-.296,.142],[-.233,.119,undefined,0,0,shadow]],9,{
+      warp(p,a,i,j){if(i===0&&j%2===0)p[1]-=.016;},
     });
     hoof.cloth.stack(umber,[[-build.ankle,.116,.114,-.043],[-.041,.137,.119,-.021],[.04,.098,.093,-.013]],8);
     for(const k of sides) {
@@ -159,19 +181,24 @@ function armor(rig) {
       [s*.223,.02,.136,.031],[s*.252,.021,.094,.013]],5);
   }
   spaulders(rig,{plate:steel,border:gold,liner:bronze,width:1.234,layers:1,point:.058});
-  cloak(rig,{fabric:robe,border:gold,width:.681,length:.996,split:.035,
+  const mantle=cloak(rig,{fabric:robe,border:gold,width:.681,length:.996,split:.035,
     ornament({metal},point) {
       for(const s of sides){
         const at=(u,t,z,c)=>[...point(u*s,t,z),c];
-        metal.facet(gold,[
-          at(.086,.446,.036,gold),at(.337,.234,.026,sun),at(.64,.298,.019,gold),
-          at(.554,.467,.026,bronze),at(.344,.424,.021,gold),at(.44,.342,.026,sun),
-          at(.317,.312,.032,gold),at(.222,.481,.021,bronze),
-        ],at(.256,.376,.061,gold));
-        metal.facet(gold,[at(0,.486,.029,gold),at(.198,.504,.031,bronze),
-          at(.119,.674,.031,gold),at(0,.761,.043,sun)],at(.081,.589,.076,gold));
+        // Repeat the horns of the shield on the moving folds. The light
+        // strand follows the ridge of each embroidered turn.
+        const curl=[];
+        for(let i=0;i<=12;i++){
+          const t=i/12, a=3.31-TAU*1.014*t, r=.268-.185*t, w=.068-.053*t;
+          curl.push([-1,0,1].map(u=>at(.29+(r+w*u)*Math.cos(a),
+            .463-.817*(r+w*u)*Math.sin(a),u?.041:.063,u>0?bronze:u<0?gold:sun)));
+        }
+        metal.patch(gold,curl,{flip:s<0});
+        metal.facet(gold,[at(0,.432,.044,gold),at(.147,.469,.039,bronze),
+          at(.119,.638,.048,gold),at(0,.744,.043,sun)],at(.046,.569,.071,gold));
       }
     }});
+  mantle.position.z-=.053;
 }
 
 function shield({left,paint,livery}) {
@@ -182,6 +209,14 @@ function shield({left,paint,livery}) {
     const a=TAU*i/16;
     return [r*Math.cos(a),r*Math.sin(a),z,i%2?shade(c,.856):c];
   });
+  // A backing and bent handle bridge the gap between rim and fist.
+  cloth.patch(umber,[row(.004,-.013,iron),row(.175,-.041,umber),row(.315,-.066,bronze)],{closed:true});
+  const grip=paint(left.hand);
+  grip.cloth.stack(umber,[[-.175,.049],[.178,.049]],6,{caps:false});
+  for(const s of sides) {
+    grip.metal.tube(bronze,[[0,s*.163,0,.051],[0,s*.188,.029,.054],
+      [0,s*.167,.124,.052]],4,{caps:false});
+  }
   metal.patch(bronze,[
     row(.314,-.066,umber),row(.472,-.036,bronze),row(.508,0,gold),
     row(.504,.068,gold),row(.462,.086,bronze),row(.412,.084,gold),
@@ -192,9 +227,11 @@ function shield({left,paint,livery}) {
   ],{closed:true});
   for(let i=0;i<8;i++) {
     const a=TAU*i/8;
-    gem(metal,gold,Math.cos(a)*.457,Math.sin(a)*.457,.087,.029,.03,.03,4);
+    const x=Math.cos(a)*.457,y=Math.sin(a)*.457;
+    metal.facet(gold,[[x-.033,y,.085],[x,y-.034,.085],[x+.033,y,.085],[x,y+.034,.085]],
+      [x,y,.123,sun]);
   }
-  metal.oval(bronze,0,0,.107,.184,.184,.119,10,4);
+  metal.oval(bronze,0,0,.107,.184,.184,.119,8,4);
   sunburst(metal,0,0,.196,.192,{count:10,edge:gold,core:sun});
   gem(light,livery.gem,0,0,.233,.058,.079,.048,5);
   for(const s of sides) {
@@ -224,64 +261,79 @@ function bell({right,paint,before}) {
   const cast=paint(bell);
   cast.metal.stack(bronze,[[-.259,.118],[-.207,.193],[-.141,.209,undefined,0,0,gold],
     [.023,.22],[.118,.26,undefined,0,0,gold],[.147,.291,undefined,0,0,brass],
-    [.221,.309,undefined,0,0,gold],[.242,.249,undefined,0,0,bronze],
+    [.273,.309,undefined,0,0,gold],[.305,.249,undefined,0,0,bronze],
     [.059,.181,undefined,0,0,umber],[-.203,.073,undefined,0,0,ink]],10,{caps:false});
   for(let i=0;i<6;i++) {
     const a=i*TAU/6;
     const mark=joint(bell,'engraving',Math.sin(a)*.217,-.02,Math.cos(a)*.217,0,a);
-    gem(paint(mark).metal,steel,0,0,0,.079,.119,.03,4);
+    paint(mark).metal.facet(steel,[[0,-.124,.004,iron],[-.068,-.033,.013,steel],
+      [-.054,.038,.021,steel],[0,.099,.032,gold],[.054,.038,.021,steel],[.068,-.033,.013,iron]],
+      [0,-.018,.049,0x8997c6]);
   }
   const clapper=joint(bell,'clapper');
   const inset=paint(clapper);
   inset.metal.stack(iron,[[-.219,.061],[-.091,.043],[.136,.043],[.174,.074]],6);
   inset.metal.oval(sun,0,.201,0,.091,.091,.091,7,4);
   joint(bell,'socket_muzzle',0,.26,0);
-  before.push(({step,walk,strike,wind,spell,time,motion,loose})=>{
-    clapper.rotation.x=.046*Math.cos(3.18*time)*motion+.217*walk+.344*wind-.426*strike+.381*loose+.357*spell;
-    clapper.rotation.z=.21*step+.167*walk;
+  before.push(({step,walk,strike,wind,spell,time,motion,recovery,cast,skill})=>{
+    // The clapper trails the arc, then rebounds against the inside lip.
+    const contact=skill==='bell_quake_impact'?spell:0;
+    const recoil=ease(1,.916,recovery)*ease(0,.685,recovery);
+    const rattle=contact?Math.sin((.614-cast)*14.6)*ease(.681,.543,cast):0;
+    clapper.rotation.x=.046*Math.cos(3.18*time)*motion+.154*walk+.319*wind-.41*strike+
+      .228*(spell-contact)+.459*recoil*Math.cos((1-recovery)*10.12)+contact*(.268+.241*rattle);
+    clapper.rotation.z=.194*step+.148*walk+.173*wind-.139*strike;
   });
 }
 
 function posture({body,pelvis,head,left,right,before}) {
   before.push(q=>{
-    const {wind,strike,loose,step,walk,breath,skill,cast,spell,surge}=q;
+    const {step,breath,skill,cast,spell,loose}=q;
     const rush=skill==='horn_rush'?spell:0;
     const wall=skill==='iron_fleece'?spell:0;
-    const impact=skill==='bell_quake_impact'?spell*ease(.9,.61,cast):0;
-    const toll=spell-impact-rush-wall;
-    const lift=wind+.776*toll;
+    const slam=skill==='bell_quake_impact'?spell:0;
+    const toll=spell-rush-wall-slam;
+    // Keep the bell outside the curl of the horn. On the delayed slam
+    // there is a short catch at the shoulder before its rim drops.
+    const arc=ease(.393,.984,q.charge);
+    const swing=ease(0,.437,q.charge)*(1-arc)*q.weight;
+    const strike=Math.max(q.hold,arc*q.weight);
+    const catchBell=slam*ease(.37,.109,1-cast);
+    const impact=slam*ease(.096,.407,1-cast);
+    const lift=swing+.834*toll+.561*catchBell;
     const drop=strike+impact;
-    const settle=1-impact;
-    const sweep=4*lift*drop;
-    const mantle=4*lift*(1-lift)*(1-drop);
-    const twist=lift*lift;
-    const drive=step*mantle;
-    const withdraw=strike+ease(.018,.722,impact);
-    const guard=wall+.337*rush;
-    const stride=walk*(1-lift)*(1-drop)*(1-spell);
-    body.position.y-=.148*rush+.096*wall+.067*lift+.148*drop+.096*impact;
+    const steady=Math.max(lift,drop,spell);
+    const run=step*(1-steady);
+    const stride=q.walk*(1-steady);
+    const guard=wall+.283*rush;
+    const weight=.117*rush+.092*wall+.063*lift+.108*strike+.183*impact;
+    body.position.y-=weight;
     pelvis.position.y=body.position.y;
-    body.position.x+=.074*drive;
-    body.position.z+=.061*strike+.119*impact;
-    body.rotation.x*=1-.8*Math.max(drop,lift,rush,wall);
-    body.rotation.y+=-.197-.736*lift+.948*drop-.22*guard+.318*loose;
-    body.rotation.x+=.059+.09*step+.296*rush-.231*lift+.233*drop+.129*impact;
-    body.rotation.z+=.153*lift-.107*drop;
-    head.rotation.y-=.761*body.rotation.y;
-    head.position.y=.792+.061*step+.026*drop+.072*impact;
-    head.rotation.x-=.183+.063*step-.117*rush+.169*lift-.167*drop;
-    left.elbow.set(1.086,-.548,-.361);
-    right.elbow.set(-.927,-.789,-.196);
-    reach(left.hand,.576+.048*stride-.233*lift+.211*withdraw-.384*guard,
-      .93+.045*stride+.088*guard+.091*lift-.344*withdraw,
-      .54+.038*stride+.184*lift-.798*withdraw+.193*guard+.196*rush,
-      .221+.087*stride-.164*guard+.925*withdraw,.445-.54*guard+.024*withdraw-.303*lift,-.114*stride-.09*wall);
-    reach(right.hand,-.644-.051*stride-.273*lift+.375*drop+.096*loose-.014*wall-.165*sweep-.027*mantle-.038*drive,
-      .849-.066*stride+.027*breath*settle+.381*lift+.155*strike-.549*impact-.151*rush-.18*sweep-.164*mantle-.031*lift-.14*drive,
-      .434-.059*stride-.846*lift+.394*strike+.222*impact+.091*rush-.061*guard+.327*sweep+.061*mantle
-        +step*(.086+.142*mantle)*(1-drop)*(1-lift)*(1-guard),
-      .881+.084*stride+.217*drive-1.891*twist+.209*strike+.69*impact+.118*rush+.178*loose+.273*sweep,
-      -.343-.012*twist+.441*drop+.393*loose-.051*rush,.416+.52*lift-.416*drop-.08*wall);
+    body.position.y-=.037*impact;
+    body.position.x*=1-.618*steady;
+    body.position.z+=.033*strike+.138*impact;
+    body.rotation.x=body.rotation.x*(1-.84*steady)+.066+.081*run+.317*rush-.147*lift+
+      .241*drop+.196*impact;
+    body.rotation.y=body.rotation.y*(1-steady)-.177-.513*lift+.643*drop-.203*wall+.212*loose;
+    body.rotation.z=body.rotation.z*(1-.82*steady)+.093*lift-.109*drop;
+    head.rotation.y-=.815*body.rotation.y;
+    head.position.y=.795+.043*run+.029*drop+.077*impact;
+    head.rotation.x-=.122+.028*run-.312*rush+.059*lift-.056*drop-.096*step*steady;
+    // The knees turn outward to make room for a deep crouch.
+    const stance=.383+rush*.294+drop*.461;
+    right.knee.x=-stance;
+    left.knee.x=stance;
+    left.elbow.set(.786,-.481,-.79);
+    right.elbow.set(-.916,-.604,-.537);
+    reach(left.hand,.576+.048*stride-.178*lift+.199*drop-.396*guard,
+      .93+.054*stride+.068*wall-.124*rush+.064*lift-.188*drop,
+      .54+.038*stride+.121*lift-.423*drop+.241*guard+.134*rush,
+      .221+.087*stride-.164*guard+.513*drop,.445-.54*guard+.391*drop-.303*lift,-.114*stride-.09*wall);
+    reach(right.hand,-.644-.051*stride-.187*lift+.374*strike+.247*impact+.063*loose-.014*wall,
+      .849-.066*stride+.027*breath*(1-impact)+.363*lift+.125*strike-.539*impact-.101*rush-.126*loose,
+      .434-.059*stride-.383*lift+.374*strike+.191*impact+.113*rush-.038*guard+.044*run,
+      .881+.084*stride-1.252*lift+.228*strike+.69*impact+.118*rush+.179*loose,
+      -.343+.258*lift+.381*drop+.248*loose-.051*rush,.416+.815*lift-.416*drop-.08*wall-.139*loose);
   });
 }
 
