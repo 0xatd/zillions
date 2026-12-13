@@ -387,7 +387,40 @@ test('Alexander sights along his focus and releases his other hand to throw', ()
   assert.ok(part(model,'kickback_charge').scale.x > .7);
   model.pose({skill:'grenade',cast:.53});
   assert.ok(part(model,'kickback_charge').scale.x < .1);
+  assert.ok(part(model,'knuckle_l_2').rotation.y > 1);
+  model.pose({skill:'trueflight',cast:.63});
+  assert.ok(part(model,'sun_bolt').scale.x < .02);
   dispose(model.node);
+});
+
+test('Osric tips the brim without flipping the wrist and clears his face on the Meridian release', () => {
+  const actor=briarfordUnit({hero:true,key:'alexander'});
+  const hand=part(actor,'hand_l'), fore=part(actor,'forearm_l');
+  let priorHand=hand.quaternion.clone(), priorArm=fore.quaternion.clone();
+  for(let frame=0;frame<=30;frame++) {
+    const t=frame/30;
+    actor.pose({skill:'glass_sight',cast:1-t,sightUp:Math.min(1,2*t)});
+    assert.ok(priorHand.angleTo(hand.quaternion)<.56);
+    assert.ok(priorArm.angleTo(fore.quaternion)<.41);
+    if(t>.4 && t<.54) {
+      const brim=point(actor,'salute');
+      const finger=part(actor,'knuckle_l_3').localToWorld(new THREE.Vector3(-.095,0,-.038));
+      assert.ok(finger.distanceTo(brim)<.065);
+    }
+    priorHand.copy(hand.quaternion);
+    priorArm.copy(fore.quaternion);
+  }
+  const lens=part(actor,'glass_sight'), head=part(actor,'head');
+  actor.pose({channel:1});
+  const held=point(actor,'socket_muzzle');
+  for(let frame=0;frame<=10;frame++) {
+    actor.pose({skill:'meridian',recovery:1-.05*frame});
+    const rear=lens.localToWorld(new THREE.Vector3(0,-.12,0));
+    assert.ok(head.worldToLocal(rear).z>.26);
+    assert.ok(fore.scale.y<1.02);
+    if(frame===4) assert.ok(point(actor,'socket_muzzle').y>held.y+.21);
+  }
+  dispose(actor.node);
 });
 
 test('Danny releases the attack and curse crescents from opposite hands', () => {

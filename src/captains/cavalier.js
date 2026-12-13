@@ -1,21 +1,22 @@
 import * as THREE from 'three';
-import { figure, reach } from './rig.js';
+import { ease, figure, reach } from './rig.js';
 import { fabricJoint, joint, mix, shade, sides, TAU } from './sculpt.js';
 import { face, lock } from './faces.js';
 import { sleeves, tunic, boots, gloves, gem, brass, gold, sun } from './tailor.js';
 import { coatTails, sunburst } from './regalia.js';
 import { feather } from './feathers.js';
-import { loop, crystal } from './inlays.js';
+import { crystal } from './inlays.js';
 
 const hide=0x50252a, cordovan=0x81392b, ash=0x272436;
 const bordeaux=0x7b1935, ruby=0xc22d40, dark=0x381531;
 const hair=0x28151c, stubble=0x432025, skin=0xb56844, bone=0xffe3ac;
+const felted=0x2f1e2e, damson=0x492232;
 const lightGold=[0xffbb38,0xac3917,0xfff9ca];
 
 function whiskers(rig) {
   const {head,paint,before}=rig;
   face(rig,{skin,brow:hair,iris:0x835123,mouth:0x73292a,square:.859,
-    nose:1.176,lash:.892,arch:.136,age:.364,smile:.014});
+    nose:1.198,lash:.957,arch:.093,age:.608,smile:.019});
   const {cloth}=paint(head);
   cloth.stack(hair,[[-.231,.198,.151,-.127],[-.076,.264,.24,-.061],
     [.131,.271,.245,-.064],[.209,.231,.217,-.031]],10);
@@ -26,11 +27,17 @@ function whiskers(rig) {
     lock(cloth,stubble,[[s*.211,-.039,.079,.033],[s*.204,-.094,.122,.016],
       [s*.193,-.174,.137,.021],[s*.15,-.213,.154,.02],
       [s*.074,-.25,.181,.024],[s*.042,-.251,.192,.01]]);
+    lock(cloth,0x4d2420,[[s*.189,.099,.142,.071],[s*.244,.029,.116,.054],
+      [s*.27,-.013,.142,.041],[s*.27,-.069,.147,.021],[s*.238,-.094,.143,.004]],{caps:false});
+    lock(cloth,stubble,[[s*.227,.067,.093,.053],[s*.264,.003,.077,.046],
+      [s*.314,-.042,.088,.02],[s*.332,-.032,.117,.011],[s*.33,-.013,.133,.003]],{caps:false});
+    cloth.tube(0x563123,[[s*.047,-.09,.253,.003],[s*.083,-.109,.261,.008],
+      [s*.129,-.123,.238,.005],[s*.163,-.095,.198,.002]],4,{caps:false});
     for(let i=0;i<3;i++) {
       const z=.061-i*.078;
       lock(cloth,hair,[[s*.173,.196,z,.052],[s*(.218+.014*i),.096,z+.039,.063],
         [s*.264,.017,z,.044],[s*.255,-.019,z-.028,.034],
-        [s*.279,-.088-i*.026,z-.031,.047],[s*.318,-.113,z-.038,.018],[s*.313,-.086,z-.056,.002]]);
+        [s*.279,-.088-i*.026,z-.031,.047],[s*.318,-.113,z-.038,.018],[s*.313,-.086,z-.056,.002]],{caps:false});
     }
   }
   for(let i=-1;i<=1;i++){
@@ -47,11 +54,16 @@ function whiskers(rig) {
       [x,.057,z-.006,.071],[x*1.163,-.061,z-.1,.086],[x*1.376,-.193,z-.067,.062],
       [x*1.191,-.229,z-.12,.067],[x*1.41,-.311+t,z-.086,.061],
       [x*1.642,-.339+t,z-.16,.026],[x*1.674,-.306+t,z-.19,.002],
-    ]);
+    ],{caps:false});
   }
   before.push(({step,walk,wind,spell,time,motion})=>{
     ringlets.rotation.set(.01+.271*step-.085*wind+.181*spell,.126*walk,.049*Math.sin(time*3.19)*motion);
   });
+}
+
+function salute(q) {
+  if(q.skill!=='glass_sight') return 0;
+  return ease(1,.636,q.cast)*ease(0,.433,q.cast);
 }
 
 function felt({head,paint,before}) {
@@ -60,44 +72,56 @@ function felt({head,paint,before}) {
   const brim=(r,h,c)=>Array.from({length:19},(_,i)=>{
     const a=TAU*i/19;
     const swept=r*r*Math.max(0,-Math.sin(a))**5;
-    return [.576*r*Math.sin(a),h+.162*swept+.049*r*Math.sin(a*2-.614)+.042*r*Math.cos(a),
+    return [.576*r*Math.sin(a),h+.121*swept+.049*r*Math.sin(a*2-.614)+.042*r*Math.cos(a),
       .493*r*Math.cos(a),c];
   });
+  // His fingers follow this exact point as he dips the brim.
+  const [x,y,z]=brim(1,-.027,gold)[3];
+  joint(top,'salute',x,y,z);
   cloth.patch(hide,[
-    brim(.407,-.031,hair),brim(.733,-.05,hide),brim(.964,-.054,cordovan),
+    brim(.407,-.031,hair),brim(.733,-.05,felted),brim(.964,-.054,hide),
     brim(1,-.051,brass),brim(1,-.027,gold),brim(.938,-.019,hide),
-    brim(.714,-.01,bordeaux),brim(.41,.004,dark),
+    brim(.714,-.01,damson),brim(.41,.004,dark),
   ],{closed:true});
-  cloth.stack(hide,[
-    [-.036,.376,.345],[.086,.351,.31],[.197,.299,.28,0,0,cordovan],
-    [.251,.304,.261,-.018],[.273,.269,.233,-.01],[.233,.179,.142,-.023,0,hair],
-  ],12,{warp(p,a,i,j){if(i>1)p[1]+=.044*Math.sin(a*2);}});
-  cloth.stack(ruby,[[.016,.369,.339],[.039,.372,.341,0,0,bordeaux],
-    [.129,.346,.309],[.143,.34,.308,0,0,gold]],13);
+  cloth.stack(felted,[
+    [-.036,.376,.345],[.086,.351,.31],[.221,.316,.294,0,0,damson],
+    [.285,.328,.292,-.014],[.318,.291,.251,-.018],[.259,.173,.146,-.037,0,hair],
+  ],12,{warp(p,a,i){if(i>1)p[1]+=.021*Math.sin(a*2);}});
+  cloth.stack(bordeaux,[[.016,.369,.339],[.039,.372,.341,0,0,damson],
+    [.133,.349,.324,0,0,ruby],[.145,.345,.318,0,0,brass]],13);
   const buckle=joint(top,'buckle',-.061,.083,.336,0,-.151,0);
   const band=paint(buckle);
-  loop(band.metal,gold,0,0,0,.084,.062,.014,8);
-  gem(band.metal,brass,0,.003,.007,.031,.054,.018,4);
+  band.metal.tube(gold,[
+    [-.092,0,0,.011],[-.093,.046,0,.013],[-.086,.057,0,.012],
+    [.084,.057,0,.012],[.094,.053,0,.014],[.094,-.058,0,.014],
+    [-.089,-.058,0,.012],[-.092,0,0,.011],
+  ],4,{axis:[0,0,1]});
+  band.metal.tube(brass,[[-.096,.004,0,.012],[-.074,.005,.017,.018],
+    [.041,.003,.012,.011]],4);
   const knot=joint(top,'plume_pin',-.257,.111,.193,0,-.46);
   sunburst(paint(knot).metal,0,0,.061,.107,{count:8});
   const plume=fabricJoint(top,'ivory_feather',-.211,.103,.171);
   const pale=paint(plume);
   const root=[0,0,0],tip=[-.717,.354,-.479];
-  feather(pale.cloth,[0xc58444,bone,0xfff8ce],root,tip,.134,[0,.664,1],1.026,-.45);
+  feather(pale.cloth,[0xc58444,bone,0xfff8ce],root,tip,.159,[0,.664,1],.977,-.582);
+  feather(pale.cloth,[0x96553a,0xffdd8e,bone],root,tip,.095,[.447,1,-.25],1.324,-.176);
   // Individual vanes separate around the outside turn of the feather.
   const at=t=>[-.717*t-.043*Math.sin(Math.PI*t),.354*t+.154*Math.sin(Math.PI*t),
     -.479*t+.119*Math.sin(Math.PI*t)];
   pale.metal.tube(brass,Array.from({length:9},(_,i)=>[...at(i/8),.016-.0018*i]),4);
   for(const s of sides)for(let i=1;i<10;i++){
-    const t=i*.087,w=Math.sin(t*Math.PI)*.131;
+    const t=i*.093,w=Math.sin(t*Math.PI)*(.173+.019*Math.sin(i*4));
     const [x,y,z]=at(t+.034);
     pale.cloth.triangle(bone,[...at(t-.126),i%2?bone:sun],
       [x-w*.678-s*w*.17,y+s*w,z-s*w*.64,0xfff7df],[...at(t+.01),i%2?0xc79055:bone]);
   }
-  before.push(({time,motion,step,walk,draw,spell,down})=>{
-    top.rotation.set(-.077-.077*step-.039*draw,.034*walk,.089-.073*walk+.123*down);
+  before.push(q=>{
+    const {time,motion,step,walk,draw,hold,loose,spell,down,channel}=q;
+    const tip=salute(q)*q.surge, aim=Math.max(draw,hold,channel);
+    top.rotation.set(-.077-.077*step-.039*aim+.091*tip-.061*loose,
+      .034*walk,.071-.073*walk+.123*down-.174*tip);
     plume.rotation.set(.063*Math.sin(time*4.212)*motion+.264*step+.131*spell,
-      -.133*step+.083*walk,.113*walk-.071*Math.cos(time*3.255)*motion+.143*draw);
+      -.133*step+.083*walk-.253*loose,.113*walk-.071*Math.cos(time*3.255)*motion+.143*aim+.187*loose);
   });
 }
 
@@ -110,6 +134,12 @@ function surcoat(rig) {
     [.514,.379,.24],[.636,.306,.214,0,0,bordeaux],[.649,.313,.22,0,0,gold]],12,
     {arc:TAU-1.387,start:.693});
   for(const s of sides){
+    cloth.patch(bone,[
+      [[0,.338,.239,brass],[s*.032,.374,.246,hide],[s*.061,.354,.238,brass]],
+      [[0,.429,.267,bone],[s*.048,.46,.261,sun],[s*.099,.445,.234,brass]],
+      [[0,.481,.257,hide],[s*.041,.49,.254,bone],[s*.132,.523,.177,brass]],
+      [[0,.533,.222,brass],[s*.074,.533,.217,bone],[s*.148,.556,.151,hide]],
+    ]);
     cloth.patch(ruby,[
       [[s*.009,.091,.218],[s*.149,.222,.198,hide]],
       [[s*.106,.333,.253],[s*.271,.329,.192,bordeaux]],
@@ -145,9 +175,16 @@ function surcoat(rig) {
 }
 
 
-// A two-handed sun focus. The brass wings frame a floating amber bolt.
-// The right grip drives the entire assembly and the supporting hand
-// follows the underside unless it has been freed to throw a charge.
+function raisedGlass(q) {
+  return q.sightUp*(q.skill==='glass_sight' ? ease(1,.49,q.cast) : 1);
+}
+
+function trueflight(q) {
+  return q.skill==='trueflight' ? ease(.749,.642,q.cast)*ease(.159,.50,q.cast) : 0;
+}
+
+// The brass wings frame a floating amber bolt. The right grip drives
+// the entire assembly, leaving the other hand free to throw or salute.
 function focus(rig) {
   const {right,left,paint,before}=rig;
   const device=joint(right.hand,'weapon');
@@ -205,65 +242,96 @@ function focus(rig) {
   gem(cap.light,sun,0,.117,0,.054,.087,.061);
   joint(left.hand,'socket_ability',0,.139,.083);
   before.push(q=>{
-    const {time,motion,draw,hold,spell,surge,skill,down,channel,sightUp}=q;
+    const {time,motion,draw,hold,spell,surge,skill,down,channel}=q;
+    const sightUp=raisedGlass(q);
+    const longShot=skill==='meridian' ? hold : 0;
+    const flash=trueflight(q);
     const toss=skill==='grenade'?spell:0;
     const aim=Math.min(1,draw+hold+channel+spell-toss);
+    const scatter=(1-q.draw)*Math.max(q.loose,flash);
     for(const {s,arm} of fins) {
       arm.rotation.y=s*(-1.163+1.071*aim-.168*surge+.453*toss+.816*down);
-      arm.rotation.z=s*(.139+.053*Math.cos(time*3.771)*motion-.044*aim);
+      arm.rotation.z=s*(.139+.053*Math.cos(time*3.771)*motion-.044*aim-.303*scatter);
     }
     const thrown=q.cast<.647?0:1;
     charge.scale.setScalar(.001+toss*thrown);
-    bolt.scale.setScalar(.001+(1-down)*Math.max(.849,aim+sightUp*.17)*(1-hold));
-    sight.scale.setScalar(1+.26*sightUp+.18*channel);
+    bolt.scale.setScalar(.001+(1-down)*Math.max(.849,aim+sightUp*.17)*(1-Math.max(hold,flash)));
+    sight.scale.setScalar(1+.26*sightUp+.18*Math.max(channel,longShot));
     sunRune.rotation.z=time*.601*motion+aim*1.14;
   });
   right.rest={x:0,y:2.753,z:.006,height:.232,width:.951};
 }
 
-function stance({body,head,before,right,left}) {
+function stance({body,pelvis,head,before,right,left}) {
   const support=new THREE.Vector3(), eye=new THREE.Vector3();
   const sightLine=head.getObjectByName('eye_r');
+  const brim=head.getObjectByName('salute'), hat=brim.parent;
+  const touch=new THREE.Vector3();
+  const approach=new THREE.Quaternion().setFromEuler(new THREE.Euler(.332,-.922,-.206,'YXZ'));
+  const arc=new THREE.Quaternion();
+  const open=new THREE.Quaternion().setFromEuler(new THREE.Euler(-.86,-2.36,.384,'YXZ'));
   before.push(q=>{
-    const {channel,draw,hold,loose,walk,step,breath,skill,spell,surge,sightUp}=q;
+    const {channel,draw,hold,loose,walk,step,breath,skill,spell,surge}=q;
+    const sightUp=raisedGlass(q);
     const toss=skill==='grenade'?spell:0;
-    const focus=skill==='glass_sight'?spell:0;
-    const bolt=spell-focus-toss;
-    const aim=Math.min(1,draw+hold+channel+bolt+.4*focus+.144*sightUp);
-    const recoil=loose+(skill==='trueflight'?.44*bolt*surge:0);
+    const focus=salute(q);
+    const bolt=skill==='glass_sight'?0:spell-toss;
+    const aim=Math.min(1,draw+hold+channel+bolt+.221*focus+.144*sightUp);
+    // The held star snaps up first and settles over the next draw.
+    const heavy=skill==='meridian' ? ease(1,.794,q.recovery)*ease(.472,.794,q.recovery) : 0;
+    const recoil=(loose+.817*heavy+.62*trueflight(q))*(1-draw);
     const free=toss+focus;
     body.position.y-=.091*aim+.078*toss;
+    pelvis.position.y=body.position.y;
     body.rotation.y-=.158+.591*aim+.33*toss;
-    body.rotation.x+=.053+.088*aim-.129*recoil-.1*toss;
+    body.rotation.x+=.053+.088*aim-.129*recoil-.1*toss-.173*step*aim;
+    body.position.z-=.037*heavy;
+    body.rotation.z+=.059*walk*aim;
+    head.rotation.x+=.113*step*aim;
     head.rotation.y-=.889*body.rotation.y;
-    head.rotation.x-=.11-.052*aim;
+    head.rotation.x-=.11-.052*aim-.104*focus*surge;
+    head.rotation.z+=.047*(1-aim)-.112*focus*surge;
     eye.copy(sightLine.position).applyQuaternion(head.quaternion).add(head.position)
       .applyQuaternion(body.quaternion).add(body.position);
     right.elbow.set(-.947,-.641+.436*aim,-.181);
-    left.elbow.set(.331,-.96,-.173);
+    left.elbow.set(.331+.693*focus,-.96+.445*focus,-.173-.295*focus);
     reach(right.hand,
-      mix(-.286-.065*walk,eye.x,aim)-.146*free,
-      mix(.969+.036*breath-.084*walk,eye.y-.24,aim)-.121*toss+.041*recoil,
-      mix(.291-.076*walk,eye.z+.027,aim)-.117*recoil+.021*step,
-      mix(-.164+.134*step+.051*walk,0,aim)-.23*recoil+.689*toss,
-      mix(.723+.151*walk,0,aim)-.749*free,
+      mix(-.286-.065*walk,eye.x,aim)-.146*free-.061*recoil,
+      mix(.969+.036*breath-.084*walk,eye.y-.24,aim)-.121*toss+.008*recoil-.093*focus,
+      mix(.291-.076*walk,eye.z+.041,aim)+.077*recoil+.021*step*(1-aim),
+      mix(-.164+.134*step+.051*walk,0,aim)-.191*recoil+.587*toss+.116*focus,
+      mix(.723+.151*walk,0,aim)-.749*toss-.184*focus,
       mix(.297-.087*walk,0,aim)+.16*toss);
     support.set(.044,-.006,.447).applyQuaternion(right.hand.quaternion).add(right.hand.position);
     reach(left.hand,
-      mix(support.x,.617-.243*surge*toss-.533*focus,free),
-      mix(support.y,1.522+.084*focus-.271*surge*toss,free),
-      mix(support.z,.377+.37*surge*toss-.014*focus,free),
-      mix(Math.PI/2+right.hand.rotation.x,-.937+.637*surge,free),
-      mix(right.hand.rotation.y,-.61,free),mix(.094,.289,free));
+      mix(support.x,.617-.243*surge*toss,toss),
+      mix(support.y,1.522-.271*surge*toss,toss),
+      mix(support.z,.377+.37*surge*toss,toss),
+      mix(Math.PI/2+right.hand.rotation.x,-.937+.637*surge,toss),
+      mix(right.hand.rotation.y,-.61,toss),mix(.094,.289,toss));
+    if(focus>0) {
+      touch.copy(brim.position).applyQuaternion(hat.quaternion).add(hat.position)
+        .applyQuaternion(head.quaternion).add(head.position)
+        .applyQuaternion(body.quaternion).add(body.position);
+      touch.x+=.028; touch.y-=.238; touch.z+=.04;
+      left.hand.position.lerp(touch,focus);
+      left.hand.position.x+=.159*Math.sin(Math.PI*focus);
+      // Route the palm outwards. Direct interpolation can choose opposite
+      // half turns on consecutive frames as the torso twists.
+      arc.copy(approach).slerp(open,focus);
+      left.hand.quaternion.slerp(approach,focus).slerp(arc,focus);
+    }
   });
 }
 
 export function cavalier(foe) {
   const rig=figure('alexander',foe,{hip:.921,span:.293,shoulder:.493,neck:.816,stance:.157,
-    thigh:.426,shin:.43,ankle:.129,upper:.376,fore:.37,scale:1.025});
+    thigh:.426,shin:.43,ankle:.129,upper:.385,fore:.379,scale:1.025});
   boots(rig,{trousers:ash,upper:cordovan,toe:hide,shin:hide,cuff:brass,width:.938});
   sleeves(rig,{shirt:ruby,bracer:hide,trim:gold,width:.973});
-  gloves(rig,{palm:hide,fingers:cordovan,cuff:gold,width:.921});
+  gloves(rig,{palm:hide,fingers:cordovan,cuff:gold,width:.921,
+    release:(q,s)=>s<0 ? 0 : q.skill==='grenade' ? q.spell*ease(.716,.526,q.cast) : .834*salute(q),
+  });
   whiskers(rig);
   felt(rig);
   surcoat(rig);
