@@ -5,7 +5,7 @@ import { CONQUEST_ID, HEROES, SIM_DT, levelById } from '../src/config.js';
 import { TerrainField } from '../src/terrain.js';
 import { unitBuffMod } from '../src/combat-buffs.js';
 import {
-  applySpellAttackImpact, rollSpellAttack, spellAfterAttack, spellState, spellTarget, updateConquestSpells,
+  applySpellAttackImpact, rollSpellAttack, spellAfterAttack, spellRank, spellState, spellTarget, updateConquestSpells,
 } from '../src/hero-spells.js';
 import { castInLane } from '../src/conquest-combat-ai.js';
 import { abilityCooldown, heroAbilityEntries, setAbilityCooldown } from '../src/hero-abilities.js';
@@ -282,5 +282,95 @@ test('veteran rivals use their finishers and a cornered Rykus spends Windstep on
     assert.deepEqual(slots, [key === 'sniper' ? 1 : 2]);
     assert.ok(abilityCooldown(hero, slots[0]) > 0);
     if (key === 'sniper') assert.ok(hero.x < 30);
+  }
+});
+
+const veteranNames = ['scott', 'danny', 'turtle', 'john'];
+test('veteran signature upgrades require levels 2, 4 and 6 and carry the finisher at 6, 8 and 10', () => {
+  for (const key of veteranNames) {
+    const g = arena(key), h = g.hero;
+    const choice = () => g.heroUpgradeChoices(h).find(c => c.key === 'ult');
+    for (const [rank, level] of [2, 4, 6].entries()) {
+      h.level = level - 1;
+      g._refreshHeroDerived(h);
+      assert.equal(choice().requiredLevel, level, key);
+      g.exec({ p:0, t:'heroUpgrade', key:'ult' });
+      assert.equal(choice().rank, rank);
+      h.level = level;
+      g.exec({ p:0, t:'heroUpgrade', key:'ult' });
+      assert.equal(choice().rank, rank + 1);
+      assert.equal(spellRank(h, 0), rank + 1);
+    }
+    h.upgrades.aura = 0;
+    h.upgrades.passive1 = 3;
+    assert.equal(spellRank(h, 1), 0);
+    for (const [rank, level] of [4, 6, 8, 10].entries()) {
+      h.level = level;
+      assert.equal(spellRank(h, 2), rank, key);
+      assert.equal(spellRank(h, 0), level === 4 ? 2 : 3);
+    }
+    g._refreshHeroDerived(h);
+    cast(g, 2);
+    const effect = h.spells.effects.at(-1);
+    assert.ok(effect.damage > h.def.abilities[2].damage[2], key);
+    assert.ok(abilityCooldown(h, 2) < h.def.abilities[2].cd[2], key);
+    const copy = restore(g);
+    assert.equal(stateHash(copy), stateHash(g), key + ' save');
+    for (const match of [g, copy]) tick(match, 40);
+    assert.equal(stateHash(copy), stateHash(g), key);
+  }
+});
+
+test('every signature investment changes actual effects without a second damage multiplier', () => {
+  for (const key of veteranNames) for (let rank = 0; rank <= 3; rank++) {
+    const g = arena(key), hero = g.hero;
+    hero.level = 6;
+    hero.upgrades.ult = rank;
+    g._refreshHeroDerived(hero, false);
+    const soldier = g._spawnUnit('soldier', 31, 40, null, 2);
+    const guard = g._spawnZombie('brute', 31, 40, true);
+    soldier.hp = soldier.maxHp = guard.hp = guard.maxHp = 1000;
+    cast(g, 0);
+    if (key === 'scott') {
+      assert.equal(1000 - soldier.hp, [140, 180, 225, 275][rank]);
+      assert.equal(1000 - guard.hp, [350, 450, 560, 690][rank]);
+      assert.equal(guard.stunT, [.8, 1, 1.15, 1.3][rank]);
+    } else if (key === 'turtle') {
+      assert.equal(hero.fortifyT, [3, 3.5, 4, 4.5][rank]);
+      assert.equal(hero.fortifyArmor, [.3, .4, .5, .6][rank]);
+      assert.equal(hero.fortifyThorns, [.25, .35, .45, .55][rank]);
+    } else if (key === 'danny') {
+      assert.equal(hero.weaveDmg, [50, 95, 145, 205][rank]);
+      assert.equal(hero.weaveT, [3, 3.5, 4, 4.5][rank]);
+    } else {
+      assert.equal(1000 - soldier.hp, [75, 120, 175, 240][rank]);
+      assert.equal(g.brews[0].t, 4 + rank);
+      g._updateBrews(SIM_DT);
+      assert.ok(Math.abs(unitBuffMod(soldier, 'speed') + .4 + rank * .05) < 1e-8);
+      assert.ok(Math.abs(guard.slowMul - 1 - unitBuffMod(soldier, 'speed')) < 1e-8);
+    }
+  }
+});
+
+test('the third passive investment still improves the veteran combat trait', () => {
+  for (const key of veteranNames) for (let rank = 0; rank <= 3; rank++) {
+    const g = arena(key), [hero, ally, target] = g.heroes;
+    hero.upgrades.passive2 = rank;
+    g._refreshHeroDerived(hero, false);
+    assert.equal(spellRank(hero, 3), rank, key);
+    if (key === 'turtle') {
+      ally.hp = 10;
+      updateConquestSpells(g, SIM_DT);
+      assert.equal(unitBuffMod(ally, 'armor'), [.15, .2, .25, .3][rank]);
+    } else if (key === 'john') {
+      hero.hp = 10;
+      for (let i = 0; i < 3; i++) spellAfterAttack(g, hero, target, 10);
+      assert.equal(hero.hp, 10 + [28, 39, 53, 70][rank]);
+    } else {
+      cast(g, 0);
+      if (key === 'danny') cast(g, 1);
+      const bonus = key === 'scott' ? [24, 33, 45, 60] : [36, 50, 68, 90];
+      assert.equal(rollSpellAttack(g, hero, target, 30).damage, 30 + bonus[rank]);
+    }
   }
 });

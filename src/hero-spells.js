@@ -19,7 +19,12 @@ const fractureBand = (origin, target) => {
 };
 export const SPELL_UPGRADE_KEYS = ['aura','passive1','ult','passive2'];
 export function spellRank(h, slot = 0) {
-  let rank = Math.min(2, Math.max(0, h.upgrades?.[SPELL_UPGRADE_KEYS[slot]] || 0));
+  // Veterans improve Q and R together. Their W has a fixed strength and
+  // the second legacy passive also improves the visible field trait.
+  const veteran = h.def.legacyUpgrades;
+  if (veteran && slot === 1) return 0;
+  const key = veteran && slot === 0 ? 'ult' : SPELL_UPGRADE_KEYS[slot];
+  let rank = Math.min(veteran ? 3 : 2, Math.max(0, h.upgrades?.[key] || 0));
   const ability = heroAbility(h.def, slot);
   while (rank > 0 && (h.level || 1) < abilityRequiredLevel(ability, rank)) rank--;
   return rank;
