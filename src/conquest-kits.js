@@ -269,6 +269,18 @@ export function fieldFacing(hero) {
   };
 }
 
+// Measure from the primary target. A second soldier stacked on it
+// then projects to exactly zero, even when engines differ in the last
+// bit of the caster's position. The three edges include their boundary.
+export function insideSweep(unit, target, dx, dz, depth, halfWidth, widening) {
+  const epsilon = 1e-10;
+  const x = unit.x - target.x, z = unit.z - target.z;
+  const along = x * dx + z * dz;
+  const across = Math.abs(x * dz - z * dx);
+  return along >= -epsilon && along <= depth + epsilon
+    && across <= halfWidth + along * widening + epsilon;
+}
+
 export function moveBySpell(game, hero, ability, effect) {
   const { x, z } = effect;
   const march = game.conquest && continuesAttack(hero, ability, x, z);

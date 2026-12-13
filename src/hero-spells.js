@@ -5,7 +5,7 @@ import {
 import { slowGuard } from './conquest-control.js';
 import { scatterShards, veteranAttack } from './veteran-spells.js';
 import { emitCast, emitSpellHit, healTarget, spellSource } from './spell-events.js';
-import { fieldFacing, strideTarget, takeStride } from './conquest-kits.js';
+import { fieldFacing, insideSweep, strideTarget, takeStride } from './conquest-kits.js';
 import { simulationCoordinate } from './simulation-coordinate.js';
 import { applyUnitBuff, FIELD_TIME_EPSILON, tickCombatTimer, unitBuffMod } from './combat-buffs.js';
 import { rivalCanEngage, unitSeat } from './castle-rival-combat.js';
@@ -666,8 +666,13 @@ export function spellAfterAttack(g,h,target,damage, origin = h, onHit = null) {
   let struck = false;
   for (const z of g.conquest ? spellOpponents(g, h) : g.zombies) {
     if(z.dead||z.id===target.id)continue;
-    const along=(z.x-h.x)*dx+(z.z-h.z)*dz,across=Math.abs((z.x-h.x)*dz-(z.z-h.z)*dx);
-    if (along < distance || along > distance + cleave.distance || across > cleave.width * along / (distance + cleave.distance)) continue;
+    if (g.conquest) {
+      const widening = cleave.width / (distance + cleave.distance);
+      if (!insideSweep(z, target, dx, dz, cleave.distance, distance * widening, widening)) continue;
+    } else {
+      const along=(z.x-h.x)*dx+(z.z-h.z)*dz,across=Math.abs((z.x-h.x)*dz-(z.z-h.z)*dx);
+      if (along < distance || along > distance + cleave.distance || across > cleave.width * along / (distance + cleave.distance)) continue;
+    }
     const before = z.hp;
     if (g.conquest && isRivalSpellTarget(g, h, z)) g._damageUnit(z, splash, null, h, { spell: true });
     else g.damageZombie(z, splash, h.x, h.z, { kinetic: 1 }, null, false, h);
