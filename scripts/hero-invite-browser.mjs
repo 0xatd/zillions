@@ -92,6 +92,21 @@ try {
   const west=new Map(data[0].hash), shared=data[1].hash.filter(([n])=>west.has(n));
   assert.ok(shared.length>=2);
   for(const [n,hash] of shared) assert.equal(west.get(n),hash);
+  // A reconnect notice shares the line beneath the five field orders.
+  for (const page of peers) {
+    const visible = await page.evaluate(() => {
+      const line = () => [...document.querySelectorAll('#banners small, #join-march, #waitind')]
+        .filter(el => el.getClientRects().length).map(el => el.id || el.tagName);
+      __app.ui.setWaiting(false);
+      const before = line();
+      __app.ui.setWaiting(true, 'Waiting for the next host update…', {retry:true});
+      const waiting = line();
+      __app.ui.setWaiting(false);
+      return {before, waiting, after:line()};
+    });
+    assert.deepEqual(visible.waiting, ['waitind']);
+    assert.deepEqual(visible.after, visible.before);
+  }
   assert.deepEqual(errors,[]);
   console.log('Independent desktop and phone picks, guest Ready reset and shared battle verified.');
 } finally {

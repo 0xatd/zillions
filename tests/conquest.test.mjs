@@ -141,6 +141,7 @@ test('Restored controller metadata recreates the same replay and rematch lineup'
   const restored = start(snapshot.heroKeys, snapshot);
   assert.deepEqual(restored.heroSetups, g.heroSetups);
   assert.deepEqual(start(restored.heroSetups).computerSeats, g.computerSeats);
+  assert.ok(!restored.messages.some(m => m.text.includes('city stands')), 'rejoining should not show a siege message');
 });
 
 test('An invited ally can call a post but cannot redirect the host, buy their camp or switch sides', () => {

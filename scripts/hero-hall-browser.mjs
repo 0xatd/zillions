@@ -126,6 +126,8 @@ try {
   // On desktop the same issue can occur at the top edge.
   await page.click('.speed[data-s="1"]');
   await dwell(true, 'pressing a toolbar button');
+  const active = () => page.evaluate(() => document.activeElement?.tagName);
+  assert.notEqual(await active(), 'BUTTON', 'clicking speed returns shortcuts to the field');
   await page.hover('#practice-run');
   await dwell(true, 'reading the Start tooltip');
   await page.click('#practice-run');
@@ -133,11 +135,48 @@ try {
   assert.ok((await readyState()).steps > 0);
   await page.mouse.move(1438,350);
   await dwell(false, 'moving to the rim still pans');
-  await page.click('#practice-run');
+  await page.keyboard.press('Space');
+  await dwell(true, 'Space centers the camera instead of pressing Retry');
+  assert.ok((await readyState()).steps > 0);
+  // Explicit keyboard focus must still activate the button.
+  await page.focus('#practice-run');
+  await page.keyboard.press('Space');
   await page.waitForFunction(() => __app._practice?.waiting && !__app._startLock);
   await dwell(true, 'Retry pins the fresh hero');
   assert.deepEqual(await readyState(),ready);
   await shot('practice');
+  await page.setViewportSize({ width:740, height:320 });
+  await draw();
+  await shot('practice-prompt-740');
+  const promptClear = await page.evaluate(() => {
+    const prompt = document.querySelector('#upgradepanel .uphead');
+    const box = prompt.getBoundingClientRect();
+    const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    const clear = selector => {
+      const rect = document.querySelector(selector).getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 &&
+        (rect.bottom <= box.top || rect.top >= box.bottom || rect.right <= box.left || rect.left >= box.right);
+    };
+    return box.height >= 40 && prompt.contains(top) &&
+      ['#command-deck','#heroplate','#minimap-wrap','#hero-practice'].every(clear);
+  });
+  assert.ok(promptClear, 'upgrade prompt leaves portrait, vitals, map and practice buttons clear');
+  await page.tap('.army-small');
+  await draw();
+  await shot('practice-orders-740');
+  assert.ok(await page.locator('#stancebar .stance').evaluateAll(buttons => buttons.length === 4 &&
+    buttons.every(button => {
+      const box = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    })), 'the prompt leaves all four Army orders clickable');
+  await page.tap('.army-small');
+  await page.tap('#upgradepanel .uphead');
+  await draw();
+  await shot('practice-choices-740');
+  assert.equal(await page.locator('#upgradepanel .upbtn:visible').count(), 4);
+  await page.tap('#upgradepanel .uphead');
+  await page.setViewportSize({ width:1440, height:900 });
+  await draw();
   await page.keyboard.press('u');
   const upgrade = page.locator('#upgradepanel .upbtn');
   assert.deepEqual(await upgrade.locator('b').allTextContents(),
@@ -187,7 +226,19 @@ try {
   for (const [width, height] of [[844,390],[390,844],[320,568]]) {
     await page.setViewportSize({ width, height });
     await draw();
+    // Keep the dismiss control present while hit-testing all four keys.
+    await page.evaluate(() => __app.ui.showFieldBanner('Stopped', 'info', 5000));
+    await page.waitForSelector('#toasts .toast-info .toast-close');
     await shot('touch-' + width);
+    const separate = await page.evaluate(() => {
+      const notice = document.querySelector('#toasts .toast-info').getBoundingClientRect();
+      return ['#hero-practice','#minimap-wrap'].every(selector => {
+        const box = document.querySelector(selector).getBoundingClientRect();
+        return notice.right <= box.left || notice.left >= box.right ||
+          notice.top >= box.bottom || notice.bottom <= box.top;
+      });
+    });
+    assert.ok(separate, 'status messages clear Practice controls at ' + width);
     for (const control of ['run','fill','swap','end']) {
       const onTop = await page.locator('#practice-' + control).evaluate(el => {
         const b = el.getBoundingClientRect();
@@ -197,6 +248,7 @@ try {
     }
   }
   await page.tap('#practice-fill');
+  assert.notEqual(await active(), 'BUTTON', 'tap returns shortcuts to the field');
   assert.equal(await page.evaluate(() => __app.game.hero.abilCd), 0);
   assert.equal(await page.innerText('#practice-run'),'Retry');
   await page.evaluate(()=>{

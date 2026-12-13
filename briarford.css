@@ -150,6 +150,8 @@
 #banners #join-march::before {content:'';width:8px;height:8px;border-radius:50%;border:2px solid #8ae1ff;box-shadow:0 0 6px #8ae1ff99}
 #banners #join-march:hover {background:#225b6a}
 #banners #join-march[hidden],#banners button[hidden],#banners small[hidden]{display:none}
+/* Reserve the single line beneath the posts for connection status. */
+#ui.conquest-match:has(#waitind:not(.hidden)) #banners :is(small, #join-march) {display:none}
 #banners small{display:inline-block;margin-top:4px;padding:4px 12px;border-radius:4px;background:#071825d4;font-size:14px}
 @media(max-width:740px),(max-height:600px){
  #banners{top:50px;width:min(420px,99vw)}
@@ -380,6 +382,19 @@
  #ui.conquest-match .gamechat{bottom:87px;left:80px;width:245px}
  #ui.conquest-match .gamechatlog{max-height:50px}
  #ui.conquest-match:has(#overlay.hidden) #toasts{max-width:260px;left:10px;top:100px}
+}
+
+/* Place practice notices opposite the controls. The dismiss button must
+   never sit on Refill, including just after an order or a rotation. */
+#ui.conquest-match:has(#hero-practice):has(#overlay.hidden) #toasts {
+  left:10px; right:auto; width:fit-content; max-width:min(260px,calc(100% - 104px))
+}
+@media (max-width:760px) and (min-height:501px) {
+  /* Portrait puts the map on the right and the controls on the left. */
+  #ui.conquest-match:has(#hero-practice):has(#overlay.hidden) #toasts {
+    top:122px; left:auto; right:98px; max-width:min(260px,calc(100% - 170px))
+  }
+  #ui.conquest-match:has(#hero-practice) #toasts .toast {padding:3px 6px; gap:4px; font-size:14px}
 }
 
 #ui.conquest-match [data-quick] kbd { color:#172838; background:#86ffe1; border-color:#d8fff4 }

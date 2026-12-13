@@ -1110,7 +1110,8 @@ export class Game {
       this.flowTimer = snap.flowT ?? 0;
       if (snap.flowDirty) this.flowDirty = true;
     }
-    this.msg(this.mode === 'labyrinth'
+    // Conquest reconnects already have live status by the post buttons.
+    if (!this.conquest) this.msg(this.mode === 'labyrinth'
       ? '📂 The labyrinth remembers you — the trial continues.'
       : '📂 The city stands as you left it — the siege continues.', 'info');
     this._restoring = false;

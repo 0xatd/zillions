@@ -11130,6 +11130,15 @@ class App {
 
   _setupInput() {
     const cv = this.canvas;
+    // Return pointer users to the field. Otherwise Space after a click
+    // reactivates the focused control (Start has already become Retry).
+    // Keep native keyboard activation and dialog focus intact.
+    this.ui.root.addEventListener('click', (e) => {
+      if (!e.detail || !this.game?.conquest || this.replay) return;
+      const button = e.target.closest?.('button');
+      if (button === document.activeElement && button?.closest('#hero-practice, #topbar, #command-deck, #minimap-wrap')
+          && !button.closest('dialog')) button.blur();
+    }, true);
     window.addEventListener('keydown', (e) => {
       queueMicrotask(() => this.pointerLock?.sync());
       if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open], #a-join-dialog[open], #hero-hall[open], #hero-teams[open], #war-orders[open], #field-scoreboard[open], #field-report[open]')) return;
