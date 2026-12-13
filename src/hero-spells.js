@@ -217,9 +217,12 @@ function hit(g,h,e,z,impacts) {
   const before = z.hp;
   if (rival) g._damageUnit(z, damage, null, h, { spell: true, pure: !!e.pure, evadeChecked });
   else g.damageZombie(z, damage, h.x, h.z, e.types || null, null, !!e.pure, h);
-  emitSpellHit(g, h, e, z, before, !!crossedBand || !!e.crit || !!(fractured && h.def.venom));
-  if (e.key === 'dusk_fall' && z.dead) setAbilityCooldown(h, 0, 0);
-  if (e.kind === 'cull' && z.id === e.targetId && z.dead && (z.boss || (g.conquest && z.hero))) {
+  const crit = !!crossedBand || !!e.crit || !!(fractured && h.def.venom);
+  const resetStep = e.key === 'dusk_fall' && z.dead;
+  const resetCull = e.kind === 'cull' && z.id === e.targetId && z.dead && (z.boss || (g.conquest && z.hero));
+  emitSpellHit(g, h, e, z, before, crit, resetStep || resetCull);
+  if (resetStep) setAbilityCooldown(h, 0, 0);
+  if (resetCull) {
     setAbilityCooldown(h, e.slot, 0);
     const s = spellState(h);
     s.cullArmor = (s.cullArmor || 0) + .015;

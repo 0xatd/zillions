@@ -242,7 +242,7 @@ test('an empowered attack announces its bonus on release and on actual damage in
   }
 });
 
-test('targeted spell shots identify the recipient and only lethal Dusk Fall signals a refresh', () => {
+test('targeted spell shots identify the recipient and signal Dusk Fall and Final Toll resets', () => {
   for (const [key, slot] of [['corvin', 2], ['sven', 0], ['sniper', 2], ['axe', 2]]) {
     for (const low of [true, false]) {
       const g = arena(key), h = g.hero, target = g.heroes[2];
@@ -254,7 +254,7 @@ test('targeted spell shots identify the recipient and only lethal Dusk Fall sign
       assert.equal(shot?.targetId, target.id, key);
       const hit = g.events.find(e => e.type === 'spellhit' && e.targetId === target.id);
       assert.ok(hit, key);
-      assert.equal(!!hit.refreshed, key === 'corvin' && low, key);
+      assert.equal(!!hit.refreshed, low && (key === 'corvin' || key === 'axe'), key);
     }
   }
 });

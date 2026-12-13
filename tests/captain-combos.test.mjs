@@ -260,6 +260,8 @@ test('Brann pierces armor with Final Toll, only resetting on a defeated captain'
       if (state === 'evaded') assert.equal(foe.hp, 275 + rank * 100);
       assert.equal(abilityCooldown(run.hero, 2) === 0, state === 'lethal');
       assert.equal(run.hero.spells.cullArmor, state === 'lethal' ? .015 : 0);
+      const hit = run.events.find(e => e.type === 'spellhit' && e.abilityKey === 'culling_blade');
+      assert.equal(!!hit?.refreshed, state === 'lethal');
     }
     assert.equal(stateHash(g), stateHash(loaded));
   }
