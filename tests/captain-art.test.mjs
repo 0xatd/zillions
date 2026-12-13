@@ -192,6 +192,13 @@ test('Capes gather at the floor and long grips settle beside a falling captain',
   for (const key of roster) {
     const actor=briarfordUnit({hero:true,key});
     const surfaces=actor.node.children.filter(o=>o.isMesh);
+    const frame=key==='axe' ? {cast:.51,skill:'counter_helix'} : {charge:1};
+    actor.pose(frame);
+    const live=point(actor,'socket_muzzle');
+    actor.pose({down:.001,fromLastPose:true});
+    assert.ok(live.distanceTo(point(actor,'socket_muzzle'))<.001,key+' resets before falling');
+    actor.pose({down:.13,fromLastPose:true});
+    if(key==='axe') assert.ok(part(actor,'head').getWorldDirection(new THREE.Vector3()).z<-.86);
     for (const down of [.27,.49,.58,.66,.79,.84,1]) {
       actor.pose({down,time:2.42});
       let low=Infinity;
@@ -200,6 +207,9 @@ test('Capes gather at the floor and long grips settle beside a falling captain',
         for (let i=1;i<vertex.length;i+=3) low=Math.min(low,vertex[i]);
       }
       assert.ok(low>-.046,key+' sinks below ground at '+down+' by '+(-low));
+      for(const bone of ['arm_l','arm_r','forearm_l','forearm_r']) {
+        assert.ok(part(actor,bone).scale.y<1.01,key+' stretches '+bone+' at '+down);
+      }
     }
     dispose(actor.node);
   }

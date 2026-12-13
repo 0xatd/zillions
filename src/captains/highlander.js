@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import { ease, figure, reach } from './rig.js';
 import { fabricJoint, joint, mix, shade, sides, TAU } from './sculpt.js';
 import { face, lock, shout } from './faces.js';
@@ -211,14 +210,19 @@ function hew(rig){
       -.777*roar-.117*hex,.098-.289*hex,.397*hex);
     support(free);
   });
-  const turn=new THREE.Quaternion(), up=new THREE.Vector3(0,1,0);
+  // Let a knockout interrupt the rotation at any angle. The feet and
+  // hands must settle on the same side of the turn as the shoulders.
+  const pivot=joint(rig.node,'helix');
+  for(const part of rig.node.children.slice()) {
+    if(part.isGroup && part!==pivot) pivot.add(part);
+  }
+  let lastTurn=0;
   after.push(q=>{
-    if(q.skill!=='counter_helix'||!q.cast||q.reduced)return;
-    turn.setFromAxisAngle(up,TAU*ease(.983,.067,q.cast));
-    for(const part of rig.node.children) {
-      if(!part.isGroup) continue;
-      part.position.applyQuaternion(turn);
-      part.quaternion.premultiply(turn);
+    if (q.fromLastPose && q.down) {
+      pivot.rotation.y=lastTurn+.25*Math.sin(lastTurn*.5)*ease(0,.31,q.down);
+    } else {
+      lastTurn=q.skill==='counter_helix' && q.cast && !q.reduced ? TAU*ease(.983,.067,q.cast) : 0;
+      pivot.rotation.y=lastTurn;
     }
   });
 }

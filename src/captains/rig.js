@@ -68,6 +68,36 @@ function footContact(foot, sole, pitch, yaw) {
   foot.position.z+=slide*Math.cos(yaw);
 }
 
+// Preserve the visible pose at a knockout. The finisher can land
+// mid-stride, during a channel or at full extension on a heavy swing.
+// This capture is opt-in so independent pose samples remain stateless.
+function captureJoints(root) {
+  const joints=[];
+  root.traverse(part=>{
+    if(part===root || !part.isGroup) return;
+    joints.push({
+      part, origin:part.position.clone(),
+      turn:part.quaternion.clone(), size:part.scale.clone(),
+    });
+  });
+  return weight=>{
+    for (const {part,origin,turn,size} of joints) {
+      part.position.lerp(origin,weight);
+      part.quaternion.slerp(turn,weight);
+      part.scale.lerp(size,weight);
+    }
+  };
+}
+
+const turnTo = new THREE.Quaternion();
+function reconnect(start, end, length) {
+  along.copy(downAxis).applyQuaternion(start.quaternion);
+  offset.subVectors(end.position,start.position);
+  start.scale.y = offset.length()/length;
+  turnTo.setFromUnitVectors(along,offset.normalize());
+  start.quaternion.premultiply(turnTo);
+}
+
 // Local bind pose. Shoulder and neck heights are relative to the waist.
 // Left and right are anatomical, with +Z forward on the playing field.
 export function figure(key, foe, shape = {}) {
@@ -102,12 +132,26 @@ export function figure(key, foe, shape = {}) {
   rig.finish = () => {
     for (const part of rig.pair) part.sole = soleProfile(paint(part.foot), build.ankle);
     const deform = bind();
+    let from;
     function pose(input = {}) {
       const q = motion(input);
+      q.fromLastPose = !!input.fromLastPose;
+      const retain = input.fromLastPose && q.down > 0 ? 1-ease(0,.247,q.down) : 0;
+      if (!retain) from = null;
+      else if (!from) from = captureJoints(node);
       stance(rig, q);
       for (const move of before) move(q);
       poseLimbs(rig, q);
       for (const follow of after) follow(q);
+      if (from) {
+        from(retain);
+        for (const { arm,fore,hand,thigh,shin,foot } of rig.pair) {
+          reconnect(arm,fore,build.upper);
+          reconnect(fore,hand,build.fore);
+          reconnect(thigh,shin,build.thigh);
+          reconnect(shin,foot,build.shin);
+        }
+      }
       deform();
     }
     pose();
@@ -214,6 +258,13 @@ function poseLimbs({ body, head, pelvis, build, pair }, q) {
     const { s, arm, fore, hand, elbow, thigh, shin, foot, knee } = limb;
     arm.position.set(s * build.span, build.shoulder, 0).applyQuaternion(body.quaternion).add(body.position);
     thigh.position.set(s * build.stance, 0, 0).applyQuaternion(pelvis.quaternion).add(pelvis.position);
+    if (q.down) {
+      // Let the wrist follow the shoulder instead of stretching the arm
+      // as the upper body tips back toward the ground.
+      const limit = build.upper+build.fore;
+      offset.subVectors(hand.position,arm.position);
+      if (offset.lengthSq()>limit*limit) hand.position.copy(arm.position).add(offset.setLength(limit));
+    }
     chain(arm, fore, hand, build.upper, build.fore, elbow);
     chain(thigh, shin, foot, build.thigh, build.shin, knee);
   }
