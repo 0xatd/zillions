@@ -9982,7 +9982,7 @@ class App {
           cast: rec.cast ? rec.cast.t / rec.cast.dur : 0, skill: rec.cast?.kind,
           shroud: clamp((u.weaveT || 0)*5, 0, 1), ambush: u.spells?.ambushT > 0,
           heat: u.spells?.heat, soul: u.spells?.soul, essence: u.spells?.essence,
-          threads: u.spells?.thread, sharp: u.spells?.quillT > 0,
+          brewHits: u.spells?.brewHits, threads: u.spells?.thread, sharp: u.spells?.quillT > 0,
           hit: rec.hit ? rec.hit.t / rec.hit.dur : 0, reduced,
         });
       } else if (body) {
