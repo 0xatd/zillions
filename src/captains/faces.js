@@ -9,6 +9,7 @@ export const chestnut = 0xc8774f, copper = 0x975337, pale = 0xf5b283;
 export function face(rig, {
   skin = chestnut, iris = 0x7b9940, brow = raven, mouth = 0x873c36, square = .5,
   lash = 1, arch = .13, point = 0, ears = true, mouthOpen = 0, nose = 1, age = 0, smile = .007,
+  lipWidth = 1, gentle = 0,
 } = {}) {
   const { head, paint, before } = rig;
   const { cloth } = paint(head);
@@ -61,10 +62,10 @@ export function face(rig, {
       lid.scale.y=(1-age*.26)*Math.max(.031,1-(reduced?0:blink)-down*.93-hurt*.47);
     });
     cloth.tube(brow,[
-      [s*.021,.055-arch*.054,.241,.009,.014],
-      [s*.065,.063-arch*.041,.239,.021,.015],
-      [s*.138,.074+arch*.049,.209,.018,.013],
-      [s*.195,.066+arch*.038,.159,.005,.005],
+      [s*(.021+.013*gentle),.055-arch*.054+.02*gentle,.241,.009-.003*gentle,.014],
+      [s*.065,.063-arch*.041+.022*gentle,.239,.021-.009*gentle,.015],
+      [s*.138,.074+arch*.049+.018*gentle,.209,.018-.006*gentle,.013],
+      [s*.195,.066+arch*.038-.011*gentle,.159,.005-.002*gentle,.005],
     ],5,{axis:[0,1,0]});
     if (age) {
       cloth.tube(shadow, [[s*.047,-.015,.227,.002],[s*.122,-.037,.209,age*.007],
@@ -84,8 +85,9 @@ export function face(rig, {
         [s*(.265+point*.057),.031+point*.055,.029,.006,.004]],4,{axis:[0,1,0]});
     }
   }
-  const lips = (y,z,h) => [[-.086,y+smile,z-.023,.004],[-.036,y,z-.002,h],[0,y-.002,z+.006,h*.84],
-    [.036,y,z-.002,h],[.086,y+smile,z-.023,.003]];
+  const outer = .086*lipWidth, inner = .036*lipWidth;
+  const lips = (y,z,h) => [[-outer,y+smile,z-.023*lipWidth,.004],[-inner,y,z-.002,h],
+    [0,y-.002,z+.006,h*.84],[inner,y,z-.002,h],[outer,y+smile,z-.023*lipWidth,.003]];
   cloth.tube(mouth,lips(-.135,.222,.012),5,{axis:[0,1,0]});
   cloth.tube(shade(mouth,.31),lips(-.144,.223,.006+mouthOpen),4,{axis:[0,1,0]});
   cloth.tube(lip,lips(-.156-mouthOpen,.217,.012),5,{axis:[0,1,0]});
