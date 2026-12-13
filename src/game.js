@@ -4539,7 +4539,7 @@ export class Game {
     h.weapon = weaponFor(h.key, h.equipment, h.activeSet || 0, h.def) || h.weapon;
     h.maxHp = h.def.hp + h.def.levelHp * heroGrowthUnits(h.level) + h.mods.hp;
     h.skillPoints = Math.min(heroUnspentUpgrades(h.level, h.upgrades), this.heroUpgradeChoices(h).reduce((sum,c)=>sum+Math.max(0,c.max-c.rank),0));
-    h.auraRank = h.upgrades.aura || 0;
+    h.auraRank = this._heroAuraRank(h);
     h.ultRank = h.upgrades.ult || 0;
     h.auraRadius = this.heroAuraRadius(h);
     if (!keepHp) h.hp = h.maxHp;
@@ -4568,15 +4568,19 @@ export class Game {
     return 1 + ((h.upgrades && h.upgrades.ult) || 0) * 0.25;
   }
 
+  _heroAuraRank(h) {
+    return h.def.aura?.fixed ? 0 : (h.upgrades?.aura || 0);
+  }
+
   heroAuraRadius(h) {
     const aura = h.def.aura;
     if (!aura) return 0;
-    return aura.radius * (1 + ((h.mods && h.mods.auraR) || 0) + ((h.upgrades && h.upgrades.aura) || 0) * 0.16);
+    return aura.radius * (1 + ((h.mods && h.mods.auraR) || 0) + this._heroAuraRank(h) * 0.16);
   }
 
   heroAuraEffect(h) {
     const aura = h.def.aura;
-    const rank = (h.upgrades && h.upgrades.aura) || 0;
+    const rank = this._heroAuraRank(h);
     if (!aura) return null;
     return {
       radius: this.heroAuraRadius(h),

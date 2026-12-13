@@ -369,3 +369,28 @@ test('the Keep healing lock is hashed and survives a save partway through a retr
   assert.equal(stateHash(g), stateHash(copy));
   assert.ok(g.hero.hp > g.hero.maxHp - 130);
 });
+
+test('ranking field spells does not also buy a campaign aura, shield proc or passive statistic', () => {
+  for (const [key, base] of Object.entries(HEROES)) {
+    const original = structuredClone(base), g = arena(key), h = g.hero;
+    if (h.def.legacyUpgrades) continue;
+    h.level = 10;
+    const inspect = () => {
+      g._refreshHeroDerived(h, false);
+      const { damage, rate, range, regen, speed } = g.heroStats(h);
+      return { damage, rate, range, regen, speed, maxHp:h.maxHp, mods:{...h.mods}, aura:g.heroAuraEffect(h) };
+    };
+    const before = inspect();
+    const ally = g.heroes[1];
+    Object.assign(ally, { x:32, z:40, hp:1 });
+    for (const choice of g.heroUpgradeChoices(h)) {
+      h.upgrades[choice.key] = choice.max;
+      assert.deepEqual(inspect(), before, key + ' ' + choice.name);
+      if (h.def.aura) assert.equal(h.auraRank, 0, key);
+    }
+    g._updateHeroProcs(h, SIM_DT);
+    assert.ok(!ally.shieldHp, key);
+    assert.ok(!Object.keys(h._procT).length, key);
+    assert.deepEqual(HEROES[key], original, key);
+  }
+});

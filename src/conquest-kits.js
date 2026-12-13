@@ -177,6 +177,11 @@ export function fieldKit(base) {
   // Preserve opening costs and the campaign versions of both finishers.
   if (hero.key === 'tiger') abilities[3].mana = [160, 175, 190];
   if (hero.key === 'lina') abilities[2].mana = [150, 250, 350];
+  // These captains spend every upgrade point on a named combat spell.
+  // The same saved keys also run campaign perks outside this field.
+  if (fourActives.has(hero.key)) return {
+    ...hero, ability: abilities[0], abilities, passives: [], aura: { ...hero.aura, fixed: true },
+  };
   return { ...hero, ability: abilities[0], abilities };
 }
 
