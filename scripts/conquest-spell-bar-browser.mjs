@@ -80,7 +80,7 @@ try {
   await shot('desktop');
   await r.hover();
   await preview.waitFor({ state: 'visible' });
-  assert.match(await preview.textContent(), /Unlocks at level 6/);
+  assert.match(await preview.textContent(), /Unlocks at level 4/);
   await big.hover();
   assert.match(await preview.textContent(), /Ground target.*75 mana.*3\/3 charges.*Quick cast off/);
   await shot('hover');

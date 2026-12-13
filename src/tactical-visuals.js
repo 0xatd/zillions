@@ -496,7 +496,13 @@ export class TacticalVisuals {
     return this.applyQuality(nextQualityChoice(this.choice));
   }
 
-  setSelection(objects, color = 0xffdf72) {
+  setSelection(objects, color = 0xffdf72, soft = false) {
+    // Short heroes already have a team band and a selection circle.
+    // Avoid bleeding a second halo over faces, gear and stance cues.
+    this.outline.edgeStrength = soft ? 1.1 : 4.2;
+    this.outline.edgeThickness = soft ? .72 : 1.25;
+    this.outline.edgeGlow = soft ? .06 : .45;
+    this.outline.pulsePeriod = soft ? 0 : 1.8;
     this.outline.selectedObjects = this.quality === 'high' ? objects.filter(Boolean) : [];
     this.outline.visibleEdgeColor.setHex(color);
   }

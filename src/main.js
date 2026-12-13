@@ -10540,7 +10540,12 @@ class App {
       if(mesh)meshes.push(mesh);
     }
     this._paintSelectionRings(alive);
-    if(alive.length){this.tacticalVisuals.setSelection(meshes,0x83e8ff);return;}
+    if (alive.length) {
+      const soft = !!this.game.conquest && alive.some(unit => unit.hero)
+        && !this.ui.root.classList.contains('highContrast');
+      this.tacticalVisuals.setSelection(meshes, soft ? 0xffe5a2 : 0x83e8ff, soft);
+      return;
+    }
     if(enemyShown){this.tacticalVisuals.setSelection([]);return;}
     if (this._buildingSelection.size) {
       const meshes = [...this.buildingMeshes.values()]
@@ -10731,7 +10736,7 @@ class App {
       const color=unit.hero?0xffdf72:0x83e8ff;
       ring.halo.material.color.setHex(color);
       ring.disc.material.color.setHex(color);
-      ring.group.scale.setScalar(1+Math.sin(t*4+unit.id)*.05);
+      ring.group.scale.setScalar(this.motionPreference.matches ? 1 : 1+Math.sin(t*4+unit.id)*.05);
       ring.group.visible=true;ring.group.position.set(unit.x,this.map.groundY(unit.x,unit.z)+.1,unit.z);
     }
     for(const [id,ring] of this._selectionRings)if(!seen.has(id))ring.group.visible=false;

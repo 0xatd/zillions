@@ -1,0 +1,122 @@
+// Optional browser check. Includes real field input and pointer hit-testing.
+// CHROME_PATH=/path/to/chromium node scripts/hero-hall-browser.mjs
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { startReviewServer } from './playability-static-server.mjs';
+import { HEROES } from '../src/config.js';
+
+const server = await startReviewServer();
+const browser = await chromium.launch({ executablePath:process.env.CHROME_PATH,
+  args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
+const errors = [];
+const shots = process.env.QA_OUTPUT;
+const quality = process.env.PLAY_QUALITY || 'low';
+try {
+  const page = await browser.newPage({ viewport:{ width:1440, height:900 }, reducedMotion:'reduce', hasTouch:true });
+  page.setDefaultTimeout(90000);
+  page.on('pageerror', error => errors.push(error.message));
+  const shot = async name => {
+    if (shots) await page.screenshot({ path:shots + '/' + name + '.jpg', quality:94 });
+  };
+  await page.goto(server.url + '/?quality=' + quality + '&assetBase=', { waitUntil:'domcontentloaded' });
+  await page.waitForSelector('#a-conquest');
+  await page.evaluate(() => document.fonts.ready);
+  const initial = await page.inputValue('#a-hero');
+  const memories = () => page.evaluate(() => Object.entries(localStorage).filter(([key]) => /career|save|replay/.test(key)));
+  const before = await memories();
+  await page.click('#a-roster');
+  await page.waitForSelector('#hero-hall[open] canvas');
+  const names = await page.locator('#hall-roster button').evaluateAll(list => list.map(b => b.dataset.hero));
+  assert.deepEqual(names.sort(), Object.keys(HEROES).sort());
+  assert.equal(names.length, 20);
+  for (const key of names) {
+    await page.click('#hall-roster button[data-hero="' + key + '"]');
+    assert.equal(await page.locator('#hall-spells button').count(), 4);
+    const portrait = page.locator('#hall-roster button[aria-pressed=true]');
+    assert.equal(await portrait.getAttribute('data-hero'), key);
+    assert.ok(await page.textContent('#hall-text'));
+    assert.equal(await page.locator('#hall-stage canvas').count(), 1);
+  }
+  await page.selectOption('#hall-filter','Magic');
+  await page.click('#hall-roster [data-hero=iska]');
+  await page.click('#hall-spells [data-spell=ice_break]');
+  assert.equal(await page.textContent('#hall-ability h4'), 'Ice Break');
+  await page.keyboard.press('Escape');
+  await page.locator('#hall-stage canvas').waitFor({ state:'detached' });
+  assert.equal(await page.inputValue('#a-hero'), initial);
+
+  // Lock the first live frame so our near and far clicks share the same
+  // visible opponent even on a CPU renderer. No changed stats or units.
+  await page.evaluate(() => {
+    __app.renderer.setAnimationLoop(null);
+    __app.setFeel({ ...__app.feel(), lockMouse:false });
+  });
+  await page.click('#a-explore');
+  await page.click('#hall-roster [data-hero=kesh]');
+  await page.click('#hall-practice');
+  await page.waitForFunction(() => window.__app?.game?.conquest && !__app._startLock && !__app._preparingBattlefield);
+  const draw = () => page.evaluate(() => __app.frame());
+  await draw();
+  const practice = await page.evaluate(() => {
+    const { game } = __app;
+    return { level:game.hero.level, key:game.hero.key, log:game.inputLog, network:__app.netMode };
+  });
+  assert.equal(practice.level, 4);
+  assert.equal(practice.key, 'kesh');
+  assert.equal(practice.log, null);
+  assert.ok(!practice.network);
+  await shot('practice');
+  const spot = async (target, lift = 0) => page.evaluate(({ target, lift }) => {
+    const a = __app;
+    const actor = target === 'post' ? a.game.conquest.sites[0] : a.game.heroes[2];
+    const { x,z } = actor;
+    const v = a._projectSelectionPoint(x, z, a.map.groundY(x,z)+lift, a.canvas.getBoundingClientRect());
+    return [v.x, v.y];
+  }, { target, lift });
+  for (const elevation of [.28, 1.3, 2.29]) {
+    const xy = await spot('rival', elevation);
+    await page.mouse.move(...xy);
+    await draw();
+    assert.equal(await page.locator('#game').getAttribute('data-order'), 'attack');
+    await page.mouse.click(...xy, { button:'right' });
+    assert.ok(await page.evaluate(() => __app.game.hero.orderId === __app.game.heroes[2].id));
+  }
+  await shot('selected');
+  await page.keyboard.press('s');
+  await page.keyboard.press('q');
+  const post = await spot('post');
+  await page.mouse.move(...post);
+  await draw();
+  assert.equal(await page.locator('#game').getAttribute('data-order'), 'aim');
+  assert.ok(await page.evaluate(() => __app._aimRibbon.mesh.visible));
+  await shot('cone');
+  await page.mouse.click(...post);
+  await draw();
+  assert.ok(await page.evaluate(() => __app.game.hero.abilCd > 0 && !__app._aimRibbon.mesh.visible));
+  for (const [width, height] of [[844,390],[390,844],[320,568]]) {
+    await page.setViewportSize({ width, height });
+    await draw();
+    await shot('touch-' + width);
+    for (const control of ['fill','swap','end']) {
+      const onTop = await page.locator('#practice-' + control).evaluate(el => {
+        const b = el.getBoundingClientRect();
+        return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === el;
+      });
+      assert.ok(onTop, 'practice ' + control + ' at ' + width);
+    }
+  }
+  await page.tap('#practice-fill');
+  assert.equal(await page.evaluate(() => __app.game.hero.abilCd), 0);
+  await page.tap('#practice-swap');
+  await page.waitForSelector('#hero-hall[open]');
+  assert.equal(await page.getAttribute('#hall-roster [aria-pressed=true]','data-hero'), 'kesh');
+  assert.equal(await page.locator('#hero-practice').count(), 0);
+  await page.tap('#hall-close');
+  assert.deepEqual(await memories(), before);
+  assert.equal(await page.inputValue('#a-hero'), initial);
+  assert.deepEqual(errors, []);
+  console.log('Hall, full roster, live practice, hero targeting, cone and phone controls passed.');
+} finally {
+  await browser.close();
+  await server.close();
+}
