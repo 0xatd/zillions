@@ -394,3 +394,19 @@ test('ranking field spells does not also buy a campaign aura, shield proc or pas
     assert.deepEqual(HEROES[key], original, key);
   }
 });
+
+test('Rift Lance preserves its opening cost and spends the displayed later cost on the field', () => {
+  for (const [level, cost] of [[1,75], [2,77], [4,82]]) {
+    const g = arena('tiger'), h = g.hero;
+    h.level = level;
+    h.upgrades.aura = 2;
+    g._refreshHeroDerived(h, false);
+    assert.equal(h.def.levelHp, HEROES.tiger.levelHp);
+    assert.equal(spellManaCost(h, 0), cost);
+    h.spells.mana = cost;
+    g.exec({ t:'cast', p:0, slot:0, x:38, z:40 });
+    assert.equal(h.spells.mana, 0);
+    assert.ok(abilityCooldown(h, 0) > 0);
+  }
+  assert.deepEqual(HEROES.tiger.abilities[0].mana, [75,85,95]);
+});

@@ -175,7 +175,10 @@ export function fieldKit(base) {
   const abilities = hero.abilities.map((ability, slot) => ({ ...ability, rankLevels: levels[slot] }));
   // A full mana bar can cover one complete sequence even at top ranks.
   // Preserve opening costs and the campaign versions of both finishers.
-  if (hero.key === 'tiger') abilities[3].mana = [160, 175, 190];
+  if (hero.key === 'tiger') {
+    abilities[0].mana = [75, 77, 82];
+    abilities[3].mana = [160, 175, 190];
+  }
   if (hero.key === 'lina') abilities[2].mana = [150, 250, 350];
   // These captains spend every upgrade point on a named combat spell.
   // The same saved keys also run campaign perks outside this field.
