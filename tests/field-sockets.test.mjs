@@ -45,6 +45,7 @@ test('channel shots stay on their strings and the two woodland captains alternat
   for (const [key,primary,other] of [
     ['sniper',['shrapnel','assassinate'],['windstep']],
     ['alexander',['trueflight','meridian'],['grenade']],
+    ['corvin',['raven_step'],['wing_recall','dusk_fall']],
     ['rowan',['thorn_seed'],['wild_bloom','heartwood']],
     ['nightshed',['faultline','soulbloom'],['phase_brake']],
     ['lina',['dragon_slave'],['light_strike_array','laguna_blade']],

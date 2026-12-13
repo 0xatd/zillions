@@ -1,3 +1,4 @@
+import { brewScore, cupContact, cupRelease } from './field-brew-score.js';
 import { dawnScore, ignite, singe, kilnScore, clawRelease, clawContact } from './field-ember-score.js';
 import { silkScore, silkRelease, silkContact } from './field-silk-score.js';
 import { moonRelease, moonContact, ravenScore, talonRelease, talonContact, weaveScore } from './field-blade-score.js';
@@ -104,15 +105,9 @@ export const fieldScore = {
   },
   john: {
     chord: [165,247,330],
-    release(s) {
-      s.wind(0,.17,.203,551,1270,.011);
-      s.tone(.002,.103,.079,192,286);
-    },
-    contact(s) {
-      s.thud(.009,.16,.151,123);
-      s.tone(.027,.119,.068,277,518);
-      s.tone(.068,.12,.058,377,566);
-    },
+    spells: brewScore,
+    release: cupRelease,
+    contact: cupContact,
   },
   turtle: {
     chord: [294,370,440],
