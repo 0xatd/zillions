@@ -194,3 +194,20 @@ test('Weave carries attack-move through a rival and closes to touch range on pur
     assert.equal(h.x,after,'revealing with Nightthorn restores normal ranged behavior');
   }
 });
+
+test('Briarford limits stacked wave support and gives rivals time between sentinels', () => {
+  const g = field('aaron'), h = g.hero;
+  assert.equal(h.def.ability, heroAbility(h.def,0));
+  assert.equal(g.heroAuraEffect(h).haste,.08);
+  assert.equal(g.heroAuraEffect(h).regen,2);
+  assert.equal(field('alexander').hero.def.aura.regen,2);
+  g.exec({t:'cast',p:0,slot:0});
+  const spirit = g.units.find(u => u.ownerHeroId === h.id);
+  assert.equal(spirit.hp,140);
+  assert.equal(spirit.def.dmg,15);
+  assert.equal(spirit.expireT,10);
+  assert.ok(spirit.expireT < abilityCooldown(h,0));
+  assert.equal(HEROES.aaron.aura.regen,5);
+  assert.equal(HEROES.aaron.ability.hp[0],280);
+  assert.equal(HEROES.alexander.aura.regen,6);
+});

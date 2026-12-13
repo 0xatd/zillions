@@ -48,6 +48,20 @@ const soulbloom = {
 };
 
 export function fieldKit(hero) {
+  // A campaign aura covers a small squad. On this field it can cover
+  // two commanders' troops and every wave leaving the same post.
+  if (hero.key === 'aaron') {
+    const ability = { ...hero.abilities[0], hp:[140,195,260], dmg:[15,22,29], dur:[10,12,14], cd:19,
+      desc:'Call a sentinel for 10, 12 or 14 seconds. It replaces any spirits still fighting.' };
+    const aura = { ...hero.aura, regen:2, haste:.08,
+      desc:'Nearby allies recover 2 health per second and attack 8% faster.' };
+    return { ...hero, aura, ability, abilities:[ability, ...hero.abilities.slice(1)] };
+  }
+  if (hero.key === 'alexander') {
+    const aura = { ...hero.aura, name:'Woodland Blessing', regen:2,
+      desc:'Nearby allies recover 2 health per second.' };
+    return { ...hero, aura, dmg:34, range:11 };
+  }
   const second = extraSkills[hero.key];
   if (second) return { ...hero, legacyUpgrades: true, abilities: [hero.ability, second] };
   // Keep simulation slot IDs stable. Rykus displays slot 1 on E, Nightshed
