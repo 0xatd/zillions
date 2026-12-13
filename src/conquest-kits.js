@@ -86,7 +86,7 @@ export function fieldKit(hero) {
 // Input beyond reach selects the direction. Never cross a wall or cut a
 // blocked diagonal. A failed landing spends neither mana nor cooldown.
 export function strideTarget(game, hero, ability, input) {
-  if (!game.conquest || hero.dodgeT > 0 || !Number.isFinite(input.x) || !Number.isFinite(input.z)
+  if ((!game.conquest && !ability.pathStrike) || hero.dodgeT > 0 || !Number.isFinite(input.x) || !Number.isFinite(input.z)
     || input.x < 0 || input.z < 0 || input.x >= game.map.size || input.z >= game.map.size) return null;
   const dx = input.x - hero.x, dz = input.z - hero.z;
   const distance = Math.sqrt(dx * dx + dz * dz);
@@ -98,7 +98,7 @@ export function strideTarget(game, hero, ability, input) {
   return { x, z };
 }
 
-export function takeStride(game, hero, ability, effect) {
+export function moveBySpell(game, hero, ability, effect) {
   const { x, z } = effect;
   hero.facing = Math.atan2(x - hero.x, z - hero.z);
   hero.x = x;
@@ -109,6 +109,12 @@ export function takeStride(game, hero, ability, effect) {
   hero.retargetT = 0;
   game.emit({ type: 'stride', key: ability.key, ...spellSource(hero, effect), fx: effect.sx, fz: effect.sz,
     x, z, radius: ability.radius, color: ability.color });
+}
+
+export function takeStride(game, hero, ability, effect) {
+  moveBySpell(game, hero, ability, effect);
+  const { x, z } = effect;
+  if (ability.pathStrike) return { ...effect, kind: 'rush' };
   if (ability.key === 'bastion') {
     for (const unit of game.units) {
       if (!unit.dead && game.alliedUnits(hero, unit)

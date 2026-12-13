@@ -20,6 +20,10 @@ export function heroAbilityEntries(def) {
 export function heroAbility(def, slot = 0) {
   return validAbilitySlot(slot) ? heroAbilities(def)[slot] || null : null;
 }
+export function abilityValue(value, rank) {
+  return Array.isArray(value) ? value[Math.min(value.length - 1, rank)] : value || 0;
+}
+
 export function abilityRequiredLevel(ability, rank = 0) {
   return ability?.rankLevels?.[rank] || 1;
 }

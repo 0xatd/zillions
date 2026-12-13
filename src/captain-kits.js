@@ -5,7 +5,7 @@ function captain(stats, abilities) {
   const levels = [[1, 2, 4], [2, 3, 5], [4, 6, 8], [1, 3, 5]];
   const kit = abilities.map((ab, slot) => ({ ...ab, rankLevels: levels[slot] }));
   return {
-    ...stats, aura: null, passives: [], ability: kit[0], abilities: kit,
+    ...stats, aura: null, passives: [], ability: kit[0], abilities: kit, trait: kit[3],
     abilitySlots: [0, 1, 3, 2],
   };
 }
@@ -65,7 +65,7 @@ const iska = captain({
   {
     key: 'whiteout', name: 'Whiteout', icon: '❄', spell: 'pulse', target: 'point',
     range: 12, radius: 4.3, delay: .35, duration: 4, interval: 1,
-    cd: [36, 32, 28], mana: 115, damage: [37, 49, 65], slow: .48, color: 0x70bbff,
+    cd: [36, 32, 28], mana: 115, damage: [37, 49, 65], slow: .48, freeze: 1.1, color: 0x70bbff,
     desc: 'Call four waves of snow that slow, damage and chill enemies. The last wave freezes chilled enemies.',
   },
   {
@@ -84,7 +84,7 @@ const corvin = captain({
   attackWindup: .14,
 }, [
   {
-    key: 'raven_step', name: 'Raven Step', icon: '➤', spell: 'stride', target: 'point', requiresFooting: true,
+    key: 'raven_step', name: 'Raven Step', icon: '➤', spell: 'stride', target: 'point', requiresFooting: true, pathStrike: true,
     range: 6.5, radius: 1.25, duration: 3.5, cd: [8, 7, 6], mana: 38,
     damage: [61, 87, 120], color: 0xb794ff,
     desc: 'Dash through enemies along a clear path, cutting each once. A feather marks your starting point for 3.5 seconds.',
@@ -99,7 +99,7 @@ const corvin = captain({
     key: 'dusk_fall', name: 'Dusk Fall', icon: '☽', spell: 'bolt', target: 'enemy',
     range: 4, delay: .18, cd: [33, 29, 25], mana: 85, damage: [106, 152, 206],
     missing: .35, limit: [110, 145, 180], color: 0xb779ed,
-    desc: 'Dive on a wounded enemy for more damage as their health drops. A kill refreshes Raven Step.',
+    desc: 'Strike one enemy harder as their health drops. A kill refreshes Raven Step.',
   },
   {
     key: 'sharp_quill', name: 'Sharp Quill', icon: '➚', passive: true,
@@ -117,7 +117,7 @@ const torren = captain({
   attackWindup: .27,
 }, [
   {
-    key: 'horn_rush', name: 'Horn Rush', icon: '➠', spell: 'stride', target: 'point', requiresFooting: true,
+    key: 'horn_rush', name: 'Horn Rush', icon: '➠', spell: 'stride', target: 'point', requiresFooting: true, pathStrike: true,
     range: 6, radius: 1.55, cd: [10, 9, 8], mana: 45, damage: [67, 98, 135],
     stun: [.65, .8, .95], color: 0xf1b459,
     desc: 'Charge along a clear path, damaging and stunning every enemy you cross.',

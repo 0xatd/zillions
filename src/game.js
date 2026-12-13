@@ -4084,7 +4084,7 @@ export class Game {
   dodgeRoll(p = 0, dx = null, dz = null) {
     const h = this.heroes[p];
     if (!h || h.dead) return;
-    if (this.conquest && (unitBuffMod(h, 'stun') || tauntTarget(this, h))) return;
+    if (unitBuffMod(h, 'root') || (this.conquest && (unitBuffMod(h, 'stun') || tauntTarget(this, h)))) return;
     if (h.dodgeCd > 0 || h.dodgeT > 0) { this.emit({ type: 'deny' }); return; }
     // Roll where you are pointed. Standing still rolls the way you face, so
     // the button always does something.
@@ -4895,7 +4895,7 @@ export class Game {
     const ab = heroAbility(h.def, slot);
     if (!ab || ab.passive || !heroAbilityUnlocked(h, slot)) return;
     if (ab.spell) { if (!castSpell(this,h,slot,input)) this.emit({type:'deny'}); else cancelHeroAttack(h); return; }
-    if (!ab.cast) return;
+    if (!ab.cast || (ab.cast === 'grenade' && unitBuffMod(h, 'root'))) return;
     if (abilityCooldown(h, slot) > 0) { this.emit({ type: 'deny' }); return; }
     const ranked = !!h.def.abilities && !h.def.legacyUpgrades;
     const r = ranked ? spellRank(h, slot) : abilityRank(h.level, h.upgrades) - 1;
@@ -5400,7 +5400,7 @@ export class Game {
 
   // Shared friendly movement: walkable check + axis slide, gates passable.
   _moveActor(a, dx, dz, speed, dt, gx = null, gz = null, laneWaypoint = false) {
-    if (this.castleRelations && unitBuffMod(a, 'stun')) return false;
+    if (this.castleRelations && (unitBuffMod(a, 'stun') || unitBuffMod(a, 'root'))) return false;
     const step = speed * (1 + unitBuffMod(a,'speed')) * dt;
     if (a.def?.air) {
       const limit = this.map.size - 0.5;
@@ -6505,10 +6505,16 @@ export class Game {
 
   _updateZombies(dt) {
     const specialistCombat = hiveRoster(this.levelId, this.mode, 0) != null;
-    // Taunts are derived from snapshotted spell effects, never a second timer.
+    // Ground effects stay on the caster snapshot. Rooted guards can
+    // still attack and finish windups. A fallen hero cannot keep taunting.
     const taunted = new Map();
-    for(const h of this.heroes) if(!h.dead) for(const e of h.spells?.effects||[]) {
-      if(e.kind==='taunt' && e.t>0) for(const id of e.targets) taunted.set(id,h);
+    let rooted;
+    for (const hero of this.heroes) for (const e of hero.spells?.effects || []) {
+      if (e.kind === 'taunt' && e.t > 0 && !hero.dead) for (const id of e.targets) taunted.set(id, hero);
+      if (e.kind === 'seed' && e.rootT > 0) {
+        rooted ||= new Set();
+        for (const id of e.hit) rooted.add(id);
+      }
     }
 
     const N = this.map.size;
@@ -6585,7 +6591,7 @@ export class Game {
       }
       let speedMul = 1 + (zb.frenzy ? (zb.def.call ? 0 : 0.3) : 0);
       if (zb.slowT > 0) { zb.slowT -= dt; speedMul *= zb.slowMul; }
-      zb.speedMul = speedMul;
+      zb.speedMul = rooted?.has(zb.id) ? 0 : speedMul;
 
       if (this.conquest) {
         if (guardConquestPost(this, zb, dt)) continue;

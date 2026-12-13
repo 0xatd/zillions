@@ -8,6 +8,9 @@ const pairs = [
   ['sven','danny'],
   ['alexander','john'],
   ['nightshed','lina'],
+  ['rowan','corvin'],
+  ['iska','torren'],
+  ['kesh','vesper'],
 ];
 
 export function nextRivals(game) {
