@@ -5,7 +5,7 @@ import { bannerHero } from './briarford.js';
 import { acceptsUnitOrder, rallyAllowed, sameAttack } from './army-orders.js';
 import { issueFieldOrder, noteBannerDamage } from './field-orders.js';
 import { approachColumn, conquestPlots, nearestConquestGround } from './lane-conquest.js';
-import { advanceConquest, callKeep, callPost, conquestRoster, conquestTier, guardConquestPost, guardTieSide, pingConquestPost, setupConquest } from './conquest.js';
+import { advanceConquest, KEEP_HEAL_DELAY, callKeep, callPost, conquestRoster, conquestTier, guardConquestPost, guardTieSide, pingConquestPost, setupConquest } from './conquest.js';
 import { pushLaneDuel } from './lane-rival.js';
 import { advanceLaneTest, LANE_Z, laneTestPlots } from './lane-test.js';
 import { commandLaneComputer, commandScenarioComputer } from './lane-computer.js';
@@ -6190,6 +6190,7 @@ export class Game {
         this.emit(options.cue);
         options.cue = null;
       }
+      if (this.conquest && u.hero) spellState(u).keepHealAt = this.steps + KEEP_HEAL_DELAY;
       const sourceKey = attackSource?.type || attackSource?.key || attackSource?.kind || 'hive_blight';
       this.stats.damageTaken[sourceKey] = (this.stats.damageTaken[sourceKey] || 0) + dmg;
     }

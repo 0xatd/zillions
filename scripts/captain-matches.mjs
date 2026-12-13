@@ -9,6 +9,7 @@
 // --learn submits only the first skill and decides once per second.
 // --dodge rolls in response to visible incoming shots and delayed blasts.
 // --rotate seeks open posts away from the ally and secures all three before a raid.
+// --recover waits at a safe allied Keep until 70% health.
 // --verify checks a mid-fight JSON save and the full share replay for each row.
 // --rivals cycles all available paired opponents, preserving the player's ally.
 import assert from 'node:assert/strict';
@@ -16,6 +17,7 @@ import { CONQUEST_ID, DIFFICULTY, DODGE_IFRAMES, HEROES, SIM_DT, levelById } fro
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { fieldTeam } from '../src/briarford.js';
+import { atHomeKeep } from '../src/conquest.js';
 import { nextRivals } from '../src/conquest-rivals.js';
 import { castleSideResult } from '../src/castle-relations.js';
 import { castInLane, chooseLaneUpgrade } from '../src/conquest-combat-ai.js';
@@ -31,7 +33,7 @@ const args = process.argv.slice(2);
 const [captain = 'sniper', difficulty = 'normal', seedArg = '1213'] = args.filter(a => !a.startsWith('--'));
 const option = (name, fallback) => args.find(s => s.startsWith('--' + name + '='))?.split('=')[1] ?? fallback;
 const verify = args.includes('--verify'), rivals = args.includes('--rivals'), learn = args.includes('--learn');
-const dodge = args.includes('--dodge'), rotate = args.includes('--rotate');
+const dodge = args.includes('--dodge'), rotate = args.includes('--rotate'), recover = args.includes('--recover');
 const seed = Number(seedArg), seconds = Number(option('seconds', 480)), opening = option('opening', 'center');
 const lane = ['center', 'north', 'south'].indexOf(opening);
 const keys = captain === 'all' ? Object.keys(HEROES) : [captain];
@@ -91,6 +93,10 @@ function decide(g) {
   const cover = { x:home.cx + 5, z:home.cz };
   const fleeing = h.orderKind === 'move' && h.orderX === cover.x && h.orderZ === cover.z;
   if (fleeing && distance(h, cover) > 1.5) return;
+  if (recover && !danger && atHomeKeep(g, h, 0) && h.hp < h.maxHp * .7) {
+    if (h.orderKind !== 'hold') issue({ t:'hhalt', k:'hold' });
+    return;
+  }
   if (h.hp < h.maxHp * .23 && targets.length && distance(h, cover) > 9) return toward(cover, 'move');
   const partner = g.heroes[1];
   // The allied captain already responds to a threatened Keep. A rotating
@@ -161,7 +167,7 @@ function match(roster) {
   }
   const outcome = castleSideResult(g.castleRelations);
   const result = !g.over ? 'cutoff' : outcome.draw ? 'draw' : outcome.winners.includes(0) ? 'win' : 'loss';
-  console.log(JSON.stringify({ key:hero.key, roster:g.heroKeys, difficulty, seed, opening, learn, dodge, rotate, rolls, evaded, result,
+  console.log(JSON.stringify({ key:hero.key, roster:g.heroKeys, difficulty, seed, opening, learn, dodge, rotate, recover, rolls, evaded, result,
     time:round(g.time), levels, casts, first, missed:active.map(e => e.ability.key).filter(key => !casts[key]),
     kills:hero.heroKills, deaths:hero.heroDeaths, assists:hero.heroAssists,
     deadSeconds:round(dead * SIM_DT), belowFirstSkillCostSeconds:round(low * SIM_DT),
