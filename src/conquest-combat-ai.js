@@ -1,5 +1,6 @@
 import { abilityCooldown, heroAbility, heroAbilityUnlocked } from './hero-abilities.js';
 import { spellManaCost, spellTarget, spellRank, tauntTarget } from './hero-spells.js';
+import { duskFallBonus } from './captain-spells.js';
 import { unitBuffMod } from './combat-buffs.js';
 import { atHomeKeep } from './conquest.js';
 import { unitSeat } from './castle-rival-combat.js';
@@ -23,6 +24,14 @@ export function chooseLaneUpgrade(game, hero, difficulty) {
     if (difficulty === 'casual') return 0;
     return priority.indexOf(a.key) - priority.indexOf(b.key);
   })[0];
+}
+
+// Brutal reads the same ranked damage and rounded shield that a player
+// sees on a visible captain. A dodge or late heal can still save the target.
+function canFinish(hero, foe) {
+  const ability = heroAbility(hero.def, 2), rank = spellRank(hero, 2);
+  const bonus = ability.missing ? duskFallBonus(foe, ability.missing, ability.limit[rank]) : 0;
+  return foe.hp + Math.ceil(foe.shieldHp || 0) <= ability.damage[rank] + bonus;
 }
 
 // Decide from local sight. Resolve the same targets, cooldowns and mana
@@ -122,7 +131,8 @@ export function castInLane(game, hero, difficulty, allies, nearby, order) {
     // Land a basic attack between stepping in and returning. An early
     // retreat at low health is more valuable than waiting for the strike.
     const anchor = hero.spells?.effects.find(e => e.kind === 'feather');
-    if (support && foe && reach <= 4 && foe.hp < foe.maxHp * .48 && cast(2, foe)) return;
+    if (support && foe && reach <= 4
+        && (brutal ? canFinish(hero, foe) : foe.hp < foe.maxHp * .48) && cast(2, foe)) return;
     if (support && anchor && (hero.hp < hero.maxHp * .4 ||
         (!hero.spells.quillT && nearest < heroAbility(hero.def, 1).radius)) && cast(1, hero)) return;
     if (hero.hp > hero.maxHp * .3 && reach < 7.5 && cast(0, target)) return;
@@ -182,7 +192,7 @@ export function castInLane(game, hero, difficulty, allies, nearby, order) {
     // or an escape, so a lone guard cannot stall a clear capture.
     if (foe && (hero.hp < hero.maxHp * .45 || reach < 4)) cast(0, hero);
   } else if (hero.key === 'lina') {
-    if (foe && support && foe.hp < 360 && cast(2,foe)) return;
+    if (foe && support && (brutal ? canFinish(hero, foe) : foe.hp < 360) && cast(2,foe)) return;
     if (support && (foe || nearby.length > 2) && cast(1, target)) return;
     cast(0,target);
   } else if (hero.key === 'sven') {
