@@ -142,3 +142,18 @@ test('Capes gather at the floor and long grips settle beside a falling captain',
     dispose(actor.node);
   }
 });
+
+test('Corvin thrusts with one talon and crosses the pair at different heights in Dusk Fall', () => {
+  const bird=briarfordUnit({hero:true,key:'corvin'});
+  bird.pose({charge:1});
+  assert.ok(point(bird,'socket_muzzle').z > 1.51);
+  assert.ok(point(bird,'socket_ability').z < -.41);
+  bird.pose({cast:.51,skill:'dusk_fall'});
+  const first=point(bird,'socket_muzzle'), second=point(bird,'socket_ability');
+  assert.ok(first.x > .18 && second.x < -.18);
+  assert.ok(second.y > first.y + .21);
+  assert.ok(point(bird,'hand_r').distanceTo(point(bird,'hand_l')) > .5);
+  bird.pose({cast:.51,skill:'wing_recall'});
+  assert.ok(point(bird,'socket_ability').z > 1.1);
+  dispose(bird.node);
+});
