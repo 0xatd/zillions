@@ -39,3 +39,19 @@ test('Zarek opens Rift Lance at the palm and his other bearings at the staff', (
   draw();
   assert.deepEqual(shape(),sample);
 });
+
+test('channel shots stay on their strings and the two woodland captains alternate hands', async () => {
+  const { castSocket }=await import('../src/field-combat-art.js');
+  for (const [key,primary,other] of [
+    ['sniper',['shrapnel','assassinate'],['windstep']],
+    ['alexander',['trueflight','meridian'],['grenade']],
+    ['rowan',['thorn_seed'],['wild_bloom','heartwood']],
+    ['nightshed',['faultline','soulbloom'],['phase_brake']],
+    ['lina',['dragon_slave'],['light_strike_array','laguna_blade']],
+    ['iska',['rime_lance'],['ice_break','whiteout']],
+    ['john',['hearthmist'],['brew','barrel_roll']],
+  ]) {
+    for (const spell of primary) assert.equal(castSocket(key,spell),'muzzle',key+' '+spell);
+    for (const spell of other) assert.equal(castSocket(key,spell),'ability',key+' '+spell);
+  }
+});
