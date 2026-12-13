@@ -1,5 +1,6 @@
 import { BATTLE_VERSION, DAILY_SIM_VERSION } from './battle-versions.js';
 import { abilityCooldowns } from './hero-abilities.js';
+import { simulationCoordinate } from './simulation-coordinate.js';
 // The lockstep state hash.
 //
 // Every peer computes this over its own simulation each window and compares.
@@ -35,6 +36,14 @@ import { EQUIP_SLOTS, MOD_KEYS, hashString } from './items.js';
 // A protocol-54 peer still finishes work on a timer, so it cannot share a room.
 export const SIM_HASH_SALT = BATTLE_VERSION;
 
+// Computers aim at moving units, whose last coordinate bit can differ
+// across engines. Compare those points and the paths derived from them
+// on the movement grid. Keep every human spell order and timer exact.
+const pathKeys = new Set(['x', 'z', 'dx', 'dz', 'endX', 'endZ', 'remaining']);
+function fieldPath(key, value) {
+  return typeof value === 'number' && pathKeys.has(key) ? simulationCoordinate(value) : value;
+}
+
 export function stateHash(g) {
   const salt = g.mode === 'daily' ? DAILY_SIM_VERSION : SIM_HASH_SALT;
   let h = (7 * 31 + salt) | 0;
@@ -50,7 +59,10 @@ export function stateHash(g) {
     h = (h * 31 + hashString(JSON.stringify(g.conquest))) | 0;
     // A pending siege shot uses the structure id, independent of its plot.
     for (const b of g.buildings) h = (h * 31 + b.id) | 0;
-    h = (h * 31 + hashString(JSON.stringify(g.brews.map(b=>[b.ownerSeat,b.x,b.z,b.r,b.t,b.slow,b.tickT])))) | 0;
+    // Brew centers inherit the caster's position, even for human seats.
+    h = (h * 31 + hashString(JSON.stringify(g.brews.map(b => [
+      b.ownerSeat, simulationCoordinate(b.x), simulationCoordinate(b.z), b.r, b.t, b.slow, b.tickT,
+    ])))) | 0;
     for (const hero of g.heroes) h = (h * 31 + hashString(JSON.stringify([
       hero.weaveT || 0, hero.weaveDmg || 0, hero.weaveHits, hero.fortifyT, hero.fortifyArmor, hero.fortifyThorns,
     ]))) | 0;
@@ -177,7 +189,10 @@ export function stateHash(g) {
       hr.heroKills, hr.heroAssists, hr.heroDeaths, hr.heroHits, hr.heroRewardStep, hr.xp, hr.reviveT,
     ]))) | 0;
     if(hr.spellBuffs)h=(h*31+hashString(JSON.stringify(hr.spellBuffs)))|0;
-    if (hr.spells) h = (h * 31 + hashString(JSON.stringify(hr.spells))) | 0;
+    if (hr.spells) {
+      const computer = g.conquest && g.computerSeats?.[g.heroes.indexOf(hr)];
+      h = (h * 31 + hashString(JSON.stringify(hr.spells, computer ? fieldPath : null))) | 0;
+    }
     for (const cd of abilityCooldowns(hr)) h = (h * 31 + Math.round(cd * 1000)) | 0;
     h=(h*31+(hr.focusId??0))|0;
     h=(h*31+hashString(JSON.stringify([hr.orderKind,!!hr.moving,hr.mx||0,hr.mz||0,hr.attack||null,hr.attackShots||[],hr.attackRecovery||0,hr.attackSerial||0,hr.cooldown])))|0;
