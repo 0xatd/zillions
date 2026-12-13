@@ -55,6 +55,7 @@ export function readBannerPad(pad) {
     next: !!(pad.buttons[15]?.pressed || pad.buttons[13]?.pressed),
     accept: !!pad.buttons[0]?.pressed,
     cancel: !!pad.buttons[1]?.pressed,
+    upgrade: !!pad.buttons[2]?.pressed,
     call: !!pad.buttons[3]?.pressed,
   };
 }

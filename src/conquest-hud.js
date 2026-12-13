@@ -116,7 +116,28 @@ function mount(ui, posts) {
   };
   const center = buttons.find(b => b.dataset.post === '0');
   const focused = () => root.contains(document.activeElement) && document.activeElement;
+  const upgradeHead = () => ui.root.querySelector('#upgradepanel:not(.hidden) .uphead');
+  const upgradeFocus = () => document.activeElement?.closest('#upgradepanel:not(.hidden) button');
+  const closeUpgrade = () => {
+    const head = upgradeHead();
+    if (head?.getAttribute('aria-expanded') !== 'true') return false;
+    head.click();
+    return true;
+  };
+  const toggleUpgrade = () => {
+    if (call.hidden || call.disabled) return;
+    const head = upgradeHead();
+    if (!head) return;
+    cancel();
+    head.click();
+  };
   const navigate = direction => {
+    if (upgradeFocus() && upgradeHead()?.getAttribute('aria-expanded') === 'true') {
+      const choices = [...ui.root.querySelectorAll('#upgradepanel .upbtn:enabled')];
+      const i = choices.indexOf(document.activeElement);
+      if (choices.length) choices[i < 0 ? 0 : (i + direction + choices.length) % choices.length].focus();
+      return;
+    }
     const enabled = [...buttons, call].filter(b => !b.hidden && !b.disabled);
     if (!enabled.length) return;
     const i = enabled.indexOf(focused());
@@ -125,7 +146,7 @@ function mount(ui, posts) {
     next.focus({ preventScroll: true });
   };
   const panKey = action => {
-    if (!focused()) return false;
+    if (!focused() && !upgradeFocus()) return false;
     if (action === 'camera_left' || action === 'camera_up') navigate(-1);
     else if (action === 'camera_right' || action === 'camera_down') navigate(1);
     else return false;
@@ -141,20 +162,24 @@ function mount(ui, posts) {
       || document.querySelector('dialog[open]')) return;
     const pressed = key => previous[key] && !prior[key];
     if (pressed('cancel')) {
+      if (closeUpgrade()) return;
       cancel();
       if (focused()) document.activeElement.blur();
     } else if (pressed('call')) {
+      closeUpgrade();
       toggle(!calling);
       if (calling) center.focus({ preventScroll: true });
-    } else if (pressed('next')) navigate(1);
+    } else if (pressed('upgrade')) toggleUpgrade();
+    else if (pressed('next')) navigate(1);
     else if (pressed('previous')) navigate(-1);
     else if (pressed('accept')) {
-      if (focused()) document.activeElement.click();
+      if (focused() || upgradeFocus()) document.activeElement.click();
       else navigate(1);
     }
   };
   ui.root.append(root);
-  return { root, buttons, call, advise, calling: () => calling, cancel, signal, panKey, pollPad, available };
+  return { root, buttons, call, advise, calling: () => calling, cancel, signal, panKey, pollPad, available,
+    closeUpgrade, toggleUpgrade };
 }
 
 // Aiming borrows the hint line. Alarm and call instructions take priority.

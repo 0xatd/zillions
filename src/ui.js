@@ -4138,7 +4138,7 @@ export class UI {
           <em>${h.def.aura ? `${h.def.aura.icon} ${stats.auraAllies} ally · ${stats.auraEnemies} enemy affected` : 'Abilities · select a target to cast'}</em>`;
       }
 
-      this._updateUpgradePanel(game, h);
+      this._updateUpgradePanel(game, h, controls.canOrder !== false);
 
       if (game.conquest) this._spellBar?.update(h);
       else this._paintScenarioAbilities(game, h, founding, instantTownClaim);
@@ -4357,13 +4357,14 @@ export class UI {
     big.setAttribute('aria-pressed', String(className.includes('holding')));
   }
 
-  _updateUpgradePanel(game, h) {
+  _updateUpgradePanel(game, h, controlling = true, focus = false) {
     const panel = this.root.querySelector('#upgradepanel');
     if (!panel || !game.heroUpgradeChoices) return;
     const choices = game.heroUpgradeChoices(h);
-    const points = h.skillPoints || 0;
+    const points = game.conquest && (h.dead || !controlling) ? 0 : h.skillPoints || 0;
     if (this._levelUpPoints != null && points < this._levelUpPoints) this.clearHeroLevelUp();
-    const key = `${h.id}:${h.level}:${points}:${choices.map((c) => `${c.key}${c.rank}`).join('|')}`;
+    const shortcut = game.conquest ? this._keyLabel('hero_upgrade') : '';
+    const key = `${h.id}:${h.level}:${points}:${shortcut}:${choices.map((c) => `${c.key}${c.rank}`).join('|')}`;
     panel.classList.toggle('hidden', points <= 0);
     if (points <= 0) {
       if (this._upgradesOpen) panel.innerHTML = '';
@@ -4379,9 +4380,18 @@ export class UI {
     const waiting = nextLevel > h.level;
     if (waiting && this._upgradePanelKey) this._upgradesOpen = false;
     this._upgradePanelKey = key;
+    const restoreFocus = game.conquest && (focus || panel.querySelector('.upbtn:focus'));
     const prompt = !remaining.length ? 'Max rank' : waiting ? `Next rank at level ${nextLevel}` : 'Choose';
-    panel.innerHTML = `<button class="uphead" aria-expanded="${!!this._upgradesOpen}"><b>${points}</b> upgrade point${points === 1 ? '' : 's'} · ${this._upgradesOpen ? 'Close' : prompt}</button><div class="uprow${this._upgradesOpen ? '' : ' hidden'}"></div>`;
-    panel.querySelector('.uphead').onclick = () => { this._upgradesOpen = !this._upgradesOpen; this._upgradePanelKey = null; this._updateUpgradePanel(game, h); };
+    const keys = game.conquest ? `<span class="upkeys"> · ${escapeHtml(shortcut)} · Pad X</span>` : '';
+    panel.innerHTML = `<button class="uphead" aria-expanded="${!!this._upgradesOpen}"><b>${points}</b> upgrade point${points === 1 ? '' : 's'} · ${this._upgradesOpen ? 'Close' : prompt}${keys}</button><div class="uprow${this._upgradesOpen ? '' : ' hidden'}"></div>`;
+    const head = panel.querySelector('.uphead');
+    if (game.conquest) head.title = 'Choose with camera keys or D-pad. Confirm with Enter or A. Close with Escape or B.';
+    head.onclick = event => {
+      this._upgradesOpen = !this._upgradesOpen;
+      this._upgradePanelKey = null;
+      if (game.conquest && this._upgradesOpen) this.banners?.cancel();
+      this._updateUpgradePanel(game, h, controlling, !event?.detail);
+    };
     const row = panel.querySelector('.uprow');
     for (const choice of choices) {
       const button = document.createElement('button');
@@ -4396,6 +4406,12 @@ export class UI {
         <span class="uppips">${upgradePipMarkup(choice.rank, choice.max)}</span>`;
       button.onclick = () => this.cb.onHeroUpgrade && this.cb.onHeroUpgrade(choice.key);
       row.appendChild(button);
+    }
+    // Opening the panel and spending one of several points both replace
+    // the focused control. Stay in the choices until the last point is used.
+    if (restoreFocus) {
+      const first = this._upgradesOpen && panel.querySelector('.upbtn:enabled');
+      (first || head).focus();
     }
   }
 

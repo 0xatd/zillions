@@ -399,6 +399,7 @@ enemy attack-moves onto that enemy and shows a red marker.
 | 1, 2, 3, 4, 5, 0 | Builder orders: Economy, Defense, Troops, Workshop, Approve area, Balanced |
 | T | Change the nearest tower target rule |
 | Z | Drop the newest field item |
+| U | Conquest upgrades. Use arrows to choose, Enter to spend and Esc to close. On a controller use X, D-pad, A and B. Y opens ally calls. |
 | C | Character and equipment screen |
 | G | The Lattice |
 | Enter | Team chat |

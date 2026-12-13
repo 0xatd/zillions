@@ -100,6 +100,23 @@ test('Rykus primary keys route to stable simulation slots in both camera profile
   assert.equal(actionFor(custom, 'r', 'battle'), null);
 });
 
+test('upgrade shortcut leaves a previously customized U alone and stays clear of WASD', () => {
+  assert.equal(actionFor(defaultBinds(),'u','battle'),'hero_upgrade');
+  assert.equal(actionFor(defaultBinds(),'u','hub'),null);
+  const binds = { ...defaultBinds(), ability4:'u' };
+  delete binds.hero_upgrade;
+  setKeybindBackend({ load:()=>({v:KEYBIND_VERSION,binds}) });
+  try {
+    const loaded = loadBinds({force:true});
+    assert.equal(loaded.ability4,'u');
+    assert.ok(loaded.hero_upgrade);
+    assert.notEqual(loaded.hero_upgrade,'u');
+    const wasd = setWasdCamera(loaded,{},true).binds;
+    assert.equal(wasd.hero_upgrade,loaded.hero_upgrade);
+    assert.deepEqual(allConflicts(wasd),[]);
+  } finally { setKeybindBackend(null); }
+});
+
 test('WASD camera pan is optional and still leaves one owner per key', () => {
   const on = setWasdCamera(defaultBinds(), {}, true);
   assert.equal(on.feel.wasdCamera, true);

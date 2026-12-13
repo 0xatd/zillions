@@ -10739,6 +10739,12 @@ class App {
       if (intent === 'open-menu') { this.togglePauseMenu(); return; }
       if (this.paused) return;
       switch (act) {
+        case 'hero_upgrade':
+          if (this.game.conquest && !this.replay && this.ui.overlayHidden()) {
+            e.preventDefault();
+            this.ui.banners?.toggleUpgrade();
+          }
+          break;
         case 'dodge': {
           e.preventDefault();
           if (this._canFoundHere()) break;
@@ -10820,6 +10826,7 @@ class App {
         case 'mute': this.audio.setMuted(!this.audio.muted); this.ui.setMuteUI(this.audio.muted); break;
         case 'pause': e.preventDefault(); this.setSpeed(0); break;
         case 'menu': if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed || this._zoneArmed) {this._cancelAim();this._attackMoveArmed=false;this._rallyArmed=false;this._zoneArmed=false;break;}
+          if (this.game.conquest && this.ui.banners?.closeUpgrade()) break;
           // Esc peels one layer at a time: the selection, then the building
           // panel, then an inspected enemy, then the menu.
           if (this._crewSelected || ((this._selection.size || this._buildingSelection.size) && !this._heroIsOnlySelection())) { this._controlHero(); break; }
