@@ -371,3 +371,36 @@ test('Vanguard shows the actual temporary scouts, never ordinary troops or a rem
   draw();
   assert.equal(shape().length,fresh.length,'a newly visible scout has only its own badge');
 });
+
+test('a clean dodge finishes the swing without a damage label, contact spark or confirmation', () => {
+  for (const key of ['torren','danny']) {
+    const {app,labels,sounds,hero,send,draw,shape}=fixture(key);
+    const melee=hero.def.melee;
+    const shot={type:'heroimpact',kind:melee?'melee':'hero',fx:21,fz:18,tx:22,tz:18,damage:0};
+    send({...shot,evaded:true});
+    draw();
+    assert.equal(!!shape().length,melee);
+    assert.deepEqual(labels,[]);
+    assert.deepEqual(sounds,[]);
+    const n=shape().length;
+    app._fieldMagic.queue.length=0;
+    send(shot);
+    draw();
+    assert.ok(shape().length>n,'a fully absorbed attack still glances off armor');
+  }
+});
+
+test('a live and visible Torren completes the bell gesture on the slam, including for defenders', () => {
+  const {app,hero,send,vision}=fixture('torren',1);
+  const rec={};
+  app.unitMeshes.set(hero.id,rec);
+  const action={abilityKey:'bell_quake',slot:2,x:21,z:18,radius:5};
+  send({...action,type:'cast'});
+  assert.equal(rec.cast.kind,'bell_quake');
+  send({...action,type:'groundstrike'});
+  assert.deepEqual(rec.cast,{t:.39,dur:.39,kind:'bell_quake_impact'});
+  rec.cast=null;
+  vision.length=0;
+  send({...action,type:'groundstrike'});
+  assert.equal(rec.cast,null);
+});
