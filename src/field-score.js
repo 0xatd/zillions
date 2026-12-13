@@ -1,3 +1,4 @@
+import { kilnScore, clawRelease, clawContact } from './field-ember-score.js';
 import { silkScore, silkRelease, silkContact } from './field-silk-score.js';
 import { ravenScore, talonRelease, talonContact } from './field-blade-score.js';
 import { groveScore, thornRelease, thornContact } from './field-garden-score.js';
@@ -215,17 +216,9 @@ export const fieldScore = {
   },
   kesh: {
     chord: [131,196,311],
-    release(s) {
-      s.wind(0,.124,.27,1360,476,.007);
-      s.wind(.013,.126,.115,3070,952,.009);
-      s.tone(.009,.12,.082,243,142);
-    },
-    contact(s) {
-      s.thud(.008,.15,.143,113);
-      s.wind(.012,.053,.128,2130,601);
-      s.wind(.034,.048,.145,2590,742);
-      s.wind(.061,.042,.099,3270,831);
-    },
+    spells: kilnScore,
+    release: clawRelease,
+    contact: clawContact,
   },
 };
 

@@ -3,6 +3,7 @@ import {
   TAU, between, clamp01, glint, glow, heading, lift, offset, out, shard, streak, sweep, variation,
 } from './field-strokes.js';
 import { flame, splinters, wing } from './field-attacks.js';
+import { breatheFire, caldera, catchHeat, kilnHeart, scorch, vent } from './field-kiln.js';
 import { moonPulse, moonStitch, silkField, silkImpact, silverThread, spinSilk, trailSilk } from './field-silk.js';
 import { calledTo, catchBlow, earthquake, fleece, ironGuard, liftBell, ramCharge, toll } from './field-bell.js';
 import { anchorFeather, duskMark, duskStrike, ravenStride, razorHit, razorRing } from './field-raven.js';
@@ -137,12 +138,6 @@ function ward(f, e, p, paint) {
   switch (e.key) {
     case 'compression_well':
       return arcaneWell(f,p,r,paint,strength,e.key==='compression_well');
-    case 'caldera':
-      for (let i=0;i<7;i++) {
-        const q = offset(p,i*2.4,r*(.52+.28*variation(i)));
-        flame(f,q,lift(q,.46+.22*Math.sin(spin+i)),.14,strength*.81,spin+i);
-      }
-      return;
     default:
       if (e.heal) {
         blessing(f,p,r,f.reduced ? .3 : .34 + .16*Math.sin(spin*3),strength*.83);
@@ -245,6 +240,10 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
         else fleece(f,p,e,ab);
         continue;
       }
+      if (e.key==='caldera') {
+        caldera(f,f.floor(hero.x,hero.z),e,spells.heat || 0);
+        continue;
+      }
       if (e.key==='iron_circle') {
         ironCircle(f,f.floor(hero.x,hero.z),e,hostile);
         continue;
@@ -336,9 +335,9 @@ function strike(f,cue,t,alpha) {
   switch (spell) {
     case 'iron_circle':
       return ironPulse(f,cue,t,alpha);
-    case 'light_strike_array':
     case 'kiln_heart':
-    case 'caldera': {
+      return kilnHeart(f,cue,t,alpha);
+    case 'light_strike_array': {
       const n = f.low ? 6 : 10;
       for (let i = 0; i < n; i++) {
         const a = TAU*i/n;
@@ -346,11 +345,9 @@ function strike(f,cue,t,alpha) {
         const top = offset(foot,a,.32,0,(.7+variation(i)*1.47)*alpha);
         flame(f,foot,top,.24+.17*alpha,.87*alpha,t*6+i);
       }
-      if (spell === 'light_strike_array') {
-        const top = lift(base,4.1);
-        streak(f.light,base,top,.91,paint.main,alpha,.16,paint.light,0);
-        glint(f,lift(base,2.3),1.22,paint.light,alpha,.23);
-      }
+      const top = lift(base,4.1);
+      streak(f.light,base,top,.91,paint.main,alpha,.16,paint.light,0);
+      glint(f,lift(base,2.3),1.22,paint.light,alpha,.23);
       break;
     }
     case 'laguna_blade':
@@ -460,6 +457,7 @@ function spellStart(f,cue,t,alpha) {
   const { p,hand,yaw,spell,paint } = cue;
   const c = lift(p,.31);
   const r = cue.radius || 2.5;
+  if (cue.key==='kesh') return breatheFire(f,cue,t,alpha);
   if (cue.key==='vesper') return spinSilk(f,cue,t,alpha);
   if (cue.key==='torren') return liftBell(f,cue,t,alpha);
   if (cue.key==='corvin') {
@@ -479,17 +477,6 @@ function spellStart(f,cue,t,alpha) {
       return; // the live volley has its own timeline
     case 'hammer':
       return stoneStrike(f,c,r,paint,t,alpha);
-    case 'cinder_fan': {
-      const range = 5.4;
-      const arc = 110*Math.PI/180;
-      for (let i=0; i<11; i++) {
-        const a = yaw+arc*(i/10-.5);
-        const foot = offset(c,a,range*(.44+.37*t),0,.33);
-        const top = offset(c,a,range*(.22+.23*t),0,.95+.48*variation(i));
-        flame(f,foot,top,.23+.21*alpha,alpha,i);
-      }
-      return;
-    }
     case 'counter_helix':
     case 'berserkers_call':
     case 'brew':
@@ -520,6 +507,9 @@ export function drawSpellCue(f,cue,age,heroes) {
   const { p, type, paint, spell } = cue;
   const alpha = 1-age*age;
   const t = f.reduced ? .32 : out(age);
+  if (type==='heat') return catchHeat(f,cue,t,alpha);
+  if (type==='groundstrike' && spell==='caldera') return vent(f,cue,age,alpha);
+  if (type==='spellhit' && cue.key==='kesh') return scorch(f,p,t,alpha);
   if (type==='thread') return silverThread(f,cue,t,alpha);
   if (type==='fleececharge') return catchBlow(f,cue,t,alpha);
   if (type==='groundstrike' && cue.key==='torren') return earthquake(f,cue,age);
