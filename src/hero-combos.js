@@ -18,7 +18,11 @@ export const drills = {
   axe: [cast('battle_hunger','Curse a foe'), cast('berserkers_call','Draw the crowd'), strike('culling_blade','Hit a weakened foe')],
   torren: [strike('horn_rush','Rush through a foe'), cast('iron_fleece','Brace for hits'), cast('bell_quake','Call the crowd to you')],
   danny: [cast('weave','Slip through the line'), cast('nightthorn','Break cover with a curse'), strike('briar_snare','Land Briar Snare')],
-  corvin: [cast('raven_step','Dive into the wave'), hit('Land a quick attack'), cast('wing_recall','Return to the feather')],
+  corvin: [
+    { ...cast('raven_step','Dive into the wave'), type:'stride' },
+    { ...hit('Land the empowered hit'), empowered:'sharp_quill' },
+    { ...cast('wing_recall','Return to the feather'), type:'stride' },
+  ],
   kesh: [strike('cinder_fan','Hit a foe to build heat'), cast('caldera','Carry lava into melee'), cast('kiln_heart','Spend the heat')],
   tiger: [cast('dread_well','Group the guards'), cast('stillpoint','Stun the group'), strike('rift_lance','Hit them with Rift Lance')],
   lina: [cast('light_strike_array','Set a Sun Seal'), strike('dragon_slave','Hit with Wildfire'), cast('laguna_blade','Finish with Skyfire')],
@@ -33,7 +37,7 @@ export const drills = {
 
 function matches(step, event, hero) {
   if (event.type !== step.type || (event.heroId ?? event.fromId) !== hero.id) return false;
-  if (step.type === 'heroimpact') return event.damage > 0;
+  if (step.type === 'heroimpact') return event.damage > 0 && (!step.empowered || step.empowered === event.empowered);
   if (step.type === 'spellhit') return step.key === event.abilityKey && event.damage > 0 && (!step.critical || event.crit);
   return step.key === event.key;
 }
@@ -62,6 +66,12 @@ export function advanceDrill(steps, progress, hero, events, time) {
       at = 1;
       until = time + 8;
     }
+  }
+  if (at && steps[0].key === 'raven_step') {
+    // A slash can succeed without a return. The drill asks for both.
+    const feather = hero.spells?.effects?.find(e => e.kind === 'feather' && e.t>0);
+    if (!feather) return {at:0};
+    until = time + feather.t;
   }
   return { at, until };
 }

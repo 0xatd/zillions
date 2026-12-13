@@ -3,7 +3,7 @@
 import { abilityCooldown, abilityRequiredLevel, heroAbilityEntries } from './hero-abilities.js';
 import { spellCooldownBase, spellManaCost, spellRank } from './hero-spells.js';
 import { abilityKeyLabel, loadBinds } from './keybinds.js';
-import { CAST_AHEAD, isQuickCast } from './field-casting.js';
+import { CAST_AHEAD, castBarrier, isQuickCast } from './field-casting.js';
 import { spellCounter } from './spell-counters.js';
 import { spellEmblem } from './spell-emblems.js';
 import { currentStrength } from './spell-growth.js';
@@ -13,7 +13,7 @@ const aimType = a => a.passive ? 'Passive' : a.target === 'enemy' ? 'Visible ene
 const aimed = a => a.target === 'enemy' || a.target === 'point';
 const seconds = n => +n.toFixed(1) + 's';
 
-export function spellStateForBar(hero, entry, pending, queued) {
+export function spellStateForBar(hero, entry, pending, queued, game) {
   const { ability: a, slot } = entry;
   const required = abilityRequiredLevel(a);
   const cost = spellManaCost(hero, slot);
@@ -24,7 +24,7 @@ export function spellStateForBar(hero, entry, pending, queued) {
   const count = charges?.count ?? a.charges;
   const channel = a.channel && hero.spells?.effects?.some(e => e.slot === slot && e.delay > 0);
   const wait = count === 0 ? Math.max(cd, charges?.t || 0) : cd;
-  const counter = hero.level < required ? null : spellCounter(hero, entry);
+  const counter = hero.level < required ? null : spellCounter(hero, entry, game);
   const state = hero.level < required ? 'locked'
     : a.passive ? 'passive'
     : hero.dead ? 'down'
@@ -33,6 +33,10 @@ export function spellStateForBar(hero, entry, pending, queued) {
     : wait > 0 || count === 0 ? 'cooling'
     : mana < cost ? 'low'
     : pending === slot ? 'aiming' : 'ready';
+  if (counter?.mode && (state !== 'ready' || castBarrier(hero,slot))) {
+    counter.full = false;
+    counter.mode = '';
+  }
   const meta = state === 'locked' ? 'Level ' + required
     : state === 'down' ? 'Down'
     : state === 'passive' ? 'Passive'
@@ -40,6 +44,7 @@ export function spellStateForBar(hero, entry, pending, queued) {
     : state === 'aiming' ? 'Aiming'
     : state === 'channel' ? 'Casting'
     : state === 'queued' ? 'Queued'
+    : state === 'ready' && counter?.mode ? counter.mode
     : cost ? cost + ' MP' : aimType(a);
   // Refill progress remains visible even with charges left. An empty stack
   // shows time until the next charge, not the much shorter cast lockout.
@@ -101,15 +106,15 @@ function makeTile(button, hero, entry) {
   return { button, entry, key, timer: button.querySelector('.spell-time'), meta: button.querySelector('.hud-ability-meta') };
 }
 
-function paintTile(row, hero, binds, pending, queued) {
+function paintTile(row, hero, binds, pending, queued, game) {
   const { button, entry, key, timer, meta } = row;
-  const state = spellStateForBar(hero, entry, pending, queued);
+  const state = spellStateForBar(hero, entry, pending, queued, game);
   const binding = entry.ability.passive ? '' : abilityKeyLabel(binds, entry.position);
   const quick = isQuickCast(hero, entry.slot);
   const badge = state.counter?.badge ?? state.count;
   const deficit = state.state === 'low' ? Math.ceil(state.cost - (hero.spells?.mana ?? 0)) : 0;
   const rank = spellRank(hero, entry.slot);
-  const code = [binding, quick, rank, state.state, state.meta, state.timer, state.count, state.duration, badge, deficit].join('/');
+  const code = [binding, quick, rank, state.state, state.meta, state.timer, state.count, state.duration, badge, state.counter?.block, deficit].join('/');
   if (state.progress !== row.progress) {
     row.progress = state.progress;
     button.style.setProperty('--spell-left', state.progress + '%');
@@ -127,6 +132,7 @@ function paintTile(row, hero, binds, pending, queued) {
   if (badge != null) button.dataset.stock = badge;
   else delete button.dataset.stock;
   button.toggleAttribute('data-primed', !!state.counter?.full);
+  button.toggleAttribute('data-slash-only', !!state.counter?.block);
   if (aimed(entry.ability)) button.setAttribute('aria-pressed', String(state.state === 'aiming'));
   const help = spellHelp(hero, entry, state, quick);
   button.setAttribute('aria-description', [binding, help.type, help.facts, entry.ability.desc, help.note].filter(Boolean).join('. '));
@@ -260,7 +266,7 @@ export function createSpellBar(ui, hero) {
     const pending = ui.cb.pendingSpell?.();
     const binds = ui._binds || initialBinds;
     const queued = ui.cb.queuedSpell?.();
-    for (const row of rows) paintTile(row, hero, binds, pending, queued);
+    for (const row of rows) paintTile(row, hero, binds, pending, queued, ui._game);
     if (!inspecting) return;
     if (!ui.overlayHidden()) dismiss();
     else if (inspecting.code !== inspecting.row.code) {

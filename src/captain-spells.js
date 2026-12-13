@@ -2,7 +2,8 @@
 // in the existing hero.spells or unit.spellBuffs snapshots. A hit callback
 // joins the same simultaneous volley as other spells in hero-spells.js.
 import { abilityValue as value, dodgeProtected } from './hero-abilities.js';
-import { applyUnitBuff, unitBuffMod } from './combat-buffs.js';
+import { applyUnitBuff } from './combat-buffs.js';
+import { recallBlock } from './wing-recall.js';
 import { moveBySpell } from './conquest-kits.js';
 import { simulationCoordinate } from './simulation-coordinate.js';
 import {
@@ -131,9 +132,7 @@ function recall(game, hero, ability, effect) {
   effect.kind = 'blast';
   if (!anchor) return;
   state.effects = state.effects.filter(e => e !== anchor);
-  const distance2 = d2(hero, anchor);
-  if (unitBuffMod(hero, 'root') || hero.dodgeT > 0 || distance2 < .6 ** 2
-    || distance2 > ability.returnRange ** 2 || !game.clearStride(hero, anchor.x, anchor.z)) return;
+  if (recallBlock(game,hero,ability,anchor)) return;
   moveBySpell(game, hero, ability, { ...effect, x: anchor.x, z: anchor.z });
   state.quillT = hero.def.trait.duration;
 }

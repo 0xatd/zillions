@@ -1,9 +1,10 @@
 import { abilityValue } from './hero-abilities.js';
+import { recallBlock } from './wing-recall.js';
 import { spellRank } from './hero-spells.js';
 
 // Derived from the snapshot, including while paused or watching a replay.
 // Leaving a stance or expiring the last stack removes the corner badge.
-export function spellCounter(hero, { slot, ability: a }) {
+export function spellCounter(hero, { slot, ability: a }, game) {
   const s = hero.spells || {}, effects = s.effects || [];
   const stacks = (value, max, name) => {
     const count = Math.min(max, value || 0);
@@ -30,7 +31,13 @@ export function spellCounter(hero, { slot, ability: a }) {
     case 'hot_blood': return stacks(s.heat, a.capacity, 'heat');
     case 'silver_thread': return stacks(s.thread, a.capacity, 'thread');
     case 'sharp_quill': return time(s.quillT, 'Empowered attack');
-    case 'wing_recall': return time(effects.find(e => e.kind === 'feather')?.t, 'Return window');
+    case 'wing_recall': {
+      const feather = effects.find(e => e.kind === 'feather' && e.t > 0);
+      if (!feather || !game) return time(feather?.t, 'Return window');
+      const block = recallBlock(game,hero,a,feather);
+      const badge = time(feather.t, block ? 'Slash only · ' + block : 'Return to feather', !block);
+      return { ...badge, mode:block ? 'Slash only' : 'Return', block };
+    }
     case 'sure_foot': {
       const armor = hero.spellBuffs?.['sure_foot:' + hero.id]?.mods?.armor;
       return stacks(Math.round((armor || 0) / abilityValue(a.armor, spellRank(hero, slot))), a.capacity, 'armor stacks');

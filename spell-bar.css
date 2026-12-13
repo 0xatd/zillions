@@ -89,6 +89,8 @@
     content:attr(data-stock); right:auto; left:0; border:1px solid var(--spell-trim);
     border-left:0; border-top:0; border-radius:0 0 4px 0; color:#fff;
   }
+  & .spell-tile[data-slash-only]::before { background:#551d2d; color:#ffd6ba; border-color:#fa9478 }
+  & .spell-tile[data-slash-only] .hud-ability-meta { color:#ffbd9c }
   & .spell-tile[data-primed] { --spell-trim:var(--spell-light) }
   & .spell-tile[data-primed]::before { background:var(--spell-light); color:var(--spell-edge); text-shadow:none }
   & .spell-curtain, & .spell-time {
