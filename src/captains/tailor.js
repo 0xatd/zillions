@@ -117,7 +117,7 @@ export function tunic({ body, paint, pelvis }, {
   const rows = list => list.map(([y,w,d,...p]) => [y,w*width,d*width,...p]);
   paint(pelvis).cloth.stack(hem,rows([
     [-length,.37,.302,0,0,shade(hem,.61)],[-length+.038,.382,.306,0,0,edge],
-    [-length+.064,.372,.3],[-.011,.273,.217],[.108,.239,.171],
+    [-length+.064,.372,.3],[-.036,.257,.202],[.052,.221,.171],
   ]),12,{warp(p,a,i){ if(i<3)p[1]+=Math.abs(Math.sin(a))*.055; }});
   suit.stack(shirt,rows([
     [-.014,.249,.183],[.128,.246,.184],[.19,.253,.193],

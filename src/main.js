@@ -9637,7 +9637,7 @@ class App {
         if (rig) Object.assign(model, rig);
       }
       body.add(model.node);
-      if (u.key === 'sniper') {
+      if (!field && u.key === 'sniper') {
         g.userData.rykusChest = model.chest;
         g.userData.rykusWalk = model.walk;
         g.userData.rykusMuzzle = assetPart(model.node, 'socket_muzzle');
@@ -9905,7 +9905,7 @@ class App {
       });
       const captainPose = rec.mesh.userData.captainPose;
       const rykus = rec.mesh.userData.rykusTells;
-      const channel = rykus ? rykusChannel(u) : null;
+      const channel = u.hero && u.key === 'sniper' ? rykusChannel(u) : null;
       const limbs = rec.mesh.userData.limbs;
       const reduced = this.motionPreference.matches;
       const groundedHero = u.hero && !bob && (serpent || (limbs?.legL && limbs?.legR));
