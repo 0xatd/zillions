@@ -18,7 +18,7 @@ import { TerrainField } from '../src/terrain.js';
 import { fieldTeam } from '../src/briarford.js';
 import { nextRivals } from '../src/conquest-rivals.js';
 import { castleSideResult } from '../src/castle-relations.js';
-import { castInLane } from '../src/conquest-combat-ai.js';
+import { castInLane, chooseLaneUpgrade } from '../src/conquest-combat-ai.js';
 import { fieldOrderBlock } from '../src/field-orders.js';
 import { fogVisionSources, visibleInFog } from '../src/fog-of-war.js';
 import { heroAbilityEntries } from '../src/hero-abilities.js';
@@ -46,10 +46,8 @@ function decide(g) {
   const h = g.hero;
   if (h.dead || unitBuffMod(h, 'stun') || unitBuffMod(h, 'taunt') || h.spells?.effects.some(e => e.channel)) return;
   const issue = command => g.exec({ p:0, ...command });
-  if (h.skillPoints) {
-    const choice = g.heroUpgradeChoices(h).find(c => c.rank < c.max && h.level >= (c.requiredLevel || 1));
-    if (choice) issue({ t:'heroUpgrade', key:choice.key });
-  }
+  const choice = chooseLaneUpgrade(g, h, learn ? 'casual' : 'brutal');
+  if (choice) issue({ t:'heroUpgrade', key:choice.key });
   const camp = g.plots.find(p => p.ownerSeat === 0 && p.kind === 'camp_militia');
   if (!camp.work && g.plotOffers(camp).some(o => o.cost <= g.goldFor(0))) issue({ t:'raise', id:camp.id });
   const nearest = (a, b) => distance(h, a) - distance(h, b) || a.id - b.id;
