@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ranger } from './captains/archers.js';
 import { courtyards, groundContact } from './briarford-ground.js';
 import { fieldCondition } from './field-combat-art.js';
 import { bannerInk } from './conquest-hud.js';
@@ -179,6 +180,7 @@ function heavyHands(hand, key, left, cloth, trim, glow) {
 }
 
 export function briarfordUnit(u, foe) {
+  if (u.hero && u.key === 'sniper') return ranger(foe);
   const node = new THREE.Group(), limbs = {};
   const [cloth, trim, glow] = livery(foe);
   const hero = !!u.hero;
