@@ -4,6 +4,7 @@ import { authoredWardKey, fortificationFamily, normalizeRaiseGroup, sharedAuthor
 import { bannerHero } from './briarford.js';
 import { acceptsUnitOrder, rallyAllowed, sameAttack } from './army-orders.js';
 import { issueFieldOrder, noteBannerDamage } from './field-orders.js';
+import { contributionRows, creditDamage, grantShield } from './conquest-contributions.js';
 import { approachColumn, conquestPlots, nearestConquestGround } from './lane-conquest.js';
 import { advanceConquest, KEEP_HEAL_DELAY, callKeep, callPost, conquestRoster, conquestTier, guardConquestPost, guardTieSide, pingConquestPost, setupConquest } from './conquest.js';
 import { pushLaneDuel } from './lane-rival.js';
@@ -551,7 +552,7 @@ export class Game {
       coins: this.coins.map((cn) => [cn.id, snapNum(cn.x), snapNum(cn.z), cn.v]),
       units: this.units.filter((u) => !u.hero).map((u) => ({
         id: u.id, ...(u.ownerSeat!=null?{ownerSeat:u.ownerSeat}:{}), expeditionOwner:u.expeditionOwner ?? null, k: u.key, x: snapNum(u.x), z: snapNum(u.z),
-        order: this.units.indexOf(u),
+        order: this.units.indexOf(u), ...(this.conquest && u.dead ? { dead:true } : {}),
         hp: snapNum(u.hp), camp: u.camp || 0,
         ...(u.rosterUpgrade ? { rosterUpgrade: u.rosterUpgrade } : {}),
         ...(u.conquestPost != null ? { conquestPost: u.conquestPost } : {}),
@@ -627,6 +628,7 @@ export class Game {
       loot: this.loot.map((l) => [l.key, snapNum(l.x), snapNum(l.z), l.hidden ? 1 : 0, snapNum(l.cool || 0)]),
       zombies: this.zombies.map((z) => [z.type, snapNum(z.x), snapNum(z.z), snapNum(z.hp), z.state, z.wave ? 1 : 0, z.boss ? 1 : 0, z.enraged ? 1 : 0, {
         id: z.id, dx: snapNum(z.dirX || 0), dz: snapNum(z.dirZ || 0),
+        ...(this.conquest && z.dead ? { dead:true } : {}),
         timer: snapNum(z.timer || 0), atk: snapNum(z.atkT || 0),
         windup: z.windup ? { ...z.windup } : null, killCount:z.killCount||0,
         targetU: z.targetU ? z.targetU.id : null, anim: snapNum(z.phase || 0), hit: snapNum(z.hitFlash || 0),
@@ -670,7 +672,10 @@ export class Game {
       this.dailyWave = saved.wave || 0;
       this.dailyCleared = saved.cleared || 0;
     }
-    if (this.level.conquest) this.conquest = structuredClone(snap.conquest);
+    if (this.level.conquest) {
+      this.conquest = structuredClone(snap.conquest);
+      if (this.conquest) this.conquest.contributions ??= contributionRows(this);
+    }
     if (this.conquest && snap.conquestWarnings) this._conquestWarnings = structuredClone(snap.conquestWarnings);
     this.time = snap.time;
     this.threat = snap.threat || 0;
@@ -841,6 +846,7 @@ export class Game {
     for (const us of snap.units) {
       const u = this._spawnUnit(us.k, us.x, us.z, us.camp || null, us.ownerSeat, us.rosterUpgrade);
       if (us.ownerSeat != null) u.ownerSeat = us.ownerSeat;
+      if (this.conquest && us.dead) u.dead = true;
       if (us.conquestPost != null) u.conquestPost = us.conquestPost;
       u.expeditionOwner = us.expeditionOwner ?? null;
       if (us.k === 'strike_plane') {
@@ -973,7 +979,9 @@ export class Game {
       if (hs.dead) {
         h.dead = true;
         h.reviveT = hs.reviveT;
-        this.units = this.units.filter((u) => u !== h);
+        // An instant field spell can kill between steps. Keep fallen actors
+        // in their original slots until both peers run the same cleanup.
+        if (!this.conquest || (hs.order ?? -1) < 0) this.units = this.units.filter((u) => u !== h);
       }
     }
     restorePiles(this, snap.piles);
@@ -992,6 +1000,7 @@ export class Game {
       }
       if (meta.id) zb.id = meta.id;
       zb.x = x; zb.z = z; zb.hp = hp; zb.state = state;
+      if (this.conquest && meta.dead) zb.dead = true;
       if (meta.maxHp) zb.maxHp = meta.maxHp;
       if (meta.dailyWave != null) zb.dailyWave = meta.dailyWave;
       if (meta.stride) zb.stride = meta.stride;
@@ -5123,7 +5132,7 @@ export class Game {
         for (const ally of this.units) {
           if (ally.dead || ally.hp <= 0 || !this.alliedUnits(h, ally)) continue;
           if (dist2(h.x, h.z, ally.x, ally.z) > r2) continue;
-          healTarget(ally, heal, recipients);
+          healTarget(this, h, ally, heal, recipients);
         }
         this.emit({ type: 'summon', ...source, x: h.x, z: h.z, count: 2, ...(this.conquest ? { spirits } : {}) });
         this.emit({ type: 'mend', ...source, x: h.x, z: h.z, radius, color: 0xf0d060,
@@ -5215,7 +5224,7 @@ export class Game {
       if (frac < bestFrac) { bestFrac = frac; best = u; }
     }
     if (!best) return;
-    best.shieldHp = Math.max(best.shieldHp || 0, amount);
+    grantShield(this, h, best, amount);
     this.emit({ type: 'shieldproc', x: best.x, z: best.z });
   }
 
@@ -6248,7 +6257,10 @@ export class Game {
         this.emit(options.cue);
         options.cue = null;
       }
-      if (this.conquest && u.hero) spellState(u).keepHealAt = this.steps + KEEP_HEAL_DELAY;
+      if (this.conquest && u.hero) {
+        spellState(u).keepHealAt = this.steps + KEEP_HEAL_DELAY;
+        creditDamage(this, u, attackSource, dmg);
+      }
       const sourceKey = attackSource?.type || attackSource?.key || attackSource?.kind || 'hive_blight';
       this.stats.damageTaken[sourceKey] = (this.stats.damageTaken[sourceKey] || 0) + dmg;
     }
@@ -6486,7 +6498,7 @@ export class Game {
           h.auraAllies++;
           u.auraSources.push(aura.key);
           if (effect.dmgMult && !u.hero) u.auraDmg = Math.max(u.auraDmg, effect.dmgMult);
-          if (effect.regen) u.hp = Math.min(u.maxHp, u.hp + effect.regen * dt);
+          if (effect.regen) healTarget(this, h, u, effect.regen * dt);
           if (effect.crit) u.auraCrit = Math.max(u.auraCrit || 0, effect.crit);
           if (effect.armor) u.auraArmor = Math.max(u.auraArmor || 0, effect.armor);
           if (effect.haste && this.conquest && !u.hero) {

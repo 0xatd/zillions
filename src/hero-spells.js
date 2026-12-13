@@ -390,7 +390,7 @@ function healNearby(game, hero, effect, amount) {
   for (const ally of game.units) {
     if (ally.dead || ally.hp <= 0 || d2(effect, ally) > effect.radius ** 2
         || (game.alliedUnits && !game.alliedUnits(hero, ally))) continue;
-    healTarget(ally, amount, recipients);
+    healTarget(game, hero, ally, amount, recipients);
   }
   return recipients;
 }
@@ -477,7 +477,7 @@ export function updateSpells(g,h,dt,impacts=null) {
         if (ally.dead || ally.hp <= 0 || e.hit.includes(ally.id) || !g.alliedUnits(h, ally)) continue;
         if (!touchesPath(ally, ax, az, e.dx, e.dz, travel, e.radius)) continue;
         e.hit.push(ally.id);
-        healTarget(ally, e.heal, recipients);
+        healTarget(g, h, ally, e.heal, recipients);
       }
       if (e.key !== 'faultline') g.emit({ type:'brewzone', ...spellSource(h,e), x:e.x, z:e.z, r:e.radius,
         color:e.color||0xffb347, ...(recipients?.length ? { recipients } : {}) });

@@ -1,3 +1,5 @@
+import { creditHealth } from './conquest-contributions.js';
+
 // Effects outlive both the input cursor and the cast animation. Keep the
 // original source on impact events so each viewer can apply their own fog.
 export function spellSource(hero, effect, slot = effect.slot) {
@@ -35,9 +37,10 @@ export function emitSpellHit(game, hero, effect, target, before, crit = false) {
 
 // Record only effective captain healing on the existing cue. A pulse may
 // also heal dozens of troops, but these do not need individual effects.
-export function healTarget(unit, amount, recipients) {
+export function healTarget(game, hero, unit, amount, recipients) {
   const before = unit.hp;
   unit.hp = Math.min(unit.maxHp, before + amount);
+  if (unit !== hero && game.conquest) creditHealth(game, hero, 'healing', unit.hp - before);
   if (recipients && unit.hero && unit.hp > before) {
     recipients.push({ id:unit.id, x:unit.x, z:unit.z, heal:unit.hp - before });
   }
