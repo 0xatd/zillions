@@ -8,15 +8,15 @@ import { simulationCoordinate } from './simulation-coordinate.js';
 import {
   giveCircleShields, prepareVeteranSpell, secondWind, tickVeteranEffect, tickVeteranTraits,
 } from './veteran-spells.js';
-import { spellSource } from './spell-events.js';
+import { healTarget, spellSource } from './spell-events.js';
 
 const d2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 const alive = u => !u.dead && u.hp > 0;
 const inCircle = (e, u) => alive(u) && d2(e, u) <= e.radius ** 2;
 
-function areaCue(game, hero, effect, type = 'groundstrike') {
+function areaCue(game, hero, effect, type = 'groundstrike', recipients) {
   const { x, z, radius, color } = effect;
-  game.emit({ type, ...spellSource(hero, effect), x, z, radius, color });
+  game.emit({ type, ...spellSource(hero, effect), x, z, radius, color, ...(recipients?.length ? { recipients } : {}) });
 }
 
 function addResource(hero, key, count) {
@@ -216,13 +216,14 @@ export function touchesPath(unit, x, z, dx, dz, length, radius) {
 }
 
 export function healCircle(game, hero, effect) {
+  const recipients = [];
   for (const ally of game.units) {
     if (!inCircle(effect, ally) || !game.alliedUnits(hero, ally)) continue;
     if (effect.key === 'kiln_heart' && ally !== hero) continue;
-    ally.hp = Math.min(ally.maxHp, ally.hp + effect.heal);
+    healTarget(ally, effect.heal, recipients);
     if (effect.haste) applyUnitBuff(ally, effect.key, hero.id, effect.interval, { speed: effect.haste });
   }
-  areaCue(game, hero, effect, 'mend');
+  areaCue(game, hero, effect, 'mend', recipients);
 }
 
 function follow(hero, effect) {
