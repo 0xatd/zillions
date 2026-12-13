@@ -24,7 +24,7 @@ function targetOf(g, h, attack) {
 }
 export function cancelHeroAttack(h) { h.attack = null; h.attackRecovery = 0; }
 
-function impact(g, h, shot, target) {
+function impact(g, h, shot, target, meleeBonus = null) {
   if (!target) return;
   const before = target.hp;
   let landed = true;
@@ -50,10 +50,14 @@ function impact(g, h, shot, target) {
         g.damageZombie(z, shot.damage * .55, shot.fx, shot.fz, shot.types, shot.mods, false, h);
     }
   }
+  // A ranged bonus was already saved on the shot. A melee charge only
+  // needs to survive the current simultaneous volley.
+  const empowered = meleeBonus || (g.conquest && shot.onHit?.bonus && h.def.trait?.key);
   g.emit({ type: 'heroimpact', kind: shot.kind, fromId: h.id, heroKey: h.key, serial: shot.serial, targetId: shot.id,
     fx: shot.fx, fz: shot.fz, ...aimPoint(shot, target),
     damage: Math.max(0, before - (shot.building ? Math.max(0, target.hp) : target.hp)),
     ...(landed ? {} : { evaded:true }),
+    ...(empowered && landed && target.hp < before ? { empowered } : {}),
     crit: landed && shot.crit, precision: landed && !!shot.onHit && isRykusRifle(h, shot.kind) });
 }
 
@@ -136,6 +140,7 @@ export function updateHeroAttack(g, h, dt, rofMult, rivalTarget = null, forced =
     damage *= (w.critMult || 1.75) + (h.mods.critMult || 0); crit = true;
   }
   const spell = nest || building ? {damage,onHit:null} : rollSpellAttack(g, h, target, damage);
+  const empowered = g.conquest && spell.damage > damage && h.def.trait?.key;
   damage = spell.damage;
   const projectileSpeed = (w.signature && h.def.projectileSpeed) || 30;
   const flight = w.melee ? 0 : Math.max(.08, Math.min(.45, length / projectileSpeed));
@@ -153,9 +158,9 @@ export function updateHeroAttack(g, h, dt, rofMult, rivalTarget = null, forced =
   g.emit({ type: 'herorelease', kind, fromId: h.id, heroKey: h.key,
     fx: h.x, fz: h.z, ...aimPoint(shot, target, 'enemy'), fy: .9,
     ...(w.signature && h.def.projectileColor ? { color: h.def.projectileColor } : {}),
-    serial, targetId: target.id, duration });
+    serial, targetId: target.id, duration, ...(empowered ? { empowered } : {}) });
   if (duration) (h.attackShots ||= []).push(shot);
-  else if (hits) hits.push(() => impact(g, h, shot, targetOf(g, h, shot)));
-  else impact(g, h, shot, target);
+  else if (hits) hits.push(() => impact(g, h, shot, targetOf(g, h, shot), empowered));
+  else impact(g, h, shot, target, empowered);
   if (!building && w.noise > 0) g.wakeZombies(h.x, h.z, rykusRifle ? Math.min(w.noise, RYKUS_MUZZLE_ALERT_RADIUS) : w.noise);
 }

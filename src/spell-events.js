@@ -22,6 +22,7 @@ export function emitSpellHit(game, hero, effect, target, before, crit = false) {
   game.emit({
     type: 'spellhit', ...spellSource(hero, effect), fromId: hero.id, targetId: target.id,
     tx: target.x, tz: target.z, targetAirHeight: target.def?.airHeight || 0, damage, crit, continuous,
+    ...(effect.key === 'dusk_fall' && target.dead ? { refreshed:true } : {}),
   });
 }
 
