@@ -403,14 +403,19 @@ enemy attack-moves onto that enemy and shows a red marker.
 | T | Change the nearest tower target rule |
 | Z | Drop the newest field item |
 | U | Conquest upgrades. Use arrows to choose, Enter to spend and Esc to close. On a controller use X, D-pad, A and B. Y opens ally calls. |
-| Left stick / right stick | Conquest movement / aim on a standard gamepad. Push fully to sprint at full health. Click left to dodge or right to pursue a visible enemy (hold if none is close). View recenters the camera. |
-| LB, RB, LT, RT | Conquest abilities, left to right. Hold and aim with the right stick, then release to cast. B cancels. Self casts fire on press. |
 | C | Character and equipment screen |
 | G | The Lattice |
 | Enter | Match chat (both sides) |
 | P | Pause a solo game |
 | M | Mute audio |
 | Esc | Open the game menu |
+
+**Conquest on a standard gamepad.** Move with the left stick and aim with
+the right. Push fully to sprint at full health. Click the left stick to dodge
+or the right stick to pursue a nearby visible enemy. If none is close, you
+hold position. View centers the camera. LB, RB, LT and RT follow the ability
+bar from left to right. Hold to aim, release to cast, or press B to cancel.
+Self casts fire on press.
 
 The camera starts on the hero. Panning or edge-scrolling lets go of that
 follow. Tap Space to pin it again. Hold Space to follow the hero while the
