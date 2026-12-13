@@ -1106,7 +1106,7 @@ class App {
     const { atmosphere, limb, constellations, orbitalGlobe, orbitalGlow, signals, ships, streaks, titleHero, heroPedestal, heroLight, system, planets } = this.titleSpace.userData;
     const systemView = this._systemViewActive();
     const selected = this.profile?.mmoCharacters?.find(c => c.id === this.profile.mmoCharacterId);
-    const showTitleCharacter = !!selected && !systemView && this.ui._lastScreen !== 'account';
+    const showTitleCharacter = !!selected && !systemView;
     if (showTitleCharacter) {
       const key=selected.proxyHero||'scott';
       const signature=JSON.stringify([selected.id,key,selected.chapterLeader,selected.classKey,selected.raceKey,selected.appearance,selected.customization,selected.equipment,this._appearanceRevision]);
@@ -14028,7 +14028,9 @@ class App {
         select:!!document.querySelector('#screen-setup:not(.hidden)')});
     }
 
-    if (!this.game && this.titleSpace) {
+    // The Briarford title is opaque. Resume the character stage only
+    // once another screen can actually show it.
+    if (!this.game && this.titleSpace && this.ui._lastScreen !== 'account') {
       this._updateTitleSpace(t);
     }
     if (!this.game || (this.game.over && !this.replay)) this.ui.pollMenuPad();
