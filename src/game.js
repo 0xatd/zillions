@@ -4301,7 +4301,8 @@ export class Game {
         return;
       }
       const [ox, oz] = this._formationOffset({ squadIndex: i, squadSize: picked.length }, dx, dz, 1.0);
-      const seat = this._safeTile(tx + ox, tz + oz) ? [tx + ox, tz + oz] : this._reseat(tx + ox, tz + oz);
+      const seat = this.conquest ? nearestConquestGround(this, u, tx + ox, tz + oz)
+        : this._safeTile(tx + ox, tz + oz) ? [tx + ox, tz + oz] : this._reseat(tx + ox, tz + oz);
       if (!seat) return;
       u.holdX = seat[0]; u.holdZ = seat[1];
       u.route = null; u.targetGi = -1; u.gateExit = false;
@@ -5305,11 +5306,7 @@ export class Game {
       stop = isRivalSpellTarget(this, h, target) ? this.heroRange(h) : Math.max(1.15, this.heroRange(h) * 0.86);
     } else if (this.conquest && h.raidSeat == null) {
       // Leave the command intact for Attack reissues and save/restore.
-      // At a column boundary route on the open side, even if the blocked
-      // side is closer to the hero. One command quantum disambiguates it.
-      const open = this._safeTile(tx, tz);
-      if (Number.isInteger(tx) && open !== this._safeTile(tx - .5, tz)) tx += (open ? 1 : -1) / 64;
-      else if (!open) [tx, tz] = nearestConquestGround(this, h, tx, tz);
+      [tx, tz] = nearestConquestGround(this, h, tx, tz);
     }
     const dx = tx - h.x, dz = tz - h.z;
     const dist = Math.hypot(dx, dz);
@@ -7015,7 +7012,13 @@ export class Game {
           } else if (h) {
             const facingX = Math.sin(h.facing || 0), facingZ = Math.cos(h.facing || 0);
             const [ox, oz] = this._formationOffset(u, facingX, facingZ, 1.05);
-            const tx = h.x - facingX * 2.1 + ox, tz = h.z - facingZ * 2.1 + oz;
+            let tx = h.x - facingX * 2.1 + ox, tz = h.z - facingZ * 2.1 + oz;
+            if (this.conquest) {
+              // Stay with the captain if the slot is in water or on the
+              // far side of a tower. Regain formation once it clears.
+              if (!this.clearStride(h, tx, tz)) { tx = h.x; tz = h.z; }
+              [tx, tz] = nearestConquestGround(this, u, tx, tz);
+            }
             const dx = tx - u.x, dz = tz - u.z;
             const d = Math.hypot(dx, dz);
             if (d > 1.2) {

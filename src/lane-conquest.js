@@ -20,7 +20,12 @@ export function approachColumn(fromX, goalX) {
 // or a building means its closest walkable tile, favouring the near side
 // on a tie. Stop scanning once even the nearest centre in the next ring
 // is farther away. This uses no path state or random draws.
-export function nearestConquestGround(game, hero, x, z) {
+export function nearestConquestGround(game, actor, x, z) {
+  // At a column boundary route on the open side, even if the blocked
+  // side is closer to the actor. One command quantum disambiguates it.
+  const open = game._safeTile(x, z);
+  if (Number.isInteger(x) && open !== game._safeTile(x - .5, z)) return [x + (open ? 1 : -1) / 64, z];
+  if (open) return [x, z];
   const size = game.map.size, cx = Math.floor(x), cz = Math.floor(z);
   let best = null, gap = Infinity, travel = Infinity;
   for (let r = 1; r < size && (r - .5) ** 2 <= gap; r++) {
@@ -32,7 +37,7 @@ export function nearestConquestGround(game, hero, x, z) {
         const px = i + .5, pz = j + .5;
         const d = (x - px) ** 2 + (z - pz) ** 2;
         if (d > gap || !game._safeTile(px, pz)) continue;
-        const walk = (hero.x - px) ** 2 + (hero.z - pz) ** 2;
+        const walk = (actor.x - px) ** 2 + (actor.z - pz) ** 2;
         if (d === gap && walk >= travel) continue;
         best = [px, pz];
         gap = d;

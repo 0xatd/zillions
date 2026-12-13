@@ -94,3 +94,38 @@ test('a blocked ground order keeps its original coordinates through reconnect', 
   assert.equal(copy.steps, g.steps);
   assert.equal(stateHash(copy), stateHash(g));
 });
+
+test('direct camp troop orders clear tower seams and deep minimap water', () => {
+  for (const [x, z, landX, landZ] of [[64, 44, 64, 44], [0, 0, 14.5, 20.5]]) {
+    const g = match();
+    g.zombies = [];
+    const troop = g._spawnUnit('soldier', 13.6, 35.4, null, 0);
+    g.exec({ t: 'uorder', p: 0, k: 'move', x, z, ids: [troop.id] });
+    assert.ok(troop.holdOrder);
+    assert.ok(g._safeTile(troop.holdX, troop.holdZ));
+    for (let i = 0; i < 560 && troop.holdOrder; i++) g.update(SIM_DT);
+    assert.equal(troop.holdOrder, false);
+    assert.ok(Math.hypot(troop.x - landX, troop.z - landZ) < 1.42);
+    assert.equal(g.stanceFor(0), 'attack');
+  }
+});
+
+test('Follow waits beside a captain at the shore and reforms on open ground', () => {
+  const g = match(), h = g.hero;
+  g.zombies = [];
+  const troop = g._spawnUnit('soldier', 20.5, 21.5, null, 0);
+  g.setStance('guard', 0);
+  h.x = 20.5;
+  h.z = 17.5;
+  h.facing = 0;
+  assert.equal(g._safeTile(h.x, h.z - 2.1), false);
+  for (let i = 0; i < 80; i++) {
+    g.update(SIM_DT);
+    if (i > 40) assert.equal(troop.moving, false);
+  }
+  assert.ok(Math.hypot(troop.x - h.x, troop.z - h.z) <= 1.2);
+  h.z = 26.5;
+  for (let i = 0; i < 90; i++) g.update(SIM_DT);
+  assert.equal(troop.moving, false);
+  assert.ok(Math.hypot(troop.x - h.x, troop.z - (h.z - 2.1)) <= 1.2);
+});
