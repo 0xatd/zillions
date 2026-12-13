@@ -9768,6 +9768,7 @@ class App {
       const troop = briarfordUnit(u, rival);
       body.add(troop.node);
       g.userData.limbs = troop.limbs;
+      g.userData.companyPose = troop.animate;
     } else if (hasArsenalModel(u.key)) {
       const rig = buildArsenalModel(u);
       body.add(rig.node);
@@ -10063,7 +10064,9 @@ class App {
         body.rotation.x = pose.pitch;
         body.rotation.z = pose.roll;
       }
-      if (limbs && !captainPose) {
+      if (rec.mesh.userData.companyPose) {
+        rec.mesh.userData.companyPose(t + u.id * .61, pose.stride, attackPulse, reduced);
+      } else if (limbs && !captainPose) {
         const stride = pose.stride;
         if (walk) applyRykusWalk(walkRig, walk);
         else if (gait) applyHeroLegPose(limbs, gait.legs, rec.mesh.userData.marineHero ? marineHeroForwardZ(u.key) : 1);

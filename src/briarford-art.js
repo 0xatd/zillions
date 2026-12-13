@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { companyUnit } from './briarford-company.js';
 import { captains } from './captains/roster.js';
 import { pennant } from './briarford-pennant.js';
 import { markRecall } from './recall-route.js';
@@ -14,7 +15,7 @@ import { ARMOR_DISTANCE, ESCORT_DISTANCE } from './field-orders.js';
 import { CAPTURE_SECONDS } from './conquest.js';
 
 const gold = 0xffc750, brass = 0xb37736, slate = 0x243243, oak = 0x73442e;
-const ivory = 0xeee1b5, stone = 0xb8aa96, silver = 0xb9d1d4, black = 0x111725;
+const ivory = 0xeee1b5, stone = 0xb8aa96;
 const livery = foe => foe ? [0xc34052, 0x6d243f, 0xff8b77] : [0x128a8d, 0x154263, 0x64ffdc];
 
 // Bake colors and facet normals once per articulated part. No individual
@@ -120,53 +121,7 @@ export function briarfordBuilding(b, foe) {
 
 export function briarfordUnit(u, foe) {
   if (u.hero && Object.hasOwn(captains, u.key)) return captains[u.key](foe);
-  const node = new THREE.Group(), limbs = {};
-  const [cloth, trim, glow] = livery(foe);
-  const hero = !!u.hero;
-  const { box, round, jewel, finish } = sculpt();
-  // Boots pivot at the hip. The cloak and pauldrons follow the torso.
-  for (const s of [-1,1]) {
-    const foot = sculpt(), hand = sculpt();
-    foot.box(slate,0,-.17,0,.23,.36,.23);
-    foot.box(oak,0,-.39,.04,.24,.23,.34);
-    foot.box(hero ? gold : silver,0,-.29,0,.26,.075,.27);
-    hand.box(trim,0,-.13,.075,.21,.45,.22,-.4);
-    hand.box(brass,0,-.26,.16,.25,.15,.28,-.4);
-    hand.box(slate,0,-.34,.25,.21,.16,.22);
-    hand.round(silver,0,-.017,0,.15,.23,.24,6);
-    hand.round(hero ? gold : stone,0,-.124,0,.24,.24,.055,6);
-    if (s < 0) {
-      hand.box(trim,-.04,-.3,.43,.57,.77,.15);
-      hand.box(cloth,-.04,-.3,.53,.44,.64,.06);
-      hand.jewel(gold,-.04,-.3,.6,.16,.25);
-    } else {
-      hand.box(gold,0,-.2,.41,.46,.09,.14);
-      hand.jewel(silver,0,.18,.52,.136,.57);
-    }
-    const arm = hand.finish(), leg = foot.finish(), suffix = s < 0 ? 'L' : 'R';
-    arm.position.set(s*.46,1.13,0);
-    leg.position.set(s*.16,.51,0);
-    node.add(arm,leg);
-    limbs['arm'+suffix] = arm;
-    limbs['leg'+suffix] = leg;
-  }
-  round(trim,0,.59,0,.28,.4,.36);
-  round(silver,0,.93,0,.446,.327,.53,6);
-  round(brass,0,.75,0,.377,.354,.108);
-  box(cloth,0,.87,-.375,.78,1.14,.16,.31);
-  box(gold,0,.34,-.546,.81,.073,.17,.31);
-  if (hero) jewel(gold,0,.92,-.49,.158,.272);
-  round(hero ? gold : trim,0,1.2,0,.37,.41,.125);
-  jewel(glow,0,1.12,.385,.119,.145);
-  round(black,0,1.458,.06,.29,.233,.39);
-  for (const sign of [-1,1]) box(glow,sign*.116,1.45,.31,.121,.055,.05,0,0,sign*.14);
-  round(silver,0,1.66,0,.165,.36,.346);
-  round(hero ? gold : cloth,0,1.528,0,.35,.375,.074);
-  box(silver,0,1.43,.343,.055,.21,.04);
-  if (hero) box(cloth,0,1.903,-.126,.123,.294,.626,-.25);
-  node.add(finish());
-  node.scale.setScalar(hero ? 1.09 : .634);
-  return { node, limbs, kind: 'briarford' };
+  return companyUnit(u.key, foe);
 }
 
 function ring(radius, width, y) {
