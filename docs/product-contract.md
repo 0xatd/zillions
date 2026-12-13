@@ -546,7 +546,7 @@ Supabase owns:
 - Room players.
 - Global lobby chat (`lobby_chat`).
 - Friend requests, accepted friends, and friend online state (`friendships`).
-- Room setup chat and in-game team chat (`room_chat.channel = 'room' | 'game'`).
+- Room setup chat and match chat (`room_chat.channel = 'room' | 'game'`).
 - Server-owned characters, item instances, wallets, and match reports.
 
 Vercel owns:

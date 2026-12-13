@@ -185,7 +185,7 @@ export const ACTIONS = [
   },
   { id: 'pause', name: 'Pause', scopes: ['battle'], context: 'interface', default: 'p' },
   { id: 'mute', name: 'Mute audio', scopes: ['battle', 'hub'], context: 'interface', default: 'm' },
-  { id: 'chat', name: 'Team chat', scopes: ['battle'], context: 'interface', default: 'enter' },
+  { id: 'chat', name: 'Match chat (both sides)', scopes: ['battle'], context: 'interface', default: 'enter' },
   { id: 'menu', name: 'Game menu', scopes: ['battle', 'hub'], context: 'interface', default: 'escape', fixed: true },
   {
     id: 'hero_upgrade', name: 'Choose a hero upgrade', scopes: ['battle'], context: 'interface', default: 'u',

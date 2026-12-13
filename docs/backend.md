@@ -51,7 +51,7 @@ Supabase owns the real account backend:
 - Cloud save slots.
 - Private match history.
 - Public/private room records, room players, ready state, hero picks, global
-  lobby chat, room chat, in-game team chat, friendships, and invites.
+  lobby chat, room chat, match chat, friendships, and invites.
 - Server-owned characters, item instances, wallets, and match reports.
 
 The living world (galaxy topology, planets, regions, factions, parties,
@@ -121,8 +121,8 @@ Defined in `supabase/schema.sql`:
   highest unlocked campaign level.
 - `lobby_chat`: global signed-in lobby chat.
 - `friendships`: friend requests and accepted friend pairs.
-- `room_chat`: room-scoped chat and in-game team chat. `channel = 'room'`
-  means setup/staging chat. `channel = 'game'` means live match team chat.
+- `room_chat`: room-scoped chat and match chat. `channel = 'room'`
+  means setup/staging chat. `channel = 'game'` means live chat for both sides.
 
 RLS policy intent:
 
@@ -178,7 +178,7 @@ RLS policy intent:
 8. Campaign rooms block maps that any seated player has not unlocked.
 9. Signed-in co-op uses private Realtime transport and host-sequenced lockstep.
 10. The host waits for each guest to connect and load before window 0 starts.
-11. In-game team chat writes to `room_chat` with `channel = 'game'`.
+11. Match chat writes to `room_chat` with `channel = 'game'`.
 12. The match simulation is peer-to-peer. Watch mode is read-only.
 13. Share links (`/?coop=`) seat a guest with no account. Signaling is a
     same-browser channel plus Supabase realtime broadcast on the existing anon
