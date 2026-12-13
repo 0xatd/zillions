@@ -4707,7 +4707,10 @@ export class Game {
           const site = c.site ?? this.hqFor(c.rival)?.expansionSite ?? null;
           const b=c.k==='attack' && raidTarget(this,c.p,c.rival,true,site);
           if(!b)break;
-          h.raidSeat=c.rival;h.raidSite=site;cancelHeroAttack(h);h.target=null;h.targetNest=null;
+          // Both rival seats point to the same Keep. Repeating Siege, even
+          // through the partner's seat, must not restart a pending swing.
+          if (!this.conquest || h.raidSeat == null || this.hqFor(h.raidSeat) !== b) cancelHeroAttack(h);
+          h.raidSeat=c.rival;h.raidSite=site;h.target=null;h.targetNest=null;
           h.orderKind='attack';h.orderId=null;h.focusId=null;h.orderX=b.cx;h.orderZ=b.cz;h.mx=h.mz=0;break;
         }
         const size = this.map?.size || 512;
@@ -5235,7 +5238,7 @@ export class Game {
     if(h.raidSeat!=null){
       const b=raidTarget(this,this.heroes.indexOf(h),h.raidSeat,false,h.raidSite);
       if(!b){h.raidSeat=null;h.orderKind=null;h.orderX=h.orderZ=null;h.moving=false;return;}
-      tx=b.cx;tz=b.cz;stop=this.heroRange(h)+b.size*.48;
+      tx=b.cx;tz=b.cz;stop=this.heroRange(h)+b.size*(this.conquest ? .5 : .48);
     }else if (h.orderKind === 'attack' && h.orderId == null) {
       const range = this.heroRange(h);
       if (this.castleRelations) {
@@ -7022,12 +7025,18 @@ export class Game {
           }
         } else if (keep && Math.hypot(keep.cx-u.x,keep.cz-u.z)<=range+keep.size*.5) {
           target = keep;
+        } else if (keep && u.hero && this.conquest) {
+          // An explicit Siege walks past incidental contacts. Orders update
+          // movement after combat, so the first approach tick may be idle.
+          cancelHeroAttack(u);
+          u.target = u.targetNest = null;
+          continue;
         } else if (u.hero || this.hqFor(p)) {
           target = rivalContact(this, p, u.x, u.z, range, u);
         }
         if(target){
           u.target=null;u.targetNest=null;
-          if (u.hero && target.plotId == null) {
+          if (u.hero && (target.plotId == null || this.conquest)) {
             updateHeroAttack(this, u, dt, spellAttackSpeed(u) * haste * (1 + u.mods.rof), target, !!forced);
           } else {
             if (u.hero) cancelHeroAttack(u);

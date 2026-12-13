@@ -67,7 +67,7 @@ import {castleClaimNotes} from './castle-claim.js';
 import { WORLD_PLAY_ENABLED } from './modes.js';
 import {StrategicMap,settleLocalEncounter,reserveLocalEncounter} from './strategic-map.js';
 import { RoomRelay } from './room-relay.js';
-import { HitFeedback } from './hit-feedback.js';
+import { HitFeedback, heroContactPoint } from './hit-feedback.js';
 import {FriendParty,partyCode} from './friend-party.js';
 import {showFriendParty} from './friend-party-ui.js';
 import {visibleInFog} from './fog-of-war.js';
@@ -7986,7 +7986,7 @@ class App {
     let n = 0;
     for (let i = 0; i < this.projectiles.length; i++) {
       const p = this.projectiles[i];
-      if (p.targetId != null) {
+      if (p.targetId != null && p.targetKind !== 'building') {
         const targets = p.targetKind === 'nest' ? this.game?.nests
           : p.targetKind === 'rival' ? this.game?.units : this.game?.zombies;
         const target = targets?.find(unit => unit.id === p.targetId);
@@ -12522,7 +12522,7 @@ class App {
             const foe = rivalInView(g, g.heroes.find(h => h.id === e.fromId) || {});
             const { sound, ...shot } = fieldShot(e.heroKey, foe);
             this.audio.shoot(sound);
-            this._spawnProjectile(e, {kind:'ranger', dur:e.duration, ...shot, impact:null});
+            this._spawnProjectile(heroContactPoint(e), {kind:'ranger', dur:e.duration, ...shot, impact:null});
             break;
           }
           if (e.heroKey === 'sniper' && e.kind === 'hero') {
@@ -12556,8 +12556,15 @@ class App {
         case 'heroimpact': {
           if(!visibleInFog(vision,e.tx,e.tz))break;
           this.hitFeedback ||= new HitFeedback(this.scene,(x,z)=>this.map.groundY(x,z));
-          this.hitFeedback.show(e);
+          const contact = heroContactPoint(e);
+          this.hitFeedback.show(contact);
           if(e.fromId===this.myHero()?.id&&e.damage>0)this.audio.hitConfirm(e.crit || e.precision);
+          if (e.targetKind === 'building') {
+            if (e.kind === 'melee') this.audio.melee();
+            const hit = this._targetPoint(contact, e.kind);
+            this.burst(hit.x, hit.y, hit.z, {count:8,color:0xffd27a,speed:2.2,life:.22,size:.36,up:1});
+            break;
+          }
           if (e.heroKey === 'sniper' && e.kind === 'hero') {
             if (e.damage > 0) {
               const hit = this._targetPoint(e, 'sniper');

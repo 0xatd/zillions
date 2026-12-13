@@ -45,6 +45,8 @@ export function stateHash(g) {
   if(g.castleRelations)h=(h*31+hashString(JSON.stringify([g.castleRelations,g.heroes.map(u=>u.raidSeat!=null?[u.raidSeat,u.raidSite??null]:null)])))|0;
   if (g.conquest) {
     h = (h * 31 + hashString(JSON.stringify(g.conquest))) | 0;
+    // A pending siege shot uses the structure id, independent of its plot.
+    for (const b of g.buildings) h = (h * 31 + b.id) | 0;
     h = (h * 31 + hashString(JSON.stringify(g.brews.map(b=>[b.ownerSeat,b.x,b.z,b.r,b.t,b.slow,b.tickT])))) | 0;
     for (const hero of g.heroes) h = (h * 31 + hashString(JSON.stringify([
       hero.weaveT || 0, hero.weaveDmg || 0, hero.weaveHits, hero.fortifyT, hero.fortifyArmor, hero.fortifyThorns,

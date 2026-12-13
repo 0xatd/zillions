@@ -1,5 +1,6 @@
 import { simulationCoordinate } from './simulation-coordinate.js';
 import { canShootEnemy } from './combined-arms.js';
+import { castleCanAttackSeat } from './castle-relations.js';
 // Hero-only attack clock. Squads retain their autonomous combat behavior.
 import { isRivalSpellTarget, rollSpellAttack, applySpellAttackImpact, spellAfterAttack } from './hero-spells.js';
 
@@ -9,6 +10,12 @@ const isRykusRifle = (h, kind) => h.key === 'sniper' && kind === 'hero';
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 function targetOf(g, h, attack) {
   if (attack.nest) return g.nests.find(n => n.id === attack.id && n.alive);
+  // Keep the exact structure a shot left for, independent of later orders.
+  // Both Keeps can fall on the same tick, so do not require the shooter's
+  // Keep to still exist when a released projectile arrives.
+  if (attack.building) return g.conquest && g.buildings.find(b =>
+    b.id === attack.id && b.alive && b.hp > 0
+    && castleCanAttackSeat(g.castleRelations, g.heroes.indexOf(h), b.ownerSeat));
   if (attack.rival) {
     return g.units.find(unit => unit.id === attack.id && !unit.dead && unit.hp > 0
       && isRivalSpellTarget(g, h, unit));
@@ -21,6 +28,7 @@ function impact(g, h, shot, target) {
   if (!target) return;
   const before = target.hp;
   if (shot.nest) g._damageNest(target, shot.damage);
+  else if (shot.building) g._damageBuilding(target, shot.damage, h);
   else if (shot.rival) {
     applySpellAttackImpact(g, target, shot.onHit, shot.fx, shot.fz, h);
     g._damageUnit(target, shot.damage, null, h);
@@ -36,14 +44,24 @@ function impact(g, h, shot, target) {
     }
   }
   g.emit({ type: 'heroimpact', kind: shot.kind, fromId: h.id, heroKey: h.key, serial: shot.serial, targetId: shot.id,
-    fx: shot.fx, fz: shot.fz, tx: target.x, tz: target.z,
-    damage: Math.max(0, before - target.hp), crit: shot.crit, precision: !!shot.onHit && isRykusRifle(h, shot.kind), targetAirHeight: target.def?.airHeight, targetKind: shot.nest ? 'nest' : shot.rival ? 'rival' : undefined });
+    fx: shot.fx, fz: shot.fz, ...aimPoint(shot, target),
+    damage: Math.max(0, before - (shot.building ? Math.max(0, target.hp) : target.hp)),
+    crit: shot.crit, precision: !!shot.onHit && isRykusRifle(h, shot.kind) });
+}
+
+function aimPoint(shot, target, defaultKind) {
+  if (shot.building) return { tx: target.cx, tz: target.cz, targetKind: 'building', targetSize: target.size };
+  return { tx: target.x, tz: target.z, targetAirHeight: target.def?.airHeight,
+    targetKind: shot.nest ? 'nest' : shot.rival ? 'rival' : defaultKind };
 }
 
 // Released shots survive movement, weapon swaps and the shooter's death.
 export function tickHeroProjectiles(g, h, dt) {
   const pending = [];
   for (const shot of h.attackShots || []) {
+    // Unit combat releases before this tick's projectile pass. Preserve the
+    // full advertised travel time for Keep shots, including over a reconnect.
+    if (shot.building && shot.releaseStep === g.steps) { pending.push(shot); continue; }
     shot.t -= dt;
     if (shot.t <= 1e-8) impact(g, h, shot, targetOf(g, h, shot));
     else pending.push(shot);
@@ -63,9 +81,13 @@ export function updateHeroAttack(g, h, dt, rofMult, rivalTarget = null, forced =
   const rykusRifle = isRykusRifle(h, kind);
   let target = rivalTarget || h.target || h.targetNest;
   let nest = !rivalTarget && !h.target && !!h.targetNest;
-  let rival = !!rivalTarget;
+  const building = !!g.conquest && rivalTarget?.plotId != null;
+  let rival = !!rivalTarget && !building;
+  // A taunt, lost range or a change of raid target cancels the preparation,
+  // without touching a shot already in flight or resetting its cooldown.
+  if (h.attack && (building || h.attack.building) && h.attack.id !== rivalTarget?.id) cancelHeroAttack(h);
   // A chosen target cannot silently turn into a nearer enemy while chasing.
-  if (!rival && h.orderKind === 'attack' && h.orderId != null) {
+  if (!rivalTarget && h.orderKind === 'attack' && h.orderId != null) {
     target = g.zombies.find(z => z.id === h.orderId && !z.dead && z.hp > 0);
     nest = false;
   }
@@ -74,18 +96,22 @@ export function updateHeroAttack(g, h, dt, rofMult, rivalTarget = null, forced =
     nest = h.attack.nest;
     rival = !!h.attack.rival;
   }
-  const range = g.heroRange(h) + (nest ? 2.5 : 0);
-  if (!target || target.dead || target.hp <= 0 || (!nest && !canShootEnemy(h, target)) || distance(h, target) > range) {
+  if (!target || target.dead || target.hp <= 0 || (!nest && !building && !canShootEnemy(h, target))) {
     h.attack = null; return;
   }
-  h.facing = Math.atan2(target.x - h.x, target.z - h.z);
+  const dx = (building ? target.cx : target.x) - h.x;
+  const dz = (building ? target.cz : target.z) - h.z;
+  const reach = g.heroRange(h) + (building ? target.size / 2 : nest ? 2.5 : 0);
+  const length = Math.hypot(dx, dz);
+  if (length > reach) { h.attack = null; return; }
+  h.facing = Math.atan2(dx, dz);
   if (!h.attack) {
     if (h.cooldown > 1e-8) return;
     const cycle = 1 / Math.max(.01, w.rof * rofMult);
     const signatureWindup = w.signature ? h.def.attackWindup : null;
     const windup = signatureWindup ?? (w.melee ? .28 : rykusRifle ? .24 : .18);
     const duration = Math.min(windup, cycle * .3);
-    h.attack = { id: target.id, nest, ...(rival ? { rival: true } : {}), t: duration, duration, cycle };
+    h.attack = { id: target.id, nest, ...(building ? { building: true } : rival ? { rival: true } : {}), t: duration, duration, cycle };
     return;
   }
   h.attack.t -= dt;
@@ -96,27 +122,31 @@ export function updateHeroAttack(g, h, dt, rofMult, rivalTarget = null, forced =
   h.attackRecovery = Math.min(.24, h.cooldown);
   let damage = g.heroDmg(h), crit = false;
   const chance = (w.critChance || 0) + (h.mods.critChance || 0) + (h.auraCrit || 0);
-  if (chance > 0 && g.rng() < chance) {
+  // Structures take the hero's current siege damage. No headshots, marks,
+  // life steal or critical rolls against masonry.
+  if (!building && chance > 0 && g.rng() < chance) {
     damage *= (w.critMult || 1.75) + (h.mods.critMult || 0); crit = true;
   }
-  const spell = nest ? {damage,onHit:null} : rollSpellAttack(g, h, target, damage);
+  const spell = nest || building ? {damage,onHit:null} : rollSpellAttack(g, h, target, damage);
   damage = spell.damage;
   const projectileSpeed = (w.signature && h.def.projectileSpeed) || 30;
-  const flight = w.melee ? 0 : Math.max(.08, Math.min(.45, distance(h, target) / projectileSpeed));
+  const flight = w.melee ? 0 : Math.max(.08, Math.min(.45, length / projectileSpeed));
   // Different engines can disagree on the last bit of Math.hypot. The
   // entire shot is hashed, so canonicalize flight time once at release.
   const daily = g.mode === 'daily';
   const duration = daily ? flight : Math.round(flight * 1e9) / 1e9;
   const serial = h.attackSerial = (h.attackSerial || 0) + 1;
-  const shot = { serial, id: target.id, nest, ...(rival ? { rival: true } : {}), t: duration, damage, crit, kind, onHit: spell.onHit,
+  const shot = { serial, id: target.id, nest,
+    ...(building ? { building: true, releaseStep: g.steps } : rival ? { rival: true } : {}),
+    t: duration, damage, crit, kind, onHit: spell.onHit,
     fx: simulationCoordinate(h.x, daily), fz: simulationCoordinate(h.z, daily),
     types: w.types ? { ...w.types } : null,
     mods: { ...h.mods }, splash: w.splash || 0 };
   g.emit({ type: 'herorelease', kind, fromId: h.id, heroKey: h.key,
-    fx: h.x, fz: h.z, tx: target.x, tz: target.z, fy: .9,
+    fx: h.x, fz: h.z, ...aimPoint(shot, target, 'enemy'), fy: .9,
     ...(w.signature && h.def.projectileColor ? { color: h.def.projectileColor } : {}),
-    serial, targetId: target.id, targetKind: nest ? 'nest' : rival ? 'rival' : 'enemy', targetAirHeight: target.def?.airHeight, duration });
+    serial, targetId: target.id, duration });
   if (duration) (h.attackShots ||= []).push(shot);
   else impact(g, h, shot, target);
-  if (w.noise > 0) g.wakeZombies(h.x, h.z, rykusRifle ? Math.min(w.noise, RYKUS_MUZZLE_ALERT_RADIUS) : w.noise);
+  if (!building && w.noise > 0) g.wakeZombies(h.x, h.z, rykusRifle ? Math.min(w.noise, RYKUS_MUZZLE_ALERT_RADIUS) : w.noise);
 }
