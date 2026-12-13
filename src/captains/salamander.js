@@ -1,14 +1,14 @@
-import { figure, reach } from './rig.js';
+import { ease, figure, reach } from './rig.js';
 import { joint, shade, sides, TAU, fabricJoint } from './sculpt.js';
 import { loop } from './inlays.js';
 import { brass, gold, sun, leather, ink, gem } from './tailor.js';
 import { basalt, night, ash, scale, flare, fire, sunfire, spark } from './basalt.js';
 
-const scaleRed=0xbf3722, orange=0xf56723, chin=0xf1933a, wheat=0xffb958;
+const scaleRed=0xc03d21, orange=0xf67b29, chin=0xe6882d, wheat=0xffbb54;
 const burnt=0x8e2c1c, brown=0x521f21, fang=0xffcd7e;
 
 function muzzle({paint,head,before}) {
-  const {cloth,light}=paint(head);
+  const {cloth}=paint(head);
   cloth.stack(orange,[
     [-.211,.185,.201,.026,0,burnt],[-.147,.316,.267,.007,0,scaleRed],
     [-.046,.356,.292],[.057,.349,.316],[.189,.309,.264,0,0,scaleRed],
@@ -26,10 +26,10 @@ function muzzle({paint,head,before}) {
     if(i===3)p[1]+=.023*Math.max(0,Math.cos(a));
   }});
   for(const s of sides){
-    cloth.tube(scaleRed,[[s*.061,.047,.544,.029],[s*.107,.082,.507,.052],
-      [s*.179,.076,.454,.044],[s*.219,.047,.379,.019]],6);
-    cloth.tube(brown,[[s*.052,.051,.548,.014],[s*.096,.078,.551,.029],
-      [s*.126,.091,.535,.014],[s*.133,.081,.51,.004]],5);
+    cloth.tube(scaleRed,[[s*.061,.047,.544,.023],[s*.107,.076,.507,.044],
+      [s*.179,.068,.454,.041],[s*.219,.047,.379,.017]],7);
+    cloth.tube(brown,[[s*.052,.051,.548,.011],[s*.096,.072,.551,.024],
+      [s*.126,.084,.535,.017],[s*.138,.073,.51,.003]],6,{caps:false});
     cloth.tube(chin,[[s*.203,-.081,.399,.029],[s*.252,-.083,.294,.074],
       [s*.277,-.061,.153,.076],[s*.317,-.006,.066,.026]],6);
     cloth.tube(brown,[[0,-.071,.563,.01],[s*.121,-.076,.538,.009],
@@ -38,7 +38,7 @@ function muzzle({paint,head,before}) {
     for(const x of [.097,.172,.223]) {
       const z=.553-.154*(x/.237)**3;
       cloth.tube(fang,[[s*x,-.07,z,.018],[s*x,-.09,z,.017],
-        [s*x,-.126,z-.008,.002]],5);
+        [s*x,-.116-.024*Math.sin(x*18+s*.22),z-.008,.002]],5);
     }
   }
   // Lower jaw opens around the cheek hinges. The throat and tongue are
@@ -50,17 +50,33 @@ function muzzle({paint,head,before}) {
     [-.066,.267,.243,.198,0,wheat],[-.018,.266,.239,.194,0,chin],
     [.011,.199,.208,.169,0,brown],
   ],12);
-  lower.cloth.oval(0xb93a36,0,.011,.216,.146,.042,.193,7,3);
-  const breath=joint(head,'throat',0,-.117,.311);
-  light.oval(fire,0,-.088,.261,.108,.036,.086,6,3);
-  paint(breath).light.oval(sunfire,0,0,0,.164,.105,.144,7,4);
-  joint(head,'socket_ability',0,-.122,.59);
+  lower.cloth.tube(0xad3731,[[0,-.011,.093,.108,.061,brown],[0,.019,.173,.144,.051],
+    [0,.021,.294,.094,.026],[0,.019,.39,.063,.016,0xda5943]],6,{caps:false});
+  for(const s of sides) {
+    // A row of smaller overlapping scales curves around the jaw hinge.
+    for(let i=0;i<6;i++){
+      const angle=.129+i*.254, x=Math.sin(angle),z=Math.cos(angle);
+      const d=.008*Math.sin(i*1.921+s);
+      scale(lower.cloth,i%2?0xe08a35:chin,[s*x*.247,-.071+d,.2+z*.234],
+        [s*x,-.257,z],.035,.03,.008,.232*i,5);
+    }
+  }
+  // The visible throat recedes under the palate. The ember is nested
+  // behind the tongue and the mouth socket follows the opening.
+  const breath=joint(head,'throat',0,-.135,.239);
+  const furnace=paint(breath).light;
+  furnace.tube(fire,[[0,.044,0,.127,.079,scaleRed],[0,-.02,.059,.151,.097],
+    [0,-.036,.142,.112,.059,sunfire],[0,-.026,.193,.033,.027,spark]],7,{caps:false});
+  const jet=joint(head,'socket_ability',0,-.122,.59);
   before.push(({time,motion,wind,strike,hurt,down,skill,spell,surge})=>{
     const spit=skill==='cinder_fan'?spell:0;
     const roar=skill==='caldera'?spell:0;
     hinge.rotation.x=.012+.014*Math.sin(time*3.682)*motion+.671*spit+.443*roar+.203*surge
       +.074*wind+.112*strike+.28*hurt+.139*down;
-    breath.scale.setScalar(.002+.809*spit+.771*roar+.104*wind);
+    const beat=motion*Math.sin(time*24.87);
+    breath.scale.setScalar(.002+(.984*spit+.824*roar+.106*wind)*(1+.053*beat));
+    breath.rotation.x=.091*beat;
+    jet.position.y=-.121-.082*spit-.046*roar;
   });
 }
 
@@ -70,36 +86,49 @@ function scales(rig) {
   for(const s of sides){
     // Tiny vents and cheek ridges catch light around the darker brow.
     for(let i=0;i<3;i++){
-      const x=s*(.165+i*.034);
-      const z=.473-i*.054;
-      cloth.oval(burnt,x,.023-i*.006,z,.019,.011,.019,5,3);
+      const x=.151+i*.042, y=.017-.011*i;
+      const plate=(a,b,c)=>[s*a,b,cloth.depthAt(s*a,b)+.005,c];
+      cloth.facet(burnt,[plate(x-.017,y,scaleRed),plate(x,y-.012,orange),
+        plate(x+.011,y,burnt),plate(x,y+.009,wheat)],plate(x,y,brown));
     }
-    const eye=joint(head,s>0?'eye_l':'eye_r',s*.237,.099,.278,-.097,.683*s,.181*s);
+    const eye=joint(head,s>0?'eye_l':'eye_r',s*.229,.102,.297,-.059,.649*s,.16*s);
     const lens=paint(eye);
     lens.cloth.oval(night,0,.003,-.006,.119,.071,.033,8,4);
-    lens.light.oval(sunfire,0,.003,.018,.084,.051,.037,8,4);
-    lens.cloth.oval(ink,-s*.008,.002,.046,.014,.048,.016,6,3);
+    lens.light.stack(sunfire,[[-.044,.044,.026,.018,0,fire],[-.021,.083,.033,.021],
+      [.021,.081,.037,.019,0,spark],[.049,.046,.027,.012,0,orange]],8,{caps:false});
+    lens.cloth.oval(ink,-s*.01,.002,.047,.016,.049,.018,6,3);
     lens.light.oval(spark,-.019,.018,.058,.014,.01,.006,5,3);
     lens.cloth.tube(brown,[[-s*.099,.009,.026,.009],[0,.041,.052,.016],
       [s*.067,.041,.041,.013],[s*.097,.033,.018,.004]],4);
-    before.push(({time,reduced,hurt,down,spell})=>{
+    before.push(({time,reduced,hurt,down,spell,heat,wind})=>{
       const blink=Math.max(0,1-Math.abs((time+2.121)%4.5-.086)/.083);
-      eye.scale.y=(1+.19*spell)*Math.max(.007,1-(reduced?0:blink)-.167*hurt-.979*down);
+      eye.scale.y=(1+.17*spell+.038*heat-.194*wind)*Math.max(.007,1-(reduced?0:blink)-.167*hurt-.979*down);
     });
     cloth.tube(basalt,[
-      [s*.101,.121,.361,.026],[s*.171,.151,.328,.046],[s*.236,.203,.261,.068],
-      [s*.316,.201,.118,.064],[s*.361,.199,-.056,.047],[s*.424,.239,-.124,.007],
+      [s*.101,.118,.361,.024],[s*.171,.166,.328,.042],[s*.236,.211,.261,.061],
+      [s*.316,.206,.118,.061],[s*.361,.203,-.056,.043],[s*.416,.234,-.124,.006],
     ],7,{warp(p,a,i,j){
       p[3]=j===0?scaleRed:j%2?night:ash;
     }});
+    const ridge=(a,b,c,d,w)=>[s*a,b,c,d,w];
+    cloth.tube(0xd05321,[
+      ridge(.145,.063,.345,.017,.014),ridge(.191,.023,.317,.032,.036),
+      ridge(.251,.047,.281,.027,.029),ridge(.308,.088,.244,.018,.031),
+      ridge(.338,.114,.186,.009,.008),
+    ],5,{caps:false});
     for(let i=0;i<3;i++){
-      scale(cloth,i?basalt:burnt,[s*(.321+.014*i),.019-i*.066,.109-.144*i],
+      const x=.259+.03*i,y=.008-.029*i,z=.278-.049*i;
+      scale(cloth,i===1?scaleRed:0xe36716,[s*x,y,z],[s*.746,.068,.779],.046,.049,.027,i*.23,5);
+      scale(cloth,i?basalt:burnt,[s*(.321+.014*i),.011-i*.066,.109-.144*i],
         [s,.227,.139],.147,.119,.069,.341*i);
     }
     light.tube(fire,[[s*.119,.183,.281,.003],[s*.164,.199,.264,.013],
       [s*.202,.243,.199,.009],[s*.253,.235,.166,.012],[s*.303,.212,.119,.004]],4);
     light.tube(fire,[[s*.284,.111,.214,.002],[s*.329,.067,.15,.011],
       [s*.346,.044,.069,.009],[s*.383,.019,.021,.014],[s*.381,-.046,-.024,.004]],4);
+    // Narrow tongues of orange show where two plates meet.
+    light.tube(fire,[[s*.157,.179,.306,.003],[s*.203,.205,.29,.008],
+      [s*.238,.226,.274,.006],[s*.281,.237,.191,.008],[s*.312,.225,.141,.002]],4,{caps:false});
     for(let i=0;i<4;i++) {
       const x=.136*i;
       const p=fabricJoint(head,'frill',s*(.22+.026*i),.187-.109*i,-.096-.029*i,-.86-.224*i,.32*s,-s*.486);
@@ -129,7 +158,7 @@ function scales(rig) {
 }
 
 function trunk(rig) {
-  const {paint,body,pelvis,livery}=rig;
+  const {paint,body,pelvis,livery,before}=rig;
   const {cloth,metal,light}=paint(body);
   cloth.stack(orange,[
     [-.061,.303,.251,0,0,burnt],[.083,.279,.217],[.216,.347,.23],
@@ -138,6 +167,19 @@ function trunk(rig) {
     if(j===0)p[3]=chin;
     if(Math.cos(a)<-.31)p[3]=scaleRed;
   }});
+  const vent=joint(body,'heart_vent',0,.309,.301);
+  joint(body,'socket_chest',0,.309,.389);
+  const coal=paint(vent).light;
+  for(const s of sides){
+    coal.facet(fire,[[0,-.141,-.036],[s*.037,-.043,.021],[s*.118,.024,.008],
+      [s*.067,.053,.019],[s*.083,.129,-.026],[0,.068,.024]],
+      [s*.026,.013,.056,spark]);
+  }
+  before.push(({skill,heat,spell,surge,down,motion,time})=>{
+    const ignite=skill==='kiln_heart'||skill==='caldera'?spell:0;
+    const pulse=1+.058*Math.sin(time*4.611)*motion;
+    vent.scale.setScalar(.001+(.137*heat+.91*ignite+.483*surge)*pulse*(1-down));
+  });
   for(let i=0;i<5;i++) {
     const w=.182+.036*Math.sin(i/5*Math.PI),t=.103+i*.091;
     scale(cloth,i%2?chin:wheat,[0,t,.221+.057*Math.sin(i/5*Math.PI)],
@@ -200,16 +242,25 @@ function tail(rig) {
     size=next;
     parent=bone;
   }
-  after.push(({time,step,walk,wind,strike,spell,surge,motion,down})=>{
+  after.push(q=>{
+    const {time,step,phase,wind,strike,spell,surge,motion,down}=q;
     const base=parts[0];
     base.position.set(0,-.017,-.173).applyQuaternion(pelvis.quaternion).add(pelvis.position);
+    // The tail counters the shoulders. Carry the turn from the hips to
+    // the ember over successive joints instead of turning it as a rod.
     for(let i=0;i<parts.length;i++){
       const wave=Math.sin(time*3.947-i*.78)*motion;
-      const flick=.153*wave-.139*walk+.104*wind-.216*strike;
+      const delay=i*.051;
+      const recoil=ease(.024,.91-delay,q.recovery);
+      const swing=ease(.257+delay,.948+.23*delay,q.charge);
+      const load=q.charge?Math.max(strike*.48,swing*q.weight):q.weight*recoil;
+      const trail=step*Math.sin(TAU*phase-.464*i);
+      const roar=q.skill==='caldera'?spell:0;
+      const flick=.143*wave-.109*trail+.097*wind-.242*load+.088*roar;
       parts[i].rotation.set(
-        (i===0?-.553+.172*step+.126*spell:.174+.044*wave+.024*surge)*(1-down),
-        (i===0?.216+.113*spell:.126)+flick+.147*down,
-        .094*wave+.071*step);
+        (i===0?-.548+.169*step+.107*spell:.159+.048*wave+.041*surge+.066*roar)*(1-down),
+        (i===0?.209+.144*spell:.118)+flick+.143*down,
+        .106*wave+.067*step-.063*load);
     }
   });
 }
@@ -247,7 +298,7 @@ function claws(rig) {
     upper.cloth.stack(scaleRed,[[-build.upper-.041,.109],[-.321,.144],
       [-.212,.191,undefined,0,0,orange],[-.11,.19],[.029,.174],[.102,.107]],9);
     upper.cloth.stack(livery.flag,[[-.277,.177],[-.242,.197],[-.187,.197,undefined,0,0,brass]],8);
-    upper.light.oval(fire,s*.039,-.02,0,.241,.198,.223,8,4);
+    upper.light.oval(fire,s*.039,-.02,0,.241,.198,.223,7,3);
     for(let i=0;i<3;i++) {
       const a=(.34+.79*i)*s;
       const line=(t,r,w)=>[(.039*s)+Math.sin(a+t*.486)*r,t,Math.cos(a+t*.486)*r,w];
@@ -267,22 +318,30 @@ function claws(rig) {
       scale(lower.cloth,i%2?basalt:night,[x*.151,-.177,.151*z],[x,.123,z],.123,.154,.094,i*.33);
     }
     const grip=s<0?joint(hand,'weapon'):joint(hand,'claws_l');
-    const {cloth,light}=paint(grip);
+    const {cloth}=paint(grip);
     cloth.stack(orange,[[-.144,.064,.094,.047],[-.094,.147,.141,.031],
       [.051,.173,.168,.048],[.141,.107,.119,.037]],8);
     for(let i=-1;i<=1;i++){
       const x=i*.101;
-      cloth.tube(scaleRed,[[x*.67,.051,-.016,.069],[x,.086,.112,.093],
-        [x*1.13,.061,.207,.07],[x*1.19,.011,.241,.044]],6);
-      cloth.tube(basalt,[[x*.849,.097,.096,.06],[x*1.073,.126,.191,.073],
-        [x*1.113,.073,.309,.054],[x*1.209,-.024,.354,.031],
-        [x*1.241,-.117,.356,.002]],6);
-      light.tube(fire,[[x*.91,.151,.109,.006],[x*1.069,.189,.201,.012],
-        [x*1.16,.118,.337,.002]],4);
+      const claw=joint(grip,'talon_'+(i+1),x,.058,.036);
+      const finger=paint(claw);
+      finger.cloth.tube(scaleRed,[[-x*.33,-.007,-.052,.069],[0,.028,.076,.093],
+        [x*.13,.003,.171,.07],[x*.19,-.047,.205,.044]],6,{caps:false});
+      finger.cloth.tube(basalt,[[-x*.151,.039,.06,.06],[x*.073,.068,.155,.073],
+        [x*.113,.015,.273,.054],[x*.209,-.082,.318,.031],
+        [x*.241,-.175,.32,.002]],6,{caps:false});
+      finger.light.tube(fire,[[-x*.09,.093,.073,.006],[x*.069,.131,.165,.012],
+        [x*.16,.06,.301,.002]],4,{caps:false});
+      if(s<0 && !i)joint(claw,'socket_muzzle',0,-.044,.321);
+      before.push(q=>{
+        const hit=s<0?q.strike:0;
+        const fan=.416*hit+.621*q.spell-.181*q.wind;
+        claw.rotation.set(.128*q.wind-.257*hit-.233*q.surge+.071*i*q.walk+.143*q.down,
+          i*(.054+.34*fan),-s*.119*hit);
+      });
     }
     cloth.tube(orange,[[-s*.093,.011,-.047,.073],[-s*.148,-.089,.08,.084],
       [-s*.131,-.119,.153,.057],[-s*.088,-.096,.177,.034]],6);
-    if(s<0)joint(grip,'socket_muzzle',0,.014,.357);
     // Two cracks on each gauntlet kindle in sequence as Heat builds.
     for(let i=0;i<2;i++){
       const band=joint(grip,'ember_'+(i*2+(s<0?1:2)),(i-.5)*.131,.154,.062);
@@ -299,39 +358,60 @@ function claws(rig) {
   }
 }
 
+function pounce(q) {
+  // Start opening the hip well before the claws arrive. This gives the
+  // 180 ms windup time for a lateral sweep and a separate forward jab.
+  const swing=ease(.293,.968,q.charge);
+  q.wind=ease(0,.32,q.charge)*(1-swing)*q.weight;
+  q.strike=Math.max(q.hold,swing*q.weight);
+}
+
 function rage({body,head,pelvis,before,left,right}) {
-  before.push(({step,walk,wind,strike,loose,skill,spell,surge,breath})=>{
+  before.push(q=>{
+    const {step,wind,strike,loose,skill,spell,surge,breath}=q;
     const spit=skill==='cinder_fan'?spell:0;
     const heal=skill==='kiln_heart'?spell:0;
     const lava=spell-spit-heal;
-    const lunge=strike+.51*spit;
     const tuck=heal*(1-surge);
-    const rise=lava+.471*heal;
-    body.position.y-=.067*wind+.109*lunge-.113*rise;
+    const open=heal*surge;
+    const steady=Math.max(wind,strike,spell);
+    const walk=q.walk*(1-steady);
+    const rise=.046*lava+.039*open;
+    const curl=.069*wind+.111*strike+.107*spit+.054*tuck;
+    body.position.y+=rise-curl;
     pelvis.position.y=body.position.y;
-    body.position.z+=.145*lunge;
-    body.rotation.set(body.rotation.x+.134-.16*wind+.207*lunge-.212*rise,
-      body.rotation.y-.163-.961*wind+1.148*strike+.262*loose,body.rotation.z+.181*wind-.137*strike);
-    head.rotation.y-=.776*body.rotation.y;
-    head.rotation.x-=.158+.103*step-.094*wind+.046*spit+.29*rise;
-    right.elbow.set(-.926,-.761+.647*wind,-.641);
-    left.elbow.set(.967,-.874,-.433);
-    reach(right.hand,-.657-.103*walk-.136*wind+.517*strike+.228*loose+.417*tuck-.153*lava,
-      .884-.139*walk+.038*breath+.413*wind+.231*strike+.407*rise-.186*spit+.247*tuck,
-      .419-.171*walk-.732*wind+.731*strike-.154*loose+.03*heal-.241*rise,
-      .319-.327*wind-.426*strike-.231*rise+.217*walk,-.046+.339*strike+.831*tuck-.762*lava,
-      .096+.317*wind-.358*strike-.188*loose);
-    reach(left.hand,.548+.089*walk-.331*wind+.214*strike-.267*tuck+.234*lava,
-      1.041+.167*walk+.071*wind-.247*strike+.237*rise-.217*spit+.249*tuck,
-      .513+.166*walk+.214*wind-.672*strike-.242*rise-.104*spit,
-      .119-.134*walk-.136*wind+.167*loose-.217*rise,-.214-.376*wind+.76*strike-.532*tuck+.977*lava,
-      -.107-.151*wind+.294*strike+.14*lava);
+    body.position.x*=1-.718*steady;
+    body.position.z+=.144*strike+.072*spit;
+    body.rotation.set(body.rotation.x*(1-.81*steady)+.138-.116*wind+.192*strike+
+      .167*spit-.206*lava-.121*open+.076*tuck,
+      body.rotation.y*(1-steady)-.163-.528*wind+.783*strike+.138*loose+.141*heal,
+      body.rotation.z*(1-.714*steady)+.091*wind-.093*strike);
+    head.rotation.y-=.79*body.rotation.y;
+    head.rotation.x-=.162+.103*step-.043*wind+.068*spit+.231*lava+.166*open;
+    right.elbow.set(-.939,-.381,-.601);
+    left.elbow.set(.903,-.511,-.773);
+    // Kiln Heart draws the fists inward and pushes out from the chest.
+    // Caldera spreads all six claws above the lava ring.
+    reach(right.hand,-.641-.087*walk-.159*wind+.451*strike+.091*loose+.361*tuck-.113*open-.184*lava,
+      .881-.113*walk+.032*breath+.327*wind+.253*strike-.139*loose+
+        .402*lava-.146*spit+.176*tuck+.237*open,
+      .424-.123*walk-.267*wind+.676*strike-.118*loose+.128*tuck-.083*open-.214*lava,
+      .311-.356*wind-.423*strike+.298*loose-.422*lava+.221*walk-.238*tuck+.121*spit,
+      -.047+.161*strike+.422*loose+.597*tuck-.444*open-.714*lava,
+      .096+.317*wind-.358*strike-.188*loose-.41*lava);
+    reach(left.hand,.576+.076*walk-.241*wind+.184*strike-.299*tuck+.137*open+.247*lava,
+      1.028+.119*walk+.091*wind-.214*strike+.231*lava-.189*spit+.064*tuck+.128*open,
+      .478+.112*walk+.191*wind-.421*strike-.241*lava-.091*spit+.089*tuck-.077*open,
+      .119-.134*walk-.136*wind+.167*loose-.331*lava+.162*spit,
+      -.214-.339*wind+.76*strike-.477*tuck+.638*open+.977*lava,
+      -.107-.151*wind+.294*strike+.474*lava);
   });
 }
 
 export function salamander(foe) {
   const rig=figure('kesh',foe,{hip:.829,span:.409,stance:.211,shoulder:.478,neck:.796,
     thigh:.356,shin:.367,ankle:.152,upper:.406,fore:.39,step:.411,scale:1.109});
+  rig.before.push(pounce);
   muzzle(rig);
   scales(rig);
   trunk(rig);
