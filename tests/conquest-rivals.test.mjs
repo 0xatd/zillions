@@ -39,7 +39,7 @@ test('A new enemy duo plays through a restore and a replay without changing the 
   const first = start('sniper');
   const g = start(nextRivals(first));
   assert.deepEqual(first.heroKeys,['sniper','draco','tiger','turtle']);
-  assert.deepEqual(g.heroKeys,['sniper','draco','lina','scott']);
+  assert.deepEqual(g.heroKeys,['sniper','draco','tynor','axe']);
   g.inputLog = [];
   const {x,z} = g.conquest.sites[0];
   g.exec({t:'horder',p:0,k:'attack',x,z});

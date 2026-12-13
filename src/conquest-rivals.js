@@ -3,11 +3,11 @@
 // actual lineup in heroSetups so rematches and replays never reroll a team.
 const pairs = [
   ['tiger','turtle'],
-  ['lina','scott'],
-  ['tynor','sven'],
-  ['nightshed','axe'],
+  ['tynor','axe'],
+  ['scott','aaron'],
+  ['sven','danny'],
   ['alexander','john'],
-  ['danny','aaron'],
+  ['nightshed','lina'],
 ];
 
 export function nextRivals(game) {
