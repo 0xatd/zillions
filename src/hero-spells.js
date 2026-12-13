@@ -557,7 +557,7 @@ export function spellAttack(g,h,target,damage) {
 
 export function spellOnAttackTaken(g,h,attacker) {
   if(!h.hero||!attacker||h.dead)return;
-  if (h.key === 'torren') recordGuardHit(h);
+  if (h.key === 'torren') recordGuardHit(g, h);
   if (!h.def.counterHelix) return;
   const s=spellState(h),ab=h.def.counterHelix,rank=spellRank(h,3);
   s.helixHits=(s.helixHits||0)+1;

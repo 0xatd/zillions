@@ -20,6 +20,7 @@ function areaCue(game, hero, effect, type = 'groundstrike', recipients) {
   game.emit({
     type, ...spellSource(hero, effect), x, z, radius, color,
     ...(recipients?.length ? { recipients } : {}),
+    ...(effect.kind === 'guard' ? { counters: effect.counters } : {}),
     ...(effect.kind === 'pulse' && effect.pulses > 0 ? { pulse: effect.pulses, total: effect.total } : {}),
   });
 }
@@ -83,9 +84,11 @@ export function captainAttackImpact(game, hero, target, rank) {
   }
 }
 
-export function recordGuardHit(hero) {
+export function recordGuardHit(game, hero) {
   for (const e of hero.spells?.effects || []) {
-    if (e.kind === 'guard') e.counters = Math.min(e.capacity, e.counters + 1);
+    if (e.kind !== 'guard' || e.counters >= e.capacity) continue;
+    e.counters++;
+    game.emit({ type:'fleececharge', ...spellSource(hero, e), x:hero.x, z:hero.z, counters:e.counters });
   }
 }
 

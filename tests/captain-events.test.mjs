@@ -274,3 +274,24 @@ test('Whiteout lands every 24 steps after the windup, even when rejoining betwee
   assert.deepEqual(pulses, [[1, 11], [2, 35], [3, 59], [4, 83]]);
   assert.equal(match.hero.spells.effects.length, 0);
 });
+
+test('Iron Fleece signals only earned counters, capping at four, then lands at Torren’s feet', () => {
+  for (const hits of [0, 2, 7]) {
+    const g = arena('torren'), h = g.hero, foe = g.heroes[2];
+    g.exec({ t:'cast', p:0, slot:1 });
+    g._damageUnit(h, 2, null, foe, { spell:true });
+    h.x = 31;
+    for (let n = 0; n < hits; n++) g._damageUnit(h, 2, null, foe);
+    const cap = Math.min(hits, 4);
+    const charges = g.events.filter(e => e.type === 'fleececharge');
+    assert.deepEqual(charges.map(e => e.counters), [1, 2, 3, 4].slice(0, cap));
+    h.x = 32;
+    updateSpells(g, h, 2.5);
+    const slam = g.events.find(e => e.type === 'groundstrike');
+    assert.equal(slam.counters, cap);
+    for (const event of [...charges, slam]) {
+      assert.deepEqual([event.heroId, event.heroKey, event.abilityKey, event.slot, event.x, event.z],
+        [h.id, 'torren', 'iron_fleece', 1, event === slam ? 32 : 31, 40]);
+    }
+  }
+});
