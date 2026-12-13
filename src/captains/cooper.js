@@ -5,29 +5,56 @@ import { face, lock } from './faces.js';
 import { sunburst } from './regalia.js';
 import { loop, star } from './inlays.js';
 
-const skin=0xe79461, ginger=0xc45517, malt=0x862c14, tawny=0x933d19;
+const skin=0xe79861, ginger=0xbf561b, malt=0x843516, tawny=0x953719;
 const wood=0x995127, oak=0xc17737, hoops=0x543a37, rye=0xe69025;
-const bark=0x643028, leather=0x552323, burgundy=0x832839, spruce=0x16563d, green=0x31724c;
+const bark=0x643028, leather=0x552323, burgundy=0x742936, spruce=0x16563d, green=0x31724c;
 
 function publican(rig) {
   const {head,paint,before}=rig;
   head.scale.set(1.281,1.159,1.198);
-  face(rig,{skin,iris:0x5d8639,brow:malt,arch:-.033,nose:1.298,bridge:1.428,
-    mouth:0x941c17,square:.97,age:.584,gentle:.997,lipWidth:1.306,smile:.021,mouthOpen:.023});
+  face(rig,{skin,iris:0x5d8639,brow:tawny,arch:-.023,nose:1.298,bridge:1.428,
+    square:1.05,gentle:1.248,masked:true,
+    sclera:0xffdfba,lash:.946});
   const {cloth}=paint(head);
   cloth.oval(0xdf6d44,0,-.072,.266,.089,.056,.061,8,4);
-  cloth.patch(ivory,[
-    [[-.089,-.144,.218],[0,-.151,.259],[.089,-.144,.218]],
-    [[-.085,-.133,.227],[0,-.133,.268],[.085,-.133,.227]],
-  ]);
+  // The split in his moustache shows the bright crescent of his grin.
+  const smile=(h,z)=>Array.from({length:7},(_,i)=>{
+    const u=(i-3)/3;
+    return [u*.113,h-(.108+h)*u*u,z-(z-.196)*u*u];
+  });
+  cloth.patch(0x4a181a,[smile(-.171,.237),smile(-.127,.239)]);
+  cloth.patch(ivory,[smile(-.144,.241),smile(-.126,.246)]);
+  cloth.tube(0xbb553b,smile(-.17,.239).map((p,i)=>[...p,.002+.011*Math.sin(i*Math.PI/6)]),5);
   for(const s of sides) {
-    cloth.oval(0xe47c55,s*.141,-.064,.159,.092,.069,.058,7,4);
+    const eye=head.getObjectByName(s>0?'eye_l':'eye_r');
+    before.push(({spell,wind,breath,strike})=>{
+      eye.scale.y*=.659-.276*spell-.297*wind+.12*strike+.061*breath;
+    });
+    cloth.oval(0xe5724e,s*.141,-.058,.163,.092,.077,.058,7,4);
+    const crease=(x,y,w)=>[s*x,y,cloth.depthAt(s*x,y)+.003,w];
+    cloth.tube(0xa65f38,[crease(.087,-.013,.002),crease(.132,-.014,.005),
+      crease(.179,.007,.003),crease(.198,.009,.002)],4,{caps:false});
+    cloth.tube(0x9f4e32,[crease(.146,-.029,.002),crease(.171,-.024,.004),
+      crease(.196,-.009,.002)],4,{caps:false});
+    lock(cloth,ginger,[
+      [s*.029,.077,.243,.005],[s*.068,.085,.244,.021],[s*.113,.089,.225,.024],
+      [s*.158,.077,.201,.019],[s*.198,.052,.153,.006],
+    ],{caps:false});
     lock(cloth,malt,[[s*.166,.061,.096,.056],[s*.212,.031,.097,.054],
       [s*.234,-.084,.103,.05],[s*.223,-.136,.146,.078],[s*.196,-.237,.189,.054],
       [s*.121,-.339,.222,.006]]);
-    lock(cloth,ginger,[[s*.024,-.102,.247,.019],[s*.076,-.095,.253,.031,.034],
-      [s*.124,-.093,.235,.027],[s*.165,-.089,.231,.026],
-      [s*.176,-.059,.232,.015],[s*.163,-.043,.236,.004]]);
+    const whisker=joint(head,s<0?'whisker_r':'whisker_l',s*.032,-.095,.237);
+    const lip=paint(whisker).cloth;
+    lock(lip,tawny,[[-s*.025,-.012,.023,.027],[s*.039,.005,.031,.036],
+      [s*.084,-.001,.015,.031],[s*.121,-.006,.006,.031],
+      [s*.154,.009,-.004,.028],[s*.158,.039,-.012,.006]],{caps:false});
+    lock(lip,ginger,[[-s*.011,.002,.032,.022],[s*.037,.01,.047,.029],
+      [s*.085,.007,.039,.027],[s*.122,.001,.026,.023],
+      [s*.152,.022,.018,.014],[s*.139,.044,.025,.004]],{caps:false});
+    before.push(({time,motion,spell,surge,wind,walk,down})=>{
+      whisker.rotation.z=s*(.054+.116*spell+.164*surge+.119*wind+
+        .051*Math.sin(time*5.672+s)*motion+.038*walk)*(1-down);
+    });
     lock(cloth,malt,[[s*.059,.014,-.129,.122],[s*.188,.012,-.119,.115],
       [s*.249,-.046,-.101,.087],[s*.243,-.094,-.1,.081],
       [s*.308,-.134,-.098,.062],[s*.347,-.107,-.126,.006]]);
@@ -39,25 +66,32 @@ function publican(rig) {
     [.249,.386,.349,-.015,.026],[.354,.322,.293,-.032,.061],
     [.367,.216,.208,-.038,.095],[.376,.051,.053,-.033,.068,leather],
   ],15,{warp(p,a,i,j){
-    p[1]+=.029+.066*Math.sin(a)+.019*Math.sin(a*3);
+    p[1]+=.018+.057*Math.sin(a)+.024*Math.sin(a*3)+.008*Math.sin(a*7);
     if(i>1)p[3]=shade(p[3],j%2?.786:1.239);
   }});
-  const knot=joint(head,'cap_button',.057,.404,-.029,-Math.PI/2,0,.3);
+  const knot=joint(head,'cap_button',.075,.393,-.034,-Math.PI/2,0,.3);
   const button=paint(knot);
   loop(button.metal,brass,0,0,0,.081,.083,.011,10);
   gem(button.cloth,tawny,0,0,0,.079,.086,.039);
   star(button.metal,gold,0,0,.032,.067,.082);
-  const badge=joint(head,'guild_badge',-.226,.141,.279,-.12,-.55,.115);
+  const badge=joint(head,'guild_badge',-.225,.14,.266,-.12,-.55,.115);
   const pin=paint(badge);
   loop(pin.metal,gold,0,0,0,.071,.07,.013,10);
   gem(pin.metal,bark,0,0,0,.061,.062,.006,7);
   star(pin.metal,gold,0,0,.017,.054,.067);
+  loop(pin.metal,brass,0,0,.016,.049,.047,.005,8);
+  for(const s of sides){
+    lock(cloth,tawny,[[s*.161,.122,.127,.021],[s*.219,.099,.089,.036],
+      [s*.244,.068,.079,.021],[s*.229,.032,.112,.011],[s*.197,.009,.133,.003]],{caps:false});
+  }
   for(const s of sides) {
     lock(cloth,malt,[[0,.035,-.175,.087],[s*.072,.019,-.201,.103],
       [s*.107,-.084,-.189,.081],[s*.163,-.129,-.156,.064],[s*.207,-.154,-.157,.006]]);
   }
   const beard=fabricJoint(head,'ginger_beard',0,-.165,.092);
   const mane=paint(beard);
+  const plaits=joint(beard,'plaits',0,-.218,.215);
+  mane.bend={child:plaits,weight:(_,y)=>ease(.139,.44,-y)};
   mane.cloth.stack(malt,[
     [-.331,.089,.069,.207],[-.289,.178,.118,.148],[-.184,.255,.156,.101],
     [-.101,.23,.147,.08],[-.046,.161,.082,.05],
@@ -70,14 +104,21 @@ function publican(rig) {
         [s*x,-.266,.234,.059],[s*(x-.031),-.321,.216,.032],
         [s*(x-.044),-.367,.207,.004]]);
     }
+    lock(mane.cloth,tawny,[[s*.021,-.084,.133,.031],[s*.038,-.102,.201,.046],
+      [s*.028,-.164,.241,.045],[s*.074,-.226,.266,.021],[s*.042,-.266,.276,.005]],{caps:false});
+    mane.cloth.tube(0xdf7326,[[s*.163,-.126,.218,.006],[s*.123,-.172,.263,.013],
+      [s*.133,-.227,.287,.016],[s*.117,-.287,.316,.007]],4,{caps:false});
     lock(mane.cloth,ginger,[[s*.116,-.167,.188,.081],[s*.073,-.274,.274,.073],
       [s*.086,-.366,.271,.057],[s*.129,-.431,.283,.061],
       [s*.107,-.492,.284,.041],[s*.065,-.512,.31,.005]]);
     mane.metal.stack(gold,[[-.382,.051,.056,.276,s*.092],[-.352,.069,.064,.276,s*.087],
-      [-.318,.058,.061,.276,s*.083]],7);
+      [-.318,.058,.061,.276,s*.083]],7,{caps:false});
+    gem(mane.metal,brass,s*.088,-.351,.342,.029,.032,.018,4);
   }
   before.push(q=>{
     const {walk,wind,strike,breath,spell}=q;
+    plaits.rotation.set(.166*walk-.171*strike+.119*wind+.112*q.surge,
+      -.214*spell+.18*q.bank,.192*walk+.117*q.follow);
     beard.rotation.set(-.149-.204*strike+.129*wind-.196*spell+.064*breath,
       .129*walk+.173*wind-.23*strike,-.085*walk+.081*spell);
   });
@@ -87,7 +128,7 @@ function waistcoat(rig){
   const {body,paint,livery,pair}=rig;
   boots(rig,{upper:hoops,trousers:leather,shin:bark,toe:leather,cuff:brass,width:1.244});
   sleeves(rig,{shirt:ivory,bracer:bark,trim:brass,width:1.183});
-  gloves(rig,{palm:skin,fingers:skin,cuff:gold,width:1.119});
+  gloves(rig,{palm:skin,fingers:skin,cuff:gold,width:1.119,release:(q,s)=>s>0?rolling(q):0});
   const {cloth,metal}=paint(body);
   cloth.stack(ivory,[
     [-.18,.336,.289],[-.121,.398,.318],[-.076,.431,.352,.02],
@@ -140,9 +181,15 @@ function cask({cloth,metal},rad,h) {
   });
   for(const s of sides) {
     metal.stack(0x373444,[[.505*h*s,rad*1.012],[.56*h*s,rad*1.015,undefined,0,0,0x685763],
-      [.78*h*s,rad*.966],[.809*h*s,rad*.924]],12);
-    metal.stack(brass,[[.911*h*s,rad*.848],[h*s,rad*.841],[h*s,rad*.731]],10);
+      [.78*h*s,rad*.966],[.809*h*s,rad*.924]],12,{caps:false});
+    metal.stack(brass,[[.911*h*s,rad*.848],[h*s,rad*.841],[h*s,rad*.715]],10,{caps:false});
   }
+}
+
+// The field effect takes over the rolling barrel at the handle
+// almost immediately. Keep his fingers wide until the hand returns.
+function rolling({skill,cast}) {
+  return skill==='barrel_roll'?ease(.991,.897,cast)*ease(.026,.268,cast):0;
 }
 
 function keg(rig){
@@ -173,12 +220,11 @@ function keg(rig){
   }
   joint(handle,'socket_ability',.205,0,.137);
   before.push(q=>{
-    const {skill,cast,step,walk,wind,spell,surge,brewHits}=q;
-    const rolling=skill==='barrel_roll';
-    const tossed=rolling?ease(.658,.539,cast)*ease(.023,.22,cast):0;
+    const {step,walk,wind,spell,surge,brewHits}=q;
+    const tossed=rolling(q);
     handle.scale.setScalar(1-.999*tossed);
     handle.rotation.y=(-.04+.191*walk+.21*wind-.187*step+.053*spell)*(1-surge);
-    barrel.rotation.y=-.197*step-.036*walk+(rolling?1.446*surge:0);
+    barrel.rotation.y=-.197*step-.036*walk+1.446*tossed;
     pips.forEach((p,i)=>p.scale.setScalar(i<brewHits?1:.001));
   });
   left.rest={width:1.082,height:.826,depth:-.374,x:0,y:0,z:-Math.PI/2};
@@ -214,40 +260,48 @@ function tankard({paint,right,before}) {
 
 function swagger({body,pelvis,head,left,right,before}) {
   before.push(q=>{
-    const {walk,step,wind,strike,loose,spell,surge,skill,breath}=q;
+    const {wind,strike,loose,spell,surge,skill,breath,follow}=q;
     const toss=skill==='barrel_roll'?spell:0;
     const slam=skill==='brew'?spell:0;
     const pour=skill==='hearthmist'?spell:0;
-    const drop=(slam+toss)*surge;
-    body.rotation.y+=.136-.776*wind+.511*strike-.355*drop;
-    body.rotation.x+=-.088-.118*wind+.276*strike+.248*drop+.117*pour;
-    body.rotation.z+=.027+.067*walk+.111*strike-.098*wind+.083*drop;
-    body.position.y+=.063*wind-.084*strike+.114*(slam+toss)-.277*drop;
-    pelvis.position.y=body.position.y+.148*drop+.065*strike;
-    head.rotation.x+=.046-.174*wind+.117*strike;
+    const drop=slam*ease(.782,.593,q.cast)*ease(.194,.46,q.cast);
+    const steady=1-Math.max(spell,wind+strike);
+    const walk=q.walk*steady, step=q.step*steady;
+    const fling=toss*(1-.58*surge);
+    body.rotation.y+=.136-.587*wind+.419*strike-.355*drop-.612*fling;
+    body.rotation.x+=-.088-.118*wind+.263*strike+.248*drop+.117*pour+.183*toss;
+    body.rotation.z=(body.rotation.z+.067*q.walk)*(.311+.397*steady)+.027+.071*strike-.078*wind+.083*drop;
+    body.position.y+=.057*wind-.071*strike+.109*slam-.273*drop-.083*toss-.041*follow;
+    pelvis.position.y=body.position.y+.148*drop+.061*strike;
+    head.rotation.x+=.018-.139*wind+.034*strike+.063*drop;
     head.rotation.y-=.753*body.rotation.y;
-    right.elbow.set(-.923,-.726+.38*wind,-.283);
-    left.elbow.set(.781,-.846,-.277);
+    right.elbow.set(-.923,-.516,-.876);
+    left.elbow.set(.781,-.546,-.897);
     reach(right.hand,
-      -.626-.278*wind+.46*strike+.187*loose-.098*toss+.088*pour+.048*walk,
-      1.001+.018*breath+.31*wind+.145*strike+.129*toss+.038*walk+.139*pour,
-      .397-.518*wind+.517*strike-.128*loose+.237*pour-.134*walk,
-      -.038+.526*strike+.372*wind+.146*walk+1.316*pour,
-      -.304-.592*wind+.703*strike+.218*pour-.191*walk,
+      -.626-.139*wind+.363*strike+.11*loose-.038*toss+.047*pour+.048*walk,
+      1.001+.018*breath+.271*wind+.139*strike+.086*toss+.038*walk+.139*pour-.168*follow,
+      .397-.356*wind+.478*strike-.097*loose+.187*pour-.134*walk-.166*toss-.068*slam,
+      -.038+.506*strike+.261*wind+.146*walk+1.365*pour+.206*follow,
+      -.304-.438*wind+.513*strike+.218*pour-.191*walk+.386*follow,
       .063+.173*walk+.144*loose-.19*strike-.258*wind);
     reach(left.hand,
-      .791-.074*wind+.026*strike-.129*drop+.049*walk,
-      mix(1.034+.071*step+.019*breath+.344*(slam+toss)+.052*walk,.821,drop),
-      .146+.228*wind-.291*strike+.39*drop+.172*walk-.065*step,
-      (-.217*step+.234*walk+.111*wind-.063*strike)*(1-drop),
-      .173+.19*walk-.238*drop,
-      -Math.PI/2+(-.069*walk+.058*breath)*(1-drop));
+      .791-.074*wind+.014*strike-.118*drop+.049*walk-.439*fling,
+      mix(1.034+.071*step+.019*breath+.304*slam+.052*walk-.151*toss,.821,drop),
+      .146+.228*wind-.227*strike+.39*drop+.136*walk-.065*step+.559*fling,
+      (-.217*step+.234*walk+.111*wind-.063*strike+.712*fling)*(1-drop),
+      .173+.19*walk-.238*drop-.297*fling,
+      -Math.PI/2+(-.069*walk+.058*breath+.282*fling)*(1-drop));
   });
 }
 
 export function cooper(foe) {
   const rig=figure('john',foe,{hip:.699,shoulder:.474,span:.386,neck:.779,ankle:.119,
     stance:.201,thigh:.328,shin:.313,step:.337,upper:.356,fore:.356,seat:.453,scale:1.134});
+  rig.before.push(q=>{
+    const swing=ease(.341,.997,q.charge);
+    q.wind=ease(0,.394,q.charge)*(1-swing)*q.weight;
+    q.strike=Math.max(q.hold,swing*q.weight);
+  });
   publican(rig);
   waistcoat(rig);
   keg(rig);

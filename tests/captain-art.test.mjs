@@ -738,7 +738,7 @@ test('Eamon conducts from the wheel, then raises both wings for Choir', () => {
   dispose(model.node);
 });
 
-test('John swings his tankard, grounds the keg and releases it only for Barrel Roll', () => {
+test('Hobb swings his tankard, grounds the keg and releases it only for Barrel Roll', () => {
   const model=briarfordUnit({hero:true,key:'john'});
   model.pose({charge:1});
   assert.ok(point(model,'socket_muzzle').z > 1.35);
@@ -750,8 +750,16 @@ test('John swings his tankard, grounds the keg and releases it only for Barrel R
   assert.ok(keg.y >= 0 && keg.y < .042);
   assert.equal(part(model,'barrel_grip').scale.x,1);
   assert.ok(part(model,'brew_hit_1').scale.x < .1);
-  model.pose({cast:.51,skill:'barrel_roll'});
-  assert.ok(part(model,'barrel_grip').scale.x < .01);
+  const plaits=part(model,'plaits').quaternion.clone();
+  for(const cast of [.875,.51]) {
+    model.pose({cast,skill:'barrel_roll'});
+    assert.ok(part(model,'barrel_grip').scale.x < .01);
+    assert.ok(part(model,'knuckle_l_2').rotation.y>1);
+  }
+  model.pose({move:1,phase:.75,charge:.42});
+  assert.ok(part(model,'plaits').quaternion.angleTo(plaits)>.23);
+  assert.ok(part(model,'whisker_l').rotation.z>.1);
+  assert.equal(part(model,'knuckle_l_2').rotation.y,0);
   dispose(model.node);
 });
 
