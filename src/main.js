@@ -1844,6 +1844,12 @@ class App {
     clearRykusFields(this);
     clearFieldZones(this);
     clearFieldMagic(this);
+    // A practice retry can land in the middle of a heavy impact. Never
+    // skip the first presentation of a new scene after clearing its meshes.
+    this._hitFeel = { hold:0, gap:0 };
+    this._hitStop = this.shake = 0;
+    this._presentHold = false;
+    this._hudInsetsCache = null;
     this._heroRoute = null;
     this._earlyCast = null;
     this._heroEdge = this._padCast = this._heroPad = null;

@@ -154,10 +154,16 @@ try {
   await page.tap('#practice-fill');
   assert.equal(await page.evaluate(() => __app.game.hero.abilCd), 0);
   assert.equal(await page.innerText('#practice-run'),'Retry');
+  await page.evaluate(()=>{
+    __app._hitFeel = {hold:.07,gap:0};
+    __app._presentHold = true;
+  });
   await page.tap('#practice-run');
   await page.waitForFunction(()=>__app._practice?.waiting&&!__app._startLock);
   await draw();
   assert.deepEqual(await readyState(),ready,'Retry must restore the opening');
+  assert.ok(await page.evaluate(()=>!__app._presentHold && __app.unitMeshes.has(__app.myHero().id)),
+    'A hit in the previous fight must not hide the new hero');
   await page.tap('#practice-run');
   await page.waitForTimeout(90);
   await draw();
