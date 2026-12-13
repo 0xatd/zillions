@@ -11,6 +11,7 @@ import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit,
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
 import { relayChat } from './player-comfort.js';
 import { fieldShot, fieldSwing, showStride } from './field-combat-art.js';
+import { syncFieldZones, clearFieldZones } from './field-zones.js';
 import { briarfordBuilding, briarfordUnit, heroTags, syncBriarford } from './briarford-art.js';
 import { acceptsUnitOrder, rallyAllowed } from './army-orders.js';
 import { nextRivals } from './conquest-rivals.js';
@@ -1812,6 +1813,7 @@ class App {
     clearTynorCues(this);
     clearNightshedEffects(this);
     clearRykusFields(this);
+    clearFieldZones(this);
     for (const rec of this.buildingMeshes?.values() || []) {
       this.scene.remove(rec.mesh);
       this._disposeObject3D(rec.mesh);
@@ -10214,11 +10216,13 @@ class App {
     const cue=(x,z,r,color,opacity=.8,publicPost=false)=>{
       if(index>=48)return;
       let mesh=this._combatCues[index];
-      if (!mesh || mesh.userData.publicPost !== publicPost) {
+      const thin = publicPost || !!(g.conquest && r >= 4);
+      if (!mesh || mesh.userData.publicPost !== publicPost || mesh.userData.thin !== thin) {
         if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); }
-        const geo=new THREE.RingGeometry(publicPost ? .975 : .86,1,64);geo.rotateX(-Math.PI/2);
+        const geo=new THREE.RingGeometry(thin ? .975 : .86,1,64);geo.rotateX(-Math.PI/2);
         mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color,transparent:true,depthTest:!publicPost,depthWrite:false,side:THREE.DoubleSide}));
         mesh.userData.publicPost = publicPost;
+        mesh.userData.thin = thin;
         // Only a public landmark requested by this team draws over fog.
         if (publicPost) mesh.renderOrder = 10001;
         this._combatCues[index] = mesh;
@@ -10291,7 +10295,7 @@ class App {
       }
     }
     for(const caster of g.heroes)for(const e of caster.spells?.effects||[]){
-      if ((e.kind === 'blast' || e.kind === 'zone' || e.kind === 'ward') && e.key !== 'shrapnel' && visible(e.x, e.z)) {
+      if (!g.conquest && (e.kind === 'blast' || e.kind === 'zone' || e.kind === 'ward') && e.key !== 'shrapnel' && visible(e.x, e.z)) {
         cue(e.x, e.z, e.radius, e.color || (e.delay > 0 ? 0xffce68 : 0x7edac1), .65);
         if (e.key === 'phase_brake' || e.key === 'compression_well') {
           const delay = caster.def.abilities[e.slot].delay;
@@ -10313,6 +10317,7 @@ class App {
     syncTynorCues(this, g, hero, visible);
     syncNightshedEffects(this, g, visible, dt);
     syncRykusFields(this, g.heroes, visible, performance.now() / 1000);
+    syncFieldZones(this, visible);
   }
 
   // Outline what the player selected: own units with a ring each, an

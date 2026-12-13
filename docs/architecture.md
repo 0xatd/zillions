@@ -602,6 +602,10 @@ Long Siege. `src/title-siege.js` owns the launcher and parses invites locally.
   0 and 2. Both computer partners use the room's challenge setting.
   Resolve transport peer indices against the frozen roster with
   `guestPlayer`, including chat, reconnect and input validation.
+  The host groups commands by sender for each new live Conquest window.
+  `hostWindowCommands` alternates priority by side and between teammates
+  without changing each sender's command order. Clients, reconnects,
+  spectators and replays consume that stream in the recorded order.
 - `src/hero-attacks.js` and `src/hero-eliminations.js` share combat rules.
   `src/lane-computer.js` issues ordinary orders. Keep locations and banners
   are public. Rival targeting still requires vision. Commands, post states,
@@ -635,7 +639,11 @@ using the adaptive policy. These are comparisons of scripted orders. A
 cutoff is inconclusive.
 
 `scripts/conquest-opponents-browser.mjs` checks private sides, rejoin and
-Watch from East. `scripts/conquest-decisions-browser.mjs` stages gold and
+Watch from East. Its default check stages the ending. Pass `--endurance`
+to play Opponents with a guest reload, then Together in the same room.
+Both browsers must agree on the winning side and every recorded input.
+Set `ENDURANCE_OUTPUT` to a local folder to retain the verified replays.
+`scripts/conquest-decisions-browser.mjs` stages gold and
 ownership to exercise midgame choices. `scripts/solo-route-browser.mjs`
 stages outcomes to test saved progress. `scripts/solo-trials-check.mjs`
 plays through four complete Trials with real orders and a restored

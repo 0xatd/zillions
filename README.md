@@ -21,7 +21,6 @@ resources. No account or campaign progress is required.
 4. Spend gold on **Train +1 per wave** to reinforce your personal camp's
    21-second waves. Choose **Siege** to push with your troops and break the
    enemy Keep. Choose **Defend** if the other team gets there first.
-
 5. After training, choose **War orders**. Spend 30 gold to add a
    standard-bearer to a post's next wave. Keep either hero within seven
    tiles to protect troops near the banner. The effect lasts up to
@@ -34,6 +33,10 @@ Try Rykus for your first match. Aim Thorn Rain at an advancing rival.
 At level two, press **E** and pick open ground to Windstep out of reach.
 The thorns left behind slow pursuers. On touch, hold a spell to inspect it,
 tap to aim and tap the field to cast. Tapping the spell again cancels.
+
+Watch the ground. Red teeth point into rival spells. Green crosses mark
+friendly healing, and turquoise dashes mark other friendly spells. The
+bright band fills before impact and drains as the effect wears off.
 
 **Scores** shows live captures, troops from posts and hero takedowns.
 Use **Army** on small screens to change your home troops' stance. With
