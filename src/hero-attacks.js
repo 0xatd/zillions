@@ -70,7 +70,7 @@ export function tickHeroProjectiles(g, h, dt) {
   h.attackRecovery = Math.max(0, (h.attackRecovery || 0) - dt);
 }
 
-export function updateHeroAttack(g, h, dt, rofMult, rivalTarget = null, forced = false) {
+export function updateHeroAttack(g, h, dt, rofMult, rivalTarget = null, forced = false, hits = null) {
   if (h.moving || (!forced && (h.mx || h.mz || h.orderKind === 'move' || h.orderKind === 'stop'))
     || h.dodgeT > 0 || h.weaveT > 0 || h.stunT > 0
     || h.spells?.effects?.some(effect => effect.channel && effect.delay > 0)) {
@@ -147,6 +147,7 @@ export function updateHeroAttack(g, h, dt, rofMult, rivalTarget = null, forced =
     ...(w.signature && h.def.projectileColor ? { color: h.def.projectileColor } : {}),
     serial, targetId: target.id, duration });
   if (duration) (h.attackShots ||= []).push(shot);
+  else if (hits) hits.push(() => impact(g, h, shot, targetOf(g, h, shot)));
   else impact(g, h, shot, target);
   if (!building && w.noise > 0) g.wakeZombies(h.x, h.z, rykusRifle ? Math.min(w.noise, RYKUS_MUZZLE_ALERT_RADIUS) : w.noise);
 }

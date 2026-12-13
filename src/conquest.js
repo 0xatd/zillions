@@ -2,6 +2,8 @@
 // a tower and a camp. Field posts always send their troops down the lane.
 import { fieldOrders, claimBanner, advanceOrders } from './field-orders.js';
 import { POSTS } from './lane-conquest.js';
+import { hashString } from './items.js';
+import { makeRNG } from './utils.js';
 
 export const CAPTURE_SECONDS = 5;
 export const WAVE_SECONDS = 19;
@@ -98,6 +100,16 @@ export function guardConquestPost(g, enemy, dt) {
   enemy.targetU = null;
   if (d > 2) g._moveZombie(enemy, dx / d, dz / d, enemy.def.chase * enemy.speedMul, dt, false);
   return true;
+}
+
+// Nearest still wins. For a genuinely simultaneous arrival, don't let
+// construction order or tiny coordinate drift decide which side is attacked.
+// Salt with the unordered lineup so reusing a seed across squads doesn't
+// give the same camp the entire first wave. No combat RNG is consumed.
+export function guardTieSide(g, enemy) {
+  const lineup = g.heroKeys.slice().sort().join(',');
+  const seed = hashString([g.rngSeed, lineup, enemy.id, g.steps]);
+  return makeRNG(seed)() < .5 ? 0 : 1;
 }
 
 function sendWave(g, post, captured) {

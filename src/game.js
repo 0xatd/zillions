@@ -3,8 +3,8 @@ import { simulationCoordinate } from './simulation-coordinate.js';
 import { authoredWardKey, fortificationFamily, normalizeRaiseGroup, sharedAuthoredWard, validFortificationIds } from './fortification-group.js';
 import { bannerHero } from './briarford.js';
 import { issueFieldOrder, noteBannerDamage } from './field-orders.js';
-import { conquestPlots } from './lane-conquest.js';
-import { advanceConquest, callKeep, callPost, conquestRoster, conquestTier, guardConquestPost, pingConquestPost, setupConquest } from './conquest.js';
+import { approachColumn, conquestPlots } from './lane-conquest.js';
+import { advanceConquest, callKeep, callPost, conquestRoster, conquestTier, guardConquestPost, guardTieSide, pingConquestPost, setupConquest } from './conquest.js';
 import { pushLaneDuel } from './lane-rival.js';
 import { advanceLaneTest, LANE_Z, laneTestPlots } from './lane-test.js';
 import { commandLaneComputer, commandScenarioComputer } from './lane-computer.js';
@@ -2837,13 +2837,16 @@ export class Game {
 
   _muster(plot, def) {
     const roster = plotMusterRoster(PLOT_KINDS[plot.kind], def);
+    // Conquest camps face each other. The first wave is constructed before
+    // setupConquest installs the live capture state.
+    const direction = this.level.conquest && plot.ownerSeat >= 2 ? -1 : 1;
     let total = 0;
     for (const { key, count, upgrade } of roster) {
       const squadId = `${plot.id}:${plot.musterSeq || 0}`;
       plot.musterSeq = (plot.musterSeq || 0) + 1;
       for (let i = 0; i < count; i++) {
         const a = (i / Math.max(1, count)) * Math.PI * 2;
-        let sx = plot.cx + Math.cos(a) * 1.6, sz = plot.cz + 1.4 + Math.sin(a) * 0.8;
+        let sx = plot.cx + Math.cos(a) * 1.6 * direction, sz = plot.cz + 1.4 + Math.sin(a) * 0.8;
         // Terrain-hugging districts put some doorsteps on a cliff lip.
         if (!this._safeTile(sx, sz)) [sx, sz] = this._reseat(sx, sz) || [sx, sz];
         const u = this._spawnUnit(key, sx, sz, plot.id, plot.ownerSeat, upgrade);
@@ -5035,7 +5038,26 @@ export class Game {
   }
 
   _updateHero(dt) {
-    for (const h of this.heroes) this._updateHeroOne(h, dt);
+    // Resolve incoming arrows first. Opposing attack orders then use
+    // each other's positions before either has taken a step.
+    const contacts = this.conquest ? new Map() : null;
+    if (contacts) {
+      for (const h of this.heroes) tickHeroProjectiles(this, h, dt);
+      // Both heroes get credit in a trade. Only survivors can earn XP,
+      // regardless of which hit was visited first in this combat tick.
+      const defeats = this._volleyDefeats;
+      this._volleyDefeats = null;
+      if (defeats) for (const [hero, source] of defeats) {
+        this.msg(recordHeroDamage(this, hero, source) || hero.def.name + ' has fallen.', 'info');
+      }
+      for (const h of this.heroes) {
+        if (h.dead || h.orderKind !== 'attack' || h.raidSeat != null) continue;
+        const target = h.orderId != null ? combatTarget(this, h, h.orderId)
+          : rivalContact(this, unitSeat(this, h), h.x, h.z, this.heroRange(h), h);
+        if (target) contacts.set(h, { x: target.x, z: target.z });
+      }
+    }
+    for (const h of this.heroes) this._updateHeroOne(h, dt, contacts);
   }
 
   // Generic auto-cast proc infrastructure: any hero passive can carry a
@@ -5130,8 +5152,8 @@ export class Game {
     return this._reseat(...arrivals[seat], 24) || this._frontierSpawnPoints(1)[0];
   }
 
-  _updateHeroOne(h, dt) {
-    tickHeroProjectiles(this, h, dt);
+  _updateHeroOne(h, dt, contacts = null) {
+    if (!contacts) tickHeroProjectiles(this, h, dt);
     tickUnitBuffs(h,dt);
     tickAbilityCooldowns(h, dt);
     updateSpells(this,h,dt);
@@ -5224,7 +5246,7 @@ export class Game {
       h.moving = this._moveActor(h, h.mx / len, h.mz / len, spd, dt);
       h.facing = Math.atan2(h.mx, h.mz);
     } else if (h.orderX != null && h.orderZ != null) {
-      this._followHeroOrder(h, baseSpeed, dt);
+      this._followHeroOrder(h, baseSpeed, dt, contacts);
     } else {
       h.moving = false;
     }
@@ -5240,7 +5262,7 @@ export class Game {
 
   // Click orders. The destination is part of the snapshot, so every peer
   // walks the same line. Pursuit ends on death, lost sight or an alliance.
-  _followHeroOrder(h, baseSpeed, dt) {
+  _followHeroOrder(h, baseSpeed, dt, contacts = null) {
     let tx = h.orderX, tz = h.orderZ, stop = 0.45;
     if(h.raidSeat!=null){
       const b=raidTarget(this,this.heroes.indexOf(h),h.raidSeat,false,h.raidSite);
@@ -5250,7 +5272,7 @@ export class Game {
       const range = this.heroRange(h);
       if (this.castleRelations) {
         const p = unitSeat(this, h);
-        if (rivalContact(this, p, h.x, h.z, range, h)) {
+        if (contacts ? contacts.get(h) : rivalContact(this, p, h.x, h.z, range, h)) {
           h.moving = false;
           return;
         }
@@ -5277,7 +5299,8 @@ export class Game {
         h.moving = false;
         return;
       }
-      tx = target.x; tz = target.z;
+      const position = contacts?.get(h) || target;
+      tx = position.x; tz = position.z;
       stop = isRivalSpellTarget(this, h, target) ? this.heroRange(h) : Math.max(1.15, this.heroRange(h) * 0.86);
     }
     const dx = tx - h.x, dz = tz - h.z;
@@ -5487,6 +5510,7 @@ export class Game {
   // Walk distance from the actor's tile to a goal: -2 outside the planner's
   // window (unknown), -1 cut off, else tiles.
   _fieldReach(a, gx, gz, full = false) {
+    if (this.conquest) gx = approachColumn(a.x, gx);
     const f = this._goalField(gx, gz, full, !!a.hero);
     const lx = (a.x | 0) - f.ox, lz = (a.z | 0) - f.oz;
     if (lx < 0 || lz < 0 || lx >= f.W || lz >= f.W) return -2;
@@ -5496,6 +5520,7 @@ export class Game {
   // Heading down a goal field from an actor's tile; null when the actor is
   // outside the window or cut off from the goal.
   _fieldDir(a, gx, gz, full = false) {
+    if (this.conquest) gx = approachColumn(a.x, gx);
     const f = this._goalField(gx, gz, full, !!a.hero);
     const at = (x, z) => {
       const lx = x - f.ox, lz = z - f.oz;
@@ -6069,7 +6094,8 @@ export class Game {
       this.stats.damageTaken[sourceKey] = (this.stats.damageTaken[sourceKey] || 0) + dmg;
     }
     u.hp -= dmg;
-    const elimination = u.hero && this.castleRelations && dmg > 0 && recordHeroDamage(this, u, attackSource);
+    const defer = u.hero && u.hp <= 0 && !!this._volleyDefeats;
+    const elimination = !defer && u.hero && this.castleRelations && dmg > 0 && recordHeroDamage(this, u, attackSource);
     // A damage-over-time effect can tick every simulation step.
     // Only actual attacks count toward Axe's next Counter Helix.
     if (u.hp > 0 && !(this.conquest && options.spell)) spellOnAttackTaken(this, u, attackSource);
@@ -6117,7 +6143,8 @@ export class Game {
           u.reviveT = 12 + 2.5 * u.level;
           const home = this.hqFor(unitSeat(this, u));
           const where = this.castleCapture && !home ? 'in the field' : home?.expansionHall ? 'at the outpost' : 'at the Keep';
-          if (this.conquest) this.msg(elimination || u.def.name + ' has fallen.', 'info');
+          if (defer) this._volleyDefeats.push([u, attackSource]);
+          else if (this.conquest) this.msg(elimination || u.def.name + ' has fallen.', 'info');
           else this.msg(`☠️ ${elimination || u.def.name + ' has fallen!'} Reviving ${where} in ${Math.round(u.reviveT)}s…`, 'bad');
         }
       }
@@ -6188,6 +6215,7 @@ export class Game {
     this._zombieBuckets = combatBuckets(this.zombies, this._zombieBucketPool);
     this._updateAuras(dt);
     this._updateBrews(dt);
+    if (this.conquest) this._volleyDefeats = [];
     this._updateUnits(dt);
     this._updateTowers(dt);
     this._updateHero(dt);
@@ -6561,11 +6589,17 @@ export class Game {
       zb.retarget = (zb.retarget || 0) - dt;
       if (!zb.targetU && zb.retarget <= 0) {
         zb.retarget = 0.4 + this.rng() * 0.3;
+        const tieSide = this.conquest ? guardTieSide(this, zb) : null;
         let best = null, bestScore = Infinity;
         for (const u of nearbyBuckets(this._unitBuckets, this.units, zb.x, zb.z, acquireRadius)) {
           const distance = dist2(zb.x, zb.z, u.x, u.z);
           if (distance >= acquireRadius ** 2) continue;
-          const score = distance * this._enemyTargetWeight(zb, u, specialistCombat);
+          let score = distance * this._enemyTargetWeight(zb, u, specialistCombat);
+          if (this.conquest) {
+            // Mirrored arrivals can differ by floating-point dust.
+            const side = unitSeat(this, u) >> 1;
+            score = Math.round(score * 1e8) * 2 + (side === tieSide ? 0 : 1);
+          }
           if ((score < bestScore || (score === bestScore && u.id < best.id))
             && this._enemyCanReach(zb, u, distance, range)) {
             bestScore = score;
@@ -6614,6 +6648,10 @@ export class Game {
         }
         continue;
       }
+
+      // A neutral guard between targets holds its ground. The siege flow
+      // field points at a city and would pull idle guards toward one side.
+      if (this.conquest) continue;
 
       // 2) Raiders walk their lane to the ground you took.
       if (!zb.def.air && zb.route && this._followRoute(zb, zb.def.chase * zb.speedMul, dt, true)) continue;
@@ -6884,6 +6922,14 @@ export class Game {
   }
 
   _updateUnits(dt) {
+    // All troops and heroes acquire from the same battlefield. Commit the
+    // tick's rival hits after both sides have had their chance to release.
+    const frame = this.conquest ? { contacts: new Map(), hits: [] } : null;
+    if (frame) for (const u of this.units) {
+      if (u.dead) continue;
+      const range = u.hero ? this.heroRange(u) : u.def.range;
+      frame.contacts.set(u, rivalContact(this, unitSeat(this, u), u.x, u.z, range, u));
+    }
     // Once a hero starts a visible Keep raid, Follow squads can close the
     // last few tiles instead of holding formation behind a ranged commander.
     const raids = this.castleBotsV2 && this.castleRelations ? this.heroes.map((h, p) => {
@@ -6925,7 +6971,7 @@ export class Game {
       if (!u.hero) {
         if (forced) this._approachTaunter(u, forced, u.def.speed, dt);
         else if (u.conquestPost === -1) u.moving = false;
-        else if (u.conquestPost != null) this._pushLane(u, dt);
+        else if (u.conquestPost != null) this._pushLane(u, dt, frame);
         else if(tickDeck(this,u,dt)){} else if (u.holdOrder && (this.stanceFor(u.ownerSeat) === 'guard' || this.stanceFor(u.ownerSeat) === 'attack')) {
           // Long Siege lets the player detach a squad to hold an approach.
           // A new stance spends the order, or a later click replaces it.
@@ -6973,7 +7019,7 @@ export class Game {
         } else if (this.stanceFor(u.ownerSeat) === 'attack') {
           // ATTACK: creep-wave. Fight what's in front of you; otherwise walk
           // the lanes to the next thing that isn't ours yet.
-          this._pushLane(u, dt);
+          this._pushLane(u, dt, frame);
         } else {
           // DEFEND: drift back to the hold point if shoved away.
           u.route = null;
@@ -7041,18 +7087,18 @@ export class Game {
           u.target = u.targetNest = null;
           continue;
         } else if (u.hero || this.hqFor(p)) {
-          target = rivalContact(this, p, u.x, u.z, range, u);
+          target = frame ? frame.contacts.get(u) : rivalContact(this, p, u.x, u.z, range, u);
         }
         if(target){
           u.target=null;u.targetNest=null;
           if (u.hero && (target.plotId == null || this.conquest)) {
-            updateHeroAttack(this, u, dt, spellAttackSpeed(u) * haste * (1 + u.mods.rof), target, !!forced);
+            updateHeroAttack(this, u, dt, spellAttackSpeed(u) * haste * (1 + u.mods.rof), target, !!forced, frame?.hits);
           } else {
             if (u.hero) cancelHeroAttack(u);
             if (u.cooldown <= 0) {
               const weapon = u.weapon || u.def;
               u.cooldown = 1 / Math.max(.1, weapon.rof || 1);
-              strikeRival(this, u, target, u.hero ? this.heroDmg(u) : u.def.dmg * (u.auraDmg || 1));
+              strikeRival(this, u, target, u.hero ? this.heroDmg(u) : u.def.dmg * (u.auraDmg || 1), frame?.hits);
             }
           }
           continue;
@@ -7156,12 +7202,13 @@ export class Game {
       });
       if (weapon.noise > 0) this.wakeZombies(u.x, u.z, weapon.noise);
     }
+    if (frame) for (const hit of frame.hits) hit();
   }
 
   // One squad's push: engage what's in front, else walk the lane to the next
   // piece of ground that isn't ours. No micro — the player only chose a stance.
-  _pushLane(u, dt) {
-    if (this.level.laneDuel) { pushLaneDuel(this, u, dt); return; }
+  _pushLane(u, dt, frame = null) {
+    if (this.level.laneDuel) { pushLaneDuel(this, u, dt, frame); return; }
     if (u.def.air) { this._pushAircraft(u, dt); return; }
     // Something in weapon reach? Stand and fight.
     if (u.target && !u.target.dead) {

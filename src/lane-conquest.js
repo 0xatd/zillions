@@ -1,11 +1,20 @@
 // Mirror both keeps and both flank approaches. The clear centre road is
 // deliberately wide enough for the opening two squads to fight side by side.
 export const CONQUEST_SIZE = 80;
+// On an even-width board the halfway line is between tiles, not the
+// centre of either of them. Posts, guards and paved courts share this x.
+const midline = CONQUEST_SIZE / 2;
 export const POSTS = [
-  { name: 'Crossroads', x: 40.5, z: 40.5 },
-  { name: 'North Ridge', x: 40.5, z: 23.5 },
-  { name: 'South Ford', x: 40.5, z: 57.5 },
+  { name: 'Crossroads', x: midline, z: 40.5 },
+  { name: 'North Ridge', x: midline, z: 23.5 },
+  { name: 'South Ford', x: midline, z: 57.5 },
 ];
+
+// A post or tower can straddle the boundary between two columns. Route
+// toward the nearer one on both approaches. Keep the true world target.
+export function approachColumn(fromX, goalX) {
+  return Number.isInteger(goalX) && fromX < goalX ? goalX - 1 : Math.floor(goalX);
+}
 
 export function buildConquestTerrain(map, tile) {
   const size = map.size;
@@ -19,7 +28,7 @@ export function buildConquestTerrain(map, tile) {
       // return through the centre. Keep the diagonal from each base clear.
       if (dz + Math.max(0, 22 - edge) * .86 > 26 + Math.sin(edge * .57)) continue;
       const i = map.idx(x, z);
-      const dx = 39.5 - edge;
+      const dx = midline - .5 - edge;
       let kind = tile.GRASS;
       const flank = Math.min(17, Math.max(0, edge - 16) * .85);
       const road = dz <= 2 || (edge >= 14 && Math.abs(dz - flank) < 1.8)

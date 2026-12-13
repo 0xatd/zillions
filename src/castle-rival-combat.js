@@ -57,7 +57,11 @@ export function rivalContact(g,from,x,z,range,shooter=null){
  }
  return best;
 }
-export function strikeRival(g,from,enemy,dmg){
+export function strikeRival(g,from,enemy,dmg,hits=null){
+ if(hits){
+   hits.push(()=>{if(enemy.hp>0)strikeRival(g,from,enemy,dmg);});
+   return;
+ }
  const hero=from.hero,building=from.plotId!=null;
  const x=building?from.cx:from.x,z=building?from.cz:from.z;
  if(enemy.plotId!=null)g._damageBuilding(enemy,dmg,from);else g._damageUnit(enemy,dmg,null,from);

@@ -219,11 +219,14 @@ test('a changed building identity, allegiance or shot payload is never silently 
   }
 });
 
-test('two lethal shots landing on the same tick allow a draw', () => {
-  const { game, keep } = fixture();
-  const west = raid(game, 2).keep;
-  keep.hp = west.hp = 1;
-  until(game, () => game.over);
-  assert.equal(game.events.filter(e => e.type === 'heroimpact' && e.targetKind === 'building').length, 2);
-  assert.ok(castleSideResult(game.castleRelations).draw);
+test('two lethal shots or swings landing on the same tick allow a draw', () => {
+  for (const key of ['sniper', 'sven']) {
+    const game = start([key, 'draco', key, 'turtle']);
+    const east = raid(game, 0).keep;
+    const west = raid(game, 2).keep;
+    east.hp = west.hp = 1;
+    until(game, () => game.over);
+    assert.equal(game.events.filter(e => e.type === 'heroimpact' && e.targetKind === 'building').length, 2);
+    assert.ok(castleSideResult(game.castleRelations).draw);
+  }
 });

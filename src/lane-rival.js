@@ -1,10 +1,10 @@
 import { rivalContact, strikeRival } from './castle-rival-combat.js';
 
-export function pushLaneDuel(game, unit, dt) {
+export function pushLaneDuel(game, unit, dt, frame = null) {
   const seat = unit.ownerSeat;
   const range = unit.def.range;
   // Fight the front line before tearing down a tower or the Keep.
-  if (rivalContact(game, seat, unit.x, unit.z, range)) {
+  if (frame ? frame.contacts.get(unit) : rivalContact(game, seat, unit.x, unit.z, range)) {
     unit.moving = false;
     return;
   }
@@ -21,7 +21,7 @@ export function pushLaneDuel(game, unit, dt) {
     unit.moving = false;
     if (unit.cooldown <= 0) {
       unit.cooldown = 1 / unit.def.rof;
-      strikeRival(game, unit, target, unit.def.dmg * (unit.auraDmg || 1));
+      strikeRival(game, unit, target, unit.def.dmg * (unit.auraDmg || 1), frame?.hits);
     }
   } else {
     unit.facing = Math.atan2(dx, dz);

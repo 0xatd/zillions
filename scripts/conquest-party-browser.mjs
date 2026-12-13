@@ -99,7 +99,10 @@ try {
     assert.ok(await pages[to].evaluate(()=>__app.myHero().orderX == null));
   }
   await Promise.all(pages.map(page => page.click('[data-post="0"]')));
-  await host.waitForFunction(()=>__app.game.heroes.every(h=>h.orderX===40.5 || Math.abs(h.x-40.5)<10));
+  await host.waitForFunction(()=>{
+    const g=__app.game, {x}=g.conquest.sites[0];
+    return g.heroes.every(h=>h.orderX===x || Math.abs(h.x-x)<10);
+  });
   // Test-only traffic. No account, public room, or external chat service.
   await pages[1].evaluate(()=>__app._sendGameChat('Local test'));
   await pages[3].getByText('Local test',{exact:true}).waitFor();

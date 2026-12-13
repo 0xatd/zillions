@@ -1,4 +1,5 @@
 import { createLaneFieldReader, extractPath } from './lanes.js';
+import { approachColumn } from './lane-conquest.js';
 
 // Public post coordinates and the viewer's team request are sufficient.
 // Neither a remote cursor nor a hero hidden in fog is a target for this order.
@@ -20,7 +21,7 @@ export function calledPost(game, seat) {
 
 // Draw the selected march, never an automatic order on behalf of an ally.
 // The guide uses only terrain and the local hero's order. Cache at most
-// three small fields per board, without touching simulation path caches.
+// two small fields per post, without touching simulation path caches.
 const fields = new WeakMap();
 export function orderedPostRoute(game, seat) {
   const hero = game.heroes[seat];
@@ -30,8 +31,10 @@ export function orderedPostRoute(game, seat) {
   if (!site || Math.hypot(hero.x - site.x, hero.z - site.z) <= site.radius) return null;
   const map = game.map;
   if (!fields.has(map)) fields.set(map, createLaneFieldReader(map));
-  const field = fields.get(map)(Math.floor(site.x), Math.floor(site.z));
-  return extractPath(map, field, Math.floor(hero.x), Math.floor(hero.z));
+  const field = fields.get(map)(approachColumn(hero.x, site.x), Math.floor(site.z));
+  const path = extractPath(map, field, Math.floor(hero.x), Math.floor(hero.z));
+  if (path) path[0] = [site.x, site.z];
+  return path;
 }
 
 // The world gesture commits only on release. A drag remains a selection,
