@@ -7,10 +7,11 @@
 // node scripts/captain-matches.mjs corvin brutal 1213 --rivals --seconds=360
 //
 // --learn submits only the first skill and decides once per second.
+// --dodge rolls in response to visible incoming shots and delayed blasts.
 // --verify checks a mid-fight JSON save and the full share replay for each row.
 // --rivals cycles all available paired opponents, preserving the player's ally.
 import assert from 'node:assert/strict';
-import { CONQUEST_ID, DIFFICULTY, HEROES, SIM_DT, levelById } from '../src/config.js';
+import { CONQUEST_ID, DIFFICULTY, DODGE_IFRAMES, HEROES, SIM_DT, levelById } from '../src/config.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { fieldTeam } from '../src/briarford.js';
@@ -29,6 +30,7 @@ const args = process.argv.slice(2);
 const [captain = 'sniper', difficulty = 'normal', seedArg = '1213'] = args.filter(a => !a.startsWith('--'));
 const option = (name, fallback) => args.find(s => s.startsWith('--' + name + '='))?.split('=')[1] ?? fallback;
 const verify = args.includes('--verify'), rivals = args.includes('--rivals'), learn = args.includes('--learn');
+const dodge = args.includes('--dodge');
 const seed = Number(seedArg), seconds = Number(option('seconds', 480)), opening = option('opening', 'center');
 const lane = ['center', 'north', 'south'].indexOf(opening);
 const keys = captain === 'all' ? Object.keys(HEROES) : [captain];
@@ -60,6 +62,18 @@ function decide(g) {
   const banner = held.find(s => !fieldOrderBlock(g, 0, s.id));
   if (danger && !fieldOrderBlock(g, 0, -1)) issue({ t:'fieldOrder', site:-1 });
   else if (banner) issue({ t:'fieldOrder', site:banner.id });
+  if (dodge && !h.dodgeCd && !unitBuffMod(h, 'root')) {
+    const threat = foes.find(u => u.hero && (u.attackShots.some(s => s.id === h.id && s.t <= DODGE_IFRAMES)
+      || u.spells?.effects.some(e => e.kind === 'blast' && e.delay > 0 && e.delay <= DODGE_IFRAMES
+          && distance(h, e) <= e.radius)));
+    if (threat) {
+      // Use ordinary directional input. Roll into reach for melee, away
+      // from the incoming attack for a ranged hero. No movement overrides.
+      const direction = h.def.melee ? -1 : 1;
+      issue({ t:'dodge', x:Math.sign(h.x - threat.x) * direction, z:Math.sign(h.z - threat.z) * direction });
+      return;
+    }
+  }
   if (learn) {
     const target = targets[0];
     if (target && !h.abilCd) issue({ t:'cast', slot:0, x:target.x, z:target.z, id:target.id });
@@ -101,7 +115,7 @@ function match(roster) {
   g.inputLog = [];
   const active = heroAbilityEntries(hero.def).filter(e => !e.ability.passive);
   const casts = {}, first = {}, levels = {};
-  let dead = 0, low = 0, saved, hash, nextCommand;
+  let dead = 0, low = 0, rolls = 0, evaded = 0, saved, hash, nextCommand;
   while (!g.over && g.steps < seconds / SIM_DT) {
     if (g.steps % (learn ? 30 : 9) === 0) decide(g);
     g.update(SIM_DT);
@@ -109,6 +123,8 @@ function match(roster) {
     else if (hero.def.mana && hero.spells?.mana < spellManaCost(hero, 0)) low++;
     levels[hero.level] ??= round(g.time);
     for (const event of g.events) {
+      if (event.type === 'dodge' && event.heroKey === hero.key) rolls++;
+      if (event.type === 'heroimpact' && event.targetId === hero.id && event.evaded) evaded++;
       if (event.type !== 'cast' || event.heroId !== hero.id) continue;
       first[event.key] ??= round(g.time);
       casts[event.key] = (casts[event.key] || 0) + 1;
@@ -138,7 +154,7 @@ function match(roster) {
   }
   const outcome = castleSideResult(g.castleRelations);
   const result = !g.over ? 'cutoff' : outcome.draw ? 'draw' : outcome.winners.includes(0) ? 'win' : 'loss';
-  console.log(JSON.stringify({ key:hero.key, roster:g.heroKeys, difficulty, seed, opening, learn, result,
+  console.log(JSON.stringify({ key:hero.key, roster:g.heroKeys, difficulty, seed, opening, learn, dodge, rolls, evaded, result,
     time:round(g.time), levels, casts, first, missed:active.map(e => e.ability.key).filter(key => !casts[key]),
     kills:hero.heroKills, deaths:hero.heroDeaths, assists:hero.heroAssists,
     deadSeconds:round(dead * SIM_DT), belowFirstSkillCostSeconds:round(low * SIM_DT),
