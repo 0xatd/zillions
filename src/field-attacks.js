@@ -1,5 +1,6 @@
 // Anticipation comes from the attack clock, flight from the live shot, and
 // contact only from the impact event. Cancelling a draw leaves no missile.
+import { antlerArrow, antlerDraw, jadeFlecks } from './field-hart.js';
 import { moonCut, silverDraw, spinningMoon } from './field-weave.js';
 import { brassBolt, cockBow, splitBolt } from './field-compass.js';
 import { clawCut, warmClaws } from './field-kiln.js';
@@ -17,9 +18,7 @@ import {
   TAU, between, clamp01, glint, glow, heading, lift, mix, offset, out, point, shard, streak, sweep, variation,
 } from './field-strokes.js';
 
-const jade = FIELD_PAINT.tynor;
 const ember = FIELD_PAINT.lina;
-const garnet = FIELD_PAINT.alexander;
 const silver = { shade: 0x6476a5, main: 0xc6d7f7, light: 0xfffcf1 };
 const bow = new Set(['sniper', 'tynor', 'alexander']);
 
@@ -28,6 +27,7 @@ export function drawWindup(f, hero, hand, t, rigged = false, offhand = null) {
   if (!paint) return;
   const a = hero.facing, q = f.reduced ? .5 : t;
   const alpha = .24 + .76 * t;
+  if (hero.key==='tynor') return antlerDraw(f,hand,a,q,alpha);
   if (hero.key==='danny') return silverDraw(f,hand,offhand,a,q,alpha,hero.spells?.ambushT>0);
   if (hero.key==='alexander') return cockBow(f,hand,a,q,alpha,hero.spells?.aimT>0);
   if (hero.key==='kesh') return warmClaws(f,hand,a,q,alpha,hero.spells?.heat || 0);
@@ -94,25 +94,18 @@ export function splinters(f, p, paint, t, count, radius, height, seed = 0, yaw =
   }
 }
 
-function fletched(f, key, p, a, paint) {
-  const long = key === 'sniper';
-  const nock = offset(p, a, long ? -1.28 : -.89);
+function fletched(f, p, a, paint) {
+  const nock = offset(p, a, -1.28);
   const tip = offset(p, a, .2);
   streak(f.ink, nock, p, .057, paint.shade, 1, .065, paint.main);
   streak(f.ink, lift(nock,.04), lift(p,.04), .022, paint.main, 1, .026, paint.light);
   for (const i of [-1, 1]) {
     const quill = offset(nock, a, -.16, i * .16);
-    const tip = offset(nock, a, long ? .43 : .31);
-    f.ink.triangle(nock, quill, tip, long ? paint.accent : garnet.shade, 1, paint.light);
+    const tip = offset(nock, a, .43);
+    f.ink.triangle(nock, quill, tip, paint.accent, 1, paint.light);
     streak(f.ink, quill, tip, .025, paint.light, 1);
-    if (key === 'tynor') {
-      // A fresh tine on either side of the jade point.
-      const branch = offset(p,a,-.16,i*.21);
-      shard(f, offset(p,a,-.52), branch, .074, jade);
-      shard(f, branch, offset(branch,a,.25,i*.053), .053, jade);
-    }
   }
-  shard(f, offset(p,a,long ? -.32 : -.26), tip, long ? .15 : .18, paint, 1, .3);
+  shard(f, offset(p,a,-.32), tip, .15, paint, 1, .3);
   glint(f,p,.19,paint.light,.65,.42);
 }
 
@@ -152,7 +145,8 @@ export { blossom } from './field-grove.js';
 
 function projectileHead(f, key, p, a, paint, q, focus) {
   if (key==='alexander') return brassBolt(f,p,a,focus);
-  if (bow.has(key)) return fletched(f,key,p,a,paint);
+  if (key==='tynor') return antlerArrow(f,p,a);
+  if (key==='sniper') return fletched(f,p,a,paint);
   if (key === 'scott') return splinteredStone(f,p,a,paint);
   const turn = f.reduced ? 0 : q * TAU;
   if (key === 'lina') {
@@ -267,6 +261,7 @@ export function drawContact(f, cue, t) {
   glint(f,p,size * (.36 + .37 * alpha),strong ? 0xffbb35 : col.light,alpha,serial * .31);
   splinters(f,p,col,t,strong ? 15 : 9,size * 1.42,size*.86,serial);
   if (key === 'sniper') rangerHit(f,cue,t,alpha);
+  else if (key==='tynor') jadeFlecks(f,p,yaw,f.reduced ? .37 : t,alpha);
   else if (key==='danny') moonCut(f,p,f.reduced ? .48 : t,alpha,cue.empowered==='ambush');
   else if (key === 'alexander') splitBolt(f,cue,t,alpha);
   else if (key === 'vesper') silkImpact(f,p,t,alpha);
