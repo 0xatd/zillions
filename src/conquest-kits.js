@@ -1,5 +1,6 @@
 // These additions belong to a single match. The underlying hero definitions
 // and campaign upgrade keys remain unchanged for all other game modes.
+import { spellSource } from './spell-events.js';
 import { simulationCoordinate } from './simulation-coordinate.js';
 import { applyUnitBuff } from './combat-buffs.js';
 
@@ -106,7 +107,7 @@ export function takeStride(game, hero, ability, effect) {
   hero.orderKind = hero.orderId = hero.orderX = hero.orderZ = null;
   hero.moving = false;
   hero.retargetT = 0;
-  game.emit({ type: 'stride', key: ability.key, heroId: hero.id, fx: effect.sx, fz: effect.sz,
+  game.emit({ type: 'stride', key: ability.key, ...spellSource(hero, effect), fx: effect.sx, fz: effect.sz,
     x, z, radius: ability.radius, color: ability.color });
   if (ability.key === 'bastion') {
     for (const unit of game.units) {

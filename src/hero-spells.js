@@ -1,3 +1,4 @@
+import { emitCast, emitSpellHit, spellSource } from './spell-events.js';
 import { strideTarget, takeStride } from './conquest-kits.js';
 import { simulationCoordinate } from './simulation-coordinate.js';
 import { applyUnitBuff, unitBuffMod } from './combat-buffs.js';
@@ -147,16 +148,11 @@ function hit(g,h,e,z,impacts) {
   const before = z.hp;
   if (rival) g._damageUnit(z, damage, null, h, { spell: true, pure: !!e.pure });
   else g.damageZombie(z, damage, h.x, h.z, e.types || null, null, !!e.pure, h);
-  const applied = before - Math.max(0, z.hp);
+  emitSpellHit(g, h, e, z, before, !!crossedBand);
   if (e.kind === 'cull' && z.id === e.targetId && z.dead && (z.boss || (g.conquest && z.hero))) {
     setAbilityCooldown(h, e.slot, 0);
     const s = spellState(h);
     s.cullArmor = (s.cullArmor || 0) + .015;
-  }
-  if (h.key === 'nightshed' && applied > 0) {
-    g.emit({ type: 'spellhit', heroKey: h.key, fromId: h.id, targetId: z.id,
-      abilityKey: e.key, tx: z.x, tz: z.z, damage: applied, crit: !!crossedBand,
-      targetAirHeight: z.def?.airHeight || 0, continuous: e.kind === 'ward' });
   }
   if(h.def.fierySoul){const s=spellState(h);s.soul=Math.min(7,s.soul+1);s.soulT=16;}
 }
@@ -246,8 +242,7 @@ export function castSpell(g,h,slot,input={}) {
   if (ab.key === 'phase_brake' || ab.key === 'compression_well') {
     g.emit({ type: 'fractureset', x: target.x, z: target.z, radius: ab.radius, duration: ab.delay, color: ab.color });
   }
-  g.emit({type:'cast',heroId:h.id,x:h.x,z:h.z,radius:ab.radius||3,icon:ab.icon,key:ab.key,
-    ...(h.key === 'nightshed' ? { targetX: target.x, targetZ: target.z } : {}) });
+  emitCast(g, h, ab, slot, target);
   return true;
 }
 // Resolve the tick's existing effects against all captains before applying
@@ -304,18 +299,18 @@ export function updateSpells(g,h,dt,impacts=null) {
         const along=Math.max(0,Math.min(travel,(z.x-ax)*e.dx+(z.z-az)*e.dz));
         if((z.x-ax-e.dx*along)**2+(z.z-az-e.dz*along)**2<=e.radius**2){e.hit.push(z.id);hit(g,h,e,z,impacts);}
       }
-      if (e.key !== 'faultline') g.emit({type:'brewzone',x:e.x,z:e.z,r:e.radius,color:e.color||0xffb347});
+      if (e.key !== 'faultline') g.emit({type:'brewzone',...spellSource(h,e),x:e.x,z:e.z,r:e.radius,color:e.color||0xffb347});
       if(e.remaining>0)keep.push(e);
     } else if(e.kind==='mend') {
       for(const ally of g.units)if((!g.alliedUnits||g.alliedUnits(h,ally))&&!ally.dead&&ally.hp>0&&d2(e,ally)<=e.radius**2)ally.hp=Math.min(ally.maxHp,ally.hp+e.heal);
-      g.emit({type:'mend',x:e.x,z:e.z,radius:e.radius,color:e.color||0xb7f0c8});
+      g.emit({type:'mend',...spellSource(h,e),x:e.x,z:e.z,radius:e.radius,color:e.color||0xb7f0c8});
     } else if (e.kind === 'reinforce' || e.kind === 'redeploy') {
       if (h.dead || !validRelayGround(g, h, e.x, e.z, e.relayRange)) continue;
       if (e.kind === 'reinforce') {
         g._deployRelaySquad(h, e);
-        g.emit({ type: 'summon', x: e.x, z: e.z, count: e.count });
+        g.emit({ type: 'summon', ...spellSource(h, e), x: e.x, z: e.z, count: e.count });
       } else {
-        g.emit({ type: 'mend', x: h.x, z: h.z, radius: e.radius, color: e.color });
+        g.emit({ type: 'mend', ...spellSource(h, e), x: h.x, z: h.z, radius: e.radius, color: e.color });
         h.x = e.x;
         h.z = e.z;
         h.raidSeat = null;
@@ -323,7 +318,7 @@ export function updateSpells(g,h,dt,impacts=null) {
         h.focusId = null;
         h.target = h.targetNest = null;
         h.moving = false;
-        g.emit({ type: 'mend', x: h.x, z: h.z, radius: e.radius, color: e.color });
+        g.emit({ type: 'mend', ...spellSource(h, e), x: h.x, z: h.z, radius: e.radius, color: e.color });
       }
     } else if(e.kind==='ward') {
       const duration=Math.min(activeDt,e.t);e.t-=duration;
@@ -334,7 +329,7 @@ export function updateSpells(g,h,dt,impacts=null) {
       }
       if(e.heal)for(const ally of g.units)if((!g.alliedUnits||g.alliedUnits(h,ally))&&!ally.dead&&ally.hp>0&&d2(e,ally)<=e.radius**2)ally.hp=Math.min(ally.maxHp,ally.hp+e.heal*duration);
       if(e.t>0)keep.push(e);
-      g.emit({type:'brewzone',x:e.x,z:e.z,r:e.radius,color:e.color||0x8fd6ff});
+      g.emit({type:'brewzone',...spellSource(h,e),x:e.x,z:e.z,r:e.radius,color:e.color||0x8fd6ff});
     } else if(e.kind==='zone') {
       const duration=Math.min(activeDt,e.t);e.t-=duration;
       for(const z of opponents)if(!z.dead&&d2(e,z)<=e.radius**2){
@@ -342,16 +337,15 @@ export function updateSpells(g,h,dt,impacts=null) {
         if(!prior||prior.effect.damage<damage)zoneHits.set(z.id,{target:z,effect:{...e,damage}});
       }
       if(e.t>0)keep.push(e);
-      g.emit({type:'brewzone',x:e.x,z:e.z,r:e.radius,color:e.color||0xffb347});
+      g.emit({type:'brewzone',...spellSource(h,e),x:e.x,z:e.z,r:e.radius,color:e.color||0xffb347});
     } else if(e.kind==='blast') {
       for(const z of opponents)if(d2(e,z)<=e.radius**2)hit(g,h,e,z,impacts);
-      g.emit({type:'groundstrike',x:e.x,z:e.z,radius:e.radius,color:e.color||0xff7844,
-        ...(h.key === 'nightshed' ? { abilityKey:e.key, heroKey:h.key } : {}) });
+      g.emit({type:'groundstrike',...spellSource(h,e),x:e.x,z:e.z,radius:e.radius,color:e.color||0xff7844});
     } else if(e.kind==='bolt'||e.kind==='cull') {
       const z=opponents.find(z=>z.id===e.targetId&&!z.dead);
       if(z){
         if(e.radius){for(const other of opponents)if(d2(z,other)<=e.radius**2)hit(g,h,e,other,impacts);}else hit(g,h,e,z,impacts);
-        g.emit({type:'shot',kind:'hero',heroKey:h.key,abilityKey:e.key,fromId:h.id,fx:h.x,fz:h.z,tx:z.x,tz:z.z,fy:1,targetAirHeight:z.def?.airHeight});
+        g.emit({type:'shot',...spellSource(h,e),kind:'hero',fromId:h.id,fx:h.x,fz:h.z,tx:z.x,tz:z.z,fy:1,targetAirHeight:z.def?.airHeight});
       }
     }
   }
@@ -417,7 +411,7 @@ export function spellOnAttackTaken(g,h,attacker) {
     if (g.conquest && isRivalSpellTarget(g, h, z)) g._counterHit(z, damage, h, { spell: true, pure: true });
     else g.damageZombie(z, damage, h.x, h.z, null, null, true, h);
   }
-  g.emit({type:'cast',heroId:h.id,x:h.x,z:h.z,radius:ab.radius,icon:'↻',key:'counter_helix'});
+  emitCast(g, h, { ...heroAbility(h.def, 3), radius: ab.radius }, 3);
 }
 
 export function spellAfterAttack(g,h,target,damage, origin = h) {
