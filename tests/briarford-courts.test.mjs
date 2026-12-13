@@ -94,3 +94,20 @@ test('the Keep recovery ring distinguishes safety, waiting and full health on th
   syncBriarford(app,4);
   assert.equal(mesh.visible,false);
 });
+
+test('weathered paths use a single seeded draw below the targeting surface', () => {
+  const a=field(), b=field();
+  syncBriarford(a,1);
+  syncBriarford(b,5);
+  const paths = app=>app.scene.getObjectsByProperty('name','briarford-paths');
+  assert.equal(paths(a).length,1);
+  const v=paths(a)[0].geometry.attributes.position;
+  assert.ok(v.count/3<12000);
+  assert.deepEqual(v.array,paths(b)[0].geometry.attributes.position.array);
+  for (let i=0;i<v.count;i++) {
+    const x=v.getX(i),z=v.getZ(i);
+    const height=v.getY(i)-a.map.groundY(x,z);
+    assert.ok(height>=-1e-5 && height<.58);
+    if (Math.abs(z-40.5)<1.6) assert.ok(height<.07);
+  }
+});

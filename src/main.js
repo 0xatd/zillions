@@ -9683,13 +9683,13 @@ class App {
       const backGeo = new THREE.RingGeometry(0.46, 0.8, 32);
       backGeo.rotateX(-Math.PI / 2);
       const back = new THREE.Mesh(backGeo, new THREE.MeshBasicMaterial({ color: 0x14100c, transparent: true, opacity: 0.42, depthWrite: false }));
-      back.position.y = 0.025;
+      back.position.y = field ? .075 : .025;
       back.userData.keepOpacity = true;
       g.add(back);
       const haloGeo = new THREE.RingGeometry(0.55, 0.7, 32);
       haloGeo.rotateX(-Math.PI / 2);
       const halo = new THREE.Mesh(haloGeo, new THREE.MeshBasicMaterial({ color: field && this.myHero() !== u ? tint : 0xffcf4d, transparent: true, opacity: 0.9, depthWrite: false }));
-      halo.position.y = 0.03;
+      halo.position.y = field ? .08 : .03;
       g.add(halo);
       // Passive aura: a soft breathing ring at the aura's true radius.
       // (The whole hero group is scaled 1.18×, so compensate.)
@@ -9794,7 +9794,7 @@ class App {
     const teamGeo = new THREE.RingGeometry(u.hero ? 0.78 : 0.32, u.hero ? 0.92 : 0.46, 28);
     teamGeo.rotateX(-Math.PI / 2);
     const teamRing = new THREE.Mesh(teamGeo, new THREE.MeshBasicMaterial({ color: team, transparent: true, opacity: 0.92, depthWrite: false }));
-    teamRing.position.y = 0.04;
+    teamRing.position.y = field ? .085 : .04;
     teamRing.userData.keepOpacity = true;
     teamRing.userData.teamColor = team;
     g.add(teamRing);

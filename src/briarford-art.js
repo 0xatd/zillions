@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { captains } from './captains/roster.js';
 import { pennant } from './briarford-pennant.js';
 import { syncKeepCircle } from './keep-circle.js';
+import { briarfordPaths } from './briarford-paths.js';
 import { bannerCourts } from './briarford-courts.js';
 import { courtyards, groundContact } from './briarford-ground.js';
 import { placeHeroLabels } from './hero-labels.js';
@@ -367,8 +368,8 @@ function makeStandard(site, map) {
   return { group, flag, base, arc };
 }
 
-function verge(map) {
-  const { box, round, jewel, finish } = sculpt();
+function rails(map) {
+  const { box, round, finish } = sculpt();
   for (const sign of [-1,1]) {
     for (const side of [-1,1]) {
       for (let i=0;i<=7;i++) {
@@ -376,22 +377,6 @@ function verge(map) {
         const y = map.groundY(x,z);
         round(oak,x,y+.36,z,.075,.125,.79,5);
         if (i<7) for (const h of [.23,.56]) box(0x966438,x+side*.58,y+h,z+sign*.07,1.25,.105,.085,0,-side*sign*.12);
-      }
-      for (let i=0;i<28;i++) {
-        const x = 40 + side*(6+i*.905);
-        const z = 40.5 + sign*(3.54+.92*Math.sin(i*.72)+.38*Math.cos(i*2));
-        const y = map.groundY(x,z);
-        if (i%3===1) {
-          for (const j of [-1,0,1]) {
-            jewel(0x579140,x+j*.16,y+.124,z+.21*j,.14,.25);
-            jewel(sign<0 ? 0xeca3c0 : 0xffdc6c,x+j*.16,y+.367,z+.21*j,.092);
-          }
-        } else jewel(i%2 ? 0x999581 : 0xc7b699,x,y,z,.15+.14*Math.sin(i*3.5),.22);
-      }
-      for (let i=0;i<52;i++) {
-        const x = 40 + side*(5.8+i*.357);
-        const z = 40.5 + sign*(.968+.287*Math.sin(i*2+side));
-        box(i%3 ? 0xba9471 : 0xd8b991,x,map.groundY(x,z)+.014,z,.342,.043,.37,0,Math.sin(i)*.162);
       }
     }
   }
@@ -402,7 +387,7 @@ export function syncBriarford(app, t) {
   const { sites } = app.game.conquest, team = app.myPlayer >> 1;
   if (!app.fieldArt) {
     const root = new THREE.Group(), posts = sites.map(site => makeStandard(site, app.map));
-    root.add(courtyards(app.map), bannerCourts(app.map, sites), verge(app.map), ...posts.map(post => post.group));
+    root.add(courtyards(app.map), bannerCourts(app.map, sites), rails(app.map), briarfordPaths(app.map), ...posts.map(post => post.group));
     app.scene.add(root);
     app.fieldArt = {root, posts};
   }
@@ -519,7 +504,7 @@ export function heroTags(app, canSee) {
     if (condition !== status.textContent) {
       status.textContent = condition;
       status.hidden = !condition;
-      status.classList.toggle('control', /^(Stun|Taunt|Root)/.test(condition));
+      status.classList.toggle('control', /^(Stun|Taunt|Root|Freeze)/.test(condition));
     }
     const title = (mine ? 'YOU' : prefix + hero.def.name.split(' ')[0]) + ' · ' + hero.level;
     const half = Math.max(34, title.length * 3);

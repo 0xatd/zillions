@@ -53,9 +53,12 @@ const GradeShader = {
       float dark = 1.0 - smoothstep(0.02, 0.32, luma);
       c = mix(c, uShadowCol * (0.55 + luma * 1.6), dark * uShadowAmt);
       vec2 d = vUv - 0.5;
-      float v = smoothstep(0.85, 0.25, dot(d, d) * 2.0);
+      float v = 1.0 - smoothstep(0.25, 0.85, dot(d, d) * 2.0);
       c *= mix(1.0, v, uVignette);
-      gl_FragColor = vec4(c, texel.a);
+      // Saturation can send a channel below zero on bright team rings.
+      // The following SMAA pass raises colors to a fractional power.
+      // Keep HDR highlights while avoiding NaNs at high-contrast edges.
+      gl_FragColor = vec4(max(c, vec3(0.0)), texel.a);
     }`,
 };
 
