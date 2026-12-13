@@ -357,7 +357,7 @@ async function dump(page, notes) {
   return { url: page.url(), ...fields, notes };
 }
 
-async function collectLiveHashes(participants, probe, firstFrame, label = 'Cinder') {
+async function collectLiveHashes(participants, probe, firstFrame, label = 'Cinder', verifyFinish = null) {
   const deadline = Date.now() + 90000;
   let agreed = [];
   let worstStallMs = 0;
@@ -379,7 +379,9 @@ async function collectLiveHashes(participants, probe, firstFrame, label = 'Cinde
         const game = window.__app.game;
         return { phase: game.phase, hives: game.nests.map(nest => nest.alive), over: game.over };
       })));
-      if (states.some(state => state.phase !== 'live' || state.over || JSON.stringify(state) !== JSON.stringify(states[0]))) {
+      if (verifyFinish && states.some(state => state.over)) {
+        await verifyFinish(participants);
+      } else if (states.some(state => state.phase !== 'live' || state.over || JSON.stringify(state) !== JSON.stringify(states[0]))) {
         throw Error(`Unexpected ${label} match state: ${JSON.stringify(states)}`);
       }
       return { agreed, objectives: states[0], worstStallMs, worstResyncMs };
@@ -1016,7 +1018,8 @@ try {
   await verifyInviteRoute(host, guest, 'reload');
   await verifyWorldArmy('reload');
   if (conquest) {
-    const { agreed } = await collectLiveHashes(participants, probe, beforeDrop.frame + 1, 'Conquest rejoin');
+    const { verifyConquestFinish } = await import('./coop-conquest-case.mjs');
+    const { agreed } = await collectLiveHashes(participants, probe, beforeDrop.frame + 1, 'Conquest rejoin', verifyConquestFinish);
     console.log('Conquest: guest returned to the same match, matching hashes', JSON.stringify(agreed));
   }
   if (siegeEvidence) {

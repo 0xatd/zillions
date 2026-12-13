@@ -1,3 +1,4 @@
+import { castleSideResult } from '../src/castle-relations.js';
 import { replayShare } from '../src/share-replay.js';
 
 // Exercise both players through the same post buttons used during a match.
@@ -51,4 +52,31 @@ export async function verifyConquest({ host, guest, participants, probe, collect
   if (check.status !== 'verified') throw Error('Conquest replay failed: ' + check.status);
   console.log('Conquest replay verified', check.steps, check.hash);
   console.log('Conquest: both commanders took North Ridge, guest ordered a siege, matching hashes', JSON.stringify(result.agreed));
+}
+
+// A slow reload can span the fall of a Keep. Require stronger proof if
+// that happens, in addition to the three post-reload hash comparisons.
+export async function verifyConquestFinish(participants) {
+  const rows = await Promise.all(participants.map(async ({page}) => {
+    await page.waitForSelector('.conquest-results h1', {timeout:30000});
+    return page.evaluate(async () => {
+      const a = window.__app;
+      const { buildShareReplay } = await import('/src/share-replay.js');
+      const title = document.querySelector('.conquest-results h1').textContent;
+      if (!a.game?.conquest || !a.game.over || a.desynced) throw Error('Missing Conquest result');
+      return { seat:a.myPlayer, frame:a.simFrame, title, replay:buildShareReplay(a.game) };
+    });
+  }));
+  const [host, guest] = rows;
+  if (host.seat !== 0 || guest.seat !== 1 || !host.replay || host.frame !== guest.frame
+    || host.frame !== host.replay.frames || host.title !== guest.title
+    || JSON.stringify(host.replay) !== JSON.stringify(guest.replay)) {
+    throw Error('Recovered Conquest result or inputs differ');
+  }
+  const result = replayShare(host.replay);
+  if (result.status !== 'verified' || !result.session.game.over
+    || host.title !== (castleSideResult(result.session.game.castleRelations)?.draw ? 'Draw' : result.won ? 'Victory' : 'Defeat')) {
+    throw Error('Recovered Conquest ending did not replay');
+  }
+  console.log('Conquest: confirmed shared result after rejoin',host.title,result.steps,result.hash);
 }
