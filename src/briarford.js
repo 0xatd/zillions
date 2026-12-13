@@ -24,7 +24,7 @@ const roles = {
   corvin: [0, 'Raven duelist', 'Dash through a rival and return to your feather with Wing Recall.'],
   torren: [2, 'Ram knight', 'Charge through the front line, then protect allies with Iron Fleece.'],
   vesper: [3, 'Moth weaver', 'Attack to spin silver thread. Line up a heal through both teams.'],
-  kesh: [2, 'Salamander', 'Build heat in close combat and spend it with Kiln Heart to stay alive.'],
+  kesh: [2, 'Brawler', 'Build heat in close combat and spend it with Kiln Heart to stay alive.'],
   danny: [0, 'Skirmisher', 'Slip through rivals unseen. Cast Nightthorn to reveal yourself and capture.'],
 };
 // The first fourteen portraits in the 4×4 atlas belong to the captains.

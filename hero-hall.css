@@ -1,0 +1,166 @@
+/* Keep the main start button a single click away, even in a short window. */
+#screen-account #a-roster {
+  background-color:#09222b; background-image:url('assets/menu/briarford-captains.webp');
+  background-size:400% 400%; padding:0; min-height:0; width:clamp(44px,7vh,60px);
+  position:relative; border-color:#d3b578; overflow:hidden;
+}
+#screen-account #a-roster[data-atlas=wilds] {
+  background-image:url('assets/menu/briarford-wilds.webp'); background-size:300% 200%;
+}
+#screen-account #a-roster span {
+  display:block; position:absolute; inset:auto 0 0;
+  background:linear-gradient(transparent,#03151efa 36%); padding-top:4px;
+  font:700 12px/1.4 var(--font-display); letter-spacing:.03em; color:#ffedc8;
+}
+#screen-account #a-company {
+  width:min(100%,555px); margin-bottom:clamp(14px,3vh,34px);
+  text-align:left;
+}
+#screen-account #a-explore {
+  text-transform:none; background:none; padding:0 8px 4px 0; color:#ffedc7;
+  font:normal 23px/1.3 Georgia,serif; text-shadow:0 2px 6px #00101c,0 0 10px #061621;
+  border:0; cursor:pointer;
+}
+#screen-account #a-explore span { margin-left:5px; color:#efca82 }
+#a-portraits { display:grid; grid-template-columns:repeat(10,minmax(0,1fr)); gap:5px }
+#screen-account #a-portraits button {
+  display:block; padding:0; border:0; border-radius:4px; background:#071924;
+  cursor:pointer; min-width:0; box-shadow:0 2px 6px #010912bf;
+}
+#screen-account #a-portraits .hero-medallion {
+  display:block; width:100%; box-sizing:border-box; border:1px solid #94adac88;
+}
+#screen-account #a-portraits button[aria-pressed=true],#screen-account #a-portraits button:hover,
+#screen-account #a-roster:hover {
+  outline:2px solid #ffdf95; outline-offset:0; filter:brightness(1.13);
+}
+#room-explore {
+  font:700 16px var(--font-display); color:#ffdf96; background:transparent;
+  border:0; padding:0 8px 0 0; cursor:pointer; text-decoration:underline; text-underline-offset:3px;
+}
+@media(max-width:920px),(max-height:605px) {
+  #screen-account #a-company { display:none }
+}
+
+/* Stage, roster and kit share a single native dialog and one scroll region. */
+#hero-hall {
+  --line:#395359; --leaf:#d9b880; --gold:#ffdf99;
+  margin:auto; width:min(1220px,96vw); max-width:none;
+  height:min(760px,94dvh); max-height:none; box-sizing:border-box; padding:0;
+  color:#eee5cf; border:1px solid #997f53; border-top:2px solid var(--leaf); border-radius:6px;
+  background:linear-gradient(122deg,#112e34,#071c26 32%,#091a24 70%,#10262a);
+  font:15px/1.48 system-ui; text-align:left; overflow:hidden;
+  box-shadow:0 20px 70px #020d16cc,0 0 0 5px #06151a99;
+}
+#hero-hall[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto }
+#hero-hall::backdrop { background:#010b14d9 }
+#hero-hall [hidden] { display:none!important }
+#hero-hall :is(button,select) { cursor:pointer; color:inherit; font:700 17px var(--font-display); border:0; background:none }
+#hero-hall :focus-visible { outline:2px solid #fff1ac; outline-offset:-2px }
+#hero-hall button:hover { color:white; filter:brightness(1.22) }
+#hero-hall :is(p,h2,h3,h4) { margin:0 }
+.hall-header,.hall-footer {
+  display:flex; align-items:center; justify-content:space-between; padding:10px 24px; gap:12px;
+  background:linear-gradient(110deg,#07171e,#103138); border-bottom:1px solid var(--line);
+}
+#hero-hall h2 { font:normal 27px/1.15 Georgia,serif; color:#fae5b5; letter-spacing:.02em }
+#hero-hall #hall-close { font:normal 28px/1 system-ui; width:38px; height:38px; padding-bottom:5px }
+.hall-body {
+  display:grid; grid-template-columns:minmax(270px,29%) minmax(228px,1fr) minmax(305px,34%);
+  min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-color:#516e69 transparent;
+}
+.hall-company,#hall-entry { padding:clamp(14px,1.7vw,26px); min-width:0 }
+#hero-hall #hall-filter {
+  width:100%; padding:8px; border-radius:3px; border:1px solid var(--line);
+  background:#0c242c; color:#ebdcba; color-scheme:dark; margin-bottom:16px;
+}
+#hall-roster { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px 6px }
+#hero-hall #hall-roster button {
+  padding:2px; display:grid; gap:4px; min-width:0; color:#bdd3ce;
+  font-size:clamp(13px,1.2vw,16px); text-align:center;
+}
+#hero-hall #hall-roster .hero-medallion { display:block; width:min(100%,8.4dvh); margin:auto; border-color:#426169; box-sizing:border-box }
+#hero-hall #hall-roster button[aria-pressed=true] { color:var(--gold) }
+#hero-hall #hall-roster button[aria-pressed=true] span,#hero-hall .hall-spell[aria-pressed=true] {
+  outline:2px solid var(--gold); outline-offset:1px; box-shadow:0 0 16px #ffdfa051;
+}
+.hall-preview {
+  display:grid; grid-template-rows:minmax(300px,1fr) auto;
+  background:linear-gradient(#03101b30 0%,transparent 14%,transparent 72%,#03101bdf),url('assets/menu/hero-hall.webp') center/cover;
+  box-shadow:inset 0 0 42px #01131ac9; border-inline:1px solid #9d875555; min-width:0;
+}
+#hall-stage { cursor:grab; min-height:0; overflow:hidden; position:relative; touch-action:pan-y }
+#hall-stage:active { cursor:grabbing }
+#hall-stage canvas { width:100%; height:100%; position:absolute; inset:0; pointer-events:none }
+#hall-stage .hero-medallion { position:absolute; inset:0; margin:auto; width:min(66%,240px); height:auto }
+#hall-poses,#hall-tabs {
+  display:flex; align-items:stretch; justify-content:space-between; gap:4px; border-bottom:1px solid var(--line);
+}
+#hall-poses { align-self:end; justify-self:center; background:#061821d9; border:1px solid var(--line); margin:10px 0 20px; border-radius:4px }
+#hero-hall :is(#hall-poses,#hall-tabs) button {
+  padding:10px clamp(5px,.9vw,14px) 8px; color:#adcac7; border-bottom:2px solid transparent; font-size:16px;
+}
+#hero-hall :is(#hall-poses,#hall-tabs) button[aria-pressed=true] { color:var(--gold); border-color:var(--leaf) }
+#hall-entry { display:flex; flex-direction:column; gap:18px; justify-content:center }
+#hall-role { font:700 15px var(--font-display); color:var(--leaf); text-transform:uppercase; letter-spacing:.1em }
+#hero-hall h3 { color:#fff0cf; font:normal clamp(28px,3.1vw,42px)/1.08 Georgia,serif; letter-spacing:-.025em; margin:4px 0 7px }
+#hall-stats { font:500 14px system-ui; color:#a2c3c6 }
+#hall-spells { display:flex; gap:10px; flex-wrap:wrap; padding-top:4px }
+#hero-hall .hall-spell {
+  position:relative; width:min(21%,64px); aspect-ratio:1; padding:0; border-radius:5px; overflow:hidden;
+  border:1px solid #608380; box-shadow:0 1px 8px #0006;
+}
+.hall-spell .spell-picture { position:absolute; inset:0; padding:3px }
+.hall-spell kbd {
+  position:absolute; left:0; bottom:0; font:700 14px var(--font-display);
+  background:#00101edb; color:#fff5db; padding:0 4px; border-radius:0 3px 0 0;
+}
+#hero-hall h4 { color:#ffe5ae; font:normal 22px/1.2 Georgia,serif }
+#hall-ability { min-height:144px }
+#hero-hall #hall-ability p { margin:6px 0 8px; color:#d8e1da }
+#hall-ability small { display:block; font-size:13px; color:#94c8c9 }
+#hero-hall #hall-text { font:normal 17px/1.45 Georgia,serif; color:#e8d8bc; margin-top:12px; min-height:7.3em }
+.hall-footer { border-top:1px solid var(--line); border-bottom:0; justify-content:flex-end }
+#hero-hall #hall-pick {
+  color:#291b08; background:linear-gradient(#ffe3a7,#d1a45f); font-size:20px;
+  padding:10px 32px; min-width:236px; border:1px solid var(--gold); border-radius:4px;
+}
+@media(max-height:765px),(max-width:1100px) {
+  .hall-header,.hall-footer { padding:6px 14px }
+  #hero-hall { font-size:14px }
+  #hero-hall h2 { font-size:23px }
+  #hero-hall h3 { font-size:29px }
+  #hall-entry,.hall-company { gap:10px; padding:14px }
+  #hall-ability { min-height:118px }
+  #hero-hall #hall-text { font-size:16px; margin-top:8px; min-height:6em }
+  #hall-roster { gap:6px 5px }
+  #hero-hall #hall-filter { margin-bottom:8px }
+  #hall-poses { margin:2px 0 8px }
+}
+@media(max-width:930px),(max-height:570px) {
+  #hero-hall { width:100%; height:100dvh; border:0; border-radius:0 }
+  .hall-body { grid-template-columns:minmax(0,45%) minmax(0,55%); grid-template-rows:auto 1fr }
+  #hero-hall #hall-roster .hero-medallion { width:46px }
+  .hall-company { display:flex; align-items:center; grid-column:1/-1; padding:6px 10px; gap:10px; border-bottom:1px solid var(--line) }
+  #hero-hall #hall-filter { width:123px; margin:0; font-size:14px; padding:6px }
+  #hall-roster { display:flex; overflow-x:auto; scrollbar-width:thin; scrollbar-color:#526d6d transparent; padding:3px }
+  #hero-hall #hall-roster button { width:52px; flex:none; font-size:12px; gap:1px }
+  #hero-hall #hall-roster .hero-medallion { width:46px; margin:auto }
+  .hall-preview { position:sticky; top:0; align-self:start; height:min(590px,calc(100dvh - 111px)); grid-template-rows:1fr auto }
+  #hall-entry { justify-content:flex-start }
+}
+@media(max-width:620px) {
+  .hall-body { display:block }
+  .hall-preview { position:relative; height:clamp(210px,33dvh,320px); background-position:center 64% }
+  #hall-poses { position:absolute; bottom:0; right:8px; flex-direction:column; gap:0 }
+  #hall-stage { grid-row:1/-1 }
+  #hero-hall #hall-poses button { font-size:14px; padding:8px }
+  #hero-hall #hall-spells { gap:9px }
+  #hero-hall #hall-filter { width:99px; font-size:13px; padding:5px 0 }
+  #hero-hall #hall-pick { width:100%; min-width:0; padding:8px }
+  #hero-hall #hall-text, #hall-ability { min-height:0 }
+  #hero-hall #hall-text { padding-bottom:15px }
+  .hall-header,.hall-footer { padding:4px 12px }
+  #hall-entry { padding:14px 18px }
+  #hero-hall .hall-spell { width:54px }
+}

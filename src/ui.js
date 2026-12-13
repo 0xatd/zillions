@@ -911,6 +911,7 @@ export class UI {
   }
 
   _showScreen(name) {
+    this.closeHeroHall?.();
     if (name === 'squad') { this.openSocial(); return; }
     if (this.cb.isMatchLive?.() && matchBlocksShell(name)) return;
     this.root.querySelector('#social-panel')?.close();
@@ -2769,6 +2770,7 @@ export class UI {
   }
 
   hideOverlay() {
+    this.closeHeroHall?.();
     this.root.querySelector('#overlay').classList.add('hidden');
     this.nav.enterMatch();
   }
@@ -3049,6 +3051,14 @@ export class UI {
     const diffLabel = setupScreen.querySelector('.diff-label');
     if (fieldLabel) fieldLabel.innerHTML = online ? 'MAP &amp; MISSION <span id="warstatus" class="warstatus"></span>' : 'Battlefield <span id="warstatus" class="warstatus"></span>';
     if (heroLabel) heroLabel.innerHTML = online ? 'YOUR HERO <small>Choose the character kit you bring into this room.</small>' : 'Your hero <small>— right-click to move or attack-move. Active abilities display their hotkeys.</small>';
+    if (heroLabel && mapInfo.conquest) {
+      const inspect = document.createElement('button');
+      inspect.type = 'button';
+      inspect.id = 'room-explore';
+      inspect.textContent = 'Hall of Heroes';
+      inspect.onclick = () => this.openRoomHall?.();
+      heroLabel.replaceChildren(inspect);
+    }
     if (heroLabel && mode === 'campaign' && !this._customBattle && this._sheetCharacter()) heroLabel.innerHTML = 'EXPEDITION LEADER <small>Selected in your chapter. Go back to change leader or equipment.</small>';
     this._refreshBindLabels();
     if (diffLabel) diffLabel.textContent = online ? 'ROOM DIFFICULTY' : 'Difficulty';

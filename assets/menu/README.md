@@ -30,3 +30,8 @@ image generator on December 13, 2026. The top row shows Rowan, Iska and
 Corvin. The bottom row shows Torren, Vesper and Kesh. The atlas is a
 1536 × 1024 WebP. Custom Games uses individual 192px WebP exports of
 the same portraits in `assets/heroes/portraits/live_*.webp`.
+
+`hero-hall.webp` is an original illustration created with the built-in image
+generator on December 13, 2026. The 768 × 1152 WebP shows an empty terrace
+above the ford at blue hour. The animated figure in front of it uses the
+same articulated Three.js model as the battlefield.

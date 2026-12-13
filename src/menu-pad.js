@@ -14,6 +14,7 @@ const panels = {
   'screen-daily': { back: '.info-back', primary: '#daily-play' },
   'screen-custom': { back: '#cu-back', primary: '#cu-continue, #cu-join, #cu-stage, #cu-join-live, #cu-bots' },
   'screen-results': { back: '#b-restart', primary: '#b-solo-retry, #b-next-scenario, #b-browse-route, #b-invite-rematch, #b-siege-rematch, #b-restart' },
+  'hero-hall': { back: '#hall-close', primary: '#hall-pick' },
   'a-join-dialog': { back: '#a-join-close', primary: '#a-link' },
   'account-card': { back: '#account-close', primary: '#account-close' },
 };

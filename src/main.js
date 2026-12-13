@@ -12,6 +12,7 @@ import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
 import { relayChat } from './player-comfort.js';
 import { fieldShot, fieldSwing, showStride } from './field-combat-art.js';
 import { syncFieldZones, clearFieldZones } from './field-zones.js';
+import { heroStage } from './hero-stage.js';
 import { briarfordBuilding, briarfordUnit, heroTags, syncBriarford } from './briarford-art.js';
 import { acceptsUnitOrder, rallyAllowed } from './army-orders.js';
 import { nextRivals } from './conquest-rivals.js';
@@ -654,6 +655,8 @@ class App {
       onUsername: (username) => this._claimUsername(username),
       onLobbyOpen: () => this._openLobby(),
       titleHero: () => this.profile && this._customHeroKey(),
+      onHeroStage: (container, key) => heroStage(this._getPortraitRenderer(), container, key,
+        scene => this._disposeObject3D(scene)),
       onTitleHero: key => this._rememberCustomHero(key),
       onCustomOpen: () => this._openCustomGames(),
       onCustomRefresh: () => this._openCustomGames(true),
@@ -10783,7 +10786,7 @@ class App {
     const cv = this.canvas;
     window.addEventListener('keydown', (e) => {
       queueMicrotask(() => this.pointerLock?.sync());
-      if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open], #a-join-dialog[open], #war-orders[open], #field-scoreboard[open]')) return;
+      if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open], #a-join-dialog[open], #hero-hall[open], #war-orders[open], #field-scoreboard[open]')) return;
       const k = bindKey(e);
       if (e.repeat) {
         const typing = e.target && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable);

@@ -1,0 +1,204 @@
+import { bannerHero, battleRole, paintCaptain } from './briarford.js';
+import { stories, roles } from './hero-stories.js';
+import { heroAbilityEntries } from './hero-abilities.js';
+import { spellHelp, spellStateForBar } from './spell-bar.js';
+import { spellEmblem } from './spell-emblems.js';
+import { abilityKeyLabel, loadBinds } from './keybinds.js';
+
+// Build the guide from the same decorated kit and live key bindings as the
+// battle HUD. Locked spells show their first rank and the level it requires.
+export function hallSpells(def) {
+  const hero = { def, key:def.key, level:1 };
+  return heroAbilityEntries(def).map(entry => {
+    const state = spellStateForBar(hero, entry);
+    const help = spellHelp(hero, entry, state);
+    const facts = [help.type, 'Level ' + state.required, help.facts].filter(Boolean).join(' · ');
+    return { ...entry, facts };
+  });
+}
+
+function hallMarkup() {
+  return `<div class="hall-header">
+    <h2 id="hall-heading">Hall of Heroes</h2>
+    <button type="button" id="hall-close" aria-label="Close hero hall" autofocus>×</button>
+  </div>
+  <div class="hall-body">
+    <section class="hall-company" aria-label="Roster">
+      <select id="hall-filter" aria-label="Filter by role"></select>
+      <div id="hall-roster"></div>
+    </section>
+    <section class="hall-preview" aria-label="Hero model">
+      <div id="hall-stage" tabindex="0" aria-label="Drag or press left or right to turn"></div>
+      <div id="hall-poses" role="group" aria-label="Animation">
+        <button type="button" data-pose="idle" aria-pressed="true">Idle</button>
+        <button type="button" data-pose="run">Run</button>
+        <button type="button" data-pose="attack">Attack</button>
+      </div>
+    </section>
+    <section id="hall-entry" aria-label="Hero details">
+      <div class="hall-intro">
+        <span id="hall-role"></span>
+        <h3 id="hall-name" aria-live="polite"></h3>
+        <div id="hall-stats"></div>
+      </div>
+      <div id="hall-spells" role="group" aria-label="Preview an ability"></div>
+      <div id="hall-ability" aria-live="polite">
+        <h4></h4><p></p><small></small>
+      </div>
+      <div class="hall-guide">
+        <div id="hall-tabs" role="group" aria-label="Read about this hero">
+          <button type="button" data-tab="story" aria-pressed="true">Story</button>
+          <button type="button" data-tab="play">How to play</button>
+          <button type="button" data-tab="counter">Counterplay</button>
+        </div>
+        <p id="hall-text"></p>
+      </div>
+    </section>
+  </div>
+  <footer class="hall-footer"><button type="button" id="hall-pick"></button></footer>`;
+}
+
+function portrait(hero, choose, labeled) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.hero = hero.key;
+  button.title = hero.name + ' · ' + battleRole(hero.key).role;
+  button.setAttribute('aria-label', button.title);
+  const image = document.createElement('span');
+  image.className = 'hero-medallion';
+  paintCaptain(image, hero.key);
+  button.append(image);
+  if (labeled) button.append(hero.name.split(' ')[0]);
+  button.onclick = () => choose(hero.key);
+  return button;
+}
+
+function mark(parent, key, value) {
+  for (const el of parent.querySelectorAll('button')) {
+    el.setAttribute('aria-pressed', String(el.dataset[key] === value));
+  }
+}
+
+export function bindHeroHall(ui, roster, choose) {
+  const q = selector => ui.root.querySelector(selector);
+  const heroes = new Map(roster.map(([key, hero]) => [key, bannerHero(hero)]));
+  const order = Object.keys(stories).filter(key => heroes.has(key));
+  const portraits = q('#a-portraits');
+  const dialog = document.createElement('dialog');
+  dialog.id = 'hero-hall';
+  dialog.setAttribute('aria-labelledby', 'hall-heading');
+  dialog.innerHTML = hallMarkup();
+  ui.root.append(dialog);
+  const list = q('#hall-roster'), filter = q('#hall-filter'), poses = q('#hall-poses');
+  const spells = q('#hall-spells'), stage = q('#hall-stage');
+  let current, tab = 'story', room = false, viewer;
+  filter.add(new Option('All heroes (' + order.length + ')', ''));
+  for (const role of roles) filter.add(new Option(role, role));
+  for (const key of order) {
+    portraits.append(portrait(heroes.get(key), choose, false));
+    list.append(portrait(heroes.get(key), inspect, true));
+  }
+  function updateFilter() {
+    for (const b of list.children) {
+      b.hidden = !!filter.value && stories[b.dataset.hero].group !== filter.value;
+    }
+    if (filter.value && stories[current].group !== filter.value) {
+      inspect(list.querySelector('button:not([hidden])').dataset.hero);
+    }
+  }
+  filter.onchange = updateFilter;
+
+  function read(which) {
+    tab = which;
+    mark(q('#hall-tabs'), 'tab', tab);
+    q('#hall-text').textContent = stories[current][tab];
+  }
+  for (const button of q('#hall-tabs').children) button.onclick = () => read(button.dataset.tab);
+  function pose(name, spell) {
+    mark(poses, 'pose', name);
+    viewer?.play(name, spell);
+  }
+  for (const button of poses.children) button.onclick = () => pose(button.dataset.pose);
+
+  function inspect(key) {
+    const hero = heroes.get(key), info = stories[key], binds = loadBinds();
+    current = key;
+    mark(list, 'hero', key);
+    q('#hall-role').textContent = info.group + '  /  ' + battleRole(key).role;
+    q('#hall-name').textContent = hero.name;
+    q('#hall-pick').textContent = 'Choose ' + hero.name.split(' ')[0];
+    q('#hall-stats').textContent = [hero.hp + ' HP', hero.range + ' range',
+      ['Easy', 'Intermediate', 'Advanced'][info.difficulty - 1]].join(' · ');
+    read(tab);
+    viewer?.dispose();
+    viewer = ui.cb.onHeroStage?.(stage, key);
+    poses.hidden = !viewer;
+    if (!viewer) {
+      const face = document.createElement('div');
+      face.className = 'hero-medallion';
+      paintCaptain(face, key);
+      stage.replaceChildren(face);
+    }
+    pose('idle');
+    spells.replaceChildren();
+    function show(entry, animate) {
+      const a = entry.ability;
+      mark(spells, 'spell', a.key);
+      q('#hall-ability h4').textContent = a.name;
+      q('#hall-ability p').textContent = a.desc;
+      q('#hall-ability small').textContent = entry.facts;
+      if (animate) pose(a.passive ? 'attack' : 'cast', a.key);
+    }
+    const entries = hallSpells(hero);
+    for (const entry of entries) {
+      const a = entry.ability;
+      const btn = document.createElement('button');
+      const art = spellEmblem(key, a.key);
+      btn.className = 'hall-spell';
+      btn.dataset.tone = art.tone;
+      btn.dataset.spell = a.key;
+      btn.type = 'button';
+      btn.setAttribute('aria-label', a.name);
+      btn.title = a.name;
+      btn.innerHTML = '<span class="spell-picture">' + art.svg + '</span><kbd></kbd>';
+      btn.lastChild.textContent = a.passive ? 'Auto' : abilityKeyLabel(binds, entry.position);
+      btn.onclick = () => show(entry, true);
+      spells.append(btn);
+    }
+    show(entries[0], false);
+  }
+  function open(key, inRoom) {
+    room = inRoom;
+    tab = 'story';
+    filter.value = '';
+    dialog.showModal();
+    inspect(heroes.has(key) ? key : order[0]);
+    updateFilter();
+    list.querySelector('[aria-pressed=true]')?.scrollIntoView({ block:'nearest', inline:'nearest' });
+    q('.hall-body').scrollTop = 0;
+  }
+  ui.openRoomHall = () => open(ui.selectedHero, true);
+  const release = () => {
+    viewer?.dispose();
+    viewer = null;
+  };
+  ui.closeHeroHall = () => {
+    if (!dialog.open) return;
+    release();
+    dialog.close();
+  };
+  dialog.onclose = () => { if (!dialog.open) release(); };
+  q('#hall-close').onclick = ui.closeHeroHall;
+  q('#a-roster').onclick = q('#a-explore').onclick = () => open(q('#a-hero').value, false);
+  q('#hall-pick').onclick = () => {
+    ui.closeHeroHall();
+    if (room) q('#herorow .herocard[data-key="' + current + '"]')?.click();
+    else choose(current);
+  };
+  return {
+    sync(key, classic) {
+      q('#a-company').hidden = classic;
+      mark(portraits, 'hero', key);
+    },
+  };
+}

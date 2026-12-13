@@ -1,3 +1,4 @@
+import { bindHeroHall } from './hero-hall.js';
 import { CONQUEST_ID } from './config.js';
 import { conquestCareer } from './conquest-career.js';
 import { bannerName, paintCaptain, battleRole, fieldTeam } from './briarford.js';
@@ -24,7 +25,13 @@ export function bindSiegeTitle(ui, roster, portraits) {
   const face = q('#a-siege-face');
   let classic = false;
   for (const [key, h] of roster) hero.add(new Option(bannerName(h), key));
+  const hall = bindHeroHall(ui, roster, key => {
+    hero.value = key;
+    hero.dispatchEvent(new Event('change', { bubbles:true }));
+  });
   const showHero = () => {
+    if (hero.selectedIndex < 0) hero.selectedIndex = 0;
+    hall.sync(hero.value, classic);
     const [key, h] = roster.find(([key]) => key === hero.value);
     const style = battleRole(key);
     face.hidden = !classic;

@@ -180,7 +180,7 @@ export function shellMarkup() {
           <h2 id="a-siege-title">Briarford</h2>
           <p id="a-objective">Capture outposts to raise more troops. Lead them to destroy the enemy Keep.</p>
           <div class="title-picks">
-            <div class="hero-medallion" aria-hidden="true"></div><img id="a-siege-face" alt="" width="60" height="60">
+            <button class="hero-medallion" id="a-roster" type="button" title="Explore heroes" aria-haspopup="dialog" aria-label="Explore heroes"><span>Heroes</span></button><img id="a-siege-face" alt="" width="60" height="60">
             <label>Hero<select id="a-hero"></select></label>
             <label>Difficulty<select id="a-difficulty"><option value="casual">Casual</option><option value="normal" selected>Normal</option><option value="brutal">Brutal</option></select></label>
           </div>
@@ -215,6 +215,10 @@ export function shellMarkup() {
           <button type="button" id="a-open-conquest">Host public Conquest</button>
         </dialog>
         <footer class="title-tools">
+          <div id="a-company">
+            <button type="button" id="a-explore" aria-haspopup="dialog">Hall of Heroes <span>›</span></button>
+            <div id="a-portraits" role="group" aria-label="Choose a hero"></div>
+          </div>
           <nav class="menu-list" aria-label="Title menu">
             <button type="button" class="menu-word" id="nav-armory">Armory</button>
             <button type="button" class="menu-word" id="a-settings">Settings</button>
