@@ -295,3 +295,16 @@ test('Iron Fleece signals only earned counters, capping at four, then lands at T
     }
   }
 });
+
+test('Vesper and Kesh signal one new resource per landed basic until reaching capacity', () => {
+  for (const [key, type] of [['vesper', 'thread'], ['kesh', 'heat']]) {
+    const g = arena(key), [h, , target] = g.heroes, { trait } = h.def;
+    for (let i = 0; i < trait.capacity + 2; i++) spellAfterAttack(g, h, target, 30);
+    const cues = g.events.filter(e => e.type === type);
+    assert.deepEqual(cues.map(e => e[type]), Array.from({ length:trait.capacity }, (_, i) => i + 1));
+    for (const e of cues) {
+      assert.deepEqual([e.heroId, e.heroKey, e.abilityKey, e.slot, e.x, e.z],
+        [h.id, key, trait.key, 3, h.x, h.z]);
+    }
+  }
+});
