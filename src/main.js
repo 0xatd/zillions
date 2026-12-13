@@ -484,7 +484,7 @@ class App {
             || this._startLock || this.missionIntro || !this.ui.overlayHidden()) return;
         const target = scenarioTargets(game).find(item => item.key === key);
         if (!target) return;
-        this.pendingAbility = null;
+        this._cancelAim();
         this._attackMoveArmed = this._rallyArmed = this._zoneArmed = false;
         this._restoreHeroSelection();
         const point = quantizeOrder(target.x, target.z);
