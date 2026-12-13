@@ -6,7 +6,8 @@ import { TerrainField } from '../src/terrain.js';
 import { nextRivals } from '../src/conquest-rivals.js';
 import { conquestRoster } from '../src/conquest.js';
 import { castInLane, chooseLaneUpgrade } from '../src/conquest-combat-ai.js';
-import { abilityCooldown } from '../src/hero-abilities.js';
+import { updateHeroAttack, tickHeroProjectiles } from '../src/hero-attacks.js';
+import { abilityCooldown, setAbilityCooldown } from '../src/hero-abilities.js';
 import { buildShareReplay, replayShare } from '../src/share-replay.js';
 import { stateHash } from '../src/lockstep-hash.js';
 
@@ -251,4 +252,34 @@ test('Aaron and John find hurt partners after pursuit, saving healing at home or
     g.update(SIM_DT);
     assert.ok(ally.hp > 40 + 4 * SIM_DT, key);
   }
+});
+
+test('Tynor lets a committed pulse mark the same target before firing Faultline', () => {
+  const g = start(['tynor','john','sven','lina']);
+  const [hero, , foe] = g.heroes;
+  Object.assign(hero, { x:30, z:40, level:2, cooldown:0 });
+  Object.assign(foe, { x:36, z:40 });
+  setAbilityCooldown(hero, 1, 6);
+  updateHeroAttack(g, hero, SIM_DT, 1, foe, true);
+  assert.equal(hero.attack.id, foe.id);
+  assert.deepEqual(laneOrders(g, 0, [foe]), []);
+  for (let i = 0; i < 10 && hero.attack; i++) updateHeroAttack(g, hero, SIM_DT, 1, foe, true);
+  assert.equal(hero.attackShots[0].id, foe.id);
+  assert.deepEqual(laneOrders(g, 0, [foe]), []);
+  for (let i = 0; i < 10 && hero.attackShots.length; i++) tickHeroProjectiles(g, hero, SIM_DT);
+  assert.ok(hero.spells.fractures[foe.id] > g.time);
+  assert.deepEqual(laneOrders(g, 0, [foe]).map(o => o.slot), [0]);
+  assert.ok(abilityCooldown(hero, 0) > 0);
+});
+
+test('a pulse fired elsewhere cannot stall a Tynor order on a new target', () => {
+  const g = start(['tynor','john','sven','lina']);
+  const [hero, , foe, second] = g.heroes;
+  Object.assign(hero, { x:30, z:40, level:2, cooldown:0 });
+  Object.assign(foe, { x:36, z:40 });
+  Object.assign(second, { x:30, z:45 });
+  setAbilityCooldown(hero, 1, 6);
+  updateHeroAttack(g, hero, SIM_DT, 1, foe, true);
+  assert.equal(hero.attack.id, foe.id);
+  assert.deepEqual(laneOrders(g, 0, [second]).map(o => o.slot), [0]);
 });

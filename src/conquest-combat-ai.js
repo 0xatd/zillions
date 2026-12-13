@@ -202,6 +202,10 @@ export function castInLane(game, hero, difficulty, allies, nearby, order) {
       if (!marked && cast(1,target)) return;
       if (!marked && hero.spells?.effects.some(e => e.kind === 'tide' && e.remaining > 0)) return;
     }
+    // Preserve a pulse already in progress so Faultline can detonate
+    // its mark. A switch to another target never waits for that pulse.
+    if (support && hero.key === 'tynor' && !marked
+        && (hero.attack?.id === target.id || hero.attackShots?.some(shot => shot.id === target.id))) return;
     if (support && hero.key === 'tynor' && (marked || nearby.length > 2) && cast(2,target)) return;
     if (support && hero.key === 'tynor' && (marked || foe) && cast(1,target)) return;
     cast(0,target);
