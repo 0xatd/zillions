@@ -296,6 +296,19 @@
   }
 }
 
+/* The single-row Conquest deck uses the old stance slot for the hero's
+   portrait and health. Dock the prompt beside the raised minimap. */
+@media (pointer:coarse) and (min-width:500px) and (max-width:760px) and (max-height:500px) {
+  #ui.conquest-match #command-deck:has(#stancebar:not(.hidden)) {
+    & #upgradepanel:not(.hidden):has(.uprow.hidden) {
+      left:78px; bottom:90px; width:max-content; max-width:calc(100vw - 156px);
+    }
+    &:has(.army-small[aria-expanded=true]) #upgradepanel:has(.uprow.hidden) {
+      visibility:hidden;
+    }
+  }
+}
+
 #ui.conquest-match #command-deck .spell-tile[data-state="queued"] {
   outline:2px solid #fff1ac; outline-offset:-3px;
   & .spell-picture { filter:brightness(1.4) }
