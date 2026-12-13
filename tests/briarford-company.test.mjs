@@ -4,9 +4,9 @@ await import('../scripts/resolve-three.mjs');
 const { briarfordUnit }=await import('../src/briarford-art.js');
 const { Box3 }=await import('three');
 
-test('A banner soldier, Vanguard scout, Tiger echo and angel take one draw each, with separate poses and colors',()=>{
+test('A banner soldier, Vanguard scout and angel take one draw each, with separate poses and colors',()=>{
   const totals=new Set();
-  for(const key of ['soldier','ranger','aaron_spirit','tiger_clone']){
+  for(const key of ['soldier','ranger','aaron_spirit']){
     let paint=null;
     for(const foe of [false,true]){
       const actor=briarfordUnit({key},foe);
@@ -35,5 +35,5 @@ test('A banner soldier, Vanguard scout, Tiger echo and angel take one draw each,
       meshes[0].material.dispose();
     }
   }
-  assert.equal(totals.size,4);
+  assert.equal(totals.size,3);
 });

@@ -61,60 +61,35 @@ function guard(ctx,scout){
   }
 }
 
-// Tiger's echo is hollow beneath a bent hat. Aaron's sentinel carries his
-// wing motif and a bright central eye. Both keep team cuffs and a long hem.
-function spirit(ctx,echo) {
+// Aaron's sentinel carries his wing motif and a bright central eye.
+function spirit(ctx) {
   const {body,base,edge,glow}=ctx;
-  const shell=echo?0x7048b6:bone, mist=echo?0xc299ff:0xbefaff;
+  const shell=bone, mist=0xbefaff;
   body.stack(base,[[.117,.016,.019,-.173,0,glow],[.536,.269,.222,-.052,0,edge],
     [.998,.356,.239,.012,0,base],[1.192,.282,.183,.003,0,shell]],8,flat);
   body.stack(gold,[[.784,.296,.256],[.844,.328,.281,.003,0,bright]],8);
   body.stack(edge,[[.895,.016,.036,.257],[1.098,.192,.061,.24,0,glow],[1.307,.018,.034,.251,0,bright]],6);
-  if(echo) {
-    face(body,mist);
-    // Lift the front of the brim, keeping the echo's eyes visible from
-    // the overhead field camera while preserving the silhouette at rear.
-    body.stack(0x3f2567,[[1.468,.644,.569,.034],[1.538,.648,.562,.043,0,bright],
-      [1.572,.448,.417,.017,0,shell],[1.658,.334,.332,0,0,gold],
-      [1.777,.289,.301,0,0,shell],[1.961,.226,.201,-.059,-.207,shell],
-      [2.01,.096,.113,-.062,-.533,0x51317e],[1.846,.017,.027,-.083,-.689,mist]],9,{
-      warp(p,angle,i){
-        const front=Math.max(0,Math.cos(angle));
-        if(i<3){p[1]+=.143*front; p[2]-=.185*front;}
-      }
-    });
-    for(const s of sides)body.stack(shell,[[.466,.02,.038,-.193,s*.428,mist],[.949,.209,.195,-.129,s*.271],
-      [1.24,.178,.21,-.059,s*.195,0xae8de5]],6,flat);
-  } else {
-    body.stack(gold,[[1.244,.153,.156],[1.414,.324,.302,0,0,iron],[1.654,.329,.323,0,0,silver],
-      [1.864,.146,.144,0,0,bone],[1.926,.022,.026,0,0,gold]],7,flat);
-    body.oval(iron,0,1.546,.278,.179,.167,.112,7,4);
-    body.oval(mist,0,1.559,.349,.106,.119,.097,7,4);
-    body.stack(gold,[[1.892,.391,.313],[1.951,.443,.345,0,0,bright],
-      [1.977,.401,.327,0,0,bone]],12,{caps:false});
-  }
+  body.stack(gold,[[1.244,.153,.156],[1.414,.324,.302,0,0,iron],[1.654,.329,.323,0,0,silver],
+    [1.864,.146,.144,0,0,bone],[1.926,.022,.026,0,0,gold]],7,flat);
+  body.oval(iron,0,1.546,.278,.179,.167,.112,7,4);
+  body.oval(mist,0,1.559,.349,.106,.119,.097,7,4);
+  body.stack(gold,[[1.892,.391,.313],[1.951,.443,.345,0,0,bright],
+    [1.977,.401,.327,0,0,bone]],12,{caps:false});
   for(const s of sides) {
     const m=s>0?ctx.right:ctx.left;
-    if(echo) {
-      m.tube(shell,[[0,0,0,.161],[s*.133,-.217,.069,.191,.167,edge],
-        [s*.167,-.169,.298,.214,.182,gold]],6,flat);
-      m.oval(mist,s*.167,-.119,.367,.11,.12,.117,6,3);
-    } else {
-      for(let i=0;i<4;i++) {
-        const d=.72-.072*i;
-        const h=.962-.251*i;
-        m.tube(iron,[[0,.05,-.092,.135],[s*.379,h*.344,-.151,.128,.142,silver],
-          [s*d*.84,h*.664,-.269,.123,.116,bone],[s*d,h,-.427,.005,.005,bright]],6,flat);
-      }
-      m.stack(base,[[-.238,.062,.061,.074],[0,.171,.164],[.089,.143,.134,0,0,gold]],6);
+    for(let i=0;i<4;i++) {
+      const d=.72-.072*i;
+      const h=.962-.251*i;
+      m.tube(iron,[[0,.05,-.092,.135],[s*.379,h*.344,-.151,.128,.142,silver],
+        [s*d*.84,h*.664,-.269,.123,.116,bone],[s*d,h,-.427,.005,.005,bright]],6,flat);
     }
+    m.stack(base,[[-.238,.062,.061,.074],[0,.171,.164],[.089,.143,.134,0,0,gold]],6);
   }
 }
 
 export function companyUnit(key,foe){
   const node=new THREE.Group();
-  const scout=key==='ranger', echo=key==='tiger_clone', angel=key==='aaron_spirit';
-  const floats=angel||echo;
+  const scout=key==='ranger', floats=key==='aaron_spirit';
   const {paint,bind}=workshop(node);
   const limbs={};
   const add=(name,x,y)=>{
@@ -123,7 +98,7 @@ export function companyUnit(key,foe){
   };
   const base=foe?0xd33047:0x008887, edge=foe?0x641b3e:0x11375a, glow=foe?0xff9276:0x62fadd;
   const ctx={body:paint(node).cloth,base,edge,glow,left:add('armL',-.36,1.109),right:add('armR',.36,1.109)};
-  if(floats)spirit(ctx,echo);
+  if(floats)spirit(ctx);
   else{
     guard(ctx,scout);
     boot(add('legL',-.161,.593));
@@ -137,8 +112,8 @@ export function companyUnit(key,foe){
     if(floats){
       const lift=Math.sin(t*3.4)*motion;
       node.position.y=.096+lift*.076;
-      armL.rotation.z=-(armR.rotation.z=angel?-.22+lift*.239+attack*.45:.152*lift);
-      armL.rotation.x=armR.rotation.x=angel ? .377*lift-attack*.31:-.151*lift-attack*.918;
+      armL.rotation.z=-(armR.rotation.z=-.22+lift*.239+attack*.45);
+      armL.rotation.x=armR.rotation.x=.377*lift-attack*.31;
     } else {
       legL.rotation.x=stride*motion;
       legR.rotation.x=-legL.rotation.x;
