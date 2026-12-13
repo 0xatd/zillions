@@ -255,3 +255,22 @@ test('targeted spell shots identify the recipient and only lethal Dusk Fall sign
     }
   }
 });
+
+test('Whiteout lands every 24 steps after the windup, even when rejoining between beats', () => {
+  const g = arena('iska');
+  g.exec({ t:'cast', p:0, slot:2, x:33, z:40 });
+  const pulses = [];
+  let match = g;
+  for (let step = 1; step <= 107; step++) {
+    match.events.length = 0;
+    updateSpells(match, match.hero, SIM_DT);
+    for (const event of match.events) {
+      if (event.type === 'groundstrike' && event.abilityKey === 'whiteout') {
+        pulses.push([event.pulse, step]);
+      }
+    }
+    if (step === 52) match = arena('iska', JSON.parse(JSON.stringify(match.snapshot())));
+  }
+  assert.deepEqual(pulses, [[1, 11], [2, 35], [3, 59], [4, 83]]);
+  assert.equal(match.hero.spells.effects.length, 0);
+});

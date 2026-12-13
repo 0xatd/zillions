@@ -64,9 +64,9 @@ const iska = captain({
   },
   {
     key: 'whiteout', name: 'Whiteout', icon: '❄', spell: 'pulse', target: 'point',
-    range: 12, radius: 4.3, delay: .35, duration: 4, interval: 1,
+    range: 12, radius: 4.3, delay: .35, duration: 3.2, interval: .8,
     cd: [36, 32, 28], mana: 115, damage: [37, 49, 65], slow: .48, freeze: 1.1, color: 0x70bbff,
-    desc: 'Call four waves of snow that slow, damage and chill enemies. The last wave freezes chilled enemies.',
+    desc: 'Four waves of snow strike 0.8 seconds apart. Each slows, damages and chills enemies. The last freezes chilled enemies.',
   },
   {
     key: 'winter_touch', name: 'Winter Touch', icon: '❅', passive: true,
