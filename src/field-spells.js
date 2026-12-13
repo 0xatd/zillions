@@ -3,6 +3,7 @@ import {
   TAU, between, clamp01, glint, glow, heading, lift, offset, out, shard, streak, sweep, variation,
 } from './field-strokes.js';
 import { flame, splinters, wing } from './field-attacks.js';
+import { calledTo, catchBlow, earthquake, fleece, ironGuard, liftBell, ramCharge, toll } from './field-bell.js';
 import { anchorFeather, duskMark, duskStrike, ravenStride, razorHit, razorRing } from './field-raven.js';
 import { breakIce, frostField, iceStrike, tipIce, winterTouch } from './field-frost.js';
 import { bindRoot, greenPulse, groveStrike, heartwood, raiseBranch, rootGrowth, thornPatch } from './field-grove.js';
@@ -244,6 +245,12 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
       const ab = heroAbility(hero.def,e.slot);
       if (!ab) continue;
       if (carriedField(e.key) && (hero.dead || hiddenByWeave(game,hero) || !f.visible(hero.x,hero.z))) continue;
+      if (e.key==='bell_quake' || e.key==='iron_fleece') {
+        const p = f.floor(hero.x,hero.z);
+        if (e.key==='bell_quake') toll(f,p,e,ab,hostile);
+        else fleece(f,p,e,ab);
+        continue;
+      }
       if (e.key==='iron_circle') {
         ironCircle(f,f.floor(hero.x,hero.z),e,hostile);
         continue;
@@ -281,9 +288,17 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
     if (hero.spellBuffs) {
       armorBadge(f,hero,hostile);
       bindRoot(f,hero);
+      ironGuard(f,hero);
+      for (const name in hero.spellBuffs) {
+        const effect = hero.spellBuffs[name];
+        if (!effect.mods.taunt) continue;
+        const caller = game.heroes.find(h=>h.id===effect.mods.taunt);
+        if (caller && !caller.dead && !hiddenByWeave(game,caller) && f.visible(caller.x,caller.z))
+          calledTo(f,hero,caller,effect.t);
+      }
     }
     if (hero.key==='turtle' && hero.fortifyT>0) spines(f,hero,hostile);
-    else if (hero.fortifyT>0 || spells?.aimT>0 || hero.weaveT>0) {
+    else if ((hero.fortifyT>0 && hero.key!=='torren') || spells?.aimT>0 || hero.weaveT>0) {
       const q = f.floor(hero.x,hero.z,.57);
       for (const side of [-1,1]) {
         const a = hero.facing + side*1.2;
@@ -414,6 +429,7 @@ function strike(f,cue,t,alpha) {
 
 function stride(f,cue,t,alpha) {
   if (cue.spell === 'windstep') return windstep(f,cue,t,alpha);
+  if (cue.spell==='horn_rush') return ramCharge(f,cue,t,alpha);
   if (cue.spell === 'bastion') return rush(f,cue,t,alpha);
   const { from,end,paint,key,yaw } = cue;
   const depart = from && f.visible(from.x,from.z);
@@ -447,6 +463,7 @@ function spellStart(f,cue,t,alpha) {
   const { p,hand,yaw,spell,paint } = cue;
   const c = lift(p,.31);
   const r = cue.radius || 2.5;
+  if (cue.key==='torren') return liftBell(f,cue,t,alpha);
   if (cue.key==='corvin') {
     if (spell==='dusk_fall') glint(f,hand,.49,paint.light,alpha,.41);
     return; // feathers and talons follow actual travel and contact
@@ -477,10 +494,8 @@ function spellStart(f,cue,t,alpha) {
     }
     case 'counter_helix':
     case 'berserkers_call':
-    case 'bell_quake':
     case 'brew':
     case 'warcry':
-    case 'iron_fleece':
       for (let i=0; i<3; i++) {
         const a = i*TAU/3 + yaw + t*1.59;
         sweep(f,c,a,1.88,r*(.62+.36*t),.36,paint,alpha,.26);
@@ -507,6 +522,8 @@ export function drawSpellCue(f,cue,age,heroes) {
   const { p, type, paint, spell } = cue;
   const alpha = 1-age*age;
   const t = f.reduced ? .32 : out(age);
+  if (type==='fleececharge') return catchBlow(f,cue,t,alpha);
+  if (type==='groundstrike' && cue.key==='torren') return earthquake(f,cue,age);
   if (cue.key==='corvin') {
     if (type==='stride') return ravenStride(f,cue,age,alpha);
     if (type==='spellhit') return razorHit(f,cue,age,alpha);

@@ -1,5 +1,6 @@
 // Anticipation comes from the attack clock, flight from the live shot, and
 // contact only from the impact event. Cancelling a draw leaves no missile.
+import { liftMaul, swingMaul } from './field-bell.js';
 import { talons, readyQuill } from './field-raven.js';
 import { thornDart, blossomImpact } from './field-grove.js';
 import { sentinelCut, deflect } from './field-bastion.js';
@@ -23,6 +24,7 @@ export function drawWindup(f, hero, hand, t, rigged = false, offhand = null) {
   if (!paint) return;
   const a = hero.facing, q = f.reduced ? .5 : t;
   const alpha = .24 + .76 * t;
+  if (hero.key==='torren') return liftMaul(f,hand,a,q,alpha);
   if (hero.key==='corvin') return readyQuill(f,hand,offhand,a,q,alpha,hero.spells?.quillT>0);
   if (hero.key === 'sniper' && rigged) {
     // The rig already draws the nocked shaft between the hands.
@@ -36,7 +38,7 @@ export function drawWindup(f, hero, hand, t, rigged = false, offhand = null) {
   } else if (hero.key==='iska') {
     spindle(f,offset(hand,a,.34),a,q,alpha,.31+.57*q);
   } else if (hero.def.melee) {
-    const heavy = hero.key === 'axe' || hero.key === 'torren';
+    const heavy = hero.key === 'axe';
     const tip = offset(hand, a, .14, 0, heavy ? .19 : .11);
     streak(f.light, tip, offset(tip,a,-.25,0,.56*q), .067, paint.light, alpha);
     glint(f, tip, (.14 + .19 * q) * (heavy ? 1.35 : 1), paint.accent, alpha, -.55);
@@ -216,6 +218,7 @@ export function drawProjectile(f, key, from, to, q, hostile, serial) {
 
 function meleeArc(f, cue, t) {
   const { key, from, p, yaw, paint, evaded } = cue;
+  if (key==='torren') return swingMaul(f,cue,t);
   if (key==='corvin') return talons(f,cue,t);
   if (key==='turtle') return sentinelCut(f,cue,t);
   const d = Math.max(.95,Math.min(2.4,Math.hypot(p.x - from.x,p.z - from.z)));
@@ -223,13 +226,6 @@ function meleeArc(f, cue, t) {
   const alpha = 1-t*t;
   const center = lift(from, .21);
   switch (key) {
-    case 'torren':
-      for (const side of [-1,1]) {
-        const ram = offset(center,yaw,.21,side*.46);
-        sweep(f,ram,a-side*1.22,side*1.55,d-.15,.25,paint,alpha,.24,-.32);
-        shard(f,ram,offset(ram,yaw,d,side*.23),.12,paint,alpha);
-      }
-      break;
     case 'kesh':
       for (let k = -1; k <= 1; ++k)
         sweep(f,lift(center,.24*k),a-1.34+.15*k,2.38,d+.08*k,.165,paint,alpha,0,-.38);
@@ -277,7 +273,7 @@ export function drawContact(f, cue, t) {
       const root = offset(p,yaw,0,i * (.17+.26*out(t)),.3*t);
       flame(f,root,offset(root,yaw,.21,i*.23,.8*alpha),.16*alpha,.91*alpha,t*TAU+i);
     }
-  } else if (key === 'scott' || key === 'torren') {
+  } else if (key === 'scott') {
     for (let i = 0; i < 4; ++i) {
       const root = offset(p,i*1.62,.3+out(t)*.62,0,.23*alpha);
       shard(f,root,offset(root,i*1.62,.34,0,.26),.14*alpha,col,alpha);
