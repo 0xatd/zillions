@@ -4,7 +4,8 @@ import { CONQUEST_ID, levelById } from '../src/config.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { stateHash } from '../src/lockstep-hash.js';
-import { castSpell } from '../src/hero-spells.js';
+import { castSpell, rollSpellAttack } from '../src/hero-spells.js';
+import { updateHeroAttack } from '../src/hero-attacks.js';
 
 const level = levelById(CONQUEST_ID);
 const map = new TerrainField(level.seed, level.theme, level);
@@ -73,4 +74,22 @@ test('brews inherit the caster position, but supplied human spell points stay ex
   const aimed = stateHash(game);
   ally.spells.effects[0].x = 40.42034769835634;
   assert.notEqual(stateHash(game), aimed);
+});
+
+test('Osric locks the same range bonus into a flying shot on both sides of a movement rounding error', () => {
+  function release(x) {
+    const game = field('alexander'), hero = game.heroes[3], target = game.hero;
+    Object.assign(hero, { x, z:38.89349923640232 });
+    Object.assign(target, { x:26.08, z:38.49995312313295 });
+    for (let i=0; i<12 && !hero.cooldown; i++) updateHeroAttack(game,hero,1/30,1,target,true);
+    assert.equal(hero.attackShots.length,1);
+    return hero.attackShots[0];
+  }
+  const shot = release(22.688618905315586);
+  assert.deepEqual(shot,release(22.688618905315582));
+  assert.ok(release(22).damage > shot.damage);
+  // Earlier Daily and siege recordings keep the unrounded distance.
+  const h = { def:{ distanceDamage:.018 }, x:1, z:2 };
+  const legacy = rollSpellAttack({},h,{x:3,z:4},50);
+  assert.equal(legacy.damage,50*(1+Math.sqrt(8)*.018));
 });

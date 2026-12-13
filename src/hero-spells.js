@@ -574,7 +574,12 @@ export function spellMoveSpeed(h) {
 
 // Resolve randomness and damage at release, but never mutate the target here.
 export function rollSpellAttack(g,h,target,damage) {
-  if(h.def.distanceDamage)damage*=1+Math.sqrt(d2(h,target))*h.def.distanceDamage;
+  if (h.def.distanceDamage) {
+    // The projectile stores damage until impact. Give its range bonus
+    // the same precision as its origin, even for a moving defender.
+    const distance = Math.sqrt(d2(h,target));
+    damage *= 1 + (g.conquest ? simulationCoordinate(distance) : distance) * h.def.distanceDamage;
+  }
   let onHit=null;
   if (h.def.trait) {
     spellState(h);
