@@ -299,3 +299,21 @@ test('Tynor draws with his right hand and casts his wards from the open grip', (
   assert.ok(point(model,'socket_ability').y > low.y + .51);
   dispose(model.node);
 });
+
+test('Mira keeps the heartfire upright and lights one ringlet per stack', () => {
+  const model=briarfordUnit({hero:true,key:'lina'});
+  const aim=point(model,'socket_muzzle');
+  model.pose({charge:1});
+  assert.ok(point(model,'socket_muzzle').z > aim.z+.34);
+  model.pose({cast:.55,skill:'light_strike_array'});
+  const low=point(model,'socket_ability');
+  model.pose({cast:.55,skill:'laguna_blade'});
+  assert.ok(point(model,'socket_ability').y > low.y+.91);
+  for(let soul=7;soul>=0;soul--){
+    model.pose({soul,time:soul*.538,move:1});
+    for(let i=1;i<=7;i++) assert.equal(part(model,'kindled_'+i).scale.x > .9,soul>=i);
+    const flame=point(model,'socket_muzzle').sub(point(model,'weapon')).normalize();
+    assert.ok(flame.y > .999);
+  }
+  dispose(model.node);
+});
