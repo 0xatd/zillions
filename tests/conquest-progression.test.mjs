@@ -200,7 +200,19 @@ test('field mana returns on level and revival without cancelling a long cooldown
   assert.equal(stateHash(g), stateHash(copy));
 });
 
-test('ordinary campaign levels preserve their previous mana behavior and skills', () => {
+test('the field revival clock gives both teams a short opening and a capped late siege window', () => {
+  for (const [level, delay] of [[1,10], [2,12], [4,16], [6,20], [7,21], [20,21]]) {
+    const g = arena('torren');
+    for (const hero of g.heroes) {
+      hero.level = level;
+      g._damageUnit(hero, 10000);
+      assert.ok(hero.dead);
+      assert.equal(hero.reviveT, delay);
+    }
+  }
+});
+
+test('ordinary campaign levels preserve their previous mana behavior, revival and skills', () => {
   const mission = levelById(1);
   const campaign = new Game(new TerrainField(mission.seed, mission.theme, mission), 'normal',
     'lina', null, mission.id, 'campaign', { rngSeed: 42842 });
@@ -210,4 +222,6 @@ test('ordinary campaign levels preserve their previous mana behavior and skills'
   spellState(hero).mana = 0;
   campaign.addXp(hero, 80);
   assert.equal(hero.spells.mana, 0);
+  campaign._damageUnit(hero, 10000);
+  assert.equal(hero.reviveT, 17);
 });
