@@ -11,7 +11,7 @@ import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit,
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
 import { relayChat } from './player-comfort.js';
 import { fieldSwing, showStride } from './field-combat-art.js';
-import { clearFieldMagic, consumeFieldEvent, syncFieldMagic } from './field-magic.js';
+import { clearFieldMagic, seekFieldMagic, consumeFieldEvent, syncFieldMagic } from './field-magic.js';
 import { syncFieldZones, clearFieldZones } from './field-zones.js';
 import { preparePractice, mountPractice } from './hero-practice.js';
 import { HeroRoute } from './hero-route.js';
@@ -1855,7 +1855,8 @@ class App {
     clearNightshedEffects(this);
     clearRykusFields(this);
     clearFieldZones(this);
-    clearFieldMagic(this);
+    if (this.replay?.seeking && this.game?.conquest) seekFieldMagic(this);
+    else clearFieldMagic(this);
     // A practice retry can land in the middle of a heavy impact. Never
     // skip the first presentation of a new scene after clearing its meshes.
     this._hitFeel = { hold:0, gap:0 };
@@ -2031,7 +2032,7 @@ class App {
     this.replay.checked = false;
     if (this.replay.seeking && this.game.conquest) {
       // Clear transient gestures before jumping to another fight.
-      clearFieldMagic(this);
+      seekFieldMagic(this);
       this.hitFeedback?.clear();
       for (const rec of this.unitMeshes.values()) {
         rec.cast = rec.hit = rec.attack = rec.channelShot = null;
