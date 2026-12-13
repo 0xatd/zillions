@@ -388,3 +388,26 @@ test('Scott plants his fists and primes his casting hand after Stonebound', () =
   assert.ok(part(model,'fault_charge').scale.x < .01);
   dispose(model.node);
 });
+
+test('Aldren keeps his support grip through the sweep and opens it for a hammer', () => {
+  const model=briarfordUnit({hero:true,key:'sven'});
+  const base=part(model,'weapon');
+  const support=()=>base.localToWorld(new THREE.Vector3(0,-.249,0));
+  for(const q of [{},{move:1,phase:.319},{charge:.47},{charge:1},{recovery:.65},{cast:.59,skill:'gods_strength'}]){
+    model.pose(q);
+    assert.ok(support().distanceTo(point(model,'hand_l')) < 1e-6);
+    const tip=point(model,'socket_muzzle');
+    if(q.charge===1) assert.ok(tip.z > 2 && Math.abs(tip.x) < .21);
+    if(q.recovery) assert.ok(tip.x > 1.12);
+  }
+  model.pose({cast:.57,skill:'warcry'});
+  assert.ok(part(model,'shout').scale.y > .8);
+  model.pose({cast:.65,skill:'storm_hammer'});
+  assert.ok(support().distanceTo(point(model,'hand_l')) > .67);
+  assert.ok(part(model,'storm_hammer').scale.x > .96);
+  model.pose({cast:.39,skill:'storm_hammer'});
+  assert.ok(part(model,'storm_hammer').scale.x < .01);
+  model.pose({might:true});
+  assert.ok(part(model,'gilded_fuller').scale.x > .9);
+  dispose(model.node);
+});

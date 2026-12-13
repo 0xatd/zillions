@@ -16,6 +16,7 @@ import { willow } from './willow.js';
 import { chorister } from './chorister.js';
 import { cooper } from './cooper.js';
 import { colossus } from './colossus.js';
+import { paladin } from './paladin.js';
 
 export const captains = {
   sniper: ranger,
@@ -36,4 +37,5 @@ export const captains = {
   aaron: chorister,
   john: cooper,
   scott: colossus,
+  sven: paladin,
 };
