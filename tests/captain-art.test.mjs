@@ -368,3 +368,23 @@ test('John swings his tankard, grounds the keg and releases it only for Barrel R
   assert.ok(part(model,'barrel_grip').scale.x < .01);
   dispose(model.node);
 });
+
+test('Scott plants his fists and primes his casting hand after Stonebound', () => {
+  const model=briarfordUnit({hero:true,key:'scott'});
+  const stance=point(model,'foot_l').y;
+  model.pose({cast:.96,skill:'stonebound'});
+  assert.ok(point(model,'foot_l').y > stance+.21);
+  for(const [skill,cast] of [['stonebound',.68],['hammer',.55]]) {
+    model.pose({skill,cast});
+    const fist=point(model,'ground_contact');
+    assert.ok(fist.y >= 0 && fist.y < .094,skill+' '+fist.y);
+  }
+  model.pose({skill:'aftershock',cast:.55});
+  assert.ok(point(model,'hand_l').z > 1);
+  model.pose({fault:true,charge:1});
+  assert.ok(point(model,'socket_muzzle').z > 1.28);
+  assert.ok(part(model,'fault_charge').scale.x > 1);
+  model.pose();
+  assert.ok(part(model,'fault_charge').scale.x < .01);
+  dispose(model.node);
+});
