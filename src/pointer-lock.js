@@ -490,6 +490,9 @@ export function createMatchPointerLock({ canvas, minimap, document: doc, window:
 
   function onNative(event) {
     if (event.syntheticCursor) return;
+    // Keyboard, controller and accessibility activations already have the
+    // intended control as their target and no mouse press to pair with.
+    if (event.type === 'click' && event.detail === 0 && event.target !== canvas) return;
     if (!isLocked()) {
       remember(event);
       if (event.type === 'pointerdown') {

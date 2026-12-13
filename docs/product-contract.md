@@ -13,6 +13,14 @@ progress never affect Conquest strength or receive Conquest rewards.
 Guests can use private links. Public rooms use the existing account service.
 Solo map progress and Conquest history stay on this device.
 
+A private party can put two friends Together or on opposing sides with a
+computer partner each. Public rooms fill seats in joining order. Conquest
+gold buys camp training, a banner wave to escort or temporary home guards.
+Post troops follow their lanes. Home troops take army orders. An ally call
+asks for help without changing the caller's orders. The solo browser tracks
+progress by difficulty, offers immediate retries and protects other saves.
+Only fresh solo Trials use chamber waves without background hive streams.
+
 ## Iron Rain scenario style — 2026-11-27
 
 Alex approved the six build/defend/conquer rules for this style only and chose **Iron Rain** (planetary invasion / Red Rising inspiration). Implement against existing maps first. Shared rules and explicit exceptions: `docs/iron-rain.md`. A narrated playthrough/map tour is intended to reveal reusable mechanics and map-specific variation, not just support a one-to-one layout copy. Do not treat proposed reference timings as verified original-map rules.
@@ -538,7 +546,7 @@ Supabase owns:
 - Room players.
 - Global lobby chat (`lobby_chat`).
 - Friend requests, accepted friends, and friend online state (`friendships`).
-- Room setup chat and in-game team chat (`room_chat.channel = 'room' | 'game'`).
+- Room setup chat and match chat (`room_chat.channel = 'room' | 'game'`).
 - Server-owned characters, item instances, wallets, and match reports.
 
 Vercel owns:

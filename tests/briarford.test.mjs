@@ -8,15 +8,27 @@ import { TerrainField } from '../src/terrain.js';
 import { guestCommand } from '../src/multiplayer-command.js';
 import { chatName, chatSender, hidePlayer, hiddenPlayer, relayChat, restorePlayers } from '../src/player-comfort.js';
 
-test('Every selectable kit preserves simulation keys, rank data, scale and independent ability titles', () => {
+test('Field kits preserve base heroes and all unchanged slot keys and ranks', () => {
   for (const hero of Object.values(HEROES)) {
     const art = bannerHero(hero);
     assert.equal(art.key,hero.key);
     assert.equal(art.ability.key,hero.ability.key);
-    assert.deepEqual(art.abilities?.map(a=>a.key), hero.abilities?.map(a=>a.key));
-    assert.deepEqual(art.abilities?.map(a=>a.rankLevels), hero.abilities?.map(a=>a.rankLevels));
+    const fieldOnly = { sniper: [1,'windstep'], nightshed: [2,'soulbloom'],
+      scott: [1,'stonebound'], turtle: [1,'bastion'], john: [1,'hearthmist'], danny: [1,'nightthorn'] };
+    const [slot, skill] = fieldOnly[hero.key] || [];
+    if (skill) assert.equal(art.abilities[slot].key, skill);
+    for (const [i, ab] of (hero.abilities || [hero.ability]).entries()) {
+      if (i === slot) continue;
+      assert.equal(art.abilities[i].key, ab.key);
+      assert.deepEqual(art.abilities[i].rankLevels, ab.rankLevels);
+    }
+    assert.ok(art.abilities.filter(a => !a.passive).length >= 2);
     assert.ok(battleRole(hero.key).tile >= 0);
   }
+  const portraits = new Set(Object.keys(HEROES).map(key => battleRole(key).position));
+  assert.equal(portraits.size, Object.keys(HEROES).length);
+  assert.equal(battleRole('sniper').position, '0% 0%');
+  assert.equal(battleRole('draco').position, '100% 33.333333333333336%');
   assert.equal(bannerHero(HEROES.sniper).ability.name,'Thorn Rain');
   assert.equal(HEROES.sniper.ability.name,'Microdrone Field');
   assert.equal(conquestZoom(1280,720),37);

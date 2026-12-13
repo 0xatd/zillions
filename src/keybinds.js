@@ -185,8 +185,12 @@ export const ACTIONS = [
   },
   { id: 'pause', name: 'Pause', scopes: ['battle'], context: 'interface', default: 'p' },
   { id: 'mute', name: 'Mute audio', scopes: ['battle', 'hub'], context: 'interface', default: 'm' },
-  { id: 'chat', name: 'Team chat', scopes: ['battle'], context: 'interface', default: 'enter' },
+  { id: 'chat', name: 'Match chat (both sides)', scopes: ['battle'], context: 'interface', default: 'enter' },
   { id: 'menu', name: 'Game menu', scopes: ['battle', 'hub'], context: 'interface', default: 'escape', fixed: true },
+  {
+    id: 'hero_upgrade', name: 'Choose a hero upgrade', scopes: ['battle'], context: 'interface', default: 'u',
+    desc: 'In Conquest, open or close your available upgrades. Use the camera keys to choose and Enter to confirm.',
+  },
 ];
 
 export const ACTIONS_BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));
@@ -436,8 +440,8 @@ function hydrate(force = false) {
     for (const [id, key] of Object.entries(previousDefaults)) if (requested[id] === key) delete requested[id];
   }
   // New default actions must yield to keys the player explicitly chose before
-  // this version introduced Stop/Hold. Keep both actions usable after upgrade.
-  if(requested)for(const id of ['hero_stop','hero_hold','camera_keep']){
+  // the shortcuts existed. Keep both actions usable after an update.
+  if(requested)for(const id of ['hero_stop','hero_hold','camera_keep','hero_upgrade']){
     if(Object.hasOwn(requested,id))continue;
     const candidate={...defaultBinds(),...requested};
     if(conflictsFor(candidate,id,candidate[id]).length)requested[id]=firstFree(candidate,id);

@@ -81,9 +81,15 @@ try {
     (await import('/src/share-replay.js')).buildShareReplay(__app.game));
   assert.ok(replay, 'live game can be replayed');
   await finish(host, 2);
-  for (const [width, height] of [[1366,768], [844,390], [320,568], [390,844]]) {
+  for (const [width, height] of [[1366,768], [844,390], [568,320], [320,568], [390,844]]) {
     await host.setViewportSize({ width, height });
+    await host.waitForFunction(w=>innerWidth === w,width);
     await shot(host, 'result-' + width);
+    assert.ok(await host.locator('.conquest-results .endactions button').evaluateAll(buttons =>
+      buttons.every(b => {
+        const { x,y,width,height } = b.getBoundingClientRect();
+        return height >= 44 && b.contains(document.elementFromPoint(x+width/2,y+height/2));
+      })), 'controls ' + width);
     assert.ok(await host.locator('.conquest-results').evaluate(e =>
       e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1), 'overflow ' + width);
   }

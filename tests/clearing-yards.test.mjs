@@ -3,7 +3,7 @@
 // still reach the fortress without going through one.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game } from '../src/game.js';
+import { Game, clearingYardsForSave, SNAPSHOT_VERSION } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { CLEARING_YARD, LEVELS, PLOT_KINDS, SIEGE } from '../src/config.js';
 import { buildLaneGraph, nodeRoute } from '../src/lanes.js';
@@ -117,8 +117,9 @@ test('a pre-move save resumes on the yards it was played, with the outpost still
   assert.equal(played._construct(camp, true), true);
   const saved = played.snapshot();
   saved.v = 20;
+  delete saved.clearingYards; // Original files predate the terrain marker.
   const resumedMap = new TerrainField(level.seed, level.theme, {
-    size: level.size, nests: level.nests, clearingYards: saved.v >= 21,
+    size: level.size, nests: level.nests, clearingYards: clearingYardsForSave(saved),
   });
   const resumed = new Game(resumedMap, 'normal', 'alexander', saved, level.id, 'campaign');
   const plot = resumed.plots.find((item) => item.id === camp.id);
@@ -130,6 +131,22 @@ test('a pre-move save resumes on the yards it was played, with the outpost still
   assert.equal(building.z, plot.z);
   assert.ok(Math.hypot(plot.cx - flag.x, plot.cz - flag.z) < 0.1,
     `camp center ${plot.cx},${plot.cz} left Kiln Yard at ${flag.x},${flag.z}`);
+  // Re-saving writes the current schema. The second load must continue
+  // the original placement, even though the file version has advanced.
+  const next = JSON.parse(JSON.stringify(resumed.snapshot()));
+  assert.equal(next.v, SNAPSHOT_VERSION);
+  const map = new TerrainField(level.seed, level.theme, {
+    size: level.size, nests: level.nests, clearingYards: clearingYardsForSave(next),
+  });
+  const reopened = new Game(map, 'normal', 'alexander', next, level.id, 'campaign');
+  const yardAgain = reopened.nodes.find(item => item.id === flag.id);
+  const campAgain = reopened.plots.find(item => item.id === camp.id);
+  const hut = reopened.buildings.find(item => item.plotId === camp.id && item.alive);
+  assert.deepEqual([yardAgain.x,yardAgain.z],[flag.x,flag.z]);
+  assert.deepEqual([hut.x,hut.z],[campAgain.x,campAgain.z]);
+  assert.equal(clearingYardsForSave(reopened.snapshot()),false);
+  assert.equal(clearingYardsForSave({v:21}),true);
+  assert.equal(clearingYardsForSave(null),true);
 });
 
 test('clearing placement is deterministic', () => {

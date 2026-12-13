@@ -437,12 +437,12 @@ export function shellMarkup() {
             <div id="cu-list" class="custom-game-list"></div>
             <section class="play-join" aria-label="Join a friend">
               <h2>Public lobbies</h2>
-              <div id="cu-live" class="custom-game-list"></div>
               <div id="cu-empty" hidden>
                 <h3>Play without waiting</h3>
                 <button type="button" class="menubtn primary" id="cu-bots">Play with bots</button>
                 <button type="button" class="menubtn" id="cu-browse">Choose a map</button>
               </div>
+              <div id="cu-live" class="custom-game-list"></div>
             </section>
           </div>
           <div class="mphint" id="cu-note" role="status"></div><button class="tbtn" id="cu-sign-in" type="button" hidden>Open Account</button>
@@ -552,7 +552,21 @@ export function shellMarkup() {
 
       <div id="screen-help" class="shell-screen hidden">
         <div class="setuphead"><button class="tbtn" id="h-back" type="button">Back</button><h2>How to play</h2></div>
-        <div class="howto glass">
+        <div class="howto glass hidden" data-guide="conquest" data-title="Briarford">
+          <div><b>Break the enemy Keep.</b> Select a post to advance. Clear guards and hold the circle for five seconds without rival heroes. Your posts send troops.</div>
+          <div><b>Lead your wave.</b> Right-click to move or attack. Choose Siege to push or Defend to return home. Rally <kbd data-bind-label="stance_rally"></kbd> redirects camp troops.</div>
+          <div><b>Spells.</b> Hover or hold for details. Tap to cast, then aim if prompted. Right-click a targeted spell to toggle quick cast at the cursor.</div>
+          <div><b>Grow stronger.</b> Open upgrades <kbd data-bind-label="hero_upgrade"></kbd> when you gain a point. Train your camp to unlock War orders. Escort a wave for armor or summon guards at home.</div>
+          <div><b>Call ally.</b> Pick a destination to signal. On controller, Y opens calls and X opens upgrades. Choose with the D-pad, confirm with A or cancel with B.</div>
+        </div>
+        <div class="howto glass hidden" data-guide="labyrinth" data-title="Trials">
+          <div><b>Defeat the champion.</b> Clear four chambers to draw out the final boss. Choose one room at each fork. Entering it seals the other path.</div>
+          <div><b>Fight your way in.</b> <span data-solo-route>Select a room name to fight toward it. </span>Right-click to move or attack. On touch, tap ground to move or tap a foe and choose Attack.</div>
+          <div><b>Break the heart.</b> Fight through the guards and destroy the chamber’s heart. Choose a blessing before moving on to the next room.</div>
+          <div><b>Protect your lives.</b> Each cleared chamber moves your checkpoint forward. Your party shares a pool of lives.</div>
+          <div><b>Shortcuts</b> · Attack-move <kbd data-bind-label="attack_move"></kbd> · Dodge <kbd data-bind-label="dodge"></kbd> · Center camera <kbd data-bind-label="camera_center"></kbd></div>
+        </div>
+        <div class="howto glass" data-guide="siege" data-title="How to play">
           <div><b>You are the hero.</b> Right-click ground to move or an enemy to pursue and attack. <kbd data-bind-label="attack_move"></kbd> + click attack-moves. <kbd data-bind-label="hero_stop"></kbd> stops; <kbd data-bind-label="hero_hold"></kbd> holds position. Move after your shot releases to kite; moving before release cancels the attack. Use the hotkeys shown on active ability cards to cast them. <kbd data-bind-label="dodge"></kbd> dodge-rolls. <kbd data-bind-label="select_hero"></kbd> reselects your hero; press it twice to center the camera. Tap <kbd data-bind-label="camera_center"></kbd> to pin the camera, or hold it to follow. The hero portrait does the same: click to select, double-click to center.</div>
           <div><b>Select like an RTS.</b> Left-click to select a unit or building. Drag from the ground to select troops. Drag from a building or double-click it to select matching structures. Shift adds to the selection. Right-click moves the selection. With nothing selected, right-click commands your hero. <kbd data-bind-label="menu"></kbd> returns to the hero, then closes panels, then opens the menu. Build orders replace the stance buttons while a plot is selected.</div>
           <div><b>One resource: gold.</b> Income is credited automatically; coins drop from kills, captured nodes and razed hives. Ride through them to collect.</div>
@@ -563,7 +577,7 @@ export function shellMarkup() {
           <div><b>Nothing repairs itself.</b> Click a finished building to upgrade it, or a damaged one to repair it — from anywhere. Upgrades keep working while the timer runs. Select a tower and press <kbd data-bind-label="tower_priority"></kbd> to change what it shoots first. <kbd data-bind-label="build_alt"></kbd> picks a second build option.</div>
           <div><b>Lead the army.</b> Your hero fights on the ground while your squads follow the army stance. Choose <kbd data-bind-label="stance_defend"></kbd> to defend the Keep, <kbd data-bind-label="stance_follow"></kbd> to escort your hero, or <kbd data-bind-label="stance_push"></kbd> to capture nodes and attack hives.</div>
           <div><b>Level up</b> from nearby kills. Spend upgrade points on Aura, Passive I, Passive II, or Ult Damage.</div>
-          <div><b>Two weapon sets.</b> Press <kbd>X</kbd> to draw the other one. Every key here can be rebound in Settings. The swap has a cooldown, and Lattice nodes can be pinned to one set.</div>
+          <div><b>Two weapon sets.</b> Press <kbd data-bind-label="swap_set"></kbd> to draw the other one. Every key here can be rebound in Settings. The swap has a cooldown, and Lattice nodes can be pinned to one set.</div>
           <div><b>Threat is the clock.</b> It rises on its own, faster while hives stand, and every whole level makes every hive muster at once. If the Keep falls, all is lost.</div>
         </div>
       </div>

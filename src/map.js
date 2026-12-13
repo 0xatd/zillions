@@ -28,7 +28,11 @@ export function setMapKit(provider) { MAP_KIT = provider; }
 function kitGeo(name, part) {
   const k = MAP_KIT && MAP_KIT(name, part);
   if (!k) return null;
-  return k.geometry.clone().translate(k.pivot.x, k.pivot.y, k.pivot.z);
+  const copy = k.geometry.clone().translate(k.pivot.x, k.pivot.y, k.pivot.z);
+  // Three shares userData through clone(). Only the template lives across
+  // matches. Teardown must be free to release this map's translated copy.
+  copy.userData = { ...copy.userData, kitShared:false };
+  return copy;
 }
 import { makeRNG, makeNoise } from './utils.js';
 
@@ -357,7 +361,9 @@ export class GameMap extends TerrainField {
     group.add(buildCliffCrown(this, tileCH));
 
     // Water plane above sunken tiles.
-    const waterGeo = new THREE.PlaneGeometry(N, N);
+    // From Briarford's Keeps the camera can see beyond the offshore tiles.
+    const extent = this.theme?.conquest ? N * 3 : N;
+    const waterGeo = new THREE.PlaneGeometry(extent, extent);
     const waterMat = waterMaterial(this);
     const water = new THREE.Mesh(waterGeo, waterMat);
     water.rotation.x = -Math.PI / 2;
@@ -446,9 +452,11 @@ export class GameMap extends TerrainField {
     const rooms = this.labyrinthLayout.rooms;
     const bridge = rooms[2], reliquary = rooms[3], cells = rooms[5];
     const gallery = rooms[6], gate = rooms[7], throne = rooms[8], start = rooms[0];
-    // Last Lantern: a tall blue beacon visible from the first junction.
-    addPillar(start.x, start.z + 3, stone, 5.5);
-    addBox(start.x, start.z + 3, 1.3, 0.35, 1.3, blue, 5.4);
+    // Frame the spawn opposite the gold flag. A pillar directly south
+    // of the Last Lantern hides the hero from the opening camera.
+    const lampX = start.x - 3.5, lampZ = start.z + 2.5;
+    addPillar(lampX, lampZ, stone, 5.5);
+    addBox(lampX, lampZ, 1.3, 0.35, 1.3, blue, 5.4);
     // Ash Bridge rails and broken pylons frame a narrow defense lane.
     for (const dx of [-10, -5, 0, 5, 10]) for (const dz of [-4.8, 4.8]) addPillar(bridge.x + dx, bridge.z + dz, stone, 2.2);
     // The Reliquary is a ring of red-lit monoliths.

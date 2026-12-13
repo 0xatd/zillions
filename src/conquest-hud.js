@@ -1,3 +1,4 @@
+import { ESCORT_DISTANCE } from './field-orders.js';
 import { SIDE_NAMES } from './briarford.js';
 import { CAPTURE_SECONDS, WAVE_SECONDS } from './conquest.js';
 import { calledPost, orderedPostRoute, readBannerPad } from './conquest-calls.js';
@@ -115,7 +116,28 @@ function mount(ui, posts) {
   };
   const center = buttons.find(b => b.dataset.post === '0');
   const focused = () => root.contains(document.activeElement) && document.activeElement;
+  const upgradeHead = () => ui.root.querySelector('#upgradepanel:not(.hidden) .uphead');
+  const upgradeFocus = () => document.activeElement?.closest('#upgradepanel:not(.hidden) button');
+  const closeUpgrade = () => {
+    const head = upgradeHead();
+    if (head?.getAttribute('aria-expanded') !== 'true') return false;
+    head.click();
+    return true;
+  };
+  const toggleUpgrade = () => {
+    if (call.hidden || call.disabled) return;
+    const head = upgradeHead();
+    if (!head) return;
+    cancel();
+    head.click();
+  };
   const navigate = direction => {
+    if (upgradeFocus() && upgradeHead()?.getAttribute('aria-expanded') === 'true') {
+      const choices = [...ui.root.querySelectorAll('#upgradepanel .upbtn:enabled')];
+      const i = choices.indexOf(document.activeElement);
+      if (choices.length) choices[i < 0 ? 0 : (i + direction + choices.length) % choices.length].focus();
+      return;
+    }
     const enabled = [...buttons, call].filter(b => !b.hidden && !b.disabled);
     if (!enabled.length) return;
     const i = enabled.indexOf(focused());
@@ -124,7 +146,7 @@ function mount(ui, posts) {
     next.focus({ preventScroll: true });
   };
   const panKey = action => {
-    if (!focused()) return false;
+    if (!focused() && !upgradeFocus()) return false;
     if (action === 'camera_left' || action === 'camera_up') navigate(-1);
     else if (action === 'camera_right' || action === 'camera_down') navigate(1);
     else return false;
@@ -140,25 +162,54 @@ function mount(ui, posts) {
       || document.querySelector('dialog[open]')) return;
     const pressed = key => previous[key] && !prior[key];
     if (pressed('cancel')) {
+      if (closeUpgrade()) return;
       cancel();
       if (focused()) document.activeElement.blur();
     } else if (pressed('call')) {
+      closeUpgrade();
       toggle(!calling);
       if (calling) center.focus({ preventScroll: true });
-    } else if (pressed('next')) navigate(1);
+    } else if (pressed('upgrade')) toggleUpgrade();
+    else if (pressed('next')) navigate(1);
     else if (pressed('previous')) navigate(-1);
     else if (pressed('accept')) {
-      if (focused()) document.activeElement.click();
+      if (focused() || upgradeFocus()) document.activeElement.click();
       else navigate(1);
     }
   };
   ui.root.append(root);
-  return { root, buttons, call, advise, calling: () => calling, cancel, signal, panKey, pollPad, available };
+  return { root, buttons, call, advise, calling: () => calling, cancel, signal, panKey, pollPad, available,
+    closeUpgrade, toggleUpgrade };
 }
 
-export function updateBanners(ui, game, seat, controlling, active = true) {
+// Aiming borrows the hint line. Alarm and call instructions take priority.
+// Keep the underlying note current so a click or Escape restores it at once.
+export function setBannerAim(ui, text = '') {
+  const row = ui.banners;
+  if (!row) return;
+  row.aim = text;
+  const line = row.canAim && text || row.note || '';
+  if (row.advise.textContent !== line) row.advise.textContent = line;
+}
+
+// Use only friendly banners for guidance. A purchase is public, but the
+// rival bearer and its survival remain private outside line of sight.
+function escortAdvice(game, seat, team) {
+  const waves = game.conquest.orders?.waves;
+  if (!waves?.length) return '';
+  let current;
+  for (const wave of waves) {
+    if (wave.side !== team || wave.until <= game.time || (current && wave.seat !== seat)) continue;
+    if (game.units.some(u => !u.dead && u.id === wave.ids[0])) current = wave;
+  }
+  if (!current) return '';
+  const effect = current.escorted ? 'Troops gain 25% armor' : 'Stay within ' + ESCORT_DISTANCE + ' tiles for armor';
+  return game.conquest.sites[current.site].name + ' · ' + effect + ' · ' + Math.ceil(current.until-game.time) + 's';
+}
+
+export function updateBanners(ui, game, seat, controlling, active = true, rally = false) {
   const { sites, pings } = game.conquest;
-  const { root, buttons, advise, calling, call, cancel, available } = ui.banners ||= mount(ui, sites);
+  const { root, buttons, calling, call, cancel, available } = ui.banners ||= mount(ui, sites);
   const team = seat >> 1, hero = game.heroes[seat], ping = pings?.[team];
   const marked = calledPost(game, seat);
   const canOrder = controlling && active && !game.over;
@@ -187,11 +238,15 @@ export function updateBanners(ui, game, seat, controlling, active = true) {
       } else if (side == null) status = controlling ? 'Hold 5s' : 'Neutral';
       else {
         const owner = !controlling ? SIDE_NAMES[side] : ours ? 'Ours' : 'Foe';
-        status = owner + ' ' + Math.ceil(site.waveT) + 's';
+        const banner = game.conquest.orders?.pending[site.id];
+        status = (banner ? 'Flag' : owner) + ' ' + Math.ceil(site.waveT) + 's';
       }
       frac = site.claimant != null ? site.progress / CAPTURE_SECONDS : side == null ? 0 : 1 - site.waveT / WAVE_SECONDS;
       action = controlling ? (calling() ? 'Call ally to ' : 'Attack-move to ') + site.name
         : site.name + (site.claimant != null ? ' · Capturing' : side != null ? ' · Next wave' : '');
+      const queued = game.conquest.orders?.pending[site.id];
+      b.classList.toggle('standard', !!queued);
+      if (queued) action += ours ? ' · Escort your standard' : ' · Rival standard incoming';
       b.classList.toggle('ordered', controlling && hero.orderX === site.x && hero.orderZ === site.z);
     } else {
       const hp = pct(game.hqFor(2 * side));
@@ -202,6 +257,9 @@ export function updateBanners(ui, game, seat, controlling, active = true) {
       const title = b.querySelector('b');
       if (title.textContent !== label) title.textContent = label;
       action = !controlling ? label + ' Keep' : ours ? 'Return to your Keep' : 'Attack their Keep. Go with your waves to survive the towers.';
+    }
+    if (rally && canOrder && !calling()) {
+      action = 'Rally camp troops at ' + (site?.name || (ours ? 'your Keep' : 'the enemy Keep'));
     }
     if (calling() && id < 0) action = id === -1 ? 'Call ally to defend' : 'Call ally to siege';
     b.classList.toggle('help', controlling && id === marked?.id);
@@ -214,15 +272,18 @@ export function updateBanners(ui, game, seat, controlling, active = true) {
     b.style.setProperty('--pct', Math.min(100, Math.ceil(frac * 100)) + '%');
   }
   const request = marked && (marked.id === -2 ? 'Siege ' : marked.id === -1 ? 'Defend ' : 'Help at ') + marked.name;
+  const escort = controlling && !hero.dead && escortAdvice(game,seat,team);
   const note = calling() ? 'Choose Defend, Siege or a post. Repeat an ally’s call to agree.'
     : !controlling ? 'A post sends troops every ' + WAVE_SECONDS + 's. The last Keep standing wins.'
     : !canOrder ? 'Destroy the enemy Keep to win.'
     : danger ? ui.conquestAlarm.text + (hero.dead ? ' Return in ' + Math.ceil(hero.reviveT) + 's.' : '')
+    : rally ? 'Rally camp troops · Choose ground, a post or a Keep. Press Rally again to cancel.'
     : marked && ping.ack && ping.until - game.time > 8 ? 'Agreed · ' + request
     : marked && !ping.ack && ping.player !== seat ? 'Ally call · ' + request
     : marked && ping.until - game.time > 9 ? 'Called ally · ' + request
     : hero.dead ? 'Return in ' + Math.ceil(hero.reviveT) + 's · You can still call your ally.'
     : ui.conquestNews?.game === game && ui.conquestNews.until > game.time ? ui.conquestNews.text
+    : escort ? escort
     : hero.raidSeat != null ? 'Stay with your wave. The towers cover the Keep.'
     : near < 6 && nearest.contested ? 'Clear rival heroes from the circle to capture.'
     : near < 6 && nearest.guards ? 'Defeat the guards to unlock the banner.'
@@ -232,5 +293,7 @@ export function updateBanners(ui, game, seat, controlling, active = true) {
     : game.time < 10 ? 'Select Crossroads to send your hero into battle.'
     : game.time < 24 ? 'South is quickest. North has more guards and rewards.'
     : 'Each banner sends troops every ' + WAVE_SECONDS + 's. Break the enemy Keep.';
-  if (advise.textContent !== note) advise.textContent = note;
+  ui.banners.note = note;
+  ui.banners.canAim = canOrder && !hero.dead && !danger && !calling();
+  setBannerAim(ui, ui.banners.aim);
 }

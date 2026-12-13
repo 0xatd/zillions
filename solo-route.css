@@ -1,0 +1,201 @@
+/* Solo records belong to a map and difficulty. Only the selected route
+   gets the detailed practice note. The list stays compact on a phone. */
+#screen-custom #cu-list .custom-map-row.solo-played small { color:#eccd92; }
+:is(#screen-custom,#screen-results) .solo-route {
+  clear:both; margin-block:10px; padding:9px 12px; text-align:left;
+  border:1px solid #3c5658; border-left:2px solid #caa871;
+  background:linear-gradient(100deg,#193136,#10212b);
+  color:#c4d8d8; font:500 14px/1.3 Rajdhani,system-ui,sans-serif;
+  & > div { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  & strong { color:#ffe3ab; font-size:16px; line-height:1.2; letter-spacing:0; }
+  & .route-marks { flex:1; display:flex; gap:3px; min-width:24px; max-width:104px; }
+  & i { flex:1; height:6px; border:1px solid #789196; background:#09171c; }
+  & i.done { border-color:#ffe4ac; background:#d5ac62; }
+  & p { margin:5px 0 0; color:#d4e5dd; font:inherit; }
+  & p b { color:#a9e5d0; font-weight:600; }
+}
+#screen-custom #cu-detail .solo-route #cu-suggested {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  width:100%; min-height:44px; padding:6px 10px; margin-top:8px;
+  border:1px solid #937a55; border-radius:3px;
+  color:#ffe0a2; background:#101c24; font:600 16px/1.2 Rajdhani,system-ui,sans-serif;
+}
+#screen-custom #cu-detail .solo-route #cu-suggested:is(:hover,:focus-visible) { background:#2a3733; border-color:#f5d594; }
+#screen-custom #cu-detail #cu-continue:not([hidden]) {
+  display:block; padding:7px 10px; margin:4px 0 8px;
+  font:700 16px/1.15 Rajdhani,system-ui,sans-serif; letter-spacing:0;
+}
+#screen-results .endactions.solo-actions {
+  & .startbtn { white-space:normal; min-height:44px; }
+  & #b-restart { order:1; }
+  & .startbtn.primary {
+    grid-column:1 / -1; background:linear-gradient(#e4cb95,#ac8d55); color:#121b24;
+    border:1px solid #edcf92; box-shadow:none;
+  }
+  & :is(#b-next-scenario,#b-solo-retry,#b-browse-route,#b-restart):not(.primary),
+  & #b-restart {
+    grid-column:auto; background:#172b35; color:#e1eceb;
+    border:1px solid #667f85; box-shadow:none;
+  }
+}
+@media (max-width:760px) {
+  :is(#screen-custom,#screen-results) .solo-route { padding:7px 9px; margin-block:6px; }
+  #screen-custom #cu-detail-copy .solo-route p { font:inherit; margin:3px 0 0; }
+  #screen-results .endactions.solo-actions {
+    &:has(> button:nth-child(4):last-child) { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    & .startbtn { letter-spacing:0; padding:6px; }
+  }
+}
+@media (max-width:420px) and (max-height:760px) {
+  #screen-results .endpanel:has(.trial-practice) {
+    padding-top:10px;
+    & h1 { padding-bottom:6px; margin-bottom:6px; }
+    & .tagline { margin-block:6px; line-height:1.3; }
+    & .result-summary { margin:6px 0; padding:5px 0; }
+    & .result-summary strong { font-size:24px; }
+    & .battle-report { margin-block:0; }
+    & .solo-actions { margin-top:6px; background:#0a1823; }
+  }
+}
+@media (max-width:420px) and (min-height:761px) {
+  #screen-results .endactions.solo-actions { position:static; margin-inline:0; padding-inline:0; }
+  #screen-results .endpanel:has(.solo-actions) .tagline { margin-block:9px; }
+}
+@media (min-width:500px) and (max-height:500px) {
+  #screen-results .endpanel:has(.solo-actions) h1 { padding-bottom:4px; margin-bottom:4px; font-size:24px; }
+  #screen-results .endpanel:has(.solo-actions) .tagline { margin-block:4px; }
+  #screen-results .endpanel:has(.solo-actions) .result-summary { margin:6px 0; padding:4px 0; }
+  #screen-results .endpanel:has(.solo-actions) .result-summary strong { font-size:24px; }
+  #screen-results .endactions.solo-actions {
+    display:flex; flex-wrap:nowrap; gap:5px; position:sticky; bottom:-16px;
+    background:#0a1823fc; margin-inline:-16px; padding:8px 12px;
+  }
+  #screen-results .endactions.solo-actions .startbtn { min-width:0; padding-inline:6px; font-size:13px; }
+}
+
+#ui #topbar #scenario-orders {
+  position:absolute; top:calc(100% + 6px); left:50%; transform:translateX(-50%);
+  width:max-content; display:flex; gap:5px; pointer-events:auto;
+  & button {
+    display:block; min-height:44px; min-width:132px; padding:4px 12px;
+    color:#accfcd; background:linear-gradient(#213939,#0c1c25);
+    box-shadow:inset 0 0 0 2px #04141c80,0 2px 6px #030c12a8;
+    border:1px solid #b39461; border-radius:4px;
+    white-space:normal; font:500 13px/1.1 Rajdhani,system-ui,sans-serif;
+  }
+  & strong { display:block; font:700 17px/1.15 Rajdhani,system-ui,sans-serif; color:#ffe6b4; }
+  & button:is(:focus-visible,:hover) { filter:brightness(1.22); }
+}
+#ui:has(#scenario-orders) #toasts { top:108px; }
+#ui:has(#scenario-orders) #bossbar { top:94px; }
+@media (max-width:760px), (max-height:500px) {
+  #ui #topbar #scenario-orders {
+    left:4px; transform:none; width:min(290px, calc(100vw - 114px));
+    & button { min-width:0; flex:1; padding-inline:3px; font-size:12px; }
+    & strong { font-size:15px; }
+  }
+  #ui:has(#scenario-orders) #combat-locations { top:118px; max-width:calc(100vw - 120px); }
+  #ui:has(#scenario-orders) #toasts { top:158px; }
+  #ui:has(#scenario-orders) #bossbar { top:150px; }
+}
+@media (min-width:500px) and (max-height:500px) {
+  #ui:has(#scenario-orders:not([data-route="outpost"])):has(#combat-locations.hidden) {
+    & :is(#toasts,#messages) {
+      left:8px; right:auto; top:90px; bottom:auto; width:calc(50vw - 54px);
+    }
+    & :is(.toast,.msg) { padding:4px 7px; font-size:14px; line-height:1.2; }
+    & #toasts:not(:empty) ~ #messages { visibility:hidden; }
+  }
+}
+@media (min-width:500px) and (max-width:760px) and (max-height:360px) {
+  /* On short phones the extra selection row hides the hero at spawn.
+     Keep Follow on the hero row and retain the full spell hit areas. */
+  #ui:has(#scenario-orders:not([data-route="outpost"])) #command-deck.armored-console:has(#selection-card.hidden) {
+    padding-block:3px;
+    & #actionbar { grid-template-rows:auto; }
+    & .commandtop { position:absolute; top:3px; right:88px; z-index:1; }
+    & #battle-selection-summary { display:none; }
+    & .hpinfo { padding-right:90px; }
+  }
+}
+
+/* In a solo scenario the spell buttons, items and hero share the center
+   column. Give a single spell its own row. Keep the timer on the glyph. */
+#ui.solo-scenario #command-deck.armored-console {
+  & #actionbar:not(.multi-kit) #bigaction.cast { grid-column:1 / -1; }
+  & :is(#bigaction.cast, #ability-slots button) { padding:2px 1px; gap:2px; transition-property:background-color,border-color; }
+  & .hud-ability-name, & .hud-ability-meta { flex-shrink:0; font:600 12px/1.1 var(--font-display); }
+  & .hud-ability-meta { font-size:10px; }
+  & .hud-ability-meta:empty { display:none; }
+  & #bigaction.cast .bcd { bottom:auto; line-height:16px; border-radius:0; }
+}
+@media (min-width:761px) {
+  #ui.solo-scenario #command-deck.armored-console {
+    & #actionbar .actionmain { grid-template-columns:minmax(0,.84fr) 82px minmax(0,1fr); gap:6px; }
+    & #fight-kit { margin-top:1px; }
+    & .fight-ability { height:16px; width:16px; }
+    & .fight-ability .hud-glyph { height:100%; }
+    & #herostats { gap:0; }
+    & #herostats span { height:12px; }
+    & .hpportrait { max-height:100%; }
+  }
+}
+@media (min-width:761px) and (max-width:1240px) {
+  #ui.solo-scenario #command-deck.armored-console {
+    &:has(#stancebar:not(.hidden), #buildbar:not(.hidden)) { grid-template-columns:minmax(0,1fr) 200px; padding-inline:6px; }
+    & #actionbar { padding-inline:5px; border-right-width:1px; }
+    & #heroplate { grid-template-columns:50px minmax(0,1fr); gap:4px; }
+    & .hpportrait { width:50px; }
+    & #actionbar .actionmain { grid-template-columns:minmax(0,.8fr) 74px minmax(0,1fr); gap:4px; }
+    & .hud-inventory { padding-left:2px; }
+    & #hud-vitals { font:600 11px/12px var(--font-display); }
+    & #herostats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    & #command-orders { padding-left:6px; }
+  }
+}
+@media (min-width:761px) and (max-width:900px) {
+  #ui.solo-scenario #command-deck.armored-console {
+    &:has(#actionbar:not(.hidden) .hud-actions) { width:calc(100vw - 122px); margin-left:112px; }
+    &:has(#stancebar:not(.hidden), #buildbar:not(.hidden)) { grid-template-columns:minmax(0,1fr) 188px; }
+    & #minimap-wrap { left:8px; width:96px; height:96px; }
+    & #stancebar { gap:2px; }
+    & #heroplate { grid-template-columns:44px minmax(0,1fr); }
+    & .hpportrait { width:44px; }
+  }
+}
+@media (max-height:500px), (max-width:900px) {
+  #ui.solo-scenario #command-deck.armored-console {
+    & .hud-ability-name { font-size:11px; line-height:11px; letter-spacing:-.35px; }
+    & .hud-ability-meta { font-size:9px; line-height:10px; }
+    & :is(#bigaction.cast, #ability-slots button) { padding:1px 0; gap:1px; }
+    & :is(#ability-slots button small, #bigaction.cast .bcd) { line-height:11px; font-size:10px; top:2px; }
+  }
+}
+@media (max-height:500px) and (min-width:500px) and (max-width:760px) {
+  #ui.solo-scenario:has(#actionbar:not(.hidden)) #social-entry { top:66px; left:8px; right:auto; }
+  #ui.solo-scenario:has(#scenario-orders) #social-entry { left:auto; right:104px; }
+  #ui.solo-scenario:not(:has(#scenario-orders)) #messages { right:104px; }
+  #ui.solo-scenario #command-deck.armored-console:has(#stancebar:not(.hidden)):not(:has(#build-card:not(.hidden))) {
+    height:142px; grid-template-rows:85px 45px; gap:3px; padding:3px 6px;
+    & #actionbar .actionmain { grid-template-columns:minmax(0,.8fr) 82px minmax(0,1fr); grid-template-rows:60px; gap:4px; }
+    & .hud-inventory { grid-area:1 / 2; }
+    & .hud-inventory .hud-kicker { line-height:10px; }
+    & :is(#a-items,#a-pack) { grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:1px; }
+    & .hud-actions { grid-area:1 / 3; align-items:center; }
+    & :is(#bigaction.cast, #ability-slots button) { height:60px; }
+    & .hud-actions .hud-glyph { height:24px; }
+    & #command-orders { grid-template-columns:minmax(0,1fr) 185px minmax(0,1fr); grid-template-rows:44px; }
+    & #army-status { align-self:center; height:auto; white-space:normal; }
+    & #command-slot { grid-area:1 / 2; }
+    & #builder-controls { grid-area:1 / 3; }
+    & #stancebar button { min-height:44px; height:44px; }
+  }
+}
+
+@media (max-width:760px) and (min-height:501px) {
+  #ui.solo-scenario:has(#actionbar:not(.hidden)) {
+    & #command-deck.armored-console #minimap-wrap { top:94px; }
+    & #social-entry { top:184px; }
+    &:not(:has(#scenario-orders)) #messages { bottom:var(--feed-bottom,270px); }
+  }
+}

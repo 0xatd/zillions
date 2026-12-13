@@ -1,4 +1,12 @@
 // A collection is a suggested order, independent of room rules and account progress.
+const practice = {
+  campaign: 'Protect your Keep while your troops push.',
+  'iron-rain': 'Shift reserves to a front under pressure.',
+  outposts: 'Escort a wave to the enemy Keep.',
+  labyrinth: 'Dodge heavy hits and aim spells between attacks.',
+  survival: 'Spot a weak lane and reinforce it early.',
+};
+
 const routes = [
   ['campaign', 'Sieges', ['Build your first Keep', 'Protect your income', 'Split your defenses', 'Scout the hills', 'Hold the three passes']],
   ['iron-rain', 'Iron Rain', ['Lead a long expedition']],
@@ -19,7 +27,7 @@ export function scenarioCollections(maps) {
   const ordered = routes.flatMap(([key, title, roles]) => {
     const group = groups.get(key);
     return group.map((map, index) => ({ ...map,
-      route: { key, title, role: roles[index], number: index + 1, total: group.length },
+      route: { key, title, practice: practice[key], role: roles[index], number: index + 1, total: group.length },
     }));
   });
   return [...ordered, ...other];

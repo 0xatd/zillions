@@ -51,7 +51,7 @@ Supabase owns the real account backend:
 - Cloud save slots.
 - Private match history.
 - Public/private room records, room players, ready state, hero picks, global
-  lobby chat, room chat, in-game team chat, friendships, and invites.
+  lobby chat, room chat, match chat, friendships, and invites.
 - Server-owned characters, item instances, wallets, and match reports.
 
 The living world (galaxy topology, planets, regions, factions, parties,
@@ -121,8 +121,8 @@ Defined in `supabase/schema.sql`:
   highest unlocked campaign level.
 - `lobby_chat`: global signed-in lobby chat.
 - `friendships`: friend requests and accepted friend pairs.
-- `room_chat`: room-scoped chat and in-game team chat. `channel = 'room'`
-  means setup/staging chat. `channel = 'game'` means live match team chat.
+- `room_chat`: room-scoped chat and match chat. `channel = 'room'`
+  means setup/staging chat. `channel = 'game'` means live chat for both sides.
 
 RLS policy intent:
 
@@ -178,7 +178,7 @@ RLS policy intent:
 8. Campaign rooms block maps that any seated player has not unlocked.
 9. Signed-in co-op uses private Realtime transport and host-sequenced lockstep.
 10. The host waits for each guest to connect and load before window 0 starts.
-11. In-game team chat writes to `room_chat` with `channel = 'game'`.
+11. Match chat writes to `room_chat` with `channel = 'game'`.
 12. The match simulation is peer-to-peer. Watch mode is read-only.
 13. Share links (`/?coop=`) seat a guest with no account. Signaling is a
     same-browser channel plus Supabase realtime broadcast on the existing anon
@@ -421,6 +421,14 @@ card tags, then loads the game. The viewer plays, pauses, runs at 1×, 2×,
 4×, and 8×, scrubs by resimulating from the start or from snapshots, follows
 the leader or flies a free camera, and can start a new run on that seed.
 A seed run does not grant rewards.
+
+Conquest replay links can include a one-based human seat, for example
+`/r/<id>?seat=3` for East in Opponents. Watch checks the roster, falling
+back to the host for an invalid or computer seat. The seat selects a
+view and is separate from the stored replay and its identity. Conquest
+rejoin includes the complete input history when it fits both 48,000 bytes
+and the transport allowance. Otherwise rejoin takes priority and sharing
+an incomplete guest recording is disabled.
 
 The table is `public.replays`. Migration
 `supabase/migrations/20261125000200_share_replays.sql` enables RLS and grants

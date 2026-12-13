@@ -61,8 +61,17 @@ export function replayIdFromLocation(pathname = '', search = '', injected = '') 
   }
 }
 
-export function shareReplayPath(id) {
-  return REPLAY_ID.test(id) ? `/r/${id}` : null;
+// Links name the lobby seat (P1–P4). The preview only has a level ID.
+// Playback checks the full roster and follows the host for missing/bot seats.
+export function replayViewer(levelId, seat, leaders) {
+  if (levelId !== CONQUEST_ID || !/^[234]$/.test(String(seat))) return 0;
+  const index = Number(seat) - 1;
+  return !leaders || leaders[index]?.human === true ? index : 0;
+}
+
+export function shareReplayPath(id, viewer = 0) {
+  const query = Number.isInteger(viewer) && viewer > 0 && viewer < 4 ? '?seat=' + (viewer + 1) : '';
+  return REPLAY_ID.test(id) ? `/r/${id}${query}` : null;
 }
 
 function validCommand(cmd) {
@@ -149,6 +158,7 @@ export function canonicalReplay(replay) {
     log: replay.log,
   };
   if (replay.worldArmy?.length) body.worldArmy = [...replay.worldArmy];
+  if (replay.soloTrial) body.soloTrial = true;
   if (replay.builderOpening) body.builderOpening = true;
   if (replay.instantTownClaim) body.instantTownClaim = true;
   if (replay.castleRules != null) body.castleRules = replay.castleRules;
@@ -159,6 +169,18 @@ export function canonicalReplay(replay) {
 
 export function shareReplayBytes(value) {
   return new TextEncoder().encode(JSON.stringify(value)).length;
+}
+
+// A guest's fresh page has no earlier inputs. Keep the complete recording
+// alongside a Conquest snapshot when small enough. Never risk the recovery
+// itself, or offer an incomplete replay. The relay splits into 12k chunks.
+export function withGuestRecording(packet, game, peer) {
+  const log = game.inputLog;
+  if (!game.conquest || !Array.isArray(log) || log.length > SHARE_LIMITS.maxLog) return packet;
+  const cap = peer.pc?.sctp?.maxMessageSize || 65536;
+  const bytes = shareReplayBytes(log);
+  if (bytes > 48000 || (!peer.relay && shareReplayBytes(packet) + bytes + 64 > cap)) return packet;
+  return { ...packet, recording: log.slice() };
 }
 
 export function validateShareReplay(raw) {
@@ -191,6 +213,8 @@ export function validateShareReplay(raw) {
   }
   if (raw.mode === 'battle-or-ally' && (!level.castleFlagship || leaders.length < 2)) return fail('invalid_replay', 'rival_setup');
   if (raw.worldArmy != null && (!Array.isArray(raw.worldArmy) || raw.worldArmy.length > leaders.length || raw.worldArmy.some(n => !Number.isInteger(n) || n < 0 || n > 40) || (raw.worldArmy.length && raw.mode !== 'campaign'))) return fail('invalid_replay', 'worldArmy');
+  if (raw.soloTrial != null && (raw.soloTrial !== true || raw.mode !== 'labyrinth'
+    || !level.labyrinth || leaders.length !== 1 || leaders[0]?.computer)) return fail('invalid_replay', 'soloTrial');
   if (raw.builderOpening != null && (typeof raw.builderOpening !== 'boolean'
     || (raw.builderOpening && (raw.worldArmy?.length || !supportsBuilderOpening(level, raw.mode))))) {
     return fail('invalid_replay', 'builderOpening');
@@ -240,7 +264,7 @@ export function validateShareReplay(raw) {
   const replay = canonicalReplay({
     seed, mode: raw.mode, levelId, difficulty: raw.difficulty, culture: raw.culture,
     leaders, worldArmy: raw.worldArmy, builderOpening: raw.builderOpening, instantTownClaim: raw.instantTownClaim, protectedEconomy: raw.protectedEconomy,
-    castleRules: raw.castleRules,
+    castleRules: raw.castleRules, soloTrial: raw.soloTrial,
     frames, hash: raw.hash | 0, won: !!raw.won, day, log: cleanLog,
   });
   if (shareReplayBytes(replay) > SHARE_LIMITS.maxBytes) return fail('replay_too_large');
@@ -261,6 +285,7 @@ export function buildShareReplay(game, { leaders, difficulty } = {}) {
     culture: game.culture,
     leaders: normalized,
     worldArmy: game.worldArmy,
+    soloTrial: game.soloTrial || undefined,
     builderOpening: game.builderOpening,
     instantTownClaim: game.instantTownClaim,
     // A resumed save keeps its original rules even when shared by a new build.
@@ -344,6 +369,7 @@ export function createReplayGame(replay, snap = null, map = null, mapFactory = d
     rngSeed: replay.seed,
     culture: replay.culture,
     worldArmy: replay.worldArmy,
+    soloTrial: replay.soloTrial,
     builderOpening: replay.builderOpening,
     instantTownClaim: replay.instantTownClaim,
     protectedEconomy: replay.protectedEconomy,

@@ -1,7 +1,57 @@
+import { castleSideResult } from '../src/castle-relations.js';
 import { replayShare } from '../src/share-replay.js';
 
 // Exercise both players through the same post buttons used during a match.
 // Do not move heroes, clear guards or transplant a simulation between tabs.
+export async function orderNorth(host, guest) {
+  const peers = [host.page, guest.page];
+  await Promise.all(peers.map(page => page.waitForFunction(() => {
+    const a = window.__app;
+    return a?.game?.conquest && a.netMode && !a.startBarrier && !a._preparingBattlefield
+      && a.simFrame > 0 && a.ui.overlayHidden();
+  }, null, { timeout: 90000 })));
+  const north = '#banners [data-post="1"]';
+  await host.page.locator('#ask-ally').click();
+  await host.page.locator(north).click();
+  await guest.page.waitForFunction(() => {
+    const call = window.__app?.game?.conquest?.pings[0];
+    return call?.site === 1 && call.player === 0 && document.querySelector('#banners [data-post="1"].help');
+  });
+  await Promise.all(peers.map(page => page.locator(north).click()));
+  await Promise.all(peers.map(page => page.waitForFunction(() => {
+    const log = window.__app.game.inputLog;
+    return [0,1].every(seat => log.some(([,c]) => c.t === 'horder' && c.p === seat));
+  }, null, { timeout: 15000 })));
+  console.log('Conquest opening orders recorded at', await host.page.evaluate(() =>
+    window.__app.game.inputLog.filter(([,c]) => c.t === 'horder').map(([frame,c]) => [frame,c.p])));
+}
+
+// A slow browser can be fighting the first wave before it finishes its
+// opening clicks. A death clears the order. Send one new order for that
+// life, independently for each player, through the same visible button.
+async function captureNorth(page, seat) {
+  let deaths = 0, clicks = 1, arrived = false;
+  for (;;) {
+    const next = await page.waitForFunction(({seat, deaths, arrived}) => {
+      const g = window.__app.game, post = g.conquest.sites[1], hero = g.heroes[seat];
+      const near = h => Math.hypot(h.x - post.x, h.z - post.z) < 13;
+      // A hero can die between reaching the fight and taking the flag.
+      if (!arrived && g.heroes.slice(0, 2).every(near)) return 'arrived';
+      if (arrived && post.owner === 0 && g.conquest.reinforcements[0] >= 3) return 'captured';
+      if (hero.heroDeaths > deaths && !hero.dead && !near(hero) && hero.orderX == null) return hero.heroDeaths;
+      return false;
+    }, { seat, deaths, arrived }, { timeout: 90000 });
+    const result = await next.jsonValue();
+    if (result === 'arrived') { arrived = true; continue; }
+    if (result === 'captured') return clicks;
+    if (clicks >= 3) throw Error('Could not take North Ridge after two respawns');
+    deaths = result;
+    await page.locator('#banners [data-post="1"]').click();
+    clicks++;
+    console.log('Conquest: ordered North after respawn', { seat, deaths });
+  }
+}
+
 export async function verifyConquest({ host, guest, participants, probe, collectLiveHashes }) {
   const peers = participants.map(({ page }) => page);
   const initial = await Promise.all(peers.map(page => page.evaluate(() => {
@@ -19,22 +69,7 @@ export async function verifyConquest({ host, guest, participants, probe, collect
     throw Error('Unexpected Conquest seats ' + JSON.stringify(initial));
   }
 
-  const north = '#banners [data-post="1"]';
-  await host.page.locator('#ask-ally').click();
-  await host.page.locator(north).click();
-  await guest.page.waitForFunction(() => {
-    const call = window.__app?.game?.conquest?.pings[0];
-    return call?.site === 1 && call.player === 0 && document.querySelector('#banners [data-post="1"].help');
-  });
-  await Promise.all(peers.map(page => page.locator(north).click()));
-  await Promise.all(peers.map(page => page.waitForFunction(() => {
-    const g = window.__app.game, post = g.conquest.sites[1];
-    return g.heroes.slice(0, 2).every(h => Math.hypot(h.x - post.x, h.z - post.z) < 13);
-  }, null, { timeout: 60000 })));
-  await Promise.all(peers.map(page => page.waitForFunction(() => {
-    const g = window.__app.game;
-    return g.conquest.sites[1].owner === 0 && g.conquest.reinforcements[0] >= 3;
-  }, null, { timeout: 90000 })));
+  const clicks = await Promise.all(peers.map(captureNorth));
   const firstFrame = (await probe(host.page)).frame;
   await guest.page.locator('#banners [data-post="-2"]').click();
   await host.page.waitForFunction(() => window.__app.game.heroes[1].raidSeat === 2);
@@ -47,8 +82,40 @@ export async function verifyConquest({ host, guest, participants, probe, collect
     return buildShareReplay(app.game, { leaders: app.game.heroSetups });
   });
   if (!replay || replay.worldArmy?.length) throw Error('Missing or misclassified custom replay');
+  const orders = replay.log.filter(([,c]) => c.t === 'horder');
+  clicks[1]++; // the guest's siege order
+  if (clicks.some((count, seat) => orders.filter(([,c]) => c.p === seat).length !== count)) {
+    throw Error('Missing or repeated player orders ' + JSON.stringify(orders));
+  }
   const check = replayShare(replay);
   if (check.status !== 'verified') throw Error('Conquest replay failed: ' + check.status);
   console.log('Conquest replay verified', check.steps, check.hash);
   console.log('Conquest: both commanders took North Ridge, guest ordered a siege, matching hashes', JSON.stringify(result.agreed));
+}
+
+// A slow reload can span the fall of a Keep. Require stronger proof if
+// that happens, in addition to the three post-reload hash comparisons.
+export async function verifyConquestFinish(participants) {
+  const rows = await Promise.all(participants.map(async ({page}) => {
+    await page.waitForSelector('.conquest-results h1', {timeout:30000});
+    return page.evaluate(async () => {
+      const a = window.__app;
+      const { buildShareReplay } = await import('/src/share-replay.js');
+      const title = document.querySelector('.conquest-results h1').textContent;
+      if (!a.game?.conquest || !a.game.over || a.desynced) throw Error('Missing Conquest result');
+      return { seat:a.myPlayer, frame:a.simFrame, title, replay:buildShareReplay(a.game) };
+    });
+  }));
+  const [host, guest] = rows;
+  if (host.seat !== 0 || guest.seat !== 1 || !host.replay || host.frame !== guest.frame
+    || host.frame !== host.replay.frames || host.title !== guest.title
+    || JSON.stringify(host.replay) !== JSON.stringify(guest.replay)) {
+    throw Error('Recovered Conquest result or inputs differ');
+  }
+  const result = replayShare(host.replay);
+  if (result.status !== 'verified' || !result.session.game.over
+    || host.title !== (castleSideResult(result.session.game.castleRelations)?.draw ? 'Draw' : result.won ? 'Victory' : 'Defeat')) {
+    throw Error('Recovered Conquest ending did not replay');
+  }
+  console.log('Conquest: confirmed shared result after rejoin',host.title,result.steps,result.hash);
 }

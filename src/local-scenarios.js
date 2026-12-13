@@ -75,8 +75,42 @@ export function discardSolo(session) {
 }
 
 export function soloRecord(map, difficulty) {
+  if (!map || localScenario(map.level, map.mode)?.id !== map.id || !Object.hasOwn(DIFFICULTY, difficulty)) return null;
   const record = read(recordKey(map, difficulty));
-  return Number.isInteger(record?.plays) && Number.isFinite(record.best) ? record : null;
+  return Number.isSafeInteger(record?.plays) && record.plays > 0 && Number.isFinite(record.best)
+    && record.best >= 0 && typeof record.cleared === 'boolean' ? record : null;
+}
+
+// A difficulty is a separate challenge. Survival has no victory condition,
+// so a completed run counts as tried, never as a clear.
+export function soloProgress(map, difficulty) {
+  const scenario = localScenario(map?.level, map?.mode);
+  if (!scenario || scenario.id !== map.id || !Object.hasOwn(DIFFICULTY, difficulty)) return null;
+  const route = scenario.route;
+  const survival = scenario.mode === 'survival';
+  const group = maps.filter(item => item.route.key === route.key);
+  const steps = group.map(item => {
+    const record = soloRecord(item, difficulty);
+    return { map: item, record, done: survival ? !!record : !!record?.cleared };
+  });
+  const current = steps[route.number - 1];
+  const done = steps.filter(step => step.done).length;
+  const pending = steps.find(step => !step.done && step.map.route.number > route.number)
+    || steps.find(step => !step.done);
+  const after = maps[maps.indexOf(group.at(-1)) + 1] || maps[0];
+  return {
+    route, steps, current, difficulty,
+    label: done + '/' + route.total + (survival ? ' tried' : ' cleared'),
+    // A different route is only a link to browse. Never start it automatically.
+    suggested: current.done ? pending?.map || after : null,
+  };
+}
+
+export function lastSoloDifficulty(map) {
+  return Object.keys(DIFFICULTY)
+    .map(diff => ({ diff, when: soloRecord(map, diff)?.when }))
+    .filter(item => Number.isFinite(item.when) && item.when > 0)
+    .sort((a,b) => b.when - a.when)[0]?.diff;
 }
 
 export function finishSolo(session, game, won) {
@@ -84,10 +118,12 @@ export function finishSolo(session, game, won) {
   discardSolo(session);
   const old = soloRecord(map, game.diffKey);
   const best = Math.max(old?.best || 0, game.threatLevel);
-  const record = { plays: (old?.plays || 0) + 1, cleared: won || !!old?.cleared, best };
-  const outcome = { next: nextScenario(map) };
+  const record = { plays: (old?.plays || 0) + 1, cleared: won || !!old?.cleared, best, when: Date.now() };
+  const next = nextScenario(map);
+  const outcome = { map, next, nextSaved: !!soloSave(next) };
   try {
     localStorage.setItem(recordKey(map, game.diffKey), JSON.stringify(record));
+    outcome.progress = soloProgress(map, game.diffKey);
     if (map.mode === 'survival') {
       outcome.best = best;
       outcome.improved = !!old && best > old.best;

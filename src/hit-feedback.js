@@ -1,5 +1,15 @@
 import * as THREE from 'three';
 
+// Raid commands aim at the center of the Keep. End the visible projectile
+// and place its impact on the near wall, outside the solid masonry.
+export function heroContactPoint(event) {
+  if (event.targetKind !== 'building' || !event.targetSize) return event;
+  const dx = event.fx - event.tx, dz = event.fz - event.tz;
+  const radius = event.targetSize / 2 + .12;
+  const scale = radius / Math.max(radius, Math.abs(dx), Math.abs(dz));
+  return { ...event, tx: event.tx + dx * scale, tz: event.tz + dz * scale };
+}
+
 // Bounded, presentation-only hero hit numbers. Inspired by the useful portion
 // of PR #124; no HUD rewrite, hidden indicators, or simulation hit-stop.
 export class HitFeedback {
@@ -25,7 +35,9 @@ export class HitFeedback {
     const text=`${amount>9999 ? (amount/1000).toFixed(1)+'k' : Math.max(1,amount)}${event.crit?'!':''}`;
     ctx.strokeText(text,128,48);ctx.fillText(text,128,48);
     const texture=new THREE.CanvasTexture(canvas);
-    const material=new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false});
+    // A far-side strike is still visible to the defending side. Keep numbers
+    // legible over the roof, subject to the ordinary fog checks.
+    const material=new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false,depthTest:event.targetKind!=='building'});
     const sprite=new THREE.Sprite(material);
     const scale=event.crit?1.35:hero?1:0.82;
     sprite.scale.set(2.4*scale,.9*scale,1);

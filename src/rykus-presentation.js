@@ -196,7 +196,13 @@ export function syncRykusFields(app, heroes, visible, time) {
     const boundary = boundaries[index++];
     boundary.visible = true;
     const groundY = (x, z) => app.map.groundY(x, z);
-    writeField(boundary, effect, groundY, time);
+    // In Briarford the shared zone renderer owns the visible outline.
+    // Keep the individual falling strikes, including per-strike fog checks.
+    if (app.game?.conquest) {
+      boundary.geometry.setDrawRange(0,0);
+      boundary.userData.activity.strikes.material.color.setHex(0xffcc63);
+      boundary.userData.activity.flashes.material.color.setHex(0xd6ff86);
+    } else writeField(boundary, effect, groundY, time);
     writeFieldActivity(boundary.userData.activity, effect, groundY, visible, app.motionPreference?.matches);
   }
   for (let i = index; i < (app._rykusFields?.length || 0); i++) app._rykusFields[i].visible = false;

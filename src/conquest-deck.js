@@ -1,8 +1,28 @@
+import { conquestReport, scoreTable } from './conquest-results.js';
+import { updateOrderMenu } from './field-order-menu.js';
 import { formatTime } from './utils.js';
+
+function liveScore(ui, escape) {
+  const dialog = document.createElement('dialog');
+  dialog.id = 'field-scoreboard';
+  dialog.setAttribute('aria-label','Battle scores');
+  dialog.innerHTML = '<header><h2>Briarford</h2><time></time><button type="button" aria-label="Close scores">×</button></header><section></section>';
+  dialog.querySelector('button').onclick = () => dialog.close();
+  dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
+  ui.root.append(dialog);
+  let previous;
+  function refresh(game, seat, clock) {
+    const {teams, watching} = conquestReport(game,seat);
+    const html = scoreTable(teams,watching,escape,true);
+    if (previous !== html) dialog.querySelector('section').innerHTML = previous = html;
+    dialog.querySelector('time').textContent = clock;
+  }
+  return { dialog, refresh };
+}
 
 // Keep commands anchored. A new wave, point or coin should never replace
 // a button under a player's finger.
-export function updateConquestDeck(ui, game, seat, enabled) {
+export function updateConquestDeck(ui, game, seat, enabled, escape, active = true) {
   const hero = game.heroes[seat], team = seat >> 1;
   if (!hero) return;
   if (!ui.conquestDeck) {
@@ -10,7 +30,14 @@ export function updateConquestDeck(ui, game, seat, enabled) {
     stats.className = 'field-score';
     stats.innerHTML = '<time></time><small title="Kills / Deaths / Assists">K / D / A</small><strong></strong><button type="button"></button>';
     const pack = stats.querySelector('button');
-    pack.onclick = () => { ui._battlePanel = {mode:'items'}; };
+    const score = liveScore(ui, escape);
+    pack.onclick = () => {
+      const deck = ui.conquestDeck;
+      if (deck.hasGear) { ui._battlePanel = {mode:'items'}; return; }
+      if (!deck.game || deck.game.over) return;
+      score.refresh(deck.game, deck.viewer, deck.time.textContent);
+      score.dialog.showModal();
+    };
     const more = document.createElement('button');
     more.type = 'button';
     more.className = 'army-small';
@@ -28,28 +55,35 @@ export function updateConquestDeck(ui, game, seat, enabled) {
     orders.innerHTML = '<span></span><button type="button"></button>';
     ui.root.querySelector('#command-orders').append(orders);
     ui.root.querySelector('.hud-inventory').after(stats);
-    ui.conquestDeck = { stats, time: stats.querySelector('time'), tally: stats.querySelector('strong'), pack,
+    ui.conquestDeck = { score, stats, time: stats.querySelector('time'), tally: stats.querySelector('strong'), pack,
       orders, camp: orders.querySelector('button'), forces: orders.querySelector('span') };
   }
   const { time, tally, pack, camp, forces } = ui.conquestDeck;
   const set = (el,text) => { if (el.textContent !== text) el.textContent = text; };
-  set(time, formatTime(Math.floor(game.time)));
+  const deck = ui.conquestDeck, clock = formatTime(Math.floor(game.time));
+  deck.game = game;
+  deck.viewer = enabled === false ? -1 : seat;
+  if (deck.score.dialog.open && clock !== time.textContent) deck.score.refresh(game, deck.viewer, clock);
+  set(time, clock);
   set(tally, [hero.heroKills, hero.heroDeaths, hero.heroAssists].join(' / '));
   tally.setAttribute('aria-label', hero.heroKills+' kills, '+hero.heroDeaths+' deaths, '+hero.heroAssists+' assists');
-  set(pack, 'Gear ' + ((hero.pack?.length || 0) + (hero.items?.length || 0)));
+  const gear = (hero.pack?.length || 0) + (hero.items?.length || 0);
+  deck.hasGear = !!gear;
+  set(pack, gear ? 'Gear ' + gear : 'Scores');
   const posts = game.conquest.sites.filter(site => site.owner === team).length;
   const troops = game.conquest.reinforcements[team];
   set(forces, posts + '/3 posts · +' + troops + ' troops');
   const plot = game.plots.find(p => p.ownerSeat === seat && p.kind === 'camp_militia');
   if (!plot) return;
   const offer = game.plotOffers(plot)[0];
+  if (updateOrderMenu(ui, game, seat, enabled && active && ui.overlayHidden(), plot, offer)) return;
   const action = offer?.mode === 'upgrade' ? 'Train +1 per wave' : offer?.mode === 'repair' ? 'Repair camp' : 'Rebuild camp';
   const price = offer ? ' · ' + offer.cost + ' gold' : '';
   const working = plot.work ? 'Camp · ' + Math.ceil(plot.work.left) + 's' : 'Camp · 2 troops per wave';
   set(camp, offer ? action + price : working);
   const hint = 'Home camp sends ' + plot.tier + ' every 21s. Each post sends its own troops.';
   if (camp.title !== hint) camp.title = hint;
-  camp.disabled = !enabled || !!hero.dead || !offer || game.goldFor(seat) < offer.cost;
+  camp.disabled = !enabled || !active || !!hero.dead || !offer || game.goldFor(seat) < offer.cost;
   if (offer && (camp.dataset.action !== offer.key || camp.dataset.plot !== String(plot.id))) {
     camp.dataset.action = offer.key;
     camp.dataset.plot = String(plot.id);

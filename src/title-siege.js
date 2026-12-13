@@ -70,34 +70,36 @@ export function bindSiegeTitle(ui, roster, portraits) {
     difficulty.value = ui.selectedDiff || 'normal';
     showHero();
   };
-  difficulty.onchange = () => { ui.selectedDiff = difficulty.value; };
-  function open() {
+  let difficultyPicked = false;
+  difficulty.onchange = () => { difficultyPicked = true; ui.selectedDiff = difficulty.value; };
+  function open(scenarios = false) {
     const diff = difficulty.value;
+    const restore = scenarios && !difficultyPicked && !ui._customInitialized;
     ui._playFromTitle();
     if (ui._lastScreen !== 'custom') return false;
-    ui._chooseDifficulty(diff);
+    ui._chooseDifficulty((restore && ui.lastScenarioDifficulty()) || diff);
     return true;
   }
-  function conquest(action) {
-    if (!open()) return;
+  function conquest(action, fromRooms = false) {
+    if (!fromRooms && !open()) return;
     ui._localHostSetup = false;
     ui._customBattle = true;
     ui.selectedMode = 'campaign';
     ui.selectedLevel = CONQUEST_ID;
-    ui.preselectHero(hero.value);
+    if (!fromRooms) ui.preselectHero(hero.value);
     if (action === 'link') return ui.cb.onShareInvite?.();
     if (action === 'public') return ui.cb.onCustomCreate?.({
       name: 'Briarford · Conquest', mapId: CONQUEST_ID, mode: 'campaign', mapName: 'Conquest — Briarford',
       visibility: 'public', difficulty: ui.selectedDiff, maxPlayers: 4,
     });
     return ui.cb.onCustomPlay?.({level: CONQUEST_ID, mode:'campaign',
-      localLineup:fieldTeam([{k: hero.value}], ui.selectedDiff)});
+      localLineup:fieldTeam([{k: fromRooms ? ui.selectedHero : hero.value}], ui.selectedDiff)});
   }
   q('#a-conquest').onclick = () => conquest('local');
   q('#a-friends').onclick = () => conquest('link');
   q('#a-daily').onclick = () => ui.cb.onDailyOpen?.();
   q('#a-play').onclick = () => {
-    if (open() && ui._customView === 'rooms') q('#cu-maps-view').click();
+    if (open(true) && ui._customView === 'rooms') q('#cu-maps-view').click();
   };
   q('#a-solo').onclick = () => {
     if (!open()) return;
@@ -146,7 +148,11 @@ export function bindSiegeTitle(ui, roster, portraits) {
   };
   q('#a-public').onclick = () => {
     dialog.close();
-    if (open()) q('#cu-rooms-view').click();
+    if (open()) {
+      ui.preselectHero(hero.value);
+      if (!classic) ui._playBriarfordFromRooms = () => conquest('local',true);
+      q('#cu-rooms-view').click();
+    }
   };
   q('#a-join-form').onsubmit = event => {
     event.preventDefault();

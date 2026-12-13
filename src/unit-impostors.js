@@ -9,7 +9,23 @@ const LIGHT = 0xffffff;
 const MID = 0xb3b3b3;
 const DARK = 0x595959;
 
+// A field soldier is visible even on low graphics. Keep the cloak, helm
+// and shield readable in a single batch per side instead of a blue box.
+function footGuard(m, cloth, crest) {
+  for (const x of [-.105, .105]) m.box(0x35415b, .14, .34, .17, x, .17, x * .45);
+  m.box(cloth, .46, .47, .31, 0, .55, 0);
+  m.box(cloth, .47, .53, .09, 0, .51, -.19, .19);
+  m.box(0x48506a, .31, .24, .31, 0, .86, 0);
+  m.ell(0xc8d9d3, .224, 0, .979, 0, 1, .78, 1, 6, 4);
+  m.box(crest, .094, .15, .42, 0, 1.13, -.054);
+  m.box(0xeec979, .32, .44, .08, -.23, .555, .208);
+  m.box(cloth, .255, .35, .09, -.23, .555, .22);
+  m.box(0xf7ead1, .085, .52, .072, .29, .75, .18, .32);
+}
+
 const silhouettes = {
+  alliedGuard(m) { footGuard(m, 0x128a8d, 0x72ffe9); },
+  rivalGuard(m) { footGuard(m, 0xc34052, 0xff9a71); },
   scout_jeep(m) {
     m.bevel(LIGHT, 0.82, 0.43, 1.34, 0.11, 0, 0.42, 0);
     m.bevel(MID, 0.54, 0.25, 0.53, 0.08, 0, 0.72, -0.1);

@@ -1,3 +1,4 @@
+@import "./solo-route.css";
 /* The selected map owns the main action. The expedition shortcuts are
    secondary and always name their destination. */
 #screen-custom #cu-feature:not([hidden]) {

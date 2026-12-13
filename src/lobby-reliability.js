@@ -37,6 +37,16 @@ export function roomSetupFromRow(game) {
   };
 }
 
+// One rule for the selected-room action and the empty-state fallback.
+// An in-progress room can still be playable for a returning commander.
+export function publicRoomAction(game) {
+  if (!game || game.protocol_compatible === false) return null;
+  if (game.status === 'in_game' && game.canRejoin) return 'Rejoin';
+  if (game.status !== 'open') return null;
+  const count = Number(game.players ?? 1), limit = Number(game.max_players ?? 4);
+  return Number.isInteger(count) && Number.isInteger(limit) && count >= 0 && count < limit ? 'Join' : null;
+}
+
 // The listing card and the room screen both read this object.
 export function publicRoomSetup(game) {
   const setup = roomSetupFromRow(game);

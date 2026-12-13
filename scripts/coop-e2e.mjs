@@ -162,13 +162,14 @@ function relay({ drop = 0, random = Math.random } = {}) {
         recovery.blocked++;
         res.writeHead(204); res.end(); return;
       }
-      // Window and snapshot bodies travel as link messages. Dropping some of
-      // them is the loss a slow guest sees. Lobby traffic is not a link.
-      // Drop whole window packets. Snapshot chunks stay, so a missed window
-      // can still be rebuilt once the guest asks.
+      // Drop a real guest order every Conquest run, in addition to random
+      // loss in both directions. Snapshot chunks stay available for repair.
       if (body.message?.t === 'link' && !body.message.chunk) {
         linkTraffic.eligible++;
-        if (drop && !liveControls && random() < drop) {
+        const loseOrder = conquest && !linkTraffic.lostOrder && message.body?.t === 'cmd'
+          && message.body.c?.t === 'horder';
+        if (loseOrder) linkTraffic.lostOrder = true;
+        if (loseOrder || (drop && !liveControls && random() < drop)) {
           linkTraffic.dropped++;
           res.writeHead(204); res.end(); return;
         }
@@ -357,7 +358,7 @@ async function dump(page, notes) {
   return { url: page.url(), ...fields, notes };
 }
 
-async function collectLiveHashes(participants, probe, firstFrame, label = 'Cinder') {
+async function collectLiveHashes(participants, probe, firstFrame, label = 'Cinder', verifyFinish = null) {
   const deadline = Date.now() + 90000;
   let agreed = [];
   let worstStallMs = 0;
@@ -379,7 +380,9 @@ async function collectLiveHashes(participants, probe, firstFrame, label = 'Cinde
         const game = window.__app.game;
         return { phase: game.phase, hives: game.nests.map(nest => nest.alive), over: game.over };
       })));
-      if (states.some(state => state.phase !== 'live' || state.over || JSON.stringify(state) !== JSON.stringify(states[0]))) {
+      if (verifyFinish && states.some(state => state.over)) {
+        await verifyFinish(participants);
+      } else if (states.some(state => state.phase !== 'live' || state.over || JSON.stringify(state) !== JSON.stringify(states[0]))) {
         throw Error(`Unexpected ${label} match state: ${JSON.stringify(states)}`);
       }
       return { agreed, objectives: states[0], worstStallMs, worstResyncMs };
@@ -766,6 +769,13 @@ try {
     }
     console.log('Custom heroes confirmed on both peers without creating persistent characters:', customHostKey, 'draco');
   }
+  // An idle hero can die to the first wave while slower machines sample
+  // gold and clock skew. Play the opening as soon as the start gate clears.
+  if (conquest) {
+    const { orderNorth } = await import('./coop-conquest-case.mjs');
+    await orderNorth(host, guest);
+    if (!webRTCStart && !mailbox.linkTraffic.lostOrder) throw Error('Guest order loss fixture missed');
+  }
   let synced = null;
   const deadline = Date.now() + 90000;
   let last = null;
@@ -1016,7 +1026,8 @@ try {
   await verifyInviteRoute(host, guest, 'reload');
   await verifyWorldArmy('reload');
   if (conquest) {
-    const { agreed } = await collectLiveHashes(participants, probe, beforeDrop.frame + 1, 'Conquest rejoin');
+    const { verifyConquestFinish } = await import('./coop-conquest-case.mjs');
+    const { agreed } = await collectLiveHashes(participants, probe, beforeDrop.frame + 1, 'Conquest rejoin', verifyConquestFinish);
     console.log('Conquest: guest returned to the same match, matching hashes', JSON.stringify(agreed));
   }
   if (siegeEvidence) {
@@ -1049,6 +1060,10 @@ try {
     await mkdir(process.env.ZILLIONS_COOP_QA_DIR,{recursive:true});
     for(const {page,label,notes} of observedPages){
       if(page.isClosed())continue;
+      if (conquest && !liveUrl && !liveRealtime) {
+        const replay = await page.evaluate(async()=> (await import('/src/share-replay.js')).buildShareReplay(window.__app?.game)).catch(()=>null);
+        if (replay) await writeFile(join(process.env.ZILLIONS_COOP_QA_DIR, label+'-replay.json'), JSON.stringify(replay)).catch(()=>{});
+      }
       await writeFile(join(process.env.ZILLIONS_COOP_QA_DIR,`${label}-failure.json`),JSON.stringify(await dump(page,notes),null,2)).catch(()=>{});
       await page.screenshot({path:join(process.env.ZILLIONS_COOP_QA_DIR,`${label}-failure.png`), timeout:5000}).catch(()=>{});
     }

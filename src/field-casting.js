@@ -24,6 +24,7 @@ export function castBarrier(hero, slot) {
   if (!ab || ab.passive) return '';
   if (unitBuffMod(hero, 'stun')) return 'Stunned. Wait before casting.';
   if (unitBuffMod(hero, 'taunt')) return 'Taunted. Wait before casting.';
+  if (ab.spell === 'stride' && hero.dodgeT > 0) return 'Finish your roll first.';
   if (ab.channel && (hero.mx || hero.mz || hero.dodgeT > 0)) return 'Stand still to channel ' + ab.name + '.';
   const cd = abilityCooldown(hero, slot), charge = hero.spells?.charges?.[slot];
   if (cd > 0) return ab.name + ' ready in ' + Math.ceil(cd) + 's.';
@@ -75,6 +76,7 @@ export function bindQuickCast(ui, hero, enabled) {
 // The first button is persistent, other slots are rebuilt only on change.
 export function markQuickCast(button,hero,slot) {
   button.toggleAttribute('data-quick',isQuickCast(hero,slot));
+  if (button.dataset.spell) return; // The Conquest preview also handles touch and live cooldowns.
   const hint = fieldHint(hero,slot);
   if (hint) {
     button.setAttribute('aria-description',hint);

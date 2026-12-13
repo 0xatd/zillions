@@ -1,0 +1,202 @@
+// Local Chromium with a staged skirmish. Match time is held still so mouse,
+// keyboard quick cast and touch all act on the same projection and ranges.
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { startReviewServer } from './playability-static-server.mjs';
+
+const server = await startReviewServer();
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH,
+  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 },
+    hasTouch: true, reducedMotion: 'reduce' });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.setDefaultTimeout(70000);
+  await page.route('**/*', r => new URL(r.request().url()).origin === server.url ? r.continue() : r.abort());
+  await page.goto(server.url + '/?quality=low&assetBase=', { waitUntil: 'domcontentloaded' });
+  await page.selectOption('#a-hero', 'sven');
+  await page.click('#a-conquest');
+  await page.waitForFunction(() => __app.game?.conquest && !__app._startLock
+    && !__app._loadingZoom && !__app.missionIntro);
+  const id = await page.evaluate(() => {
+    const a = __app, g = a.game;
+    const [hero, ally, foe] = g.heroes;
+    a.renderer.setAnimationLoop(null);
+    a._cameraPinned = a._cameraLock = a._recenter = false;
+    g.units = g.heroes.slice();
+    g.zombies = [];
+    window.redraw = () => a.ui.update(g, 0, {canOrder: true, canClaim: true});
+    window.arrange = crowded => {
+      a._controlHero();
+      g.exec({ t: 'hhalt', p: 0, k: 'hold' });
+      hero.abilCd = 0;
+      hero.spells.mana = hero.def.mana;
+      hero.spells.effects = [];
+      Object.assign(hero, { x: crowded ? 35 : 39, z: 40.5 });
+      Object.assign(foe, { x: 40.5, z: 40.5 });
+      Object.assign(ally, { x: crowded ? 41 : 20, z: 40.5 });
+      a.focus.set(foe.x, a.map.groundY(foe.x, foe.z), foe.z);
+      a.camDist = a._camDistTarget = innerWidth < 500 ? 68 : 37;
+      a.paused = true;
+      a.frame();
+      a.frame();
+      a.paused = false;
+      redraw();
+      const point = u => a._projectSelectionPoint(u.x, u.z, 1.3, a.canvas.getBoundingClientRect());
+      const f = point(foe), b = point(ally);
+      // Inside enemy snap range but a little closer to the ally.
+      const x = Math.round(crowded ? .4 * f.x + .6 * b.x : f.x);
+      const y = Math.round(f.y);
+      if (document.elementFromPoint(x, y) !== a.canvas) throw Error('HUD obscures the target');
+      return { x, y };
+    };
+    return foe.id;
+  });
+  const stage = crowded => page.evaluate(crowded => arrange(crowded), crowded);
+  const redraw = () => page.evaluate(() => redraw());
+  const orders = () => page.evaluate(() => __app.game.inputLog.map(([,c]) => c)
+    .filter(c => c.p === 0 && ['horder', 'rally', 'callPost', 'armyRally', 'focus', 'cast'].includes(c.t)));
+  const pending = () => page.evaluate(() => __app.pendingAbility);
+  const reticle = () => page.evaluate(() => {
+    const a = __app, foe = a.game.heroes[2];
+    a._updateCombatCues();
+    return a._combatCues.some(m => m.visible && m.position.x === foe.x && m.position.z === foe.z
+      && m.material.color.getHex() === 0x72faff);
+  });
+  const advice = page.locator('#banners small');
+  const ability = page.locator('#bigaction');
+  const expected = { t: 'cast', p: 0, slot: 0, id };
+
+  // The encounter starts on a move order, the very case where Focus used
+  // to keep walking until the rival slipped out of range.
+  const duel = await stage(false);
+  await page.mouse.click(duel.x - 230, duel.y, { button: 'right' });
+  assert.equal((await orders()).at(-1)?.k, 'move');
+  await page.mouse.click(duel.x, duel.y);
+  await redraw();
+  assert.equal((await orders()).at(-1).k, 'move', 'inspection preserves the march');
+  await page.locator('[data-focus-enemy="' + id + '"]').click({ timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => {
+    const h = __app.myHero();
+    return [h.orderKind, h.orderX, h.focusId];
+  }), ['hold', null, id]);
+
+  const crowded = await stage(true);
+  assert.ok(await page.locator('.field-score').isVisible(), 'score returns when inspection ends');
+  const before = (await orders()).length;
+  await page.evaluate(() => __app.ui.showFieldBanner('Keep under attack', 'bad', 10000));
+  await ability.click();
+  assert.match(await advice.innerText(), /Thunderclap/);
+  await page.mouse.move(crowded.x, crowded.y);
+  assert.ok(await reticle(), 'aim must show the legal target');
+  await page.mouse.click(crowded.x, crowded.y);
+  assert.doesNotMatch(await advice.innerText(), /Thunderclap/);
+  assert.match(await page.locator('#toasts').innerText(), /Keep under attack/);
+  await page.locator('#toasts .toast-bad .toast-close').first().click({timeout: 3000});
+  assert.deepEqual((await orders()).slice(before), [expected], 'an ally cannot intercept an enemy spell');
+  await stage(true);
+  await ability.click({button:'right'});
+  await page.mouse.move(crowded.x, crowded.y);
+  await page.keyboard.press('q');
+  assert.deepEqual((await orders()).slice(before), [expected, expected], 'keyboard quick cast must agree');
+  await ability.click({button:'right'});
+  assert.equal(await pending(), null);
+
+  // A rival slipping into stealth while the pointer is down cannot be
+  // targeted via the last frame's preview. A stun also rechecks on commit.
+  await stage(true);
+  await ability.click();
+  await page.mouse.move(crowded.x, crowded.y);
+  assert.ok(await reticle());
+  await page.evaluate(() => { __app.game.heroes[2].weaveT = 1; });
+  assert.equal(await reticle(), false);
+  await page.mouse.click(crowded.x, crowded.y);
+  assert.equal(await pending(), 0, 'a manual miss leaves the spell ready to retry');
+  await page.evaluate(() => {
+    __app.game.heroes[2].weaveT = 0;
+    __app.myHero().spellBuffs = { stun: { kind:'stun', t:1, mods:{ stun:1 } } };
+  });
+  await page.mouse.click(crowded.x, crowded.y);
+  assert.equal(await pending(), null);
+  assert.equal((await orders()).length, before + 2);
+  await page.evaluate(() => { __app.myHero().spellBuffs = {}; });
+  await page.keyboard.press('q');
+  assert.equal(await pending(), 0);
+  await page.keyboard.press('a');
+  assert.equal(await pending(), null, 'attack-move replaces aim');
+  await page.mouse.click(crowded.x, crowded.y);
+  assert.equal((await orders()).at(-1).k, 'attack');
+
+  // Same screen overlap, no spell. A regular click still selects our hero.
+  await stage(true);
+  await page.evaluate(() => {
+    __app.game.heroes[1].x = 20;
+    __app.myHero().x = 41;
+    __app._clearSelection();
+  });
+  await page.mouse.click(crowded.x, crowded.y);
+  assert.ok(await page.evaluate(() => __app._heroIsOnlySelection()));
+  console.log('Desktop focus, spell reticle, ordinary and quick casts, stealth, stun and attack-move passed');
+
+  const cdp = await page.context().newCDPSession(page);
+  const finger = (type, point) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] });
+  for (const [width, height] of [[390, 844], [844, 390], [568, 320], [320, 656]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction(() => __app.camera.aspect === innerWidth / innerHeight);
+    const near = await stage(false);
+    await page.touchscreen.tap(near.x, near.y);
+    await redraw();
+    const geometry = await page.locator('.rival-orders button').evaluateAll(buttons => buttons.map(el => {
+      const r = el.getBoundingClientRect(), card = el.closest('#selection-card').getBoundingClientRect();
+      return [r.width, r.height, card.bottom - r.bottom, document.elementFromPoint(r.x+r.width/2, r.y+r.height/2) === el];
+    }));
+    assert.equal(geometry.length, 2);
+    for (const [w, h, spare, hit] of geometry) assert.ok(w >= 44 && h >= 44 && spare >= -1 && hit);
+    if (process.env.QA_OUTPUT) await page.screenshot({path: process.env.QA_OUTPUT + '/focus-' + width + '.jpg'});
+    await page.locator('[data-focus-enemy="' + id + '"]').tap({ timeout: 3000 });
+    assert.deepEqual((await orders()).at(-1), { t:'focus', p:0, id });
+    const point = await stage(true);
+    const start = (await orders()).length;
+    await ability.tap({timeout:5000});
+    await page.touchscreen.tap(point.x, point.y);
+    assert.deepEqual((await orders()).slice(start), [expected], 'a tap casts exactly once');
+    await stage(true);
+    await ability.tap({timeout:5000});
+    assert.equal(await pending(), 0, 'second touch primes the spell');
+    await finger('touchStart', { x: point.x + 62, y: point.y });
+    await finger('touchMove', point);
+    await page.waitForFunction(({ x, y }) => Math.abs(__app._touchAim?.x - x) < 1
+      && Math.abs(__app._touchAim?.y - y) < 1, point, { timeout: 2000 });
+    assert.ok(await reticle(), 'dragging shows the candidate');
+    if (process.env.QA_OUTPUT) {
+      await page.evaluate(() => __app.tacticalVisuals.render());
+      await page.screenshot({ path: process.env.QA_OUTPUT + '/drag-' + width + '.jpg' });
+    }
+    assert.equal((await orders()).length, start + 1, 'release commits the aim');
+    await finger('touchEnd');
+    assert.deepEqual((await orders()).slice(start), [expected, expected]);
+
+    // No second command, box select, move, or long-press call on interruption.
+    await stage(true);
+    await ability.tap({timeout:5000});
+    await finger('touchStart', point);
+    const hud = await page.locator('[data-post="0"]').boundingBox();
+    await finger('touchMove', { x: hud.x + hud.width / 2, y: hud.y + hud.height / 2 });
+    await finger('touchEnd');
+    assert.equal(await pending(), null);
+    await ability.tap({timeout:5000});
+    await finger('touchStart', point);
+    await page.keyboard.press('p');
+    await page.keyboard.press('p');
+    await finger('touchEnd');
+    assert.equal(await pending(), null);
+    assert.doesNotMatch(await advice.innerText(), /Thunderclap/);
+    assert.equal((await orders()).length, start + 2);
+    console.log(width, height, 'touch tap, slide, HUD release and pause passed');
+  }
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+  await server.close();
+}

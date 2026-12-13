@@ -74,7 +74,7 @@ test('controller post requests use the D-pad and face buttons, leaving sticks an
   const pad = { buttons: [], axes: [-1, -1, 1, 1] };
   for (const id of [6, 7]) pad.buttons[id] = { pressed: true };
   assert.ok(!Object.values(readBannerPad(pad)).some(Boolean));
-  for (const [id, action] of [[0, 'accept'], [1, 'cancel'], [3, 'call'], [14, 'previous'], [15, 'next']]) {
+  for (const [id, action] of [[0, 'accept'], [1, 'cancel'], [2, 'upgrade'], [3, 'call'], [14, 'previous'], [15, 'next']]) {
     pad.buttons[id] = { pressed: true };
     assert.equal(readBannerPad(pad)[action], true);
     pad.buttons[id].pressed = false;

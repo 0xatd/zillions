@@ -1,3 +1,4 @@
+@import url("./spell-bar.css");
 /* The same banners identify each side on the field, map and scoreboard. */
 #screen-account.title-screen {
   background-image:linear-gradient(90deg,#030c18a1,transparent 42%,#030e1977 80%),
@@ -34,7 +35,7 @@
 #screen-account :is(.title-team,.title-switch) button:hover,#screen-account #a-conquest:hover{filter:brightness(1.17)}
 #a-open-conquest{margin-top:9px}
 .hero-medallion,.conquest-match #a-face .hud-portrait-static{
-  background-image:url('assets/menu/briarford-roles.webp');background-size:200% 200%;
+  background-image:url('assets/menu/briarford-captains.webp');background-size:400% 400%;
   border:1px solid #caa675;border-radius:5px
 }
 .hero-medallion{width:58px;aspect-ratio:1}
@@ -106,7 +107,10 @@
 #banners button:disabled {opacity:1;cursor:default}
 #banners button.help {border-color:#8ae1ff;box-shadow:inset 0 0 0 1px #8ae1ff,0 0 6px #62c3fc66}
 #banners button.alarm {background:#692531;color:#fff3d1;border-color:#ffa380;box-shadow:inset 0 0 0 1px #ffa380}
-#banners button:focus-visible {outline:2px solid #fff0b7;outline-offset:1px}
+#banners button:focus {outline:2px solid #fff0b7;outline-offset:1px}
+#ui.conquest-match #upgradepanel button:focus {outline:2px solid #fff0b7;outline-offset:-2px;background-color:#244f50}
+#ui.conquest-match .upkeys {color:#b3dedb;white-space:nowrap}
+@media (pointer:coarse) and (max-width:680px) { #ui.conquest-match .upkeys {display:none} }
 #banners.requesting button:disabled {opacity:.56}
 #banners.watching>div{grid-template-columns:repeat(5,1fr)}
 #banners button[hidden]{display:none}
@@ -163,6 +167,11 @@
  background:#151b22;pointer-events:none;text-align:center;line-height:1.16;z-index:2;
  font-size:12px;font-weight:700;color:var(--livery);border-radius:3px;--livery:#60eed4;
 }
+.hero-standard small:not([hidden]) {
+ display:block;white-space:nowrap;color:#dbffee;background:#16504d;font-size:11px;
+ line-height:15px;font-variant-numeric:tabular-nums;letter-spacing:.01em;
+}
+.hero-standard small.control {color:#ffefba;background:#723340}
 .hero-standard.enemy {--livery:#ff8490}
 .hero-standard.self {--livery:#ffdc88;border-color:#ffc65d}
 .hero-standard i {display:block;height:4px;background:var(--livery);transform-origin:0 0}
@@ -173,9 +182,24 @@
  #banners small{max-width:calc(100% - 12px)}
 }
 
-#ui #screen-setup.briarford-room #herorow .hface-box {background-image:url('assets/menu/briarford-roles.webp');background-size:200% 200%;border-color:#a58a5d}
+#ui #screen-setup.briarford-room #herorow .hface-box {background-image:url('assets/menu/briarford-captains.webp');background-size:400% 400%;border-color:#a58a5d}
 #ui #screen-setup.briarford-room :is(.hface,.hicon,.habils,#setup-preview-canvas){display:none!important}
 #ui #screen-setup.briarford-room .room-team{font-weight:700;color:#f6d392}
+#screen-setup.briarford-room .invite-sides {
+  display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:3px;
+  border-radius:7px; background:#071724; border:1px solid #53626b
+}
+#screen-setup.briarford-room .invite-sides button {
+  cursor:pointer; min-height:40px; border-radius:4px; color:#cce0e9; background:transparent;
+  border:1px solid transparent; font:600 16px Rajdhani,sans-serif
+}
+#screen-setup.briarford-room .invite-sides button[aria-pressed=true] {
+  background:#294947; border-color:#e5c47f; color:#ffe4af
+}
+#screen-setup.briarford-room .invite-sides button:not(:disabled):is(:hover,:focus-visible) {outline:2px solid #f6d392}
+#screen-setup.briarford-room .invite-sides button:disabled {cursor:default;opacity:.65}
+#screen-setup.briarford-room.sharemode .room-side-guide{margin:0;color:#d0e1ed;font-size:14px;line-height:1.25}
+#screen-setup.briarford-room.sharemode .mphint {max-width:none;opacity:1}
 #ui.highContrast :is(.hero-standard,#banners button,#banners small,#topbar,#command-deck.armored-console,.title-siege,.hud-ability){background:#061018!important;color:#fff!important;border-color:#cfdee7!important}
 #ui.highContrast .hero-standard.self,#ui.highContrast #banners button.ordered{outline:3px solid #ffda5f}
 #ui.highContrast .hero-standard.enemy {border-style:dashed;border-width:2px}
@@ -195,7 +219,7 @@
 #ui.conquest-match #command-deck.armored-console #a-face {overflow:hidden;max-height:100%}
 @media(min-width:960px) {
  #ui.conquest-match #command-deck.armored-console #a-face{max-height:116px}
- #ui.conquest-match #command-deck.armored-console #a-face .hud-portrait-static{background-size:auto 200%}
+ #ui.conquest-match #command-deck.armored-console #a-face .hud-portrait-static{background-size:auto 400%}
 }
 
 #ui button.chatwho {pointer-events:auto;display:inline;font:inherit;font-weight:700;min-width:0;min-height:22px;max-width:100%;padding:0;border:0;background:none;color:#ffdc8e;overflow-wrap:anywhere}
@@ -207,6 +231,10 @@
 @media(max-width:760px){#ui.conquest-match .gamechat{left:8px;bottom:294px;width:calc(100vw - 16px)} #ui.conquest-match .gamechatlog{max-height:80px}}
 
 #ui.conquest-match #command-deck.armored-console .hud-inventory {display:none}
+/* Only a primed spell claims a slide across the field. */
+#game[data-aiming] {touch-action:none}
+/* The inspect card takes both deck columns, including the score's slot. */
+#ui.conquest-match #command-deck.armored-console #actionbar:has(#selection-card:not(.hidden)) .field-score {display:none}
 #ui.conquest-match .field-score {
   grid-column:2;grid-row:1;display:flex;flex-direction:column;align-items:center;
   justify-content:center;gap:3px;color:#fff3da;font-variant-numeric:tabular-nums
@@ -258,7 +286,7 @@
  #ui.conquest-match #command-deck.armored-console #actionbar .hud-actions button{padding-inline:0}
  #ui.conquest-match #command-deck.armored-console #heroplate {grid-template-columns:62px minmax(0,1fr);gap:6px}
  #ui.conquest-match #command-deck.armored-console #a-face {width:100%;max-height:86px;align-self:center}
- #ui.conquest-match #command-deck.armored-console #a-face .hud-portrait-static {background-size:auto 200%}
+ #ui.conquest-match #command-deck.armored-console #a-face .hud-portrait-static {background-size:auto 400%}
  #ui.conquest-match #command-deck.armored-console #herostats {grid-template-columns:repeat(2,minmax(0,1fr));gap:1px}
 }
 @media(min-width:761px) and (max-width:999px) {
@@ -284,6 +312,8 @@
    grid-template-rows:minmax(0,1fr);gap:4px
  }
  #ui.conquest-match #command-deck.armored-console #heroplate{height:50px;align-items:center}
+ /* In the single-row deck the rival's name takes the summary's space. */
+ #ui.conquest-match #actionbar:has(.rival-inspect) .commandtop :is(.hud-console-title,#battle-selection-summary){visibility:hidden}
  #ui.conquest-match #command-deck.armored-console .hud-actions{grid-column:3;grid-row:1}
  #ui.conquest-match #command-deck.armored-console .field-score{grid-column:2;grid-row:1;gap:2px}
  #ui.conquest-match #command-deck.armored-console .field-score button{width:100%;height:24px}
@@ -303,3 +333,53 @@
 
 #ui.conquest-match [data-quick] kbd { color:#172838; background:#86ffe1; border-color:#d8fff4 }
 #ui.conquest-match [data-quick] kbd:before {content:'↯';font-weight:bold}
+
+#banners button.standard{border:1px solid #f7c56d;box-shadow:inset 0 0 12px #f7bd5733}
+.conquest-score small.war-record{display:block;clear:both;font:500 14px/1.2 Rajdhani,sans-serif;color:#dae9e3;margin-top:3px}
+#ui #war-orders {
+  box-sizing:border-box;width:min(425px,96vw);max-height:96dvh;overflow:auto;overscroll-behavior:contain;
+  margin:auto;padding:16px 18px 18px;pointer-events:auto;border:1px solid #d6b574;border-radius:8px;
+  background:linear-gradient(135deg,#1e3640,#0a1c25 80%);box-shadow:inset 0 0 0 4px #10232c,0 8px 36px #010b12ad;
+  font:500 16px/1.25 Rajdhani,sans-serif;color:#e7efeb;text-align:left;font-variant-numeric:tabular-nums
+}
+#war-orders::backdrop{background:#09151c33}
+#war-orders header,#war-orders .posts{display:flex;align-items:center;justify-content:space-between;gap:5px}
+#war-orders h2{font:600 23px/1.1 Georgia,serif;color:#ffdea1;margin:0}
+#war-orders section{border-block:1px solid #a489585e;padding:10px 0;margin:8px 0}
+#war-orders p{margin:4px 0 8px}
+#war-orders .cost{color:#f4dba9;margin-top:2px}
+#war-orders small{display:block;color:#d0e0db;font-size:14px;margin-top:5px}
+#ui #war-orders button{
+  cursor:pointer;pointer-events:auto;background:linear-gradient(#245653,#153937);color:#fff2d7;
+  padding:8px 3px;min-height:42px;border:1px solid #cdad6e;border-radius:5px;font:600 16px/1.25 Rajdhani,sans-serif;
+  letter-spacing:0;text-transform:none;box-shadow:none;text-align:center;white-space:normal
+}
+#ui #war-orders header button{background:transparent;font:24px/1 Georgia,serif;border:0;padding:3px;min-width:40px;min-height:36px}
+#ui #war-orders .posts button{flex:1;min-width:0}
+#war-orders .posts span{display:block}
+#war-orders button span{font-size:14px;color:#aff4d6}
+#ui #war-orders :is(.defend,.repair){width:100%;padding:8px 10px;text-align:left}
+#ui #war-orders .repair{margin-top:6px;text-align:center}
+#war-orders .defend span{float:right}
+#ui #war-orders button:disabled{opacity:1;background:#122731;border-color:#41575c;color:#aec2c4;cursor:default}
+#ui #war-orders button:disabled span{color:#ccd7d8}
+#ui #war-orders button:is(:hover,:focus-visible):enabled{outline:2px solid #f1d293;background:#2a6662}
+@media(max-width:395px),(max-height:450px){
+ #ui #war-orders{font-size:14px;padding:8px 10px}
+ #war-orders h2{font-size:20px}
+ #ui #war-orders button{font-size:14px;padding:5px 2px}
+ #ui #war-orders :is(span,small){font-size:12px}
+ #war-orders section{padding:4px 0;margin:4px 0}
+ #war-orders p{margin:1px 0 5px}
+}
+
+#war-orders section::before, #war-orders .defend::before {
+ content:"";float:left;width:46px;height:46px;margin:0 10px 3px 0;
+ border:1px solid #caa675;border-radius:5px;
+ background:url('assets/menu/briarford-captains.webp') 66.666667% 100% / 400% 400%
+}
+#war-orders .defend::before{background-position:100% 100%}
+#war-orders .posts{clear:both}
+@media(max-height:400px),(max-width:400px){
+ #war-orders section::before,#war-orders .defend::before{width:32px;height:32px;margin-right:6px}
+}

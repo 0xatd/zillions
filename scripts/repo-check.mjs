@@ -131,7 +131,7 @@ assert.ok(!online.includes('sendLobbyChat'), 'signed-in lobby chat must not use 
 assert.ok(online.includes("from('lobby_chat')"), 'online lobby must read/write Supabase lobby_chat');
 assert.ok(online.includes("from('friendships')"), 'online lobby must read/write Supabase friendships');
 const ui = read('src/ui.js') + '\n' + read('src/shell-markup.js');
-assert.ok(ui.includes('id="gamechat"'), 'UI must expose in-game team chat');
+assert.ok(ui.includes('id="gamechat"'), 'UI must expose match chat');
 assert.ok(ui.includes('id="l-friends"'), 'UI must expose friends list');
 assert.ok(ui.includes('roomRoster'), 'setup room UI must render a real player roster');
 assert.ok(ui.includes('START ROOM'), 'setup room UI must make the host launch action explicit');

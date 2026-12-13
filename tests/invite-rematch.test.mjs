@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { clearGuestReady, publicShareLobby, createLobby, markStarted, seatGuest } from '../src/share-link.js';
+import { clearGuestReady, clearShareLocation, publicShareLobby, createLobby, markStarted, seatGuest, shareClientMatch } from '../src/share-link.js';
 
 const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 function fixture(role) {
   const storage = new Map();
   const state = { reloads: 0, stopped: 0, storage };
-  const deps = { clearGuestReady, publicShareLobby, location: { reload() { state.reloads++; } },
+  const deps = { clearGuestReady, clearShareLocation, publicShareLobby, shareClientMatch, location: { reload() { state.reloads++; } },
     localStorage: { setItem(k, v) { storage.set(k, v); } }, sessionStorage: { setItem(k, v) { storage.set(k, v); } } };
   const methods = source.slice(source.indexOf('  _canInviteRematch('), source.indexOf('  _canRematchSiege('));
   const receive = source.slice(source.indexOf('  _onShareLobby('), source.indexOf('  async _acceptShareGuest('));
@@ -121,8 +121,9 @@ test('a replayed join and Ready from a finished match cannot reclaim or approve 
   const joins = [];
   app._acceptShareGuest = msg => joins.push(msg.session);
   const sourceBody = source.slice(source.indexOf('  _onShareMessage('), source.indexOf('  _onShareLobby('));
-  const receive = new Function('return ({' + sourceBody + '})._onShareMessage')();
-  const old = { from: '22222222', session: 'old' };
+  const receive = new Function('shareClientMatch', 'return ({' + sourceBody + '})._onShareMessage')(shareClientMatch);
+  const { protocolVersion, clientVersion } = app._shareLobby;
+  const old = { from: '22222222', session: 'old', protocolVersion, clientVersion };
   receive.call(app, { ...old, t: 'join' });
   receive.call(app, { ...old, t: 'ready', ready: true });
   assert.equal(app._shareLobby.seats[1].ready, false);

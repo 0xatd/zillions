@@ -1,3 +1,4 @@
+import { fieldKit } from './conquest-kits.js';
 import { conquestRoster } from './conquest.js';
 
 export const SIDE_NAMES = ['West', 'East'];
@@ -5,29 +6,50 @@ export const SIDE_NAMES = ['West', 'East'];
 // Shared presentation data for the opening, command strip and battle report.
 // These titles describe the existing kits. Stable hero keys still travel on the wire.
 const roles = {
-  sniper: [0, 'Ranger', 'Slow a group, then pick off a rival from behind your line.'],
+  sniper: [0, 'Ranger', 'Aim Thorn Rain, then slip out of reach with Windstep at level 2.'],
   draco: [3, 'Marshal', 'Summon help for a weak flank and travel to a friendly foothold.'],
   tiger: [1, 'Rift mage', 'Pull enemies together and strike the whole group.'],
   aaron: [3, 'Warden', 'Mend your allies and call guardians into the fight.'],
   tynor: [0, 'Hunter', 'Mark a target and burst it down before it escapes.'],
-  nightshed: [1, 'Oracle', 'Mark your prey and reposition to break their line.'],
+  nightshed: [1, 'Oracle', 'Spend essence on a burst of damage or nourish allies with Soulbloom.'],
   lina: [1, 'Pyromancer', 'Catch a group in flame and finish a single rival.'],
   sven: [2, 'Knight', 'Stun the front line and cleave nearby enemies.'],
   axe: [2, 'Berserker', 'Draw the enemy in and finish wounded targets.'],
-  turtle: [2, 'Sentinel', 'Stand between your allies and an enemy rush.'],
-  john: [2, 'Champion', 'Catch a crowd in your brew to stagger and slow them.'],
+  turtle: [2, 'Sentinel', 'Rush to an ally and protect the group with Bastion.'],
+  john: [2, 'Champion', 'Stagger the enemy with your brew and heal your allies with mist.'],
   alexander: [0, 'Sharpshooter', 'Keep your distance to hit harder.'],
-  scott: [2, 'Vanguard', 'Get close and stun a group with your hammer.'],
-  danny: [0, 'Skirmisher', 'Cut through rivals unseen. End the Weave to capture.'],
+  scott: [2, 'Vanguard', 'Leap into a crowd and stun it with Earthfall.'],
+  danny: [0, 'Skirmisher', 'Slip through rivals unseen. Cast Nightthorn to reveal yourself and capture.'],
 };
+// The first fourteen portraits in the 4×4 atlas belong to the captains.
+const portraits = [
+  'sniper', 'alexander', 'danny', 'tynor',
+  'tiger', 'lina', 'nightshed', 'draco',
+  'aaron', 'john', 'scott', 'turtle',
+  'sven', 'axe',
+];
 export function battleRole(key) {
   const [tile, role, advice] = roles[key] || roles.turtle;
-  return { tile, role, advice, position: (tile % 2 ? '100%' : '0%') + ' ' + (tile > 1 ? '100%' : '0%') };
+  const index = portraits.indexOf(key in roles ? key : 'turtle');
+  const position = (index % 4) * 100 / 3 + '% ' + Math.floor(index / 4) * 100 / 3 + '%';
+  return { tile, role, advice, position };
 }
 
-// Human seats retain their network index. Vacancies become bots only at launch.
-export function fieldTeam(humans, difficulty) {
-  return conquestRoster(humans, null, difficulty);
+// Normal rooms fill in joining order. A private opposing pair keeps the
+// same four field seats, with one equally skilled reserve on each side.
+export function fieldTeam(humans, difficulty, opponents = false) {
+  if (!opponents) return conquestRoster(humans, null, difficulty);
+  const team = conquestRoster([humans[0], null, humans[1]], null, difficulty);
+  team[1].computer = team[3].computer;
+  return team;
+}
+
+// Transport indices stay dense and never include computer partners. Map
+// them through the frozen lineup, including after snapshot restoration.
+export function guestPlayer(index, field) {
+  if (!field) return index + 1;
+  let peer = 0;
+  return field.findIndex((entry, i) => i > 0 && entry.human && peer++ === index);
 }
 
 // Keep ability keys, ranks and cooldowns intact for saves and command playback.
@@ -56,15 +78,15 @@ const fieldText = {
   'Kickback Charge': 'Leap back and blast the area in front of you to regain your range.',
   'Relief Column': 'Call scouts to visible open ground. Defend holds them there. Push sends them down the lane.',
   'Fracture Rounds': 'Hits mark enemies for 6, 8 or 10 seconds. Change distance before using Faultline for a stronger burst.',
-  'The Weave': 'Slip from sight and cut through enemies. You cannot capture a post while hidden.',
+  'The Weave': 'Slip through enemies with attack-move, cutting each once. You cannot capture a post while hidden.',
   'Last Stand': 'Raise your armor and reflect attacks. Nearby guards and soldiers turn to face you.',
   'Last Call': 'Burst a keg into the crowd. Enemies standing in the puddle stagger and slow.',
 };
 export function bannerHero(hero) {
   const rename = a => a && (names[a.name] || fieldText[a.name])
     ? { ...a, name: names[a.name] || a.name, desc: fieldText[a.name] || a.desc } : a;
-  return { ...hero, name: bannerName(hero), tagline: battleRole(hero.key).advice,
-    ability: rename(hero.ability), abilities: hero.abilities?.map(rename), passives: hero.passives?.map(rename) };
+  return fieldKit({ ...hero, name: bannerName(hero), tagline: battleRole(hero.key).advice,
+    ability: rename(hero.ability), abilities: hero.abilities?.map(rename), passives: hero.passives?.map(rename) });
 }
 
 // Join order and WebRTC handshake order can differ. Only reorder before the

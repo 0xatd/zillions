@@ -46,7 +46,7 @@ try {
     window.refresh = () => a.ui.update(a.game, 0, { canOrder: true, canClaim: !a.paused && a.ui.overlayHidden() });
   });
   const shot = async name => { if (out) await page.screenshot({ path: out + '/call-' + name + '.jpg' }); };
-  const calls = () => page.evaluate(() => __app.game.inputLog.map(([, command]) => command).filter(c => c.t === 'rally'));
+  const calls = () => page.evaluate(() => __app.game.inputLog.map(([, command]) => command).filter(c => c.t === 'callPost'));
   const heroOrders = () => page.evaluate(() => __app.game.inputLog.filter(([, c]) => ['uorder', 'horder'].includes(c.t)).length);
   const call = page.locator('#ask-ally');
   const armed = () => call.getAttribute('aria-pressed');

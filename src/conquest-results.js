@@ -1,6 +1,8 @@
 import { DIFFICULTY, HEROES } from './config.js';
 import { formatTime } from './utils.js';
 import { bannerName, battleRole, SIDE_NAMES } from './briarford.js';
+import { nextRivals } from './conquest-rivals.js';
+import { POSTS } from './lane-conquest.js';
 import { castleSideResult } from './castle-relations.js';
 
 // The game-level win flag belongs to seat zero. A guest may be defending
@@ -17,6 +19,10 @@ export function conquestReport(game, seat) {
     name: SIDE_NAMES[team],
     captures: game.conquest.captures[team],
     reinforcements: game.conquest.reinforcements[team],
+    standards: game.conquest.orders?.standards[team] || 0,
+    damage: Math.round(game.conquest.orders?.damage[team] || 0),
+    reserves: game.conquest.orders?.reserves[team] || 0,
+    bestWave: game.conquest.orders?.bestWave?.[team],
     members: game.heroes.flatMap((hero, index) => {
       if (sides[index] !== team) return [];
       const difficulty = DIFFICULTY[game.computerSeats[index]];
@@ -35,19 +41,26 @@ export function conquestReport(game, seat) {
   };
 }
 
-export function conquestResultsHtml(game, seat, options, escape) {
-  const { teams, watching, won, draw, headline, outcome } = conquestReport(game, seat);
-  const { invite, rematch, career, seedRun } = watching ? {} : options;
-  return `<div class="panel endpanel conquest-results ${draw ? 'draw' : watching ? 'watching' : won ? 'win' : 'lose'}">
-    <p class="result-map">Briarford · 2 vs 2 · ${formatTime(game.time)}</p>
-    <h1>${headline}</h1>
-    <p class="conquest-outcome">${outcome}${highlightLine(career?.highlight,escape)}</p>
-    <table class="conquest-score" aria-label="Battle report">
+function orderReport(team) {
+  const lines = [];
+  if (team.standards) lines.push(team.standards + (team.standards === 1 ? ' banner wave' : ' banner waves')
+    + ' dealt ' + team.damage + ' Keep damage');
+  if (team.reserves) lines.push(team.reserves + (team.reserves === 1 ? ' reserve call' : ' reserve calls'));
+  const wave = team.bestWave, post = POSTS[wave?.site];
+  if (post && wave.damage > 0 && team.standards > 1)
+    lines.push('Biggest push · ' + post.name + ' at ' + formatTime(wave.sent) + ' dealt ' + Math.round(wave.damage));
+  return lines.length ? '<small class="war-record">' + lines.join(' · ') + '</small>' : '';
+}
+
+// Position, health, cooldowns and non-public purchases stay off the live board.
+export function scoreTable(teams, watching, escape, live = false) {
+  return `<table class="conquest-score" aria-label="Battle report">
       <thead><tr><th scope="col">Hero</th><th scope="col">Kills</th><th scope="col">Deaths</th><th scope="col">Assists</th></tr></thead>
       ${teams.map((team, i) => `<tbody>
         <tr class="conquest-side"><th colspan="4" scope="rowgroup">
           <span>${team.name}${watching ? '' : i ? ' · Rivals' : ' · Your team'}</span>
           <span>${team.captures} ${team.captures === 1 ? 'capture' : 'captures'} · ${team.reinforcements} troops from posts</span>
+          ${live ? '' : orderReport(team)}
         </th></tr>
         ${team.members.map(member => `<tr class="conquest-player">
           <th scope="row"><span class="hero-medallion" aria-hidden="true" style="background-position:${battleRole(member.key).position}"></span>
@@ -55,12 +68,25 @@ export function conquestResultsHtml(game, seat, options, escape) {
           <td>${member.kills}</td><td>${member.deaths}</td><td>${member.assists}</td>
         </tr>`).join('')}
       </tbody>`).join('')}
-    </table>
+    </table>`;
+}
+
+export function conquestResultsHtml(game, seat, options, escape) {
+  const { teams, watching, won, draw, headline, outcome } = conquestReport(game, seat);
+  const { invite, rematch, career, seedRun } = watching ? {} : options;
+  const rivals = rematch && nextRivals(game);
+  const pair = rivals && rivals.slice(2).map(entry=>escape(bannerName(HEROES[entry.k]).split(' ')[0])).join(' &amp; ');
+  return `<div class="panel endpanel conquest-results ${draw ? 'draw' : watching ? 'watching' : won ? 'win' : 'lose'}">
+    <p class="result-map">Briarford · 2 vs 2 · ${formatTime(game.time)}</p>
+    <h1>${headline}</h1>
+    <p class="conquest-outcome">${outcome}${highlightLine(career?.highlight,escape)}</p>
+    ${scoreTable(teams, watching, escape)}
     ${invite ? '<p class="conquest-again">' + (invite === 'host' ? 'Reopen this room and wait for your friends to ready up.' : 'Play again to rejoin when the host reopens this room.') + '</p>' : ''}
     ${seedRun ? '<p class="conquest-again">Practice only. This seed run does not change your record.</p>' : ''}
     <div class="endactions">
       ${invite ? '<button class="startbtn primary" id="b-invite-rematch" type="button">Play again</button>' : ''}
       ${rematch ? `<button class="startbtn primary" id="b-siege-rematch" type="button">Play again</button>
+        ${pair ? `<button class="startbtn" type="button" id="b-new-rivals" title="Play with the same ally and difficulty against new rivals">Face ${pair}</button>` : ''}
         <button class="startbtn" type="button" id="b-conquest-invite">Invite friends</button>` : ''}
       ${!watching && Array.isArray(game.inputLog) ? '<button class="startbtn" id="b-share-replay" type="button">Share replay</button>' : ''}
       <button class="startbtn" id="b-restart" type="button">Back to title</button>

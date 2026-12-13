@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Game} from '../src/game.js';
 import {TerrainField} from '../src/terrain.js';
-import {levelById,SIM_DT} from '../src/config.js';
+import {guestPlayer,fieldTeam} from '../src/briarford.js';
+import {withGuestRecording,buildShareReplay,replayShare} from '../src/share-replay.js';
+import {levelById,SIM_DT,CONQUEST_ID} from '../src/config.js';
 import {stateHash} from '../src/lockstep-hash.js';
+import {hostWindowCommands} from '../src/multiplayer-windows.js';
 import {adaptiveWindowTarget,consecutiveWindowCount,hasConsecutiveWindowBuffer,rememberWindow} from '../src/multiplayer-pacing.js';
 
 // Execute the production App methods with transport/renderer boundaries
@@ -18,7 +21,7 @@ class Peer {
  send(packet){this.sent.push(structuredClone(packet));this.deliver?.(structuredClone(packet));}
  destroy(){this.open=false;this.onClose?.();}
 }
-const deps={NetSession:Peer,RoomRelay:Peer,setInterval:()=>0,SIM_DT,NET_STEP:2,NET_REDUNDANCY:4,NET_HISTORY:64,NET_SPECTATOR_BUFFER:1024,NET_PACE_SLOW:.94,NET_PACE_FAST:1.06,performance:{now:()=>clock},setTimeout:()=>0,clearTimeout:()=>{},adaptiveWindowTarget,consecutiveWindowCount,hasConsecutiveWindowBuffer,rememberWindow};
+const deps={hostWindowCommands,guestPlayer,withGuestRecording,NetSession:Peer,RoomRelay:Peer,setInterval:()=>0,SIM_DT,NET_STEP:2,NET_REDUNDANCY:4,NET_HISTORY:64,NET_SPECTATOR_BUFFER:1024,NET_PACE_SLOW:.94,NET_PACE_FAST:1.06,performance:{now:()=>clock},setTimeout:()=>0,clearTimeout:()=>{},adaptiveWindowTarget,consecutiveWindowCount,hasConsecutiveWindowBuffer,rememberWindow};
 function method(name){
  const start=source.search(new RegExp(`^  (?:async )?${name}\\(`,'m'));assert.ok(start>=0,`method ${name} exists`);
  const rest=source.slice(start+1),next=rest.search(/\n  (?:async )?[A-Za-z_]\w*\(/);
@@ -36,6 +39,33 @@ function app(role,g=game()){
 }
 function step(a,windows=1){for(let i=0;i<windows;i++){a.acc=SIM_DT*2+.000001;a._netClockLast=clock;a._advanceNetSim();}}
 async function connect(host){await host._acceptSpectator({from:'qa-watcher',name:'QA'});const p=host.onlinePending.get('qa-watcher');p.open=true;p.onOpen();return p;}
+
+test('the Conquest host sends, records and recovers the same ordered input window', () => {
+  const level = levelById(CONQUEST_ID);
+  const roster = fieldTeam(['sniper', 'sven'], 'normal', true);
+  const game = new Game(new TerrainField(level.seed, level.theme, level), 'normal',
+    roster, null, level.id, 'campaign', { rngSeed: 911 });
+  game.inputLog = [];
+  const host = app('host', game);
+  const guests = [], watchers = [];
+  host._broadcastFast = packet => guests.push(packet);
+  host._broadcastSpectators = packet => watchers.push(packet);
+  host.guestCmdQueues = [[]];
+  for (let w = 0; w < 4; w++) {
+    host.issue({ t: 'hhalt', p: 0, k: 'stop' });
+    host.guestCmdQueues[0].push({ t: 'hhalt', p: 2, k: 'hold' });
+    step(host);
+    const sent = guests[w].c;
+    assert.deepEqual(sent.map(c => c.p), w % 2 ? [2, 0] : [0, 2]);
+    assert.deepEqual(host.guestCmdQueues, [[]]);
+    assert.deepEqual(host.outbox, []);
+    assert.deepEqual(sent, watchers[w].c);
+    assert.deepEqual(sent, host._windowHistory.get(w));
+    assert.deepEqual(sent, game.inputLog.filter(([step]) => step === w * 2).map(([, cmd]) => cmd));
+    if (w) assert.deepEqual(guests[w].p.at(-1), [w - 1, guests[w - 1].c]);
+  }
+  assert.equal(replayShare(buildShareReplay(game)).status, 'verified');
+});
 
 test('Watch receives a boundary snapshot then all buffered/live command windows without a player seat',async()=>{
  const host=app('host');host.simFrame=1;const peer=await connect(host);
@@ -88,6 +118,38 @@ test('guest pacing preserves jitter behavior and counts only consecutive windows
     guest._advanceNetSim();
     const advanced = guest.simFrame + guest.acc / SIM_DT;
     assert.ok(Math.abs(advanced - rate) < 1e-6, `${windows} banked windows step at ${rate}x, got ${advanced}`);
+  }
+});
+
+test('a short final buffer drains after jitter grace without skipping missing windows or overshooting the result', () => {
+  for (const role of ['guest','spectator']) {
+    const commands=[], requests=[];
+    let hp=80;
+    const game={
+      over:false, exec(c){ commands.push(c.id); },
+      update(){ hp-=20; if (!hp) this.over=true; },
+    };
+    const client=app(role,game);
+    client._recoveryId=method('_recoveryId');
+    Object.assign(client,{net:{send:m=>requests.push(m)},simFrame:7040,netPrimed:false,netBufferTarget:3});
+    client.inbox.set(3520,[{id:1}]);
+    client.inbox.set(3522,[{id:3}]); // future traffic cannot fill the hole at 3521
+    clock+=100;
+    client._advanceNetSim();
+    assert.equal(hp,80,'still buffering during ordinary jitter');
+    clock+=2000;
+    client._advanceNetSim();
+    assert.equal(client.simFrame,7042,'execute only the available input');
+    assert.equal(hp,40);
+    assert.ok(requests.some(m=>m.t==='needWindow' && m.w===3521));
+    client.inbox.set(3521,[{id:2}]);
+    clock+=100;
+    client._advanceNetSim();
+    clock+=2000;
+    client._advanceNetSim();
+    assert.equal(client.simFrame,7044);
+    assert.equal(hp,0);
+    assert.deepEqual(commands,[1,2]);
   }
 });
 
@@ -186,4 +248,56 @@ test('A public room reports the final seat on disconnect and ignores an obsolete
   peer.destroy();
   assert.equal(messages.length, 1);
   assert.equal(host.startReadyGuests.size, 3);
+
+  // Restore the occupant of P4 through the real public relay handshake.
+  const level = levelById(CONQUEST_ID);
+  const roster = fieldTeam(['sniper','john','tiger','sven'],'normal');
+  const game = new Game(new TerrainField(level.seed,level.theme,level),'normal',
+    roster,null,level.id,'campaign',{rngSeed:3451});
+  game.inputLog = [];
+  game.exec({t:'horder',p:3,k:'attack',x:40,z:40.5});
+  for (let i=0;i<90;i++) game.update(SIM_DT);
+  Object.assign(host,{game,simFrame:game.steps,_guestPlayer:method('_guestPlayer'),_sharedMatchFields:()=>({})});
+  host.peers[2] = peer;
+  await host._onKnock({from:'c'});
+  const link=host.onlinePending.get('c');
+  await link.onOpen();
+  assert.equal(host.startReadyGuests.size,3,'replacing the relay must not fire a second disconnect');
+  const [packet]=link.sent;
+  assert.equal(packet.you,3);
+  assert.equal(packet.awaitStart,true);
+  assert.equal(packet.frame,90);
+  assert.deepEqual(packet.recording,game.inputLog);
+  const copy = new Game(new TerrainField(level.seed,level.theme,level),'normal',
+    roster,packet.snap,level.id,'campaign',{rngSeed:3451});
+  copy.inputLog=packet.recording;
+  assert.equal(stateHash(copy),stateHash(game));
+  assert.equal(replayShare(buildShareReplay(copy)).status,'verified');
+});
+
+for (const delay of [450, 750, 1000]) test(`guest drains batched heartbeats after ${delay}ms renders`, () => {
+  const inputs = [];
+  const guest = app('guest', { exec(c){inputs.push(c.w);}, update(){} });
+  guest.net = { send(){} };
+  guest.netBufferTarget = 3;
+  guest._stateHash = () => guest.simFrame;
+  // Thirty-three seconds of history, then the host sends 15 windows/s.
+  // Slow draws group worker heartbeats, even on the same wall clock tick.
+  let sent = 0;
+  for (let batch = 1; batch * delay <= 90000; batch++) {
+    const target = 496 + Math.floor(batch * delay / 1000 * 15);
+    while (sent < target) {
+      guest.inbox.set(sent,[{w:sent}]);
+      sent++;
+    }
+    clock += delay;
+    for (let pump = 0; pump < Math.floor(delay / 67); pump++) {
+      const previous = guest.simFrame;
+      guest._advanceNetSim();
+      assert.ok(guest.simFrame - previous <= 10);
+    }
+  }
+  const gap = sent * 2 - guest.simFrame;
+  assert.ok(gap >= 0 && gap <= 45, `a delayed guest is still ${gap} ticks behind`);
+  assert.deepEqual(inputs,Array.from({length:Math.ceil(guest.simFrame/2)},(_,i)=>i));
 });

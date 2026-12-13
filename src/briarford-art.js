@@ -1,6 +1,9 @@
 import * as THREE from 'three';
+import { courtyards, groundContact } from './briarford-ground.js';
+import { fieldCondition } from './field-combat-art.js';
 import { bannerInk } from './conquest-hud.js';
 import { battleRole, SIDE_NAMES } from './briarford.js';
+import { ARMOR_DISTANCE, ESCORT_DISTANCE } from './field-orders.js';
 import { CAPTURE_SECONDS } from './conquest.js';
 
 const gold = 0xffc750, brass = 0xb37736, slate = 0x243243, oak = 0x73442e;
@@ -108,6 +111,73 @@ export function briarfordBuilding(b, foe) {
   return finish();
 }
 
+// Small details disappear first at low quality. Give the moving hands
+// distinct profiles as well as color, baked into the two existing arms.
+function fieldRelic(hand, key, cloth, glow) {
+  const { round, box, jewel } = hand;
+  round(oak,0,-.16,.36,.055,.055,1.65,6);
+  round(gold,0,.51,.36,.126,.08,.17,6);
+  switch (key) {
+    case 'draco':
+      box(gold,.14,.72,.36,.72,.07,.08);
+      box(cloth,.26,.41,.36,.42,.57,.081);
+      box(gold,.26,.22,.36,.44,.067,.087);
+      jewel(glow,0,.86,.36,.153);
+      break;
+    case 'nightshed':
+      for (const sign of [-1,1]) box(0xa4f78d,sign*.14,.69,.36,.094,.456,.089,0,0,-sign*.58);
+      jewel(0x4df8c2,0,.857,.36,.161,.29);
+      break;
+    case 'lina':
+      round(gold,0,.58,.36,.225,.08,.179,7);
+      jewel(0xff7320,0,.813,.36,.216,.417);
+      jewel(0xffed95,.04,.752,.531,.117,.235);
+      break;
+    case 'aaron':
+      for (let i=0; i<3; i++) box(gold,0,.78,.36,.099,.657,.089,0,0,i*Math.PI/3);
+      jewel(ivory,0,.78,.36,.19);
+      break;
+    default:
+      round(gold,0,.615,.36,.236,.1,.14);
+      jewel(0xc392ff,0,.867,.36,.237,.288);
+      round(ivory,0,.866,.36,.25,.25,.049);
+  }
+}
+
+function heavyHands(hand, key, left, cloth, trim, glow) {
+  const { round, box, jewel } = hand;
+  if (key === 'scott') {
+    box(slate,0,-.295,.398,.43,.468,.59);
+    for (const z of [.23,.56]) box(brass,0,-.29,z,.482,.516,.123);
+    box(glow,0,-.28,.712,.241,.256,.073);
+  } else if (key === 'john') {
+    const size = left ? .158 : .264;
+    round(oak,0,-.207,.455,size,size,size*2.95);
+    for (const sign of [-1,1]) round(gold,0,-.207+sign*size,.455,size+.02,size+.02,.078);
+    if (left) jewel(ivory,0,.01,.455,.177,.09);
+  } else if (key === 'axe') {
+    if (left) return;
+    round(oak,0,-.077,.37,.062,.063,1.32,5);
+    for (const sign of [-1,1]) {
+      box(slate,sign*.17,.371,.37,.32,.225,.16,0,0,sign*.25);
+      box(silver,sign*.302,.411,.37,.167,.471,.106,0,0,-sign*.23);
+    }
+    jewel(gold,0,.41,.46,.117);
+  } else if (left) {
+    const size = key==='turtle' ? 1.39 : 1;
+    box(trim,-.04,-.3,.43,.57*size,.77*size,.15);
+    box(cloth,-.04,-.3,.53,.44*size,.64*size,.06);
+    if (key==='turtle') {
+      for (const side of [-1,1]) box(gold,-.04+side*.318,-.3,.55,.06,1,.058);
+    }
+    jewel(gold,-.04,-.3,.6,.16*size,.25*size);
+  } else {
+    box(gold,0,-.2,.41,.46,.09,.14);
+    jewel(silver,0,.18,.52,.136,key==='sven' ? .77 : .57);
+    if (key==='sven') jewel(glow,0,.18,.648,.06,.64);
+  }
+}
+
 export function briarfordUnit(u, foe) {
   const node = new THREE.Group(), limbs = {};
   const [cloth, trim, glow] = livery(foe);
@@ -126,22 +196,13 @@ export function briarfordUnit(u, foe) {
     hand.box(slate,0,-.34,.25,.21,.16,.22);
     hand.round(heavy ? silver : cloth,0,-.017,0,.15,.23,.24,6);
     hand.round(hero ? gold : stone,0,-.124,0,.24,.24,.055,6);
-    if (s < 0 && heavy) {
-      hand.box(trim,-.04,-.3,.43,.57,.77,.15);
-      hand.box(cloth,-.04,-.3,.53,.44,.64,.06);
-      hand.jewel(gold,-.04,-.3,.6,.16,.25);
-    }
-    if (s > 0) {
-      if (mage || marshal) {
-        hand.round(oak,0,-.16,.36,.055,.055,1.65,6);
-        hand.jewel(gold,0,.69,.36,.24,.32);
-        hand.jewel(mage ? 0xd7a2ff : glow,0,.86,.36,.16,.26);
-      } else if (heavy) {
-        hand.box(gold,0,-.2,.41,.46,.09,.14);
-        hand.jewel(silver,0,.18,.52,.136,.57);
-      } else {
-        for (const i of [-1,1]) hand.box(gold,0,-.31+i*.38,.47,.09,.87,.13,-i*.51);
-        hand.box(ivory,0,-.31,.254,.018,1.48,.018);
+    if (heavy) heavyHands(hand, hero ? u.key : null, s < 0, cloth, trim, glow);
+    else if (s > 0) {
+      if (mage || marshal) fieldRelic(hand,u.key,cloth,glow);
+      else {
+        const color = u.key==='danny' ? 0xb6b1ef : u.key==='tynor' ? 0x83e1c0 : gold;
+        for (const i of [-1,1]) hand.box(color,i*.12,-.31+i*.348,.47,.09,.85,.13,-i*.51,0,-.29);
+        hand.box(ivory,0,-.31,.254,.024,1.42,.024,0,0,-.29);
       }
     }
     const arm = hand.finish(), leg = foot.finish(), suffix = s < 0 ? 'L' : 'R';
@@ -165,15 +226,32 @@ export function briarfordUnit(u, foe) {
     round(silver,0,1.66,0,.165,.36,.346);
     round(hero ? gold : cloth,0,1.528,0,.35,.375,.074);
     box(silver,0,1.43,.343,.055,.21,.04);
-    if (hero) box(cloth,0,1.903,-.126,.123,.294,.626,-.25);
+    if (u.key === 'john') {
+      round(oak,0,1.697,0,.511,.515,.084,9);
+      round(trim,0,1.816,0,.212,.343,.21,9);
+      jewel(oak,0,1.234,.361,.23,.344);
+    } else if (u.key === 'axe') {
+      round(0x672c23,0,1.78,-.033,.22,.36,.301);
+      jewel(0xb74d29,0,1.228,.314,.254,.352);
+    } else if (u.key === 'scott') {
+      box(brass,0,1.721,0,.625,.38,.671);
+      box(slate,0,1.867,0,.676,.135,.69);
+      box(glow,0,1.941,0,.344,.039,.38);
+    } else if (hero) box(cloth,0,1.903,-.126,.123,.294,.626,-.25);
   } else if (marshal) {
     round(ivory,0,1.64,-.085,.208,.341,.321);
     jewel(ivory,0,1.27,.29,.216,.34);
     for (let i=-1; i<=1; i++) jewel(gold,i*.244,1.72,.202,.095,.218);
   } else {
     round(trim,0,1.444,-.11,.37,.414,.498);
-    round(cloth,0,1.769,0,.07,.446,.409);
-    if (mage) {
+    round(u.key === 'danny' ? 0x4c3b70 : cloth,0,1.769,0,.07,.446,.409);
+    if (u.key === 'lina') {
+      round(gold,0,1.656,0,.432,.422,.128);
+      jewel(0xff883d,0,1.968,-.151,.366,.47);
+    } else if (u.key === 'nightshed') {
+      jewel(0x91e585,0,1.894,-.134,.184,.362);
+      jewel(gold,0,1.625,.376,.103,.162);
+    } else if (mage) {
       round(brass,0,1.617,0,.62,.61,.08);
       round(trim,0,1.939,0,.055,.443,.64);
       jewel(glow,0,2.29,0,.1);
@@ -319,7 +397,7 @@ export function syncBriarford(app, t) {
   const { sites } = app.game.conquest, team = app.myPlayer >> 1;
   if (!app.fieldArt) {
     const root = new THREE.Group(), posts = sites.map(site => makeStandard(site, app.map));
-    root.add(verge(app.map), ...posts.map(post => post.group));
+    root.add(courtyards(app.map), verge(app.map), ...posts.map(post => post.group));
     app.scene.add(root);
     app.fieldArt = {root, posts};
   }
@@ -338,12 +416,64 @@ export function syncBriarford(app, t) {
   }
 }
 
+// Reuse these meshes on the next purchase. The field owns their lifetime.
+function movingStandard(foe) {
+  const { box, jewel, finish } = sculpt(), [cloth, shade, light] = livery(foe);
+  box(oak,0,1.46,0,.085,2.76,.085);
+  box(gold,0,2.77,0,1.45,.08,.09);
+  jewel(light,0,2.96,0,.17,.25);
+  box(shade,0,2.23,0,1.11,1.05,.08);
+  box(cloth,0,2.38,0,.94,.78,.1);
+  for (const dir of [-1,1]) {
+    box(gold,dir*.265,1.92,0,.64,.09,.11,0,0,-dir*.52);
+    box(gold,dir*.52,2.36,0,.05,.78,.12);
+  }
+  jewel(ivory,0,2.4,0,.23,.31);
+  const pole = finish(), group = new THREE.Group();
+  const aura = ring(ARMOR_DISTANCE,.11,.11), range = ring(ESCORT_DISTANCE,.055,.09);
+  range.material.color.setHex(0xffda80);
+  range.material.opacity = .48;
+  aura.material.color.setHex(light);
+  group.add(pole, aura, range);
+  return {group, pole, aura, range};
+}
+
+export function showStandards(app, canSee) {
+  const {game,fieldArt:field,map} = app, team = app.myPlayer >> 1;
+  const flags = field.flags ??= new Map();
+  for (const flag of flags.values()) flag.group.visible = false;
+  if (game.over) return;
+  for (const wave of game.conquest.orders?.waves || []) {
+    if (game.time >= wave.until) continue;
+    const bearer = game.units.find(u => u.id === wave.ids[0] && !u.dead);
+    const foe = wave.side !== team;
+    if (!bearer || (foe && !canSee(bearer))) continue;
+    // The cooldown starts at purchase. A held wave can still be bearing
+    // a standard when the same commander sends the next one.
+    const slot = flags.get(wave.seat)?.group.visible ? wave.seat + game.heroes.length : wave.seat;
+    let flag = flags.get(slot);
+    if (!flag) {
+      flag = movingStandard(foe);
+      flags.set(slot, flag);
+      field.root.add(flag.group);
+    }
+    const {group, pole, aura, range} = flag;
+    group.visible = true;
+    group.position.set(bearer.x,map.groundY(bearer.x,bearer.z),bearer.z);
+    pole.rotation.y = Math.atan2(app.camera.position.x - bearer.x,app.camera.position.z - bearer.z);
+    aura.visible = wave.escorted;
+    range.visible = !foe && !wave.escorted;
+  }
+}
+
 // Short, screen-space tags live just above each visible hero. Keep these
 // separate from hit testing and drop them with the battlefield on restart.
 export function heroTags(app, canSee) {
   const field = app.fieldArt;
   if (!field) return;
   const { game, camera, map } = app;
+  groundContact(app, canSee);
+  showStandards(app, canSee);
   if (!field.tags) {
     field.point = new THREE.Vector3();
     field.tags = game.heroes.map((hero, seat) => {
@@ -356,21 +486,30 @@ export function heroTags(app, canSee) {
       tag.className = 'hero-standard ' + (mine ? 'self' : ally ? 'ally' : 'enemy');
       tag.setAttribute('aria-hidden','true');
       const label = document.createElement('span'), health = document.createElement('i');
-      tag.append(label,health);
+      const status = document.createElement('small');
+      status.hidden = true;
+      tag.append(status,label,health);
       app.ui.root.append(tag);
-      return { tag, label, health, mine, ally, prefix };
+      return { tag, label, health, status, mine, ally, prefix };
     });
   }
   const occupied = [];
   for (const [index, hero] of game.heroes.entries()) {
-    const { tag, label, health, mine, ally, prefix } = field.tags[index];
+    const { tag, label, health, status, mine, ally, prefix } = field.tags[index];
     if (hero.dead || game.over || (!ally && !canSee(hero))) { tag.hidden = true; continue; }
     const ndc = field.point.set(hero.x, map.groundY(hero.x,hero.z)+app._lift(hero)+3.22,hero.z).project(camera);
     if (Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z)) > 1) { tag.hidden = true; continue; }
     const x = Math.round((1+ndc.x)*innerWidth/2);
     let y = Math.round((1-ndc.y)*innerHeight/2);
-    while (occupied.some(p => Math.abs(p.x-x)<72 && Math.abs(p.y-y)<26)) y -= 26;
-    occupied.push({x,y});
+    const condition = fieldCondition(hero, game.heroes);
+    if (condition !== status.textContent) {
+      status.textContent = condition;
+      status.hidden = !condition;
+      status.classList.toggle('control', /^(Stun|Taunt)/.test(condition));
+    }
+    const height = condition ? 42 : 26;
+    while (occupied.some(p => Math.abs(p.x-x) < 72 && y > p.top && y - height < p.y)) y -= 14;
+    occupied.push({x, y, top:y-height});
     tag.hidden = false;
     tag.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-100%)';
     const title = (mine ? 'YOU' : prefix + hero.def.name.split(' ')[0]) + ' · ' + hero.level;

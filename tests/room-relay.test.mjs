@@ -76,8 +76,40 @@ test('in-game host heartbeats keep the room discoverable without rewriting setup
   assert.equal((await host.findByCode(row.code)).id, row.id);
 });
 
+test('public listings, Join, Rejoin and Watch reject a different build on the same protocol', async () => {
+  const { OnlineLobby, LOBBY_PROTOCOL_VERSION, CLIENT_VERSION, roomCompatibility } = await import('../src/online.js');
+  const { CONQUEST_ID } = await import('../src/config.js');
+  const lobby = new OnlineLobby();
+  lobby.me = { id: id(3) };
+  const row = {
+    id: id(1), code: 'ABC123', host_user_id: id(2), last_seen_at: new Date().toISOString(),
+    room_players: [{ user_id: lobby.me.id, seat: 2 }],
+    metadata: { kind:'custom', level:CONQUEST_ID, mode:'campaign', protocolVersion:LOBBY_PROTOCOL_VERSION },
+  };
+  lobby.sb = { from(table) {
+    assert.equal(table, 'rooms', 'an incompatible listing must not write a seat');
+    return roomLookup(structuredClone(row));
+  } };
+  lobby._joinGameChannel = () => assert.fail('an incompatible watcher must not connect');
+  for (const status of ['open', 'in_game']) {
+    row.status = status;
+    row.metadata.clientVersion = CLIENT_VERSION;
+    const current = await lobby.findByCode(row.code);
+    assert.equal(current.protocol_compatible, true);
+    assert.equal(roomCompatibility({ ...current, client_version:'stale' }).compatible, false);
+    for (const version of ['stale', '', undefined]) {
+      row.metadata.clientVersion = version;
+      const stale = await lobby.findByCode(row.code);
+      assert.equal(stale.protocol_compatible, false);
+      assert.equal(roomCompatibility(stale).compatible, false);
+      await assert.rejects(lobby.joinGame(current), /different game build/);
+      if (status === 'in_game') await assert.rejects(lobby.watchGame(stale), /different game build/);
+    }
+  }
+});
+
 test('a full active room restores only the signed-in guest’s existing seat and hero', async () => {
-  const { OnlineLobby, LOBBY_PROTOCOL_VERSION } = await import('../src/online.js');
+  const { OnlineLobby, LOBBY_PROTOCOL_VERSION, CLIENT_VERSION } = await import('../src/online.js');
   const lobby = new OnlineLobby();
   lobby.me = { id: id(3), name: 'Guest', hero: 'scott' };
   const room = {
@@ -87,7 +119,7 @@ test('a full active room restores only the signed-in guest’s existing seat and
   };
   const row = {
     id: room.id, code: room.join_code, host_user_id: room.host_id, status: room.status,
-    room_players: room._players, metadata: { kind: 'custom', protocolVersion: LOBBY_PROTOCOL_VERSION },
+    room_players: room._players, metadata: { kind: 'custom', protocolVersion: LOBBY_PROTOCOL_VERSION, clientVersion: CLIENT_VERSION },
     last_seen_at: new Date(Date.now() - 90_000).toISOString(),
   };
   const filters = {};

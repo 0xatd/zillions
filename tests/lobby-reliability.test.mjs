@@ -4,7 +4,7 @@ import { roomLaunchReadiness } from '../src/multiplayer-readiness.js';
 import { OnlineLobby } from '../src/online.js';
 import assert from 'node:assert/strict';
 import {
-  committedSetupPatch, desyncRecovery, mergeRefreshedRoom, noteSeatReceipts, publicRoomSetup, roomStartLabel,
+  committedSetupPatch, desyncRecovery, mergeRefreshedRoom, noteSeatReceipts, publicRoomAction, publicRoomSetup, roomStartLabel,
   shareRejoinStep, staleOpenSeatIds, withinRejoinGrace,
 } from '../src/lobby-reliability.js';
 
@@ -175,4 +175,17 @@ test('Public Conquest reopens Ready after team changes, independent of row order
   assert.equal(roomLaunchReadiness(lobby.game,2).ready,false);
   lobby.game._players[1].ready=true;
   assert.equal(roomLaunchReadiness(lobby.game,2).ready,true);
+});
+
+test('public room availability includes valid rejoin seats and excludes stale listings', () => {
+  const open = { status:'open', players:2, max_players:3 };
+  assert.equal(publicRoomAction(open),'Join');
+  assert.equal(publicRoomAction({...open,players:3}),null);
+  assert.equal(publicRoomAction({...open,status:'starting'}),null);
+  assert.equal(publicRoomAction({...open,protocol_compatible:false}),null);
+  const full = { ...open, status:'in_game', players:3 };
+  assert.equal(publicRoomAction(full),null);
+  assert.equal(publicRoomAction({...full,canRejoin:true}),'Rejoin');
+  assert.equal(publicRoomAction({...full,canRejoin:true,protocol_compatible:false}),null);
+  assert.equal(publicRoomAction(null),null);
 });

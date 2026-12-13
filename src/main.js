@@ -10,8 +10,13 @@ import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
 import { relayChat } from './player-comfort.js';
+import { fieldShot, fieldSwing, showStride } from './field-combat-art.js';
+import { syncFieldZones, clearFieldZones } from './field-zones.js';
 import { briarfordBuilding, briarfordUnit, heroTags, syncBriarford } from './briarford-art.js';
-import { conquestZoom, fieldTeam, seatConquestGuests } from './briarford.js';
+import { acceptsUnitOrder, rallyAllowed } from './army-orders.js';
+import { nextRivals } from './conquest-rivals.js';
+import { conquestZoom, fieldTeam, guestPlayer, seatConquestGuests } from './briarford.js';
+import { setBannerAim } from './conquest-hud.js';
 import { calledPost, callGesture, HOLD_TO_CALL_MS, postAt } from './conquest-calls.js';
 import { expansionRadius } from './castle-expansions.js';
 import { clearTynorCues, syncTynorCues } from './tynor-visuals.js';
@@ -66,13 +71,14 @@ import {castleClaimNotes} from './castle-claim.js';
 import { WORLD_PLAY_ENABLED } from './modes.js';
 import {StrategicMap,settleLocalEncounter,reserveLocalEncounter} from './strategic-map.js';
 import { RoomRelay } from './room-relay.js';
-import { HitFeedback } from './hit-feedback.js';
+import { HitFeedback, heroContactPoint } from './hit-feedback.js';
 import {FriendParty,partyCode} from './friend-party.js';
 import {showFriendParty} from './friend-party-ui.js';
 import {visibleInFog} from './fog-of-war.js';
 import {eventHearingGain, hearingGain} from './audio-distance.js';
 import { castBarrier, isQuickCast } from './field-casting.js';
-import { combatTarget, spellOpponents, spellTarget, spellManaCost } from './hero-spells.js';
+import { aimHint, resolveSpellAim } from './field-aim.js';
+import { combatTarget, spellOpponents, spellManaCost } from './hero-spells.js';
 import { heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
 import { chapterLeaderStyle, chapterIdentity, chapterFounder, CHAPTER_LEADERS, leaderAvailable, leaderRecord, recruitmentAllowed } from './chapter.js';
 import { QUICK_DEFAULTS, botOpening, customGameHero, coachAdvance, coachApply, coachComplete, coachPlan, coachStep, firstSiegeRecovery, freshCoach, leaderHeroKey, localRetryHeroes, normalizeQuickSetup, pauseIntent, randomizeQuickSetup, ridePointer, fittedLabel } from './first-run.js';
@@ -107,9 +113,10 @@ import { loadMarineKit, marineKitReady, marineForUnit, setMarineLod, MARINE_FLAG
 import { NetSession } from './net.js';
 import { getSupabaseClient } from './supabase.js';
 import {
-  admitGuest, clearGuestReady, closeLobby, createLobby, hostStillHere, markStarted, parseShareLocation, publicShareLobby,
+  admitGuest, clearGuestReady, clearShareLocation, closeLobby, createLobby, hostStillHere, markStarted, parseShareLocation, publicShareLobby,
   randomShareCode, reapStaleSeats, releaseGuest, seatDisplayName, seatGuest, applyShareReady, shareReadySetup, shareBlockers, shareFailureCopy, shareGuestName, shareHero, shareId, shareLaunchReady, shareMessageId, shareSeatState, shareLobbyPositions,
   shareName, shareRoster, shareStartLabel, shareUrl, SHARE_DISCOVER_MS, SHARE_HEARTBEAT_MS, SHARE_LINK_FALLBACK_MS, touchLobby, touchSeatActivity, withSeatHero,
+  setSeatReady, setShareOpponents, shareClientMatch, shareOpponents,
 } from './share-link.js';
 import { createTabSession } from './tab-session.js';
 import { desyncRecovery, roomStartLabel, shareRejoinStep, withinRejoinGrace } from './lobby-reliability.js';
@@ -130,7 +137,7 @@ import { UnitImpostors, cameraFrustum, sphereVisible, combatSilhouette } from '.
 import { cullInstances, rememberInstances } from './instance-cull.js';
 import { mountPerfHud, perfHudWanted } from './perf-hud.js';
 import { roomConnectionReadiness, roomLaunchReadiness } from './multiplayer-readiness.js';
-import { inboxForMatchStart, matchStartReady } from './multiplayer-windows.js';
+import { hostWindowCommands, inboxForMatchStart, matchStartReady } from './multiplayer-windows.js';
 import { highestUnlockedLevel, roomLevelEligibility } from './multiplayer-eligibility.js';
 import { adaptiveWindowTarget, consecutiveWindowCount, hasConsecutiveWindowBuffer, rememberWindow, stallRecovery } from './multiplayer-pacing.js';
 import { FrameGuard, recoverableRestore } from './runtime-guard.js';
@@ -159,12 +166,13 @@ import {
 } from './daily.js';
 import {
   buildShareReplay, leaderKey, openReplay, playReplayTo, replayIdFromLocation,
-  replayProblem, shareReplayPath,
+  replayProblem, replayViewer, shareReplayPath, withGuestRecording,
 } from './share-replay.js';
 import { discardSolo, finishSolo, localScenario, saveSolo, soloSave } from './local-scenarios.js';
 import { finishConquest, noteConquestMoments } from './conquest-career.js';
 import { seedLineup } from './scenario-journey.js';
 import { scenarioBrief } from './custom-map-catalog.js';
+import { scenarioTargets } from './scenario-orders.js';
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey, screenShakeLevel } from './keybinds.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
@@ -400,6 +408,7 @@ class App {
         }
       },
       onCast: (slot = 0) => this.tryCast(slot),
+      pendingSpell: () => this.pendingAbility,
       onBotOpening: expected => {
         const opening = this._botOpening();
         if (!opening?.action || opening.action !== expected.action || opening.plot !== expected.plot) return;
@@ -431,13 +440,20 @@ class App {
       onSelectHero: (opts) => this._onSelectHero(opts),
       onSelectUnit: (id) => this._selectUnits([id]),
       onCommandAction: (id) => this._onCommandAction(id),
+      onFieldOrder: site => {
+        if (!this.game?.conquest || this.game.over || this.replay || this.paused || this.missionIntro
+          || this._preparingBattlefield || this.mpRole === 'spectator' || !this.ui.overlayHidden()) return;
+        this._cancelAim();
+        this._attackMoveArmed = this._rallyArmed = false;
+        this.issue({ t:'fieldOrder', p:this.myPlayer, site });
+      },
       onCameraLock: () => this._toggleCameraLock(),
       onInspectBuilding: (id) => this._selectBuildings([id]),
       onBuildGroup: (offer) => this._orderFortificationGroup(offer),
       onToggleGate: (id, open) => this.issue({ t: 'setGate', p: this.myPlayer, id, open }),
       onReinforceDoor: (id) => this.issue({ t: 'reinforceDoor', p: this.myPlayer, id }),
       onStartCall: () => {
-        this.pendingAbility = null;
+        this._cancelAim();
         this._attackMoveArmed = this._rallyArmed = this._zoneArmed = false;
       },
       onPost: (id, signal) => {
@@ -449,15 +465,36 @@ class App {
         if (!site) return;
         const q = quantizeOrder(site.x, site.z);
         if (signal) {
-          this.issue(id < 0 ? { t:'callKeep', p, attack:id === -2 } : {t:'rally', p, ...q});
+          this.issue(id < 0 ? { t:'callKeep', p, attack:id === -2 } : {t:'callPost', p, site:id});
           return;
         }
+        if (this._rallyArmed) {
+          // On both Keep buttons use the approach, never the blocked center.
+          if (id < 0) q.x += site.x < g.map.size / 2 ? 4 : -4;
+          return this._placeRally(q);
+        }
         if (!this.myHero() || this.myHero().dead) return;
+        this._rallyArmed = false;
+        this._cancelAim();
+        this._attackMoveArmed = false;
         this._restoreHeroSelection();
         const k = id === -1 ? 'move' : 'attack';
         if (id === -1) q.x += side ? -4 : 4;
         this.issue(id === -2 ? {t:'horder', p, k, ...q, rival:(1-side)*2} : {t:'horder', p, k, ...q});
         this._showOrderMarker(q.x, q.z, k);
+      },
+      onScenarioOrder: key => {
+        const game = this.game;
+        if (!this._soloSession || this.netMode || this.replay || this._seedRun || this.paused
+            || this._startLock || this.missionIntro || !this.ui.overlayHidden()) return;
+        const target = scenarioTargets(game).find(item => item.key === key);
+        if (!target) return;
+        this._cancelAim();
+        this._attackMoveArmed = this._rallyArmed = this._zoneArmed = false;
+        this._restoreHeroSelection();
+        const point = quantizeOrder(target.x, target.z);
+        this.issue({ t: 'horder', p: 0, k: 'attack', ...point });
+        this._showOrderMarker(point.x, point.z, 'attack');
       },
       onRideRuin: index => {
         const g = this.game, p = this.myPlayer;
@@ -528,7 +565,8 @@ class App {
       },
       onBlessing: (i) => this.issue({ t: 'blessing', i, p: this.myPlayer }),
       onLook: (x, z) => this._lookAt(x, z),
-      onMinimapOrder: (x, z, button) => this._issueMinimapOrder(x, z, button),
+      onMinimapOrder: (x, z, button, touch) => (!touch || (this._rallyArmed && this.game?.conquest))
+        && this._issueMinimapOrder(x, z, button),
       onBuilder: (c) => this.issue({...c,p:this.myPlayer}),
       onApproveZone: () => this._armZone(),
       onUpgradeSelection: () => this._upgradeSelection(),
@@ -542,7 +580,18 @@ class App {
         this._paintBuildCard(this.myHero());
         this.ui.focusBuildCard();
       },
-      onFocusEnemy: (id) => this.issue({t:'focus',p:this.myPlayer,id}),
+      onFocusEnemy: id => {
+        const g = this.game;
+        if (g?.castleRelations && id != null) {
+          const unit = combatTarget(g, this.myHero(), id);
+          if (unit && rivalInView(g, unit) && g.canFocusEnemy(this.myHero(), unit)) {
+            this._cancelAim();
+            this._attackMoveArmed = false;
+            this._clearOrderMarker();
+          }
+        }
+        this.issue({ t: 'focus', p: this.myPlayer, id });
+      },
       onAttackEnemy: id => this._attackInspectedEnemy(id),
       onRaidKeep: (to,site) => this._raidKeep(to,site),
       onAlliance: to => this.issue({t:'diplomacy',p:this.myPlayer,to,action:'offer'}),
@@ -550,6 +599,7 @@ class App {
       onRestart: () => this._restartOrReturn(),
       resultSeat: () => this.game?.conquest && this.mpRole === 'spectator' ? -1 : this.myPlayer,
       onConquestInvite: () => this._inviteFromConquest(),
+      onNewRivals: () => this._rematchSiege(null, true),
       inviteRematchRole: game => game === this.game && this._canInviteRematch() ? this.mpRole : null,
       onInviteRematch: () => this._inviteRematch(),
       canRematchSiege: game => this._canRematchSiege(game),
@@ -593,6 +643,7 @@ class App {
       onShareLeave: () => this._leaveShareLink(),
       onShareCancelStart: () => { if (this.mpRole === 'host') this._cancelShareBegin(true); },
       onShareReady: (ready) => this._setShareReady(ready),
+      onShareOpponents: opponents => this._setShareOpponents(opponents),
       onQuickRandom: () => this.ui.fillQuickSetup(randomizeQuickSetup()),
       onCoachSkip: () => this._skipCoach(),
       onCoachAction: action => this._useCoachAction(action),
@@ -611,7 +662,7 @@ class App {
       onCustomPlay: (map) => this.playArcadeMap(map),
       onContinueSolo: map => this._continueSolo(map),
       canSaveSolo: () => !!this._soloSession,
-      onNextScenario: () => this._nextScenario(),
+      onNextScenario: action => this._nextScenario(action),
       onLocalLobby: (map, slots) => this.openLocalLobby(map, slots),
       onHostSlot: (seat, slot) => this._setHostSlot(seat, slot),
       onChatSend: (text) => this._sendLobbyChat(text),
@@ -763,8 +814,7 @@ class App {
       try { client.realtime?.connect?.(); } catch { /* the invite subscribe connects too */ }
     }).catch(() => {});
     this._returnCustom = sessionStorage.getItem('zillions-return-custom') === '1';
-    this._consumeShareLink();
-    this._bootReplay();
+    this._bootFromLink();
     this.ui.setAccount(this.authStatus);
     this.ui.setCampaign(this.profile.campaign || 0);
     if (this.profile.lastHero && !this.ui._customBattle) this.ui.preselectHero(this.profile.lastHero);
@@ -1350,6 +1400,7 @@ class App {
       const shared = sharedMatchFields(match);
       const culture = cultureKey(this.ui.selectedCulture);
       const seated = (this._shareLobby?.seats || []).filter((seat) => !seat.host);
+      if (shareOpponents(this._shareLobby) && (this.peers.length !== 1 || !this._shareCanLaunch())) return;
       const authority = !lobbyRoom && selectSnapshotMode(this._shareLobby, seated,
         this._snapshotCapabilities, this._shareGuestSessions, lineup.length)
         ? { epoch: crypto.randomUUID() } : null;
@@ -1442,9 +1493,10 @@ class App {
       && mp.myPlayer === this.myPlayer ? this.game : null;
     this._customBattle = this._isCustomBattle();
     if(this._customBattle)this._worldEncounter=null;
+    const seedTrial = this._startingSeedRun?.soloTrial === true;
     this._seedRun = !!this._startingSeedRun;
     this._startingSeedRun = false;
-    this.pendingAbility = null;
+    this._cancelAim();
     this._attackMoveArmed = false;
     this._rallyArmed = false;
     this._zoneArmed = false;
@@ -1522,13 +1574,16 @@ class App {
     this.game = new Game(this.map, daily ? 'normal' : difficulty, heroKeys, snap, levelId, mode,
       { ...(Number.isInteger(matchSeed) ? {rngSeed:matchSeed} : {}), culture:cultureId, ...(daily?{daily}:{}),
         worldArmy:this._match.world ? this._match.world.army || [this._match.world.troops] : [],
+        soloTrial: mode === 'labyrinth' && this._customBattle && !mp && !this.mpRole
+          && !this.lobby?.game && !this._shareLobby && (!this._seedRun || seedTrial),
         builderOpening:this._customBattle, instantTownClaim:this._customBattle });
     if (previousFogGame) carryFogExploration(previousFogGame, this.game, mp.myPlayer);
     // Every played run keeps an input log so it can be shared. A resumed run
     // continues the log it saved. A resume without one, and a spectator, cannot
     // be replayed from the first step.
     if (mp?.role !== 'spectator') {
-      this.game.inputLog = snap ? (this._match.log ? [...this._match.log] : null) : [];
+      const log = this._match.log || (this.game.conquest && mp?.role === 'guest' && mp.recording);
+      this.game.inputLog = snap ? (Array.isArray(log) ? log.slice() : null) : [];
     }
     if (!this._customBattle && mode !== 'daily' && this.auth?.isSignedIn() && mp?.role !== 'spectator' && !this._match.ticket && !this._match.ticketPromise) {
       this.ui.showBanner(`Rewards are unavailable for this match (${this._match.error || 'no match ticket'}).`, 'bad', 6000);
@@ -1585,7 +1640,7 @@ class App {
       this.profile.lastHero = heroKey;
       this._saveProfile();
     }
-    this.myPlayer = mp ? mp.myPlayer : 0;
+    this.myPlayer = mp ? mp.myPlayer : replay ? this.replay.viewer : 0;
     setFogViewer(this.game,mp?.role==='spectator'?null:this.myPlayer);
     this.netMode = !!mp;
     this._snapshotHost = mp?.authority && mp.role === 'host'
@@ -1606,6 +1661,7 @@ class App {
       this._recentWindows = [];
       this._windowHistory = new Map();
       this.netBufferTarget = adaptiveWindowTarget(this.netDiagnostics.rttMs, this.netDiagnostics.jitterMs);
+      this._bufferSince = null;
       this._missingWindow = -1;
       this._missingRequestAt = 0;
       this._netClockLast = performance.now();
@@ -1756,6 +1812,7 @@ class App {
     clearTynorCues(this);
     clearNightshedEffects(this);
     clearRykusFields(this);
+    clearFieldZones(this);
     for (const rec of this.buildingMeshes?.values() || []) {
       this.scene.remove(rec.mesh);
       this._disposeObject3D(rec.mesh);
@@ -1821,9 +1878,12 @@ class App {
     };
   }
 
-  async _bootReplay() {
+  async _bootFromLink() {
     const id = replayIdFromLocation(location.pathname, location.search, window.__ZILLIONS_REPLAY__ || '');
-    if (!id) return;
+    if (!id) return this._consumeShareLink();
+    // A replay link should never claim a seat, even with a pasted invite
+    // parameter or on a later refresh after Play this seed.
+    clearShareLocation(location, history);
     this._replayBoot = id;
     this.ui.showReplayGate('Loading replay…');
     try {
@@ -1836,7 +1896,7 @@ class App {
         this.ui.showReplayGate(replayProblem(result));
         return;
       }
-      await this.startReplay(result.replay);
+      await this.startReplay(result.replay, new URLSearchParams(location.search).get('seat'));
     } catch (error) {
       this.ui.showReplayGate(error?.message === 'not_found'
         ? replayProblem({ error: 'not_found' })
@@ -1844,7 +1904,7 @@ class App {
     }
   }
 
-  async startReplay(raw) {
+  async startReplay(raw, seat) {
     const opened = openReplay(raw, {
       mapFactory: (mapSeed, theme, opts) => new GameMap(mapSeed, theme, opts),
     });
@@ -1877,6 +1937,7 @@ class App {
       this.game = opened.game;
       this.replay = {
         ...opened,
+        viewer: replayViewer(opened.replay.levelId, seat, opened.replay.leaders),
         speed: 1,
         paused: false,
         follow: true,
@@ -1988,6 +2049,7 @@ class App {
         : 'This run has no complete input log to share.');
       return;
     }
+    const viewer = replayViewer(replay.levelId, this.myPlayer + 1, replay.leaders);
     if (button) { button.disabled = true; button.textContent = 'Sharing…'; }
     try {
       const result = await replayPublishRequest(replay);
@@ -1996,7 +2058,7 @@ class App {
         this.ui.setReplayShareNote('Replay links need the game server.');
         return;
       }
-      const url = `${location.origin}${shareReplayPath(result.id)}`;
+      const url = `${location.origin}${shareReplayPath(result.id, viewer)}`;
       let copied = false;
       try { if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(url); copied = true; } } catch { copied = false; }
       if (button) button.textContent = copied ? 'Link copied' : 'Share replay';
@@ -2022,6 +2084,7 @@ class App {
       // not reopen the recording or intercept normal account navigation.
       const url = new URL(location.href);
       url.searchParams.delete('r');
+      url.searchParams.delete('seat');
       if (url.pathname.startsWith('/r/')) url.pathname = '/';
       history.replaceState(null, '', url);
       document.title = 'Zillions';
@@ -2031,7 +2094,7 @@ class App {
     this.paused = true;
     this.ui.hideReplayBar();
     this._clearWorldMeshes();
-    this._startingSeedRun = true;
+    this._startingSeedRun = { soloTrial: spec.soloTrial === true };
     this.ui._localHostSetup = false;
     this.ui._customBattle = spec.mode !== 'daily' && !spec.worldArmy?.length;
     this._forcedSeed = spec.mode === 'daily' ? null : (spec.seed >>> 0);
@@ -2078,6 +2141,8 @@ class App {
   // four. Falls back to a plain ring if the plan is not known yet.
   _syncCommanderPlazas(){
     if(this.plaza){this.scene.remove(this.plaza);this._disposeObject3D(this.plaza);}
+    // Briarford has one stone court per Keep, shared by its commanders.
+    if (this.game.conquest) { this.plaza = null; return; }
     this.plaza=new THREE.Group();
     this.game.commanderBases.forEach((b,p)=>{
       const site=this.map.sites[b.site];
@@ -2282,9 +2347,16 @@ class App {
     for (let i = 0; i < this.map.sites.length; i++) {
       const s = this.map.sites[i];
       const beacon = buildSiteBeacon({
-        name: (this.game.level.castleFlagship && castleClaimNotes[s.referenceId]?.[0]) || s.name || `SITE ${i + 1}`,
+        name: (sanctuary && this.map.labyrinthLayout?.start?.label)
+          || (this.game.level.castleFlagship && castleClaimNotes[s.referenceId]?.[0]) || s.name || `SITE ${i + 1}`,
         caption: sanctuary ? 'Sanctuary' : this.game.soloCastleExpansion ? 'Base site' : 'Founding site',
       });
+      if (sanctuary && beacon.label) {
+        // Center the sanctuary name over the clearing, away from the minimap.
+        beacon.label.position.x = 0;
+        beacon.label.position.z = 1.6;
+        beacon.label.scale.multiplyScalar(.82);
+      }
       beacon.group.position.set(s.x, this.map.groundY(s.x, s.z), s.z);
       beacon.groundAt = (x, z) => this.map.groundY(s.x + x, s.z + z) - beacon.group.position.y;
       for (const path of s.switchbacks || []) {
@@ -2901,7 +2973,7 @@ class App {
     if (game && !game.over) {
       const diff = game.diffKey || 'normal';
       // A rematch bypasses setup. Restart from Pause must retain its bots too.
-      const lineup = this._customBattle && game.heroSetups.length > 1 ? structuredClone(game.heroSetups) : null;
+      const lineup = this._customBattle && (this._soloSession || game.heroSetups.length > 1) ? structuredClone(game.heroSetups) : null;
       const hero = lineup?.[0].k || this.ui.selectedHero;
       const mode = game.mode;
       const level = game.levelId;
@@ -2911,7 +2983,7 @@ class App {
       this._leaveSoloMatch();
       if (session) this._soloSession = { map: session.map };
       if (seedRun) {
-        this._startingSeedRun = true;
+        this._startingSeedRun = { soloTrial: game.soloTrial };
         this._forcedSeed = game.rngSeed;
       }
       this.ui.selectedMode = mode;
@@ -3502,7 +3574,8 @@ class App {
       if (hostMatch) await this._launchHostMatch(difficulty, hero, mode);
       else {
         const map = this._isCustomBattle() && !this.mpRole && !this.lobby?.game && !this._shareLobby
-          && !localLineup && (!this.ui._localHostSetup || this._gameLineup(hero).length === 1)
+          && (!localLineup || (localLineup.length === 1 && !localLineup[0].computer))
+          && (!this.ui._localHostSetup || this._gameLineup(hero).length === 1)
           && localScenario(this.ui.selectedLevel, mode);
         const save = map && soloSave(map);
         if (save && !window.confirm(`Start ${map.name} over? This replaces its unfinished solo run on this device.`)) {
@@ -4401,6 +4474,10 @@ class App {
     }
   }
 
+  _guestPlayer(idx) {
+    return guestPlayer(idx, this.game?.conquest && this.game.heroSetups);
+  }
+
   _onHostMsg(idx, m) {
     if (m.t==='customHostEndedAck') { this._shareEnding?.ack(idx); return; }
     if (m.t === 'hero') {
@@ -4439,7 +4516,7 @@ class App {
     }
     else if (m.t === 'input' || m.t === 'worldDone') this._snapshotHost?.receive(idx, m, this.game);
     else if (m.t === 'cmd' && !this._snapshotHost) {
-      const command = guestCommand(m.c, idx + 1, this.game?.heroes.length || 0,this.game);
+      const command = guestCommand(m.c, this._guestPlayer(idx), this.game?.heroes.length || 0, this.game);
       if (command && this.guestCmdQueues[idx]) this.guestCmdQueues[idx].push(command);
     }
     else if (m.t === 'needWindow') {
@@ -4467,7 +4544,7 @@ class App {
       const peer = this.peers[idx];
       if (!peer || performance.now() < (peer.chatAfter || 0)) return;
       const guest = this._shareLobby?.seats.find(s => s.id === peer.shareId);
-      const msg = relayChat(m.text, guest?.name || this.guestNames[idx], idx+1);
+      const msg = relayChat(m.text, guest?.name || this.guestNames[idx], this._guestPlayer(idx));
       if (!msg) return;
       peer.chatAfter = performance.now() + 550;
       this.ui.gameChatAdd(msg);
@@ -4519,10 +4596,10 @@ class App {
     const peer = this.peers[idx];
     if (!peer?.open || !this.game) return;
     this.ui.showBanner('Restoring the shared battlefield…', '', 2500);
-    peer.send({
-      t: 'resync', snap: this.game.snapshot(), you: idx + 1, frame: this.simFrame,
+    peer.send(withGuestRecording({
+      t: 'resync', snap: this.game.snapshot(), you: this._guestPlayer(idx), frame: this.simFrame,
       match: this._sharedMatchFields(), reason: 'desync',
-    });
+    }, this.game, peer));
   }
 
   async joinGame(code) {
@@ -4615,7 +4692,13 @@ class App {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(`zillions.share.${code}`) || 'null'); } catch { saved = null; }
     const lobby = saved?.lobby;
-    if (lobby?.code === code && lobby.hostId === this._shareSelfId() && !lobby.closed) {
+    // Duplicate tabs can inherit the host marker. A reload or rematch must
+    // still own the saved seat and reclaim this browser's hosting lease.
+    const restorable = lobby?.code === code && !lobby.closed
+      && (lobby.started || lobby.expiresAt > Date.now())
+      && Array.isArray(lobby.seats) && lobby.seats.every(seat => seat?.id)
+      && lobby.seats.find(seat => seat.host)?.id === lobby.hostId;
+    if (restorable && lobby.hostId === this._shareSelfId() && this._tabSession().claimLease({ kind:'share' }).ok) {
       this._shareCode = code;
       this._shareUrl = shareUrl(location.origin, code, lobby.custom);
       this._shareLobby = { ...lobby, seats: lobby.seats.map((seat) => ({ ...seat, linked: !!seat.host, transport: '' })) };
@@ -4632,18 +4715,19 @@ class App {
       this.mpRole = 'host';
       this.ui._shareLive = true;
       if (lobby.custom) this.ui.preselectHero(lobby.seats.find(s=>s.host)?.hero);
-      if (lobby.started) {
-        // A saved lobby is not a running host simulation. End this invite
-        // rather than advertise an unrejoinable match. Custom rooms have no solo autosave.
+      if (lobby.started || !shareClientMatch(lobby).ok) {
+        // A refreshed host cannot resume an in-flight simulation or keep
+        // advertising seats under the previous build's protocol.
         this._shareLobby = closeLobby(this._shareLobby, Date.now());
         this._bindShareTransport('host');
-        this._sharePublishLobby();
+        if (lobby.started) this._sharePublishLobby(); // _leaveShareLink closes staging rooms.
         this._leaveShareLink();
-        this.ui.showBanner(lobby.custom
+        this.ui.showBanner(!lobby.started ? shareFailureCopy('incompatible') : lobby.custom
           ? 'Refreshing ended the shared match. Host a new game to invite your friends again.'
           : 'The invite ended when the host refreshed. Resume your saved siege from Play Solo.', '', 8000);
         return;
       }
+      this.ui.selectedLevel = lobby.level || 1;
       this.ui.showSetup({ mode: lobby.mode || 'campaign', share:true, custom:!!lobby.custom || isLocalCastleTrial(lobby.level) });
       this.ui.setRoomSettings({
         level: lobby.level || 1,
@@ -4658,7 +4742,12 @@ class App {
       this._rememberShareHost();
       return;
     }
-    this._openShareLobby(code);
+    this.ui.showShareNotice({
+      title: 'Could not restore invite', tone: 'bad',
+      copy: restorable
+        ? 'This lobby belongs to another tab. Return to that tab to host, or use Join with the invite link to play as a guest.'
+        : 'The saved lobby is unavailable or has ended. Go back and create a new invite.',
+    });
   }
 
   async _requestShareInvite() {
@@ -4723,7 +4812,7 @@ class App {
     this.ui.showShareDraft();
   }
 
-  _openShareLobby(existingCode) {
+  _openShareLobby() {
     this.ui._clearBusy();
     if (this._shareLobby && !this._shareLobby.closed && !this._shareLobby.started) {
       this.ui._shareLive = true;
@@ -4744,7 +4833,7 @@ class App {
       return;
     }
     const id = this._shareSelfId();
-    const code = existingCode || randomShareCode();
+    const code = randomShareCode();
     this._shareCode = code;
     this._shareUrl = shareUrl(location.origin, code, this.ui._customBattle);
     this._shareSeen = new Set();
@@ -4957,12 +5046,13 @@ class App {
       this._renderShareHost();
       return;
     }
+    const opponents = shareOpponents(this._shareLobby) && this.ui.selectedLevel === this._shareLobby.level;
     this._shareLobby = clearGuestReady({
       ...this._shareLobby,
       mode: this.ui.selectedMode || 'campaign',
       level: this.ui.selectedLevel || 1,
       difficulty: this.ui.selectedDiff || 'normal',
-      maxPlayers: lobbySeatLimit(this.ui.selectedLevel, this.ui.selectedMode),
+      opponents, maxPlayers: opponents ? 2 : cap,
       hostSlots: this._shareLobby.level === this.ui.selectedLevel && this._shareLobby.mode === this.ui.selectedMode ? this._shareLobby.hostSlots : {},
     }, Date.now());
     this._shareSig = '';
@@ -5002,7 +5092,7 @@ class App {
   }
 
   _shareSoloBlocked() {
-    if (!this._shareHadGuest || !this._shareLobby || this._shareLobby.started) return false;
+    if (!this._shareHadGuest || !this._shareLobby || this._shareLobby.started || shareOpponents(this._shareLobby)) return false;
     return !(this._shareLobby.seats || []).some((seat) => !seat.host);
   }
 
@@ -5026,8 +5116,10 @@ class App {
   // on every 2s check-in.
   _shareKickLink(message) {
     if (!message?.from || this._shareLobby?.started) return;
+    // A delayed heartbeat can repair a handshake, never claim a seat.
+    const seat = this._shareLobby?.seats?.find(s => !s.host && s.id === message.from);
+    if (!seat?.session || seat.session !== message.session || seat.transport === 'relay') return;
     if (this._shareWebrtcFailed?.has(message.from)) return;
-    if (this._shareLobby?.seats?.find((seat) => seat.id === message.from)?.transport === 'relay') return;
     const peer = this._shareHands?.get(message.from);
     if (peer?.open || peer?.relay || this._sharePendingJoins?.has(message.from)) return;
     const last = this._shareOfferAt?.get(message.from) || 0;
@@ -5035,9 +5127,9 @@ class App {
     void this._acceptShareGuest({
       ...message,
       t: 'join',
-      hero: this._shareLobby?.seats?.find((seat) => seat.id === message.from)?.hero,
+      hero: seat.hero,
       claim: true,
-      ready: !!this._shareLobby?.seats?.find((seat) => seat.id === message.from)?.ready,
+      ready: !!seat.ready,
       rejoin: !!peer,
       protocolVersion: LOBBY_PROTOCOL_VERSION,
       clientVersion: CLIENT_VERSION,
@@ -5055,7 +5147,7 @@ class App {
     this.peers.forEach((peer, index) => {
       const id = peer.shareId;
       if (!id || !this._shareBeginNeed.has(id) || this._shareBegan?.has(id)) return;
-      const start = { ...payload, you: index + 1 };
+      const start = { ...payload, you: guestPlayer(index, levelById(payload.level).conquest && payload.heroes) };
       this._sharePublish({ t: 'begin', to: id, start });
       if (peer.open) peer.send({ t: 'start', ...start });
     });
@@ -5318,6 +5410,17 @@ class App {
     return false;
   }
 
+  _setShareOpponents(opponents) {
+    if (this.mpRole !== 'host' || this.netMode || this._hostLaunching || this._shareBeginNeed || this._startLock) return;
+    const room = setShareOpponents(this._shareLobby, opponents, Date.now());
+    if (room === this._shareLobby) return;
+    this._shareLobby = room;
+    this._shareSoloConfirm = false;
+    this._shareSig = '';
+    this._sharePublishLobby();
+    this._renderShareHost();
+  }
+
   _setShareReady(ready) {
     if (this.mpRole !== 'guest' || !this._shareCode) return;
     this._shareReadyIntent = { ready: !!ready, setup: this._shareReadySetup() };
@@ -5366,13 +5469,16 @@ class App {
     this._shareSig = sig;
     this._shareRememberGuests();
     const commanders = players.length + Object.values(this._shareLobby.hostSlots || {}).filter(s => s?.type === 'computer').length;
-    const blocked = players.length > 1 && !gate.ready;
+    const opponents = shareOpponents(this._shareLobby);
+    const waitingForRival = opponents && players.length < 2;
+    const blocked = (opponents || players.length > 1) && !gate.ready;
     const soloLeft = this._shareSoloBlocked();
     const offline = this._shareReach === 'connecting' || this._shareReach === 'reconnecting';
     const status = entering
       ? `Waiting for ${waitingOn.join(', ')} to load the battlefield.`
       : offline
       ? "Can't reach room, reconnecting…"
+      : waitingForRival ? 'Send the invite link to your opponent.'
       : gate.blockers.length
       ? `Level ${this._shareLobby.level} is locked for ${gate.blockers.map((seat) => seat.name).join(', ')}.`
       : gate.connectingSeats?.length
@@ -5380,10 +5486,12 @@ class App {
         : gate.notReady?.length
           ? `Waiting for ${gate.notReady.map((seat) => seat.name).join(', ')} to mark Ready.`
           : players.length > 1
-            ? `${commanders} commanders in this siege. Start when you are ready.`
+            ? opponents ? 'Both sides are ready.' : `${commanders} commanders in this siege. Start when you are ready.`
             : 'Invite link ready. Set the map and difficulty, then send it.';
     const startLabel = entering
       ? `WAITING FOR ${waitingOn.join(', ').toUpperCase()} TO ENTER`
+      : waitingForRival ? 'WAITING FOR AN OPPONENT'
+      : opponents && gate.ready ? 'START · WEST VS EAST'
       : soloLeft
       ? (this._shareSoloConfirm ? 'PRESS AGAIN — START ALONE' : 'GUEST LEFT — START ALONE')
       : gate.ready && commanders > players.length
@@ -5401,6 +5509,7 @@ class App {
       mode: this._shareLobby.mode,
       difficulty: this._shareLobby.difficulty,
       maxPlayers: lobbySeatLimit(this._shareLobby.level, this._shareLobby.mode),
+      opponents: this._shareLobby.custom ? opponents : null,
       hostSlots: this._shareLobby.custom && !entering ? this._shareLobby.hostSlots || {} : null,
     });
   }
@@ -5454,9 +5563,12 @@ class App {
     if (this.mpRole === 'guest' && message.t !== 'lobby'
       && (message.to !== this._shareSelf || message.session !== this._shareSession)) return;
     if (this.mpRole === 'host' && this._retiredShareSessions?.has(message.session)) return;
-    if (this.mpRole === 'host' && message.t === 'join' && message.session) {
-      // Do not evict a working session for an incompatible replacement.
-      if (this._snapshotHost && message.hostSnapshots !== 1) {
+    if (this.mpRole === 'host' && message.t === 'join') {
+      // A real join always has a page nonce. Never send a stale rejection
+      // to the incumbent session or replace its transport before validation.
+      if (!message.session) return;
+      if ((this._snapshotHost && message.hostSnapshots !== 1)
+        || !shareClientMatch(this._shareLobby, { ...message, claim: true }).ok) {
         this._sharePublish({ t: 'reject', to: message.from, session: message.session, reason: 'incompatible' });
         return;
       }
@@ -5535,6 +5647,9 @@ class App {
 
   _onShareLobby(lobby) {
     if (!lobby || lobby.code !== this._shareCode) return;
+    // Ignore obsolete mailbox traffic before it can replace a live roster,
+    // cancel a launch or offer a rematch on another simulation.
+    if ((this.net?.open || this.netMode) && !shareClientMatch(lobby).ok) return;
     // The host may already have returned to setup while a guest is still
     // reading results. Join the new room only after that guest opts in.
     if (this.netMode && this._shareLobby?.started && !lobby.started && this._customBattle) {
@@ -5586,6 +5701,7 @@ class App {
     }
     if (!this._shareGuestShown) {
       this._shareGuestShown = true;
+      this.ui.selectedLevel = lobby.level || 1;
       this.ui.showSetup({ mode: lobby.mode || 'campaign', share:true, custom:!!lobby.custom || isLocalCastleTrial(lobby.level) });
     }
     if (!this.netMode) {
@@ -5619,7 +5735,9 @@ class App {
         : waitingForSeat ? 'No response to the seat request yet. Retrying.'
         : 'Sending your seat request…',
       players, level: lobby.level, mode: lobby.mode, difficulty: lobby.difficulty,
-      maxPlayers: lobby.maxPlayers || 4,
+      // A two-player invite still has four field rows, including the bots.
+      maxPlayers: shareOpponents(lobby) ? 4 : lobby.maxPlayers || 4,
+      opponents: lobby.custom ? shareOpponents(lobby) : null,
       hostSlots: lobby.hostSlots,
       ready: !!mine?.ready,
       rejoining,
@@ -5629,6 +5747,30 @@ class App {
 
   async _acceptShareGuest(message) {
     if (this.mpRole !== 'host' || !this._shareLobby || !shareId(message.from)) return;
+    const decision = admitGuest(this._shareLobby, {
+      id: message.from, claim: true,
+      protocolVersion: message.protocolVersion, clientVersion: message.clientVersion,
+    }, Date.now());
+    if (!decision.ok) {
+      this._sharePublish({ t: 'reject', to: message.from, session: message.session, reason: decision.reason });
+      return;
+    }
+    const previous = this._shareLobby.seats.find(seat => seat.id === message.from);
+    // An older lobby broadcast can prompt the same page to repeat its
+    // rejoin. Its relay is still open. Resetting only the host's counter
+    // would silently strand all subsequent orders behind a sequence gap.
+    const incumbent = this._shareHands?.get(message.from);
+    if (message.rejoin && previous?.session && previous.session === message.session
+      && incumbent?.relay && incumbent.open) {
+      this._shareLobby = touchSeatActivity(this._shareLobby, message.from, Date.now());
+      this._sharePublishLobby();
+      return;
+    }
+    if (previous?.session && previous.session !== message.session) {
+      this._retireSharePage(previous);
+      if (!this._shareLobby.started) this._shareLobby = setSeatReady(this._shareLobby, message.from, false, Date.now());
+      message = { ...message, rejoin: true };
+    }
     const guestName = this._shareGuestLabel(message.name, message.from);
     if (message.rejoin) {
       this._shareSeatedAt ??= new Map();
@@ -5662,24 +5804,15 @@ class App {
       }
       this._dropShareHand(message.from);
     }
-    const decision = admitGuest(this._shareLobby, {
-      id: message.from, claim: true,
-      protocolVersion: message.protocolVersion, clientVersion: message.clientVersion,
-    }, Date.now());
-    if (!decision.ok) {
-      this._sharePublish({ t: 'reject', to: message.from, reason: decision.reason });
-      return;
-    }
     if (!decision.rejoining) {
       this._shareLobby = seatGuest(this._shareLobby, {
-        id: message.from, name: guestName, hero: message.hero, ready: !!message.ready, claim: true,
+        id: message.from, name: guestName, hero: message.hero, claim: true,
         protocolVersion: message.protocolVersion, clientVersion: message.clientVersion,
         unlockedLevel: message.unlockedLevel,
       }, Date.now()).lobby;
     } else {
       this._shareLobby = withSeatHero(this._shareLobby, message.from, message.hero, guestName, Date.now());
     }
-    if (message.ready) this._shareLobby = applyShareReady(this._shareLobby, message, Date.now());
     this._shareLobby = { ...this._shareLobby, seats: this._shareLobby.seats.map(
       (seat) => seat.id === message.from ? { ...seat, session: message.session || seat.session } : seat) };
     this._sharePublishLobby();
@@ -5691,20 +5824,24 @@ class App {
     this._sharePendingJoins.add(message.from);
     const generation = this._shareGeneration;
     const ice = this.lobby?.iceServers?.length ? this.lobby.iceServers : await (this._shareIcePromise || loadShareIceServers());
+    if (generation !== this._shareGeneration || this._shareGuestSessions?.get(message.from) !== message.session) return;
     this._sharePendingJoins.delete(message.from);
     const liveMatch = !!(this._shareLobby?.started && this.netMode && this.game && !this.game.over);
-    if (generation !== this._shareGeneration || !this._shareLobby || !this._shareLobby.seats.some(s => s.id === message.from)) return;
+    if (!this._shareLobby?.seats.some(s => s.id === message.from)) return;
     if (this._shareLobby.started && !liveMatch) return;
     if (this._shareLobby.seats.find((seat) => seat.id === message.from)?.transport === 'relay') return;
     const peer = new NetSession(ice);
     peer.shareId = message.from;
     this._shareHands.set(message.from, peer);
     this._attachNetDiagnostics(peer);
+    const current = () => this._shareHands?.get(message.from) === peer;
     peer.onOpen = () => {
+      if (!current()) return;
       this._bindSharePeer(peer, message.from);
       try { peer.send({ t: 'probe', n: 1 }); } catch { /* channel closed */ }
     };
     peer.onMessage = (incoming) => {
+      if (!current()) return;
       if (incoming?.t === 'probe') { try { peer.send({ t: 'probeAck', n: incoming.n }); } catch { /* ignore */ } return; }
       if (incoming?.t === 'probeAck') {
         this._shareWebrtcPong ??= new Set();
@@ -5716,7 +5853,7 @@ class App {
       if (idx >= 0) this._onHostMsg(idx, incoming);
     };
     peer.onClose = () => {
-      if (this._shareHands?.get(message.from) !== peer || peer.relay) return;
+      if (!current() || peer.relay) return;
       this._shareWebrtcFailed ??= new Set();
       this._shareWebrtcFailed.add(message.from);
       this._shareHands.delete(message.from);
@@ -5724,10 +5861,10 @@ class App {
         (seat) => seat.id === message.from ? { ...seat, linked: false, transport: '' } : seat) };
       this._shareConsiderLink(message.from);
     };
-    peer.onIce = (cand) => this._sharePublish({ t: 'ice', to: message.from, cand });
+    peer.onIce = (cand) => { if (current()) this._sharePublish({ t: 'ice', to: message.from, cand }); };
     try {
       const sdp = await peer.hostTrickle();
-      if (!this._shareHands?.has(message.from)) return;
+      if (!current()) return;
       if (this._shareLobby?.started && !(this.netMode && this.game && !this.game.over)) return;
       this._sharePublish({ t: 'offer', to: message.from, sdp });
       this._shareOfferAt ??= new Map();
@@ -5736,9 +5873,10 @@ class App {
       this._sharePublishLobby();
       this._renderShareHost();
     } catch {
+      if (!current()) return;
       this._shareWebrtcFailed ??= new Set();
       this._shareWebrtcFailed.add(message.from);
-      if (this._shareHands?.get(message.from) === peer) this._shareHands.delete(message.from);
+      this._shareHands.delete(message.from);
       peer.onClose = null;
       try { peer.destroy(); } catch { /* ignore */ }
       this._shareConsiderLink(message.from);
@@ -5769,10 +5907,10 @@ class App {
         this.peerUserIds.push(null);
         idx = this.peers.length - 1;
       }
-      peer.send({
-        t: 'resync', snap: this.game.snapshot(), you: idx + 1, frame: this.simFrame, match: this._sharedMatchFields(),
+      peer.send(withGuestRecording({
+        t: 'resync', snap: this.game.snapshot(), you: this._guestPlayer(idx), frame: this.simFrame, match: this._sharedMatchFields(),
         ...(this._snapshotHost ? { authority: this._snapshotHost.attach(idx) } : {}),
-      });
+      }, this.game, peer));
       this.ui.showBanner(`${this.guestNames[idx] || 'A friend'} reconnected.`, '', 2500);
       return;
     }
@@ -5857,6 +5995,29 @@ class App {
     if (peer) peer.addIce(message.cand);
   }
 
+  // A page can send its last Join after the host has removed it or a new
+  // page has taken its place. Remember the page nonce, never ban the player.
+  _retireSharePage({ id, session }) {
+    if (session) {
+      this._retiredShareSessions ??= new Set();
+      this._retiredShareSessions.add(session);
+      try {
+        sessionStorage.setItem('zillions.share.retired', JSON.stringify({
+          code: this._shareCode, sessions: [...this._retiredShareSessions],
+        }));
+      } catch { /* Still retired in this tab until reload. */ }
+      if (this._shareGuestSessions?.get(id) === session) this._shareGuestSessions.delete(id);
+      if (this._snapshotCapabilities?.get(id) === session) this._snapshotCapabilities.delete(id);
+    }
+    this._sharePendingJoins?.delete(id);
+    this._shareOfferAt?.delete(id);
+    this._shareSeatedAt?.delete(id);
+    this._shareSawPing?.delete(id);
+    this._shareSawPong?.delete(id);
+    this._shareWebrtcPong?.delete(id);
+    this._shareWebrtcFailed?.delete(id);
+  }
+
   _dropShareGuest(id) {
     if (!this._shareLobby) return;
     if (this._shareLobby.started || this.netMode) {
@@ -5868,21 +6029,10 @@ class App {
       }
       return;
     }
-    const peer = this._shareHands?.get(id);
-    if (peer?.shareDropped) return;
-    if (peer) {
-      peer.shareDropped = true;
-      this._shareHands.delete(id);
-      const idx = this.peers.indexOf(peer);
-      if (idx >= 0) {
-        this.peers.splice(idx, 1);
-        this.guestHeroes.splice(idx, 1);
-        this.guestNames.splice(idx, 1);
-        this.guestCmdQueues.splice(idx, 1);
-        this.peerUserIds.splice(idx, 1);
-      }
-      try { peer.destroy(); } catch { /* already closed */ }
-    }
+    const seat = this._shareLobby.seats.find(s => !s.host && s.id === id);
+    if (!seat) return;
+    this._retireSharePage(seat);
+    this._dropShareHand(id);
     this._shareLobby = releaseGuest(this._shareLobby, id, Date.now());
     this._cancelShareBegin();
     this._shareSig = '';
@@ -5908,7 +6058,7 @@ class App {
     }
     const hosted = this.mpRole === 'host';
     try { sessionStorage.removeItem('zillions.share.host'); } catch { /* private mode */ }
-    try { if (hosted) history.replaceState(null, '', location.pathname); } catch { /* ignore */ }
+    clearShareLocation(location, history);
     this._teardownShare();
     if (hosted && this._tab?.ownsLease()) {
       this._tab.release();
@@ -5993,6 +6143,16 @@ class App {
     this._snapshotHost = null;
     this._snapshotGuest = null;
     this._sharePendingJoins?.clear();
+    this._shareGuestSessions?.clear();
+    this._shareOfferAt?.clear();
+    this._shareSeatedAt?.clear();
+    this._shareSawPing?.clear();
+    this._shareSawPong?.clear();
+    this._shareWebrtcPong?.clear();
+    this._shareWebrtcFailed?.clear();
+    if (this.mpRole === 'host') {
+      try { sessionStorage.removeItem('zillions.share.retired'); } catch { /* private mode */ }
+    }
     this._stopShareHeartbeat();
     clearTimeout(this._shareDiscover);
     this._shareDiscover = null;
@@ -6104,14 +6264,26 @@ class App {
       const buf = new Map();
       this._resyncBuffer = buf;
       this.ui.setWaiting(true, 'Restoring the battlefield from the host…');
+      // A direction may land after this snapshot, even when its receipt
+      // beats the snapshot here. Keep the same guest's held input across
+      // a warm repair so a release during loading still sends a stop.
+      const held = this.net?.relay && this.game && this.netMode && this.myPlayer === m.you
+        && (this.lastDir?.x || this.lastDir?.z || this.lastDir?.s);
+      const pendingDirection = this.net?.pendingDirection ?? (held ? this.lastDir : null);
       for (const [pw, pc] of m.recent || []) if (pw != null && pc) buf.set(pw, pc);
       this.startGame(m.snap.diff, null, {
         myPlayer: m.you, role: 'guest', authority: m.authority, frame: m.frame, preserveFog: true, resyncBuffer: buf, match: this._sharedMatch(m.match),
+        recording: m.recording,
       }, m.snap)
         .then(() => {
           if (this._resyncBuffer !== buf) return; // a timed-out attempt was replaced
           const next = Math.ceil(m.frame / NET_STEP);
           for (const k of [...buf.keys()]) { if (k < next) buf.delete(k); }
+          // The old page may have disappeared with a movement key down.
+          // Compare the new page's keys with the restored direction so a
+          // release goes through lockstep once, preserving click orders.
+          const hero = this._customBattle && !this._snapshotGuest && this.game?.heroes?.[m.you];
+          if (hero) this.lastDir = pendingDirection ?? { x: hero.mx, z: hero.mz, s: hero.sprint };
           // A recovery receipt must not swallow the loaded acknowledgment.
           // The empty catch below used to drop startReady when bookkeeping threw.
           try { this._finishRecovery?.(); } catch { /* loss of the receipt is safe */ }
@@ -6218,11 +6390,11 @@ class App {
     peer._sentRecovery = recovery;
     peer._resyncAt = now;
     const recent = [...this._windowHistory.entries()].slice(-32);
-    peer.send({
-      t: 'resync', snap: this.game.snapshot(), you: idx + 1, frame: this.simFrame,
+    peer.send(withGuestRecording({
+      t: 'resync', snap: this.game.snapshot(), you: this._guestPlayer(idx), frame: this.simFrame,
       match: this._sharedMatchFields(), recent, recovery,
       ...(this._snapshotHost ? { authority: this._snapshotHost.cursor(idx) } : {}),
-    });
+    }, this.game, peer));
   }
 
   _canAskForSnapshot() {
@@ -6361,7 +6533,8 @@ class App {
       return;
     }
     const now = performance.now();
-    let dt = Math.min((now - (this._netClockLast ?? now)) / 1000, 0.25);
+    const elapsed = (now - (this._netClockLast ?? now)) / 1000;
+    let dt = Math.min(elapsed, 0.25);
     this._netClockLast = now;
 
     if (this._snapshotHost || this._snapshotGuest) {
@@ -6369,6 +6542,7 @@ class App {
       return;
     }
 
+    let carryTicks = 3;
     // Adaptive pacing: instead of stall-and-burst, a guest drifts its sim
     // rate a few percent to hold its measured jitter target in the bank.
     // Network jitter then shows up as imperceptible speed drift, not freezes.
@@ -6385,8 +6559,15 @@ class App {
         // consecutive backlog at up to 3x, easing back to normal jitter
         // pacing near the target. Still execute every fixed tick/command;
         // the per-pump step cap and missing-window barrier stay in force.
-        const excessSeconds = (banked - this.netBufferTarget - 2) * NET_STEP * SIM_DT;
-        dt *= Math.min(maxRate, Math.max(NET_PACE_FAST, 1 + excessSeconds));
+        const excessTicks = (banked - this.netBufferTarget - 2) * NET_STEP;
+        const excessSeconds = excessTicks * SIM_DT;
+        const rate = Math.min(maxRate, Math.max(NET_PACE_FAST, 1 + excessSeconds));
+        // Long draws can batch a second of worker messages. The usual
+        // 250ms wall-clock cap at 3x would leave a 1 FPS guest falling
+        // further behind. Credit up to 500ms for confirmed excess only,
+        // carrying that work across callbacks in chunks of ten ticks.
+        dt = Math.max(dt * rate, Math.min(excessSeconds, Math.min(elapsed, .5) * rate));
+        carryTicks = Math.max(3, Math.min(Math.floor(1.25 / SIM_DT), excessTicks - 10));
       }
     }
 
@@ -6398,15 +6579,16 @@ class App {
     let steps = 0;
     let stalled = false;
     let missingWindow = -1;
-    while (this.acc >= SIM_DT && steps < 10) {
+    while (this.acc >= SIM_DT && steps < 10 && !this.game.over) {
       if (this.simFrame % NET_STEP === 0) {
         const w = this.simFrame / NET_STEP;
         let bundle;
         if (this.mpRole === 'host') {
           this._startPendingSpectators();
-          bundle = [...this.outbox];
+          bundle = hostWindowCommands(w, this.outbox, this.guestCmdQueues,
+            this.game.conquest && this.game.heroSetups);
           this.outbox = [];
-          for (const q of this.guestCmdQueues) { bundle.push(...q); q.length = 0; }
+          for (const q of this.guestCmdQueues) q.length = 0;
           // Each packet repeats the last few windows: on the unordered
           // channel a late/lost packet is healed by the next one instead of
           // freezing every guest.
@@ -6423,6 +6605,7 @@ class App {
             stalled = true;
             missingWindow = w;
             this.netPrimed = false;
+            this._bufferSince = null;
             this._requestMissingWindow(w);
             break;
           }
@@ -6431,8 +6614,15 @@ class App {
             // not necessarily a usable buffer: [w, w+2] still has a hole at
             // w+1 and would restart for one tick, freeze, then repeat. Resume
             // only behind a consecutive run of windows.
-            const hasBuffer = hasConsecutiveWindowBuffer(this.inbox, w, this.netBufferTarget);
-            if (!hasBuffer) { stalled = true; break; }
+            // The host stops sending when the Keep falls. A late guest
+            // may have the last commands but fewer than its jitter target.
+            // After two buffer durations drain only actual windows, still
+            // stopping at each missing one via the guard above.
+            this._bufferSince ??= now;
+            const graceMs = Math.max(500, 2000 * NET_STEP * SIM_DT * this.netBufferTarget);
+            if (!hasConsecutiveWindowBuffer(this.inbox, w, this.netBufferTarget)
+              && now - this._bufferSince < graceMs) { stalled = true; break; }
+            this._bufferSince = null;
             this.netPrimed = true;
           }
           if (this._pendingRecovery) this._finishRecovery();
@@ -6453,7 +6643,7 @@ class App {
       this.acc -= SIM_DT;
       steps++;
     }
-    if (steps === 10 || stalled) this.acc = Math.min(this.acc, SIM_DT * 3);
+    if (steps === 10 || stalled) this.acc = Math.min(this.acc, SIM_DT * (stalled ? 3 : carryTicks));
     this.netStallT = stalled ? this.netStallT + dt : 0;
     this._trackStall?.(stalled, missingWindow);
     const stallAge = this._stallSince ? performance.now() - this._stallSince : 0;
@@ -6872,9 +7062,11 @@ class App {
         else sessionStorage.setItem('zillions-return-custom','1');
       } catch {}
       if (this._shareCode || new URLSearchParams(location.search).has('coop')) {
-        try { sessionStorage.removeItem('zillions.share.host'); } catch {}
-        const url=new URL(location.href);url.searchParams.delete('coop');url.searchParams.delete('custom');
-        history.replaceState(null,'',url);
+        try {
+          sessionStorage.removeItem('zillions.share.host');
+          if (this.mpRole === 'host') sessionStorage.removeItem('zillions.share.retired');
+        } catch {}
+        clearShareLocation(location, history);
       }
     }
     location.reload();
@@ -7043,7 +7235,10 @@ class App {
 
   _openCustomGames(refresh = false) {
     this._worldEncounter=null;
-    if (!refresh) this._selectCustomHero();
+    if (!refresh) {
+      this.ui._playBriarfordFromRooms = null;
+      this._selectCustomHero();
+    }
     this.ui._showScreen('custom');
     if ((this.authStatus?.enabled && !this.authStatus.signedIn) || (!refresh && this.ui._customView !== 'rooms')) { this._renderCustomBrowser(); return; }
     if (this._customRefreshPending) return;
@@ -7073,7 +7268,7 @@ class App {
         const guest = this.guestHeroes[index] || 'scott';
         return { ...(typeof guest === 'string' ? { k: guest } : guest), human: true };
       })];
-    if (levelById(level)?.conquest) return fieldTeam(humans, this.ui.selectedDiff);
+    if (levelById(level)?.conquest) return fieldTeam(humans, this.ui.selectedDiff, shareOpponents(this._shareLobby));
     const roomPlayers = this.lobby?.game?._players;
     const seats = roomPlayers ? [1, ...this.peers.map((_, i) =>
       roomPlayers.find(player => player.user_id === this.peerUserIds[i])?.seat ?? i + 2)]
@@ -7161,14 +7356,16 @@ class App {
       && !this._match?.roomId && !this._match?.world && !this.replay && !this._seedRun);
   }
 
-  _rematchSiege(difficulty) {
+  _rematchSiege(difficulty, rotateRivals = false) {
     // Read the current run at click time. The hidden result buttons must
     // not hold the previous map and its units in memory after teardown.
     const game = this.game;
     if (this._startLock || this.ui._lastScreen !== 'results' || !this._canRematchSiege(game)) return;
     // Use the starting roster, not the current diplomacy state or setup controls.
     // Leave the old seed, world, ticket and input log behind.
-    const lineup = game.level?.conquest || isBotSiege(game) ? structuredClone(game.heroSetups) : null;
+    const lineup = rotateRivals ? nextRivals(game)
+      : game.level?.conquest || isBotSiege(game) ? structuredClone(game.heroSetups) : null;
+    if (rotateRivals && !lineup) return;
     this._leaveSoloMatch('custom');
     this.ui.preselectHero(game.heroKeys[0]);
     this.ui.selectedCulture = game.culture;
@@ -7202,16 +7399,29 @@ class App {
     return this._requestShareInvite();
   }
 
-  _nextScenario() {
-    const next = this._endExtras?.solo?.next;
-    if (this._startLock || this.ui._lastScreen !== 'results' || !this.game?.over || this.netMode || !next) return;
+  _nextScenario(action = 'next') {
+    const solo = this._endExtras?.solo;
     const previous = this.game;
+    if (this._startLock || this.ui._lastScreen !== 'results' || !previous?.over || !solo
+        || !this._customBattle || this.netMode || this.mpRole || this.onlineMode || this._shareLobby
+        || this.lobby?.game || this.replay || this._seedRun || previous.heroSetups?.length !== 1
+        || solo.map.id !== localScenario(previous.levelId, previous.mode)?.id) return;
+    const target = action === 'retry' ? solo.map : action === 'browse' ? solo.progress?.suggested : solo.next;
+    if (!target) return;
     this._leaveSoloMatch('custom');
-    this.ui.selectScenario(next);
+    this.ui.selectScenario(target);
     this.ui.preselectHero(previous.heroKeys[0]);
+    this.ui.selectedCulture = previous.culture;
+    if (this.ui.selectedDiff !== previous.diffKey) this.ui._chooseDifficulty(previous.diffKey);
     this.ui._showScreen('custom');
     this._renderCustomBrowser();
-    return this.playArcadeMap(next);
+    // A different collection is a suggestion. Another tab may also have
+    // saved the target since the outcome was shown. Let the player choose.
+    if (action === 'browse' || (action === 'next' && solo.nextSaved) || soloSave(target)) {
+      this.ui.browseScenario(target);
+      return;
+    }
+    return this.playArcadeMap({ ...target, localLineup: structuredClone(previous.heroSetups) });
   }
 
   playArcadeMap(map) {
@@ -7325,12 +7535,17 @@ class App {
       this.onlinePending.delete(sig.from);
       if (rejoining) {
         const old = this.peers[idx];
-        try { if (old) old.destroy(); } catch { /* already dead */ }
+        // A synchronous close from the obsolete relay must not disconnect
+        // this replacement or remove its readiness from the start barrier.
         this.peers[idx] = peer;
+        try { old?.destroy(); } catch { /* already dead */ }
         this.guestCmdQueues[idx] = [];
         // One live tick, frozen and shipped: the guest rebuilds from it and
         // rejoins lockstep at our frame counter.
-        peer.send({ t: 'resync', snap: this.game.snapshot(), you: idx + 1, frame: this.simFrame, match: this._sharedMatchFields(), awaitStart: !!this.startBarrier });
+        peer.send(withGuestRecording({
+          t: 'resync', snap: this.game.snapshot(), you: this._guestPlayer(idx), frame: this.simFrame,
+          match: this._sharedMatchFields(), awaitStart: !!this.startBarrier,
+        }, this.game, peer));
         this.game.msg(`⚔️ ${this.guestNames[idx] || `Player ${idx + 2}`} reconnected — their hero fights again.`, 'good');
       } else {
         this.peers.push(peer);
@@ -7985,7 +8200,7 @@ class App {
     let n = 0;
     for (let i = 0; i < this.projectiles.length; i++) {
       const p = this.projectiles[i];
-      if (p.targetId != null) {
+      if (p.targetId != null && p.targetKind !== 'building') {
         const targets = p.targetKind === 'nest' ? this.game?.nests
           : p.targetKind === 'rival' ? this.game?.units : this.game?.zombies;
         const target = targets?.find(unit => unit.id === p.targetId);
@@ -8312,7 +8527,7 @@ class App {
       if (cull && !sphereVisible(this._frustum, px, ground + air + 0.8, pz, 1.5 * s0)) continue;
       const dx = px - this.focus.x;
       const dz = pz - this.focus.z;
-      if (this._impostorOpen && lod > 0 && !combatSilhouette(zb, this.myHero()) && (dx * dx + dz * dz) > lod * lod) {
+      if (!g.conquest && this._impostorOpen && lod > 0 && !combatSilhouette(zb, this.myHero()) && (dx * dx + dz * dz) > lod * lod) {
         const yaw = rung ? rung.yaw : Math.atan2(zb.dirX, zb.dirZ);
         this.impostors.write(px, ground + air, pz, yaw, s0, s0, s0, zb.def.color || 0x9aa87a, zb.type);
         continue;
@@ -9587,7 +9802,10 @@ class App {
       if (far || hidden) {
         rec.mesh.visible = false;
         if (far && !hidden) {
-          this.impostors.write(u.x, ground + air, u.z, u.facing, u.def.scale || 1, u.def.scale || 1, u.def.scale || 1, u.def.color || 0xd8c7a2, u.key);
+          if (g.conquest) {
+            const side = rivalInView(g, u) ? 'rivalGuard' : 'alliedGuard';
+            this.impostors.write(u.x, ground + air, u.z, u.facing, 1, 1, 1, 0xffffff, side);
+          } else this.impostors.write(u.x, ground + air, u.z, u.facing, u.def.scale || 1, u.def.scale || 1, u.def.scale || 1, u.def.color || 0xd8c7a2, u.key);
         }
         continue;
       }
@@ -9772,6 +9990,10 @@ class App {
           if (limbs.armL) limbs.armL.rotation.x = -stride * 0.55 - attackPulse * 0.45 - (artState === 'cast' ? cuePulse * 1.05 : 0);
           if (limbs.armR) limbs.armR.rotation.x = stride * 0.55 - attackPulse * 0.65 - (artState === 'cast' ? cuePulse * 1.05 : 0);
         }
+      }
+      if (g.conquest && u.hero) {
+        const draw = u.attack && !rec.cast ? clamp(1 - u.attack.t / u.attack.duration, 0, 1) : 0;
+        fieldSwing(u, limbs, body, draw, Math.max(0, attackPulse), reduced);
       }
       const marineNode = rec.mesh.userData.marineNode;
       if (marineNode) {
@@ -10078,11 +10300,13 @@ class App {
     const cue=(x,z,r,color,opacity=.8,publicPost=false)=>{
       if(index>=48)return;
       let mesh=this._combatCues[index];
-      if (!mesh || mesh.userData.publicPost !== publicPost) {
+      const thin = publicPost || !!(g.conquest && r >= 4);
+      if (!mesh || mesh.userData.publicPost !== publicPost || mesh.userData.thin !== thin) {
         if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); }
-        const geo=new THREE.RingGeometry(publicPost ? .975 : .86,1,64);geo.rotateX(-Math.PI/2);
+        const geo=new THREE.RingGeometry(thin ? .975 : .86,1,64);geo.rotateX(-Math.PI/2);
         mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color,transparent:true,depthTest:!publicPost,depthWrite:false,side:THREE.DoubleSide}));
         mesh.userData.publicPost = publicPost;
+        mesh.userData.thin = thin;
         // Only a public landmark requested by this team draws over fog.
         if (publicPost) mesh.renderOrder = 10001;
         this._combatCues[index] = mesh;
@@ -10120,6 +10344,7 @@ class App {
     if(hero&&!hero.dead&&(this._attackMoveArmed||hero.attack||hero.orderKind==='attack'||hero.orderKind==='hold'))
       cue(hero.x,hero.z,g.heroRange(hero),0x7edac1,.25);
     if(hero?.attack)cue(hero.x,hero.z,.65,0xffd27a,.35+.6*(1-hero.attack.t/hero.attack.duration));
+    if (hero?.dead && this.pendingAbility != null) this._cancelAim();
     if(hero&&!hero.dead&&this.pendingAbility!=null){
       const ab = heroAbility(hero.def, this.pendingAbility);
       if (ab?.range && ab.key !== 'assassinate') cue(hero.x, hero.z, ab.range, 0x7edac1, .4);
@@ -10127,24 +10352,34 @@ class App {
         cue(hero.x, hero.z, 4, 0xcba0ff, .45);
         cue(hero.x, hero.z, 7, 0xffcf8a, .45);
       }
-      if ((g.conquest || hero.key === 'nightshed') && this._pointer?.in && ab?.target === 'point') {
-        const point = this._groundUnderPointer({ clientX: this._pointer.x, clientY: this._pointer.y },
-          this.canvas.getBoundingClientRect(), { terrainOnly: true });
-        if (point && spellTarget(g, hero, ab, point)) {
-          if (ab.spell === 'wave') {
+      const cursor = this._touchAim || (this._pointer?.in && this._pointer);
+      if (ab && (g.conquest || hero.key === 'nightshed') && cursor
+        && document.elementFromPoint(cursor.x, cursor.y) === this.canvas) {
+        const { input, target: point } = this._spellAim({
+          clientX: cursor.x, clientY: cursor.y, pointerType: this._touchAim ? 'touch' : 'mouse',
+        }, hero, ab, vision);
+        if (point) {
+          if (ab.target === 'enemy') {
+            cue(point.x, point.z, point.hero ? 1.18 : .78, 0x72faff, .98);
+            if (ab.radius) cue(point.x, point.z, ab.radius, 0x72faff, .58);
+          } else if (ab.spell === 'stride') {
+            const dx = point.x - hero.x, dz = point.z - hero.z, length = Math.hypot(dx, dz);
+            for (let i = 1; i < length - .65; i += .7) cue(hero.x + dx * i / length, hero.z + dz * i / length, .14, 0x98ffdf);
+            cue(point.x, point.z, .65, 0x98ffdf, .95);
+          } else if (ab.spell === 'wave') {
             const yaw = Math.atan2(point.x - hero.x, point.z - hero.z);
             for (let distance = 2; distance <= ab.range; distance += 1.8) {
               const x = hero.x + Math.sin(yaw) * distance, z = hero.z + Math.cos(yaw) * distance;
               if (visible(x, z)) cue(x, z, .3, 0x98ffdf, .8);
             }
           } else cue(point.x, point.z, ab.radius || .75, ab.color || 0x8dffe5, .9);
-        } else if (point && g.conquest) {
-          cue(point.x, point.z, .65, 0xff7788, .82);
+        } else if (input && g.conquest && ab.target === 'point') {
+          cue(input.x, input.z, .65, 0xff7788, .82);
         }
       }
     }
     for(const caster of g.heroes)for(const e of caster.spells?.effects||[]){
-      if ((e.kind === 'blast' || e.kind === 'zone' || e.kind === 'ward') && e.key !== 'shrapnel' && visible(e.x, e.z)) {
+      if (!g.conquest && (e.kind === 'blast' || e.kind === 'zone' || e.kind === 'ward') && e.key !== 'shrapnel' && visible(e.x, e.z)) {
         cue(e.x, e.z, e.radius, e.color || (e.delay > 0 ? 0xffce68 : 0x7edac1), .65);
         if (e.key === 'phase_brake' || e.key === 'compression_well') {
           const delay = caster.def.abilities[e.slot].delay;
@@ -10166,6 +10401,7 @@ class App {
     syncTynorCues(this, g, hero, visible);
     syncNightshedEffects(this, g, visible, dt);
     syncRykusFields(this, g.heroes, visible, performance.now() / 1000);
+    syncFieldZones(this, visible);
   }
 
   // Outline what the player selected: own units with a ring each, an
@@ -10481,56 +10717,62 @@ class App {
 
   // ---------------- input ----------------
 
-  // An aimed click and a quick cast share visibility, range, projection
-  // and target validation. Return a pick only when no spell owns the click.
-  _battlePick(e) {
-    const rect=this.canvas.getBoundingClientRect(),vision=fogVisionSources(this.game);
-    const caster = this.myHero();
-    const pending = heroAbility(caster?.def, this.pendingAbility);
-    const railTargeting = pending?.key === 'assassinate';
-    const actorsBySide = railTargeting
-      ? [[spellOpponents(this.game, caster), true]]
-      : [[this.game.units, false], [this.game.zombies, true]];
-    let best=null,closest=railTargeting ? 30 : 26;
-    for(const [actors,enemy] of actorsBySide)for(const unit of actors){
-      if(unit.dead||unit.hp<=0||hiddenByWeave(this.game,unit))continue;
-      if (!railTargeting && (enemy || rivalInView(this.game, unit)) && !visibleInFog(vision, unit.x, unit.z)) continue;
-      const height = this.map.groundY(unit.x, unit.z) + this._lift(unit) + arsenalHeight(unit);
-      const world = new THREE.Vector3(unit.x, height + (unit.def.air ? 0.1 : unit.hero ? 1.3 : 0.9), unit.z);
-      const screen=world.clone().project(this.camera);
-      if(screen.z< -1||screen.z>1)continue;
-      const distance=Math.hypot(rect.left+(screen.x+1)*rect.width/2-e.clientX,rect.top+(1-screen.y)*rect.height/2-e.clientY);
-      if (distance >= closest) continue;
-      if (railTargeting && !spellTarget(this.game, caster, pending, { id: unit.id })) continue;
-      if (rivalInView(this.game, unit) && this._enemyBehindCover(world)) continue;
-      closest = distance;
-      best = { unit, enemy: enemy || rivalInView(this.game, unit), world };
-    }
+  _unitPointerHit(unit, e, rect) {
+    const height = this.map.groundY(unit.x, unit.z) + this._lift(unit) + arsenalHeight(unit);
+    const world = new THREE.Vector3(unit.x, height + (unit.def.air ? .1 : unit.hero ? 1.3 : .9), unit.z);
+    const screen = world.clone().project(this.camera);
+    if (screen.z < -1 || screen.z > 1) return null;
+    const distance = Math.hypot(rect.left + (screen.x + 1) * rect.width / 2 - e.clientX,
+      rect.top + (1 - screen.y) * rect.height / 2 - e.clientY);
+    return { world, distance };
+  }
+
+  _spellAim(e, hero, ability, vision, rect = this.canvas.getBoundingClientRect()) {
+    return resolveSpellAim(this.game, hero, ability, vision, {
+      touch: e.pointerType === 'touch',
+      project: unit => this._unitPointerHit(unit, e, rect),
+      covered: world => this._enemyBehindCover(world),
+      ground: () => this._groundUnderPointer(e, rect, { terrainOnly: true }),
+    });
+  }
+
+  _cancelAim() {
+    this.canvas.removeAttribute('data-aiming');
+    this._touchAim = null;
+    this.pendingAbility = null;
+    setBannerAim(this.ui);
+  }
+
+  // Return a selection pick only when no spell owns the click.
+  _battlePick(e, quick = false) {
+    const rect = this.canvas.getBoundingClientRect(), vision = fogVisionSources(this.game);
     if (this.pendingAbility != null) {
-      const slot=this.pendingAbility,h=this.myHero(),ab=heroAbility(h?.def,slot);
-      if (!h || h.dead || !ab) {this.pendingAbility=null;return;}
-      if (ab.target==='enemy') {
-        if (!best?.enemy) {
-          this.ui.showFieldBanner(railTargeting ? 'Select one visible enemy in range.' : 'Select a visible enemy.', 'info');
-          return;
-        }
-        const target={id:best.unit.id};
-        if (!spellTarget(this.game,h,ab,target)) {this.ui.showFieldBanner('Target is out of range or hidden.', 'info');return;}
-        this.issue({t:'cast',p:this.myPlayer,slot,...target});
-      } else {
-        const castOnEnemy = h.key === 'nightshed' && best?.enemy && closest < 18
-          && spellOpponents(this.game, h).includes(best.unit);
-        const target = castOnEnemy ? { x: best.unit.x, z: best.unit.z }
-          : this._groundUnderPointer(e, rect, { terrainOnly: true });
-        if (!target) return;
-        if (!spellTarget(this.game, h, ab, target)) {
-          const hint = ab.friendlyRelay ? 'Choose visible, open ground nearby or at a friendly base.' : 'Choose a point your hero can reach with this ability.';
-          this.ui.showFieldBanner(hint, 'info');
-          return;
-        }
-        this.issue({t:'cast',p:this.myPlayer,slot,...target});
+      const slot = this.pendingAbility, hero = this.myHero(), ab = heroAbility(hero?.def, slot);
+      if (!hero || hero.dead || !ab) return this._cancelAim();
+      const barrier = this.game.conquest && castBarrier(hero, slot);
+      if (barrier) {
+        this.ui.showFieldBanner(barrier, 'info', 1300);
+        return this._cancelAim();
       }
-      this.pendingAbility=null;return;
+      const { input, target } = this._spellAim(e, hero, ab, vision, rect);
+      if (!target) {
+        if (this.game.conquest && !quick) setBannerAim(this.ui, ab.name + ' · ' + aimHint(ab));
+        else this.ui.showFieldBanner(aimHint(ab), 'info', 1500);
+        return;
+      }
+      this.issue({ t: 'cast', p: this.myPlayer, slot, ...input });
+      return this._cancelAim();
+    }
+
+    let best = null, closest = 26;
+    for (const [actors, enemy] of [[this.game.units, false], [this.game.zombies, true]]) for (const unit of actors) {
+      if (unit.dead || unit.hp <= 0 || hiddenByWeave(this.game, unit)) continue;
+      const rival = rivalInView(this.game, unit);
+      if ((enemy || rival) && !visibleInFog(vision, unit.x, unit.z)) continue;
+      const hit = this._unitPointerHit(unit, e, rect);
+      if (!hit || hit.distance >= closest || (rival && this._enemyBehindCover(hit.world))) continue;
+      closest = hit.distance;
+      best = { unit, enemy: enemy || rival, world: hit.world };
     }
     return { rect, best, closest };
   }
@@ -10539,7 +10781,7 @@ class App {
     const cv = this.canvas;
     window.addEventListener('keydown', (e) => {
       queueMicrotask(() => this.pointerLock?.sync());
-      if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open], #a-join-dialog[open]')) return;
+      if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open], #a-join-dialog[open], #war-orders[open], #field-scoreboard[open]')) return;
       const k = bindKey(e);
       if (e.repeat) {
         const typing = e.target && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable);
@@ -10602,6 +10844,12 @@ class App {
       if (intent === 'open-menu') { this.togglePauseMenu(); return; }
       if (this.paused) return;
       switch (act) {
+        case 'hero_upgrade':
+          if (this.game.conquest && !this.replay && this.ui.overlayHidden()) {
+            e.preventDefault();
+            this.ui.banners?.toggleUpgrade();
+          }
+          break;
         case 'dodge': {
           e.preventDefault();
           if (this._canFoundHere()) break;
@@ -10618,7 +10866,8 @@ class App {
         }
         case 'hero_stop': case 'hero_hold':
           e.preventDefault();
-          this._attackMoveArmed=false; this.pendingAbility=null;
+          this._attackMoveArmed = this._zoneArmed = this._rallyArmed = false;
+          this._cancelAim();
           this._clearOrderMarker();
           this.issue({t:'hhalt',p:this.myPlayer,k:act==='hero_stop'?'stop':'hold'});
           this.ui.showFieldBanner(act==='hero_stop'?'Stopped':'Holding position', 'info', 900);
@@ -10626,6 +10875,8 @@ class App {
         case 'attack_move':
           e.preventDefault();
           this.ui.banners?.cancel();
+          this._cancelAim();
+          this._rallyArmed = this._zoneArmed = false;
           this._attackMoveArmed = !this._attackMoveArmed;
           this.ui.showFieldBanner(this._attackMoveArmed ? 'Attack-move armed. Click the ground, an enemy, or the minimap.' : 'Attack-move cancelled.', 'info', 1600);
           break;
@@ -10679,7 +10930,8 @@ class App {
         case 'lattice_panel': e.preventDefault(); this.ui.showCharacterSheet('lattice'); break;
         case 'mute': this.audio.setMuted(!this.audio.muted); this.ui.setMuteUI(this.audio.muted); break;
         case 'pause': e.preventDefault(); this.setSpeed(0); break;
-        case 'menu': if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed || this._zoneArmed) {this.pendingAbility=null;this._attackMoveArmed=false;this._rallyArmed=false;this._zoneArmed=false;break;}
+        case 'menu': if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed || this._zoneArmed) {this._cancelAim();this._attackMoveArmed=false;this._rallyArmed=false;this._zoneArmed=false;break;}
+          if (this.game.conquest && this.ui.banners?.closeUpgrade()) break;
           // Esc peels one layer at a time: the selection, then the building
           // panel, then an inspected enemy, then the menu.
           if (this._crewSelected || ((this._selection.size || this._buildingSelection.size) && !this._heroIsOnlySelection())) { this._controlHero(); break; }
@@ -10770,17 +11022,25 @@ class App {
       this.audio.init();
       if (!this.game || this.game.over || !this.ui.root.querySelector('#overlay').classList.contains('hidden')) return;
       if (e.pointerType === 'touch' && !e.isPrimary) {
+        if (this._touchAim) this._cancelAim();
         this._boxDrag = null;
         this._paintSelectBox(null);
         return;
       }
-      if (e.button === 2 && this.pendingAbility != null) { this.pendingAbility = null; return; }
+      if (e.button === 2 && this.pendingAbility != null) return this._cancelAim();
       if (e.button === 2 && this.ui.banners?.cancel()) return;
       if (e.button === 2 || (e.button === 0 && this.pendingAbility == null && (this._attackMoveArmed || this._rallyArmed))) {
         this._issuePointerOrder(e);
         return;
       }
       if (e.button !== 0 || this.replay || this.mpRole === 'spectator') return;
+      // Finger aiming has no hover. Reserve the gesture until release so
+      // a thumb can adjust the reticle without also moving or calling.
+      if (e.pointerType === 'touch' && this.game.conquest && this.pendingAbility != null) {
+        this._touchAim = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        if (e.isTrusted) cv.setPointerCapture?.(e.pointerId);
+        return;
+      }
       const hit = this._battlePick(e);
       if (!hit) return;
       let { rect, best, closest } = hit;
@@ -10805,6 +11065,11 @@ class App {
       if (e.isTrusted && !this.pointerLock?.isLocked()) cv.setPointerCapture?.(e.pointerId);
     });
     cv.addEventListener('pointermove', (e) => {
+      if (this._touchAim && this._touchAim.id === e.pointerId) {
+        this._touchAim.x = e.clientX;
+        this._touchAim.y = e.clientY;
+        return;
+      }
       if (!this._boxDrag || e.pointerId !== this._boxDrag.id) return;
       const threshold = this._boxDrag.touch && this._boxDrag.post ? 10 : 5;
       if (!this._boxDrag.moved && Math.hypot(e.clientX - this._boxDrag.x, e.clientY - this._boxDrag.y) < threshold) return;
@@ -10812,6 +11077,15 @@ class App {
       this._paintSelectBox(this._boxDrag.x, this._boxDrag.y, e.clientX, e.clientY);
     });
     cv.addEventListener('pointerup', (e) => {
+      if (this._touchAim && this._touchAim.id === e.pointerId) {
+        this._touchAim = null;
+        if (!this.game || this.game.over || this.paused || this.replay || this.mpRole === 'spectator'
+          || !this.ui.overlayHidden() || document.elementFromPoint(e.clientX, e.clientY) !== cv) {
+          return this._cancelAim();
+        }
+        this._battlePick(e);
+        return;
+      }
       if (!this._boxDrag || e.pointerId !== this._boxDrag.id) return;
       const drag = this._boxDrag;
       this._boxDrag = null;
@@ -10833,6 +11107,7 @@ class App {
       this._clickSelect(drag, e);
     });
     cv.addEventListener('pointercancel', () => {
+      if (this._touchAim) this._cancelAim();
       this._boxDrag = null;
       this._paintSelectBox(null);
     });
@@ -11199,7 +11474,7 @@ class App {
     this._zoneArmed = !this._zoneArmed;
     this._rallyArmed = false;
     this._attackMoveArmed = false;
-    this.pendingAbility = null;
+    this._cancelAim();
     this._crewSelected = true;
     this._paintBattleSelectionSummary();
     this.ui.showFieldBanner(this._zoneArmed
@@ -11250,8 +11525,10 @@ class App {
     this._rallyArmed = !this._rallyArmed;
     this._attackMoveArmed = false;
     this._zoneArmed = false;
-    this.pendingAbility = null;
-    this.ui.showFieldBanner(this._rallyArmed ? 'Choose a rally point. Left-click to confirm, right-click to cancel.' : 'Rally cancelled.', 'info', 2400);
+    this._cancelAim();
+    const hint = this.game.conquest ? 'Rally camp troops · Choose ground, a post or a Keep.'
+      : 'Choose a rally point. Left-click to confirm, right-click to cancel.';
+    this.ui.showFieldBanner(this._rallyArmed ? hint : 'Rally cancelled.', 'info', 2400);
   }
 
   _raidKeep(to,site=null){
@@ -11268,6 +11545,15 @@ class App {
     this.issue({t:'horder',p:this.myPlayer,k:'attack',rival:to,...(site!=null?{site}:{}),...q});this._showOrderMarker(q.x,q.z,'attack');
   }
 
+  _placeRally(q) {
+    if (this.game.conquest && !rallyAllowed(this.game,this.myPlayer,q.x,q.z)) {
+      this.ui.showFieldBanner('Choose open ground or select a post for your camp troops.', 'info', 2000);
+      return;
+    }
+    this.issue({t:this.game.conquest ? 'armyRally' : 'rally', p:this.myPlayer, ...q});
+    this._rallyArmed = false;
+  }
+
   _issuePointerOrder(e) {
     const picked = this._pickPointer(e);
     if (this._zoneArmed && e.button === 2) {
@@ -11279,8 +11565,7 @@ class App {
       if (e.button === 2) { this._rallyArmed = false; return; }
       if (e.button === 0 && picked.ground) {
         const q = quantizeOrder(picked.ground.x, picked.ground.z);
-        this.issue({t:'rally',p:this.myPlayer,...q});
-        this._rallyArmed = false;
+        this._placeRally(q);
       }
       return;
     }
@@ -11296,9 +11581,13 @@ class App {
   _issueMinimapOrder(x, z, button) {
     if (!this.game || this.game.over || this.replay || this.mpRole === 'spectator'
       || this.paused || this.missionIntro || this._preparingBattlefield || !this.ui.overlayHidden()) return false;
+    if (this._rallyArmed && this.game.conquest && button === 0) {
+      this._placeRally(quantizeOrder(x,z));
+      return true;
+    }
     if (this.pendingAbility != null || this._rallyArmed) {
       if (button === 2) {
-        if (this.pendingAbility != null) this.pendingAbility = null;
+        if (this.pendingAbility != null) this._cancelAim();
         else this._rallyArmed = false;
         return true;
       }
@@ -11316,6 +11605,8 @@ class App {
     if (!this.game || this.game.over || this.replay || this.mpRole === 'spectator') return;
     const unit = combatTarget(this.game, this.myHero(), id);
     if (!unit || !visibleInFog(fogVisionSources(this.game), unit.x, unit.z)) return;
+    this._cancelAim();
+    this._attackMoveArmed = false;
     this._issueWorldOrder('attack', unit, id);
   }
 
@@ -11324,7 +11615,7 @@ class App {
     // The selection takes the order: troops move as one, the hero when he is
     // in it — or when nothing else is, which is the classic hero-only flow.
     const troops = combinedArmsFor(this.game.levelId, this.game.mode) ? [] : [...this._selection].filter(id =>
-      this.game.units.some(unit => unit.id === id && !unit.hero && !unit.dead && unit.hp > 0));
+      this.game.units.some(unit => unit.id === id && acceptsUnitOrder(this.game, unit, this.myPlayer)));
     const hero = this.game.heroes[this.myPlayer];
     if (target != null && this.game.castleRelations && !combatTarget(this.game, hero, target)) {
       this.ui.showFieldBanner('Scouts can duel only in the same empty ruin.', 'info', 2200);
@@ -11340,6 +11631,10 @@ class App {
       this._selection = new Set([hero.id]);
       heroSelected = true;
       this._refreshSelectionPanel();
+    }
+    if (this.game.conquest && !heroSelected && !troops.length) {
+      this.ui.showFieldBanner('Select your hero or camp troops. Post waves and reserves follow their own orders.', 'info', 2400);
+      return;
     }
     const orders = selectionOrders({ troops, hero: heroSelected, k: kind, x: point.x, z: point.z, id: target });
     for (const cmd of orders) this.issue({...cmd,p:this.myPlayer});
@@ -11370,12 +11665,8 @@ class App {
     for (const unit of opponents) {
       if (unit.dead || unit.hp <= 0) continue;
       if (!vision.some((v) => Math.hypot(v.x - unit.x, v.z - unit.z) < v.radius)) continue;
-      const height = this.map.groundY(unit.x, unit.z) + this._lift(unit) + arsenalHeight(unit);
-      const world = new THREE.Vector3(unit.x, height + (unit.def.air ? 0.1 : unit.hero ? 1.3 : 0.9), unit.z);
-      const screen = world.clone().project(this.camera);
-      if (screen.z < -1 || screen.z > 1) continue;
-      const distance = Math.hypot(rect.left + (screen.x + 1) * rect.width / 2 - e.clientX, rect.top + (1 - screen.y) * rect.height / 2 - e.clientY);
-      if (distance < closest && !this._enemyBehindCover(world)) { closest = distance; best = unit; }
+      const hit = this._unitPointerHit(unit, e, rect);
+      if (hit && hit.distance < closest && !this._enemyBehindCover(hit.world)) { closest = hit.distance; best = unit; }
     }
     if(!best && this.game.castleRelations){
       const ray=new THREE.Raycaster();
@@ -11468,11 +11759,13 @@ class App {
   _releaseBattleInput() {
     this.keys.clear();
     this.ui.banners?.cancel();
+    if (this.game?.conquest) this._cancelAim();
     this._boxDrag = null;
     this._paintSelectBox(null);
   }
 
   _orderStance(stance) {
+    this._rallyArmed = false;
     this.issue({ t: 'stance', s: stance, p: this.myPlayer });
   }
 
@@ -11507,7 +11800,12 @@ class App {
       x >= box.left && x <= box.right && y + 18 >= box.top && y - 18 <= box.bottom);
     const marker = heroIndicator(ndc, { width, height, inset, covered,
       distance: Math.hypot(h.x - this.focus.x, h.z - this.focus.z) });
-    this.ui.setHeroIndicator(marker);
+    // On a short screen the expanded picker can reach above the
+    // centerline. A horizontal marker must not cover its controls either.
+    const upgrade = this._hudInsetsCache.upgrade;
+    const overlaps = marker && upgrade && marker.y + 18 > upgrade.top
+      && marker.x + 72 > upgrade.left && marker.x - 72 < upgrade.right;
+    this.ui.setHeroIndicator(overlaps ? null : marker);
     const inView = Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z)) <= 1;
     this.ui.setHeroLocator(!marker && inView ? { x, y: Math.max(22, y) } : null);
   }
@@ -11523,14 +11821,19 @@ class App {
     // it the estimate would stick until the window resized. The class is read
     // (no layout) every frame; the boxes only on a cache miss.
     const barsUp = !this.ui.root.querySelector('#actionbar')?.classList.contains('hidden');
-    const size = `${window.innerWidth}x${window.innerHeight}|${barsUp ? 'bar' : 'nobar'}|${!!this.game?.conquest}`;
+    // The upgrade picker is positioned above the deck and does not
+    // increase the action bar's own height. Re-measure it on state changes.
+    const picker = this.game?.conquest ? this.ui.root.querySelector('#upgradepanel:not(.hidden)') : null;
+    const pickerState = picker ? (this.ui._upgradesOpen ? 'open' : 'prompt') : 'none';
+    const size = `${window.innerWidth}x${window.innerHeight}|${barsUp ? 'bar' : 'nobar'}|${!!this.game?.conquest}|${pickerState}`;
     if (this._hudInsetsCache?.size === size) return this._hudInsetsCache.inset;
     const height = window.innerHeight;
     const box = (id) => this.ui.root.querySelector(id)?.getBoundingClientRect();
     // Only HUD boxes anchored in the lower half of the viewport bound the
     // bottom lane: on phones the minimap sits top-right and must not count.
     const topbar = box('#topbar');
-    const bounds = [box('#actionbar'), box('#minimap-wrap'), topbar].filter(r => r?.height > 0);
+    const upgrade = picker?.getBoundingClientRect();
+    const bounds = [box('#actionbar'), box('#minimap-wrap'), topbar, upgrade].filter(r => r?.height > 0);
     const laneTop = bounds
       .filter((r) => r && r.height > 0 && r.top > height / 2)
       .reduce((top, r) => Math.min(top, r.top), height);
@@ -11538,8 +11841,10 @@ class App {
     const px = (name, fallback) => parseFloat(css.getPropertyValue(name)) || fallback;
     const estimate = height - Math.max(px('--command-height', 140), px('--minimap-size', 140)) - px('--command-gap', 12);
     const top = Math.max(this.game?.conquest ? (height < 480 ? 115 : 148) : 72, (topbar?.bottom || 0) + 20);
-    const inset = { top, left: 72, right: 72, bottom: (laneTop < height ? height - laneTop : estimate) + 24 };
-    this._hudInsetsCache = { size, inset, bounds };
+    const bottom = Math.max(laneTop < height ? height - laneTop : estimate,
+      upgrade?.height ? height - upgrade.top : 0);
+    const inset = { top, left: 72, right: 72, bottom: bottom + 24 };
+    this._hudInsetsCache = { size, inset, bounds, upgrade: upgrade?.height ? upgrade : null };
     return inset;
   }
 
@@ -11848,10 +12153,8 @@ class App {
 
   tryCast(slot = 0, keyboard = false) {
     if (!this.game || this.game.over || this.replay || this.mpRole === 'spectator') return;
-    if (this.pendingAbility === slot) {
-      this.pendingAbility = null;
-      return;
-    }
+    if (this.pendingAbility === slot) return this._cancelAim();
+    if (this.game.conquest && (this.paused || !this.ui.overlayHidden())) return;
     const h = this.myHero();
     if (!h || h.dead) return;
     const ab=heroAbility(h.def,slot);
@@ -11865,6 +12168,7 @@ class App {
       if (reason) { this.ui.showFieldBanner(reason,'info',1300); this.audio.deny(); return; }
     } else if (abilityCooldown(h,slot)>0 || (h.spells?.mana ?? h.def.mana ?? 0) < spellManaCost(h,slot)
       || h.spells?.charges?.[slot]?.count === 0) { this.audio.deny(); return; }
+    this._cancelAim();
     if (ab.target==='point' || ab.target==='enemy') {
       this.ui.banners?.cancel();
       this._attackMoveArmed = false;
@@ -11876,16 +12180,24 @@ class App {
         if (!cursor?.in || document.elementFromPoint(cursor.x, cursor.y) !== this.canvas) {
           this.ui.showFieldBanner('Move the cursor over the battlefield first.', 'info', 1300);
         } else {
-          this._battlePick({clientX:cursor.x, clientY:cursor.y});
+          this._battlePick({clientX:cursor.x, clientY:cursor.y}, true);
         }
         // A miss must never arm the next unrelated mouse press.
-        this.pendingAbility = null;
+        this._cancelAim();
+        return;
+      }
+      if (this.game.conquest) {
+        this.canvas.setAttribute('data-aiming', '');
+        const touch = window.matchMedia('(pointer:coarse)').matches;
+        const hint = ab.channel ? 'Select an enemy and hold still.'
+          : ab.spell === 'stride' || ab.friendlyRelay ? aimHint(ab)
+          : touch ? (ab.target === 'enemy' ? 'Tap an enemy or drag to aim.' : 'Tap ground or drag to aim.')
+          : ab.target === 'enemy' ? 'Select an enemy. Right-click cancels.' : 'Select ground. Right-click cancels.';
+        setBannerAim(this.ui, ab.name + ' · ' + hint);
         return;
       }
       if (ab.key === 'assassinate') {
-        this._attackMoveArmed = false;
-        this._rallyArmed = false;
-        this.ui.showFieldBanner((this.game.conquest ? 'Hawkeye' : 'Rail Lance') + ' · Click one visible enemy. Hold still while aiming.', 'info', 3500);
+        this.ui.showFieldBanner('Rail Lance · Click one visible enemy. Hold still while aiming.', 'info', 3500);
         return;
       }
       const targetHint = ab.friendlyRelay ? 'nearby ground or a friendly Keep or outpost'
@@ -12381,7 +12693,8 @@ class App {
         }
       `,
     });
-    const geometry = new THREE.PlaneGeometry(size, size);
+    const coverage = this.game.conquest ? size * 3 : size;
+    const geometry = new THREE.PlaneGeometry(coverage, coverage);
     geometry.rotateX(-Math.PI / 2);
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(size / 2, 0.04, size / 2);
@@ -12445,6 +12758,9 @@ class App {
       }
       this.audio.eventGain=eventHearingGain(this.myHero() || (this.isSpectator ? {x:this.focus.x,z:this.focus.z} : null),e);
       switch (e.type) {
+        case 'stride':
+          showStride(this, e, (x,z) => visibleInFog(vision, x, z));
+          break;
         case 'conquestPing': {
           if (!g.conquest || e.player === this.myPlayer || this.replay || this.mpRole === 'spectator') break;
           if ((e.player >> 1) === (this.myPlayer >> 1)) this.audio.allyCall();
@@ -12468,6 +12784,11 @@ class App {
           const post = g.conquest.sites[e.site];
           this._spawnAbilityRing(e.x, e.z, { color: ours ? 0x6bffe1 : 0xff7186, radius: 1, to: post.radius,
             width: captured ? .36 : .14, life: captured ? .95 : .52, opacity: captured ? .96 : .5 });
+          if (e.banner) {
+            this.ui.conquestNews = { until: g.time + 3.5, game:g,
+              text: post.name + (ours ? ' · Stay near the standard for armor.' : ' · Rival standard approaching. Focus the bearer.') };
+            this.audio.bannerCall(ours);
+          }
           if (captured) {
             this.ui.conquestNews = { until: g.time + 2.8, game: g,
               text: post.name + (ours ? ' won · +' + e.count + ' troops marching' : ' lost · Enemy troops on the march') };
@@ -12509,9 +12830,9 @@ class App {
           if(e.kind==='melee')break; // melee sound and flash belong at contact
           if (g.conquest) {
             const foe = rivalInView(g, g.heroes.find(h => h.id === e.fromId) || {});
-            const color = foe ? 0xff9593 : e.heroKey === 'sniper' ? 0xffec97 : 0x84ffe6;
-            this.audio.shoot('ranger');
-            this._spawnProjectile(e, {kind:'ranger', dur:e.duration, arc:.68, color, trail:color, impact:null});
+            const { sound, ...shot } = fieldShot(e.heroKey, foe);
+            this.audio.shoot(sound);
+            this._spawnProjectile(heroContactPoint(e), {kind:'ranger', dur:e.duration, ...shot, impact:null});
             break;
           }
           if (e.heroKey === 'sniper' && e.kind === 'hero') {
@@ -12545,8 +12866,15 @@ class App {
         case 'heroimpact': {
           if(!visibleInFog(vision,e.tx,e.tz))break;
           this.hitFeedback ||= new HitFeedback(this.scene,(x,z)=>this.map.groundY(x,z));
-          this.hitFeedback.show(e);
+          const contact = heroContactPoint(e);
+          this.hitFeedback.show(contact);
           if(e.fromId===this.myHero()?.id&&e.damage>0)this.audio.hitConfirm(e.crit || e.precision);
+          if (e.targetKind === 'building') {
+            if (e.kind === 'melee') this.audio.melee();
+            const hit = this._targetPoint(contact, e.kind);
+            this.burst(hit.x, hit.y, hit.z, {count:8,color:0xffd27a,speed:2.2,life:.22,size:.36,up:1});
+            break;
+          }
           if (e.heroKey === 'sniper' && e.kind === 'hero') {
             if (e.damage > 0) {
               const hit = this._targetPoint(e, 'sniper');
@@ -12983,6 +13311,8 @@ class App {
           }
           this.audio.cast({ weave: 'smoke', grenade: 'shrapnel', hammer: 'sunstrike', fortify: 'shieldup', brew: 'splash', clone: 'shimmer', summon: 'shimmer' }[e.key] || e.key);
           const CAST_COLORS = {
+            windstep: 0xa7efb4, stonebound: 0xf5ad66, bastion: 0x82deff,
+            nightthorn: 0xde9eff, hearthmist: 0x9cf399, soulbloom: 0x70f5bb,
             hammer: 0x7a9cf0, grenade: 0xd8b45e, weave: 0x7fd85e, fortify: 0x8fd0ff, brew: 0xffb347, clone: 0xffa64d, summon: 0x8fd6ff, choir: 0xf0d060,
             shrapnel: 0x66e8ff, take_aim: 0xabbdff, assassinate: 0x9ef5ff,
             faultline: 0xcba0ff, phase_brake: 0xb593ff, compression_well: 0x866ad1,
@@ -13552,6 +13882,7 @@ class App {
         crewSelected: !!this._crewSelected,
         plotSelected: this._buildPlotId != null || this._buildingSelection.size > 0,
         zoneArmed: !!this._zoneArmed,
+        rallyArmed: !!this._rallyArmed,
       });
       if (this.game.over) this.ui.suppressPauseVeil();
       this._updateWaveApproach();

@@ -52,9 +52,16 @@ export function guestCommand(input, player, playerCount, game=null) {
       return axis(input.x) && axis(input.z) ? { ...command, x: input.x, z: input.z } : null;
     case 'pay':
       return typeof input.on === 'boolean' ? { ...command, on: input.on } : null;
+    case 'callPost':
+    case 'fieldOrder':
+      return game?.conquest && Number.isInteger(input.site) && input.site >= (input.t === 'callPost' ? 0 : -1)
+        && input.site < game.conquest.sites.length
+        ? { ...command, site: input.site } : null;
     case 'callKeep':
       return game?.conquest && typeof input.attack === 'boolean' ? { ...command, attack: input.attack } : null;
+    case 'armyRally':
     case 'rally':
+      if (input.t === 'armyRally' && !game?.conquest) return null;
       return Number.isFinite(input.x) && Number.isFinite(input.z) && input.x >= 0 && input.z >= 0 && input.x <= 512 && input.z <= 512 ? {...command,x:Math.round(input.x*64)/64,z:Math.round(input.z*64)/64} : null;
     case 'raise': {
       if (!integer(input.id)) return null;

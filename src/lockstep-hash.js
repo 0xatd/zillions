@@ -38,13 +38,17 @@ export const SIM_HASH_SALT = BATTLE_VERSION;
 export function stateHash(g) {
   const salt = g.mode === 'daily' ? DAILY_SIM_VERSION : SIM_HASH_SALT;
   let h = (7 * 31 + salt) | 0;
+  if (g.soloTrial) h = (h * 31 + 1) | 0;
   if (g.mode === 'survival') h = (h * 31 + (g.steps | 0)) | 0; // post-conquest reinforcement clock
   if (g.protectedEconomy) h = (h * 31 + 1) | 0;
   if (g.castleBotsV2) h = (h * 31 + 60) | 0;
   if (g.computerSeats && Object.keys(g.computerSeats).length) h = (h * 31 + hashString(JSON.stringify(g.computerSeats))) | 0;
   if(g.castleRelations)h=(h*31+hashString(JSON.stringify([g.castleRelations,g.heroes.map(u=>u.raidSeat!=null?[u.raidSeat,u.raidSite??null]:null)])))|0;
   if (g.conquest) {
+    h = (h * 31 + g.nextId) | 0;
     h = (h * 31 + hashString(JSON.stringify(g.conquest))) | 0;
+    // A pending siege shot uses the structure id, independent of its plot.
+    for (const b of g.buildings) h = (h * 31 + b.id) | 0;
     h = (h * 31 + hashString(JSON.stringify(g.brews.map(b=>[b.ownerSeat,b.x,b.z,b.r,b.t,b.slow,b.tickT])))) | 0;
     for (const hero of g.heroes) h = (h * 31 + hashString(JSON.stringify([
       hero.weaveT || 0, hero.weaveDmg || 0, hero.weaveHits, hero.fortifyT, hero.fortifyArmor, hero.fortifyThorns,
@@ -53,6 +57,9 @@ export function stateHash(g) {
     // counter across revives even while absent from the active units list.
     for (const u of g.heroes) if (u.killCount) h = (h * 31 + hashString(u.id + ':' + u.killCount)) | 0;
     for (const u of g.units) {
+      if (u.auraArmor) h = (h * 31 + Math.round(u.auraArmor * 10000)) | 0;
+      if (u.hero && u.hasteMult > 1) h = (h * 31 + hashString(JSON.stringify([u.hasteT, u.hasteMult]))) | 0;
+      if (u.conquestPost === -1) h = (h * 31 + Math.round(u.expireT * 1024)) | 0;
       if (!u.hero && u.killCount) h = (h * 31 + hashString(u.id + ':' + u.killCount)) | 0;
       for (const value of [u.id, u.x, u.z, u.hp, u.cooldown, u.conquestPost ?? -1]) {
         h = (h * 31 + Math.round(value * 1024)) | 0;

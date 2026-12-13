@@ -179,3 +179,23 @@ test('the terrain-following boundary stays on the claim edge and brightens insid
   assert.notEqual(boundary.geometry, geometry);
   assert.equal(beacon.group.getObjectByName('claim-boundary'), boundary);
 });
+
+test('the Last Lantern leaves the solo hero visible from the opening camera', async () => {
+  const { GameMap } = await import('../src/map.js');
+  const { Game } = await import('../src/game.js');
+  const { LABYRINTH_LEVELS } = await import('../src/config.js');
+  for (const level of LABYRINTH_LEVELS) {
+    const map = new GameMap(level.seed, level.theme, level);
+    const { hero } = new Game(map, 'normal', 'axe', null, level.id, 'labyrinth', { soloTrial: true });
+    const landmarks = map._buildLabyrinthLandmarks();
+    landmarks.updateMatrixWorld(true);
+    // Cast through both shoulders from the default camera south of the hero.
+    const feet = new THREE.Vector3(hero.x, map.groundY(hero.x, hero.z), hero.z);
+    const camera = feet.clone().add(new THREE.Vector3(0, 24, 21));
+    for (const dx of [-.3, 0, .3]) {
+      const delta = feet.clone().add(new THREE.Vector3(dx, .7, 0)).sub(camera);
+      const ray = new THREE.Raycaster(camera, delta.clone().normalize(), 0, delta.length());
+      assert.equal(ray.intersectObject(landmarks, true).length, 0, level.name);
+    }
+  }
+});

@@ -189,7 +189,18 @@ export class AudioSys {
   }
 
   shoot(kind) {
-    if (kind === 'ranger') {
+    if (kind === 'bow' || kind === 'whisper') {
+      const bow = kind === 'bow';
+      this._noise(.095, {freq:bow ? 2700 : 1500, q:1.7, sweep:-1050, gain:.077});
+      this._tone(.09, {freq:bow ? 430 : 560, type:'triangle', gain:.07, slide:bow ? -240 : 280});
+    } else if (kind === 'spirit' || kind === 'rift') {
+      const freq = kind === 'spirit' ? 530 : 235;
+      this._tone(.17, {freq, slide:freq * .74, gain:.06, attack:.013});
+      this._tone(.12, {freq:freq * 1.49, type:'triangle', slide:-freq * .4, gain:.04});
+    } else if (kind === 'ember' || kind === 'stone') {
+      this._noise(.14, {freq:kind === 'ember' ? 1050 : 440, sweep:-360, q:1, gain:.12});
+      this._tone(.11, {freq:kind === 'ember' ? 340 : 158, type:'triangle', slide:-110, gain:.074});
+    } else if (kind === 'ranger') {
       this._noise(0.08, { freq: 2400, q: 2, gain: 0.10, sweep: -1200 });
       this._tone(0.06, { freq: 900, type: 'triangle', gain: 0.05, slide: -500 });
     } else if (kind === 'sniper') {
@@ -308,6 +319,28 @@ export class AudioSys {
 
   cast(key) {
     switch (key) {
+      case 'windstep':
+        this._noise(.28, {freq:860,q:1.9,sweep:1600,gain:.13,attack:.047});
+        this._tone(.22, {freq:570,slide:545,gain:.055,attack:.022});
+        return;
+      case 'bastion':
+      case 'stonebound':
+        this._noise(.21, {freq:780,sweep:-625,q:1,gain:.21});
+        this._tone(.28, {freq:176,slide:-100,gain:.15,type:'triangle'});
+        if (key === 'bastion') this._tone(.51, {freq:554,gain:.06,attack:.1});
+        return;
+      case 'nightthorn':
+        this._noise(.16, {freq:2300, sweep:-1190,gain:.11});
+        this._tone(.24, {freq:650,slide:-435,type:'triangle',gain:.09});
+        return;
+      case 'hearthmist':
+      case 'soulbloom': {
+        const root = key === 'hearthmist' ? 330 : 440;
+        this._tone(.37, {freq:root,type:'triangle',gain:.09,attack:.025});
+        this._tone(.62, {freq:root*1.5,gain:.078,attack:.12});
+        this._tone(.48, {freq:root*2,gain:.056,attack:.17});
+        return;
+      }
       case 'hook':
         return; // handled by its hit sound
       case 'assassinate':

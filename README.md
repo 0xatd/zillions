@@ -9,8 +9,8 @@ The computer fills empty seats. Everyone starts at level one with the same
 resources. No account or campaign progress is required.
 
 1. Choose **Crossroads** to attack along the central road. Right-click a
-   visible rival to focus them. Aim your first ability with **Q** and select
-   a point. Use **Space** to bring the camera back to your hero.
+   visible rival to focus them. With Rykus, press **Q** and choose where
+   Thorn Rain should land. Use **Space** to center the camera on your hero.
 2. Clear the guards and keep a friendly hero in the circle for five seconds.
    A rival inside the circle interrupts the capture. You get three soldiers
    the instant the banner changes hands, then two every 19 seconds.
@@ -21,6 +21,28 @@ resources. No account or campaign progress is required.
 4. Spend gold on **Train +1 per wave** to reinforce your personal camp's
    21-second waves. Choose **Siege** to push with your troops and break the
    enemy Keep. Choose **Defend** if the other team gets there first.
+5. After training, choose **War orders**. Spend 30 gold to add a
+   standard-bearer to a post's next wave. Keep either hero within seven
+   tiles to protect troops near the banner. The effect lasts up to
+   24 seconds. Kill the bearer to end it early. If the post falls or
+   the wave cannot leave within 30 seconds, you get the gold back.
+   With no post, you can still call three reserves to defend your Keep
+   for 20 seconds. Each commander has a 45-second cooldown.
+
+Aim Thorn Rain just ahead of an advancing rival. At level two, press **E**
+and pick open ground to Windstep out of reach.
+The thorns left behind slow pursuers. On touch, hold a spell to inspect it,
+tap to aim and tap the field to cast. Tapping the spell again cancels.
+
+Watch the ground. Red teeth point into rival spells. Green crosses mark
+friendly healing, and turquoise dashes mark other friendly spells. The
+bright band fills before impact and drains as the effect wears off.
+
+**Scores** shows live captures, troops from posts and hero takedowns.
+Use **Army** on small screens to change your home troops' stance. With
+**Rally** (F4) armed, choose open ground, the minimap or a post. Soldiers
+sent by posts keep marching down their lanes. **Call ally** asks another
+hero for help and leaves your troops' orders alone.
 
 Right-click a targeted ability on the battle deck to toggle quick cast for
 that ability. Its key then casts at your cursor. Click the ability normally
@@ -34,22 +56,33 @@ teammate plays on Normal and responds to your calls on every setting.
 
 **Invite friends** creates a private room. Send its link or use **Join a game**
 with the room code. Each guest picks a hero and selects **Ready** before the
-host starts. The first friend joins your side. The third and fourth players
-play against you. A returning guest can reopen their link during the match.
+host starts. **Together** puts the first friend on your side. The third
+and fourth players play against you. For a duel, choose **Opponents**.
+One friend takes East. Each side gets one computer partner on the chosen
+difficulty. Both players can change heroes before the next match. A
+returning guest can reopen their link during the match.
 **Play again** lets the host reopen a valid invite and guests ready up again.
 
 **Join a game** also has **Browse public lobbies** and **Host public Conquest**.
-Public hosting requires sign-in. Match chat reaches both sides. Ally calls
+Public hosting requires sign-in. If no game is joinable, **Play with bots**
+keeps your Conquest hero and difficulty. Match chat reaches both sides. Ally calls
 stay on your side. Select a chat author for local controls. Copying report
 text does not submit it to anyone.
 
 ### Between games
 
-Your last five Conquest results and totals per hero stay in this browser.
+**Play again** keeps your lineup. In a solo match you can also choose the
+named rival pair to face a different team with the same partner. The report
+shows each side's banner damage and strongest push. Your last five Conquest
+results and totals per hero stay in this browser.
 **Daily Siege** gives everyone the day's challenge. **Custom Games** groups
 the longer adventures into Sieges, Iron Rain, Twin Outposts, Trials and
 Survival. Start with the first Siege to learn construction. Local solo saves
-belong to their maps. You can skip ahead without unlocking later maps.
+belong to their maps. Retry keeps your hero and challenge setting. Each
+path tracks clears by difficulty and suggests the next map. Survival tracks
+attempts and the highest threat reached. In a Trial, choose a named room
+to attack toward it, break its heart, then choose a blessing. You can skip
+ahead without unlocking later maps.
 
 ## Play The Long Siege
 
@@ -369,9 +402,10 @@ enemy attack-moves onto that enemy and shows a red marker.
 | 1, 2, 3, 4, 5, 0 | Builder orders: Economy, Defense, Troops, Workshop, Approve area, Balanced |
 | T | Change the nearest tower target rule |
 | Z | Drop the newest field item |
+| U | Conquest upgrades. Use arrows to choose, Enter to spend and Esc to close. On a controller use X, D-pad, A and B. Y opens ally calls. |
 | C | Character and equipment screen |
 | G | The Lattice |
-| Enter | Team chat |
+| Enter | Match chat (both sides) |
 | P | Pause a solo game |
 | M | Mute audio |
 | Esc | Open the game menu |

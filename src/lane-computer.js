@@ -1,6 +1,6 @@
+import { fieldOrderBlock, FIELD_COST } from './field-orders.js';
 import { commandCastleComputer } from './castle-computer.js';
-import { abilityCooldown, heroAbility, heroAbilityUnlocked } from './hero-abilities.js';
-import { spellManaCost, spellTarget } from './hero-spells.js';
+import { castInLane } from './conquest-combat-ai.js';
 import { unitBuffMod } from './combat-buffs.js';
 import { TROOP_VISION_RADIUS, HERO_VISION_RADIUS, fogVisionSources, visibleInFog } from './fog-of-war.js';
 import { LANE_Z } from './lane-test.js';
@@ -140,50 +140,24 @@ export function commandScenarioComputer(game, seat) {
   else if (hero.orderKind !== 'hold') order({ t: 'hhalt', k: 'hold' });
 }
 
-// Only the four reserve heroes enter a vacant Conquest seat. All decisions
-// go through the regular controls, including mana, targeting and channel rules.
-function castInLane(game, hero, difficulty, allies, nearby, order) {
-  const foe = nearby.find(u => u.hero);
-  const target = difficulty === 'casual' ? nearby[0] : foe || nearby[0];
-  if (!target) return;
-  const cast = (slot, point) => {
-    const ab = heroAbility(hero.def, slot);
-    if (!ab || ab.passive || !heroAbilityUnlocked(hero, slot) || abilityCooldown(hero, slot)
-        || (hero.spells?.mana ?? hero.def.mana ?? 0) < spellManaCost(hero, slot)
-        || hero.spells?.charges?.[slot]?.count === 0) return false;
-    const input = { t: 'cast', slot, x: point.x, z: point.z };
-    if (ab.target === 'enemy') input.id = point.id;
-    if (ab.spell && !spellTarget(game, hero, ab, input)) return false;
-    if (ab.spell === 'wave' && distance(hero, point) < .01) return false;
-    order(input);
-    return true;
-  };
-
-  const brutal = difficulty === 'brutal';
-  const support = brutal || (difficulty !== 'casual' && hero.level >= 2);
-  if (hero.key === 'draco') {
-    const wounded = allies.filter(u => u.hp < u.maxHp * .8 && distance(hero, u) < 11)
-      .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
-    if (wounded && cast(0, wounded)) return;
-    if (support && (foe || nearby.length >= 3) && cast(1, hero)) return;
-    if (distance(hero, target) < 6) cast(0, hero);
-  } else if (hero.key === 'tiger') {
-    const group = nearby.filter(u => distance(target, u) < 3).length;
-    // Against heroes, Brutal follows a stun with a delayed burst. Save
-    // enough mana to use it instead of emptying the pool on lane troops.
-    const exposed = foe && (group >= 2 || !foe.moving || unitBuffMod(foe, 'stun') || foe.hp < 160);
-    if (brutal && exposed && cast(3, foe)) return;
-    if (brutal && !foe && hero.spells?.mana < spellManaCost(hero, 3) + spellManaCost(hero, 1)) return;
-    if (support && (foe || group >= 2) && cast(1, target)) return;
-    if (brutal && group >= 2 && cast(2, target)) return;
-    cast(0, target);
-  } else if (hero.key === 'sniper') {
-    if (support && foe && !hero.moving && cast(2, foe)) return;
-    // Keep a charge for the next fight instead of overlapping identical zones.
-    if (!hero.spells?.effects.some(e => e.kind === 'zone' && distance(e, target) < e.radius)) cast(0, target);
-  } else if (hero.key !== 'turtle' || distance(hero, target) < hero.def.ability.radius) {
-    cast(0, target);
+// Spend a captain's own income. A visible push warrants one reserve,
+// while a standard needs a friendly hero close enough to escort it.
+function planFieldOrder(game, seat, allies, danger, home, order) {
+  const side = seat >> 1, orders = game.conquest.orders;
+  if (!orders || game.goldFor(seat) < FIELD_COST || game.time < orders.ready[seat]) return;
+  const ready = site => !fieldOrderBlock(game,seat,site);
+  if (danger && home.hp < home.maxHp && !allies.some(u => u.conquestPost === -1)) {
+    if (ready(-1)) order({t:'fieldOrder',site:-1});
+    return;
   }
+  // Leave a human partner time to choose the site and avoid overlapping
+  // a second banner with one already on its way.
+  if (orders.pending.some(plan => plan?.side === side)
+    || orders.waves.some(w => w.side === side && w.until > game.time)) return;
+  const posts = game.conquest.sites.filter(post => post.waveT <= 6 && ready(post.id)
+    && allies.some(u => u.hero && !(u.weaveT > 0) && distance(post,u) < 8));
+  const first = posts.sort((a,b) => a.waveT - b.waveT)[0];
+  if (first) order({t:'fieldOrder',site:first.id});
 }
 
 function commandConquestComputer(game, seat) {
@@ -197,6 +171,7 @@ function commandConquestComputer(game, seat) {
   const foes = game.units.filter(u => !u.dead && !(u.weaveT > 0) && !game.alliedUnits(hero, u) && visibleInFog(sight, u.x, u.z));
   const homeThreat = foes.some(u => Math.hypot(u.x - home.cx, u.z - home.cz) < 13);
   if (difficulty !== 'casual' || hero.level >= 3) buy(game, seat, ['camp_militia'], homeThreat);
+  if (difficulty !== 'casual') planFieldOrder(game, seat, allies, homeThreat, home, order);
   if (hero.skillPoints > 0) {
     const choice = game.heroUpgradeChoices(hero).find(item => item.rank < item.max && hero.level >= (item.requiredLevel || 1));
     if (choice) order({ t: 'heroUpgrade', key: choice.key });

@@ -1,0 +1,212 @@
+/* Briarford spell art is drawn in two enamel tones with a dark keyline.
+   The same colors follow each spell into its hover and touch preview. */
+:is(.spell-tile,.spell-preview)[data-tone="amber"] {
+  --spell-tone:#ffa241; --spell-light:#fff1b2; --spell-edge:#451604; --spell-glow:#ce501f;
+}
+:is(.spell-tile,.spell-preview)[data-tone="ruby"] {
+  --spell-tone:#ff6043; --spell-light:#ffdf88; --spell-edge:#470b1f; --spell-glow:#d32839;
+}
+:is(.spell-tile,.spell-preview)[data-tone="sun"] {
+  --spell-tone:#fbb93b; --spell-light:#fff8cd; --spell-edge:#412315; --spell-glow:#b68832;
+}
+:is(.spell-tile,.spell-preview)[data-tone="jade"] {
+  --spell-tone:#34e1b8; --spell-light:#e9ffac; --spell-edge:#002a28; --spell-glow:#008a73;
+}
+:is(.spell-tile,.spell-preview)[data-tone="sky"] {
+  --spell-tone:#54bbff; --spell-light:#ddfffc; --spell-edge:#0a2344; --spell-glow:#116ab5;
+}
+:is(.spell-tile,.spell-preview)[data-tone="violet"] {
+  --spell-tone:#b68cff; --spell-light:#ffefff; --spell-edge:#240a48; --spell-glow:#6633ac;
+}
+:is(.spell-tile,.spell-preview)[data-tone="plum"] {
+  --spell-tone:#fb64ae; --spell-light:#fff2ae; --spell-edge:#470e3c; --spell-glow:#b01263;
+}
+
+.spell-picture {
+  display:grid; place-items:center; overflow:hidden; min-height:0;
+  background:
+    radial-gradient(ellipse at 46% 54%,transparent 25%,#03131b80 72%,#02121be6),
+    linear-gradient(132deg,transparent 33%,#fff2 33.5%,transparent 37% 65%,#fff1 67%,transparent 68%),
+    radial-gradient(ellipse at 50% 57%,var(--spell-glow),var(--spell-edge) 72%);
+}
+.spell-picture svg { width:100%; height:100%; min-height:0; display:block; filter:drop-shadow(0 1px 2px #03060c9c); }
+
+#ui.conquest-match #command-deck.armored-console #actionbar .hud-actions[data-spells] {
+  grid-template-columns:repeat(var(--spell-count),minmax(0,1fr));
+  grid-template-rows:14px minmax(0,1fr);
+  align-items:stretch;
+  gap:4px;
+  & > .hud-kicker {
+    display:flex; justify-content:space-between; align-items:center;
+    font:700 11px/14px system-ui,sans-serif; letter-spacing:1.4px; color:#dfc795;
+  }
+  & > .hud-kicker span {
+    font:500 11px/14px system-ui,sans-serif; text-transform:none;
+    color:#b4cacb; letter-spacing:0;
+  }
+  & .spell-tile {
+    container:spell / size;
+    --spell-trim:#8c7953;
+    position:relative; isolation:isolate; box-sizing:border-box;
+    display:grid; grid-column:var(--spell-column); grid-row:2; align-items:stretch;
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr) auto; gap:0; padding:2px;
+    width:100%; min-width:0; height:100%; max-height:none; min-height:0;
+    color:#fff3d5; text-shadow:0 1px 1px #02080d;
+    border:1px solid var(--spell-trim); border-radius:5px;
+    background:linear-gradient(#ae9963 0,#4f4836 3px,#0b171d 5px,#08151b);
+    box-shadow:0 1px 3px #0009,inset 0 -1px #eac88336;
+    opacity:1; overflow:hidden; cursor:pointer; user-select:none;
+    -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; touch-action:manipulation;
+  }
+  & .spell-tile > * {pointer-events:none}
+  & .spell-picture {
+    grid-area:1/1; align-self:stretch;
+    border-radius:3px 3px 1px 1px; border:1px solid #fff2;
+    box-shadow:inset 0 0 7px #010c17a6;
+  }
+  & .spell-copy {
+    grid-area:2/1; min-width:0; min-height:35px; padding:2px 0;
+    display:flex; flex-direction:column; justify-content:center; gap:1px;
+  }
+  & .hud-ability-name, & .hud-ability-meta {
+    display:block; font:600 12px/13px "Rajdhani",system-ui,sans-serif;
+    font-variant-numeric:tabular-nums; color:#fff0cb; letter-spacing:0;
+    text-transform:none; overflow-wrap:normal; max-width:100%; text-align:center;
+  }
+  & .hud-ability-meta { color:#b3ddfa; font:500 11px/13px system-ui,sans-serif; }
+  & .spell-tile kbd, & .spell-tile[data-stock]::before {
+    position:absolute; z-index:2; display:block; box-sizing:border-box;
+    top:0; right:0; min-width:17px; max-width:100%; height:17px;
+    padding:0 3px; border:1px solid var(--spell-trim); border-top:0; border-right:0;
+    border-radius:0 0 0 4px; color:#ffe9b0; background:#07171dee;
+    text-align:center; font:800 11px/16px system-ui,sans-serif; letter-spacing:0;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  & .spell-tile kbd[hidden] {display:none}
+  & .spell-tile[data-quick] kbd {background:#92f4d8; color:#071a1d; text-shadow:none; border-color:#d7fff8}
+  & .spell-tile[data-stock]::before {
+    content:attr(data-stock); right:auto; left:0; border:1px solid var(--spell-trim);
+    border-left:0; border-top:0; border-radius:0 0 4px 0; color:#fff;
+  }
+  & .spell-curtain, & .spell-time {
+    position:relative; display:grid; place-items:center; grid-area:1/1;
+    font:800 18px/1 system-ui,sans-serif; text-shadow:0 1px 4px #000,0 0 5px #000;
+  }
+  & .spell-time:empty { display:none; }
+  & .spell-meter {
+    height:2px; position:absolute; inset:auto 0 0;
+    background:linear-gradient(90deg,var(--spell-tone) calc(100% - var(--spell-left)),#09171b 0);
+  }
+  & .spell-tile:is([data-state="locked"],[data-state="down"],[data-state="low"],[data-state="cooling"]) .spell-picture {
+    filter:grayscale(.65) brightness(.69);
+  }
+  & .spell-tile:disabled {--spell-trim:#506365; cursor:help}
+  & .spell-tile:disabled .spell-meter {background:#547071}
+  & .spell-tile[data-state="cooling"] .spell-curtain {
+    background:conic-gradient(#05111cd1 var(--spell-left),transparent 0);
+  }
+  & .spell-tile[data-state="cooling"] .spell-meter {
+    background:linear-gradient(90deg,#bde4fc calc(100% - var(--spell-left)),#09171b 0);
+  }
+  & .spell-tile[data-state="locked"] .hud-ability-meta {color:#efcb88}
+  & .spell-tile[data-state="low"] .hud-ability-meta {color:#91ceff}
+  & .spell-tile[data-state="passive"] .hud-ability-meta {color:#bcd4ca}
+  & .spell-tile[data-state="passive"] .spell-meter {display:none}
+  & .spell-tile[data-state="aiming"] {
+    --spell-trim:#82f7ed;
+    box-shadow:0 0 0 2px #82f7ed77,0 0 14px #00dad8a3;
+    background:#0a3c44;
+  }
+  & .spell-tile[data-state="aiming"] .hud-ability-meta { color:#abfff7; }
+  & .spell-tile:focus-visible { outline:2px solid #ffefb3; outline-offset:1px; }
+  & .spell-tile:active:enabled { border-color:#fff6d1; filter:brightness(1.28); }
+  @media (hover:hover) {
+    & .spell-tile:hover { border-color:#ffdfa7; }
+    & .spell-tile:enabled:hover .spell-picture { filter:brightness(1.15); }
+    & > .hud-kicker span { font-size:0; }
+    & > .hud-kicker span::before { content:"Hover for details"; font-size:11px; }
+  }
+  @media (max-width:760px), (max-height:500px) {
+    grid-template-rows:minmax(0,1fr); gap:3px; min-height:44px;
+    & > .hud-kicker { display:none; }
+    & .spell-tile { grid-row:1; padding:1px; }
+  }
+}
+
+@container spell (width < 68px) {
+  #ui.conquest-match #command-deck.armored-console #actionbar .hud-actions[data-spells] .spell-copy .hud-ability-name {
+    font-size:11px; line-height:12px; letter-spacing:-.3px;
+  }
+}
+@container spell (height < 86px) {
+  #ui.conquest-match #command-deck.armored-console #actionbar .hud-actions[data-spells] {
+    & .spell-copy { min-height:0; padding:2px 0; }
+    & .spell-tile:is([data-state="locked"],[data-state="low"],[data-state="aiming"]) .spell-copy { min-height:15px; }
+    & .spell-copy .hud-ability-meta { display:none; }
+    & .spell-tile:is([data-state="locked"],[data-state="low"],[data-state="aiming"]) .spell-copy .hud-ability-name {
+      display:none;
+    }
+    & .spell-tile[data-state="locked"] .spell-copy .hud-ability-meta,
+    & .spell-tile[data-state="low"] .spell-copy .hud-ability-meta,
+    & .spell-tile[data-state="aiming"] .spell-copy .hud-ability-meta {
+      position:absolute; inset:auto 0 0; display:block; color:#fff4ce; background:#0a1b22ef;
+      font:600 11px/15px system-ui,sans-serif;
+    }
+  }
+}
+@container spell (height < 65px) {
+  #ui.conquest-match #command-deck.armored-console #actionbar .hud-actions[data-spells] {
+    & .spell-copy { padding:0; }
+    & .spell-tile:is([data-state="locked"],[data-state="low"],[data-state="aiming"]) .spell-copy { min-height:0; }
+    & .spell-copy .hud-ability-name { display:none; }
+    & .spell-picture { border-radius:2px; }
+    & .spell-time { font-size:15px; }
+    & .spell-tile kbd, & .spell-tile[data-stock]::before { font-size:10px; height:14px; line-height:13px; min-width:14px; padding:0 2px; }
+  }
+}
+
+@container spell (height < 65px) and (width >= 120px) {
+  #ui.conquest-match #command-deck.armored-console #actionbar .hud-actions[data-spells] {
+    & .spell-tile :is(.spell-picture,.spell-time,.spell-curtain) { width:41px; }
+    & .spell-copy {
+      padding:0 12px 0 42px; grid-area:1/1;
+    }
+    & .spell-copy .hud-ability-name,
+    & .spell-tile:is([data-state="locked"],[data-state="low"],[data-state="aiming"]) .spell-copy .hud-ability-name {
+      display:block;
+    }
+    & .spell-tile:is([data-state="locked"],[data-state="low"],[data-state="aiming"]) .spell-copy .hud-ability-meta {
+      position:static; background:none; color:#f6d993;
+    }
+  }
+}
+
+@media (pointer:coarse) and ((max-width:760px) or (max-height:500px)) {
+  #ui.conquest-match #command-deck.armored-console #actionbar .commandtop:has(~ .actionmain [data-spells])::after {
+    content:"Hold for spell info"; flex:none; color:#c5e0db;
+    font:500 11px/14px system-ui,sans-serif; order:1;
+  }
+  #ui.conquest-match #command-deck #camera-lock { order:2; }
+}
+
+#ui.conquest-match .spell-preview {
+  position:fixed; width:min(300px,calc(100vw - 16px)); z-index:80; pointer-events:none;
+  padding:12px 14px; box-sizing:border-box;
+  border:1px solid #cead71; border-radius:6px;
+  background:linear-gradient(130deg,#1b353cfb,#06141bfc 88%);
+  box-shadow:0 6px 24px #01040780,inset 0 0 0 3px #08171eb3;
+  color:#f0ecdc; text-shadow:0 1px #0007; font:400 14px/1.38 system-ui,sans-serif;
+  & header { display:flex; gap:10px; align-items:center; }
+  & .spell-picture { width:42px; height:42px; flex:none; border-radius:4px; border:1px solid #c7ab74; }
+  & strong { display:block; color:#ffdf9e; font:600 18px/1.2 Georgia,serif; }
+  & .spell-type { font-size:12px; color:#bdd9dc; }
+  & .spell-facts { text-wrap:balance; margin-top:9px; color:#aae2ff; font-size:13px; font-weight:600; }
+  & p { margin:8px 0; color:inherit; font:inherit; }
+  & kbd { margin-left:auto; padding:3px 6px; border:1px solid #918260; border-radius:4px; background:#0b1c21; color:#ffdfa4; font:700 12px system-ui,sans-serif; }
+  & :is(kbd,.spell-facts):empty { display:none; }
+  & .spell-tip-note { padding-top:8px; border-top:1px solid #55706d; color:#b2ece2; font-size:12px; }
+}
+#ui.conquest-match .spell-preview[hidden] { display:none; }
+#ui.conquest-match.highContrast :is(.spell-tile,.spell-preview) { border-color:#ecfff9; color:#fff; }
+#ui.conquest-match.largeText .spell-preview { font-size:16px; }

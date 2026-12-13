@@ -1,11 +1,52 @@
 // Mirror both keeps and both flank approaches. The clear centre road is
 // deliberately wide enough for the opening two squads to fight side by side.
 export const CONQUEST_SIZE = 80;
+// On an even-width board the halfway line is between tiles, not the
+// centre of either of them. Posts, guards and paved courts share this x.
+const midline = CONQUEST_SIZE / 2;
 export const POSTS = [
-  { name: 'Crossroads', x: 40.5, z: 40.5 },
-  { name: 'North Ridge', x: 40.5, z: 23.5 },
-  { name: 'South Ford', x: 40.5, z: 57.5 },
+  { name: 'Crossroads', x: midline, z: 40.5 },
+  { name: 'North Ridge', x: midline, z: 23.5 },
+  { name: 'South Ford', x: midline, z: 57.5 },
 ];
+
+// A post or tower can straddle the boundary between two columns. Route
+// toward the nearer one on both approaches. Keep the true world target.
+export function approachColumn(fromX, goalX) {
+  return Number.isInteger(goalX) && fromX < goalX ? goalX - 1 : Math.floor(goalX);
+}
+
+// All open ground in Briarford is connected. A click in water, a cliff
+// or a building means its closest walkable tile, favouring the near side
+// on a tie. Stop scanning once even the nearest centre in the next ring
+// is farther away. This uses no path state or random draws.
+export function nearestConquestGround(game, actor, x, z) {
+  // At a column boundary route on the open side, even if the blocked
+  // side is closer to the actor. One command quantum disambiguates it.
+  const open = game._safeTile(x, z);
+  if (Number.isInteger(x) && open !== game._safeTile(x - .5, z)) return [x + (open ? 1 : -1) / 64, z];
+  if (open) return [x, z];
+  const size = game.map.size, cx = Math.floor(x), cz = Math.floor(z);
+  let best = null, gap = Infinity, travel = Infinity;
+  for (let r = 1; r < size && (r - .5) ** 2 <= gap; r++) {
+    for (let j = Math.max(0, cz - r); j <= Math.min(size - 1, cz + r); j++) {
+      // Only visit the perimeter. Interior rows have two end tiles.
+      const stride = Math.abs(j - cz) === r ? 1 : 2 * r;
+      for (let i = cx - r; i <= cx + r; i += stride) {
+        if (i < 0 || i >= size) continue;
+        const px = i + .5, pz = j + .5;
+        const d = (x - px) ** 2 + (z - pz) ** 2;
+        if (d > gap || !game._safeTile(px, pz)) continue;
+        const walk = (actor.x - px) ** 2 + (actor.z - pz) ** 2;
+        if (d === gap && walk >= travel) continue;
+        best = [px, pz];
+        gap = d;
+        travel = walk;
+      }
+    }
+  }
+  return best || [x, z];
+}
 
 export function buildConquestTerrain(map, tile) {
   const size = map.size;
@@ -19,7 +60,7 @@ export function buildConquestTerrain(map, tile) {
       // return through the centre. Keep the diagonal from each base clear.
       if (dz + Math.max(0, 22 - edge) * .86 > 26 + Math.sin(edge * .57)) continue;
       const i = map.idx(x, z);
-      const dx = 39.5 - edge;
+      const dx = midline - .5 - edge;
       let kind = tile.GRASS;
       const flank = Math.min(17, Math.max(0, edge - 16) * .85);
       const road = dz <= 2 || (edge >= 14 && Math.abs(dz - flank) < 1.8)

@@ -29,6 +29,8 @@ ok(new Set(ACTIONS.map((a) => a.id)).size === ACTIONS.length, 'duplicate action 
 
 // The shipped scheme must be playable: no two actions in one group may share a
 // key, or the second one silently never fires.
+ok(ACTIONS_BY_ID.get('chat').name.includes('both sides') && ui.includes('Match chat, visible to both sides')
+  && readme.includes('Match chat (both sides)'), 'The chat binding, input and controls table must disclose the audience');
 const defaults = defaultBinds();
 const clashes = allConflicts(defaults);
 ok(clashes.length === 0, `the default scheme has conflicts: ${JSON.stringify(clashes)}`);

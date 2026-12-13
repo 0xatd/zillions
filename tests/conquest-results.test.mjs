@@ -67,3 +67,13 @@ test('Watching a Conquest match reports the actual winner without adopting a pla
     assert.doesNotMatch(html, /Your|You|Rival|Ally|Victory|Defeat|Practice|record|Play again|Share replay|Invite friends/i);
   }
 });
+
+test('Battle report identifies the most damaging banner by post and departure time', () => {
+  const game = battle(12);
+  game.conquest.orders = { standards:[2,1], damage:[540,150], reserves:[1,0],
+    bestWave:[{site:2,damage:400,sent:89},{site:0,damage:150,sent:40}] };
+  const html = conquestResultsHtml(game,0,{},String);
+  assert.match(html,/2 banner waves dealt 540 Keep damage/);
+  assert.match(html,/South Ford at 1:29 dealt 400/);
+  assert.equal(html.match(/Biggest push/g).length,1);
+});

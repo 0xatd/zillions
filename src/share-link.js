@@ -60,6 +60,18 @@ export function parseShareLocation(search) {
   return { ok: true, code };
 }
 
+// Clear only this history entry on an explicit exit. Reloading while still
+// in a room, or opening an earlier invite in browser history, can rejoin.
+export function clearShareLocation(location, history) {
+  if (!new URLSearchParams(location.search).has('coop')) return;
+  try {
+    const url = new URL(location.href);
+    url.searchParams.delete('coop');
+    url.searchParams.delete('custom');
+    history.replaceState(history.state, '', url);
+  } catch { /* Restricted history access must not block leaving the room. */ }
+}
+
 export function shareName(value) {
   const clean = String(value || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 24);
   return clean || 'Commander';
@@ -109,6 +121,22 @@ export function createLobby({ code, hostId, hostName, hero, now, mode = 'campaig
   };
 }
 
+// The invite still has a compact list of humans. In an opposing pair
+// the second human fights on East with their own computer partner.
+export function shareOpponents(room) {
+  return room?.custom === true && room.level === CONQUEST_ID && room.opponents === true;
+}
+
+export function setShareOpponents(room, opponents, now) {
+  if (typeof opponents !== 'boolean' || room?.custom !== true || room.level !== CONQUEST_ID || room.started || room.closed
+    || room.seats.length > 2 || opponents === shareOpponents(room)) return room;
+  // Switching back to the previous arrangement must not resurrect an old
+  // Ready vote still in flight from that arrangement.
+  return clearGuestReady({
+    ...room, opponents, maxPlayers: opponents ? 2 : lobbySeatLimit(room.level, room.mode),
+  }, now);
+}
+
 export function publicShareLobby(lobby) {
   return {
     v: 1,
@@ -125,7 +153,8 @@ export function publicShareLobby(lobby) {
     mode: lobby.mode,
     level: lobby.level,
     difficulty: lobby.difficulty,
-    maxPlayers: lobbySeatLimit(lobby.level, lobby.mode),
+    maxPlayers: shareOpponents(lobby) ? 2 : lobbySeatLimit(lobby.level, lobby.mode),
+    ...(shareOpponents(lobby) ? { opponents: true } : {}),
     ...(lobby.hostSlots ? { hostSlots: normalizeHostSlots(lobby.hostSlots, lobbySeatLimit(lobby.level, lobby.mode), shareLobbyPositions(lobby)) } : {}),
     protocolVersion: Number(lobby.protocolVersion) || 0,
     clientVersion: String(lobby.clientVersion || ''),
@@ -180,7 +209,7 @@ export function shareLaunchReady(lobby, openIds = new Set()) {
   const waiting = guests.filter((seat) => !seat.ready || !openIds.has(seat.id));
   const blockers = shareBlockers(lobby);
   return {
-    ready: waiting.length === 0 && blockers.length === 0,
+    ready: waiting.length === 0 && blockers.length === 0 && (!shareOpponents(lobby) || guests.length === 1),
     waiting,
     blockers,
     connectingSeats,
@@ -299,14 +328,17 @@ export function admitGuest(lobby, guest, now, liveness = {}) {
   const seated = lobby.seats.find((seat) => seat.id === id && !seat.host);
   if (!lobby.started && !hostStillHere(lobby, at, liveness)) return { ok: false, reason: 'host_left' };
   if (!lobby.started && at >= Number(lobby.expiresAt || 0)) return { ok: false, reason: 'expired' };
+  // A reload can fetch a newer simulation while the host is still playing.
+  // Holding a seat does not make those lockstep versions compatible.
+  const versions = shareClientMatch(lobby, guest);
+  if (!versions.ok) return versions;
   if (lobby.started) {
     return seated
       ? { ok: true, seat: seatNumber(lobby, id), seated: true, started: true }
       : { ok: false, reason: 'started' };
   }
-  const versions = shareClientMatch(lobby, guest);
-  if (!versions.ok) return versions;
   if (seated) return { ok: true, seat: seatNumber(lobby, id), rejoining: true };
+  if (shareOpponents(lobby) && lobby.seats.length >= 2) return { ok: false, reason: 'full' };
   const limit = lobbySeatLimit(lobby.level, lobby.mode);
   const occupied = shareLobbyPositions(lobby);
   const slots = normalizeHostSlots(lobby.hostSlots, limit, occupied);
@@ -344,15 +376,21 @@ function withShareSeats(lobby, seats, now) {
 
 export function shareReadySetup(room, id) {
   const seat = room?.seats?.find(s => s.id === id);
-  const setup = [room?.mode, room?.level, room?.difficulty, room?.hostSlots, seat?.hero];
-  if (room?.level === CONQUEST_ID) {
-    setup.push(room.createdAt, fieldIndex(room.seats, id), seat?.readyEpoch || 0, seat?.session || '');
+  if (!seat || seat.host) return null;
+  // Compare the setup as displayed to the guest, including normalized bot slots.
+  const slots = normalizeHostSlots(room.hostSlots, lobbySeatLimit(room.level, room.mode), shareLobbyPositions(room));
+  let position = seat.position;
+  if (room.level === CONQUEST_ID) {
+    const index = fieldIndex(room.seats, id);
+    position = index === 1 && shareOpponents(room) ? 2 : index;
   }
-  return JSON.stringify(setup);
+  return JSON.stringify([room.mode, room.level, room.difficulty, slots, seat.hero,
+    room.createdAt, position, seat.readyEpoch || 0, seat.session || '']);
 }
 
 export function applyShareReady(room, message, now) {
-  if (room?.level === CONQUEST_ID && message.setup !== shareReadySetup(room, message.from)) return room;
+  if (!room || room.started || room.closed || typeof message?.ready !== 'boolean'
+    || typeof message.setup !== 'string' || message.setup !== shareReadySetup(room, message.from)) return room;
   return setSeatReady(room, message.from, message.ready, now);
 }
 
@@ -386,6 +424,7 @@ export function withSeatHero(lobby, id, hero, name, now) {
         hero: nextHero,
         name: name ? shareName(name) : seat.name,
         ready: seat.host ? true : nextHero !== seat.hero ? false : !!seat.ready,
+        ...(!seat.host && nextHero !== seat.hero ? { readyEpoch: (seat.readyEpoch || 0) + 1 } : {}),
       };
     }),
   }, now);
@@ -408,7 +447,9 @@ export function closeLobby(lobby, now) {
 export function clearGuestReady(lobby, now) {
   return touchLobby({
     ...lobby,
-    seats: (lobby?.seats || []).map((seat) => (seat.host ? { ...seat, ready: true } : { ...seat, ready: false })),
+    // A setup can change and change back before a pending vote arrives.
+    seats: (lobby?.seats || []).map(seat => seat.host ? { ...seat, ready: true }
+      : { ...seat, ready: false, readyEpoch: (seat.readyEpoch || 0) + 1 }),
   }, now);
 }
 
