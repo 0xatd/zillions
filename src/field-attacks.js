@@ -273,6 +273,7 @@ export function drawContact(f, cue, t) {
   if (melee && cue.from && f.visible(cue.from.x,cue.from.z)) {
     meleeArc(f,cue,t);
   }
+  if (cue.evaded) return;
   if (blocked) {
     // A deflection leaves a short silver skid instead of a critical flash.
     streak(f.ink,offset(p,yaw,.1,-.45,.21),offset(p,yaw,.1,.46,.4),.07,silver.main,alpha);

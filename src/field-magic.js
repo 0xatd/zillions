@@ -182,6 +182,13 @@ export function consumeFieldEvent(app, e, vision) {
   const fx = fieldMagic(app);
   if (e.type === 'heroimpact' || e.type === 'spellhit') {
     const basic = e.type === 'heroimpact';
+    // A dodge still completes the swing. Keep its contact silent and
+    // distinct from a silver deflection against a shield.
+    if (basic && e.evaded) {
+      if (e.kind === 'melee' && from)
+        record(fx,{...info,type:'contact',from,p:lift(p,1.1),yaw,melee:true,evaded:true},.3);
+      return true;
+    }
     const labels = app.hitFeedback ??= new HitFeedback(app.scene,(x,z) => app.map.groundY(x,z));
     const marker = { ...contact, field:true };
     if (basic) labels.show(marker);
@@ -204,6 +211,10 @@ export function consumeFieldEvent(app, e, vision) {
       if (ability?.spell === 'wave') sound(hit,'strike');
     }
     return true;
+  }
+  if (e.type === 'groundstrike' && spell === 'bell_quake' && !hero.dead && !hidden && visible(hero.x,hero.z)) {
+    const rec = app.unitMeshes?.get(id);
+    if (rec) rec.cast = {t:.39,dur:.39,kind:'bell_quake_impact'};
   }
   if (e.type === 'nightshedEssence' && (hidden || hero.dead || !visible(hero.x,hero.z))) return true;
   if (e.type === 'summon' && spell === 'relief_column') {
