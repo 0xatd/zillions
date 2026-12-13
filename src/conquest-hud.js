@@ -207,7 +207,7 @@ function escortAdvice(game, seat, team) {
   return game.conquest.sites[current.site].name + ' · ' + effect + ' · ' + Math.ceil(current.until-game.time) + 's';
 }
 
-export function updateBanners(ui, game, seat, controlling, active = true) {
+export function updateBanners(ui, game, seat, controlling, active = true, rally = false) {
   const { sites, pings } = game.conquest;
   const { root, buttons, calling, call, cancel, available } = ui.banners ||= mount(ui, sites);
   const team = seat >> 1, hero = game.heroes[seat], ping = pings?.[team];
@@ -258,6 +258,9 @@ export function updateBanners(ui, game, seat, controlling, active = true) {
       if (title.textContent !== label) title.textContent = label;
       action = !controlling ? label + ' Keep' : ours ? 'Return to your Keep' : 'Attack their Keep. Go with your waves to survive the towers.';
     }
+    if (rally && canOrder && !calling()) {
+      action = 'Rally camp troops at ' + (site?.name || (ours ? 'your Keep' : 'the enemy Keep'));
+    }
     if (calling() && id < 0) action = id === -1 ? 'Call ally to defend' : 'Call ally to siege';
     b.classList.toggle('help', controlling && id === marked?.id);
     const caption = action + ' · ' + status;
@@ -274,6 +277,7 @@ export function updateBanners(ui, game, seat, controlling, active = true) {
     : !controlling ? 'A post sends troops every ' + WAVE_SECONDS + 's. The last Keep standing wins.'
     : !canOrder ? 'Destroy the enemy Keep to win.'
     : danger ? ui.conquestAlarm.text + (hero.dead ? ' Return in ' + Math.ceil(hero.reviveT) + 's.' : '')
+    : rally ? 'Rally camp troops · Choose ground, a post or a Keep. Press Rally again to cancel.'
     : marked && ping.ack && ping.until - game.time > 8 ? 'Agreed · ' + request
     : marked && !ping.ack && ping.player !== seat ? 'Ally call · ' + request
     : marked && ping.until - game.time > 9 ? 'Called ally · ' + request

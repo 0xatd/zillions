@@ -10,7 +10,7 @@ function mountOrderMenu(ui, sites) {
     <button type="button" aria-label="Close orders" autofocus>×</button></header>
     <p class="cost"></p>
     <section><b>Escort a wave</b>
-      <p>Your next wave gains a standard-bearer. Keep either hero within ${ESCORT_DISTANCE} tiles to give nearby troops 25% armor for up to ${BANNER_TIME}s.</p>
+      <p>Your next wave carries a banner. Keep a hero within ${ESCORT_DISTANCE} tiles for 25% troop armor, up to ${BANNER_TIME}s.</p>
       <div class="posts"></div>
       <small>Full refund if you lose the post or wait ${PENDING_TIME}s without a wave.</small>
     </section>
@@ -45,7 +45,7 @@ function mountOrderMenu(ui, sites) {
   });
   ui.root.append(menu);
   const refresh = (game, seat, plot, offer) => {
-    set(cost, FIELD_COST + ' gold per order · ' + ORDER_RECOVERY + 's cooldown · You have ' + Math.floor(game.goldFor(seat)));
+    set(cost, FIELD_COST + ' gold · ' + ORDER_RECOVERY + 's cooldown · You have ' + Math.floor(game.goldFor(seat)));
     for (const { id, btn, line } of choices) {
       const reason = fieldOrderBlock(game, seat, id);
       btn.disabled = !!reason;

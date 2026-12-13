@@ -22,7 +22,7 @@ function liveScore(ui, escape) {
 
 // Keep commands anchored. A new wave, point or coin should never replace
 // a button under a player's finger.
-export function updateConquestDeck(ui, game, seat, enabled, escape) {
+export function updateConquestDeck(ui, game, seat, enabled, escape, active = true) {
   const hero = game.heroes[seat], team = seat >> 1;
   if (!hero) return;
   if (!ui.conquestDeck) {
@@ -76,14 +76,14 @@ export function updateConquestDeck(ui, game, seat, enabled, escape) {
   const plot = game.plots.find(p => p.ownerSeat === seat && p.kind === 'camp_militia');
   if (!plot) return;
   const offer = game.plotOffers(plot)[0];
-  if (updateOrderMenu(ui, game, seat, enabled && ui.overlayHidden(), plot, offer)) return;
+  if (updateOrderMenu(ui, game, seat, enabled && active && ui.overlayHidden(), plot, offer)) return;
   const action = offer?.mode === 'upgrade' ? 'Train +1 per wave' : offer?.mode === 'repair' ? 'Repair camp' : 'Rebuild camp';
   const price = offer ? ' · ' + offer.cost + ' gold' : '';
   const working = plot.work ? 'Camp · ' + Math.ceil(plot.work.left) + 's' : 'Camp · 2 troops per wave';
   set(camp, offer ? action + price : working);
   const hint = 'Home camp sends ' + plot.tier + ' every 21s. Each post sends its own troops.';
   if (camp.title !== hint) camp.title = hint;
-  camp.disabled = !enabled || !!hero.dead || !offer || game.goldFor(seat) < offer.cost;
+  camp.disabled = !enabled || !active || !!hero.dead || !offer || game.goldFor(seat) < offer.cost;
   if (offer && (camp.dataset.action !== offer.key || camp.dataset.plot !== String(plot.id))) {
     camp.dataset.action = offer.key;
     camp.dataset.plot = String(plot.id);

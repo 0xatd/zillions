@@ -3683,7 +3683,7 @@ export class UI {
     this._updateBattleDetails(game, p, controls);
     if (game.conquest && !game.over) {
       const active = controls.canClaim ?? this.overlayHidden();
-      updateBanners(this, game, p, controls.canOrder !== false, active);
+      updateBanners(this, game, p, controls.canOrder !== false, active, controls.rallyArmed);
       this.banners.pollPad(active);
     }
     const builder=this.root.querySelector('#builder-controls'),b=game.commanderBases?game.commanderBases[p]?.crew:game.builders,sharedGuest=!game.commanderBases&&p!==0;
@@ -3944,7 +3944,7 @@ export class UI {
           ? `❤️ <b>${game.lives}</b> ${game.lives === 1 ? 'life' : 'lives'} · choose a marked route and reach the Sunless Throne`
           : '❤️ <b>No lives left</b> — the next fall is final.';
     } else {
-      if (game.conquest) updateConquestDeck(this,game,p,controls.canOrder,escapeHtml);
+      if (game.conquest) updateConquestDeck(this,game,p,controls.canOrder,escapeHtml,controls.canClaim);
       const firstSiege = game.firstSiegeStatus?.();
       const localArmy=game.units.filter(u=>!u.hero&&!u.dead&&(!game.commanderBases||u.ownerSeat===p));
       const army=localArmy.length;

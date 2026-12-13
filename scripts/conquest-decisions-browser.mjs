@@ -45,6 +45,19 @@ try {
   await map.tap();
   assert.deepEqual((await commands()).slice(before.length).map(c=>c.t),['armyRally','armyRally']);
   assert.ok(!await page.evaluate(()=>__app._rallyArmed));
+  for (const [id,x] of [[-1,14.5],[-2,65.5]]) {
+    await page.keyboard.press('F4');
+    const button = page.locator('#banners [data-post="'+id+'"]');
+    await page.waitForFunction(id=>document.querySelector('#banners [data-post="'+id+'"]')
+      .getAttribute('aria-label').includes('Rally camp troops'),id);
+    await button.tap();
+    const last = (await commands()).at(-1);
+    assert.deepEqual([last.t,last.x],['armyRally',x]);
+  }
+  await page.keyboard.press('F4');
+  await page.keyboard.press('F3');
+  assert.ok(!await page.evaluate(()=>__app._rallyArmed));
+  assert.deepEqual((await commands()).slice(before.length).map(c=>c.t),Array(4).fill('armyRally'));
   const scores = page.locator('#field-scoreboard');
   const menu = page.locator('#war-orders');
   const camp = page.locator('.camp-order button');
@@ -65,6 +78,10 @@ try {
     Object.assign(site,{owner:0,waveT:18});
   });
   await page.locator('.camp-order [data-action="orders"]').waitFor();
+  await page.keyboard.press('p');
+  await page.waitForFunction(()=>document.querySelector('.camp-order button').disabled);
+  await page.keyboard.press('p');
+  await page.waitForFunction(()=>!document.querySelector('.camp-order button').disabled);
   for(const [width,height] of [[1366,768],[390,844],[320,568],[568,320]]) {
     await page.setViewportSize({width,height});
     await page.waitForFunction(w=>innerWidth===w,width);

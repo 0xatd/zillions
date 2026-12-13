@@ -467,7 +467,11 @@ class App {
           this.issue(id < 0 ? { t:'callKeep', p, attack:id === -2 } : {t:'callPost', p, site:id});
           return;
         }
-        if (this._rallyArmed && id >= 0) return this._placeRally(q);
+        if (this._rallyArmed) {
+          // On both Keep buttons use the approach, never the blocked center.
+          if (id < 0) q.x += site.x < g.map.size / 2 ? 4 : -4;
+          return this._placeRally(q);
+        }
         if (!this.myHero() || this.myHero().dead) return;
         this._rallyArmed = false;
         this._cancelAim();
@@ -11421,7 +11425,9 @@ class App {
     this._attackMoveArmed = false;
     this._zoneArmed = false;
     this._cancelAim();
-    this.ui.showFieldBanner(this._rallyArmed ? 'Choose a rally point. Left-click to confirm, right-click to cancel.' : 'Rally cancelled.', 'info', 2400);
+    const hint = this.game.conquest ? 'Rally camp troops · Choose ground, a post or a Keep.'
+      : 'Choose a rally point. Left-click to confirm, right-click to cancel.';
+    this.ui.showFieldBanner(this._rallyArmed ? hint : 'Rally cancelled.', 'info', 2400);
   }
 
   _raidKeep(to,site=null){
@@ -11658,6 +11664,7 @@ class App {
   }
 
   _orderStance(stance) {
+    this._rallyArmed = false;
     this.issue({ t: 'stance', s: stance, p: this.myPlayer });
   }
 
@@ -13762,6 +13769,7 @@ class App {
         crewSelected: !!this._crewSelected,
         plotSelected: this._buildPlotId != null || this._buildingSelection.size > 0,
         zoneArmed: !!this._zoneArmed,
+        rallyArmed: !!this._rallyArmed,
       });
       if (this.game.over) this.ui.suppressPauseVeil();
       this._updateWaveApproach();
