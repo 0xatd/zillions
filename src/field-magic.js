@@ -213,7 +213,7 @@ export function consumeFieldEvent(app, e, vision) {
     if (e.essenceSpent>0) info.spent=e.essenceSpent;
     sound(p,info.spent ? 'draw'+info.spent : 'cast');
     if (spell === 'assassinate' || spell === 'meridian' || spell === 'relay_step') return true; // drawn from live channel state
-    if (spell==='gods_strength') info.recipient=hero.id;
+    if (spell==='gods_strength' || spell==='counter_helix' || spell==='culling_blade') info.recipient=hero.id;
     if (spell==='warcry') {
       // Mark recipients, including troops, from the actual buff. Reserve
       // queue space for impacts if a large marching group is present.
@@ -306,7 +306,7 @@ export function consumeFieldEvent(app, e, vision) {
     const hit = from ? offset(chest,yaw,target ? -.43 : -(guard?.front ?? .18)) : chest;
     if (basic) {
       const melee = e.kind === 'melee';
-      if ((key==='sven' || key==='john' || key==='turtle' || key==='corvin' || key==='torren' || key==='kesh') && melee && from) {
+      if (melee && from) {
         const origin = ground(e.fx,e.fz);
         const sword = handPoint(app,hero,origin,yaw,'muzzle');
         if (visible(sword.x,sword.z)) info.sword = sword;
@@ -331,9 +331,14 @@ export function consumeFieldEvent(app, e, vision) {
       if (info.refreshed && !hidden && visible(hero.x,hero.z)) info.refreshSide = hero.x>p.x ? -1 : 1;
       record(fx,{...info,type:'spellhit',p:hit},info.refreshed ? .61 : .27);
       if (ability?.spell==='wave' || ability?.spell==='tide' || ability?.spell==='fan' || spell==='raven_step' || spell==='horn_rush') sound(hit,'strike');
-      if (spell==='dusk_fall' && info.refreshed) sound(hit,'renew');
+      if ((spell==='dusk_fall' || spell==='culling_blade') && info.refreshed) sound(hit,'renew');
     }
     return true;
+  }
+  if (e.type==='groundstrike' && spell==='counter_helix' && !hero.dead && !hidden && visible(hero.x,hero.z)) {
+    info.yaw = hero.facing;
+    const rec = app.unitMeshes?.get(id);
+    if (rec) rec.cast = {t:.38,dur:.38,kind:'counter_helix'};
   }
   if (e.type === 'groundstrike' && spell === 'bell_quake' && !hero.dead && !hidden && visible(hero.x,hero.z)) {
     const rec = app.unitMeshes?.get(id);
@@ -421,7 +426,7 @@ export function consumeFieldEvent(app, e, vision) {
   // the inner eye safe, so old rubble must not hang over that warning.
   const core = e.type==='groundstrike' && spell==='aftershock' && !info.inner;
   const life = core ? .31 : cueSeconds[e.type] || .57;
-  record(fx,{...info,type:e.type,p,from,yaw,strong:strong || e.crossedBand},life);
+  record(fx,{...info,type:e.type,p,from,yaw:info.yaw ?? yaw,strong:strong || e.crossedBand},life);
   return true;
 }
 
@@ -539,7 +544,7 @@ export function syncFieldMagic(app, visible) {
       const unit = game.units.find(u=>u.id===cue.recipient);
       if (!unit || unit.dead || hiddenByWeave(game,unit)) continue;
       cue.p = f.floor(unit.x,unit.z,0);
-      if (cue.type==='cast' && cue.spell==='gods_strength') {
+      if (cue.type==='cast') {
         cue.yaw=unit.facing;
         cue.hand=handPoint(app,unit,cue.p,cue.yaw,'muzzle');
       }

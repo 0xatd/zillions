@@ -1,6 +1,7 @@
+import { bloodCast, bloodOath, challenge, finalToll, finalWarning, reversal, victory } from './field-highland.js';
 import { FIELD_PAINT, carriedField, guardAim } from './field-combat-art.js';
 import {
-  TAU, clamp01, glint, glow, heading, lift, offset, out, shard, streak, sweep, variation,
+  TAU, clamp01, glint, glow, lift, offset, out, shard, streak,
 } from './field-strokes.js';
 import {
   broadSweep, catchStandard, hammerTravel, raiseStandard, standFast, thunderclap, thunderImpact, thunderMark,
@@ -61,20 +62,7 @@ function warning(f, e, p, ab, paint, hostile) {
   glint(f,lift(p,.29),.23+t*.26,paint.light,.77,.22);
 }
 
-function bolt(f, target, e, ab, paint, hostile) {
-  if (!f.visible(e.sx,e.sz)) return;
-  const from = f.floor(e.sx,e.sz,1.29), to = f.floor(target.x,target.z,1.05);
-  const a = heading(from,to);
-  const delay = (ab.delay || 0) + (ab.projectileSpeed ? Math.hypot(e.x-e.sx,e.z-e.sz)/ab.projectileSpeed : 0);
-  const q = delay ? clamp01(1-e.delay/delay) : 1;
-  const p = lift(to,.33+.68*(1-q));
-  glint(f,p,.46+q*.32,paint.accent,.89,.31);
-  for (const side of [-1,1]) {
-    shard(f,offset(p,a,0,side*.56,.31),p,.121,paint,.78);
-  }
-}
-
-function targetSpell(f, game, hero, e, ab, paint, hostile, muzzle) {
+function targetSpell(f, game, hero, e, ab, hostile, muzzle) {
   const target = game.units.find(u=>u.id===e.targetId) || game.zombies.find(u=>u.id===e.targetId);
   if (!target || target.dead || hiddenByWeave(game,target) || !f.visible(target.x,target.z)) return;
   if (e.key==='storm_hammer') {
@@ -105,13 +93,9 @@ function targetSpell(f, game, hero, e, ab, paint, hostile, muzzle) {
     else compassAim(f,start,to,e,ab,hostile);
     return;
   }
-  if (e.kind !== 'curse') return bolt(f,target,e,ab,paint,hostile);
-  const p = f.floor(target.x,target.z,.57);
-  for (let i = 0; i < 3; i++) {
-    const a = f.time*1.8 + i*TAU/3;
-    sweep(f,p,a,.93,.86,.148,paint,.97,.19,.14);
-    shard(f,offset(p,a,.81),offset(p,a,.86,0,.37),.085,paint,.85);
-  }
+  const p=f.floor(target.x,target.z,.14+(target.def?.airHeight || 0));
+  if (e.key==='battle_hunger') bloodOath(f,p,e,ab);
+  if (e.key==='culling_blade') finalWarning(f,p,e,ab);
 }
 
 export function drawActiveSpells(f, game, viewer, muzzle) {
@@ -147,7 +131,7 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
         continue;
       }
       if (e.kind === 'bolt' || e.kind === 'cull' || e.kind === 'curse' || e.kind==='snare') {
-        targetSpell(f,game,hero,e,ab,paint,hostile,muzzle);
+        targetSpell(f,game,hero,e,ab,hostile,muzzle);
         continue;
       }
       if (!f.visible(e.x,e.z)) continue;
@@ -210,13 +194,7 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
     if (hero.key==='danny' && hero.weaveT>0) theWeave(f,hero);
     else if (hero.key==='alexander' && spells?.aimT>0) glassSight(f,hero,hostile);
     else if (hero.key==='turtle' && hero.fortifyT>0) spines(f,hero,hostile);
-    else if ((hero.fortifyT>0 && hero.key!=='torren') || spells?.aimT>0 || hero.weaveT>0) {
-      const q = f.floor(hero.x,hero.z,.57);
-      for (const side of [-1,1]) {
-        const a = hero.facing + side*1.2;
-        sweep(f,q,a,side*.95,1.13,.14,paint,.75,.08,.21);
-      }
-    }
+    else if (hero.key==='axe' && hero.fortifyT>0) challenge(f,hero);
     if (hero === viewer && spells?.fractures) {
       for (const [id,until] of Object.entries(spells.fractures)) {
         const unit = game.units.find(u=>u.id===Number(id)) || game.zombies.find(u=>u.id===Number(id));
@@ -237,25 +215,8 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
   }
 }
 
-function stoneStrike(f,p,r,paint,t,alpha) {
-  const n = f.low ? 6 : 10;
-  for (let i = 0; i < n; ++i) {
-    const a = (i + variation(i)*.36)*TAU/n;
-    const base = offset(p,a,r*(.46+.31*variation(i+4)));
-    const root = offset(base,a,-.17);
-    if (!f.visible(base.x,base.z)) continue;
-    const height = (.62+.64*variation(i+2)) * alpha;
-    const tip = offset(base,a,.26,0,height);
-    shard(f,lift(base,-.15),tip,.29*alpha,paint,alpha,.35);
-    streak(f.ink,root,p,.081,paint.shade,alpha,.043);
-    streak(f.light,root,p,.048,paint.accent,alpha);
-  }
-  splinters(f,p,paint,t,19,r,1.73,6);
-}
-
 function strike(f,cue,t,alpha) {
-  const { spell,paint,p,yaw } = cue;
-  const base = lift(p,.19);
+  const { spell,p } = cue;
   const r = cue.radius || 1.35;
   switch (spell) {
     case 'stonebound':
@@ -289,12 +250,8 @@ function strike(f,cue,t,alpha) {
       return compassStrike(f,cue,t,alpha);
     case 'grenade':
       return burstCompass(f,cue,t,alpha);
-    case 'culling_blade': {
-      const size = 1.33;
-      for (const i of [-1,1]) sweep(f,lift(base,.84),yaw+1.3*i,-2.87*i,size,.57,paint,alpha,.23,.66*i);
-      splinters(f,base,paint,t,14,size,1.69,3);
-      break;
-    }
+    case 'culling_blade':
+      return finalToll(f,cue,t,alpha);
     case 'thorn_seed':
     case 'deep_roots':
     case 'wild_bloom':
@@ -311,10 +268,7 @@ function strike(f,cue,t,alpha) {
     case 'stillpoint':
     case 'dread_well':
       return starFall(f,cue,t,alpha);
-    default:
-      stoneStrike(f,base,r,paint,t,alpha);
   }
-  glow(f,base,r,paint.main,.44*alpha,true);
 }
 
 function stride(f,cue,t,alpha) {
@@ -326,9 +280,8 @@ function stride(f,cue,t,alpha) {
 }
 
 function spellStart(f,cue,t,alpha) {
-  const { p,hand,yaw,spell,paint } = cue;
-  const c = lift(p,.31);
-  const r = cue.radius || 2.5;
+  const { hand,yaw,spell,paint } = cue;
+  if (cue.key==='axe') return bloodCast(f,cue,t,alpha);
   if (cue.key==='sven') return raiseStandard(f,cue,t,alpha);
   if (cue.key==='scott') return earthfall(f,cue,t,alpha);
   if (cue.key==='john') return unstopper(f,cue,t,alpha);
@@ -356,14 +309,6 @@ function spellStart(f,cue,t,alpha) {
       return commandSignal(f,cue,t,alpha);
     case 'shrapnel':
       return; // the live volley has its own timeline
-    case 'counter_helix':
-    case 'berserkers_call':
-      for (let i=0; i<3; i++) {
-        const a = i*TAU/3 + yaw + t*1.59;
-        sweep(f,c,a,1.88,r*(.62+.36*t),.36,paint,alpha,.26);
-      }
-      splinters(f,c,paint,t,16,r,1.23,1);
-      return;
     case 'fortify':
       return lastStand(f,cue,t,alpha);
     case 'bastion':
@@ -381,6 +326,8 @@ export function drawSpellCue(f,cue,age) {
     if (cue.key==='nightshed') return venomMark(f,cue,t,alpha);
     if (cue.key==='tynor') return fracture(f,cue,t,alpha);
   }
+  if (type==='groundstrike' && spell==='counter_helix') return reversal(f,cue,age);
+  if (type==='spellhit' && spell==='culling_blade' && cue.refreshed) return victory(f,cue,t,alpha);
   if (type==='soul') return takeEmber(f,cue,t,alpha);
   if (type==='spellhit' && cue.key==='lina') {
     if (spell==='dragon_slave') flashover(f,p,0,t,alpha);

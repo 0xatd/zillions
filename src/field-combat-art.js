@@ -127,7 +127,11 @@ export function showStride(app, e, visible) {
 
 // Match the gesture clock in the Hall and on the field. Held channels
 // follow their live effect until they release or are interrupted.
-export const castMotionSeconds = ab => ab?.spell === 'stride' ? .31 : ab?.delay >= .5 ? .64 : .46;
+export function castMotionSeconds(ab) {
+  if (ab?.key==='culling_blade') return .54;
+  if (ab?.key==='counter_helix') return .38;
+  return ab?.spell === 'stride' ? .31 : ab?.delay >= .5 ? .64 : .46;
+}
 
 // A real control buff keeps the ice in place through saves, impossible
 // to mistake for a freeze if the victim escaped or evaded a shatter.

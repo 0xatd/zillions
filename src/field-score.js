@@ -4,7 +4,10 @@ import { dawnScore, ignite, singe, kilnScore, clawRelease, clawContact } from '.
 import { silkScore, silkRelease, silkContact } from './field-silk-score.js';
 import { moonRelease, moonContact, ravenScore, talonRelease, talonContact, weaveScore } from './field-blade-score.js';
 import { groveScore, thornRelease, thornContact, serpentScore, willowRelease, willowContact } from './field-garden-score.js';
-import { oathScore, bladeRelease, bladeContact, ramScore, maulRelease, maulContact, shieldScore, swordRelease, swordContact } from './field-iron-score.js';
+import {
+  highlandScore, axeRelease, axeContact, oathScore, bladeRelease, bladeContact,
+  ramScore, maulRelease, maulContact, shieldScore, swordRelease, swordContact,
+} from './field-iron-score.js';
 import { frostScore, spindleRelease, spindleContact, starScore, starRelease, starContact } from './field-arcane-score.js';
 import { choirScore, doveRelease, doveContact, marshalScore } from './field-crown-score.js';
 import { rangerScore, compassScore, brassRelease, brassContact, hartScore, hartRelease, hartContact } from './field-bow-score.js';
@@ -117,15 +120,9 @@ export const fieldScore = {
   },
   axe: {
     chord: [110,165,262],
-    release(s) {
-      s.wind(0,.167,.312,1106,360,.014);
-      s.tone(.002,.154,.094,232,75,.011);
-    },
-    contact(s) {
-      s.thud(.012,.206,.184,99);
-      s.wind(.012,.113,.178,2310,550);
-      s.bell(.034,.194,.07,263,3.38);
-    },
+    spells: highlandScore,
+    release: axeRelease,
+    contact: axeContact,
   },
   rowan: {
     chord: [294,349,587],
