@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { FIELD_PAINT } from './field-combat-art.js';
 import { drawWindup, drawProjectile, drawRelease, drawContact } from './field-attacks.js';
+import { reliefScout } from './field-marshal.js';
 import { drawActiveSpells, drawSpellCue } from './field-spells.js';
 import { hearingGain } from './audio-distance.js';
 import { FieldAudio } from './field-audio.js';
@@ -150,7 +151,7 @@ export function consumeFieldEvent(app, e, vision) {
     const aimed = e.targetX != null && (e.x !== e.targetX || e.z !== e.targetZ);
     const yaw = aimed ? Math.atan2(e.targetX-e.x,e.targetZ-e.z) : hero.facing;
     sound(p,'cast');
-    if (spell === 'assassinate') return true; // state-driven, disappears the instant aim breaks
+    if (spell === 'assassinate' || spell === 'relay_step') return true; // drawn from live channel state
     const hand = handPoint(app,hero,p,yaw,spell === 'shrapnel' ? 'muzzle' : 'ability');
     if (spell === 'shrapnel') {
       const fx = fieldMagic(app);
@@ -205,6 +206,15 @@ export function consumeFieldEvent(app, e, vision) {
     return true;
   }
   if (e.type === 'nightshedEssence' && (hidden || hero.dead || !visible(hero.x,hero.z))) return true;
+  if (e.type === 'summon' && spell === 'relief_column') {
+    const squad = game.units.filter(u=>reliefScout(u,id) && visible(u.x,u.z));
+    info.positions = squad.map(u=>ground(u.x,u.z));
+    sound(p,'strike');
+  }
+  if (e.type === 'mend' && spell === 'relay_step') {
+    info.arrival = e.arrival ?? (Math.hypot(hero.x-x,hero.z-z)<.1);
+    sound(p,info.arrival ? 'strike' : 'depart');
+  }
   if (e.type === 'groundstrike' || e.type === 'shot' || e.type === 'grenade') sound(p,'strike');
   const life = e.type === 'nightshedEssence' ? .68 : e.type === 'shot' ? .38 : .57;
   record(fx,{...info,type:e.type,p,from,yaw,strong:strong || e.crossedBand},life);

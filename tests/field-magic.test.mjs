@@ -311,3 +311,63 @@ test('Thorn Rain follows its cast origin, then falls over the field, including t
   draw();
   assert.deepEqual(shape(),[]);
 });
+
+test('Waystone never exposes the other end of a crossing to either side of a fog boundary', () => {
+  for (const arrival of [true,false]) {
+    const {app,game,hero,vision,send,draw,shape}=fixture('draco',1);
+    const ab={key:'relay_step',spell:'redeploy',delay:.65,channel:true,radius:1.6};
+    const area={key:ab.key,kind:'redeploy',slot:0,delay:.16,channel:true,sx:21,sz:18,x:27,z:18,radius:1.6};
+    hero.def.abilities=[ab];
+    const x=arrival ? area.x : area.sx;
+    vision[0]={x,z:18,radius:2.7};
+    draw();
+    const heard=[];
+    app._fieldMagic.audio.play=(a,l,p,k,c)=>heard.push([p.x,c]);
+    hero.spells.effects.push(area);
+    send({type:'cast',key:ab.key,x:21,z:18,slot:0,targetX:27,targetZ:18});
+    draw();
+    const check = () => {
+      assert.ok(shape().length);
+      for (const mesh of app.scene.children) {
+        const {drawRange,attributes}=mesh.geometry;
+        for (let i=0;i<drawRange.count;i++) assert.ok(Math.abs(attributes.position.getX(i)-x)<2.7);
+      }
+    };
+    check();
+    hero.spells.effects=[];
+    draw();
+    assert.equal(shape().length,0,'breaking the channel removes both gates');
+    hero.x=27;
+    for (const end of [false,true]) {
+      send({type:'mend',abilityKey:ab.key,slot:0,x:end?27:21,z:18,arrival:end,radius:1.6});
+    }
+    game.time+=.13;
+    draw();
+    check();
+    assert.deepEqual(heard,arrival?[[27,'strike']]:[[21,'cast'],[21,'depart']]);
+  }
+});
+
+test('Vanguard shows the actual temporary scouts, never ordinary troops or a remote spawn', () => {
+  const {app,game,hero,send,draw,shape,vision}=fixture('draco');
+  const scout={id:8,ownerHeroId:hero.id,temp:true,squadId:'relay:4:18',expireT:24,x:26,z:18};
+  const hidden={...scout,id:9,x:57};
+  const company={...scout,id:10,squadId:'army:4:18'};
+  game.units=[...game.heroes,scout,hidden,company];
+  hero.def.abilities=[{key:'relief_column',spell:'reinforce',delay:.55,radius:2.2}];
+  send({type:'summon',abilityKey:'relief_column',slot:0,x:26,z:18,count:2});
+  assert.equal(app._fieldMagic.queue[0].positions.length,1);
+  game.time+=1;
+  draw();
+  const fresh=shape();
+  assert.ok(fresh.length);
+  scout.expireT=.43;
+  draw();
+  assert.notDeepEqual(shape(),fresh,'the cloth shortens as the squad expires');
+  scout.dead=true;
+  draw();
+  assert.deepEqual(shape(),[]);
+  vision[0].radius=60;
+  draw();
+  assert.equal(shape().length,fresh.length,'a newly visible scout has only its own badge');
+});

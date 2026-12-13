@@ -83,6 +83,27 @@ class Sound {
     this.air(at,.44*duration,volume*.81,hz*6,hz*1.9,.001,2.4);
   }
 
+  // A soft brass call. Air pressure brings in the upper partials a
+  // moment after the fundamental. The slight scoop relaxes at the lip.
+  horn(at, duration, volume, hz, bright = .7) {
+    const n = samples(duration), base = samples(at);
+    const rise = Math.min(n*.27,samples(.038));
+    const rad = TAU*hz/FIELD_RATE;
+    let angle = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i/n;
+      const attack = Math.min(1,i/rise);
+      const pressure = attack*Math.min(1,((1-t)/.67)**1.7);
+      angle += rad*(.948+.052*attack+.0027*Math.sin(i*TAU*5.36/FIELD_RATE));
+      const s = Math.sin(angle), twiceCos = 2*Math.cos(angle);
+      const h2 = s*twiceCos, h3 = h2*twiceCos-s;
+      const h4 = h3*twiceCos-h2, h5 = h4*twiceCos-h3;
+      const high = .67*h2 + .41*h3 + .2*h4 + .093*h5;
+      this.data[base+i] += volume*pressure*(s+bright*pressure*high);
+    }
+    this.end = Math.max(this.end,base+n);
+  }
+
   pluck(at, duration, volume, hz, damping = .982) {
     // Karplus–Strong. Impart a short noisy snap, then recirculate the
     // flexing string through a lossy two-sample average.
@@ -116,13 +137,25 @@ class Sound {
     this.wind(at,duration*.58,volume*.9,1340,330);
   }
 
-  finish() {
-    // A pair of quiet, short reflections. Keep long tails away from
-    // subsequent release cues and from the score.
-    const length = Math.min(this.data.length, this.end + samples(.062));
+  finish(spell) {
+    // Keep ordinary attacks close and dry. Broaden field magic with
+    // progressively softer, darker reflections. No runtime reverb nodes
+    // or post-processing work for the real-time audio graph.
+    const length = Math.min(this.data.length, this.end + samples(spell ? .158 : .062));
     const echo = samples(.041);
     for (let i = length - 1; i >= echo; --i) {
       this.data[i] += .11 * this.data[i - echo] + .076 * this.data[i - Math.floor(.58*echo)];
+    }
+    if (spell) {
+      const late = this.data.slice(0,length);
+      for (const [at,volume] of [[.052,.077],[.064,.052],[.077,.066],[.086,.057],[.109,.047],[.129,.038],[.153,.025]]) {
+        let smooth = 0;
+        const delay = samples(at);
+        for (let i = delay; i < length; i++) {
+          smooth += (late[i-delay]-smooth)*.31;
+          this.data[i] += volume*smooth;
+        }
+      }
     }
     return this.data.subarray(0,length);
   }
@@ -131,7 +164,7 @@ class Sound {
 export function synthFieldSound(key, cue, spell) {
   const notes = new Sound();
   perform(notes, key, cue, spell);
-  return notes.finish();
+  return notes.finish(cue!=='release' && cue!=='contact');
 }
 
 // Each listener has their own kit cache and voice budget. Keep strike
