@@ -136,7 +136,9 @@ function segOpen(x0, z0, x1, z1, pass) {
 // is rebuilt with clearingYardsForSave(snap) so their outposts do not detach.
 export const SNAPSHOT_VERSION = BATTLE_SNAPSHOT_VERSION;
 export function clearingYardsForSave(snap) {
-  return !snap || snap.v >= SNAPSHOT_VERSION;
+  // Schema upgrades do not relocate an existing settlement. Version 21
+  // introduced the new layout and is independent of later file versions.
+  return !snap || (snap.v >= 21 && snap.clearingYards !== false);
 }
 export const isCompatibleSnapshot = snap => {
   if (![SNAPSHOT_VERSION, 20, 19, 18, 17, 16, 15, 14, 13, 12].includes(snap?.v)) return false;
@@ -453,6 +455,7 @@ export class Game {
   snapshot() {
     return {
       v: SNAPSHOT_VERSION, seed: this.map.seed, diff: this.diffKey, heroKeys: this.heroKeys, level: this.levelId, mode: this.mode,
+      ...(this.map.clearingYards === false ? { clearingYards: false } : {}),
       ...(this.castleBotsV2 ? { castleBotsV2: true } : {}),
       ...(this.level.laneDuel || Object.keys(this.computerSeats).length ? { computerSeats: { ...this.computerSeats } } : {}),
       culture: this.culture,
