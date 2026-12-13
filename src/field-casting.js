@@ -24,6 +24,7 @@ export function castBarrier(hero, slot) {
   if (!ab || ab.passive) return '';
   if (unitBuffMod(hero, 'stun')) return 'Stunned. Wait before casting.';
   if (unitBuffMod(hero, 'taunt')) return 'Taunted. Wait before casting.';
+  if (ab.spell === 'stride' && hero.dodgeT > 0) return 'Finish your roll first.';
   if (ab.channel && (hero.mx || hero.mz || hero.dodgeT > 0)) return 'Stand still to channel ' + ab.name + '.';
   const cd = abilityCooldown(hero, slot), charge = hero.spells?.charges?.[slot];
   if (cd > 0) return ab.name + ' ready in ' + Math.ceil(cd) + 's.';

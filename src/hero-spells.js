@@ -1,3 +1,4 @@
+import { strideTarget, takeStride } from './conquest-kits.js';
 import { simulationCoordinate } from './simulation-coordinate.js';
 import { applyUnitBuff, unitBuffMod } from './combat-buffs.js';
 import { rivalCanEngage, unitSeat } from './castle-rival-combat.js';
@@ -105,6 +106,7 @@ function validRelayGround(g, h, x, z, localRange = Infinity) {
 }
 
 export function spellTarget(g,h,ab,input={}) {
+  if (ab.spell === 'stride') return strideTarget(g, h, ab, input);
   if(ab.target==='self')return {x:h.x,z:h.z};
   const range=ab.range||12;
   if(ab.target==='enemy') {
@@ -196,10 +198,11 @@ export function castSpell(g,h,slot,input={}) {
     effect.dx=dx/distance;effect.dz=dz/distance;
     effect.x=effect.sx;effect.z=effect.sz;effect.speed=ab.speed;effect.remaining=ab.range;
   }
-  if (ab.essenceDamage && s.essence > 0) {
+  if ((ab.essenceDamage || ab.essenceHeal) && s.essence > 0) {
     const spent = Math.min(s.essence, 3);
     s.essence -= spent;
-    effect.damage += spent * ab.essenceDamage;
+    if (ab.essenceDamage) effect.damage += spent * ab.essenceDamage;
+    if (ab.essenceHeal) effect.heal += spent * ab.essenceHeal;
     effect.essenceSpent = spent;
   }
   if ((ab.channel && g.conquest) || (ab.key === 'assassinate' && (h.orderKind === 'move' || h.orderKind === 'attack'))) {
@@ -219,7 +222,18 @@ export function castSpell(g,h,slot,input={}) {
     s.aimRate = value(ab.attackSpeed, rank);
   }
   setAbilityCooldown(h,slot,value(ab.cd,rank)*Math.max(.15,1-h.mods.cdr));
-  if (ab.spell !== 'aim' && ab.spell !== 'buff') s.effects.push(effect);
+  if (ab.key === 'nightthorn') {
+    h.stealth = false;
+    h.weaveT = 0;
+    h.weaveHits = null;
+  }
+  if (ab.spell === 'stride') {
+    // Crossing the field interrupts a channel even when the player lands
+    // stationary. Released basic projectiles remain on their original clock.
+    s.effects = s.effects.filter(e => !e.channel);
+    const landing = takeStride(g, h, ab, effect);
+    if (landing) s.effects.push(landing);
+  } else if (ab.spell !== 'aim' && ab.spell !== 'buff') s.effects.push(effect);
   if (ab.key === 'phase_brake' || ab.key === 'compression_well') {
     g.emit({ type: 'fractureset', x: target.x, z: target.z, radius: ab.radius, duration: ab.delay, color: ab.color });
   }
@@ -295,7 +309,7 @@ export function updateSpells(g,h,dt) {
     } else if(e.kind==='ward') {
       const duration=Math.min(activeDt,e.t);e.t-=duration;
       for(const z of opponents)if(!z.dead&&d2(e,z)<=e.radius**2){
-        if (isRivalSpellTarget(g, h, z)) applyRivalSpellControl(z, h, 0, e.slow);
+        if (e.slow && isRivalSpellTarget(g, h, z)) applyRivalSpellControl(z, h, 0, e.slow);
         else if(e.slow){z.slowT=Math.max(z.slowT||0,.6);z.slowMul=Math.min(z.slowMul??1,e.slow);}
         if(e.damage)hit(g,h,{...e,damage:e.damage*duration,stun:0},z);
       }

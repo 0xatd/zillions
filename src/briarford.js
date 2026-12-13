@@ -1,3 +1,4 @@
+import { fieldKit } from './conquest-kits.js';
 import { conquestRoster } from './conquest.js';
 
 export const SIDE_NAMES = ['West', 'East'];
@@ -5,20 +6,20 @@ export const SIDE_NAMES = ['West', 'East'];
 // Shared presentation data for the opening, command strip and battle report.
 // These titles describe the existing kits. Stable hero keys still travel on the wire.
 const roles = {
-  sniper: [0, 'Ranger', 'Slow a group, then pick off a rival from behind your line.'],
+  sniper: [0, 'Ranger', 'Aim Thorn Rain, then slip out of reach with Windstep at level 2.'],
   draco: [3, 'Marshal', 'Summon help for a weak flank and travel to a friendly foothold.'],
   tiger: [1, 'Rift mage', 'Pull enemies together and strike the whole group.'],
   aaron: [3, 'Warden', 'Mend your allies and call guardians into the fight.'],
   tynor: [0, 'Hunter', 'Mark a target and burst it down before it escapes.'],
-  nightshed: [1, 'Oracle', 'Mark your prey and reposition to break their line.'],
+  nightshed: [1, 'Oracle', 'Spend essence on a burst of damage or nourish allies with Soulbloom.'],
   lina: [1, 'Pyromancer', 'Catch a group in flame and finish a single rival.'],
   sven: [2, 'Knight', 'Stun the front line and cleave nearby enemies.'],
   axe: [2, 'Berserker', 'Draw the enemy in and finish wounded targets.'],
-  turtle: [2, 'Sentinel', 'Stand between your allies and an enemy rush.'],
-  john: [2, 'Champion', 'Catch a crowd in your brew to stagger and slow them.'],
+  turtle: [2, 'Sentinel', 'Rush to an ally and protect the group with Bastion.'],
+  john: [2, 'Champion', 'Stagger the enemy with your brew and heal your allies with mist.'],
   alexander: [0, 'Sharpshooter', 'Keep your distance to hit harder.'],
-  scott: [2, 'Vanguard', 'Get close and stun a group with your hammer.'],
-  danny: [0, 'Skirmisher', 'Cut through rivals unseen. End the Weave to capture.'],
+  scott: [2, 'Vanguard', 'Leap into a crowd and stun it with Earthfall.'],
+  danny: [0, 'Skirmisher', 'Slip through rivals unseen. Cast Nightthorn to reveal yourself and capture.'],
 };
 export function battleRole(key) {
   const [tile, role, advice] = roles[key] || roles.turtle;
@@ -63,8 +64,8 @@ const fieldText = {
 export function bannerHero(hero) {
   const rename = a => a && (names[a.name] || fieldText[a.name])
     ? { ...a, name: names[a.name] || a.name, desc: fieldText[a.name] || a.desc } : a;
-  return { ...hero, name: bannerName(hero), tagline: battleRole(hero.key).advice,
-    ability: rename(hero.ability), abilities: hero.abilities?.map(rename), passives: hero.passives?.map(rename) };
+  return fieldKit({ ...hero, name: bannerName(hero), tagline: battleRole(hero.key).advice,
+    ability: rename(hero.ability), abilities: hero.abilities?.map(rename), passives: hero.passives?.map(rename) });
 }
 
 // Join order and WebRTC handshake order can differ. Only reorder before the

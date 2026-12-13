@@ -2589,6 +2589,10 @@ export class Game {
     return this.map.isWalkable(x | 0, z | 0) && (id === 0 || id === undefined || this.gateIds.has(id));
   }
 
+  clearStride(h, x, z) {
+    return this._safeTile(x, z) && segOpen(h.x, h.z, x, z, (tx, tz) => this._safeTile(tx + .5, tz + .5));
+  }
+
   _safeTile(x, z) {
     return this._openTile(x, z) && !groundBlocked(this, x, z);
   }
@@ -4592,7 +4596,7 @@ export class Game {
       const rank = Math.max(0, Math.min(choice.rank | 0, max));
       return { ...choice, rank, max };
     };
-    if (h.def.abilities) return h.def.abilities.slice(0, 4).map((ab, slot) => publish({
+    if (h.def.abilities && !h.def.legacyUpgrades) return h.def.abilities.slice(0, 4).map((ab, slot) => publish({
       key: SPELL_UPGRADE_KEYS[slot], icon: ab.icon, name: ab.name, desc: ab.desc,
       rank: h.upgrades[SPELL_UPGRADE_KEYS[slot]] || 0, max: 2,
       requiredLevel: abilityRequiredLevel(ab, (h.upgrades[SPELL_UPGRADE_KEYS[slot]] || 0) + 1),
@@ -4855,7 +4859,7 @@ export class Game {
     if (ab.spell) { if (!castSpell(this,h,slot,input)) this.emit({type:'deny'}); else cancelHeroAttack(h); return; }
     if (!ab.cast) return;
     if (abilityCooldown(h, slot) > 0) { this.emit({ type: 'deny' }); return; }
-    const ranked = !!h.def.abilities;
+    const ranked = !!h.def.abilities && !h.def.legacyUpgrades;
     const r = ranked ? spellRank(h, slot) : abilityRank(h.level, h.upgrades) - 1;
     const cost = spellManaCost(h, slot);
     if (cost && spellState(h).mana < cost) {this.emit({type:'deny'});return;}

@@ -12,7 +12,8 @@
 // 59: Long Siege scouts, combined arms, doctrines and Regent strikes.
 // 60: independent castle commanders, squad raids and invasion sorties.
 // 61: Conquest, targeted rival attacks, takedowns, assists and paired scout starts.
-export const BATTLE_VERSION = 61;
+// 62: Briarford field skills, timed Keep attacks and hero order changes.
+export const BATTLE_VERSION = 62;
 
 // 47: crew jobs and approved ground change the Daily Siege simulation.
 // A replay from 46 does not reproduce this simulation.

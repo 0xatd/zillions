@@ -10,6 +10,7 @@ import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
 import { relayChat } from './player-comfort.js';
+import { fieldShot, fieldSwing, showStride } from './field-combat-art.js';
 import { briarfordBuilding, briarfordUnit, heroTags, syncBriarford } from './briarford-art.js';
 import { conquestZoom, fieldTeam, seatConquestGuests } from './briarford.js';
 import { calledPost, callGesture, HOLD_TO_CALL_MS, postAt } from './conquest-calls.js';
@@ -8312,7 +8313,7 @@ class App {
       if (cull && !sphereVisible(this._frustum, px, ground + air + 0.8, pz, 1.5 * s0)) continue;
       const dx = px - this.focus.x;
       const dz = pz - this.focus.z;
-      if (this._impostorOpen && lod > 0 && !combatSilhouette(zb, this.myHero()) && (dx * dx + dz * dz) > lod * lod) {
+      if (!g.conquest && this._impostorOpen && lod > 0 && !combatSilhouette(zb, this.myHero()) && (dx * dx + dz * dz) > lod * lod) {
         const yaw = rung ? rung.yaw : Math.atan2(zb.dirX, zb.dirZ);
         this.impostors.write(px, ground + air, pz, yaw, s0, s0, s0, zb.def.color || 0x9aa87a, zb.type);
         continue;
@@ -9587,7 +9588,10 @@ class App {
       if (far || hidden) {
         rec.mesh.visible = false;
         if (far && !hidden) {
-          this.impostors.write(u.x, ground + air, u.z, u.facing, u.def.scale || 1, u.def.scale || 1, u.def.scale || 1, u.def.color || 0xd8c7a2, u.key);
+          if (g.conquest) {
+            const side = rivalInView(g, u) ? 'rivalGuard' : 'alliedGuard';
+            this.impostors.write(u.x, ground + air, u.z, u.facing, 1, 1, 1, 0xffffff, side);
+          } else this.impostors.write(u.x, ground + air, u.z, u.facing, u.def.scale || 1, u.def.scale || 1, u.def.scale || 1, u.def.color || 0xd8c7a2, u.key);
         }
         continue;
       }
@@ -9772,6 +9776,10 @@ class App {
           if (limbs.armL) limbs.armL.rotation.x = -stride * 0.55 - attackPulse * 0.45 - (artState === 'cast' ? cuePulse * 1.05 : 0);
           if (limbs.armR) limbs.armR.rotation.x = stride * 0.55 - attackPulse * 0.65 - (artState === 'cast' ? cuePulse * 1.05 : 0);
         }
+      }
+      if (g.conquest && u.hero) {
+        const draw = u.attack && !rec.cast ? clamp(1 - u.attack.t / u.attack.duration, 0, 1) : 0;
+        fieldSwing(u, limbs, body, draw, Math.max(0, attackPulse), reduced);
       }
       const marineNode = rec.mesh.userData.marineNode;
       if (marineNode) {
@@ -12445,6 +12453,9 @@ class App {
       }
       this.audio.eventGain=eventHearingGain(this.myHero() || (this.isSpectator ? {x:this.focus.x,z:this.focus.z} : null),e);
       switch (e.type) {
+        case 'stride':
+          showStride(this, e, (x,z) => visibleInFog(vision, x, z));
+          break;
         case 'conquestPing': {
           if (!g.conquest || e.player === this.myPlayer || this.replay || this.mpRole === 'spectator') break;
           if ((e.player >> 1) === (this.myPlayer >> 1)) this.audio.allyCall();
@@ -12509,9 +12520,9 @@ class App {
           if(e.kind==='melee')break; // melee sound and flash belong at contact
           if (g.conquest) {
             const foe = rivalInView(g, g.heroes.find(h => h.id === e.fromId) || {});
-            const color = foe ? 0xff9593 : e.heroKey === 'sniper' ? 0xffec97 : 0x84ffe6;
-            this.audio.shoot('ranger');
-            this._spawnProjectile(e, {kind:'ranger', dur:e.duration, arc:.68, color, trail:color, impact:null});
+            const { sound, ...shot } = fieldShot(e.heroKey, foe);
+            this.audio.shoot(sound);
+            this._spawnProjectile(e, {kind:'ranger', dur:e.duration, ...shot, impact:null});
             break;
           }
           if (e.heroKey === 'sniper' && e.kind === 'hero') {
@@ -12983,6 +12994,8 @@ class App {
           }
           this.audio.cast({ weave: 'smoke', grenade: 'shrapnel', hammer: 'sunstrike', fortify: 'shieldup', brew: 'splash', clone: 'shimmer', summon: 'shimmer' }[e.key] || e.key);
           const CAST_COLORS = {
+            windstep: 0xa7efb4, stonebound: 0xf5ad66, bastion: 0x82deff,
+            nightthorn: 0xde9eff, hearthmist: 0x9cf399, soulbloom: 0x70f5bb,
             hammer: 0x7a9cf0, grenade: 0xd8b45e, weave: 0x7fd85e, fortify: 0x8fd0ff, brew: 0xffb347, clone: 0xffa64d, summon: 0x8fd6ff, choir: 0xf0d060,
             shrapnel: 0x66e8ff, take_aim: 0xabbdff, assassinate: 0x9ef5ff,
             faultline: 0xcba0ff, phase_brake: 0xb593ff, compression_well: 0x866ad1,
