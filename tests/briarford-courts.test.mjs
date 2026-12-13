@@ -65,3 +65,32 @@ test('the flags change sides for guests, and motion reduction stops cloth and ve
   assert.equal(flag.position.y,y);
   assert.deepEqual(motionless,position.array);
 });
+
+test('the Keep recovery ring distinguishes safety, waiting and full health on the correct side', () => {
+  const app=field(2);
+  const hero={x:61,z:40,hp:200,maxHp:400,spells:{keepHealAt:95},def:{}};
+  app.game.heroes=[null,null,hero];
+  app.game.hqFor=seat=>seat===2?{cx:70,cz:40,hp:800,alive:true}:null;
+  app.game.steps=94;
+  syncBriarford(app,1);
+  const mesh=app.fieldArt.recovery;
+  assert.ok(mesh.visible);
+  assert.equal(mesh.material.color.getHex(),0xffe4a0);
+  app.game.steps++;
+  app.motionPreference.matches=true;
+  syncBriarford(app,2);
+  assert.equal(mesh.material.color.getHex(),0xb5ffb5);
+  const opacity=mesh.material.opacity;
+  syncBriarford(app,4);
+  assert.equal(mesh.material.opacity,opacity);
+  hero.x=59;
+  syncBriarford(app,4);
+  assert.equal(mesh.material.color.getHex(),0x90f3ee);
+  hero.hp=400;
+  syncBriarford(app,4);
+  assert.equal(mesh.visible,false);
+  hero.hp=50;
+  app.mpRole='spectator';
+  syncBriarford(app,4);
+  assert.equal(mesh.visible,false);
+});

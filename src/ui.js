@@ -1,6 +1,6 @@
 import { updateConquestDeck } from './conquest-deck.js';
 import { chatSender, hiddenPlayer, protectChatLine, restorePlayers } from './player-comfort.js';
-import { atHomeKeep } from './conquest.js';
+import { atHomeKeep, keepHealRate } from './conquest.js';
 import { drawBanners, updateBanners } from './conquest-hud.js';
 import { paintCaptain, battleRole, bannerHero, bannerName, fieldTeam } from './briarford.js';
 import { conquestResultsHtml } from './conquest-results.js';
@@ -4139,7 +4139,9 @@ export class UI {
       q('#a-lvl').title = this._hudCharacter ? `Leader level ${this._hudCharacter.level} is permanent. Match upgrades apply during this siege.` : 'Level during this siege';
       q('#a-lvl').textContent = h.dead ? `☠️ ${Math.ceil(h.reviveT)}s` : `Match Lv ${h.level}`;
       q('#a-hp').style.width = `${Math.max(0, (h.hp / h.maxHp) * 100)}%`;
-      q('#hud-hp-text').textContent = `${Math.max(0,Math.ceil(h.hp))} / ${Math.ceil(h.maxHp)} HP`;
+      const healing = !!keepHealRate(game, h, p);
+      q('#a-hp').classList.toggle('recovering', healing);
+      q('#hud-hp-text').textContent = `${Math.max(0,Math.ceil(h.hp))} / ${Math.ceil(h.maxHp)} HP` + (healing ? ' ↑' : '');
       const bar = q('#hud-resource-fill'), value = q('#hud-resource-text');
       const capacity = h.def.mana || 0, mana = h.spells?.mana ?? capacity;
       const charging = mana < capacity && atHomeKeep(game, h, p);

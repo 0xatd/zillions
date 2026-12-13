@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { captains } from './captains/roster.js';
 import { pennant } from './briarford-pennant.js';
+import { syncKeepCircle } from './keep-circle.js';
 import { bannerCourts } from './briarford-courts.js';
 import { courtyards, groundContact } from './briarford-ground.js';
 import { placeHeroLabels } from './hero-labels.js';
@@ -405,6 +406,7 @@ export function syncBriarford(app, t) {
     app.scene.add(root);
     app.fieldArt = {root, posts};
   }
+  syncKeepCircle(app, t);
   for (const site of sites) {
     const { flag, base, arc } = app.fieldArt.posts[site.id];
     const color = bannerInk(site.owner, team);

@@ -426,3 +426,7 @@ body:has(#game[data-order=aim]) #lock-cursor.on {
 #ui.conquest-match #command-deck.armored-console .hud-resource.recovering i {
   background:linear-gradient(#b5fffa, #39b4bd);
 }
+#ui.conquest-match #command-deck.armored-console #a-hp.recovering {
+  background:linear-gradient(#d9ffba,#4deea2);
+  box-shadow:0 0 9px #74ffa4;
+}
