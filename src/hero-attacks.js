@@ -54,11 +54,16 @@ function impact(g, h, shot, target, meleeBonus = null) {
   // A ranged bonus was already saved on the shot. A melee charge only
   // needs to survive the current simultaneous volley.
   const empowered = meleeBonus || (g.conquest && shot.onHit?.bonus && h.def.trait?.key);
+  const boosted = empowered && landed && target.hp < before;
+  // Overlapping shard targets need the firing direction from release.
+  // The shooter might have turned by now, even after a saved flight.
+  const shards = boosted && empowered === 'fault_charge' && shot.onHit?.dx != null;
   g.emit({ type: 'heroimpact', kind: shot.kind, fromId: h.id, heroKey: h.key, serial: shot.serial, targetId: shot.id,
     fx: shot.fx, fz: shot.fz, ...aimPoint(shot, target),
     damage: Math.max(0, before - (shot.building ? Math.max(0, target.hp) : target.hp)),
     ...(landed ? {} : { evaded:true }),
-    ...(empowered && landed && target.hp < before ? { empowered } : {}),
+    ...(boosted ? { empowered } : {}),
+    ...(shards ? { dx:shot.onHit.dx, dz:shot.onHit.dz } : {}),
     crit: landed && shot.crit, precision: landed && !!shot.onHit && isRykusRifle(h, shot.kind) });
 }
 
