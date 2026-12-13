@@ -16,6 +16,13 @@ export function offset(p, yaw, ahead, side = 0, height = 0) {
   return point(p.x + s * ahead + c * side, p.y + height, p.z + c * ahead - s * side);
 }
 
+// World-space bearings stay on the same ground as the radius band.
+// A broad patch can straddle a road, a slope and a bridge deck.
+export function groundOffset(f, center, yaw, ahead, side = 0, height = .21) {
+  const s = Math.sin(yaw), c = Math.cos(yaw);
+  return f.floor(center.x+s*ahead+c*side,center.z+c*ahead-s*side,height);
+}
+
 // Local presentation variation must be stable through pause, Watch and restore.
 export function variation(i) {
   const v = Math.imul(i + 317, 0x9e3779b1);

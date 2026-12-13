@@ -75,6 +75,21 @@ class Sound {
     this.end = Math.max(this.end,base+n);
   }
 
+  // A sustained mode of glass or metal. Slight beating between two
+  // neighbouring partials keeps a long note alive after the attack.
+  ring(at, duration, volume, hz, split = 3.7, attack = .009) {
+    const n = samples(duration), base = samples(at);
+    const step = TAU*hz/FIELD_RATE;
+    const beat = TAU*split/FIELD_RATE;
+    const peak = Math.min(n-1,Math.max(1,samples(attack)));
+    for (let i = 0; i < n; ++i) {
+      const age = i/(n-1);
+      const pressure = Math.min(1,i/peak)*(1-age**1.5)**2;
+      this.data[base+i] += volume*pressure*(Math.sin(i*step)*.66+Math.sin(i*(step+beat))*.34);
+    }
+    this.end = Math.max(this.end,base+n);
+  }
+
   // A wooden transient has a hollow body and shorter, higher resonances.
   knock(at, duration, volume, hz) {
     this.tone(at,duration,volume,hz,hz*.94,.0015);
