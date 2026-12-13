@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { FIELD_RATE, FieldAudio, synthFieldSound } from '../src/field-audio.js';
+import { FIELD_PAINT } from '../src/field-combat-art.js';
+import { fieldScore } from '../src/field-score.js';
+
+function stage() {
+  const sounds = [], buffers = [], nodes = [];
+  const node = settings => {
+    const n = {
+      ...settings,
+      connect(dest) { this.dest=dest; return dest; },
+      disconnect() { this.dest=null; },
+    };
+    nodes.push(n);
+    return n;
+  };
+  const audio = {
+    muted:false, master:{}, eventGain:0, ctx:{
+      currentTime:0,
+      createBuffer(channels,size,rate) {
+        assert.equal(channels,1);
+        assert.equal(rate,FIELD_RATE);
+        const data = new Float32Array(size);
+        buffers.push(data);
+        return {getChannelData:()=>data};
+      },
+      createGain:()=>node({gain:{}}),
+      createStereoPanner:()=>node({pan:{}}),
+      createBufferSource:()=>node({
+        playbackRate:{},
+        start() { sounds.push(this); },
+        stop() { this.stopped=true; },
+      }),
+    },
+  };
+  return {audio,sounds,buffers,nodes};
+}
+
+test('all twenty captains release and land with distinct bounded sound signatures', () => {
+  assert.deepEqual(Object.keys(fieldScore).sort(),Object.keys(FIELD_PAINT).sort());
+  const hashes = new Set();
+  for (const key of Object.keys(fieldScore)) {
+    for (const cue of ['release','contact']) {
+      const data = synthFieldSound(key,cue);
+      assert.ok(data.length < FIELD_RATE*.5 && data.length > FIELD_RATE*.07);
+      assert.ok(data.every(v=>Math.abs(v)<.6));
+      const rms = Math.sqrt(data.reduce((acc,v)=>acc+v*v,0)/data.length);
+      assert.ok(rms > .012 && rms < .07,key+' '+cue+' rms '+rms);
+      hashes.add(createHash('sha256').update(data).digest('hex'));
+    }
+  }
+  assert.equal(hashes.size,40);
+  assert.deepEqual(synthFieldSound('tynor','release'),synthFieldSound('tynor','release'));
+});
+
+test('spatial playback is local, centered on the event, respects mute and reuses the score', () => {
+  const {audio,sounds,buffers,nodes}=stage();
+  const performance=new FieldAudio();
+  const listener={x:0,z:0};
+  const play=(x,local=false)=>performance.play(audio,listener,{x,z:0},'lina','contact',{local});
+  play(26);
+  audio.muted=true;
+  play(2);
+  audio.muted=false;
+  assert.equal(buffers.length,0);
+  play(-14);
+  play(-14);
+  assert.equal(sounds.length,1,'no frame of repeated hits');
+  play(0,true);
+  assert.equal(sounds.length,2,'local hits have their own budget');
+  const away=sounds[0].dest, own=sounds[1].dest;
+  assert.ok(away.gain.value < own.gain.value);
+  assert.ok(away.dest.pan.value<0);
+  assert.equal(own.dest.pan.value,0);
+  assert.equal(away.dest.dest,audio.master);
+  assert.equal(audio.eventGain,0,'legacy event gain is untouched');
+  assert.equal(buffers.length,1);
+  sounds[0].onended();
+  assert.equal(sounds[0].stopped,undefined,'natural completion only disconnects');
+  assert.equal(performance.active.size,1);
+  performance.dispose();
+  assert.ok(nodes.every(n=>!n.dest),'all audio nodes disconnected');
+  assert.equal(performance.active.size,0);
+  assert.equal(performance.cache.size,0);
+});
+
+test('late group casts cannot monopolize the local strike budget', () => {
+  const {audio,sounds}=stage();
+  const bus=new FieldAudio(), p={x:3,z:5};
+  for (const key of Object.keys(fieldScore)) bus.play(audio,p,p,key,'release');
+  assert.equal(sounds.length,14);
+  bus.play(audio,p,p,'torren','cast',{local:true,spell:'bell_quake'});
+  assert.equal(sounds.length,15);
+  bus.dispose();
+  assert.ok(sounds.every(s=>s.stopped));
+});
