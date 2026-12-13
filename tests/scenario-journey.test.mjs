@@ -7,7 +7,7 @@ import { TerrainField } from '../src/terrain.js';
 import { Game } from '../src/game.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { seedLineup, trialProgress } from '../src/scenario-journey.js';
-import { soloRouteActions, soloRoutePanel } from '../src/solo-route.js';
+import { soloRouteActions, soloRoutePanel, soloTrialLoss } from '../src/solo-route.js';
 import { discardSolo, finishSolo, lastSoloDifficulty, localScenario, nextScenario, saveSolo, soloProgress, soloRecord, soloSave, soloSummaries } from '../src/local-scenarios.js';
 
 function storage(t) {
@@ -192,6 +192,20 @@ test('Trial advice follows the hero and names the changed Briarford abilities', 
   })) assert.ok(advice(key).includes(spell), key);
   const campaign = soloProgress(localScenario(1, 'campaign'), 'normal');
   assert.ok(soloRoutePanel(campaign, String, false, 'scott').includes(campaign.route.practice));
+});
+
+test('four cleared chambers still require a champion and remaining lives are never called exhausted', () => {
+  const game = { level: levelById(9003), defeatCause: 'party_exhausted', lives: 0 };
+  const review = (cleared, lives = 0) => soloTrialLoss({ ...game, lives }, { cleared, total: 4 });
+  assert.match(review(4).summary, /all 4 chambers.*The Sunless King still stands/);
+  assert.match(review(4).cause.title, /out of lives/);
+  assert.match(review(3).cause.detail, /1 chamber left/);
+  assert.match(review(3).summary, /out of lives/);
+  assert.match(review(1).cause.detail, /3 chambers left/);
+  assert.match(review(0, 3).summary, /Clear 4 chambers, then defeat The Sunless King/);
+  assert.doesNotMatch(review(4, 1).cause.title, /out of lives/);
+  assert.doesNotMatch(review(1, 1).summary, /cleared|still stands/);
+  assert.doesNotMatch(soloTrialLoss({ ...game, defeatCause: null }, { cleared: 2, total: 4 }).cause.title, /out of lives/);
 });
 
 test('a loss offers retry first, never awards a clear and leaves gaps visible after a skip', t => {

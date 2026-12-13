@@ -68,6 +68,9 @@ try {
   assert.match(await text('.solo-actions .primary'), /Retry/);
   assert.match(await text('#screen-results .trial-practice'), /Tiger.*Stillpoint/);
   assert.match(await text('#b-next-scenario'), /Skip to Drowned Vault/);
+  assert.match(await text('#screen-results h1 + .tagline'), /Clear 4 chambers, then defeat The Butcher Below/);
+  assert.match(await text('#screen-results .result-summary'), /Deaths/);
+  assert.doesNotMatch(await text('#screen-results .reviewcause'), /out of lives/);
   await fits('.solo-actions');
   await shot('loss');
   await tap('#b-solo-retry');

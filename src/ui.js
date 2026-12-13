@@ -18,7 +18,7 @@ import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit,
 import { customMapCatalog, roomMapName, scenarioBrief, scriptedOpponent } from './custom-map-catalog.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { lastSoloDifficulty, soloProgress, soloRecord, soloSummaries } from './local-scenarios.js';
-import { soloRoutePanel, soloRouteActions, trialPractice } from './solo-route.js';
+import { soloRoutePanel, soloRouteActions, soloTrialLoss, trialPractice } from './solo-route.js';
 import { trialProgress } from './scenario-journey.js';
 import { updateScenarioOrders } from './scenario-orders.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
@@ -5840,14 +5840,15 @@ export class UI {
     const outposts = lv.laneTest && !lv.conquest;
     const chambers = labyrinth && game && trialProgress(game);
     const defense = lv.laneDuel ? 'rival Keep' : 'East Outpost';
-    const review = outposts ? {
+    const trialLoss = solo && chambers && !won ? soloTrialLoss(game, chambers) : null;
+    const review = trialLoss || (outposts ? {
       cause: { icon: '⚔️', title: won ? 'The lane is yours' : 'Your Keep fell',
         detail: won ? `Your forces destroyed the ${defense}.` : 'The enemy broke through your defenses.' },
       action: 'Escort a fresh wave of troops and upgrade your camp between attacks.',
     } : labyrinth && won ? {
       cause: { icon: '⚔️', title: 'The champion fell', detail: `You defeated ${escapeHtml(lv.boss.name)}.` },
       action: 'Take the other path at a fork to fight a different encounter.',
-    } : rivals ? {cause:{title:draw?'No Keep survived':won?'Your side held the field':'Your side was defeated',detail:'This was a Battle or Ally match.',icon:'⚔️'},action:'Return to Custom Games for a rematch.'} : runReview({ won, stats, threat, mode, game });
+    } : rivals ? {cause:{title:draw?'No Keep survived':won?'Your side held the field':'Your side was defeated',detail:'This was a Battle or Ally match.',icon:'⚔️'},action:'Return to Custom Games for a rematch.'} : runReview({ won, stats, threat, mode, game }));
     const siege = game?.siegeDoctrine && siegeBriefing(game);
     const invite = extra?.customBattle && this.cb.inviteRematchRole?.(game);
     const rematch = extra?.customBattle && this.cb.canRematchSiege?.(game);
@@ -5869,6 +5870,7 @@ export class UI {
           ? won ? `You destroyed the ${defense}.` : 'Your Keep fell.'
           : rivals ? review.cause.title : daily
           ? `${dailyLine}. Score <b>${points}</b>.`
+          : trialLoss ? escapeHtml(trialLoss.summary)
           : labyrinth
           ? (won
             ? `You cleared the route and defeated ${escapeHtml(lv.boss.name)}.`
@@ -5886,7 +5888,7 @@ export class UI {
           ${chambers ? `
           <div><strong>${formatTime(game.time)}</strong><span>Time fought</span></div>
           <div><strong>${chambers.cleared}/${chambers.total}</strong><span>Chambers cleared</span></div>
-          <div><strong>${stats.heroDeaths || 0}</strong><span>Heroes fallen</span></div>` : bots ? `
+          <div><strong>${stats.heroDeaths || 0}</strong><span>${solo ? 'Deaths' : 'Heroes fallen'}</span></div>` : bots ? `
           <div><strong>${formatTime(game.time)}</strong><span>Time fought</span></div>
           ${bots.stats.map(([label, value]) => `<div><strong>${value}</strong><span>${label}</span></div>`).join('')}` : siege ? `
           <div><strong>${formatTime(game.time)}</strong><span>Time fought</span></div>
@@ -5912,7 +5914,7 @@ export class UI {
           <div>🧟 Slain: <b>${stats.kills}</b></div>
           <div>🪙 Coins collected: <b>${stats.coins}</b></div>
           <div>${outposts ? `Target · <b>${defense}</b>` : labyrinth ? `🌀 Chambers razed: <b>${stats.nests || 0}</b>` : `🔥 Hive nests razed: <b>${stats.nests || 0}</b>`}</div>
-          ${labyrinth ? `<div>☠️ Heroes fallen: <b>${stats.heroDeaths || 0}</b></div>` : `<div>🏗️ Structures raised: <b>${stats.built}</b> (includes upgrades)</div>`}
+          ${labyrinth ? `<div>☠️ ${solo ? 'Deaths ·' : 'Heroes fallen:'} <b>${stats.heroDeaths || 0}</b></div>` : `<div>🏗️ Structures raised: <b>${stats.built}</b> (includes upgrades)</div>`}
           ${labyrinth || outposts ? '' : `<div>🚩 Lane nodes taken: <b>${stats.nodes || 0}</b> (held at once: ${stats.bestHeld || 0})</div>`}
           <div>${labyrinth || outposts ? `Time · <b>${formatTime(game.time)}</b>` : daily ? `⚔️ Waves survived: <b>${standing?.waves || 0}</b>` : `☠️ Threat reached: <b>${threat}</b>`}</div>
         </div>

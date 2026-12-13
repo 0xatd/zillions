@@ -44,6 +44,27 @@ export function soloRoutePanel(progress, escape, results = false, hero = null) {
   </section>`;
 }
 
+// Finishing the fourth chamber opens the final fight. It is never a
+// substitute for beating the champion or a reason to mark the map clear.
+export function soloTrialLoss(game, { cleared, total }) {
+  const champion = game.level.boss.name;
+  const exhausted = game.defeatCause === 'party_exhausted' && game.lives === 0;
+  const allClear = total > 0 && cleared === total;
+  const remaining = total - cleared;
+  const summary = allClear
+    ? `You cleared all ${total} chambers. ${champion} still stands.`
+    : `${exhausted ? 'You ran out of lives. ' : ''}Clear ${total} chambers, then defeat ${champion}.`;
+  const cause = {
+    icon: '❤️',
+    title: exhausted ? 'You ran out of lives' : 'Trial unfinished',
+    detail: allClear ? 'The champion must fall to win the Trial.'
+      : `${remaining} ${remaining === 1 ? 'chamber' : 'chambers'} left before the final fight.`,
+  };
+  return { summary, cause, action: allClear
+    ? 'Save a spell for the champion. Back away when your health runs low.'
+    : 'Choose a blessing after each chamber and save a spell for the next wave.' };
+}
+
 // Keep DOM order in lockstep with the first action offered to controllers.
 // The Long Siege already owns a dedicated Rematch and harder option.
 export function soloRouteActions(solo, won, rematch, escape) {
