@@ -24,6 +24,7 @@ export function placeHeroLabels(list, width, hud = []) {
   for (const label of list) {
     const { x, y, half, height } = label;
     let lowest = Infinity;
+    const obscured = 2500;
     // Stay close to the head. In a column of soldiers slide to the nearer
     // shoulder before moving further up and away from the original figure.
     const left = x - half, right = x + half;
@@ -40,7 +41,7 @@ export function placeHeroLabels(list, width, hud = []) {
       }
       for (const bar of hud) {
         if (cx + half > bar.left && cx - half < bar.right &&
-            cy > bar.top && cy - height < bar.bottom) score += 550;
+            cy > bar.top && cy - height < bar.bottom) score += obscured;
       }
       for (const other of list) {
         const overlap = half + other.radius - Math.abs(cx - other.x);
@@ -66,33 +67,28 @@ export function placeHeroLabels(list, width, hud = []) {
         consider(other.px - half - other.half - 4, y);
         consider(x, other.py - other.height - 4);
       }
-      // If the controls occupy the space above a hero, tuck the plate
-      // under their feet or beside a shoulder. Never cover their face.
-      if (lowest >= 500) {
-        const low = label.foot + height + 6;
+      // The minimap, a wrapped call and three other labels may all meet
+      // in the same corner. Only search adjacent edges when a normal
+      // shoulder position is blocked or would be far from the figure.
+      if (lowest > 135) {
+        const shoulder = half + label.radius + 5;
+        const under = label.foot + height + 6;
+        const columns = [x, x - shoulder, x + shoulder, width - half - 2, half + 2];
+        const rows = [y, under];
         for (const bar of hud) {
-          if (bar.right < left || bar.left > right) continue;
-          const below = bar.bottom + height + 4;
-          if (below > low + 55 || bar.top > label.foot) continue;
-          const side = half + label.radius + 5;
-          consider(x, Math.max(below,low));
-          for (const sign of [-1,1]) {
-            consider(x + sign * side, below);
-            consider(x + sign * (half + 4), Math.max(below,low));
-          }
+          if (bar.bottom < y - height * 2 || bar.top > under + 80) continue;
+          columns.push(bar.left - half - 4, bar.right + half + 4);
+          rows.push(bar.top - 4, bar.bottom + height + 4);
         }
-        consider(x, low);
         for (const other of placed) {
           const edge = half + other.half + 4;
-          consider(other.px + edge, low);
-          consider(other.px - edge, low);
-          consider(x, Math.max(low,other.py + height + 4));
-          for (const bar of hud) {
-            const below = bar.bottom + height + 5;
-            if (bar.left > right || bar.right < left || below > low + 64) continue;
-            consider(x, Math.max(below,other.py + height + 4));
-            consider(other.px + edge, Math.max(below, low));
-            consider(other.px - edge, Math.max(below, low));
+          columns.push(other.px - edge, other.px + edge);
+          rows.push(other.py - other.height - 4, other.py + height + 4);
+        }
+        for (const cx of columns) {
+          if (Math.abs(cx - x) > half * 3.5) continue;
+          for (const cy of rows) {
+            if (cy >= y - height * 3 && cy <= under + 115) consider(cx,cy);
           }
         }
       }

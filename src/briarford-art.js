@@ -296,8 +296,11 @@ export function heroTags(app, canSee) {
     const y = Math.round((1-ndc.y)*innerHeight/2);
     ndc.set(hero.x, map.groundY(hero.x,hero.z) + app._lift(hero), hero.z).project(camera);
     const foot = Math.round((1-ndc.y)*innerHeight/2);
-    if (!mine && app._hudInsetsCache?.labels?.some(box =>
-      x >= box.left && x <= box.right && y >= box.top && foot < box.bottom)) {
+    // A small screen can put the head under a call and the feet
+    // under the minimap. Don't float a name over an unrelated hero.
+    const covered = py => app._hudInsetsCache?.labels?.some(box =>
+      x >= box.left && x <= box.right && py >= box.top && py < box.bottom);
+    if (!mine && covered(y) && covered((y+foot)/2) && covered(foot)) {
       tag.hidden = true;
       continue;
     }
@@ -308,7 +311,8 @@ export function heroTags(app, canSee) {
       status.classList.toggle('control', /^(Stun|Taunt|Root|Freeze)/.test(condition));
     }
     const title = (mine ? 'YOU' : prefix + hero.def.name.split(' ')[0]) + ' · ' + hero.level;
-    const half = Math.max(34, title.length * 3);
+    const large = app._hudInsetsCache?.large;
+    const half = large ? Math.max(36, title.length * 3.5) : Math.max(34, title.length * 3);
     const radius = Math.max(12, Math.round((foot - y) * .36));
     if (timing) {
       const cue = releaseCue(hero);
@@ -317,7 +321,7 @@ export function heroTags(app, canSee) {
         timing.style.transform = 'scaleX(' + Math.max(.08, Math.min(1, cue.progress)) + ')';
       } else if (timing.dataset.phase) delete timing.dataset.phase;
     }
-    const height = (condition ? 40 : 24) + (mine ? 4 : 0);
+    const height = (condition ? 40 : 24) + (mine ? 4 : 0) + (large ? 3 : 0);
     labels.push({ tag, mine, x, y, foot, half, radius, height });
     tag.classList.toggle('targetable', app._hoverRival === hero.id);
     tag.hidden = false;

@@ -12160,7 +12160,13 @@ class App {
     // increase the action bar's own height. Re-measure it on state changes.
     const picker = this.game?.conquest ? this.ui.root.querySelector('#upgradepanel:not(.hidden)') : null;
     const pickerState = picker ? (this.ui._upgradesOpen ? 'open' : 'prompt') : 'none';
-    const size = `${window.innerWidth}x${window.innerHeight}|${barsUp ? 'bar' : 'nobar'}|${!!this.game?.conquest}|${pickerState}`;
+    // The post row and its message have different widths. The message
+    // can wrap, disappear or become a call button without a resize.
+    const row = this.game?.conquest && this.ui.banners;
+    const notice = row && (row.join.hidden ? row.advise : row.join);
+    const large = this.ui.root.classList.contains('largeText');
+    const size = `${window.innerWidth}x${window.innerHeight}|${barsUp ? 'bar' : 'nobar'}|${!!this.game?.conquest}|${pickerState}`
+      + (row ? '|' + large + '|' + this.ui.overlayHidden() + '|' + notice.id + '|' + notice.textContent : '');
     if (this._hudInsetsCache?.size === size) return this._hudInsetsCache.inset;
     const height = window.innerHeight;
     const box = (id) => this.ui.root.querySelector(id)?.getBoundingClientRect();
@@ -12180,8 +12186,8 @@ class App {
       upgrade?.height ? height - upgrade.top : 0);
     const inset = { top, left: 72, right: 72, bottom: bottom + 24 };
     const labels = this.game?.conquest
-      ? [...bounds, box('#banners'), box('#hero-practice')].filter(r => r?.height > 0) : bounds;
-    this._hudInsetsCache = { size, inset, bounds, labels, upgrade: upgrade?.height ? upgrade : null };
+      ? [...bounds, box('#banners > div'), notice?.getBoundingClientRect(), box('#hero-practice')].filter(r => r?.height > 0) : bounds;
+    this._hudInsetsCache = { size, inset, bounds, labels, large, upgrade: upgrade?.height ? upgrade : null };
     return inset;
   }
 

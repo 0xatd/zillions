@@ -118,6 +118,24 @@ test('nameplates tuck close to a crowded top edge instead of covering the post c
   }
 });
 
+test('the teammate call and minimap can meet above four heroes on a narrow screen', () => {
+  const group = [[160,111],[196,99],[118,106],[225,124]].map(([x,y],i)=>
+    ({ x,y,foot:y+30,height:i?24:28,half:34,radius:12 }));
+  const hud = [[2,50,318,94],[75,98,245,119],[228,122,312,206],[35,0,285,35],[15,340,305,475]]
+    .map(([left,top,right,bottom])=>({left,top,right,bottom}));
+  placeHeroLabels(group,320,hud);
+  for (const a of group) {
+    assert.ok(Math.abs(a.px-a.x) < 65);
+    for (const box of hud) {
+      assert.ok(a.px+a.half <= box.left || a.px-a.half >= box.right ||
+        a.py <= box.top || a.py-a.height >= box.bottom);
+    }
+    for (const b of group) if (b !== a) {
+      assert.ok(Math.abs(a.px-b.px) >= a.half+b.half || a.py <= b.py-b.height || a.py-a.height >= b.py);
+    }
+  }
+});
+
 test('each returning key has a distinct Briarford identity and keeps its original Trial', () => {
   const legacy = Object.values(HEROES).filter(h => !wilds.includes(h.key));
   const oldNames = new Set(legacy.map(h => h.name.split(' ')[0]));
