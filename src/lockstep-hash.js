@@ -38,6 +38,7 @@ export const SIM_HASH_SALT = BATTLE_VERSION;
 export function stateHash(g) {
   const salt = g.mode === 'daily' ? DAILY_SIM_VERSION : SIM_HASH_SALT;
   let h = (7 * 31 + salt) | 0;
+  if (g.soloTrial) h = (h * 31 + 1) | 0;
   if (g.mode === 'survival') h = (h * 31 + (g.steps | 0)) | 0; // post-conquest reinforcement clock
   if (g.protectedEconomy) h = (h * 31 + 1) | 0;
   if (g.castleBotsV2) h = (h * 31 + 60) | 0;

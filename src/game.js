@@ -169,6 +169,11 @@ export class Game {
     this.levelId = snap ? snap.level : levelId;
     this.mode = snap ? snap.mode || 'campaign' : mode;
     this.level = levelById(this.levelId || 1);
+    // The fielded party owns the ruleset. Old Trial saves and recordings
+    // keep their original hearts, hive production and retaliatory defenders.
+    this.soloTrial = this.mode === 'labyrinth' && this.level.labyrinth === true
+      && (!Array.isArray(heroKeys) || heroKeys.length === 1)
+      && (snap ? snap.soloTrial === true && snap.heroKeys?.length === 1 : opts.soloTrial === true);
     this.baySections=!!this.level.castleFlagship&&(!snap||snap.baySections===true);
     this.northBayLock=!!this.level.castleFlagship&&(!snap||snap.northBayLock===true);
     this.wickOak=!!this.level.castleFlagship&&(!snap||snap.wickOak===true);
@@ -258,10 +263,12 @@ export class Game {
     // Hive nests: the enemy's producing bases. Each musters squads on its own
     // timer — raze one and you can hear the pressure drop.
     this.nests = (this.level.castleFlagship ? fortressTiles(map) : this.level.castleTrial ? castleTrialNests(map) : map.nestSpots || []).map((s, i) => {
-      const hp = this.level.laneTest ? 3000 : Math.round(
-        NEST_HP_BASE * (this.level.castleFlagship ? STRONGHOLDS[i].hp : 1) * (1 - NEST_HP_LEVEL_SHARE + NEST_HP_LEVEL_SHARE * this.level.mult)
-        * Math.max(0.6, this.diff.mult),
-      );
+      const hp = this.soloTrial
+        ? Math.round(950 * (.5 + this.level.mult * .5) * Math.max(.8, this.diff.mult))
+        : this.level.laneTest ? 3000 : Math.round(
+          NEST_HP_BASE * (this.level.castleFlagship ? STRONGHOLDS[i].hp : 1) * (1 - NEST_HP_LEVEL_SHARE + NEST_HP_LEVEL_SHARE * this.level.mult)
+          * Math.max(0.6, this.diff.mult),
+        );
       return { id: i, x: s[0] + 0.5, z: s[1] + 0.5, hp, maxHp: hp, alive: true, musterT: this.level.castleFlagship ? 30+i*28 : 8 + i * 4, defendT: 0, ...(this.level.laneTest ? {name:'East Outpost'} : this.level.castleFlagship ? {name:STRONGHOLDS[i].name} : {}) };
     });
 
@@ -471,6 +478,7 @@ export class Game {
       ironRain: this.ironRain ? { ...this.ironRain, prep: snapNum(this.ironRain.prep) } : null,
       ...(this.level.castleFlagship && this.castleQuests ? {castleQuests:structuredClone(this.castleQuests)} : {}),
       builders: this.builders ? JSON.parse(JSON.stringify(this.builders)) : null,
+      ...(this.soloTrial ? { soloTrial: true } : {}),
       ...(this.builderOpening ? { builderOpening: true } : {}),
       ...(this.instantTownClaim ? { instantTownClaim: true } : {}),
       firstSiege: this.firstSiege ? {
@@ -1257,7 +1265,7 @@ export class Game {
       this.blessingOffers[p] = offer.length ? offer : null;
     }
     this.emit({ type: 'blessing' });
-    this.msg('✨ The chamber falls silent — choose a blessing before you go deeper.', 'info');
+    if (!this.soloTrial) this.msg('✨ The chamber falls silent — choose a blessing before you go deeper.', 'info');
   }
 
   // Lockstep-safe pick: an index over the wire, ignored when stale/invalid.
@@ -3088,13 +3096,15 @@ export class Game {
     if (pressureDt > 0 && !this.firstSiegeRelief()) this.threat = Math.min(THREAT.max, this.threat
       + (THREAT.perSecond + THREAT.perNest * Math.min(3, this.liveNests())) * pressureDt * (this.level.castleFlagship ? .31 : 1) * threatClockMult(this.diff.mult));
     this.threatLevel = Math.max(1, Math.floor(this.threat) + 1);
-    if (this.threatLevel > before) this._surge();
+    // Solo Trials have authored room waves, rear pursuit and a champion.
+    // Do not stack the six campaign hive streams on top of those encounters.
+    if (!this.soloTrial && this.threatLevel > before) this._surge();
 
     this._updateIncome(dt);
     this._updateScouting();
     if(this.level.castleFlagship)tickCastleQuests(this,dt);
     if (this.mode === 'survival') this._updateKitWaves();
-    if (pressureDt > 0) this._updateHives(pressureDt);
+    if (!this.soloTrial && pressureDt > 0) this._updateHives(pressureDt);
     if (pressureDt > 0 && this.castleBotsV2) tickCastleInvasion(this);
     this._updateNodeBlight(dt);
     this._updateNodes(dt);
@@ -7380,7 +7390,9 @@ export class Game {
     if (this.mode === 'labyrinth') {
       const def = this.map.labyrinthLayout?.encounters?.find((e) => e.nest === n.id);
       const state = def && this.labyrinthEncounters.find((e) => e.key === def.key);
-      if (def?.kind === 'holdout' && state && state.wave < def.waves) {
+      // A long-range shot must not bypass a fork, its waves or its blessing.
+      if ((this.soloTrial && state?.status !== 'active')
+          || (def?.kind === 'holdout' && state && state.wave < def.waves)) {
         this.emit({ type: 'shieldhit', x: n.x, z: n.z });
         return;
       }
@@ -7401,7 +7413,7 @@ export class Game {
     this.emit({ type: 'bhit', x: n.x, z: n.z });
     // A hive under the knife spits defenders. Razing one is a siege you have
     // to commit to, not a speed bump you walk over.
-    if (!this.level.laneTest && (n.defendT || 0) <= this.time && (!this.ironRain || n.hp > 0)) {
+    if (!this.soloTrial && !this.level.laneTest && (n.defendT || 0) <= this.time && (!this.ironRain || n.hp > 0)) {
       n.defendT = this.time + 9;
       const w = hiveSquad(this.threat, hordeCountMult(this.diff.mult) * this.level.mult, this._mixThreat());
       this._spawnHorde(Math.max(4, Math.round(w.size * 0.8)), [n.id], w.types);
@@ -7427,7 +7439,7 @@ export class Game {
       }
       const left = this.liveNests();
       this.emit({ type: 'nestdown', x: n.x, z: n.z });
-      this.msg(`🔥 A hive nest is razed! ${left ? `${left} still mustering.` : this.mode === 'survival' ? 'Enemy columns keep coming. Large armies draw extra brutes.' : 'The land holds its breath…'}`, 'info');
+      if (!this.soloTrial) this.msg(`🔥 A hive nest is razed! ${left ? `${left} still mustering.` : this.mode === 'survival' ? 'Enemy columns keep coming. Large armies draw extra brutes.' : 'The land holds its breath…'}`, 'info');
       if (this.mode === 'labyrinth') {
         // A cleared chamber is the run's progress made physical: the fallen
         // now return here, and the chamber pays its blessing.

@@ -56,3 +56,29 @@
   }
   #screen-results .endactions.solo-actions .startbtn { min-width:0; padding-inline:6px; font-size:13px; }
 }
+
+#ui #topbar #scenario-orders {
+  position:absolute; top:calc(100% + 6px); left:50%; transform:translateX(-50%);
+  width:max-content; display:flex; gap:5px; pointer-events:auto;
+  & button {
+    display:block; min-height:44px; min-width:132px; padding:4px 12px;
+    color:#accfcd; background:linear-gradient(#213939,#0c1c25);
+    box-shadow:inset 0 0 0 2px #04141c80,0 2px 6px #030c12a8;
+    border:1px solid #b39461; border-radius:4px;
+    white-space:normal; font:500 13px/1.1 Rajdhani,system-ui,sans-serif;
+  }
+  & strong { display:block; font:700 17px/1.15 Rajdhani,system-ui,sans-serif; color:#ffe6b4; }
+  & button:is(:focus-visible,:hover) { filter:brightness(1.22); }
+}
+#ui:has(#scenario-orders) #toasts { top:108px; }
+#ui:has(#scenario-orders) #bossbar { top:94px; }
+@media (max-width:760px), (max-height:500px) {
+  #ui #topbar #scenario-orders {
+    left:4px; transform:none; width:min(290px, calc(100vw - 114px));
+    & button { min-width:0; flex:1; padding-inline:3px; font-size:12px; }
+    & strong { font-size:15px; }
+  }
+  #ui:has(#scenario-orders) #combat-locations { top:118px; max-width:calc(100vw - 120px); }
+  #ui:has(#scenario-orders) #toasts { top:158px; }
+  #ui:has(#scenario-orders) #bossbar { top:150px; }
+}

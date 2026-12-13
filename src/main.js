@@ -171,6 +171,7 @@ import { discardSolo, finishSolo, localScenario, saveSolo, soloSave } from './lo
 import { finishConquest, noteConquestMoments } from './conquest-career.js';
 import { seedLineup } from './scenario-journey.js';
 import { scenarioBrief } from './custom-map-catalog.js';
+import { scenarioTargets } from './scenario-orders.js';
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey, screenShakeLevel } from './keybinds.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
@@ -476,6 +477,19 @@ class App {
         if (id === -1) q.x += side ? -4 : 4;
         this.issue(id === -2 ? {t:'horder', p, k, ...q, rival:(1-side)*2} : {t:'horder', p, k, ...q});
         this._showOrderMarker(q.x, q.z, k);
+      },
+      onScenarioOrder: key => {
+        const game = this.game;
+        if (!this._soloSession || this.netMode || this.replay || this._seedRun || this.paused
+            || this._startLock || this.missionIntro || !this.ui.overlayHidden()) return;
+        const target = scenarioTargets(game).find(item => item.key === key);
+        if (!target) return;
+        this.pendingAbility = null;
+        this._attackMoveArmed = this._rallyArmed = this._zoneArmed = false;
+        this._restoreHeroSelection();
+        const point = quantizeOrder(target.x, target.z);
+        this.issue({ t: 'horder', p: 0, k: 'attack', ...point });
+        this._showOrderMarker(point.x, point.z, 'attack');
       },
       onRideRuin: index => {
         const g = this.game, p = this.myPlayer;
@@ -1475,6 +1489,7 @@ class App {
       && mp.myPlayer === this.myPlayer ? this.game : null;
     this._customBattle = this._isCustomBattle();
     if(this._customBattle)this._worldEncounter=null;
+    const seedTrial = this._startingSeedRun?.soloTrial === true;
     this._seedRun = !!this._startingSeedRun;
     this._startingSeedRun = false;
     this._cancelAim();
@@ -1555,6 +1570,8 @@ class App {
     this.game = new Game(this.map, daily ? 'normal' : difficulty, heroKeys, snap, levelId, mode,
       { ...(Number.isInteger(matchSeed) ? {rngSeed:matchSeed} : {}), culture:cultureId, ...(daily?{daily}:{}),
         worldArmy:this._match.world ? this._match.world.army || [this._match.world.troops] : [],
+        soloTrial: mode === 'labyrinth' && this._customBattle && !mp && !this.mpRole
+          && !this.lobby?.game && !this._shareLobby && (!this._seedRun || seedTrial),
         builderOpening:this._customBattle, instantTownClaim:this._customBattle });
     if (previousFogGame) carryFogExploration(previousFogGame, this.game, mp.myPlayer);
     // Every played run keeps an input log so it can be shared. A resumed run
@@ -2069,7 +2086,7 @@ class App {
     this.paused = true;
     this.ui.hideReplayBar();
     this._clearWorldMeshes();
-    this._startingSeedRun = true;
+    this._startingSeedRun = { soloTrial: spec.soloTrial === true };
     this.ui._localHostSetup = false;
     this.ui._customBattle = spec.mode !== 'daily' && !spec.worldArmy?.length;
     this._forcedSeed = spec.mode === 'daily' ? null : (spec.seed >>> 0);
@@ -2322,7 +2339,8 @@ class App {
     for (let i = 0; i < this.map.sites.length; i++) {
       const s = this.map.sites[i];
       const beacon = buildSiteBeacon({
-        name: (this.game.level.castleFlagship && castleClaimNotes[s.referenceId]?.[0]) || s.name || `SITE ${i + 1}`,
+        name: (sanctuary && this.map.labyrinthLayout?.start?.label)
+          || (this.game.level.castleFlagship && castleClaimNotes[s.referenceId]?.[0]) || s.name || `SITE ${i + 1}`,
         caption: sanctuary ? 'Sanctuary' : this.game.soloCastleExpansion ? 'Base site' : 'Founding site',
       });
       beacon.group.position.set(s.x, this.map.groundY(s.x, s.z), s.z);
@@ -2951,7 +2969,7 @@ class App {
       this._leaveSoloMatch();
       if (session) this._soloSession = { map: session.map };
       if (seedRun) {
-        this._startingSeedRun = true;
+        this._startingSeedRun = { soloTrial: game.soloTrial };
         this._forcedSeed = game.rngSeed;
       }
       this.ui.selectedMode = mode;

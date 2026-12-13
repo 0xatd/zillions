@@ -20,6 +20,7 @@ import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { lastSoloDifficulty, soloProgress, soloRecord, soloSummaries } from './local-scenarios.js';
 import { soloRoutePanel, soloRouteActions } from './solo-route.js';
 import { trialProgress } from './scenario-journey.js';
+import { updateScenarioOrders } from './scenario-orders.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
 import { expansionRadius } from './castle-expansions.js';
 import { claimState, nearbyTownClaim } from './claim.js';
@@ -2746,6 +2747,7 @@ export class UI {
   }
 
   hideMatchChrome() {
+    this.root.querySelector('#scenario-orders')?.remove();
     this._spellBar?.dispose();
     this._spellBar = null;
     this.root.classList.remove('conquest-match');
@@ -3806,12 +3808,16 @@ export class UI {
                 ? `<b>Muster ${launch}s${baseCount}</b>`
               : raiders ? '<b>Raiders on the field</b>'
               : `<b>Threat ${game.threatLevel}</b><i class="threatbar" style="--f:${(frac * 100).toFixed(0)}%"></i>`;
-    q('#r-day').title = outposts ? 'Escort your troops across the lane.' : specialist
+    q('#r-day').title = labyrinth
+      ? game.finalStand ? 'Defeat the champion.' : 'Pursuit from behind pauses during chamber fights and blessing choices.'
+      : outposts ? 'Escort your troops across the lane.' : specialist
       ? specialist.roster.response
       : soloLongSiege && launch !== null
         ? `Next launch in ${launch}s from ${siege.length} marked ${siege.length === 1 ? 'front' : 'fronts'}. Raiders march from the marked strongholds after launching.`
         : siege.length ? 'Marked hives are next to muster. Dashed lines show likely approaches.' : '';
-    q('#r-day').classList.toggle('danger', !!game.finalStand || frac > 0.85 || (launch !== null && launch <= 10));
+    q('#r-day').classList.toggle('danger', !!game.finalStand || (game.soloTrial
+      ? game.pursuitStage >= 2 : frac > 0.85 || (launch !== null && launch <= 10)));
+    if (labyrinth || outposts) updateScenarioOrders(this, game);
     // In the labyrinth the front is chambers and lives, not nodes and camps.
     if (labyrinth) {
       const { cleared, total } = trialProgress(game);
