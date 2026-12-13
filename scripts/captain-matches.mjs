@@ -8,6 +8,7 @@
 //
 // --learn submits only the first skill and decides once per second.
 // --dodge rolls in response to visible incoming shots and delayed blasts.
+// --rotate seeks open posts away from the ally and secures all three before a raid.
 // --verify checks a mid-fight JSON save and the full share replay for each row.
 // --rivals cycles all available paired opponents, preserving the player's ally.
 import assert from 'node:assert/strict';
@@ -30,7 +31,7 @@ const args = process.argv.slice(2);
 const [captain = 'sniper', difficulty = 'normal', seedArg = '1213'] = args.filter(a => !a.startsWith('--'));
 const option = (name, fallback) => args.find(s => s.startsWith('--' + name + '='))?.split('=')[1] ?? fallback;
 const verify = args.includes('--verify'), rivals = args.includes('--rivals'), learn = args.includes('--learn');
-const dodge = args.includes('--dodge');
+const dodge = args.includes('--dodge'), rotate = args.includes('--rotate');
 const seed = Number(seedArg), seconds = Number(option('seconds', 480)), opening = option('opening', 'center');
 const lane = ['center', 'north', 'south'].indexOf(opening);
 const keys = captain === 'all' ? Object.keys(HEROES) : [captain];
@@ -93,16 +94,24 @@ function decide(g) {
   const fleeing = h.orderKind === 'move' && h.orderX === cover.x && h.orderZ === cover.z;
   if (fleeing && distance(h, cover) > 1.5) return;
   if (h.hp < h.maxHp * .23 && targets.length && distance(h, cover) > 9) return toward(cover, 'move');
-  if (danger && !held.length) return toward(cover);
+  const partner = g.heroes[1];
+  // The allied captain already responds to a threatened Keep. A rotating
+  // pilot covers for a fallen partner if the defenses are in trouble.
+  if (danger && !held.length && (!rotate || (partner.dead && home.hp < home.maxHp * .5))) return toward(cover);
   const first = g.conquest.sites[lane];
   if (g.time < 25 && first.owner !== 0) return toward(first);
-  if (held.length >= 2) {
+  if (held.length >= (rotate ? 3 : 2)) {
     if (h.raidSeat !== 2) issue({ t:'horder', k:'attack', rival:2 });
     if (h.raidSeat === 2) return;
     const keep = g.hqFor(2);
     return toward({ x:keep.cx - 7, z:keep.cz });
   }
-  const post = g.conquest.sites.filter(s => s.owner !== 0).sort(nearest)[0];
+  const open = g.conquest.sites.filter(s => s.owner !== 0);
+  const risk = s => distance(h, s) + 12 * foes.filter(u => distance(s, u) < 10).length
+    + (!partner.dead && distance(partner, s) < 10 ? 18 : 0);
+  const post = rotate
+    ? open.find(s => distance(h, s) <= s.radius) || open.sort((a, b) => risk(a) - risk(b) || a.id - b.id)[0]
+    : open.sort(nearest)[0];
   const range = distance(h, post);
   const claim = !learn && !post.guards && range > post.radius && range < 9 && h.hp > h.maxHp * .5;
   toward(post, claim ? 'move' : 'attack');
@@ -154,7 +163,7 @@ function match(roster) {
   }
   const outcome = castleSideResult(g.castleRelations);
   const result = !g.over ? 'cutoff' : outcome.draw ? 'draw' : outcome.winners.includes(0) ? 'win' : 'loss';
-  console.log(JSON.stringify({ key:hero.key, roster:g.heroKeys, difficulty, seed, opening, learn, dodge, rolls, evaded, result,
+  console.log(JSON.stringify({ key:hero.key, roster:g.heroKeys, difficulty, seed, opening, learn, dodge, rotate, rolls, evaded, result,
     time:round(g.time), levels, casts, first, missed:active.map(e => e.ability.key).filter(key => !casts[key]),
     kills:hero.heroKills, deaths:hero.heroDeaths, assists:hero.heroAssists,
     deadSeconds:round(dead * SIM_DT), belowFirstSkillCostSeconds:round(low * SIM_DT),
