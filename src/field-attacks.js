@@ -1,5 +1,6 @@
 // Anticipation comes from the attack clock, flight from the live shot, and
 // contact only from the impact event. Cancelling a draw leaves no missile.
+import { talons, readyQuill } from './field-raven.js';
 import { thornDart, blossomImpact } from './field-grove.js';
 import { sentinelCut, deflect } from './field-bastion.js';
 import { marshalDart, marshalHit } from './field-marshal.js';
@@ -17,11 +18,12 @@ const garnet = FIELD_PAINT.alexander;
 const silver = { shade: 0x6476a5, main: 0xc6d7f7, light: 0xfffcf1 };
 const bow = new Set(['sniper', 'tynor', 'alexander']);
 
-export function drawWindup(f, hero, hand, t, rigged = false) {
+export function drawWindup(f, hero, hand, t, rigged = false, offhand = null) {
   const paint = FIELD_PAINT[hero.key];
   if (!paint) return;
   const a = hero.facing, q = f.reduced ? .5 : t;
   const alpha = .24 + .76 * t;
+  if (hero.key==='corvin') return readyQuill(f,hand,offhand,a,q,alpha,hero.spells?.quillT>0);
   if (hero.key === 'sniper' && rigged) {
     // The rig already draws the nocked shaft between the hands.
     glint(f,hand,.21+.17*q,paint.light,alpha,.28);
@@ -214,17 +216,13 @@ export function drawProjectile(f, key, from, to, q, hostile, serial) {
 
 function meleeArc(f, cue, t) {
   const { key, from, p, yaw, paint, evaded } = cue;
+  if (key==='corvin') return talons(f,cue,t);
   if (key==='turtle') return sentinelCut(f,cue,t);
   const d = Math.max(.95,Math.min(2.4,Math.hypot(p.x - from.x,p.z - from.z)));
   const a = yaw + (f.reduced ? 0 : (out(t) - .5) * .85);
   const alpha = 1-t*t;
   const center = lift(from, .21);
   switch (key) {
-    case 'corvin':
-      for (const side of [-1,1]) {
-        sweep(f,center,a-side*.79,side*1.59,d+.23,.21,paint,alpha,0,side*.63);
-      }
-      break;
     case 'torren':
       for (const side of [-1,1]) {
         const ram = offset(center,yaw,.21,side*.46);

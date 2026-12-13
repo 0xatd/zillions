@@ -3,13 +3,16 @@ import {
   TAU, between, clamp01, glint, glow, heading, lift, offset, out, shard, streak, sweep, variation,
 } from './field-strokes.js';
 import { flame, splinters, wing } from './field-attacks.js';
+import { anchorFeather, duskMark, duskStrike, ravenStride, razorHit, razorRing } from './field-raven.js';
 import { breakIce, frostField, iceStrike, tipIce, winterTouch } from './field-frost.js';
 import { bindRoot, greenPulse, groveStrike, heartwood, raiseBranch, rootGrowth, thornPatch } from './field-grove.js';
 import { hawkeye, hawkStrike, rainImpact, thornRain, windPatch, windstep } from './field-ranger.js';
 import { armorBadge, ironCircle, ironPulse, lastStand, receiveShield, rush, spines } from './field-bastion.js';
 import { astrolabe, starFall, takeBearing } from './field-astrolabe.js';
 import { commandSignal, marshalCall, showRelief, vanguard, waystoneCrossing } from './field-marshal.js';
-import { heroAbility } from './hero-abilities.js';
+import { heroAbility, abilityRequiredLevel } from './hero-abilities.js';
+import { castBarrier } from './field-casting.js';
+import { recallBlock } from './wing-recall.js';
 import { hiddenByWeave, rivalInView } from './fog-of-war.js';
 
 const healing = { shade:0x114436, main:0x4ce499, light:0xe6ffcc, accent:0x93f589 };
@@ -212,6 +215,10 @@ function bolt(f, target, e, ab, paint, hostile) {
 function targetSpell(f, game, hero, e, ab, paint, hostile, muzzle) {
   const target = game.units.find(u=>u.id===e.targetId) || game.zombies.find(u=>u.id===e.targetId);
   if (!target || target.dead || hiddenByWeave(game,target) || !f.visible(target.x,target.z)) return;
+  if (e.key==='dusk_fall') {
+    const foot = f.floor(target.x,target.z,.21+(target.def?.airHeight || 0));
+    return duskMark(f,foot,e,ab,hostile);
+  }
   if (e.key === 'assassinate') {
     const to = f.floor(target.x,target.z,(target.hero ? 1.31 : .88) + (target.def?.airHeight || 0));
     hawkeye(f,muzzle(hero,e,to),to,clamp01(1-e.delay/ab.delay),hostile);
@@ -258,7 +265,14 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
       else if (e.key === 'shrapnel') thornRain(f,e,p,e.delay>0 ? muzzle(hero,e,p) : null,ab,hostile);
       else if (e.key === 'windstep') windPatch(f,p,e,ab);
       else if (e.kind === 'wave') wave(f,e,ab,hero.key,paint,hostile);
-      else if (e.kind === 'feather') shard(f,p,offset(p,.65,.58,0,1.46),.23,paint);
+      else if (e.kind==='feather') {
+        // Opponents see the anchor but never learn whether the route
+        // is open, or where its owner is standing beyond the shroud.
+        const recall = hero===viewer && !hero.dead ? heroAbility(hero.def,1) : null;
+        const ready = recall && hero.level>=abilityRequiredLevel(recall)
+          && !castBarrier(hero,1) && !recallBlock(game,hero,recall,e);
+        anchorFeather(f,p,e,ab,hostile,recall ? (ready ? 'ready' : 'blocked') : null);
+      }
       else if (e.delay>0 && e.radius) warning(f,e,p,ab,paint,hostile);
       else if (e.kind==='zone' || e.kind==='ward' || e.kind==='pulse' || e.kind==='seed') ward(f,e,p,paint);
     }
@@ -362,10 +376,8 @@ function strike(f,cue,t,alpha) {
       splinters(f,mark,paint,t,14,1.65,1.51,5);
       break;
     }
-    case 'culling_blade':
-    case 'dusk_fall':
-    case 'wing_recall': {
-      const size = spell==='wing_recall' ? r : 1.33;
+    case 'culling_blade': {
+      const size = 1.33;
       for (const i of [-1,1]) sweep(f,lift(base,.84),yaw+1.3*i,-2.87*i,size,.57,paint,alpha,.23,.66*i);
       splinters(f,base,paint,t,14,size,1.69,3);
       break;
@@ -418,7 +430,7 @@ function stride(f,cue,t,alpha) {
     for (let i = 1; i <= n; i++) {
       const q = i/n;
       const curve = Math.sin(q*Math.PI);
-      const height = key === 'scott' ? 1.78 : key === 'corvin' ? .82 : .4;
+      const height = key === 'scott' ? 1.78 : .4;
       const pos = between(from,end,q,.28+curve*height);
       const next = offset(pos,yaw,0,side*(.26+.28*curve));
       if (f.visible(last.x,last.z) && f.visible(next.x,next.z)) {
@@ -435,6 +447,10 @@ function spellStart(f,cue,t,alpha) {
   const { p,hand,yaw,spell,paint } = cue;
   const c = lift(p,.31);
   const r = cue.radius || 2.5;
+  if (cue.key==='corvin') {
+    if (spell==='dusk_fall') glint(f,hand,.49,paint.light,alpha,.41);
+    return; // feathers and talons follow actual travel and contact
+  }
   if (cue.key==='iska') return tipIce(f,cue,t,alpha);
   if (cue.key==='rowan') return raiseBranch(f,cue,t,alpha);
   if (cue.key==='tiger') return takeBearing(f,cue,t,alpha);
@@ -491,6 +507,12 @@ export function drawSpellCue(f,cue,age,heroes) {
   const { p, type, paint, spell } = cue;
   const alpha = 1-age*age;
   const t = f.reduced ? .32 : out(age);
+  if (cue.key==='corvin') {
+    if (type==='stride') return ravenStride(f,cue,age,alpha);
+    if (type==='spellhit') return razorHit(f,cue,age,alpha);
+    if (type==='groundstrike') return razorRing(f,cue,age,alpha);
+    if (type==='shot') return duskStrike(f,cue,age,alpha);
+  }
   if (type === 'cast') return spellStart(f,cue,t,alpha);
   if (type === 'stride') return stride(f,cue,t,alpha);
   if (type === 'groundstrike' || type === 'shot' || type === 'grenade') return strike(f,cue,t,alpha);
