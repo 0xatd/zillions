@@ -18,7 +18,7 @@ function winghelm(rig) {
   shout(rig,'warcry');
   const {cloth,metal}=paint(head);
   cloth.stack(honey,[[-.211,.191,.139,-.092],[-.047,.239,.168,-.068],
-    [.107,.247,.176,-.051],[.191,.189,.186,-.026]],10);
+    [.107,.247,.176,-.051],[.191,.189,.186,-.026]],10,{caps:false});
   metal.stack(0xa19492,[
     [.022,.26,.256,0,0,brass],[.041,.284,.269,0,0,gold],
     [.086,.294,.281,0,0,brass],[.179,.289,.286],[.258,.254,.257],
@@ -115,7 +115,7 @@ function regent(rig){
   spaulders(rig,{plate:mail,border:gold,liner:visor,width:1.076,layers:2,point:.111});
   collar(rig,{center:mail,edge:brass,inlay:alder,width:.381,height:.631});
   const {metal,light,cloth}=paint(body);
-  cloth.stack(0xc57a51,[[.546,.172,.159],[.683,.144,.131],[.755,.147,.142]],8);
+  cloth.stack(0xc57a51,[[.546,.172,.159],[.683,.144,.131],[.755,.147,.142]],8,{caps:false});
   for(const s of sides) {
     metal.tube(gold,[[s*.161,.104,.197,.019],[s*.203,.238,.157,.038],
       [s*.184,.316,.219,.027],[s*.087,.393,.263,.016]],5);
