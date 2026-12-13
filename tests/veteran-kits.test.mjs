@@ -195,6 +195,9 @@ test('Second Wind counts only basic hits and pays double inside the caster’s o
     spellAfterAttack(g, hero, target, 20);
     assert.equal(hero.hp, own ? 106 : 78);
     assert.equal(hero.spells.brewHits, 0);
+    const heal = g.events.find(e => e.type === 'mend' && e.abilityKey === 'second_wind');
+    assert.equal(heal.soaked, own ? true : undefined);
+    assert.equal(heal.recipients[0].heal, own ? 56 : 28);
   }
 });
 
