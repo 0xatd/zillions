@@ -33,6 +33,10 @@ try {
   await page.click('#a-conquest');
   await page.waitForFunction(()=>window.__app?.game?.conquest&&!__app._startLock&&!__app._loadingZoom&&!__app._preparingBattlefield);
   const ready = Date.now()-start;
+  // Playwright sends absolute screen coordinates. After the first field
+  // click a locked mouse expects relative movement instead. Exercise that
+  // mode separately in conquest-pointer-lock-browser.mjs.
+  await page.evaluate(()=>__app.setFeel({...__app.feel(),lockMouse:false}));
   await page.waitForSelector('#banners');
   await shot('West-Keep');
   const post = id => page.locator('#banners [data-post="'+id+'"]');
@@ -61,6 +65,7 @@ try {
   await page.mouse.click(...point);
   await page.waitForFunction(()=>__app.game.hero.spells.charges[0].count<3);
   await page.waitForTimeout(550);
+  assert.equal(await page.evaluate(()=>document.pointerLockElement===null),true,'The field click must keep absolute aiming active');
   await shot('Crossroads');
   const samples=[];
   let level=false, camp=false, firstPost=false, purchase=false;
@@ -78,7 +83,10 @@ try {
     if (s.alive && !level && s.points && await page.locator('.uphead').isVisible()) {
       await page.click('.uphead');
       const opt = page.locator('#upgradepanel .upbtn:enabled').first();
-      if (await opt.isVisible()) {await opt.click(); level=true;}
+      if (await opt.isVisible()) {
+        await opt.click();
+        level = await page.evaluate(()=>__app.game.inputLog.some(([,c])=>c.p===0 && c.t==='heroUpgrade'));
+      }
     }
     if (s.alive && !camp && await page.locator('.camp-order button').isEnabled()) {
       await page.click('.camp-order button');
