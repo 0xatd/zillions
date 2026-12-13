@@ -22,3 +22,6 @@ assets/wall.glb -filter -diff -merge -text
 assets/wall_cracked.glb -filter -diff -merge -text
 assets/textures/colony-atlas.png -filter -diff -merge -text
 assets/textures/terrain-grain.png -filter -diff -merge -text
+
+# The Hall streams its short gameplay examples from the static deployment.
+assets/heroes/field/*.mp4 -filter -diff -merge -text
