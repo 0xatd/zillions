@@ -49,6 +49,24 @@ const soulbloom = {
 };
 
 // A veteran's old action, upgrades and permanent profile keep their meaning.
+// The veterans' old signature and their new finisher share one upgrade.
+// Use final amounts on the field so the campaign damage multiplier cannot
+// turn an upgraded Earthfall into a single-hit defeat for a fresh captain.
+const signatures = {
+  scott: {
+    dmg: [140, 180, 225, 275], guardDmg: [350, 450, 560, 690], stun: [.8, 1, 1.15, 1.3],
+  },
+  danny: {
+    dmg: [50, 95, 145, 205], dur: [3, 3.5, 4, 4.5],
+  },
+  turtle: {
+    dur: [3, 3.5, 4, 4.5], armor: [.3, .4, .5, .6], thorns: [.25, .35, .45, .55],
+  },
+  john: {
+    dmg: [75, 120, 175, 240], dur: [4, 5, 6, 7], slow: [.4, .45, .5, .55],
+  },
+};
+
 // The field borrows the existing ultimate and second passive upgrade ranks
 // for the two additional actions. The slot mapping only changes in Conquest.
 const veteranKits = {
@@ -56,12 +74,12 @@ const veteranKits = {
     {
       key: 'aftershock', name: 'Aftershock', icon: '◎', spell: 'shock', target: 'point',
       range: 10, radius: 4.4, core: 2.5, delay: .25, echoDelay: .7,
-      damage: [75, 102, 135], cd: [38, 34, 30], slow: .56, color: 0xffb876,
+      damage: [75, 102, 135, 175], cd: [38, 34, 30, 26], slow: .56, color: 0xffb876,
       desc: 'Crack the ground at a point. A wider ring strikes just after the center. Aim the edge of the first strike at enemies to catch them twice.',
     },
     {
       key: 'fault_charge', name: 'Fault Charge', icon: '◭', passive: true,
-      duration: 4, range: 7, bonus: [24, 33, 45],
+      duration: 4, range: 7, bonus: [24, 33, 45, 60],
       desc: 'Earthfall and Stonebound prime your next shot for 4 seconds. Shards burst through the target into enemies behind it.',
     },
   ],
@@ -69,25 +87,25 @@ const veteranKits = {
     {
       key: 'briar_snare', name: 'Briar Snare', icon: '❧', spell: 'snare', target: 'enemy',
       range: 13, radius: 3.2, delay: .12, projectileSpeed: 25, duration: 1.45,
-      damage: [137, 181, 236], cd: [35, 31, 27], color: 0xdb93f7,
+      damage: [137, 181, 236, 298], cd: [35, 31, 27, 23], color: 0xdb93f7,
       desc: 'Break cover and pin a visible enemy in place. If Nightthorn is still on them, the snare spreads to nearby enemies for half damage.',
     },
     {
       key: 'ambush', name: 'Ambush', icon: '➶', passive: true,
-      duration: 4, bonus: [36, 50, 68], slow: .57,
+      duration: 4, bonus: [36, 50, 68, 90], slow: .57,
       desc: 'Leaving the Weave primes your next shot for 4 seconds. It deals extra damage and slows the target.',
     },
   ],
   turtle: [
     {
       key: 'iron_circle', name: 'Iron Circle', icon: '◉', spell: 'pulse', target: 'self',
-      radius: 4.8, duration: 6, interval: 1, shield: [45, 62, 83],
-      damage: [12, 17, 23], slow: .59, cd: [41, 36, 31], color: 0x89dfff,
+      radius: 4.8, duration: 6, interval: 1, shield: [45, 62, 83, 108],
+      damage: [12, 17, 23, 30], slow: .59, cd: [41, 36, 31, 26], color: 0x89dfff,
       desc: 'Carry a moving ward for 6 seconds. Each pulse slows and hurts enemies. You and your allies gain one shield each on entry.',
     },
     {
       key: 'shell_guard', name: 'Shell Guard', icon: '⬟', passive: true,
-      radius: 5.5, armor: [.15, .2, .25], duration: 3, interval: 10,
+      radius: 5.5, armor: [.15, .2, .25, .3], duration: 3, interval: 10,
       desc: 'Every 10 seconds, protect the weakest nearby ally below half health with 3 seconds of armor. Captains take priority.',
     },
   ],
@@ -95,12 +113,12 @@ const veteranKits = {
     {
       key: 'barrel_roll', name: 'Barrel Roll', icon: '◍', spell: 'wave', target: 'point',
       range: 11, radius: 1.65, speed: 13, landAtAim: true, endRadius: 3.5,
-      damage: [102, 146, 195], stun: .75, endHeal: [63, 84, 112], cd: [36, 32, 28], color: 0xffb963,
+      damage: [102, 146, 195, 250], stun: .75, endHeal: [63, 84, 112, 145], cd: [36, 32, 28, 24], color: 0xffb963,
       desc: 'Roll a keg to the chosen point. It staggers and damages enemies on the way, then breaks open to heal nearby allies.',
     },
     {
       key: 'second_wind', name: 'Second Wind', icon: '♨', passive: true,
-      capacity: 3, heal: [28, 39, 53],
+      capacity: 3, heal: [28, 39, 53, 70],
       desc: 'Every third basic hit restores health. The brew heals twice as much while you stand in your own Reprieve puddle.',
     },
   ],
@@ -108,10 +126,11 @@ const veteranKits = {
 
 function veteranKit(hero, second) {
   const [finisher, trait] = veteranKits[hero.key];
-  const ultimate = { ...finisher, mana: 0, rankLevels: [4, 6, 8] };
+  const ability = { ...hero.ability, ...signatures[hero.key], rankLevels: [1, 2, 4, 6] };
+  const ultimate = { ...finisher, mana: 0, rankLevels: [4, 6, 8, 10] };
   return {
-    ...hero, legacyUpgrades: true, trait,
-    abilities: [hero.ability, second, ultimate, trait], abilitySlots: [0, 1, 3, 2],
+    ...hero, legacyUpgrades: true, ability, trait,
+    abilities: [ability, second, ultimate, trait], abilitySlots: [0, 1, 3, 2],
   };
 }
 

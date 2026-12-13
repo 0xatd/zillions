@@ -4643,8 +4643,9 @@ export class Game {
         // Not every ult is a pure nuke (Turtle fortifies, Tiger clones, Aaron
         // summons) — keep this label honest for all of them.
         key: 'ult', icon: h.def.ability.icon, name: `${h.def.ability.name} Rank`,
+        ...(h.def.legacyUpgrades ? { requiredLevel: abilityRequiredLevel(h.def.ability, h.upgrades.ult + 1) } : {}),
         desc: h.def.legacyUpgrades
-          ? 'Strengthen ' + h.def.ability.name + ' and improve ' + h.def.abilities[2].name + ' at levels 6 and 8.'
+          ? 'Strengthen ' + h.def.ability.name + ' and improve ' + h.def.abilities[2].name + ' at levels 6, 8 and 10.'
           : 'Unlocks a stronger tier of your special, and +25% damage per rank where it deals any.',
       },
     ].map((choice) => publish({ ...choice, rank: h.upgrades[choice.key] || 0, max: HERO_UPGRADE_MAX }));
@@ -4909,7 +4910,7 @@ export class Game {
     if (ab.spell) { if (!castSpell(this,h,slot,input)) this.emit({type:'deny'}); else cancelHeroAttack(h); return; }
     if (!ab.cast || (ab.cast === 'grenade' && unitBuffMod(h, 'root'))) return;
     if (abilityCooldown(h, slot) > 0) { this.emit({ type: 'deny' }); return; }
-    const ranked = !!h.def.abilities && !h.def.legacyUpgrades;
+    const ranked = !!h.def.abilities;
     const r = ranked ? spellRank(h, slot) : abilityRank(h.level, h.upgrades) - 1;
     const cost = spellManaCost(h, slot);
     if (cost && spellState(h).mana < cost) {this.emit({type:'deny'});return;}
@@ -4926,12 +4927,11 @@ export class Game {
       case 'aoeDmg': {
         if (h.def.trait?.key === 'fault_charge') spellState(h).faultT = h.def.trait.duration;
         const r2 = ab.radius * ab.radius;
-        // Full Hammer damage is tuned for hordes and would one-shot a
-        // healthy opposing marksman. Keep the stun and a shorter PvP burst.
+        // Earthfall has separate values for rivals and neutral guards.
         if (this.conquest && h.key === 'scott') for (const u of this.units) {
           if (u.dead || dist2(h.x,h.z,u.x,u.z)>r2 || !isRivalSpellTarget(this,h,u)) continue;
           const before = u.hp;
-          this._damageUnit(u, Math.round(ab.dmg[r]*ultMult*.4), null, h, {spell:true});
+          this._damageUnit(u, ab.dmg[r], null, h, {spell:true});
           emitSpellHit(this, h, effect, u, before);
           if (!u.dead && u.hp < before) applyRivalSpellControl(u, h, ab.stun[r], 0);
         }
@@ -4940,7 +4940,7 @@ export class Game {
           if (dist2(h.x, h.z, zb.x, zb.z) <= r2) {
             if (ab.stun) zb.stunT = Math.max(zb.stunT || 0, ab.stun[r]);
             const before = zb.hp;
-            this.damageZombie(zb, ab.dmg[r] * ultMult, h.x, h.z, null, null, false, h);
+            this.damageZombie(zb, (ab.guardDmg || ab.dmg)[r] * ultMult, h.x, h.z, null, null, false, h);
             emitSpellHit(this, h, effect, zb, before);
           }
         }
@@ -5192,8 +5192,9 @@ export class Game {
       for (const zb of this.zombies) {
         if (zb.dead) continue;
         if (dist2(brew.x, brew.z, zb.x, zb.z) > r2) continue;
+        const speed = brewer ? 1 - brew.slow : brew.slow;
+        zb.slowMul = Math.min(brewer && !(zb.slowT > 0) ? 1 : zb.slowMul ?? 1, speed);
         zb.slowT = Math.max(zb.slowT || 0, 0.5);
-        zb.slowMul = Math.min(zb.slowMul ?? 1, brew.slow);
         if (pulse) zb.stunT = Math.max(zb.stunT || 0, 0.35);
       }
       if (pulse) this.emit({ type: 'brewzone', ...(brewer ? spellSource(brewer, brewer.def.ability, 0) : {}),
