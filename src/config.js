@@ -929,8 +929,7 @@ export {
 // deliberate: introducing weapons must not move a single balance value. New
 // weapon bases in `items.js` are new content on top, not a rebalance
 // underneath.
-export function signatureWeapon(heroKey) {
-  const d = HEROES[heroKey];
+export function signatureWeapon(heroKey, d = HEROES[heroKey]) {
   if (!d) return null;
   return {
     key: `sig_${heroKey}`, name: `${d.name.split(' ')[0]}'s ${d.melee ? 'Blade' : 'Gun'}`,
@@ -949,13 +948,16 @@ export const SIGNATURE_WEAPONS = Object.fromEntries(
 // What this hero is actually swinging. An equipped weapon replaces the
 // signature outright; the hero keeps levelDmg, hp, aura and ability.
 // `equipment` is the character's slot map, and an empty one is the norm.
-export function weaponFor(heroKey, equipment = null, set = 0) {
+export function weaponFor(heroKey, equipment = null, set = 0, definition = HEROES[heroKey]) {
   const slot = setSlots(set).weapon;
   const equipped = equipment && equipment[slot];
   if (equipped) {
     const item = itemInfo(equipped);
     if (item && item.weapon) return item.weapon;
   }
+  // Scenario rules can change a hero's basic attack. Resolve that signature
+  // from the match definition without changing the campaign or other players.
+  if (definition !== HEROES[heroKey]) return signatureWeapon(heroKey, definition);
   return SIGNATURE_WEAPONS[heroKey] || null;
 }
 

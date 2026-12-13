@@ -4448,11 +4448,10 @@ export class Game {
     for (const [mod, value] of Object.entries(camp?.socketMods || {})) itemModsOnly[mod] = (itemModsOnly[mod] || 0) + value;
     const upgrades = normalizeHeroUpgrades((camp && camp.upgrades) || {});
     const level = Math.min(HERO_MAX_LEVEL, (camp && camp.level) || 1);
-    // What this hero is swinging. An empty equipment map resolves to the
-    // hero's signature weapon, which carries that hero's original numbers —
-    // so an unequipped hero fights exactly as they did before weapons existed.
+    // An empty equipment map uses the hero's own attack numbers, including
+    // the field adjustments made by this scenario.
     const equipment = equipmentIn;
-    const weapon = weaponFor(key, equipment, setIn);
+    const weapon = weaponFor(key, equipment, setIn, d);
     // The Lattice arrives already resolved: a flat bag of numbers and a list of
     // rule flags, one payload per weapon set. Nothing here queries a tree node,
     // now or during the run.
@@ -4526,7 +4525,7 @@ export class Game {
     h.mods = mods;
     // Equipment can change between runs and, later, between weapon sets. The
     // resolved weapon is rebuilt here so every derived stat reads one source.
-    h.weapon = weaponFor(h.key, h.equipment, h.activeSet || 0) || h.weapon;
+    h.weapon = weaponFor(h.key, h.equipment, h.activeSet || 0, h.def) || h.weapon;
     h.maxHp = h.def.hp + h.def.levelHp * heroGrowthUnits(h.level) + h.mods.hp;
     h.skillPoints = Math.min(heroUnspentUpgrades(h.level, h.upgrades), this.heroUpgradeChoices(h).reduce((sum,c)=>sum+Math.max(0,c.max-c.rank),0));
     h.auraRank = h.upgrades.aura || 0;

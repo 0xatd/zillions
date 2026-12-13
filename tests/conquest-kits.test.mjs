@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CONQUEST_ID, HEROES, levelById, SIM_DT } from '../src/config.js';
+import { CONQUEST_ID, HEROES, levelById, SIM_DT, weaponFor } from '../src/config.js';
+import { rollItemKey, resolveItem } from '../src/items.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { castSlot } from '../src/combat-input.js';
@@ -193,6 +194,47 @@ test('Weave carries attack-move through a rival and closes to touch range on pur
     assert.equal(h.weaveT, 0);
     assert.equal(h.x,after,'revealing with Nightthorn restores normal ranged behavior');
   }
+});
+
+test('Briarford basic attacks follow the field definition through refresh and save recovery', () => {
+  const g = new Game(new TerrainField(level.seed, level.theme, level), 'normal',
+    ['alexander', 'tiger', 'sven', 'lina'], null, level.id, 'campaign', { rngSeed: 41517 });
+  const h = g.hero;
+  const attack = game => [game.heroDmg(game.hero), game.heroRange(game.hero)];
+  assert.deepEqual(attack(g), [34, 11]);
+  g._refreshHeroDerived(h);
+  assert.deepEqual(attack(g), [34, 11]);
+  g.update(SIM_DT);
+  const copy = field('alexander', JSON.parse(JSON.stringify(g.snapshot())));
+  assert.deepEqual(attack(copy), [34, 11]);
+  assert.equal(stateHash(copy), stateHash(g));
+  for (const game of [g, copy]) {
+    game.addXp(game.hero, 110);
+    game.update(SIM_DT);
+    assert.equal(game.hero.weapon.dmg, game.hero.def.dmg);
+    assert.equal(game.hero.weapon.range, game.hero.def.range);
+  }
+  assert.equal(stateHash(copy), stateHash(g));
+  const campaign = weaponFor('alexander');
+  assert.deepEqual([campaign.dmg, campaign.range], [36, 11.5]);
+  assert.equal(HEROES.alexander.dmg, campaign.dmg);
+  assert.equal(HEROES.alexander.range, campaign.range);
+});
+
+test('every field signature matches its captain, while equipped gear retains priority', () => {
+  for (const key of Object.keys(HEROES)) {
+    const { def, weapon } = field(key).hero;
+    assert.ok(weapon.signature);
+    for (const stat of ['dmg','range','rof']) assert.equal(weapon[stat], def[stat], key + ' ' + stat);
+  }
+  const g = field('alexander');
+  const weapon = rollItemKey('marksman_mk3', 'field-kit', 60, 1);
+  g.hero.equipment = { weapon };
+  g._refreshHeroDerived(g.hero);
+  assert.deepEqual(g.hero.weapon, resolveItem(weapon).weapon);
+  g.hero.equipment = {};
+  g._refreshHeroDerived(g.hero);
+  assert.deepEqual([g.hero.weapon.dmg, g.hero.weapon.range], [34, 11]);
 });
 
 test('Briarford limits stacked wave support and gives rivals time between sentinels', () => {
