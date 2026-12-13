@@ -99,3 +99,22 @@
   .conquest-career { margin-top:2px; }
   .conquest-career summary { padding: 7px 0; }
 }
+
+#ui #field-scoreboard {
+  box-sizing:border-box;width:min(560px,96vw);max-height:94dvh;overflow:auto;pointer-events:auto;
+  padding:6px 12px 16px;margin:auto;color:#f5e5c1;background:linear-gradient(130deg,#19343c,#0b1e27);
+  border:1px solid #c3a674;border-radius:8px;box-shadow:0 8px 36px #010b12ad
+}
+#field-scoreboard::backdrop{background:#09151c33}
+#field-scoreboard header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#field-scoreboard header h2{font:500 22px Georgia,serif;margin:0}
+#field-scoreboard header time{font:600 18px Rajdhani,sans-serif;margin-right:auto;font-variant-numeric:tabular-nums}
+#ui #field-scoreboard header button{background:transparent;color:inherit;cursor:pointer;border:0;font-size:24px;width:44px;height:44px}
+@media(max-width:395px){
+  #ui #field-scoreboard{padding-inline:6px}
+  #ui #field-scoreboard .hero-medallion{display:none}
+}
+@media(max-height:420px){
+  #ui #field-scoreboard .conquest-score :is(td,th){padding:2px 4px}
+  #ui #field-scoreboard .hero-medallion{display:none}
+}

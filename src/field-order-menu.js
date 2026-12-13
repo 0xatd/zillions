@@ -80,7 +80,8 @@ export function updateOrderMenu(ui, game, seat, enabled, plot, offer) {
   const title = post ? 'Escort ' + post.name + ' · ' + Math.ceil(post.waveT) + 's'
     : wait > 0 ? 'War orders · ' + wait + 's' : 'War orders · ' + FIELD_COST + ' gold';
   set(camp, title);
-  if (camp.dataset.action !== 'orders') {
+  if (camp.dataset.action !== 'orders' || deck.field.plot !== plot) {
+    deck.field.plot = plot;
     camp.dataset.action = 'orders';
     camp.setAttribute('aria-haspopup','dialog');
     camp.title = 'Escort a post wave or defend your Keep.';

@@ -47,6 +47,25 @@ function orderReport(team) {
   return lines.length ? '<small class="war-record">' + lines.join(' · ') + '</small>' : '';
 }
 
+// Position, health, cooldowns and non-public purchases stay off the live board.
+export function scoreTable(teams, watching, escape, live = false) {
+  return `<table class="conquest-score" aria-label="Battle report">
+      <thead><tr><th scope="col">Hero</th><th scope="col">Kills</th><th scope="col">Deaths</th><th scope="col">Assists</th></tr></thead>
+      ${teams.map((team, i) => `<tbody>
+        <tr class="conquest-side"><th colspan="4" scope="rowgroup">
+          <span>${team.name}${watching ? '' : i ? ' · Rivals' : ' · Your team'}</span>
+          <span>${team.captures} ${team.captures === 1 ? 'capture' : 'captures'} · ${team.reinforcements} troops from posts</span>
+          ${live ? '' : orderReport(team)}
+        </th></tr>
+        ${team.members.map(member => `<tr class="conquest-player">
+          <th scope="row"><span class="hero-medallion" aria-hidden="true" style="background-position:${battleRole(member.key).position}"></span>
+            <b>${escape(member.name)}</b> <small>${escape(member.label)}</small></th>
+          <td>${member.kills}</td><td>${member.deaths}</td><td>${member.assists}</td>
+        </tr>`).join('')}
+      </tbody>`).join('')}
+    </table>`;
+}
+
 export function conquestResultsHtml(game, seat, options, escape) {
   const { teams, watching, won, draw, headline, outcome } = conquestReport(game, seat);
   const { invite, rematch, career, seedRun } = watching ? {} : options;
@@ -56,21 +75,7 @@ export function conquestResultsHtml(game, seat, options, escape) {
     <p class="result-map">Briarford · 2 vs 2 · ${formatTime(game.time)}</p>
     <h1>${headline}</h1>
     <p class="conquest-outcome">${outcome}${highlightLine(career?.highlight,escape)}</p>
-    <table class="conquest-score" aria-label="Battle report">
-      <thead><tr><th scope="col">Hero</th><th scope="col">Kills</th><th scope="col">Deaths</th><th scope="col">Assists</th></tr></thead>
-      ${teams.map((team, i) => `<tbody>
-        <tr class="conquest-side"><th colspan="4" scope="rowgroup">
-          <span>${team.name}${watching ? '' : i ? ' · Rivals' : ' · Your team'}</span>
-          <span>${team.captures} ${team.captures === 1 ? 'capture' : 'captures'} · ${team.reinforcements} troops from posts</span>
-          ${orderReport(team)}
-        </th></tr>
-        ${team.members.map(member => `<tr class="conquest-player">
-          <th scope="row"><span class="hero-medallion" aria-hidden="true" style="background-position:${battleRole(member.key).position}"></span>
-            <b>${escape(member.name)}</b> <small>${escape(member.label)}</small></th>
-          <td>${member.kills}</td><td>${member.deaths}</td><td>${member.assists}</td>
-        </tr>`).join('')}
-      </tbody>`).join('')}
-    </table>
+    ${scoreTable(teams, watching, escape)}
     ${invite ? '<p class="conquest-again">' + (invite === 'host' ? 'Reopen this room and wait for your friends to ready up.' : 'Play again to rejoin when the host reopens this room.') + '</p>' : ''}
     ${seedRun ? '<p class="conquest-again">Practice only. This seed run does not change your record.</p>' : ''}
     <div class="endactions">

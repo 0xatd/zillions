@@ -923,6 +923,8 @@ export class UI {
     }
     if (ov) ov.classList.remove('hidden');
     this._spellBar?.dismiss();
+    this.conquestDeck?.score.dialog.close();
+    this.conquestDeck?.field?.menu.close();
     const screen = this.nav.screen();
     this._lastScreen = screen || name;
     this._paintScreen(screen);
@@ -2703,6 +2705,7 @@ export class UI {
     this._spellBar?.dispose();
     this._spellBar = null;
     this.root.classList.remove('conquest-match');
+    this.conquestDeck?.score.dialog.remove();
     this.conquestDeck?.field?.menu.remove();
     this.conquestDeck?.orders.remove();
     this.conquestDeck?.stats.remove();
@@ -3892,7 +3895,7 @@ export class UI {
           ? `❤️ <b>${game.lives}</b> ${game.lives === 1 ? 'life' : 'lives'} · choose a marked route and reach the Sunless Throne`
           : '❤️ <b>No lives left</b> — the next fall is final.';
     } else {
-      if (game.conquest) updateConquestDeck(this,game,p,controls.canOrder);
+      if (game.conquest) updateConquestDeck(this,game,p,controls.canOrder,escapeHtml);
       const firstSiege = game.firstSiegeStatus?.();
       const localArmy=game.units.filter(u=>!u.hero&&!u.dead&&(!game.commanderBases||u.ownerSeat===p));
       const army=localArmy.length;
