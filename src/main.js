@@ -1640,6 +1640,7 @@ class App {
       this._recentWindows = [];
       this._windowHistory = new Map();
       this.netBufferTarget = adaptiveWindowTarget(this.netDiagnostics.rttMs, this.netDiagnostics.jitterMs);
+      this._bufferSince = null;
       this._missingWindow = -1;
       this._missingRequestAt = 0;
       this._netClockLast = performance.now();
@@ -6466,7 +6467,7 @@ class App {
     let steps = 0;
     let stalled = false;
     let missingWindow = -1;
-    while (this.acc >= SIM_DT && steps < 10) {
+    while (this.acc >= SIM_DT && steps < 10 && !this.game.over) {
       if (this.simFrame % NET_STEP === 0) {
         const w = this.simFrame / NET_STEP;
         let bundle;
@@ -6491,6 +6492,7 @@ class App {
             stalled = true;
             missingWindow = w;
             this.netPrimed = false;
+            this._bufferSince = null;
             this._requestMissingWindow(w);
             break;
           }
@@ -6499,8 +6501,15 @@ class App {
             // not necessarily a usable buffer: [w, w+2] still has a hole at
             // w+1 and would restart for one tick, freeze, then repeat. Resume
             // only behind a consecutive run of windows.
-            const hasBuffer = hasConsecutiveWindowBuffer(this.inbox, w, this.netBufferTarget);
-            if (!hasBuffer) { stalled = true; break; }
+            // The host stops sending when the Keep falls. A late guest
+            // may have the last commands but fewer than its jitter target.
+            // After two buffer durations drain only actual windows, still
+            // stopping at each missing one via the guard above.
+            this._bufferSince ??= now;
+            const graceMs = Math.max(500, 2000 * NET_STEP * SIM_DT * this.netBufferTarget);
+            if (!hasConsecutiveWindowBuffer(this.inbox, w, this.netBufferTarget)
+              && now - this._bufferSince < graceMs) { stalled = true; break; }
+            this._bufferSince = null;
             this.netPrimed = true;
           }
           if (this._pendingRecovery) this._finishRecovery();

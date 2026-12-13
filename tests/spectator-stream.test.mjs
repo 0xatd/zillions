@@ -91,6 +91,38 @@ test('guest pacing preserves jitter behavior and counts only consecutive windows
   }
 });
 
+test('a short final buffer drains after jitter grace without skipping missing windows or overshooting the result', () => {
+  for (const role of ['guest','spectator']) {
+    const commands=[], requests=[];
+    let hp=80;
+    const game={
+      over:false, exec(c){ commands.push(c.id); },
+      update(){ hp-=20; if (!hp) this.over=true; },
+    };
+    const client=app(role,game);
+    client._recoveryId=method('_recoveryId');
+    Object.assign(client,{net:{send:m=>requests.push(m)},simFrame:7040,netPrimed:false,netBufferTarget:3});
+    client.inbox.set(3520,[{id:1}]);
+    client.inbox.set(3522,[{id:3}]); // future traffic cannot fill the hole at 3521
+    clock+=100;
+    client._advanceNetSim();
+    assert.equal(hp,80,'still buffering during ordinary jitter');
+    clock+=2000;
+    client._advanceNetSim();
+    assert.equal(client.simFrame,7042,'execute only the available input');
+    assert.equal(hp,40);
+    assert.ok(requests.some(m=>m.t==='needWindow' && m.w===3521));
+    client.inbox.set(3521,[{id:2}]);
+    clock+=100;
+    client._advanceNetSim();
+    clock+=2000;
+    client._advanceNetSim();
+    assert.equal(client.simFrame,7044);
+    assert.equal(hp,0);
+    assert.deepEqual(commands,[1,2]);
+  }
+});
+
 test('a long restore backlog executes every command, tick and hash within the pump cap', () => {
   let ticks = 0;
   const commands = [], hashes = [];
