@@ -45,6 +45,7 @@ export function stateHash(g) {
   if (g.computerSeats && Object.keys(g.computerSeats).length) h = (h * 31 + hashString(JSON.stringify(g.computerSeats))) | 0;
   if(g.castleRelations)h=(h*31+hashString(JSON.stringify([g.castleRelations,g.heroes.map(u=>u.raidSeat!=null?[u.raidSeat,u.raidSite??null]:null)])))|0;
   if (g.conquest) {
+    h = (h * 31 + (g.steps | 0)) | 0; // post skirmishes and guard ties
     h = (h * 31 + g.nextId) | 0;
     h = (h * 31 + hashString(JSON.stringify(g.conquest))) | 0;
     // A pending siege shot uses the structure id, independent of its plot.

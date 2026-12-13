@@ -4814,6 +4814,12 @@ export class Game {
     return (w.dmg + h.def.levelDmg * heroGrowthUnits(h.level)) * (1 + h.mods.dmg) * (1 + unitBuffMod(h,'damage'));
   }
 
+  _restoreFieldMana(h, fraction) {
+    if (!this.conquest || !h.def.mana) return;
+    const state = spellState(h);
+    state.mana = Math.min(h.def.mana, state.mana + fraction * h.def.mana);
+  }
+
   addXp(h, amount) {
     if (!h || h.dead || h.level >= HERO_MAX_LEVEL) return;
     const oldLevel = h.level;
@@ -4824,6 +4830,7 @@ export class Game {
       h.level++;
       this._refreshHeroDerived(h);
       h.hp = h.maxHp; // full heal on level up
+      this._restoreFieldMana(h, .25);
     }
     if (h.level > oldLevel) {
       this.emit({
@@ -5235,6 +5242,7 @@ export class Game {
       if (h.reviveT <= 0) {
         h.dead = false;
         h.hp = h.maxHp;
+        this._restoreFieldMana(h, .35);
         // Revive on guaranteed ground: first free ring tile around the Keep
         // or at the latest Labyrinth checkpoint. Never use an unchecked fixed
         // offset that can land inside crag, water, or a fresh wall.
