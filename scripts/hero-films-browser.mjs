@@ -37,12 +37,27 @@ try {
     if(i===1)await snap('watch');
     if(i===2 && await p.locator('#hall-audio').isVisible())await p.click('#hall-audio');
     const sound=(await p.getAttribute('#hall-audio','aria-pressed'))==='true';
-    await watch.tap();
+    if (i===2 && sound) {
+      // Open the film on the same turn as a spell sound. The Hall must
+      // release its voice and the film must use the player's volume.
+      assert.ok(await p.evaluate(() => {
+        __app.audio.setVolume(.32);
+        const proto = AudioBufferSourceNode.prototype, stop = proto.stop;
+        let silenced = false;
+        proto.stop = function(...args) { silenced=true; return stop.apply(this,args); };
+        try {
+          document.querySelector('#hall-spells button').click();
+          document.querySelector('#hall-watch').click();
+          return silenced;
+        } finally { proto.stop = stop; }
+      }), 'existing model preview stopped');
+    } else await watch.tap();
     await p.waitForFunction(()=>{
       const v=document.querySelector('#hall-film video');
       return v.error || (!v.paused && v.currentTime>.09 && v.readyState>=2);
     },null,{timeout:12000});
     assert.deepEqual(await video.evaluate(v=>[v.error?.message||'',v.videoWidth,v.videoHeight,v.muted,v.playbackRate]),['',896,504,!sound,1],key);
+    if (i===2 && sound) assert.equal(await video.evaluate(v=>v.volume),.32);
     assert.equal(await film.locator('#film-action').innerText(),films[key]);
     assert.ok(await visible(film.locator('#film-slow')),key+' speed');
     await film.locator('#film-slow').tap();

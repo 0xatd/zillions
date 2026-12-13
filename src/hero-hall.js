@@ -223,7 +223,7 @@ export function bindHeroHall(ui, roster, choose, practice) {
     link.hidden = true;
     link.value = captainUrl(location.origin,hero);
     q('#hall-entry').scrollTop = 0;
-    film.select(hero, () => audible);
+    film.select(hero, () => audible, () => viewer?.volume ?? 1);
     mark(list, 'hero', key);
     q('#hall-role').textContent = info.group + '  /  ' + battleRole(key).role;
     q('#hall-name').textContent = hero.name;

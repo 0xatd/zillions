@@ -182,11 +182,13 @@ export function heroStage(renderer, mount, hero, dispose, audio) {
   return {
     suspend(hidden) {
       cancelAnimationFrame(frame);
-      if (!hidden) {
+      if (hidden) effects.silence();
+      else {
         dirty = true;
         frame = requestAnimationFrame(draw);
       }
     },
+    get volume() { return audio?.volMult ?? 1; },
     sound:effects.sound,
     muted:effects.muted,
     play(name, spell) {

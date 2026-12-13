@@ -135,6 +135,10 @@ export function stageEffects(scene, pivot, hero, audio, preference) {
   }
   return {
     muted,
+    silence() {
+      voice.silence();
+      played = true; // Don't finish the old preview over the film's audio.
+    },
     sound(on) {
       enabled = on && !muted;
       if (enabled) audio.init();

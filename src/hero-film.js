@@ -50,7 +50,7 @@ export function bindBattleFilm(hall, suspend) {
   dialog.querySelector('#film-close').onclick = close;
   dialog.onclose = reset;
   return {
-    select(hero, audible) {
+    select(hero, audible, volume) {
       close();
       const text = films[hero.key];
       watch.hidden = !text || !video.canPlayType('video/mp4');
@@ -64,7 +64,9 @@ export function bindBattleFilm(hall, suspend) {
         caption.textContent = text;
         error.hidden = true;
         video.hidden = slow.hidden = false;
-        video.muted = !audible();
+        const level = volume();
+        video.muted = !audible() || !level;
+        try { video.volume = level; } catch { /* Some phones use hardware volume only. */ }
         video.src = 'assets/heroes/field/' + hero.key + '.mp4';
         half(false);
         dialog.showModal();
