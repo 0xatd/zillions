@@ -18,5 +18,6 @@ export const films = {
   "aaron": "Eamon calls an Astral Sentinel and places Still Ward under Hobb. After Mending Pulse, Choir heals them again and replaces the sentinel with two spirits.",
   "john": "Hobb helps Rowan with Hearthmist while fighting inside Reprieve for double healing on his third hit. Barrel Roll staggers both rivals and breaks beside Rowan to heal her again.",
   "scott": "Cairn lands Stonebound beside Pell and sends Fault Charge shards through him to Iska. Earthfall stuns Pell, then Aftershock hits the pair twice.",
-  "sven": "Aldren gives Vesper armor and speed with Stand Fast, then stuns Pell and Osric with Thunderclap. Lionheart powers two Broad Sweeps through Pell to Osric."
+  "sven": "Aldren gives Vesper armor and speed with Stand Fast, then stuns Pell and Osric with Thunderclap. Lionheart powers two Broad Sweeps through Pell to Osric.",
+  "axe": "Brann puts Blood Oath on Kesh and draws both rivals in with Challenge. Reversal catches Osric, then Final Toll fells Kesh and readies itself again."
 };
