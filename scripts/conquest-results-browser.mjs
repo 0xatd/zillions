@@ -50,6 +50,9 @@ async function finish(page, seat) {
     game.heroes[0].heroAssists = 1;
     game.conquest.captures = [2, 1];
     game.conquest.reinforcements = [8, 2];
+    Object.assign(game.conquest.contributions[0],{damage:1543,healing:93.56,captures:2});
+    Object.assign(game.conquest.contributions[1],{damage:284,healing:4142,shields:160,captures:1});
+    Object.assign(game.conquest.contributions[2],{damage:2421,healing:283,captures:1});
     game._damageBuilding(game.hqFor(i), 99999);
     game.update(1/30);
     __app._consumeEvents();
@@ -92,6 +95,26 @@ try {
       })), 'controls ' + width);
     assert.ok(await host.locator('.conquest-results').evaluate(e =>
       e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1), 'overflow ' + width);
+  }
+  for (const [width,height] of [[1366,768],[844,390],[568,320],[320,568],[390,844]]) {
+    await host.setViewportSize({ width,height });
+    await host.click('#b-field-report');
+    await host.waitForSelector('#field-report[open]');
+    for (const [key,total] of [['damage','1,543'],['captures','2'],['shields','0'],['healing','94']]) {
+      await host.click('[data-measure="'+key+'"]');
+      assert.equal(await host.locator('#field-report section:visible .compare-hero strong').first().textContent(),total);
+      assert.equal(await host.locator('#field-report section:visible .compare-hero').count(),4);
+      const tracks = await host.locator('#field-report section:visible .compare-track').evaluateAll(list=>
+        list.map(el=>el.getBoundingClientRect().width));
+      assert.ok(Math.min(...tracks)>80 && Math.max(...tracks)-Math.min(...tracks)<1,'chart scale '+width);
+      assert.equal(await host.locator('#field-report section:visible .hero-medallion:visible').count(),4);
+      assert.ok(await host.locator('#field-report').evaluate(el=>el.scrollHeight <= el.clientHeight+1
+        && el.scrollWidth <= el.clientWidth+1),'comparison overflow '+width+' '+key);
+    }
+    await shot(host, 'stats-'+width);
+    if (width===568) await host.keyboard.press('Escape');
+    else await host.click('#report-close');
+    assert.equal(await host.locator('#field-report[open]').count(),0);
   }
   assert.match(await host.locator('.conquest-career summary').textContent(), /1 of 1 won.*First victory/);
   await host.locator('.conquest-career summary').click();

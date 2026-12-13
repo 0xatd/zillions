@@ -3,6 +3,7 @@ import { chatSender, hiddenPlayer, protectChatLine, restorePlayers } from './pla
 import { atHomeKeep, keepHealRate } from './conquest.js';
 import { drawBanners, updateBanners } from './conquest-hud.js';
 import { paintCaptain, battleRole, bannerHero, bannerName, fieldTeam } from './briarford.js';
+import { bindFieldReport } from './field-report.js';
 import { conquestResultsHtml } from './conquest-results.js';
 import { clearConquestCareer } from './conquest-career.js';
 import { bindSiegeTitle } from './title-siege.js';
@@ -6035,6 +6036,7 @@ export class UI {
       </div>`;
     this._showScreen('results');
     this.setEndRewards(extra);
+    if (game?.conquest) bindFieldReport(ov);
     ov.querySelector('#b-restart').onclick = () => this.cb.onRestart();
     const clear = ov.querySelector('#b-clear-career');
     if (clear) clear.onclick = () => {

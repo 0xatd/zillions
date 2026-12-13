@@ -15,5 +15,6 @@ export const films = {
   "tynor": "Lorn marks Torren inside Vortex and backs away until Mark+ appears. He casts Stasis, then breaks the mark with a stronger Faultline.",
   "lina": "Mira catches Cairn and Iska in Sun Seal and sweeps Wildfire through both. Skyfire finishes Iska as Cairn throws a stone at Mira.",
   "nightshed": "Coil Tide marks Pell and Brann. Sivra spends essence to heal Eamon with Soulbloom, then breaks both marks with Venom Fang.",
-  "aaron": "Eamon calls an Astral Sentinel and places Still Ward under Hobb. After Mending Pulse, Choir heals them again and replaces the sentinel with two spirits."
+  "aaron": "Eamon calls an Astral Sentinel and places Still Ward under Hobb. After Mending Pulse, Choir heals them again and replaces the sentinel with two spirits.",
+  "john": "Hobb helps Rowan with Hearthmist while fighting inside Reprieve for double healing on his third hit. Barrel Roll staggers both rivals and breaks beside Rowan to heal her again."
 };

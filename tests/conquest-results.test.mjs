@@ -77,3 +77,23 @@ test('Battle report identifies the most damaging banner by post and departure ti
   assert.match(html,/South Ford at 1:29 dealt 400/);
   assert.equal(html.match(/Biggest push/g).length,1);
 });
+
+test('effective comparison totals belong only to a completed game and keep duplicate heroes separate',()=>{
+  const game = battle(12);
+  game.conquest.contributions = [
+    {healing:22.3}, {damage:519.4}, {damage:2012.2,captures:2}, {healing:32.8},
+  ];
+  const render = seat => conquestResultsHtml(game,seat,{},String);
+  assert.doesNotMatch(render(2),/field-report|2,012|compare-hero/);
+  game.over = true;
+  const {teams} = conquestReport(game,2);
+  assert.equal(teams[0].members[0].totals.damage,2012.2);
+  assert.equal(teams[1].members[1].totals.damage,519.4);
+  assert.match(render(2),/data-measure="captures" aria-pressed="true"/);
+  assert.match(render(2),/2,012[\s\S]*519/);
+  assert.match(render(3),/data-measure="healing" aria-pressed="true"/);
+  assert.match(render(-1),/Player 1[\s\S]*Hero|Player 1[\s\S]*Team stats/);
+  assert.doesNotMatch(render(-1),/>You</);
+  delete game.conquest.contributions;
+  assert.doesNotMatch(render(0),/field-report/);
+});

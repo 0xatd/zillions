@@ -3,6 +3,7 @@ import { formatTime } from './utils.js';
 import { bannerName, battleRole, SIDE_NAMES } from './briarford.js';
 import { nextRivals } from './conquest-rivals.js';
 import { POSTS } from './lane-conquest.js';
+import { fieldReport } from './field-report.js';
 import { castleSideResult } from './castle-relations.js';
 
 // The game-level win flag belongs to seat zero. A guest may be defending
@@ -28,6 +29,7 @@ export function conquestReport(game, seat) {
       const difficulty = DIFFICULTY[game.computerSeats[index]];
       return [{
         name: hero.def.name, key: hero.key,
+        ...(game.over && game.conquest.contributions?.[index] ? {totals:game.conquest.contributions[index]} : {}),
         label: index === seat ? 'You' : difficulty ? difficulty.label + ' bot'
           : watching ? `Player ${index + 1}` : team === side ? 'Ally' : 'Rival',
         kills: hero.heroKills || 0, deaths: hero.heroDeaths || 0, assists: hero.heroAssists || 0,
@@ -75,9 +77,11 @@ export function conquestResultsHtml(game, seat, options, escape) {
   const { teams, watching, won, draw, headline, outcome } = conquestReport(game, seat);
   const { invite, rematch, career, seedRun } = watching ? {} : options;
   const rivals = rematch && nextRivals(game);
+  const report = fieldReport(teams, escape);
   const pair = rivals && rivals.slice(2).map(entry=>escape(bannerName(HEROES[entry.k]).split(' ')[0])).join(' &amp; ');
   return `<div class="panel endpanel conquest-results ${draw ? 'draw' : watching ? 'watching' : won ? 'win' : 'lose'}">
-    <p class="result-map">Briarford · 2 vs 2 · ${formatTime(game.time)}</p>
+    <p class="result-map">Briarford · 2 vs 2 · ${formatTime(game.time)}
+      ${report ? '<button type="button" id="b-field-report" aria-haspopup="dialog">Team stats</button>' : ''}</p>
     <h1>${headline}</h1>
     <p class="conquest-outcome">${outcome}${highlightLine(career?.highlight,escape)}</p>
     ${scoreTable(teams, watching, escape)}
@@ -93,6 +97,7 @@ export function conquestResultsHtml(game, seat, options, escape) {
     </div>
     <p id="replay-share-note" class="tagline hidden"></p>
     ${career ? careerHtml(career, escape) : ''}
+    ${report}
   </div>`;
 }
 
