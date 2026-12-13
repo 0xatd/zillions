@@ -77,4 +77,3 @@ test('Battle report identifies the most damaging banner by post and departure ti
   assert.match(html,/South Ford at 1:29 dealt 400/);
   assert.equal(html.match(/Biggest push/g).length,1);
 });
-

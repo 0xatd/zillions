@@ -7442,12 +7442,17 @@ class App {
       this.onlinePending.delete(sig.from);
       if (rejoining) {
         const old = this.peers[idx];
-        try { if (old) old.destroy(); } catch { /* already dead */ }
+        // A synchronous close from the obsolete relay must not disconnect
+        // this replacement or remove its readiness from the start barrier.
         this.peers[idx] = peer;
+        try { old?.destroy(); } catch { /* already dead */ }
         this.guestCmdQueues[idx] = [];
         // One live tick, frozen and shipped: the guest rebuilds from it and
         // rejoins lockstep at our frame counter.
-        peer.send({ t: 'resync', snap: this.game.snapshot(), you: idx + 1, frame: this.simFrame, match: this._sharedMatchFields(), awaitStart: !!this.startBarrier });
+        peer.send(withGuestRecording({
+          t: 'resync', snap: this.game.snapshot(), you: this._guestPlayer(idx), frame: this.simFrame,
+          match: this._sharedMatchFields(), awaitStart: !!this.startBarrier,
+        }, this.game, peer));
         this.game.msg(`⚔️ ${this.guestNames[idx] || `Player ${idx + 2}`} reconnected — their hero fights again.`, 'good');
       } else {
         this.peers.push(peer);

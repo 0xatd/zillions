@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Game} from '../src/game.js';
 import {TerrainField} from '../src/terrain.js';
-import {levelById,SIM_DT} from '../src/config.js';
+import {guestPlayer,fieldTeam} from '../src/briarford.js';
+import {withGuestRecording,buildShareReplay,replayShare} from '../src/share-replay.js';
+import {levelById,SIM_DT,CONQUEST_ID} from '../src/config.js';
 import {stateHash} from '../src/lockstep-hash.js';
 import {adaptiveWindowTarget,consecutiveWindowCount,hasConsecutiveWindowBuffer,rememberWindow} from '../src/multiplayer-pacing.js';
 
@@ -18,7 +20,7 @@ class Peer {
  send(packet){this.sent.push(structuredClone(packet));this.deliver?.(structuredClone(packet));}
  destroy(){this.open=false;this.onClose?.();}
 }
-const deps={NetSession:Peer,RoomRelay:Peer,setInterval:()=>0,SIM_DT,NET_STEP:2,NET_REDUNDANCY:4,NET_HISTORY:64,NET_SPECTATOR_BUFFER:1024,NET_PACE_SLOW:.94,NET_PACE_FAST:1.06,performance:{now:()=>clock},setTimeout:()=>0,clearTimeout:()=>{},adaptiveWindowTarget,consecutiveWindowCount,hasConsecutiveWindowBuffer,rememberWindow};
+const deps={guestPlayer,withGuestRecording,NetSession:Peer,RoomRelay:Peer,setInterval:()=>0,SIM_DT,NET_STEP:2,NET_REDUNDANCY:4,NET_HISTORY:64,NET_SPECTATOR_BUFFER:1024,NET_PACE_SLOW:.94,NET_PACE_FAST:1.06,performance:{now:()=>clock},setTimeout:()=>0,clearTimeout:()=>{},adaptiveWindowTarget,consecutiveWindowCount,hasConsecutiveWindowBuffer,rememberWindow};
 function method(name){
  const start=source.search(new RegExp(`^  (?:async )?${name}\\(`,'m'));assert.ok(start>=0,`method ${name} exists`);
  const rest=source.slice(start+1),next=rest.search(/\n  (?:async )?[A-Za-z_]\w*\(/);
@@ -218,4 +220,29 @@ test('A public room reports the final seat on disconnect and ignores an obsolete
   peer.destroy();
   assert.equal(messages.length, 1);
   assert.equal(host.startReadyGuests.size, 3);
+
+  // Restore the occupant of P4 through the real public relay handshake.
+  const level = levelById(CONQUEST_ID);
+  const roster = fieldTeam(['sniper','john','tiger','sven'],'normal');
+  const game = new Game(new TerrainField(level.seed,level.theme,level),'normal',
+    roster,null,level.id,'campaign',{rngSeed:3451});
+  game.inputLog = [];
+  game.exec({t:'horder',p:3,k:'attack',x:40,z:40.5});
+  for (let i=0;i<90;i++) game.update(SIM_DT);
+  Object.assign(host,{game,simFrame:game.steps,_guestPlayer:method('_guestPlayer'),_sharedMatchFields:()=>({})});
+  host.peers[2] = peer;
+  await host._onKnock({from:'c'});
+  const link=host.onlinePending.get('c');
+  await link.onOpen();
+  assert.equal(host.startReadyGuests.size,3,'replacing the relay must not fire a second disconnect');
+  const [packet]=link.sent;
+  assert.equal(packet.you,3);
+  assert.equal(packet.awaitStart,true);
+  assert.equal(packet.frame,90);
+  assert.deepEqual(packet.recording,game.inputLog);
+  const copy = new Game(new TerrainField(level.seed,level.theme,level),'normal',
+    roster,packet.snap,level.id,'campaign',{rngSeed:3451});
+  copy.inputLog=packet.recording;
+  assert.equal(stateHash(copy),stateHash(game));
+  assert.equal(replayShare(buildShareReplay(copy)).status,'verified');
 });

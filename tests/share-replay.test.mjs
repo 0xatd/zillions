@@ -97,7 +97,7 @@ test('a simulation version mismatch is refused before the log is played', () => 
   const replay = buildShareReplay(game);
   assert.equal(SIM_VERSION, SIM_HASH_SALT);
   assert.equal(SIM_VERSION, LOBBY_PROTOCOL_VERSION);
-  for (const version of [28, 29]) {
+  for (const version of [28, 29, 61, SIM_VERSION + 1]) {
     assert.equal(roomCompatibility({ protocol_version: version }).compatible, false);
     assert.equal(validateShareReplay({ ...replay, sim: version }).error, 'sim_version_mismatch');
   }

@@ -220,4 +220,3 @@ test('Best push includes later hits by the same wave, excludes overkill and pers
   assert.equal(orders.damage[0],93);
   assert.equal(orders.bestWave[1],null);
 });
-
