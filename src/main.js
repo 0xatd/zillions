@@ -9919,7 +9919,9 @@ class App {
       });
       const captainPose = rec.mesh.userData.captainPose;
       const rykus = rec.mesh.userData.rykusTells;
-      const channel = u.hero && u.key === 'sniper' ? rykusChannel(u) : null;
+      const meridian = captainPose && u.key === 'alexander' && !u.dead
+        ? u.spells?.effects?.find(e => e.key === 'meridian' && e.delay > 0) : null;
+      const channel = u.hero && u.key === 'sniper' ? rykusChannel(u) : meridian;
       const limbs = rec.mesh.userData.limbs;
       const reduced = this.motionPreference.matches;
       const groundedHero = u.hero && !bob && (serpent || (limbs?.legL && limbs?.legR));
@@ -10015,7 +10017,8 @@ class App {
         captainPose({
           time: t + (u.id % 11) * .61, phase: gait?.phase, move: gait?.blend, bank: gait?.bank,
           charge: u.attack ? clamp(1 - u.attack.t / u.attack.duration, 0, 1) : 0,
-          recovery: Math.max(0, attackPulse), channel: channel ? clamp((2 - channel.delay) * 3, 0, 1) : 0,
+          recovery: Math.max(0, attackPulse), sightUp: clamp((u.spells?.aimT || 0)*4, 0, 1),
+          channel: channel ? clamp(((meridian ? 1.35 : 2) - channel.delay) * 3, 0, 1) : 0,
           cast: rec.cast ? rec.cast.t / rec.cast.dur : 0, skill: rec.cast?.kind,
           heat: u.spells?.heat, threads: u.spells?.thread, sharp: u.spells?.quillT > 0,
           hit: rec.hit ? rec.hit.t / rec.hit.dur : 0, reduced,
