@@ -93,6 +93,34 @@ function flourish(f, key, hand, angle, phase, finale) {
   }
 }
 
+// The small arc counts to the actual release. It stays anchored to the
+// dais while the player rotates the model. No timer survives a new pick.
+function countdown(f, key, t) {
+  const paint = FIELD_PAINT[key];
+  const foot = point(0,.082,0);
+  const a = -.5*Math.PI + TAU*t;
+  sweep(f,foot,-.5*Math.PI,TAU*t,.91,.066,paint,.86);
+  glint(f,offset(foot,a,.91),.101,paint.light,.92,.3);
+}
+
+function arrival(f, key, skill, angle, t) {
+  const paint = FIELD_PAINT[key];
+  const heavy = skill === 'bell_quake';
+  const p = point(0,.09,0);
+  const alpha = 1-t*t, radius = .64+.61*t;
+  glow(f,p,radius,paint.main,.42*alpha,true);
+  if (f.reduced) return;
+  for (let i=0;i<3;i++)
+    sweep(f,p,angle+i*TAU/3,2.04,radius,.13,paint,alpha,.046);
+  if (heavy) {
+    for (let i=0;i<10;i++) {
+      const a = angle+i*TAU/10;
+      const root = offset(p,a,radius*.77);
+      shard(f,root,offset(root,a,.24,0,(i%2 ? .31 : .52)*alpha),.092,paint,alpha);
+    }
+  } else splinters(f,p,paint,t,8,.84,.76);
+}
+
 export function stageEffects(scene, pivot, hero, audio, preference) {
   const key = hero.key, origin = { x:0, z:0 };
   const weapon = pivot.getObjectByName('socket_muzzle');
@@ -116,23 +144,42 @@ export function stageEffects(scene, pivot, hero, audio, preference) {
       played = false;
       if (action === 'cast') sound('cast', skill);
     },
-    update(action, elapsed, pose) {
+    update(action, elapsed, pose, clip) {
       const active = action === 'attack' || action === 'cast';
       if (!brush && !active) return;
-      brush ||= new FieldStrokes(scene, 512);
+      brush ||= new FieldStrokes(scene, 1024);
       brush.begin({ motionPreference:preference, game:{ time:elapsed } }, () => true);
       if (active && FIELD_PAINT[key]) {
         const angle = actor.facing = pivot.rotation.y;
-        const socket = action === 'attack' ? weapon : magic;
+        const socket = action === 'attack' || clip?.heldShot ? weapon : magic;
         if (socket) socket.getWorldPosition(pos);
         else pos.set(-.36, 1.25, .32);
         if (action === 'cast') {
-          const ability = hero.abilities.find(a => a.key === pose.skill);
-          flourish(brush, key, pos, angle, 1 - pose.cast, ability?.rankLevels?.[0] >= 4);
+          const skill = clip?.skill || pose.skill;
+          const ability = hero.abilities.find(a => a.key === skill);
+          const delay = clip?.second || clip?.delay;
+          if (delay >= .2 && elapsed < delay) countdown(brush,key,elapsed/delay);
+          if (clip?.heldShot) {
+            if (pose.channel > 0) drawWindup(brush,actor,pos,pose.channel,!!weapon);
+            if (pose.recovery > 0) drawRelease(brush,key,pos,angle,1-pose.recovery);
+          } else if (pose.cast > 0) {
+            flourish(brush,key,pos,angle,1-pose.cast,ability?.rankLevels?.[0] >= 4);
+          }
+          if (delay >= .2 && elapsed >= delay && elapsed < delay+.39) {
+            if (!played) { sound(clip.heldShot ? 'release' : 'strike',skill); played = true; }
+            if (!clip.heldShot) arrival(brush,key,skill,angle,(elapsed-delay)/.39);
+          }
         } else if (pose.charge > 0) drawWindup(brush, actor, pos, pose.charge, !!weapon);
         else if (pose.recovery > 0) {
           if (!played) { sound('release'); played = true; }
           drawRelease(brush, key, pos, angle, 1 - pose.recovery);
+          if (pose.heal) {
+            const q = point(-.63,1.54-.4*pose.recovery,.58);
+            for (const v of [0,1]) {
+              const end = d => offset(q,0,0,v*d,(1-v)*d);
+              streak(brush.light,end(-.125),end(.125),.063,0x6aff9a,pose.recovery,.063);
+            }
+          }
         }
       }
       brush.commit();

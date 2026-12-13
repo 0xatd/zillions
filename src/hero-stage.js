@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { previewClip, previewMotion } from './hero-preview.js';
 import { stageEffects } from './hero-stage-effects.js';
 import { briarfordUnit } from './briarford-art.js';
 
@@ -67,9 +68,7 @@ export function heroStage(renderer, mount, hero, dispose, audio) {
   const { signal } = controller;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const effects = stageEffects(scene, pivot, hero, audio, reduced);
-  const period = 1 / hero.rof;
-  const windup = Math.min(period * .3, hero.attackWindup ?? (hero.melee ? .28 : key === 'sniper' ? .24 : .18));
-  let pointer, x, action = 'idle', began = 0, skill;
+  let pointer, x, began = 0, clip = previewClip(hero, 'idle');
   let frame, last = -Infinity, width, height, dirty = true;
   mount.replaceChildren(renderer.domElement);
   const resize = new ResizeObserver(() => { dirty = true; });
@@ -96,7 +95,7 @@ export function heroStage(renderer, mount, hero, dispose, audio) {
 
   function draw(now) {
     frame = requestAnimationFrame(draw);
-    if (!dirty && (now - last < 1000 / 40 || (reduced.matches && action === 'idle'))) return;
+    if (!dirty && (now - last < 1000 / 40 || (reduced.matches && clip.action === 'idle'))) return;
     if (dirty) {
       const w = mount.clientWidth, h = mount.clientHeight;
       if (!w || !h) return;
@@ -117,21 +116,15 @@ export function heroStage(renderer, mount, hero, dispose, audio) {
     }
     last = now;
     const elapsed = (now - began) / 1000;
-    if (action === 'cast' && elapsed > .75) {
-      action = 'idle';
+    if (elapsed >= clip.end) {
+      clip = previewClip(hero, 'idle');
       mount.parentElement.querySelector('[data-pose=idle]')?.setAttribute('aria-pressed', 'true');
     }
-    const strike = action === 'attack' ? elapsed % period : -1;
-    const pose = {
-      time:reduced.matches && action === 'idle' ? 0 : now / 1000,
-      move:action === 'run' ? 1 : 0,
-      charge:strike >= 0 && strike < windup ? strike / windup : 0,
-      recovery:strike >= windup ? Math.max(0, 1 - (strike - windup) / .31) : 0,
-      cast:action === 'cast' ? Math.max(0, 1 - elapsed / .64) : 0, skill,
-      hit:0, down:0, reduced:reduced.matches && action === 'idle',
-    };
+    const pose = previewMotion(clip, elapsed);
+    pose.reduced = reduced.matches && clip.action === 'idle';
+    pose.time = pose.reduced ? 0 : now / 1000;
     model.pose?.(pose);
-    effects.update(action, elapsed, pose);
+    effects.update(clip.action, elapsed, pose, clip);
     renderer.render(scene, camera);
   }
   draw(performance.now());
@@ -140,9 +133,8 @@ export function heroStage(renderer, mount, hero, dispose, audio) {
     muted:effects.muted,
     play(name, spell) {
       effects.start(name, spell);
-      action = name;
+      clip = previewClip(hero, name, spell);
       began = performance.now();
-      skill = spell;
       dirty = true;
     },
     dispose() {
