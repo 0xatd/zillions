@@ -1,5 +1,6 @@
 // Two commanders share a Keep. Each captain controls an income stream,
 // a tower and a camp. Field posts always send their troops down the lane.
+import { contributionRows } from './conquest-contributions.js';
 import { fieldOrders, claimBanner, advanceOrders } from './field-orders.js';
 import { POSTS } from './lane-conquest.js';
 import { SIM_DT } from './config.js';
@@ -91,6 +92,7 @@ export function setupConquest(g) {
       return { id, ...post, radius: POST_RADIUS, owner: null, claimant: null,
         progress: 0, contested: false, guards: guards.length, guardIds, waveT: 0 };
     }),
+    contributions: contributionRows(g),
   };
   g.messages.length = 0;
 }
@@ -265,7 +267,10 @@ export function advanceConquest(g, dt) {
       post.claimant = null;
       post.progress = 0;
       g.conquest.captures[claimant]++;
-      for (const hero of g.heroes) if (inRing(hero, post)) g.addXp(hero, POST_XP);
+      for (const [seat, hero] of g.heroes.entries()) if (inRing(hero, post)) {
+        g.conquest.contributions[seat].captures++;
+        g.addXp(hero, POST_XP);
+      }
       sendWave(g, post, true);
     } else if (post.owner !== null && !post.contested) {
       // An uncontested attacker cuts off the previous side's reinforcements.

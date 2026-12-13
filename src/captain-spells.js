@@ -247,7 +247,7 @@ export function healCircle(game, hero, effect) {
   for (const ally of game.units) {
     if (!inCircle(effect, ally) || !game.alliedUnits(hero, ally)) continue;
     if (effect.key === 'kiln_heart' && ally !== hero) continue;
-    healTarget(ally, effect.heal, recipients);
+    healTarget(game, hero, ally, effect.heal, recipients);
     if (effect.haste) applyUnitBuff(ally, effect.key, hero.id, effect.interval, { speed: effect.haste });
   }
   areaCue(game, hero, effect, 'mend', recipients);

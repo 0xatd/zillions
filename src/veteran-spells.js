@@ -3,6 +3,7 @@
 import { abilityValue as value, dodgeProtected } from './hero-abilities.js';
 import { applyUnitBuff, tickCombatTimer } from './combat-buffs.js';
 import { fieldFacing } from './conquest-kits.js';
+import { grantShield } from './conquest-contributions.js';
 import { healTarget, spellSource } from './spell-events.js';
 
 const d2 = (a,b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
@@ -85,7 +86,7 @@ export function secondWind(game, hero, rank) {
   const seat = game.heroes.indexOf(hero);
   const soaked = game.brews.some(e => e.ownerSeat === seat && e.t > 0 && d2(e, hero) <= e.r ** 2);
   const recipients = [];
-  healTarget(hero, value(trait.heal, rank) * (soaked ? 2 : 1), recipients);
+  healTarget(game, hero, hero, value(trait.heal, rank) * (soaked ? 2 : 1), recipients);
   cue(game, hero, { ...trait, slot: 3, soaked }, 'mend', hero, 1.5, recipients);
 }
 
@@ -115,7 +116,7 @@ export function giveCircleShields(game, hero, effect) {
     if (ally.dead || ally.hp <= 0 || effect.hit.includes(ally.id)
         || d2(effect, ally) > effect.radius ** 2 || !game.alliedUnits(hero, ally)) continue;
     effect.hit.push(ally.id);
-    ally.shieldHp = Math.max(ally.shieldHp || 0, effect.shield);
+    grantShield(game, hero, ally, effect.shield);
     cue(game, hero, effect, 'shieldproc', ally, 1.4);
   }
 }
