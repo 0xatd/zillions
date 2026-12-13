@@ -189,8 +189,11 @@ test('Changing difficulty scales opponents and leaves the allied reserve dependa
 });
 
 test('The selected difficulty teaches both teams to spend mana on support and control', () => {
-  for (const [difficulty, level, secondary] of [
-    ['casual', 2, false], ['normal', 1, false], ['normal', 2, true], ['brutal', 1, true],
+  // Tiger has four active skills and starts with two. Draco gains his
+  // second action at level 2 even on Brutal.
+  for (const [difficulty, level, slots] of [
+    ['casual', 2, [0, 0]], ['normal', 1, [0, 0]], ['normal', 2, [1, 1]],
+    ['brutal', 1, [0, 1]], ['brutal', 2, [1, 1]],
   ]) {
     const g = start(['sniper', { k: 'draco', computer: difficulty }], null, difficulty);
     assert.deepEqual(g.computerSeats, { 1: difficulty, 2: difficulty, 3: difficulty });
@@ -207,7 +210,7 @@ test('The selected difficulty teaches both teams to spend mana on support and co
       const hero = g.heroes[seat];
       commandLaneComputer(g, seat);
       const spell = hero.spells.effects[0];
-      assert.equal(spell.slot, Number(secondary));
+      assert.equal(spell.slot, slots[seat - 1]);
       assert.ok(hero.spells.mana < hero.def.mana);
       hero.spells.mana = 0;
       for (let i = 0; i < 8; i++) commandLaneComputer(g, seat);
@@ -306,7 +309,10 @@ test('A Brutal pair splits a comeback and punishes a stationary rival', () => {
   target.x = caster.x - 5;
   target.z = caster.z;
   commandLaneComputer(g, 2);
-  const burst = caster.spells.effects[0];
+  assert.equal(caster.spells.effects[0].slot, 1);
+  g.addXp(caster, 450);
+  commandLaneComputer(g, 2);
+  const burst = caster.spells.effects[1];
   assert.equal(burst.slot, 3);
   assert.deepEqual([burst.x, burst.z], [target.x, target.z]);
 });
