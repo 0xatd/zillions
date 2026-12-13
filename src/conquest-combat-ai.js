@@ -1,6 +1,7 @@
 import { abilityCooldown, heroAbility, heroAbilityUnlocked } from './hero-abilities.js';
 import { spellManaCost, spellTarget, spellRank, tauntTarget } from './hero-spells.js';
 import { unitBuffMod } from './combat-buffs.js';
+import { unitSeat } from './castle-rival-combat.js';
 
 const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 
@@ -15,6 +16,7 @@ export function castInLane(game, hero, difficulty, allies, nearby, order) {
     if (!ab || !(ab.spell || ab.cast) || ab.passive || !heroAbilityUnlocked(hero, slot) || abilityCooldown(hero, slot)
         || (hero.spells?.mana ?? hero.def.mana ?? 0) < spellManaCost(hero, slot)
         || hero.spells?.charges?.[slot]?.count === 0) return false;
+    if (ab.channel && (hero.mx || hero.mz || hero.dodgeT > 0)) return false;
     const input = { t: 'cast', slot, x: point.x, z: point.z };
     if (ab.target === 'enemy') input.id = point.id;
     if (ab.spell && !spellTarget(game, hero, ab, input)) return false;
@@ -35,6 +37,35 @@ export function castInLane(game, hero, difficulty, allies, nearby, order) {
     if (ally && cast(0, ally)) return;
     if (support && (target || ally) && cast(1, target || ally)) return;
     if (target) cast(0, target);
+    return;
+  }
+  if (hero.key === 'draco') {
+    const seat = unitSeat(game, hero), side = game.castleRelations.sides[seat];
+    // A relay is a channel. Commit to it before asking the normal retreat
+    // logic to walk home, and use the same open tile under the towers.
+    if (support && target && hero.hp < hero.maxHp * .3) {
+      const home = game.hqFor(seat);
+      if (home) {
+        const cover = { x:home.cx + (side ? -5 : 5), z:home.cz };
+        if (distance(hero, cover) > 10 && cast(2, cover)) return;
+      }
+    }
+    const wounded = allies.filter(u => u.hp < u.maxHp * .8 && !(u.weaveT > 0)
+      && (u.hero || target) && distance(hero, u) < 11)
+      .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.id - b.id)[0];
+    if (wounded && cast(0, wounded)) return;
+    if (!target) {
+      if (!support || hero.hp < hero.maxHp * .6) return;
+      // An ally in the ring supplies sight. A hidden scout or a flag alone
+      // cannot summon Draco through the fog.
+      const post = game.conquest.sites.find(p => p.owner === side && distance(hero, p) > 12
+        && allies.some(u => u.hero && u !== hero && !(u.weaveT > 0)
+          && u.hp < u.maxHp * .7 && distance(u, p) <= p.radius));
+      if (post) cast(2, post);
+      return;
+    }
+    if (support && (foe || nearby.length >= 3) && cast(1, hero)) return;
+    if (distance(hero, target) < 6) cast(0, hero);
     return;
   }
   if (!target) return;
@@ -69,12 +100,6 @@ export function castInLane(game, hero, difficulty, allies, nearby, order) {
         && cast(1, hero)) return;
     if (support && nearest <= 3.6 && (foe || nearby.length >= 2) && cast(2, hero)) return;
     if (nearest <= heroAbility(hero.def, 0).range) cast(0, reach <= 5.4 ? target : close);
-  } else if (hero.key === 'draco') {
-    const wounded = allies.filter(u => u.hp < u.maxHp * .8 && distance(hero, u) < 11)
-      .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
-    if (wounded && cast(0, wounded)) return;
-    if (support && (foe || nearby.length >= 3) && cast(1, hero)) return;
-    if (distance(hero, target) < 6) cast(0, hero);
   } else if (hero.key === 'tiger') {
     const group = nearby.filter(u => distance(target, u) < 3).length;
     // Against heroes, Brutal follows a stun with a delayed burst. Save

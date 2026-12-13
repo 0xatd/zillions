@@ -67,3 +67,61 @@ test('Reinforcements and new rival pairs use their actual second spells at appro
     assert.ok(abilityCooldown(hero,expected)>0,key);
   }
 });
+
+function laneOrders(game, seat, nearby = [], difficulty = 'normal') {
+  const hero = game.heroes[seat], orders = [];
+  const allies = game.units.filter(u => !u.dead && game.alliedUnits(hero, u));
+  castInLane(game, hero, difficulty, allies, nearby, command => {
+    orders.push(command);
+    game.exec({ ...command, p:seat });
+  });
+  return orders;
+}
+
+test('Draco retreats by Waystone to the correct Keep from either side and finishes the channel after a save', () => {
+  for (const seat of [0, 2]) {
+    const roster = ['draco', 'sniper', 'draco', 'turtle'];
+    const g = start(roster);
+    const hero = g.heroes[seat], rival = g.heroes[2 - seat];
+    g.addXp(hero, 450);
+    Object.assign(hero, { x:40, z:40.5, hp:90 });
+    Object.assign(rival, { x:44, z:40.5 });
+    const orders = laneOrders(g, seat, [rival]);
+    const keep = g.hqFor(seat);
+    const cover = { x:keep.cx + (seat ? -5 : 5), z:keep.cz };
+    assert.deepEqual(orders, [{ t:'cast', slot:2, ...cover }]);
+    assert.ok(hero.spells.effects.some(e => e.channel));
+    const copy = start(roster, JSON.parse(JSON.stringify(g.snapshot())));
+    for (const match of [g, copy]) {
+      for (let frame = 0; frame < 21; frame++) match.update(SIM_DT);
+      const h = match.heroes[seat];
+      assert.ok(Math.hypot(h.x - cover.x, h.z - cover.z) < .5);
+    }
+    assert.equal(stateHash(g), stateHash(copy));
+  }
+});
+
+test('Draco reinforces a hurt ally at a friendly post and saves Waystone for a legal landing', () => {
+  for (const reason of ['ready', 'hidden', 'enemy post', 'no mana', 'casual', 'moving']) {
+    const g = start(['draco', 'sniper', 'tiger', 'turtle']);
+    const [hero, partner] = g.heroes;
+    const post = g.conquest.sites[1];
+    post.owner = reason === 'enemy post' ? 1 : 0;
+    g.addXp(hero, 450);
+    Object.assign(partner, { x:post.x, z:post.z, hp:110, weaveT:reason === 'hidden' ? 3 : 0 });
+    if (reason === 'no mana') hero.spells.mana = 0;
+    if (reason === 'moving') g.exec({ t:'hdir', p:0, x:1, z:0 });
+    const orders = laneOrders(g, 0, [], reason === 'casual' ? 'casual' : 'normal');
+    assert.deepEqual(orders.map(o => o.slot), reason === 'ready' ? [2] : [], reason);
+    assert.equal(g.events.some(e => e.type === 'deny'), false, reason);
+  }
+});
+
+test('a support Draco can mend a wounded partner once the enemies have left', () => {
+  const g = start(['draco', 'sniper', 'tiger', 'turtle']);
+  const [hero, partner] = g.heroes;
+  partner.hp = 90;
+  const orders = laneOrders(g, 0);
+  assert.deepEqual(orders, [{ t:'cast', slot:0, x:partner.x, z:partner.z }]);
+  assert.equal(abilityCooldown(hero, 2), 0);
+});
