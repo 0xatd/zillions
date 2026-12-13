@@ -90,7 +90,10 @@
 }
 
 #ui.conquest-match :is(#r-front,#r-day,#r-z,#site-capture,#siege-orders,#site-claim){display:none!important}
-.conquest-match #a-face .hud-portrait-static {display:block;position:absolute;inset:0}
+.conquest-match #a-face .hud-portrait-static {
+  display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  height:100%;min-width:100%;aspect-ratio:1
+}
 .conquest-match #a-face .hud-portrait-canvas {background:radial-gradient(ellipse at 45% 60%,#ba8437 0,#71412c 28%,#233f4d 67%,#0b2433 100%)}
 #banners {
   position:absolute;z-index:var(--z-hud);pointer-events:none;top:46px;left:50%;transform:translateX(-50%);
@@ -236,7 +239,6 @@
 #ui.conquest-match #command-deck.armored-console #a-face {overflow:hidden;max-height:100%}
 @media(min-width:960px) {
  #ui.conquest-match #command-deck.armored-console #a-face{max-height:116px}
- #ui.conquest-match #command-deck.armored-console #a-face .hud-portrait-static{background-size:auto 400%}
 }
 
 #ui button.chatwho {pointer-events:auto;display:inline;font:inherit;font-weight:700;min-width:0;min-height:22px;max-width:100%;padding:0;border:0;background:none;color:#ffdc8e;overflow-wrap:anywhere}
@@ -303,7 +305,6 @@
  #ui.conquest-match #command-deck.armored-console #actionbar .hud-actions button{padding-inline:0}
  #ui.conquest-match #command-deck.armored-console #heroplate {grid-template-columns:62px minmax(0,1fr);gap:6px}
  #ui.conquest-match #command-deck.armored-console #a-face {width:100%;max-height:86px;align-self:center}
- #ui.conquest-match #command-deck.armored-console #a-face .hud-portrait-static {background-size:auto 400%}
  #ui.conquest-match #command-deck.armored-console #herostats {grid-template-columns:repeat(2,minmax(0,1fr));gap:1px}
 }
 @media(min-width:761px) and (max-width:999px) {

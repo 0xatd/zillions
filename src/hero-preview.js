@@ -40,6 +40,7 @@ export function previewMotion(clip, elapsed) {
     if (clip.fullEmbers) pose.soul = 7;
     if (key === 'vesper') pose.threads = Math.min(hits,3);
     if (key === 'kesh') pose.heat = Math.min(hits,4);
+    if (skill === 'fault_charge') pose.fault = !landed;
     if (skill === 'sharp_quill') pose.sharp = !landed;
     if (skill === 'ambush') pose.ambush = !landed;
     if (key === 'nightshed' && clip.passive) pose.essence = 6;
@@ -59,6 +60,7 @@ export function previewMotion(clip, elapsed) {
     else pose.recovery = remaining(elapsed - delay, .31);
   }
   if (key === 'lina') pose.soul = elapsed >= Math.max(delay,.18) ? 7 : 6;
+  if (skill === 'hammer' || skill === 'stonebound') pose.fault = true;
   if (skill === 'glass_sight') pose.sightUp = unit(elapsed*4);
   if (skill === 'weave') pose.shroud = unit(elapsed*5);
   if (skill === 'raven_step' || skill === 'wing_recall') pose.sharp = true;

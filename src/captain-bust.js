@@ -43,7 +43,7 @@ export function captainBust(hero, model, pivot, center) {
         recovery:attack ? 0 : recoil,
         brewHits:state?.brewHits, heat:state?.heat, soul:state?.soul, threads:state?.thread,
         essence:state?.essence, sightUp:unit((state?.aimT || 0)*4),
-        sharp:state?.quillT>0, ambush:state?.ambushT>0, shroud:unit((hero.weaveT || 0)*5),
+        fault:state?.faultT>0, sharp:state?.quillT>0, ambush:state?.ambushT>0, shroud:unit((hero.weaveT || 0)*5),
         reduced:true,
       });
       aura.intensity = .14 + 1.55*Math.sin(cast*Math.PI) + held*.85 + .3*recoil;
