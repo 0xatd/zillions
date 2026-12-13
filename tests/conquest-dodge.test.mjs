@@ -163,3 +163,98 @@ test('the next field hash catches a shifted protection window, direction or cool
   }
   assert.equal(stateHash(g), hash);
 });
+
+test('one passive evade roll decides damage and control together on every direct field impact', () => {
+  for (const [key, slot] of [
+    ['alexander',0], ['alexander',1], ['tiger',1], ['lina',1], ['sven',0], ['scott',0],
+    ['danny',2], ['torren',0], ['rowan',0], ['iska',0], ['tynor',1], ['nightshed',1],
+  ]) for (const evade of [false, true]) {
+    const g = duel(key), [hero, , foe] = g.heroes;
+    foe.mods.evadeChance = .5;
+    let rolls = 0;
+    g.rng = () => { rolls++; return evade ? .1 : .9; };
+    cast(g, slot);
+    updateConquestSpells(g, 1.3);
+    const action = hero.def.abilities[slot].key;
+    assert.equal(rolls, 1, action);
+    assert.equal(foe.hp === foe.maxHp, evade, action);
+    if (!evade) continue;
+    assert.equal(foe.x, 31.8, action);
+    for (const mod of ['root','stun','speed']) assert.equal(unitBuffMod(foe, mod), 0, action);
+    assert.ok(!hero.spells.chill?.[foe.id] && !hero.spells.fractures?.[foe.id], action);
+    assert.ok(!hero.spells.soul && !hero.spells.essence, action);
+    assert.ok(!hero.spells.effects.some(e => e.rootT && e.hit.includes(foe.id)), action);
+    assert.equal(g.events.filter(e => e.type === 'evade').length, 1, action);
+    assert.equal(g.events.some(e => e.type === 'spellhit'), false, action);
+  }
+});
+
+test('passive evasion preserves earned marks for a later strike, even after a restore', () => {
+  for (const key of ['tynor','nightshed','iska']) {
+    const g = duel(key), [hero, , foe] = g.heroes;
+    spellAfterAttack(g, hero, foe, 30);
+    cast(g, key === 'iska' ? 1 : 0);
+    const copy = duel(key, JSON.parse(JSON.stringify(g.snapshot())));
+    for (const match of [g, copy]) {
+      const [caster, , target] = match.heroes;
+      target.mods.evadeChance = 1;
+      updateConquestSpells(match, .5);
+      assert.equal(target.hp, target.maxHp);
+      const marks = key === 'iska' ? caster.spells.chill : caster.spells.fractures;
+      assert.ok(marks[target.id] > match.time, key);
+      assert.equal(match.events.some(e => e.type === 'fractureburst'), false);
+    }
+    assert.equal(stateHash(g), stateHash(copy));
+  }
+});
+
+test('evading damage from a curse or persistent field leaves its duration and slow intact', () => {
+  for (const [key, slot] of [['axe',1], ['danny',1], ['sniper',0], ['tynor',2]]) {
+    const g = duel(key), [hero, , foe] = g.heroes;
+    foe.mods.evadeChance = .5;
+    let rolls = 0;
+    g.rng = () => ++rolls === 1 ? .1 : .9;
+    cast(g, slot);
+    const effect = hero.spells.effects[0];
+    updateConquestSpells(g, effect.delay + .1);
+    assert.equal(rolls, 1, key);
+    assert.equal(foe.hp, foe.maxHp, key);
+    assert.ok(unitBuffMod(foe, 'speed') < 0, key);
+    const remaining = effect.t;
+    updateConquestSpells(g, .1);
+    assert.equal(rolls, 2, key);
+    assert.ok(foe.hp < foe.maxHp, key);
+    assert.equal(hero.spells.effects[0].t, remaining - .1, key);
+  }
+});
+
+test('an active roll or prior lethal hit prevents an extra passive evasion check', () => {
+  for (const rolling of [false, true]) {
+    const g = duel('iska'), foe = g.heroes[2];
+    foe.hp = 1;
+    foe.mods.evadeChance = .15;
+    let rolls = 0;
+    g.rng = () => { rolls++; return .9; };
+    if (rolling) roll(g);
+    cast(g, 0);
+    cast(g, 1);
+    updateConquestSpells(g, .5);
+    assert.equal(rolls, rolling ? 0 : 1);
+    assert.equal(!!foe.dead, !rolling);
+  }
+});
+
+test('Coil Tide gives one chance to avoid its first mark, then the pool still slows', () => {
+  const g = duel('nightshed'), [h, , foe] = g.heroes;
+  foe.mods.evadeChance = 1;
+  let rolls = 0;
+  g.rng = () => { rolls++; return .1; };
+  cast(g, 1);
+  updateConquestSpells(g, .5);
+  assert.equal(unitBuffMod(foe, 'speed'), 0);
+  updateConquestSpells(g, .1);
+  assert.ok(unitBuffMod(foe, 'speed') < 0);
+  assert.equal(rolls, 1);
+  assert.equal(foe.hp, foe.maxHp);
+  assert.ok(!h.spells.fractures?.[foe.id] && !h.spells.essence);
+});

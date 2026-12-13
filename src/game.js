@@ -4965,6 +4965,8 @@ export class Game {
           if (zb.dead) continue;
           const d2v = dist2(bx, bz, zb.x, zb.z);
           if (d2v > r2 || (this.conquest && dodgeProtected(zb))) continue;
+          const evadeChecked = this.conquest && isRivalSpellTarget(this, h, zb);
+          if (evadeChecked && this._passiveEvade(zb)) continue;
           const d = Math.sqrt(d2v) || 1;
           // Fling away from the blast (bosses are too heavy to throw).
           if (!zb.boss) {
@@ -4977,7 +4979,7 @@ export class Game {
           const before = zb.hp;
           if (isRivalSpellTarget(this, h, zb)) {
             applyRivalSpellControl(zb, h, ab.stun[r], 0, this.conquest);
-            this._damageUnit(zb, ab.dmg[r] * ultMult, null, h, {spell:true});
+            this._damageUnit(zb, ab.dmg[r] * ultMult, null, h, {spell:true, evadeChecked});
           } else {
             zb.stunT = Math.max(zb.stunT || 0, ab.stun[r]);
             this.damageZombie(zb, ab.dmg[r] * ultMult, bx, bz, null, null, false, h);
@@ -6161,6 +6163,15 @@ export class Game {
     } else this._damageUnit(target, damage, null, source, options);
   }
 
+  // Direct field spells check before displacing or marking a target.
+  // The same single roll decides whether the damage lands.
+  _passiveEvade(u) {
+    const chance = (u.def.evadeChance || 0) + (u.mods?.evadeChance || 0);
+    if (!(chance > 0) || this.rng() >= chance) return false;
+    this.emit({ type: 'evade', x: u.x, z: u.z });
+    return true;
+  }
+
   // Single choke point for damage landing on a hero OR a squad unit. Evade,
   // armor, shield-absorb and thorns-reflect all live here so every attacker
   // (zombie melee/ranged, blight DoT) gets the same defensive resolution.
@@ -6175,11 +6186,7 @@ export class Game {
       return false;
     }
     const mods = u.mods || null;
-    const evade = (u.def.evadeChance || 0) + ((mods && mods.evadeChance) || 0);
-    if (dmg > 0 && evade > 0 && this.rng() < evade) {
-      this.emit({ type: 'evade', x: u.x, z: u.z });
-      return false;
-    }
+    if (dmg > 0 && !options.evadeChecked && this._passiveEvade(u)) return false;
     const armor = (u.def.armor || 0) + ((mods && mods.armor) || 0) + (u.fortifyArmor || 0) + (u.auraArmor || 0) + (u.spells?.cullArmor || 0) + unitBuffMod(u,'armor');
     // Negative armour has to bite. Gating on `armor > 0` silently discarded
     // every doctrine drawback that traded armour away, making them free.

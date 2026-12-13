@@ -15,11 +15,15 @@ const d2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 const alive = u => !u.dead && u.hp > 0;
 const inCircle = (e, u) => alive(u) && d2(e, u) <= e.radius ** 2;
 
-function areaCue(game, hero, effect, type = 'groundstrike', recipients) {
-  const { x, z, radius, color } = effect;
+export function areaCue(game, hero, effect, type = 'groundstrike', recipients) {
+  const { x, z, radius } = effect;
+  const color = effect.kind === 'blast' ? effect.color || 0xff7844 : effect.color;
   game.emit({
     type, ...spellSource(hero, effect), x, z, radius, color,
     ...(recipients?.length ? { recipients } : {}),
+    ...(effect.key === 'caldera' ? { heat: hero.spells.heat || 0 } : {}),
+    ...(effect.key === 'kiln_heart' ? { heat: effect.heat } : {}),
+    ...(effect.key === 'moon_stitch' ? { thread: effect.thread } : {}),
     ...(effect.kind === 'guard' ? { counters: effect.counters } : {}),
     ...(effect.kind === 'pulse' && effect.pulses > 0 ? { pulse: effect.pulses, total: effect.total } : {}),
   });
@@ -206,15 +210,23 @@ export function prepareCaptainSpell(game, hero, ability, e, rank, traitRank) {
       e.range = ability.range;
       e.cosine = simulationCoordinate(Math.cos(ability.halfAngle * Math.PI / 180));
       break;
-    case 'kiln_heart': {
+    case 'kiln_heart':
       e.heat = state.heat || 0;
-      const bonus = e.heat * value(ability.bonus, rank);
-      e.damage += bonus;
-      e.heal += bonus;
+      e.heatBonus = value(ability.bonus, rank);
       state.heat = 0;
       break;
-    }
   }
+}
+
+// Reserve existing heat on input, then include only the attacks and
+// pulses that resolve before this burst in the same simulation step.
+export function resolveKilnHeart(hero, effect) {
+  if (effect.heatBonus == null) return; // Older queued bursts already include their bonus.
+  effect.heat = Math.min(hero.def.trait.capacity, effect.heat + (hero.spells.heat || 0));
+  const bonus = effect.heat * effect.heatBonus;
+  effect.damage += bonus;
+  effect.heal += bonus;
+  hero.spells.heat = 0;
 }
 
 // The same capsule fits a dash and one tick of a moving ribbon.
@@ -274,10 +286,7 @@ function fan(hero, e, opponents, hit) {
 function seed(game, hero, e, dt, opponents, hit) {
   if (e.rootT == null) {
     e.rootT = e.root;
-    for (const target of opponents) if (inCircle(e, target)) {
-      if (!dodgeProtected(target)) e.hit.push(target.id);
-      hit(target, e);
-    }
+    for (const target of opponents) if (inCircle(e, target)) hit(target, e);
     areaCue(game, hero, e);
   }
   if (!e.mature && e.growth >= hero.def.trait.capacity) {

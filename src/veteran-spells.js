@@ -143,7 +143,6 @@ function snare(game, hero, e, dt, opponents, hit) {
     e.rootT = e.t;
     for (const unit of opponents) {
       if (unit.dead || dodgeProtected(unit) || (unit !== target && (!cursed || d2(unit, target) > e.radius ** 2))) continue;
-      e.hit.push(unit.id);
       hit(unit, { ...e, root: e.rootT, damage: unit === target ? e.damage : e.damage / 2 });
     }
     cue(game, hero, e, 'groundstrike', target, cursed ? e.radius : .9);
