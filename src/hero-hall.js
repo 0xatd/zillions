@@ -11,7 +11,7 @@ export function hallSpells(def) {
   const hero = { def, key:def.key, level:1 };
   return heroAbilityEntries(def).map(entry => {
     const state = spellStateForBar(hero, entry);
-    const help = spellHelp(hero, entry, state);
+    const help = spellHelp(hero, entry, { ...state, counter:null });
     const facts = [help.type, 'Level ' + state.required, help.facts].filter(Boolean).join(' · ');
     return { ...entry, facts };
   });

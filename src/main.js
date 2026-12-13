@@ -12,6 +12,7 @@ import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
 import { relayChat } from './player-comfort.js';
 import { fieldShot, fieldSwing, showStride } from './field-combat-art.js';
 import { syncFieldZones, clearFieldZones } from './field-zones.js';
+import { createAimRibbon } from './aim-ribbon.js';
 import { heroStage } from './hero-stage.js';
 import { briarfordBuilding, briarfordUnit, heroTags, syncBriarford } from './briarford-art.js';
 import { acceptsUnitOrder, rallyAllowed } from './army-orders.js';
@@ -9561,6 +9562,7 @@ class App {
   // One appearance decision for the battlefield, account stage, Armory and
   // Custom Games. A customized character never borrows a named hero's GLB.
   _heroBody(u) {
+    if (!u.characterStyle && HEROES[u.key]?.trait) return briarfordUnit(u, false);
     if (u.key === 'nightshed' && !u.characterStyle) {
       const rig = buildTynorSerpent();
       return { kind: 'serpent', node: rig.node, rig };
@@ -10334,8 +10336,14 @@ class App {
       for(const mesh of this._combatCues||[]) {
         mesh.removeFromParent();mesh.geometry.dispose();mesh.material.dispose();
       }
+      if (this._aimRibbon) {
+        this._aimRibbon.mesh.removeFromParent();
+        this._disposeObject3D(this._aimRibbon.mesh);
+        this._aimRibbon = null;
+      }
       this._combatCues=[];this._combatCueGame=g;
     }
+    if (this._aimRibbon) this._aimRibbon.mesh.visible = false;
     for(const mesh of this._combatCues)mesh.visible=false;
     if(!g)return;
     const vision=fogVisionSources(g),visible=(x,z)=>vision.some(v=>Math.hypot(v.x-x,v.z-z)<v.radius);
@@ -10405,16 +10413,17 @@ class App {
           if (ab.target === 'enemy') {
             cue(point.x, point.z, point.hero ? 1.18 : .78, 0x72faff, .98);
             if (ab.radius) cue(point.x, point.z, ab.radius, 0x72faff, .58);
+          } else if (ab.spell === 'fan' || ab.spell === 'wave' || ab.pathStrike) {
+            const ribbon = this._aimRibbon ||= createAimRibbon();
+            if (!ribbon.mesh.parent) this.scene.add(ribbon.mesh);
+            const end = ribbon.draw(this.map, hero, point, ab);
+            if (end && ab.endRadius) cue(end.x, end.z, ab.endRadius, 0x98ffdf, .84);
           } else if (ab.spell === 'stride') {
             const dx = point.x - hero.x, dz = point.z - hero.z, length = Math.hypot(dx, dz);
             for (let i = 1; i < length - .65; i += .7) cue(hero.x + dx * i / length, hero.z + dz * i / length, .14, 0x98ffdf);
             cue(point.x, point.z, .65, 0x98ffdf, .95);
-          } else if (ab.spell === 'wave') {
-            const yaw = Math.atan2(point.x - hero.x, point.z - hero.z);
-            for (let distance = 2; distance <= ab.range; distance += 1.8) {
-              const x = hero.x + Math.sin(yaw) * distance, z = hero.z + Math.cos(yaw) * distance;
-              if (visible(x, z)) cue(x, z, .3, 0x98ffdf, .8);
-            }
+            const impact = ab.key === 'windstep' ? hero : point;
+            if (ab.radius) cue(impact.x, impact.z, ab.radius, ab.color, .75);
           } else cue(point.x, point.z, ab.radius || .75, ab.color || 0x8dffe5, .9);
         } else if (input && g.conquest && ab.target === 'point') {
           cue(input.x, input.z, .65, 0xff7788, .82);

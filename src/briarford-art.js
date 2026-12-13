@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ranger } from './captains/archers.js';
 import { courtyards, groundContact } from './briarford-ground.js';
+import { placeHeroLabels } from './hero-labels.js';
 import { fieldCondition } from './field-combat-art.js';
 import { bannerInk } from './conquest-hud.js';
 import { battleRole, SIDE_NAMES } from './briarford.js';
@@ -495,27 +496,35 @@ export function heroTags(app, canSee) {
       return { tag, label, health, status, mine, ally, prefix };
     });
   }
-  const occupied = [];
+  const labels = [];
   for (const [index, hero] of game.heroes.entries()) {
     const { tag, label, health, status, mine, ally, prefix } = field.tags[index];
     if (hero.dead || game.over || (!ally && !canSee(hero))) { tag.hidden = true; continue; }
     const ndc = field.point.set(hero.x, map.groundY(hero.x,hero.z)+app._lift(hero)+3.22,hero.z).project(camera);
     if (Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z)) > 1) { tag.hidden = true; continue; }
     const x = Math.round((1+ndc.x)*innerWidth/2);
-    let y = Math.round((1-ndc.y)*innerHeight/2);
-    const condition = fieldCondition(hero, game.heroes);
+    const y = Math.round((1-ndc.y)*innerHeight/2);
+    ndc.set(hero.x, map.groundY(hero.x,hero.z) + app._lift(hero), hero.z).project(camera);
+    const foot = Math.round((1-ndc.y)*innerHeight/2);
+    const condition = fieldCondition(hero, game.heroes, game.time, app.myHero());
     if (condition !== status.textContent) {
       status.textContent = condition;
       status.hidden = !condition;
-      status.classList.toggle('control', /^(Stun|Taunt)/.test(condition));
+      status.classList.toggle('control', /^(Stun|Taunt|Root)/.test(condition));
     }
-    const height = condition ? 42 : 26;
-    while (occupied.some(p => Math.abs(p.x-x) < 72 && y > p.top && y - height < p.y)) y -= 14;
-    occupied.push({x, y, top:y-height});
-    tag.hidden = false;
-    tag.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-100%)';
     const title = (mine ? 'YOU' : prefix + hero.def.name.split(' ')[0]) + ' · ' + hero.level;
+    const half = Math.max(34, title.length * 3);
+    const radius = Math.max(12, Math.round((foot - y) * .36));
+    labels.push({ tag, mine, x, y, foot, half, radius, height:condition ? 40 : 24 });
+    tag.hidden = false;
     if (title !== label.textContent) label.textContent = title;
     health.style.transform = 'scaleX(' + Math.max(0,hero.hp/hero.maxHp) + ')';
+  }
+  labels.sort((a, b) => Number(b.mine) - Number(a.mine));
+  placeHeroLabels(labels, innerWidth);
+  for (const { tag, px, py, x } of labels) {
+    tag.style.transform = 'translate(' + px + 'px,' + py + 'px) translate(-50%,-100%)';
+    if (Math.abs(px - x) >= 24) tag.dataset.side = px > x ? 'right' : 'left';
+    else if (tag.dataset.side) delete tag.dataset.side;
   }
 }

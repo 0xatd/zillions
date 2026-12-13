@@ -30,6 +30,7 @@ export function resolveSpellAim(game, caster, ability, vision, { project, covere
 }
 
 export function aimHint(ability) {
+  if (ability.spell === 'fan' || (ability.spell === 'wave' && !ability.landAtAim)) return 'Aim away from your hero to choose a direction.';
   if (ability.spell === 'stride') return 'Choose open ground with a clear path.';
   if (ability.friendlyRelay) return 'Choose visible, open ground nearby or at a friendly base.';
   if (ability.target === 'enemy') return 'Select a visible enemy in range.';

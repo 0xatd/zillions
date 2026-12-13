@@ -89,6 +89,8 @@
     content:attr(data-stock); right:auto; left:0; border:1px solid var(--spell-trim);
     border-left:0; border-top:0; border-radius:0 0 4px 0; color:#fff;
   }
+  & .spell-tile[data-primed] { --spell-trim:var(--spell-light) }
+  & .spell-tile[data-primed]::before { background:var(--spell-light); color:var(--spell-edge); text-shadow:none }
   & .spell-curtain, & .spell-time {
     position:relative; display:grid; place-items:center; grid-area:1/1;
     font:800 18px/1 system-ui,sans-serif; text-shadow:0 1px 4px #000,0 0 5px #000;

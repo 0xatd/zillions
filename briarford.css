@@ -168,6 +168,13 @@
  background:#151b22;pointer-events:none;text-align:center;line-height:1.16;z-index:2;
  font-size:12px;font-weight:700;color:var(--livery);border-radius:3px;--livery:#60eed4;
 }
+.hero-standard span {display:block;white-space:nowrap;padding:0 3px}
+.hero-standard:has(span) {width:max-content; min-width:60px}
+.hero-standard[data-side]::after {
+  content:"";position:absolute;bottom:-1px;border:4px solid transparent;
+}
+.hero-standard[data-side=right]::after {right:100%;border-right-color:var(--livery)}
+.hero-standard[data-side=left]::after {left:100%;border-left-color:var(--livery)}
 .hero-standard small:not([hidden]) {
  display:block;white-space:nowrap;color:#dbffee;background:#16504d;font-size:11px;
  line-height:15px;font-variant-numeric:tabular-nums;letter-spacing:.01em;

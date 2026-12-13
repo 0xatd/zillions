@@ -4,6 +4,7 @@ import { abilityCooldown, abilityRequiredLevel, heroAbilityEntries } from './her
 import { spellCooldownBase, spellManaCost } from './hero-spells.js';
 import { abilityKeyLabel, loadBinds } from './keybinds.js';
 import { isQuickCast } from './field-casting.js';
+import { spellCounter } from './spell-counters.js';
 import { spellEmblem } from './spell-emblems.js';
 
 const aimType = a => a.passive ? 'Passive' : a.target === 'enemy' ? 'Visible enemy'
@@ -22,6 +23,7 @@ export function spellStateForBar(hero, entry, pending) {
   const count = charges?.count ?? a.charges;
   const channel = a.channel && hero.spells?.effects?.some(e => e.slot === slot && e.delay > 0);
   const wait = count === 0 ? charges?.t || 0 : cd;
+  const counter = hero.level < required ? null : spellCounter(hero, entry);
   const state = hero.level < required ? 'locked'
     : a.passive ? 'passive'
     : hero.dead ? 'down'
@@ -40,7 +42,7 @@ export function spellStateForBar(hero, entry, pending) {
   // shows time until the next charge, not the much shorter cast lockout.
   const fraction = charges?.t > 0 ? charges.t / a.recharge : cd / duration;
   return {
-    state, meta, required, cost, duration, count,
+    state, meta, required, cost, duration, count, counter,
     disabled: state !== 'ready' && state !== 'aiming',
     timer: state === 'cooling' ? Math.ceil(wait) + 's' : '',
     progress: Math.round(Math.min(1, fraction || 0) * 100),
@@ -55,7 +57,7 @@ export function spellHelp(hero, entry, state, quick) {
   if (a.delay) info.push(seconds(a.delay) + (a.channel ? ' channel' : ' delay'));
   if (a.charges) info.push(state.count + '/' + a.charges + ' charges');
   else if (state.duration > 0 && !a.passive) info.push(seconds(state.duration) + ' cooldown');
-  if (!slot && hero.def.essenceCapacity) info.push((hero.spells?.essence || 0) + '/' + hero.def.essenceCapacity + ' essence');
+  if (state.counter) info.push(state.counter.text);
   const note = state.state === 'locked' ? 'Unlocks at level ' + state.required
     : state.state === 'cooling' ? 'Ready in ' + state.timer
     : state.state === 'low' ? 'Need ' + Math.ceil(state.cost - (hero.spells?.mana ?? 0)) + ' more mana'
@@ -98,10 +100,9 @@ function paintTile(row, hero, binds, pending) {
   const state = spellStateForBar(hero, entry, pending);
   const binding = entry.ability.passive ? '' : abilityKeyLabel(binds, entry.position);
   const quick = isQuickCast(hero, entry.slot);
-  const essence = !entry.slot && hero.def.essenceCapacity
-    ? (hero.spells?.essence || 0) + '/' + hero.def.essenceCapacity : '';
+  const badge = state.counter?.badge ?? state.count;
   const deficit = state.state === 'low' ? Math.ceil(state.cost - (hero.spells?.mana ?? 0)) : 0;
-  const code = [binding, quick, state.state, state.meta, state.timer, state.count, state.duration, essence, deficit].join('/');
+  const code = [binding, quick, state.state, state.meta, state.timer, state.count, state.duration, badge, deficit].join('/');
   if (state.progress !== row.progress) {
     row.progress = state.progress;
     button.style.setProperty('--spell-left', state.progress + '%');
@@ -115,8 +116,9 @@ function paintTile(row, hero, binds, pending) {
   button.disabled = state.disabled;
   button.dataset.state = state.state;
   button.toggleAttribute('data-quick', quick);
-  if (state.count != null) button.dataset.stock = state.count;
-  if (essence) button.dataset.stock = essence;
+  if (badge != null) button.dataset.stock = badge;
+  else delete button.dataset.stock;
+  button.toggleAttribute('data-primed', !!state.counter?.full);
   if (aimed(entry.ability)) button.setAttribute('aria-pressed', String(state.state === 'aiming'));
   const help = spellHelp(hero, entry, state, quick);
   button.setAttribute('aria-description', [binding, help.type, help.facts, entry.ability.desc, help.note].filter(Boolean).join('. '));
@@ -268,7 +270,7 @@ export function createSpellBar(ui, hero) {
       heading.textContent = priorHeading;
       delete dock.dataset.spells;
       dock.style.removeProperty('--spell-count');
-      for (const attr of ['data-spell','data-state','data-tone','data-stock','data-quick','aria-description','aria-pressed']) big.removeAttribute(attr);
+      for (const attr of ['data-spell','data-state','data-tone','data-stock','data-primed','data-quick','aria-description','aria-pressed']) big.removeAttribute(attr);
       big.style.removeProperty('--spell-column');
       big.style.removeProperty('--spell-left');
     },

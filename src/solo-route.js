@@ -21,6 +21,12 @@ const trialTips = {
   tynor: 'Mark enemies with Tynor’s shots. Change range before casting Faultline.',
   nightshed: 'Detonate venom with Nightshed’s Faultline. Soulbloom replaces Compression Well.',
   draco: 'Heal allies in Draco’s Relay Field. Look for War Banner in Briarford.',
+  rowan: 'Plant Rowan’s Thorn Seed where the horde will stop. Grow it with basic hits before Wild Bloom.',
+  iska: 'Send Iska’s Rime Lance down the corridor. Freeze chilled targets with Ice Break.',
+  corvin: 'Pass through a crowd with Corvin’s Raven Step. Land a hit before Wing Recall takes you back.',
+  torren: 'Shield Torren’s party with Iron Fleece. Rush through a line of foes for more armor.',
+  vesper: 'Spin thread with Vesper’s basic hits. Save Moon Stitch for a wounded friend.',
+  kesh: 'Catch a group in Kesh’s Cinder Fan. Spend the heat with Kiln Heart to recover health.',
 };
 
 export function trialPractice(hero) {
