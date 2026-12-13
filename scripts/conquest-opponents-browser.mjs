@@ -209,9 +209,13 @@ try {
       return document.querySelector('#banners small').textContent;
     });
     assert.match(text,page===guest ? /East Keep.*under attack/ : /West Keep.*under attack/);
-    await page.evaluate(()=>{
+    await page.evaluate(async()=>{
+      const {finishCastleSides}=await import('/src/castle-rival-combat.js');
       const a=__app, g=a.game;
       g._damageBuilding(g.hqFor(0),999999,g.heroes[2]);
+      // Keep defeat is queued until both teams' attacks have been applied.
+      // Resolve that queue explicitly while the live clocks stay frozen.
+      finishCastleSides(g);
       a._consumeEvents();
     });
     await page.waitForSelector('#b-invite-rematch');
