@@ -3,6 +3,7 @@ import {
   TAU, between, clamp01, glint, glow, heading, lift, offset, out, shard, streak, sweep, variation,
 } from './field-strokes.js';
 import { flame, splinters, wing } from './field-attacks.js';
+import { burstCompass, compassAim, compassStrike, glassSight, openSight, vault } from './field-compass.js';
 import { breatheFire, caldera, catchHeat, kilnHeart, scorch, vent } from './field-kiln.js';
 import { moonPulse, moonStitch, silkField, silkImpact, silverThread, spinSilk, trailSilk } from './field-silk.js';
 import { calledTo, catchBlow, earthquake, fleece, ironGuard, liftBell, ramCharge, toll } from './field-bell.js';
@@ -164,29 +165,12 @@ function warning(f, e, p, ab, paint, hostile) {
   glint(f,lift(p,.29),.23+t*.26,paint.light,.77,.22);
 }
 
-function tether(f, from, to, paint, hostile, strength) {
-  const n = Math.max(4,Math.ceil(Math.hypot(to.x-from.x,to.z-from.z)));
-  for (let i = 0; i < n; i++) {
-    const a = between(from,to,i/n), b = between(from,to,(i+.71)/n);
-    if (f.visible(a.x,a.z) && f.visible(b.x,b.z))
-      streak(f.ink,a,b,.031,hostile?danger:support,strength*.8,.052,paint.light);
-  }
-}
-
 function bolt(f, target, e, ab, paint, hostile) {
   if (!f.visible(e.sx,e.sz)) return;
   const from = f.floor(e.sx,e.sz,1.29), to = f.floor(target.x,target.z,1.05);
   const a = heading(from,to);
   const delay = (ab.delay || 0) + (ab.projectileSpeed ? Math.hypot(e.x-e.sx,e.z-e.sz)/ab.projectileSpeed : 0);
-  const q = delay ? clamp01(1-e.delay/delay) : 1;
-  if (e.channel) {
-    tether(f,from,to,paint,hostile,.47+q*.49);
-    for (const side of [-1,1]) {
-      const base = offset(to,a,0,side*(.72+1.2*(1-q)));
-      shard(f,base,offset(base,a,0,-side*.49),.157,paint,.95);
-    }
-    glint(f,offset(from,a,.87),.31+q*.58,paint.light,.6+q*.4);
-  } else if (e.key === 'storm_hammer') {
+  if (e.key === 'storm_hammer') {
     const t = clamp01(1-e.delay/Math.max(.07,delay-(ab.delay || 0)));
     const p = between(from,to,t,f.reduced ? .2 : Math.sin(t*Math.PI)*1.64);
     const top = offset(p,a,.24,0,.42);
@@ -194,6 +178,7 @@ function bolt(f, target, e, ab, paint, hostile) {
     shard(f,offset(top,a,0,-.55),offset(top,a,0,.55),.38,paint);
     glow(f,p,.79,paint.light,.57);
   } else {
+    const q = delay ? clamp01(1-e.delay/delay) : 1;
     const p = lift(to,.33+.68*(1-q));
     glint(f,p,.46+q*.32,paint.accent,.89,.31);
     for (const side of [-1,1]) {
@@ -209,9 +194,11 @@ function targetSpell(f, game, hero, e, ab, paint, hostile, muzzle) {
     const foot = f.floor(target.x,target.z,.21+(target.def?.airHeight || 0));
     return duskMark(f,foot,e,ab,hostile);
   }
-  if (e.key === 'assassinate') {
+  if (e.key==='assassinate' || e.key==='meridian' || e.key==='trueflight') {
     const to = f.floor(target.x,target.z,(target.hero ? 1.31 : .88) + (target.def?.airHeight || 0));
-    hawkeye(f,muzzle(hero,e,to),to,clamp01(1-e.delay/ab.delay),hostile);
+    const start = muzzle(hero,e,to);
+    if (e.key==='assassinate') hawkeye(f,start,to,clamp01(1-e.delay/ab.delay),hostile);
+    else compassAim(f,start,to,e,ab,hostile);
     return;
   }
   if (e.kind !== 'curse') return bolt(f,target,e,ab,paint,hostile);
@@ -292,7 +279,8 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
           calledTo(f,hero,caller,effect.t);
       }
     }
-    if (hero.key==='turtle' && hero.fortifyT>0) spines(f,hero,hostile);
+    if (hero.key==='alexander' && spells?.aimT>0) glassSight(f,hero,hostile);
+    else if (hero.key==='turtle' && hero.fortifyT>0) spines(f,hero,hostile);
     else if ((hero.fortifyT>0 && hero.key!=='torren') || spells?.aimT>0 || hero.weaveT>0) {
       const q = f.floor(hero.x,hero.z,.57);
       for (const side of [-1,1]) {
@@ -363,27 +351,10 @@ function strike(f,cue,t,alpha) {
     case 'assassinate':
       return hawkStrike(f,cue,t,alpha);
     case 'meridian':
-    case 'trueflight': {
-      const mark = lift(base,1);
-      if (from && f.visible(from.x,from.z)) {
-        const n = Math.ceil(Math.hypot(p.x-from.x,p.z-from.z));
-        for (let i = 0; i < n; i++) {
-          const a = between(from,mark,i/n), b = between(from,mark,(i+1)/n);
-          if (!f.visible(a.x,a.z) || !f.visible(b.x,b.z)) continue;
-          streak(f.ink,a,b,.072,paint.main,alpha,.072,paint.light);
-          streak(f.light,a,b,.053,paint.light,alpha,.053);
-          if (i%2 && !f.reduced) {
-            for (const side of [-1,1]) {
-              const fin = offset(a,yaw,-.36,side*(.16+.42*t));
-              streak(f.ink,fin,b,.057,paint.accent,alpha);
-            }
-          }
-        }
-      }
-      glint(f,mark,1.24*alpha,paint.light,alpha,.23);
-      splinters(f,mark,paint,t,14,1.65,1.51,5);
-      break;
-    }
+    case 'trueflight':
+      return compassStrike(f,cue,t,alpha);
+    case 'grenade':
+      return burstCompass(f,cue,t,alpha);
     case 'culling_blade': {
       const size = 1.33;
       for (const i of [-1,1]) sweep(f,lift(base,.84),yaw+1.3*i,-2.87*i,size,.57,paint,alpha,.23,.66*i);
@@ -422,6 +393,7 @@ function strike(f,cue,t,alpha) {
 }
 
 function stride(f,cue,t,alpha) {
+  if (cue.spell==='grenade') return vault(f,cue,t,alpha);
   if (cue.spell === 'windstep') return windstep(f,cue,t,alpha);
   if (cue.spell==='horn_rush') return ramCharge(f,cue,t,alpha);
   if (cue.spell === 'bastion') return rush(f,cue,t,alpha);
@@ -457,6 +429,7 @@ function spellStart(f,cue,t,alpha) {
   const { p,hand,yaw,spell,paint } = cue;
   const c = lift(p,.31);
   const r = cue.radius || 2.5;
+  if (cue.key==='alexander') return openSight(f,cue,t,alpha);
   if (cue.key==='kesh') return breatheFire(f,cue,t,alpha);
   if (cue.key==='vesper') return spinSilk(f,cue,t,alpha);
   if (cue.key==='torren') return liftBell(f,cue,t,alpha);

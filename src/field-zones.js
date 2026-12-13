@@ -86,17 +86,21 @@ export function clearFieldZones(app) {
   app._fieldZones = null;
 }
 
+// At maximum distance a phone can show less than one pixel of a rim
+// or aim line. Eighth steps avoid reprojecting on every eased zoom tick.
+export function fieldWidthScale(app) {
+  const height = app.renderer?.domElement?.clientHeight;
+  const pixel = height && app.camera?.fov && app.camDist
+    ? 2*Math.tan(app.camera.fov*Math.PI/360)*app.camDist/height : 0;
+  return Math.round(Math.min(2.125,Math.max(1,pixel*15.25))*8)/8;
+}
+
 export function syncFieldZones(app, visible) {
   const game = app.game;
   if (!game?.conquest) return;
   const zones = app._fieldZones ??= new Map();
-  // At maximum distance a phone can show less than one pixel of the
-  // hostile rim. Thicken only its inward edge and preserve the real
-  // boundary. Eighth steps avoid reprojecting on every eased zoom tick.
-  const height = app.renderer?.domElement?.clientHeight;
-  const pixel = height && app.camera?.fov && app.camDist
-    ? 2*Math.tan(app.camera.fov*Math.PI/360)*app.camDist/height : 0;
-  const scale = Math.round(Math.min(2.125,Math.max(1,pixel*15.25))*8)/8;
+  // Grow only the inward edge. Preserve the real boundary.
+  const scale = fieldWidthScale(app);
   for (const mesh of zones.values()) mesh.visible = false;
   function show(hero, effect, center, r, duration, delay) {
     if (!r || !visible(center.x,center.z)) return;

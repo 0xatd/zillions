@@ -5,7 +5,7 @@ import { groveScore, thornRelease, thornContact } from './field-garden-score.js'
 import { ramScore, maulRelease, maulContact, shieldScore, swordRelease, swordContact } from './field-iron-score.js';
 import { frostScore, spindleRelease, spindleContact, starScore, starRelease, starContact } from './field-arcane-score.js';
 import { marshalScore } from './field-crown-score.js';
-import { rangerScore } from './field-bow-score.js';
+import { rangerScore, compassScore, brassRelease, brassContact } from './field-bow-score.js';
 
 // Three notes per captain also set the pitch family for their spells.
 // Short attacks tell apart a plucked bow, turning blades, magic and stone.
@@ -31,15 +31,9 @@ export const fieldScore = {
   },
   alexander: {
     chord: [330,494,660],
-    release(s) {
-      s.wind(0,.034,.22,2760,1420);
-      s.bell(.005,.079,.058,997,2.12);
-      s.pluck(.014,.147,.143,196,.948);
-    },
-    contact(s) {
-      s.thud(0,.15,.136,121);
-      s.bell(.002,.135,.065,747);
-    },
+    spells: compassScore,
+    release: brassRelease,
+    contact: brassContact,
   },
   tynor: {
     chord: [294,440,880],
