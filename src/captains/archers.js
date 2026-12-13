@@ -111,7 +111,10 @@ export function longbow(rig, stave, trim, edge, jewel, { branch, draw, string=0x
   const loading=q=>q.cast ? ease(.482,.662,q.cast) : 1;
   rig.before.push(q=>{
     const tension=draw(q);
-    const capture=ease(.012,.411,tension)*ease(.872,.411,tension)*(1-q.down)*loading(q);
+    // A dropping spell charge means the fingers have already let go.
+    // A second catch here would yank the wrist forward during release.
+    const catchString=q.cast ? ease(.681,.76,q.cast) : 1;
+    const capture=ease(.012,.411,tension)*ease(.872,.411,tension)*(1-q.down)*catchString;
     right.hand.position.lerp(slackPoint(left.hand),capture);
   });
   after.push(q=>{

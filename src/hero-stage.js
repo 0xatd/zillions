@@ -43,7 +43,7 @@ const clearance = {
   tiger: [1.40, 2.65, 0.2, 0.05],
   torren: [1.90, 2.55, -0.3, 0.1],
   turtle: [1.65, 2.70, 0.05, 0.3],
-  tynor: [1.35, 2.95, 0, 0.15],
+  tynor: [1.30, 2.90, -0.05, 0.05],
   vesper: [1.65, 2.90, 0.05, -0.1],
 };
 
@@ -77,7 +77,9 @@ export function heroStage(renderer, mount, hero, dispose, audio) {
   const fit = stageFit(model.node,key);
   const pivot = new THREE.Group();
   pivot.add(model.node);
-  pivot.rotation.y = -.38;
+  // Silhouette the green hood against the quiver. Show the antlers
+  // from the other side, where the lowered bow clears the face.
+  pivot.rotation.y = key==='sniper' ? .433 : key==='tynor' ? -.55 : -.38;
   scene.add(pivot, new THREE.HemisphereLight(0xe0f1ff, 0x967451, 1.68));
   function light(color, strength, x, y, z) {
     const l = new THREE.DirectionalLight(color, strength);
