@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { CONQUEST_ID, levelById, SIM_DT } from '../src/config.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
-import { applySpellAttackImpact, updateSpells } from '../src/hero-spells.js';
+import { applySpellAttackImpact, spellAfterAttack, updateSpells } from '../src/hero-spells.js';
 import { tickUnitBuffs, unitBuffMod } from '../src/combat-buffs.js';
 import { stateHash } from '../src/lockstep-hash.js';
 
 const level = levelById(CONQUEST_ID);
 const map = new TerrainField(level.seed, level.theme, level);
-function arena(key, save = null) {
-  const g = new Game(map, 'normal', [key, 'aaron', 'sven', 'john'], save, level.id, 'campaign', { rngSeed: 466 });
+function arena(key, save = null, rival = 'sven') {
+  const g = new Game(map, 'normal', [key, 'aaron', rival, 'alexander'], save, level.id, 'campaign', { rngSeed: 466 });
   if (save) return g;
   g.units = [...g.heroes];
   for (const [seat, hero] of g.heroes.entries()) {
@@ -89,4 +89,52 @@ test('a guard leaving an old freeze does not carry that speed into a new ward', 
   g.exec({ t:'cast', p:0, slot:0, x:32, z:40 });
   updateSpells(g, g.hero, SIM_DT);
   assert.equal(guard.slowMul, .72);
+});
+
+test('a Thorn Seed breaks a Waystone crossing, while the pinned Draco can still cast a ward', () => {
+  const g = arena('rowan', null, 'draco');
+  g.zombies = [];
+  g.exec({ t:'cast', p:2, slot:2, x:35, z:40 });
+  g.exec({ t:'cast', p:0, slot:0, x:32, z:40 });
+  for (let i = 0; i < 3; i++) g.update(SIM_DT);
+  assert.equal(g.heroes[2].spells.effects[0].kind, 'redeploy');
+  const copy = arena('rowan', JSON.parse(JSON.stringify(g.snapshot())), 'draco');
+  for (const match of [g, copy]) {
+    const draco = match.heroes[2];
+    for (let i = 0; i < 5; i++) match.update(SIM_DT);
+    assert.equal(unitBuffMod(draco, 'root'), 1);
+    assert.equal(draco.spells.effects.length, 0);
+    match.exec({ t:'cast', p:2, slot:0, x:34, z:40 });
+    assert.equal(draco.spells.effects[0].kind, 'ward');
+    for (let i = 0; i < 33; i++) match.update(SIM_DT);
+    assert.equal(unitBuffMod(draco, 'root'), 0);
+    assert.equal(draco.x, 32);
+    assert.equal(match.events.some(e => e.abilityKey === 'relay_step' && e.arrival), false);
+  }
+  assert.equal(stateHash(g), stateHash(copy));
+});
+
+test('Deep Roots reaches a new outer ring without reapplying the snare at any rank', () => {
+  for (const rank of [0, 1, 2]) {
+    const g = arena('rowan'), [h, , center, edge] = g.heroes;
+    g.zombies = [];
+    h.level = 8;
+    Object.assign(h.upgrades, { aura:rank, passive1:rank, passive2:rank });
+    const beyond = g._spawnUnit('soldier', 39.6, 40, null, 2);
+    center.x = 36;
+    edge.x = 39.4;
+    for (const target of [center, edge, beyond]) target.hp = target.maxHp = 1000;
+    g.exec({ t:'cast', p:0, slot:0, x:36, z:40 });
+    updateSpells(g, h, .2);
+    assert.equal(center.spellBuffs['thorn_root:' + h.id].t, [1, 1.2, 1.4][rank]);
+    assert.equal(edge.hp, 1000);
+    for (let i = 0; i < 3; i++) spellAfterAttack(g, h, center, 40);
+    g.exec({ t:'cast', p:0, slot:1 });
+    updateSpells(g, h, SIM_DT);
+    const seed = [58, 84, 114][rank], bloom = [52, 74, 99][rank] + 3 * [14, 20, 26][rank];
+    assert.equal(center.hp, 1000 - 2 * seed - bloom);
+    assert.equal(edge.hp, 1000 - seed - bloom);
+    assert.equal(unitBuffMod(edge, 'root'), 0);
+    assert.equal(beyond.hp, 1000);
+  }
 });
