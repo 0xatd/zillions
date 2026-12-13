@@ -10,10 +10,6 @@ export function castInLane(game, hero, difficulty, allies, nearby, order) {
   if (tauntTarget(game, hero)) return;
   const foe = nearby.find(u => u.hero);
   const target = difficulty === 'casual' ? nearby[0] : foe || nearby[0];
-  if (!target) return;
-  const reach = distance(hero,target);
-  const close = nearby[0];
-  const nearest = distance(hero, close);
   const cast = (slot, point) => {
     const ab = heroAbility(hero.def, slot);
     if (!ab || !(ab.spell || ab.cast) || ab.passive || !heroAbilityUnlocked(hero, slot) || abilityCooldown(hero, slot)
@@ -22,14 +18,58 @@ export function castInLane(game, hero, difficulty, allies, nearby, order) {
     const input = { t: 'cast', slot, x: point.x, z: point.z };
     if (ab.target === 'enemy') input.id = point.id;
     if (ab.spell && !spellTarget(game, hero, ab, input)) return false;
-    if (ab.spell === 'wave' && distance(hero, point) < .01) return false;
+    if ((ab.spell === 'wave' || ab.spell === 'fan') && distance(hero, point) < .01) return false;
     order(input);
     return true;
   };
 
   const brutal = difficulty === 'brutal';
   const support = brutal || (difficulty !== 'casual' && hero.level >= 2);
-  if (hero.key === 'draco') {
+  if (hero.key === 'vesper') {
+    // A wounded partner may have escaped pursuit. Healing still works when
+    // there is no visible enemy to use as an aim point.
+    const hurt = allies.filter(u => u.hero && u.hp < u.maxHp * .8 && distance(hero, u) <= 11)
+      .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.id - b.id);
+    const ally = hurt[0];
+    if (support && ally && (hurt.length > 1 || ally.hp < ally.maxHp * .45) && cast(2, ally)) return;
+    if (ally && cast(0, ally)) return;
+    if (support && (target || ally) && cast(1, target || ally)) return;
+    if (target) cast(0, target);
+    return;
+  }
+  if (!target) return;
+  const reach = distance(hero, target);
+  const close = nearby[0], nearest = distance(hero, close);
+  if (hero.key === 'rowan') {
+    const seeds = hero.spells?.effects.filter(e => e.kind === 'seed' && !e.delay) || [];
+    const trapped = seeds.some(seed => nearby.some(u => distance(u, seed) <= seed.radius));
+    if (support && (trapped || nearest <= heroAbility(hero.def, 1).radius) && cast(1, hero)) return;
+    if (support && (foe || nearby.length >= 3) && seeds.length && cast(2, target)) return;
+    cast(0, target);
+  } else if (hero.key === 'iska') {
+    const chilled = nearby.find(u => hero.spells?.chill?.[u.id] > game.time);
+    if (support && chilled && cast(1, chilled)) return;
+    if (support && (foe || nearby.length >= 3) && cast(2, target)) return;
+    cast(0, target);
+  } else if (hero.key === 'corvin') {
+    // Land a basic attack between stepping in and returning. An early
+    // retreat at low health is more valuable than waiting for the strike.
+    const anchor = hero.spells?.effects.find(e => e.kind === 'feather');
+    if (support && foe && reach <= 4 && foe.hp < foe.maxHp * .48 && cast(2, foe)) return;
+    if (support && anchor && (hero.hp < hero.maxHp * .4 ||
+        (!hero.spells.quillT && nearest < heroAbility(hero.def, 1).radius)) && cast(1, hero)) return;
+    if (hero.hp > hero.maxHp * .3 && reach < 7.5 && cast(0, target)) return;
+    if (support && !anchor && nearest <= 2.6) cast(1, hero);
+  } else if (hero.key === 'torren') {
+    if (support && nearest <= 4 && (foe || nearby.length > 1) && cast(1, hero)) return;
+    if (support && foe && reach <= 4 && !unitBuffMod(foe, 'stun') && cast(2, hero)) return;
+    if (nearest < 7) cast(0, reach < 7 ? target : close);
+  } else if (hero.key === 'kesh') {
+    if (support && nearest <= 3.1 && (hero.spells?.heat >= 3 || hero.hp < hero.maxHp * .45)
+        && cast(1, hero)) return;
+    if (support && nearest <= 3.6 && (foe || nearby.length >= 2) && cast(2, hero)) return;
+    if (nearest <= heroAbility(hero.def, 0).range) cast(0, reach <= 5.4 ? target : close);
+  } else if (hero.key === 'draco') {
     const wounded = allies.filter(u => u.hp < u.maxHp * .8 && distance(hero, u) < 11)
       .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
     if (wounded && cast(0, wounded)) return;

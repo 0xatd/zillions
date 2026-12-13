@@ -1,6 +1,7 @@
 import { CONQUEST_SIZE } from './lane-conquest.js';
 import { LANE_DUEL_ID, LANE_TEST_ID, LANE_TEST_SIZE } from './lane-test.js';
 import { AIRFIELD, COMBINED_ARMS_UNITS, MOTOR_POOL } from './combined-arms.js';
+import { CAPTAIN_KITS } from './captain-kits.js';
 import { DRACO_KIT } from './hero-draco.js';
 import { LINA_KIT, SNIPER_KIT, AXE_KIT, SVEN_KIT, TYNOR_KIT, NIGHTSHED_KIT } from './hero-kits.js';
 // Game balance & static definitions — continuous-siege conquest.
@@ -825,6 +826,7 @@ HEROES.sven = SVEN_KIT;
 HEROES.tynor = TYNOR_KIT;
 HEROES.nightshed = NIGHTSHED_KIT;
 HEROES.draco = DRACO_KIT;
+Object.assign(HEROES, CAPTAIN_KITS);
 
 // Coin drops. Coins are no longer paid by the calendar — income is credited
 // automatically and physical coins fall from combat and conquest only.
@@ -932,7 +934,7 @@ export {
 export function signatureWeapon(heroKey, d = HEROES[heroKey]) {
   if (!d) return null;
   return {
-    key: `sig_${heroKey}`, name: `${d.name.split(' ')[0]}'s ${d.melee ? 'Blade' : 'Gun'}`,
+    key: `sig_${heroKey}`, name: d.signatureName || `${d.name.split(' ')[0]}'s ${d.melee ? 'Blade' : 'Gun'}`,
     icon: d.icon, class: 'signature', signature: true, heroKey,
     dmg: d.dmg, rof: d.rof, range: d.range,
     splash: d.splash || 0, shotgun: !!d.shotgun, melee: !!d.melee, noise: d.noise || 0,

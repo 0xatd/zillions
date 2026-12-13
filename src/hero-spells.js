@@ -1,3 +1,7 @@
+import {
+  captainAttackDamage, captainAttackImpact, captainHit, healCircle, prepareCaptainSpell, recordGuardHit,
+  slam, tickCaptainEffect, tickCaptainTraits, touchesPath,
+} from './captain-spells.js';
 import { emitCast, emitSpellHit, spellSource } from './spell-events.js';
 import { strideTarget, takeStride } from './conquest-kits.js';
 import { simulationCoordinate } from './simulation-coordinate.js';
@@ -5,14 +9,13 @@ import { applyUnitBuff, unitBuffMod } from './combat-buffs.js';
 import { rivalCanEngage, unitSeat } from './castle-rival-combat.js';
 // Deterministic multi-slot spell runtime. Pending casts are plain data and
 // belong to the hero snapshot, never to renderer timers or DOM callbacks.
-import {heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, setAbilityCooldown} from './hero-abilities.js';
+import {abilityValue as value, heroAbility, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown, setAbilityCooldown} from './hero-abilities.js';
 import {fogVisionSources, HERO_VISION_RADIUS, visibleInFog} from './fog-of-war.js';
 const d2=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
 const fractureBand = (origin, target) => {
   const distance = d2(origin, target);
   return distance < 16 ? 0 : distance < 49 ? 1 : 2;
 };
-const value=(v,rank)=>Array.isArray(v)?v[Math.min(v.length-1,rank)]:v||0;
 export const SPELL_UPGRADE_KEYS = ['aura','passive1','ult','passive2'];
 export function spellRank(h, slot = 0) {
   let rank = Math.min(2, Math.max(0, h.upgrades?.[SPELL_UPGRADE_KEYS[slot]] || 0));
@@ -107,6 +110,7 @@ function validRelayGround(g, h, x, z, localRange = Infinity) {
 }
 
 export function spellTarget(g,h,ab,input={}) {
+  if ((ab.spell === 'stride' || ab.spell === 'redeploy') && unitBuffMod(h, 'root')) return null;
   if (ab.spell === 'stride') return strideTarget(g, h, ab, input);
   if(ab.target==='self')return {x:h.x,z:h.z};
   const range=ab.range||12;
@@ -119,6 +123,9 @@ export function spellTarget(g,h,ab,input={}) {
   const x=input.x??h.x+Math.sin(h.facing)*range;
   const z=input.z??h.z+Math.cos(h.facing)*range;
   if(!Number.isFinite(x)||!Number.isFinite(z)||x<0||z<0||x>=g.map.size||z>=g.map.size)return null;
+  // A fan is aimed by direction. Clicking beyond its reach never extends
+  // the hit area, and an aim at the hero's own feet cannot spend mana.
+  if (ab.spell === 'fan') return d2(h, { x, z }) < .001 ** 2 ? null : { x, z };
   if(!ab.friendlyRelay && d2(h,{x,z})>range**2+.01)return null;
   if (ab.requiresFooting && (!Number.isFinite(input.x) || !Number.isFinite(input.z) || !validRelayGround(g, h, x, z, ab.friendlyRelay ? range : Infinity))) return null;
   return {x,z};
@@ -130,11 +137,17 @@ function hit(g,h,e,z,impacts) {
     return;
   }
   const rival = isRivalSpellTarget(g, h, z);
+  if (h.def.trait) {
+    if (rival && z.dodgeT > 0 && z.dodgeIT > 0) return;
+    e = captainHit(g, h, e, z);
+    if (rival && e.root) applyUnitBuff(z, 'thorn_root', h.id, e.root, { root: 1 });
+  }
   if (rival) applyRivalSpellControl(z, h, e.stun, e.slow);
   else {
     if(e.stun)z.stunT=Math.max(z.stunT||0,e.stun);
     if(e.slow){z.slowT=Math.max(z.slowT||0,.6);z.slowMul=Math.min(z.slowMul??1,e.slow);}
   }
+  if (!e.damage) return;
   const fractures = h.spells?.fractures;
   const fractured = e.fractureBonus && (fractures?.[z.id] || 0) > g.time;
   const band = h.spells?.fractureBands?.[z.id];
@@ -148,7 +161,8 @@ function hit(g,h,e,z,impacts) {
   const before = z.hp;
   if (rival) g._damageUnit(z, damage, null, h, { spell: true, pure: !!e.pure });
   else g.damageZombie(z, damage, h.x, h.z, e.types || null, null, !!e.pure, h);
-  emitSpellHit(g, h, e, z, before, !!crossedBand);
+  emitSpellHit(g, h, e, z, before, !!crossedBand || !!e.crit);
+  if (e.key === 'dusk_fall' && z.dead) setAbilityCooldown(h, 0, 0);
   if (e.kind === 'cull' && z.id === e.targetId && z.dead && (z.boss || (g.conquest && z.hero))) {
     setAbilityCooldown(h, e.slot, 0);
     const s = spellState(h);
@@ -196,13 +210,16 @@ export function castSpell(g,h,slot,input={}) {
     effect.targets = g.zombies.filter(z => !z.dead && d2(h, z) <= ab.radius ** 2).map(z => z.id);
     tauntRivals(g, h, ab.radius, ab.duration, true);
   }
-  if(ab.spell==='wave') {
+  if(ab.spell==='wave' || ab.spell==='fan') {
     const dx = effect.x - effect.sx, dz = effect.z - effect.sz;
     const distance = daily ? Math.hypot(dx, dz) : Math.sqrt(dx * dx + dz * dz);
     if(distance<.001)return false;
     effect.dx=dx/distance;effect.dz=dz/distance;
-    effect.x=effect.sx;effect.z=effect.sz;effect.speed=ab.speed;effect.remaining=ab.range;
+    if (ab.spell === 'wave') {
+      effect.x=effect.sx;effect.z=effect.sz;effect.speed=ab.speed;effect.remaining=ab.range;
+    }
   }
+  if (h.def.trait) prepareCaptainSpell(g, h, ab, effect, rank, spellRank(h, 3));
   if ((ab.essenceDamage || ab.essenceHeal) && s.essence > 0) {
     const spent = Math.min(s.essence, 3);
     s.essence -= spent;
@@ -259,6 +276,7 @@ export function updateSpells(g,h,dt,impacts=null) {
   if(!h.def.mana&&!h.spells)return;
   const s=spellState(h);
   if(!h.dead)s.mana=Math.min(h.def.mana||0,s.mana+(h.def.manaRegen||0)*dt);
+  if (h.def.trait) tickCaptainTraits(g, h, dt);
   s.helixCd=Math.max(0,(s.helixCd||0)-dt);
   s.aimT=Math.max(0,(s.aimT||0)-dt);
   for(const [slot,charge] of Object.entries(s.charges||{})){
@@ -277,7 +295,7 @@ export function updateSpells(g,h,dt,impacts=null) {
   const keep=[],zoneHits=new Map();
   const opponents = s.effects.length ? spellOpponents(g, h) : [];
   for(const e of s.effects) {
-    if (e.kind === 'redeploy' && h.stunT > 0) continue;
+    if (e.kind === 'redeploy' && (h.stunT > 0 || unitBuffMod(h, 'root'))) continue;
     if (e.channel && (h.dead || h.mx || h.mz || h.moving || h.orderKind === 'move' || h.dodgeT > 0 || (g.castleRelations && unitBuffMod(h, 'stun')) || tauntTarget(g, h))) continue;
     // Spend only the portion of this tick after the wind-up ends.
     let activeDt=dt;
@@ -286,6 +304,7 @@ export function updateSpells(g,h,dt,impacts=null) {
       if(h.dead)continue;
       e.t-=activeDt;
       if(e.t>0){for(const z of g.zombies)if(!z.dead&&e.targets.includes(z.id)){z.targetU=h;z.retarget=Math.max(z.retarget||0,.3);z.state=2;}keep.push(e);}
+      else if (e.damage) slam(g, h, e, opponents, (target, strike) => hit(g, h, strike, target, impacts));
     } else if(e.kind==='curse') {
       const z=opponents.find(z=>z.id===e.targetId&&!z.dead);
       if(!z||(z.killCount||0)!==e.kills)continue;
@@ -296,8 +315,16 @@ export function updateSpells(g,h,dt,impacts=null) {
       e.x+=e.dx*travel;e.z+=e.dz*travel;e.remaining-=travel;
       for(const z of opponents) {
         if(z.dead||e.hit.includes(z.id))continue;
-        const along=Math.max(0,Math.min(travel,(z.x-ax)*e.dx+(z.z-az)*e.dz));
-        if((z.x-ax-e.dx*along)**2+(z.z-az-e.dz*along)**2<=e.radius**2){e.hit.push(z.id);hit(g,h,e,z,impacts);}
+        if (touchesPath(z, ax, az, e.dx, e.dz, travel, e.radius)) {
+          e.hit.push(z.id);
+          hit(g,h,e,z,impacts);
+        }
+      }
+      if (e.heal) for (const ally of g.units) {
+        if (ally.dead || ally.hp <= 0 || e.hit.includes(ally.id) || !g.alliedUnits(h, ally)) continue;
+        if (!touchesPath(ally, ax, az, e.dx, e.dz, travel, e.radius)) continue;
+        e.hit.push(ally.id);
+        ally.hp = Math.min(ally.maxHp, ally.hp + e.heal);
       }
       if (e.key !== 'faultline') g.emit({type:'brewzone',...spellSource(h,e),x:e.x,z:e.z,r:e.radius,color:e.color||0xffb347});
       if(e.remaining>0)keep.push(e);
@@ -339,6 +366,7 @@ export function updateSpells(g,h,dt,impacts=null) {
       if(e.t>0)keep.push(e);
       g.emit({type:'brewzone',...spellSource(h,e),x:e.x,z:e.z,r:e.radius,color:e.color||0xffb347});
     } else if(e.kind==='blast') {
+      if (e.heal) healCircle(g, h, e);
       for(const z of opponents)if(d2(e,z)<=e.radius**2)hit(g,h,e,z,impacts);
       g.emit({type:'groundstrike',...spellSource(h,e),x:e.x,z:e.z,radius:e.radius,color:e.color||0xff7844});
     } else if(e.kind==='bolt'||e.kind==='cull') {
@@ -347,6 +375,9 @@ export function updateSpells(g,h,dt,impacts=null) {
         if(e.radius){for(const other of opponents)if(d2(z,other)<=e.radius**2)hit(g,h,e,other,impacts);}else hit(g,h,e,z,impacts);
         g.emit({type:'shot',...spellSource(h,e),kind:'hero',fromId:h.id,fx:h.x,fz:h.z,tx:z.x,tz:z.z,fy:1,targetAirHeight:z.def?.airHeight});
       }
+    } else if (tickCaptainEffect(g, h, e, activeDt, opponents,
+      (target, strike) => hit(g, h, strike, target, impacts))) {
+      keep.push(e);
     }
   }
   for(const {effect,target} of zoneHits.values())hit(g,h,effect,target,impacts);
@@ -374,6 +405,12 @@ export function spellMoveSpeed(h) {
 export function rollSpellAttack(g,h,target,damage) {
   if(h.def.distanceDamage)damage*=1+Math.sqrt(d2(h,target))*h.def.distanceDamage;
   let onHit=null;
+  if (h.def.trait) {
+    spellState(h);
+    const rank = spellRank(h, 3);
+    damage += captainAttackDamage(h, rank);
+    if (h.key === 'iska') onHit = { slow: value(h.def.trait.slow, rank) };
+  }
   if(h.def.headshot&&heroAbilityUnlocked(h,3)&&g.rng()<h.def.headshot.chance) {
     damage+=value(h.def.headshot.damage,spellRank(h,3));
     onHit={stun:value(h.def.headshot.stun,spellRank(h,3))};
@@ -383,8 +420,14 @@ export function rollSpellAttack(g,h,target,damage) {
 
 export function applySpellAttackImpact(g,target,onHit,fx,fz,caster = null) {
   if(!onHit || target.dead || target.hp<=0)return;
-  if (caster && isRivalSpellTarget(g, caster, target)) applyRivalSpellControl(target, caster, onHit.stun, 0);
-  else target.stunT=Math.max(target.stunT||0,onHit.stun||0);
+  if (caster && isRivalSpellTarget(g, caster, target)) applyRivalSpellControl(target, caster, onHit.stun, onHit.slow);
+  else {
+    target.stunT=Math.max(target.stunT||0,onHit.stun||0);
+    if (onHit.slow) {
+      target.slowMul = Math.min(target.slowT > 0 ? target.slowMul : 1, onHit.slow);
+      target.slowT = Math.max(target.slowT || 0, .6);
+    }
+  }
   if(!target.boss&&onHit.knockback){
     const d=Math.hypot(target.x-fx,target.z-fz)||1;
     const x=target.x+(target.x-fx)/d*onHit.knockback,z=target.z+(target.z-fz)/d*onHit.knockback;
@@ -400,7 +443,9 @@ export function spellAttack(g,h,target,damage) {
 }
 
 export function spellOnAttackTaken(g,h,attacker) {
-  if(!h.hero||!h.def.counterHelix||!attacker||h.dead)return;
+  if(!h.hero||!attacker||h.dead)return;
+  if (h.key === 'torren') recordGuardHit(h);
+  if (!h.def.counterHelix) return;
   const s=spellState(h),ab=h.def.counterHelix,rank=spellRank(h,3);
   s.helixHits=(s.helixHits||0)+1;
   if(s.helixHits<value(ab.attacks,rank)||s.helixCd>0)return;
@@ -415,6 +460,10 @@ export function spellOnAttackTaken(g,h,attacker) {
 }
 
 export function spellAfterAttack(g,h,target,damage, origin = h) {
+  if (h.def.trait) {
+    spellState(h);
+    captainAttackImpact(g, h, target, spellRank(h, 3));
+  }
   if (h.def.fractureDuration && !target.dead && target.hp > 0) {
     const state = spellState(h);
     const fractures = state.fractures ||= {};
