@@ -31,3 +31,12 @@ export class HeroCameraEdge {
     return now-this.entry.now >= 125 ? delta : hold;
   }
 }
+
+// Keep the ground under a manual reticle steady as the hero finishes a
+// short move. Leave a margin on narrow phones and keep following beyond
+// that margin. Explicit camera lock and held Space always track normally.
+export function aimPanGain(dx, dz, distance, aspect) {
+  const free = Math.min(3.2, .105 * distance * Math.min(1,aspect));
+  const drift = Math.hypot(dx,dz);
+  return drift > free ? (drift - free) / drift : 0;
+}

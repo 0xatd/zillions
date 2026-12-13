@@ -183,7 +183,7 @@ import { scenarioBrief } from './custom-map-catalog.js';
 import { scenarioTargets } from './scenario-orders.js';
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey, screenShakeLevel } from './keybinds.js';
-import { HeroCameraEdge } from './hero-camera.js';
+import { aimPanGain, HeroCameraEdge } from './hero-camera.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
 import { pointerOrder, selectionOrders, unitsInBox, plotsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, SHAKE, bumpShake, stepCameraShake, armHitStop, tickHitStop, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
 import { heroKeyIntent } from './hud-commands.js';
@@ -12730,9 +12730,11 @@ class App {
       const flank = this.game?.conquest && innerWidth < innerHeight ? (this.myPlayer < 2 ? 1 : -1) * 2.4 : 0;
       const tx = peek ? peek.x : h.x + (h.mx || 0) * lead + flank;
       const tz = peek ? peek.z : h.z + (h.mz || 0) * lead;
-      const k = 1 - Math.exp(-6 * dt);
-      this.focus.x += (tx - this.focus.x) * k;
-      this.focus.z += (tz - this.focus.z) * k;
+      const dx = tx - this.focus.x, dz = tz - this.focus.z;
+      const steady = this.game.conquest && this.pendingAbility != null && !this._cameraLock && !heldFollow;
+      const k = (1 - Math.exp(-6 * dt)) * (steady ? aimPanGain(dx,dz,this.camDist,this.camera.aspect) : 1);
+      this.focus.x += dx * k;
+      this.focus.z += dz * k;
     } else if ((panX || panZ) && !this._presentHold) {
       const len = Math.max(1, Math.hypot(panX, panZ));
       this.focus.x += (panX / len) * 30 * dt;

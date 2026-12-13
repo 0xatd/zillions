@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HeroCameraEdge } from '../src/hero-camera.js';
+import { aimPanGain, HeroCameraEdge } from '../src/hero-camera.js';
 
 test('aiming in a scrolling margin is distinct from a deliberate edge pan', () => {
   const edge = new HeroCameraEdge();
@@ -18,4 +18,13 @@ test('aiming in a scrolling margin is distinct from a deliberate edge pan', () =
   assert.equal(pan(2,3420),0);
   assert.equal(pan(100,3580),0);
   assert.equal(pan(2,3780),0);
+});
+
+test('a manual spell holds still for a short approach, then gradually follows on a long walk',()=>{
+  assert.equal(aimPanGain(0,0,32,1.7),0);
+  assert.equal(aimPanGain(1.1,-2,32,1.7),0);
+  assert.equal(aimPanGain(0,3.2,47,1.7),0);
+  assert.ok(Math.abs(aimPanGain(3,-4,47,1.7)-.36)<1e-8);
+  const portrait=aimPanGain(2,1,32,.45);
+  assert.ok(portrait>0&&portrait<1);
 });
