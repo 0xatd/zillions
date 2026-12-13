@@ -1,5 +1,6 @@
 // Anticipation comes from the attack clock, flight from the live shot, and
 // contact only from the impact event. Cancelling a draw leaves no missile.
+import { marshalDart, marshalHit } from './field-marshal.js';
 import { rangerHit } from './field-ranger.js';
 import { FIELD_PAINT, fieldShot } from './field-combat-art.js';
 import {
@@ -178,8 +179,7 @@ function projectileHead(f, key, p, a, paint, q) {
     }
     glint(f,lift(start,.08),.31,paint.accent,.93,.3);
   } else if (key === 'draco') {
-    shard(f,offset(p,a,-1.25),offset(p,a,.19),.18,paint,1,.66);
-    for (const side of [-1,1]) shard(f,offset(p,a,-.89,side*.37),p,.09,FIELD_PAINT.aaron);
+    marshalDart(f,p,a,q);
   } else if (key === 'aaron') {
     for (const side of [-1, 1]) wing(f,p,a,side,.56,paint,1);
     glint(f,p,.44,paint.light,1,.1);
@@ -283,6 +283,7 @@ export function drawContact(f, cue, t) {
   glint(f,p,size * (.36 + .37 * alpha),strong ? 0xffbb35 : col.light,alpha,serial * .31);
   splinters(f,p,col,t,strong ? 15 : 9,size * 1.42,size*.86,serial);
   if (key === 'sniper') rangerHit(f,cue,t,alpha);
+  else if (key === 'draco') marshalHit(f,p,t,alpha);
   else if (key === 'lina' && !f.reduced) {
     for (let i = -1; i <= 1; i++) {
       const root = offset(p,yaw,0,i * (.17+.26*out(t)),.3*t);

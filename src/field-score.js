@@ -1,3 +1,4 @@
+import { marshalScore } from './field-crown-score.js';
 import { rangerScore } from './field-bow-score.js';
 
 // Three notes per captain also set the pitch family for their spells.
@@ -101,15 +102,19 @@ export const fieldScore = {
     },
   },
   draco: {
+    spells: marshalScore,
     chord: [262,392,523],
     release(s) {
-      s.bell(0,.136,.079,527,2.001);
-      s.wind(.001,.118,.16,1170,382,.012);
-      s.tone(.025,.159,.079,310,212);
+      s.horn(.002,.159,.046,393,.39);
+      s.air(.003,.208,.076,1970,513,.027,2.1);
+      s.bell(0,.196,.077,791,1.99);
+      s.tone(.014,.141,.041,505,392,.014);
     },
     contact(s) {
-      s.thud(0,.132,.105,141);
-      s.bell(.006,.226,.074,783,1.505);
+      s.knock(0,.116,.104,179);
+      s.air(.004,.164,.064,2780,457,.011,1.23);
+      s.bell(.012,.257,.084,525,1.505);
+      s.tone(.014,.178,.088,178,96,.004);
     },
   },
   aaron: {

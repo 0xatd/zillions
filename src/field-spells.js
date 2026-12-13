@@ -4,6 +4,7 @@ import {
 } from './field-strokes.js';
 import { blossom, flame, splinters, wing } from './field-attacks.js';
 import { hawkeye, hawkStrike, rainImpact, thornRain, windPatch, windstep } from './field-ranger.js';
+import { commandSignal, marshalCall, showRelief, vanguard, waystoneCrossing } from './field-marshal.js';
 import { heroAbility } from './hero-abilities.js';
 import { hiddenByWeave, rivalInView } from './fog-of-war.js';
 
@@ -32,15 +33,6 @@ function blessing(f, p, r, t, alpha) {
     cross(f,at,.24,alpha);
     if (!f.reduced) streak(f.light,at,lift(at,-.84*t),.08,healing.main,alpha*.7);
   }
-}
-
-function pennant(f, base, a, paint, size, alpha) {
-  const top = lift(base,size*1.9);
-  streak(f.ink,base,top,.045*size,paint.shade,alpha,.036*size,paint.light);
-  const tip = offset(top,a,size*.79,0,size*(-.32+.06*Math.cos(f.time*5)));
-  f.ink.triangle(top,lift(top,-.52*size),tip,paint.main,alpha,paint.shade);
-  streak(f.ink,top,tip,.057*size,paint.light,alpha);
-  glint(f,top,.2*size,paint.light,alpha,.12);
 }
 
 function lightning(f, a, b, paint, alpha, seed, width) {
@@ -181,9 +173,7 @@ function ward(f, e, p, paint) {
       thorns(f,p,r,paint,strength,e.growth || 1);
       if (e.key === 'heartwood') blessing(f,p,r,.36,.65*strength);
       return;
-    case 'relay_field':
-      pennant(f,p,.96,paint,1.12,strength);
-      return;
+
     case 'whiteout':
       for (let i=0;i<(f.low?9:18);i++) {
         const age = f.reduced ? .73 : (f.time*.86+i*.127)%1;
@@ -284,9 +274,14 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
     if (!paint) continue;
     const hostile = rivalInView(game,hero);
     const spells = hero.spells;
+    if (hero.key==='draco') showRelief(f,game,hero,hostile);
     for (const e of spells?.effects || []) {
       const ab = heroAbility(hero.def,e.slot);
       if (!ab) continue;
+      if (hero.key==='draco') {
+        marshalCall(f,game,hero,e,ab,hostile);
+        continue;
+      }
       if (e.kind === 'bolt' || e.kind === 'cull' || e.kind === 'curse') {
         targetSpell(f,game,hero,e,ab,paint,hostile,muzzle);
         continue;
@@ -471,6 +466,9 @@ function spellStart(f,cue,t,alpha) {
   glow(f,hand,.79,paint.main,alpha*.61);
   glint(f,hand,.41+.22*t,paint.light,alpha,.17);
   switch (spell) {
+    case 'relay_field':
+    case 'relief_column':
+      return commandSignal(f,cue,t,alpha);
     case 'shrapnel':
       return; // the live volley has its own timeline
     case 'hammer':
@@ -518,21 +516,15 @@ export function drawSpellCue(f,cue,age,heroes) {
   if (type === 'stride') return stride(f,cue,t,alpha);
   if (type === 'groundstrike' || type === 'shot' || type === 'grenade') return strike(f,cue,t,alpha);
   if (type === 'mend') {
-    if (spell === 'relay_step') {
-      for (let i = 0; i < 6; i++) {
-        const tip = offset(p,i*TAU/6,1.14,0,.21);
-        streak(f.light,tip,lift(tip,2.63),.13,paint.accent,alpha,.036,paint.light,0);
-      }
-      return;
-    }
+    if (spell === 'relay_step') return waystoneCrossing(f,cue,t,alpha);
     blessing(f,p,cue.radius || 3,t,alpha);
     glow(f,lift(p,.23),cue.radius || 3,healing.main,.4*alpha,true);
     return;
   }
   if (type === 'summon') {
+    if (spell === 'relief_column') return vanguard(f,cue,t,alpha);
     const start = lift(p,.23);
-    if (spell === 'relief_column') pennant(f,start,.41,paint,1.47,alpha);
-    else for (const side of [-1,1]) wing(f,lift(start,.92),.3,side,1.53,paint,alpha);
+    for (const side of [-1,1]) wing(f,lift(start,.92),.3,side,1.53,paint,alpha);
     splinters(f,start,paint,t,15,1.93,2.61,4);
     return;
   }

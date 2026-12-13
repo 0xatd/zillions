@@ -10394,7 +10394,7 @@ class App {
           }
         }
       }
-      if ((e.kind === 'reinforce' || e.kind === 'redeploy') && visible(e.x, e.z)) {
+      if (!g.conquest && (e.kind === 'reinforce' || e.kind === 'redeploy') && visible(e.x, e.z)) {
         cue(e.x, e.z, e.radius, e.color, .9);
       }
     }
