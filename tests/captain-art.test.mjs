@@ -658,7 +658,21 @@ test('Mira keeps the heartfire upright and lights one ringlet per stack', () => 
     for(let i=1;i<=7;i++) assert.equal(part(model,'kindled_'+i).scale.x > .9,soul>=i);
     const flame=point(model,'socket_muzzle').sub(point(model,'weapon')).normalize();
     assert.ok(flame.y > .999);
+    for(let i=1;i<=soul;i++) assert.ok(part(model,'curl_'+i).quaternion
+      .angleTo(part(model,'warm_curl_'+i).quaternion)<1e-6);
   }
+  // A fully lit wreath has the shortest windup. The palm faces out
+  // on release and the forearm stays continuous across the throw.
+  const arm=part(model,'forearm_r'), last=arm.quaternion.clone();
+  for(let frame=0;frame<=11;frame++) {
+    const t=frame/60;
+    model.pose({move:1,soul:7,time:t,phase:.875+1.91*t,charge:Math.min(1,t/.18)});
+    if(frame)assert.ok(arm.quaternion.angleTo(last)<.676);
+    last.copy(arm.quaternion);
+  }
+  assert.ok(point(model,'weapon').z>point(model,'hand_r').z+.18);
+  model.pose({soul:7,down:.62});
+  assert.ok(part(model,'kindled_1').scale.y<.01);
   dispose(model.node);
 });
 
