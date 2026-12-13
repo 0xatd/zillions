@@ -109,6 +109,33 @@ async function exercise(method) {
     assert.ok(await page.locator('.upbtn:focus').evaluate(b=>getComputedStyle(b).outlineStyle!=='none'));
     await pad(0);
   } else if (method==='keyboard') {
+    // Train the home camp from natural income so both native dialogs
+    // are available while this hero still has an unspent point.
+    await page.evaluate(()=>{
+      const a=__app,g=a.game;
+      const camp=g.plots.find(p=>p.ownerSeat===0 && p.kind==='camp_militia');
+      const advanceUntil=ready=>{
+        for (let i=0;i<4800 && !g.over && (!ready() || g.hero.dead);i++) g.update(1/30);
+        if (!ready() || g.over || g.hero.dead) throw Error('Could not prepare war orders');
+        a._consumeEvents();
+        a.ui.update(g,0,{canOrder:true,canClaim:true});
+      };
+      advanceUntil(()=>g.goldFor(0)>=g.plotOffers(camp)[0]?.cost);
+      document.querySelector('.camp-order button').click();
+      advanceUntil(()=>camp.tier>=2 && !camp.work);
+    });
+    for (const [opener,dialog] of [['.field-score button','#field-scoreboard'],['.camp-order button','#war-orders']]) {
+      await page.evaluate(selector=>document.querySelector(selector).click(),opener);
+      await page.waitForSelector(dialog+'[open]');
+      await page.keyboard.press('u');
+      await pad(2,3,15,0);
+      assert.equal(await head.getAttribute('aria-expanded'),'false');
+      assert.equal(await page.locator('#ask-ally').getAttribute('aria-pressed'),'false');
+      assert.ok(await page.locator(dialog+'[open]').isVisible());
+      await page.click(dialog+' header button');
+    }
+    await page.mouse.click(590,340);
+    await page.waitForFunction(()=>document.pointerLockElement===__app.canvas);
     await page.keyboard.press('u');
     assert.equal(await selected(),0);
     await page.keyboard.press('Escape');
