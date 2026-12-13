@@ -1566,7 +1566,8 @@ class App {
     await Promise.all([loadKitCulture(cultureId), this._loadArt({ heroes: fieldedHeroes })]);
     if (superseded()) return;
     // A seed run uses the shared match seed and does not take a reward ticket.
-    const forcedSeed = Number.isInteger(this._forcedSeed) ? this._forcedSeed >>> 0 : null;
+    const forcedSeed = Number.isInteger(practice?.seed) ? practice.seed >>> 0
+      : Number.isInteger(this._forcedSeed) ? this._forcedSeed >>> 0 : null;
     this._forcedSeed = null;
     // Solo signed-in runs fetch their ticket (and match seed) first.
     const soloTicket = !snap && !mp && mode !== 'daily' && forcedSeed == null
@@ -3086,6 +3087,18 @@ class App {
   // Solo returns drop the battlefield and rebuild the menu scene in place.
   // A live room still reloads: WebRTC seats, the lockstep inbox, and the
   // host's ready barrier are not safe to reconstruct mid-page.
+  _retryPractice() {
+    const g=this.game;
+    if (this._startLock || !g?.conquest || this._practice?.game !== g || this.netMode || this.replay || g.over) return;
+    this._releaseBattleInput();
+    this._earlyCast=null;
+    this._heroRoute?.clear();
+    // Reuse the level, participants and battle seed. Launch through the
+    // normal local reset so no cast, fog or temporary summon survives.
+    return this._launchPrepared(g.diffKey, g.hero.key, g.mode, false,
+      structuredClone(g.heroSetups), { seed:g.rngSeed });
+  }
+
   _finishPractice(browse) {
     if (this._practice?.game !== this.game || !this._practice || this.netMode || this.replay) return;
     const key = this.game.heroes[0].key;
@@ -3259,6 +3272,7 @@ class App {
     if (!this.game || this.missionIntro) return;
     if (this.mpRole === 'spectator') return;
     if (this.game.conquest && cmd.p === this.myPlayer) {
+      this._practice?.command(cmd);
       if (this._earlyCast && (['horder','hhalt','focus','dodge','cast'].includes(cmd.t)
         || (cmd.t === 'hdir' && (cmd.x || cmd.z)))) this._earlyCast = null;
       if (cmd.t === 'horder') this._heroRoute ||= new HeroRoute();
@@ -13929,7 +13943,8 @@ class App {
           this._advanceNetSim();
           simTicks = Math.max(0, this.simFrame - before);
         } else {
-          this.acc += dt * this.speed;
+          if (this._practice?.waiting) this.acc = 0;
+          else this.acc += dt * this.speed;
           let steps = 0;
           while (this.acc >= SIM_DT && steps < 10) {
             this.game.update(SIM_DT);

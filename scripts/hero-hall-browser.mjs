@@ -65,6 +65,15 @@ try {
   assert.equal(practice.key, 'kesh');
   assert.equal(practice.log, null);
   assert.ok(!practice.network);
+  const readyState=()=>page.evaluate(()=>{
+    const {game}=__app;
+    return {seed:game.rngSeed, lineup:game.heroKeys, steps:game.steps, guards:game.zombies.length,
+      spent:game.hero.skillPoints, waiting:__app._practice.waiting, log:game.inputLog};
+  });
+  const ready=await readyState();
+  assert.equal(ready.steps,0);
+  assert.equal(ready.waiting,true);
+  assert.equal(ready.guards,8);
   await shot('practice');
   await page.keyboard.press('u');
   const upgrade = page.locator('#upgradepanel .upbtn');
@@ -116,7 +125,7 @@ try {
     await page.setViewportSize({ width, height });
     await draw();
     await shot('touch-' + width);
-    for (const control of ['fill','swap','end']) {
+    for (const control of ['run','fill','swap','end']) {
       const onTop = await page.locator('#practice-' + control).evaluate(el => {
         const b = el.getBoundingClientRect();
         return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === el;
@@ -126,6 +135,15 @@ try {
   }
   await page.tap('#practice-fill');
   assert.equal(await page.evaluate(() => __app.game.hero.abilCd), 0);
+  assert.equal(await page.innerText('#practice-run'),'Retry');
+  await page.tap('#practice-run');
+  await page.waitForFunction(()=>__app._practice?.waiting&&!__app._startLock);
+  await draw();
+  assert.deepEqual(await readyState(),ready,'Retry must restore the opening');
+  await page.tap('#practice-run');
+  await page.waitForTimeout(90);
+  await draw();
+  assert.ok((await readyState()).steps>0);
   await page.tap('#practice-swap');
   await page.waitForSelector('#hero-hall[open]');
   assert.equal(await page.getAttribute('#hall-roster [aria-pressed=true]','data-hero'), 'kesh');

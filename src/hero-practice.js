@@ -37,17 +37,38 @@ export function refillPractice(hero) {
   }
 }
 
+export function startsPractice(c){
+  return ['cast','horder','dodge','focus','fieldOrder','callPost','callKeep','uorder','armyRally'].includes(c.t)
+    || (c.t === 'hdir' && !!(c.x || c.z));
+}
+
 export function mountPractice(app) {
   const { game, ui } = app;
   const root = document.createElement('aside');
   root.id = 'hero-practice';
   root.setAttribute('aria-label', 'Practice controls');
   root.innerHTML = `<strong>Practice</strong>
+    <button type="button" id="practice-run" title="Start the fight. Moving or casting also starts it.">Start</button>
     <button type="button" id="practice-fill" title="Restore health, mana, charges and cooldowns">Refill</button>
     <button type="button" id="practice-swap">Heroes</button>
     <button type="button" id="practice-end">Exit</button>`;
   const active = () => app.game === game && !app.netMode && !app.replay && !game.over && !app._startLock;
+  // The opening is live as soon as you act. The camera, ability
+  // previews and rank choices work while the opponents are waiting.
   const hero = game.heroes[0];
+  const run = root.querySelector('#practice-run');
+  let waiting = true;
+  function start(){
+    if (!waiting) return;
+    waiting=false;
+    run.textContent='Retry';
+    run.title='Restart the opening fight with fresh guards and heroes';
+  }
+  run.onclick = () => {
+    if (!active()) return;
+    if (waiting) start();
+    else app._retryPractice();
+  };
   let binds = ui._binds || loadBinds();
   let steps = drillSteps(hero.def, binds);
   let progress = { at:0 }, next;
@@ -56,6 +77,7 @@ export function mountPractice(app) {
       binds = ui._binds;
       steps = drillSteps(hero.def, binds);
     }
+    if (game.steps) start();
     progress = advanceDrill(steps, progress, hero, game.events, game.time);
     const step = steps[progress.at];
     const key = hero.dead ? null : step?.key;
@@ -64,7 +86,7 @@ export function mountPractice(app) {
       next = key && ui.root.querySelector('.spell-tile[data-spell="' + key + '"]');
       next?.setAttribute('data-practice-next', '');
     }
-    if (progress.done) ui.practiceHint = 'Combo complete · Refill to try again';
+    if (progress.done) ui.practiceHint = 'Combo complete · Retry for a fresh fight';
     else {
       const seconds = progress.at ? ' · ' + Math.max(1, Math.ceil(progress.until - game.time)) + 's' : '';
       ui.practiceHint = (progress.at + 1) + '/' + steps.length + ' · ' + step.label + ' · ' + step.hint + seconds;
@@ -79,7 +101,9 @@ export function mountPractice(app) {
   root.querySelector('#practice-swap').onclick = () => { if (active()) app._finishPractice(true); };
   root.querySelector('#practice-end').onclick = () => { if (active()) app._finishPractice(false); };
   ui.root.append(root);
-  return { game, update, dispose() {
+  return { game, update, get waiting(){ return waiting; },
+    command(c){ if(waiting && startsPractice(c)) start(); },
+    dispose() {
     root.remove();
     ui.practiceHint = '';
     next?.removeAttribute('data-practice-next');

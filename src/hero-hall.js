@@ -58,7 +58,7 @@ function hallMarkup() {
     </section>
   </div>
   <footer class="hall-footer">
-    <small id="hall-practice-note">Practice at level 4 against Casual bots. No wins or losses recorded.</small>
+    <small id="hall-practice-note">Level 4 vs Casual bots. Move or cast to begin. No results recorded.</small>
     <button type="button" id="hall-practice" aria-describedby="hall-practice-note">Practice</button>
     <button type="button" id="hall-pick"></button>
   </footer>`;
