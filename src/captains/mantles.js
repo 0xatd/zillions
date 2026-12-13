@@ -5,6 +5,7 @@ import { lock } from './faces.js';
 // at the front and rejoin a gathered tassel behind the ferrule.
 export function plait(rig, anchor, { hue, shadeColor, trim, span=.58, width=.059,
   bend=.062, count=4, tassel=true }={}) {
+  anchor.userData.drape = true;
   const { cloth, metal } = rig.paint(anchor);
   const center=t=>[bend*Math.cos(t*Math.PI), -span*t, -bend*Math.sin(t*4.12)];
   for (let j=0;j<3;j++) {

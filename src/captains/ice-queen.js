@@ -1,5 +1,5 @@
 import { figure, reach } from './rig.js';
-import { joint, shade, sides, TAU } from './sculpt.js';
+import { fabricJoint, joint, shade, sides, TAU } from './sculpt.js';
 import { gloves, gem, steel, silver } from './tailor.js';
 import { lock, face } from './faces.js';
 import { pelt, plait } from './mantles.js';
@@ -127,7 +127,7 @@ function gown(rig) {
   }
   star(chest.metal,silver,0,.368,.312,.152,.184);
   gem(chest.light,frost,0,.368,.339,.043,.068,.024,5);
-  const hem=joint(pelvis,'frozen_gown',0,.012,0);
+  const hem=fabricJoint(pelvis,'frozen_gown',0,.012,0);
   const train=paint(hem);
   const section=[
     [-.863,.536,.427,-.149,0,woad],[-.833,.556,.444,-.149,0,silver],

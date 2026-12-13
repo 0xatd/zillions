@@ -1,5 +1,5 @@
 import { figure, reach } from './rig.js';
-import { joint, shade, sides, TAU } from './sculpt.js';
+import { fabricJoint, joint, shade, sides, TAU } from './sculpt.js';
 import { face, lock } from './faces.js';
 import { gem, gloves, gold } from './tailor.js';
 import { leaf, flower, grove } from './botany.js';
@@ -109,7 +109,7 @@ function features(rig) {
     leaf(cloth,grove[i%3],[.067*Math.sin(a),.328,.072*Math.cos(a)-.03],
       [.321*Math.sin(a+.428),.192+.071*Math.cos(a),.293*Math.cos(a+.428)-.047],.084,[0,1,0]);
   }
-  const tresses=joint(head,'willow_hair',0,.046,-.169);
+  const tresses=fabricJoint(head,'willow_hair',0,.046,-.169);
   const curls=paint(tresses).cloth;
   for(let i=-3;i<=3;i++) {
     const x=i*.069;
@@ -179,7 +179,7 @@ function raiment(rig) {
     [.149,.218,.184,0,0,gold]],10,{warp(p,a){p[1]+=.038*Math.sin(a-.17);}});
   gem(chest.metal,gold,0,.063,.194,.068,.114,.038);
   gem(chest.light,livery.gem,0,.065,.222,.037,.068,.023);
-  const skirt=joint(pelvis,'leaf_skirt',0,.067,0);
+  const skirt=fabricJoint(pelvis,'leaf_skirt',0,.067,0);
   const train=paint(skirt).cloth;
   train.stack(moss,[[-.36,.384,.321,-.05],[-.147,.331,.261,-.016],[-.019,.223,.176]],12,
     {warp(p,a,i){ if(!i)p[1]+=.079*Math.cos(a)-.044*Math.cos(4*a); }});

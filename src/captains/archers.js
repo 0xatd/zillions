@@ -6,8 +6,14 @@ import { cloak, boots, gloves, sleeves, tunic, gem, boot, ink, ivory, leather, b
 
 const spruce = 0x09574a, fern = 0x21835b, pine = 0x113b3d, chartreuse = 0xbcdd58;
 
-function quiver({ body, paint }, wood, trim, fletch) {
+function quiver({ body, paint, before }, wood, trim, fletch) {
   const holder = joint(body,'quiver',-.386,.244,-.361,.17,0,.422);
+  before.push(({down})=>{
+    const slip=ease(.39,.81,down);
+    holder.position.x=-.386-.181*slip;
+    holder.position.z=-.361+.202*slip;
+    holder.rotation.x=.17-.139*slip;
+  });
   const {cloth,metal}=paint(holder);
   cloth.stack(wood,[
     [-.445,.098],[-.386,.122],[-.31,.127],[.283,.148],[.321,.17],[.403,.173],
@@ -39,6 +45,7 @@ function quiver({ body, paint }, wood, trim, fletch) {
 
 function longbow(rig, stave, trim, edge, jewel) {
   const {paint, left, right, after}=rig;
+  left.rest={x:0,y:1.381,z:-1.571,width:.846,height:.148};
   const bow=joint(left.hand,'weapon');
   const {cloth,metal,light}=paint(bow);
   cloth.stack(boot,[[-.142,.052],[.142,.052]],7);

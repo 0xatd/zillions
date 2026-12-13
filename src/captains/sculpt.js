@@ -15,7 +15,14 @@ export function joint(parent, name, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0)
   part.name = name;
   part.position.set(x, y, z);
   part.rotation.set(rx, ry, rz, 'YXZ');
+  if (parent.userData.drape) part.userData.drape = true;
   parent.add(part);
+  return part;
+}
+
+export function fabricJoint(...args) {
+  const part = joint(...args);
+  part.userData.drape = true;
   return part;
 }
 
@@ -198,11 +205,22 @@ function assemble(root, kind, parts) {
     for (const { pivot, start, end } of runs) {
       const m = matrix.multiplyMatrices(inverse, pivot.matrixWorld).elements;
       const n = norm.getNormalMatrix(matrix).elements;
+      const cloth = pivot.userData.drape;
       for (let i = start; i < end; i += 3) {
         const x = orig[i], y = orig[i + 1], z = orig[i + 2];
         xyz[i]     = m[0]*x + m[4]*y + m[8]*z + m[12];
         xyz[i + 1] = m[1]*x + m[5]*y + m[9]*z + m[13];
         xyz[i + 2] = m[2]*x + m[6]*y + m[10]*z + m[14];
+        // Let a hem gather and spread over the floor as the knees give.
+        // Apply the same contact to stitching, trim and attached ornaments.
+        if (cloth && xyz[i + 1] < .0625) {
+          const depth = .0625 - xyz[i + 1];
+          const dx = xyz[i] - m[12], dz = xyz[i + 2] - m[14];
+          const slip = Math.min(.651, depth * .71 / Math.sqrt(.045 + dx*dx + dz*dz));
+          xyz[i] += dx * slip;
+          xyz[i + 1] = .0625 / (1 + 16 * depth);
+          xyz[i + 2] += dz * slip;
+        }
         const u = dirs[i], v = dirs[i + 1], w = dirs[i + 2];
         nrm[i]     = n[0]*u + n[3]*v + n[6]*w;
         nrm[i + 1] = n[1]*u + n[4]*v + n[7]*w;
