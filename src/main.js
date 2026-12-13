@@ -136,7 +136,7 @@ import { UnitImpostors, cameraFrustum, sphereVisible, combatSilhouette } from '.
 import { cullInstances, rememberInstances } from './instance-cull.js';
 import { mountPerfHud, perfHudWanted } from './perf-hud.js';
 import { roomConnectionReadiness, roomLaunchReadiness } from './multiplayer-readiness.js';
-import { inboxForMatchStart, matchStartReady } from './multiplayer-windows.js';
+import { hostWindowCommands, inboxForMatchStart, matchStartReady } from './multiplayer-windows.js';
 import { highestUnlockedLevel, roomLevelEligibility } from './multiplayer-eligibility.js';
 import { adaptiveWindowTarget, consecutiveWindowCount, hasConsecutiveWindowBuffer, rememberWindow, stallRecovery } from './multiplayer-pacing.js';
 import { FrameGuard, recoverableRestore } from './runtime-guard.js';
@@ -6501,9 +6501,10 @@ class App {
         let bundle;
         if (this.mpRole === 'host') {
           this._startPendingSpectators();
-          bundle = [...this.outbox];
+          bundle = hostWindowCommands(w, this.outbox, this.guestCmdQueues,
+            this.game.conquest && this.game.heroSetups);
           this.outbox = [];
-          for (const q of this.guestCmdQueues) { bundle.push(...q); q.length = 0; }
+          for (const q of this.guestCmdQueues) q.length = 0;
           // Each packet repeats the last few windows: on the unordered
           // channel a late/lost packet is healed by the next one instead of
           // freezing every guest.

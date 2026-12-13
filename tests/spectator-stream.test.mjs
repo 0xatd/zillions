@@ -7,6 +7,7 @@ import {guestPlayer,fieldTeam} from '../src/briarford.js';
 import {withGuestRecording,buildShareReplay,replayShare} from '../src/share-replay.js';
 import {levelById,SIM_DT,CONQUEST_ID} from '../src/config.js';
 import {stateHash} from '../src/lockstep-hash.js';
+import {hostWindowCommands} from '../src/multiplayer-windows.js';
 import {adaptiveWindowTarget,consecutiveWindowCount,hasConsecutiveWindowBuffer,rememberWindow} from '../src/multiplayer-pacing.js';
 
 // Execute the production App methods with transport/renderer boundaries
@@ -20,7 +21,7 @@ class Peer {
  send(packet){this.sent.push(structuredClone(packet));this.deliver?.(structuredClone(packet));}
  destroy(){this.open=false;this.onClose?.();}
 }
-const deps={guestPlayer,withGuestRecording,NetSession:Peer,RoomRelay:Peer,setInterval:()=>0,SIM_DT,NET_STEP:2,NET_REDUNDANCY:4,NET_HISTORY:64,NET_SPECTATOR_BUFFER:1024,NET_PACE_SLOW:.94,NET_PACE_FAST:1.06,performance:{now:()=>clock},setTimeout:()=>0,clearTimeout:()=>{},adaptiveWindowTarget,consecutiveWindowCount,hasConsecutiveWindowBuffer,rememberWindow};
+const deps={hostWindowCommands,guestPlayer,withGuestRecording,NetSession:Peer,RoomRelay:Peer,setInterval:()=>0,SIM_DT,NET_STEP:2,NET_REDUNDANCY:4,NET_HISTORY:64,NET_SPECTATOR_BUFFER:1024,NET_PACE_SLOW:.94,NET_PACE_FAST:1.06,performance:{now:()=>clock},setTimeout:()=>0,clearTimeout:()=>{},adaptiveWindowTarget,consecutiveWindowCount,hasConsecutiveWindowBuffer,rememberWindow};
 function method(name){
  const start=source.search(new RegExp(`^  (?:async )?${name}\\(`,'m'));assert.ok(start>=0,`method ${name} exists`);
  const rest=source.slice(start+1),next=rest.search(/\n  (?:async )?[A-Za-z_]\w*\(/);
@@ -38,6 +39,33 @@ function app(role,g=game()){
 }
 function step(a,windows=1){for(let i=0;i<windows;i++){a.acc=SIM_DT*2+.000001;a._netClockLast=clock;a._advanceNetSim();}}
 async function connect(host){await host._acceptSpectator({from:'qa-watcher',name:'QA'});const p=host.onlinePending.get('qa-watcher');p.open=true;p.onOpen();return p;}
+
+test('the Conquest host sends, records and recovers the same ordered input window', () => {
+  const level = levelById(CONQUEST_ID);
+  const roster = fieldTeam(['sniper', 'sven'], 'normal', true);
+  const game = new Game(new TerrainField(level.seed, level.theme, level), 'normal',
+    roster, null, level.id, 'campaign', { rngSeed: 911 });
+  game.inputLog = [];
+  const host = app('host', game);
+  const guests = [], watchers = [];
+  host._broadcastFast = packet => guests.push(packet);
+  host._broadcastSpectators = packet => watchers.push(packet);
+  host.guestCmdQueues = [[]];
+  for (let w = 0; w < 4; w++) {
+    host.issue({ t: 'hhalt', p: 0, k: 'stop' });
+    host.guestCmdQueues[0].push({ t: 'hhalt', p: 2, k: 'hold' });
+    step(host);
+    const sent = guests[w].c;
+    assert.deepEqual(sent.map(c => c.p), w % 2 ? [2, 0] : [0, 2]);
+    assert.deepEqual(host.guestCmdQueues, [[]]);
+    assert.deepEqual(host.outbox, []);
+    assert.deepEqual(sent, watchers[w].c);
+    assert.deepEqual(sent, host._windowHistory.get(w));
+    assert.deepEqual(sent, game.inputLog.filter(([step]) => step === w * 2).map(([, cmd]) => cmd));
+    if (w) assert.deepEqual(guests[w].p.at(-1), [w - 1, guests[w - 1].c]);
+  }
+  assert.equal(replayShare(buildShareReplay(game)).status, 'verified');
+});
 
 test('Watch receives a boundary snapshot then all buffered/live command windows without a player seat',async()=>{
  const host=app('host');host.simFrame=1;const peer=await connect(host);
