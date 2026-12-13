@@ -94,6 +94,8 @@ const fieldText = {
   'Scatter Core': 'Increase attack power and speed.',
   'Deadeye Optics': 'Increase attack power and range.',
   'Kickback Charge': 'Leap back and blast the area in front of you to regain your range.',
+  'Extended Supply': 'Vanguard scouts stay in the field for an extra 3, 5 or 8 seconds.',
+  'Relay Step': 'Channel to visible open ground nearby or by a friendly Keep or post. Movement, roots and stuns interrupt Waystone.',
   'Relief Column': 'Call scouts to visible open ground. Defend holds them there. Push sends them down the lane.',
   'Fracture Rounds': 'Hits mark enemies for 6, 8 or 10 seconds. Change distance before using Faultline for a stronger burst.',
   'The Weave': 'Slip through enemies with attack-move, cutting each once. You cannot capture a post while hidden.',
