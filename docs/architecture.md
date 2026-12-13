@@ -618,6 +618,10 @@ Long Siege. `src/title-siege.js` owns the launcher and parses invites locally.
   `hostWindowCommands` alternates priority by side and between teammates
   without changing each sender's command order. Clients, reconnects,
   spectators and replays consume that stream in the recorded order.
+  In `src/lockstep-hash.js`, compare computer spell paths and brew centers
+  on the movement grid. Preserve human spell orders, timers and hit lists.
+  At release, compute Osric's distance bonus on that grid. Measure sweeps
+  from the primary target so defenders sharing its position count as hits.
 - `src/hero-attacks.js` and `src/hero-eliminations.js` share combat rules.
   `src/lane-computer.js` issues ordinary orders. Keep locations and banners
   are public. Rival targeting still requires vision. Commands, post states,
@@ -635,8 +639,10 @@ Long Siege. `src/title-siege.js` owns the launcher and parses invites locally.
   visible point on every peer. The walk budget, target and expiry live
   in the hero's spell state. A fixed point never follows an enemy.
 - `src/field-magic.js` and `src/field-audio.js` use visible events and live
-  spell state to play effects. Keep render clocks and scene objects out of
-  snapshots and hashes. `src/field-report.js` compares team contributions
+  spell state to play effects. `src/field-audio-worker.js` prepares samples
+  for public picks, then exits. The first strike can still sound if the worker
+  is unavailable. Keep render clocks and scene objects out of snapshots
+  and hashes. `src/field-report.js` compares team contributions
   at game end. Keep captures, rival hero damage, ally healing and new
   shielding in the simulation for save, replay and reconnect.
 - `loadFieldScenery` in `src/assets.js` shares bridge and rock templates
@@ -660,12 +666,15 @@ data. Use `node scripts/conquest-party-browser.mjs` for four peers and
 `node scripts/coop-e2e.mjs --conquest --transport-only` for guest rejoin.
 These use a local server by default. Set `CHROME_PATH` for a system Chromium.
 
-Run `node scripts/hero-hall-browser.mjs` for the roster and mode switch,
+Run `node scripts/hero-launch-browser.mjs` for loading, retry and scenery,
+`node scripts/hero-hall-browser.mjs` for the roster and mode switch,
 `node scripts/hero-films-browser.mjs` for on-demand playback,
 `node scripts/hero-teams-browser.mjs` for seat assignments and
 `node scripts/menu-pad-browser.mjs` for controller navigation.
 `node scripts/conquest-aim-browser.mjs` covers mouse and touch placement.
 `node scripts/hero-pad-browser.mjs` checks standard controller casts.
+`node scripts/hero-invite-browser.mjs` tests independent picks and Ready.
+`node scripts/hero-watch-browser.mjs` checks replay spell links and seeking.
 
 For paired openings use `node scripts/conquest-openings.mjs --all`.
 `node scripts/conquest-pushes.mjs sniper normal 123456 --verify` runs four
