@@ -5598,22 +5598,24 @@ class App {
       });
     }
     const players = shareRoster(lobby, this._shareSelf);
-    const sig = `${JSON.stringify(players)}:${JSON.stringify(lobby.hostSlots)}:${lobby.mode}:${lobby.level}:${lobby.difficulty}:${lobby.maxPlayers}:${this.net?.open ? 'open' : 'wait'}`;
+    const mine = lobby.seats.find((seat) => seat.id === this._shareSelf);
+    const seated = !!mine && (!this._shareSession || mine.session === this._shareSession);
+    const sig = `${seated}:${JSON.stringify(players)}:${JSON.stringify(lobby.hostSlots)}:${lobby.mode}:${lobby.level}:${lobby.difficulty}:${lobby.maxPlayers}:${this.net?.open ? 'open' : 'wait'}`;
     this._ensureGuestRelay?.();
     if (this.netMode && this.game) return;
     if (this._shareGuestShown && sig === this._shareSig) return;
     this._shareSig = sig;
-    const mine = lobby.seats.find((seat) => seat.id === this._shareSelf);
     const locked = !!mine && shareBlockers(lobby).some(seat=>seat.id===mine.id);
     if (!this._shareSeatAskedAt) this._shareSeatAskedAt = Date.now();
     if (mine) this._shareSeatAskedAt = 0;
     const waitingForSeat = !mine && Date.now() - (this._shareSeatAskedAt || Date.now()) > 8000;
     const rejoining = !!lobby.started && !this.game;
     this.ui.showShareGuest({
+      canReady: seated && !locked,
       status: locked
         ? 'This mission is still locked for you. The host can pick an earlier one.'
         : rejoining ? 'Rejoining the match…'
-        : mine ? `You're in as ${mine.name}. ${mine.ready ? 'Ready. The host starts the match.' : 'Select Ready so the host can start.'}`
+        : seated ? `You're in as ${mine.name}. ${mine.ready ? 'Ready. The host starts the match.' : 'Select Ready so the host can start.'}`
         : this._shareReach === 'reconnecting' ? "Can't reach room, reconnecting…"
         : waitingForSeat ? 'No response to the seat request yet. Retrying.'
         : 'Sending your seat request…',

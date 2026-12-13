@@ -136,6 +136,11 @@
  #ui.conquest-match #command-deck #a-face .hero-select-key {display:none}
  #ui.conquest-match #command-deck #actionbar .hud-actions button {padding-inline:0}
 }
+@media(pointer:coarse) and (min-height:501px) {
+ /* Extend Follow into the gap above the deck, leaving the spell row free. */
+ #ui.conquest-match #command-deck #camera-lock {position:relative}
+ #ui.conquest-match #command-deck #camera-lock::before {content:"";position:absolute;inset:-15px -4px -5px}
+}
 @media(max-width:760px) and (max-height:500px) {
  #ui.conquest-match:has(#overlay.hidden) #social-entry {top:104px;left:auto;right:8px}
 }

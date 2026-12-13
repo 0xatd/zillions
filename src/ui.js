@@ -5109,7 +5109,7 @@ export class UI {
     });
   }
 
-  showShareGuest({ hostSlots = null, status, players, level = 1, mode = 'campaign', difficulty = 'normal', maxPlayers = 4, ready = false, rejoining = false } = {}) {
+  showShareGuest({ hostSlots = null, status, players, canReady = false, level = 1, mode = 'campaign', difficulty = 'normal', maxPlayers = 4, ready = false, rejoining = false } = {}) {
     this._shareLive = true;
     this._clearBusy();
     this.root.querySelector('#screen-setup')?.classList.add('sharemode');
@@ -5130,6 +5130,7 @@ export class UI {
     const readyButton = mp.querySelector('#share-ready');
     if (readyButton) {
       setup?.querySelector('#match-ready-actions').append(readyButton);
+      readyButton.disabled = !canReady;
       readyButton.onclick = () => this.cb.onShareReady?.(!ready);
       if (readyFocused) readyButton.focus({ preventScroll: true });
     }
