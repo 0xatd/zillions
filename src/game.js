@@ -5293,11 +5293,14 @@ export class Game {
   // walks the same line. Pursuit ends on death, lost sight or an alliance.
   _followHeroOrder(h, baseSpeed, dt, contacts = null) {
     let tx = h.orderX, tz = h.orderZ, stop = 0.45;
+    // During Weave the ranged attack is unavailable. Pass through ordinary
+    // contacts and close to cutting distance on an explicit pursuit.
+    const weaving = this.conquest && h.weaveT > 0;
     if(h.raidSeat!=null){
       const b=raidTarget(this,this.heroes.indexOf(h),h.raidSeat,false,h.raidSite);
       if(!b){h.raidSeat=null;h.orderKind=null;h.orderX=h.orderZ=null;h.moving=false;return;}
       tx=b.cx;tz=b.cz;stop=this.heroRange(h)+b.size*(this.conquest ? .5 : .48);
-    }else if (h.orderKind === 'attack' && h.orderId == null) {
+    }else if (!weaving && h.orderKind === 'attack' && h.orderId == null) {
       const range = this.heroRange(h);
       if (this.castleRelations) {
         const p = unitSeat(this, h);
@@ -5330,7 +5333,7 @@ export class Game {
       }
       const position = contacts?.get(h) || target;
       tx = position.x; tz = position.z;
-      stop = isRivalSpellTarget(this, h, target) ? this.heroRange(h) : Math.max(1.15, this.heroRange(h) * 0.86);
+      stop = weaving ? 1 : isRivalSpellTarget(this, h, target) ? this.heroRange(h) : Math.max(1.15, this.heroRange(h) * 0.86);
     } else if (this.conquest && h.raidSeat == null) {
       // Leave the command intact for Attack reissues and save/restore.
       [tx, tz] = nearestConquestGround(this, h, tx, tz);

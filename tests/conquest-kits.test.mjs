@@ -171,3 +171,26 @@ test('Field skill casts can be issued by a guest and survive a mid-effect rejoin
     assert.equal(stateHash(copy),stateHash(g),key);
   }
 });
+
+test('Weave carries attack-move through a rival and closes to touch range on pursuit', () => {
+  for (const aimed of [false,true]) {
+    const g = field('danny'), [h,,rival] = g.heroes;
+    const dest = aimed ? { x:rival.x, z:rival.z, id:rival.id } : { x:37, z:40 };
+    g.exec({ t:'horder', k:'attack', p:0, ...dest });
+    g._updateHeroOne(h, SIM_DT);
+    assert.equal(h.moving, false, 'normally stops to shoot');
+    const start = h.x;
+    g.exec({ t:'cast', p:0, slot:0 });
+    for (let i=0; i<24; i++) g._updateHeroOne(h,SIM_DT);
+    assert.ok(h.x > start + 1.5, 'must not stop at ranged weapon distance while invisible');
+    assert.deepEqual(h.weaveHits,[rival.id]);
+    assert.equal(rival.hp,rival.maxHp-h.weaveDmg);
+    if (!aimed) assert.ok(h.x > rival.x, 'continue past the target');
+    else assert.ok(Math.hypot(h.x-rival.x,h.z-rival.z) <= 1.2);
+    const after=h.x;
+    g.castAbility(0,1,{id:rival.id});
+    g._updateHeroOne(h, SIM_DT);
+    assert.equal(h.weaveT, 0);
+    assert.equal(h.x,after,'revealing with Nightthorn restores normal ranged behavior');
+  }
+});

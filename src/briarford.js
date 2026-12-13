@@ -78,7 +78,7 @@ const fieldText = {
   'Kickback Charge': 'Leap back and blast the area in front of you to regain your range.',
   'Relief Column': 'Call scouts to visible open ground. Defend holds them there. Push sends them down the lane.',
   'Fracture Rounds': 'Hits mark enemies for 6, 8 or 10 seconds. Change distance before using Faultline for a stronger burst.',
-  'The Weave': 'Slip from sight and cut through enemies. You cannot capture a post while hidden.',
+  'The Weave': 'Slip through enemies with attack-move, cutting each once. You cannot capture a post while hidden.',
   'Last Stand': 'Raise your armor and reflect attacks. Nearby guards and soldiers turn to face you.',
   'Last Call': 'Burst a keg into the crowd. Enemies standing in the puddle stagger and slow.',
 };
