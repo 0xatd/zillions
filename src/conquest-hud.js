@@ -197,11 +197,15 @@ export function updateBanners(ui, game, seat, controlling, active = true) {
       } else if (side == null) status = controlling ? 'Hold 5s' : 'Neutral';
       else {
         const owner = !controlling ? SIDE_NAMES[side] : ours ? 'Ours' : 'Foe';
-        status = owner + ' ' + Math.ceil(site.waveT) + 's';
+        const banner = game.conquest.orders?.pending[site.id];
+        status = (banner ? 'Flag' : owner) + ' ' + Math.ceil(site.waveT) + 's';
       }
       frac = site.claimant != null ? site.progress / CAPTURE_SECONDS : side == null ? 0 : 1 - site.waveT / WAVE_SECONDS;
       action = controlling ? (calling() ? 'Call ally to ' : 'Attack-move to ') + site.name
         : site.name + (site.claimant != null ? ' · Capturing' : side != null ? ' · Next wave' : '');
+      const queued = game.conquest.orders?.pending[site.id];
+      b.classList.toggle('standard', !!queued);
+      if (queued) action += ours ? ' · Escort your standard' : ' · Rival standard incoming';
       b.classList.toggle('ordered', controlling && hero.orderX === site.x && hero.orderZ === site.z);
     } else {
       const hp = pct(game.hqFor(2 * side));

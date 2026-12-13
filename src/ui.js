@@ -2694,6 +2694,7 @@ export class UI {
 
   hideMatchChrome() {
     this.root.classList.remove('conquest-match');
+    this.conquestDeck?.field?.menu.remove();
     this.conquestDeck?.orders.remove();
     this.conquestDeck?.stats.remove();
     this.conquestDeck = null;

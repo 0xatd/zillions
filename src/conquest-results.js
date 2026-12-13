@@ -17,6 +17,9 @@ export function conquestReport(game, seat) {
     name: SIDE_NAMES[team],
     captures: game.conquest.captures[team],
     reinforcements: game.conquest.reinforcements[team],
+    standards: game.conquest.orders?.standards[team] || 0,
+    damage: Math.round(game.conquest.orders?.damage[team] || 0),
+    reserves: game.conquest.orders?.reserves[team] || 0,
     members: game.heroes.flatMap((hero, index) => {
       if (sides[index] !== team) return [];
       const difficulty = DIFFICULTY[game.computerSeats[index]];
@@ -35,6 +38,14 @@ export function conquestReport(game, seat) {
   };
 }
 
+function orderReport(team) {
+  const lines = [];
+  if (team.standards) lines.push(team.standards + (team.standards === 1 ? ' banner wave' : ' banner waves')
+    + ' dealt ' + team.damage + ' Keep damage');
+  if (team.reserves) lines.push(team.reserves + (team.reserves === 1 ? ' reserve call' : ' reserve calls'));
+  return lines.length ? '<small class="war-record">' + lines.join(' · ') + '</small>' : '';
+}
+
 export function conquestResultsHtml(game, seat, options, escape) {
   const { teams, watching, won, draw, headline, outcome } = conquestReport(game, seat);
   const { invite, rematch, career, seedRun } = watching ? {} : options;
@@ -48,6 +59,7 @@ export function conquestResultsHtml(game, seat, options, escape) {
         <tr class="conquest-side"><th colspan="4" scope="rowgroup">
           <span>${team.name}${watching ? '' : i ? ' · Rivals' : ' · Your team'}</span>
           <span>${team.captures} ${team.captures === 1 ? 'capture' : 'captures'} · ${team.reinforcements} troops from posts</span>
+          ${orderReport(team)}
         </th></tr>
         ${team.members.map(member => `<tr class="conquest-player">
           <th scope="row"><span class="hero-medallion" aria-hidden="true" style="background-position:${battleRole(member.key).position}"></span>

@@ -1,3 +1,4 @@
+import { fieldOrderBlock, FIELD_COST } from './field-orders.js';
 import { commandCastleComputer } from './castle-computer.js';
 import { abilityCooldown, heroAbility, heroAbilityUnlocked } from './hero-abilities.js';
 import { spellManaCost, spellTarget } from './hero-spells.js';
@@ -186,6 +187,26 @@ function castInLane(game, hero, difficulty, allies, nearby, order) {
   }
 }
 
+// Spend a captain's own income. A visible push warrants one reserve,
+// while a standard needs a friendly hero close enough to escort it.
+function planFieldOrder(game, seat, allies, danger, home, order) {
+  const side = seat >> 1, orders = game.conquest.orders;
+  if (!orders || game.goldFor(seat) < FIELD_COST || game.time < orders.ready[seat]) return;
+  const ready = site => !fieldOrderBlock(game,seat,site);
+  if (danger && home.hp < home.maxHp && !allies.some(u => u.conquestPost === -1)) {
+    if (ready(-1)) order({t:'fieldOrder',site:-1});
+    return;
+  }
+  // Leave a human partner time to choose the site and avoid overlapping
+  // a second banner with one already on its way.
+  if (orders.pending.some(plan => plan?.side === side)
+    || orders.waves.some(w => w.side === side && w.until > game.time)) return;
+  const posts = game.conquest.sites.filter(post => post.waveT <= 6 && ready(post.id)
+    && allies.some(u => u.hero && !(u.weaveT > 0) && distance(post,u) < 8));
+  const first = posts.sort((a,b) => a.waveT - b.waveT)[0];
+  if (first) order({t:'fieldOrder',site:first.id});
+}
+
 function commandConquestComputer(game, seat) {
   const hero = game.heroes[seat], side = seat >> 1;
   const home = game.hqFor(seat), rival = 2 - side * 2, keep = game.hqFor(rival);
@@ -197,6 +218,7 @@ function commandConquestComputer(game, seat) {
   const foes = game.units.filter(u => !u.dead && !(u.weaveT > 0) && !game.alliedUnits(hero, u) && visibleInFog(sight, u.x, u.z));
   const homeThreat = foes.some(u => Math.hypot(u.x - home.cx, u.z - home.cz) < 13);
   if (difficulty !== 'casual' || hero.level >= 3) buy(game, seat, ['camp_militia'], homeThreat);
+  if (difficulty !== 'casual') planFieldOrder(game, seat, allies, homeThreat, home, order);
   if (hero.skillPoints > 0) {
     const choice = game.heroUpgradeChoices(hero).find(item => item.rank < item.max && hero.level >= (item.requiredLevel || 1));
     if (choice) order({ t: 'heroUpgrade', key: choice.key });

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { fieldCondition } from './field-combat-art.js';
 import { bannerInk } from './conquest-hud.js';
 import { battleRole, SIDE_NAMES } from './briarford.js';
+import { ARMOR_DISTANCE, ESCORT_DISTANCE } from './field-orders.js';
 import { CAPTURE_SECONDS } from './conquest.js';
 
 const gold = 0xffc750, brass = 0xb37736, slate = 0x243243, oak = 0x73442e;
@@ -339,12 +340,60 @@ export function syncBriarford(app, t) {
   }
 }
 
+// Each commander can have a single live standard. Reuse these meshes on
+// the next purchase and let fieldArt.root own their complete lifetime.
+function movingStandard(foe) {
+  const { box, jewel, finish } = sculpt(), [cloth, shade, light] = livery(foe);
+  box(oak,0,1.46,0,.085,2.76,.085);
+  box(gold,0,2.77,0,1.45,.08,.09);
+  jewel(light,0,2.96,0,.17,.25);
+  box(shade,0,2.23,0,1.11,1.05,.08);
+  box(cloth,0,2.38,0,.94,.78,.1);
+  for (const dir of [-1,1]) {
+    box(gold,dir*.265,1.92,0,.64,.09,.11,0,0,-dir*.52);
+    box(gold,dir*.52,2.36,0,.05,.78,.12);
+  }
+  jewel(ivory,0,2.4,0,.23,.31);
+  const pole = finish(), group = new THREE.Group();
+  const aura = ring(ARMOR_DISTANCE,.11,.11), range = ring(ESCORT_DISTANCE,.055,.09);
+  range.material.color.setHex(0xffda80);
+  range.material.opacity = .48;
+  aura.material.color.setHex(light);
+  group.add(pole, aura, range);
+  return {group, pole, aura, range};
+}
+
+function showStandards(app, canSee) {
+  const {game,fieldArt:field,map} = app, team = app.myPlayer >> 1;
+  const flags = field.flags ??= new Map();
+  for (const flag of flags.values()) flag.group.visible = false;
+  if (game.over) return;
+  for (const wave of game.conquest.orders?.waves || []) {
+    if (game.time >= wave.until) continue;
+    const bearer = game.units.find(u => u.id === wave.ids[0] && !u.dead);
+    const foe = wave.side !== team;
+    if (!bearer || (foe && !canSee(bearer))) continue;
+    if (!flags.has(wave.seat)) {
+      const flag = movingStandard(foe);
+      flags.set(wave.seat, flag);
+      field.root.add(flag.group);
+    }
+    const {group, pole, aura, range} = flags.get(wave.seat);
+    group.visible = true;
+    group.position.set(bearer.x,map.groundY(bearer.x,bearer.z),bearer.z);
+    pole.rotation.y = Math.atan2(app.camera.position.x - bearer.x,app.camera.position.z - bearer.z);
+    aura.visible = wave.escorted;
+    range.visible = !foe && !wave.escorted;
+  }
+}
+
 // Short, screen-space tags live just above each visible hero. Keep these
 // separate from hit testing and drop them with the battlefield on restart.
 export function heroTags(app, canSee) {
   const field = app.fieldArt;
   if (!field) return;
   const { game, camera, map } = app;
+  showStandards(app, canSee);
   if (!field.tags) {
     field.point = new THREE.Vector3();
     field.tags = game.heroes.map((hero, seat) => {

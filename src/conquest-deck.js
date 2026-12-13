@@ -1,3 +1,4 @@
+import { updateOrderMenu } from './field-order-menu.js';
 import { formatTime } from './utils.js';
 
 // Keep commands anchored. A new wave, point or coin should never replace
@@ -43,6 +44,7 @@ export function updateConquestDeck(ui, game, seat, enabled) {
   const plot = game.plots.find(p => p.ownerSeat === seat && p.kind === 'camp_militia');
   if (!plot) return;
   const offer = game.plotOffers(plot)[0];
+  if (updateOrderMenu(ui, game, seat, enabled, plot, offer)) return;
   const action = offer?.mode === 'upgrade' ? 'Train +1 per wave' : offer?.mode === 'repair' ? 'Repair camp' : 'Rebuild camp';
   const price = offer ? ' · ' + offer.cost + ' gold' : '';
   const working = plot.work ? 'Camp · ' + Math.ceil(plot.work.left) + 's' : 'Camp · 2 troops per wave';

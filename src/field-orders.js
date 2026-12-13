@@ -5,8 +5,8 @@ export const ORDER_RECOVERY = 45;
 export const RESERVE_TIME = 20;
 export const ESCORT_DISTANCE = 7;
 export const BANNER_TIME = 24;
-const PENDING_TIME = 30;
-const ARMOR_DISTANCE = 5;
+export const PENDING_TIME = 30;
+export const ARMOR_DISTANCE = 5;
 const near = (a,b,d) => (a.x-b.x)**2 + (a.z-b.z)**2 <= d*d;
 
 // Keep every future-affecting value in the snapshotted, hashed Conquest

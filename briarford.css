@@ -314,3 +314,42 @@
 
 #ui.conquest-match [data-quick] kbd { color:#172838; background:#86ffe1; border-color:#d8fff4 }
 #ui.conquest-match [data-quick] kbd:before {content:'↯';font-weight:bold}
+
+#banners button.standard{border:1px solid #f7c56d;box-shadow:inset 0 0 12px #f7bd5733}
+.conquest-score small.war-record{display:block;clear:both;font:500 14px/1.2 Rajdhani,sans-serif;color:#dae9e3;margin-top:3px}
+#ui #field-orders {
+  box-sizing:border-box;width:min(425px,96vw);max-height:96dvh;overflow:auto;overscroll-behavior:contain;
+  margin:auto;padding:16px 18px 18px;pointer-events:auto;border:1px solid #d6b574;border-radius:8px;
+  background:linear-gradient(135deg,#1e3640,#0a1c25 80%);box-shadow:inset 0 0 0 4px #10232c,0 8px 36px #010b12ad;
+  font:500 16px/1.25 Rajdhani,sans-serif;color:#e7efeb;text-align:left;font-variant-numeric:tabular-nums
+}
+#field-orders::backdrop{background:#09151c33}
+#field-orders header,#field-orders .posts{display:flex;align-items:center;justify-content:space-between;gap:5px}
+#field-orders h2{font:600 23px/1.1 Georgia,serif;color:#ffdea1;margin:0}
+#field-orders section{border-block:1px solid #a489585e;padding:10px 0;margin:8px 0}
+#field-orders p{margin:4px 0 8px}
+#field-orders .cost{color:#f4dba9;margin-top:2px}
+#field-orders small{display:block;color:#d0e0db;font-size:14px;margin-top:5px}
+#ui #field-orders button{
+  cursor:pointer;pointer-events:auto;background:linear-gradient(#245653,#153937);color:#fff2d7;
+  padding:8px 3px;min-height:42px;border:1px solid #cdad6e;border-radius:5px;font:600 16px/1.25 Rajdhani,sans-serif;
+  letter-spacing:0;text-transform:none;box-shadow:none;text-align:center;white-space:normal
+}
+#ui #field-orders header button{background:transparent;font:24px/1 Georgia,serif;border:0;padding:3px;min-width:40px;min-height:36px}
+#ui #field-orders .posts button{flex:1;min-width:0}
+#field-orders .posts span{display:block}
+#field-orders button span{font-size:14px;color:#aff4d6}
+#ui #field-orders :is(.defend,.repair){width:100%;padding:8px 10px;text-align:left}
+#ui #field-orders .repair{margin-top:6px;text-align:center}
+#field-orders .defend span{float:right}
+#ui #field-orders button:disabled{opacity:1;background:#122731;border-color:#41575c;color:#aec2c4;cursor:default}
+#ui #field-orders button:disabled span{color:#ccd7d8}
+#ui #field-orders button:is(:hover,:focus-visible):enabled{outline:2px solid #f1d293;background:#2a6662}
+@media(max-width:395px),(max-height:450px){
+ #ui #field-orders{font-size:14px;padding:8px 10px}
+ #field-orders h2{font-size:20px}
+ #ui #field-orders button{font-size:14px;padding:5px 2px}
+ #ui #field-orders :is(span,small){font-size:12px}
+ #field-orders section{padding:4px 0;margin:4px 0}
+ #field-orders p{margin:1px 0 5px}
+}

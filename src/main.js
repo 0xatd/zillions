@@ -10586,7 +10586,7 @@ class App {
     const cv = this.canvas;
     window.addEventListener('keydown', (e) => {
       queueMicrotask(() => this.pointerLock?.sync());
-      if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open], #a-join-dialog[open]')) return;
+      if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open], #a-join-dialog[open], #field-orders[open]')) return;
       const k = bindKey(e);
       if (e.repeat) {
         const typing = e.target && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable);
@@ -12555,6 +12555,11 @@ class App {
           const post = g.conquest.sites[e.site];
           this._spawnAbilityRing(e.x, e.z, { color: ours ? 0x6bffe1 : 0xff7186, radius: 1, to: post.radius,
             width: captured ? .36 : .14, life: captured ? .95 : .52, opacity: captured ? .96 : .5 });
+          if (e.banner) {
+            this.ui.conquestNews = { until: g.time + 3.5, game:g,
+              text: post.name + (ours ? ' · Stay near the standard for armor.' : ' · Rival standard approaching. Focus the bearer.') };
+            this.audio.bannerCall(ours);
+          }
           if (captured) {
             this.ui.conquestNews = { until: g.time + 2.8, game: g,
               text: post.name + (ours ? ' won · +' + e.count + ' troops marching' : ' lost · Enemy troops on the march') };
