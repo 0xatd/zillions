@@ -87,7 +87,7 @@ export function figure(key, foe, shape = {}) {
 
 function motion({ time = 0, phase = time * 1.78, move = 0, charge = 0, recovery = 0,
   cast = 0, hit = 0, down = 0, skill = '', bank = 0, reduced = false, channel = 0,
-  heat = 0, threads = 0, sharp = false, sightUp = 0, shroud = 0, ambush = false, soul = 0 } = {}) {
+  heat = 0, threads = 0, sharp = false, sightUp = 0, shroud = 0, ambush = false, soul = 0, essence = 0 } = {}) {
   const motion = reduced ? .29 : 1;
   const life = 1 - ease(0, .6, down);
   const step = move * life * (reduced ? .56 : 1);
@@ -106,7 +106,7 @@ function motion({ time = 0, phase = time * 1.78, move = 0, charge = 0, recovery 
   const wind = ease(0, .56, charge) * (1 - approach) * weight;
   const strike = (approach + ease(.04, .85, recovery)) * weight;
   return { time, phase, step, walk, breath, hurt, bank: bank * motion, skill, cast, spell, surge, recovery,
-    motion, reduced, draw, hold, loose, wind, strike, down, channel: channel * weight, heat, threads, sharp, sightUp, shroud, ambush, soul };
+    motion, reduced, draw, hold, loose, wind, strike, down, channel: channel * weight, heat, threads, sharp, sightUp, shroud, ambush, soul, essence };
 }
 
 function stance({ body, pelvis, head, build, pair }, q) {

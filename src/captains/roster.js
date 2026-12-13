@@ -12,6 +12,7 @@ import { cavalier } from './cavalier.js';
 import { weaver } from './weaver.js';
 import { hart } from './hart.js';
 import { ember } from './ember.js';
+import { willow } from './willow.js';
 
 export const captains = {
   sniper: ranger,
@@ -28,4 +29,5 @@ export const captains = {
   danny: weaver,
   tynor: hart,
   lina: ember,
+  nightshed: willow,
 };
