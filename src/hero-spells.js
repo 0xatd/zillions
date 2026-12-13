@@ -402,7 +402,7 @@ export function updateSpells(g,h,dt,impacts=null) {
         g._deployRelaySquad(h, e);
         g.emit({ type: 'summon', ...spellSource(h, e), x: e.x, z: e.z, count: e.count });
       } else {
-        g.emit({ type: 'mend', ...spellSource(h, e), x: h.x, z: h.z, radius: e.radius, color: e.color });
+        g.emit({ type: 'mend', ...spellSource(h, e), arrival: false, x: h.x, z: h.z, radius: e.radius, color: e.color });
         h.x = e.x;
         h.z = e.z;
         h.raidSeat = null;
@@ -410,7 +410,7 @@ export function updateSpells(g,h,dt,impacts=null) {
         h.focusId = null;
         h.target = h.targetNest = null;
         h.moving = false;
-        g.emit({ type: 'mend', ...spellSource(h, e), x: h.x, z: h.z, radius: e.radius, color: e.color });
+        g.emit({ type: 'mend', ...spellSource(h, e), arrival: true, x: h.x, z: h.z, radius: e.radius, color: e.color });
       }
     } else if(e.kind==='ward') {
       const duration=Math.min(activeDt,e.t);e.t-=duration;

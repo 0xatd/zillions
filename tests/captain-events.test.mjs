@@ -121,3 +121,12 @@ test('Counter Helix waits for the deferred damage and a fully absorbed counter s
     assert.equal(strikes(g, 'counter_helix').length, shielded ? 0 : 1);
   }
 });
+
+test('Waystone identifies departure and arrival at their actual coordinates', () => {
+  const game = arena('draco');
+  game.exec({ t:'cast', p:0, slot:2, x:33, z:40 });
+  updateSpells(game, game.hero, 2);
+  const pulses = game.events.filter(e => e.type === 'mend' && e.abilityKey === 'relay_step');
+  assert.deepEqual(pulses.map(e => [e.arrival, e.heroId, e.slot, e.x, e.z]),
+    [[false, game.hero.id, 2, 30, 40], [true, game.hero.id, 2, 33, 40]]);
+});
