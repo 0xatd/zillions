@@ -135,23 +135,32 @@ function stance({ body, pelvis, head, build, pair }, q) {
 
 function poseLimbs({ body, head, pelvis, build, pair }, q) {
   if (q.down) {
-    const knee = ease(.05, .57, q.down);
-    const fall = ease(.36, .91, q.down);
-    const drop = build.hip - .46 * knee - (build.hip - .765) * fall;
-    pelvis.position.set(.04 * knee, drop, -.13 * knee);
-    pelvis.rotation.set(-.6 * fall, 0, .145 * knee);
+    // The knees give first. Turn the grips on the way down so long props
+    // can settle beside the body before its weight reaches the shoulder.
+    const knee = ease(.06, .51, q.down);
+    const open = ease(.19, .59, q.down);
+    const fall = ease(.41, .843, q.down);
+    const bounce = ease(.804, .9, q.down) * ease(1, .9, q.down);
+    const seat = build.seat ?? .381;
+    const drop = mix(build.hip - .321 * knee, seat, fall) + .056 * bounce;
+    pelvis.position.set(.046 * knee, drop, -.12 * knee - .023 * fall);
+    pelvis.rotation.set(-.571 * knee - 1.083 * fall, 0, .041 * knee);
     body.position.copy(pelvis.position);
-    body.rotation.set(.26 * knee - 1.71 * fall - .16 * Math.sin(3 * Math.PI * q.down), -.18 * knee, .22 * fall);
-    head.rotation.x = .33 * knee - .51 * fall;
-    head.rotation.y = -.47 * fall;
-    for (const { s, foot, hand } of pair) {
-      foot.position.z += knee * (s > 0 ? .36 : .18) + fall * (s > 0 ? .12 : .39);
-      foot.rotation.x = -.75 * fall;
-      hand.position.x = mix(hand.position.x, s * .86, fall);
-      hand.position.y = mix(hand.position.y, .14, knee * .48 + fall * .52);
-      hand.position.z = mix(hand.position.z, -.52, fall);
-      hand.rotation.set(mix(hand.rotation.x, -1.47, fall),
-        mix(hand.rotation.y, -.35 * s, fall), mix(hand.rotation.z, 0, fall));
+    body.rotation.set(.229 * knee - 1.727 * fall - .139 * Math.sin(3 * Math.PI * q.down) * (1-fall)
+      + .086 * bounce, -.126 * knee, .122 * fall);
+    head.rotation.x = .366 * knee - .208 * fall;
+    head.rotation.y = -.422 * fall;
+    for (const { s, foot, hand, elbow, rest } of pair) {
+      foot.position.z += knee * (s > 0 ? .224 : .116) + fall * (s > 0 ? .135 : .459);
+      foot.position.y += .059 * fall;
+      foot.rotation.x = -.52 * fall;
+      const t = .213 * knee + .787 * fall;
+      hand.position.x = mix(hand.position.x, s * (rest?.width ?? .883), open);
+      hand.position.y = mix(hand.position.y, rest?.height ?? .172, t) + .059 * bounce;
+      hand.position.z = mix(hand.position.z, rest?.depth ?? -.523, fall);
+      hand.rotation.set(mix(hand.rotation.x, rest?.x ?? -1.549, open),
+        mix(hand.rotation.y, rest?.y ?? -.37 * s, open), mix(hand.rotation.z, rest?.z ?? 0, open));
+      elbow.y = mix(elbow.y, .112, fall);
     }
   }
   for (const limb of pair) {

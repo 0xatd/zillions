@@ -1,4 +1,4 @@
-import { joint, shade, sides, TAU } from './sculpt.js';
+import { fabricJoint, joint, shade, sides, TAU } from './sculpt.js';
 import { figure, reach } from './rig.js';
 import { face, lock } from './faces.js';
 import { gem, boots, gloves, sleeves, cloak, tunic, gold, brass, sun, slate } from './tailor.js';
@@ -21,7 +21,7 @@ function mane(rig) {
       [x,.312,-.01,.057],[x*.845,.281,-.162,.049],[x*.95,.207,-.264,.008],
     ]);
   }
-  const wind=joint(head,'mane',0,.048,-.216);
+  const wind=fabricJoint(head,'mane',0,.048,-.216);
   const locks=paint(wind).cloth;
   for(let i=-3;i<=3;i++) {
     const x=i*.071;
@@ -95,6 +95,7 @@ function diadem({head,paint}) {
 }
 
 function standard({right,paint,before,livery}) {
+  right.rest={x:-1.585,y:.346,z:0,height:.193};
   const staff=joint(right.hand,'weapon');
   staff.scale.y=.927;
   const {cloth,metal,light}=paint(staff);
@@ -140,7 +141,7 @@ function standard({right,paint,before,livery}) {
   before.push(({time,walk,step,draw,strike,spell,motion,down})=>{
     clothHinge.rotation.set(.036*walk,.039*Math.sin(time*4)*motion-.46*step-.22*draw-.21*strike,
       .083*Math.sin(time*3.3)*motion-.12*walk-.25*spell);
-    clothHinge.rotation.y -= down*1.32;
+    clothHinge.rotation.y *= 1-down;
     socket.position.z=.031*(strike+spell);
   });
 }

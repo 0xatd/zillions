@@ -1,4 +1,4 @@
-import { joint, shade, sides, mix } from './sculpt.js';
+import { fabricJoint, shade, sides, mix } from './sculpt.js';
 
 export const gold = 0xf2b64e, brass = 0xab6133, sun = 0xffec9b;
 export const steel = 0x9ebacb, silver = 0xe3f3ff, slate = 0x273247;
@@ -138,7 +138,7 @@ export function tunic({ body, paint, pelvis }, {
 export function cloak({ body, paint, before, build }, {
   fabric, border = gold, width = .51, length = 1.179, lift = 0, split = .051, ornament,
 }) {
-  const mantle = joint(body,'mantle',0,build.shoulder+.041,-.139);
+  const mantle = fabricJoint(body,'mantle',0,build.shoulder+.041,-.139);
   const { cloth, metal } = paint(mantle);
   const zAt = (u, t) => -.123 - t*.334 + u*u*.19 + Math.cos(3*Math.PI*u)*(.047 - t*.012);
   const hem = (u,t) => -length*t + (Math.abs(u)**3 * .184 + split*Math.cos(3*Math.PI*u)) * t*t;

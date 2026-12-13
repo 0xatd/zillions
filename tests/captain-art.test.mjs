@@ -125,3 +125,20 @@ test('Rowan spreads the boughs, Iska raises a blizzard and casts from moving ice
   assert.ok(floe.scale.x < .01);
   dispose(queen.node);
 });
+
+test('Capes gather at the floor and long grips settle beside a falling captain', () => {
+  for (const key of roster) {
+    const actor=briarfordUnit({hero:true,key});
+    const surfaces=actor.node.children.filter(o=>o.isMesh);
+    for (const down of [.27,.49,.58,.66,.79,.84,1]) {
+      actor.pose({down,time:2.42});
+      let low=Infinity;
+      for (const mesh of surfaces) {
+        const vertex=mesh.geometry.attributes.position.array;
+        for (let i=1;i<vertex.length;i+=3) low=Math.min(low,vertex[i]);
+      }
+      assert.ok(low>-.046,key+' sinks below ground at '+down+' by '+(-low));
+    }
+    dispose(actor.node);
+  }
+});

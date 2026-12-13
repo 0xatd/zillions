@@ -1,5 +1,5 @@
 import { figure, reach } from './rig.js';
-import { joint, shade, sides } from './sculpt.js';
+import { fabricJoint, shade, sides } from './sculpt.js';
 import { boots, cloak, gem, gloves, sleeves, tunic, gold, brass, sun, silver, slate, ink } from './tailor.js';
 import { spaulders, collar, tabard } from './regalia.js';
 import { courtBlade, leafShield, greaves, tassets } from './armory.js';
@@ -8,7 +8,7 @@ const pearl=0xabc5d9, metalBlue=0x6280a4, iron=0x374d71;
 const teal=0x00899b, sea=0x0dd5ce, tide=0x124164;
 
 function plumage({ head,paint,before }) {
-  const plume=joint(head,'plume',0,.277,-.034);
+  const plume=fabricJoint(head,'plume',0,.277,-.034);
   plume.scale.set(1.079,.93,.89);
   const {metal}=paint(head);
   metal.stack(gold,[

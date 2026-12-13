@@ -1,4 +1,4 @@
-import { joint, shade, sides, TAU } from './sculpt.js';
+import { fabricJoint, joint, shade, sides, TAU } from './sculpt.js';
 import { figure, reach } from './rig.js';
 import { face } from './faces.js';
 import { boots, gloves, tunic, gem, gold, sun, ink } from './tailor.js';
@@ -41,7 +41,7 @@ function curls({head,paint}) {
 }
 
 function observatoryHat({head,paint,before}) {
-  const hat=joint(head,'hat',0,.171,-.035);
+  const hat=fabricJoint(head,'hat',0,.171,-.035);
   const {cloth,metal,light}=paint(hat);
   hat.scale.y=.844;
   const brim = [
@@ -153,7 +153,7 @@ function robes(rig) {
 }
 
 function stole({body,paint,before,livery}) {
-  const stole=joint(body,'star_chart',0,.526,-.201);
+  const stole=fabricJoint(body,'star_chart',0,.526,-.201);
   const {cloth,metal}=paint(stole);
   const row=(t,w,z,c)=>[-1,-.84,-.45,0,.45,.84,1].map(x=>[
     w*x,-t+Math.abs(x)*t*.163,z+.052*x*x,

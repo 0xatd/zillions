@@ -1,4 +1,4 @@
-import { joint, shade, TAU, sides } from './sculpt.js';
+import { fabricJoint, joint, shade, TAU, sides } from './sculpt.js';
 import { gold, brass, sun, slate, ivory, ink } from './tailor.js';
 
 // Heraldic sun, viewed in the XY plane. The inset ring and rays are
@@ -23,7 +23,7 @@ export function sunburst(layer, x, y, z, r, { count=8, edge=gold, core=sun, angl
 export function coatTails({ paint, pelvis, before }, {
   hue, trim = gold, width = .455, length = .679, lining = ink, gap = .72, folds = 5,
 }) {
-  const back = joint(pelvis,'coat_train',0,.06,-.038);
+  const back = fabricJoint(pelvis,'coat_train',0,.06,-.038);
   const {cloth,metal} = paint(back);
   const sweep = (p,a,i) => {
     const t = 1-i*.11;
@@ -55,7 +55,7 @@ export function coatTails({ paint, pelvis, before }, {
 export function tabard({ paint, pelvis, before }, {
   panel = slate, edge = gold, width = .139, length = .55, emblem, offset = 0,
 }) {
-  const flap = joint(pelvis,'tabard',0,0,.239);
+  const flap = fabricJoint(pelvis,'tabard',0,0,.239);
   const layers = paint(flap);
   const row = (t,w,d,c) => [-1,-.81,0,.81,1].map(u=>[
     width*u*w, -t*length + Math.abs(u)*t*.089,
