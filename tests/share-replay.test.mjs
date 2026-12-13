@@ -228,3 +228,34 @@ test('a grouped construction order validates and reproduces its lockstep hash', 
   assert.equal(verified.status, 'verified');
   assert.equal(verified.hash, stateHash(game));
 });
+
+test('a field recording taken on the same tick as the last orders applies them once, even after seeking', () => {
+  const level = levelById(CONQUEST_ID);
+  const map = new TerrainField(level.seed,level.theme,level);
+  const leaders = ['iska','john','vesper','torren'].map((k,i) =>
+    ({ k, team:i >> 1, ...(i ? {computer:i === 1 ? 'normal' : 'brutal'} : {}) }));
+  const game = new Game(map,'brutal',leaders,null,CONQUEST_ID,'campaign',{rngSeed:33});
+  game.inputLog = [];
+  while (game.steps < 50) game.update(SIM_DT);
+  const before = stateHash(game);
+  game.exec({ t:'horder',p:0,k:'move',x:42,z:42 });
+  game.exec({ t:'horder',p:0,k:'move',x:45,z:40,queue:true });
+  const replay = buildShareReplay(game);
+  assert.equal(replay.frames,50);
+  assert.notEqual(before,replay.hash);
+  assert.deepEqual(replay.log.map(([step])=>step),[50,50]);
+  const run = openReplay(replay);
+  const seek = (n,maxSteps) => playReplayTo(run,n,{snapEvery:5,maxSteps});
+  seek(50,49);
+  assert.equal(run.step,49);
+  assert.equal(run.cursor,0);
+  for (const target of [50,50,10,50,12,50]) {
+    seek(target);
+    assert.equal(run.step,target);
+    if (target === 50) {
+      assert.equal(run.cursor,2);
+      assert.equal(stateHash(run.game),replay.hash);
+    } else assert.equal(run.cursor,0);
+  }
+  assert.equal(replayShare(replay).status,'verified');
+});
