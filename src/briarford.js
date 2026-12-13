@@ -71,7 +71,14 @@ export function guestPlayer(index, field) {
 }
 
 // Keep ability keys, ranks and cooldowns intact for saves and command playback.
-const captains = { lina:'Mira', sven:'Aldren', axe:'Brann' };
+// The legacy modes and Briarford share command keys. Resolve names only
+// when the title, room, battle or report has chosen the fantasy roster.
+const captains = {
+  sniper:'Fen', alexander:'Osric', tynor:'Lorn', turtle:'Pell',
+  scott:'Cairn', danny:'Nix', tiger:'Zarek', nightshed:'Sivra',
+  draco:'Halvar', aaron:'Eamon', john:'Hobb', lina:'Mira',
+  sven:'Aldren', axe:'Brann',
+};
 export function bannerName(hero) { return captains[hero.key] || hero.name; }
 const names = {
   'Dragon Slave': 'Wildfire', 'Light Strike Array': 'Sun Seal',
@@ -80,6 +87,7 @@ const names = {
   'Culling Blade': 'Final Toll', 'Counter Helix': 'Reversal',
   'Storm Hammer': 'Thunderclap', 'Warcry': 'Stand Fast',
   "God's Strength": 'Lionheart', 'Great Cleave': 'Broad Sweep',
+  'Ghost Motor': 'Ghost Step', 'Reactive Plating': 'Layered Shell',
   'Scatter Core': 'Heavy Swing', 'Deadeye Optics': 'Keen Eye',
   'Microdrone Field': 'Thorn Rain', 'Rail Lance': 'Hawkeye',
   'Concussive Shells': 'Stagger', 'Longglass': 'Far Sight',
@@ -91,6 +99,7 @@ const names = {
 };
 const fieldText = {
   'Gravity Hammer': 'Smash the ground around you. The blow stuns rivals and hits guards especially hard.',
+  'Ghost Motor': 'Move and attack faster.',
   'Scatter Core': 'Increase attack power and speed.',
   'Deadeye Optics': 'Increase attack power and range.',
   'Kickback Charge': 'Leap back and blast the area in front of you to regain your range.',

@@ -110,7 +110,7 @@ try {
   await shot(host, 'loss');
   await host.click('#b-restart');
   await title(host);
-  assert.match(await host.locator('#a-career').innerText(), /Tynor.*1 of 2 won/);
+  assert.match(await host.locator('#a-career').innerText(), /Lorn.*1 of 2 won/);
   await shot(host, 'title');
   await host.selectOption('#a-hero', 'draco');
   assert.equal(await host.locator('#a-career').count(), 0);

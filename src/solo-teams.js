@@ -5,15 +5,15 @@ import { stories } from './hero-stories.js';
 // account power, extra seats or human players to a solo game.
 export const clashes = [
   ['The broken bridge', ['sniper','turtle','sven','danny'],
-    'Hold the crossing behind Turtle. Save Windstep for the instant Daniel reappears.'],
+    'Hold the crossing behind Pell. Save Windstep for the instant Nix reappears.'],
   ['The last orchard', ['rowan','corvin','kesh','vesper'],
     'Grow thorns inside the circle. Burst the patch under Kesh when Corvin dives in.'],
   ['Ice on the ford', ['iska','torren','alexander','john'],
-    'Chill Alexander before Torren charges. Freeze him again before he can Vault away.'],
+    'Chill Osric before Torren charges. Freeze him again before he can Vault away.'],
   ['Oath of the ridge', ['axe','aaron','tynor','lina'],
     'Pull both enemies close to trigger Reversal. Turn toward Mira before she can cast again.'],
   ['The missing banner', ['nightshed','draco','tiger','scott'],
-    'Split up when Tiger gathers a crowd. Heal Draco’s scouts with Soulbloom to hold the post.'],
+    'Split up when Zarek gathers a crowd. Heal Halvar’s scouts with Soulbloom to hold the post.'],
 ];
 
 export function swapSeat(keys, position, pick) {

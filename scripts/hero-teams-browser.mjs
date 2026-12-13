@@ -57,7 +57,7 @@ try {
   await page.waitForFunction(()=>window.__app?.game?.conquest&&__app.game.steps>2&&!__app._loadingZoom&&!__app._startLock);
   await tap('#banners [data-post="2"]');
   await page.waitForSelector('#join-march:visible');
-  assert.equal(await page.textContent('#join-march'),'Call John to South Ford');
+  assert.equal(await page.textContent('#join-march'),'Call Hobb to South Ford');
   await tap('#join-march');
   await page.waitForFunction(()=>__app.game.conquest.pings[0]?.site===2 && __app.ui.banners.join.hidden);
   assert.equal(await page.evaluate(()=>__app.game.inputLog.filter(([,c])=>c.t==='horder').length),1);

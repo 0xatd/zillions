@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { startReviewServer } from './playability-static-server.mjs';
+import { bannerName } from '../src/briarford.js';
 import { HEROES } from '../src/config.js';
 
 const server = await startReviewServer();
@@ -22,6 +23,16 @@ try {
   await page.waitForSelector('#a-conquest');
   await page.evaluate(() => document.fonts.ready);
   const initial = await page.inputValue('#a-hero');
+  const options = () => page.locator('#a-hero option').evaluateAll(rows =>
+    Object.fromEntries(rows.map(row => [row.value,row.textContent])));
+  const titles = name => Object.fromEntries(Object.entries(HEROES).map(([k,h]) => [k,name(h)]));
+  assert.deepEqual(await options(), titles(bannerName));
+  await page.click('#a-classic');
+  assert.deepEqual(await options(), titles(h => h.name));
+  assert.equal(await page.inputValue('#a-hero'), initial);
+  await page.click('#a-front');
+  assert.deepEqual(await options(), titles(bannerName));
+  assert.equal(await page.inputValue('#a-hero'), initial);
   const memories = () => page.evaluate(() => Object.entries(localStorage).filter(([key]) => /career|save|replay/.test(key)));
   const before = await memories();
   await page.click('#a-roster');
@@ -34,6 +45,7 @@ try {
     assert.equal(await page.locator('#hall-spells button').count(), 4);
     const portrait = page.locator('#hall-roster button[aria-pressed=true]');
     assert.equal(await portrait.getAttribute('data-hero'), key);
+    assert.equal(await page.textContent('#hall-name'),bannerName(HEROES[key]));
     assert.ok(await page.textContent('#hall-text'));
     assert.equal(await page.locator('#hall-stage canvas').count(), 1);
   }

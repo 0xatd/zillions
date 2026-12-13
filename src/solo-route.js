@@ -4,23 +4,23 @@ function shortName(map) {
   return map.name.replace(/^(Trial of the |Iron Rain — |Lane Test — )/, '');
 }
 
-// A Trial uses the original kit. Six heroes change abilities in Briarford,
-// and three fight under another name. Teach the move that carries across.
+// A Trial uses its own roster. Pair each familiar move with the captain
+// who can use the same tactic on the Briarford field.
 const trialTips = {
-  scott: 'Scott swings Gravity Hammer up close. Leap with Stonebound before Earthfall.',
-  alexander: 'Stagger a foe with Trueflight. Alexander’s Kickback Charge becomes Vault.',
-  danny: 'Walk through foes with Daniel’s Weave. Nightthorn ends stealth.',
-  turtle: 'Draw attacks with Turtle’s Last Stand. Bastion gives nearby allies armor.',
-  john: 'Slow a crowd with John’s Last Call. Hearthmist heals allies in its circle.',
-  tiger: 'Slow foes in Tiger’s Dread Well, then stun them with Stillpoint.',
-  aaron: 'Call Aaron’s Astral Sentinel. Stay close to heal it with Mending Pulse.',
+  scott: 'Scott swings Gravity Hammer up close. Cairn can leap in with Stonebound before Earthfall.',
+  alexander: 'Stagger a foe with Alexander’s Trueflight. Osric can follow it with Vault.',
+  danny: 'Walk through foes with Daniel’s Weave. Nix can break cover with Nightthorn.',
+  turtle: 'Draw attacks with Turtle’s Last Stand. Pell can rush to a friend with Bastion.',
+  john: 'Slow a crowd with John’s Last Call. Hobb can heal allies in Hearthmist.',
+  tiger: 'Trap foes in Tiger’s Dread Well. Zarek can hold them there with Stillpoint.',
+  aaron: 'Call Aaron’s Astral Sentinel. Eamon can heal his sentinel with Mending Pulse.',
   lina: 'Line up a crowd for Lina’s Dragon Slave. Mira does it with Wildfire.',
-  sniper: 'Rykus slows groups with Microdrone Field. Windstep replaces Longglass.',
+  sniper: 'Rykus slows groups with Microdrone Field. Fen can follow Thorn Rain with Windstep.',
   axe: 'Axe draws foes with Berserker’s Call. Brann uses Challenge.',
   sven: 'Stun a group with Sven’s Storm Hammer. Aldren uses Thunderclap.',
-  tynor: 'Mark enemies with Tynor’s shots. Change range before casting Faultline.',
-  nightshed: 'Detonate venom with Nightshed’s Faultline. Soulbloom replaces Compression Well.',
-  draco: 'Heal allies in Draco’s Relay Field. Look for War Banner in Briarford.',
+  tynor: 'Mark enemies with Tynor’s shots. Lorn also rewards a change of range before Faultline.',
+  nightshed: 'Burst venom with Nightshed’s Faultline. Sivra can spend essence on Soulbloom to heal.',
+  draco: 'Heal allies in Draco’s Relay Field. Halvar can do the same with War Banner.',
   rowan: 'Plant Rowan’s Thorn Seed where the horde will stop. Grow it with basic hits before Wild Bloom.',
   iska: 'Send Iska’s Rime Lance down the corridor. Freeze chilled targets with Ice Break.',
   corvin: 'Pass through a crowd with Corvin’s Raven Step. Land a hit before Wing Recall takes you back.',

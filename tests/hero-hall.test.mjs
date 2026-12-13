@@ -1,8 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HEROES } from '../src/config.js';
-import { bannerHero, battleRole, wilds } from '../src/briarford.js';
+import { bannerHero, bannerName, battleRole, wilds } from '../src/briarford.js';
 import { hallSpells } from '../src/hero-hall.js';
+import { trialPractice } from '../src/solo-route.js';
+import { films } from '../src/hero-films.js';
+import { clashes } from '../src/solo-teams.js';
 import { roles, stories } from '../src/hero-stories.js';
 import { spellCounter } from '../src/spell-counters.js';
 import { applyUnitBuff } from '../src/combat-buffs.js';
@@ -113,4 +116,24 @@ test('nameplates tuck close to a crowded top edge instead of covering the post c
       assert.ok(Math.abs(a.px-b.px)>=a.half+b.half || a.py-a.height>=b.py || b.py-b.height>=a.py);
     }
   }
+});
+
+test('each returning key has a distinct Briarford identity and keeps its original Trial', () => {
+  const legacy = Object.values(HEROES).filter(h => !wilds.includes(h.key));
+  const oldNames = new Set(legacy.map(h => h.name.split(' ')[0]));
+  const names = Object.values(HEROES).map(bannerName);
+  assert.equal(legacy.length,14);
+  assert.equal(new Set(names).size,20);
+  for (const h of Object.values(HEROES)) {
+    const name = bannerName(h), field = bannerHero(h);
+    assert.ok(!oldNames.has(name), name);
+    assert.equal(field.key,h.key);
+    assert.equal(field.name,name);
+    assert.ok(stories[h.key].story.includes(name),name);
+    assert.ok(trialPractice(h.key).includes(h.name.split(' ')[0]), h.name);
+    assert.ok(trialPractice(h.key).includes(name), name);
+    if (films[h.key]) assert.ok(films[h.key].includes(name),name);
+  }
+  const fieldCopy = JSON.stringify([stories,films,clashes.map(row => row[2])]);
+  for (const old of oldNames) assert.doesNotMatch(fieldCopy, new RegExp('\\b'+old+'\\b'));
 });

@@ -9,7 +9,7 @@ The computer fills empty seats. Everyone starts at level one with the same
 resources. No account or campaign progress is required.
 
 1. Choose **Crossroads** to attack along the central road. Right-click a
-   visible rival to focus them. With Rykus, press **Q** and choose where
+   visible rival to focus them. With Fen, press **Q** and choose where
    Thorn Rain should land. Use **Space** to center the camera on your hero.
 2. Clear the guards and keep a friendly hero in the circle for five seconds.
    A rival inside the circle interrupts the capture. You get three soldiers

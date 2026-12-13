@@ -5500,7 +5500,8 @@ export class UI {
     if (roomHeading) roomHeading.textContent = roomMapName(level || 1, mode);
     const host = players.find((p) => p.host);
     const self = players.find((p) => p.you);
-    const hostHero = HEROES[typeof host?.hero === 'object' ? host.hero.k : host?.hero];
+    const hostHero = HEROES[typeof host?.hero === 'object' ? host.hero?.k : host?.hero];
+    const hostFallback = conquest && hostHero ? bannerName(hostHero) : hostHero?.name;
     const safeCode = String(code || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12);
     const option = (value, label, selection) => `<option value="${value}" ${selection === value ? 'selected' : ''}>${label}</option>`;
     const lineup = conquest ? fieldTeam(players.map(p => ({ k: typeof p.hero === 'object' ? p.hero?.k : p.hero })), difficulty, paired) : null;
@@ -5593,7 +5594,7 @@ export class UI {
         const siegeBot = sides && bot;
         const compact = siegeBot && editable;
         const name = paired ? (seat === 3 ? 'Waiting for opponent' : escapeHtml(bannerHero(HEROES[lineup[seat - 1].k]).name) + ' · ' + escapeHtml(difficultyDef.label) + ' bot')
-          : bot ? `${siegeBot ? side + ' bot' : 'Computer'} · ${escapeHtml(HEROES[configured.hero].name)}`
+          : bot ? `${siegeBot ? side + ' bot' : 'Computer'} · ${escapeHtml(conquest ? bannerName(HEROES[configured.hero]) : HEROES[configured.hero].name)}`
           : type === 'closed' ? 'Closed' : conquest ? 'Open · ' + escapeHtml(bannerHero(HEROES[lineup[seat - 1].k]).name) + ' bot' : 'Open seat';
         const role = siegeBot ? '' : levelDef.laneDuel ? 'Rival · ' : 'Ally · ';
         slots.push(`
@@ -5619,7 +5620,7 @@ export class UI {
         <div>
           <span class="roomeyebrow">Host's game setup${safeCode ? ` · ${safeCode}` : ''}</span>
           <b>${escapeHtml(levelDef.name.startsWith(modeCopy + ' —') ? levelDef.name : `${levelDef.name} · ${modeCopy}`)}</b>
-          <span class="roomsettings">${difficultyDef.label} · ${escapeHtml(host?.name || hostHero?.name || 'Host')} · ${commanders}/${maxPlayers} commanders</span>
+          <span class="roomsettings">${difficultyDef.label} · ${escapeHtml(host?.name || hostFallback || 'Host')} · ${commanders}/${maxPlayers} commanders</span>
           <small>${launchCopy}</small>
         </div>
       </div>`}

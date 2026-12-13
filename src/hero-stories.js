@@ -5,19 +5,19 @@ export const roles = ['Frontline', 'Skirmish', 'Ranged', 'Magic', 'Support'];
 export const stories = {
   sniper: {
     group: 'Ranged', difficulty: 1,
-    story: 'Rykus guided the last wagon across South Ford on the night the bridge broke. He still walks the river at dawn, tying green ribbons to the branches where a child can safely cross.',
+    story: 'Fen guided the last wagon across South Ford on the night the bridge broke. He still walks the river at dawn, tying green ribbons to the branches where a child can safely cross.',
     play: 'Lay Thorn Rain across the far half of the circle. When a rival closes in, Windstep across the ring and let them run through the thorns.',
     counter: 'Come in from the side. Save a stun for Hawkeye or close the gap as soon as he spends Windstep.',
   },
   alexander: {
     group: 'Ranged', difficulty: 2,
-    story: 'Alexander Thomas made his living finding safe passes through the mountains. Both Keeps bought his last map. When their armies met on a trail he had marked for shepherds, he burned his printing plates and rode north.',
+    story: 'Osric made his living finding safe passes through the mountains. Both Keeps bought his last map. When their armies met on a trail he had marked for shepherds, he burned his printing plates and rode north.',
     play: 'Stagger a pursuer with Trueflight, Vault away and use Glass Sight once a friend can hold the line for you.',
     counter: 'Force him to move during Meridian. When Glass Sight is up he has trouble getting away.',
   },
   tynor: {
     group: 'Ranged', difficulty: 3,
-    story: 'Tynor hunted the white stag of North Ridge for seven winters. When he finally caught it in a snare he cut it free. Now its antlers appear above his brow whenever he finds a fresh trail.',
+    story: 'Lorn hunted the white stag of North Ridge for seven winters. When he finally caught it in a snare he cut it free. Now its antlers appear above his brow whenever he finds a fresh trail.',
     play: 'Mark a rival up close and catch them in Stasis. Back away until Faultline shows a damage bonus, then send the wave through the double ring.',
     counter: 'Avoid standing in line with marked allies. Follow him when he backs away to deny the change in distance.',
   },
@@ -29,7 +29,7 @@ export const stories = {
   },
   turtle: {
     group: 'Frontline', difficulty: 1,
-    story: 'Turtle Voss built a little roof of shields over the families huddled on the old bridge. His apprentices painted a turtle on the underside to keep the children smiling. The name stuck.',
+    story: 'Pell built a little roof of shields over the families huddled on the old bridge. His apprentices painted a turtle on the underside to keep the children smiling. Pell still carries the smallest shield.',
     play: 'Rush to a wounded friend with Bastion. Use Last Stand as troops surround you. Walk beside your friend to keep them inside Iron Circle.',
     counter: 'Stop firing while Last Stand reflects damage. Make him spend Bastion before pursuing the ally he guards.',
   },
@@ -47,13 +47,13 @@ export const stories = {
   },
   scott: {
     group: 'Skirmish', difficulty: 1,
-    story: 'Scott English went into the quarry collapse with a handbell and came out three days later in a suit of walking stone. A faint chime still sounds from his chest when anyone knocks.',
+    story: 'Cairn went into the quarry collapse with a handbell and came out three days later in a suit of walking stone. A faint chime still sounds from his chest when anyone knocks.',
     play: 'Leap in with Stonebound. Fire a primed shot through the guards, then slam Earthfall as they recover. Drop Aftershock across their escape.',
     counter: 'Step out of the landing area. After he jumps he needs to get close to make Earthfall count.',
   },
   danny: {
     group: 'Skirmish', difficulty: 3,
-    story: 'Daniel Donovan learned to slip through walls in the town gaol. He went back the next night for the other prisoners. Now two rival bailiffs pay him to steal each other’s warrants.',
+    story: 'Nix learned to slip through walls in the town gaol. He went back the next night for the other prisoners. Now two rival bailiffs pay him to steal each other’s warrants.',
     play: 'Pass through a crowd in The Weave. Cast Nightthorn as you reach the post. Shoot once for Ambush, then spread Briar Snare from the cursed target.',
     counter: 'Hold your ground while he is hidden. If he curses you, finish a weak soldier to clear Nightthorn.',
   },
@@ -71,7 +71,7 @@ export const stories = {
   },
   tiger: {
     group: 'Magic', difficulty: 2,
-    story: 'Tiger Reyes was an apprentice surveyor when his plumb line fell sideways. He followed it through a crack beneath the bridge and returned carrying three violet stones that refuse to touch the ground.',
+    story: 'Zarek was an apprentice surveyor when his plumb line fell sideways. He followed it through a crack beneath the bridge and returned carrying three violet stones that refuse to touch the ground.',
     play: 'Start with Dread Well where a wave is about to gather. Place Stillpoint inside it, then fire Rift Lance down the line.',
     counter: 'Approach from two angles. Watch the ground under your feet when he drops a well.',
   },
@@ -95,25 +95,25 @@ export const stories = {
   },
   nightshed: {
     group: 'Magic', difficulty: 3,
-    story: 'Nightshed keeps a garden of lanterns for those the river took. Each spring she lowers one into the current. This year it floated upstream and came to rest beneath the walls of the East Keep.',
+    story: 'Sivra keeps a garden of lanterns for those the river took. Each spring she lowers one into the current. This year it floated upstream and came to rest beneath the walls of the East Keep.',
     play: 'Roll Coil Tide through the wave to store essence. Spend it with Venom Fang to burst the marks, or save it for Soulbloom to heal a friend.',
     counter: 'Avoid giving her a crowd of dying troops. Separate her from the ally she wants to heal.',
   },
   draco: {
     group: 'Support', difficulty: 3,
-    story: 'Draco once commanded both Keeps. He split his royal standard in two to end a quarrel over who should carry it. Now an army marches under each half, and he rides between them looking for a seamstress.',
+    story: 'Halvar once commanded both Keeps. He split his royal standard in two to end a quarrel over who should carry it. Now an army marches under each half. He carries a needle and gold thread in his boot.',
     play: 'Summon scouts at a friendly post and send them forward. Use Waystone to meet the more urgent fight, then set War Banner on your allies.',
     counter: 'Interrupt Waystone before he leaves. Fight beyond the edge of his War Banner.',
   },
   aaron: {
     group: 'Support', difficulty: 1,
-    story: 'Aaron Whitlock knows the names of every mason who died raising the old bridge. He carved them into the capstones. When the river rose, the stones stood up and carried people to shore.',
+    story: 'Eamon knows the names of every mason who died raising the old bridge. He carved them into the capstones. When the river rose, the stones stood up and carried people to shore.',
     play: 'Let your sentinel take the first hits. Mend the group together and use Choir after the sentinel has done its work.',
     counter: 'Draw him out of his ward. Approach from the side so his summons have to turn to follow.',
   },
   john: {
     group: 'Support', difficulty: 1,
-    story: 'John Marlowe keeps the inn at Crossroads. His doors have stayed open through every siege. A painted line down the middle of the floor lets enemies share a fire without breaking their oaths.',
+    story: 'Hobb keeps the inn at Crossroads. His doors have stayed open through every siege. A painted line down the middle of the floor lets enemies share a fire without breaking their oaths.',
     play: 'Fight in Reprieve for double healing on your third hit. Aim Barrel Roll through the wave so it breaks beside a wounded friend.',
     counter: 'Force his friends to choose between chasing you and staying inside the mist.',
   },
