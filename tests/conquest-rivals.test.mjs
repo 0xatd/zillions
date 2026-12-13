@@ -125,3 +125,45 @@ test('a support Draco can mend a wounded partner once the enemies have left', ()
   assert.deepEqual(orders, [{ t:'cast', slot:0, x:partner.x, z:partner.z }]);
   assert.equal(abilityCooldown(hero, 2), 0);
 });
+
+test('Vesper can cover two separated teammates with one Moonwake or Moon Stitch', () => {
+  for (const slot of [0, 2]) {
+    const g = start(['vesper', 'sniper', 'tiger', 'turtle']);
+    const [hero, ally] = g.heroes;
+    g.addXp(hero, slot === 2 ? 450 : 60);
+    const gap = slot === 2 ? 8 : 4;
+    Object.assign(hero, { x:35, z:40, hp:100 });
+    Object.assign(ally, { x:35 + gap, z:40, hp:100 });
+    assert.deepEqual(laneOrders(g, 0), [{ t:'cast', slot, x:35 + gap / 2, z:40 }]);
+    assert.ok(abilityCooldown(hero, slot) > 0);
+    for (let frame = 0; frame < 10; frame++) g.update(SIM_DT);
+    assert.ok(hero.hp > 130 && ally.hp > 130);
+  }
+});
+
+test('Vesper keeps out-of-reach partners separate and sends Silk Stream toward the wounded ally', () => {
+  const g = start(['vesper', 'sniper', 'tiger', 'turtle']);
+  const [hero, ally, rival] = g.heroes;
+  g.addXp(hero, 450);
+  Object.assign(hero, { x:35, z:40, hp:190 });
+  Object.assign(ally, { x:45, z:40, hp:80 });
+  Object.assign(rival, { x:35, z:36 });
+  for (const slot of [2, 0, 1]) {
+    assert.deepEqual(laneOrders(g, 0, [rival]), [{ t:'cast', slot, x:45, z:40 }]);
+    assert.ok(abilityCooldown(hero, slot) > 0);
+  }
+});
+
+test('support orders never mark the exact location of an invisible teammate', () => {
+  for (const key of ['vesper', 'john', 'nightshed', 'draco']) {
+    const g = start([key, 'danny', 'tiger', 'turtle']);
+    const [hero, ally, rival] = g.heroes;
+    g.addXp(hero, 450);
+    Object.assign(hero, { x:35, z:40 });
+    Object.assign(ally, { x:39, z:40, hp:65, weaveT:3 });
+    Object.assign(rival, { x:35, z:33 });
+    for (const order of laneOrders(g, 0, [rival])) {
+      assert.ok(order.x !== ally.x || order.z !== ally.z, key);
+    }
+  }
+});
