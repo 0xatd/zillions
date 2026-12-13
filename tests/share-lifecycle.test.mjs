@@ -6,6 +6,7 @@ import * as links from '../src/share-link.js';
 import { CLIENT_VERSION, LOBBY_PROTOCOL_VERSION } from '../src/online.js';
 import { CONQUEST_ID } from '../src/config.js';
 import { replayIdFromLocation } from '../src/share-replay.js';
+import { createTabSession } from '../src/tab-session.js';
 const source=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
 function method(name,next,bindings={}) {
  const code=source.slice(source.indexOf(`  ${name}(`),source.indexOf(`  ${next}(`));
@@ -111,6 +112,7 @@ test('removing a guest retires that page, preserves the seat on real retries and
   peers:[], guestNames:[], guestHeroes:[], guestCmdQueues:[], peerUserIds:[],
   _sharePublish:m=>sent.push(m), _sharePublishLobby(){}, _shareSendPing(){}, _shareGuestLabel:()=> 'Guest',
   _shareSelfId:()=>host, _renderShareHost(){}, _attachNetDiagnostics(){}, _cancelShareBegin(){},
+  _tabSession:()=>({claimLease:()=>({ok:true})}),
   _stopShareHeartbeat(){}, _startShareHeartbeat(){}, _rememberShareHost(){}, _bindShareTransport(){},
   ui:{_lastScreen:'results',preselectHero(){},showSetup(){},setRoomSettings(){}},
  };
@@ -229,6 +231,72 @@ test('stale host presence ends the waiting relay lobby instead of waiting foreve
  heartbeat.call(app);tick();assert.equal(failure,'host_left');
 });
 
+test('a host reload reclaims the lease and copied tabs cannot replace the invite or its roster',async()=>{
+ const storage=(entries=[])=>{
+  const data=new Map(entries);
+  return {getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k),copy:()=>storage(data)};
+ };
+ const localStorage=storage(), session=storage(), code='abc2345678', key='zillions.share.'+code;
+ const hostId='11111111', now=Date.now();
+ session.setItem('zillions.tab',hostId);
+ session.setItem('zillions.share.host',code);
+ const base=links.createLobby({code,hostId,custom:true,hero:'scott',level:CONQUEST_ID,now});
+ const room=links.seatGuest(base,{id:'22222222',hero:'john'},now).lobby;
+ const saved=JSON.stringify({lobby:links.publicShareLobby(room)});
+ localStorage.setItem(key,saved);
+ const boot=async sessionStorage=>{
+  const env={...links,localStorage,sessionStorage,location:{origin:'https://test.invalid',search:'?coop='+code+'&custom=1'}};
+  const tab=createTabSession({local:localStorage,session:sessionStorage});
+  const app={
+   tab, _tabSession:()=>tab, _shareSelfId:method('_shareSelfId','_shareLiveness',env),
+   _resumeShareHost:method('_resumeShareHost','async _requestShareInvite',env),
+   _joinShareLink(invite){this.joining=invite}, _bindShareTransport(){this.bound=true},
+   _startShareHeartbeat(){}, _renderShareHost(){}, _rememberShareHost(){},
+   ui:{preselectHero(){},showSetup(){},setRoomSettings(){},showShareNotice({copy}){app.warning=copy}},
+  };
+  await method('async _enterShare','_rememberShareHost',env).call(app,code);
+  return app;
+ };
+ const owner=await boot(session);
+ assert.equal(owner.mpRole,'host');
+ assert.ok(owner.tab.ownsLease());
+ assert.deepEqual(owner._shareLobby.seats.map(s=>s.hero),['scott','john']);
+ const duplicate=await boot(session.copy());
+ assert.notEqual(duplicate.tab.id,hostId);
+ assert.match(duplicate.warning,/another tab/);
+ assert.ok(!duplicate.bound && !duplicate.joining);
+ assert.ok(owner.tab.ownsLease());
+ assert.equal(localStorage.getItem(key),saved);
+ const guestSession=storage(), guest=await boot(guestSession);
+ assert.equal(guest.joining,code);
+ assert.notEqual(guest.tab.id,hostId);
+ guest.tab.release();
+ const guestReload=await boot(guestSession);
+ assert.equal(guestReload.joining,code);
+ assert.equal(guestReload.tab.id,guest.tab.id);
+ owner.tab.release();
+ assert.ok(duplicate.tab.claimLease({kind:'room'}).ok);
+ const busy=await boot(session);
+ assert.equal(busy.tab.id,hostId);
+ assert.match(busy.warning,/another tab/);
+ assert.ok(!busy.bound && duplicate.tab.ownsLease());
+ busy.tab.release();
+ duplicate.tab.release();
+ const refreshed=await boot(session);
+ assert.equal(refreshed.mpRole,'host');
+ assert.ok(refreshed.tab.ownsLease());
+ refreshed.tab.release();
+ for (const record of [null,'{',{...room,closed:true},{...room,expiresAt:now-1},{...room,seats:[]}]) {
+  const value=typeof record==='string'?record:JSON.stringify({lobby:record});
+  localStorage.setItem(key,value);
+  const stale=await boot(session);
+  assert.match(stale.warning,/unavailable/);
+  assert.ok(!stale.bound && !stale.joining && !stale.tab.ownsLease());
+  assert.equal(localStorage.getItem(key),value);
+  stale.tab.release();
+ }
+});
+
 test('refreshing a started invite closes its stale lobby and leaves saved-game recovery accessible',()=>{
  const hostId='11111111-1111-4111-8111-111111111111',code='abc2345678';
  const lobby={...links.createLobby({code,hostId,hostName:'Host',hero:'scott',now:Date.now()}),started:true};
@@ -236,11 +304,21 @@ test('refreshing a started invite closes its stale lobby and leaves saved-game r
  let heartbeat=false,published,screen;
  const bindings={...links,localStorage:{getItem:k=>storage.get(k)},sessionStorage:{removeItem(){}},history:{replaceState(){}},location:{origin:'https://game.invalid',pathname:'/'},chapterFounder:()=>true};
  const app={_shareSelfId:()=>hostId,profile:{},ui:{showSetup(){},setRoomSettings(){},showBanner(){},_showScreen:s=>{screen=s}},_bindShareTransport(){},_sharePublishLobby(){published=this._shareLobby},_startShareHeartbeat(){heartbeat=true},_renderShareHost(){},_rememberShareHost(){},_teardownShare(){this._shareLobby=null;this._shareCode=null;},_openShareLobby(){throw Error('must not create a new room silently')}};
+ app._tabSession=()=>({claimLease:()=>({ok:true})});
  app._leaveShareLink=method('_leaveShareLink','_onShareLinkLost',bindings);
  method('_resumeShareHost','async _requestShareInvite',bindings).call(app,code);
  assert.equal(heartbeat,false,'dead host cannot advertise a live match');
  assert.equal(published?.closed,true);assert.equal(app.mpRole,null);assert.equal(screen,'main');
  assert.equal(storage.get('zillions_save'),'original-save');
+ let full=links.createLobby({code,hostId,hero:'john',level:CONQUEST_ID,custom:true,now:Date.now()});
+ for(const id of ['22222222','33333333','44444444']) full=links.seatGuest(full,{id},Date.now()).lobby;
+ storage.set(`zillions.share.${code}`,JSON.stringify({lobby:{...full,started:true,expiresAt:Date.now()-1}}));
+ app.ui.preselectHero=()=>{};
+ published=null;
+ method('_resumeShareHost','async _requestShareInvite',bindings).call(app,code);
+ assert.equal(published?.closed,true,'even an expired active room is closed by its original host');
+ assert.equal(published.seats.length,4);
+ assert.equal(app.mpRole,null);
  const stale={...lobby,started:false,protocolVersion:lobby.protocolVersion-1};
  storage.set(`zillions.share.${code}`,JSON.stringify({lobby:stale}));
  let warning;

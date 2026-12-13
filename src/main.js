@@ -4692,7 +4692,13 @@ class App {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(`zillions.share.${code}`) || 'null'); } catch { saved = null; }
     const lobby = saved?.lobby;
-    if (lobby?.code === code && lobby.hostId === this._shareSelfId() && !lobby.closed) {
+    // Duplicate tabs can inherit the host marker. A reload or rematch must
+    // still own the saved seat and reclaim this browser's hosting lease.
+    const restorable = lobby?.code === code && !lobby.closed
+      && (lobby.started || lobby.expiresAt > Date.now())
+      && Array.isArray(lobby.seats) && lobby.seats.every(seat => seat?.id)
+      && lobby.seats.find(seat => seat.host)?.id === lobby.hostId;
+    if (restorable && lobby.hostId === this._shareSelfId() && this._tabSession().claimLease({ kind:'share' }).ok) {
       this._shareCode = code;
       this._shareUrl = shareUrl(location.origin, code, lobby.custom);
       this._shareLobby = { ...lobby, seats: lobby.seats.map((seat) => ({ ...seat, linked: !!seat.host, transport: '' })) };
@@ -4736,7 +4742,12 @@ class App {
       this._rememberShareHost();
       return;
     }
-    this._openShareLobby(code);
+    this.ui.showShareNotice({
+      title: 'Could not restore invite', tone: 'bad',
+      copy: restorable
+        ? 'This lobby belongs to another tab. Return to that tab to host, or use Join with the invite link to play as a guest.'
+        : 'The saved lobby is unavailable or has ended. Go back and create a new invite.',
+    });
   }
 
   async _requestShareInvite() {
@@ -4801,7 +4812,7 @@ class App {
     this.ui.showShareDraft();
   }
 
-  _openShareLobby(existingCode) {
+  _openShareLobby() {
     this.ui._clearBusy();
     if (this._shareLobby && !this._shareLobby.closed && !this._shareLobby.started) {
       this.ui._shareLive = true;
@@ -4822,7 +4833,7 @@ class App {
       return;
     }
     const id = this._shareSelfId();
-    const code = existingCode || randomShareCode();
+    const code = randomShareCode();
     this._shareCode = code;
     this._shareUrl = shareUrl(location.origin, code, this.ui._customBattle);
     this._shareSeen = new Set();
