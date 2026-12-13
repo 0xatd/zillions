@@ -327,7 +327,7 @@ export function castSpell(g,h,slot,input={}) {
   if ((ab.key === 'phase_brake' || ab.key === 'compression_well') && !h.def.venom) {
     g.emit({ type: 'fractureset', x: target.x, z: target.z, radius: ab.radius, duration: ab.delay, color: ab.color });
   }
-  emitCast(g, h, ab, slot, target);
+  emitCast(g, h, ab, slot, target, effect);
   return true;
 }
 function markFracture(g, h, target, origin) {
@@ -439,10 +439,12 @@ export function updateSpells(g,h,dt,impacts=null) {
         continue;
       }
     }
-    if (g.conquest && !e.opened && (e.key === 'shrapnel' || e.key === 'dread_well' || e.key === 'compression_well')) {
+    if (g.conquest && !e.opened && (e.key === 'shrapnel' || e.key === 'dread_well' || e.key === 'compression_well'
+        || e.key === 'soulbloom')) {
       // At 30 Hz, the first active slice can be too small to change the remaining duration.
       e.opened = true;
-      g.emit({ type:'groundstrike', ...spellSource(h, e), x:e.x, z:e.z, radius:e.radius, color:e.color });
+      g.emit({ type:'groundstrike', ...spellSource(h, e), x:e.x, z:e.z, radius:e.radius, color:e.color,
+        ...(e.key === 'soulbloom' ? { essenceSpent:e.essenceSpent || 0 } : {}) });
     }
     if(e.kind==='taunt') {
       if(h.dead)continue;
