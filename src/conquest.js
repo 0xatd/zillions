@@ -13,6 +13,8 @@ const POST_XP = 25;
 const POST_XP_TICKS = Math.round(5 / SIM_DT);
 const SKIRMISH_RADIUS = 12;
 const GUARD_RANGE = 9;
+const KEEP_MANA_TICKS = Math.round(1 / SIM_DT);
+const KEEP_MANA_RADIUS = 10;
 const FILL = ['sniper', 'draco', 'tiger', 'turtle'];
 // The direct crossing has a brute. North offers extra kills at the cost of
 // two ranged guards, while South is the quickest way to start a wave.
@@ -198,12 +200,25 @@ function skirmishXp(g) {
   }
 }
 
+// Give a retreating caster a way to refill without losing a life. Use the
+// seat's own surviving Keep, even for a guest following the other side.
+function recoverAtKeep(g) {
+  for (const [seat, hero] of g.heroes.entries()) {
+    if (hero.dead || !(hero.spells?.mana < hero.def.mana)) continue;
+    const keep = g.hqFor(seat);
+    if (keep && (hero.x - keep.cx) ** 2 + (hero.z - keep.cz) ** 2 <= KEEP_MANA_RADIUS ** 2) {
+      g._restoreFieldMana(hero, .04);
+    }
+  }
+}
+
 export function advanceConquest(g, dt) {
   for (const [team, ping] of g.conquest.pings.entries()) {
     if (ping && ping.until <= g.time + 1e-8) g.conquest.pings[team] = null;
   }
   g._updateIncome(dt);
   g._updateScouting();
+  if (g.steps > 0 && g.steps % KEEP_MANA_TICKS === 0) recoverAtKeep(g);
   for (const post of g.conquest.sites) {
     post.guards = g.zombies.filter(z => !z.dead && post.guardIds.includes(z.id)).length;
   }

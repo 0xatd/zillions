@@ -6,7 +6,7 @@ import { stateHash } from '../src/lockstep-hash.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { heroAbilityEntries, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from '../src/hero-abilities.js';
-import { spellRank, spellState } from '../src/hero-spells.js';
+import { spellManaCost, spellRank, spellState } from '../src/hero-spells.js';
 import { spellStateForBar } from '../src/spell-bar.js';
 
 const level = levelById(CONQUEST_ID);
@@ -224,4 +224,55 @@ test('ordinary campaign levels preserve their previous mana behavior, revival an
   assert.equal(hero.spells.mana, 0);
   campaign._damageUnit(hero, 10000);
   assert.equal(hero.reviveT, 17);
+});
+
+test('each fully upgraded field kit can afford one full sequence from a full mana bar', () => {
+  const insufficient = [];
+  for (const key of Object.keys(HEROES)) {
+    const hero = arena(key).hero;
+    if (!hero.def.mana) continue;
+    Object.assign(hero.upgrades, { aura:2, passive1:2, passive2:2, ult:2 });
+    for (const level of [4, 6, 8]) {
+      hero.level = level;
+      const spent = heroAbilityEntries(hero.def).filter(e => !e.ability.passive)
+        .reduce((cost, entry) => cost + spellManaCost(hero, entry.slot), 0);
+      if (spent > hero.def.mana) insufficient.push({ key, level, spent, max:hero.def.mana });
+    }
+  }
+  assert.deepEqual(insufficient, []);
+});
+
+test('the home Keep restores mana to living teammates on the same one-second clock', () => {
+  const g = arena('sniper');
+  const [hero, partner, foe, turtle] = g.heroes;
+  const home = g.hqFor(0), away = g.hqFor(2);
+  for (const h of g.heroes) spellState(h).mana = 0;
+  Object.assign(hero, { x:home.cx + 9, z:home.cz });
+  Object.assign(partner, { x:home.cx + 5, z:home.cz });
+  Object.assign(foe, { x:home.cx + 6, z:home.cz });
+  g.steps = 29;
+  advanceConquest(g, SIM_DT);
+  assert.deepEqual(g.heroes.map(h => h.spells.mana), [0,0,0,0]);
+  g.steps++;
+  advanceConquest(g, SIM_DT);
+  assert.deepEqual(g.heroes.map(h => h.spells.mana),
+    [hero.def.mana * .04, partner.def.mana * .04, 0, 0]);
+  partner.dead = true;
+  Object.assign(foe, { x:away.cx - 6, z:away.cz });
+  hero.x = home.cx + 10.01;
+  g.steps += 30;
+  advanceConquest(g, SIM_DT);
+  assert.deepEqual(g.heroes.map(h => h.spells.mana),
+    [hero.def.mana * .04, partner.def.mana * .04, foe.def.mana * .04, 0]);
+  assert.equal(turtle.spells.mana, 0);
+  hero.x = home.cx + 6;
+  hero.spells.mana = hero.def.mana - 1;
+  g.steps += 30;
+  advanceConquest(g, SIM_DT);
+  assert.equal(hero.spells.mana, hero.def.mana);
+  home.alive = false;
+  hero.spells.mana = 0;
+  g.steps += 30;
+  advanceConquest(g, SIM_DT);
+  assert.equal(hero.spells.mana, 0);
 });
