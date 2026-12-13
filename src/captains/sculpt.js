@@ -65,6 +65,10 @@ class Surface {
     }
   }
 
+  triangle(c, a, b, d) {
+    this.indices.push(this.vertex(a, c), this.vertex(b, c), this.vertex(d, c));
+  }
+
   facet(c, perimeter, peak) {
     const edge = perimeter.map(p => this.vertex(p, c));
     const center = this.vertex(peak, c);

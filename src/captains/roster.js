@@ -3,6 +3,7 @@ import { marshal } from './marshal.js';
 import { astromancer } from './astromancer.js';
 import { sentinel } from './sentinel.js';
 import { dryad } from './dryad.js';
+import { frostQueen } from './ice-queen.js';
 
 export const captains = {
   sniper: ranger,
@@ -10,4 +11,5 @@ export const captains = {
   tiger: astromancer,
   turtle: sentinel,
   rowan: dryad,
+  iska: frostQueen,
 };

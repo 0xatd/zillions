@@ -4,16 +4,26 @@ import { shade, blend, TAU } from './sculpt.js';
 // light planes. Even the small orbiting stones catch a pale edge.
 export function crystal(layer, palette, x, y, z, width, height, n=5) {
   const [base,deep,bright] = palette;
-  layer.stack(base,[
-    [y-height,.03*width,.03*width,z,x,deep],
-    [y-.17*height,width,width,z,x,base],
-    [y+.368*height,.836*width,.831*width,z,x,bright],
-    [y+height,.026*width,.028*width,z,x,bright],
-  ],n,{flat:true,warp(p,a,i,j){
-    if (i===1) p[3] = j===n-1 ? bright : j%2 ? base : deep;
-    if (i===2) p[3] = j===0 ? bright : j%2 ? blend(bright,base,.44) : base;
-    if (i===1||i===2) p[1]+=Math.sin(a*2+.27)*height*.174;
-  }});
+  const peak=[x,y+height,z],basePoint=[x,y-height,z];
+  const pale = blend(bright,base,.46), shadow = blend(base,deep,.61);
+  const point=(i,lo,c)=>{
+    const a=TAU*i/n;
+    const w=width*(lo?1:.817);
+    const h=height*((lo?-.21:.382)+Math.sin(2*a+.27)*.179);
+    return [x+Math.sin(a)*w,y+h,z+Math.cos(a)*w,c];
+  };
+  for(let i=0;i<n;i++) {
+    const j=(i+1)%n;
+    // A narrow bright face next to a darker one catches the rim. Keep
+    // shading discontinuous along the diagonal between the two girdles.
+    const light=i===n-1?bright:i%2?base:pale;
+    const low=i===n-1?pale:i%2?deep:shadow;
+    layer.triangle(low,basePoint,point(j,true,low),point(i,true,deep));
+    layer.triangle(low,point(i,true,shadow),point(j,true,low),point(i,false,light));
+    layer.triangle(light,point(i,false,light),point(j,true,light),point(j,false,low));
+    layer.triangle(light,point(i,false,light),point(j,false,light),
+      [...peak,i%2?pale:bright]);
+  }
 }
 
 // Round gold wire or chain with an arbitrary orientation. The links
