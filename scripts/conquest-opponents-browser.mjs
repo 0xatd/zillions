@@ -1,5 +1,6 @@
 // Two independent private-invite clients over a local relay. Commands, fog,
-// reconnect and lockstep are live. Only the alarms and ending are staged.
+// reconnect and lockstep are live. The fast check stages alarms and results.
+// Pass --endurance to play full matches and rematches instead.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { captureLocalFailure } from './capture-local-failure.mjs';
@@ -61,26 +62,27 @@ async function agree(pages) {
 }
 // Exercise the real share URL, Watch shell and player with local storage
 // stubs. Neither an account nor an external replay service is used here.
-async function share(guest) {
+async function share(page,seat=2,verified=null) {
   let record;
-  await guest.route(server.url+'/api/replay', r => {
+  await page.route(server.url+'/api/replay', r => {
     record = r.request().postDataJSON().replay;
     return r.fulfill({ json:{ok:true,id:replayId} });
   });
-  const {url,note} = await guest.evaluate(async () => {
+  const {url,note} = await page.evaluate(async () => {
     let note, url;
     __app.ui.setReplayShareNote = message => { note=message; };
     Object.defineProperty(navigator,'clipboard',{value:{writeText:async link=>{ url=link; }}});
     await __app._shareReplay();
     return {url,note};
   });
-  assert.equal(url,server.url+'/r/'+replayId+'?seat=3',note);
+  assert.equal(url,server.url+'/r/'+replayId+(seat ? '?seat='+(seat+1) : ''),note);
   assert.ok(record && record.log.some(([,c])=>c.p===2));
-  assert.equal(replayShare(record).status,'verified');
-  console.log('East recording verified',record.frames);
-  return {url,record};
+  if (verified) assert.deepEqual(record,verified);
+  else assert.equal(replayShare(record).status,'verified');
+  console.log(seat ? 'East' : 'West','recording verified',record.frames);
+  return {url,record,seat};
 }
-async function watch({url,record}) {
+async function watch({url,record,seat},full=false) {
   const viewer = await browser.newPage({viewport:{width:1280,height:720}});
   viewer.setDefaultTimeout(70000);
   viewer.on('pageerror', err=>{ errors.push(err.message); console.error(err); });
@@ -101,64 +103,50 @@ async function watch({url,record}) {
   await viewer.goto(url,{waitUntil:'domcontentloaded'});
   await configure(viewer);
   await viewer.click('#replaybar [data-speed="4"]');
+  if (full) await viewer.evaluate(()=>__app._seekReplay(__app.replay.replay.frames));
   await viewer.waitForFunction(()=>__app.replay?.checked);
-  assert.deepEqual(await viewer.evaluate(()=>[__app.myPlayer,__app.replay.hashOk]),[2,true]);
+  assert.deepEqual(await viewer.evaluate(()=>[__app.myPlayer,__app.replay.hashOk]),[seat,true]);
+  if (full) {
+    assert.equal(await viewer.evaluate(()=>__app.game.over),true);
+    await viewer.evaluate(()=>__app._seekReplay(Math.floor(__app.replay.replay.frames/2)));
+    await viewer.waitForFunction(()=>!__app.replay.seeking && !__app._presentHold);
+    await checkHiddenRivals(viewer);
+  }
   await viewer.evaluate(()=>__app._seekReplay(5));
-  await viewer.waitForFunction(()=>!__app.replay.seeking);
-  assert.deepEqual(await fog(viewer),[[true,true,false,false],true,false,true]);
-  await shot(viewer,'watch');
+  // The hero may have ended at the other Keep. The camera follows over
+  // several animation frames after a rewind has rebuilt the battlefield.
+  await viewer.waitForFunction(east=>!__app.replay.seeking && (__app.focus.x>40)===east,seat>=2);
+  assert.deepEqual(await fog(viewer),seat ? [[true,true,false,false],true,false,true] : [[false,false,true,true],true,false,false]);
+  await shot(viewer,seat ? 'watch' : 'watch-west');
+  if (full) {
+    assert.equal(await checkHiddenRivals(viewer),2,'start positions must not reveal either opposing hero');
+    console.log('Finished Watch and rewind',seat ? 'East':'West',record.frames,record.hash);
+    await viewer.close();
+    return;
+  }
   await viewer.click('#replay-seed');
   await viewer.waitForFunction(()=>__app._seedRun && __app.game?.conquest && !__app.replay);
   assert.deepEqual(await viewer.evaluate(()=>[__app.myPlayer,location.search,location.pathname]),[0,'','/']);
   console.log('Shared East Watch, rewind and fresh solo seed passed');
 }
-try {
-  const host = await client('sniper');
-  await host.click('#a-friends');
-  await configure(host);
-  await host.waitForSelector('[data-invite-side="together"][aria-pressed="true"]');
-  const link = await host.locator('#share-url').inputValue();
-  await host.click('[data-invite-side="opponents"]');
-  await startEnabled(host,false);
-  await shot(host,'waiting');
-  await host.setViewportSize({width:390,height:844});
-  await shot(host,'waiting-phone');
-  await host.click('[data-invite-side="together"]');
-  await host.setViewportSize({width:1280,height:720});
-  const guest = await client('sven'), pages = [host, guest];
-  await guest.click('#a-join');
-  await guest.fill('#a-link',link);
-  await guest.click('#a-join-form button');
-  await configure(guest);
-  await ready(guest);
-  assert.match(await guest.locator('#match-options-summary').textContent(), /Aldren/);
-  assert.equal(await guest.locator('#herorow [data-key="sven"] b').textContent(),'Aldren');
-  const me = guest.locator('.roomslot').filter({hasText:/\(you\)|\bYou\b/i});
-  assert.equal(await me.locator('.room-team').innerText(),'West');
-  await guest.click('#share-ready');
-  await startEnabled(host);
-  await host.click('[data-invite-side="opponents"]');
-  await startEnabled(host,false);
-  await me.locator('.room-team').filter({hasText:'East'}).waitFor();
-  await ready(guest);
-  assert.equal(await me.locator('.room-team').innerText(),'East');
-  assert.equal(await guest.locator('[data-invite-side]').count(), 0);
-  await Promise.all(pages.map((page,i)=>shot(page,'setup-'+i)));
-  assert.equal(await guest.locator('.roomslot').filter({hasText:/bot/i}).count(),2);
-  await guest.click('#share-ready');
-  await startEnabled(host);
-  await host.click('#s-start');
-  await Promise.all(pages.map(running));
-  const first = await Promise.all(pages.map(roster));
-  console.log('Seated', first);
-  assert.deepEqual(first.map(r=>r.me),[0,2]);
-  assert.deepEqual(first.map(r=>r.hero),['sniper','sven']);
-  for (const row of first) {
-    assert.deepEqual(Object.keys(row.bots), ['1','3']);
-    assert.equal(row.bots[1],row.bots[3]);
-  }
-  assert.deepEqual(await fog(host),[[false,false,true,true],true,false,false]);
-  assert.deepEqual(await fog(guest),[[true,true,false,false],true,false,true]);
+async function checkHiddenRivals(viewer) {
+  return viewer.evaluate(async()=>{
+    const { rivalInView, fogVisionSources, visibleInFog, hiddenByWeave } = await import('/src/fog-of-war.js');
+    const a=__app, g=a.game, sight=fogVisionSources(g);
+    let hidden=0;
+    for (const [i,hero] of g.heroes.entries()) {
+      if (hero.dead || !rivalInView(g,hero) || (!hiddenByWeave(g,hero) && visibleInFog(sight,hero.x,hero.z))) continue;
+      hidden++;
+      if (a.unitMeshes.get(hero.id)?.mesh.visible || !a.fieldArt.tags[i].tag.hidden)
+        throw Error('Concealed hero visible in Watch at '+g.steps);
+    }
+    if (document.querySelector('#banners [data-post]:enabled, #ask-ally:not([hidden]), #upgradepanel:not(.hidden)'))
+      throw Error('Action controls left active in Watch');
+    return hidden;
+  });
+}
+async function checkPair(pages, first) {
+  const [host,guest] = pages;
   await guest.click('#ask-ally');
   await guest.click('[data-post="2"]');
   await guest.waitForSelector('[data-post="2"].help');
@@ -243,6 +231,59 @@ try {
   await agree(pages);
   await Promise.all(pages.map(page=>page.close()));
   await watch(recording);
+}
+
+try {
+  const host = await client('sniper');
+  await host.click('#a-friends');
+  await configure(host);
+  await host.waitForSelector('[data-invite-side="together"][aria-pressed="true"]');
+  const link = await host.locator('#share-url').inputValue();
+  await host.click('[data-invite-side="opponents"]');
+  await startEnabled(host,false);
+  await shot(host,'waiting');
+  await host.setViewportSize({width:390,height:844});
+  await shot(host,'waiting-phone');
+  await host.click('[data-invite-side="together"]');
+  await host.setViewportSize({width:1280,height:720});
+  const guest = await client('sven'), pages = [host, guest];
+  await guest.click('#a-join');
+  await guest.fill('#a-link',link);
+  await guest.click('#a-join-form button');
+  await configure(guest);
+  await ready(guest);
+  assert.match(await guest.locator('#match-options-summary').textContent(), /Aldren/);
+  assert.equal(await guest.locator('#herorow [data-key="sven"] b').textContent(),'Aldren');
+  const me = guest.locator('.roomslot').filter({hasText:/\(you\)|\bYou\b/i});
+  assert.equal(await me.locator('.room-team').innerText(),'West');
+  await guest.click('#share-ready');
+  await startEnabled(host);
+  await host.click('[data-invite-side="opponents"]');
+  await startEnabled(host,false);
+  await me.locator('.room-team').filter({hasText:'East'}).waitFor();
+  await ready(guest);
+  assert.equal(await me.locator('.room-team').innerText(),'East');
+  assert.equal(await guest.locator('[data-invite-side]').count(), 0);
+  await Promise.all(pages.map((page,i)=>shot(page,'setup-'+i)));
+  assert.equal(await guest.locator('.roomslot').filter({hasText:/bot/i}).count(),2);
+  await guest.click('#share-ready');
+  await startEnabled(host);
+  await host.click('#s-start');
+  await Promise.all(pages.map(running));
+  const first = await Promise.all(pages.map(roster));
+  console.log('Seated', first);
+  assert.deepEqual(first.map(r=>r.me),[0,2]);
+  assert.deepEqual(first.map(r=>r.hero),['sniper','sven']);
+  for (const row of first) {
+    assert.deepEqual(Object.keys(row.bots), ['1','3']);
+    assert.equal(row.bots[1],row.bots[3]);
+  }
+  assert.deepEqual(await fog(host),[[false,false,true,true],true,false,false]);
+  assert.deepEqual(await fog(guest),[[true,true,false,false],true,false,true]);
+  if (process.argv.includes('--endurance')) {
+    const { endurance } = await import('./conquest-endurance.mjs');
+    await endurance({pages, configure, running, ready, startEnabled, roster, share, watch});
+  } else await checkPair(pages,first);
   assert.deepEqual(errors,[]);
   console.log('Fresh Ready, East and West, private calls, reload, team outcome and rematch passed');
 } catch (error) {
