@@ -25,11 +25,11 @@ export function swapSeat(keys, position, pick) {
 }
 
 // The crossing is easier to learn with a front-line partner. On Normal
-// the player can learn to answer Corvin's early dive. Keep each seat's
-// combat role when the player takes one of the default captains.
+// the player can learn to answer Corvin's early dive. If you play him,
+// Pell guards the opposing front while you learn to escape by feather.
 const openings = {
   casual:[['turtle','draco'], ['sven','axe'], ['danny','corvin']],
-  normal:[['draco','turtle'], ['sven','axe'], ['corvin','danny']],
+  normal:[['draco','turtle'], ['sven','axe'], ['corvin','turtle']],
 };
 
 export function soloLineup(hero, difficulty, custom, practice = false) {
@@ -143,7 +143,9 @@ export function bindSoloTeams(ui, roster, select) {
     clash.value = automatic ? 'default' : preset < 0 ? 'custom' : String(preset);
     const plan = automatic && difficulty.value === 'normal' && draft[3] === 'corvin'
       ? 'Call ' + names[draft[1]].split(' ')[0] + ' to the crossing. Watch for Corvin’s dive and guard his return feather.'
-      : clashes[preset]?.[2];
+      : automatic && difficulty.value === 'normal' && draft[0] === 'corvin'
+        ? 'Dive past Pell when he uses Last Stand. Strike his partner and return to your feather.'
+        : clashes[preset]?.[2];
     q('#teams-plan').textContent = plan ||
       'Select a seat, then pick a hero below. Choosing a hero already in play swaps the two seats.';
     for (const [i,b] of seats.entries()) {

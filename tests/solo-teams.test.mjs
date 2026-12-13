@@ -22,7 +22,7 @@ test('the opening lineups preserve distinct seats while drills keep their script
       k==='sven'?'axe':'sven',k==='danny'?'corvin':'danny']);
     const normal = soloLineup(k,'normal');
     assert.deepEqual(normal.map(seat => seat.k),[k,k==='draco'?'turtle':'draco',
-      k==='sven'?'axe':'sven',k==='corvin'?'danny':'corvin']);
+      k==='sven'?'axe':'sven',k==='corvin'?'turtle':'corvin']);
     assert.equal(new Set(normal.map(seat=>seat.k)).size,4);
     assert.deepEqual(team.map(seat => seat.computer),[undefined,'normal','casual','casual']);
     assert.deepEqual(soloLineup(k,'casual',null,true),fieldTeam([{k}],'casual'));
