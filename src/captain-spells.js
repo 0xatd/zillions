@@ -79,11 +79,13 @@ export function captainAttackImpact(game, hero, target, rank) {
       secondWind(game, hero, rank);
       break;
     case 'silver_thread':
-      addResource(hero, 'thread', 1);
+    case 'hot_blood': {
+      const key = trait.key === 'silver_thread' ? 'thread' : 'heat';
+      if (hero.spells[key] >= trait.capacity) break;
+      addResource(hero, key, 1);
+      game.emit({ type:key, ...spellSource(hero, trait, 3), x:hero.x, z:hero.z, [key]:hero.spells[key] });
       break;
-    case 'hot_blood':
-      addResource(hero, 'heat', 1);
-      break;
+    }
   }
 }
 
