@@ -1682,9 +1682,6 @@ class App {
     this._cinderGates = null;
     for (const c of this.payCoins) this.scene.remove(c.mesh);
     this.payCoins = [];
-    for (const p of this.projectiles) this._destroyProjectile(p);
-    this.projectiles = [];
-    if (this._projCore) { this._projCore.count = 0; this._projTrail.count = 0; }
     this.zombieAttacks.clear();
     this.lastPay = false;
     this._endExtras = null;
@@ -1741,7 +1738,6 @@ class App {
     this._clearNestMeshes();
     this._clearLootMeshes();
     this._clearNodeMarkers();
-    this.hitFeedback?.clear();
     if(this._builderMesh){this.scene.remove(this._builderMesh);this._disposeObject3D(this._builderMesh);this._builderMesh=null;}
     const localSite=this.game.site;
     if(this.game.commanderBases){
@@ -1850,7 +1846,46 @@ class App {
     else if (this.game.mode !== 'daily') this._startTutorial();
   }
 
+  // Paused Watch frames have no elapsed time to age out old effects.
+  // Drop the draw counts as well as the records behind the pooled meshes.
+  _clearBattleEffects() {
+    for (const {mesh} of this.abilityFx) {
+      mesh.removeFromParent();
+      this._disposeObject3D(mesh);
+    }
+    this.abilityFx.length = 0;
+    for (const p of this.projectiles) this._destroyProjectile(p);
+    this.projectiles.length = 0;
+    if (this._projCore) this._projCore.count = this._projTrail.count = 0;
+    this.pcount = 0;
+    this.points.geometry.setDrawRange(0, 0);
+    if (this.corpses) this.corpses.length = 0;
+    if (this.corpseMesh) this.corpseMesh.count = 0;
+    this._clearOrderMarker();
+    this.hitFeedback?.clear();
+    this._hitFeel = { hold:0, gap:0 };
+    this._hitStop = 0;
+    this._presentHold = false;
+  }
+
   _clearWorldMeshes() {
+    this._clearBattleEffects();
+    this.castleScore.update(null);
+    this._clearCombatCues();
+    this._clearApprovedMarks();
+    this._kitUpSeen = null;
+    this._kitUp?.clear();
+    this.tacticalVisuals.setSelection([]);
+    for (const {group} of this._selectionRings.values()) {
+      group.removeFromParent();
+      this._disposeObject3D(group);
+    }
+    this._selectionRings.clear();
+    if (this._inspectRing) {
+      this._inspectRing.removeFromParent();
+      this._disposeObject3D(this._inspectRing);
+      this._inspectRing = null;
+    }
     if (this.fieldArt) {
       this.fieldArt.tags?.forEach(({tag}) => tag.remove());
       this.scene.remove(this.fieldArt.root);
@@ -1867,11 +1902,7 @@ class App {
     clearFieldZones(this);
     if (this.replay?.seeking && this.game?.conquest) seekFieldMagic(this);
     else clearFieldMagic(this);
-    // A practice retry can land in the middle of a heavy impact. Never
-    // skip the first presentation of a new scene after clearing its meshes.
-    this._hitFeel = { hold:0, gap:0 };
-    this._hitStop = this.shake = 0;
-    this._presentHold = false;
+    this.shake = 0;
     this._hudInsetsCache = null;
     this._heroRoute = null;
     this._earlyCast = null;
@@ -1899,13 +1930,10 @@ class App {
     this._clearLootMeshes();
     this._clearSiteMarkers();
     if (this.plaza) { this.scene.remove(this.plaza); this._disposeObject3D(this.plaza); this.plaza = null; }
-    for (const p of this.projectiles || []) this._destroyProjectile?.(p);
-    this.projectiles = [];
     for (const c of this.payCoins || []) this.scene.remove(c.mesh);
     this.payCoins = [];
     this.coinBorn?.clear();
     if (this.coinMesh) this.coinMesh.count = 0;
-    if (this.corpseMesh) this.corpseMesh.count = 0;
     this.horde?.begin();
     this.horde?.commit();
     // Kit scenery, the wall-foot heaps and the night lights belong to the
@@ -2043,12 +2071,10 @@ class App {
     if (this.replay.seeking && this.game.conquest) {
       // Clear transient gestures before jumping to another fight.
       seekFieldMagic(this);
-      this.hitFeedback?.clear();
+      this._clearBattleEffects();
       for (const rec of this.unitMeshes.values()) {
         rec.cast = rec.hit = rec.attack = rec.channelShot = null;
       }
-      this._hitFeel = { hold:0, gap:0 };
-      this._presentHold = false;
     }
     this.ui.setReplayBar(this._replayBarState());
   }
@@ -3206,12 +3232,8 @@ class App {
       this.fogOfWar.material.dispose();
       this.fogOfWar = null;
     }
-    if (this.corpseMesh) this.corpseMesh.count = 0;
-    this.corpses = this.corpses || [];
-    this.corpses.length = 0;
     for (const fx of this.blockFx || []) { this.scene.remove(fx.mesh); this._disposeObject3D(fx.mesh); }
     this.blockFx = [];
-    this.hitFeedback?.clear?.();
     this.game = null;
     this.map = null;
     this.netMode = false;
@@ -9907,7 +9929,7 @@ class App {
     return g;
   }
 
-  _syncUnits(t, dt = 0) {
+  _syncUnits(t, dt = 0, jumping = false) {
     if (this._presentHold) return;
     // Marine LOD: full kit near the camera, ~1.5k-tri kit beyond a cut-off
     // that pulls in as the army grows or the camera zooms out.
@@ -9927,6 +9949,11 @@ class App {
         this.scene.add(mesh);
         rec = { mesh, u, lastHp: u.hp };
         this.unitMeshes.set(u.id, rec);
+      }
+      // On a jump, start hit and movement cues at the new playhead.
+      if (jumping) {
+        rec.lastHp = u.hp;
+        rec.weaveTrail = null;
       }
       if(hiddenByWeave(g,u) || (vision && rivalInView(g,u) && !visibleInFog(vision,u.x,u.z))){rec.mesh.visible=false;continue;}
       if (u.hp < rec.lastHp && !u.dead) rec.hit = { t: 0.22, dur: 0.22 };
@@ -10291,7 +10318,7 @@ class App {
         // Simulation removes a fallen hero immediately. Retain just the
         // visible figure for its collapse, never a target, aura or fog cue.
         const { captainPose, body, occlusionShells } = rec.mesh.userData;
-        if (captainPose && rec.u.dead && rec.mesh.visible && !hiddenByWeave(g, rec.u)
+        if (!jumping && captainPose && rec.u.dead && rec.mesh.visible && !hiddenByWeave(g, rec.u)
           && (!rivalInView(g, rec.u) || visibleInFog(vision, rec.u.x, rec.u.z))) {
           const reduced = this.motionPreference.matches;
           rec.fallTime = (rec.fallTime || 0) + dt;
@@ -10466,14 +10493,23 @@ class App {
     if(b.route[0])m.rotation.y=Math.atan2(b.route[0][0]-b.x,b.route[0][1]-b.z);
   }
 
+  _clearApprovedMarks() {
+    this._zoneGame = null;
+    if (this._zoneMarks) {
+      this._zoneMarks.removeFromParent();
+      this._disposeObject3D(this._zoneMarks);
+      this._zoneMarks = null;
+    }
+  }
+
   _syncApprovedMarks() {
     const g=this.game;
     const crew=g?.commanderBases?g.commanderBases[this.myPlayer]?.crew:g?.builders;
     const ids=crew?.approved||[];
     const key=ids.join(',');
     if(this._zoneKey===key&&this._zoneGame===g)return;
+    this._clearApprovedMarks();
     this._zoneKey=key;this._zoneGame=g;
-    if(this._zoneMarks){this._zoneMarks.removeFromParent();this._disposeObject3D(this._zoneMarks);this._zoneMarks=null;}
     if(!ids.length||!this.map)return;
     const group=new THREE.Group();group.name='approved-zones';
     for(const id of ids){
@@ -10487,19 +10523,26 @@ class App {
     this._zoneMarks=group;this.scene.add(group);
   }
 
+  _clearCombatCues() {
+    for (const mesh of this._combatCues || []) {
+      mesh.removeFromParent();
+      this._disposeObject3D(mesh);
+    }
+    if (this._aimRibbon) {
+      this._aimRibbon.mesh.removeFromParent();
+      this._disposeObject3D(this._aimRibbon.mesh);
+      this._aimRibbon = null;
+    }
+    this._combatCues = [];
+    this._combatCueGame = null;
+  }
+
   // Outline the one object the local hero can act on; presentation only.
   _updateCombatCues(dt = 0) {
     const g=this.game;
     if(this._combatCueGame!==g) {
-      for(const mesh of this._combatCues||[]) {
-        mesh.removeFromParent();mesh.geometry.dispose();mesh.material.dispose();
-      }
-      if (this._aimRibbon) {
-        this._aimRibbon.mesh.removeFromParent();
-        this._disposeObject3D(this._aimRibbon.mesh);
-        this._aimRibbon = null;
-      }
-      this._combatCues=[];this._combatCueGame=g;
+      this._clearCombatCues();
+      this._combatCueGame=g;
     }
     if (this._aimRibbon) this._aimRibbon.mesh.visible = false;
     for(const mesh of this._combatCues)mesh.visible=false;
@@ -10664,7 +10707,9 @@ class App {
     }
     if (g.conquest) {
       syncFieldZones(this, visible);
-      syncFieldMagic(this, visible);
+      // Intermediate seek chunks must not establish a beat for channel
+      // audio. Resume at the destination with a fresh timing baseline.
+      if (!this.replay?.seeking) syncFieldMagic(this, visible);
     } else {
       syncTynorCues(this, g, hero, visible);
       syncNightshedEffects(this, g, visible, dt);
@@ -14151,7 +14196,7 @@ class App {
       }
       const poseTime = watching ? this.game.time + this.replay.acc : t;
       if (this.game.conquest) syncBriarford(this, poseTime);
-      this._syncUnits(poseTime, motionDt);
+      this._syncUnits(poseTime, motionDt, watching && jumping);
       this._syncBuilder(t);
       this._syncApprovedMarks();
       this._syncCrewYard();

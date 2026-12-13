@@ -71,8 +71,83 @@ try {
   await page.click('#replaybar [data-speed="8"]');
   await page.waitForFunction(()=>__app.replay.checked);
   assert.ok(await page.evaluate(()=>__app.replay.hashOk));
+
+  // After verifying the original tape, stage a real channel spanning two
+  // chunks of a paused seek. Only a beat crossed in playback should sound.
+  const review = await page.evaluate(()=>{
+    const app=__app, session=app.replay, audio=app._fieldMagic.audio;
+    app._seekReplay(0);
+    app.frame();
+    const game=app.game, [fen,,rowan]=game.heroes;
+    Object.assign(fen,{x:26,z:40,orderKind:'stop',level:4});
+    Object.assign(rowan,{x:34,z:40,orderKind:'stop'});
+    session.replay={...session.replay,log:[[229,{t:'cast',p:0,slot:2,id:rowan.id,x:rowan.x,z:rowan.z}]]};
+    const beats=[];
+    audio.play=(_bus,_listener,_source,_key,cue,opts)=>{
+      if (opts?.spell==='assassinate') beats.push(cue);
+    };
+
+    // Include a delayed ring and put real instances in each shared pool.
+    let disposed=0;
+    const spawn=()=>{
+      const {x,z}=app.focus;
+      app._spawnAbilityRing(x,z,{delay:.15});
+      const ring=app.abilityFx.at(-1).mesh;
+      for (const part of [ring.geometry,ring.material]) part.addEventListener('dispose',()=>disposed++);
+      app.burst(x,1,z);
+      app._spawnProjectile({fx:x,fz:z,tx:x+2,tz:z});
+      app.spawnCorpse({x,z});
+      app._updateParticles(0);
+      app._updateProjectiles(.01);
+      app._updateCorpses(0);
+      return ring;
+    };
+    const counts=()=>[app.abilityFx.length,app.pcount,app.points.geometry.drawRange.count,
+      app.projectiles.length,app._projCore.count,app._projTrail.count,app.corpses.length,app.corpseMesh.count];
+    const ring=spawn(), before=counts();
+    app._seekReplay(270);
+    app.frame();
+    const delay=()=>fen.spells.effects.find(e=>e.key==='assassinate')?.delay;
+    const from=delay();
+    app.frame();
+    const to=delay(), paused=beats.slice(), after=counts(), released=!ring.parent && disposed===2;
+
+    // Resume into the next beat, then jump over a lethal hit.
+    session.paused=app.paused=false;
+    session.speed=1;
+    app._advanceReplay(.4);
+    app._updateCombatCues();
+    session.paused=app.paused=true;
+    rowan.hp=1;
+    app._seekReplay(320);
+    app.frame();
+    const fall=app.unitMeshes.has(rowan.id), reused=audio===app._fieldMagic.audio;
+
+    // Leave with active cues and selection markers still on the board.
+    const second=spawn();
+    app._paintSelectionRings([fen]);
+    app._showOrderMarker(fen.x,fen.z,'move');
+    app.castleScore.update(game);
+    const objects=[second,app._selectionRings.get(fen.id).group,app._orderMarker,...app._combatCues];
+    app._returnToBriarford();
+    return {before,after,from,to,paused,beats,reused,dead:rowan.dead,fall,released,disposed,
+      menu:counts(),attached:objects.filter(o=>o.parent).map(o=>o.type),
+      retained:Object.keys(app).filter(k=>app[k]===game || app[k]?.game===game),magic:!!app._fieldMagic};
+  });
+  assert.ok(review.before.every(n=>n>0));
+  assert.ok(review.from>1.06 && review.to<1.06 && review.to>.28);
+  assert.deepEqual(review.paused,[]);
+  assert.deepEqual(review.beats,['lock']);
+  assert.ok(review.reused);
+  assert.ok(review.dead && !review.fall);
+  assert.ok([...review.after,...review.menu].every(n=>n===0));
+  assert.ok(review.released);
+  assert.equal(review.disposed,4);
+  assert.deepEqual(review.attached,[]);
+  assert.deepEqual(review.retained,[]);
+  assert.equal(review.magic,false);
   assert.deepEqual(errors,[]);
-  console.log('East replay, half-speed spell orders, pause, scrub, replay and final hashes passed.');
+  console.log('East replay, half-speed orders, final hashes, silent seeks, resumed sound and teardown passed.');
 } finally {
   await browser.close();
   await server.close();
