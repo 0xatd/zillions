@@ -1,0 +1,101 @@
+// Two independent players use the Hall in a private invite. Check the
+// actual guest Ready handshake before and after an in-room hero change.
+// CHROME_PATH=/path/to/chromium node scripts/hero-invite-browser.mjs
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { startReviewServer } from './playability-static-server.mjs';
+import { relay } from './coop-test-relay.mjs';
+import { HEROES } from '../src/config.js';
+import { bannerName, wilds } from '../src/briarford.js';
+
+const server = await startReviewServer(), mail = await relay();
+const browser = await chromium.launch({ executablePath:process.env.CHROME_PATH,
+  args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
+const errors = [], screens = process.env.QA_OUTPUT;
+async function client(phone) {
+  const page = await browser.newPage({ reducedMotion:'reduce', hasTouch:phone,
+    viewport:phone ? { width:390,height:844 } : { width:1366,height:768 } });
+  page.setDefaultTimeout(90000);
+  page.on('pageerror',err => errors.push(err.message));
+  await page.addInitScript(url => {
+    window.ZILLIONS_ASSET_BASE = location.origin;
+    localStorage.setItem('zillions_graphics_quality','low');
+    window.__zillionsShareRelay = url;
+    window.RTCPeerConnection = function () { throw new Error('Test relay'); };
+  }, mail.url);
+  await page.route('**/*',r => [server.url,mail.url].includes(new URL(r.request().url()).origin)
+    ? r.continue() : r.abort());
+  await page.goto(server.url+'/?quality=low&assetBase=',{ waitUntil:'domcontentloaded' });
+  await page.waitForSelector('#a-friends');
+  // Leave the shared 3D Hall renderer running on both clients.
+  if (!screens) await page.evaluate(() => { __app.renderer.render = () => {}; });
+  return page;
+}
+const shot = async (p,n) => {
+  if (screens) await p.screenshot({ path:screens+'/'+n+'.jpg', quality:94 });
+};
+const ready = page => page.waitForSelector('#share-ready[aria-pressed=false]:enabled');
+async function select(page, key, touch) {
+  const press = selector => touch ? page.tap(selector) : page.click(selector);
+  if (!await page.locator('#room-explore').isVisible()) await press('#match-options summary');
+  await press('#room-explore');
+  await page.waitForSelector('#hero-hall[open] canvas');
+  assert.ok(!await page.isVisible('#hall-practice'));
+  assert.equal(await page.locator('#hall-roster button').count(),20);
+  await press('#hall-roster button[data-hero='+key+']');
+  assert.equal(await page.textContent('#hall-name'),bannerName(HEROES[key]));
+  await shot(page,key+'-choice');
+  await press('#hall-pick');
+  await page.locator('#hero-hall[open]').waitFor({ state:'detached' });
+  await page.waitForFunction(key=>__app.ui.selectedHero===key,key);
+  assert.equal(await page.getAttribute('#herorow .sel','data-key'),key);
+  assert.ok((await page.textContent('#match-options-summary')).includes(bannerName(HEROES[key])));
+  if (await page.locator('#match-options[open]').count()) await press('#match-options summary');
+}
+try {
+  const [host,guest] = await Promise.all([client(false),client(true)]);
+  await host.click('#a-friends');
+  await host.click('[data-invite-side=opponents]');
+  const link = await host.locator('#share-url').inputValue();
+  await guest.tap('#a-join');
+  await guest.fill('#a-link',link);
+  await guest.tap('#a-join-form button');
+  await ready(guest);
+  const peers=[host,guest];
+  const seated=async keys => {
+    await Promise.all(peers.map(page=>page.waitForFunction(keys => {
+      const seats=__app._shareLobby?.seats;
+      return seats?.length===2 && seats.every((s,i) => s.hero===keys[i] && (s.host || !s.ready));
+    },keys)));
+    await ready(guest);
+    assert.ok(await host.isDisabled('#s-start'));
+  };
+  for(let i=0;i<wilds.length;i+=2) {
+    const pair=wilds.slice(i,i+2);
+    await select(host,pair[0],false);
+    await select(guest,pair[1],true);
+    await seated(pair);
+    await guest.tap('#share-ready');
+    await host.waitForSelector('#s-start:enabled');
+    console.log(pair.join(' vs ')+' · guests and host agree after Ready.');
+  }
+  await Promise.all(peers.map((p,i)=>shot(p,'ready-'+i)));
+  await host.click('#s-start');
+  await Promise.all(peers.map(p=>p.waitForFunction(()=>__app.game?.conquest && __app.netMode
+    && !__app.startBarrier && __zillionsProbe().hashLog.length >= 2,null,{timeout:130000})));
+  const data=await Promise.all(peers.map(p=>p.evaluate(()=>({key:__app.myHero().key, seat:__app.myPlayer,
+    heroes:__app.game.heroKeys, hash:__zillionsProbe().hashLog, practice:!!__app._practice}))));
+  assert.deepEqual(data.map(d=>d.seat),[0,2]);
+  assert.deepEqual(data.map(d=>d.key),wilds.slice(-2));
+  assert.deepEqual(data[0].heroes,data[1].heroes);
+  assert.ok(data.every(d=>!d.practice));
+  const west=new Map(data[0].hash), shared=data[1].hash.filter(([n])=>west.has(n));
+  assert.ok(shared.length>=2);
+  for(const [n,hash] of shared) assert.equal(west.get(n),hash);
+  assert.deepEqual(errors,[]);
+  console.log('Independent desktop and phone picks, guest Ready reset and shared battle verified.');
+} finally {
+  await browser.close();
+  mail.server.close();
+  await server.close();
+}
