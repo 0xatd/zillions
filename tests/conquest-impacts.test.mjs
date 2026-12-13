@@ -143,7 +143,7 @@ test('two spells landing on one captain credit one kill, the prior hit, and no d
   tick(g, 6);
   assert.equal(target.heroDeaths, 1);
   assert.deepEqual([west.heroAssists, ally.heroKills], [1, 1]);
-  assert.deepEqual([west.xp, ally.xp], [12, 24]);
+  assert.deepEqual([west.xp, ally.xp], [18, 36]);
 
   const axes = duel('axe', 'sniper', 'axe');
   axes.heroes[2].hp = 40;

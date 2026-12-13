@@ -11,6 +11,7 @@ export const CAPTURE_SECONDS = 5;
 export const WAVE_SECONDS = 19;
 const POST_RADIUS = 4.5;
 const POST_XP = 25;
+const LEVEL_FOUR_CAPTURE_XP = 40;
 const POST_XP_TICKS = Math.round(5 / SIM_DT);
 const SKIRMISH_RADIUS = 12;
 const GUARD_RANGE = 9;
@@ -269,7 +270,7 @@ export function advanceConquest(g, dt) {
       g.conquest.captures[claimant]++;
       for (const [seat, hero] of g.heroes.entries()) if (inRing(hero, post)) {
         g.conquest.contributions[seat].captures++;
-        g.addXp(hero, POST_XP);
+        g.addXp(hero, hero.level >= 4 ? LEVEL_FOUR_CAPTURE_XP : POST_XP);
       }
       sendWave(g, post, true);
     } else if (post.owner !== null && !post.contested) {
