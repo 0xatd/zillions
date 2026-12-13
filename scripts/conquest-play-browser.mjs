@@ -87,7 +87,7 @@ try {
     }
     if (camp && s.alive && !purchase && s.hunger >= 30 && await page.locator('.camp-order button[data-action="orders"]:enabled').count()) {
       await page.click('.camp-order button');
-      const menu = page.locator('#field-orders[open]');
+      const menu = page.locator('#war-orders[open]');
       if (await menu.isVisible()) {
         await shot('War-orders');
         const banner = menu.locator('.posts button:enabled').first();

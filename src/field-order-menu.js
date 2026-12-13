@@ -4,7 +4,7 @@ const set = (node, text) => { if (node.textContent !== text) node.textContent = 
 
 function mountOrderMenu(ui, sites) {
   const menu = document.createElement('dialog');
-  menu.id = 'field-orders';
+  menu.id = 'war-orders';
   menu.setAttribute('aria-labelledby','orders-title');
   menu.innerHTML = `<header><h2 id="orders-title">War orders</h2>
     <button type="button" aria-label="Close orders" autofocus>×</button></header>
