@@ -81,16 +81,29 @@ test('Thorn Rain lands once after its delay even when restored between cast and 
   }
 });
 
-test('Thorn Rain opens exactly once on the 30 Hz field clock', () => {
-  const g = arena('sniper');
-  g.exec({ t:'cast', p:0, slot:0, x:33, z:40 });
-  let count = 0;
-  for (let frame = 1; frame <= 45; frame++) {
-    updateSpells(g, g.hero, 1/30);
-    count += strikes(g, 'shrapnel').length;
-    g.events = [];
+test('delayed fields open once after their warning on the 30 Hz clock, even across a save', () => {
+  for (const [key, slot] of [['sniper',0], ['tiger',2], ['tynor',2]]) {
+    const g = arena(key);
+    const ability = g.hero.def.abilities[slot];
+    g.exec({ t:'cast', p:0, slot, x:33, z:40 });
+    let count = 0, saved;
+    for (let frame = 1; frame <= 50; frame++) {
+      updateSpells(g, g.hero, SIM_DT);
+      const cues = strikes(g, ability.key);
+      if (frame * SIM_DT < ability.delay) assert.equal(cues.length, 0, key);
+      count += cues.length;
+      if (cues.length && !saved) {
+        const cue = cues[0];
+        assert.deepEqual([cue.slot, cue.heroId, cue.x, cue.z, cue.radius], [slot, g.hero.id, 33, 40, ability.radius]);
+        assert.ok(g.events.indexOf(cue) < g.events.findIndex(e => e.type === 'brewzone'));
+        saved = arena(key, JSON.parse(JSON.stringify(g.snapshot())));
+      }
+      g.events = [];
+    }
+    assert.equal(count, 1, key);
+    updateSpells(saved, saved.hero, SIM_DT);
+    assert.equal(strikes(saved, ability.key).length, 0, key);
   }
-  assert.equal(count, 1);
 });
 
 test('Great Cleave gives one cue for the whole sweep and none when the flank is empty', () => {
