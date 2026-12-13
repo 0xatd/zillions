@@ -1,0 +1,244 @@
+import '../scripts/resolve-three.mjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { FIELD_PAINT, fieldCondition } from '../src/field-combat-art.js';
+import { setFogViewer, visibleInFog } from '../src/fog-of-war.js';
+
+const { Scene } = await import('three');
+const { clearFieldMagic, consumeFieldEvent, syncFieldMagic } = await import('../src/field-magic.js');
+const { clearFieldZones, syncFieldZones } = await import('../src/field-zones.js');
+const fighters = new Set(['axe','sven','john','turtle','corvin','torren','kesh']);
+
+function fixture(key,seat=0,reduced=false) {
+  const hero = { hero:true,key,id:4,def:{melee:fighters.has(key),abilities:[]},
+    x:21,z:18,facing:Math.PI/2,attackSerial:1,attackShots:[],hp:300,spells:{effects:[]} };
+  const rival = { hero:true,key:'turtle',id:5,x:27,z:18,hp:300,def:{} };
+  const units = [hero,rival];
+  const game = { conquest:{}, castleRelations:{sides:[0,1]}, heroes:units, units,
+    zombies:[], buildings:[], time:0, events:[] };
+  setFogViewer(game,seat);
+  const labels = [], sounds = [];
+  const app = {
+    scene:new Scene(), game, myHero:()=>units[seat], unitMeshes:new Map(),
+    map:{ groundY:(x,z)=>.01*x+.002*z }, motionPreference:{matches:reduced},
+    hitFeedback:{show:e=>labels.push(e),addSpellHit:e=>labels.push(e)},
+    audio:{hitConfirm:()=>sounds.push('confirm')},
+  };
+  const vision = [{x:21,z:18,radius:16}];
+  const visible = (x,z)=>visibleInFog(vision,x,z);
+  const draw = () => syncFieldMagic(app,visible);
+  const send = e => consumeFieldEvent(app,{fromId:4,heroKey:key,heroId:4,...e},vision);
+  const path = {fx:21,fz:18,tx:27,tz:18,targetId:5,serial:1,kind:hero.def.melee?'melee':'hero'};
+  function fire() {
+    const duration = hero.def.melee ? 0 : .28;
+    if (duration) hero.attackShots = [{fx:21,fz:18,t:.18,duration,id:5,rival:true,serial:1}];
+    return send({type:'herorelease',duration,...path});
+  }
+  function impact() {
+    hero.attackShots=[];
+    return send({type:'heroimpact',damage:35,...path});
+  }
+  const shape = () => app.scene.children.flatMap(mesh=>{
+    if (!mesh.visible) return [];
+    const {drawRange,attributes} = mesh.geometry;
+    const p = attributes.position.array.subarray(0,drawRange.count*3);
+    const c = attributes.color.array.subarray(0,drawRange.count*4);
+    assert.ok(p.every(Number.isFinite),'finite positions');
+    assert.ok(c.every(Number.isFinite),'finite colors');
+    return [...p,...c];
+  });
+  return {hero,rival,game,app,draw,send,fire,impact,shape,vision,labels,sounds};
+}
+
+test('all twenty signatures show a draw, flight or sweep and one impact, then release the same two batches', () => {
+  const shapes = new Set();
+  assert.equal(Object.keys(FIELD_PAINT).length,20);
+  for (const key of Object.keys(FIELD_PAINT)) {
+    const {app,game,hero,draw,fire,impact,shape,labels,sounds}=fixture(key);
+    hero.attack = {t:.04,duration:.16};
+    const start = JSON.stringify(game);
+    draw();
+    assert.ok(shape().length,key+' draw');
+    assert.equal(JSON.stringify(game),start,'art never changes simulation state');
+    hero.attack = null;
+    draw();
+    assert.equal(shape().length,0,'cancelled draw');
+    fire();
+    game.time = .16;
+    draw();
+    if (!hero.def.melee) assert.ok(shape().length,key+' flight');
+    assert.equal(labels.length,0);
+    impact();
+    game.time+=.044;
+    draw();
+    assert.equal(labels.length,1);
+    assert.deepEqual(sounds,['confirm']);
+    const hit=shape();
+    assert.ok(hit.length,key+' impact');
+    shapes.add(JSON.stringify(hit));
+    draw();
+    assert.deepEqual(shape(),hit,'pause');
+    game.time++;
+    draw();
+    assert.equal(shape().length,0);
+    assert.equal(app.scene.children.length,2);
+    let released=0;
+    for (const mesh of app.scene.children) for (const x of [mesh.geometry,mesh.material])
+      x.addEventListener('dispose',()=>released++);
+    clearFieldMagic(app);
+    assert.equal(released,4);
+    assert.equal(app.scene.children.length,0);
+  }
+  assert.equal(shapes.size,20,'the two-layer renderer preserves the individual colors and forms');
+});
+
+test('out-of-sight events neither seed a trail nor play a sound, even for an observer standing nearby', () => {
+  const {app,vision,fire,impact,labels,sounds,send,draw,shape,hero,rival} = fixture('danny',1);
+  vision.length = 0;
+  assert.ok(fire());
+  assert.ok(send({type:'cast',key:'weave',x:21,z:18}));
+  assert.ok(send({type:'mend',x:21,z:18,radius:6}));
+  assert.ok(impact());
+  assert.equal(app._fieldMagic,undefined);
+  assert.deepEqual(labels,[]);
+  assert.deepEqual(sounds,[]);
+  vision.push({x:27,z:18,radius:3});
+  fire();
+  draw();
+  assert.equal(shape().length,0,'a visible target does not expose a concealed shooter');
+  impact();
+  const [cue]=app._fieldMagic.queue;
+  assert.equal(cue.from,null,'only the local impact survives');
+  vision[0].radius=13;
+  hero.weaveT=2;
+  hero.attack={t:.11,duration:.22};
+  send({type:'cast',key:'weave',x:21,z:18});
+  assert.equal(app._fieldMagic.queue.length,1,'no new marker tracking a hidden rival');
+  app.game.time=1;
+  draw();
+  assert.equal(shape().length,0);
+  hero.weaveT=0;
+  hero.attack=null;
+  rival.weaveT=1;
+  setFogViewer(app.game,0);
+  fire();
+  draw();
+  assert.equal(shape().length,0,'released shots cannot become trackers on hidden victims');
+  impact();
+  assert.equal(labels.length,1);
+});
+
+test('Watch and reconnect reconstruct a travelling shot from remaining simulation time without replaying release', () => {
+  const {app,draw,hero,game,shape,vision} = fixture('iska');
+  hero.dead=true;
+  hero.attackShots=[{id:5,fx:21,fz:18,duration:.3,t:.14,rival:true,serial:4}];
+  const snapshot=JSON.stringify(game);
+  draw();
+  const flight=shape();
+  assert.ok(flight.length);
+  assert.equal(app._fieldMagic.queue.length,0);
+  clearFieldMagic(app);
+  app.game=JSON.parse(snapshot);
+  draw();
+  assert.deepEqual(shape(),flight);
+  app.game.heroes[0].attackShots[0].t-=.07;
+  draw();
+  assert.notDeepEqual(shape(),flight);
+  vision.length=0;
+  draw();
+  assert.equal(shape().length,0);
+});
+
+test('travel, variable-radius ground effects and marks keep side, timing and visibility', () => {
+  const {app,game,hero,rival,send,draw,shape,vision}=fixture('rowan',1);
+  const zone={slot:0,key:'thorn_seed',kind:'seed',growth:1,t:6,x:25,z:18,radius:2.5};
+  const pulse={slot:1,key:'caldera',kind:'pulse',t:4,x:21,z:18,radius:3.6};
+  hero.def.abilities=[{key:'thorn_seed',duration:8},{key:'caldera',duration:5}];
+  hero.spells.effects=[zone,pulse];
+  const visible=(x,z)=>visibleInFog(vision,x,z);
+  const sync=()=>syncFieldZones(app,visible);
+  sync();
+  const patch=app._fieldZones.get(zone);
+  const pool=app._fieldZones.get(pulse);
+  assert.equal(patch.name,'field-zone-hostile');
+  const radius=patch.geometry.boundingSphere.radius;
+  const center=pool.geometry.boundingSphere.center.x;
+  zone.radius+=1;
+  hero.x+=3;
+  sync();
+  assert.equal(patch,app._fieldZones.get(zone));
+  assert.ok(patch.geometry.boundingSphere.radius>radius+.98);
+  assert.ok(pool.geometry.boundingSphere.center.x>center+2.99);
+  setFogViewer(game,0);
+  sync();
+  assert.equal(patch.parent,null);
+  assert.equal(app._fieldZones.get(zone).name,'field-zone-friendly');
+  clearFieldZones(app);
+  hero.spells.effects=[];
+  hero.def.abilities=[{key:'rime_lance',range:13}];
+  hero.key='iska';
+  hero.spells.effects.push({kind:'wave',slot:0,x:25,z:18,dx:1,dz:0,remaining:11,radius:1.4});
+  draw();
+  assert.ok(shape().length);
+  vision.length=0;
+  draw();
+  assert.equal(shape().length,0);
+  hero.spells.chill={[rival.id]:3.33};
+  assert.equal(fieldCondition(rival,game.heroes,2,hero),'Chill 1.4');
+  assert.equal(fieldCondition(rival,game.heroes,2,rival),'');
+  assert.equal(fieldCondition(rival,game.heroes,3.34,hero),'');
+  rival.spellBuffs={thorns:{kind:'thorn_root',t:.4,mods:{root:1}}};
+  assert.equal(fieldCondition(rival,game.heroes,2,hero),'Root 0.4');
+});
+
+test('reduced motion preserves cast timing and suppresses particle motion, with bounded catch-up', () => {
+  const counts=[];
+  for (const reduced of [false,true]) {
+    const {app,draw,game,hero,send,shape}=fixture('sniper',0,reduced);
+    const rec={};
+    app.unitMeshes.set(hero.id,rec);
+    send({type:'cast',key:'windstep',x:25,z:18,targetX:25,targetZ:18});
+    assert.equal(rec.cast.kind,'windstep');
+    assert.equal(rec.cast.targetX,25);
+    send({type:'stride',key:'windstep',fx:21,fz:18,x:25,z:18});
+    game.time=.08;
+    draw();
+    const size=shape().length;
+    assert.ok(size);
+    counts.push(size);
+    for (let i=0;i<160;i++) send({type:'groundstrike',abilityKey:'hammer',x:25,z:18,radius:3});
+    draw();
+    assert.ok(app._fieldMagic.queue.length<=56);
+    assert.ok(shape().length<=12288*21);
+    game.time=1;
+    draw();
+    assert.equal(shape().length,0);
+  }
+  assert.ok(counts[0]>counts[1]);
+});
+
+test('local hit confirmation uses distance to the hit and restores the event bus', () => {
+  const {app,impact,vision,sounds} = fixture('sniper');
+  app.audio.eventGain = 0;
+  app.audio.hitConfirm = () => sounds.push(app.audio.eventGain);
+  impact();
+  assert.equal(sounds.length,1);
+  assert.ok(sounds[0] > .8 && sounds[0] < 1);
+  assert.equal(app.audio.eventGain,0);
+  vision.length = 0;
+  impact();
+  assert.equal(sounds.length,1);
+});
+
+test('a guard projectile never draws a path to an unseen endpoint', () => {
+  const {app,vision} = fixture('turtle');
+  const shot = { type:'shot',kind:'ranger',fx:13,fz:18,tx:27,tz:18 };
+  const consume = e => consumeFieldEvent(app,e,vision);
+  assert.equal(consume(shot),false,'visible guard uses ordinary cues');
+  vision[0].radius = 7;
+  assert.equal(consume(shot),true,'hidden source');
+  assert.equal(consume({...shot,fx:27,tx:13}),true,'hidden arrival');
+  assert.equal(consume({type:'shieldproc',x:12,z:18}),true);
+  assert.equal(consume({type:'weavehit',x:27,z:18}),false);
+  assert.equal(app._fieldMagic,undefined);
+});

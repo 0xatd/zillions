@@ -1,0 +1,231 @@
+// Briarford-only presentation. The simulation already owns pending attacks,
+// timed zones and travelling waves. The short queue below is solely for the
+// follow-through of events that actually happened in this viewer's sight.
+import * as THREE from 'three';
+import { FIELD_PAINT } from './field-combat-art.js';
+import { drawWindup, drawProjectile, drawRelease, drawContact } from './field-attacks.js';
+import { drawActiveSpells, drawSpellCue } from './field-spells.js';
+import { hearingGain } from './audio-distance.js';
+import { FieldAudio } from './field-audio.js';
+import { FieldStrokes, clamp01, heading, lift, offset, point } from './field-strokes.js';
+import { hiddenByWeave, rivalInView, visibleInFog } from './fog-of-war.js';
+import { HitFeedback, heroContactPoint } from './hit-feedback.js';
+import { heroAbility } from './hero-abilities.js';
+
+const CUE_LIMIT = 56;
+const fieldTypes = new Set([
+  'herorelease','heroimpact','spellhit','cast','stride','shot','groundstrike',
+  'grenade','fortify','mend','summon','brewzone','stealth','weavehit','shieldproc',
+  'fracturemark','fractureburst','nightshedEssence',
+]);
+
+export function clearFieldMagic(app) {
+  const fx = app._fieldMagic;
+  if (!fx) return;
+  fx.strokes.dispose();
+  fx.audio.dispose();
+  app._fieldMagic = null;
+}
+
+function fieldMagic(app) {
+  if (app._fieldMagic?.game !== app.game) {
+    clearFieldMagic(app);
+    app._fieldMagic = {
+      game: app.game, strokes: new FieldStrokes(app.scene), audio: new FieldAudio(),
+      queue: [], releases: new WeakMap(),
+    };
+  }
+  return app._fieldMagic;
+}
+
+function handPoint(app, hero, center, yaw, socket) {
+  const mesh = app.unitMeshes?.get(hero.id)?.mesh;
+  const node = mesh?.userData[socket] || mesh?.getObjectByName('socket_' + socket);
+  if (node && mesh.visible) {
+    const delta = node.getWorldPosition(new THREE.Vector3()).sub(mesh.position);
+    return offset(center, yaw - mesh.rotation.y, delta.z, delta.x, delta.y);
+  }
+  return offset(center, yaw, .78, .08, 1.34);
+}
+
+function resolveTarget(game, shot) {
+  if (shot.nest) return game.nests?.find(u => u.id === shot.id && u.alive);
+  if (shot.building) return game.buildings.find(u => u.id === shot.id && u.alive);
+  const pool = shot.rival ? game.units : game.zombies;
+  return pool.find(u => u.id === shot.id && !u.dead && u.hp > 0);
+}
+
+function arrival(app, source, target, rival) {
+  const building = target.cx != null;
+  let x = target.x, z = target.z;
+  if (building) {
+    const contact = heroContactPoint({ targetKind:'building', targetSize:target.size,
+      fx:source.x, fz:source.z, tx:target.cx, tz:target.cz });
+    x = contact.tx; z = contact.tz;
+  }
+  const y = building ? 1.52 : (target.hero ? 1.28 : rival ? .82 : .73) + (target.def?.airHeight || 0);
+  return point(x, app.map.groundY(x,z)+y, z);
+}
+
+function liveShots(f, app, fx, hero) {
+  for (const shot of hero.attackShots || []) {
+    const target = resolveTarget(app.game,shot);
+    if (!target || hiddenByWeave(app.game,target) || !f.visible(shot.fx,shot.fz)) continue;
+    const origin = f.floor(shot.fx,shot.fz,0);
+    const to = arrival(app,origin,target,shot.rival);
+    if (!f.visible(to.x,to.z)) continue;
+    const released = fx.releases.get(shot);
+    const from = released?.from || offset(origin,heading(origin,to),.72,0,1.3);
+    // Old saves predate shot.duration. Recovery from those saves still
+    // follows the remaining lifetime and can never replay a release sound.
+    const duration = shot.duration || released?.duration || Math.max(.08, Math.min(.45,
+      Math.hypot(to.x-shot.fx,to.z-shot.fz) / (hero.def.projectileSpeed || 30)));
+    const q = clamp01(1 - shot.t / duration);
+    drawProjectile(f,hero.key,from,to,q,rivalInView(app.game,hero),shot.serial);
+  }
+}
+
+function record(fx, cue, life) {
+  if (fx.queue.length >= CUE_LIMIT) fx.queue.shift();
+  fx.queue.push({ ...cue, born:fx.game.time, life });
+}
+
+// Return true for events owned here, including invisible events. A hidden
+// event must never fall back to an audible legacy effect.
+export function consumeFieldEvent(app, e, vision) {
+  const game = app.game;
+  if (!game.conquest || !fieldTypes.has(e.type)) return false;
+  const visible = (x,z) => visibleInFog(vision,x,z);
+  // The legacy projectile renderer draws the whole path. Only hand it
+  // shots with both endpoints in sight. Guard impacts stay independent.
+  if (e.type === 'shot' && !e.abilityKey) return !visible(e.fx,e.fz) || !visible(e.tx,e.tz);
+  const id = e.heroId ?? e.fromId;
+  const hero = game.heroes.find(h => h.id === id);
+  if (!hero || !FIELD_PAINT[hero.key]) {
+    return !visible(e.tx ?? e.x,e.tz ?? e.z) || (e.fx != null && !visible(e.fx,e.fz));
+  }
+  if (e.type === 'brewzone' || e.type === 'stealth' || e.type === 'fortify') return true;
+  const key = hero.key, spell = e.abilityKey || e.key;
+  const paint = FIELD_PAINT[key];
+  const ability = e.slot == null
+    ? hero.def.abilities?.find(a => a.key === spell) : heroAbility(hero.def,e.slot);
+  const listener = app.myHero() || (app.isSpectator ? app.focus : null);
+  const local = hero === listener;
+  const serial = e.serial ?? hero.attackSerial ?? 0;
+  const hostile = rivalInView(game,hero);
+  const strong = !!(e.crit || e.precision);
+  const hidden = hiddenByWeave(game,hero);
+  const target = e.targetId == null ? null : game.heroes.find(h => h.id === e.targetId);
+  if (hiddenByWeave(game,target)) return true;
+  const info = { key, id, spell, paint, hostile, serial, strong, radius:e.radius || e.r || ability?.radius };
+  const ground = (x,z,y = 0) => point(x,app.map.groundY(x,z)+y,z);
+  const sound = (pos,cue) => fieldMagic(app).audio.play(app.audio,listener,pos,key,cue,{spell,local,serial,strong});
+
+  if (e.type === 'herorelease') {
+    if (local) app._coachSawAttack = true;
+    if (hidden || !visible(e.fx,e.fz)) return true;
+    const origin = ground(e.fx,e.fz);
+    const yaw = Math.atan2(e.tx-e.fx,e.tz-e.fz);
+    sound(origin,'release');
+    if (e.kind === 'melee') return true;
+    const fx = fieldMagic(app);
+    const from = handPoint(app,hero,origin,yaw,'muzzle');
+    const shot = hero.attackShots?.find(s => s.serial === serial);
+    if (shot) fx.releases.set(shot,{from,duration:e.duration});
+    record(fx,{...info,type:'release',p:from,yaw},.15);
+    return true;
+  }
+
+  if (e.type === 'cast') {
+    if (hidden || !visible(e.x,e.z)) return true;
+    if (local && !app.replay && app.mpRole !== 'spectator') {
+      app._battlePortrait?.noteCast(hero,spell,performance.now());
+    }
+    const duration = ability?.spell === 'stride' ? .31 : ability?.delay >= .5 ? .64 : .46;
+    const rec = app.unitMeshes?.get(id);
+    if (rec) rec.cast = { t:duration, dur:duration, kind:spell, targetX:e.targetX, targetZ:e.targetZ };
+    const p = ground(e.x,e.z);
+    const aimed = e.targetX != null && (e.x !== e.targetX || e.z !== e.targetZ);
+    const yaw = aimed ? Math.atan2(e.targetX-e.x,e.targetZ-e.z) : hero.facing;
+    const hand = handPoint(app,hero,p,yaw,'ability');
+    const aim = aimed && visible(e.targetX,e.targetZ) ? ground(e.targetX,e.targetZ) : null;
+    sound(p,'cast');
+    record(fieldMagic(app),{...info,type:'cast',p,yaw,hand,aim},duration);
+    return true;
+  }
+
+  if (e.type === 'stride') {
+    const from = !hidden && visible(e.fx,e.fz) ? ground(e.fx,e.fz) : null;
+    const end = !hidden && visible(e.x,e.z) ? ground(e.x,e.z) : null;
+    if (!from && !end) return true;
+    const yaw = from && end ? heading(from,end) : 0;
+    record(fieldMagic(app),{...info,type:'stride',p:end || from,from,end,yaw},.43);
+    return true;
+  }
+
+  const contact = heroContactPoint(e);
+  const x = contact.tx ?? e.x, z = contact.tz ?? e.z;
+  if (!visible(x,z)) return true;
+  const from = !hidden && e.fx != null && visible(e.fx,e.fz) ? ground(e.fx,e.fz,1.03) : null;
+  const p = ground(x,z);
+  const yaw = from ? heading(from,p) : 0;
+  const fx = fieldMagic(app);
+  if (e.type === 'heroimpact' || e.type === 'spellhit') {
+    const basic = e.type === 'heroimpact';
+    const labels = app.hitFeedback ??= new HitFeedback(app.scene,(x,z) => app.map.groundY(x,z));
+    const marker = { ...contact, field:true };
+    if (basic) labels.show(marker);
+    else labels.addSpellHit(marker);
+    if (e.continuous) return true;
+    if (local && e.damage > 0) {
+      const prior = app.audio.eventGain;
+      app.audio.eventGain = hearingGain(listener,p);
+      try { app.audio.hitConfirm(strong); }
+      finally { app.audio.eventGain = prior; }
+    }
+    const chest = lift(p,(target ? 1.28 : e.targetKind === 'building' ? 1.52 : .78) + (e.targetAirHeight || 0));
+    const hit = from ? offset(chest,yaw,target ? -.43 : -.18) : chest;
+    if (basic) {
+      const melee = e.kind === 'melee';
+      if (e.damage > 0) sound(hit,'contact');
+      record(fx,{...info,type:'contact',from,p:hit,yaw,melee,blocked:!(e.damage>0)},strong ? .37 : melee ? .3 : .24);
+    } else {
+      record(fx,{...info,type:'spellhit',p:hit},.27);
+      if (ability?.spell === 'wave') sound(hit,'strike');
+    }
+    return true;
+  }
+  if (e.type === 'nightshedEssence' && (hidden || hero.dead || !visible(hero.x,hero.z))) return true;
+  if (e.type === 'groundstrike' || e.type === 'shot' || e.type === 'grenade') sound(p,'strike');
+  const life = e.type === 'nightshedEssence' ? .68 : e.type === 'shot' ? .38 : .57;
+  record(fx,{...info,type:e.type,p,from,yaw,strong:strong || e.crossedBand},life);
+  return true;
+}
+
+export function syncFieldMagic(app, visible) {
+  const game = app.game;
+  if (!game?.conquest) return;
+  const fx = fieldMagic(app), f = fx.strokes;
+  f.begin(app,visible);
+  for (const hero of game.heroes) {
+    if (!FIELD_PAINT[hero.key] || hiddenByWeave(game,hero)) continue;
+    if (!hero.dead && hero.attack && visible(hero.x,hero.z)) {
+      const pos = f.floor(hero.x,hero.z,0);
+      const hand = handPoint(app,hero,pos,hero.facing,'muzzle');
+      drawWindup(f,hero,hand,clamp01(1-hero.attack.t/hero.attack.duration));
+    }
+    liveShots(f,app,fx,hero);
+  }
+  drawActiveSpells(f,game,app.myHero());
+  let used = 0;
+  for (const cue of fx.queue) {
+    const age = (game.time - cue.born) / cue.life;
+    if (age >= 1 || age < 0 || !visible(cue.p.x,cue.p.z)) continue;
+    fx.queue[used++] = cue;
+    if (cue.type === 'release') drawRelease(f,cue.key,cue.p,cue.yaw,age);
+    else if (cue.type === 'contact') drawContact(f,cue,age);
+    else drawSpellCue(f,cue,age,game.heroes);
+  }
+  fx.queue.length = used;
+  f.commit();
+}

@@ -10,7 +10,8 @@ import { fortificationFamily, wardLabel } from './fortification-group.js';
 import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit, normalizeHostSlots } from './lobby-computers.js';
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
 import { relayChat } from './player-comfort.js';
-import { fieldShot, fieldSwing, showStride } from './field-combat-art.js';
+import { fieldSwing, showStride } from './field-combat-art.js';
+import { clearFieldMagic, consumeFieldEvent, syncFieldMagic } from './field-magic.js';
 import { syncFieldZones, clearFieldZones } from './field-zones.js';
 import { createAimRibbon } from './aim-ribbon.js';
 import { heroStage } from './hero-stage.js';
@@ -1817,6 +1818,7 @@ class App {
     clearNightshedEffects(this);
     clearRykusFields(this);
     clearFieldZones(this);
+    clearFieldMagic(this);
     for (const rec of this.buildingMeshes?.values() || []) {
       this.scene.remove(rec.mesh);
       this._disposeObject3D(rec.mesh);
@@ -10446,14 +10448,18 @@ class App {
         cue(e.x, e.z, e.radius, e.color, .9);
       }
     }
-    if(hero&&!hero.dead&&target&&!target.dead&&visible(target.x,target.z)) {
+    if (hero && !hero.dead && target && !target.dead && !hiddenByWeave(g,target) && visible(target.x,target.z)) {
       const chosen = hero.orderId === target.id || hero.focusId === target.id;
       cue(target.x, target.z, target.hero ? .93 : .45, chosen ? 0xffc44c : 0xff7777, .95);
     }
-    syncTynorCues(this, g, hero, visible);
-    syncNightshedEffects(this, g, visible, dt);
-    syncRykusFields(this, g.heroes, visible, performance.now() / 1000);
-    syncFieldZones(this, visible);
+    if (g.conquest) {
+      syncFieldZones(this, visible);
+      syncFieldMagic(this, visible);
+    } else {
+      syncTynorCues(this, g, hero, visible);
+      syncNightshedEffects(this, g, visible, dt);
+      syncRykusFields(this, g.heroes, visible, performance.now() / 1000);
+    }
   }
 
   // Outline what the player selected: own units with a ring each, an
@@ -12804,6 +12810,7 @@ class App {
     const vision=fogVisionSources(g);
     const hiddenEffects=new Set(['shot','spit','zdeath','death','groundstrike','cast','stealth']);
     for (const e of castleBattleEvents(g, vision, this.myPlayer)) {
+      if (g.conquest && consumeFieldEvent(this, e, vision)) continue;
       if(hiddenEffects.has(e.type)) {
         const x=e.fx??e.x,z=e.fz??e.z;
         if(Number.isFinite(x) && !visibleInFog(vision,x,z) && !(Number.isFinite(e.tx)&&visibleInFog(vision,e.tx,e.tz)))continue;
@@ -12880,13 +12887,6 @@ class App {
           if(e.fromId===this.myHero()?.id)this._coachSawAttack=true;
           if(!visibleInFog(vision,e.fx,e.fz)&&!visibleInFog(vision,e.tx,e.tz))break;
           if(e.kind==='melee')break; // melee sound and flash belong at contact
-          if (g.conquest) {
-            const foe = rivalInView(g, g.heroes.find(h => h.id === e.fromId) || {});
-            const { sound, ...shot } = fieldShot(e.heroKey, foe);
-            this.audio.shoot(sound);
-            this._spawnProjectile(heroContactPoint(e), {kind:'ranger', dur:e.duration, ...shot, impact:null});
-            break;
-          }
           if (e.heroKey === 'sniper' && e.kind === 'hero') {
             const muzzle = this._muzzlePoint(e, 'sniper');
             this.audio.shoot('sniper');
