@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { contactTint } from './finish.js';
 import { joint, mix, sides, TAU, workshop } from './sculpt.js';
 
 const clamp = THREE.MathUtils.clamp;
@@ -78,6 +79,7 @@ export function figure(key, foe, shape = {}) {
       deform();
     }
     pose();
+    contactTint(node);
     return { node, limbs, kind: 'briarford', pose };
   };
   return rig;

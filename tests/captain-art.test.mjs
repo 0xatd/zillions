@@ -5,7 +5,8 @@ const THREE = await import('three');
 const { briarfordUnit } = await import('../src/briarford-art.js');
 const { dressObject, disposePresentationMaterial } = await import('../src/presentation.js');
 
-const roster = ['sniper'];
+const { captains } = await import('../src/captains/roster.js');
+const roster = Object.keys(captains);
 const part = (actor, name) => actor.node.getObjectByName(name);
 const point = (actor, name) => part(actor, name).getWorldPosition(new THREE.Vector3());
 
@@ -52,7 +53,9 @@ test('Briarford captains retain their grips, limits and moving surfaces across q
       }
     }
     actor.pose();
-    assert.deepEqual(geometry[0].attributes.position.array, idle, key + ' should return to rest');
+    // The local pose is recovered after a world-space parent transform.
+    assert.ok(geometry[0].attributes.position.array.every((x,i) => Math.abs(x-idle[i]) < 1e-6),
+      key + ' should return to rest');
     for (let i = 0; i < surfaces.length; i++) assert.equal(surfaces[i].geometry, geometry[i]);
     dispose(actor.node);
   }
