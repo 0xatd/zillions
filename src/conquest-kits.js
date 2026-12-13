@@ -124,12 +124,19 @@ const veteranKits = {
   ],
 };
 
+const fieldAuras = {
+  scott: { desc:'Slow nearby guards and rival soldiers.' },
+  danny: { name:'Briar Siphon', desc:'Drain guards and rival soldiers to heal from up to three enemies. Pauses during the Weave.' },
+  turtle: { desc:'Give nearby allies extra armor.' },
+  john: { desc:'Help nearby allies land more critical hits.' },
+};
+
 function veteranKit(hero, second) {
   const [finisher, trait] = veteranKits[hero.key];
   const ability = { ...hero.ability, ...signatures[hero.key], rankLevels: [1, 2, 4, 6] };
   const ultimate = { ...finisher, mana: 0, rankLevels: [4, 6, 8, 10] };
   return {
-    ...hero, legacyUpgrades: true, ability, trait,
+    ...hero, legacyUpgrades: true, ability, trait, aura: { ...hero.aura, ...fieldAuras[hero.key] },
     abilities: [ability, second, ultimate, trait], abilitySlots: [0, 1, 3, 2],
   };
 }
