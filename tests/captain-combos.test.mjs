@@ -4,6 +4,7 @@ import { CONQUEST_ID, levelById, SIM_DT } from '../src/config.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { abilityCooldown } from '../src/hero-abilities.js';
+import { unitBuffMod } from '../src/combat-buffs.js';
 import { tickHeroProjectiles, updateHeroAttack } from '../src/hero-attacks.js';
 import { combatTarget, spellAfterAttack, spellState, updateConquestSpells } from '../src/hero-spells.js';
 import { stateHash } from '../src/lockstep-hash.js';
@@ -137,6 +138,174 @@ test('Nightshed assigns essence in command order and casts Fang without a distan
       assert.ok(Math.abs(run.heroes[1].hp - 50 - heal) < 1e-8);
       assert.ok(Math.abs(foe.maxHp - run.heroes[2].hp - fang.damage - 4 * 9) < 1e-8);
       assert.equal(run.hero.spells.effects.length, 0);
+    }
+    assert.equal(stateHash(loaded), stateHash(g));
+  }
+});
+
+test('Mira chains Wildfire through a crowd, refreshes Embers and loses them at 16 seconds', () => {
+  for (const [rank, rate, speed] of [[0,.07,.01],[1,.14,.015],[2,.28,.025]]) {
+    const g = arena('lina'), [h, , foe] = g.heroes;
+    h.level = 8;
+    h.upgrades.passive2 = rank;
+    g._refreshHeroDerived(h, false);
+    const base = g.heroStats(h);
+    foe.x = 33;
+    const soldiers = [];
+    for (let i = 0; i < 8; i++) {
+      const soldier = g._spawnUnit('soldier', 34 + i, 40, null, 2);
+      soldiers.push(soldier);
+    }
+    // The hero evades the entire passing wave, which still hits every
+    // soldier once. A later stun refreshes the shared attack-speed clock.
+    foe.dodgeT = foe.dodgeIT = .3;
+    cast(g, 0);
+    for (let i = 0; i < 30; i++) updateConquestSpells(g, SIM_DT);
+    assert.equal(foe.hp, foe.maxHp);
+    for (const soldier of soldiers) assert.equal(soldier.hp, soldier.maxHp - 65);
+    assert.equal(h.spells.soul, 7);
+    assert.ok(h.spells.soulT < 16);
+    assert.ok(Math.abs(g.heroStats(h).speed / base.speed - 1 - 7 * speed) < 1e-8);
+    assert.ok(Math.abs(g.heroStats(h).rate / base.rate - 1 - 7 * rate) < 1e-8);
+    foe.dodgeT = foe.dodgeIT = 0;
+    cast(g, 1);
+    const loaded = restore(g);
+    for (const run of [g, loaded]) {
+      const { spells } = run.hero;
+      for (let i = 0; i < 18 && spells.effects.length; i++) updateConquestSpells(run, SIM_DT);
+      assert.equal(spells.soul, 7);
+      assert.equal(spells.soulT, 16);
+      for (let i = 0; i < 479; i++) updateConquestSpells(run, SIM_DT);
+      assert.equal(spells.soul, 7);
+      updateConquestSpells(run, SIM_DT);
+      assert.equal(spells.soul, 0);
+      assert.equal(run.heroStats(run.hero).rate, base.rate);
+      assert.equal(run.heroStats(run.hero).speed, base.speed);
+    }
+    assert.equal(stateHash(g), stateHash(loaded));
+  }
+});
+
+test('Aldren protects a formation while only his own attack gains Lionheart and Broad Sweep', () => {
+  for (const [rank, share] of [[0,.4],[1,.6],[2,.9]]) {
+    const g = arena('sven'), [h, ally, front, behind] = g.heroes;
+    h.level = 8;
+    h.upgrades.passive2 = rank;
+    g._refreshHeroDerived(h, false);
+    front.x = 31.5;
+    behind.x = 36;
+    const inside = g._spawnUnit('soldier', 37, 42.5, null, 2);
+    const outside = g._spawnUnit('soldier', 37, 43, null, 2);
+    const friend = g._spawnUnit('soldier', 35, 40, null, 1);
+    const far = g._spawnUnit('soldier', 37.5, 40, null, 1);
+    const base = g.heroDmg(h);
+    cast(g, 1);
+    cast(g, 2);
+    const loaded = restore(g);
+    for (const run of [g, loaded]) {
+      const see = unit => run.units.find(u => u.id === unit.id);
+      for (const u of [h, ally, friend]) {
+        assert.equal(unitBuffMod(see(u), 'armor'), .1);
+        assert.equal(unitBuffMod(see(u), 'speed'), .15);
+        assert.equal(unitBuffMod(see(u), 'damage'), u === h ? 1 : 0);
+      }
+      for (const u of [far, front, behind, inside, outside]) assert.equal(unitBuffMod(see(u), 'armor'), 0);
+      assert.equal(run.heroDmg(run.hero), base * 2);
+      release(run);
+      assert.equal(see(front).maxHp - see(front).hp, base * 2);
+      assert.ok(Math.abs(see(behind).maxHp - see(behind).hp - share * base * 2) < 1e-8);
+      assert.ok(see(inside).hp < see(inside).maxHp);
+      assert.equal(see(outside).hp, see(outside).maxHp);
+      assert.equal(see(friend).hp, see(friend).maxHp);
+      assert.equal(run.events.filter(e => e.type === 'groundstrike' && e.abilityKey === 'great_cleave').length, 1);
+    }
+    assert.equal(stateHash(g), stateHash(loaded));
+  }
+});
+
+test('Broad Sweep follows Aldren’s facing when soldiers crowd into the same spot', () => {
+  const g = arena('sven'), [h, , front, behind] = g.heroes;
+  front.x = h.x;
+  behind.x = h.x + 4;
+  h.facing = Math.PI / 2;
+  const outside = g._spawnUnit('soldier', h.x, h.z + 4, null, 2);
+  release(g);
+  assert.ok(behind.hp < behind.maxHp);
+  assert.equal(outside.hp, outside.maxHp);
+  assert.equal(h.facing, Math.PI / 2);
+  const cue = g.events.find(e => e.type === 'groundstrike' && e.abilityKey === 'great_cleave');
+  assert.deepEqual([cue.fx, cue.fz, cue.dx, cue.dz], [h.x, h.z, 1, 0]);
+});
+
+test('Brann pierces armor with Final Toll, only resetting on a defeated captain', () => {
+  for (const rank of [0,1,2]) for (const state of ['lethal','shield','troop','evaded']) {
+    const g = arena('axe'), [h, , rival] = g.heroes;
+    h.level = 8;
+    h.upgrades.ult = rank;
+    g._refreshHeroDerived(h, false);
+    const target = state === 'troop' ? g._spawnUnit('soldier', 32, 40, null, 2) : rival;
+    target.x = 32;
+    target.fortifyArmor = .6;
+    target.hp = 275 + rank * 100;
+    if (state === 'shield') target.shieldHp = 1;
+    cast(g, 2, target);
+    if (state === 'evaded') target.dodgeT = target.dodgeIT = .3;
+    const loaded = restore(g);
+    for (const run of [g, loaded]) {
+      const foe = run.units.find(u => u.id === target.id);
+      for (let i = 0; i < 12; i++) updateConquestSpells(run, SIM_DT);
+      assert.equal(!!foe.dead, state === 'lethal' || state === 'troop', state);
+      if (state === 'shield') assert.equal(foe.hp, 1);
+      if (state === 'evaded') assert.equal(foe.hp, 275 + rank * 100);
+      assert.equal(abilityCooldown(run.hero, 2) === 0, state === 'lethal');
+      assert.equal(run.hero.spells.cullArmor, state === 'lethal' ? .015 : 0);
+    }
+    assert.equal(stateHash(g), stateHash(loaded));
+  }
+});
+
+test('Brann ends Blood Oath on a kill and Reversal counts direct attacks through shields', () => {
+  const g = arena('axe'), [h, , foe, second] = g.heroes;
+  foe.x = 31.5;
+  second.x = 32.75;
+  cast(g, 1);
+  for (let i = 0; i < 30; i++) updateConquestSpells(g, SIM_DT);
+  assert.ok(Math.abs(foe.maxHp - foe.hp - 12) < 1e-8);
+  foe.killCount = 1;
+  updateConquestSpells(g, SIM_DT);
+  assert.equal(h.spells.effects.length, 0);
+  const hp = foe.hp;
+  h.shieldHp = 150;
+  for (let i = 0; i < 10; i++) g._damageUnit(h, 2, null, foe, { spell:true });
+  assert.equal(h.spells.helixHits, 0);
+  for (let i = 0; i < 6; i++) g._damageUnit(h, 2, null, foe);
+  assert.equal(foe.hp, hp);
+  assert.equal(h.spells.helixHits, 6);
+  g._damageUnit(h, 2, null, foe);
+  assert.equal(foe.hp, hp - 100);
+  assert.equal(second.hp, second.maxHp - 100);
+  assert.equal(h.hp, h.maxHp);
+  assert.equal(g.events.filter(e => e.type === 'groundstrike' && e.abilityKey === 'counter_helix').length, 1);
+});
+
+test('Scott’s charged shards keep the firing direction through an overlap and a turn', () => {
+  for (const gap of [0,2]) {
+    const g = arena('scott'), [h, , front, behind] = g.heroes;
+    front.x = h.x + gap;
+    behind.x = h.x + 4;
+    h.facing = Math.PI / 2;
+    const outside = g._spawnUnit('soldier', h.x, h.z + 4, null, 2);
+    h.spells.faultT = 1;
+    release(g);
+    assert.equal(h.spells.faultT, 0);
+    // The target can reach the firing position while Scott turns away.
+    front.x = h.x;
+    h.facing = 0;
+    const loaded = restore(g);
+    for (const run of [g, loaded]) {
+      for (let i = 0; i < 6; i++) tickHeroProjectiles(run, run.hero, SIM_DT);
+      assert.equal(run.heroes[3].hp, behind.maxHp - 24);
+      assert.equal(run.units.find(u => u.id === outside.id).hp, outside.maxHp);
     }
     assert.equal(stateHash(loaded), stateHash(g));
   }

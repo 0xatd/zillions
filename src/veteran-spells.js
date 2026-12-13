@@ -2,6 +2,7 @@
 // single-action campaign heroes carry no trait or extra state outside a match.
 import { abilityValue as value, dodgeProtected } from './hero-abilities.js';
 import { applyUnitBuff, tickCombatTimer } from './combat-buffs.js';
+import { fieldFacing } from './conquest-kits.js';
 import { healTarget, spellSource } from './spell-events.js';
 
 const d2 = (a,b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
@@ -49,7 +50,7 @@ export function veteranAttack(hero, rank) {
   const state = hero.spells, { trait } = hero.def;
   if (state.faultT > 0) {
     state.faultT = 0;
-    return { bonus: value(trait.bonus, rank), shards: trait.range };
+    return { bonus: value(trait.bonus, rank), shards: trait.range, ...fieldFacing(hero) };
   }
   if (state.ambushT > 0) {
     state.ambushT = 0;
@@ -61,15 +62,16 @@ export function veteranAttack(hero, rank) {
 // The shot carries the origin and bonus through every save. The target
 // can move before impact. Shards then spread beyond its current position.
 export function scatterShards(game, hero, target, origin, onHit, opponents, hit) {
-  const dx = target.x - origin.x, dz = target.z - origin.z;
+  let dx = target.x - origin.x, dz = target.z - origin.z;
   const length = Math.sqrt(dx * dx + dz * dz);
-  if (length < .001) return;
+  if (length < .001) ({ dx, dz } = onHit.dx == null ? fieldFacing(hero) : onHit);
+  const scale = length < .001 ? 1 : length;
   const effect = { key: 'fault_charge', slot: 3, damage: onHit.bonus };
   for (const unit of opponents) {
     if (unit.dead || unit.id === target.id) continue;
     const x = unit.x - origin.x, z = unit.z - origin.z;
-    const along = (x * dx + z * dz) / length;
-    const across = Math.abs(x * dz - z * dx) / length;
+    const along = (x * dx + z * dz) / scale;
+    const across = Math.abs(x * dz - z * dx) / scale;
     if (along >= length && along <= onHit.shards && across <= 1 + (along - length) * .5) hit(unit, effect);
   }
 }
