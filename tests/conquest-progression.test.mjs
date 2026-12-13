@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CONQUEST_ID, HEROES, levelById, xpForLevel, SIM_DT } from '../src/config.js';
-import { advanceConquest, CAPTURE_SECONDS } from '../src/conquest.js';
+import { advanceConquest, atHomeKeep, CAPTURE_SECONDS } from '../src/conquest.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
@@ -275,4 +275,22 @@ test('the home Keep restores mana to living teammates on the same one-second clo
   g.steps += 30;
   advanceConquest(g, SIM_DT);
   assert.equal(hero.spells.mana, 0);
+});
+
+test('the Keep indicator shares the exact boundary and seat used by mana recovery', () => {
+  const g = arena('iska');
+  const home = g.hqFor(1);
+  const [, guest] = g.heroes;
+  Object.assign(guest, { x:home.cx + 10, z:home.cz });
+  assert.ok(atHomeKeep(g, guest, 1));
+  assert.ok(!atHomeKeep(g, guest, 0));
+  assert.ok(!atHomeKeep({ conquest:null }, guest, 1));
+  guest.x += .01;
+  assert.ok(!atHomeKeep(g, guest, 1));
+  guest.x--;
+  guest.dead = true;
+  assert.ok(!atHomeKeep(g, guest, 1));
+  guest.dead = false;
+  home.hp = 0;
+  assert.ok(!atHomeKeep(g, guest, 1));
 });

@@ -200,15 +200,18 @@ function skirmishXp(g) {
   }
 }
 
-// Give a retreating caster a way to refill without losing a life. Use the
-// seat's own surviving Keep, even for a guest following the other side.
+// The HUD and the refill share the same seat and boundary, including
+// for a guest following the other side.
+export function atHomeKeep(game, hero, seat) {
+  if (!game?.conquest || !hero || hero.dead || hero.hp <= 0 || game.heroes[seat] !== hero) return false;
+  const keep = game.hqFor(seat);
+  return !!keep?.alive && keep.hp > 0
+    && (hero.x - keep.cx) ** 2 + (hero.z - keep.cz) ** 2 <= KEEP_MANA_RADIUS ** 2;
+}
+
 function recoverAtKeep(g) {
   for (const [seat, hero] of g.heroes.entries()) {
-    if (hero.dead || !(hero.spells?.mana < hero.def.mana)) continue;
-    const keep = g.hqFor(seat);
-    if (keep && (hero.x - keep.cx) ** 2 + (hero.z - keep.cz) ** 2 <= KEEP_MANA_RADIUS ** 2) {
-      g._restoreFieldMana(hero, .04);
-    }
+    if (hero.spells?.mana < hero.def.mana && atHomeKeep(g, hero, seat)) g._restoreFieldMana(hero, .04);
   }
 }
 
