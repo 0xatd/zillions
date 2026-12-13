@@ -123,9 +123,19 @@ export function spellTarget(g,h,ab,input={}) {
   const x=input.x??h.x+Math.sin(h.facing)*range;
   const z=input.z??h.z+Math.cos(h.facing)*range;
   if(!Number.isFinite(x)||!Number.isFinite(z)||x<0||z<0||x>=g.map.size||z>=g.map.size)return null;
-  // A fan is aimed by direction. Clicking beyond its reach never extends
-  // the hit area, and an aim at the hero's own feet cannot spend mana.
-  if (ab.spell === 'fan') return d2(h, { x, z }) < .001 ** 2 ? null : { x, z };
+  // Waving beyond the circle selects a direction. The HUD, keyboard,
+  // touch and the command receiver must agree on the reachable endpoint.
+  if (ab.spell === 'fan' || (g.conquest && ab.spell === 'wave')) {
+    const dx = x - h.x, dz = z - h.z;
+    const distance = Math.sqrt(dx * dx + dz * dz);
+    if (distance < .001) return null;
+    if (distance > range) {
+      return {
+        x: simulationCoordinate(h.x + dx * (range / distance)),
+        z: simulationCoordinate(h.z + dz * (range / distance)),
+      };
+    }
+  }
   if(!ab.friendlyRelay && d2(h,{x,z})>range**2+.01)return null;
   if (ab.requiresFooting && (!Number.isFinite(input.x) || !Number.isFinite(input.z) || !validRelayGround(g, h, x, z, ab.friendlyRelay ? range : Infinity))) return null;
   return {x,z};
