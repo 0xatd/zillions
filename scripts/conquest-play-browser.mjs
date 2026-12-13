@@ -111,7 +111,10 @@ try {
       await shot('First-wave');
     }
     if (s.alive) {
-      const pick = s.posts >= 2 ? -2 : s.next;
+      // After Thorn Rain at the crossing, rotate to the lightly guarded
+      // South Ford for the first wave. Charging back into the same contested
+      // circle after every death can leave neither side with a capture.
+      const pick = !firstPost ? 2 : s.posts >= 2 ? -2 : s.next;
       // On software-rendered high settings a hero can die while screenshots
       // or upgrades are in flight. Only issue orders for a living commander.
       if (pick != null && await post(pick).isEnabled()) {

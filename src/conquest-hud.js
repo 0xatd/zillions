@@ -296,6 +296,12 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
   const healing = hurt && keepHealRate(game, hero, seat);
   const wait = hurt && keepHealWait(game, hero, seat);
   const banners = sites.filter(s => s.owner === team).length;
+  // After a failed opening, point out the lighter South guard. Only the
+  // public flag state is known here. Never imply the way is undefended.
+  const south = sites[2];
+  const detour = hero.heroDeaths > 0 && !marked && !ui.practiceHint
+    && game.conquest.captures[team] === 0 && south.owner == null
+    && !south.contested && south.claimant == null;
   const note = calling() ? 'Choose Defend, Siege or a post. Repeat an ally’s call to agree.'
     : !controlling ? 'A post sends troops every ' + WAVE_SECONDS + 's. The last Keep standing wins.'
     : !canOrder ? 'Destroy the enemy Keep to win.'
@@ -306,7 +312,8 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
     : marked && ping.ack && ping.until - game.time > 8 ? 'Agreed · ' + request
     : marked && !ping.ack && ping.player !== seat ? 'Ally call · ' + request
     : marked && ping.until - game.time > 9 ? 'Called ally · ' + request
-    : hero.dead ? 'Return in ' + Math.ceil(hero.reviveT) + 's · You can still call your ally.'
+    : hero.dead ? 'Return in ' + Math.ceil(hero.reviveT) + 's · '
+      + (detour ? 'Call your ally to South Ford.' : 'You can still call your ally.')
     : ui.practiceHint ? ui.practiceHint
     : ui.conquestNews?.game === game && ui.conquestNews.until > game.time ? ui.conquestNews.text
     : healing ? 'At the Keep · Recovering ' + Math.round(healing) + ' HP each second.'
@@ -321,6 +328,7 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
     : banners === 3 ? 'Lead your waves to the enemy Keep. Siege sends you in.'
     : banners === 2 ? 'Hold your lead. Take the last banner for a third wave.'
     : !resting && hero.spells?.mana < hero.def?.mana * .1 ? 'Low mana · Return to your Keep to recharge faster.'
+    : detour && !hero.orderKind && atHomeKeep(game,hero,seat) ? 'Try South Ford for your first wave.'
     : hero.orderKind && game.time < 24 ? 'Clear the guards. Hold the circle for five seconds.'
     : game.time < 10 ? 'Select Crossroads to send your hero into battle.'
     : game.time < 24 ? 'South is quickest. North has more guards and rewards.'
