@@ -14,10 +14,11 @@ import { HitFeedback, heroContactPoint } from './hit-feedback.js';
 import { heroAbility } from './hero-abilities.js';
 
 const CUE_LIMIT = 56;
+const cueSeconds = { fleececharge:.28, nightshedEssence:.68, shot:.38 };
 const fieldTypes = new Set([
   'herorelease','heroimpact','spellhit','cast','stride','shot','groundstrike',
   'grenade','fortify','mend','summon','brewzone','stealth','weavehit','shieldproc',
-  'fracturemark','fractureburst','nightshedEssence','seedgrowth',
+  'fracturemark','fractureburst','nightshedEssence','seedgrowth','fleececharge',
 ]);
 
 export function clearFieldMagic(app) {
@@ -140,7 +141,7 @@ export function consumeFieldEvent(app, e, vision) {
   const hidden = hiddenByWeave(game,hero);
   const target = e.targetId == null ? null : game.heroes.find(h => h.id === e.targetId);
   if (hiddenByWeave(game,target)) return true;
-  if (hidden && e.type==='groundstrike' && carriedField(spell)) return true;
+  if (hidden && (e.type==='groundstrike' || e.type==='fleececharge') && carriedField(spell)) return true;
   const info = { key, id, spell, paint, hostile, serial, strong, radius:e.radius || e.r || ability?.radius };
   if (e.empowered) info.empowered = e.empowered;
   if (e.refreshed) info.refreshed = true;
@@ -177,7 +178,8 @@ export function consumeFieldEvent(app, e, vision) {
     const yaw = aimed ? Math.atan2(e.targetX-e.x,e.targetZ-e.z) : hero.facing;
     sound(p,'cast');
     if (spell === 'assassinate' || spell === 'relay_step') return true; // drawn from live channel state
-    const hand = handPoint(app,hero,p,yaw,spell === 'shrapnel' ? 'muzzle' : 'ability');
+    const muzzle = spell==='shrapnel' || spell==='bell_quake';
+    const hand = handPoint(app,hero,p,yaw,muzzle ? 'muzzle' : 'ability');
     if (spell === 'shrapnel' || spell === 'thorn_seed') {
       const fx = fieldMagic(app);
       const volley = hero.spells?.effects?.find(v=>v.key === spell && v.delay>0 && !fx.launch.has(v));
@@ -231,7 +233,7 @@ export function consumeFieldEvent(app, e, vision) {
     const hit = from ? offset(chest,yaw,target ? -.43 : -.18) : chest;
     if (basic) {
       const melee = e.kind === 'melee';
-      if ((key==='turtle' || key==='corvin') && melee && from) {
+      if ((key==='turtle' || key==='corvin' || key==='torren') && melee && from) {
         const origin = ground(e.fx,e.fz);
         const sword = handPoint(app,hero,origin,yaw,'muzzle');
         if (visible(sword.x,sword.z)) info.sword = sword;
@@ -249,7 +251,7 @@ export function consumeFieldEvent(app, e, vision) {
     } else {
       if (info.refreshed && !hidden && visible(hero.x,hero.z)) info.refreshSide = hero.x>p.x ? -1 : 1;
       record(fx,{...info,type:'spellhit',p:hit},info.refreshed ? .61 : .27);
-      if (ability?.spell==='wave' || spell==='raven_step') sound(hit,'strike');
+      if (ability?.spell==='wave' || spell==='raven_step' || spell==='horn_rush') sound(hit,'strike');
       if (spell==='dusk_fall' && info.refreshed) sound(hit,'renew');
     }
     return true;
@@ -257,6 +259,14 @@ export function consumeFieldEvent(app, e, vision) {
   if (e.type === 'groundstrike' && spell === 'bell_quake' && !hero.dead && !hidden && visible(hero.x,hero.z)) {
     const rec = app.unitMeshes?.get(id);
     if (rec) rec.cast = {t:.39,dur:.39,kind:'bell_quake_impact'};
+  }
+  if (spell==='iron_fleece') {
+    info.counters = e.counters || 0;
+    if (e.type==='fleececharge') {
+      if (hero.dead) return true;
+      info.recipient = hero.id;
+      sound(p,'clasp'+info.counters);
+    }
   }
   if (e.type === 'nightshedEssence' && (hidden || hero.dead || !visible(hero.x,hero.z))) return true;
   if (e.type === 'seedgrowth') {
@@ -285,25 +295,28 @@ export function consumeFieldEvent(app, e, vision) {
   // Its second strike has the actual, enlarged radius.
   if (e.type==='groundstrike' && spell==='thorn_seed' && e.radius>ability?.radius) info.spell='deep_roots';
   if (e.type === 'groundstrike' || e.type === 'shot' || e.type === 'grenade') {
-    const finish = info.final && spell==='whiteout';
+    const finish = (info.final && spell==='whiteout') || (spell==='iron_fleece' && info.counters===4);
     sound(p,finish ? 'finish' : 'strike',info.spell);
   }
-  const life = e.type === 'nightshedEssence' ? .68 : e.type === 'shot' ? .38 : .57;
+  const life = cueSeconds[e.type] || .57;
   record(fx,{...info,type:e.type,p,from,yaw,strong:strong || e.crossedBand},life);
   return true;
 }
 
-// Evaluate tension against the live effect. A cancelled cast or a fast
-// restore cannot leave a delayed sound or replay a string of old tones.
+// Only play beats crossed during the visible channel or taunt. A
+// cancelled cast or a restore cannot replay a string of old tones.
 function channelBeats(app, fx, hero, visible) {
   for (const e of hero.spells?.effects || []) {
-    if (e.key !== 'assassinate' || !e.channel || e.delay<=0) continue;
-    const beat = e.delay < .28 ? 2 : e.delay < 1.06 ? 1 : 0;
+    const bell = e.key==='bell_quake';
+    if (!bell && (e.key!=='assassinate' || !e.channel || e.delay<=0)) continue;
+    const beat = bell ? (e.t<=.5 ? 2 : e.t<=1 ? 1 : 0)
+      : e.delay < .28 ? 2 : e.delay < 1.06 ? 1 : 0;
     const prior = fx.channels.get(e);
     fx.channels.set(e,beat);
     if (prior == null || beat <= prior || !visible(hero.x,hero.z)) continue;
     const viewer = app.myHero();
-    fx.audio.play(app.audio,viewer || (app.isSpectator ? app.focus : null),hero,hero.key,beat===1?'draw':'lock',{
+    const note = bell ? (beat===1 ? 'sway' : 'fall') : beat===1 ? 'draw' : 'lock';
+    fx.audio.play(app.audio,viewer || (app.isSpectator ? app.focus : null),hero,hero.key,note,{
       spell:e.key,local:viewer===hero,
     });
   }
@@ -342,7 +355,7 @@ export function syncFieldMagic(app, visible) {
   if (f.crowded) f.low = true;
   for (const hero of game.heroes) {
     if (!FIELD_PAINT[hero.key] || hiddenByWeave(game,hero)) continue;
-    if (!hero.dead && hero.key === 'sniper') channelBeats(app,fx,hero,visible);
+    if (!hero.dead && (hero.key==='sniper' || hero.key==='torren')) channelBeats(app,fx,hero,visible);
     if (!hero.dead && hero.attack && visible(hero.x,hero.z)) {
       const pos = f.floor(hero.x,hero.z,0);
       const hand = handPoint(app,hero,pos,hero.facing,'muzzle');

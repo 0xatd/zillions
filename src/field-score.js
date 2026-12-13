@@ -1,6 +1,6 @@
 import { ravenScore, talonRelease, talonContact } from './field-blade-score.js';
 import { groveScore, thornRelease, thornContact } from './field-garden-score.js';
-import { shieldScore, swordRelease, swordContact } from './field-iron-score.js';
+import { ramScore, maulRelease, maulContact, shieldScore, swordRelease, swordContact } from './field-iron-score.js';
 import { frostScore, spindleRelease, spindleContact, starScore, starRelease, starContact } from './field-arcane-score.js';
 import { marshalScore } from './field-crown-score.js';
 import { rangerScore } from './field-bow-score.js';
@@ -201,15 +201,9 @@ export const fieldScore = {
   },
   torren: {
     chord: [123,185,247],
-    release(s) {
-      s.wind(0,.104,.282,468,1030,.009);
-      s.tone(0,.157,.081,159,126);
-    },
-    contact(s) {
-      s.bell(.012,.357,.091,239,2.67);
-      s.thud(.014,.234,.171,95);
-      s.bell(.021,.178,.05,736,3.3);
-    },
+    spells: ramScore,
+    release: maulRelease,
+    contact: maulContact,
   },
   vesper: {
     chord: [392,494,740],

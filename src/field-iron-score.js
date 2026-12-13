@@ -90,3 +90,110 @@ export const shieldScore = {
     },
   },
 };
+
+// A bronze bell has a low hum, prime, tierce, quint and nominal. Each
+// decays in its own time, with the short brass lip at the very front.
+function toll(s,at,duration,gain,hz) {
+  s.air(at,duration*.14,gain*.57,2340,567,.001,1.37);
+  s.ring(at+.006,duration*.92,gain*.48,hz*.507,2.1,.027);
+  s.ring(at,duration,gain*.76,hz,3.1,.004);
+  s.ring(at+.003,.81*duration,gain*.46,hz*1.187,5.4,.007);
+  s.ring(at+.006,.69*duration,gain*.32,hz*1.48,4.7,.004);
+  s.ring(at,.61*duration,gain*.57,hz*2.009,6.8,.001);
+  s.tone(at,.71*duration,gain*.44,hz*2.714,hz*2.711,.002);
+  s.tone(at,.38*duration,gain*.31,hz*4.091,hz*4.085,.001);
+  s.ring(at+.003,.63*duration,gain*.253,hz*4.713,11.1,.001);
+  s.air(at,.044,gain*.54,hz*10.21,hz*3.18,.002,2.78);
+}
+
+function buckle(hz) {
+  return s=>{
+    s.knock(0,.091,.071,368);
+    s.air(.009,.13,.052,3401,922,.012,1.18);
+    s.ring(.014,.313,.085,hz,7,.003);
+    s.ring(.023,.242,.047,hz*1.951,4,.005);
+    s.ring(.037,.191,.029,hz*3.725,9.3,.002);
+  };
+}
+
+function answer(s,full) {
+  s.thud(0,.292,.138,139);
+  plate(s,.014,.361,.088,237);
+  s.air(.014,.347,.075,2057,280,.063,1.74);
+  s.air(.136,.39,.066,534,126,.067,2.83);
+  s.tone(.08,.347,.144,101,53,.036);
+  if (full) {
+    toll(s,.111,.607,.103,294);
+    s.thud(.144,.436,.132,86);
+  }
+}
+
+export function maulRelease(s) {
+  s.air(.002,.231,.082,366,1566,.079,1.93);
+  s.air(.02,.168,.069,2174,532,.067,1.11);
+  s.ring(.034,.21,.049,461,7.8,.042);
+  s.tone(.027,.164,.127,157,73,.043);
+}
+
+export function maulContact(s) {
+  toll(s,0,.425,.101,368);
+  s.thud(.011,.237,.152,126);
+  s.air(.036,.234,.067,718,143,.026,1.29);
+}
+
+export const ramScore = {
+  horn_rush: {
+    cast(s) {
+      s.horn(0,.373,.118,147,.63);
+      s.horn(.043,.347,.083,220,.47);
+      s.air(.002,.47,.083,1632,287,.093,1.7);
+      for (const at of [.013,.076,.162,.207]) s.knock(at,.113,.072,111);
+    },
+    strike(s) {
+      s.thud(.003,.281,.151,134);
+      s.air(.021,.242,.091,1916,473,.008,1.54);
+      plate(s,.006,.367,.091,208);
+    },
+  },
+  iron_fleece: {
+    cast(s) {
+      for (let i=0;i<3;i++) {
+        const at = .016+.064*i;
+        plate(s,at,.239,.061,257+i*169);
+        s.air(at,.119,.063,1218,377,.008,1.21);
+      }
+      s.ring(.059,.42,.081,294,4.6,.082);
+      s.thud(.1,.282,.107,124);
+    },
+    clasp1: buckle(440),
+    clasp2: buckle(554),
+    clasp3: buckle(659),
+    clasp4: buckle(881),
+    strike(s) { answer(s,false); },
+    finish(s) { answer(s,true); },
+  },
+  bell_quake: {
+    cast(s) {
+      s.knock(0,.121,.08,201);
+      s.air(.004,.381,.059,583,201,.076,2.2);
+      toll(s,.018,.779,.129,218);
+    },
+    sway(s) {
+      s.air(.008,.427,.069,620,237,.146,1.53);
+      toll(s,.019,.643,.101,293);
+    },
+    fall(s) {
+      toll(s,.01,.637,.092,437);
+      s.air(.012,.514,.081,171,1442,.379,3.27);
+      s.ring(.077,.41,.063,110,2.8,.17);
+    },
+    strike(s) {
+      s.air(.003,.397,.064,2367,379,.051,1.13);
+      s.thud(.011,.391,.158,104);
+      toll(s,.027,.782,.127,147);
+      s.air(.062,.676,.075,753,153,.141,1.46);
+      s.tone(.107,.534,.089,78,51,.07);
+      for (const at of [.18,.207,.323,.437]) s.knock(at,.163,.051,96+at*319);
+    },
+  },
+};
