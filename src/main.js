@@ -10060,10 +10060,22 @@ class App {
           const x = rec.cast.targetX - u.x, z = rec.cast.targetZ - u.z;
           if (x*x + z*z > .01) rec.mesh.rotation.y = Math.atan2(x, z);
         }
+        // Channeled shots resolve separately from a basic attack. The
+        // next draw can begin while the hand is still following through.
+        let release = 0;
+        if (rec.channelShot) {
+          const shot = rec.channelShot;
+          if (channel || rec.cast || shot.t <= 0 || u.attackRecovery > 0) rec.channelShot = null;
+          else {
+            release = shot.t / .31;
+            if (!u.moving && !u.attack) rec.mesh.rotation.y = shot.yaw;
+            shot.t -= dt;
+          }
+        }
         captainPose({
           time: t + (u.id % 11) * .61, phase: gait?.phase, move: gait?.blend, bank: gait?.bank,
           charge: u.attack ? clamp(1 - u.attack.t / u.attack.duration, 0, 1) : 0,
-          recovery: Math.max(0, attackPulse), sightUp: clamp((u.spells?.aimT || 0)*4, 0, 1),
+          recovery: Math.max(release, attackPulse), sightUp: clamp((u.spells?.aimT || 0)*4, 0, 1),
           channel: channel ? clamp(((meridian ? 1.35 : 2) - channel.delay) * 3, 0, 1) : 0,
           cast: rec.cast ? rec.cast.t / rec.cast.dur : 0, skill: rec.cast?.kind,
           shroud: clamp((u.weaveT || 0)*5, 0, 1), ambush: u.spells?.ambushT > 0,

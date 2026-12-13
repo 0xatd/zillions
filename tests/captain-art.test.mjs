@@ -138,8 +138,25 @@ test('Rykus draws the string to his cheek and sights along his shot', () => {
   assert.ok(Math.abs(arrow.x - point(actor, 'eye_r').x) < .07);
   assert.ok(part(actor, 'nocked_arrow').getWorldDirection(new THREE.Vector3()).z > .998);
   for (const name of ['bowstring_top', 'bowstring_base']) assert.ok(point(actor, name).distanceTo(hand) < .001);
+  for(const shot of [{charge:.47},{charge:.81},{channel:.65},{channel:1}]){
+    actor.pose(shot);
+    for(const end of ['top','base']){
+      const wire=part(actor,'bowstring_'+end);
+      const tip=wire.localToWorld(new THREE.Vector3(0,1,0));
+      assert.ok(tip.distanceTo(point(actor,'tip_'+end)) < .001);
+      assert.ok(point(actor,'bowstring_'+end).distanceTo(point(actor,'hand_r')) < .001);
+    }
+  }
+  assert.ok(part(actor,'bow_top').rotation.x < -.06);
   actor.pose({ recovery: .98 });
   assert.ok(part(actor, 'nocked_arrow').scale.x < .01);
+  assert.ok(hand.distanceTo(point(actor,'hand_r')) < .018);
+  for(const cast of [.87,.66,.54,.37,.22,.14]){
+    actor.pose({cast,skill:'windstep'});
+    assert.ok(part(actor,'nocked_arrow').scale.x < .01);
+    actor.pose({cast,skill:'shrapnel'});
+    if(cast<.4) assert.ok(part(actor,'nocked_arrow').scale.x < .01);
+  }
   dispose(actor.node);
 });
 
