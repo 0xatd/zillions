@@ -708,7 +708,7 @@ test('Sivra banks essence in the crook and plants its root for Soulbloom', () =>
   dispose(model.node);
 });
 
-test('Aaron conducts from the wheel, then raises both wings for Choir', () => {
+test('Eamon conducts from the wheel, then raises both wings for Choir', () => {
   const model=briarfordUnit({hero:true,key:'aaron'});
   const folded=part(model,'primaries_l').rotation.y;
   model.pose({charge:1});
@@ -724,6 +724,17 @@ test('Aaron conducts from the wheel, then raises both wings for Choir', () => {
   assert.ok(part(model,'luminous_halo').scale.x > 1);
   assert.ok(part(model,'primaries_l').rotation.y < folded-.36);
   assert.ok(point(model,'hand_r').y > height+.48);
+  const flight=part(model,'flight_l'), crest=flight.quaternion.clone();
+  model.pose({move:1,phase:.5});
+  assert.ok(flight.quaternion.angleTo(crest)>.22);
+  for(const skill of ['summon','still_ward','mending_pulse','choir']) {
+    model.pose({skill,cast:.71,bank:.217,hit:.42,move:1,phase:.5});
+    for(const side of ['l','r'])assert.ok(part(model,'forearm_'+side).scale.y<1.02);
+  }
+  model.pose({down:1});
+  const still=flight.quaternion.clone();
+  model.pose({down:1,time:2.4});
+  assert.ok(flight.quaternion.angleTo(still)<1e-6);
   dispose(model.node);
 });
 
