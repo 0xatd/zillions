@@ -38,8 +38,9 @@ export function soloLineup(hero, difficulty, custom, practice = false) {
   if (custom) picks = swapSeat(custom,0,hero);
   else if (!practice && Object.hasOwn(openings,difficulty)) {
     picks = [hero,...openings[difficulty].map(([lead,alt]) => hero === lead ? alt : lead)];
-    // A diving duelist needs an ally who can arrive with him.
-    if (difficulty === 'normal' && hero === 'corvin') picks[1] = 'torren';
+    // Torren can follow Corvin's dive or charge beside Aldren so they
+    // both benefit from Stand Fast. Keep other modes and saved drafts.
+    if (difficulty === 'normal' && (hero === 'corvin' || hero === 'sven')) picks[1] = 'torren';
   }
   return picks ? lineup.map((seat,i) => ({ ...seat, k:picks[i] })) : lineup;
 }
