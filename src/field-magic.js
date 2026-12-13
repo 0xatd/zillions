@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { FIELD_PAINT, carriedField, castMotionSeconds, castSocket, guardAim } from './field-combat-art.js';
 import { drawWindup, drawProjectile, drawRelease, drawContact } from './field-attacks.js';
 import { fieldWidthScale } from './field-zones.js';
+import { lionheart } from './field-oath.js';
 import { halfTurns } from './field-brew.js';
 import { reliefScout } from './field-marshal.js';
 import { drawActiveSpells, drawSpellCue } from './field-spells.js';
@@ -152,7 +153,9 @@ export function consumeFieldEvent(app, e, vision) {
   if (e.type==='brewzone' && e.abilityKey!=='brew') return true;
   // Point spells already carry the whole area gesture in groundstrike.
   if (e.type==='mend' && (e.abilityKey==='moon_stitch' || e.abilityKey==='kiln_heart')) return true;
-  const key = hero.key, spell = e.abilityKey || e.empowered || e.key;
+  const key = hero.key;
+  const might = key==='sven' && lionheart(hero);
+  const spell = e.abilityKey || e.empowered || e.key || (might ? 'gods_strength' : undefined);
   const paint = FIELD_PAINT[key];
   const ability = e.slot == null
     ? hero.def.abilities?.find(a => a.key === spell) : heroAbility(hero.def,e.slot);
@@ -172,6 +175,7 @@ export function consumeFieldEvent(app, e, vision) {
   if (hidden && (e.type==='groundstrike' || e.type==='fleececharge') && carriedField(spell)) return true;
   const info = { key, id, spell, paint, hostile, serial, strong, radius:e.radius || e.r || ability?.radius };
   if (e.empowered) info.empowered = e.empowered;
+  if (might) info.might = true;
   if (e.thread!=null) info.thread = e.thread;
   if (e.heat!=null) info.heat = e.heat;
   if (e.refreshed) info.refreshed = true;
@@ -209,6 +213,19 @@ export function consumeFieldEvent(app, e, vision) {
     if (e.essenceSpent>0) info.spent=e.essenceSpent;
     sound(p,info.spent ? 'draw'+info.spent : 'cast');
     if (spell === 'assassinate' || spell === 'meridian' || spell === 'relay_step') return true; // drawn from live channel state
+    if (spell==='gods_strength') info.recipient=hero.id;
+    if (spell==='warcry') {
+      // Mark recipients, including troops, from the actual buff. Reserve
+      // queue space for impacts if a large marching group is present.
+      const fx=fieldMagic(app);
+      let scouts=0;
+      for (const unit of game.units) {
+        if (unit.dead || (!unit.hero && scouts>=8) || !unit.spellBuffs?.['warcry:'+hero.id]) continue;
+        if (hiddenByWeave(game,unit) || !visible(unit.x,unit.z)) continue;
+        if (!unit.hero) scouts++;
+        record(fx,{type:'standard',p:ground(unit.x,unit.z),recipient:unit.id,troop:!unit.hero},.59);
+      }
+    }
     if (spell==='cinder_fan' && !ability) return true;
     if (spell==='cinder_fan') {
       info.range = ability.range;
@@ -253,7 +270,8 @@ export function consumeFieldEvent(app, e, vision) {
   if (!visible(x,z)) return true;
   let from = !hidden && e.fx != null && visible(e.fx,e.fz) ? ground(e.fx,e.fz,1.03) : null;
   const p = ground(x,z);
-  const yaw = from ? heading(from,p) : 0;
+  const yaw = from ? (spell==='great_cleave' && e.dx!=null ? Math.atan2(e.dx,e.dz) : heading(from,p)) : 0;
+  if (spell==='great_cleave' && from) info.distance=hero.def.cleave?.distance;
   if (e.type==='shot' && from && (spell==='assassinate' || spell==='meridian' || spell==='trueflight')) {
     from = handPoint(app,hero,ground(e.fx,e.fz),yaw,castSocket(key,spell));
     const rec = app.unitMeshes?.get(id);
@@ -288,7 +306,7 @@ export function consumeFieldEvent(app, e, vision) {
     const hit = from ? offset(chest,yaw,target ? -.43 : -(guard?.front ?? .18)) : chest;
     if (basic) {
       const melee = e.kind === 'melee';
-      if ((key==='john' || key==='turtle' || key==='corvin' || key==='torren' || key==='kesh') && melee && from) {
+      if ((key==='sven' || key==='john' || key==='turtle' || key==='corvin' || key==='torren' || key==='kesh') && melee && from) {
         const origin = ground(e.fx,e.fz);
         const sword = handPoint(app,hero,origin,yaw,'muzzle');
         if (visible(sword.x,sword.z)) info.sword = sword;
@@ -497,9 +515,15 @@ export function syncFieldMagic(app, visible) {
     }
     liveShots(f,app,fx,hero);
   }
-  function muzzle(hero,e,target) {
+  function muzzle(hero,e,target,flightAge) {
     if (hiddenByWeave(game,hero) || !visible(e.sx,e.sz)) return null;
     const center = f.floor(e.sx,e.sz,0), yaw = heading(center,target);
+    // Thunderclap is held through the windup. Snapshot the actual hand
+    // on release, then keep the launch point while the knight pursues.
+    if (e.key==='storm_hammer' && !fx.launch.has(e) && flightAge<.068 && visible(hero.x,hero.z)) {
+      const current=f.floor(hero.x,hero.z,0);
+      fx.launch.set(e,handPoint(app,hero,current,heading(current,target),'ability'));
+    }
     // A launched volley keeps its origin if its caster moves. A channel
     // continues to pull from the live bow until released or cancelled.
     const p = e.channel ? handPoint(app,hero,center,yaw,'muzzle')
@@ -515,6 +539,10 @@ export function syncFieldMagic(app, visible) {
       const unit = game.units.find(u=>u.id===cue.recipient);
       if (!unit || unit.dead || hiddenByWeave(game,unit)) continue;
       cue.p = f.floor(unit.x,unit.z,0);
+      if (cue.type==='cast' && cue.spell==='gods_strength') {
+        cue.yaw=unit.facing;
+        cue.hand=handPoint(app,unit,cue.p,cue.yaw,'muzzle');
+      }
     }
     if (!visible(cue.p.x,cue.p.z)) continue;
     if (cue.type==='nightshedEssence') {
