@@ -1,9 +1,10 @@
-import { FIELD_PAINT } from './field-combat-art.js';
+import { FIELD_PAINT, carriedField } from './field-combat-art.js';
 import {
   TAU, between, clamp01, glint, glow, heading, lift, offset, out, shard, streak, sweep, variation,
 } from './field-strokes.js';
 import { blossom, flame, splinters, wing } from './field-attacks.js';
 import { hawkeye, hawkStrike, rainImpact, thornRain, windPatch, windstep } from './field-ranger.js';
+import { armorBadge, ironCircle, ironPulse, lastStand, receiveShield, rush, spines } from './field-bastion.js';
 import { astrolabe, starFall, takeBearing } from './field-astrolabe.js';
 import { commandSignal, marshalCall, showRelief, vanguard, waystoneCrossing } from './field-marshal.js';
 import { heroAbility } from './hero-abilities.js';
@@ -267,6 +268,11 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
     for (const e of spells?.effects || []) {
       const ab = heroAbility(hero.def,e.slot);
       if (!ab) continue;
+      if (carriedField(e.key) && (hero.dead || hiddenByWeave(game,hero) || !f.visible(hero.x,hero.z))) continue;
+      if (e.key==='iron_circle') {
+        ironCircle(f,f.floor(hero.x,hero.z),e,hostile);
+        continue;
+      }
       if (hero.key==='draco') {
         marshalCall(f,game,hero,e,ab,hostile);
         continue;
@@ -286,7 +292,9 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
       else if (e.kind==='zone' || e.kind==='ward' || e.kind==='pulse' || e.kind==='seed') ward(f,e,p,paint);
     }
     if (hero.dead || !f.visible(hero.x,hero.z) || hiddenByWeave(game,hero)) continue;
-    if (hero.fortifyT>0 || spells?.aimT>0 || hero.weaveT>0) {
+    if (hero.spellBuffs) armorBadge(f,hero,hostile);
+    if (hero.key==='turtle' && hero.fortifyT>0) spines(f,hero,hostile);
+    else if (hero.fortifyT>0 || spells?.aimT>0 || hero.weaveT>0) {
       const q = f.floor(hero.x,hero.z,.57);
       for (const side of [-1,1]) {
         const a = hero.facing + side*1.2;
@@ -326,6 +334,8 @@ function strike(f,cue,t,alpha) {
   const base = lift(p,.19);
   const r = cue.radius || 1.35;
   switch (spell) {
+    case 'iron_circle':
+      return ironPulse(f,cue,t,alpha);
     case 'light_strike_array':
     case 'kiln_heart':
     case 'caldera': {
@@ -420,6 +430,7 @@ function strike(f,cue,t,alpha) {
 
 function stride(f,cue,t,alpha) {
   if (cue.spell === 'windstep') return windstep(f,cue,t,alpha);
+  if (cue.spell === 'bastion') return rush(f,cue,t,alpha);
   const { from,end,paint,key,yaw } = cue;
   const depart = from && f.visible(from.x,from.z);
   const arrive = end && f.visible(end.x,end.z);
@@ -479,7 +490,6 @@ function spellStart(f,cue,t,alpha) {
     case 'bell_quake':
     case 'brew':
     case 'warcry':
-    case 'fortify':
     case 'iron_fleece':
       for (let i=0; i<3; i++) {
         const a = i*TAU/3 + yaw + t*1.59;
@@ -487,6 +497,11 @@ function spellStart(f,cue,t,alpha) {
       }
       splinters(f,c,paint,t,16,r,1.23,1);
       return;
+    case 'fortify':
+      return lastStand(f,cue,t,alpha);
+    case 'bastion':
+    case 'iron_circle':
+      return; // protective geometry is drawn on the actual recipients
     case 'gods_strength':
       for (const side of [-1,1]) wing(f,lift(c,.61),yaw,side,1.73,paint,alpha);
       return;
@@ -505,6 +520,7 @@ export function drawSpellCue(f,cue,age,heroes) {
   if (type === 'cast') return spellStart(f,cue,t,alpha);
   if (type === 'stride') return stride(f,cue,t,alpha);
   if (type === 'groundstrike' || type === 'shot' || type === 'grenade') return strike(f,cue,t,alpha);
+  if (type === 'shieldproc' && cue.key==='turtle') return receiveShield(f,cue,t,alpha);
   if (type === 'mend') {
     if (spell === 'relay_step') return waystoneCrossing(f,cue,t,alpha);
     blessing(f,p,cue.radius || 3,t,alpha);

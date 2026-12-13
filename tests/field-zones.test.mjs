@@ -52,3 +52,27 @@ test('zone teeth face the opposing team, wards show healing, unseen zones leave 
   assert.equal(app._fieldZones.get(blast).name,'field-zone-friendly');
   clearFieldZones(app);
 });
+
+test('Reprieve retains the cast rank through upgrades and restore, including the seven-second brew', () => {
+  const ability={key:'brew',dur:[4,5,6,7],slow:[.4,.45,.5,.55],rankLevels:[1,2,4,6]};
+  const john={hero:true,level:8,key:'john',def:{ability,abilities:[ability],legacyUpgrades:true},upgrades:{ult:2}};
+  const brew={ownerSeat:0,x:26,z:40,r:4,t:3,slow:.5};
+  const game={conquest:{},heroes:[john],brews:[brew]};
+  const app={game,scene:new Scene(),map:{groundY:()=>0}};
+  function timer() {
+    syncFieldZones(app,()=>true);
+    const marker=app._fieldZones.get(app.game.brews[0]);
+    return marker.geometry.drawRange.count-marker.userData.base;
+  }
+  const half=timer();
+  assert.ok(half>0);
+  john.upgrades.ult=3;
+  assert.equal(timer(),half,'an upgrade cannot extend an existing cast');
+  app.game=structuredClone(game);
+  assert.equal(timer(),half,'a restored brew uses the saved slow strength');
+  app.game.brews[0]={...brew,t:3.5,slow:.55};
+  assert.equal(timer(),half,'half of a seven-second brew');
+  app.game.brews[0].t=7;
+  assert.equal(timer(),2*half);
+  clearFieldZones(app);
+});

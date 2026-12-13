@@ -26,6 +26,13 @@ export const FIELD_PAINT = {
   kesh:      paint(0x752221, 0xf34a14, 0xffe659, 0xff9225),
 };
 
+// A stationary trap can outlive its caster. A carried area would
+// disclose the carrier's exact position if it survived concealment.
+export function carriedField(spell) {
+  return spell === 'iron_circle' || spell === 'caldera' ||
+    spell === 'iron_fleece' || spell === 'bell_quake';
+}
+
 export function fieldShot(key, hostile) {
   const colors = FIELD_PAINT[key] || FIELD_PAINT.sniper;
   return { ...colors, sound: key, trail: hostile ? 0xff5261 : 0x42ead1 };
@@ -100,7 +107,9 @@ export function fieldCondition(hero, heroes, time = 0, viewer = null) {
   const aiming = hero.spells?.effects?.find(e => e.channel && e.delay > 0);
   if (aiming) return 'Cast ' + remaining(aiming.delay);
   if (hero.weaveT > 0) return 'Veil ' + remaining(hero.weaveT);
+  if (hero.key === 'turtle' && hero.fortifyT>0) return 'Thorns ' + remaining(hero.fortifyT);
   if (guard) return 'Guard ' + remaining(guard);
+  if (hero.shieldHp>0) return 'Shield ' + Math.ceil(hero.shieldHp);
   // A mark belongs to the caster. A second Iska cannot spend your Chill.
   if (viewer && !viewer.dead && hero.id !== viewer.id) {
     const chill = viewer.spells?.chill?.[hero.id];

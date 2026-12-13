@@ -488,3 +488,107 @@ test('a rapid combo keeps its actual hit values separate even on a rotated field
     else globalThis.document=original;
   }
 });
+
+test('Turtle carries Iron Circle across the field, losing all geometry on concealment or death', () => {
+  const {app,hero,draw,shape,send,vision}=fixture('turtle',1);
+  const effect={key:'iron_circle',slot:2,kind:'pulse',t:5.3,interval:1,x:21,z:18,radius:4.8};
+  hero.def.abilities=[null,null,{key:effect.key,spell:'pulse',radius:4.8,duration:6}];
+  hero.spells.effects=[effect];
+  const sync=()=>{
+    draw();
+    syncFieldZones(app,(x,z)=>visibleInFog(vision,x,z));
+  };
+  sync();
+  const initial=shape();
+  const zone=app._fieldZones.get(effect);
+  const x=zone.geometry.boundingSphere.center.x;
+  assert.equal(zone.name,'field-zone-hostile');
+  hero.x+=2;
+  sync();
+  assert.notDeepEqual(shape(),initial);
+  assert.ok(zone.geometry.boundingSphere.center.x>x+1.98);
+  hero.weaveT=1;
+  const heard=[];
+  app._fieldMagic.audio.play=()=>heard.push('strike');
+  send({type:'groundstrike',abilityKey:effect.key,slot:2,x:hero.x,z:hero.z,radius:4.8});
+  sync();
+  assert.deepEqual(heard,[]);
+  assert.equal(app._fieldZones.size,0);
+  assert.equal(shape().length,0);
+  hero.weaveT=0;
+  hero.dead=true;
+  sync();
+  assert.equal(shape().length,0);
+});
+
+test('Shell Guard stays on the protected ally and stops tracking on concealment', () => {
+  const {app,rival,send,draw,shape}=fixture('turtle');
+  const proc={type:'shieldproc',abilityKey:'shell_guard',targetId:rival.id,x:rival.x,z:rival.z};
+  // Choose an opposing viewer to exercise the stealth check.
+  draw();
+  const heard=[];
+  app._fieldMagic.audio.play=(a,l,p,k,c,opts)=>heard.push([opts.spell,c]);
+  send(proc);
+  draw();
+  const first=shape();
+  assert.ok(first.length);
+  rival.x+=1.52;
+  draw();
+  assert.notDeepEqual(shape(),first);
+  rival.weaveT=1;
+  send({...proc,x:rival.x});
+  draw();
+  assert.deepEqual(shape(),[]);
+  assert.equal(app._fieldMagic.queue.length,0);
+  assert.deepEqual(heard,[['shell_guard','strike']]);
+  rival.weaveT=0;
+  draw();
+  assert.deepEqual(shape(),[]);
+});
+
+test('Thorns, Guard and a remaining shield are readable in priority order, including a partial absorption', () => {
+  const {app,rival,send,draw}=fixture('tiger',1);
+  const hit={type:'heroimpact',kind:'hero',fx:21,fz:18,tx:27,tz:18,targetId:rival.id};
+  rival.fortifyT=2.31;
+  rival.shieldHp=44.2;
+  rival.spellBuffs={'bastion:3':{kind:'bastion',t:1.92,mods:{armor:.22}}};
+  assert.equal(fieldCondition(rival,[]),'Thorns 2.4');
+  draw();
+  const heard=[];
+  app._fieldMagic.audio.play=(a,l,p,k,c,opts)=>heard.push([k,c,opts.local]);
+  send({...hit,damage:0});
+  assert.deepEqual(heard,[],'a fully absorbed shot does not return damage');
+  send({...hit,damage:6.3});
+  assert.deepEqual(heard,[['turtle','reflect',true],['tiger','contact',false]]);
+  rival.fortifyT=0;
+  assert.equal(fieldCondition(rival,[]),'Guard 2.0');
+  rival.spellBuffs={};
+  assert.equal(fieldCondition(rival,[]),'Shield 45');
+  rival.shieldHp=0;
+  assert.equal(fieldCondition(rival,[]),'');
+});
+
+test('Bastion exposes just the visible end of a rush, in the sound mix and the shield trail', () => {
+  for (const arrival of [false,true]) {
+    const {app,hero,vision,send,draw,shape}=fixture('turtle',1);
+    const center=arrival?27:21;
+    vision[0]={x:center,z:18,radius:4};
+    hero.def.abilities=[null,{key:'bastion',spell:'stride',radius:3.5}];
+    hero.x=27;
+    draw();
+    const heard=[];
+    app._fieldMagic.audio.play=(a,l,p,k,c)=>heard.push([p.x,c]);
+    const spell={abilityKey:'bastion',key:'bastion',slot:1,radius:3.5,x:27,z:18};
+    send({...spell,type:'stride',fx:21,fz:18});
+    send({...spell,type:'cast',targetX:27,targetZ:18});
+    draw();
+    assert.deepEqual(heard,arrival?[[27,'cast']]:[[21,'depart']]);
+    assert.ok(shape().length);
+    for (const layer of app.scene.children) {
+      const {drawRange,attributes}=layer.geometry;
+      for (let i=0;i<drawRange.count;i++) {
+        assert.ok(Math.abs(attributes.position.getX(i)-center)<4);
+      }
+    }
+  }
+});

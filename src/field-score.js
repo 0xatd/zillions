@@ -1,3 +1,4 @@
+import { shieldScore, swordRelease, swordContact } from './field-iron-score.js';
 import { starScore, starRelease, starContact } from './field-arcane-score.js';
 import { marshalScore } from './field-crown-score.js';
 import { rangerScore } from './field-bow-score.js';
@@ -150,14 +151,9 @@ export const fieldScore = {
   },
   turtle: {
     chord: [294,370,440],
-    release(s) {
-      s.wind(0,.098,.215,1520,3040,.008);
-      s.tone(.006,.072,.073,462,230);
-    },
-    contact(s) {
-      s.bell(.011,.19,.082,575,2.45);
-      s.thud(.016,.147,.114,129);
-    },
+    spells: shieldScore,
+    release: swordRelease,
+    contact: swordContact,
   },
   sven: {
     chord: [220,330,440],

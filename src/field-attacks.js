@@ -1,5 +1,6 @@
 // Anticipation comes from the attack clock, flight from the live shot, and
 // contact only from the impact event. Cancelling a draw leaves no missile.
+import { sentinelCut, deflect } from './field-bastion.js';
 import { marshalDart, marshalHit } from './field-marshal.js';
 import { starDart, starHit } from './field-astrolabe.js';
 import { rangerHit } from './field-ranger.js';
@@ -223,7 +224,9 @@ export function drawProjectile(f, key, from, to, q, hostile, serial) {
   projectileHead(f,key,p,yaw,paint,q);
 }
 
-function meleeArc(f, { key, from, p, yaw, paint, evaded }, t) {
+function meleeArc(f, cue, t) {
+  const { key, from, p, yaw, paint, evaded } = cue;
+  if (key==='turtle') return sentinelCut(f,cue,t);
   const d = Math.max(.95,Math.min(2.4,Math.hypot(p.x - from.x,p.z - from.z)));
   const a = yaw + (f.reduced ? 0 : (out(t) - .5) * .85);
   const alpha = 1-t*t;
@@ -257,10 +260,6 @@ function meleeArc(f, { key, from, p, yaw, paint, evaded }, t) {
       sweep(f,center,a-.93,1.91,d+.14,.42,paint,alpha,.28,-.44);
       if (!evaded) splinters(f,p,paint,t,8,1.19,1.2,3,yaw,Math.PI);
       break;
-    case 'turtle':
-      sweep(f,center,a-.96,1.88,d+.25,.31,paint,alpha,.11,.49);
-      shard(f,center,p,.15,silver,alpha);
-      break;
   }
 }
 
@@ -278,6 +277,7 @@ export function drawContact(f, cue, t) {
     streak(f.ink,offset(p,yaw,.1,-.45,.21),offset(p,yaw,.1,.46,.4),.07,silver.main,alpha);
     return;
   }
+  if (cue.thorns) deflect(f,cue,t);
   const core = f.reduced ? .68 : .91;
   glow(f,p,size * (.92 + .42 * t),col.main,alpha*core);
   glint(f,p,size * (.36 + .37 * alpha),strong ? 0xffbb35 : col.light,alpha,serial * .31);
