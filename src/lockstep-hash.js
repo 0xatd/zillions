@@ -56,6 +56,9 @@ export function stateHash(g) {
     ]))) | 0;
     // The next hostile aura pulse determines both troop damage and leech.
     for (const hero of g.heroes) if (hero._auraT) h = (h * 31 + hashString(hero.id + ':' + hero._auraT)) | 0;
+    // A held sprint changes the first step after a roll, even before
+    // the captain's position can reveal a missing release command.
+    for (const hero of g.heroes) if (hero.sprint) h = (h * 31 + hero.id) | 0;
     // The active protection window and roll travel have separate clocks.
     // Round the normalized direction to ignore Math.hypot's last bit.
     for (const hero of g.heroes) if (hero.dodgeCd > 0 || hero.dodgeT > 0) {

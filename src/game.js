@@ -5311,7 +5311,7 @@ export class Game {
       }
       return;
     }
-    if (h.dodgeCd > 0) h.dodgeCd = Math.max(0, h.dodgeCd - dt);
+    if (h.dodgeCd > 0) h.dodgeCd = tickCombatTimer(h.dodgeCd, dt, this.conquest);
     const regen = h.def.regen + 0.25 * (h.level - 1) + h.mods.regen;
     h.hp = Math.min(h.maxHp, h.hp + regen * dt);
     // hasteT/hasteMult decay centrally in _updateUnits (it walks every unit,
