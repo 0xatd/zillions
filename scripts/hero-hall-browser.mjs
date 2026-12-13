@@ -50,6 +50,22 @@ try {
     assert.ok(await page.textContent('#hall-text'));
     assert.equal(await page.locator('#hall-stage canvas').count(), 1);
   }
+  for (const [width,height] of [[844,390],[667,375],[740,320]]) {
+    await page.setViewportSize({width,height});
+    await page.tap('#hall-roster [data-hero="tynor"]');
+    await page.tap('#hall-poses [data-pose="attack"]');
+    await page.tap('#hall-tabs [data-tab="play"]');
+    const visible = await page.evaluate(() => {
+      const body = document.querySelector('.hall-body').getBoundingClientRect();
+      return ['#hall-roster [aria-pressed=true]','#hall-poses','#hall-stage'].every(selector=>{
+        const rect = document.querySelector(selector).getBoundingClientRect();
+        return rect.top >= body.top && rect.bottom <= body.bottom && rect.height > 0;
+      });
+    });
+    assert.ok(visible,'landscape roster and animation stay in view at '+width);
+  }
+  await page.setViewportSize({width:1440,height:900});
+  await page.click('#hall-tabs [data-tab="story"]');
   // Simulate a blocked clipboard without touching the host's clipboard.
   await page.evaluate(() => Object.defineProperty(navigator,'clipboard',{configurable:true, value:undefined}));
   await page.click('#hall-copy');

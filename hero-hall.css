@@ -175,6 +175,23 @@
   .hall-preview { position:sticky; top:0; align-self:start; height:min(590px,calc(100dvh - 111px)); grid-template-rows:1fr auto }
   #hall-entry { justify-content:flex-start }
 }
+@media(min-width:621px) and (max-width:930px), (min-width:621px) and (max-height:570px) {
+  /* On a sideways phone, reading a skill should leave every face and
+     pose control stationary. Scroll only the text and the roster strip. */
+  .hall-body { grid-template-rows:auto minmax(0,1fr); overflow:hidden }
+  .hall-preview { position:relative; align-self:stretch; min-height:0; height:auto }
+  #hall-entry { min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin }
+  #hall-entry > * { flex-shrink:0 }
+}
+@media(min-width:621px) and (max-height:500px) {
+  #hero-hall .hall-header,#hero-hall .hall-footer { padding:3px 12px }
+  #hero-hall .hall-company { padding:1px 10px }
+  #hero-hall #hall-roster button { display:flex; align-items:center; gap:5px; width:auto; min-width:84px; font-size:14px }
+  #hero-hall #hall-roster .hero-medallion { width:34px; margin:0 }
+  #hero-hall #hall-poses { margin:0 0 3px }
+  #hero-hall #hall-poses button { font-size:15px; padding:6px 12px }
+  #hero-hall #hall-entry { padding:8px 12px }
+}
 @media(max-width:620px) {
   .hall-body { display:block }
   .hall-preview { position:relative; height:clamp(210px,33dvh,320px); background-position:center 64% }
