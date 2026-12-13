@@ -1,4 +1,4 @@
-// CC0 3D assets (KayKit Dungeon Remastered, kaylousberg.com) loaded at startup.
+// CC0 3D assets (KayKit Dungeon Remastered, kaylousberg.com) loaded as needed.
 // Every GLB is requested from the asset host in src/asset-base.js, then from
 // the same relative path on this origin. A failure leaves the template empty
 // so callers keep the procedural mesh or the existing hero model.
@@ -75,13 +75,30 @@ export function kitMaterials() {
 const KITS = {};
 const KIT_LOADING = {};
 
+// Only these four templates are used by GameMap in Briarford. A later
+// siege still needs the full kit, including heroes, units and buildings.
+const scenery = ['bridge_span','prop_cliff','prop_rock_a','prop_rock_b'];
+let fieldLoading;
+export function loadFieldScenery() {
+  if (KIT_LOADING[DEFAULT_CULTURE]) return KIT_LOADING[DEFAULT_CULTURE];
+  return fieldLoading ||= loadPieces(new GLTFLoader(), DEFAULT_CULTURE, scenery);
+}
+
 function loadCultureKit(loader, key) {
   if (KIT_LOADING[key]) return KIT_LOADING[key];
+  const common = key === DEFAULT_CULTURE;
+  const names = CULTURES[key].assets.filter(n => common
+    ? !fieldLoading || !scenery.includes(n) : !SHARED_KIT.has(n));
+  const more = loadPieces(loader, key, names);
+  return KIT_LOADING[key] = common && fieldLoading
+    ? Promise.all([fieldLoading,more]).then(([,out]) => out) : more;
+}
+
+function loadPieces(loader, key, names) {
   const c = CULTURES[key];
   const mats = kitMaterials();
   const out = (KITS[key] = KITS[key] || {});
-  const names = key === DEFAULT_CULTURE ? c.assets : c.assets.filter((n) => !SHARED_KIT.has(n));
-  KIT_LOADING[key] = Promise.all(names.map(async (name) => {
+  return Promise.all(names.map(async (name) => {
     try {
       const gltf = await loadGlb(loader, `${c.kitPath}/${name}.glb`);
       const root = gltf.scene;
@@ -100,7 +117,6 @@ function loadCultureKit(loader, key) {
       // Missing kit piece — callers fall back to European, then procedural.
     }
   })).then(() => out);
-  return KIT_LOADING[key];
 }
 
 function loadKit(loader) {

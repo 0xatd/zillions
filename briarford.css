@@ -1,6 +1,30 @@
 @import url("./spell-bar.css");
 @import url("./hero-hall.css");
 @import url("./solo-teams.css");
+/* The valley is already preloaded. Paint it while the modules arrive. */
+#launch-screen {
+  display:grid; place-items:end center; height:100%; width:100%;
+  text-align:center; color:#fff2d0; background:linear-gradient(0deg,#020a12 0%,#04141cef 14%,#05151eb0 33%,transparent 66%),
+    url("assets/menu/briarford.webp") center / cover;
+  background-color:#081822;
+}
+#launch-screen > div { padding:12px 24px clamp(18px,8dvh,85px); text-shadow:0 2px 12px #000; }
+#launch-screen span { color:#ffda92; letter-spacing:.38em; font:600 14px system-ui; }
+#launch-screen h1 { margin:5px 0 16px; font:normal clamp(38px,min(8vw,10vh),85px)/1.1 Georgia,serif; letter-spacing:.09em; }
+#launch-screen p { max-width:430px; margin:auto; font:16px/1.4 system-ui; }
+#launch-screen:not(.failed) p::before {
+  content:""; display:inline-block; width:8px; height:8px; margin:0 12px 2px 0;
+  transform:rotate(45deg); background:#f7cb79; box-shadow:0 0 9px #ffaf31;
+}
+@media (prefers-reduced-motion:no-preference) {
+  #launch-screen p::before { animation:valley-pulse .85s ease-in-out infinite alternate; }
+  @keyframes valley-pulse { to {opacity:.28} }
+}
+#launch-screen button {
+  background:#ffdc9a; color:#162026; border:1px solid #e7b868; border-radius:4px;
+  font:bold 16px system-ui; padding:12px 32px; margin-top:14px; cursor:pointer; pointer-events:auto;
+}
+
 /* The same banners identify each side on the field, map and scoreboard. */
 #screen-account.title-screen {
   background-image:linear-gradient(90deg,#030c18a1,transparent 42%,#030e1977 80%),

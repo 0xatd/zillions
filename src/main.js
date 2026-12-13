@@ -117,7 +117,7 @@ import { Game, runScore, isCompatibleSnapshot, clearingYardsForSave } from './ga
 import { UI } from './ui.js';
 import { CastleScoreDirector, localScoreWin } from './castle-score.js';
 import { AudioSys } from './audio.js';
-import { loadAssets, loadMarineHero, marineHeroLoaded, reloadMarineHeroes, releaseRetiredHeroTextures, loadKitCulture, assetClone, assetPart, hasKit, kitClone, kitMaterials, kitGeometry } from './assets.js';
+import { loadAssets, loadMarineHero, marineHeroLoaded, reloadMarineHeroes, releaseRetiredHeroTextures, loadFieldScenery, loadKitCulture, assetClone, assetPart, hasKit, kitClone, kitMaterials, kitGeometry } from './assets.js';
 import { allowsSeparateWeaponRecoil, applyTwoHandArms, fieldedHeroNames, marineHeroForwardZ, marineHeroHasLod, marineHeroUsesLod, materialTextures, twoHandArmCues } from './marine-hero-art.js';
 import { loadMarineKit, marineKitReady, marineForUnit, setMarineLod, MARINE_FLAGS } from './marine-assembler.js';
 import { NetSession } from './net.js';
@@ -884,10 +884,8 @@ class App {
     this._presentationReady = true;
     const started = performance.now();
     this._setupZombieMeshes();
-    // The title stage shows a marine hero only for a selected character; that
-    // one model loads with the art, the rest wait for the match that fields them.
-    const titleHero = selectedMmoCharacter(this.profile)?.proxyHero;
-    this._loadArt({ heroes: titleHero ? [titleHero] : [] }).catch(() => {});
+    // The title and Hall use the fantasy roster. Legacy character previews
+    // request their own models on first use. Defer the siege kit until launch.
     this._boot = { ...(this._boot || {}), hordeMs: Math.round(performance.now() - started) };
     window.__zillionsBoot = this._boot;
   }
@@ -1108,7 +1106,7 @@ class App {
     const { atmosphere, limb, constellations, orbitalGlobe, orbitalGlow, signals, ships, streaks, titleHero, heroPedestal, heroLight, system, planets } = this.titleSpace.userData;
     const systemView = this._systemViewActive();
     const selected = this.profile?.mmoCharacters?.find(c => c.id === this.profile.mmoCharacterId);
-    const showTitleCharacter = !!selected && !systemView;
+    const showTitleCharacter = !!selected && !systemView && this.ui._lastScreen !== 'account';
     if (showTitleCharacter) {
       const key=selected.proxyHero||'scott';
       const signature=JSON.stringify([selected.id,key,selected.chapterLeader,selected.classKey,selected.raceKey,selected.appearance,selected.customization,selected.equipment,this._appearanceRevision]);
@@ -1295,6 +1293,9 @@ class App {
   }
 
   _renderCharacterPreview() {
+    // The title launcher briefly mounts the custom browser underneath
+    // deployment. Its hidden selection belongs to the siege roster.
+    if (this._loadingZoom || this._preparingBattlefield || this._startLock) return;
     for (const [id,p] of this.characterPreviews || []) {
       if (!p.canvas.isConnected) {this._disposeObject3D(p.model);this.characterPreviews.delete(id);continue;}
       if (!p.canvas.getClientRects().length || !p.canvas.clientWidth || !p.canvas.clientHeight) continue;
@@ -1533,8 +1534,11 @@ class App {
       return;
     }
     this._finishMissionIntro();
-    const deploymentLevel = levelById(snap?.level || mp?.level || this.ui.selectedLevel || 1);
-    this.ui.setDeploymentLoading(true, deploymentLevel, undefined, snap?.mode || mp?.mode || this.ui.selectedMode);
+    const mode = snap ? snap.mode || 'campaign' : mp ? mp.mode || 'campaign' : this.ui.selectedMode || 'campaign';
+    const daily = mode === 'daily' ? (this._dailyChallenge || dailyChallenge(dailyKey())) : null;
+    const levelId = snap ? snap.level || 1 : daily ? daily.levelId : mp ? mp.level || 1 : this.ui.selectedLevel || 1;
+    const level = levelById(levelId);
+    this.ui.setDeploymentLoading(true, level, undefined, mode);
     try {
     this._ensurePresentation();
     // The host can finish startup first and send window zero while this guest
@@ -1543,15 +1547,16 @@ class App {
     const matchInbox = inboxForMatchStart(mp?.role, this.inbox);
     this.audio.init();
     this._loadingZoom = true;
-    if (!this.assetsLoaded) {
+    if (level.conquest) {
+      this.ui.setDeploymentLoading(true, null, 'Preparing the valley');
+      await loadFieldScenery();
+      if (superseded()) return;
+      setMapKit(kitGeometry);
+    } else if (!this.assetsLoaded) {
       this.ui.setDeploymentLoading(true, null, 'Loading expedition assets');
       await this._loadArt();
       if (superseded()) return;
     }
-    const mode = snap ? snap.mode || 'campaign' : mp ? mp.mode || 'campaign' : this.ui.selectedMode || 'campaign';
-    const daily = mode === 'daily' ? (this._dailyChallenge || dailyChallenge(dailyKey())) : null;
-    const levelId = snap ? snap.level || 1 : daily ? daily.levelId : mp ? mp.level || 1 : this.ui.selectedLevel || 1;
-    const level = levelById(levelId);
     if(level.castleTrial || level.laneTest)this._customBattle=true; // never grant campaign progression or rewards
     const seed = snap ? snap.seed : daily ? daily.mapSeed : level.seed;
     const heroKeys = snap ? localLineup || snap.heroKeys : daily ? daily.hero : mp ? mp.heroes
@@ -1562,13 +1567,13 @@ class App {
     // muster (sim) and which kit the base is built from (art).
     const cultureId = cultureKey(daily ? daily.culture : snap ? snap.culture : mp ? mp.culture : this.ui.selectedCulture);
     setActiveCulture(cultureId);
-    // The colony kit and the fielded heroes' models load under one honest
-    // label, so the first battlefield frame shows the painted heroes rather
-    // than the kit stand-ins.
-    const fieldedHeroes = fieldedHeroNames(heroKeys).filter((name) => name !== 'nightshed' && !marineHeroLoaded(name));
-    this.ui.setDeploymentLoading(true, null, fieldedHeroes.length ? 'Loading colony kit and heroes' : 'Loading colony kit');
-    await Promise.all([loadKitCulture(cultureId), this._loadArt({ heroes: fieldedHeroes })]);
-    if (superseded()) return;
+    // Conquest renders its own captains, squads, guards and buildings.
+    if (!level.conquest) {
+      const fieldedHeroes = fieldedHeroNames(heroKeys).filter((name) => name !== 'nightshed' && !marineHeroLoaded(name));
+      this.ui.setDeploymentLoading(true, null, fieldedHeroes.length ? 'Loading colony kit and heroes' : 'Loading colony kit');
+      await Promise.all([loadKitCulture(cultureId), this._loadArt({ heroes: fieldedHeroes })]);
+      if (superseded()) return;
+    }
     // A seed run uses the shared match seed and does not take a reward ticket.
     const forcedSeed = Number.isInteger(practice?.seed) ? practice.seed >>> 0
       : Number.isInteger(this._forcedSeed) ? this._forcedSeed >>> 0 : null;
@@ -1961,15 +1966,20 @@ class App {
     try {
       this.audio.init();
       this._clearMenuBackdrop();
-      if (!this.assetsLoaded) {
-        this.ui.setDeploymentLoading(true, null, 'Loading expedition assets');
-        await this._loadArt();
-      }
+      this._ensurePresentation();
       setActiveCulture(cultureKey(opened.replay.culture));
-      // The recorded heroes' models load under the same label as the kit.
-      const replayHeroes = fieldedHeroNames(opened.replay.leaders).filter((name) => name !== 'nightshed' && !marineHeroLoaded(name));
-      if (replayHeroes.length) this.ui.setDeploymentLoading(true, null, 'Loading replay heroes');
-      await Promise.all([loadKitCulture(cultureKey(opened.replay.culture)), this._loadArt({ heroes: replayHeroes })]);
+      if (level.conquest) {
+        await loadFieldScenery();
+        setMapKit(kitGeometry);
+      } else {
+        if (!this.assetsLoaded) {
+          this.ui.setDeploymentLoading(true, null, 'Loading expedition assets');
+          await this._loadArt();
+        }
+        const replayHeroes = fieldedHeroNames(opened.replay.leaders).filter((name) => name !== 'nightshed' && !marineHeroLoaded(name));
+        if (replayHeroes.length) this.ui.setDeploymentLoading(true, null, 'Loading replay heroes');
+        await Promise.all([loadKitCulture(cultureKey(opened.replay.culture)), this._loadArt({ heroes: replayHeroes })]);
+      }
       this._match = null;
       this.netMode = false;
       this.mpRole = null;
@@ -8453,8 +8463,7 @@ class App {
   // Load GLB art once; when the toy kit lands, hand it to the map props and
   // rebuild the horde pools on kit geometry. Presentation only.
   // `heroes` names the marine heroes the caller needs in place before it
-  // goes on: the title character's at boot, a match's fielded heroes at
-  // deployment. Other marine heroes load when a mesh first asks for them.
+  // goes on: a siege's fielded heroes at deployment. Other marine heroes load when a mesh first asks for them.
   _loadArt(options = {}) {
     // Seeded kit marines for colony troops (default on; ?marines=0 opts out).
     // The kit loads alongside the art so the first troops already use it.
