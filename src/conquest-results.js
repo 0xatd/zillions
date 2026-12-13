@@ -63,7 +63,7 @@ export function scoreTable(teams, watching, escape, live = false) {
           ${live ? '' : orderReport(team)}
         </th></tr>
         ${team.members.map(member => `<tr class="conquest-player">
-          <th scope="row"><span class="hero-medallion" aria-hidden="true" style="background-position:${battleRole(member.key).position}"></span>
+          <th scope="row"><span class="hero-medallion" data-atlas="${battleRole(member.key).atlas}" aria-hidden="true" style="background-position:${battleRole(member.key).position}"></span>
             <b>${escape(member.name)}</b> <small>${escape(member.label)}</small></th>
           <td>${member.kills}</td><td>${member.deaths}</td><td>${member.assists}</td>
         </tr>`).join('')}

@@ -1,6 +1,6 @@
 import { CONQUEST_ID } from './config.js';
 import { conquestCareer } from './conquest-career.js';
-import { bannerName, battleRole, fieldTeam } from './briarford.js';
+import { bannerName, paintCaptain, battleRole, fieldTeam } from './briarford.js';
 import { parseShareLocation, shareUrl } from './share-link.js';
 
 // Only carry an issued room code into this build. Never navigate to an
@@ -30,7 +30,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
     face.hidden = !classic;
     if (classic) face.src = portraits[key];
     q('.hero-medallion').hidden = classic;
-    q('.hero-medallion').style.backgroundPosition = style.position;
+    paintCaptain(q('.hero-medallion'), key);
     const role = q('#a-role');
     role.textContent = classic ? h.tagline : style.role + ' · ' + style.advice;
     const record = !classic && conquestCareer().heroes[key];

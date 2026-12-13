@@ -24,3 +24,9 @@ fourteen captains in the order listed in src/briarford.js, followed by the
 banner and reserve shield. CSS selects cells on the title, hero picker,
 field, war orders and reports. These are
 static menu and HUD assets. The battlefield uses real-time Three.js geometry.
+
+`briarford-wilds.webp` is an original six-panel painting from the built-in
+image generator on December 13, 2026. The top row shows Rowan, Iska and
+Corvin. The bottom row shows Torren, Vesper and Kesh. The atlas is a
+1536 × 1024 WebP. Custom Games uses individual 192px WebP exports of
+the same portraits in `assets/heroes/portraits/live_*.webp`.

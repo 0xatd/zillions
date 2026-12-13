@@ -19,6 +19,12 @@ const roles = {
   john: [2, 'Champion', 'Stagger the enemy with your brew and heal your allies with mist.'],
   alexander: [0, 'Sharpshooter', 'Keep your distance to hit harder.'],
   scott: [2, 'Vanguard', 'Leap into a crowd and stun it with Earthfall.'],
+  rowan: [1, 'Thorn dryad', 'Plant a seed under the fight. Attack to grow it, then trigger Wild Bloom.'],
+  iska: [1, 'Frost witch', 'Chill rivals with your attacks. Land Ice Break to freeze them.'],
+  corvin: [0, 'Raven duelist', 'Dash through a rival and return to your feather with Wing Recall.'],
+  torren: [2, 'Ram knight', 'Charge through the front line, then protect allies with Iron Fleece.'],
+  vesper: [3, 'Moth weaver', 'Attack to spin silver thread. Line up a heal through both teams.'],
+  kesh: [2, 'Salamander', 'Build heat in close combat and spend it with Kiln Heart to stay alive.'],
   danny: [0, 'Skirmisher', 'Slip through rivals unseen. Cast Nightthorn to reveal yourself and capture.'],
 };
 // The first fourteen portraits in the 4×4 atlas belong to the captains.
@@ -28,11 +34,23 @@ const portraits = [
   'aaron', 'john', 'scott', 'turtle',
   'sven', 'axe',
 ];
+export const wilds = ['rowan','iska','corvin','torren','vesper','kesh'];
+
 export function battleRole(key) {
   const [tile, role, advice] = roles[key] || roles.turtle;
-  const index = portraits.indexOf(key in roles ? key : 'turtle');
-  const position = (index % 4) * 100 / 3 + '% ' + Math.floor(index / 4) * 100 / 3 + '%';
-  return { tile, role, advice, position };
+  const second = wilds.includes(key);
+  const atlas = second ? 'wilds' : 'captains';
+  const width = second ? 3 : 4, height = second ? 2 : 4;
+  const index = (second ? wilds : portraits).indexOf(Object.hasOwn(roles,key) ? key : 'turtle');
+  const position = (index % width) * 100 / (width - 1) + '% ' + Math.floor(index / width) * 100 / (height - 1) + '%';
+  return { tile, role, advice, atlas, position };
+}
+
+export function paintCaptain(face, key) {
+  const art = key && battleRole(key);
+  face.style.backgroundPosition = art ? art.position : '';
+  if (art) face.dataset.atlas = art.atlas;
+  else delete face.dataset.atlas;
 }
 
 // Normal rooms fill in joining order. A private opposing pair keeps the

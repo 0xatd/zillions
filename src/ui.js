@@ -1,7 +1,7 @@
 import { updateConquestDeck } from './conquest-deck.js';
 import { chatSender, hiddenPlayer, protectChatLine, restorePlayers } from './player-comfort.js';
 import { drawBanners, updateBanners } from './conquest-hud.js';
-import { battleRole, bannerHero, bannerName, fieldTeam } from './briarford.js';
+import { paintCaptain, battleRole, bannerHero, bannerName, fieldTeam } from './briarford.js';
 import { conquestResultsHtml } from './conquest-results.js';
 import { clearConquestCareer } from './conquest-career.js';
 import { bindSiegeTitle } from './title-siege.js';
@@ -2980,7 +2980,7 @@ export class UI {
       const isField = !!card.closest('.briarford-room');
       const displayHero = isField ? { ...bannerHero(HEROES[key]), tagline: battleRole(key).role } :
         heroCopy(HEROES[key], selected ? character : null);
-      card.querySelector('.hface-box').style.backgroundPosition = isField ? battleRole(key).position : '';
+      paintCaptain(card.querySelector('.hface-box'), isField && key);
       card.querySelector('b').textContent = displayHero.name;
       card.querySelector('small').textContent = displayHero.tagline;
       card.onmouseenter = e => this._showTip(e, this._heroTip(displayHero));
@@ -3356,7 +3356,7 @@ export class UI {
     this.root.classList.toggle('solo-scenario', !!this._customBattle && !game.conquest && game.heroes.length === 1);
     const push = this.root.querySelector('#stancebar [data-st=attack]');
     push.title = game.conquest ? 'Send home troops to attack enemy towers and the Keep.' : 'All squads push the lanes to take nodes and siege hives.';
-    face.style.backgroundPosition = game.conquest ? battleRole(h.key).position : '';
+    paintCaptain(face, game.conquest && h.key);
     face.innerHTML = game.conquest ? '' : character && !character.chapterLeader ? klass.icon : PORTRAITS[d.key] ? `<img src="${PORTRAITS[d.key]}" loading="lazy" decoding="async" onerror="this.parentElement.textContent='${d.icon}'" alt="">` : d.icon;
     this.root.querySelector('#a-name').textContent = character ? (character.chapterLeader ? character.name : `${character.name} · ${klass.name}`) : d.name;
     const big = this.root.querySelector('#bigaction');

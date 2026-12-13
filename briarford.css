@@ -383,3 +383,11 @@
 @media(max-height:400px),(max-width:400px){
  #war-orders section::before,#war-orders .defend::before{width:32px;height:32px;margin-right:6px}
 }
+
+/* The second portrait sheet is three by two, including inside a mixed team. */
+.hero-medallion[data-atlas="wilds"],
+.conquest-match #a-face .hud-portrait-static[data-atlas="wilds"],
+#ui #screen-setup.briarford-room #herorow .hface-box[data-atlas="wilds"] {
+  background-image:url('assets/menu/briarford-wilds.webp');
+  background-size:300% 200%;
+}
