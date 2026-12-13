@@ -95,6 +95,11 @@ try {
   await page.waitForSelector('#bigaction[data-state="ready"]');
   for (const [w, h] of [[1366, 768], [1024, 768], [844, 390], [667, 375], [390, 844], [320, 568]]) {
     await size(w, h);
+    if (w === 320 || w === 390) {
+      const cost = await big.evaluate(el => getComputedStyle(el, '::after').content);
+      assert.equal(cost, '"75"');
+      assert.ok(await page.locator('#hud-resource-text').isVisible());
+    }
     await shot('sniper-' + w);
   }
   await hold(passive);

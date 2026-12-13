@@ -14,6 +14,7 @@ test('Field kits preserve base heroes and all unchanged slot keys and ranks', ()
     const art = bannerHero(hero);
     assert.deepEqual(hero, original);
     assert.equal(art.key,hero.key);
+    if (hero.mana) assert.equal(art.resource,'MP');
     assert.equal(art.ability.key,hero.ability.key);
     const fieldOnly = { sniper: [1,'windstep'], nightshed: [2,'soulbloom'],
       scott: [1,'stonebound'], turtle: [1,'bastion'], john: [1,'hearthmist'], danny: [1,'nightthorn'] };

@@ -199,8 +199,8 @@
 .hero-standard.self b[data-phase=windup] {background:#ff9b4a}
 .hero-standard.self b[data-phase=channel] {background:#dfa5ff;transform-origin:left}
 .hero-standard.self b[data-phase=released] {background:#54f3bd;box-shadow:inset 4px 0 #faffec,inset -4px 0 #faffec}
-.conquest-match #command-deck.armored-console #heroplate .hpinfo {container-type:inline-size}
-@container (min-width:105px) {
+.conquest-match #command-deck.armored-console #heroplate .hpinfo {container:plate / inline-size}
+@container plate (min-width:105px) {
   .conquest-match #a-lvl[data-xp]::after {content:" · " attr(data-xp);font-variant-numeric:tabular-nums}
 }
 #command-deck #a-face .hero-select-key.short-key {font:700 15px/.85 monospace;padding:2px 3px 0}
@@ -446,4 +446,9 @@ body:has(#game[data-order=aim]) #lock-cursor.on {
 #ui.conquest-match #command-deck.armored-console #a-hp.recovering {
   background:linear-gradient(#d9ffba,#4deea2);
   box-shadow:0 0 9px #74ffa4;
+}
+
+@container plate (min-width:123px) {
+  #ui.conquest-match #command-deck.armored-console #hud-vitals {display:flex;gap:4px}
+  #ui.conquest-match #command-deck.armored-console #hud-resource-text {display:inline;margin-left:0}
 }

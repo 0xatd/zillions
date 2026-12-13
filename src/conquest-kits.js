@@ -205,7 +205,7 @@ function fieldAbilities(hero) {
     return { ...hero, aura, ability, abilities:[ability, ...hero.abilities.slice(1)] };
   }
   if (hero.key === 'alexander') {
-    const aura = { ...hero.aura, name:'Woodland Blessing', regen:2,
+    const aura = { ...hero.aura, name:'Woodland Blessing', icon:'🍃', regen:2,
       desc:'Nearby allies recover 2 health per second.' };
     return { ...hero, aura, dmg:34, range:11 };
   }

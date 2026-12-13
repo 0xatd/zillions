@@ -114,7 +114,7 @@ function paintTile(row, hero, binds, pending, queued, game) {
   const badge = state.counter?.badge ?? state.count;
   const deficit = state.state === 'low' ? Math.ceil(state.cost - (hero.spells?.mana ?? 0)) : 0;
   const rank = spellRank(hero, entry.slot);
-  const code = [binding, quick, rank, state.state, state.meta, state.timer, state.count, state.duration, badge, state.counter?.block, deficit].join('/');
+  const code = [binding, quick, rank, state.state, state.meta, state.timer, state.count, state.duration, badge, state.counter?.text, state.counter?.block, deficit].join('/');
   if (state.progress !== row.progress) {
     row.progress = state.progress;
     button.style.setProperty('--spell-left', state.progress + '%');
@@ -128,6 +128,8 @@ function paintTile(row, hero, binds, pending, queued, game) {
   button.querySelector('.spell-ranks').textContent = rank ? '◆'.repeat(rank) : '';
   button.disabled = state.disabled;
   button.dataset.state = state.state;
+  if (state.cost && state.state === 'ready') button.dataset.mana = state.cost;
+  else delete button.dataset.mana;
   button.toggleAttribute('data-quick', quick);
   if (badge != null) button.dataset.stock = badge;
   else delete button.dataset.stock;

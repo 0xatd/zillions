@@ -78,3 +78,17 @@ test('a short cast lock never masks the next charge and mana warnings update', (
   hero.dead = true;
   assert.equal(spellStateForBar(hero, q).state, 'down');
 });
+
+test("Mira's embers show the remaining window without replacing the stack count", () => {
+  const hero = leader('lina');
+  const entry = heroAbilityEntries(hero.def).find(e => e.ability.key === 'fiery_soul');
+  Object.assign(hero.spells,{ soul:7, soulT:3.1 });
+  const state = spellStateForBar(hero,entry);
+  assert.equal(state.counter.badge,'7/7');
+  assert.equal(state.counter.full,true);
+  assert.match(spellHelp(hero,entry,state).facts,/7\/7 embers · 4s left/);
+  hero.spells.soulT = hero.spells.soul = 0;
+  const expired = spellStateForBar(hero,entry);
+  assert.equal(expired.counter.badge,'0/7');
+  assert.doesNotMatch(spellHelp(hero,entry,expired).facts,/left/);
+});

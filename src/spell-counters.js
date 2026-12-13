@@ -29,7 +29,11 @@ export function spellCounter(hero, { slot, ability: a }, game) {
       const bonus = abilityValue(a.crossBandBonus, spellRank(hero, slot));
       return { badge:'+' + bonus, full:true, mode:'Crossed', text:'+' + bonus + ' damage on double-ring marks' };
     }
-    case 'fiery_soul': return stacks(s.soul, 7, 'embers');
+    case 'fiery_soul': {
+      const counter = stacks(s.soul, 7, 'embers');
+      if (s.soul && s.soulT > 0) counter.text += ' · ' + Math.ceil(s.soulT) + 's left';
+      return counter;
+    }
     case 'counter_helix':
       return time(s.helixCd, 'Recharging', false) ||
         stacks(s.helixHits, abilityValue(hero.def.counterHelix.attacks, spellRank(hero, slot)), 'hits taken');

@@ -152,6 +152,13 @@
     & .spell-copy { min-height:0; padding:2px 0; }
     & .spell-tile:is([data-state="locked"],[data-state="low"],[data-state="aiming"]) .spell-copy { min-height:15px; }
     & .spell-copy .hud-ability-meta { display:none; }
+    & .spell-tile[data-mana]::after {
+      content:attr(data-mana); position:absolute; right:0; bottom:0; grid-area:1/1/2/2;
+      pointer-events:none; padding:0 2px; border-radius:3px 0 0;
+      background:#061933ef; color:#abddff; text-shadow:none;
+      font:700 10px/12px system-ui,sans-serif; letter-spacing:0;
+    }
+    & .spell-tile[data-mana] .spell-ranks:not(:empty) {font-size:7px; letter-spacing:0; padding:1px}
     & .spell-tile:is([data-state="locked"],[data-state="low"],[data-state="aiming"]) .spell-copy .hud-ability-name {
       display:none;
     }
@@ -220,7 +227,7 @@
 #ui.conquest-match.largeText .spell-preview { font-size:16px; }
 
 #ui.conquest-match .spell-ranks:not(:empty) {
-  position:absolute; grid-area:1/1; left:0; bottom:0; padding:1px 2px;
+  position:absolute; grid-area:1/1/2/2; left:0; bottom:0; padding:1px 2px;
   font:700 9px/10px system-ui,sans-serif; letter-spacing:1px;
   color:#ffe083; background:#081520de; border-radius:0 4px 0 0;
 }

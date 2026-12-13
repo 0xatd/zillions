@@ -115,7 +115,9 @@ const fieldText = {
 export function bannerHero(hero) {
   const rename = a => a && (names[a.name] || fieldText[a.name])
     ? { ...a, name: names[a.name] || a.name, desc: fieldText[a.name] || a.desc } : a;
-  return fieldKit({ ...hero, name: bannerName(hero), tagline: battleRole(hero.key).advice,
+  // The spell cards, Keep and tooltips all use mana in Conquest.
+  return fieldKit({ ...hero, name: bannerName(hero), resource: hero.mana ? 'MP' : undefined,
+    tagline: battleRole(hero.key).advice,
     ability: rename(hero.ability), abilities: hero.abilities?.map(rename), passives: hero.passives?.map(rename) });
 }
 
