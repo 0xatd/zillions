@@ -73,6 +73,44 @@ test('Briarford captains retain their grips, limits and moving surfaces across q
   }
 });
 
+test('Hall framing stays fixed through wide swings, raised hands and running poses', async () => {
+  const { HEROES }=await import('../src/config.js');
+  const { bannerHero }=await import('../src/briarford.js');
+  const { stageFit }=await import('../src/hero-stage.js');
+  const { previewClip, previewMotion }=await import('../src/hero-preview.js');
+  for (const key of roster) {
+    const actor=briarfordUnit({key,hero:true});
+    const hero=bannerHero(HEROES[key]);
+    const {frame}=stageFit(actor.node,key);
+    const front=frame(.52,0), side=frame(.52,Math.PI/2), wide=frame(2,0);
+    assert.equal(front.half,side.half);
+    const surfaces=actor.node.children.filter(o=>o.isMesh).map(o=>o.geometry.attributes.position.array);
+    const check=state=>{
+      actor.pose(state);
+      let radiusSq=0,rise=0;
+      const k=actor.node.scale.x;
+      for (const a of surfaces) for (let i=0; i<a.length; i+=3) {
+        const x=a[i]*k, y=a[i+1]*k, z=a[i+2]*k;
+        radiusSq=Math.max(radiusSq,(x-front.shift)**2+(z-side.shift)**2);
+        // The orthographic camera sits 1.8 above and 11 behind its aim.
+        rise=Math.max(rise,Math.abs(y-wide.center)*11+1.8*Math.sqrt(x*x+z*z));
+      }
+      assert.ok(Math.sqrt(radiusSq)<front.half*.52,key+' width '+JSON.stringify(state));
+      assert.ok(rise<wide.half*Math.hypot(11,1.8),key+' height '+JSON.stringify(state));
+    };
+    for(const phase of [0,.21,.45,.77]) check({move:1,phase});
+    for(const charge of [.58,.78,.95,1]) check({charge});
+    for(const recovery of [.91,.72,.54,.34]) check({recovery});
+    for(const ability of hero.abilities) {
+      if(ability.passive) continue;
+      const clip=previewClip(hero,'cast',ability.key);
+      for(const t of [.24,.35,.43,.54,.73]) check(previewMotion(clip,t*clip.castDuration));
+      if(clip.second) check(previewMotion(clip,clip.second+.22));
+    }
+    dispose(actor.node);
+  }
+});
+
 test('Hooves, roots and short boots keep a support foot still at lane speed', () => {
   for (const key of ['rowan','torren','john','corvin','turtle','scott','axe']) {
     const actor=briarfordUnit({hero:true,key});
