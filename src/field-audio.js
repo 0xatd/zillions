@@ -246,35 +246,48 @@ export class FieldAudio {
     return sample;
   }
 
-  // The local player's opening note would otherwise pay for cold synthesis
-  // on the attack frame. Render one short buffer in each spare slice, never
-  // a voice. Busy browsers can still synthesize any missing cue on demand.
-  prepare(audio,key,idle=globalThis) {
-    const ctx = audio?.ctx;
-    if (!key || key===this.prepared || !ctx || audio.muted || !fieldScore[key]
+  // Warm the four drafted kits without playing anything. Use a single
+  // idle slot across the roster, putting ordinary attacks before spells.
+  // Jobs depend only on public picks, never on a hidden captain's actions.
+  prepare(audio,key,idle=globalThis,heroes=null) {
+    const ctx=audio?.ctx;
+    if (!key || !ctx || audio.muted || !fieldScore[key]
       || !idle.requestIdleCallback || !idle.cancelIdleCallback) return;
+    if (this.prepared===key && this.roster===heroes) return;
     this.cancelPreparation?.();
-    this.prepared = key;
-    const jobs = [['release'],['contact']];
-    for (const [spell,cues] of Object.entries(fieldScore[key].spells || {}))
-      for (const cue of Object.keys(cues)) jobs.push([cue,spell]);
-    let token, missed = 0;
-    const fill = deadline => {
-      if (this.prepared!==key) return;
+    this.prepared=key;
+    this.roster=heroes;
+    const keys=new Set([key]);
+    for (const hero of heroes || []) if (fieldScore[hero.key]) keys.add(hero.key);
+    const jobs=[], spells=[];
+    for (const k of keys) {
+      jobs.push([k,'release'],[k,'contact']);
+      for (const [spell,cues] of Object.entries(fieldScore[k].spells)) {
+        for (const cue of Object.keys(cues)) spells.push([k,cue,spell]);
+      }
+    }
+    jobs.push(...spells);
+    let token;
+    const cancel=()=>idle.cancelIdleCallback(token);
+    const fill=deadline=>{
+      if (this.cancelPreparation!==cancel) return;
       if (ctx!==audio.ctx || audio.muted) {
-        this.prepared = null;
-        this.cancelPreparation = null;
+        this.prepared=this.roster=this.cancelPreparation=null;
         return;
       }
-      if (deadline.timeRemaining()>=6) {
-        this.instrument(ctx,key,...jobs.shift());
-        missed = 0;
-      } else missed++;
-      if (jobs.length && missed<5) token = idle.requestIdleCallback(fill);
-      else this.cancelPreparation = null;
+      if (deadline.timeRemaining()>=7) {
+        while (jobs.length) {
+          const [k,cue,spell]=jobs.shift();
+          if (this.cache.has(k+':'+cue+':'+(spell || ''))) continue;
+          this.instrument(ctx,k,cue,spell);
+          break;
+        }
+      }
+      if (jobs.length) token=idle.requestIdleCallback(fill);
+      else this.cancelPreparation=null;
     };
-    token = idle.requestIdleCallback(fill);
-    this.cancelPreparation = () => idle.cancelIdleCallback(token);
+    this.cancelPreparation=cancel;
+    token=idle.requestIdleCallback(fill);
   }
 
   play(audio, listener, source, key, cue, { spell, local, serial = 0, strong } = {}) {
@@ -314,11 +327,15 @@ export class FieldAudio {
     voice.start();
   }
 
-  dispose() {
+  silence() {
     this.cancelPreparation?.();
-    this.cancelPreparation = this.prepared = null;
+    this.cancelPreparation = this.roster = this.prepared = null;
     for (const stop of this.active) stop();
-    this.cache.clear();
     this.next.clear();
+  }
+
+  dispose() {
+    this.silence();
+    this.cache.clear();
   }
 }
