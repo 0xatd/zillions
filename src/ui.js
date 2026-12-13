@@ -1163,23 +1163,26 @@ export class UI {
       }
       this._selectedArcadeMap = maps.find(m => m.id === last) || maps.find(m => m.id === 'campaign-1');
     }
+    this._displayedMap = null;
     this._renderCustomRows();
     if (!this._mapListSize && typeof ResizeObserver === 'function') {
-      // Rotating a phone can turn a visible trial into a selection far down
-      // the list. Keep the row beside its details without scrolling the page.
-      const box = this.root.querySelector('#cu-list');
-      this._mapListSize = new ResizeObserver(() => {
-        const selected = box.querySelector('.selected');
-        if (!selected?.getClientRects().length) return;
-        const scroller = box.scrollHeight > box.clientHeight ? box : box.closest('.custom-list-panel');
-        if (scroller.scrollHeight <= scroller.clientHeight) return;
-        const row = selected.getBoundingClientRect();
-        const top = row.top - scroller.getBoundingClientRect().top;
-        if (top < 0 || top + row.height > scroller.clientHeight) {
-          scroller.scrollTop += top - (scroller.clientHeight - row.height) / 2;
-        }
-      });
-      this._mapListSize.observe(box.closest('.custom-list-panel'));
+      this._mapListSize = new ResizeObserver(() => this._revealSelectedMap());
+      this._mapListSize.observe(this.root.querySelector('#screen-custom .custom-list-panel'));
+    }
+  }
+
+  // The list scrolls inside .play-scroll on desktop, inside the list panel
+  // on a phone. Keep the map beside its details without scrolling the page.
+  _revealSelectedMap() {
+    const row = this.root.querySelector('#cu-list .selected');
+    if (!row?.getClientRects().length) return;
+    for (const scroller of [row.closest('.play-scroll'), row.closest('.custom-list-panel')]) {
+      if (scroller.scrollHeight <= scroller.clientHeight) continue;
+      const { top, height } = row.getBoundingClientRect();
+      const offset = top - scroller.getBoundingClientRect().top;
+      if (offset < 0 || offset + height > scroller.clientHeight) {
+        scroller.scrollTop += offset - (scroller.clientHeight - height) / 2;
+      }
     }
   }
 
@@ -1410,11 +1413,17 @@ export class UI {
         : rooms ? '<h2>Join a lobby</h2><p>Select a listed lobby, or use an invite code.</p>' : map
           ? `${overline(map.route ? map.route.title + (map.route.total > 1 ? ' · ' + map.route.number + ' of ' + map.route.total : '') : this._modeLabel(map.mode,map.level))}<div class="custom-map-preview"></div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p><p id="cu-record" hidden></p>${map.rules ? `<p class="custom-map-rules">${escapeHtml(map.rules)}</p>` : ''}<dl><div><dt>MODE</dt><dd>${this._modeLabel(map.mode,map.level)}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div></dl>`
           : '<span class="modeeyebrow">MAP</span><h2>Choose a map</h2><p>Pick a map and a mode, then play alone or with a friend.</p>';
+      if (save) {
+        // Keep Continue beside the map name, before the longer description.
+        detail.querySelector('h2').after(resume, detail.querySelector('.custom-map-preview'));
+      } else detail.after(resume);
+      if (map && !rooms && map.id !== this._displayedMap) detail.parentElement.scrollTop = 0;
     }
     if (map && !rooms) {
       this._customMapPreview(map.level);
       this._refreshMapRecords(save);
     }
+    this._displayedMap = rooms ? null : map?.id;
     this.root.querySelector('#cu-invite').disabled = !map?.supportsHosting;
     const rules = this.root.querySelector('#cu-rules');
     const options = map?.rulesets;
@@ -1453,6 +1462,7 @@ export class UI {
         : games.length ? '' : query ? 'No matching lobbies.' : 'No public lobbies yet.';
       note.textContent = rooms ? gameCopy : mapCopy;
     }
+    if (this._displayedMap) this._revealSelectedMap();
   }
 
   _syncCustomPicks() {

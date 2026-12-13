@@ -21,6 +21,13 @@ try {
   const shot = async name => {
     if (process.env.QA_OUTPUT) await page.screenshot({ path: process.env.QA_OUTPUT + '/' + name + '.png' });
   };
+  const reachable = async selector => {
+    await page.waitForFunction(selector => {
+      const el = document.querySelector(selector);
+      const box = el?.getBoundingClientRect();
+      return box?.width && el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    }, selector, { timeout:10000 });
+  };
   const ready = id => page.waitForFunction(id => __app.game?.levelId === id && !__app.game.over
     && !__app._startLock && !__app._preparingBattlefield && __app._soloSession, id);
   const session = () => page.evaluate(() => {
@@ -48,6 +55,17 @@ try {
   assert.match(await text('#cu-detail .trial-practice'), /John.*Hearthmist/);
   const original = await third();
   assert.ok(original);
+  // Saved rows near the end of All must remain in their own scrolling list.
+  // The title and Continue need to stay above the longer map description.
+  await page.setViewportSize({width:920, height:560});
+  await tap('[data-filter="all"]');
+  await reachable('#cu-list .selected');
+  await reachable('#cu-detail-copy h2');
+  await reachable('#cu-continue');
+  assert.match(await text('#cu-list .selected'), /Sunless Crown/);
+  await shot('saved-all');
+  await page.setViewportSize({width:390, height:844});
+  await reachable('#cu-list .selected');
   await tap('[data-filter="labyrinth"]');
   await page.locator('.custom-map-row').first().tap();
   await tap('#cu-pick-diff summary');

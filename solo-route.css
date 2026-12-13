@@ -21,6 +21,10 @@
   color:#ffe0a2; background:#101c24; font:600 16px/1.2 Rajdhani,system-ui,sans-serif;
 }
 #screen-custom #cu-detail .solo-route #cu-suggested:is(:hover,:focus-visible) { background:#2a3733; border-color:#f5d594; }
+#screen-custom #cu-detail #cu-continue:not([hidden]) {
+  display:block; padding:7px 10px; margin:4px 0 8px;
+  font:700 16px/1.15 Rajdhani,system-ui,sans-serif; letter-spacing:0;
+}
 #screen-results .endactions.solo-actions {
   & .startbtn { white-space:normal; min-height:44px; }
   & #b-restart { order:1; }

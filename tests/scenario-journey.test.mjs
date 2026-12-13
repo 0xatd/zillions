@@ -124,6 +124,31 @@ test('incompatible, malformed and multiplayer saves are never offered to a solo 
   assert.equal(data.get('zillions_save'), 'campaign');
 });
 
+test('a skipped Siege cannot consume an Endless Siege save or restart the next saved map', t => {
+  const data = storage(t);
+  const first = { map: localScenario(1, 'campaign') };
+  const endless = { map: localScenario(1, 'survival') };
+  const next = { map: nextScenario(first.map) };
+  const attempt = start(first.map);
+  assert.ok(saveSolo(first, attempt));
+  assert.ok(saveSolo(endless, start(endless.map)));
+  assert.ok(saveSolo(next, start(next.map)));
+  const copy = session => data.get('zillions:solo:' + session.map.id);
+  const preserved = [copy(endless), copy(next)];
+  const result = finishSolo(first, attempt, false);
+  assert.equal(soloSave(first.map), null);
+  assert.equal(result.progress.label, '0/5 cleared');
+  assert.equal(result.nextSaved, true);
+  assert.match(soloRouteActions(result, false, false, String), /View saved · Rotmire/);
+  assert.deepEqual([copy(endless), copy(next)], preserved);
+  assert.equal(soloRecord(endless.map, 'normal'), null);
+  assert.equal(soloRecord(next.map, 'normal'), null);
+  discardSolo(next);
+  const retry = finishSolo({ map:first.map }, attempt, false);
+  assert.match(soloRouteActions(retry, false, false, String), /Skip to Rotmire/);
+  assert.equal(copy(endless), preserved[0]);
+});
+
 test('survival records are device-local per map and difficulty, and ties are not improvements', t => {
   storage(t);
   const map = localScenario(1,'survival');
