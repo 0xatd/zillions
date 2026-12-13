@@ -152,6 +152,20 @@ body { font-family: var(--font-display); }
 #screen-character-create, #screen-settings, #screen-help, #screen-custom, #screen-squad, #screen-daily, #screen-quick, #screen-credits, #screen-results, #screen-share {
   overflow: auto; padding: 24px;
 }
+#screen-help { padding: 0 10px 12px; pointer-events: auto; background: rgba(3, 8, 14, .76); }
+#screen-help > * { max-width: 660px; margin: 0 auto; }
+#screen-help .setuphead {
+  position: sticky; top: 0; z-index: 1; background: #09131d; padding: 8px 12px;
+  border-bottom: 1px solid var(--line-warm);
+}
+#screen-help h2 { margin: 0; }
+#h-back { min-height: 44px; min-width: 60px; }
+#screen-help .howto {
+  background: var(--glass-strong); color: var(--ink); padding: 14px; gap: 12px;
+  font-size: clamp(15px, 2vw, 17px); line-height: 1.4;
+}
+#screen-help b { color: #f1cf8f; }
+#screen-help kbd { font: 700 .94em var(--font-display); color: var(--accent); }
 .character-stage { display: flex; gap: 16px; align-items: flex-end; padding: 8vh 6vw 0; }
 #roster-preview-canvas { width: 280px; height: 320px; }
 .character-roster { position: absolute; left: 0; right: 0; bottom: 72px; display: flex; gap: 8px; align-items: stretch; padding: 0 16px; overflow: auto; }
@@ -194,11 +208,11 @@ body { font-family: var(--font-display); }
 #bossbar { top: 48px; z-index: var(--z-hud); }
 /* A restart can mount a new battlefield while the previous pause screen
    remains inside the hidden overlay. Only mask the HUD for a visible menu. */
-#ui:has(#overlay:not(.hidden) #screen-pause:not(.hidden)) :is(
+#ui:has(#overlay:not(.hidden) :is(#screen-pause, #screen-help):not(.hidden)) :is(
   #topbar, #command-deck, #party-strip, #coach, #pause-veil, #hero-indicator,
   #hero-locator, #wave-approach, #banner, #tooltip, #combat-alert
 ) { visibility: hidden; }
-#ui:has(#overlay:not(.hidden) #screen-pause.custom-solo:not(.hidden)) :is(
+#ui:has(#overlay:not(.hidden) :is(#screen-pause.custom-solo, #screen-help):not(.hidden)) :is(
   #social-entry, #messages, #combat-locations, #battle-details, #bossbar
 ) { visibility: hidden; }
 #screen-pause { background: rgba(3, 8, 14, .62); }

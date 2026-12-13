@@ -947,6 +947,20 @@ export class UI {
       const el = this.root.querySelector('#screen-' + id);
       if (el) el.classList.toggle('hidden', id !== name);
     }
+    if (name === 'help') {
+      // initHUD keeps the last game around after quitting. Menu help must
+      // only use it when opened from a live battle.
+      const game = this.pauseOpen && this._game;
+      const guide = game?.conquest ? 'conquest' : game?.mode === 'labyrinth' ? 'labyrinth' : 'siege';
+      const panel = this.root.querySelector('#screen-help');
+      for (const block of panel.querySelectorAll('[data-guide]')) {
+        const active = block.dataset.guide === guide;
+        block.classList.toggle('hidden', !active);
+        if (active) panel.querySelector('h2').textContent = block.dataset.title;
+      }
+      panel.querySelector('[data-solo-route]').hidden = !this.cb.canSaveSolo?.();
+      panel.scrollTop = 0;
+    }
   }
 
   _backOverlay(fallback = 'home') {

@@ -50,6 +50,13 @@ try {
   await tap('#cu-join');
   await ready(9003);
   await tap('#b-menu');
+  await tap('#p-help');
+  assert.match(await text('#screen-help'), /Trials[\s\S]*four chambers[\s\S]*room name[\s\S]*blessing/);
+  assert.doesNotMatch(await text('#screen-help'), /Keep|camp troops|hives|War orders/);
+  await fits('#screen-help');
+  await reachable('#h-back');
+  await shot('trial-help');
+  await tap('#h-back');
   await tap('#p-quit');
   await page.locator('#cu-continue').waitFor();
   assert.match(await text('#cu-detail .trial-practice'), /John.*Hearthmist/);

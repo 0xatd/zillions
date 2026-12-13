@@ -31,6 +31,16 @@ try {
   const ready = () => page.waitForFunction(()=>window.__app?.game?.conquest && !__app.game.over && !__app._startLock && !__app._preparingBattlefield && !__app._loadingZoom && __app.game.steps>2);
   await ready();
   await shot('keep');
+  await page.tap('#b-menu');
+  await page.tap('#p-help');
+  const guide = page.locator('#screen-help');
+  assert.match(await guide.innerText(), /Briarford[\s\S]*War orders[\s\S]*D-pad/);
+  assert.doesNotMatch(await guide.innerText(), /Forward Camp|hives|chambers/);
+  assert.equal(await guide.locator('[data-bind-label="stance_rally"]').innerText(), 'F4');
+  assert.equal(await guide.locator('[data-bind-label="hero_upgrade"]').innerText(), 'U');
+  await shot('briarford-help');
+  await page.tap('#h-back');
+  await page.tap('#p-resume');
   const commands = () => page.evaluate(()=>__app.game.inputLog.map(([,c])=>c)
     .filter(c=>['horder','uorder','armyRally','callPost','rally'].includes(c.t)));
   const before = await commands();
