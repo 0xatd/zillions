@@ -44,8 +44,8 @@ function visor(rig) {
   const helm=paint(head);
   const {metal,cloth}=helm;
   block(cloth,crack,0,-.013,.017,.279,.254,.274,.71);
-  block(cloth,granite,0,.201,-.009,.309,.172,.29,.17);
-  block(metal,patina,0,.304,-.029,.247,.117,.249,.39);
+  block(cloth,granite,0,.177,-.009,.309,.166,.29,.17);
+  block(cloth,slate,0,.389,-.009,.261,.082,.248,.39);
   block(cloth,slate,0,-.072,-.212,.283,.234,.132,.496);
   metal.tube(patina,[[-.207,.017,-.33,.023],[0,-.101,-.359,.038],[.212,.016,-.334,.026]],5);
   metal.tube(sand,[[-.2,.048,-.318,.009],[0,-.059,-.349,.016],[.207,.048,-.319,.009]],4);
@@ -57,48 +57,67 @@ function visor(rig) {
     // Each half of the mask turns inward, framing a narrow black
     // channel. The deep return at the temple makes the slit visible in profile.
     const brow=[
-      [s*.007,.021,.361],[s*.293,.072,.298],[s*.254,.231,.263],
-      [s*.027,.183,.331],
+      [s*.003,-.001,.379],[s*.307,.078,.299],[s*.294,.217,.291],
+      [s*.011,.173,.331],
     ];
     const cheek=[
-      [s*.024,-.297,.347],[s*.199,-.234,.304],[s*.273,-.049,.282],
-      [s*.033,-.061,.343],
+      [s*.042,-.314,.347],[s*.198,-.289,.321],[s*.201,-.084,.313],
+      [s*.302,-.049,.285],[s*.306,.002,.297],[s*.044,-.052,.357],
     ];
     metal.patch(patina,[brow,brow.map(([x,y,z])=>[x,y,z-.142])],{closed:true,flat:true});
-    metal.facet(bronze,brow,[s*.169,.121,.353,edge]);
-    metal.facet(bronze,cheek,[s*.151,-.143,.362,ridge]);
-    metal.patch(edge,[brow.slice(0,2),[[s*.01,.009,.332],[s*.276,.046,.271]]]);
+    metal.facet(bronze,brow,[s*.169,.121,.351,edge]);
+    metal.facet(bronze,cheek,[s*.146,-.135,.349,bronze]);
+    metal.patch(edge,[brow.slice(0,2),[[s*.01,-.001,.338],[s*.301,.058,.281]]]);
     metal.patch(patina,[cheek,cheek.map(([x,y,z])=>[x,y,z-.107])],{closed:true,flat:true});
-    const temple=[[s*.247,-.245,.132],[s*.311,-.013,.166],[s*.312,.127,.198],[s*.259,.219,.182]];
+    const temple=[[s*.181,-.249,.186],[s*.211,-.1,.207],[s*.311,-.013,.166],
+      [s*.312,.127,.198],[s*.259,.219,.182]];
     metal.patch(bronze,[temple,[
-      [s*.199,-.234,.304],[s*.273,-.049,.282],[s*.293,.072,.298],[s*.254,.231,.263],
+      [s*.198,-.289,.321],[s*.201,-.084,.313],[s*.302,-.049,.285],
+      [s*.307,.078,.299],[s*.294,.217,.291],
     ]],{flat:true});
-    metal.tube(ridge,[[s*.209,-.213,.289,.022],[s*.239,-.011,.293,.012],
-      [s*.284,.07,.286,.014]],4);
-    metal.tube(bronze,[[s*.281,.014,.231,.016],[s*.274,.243,.24,.028],
-      [s*.227,.33,.209,.022],[s*.217,.372,.088,.012]],5);
-    metal.tube(edge,[[s*.018,.033,.36,.012],[s*.161,.061,.337,.014],[s*.292,.089,.294,.009]],4);
-    metal.tube(edge,[[s*.039,-.277,.35,.009],[s*.041,-.077,.348,.013],
-      [s*.236,-.05,.283,.012]],4);
-    const slit=joint(head,s>0?'eye_l':'eye_r',s*.141,-.005,.302,-.054,s*.197,s*.123);
+    metal.tube(ridge,[[s*.303,-.044,.285,.009],[s*.201,-.083,.315,.009],
+      [s*.196,-.287,.319,.006]],4);
+    metal.tube(bronze,[[s*.308,.01,.297,.014],[s*.306,.138,.302,.016],
+      [s*.291,.217,.286,.019],[s*.219,.209,.302,.006]],5);
+    metal.tube(edge,[[0,.002,.381,.009],[s*.068,.043,.372,.012],
+      [s*.157,.069,.351,.009],[s*.306,.086,.299,.007]],4);
+    metal.tube(edge,[[s*.042,-.311,.349,.007],[s*.044,-.056,.357,.011],
+      [s*.301,-.002,.297,.007]],4);
+    const slit=joint(head,s>0?'eye_l':'eye_r',s*.155,.012,.303,-.054,s*.211,s*.178);
     const eye=paint(slit);
-    eye.light.facet(aqua,[[s*.121,.033,-.021],[s*.072,-.015,.011],[-s*.078,-.036,.023],
-      [-s*.031,.031,.018]],[s*.011,-.006,.035,cyan]);
-    eye.light.facet(shine,[[-s*.067,-.019,.034],[s*.081,.024,.026],
-      [s*.053,-.009,.027]],[0,.008,.043]);
+    eye.light.facet(aqua,[[s*.111,.012,.013],[s*.045,-.022,.023],
+      [-s*.015,-.026,.027],[-s*.096,-.014,.025],[-s*.036,.021,.023],
+      [s*.017,.022,.021]],[s*.008,.002,.031,cyan]);
+    eye.light.facet(shine,[[-s*.062,-.011,.033],[s*.006,.01,.036],
+      [s*.072,.009,.027],[s*.008,-.011,.035]],[0,.001,.043]);
     before.push(q=>{
       slit.scale.y=Math.max(.031,1+.19*q.wind+.26*q.spell-.514*q.hurt-.98*q.down);
     });
     metal.tube(bronze,[[s*.244,.068,.271,.039],[s*.318,.126,.149,.061],[s*.31,.109,-.271,.034]],5);
-    cloth.tube(crack,[[s*.213,.194,.259,.009],[s*.193,.262,.274,.011],
-      [s*.109,.301,.252,.006]],4);
+    cloth.tube(crack,[[s*.114,.187,.267,.008],[s*.096,.291,.272,.008],
+      [s*.097,.331,.247,.006],[s*.077,.349,.237,.006],
+      [s*.074,.432,.225,.007],[s*.071,.458,.169,.003]],4);
+    cloth.tube(crack,[[s*.291,.239,.02,.006],[s*.293,.28,.014,.009],
+      [s*.241,.322,-.012,.009],[s*.252,.397,-.016,.008],
+      [s*.231,.437,-.011,.004]],4);
   }
   gem(metal,edge,0,.182,.343,.121,.159,.056,4);
   const stone=joint(head,'brow_core',0,.181,.389);
   crystal(paint(stone).light,jade,0,0,0,.071,.116,4);
   before.push(q=>stone.scale.setScalar(1+.167*q.draw+(q.fault ? .224 : 0)+.106*q.surge-.697*q.down));
-  tuft(helm,-.139,.399,-.023,.106);
-  tuft(helm,-.222,.341,.11,.062,2.4);
+  // Carry both cracks across the pitched cap, leaving the middle
+  // stone between the seams visible from the field camera.
+  for(const s of sides){
+    const h=.466+.002*s;
+    cloth.tube(deep,[[s*.074,h-.002,.195,.006],[s*.054,h+.001,.071,.008],
+      [s*.069,h+.002,-.036,.007],[s*.051,h,-.146,.008],
+      [s*.059,h-.002,-.211,.006]],4,{caps:false});
+    metal.tube(patina,[[s*.005,.152,-.286,.007],[s*.114,.057,-.339,.017],
+      [s*.208,.15,-.308,.006]],4,{caps:false});
+  }
+  cloth.tube(crack,[[-.204,.32,.169,.006],[-.13,.332,.229,.009],
+    [.051,.331,.224,.007],[.185,.322,.193,.006]],4);
+  tuft(helm,-.233,.317,-.151,.063,2.4);
 }
 
 function citadel(rig) {
@@ -136,7 +155,13 @@ function citadel(rig) {
       [s*.249,.309,-.408,.019]],4);
   }
   gem(metal,edge,0,.436,-.371,.111,.156,.047,4);
-  gem(light,aqua,0,.433,-.417,.072,.121,.026,4);
+  const rear=joint(body,'rear_seal',0,.433,-.417);
+  gem(paint(rear).light,aqua,0,0,0,.072,.121,.026,4);
+  for(const s of sides) {
+    const x=s*.092;
+    paint(rear).light.facet(cyan,[[x,.016,0],[s*.141,.059,.003],[x,.092,0],
+      [s*.067,.072,-.006]],[s*.106,.061,-.021,shine]);
+  }
   gem(metal,patina,0,.356,.379,.191,.238,.078,4);
   const clasp=paint(pelvis);
   block(clasp.metal,patina,0,-.121,.213,.209,.141,.111,.315);
@@ -154,6 +179,8 @@ function citadel(rig) {
     const split=.081*q.wind+.064*q.draw+.091*q.spell;
     for(const {s,slab} of sidesOfChest)slab.position.x=s*(.243+split);
     heart.scale.setScalar(1+.091*q.breath+.406*q.wind+.326*q.spell-.721*q.down);
+    const pulse=.056*Math.sin(q.time*9.7)*q.motion;
+    rear.scale.setScalar((q.fault?1.33+pulse:1)+.117*q.wind+.207*q.spell-.786*q.down);
   });
   tuft(chest,-.316,.626,-.19,.173);
   tuft(chest,.344,.637,-.261,.111,1.836);
@@ -216,19 +243,33 @@ function pylons(rig){
     const knuckle=paint(fist);
     block(knuckle.cloth,granite,0,0,-.037,.228,.204,.216,.631*s);
     block(knuckle.metal,bronze,s*.146,.022,.013,.114,.195,.198,s*.818);
+    // Three interlocking fingers slide out of the guard when a
+    // projectile leaves. Their crystal plates stay on the moving links.
+    const links=[];
     for(let i=0;i<3;i++){
-      block(knuckle.cloth,slate,0,.139*(i-1),.159,.214,.074,.108,.773*i);
-      block(knuckle.metal,patina,s*.097,.139*(i-1),.219,.096,.068,.065,.139*i);
+      const digit=joint(fist,(s<0?'finger_r_':'finger_l_')+i,s*.15,.139*(i-1),.159);
+      links.push(digit);
+      const band=paint(digit);
+      block(band.cloth,slate,-s*.15,0,0,.214,.074,.108,.773*i);
+      block(band.metal,patina,-s*.053,0,.06,.096,.068,.065,.139*i);
+      if(s<0) {
+        const charge=joint(digit,i===1?'fault_charge':'charged_stone_'+i,-s*.15,0,.129);
+        gem(paint(charge).light,cyan,0,0,0,.124,.046,.024,4);
+        before.push(q=>charge.scale.setScalar(q.fault ? .97+.27*q.draw : .001));
+        if(i===1)joint(digit,'socket_muzzle',-s*.15,0,.153);
+      }
     }
-    block(knuckle.cloth,ridge,-s*.171,.08,.066,.092,.131,.119,.472*s);
-    if(s<0) {
-      joint(hand,'socket_muzzle',0,0,.303);
-      joint(hand,'ground_contact',0,-.202,0);
-      const charge=joint(fist,'fault_charge',0,0,.216);
-      const cracks=paint(charge).light;
-      for(let i=-1;i<=1;i++)gem(cracks,cyan,.013,.137*i,.071,.124,.046,.024,4);
-      before.push(q=>charge.scale.setScalar(q.fault ? .97+.27*q.draw : .001));
-    }
+    const thumb=joint(fist,s<0?'thumb_r':'thumb_l',-s*.168,.097,-.02);
+    block(paint(thumb).cloth,ridge,0,-.017,.086,.092,.131,.119,.472*s);
+    if(s<0)joint(hand,'ground_contact',0,-.202,0);
+    before.push(q=>{
+      const release=s<0?q.strike+.319*q.follow:q.skill==='aftershock'?q.surge:0;
+      for(let i=0;i<3;i++){
+        links[i].rotation.y=s*(.628+.083*Math.cos(i-1))*release;
+        links[i].rotation.x=.176*(1-i)*release;
+      }
+      thumb.rotation.y=-s*.459*release;
+    });
     before.push(q=>{
       fist.rotation.x=-.144*q.wind+.054*q.strike;
       shoulder.rotation.z=s*(.103+.144*q.walk+.211*q.wind+.113*q.strike);
@@ -238,32 +279,44 @@ function pylons(rig){
 
 function rumble({body,pelvis,head,pair,before}) {
   before.push(q=>{
-    const {wind,strike,loose,skill,spell,cast,surge,walk,step,breath}=q;
+    const {wind,strike,skill,spell,cast,breath,follow}=q;
     const leap=skill==='stonebound';
-    const settle=leap?ease(.968,.681,cast)*ease(.091,.67,cast):0;
-    const sweep=skill==='aftershock'?spell:0;
     const quake=skill==='hammer'?spell:0;
-    const smash=Math.max(settle,surge*quake);
-    const climb=(1-smash)*(quake+.174*sweep);
-    const hop=leap ? .269*ease(.612,.957,cast) : 0;
-    const load=.287*smash+.078*strike;
-    body.position.y+=.113*wind+.107*climb-load+hop;
-    pelvis.position.y+=.081*wind+.064*climb-.102*smash-.057*strike+hop;
-    body.rotation.y+=.137-.761*wind+.469*strike-.447*sweep;
-    body.rotation.x+=.126-.19*wind+.126*strike+.36*smash-.119*climb;
+    const sweep=skill==='aftershock'?spell:0;
+    const answer=sweep*ease(.826,.484,cast)*ease(.136,.407,cast);
+    const hammer=quake*ease(.828,.591,cast)*ease(.213,.423,cast);
+    const settle=leap?ease(.931,.707,cast)*ease(.118,.635,cast):0;
+    const smash=Math.max(settle,hammer);
+    const climb=(1-smash)*quake;
+    const tuck=leap?ease(1,.956,cast)*ease(.672,.923,cast)*q.motion:0;
+    const hop=.273*tuck;
+    const brace=Math.max(wind+strike,spell,settle);
+    const walk=q.walk*(1-brace),step=q.step*(1-brace);
+    body.position.y+=.063*wind+.064*climb-.312*smash-.057*strike-.052*follow+.749*hop;
+    pelvis.position.y+=.051*wind+.043*climb-.137*smash-.057*strike+.764*hop;
+    body.rotation.y=body.rotation.y*(1-.84*brace)+.137*(1-smash)-.549*wind+.412*strike-.581*answer;
+    body.rotation.x=body.rotation.x*(1-.75*brace)+.126-.16*wind+.104*strike+.364*smash-.088*climb;
+    body.rotation.z*=.547-.433*brace;
     head.rotation.y-=.787*body.rotation.y;
-    head.rotation.x-=.126-.17*wind+.32*smash;
+    head.rotation.x-=.126-.14*wind+.31*smash;
     for(const {hand,s,elbow,foot} of pair){
-      foot.position.y+=hop;
-      elbow.set(s*.817,-.619+.531*wind,-.379);
-      const shot=s<0?strike:sweep*surge;
+      // Lead with one knee. Turn the toes back to level before both
+      // fists make contact so the full weight lands on the soles.
+      foot.position.y+=hop*(1+.153*s);
+      foot.position.z+=s*.092*tuck;
+      foot.rotation.x+=tuck*(.082-.202*s);
+      elbow.set(s*.812,-.394,-.978);
+      const shot=s<0?strike:answer;
       const pull=s<0?wind:0;
+      const arm=s<0?0:sweep;
+      const counter=s<0?answer:strike;
+      const extension=s<0?follow:0;
       reach(hand,
-        s*(.736+.078*breath+.024*walk-.53*shot+.233*pull-.059*smash),
-        mix(.799+.075*walk*s+.643*pull+.537*shot+.931*climb+.282*sweep,.251,smash)+hop,
-        .386-.161*walk*s-.328*pull+.621*shot+.201*smash-.061*step-.126*loose,
-        mix(.31+.18*walk*s-.432*pull-.288*shot,-.041,smash),
-        s*(.251+.253*pull-.418*shot+.176*climb),s*(.109+.113*pull+.236*climb-.197*shot));
+        s*(.779+.042*breath+.042*walk-.342*shot+.106*pull+.054*climb-.108*smash),
+        mix(.811+.059*walk*s+.497*pull+.413*shot+.664*climb+.234*(arm-answer)+.143*counter-.19*extension,.251,smash)+.833*hop,
+        .413-.102*walk*s-.229*pull+.591*shot+.146*smash-.044*step-.173*counter+.041*extension,
+        mix(.31+.156*walk*s-.432*pull-.288*shot-.32*climb,-.041,smash),
+        s*(.251+.253*pull-.324*shot+.176*climb),s*(.109+.113*pull+.198*climb-.197*shot));
     }
   });
   for(const limb of pair) {
@@ -275,6 +328,11 @@ export function colossus(foe){
   const rig=figure('scott',foe,{hip:.853,neck:.941,shoulder:.539,span:.591,
     stance:.245,ankle:.166,step:.363,thigh:.356,shin:.373,upper:.454,fore:.456,
     seat:.476,scale:1.087});
+  rig.before.push(q=>{
+    const release=ease(.282,.983,q.charge);
+    q.wind=ease(0,.438,q.charge)*(1-release)*q.weight;
+    q.strike=Math.max(q.hold,release*q.weight);
+  });
   visor(rig);
   citadel(rig);
   foundations(rig);
