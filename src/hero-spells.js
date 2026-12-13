@@ -364,6 +364,11 @@ export function updateSpells(g,h,dt,impacts=null) {
     // Spend only the portion of this tick after the wind-up ends.
     let activeDt=dt;
     if(e.delay>0){const delay=e.delay;e.delay=Math.max(0,delay-dt);activeDt=Math.max(0,dt-delay);if(!activeDt){keep.push(e);continue;}}
+    if (g.conquest && !e.opened && (e.key === 'shrapnel' || e.key === 'dread_well' || e.key === 'compression_well')) {
+      // At 30 Hz, the first active slice can be too small to change the remaining duration.
+      e.opened = true;
+      g.emit({ type:'groundstrike', ...spellSource(h, e), x:e.x, z:e.z, radius:e.radius, color:e.color });
+    }
     if(e.kind==='taunt') {
       if(h.dead)continue;
       e.t-=activeDt;
@@ -426,11 +431,6 @@ export function updateSpells(g,h,dt,impacts=null) {
       if(e.t>0)keep.push(e);
       g.emit({type:'brewzone',...spellSource(h,e),x:e.x,z:e.z,r:e.radius,color:e.color||0x8fd6ff});
     } else if(e.kind==='zone') {
-      if (g.conquest && e.key === 'shrapnel' && !e.opened) {
-        // At 30 Hz, the first active slice can be too small to change the remaining duration.
-        e.opened = true;
-        g.emit({ type:'groundstrike', ...spellSource(h, e), x:e.x, z:e.z, radius:e.radius, color:e.color });
-      }
       const duration=Math.min(activeDt,e.t);e.t-=duration;
       for(const z of opponents)if(!z.dead&&d2(e,z)<=e.radius**2){
         const damage=e.damage*duration,prior=zoneHits.get(z.id);
