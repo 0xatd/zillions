@@ -10,19 +10,22 @@
 // --solo uses the current single-player starting lineup.
 // --east plays the opposite side as a guest against a scripted host.
 // node scripts/captain-matches.mjs all normal 1213 --solo --east --verify
+// node scripts/captain-matches.mjs corvin normal 2231 --solo --windups --rotate
 // --learn submits only the first skill and decides once per second.
 // --dodge rolls in response to visible incoming shots and delayed blasts.
+// --windups also reacts to aimed bolts and melee swings about to land.
 // --rotate seeks open posts away from the ally and secures all three before a raid.
 // --recover waits at a safe allied Keep until 70% health.
 // --verify checks a mid-fight JSON save and the full share replay for each row.
 // --team specifies three other captains in ally, rival, rival order.
 // --rivals cycles all available paired opponents, preserving the player's ally.
 import assert from 'node:assert/strict';
-import { CONQUEST_ID, DIFFICULTY, DODGE_IFRAMES, HEROES, SIM_DT, levelById } from '../src/config.js';
+import { CONQUEST_ID, DIFFICULTY, HEROES, SIM_DT, levelById } from '../src/config.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { fieldTeam } from '../src/briarford.js';
 import { soloLineup } from '../src/solo-teams.js';
+import { dodgeInput } from './captain-dodge.mjs';
 import { eastRoom, issuePilotOrder, scriptedHost } from './captain-seats.mjs';
 import { atHomeKeep } from '../src/conquest.js';
 import { nextRivals } from '../src/conquest-rivals.js';
@@ -40,7 +43,8 @@ const args = process.argv.slice(2);
 const [captain = 'sniper', difficulty = 'normal', seedArg = '1213'] = args.filter(a => !a.startsWith('--'));
 const option = (name, fallback) => args.find(s => s.startsWith('--' + name + '='))?.split('=')[1] ?? fallback;
 const verify = args.includes('--verify'), rivals = args.includes('--rivals'), learn = args.includes('--learn');
-const dodge = args.includes('--dodge'), rotate = args.includes('--rotate'), recover = args.includes('--recover');
+const windups = args.includes('--windups');
+const dodge = windups || args.includes('--dodge'), rotate = args.includes('--rotate'), recover = args.includes('--recover');
 const east = args.includes('--east'), solo = args.includes('--solo');
 assert.ok(!east || !rivals, '--rivals rotates computer opponents in a West-hosted solo game');
 const seat = east ? 2 : 0, rival = 2 - seat, side = seat >> 1, forward = east ? -1 : 1;
@@ -79,17 +83,10 @@ function decide(g) {
   const banner = held.find(s => !fieldOrderBlock(g, seat, s.id));
   if (danger && !fieldOrderBlock(g, seat, -1)) issue({ t:'fieldOrder', site:-1 });
   else if (banner) issue({ t:'fieldOrder', site:banner.id });
-  if (dodge && !h.dodgeCd && !unitBuffMod(h, 'root')) {
-    const threat = foes.find(u => u.hero && (u.attackShots.some(s => s.id === h.id && s.t <= DODGE_IFRAMES)
-      || u.spells?.effects.some(e => e.kind === 'blast' && e.delay > 0 && e.delay <= DODGE_IFRAMES
-          && distance(h, e) <= e.radius)));
-    if (threat) {
-      // Use ordinary directional input. Roll into reach for melee, away
-      // from the incoming attack for a ranged hero. No movement overrides.
-      const direction = h.def.melee ? -1 : 1;
-      issue({ t:'dodge', x:Math.sign(h.x - threat.x) * direction, z:Math.sign(h.z - threat.z) * direction });
-      return;
-    }
+  const roll = dodge && dodgeInput(h, foes, windups);
+  if (roll) {
+    issue(roll);
+    return;
   }
   if (learn) {
     const target = targets[0];
@@ -185,7 +182,7 @@ function match(roster) {
   }
   const outcome = castleSideResult(g.castleRelations);
   const result = !g.over ? 'cutoff' : outcome.draw ? 'draw' : outcome.winners.includes(seat) ? 'win' : 'loss';
-  console.log(JSON.stringify({ key:hero.key, roster:g.heroKeys, seat, difficulty, seed, opening, learn, dodge, rotate, recover, rolls, evaded, result,
+  console.log(JSON.stringify({ key:hero.key, roster:g.heroKeys, seat, difficulty, seed, opening, learn, dodge, windups, rotate, recover, rolls, evaded, result,
     time:round(g.time), levels, casts, first, missed:active.map(e => e.ability.key).filter(key => !casts[key]),
     kills:hero.heroKills, deaths:hero.heroDeaths, assists:hero.heroAssists,
     deadSeconds:round(dead * SIM_DT), belowFirstSkillCostSeconds:round(low * SIM_DT),
