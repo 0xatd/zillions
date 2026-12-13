@@ -7,6 +7,9 @@
 // node scripts/captain-matches.mjs corvin brutal 1213 --rivals --seconds=360
 // node scripts/captain-matches.mjs rowan normal 1213 --team=corvin,kesh,vesper --verify
 //
+// --solo uses the current single-player starting lineup.
+// --east plays the opposite side as a guest against a scripted host.
+// node scripts/captain-matches.mjs all normal 1213 --solo --east --verify
 // --learn submits only the first skill and decides once per second.
 // --dodge rolls in response to visible incoming shots and delayed blasts.
 // --rotate seeks open posts away from the ally and secures all three before a raid.
@@ -19,6 +22,8 @@ import { CONQUEST_ID, DIFFICULTY, DODGE_IFRAMES, HEROES, SIM_DT, levelById } fro
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { fieldTeam } from '../src/briarford.js';
+import { soloLineup } from '../src/solo-teams.js';
+import { eastRoom, issuePilotOrder, scriptedHost } from './captain-seats.mjs';
 import { atHomeKeep } from '../src/conquest.js';
 import { nextRivals } from '../src/conquest-rivals.js';
 import { castleSideResult } from '../src/castle-relations.js';
@@ -36,6 +41,9 @@ const [captain = 'sniper', difficulty = 'normal', seedArg = '1213'] = args.filte
 const option = (name, fallback) => args.find(s => s.startsWith('--' + name + '='))?.split('=')[1] ?? fallback;
 const verify = args.includes('--verify'), rivals = args.includes('--rivals'), learn = args.includes('--learn');
 const dodge = args.includes('--dodge'), rotate = args.includes('--rotate'), recover = args.includes('--recover');
+const east = args.includes('--east'), solo = args.includes('--solo');
+assert.ok(!east || !rivals, '--rivals rotates computer opponents in a West-hosted solo game');
+const seat = east ? 2 : 0, rival = 2 - seat, side = seat >> 1, forward = east ? -1 : 1;
 const seed = Number(seedArg), seconds = Number(option('seconds', 480)), opening = option('opening', 'center');
 const lane = ['center', 'north', 'south'].indexOf(opening);
 const keys = captain === 'all' ? Object.keys(HEROES) : [captain];
@@ -53,23 +61,23 @@ const json = value => JSON.parse(JSON.stringify(value));
 const round = value => Math.round(value * 10) / 10;
 
 function decide(g) {
-  const h = g.hero;
+  const h = g.heroes[seat];
   if (h.dead || unitBuffMod(h, 'stun') || unitBuffMod(h, 'taunt') || h.spells?.effects.some(e => e.channel)) return;
-  const issue = command => g.exec({ p:0, ...command });
+  const issue = command => issuePilotOrder(g, seat, command);
   const choice = chooseLaneUpgrade(g, h, learn ? 'casual' : 'brutal');
   if (choice) issue({ t:'heroUpgrade', key:choice.key });
-  const camp = g.plots.find(p => p.ownerSeat === 0 && p.kind === 'camp_militia');
-  if (!camp.work && g.plotOffers(camp).some(o => o.cost <= g.goldFor(0))) issue({ t:'raise', id:camp.id });
+  const camp = g.plots.find(p => p.ownerSeat === seat && p.kind === 'camp_militia');
+  if (!camp.work && g.plotOffers(camp).some(o => o.cost <= g.goldFor(seat))) issue({ t:'raise', id:camp.id });
   const nearest = (a, b) => distance(h, a) - distance(h, b) || a.id - b.id;
   const allies = g.units.filter(u => !u.dead && g.alliedUnits(h, u));
   const sight = fogVisionSources({ units:allies, buildings:g.buildings.filter(b => g.alliedUnits(h, b)) });
   const foes = g.units.filter(u => !u.dead && !(u.weaveT > 0) && !g.alliedUnits(h, u) && visibleInFog(sight, u.x, u.z));
   const targets = [...foes, ...g.zombies].filter(u => !u.dead && distance(h, u) < 10).sort(nearest);
-  const home = g.hqFor(0);
+  const home = g.hqFor(seat);
   const danger = foes.some(u => Math.hypot(u.x - home.cx, u.z - home.cz) < 13);
-  const held = g.conquest.sites.filter(s => s.owner === 0).sort(nearest);
-  const banner = held.find(s => !fieldOrderBlock(g, 0, s.id));
-  if (danger && !fieldOrderBlock(g, 0, -1)) issue({ t:'fieldOrder', site:-1 });
+  const held = g.conquest.sites.filter(s => s.owner === side).sort(nearest);
+  const banner = held.find(s => !fieldOrderBlock(g, seat, s.id));
+  if (danger && !fieldOrderBlock(g, seat, -1)) issue({ t:'fieldOrder', site:-1 });
   else if (banner) issue({ t:'fieldOrder', site:banner.id });
   if (dodge && !h.dodgeCd && !unitBuffMod(h, 'root')) {
     const threat = foes.find(u => u.hero && (u.attackShots.some(s => s.id === h.id && s.t <= DODGE_IFRAMES)
@@ -98,27 +106,27 @@ function decide(g) {
       issue({ t:'horder', k, x, z });
     }
   };
-  const cover = { x:home.cx + 5, z:home.cz };
+  const cover = { x:home.cx + 5 * forward, z:home.cz };
   const fleeing = h.orderKind === 'move' && h.orderX === cover.x && h.orderZ === cover.z;
   if (fleeing && distance(h, cover) > 1.5) return;
-  if (recover && !danger && atHomeKeep(g, h, 0) && h.hp < h.maxHp * .7) {
+  if (recover && !danger && atHomeKeep(g, h, seat) && h.hp < h.maxHp * .7) {
     if (h.orderKind !== 'hold') issue({ t:'hhalt', k:'hold' });
     return;
   }
   if (h.hp < h.maxHp * .23 && targets.length && distance(h, cover) > 9) return toward(cover, 'move');
-  const partner = g.heroes[1];
+  const partner = g.heroes[seat + 1];
   // The allied captain already responds to a threatened Keep. A rotating
   // pilot covers for a fallen partner if the defenses are in trouble.
   if (danger && !held.length && (!rotate || (partner.dead && home.hp < home.maxHp * .5))) return toward(cover);
   const first = g.conquest.sites[lane];
-  if (g.time < 25 && first.owner !== 0) return toward(first);
+  if (g.time < 25 && first.owner !== side) return toward(first);
   if (held.length >= (rotate ? 3 : 2)) {
-    if (h.raidSeat !== 2) issue({ t:'horder', k:'attack', rival:2 });
-    if (h.raidSeat === 2) return;
-    const keep = g.hqFor(2);
-    return toward({ x:keep.cx - 7, z:keep.cz });
+    const keep = g.hqFor(rival);
+    if (h.raidSeat !== rival) issue({ t:'horder', k:'attack', rival, x:keep.cx, z:keep.cz });
+    if (h.raidSeat === rival) return;
+    return toward({ x:keep.cx - 7 * forward, z:keep.cz });
   }
-  const open = g.conquest.sites.filter(s => s.owner !== 0);
+  const open = g.conquest.sites.filter(s => s.owner !== side);
   const risk = s => distance(h, s) + 12 * foes.filter(u => distance(s, u) < 10).length
     + (!partner.dead && distance(partner, s) < 10 ? 18 : 0);
   const post = rotate
@@ -132,12 +140,14 @@ function decide(g) {
 function match(roster) {
   const start = (saved = null) => new Game(new TerrainField(level.seed, level.theme, level),
     difficulty, roster, saved, level.id, 'campaign', { rngSeed:seed });
-  const g = start(), hero = g.hero;
+  const g = start(), hero = g.heroes[seat];
+  const host = east && scriptedHost(g, difficulty);
   g.inputLog = [];
   const active = heroAbilityEntries(hero.def).filter(e => !e.ability.passive);
   const casts = {}, first = {}, levels = {};
   let dead = 0, low = 0, rolls = 0, evaded = 0, saved, hash, nextCommand;
   while (!g.over && g.steps < seconds / SIM_DT) {
+    if (host) host();
     if (g.steps % (learn ? 30 : 9) === 0) decide(g);
     g.update(SIM_DT);
     if (hero.dead) dead++;
@@ -174,8 +184,8 @@ function match(roster) {
     assert.equal(replayShare(json(buildShareReplay(g))).status, 'verified', hero.key + ' full replay');
   }
   const outcome = castleSideResult(g.castleRelations);
-  const result = !g.over ? 'cutoff' : outcome.draw ? 'draw' : outcome.winners.includes(0) ? 'win' : 'loss';
-  console.log(JSON.stringify({ key:hero.key, roster:g.heroKeys, difficulty, seed, opening, learn, dodge, rotate, recover, rolls, evaded, result,
+  const result = !g.over ? 'cutoff' : outcome.draw ? 'draw' : outcome.winners.includes(seat) ? 'win' : 'loss';
+  console.log(JSON.stringify({ key:hero.key, roster:g.heroKeys, seat, difficulty, seed, opening, learn, dodge, rotate, recover, rolls, evaded, result,
     time:round(g.time), levels, casts, first, missed:active.map(e => e.ability.key).filter(key => !casts[key]),
     kills:hero.heroKills, deaths:hero.heroDeaths, assists:hero.heroAssists,
     deadSeconds:round(dead * SIM_DT), belowFirstSkillCostSeconds:round(low * SIM_DT),
@@ -185,8 +195,9 @@ function match(roster) {
 
 for (const key of keys) {
   const seen = new Set();
-  let roster = fieldTeam([key], difficulty);
+  let roster = solo ? soloLineup(key, difficulty) : fieldTeam([key], difficulty);
   if (team.length) roster = roster.map((seat, i) => i ? { ...seat, k:team[i - 1] } : seat);
+  if (east) roster = eastRoom(roster, difficulty);
   while (roster && !seen.has(roster.slice(2).map(h => h.k).join())) {
     seen.add(roster.slice(2).map(h => h.k).join());
     roster = match(roster);
