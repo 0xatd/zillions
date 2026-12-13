@@ -12,8 +12,8 @@ import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
 import { relayChat } from './player-comfort.js';
 import { fieldShot, fieldSwing, showStride } from './field-combat-art.js';
 import { briarfordBuilding, briarfordUnit, heroTags, syncBriarford } from './briarford-art.js';
-import { conquestZoom, fieldTeam, seatConquestGuests } from './briarford.js';
 import { nextRivals } from './conquest-rivals.js';
+import { conquestZoom, fieldTeam, guestPlayer, seatConquestGuests } from './briarford.js';
 import { setBannerAim } from './conquest-hud.js';
 import { calledPost, callGesture, HOLD_TO_CALL_MS, postAt } from './conquest-calls.js';
 import { expansionRadius } from './castle-expansions.js';
@@ -114,6 +114,7 @@ import {
   admitGuest, clearGuestReady, closeLobby, createLobby, hostStillHere, markStarted, parseShareLocation, publicShareLobby,
   randomShareCode, reapStaleSeats, releaseGuest, seatDisplayName, seatGuest, applyShareReady, shareReadySetup, shareBlockers, shareFailureCopy, shareGuestName, shareHero, shareId, shareLaunchReady, shareMessageId, shareSeatState, shareLobbyPositions,
   shareName, shareRoster, shareStartLabel, shareUrl, SHARE_DISCOVER_MS, SHARE_HEARTBEAT_MS, SHARE_LINK_FALLBACK_MS, touchLobby, touchSeatActivity, withSeatHero,
+  setShareOpponents, shareClientMatch, shareOpponents,
 } from './share-link.js';
 import { createTabSession } from './tab-session.js';
 import { desyncRecovery, roomStartLabel, shareRejoinStep, withinRejoinGrace } from './lobby-reliability.js';
@@ -163,7 +164,7 @@ import {
 } from './daily.js';
 import {
   buildShareReplay, leaderKey, openReplay, playReplayTo, replayIdFromLocation,
-  replayProblem, shareReplayPath,
+  replayProblem, replayViewer, shareReplayPath,
 } from './share-replay.js';
 import { discardSolo, finishSolo, localScenario, saveSolo, soloSave } from './local-scenarios.js';
 import { finishConquest, noteConquestMoments } from './conquest-career.js';
@@ -619,6 +620,7 @@ class App {
       onShareLeave: () => this._leaveShareLink(),
       onShareCancelStart: () => { if (this.mpRole === 'host') this._cancelShareBegin(true); },
       onShareReady: (ready) => this._setShareReady(ready),
+      onShareOpponents: opponents => this._setShareOpponents(opponents),
       onQuickRandom: () => this.ui.fillQuickSetup(randomizeQuickSetup()),
       onCoachSkip: () => this._skipCoach(),
       onCoachAction: action => this._useCoachAction(action),
@@ -1376,6 +1378,7 @@ class App {
       const shared = sharedMatchFields(match);
       const culture = cultureKey(this.ui.selectedCulture);
       const seated = (this._shareLobby?.seats || []).filter((seat) => !seat.host);
+      if (shareOpponents(this._shareLobby) && (this.peers.length !== 1 || !this._shareCanLaunch())) return;
       const authority = !lobbyRoom && selectSnapshotMode(this._shareLobby, seated,
         this._snapshotCapabilities, this._shareGuestSessions, lineup.length)
         ? { epoch: crypto.randomUUID() } : null;
@@ -1611,7 +1614,7 @@ class App {
       this.profile.lastHero = heroKey;
       this._saveProfile();
     }
-    this.myPlayer = mp ? mp.myPlayer : 0;
+    this.myPlayer = mp ? mp.myPlayer : replay ? this.replay.viewer : 0;
     setFogViewer(this.game,mp?.role==='spectator'?null:this.myPlayer);
     this.netMode = !!mp;
     this._snapshotHost = mp?.authority && mp.role === 'host'
@@ -1862,7 +1865,7 @@ class App {
         this.ui.showReplayGate(replayProblem(result));
         return;
       }
-      await this.startReplay(result.replay);
+      await this.startReplay(result.replay, new URLSearchParams(location.search).get('seat'));
     } catch (error) {
       this.ui.showReplayGate(error?.message === 'not_found'
         ? replayProblem({ error: 'not_found' })
@@ -1870,7 +1873,7 @@ class App {
     }
   }
 
-  async startReplay(raw) {
+  async startReplay(raw, seat) {
     const opened = openReplay(raw, {
       mapFactory: (mapSeed, theme, opts) => new GameMap(mapSeed, theme, opts),
     });
@@ -1903,6 +1906,7 @@ class App {
       this.game = opened.game;
       this.replay = {
         ...opened,
+        viewer: replayViewer(opened.replay.levelId, seat, opened.replay.leaders),
         speed: 1,
         paused: false,
         follow: true,
@@ -2014,6 +2018,7 @@ class App {
         : 'This run has no complete input log to share.');
       return;
     }
+    const viewer = replayViewer(replay.levelId, this.myPlayer + 1, replay.leaders);
     if (button) { button.disabled = true; button.textContent = 'Sharing…'; }
     try {
       const result = await replayPublishRequest(replay);
@@ -2022,7 +2027,7 @@ class App {
         this.ui.setReplayShareNote('Replay links need the game server.');
         return;
       }
-      const url = `${location.origin}${shareReplayPath(result.id)}`;
+      const url = `${location.origin}${shareReplayPath(result.id, viewer)}`;
       let copied = false;
       try { if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(url); copied = true; } } catch { copied = false; }
       if (button) button.textContent = copied ? 'Link copied' : 'Share replay';
@@ -2048,6 +2053,7 @@ class App {
       // not reopen the recording or intercept normal account navigation.
       const url = new URL(location.href);
       url.searchParams.delete('r');
+      url.searchParams.delete('seat');
       if (url.pathname.startsWith('/r/')) url.pathname = '/';
       history.replaceState(null, '', url);
       document.title = 'Zillions';
@@ -4427,6 +4433,10 @@ class App {
     }
   }
 
+  _guestPlayer(idx) {
+    return guestPlayer(idx, this.game?.conquest && this.game.heroSetups);
+  }
+
   _onHostMsg(idx, m) {
     if (m.t==='customHostEndedAck') { this._shareEnding?.ack(idx); return; }
     if (m.t === 'hero') {
@@ -4465,7 +4475,7 @@ class App {
     }
     else if (m.t === 'input' || m.t === 'worldDone') this._snapshotHost?.receive(idx, m, this.game);
     else if (m.t === 'cmd' && !this._snapshotHost) {
-      const command = guestCommand(m.c, idx + 1, this.game?.heroes.length || 0,this.game);
+      const command = guestCommand(m.c, this._guestPlayer(idx), this.game?.heroes.length || 0, this.game);
       if (command && this.guestCmdQueues[idx]) this.guestCmdQueues[idx].push(command);
     }
     else if (m.t === 'needWindow') {
@@ -4493,7 +4503,7 @@ class App {
       const peer = this.peers[idx];
       if (!peer || performance.now() < (peer.chatAfter || 0)) return;
       const guest = this._shareLobby?.seats.find(s => s.id === peer.shareId);
-      const msg = relayChat(m.text, guest?.name || this.guestNames[idx], idx+1);
+      const msg = relayChat(m.text, guest?.name || this.guestNames[idx], this._guestPlayer(idx));
       if (!msg) return;
       peer.chatAfter = performance.now() + 550;
       this.ui.gameChatAdd(msg);
@@ -4546,7 +4556,7 @@ class App {
     if (!peer?.open || !this.game) return;
     this.ui.showBanner('Restoring the shared battlefield…', '', 2500);
     peer.send({
-      t: 'resync', snap: this.game.snapshot(), you: idx + 1, frame: this.simFrame,
+      t: 'resync', snap: this.game.snapshot(), you: this._guestPlayer(idx), frame: this.simFrame,
       match: this._sharedMatchFields(), reason: 'desync',
     });
   }
@@ -4670,6 +4680,7 @@ class App {
           : 'The invite ended when the host refreshed. Resume your saved siege from Play Solo.', '', 8000);
         return;
       }
+      this.ui.selectedLevel = lobby.level || 1;
       this.ui.showSetup({ mode: lobby.mode || 'campaign', share:true, custom:!!lobby.custom || isLocalCastleTrial(lobby.level) });
       this.ui.setRoomSettings({
         level: lobby.level || 1,
@@ -4983,12 +4994,13 @@ class App {
       this._renderShareHost();
       return;
     }
+    const opponents = shareOpponents(this._shareLobby) && this.ui.selectedLevel === this._shareLobby.level;
     this._shareLobby = clearGuestReady({
       ...this._shareLobby,
       mode: this.ui.selectedMode || 'campaign',
       level: this.ui.selectedLevel || 1,
       difficulty: this.ui.selectedDiff || 'normal',
-      maxPlayers: lobbySeatLimit(this.ui.selectedLevel, this.ui.selectedMode),
+      opponents, maxPlayers: opponents ? 2 : cap,
       hostSlots: this._shareLobby.level === this.ui.selectedLevel && this._shareLobby.mode === this.ui.selectedMode ? this._shareLobby.hostSlots : {},
     }, Date.now());
     this._shareSig = '';
@@ -5028,7 +5040,7 @@ class App {
   }
 
   _shareSoloBlocked() {
-    if (!this._shareHadGuest || !this._shareLobby || this._shareLobby.started) return false;
+    if (!this._shareHadGuest || !this._shareLobby || this._shareLobby.started || shareOpponents(this._shareLobby)) return false;
     return !(this._shareLobby.seats || []).some((seat) => !seat.host);
   }
 
@@ -5081,7 +5093,7 @@ class App {
     this.peers.forEach((peer, index) => {
       const id = peer.shareId;
       if (!id || !this._shareBeginNeed.has(id) || this._shareBegan?.has(id)) return;
-      const start = { ...payload, you: index + 1 };
+      const start = { ...payload, you: guestPlayer(index, levelById(payload.level).conquest && payload.heroes) };
       this._sharePublish({ t: 'begin', to: id, start });
       if (peer.open) peer.send({ t: 'start', ...start });
     });
@@ -5344,6 +5356,17 @@ class App {
     return false;
   }
 
+  _setShareOpponents(opponents) {
+    if (this.mpRole !== 'host' || this.netMode || this._hostLaunching || this._shareBeginNeed || this._startLock) return;
+    const room = setShareOpponents(this._shareLobby, opponents, Date.now());
+    if (room === this._shareLobby) return;
+    this._shareLobby = room;
+    this._shareSoloConfirm = false;
+    this._shareSig = '';
+    this._sharePublishLobby();
+    this._renderShareHost();
+  }
+
   _setShareReady(ready) {
     if (this.mpRole !== 'guest' || !this._shareCode) return;
     this._shareReadyIntent = { ready: !!ready, setup: this._shareReadySetup() };
@@ -5392,13 +5415,16 @@ class App {
     this._shareSig = sig;
     this._shareRememberGuests();
     const commanders = players.length + Object.values(this._shareLobby.hostSlots || {}).filter(s => s?.type === 'computer').length;
-    const blocked = players.length > 1 && !gate.ready;
+    const opponents = shareOpponents(this._shareLobby);
+    const waitingForRival = opponents && players.length < 2;
+    const blocked = (opponents || players.length > 1) && !gate.ready;
     const soloLeft = this._shareSoloBlocked();
     const offline = this._shareReach === 'connecting' || this._shareReach === 'reconnecting';
     const status = entering
       ? `Waiting for ${waitingOn.join(', ')} to load the battlefield.`
       : offline
       ? "Can't reach room, reconnecting…"
+      : waitingForRival ? 'Send the invite link to your opponent.'
       : gate.blockers.length
       ? `Level ${this._shareLobby.level} is locked for ${gate.blockers.map((seat) => seat.name).join(', ')}.`
       : gate.connectingSeats?.length
@@ -5406,10 +5432,12 @@ class App {
         : gate.notReady?.length
           ? `Waiting for ${gate.notReady.map((seat) => seat.name).join(', ')} to mark Ready.`
           : players.length > 1
-            ? `${commanders} commanders in this siege. Start when you are ready.`
+            ? opponents ? 'Both sides are ready.' : `${commanders} commanders in this siege. Start when you are ready.`
             : 'Invite link ready. Set the map and difficulty, then send it.';
     const startLabel = entering
       ? `WAITING FOR ${waitingOn.join(', ').toUpperCase()} TO ENTER`
+      : waitingForRival ? 'WAITING FOR AN OPPONENT'
+      : opponents && gate.ready ? 'START · WEST VS EAST'
       : soloLeft
       ? (this._shareSoloConfirm ? 'PRESS AGAIN — START ALONE' : 'GUEST LEFT — START ALONE')
       : gate.ready && commanders > players.length
@@ -5427,6 +5455,7 @@ class App {
       mode: this._shareLobby.mode,
       difficulty: this._shareLobby.difficulty,
       maxPlayers: lobbySeatLimit(this._shareLobby.level, this._shareLobby.mode),
+      opponents: this._shareLobby.custom ? opponents : null,
       hostSlots: this._shareLobby.custom && !entering ? this._shareLobby.hostSlots || {} : null,
     });
   }
@@ -5482,7 +5511,8 @@ class App {
     if (this.mpRole === 'host' && this._retiredShareSessions?.has(message.session)) return;
     if (this.mpRole === 'host' && message.t === 'join' && message.session) {
       // Do not evict a working session for an incompatible replacement.
-      if (this._snapshotHost && message.hostSnapshots !== 1) {
+      if ((this._snapshotHost && message.hostSnapshots !== 1) || (this._shareLobby?.opponents
+        && !shareClientMatch(this._shareLobby, { ...message, claim: true }).ok)) {
         this._sharePublish({ t: 'reject', to: message.from, session: message.session, reason: 'incompatible' });
         return;
       }
@@ -5612,6 +5642,7 @@ class App {
     }
     if (!this._shareGuestShown) {
       this._shareGuestShown = true;
+      this.ui.selectedLevel = lobby.level || 1;
       this.ui.showSetup({ mode: lobby.mode || 'campaign', share:true, custom:!!lobby.custom || isLocalCastleTrial(lobby.level) });
     }
     if (!this.netMode) {
@@ -5645,7 +5676,9 @@ class App {
         : waitingForSeat ? 'No response to the seat request yet. Retrying.'
         : 'Sending your seat request…',
       players, level: lobby.level, mode: lobby.mode, difficulty: lobby.difficulty,
-      maxPlayers: lobby.maxPlayers || 4,
+      // A two-player invite still has four field rows, including the bots.
+      maxPlayers: shareOpponents(lobby) ? 4 : lobby.maxPlayers || 4,
+      opponents: lobby.custom ? shareOpponents(lobby) : null,
       hostSlots: lobby.hostSlots,
       ready: !!mine?.ready,
       rejoining,
@@ -5796,7 +5829,7 @@ class App {
         idx = this.peers.length - 1;
       }
       peer.send({
-        t: 'resync', snap: this.game.snapshot(), you: idx + 1, frame: this.simFrame, match: this._sharedMatchFields(),
+        t: 'resync', snap: this.game.snapshot(), you: this._guestPlayer(idx), frame: this.simFrame, match: this._sharedMatchFields(),
         ...(this._snapshotHost ? { authority: this._snapshotHost.attach(idx) } : {}),
       });
       this.ui.showBanner(`${this.guestNames[idx] || 'A friend'} reconnected.`, '', 2500);
@@ -6245,7 +6278,7 @@ class App {
     peer._resyncAt = now;
     const recent = [...this._windowHistory.entries()].slice(-32);
     peer.send({
-      t: 'resync', snap: this.game.snapshot(), you: idx + 1, frame: this.simFrame,
+      t: 'resync', snap: this.game.snapshot(), you: this._guestPlayer(idx), frame: this.simFrame,
       match: this._sharedMatchFields(), recent, recovery,
       ...(this._snapshotHost ? { authority: this._snapshotHost.cursor(idx) } : {}),
     });
@@ -7102,7 +7135,7 @@ class App {
         const guest = this.guestHeroes[index] || 'scott';
         return { ...(typeof guest === 'string' ? { k: guest } : guest), human: true };
       })];
-    if (levelById(level)?.conquest) return fieldTeam(humans, this.ui.selectedDiff);
+    if (levelById(level)?.conquest) return fieldTeam(humans, this.ui.selectedDiff, shareOpponents(this._shareLobby));
     const roomPlayers = this.lobby?.game?._players;
     const seats = roomPlayers ? [1, ...this.peers.map((_, i) =>
       roomPlayers.find(player => player.user_id === this.peerUserIds[i])?.seat ?? i + 2)]

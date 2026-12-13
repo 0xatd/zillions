@@ -61,8 +61,17 @@ export function replayIdFromLocation(pathname = '', search = '', injected = '') 
   }
 }
 
-export function shareReplayPath(id) {
-  return REPLAY_ID.test(id) ? `/r/${id}` : null;
+// Links name the lobby seat (P1–P4). The preview only has a level ID.
+// Playback checks the full roster and follows the host for missing/bot seats.
+export function replayViewer(levelId, seat, leaders) {
+  if (levelId !== CONQUEST_ID || !/^[234]$/.test(String(seat))) return 0;
+  const index = Number(seat) - 1;
+  return !leaders || leaders[index]?.human === true ? index : 0;
+}
+
+export function shareReplayPath(id, viewer = 0) {
+  const query = Number.isInteger(viewer) && viewer > 0 && viewer < 4 ? '?seat=' + (viewer + 1) : '';
+  return REPLAY_ID.test(id) ? `/r/${id}${query}` : null;
 }
 
 function validCommand(cmd) {

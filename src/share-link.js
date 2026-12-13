@@ -109,6 +109,24 @@ export function createLobby({ code, hostId, hostName, hero, now, mode = 'campaig
   };
 }
 
+// The invite still has a compact list of humans. In an opposing pair
+// the second human fights on East with their own computer partner.
+export function shareOpponents(room) {
+  return room?.custom === true && room.level === CONQUEST_ID && room.opponents === true;
+}
+
+export function setShareOpponents(room, opponents, now) {
+  if (typeof opponents !== 'boolean' || room?.custom !== true || room.level !== CONQUEST_ID || room.started || room.closed
+    || room.seats.length > 2 || opponents === shareOpponents(room)) return room;
+  // Switching back to the previous arrangement must not resurrect an old
+  // Ready vote still in flight from that arrangement.
+  return touchLobby({
+    ...room, opponents, maxPlayers: opponents ? 2 : lobbySeatLimit(room.level, room.mode),
+    seats: room.seats.map(seat => seat.host ? seat
+      : { ...seat, ready: false, readyEpoch: (seat.readyEpoch || 0) + 1 }),
+  }, now);
+}
+
 export function publicShareLobby(lobby) {
   return {
     v: 1,
@@ -125,7 +143,8 @@ export function publicShareLobby(lobby) {
     mode: lobby.mode,
     level: lobby.level,
     difficulty: lobby.difficulty,
-    maxPlayers: lobbySeatLimit(lobby.level, lobby.mode),
+    maxPlayers: shareOpponents(lobby) ? 2 : lobbySeatLimit(lobby.level, lobby.mode),
+    ...(shareOpponents(lobby) ? { opponents: true } : {}),
     ...(lobby.hostSlots ? { hostSlots: normalizeHostSlots(lobby.hostSlots, lobbySeatLimit(lobby.level, lobby.mode), shareLobbyPositions(lobby)) } : {}),
     protocolVersion: Number(lobby.protocolVersion) || 0,
     clientVersion: String(lobby.clientVersion || ''),
@@ -180,7 +199,7 @@ export function shareLaunchReady(lobby, openIds = new Set()) {
   const waiting = guests.filter((seat) => !seat.ready || !openIds.has(seat.id));
   const blockers = shareBlockers(lobby);
   return {
-    ready: waiting.length === 0 && blockers.length === 0,
+    ready: waiting.length === 0 && blockers.length === 0 && (!shareOpponents(lobby) || guests.length === 1),
     waiting,
     blockers,
     connectingSeats,
@@ -300,6 +319,7 @@ export function admitGuest(lobby, guest, now, liveness = {}) {
   if (!lobby.started && !hostStillHere(lobby, at, liveness)) return { ok: false, reason: 'host_left' };
   if (!lobby.started && at >= Number(lobby.expiresAt || 0)) return { ok: false, reason: 'expired' };
   if (lobby.started) {
+    if (shareOpponents(lobby) && !shareClientMatch(lobby, guest).ok) return { ok: false, reason: 'incompatible' };
     return seated
       ? { ok: true, seat: seatNumber(lobby, id), seated: true, started: true }
       : { ok: false, reason: 'started' };
@@ -307,6 +327,7 @@ export function admitGuest(lobby, guest, now, liveness = {}) {
   const versions = shareClientMatch(lobby, guest);
   if (!versions.ok) return versions;
   if (seated) return { ok: true, seat: seatNumber(lobby, id), rejoining: true };
+  if (shareOpponents(lobby) && lobby.seats.length >= 2) return { ok: false, reason: 'full' };
   const limit = lobbySeatLimit(lobby.level, lobby.mode);
   const occupied = shareLobbyPositions(lobby);
   const slots = normalizeHostSlots(lobby.hostSlots, limit, occupied);
@@ -346,7 +367,8 @@ export function shareReadySetup(room, id) {
   const seat = room?.seats?.find(s => s.id === id);
   const setup = [room?.mode, room?.level, room?.difficulty, room?.hostSlots, seat?.hero];
   if (room?.level === CONQUEST_ID) {
-    setup.push(room.createdAt, fieldIndex(room.seats, id), seat?.readyEpoch || 0, seat?.session || '');
+    const index = fieldIndex(room.seats, id);
+    setup.push(room.createdAt, index === 1 && shareOpponents(room) ? 2 : index, seat?.readyEpoch || 0, seat?.session || '');
   }
   return JSON.stringify(setup);
 }

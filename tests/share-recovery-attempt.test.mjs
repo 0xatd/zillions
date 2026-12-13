@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { guestPlayer } from '../src/briarford.js';
 const src=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
 function endpoints(){
  let now=50000;
@@ -8,16 +9,22 @@ function endpoints(){
  function method(name){
   const begin=src.search(new RegExp('^  (?:async )?'+name+'\\(','m'));
   const tail=src.slice(begin+1),end=tail.search(/\n  (?:async )?[A-Za-z_]\w*\(/);
-  return new Function('Date','performance','NET_STEP','return ({'+src.slice(begin,begin+1+end)+'\n}).'+name)(clock,clock,2);
+  return new Function('Date','performance','NET_STEP','guestPlayer','return ({'+src.slice(begin,begin+1+end)+'\n}).'+name)(clock,clock,2,guestPlayer);
  }
  const guestPackets=[],share=[],hostPackets=[];
  const peer={send:m=>hostPackets.push(m),sendFast:m=>hostPackets.push(m)};
  const host={peers:[peer],netMode:true,game:{snapshot:()=>({diff:'normal'})},_windowHistory:new Map(),simFrame:180,_sharedMatchFields:()=>({})};
  const guest={_sharedMatch:m=>m,mpRole:'guest',_shareCode:'abc',net:{send:m=>guestPackets.push(m)},_sharePublish:m=>share.push(m),ui:{setWaiting(){},showBanner(){}},loads:0,async startGame(){this.loads++}};
- for(const n of ['_onHostMsg','_sendGuestResync'])host[n]=method(n);
+ for(const n of ['_guestPlayer','_onHostMsg','_sendGuestResync'])host[n]=method(n);
  for(const n of ['_onGuestMsg','_shareSendCatchup','_teardownShare','_cancelGuestRestore','_leaveOnlineRoom','_handleRoomClosed','_requestMissingWindow','_canAskForSnapshot','_askForSnapshot','_finishRecovery','_recoveryId'])guest[n]=method(n);
  return {host,guest,guestPackets,hostPackets,share,tick};
 }
+test('a numbered catch-up restores the East human past their opponent’s bot',()=>{
+ const {host,hostPackets}=endpoints();
+ Object.assign(host.game,{conquest:{},heroSetups:[{}, {computer:'normal'}, {human:true}, {computer:'normal'}]});
+ host._sendGuestResync(0,'lost-window');
+ assert.equal(hostPackets[0].you,2);
+});
 test('lost request/response retry without duplicate costly rebuilds; lost ACK is safe',async()=>{
  const {host,guest,guestPackets,hostPackets,share,tick}=endpoints();
  guest._requestMissingWindow(0);const missing=guestPackets.pop(),id=missing.recovery;assert.ok(id);
@@ -109,6 +116,7 @@ test('an expired asset fetch cannot mount its old map or dismiss a newer load', 
   const app = {
     _resyncBuffer: new Map(),
     _isCustomBattle: () => true,
+    _cancelAim() {},
     _finishMissionIntro() {},
     _ensurePresentation() {},
     ui: { setDeploymentLoading: visible => loading.push(visible) },

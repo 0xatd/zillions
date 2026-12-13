@@ -26,9 +26,21 @@ export function battleRole(key) {
   return { tile, role, advice, position: (tile % 2 ? '100%' : '0%') + ' ' + (tile > 1 ? '100%' : '0%') };
 }
 
-// Human seats retain their network index. Vacancies become bots only at launch.
-export function fieldTeam(humans, difficulty) {
-  return conquestRoster(humans, null, difficulty);
+// Normal rooms fill in joining order. A private opposing pair keeps the
+// same four field seats, with one equally skilled reserve on each side.
+export function fieldTeam(humans, difficulty, opponents = false) {
+  if (!opponents) return conquestRoster(humans, null, difficulty);
+  const team = conquestRoster([humans[0], null, humans[1]], null, difficulty);
+  team[1].computer = team[3].computer;
+  return team;
+}
+
+// Transport indices stay dense and never include computer partners. Map
+// them through the frozen lineup, including after snapshot restoration.
+export function guestPlayer(index, field) {
+  if (!field) return index + 1;
+  let peer = 0;
+  return field.findIndex((entry, i) => i > 0 && entry.human && peer++ === index);
 }
 
 // Keep ability keys, ranks and cooldowns intact for saves and command playback.

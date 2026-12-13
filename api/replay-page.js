@@ -1,6 +1,6 @@
 // HTML for /r/<id>. Crawlers read the Open Graph tags from this response.
 // The browser then loads the same game and plays the replay.
-import { REPLAY_ID, replayPreview } from '../src/share-replay.js';
+import { REPLAY_ID, replayPreview, replayViewer, shareReplayPath } from '../src/share-replay.js';
 import { supabaseReplayStore } from './replay.js';
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
@@ -59,8 +59,9 @@ function page({ status = 200, title, description, url, replayId }) {
   return { status, html };
 }
 
-export function replayPageModel({ id, row, origin }) {
-  const url = `${origin}/r/${REPLAY_ID.test(id || '') ? id : ''}`;
+export function replayPageModel({ id, row, origin, seat }) {
+  const viewer = replayViewer(Number(row?.level_id), seat);
+  const url = origin + (shareReplayPath(id, viewer) || '/r/');
   if (!row) {
     return {
       status: 404,
@@ -93,7 +94,7 @@ export default async function handler(req, res) {
       catch { row = null; }
     }
   }
-  const model = replayPageModel({ id, row, origin });
+  const model = replayPageModel({ id, row, origin, seat: url.searchParams.get('seat') });
   const rendered = page(model);
   res.writeHead(rendered.status, {
     'content-type': 'text/html; charset=utf-8',

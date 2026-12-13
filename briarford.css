@@ -182,6 +182,21 @@
 #ui #screen-setup.briarford-room #herorow .hface-box {background-image:url('assets/menu/briarford-roles.webp');background-size:200% 200%;border-color:#a58a5d}
 #ui #screen-setup.briarford-room :is(.hface,.hicon,.habils,#setup-preview-canvas){display:none!important}
 #ui #screen-setup.briarford-room .room-team{font-weight:700;color:#f6d392}
+#screen-setup.briarford-room .invite-sides {
+  display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:3px;
+  border-radius:7px; background:#071724; border:1px solid #53626b
+}
+#screen-setup.briarford-room .invite-sides button {
+  cursor:pointer; min-height:40px; border-radius:4px; color:#cce0e9; background:transparent;
+  border:1px solid transparent; font:600 16px Rajdhani,sans-serif
+}
+#screen-setup.briarford-room .invite-sides button[aria-pressed=true] {
+  background:#294947; border-color:#e5c47f; color:#ffe4af
+}
+#screen-setup.briarford-room .invite-sides button:not(:disabled):is(:hover,:focus-visible) {outline:2px solid #f6d392}
+#screen-setup.briarford-room .invite-sides button:disabled {cursor:default;opacity:.65}
+#screen-setup.briarford-room.sharemode .room-side-guide{margin:0;color:#d0e1ed;font-size:14px;line-height:1.25}
+#screen-setup.briarford-room.sharemode .mphint {max-width:none;opacity:1}
 #ui.highContrast :is(.hero-standard,#banners button,#banners small,#topbar,#command-deck.armored-console,.title-siege,.hud-ability){background:#061018!important;color:#fff!important;border-color:#cfdee7!important}
 #ui.highContrast .hero-standard.self,#ui.highContrast #banners button.ordered{outline:3px solid #ffda5f}
 #ui.highContrast .hero-standard.enemy {border-style:dashed;border-width:2px}

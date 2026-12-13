@@ -1,7 +1,7 @@
 import { updateConquestDeck } from './conquest-deck.js';
 import { chatSender, hiddenPlayer, protectChatLine, restorePlayers } from './player-comfort.js';
 import { drawBanners, updateBanners } from './conquest-hud.js';
-import { battleRole, bannerHero, fieldTeam } from './briarford.js';
+import { battleRole, bannerHero, bannerName, fieldTeam } from './briarford.js';
 import { conquestResultsHtml } from './conquest-results.js';
 import { clearConquestCareer } from './conquest-career.js';
 import { bindSiegeTitle } from './title-siege.js';
@@ -1025,7 +1025,9 @@ export class UI {
     const summary = this.root.querySelector('#match-options-summary');
     if (!summary) return;
     const culture = this.selectedMode === 'labyrinth' ? '' : CULTURE_ARMIES[this.selectedCulture]?.name;
-    summary.textContent = [HEROES[this.selectedHero]?.name, culture, DIFFICULTY[this.selectedDiff]?.label].filter(Boolean).join(' · ');
+    const hero = HEROES[this.selectedHero];
+    const name = hero && summary.closest('.briarford-room') ? bannerName(hero) : hero?.name;
+    summary.textContent = [name, culture, DIFFICULTY[this.selectedDiff]?.label].filter(Boolean).join(' · ');
   }
 
   _markHero(key) {
@@ -2928,9 +2930,14 @@ export class UI {
     this._encounterLevel = this._campaignEncounter ? Number(level) : null;
     this._fromLobby = !!online || this._lobbyWasOpen();
     this.selectedMode = mode;
+    // Sync the hero labels and cards against this room, even on the first
+    // visit or when the previous room had a different map.
+    const setupScreen = this.root.querySelector('#screen-setup');
+    const mapLevel = level != null ? Number(level) : this.selectedLevel;
+    const mapInfo = levelById(mapLevel);
+    setupScreen.classList.toggle('briarford-room', !!mapInfo.conquest);
     this._syncChapterHeroChoice(mode);
     this._showScreen('setup');
-    const setupScreen = this.root.querySelector('#screen-setup');
     const matchLobby = this._customBattle && !!(online || share || localHost);
     setupScreen.classList.toggle('match-lobby', matchLobby);
     setupScreen.classList.toggle('local-host-setup', localHost);
@@ -2952,12 +2959,6 @@ export class UI {
     setupScreen.classList.toggle('no-colony', mode === 'labyrinth');
     setupScreen.classList.remove('room-host', 'room-guest');
     this._loadHeroPortraits();
-    // Invite and share setup already stored the chosen map on the screen.
-    // levelById(null) is Greenfall, so a missing argument must not relabel
-    // The Long Siege as that mission.
-    const mapLevel = level != null ? Number(level) : this.selectedLevel;
-    const mapInfo = levelById(mapLevel);
-    setupScreen.classList.toggle('briarford-room', !!mapInfo.conquest);
     const category = this._modeLabel(mode, mapLevel);
     const named = mapInfo?.name || 'Battle';
     const customTitle = named.startsWith(`${category} —`) ? named : `${named} — ${category}`;
@@ -5088,7 +5089,7 @@ export class UI {
     if (card) card.classList.toggle('bad', tone === 'bad');
   }
 
-  showShareHost({ url, status, players, relay, level = 1, mode = 'campaign', difficulty = 'normal', maxPlayers = 4, launchReady = true, canCancelStart = false, startLabel = '', hostSlots = null } = {}) {
+  showShareHost({ url, status, players, relay, level = 1, mode = 'campaign', difficulty = 'normal', maxPlayers = 4, launchReady = true, canCancelStart = false, startLabel = '', hostSlots = null, opponents = null } = {}) {
     this._shareLive = true;
     this._clearBusy();
     this.root.querySelector('#screen-setup')?.classList.add('sharemode');
@@ -5099,6 +5100,7 @@ export class UI {
     const relayCopy = relay === true ? 'Works across devices without an account.'
       : relay === false ? 'The relay is offline. Guests can join from another tab in this browser.'
         : 'Checking relay availability…';
+    const sideFocus = document.activeElement?.dataset.inviteSide;
     mp.innerHTML = `
       <div id="room-roster" class="roomroster"></div>
       <section class="share-card match-invite" aria-label="Invite friends">
@@ -5118,7 +5120,8 @@ export class UI {
     const field = mp.querySelector('#share-url');
     field.value = url || '';
     mp.querySelector('#share-copy').onclick = () => this.copyShareUrl(field.value);
-    this.roomRoster(players || [], { isHost: true, maxPlayers, level, mode, difficulty, hostSlots });
+    this.roomRoster(players || [], { isHost: true, maxPlayers, level, mode, difficulty, hostSlots, opponents });
+    if (sideFocus) mp.querySelector('[data-invite-side][aria-pressed="true"]')?.focus({ preventScroll: true });
     const waiting = !launchReady;
     this.setStartButton({
       text: startLabel || (waiting ? 'WAITING FOR A FRIEND' : (players || []).length > 1 ? `▶  START — ${(players || []).length} HEROES` : this._startCopyFor(mode)),
@@ -5127,7 +5130,7 @@ export class UI {
     });
   }
 
-  showShareGuest({ hostSlots = null, status, players, canReady = false, level = 1, mode = 'campaign', difficulty = 'normal', maxPlayers = 4, ready = false, rejoining = false } = {}) {
+  showShareGuest({ hostSlots = null, status, players, canReady = false, level = 1, mode = 'campaign', difficulty = 'normal', maxPlayers = 4, ready = false, rejoining = false, opponents = null } = {}) {
     this._shareLive = true;
     this._clearBusy();
     this.root.querySelector('#screen-setup')?.classList.add('sharemode');
@@ -5152,7 +5155,7 @@ export class UI {
       readyButton.onclick = () => this.cb.onShareReady?.(!ready);
       if (readyFocused) readyButton.focus({ preventScroll: true });
     }
-    this.roomRoster(players || [], { isHost: false, maxPlayers, level, mode, difficulty, hostSlots });
+    this.roomRoster(players || [], { isHost: false, maxPlayers, level, mode, difficulty, hostSlots, opponents });
     this.setStartButton({
       text: rejoining ? '⏳  REJOINING…' : '⏳  WAITING FOR HOST TO START',
       disabled: true,
@@ -5332,16 +5335,18 @@ export class UI {
     launchText = '',
     hostSlots = null,
     savingSlots = false,
+    opponents = null,
   } = {}) {
     const box = this.root.querySelector('#room-roster');
     if (!box) return;
     const matchLobby = this.root.querySelector('#screen-setup.match-lobby');
     box.classList.remove('hidden');
-    // Conquest fills from the back. Gaps left by guests before launch
-    // close in seat order, the same ordering used by seatConquestGuests.
+    // Display the field lineup. A private opposing pair has a computer
+    // partner between the humans even though they are transport peers 0/1.
     const conquest = levelById(level || 1).conquest;
+    const paired = conquest && opponents === true;
     if (conquest) players = [...players].sort((a,b) => a.seat - b.seat)
-      .map((p,i) => ({...p,seat:i+1}));
+      .map((p,i) => ({...p,seat:paired && i === 1 ? 3 : i+1}));
     const bySeat = new Map();
     for (const p of players) {
       const seat = Math.max(1, Math.min(maxPlayers, Number(p.seat || bySeat.size + 1)));
@@ -5364,7 +5369,7 @@ export class UI {
     const hostHero = HEROES[typeof host?.hero === 'object' ? host.hero.k : host?.hero];
     const safeCode = String(code || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12);
     const option = (value, label, selection) => `<option value="${value}" ${selection === value ? 'selected' : ''}>${label}</option>`;
-    const lineup = conquest ? fieldTeam(players.map(p => ({ k: typeof p.hero === 'object' ? p.hero?.k : p.hero })), difficulty) : null;
+    const lineup = conquest ? fieldTeam(players.map(p => ({ k: typeof p.hero === 'object' ? p.hero?.k : p.hero })), difficulty, paired) : null;
     const siege = matchLobby && levelDef.castleFlagship;
     const sides = siege && hostSlots != null
       ? siegeLobbySides(mode, hostSlots, [...bySeat.keys()]) : null;
@@ -5379,10 +5384,22 @@ export class UI {
       });
       return `<label>Team <select ${savingSlots ? 'disabled' : ''} data-host-team="${seat}" aria-label="Player ${seat} team">${choices.join('')}</select></label>`;
     };
-    let heading = 'Commanders', guide = '';
+    let heading = 'Commanders', guide = '', sideChoice = '';
     if (conquest) {
       heading = 'Briarford · 2 vs 2';
-      guide = 'Your first guest fights beside you. Bots fill open seats at launch. All heroes start at level 1 with no gear.';
+      if (isHost && opponents != null) {
+        const locked = filled > 2 || hostSlots == null;
+        const choice = (value, label, active) => `<button type="button" data-invite-side="${value}" aria-pressed="${active}"${locked ? ' disabled' : ''}>${label}</button>`;
+        sideChoice = `<div class="invite-sides" role="group" aria-label="Play with a friend">
+          ${choice('together', 'Together', !paired)}
+          ${choice('opponents', 'Opponents', paired)}
+        </div>`;
+      }
+      guide = opponents == null ? 'Your first guest fights beside you. Bots fill open seats at launch. All heroes start at level 1 with no gear.'
+        : paired ? (isHost ? 'You lead West. Your friend leads East.' : 'You lead East against the host on West.') + ' Each side gets one bot partner.'
+        : isHost && filled > 2 ? 'Opponents is for two players. Bots fill open seats at launch.'
+        : !isHost && self ? 'You fight for ' + (self.seat <= 2 ? 'West' : 'East') + '. Bots fill open seats at launch.'
+        : 'Your first guest joins you on West. Bots fill open seats at launch.';
     }
     if (sides) {
       const { allies, enemies, battle, needsEnemy } = sides;
@@ -5441,7 +5458,8 @@ export class UI {
         const side = sides?.enemy(seat) ? 'Enemy' : 'Ally';
         const siegeBot = sides && bot;
         const compact = siegeBot && editable;
-        const name = bot ? `${siegeBot ? side + ' bot' : 'Computer'} · ${escapeHtml(HEROES[configured.hero].name)}`
+        const name = paired ? (seat === 3 ? 'Waiting for opponent' : escapeHtml(bannerHero(HEROES[lineup[seat - 1].k]).name) + ' · ' + escapeHtml(difficultyDef.label) + ' bot')
+          : bot ? `${siegeBot ? side + ' bot' : 'Computer'} · ${escapeHtml(HEROES[configured.hero].name)}`
           : type === 'closed' ? 'Closed' : conquest ? 'Open · ' + escapeHtml(bannerHero(HEROES[lineup[seat - 1].k]).name) + ' bot' : 'Open seat';
         const role = siegeBot ? '' : levelDef.laneDuel ? 'Rival · ' : 'Ally · ';
         slots.push(`
@@ -5461,7 +5479,7 @@ export class UI {
     }
     const markup = `
       ${siege ? `<div class="scripted-opponent invasion-force"><strong>${escapeHtml(enemy)}</strong><span>Always hostile to every team</span></div>` : ''}
-      ${matchLobby ? `<div class="room-roster-heading"><h3>${heading}</h3><span class="roomsettings">${commanders}/${maxPlayers} commanders</span></div>` : `
+      ${matchLobby ? `<div class="room-roster-heading"><h3>${heading}</h3><span class="roomsettings">${paired ? filled + '/2 players' : commanders + '/' + maxPlayers + ' commanders'}</span></div>` : `
       ${self ? '<div class="roomself"><span>✓ YOU ARE IN THIS ROOM</span><b></b><small>Your seat is locked in. The host starts the game.</small></div>' : ''}
       <div class="roomlaunch ${isHost ? 'host' : 'guest'}">
         <div>
@@ -5471,6 +5489,7 @@ export class UI {
           <small>${launchCopy}</small>
         </div>
       </div>`}
+      ${sideChoice}
       ${guide ? `<p class="room-side-guide" role="status">${guide}</p>` : ''}
       ${!siege && enemy ? `<div class="scripted-opponent"><span>Computer opponent</span><strong>${escapeHtml(enemy)}</strong></div>` : ''}
       <div class="roomslots">${slots.join('')}</div>`
@@ -5482,6 +5501,9 @@ export class UI {
     const focusSeat = focusAttribute && Number(focused.getAttribute(focusAttribute));
     box.roomMarkup = markup;
     box.innerHTML = markup;
+    for (const button of box.querySelectorAll('[data-invite-side]')) {
+      button.onclick = () => this.cb.onShareOpponents?.(button.dataset.inviteSide === 'opponents');
+    }
     if (focusSeat) box.querySelector(`[${focusAttribute}="${focusSeat}"]`)?.focus({ preventScroll: true });
     const selfName = box.querySelector('.roomself b');
     if (selfName) selfName.textContent = `PLAYER ${Math.max(1, Number(self.seat || 1))} · @${self.name || 'you'}`;
