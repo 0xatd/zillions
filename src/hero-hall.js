@@ -2,21 +2,62 @@ import { bannerHero, battleRole, paintCaptain } from './briarford.js';
 import { bindBattleFilm } from './hero-film.js';
 import { drillSteps } from './hero-combos.js';
 import { stories, roles } from './hero-stories.js';
-import { heroAbilityEntries } from './hero-abilities.js';
+import { SPELL_UPGRADE_KEYS } from './hero-spells.js';
+import { currentStrength } from './spell-growth.js';
+import { abilityRequiredLevel, heroAbilityEntries } from './hero-abilities.js';
 import { spellHelp, spellStateForBar } from './spell-bar.js';
 import { spellEmblem } from './spell-emblems.js';
 import { abilityKeyLabel, loadBinds } from './keybinds.js';
 
-// Build the guide from the same decorated kit and live key bindings as the
-// battle HUD. Locked spells show their first rank and the level it requires.
+// Read each attainable rank using the battle HUD's real upgrade keys.
+function rankPreview(def, entry, rank) {
+  const { ability:a, slot } = entry;
+  // Passive perks without an explicit gate still cost one point per
+  // upgrade. The first point arrives at level two.
+  const level = Math.max(rank+1, abilityRequiredLevel(a,rank));
+  const key = def.legacyUpgrades && slot === 0 ? 'ult' : SPELL_UPGRADE_KEYS[slot];
+  const hero = { def, key:def.key, level, upgrades:{ [key]:rank } };
+  const state = spellStateForBar(hero,entry);
+  const help = spellHelp(hero,entry,{ ...state, counter:null });
+  const extra = currentStrength(hero,entry,Infinity).slice(2);
+  if (a.radius && a.spell !== 'fan') extra.push((a.spell === 'wave' ? 'Width ' : 'Radius ') +
+    +(a.radius * (a.spell === 'wave' ? 2 : 1)).toFixed(2));
+  if (a.spell === 'pulse') extra.push(a.duration / a.interval + ' pulses');
+  if (typeof a.duration === 'number' && ['ward','zone','curse','reinforce'].includes(a.spell)) {
+    extra.push('Duration ' + a.duration + 's');
+  }
+  if (typeof a.slow === 'number') extra.push('Slow ' + Math.round(100 * (1-a.slow)) + '%');
+  const facts = [help.type, 'Level ' + level, help.facts, ...extra].filter(Boolean).join(' · ');
+  return { level, facts };
+}
+
 export function hallSpells(def) {
-  const hero = { def, key:def.key, level:1 };
   return heroAbilityEntries(def).map(entry => {
-    const state = spellStateForBar(hero, entry);
-    const help = spellHelp(hero, entry, { ...state, counter:null });
-    const facts = [help.type, 'Level ' + state.required, help.facts].filter(Boolean).join(' · ');
-    return { ...entry, facts };
+    const count = entry.ability.rankLevels?.length || (def.legacyUpgrades && entry.ability.passive ? 4 : 1);
+    const ranks = Array.from({length:count}, (_,i) => rankPreview(def, entry, i));
+    return { ...entry, facts:ranks[0].facts, ranks };
   });
+}
+
+export function auraGuide(def) {
+  const aura = def.aura;
+  if (!aura) return '';
+  const percent = n => Math.round(n*100) + '%';
+  let effect = aura.desc;
+  if (aura.slow) effect = 'Slows guards and rival soldiers by ' + percent(1-aura.slow) + '.';
+  if (aura.armor) effect = 'Grants nearby allies ' + percent(aura.armor) + ' armor.';
+  if (aura.crit) effect = 'Grants nearby allies ' + percent(aura.crit) + ' extra critical chance.';
+  if (aura.drain) effect = 'Drains ' + aura.drain + ' HP per second from guards and rival soldiers. Heals for '
+    + percent(aura.leech) + ' of the damage from up to three enemies. Pauses during The Weave.';
+  return aura.name + ' · Radius ' + aura.radius + ' · ' + effect;
+}
+
+function rankNotes(def, entry) {
+  if (!def.legacyUpgrades) return '';
+  if (entry.ability.passive) return 'Improves with ' + def.passives[1].name + '.';
+  if (entry.slot === 2) return 'Improves with ' + def.ability.name + ' as you level up.';
+  if (entry.slot === 0) return 'Also improves ' + def.abilities[2].name + ' at levels 6, 8 and 10.';
+  return '';
 }
 
 function hallMarkup() {
@@ -47,7 +88,8 @@ function hallMarkup() {
       </div>
       <div id="hall-spells" role="group" aria-label="Preview an ability"></div>
       <div id="hall-ability" aria-live="polite">
-        <h4></h4><p></p><small></small>
+        <div class="hall-title"><h4></h4><div id="hall-ranks" role="group" aria-label="Preview rank"></div></div>
+        <p></p><small></small>
       </div>
       <div class="hall-guide">
         <div id="hall-tabs" role="group" aria-label="Read about this hero">
@@ -137,9 +179,19 @@ export function bindHeroHall(ui, roster, choose, practice) {
       drill.textContent = 'Practice combo · ' + drillSteps(heroes.get(current), loadBinds())
         .map(step => step.label).join(' → ');
       text.prepend(drill);
+      const aura = auraGuide(heroes.get(current));
+      if (aura) {
+        const bonus = document.createElement('span');
+        bonus.textContent = aura;
+        text.append(bonus);
+      }
     }
   }
-  for (const button of q('#hall-tabs').children) button.onclick = () => read(button.dataset.tab);
+  for (const button of q('#hall-tabs').children) button.onclick = () => {
+    read(button.dataset.tab);
+    const entry = q('#hall-entry');
+    if (entry.scrollHeight > entry.clientHeight) entry.scrollTop = entry.scrollHeight;
+  };
   function pose(name, spell) {
     mark(poses, 'pose', name);
     viewer?.play(name, spell);
@@ -149,6 +201,7 @@ export function bindHeroHall(ui, roster, choose, practice) {
   function inspect(key) {
     const hero = heroes.get(key), info = stories[key], binds = loadBinds();
     current = key;
+    q('#hall-entry').scrollTop = 0;
     film.select(hero, () => audible);
     mark(list, 'hero', key);
     q('#hall-role').textContent = info.group + '  /  ' + battleRole(key).role;
@@ -175,7 +228,24 @@ export function bindHeroHall(ui, roster, choose, practice) {
       mark(spells, 'spell', a.key);
       q('#hall-ability h4').textContent = a.name;
       q('#hall-ability p').textContent = a.desc;
-      q('#hall-ability small').textContent = entry.facts;
+      const controls = q('#hall-ranks');
+      const note = rankNotes(hero, entry);
+      function readRank(i) {
+        mark(controls, 'rank', String(i));
+        q('#hall-ability small').textContent = [entry.ranks[i].facts,note].filter(Boolean).join(' · ');
+      }
+      controls.hidden = entry.ranks.length < 2;
+      controls.replaceChildren(...entry.ranks.map((rank,i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.rank = String(i);
+        btn.title = 'Preview rank ' + (i+1);
+        btn.setAttribute('aria-label', btn.title);
+        btn.textContent = ['I','II','III','IV'][i];
+        btn.onclick = () => readRank(i);
+        return btn;
+      }));
+      readRank(0);
       if (animate) pose(a.passive ? 'attack' : 'cast', a.key);
     }
     const entries = hallSpells(hero);

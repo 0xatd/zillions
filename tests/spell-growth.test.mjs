@@ -56,7 +56,7 @@ test('veterans have real gains at the last upgrade and display their separate fi
   const turtle = leader('turtle',3);
   const entries = heroAbilityEntries(turtle.def);
   assert.deepEqual(currentStrength(turtle,entries[0]), ['Armor 60%','Duration 4.5s']);
-  assert.deepEqual(currentStrength(turtle,entries[3]), ['Shield 108','Damage 30']);
+  assert.deepEqual(currentStrength(turtle,entries[3]), ['Shield 108','Damage 30 per pulse']);
   turtle.level = 8;
-  assert.deepEqual(currentStrength(turtle,entries[3]), ['Shield 83','Damage 23']);
+  assert.deepEqual(currentStrength(turtle,entries[3]), ['Shield 83','Damage 23 per pulse']);
 });

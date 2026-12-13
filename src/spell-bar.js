@@ -11,7 +11,7 @@ import { currentStrength } from './spell-growth.js';
 const aimType = a => a.passive ? 'Passive' : a.target === 'enemy' ? 'Visible enemy'
   : a.target === 'point' ? 'Ground target' : 'Instant';
 const aimed = a => a.target === 'enemy' || a.target === 'point';
-const seconds = n => +n.toFixed(1) + 's';
+const seconds = n => +n.toFixed(2) + 's';
 
 export function spellStateForBar(hero, entry, pending, queued, game) {
   const { ability: a, slot } = entry;
@@ -63,7 +63,7 @@ export function spellHelp(hero, entry, state, quick) {
   const info = [];
   if (state.cost) info.push(state.cost + ' mana');
   if (a.range && aimed(a)) info.push('Range ' + a.range);
-  if (a.delay) info.push(seconds(a.delay) + (a.channel ? ' channel' : ' delay'));
+  if (a.delay) info.push(seconds(a.delay) + (a.channel ? ' channel' : a.projectileSpeed ? ' windup' : ' delay'));
   if (a.charges) info.push(state.count + '/' + a.charges + ' charges');
   else if (state.duration > 0 && !a.passive) info.push(seconds(state.duration) + ' cooldown');
   info.push(...currentStrength(hero, entry));

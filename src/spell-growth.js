@@ -36,10 +36,11 @@ function scaling(def, a) {
   add('Armor', a.armor || a.mods?.armor, percent);
   add('Attack', a.mods?.damage, percent);
   add('Scouts', a.count);
-  add('Range', a.rangeBonus);
+  add('Range bonus', a.rangeBonus, n => '+' + number(n));
   add('Attack speed', a.attackSpeed, percent);
   add('Summon HP', a.hp);
   add('Damage', a.damage || a.dmg);
+  add('Against guards', a.guardDmg);
   add('Bonus', a.fractureBonus);
   add('Crossing', a.crossBandBonus);
   add('Stun', a.stun, seconds);
@@ -62,13 +63,19 @@ function delta({label, values, format}, rank) {
   return before === after ? '' : label + ' ' + format(before) + ' → ' + format(after);
 }
 
-export function currentStrength(hero, entry) {
+export function currentStrength(hero, entry, limit = 2) {
   const { def } = hero, { ability:a, slot } = entry;
   const rank = spellRank(hero, slot);
   // Only describe effect values here. Live costs and timings are already
   // shown separately and may depend on equipment and built-up charges.
   return scaling(def, a).filter(f => !['Cooldown','Mana'].includes(f.label))
-    .slice(0,2).map(({label,values,format}) => label + ' ' + format(value(values, rank)));
+    .slice(0,limit).map(({label,values,format}) => {
+      const amount = format(value(values, rank));
+      const periodic = label === 'Damage' || label === 'Heal';
+      const unit = !periodic ? '' : a.spell === 'pulse' ? ' per pulse'
+        : ['zone','ward','curse'].includes(a.spell) ? ' per second' : '';
+      return label + ' ' + amount + unit;
+    });
 }
 
 function veteranChanges(game, hero, choice) {

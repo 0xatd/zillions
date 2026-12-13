@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HEROES } from '../src/config.js';
 import { bannerHero, bannerName, battleRole, wilds } from '../src/briarford.js';
-import { hallSpells } from '../src/hero-hall.js';
+import { auraGuide, hallSpells } from '../src/hero-hall.js';
 import { trialPractice } from '../src/solo-route.js';
 import { films } from '../src/hero-films.js';
 import { clashes } from '../src/solo-teams.js';
@@ -136,4 +136,41 @@ test('each returning key has a distinct Briarford identity and keeps its origina
   }
   const fieldCopy = JSON.stringify([stories,films,clashes.map(row => row[2])]);
   for (const old of oldNames) assert.doesNotMatch(fieldCopy, new RegExp('\\b'+old+'\\b'));
+});
+
+test('the Hall exposes every attainable rank and only auras present in this game', () => {
+  let ranks = 0, auras = 0;
+  const get = key => hallSpells(bannerHero(HEROES[key]));
+  for (const raw of Object.values(HEROES)) {
+    const def = bannerHero(raw), aura = auraGuide(def);
+    assert.equal(!!aura,!!def.aura);
+    if (aura) {
+      assert.ok(aura.includes(def.aura.name));
+      assert.ok(aura.includes('Radius ' + def.aura.radius));
+      auras++;
+    }
+    for (const entry of get(raw.key)) {
+      ranks += entry.ranks.length;
+      assert.equal(entry.facts,entry.ranks[0].facts);
+      const effects = new Set();
+      for (const [i,rank] of entry.ranks.entries()) {
+        assert.ok(rank.level >= i+1);
+        assert.doesNotMatch(rank.facts,/undefined|Infinity|NaN/);
+        effects.add(rank.facts.replace(/Level \d+/,''));
+      }
+      assert.equal(effects.size,entry.ranks.length,entry.ability.name);
+    }
+  }
+  assert.equal(ranks,244);
+  assert.equal(auras,7);
+  assert.match(get('tynor')[0].ranks[2].facts,/Level 4.*56 mana.*Damage 90.*Bonus 120.*Crossing 70/);
+  assert.match(get('turtle')[2].ranks[3].facts,/Passive · Level 4/);
+  assert.match(get('turtle')[3].ranks[3].facts,/Level 10.*Shield 108/);
+  assert.equal(get('danny')[1].ranks.length,1);
+  assert.match(get('danny')[3].facts,/0.12s windup/);
+  assert.match(auraGuide(bannerHero(HEROES.scott)),/35%/);
+  assert.match(get('iska')[3].facts,/per pulse.*4 pulses/);
+  assert.match(get('sniper')[0].facts,/Damage 30 per second.*Radius 4.*Duration 10s.*Slow 25%/);
+  assert.match(get('scott')[0].facts,/Against guards 350/);
+  assert.match(get('alexander')[2].facts,/Range bonus \+2/);
 });
