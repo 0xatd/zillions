@@ -113,6 +113,13 @@ test('Rowan matures a patch once and overlapping flowers choose the strongest hi
   for (let i = 0; i < 5; i++) spellAfterAttack(g, h, rival, 25);
   assert.equal(seed.growth, 3);
   assert.ok(seed.radius > 3.5);
+  const stages = g.events.filter(e => e.type === 'seedgrowth');
+  assert.deepEqual(stages.map(e => e.growth), [1, 2]);
+  for (const e of stages) {
+    assert.deepEqual([e.heroId, e.heroKey, e.slot, e.abilityKey], [h.id, 'rowan', 3, 'deep_roots']);
+    assert.deepEqual([e.x, e.z], [seed.x, seed.z]);
+    assert.ok(Math.abs(e.radius - h.def.ability.radius - h.def.trait.growth * e.growth) < 1e-8);
+  }
   updateConquestSpells(g, .3);
   updateConquestSpells(g, .3);
   assert.equal(rival.hp, 1000 - 58 * 2);
@@ -135,6 +142,7 @@ test('Rowan can plant and bloom in one input window, then feed a seed with Heart
   assert.equal(ally.hp, ally.maxHp - 200 + 22);
   updateConquestSpells(g, 2.1);
   assert.equal(h.spells.effects[0].growth, 3);
+  assert.deepEqual(g.events.filter(e => e.type === 'seedgrowth').map(e => e.growth), [1, 2]);
 });
 
 test('Iska shatters only her own Chill and the mark expires without a second hit', () => {

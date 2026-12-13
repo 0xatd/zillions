@@ -24,10 +24,16 @@ function addResource(hero, key, count) {
   state[key] = Math.min(hero.def.trait.capacity, (state[key] || 0) + count);
 }
 
-function grow(seed, trait) {
+function grow(game, hero, seed) {
+  const { trait } = hero.def;
   if (seed.delay > 0 || seed.t <= 0 || seed.growth >= trait.capacity) return;
   seed.growth++;
   seed.radius += trait.growth;
+  // Mature patches already signal the final burst with a ground strike.
+  if (seed.growth < trait.capacity) {
+    game.emit({ type: 'seedgrowth', ...spellSource(hero, trait, 3),
+      x: seed.x, z: seed.z, radius: seed.radius, growth: seed.growth });
+  }
 }
 
 function markChill(game, hero, target, duration) {
@@ -54,7 +60,7 @@ export function captainAttackImpact(game, hero, target, rank) {
   switch (trait.key) {
     case 'deep_roots':
       for (const seed of hero.spells.effects) {
-        if (seed.kind === 'seed' && d2(seed, target) <= seed.radius ** 2) grow(seed, trait);
+        if (seed.kind === 'seed' && d2(seed, target) <= seed.radius ** 2) grow(game, hero, seed);
       }
       break;
     case 'winter_touch':
@@ -302,7 +308,7 @@ function pulse(game, hero, e, dt, opponents, hit) {
     if (e.key === 'caldera') addResource(hero, 'heat', 1);
     if (e.key === 'heartwood') {
       for (const seed of hero.spells.effects) {
-        if (seed.kind === 'seed' && d2(e, seed) <= e.radius ** 2) grow(seed, hero.def.trait);
+        if (seed.kind === 'seed' && d2(e, seed) <= e.radius ** 2) grow(game, hero, seed);
       }
     }
     if (e.shield) giveCircleShields(game, hero, e);
