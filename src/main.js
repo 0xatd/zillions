@@ -6254,9 +6254,12 @@ class App {
       const buf = new Map();
       this._resyncBuffer = buf;
       this.ui.setWaiting(true, 'Restoring the battlefield from the host…');
-      // A direction still in transit can land after this snapshot. Remember
-      // it across the async restore so releasing the key sends a stop.
-      const pendingDirection = this.net?.pendingDirection;
+      // A direction may land after this snapshot, even when its receipt
+      // beats the snapshot here. Keep the same guest's held input across
+      // a warm repair so a release during loading still sends a stop.
+      const held = this.net?.relay && this.game && this.netMode && this.myPlayer === m.you
+        && (this.lastDir?.x || this.lastDir?.z || this.lastDir?.s);
+      const pendingDirection = this.net?.pendingDirection ?? (held ? this.lastDir : null);
       for (const [pw, pc] of m.recent || []) if (pw != null && pc) buf.set(pw, pc);
       this.startGame(m.snap.diff, null, {
         myPlayer: m.you, role: 'guest', authority: m.authority, frame: m.frame, preserveFog: true, resyncBuffer: buf, match: this._sharedMatch(m.match),

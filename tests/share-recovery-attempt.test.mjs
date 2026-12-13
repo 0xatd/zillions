@@ -80,41 +80,49 @@ test('rejoining compares keys with the restored guest movement, without cancelin
     }
   }
 });
-test('a key released during repair stops a direction still in flight at snapshot time', async () => {
-  const { host, guest, method } = endpoints();
-  const level = levelById(CONQUEST_ID);
-  const roster = fieldTeam(['sniper', 'tiger'], 'normal', false);
-  const make = snap => new Game(new TerrainField(level.seed, level.theme, level),
-    'normal', roster, snap, level.id, 'campaign', { rngSeed:911 });
-  host.game = make();
-  host.guestCmdQueues = [[]];
-  const peer = createShareRelayPeer('guest'), net = createShareRelayPeer('host');
-  peer.onMessage = m => host._onHostMsg(0, m);
-  peer.markOpen();
-  net.markOpen();
-  const packets = [];
-  net._emit = packet => packets.push(packet);
-  Object.assign(guest, {
-    _customBattle:true, net, netMode:true, myPlayer:1, game:make(), lastDir:{ x:0, z:0, s:false },
-    binds:() => normalizeBinds(), keys:new Set([normalizeBinds().move_left]),
-    issue:method('issue'), _updateHeroInput:method('_updateHeroInput'),
-    async startGame(diff, key, mp, snap) {
-      this.game = make(snap);
-      this.keys.clear();
-      peer.deliver(packets[0]);
-      net.deliver({ t:'w', w:0, c:[], p:[], cmdAck:1 });
-    },
+for (const receipt of ['before','during','after']) {
+  test(`a key released during repair stops a direction acknowledged ${receipt} the restore`, async () => {
+    const { host, guest, method } = endpoints();
+    const level = levelById(CONQUEST_ID);
+    const roster = fieldTeam(['sniper', 'tiger'], 'normal', false);
+    const make = snap => new Game(new TerrainField(level.seed, level.theme, level),
+      'normal', roster, snap, level.id, 'campaign', { rngSeed:911 });
+    host.game = make();
+    host.guestCmdQueues = [[]];
+    const peer = createShareRelayPeer('guest'), net = createShareRelayPeer('host');
+    peer.onMessage = m => host._onHostMsg(0, m);
+    peer.markOpen();
+    net.markOpen();
+    const packets = [];
+    net._emit = packet => packets.push(packet);
+    Object.assign(guest, {
+      _customBattle:true, net, netMode:true, myPlayer:1, game:make(), lastDir:{ x:0, z:0, s:false },
+      binds:() => normalizeBinds(), keys:new Set([normalizeBinds().move_left]),
+      issue:method('issue'), _updateHeroInput:method('_updateHeroInput'),
+      async startGame(diff, key, mp, snap) {
+        this.game = make(snap);
+        this.lastDir = { x:0, z:0, s:false };
+        this.keys.clear();
+        if (receipt === 'during') acknowledge();
+      },
+    });
+    guest._updateHeroInput();
+    const snap = host.game.snapshot();
+    peer.deliver(packets[0]);
+    const acknowledge = () => net.deliver({ t:'w', w:0, c:[], p:[], cmdAck:1 });
+    if (receipt === 'before') acknowledge();
+    await guest._onGuestMsg({ t:'resync', frame:0, you:1, snap });
+    await new Promise(setImmediate);
+    if (receipt === 'after') acknowledge();
+    guest._updateHeroInput();
+    guest._updateHeroInput();
+    assert.equal(packets.length, 2);
+    peer.deliver(packets[1]);
+    assert.deepEqual(host.guestCmdQueues[0].map(c => c.x), [-1,0]);
+    for (const c of host.guestCmdQueues[0]) host.game.exec(c);
+    assert.equal(host.game.heroes[1].mx, 0);
   });
-  guest._updateHeroInput();
-  await guest._onGuestMsg({ t:'resync', frame:0, you:1, snap:host.game.snapshot() });
-  await new Promise(setImmediate);
-  guest._updateHeroInput();
-  assert.equal(packets.length, 2);
-  peer.deliver(packets[1]);
-  assert.deepEqual(host.guestCmdQueues[0].map(c => c.x), [-1,0]);
-  for (const c of host.guestCmdQueues[0]) host.game.exec(c);
-  assert.equal(host.game.heroes[1].mx, 0);
-});
+}
 
 test('a numbered catch-up restores the East human and passes the complete recording through once',async()=>{
  const {host,guest,hostPackets}=endpoints();
