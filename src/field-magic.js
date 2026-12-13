@@ -241,6 +241,7 @@ export function syncFieldMagic(app, visible) {
   const game = app.game;
   if (!game?.conquest) return;
   const fx = fieldMagic(app), f = fx.strokes;
+  fx.audio.prepare(app.audio,app.myHero()?.key);
   f.begin(app,visible);
   for (const hero of game.heroes) {
     if (!FIELD_PAINT[hero.key] || hiddenByWeave(game,hero)) continue;

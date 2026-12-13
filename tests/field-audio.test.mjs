@@ -117,3 +117,38 @@ test('spell gestures have distinct bounded samples and leave room for other capt
   }
   assert.ok(effects.size>=8);
 });
+
+test('idle preparation shares instruments without playing, survives practice swaps and cancels on teardown', () => {
+  const {audio,sounds,buffers}=stage();
+  const bus=new FieldAudio();
+  const idle={
+    count:0, pending:new Map(),
+    requestIdleCallback(fn) { this.pending.set(++this.count,fn); return this.count; },
+    cancelIdleCallback(token) { this.pending.delete(token); },
+    run(ms) {
+      const [token,fn]=this.pending.entries().next().value;
+      this.pending.delete(token);
+      fn({timeRemaining:()=>ms});
+    },
+  };
+  bus.prepare(audio,'draco',idle);
+  bus.prepare(audio,'draco',idle);
+  assert.equal(idle.pending.size,1);
+  idle.run(.4);
+  assert.equal(buffers.length,0,'busy frame');
+  idle.run(27);
+  assert.equal(buffers.length,1,'only one synthesis per slice');
+  assert.equal(sounds.length,0);
+  const p={x:4,z:1};
+  bus.play(audio,p,p,'draco','release',{local:true});
+  assert.equal(sounds.length,1);
+  assert.equal(buffers.length,1,'uses precomputed buffer');
+  bus.prepare(audio,'lina',idle);
+  assert.equal(idle.pending.size,1);
+  idle.run(16);
+  assert.ok(bus.cache.has('lina:release:'));
+  assert.ok(!bus.cache.has('draco:contact:'));
+  bus.dispose();
+  assert.equal(idle.pending.size,0);
+  assert.equal(bus.cache.size,0);
+});

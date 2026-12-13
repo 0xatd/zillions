@@ -177,6 +177,49 @@ export class FieldAudio {
     this.next = new Map();
   }
 
+  instrument(ctx,key,cue,spell) {
+    const id = key + ':' + cue + ':' + (spell || '');
+    let sample = this.cache.get(id);
+    if (!sample) {
+      const data = synthFieldSound(key,cue,spell);
+      sample = ctx.createBuffer(1,data.length,FIELD_RATE);
+      sample.getChannelData(0).set(data);
+      this.cache.set(id,sample);
+    }
+    return sample;
+  }
+
+  // The local player's opening note would otherwise pay for cold synthesis
+  // on the attack frame. Render one short buffer in each spare slice, never
+  // a voice. Busy browsers can still synthesize any missing cue on demand.
+  prepare(audio,key,idle=globalThis) {
+    const ctx = audio?.ctx;
+    if (!key || key===this.prepared || !ctx || audio.muted || !fieldScore[key]
+      || !idle.requestIdleCallback || !idle.cancelIdleCallback) return;
+    this.cancelPreparation?.();
+    this.prepared = key;
+    const jobs = [['release'],['contact']];
+    for (const [spell,cues] of Object.entries(fieldScore[key].spells || {}))
+      for (const cue of Object.keys(cues)) jobs.push([cue,spell]);
+    let token, missed = 0;
+    const fill = deadline => {
+      if (this.prepared!==key) return;
+      if (ctx!==audio.ctx || audio.muted) {
+        this.prepared = null;
+        this.cancelPreparation = null;
+        return;
+      }
+      if (deadline.timeRemaining()>=6) {
+        this.instrument(ctx,key,...jobs.shift());
+        missed = 0;
+      } else missed++;
+      if (jobs.length && missed<5) token = idle.requestIdleCallback(fill);
+      else this.cancelPreparation = null;
+    };
+    token = idle.requestIdleCallback(fill);
+    this.cancelPreparation = () => idle.cancelIdleCallback(token);
+  }
+
   play(audio, listener, source, key, cue, { spell, local, serial = 0, strong } = {}) {
     const ctx = audio?.ctx;
     if (!ctx || !audio.master || audio.muted || !fieldScore[key]) return;
@@ -187,15 +230,8 @@ export class FieldAudio {
     if (ctx.currentTime < (this.next.get(gate) || 0)) return;
     if (this.active.size >= VOICES - (local ? 0 : 4)) return;
     this.next.set(gate, ctx.currentTime + (cue === 'contact' ? .068 : .086));
-    let sample = this.cache.get(id);
-    if (!sample) {
-      const data = synthFieldSound(key,cue,spell);
-      sample = ctx.createBuffer(1,data.length,FIELD_RATE);
-      sample.getChannelData(0).set(data);
-      this.cache.set(id,sample);
-    }
     const voice = ctx.createBufferSource();
-    voice.buffer = sample;
+    voice.buffer = this.instrument(ctx,key,cue,spell);
     voice.playbackRate.value = (strong ? 1.07 : 1) * (serial ? [1,.966,1.034,.983,1.014][serial%5] : 1);
     const volume = ctx.createGain();
     volume.gain.value = range * (local ? 1 : .61) * (strong ? 1.14 : 1);
@@ -219,6 +255,8 @@ export class FieldAudio {
   }
 
   dispose() {
+    this.cancelPreparation?.();
+    this.cancelPreparation = this.prepared = null;
     for (const stop of this.active) stop();
     this.cache.clear();
     this.next.clear();
