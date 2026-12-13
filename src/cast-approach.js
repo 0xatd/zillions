@@ -8,6 +8,10 @@ import { unitBuffMod } from './combat-buffs.js';
 import { cancelHeroAttack } from './hero-attacks.js';
 
 const LIMIT = 3.5;
+// On diagonals, subtracting the segments can leave the budget a few
+// trillionths shorter than the last step. Put the endpoint just inside
+// the radius at the limit. spellTarget still requires exact cast range.
+const WALK_EPSILON = 1e-10;
 const length = (x,z) => Math.sqrt(x*x + z*z);
 
 export function approachPoint(game, hero, ability, unit, remaining = LIMIT) {
@@ -16,8 +20,8 @@ export function approachPoint(game, hero, ability, unit, remaining = LIMIT) {
     || unit.weaveT > 0 || hero.dodgeT > 0 || unitBuffMod(hero,'root')) return null;
   const dx=unit.x-hero.x, dz=unit.z-hero.z, d=length(dx,dz);
   const gap=d-ability.range;
-  if (gap<=0 || gap>remaining) return null;
-  const part=Math.min(remaining,gap+.04)/d;
+  if (gap<=0 || remaining<=0 || gap>remaining+WALK_EPSILON) return null;
+  const part=Math.min(remaining+WALK_EPSILON,gap+.04)/d;
   const x=hero.x+dx*part, z=hero.z+dz*part;
   return game.clearStride(hero,x,z) ? {x,z} : null;
 }
@@ -84,5 +88,6 @@ export function stepApproach(game,hero,speed,dt) {
   hero.facing=Math.atan2(dx,dz);
   hero.moving=game._moveActor(hero,dx/d,dz/d,Math.min(speed,d/dt/Math.max(.01,1+unitBuffMod(hero,'speed'))),dt);
   if (!hero.moving) return stopApproach(hero);
-  hero.spells.approach.left -= length(hero.x-x,hero.z-z);
+  const order = hero.spells.approach;
+  order.left = Math.max(0, order.left - length(hero.x-x,hero.z-z));
 }
