@@ -15,11 +15,11 @@ import { HitFeedback, heroContactPoint } from './hit-feedback.js';
 import { heroAbility } from './hero-abilities.js';
 
 const CUE_LIMIT = 56;
-const cueSeconds = { fracturemark:.32, weavehit:.37, heat:.39, fleececharge:.28, nightshedEssence:.68, shot:.38 };
+const cueSeconds = { soul:.51, fracturemark:.32, weavehit:.37, heat:.39, fleececharge:.28, nightshedEssence:.68, shot:.38 };
 const fieldTypes = new Set([
   'herorelease','heroimpact','spellhit','cast','stride','shot','groundstrike',
   'grenade','fortify','mend','summon','brewzone','stealth','weavehit','shieldproc',
-  'fracturemark','fractureburst','nightshedEssence','seedgrowth','fleececharge','thread','heat',
+  'fracturemark','fractureburst','nightshedEssence','soul','seedgrowth','fleececharge','thread','heat',
 ]);
 
 export function clearFieldMagic(app) {
@@ -153,13 +153,17 @@ export function consumeFieldEvent(app, e, vision) {
     ? hero.def.abilities?.find(a => a.key === spell) : heroAbility(hero.def,e.slot);
   const listener = app.myHero() || (app.isSpectator ? app.focus : null);
   const local = hero === listener;
-  const serial = e.serial ?? hero.attackSerial ?? 0;
+  // Attack pitch variation should never detune the seven-step Ember scale.
+  const serial = e.type==='soul' ? 0 : e.serial ?? hero.attackSerial ?? 0;
   const hostile = rivalInView(game,hero);
   const strong = !!(e.crit || e.precision);
   const hidden = hiddenByWeave(game,hero);
   const target = e.targetId == null ? null : game.heroes.find(h => h.id === e.targetId);
   if (hiddenByWeave(game,target)) return true;
-  if ((e.type==='thread' || e.type==='heat') && (!local || hidden || hero.dead)) return true;
+  if ((e.type==='thread' || e.type==='heat' || e.type==='soul') && (!local || hidden || hero.dead)) return true;
+  // A single wave may touch several enemies at once. Sound only the
+  // final pitch earned on that step and leave the damage cues intact.
+  if (e.type==='soul' && hero.spells?.soul!==e.soul) return true;
   if (hidden && (e.type==='groundstrike' || e.type==='fleececharge') && carriedField(spell)) return true;
   const info = { key, id, spell, paint, hostile, serial, strong, radius:e.radius || e.r || ability?.radius };
   if (e.empowered) info.empowered = e.empowered;
@@ -204,12 +208,12 @@ export function consumeFieldEvent(app, e, vision) {
       info.range = ability.range;
       info.halfAngle = ability.halfAngle;
     }
-    const arrow = key==='tynor' && spell==='faultline';
-    const muzzle = arrow || spell==='shrapnel' || spell==='bell_quake' || spell==='trueflight';
+    const wave = (key==='tynor' && spell==='faultline') || spell==='dragon_slave';
+    const muzzle = wave || spell==='shrapnel' || spell==='bell_quake' || spell==='trueflight';
     const hand = handPoint(app,hero,p,yaw,muzzle ? 'muzzle' : 'ability');
-    if (arrow || spell === 'shrapnel' || spell === 'thorn_seed' || spell==='trueflight' || spell==='briar_snare') {
+    if (wave || spell === 'shrapnel' || spell === 'thorn_seed' || spell==='trueflight' || spell==='briar_snare') {
       const fx = fieldMagic(app);
-      const volley = hero.spells?.effects?.find(v=>v.key === spell && (arrow || v.delay>0) && !fx.launch.has(v));
+      const volley = hero.spells?.effects?.find(v=>v.key === spell && (wave || v.delay>0) && !fx.launch.has(v));
       if (volley) fx.launch.set(volley,hand);
     }
     const aim = aimed && visible(e.targetX,e.targetZ) ? ground(e.targetX,e.targetZ) : null;
@@ -239,6 +243,7 @@ export function consumeFieldEvent(app, e, vision) {
     const rec = app.unitMeshes?.get(id);
     if (rec && !hero.dead && spell!=='trueflight') rec.channelShot = {t:.31,yaw};
   }
+  if (e.type==='shot' && from && spell==='laguna_blade') from=handPoint(app,hero,ground(e.fx,e.fz),yaw,'ability');
   const guard = e.targetId==null || target ? null : guardAim(game.zombies.find(u=>u.id===e.targetId));
   if (e.type==='shot') info.height = (target ? 1.26 : guard?.height ?? .81)+(e.targetAirHeight || 0);
   const fx = fieldMagic(app);
@@ -309,6 +314,11 @@ export function consumeFieldEvent(app, e, vision) {
     sound(p,e.type==='fracturemark' ? 'mark' : info.crossed ? 'crossed' : 'split','fracture_rounds');
   }
   if (e.type==='weavehit') sound(p,'strike');
+  if (e.type==='soul') {
+    info.recipient=hero.id;
+    info.soul=e.soul;
+    sound(p,'ember'+e.soul);
+  }
   if (e.type==='thread' || e.type==='heat') {
     info.recipient = hero.id;
     sound(p,e.type==='thread' ? 'take'+e.thread : 'coal'+e.heat);

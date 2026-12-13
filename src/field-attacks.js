@@ -1,5 +1,6 @@
 // Anticipation comes from the attack clock, flight from the live shot, and
 // contact only from the impact event. Cancelling a draw leaves no missile.
+import { fireSeed, flashover, kindle } from './field-dawn.js';
 import { antlerArrow, antlerDraw, jadeFlecks } from './field-hart.js';
 import { moonCut, silverDraw, spinningMoon } from './field-weave.js';
 import { brassBolt, cockBow, splitBolt } from './field-compass.js';
@@ -18,7 +19,6 @@ import {
   TAU, between, clamp01, glint, glow, heading, lift, mix, offset, out, point, shard, streak, sweep, variation,
 } from './field-strokes.js';
 
-const ember = FIELD_PAINT.lina;
 const silver = { shade: 0x6476a5, main: 0xc6d7f7, light: 0xfffcf1 };
 const bow = new Set(['sniper', 'tynor', 'alexander']);
 
@@ -27,6 +27,7 @@ export function drawWindup(f, hero, hand, t, rigged = false, offhand = null) {
   if (!paint) return;
   const a = hero.facing, q = f.reduced ? .5 : t;
   const alpha = .24 + .76 * t;
+  if (hero.key==='lina') return kindle(f,hand,a,q,alpha,hero.spells?.soul || 0);
   if (hero.key==='tynor') return antlerDraw(f,hand,a,q,alpha);
   if (hero.key==='danny') return silverDraw(f,hand,offhand,a,q,alpha,hero.spells?.ambushT>0);
   if (hero.key==='alexander') return cockBow(f,hand,a,q,alpha,hero.spells?.aimT>0);
@@ -120,18 +121,7 @@ function splinteredStone(f, p, a, paint) {
   }
 }
 
-export function flame(f, foot, top, r, alpha, phase) {
-  // The branching tips lean apart and close together as the wave passes.
-  const yaw = heading(foot, top);
-  for (const i of [-1, 1, 0]) {
-    const spread = i * (.66 + .23 * Math.sin(phase + i));
-    const start = offset(foot, yaw, 0, r * i * .46);
-    const end = offset(between(foot, top, i ? .68 : 1),yaw,0,spread * r * 1.63);
-    const core = { shade:ember.main, main:ember.accent, light:ember.light };
-    shard(f,start,end,r * (i ? .61 : .9),i ? ember : core,alpha,.23);
-  }
-  glow(f,between(foot,top,.25),r*2.7,ember.main,.58*alpha);
-}
+export { flame } from './field-dawn.js';
 
 export function wing(f, root, a, side, size, paint, alpha) {
   for (let i = 0; i < 3; ++i) {
@@ -150,8 +140,7 @@ function projectileHead(f, key, p, a, paint, q, focus) {
   if (key === 'scott') return splinteredStone(f,p,a,paint);
   const turn = f.reduced ? 0 : q * TAU;
   if (key === 'lina') {
-    flame(f,offset(p,a,.22),offset(p,a,-1.23,0,.27),.32,1,turn);
-    glint(f,lift(p,.12),.27,ember.light,.83);
+    fireSeed(f,p,a,q);
   } else if (key === 'danny') {
     spinningMoon(f,p,a,q,focus);
   } else if (key === 'vesper') {
@@ -268,12 +257,8 @@ export function drawContact(f, cue, t) {
   else if (key === 'tiger') starHit(f,p,t,alpha);
   else if (key === 'iska') breakIce(f,p,t,alpha);
   else if (key === 'draco') marshalHit(f,p,t,alpha);
-  else if (key === 'lina' && !f.reduced) {
-    for (let i = -1; i <= 1; i++) {
-      const root = offset(p,yaw,0,i * (.17+.26*out(t)),.3*t);
-      flame(f,root,offset(root,yaw,.21,i*.23,.8*alpha),.16*alpha,.91*alpha,t*TAU+i);
-    }
-  } else if (key === 'scott') {
+  else if (key === 'lina') flashover(f,p,yaw,f.reduced ? .43 : t,alpha);
+  else if (key === 'scott') {
     for (let i = 0; i < 4; ++i) {
       const root = offset(p,i*1.62,.3+out(t)*.62,0,.23*alpha);
       shard(f,root,offset(root,i*1.62,.34,0,.26),.14*alpha,col,alpha);

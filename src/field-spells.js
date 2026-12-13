@@ -2,7 +2,8 @@ import { FIELD_PAINT, carriedField, guardAim } from './field-combat-art.js';
 import {
   TAU, between, clamp01, glint, glow, heading, lift, offset, out, shard, streak, sweep, variation,
 } from './field-strokes.js';
-import { flame, splinters, wing } from './field-attacks.js';
+import { dawnStrike, flashover, gatherStorm, sparkCast, sunSeal, takeEmber, wildfire } from './field-dawn.js';
+import { splinters, wing } from './field-attacks.js';
 import { fracture, hartField, hartStrike, looseTines, splitGem } from './field-hart.js';
 import { boundBriar, flyingBriar, nightthorn, partVeil, splitSnare, theWeave, weaveCut } from './field-weave.js';
 import { burstCompass, compassAim, compassStrike, glassSight, openSight, vault } from './field-compass.js';
@@ -84,17 +85,7 @@ function wave(f, e, ability, key, paint, hostile) {
     const rear = offset(edge,a,-tail*.86,side*-.34);
     if (f.visible(rear.x,rear.z)) streak(f.ink,edge,rear,.094,hostile ? danger : support,.93,0,paint.main,.1);
   }
-  if (key === 'lina') {
-    const ember = lift(p,.24);
-    sweep(f,offset(p,a,-1.48),a-1.16,2.32,1.79,.53,paint,.96,.32);
-    for (let i = 0; i < count; i++) {
-      const v = 2*i/(count-1)-1;
-      const base = offset(ember,a,-.72*v*v,r * .93 * v);
-      const height = 1.63 - Math.abs(v)*1.13 + Math.sin(turn+i*1.64)*.22;
-      const summit = offset(base,a,-tail*(1-.3*Math.abs(v)),v*.24,height);
-      flame(f,base,summit,f.low ? .34 : .28,.89,turn+i);
-    }
-  } else if (key === 'nightshed') {
+  if (key === 'nightshed') {
     for (let i = 0; i < count; i++) {
       const v = i / count;
       const root = offset(p,a,-tail*v,Math.sin(v*TAU+turn)*.36);
@@ -122,7 +113,7 @@ function ward(f, e, p, paint) {
 function warning(f, e, p, ab, paint, hostile) {
   const t = clamp01(1-e.delay/(ab.delay||e.delay));
   const size = e.radius * (f.reduced ? .66 : .91-.61*out(t));
-  const n = e.key === 'light_strike_array' ? 8 : 5;
+  const n = 5;
   for (let i = 0; i < n; i++) {
     const a = i * TAU/n;
     const tip = offset(p,a,size,0,.12);
@@ -159,6 +150,10 @@ function bolt(f, target, e, ab, paint, hostile) {
 function targetSpell(f, game, hero, e, ab, paint, hostile, muzzle) {
   const target = game.units.find(u=>u.id===e.targetId) || game.zombies.find(u=>u.id===e.targetId);
   if (!target || target.dead || hiddenByWeave(game,target) || !f.visible(target.x,target.z)) return;
+  if (e.key==='laguna_blade') {
+    const y=(target.hero ? 1.22 : guardAim(target)?.height ?? .88)+(target.def?.airHeight || 0);
+    return gatherStorm(f,f.floor(target.x,target.z,y),e,ab,hostile);
+  }
   if (e.key==='nightthorn') return nightthorn(f,target,e);
   if (e.key==='briar_snare') {
     const to=f.floor(target.x,target.z,(target.hero ? 1.11 : guardAim(target)?.height ?? .76)+(target.def?.airHeight || 0));
@@ -219,7 +214,9 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
       }
       if (!f.visible(e.x,e.z)) continue;
       const p = f.floor(e.x,e.z,.19);
-      if (hero.key==='tynor') {
+      if (e.key==='dragon_slave') wildfire(f,p,e,ab,hostile,ab.range-e.remaining<5 ? muzzle(hero,e,p) : null);
+      else if (e.key==='light_strike_array') sunSeal(f,p,e,ab);
+      else if (hero.key==='tynor') {
         const start = e.key==='faultline' && ab.range-e.remaining<8 ? muzzle(hero,e,p) : null;
         hartField(f,p,e,ab,hostile,start);
       }
@@ -314,22 +311,11 @@ function strike(f,cue,t,alpha) {
       return splitSnare(f,cue,t,alpha);
     case 'kiln_heart':
       return kilnHeart(f,cue,t,alpha);
-    case 'light_strike_array': {
-      const n = f.low ? 6 : 10;
-      for (let i = 0; i < n; i++) {
-        const a = TAU*i/n;
-        const foot = offset(base,a,r*(.73+.17*t));
-        const top = offset(foot,a,.32,0,(.7+variation(i)*1.47)*alpha);
-        flame(f,foot,top,.24+.17*alpha,.87*alpha,t*6+i);
-      }
-      const top = lift(base,4.1);
-      streak(f.light,base,top,.91,paint.main,alpha,.16,paint.light,0);
-      glint(f,lift(base,2.3),1.22,paint.light,alpha,.23);
-      break;
-    }
+    case 'light_strike_array':
     case 'laguna_blade':
+      return dawnStrike(f,cue,t,alpha);
     case 'storm_hammer': {
-      const bolt = spell === 'laguna_blade' ? paint : FIELD_PAINT.iska;
+      const bolt = FIELD_PAINT.iska;
       lightning(f,base,lift(base,6.1),bolt,alpha,6,.134*alpha);
       if (from && f.visible(from.x,from.z)) lightning(f,from,lift(base,1.22),bolt,alpha,4,.081);
       splinters(f,lift(base,.6),bolt,t,19,r,2.22,4);
@@ -409,6 +395,7 @@ function spellStart(f,cue,t,alpha) {
   const { p,hand,yaw,spell,paint } = cue;
   const c = lift(p,.31);
   const r = cue.radius || 2.5;
+  if (cue.key==='lina') return sparkCast(f,cue,t,alpha);
   if (cue.key==='tynor') return looseTines(f,cue,t,alpha);
   if (cue.key==='danny') return partVeil(f,cue,t,alpha);
   if (cue.key==='alexander') return openSight(f,cue,t,alpha);
@@ -459,6 +446,12 @@ export function drawSpellCue(f,cue,age,heroes) {
   const alpha = 1-age*age;
   const t = f.reduced ? .32 : out(age);
   if (cue.key==='tynor' && (type==='fracturemark' || type==='fractureburst')) return fracture(f,cue,t,alpha);
+  if (type==='soul') return takeEmber(f,cue,t,alpha);
+  if (type==='spellhit' && cue.key==='lina') {
+    if (spell==='dragon_slave') flashover(f,p,0,t,alpha);
+    glint(f,p,.59,paint.light,alpha,.26);
+    return;
+  }
   if (type==='weavehit') return weaveCut(f,p,t,alpha);
   if (type==='heat') return catchHeat(f,cue,t,alpha);
   if (type==='groundstrike' && spell==='caldera') return vent(f,cue,age,alpha);
