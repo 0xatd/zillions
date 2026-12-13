@@ -784,6 +784,7 @@ class App {
     }
     this.autosaveT = 20;
     document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.game?.conquest) this._releaseBattleInput();
       if (document.hidden && this._soloSession) this._autosave(true);
     });
     window.addEventListener('beforeunload', () => {
@@ -12142,9 +12143,30 @@ class App {
     this._earlyCast = null;
     this.keys.clear();
     this.ui.banners?.cancel();
-    if (this.game?.conquest) this._cancelAim();
     this._boxDrag = null;
     this._paintSelectBox(null);
+    if (!this.game?.conquest) return;
+    this._cancelAim();
+    this._heroPad?.reset();
+
+    // A hidden tab can stop drawing before the next input poll. The room
+    // clock keeps running. Release held movement through its normal window
+    // without cancelling a click order, buffered route or approach.
+    if (!this.netMode || this.game.over || this.replay || this.missionIntro) return;
+    const guest = this.mpRole === 'guest' && this.net?.open;
+    if (!guest && this.mpRole !== 'host') return;
+    // During a repair the relay can still owe a press or a release.
+    if (guest) this.lastDir = this.net.pendingDirection ?? this.lastDir;
+    if (!this.lastDir?.x && !this.lastDir?.z && !this.lastDir?.s) return;
+    const idle = { x:0, z:0, s:false };
+    try {
+      this.issue({ t:'hdir', p:this.myPlayer, ...idle });
+      this.lastDir = idle;
+    } catch (error) {
+      // A data channel may close before its close callback. Leave the
+      // previous direction intact so the next input poll can retry.
+      if (!guest || !['InvalidStateError','OperationError'].includes(error?.name)) throw error;
+    }
   }
 
   _orderStance(stance) {

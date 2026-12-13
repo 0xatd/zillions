@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {createShareRelayPeer} from '../src/share-bus.js';
+import {guestCommand} from '../src/multiplayer-command.js';
+import {HeroPad} from '../src/hero-pad.js';
 import {Game} from '../src/game.js';
 import {TerrainField} from '../src/terrain.js';
 import {guestPlayer,fieldTeam} from '../src/briarford.js';
@@ -65,6 +68,88 @@ test('the Conquest host sends, records and recovers the same ordered input windo
     if (w) assert.deepEqual(guests[w].p.at(-1), [w - 1, guests[w - 1].c]);
   }
   assert.equal(replayShare(buildShareReplay(game)).status, 'verified');
+});
+
+function fieldPlayer(role, game) {
+  return Object.assign(app(role,game), {
+    _releaseBattleInput:method('_releaseBattleInput'), _cancelAim(){}, _paintSelectBox(){},
+    myPlayer:role === 'host' ? 0 : 2, keys:new Set(['d']), lastDir:{x:1,z:0,s:true},
+  });
+}
+function crossing() {
+  const level = levelById(CONQUEST_ID);
+  const roster = fieldTeam(['rowan','iska'], 'normal', true);
+  const g = new Game(new TerrainField(level.seed,level.theme,level), 'normal',
+    roster, null, level.id, 'campaign', {rngSeed:36447});
+  g.inputLog = [];
+  return g;
+}
+
+test('Conquest blur releases both sides on the worker clock without another draw', () => {
+  const game = crossing(), host = fieldPlayer('host',game), guest = fieldPlayer('guest',crossing());
+  host.guestCmdQueues = [[]];
+  const sender = guest.net = createShareRelayPeer('east'), receiver = createShareRelayPeer('west');
+  sender.markOpen();
+  receiver.markOpen();
+  sender._emit = packet => receiver.deliver(packet);
+  receiver.onMessage = m => host.guestCmdQueues[0].push(guestCommand(m.c,2,4,game));
+  for (const player of [host,guest]) player.issue({ t:'hdir', p:player.myPlayer, ...player.lastDir });
+  step(host);
+  // A repair can reset the guest's local input before the host receipt.
+  guest.lastDir = { x:0, z:0, s:false };
+  const actors = [game.heroes[0], game.heroes[2]];
+  const positions = actors.map(h => h.x);
+  for (const player of [host,guest]) {
+    player._heroPad = new HeroPad();
+    player._heroPad.armed = true;
+    player._releaseBattleInput();
+    assert.equal(player._heroPad.armed,false, 'a held stick must return to center after focus changes');
+    player._releaseBattleInput(); // blur and visibilitychange may both fire
+    assert.equal(player.keys.size,0);
+    assert.deepEqual(player.lastDir,{x:0,z:0,s:false});
+  }
+  assert.deepEqual(sender.pendingDirection,{x:0,z:0,s:false});
+  assert.ok(actors.every(h => h.mx === 1), 'only the host window may change simulation input');
+  step(host,15);
+  assert.deepEqual(actors.map(h => h.x),positions);
+  assert.ok(actors.every(h => !h.mx && !h.mz && !h.sprint));
+  assert.deepEqual(game.inputLog.map(([tick,c]) => [tick,c.p,c.x]),[[0,0,1],[0,2,1],[2,2,0],[2,0,0]]);
+  assert.equal(replayShare(buildShareReplay(game)).status,'verified');
+});
+
+test('losing focus leaves a click march intact and a closed guest ready to release on repair', () => {
+  const game = crossing(), host = fieldPlayer('host',game), guest = fieldPlayer('guest',game);
+  const command = { t:'horder', p:0, x:35, z:39, k:'move' };
+  host.outbox.push(command);
+  host._releaseBattleInput();
+  step(host);
+  assert.equal(game.hero.orderKind,'move');
+  assert.equal(game.hero.orderX,command.x);
+  const sent = [];
+  guest._releaseBattleInput(); // no transport during replacement
+  assert.equal(guest.lastDir.x,1);
+  guest.net = { open:false, send:packet => sent.push(packet) };
+  guest._releaseBattleInput();
+  assert.equal(guest.lastDir.x,1);
+  guest.net.open = true;
+  guest.net.send = () => { throw new DOMException('closing','InvalidStateError'); };
+  guest._releaseBattleInput();
+  assert.equal(guest.lastDir.x,1);
+  guest.net.send = packet => sent.push(packet);
+  guest._releaseBattleInput();
+  assert.deepEqual(sent,[{t:'cmd', c:{t:'hdir', p:2, x:0, z:0, s:false}}]);
+});
+
+test('blur never adds a worker command to practice, Watch, finished games or other modes', () => {
+  for (const extra of [
+    {netMode:false, _practice:{waiting:true}}, {mpRole:'spectator'}, {replay:{}},
+    {game:{conquest:{},over:true}}, {game:{}},
+  ]) {
+    const player = Object.assign(fieldPlayer('host',{conquest:{}}), extra);
+    player.issue = () => assert.fail('unexpected order');
+    player._releaseBattleInput();
+    assert.equal(player.keys.size,0);
+  }
 });
 
 test('Watch receives a boundary snapshot then all buffered/live command windows without a player seat',async()=>{
