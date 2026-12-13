@@ -27,7 +27,7 @@ const extraSkills = {
   },
   danny: {
     key: 'nightthorn', name: 'Nightthorn', icon: '☾', color: 0xde9eff,
-    spell: 'curse', target: 'enemy', range: 10, cd: 14, rankLevels: [2],
+    spell: 'curse', target: 'enemy', range: 13, cd: 14, rankLevels: [2],
     duration: 4, damage: 19, slow: .72, mana: 0,
     desc: 'Reveal yourself to slow a foe and deal 19 damage per second for 4 seconds. The curse ends if they score a kill.',
   },

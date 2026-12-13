@@ -2,8 +2,9 @@ import { trialProgress } from './scenario-journey.js';
 import { simulationCoordinate } from './simulation-coordinate.js';
 import { authoredWardKey, fortificationFamily, normalizeRaiseGroup, sharedAuthoredWard, validFortificationIds } from './fortification-group.js';
 import { bannerHero } from './briarford.js';
+import { issueFieldOrder, noteBannerDamage } from './field-orders.js';
 import { conquestPlots } from './lane-conquest.js';
-import { advanceConquest, callKeep, conquestRoster, conquestTier, guardConquestPost, pingConquestPost, setupConquest } from './conquest.js';
+import { advanceConquest, callKeep, callPost, conquestRoster, conquestTier, guardConquestPost, pingConquestPost, setupConquest } from './conquest.js';
 import { pushLaneDuel } from './lane-rival.js';
 import { advanceLaneTest, LANE_Z, laneTestPlots } from './lane-test.js';
 import { commandLaneComputer, commandScenarioComputer } from './lane-computer.js';
@@ -93,9 +94,6 @@ const SURVIVAL_TROOPS_PER_BRUTE = 6;
 const FIRST_SIEGE_REWARD = 24;
 const FIRST_SIEGE_RELIEF = 180; // seconds after the opening build; no indefinite economy shelter
 
-let nextId = 1000;
-const getNextId = () => nextId;
-const setNextId = (v) => { nextId = v; };
 const LABYRINTH_DOOR_ID = 2000000000;
 const snapNum = (v) => (Number.isFinite(v) ? v : 0);
 const snapRoute = (route) => Array.isArray(route) ? route.map(([x, z]) => [snapNum(x), snapNum(z)]) : null;
@@ -157,10 +155,9 @@ export class Game {
     this.map = map;
     // Old study saves replay the exact original plot-id/kind assignment.
     if(map.referenceStudy)this.castlePlanVersion=snap?(snap.castlePlanVersion??0):3;
-    // Entity ids are part of the simulated state. A fresh match always starts
-    // from the same id, so a second match in one tab (or a server replay in a
-    // warm function) runs exactly like the first. Restores set it below.
-    if (!snap) setNextId(1000);
+    // A replay or restored game can run between two live ticks. Neither
+    // should consume ids or reset the counter in the other simulation.
+    this.nextId = 1000;
     // Sim steps taken so far — the clock the input log is keyed on.
     this.steps = 0;
     // When set to an array, every executed command is appended as
@@ -518,7 +515,7 @@ export class Game {
         lostByKind: { ...(this.stats.lostByKind || {}) },
         armyPeak: { ...(this.stats.armyPeak || {}) },
       },
-      rng: this.rng.getState(), nextId: getNextId(), steps: this.steps, rngSeed: this.rngSeed, lootSerial: this._lootSerial || 0,
+      rng: this.rng.getState(), nextId: this.nextId, steps: this.steps, rngSeed: this.rngSeed, lootSerial: this._lootSerial || 0,
       plots: this.plots.map((p) => ({
                 id: p.id, ...(ownedGate(this,p) ? {gateOpen: this.castleBotsV2 && this.commanderBases ? p.gateOpen : !!p.gateOpen} : {}), ...(p.doorTier?{doorTier:p.doorTier}:{}), ...(p.kind==="outpost" && p.ownerSeat!=null?{ownerSeat:p.ownerSeat}:{}), tier: p.tier, paid: 0, branch: p.branch,
         work: p.work ? {
@@ -754,7 +751,7 @@ export class Game {
       armyPeak: { ...(snap.stats?.armyPeak || {}) },
     };
     this.loot = (snap.loot || []).map(([key, x, z, hidden, cool]) => ({
-      id: nextId++, key, x, z, hidden: !!hidden, cool: cool || 0,
+      id: this.nextId++, key, x, z, hidden: !!hidden, cool: cool || 0,
     }));
 
     // Before timed orders, crew escrow lived on the crew, not the plot.
@@ -807,7 +804,7 @@ export class Game {
     }
     this.hq = (this.commanderBases && this.buildings.find(b=>b.id===snap.commandHqId)) || this.buildings.find((b) => b.kind === 'hq') || (this.commanderBases && this.buildings.find(b=>b.expansionHall));
     this.coins = (snap.coins || []).map((saved) => {
-      const [id, x, z, v] = saved.length >= 4 ? saved : [nextId++, saved[0], saved[1], saved[2]];
+      const [id, x, z, v] = saved.length >= 4 ? saved : [this.nextId++, saved[0], saved[1], saved[2]];
       return { id, x, z, v };
     });
     this.brews = (snap.brews || []).map((b) => ({
@@ -1047,7 +1044,7 @@ export class Game {
     if (timers.bossSpawnT != null) this.bossSpawnT = timers.bossSpawnT;
 
     this.rng.setState(snap.rng);
-    setNextId(snap.nextId);
+    this.nextId = snap.nextId;
     this.steps = Number.isInteger(snap.steps) ? snap.steps : 0;
     if (Number.isInteger(snap.rngSeed)) this.rngSeed = snap.rngSeed >>> 0;
     if (Number.isInteger(snap.lootSerial)) this._lootSerial = snap.lootSerial;
@@ -2463,7 +2460,7 @@ export class Game {
     const size = plot.kind === 'wall' ? 1 : plot.size;
     const maxHp = this._bhp(def, plot.kind);
     const b = {
-      id: id || nextId++, plotId: plot.id, ...(plot.expansionSite!=null?{expansionSite:plot.expansionSite,expansionHall:!!plot.expansionHall}:{}), ...(plot.ownerSeat!=null?{ownerSeat:plot.ownerSeat}:{}), kind: plot.kind, key: plot.kind,
+      id: id || this.nextId++, plotId: plot.id, ...(plot.expansionSite!=null?{expansionSite:plot.expansionSite,expansionHall:!!plot.expansionHall}:{}), ...(plot.ownerSeat!=null?{ownerSeat:plot.ownerSeat}:{}), kind: plot.kind, key: plot.kind,
       def, x, z, size,
       cx: x + size / 2, cz: z + size / 2,
       hp: hp != null ? hp : maxHp, maxHp, alive: true, cooldown: 0, gate, priority: 0,
@@ -3889,7 +3886,7 @@ export class Game {
       if (best) best.v += v;
       return;
     }
-    this.coins.push({ id: nextId++, x, z, v });
+    this.coins.push({ id: this.nextId++, x, z, v });
     this.emit({ type: 'coinspawn', x, z, fx, fz, v });
   }
 
@@ -3923,7 +3920,7 @@ export class Game {
     const place = (x, z, key, hidden = true) => {
       const spot = this._lootSpot(x, z);
       if (!spot) return;
-      this.loot.push({ id: nextId++, key, x: spot[0], z: spot[1], hidden, cool: 0 });
+      this.loot.push({ id: this.nextId++, key, x: spot[0], z: spot[1], hidden, cool: 0 });
     };
     // Under the barrows, and in the deep places the map named.
     for (const node of this.nodes) {
@@ -3976,7 +3973,7 @@ export class Game {
   dropLoot(x, z, key) {
     const spot = this._lootSpot(x, z);
     if (!spot) return;
-    const l = { id: nextId++, key, x: spot[0], z: spot[1], hidden: false, cool: LOOT_DROP_COOLDOWN };
+    const l = { id: this.nextId++, key, x: spot[0], z: spot[1], hidden: false, cool: LOOT_DROP_COOLDOWN };
     this.loot.push(l);
     this.emit({ type: 'lootdrop', x: l.x, z: l.z, key, id: l.id });
     return l;
@@ -4139,7 +4136,7 @@ export class Game {
     const base = this.unitDef(key);
     const d = upgradeAlliedDef(base, upgrade);
     const u = {
-      id: nextId++, key, ...(this.commanderBases&&seat!=null?{ownerSeat:seat}:{}), def: d, x, z, hp: d.hp, maxHp: d.hp,
+      id: this.nextId++, key, ...(this.commanderBases&&seat!=null?{ownerSeat:seat}:{}), def: d, x, z, hp: d.hp, maxHp: d.hp,
       camp, path: null, pathI: 0, cooldown: 0, target: null,
       facing: 0, holdX: x, holdZ: z, retargetT: 0,
       route: null, routeI: 0, targetNodeId: null, targetGi: -1,
@@ -4281,7 +4278,7 @@ export class Game {
     const picked = [...new Set(Array.isArray(c.ids) ? c.ids : [])]
       .filter((id) => Number.isSafeInteger(id))
       .sort((a, b) => a - b)
-      .map((id) => this.units.find((u) => u.id === id && (!this.commanderBases || u.ownerSeat===(c.p??0)) && !u.dead && !u.hero && u.hp > 0 && !this._isReliefTroop(u)))
+      .map((id) => this.units.find((u) => u.id === id && (!this.commanderBases || u.ownerSeat===(c.p??0)) && !u.dead && !u.hero && u.hp > 0 && u.conquestPost == null && !this._isReliefTroop(u)))
       .filter(Boolean);
     if (!picked.length) return;
     const focus = c.k === 'attack' && Number.isSafeInteger(c.id) ? c.id : null;
@@ -4368,10 +4365,10 @@ export class Game {
     return [-fz * side - fx * back, fx * side - fz * back];
   }
 
-  setRally(x, z, p = 0) {
+  setRally(x, z, p = 0, armyOnly = false) {
     if (!this.heroes[p] || this.mode === 'labyrinth' || this.phase !== 'live' || this.over
       || !Number.isFinite(x) || !Number.isFinite(z) || !this._safeTile(x,z)) return;
-    if (this.conquest && pingConquestPost(this, p, x, z)) return;
+    if (this.conquest && !armyOnly && pingConquestPost(this, p, x, z)) return;
     this._clearUnitOrders(p);
     if(this.commanderBases){
       if(!this.hqFor(p))return;
@@ -4446,7 +4443,7 @@ export class Game {
     const activeSet = camp && camp.activeSet === 1 ? 1 : 0;
     const doctrines = latticeDoctrines(treeSets, activeSet, camp && camp.doctrines);
     const h = {
-      id: nextId++, key, def: d, hero: true, x, z,
+      id: this.nextId++, key, def: d, hero: true, x, z,
       hp: d.hp, maxHp: d.hp,
       mx: 0, mz: 0, sprint: false,
       orderX: null, orderZ: null, orderKind: null, orderId: null,
@@ -4748,6 +4745,9 @@ export class Game {
       case 'heroUpgrade': this.upgradeHero(c.p || 0, c.key); break;
       case 'builderOrder': case 'builderPause': case 'builderReserve': case 'builderDoctrine': case 'builderZone': builderCommand(this,c); break;
       case 'callKeep': callKeep(this, c.p ?? 0, c.attack); break;
+      case 'fieldOrder': issueFieldOrder(this,c.p ?? 0,c.site); break;
+      case 'callPost': callPost(this,c.p ?? 0,c.site); break;
+      case 'armyRally': if (this.conquest) this.setRally(c.x,c.z,c.p ?? 0,true); break;
       case 'rally': this.setRally(c.x,c.z,c.p || 0); break;
       case 'stance': this.setStance(c.s, c.p || 0); break;
       case 'restoreRuin': {
@@ -5620,7 +5620,7 @@ export class Game {
     const d = ZOMBIES[type];
     if (!d) return null;
     const zb = {
-      id: nextId++, type, def: d, x, z,
+      id: this.nextId++, type, def: d, x, z,
       hp: d.hp, maxHp: d.hp,
       state: aggro ? AGGRO : IDLE,
       dirX: 0, dirZ: 0, timer: this.rng() * 4,
@@ -5662,7 +5662,7 @@ export class Game {
       color: B.color, scale: B.scale, score: B.score,
     };
     const zb = {
-      id: nextId++, type: 'boss', def, x, z,
+      id: this.nextId++, type: 'boss', def, x, z,
       hp: def.hp, maxHp: def.hp,
       state: AGGRO, dirX: 0, dirZ: 0, timer: 0,
       atkT: 0, targetU: null, phase: this.rng() * Math.PI * 2,
@@ -5988,6 +5988,7 @@ export class Game {
   _damageBuilding(b, dmg, source = null) {
     if (!b.alive) return;
     if (this.siegeDoctrine?.choices[0] === 'bulwark') dmg *= 0.8;
+    if (this.conquest) noteBannerDamage(this, b, source, dmg);
     b.hp -= dmg;
     const sourceKey = source?.type || source?.key || 'horde';
     this.stats.damageTaken[sourceKey] = (this.stats.damageTaken[sourceKey] || 0) + dmg;
@@ -6923,6 +6924,7 @@ export class Game {
       const forced = tauntTarget(this, u);
       if (!u.hero) {
         if (forced) this._approachTaunter(u, forced, u.def.speed, dt);
+        else if (u.conquestPost === -1) u.moving = false;
         else if (u.conquestPost != null) this._pushLane(u, dt);
         else if(tickDeck(this,u,dt)){} else if (u.holdOrder && (this.stanceFor(u.ownerSeat) === 'guard' || this.stanceFor(u.ownerSeat) === 'attack')) {
           // Long Siege lets the player detach a squad to hold an approach.

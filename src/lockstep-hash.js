@@ -44,6 +44,7 @@ export function stateHash(g) {
   if (g.computerSeats && Object.keys(g.computerSeats).length) h = (h * 31 + hashString(JSON.stringify(g.computerSeats))) | 0;
   if(g.castleRelations)h=(h*31+hashString(JSON.stringify([g.castleRelations,g.heroes.map(u=>u.raidSeat!=null?[u.raidSeat,u.raidSite??null]:null)])))|0;
   if (g.conquest) {
+    h = (h * 31 + g.nextId) | 0;
     h = (h * 31 + hashString(JSON.stringify(g.conquest))) | 0;
     // A pending siege shot uses the structure id, independent of its plot.
     for (const b of g.buildings) h = (h * 31 + b.id) | 0;
@@ -55,6 +56,7 @@ export function stateHash(g) {
     // counter across revives even while absent from the active units list.
     for (const u of g.heroes) if (u.killCount) h = (h * 31 + hashString(u.id + ':' + u.killCount)) | 0;
     for (const u of g.units) {
+      if (u.conquestPost === -1) h = (h * 31 + Math.round(u.expireT * 1024)) | 0;
       if (!u.hero && u.killCount) h = (h * 31 + hashString(u.id + ':' + u.killCount)) | 0;
       for (const value of [u.id, u.x, u.z, u.hp, u.cooldown, u.conquestPost ?? -1]) {
         h = (h * 31 + Math.round(value * 1024)) | 0;

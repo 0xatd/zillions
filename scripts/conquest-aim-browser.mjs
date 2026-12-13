@@ -56,7 +56,7 @@ try {
   const stage = crowded => page.evaluate(crowded => arrange(crowded), crowded);
   const redraw = () => page.evaluate(() => redraw());
   const orders = () => page.evaluate(() => __app.game.inputLog.map(([,c]) => c)
-    .filter(c => c.p === 0 && ['horder', 'rally', 'focus', 'cast'].includes(c.t)));
+    .filter(c => c.p === 0 && ['horder', 'rally', 'callPost', 'armyRally', 'focus', 'cast'].includes(c.t)));
   const pending = () => page.evaluate(() => __app.pendingAbility);
   const reticle = () => page.evaluate(() => {
     const a = __app, foe = a.game.heroes[2];

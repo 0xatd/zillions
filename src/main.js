@@ -434,6 +434,13 @@ class App {
       onSelectHero: (opts) => this._onSelectHero(opts),
       onSelectUnit: (id) => this._selectUnits([id]),
       onCommandAction: (id) => this._onCommandAction(id),
+      onFieldOrder: site => {
+        if (!this.game?.conquest || this.game.over || this.replay || this.paused || this.missionIntro
+          || this._preparingBattlefield || this.mpRole === 'spectator' || !this.ui.overlayHidden()) return;
+        this._cancelAim();
+        this._attackMoveArmed = this._rallyArmed = false;
+        this.issue({ t:'fieldOrder', p:this.myPlayer, site });
+      },
       onCameraLock: () => this._toggleCameraLock(),
       onInspectBuilding: (id) => this._selectBuildings([id]),
       onBuildGroup: (offer) => this._orderFortificationGroup(offer),
@@ -452,7 +459,7 @@ class App {
         if (!site) return;
         const q = quantizeOrder(site.x, site.z);
         if (signal) {
-          this.issue(id < 0 ? { t:'callKeep', p, attack:id === -2 } : {t:'rally', p, ...q});
+          this.issue(id < 0 ? { t:'callKeep', p, attack:id === -2 } : {t:'callPost', p, site:id});
           return;
         }
         if (!this.myHero() || this.myHero().dead) return;
@@ -11345,7 +11352,7 @@ class App {
       if (e.button === 2) { this._rallyArmed = false; return; }
       if (e.button === 0 && picked.ground) {
         const q = quantizeOrder(picked.ground.x, picked.ground.z);
-        this.issue({t:'rally',p:this.myPlayer,...q});
+        this.issue({t:this.game.conquest ? 'armyRally' : 'rally',p:this.myPlayer,...q});
         this._rallyArmed = false;
       }
       return;
@@ -11392,7 +11399,8 @@ class App {
     // The selection takes the order: troops move as one, the hero when he is
     // in it — or when nothing else is, which is the classic hero-only flow.
     const troops = combinedArmsFor(this.game.levelId, this.game.mode) ? [] : [...this._selection].filter(id =>
-      this.game.units.some(unit => unit.id === id && !unit.hero && !unit.dead && unit.hp > 0));
+      this.game.units.some(unit => unit.id === id && !unit.hero && !unit.dead && unit.hp > 0
+        && unit.conquestPost == null && (!this.game.commanderBases || unit.ownerSeat === this.myPlayer)));
     const hero = this.game.heroes[this.myPlayer];
     if (target != null && this.game.castleRelations && !combatTarget(this.game, hero, target)) {
       this.ui.showFieldBanner('Scouts can duel only in the same empty ruin.', 'info', 2200);
@@ -11408,6 +11416,10 @@ class App {
       this._selection = new Set([hero.id]);
       heroSelected = true;
       this._refreshSelectionPanel();
+    }
+    if (this.game.conquest && !heroSelected && !troops.length) {
+      this.ui.showFieldBanner('Select your hero or camp troops. Post waves and reserves follow their own orders.', 'info', 2400);
+      return;
     }
     const orders = selectionOrders({ troops, hero: heroSelected, k: kind, x: point.x, z: point.z, id: target });
     for (const cmd of orders) this.issue({...cmd,p:this.myPlayer});

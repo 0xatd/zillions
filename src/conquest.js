@@ -1,5 +1,6 @@
 // Two commanders share a Keep. Each captain controls an income stream,
 // a tower and a camp. Field posts always send their troops down the lane.
+import { fieldOrders, claimBanner, advanceOrders } from './field-orders.js';
 import { POSTS } from './lane-conquest.js';
 
 export const CAPTURE_SECONDS = 5;
@@ -71,6 +72,7 @@ export function setupConquest(g) {
   for (const plot of g.plots) g._construct(plot, true);
   g.hq = g.hqFor(0);
   g.conquest = {
+    orders: fieldOrders(),
     captures: [0, 0], reinforcements: [0, 0], pings: [null, null],
     sites: POSTS.map((post, id) => {
       const guards = GUARDS[id];
@@ -101,25 +103,37 @@ export function guardConquestPost(g, enemy, dt) {
 function sendWave(g, post, captured) {
   const side = post.owner;
   const direction = side === 0 ? 1 : -1;
-  const count = captured ? 3 : 2;
+  const banner = claimBanner(g, post);
+  const count = captured || banner ? 3 : 2;
   for (let i = 0; i < count; i++) {
     const z = post.z + (i - (count - 1) / 2) * 2;
     const u = g._spawnUnit('soldier', post.x + direction * 1.6, z, null, side * 2 + i % 2);
     u.conquestPost = post.id;
+    if (banner) {
+      if (i === 1) banner.ids.unshift(u.id);
+      else banner.ids.push(u.id);
+    }
   }
   g.conquest.reinforcements[side] += count;
   post.waveT = WAVE_SECONDS;
   g.emit({ type: captured ? 'conquestCapture' : 'conquestWave', site: post.id,
-    side, x: post.x, z: post.z, count });
+    side, x: post.x, z: post.z, count, banner: !!banner });
 }
 
-// A rally on a post is a request to the other commander, never a change to
-// their input or a forced order on a human. Other rallies stay army orders.
+// Legacy rally commands encoded a call by proximity. Live clients send
+// callPost by id and armyRally by coordinates, including on the circle.
 export function pingConquestPost(g, player, x, z) {
   const side = g.castleRelations.sides[player];
   const post = g.conquest.sites.find(s => Math.hypot(x - s.x, z - s.z) <= s.radius);
   if (!post || side == null || !g.hqFor(player)) return false;
   return signal(g, player, post.id, post);
+}
+
+export function callPost(g, player, site) {
+  if (!g.conquest || g.phase !== 'live' || g.over || !Number.isInteger(site)
+    || !Number.isInteger(player) || !g.heroes[player] || !g.hqFor(player)) return false;
+  const post = g.conquest.sites[site];
+  return post ? signal(g, player, site, post) : false;
 }
 
 // A Keep call never needs a remote coordinate. A second commander echoing
@@ -180,4 +194,5 @@ export function advanceConquest(g, dt) {
       if (post.waveT <= 1e-8) sendWave(g, post, false);
     }
   }
+  advanceOrders(g);
 }
