@@ -60,6 +60,18 @@ export function parseShareLocation(search) {
   return { ok: true, code };
 }
 
+// Clear only this history entry on an explicit exit. Reloading while still
+// in a room, or opening an earlier invite in browser history, can rejoin.
+export function clearShareLocation(location, history) {
+  if (!new URLSearchParams(location.search).has('coop')) return;
+  try {
+    const url = new URL(location.href);
+    url.searchParams.delete('coop');
+    url.searchParams.delete('custom');
+    history.replaceState(history.state, '', url);
+  } catch { /* Restricted history access must not block leaving the room. */ }
+}
+
 export function shareName(value) {
   const clean = String(value || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 24);
   return clean || 'Commander';

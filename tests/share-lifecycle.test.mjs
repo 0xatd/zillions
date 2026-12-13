@@ -5,11 +5,46 @@ import {createBrowserHub,createSupabaseHub} from '../src/share-bus.js';
 import * as links from '../src/share-link.js';
 import { CLIENT_VERSION, LOBBY_PROTOCOL_VERSION } from '../src/online.js';
 import { CONQUEST_ID } from '../src/config.js';
+import { replayIdFromLocation } from '../src/share-replay.js';
 const source=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
 function method(name,next,bindings={}) {
  const code=source.slice(source.indexOf(`  ${name}(`),source.indexOf(`  ${next}(`));
- return new Function(...Object.keys(bindings),`return ({${code}}).${name}`)(...Object.values(bindings));
+ return new Function(...Object.keys(bindings),`return ({${code}}).${name.replace(/^async /, '')}`)(...Object.values(bindings));
 }
+test('Watch and private invites are exclusive, and in-game Back stops a later refresh from rejoining', async () => {
+ const location=new URL('https://test.invalid/r/C4stL9Ab?seat=3&coop=abc2345678&custom=1&quality=high#field');
+ const routeState={page:'current'};
+ const history={state:routeState,replaceState(state,_,url){this.state=state;location.href=url.href}};
+ const events=[];
+ const bindings={...links,location,history,window:{},replayIdFromLocation,
+  replayReadRequest:async id=>({ok:true,replay:{id,log:[]}}),sessionStorage:{removeItem(){}},chapterFounder:()=>true};
+ const app={
+  ui:{showReplayGate(){},noteGuestSession(){},_showScreen(){}},
+  startReplay(replay,seat){events.push(['watch',replay.id,seat])},
+  _enterShare(code){events.push(['join',code])}, _sharePublish(){}, _sharePublishLobby(){}, _teardownShare(){},
+  _consumeShareLink:method('_consumeShareLink','async _enterShare',bindings),
+ };
+ const boot=method('async _bootFromLink','async startReplay',bindings);
+ const back=method('_leaveShareLink','_onShareLinkLost',bindings);
+ await boot.call(app);
+ assert.deepEqual(events,[['watch','C4stL9Ab','3']]);
+ assert.equal(location.href,'https://test.invalid/r/C4stL9Ab?seat=3&quality=high#field');
+ const invite='https://test.invalid/?coop=abc2345678&custom=1&quality=high#field';
+ for (const role of ['guest','host',null]) {
+  events.length=0;
+  location.href=invite;
+  await boot.call(app);
+  assert.deepEqual(events,[['join','abc2345678']]);
+  assert.equal(location.href,invite,'normal reload can recover the existing seat');
+  Object.assign(app,{mpRole:role,_shareCode:role?'abc2345678':null});
+  back.call(app);
+  assert.equal(location.href,'https://test.invalid/?quality=high#field');
+  assert.equal(history.state,routeState);
+  await boot.call(app);
+  assert.equal(events.length,1,'a refresh after leaving cannot claim a seat');
+ }
+});
+
 test('leaving closes signaling resources instead of leaking channels',()=>{
  let closed=0,removed=0;
  class Channel {close(){closed++} postMessage(){}}

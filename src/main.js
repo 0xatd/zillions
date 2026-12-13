@@ -113,7 +113,7 @@ import { loadMarineKit, marineKitReady, marineForUnit, setMarineLod, MARINE_FLAG
 import { NetSession } from './net.js';
 import { getSupabaseClient } from './supabase.js';
 import {
-  admitGuest, clearGuestReady, closeLobby, createLobby, hostStillHere, markStarted, parseShareLocation, publicShareLobby,
+  admitGuest, clearGuestReady, clearShareLocation, closeLobby, createLobby, hostStillHere, markStarted, parseShareLocation, publicShareLobby,
   randomShareCode, reapStaleSeats, releaseGuest, seatDisplayName, seatGuest, applyShareReady, shareReadySetup, shareBlockers, shareFailureCopy, shareGuestName, shareHero, shareId, shareLaunchReady, shareMessageId, shareSeatState, shareLobbyPositions,
   shareName, shareRoster, shareStartLabel, shareUrl, SHARE_DISCOVER_MS, SHARE_HEARTBEAT_MS, SHARE_LINK_FALLBACK_MS, touchLobby, touchSeatActivity, withSeatHero,
   setSeatReady, setShareOpponents, shareClientMatch, shareOpponents,
@@ -814,8 +814,7 @@ class App {
       try { client.realtime?.connect?.(); } catch { /* the invite subscribe connects too */ }
     }).catch(() => {});
     this._returnCustom = sessionStorage.getItem('zillions-return-custom') === '1';
-    this._consumeShareLink();
-    this._bootReplay();
+    this._bootFromLink();
     this.ui.setAccount(this.authStatus);
     this.ui.setCampaign(this.profile.campaign || 0);
     if (this.profile.lastHero && !this.ui._customBattle) this.ui.preselectHero(this.profile.lastHero);
@@ -1879,9 +1878,12 @@ class App {
     };
   }
 
-  async _bootReplay() {
+  async _bootFromLink() {
     const id = replayIdFromLocation(location.pathname, location.search, window.__ZILLIONS_REPLAY__ || '');
-    if (!id) return;
+    if (!id) return this._consumeShareLink();
+    // A replay link should never claim a seat, even with a pasted invite
+    // parameter or on a later refresh after Play this seed.
+    clearShareLocation(location, history);
     this._replayBoot = id;
     this.ui.showReplayGate('Loading replay…');
     try {
@@ -6035,7 +6037,7 @@ class App {
     }
     const hosted = this.mpRole === 'host';
     try { sessionStorage.removeItem('zillions.share.host'); } catch { /* private mode */ }
-    try { if (hosted) history.replaceState(null, '', location.pathname); } catch { /* ignore */ }
+    clearShareLocation(location, history);
     this._teardownShare();
     if (hosted && this._tab?.ownsLease()) {
       this._tab.release();
@@ -7037,8 +7039,7 @@ class App {
           sessionStorage.removeItem('zillions.share.host');
           if (this.mpRole === 'host') sessionStorage.removeItem('zillions.share.retired');
         } catch {}
-        const url=new URL(location.href);url.searchParams.delete('coop');url.searchParams.delete('custom');
-        history.replaceState(null,'',url);
+        clearShareLocation(location, history);
       }
     }
     location.reload();
