@@ -152,3 +152,20 @@ export function hood({ head, paint }, {
   }
   return edge;
 }
+
+// Open the mouth from the upper lip on a rally or roar.
+export function shout({paint,head,before},skill,{width=.092,pitch=0,depth=.228}={}) {
+  const call=joint(head,'shout',0,-.132,depth,pitch);
+  const {cloth}=paint(call);
+  const row=(y,z,r,c)=>[-1,-.53,0,.53,1].map(u=>[
+    width*u*r, y+.009*u*u, z-.024*u*u, c,
+  ]);
+  cloth.patch(ink,[row(-.089,-.004,.561,0x742e23),row(-.068,.002,.92,0x652121),
+    row(-.042,.013,1,0x391319),row(-.019,.019,.973,0x3e161c),row(.007,.016,.807,0x6e302a)]);
+  cloth.patch(ivory,[row(-.026,.024,.877,ivory),row(-.006,.022,.811,0xffce9e)]);
+  before.push(q=>{
+    const v=q.skill===skill?q.spell*(1-q.down):0;
+    call.scale.set(Math.max(.001,Math.min(1,v*2)),Math.max(.001,v),Math.max(.001,v));
+    call.position.z=depth-.041*(1-v);
+  });
+}
