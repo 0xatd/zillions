@@ -2,8 +2,9 @@
 // Read the simulation timers directly, including during Watch and reconnect.
 import * as THREE from 'three';
 import { heroAbility } from './hero-abilities.js';
-import { abilityRank } from './config.js';
-import { rivalInView } from './fog-of-war.js';
+import { spellRank } from './hero-spells.js';
+import { carriedField } from './field-combat-art.js';
+import { rivalInView, hiddenByWeave } from './fog-of-war.js';
 
 const steps = 64;
 const colors = {
@@ -112,7 +113,8 @@ export function syncFieldZones(app, visible) {
     mesh.material.opacity = arming ? .97 : .58 + .24 * Math.min(1,effect.t);
   }
   for (const hero of game.heroes) for (const effect of hero.spells?.effects || []) {
-    const follows = effect.kind === 'guard' || effect.key === 'bell_quake' || effect.key === 'caldera';
+    const follows = effect.kind === 'guard' || carriedField(effect.key);
+    if (follows && (hero.dead || hiddenByWeave(game,hero))) continue;
     if (!follows && !['blast','ward','zone','pulse','seed'].includes(effect.kind)) continue;
     const ab = heroAbility(hero.def,effect.slot);
     show(hero,effect,follows ? hero : effect,effect.radius,ab?.duration,ab?.delay);
@@ -120,8 +122,12 @@ export function syncFieldZones(app, visible) {
   for (const brew of game.brews || []) {
     const hero = game.heroes[brew.ownerSeat];
     if (!hero) continue;
-    const rank = abilityRank(hero.level, hero.upgrades) - 1;
-    show(hero,brew,brew,brew.r,hero.def.ability.dur?.[rank]);
+    const ability = heroAbility(hero.def,0);
+    // Reprieve stores its distinct slow strength in the cast and save.
+    // Resolve its original duration even if John upgraded while it ran.
+    const saved = ability.slow?.indexOf(brew.slow);
+    const rank = saved>=0 ? saved : spellRank(hero,0);
+    show(hero,brew,brew,brew.r,ability.dur?.[rank]);
   }
   for (const [effect,mesh] of zones) if (!mesh.visible) {
     release(mesh);

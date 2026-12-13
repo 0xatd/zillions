@@ -2,7 +2,7 @@
 // timed zones and travelling waves. The short queue below is solely for the
 // follow-through of events that actually happened in this viewer's sight.
 import * as THREE from 'three';
-import { FIELD_PAINT } from './field-combat-art.js';
+import { FIELD_PAINT, carriedField } from './field-combat-art.js';
 import { drawWindup, drawProjectile, drawRelease, drawContact } from './field-attacks.js';
 import { reliefScout } from './field-marshal.js';
 import { drawActiveSpells, drawSpellCue } from './field-spells.js';
@@ -118,6 +118,7 @@ export function consumeFieldEvent(app, e, vision) {
   const hidden = hiddenByWeave(game,hero);
   const target = e.targetId == null ? null : game.heroes.find(h => h.id === e.targetId);
   if (hiddenByWeave(game,target)) return true;
+  if (hidden && e.type==='groundstrike' && carriedField(spell)) return true;
   const info = { key, id, spell, paint, hostile, serial, strong, radius:e.radius || e.r || ability?.radius };
   const ground = (x,z,y = 0) => point(x,app.map.groundY(x,z)+y,z);
   const sound = (pos,cue,voice=spell) => fieldMagic(app).audio.play(app.audio,listener,pos,key,cue,{
@@ -168,6 +169,7 @@ export function consumeFieldEvent(app, e, vision) {
     const end = !hidden && visible(e.x,e.z) ? ground(e.x,e.z) : null;
     if (!from && !end) return true;
     const yaw = from && end ? heading(from,end) : 0;
+    if (spell === 'bastion' && from) sound(from,'depart');
     record(fieldMagic(app),{...info,type:'stride',p:end || from,from,end,yaw},.43);
     return true;
   }
@@ -204,6 +206,14 @@ export function consumeFieldEvent(app, e, vision) {
     const hit = from ? offset(chest,yaw,target ? -.43 : -.18) : chest;
     if (basic) {
       const melee = e.kind === 'melee';
+      if (key === 'turtle' && melee && from) {
+        const sword = handPoint(app,hero,ground(e.fx,e.fz),yaw,'muzzle');
+        if (visible(sword.x,sword.z)) info.sword = sword;
+      }
+      if (target?.key === 'turtle' && target.fortifyT>0 && e.damage>0 && from) {
+        info.thorns = true;
+        fx.audio.play(app.audio,listener,p,'turtle','reflect',{spell:'fortify',local:target===listener,serial});
+      }
       if (e.damage > 0) sound(hit,'contact',e.precision ? 'headshot' : spell);
       record(fx,{...info,type:'contact',from,p:hit,yaw,melee,blocked:!(e.damage>0)},strong ? .37 : melee ? .3 : .24);
     } else {
@@ -217,6 +227,10 @@ export function consumeFieldEvent(app, e, vision) {
     if (rec) rec.cast = {t:.39,dur:.39,kind:'bell_quake_impact'};
   }
   if (e.type === 'nightshedEssence' && (hidden || hero.dead || !visible(hero.x,hero.z))) return true;
+  if (e.type === 'shieldproc' && key === 'turtle') {
+    info.recipient = e.targetId;
+    if (spell === 'shell_guard') sound(p,'strike');
+  }
   if (e.type === 'summon' && spell === 'relief_column') {
     const squad = game.units.filter(u=>reliefScout(u,id) && visible(u.x,u.z));
     info.positions = squad.map(u=>ground(u.x,u.z));
@@ -278,7 +292,13 @@ export function syncFieldMagic(app, visible) {
   let used = 0;
   for (const cue of fx.queue) {
     const age = (game.time - cue.born) / cue.life;
-    if (age >= 1 || age < 0 || !visible(cue.p.x,cue.p.z)) continue;
+    if (age >= 1 || age < 0) continue;
+    if (cue.recipient != null) {
+      const unit = game.units.find(u=>u.id===cue.recipient);
+      if (!unit || unit.dead || hiddenByWeave(game,unit)) continue;
+      cue.p = f.floor(unit.x,unit.z,0);
+    }
+    if (!visible(cue.p.x,cue.p.z)) continue;
     fx.queue[used++] = cue;
     if (cue.type === 'release') drawRelease(f,cue.key,cue.p,cue.yaw,age);
     else if (cue.type === 'contact') drawContact(f,cue,age);
