@@ -1,3 +1,5 @@
+import { tickCombatTimer } from './combat-buffs.js';
+
 // Shared slot contract. Legacy leaders keep their original first ability.
 // Authored kits use six slots: Q W E R, then the secondary bar with Q and W.
 export const ABILITY_SLOT_COUNT = 6;
@@ -52,6 +54,8 @@ export function setAbilityCooldown(hero, slot, value) {
   hero.abilityCds[slot] = Math.max(0, value);
   if (slot === 0) hero.abilCd = hero.abilityCds[slot];
 }
-export function tickAbilityCooldowns(hero, dt) {
-  for (let slot = 0; slot < ABILITY_SLOT_COUNT; slot++) setAbilityCooldown(hero, slot, abilityCooldown(hero, slot) - dt);
+export function tickAbilityCooldowns(hero, dt, field = false) {
+  for (let slot = 0; slot < ABILITY_SLOT_COUNT; slot++) {
+    setAbilityCooldown(hero, slot, tickCombatTimer(abilityCooldown(hero, slot), dt, field));
+  }
 }

@@ -2,7 +2,7 @@
 // in the existing hero.spells or unit.spellBuffs snapshots. A hit callback
 // joins the same simultaneous volley as other spells in hero-spells.js.
 import { abilityValue as value, dodgeProtected } from './hero-abilities.js';
-import { applyUnitBuff } from './combat-buffs.js';
+import { applyUnitBuff, FIELD_TIME_EPSILON, tickCombatTimer } from './combat-buffs.js';
 import { recallBlock } from './wing-recall.js';
 import { moveBySpell } from './conquest-kits.js';
 import { simulationCoordinate } from './simulation-coordinate.js';
@@ -101,10 +101,10 @@ export function recordGuardHit(game, hero) {
 export function tickCaptainTraits(game, hero, dt, rank) {
   if (hero.def.legacyUpgrades) return tickVeteranTraits(game, hero, dt, rank);
   const state = hero.spells;
-  if (state.quillT) state.quillT = hero.dead ? 0 : Math.max(0, state.quillT - dt);
+  if (state.quillT) state.quillT = hero.dead ? 0 : tickCombatTimer(state.quillT, dt, true);
   if (state.chill) {
     for (const id of Object.keys(state.chill)) {
-      if (state.chill[id] <= game.time) delete state.chill[id];
+      if (state.chill[id] <= game.time + FIELD_TIME_EPSILON) delete state.chill[id];
     }
   }
   if (hero.dead) {
@@ -297,7 +297,7 @@ function seed(game, hero, e, dt, opponents, hit) {
     for (const target of opponents) if (inCircle(e, target)) hit(target, strike);
     areaCue(game, hero, e);
   }
-  e.rootT = Math.max(0, e.rootT - dt);
+  e.rootT = tickCombatTimer(e.rootT, dt, true);
   e.t -= dt;
 }
 

@@ -112,3 +112,32 @@ test('a pulse already in flight can finish marking before a later Faultline wave
   }
   assert.equal(stateHash(g), stateHash(loaded));
 });
+
+test('Nightshed assigns essence in command order and casts Fang without a distance requirement', () => {
+  for (const first of [0,2]) {
+    const g = arena('nightshed'), [h, ally, foe] = g.heroes;
+    h.spells.essence = 4;
+    ally.hp = 50;
+    spellAfterAttack(g, h, foe, 1);
+    foe.x = 34;
+    cast(g, first);
+    cast(g, 2 - first);
+    const spent = first === 0 ? 3 : 1;
+    assert.deepEqual(h.spells.effects.map(e => e.essenceSpent), [3,1]);
+    assert.equal(h.spells.essence, 0);
+    const loaded = restore(g);
+    for (const run of [g,loaded]) {
+      for (let i = 0; i < 129; i++) updateConquestSpells(run, SIM_DT);
+      const burst = run.events.find(e => e.type === 'fractureburst');
+      assert.equal(burst.venom, true);
+      assert.equal(burst.crossedBand, false);
+      const fang = run.events.find(e => e.type === 'spellhit' && e.slot === 0);
+      assert.equal(fang.damage, 48 + 65 + spent * 9);
+      const heal = 4 * (9 + 6 * (4 - spent));
+      assert.ok(Math.abs(run.heroes[1].hp - 50 - heal) < 1e-8);
+      assert.ok(Math.abs(foe.maxHp - run.heroes[2].hp - fang.damage - 4 * 9) < 1e-8);
+      assert.equal(run.hero.spells.effects.length, 0);
+    }
+    assert.equal(stateHash(loaded), stateHash(g));
+  }
+});

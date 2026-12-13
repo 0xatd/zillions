@@ -7,7 +7,7 @@ import { scatterShards, veteranAttack } from './veteran-spells.js';
 import { emitCast, emitSpellHit, healTarget, spellSource } from './spell-events.js';
 import { strideTarget, takeStride } from './conquest-kits.js';
 import { simulationCoordinate } from './simulation-coordinate.js';
-import { applyUnitBuff, unitBuffMod } from './combat-buffs.js';
+import { applyUnitBuff, FIELD_TIME_EPSILON, tickCombatTimer, unitBuffMod } from './combat-buffs.js';
 import { rivalCanEngage, unitSeat } from './castle-rival-combat.js';
 // Deterministic multi-slot spell runtime. Pending casts are plain data and
 // belong to the hero snapshot, never to renderer timers or DOM callbacks.
@@ -398,17 +398,19 @@ export function updateSpells(g,h,dt,impacts=null) {
   const s=spellState(h);
   if(!h.dead)s.mana=Math.min(h.def.mana||0,s.mana+(h.def.manaRegen||0)*dt);
   if (h.def.trait) tickCaptainTraits(g, h, dt, h.key === 'turtle' ? spellRank(h, 3) : 0);
-  s.helixCd=Math.max(0,(s.helixCd||0)-dt);
-  s.aimT=Math.max(0,(s.aimT||0)-dt);
+  const epsilon = g.conquest ? FIELD_TIME_EPSILON : 0;
+  s.helixCd = tickCombatTimer(s.helixCd || 0, dt, g.conquest);
+  s.aimT = tickCombatTimer(s.aimT || 0, dt, g.conquest);
   for(const [slot,charge] of Object.entries(s.charges||{})){
     const ab=heroAbility(h.def,Number(slot));if(!ab?.charges||charge.count>=ab.charges)continue;
     charge.t-=dt;
-    while(charge.t<=0&&charge.count<ab.charges){charge.count++;charge.t+=ab.recharge;}
+    while(charge.t<=epsilon&&charge.count<ab.charges){charge.count++;charge.t+=ab.recharge;}
     if(charge.count===ab.charges)charge.t=0;
   }
-  s.soulT=Math.max(0,s.soulT-dt);if(!s.soulT)s.soul=0;
+  s.soulT = tickCombatTimer(s.soulT, dt, g.conquest);
+  if (!s.soulT) s.soul = 0;
   if (s.fractures) {
-    for (const id of Object.keys(s.fractures)) if (s.fractures[id] <= g.time) {
+    for (const id of Object.keys(s.fractures)) if (s.fractures[id] <= g.time + epsilon) {
       delete s.fractures[id];
       if (s.fractureBands) delete s.fractureBands[id];
     }
@@ -429,13 +431,13 @@ export function updateSpells(g,h,dt,impacts=null) {
     if(e.kind==='taunt') {
       if(h.dead)continue;
       e.t-=activeDt;
-      if(e.t>0){for(const z of g.zombies)if(!z.dead&&e.targets.includes(z.id)){z.targetU=h;z.retarget=Math.max(z.retarget||0,.3);z.state=2;}keep.push(e);}
+      if(e.t>epsilon){for(const z of g.zombies)if(!z.dead&&e.targets.includes(z.id)){z.targetU=h;z.retarget=Math.max(z.retarget||0,.3);z.state=2;}keep.push(e);}
       else if (e.damage) slam(g, h, e, opponents, (target, strike) => hit(g, h, strike, target, impacts));
     } else if(e.kind==='curse') {
       const z=opponents.find(z=>z.id===e.targetId&&!z.dead);
       if(!z||(z.killCount||0)!==e.kills)continue;
       const duration=Math.min(activeDt,e.t);e.t-=duration;hit(g,h,{...e,damage:e.damage*duration},z,impacts);
-      if(e.t>0&&!z.dead)keep.push(e);
+      if(e.t>epsilon&&!z.dead)keep.push(e);
     } else if (e.kind === 'tide') {
       if (updateCoilTide(g, h, e, activeDt, opponents, impacts)) keep.push(e);
     } else if(e.kind==='wave') {
@@ -457,7 +459,7 @@ export function updateSpells(g,h,dt,impacts=null) {
       }
       if (e.key !== 'faultline') g.emit({ type:'brewzone', ...spellSource(h,e), x:e.x, z:e.z, r:e.radius,
         color:e.color||0xffb347, ...(recipients?.length ? { recipients } : {}) });
-      if(e.remaining>0)keep.push(e);
+      if(e.remaining>epsilon)keep.push(e);
       else if (e.endHeal) healCircle(g, h, { ...e, heal: e.endHeal, radius: e.endRadius });
     } else if(e.kind==='mend') {
       const recipients = healNearby(g, h, e, e.heal);
@@ -489,7 +491,7 @@ export function updateSpells(g,h,dt,impacts=null) {
         if(e.damage)hit(g,h,{...e,damage:e.damage*duration,stun:0},z,impacts);
       }
       const recipients = e.heal && healNearby(g, h, e, e.heal * duration);
-      if(e.t>0)keep.push(e);
+      if(e.t>epsilon)keep.push(e);
       g.emit({ type:'brewzone', ...spellSource(h,e), x:e.x, z:e.z, r:e.radius, color:e.color||0x8fd6ff,
         ...(recipients?.length ? { recipients } : {}) });
     } else if(e.kind==='zone') {
@@ -498,7 +500,7 @@ export function updateSpells(g,h,dt,impacts=null) {
         const damage=e.damage*duration,prior=zoneHits.get(z.id);
         if(!prior||prior.effect.damage<damage)zoneHits.set(z.id,{target:z,effect:{...e,damage}});
       }
-      if(e.t>0)keep.push(e);
+      if(e.t>epsilon)keep.push(e);
       g.emit({type:'brewzone',...spellSource(h,e),x:e.x,z:e.z,r:e.radius,color:e.color||0xffb347});
     } else if(e.kind==='blast') {
       if (e.key === 'kiln_heart') resolveKilnHeart(h, e);
