@@ -243,27 +243,28 @@ function firstFree(binds, id, prefer = PARK_KEYS) {
   return binds[id];
 }
 
-// WASD camera pan is optional because W and A are Ability II and attack-move.
-// Turning it on parks those two actions on free keys. Turning it off puts them back
-// when the player has not rebound them since.
+// Preserve each displaced command while WASD owns the camera. Use spare
+// punctuation only when every usual letter is already bound.
+const PAN_KEYS = [...PARK_KEYS, ',', '.', '[', ']'];
+
+function parkCameraKey(binds, parked, id, from) {
+  if (binds[id] !== from) return;
+  const to = firstFree(binds, id, PAN_KEYS);
+  if (to === from) return;
+  parked[id] = { from, to };
+  binds[id] = to;
+}
+
+// Turning pan off restores only keys the player has not rebound since.
 export function setWasdCamera(binds, feel, on) {
   const next = { ...defaultBinds(), ...(binds || {}) };
   const options = normalizeFeel(feel);
   const parked = { ...(options.parked || {}) };
   if (on) {
-    if (next.ability2 === 'w') {
-      const to = firstFree(next, 'ability2');
-      parked.ability2 = { from: 'w', to };
-      next.ability2 = to;
-    }
-    if (next.attack_move === 'a') {
-      const to = firstFree(next, 'attack_move');
-      parked.attack_move = { from: 'a', to };
-      next.attack_move = to;
-    }
-    if (next.hero_stop === 's') {
-      const to = firstFree(next, 'hero_stop'); parked.hero_stop = {from:'s',to}; next.hero_stop=to;
-    }
+    parkCameraKey(next, parked, 'ability2', 'w');
+    parkCameraKey(next, parked, 'attack_move', 'a');
+    parkCameraKey(next, parked, 'hero_stop', 's');
+    parkCameraKey(next, parked, 'build_alt', 'd');
     options.wasdCamera = true;
     options.parked = parked;
   } else {
@@ -461,10 +462,13 @@ function hydrate(force = false) {
   }
   _cache = normalizeBinds(requested);
   _feel = normalizeFeel(current ? migrateFeel(raw) : null);
-  // Existing WASD users predate Stop; keep S owned by camera pan on upgrade.
+  // The oldest WASD layouts predate Stop. Later ones parked W, A and S
+  // already, so move only the default second build option off D.
   if (_feel.wasdCamera && !raw?.binds?.hero_stop) {
     const migrated = setWasdCamera(_cache, _feel, true);
     _cache = migrated.binds; _feel = migrated.feel;
+  } else if (_feel.wasdCamera && !_feel.parked?.build_alt && _cache.build_alt === 'd') {
+    parkCameraKey(_cache, _feel.parked ||= {}, 'build_alt', 'd');
   }
 }
 

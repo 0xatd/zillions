@@ -1887,7 +1887,7 @@ export class UI {
       <label class="setrow"><span>WASD camera</span><input type="checkbox" id="set-wasd-camera" ${feel.wasdCamera ? 'checked' : ''}></label>
       <div class="setrow"><span>Screen shake</span><div class="modeseg" id="set-screen-shake" role="radiogroup" aria-label="Screen shake">${shakeButton('off', 'Off')}${shakeButton('low', 'Low')}${shakeButton('full', 'Full')}</div></div>
       <p class="bindgroupdesc">Low is the default: a short, light jolt. Full is stronger. Off removes camera shake. This choice stays on this computer and does not change the battle. Reduced motion in the operating system also removes shake.</p>
-      <p class="bindgroupdesc">WASD camera pan moves Ability II and attack-move off W and A. Arrow keys keep panning either way. Space centers on your hero.</p>
+      <p class="bindgroupdesc">WASD pans the camera and moves Ability II, attack-move, Stop and the second build option to free keys. Arrow keys always pan. Space centers on your hero.</p>
       <h3>Conquest controller</h3>
       <p class="bindgroupdesc">Move with the left stick. Push fully to sprint at full health. Click it to dodge. Aim with the right stick and click it to chase a visible enemy or hold if none is in reach. View centers the camera.</p>
       <p class="bindgroupdesc">LB, RB, LT and RT follow the ability bar from left to right. Hold to aim, release to cast, or press B to cancel. Self casts fire on press. X opens upgrades and Y opens calls. Use the D-pad and A to choose.</p>

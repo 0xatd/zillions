@@ -131,7 +131,13 @@ test('new Conquest shortcuts yield when a saved WASD layout has used every spare
       assert.equal(actionFor(binds, 's', 'battle'), null);
       assert.equal(actionFor(binds, 'o', 'battle'), 'workers_expand');
       assert.deepEqual(allConflicts(binds), []);
-      for (const [id, key] of Object.entries(saved)) assert.equal(binds[id], key, id);
+      assert.notEqual(binds.build_alt, 'd');
+      assert.equal(actionFor(binds, 'd', 'battle'), null);
+      for (const [id, key] of Object.entries(saved)) {
+        if (id !== 'build_alt') assert.equal(binds[id], key, id);
+      }
+      assert.equal(setWasdCamera(binds, loadFeel(), false).binds.build_alt, 'd');
+      saveFeel(loadFeel());
       saveBinds(binds);
     }
   } finally { setKeybindBackend(null); }
@@ -144,6 +150,13 @@ test('WASD camera pan is optional and still leaves one owner per key', () => {
   assert.notEqual(on.binds.ability2, 'w');
   assert.notEqual(on.binds.attack_move, 'a');
   assert.notEqual(on.binds.hero_stop, 's');
+  assert.ok(on.binds.build_alt);
+  assert.notEqual(on.binds.build_alt, 'd');
+  for (const [key, axis] of [['d', 'right'], ['s', 'down']]) {
+    assert.equal(cameraAxisHeld(on.binds, new Set([key]), axis, {
+      wasdCamera: true, actionFor, isHeld, cameraAction: 'camera_' + axis,
+    }), true);
+  }
   assert.equal(cameraAxisHeld(on.binds, new Set(['w']), 'up', {
     wasdCamera: true, actionFor, isHeld, cameraAction: 'camera_up',
   }), true);
@@ -157,9 +170,20 @@ test('WASD camera pan is optional and still leaves one owner per key', () => {
   assert.equal(off.binds.ability4, 'r');
   assert.equal(off.binds.attack_move, 'a');
   assert.equal(off.binds.hero_stop, 's');
+  assert.equal(off.binds.build_alt, 'd');
   assert.equal(cameraAxisHeld(off.binds, new Set(['w']), 'up', {
     wasdCamera: false, actionFor, isHeld, cameraAction: 'camera_up',
   }), false);
+});
+
+test('switching camera modes preserves a customized second build key', () => {
+  const old = { ...defaultBinds(), build_alt: 'i' };
+  const on = setWasdCamera(old, {}, true);
+  assert.equal(on.binds.build_alt, 'i');
+  assert.equal(setWasdCamera(on.binds, on.feel, false).binds.build_alt, 'i');
+  const fresh = setWasdCamera(defaultBinds(), {}, true);
+  const rebound = { ...fresh.binds, build_alt: ',' };
+  assert.equal(setWasdCamera(rebound, fresh.feel, false).binds.build_alt, ',');
 });
 
 test('an old key scheme does not come back and steal W from ability II', () => {
