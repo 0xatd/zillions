@@ -606,6 +606,10 @@ Long Siege. `src/title-siege.js` owns the launcher and parses invites locally.
   solo practice mode in `src/hero-practice.js` starts at level four.
   `src/hero-combos.js` checks the player's own actions against game events.
   Practice never issues a ticket, persists results or joins a room.
+  The title's Guided match uses the regular Casual solo rules and records.
+  `src/guided-start.js` waits locally for an opening command. The paired
+  march uses the normal post and ally call callbacks at frame zero.
+  Run `node scripts/conquest-guide-browser.mjs` for both entry paths.
 - `src/briarford.js` orders peers by
   room seat before start. `src/conquest.js` owns the fixed pairs, home camps,
   neutral guards, team capture clocks, reinforcements and ally calls.

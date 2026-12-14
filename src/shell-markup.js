@@ -190,6 +190,7 @@ export function shellMarkup() {
             <button type="button" id="a-conquest">Play Conquest</button>
             <button type="button" id="a-teams" aria-haspopup="dialog"><span>Solo teams</span><span class="team-mini"></span></button>
           </div>
+          <button type="button" id="a-guided">Guided match <span>Casual · Solo</span></button>
           <div class="title-team" id="a-siege-actions" hidden>
             <button type="button" id="a-solo">Solo siege</button>
             <button type="button" id="a-bots">Team battle</button>

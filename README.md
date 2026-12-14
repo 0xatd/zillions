@@ -8,7 +8,13 @@ Pick a hero and choose **Play Conquest**. Two heroes share each Keep.
 The computer fills empty seats. Everyone starts at level one with the same
 resources. No account or campaign progress is required.
 
-For a guided start, open **Hall of Heroes** from the title or choose the
+**Guided match** starts a solo game on Casual. The clock waits for your
+first order. Choose **Go with** your ally to march to South Ford together.
+You can also pick your own route or press **Start now**. The match counts
+toward local records and uses the usual replay rules. Your difficulty for
+**Play Conquest** stays selected.
+
+To learn a specific hero, open **Hall of Heroes** from the title or choose the
 large portrait next to the hero selector. The twenty captains are grouped
 by Frontline, Skirmish, Ranged, Magic and Support. Pick a portrait to
 read the story, see how to fight as that hero or against them, and try

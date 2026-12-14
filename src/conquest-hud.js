@@ -1,3 +1,4 @@
+import { openingTip } from './guided-start.js';
 import { allyCard } from './ally-card.js';
 import { createRecap } from './recap-hud.js';
 import { outpostMenu } from './outpost-menu.js';
@@ -184,6 +185,10 @@ function mount(ui, posts) {
       return;
     }
     if (document.querySelector('dialog[open]')) return;
+    if (ui.guide?.waiting && !calling && !focused() && !upgradeFocus()) {
+      if (pressed('cancel')) return ui.guide.dismiss();
+      if (pressed('accept')) return ui.guide.march();
+    }
     if (pressed('cancel')) {
       if (closeUpgrade()) return;
       cancel();
@@ -330,6 +335,7 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
   const spring = near < 6 && atSpring(game, hero, seat, nearest);
   const buildHere = near < 6 && nearest.owner === team && securePost(nearest)
     && !nearest.outpost && !ownOutpost(game,seat);
+  const guide = ui.guide?.game === game && !ui.guide.waiting && openingTip(game);
   const note = calling() ? 'Choose Defend, Siege or a post. Repeat an ally’s call to agree.'
     : !controlling ? 'A post sends troops every ' + WAVE_SECONDS + 's. The last Keep standing wins.'
     : !canOrder ? 'Destroy the enemy Keep to win.'
@@ -356,6 +362,7 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
     : near < 6 && nearest.contested ? 'Clear rival heroes from the circle to capture.'
     : near < 6 && nearest.guards ? 'Defeat the guards to unlock the banner.'
     : near < 6 && nearest.owner !== team ? 'Stay inside the ring for five seconds.'
+    : guide ? guide
     : buildHere ? 'Open Outposts to build a Ranger camp or Spring here.'
     : banners === 3 ? 'Lead your waves to the enemy Keep. Siege sends you in.'
     : banners === 2 ? 'Choose Siege to push with your waves, or take the last post.'

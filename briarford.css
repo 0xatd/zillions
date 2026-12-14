@@ -572,3 +572,44 @@ body:has(#game[data-order=aim]) #lock-cursor.on {
 @media(max-width:1040px),(max-height:600px) {
   #banners #ally-card {display:none}
 }
+
+/* The optional guided match has its own Casual launch. The gold action
+   always uses the difficulty shown in the picker. */
+#screen-account #a-guided {
+  background:#122527; color:#fbe5b9; border-color:#786746;
+  min-height:37px; font-size:16px; display:flex; align-items:center;
+  justify-content:space-between; padding:4px 14px;
+}
+#screen-account #a-guided span {font-size:14px;color:#a8d6ce}
+#screen-account #a-guided span::after {content:"  ›";color:#e6c27d}
+#guided-start {
+  position:absolute; z-index:12; pointer-events:auto; top:42%; right:6%;
+  transform:translateY(-50%); max-width:calc(100% - 28px); width:308px;
+  border:1px solid #9a8352; border-top:2px solid #eacb8f;
+  box-sizing:border-box; padding:18px; color:#ffebc1;
+  background:linear-gradient(120deg,#112f34f7,#08151bf7);
+  box-shadow:0 0 0 4px #07111980,0 12px 32px #050e166b;
+  font:14px/1.45 system-ui,sans-serif;
+}
+#ui:has(#overlay:not(.hidden)) #guided-start {display:none}
+#guided-start .guided-status {font:650 15px/1.2 var(--font-display);color:#a6dfd0}
+#guided-start h2 {font:26px/1.1 Georgia,serif; margin:10px 0}
+#guided-start p {margin:0 0 16px;color:#d4e4e4}
+#guided-start div:last-child {display:flex; gap:8px}
+#guided-start button {
+  color:#f6e2bf; min-height:41px; flex:1; font:700 16px/1.1 var(--font-display);
+  background:#12343d; border:1px solid #507a79; border-radius:3px; cursor:pointer;
+}
+#guided-start .march {color:#2c1b09;background:linear-gradient(#ffe3a7,#d1a45f);border-color:#ffe8a6;flex:1.25}
+#guided-start button:is(:hover,:focus-visible) {filter:brightness(1.18)}
+@media(max-width:840px) {
+  #guided-start {right:50%;transform:translate(50%,-50%);padding:14px}
+}
+@media(max-height:600px) {
+  #screen-account #a-guided {min-height:30px}
+  #ui:has(#guided-start) #banners:not(.requesting) > small {display:none}
+  #guided-start {padding:8px 12px;top:47%;right:50%;transform:translate(50%,-50%);width:380px}
+  #guided-start h2 {font-size:19px;margin:4px 0}
+  #guided-start p {font-size:12px;line-height:1.2;margin-bottom:6px}
+  #guided-start button {min-height:34px}
+}

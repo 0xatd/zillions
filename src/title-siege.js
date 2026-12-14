@@ -64,7 +64,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
     q('#a-front').setAttribute('aria-pressed', String(!classic));
     q('#a-classic').setAttribute('aria-pressed', String(classic));
     q('#a-siege-actions').hidden = q('#a-host').hidden = !classic;
-    q('#a-conquest').hidden = q('#a-friends').hidden = classic;
+    q('#a-conquest').hidden = q('#a-guided').hidden = q('#a-friends').hidden = classic;
     q('#a-format').textContent = classic ? 'THE LONG SIEGE  /  1–4 PLAYERS' : '2 VS 2  /  ~5 MIN  /  BOT FILL';
     q('#a-siege-title').textContent = classic ? 'Iron Rain' : 'Briarford';
     q('#a-objective').textContent = classic
@@ -118,6 +118,12 @@ export function bindSiegeTitle(ui, roster, portraits) {
       localLineup:fromRooms ? fieldTeam([{k:ui.selectedHero}], ui.selectedDiff) : teams.lineup(hero.value, ui.selectedDiff)});
   }
   q('#a-conquest').onclick = () => conquest('local');
+  q('#a-guided').onclick = () => {
+    if (!open()) return;
+    ui.preselectHero(hero.value);
+    ui.cb.onCustomPlay?.({ level:CONQUEST_ID, mode:'campaign', guided:true,
+      localLineup:teams.lineup(hero.value,'casual') });
+  };
   q('#a-friends').onclick = () => conquest('link');
   q('#a-daily').onclick = () => ui.cb.onDailyOpen?.();
   q('#a-play').onclick = () => {

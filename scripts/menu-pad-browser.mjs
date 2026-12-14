@@ -72,6 +72,7 @@ try {
   assert.equal(await ally(),original,'cancel leaves the original lineup in place');
   await edges(B);
   console.log('Hall, nested battle film, portrait rows, ally choice and cancel passed.');
+  assert.equal((await edges(down))[1], 'a-guided');
   assert.equal((await edges(down,down,A))[1], 'a-link');
   assert.equal((await edges(down,down))[1], 'a-public');
   await edges(B);

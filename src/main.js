@@ -13,7 +13,8 @@ import { relayChat } from './player-comfort.js';
 import { fieldSwing, showStride } from './field-combat-art.js';
 import { clearFieldMagic, seekFieldMagic, consumeFieldEvent, syncFieldMagic } from './field-magic.js';
 import { syncFieldZones, clearFieldZones } from './field-zones.js';
-import { preparePractice, mountPractice } from './hero-practice.js';
+import { guidedStart } from './guided-start.js';
+import { preparePractice, mountPractice, startsPractice } from './hero-practice.js';
 import { HeroRoute } from './hero-route.js';
 import { markRoute } from './route-markers.js';
 import { orderPulse, orderSigil, silhouetteDistance } from './order-feedback.js';
@@ -1540,6 +1541,8 @@ class App {
   async startGame(difficulty, heroKey, mp = null, snap = null, localLineup = null, practice = false) {
     this._practice?.dispose();
     this._practice = null;
+    this.ui.guide?.dismiss();
+    this.ui.guide = null;
     // A delayed asset request can settle after the guest has already
     // started a newer recovery. Only the owner of the window buffer may
     // mount the battlefield or clear that attempt's loading indicator.
@@ -3221,6 +3224,8 @@ class App {
   }
 
   _leaveSoloMatch(destination = 'characters') {
+    this.ui.guide?.dismiss();
+    this.ui.guide = null;
     this._practice?.dispose();
     this._practice = null;
     this._soloSession = null;
@@ -3371,6 +3376,7 @@ class App {
     if (this.mpRole === 'spectator') return;
     if (this.game.conquest && cmd.p === this.myPlayer) {
       this._practice?.command(cmd);
+      if (this.ui.guide?.waiting && startsPractice(cmd)) this.ui.guide.dismiss();
       const hud = this.ui.banners;
       if (hud?.returnPlan && (cmd.t === 'hhalt' || cmd.t === 'horder'
           || (!this.myHero()?.dead && (cmd.t === 'cast' || cmd.t === 'dodge' || (cmd.t === 'hdir' && (cmd.x || cmd.z)))))) {
@@ -7591,16 +7597,23 @@ class App {
   playArcadeMap(map) {
     if (!map || this._startLock) return;
     const practice = map.practice === true;
-    if (practice && (this.game || this.mpRole || this.netMode || this.lobby?.game ||
+    const guided = map.guided === true && !practice;
+    if ((practice || guided) && (this.game || this.mpRole || this.netMode || this.lobby?.game ||
         this._shareLobby || !levelById(map.level)?.conquest))
-      return this.ui.showBanner('Leave the current room before starting practice.', 'info', 3000);
+      return this.ui.showBanner(guided ? 'Leave the room to start a guided match.' : 'Leave the current room before starting practice.', 'info', 3000);
     this._worldEncounter = null;
     this.ui._localHostSetup = false;
     this.ui._customBattle = true;
     this.ui.selectedMode = map.mode || 'campaign';
     this.ui.selectedLevel = Number(map.level) || 1;
-    const difficulty = practice ? 'casual' : this.ui.selectedDiff || 'normal';
-    return this._launchPrepared(difficulty, this.ui.selectedHero, this.ui.selectedMode, false, map.localLineup, practice);
+    const difficulty = practice || guided ? 'casual' : this.ui.selectedDiff || 'normal';
+    const launch = this._launchPrepared(difficulty, this.ui.selectedHero, this.ui.selectedMode, false, map.localLineup, practice);
+    if (!guided) return launch;
+    return launch.then(() => {
+      if (this.game?.conquest && !this.game.steps && !this.netMode && !this.replay) {
+        this.ui.guide = guidedStart(this);
+      }
+    });
   }
 
   async createCustomGame({ name, mapId, mode, mapName, difficulty, maxPlayers, visibility = 'public' } = {}) {
@@ -14288,7 +14301,7 @@ class App {
           this._advanceNetSim();
           simTicks = Math.max(0, this.simFrame - before);
         } else {
-          if (this._practice?.waiting) this.acc = 0;
+          if (this._practice?.waiting || this.ui.guide?.waiting) this.acc = 0;
           else this.acc += dt * this.speed;
           let steps = 0;
           while (this.acc >= SIM_DT && steps < 10) {

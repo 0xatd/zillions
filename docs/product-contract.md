@@ -23,6 +23,12 @@ Only fresh solo Trials use chamber waves without background hive streams.
 
 ### Briarford field rules
 
+Guided match lets a solo player read the field before the first tick. They
+can march to South Ford with the selected ally or choose their own route.
+The first two minutes use short tips for construction and the next push.
+The battle uses Casual rules and counts in local history. Play Conquest
+and invite setup keep the selected difficulty.
+
 Each captain can place one free building on a secure post. A Ranger camp adds
 one scout to each new wave from that post. A Spring restores 3% of maximum HP
 and mana per second to friendly heroes in its ring, beginning after three
