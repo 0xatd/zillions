@@ -12966,8 +12966,8 @@ class App {
 
   _dodge() {
     if (!this.game || this._canFoundHere() || this.paused || this.game.over || !this.ui.overlayHidden()) return;
-    const dir = this.lastDir || { x:0, z:0 };
-    this.issue({ t:'dodge', p:this.myPlayer, x:dir.x, z:dir.z });
+    const dir = this.lastDir || { x: 0, z: 0 };
+    this.issue({ t: 'dodge', p: this.myPlayer, x: dir.x, z: dir.z });
   }
 
   _toggleCameraLock() {

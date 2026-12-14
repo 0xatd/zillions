@@ -96,7 +96,8 @@ try {
     assert.equal(await page.evaluate(()=>__app.game.inputLog),null);
     assert.equal(await page.evaluate(()=>__app.game.rngSeed),seed);
     if (process.env.QA_OUTPUT) await page.screenshot({path:process.env.QA_OUTPUT+'/'+key+'-'+width+'.png'});
-    await press('#hero-roll');
+    if (touch) await press('#hero-roll');
+    else await page.keyboard.press('v');
     await tick(2);
     assert.equal(await page.isDisabled('#hero-roll'),true);
     await tick(10);
