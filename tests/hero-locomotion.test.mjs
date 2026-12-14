@@ -5,6 +5,30 @@ import { advanceAttackPose, advanceHeroLocomotion, applyHeroLegPose } from '../s
 const hero = (x = 0, facing = 0, moving = true) => ({ x, z: 0, facing, moving, def: { speed: 4 } });
 const dt = 1 / 60;
 
+test('fractional simulation time animates grips between ticks without predicting a release', () => {
+  const unit = Object.freeze({attack:Object.freeze({duration:.24,t:.14})});
+  const draw = advanceAttackPose(null,unit,dt);
+  const half = advanceAttackPose(draw,unit,dt,dt);
+  const next = advanceAttackPose(half,{attack:{duration:.24,t:.14-2*dt}},dt);
+  assert.ok(Math.abs(half.charge-(draw.charge+next.charge)/2)<1e-9);
+  assert.deepEqual(advanceAttackPose(half,unit,0,dt),half);
+  const end = advanceAttackPose(half,{attack:{duration:.24,t:.004}},dt,dt);
+  assert.ok(end.charge>half.charge && end.charge<1);
+  const cancel = advanceAttackPose(end,{},dt,dt);
+  assert.equal(cancel.charge,end.charge);
+  assert.equal(cancel.recovery,0);
+  assert.ok(cancel.attackWeight<1);
+  const released = Object.freeze({attackRecovery:.16});
+  const follow = advanceAttackPose(null,released,dt);
+  for(const hz of [60,90,120,144]) {
+    const at = 1/hz;
+    const landing = advanceAttackPose(follow,released,at,at);
+    assert.ok(Math.abs(landing.recovery-(.16-at)/.24)<1e-9);
+    assert.deepEqual(advanceAttackPose(landing,released,0,at),landing);
+    assert.deepEqual(advanceAttackPose(landing,{},at,at),advanceAttackPose(landing,{},at));
+  }
+});
+
 test('changing orders lowers an unfinished draw without advancing it to release', () => {
   const draw = Object.freeze({ attack:{ duration:.25, t:.10 } });
   const move = Object.freeze({ attack:null, attackRecovery:0 });
