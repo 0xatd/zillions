@@ -63,6 +63,7 @@ test('a recovering captain answers a human call once out of critical health', ()
 
 function postFight({ seat = 2, key = 'tynor', difficulty = 'normal', bothBots = false } = {}) {
   const roster = ['scott', 'alexander', 'sniper', 'turtle'];
+  if (roster.includes(key)) roster[roster.indexOf(key)] = roster[seat];
   roster[seat] = { k:key, computer:difficulty };
   if (bothBots) roster[seat ^ 1] = { k:roster[seat ^ 1], computer:difficulty };
   const g = start(roster, difficulty);
@@ -335,4 +336,87 @@ test('an interception tolerates a sidestep and ends when the threat pulls away',
   Object.assign(rival, { x:keep.cx - 12, z:keep.cz });
   commandLaneComputer(g, 1);
   assert.equal(bot.raidSeat, 2, 'stay on the Keep once in striking distance');
+});
+
+test('a captain waits for an imminent wave but answers a Siege call immediately', () => {
+  for (const call of [false, true]) {
+    const { g, bot, post } = postFight({ seat:1, key:'sven' });
+    Object.assign(bot, { x:post.x, z:post.z });
+    post.waveT = 2;
+    commandLaneComputer(g, 1);
+    assert.equal(bot.orderKind, 'hold');
+    if (call) {
+      g.exec({ t:'callKeep', p:0, attack:true });
+      commandLaneComputer(g, 1);
+      assert.equal(g.conquest.pings[0].ack, true);
+      assert.equal(g.conquest.reinforcements[0], 0);
+    } else {
+      for (let tick = 0; tick < 62; tick++) g.update(SIM_DT);
+      assert.ok(g.conquest.reinforcements[0] >= 2);
+    }
+    assert.equal(bot.raidSeat, 2);
+  }
+});
+
+test('an isolated captain fights the visible blocker until an escort arrives', () => {
+  for (const seat of [1, 3]) {
+    const { g, bot, rival } = postFight({ seat, key:'sven' });
+    const foe = seat < 2 ? 2 : 0, keep = g.hqFor(foe), forward = seat < 2 ? 1 : -1;
+    Object.assign(bot, { x:keep.cx - 19 * forward, z:keep.cz });
+    Object.assign(rival, { x:keep.cx - 13 * forward, z:keep.cz });
+    commandLaneComputer(g, seat);
+    assert.equal(bot.raidSeat, null);
+    assert.equal(bot.orderKind, 'attack');
+    assert.ok(Math.abs(bot.orderX - keep.cx) < 8);
+    rival.weaveT = 2;
+    commandLaneComputer(g, seat);
+    assert.equal(bot.raidSeat, foe, 'never wait on a hidden enemy');
+    rival.weaveT = 0;
+    Object.assign(g.heroes[seat ^ 1], { x:bot.x + forward, z:keep.cz });
+    commandLaneComputer(g, seat);
+    assert.equal(bot.raidSeat, foe);
+  }
+});
+
+test('a viable ally finishes the crossing with a human even after the Siege call expires', () => {
+  const { g, bot } = postFight({ seat:1, key:'turtle' });
+  const keep = g.hqFor(2);
+  for (const p of g.conquest.sites) p.owner = 1;
+  for (const opponent of g.heroes.slice(2)) Object.assign(opponent, { x:40, z:23.5 });
+  Object.assign(bot, { x:19, z:keep.cz });
+  g.exec({ t:'horder', p:0, k:'attack', rival:2 });
+  g.exec({ t:'callKeep', p:0, attack:true });
+  commandLaneComputer(g, 1);
+  assert.equal(g.conquest.pings[0].ack, true);
+  assert.equal(bot.raidSeat, 2);
+  for (let tick = 0; tick < 450; tick++) g.update(SIM_DT);
+  assert.equal(g.conquest.pings[0], null);
+  assert.equal(bot.raidSeat, 2);
+  assert.ok(bot.attackSerial > 0 && keep.hp < keep.maxHp, 'reach and strike the Keep');
+  g.exec({ t:'callKeep', p:0, attack:false });
+  commandLaneComputer(g, 1);
+  assert.equal(bot.raidSeat, null, 'a recall always wins');
+});
+
+test('losing one post does not pull an attacker off a nearly fallen Keep', () => {
+  const { g, bot, post } = postFight({ seat:3, key:'sven' });
+  const keep = g.hqFor(0);
+  keep.hp = keep.maxHp * .1;
+  Object.assign(bot, { x:keep.cx + 4, z:keep.cz });
+  post.owner = 0;
+  g.exec({ t:'horder', p:3, k:'attack', rival:0 });
+  commandLaneComputer(g, 3);
+  assert.equal(bot.raidSeat, 0);
+});
+
+test('Corvin resumes a committed raid after a Raven Step through the front line', () => {
+  const { g, bot, rival } = postFight({ seat:2, key:'corvin' });
+  const keep = g.hqFor(0);
+  Object.assign(bot, { x:28, z:keep.cz });
+  Object.assign(rival, { x:22, z:keep.cz });
+  Object.assign(g.heroes[1], { x:20, z:keep.cz });
+  g.exec({ t:'horder', p:2, k:'attack', rival:0 });
+  commandLaneComputer(g, 2);
+  assert.equal(bot.x, 22);
+  assert.equal(bot.raidSeat, 0);
 });

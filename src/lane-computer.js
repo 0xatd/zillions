@@ -1,4 +1,6 @@
-import { gateResponse, holdPost, postApproach, postRisk, rescueTarget } from './conquest-tactics.js';
+import {
+  finishSiege, gateResponse, holdPost, nextCapture, postApproach, rescueTarget, stageSiege,
+} from './conquest-tactics.js';
 import { planOutpost } from './outposts.js';
 import { atHomeKeep, KEEP_RADIUS } from './conquest.js';
 import { fieldOrderBlock, FIELD_COST } from './field-orders.js';
@@ -195,6 +197,9 @@ function commandConquestComputer(game, seat) {
   const withdraw = difficulty === 'brutal' ? .18 : difficulty === 'casual' ? .48 : .23;
   const fleeing = (retreat && distance(hero, cover) > 1.5) ||
     (pressure && hero.hp < hero.maxHp * withdraw && distance(hero, cover) > 9);
+  // A stride can clear the march. Remember a committed raid for this
+  // decision so it resumes after the step instead of staging all over again.
+  const advancing = hero.raidSeat === rival;
   castInLane(game, hero, difficulty, allies, nearby, order, fleeing ? cover : null);
   if (hero.spells?.effects.some(e => e.channel)) return;
   const approach = (point, k = 'attack') => {
@@ -227,13 +232,19 @@ function commandConquestComputer(game, seat) {
     approach(homeThreat ? cover : gate);
     return;
   }
+  const siege = () => {
+    if (hero.raidSeat !== rival) order({ t:'horder', k:'attack', rival });
+    if (hero.raidSeat !== rival) approach({ x:keep.cx + (side ? 7 : -7), z:keep.cz });
+  };
   if (called) {
     if (ping.site === -1) approach(cover);
-    else if (ping.site === -2) {
-      if (hero.raidSeat !== rival) order({ t: 'horder', k: 'attack', rival });
-      if (hero.raidSeat !== rival) approach({ x: keep.cx + (side ? 7 : -7), z: keep.cz });
-    } else approach(posts[ping.site], postApproach(hero, posts[ping.site], difficulty));
+    else if (ping.site === -2) siege();
+    else approach(posts[ping.site], postApproach(hero, posts[ping.site], difficulty));
     ping.ack = true;
+    return;
+  }
+  if (advancing && (!homeThreat || home.hp > home.maxHp * .3) && finishSiege(game, seat, keep)) {
+    siege();
     return;
   }
   const held = posts.filter(post => post.owner === side).length;
@@ -249,9 +260,7 @@ function commandConquestComputer(game, seat) {
     return;
   }
 
-  const sieging = hero.raidSeat === rival && (keep.hp < keep.maxHp * .15 ||
-    Math.hypot(hero.x - keep.cx, hero.z - keep.cz) <= game.heroRange(hero) + keep.size / 2);
-  const threat = !sieging && rescueTarget(game, seat, foes);
+  const threat = rescueTarget(game, seat, foes, advancing ? keep : null);
   if (threat) {
     if (hero.orderId !== threat.id && hero.attack?.id !== threat.id) {
       order({ t:'horder', k:'attack', x:threat.x, z:threat.z, id:threat.id });
@@ -259,29 +268,12 @@ function commandConquestComputer(game, seat) {
     return;
   }
 
-  // Divide duties between the centre and the outside path. A partner can
-  // finish an interrupted claim. Re-enter a lost lane before the next wave.
-  const open = posts.filter(post => post.owner !== side);
-  const flank = side ? 2 : 1;
-  const preferred = posts[seat % 2 ? flank : 0];
-  // When pushed off every post, look for an undefended route back into
-  // the fight. Score only enemies inside allied vision, never hidden units.
-  // A computer pair can divide open posts. A human's private destination
-  // never directs a bot. Their explicit call above always takes priority.
-  const partner = difficulty === 'brutal' && game.computerSeats[seat ^ 1] && game.heroes[seat ^ 1];
-  const duplicate = post => partner && !partner.dead && partner.orderX === post.x && partner.orderZ === post.z;
-  const risk = post => postRisk(hero, post, foes) + (duplicate(post) ? 18 : 0);
-  const nearest = open.sort((a, b) => risk(a) - risk(b))[0];
-  // With two posts, a Brutal pair cuts off the last source of hostile
-  // reinforcements before committing both heroes to the Keep.
-  if (held < 2 || (held === 2 && (seat % 2 || difficulty === 'brutal'))) {
-    const current = open.find(post => distance(hero, post) <= post.radius);
-    const cutOff = !held && posts.every(post => post.owner !== null);
-    const redirect = cutOff || preferred.owner === side || duplicate(preferred);
-    const post = current || (redirect ? nearest : preferred);
+  const post = nextCapture(game, seat, foes, held);
+  if (post) {
     approach(post, postApproach(hero, post, difficulty));
     return;
   }
-  if (hero.raidSeat !== rival) order({ t: 'horder', k: 'attack', rival });
-  if (hero.raidSeat !== rival) approach({ x: keep.cx + (side ? 7 : -7), z: keep.cz });
+  const stage = !advancing && stageSiege(game, seat, keep, allies, foes);
+  if (stage) approach(stage);
+  else siege();
 }

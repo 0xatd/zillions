@@ -2,6 +2,8 @@ import { CAPTURE_SECONDS } from './conquest.js';
 import { atSpring, securePost } from './outposts.js';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const toKeep = (u, keep) => Math.hypot(u.x - keep.cx, u.z - keep.cz);
+const vulnerable = keep => keep.hp < keep.maxHp * .15;
 
 // Occupation matters more than a fresh assignment. Leaving on the last
 // tick loses the whole capture, and a contested post stops both clocks.
@@ -36,7 +38,7 @@ export function postApproach(hero, post, difficulty) {
 
 // Decide from what the team has seen. A scout can reveal danger on
 // either the approach road or the ring, even before the hero gets there.
-export function postRisk(hero, post, foes) {
+function postRisk(hero, post, foes) {
   return distance(hero, post) + 12 * foes.filter(enemy => distance(enemy, post) < 10).length;
 }
 
@@ -67,7 +69,10 @@ export function gateResponse(game, seat, foes, cover, held, threatened) {
       if (closer < 0 || (closer === 0 && seat % 2)) return defend;
     }
     const bend = post => ({ x, z:post.z + Math.sign(home.cz - post.z) * 4 });
-    const risk = post => postRisk(hero, post, foes) + 5 * foes.filter(enemy => distance(enemy, bend(post)) < 12).length;
+    const risk = post => {
+      const corner = bend(post);
+      return postRisk(hero, post, foes) + 5 * foes.filter(enemy => distance(enemy, corner) < 12).length;
+    };
     const [, north, south] = posts;
     return { point:bend(risk(north) <= risk(south) ? north : south), kind:'move' };
   }
@@ -77,8 +82,9 @@ export function gateResponse(game, seat, foes, cover, held, threatened) {
 // A wounded partner can draw a nearby captain into a skirmish without
 // sending a ping. Limit pursuit to the fight around that partner. A
 // concealed ally should not give away their position by attracting help.
-export function rescueTarget(game, seat, foes) {
+export function rescueTarget(game, seat, foes, siege) {
   const hero = game.heroes[seat], partner = game.heroes[seat ^ 1];
+  if (siege && (vulnerable(siege) || toKeep(hero, siege) <= game.heroRange(hero) + siege.size / 2)) return;
   if (game.computerSeats[seat] === 'casual' || hero.hp < hero.maxHp * .45 ||
       partner.dead || partner.weaveT > 0 || partner.hp >= partner.maxHp * .65 ||
       distance(hero, partner) > 15) return;
@@ -87,4 +93,52 @@ export function rescueTarget(game, seat, foes) {
   if (engaged) return engaged;
   return foes.filter(u => u.hero && distance(u, partner) < 7 && distance(u, hero) < 15)
     .sort((a, b) => distance(a, partner) - distance(b, partner) || a.id - b.id)[0];
+}
+
+// Brutal cuts off the last enemy wave before committing both captains.
+// Normal sends one hero ahead with two sites and one to secure the last.
+export function nextCapture(game, seat, foes, held) {
+  const side = seat >> 1, hero = game.heroes[seat], difficulty = game.computerSeats[seat];
+  if (held > 2 || (held === 2 && seat % 2 === 0 && difficulty !== 'brutal')) return;
+  const posts = game.conquest.sites;
+  const open = posts.filter(post => post.owner !== side);
+  const current = open.find(post => distance(hero, post) <= post.radius);
+  if (current) return current;
+  // Share bot assignments, never the other player's private destination.
+  const partner = difficulty === 'brutal' && game.computerSeats[seat ^ 1] && game.heroes[seat ^ 1];
+  const duplicate = post => partner && !partner.dead && partner.orderX === post.x && partner.orderZ === post.z;
+  const preferred = posts[seat % 2 ? (side ? 2 : 1) : 0];
+  const cutOff = !held && posts.every(post => post.owner !== null);
+  if (!cutOff && preferred.owner !== side && !duplicate(preferred)) return preferred;
+  const risk = post => postRisk(hero, post, foes) + (duplicate(post) ? 18 : 0);
+  return open.sort((a, b) => risk(a) - risk(b))[0];
+}
+
+// A Siege call can expire during the crossing. Don't turn around at
+// the enemy gate if the human is there or the Keep is about to fall.
+export function finishSiege(game, seat, keep) {
+  const hero = game.heroes[seat], partner = game.heroes[seat ^ 1];
+  if (toKeep(hero, keep) > 21) return false;
+  if (vulnerable(keep)) return true;
+  return !game.computerSeats[seat ^ 1] && !partner.dead && !(partner.weaveT > 0) &&
+    hero.hp >= hero.maxHp * .35 && toKeep(partner, keep) < 16;
+}
+
+// A raid bypasses every defender. If alone on the approach, travel with
+// the next wave or fight through visible resistance first. An explicit
+// Siege call bypasses staging. Never wait on a contested wave clock.
+export function stageSiege(game, seat, keep, allies, foes) {
+  if (game.computerSeats[seat] === 'casual' || vulnerable(keep)) return;
+  const hero = game.heroes[seat];
+  const range = toKeep(hero, keep);
+  if (range <= game.heroRange(hero) + keep.size / 2 + 1) return;
+  const escort = allies.filter(u => u !== hero && !(u.weaveT > 0) &&
+    distance(hero, u) < 8 && toKeep(u, keep) <= range + 3);
+  if (escort.length >= 2 || escort.some(u => u.hero)) return;
+  const wave = game.conquest.sites.find(post => post.owner === (seat >> 1) &&
+    post.waveT <= 3 && securePost(post) && distance(hero, post) <= post.radius);
+  if (wave) return wave;
+  if (range <= 24 && foes.some(u => distance(hero, u) < 10 && toKeep(u, keep) < range)) {
+    return { x:keep.cx + (seat < 2 ? -3 : 3), z:keep.cz };
+  }
 }
