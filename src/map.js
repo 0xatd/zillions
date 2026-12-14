@@ -10,6 +10,7 @@ import { buildCliffCrown } from './cliff-art.js';
 import { buildCinderApproaches } from './cinder-approaches-art.js';
 import { cinderRavineLight, isCinderApproachMap } from './cinder-approach-plan.js';
 import { buildRotmireLandmarks } from './rotmire-landmarks-art.js';
+import { briarfordRidge } from './briarford-ridge.js';
 import { buildForest, buildLandscapeEdges } from './landscape-art.js';
 import { buildGreenfallApproach } from './greenfall-approach-art.js';
 import { TILE, TILE_INFO } from './config.js';
@@ -382,6 +383,7 @@ export class GameMap extends TerrainField {
     group.add(buildForest(this));
     group.add(buildLandscapeEdges(this));
     group.add(this._buildRocks());
+    if (this.theme?.conquest) group.add(briarfordRidge(this));
     group.add(this._buildOre());
     group.add(this._buildDetail());
     if (this.bridges && this.bridges.length) group.add(this._buildBridges());

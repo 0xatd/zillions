@@ -149,7 +149,8 @@ function makeStandard(site, map) {
   }
   for (let j=0;j<16;j++) {
     const angle = (j+.5)*Math.PI/8, x = Math.sin(angle)*(r+.24), dz = Math.cos(angle)*(r+.24);
-    const corner = j%4===1 || j%4===2;
+    // The rear edge stays low so the flag and post improvement read together.
+    const corner = (j%4===1 || j%4===2) && dz>-3.9;
     if (!corner) box(stone,x,.095,dz,.92,.16,.31,0,angle);
     else {
       const rock = site.id===1;
