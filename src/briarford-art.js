@@ -50,75 +50,7 @@ function sculpt() {
   return { box, round, jewel, finish };
 }
 
-export function briarfordBuilding(b, foe) {
-  const { box, round, jewel, finish } = sculpt(), [cloth,roof,rune] = livery(foe);
-  function turret(x, z, w, h, spire) {
-    round(slate,x,.18,z,w*1.1,w*1.23,.36);
-    round(stone,x,h/2,z,w*.88,w,h);
-    round(ivory,x,h-.25,z,w*1.18,w*.9,.42);
-    round(roof,x,h-.04,z,w*1.2,w*1.2,.19);
-    for (let j = 0; j < 8; j++) {
-      const a = j*Math.PI/4;
-      const sx = Math.sin(a), sz = Math.cos(a);
-      box(ivory,x+w*sx,h+.2,z+w*sz,w*.46,.46,w*.32,0,a);
-      box(slate,x+.85*w*sx,h-.97,z+.85*w*sz,w*.24,.52,.08,0,a);
-      box(0xffc761,x+.87*w*sx,h-.91,z+.87*w*sz,w*.12,.27,.09,0,a);
-    }
-    if (spire) {
-      round(roof,x,h+.46,z,w*.63,w*1.09,.98);
-      round(cloth,x,h+1.2,z,.04,w*.8,1.2);
-      jewel(gold,x,h+1.9,z,.14,.34);
-    } else {
-      round(gold,x,h+.11,z,w*.76,w*.8,.16);
-      jewel(rune,x,h+.62,z,.47,.74);
-    }
-  }
-  if (b.kind === 'hq') {
-    box(slate,0,.22,0,5.3,.48,5.3);
-    box(stone,0,1.35,0,4.75,2.68,4.72);
-    box(ivory,0,2.64,0,4.85,.26,4.84);
-    box(roof,0,2.85,0,4.78,.14,4.78);
-    for (const i of [-1,1]) {
-      for (const j of [-1,1]) turret(i*2, j*2,.74, j<0 ? 4.35 : 3.15,true);
-      for (let j=-2; j<=2; j++) {
-        box(ivory,j*.59,3,i*2.26,.34,.48,.35);
-        box(ivory,i*2.26,3,j*.59,.35,.48,.34);
-      }
-      box(slate,i*2.39,1.07,0,.1,2,1.68);
-      box(oak,i*2.45,1,0,.08,1.85,1.4);
-      for (const j of [-1,1]) box(gold,i*2.51,.97,j*.22,.07,.2,.13);
-      box(cloth,i,1.88,2.42,.55,1.18,.05);
-      jewel(gold,i,1.86,2.49,.18,.31);
-    }
-    box(slate,0,1.1,2.4,1.25,2.14,.16);
-    box(oak,0,1,2.51,1.04,1.98,.1);
-    for (let j=-2; j<=2; j++) box(brass,j*.21,1,2.58,.054,1.99,.07);
-    turret(0,-.42,1.38,4.9,true);
-    round(gold,0,7.31,-.42,.044,.066,1.58);
-    box(cloth,.72,7.65,-.42,1.4,.75,.08);
-    jewel(gold,.62,7.65,-.35,.22,.3);
-  } else if (b.kind === 'tower') {
-    turret(0,0,1,2.72,false);
-    box(cloth,0,1.47,.96,.57,1.46,.05);
-    jewel(gold,0,1.5,1,.23,.38);
-  } else {
-    box(oak,0,.2,0,2.42,.4,2.32);
-    box(ivory,0,.87,0,2.23,1.39,2.05);
-    for (const i of [-1,1]) {
-      for (const j of [-1,1]) box(oak,i*1.02,.89,j*.99,.22,1.5,.2);
-      box(roof,i*.64,1.91,0,1.7,.34,2.56,0,0,-i*.6);
-      box(cloth,i*.64,1.98,0,1.8,.32,1.73,0,0,-i*.6);
-      box(oak,i*1.15,1.23,0,.16,.15,2.23);
-      box(slate,i*1.12,.85,0,.08,.55,.64);
-      box(gold,i*1.18,.85,0,.04,.36,.41);
-    }
-    box(gold,0,2.5,0,.17,.17,2.55);
-    box(slate,0,.74,1.07,.82,1.45,.09);
-    box(oak,0,1.57,1.14,2.33,.16,.13);
-    if (b.plotTier > 1) turret(.95,-.72,.55,2.3,true);
-  }
-  return finish();
-}
+export { briarfordBuilding } from './briarford-garrison.js';
 
 export function briarfordUnit(u, foe) {
   if (u.hero && Object.hasOwn(captains, u.key)) return captains[u.key](foe);
