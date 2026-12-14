@@ -1,4 +1,4 @@
-import { holdPost, postApproach } from './conquest-tactics.js';
+import { gateResponse, holdPost, postApproach, postRisk } from './conquest-tactics.js';
 import { planOutpost } from './outposts.js';
 import { atHomeKeep, KEEP_RADIUS } from './conquest.js';
 import { fieldOrderBlock, FIELD_COST } from './field-orders.js';
@@ -236,8 +236,9 @@ function commandConquestComputer(game, seat) {
     return;
   }
   const held = posts.filter(post => post.owner === side).length;
-  if (homeThreat && (seat % 2 || (held && home.hp < home.maxHp * .55))) {
-    approach(cover);
+  const gate = gateResponse(game, seat, foes, cover, held, homeThreat);
+  if (gate) {
+    approach(gate.point, gate.kind);
     return;
   }
 
@@ -258,8 +259,7 @@ function commandConquestComputer(game, seat) {
   // never directs a bot. Their explicit call above always takes priority.
   const partner = difficulty === 'brutal' && game.computerSeats[seat ^ 1] && game.heroes[seat ^ 1];
   const duplicate = post => partner && !partner.dead && partner.orderX === post.x && partner.orderZ === post.z;
-  const risk = post => distance(hero, post) + 12 * foes.filter(enemy => distance(enemy, post) < 10).length
-    + (duplicate(post) ? 18 : 0);
+  const risk = post => postRisk(hero, post, foes) + (duplicate(post) ? 18 : 0);
   const nearest = open.sort((a, b) => risk(a) - risk(b))[0];
   // With two posts, a Brutal pair cuts off the last source of hostile
   // reinforcements before committing both heroes to the Keep.

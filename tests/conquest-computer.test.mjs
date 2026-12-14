@@ -60,9 +60,10 @@ test('a recovering captain answers a human call once out of critical health', ()
   assert.equal(g.heroes[0].orderX, null);
 });
 
-function postFight({ seat = 2, key = 'tynor', difficulty = 'normal' } = {}) {
+function postFight({ seat = 2, key = 'tynor', difficulty = 'normal', bothBots = false } = {}) {
   const roster = ['scott', 'alexander', 'sniper', 'turtle'];
   roster[seat] = { k:key, computer:difficulty };
+  if (bothBots) roster[seat ^ 1] = { k:roster[seat ^ 1], computer:difficulty };
   const g = start(roster, difficulty);
   const posts = g.conquest.sites;
   g.zombies = [];
@@ -123,7 +124,7 @@ test('a hurt ally stays for a Spring pulse and can still answer a call to anothe
   assert.equal(g.conquest.pings[0].ack, true);
 });
 
-test('a captain keeps marching when there is no time to interrupt a distant capture', () => {
+test('a Casual captain stays on the attack and stronger rivals judge whether they can reach the ring', () => {
   for (const [difficulty, range, progress] of [['casual', 7, 1], ['normal', 9, 4.9], ['brutal', 20, 0]]) {
     const { g, bot, rival, post, seat } = postFight({ difficulty });
     Object.assign(bot, { x:post.x + range, z:post.z });
@@ -131,5 +132,77 @@ test('a captain keeps marching when there is no time to interrupt a distant capt
     Object.assign(post, { claimant:0, progress });
     commandLaneComputer(g, seat);
     assert.equal(bot.raidSeat, 0, difficulty);
+  }
+});
+
+function besieged(seat = 1, bothBots = false) {
+  const { g, bot, rival } = postFight({ seat, key:'sven', bothBots });
+  const friend = g.heroes[seat ^ 1], keep = g.hqFor(seat);
+  for (const post of g.conquest.sites) post.owner = 1 - (seat >> 1);
+  const sign = seat < 2 ? 1 : -1;
+  Object.assign(bot, { x:keep.cx + sign * 9, z:keep.cz });
+  Object.assign(friend, { x:keep.cx + sign * 5, z:keep.cz });
+  Object.assign(rival, { x:keep.cx + sign * 11, z:keep.cz });
+  return { g, seat, keep, sign, bot, rival, friend };
+}
+
+test('when a human is defending a healthy Keep, their partner can slip out onto a side road', () => {
+  for (const seat of [1, 3]) {
+    const { g, bot, keep } = besieged(seat);
+    commandLaneComputer(g, seat);
+    assert.equal(bot.orderKind, 'move');
+    assert.ok(Math.abs(bot.orderZ - keep.cz) > 10, 'go around the fight');
+    for (const post of g.conquest.sites) {
+      const { g:other, bot:captain, friend } = besieged(seat);
+      other.exec({ t:'horder', p:seat ^ 1, k:'attack', x:post.x, z:post.z });
+      commandLaneComputer(other, seat);
+      assert.equal(friend.orderZ, post.z);
+      assert.deepEqual([captain.orderX, captain.orderZ], [bot.orderX, bot.orderZ],
+        'ignore a partner’s private destination');
+    }
+    g.exec({ t:'hhalt', p:seat ^ 1, k:'hold' });
+    const restored = copy(g);
+    for (let tick = 0; tick < 120; tick++) {
+      g.update(SIM_DT);
+      restored.update(SIM_DT);
+    }
+    assert.ok(Math.abs(bot.z - keep.cz) > 10, 'reach the upper or lower road');
+    assert.equal(stateHash(g), stateHash(restored));
+  }
+});
+
+test('keep one captain on defense and hear the partner’s explicit recall on a breakout', () => {
+  const { g, seat, bot, keep, friend, sign } = besieged(3, true);
+  commandLaneComputer(g, seat ^ 1);
+  commandLaneComputer(g, seat);
+  const cover = [keep.cx + sign * 5, keep.cz];
+  assert.equal([bot, friend].filter(h => h.orderKind === 'move').length, 1);
+  assert.equal([bot, friend].filter(h => h.orderKind === 'hold' ||
+    (h.orderX === cover[0] && h.orderZ === cover[1])).length, 1);
+  const recall = besieged();
+  commandLaneComputer(recall.g, 1);
+  recall.g.exec({ t:'callKeep', p:0, attack:false });
+  commandLaneComputer(recall.g, 1);
+  assert.equal(recall.g.conquest.pings[0].ack, true);
+  assert.deepEqual([recall.bot.orderX, recall.bot.orderZ], [recall.keep.cx + 5, recall.keep.cz]);
+});
+
+test('a captain stays with the defender when the Keep could fall during the crossing', () => {
+  for (const seat of [1, 3]) {
+    const { g, bot, keep, sign } = besieged(seat);
+    keep.hp = keep.maxHp * .15;
+    commandLaneComputer(g, seat);
+    assert.deepEqual([bot.orderKind, bot.orderX, bot.orderZ], ['attack', keep.cx + sign * 5, keep.cz]);
+  }
+});
+
+test('a flank responds to a guard only if a teammate can see them', () => {
+  for (const [scout, hidden] of [[false, false], [true, false], [true, true]]) {
+    const { g, bot, keep, friend } = besieged();
+    const north = g.conquest.sites[1];
+    Object.assign(g.heroes[3], { x:north.x - 9, z:north.z, weaveT:hidden ? 2 : 0 });
+    if (scout) Object.assign(friend, { x:keep.cx + 7, z:keep.cz - 7 });
+    commandLaneComputer(g, 1);
+    assert.equal(bot.orderZ > keep.cz, scout && !hidden);
   }
 });
