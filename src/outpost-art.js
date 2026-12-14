@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Masonry } from './briarford-stone.js';
 import { TAU } from './captains/sculpt.js';
 import { securePost } from './outposts.js';
+import { dressObject } from './presentation.js';
 
 const gold = 0xe6a54d, rim = 0xffebae, wood = 0x803f27, ebony = 0x271e2a;
 const cloth = foe => foe ? 0xbe2946 : 0x007579;
@@ -69,7 +70,7 @@ function model(kind, foe, id) {
 // Buildings and ownership are public, but combatants and the result of
 // each healing pulse need no extra world markers through fog. Reuse meshes
 // across changes of ownership. The field root disposes of them on teardown.
-export function syncPostUpgrade(view, site, team, t, still) {
+export function syncPostUpgrade(view, site, team, t, still, pbr = false) {
   const kind = site.outpost?.kind;
   const foe = site.owner !== team;
   const key = kind && kind + (foe ? '-rival' : '-ally');
@@ -80,6 +81,9 @@ export function syncPostUpgrade(view, site, team, t, still) {
     view.structures ??= new Map();
     if (!view.structures.has(key)) {
       const prop = model(kind, foe, site.id);
+      // Purchases arrive after the initial scenery pass. Reuse the same
+      // stone finish already compiled for this quality tier.
+      if (pbr) dressObject(prop, true);
       view.group.add(prop);
       view.structures.set(key,prop);
     }

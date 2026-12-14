@@ -21,6 +21,7 @@ import { orderPulse, orderSigil, silhouetteDistance } from './order-feedback.js'
 import { createAimRibbon } from './aim-ribbon.js';
 import { heroStage } from './hero-stage.js';
 import { watchmen } from './briarford-watch.js';
+import { compileBattlefield } from './field-warmup.js';
 import { briarfordBuilding, briarfordUnit, heroTags, markRivalTag, rivalTagAt, syncBriarford } from './briarford-art.js';
 import { acceptsUnitOrder, rallyAllowed } from './army-orders.js';
 import { nextRivals } from './conquest-rivals.js';
@@ -1660,7 +1661,7 @@ class App {
     this.ui.setDeploymentLoading(true, null, 'Preparing battlefield graphics');
     this._warmupFrame = true;
     try { this.frame(); } finally { this._warmupFrame = false; }
-    await this.renderer.compileAsync(this.scene, this.camera);
+    await compileBattlefield(this);
     // Texture/buffer upload belongs to loading too, before startReady.
     this.tacticalVisuals.setFieldLook(!!this.game?.conquest);
     this.tacticalVisuals.render();

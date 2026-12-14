@@ -4,6 +4,18 @@ import '../scripts/resolve-three.mjs';
 const { Group, Box3 } = await import('three');
 const { syncPostUpgrade } = await import('../src/outpost-art.js');
 
+test('new outposts match the finish of the rest of the field on each tier', () => {
+  for (const kind of ['camp','spring']) {
+    for (const pbr of [false,true]) {
+      const view = { group:new Group() };
+      syncPostUpgrade(view,{ owner:0, id:0, outpost:{ kind } },0,0,true,pbr);
+      const { material } = view.group.children[0];
+      assert.equal(material.type,pbr ? 'MeshStandardMaterial' : 'MeshLambertMaterial');
+      assert.ok(material.vertexColors);
+    }
+  }
+});
+
 test('Outposts stay outside the ring, reuse their geometry and respect still mode', () => {
   const view = { group:new Group() }, site = { owner:1, id:2 };
   const visible = () => view.group.children.filter(mesh => mesh.visible);

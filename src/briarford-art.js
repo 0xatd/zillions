@@ -127,7 +127,8 @@ export function syncBriarford(app, t) {
       arc.material.color.setHex(bannerInk(site.claimant, team));
       arc.geometry.setDrawRange(0, 6*Math.ceil(96*site.progress/CAPTURE_SECONDS));
     }
-    syncPostUpgrade(app.fieldArt.posts[site.id], site, team, t, app.motionPreference.matches);
+    syncPostUpgrade(app.fieldArt.posts[site.id], site, team, t, app.motionPreference.matches,
+      app.tacticalVisuals?.preset?.materials === 'pbr');
   }
 }
 
