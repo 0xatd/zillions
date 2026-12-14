@@ -63,6 +63,24 @@ export function drawBanners(ctx, game, seat) {
   ctx.restore();
 }
 
+// Players can pick up a controller while reading scores or buying a
+// banner. Keep the press inside that dialog, including when a choice
+// has disappeared or become unaffordable since the last frame.
+function pollFieldDialog(dialog, pressed) {
+  if (pressed('cancel')) return dialog.close();
+  const current = document.activeElement;
+  if (pressed('accept')) {
+    if (dialog.contains(current) && current.matches('button:enabled:not([hidden])')) current.click();
+    return;
+  }
+  const direction = pressed('previous') ? -1 : pressed('next') ? 1 : 0;
+  if (!direction) return;
+  const choices = [...dialog.querySelectorAll('button:enabled:not([hidden])')];
+  const index = choices.indexOf(current);
+  const next = index < 0 ? 0 : (index + direction + choices.length) % choices.length;
+  choices[next]?.focus();
+}
+
 function mount(ui, posts) {
   const root = document.createElement('section');
   root.id = 'banners';
@@ -184,7 +202,13 @@ function mount(ui, posts) {
       else if (pressed('accept') && outposts.menu.contains(document.activeElement)) document.activeElement.click();
       return;
     }
-    if (document.querySelector('dialog[open]')) return;
+    const dialog = document.querySelector('dialog[open]');
+    if (dialog) {
+      if (dialog === ui.conquestDeck?.score.dialog || dialog === ui.conquestDeck?.field?.menu) {
+        pollFieldDialog(dialog, pressed);
+      }
+      return;
+    }
     if (ui.guide?.waiting && !calling && !focused() && !upgradeFocus()) {
       if (pressed('cancel')) return ui.guide.dismiss();
       if (pressed('accept')) return ui.guide.accept();
