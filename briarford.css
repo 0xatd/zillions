@@ -135,6 +135,7 @@
   background:#32545a;border-color:#ffe8ac;box-shadow:inset 0 1px 4px #eed6a447
 }
 #banners button:disabled {opacity:1;cursor:default}
+#banners:not(.requesting) button.planned {background:#164b4b;border-color:#ffdc82;box-shadow:inset 0 0 0 1px #ffdc82;color:#ffeaac}
 #banners button.help {border-color:#8ae1ff;box-shadow:inset 0 0 0 1px #8ae1ff,0 0 6px #62c3fc66}
 #banners button.alarm {background:#692531;color:#fff3d1;border-color:#ffa380;box-shadow:inset 0 0 0 1px #ffa380}
 #banners button:focus {outline:2px solid #fff0b7;outline-offset:1px}

@@ -123,7 +123,7 @@ try {
       const pick = !firstPost ? 2 : s.posts >= 2 ? -2 : s.next;
       // On software-rendered high settings a hero can die while screenshots
       // or upgrades are in flight. Only issue orders for a living commander.
-      if (pick != null && await post(pick).isEnabled()) {
+      if (pick != null && await post(pick).isEnabled() && await page.evaluate(()=>!__app.game.hero.dead)) {
         const box = await post(pick).boundingBox();
         if (box) await page.mouse.click(box.x + box.width/2,box.y + box.height/2);
       }

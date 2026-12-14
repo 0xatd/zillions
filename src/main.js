@@ -494,14 +494,23 @@ class App {
           if (id < 0) q.x += site.x < g.map.size / 2 ? 4 : -4;
           return this._placeRally(q);
         }
-        if (!this.myHero() || this.myHero().dead) return;
+        const hero = this.myHero();
+        if (!hero) return;
+        const k = id === -1 ? 'move' : 'attack';
+        if (id === -1) q.x += side ? -4 : 4;
+        const cmd = id === -2 ? {t:'horder', p, k, ...q, rival:(1-side)*2} : {t:'horder', p, k, ...q};
+        if (hero.dead) {
+          // Stay at home by default. Plan a march locally without submitting
+          // a command for a dead hero or touching the other player's orders.
+          const hud = this.ui.banners;
+          if (hud) hud.returnPlan = id === -1 || hud.returnPlan?.id === id ? null : { id, hero, cmd };
+          return;
+        }
         this._rallyArmed = false;
         this._cancelAim();
         this._attackMoveArmed = false;
         this._restoreHeroSelection();
-        const k = id === -1 ? 'move' : 'attack';
-        if (id === -1) q.x += side ? -4 : 4;
-        this.issue(id === -2 ? {t:'horder', p, k, ...q, rival:(1-side)*2} : {t:'horder', p, k, ...q});
+        this.issue(cmd);
         this._showOrderMarker(q.x, q.z, k);
       },
       onScenarioOrder: key => {
@@ -3356,6 +3365,11 @@ class App {
     if (this.mpRole === 'spectator') return;
     if (this.game.conquest && cmd.p === this.myPlayer) {
       this._practice?.command(cmd);
+      const hud = this.ui.banners;
+      if (hud?.returnPlan && (cmd.t === 'hhalt' || cmd.t === 'horder'
+          || (!this.myHero()?.dead && (cmd.t === 'cast' || cmd.t === 'dodge' || (cmd.t === 'hdir' && (cmd.x || cmd.z)))))) {
+        hud.returnPlan = null;
+      }
       if (this._earlyCast && (['horder','hhalt','focus','dodge','cast'].includes(cmd.t)
         || (cmd.t === 'hdir' && (cmd.x || cmd.z)))) this._earlyCast = null;
       if (cmd.t === 'horder') this._heroRoute ||= new HeroRoute();
@@ -11330,6 +11344,7 @@ class App {
         case 'pause': e.preventDefault(); this.setSpeed(0); break;
         case 'menu':
           if (this._earlyCast) { this._earlyCast = null; break; }
+          if (this.ui.banners?.returnPlan) { this.ui.banners.returnPlan = null; break; }
           if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed || this._zoneArmed) {this._cancelAim();this._attackMoveArmed=false;this._rallyArmed=false;this._zoneArmed=false;break;}
           if (this.game.conquest && this.myHero()?.spells?.approach) {
             this.issue({ t:'hhalt', p:this.myPlayer, k:'stop' });
@@ -12070,6 +12085,21 @@ class App {
     for (const cmd of orders) this.issue({...cmd,p:this.myPlayer});
     const marker = orders[0];
     if (marker) this._showOrderMarker(marker.x, marker.z, kind);
+  }
+
+  _advanceReturn() {
+    const hud = this.ui.banners, { hero, cmd } = hud.returnPlan;
+    // A reconnect or seat change invalidates the old hero reference.
+    if (!this.game?.conquest || this.game.over || this.replay || this.mpRole === 'spectator'
+        || hero !== this.myHero() || cmd.p !== this.myPlayer || this._preparingBattlefield || this.missionIntro) {
+      hud.returnPlan = null;
+      return;
+    }
+    if (hero.dead || this.paused) return;
+    hud.returnPlan = null;
+    if (hero.orderKind || !this.ui.overlayHidden()) return;
+    this.issue(cmd);
+    this._showOrderMarker(cmd.x, cmd.z, cmd.k);
   }
 
   _advanceRoute() {
@@ -14229,6 +14259,7 @@ class App {
       this._consumeEvents();
       if (this._earlyCast) this._advanceCast();
       if (this._heroRoute) this._advanceRoute();
+      if (this.ui.banners?.returnPlan) this._advanceReturn();
       this._presentHold = this._presentHold || this._hitStop > 0;
       if (this._orderMarker) {
         this._orderMarkerLife -= dt;

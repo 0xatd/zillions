@@ -32,14 +32,19 @@ ranged opening, try [Fen](https://zillions.taborlin.co/?hero=fen).
 2. Clear the guards and keep a friendly hero in the circle for five seconds.
    A rival inside the circle interrupts the capture. You get three soldiers
    the instant the banner changes hands, then two every 19 seconds.
-3. Pick your next fight. South Ford is lightly guarded. North Ridge has four
+3. Choose **Outposts** or press **O**. Each captain can put a free building
+   on one secure post. A **Ranger camp** adds one scout to each new wave.
+   A **Spring** restores 3% health and mana per second to friendly heroes
+   inside the ring after three seconds without taking damage. You can move
+   or replace your building after 30 seconds. Losing the post destroys it.
+4. Pick your next fight. South Ford is lightly guarded. North Ridge has four
    guards. Stealing a post cuts the other side's supply. Choose **Call ally**
    and a post, **Defend** or **Siege** to ask for help. Repeat your ally's call
    to agree. Shift-click or hold a field post to call directly.
-4. Spend gold on **Train +1 per wave** to reinforce your personal camp's
+5. Spend gold on **Train +1 per wave** to reinforce your personal camp's
    21-second waves. Choose **Siege** to push with your troops and break the
    enemy Keep. Choose **Defend** if the other team gets there first.
-5. After training, choose **War orders**. Spend 30 gold to add a
+6. After training, choose **War orders**. Spend 30 gold to add a
    standard-bearer to a post's next wave. Keep either hero within seven
    tiles to protect troops near the banner. The effect lasts up to
    24 seconds. Kill the bearer to end it early. If the post falls or
@@ -54,6 +59,9 @@ tap to aim and tap the field to cast. Tapping the spell again cancels.
 
 ### Timing and movement
 
+- While your hero is down, choose a post or **Siege** to march there on
+  return. Choose it again, **Defend** or **Esc** to cancel. Ally calls and
+  Outposts also work while waiting to return.
 - Watch the line under your hero's health. Orange shows a basic attack
   winding up. When it turns green, the attack has been released and you
   can move. Stay still during a violet channel.

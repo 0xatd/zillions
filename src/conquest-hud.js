@@ -73,17 +73,10 @@ function mount(ui, posts) {
   const advise = root.querySelector('small');
   const join = root.querySelector('#join-march');
   const buttons = [...root.querySelectorAll('[data-post]')];
-  let down = false;
-  const refresh = () => {
-    for (const button of buttons) {
-      button.disabled = call.disabled || (!calling && down);
-    }
-  };
-  const available = (enabled, dead) => {
-    if (call.disabled === !enabled && down === !!dead) return;
-    down = !!dead;
+  const available = enabled => {
+    if (call.disabled === !enabled) return;
     call.disabled = !enabled;
-    refresh();
+    for (const button of buttons) button.disabled = !enabled;
   };
   const toggle = value => {
     if (calling === value) return;
@@ -91,7 +84,6 @@ function mount(ui, posts) {
     call.setAttribute('aria-pressed', String(value));
     call.textContent = value ? 'Cancel' : 'Call ally';
     root.classList.toggle('requesting', calling);
-    refresh();
     if (calling) {
       join.hidden = true;
       advise.hidden = false;
@@ -250,7 +242,9 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
   const danger = controlling && ui.conquestAlarm?.game === game && ui.conquestAlarm.until > game.time;
   if (!canOrder) cancel();
   call.hidden = !controlling;
-  available(canOrder, hero.dead);
+  available(canOrder);
+  const plan = controlling && hero.dead && ui.banners.returnPlan?.hero === hero ? ui.banners.returnPlan : null;
+  const destination = plan && (plan.id === -2 ? 'Siege' : sites[plan.id].name);
   ui.banners.outposts?.update(game, seat, controlling, canOrder);
   root.classList.toggle('watching', !controlling);
   const group = controlling ? 'Conquest orders' : 'Conquest objectives';
@@ -296,6 +290,12 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
       if (title.textContent !== label) title.textContent = label;
       action = !controlling ? label + ' Keep' : ours ? 'Return to your Keep' : 'Attack their Keep. Go with your waves to survive the towers.';
     }
+    const planned = plan?.id === id;
+    b.classList.toggle('planned', planned);
+    if (hero.dead && canOrder && !calling()) {
+      action = id === -1 ? 'Stay at your Keep on return' : (planned ? 'Cancel march to ' : 'On return march to ')
+        + (site?.name || 'the enemy Keep');
+    }
     if (rally && canOrder && !calling()) {
       action = 'Rally camp troops at ' + (site?.name || (ours ? 'your Keep' : 'the enemy Keep'));
     }
@@ -332,11 +332,12 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
     : rally ? 'Rally camp troops · Choose ground, a post or a Keep. Press Rally again to cancel.'
     : attack && !hero.dead ? 'Attack-move · Choose ground, a foe or the minimap. Esc cancels.'
     : hero.spells?.approach && !hero.dead ? 'Moving to cast ' + heroAbility(hero.def,hero.spells.approach.slot).name + ' · Esc cancels.'
+    : plan ? 'Return in ' + Math.ceil(hero.reviveT) + 's · ' + destination + ' selected. Choose again to cancel.'
     : marked && ping.ack && ping.until - game.time > 8 ? 'Agreed · ' + request
     : marked && !ping.ack && ping.player !== seat ? 'Ally call · ' + request
     : marked && ping.until - game.time > 9 ? 'Called ally · ' + request
     : hero.dead ? 'Return in ' + Math.ceil(hero.reviveT) + 's · '
-      + (detour ? 'Call your ally to South Ford.' : 'You can still call your ally.')
+      + (detour ? 'Call your ally to South Ford or choose a post to march there.' : 'Choose a post to march there on return.')
     : ui.practiceHint ? ui.practiceHint
     : ui.conquestNews?.game === game && ui.conquestNews.until > game.time ? ui.conquestNews.text
     : healing ? 'At the Keep · Recovering ' + Math.round(healing) + ' HP each second.'
@@ -346,17 +347,17 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
     : spring && (hurt || hero.spells?.mana < hero.def.mana * .98) ? ((hero.spells?.keepHealAt || 0) > game.steps
       ? 'Spring · Avoid damage for 3s to recover.' : 'Spring · Restoring health and mana inside the circle.')
     : hero.raidSeat != null ? 'Stay with your wave. The towers cover the Keep.'
+    : hero.hp <= hero.maxHp * .25 ? 'Low health · Choose Defend to recover at the Keep.'
     : near < 6 && nearest.contested ? 'Clear rival heroes from the circle to capture.'
     : near < 6 && nearest.guards ? 'Defeat the guards to unlock the banner.'
     : near < 6 && nearest.owner !== team ? 'Stay inside the ring for five seconds.'
-    : hero.hp < hero.maxHp * .25 ? 'Low health · Choose Defend to recover at the Keep.'
     : buildHere ? 'Open Outposts to build a Ranger camp or Spring here.'
     : banners === 3 ? 'Lead your waves to the enemy Keep. Siege sends you in.'
     : banners === 2 ? 'Hold your lead. Take the last banner for a third wave.'
     : !resting && hero.spells?.mana < hero.def?.mana * .1 ? 'Low mana · Return to your Keep to recharge faster.'
     : detour && !hero.orderKind && atHomeKeep(game,hero,seat) ? 'Try South Ford for your first wave.'
     : hero.orderKind && !banners && game.time < 24 ? 'Clear the guards. Hold the circle for five seconds.'
-    : game.time < 10 ? 'Select Crossroads to send your hero into battle.'
+    : !banners && game.time < 10 ? 'Select Crossroads to send your hero into battle.'
     : !banners && game.time < 24 ? 'South is quickest. North has more guards and rewards.'
     : 'Each banner sends troops every ' + WAVE_SECONDS + 's. Break the enemy Keep.';
   // Offer help on the first march to a guarded post. Read only public
