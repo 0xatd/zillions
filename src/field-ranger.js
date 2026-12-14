@@ -254,17 +254,19 @@ export function hawkeye(f, from, target, t, hostile) {
 
 // A shot can fly through a roll or meet a shield. Only a subsequent
 // spellhit opens the golden pinions and plays the heavy note.
-export function hawkStrike(f, { p, from, yaw, height }, t, alpha) {
-  const hit = lift(p,height ?? 1.27);
+export function hawkStrike(f, { p, from, yaw, height, evaded }, t, alpha) {
+  const contact = lift(p,height ?? 1.27);
+  const hit = evaded ? offset(contact,yaw,1.65+4.6*t,0,-.25*t) : contact;
   if (from && f.visible(from.x,from.z)) {
     const trail = alpha**3;
-    const steps = Math.max(4,Math.ceil(Math.hypot(p.x-from.x,p.z-from.z)));
+    const steps = Math.max(4,Math.ceil(Math.hypot(hit.x-from.x,hit.z-from.z)));
     for (let i = 0; i < steps; i++) {
       const a = between(from,hit,i/steps), b = between(from,hit,(i+1)/steps);
       if (!f.visible(a.x,a.z) || !f.visible(b.x,b.z)) continue;
       const strength = trail*(.36+.64*i/steps);
-      streak(f.ink,a,b,.117*alpha,amber.main,strength,.117*alpha);
-      streak(f.light,a,b,.065*alpha,amber.light,strength,.065*alpha);
+      const end = evaded && i+1===steps ? 0 : alpha;
+      streak(f.ink,a,b,.117*alpha,amber.main,strength,.117*end);
+      streak(f.light,a,b,.065*alpha,amber.light,strength,.065*end);
     }
     if (!f.reduced) for (const s of [-1,1]) {
       const path = q => {
@@ -273,8 +275,12 @@ export function hawkStrike(f, { p, from, yaw, height }, t, alpha) {
       };
       ribbon(f,path,q=>.075*Math.sin(q*Math.PI),lime,trail,steps);
     }
+    if (evaded && f.visible(hit.x,hit.z)) {
+      const tail = offset(hit,yaw,-.87);
+      if (f.visible(tail.x,tail.z)) shard(f,tail,hit,.23,gold,trail,.28);
+    }
   }
-  glint(f,hit,.28,amber.light,alpha,.31);
+  if (!evaded) glint(f,hit,.28,amber.light,alpha,.31);
 }
 
 export function hawkImpact(f,hit,t,alpha) {

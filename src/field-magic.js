@@ -348,7 +348,15 @@ export function consumeFieldEvent(app, e, vision) {
   }
   if (e.type==='shot' && from && spell==='laguna_blade') from=handPoint(app,hero,ground(e.fx,e.fz),yaw,castSocket(key,spell));
   const guard = e.targetId==null || target ? null : guardAim(game.zombies.find(u=>u.id===e.targetId));
-  if (e.type==='shot') info.height = (target ? 1.26 : guard?.height ?? .81)+(e.targetAirHeight || 0);
+  if (e.type==='shot') {
+    info.height = (target ? 1.26 : guard?.height ?? .81)+(e.targetAirHeight || 0);
+    // A roll may have ended by the time a batched volley is drawn.
+    // Match its actual contact, never a later dodge or a shielded hit.
+    if (spell==='assassinate' && target) {
+      info.evaded = game.events.some(v => v.type==='evade' && v.dodgeId===target.id && v.x===x && v.z===z)
+        && !game.events.some(v => v.type==='spellhit' && v.heroId===id && v.targetId===target.id && v.abilityKey===spell);
+    }
+  }
   const fx = fieldMagic(app);
   if (e.type === 'heroimpact' || e.type === 'spellhit') {
     const basic = e.type === 'heroimpact';
