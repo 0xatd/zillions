@@ -29,6 +29,14 @@ try {
           terrain.getObjectByName('briarford-'+name)?.geometry.attributes.position.count > 0) &&
         _culledProps?.some(mesh => mesh.parent === terrain.getObjectByName('briarford-woods'));
     }), 'The valley needs its gate, causeway, woods and three posts');
+    // A tower has no rebuild action. Keeping a preview around would show
+    // a phantom tower to its owner when that building is destroyed.
+    assert.deepEqual(await page.evaluate(() => {
+      const { game, plotMeshes } = __app;
+      const towers = game.plots.filter(plot => plot.kind === 'tower');
+      return [towers.length, towers.filter(plot => plotMeshes.has(plot.id)).length,
+        game.plots.some(plot => plot.kind === 'camp_militia' && plotMeshes.has(plot.id))];
+    }), [4, 0, true], 'Only buildable plots should show construction previews');
     return models.splice(0);
   };
 

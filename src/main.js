@@ -9356,6 +9356,9 @@ class App {
     // in the same frame as the Keep and plaza.
     let newFoundations = this.map.referenceStudy && !this._warmupFrame ? 10 : Infinity;
     for (const plot of g.plots) {
+      // Conquest towers stand until destroyed and can never be rebuilt.
+      // A foundation would draw a false tower over the rubble for its owner.
+      if (g.conquest && plot.kind === 'tower') continue;
       if (rivalInView(g,plot) || !g.firstSiegePlotVisible(plot)) {
         const hidden = this.plotMeshes.get(plot.id);
         if (hidden) hidden.group.visible = false;
