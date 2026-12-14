@@ -5991,6 +5991,9 @@ class App {
     }
     this._shareLobby = { ...this._shareLobby, seats: this._shareLobby.seats.map(
       (seat) => seat.id === message.from ? { ...seat, session: message.session || seat.session } : seat) };
+    // The guest now occupies a seat. Retire the solo Start button before
+    // advertising the join or waiting for the connection to open.
+    if (!this._shareLobby.started) this._renderShareHost();
     this._sharePublishLobby();
     this._shareSeatedAt ??= new Map();
     if (!this._shareSeatedAt.has(message.from)) this._shareSeatedAt.set(message.from, Date.now());

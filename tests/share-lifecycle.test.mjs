@@ -127,7 +127,7 @@ test('removing a guest retires that page, preserves the seat on real retries and
  const guest='22222222', host='11111111', code='abc2345678', now=Date.now();
  const data = new Map();
  const storage = { getItem:k=>data.get(k), setItem:(k,v)=>data.set(k,v), removeItem:k=>data.delete(k) };
- const sent=[], linksOpened=[];
+ const sent=[], linksOpened=[], renders=[];
  class Peer {
   constructor() { linksOpened.push(this); }
   hostTrickle() { return Promise.resolve('offer'); }
@@ -140,7 +140,10 @@ test('removing a guest retires that page, preserves the seat on real retries and
   mpRole:'host', _shareCode:code, _shareSelf:host, _shareLobby:room, _shareHands:new Map(),
   peers:[], guestNames:[], guestHeroes:[], guestCmdQueues:[], peerUserIds:[],
   _sharePublish:m=>sent.push(m), _sharePublishLobby(){}, _shareSendPing(){}, _shareGuestLabel:()=> 'Guest',
-  _shareSelfId:()=>host, _renderShareHost(){}, _attachNetDiagnostics(){}, _cancelShareBegin(){},
+  _shareSelfId:()=>host, _attachNetDiagnostics(){}, _cancelShareBegin(){},
+  _renderShareHost(){
+   renders.push([this._shareLobby.seats[1]?.session,links.shareLaunchReady(this._shareLobby).ready]);
+  },
   _tabSession:()=>({claimLease:()=>({ok:true})}),
   _stopShareHeartbeat(){}, _startShareHeartbeat(){}, _rememberShareHost(){}, _bindShareTransport(){},
   ui:{_lastScreen:'results',preselectHero(){},showSetup(){},setRoomSettings(){}},
@@ -158,6 +161,7 @@ test('removing a guest retires that page, preserves the seat on real retries and
  app._shareIcePromise=new Promise(resolve=>{finish=resolve});
  join('first');
  assert.equal(app._shareLobby.seats.length,2);
+ assert.deepEqual(renders.at(-1),['first',false],'retire the solo Start button before waiting on ICE');
  await app._removeRoomPlayer(guest);
  assert.ok(sent.some(m=>m.t==='reject'&&m.reason==='removed'&&m.to===guest));
  assert.equal(app._shareLobby.seats.length,1);
@@ -165,6 +169,7 @@ test('removing a guest retires that page, preserves the seat on real retries and
  join('first');
  assert.equal(app._shareLobby.seats.length,1);
  join('second');
+ assert.deepEqual(renders.at(-1),['second',false],'a new session needs its own Ready');
  finish([]);
  await new Promise(setImmediate);
  assert.equal(linksOpened.length,1,'late ICE lookup cannot reopen the removed page');
