@@ -15,7 +15,7 @@ import { silkDart, silkDraw, silkImpact } from './field-silk.js';
 import { liftMaul, swingMaul } from './field-bell.js';
 import { talons, readyQuill } from './field-raven.js';
 import { thornDart, blossomImpact } from './field-grove.js';
-import { sentinelCut, deflect } from './field-bastion.js';
+import { sentinelCut, deflect, drawSteel } from './field-bastion.js';
 import { marshalDart, marshalHit } from './field-marshal.js';
 import { spindle, breakIce } from './field-frost.js';
 import { starDart, starHit } from './field-astrolabe.js';
@@ -28,7 +28,7 @@ import {
 const silver = { shade: 0x6476a5, main: 0xc6d7f7, light: 0xfffcf1 };
 const bow = new Set(['sniper', 'tynor', 'alexander']);
 
-export function drawWindup(f, hero, hand, t, rigged = false, offhand = null) {
+export function drawWindup(f, hero, hand, t, rigged = false, offhand = null, blade = null) {
   const paint = FIELD_PAINT[hero.key];
   if (!paint) return;
   const a = hero.facing, q = f.reduced ? .5 : t;
@@ -45,6 +45,7 @@ export function drawWindup(f, hero, hand, t, rigged = false, offhand = null) {
   if (hero.key==='alexander') return cockBow(f,hand,a,q,alpha,hero.spells?.aimT>0);
   if (hero.key==='kesh') return warmClaws(f,hand,a,q,alpha,hero.spells?.heat || 0);
   if (hero.key==='vesper') return silkDraw(f,hand,a,q,alpha);
+  if (hero.key==='turtle') return drawSteel(f,hand,q,alpha,blade);
   if (hero.key==='torren') return liftMaul(f,hand,a,q,alpha);
   if (hero.key==='corvin') return readyQuill(f,hand,offhand,a,q,alpha,hero.spells?.quillT>0);
   if (hero.key === 'sniper' && rigged) {
@@ -246,7 +247,7 @@ export function drawContact(f, cue, t) {
   const core = f.reduced ? .68 : .91;
   glow(f,p,size * (.92 + .42 * t),col.main,alpha*core);
   glint(f,p,size * (.36 + .37 * alpha),strong ? 0xffbb35 : col.light,alpha,serial * .31);
-  splinters(f,p,col,t,strong ? 15 : 9,size * 1.42,size*.86,serial);
+  if (key!=='turtle') splinters(f,p,col,t,strong ? 15 : 9,size * 1.42,size*.86,serial);
   if (key === 'sniper') rangerHit(f,cue,t,alpha);
   else if (key==='tynor') jadeFlecks(f,p,yaw,f.reduced ? .37 : t,alpha);
   else if (key==='danny') moonCut(f,p,f.reduced ? .48 : t,alpha,cue.empowered==='ambush');

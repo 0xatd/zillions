@@ -34,7 +34,7 @@ export function clearFieldMagic(app) {
 
 function fieldTimeline(game) {
   return { game, queue:[], releases:new WeakMap(), misses:new WeakMap(), launch:new WeakMap(),
-    channels:new WeakMap(), healing:new WeakMap() };
+    channels:new WeakMap(), healing:new WeakMap(), blades:new WeakMap() };
 }
 
 // A Watch seek may advance the same game or replace it entirely. Neither
@@ -63,13 +63,30 @@ function fieldMagic(app) {
 
 function handPoint(app, hero, center, yaw, socket) {
   const mesh = app.unitMeshes?.get(hero.id)?.mesh;
-  const node = mesh?.userData?.[socket] || mesh?.getObjectByName('socket_' + socket)
+  const node = socket==='grip' ? mesh?.userData?.muzzle?.parent
+    : mesh?.userData?.[socket] || mesh?.getObjectByName('socket_' + socket)
     || (socket==='chest' && (mesh?.userData?.ability || mesh?.getObjectByName('socket_ability')));
   if (node && mesh.visible) {
     const delta = node.getWorldPosition(new THREE.Vector3()).sub(mesh.position);
     return offset(center, yaw - mesh.rotation.y, delta.z, delta.x, delta.y);
   }
   return offset(center, yaw, .78, .08, 1.34);
+}
+
+// Sample the short blade only during this particular draw. Render passes
+// between simulation steps refine the last sample rather than extending
+// the sweep. Interrupting an attack releases the key to its entire trail.
+function bladeTrail(app,fx,f,hero,pos,tip) {
+  const attack=hero.attack, now=app.game.time;
+  const grip=handPoint(app,hero,pos,hero.facing,'grip');
+  if (!f.visible(grip.x,grip.z) || !f.visible(tip.x,tip.z)) return;
+  if (f.reduced) return [{grip,tip}];
+  let path=fx.blades.get(attack);
+  if (!path) fx.blades.set(attack,path=[]);
+  if (path.at(-1)?.time===now) path.pop();
+  path.push({grip,tip,time:now});
+  while (path.length>6 || now-path[0].time>.119) path.shift();
+  return path;
 }
 
 function resolveTarget(game, shot) {
@@ -289,7 +306,15 @@ export function consumeFieldEvent(app, e, vision) {
     const yaw = from && end ? heading(from,end) : 0;
     if ((spell==='bastion' || spell==='stonebound') && from) sound(from,'depart');
     if (spell === 'wing_recall' && end) sound(end,'return');
-    record(fieldMagic(app),{...info,type:'stride',p:end || from,from,end,yaw},.43);
+    const fx=fieldMagic(app);
+    record(fx,{...info,type:'stride',p:end || from,from,end,yaw},.43);
+    if (spell==='bastion' && end && !hostile) {
+      for (const ally of game.heroes) {
+        if (ally===hero || ally.dead || !ally.spellBuffs?.['bastion:'+id]?.t
+          || !visible(ally.x,ally.z) || hiddenByWeave(game,ally)) continue;
+        record(fx,{...info,type:'guard',from:end,p:ground(ally.x,ally.z),recipient:ally.id},.43);
+      }
+    }
     return true;
   }
 
@@ -565,9 +590,11 @@ export function syncFieldMagic(app, visible) {
     if (!hero.dead && hero.attack && visible(hero.x,hero.z)) {
       const pos = f.floor(hero.x,hero.z,0);
       const hand = handPoint(app,hero,pos,hero.facing,'muzzle');
-      const rigged = !!app.unitMeshes?.get(hero.id)?.mesh?.userData?.muzzle;
+      const socket = app.unitMeshes?.get(hero.id)?.mesh?.userData?.muzzle;
+      const blade = hero.key==='turtle' && socket?.parent?.name==='weapon'
+        ? bladeTrail(app,fx,f,hero,pos,hand) : null;
       const offhand = hero.key==='corvin' || hero.key==='danny' ? handPoint(app,hero,pos,hero.facing,'ability') : null;
-      drawWindup(f,hero,hand,clamp01(1-hero.attack.t/hero.attack.duration),rigged,offhand);
+      drawWindup(f,hero,hand,clamp01(1-hero.attack.t/hero.attack.duration),!!socket,offhand,blade);
     }
     liveShots(f,app,fx,hero);
   }

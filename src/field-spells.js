@@ -22,7 +22,7 @@ import { anchorFeather, duskMark, duskStrike, ravenStride, razorHit, razorRing }
 import { breakIce, frostField, iceStrike, tipIce, winterTouch } from './field-frost.js';
 import { bindRoot, greenPulse, groveStrike, heartwood, raiseBranch, rootGrowth, thornPatch } from './field-grove.js';
 import { hawkeye, hawkStrike, rainImpact, thornRain, windCrest, windPatch, windstep } from './field-ranger.js';
-import { armorBadge, ironCircle, ironPulse, lastStand, receiveShield, rush, shieldCrest, spines } from './field-bastion.js';
+import { armorBadge, ironCircle, ironPulse, lastStand, passGuard, receiveShield, rush, shieldCrest, spines } from './field-bastion.js';
 import { astrolabe, starFall, takeBearing } from './field-astrolabe.js';
 import { commandSignal, marshalCall, showRelief, vanguard, waystoneCrossing } from './field-marshal.js';
 import { heroAbility, abilityRequiredLevel } from './hero-abilities.js';
@@ -359,6 +359,7 @@ export function drawSpellCue(f,cue,age) {
   if (type==='spellhit' && cue.key==='scott') return crumble(f,p,t,alpha,spell==='fault_charge');
   if (type==='spellhit' && cue.key==='kesh') return scorch(f,p,t,alpha);
   if (type==='thread') return silverThread(f,cue,t,alpha);
+  if (type==='guard') return passGuard(f,cue,t,alpha);
   if (type==='fleececharge') return catchBlow(f,cue,t,alpha);
   if (type==='groundstrike' && cue.key==='torren') return earthquake(f,cue,age);
   if (cue.key==='corvin') {
