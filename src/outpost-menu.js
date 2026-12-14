@@ -113,7 +113,12 @@ export function outpostMenu(ui, trigger, closeOrders) {
     menu.showModal();
     (menu.querySelector('section button:enabled') || close).focus({ preventScroll:true });
   }
-  trigger.onclick = show;
+  trigger.onclick = event => {
+    // showModal remembers the active element. Restore keyboard focus only
+    // for keyboard activation so Space after a click follows the hero.
+    if (event.detail) trigger.blur();
+    show();
+  };
   function update(g, player, controlling, active) {
     if (game !== g || seat !== player || !active || !controlling) dismiss();
     game = g;

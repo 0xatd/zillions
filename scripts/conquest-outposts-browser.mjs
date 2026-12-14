@@ -105,6 +105,16 @@ try {
   assert.ok(await build('spring').isDisabled());
   await page.keyboard.press('Escape');
   assert.ok(await panel.isHidden());
+  // A mouse click must hand Space straight back to Follow. Native
+  // keyboard activation should still restore focus to its opener.
+  await page.keyboard.press('Space');
+  assert.ok(await panel.isHidden(),'Space reopened Outposts after a pointer click');
+  assert.ok((await glance()).me<1);
+  await trigger.focus();
+  await page.keyboard.press('Space');
+  assert.ok(await panel.isVisible());
+  await page.keyboard.press('Escape');
+  assert.ok(await trigger.evaluate(el=>el===document.activeElement));
   assert.ok((await advance(21,'wave')).scouts>0);
   await shot('ranger');
   // Wave timing starts at capture. Refit starts at construction.
@@ -123,6 +133,8 @@ try {
     assert.ok(await panel.isHidden());
   }
   await page.setViewportSize({width:1366,height:768});
+  await page.keyboard.press('Space');
+  assert.ok(await panel.isHidden(),'Space reopened Outposts after a touch purchase');
   assert.equal((await advance()).kind,'spring');
   await shot('spring');
   await post(-2).click();
