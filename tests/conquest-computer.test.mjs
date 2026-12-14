@@ -249,3 +249,90 @@ test('a rooted Torren keeps the retreat order without spending his charge', () =
   assert.deepEqual([bot.orderKind, bot.orderX], ['move', g.hqFor(seat).cx - 5]);
   assert.equal(g.events.some(e => e.type === 'deny' || e.type === 'cast'), false);
 });
+
+test('a wounded captain returns to a nearby friendly Spring only on a clear approach', () => {
+  for (const seat of [1, 3]) {
+    const { g, bot, post } = postFight({ seat });
+    const forward = seat === 1 ? 1 : -1;
+    g.exec({ t:'outpost', p:seat ^ 1, kind:'spring', site:post.id });
+    Object.assign(bot, { x:post.x - 8 * forward, z:post.z, hp:bot.maxHp * .46 });
+    commandLaneComputer(g, seat);
+    assert.deepEqual([bot.orderKind, bot.orderX, bot.orderZ], ['move', post.x, post.z]);
+    for (let t = 0; t < 330 && bot.raidSeat == null; t++) g.update(SIM_DT);
+    assert.ok(g.conquest.springHealing[seat >> 1] > 0);
+    assert.ok(bot.hp >= bot.maxHp * .65);
+    assert.equal(bot.raidSeat, seat === 1 ? 2 : 0);
+  }
+  const { g, bot, rival, post } = postFight({ seat:1 });
+  g.exec({ t:'outpost', p:0, kind:'spring', site:post.id });
+  Object.assign(bot, { x:post.x - 8, z:post.z, hp:bot.maxHp * .46 });
+  Object.assign(rival, { x:post.x + 6, z:post.z });
+  commandLaneComputer(g, 1);
+  assert.notEqual(bot.orderZ, post.z, 'avoid a visible ambush on the Spring');
+  rival.weaveT = 2;
+  commandLaneComputer(g, 1);
+  assert.equal(bot.orderZ, post.z, 'a concealed rival cannot redirect the choice');
+});
+
+test('a captain intercepts a rival closing on a wounded partner, on either side', () => {
+  for (const seat of [1, 3]) {
+    const { g, bot, rival } = postFight({ seat });
+    const friend = g.heroes[seat ^ 1], sign = seat === 1 ? 1 : -1;
+    Object.assign(bot, { x:40 - 9 * sign, z:40.5 });
+    Object.assign(friend, { hp:friend.maxHp * .52, x:40, z:40.5 });
+    Object.assign(rival, { x:40 + 3 * sign, z:40.5 });
+    commandLaneComputer(g, seat);
+    assert.equal(bot.orderId, rival.id);
+    const restored = copy(g);
+    for (let t = 0; t < 60; t++) {
+      g.update(SIM_DT);
+      restored.update(SIM_DT);
+    }
+    assert.equal(stateHash(g), stateHash(restored));
+    assert.ok(bot.attackSerial > 0);
+    assert.equal(friend.orderId, null);
+    rival.weaveT = 2;
+    commandLaneComputer(g, seat);
+    assert.equal(bot.orderId, null, 'end the pursuit when the enemy disappears');
+  }
+});
+
+test('a rescue cannot out a concealed partner, expose a hidden foe, or override a call', () => {
+  for (const option of ['ally', 'enemy', 'call', 'healthy', 'casual']) {
+    const difficulty = option === 'casual' ? 'casual' : 'normal';
+    const { g, bot, rival } = postFight({ seat:1, difficulty });
+    const friend = g.heroes[0];
+    Object.assign(bot, { x:31, z:40.5 });
+    Object.assign(friend, { hp:friend.maxHp * (option === 'healthy' ? 1 : .5), x:40, z:40.5 });
+    Object.assign(rival, { x:43, z:40.5 });
+    if (option === 'ally') friend.weaveT = 2;
+    if (option === 'enemy') rival.weaveT = 2;
+    if (option === 'call') g.exec({ t:'callPost', p:0, site:1 });
+    commandLaneComputer(g, 1);
+    assert.equal(bot.orderId, null, option);
+    if (option === 'call') assert.equal(bot.orderZ, g.conquest.sites[1].z);
+    else assert.equal(bot.raidSeat, 2, option);
+  }
+});
+
+test('an interception tolerates a sidestep and ends when the threat pulls away', () => {
+  const { g, bot, rival } = postFight({ seat:1 });
+  Object.assign(bot, { x:31, z:40.5 });
+  Object.assign(g.heroes[0], { x:40, z:40.5, hp:g.heroes[0].maxHp * .52 });
+  Object.assign(rival, { x:43, z:40.5 });
+  commandLaneComputer(g, 1);
+  assert.equal(bot.orderId, rival.id);
+  rival.x = 47.5;
+  commandLaneComputer(g, 1);
+  assert.equal(bot.orderId, rival.id);
+  rival.x = 50;
+  commandLaneComputer(g, 1);
+  assert.equal(bot.raidSeat, 2);
+
+  const keep = g.hqFor(2);
+  Object.assign(bot, { x:keep.cx - 8, z:keep.cz });
+  Object.assign(g.heroes[0], { x:keep.cx - 13, z:keep.cz });
+  Object.assign(rival, { x:keep.cx - 12, z:keep.cz });
+  commandLaneComputer(g, 1);
+  assert.equal(bot.raidSeat, 2, 'stay on the Keep once in striking distance');
+});

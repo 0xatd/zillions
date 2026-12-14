@@ -1,4 +1,4 @@
-import { gateResponse, holdPost, postApproach, postRisk } from './conquest-tactics.js';
+import { gateResponse, holdPost, postApproach, postRisk, rescueTarget } from './conquest-tactics.js';
 import { planOutpost } from './outposts.js';
 import { atHomeKeep, KEEP_RADIUS } from './conquest.js';
 import { fieldOrderBlock, FIELD_COST } from './field-orders.js';
@@ -243,9 +243,19 @@ function commandConquestComputer(game, seat) {
     return;
   }
 
-  const hold = holdPost(game, seat, difficulty);
+  const hold = holdPost(game, seat, difficulty, foes);
   if (hold) {
     approach(hold, postApproach(hero, hold, difficulty));
+    return;
+  }
+
+  const sieging = hero.raidSeat === rival && (keep.hp < keep.maxHp * .15 ||
+    Math.hypot(hero.x - keep.cx, hero.z - keep.cz) <= game.heroRange(hero) + keep.size / 2);
+  const threat = !sieging && rescueTarget(game, seat, foes);
+  if (threat) {
+    if (hero.orderId !== threat.id && hero.attack?.id !== threat.id) {
+      order({ t:'horder', k:'attack', x:threat.x, z:threat.z, id:threat.id });
+    }
     return;
   }
 

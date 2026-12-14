@@ -1,11 +1,11 @@
 import { CAPTURE_SECONDS } from './conquest.js';
-import { atSpring } from './outposts.js';
+import { atSpring, securePost } from './outposts.js';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 // Occupation matters more than a fresh assignment. Leaving on the last
 // tick loses the whole capture, and a contested post stops both clocks.
-export function holdPost(game, seat, difficulty) {
+export function holdPost(game, seat, difficulty, foes) {
   const posts = game.conquest.sites, hero = game.heroes[seat], side = seat >> 1;
   const here = posts.find(post => distance(hero, post) <= post.radius);
   if (here && (here.claimant === side || (here.owner === side && here.contested))) return here;
@@ -15,8 +15,16 @@ export function holdPost(game, seat, difficulty) {
   if (difficulty === 'casual') return;
   // Read the public claim clock. Don't cross the map after a lost flag.
   // Crossing the near edge, even for one tick, breaks the opponent's claim.
-  return posts.find(post => post.owner === side && post.claimant === 1 - side
+  const defend = posts.find(post => post.owner === side && post.claimant === 1 - side
     && distance(hero, post) <= Math.min(12, post.radius + hero.def.speed * (CAPTURE_SECONDS - post.progress)));
+  if (defend) return defend;
+
+  // A short stop only pays if both the road and the Spring are clear.
+  // Use a lower threshold to turn back than to stay for another pulse.
+  if (hero.hp < hero.maxHp * .55 && !foes.some(u => distance(hero, u) < 8)) {
+    return posts.find(post => post.owner === side && post.outpost?.kind === 'spring' && securePost(post)
+      && distance(hero, post) < 10 && !foes.some(u => distance(post, u) < 10));
+  }
 }
 
 // Attack-move can stall outside a ring. Fight the guards first, then
@@ -64,4 +72,19 @@ export function gateResponse(game, seat, foes, cover, held, threatened) {
     return { point:bend(risk(north) <= risk(south) ? north : south), kind:'move' };
   }
   return threatened && seat % 2 ? defend : null;
+}
+
+// A wounded partner can draw a nearby captain into a skirmish without
+// sending a ping. Limit pursuit to the fight around that partner. A
+// concealed ally should not give away their position by attracting help.
+export function rescueTarget(game, seat, foes) {
+  const hero = game.heroes[seat], partner = game.heroes[seat ^ 1];
+  if (game.computerSeats[seat] === 'casual' || hero.hp < hero.maxHp * .45 ||
+      partner.dead || partner.weaveT > 0 || partner.hp >= partner.maxHp * .65 ||
+      distance(hero, partner) > 15) return;
+  // Don't alternate targets as the fight crosses the edge of reach.
+  const engaged = foes.find(u => u.id === hero.orderId && u.hero && distance(u, partner) < 9);
+  if (engaged) return engaged;
+  return foes.filter(u => u.hero && distance(u, partner) < 7 && distance(u, hero) < 15)
+    .sort((a, b) => distance(a, partner) - distance(b, partner) || a.id - b.id)[0];
 }
