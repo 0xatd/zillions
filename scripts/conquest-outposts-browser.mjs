@@ -43,11 +43,17 @@ try {
   await page.goto(server.url+'/?assetBase=&quality=low',{waitUntil:'domcontentloaded'});
   await page.selectOption('#a-hero','sniper');
   await page.selectOption('#a-difficulty','casual');
-  await page.evaluate(()=>{ __app._forcedSeed = 13800; });
+  await page.evaluate(()=>{
+    __app._forcedSeed = 13800;
+    // Only advance() should move the simulation. Even with the render
+    // loop stopped, frame() otherwise consumes time spent on UI events.
+    __app.clock.getDelta = () => 0;
+  });
   await page.click('#a-conquest');
   await page.waitForFunction(()=>__app.game?.conquest && __app.ui.banners && !__app._startLock
     && !__app._preparingBattlefield && !__app._loadingZoom && !__app.missionIntro);
   await page.evaluate(()=>__app.renderer.setAnimationLoop(null));
+  assert.equal(await page.evaluate(()=>__app.game.steps),0);
   // A render with unchanged game data must keep the text nodes. Replacing
   // these invalidates layout every frame, including between simulation ticks.
   assert.deepEqual(await page.evaluate(() => {
