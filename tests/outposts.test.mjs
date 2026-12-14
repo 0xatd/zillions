@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CONQUEST_ID, SIM_DT, levelById } from '../src/config.js';
 import { advanceConquest, CAPTURE_SECONDS, WAVE_SECONDS } from '../src/conquest.js';
-import { REFIT_SECONDS, atSpring, outpostBlock, planOutpost, pulseSpring, refitWait } from '../src/outposts.js';
+import { REFIT_SECONDS, atSpring, springReady, outpostBlock, planOutpost, pulseSpring, refitWait } from '../src/outposts.js';
 import { guestCommand } from '../src/multiplayer-command.js';
 import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
@@ -127,9 +127,11 @@ test('A Spring heals both teammates only within a quiet, secure circle and caps 
   assert.equal(b.hp,b.maxHp-1);
   b.weaveT=0;
   g.steps=59;
+  assert.equal(springReady(g,a,2,post),false);
   pulseSpring(g,post);
   assert.equal(b.hp,b.maxHp-1);
   g.steps=60;
+  assert.equal(springReady(g,a,2,post),true);
   advanceConquest(g,SIM_DT);
   for(const h of [a,b]){
     assert.equal(h.hp,h.maxHp);

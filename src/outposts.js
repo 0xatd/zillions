@@ -50,12 +50,16 @@ export function atSpring(g, hero, seat, post) {
     && (hero.x - post.x)**2 + (hero.z - post.z)**2 <= post.radius**2;
 }
 
+export function springReady(g, hero, seat, post) {
+  return (hero.spells?.keepHealAt || 0) <= g.steps && atSpring(g, hero, seat, post);
+}
+
 // A hit starts the same quiet period as at the Keep. One pulse per second
 // restores both resources. Only the actual HP restored goes into the report.
 export function pulseSpring(g, post) {
   if (g.steps % second || post.outpost?.kind !== 'spring' || !securePost(post)) return;
   for (const [seat, hero] of g.heroes.entries()) {
-    if (!atSpring(g, hero, seat, post) || (hero.spells?.keepHealAt || 0) > g.steps) continue;
+    if (!springReady(g, hero, seat, post)) continue;
     const prior = hero.hp;
     hero.hp = Math.min(hero.maxHp, prior + hero.maxHp * SPRING_RATE);
     g._restoreFieldMana(hero, SPRING_RATE);
