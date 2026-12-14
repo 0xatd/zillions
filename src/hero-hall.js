@@ -1,4 +1,5 @@
 import { bannerHero, battleRole, captainUrl, paintCaptain } from './briarford.js';
+import { hasSalute } from './hero-preview.js';
 import { bindBattleFilm } from './hero-film.js';
 import { drillSteps } from './hero-combos.js';
 import { stories, roles } from './hero-stories.js';
@@ -80,6 +81,7 @@ function hallMarkup() {
         <button type="button" data-pose="idle" aria-pressed="true">Idle</button>
         <button type="button" data-pose="run">Run</button>
         <button type="button" data-pose="attack">Attack</button>
+        <button type="button" data-pose="triumph" hidden>Victory</button>
       </div>
     </section>
     <section id="hall-entry" aria-label="Hero details">
@@ -234,6 +236,7 @@ export function bindHeroHall(ui, roster, choose, practice) {
     viewer?.dispose();
     viewer = ui.cb.onHeroStage?.(stage, hero);
     poses.hidden = !viewer;
+    poses.querySelector('[data-pose="triumph"]').hidden = !hasSalute(key);
     listen.hidden = !viewer || viewer.muted;
     sound(audible);
     if (!viewer) {

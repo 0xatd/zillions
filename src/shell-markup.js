@@ -83,6 +83,7 @@ export function shellMarkup() {
     <div id="actionbar" class="hidden">
       <div class="commandtop">
         <span id="battle-selection-summary" class="hidden" role="status"></span>
+        <button type="button" id="hero-roll" hidden title="Dodge toward your move order or roll forward. Avoid hits at the start of the roll."><b></b><span>Dodge</span></button>
         <button type="button" id="camera-lock" aria-pressed="false" title="Lock the camera on your hero. Hold Space to follow while the key is down."><b data-bind-label="camera_center"></b><span>Follow</span></button></div>
       <div class="actionmain">
         <div id="heroplate">

@@ -101,7 +101,7 @@ const veteranKits = {
       key: 'iron_circle', name: 'Iron Circle', icon: '◉', spell: 'pulse', target: 'self',
       radius: 4.8, duration: 6, interval: 1, shield: [45, 62, 83, 108],
       damage: [12, 17, 23, 30], slow: .59, cd: [41, 36, 31, 26], color: 0x89dfff,
-      desc: 'Carry a moving ward for 6 seconds. Each pulse slows and hurts enemies. You and your allies gain one shield each on entry.',
+      desc: 'Carry a ward for 6 seconds. Pulses slow and hurt enemies. Allies gain a shield on entry. Your partner gains 35 extra shield under your Bastion.',
     },
     {
       key: 'shell_guard', name: 'Shell Guard', icon: '⬟', passive: true,

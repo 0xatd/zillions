@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stepAimPan, frameConquest, HeroCameraEdge } from '../src/hero-camera.js';
+import { rainFraming, stepAimPan, frameConquest, HeroCameraEdge } from '../src/hero-camera.js';
 
 test('aiming in a scrolling margin is distinct from a deliberate edge pan', () => {
   const edge = new HeroCameraEdge();
@@ -74,4 +74,20 @@ test('portrait framing clears upgrades and keeps pick rays on the projected worl
     ray.setFromCamera(pointer,camera);
     assert.ok(ray.ray.intersectPlane(ground,new Vector3()).distanceTo(target)<1e-5);
   }
+});
+
+test('the countershot keeps Fen and his own rain in frame after a retreat', () => {
+  const effects = [{key:'shrapnel',x:43}];
+  const hero = {key:'sniper',x:31,spells:{effects}};
+  assert.equal(rainFraming(hero,2.4,69,.46),2.4);
+  effects.push({key:'windstep'});
+  const shift = rainFraming(hero,2.4,69,.46);
+  assert.ok(shift>5 && shift<6);
+  assert.equal(rainFraming(hero,0,37,1.65),0);
+  effects[1] = {key:'assassinate',channel:true};
+  assert.equal(rainFraming(hero,2.4,69,.46),shift);
+  effects[0].x = 19;
+  assert.equal(rainFraming(hero,-2.4,69,.46),-shift);
+  hero.moving = true;
+  assert.equal(rainFraming(hero,2.4,69,.46),2.4);
 });

@@ -9,7 +9,7 @@ import {
   acceptableDay, dailyChallenge, dailyKey, publicChallenge, publicHandle, validDay, validateDailyReplay,
   verifyDailySubmission,
 } from '../src/daily.js';
-import { boardReplayId, shareReplayFromDaily } from '../src/share-replay.js';
+import { SIM_VERSION, boardReplayId, shareReplayFromDaily } from '../src/share-replay.js';
 import { clientIpHash, publishReplayRecord } from './replay.js';
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
@@ -74,8 +74,9 @@ export function supabaseDailyStore({ url, serviceKey, fetchImpl = fetch }) {
     },
     async replayLinks(day) {
       try {
+        // Daily scores can outlive the battle version used by their Watch links.
         const response = await fetchImpl(
-          `${url}/rest/v1/replays?select=id,user_id,sim_hash&day=eq.${day}&board=eq.true&mode=eq.daily`,
+          `${url}/rest/v1/replays?select=id,user_id,sim_hash&day=eq.${day}&board=eq.true&mode=eq.daily&sim_version=eq.${SIM_VERSION}`,
           { headers },
         );
         if (!response.ok) return new Map();

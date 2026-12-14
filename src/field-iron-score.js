@@ -19,15 +19,17 @@ function edge(s,at,dur,gain,hz) {
 }
 
 export function swordRelease(s) {
-  s.air(0,.165,.068,367,1378,.026,.84);
-  s.air(.009,.178,.055,2648,4387,.019,2.31);
+  s.air(0,.156,.071,367,1610,.018,.84);
+  s.air(.007,.153,.048,2648,4170,.016,2.31);
   s.tone(.018,.131,.047,987,632,.024);
+  s.ring(.021,.162,.021,1470,6,.013);
 }
 
 export function swordContact(s) {
-  s.thud(.012,.218,.123,126);
-  edge(s,.002,.264,.079,1139);
-  plate(s,.037,.178,.071,417);
+  s.knock(.001,.071,.057,306);
+  s.thud(.007,.226,.131,107);
+  edge(s,.004,.186,.068,1280);
+  plate(s,.018,.198,.075,326);
 }
 
 export const shieldScore = {
@@ -70,6 +72,14 @@ export const shieldScore = {
     },
   },
   iron_circle: {
+    mastery(s) {
+      // A short response to the low brass. The last plate locks just
+      // above the open fifth already sounding in the shell.
+      s.horn(.101,.231,.072,440,.42);
+      s.horn(.21,.27,.074,587,.34);
+      plate(s,.214,.221,.053,492);
+      s.ring(.24,.304,.031,881,2.6,.024);
+    },
     cast(s) {
       s.air(0,.64,.048,282,2137,.223,1.33);
       s.horn(.041,.63,.078,147,.67);

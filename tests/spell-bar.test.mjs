@@ -63,6 +63,7 @@ test('a short cast lock never masks the next charge and mana warnings update', (
   const full = spellStateForBar(hero, q);
   assert.equal(full.count, 3);
   assert.match(spellHelp(hero, q, full, true).note, /Quick cast on/);
+  assert.match(spellHelp(hero, q, full, true, false).note, /Watching/);
   const charge = hero.spells.charges[0] = { count: 0, t: 17.5 };
   hero.abilCd = .2;
   const empty = spellStateForBar(hero, q);

@@ -1,4 +1,5 @@
-import { abilityValue } from './hero-abilities.js';
+import { BASTION_BONUS, coveredByBastion } from './field-mastery.js';
+import { abilityCooldown, abilityValue } from './hero-abilities.js';
 import { faultlineMarks } from './faultline-marks.js';
 import { recallBlock } from './wing-recall.js';
 import { spellRank } from './hero-spells.js';
@@ -28,6 +29,32 @@ export function spellCounter(hero, { slot, ability: a }, game) {
       }
       const bonus = abilityValue(a.crossBandBonus, spellRank(hero, slot));
       return { badge:'+' + bonus, full:true, mode:'Crossed', text:'+' + bonus + ' damage on double-ring marks' };
+    }
+    case 'assassinate': {
+      if (!game?.conquest || !abilityCooldown(hero,1) || abilityCooldown(hero,slot)) return null;
+      // Count down the last opportunity to start the channel inside an
+      // existing patch. Nothing here searches for enemies under the fog.
+      let remaining = 0;
+      for (const e of effects) if (e.key === 'shrapnel') remaining = Math.max(remaining,e.t + (e.delay || 0) - a.delay);
+      if (remaining <= 0) return null;
+      return { ...time(remaining, 'Start Hawkeye while your rain can still cover the hit'), mode:'Hit in rain' };
+    }
+    case 'iron_circle': {
+      if (!game?.conquest || abilityCooldown(hero,slot)) return null;
+      const seat = game.heroes?.indexOf(hero) ?? -1;
+      const ally = seat < 0 ? null : game.heroes[seat ^ 1];
+      if (!ally || ally.dead || !coveredByBastion(hero,ally)
+          || (hero.x-ally.x)**2 + (hero.z-ally.z)**2 > a.radius**2) return null;
+      const shield = abilityValue(a.shield,spellRank(hero,slot));
+      const bonus = shield + BASTION_BONUS - Math.max(shield,ally.shieldHp || 0);
+      if (bonus <= 0) return null;
+      return { ...time(ally.spellBuffs['bastion:'+hero.id].t,'Partner protected by Bastion'),
+        mode:'+' + Math.round(bonus) + ' shield' };
+    }
+    case 'moon_stitch': {
+      if (!game?.conquest || !s.thread) return null;
+      const extra = s.thread * abilityValue(hero.def.trait.bonus,spellRank(hero,3));
+      return { badge:'+' + extra, text:'Thread adds ' + extra + ' healing per ally', full:true };
     }
     case 'fiery_soul': {
       const counter = stacks(s.soul, 7, 'embers');

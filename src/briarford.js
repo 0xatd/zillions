@@ -125,6 +125,8 @@ const fieldText = {
   'Faultline': 'Send a wave through marked enemies. Cross a range line at 4 or 7 before casting for extra damage. Aim for double rings.',
   'Fracture Rounds': 'Hits mark enemies for 6, 8 or 10 seconds. Change distance before using Faultline for a stronger burst.',
   'The Weave': 'Slip through enemies with attack-move, cutting each once. You cannot capture a post while hidden.',
+  'Silk Stream': 'Mend allies and wound enemies along a line. Healing someone else and damaging a foe with one ribbon spins 2 threads, up to 3.',
+  'Rail Lance': 'Stand still for 2 seconds to fire. Damage a target inside your own Thorn Rain to refresh Windstep.',
   'Last Stand': 'Raise your armor and reflect attacks. Nearby guards and soldiers turn to face you.',
   'Last Call': 'Burst a keg into the crowd. Enemies standing in the puddle stagger and slow.',
 };

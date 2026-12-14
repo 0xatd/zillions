@@ -3,24 +3,24 @@
 // follow-through of events that actually happened in this viewer's sight.
 import * as THREE from 'three';
 import { FIELD_PAINT, carriedField, castMotionSeconds, castSocket, guardAim } from './field-combat-art.js';
-import { drawWindup, drawProjectile, drawRelease, drawContact } from './field-attacks.js';
+import { drawWindup, drawProjectile, drawRelease, drawContact, drawMiss } from './field-attacks.js';
 import { fieldWidthScale } from './field-zones.js';
 import { lionheart } from './field-oath.js';
 import { halfTurns } from './field-brew.js';
 import { reliefScout } from './field-marshal.js';
-import { drawActiveSpells, drawSpellCue } from './field-spells.js';
+import { drawActiveSpells, drawSpellCue, fieldMastery } from './field-spells.js';
 import { hearingGain } from './audio-distance.js';
 import { FieldAudio } from './field-audio.js';
 import { FieldStrokes, clamp01, heading, lift, offset, point } from './field-strokes.js';
 import { hiddenByWeave, rivalInView, visibleInFog } from './fog-of-war.js';
 import { HitFeedback, heroContactPoint } from './hit-feedback.js';
-import { heroAbility } from './hero-abilities.js';
+import { dodgeProtected, heroAbility } from './hero-abilities.js';
 
 const CUE_LIMIT = 56;
 const cueSeconds = { soul:.51, fracturemark:.32, weavehit:.37, heat:.39, fleececharge:.28, nightshedEssence:.68, shot:.38 };
 const fieldTypes = new Set([
   'herorelease','heroimpact','spellhit','cast','stride','shot','groundstrike',
-  'grenade','fortify','mend','summon','brewzone','stealth','weavehit','shieldproc',
+  'grenade','fortify','mend','summon','brewzone','stealth','weavehit','shieldproc','mastery',
   'fracturemark','fractureburst','nightshedEssence','soul','seedgrowth','fleececharge','thread','heat',
 ]);
 
@@ -33,8 +33,8 @@ export function clearFieldMagic(app) {
 }
 
 function fieldTimeline(game) {
-  return { game, queue:[], releases:new WeakMap(), launch:new WeakMap(),
-    channels:new WeakMap(), healing:new WeakMap() };
+  return { game, queue:[], releases:new WeakMap(), misses:new WeakMap(), launch:new WeakMap(),
+    channels:new WeakMap(), healing:new WeakMap(), blades:new WeakMap() };
 }
 
 // A Watch seek may advance the same game or replace it entirely. Neither
@@ -63,13 +63,30 @@ function fieldMagic(app) {
 
 function handPoint(app, hero, center, yaw, socket) {
   const mesh = app.unitMeshes?.get(hero.id)?.mesh;
-  const node = mesh?.userData?.[socket] || mesh?.getObjectByName('socket_' + socket)
+  const node = socket==='grip' ? mesh?.userData?.muzzle?.parent
+    : mesh?.userData?.[socket] || mesh?.getObjectByName('socket_' + socket)
     || (socket==='chest' && (mesh?.userData?.ability || mesh?.getObjectByName('socket_ability')));
   if (node && mesh.visible) {
     const delta = node.getWorldPosition(new THREE.Vector3()).sub(mesh.position);
     return offset(center, yaw - mesh.rotation.y, delta.z, delta.x, delta.y);
   }
   return offset(center, yaw, .78, .08, 1.34);
+}
+
+// Sample the short blade only during this particular draw. Render passes
+// between simulation steps refine the last sample rather than extending
+// the sweep. Interrupting an attack releases the key to its entire trail.
+function bladeTrail(app,fx,f,hero,pos,tip) {
+  const attack=hero.attack, now=app.game.time;
+  const grip=handPoint(app,hero,pos,hero.facing,'grip');
+  if (!f.visible(grip.x,grip.z) || !f.visible(tip.x,tip.z)) return;
+  if (f.reduced) return [{grip,tip}];
+  let path=fx.blades.get(attack);
+  if (!path) fx.blades.set(attack,path=[]);
+  if (path.at(-1)?.time===now) path.pop();
+  path.push({grip,tip,time:now});
+  while (path.length>6 || now-path[0].time>.119) path.shift();
+  return path;
 }
 
 function resolveTarget(game, shot) {
@@ -105,9 +122,24 @@ function liveShots(f, app, fx, hero, concealed) {
     const target = resolveTarget(app.game,shot);
     if (!target || hiddenByWeave(app.game,target) || !f.visible(shot.fx,shot.fz)) continue;
     const origin = f.floor(shot.fx,shot.fz,0);
-    const to = arrival(app,origin,target,shot.rival);
+    let to = arrival(app,origin,target,shot.rival);
     if (!f.visible(to.x,to.z)) continue;
+    // Don't bend a shaft sideways after a well-timed roll. Hold its last
+    // visible bearing only if protection covers the remaining flight.
+    // A late arrival still tracks, and only heroimpact can award a miss.
+    if (released && target.hero) {
+      if (dodgeProtected(target) && target.dodgeIT > shot.t) {
+        released.to ??= to;
+        to = released.to;
+        if (!f.visible(to.x,to.z)) continue;
+        fx.misses.set(hero,released);
+      } else released.to = to;
+    }
     const from = released?.from || offset(origin,heading(origin,to),.72,0,1.3);
+    // Inside the draw hand the release and impact overlap. Never turn
+    // the arrow or the silk dart backwards through its own caster.
+    if ((hero.key==='sniper' || hero.key==='vesper')
+      && (to.x-from.x)*(to.x-origin.x)+(to.z-from.z)*(to.z-origin.z)<=0) continue;
     // Old saves predate shot.duration. Recovery from those saves still
     // follows the remaining lifetime and can never replay a release sound.
     const duration = shot.duration || released?.duration || Math.max(.08, Math.min(.45,
@@ -201,6 +233,17 @@ export function consumeFieldEvent(app, e, vision) {
     spell:voice,local,serial,strong,
   });
 
+  // The cast, the hit and the reward are separate events. Only a confirmed
+  // gain can play this answer, and opponents can't hear a refreshed cooldown.
+  if (e.type==='mastery') {
+    if (fieldMastery[spell]?.key!==key || !(e.gained>0) || hostile || hidden || hero.dead
+      || !visible(e.x,e.z) || !visible(hero.x,hero.z)) return true;
+    const p = ground(e.x,e.z);
+    sound(p,'mastery');
+    record(fieldMagic(app),{...info,type:'mastery',p,recipient:id,gained:e.gained},.58);
+    return true;
+  }
+
   if (e.type === 'herorelease') {
     if (local) app._coachSawAttack = true;
     if (hidden || !visible(e.fx,e.fz)) return true;
@@ -211,7 +254,7 @@ export function consumeFieldEvent(app, e, vision) {
     const fx = fieldMagic(app);
     const from = handPoint(app,hero,origin,yaw,'muzzle');
     const shot = hero.attackShots?.find(s => s.serial === serial);
-    if (shot) fx.releases.set(shot,{from,duration:e.duration,focus:hero.spells?.aimT>0 || spell==='ambush' || spell==='fault_charge'});
+    if (shot) fx.releases.set(shot,{from,serial,duration:e.duration,focus:hero.spells?.aimT>0 || spell==='ambush' || spell==='fault_charge'});
     record(fx,{...info,type:'release',p:from,yaw},.15);
     return true;
   }
@@ -248,7 +291,8 @@ export function consumeFieldEvent(app, e, vision) {
       info.range = ability.range;
       info.halfAngle = ability.halfAngle;
     }
-    const wave = spell==='barrel_roll' || spell==='faultline' || spell==='dragon_slave' || spell==='rift_lance';
+    const wave = spell==='barrel_roll' || spell==='faultline' || spell==='dragon_slave'
+      || spell==='rift_lance' || spell==='silk_stream';
     const hand = handPoint(app,hero,p,yaw,castSocket(key,spell));
     if (wave || spell === 'shrapnel' || spell === 'thorn_seed' || spell==='trueflight' || spell==='briar_snare') {
       const fx = fieldMagic(app);
@@ -267,7 +311,15 @@ export function consumeFieldEvent(app, e, vision) {
     const yaw = from && end ? heading(from,end) : 0;
     if ((spell==='bastion' || spell==='stonebound') && from) sound(from,'depart');
     if (spell === 'wing_recall' && end) sound(end,'return');
-    record(fieldMagic(app),{...info,type:'stride',p:end || from,from,end,yaw},.43);
+    const fx=fieldMagic(app);
+    record(fx,{...info,type:'stride',p:end || from,from,end,yaw},.43);
+    if (spell==='bastion' && end && !hostile) {
+      for (const ally of game.heroes) {
+        if (ally===hero || ally.dead || !ally.spellBuffs?.['bastion:'+id]?.t
+          || !visible(ally.x,ally.z) || hiddenByWeave(game,ally)) continue;
+        record(fx,{...info,type:'guard',from:end,p:ground(ally.x,ally.z),recipient:ally.id},.43);
+      }
+    }
     return true;
   }
 
@@ -296,15 +348,33 @@ export function consumeFieldEvent(app, e, vision) {
   }
   if (e.type==='shot' && from && spell==='laguna_blade') from=handPoint(app,hero,ground(e.fx,e.fz),yaw,castSocket(key,spell));
   const guard = e.targetId==null || target ? null : guardAim(game.zombies.find(u=>u.id===e.targetId));
-  if (e.type==='shot') info.height = (target ? 1.26 : guard?.height ?? .81)+(e.targetAirHeight || 0);
+  if (e.type==='shot') {
+    info.height = (target ? 1.26 : guard?.height ?? .81)+(e.targetAirHeight || 0);
+    // A roll may have ended by the time a batched volley is drawn.
+    // Match its actual contact, never a later dodge or a shielded hit.
+    if (spell==='assassinate' && target) {
+      info.evaded = game.events.some(v => v.type==='evade' && v.dodgeId===target.id && v.x===x && v.z===z)
+        && !game.events.some(v => v.type==='spellhit' && v.heroId===id && v.targetId===target.id && v.abilityKey===spell);
+    }
+  }
   const fx = fieldMagic(app);
   if (e.type === 'heroimpact' || e.type === 'spellhit') {
     const basic = e.type === 'heroimpact';
     // A dodge still completes the swing. Keep its contact silent and
     // distinct from a silver deflection against a shield.
     if (basic && e.evaded) {
-      if (e.kind === 'melee' && from)
+      if (e.kind === 'melee' && from) {
         record(fx,{...info,type:'contact',from,p:lift(p,1.1),yaw,melee:true,evaded:true},.3);
+      } else if (e.kind === 'hero' && target && from) {
+        const miss = fx.misses.get(hero);
+        const through = miss?.serial===serial ? miss.to : lift(p,1.28+(e.targetAirHeight || 0));
+        if (!visible(through.x,through.z)) return true;
+        const bearing = heading(from,through);
+        const across = (through.x-x)*Math.cos(bearing)-(through.z-z)*Math.sin(bearing);
+        const away = target.dodgeT>0 && target.dodgeZ*Math.sin(bearing)-target.dodgeX*Math.cos(bearing);
+        const side = (Math.sign(across || away) || (serial%2 ? 1 : -1))*Math.max(0,.91-Math.abs(across));
+        record(fx,{...info,type:'miss',from,p:through,yaw:bearing,side},.18);
+      }
       return true;
     }
     const labels = app.hitFeedback ??= new HitFeedback(app.scene,(x,z) => app.map.groundY(x,z));
@@ -323,6 +393,7 @@ export function consumeFieldEvent(app, e, vision) {
     const hit = from ? offset(chest,yaw,target ? -.43 : -(guard?.front ?? .18)) : chest;
     if (basic) {
       const melee = e.kind === 'melee';
+      if (e.precision) info.precision=true;
       if (melee && from) {
         const origin = ground(e.fx,e.fz);
         const sword = handPoint(app,hero,origin,yaw,'muzzle');
@@ -347,6 +418,7 @@ export function consumeFieldEvent(app, e, vision) {
     } else {
       if (info.refreshed && !hidden && visible(hero.x,hero.z)) info.refreshSide = hero.x>p.x ? -1 : 1;
       record(fx,{...info,type:'spellhit',p:hit},info.refreshed ? .61 : .27);
+      if (spell==='assassinate' && e.damage>0) sound(hit,'impact');
       if (ability?.spell==='wave' || ability?.spell==='tide' || ability?.spell==='fan' || spell==='raven_step' || spell==='horn_rush') sound(hit,'strike');
       if ((spell==='dusk_fall' || spell==='culling_blade') && info.refreshed) sound(hit,'renew');
     }
@@ -437,7 +509,7 @@ export function consumeFieldEvent(app, e, vision) {
     if (spell==='briar_snare' && info.radius>1) note='split';
     if (spell==='kiln_heart') note='burst'+(e.heat || 0);
     if (spell==='caldera') note=info.final ? 'finish' : e.pulse%2 ? 'strike' : 'answer';
-    sound(p,note,info.spell);
+    sound(local && spell==='assassinate' && from ? from : p,note,info.spell);
   }
   // Clear the spent center before the echo. The second impact leaves
   // the inner eye safe, so old rubble must not hang over that warning.
@@ -533,9 +605,11 @@ export function syncFieldMagic(app, visible) {
     if (!hero.dead && hero.attack && visible(hero.x,hero.z)) {
       const pos = f.floor(hero.x,hero.z,0);
       const hand = handPoint(app,hero,pos,hero.facing,'muzzle');
-      const rigged = !!app.unitMeshes?.get(hero.id)?.mesh?.userData?.muzzle;
+      const socket = app.unitMeshes?.get(hero.id)?.mesh?.userData?.muzzle;
+      const blade = hero.key==='turtle' && socket?.parent?.name==='weapon'
+        ? bladeTrail(app,fx,f,hero,pos,hand) : null;
       const offhand = hero.key==='corvin' || hero.key==='danny' ? handPoint(app,hero,pos,hero.facing,'ability') : null;
-      drawWindup(f,hero,hand,clamp01(1-hero.attack.t/hero.attack.duration),rigged,offhand);
+      drawWindup(f,hero,hand,clamp01(1-hero.attack.t/hero.attack.duration),!!socket,offhand,blade);
     }
     liveShots(f,app,fx,hero);
   }
@@ -563,7 +637,8 @@ export function syncFieldMagic(app, visible) {
       const unit = game.units.find(u=>u.id===cue.recipient);
       if (!unit || unit.dead || hiddenByWeave(game,unit)) continue;
       cue.p = f.floor(unit.x,unit.z,0);
-      if (cue.type==='cast') {
+      if (cue.type==='thread' && unit.spells?.thread!=null && cue.thread!==unit.spells.thread) continue;
+      if (cue.type==='cast' || cue.type==='thread') {
         cue.yaw=unit.facing;
         cue.hand=handPoint(app,unit,cue.p,cue.yaw,'muzzle');
       }
@@ -576,6 +651,7 @@ export function syncFieldMagic(app, visible) {
     }
     fx.queue[used++] = cue;
     if (cue.type === 'release') drawRelease(f,cue.key,cue.p,cue.yaw,age);
+    else if (cue.type === 'miss') drawMiss(f,cue,age);
     else if (cue.type === 'contact') drawContact(f,cue,age);
     else drawSpellCue(f,cue,age);
   }

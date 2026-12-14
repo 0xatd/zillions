@@ -16,13 +16,13 @@ import { fracture, hartField, hartStrike, looseTines, splitGem } from './field-h
 import { boundBriar, flyingBriar, nightthorn, partVeil, splitSnare, theWeave, weaveCut } from './field-weave.js';
 import { burstCompass, compassAim, compassStrike, glassSight, openSight, vault } from './field-compass.js';
 import { breatheFire, caldera, catchHeat, kilnHeart, scorch, vent } from './field-kiln.js';
-import { moonPulse, moonStitch, silkField, silkImpact, silverThread, spinSilk, trailSilk } from './field-silk.js';
+import { moonPulse, moonStitch, silkField, silkImpact, silverThread, spinSilk, trailSilk, weaveCrest } from './field-silk.js';
 import { calledTo, catchBlow, earthquake, fleece, ironGuard, liftBell, ramCharge, toll } from './field-bell.js';
 import { anchorFeather, duskMark, duskStrike, ravenStride, razorHit, razorRing } from './field-raven.js';
 import { breakIce, frostField, iceStrike, tipIce, winterTouch } from './field-frost.js';
 import { bindRoot, greenPulse, groveStrike, heartwood, raiseBranch, rootGrowth, thornPatch } from './field-grove.js';
-import { hawkeye, hawkStrike, rainImpact, thornRain, windPatch, windstep } from './field-ranger.js';
-import { armorBadge, ironCircle, ironPulse, lastStand, receiveShield, rush, spines } from './field-bastion.js';
+import { hawkeye, hawkStrike, hawkImpact, rainImpact, thornRain, windCrest, windPatch, windstep } from './field-ranger.js';
+import { armorBadge, ironCircle, ironPulse, lastStand, passGuard, receiveShield, rush, shieldCrest, spines } from './field-bastion.js';
 import { astrolabe, starFall, takeBearing } from './field-astrolabe.js';
 import { commandSignal, marshalCall, showRelief, vanguard, waystoneCrossing } from './field-marshal.js';
 import { heroAbility, abilityRequiredLevel } from './hero-abilities.js';
@@ -148,7 +148,10 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
         const start = e.key==='faultline' && ab.range-e.remaining<8 ? muzzle(hero,e,p) : null;
         hartField(f,p,e,ab,hostile,start);
       }
-      else if (hero.key==='vesper') silkField(f,p,e,ab,hostile);
+      else if (hero.key==='vesper') {
+        const hand=e.key==='silk_stream' && e.sx!=null && ab.range-e.remaining<7 ? muzzle(hero,e,p) : null;
+        silkField(f,p,e,ab,hostile,hand);
+      }
       else if (hero.key==='iska') frostField(f,p,e,ab,hostile);
       else if (hero.key === 'tiger') {
         const start=e.key==='rift_lance' && ab.range-e.remaining<6.3 && e.sx!=null ? muzzle(hero,e,p) : null;
@@ -318,10 +321,27 @@ function spellStart(f,cue,t,alpha) {
   if (!f.reduced) splinters(f,hand,paint,t,6,.92,.49,3,yaw,1.48);
 }
 
+export const fieldMastery = {
+  assassinate: {key:'sniper', draw:windCrest},
+  iron_circle: {key:'turtle', draw:shieldCrest},
+  silk_stream: {key:'vesper', draw:weaveCrest},
+};
+
 export function drawSpellCue(f,cue,age) {
   const { p, type, paint, spell } = cue;
   const alpha = 1-age*age;
   const t = f.reduced ? .32 : out(age);
+  if (type==='mastery') {
+    // The same shoulder, size and cadence across all three kits. Leave
+    // the field, head and nameplate clear even as the captain moves.
+    const q = f.reduced ? .94 : out(clamp01(age*2.2));
+    const crest = offset(p,0,.71,-1.43,1.74+.48*q);
+    if (!f.visible(crest.x,crest.z)) return;
+    fieldMastery[spell].draw(f,crest,q,alpha,cue.gained);
+    glow(f,crest,.72,paint.main,.24*alpha);
+    glint(f,crest,.36-.21*q,0xffe6a9,.86*alpha,.11);
+    return;
+  }
   if (type==='fracturemark' || type==='fractureburst') {
     if (cue.key==='nightshed') return venomMark(f,cue,t,alpha);
     if (cue.key==='tynor') return fracture(f,cue,t,alpha);
@@ -342,6 +362,7 @@ export function drawSpellCue(f,cue,age) {
   if (type==='spellhit' && cue.key==='scott') return crumble(f,p,t,alpha,spell==='fault_charge');
   if (type==='spellhit' && cue.key==='kesh') return scorch(f,p,t,alpha);
   if (type==='thread') return silverThread(f,cue,t,alpha);
+  if (type==='guard') return passGuard(f,cue,t,alpha);
   if (type==='fleececharge') return catchBlow(f,cue,t,alpha);
   if (type==='groundstrike' && cue.key==='torren') return earthquake(f,cue,age);
   if (cue.key==='corvin') {
@@ -382,6 +403,7 @@ export function drawSpellCue(f,cue,age) {
   }
   if (type==='nightshedEssence') return takeEssence(f,cue,age,alpha);
   if (type==='spellhit' && cue.key==='vesper') return silkImpact(f,p,age,alpha);
+  if (type==='spellhit' && spell==='assassinate') return hawkImpact(f,p,t,alpha);
   if (type==='spellhit' && cue.key==='iska') return breakIce(f,p,age,alpha,cue.strong);
   const hit = type === 'spellhit' ? p : lift(p,.82);
   const scale = cue.strong ? 1.6 : 1;

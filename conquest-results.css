@@ -260,3 +260,24 @@
   #compare-map .territory {height:9px;margin-bottom:6px}
   #compare-map input {height:26px}
 }
+
+#screen-results .conquest-results:has(.victor) {position:relative}
+#screen-results .conquest-results .victor {
+  position:absolute; top:7px; left:11px; width:126px; height:126px; pointer-events:none;
+  background:radial-gradient(ellipse at 50% 55%,#fcdea826,#8bc4a300 72%);
+}
+#screen-results .victor canvas {display:block; width:100%; height:100%}
+@media(min-width:561px) and (min-height:601px) {
+  #screen-results .conquest-results:has(.victor) > :is(.result-map,h1,.conquest-outcome) {padding-left:120px}
+}
+@media(max-width:560px),(max-height:600px) {
+  #screen-results .conquest-results:has(.victor) {--salute:64px}
+  #screen-results .conquest-results:has(.victor) > :is(h1,.conquest-outcome) {
+    display:block; padding-left:var(--salute); margin-left:0;
+  }
+  #screen-results .conquest-results .victor {top:49px; left:9px; width:var(--salute); height:var(--salute)}
+}
+@media(max-height:600px) {
+  #screen-results .conquest-results:has(.victor) {--salute:48px}
+  #screen-results .conquest-results .victor {top:41px; left:6px}
+}

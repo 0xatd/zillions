@@ -1,4 +1,4 @@
-// Turtle carries a leaf shield. The shape repeats at three scales, from
+// Pell carries a leaf shield. The shape repeats at three scales, from
 // the tiny badge on a protected ally to the roof over Iron Circle.
 import { FIELD_PAINT } from './field-combat-art.js';
 import {
@@ -36,32 +36,71 @@ function shield(f,p,yaw,r,alpha,hostile=false,crest=false) {
   shard(f,v(0,-.54,.19),v(0,.52,.19),r*.17,trim,alpha,.68);
 }
 
+export function shieldCrest(f,p,q,alpha) {
+  shield(f,p,0,.51+.16*q,alpha);
+  for (const side of [-1,1]) {
+    const shoulder = offset(p,0,0,side*(.92-.24*q),.24);
+    const tip = offset(shoulder,0,0,-.19*side,-.69);
+    streak(f.ink,shoulder,tip,.094,trim.main,alpha,0,trim.light);
+    const crown = offset(shoulder,0,-.12,-.09*side,.44);
+    shard(f,shoulder,crown,.081,trim,alpha);
+  }
+}
+
+// The light runs up the steel to the tip. During the turn the blade
+// leaves a narrow blue fan edged in gold between actual hand positions.
+export function drawSteel(f,tip,q,alpha,path) {
+  if (!f.visible(tip.x,tip.z)) return;
+  const current=path?.at(-1);
+  if (current) {
+    const root=between(current.grip,tip,.26);
+    const flare=between(root,tip,clamp01(q*1.48));
+    streak(f.light,root,tip,.067,sky.main,.52*alpha,.029,sky.light,alpha);
+    glint(f,flare,.25+.21*q,trim.light,alpha,.29);
+    if (q<.47 || path.length<2) return;
+    for (let i=1;i<path.length;i++) {
+      const a=path[i-1], b=path[i];
+      if (!f.visible(a.tip.x,a.tip.z) || !f.visible(b.tip.x,b.tip.z)
+        || !f.visible(a.grip.x,a.grip.z) || !f.visible(b.grip.x,b.grip.z)) continue;
+      const edge=(i/path.length)**1.35*alpha;
+      const inner=v=>between(v.tip,v.grip,.66);
+      f.ink.strip(a.tip,b.tip,inner(a),inner(b),ocean.main,.86*edge,sky.accent,0);
+      streak(f.ink,a.tip,b.tip,.045,trim.main,.91*edge,.072,trim.light);
+      streak(f.light,a.tip,b.tip,.058,sky.accent,.69*edge,.042,sky.light);
+    }
+  } else glint(f,tip,.19+.21*q,trim.light,alpha,.29);
+}
+
 // From the real upstroke of a short blade to the contact at chest
 // height. Its arc stays much narrower than a cleaving greatsword.
 export function sentinelCut(f,{sword,p,from,yaw,evaded,blocked},t) {
   const q = f.reduced ? .38 : out(t);
-  const across = Math.sin(yaw)<0 ? -1 : 1;
-  const raised = offset(from,yaw,.39,.12*across,1.74);
-  const start = sword ? between(sword,raised,.51) : raised;
-  const stop = offset(p,yaw,.47,-.64*across,-.73);
-  const grip = offset(p,yaw,.34,.97*across,1.15);
+  // Keep the cutting edge on the near shoulder, clear of the defender's
+  // torso. The point itself has often passed behind them by this frame.
+  const raised = offset(from,yaw,.12,-.89,1.86);
+  const start = sword ? between(raised,sword,.09) : raised;
+  const edge = offset(p,0,.62*Math.abs(Math.sin(yaw)),-.91*Math.cos(yaw),.26);
+  const hit = evaded ? between(edge,from,.31) : edge;
+  const stop = offset(hit,yaw,blocked || evaded ? .04 : .62,-.21,-.92);
+  const grip = offset(hit,yaw,.32,.07,1.21);
   const strike = v => {
     // A curved edge on the way down, a straight run through the target.
-    if (v>.74) return between(p,stop,(v-.74)/.26);
+    if (v>.74) return between(hit,stop,(v-.74)/.26);
     const u = v/.74;
-    return between(between(start,grip,u),between(grip,p,u),u);
+    return between(between(start,grip,u),between(grip,hit,u),u);
   };
-  const path = v=>strike(q*.54+v*(.8-.34*q));
-  const alpha = 1-t*t;
-  ribbon(f,path,v=>.24*Math.sin(Math.PI*v)**.74,steel,.93*alpha,11);
-  ribbon(f,v=>offset(path(v),yaw,-.1,0,-.21),v=>.076*Math.sin(Math.PI*v),ocean,.91*alpha,9);
-  const brush = v=>offset(path(v),yaw,.17,0,.14);
-  ribbon(f,brush,v=>.047*Math.sin(Math.PI*v),trim,.79*alpha,9);
-  glint(f,path(.62),.36*alpha,sky.light,.91*alpha,yaw);
+  const path = v=>strike(q*.68+v*(.86-.54*q));
+  const alpha = (1-t*t)*(evaded ? .53 : 1);
+  ribbon(f,path,v=>.206*Math.sin(Math.PI*v)**.74,ocean,.82*alpha,10);
+  const brush = v=>offset(path(v),yaw,.076,0,.074);
+  ribbon(f,brush,v=>.092*Math.sin(Math.PI*v),steel,.96*alpha,9);
+  ribbon(f,v=>offset(path(v),yaw,-.19,0,-.16),v=>.039*Math.sin(Math.PI*v),trim,.91*alpha,7);
   if (evaded || blocked) return;
+  glint(f,hit,.42*alpha,sky.light,.82*alpha,.47);
   for (let i=0;i<(f.low ? 4 : 7);i++) {
     const side = (i%2 ? -1 : 1);
-    const tip = offset(p,yaw,(variation(i)-.53)*.91,side*(.42+.69*q),.6*(variation(i+7)-.5)+.64*q);
+    const tip = offset(hit,yaw,(variation(i)-.53)*.91,side*(.42+.69*q),.6*(variation(i+7)-.5)+.64*q);
+    if (!f.visible(tip.x,tip.z)) continue;
     streak(f.light,tip,offset(tip,yaw,-.27,-side*.21,-.26),.057*alpha,trim.light,alpha);
   }
 }
@@ -172,11 +211,27 @@ export function rush(f,{from,end,hostile,yaw,radius},t,alpha) {
     }
   }
   // Each afterimage resolves nearer the arriving shield.
-  for (let i=0;i<3;i++) {
+  const stamps = Math.min(3,Math.floor(length/1.23));
+  for (let i=0;i<stamps;i++) {
     const pos = between(from,end,.18+.28*i+.18*t,.87);
     if (f.visible(pos.x,pos.z))
-      shield(f,pos,yaw,.34+.073*i,alpha*(.29+.14*i),hostile);
+      shield(f,pos,yaw-.51*Math.sin(yaw),.34+.073*i,alpha*(.29+.14*i),hostile);
   }
+}
+
+// Pass the last plate from the landing to a captain actually wearing
+// this Bastion. The armor badges carry on after the short flight.
+export function passGuard(f,{from,p},t,alpha) {
+  if (!f.visible(from.x,from.z)) return;
+  const path = v => between(from,p,v,.36+.71*v+.68*Math.sin(v*Math.PI));
+  const q = f.reduced ? .89 : .38+.62*t;
+  const badge = path(q);
+  if (!f.visible(badge.x,badge.z)) return;
+  if (!f.reduced && Math.hypot(p.x-from.x,p.z-from.z)>1.55) {
+    ribbon(f,v=>path(q-.46*(1-v)),v=>.098*v,ocean,alpha*.84,6);
+  }
+  shield(f,badge,.16,.44,alpha);
+  glint(f,lift(badge,.34),.22,trim.light,alpha,.21);
 }
 
 // An articulated shell built around a clear central opening. The rim

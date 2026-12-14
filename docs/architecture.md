@@ -605,7 +605,9 @@ Long Siege. `src/title-siege.js` owns the launcher and parses invites locally.
 - `src/solo-teams.js` owns optional local matchups and seat swaps. The
   solo practice mode in `src/hero-practice.js` starts at level four.
   `src/hero-combos.js` checks the player's own actions against game events.
-  Practice never issues a ticket, persists results or joins a room.
+  `src/mastery-drills.js` stages a partner or rival in optional practice
+  and grades only confirmed gains. Practice never issues a ticket, persists
+  results or joins a room.
   The title's Guided match uses the regular Casual solo rules and records.
   `src/guided-start.js` waits locally for an opening command. The paired
   march uses the normal post and ally call callbacks at frame zero.
@@ -630,6 +632,13 @@ Long Siege. `src/title-siege.js` owns the launcher and parses invites locally.
   `src/lane-computer.js` issues ordinary orders. Keep locations and banners
   are public. Rival targeting still requires vision. Commands, post states,
   bot seats and combat credit must agree after restore, replay or rejoin.
+- `src/field-mastery.js` resolves Windstep recovery, bonus shield and
+  thread on actual spell contacts. The travelling ribbon stores its own
+  contact history in the serialized spell effect. No cross-cast credit.
+  `src/mastery-aim.js` and `src/mastery-hud.js` show visible opportunities
+  and results. For a guest the dodge cue estimates input delay from the
+  queued command windows and peer round trip. Relay peers measure the
+  turnaround of orders already acknowledged. This estimate stays local.
 - `src/conquest-kits.js` adapts the roster for this field alone. The spell
   bar maps display keys to persistent simulation slots. `src/army-orders.js`
   shares selection and acceptance rules. Keep legacy rally decoding separate
@@ -726,9 +735,10 @@ The Long Siege uses `src/castle-long-siege.js` for scouts, mixed troop
 support and Regent combat. `src/siege-doctrines.js` owns seeded offers and
 host orders. `src/siege-briefing.js` renders them without advancing time.
 The simulation stores accepted orders in the command log and includes
-the schedule and choices in snapshots and lockstep hashes. Battle 64 covers Conquest pursuit, paired approaches, field tactics, recovery
-and outpost commands. It requires matching peers and shared replays. Daily remains at 47 and the
-save schema stays at 21.
+the schedule and choices in snapshots and lockstep hashes. Battle 65 covers
+Conquest movement, attack timing, projectile travel, spell combinations
+and computer tactics. Peers and shared replays must match. Daily remains
+at 47 and the save schema stays at 21.
 
 New standalone solo Trials opt into `soloTrial` at launch. This flag
 selects room-specific waves and heart health, persists in saves and replays,

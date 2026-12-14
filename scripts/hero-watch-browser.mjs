@@ -45,7 +45,12 @@ try {
   assert.equal(await page.evaluate(()=>__app.replay.paused),true);
   assert.match(await page.innerText('#watch-captain b'),/Rowan/);
   assert.equal(await page.locator('.watch-order').count(),1);
-  assert.equal(models.length,4);
+  assert.deepEqual(models, [], 'a Briarford replay needs no siege model downloads');
+  const actors = await page.evaluate(() => __app.game.heroes.map(hero => {
+    const model = __app.unitMeshes.get(hero.id)?.mesh.userData;
+    return [hero.key, model?.heroArt, typeof model?.captainPose];
+  }));
+  assert.deepEqual(actors, seats.map(({k}) => [k, 'briarford', 'function']));
   for (const [w,h,t] of [[390,844,300],[568,320,780],[1280,720,300]]) {
     await page.setViewportSize({width:w,height:h});
     const button=page.locator('[data-spell="thorn_seed"].watch-order');

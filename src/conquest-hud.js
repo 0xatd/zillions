@@ -1,3 +1,4 @@
+import { updateCombat } from './mastery-hud.js';
 import { openingTip } from './guided-start.js';
 import { allyCard } from './ally-card.js';
 import { createRecap } from './recap-hud.js';
@@ -272,6 +273,7 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
   const marked = calledPost(game, seat);
   const canOrder = controlling && active && !game.over;
   const danger = controlling && ui.conquestAlarm?.game === game && ui.conquestAlarm.until > game.time;
+  const combat = updateCombat(ui, game, seat, controlling, canOrder);
   if (!canOrder) cancel();
   call.hidden = !controlling;
   available(canOrder);
@@ -364,6 +366,7 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
     : !controlling ? 'A post sends troops every ' + WAVE_SECONDS + 's. The last Keep standing wins.'
     : !canOrder ? 'Destroy the enemy Keep to win.'
     : danger ? ui.conquestAlarm.text + (hero.dead ? ' Return in ' + Math.ceil(hero.reviveT) + 's.' : '')
+    : combat ? combat
     : rally ? 'Rally camp troops · Choose ground, a post or a Keep. Press Rally again to cancel.'
     : attack && !hero.dead ? 'Attack-move · Choose ground, a foe or the minimap. Esc cancels.'
     : hero.spells?.approach && !hero.dead ? 'Moving to cast ' + heroAbility(hero.def,hero.spells.approach.slot).name + ' · Esc cancels.'
@@ -401,7 +404,7 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
   // objectives and the player's own order. Aim, rally, drills, existing
   // pings, and calls from a teammate always take precedence.
   const ally = game.heroes[seat ^ 1];
-  const march = game.time < 12 && canOrder && !marked && !rally && !attack && !ui.practiceHint
+  const march = game.time < 12 && canOrder && !combat && !marked && !rally && !attack && !ui.practiceHint
     && !ally?.dead && ally?.def && hero.orderKind === 'attack' && hero.orderId == null
     && hero.hp > hero.maxHp * .25 && sites.find(s => s.guards && s.owner == null
       && s.x === hero.orderX && s.z === hero.orderZ);

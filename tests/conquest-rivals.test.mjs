@@ -283,3 +283,41 @@ test('a pulse fired elsewhere cannot stall a Tynor order on a new target', () =>
   assert.equal(hero.attack.id, foe.id);
   assert.deepEqual(laneOrders(g, 0, [second]).map(o => o.slot), [0]);
 });
+
+test('Pell protects a threatened partner first and uses the armor window on either side', () => {
+  for (const seat of [0,2]) {
+    const sign = seat ? -1 : 1;
+    const g = start(['turtle','rowan','turtle','vesper']);
+    const hero = g.heroes[seat], ally = g.heroes[seat+1], foe = g.heroes[2-seat];
+    g.addXp(hero,1800);
+    for (const [u,d] of [[hero,0],[ally,4],[foe,5]]) Object.assign(u,{x:40+d*sign,z:40.5});
+    const first = laneOrders(g,seat,[foe]);
+    assert.deepEqual(first.map(o=>o.slot),[1]);
+    assert.equal(first[0].x,ally.x);
+    assert.ok(ally.spellBuffs['bastion:'+hero.id]);
+    for (let i=0;i<9;i++) g.update(SIM_DT);
+    assert.deepEqual(laneOrders(g,seat,[foe]).map(o=>o.slot),[2]);
+    g.update(SIM_DT);
+    assert.ok(g.events.some(e=>e.type==='mastery' && e.heroId===hero.id && e.gained===35));
+  }
+});
+
+test('Fen saves enough mana for Hawkeye and avoids duplicate rain on a pursuer', () => {
+  for (const mana of [175,500]) {
+    const g = start(['sniper','rowan','turtle','vesper']);
+    const [hero,,foe] = g.heroes;
+    g.addXp(hero,1800);
+    Object.assign(hero,{x:32,z:40.5});
+    Object.assign(foe,{x:34,z:40.5});
+    assert.deepEqual(laneOrders(g,0,[foe]).map(o=>o.slot),[1]);
+    hero.spells.mana = mana;
+    if (mana>175) {
+      assert.deepEqual(laneOrders(g,0,[foe]).map(o=>o.slot),[0]);
+      for (let i=0;i<15;i++) g.update(SIM_DT);
+      assert.equal(abilityCooldown(hero,0),0);
+    }
+    assert.deepEqual(laneOrders(g,0,[foe]).map(o=>o.slot),[2]);
+    for (let i=0;i<61;i++) g.update(SIM_DT);
+    assert.equal(g.events.some(e=>e.type==='mastery' && e.heroId===hero.id),mana>175);
+  }
+});

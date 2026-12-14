@@ -3,6 +3,7 @@ import { spellManaCost, spellTarget, spellRank, tauntTarget } from './hero-spell
 import { recallBlock } from './wing-recall.js';
 import { duskFallBonus } from './captain-spells.js';
 import { unitBuffMod } from './combat-buffs.js';
+import { coveredByBastion } from './field-mastery.js';
 import { atHomeKeep } from './conquest.js';
 import { unitSeat } from './castle-rival-combat.js';
 
@@ -173,10 +174,34 @@ export function castInLane(game, hero, difficulty, allies, nearby, order, escape
       const back = -heroAbility(hero.def, 1).range / nearest;
       if (cast(1, { x:hero.x + (close.x - hero.x) * back, z:hero.z + (close.z - hero.z) * back })) return;
     }
-    if (support && foe && !hero.moving && cast(2, foe)) return;
-    // Keep a charge for the next fight instead of overlapping identical zones.
-    if (!hero.spells?.effects.some(e => e.kind === 'zone' && distance(e, target) < e.radius)) cast(0, target);
+    const rain = hero.spells?.effects.some(e => e.key === 'shrapnel' && distance(e, target) < e.radius);
+    // After stepping out, catch the pursuer in rain before committing to
+    // the channel. A fleeing ranger must still be able to reach his Keep.
+    const counter = !escape && support && foe && heroAbilityUnlocked(hero,2) && !abilityCooldown(hero,2);
+    if (counter && (abilityCooldown(hero,1) || reach < 8) && foe.hp > 150) {
+      const mana = hero.spells.mana - spellManaCost(hero,2);
+      if (!rain && mana >= spellManaCost(hero,0) && cast(0,foe)) return;
+      // Create space when the pursuer enters the patch, but keep them
+      // in sight and in the ten-tile skirmish on the next decision.
+      if (rain && reach > .05 && reach < 8 && mana >= spellManaCost(hero,1)) {
+        const away = (9-reach) / reach;
+        if (cast(1,{x:hero.x + (hero.x-foe.x)*away, z:hero.z + (hero.z-foe.z)*away})) return;
+      }
+    }
+    if (support && foe && !escape && (!hero.moving || (counter && rain)) && cast(2, foe)) return;
+    if (!rain) cast(0, target);
   } else if (hero.key === 'turtle') {
+    // Cover the endangered partner first, then spend Iron Circle on the
+    // next decision if both captains are still in the fight.
+    if (support && !escape && heroAbilityUnlocked(hero,2) && !abilityCooldown(hero,2)) {
+      const partner = allies.find(u => u !== hero && u.hero && !u.dead && !(u.weaveT > 0));
+      const ward = heroAbility(hero.def,2), rush = heroAbility(hero.def,1);
+      if (partner && coveredByBastion(hero,partner) && distance(hero,partner) <= ward.radius
+        && cast(2,hero)) return;
+      if (partner && hero.hp > hero.maxHp * .4 && distance(hero,partner) <= rush.range + rush.radius - .5
+        && nearby.some(u => distance(u,partner) < ward.radius && (u.hero || partner.hp < partner.maxHp * .8))
+        && cast(1,partner)) return;
+    }
     if (nearest < hero.def.ability.radius && cast(0, hero)) return;
     if (support && (foe || nearby.length > 2) && nearest < 4.8 && cast(2, hero)) return;
     if (!escape && support && foe && reach > 2 && reach <= 6 && hero.hp > hero.maxHp * .5) cast(1, foe);

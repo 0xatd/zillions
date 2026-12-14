@@ -116,6 +116,17 @@ test('a simulation version mismatch is refused before the log is played', () => 
   assert.equal(forged.status, 'mismatch');
 });
 
+test('a replay server on a different build offers a retry instead of blaming a matching recording', () => {
+  for (const expected of [SIM_VERSION - 1, SIM_VERSION + 1]) {
+    const message = replayProblem({ error: 'sim_version_mismatch', detail: { sim: SIM_VERSION, expected } });
+    assert.match(message, /replay server/i);
+    assert.match(message, /refresh/i);
+  }
+  const stale = replayProblem({ error: 'sim_version_mismatch', detail: { sim: SIM_VERSION - 1, expected: SIM_VERSION } });
+  assert.ok(stale.includes(`recorded on simulation ${SIM_VERSION - 1}`));
+  assert.ok(stale.includes(`runs simulation ${SIM_VERSION}`));
+});
+
 test('the share route stores a guest replay once and refuses a stale simulation', async () => {
   const game = play({ frames: 6 });
   const replay = buildShareReplay(game);

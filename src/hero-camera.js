@@ -58,3 +58,18 @@ export function frameConquest(camera, width, height, active) {
   if (!view?.enabled || view.width !== width || view.height !== height || view.offsetY !== lift)
     camera.setViewOffset(width,height,0,lift,width,height);
 }
+
+// Keep a recent retreat and its countershot together on narrow displays.
+// Use only the caster's own visible ground marks. Never track a target
+// through the shroud or override a deliberate pan, look or camera lock.
+export function rainFraming(hero, flank, distance, aspect) {
+  if (hero.key !== 'sniper' || hero.moving || hero.mx || hero.mz || hero.dodgeT > 0) return flank;
+  const fields = hero.spells?.effects;
+  if (!fields?.some(e => e.key === 'windstep' || (e.key === 'assassinate' && e.channel))) return flank;
+  const rain = fields.findLast(e => e.key === 'shrapnel');
+  if (!rain) return flank;
+  const reach = distance * aspect * .202; // 38% of the view with a 30° lens
+  const dx = rain.x - hero.x;
+  if (Math.abs(dx - flank) <= reach || Math.abs(dx) > 2*reach + 2) return flank;
+  return Math.sign(dx) * Math.min(reach, Math.abs(dx)-reach);
+}

@@ -248,6 +248,8 @@ export class UI {
     const heroFace = q('#a-face');
     heroFace.onclick = () => this.cb.onSelectHero?.();
     heroFace.ondblclick = (event) => { event.preventDefault(); this.cb.onSelectHero?.({ center: true }); };
+    this.roll = q('#hero-roll');
+    this.roll.onclick = () => this.cb.onDodge?.();
     q('#camera-lock').onclick = () => this.cb.onCameraLock?.();
     q('#battle-details-close').onclick = () => { this._battlePanel = null; q('#battle-details').classList.add('hidden'); this.cb.onDetailsClose?.(); };
     const builderToggle = q('#builder-toggle'), builderOptions = q('#builder-options');
@@ -936,6 +938,7 @@ export class UI {
     this.root.querySelector('#builder-controls')?.classList.add('hidden');
     this.root.querySelector('#battle-details')?.classList.add('hidden');
     const ov = this.root.querySelector('#overlay');
+    if (name !== 'results') this._clearVictory();
     try { this.nav.push(name); }
     catch (error) {
       if (!String(error?.message || '').includes('route_blocked_in_match')) throw error;
@@ -2797,13 +2800,21 @@ export class UI {
     return this.root.querySelector('#overlay').classList.contains('hidden');
   }
 
+  _clearVictory() {
+    this._victor?.dispose();
+    this._victor = null;
+  }
+
   hideOverlay() {
+    this._clearVictory();
     this.closeHeroHall?.();
     this.root.querySelector('#overlay').classList.add('hidden');
     this.nav.enterMatch();
   }
 
   hideMatchChrome() {
+    this._clearVictory();
+    this.combatNote = null;
     this.root.querySelector('#scenario-orders')?.remove();
     this._spellBar?.dispose();
     this._spellBar = null;
@@ -3999,9 +4010,12 @@ export class UI {
     q('#stancebar').classList.toggle('hidden', labyrinth || !!this._buildCommands);
     this.showBlessings(game, p);
     const localStance=game.stanceFor?.(p)??game.stance;
-    if (this._stance !== localStance) {
+    const watchOnly = !!game.conquest && controls.canOrder === false;
+    if (this._stance !== localStance || this._watchOnly !== watchOnly) {
       this._stance = localStance;
+      this._watchOnly = watchOnly;
       for (const chip of this.root.querySelectorAll('#stancebar .stance')) {
+        chip.disabled = watchOnly;
         chip.classList.toggle('sel', chip.dataset.st === localStance);
         chip.setAttribute('aria-pressed', String(chip.dataset.st === localStance));
       }
@@ -4238,7 +4252,7 @@ export class UI {
 
       this._updateUpgradePanel(game, h, controls.canOrder !== false);
 
-      if (game.conquest) this._spellBar?.update(h);
+      if (game.conquest) this._spellBar?.update(h, !watchOnly);
       else this._paintScenarioAbilities(game, h, founding, instantTownClaim);
     }
 
@@ -6066,7 +6080,14 @@ export class UI {
       </div>`;
     this._showScreen('results');
     this.setEndRewards(extra);
-    if (game?.conquest) bindFieldReport(ov, extra?.career?.history);
+    if (game?.conquest) {
+      bindFieldReport(ov, extra?.career?.history);
+      const victor = ov.querySelector('.victor');
+      if (victor) {
+        this._victor = this.cb.onHeroStage?.(victor, game.heroes[seat].def);
+        this._victor?.play('triumph');
+      }
+    }
     ov.querySelector('#b-restart').onclick = () => this.cb.onRestart();
     const clear = ov.querySelector('#b-clear-career');
     if (clear) clear.onclick = () => {

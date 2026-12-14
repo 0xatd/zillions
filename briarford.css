@@ -197,6 +197,8 @@
 #ui.conquest-match #command-deck.armored-console #a-face{border-color:#ecc886;box-shadow:0 0 0 2px #664f32}
 #ui.conquest-match #command-deck.armored-console .hud-ability-name {font-size:11px;overflow-wrap:normal;white-space:normal;color:#fff0d3}
 #ui.conquest-match #command-deck.armored-console .hud-ability {border-color:#617672}
+#ui.conquest-match #stancebar .stance:disabled {cursor:default;opacity:.72}
+#ui.conquest-match #stancebar .stance:disabled b {visibility:hidden}
 #ui.conquest-match #command-deck.armored-console .stance[aria-pressed=true]{background:#25615c;border-color:#ecc886}
 #ui.conquest-match :is(#combat-locations,#hero-locator),
 #ui.conquest-match:has(#upgradepanel:not(.hidden)) #hero-level-up,
@@ -612,4 +614,26 @@ body:has(#game[data-order=aim]) #lock-cursor.on {
   #guided-start h2 {font-size:19px;margin:4px 0}
   #guided-start p {font-size:12px;line-height:1.2;margin-bottom:6px}
   #guided-start button {min-height:34px}
+}
+
+/* Keep the same place for a click to dodge and its recharge. */
+#hero-roll { display:none }
+#ui.conquest-match #command-deck #hero-roll:not([hidden]) {
+  position:relative; display:inline-flex; align-items:center; justify-content:center;
+  flex:none; order:1; gap:5px; min-width:74px; margin-left:auto; height:22px; padding:0 6px;
+  border:1px solid #528680; background:#143535; color:#dbfef0; border-radius:2px;
+  font:700 11px/1 var(--font-display, system-ui); font-variant-numeric:tabular-nums; cursor:pointer;
+}
+#ui.conquest-match #command-deck #hero-roll b {color:#a2fff4}
+#ui.conquest-match #command-deck #hero-roll:not([hidden]):disabled {background:#17242b; border-color:#475862; color:#ccd5da; cursor:default; opacity:1}
+#ui.conquest-match #command-deck #hero-roll:not([hidden]).threatened {border-color:#ffd080; background:#7b381d; color:#fff}
+#ui.conquest-match #command-deck #hero-roll:not([hidden]).imminent {background:#ffdc8c; border-color:#ffedb0; color:#281500}
+#ui.conquest-match #command-deck #hero-roll.imminent b {color:inherit}
+#ui.conquest-match #command-deck #hero-roll:not([hidden]) + #camera-lock {order:2; margin-left:0}
+@media(pointer:coarse){
+  #ui.conquest-match #hero-roll::before {content:"";position:absolute;inset:-15px -3px -5px}
+  #ui.conquest-match #command-deck.armored-console #actionbar .commandtop::after {order:0}
+}
+@media(max-height:420px) {
+  #ui.conquest-match #command-deck #hero-roll:not([hidden]) {height:16px}
 }

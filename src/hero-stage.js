@@ -144,7 +144,8 @@ export function heroStage(renderer, mount, hero, dispose, audio) {
 
   function draw(now) {
     frame = requestAnimationFrame(draw);
-    if (!dirty && (now - last < 1000 / 40 || (reduced.matches && clip.action === 'idle'))) return;
+    const still = reduced.matches && (clip.action === 'idle' || clip.action === 'triumph');
+    if (!dirty && (now - last < 1000 / 40 || still)) return;
     if (dirty) {
       const w = mount.clientWidth, h = mount.clientHeight;
       if (!w || !h) return;
@@ -172,7 +173,8 @@ export function heroStage(renderer, mount, hero, dispose, audio) {
       mount.parentElement.querySelector('[data-pose=idle]')?.setAttribute('aria-pressed', 'true');
     }
     const pose = previewMotion(clip, elapsed);
-    pose.reduced = reduced.matches && clip.action === 'idle';
+    pose.reduced = still;
+    if (still && clip.action === 'triumph') pose.triumph = 1;
     pose.time = pose.reduced ? 0 : now / 1000;
     model.pose?.(pose);
     effects.update(clip.action, elapsed, pose, clip);

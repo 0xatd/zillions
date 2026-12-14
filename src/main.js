@@ -11,6 +11,8 @@ import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit,
 import { buildTynorSerpent, poseTynorSerpent } from './tynor-serpent-art.js';
 import { relayChat } from './player-comfort.js';
 import { fieldSwing, showStride } from './field-combat-art.js';
+import { masteryAim } from './mastery-aim.js';
+import { noteCombat } from './mastery-hud.js';
 import { clearFieldMagic, seekFieldMagic, consumeFieldEvent, syncFieldMagic } from './field-magic.js';
 import { syncFieldZones, clearFieldZones } from './field-zones.js';
 import { guidedStart } from './guided-start.js';
@@ -190,7 +192,7 @@ import { scenarioTargets } from './scenario-orders.js';
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey, screenShakeLevel } from './keybinds.js';
 import { applyHeroPad, padAim, readHeroPad } from './hero-pad.js';
-import { stepAimPan, frameConquest, HeroCameraEdge } from './hero-camera.js';
+import { rainFraming, stepAimPan, frameConquest, HeroCameraEdge } from './hero-camera.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
 import { pointerOrder, selectionOrders, unitsInBox, plotsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, SHAKE, bumpShake, stepCameraShake, armHitStop, tickHitStop, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
 import { heroKeyIntent } from './hud-commands.js';
@@ -472,6 +474,17 @@ class App {
         this.issue({ t:'fieldOrder', p:this.myPlayer, site });
       },
       onCameraLock: () => this._toggleCameraLock(),
+      onDodge: () => this._dodge(),
+      orderLead: () => {
+        if (!this.netMode || this._snapshotGuest) return 0;
+        const boundary = (NET_STEP - this.simFrame % NET_STEP) % NET_STEP;
+        if (this.mpRole !== 'guest') return boundary * SIM_DT;
+        // We see the caster through the guest buffer. One round trip
+        // covers the flight of the observed window and our reply.
+        const bank = this._windowsBuffered(12);
+        const rtt = this.net?.commandRoundTripMs ?? this.netDiagnostics?.rttMs ?? 0;
+        return (boundary + bank * NET_STEP) * SIM_DT + rtt / 1000;
+      },
       onInspectBuilding: (id) => this._selectBuildings([id]),
       onBuildGroup: (offer) => this._orderFortificationGroup(offer),
       onToggleGate: (id, open) => this.issue({ t: 'setGate', p: this.myPlayer, id, open }),
@@ -1645,7 +1658,7 @@ class App {
       const log = this._match.log || (this.game.conquest && mp?.role === 'guest' && mp.recording);
       this.game.inputLog = snap ? (Array.isArray(log) ? log.slice() : null) : [];
     }
-    if (practice) preparePractice(this.game);
+    if (practice) preparePractice(this.game, practice.mastery);
     if (!this._customBattle && mode !== 'daily' && this.auth?.isSignedIn() && mp?.role !== 'spectator' && !this._match.ticket && !this._match.ticketPromise) {
       this.ui.showBanner(`Rewards are unavailable for this match (${this._match.error || 'no match ticket'}).`, 'bad', 6000);
     }
@@ -1668,7 +1681,7 @@ class App {
     // movement through the loading screen before the first live frame.
     if (level.conquest) (this._heroEdge ||= new HeroCameraEdge()).commit(this._pointer);
     if (practice) {
-      this._practice = mountPractice(this);
+      this._practice = mountPractice(this, practice.mastery);
       // Give players time to read Start and Refill before pressing them.
       this.ui.root.querySelector('#hero-practice').addEventListener('pointermove', e => {
         this._heroEdge.commit({ x:e.clientX, y:e.clientY, in:true });
@@ -3186,7 +3199,7 @@ class App {
   // Solo returns drop the battlefield and rebuild the menu scene in place.
   // A live room still reloads: WebRTC seats, the lockstep inbox, and the
   // host's ready barrier are not safe to reconstruct mid-page.
-  _retryPractice() {
+  _retryPractice(mastery = this._practice?.mastery) {
     const g=this.game;
     if (this._startLock || !g?.conquest || this._practice?.game !== g || this.netMode || this.replay || g.over) return;
     this._releaseBattleInput();
@@ -3195,7 +3208,7 @@ class App {
     // Reuse the level, participants and battle seed. Launch through the
     // normal local reset so no cast, fog or temporary summon survives.
     return this._launchPrepared(g.diffKey, g.hero.key, g.mode, false,
-      structuredClone(g.heroSetups), { seed:g.rngSeed });
+      structuredClone(g.heroSetups), { seed:g.rngSeed, mastery });
   }
 
   _finishPractice(browse) {
@@ -5978,6 +5991,9 @@ class App {
     }
     this._shareLobby = { ...this._shareLobby, seats: this._shareLobby.seats.map(
       (seat) => seat.id === message.from ? { ...seat, session: message.session || seat.session } : seat) };
+    // The guest now occupies a seat. Retire the solo Start button before
+    // advertising the join or waiting for the connection to open.
+    if (!this._shareLobby.started) this._renderShareHost();
     this._sharePublishLobby();
     this._shareSeatedAt ??= new Map();
     if (!this._shareSeatedAt.has(message.from)) this._shareSeatedAt.set(message.from, Date.now());
@@ -10195,8 +10211,8 @@ class App {
           }
         }
         const settle = g.conquest && !reduced && !channel && !release && !rec.cast && !u.dead && !u.dodgeT;
-        const strikeDt = this.replay ? dt : this.paused ? 0 : dt * this.speed;
-        const swing = advanceAttackPose(settle ? rec.attackPose : null, u, strikeDt);
+        const swing = advanceAttackPose(settle ? rec.attackPose : null, u, dt,
+          settle ? clamp(this.replay?.acc ?? this.acc ?? 0, 0, SIM_DT) : 0);
         rec.attackPose = settle ? swing : null;
         captainPose({
           time: t + (u.id % 11) * .61, phase: gait?.phase, move: gait?.blend, bank: gait?.bank,
@@ -10718,6 +10734,7 @@ class App {
             }
             cue(point.x, point.z, ab.radius || .75, approach ? ink : ab.color || 0x8dffe5, .9);
           }
+          if (g.conquest && !approach) advice = masteryAim(g,hero,ab,point,visible,cue);
         } else if (input && g.conquest && ab.target === 'point') {
           cue(input.x, input.z, .65, 0xff7788, .82);
           advice = warning?.hint;
@@ -11220,6 +11237,9 @@ class App {
       }
       // Let native buttons handle activation without also building/dodging or opening chat.
       if (e.target?.tagName === 'BUTTON' && (k === ' ' || k === 'enter')) return;
+      // A finished Conquest match belongs to its result buttons. Escape
+      // must not replace them with the in-game pause menu.
+      if (this.game?.conquest && this.game.over && !this.replay) return;
       if (this.ui.banners?.panKey(actionFor(this.binds(), k, 'battle'))) {
         e.preventDefault();
         return;
@@ -11255,6 +11275,8 @@ class App {
       // Scoped: the battle loop can only ever pick an action that listens in a
       // battle. Conflict detection guarantees no two of those share a key.
       const act = actionFor(binds, k, 'battle');
+      if (this.game.conquest && (this.replay || this.mpRole === 'spectator')
+          && !['menu', 'mute', 'pause', 'camera_center', 'camera_ally', 'camera_keep'].includes(act)) return;
       if (act === 'menu' && this.ui.banners?.cancel()) {
         e.preventDefault();
         this._boxDrag = null;
@@ -11281,9 +11303,7 @@ class App {
           break;
         case 'dodge': {
           e.preventDefault();
-          if (this._canFoundHere()) break;
-          const dir = this.lastDir || { x: 0, z: 0 };
-          this.issue({ t: 'dodge', p: this.myPlayer, x: dir.x, z: dir.z });
+          this._dodge();
           break;
         }
         case 'ability1': case 'ability2': case 'ability3': case 'ability4': {
@@ -12952,6 +12972,14 @@ class App {
     if (long && !this._cameraLock) this._cameraPinned = !!this._cameraHoldWasPinned;
   }
 
+  _dodge() {
+    // A roll pressed while down must not arrive on the first frame back.
+    if (this.game?.conquest && this.myHero()?.dead) return;
+    if (!this.game || this._canFoundHere() || this.paused || this.game.over || !this.ui.overlayHidden()) return;
+    const dir = this.lastDir || { x: 0, z: 0 };
+    this.issue({ t: 'dodge', p: this.myPlayer, x: dir.x, z: dir.z });
+  }
+
   _toggleCameraLock() {
     this._cameraLock = !this._cameraLock;
     if (this._cameraLock) this._centerOnHero();
@@ -13059,7 +13087,8 @@ class App {
       // Leave room to see the enemy side on a narrow screen, without
       // steering the camera toward concealed units or rotating the map.
       const flank = this.game?.conquest && innerWidth < innerHeight ? (this.myPlayer < 2 ? 1 : -1) * 2.4 : 0;
-      const tx = peek ? peek.x : h.x + (h.mx || 0) * lead + flank;
+      const offset = easeAim ? rainFraming(h,flank,this.camDist,this.camera.aspect) : flank;
+      const tx = peek ? peek.x : h.x + (h.mx || 0) * lead + offset;
       const tz = peek ? peek.z : h.z + (h.mz || 0) * lead;
       const dx = tx - this.focus.x, dz = tz - this.focus.z;
       let k = 1 - Math.exp(-6 * dt);
@@ -13365,6 +13394,7 @@ class App {
   _consumeEvents() {
     const g = this.game;
     if (this._practice?.game === g) this._practice.update();
+    if (g.conquest && !this.replay && this.mpRole !== 'spectator') noteCombat(this.ui, g, this.myHero());
     if (g.conquest && !this.replay && !this._practice && !this._seedRun && this.mpRole !== 'spectator') noteConquestMoments(g, this.myPlayer);
     // The sim can run many ticks per frame (catch-up after a hidden tab, the
     // co-op pump). Replaying hundreds of stale FX events in one frame is a
@@ -13981,6 +14011,7 @@ class App {
           break;
         }
         case 'evade':
+          if (g.conquest && e.dodgeId != null) break;
           this.burst(e.x, 1.0, e.z, { count: 6, color: 0xdfe8ff, speed: 1.0, life: 0.3, size: 0.34, up: 1.4 });
           break;
         case 'expire':
@@ -14246,7 +14277,8 @@ class App {
     // Keep the camera on wall time. Play the recorded captain's gesture,
     // gait and particles on the same timeline as the recorded spells.
     const watching = this.replay && this.game?.conquest;
-    const motionDt = watching ? (this.replay.paused || this.replay.seeking ? 0 : dt * this.replay.speed) : dt;
+    const motionDt = watching ? (this.replay.paused || this.replay.seeking ? 0 : dt * this.replay.speed)
+      : this.game?.conquest ? (this.paused ? 0 : dt * this.speed) : dt;
     const hit = tickHitStop(this._hitFeel, dt);
     this._hitFeel = { hold: hit.hold, gap: hit.gap };
     this._hitStop = hit.hold;
@@ -14343,7 +14375,10 @@ class App {
         this.impostors.begin();
         this._impostorOpen = true;
       }
-      const poseTime = watching ? this.game.time + this.replay.acc : t;
+      // Let the captain breathe before the first order. Once paused,
+      // freeze the pose as well as the combat timers, without a jump on resume.
+      if (this.game.conquest && !watching) this._fieldPoseTime = (this._fieldPoseTime || 0) + motionDt;
+      const poseTime = watching ? this.game.time + this.replay.acc : this.game.conquest ? this._fieldPoseTime : t;
       if (this.game.conquest) syncBriarford(this, poseTime);
       this._syncUnits(poseTime, motionDt, watching && jumping);
       if (this.game.conquest) syncStructureSight(this);

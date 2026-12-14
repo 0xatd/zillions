@@ -29,6 +29,18 @@ The first two minutes use short tips for construction and the next push.
 The battle uses Casual rules and counts in local history. Play Conquest
 and invite setup keep the selected difficulty.
 
+In Conquest a repeat attack on the same unit preserves the windup.
+A move can cancel a windup. A released shot keeps travelling. A dodge
+protects the start of the roll. The countdown for an incoming Hawkeye
+requires a visible attacker. Timing cues never issue orders for the player.
+
+The optional Mastery drill uses the same spell rules as a live match.
+A damaging Hawkeye inside Fen's own Thorn Rain refreshes a spent Windstep.
+Iron Circle can add 35 shield on a partner's first entry during Pell's own
+Bastion. Silk Stream can spin two threads once per cast by healing another
+ally and wounding an enemy. Vesper can hold three threads. Practice stays
+local and leaves the player's record unchanged.
+
 Each captain can place one free building on a secure post. A Ranger camp adds
 one scout to each new wave from that post. A Spring restores 3% of maximum HP
 and mana per second to friendly heroes in its ring, beginning after three

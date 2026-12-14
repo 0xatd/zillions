@@ -16,7 +16,8 @@
 // army rallies and calls. Older clients lack the new command and seat rules.
 // 63: six new heroes and their active effects, charges and combat commands.
 // 64: Briarford outposts, pursuit and paired approaches, field AI and revival.
-export const BATTLE_VERSION = 64;
+// 65: Conquest movement, attack timing and paired spell effects.
+export const BATTLE_VERSION = 65;
 
 // 47: crew jobs and approved ground change the Daily Siege simulation.
 // A replay from 46 does not reproduce this simulation.

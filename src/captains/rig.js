@@ -38,6 +38,14 @@ export function reach(hand, x, y, z, rx = 0, ry = 0, rz = 0) {
   hand.rotation.set(rx, ry, rz, 'YXZ');
 }
 
+// Blend a gesture into the live grip before solving the elbow. Both
+// endpoints use the same local angles as reach().
+export function guide(hand, amount, x, y, z, rx, ry, rz) {
+  const p = hand.position, r = hand.rotation;
+  reach(hand, mix(p.x,x,amount), mix(p.y,y,amount), mix(p.z,z,amount),
+    mix(r.x,rx,amount), mix(r.y,ry,amount), mix(r.z,rz,amount));
+}
+
 // Collect the underside in the ankle's frame. Rooted toes, cloven hooves
 // and heavy boots have different heels and cannot share a fixed radius.
 function soleProfile(layers, ankle) {
@@ -166,7 +174,7 @@ export function figure(key, foe, shape = {}) {
 }
 
 function motion({ time = 0, phase = time * 1.78, move = 0, charge = 0, recovery = 0, attackWeight = 1,
-  cast = 0, hit = 0, down = 0, skill = '', bank = 0, reduced = false, channel = 0,
+  cast = 0, hit = 0, down = 0, triumph = 0, skill = '', bank = 0, reduced = false, channel = 0,
   heat = 0, threads = 0, sharp = false, sightUp = 0, shroud = 0, ambush = false, soul = 0, essence = 0, brewHits = 0, fault = false, might = false, victories = 0 } = {}) {
   const motion = reduced ? .29 : 1;
   const life = 1 - ease(0, .6, down);
@@ -188,7 +196,10 @@ function motion({ time = 0, phase = time * 1.78, move = 0, charge = 0, recovery 
   // Heavy swings pass through the mark early, leaving a longer interval to
   // catch the weight of the weapon and return it to a ready position.
   const follow = ease(1, .693, recovery) * ease(.012, .693, recovery) * weight;
-  return { time, phase, step, walk, breath, hurt, bank: bank * motion, skill, cast, spell, surge, recovery,
+  // A held salute has a still endpoint for reduced motion. Defeat always
+  // takes priority, including the first frame of the captured fall.
+  triumph = down || !triumph ? 0 : reduced ? 1 : clamp(triumph,0,1);
+  return { time, phase, step, walk, breath, hurt, bank: bank * motion, skill, cast, spell, surge, recovery, triumph,
     motion, reduced, weight, charge, draw, hold, loose, wind, strike, follow, down, channel: channel * weight, heat, threads, sharp, sightUp, shroud, ambush, soul, essence, brewHits, fault, might, victories };
 }
 
@@ -227,7 +238,8 @@ function stance({ body, pelvis, head, build, pair }, q) {
   }
 }
 
-function poseLimbs({ body, head, pelvis, build, pair }, q) {
+function poseLimbs(rig, q) {
+  const { body, head, pelvis, build, pair }=rig;
   if (q.down) {
     // The knees give first. Turn the grips on the way down so long props
     // can settle beside the body before its weight reaches the shoulder.
@@ -256,6 +268,9 @@ function poseLimbs({ body, head, pelvis, build, pair }, q) {
         mix(hand.rotation.y, rest?.y ?? -.37 * s, open), mix(hand.rotation.z, rest?.z ?? 0, open));
       elbow.y = mix(elbow.y, .112, fall);
     }
+    // Individual collapses can interrupt the fall with a catch or a
+    // stagger. Solve both hands and feet against the altered shoulders.
+    rig.collapse?.(rig,q.down);
   }
   for (const limb of pair) {
     const { s, arm, fore, hand, elbow, thigh, shin, foot, knee } = limb;

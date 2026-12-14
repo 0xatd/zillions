@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { joint, mix, shade, sides } from './sculpt.js';
-import { figure, ease, reach } from './rig.js';
+import { figure, ease, guide, reach } from './rig.js';
 import { face, hood, lock, bark } from './faces.js';
 import { cloak, boots, gloves, sleeves, tunic, gem, boot, ink, ivory, leather, brass, gold, sun } from './tailor.js';
 
@@ -265,18 +265,52 @@ function scoutHood(rig) {
   }});
 }
 
+// The scout greets the last wagon with an open hand. The bow clears
+// the face first, then the salute travels out from the edge of the hood.
+function scoutSalute({body,head,pelvis,left,right}, {triumph:t,breath}) {
+  const nod=ease(0,.21,t)*ease(.53,.21,t);
+  const lift=ease(.081,.497,t);
+  const wave=ease(.493,.836,t);
+  const rest=ease(.721,1,t);
+  pelvis.position.y-=.049*nod;
+  body.position.y=pelvis.position.y;
+  body.rotation.x+=.121*nod-.064*wave;
+  body.rotation.y+=.187*lift-.141*wave;
+  head.rotation.x+=.181*nod-.036*wave;
+  head.rotation.y-=.231*lift-.18*rest;
+  guide(left.hand,ease(0,.493,t),.548,.996+.322*lift-.114*rest+.018*breath,.381,
+    .104-.223*lift,.379,-.631+.416*lift);
+  guide(right.hand,lift,-.327-.371*wave,1.832+.107*wave-.068*rest+.014*breath,
+    .29-.102*wave,-.256-1.096*wave,1.018-1.496*wave,-.778-.597*wave);
+}
+
+function stagger({body,head,pelvis,left,right},down) {
+  const catchStep=ease(.035,.277,down)*ease(.653,.297,down);
+  pelvis.position.x-=.106*catchStep;
+  body.position.x=pelvis.position.x;
+  body.rotation.z+=.183*catchStep;
+  body.rotation.y-=.473*catchStep;
+  body.rotation.x+=.219*catchStep;
+  head.rotation.x+=.168*catchStep;
+  head.rotation.y+=.231*catchStep;
+  left.foot.position.z+=.148*catchStep;
+  guide(right.hand,catchStep,-.18,.955,.368,-.295,.291,.211);
+  guide(left.hand,catchStep,.657,.786,.485,-.286,.971,-1.139);
+}
+
 export function ranger(foe) {
   const rig=figure('sniper',foe,{ upper:.401, fore:.394 });
+  rig.collapse=stagger;
   const {paint,body,head,pelvis,left,right,livery,before}=rig;
   boots(rig,{trousers:0x293448,upper:leather,toe:0x603834,cuff:0xd4963a,shin:bark});
   sleeves(rig,{shirt:pine,bracer:0x98532f,trim:gold});
   gloves(rig,{palm:boot,fingers:0x955439,release:(q,s)=> {
     if (s>0) return 0;
     const loose=ease(.99,.762,q.recovery)*ease(.13,.703,q.recovery)*(1-q.draw);
-    return Math.max(loose,q.spell*(q.skill==='windstep'?1:ease(.59,.398,q.cast)));
+    return Math.max(loose,ease(.185,.461,q.triumph),q.spell*(q.skill==='windstep'?1:ease(.59,.398,q.cast)));
   }});
   tunic(rig,{shirt:0x754228,hem:spruce,sash:0x472734,edge:gold});
-  cloak(rig,{fabric:fern,border:gold,ornament:laurel,length:1.086});
+  const mantle=cloak(rig,{fabric:fern,border:gold,ornament:laurel,length:1.086});
   scoutHood(rig);
   const coat=paint(body);
   coat.cloth.stack(fern,[
@@ -341,45 +375,70 @@ export function ranger(foe) {
   const drawArrow=q=>Math.max(q.draw,q.channel,
     q.skill==='windstep' ? 0 : q.spell*ease(.443,.705,q.cast));
   before.push(q=>{
-    const {draw,hold,loose,spell,breath,step,walk,skill,channel}=q;
+    const {draw,hold,spell,breath,step,walk,skill,channel}=q;
     const leap=skill==='windstep'?spell:0;
+    const spring=leap?q.surge:0;
     const rain=spell-leap;
-    const shot=Math.min(1,draw+hold+channel+rain);
-    const aim=shot;
+    const aim=Math.min(1,draw+hold+channel+rain);
     const rise=Math.sin(Math.PI*aim);
+    const plant=q.weight*ease(0,.443,q.charge)*ease(.961,.443,q.charge);
+    const flinch=q.hurt*(1-aim)*(1-leap);
+    const stride=step*Math.cos(2*Math.PI*q.phase-.17)*(1-leap);
+    // Keep the string hand moving back past the cheek after release.
+    // An interrupted draw never plays either part of this gesture.
+    const snap=q.weight*ease(.989,.73,q.recovery)*ease(.289,.731,q.recovery);
+    const trail=q.weight*ease(.774,.432,q.recovery)*ease(.045,.432,q.recovery);
+    const kick=Math.max(snap,rain*ease(.604,.332,q.cast));
     // Let the feet keep running while the shoulders settle around
     // a steady sight line. The eye follows the same line as the nock.
     body.position.x*=1-.78*aim;
-    body.rotation.x+=.221*q.hurt*(aim+leap+.39*rise)-.188*step*aim;
+    body.position.x-=.076*plant+.052*flinch-.045*kick;
+    body.rotation.x+=.221*q.hurt*(aim+leap+.39*rise)-.188*step*aim+.131*flinch;
     body.rotation.y*=1-.81*aim;
     body.rotation.z*=1-.86*aim-.691*leap-.366*rise;
-    head.rotation.x+=.128*step*aim-.139*q.hurt*(aim+leap);
+    head.rotation.x+=.128*step*aim-.139*q.hurt*(aim+leap)+.101*flinch;
     head.rotation.y*=1-.92*aim;
     head.rotation.z*=1-.78*aim;
-    const lift=rain*.196;
-    const kick=Math.max(loose*(1-draw),rain*ease(.604,.332,q.cast));
-    body.rotation.y-=.317+.544*aim+.451*leap;
-    body.rotation.x+=.034-.046*aim-.073*kick+.225*leap;
-    body.position.y-=.047*aim+.124*leap;
+    body.rotation.y-=.317+.544*aim+.451*leap+.184*kick+.135*trail;
+    body.rotation.x+=.034-.046*aim-.073*kick+.225*leap-.063*rain;
+    body.rotation.z+=.063*kick-.152*plant+(.084-.037*step)*flinch;
+    body.position.y-=.047*aim+.103*plant+.086*flinch+.124*leap-.221*spring-.029*rain;
+    body.position.z-=.053*aim+.046*plant-.036*rain;
+    pelvis.position.lerp(body.position,1-step);
     pelvis.position.y=body.position.y;
+    pelvis.rotation.y-=(.201*aim+.112*plant)*(1-step);
     head.rotation.y-=body.rotation.y*.839;
-    head.rotation.x-=.112-.131*aim+.219*rain+.106*leap;
+    head.rotation.x-=.112-.131*aim+.273*rain+.106*leap;
     head.rotation.y+=.126*aim;
-    body.position.z-=.053*aim;
-    left.elbow.set(.429+.4*leap,-1+.39*leap,-.184-.73*leap);
+    mantle.rotation.y+=.17*plant-.257*kick;
+    mantle.rotation.x+=(.22*plant+.316*trail)*(1-step)-step*(.153*aim+.082*flinch);
+    mantle.rotation.z-=.125*plant+.191*trail;
+    // Windstep tucks the trailing heel and lifts the hem. Bring both
+    // soles back to their contact curves before the stride resumes.
+    if(spring) {
+      right.foot.position.y+=.187*spring;
+      right.foot.position.z-=.136*spring;
+      right.foot.rotation.x+=.227*spring;
+      left.foot.position.y+=.147*spring;
+      left.foot.position.z+=.082*spring;
+      mantle.rotation.x+=.231*spring;
+    }
+    left.elbow.set(.514+.19*leap,-.941+.21*leap,-.327-.454*leap);
     right.elbow.set(-1.062,-.526+.481*aim,-.159);
     reach(left.hand,
-      mix(.417,-.149,aim)-.137*rise+.176*leap,
-      mix(1.087+.028*breath-.116*walk,1.47,aim)+lift+.061*kick-.184*leap,
-      mix(.46+.087*step,.784,aim)+.044*rise-.037*kick-.043*rain-.315*leap,
-      .074-.145*walk*(1-aim)-.153*shot-.32*lift-.322*leap,
-      .662-.636*aim+.294*leap, -.633+.521*aim+.147*walk*(1-aim)-.624*leap);
+      mix(.417+.036*step,-.168,aim)-.137*rise+.151*leap+.047*flinch,
+      mix(1.087+.028*breath-.083*walk-.053*stride,1.47,aim)+(.276-.039*step)*rain+.061*kick-.184*leap+.23*spring-.073*flinch,
+      mix(.46+.03*step-.076*stride,.784,aim)+.044*rise-.037*kick-.149*rain-.187*leap-.074*flinch,
+      .074-.145*walk*(1-aim)-.153*aim-.208*rain-.322*leap-.143*kick+.118*trail,
+      .662-.636*aim+.294*leap+.137*trail,
+      -.633+.251*aim+(.117*walk-.212*step)*(1-aim)-.624*leap-.291*flinch-.107*kick-.211*trail);
     reach(right.hand,
-      mix(-.244-.129*walk*(1-.6*leap),-.138,aim)-.148*kick-.212*leap,
-      mix(1.051+.152*walk,1.551,aim)+lift*.21+.062*kick+.048*leap,
-      mix(.416-.111*walk*(1-.52*leap),.327,aim)-.019*kick+.074*rise+.104*leap+.008*leap*step,
-      -.271-.128*walk*(1-aim)+.208*kick,.35+.173*aim-.278*kick,
-      .034+.221*aim-.176*leap);
+      mix(-.198+.024*walk,-.138,aim)+.108*rise-.143*kick-.176*trail-.212*leap+.055*flinch,
+      mix(1.051+.129*stride+.051*walk,1.551,aim)+.057*rain+.034*kick+.051*trail+.048*leap+.168*spring+.179*flinch,
+      mix(.416-.099*step+.147*stride,.327,aim)-.202*kick-.251*trail+.074*rise+.044*leap-.083*flinch,
+      -.271-.128*walk*(1-aim)+.208*kick,.35+.173*aim-.278*kick-.284*trail,
+      .034+.221*aim-.176*leap-.224*trail);
+    if(q.triumph) scoutSalute(rig,q);
   });
   longbow(rig,0xa66326,gold,0xffdc70,chartreuse,{draw:drawArrow});
   return rig.finish();

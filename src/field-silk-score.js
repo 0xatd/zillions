@@ -49,17 +49,18 @@ function moonChord(bass,lower,upper,final=false) {
 }
 
 export function silkRelease(s) {
-  filament(s,0,.316,.119,739);
-  flutter(s,.016,.047);
-  s.tone(.027,.217,.081,342,378,.037);
+  filament(s,0,.271,.119,739);
+  s.bell(.024,.142,.036,1479,1.5);
+  flutter(s,.012,.042);
+  s.tone(.017,.196,.084,342,378,.025);
   s.air(.01,.235,.035,1264,4537,.084,2.59);
 }
 
 export function silkContact(s) {
-  s.thud(.003,.167,.104,138);
+  s.thud(.002,.169,.114,138);
   s.air(.009,.216,.061,3216,577,.009,1.94);
-  filament(s,.016,.349,.093,553);
-  s.ring(.041,.259,.049,1107,3.4,.017);
+  filament(s,.012,.291,.093,553);
+  s.ring(.036,.228,.049,1107,3.4,.017);
 }
 
 export const silkScore = {
@@ -80,6 +81,13 @@ export const silkScore = {
     stitch3: stitch(3),
   },
   silk_stream: {
+    mastery(s) {
+      // Complete the chord in the gap after the wound and mend.
+      filament(s,.082,.291,.081,740);
+      filament(s,.144,.284,.078,1109);
+      filament(s,.219,.319,.067,1479);
+      s.air(.081,.41,.026,1296,3200,.149,4.25);
+    },
     cast(s) {
       filament(s,.006,.451,.147,369);
       filament(s,.039,.416,.093,554);
