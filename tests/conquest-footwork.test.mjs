@@ -145,3 +145,24 @@ test('same-window Move and dodge replay and rejoin for both host and opponent', 
   assert.ok(east.x < 56, 'the guest rolls through the shorter Move');
   assert.equal(replayShare(buildShareReplay(g)).status, 'verified');
 });
+
+test('death at the end of a roll leaves no slide or cooldown on a Conquest respawn', () => {
+  const field = fieldTeam(['sniper', 'alexander', 'vesper', 'turtle'], 'normal');
+  const g = newMatch(field), h = g.hero;
+  g.exec({ ...dodge(1,0), p:0 });
+  tick(g,8);
+  assert.ok(h.dodgeT > 0 && !(h.dodgeIT > 0));
+  g._damageUnit(h, h.maxHp*4, g.heroes[2], { evadeChecked:true });
+  assert.ok(h.dead);
+  const peer = newMatch(field, JSON.parse(JSON.stringify(g.snapshot())));
+  for (let i = 0; i < 240 && h.dead; i++) {
+    tick(g);
+    tick(peer);
+    assert.equal(stateHash(peer), stateHash(g), 'respawn frame ' + i);
+  }
+  assert.equal(h.dead,false);
+  const spawn = [h.x,h.z];
+  tick(g,3);
+  assert.deepEqual([h.x,h.z], spawn);
+  assert.deepEqual([h.dodgeT,h.dodgeIT,h.dodgeCd,h.dodgeX,h.dodgeZ],[0,0,0,0,0]);
+});

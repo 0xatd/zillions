@@ -11234,6 +11234,9 @@ class App {
       }
       // Let native buttons handle activation without also building/dodging or opening chat.
       if (e.target?.tagName === 'BUTTON' && (k === ' ' || k === 'enter')) return;
+      // A finished Conquest match belongs to its result buttons. Escape
+      // must not replace them with the in-game pause menu.
+      if (this.game?.conquest && this.game.over && !this.replay) return;
       if (this.ui.banners?.panKey(actionFor(this.binds(), k, 'battle'))) {
         e.preventDefault();
         return;
@@ -11269,6 +11272,8 @@ class App {
       // Scoped: the battle loop can only ever pick an action that listens in a
       // battle. Conflict detection guarantees no two of those share a key.
       const act = actionFor(binds, k, 'battle');
+      if (this.game.conquest && (this.replay || this.mpRole === 'spectator')
+          && !['menu', 'mute', 'pause', 'camera_center', 'camera_ally', 'camera_keep'].includes(act)) return;
       if (act === 'menu' && this.ui.banners?.cancel()) {
         e.preventDefault();
         this._boxDrag = null;
@@ -12965,6 +12970,8 @@ class App {
   }
 
   _dodge() {
+    // A roll pressed while down must not arrive on the first frame back.
+    if (this.game?.conquest && this.myHero()?.dead) return;
     if (!this.game || this._canFoundHere() || this.paused || this.game.over || !this.ui.overlayHidden()) return;
     const dir = this.lastDir || { x: 0, z: 0 };
     this.issue({ t: 'dodge', p: this.myPlayer, x: dir.x, z: dir.z });

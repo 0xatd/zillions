@@ -84,6 +84,9 @@ try {
     (await import('/src/share-replay.js')).buildShareReplay(__app.game));
   assert.ok(replay, 'live game can be replayed');
   await finish(host, 2);
+  await host.keyboard.press('Escape');
+  await host.keyboard.press('v');
+  assert.ok(await host.locator('#b-siege-rematch').isVisible());
   for (const [width, height] of [[1366,768], [844,390], [568,320], [320,568], [390,844]]) {
     await host.setViewportSize({ width, height });
     await host.waitForFunction(w=>innerWidth === w,width);
@@ -130,6 +133,8 @@ try {
   assert.deepEqual(await read(host), lineup);
   assert.notEqual(await host.evaluate(() => __app.game.rngSeed), seed);
   await finish(host, 0);
+  await host.keyboard.press('Escape');
+  assert.ok(await host.locator('.conquest-results #b-restart').isVisible());
   await shot(host, 'loss');
   await host.click('#b-restart');
   await title(host);
@@ -141,6 +146,9 @@ try {
   assert.match(await host.locator('#a-career').innerText(), /1 of 2 won/);
   console.log('Local victory, defeat, scoreboard, fresh rematch, progression isolation and hero records passed.');
   await host.evaluate(raw => __app.startReplay(raw), replay);
+  await host.locator('#replay-seed').waitFor();
+  await host.keyboard.press('a');
+  assert.equal(await host.evaluate(() => !!__app._attackMoveArmed), false);
   await host.locator('#replay-seed').click();
   await ready(host);
   assert.deepEqual(await read(host), lineup);

@@ -104,6 +104,16 @@ try {
     await press('#practice-fill');
     await tick(2);
     assert.equal(await page.innerText('#hero-roll span'),'Dodge');
+    if (!touch) {
+      // An order sent while down could reach the host after a respawn.
+      // Record this one key in isolation, with the clock still stopped.
+      await page.evaluate(()=>{
+        __app.myHero().dead=true;
+        __app.game.inputLog=[];
+      });
+      await page.keyboard.press('v');
+      assert.deepEqual(await page.evaluate(()=>__app.game.inputLog),[]);
+    }
     await page.close();
   }
   assert.deepEqual(errors,[]);

@@ -5336,6 +5336,12 @@ export class Game {
     }
     if (h.dead) {
       h.raidSeat=null;cancelHeroAttack(h);
+      // A roll can outlast its invulnerable frames. Conquest respawns
+      // take longer than the cooldown and must never resume that slide.
+      if (this.conquest) {
+        h.dodgeT = h.dodgeIT = h.dodgeCd = 0;
+        h.dodgeX = h.dodgeZ = 0;
+      }
       h.focusId = h.target = h.targetNest = null;
       h.orderX = null; h.orderZ = null; h.orderKind = null; h.orderId = null;
       if (h.fallen) return; // out of lives — this fall is final
