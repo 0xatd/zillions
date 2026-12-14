@@ -100,26 +100,11 @@ function makeStandard(site, map) {
   return { group, flag, base, arc };
 }
 
-function rails(map) {
-  const { box, round, finish } = sculpt();
-  for (const sign of [-1,1]) {
-    for (const side of [-1,1]) {
-      for (let i=0;i<=7;i++) {
-        const x = 40 + side*(23+i*1.16), z = 40.5+sign*(6.12+.14*i);
-        const y = map.groundY(x,z);
-        round(oak,x,y+.36,z,.075,.125,.79,5);
-        if (i<7) for (const h of [.23,.56]) box(0x966438,x+side*.58,y+h,z+sign*.07,1.25,.105,.085,0,-side*sign*.12);
-      }
-    }
-  }
-  return finish();
-}
-
 export function syncBriarford(app, t) {
   const { sites } = app.game.conquest, team = app.myPlayer >> 1;
   if (!app.fieldArt) {
     const root = new THREE.Group(), posts = sites.map(site => makeStandard(site, app.map));
-    root.add(courtyards(app.map), bannerCourts(app.map, sites), rails(app.map), briarfordPaths(app.map), ...posts.map(post => post.group));
+    root.add(courtyards(app.map), bannerCourts(app.map, sites), briarfordPaths(app.map), ...posts.map(post => post.group));
     app.scene.add(root);
     app.fieldArt = {root, posts};
   }

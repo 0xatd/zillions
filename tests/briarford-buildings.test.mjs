@@ -84,3 +84,20 @@ test('a respawning hero gets an opening through nearby walls, never through the 
   syncStructureSight(app);
   assert.equal(east.w,0);
 });
+
+test('Keep approaches are mirrored, below contact shadows and share one draw',async()=>{
+  const { courtyards }=await import('../src/briarford-ground.js');
+  const groundY=(x,z)=>.09*(x+z);
+  const sites=[{x:10.5,z:40.5},{x:69.5,z:40.5}];
+  const paving=courtyards({size:80,sites,groundY});
+  assert.equal(paving.children.length,0);
+  const p=paving.geometry.attributes.position;
+  assert.ok(p.count>0 && p.count<3*2000);
+  for(let i=0;i<p.count/2;i++) {
+    const other=i+p.count/2;
+    assert.ok(Math.abs(p.getX(i)+p.getX(other)-80)<1e-5);
+    assert.equal(p.getZ(i),p.getZ(other));
+    const lift=p.getY(i)-groundY(p.getX(i),p.getZ(i));
+    assert.ok(lift>0 && lift<.066);
+  }
+});

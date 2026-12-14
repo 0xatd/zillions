@@ -99,10 +99,10 @@ function lodge(paint,upgraded) {
   }
   a.block(ash,0,.17,.937,.956,.111,.121);
   if (upgraded) {
-    a.course(0,-.431,.366,.353,.052,[[1.97,0,stone],[2.617,0,sun],[2.707,.046,cut]]);
-    a.window(facing(0,-.048),2.431,.258,.261);
-    a.course(0,-.431,.421,.412,.052,[[2.737,0,paint.slate],[2.792,0,gold],
-      [2.948,-.143,paint.roof],[3.192,-.336,paint.cloth],[3.269,-.386,gold]]);
+    a.course(0,-.431,.366,.353,.052,[[1.97,0,stone],[2.84,0,sun],[2.926,.046,cut]]);
+    a.window(facing(0,-.048),2.508,.287,.418);
+    a.course(0,-.431,.421,.412,.052,[[2.926,0,paint.slate],[2.987,0,gold],
+      [3.124,-.143,paint.roof],[3.39,-.336,paint.cloth],[3.486,-.386,gold]]);
   }
   return a.finish(upgraded?'briarford-company-hall':'briarford-lodge');
 }

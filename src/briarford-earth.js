@@ -25,6 +25,7 @@ function wear(x,z,width) {
     distance(edge-16.9,dz-3.58)-1.88,
     distance(edge-12,dz-6.5)-1.91,
     Math.max(Math.abs(edge-12)-.95,dz-6.5),
+    Math.max(Math.abs((edge-13.5)*.55+(dz-6.15)*.835)-.73,13.05-edge,edge-16.7),
   );
   return saturate(.5-Math.min(road,district)*.38);
 }

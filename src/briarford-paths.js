@@ -97,7 +97,7 @@ export function briarfordPaths(map) {
     }
   }
   for(const side of [-1,1]){
-    lane([40+side*5.02,40.5],[40+side*23,40.5],1,warm);
+    lane([40+side*5.02,40.5],[40+side*22.05,40.5],1,warm);
     for(const sign of [-1,1]){
       lane([40+side*20.3,40.5+3.21*sign],[40+side*5.92,40.5+sign*15.73],0,sign<0?cold:warm);
       if(side<0 && sign<0) lane([40,40.5+sign*5.05],[40,40.5+sign*11.99],0,cold);
