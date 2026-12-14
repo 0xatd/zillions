@@ -14,6 +14,7 @@ import { briarfordRidge } from './briarford-ridge.js';
 import { briarfordFord } from './briarford-ford.js';
 import { briarfordWater } from './briarford-water.js';
 import { briarfordEarth } from './briarford-earth.js';
+import { briarfordWood } from './briarford-wood.js';
 import { buildForest, buildLandscapeEdges } from './landscape-art.js';
 import { buildGreenfallApproach } from './greenfall-approach-art.js';
 import { TILE, TILE_INFO } from './config.js';
@@ -386,12 +387,15 @@ export class GameMap extends TerrainField {
       group.userData.coastalRuins = buildCoastalRuins(this);
       group.add(group.userData.coastalRuins);
     }
-    group.add(buildForest(this));
-    group.add(buildLandscapeEdges(this));
-    group.add(this._buildRocks());
-    if (this.theme?.conquest) group.add(briarfordRidge(this), briarfordFord(this));
-    group.add(this._buildOre());
-    group.add(this._buildDetail());
+    if (this.theme?.conquest) {
+      group.add(briarfordRidge(this), briarfordFord(this), briarfordWood(this));
+    } else {
+      group.add(buildForest(this));
+      group.add(buildLandscapeEdges(this));
+      group.add(this._buildRocks());
+      group.add(this._buildOre());
+      group.add(this._buildDetail());
+    }
     if (this.bridges && this.bridges.length) group.add(this._buildBridges());
     const rotmireLandmarks = buildRotmireLandmarks(this);
     if (rotmireLandmarks) group.add(rotmireLandmarks);

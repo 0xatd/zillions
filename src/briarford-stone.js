@@ -5,15 +5,19 @@ import { Surface, TAU, shade } from './captains/sculpt.js';
 // Stationary scenery follows the same profile convention as the heroes.
 // All of a landmark's stone, wood, patina and foliage share one buffer.
 export class Masonry extends Surface {
-  mesh(name, shadows = true, finish = 'rock') {
+  geometry() {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.points, 3));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
     geometry.setIndex(this.indices);
     geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
+    return geometry;
+  }
+
+  mesh(name, shadows = true, finish = 'rock') {
     const material = environmentMaterial(finish, { vertexColors:true, side:THREE.DoubleSide });
-    const mesh = new THREE.Mesh(geometry, material);
+    const mesh = new THREE.Mesh(this.geometry(), material);
     mesh.name = name;
     mesh.castShadow = shadows;
     mesh.receiveShadow = true;

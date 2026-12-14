@@ -3,7 +3,7 @@ import test from 'node:test';
 import '../scripts/resolve-three.mjs';
 import { CONQUEST_ID, levelById } from '../src/config.js';
 
-const { Mesh, Raycaster, Vector3 } = await import('three');
+const { Matrix4, Mesh, Raycaster, Vector3 } = await import('three');
 const { GameMap } = await import('../src/map.js');
 const { briarfordRidge } = await import('../src/briarford-ridge.js');
 
@@ -122,5 +122,41 @@ test('the painted field follows the three passes, blocked terrain and grass clea
   let released=0;
   texture.addEventListener('dispose',()=>released++);
   disposePresentationMaterial(high);
+  assert.equal(released,1);
+});
+
+test('the orchard, forests and hedges respect the blocked footprint and preserve hero sight lines',async()=>{
+  const { disposePresentationMaterial, dressMaterial }=await import('../src/presentation.js');
+  const map=field(), group=map.buildTerrain().getObjectByName('briarford-woods');
+  const point=new Vector3(), transform=new Matrix4();
+  const blocked=(x,z)=>!map.isWalkable(Math.floor(x),Math.floor(z));
+  assert.equal(group.children.length,3);
+  let triangles=0;
+  for(const mesh of group.children) {
+    assert.ok(mesh.isInstancedMesh && mesh.count>24);
+    assert.equal(mesh.material,group.children[0].material);
+    triangles+=mesh.count*mesh.geometry.index.count/3;
+    const pos=mesh.geometry.attributes.position;
+    for(let i=0;i<mesh.count;i++) {
+      mesh.getMatrixAt(i,transform);
+      for(let j=0;j<pos.count;j++) {
+        point.fromBufferAttribute(pos,j).applyMatrix4(transform);
+        const {x,y,z}=point;
+        assert.ok(Number.isFinite(x+y+z));
+        assert.ok(blocked(x,z));
+        // Project toward the closest lane at half a unit above road
+        // height. Sample a centered camera and the two side approaches.
+        const d=Math.max(0,y-.95);
+        assert.ok(blocked(x,z-d) && blocked(x+.33*d,z-d) && blocked(x-.33*d,z-d));
+      }
+    }
+  }
+  assert.ok(triangles<36000);
+  const high=dressMaterial(group.children[0].material,true);
+  const shader={uniforms:{},vertexShader:'#include <project_vertex>',fragmentShader:'#include <color_fragment>'};
+  high.onBeforeCompile(shader);
+  let released=0;
+  shader.uniforms.leafPrint.value.addEventListener('dispose',()=>released++);
+  for(const mesh of group.children) disposePresentationMaterial(mesh.material);
   assert.equal(released,1);
 });
