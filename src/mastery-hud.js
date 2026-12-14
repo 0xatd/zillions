@@ -1,3 +1,4 @@
+import { DODGE_IFRAMES } from './config.js';
 import { unitBuffMod } from './combat-buffs.js';
 import { tauntTarget } from './hero-spells.js';
 import { fogVisionSources, hiddenByWeave, visibleInFog } from './fog-of-war.js';
@@ -54,6 +55,11 @@ export function updateCombat(ui, game, seat, controlling, canOrder) {
   const hero = game.heroes[seat];
   const status = rollStatus(game,hero);
   const incoming = canOrder && !hero.dead && visibleHawkeye(game,seat);
+  // The countdown describes the visible shot. Light the control one
+  // reaction before impact, accounting for queued guest windows. This
+  // never queues a roll, changes the cast or extends invulnerability.
+  const remaining = incoming && incoming - (ui.cb?.orderLead?.() || 0);
+  const imminent = !!incoming && !status && remaining > 0 && remaining <= DODGE_IFRAMES + .10;
   const button = ui.roll;
   if (button) {
     if (button.hidden !== !controlling) button.hidden = !controlling;
@@ -64,9 +70,14 @@ export function updateCombat(ui, game, seat, controlling, canOrder) {
     const disabled = !canOrder || !!status;
     if (button.disabled !== disabled) button.disabled = disabled;
     button.classList.toggle('threatened', !!incoming && !disabled);
+    button.classList.toggle('imminent', imminent);
   }
-  if (incoming) return 'Hawkeye in ' + (Math.ceil(incoming * 10 - 1e-8)/10).toFixed(1) + 's · ' +
-    (!status ? 'Dodge just before impact' : 'Interrupt the shot');
+  if (incoming) {
+    if (imminent) return 'Hawkeye · Dodge now';
+    const clock = 'Hawkeye in ' + (Math.ceil(incoming * 10 - 1e-8)/10).toFixed(1) + 's';
+    if (remaining <= 0 || hero.dodgeT > 0) return clock;
+    return clock + (!status ? ' · Dodge just before impact' : ' · Interrupt the shot');
+  }
   const note = ui.combatNote;
   return canOrder && !hero.dead && note?.hero === hero && note.until > game.time ? note.text : '';
 }

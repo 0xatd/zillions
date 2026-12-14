@@ -475,6 +475,15 @@ class App {
       },
       onCameraLock: () => this._toggleCameraLock(),
       onDodge: () => this._dodge(),
+      orderLead: () => {
+        if (!this.netMode || this._snapshotGuest) return 0;
+        const boundary = (NET_STEP - this.simFrame % NET_STEP) % NET_STEP;
+        if (this.mpRole !== 'guest') return boundary * SIM_DT;
+        // We see the caster through the guest buffer. One round trip
+        // covers the flight of the observed window and our reply.
+        const bank = this._windowsBuffered(12);
+        return (boundary + bank * NET_STEP) * SIM_DT + (this.netDiagnostics?.rttMs || 0) / 1000;
+      },
       onInspectBuilding: (id) => this._selectBuildings([id]),
       onBuildGroup: (offer) => this._orderFortificationGroup(offer),
       onToggleGate: (id, open) => this.issue({ t: 'setGate', p: this.myPlayer, id, open }),

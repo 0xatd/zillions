@@ -79,3 +79,19 @@ test('a Hall victory grows once into a held salute and clears for the next actio
   assert.equal(previewMotion(clip,9).triumph,1);
   assert.ok(!previewMotion(previewClip(HEROES.turtle,'run'),1).triumph);
 });
+
+test('guest warning anticipates the queued windows without extending the shot or choosing a roll', () => {
+  const g = match(), foe = g.heroes[2];
+  const shot = {key:'assassinate',targetId:1,delay:.61,channel:true};
+  foe.spells.effects.push(shot);
+  const ui = {cb:{orderLead:()=>.3}};
+  assert.match(updateCombat({},g,0,true,true),/0.7s/);
+  assert.equal(updateCombat(ui,g,0,true,true),'Hawkeye · Dodge now');
+  assert.equal(shot.delay,.61);
+  assert.ok(!g.heroes[0].dodgeT);
+  shot.delay = .24;
+  assert.equal(updateCombat({},g,0,true,true),'Hawkeye · Dodge now');
+  assert.doesNotMatch(updateCombat(ui,g,0,true,true),/Dodge/);
+  g.heroes[0].dodgeCd = 1;
+  assert.doesNotMatch(updateCombat({},g,0,true,true),/Dodge/);
+});

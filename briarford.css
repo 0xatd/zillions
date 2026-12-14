@@ -625,6 +625,8 @@ body:has(#game[data-order=aim]) #lock-cursor.on {
 #ui.conquest-match #command-deck #hero-roll b {color:#a2fff4}
 #ui.conquest-match #command-deck #hero-roll:not([hidden]):disabled {background:#17242b; border-color:#475862; color:#ccd5da; cursor:default; opacity:1}
 #ui.conquest-match #command-deck #hero-roll:not([hidden]).threatened {border-color:#ffd080; background:#7b381d; color:#fff}
+#ui.conquest-match #command-deck #hero-roll:not([hidden]).imminent {background:#ffdc8c; border-color:#ffedb0; color:#281500}
+#ui.conquest-match #command-deck #hero-roll.imminent b {color:inherit}
 #ui.conquest-match #command-deck #hero-roll:not([hidden]) + #camera-lock {order:2; margin-left:0}
 @media(pointer:coarse){
   #ui.conquest-match #hero-roll::before {content:"";position:absolute;inset:-15px -3px -5px}
