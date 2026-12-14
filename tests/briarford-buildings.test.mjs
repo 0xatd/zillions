@@ -43,3 +43,44 @@ test('team cloth follows the viewer, the crystal can turn and the camp gets a ta
   const camp=plotTier=>new Box3().setFromObject(briarfordBuilding({kind:'camp_militia',plotTier},false));
   assert.ok(camp(2).max.y>camp(1).max.y+.5);
 });
+
+test('a respawning hero gets an opening through nearby walls, never through the far Keep',async()=>{
+  const { syncStructureSight }=await import('../src/briarford-clearance.js');
+  const { dressMaterial }=await import('../src/presentation.js');
+  const hero={x:10,z:37.85,id:1000};
+  const model={visible:true,position:new Vector3(10.5,.45,37.85)};
+  const records=[10.5,69.5].map(cx=>{
+    const b={kind:'hq',size:5,cx,cz:40.5};
+    return {mesh:briarfordBuilding(b,cx>40),b,healthHeight:8.14};
+  });
+  const app={game:{heroes:[hero]},myPlayer:0,unitMeshes:new Map([[hero.id,{mesh:model}]]),
+    buildingMeshes:new Map(records.map((rec,i)=>[i,rec]))};
+  const [west,east]=records.map(({mesh})=>mesh.userData.keepViewer);
+  syncStructureSight(app);
+  assert.equal(west.w,1);
+  assert.equal(west.x,model.position.x);
+  assert.equal(east.w,0);
+  for (const quality of [false,true]) {
+    records[0].mesh.traverse(o=>{
+      const shader={uniforms:{},vertexShader:'#include <project_vertex>',fragmentShader:'#include <clipping_planes_fragment>'};
+      dressMaterial(o.material,quality).onBeforeCompile(shader);
+      assert.equal(shader.uniforms.keepViewer.value,west);
+      assert.match(shader.fragmentShader,/discard/);
+    });
+  }
+  model.position.x=70;
+  syncStructureSight(app);
+  assert.equal(west.w,0);
+  assert.equal(east.w,1);
+  hero.dead=true;
+  syncStructureSight(app);
+  assert.equal(east.w,0);
+  hero.dead=false;
+  app.mpRole='spectator';
+  syncStructureSight(app);
+  assert.equal(east.w,0);
+  app.mpRole=null;
+  model.position.z=44;
+  syncStructureSight(app);
+  assert.equal(east.w,0);
+});

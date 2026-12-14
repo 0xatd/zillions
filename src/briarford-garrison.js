@@ -4,6 +4,7 @@ import {
   granite, house, iron, oak, stone, sun, white,
 } from './briarford-heraldry.js';
 import { keep } from './briarford-keep.js';
+import { protectSight } from './briarford-clearance.js';
 
 function beacon(paint) {
   const a=new Stonework();
@@ -107,6 +108,7 @@ function lodge(paint,upgraded) {
 }
 
 export function briarfordBuilding(b,foe) {
-  if (b.kind==='hq') return keep(foe,b.cx>40);
-  return b.kind==='tower' ? tower(house(foe)) : lodge(house(foe),b.plotTier>1);
+  const mesh=b.kind==='hq' ? keep(foe,b.cx>40)
+    : b.kind==='tower' ? tower(house(foe)) : lodge(house(foe),b.plotTier>1);
+  return protectSight(mesh);
 }

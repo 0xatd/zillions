@@ -97,6 +97,7 @@ import { SnapshotHost, SnapshotGuest, SNAPSHOT_TICKS, snapshotsEnabled, selectSn
 import { guestCommand } from './multiplayer-command.js';
 import { gateSupports } from './rampart-art-plan.js';
 import { terrainOccludesHero, structuresOccludeHero, installHeroOcclusionShell } from './hero-visibility.js';
+import { syncStructureSight } from './briarford-clearance.js';
 // Rendering, input and orchestration — Thronefall-style direct hero control.
 import * as THREE from 'three';
 import { toyMat, SkyGradient, paletteShadow, paletteSkyTop } from './toy-style.js';
@@ -10274,7 +10275,7 @@ class App {
           if (t >= (rec.occlusionCheckAt || 0)) {
             rec.occlusionCheckAt = t + .1;
             rec.occluded = terrainOccludesHero(this.map, this.camera.position, rec.mesh.position)
-              || structuresOccludeHero(this.buildingMeshes.values(), this.camera.position, rec.mesh.position);
+              || (!this.game.conquest && structuresOccludeHero(this.buildingMeshes.values(), this.camera.position, rec.mesh.position));
           }
           for (const shell of shells) shell.visible = !u.dead && !!rec.occluded;
         }
@@ -14326,6 +14327,7 @@ class App {
       const poseTime = watching ? this.game.time + this.replay.acc : t;
       if (this.game.conquest) syncBriarford(this, poseTime);
       this._syncUnits(poseTime, motionDt, watching && jumping);
+      if (this.game.conquest) syncStructureSight(this);
       this._syncBuilder(t);
       this._syncApprovedMarks();
       this._syncCrewYard();

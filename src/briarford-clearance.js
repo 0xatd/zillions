@@ -1,0 +1,63 @@
+// A local cutaway in front of the player's hero. Work in view space so
+// distance, zoom, aspect ratio and resolution all preserve the opening.
+// The mask is shared by all parts of one building and both quality tiers.
+import * as THREE from 'three';
+
+function revealThrough(material,target) {
+  const paint=material.onBeforeCompile, key=material.customProgramCacheKey();
+  material.onBeforeCompile=shader=>{
+    paint.call(material,shader);
+    shader.uniforms.keepViewer={value:target};
+    shader.vertexShader='uniform vec4 keepViewer;\nvarying vec4 keepSight;\n'+
+      shader.vertexShader.replace('#include <project_vertex>',`
+        #include <project_vertex>
+        vec3 viewHero=(viewMatrix*vec4(keepViewer.xyz,1.)).xyz;
+        keepSight=vec4(0.,0.,-1.,1.);
+        if(keepViewer.w>0. && viewHero.z<-.1) {
+          float k=mvPosition.z/viewHero.z;
+          keepSight=vec4(mvPosition.xy-viewHero.xy*k,mvPosition.z-viewHero.z+.94,k);
+        }
+      `);
+    // An opaque screen-door edge avoids sorting the many overlapping
+    // tiers and windows. The same pixel passes every layer or none.
+    shader.fragmentShader='varying vec4 keepSight;\n'+shader.fragmentShader.replace(
+      '#include <clipping_planes_fragment>',`
+      #include <clipping_planes_fragment>
+      if(keepSight.z>0.) {
+        vec2 offset=keepSight.xy/(keepSight.w*vec2(1.24,1.59));
+        float r2=dot(offset,offset);
+        if(r2<1.75) {
+          float stipple=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+          if(stipple>=smoothstep(.96,1.75,r2)) discard;
+        }
+      }`);
+  };
+  material.customProgramCacheKey=()=>key+'|briarford-sight';
+}
+
+export function protectSight(mesh) {
+  const target=new THREE.Vector4(0,0,0,0);
+  mesh.userData.keepViewer=target;
+  mesh.traverse(o=>{if(o.isMesh) revealThrough(o.material,target);});
+  return mesh;
+}
+
+export function syncStructureSight(app) {
+  if(!app.buildingMeshes) return;
+  const hero=app.game.heroes?.[app.myPlayer];
+  // Use the presented position after _syncUnits, including a guest’s
+  // local movement lead. Never expose a second player's location.
+  const model=hero && app.unitMeshes.get(hero.id)?.mesh;
+  const point=model?.visible && !hero.dead && !app.game.over &&
+    app.mpRole!=='spectator' ? model.position : null;
+  for(const {b,mesh,healthHeight} of app.buildingMeshes.values()) {
+    const viewer=mesh.userData.keepViewer;
+    if(!viewer) continue;
+    if(!point || !mesh.visible || Math.abs(point.x-b.cx)>b.size*.5+4 ||
+        point.z>b.cz+b.size*.5 || b.cz-point.z>healthHeight*1.37+b.size) {
+      viewer.w=0;
+      continue;
+    }
+    viewer.set(point.x,point.y+1.17,point.z,1);
+  }
+}
