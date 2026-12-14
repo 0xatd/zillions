@@ -3853,6 +3853,7 @@ class App {
       this._renderShareHost();
     }
     if (this._shareLobby && this.mpRole === 'guest') {
+      this._shareReadyIntent = null;
       this._sharePublish({
         t: 'join', name: this._shareDisplayName(), hero: key, claim: true,
         protocolVersion: LOBBY_PROTOCOL_VERSION, clientVersion: CLIENT_VERSION,
@@ -5599,7 +5600,18 @@ class App {
 
   _setShareReady(ready) {
     if (this.mpRole !== 'guest' || !this._shareCode) return;
-    this._shareReadyIntent = { ready: !!ready, setup: this._shareReadySetup() };
+    const room = this._shareLobby;
+    const setup = this._shareReadySetup();
+    const mine = room?.seats?.find(seat => seat.id === this._shareSelf);
+    const hero = this.ui.selectedHero;
+    // A quick Ready can beat the host's acknowledgment of a hero pick.
+    // Wait for exactly that one change, including its new ready epoch.
+    if (ready && room?.custom && mine && hero && mine.hero !== hero) {
+      const next = withSeatHero(room, mine.id, hero, mine.name, Date.now());
+      this._shareReadyIntent = { ready:true, beforePick:setup, setup:shareReadySetup(next, mine.id) };
+      return;
+    }
+    this._shareReadyIntent = { ready: !!ready, setup };
     this._retryShareReady();
   }
 
@@ -5610,11 +5622,18 @@ class App {
   _retryShareReady() {
     const intent = this._shareReadyIntent;
     if (!intent) return;
-    const mine = this._shareLobby?.seats?.find((seat) => seat.id === this._shareSelf);
-    if (intent.setup !== this._shareReadySetup() || mine?.ready === intent.ready) {
+    if (this._shareLobby?.started || this._shareLobby?.closed) {
       this._shareReadyIntent = null;
       return;
     }
+    const mine = this._shareLobby?.seats?.find((seat) => seat.id === this._shareSelf);
+    const setup = this._shareReadySetup();
+    if (intent.beforePick && intent.beforePick === setup) return;
+    if (intent.setup !== setup || mine?.ready === intent.ready) {
+      this._shareReadyIntent = null;
+      return;
+    }
+    intent.beforePick = null;
     this._sharePublish({ t: 'ready', ready: intent.ready, setup: intent.setup });
   }
 
@@ -5855,6 +5874,7 @@ class App {
     clearTimeout(this._shareDiscover);
     const mine = lobby.seats?.find(seat => seat.id === this._shareSelf);
     const seated = !!mine && (!this._shareSession || mine.session === this._shareSession);
+    if (this._shareReadyIntent?.beforePick) this._retryShareReady();
     if (!seated) this._shareAnnounced = false;
     if (!this._shareAnnounced) {
       this._shareAnnounced = true;
