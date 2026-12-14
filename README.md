@@ -125,7 +125,10 @@ named rival pair to face a different team with the same partner. The report
 shows each side's banner damage and strongest push. **Team stats** compares
 captures, damage to rival heroes, healing for allies and shields granted to
 allies. Both partners can earn credit for the same capture. Your last five
-Conquest results and totals per hero stay in this browser.
+Conquest results and totals per hero stay in this browser. In the final
+report, choose **Team stats** and **Map** to review each post. Drag the
+time slider to see who held it and how many troops each side received.
+This timeline requires a full match history.
 
 In a shared Conquest replay, choose a spell in the playback bar to jump
 one second before its next order at half speed. Choose it again to cycle

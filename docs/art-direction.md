@@ -26,6 +26,13 @@ with the game models, effects and sound. Choose the clip by stable key
 and update `src/hero-films.js` if the action changes. Review the hero in
 the actual match with fog, HUD and opponents as well as on the Hall stage.
 
+The broken Sun Gate frames North Ridge. The planks, skiff and lion outlet
+mark South Ford. Keep the stone and wood silhouettes off the playable road.
+The mapped ground, water and instanced woods must work on both graphics
+tiers. Check silhouettes at a bend and on the far side of each ring. The
+Ranger pavilion and Spring use a reserved bank outside the capture radius.
+Leave room there for the building and its team colors.
+
 Batch static masonry and vegetation. Keep moving heroes, flags and capture
 progress separate. Respect fog and dispose of field resources on exit.
 The older sci-fi references below continue to apply to Iron Rain.

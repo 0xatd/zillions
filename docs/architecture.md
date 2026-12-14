@@ -631,10 +631,18 @@ Long Siege. `src/title-siege.js` owns the launcher and parses invites locally.
   shares selection and acceptance rules. Keep legacy rally decoding separate
   from new `armyRally` and `callPost` actions. `src/field-orders.js` validates
   the buyer and post, times refunds, and records wave members and damage.
+- `src/outposts.js` validates each build against the current owning side,
+  secure ring and refit timer. The site holds the building and owner seat.
+  Reinforcements and healing totals are included in the Conquest snapshot
+  and hash. `src/conquest-tactics.js` reads public objectives and visible
+  threats. `src/lane-conquest.js` steers paired attacks on a post without
+  changing exact movement targets elsewhere.
 - `src/field-aim.js` resolves the preview and click. `src/field-casting.js`
   rechecks buffered input. `src/hero-pad.js` translates a standard controller
   into regular commands. `src/hero-route.js` queues local intent and submits
-  each order when ready. Only issued inputs travel to peers or a replay.
+  each order when ready. A march planned during respawn belongs to the
+  local HUD and is discarded when the hero or seat changes. It submits
+  a normal hero order on revival. Only issued inputs travel to peers or a replay.
   `src/cast-approach.js` resolves an accepted short walk to an enemy or
   visible point on every peer. The walk budget, target and expiry live
   in the hero's spell state. A fixed point never follows an enemy.
@@ -653,7 +661,10 @@ Long Siege. `src/title-siege.js` owns the launcher and parses invites locally.
 - `src/briarford-art.js` batches scenery. `src/conquest-hud.js` projects the
   current objectives. `src/conquest-deck.js` exposes army and camp orders.
   `src/conquest-results.js` renders the final report. `src/conquest-career.js`
-  stores five recent outcomes and totals by hero locally. Watch, spectators
+  stores five recent outcomes and totals by hero locally. The eight-second
+  damage recap in `src/conquest-recap.js` omits locations and attacker IDs.
+  `src/post-history.js` projects observed public waves in the results. Neither
+  history is saved, transmitted, or read by the simulation. Watch, spectators
   and seed practice are excluded. No persistent gear or world rewards apply.
 - `src/player-comfort.js` supplies local chat controls. Chat travels separately
   from simulation commands. The host assigns author seats. Ally calls use the
@@ -661,7 +672,10 @@ Long Siege. `src/title-siege.js` owns the launcher and parses invites locally.
   a fresh ready barrier. Public database rooms end with the match.
 
 Run `node scripts/conquest-play-browser.mjs` for a complete match with fixed
-steps between UI actions. Set `QA_OUTPUT` to collect screenshots and replay
+steps between UI actions. `node scripts/conquest-outposts-browser.mjs`
+checks a camp, its scout, a Spring, both camera shortcuts, a planned return
+and replay. `node scripts/conquest-targeting-browser.mjs` covers a crowded
+rival health strip with the pointer free and captured. Set `QA_OUTPUT` to collect screenshots and replay
 data. Use `node scripts/conquest-party-browser.mjs` for four peers and
 `node scripts/coop-e2e.mjs --conquest --transport-only` for guest rejoin.
 These use a local server by default. Set `CHROME_PATH` for a system Chromium.
@@ -708,8 +722,8 @@ The Long Siege uses `src/castle-long-siege.js` for scouts, mixed troop
 support and Regent combat. `src/siege-doctrines.js` owns seeded offers and
 host orders. `src/siege-briefing.js` renders them without advancing time.
 The simulation stores accepted orders in the command log and includes
-the schedule and choices in snapshots and lockstep hashes. Battle 63
-requires matching peers and shared replays. Daily remains at 47 and the
+the schedule and choices in snapshots and lockstep hashes. Battle 64 covers Conquest pursuit, paired approaches, field tactics, recovery
+and outpost commands. It requires matching peers and shared replays. Daily remains at 47 and the
 save schema stays at 21.
 
 New standalone solo Trials opt into `soloTrial` at launch. This flag

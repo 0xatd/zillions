@@ -21,6 +21,26 @@ asks for help without changing the caller's orders. The solo browser tracks
 progress by difficulty, offers immediate retries and protects other saves.
 Only fresh solo Trials use chamber waves without background hive streams.
 
+### Briarford field rules
+
+Each captain can place one free building on a secure post. A Ranger camp adds
+one scout to each new wave from that post. A Spring restores 3% of maximum HP
+and mana per second to friendly heroes in its ring, beginning after three
+seconds without health damage. Both buildings stop working when the ring is
+contested or being claimed. Losing the post destroys the building. Refit or
+move after 30 seconds. Teammates cannot replace each other's buildings.
+Neither building changes the home camp or the gold cost of War orders.
+
+Heroes return after seven seconds at level one. Each level adds two seconds
+up to a 16-second cap. While waiting, the player can build, call their ally
+and plan one march on return. Picking a destination never orders the other
+captain. The game starts no march without an explicit order.
+
+The desktop HUD offers a temporary view of the allied captain or Keep.
+Smaller screens retain post controls and touch aiming. The final team report
+can show a timeline of control and troop production from the observed match.
+A partial record after a rejoin cannot stand in for a complete opening.
+
 ## Iron Rain scenario style — 2026-11-27
 
 Alex approved the six build/defend/conquer rules for this style only and chose **Iron Rain** (planetary invasion / Red Rising inspiration). Implement against existing maps first. Shared rules and explicit exceptions: `docs/iron-rain.md`. A narrated playthrough/map tour is intended to reveal reusable mechanics and map-specific variation, not just support a one-to-one layout copy. Do not treat proposed reference timings as verified original-map rules.
