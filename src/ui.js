@@ -248,6 +248,8 @@ export class UI {
     const heroFace = q('#a-face');
     heroFace.onclick = () => this.cb.onSelectHero?.();
     heroFace.ondblclick = (event) => { event.preventDefault(); this.cb.onSelectHero?.({ center: true }); };
+    this.roll = q('#hero-roll');
+    this.roll.onclick = () => this.cb.onDodge?.();
     q('#camera-lock').onclick = () => this.cb.onCameraLock?.();
     q('#battle-details-close').onclick = () => { this._battlePanel = null; q('#battle-details').classList.add('hidden'); this.cb.onDetailsClose?.(); };
     const builderToggle = q('#builder-toggle'), builderOptions = q('#builder-options');
@@ -936,6 +938,7 @@ export class UI {
     this.root.querySelector('#builder-controls')?.classList.add('hidden');
     this.root.querySelector('#battle-details')?.classList.add('hidden');
     const ov = this.root.querySelector('#overlay');
+    if (name !== 'results') this._clearVictory();
     try { this.nav.push(name); }
     catch (error) {
       if (!String(error?.message || '').includes('route_blocked_in_match')) throw error;
@@ -2797,13 +2800,20 @@ export class UI {
     return this.root.querySelector('#overlay').classList.contains('hidden');
   }
 
+  _clearVictory() {
+    this._victor?.dispose();
+    this._victor = null;
+  }
+
   hideOverlay() {
+    this._clearVictory();
     this.closeHeroHall?.();
     this.root.querySelector('#overlay').classList.add('hidden');
     this.nav.enterMatch();
   }
 
   hideMatchChrome() {
+    this._clearVictory();
     this.root.querySelector('#scenario-orders')?.remove();
     this._spellBar?.dispose();
     this._spellBar = null;
@@ -6066,7 +6076,14 @@ export class UI {
       </div>`;
     this._showScreen('results');
     this.setEndRewards(extra);
-    if (game?.conquest) bindFieldReport(ov, extra?.career?.history);
+    if (game?.conquest) {
+      bindFieldReport(ov, extra?.career?.history);
+      const victor = ov.querySelector('.victor');
+      if (victor) {
+        this._victor = this.cb.onHeroStage?.(victor, game.heroes[seat].def);
+        this._victor?.play('triumph');
+      }
+    }
     ov.querySelector('#b-restart').onclick = () => this.cb.onRestart();
     const clear = ov.querySelector('#b-clear-career');
     if (clear) clear.onclick = () => {

@@ -1,4 +1,5 @@
 import { DIFFICULTY, HEROES } from './config.js';
+import { hasSalute } from './hero-preview.js';
 import { formatTime } from './utils.js';
 import { bannerName, battleRole, SIDE_NAMES } from './briarford.js';
 import { nextRivals } from './conquest-rivals.js';
@@ -84,6 +85,7 @@ export function conquestResultsHtml(game, seat, options, escape) {
   const report = fieldReport(teams, escape, career?.history);
   const pair = rivals && rivals.slice(2).map(entry=>escape(bannerName(HEROES[entry.k]).split(' ')[0])).join(' &amp; ');
   return `<div class="panel endpanel conquest-results ${draw ? 'draw' : watching ? 'watching' : won ? 'win' : 'lose'}">
+    ${won && !draw && hasSalute(game.heroes[seat]?.key) ? '<div class="victor" aria-hidden="true"></div>' : ''}
     <p class="result-map">Briarford · 2 vs 2 · ${formatTime(game.time)}
       ${report ? '<button type="button" id="b-field-report" aria-haspopup="dialog">Team stats</button>' : ''}</p>
     <h1>${headline}</h1>

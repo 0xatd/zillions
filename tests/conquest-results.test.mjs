@@ -108,3 +108,16 @@ test('Only the final report includes camp scouts and actual Spring healing by si
   assert.match(final,/6 extra scouts[\s\S]*1 extra scout · Springs restored 129 HP/);
   assert.doesNotMatch(scoreTable(teams,false,String,true),/scout|restored/);
 });
+
+test('only the winning captain sees their own victory salute', () => {
+  for (const key of ['sniper','turtle','vesper','draco']) {
+    for (const mask of [0,3,12]) {
+      const g = battle(mask);
+      g.heroes[2].key = key;
+      for (const seat of [-1,0,2]) {
+        const result = conquestResultsHtml(g,seat,{},String);
+        assert.equal(result.includes('class="victor"'),mask===12 && key!=='draco' && seat===2);
+      }
+    }
+  }
+});

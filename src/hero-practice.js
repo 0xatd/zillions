@@ -1,5 +1,6 @@
 import { shoulderLabels } from './hero-pad.js';
-import { loadBinds } from './keybinds.js';
+import { hasMastery, masteryStep, stagePartner } from './mastery-drills.js';
+import { abilityKeyLabel, loadBinds } from './keybinds.js';
 import { advanceDrill, drillSteps } from './hero-combos.js';
 import { xpForLevel } from './config.js';
 import { heroAbilityEntries, setAbilityCooldown } from './hero-abilities.js';
@@ -8,7 +9,7 @@ import { spellState } from './hero-spells.js';
 // A practice bout is a disposable local game. It never has a ticket, an
 // input log, a saved run, a relay peer or a result. Use the normal game
 // loop so orders, vision, AI, collisions and attacks behave as in a match.
-export function preparePractice(game) {
+export function preparePractice(game, mastery = false) {
   if (!game.conquest || game.steps || game.over) throw Error('Practice needs a fresh Conquest match');
   game.inputLog = null;
   game.practiceContacts = new Set();
@@ -25,12 +26,14 @@ export function preparePractice(game) {
       }
     }
   }
+  if (mastery) stagePartner(game);
   game.events.length = 0;
 }
 
 export function refillPractice(hero) {
   if (hero.dead) hero.reviveT = 0;
   else hero.hp = hero.maxHp;
+  hero.dodgeCd = hero.dodgeT || 0;
   const state = spellState(hero);
   state.mana = hero.def.mana || 0;
   for (const { ability, slot } of heroAbilityEntries(hero.def)) {
@@ -44,7 +47,7 @@ export function startsPractice(c){
     || (c.t === 'hdir' && !!(c.x || c.z));
 }
 
-export function mountPractice(app) {
+export function mountPractice(app, mastery = false) {
   const { game, ui } = app;
   const root = document.createElement('aside');
   root.id = 'hero-practice';
@@ -58,6 +61,15 @@ export function mountPractice(app) {
   // The opening is live as soon as you act. The camera, ability
   // previews and rank choices work while the opponents are waiting.
   const hero = game.heroes[0];
+  if (hasMastery(hero.key)) {
+    const mode = document.createElement('button');
+    mode.type = 'button';
+    mode.id = 'practice-mastery';
+    mode.textContent = mastery ? 'Basics' : 'Mastery';
+    mode.title = mastery ? 'Restart the basic drill' : 'Restart with a special challenge for your hero';
+    mode.onclick = () => { if (active()) app._retryPractice(!mastery); };
+    root.querySelector('strong').replaceWith(mode);
+  }
   const run = root.querySelector('#practice-run');
   let waiting = true;
   function start(){
@@ -80,15 +92,19 @@ export function mountPractice(app) {
       steps = drillSteps(hero.def, binds);
     }
     if (game.steps) start();
-    progress = advanceDrill(steps, progress, hero, game.events, game.time);
-    const step = steps[progress.at];
+    progress = mastery ? masteryStep(game, progress) : advanceDrill(steps, progress, hero, game.events, game.time);
+    const step = mastery ? progress : steps[progress.at];
     const key = hero.dead ? null : step?.key;
     if (!key || !next?.isConnected || next.dataset.spell !== key) {
       next?.removeAttribute('data-practice-next');
       next = key && ui.root.querySelector('.spell-tile[data-spell="' + key + '"]');
       next?.setAttribute('data-practice-next', '');
     }
-    if (progress.done) ui.practiceHint = 'Combo complete · Retry for a fresh fight';
+    if (mastery) {
+      const entry = key && heroAbilityEntries(hero.def).find(e => e.ability.key === key);
+      const label = entry && (app._padActive ? shoulderLabels[entry.position] : abilityKeyLabel(binds, entry.position));
+      ui.practiceHint = (label ? label + ' · ' : '') + progress.hint;
+    } else if (progress.done) ui.practiceHint = 'Combo complete · Retry for a fresh fight';
     else if (!step) {
       ui.practiceHint = 'Waiting for ' + steps[progress.pending[0]].name + ' to land · Retry for a fresh fight';
     } else {
@@ -106,7 +122,7 @@ export function mountPractice(app) {
   root.querySelector('#practice-swap').onclick = () => { if (active()) app._finishPractice(true); };
   root.querySelector('#practice-end').onclick = () => { if (active()) app._finishPractice(false); };
   ui.root.append(root);
-  return { game, update, get waiting(){ return waiting; },
+  return { game, mastery, update, get waiting(){ return waiting; },
     command(c){ if(waiting && startsPractice(c)) start(); },
     dispose() {
     root.remove();

@@ -4,6 +4,7 @@ import { castMotionSeconds } from './field-combat-art.js';
 // shows a successful use, e.g. spending a full spool on Moon Stitch.
 // Attacks use the same windup cap as the combat clock. An explicit attack
 // loops. Resource passives can demonstrate successive stacks in that loop.
+export const hasSalute = key => key === 'sniper' || key === 'turtle' || key === 'vesper';
 const unit = t => Math.max(0, Math.min(1, t));
 const remaining = (t, duration) => 1 - unit(t / duration);
 
@@ -31,6 +32,7 @@ export function previewClip(hero, action, skill) {
 export function previewMotion(clip, elapsed) {
   const { action, key, skill, heldShot, windup, period, delay, second } = clip;
   const pose = { skill, move:action === 'run' ? 1 : 0, charge:0, recovery:0, cast:0 };
+  if (action === 'triumph') pose.triumph = unit(elapsed / 1.1);
   if (action === 'attack') {
     const strike = elapsed % period;
     const landed = strike >= windup;

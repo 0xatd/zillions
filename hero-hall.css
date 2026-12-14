@@ -175,7 +175,7 @@
   .hall-preview { position:sticky; top:0; align-self:start; height:min(590px,calc(100dvh - 111px)); grid-template-rows:1fr auto }
   #hall-entry { justify-content:flex-start }
 }
-@media(min-width:621px) and (max-width:930px), (min-width:621px) and (max-height:570px) {
+@media(min-width:621px) and (max-width:930px), (min-width:521px) and (max-height:570px) and (orientation:landscape), (min-width:621px) and (max-height:570px) {
   /* On a sideways phone, reading a skill should leave every face and
      pose control stationary. Scroll only the text and the roster strip. */
   .hall-body { grid-template-rows:auto minmax(0,1fr); overflow:hidden }
@@ -183,7 +183,7 @@
   #hall-entry { min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin }
   #hall-entry > * { flex-shrink:0 }
 }
-@media(min-width:621px) and (max-height:500px) {
+@media(min-width:521px) and (max-height:500px) {
   #hero-hall .hall-header,#hero-hall .hall-footer { padding:3px 12px }
   #hero-hall .hall-company { padding:1px 10px }
   #hero-hall #hall-roster button { display:flex; align-items:center; gap:5px; width:auto; min-width:84px; font-size:14px }
@@ -192,7 +192,7 @@
   #hero-hall #hall-poses button { font-size:15px; padding:6px 12px }
   #hero-hall #hall-entry { padding:8px 12px }
 }
-@media(max-width:620px) {
+@media(max-width:520px), (max-width:620px) and (orientation:portrait), (max-width:620px) and (min-height:571px) {
   .hall-body { display:block }
   .hall-preview { position:relative; height:clamp(210px,33dvh,320px); background-position:center 64% }
   #hall-poses { position:absolute; bottom:0; right:8px; flex-direction:column; gap:0 }
@@ -293,4 +293,14 @@
 }
 @media(pointer:coarse) {
   #hero-hall #hall-ranks button { min-width:37px; height:38px }
+}
+
+#hero-hall #hall-poses button[hidden] { display:none }
+#hero-hall #hall-poses:has([data-pose="triumph"]:not([hidden])) button {padding-inline:8px}
+@media(max-height:500px) {
+  #hero-hall #hall-poses:has([data-pose="triumph"]:not([hidden])) button {padding-block:5px}
+}
+@media(max-height:355px) {
+  #hero-practice:has(#practice-mastery) {top:94px; padding:2px; gap:1px}
+  #hero-practice:has(#practice-mastery) button {height:25px; padding:0 2px}
 }
