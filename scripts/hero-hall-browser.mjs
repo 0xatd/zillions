@@ -229,7 +229,6 @@ try {
     // Keep the dismiss control present while hit-testing all four keys.
     await page.evaluate(() => __app.ui.showFieldBanner('Stopped', 'info', 5000));
     await page.waitForSelector('#toasts .toast-info .toast-close');
-    await shot('touch-' + width);
     const separate = await page.evaluate(() => {
       const notice = document.querySelector('#toasts .toast-info').getBoundingClientRect();
       return ['#hero-practice','#minimap-wrap'].every(selector => {
@@ -246,6 +245,9 @@ try {
       });
       assert.ok(onTop, 'practice ' + control + ' at ' + width);
     }
+    // On a software renderer the optional screenshot can outlast the
+    // notice. Test its actual bounds before waiting for the encoder.
+    await shot('touch-' + width);
   }
   await page.tap('#practice-fill');
   assert.notEqual(await active(), 'BUTTON', 'tap returns shortcuts to the field');

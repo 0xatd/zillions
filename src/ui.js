@@ -4010,9 +4010,12 @@ export class UI {
     q('#stancebar').classList.toggle('hidden', labyrinth || !!this._buildCommands);
     this.showBlessings(game, p);
     const localStance=game.stanceFor?.(p)??game.stance;
-    if (this._stance !== localStance) {
+    const watchOnly = !!game.conquest && controls.canOrder === false;
+    if (this._stance !== localStance || this._watchOnly !== watchOnly) {
       this._stance = localStance;
+      this._watchOnly = watchOnly;
       for (const chip of this.root.querySelectorAll('#stancebar .stance')) {
+        chip.disabled = watchOnly;
         chip.classList.toggle('sel', chip.dataset.st === localStance);
         chip.setAttribute('aria-pressed', String(chip.dataset.st === localStance));
       }
@@ -4249,7 +4252,7 @@ export class UI {
 
       this._updateUpgradePanel(game, h, controls.canOrder !== false);
 
-      if (game.conquest) this._spellBar?.update(h);
+      if (game.conquest) this._spellBar?.update(h, !watchOnly);
       else this._paintScenarioAbilities(game, h, founding, instantTownClaim);
     }
 

@@ -197,6 +197,8 @@
 #ui.conquest-match #command-deck.armored-console #a-face{border-color:#ecc886;box-shadow:0 0 0 2px #664f32}
 #ui.conquest-match #command-deck.armored-console .hud-ability-name {font-size:11px;overflow-wrap:normal;white-space:normal;color:#fff0d3}
 #ui.conquest-match #command-deck.armored-console .hud-ability {border-color:#617672}
+#ui.conquest-match #stancebar .stance:disabled {cursor:default;opacity:.72}
+#ui.conquest-match #stancebar .stance:disabled b {visibility:hidden}
 #ui.conquest-match #command-deck.armored-console .stance[aria-pressed=true]{background:#25615c;border-color:#ecc886}
 #ui.conquest-match :is(#combat-locations,#hero-locator),
 #ui.conquest-match:has(#upgradepanel:not(.hidden)) #hero-level-up,

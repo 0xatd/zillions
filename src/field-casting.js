@@ -92,7 +92,7 @@ export function bindQuickCast(ui, hero, enabled) {
   const big = ui.root.querySelector('#bigaction'), other = ui.root.querySelector('#ability-slots');
   function toggle(event) {
     const button = event.target.closest('#bigaction, [data-ability-slot]');
-    if (!button || !ui.overlayHidden()) return;
+    if (!button || ui._watchOnly || !ui.overlayHidden()) return;
     const slot = Number(button.dataset.abilitySlot || 0);
     if (!targeted(heroAbility(hero.def,slot))) return;
     event.preventDefault();

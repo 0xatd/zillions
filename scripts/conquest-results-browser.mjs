@@ -147,12 +147,17 @@ try {
   console.log('Local victory, defeat, scoreboard, fresh rematch, progression isolation and hero records passed.');
   await host.evaluate(raw => __app.startReplay(raw), replay);
   await host.locator('#replay-seed').waitFor();
+  const activeOrders = '.spell-tile:enabled, #stancebar button:enabled';
+  await host.waitForFunction(selector => document.querySelectorAll('.spell-tile').length === 4
+    && !document.querySelector(selector), activeOrders);
   await host.keyboard.press('a');
   assert.equal(await host.evaluate(() => !!__app._attackMoveArmed), false);
   await host.locator('#replay-seed').click();
   await ready(host);
   assert.deepEqual(await read(host), lineup);
   assert.ok(await host.evaluate(seed => __app.game.rngSeed === seed && __app._seedRun, seed));
+  assert.equal(await host.locator('#stancebar button:enabled').count(), 4);
+  assert.ok(await host.locator('.spell-tile:enabled').count());
   await finish(host, 2);
   assert.equal(await host.locator('.conquest-career, #b-siege-rematch').count(), 0);
   await host.click('#b-restart');

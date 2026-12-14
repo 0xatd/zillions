@@ -62,7 +62,7 @@ export function spellStateForBar(hero, entry, pending, queued, game) {
   };
 }
 
-export function spellHelp(hero, entry, state, quick) {
+export function spellHelp(hero, entry, state, quick, canOrder = true) {
   const { ability: a, slot } = entry;
   const info = [];
   if (state.cost) info.push(state.cost + ' mana');
@@ -77,6 +77,7 @@ export function spellHelp(hero, entry, state, quick) {
     : state.state === 'cooling' ? 'Ready in ' + state.timer
     : state.state === 'low' ? 'Need ' + Math.ceil(state.cost - (hero.spells?.mana ?? 0)) + ' more mana'
     : state.state === 'down' ? 'Available after revival'
+    : !canOrder ? 'Watching · Spell details only'
     : state.state === 'channel' ? 'Stand still to finish casting'
     : state.state === 'queued' ? 'Queued · Escape cancels'
     : state.state === 'aiming' ? 'Select a target or press again to cancel'
@@ -111,15 +112,15 @@ function makeTile(button, hero, entry) {
   return { button, entry, key, timer: button.querySelector('.spell-time'), meta: button.querySelector('.hud-ability-meta') };
 }
 
-function paintTile(row, hero, binds, pending, queued, game, pad) {
+function paintTile(row, hero, binds, pending, queued, game, pad, canOrder) {
   const { button, entry, key, timer, meta } = row;
   const state = spellStateForBar(hero, entry, pending, queued, game);
-  const binding = entry.ability.passive ? '' : pad ? shoulderLabels[entry.position] : abilityKeyLabel(binds, entry.position);
-  const quick = !pad && isQuickCast(hero, entry.slot);
+  const binding = !canOrder || entry.ability.passive ? '' : pad ? shoulderLabels[entry.position] : abilityKeyLabel(binds, entry.position);
+  const quick = canOrder && !pad && isQuickCast(hero, entry.slot);
   const badge = state.counter?.badge ?? state.count;
   const deficit = state.state === 'low' ? Math.ceil(state.cost - (hero.spells?.mana ?? 0)) : 0;
   const rank = spellRank(hero, entry.slot);
-  const code = [binding, quick, rank, state.state, state.meta, state.timer, state.count, state.duration, state.restriction, badge, state.counter?.text, state.counter?.block, deficit].join('/');
+  const code = [canOrder, binding, quick, rank, state.state, state.meta, state.timer, state.count, state.duration, state.restriction, badge, state.counter?.text, state.counter?.block, deficit].join('/');
   if (state.progress !== row.progress) {
     row.progress = state.progress;
     button.style.setProperty('--spell-left', state.progress + '%');
@@ -127,11 +128,13 @@ function paintTile(row, hero, binds, pending, queued, game, pad) {
   if (row.code === code) return;
   row.code = code;
   row.state = state;
+  row.canOrder = canOrder;
+  key.hidden = !binding;
   key.textContent = binding;
   meta.textContent = state.meta;
   timer.textContent = state.timer;
   button.querySelector('.spell-ranks').textContent = rank ? '◆'.repeat(rank) : '';
-  button.disabled = state.disabled;
+  button.disabled = !canOrder || state.disabled;
   button.dataset.state = state.state;
   if (state.cost && state.state === 'ready') button.dataset.mana = state.cost;
   else delete button.dataset.mana;
@@ -141,7 +144,7 @@ function paintTile(row, hero, binds, pending, queued, game, pad) {
   button.toggleAttribute('data-primed', !!state.counter?.full);
   button.toggleAttribute('data-slash-only', !!state.counter?.block);
   if (aimed(entry.ability)) button.setAttribute('aria-pressed', String(state.state === 'aiming'));
-  const help = spellHelp(hero, entry, state, quick);
+  const help = spellHelp(hero, entry, state, quick, canOrder);
   button.setAttribute('aria-description', [binding, help.type, help.facts, entry.ability.desc, help.note].filter(Boolean).join('. '));
 }
 
@@ -159,8 +162,8 @@ function makePreview(root) {
 
 function showPreview(tip, row, hero, touch) {
   const { button, entry, state } = row;
-  const info = spellHelp(hero, entry, state, isQuickCast(hero, entry.slot));
-  const quickHint = aimed(entry.ability) && state.state === 'ready';
+  const info = spellHelp(hero, entry, state, isQuickCast(hero, entry.slot), row.canOrder);
+  const quickHint = row.canOrder && aimed(entry.ability) && state.state === 'ready';
   tip.dataset.tone = button.dataset.tone;
   tip.querySelector('.spell-picture').innerHTML = button.querySelector('.spell-picture').innerHTML;
   tip.querySelector('strong').textContent = entry.ability.name;
@@ -268,13 +271,13 @@ export function createSpellBar(ui, hero) {
   }, true);
   listen(window, 'blur', dismiss);
   listen(window, 'resize', dismiss);
-  function update(current) {
+  function update(current, canOrder = true) {
     hero = current;
     const pending = ui.cb.pendingSpell?.();
     const binds = ui._binds || initialBinds;
     const queued = ui.cb.queuedSpell?.();
     const pad = ui.cb.usingHeroPad?.();
-    for (const row of rows) paintTile(row, hero, binds, pending, queued, ui._game, pad);
+    for (const row of rows) paintTile(row, hero, binds, pending, queued, ui._game, pad, canOrder);
     if (!inspecting) return;
     if (!ui.overlayHidden()) dismiss();
     else if (inspecting.code !== inspecting.row.code) {
