@@ -71,13 +71,16 @@ export async function verifyConquest({ host, guest, participants, probe, collect
     throw Error('Unexpected Conquest seats ' + JSON.stringify(initial));
   }
 
-  // The plan can be opened during the march. The real Build button stays
-  // disabled until the post is held and clear, even if a guard is left.
-  await guest.page.locator('#outposts').click();
+  // Inspect plans during the march, then return to the field. An open
+  // modal would intercept the guest's North Ridge order after a respawn.
+  const plans = guest.page.locator('#outposts');
+  await plans.click();
+  await guest.page.locator('#outpost-menu[open] .close').click();
   const clicks = await Promise.all(peers.map(captureNorth));
   const firstFrame = (await probe(host.page)).frame;
   // The guest owns the new building. Both browsers must see the same
   // public site and order before checking the first siege and reconnect.
+  await plans.click();
   const build = guest.page.locator('#outpost-menu [data-site="1"][data-kind="camp"]');
   await build.click();
   await guest.page.waitForFunction(() => window.__app.game.inputLog.some(([,c]) => c.t === 'outpost' && c.p === 1));
@@ -88,7 +91,7 @@ export async function verifyConquest({ host, guest, participants, probe, collect
     const denied = await guest.page.evaluate(() => window.__app.game.messages.some(m =>
       m.player === 1 && m.text.includes('Secure first')));
     if (!denied) throw Error('Guest camp order was not acknowledged');
-    await guest.page.locator('#outposts').click();
+    await plans.click();
     await build.click({timeout:45000});
   }
   await Promise.all(peers.map(page => page.waitForFunction(() => {

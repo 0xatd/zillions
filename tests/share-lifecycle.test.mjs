@@ -113,7 +113,7 @@ test('a repeated join from a live relay page preserves its input receipts and cu
  };
  guest.send({t:'cmd', c:{t:'callPost',p:1,site:0}});
  peer.sendFast({t:'w',w:0,c:[],p:[]});
- const join=method('async _acceptShareGuest','_bindSharePeer',links);
+ const join=method('async _acceptShareGuest','_canRestoreSharePeer',links);
  await join.call(app,{from:id,session:'current',rejoin:true,hero:'scott',
   protocolVersion:room.protocolVersion,clientVersion:room.clientVersion});
  assert.equal(published.length,1);

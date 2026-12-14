@@ -50,6 +50,24 @@ test('Records count exactly once for the local seat. Totals use that side, prese
   assert.deepEqual(conquestMilestones(saved.heroes).badges, ['First victory','10 takedowns']);
   assert.doesNotMatch(JSON.stringify(saved), /inputLog|horder|roomId|ticket|session/);
 });
+test('a guest can reload the final report without counting another match', t => {
+  storage(t);
+  const session = new Map();
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {
+    getItem: k => session.get(k), setItem: (k, v) => session.set(k, v),
+  } });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'sessionStorage', original);
+    else delete globalThis.sessionStorage;
+  });
+  const game = { ...match(), rngSeed: 12, steps: 1800 };
+  assert.equal(finishConquest(game, 2, true).total.games, 1);
+  assert.equal(finishConquest({ ...game }, 2, true), null);
+  assert.equal(conquestCareer().recent.length, 1);
+  assert.equal(finishConquest({ ...game, rngSeed: 13 }, 2, true).total.games, 2);
+});
+
 test('Timestamps skip neutral input, opponents, later events and incomplete game logs', t => {
   storage(t);
   const game = match();

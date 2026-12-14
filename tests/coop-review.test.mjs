@@ -54,6 +54,47 @@ test('Ready retries until the host confirms, but setup changes cancel the vote',
  app._shareReadyIntent={ready:true,setup:'older'};app._shareLobby.seats[0].ready=false;
  retry.call(app);assert.equal(sent.length,2);assert.equal(app._shareReadyIntent,null);
 });
+test('a quick Ready waits for the selected hero and cannot approve another lineup', () => {
+ const id='22222222', now=Date.now();
+ const room=links.createLobby({code:'abc2345678',hostId:'11111111',hero:'tynor',custom:true,now});
+ const lobby=links.seatGuest(room,{id,hero:'scott',name:'Guest'},now).lobby;
+ lobby.seats[1].session='current';
+ const picked=links.withSeatHero(lobby,id,'draco','Guest',now);
+ const sent=[];
+ const guest={mpRole:'guest',_shareSelf:id,_shareCode:room.code,ui:{selectedHero:'draco'},
+   _shareReadySetup:method('_shareReadySetup','_retryShareReady',links),
+   _setShareReady:method('_setShareReady','_shareReadySetup',links),
+   _retryShareReady:method('_retryShareReady','_renderShareHost',links),
+   _sharePublish:m=>sent.push({...m,from:id})};
+ const pick=()=>{
+   guest._shareLobby=lobby;
+   guest._setShareReady(true);
+   guest._retryShareReady();
+   assert.equal(sent.length,0,'do not approve the old hero');
+ };
+ for (const changed of [
+   {...picked,difficulty:'brutal'}, {...picked,closed:true}, {...picked,started:true},
+   links.withSeatHero(lobby,id,'vesper','Guest',now),
+   links.clearGuestReady(picked,now),
+   {...picked,seats:[picked.seats[0],{...picked.seats[1],session:'another'}]},
+ ]) {
+   pick();
+   guest._shareLobby=changed;
+   guest._retryShareReady();
+   assert.equal(guest._shareReadyIntent,null);
+   assert.equal(sent.length,0);
+ }
+ pick();
+ guest._shareLobby=picked;
+ guest._retryShareReady();
+ assert.equal(sent.length,1);
+ assert.equal(links.applyShareReady(lobby,sent[0],now),lobby);
+ guest._shareLobby=links.applyShareReady(picked,sent[0],now);
+ assert.equal(guest._shareLobby.seats[1].ready,true);
+ guest._retryShareReady();
+ assert.equal(guest._shareReadyIntent,null);
+});
+
 test('automatic connection retry preserves the chosen hero and Ready vote',()=>{
  let join;
  const app={_shareLobby:{seats:[{id:'guest',hero:'alexander',ready:true,session:'active'}]},_shareHands:new Map(),_acceptShareGuest:m=>{join=m}};

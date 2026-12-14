@@ -90,6 +90,13 @@ export function finishConquest(game, seat, network) {
   const result = castleSideResult(game.castleRelations);
   const hero = game.heroes[seat];
   if (!game.over || !result || !hero || game.computerSeats[seat]) return null;
+  // Refreshing an invite can restore the same final frame into a new Game.
+  // Remember only the last guest result for this tab, without the invite.
+  const receipt = network && seat > 0 && Number.isInteger(game.rngSeed)
+    ? [game.rngSeed, game.steps, seat].join('/') : null;
+  try {
+    if (receipt && sessionStorage.getItem(key) === receipt) return null;
+  } catch { /* A blocked session store must not prevent the report. */ }
   const side = game.castleRelations.sides[seat];
   const row = {
     hero: hero.key, diff: game.diffKey, seconds: Math.ceil(game.time), network,
@@ -106,6 +113,7 @@ export function finishConquest(game, seat, network) {
   let display;
   try {
     localStorage.setItem(key, JSON.stringify(updated));
+    try { if (receipt) sessionStorage.setItem(key, receipt); } catch { /* optional */ }
     const { total, badges } = conquestMilestones(heroes);
     display = { ...updated, total, badges, earned: badges.filter(name => !prior.includes(name)), moments };
   } catch { display = { unavailable: true, moments }; }
