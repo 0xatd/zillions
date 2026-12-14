@@ -466,6 +466,15 @@ export function createShareRelayPeer(id, now = () => performance.now()) {
     shareId: id,
     relay: true,
     get open() { return open; },
+    // A lost click should not need a second click or an incoming host
+    // window to get another chance. Use the game's existing heartbeat.
+    // Bound independent retries to the original freshness interval. After
+    // that, normal receipts retire expired orders and restore key state.
+    retryOrders() {
+      if (!open || !pending.length) return;
+      const time = now();
+      if (time - lastSend >= RETRY_AFTER_MS && time - pending.at(-1).at <= STALE_AFTER_MS) sendOrders();
+    },
     get pendingDirection() {
       const order = deferredDirection ?? pending.findLast(({ c }) => c.t === 'hdir');
       if (!order) return null;

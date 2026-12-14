@@ -6707,6 +6707,9 @@ class App {
       return;
     }
 
+    // A relay guest can lose an order while its receive buffer is empty.
+    // Resend before waiting for a window. The host deduplicates by sequence.
+    if (this.mpRole === 'guest' && this.game.conquest) this.net?.retryOrders?.();
     let carryTicks = 3;
     // Adaptive pacing: instead of stall-and-burst, a guest drifts its sim
     // rate a few percent to hold its measured jitter target in the bank.

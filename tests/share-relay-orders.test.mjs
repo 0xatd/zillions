@@ -22,6 +22,10 @@ function pair() {
   guest.markOpen();
   host.markOpen();
   return { host, guest, commands, packets, windows, send: c => guest.send({ t:'cmd', c }),
+    beat(ms) {
+      time += ms;
+      guest.retryOrders();
+    },
     tick(ms) {
       time += ms;
       host.sendFast({ t:'w', w:windows.length, c:[], p:[] });
@@ -46,6 +50,31 @@ test('a lost guest click and a lost receipt still commit exactly one validated o
   guest.deliver(windows[0]);
   assert.equal(packets.length, 2);
   assert.deepEqual(commands, [north]);
+});
+
+test('heartbeat retries stop on receipt, expiry or disconnect', () => {
+  const { send, beat, tick, packets, host, guest, commands } = pair();
+  send(north);
+  beat(150);
+  host.deliver(packets.at(-1));
+  tick(1);
+  beat(300);
+  assert.equal(packets.length,2);
+  send(hold);
+  beat(2000);
+  assert.deepEqual(packets.at(-1).c,hold);
+  beat(151);
+  assert.equal(packets.length,4,'the old order is no longer being retried');
+  tick(0);
+  assert.equal(packets.at(-1).c,null,'a restored link retires the expired order');
+  host.deliver(packets.at(-1));
+  host.deliver(packets[3]);
+  assert.deepEqual(commands,[north]);
+  send(north);
+  const count = packets.length;
+  guest.destroy();
+  beat(200);
+  assert.equal(packets.length,count);
 });
 
 test('newer packets carry missing commands in order and never choose the seat', () => {
