@@ -28,7 +28,8 @@ try {
     const a = __app, g = a.game, s = g.conquest.sites[2];
     for (let i=0;i<seconds*30 && !g.over;i++) {
       if (stop==='capture' && s.owner===0 || stop==='down' && g.hero.dead
-        || stop==='alive' && !g.hero.dead || stop==='wave' && g.conquest.scouts?.[0]) break;
+        || stop==='alive' && !g.hero.dead || stop==='wave' && g.conquest.scouts?.[0]
+        || stop==='refit' && !s.contested && s.claimant==null && g.steps-s.outpost?.step >= 30*30) break;
       g.update(1/30);
       if (i%30 === 0) a._consumeEvents();
     }
@@ -57,6 +58,32 @@ try {
   await page.click('#join-march');
   const south = await advance(28,'capture');
   assert.equal(south.owner,0,JSON.stringify(south));
+  // The view can check either landmark without dropping a movement
+  // order. Space wins immediately over an unexpired look.
+  const glance = async () => page.evaluate(() => {
+    const a=__app, g=a.game, ally=g.heroes[1], home=g.hqFor(0);
+    a._updateCamera(1/30);
+    const gap = target => Math.hypot(a.focus.x-(target.cx??target.x),a.focus.z-(target.cz??target.z));
+    return { partner:gap(ally), me:gap(g.hero), keep:gap(home), pinned:a._cameraPinned };
+  });
+  const opening = await orders();
+  await page.keyboard.press('k');
+  const base = await glance();
+  assert.ok(base.keep<12 && base.me>15 && base.pinned,JSON.stringify(base));
+  await page.keyboard.press('Space');
+  assert.ok((await glance()).me<1);
+  await page.keyboard.press('j');
+  assert.ok((await glance()).partner<1);
+  await page.keyboard.press('Space');
+  await post(1).click();
+  await advance(2);
+  await page.click('#ally-card');
+  const teammate = await glance();
+  assert.ok(teammate.partner<1 && teammate.me>3,JSON.stringify(teammate));
+  await page.keyboard.press('Space');
+  assert.ok((await glance()).me<1);
+  assert.equal((await orders()).length,opening.length+1);
+  await post(2).click();
   await page.keyboard.press('o');
   await page.keyboard.press('q');
   assert.equal(await page.evaluate(()=>__app.pendingAbility==null),true);
@@ -71,7 +98,9 @@ try {
   assert.ok(await panel.isHidden());
   assert.ok((await advance(21,'wave')).scouts>0);
   await shot('ranger');
-  await advance(11);
+  // Wave timing starts at capture. Refit starts at construction.
+  const refit = await advance(30,'refit');
+  assert.equal(refit.kind,'camp',JSON.stringify(refit));
   for (const [width,height] of [[390,844],[844,390],[320,656],[568,320]]) {
     await page.setViewportSize({width,height});
     await advance();

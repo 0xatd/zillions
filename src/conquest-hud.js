@@ -1,3 +1,4 @@
+import { allyCard } from './ally-card.js';
 import { createRecap } from './recap-hud.js';
 import { outpostMenu } from './outpost-menu.js';
 import { outpostName, atSpring, ownOutpost, securePost } from './outposts.js';
@@ -200,7 +201,7 @@ function mount(ui, posts) {
   };
   ui.root.append(root);
   return { root, buttons, call, advise, join, calling: () => calling, cancel, signal, panKey, pollPad, available,
-    closeUpgrade, toggleUpgrade, outposts, recap:createRecap(root) };
+    closeUpgrade, toggleUpgrade, outposts, recap:createRecap(root), allyCard:allyCard(ui,root) };
 }
 
 // Aiming borrows the hint line. Alarm and call instructions take priority.
@@ -248,6 +249,7 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
   const destination = plan && (plan.id === -2 ? 'Siege' : sites[plan.id].name);
   ui.banners.outposts?.update(game, seat, controlling, canOrder);
   ui.banners.recap?.(hero, canOrder && !calling());
+  ui.banners.allyCard?.(game, seat, controlling, canOrder);
   root.classList.toggle('watching', !controlling);
   const group = controlling ? 'Conquest orders' : 'Conquest objectives';
   if (root.getAttribute('aria-label') !== group) root.setAttribute('aria-label', group);

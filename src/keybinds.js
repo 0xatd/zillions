@@ -73,6 +73,10 @@ export const ACTIONS = [
     desc: 'Pulls the view back onto your hero.',
   },
   {
+    id: 'camera_ally', name: 'Look at Conquest ally', scopes: ['battle'], context: 'movement', default: 'j',
+    desc: 'Check your partner’s fight for a moment. Space returns to your hero.',
+  },
+  {
     id: 'camera_keep', name: 'Jump camera to the Keep', scopes: ['battle'], context: 'movement', default: 'k',
     desc: 'Looks at the Keep for a moment. Space returns to the hero.',
   },
@@ -443,7 +447,7 @@ function hydrate(force = false) {
   }
   // New default actions must yield to keys the player explicitly chose before
   // the shortcuts existed. Keep both actions usable after an update.
-  if(requested)for(const id of ['hero_stop','hero_hold','camera_keep','hero_upgrade','outposts']){
+  if(requested)for(const id of ['hero_stop','hero_hold','camera_keep','camera_ally','hero_upgrade','outposts']){
     if(Object.hasOwn(requested,id))continue;
     const candidate={...defaultBinds(),...requested};
     if(conflictsFor(candidate,id,candidate[id]).length)requested[id]=firstFree(candidate,id);

@@ -29,6 +29,8 @@ ranged opening, try [Fen](https://zillions.taborlin.co/?hero=fen).
 1. Choose **Crossroads** to attack along the central road. Right-click a
    visible rival to focus them. With Fen, press **Q** and choose where
    Thorn Rain should land. Use **Space** to center the camera on your hero.
+   Press **J** or click your ally's portrait to check their fight. **K** shows
+   your Keep. Your view returns after 2.5 seconds, or immediately with **Space**.
 2. Clear the guards and keep a friendly hero in the circle for five seconds.
    A rival inside the circle interrupts the capture. You get three soldiers
    the instant the banner changes hands, then two every 19 seconds.

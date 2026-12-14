@@ -586,6 +586,7 @@ class App {
       onFound: (index, rideToSite) => this._tryFound(index, rideToSite),
       onExpandBase: s => this.issue({ t: 'expandBase', p: this.myPlayer, s }),
       onLocateKeep: () => this._lookAtKeep(),
+      onLookAtAlly: () => this._lookAtAlly(),
       onCenterHero: () => this._centerOnHero(),
       onHeroUpgrade: (key) => this.issue({ t: 'heroUpgrade', key, p: this.myPlayer }),
       onDropFieldItem: (i, key) => this.issue({ t: 'drop', p: this.myPlayer, i, key }),
@@ -2864,6 +2865,7 @@ class App {
   }
 
   _lookAt(x, z) {
+    this._keepPeek = null;
     this._cameraPinned = false;
     this._recenter = false;
     // A minimap click or other manual look has to beat Follow. Holding Space
@@ -10933,8 +10935,11 @@ class App {
       this.ui.showBattleSelection(enemy && visibleInFog(fogVisionSources(game), enemy.x, enemy.z) ? enemy.def.name || 'Enemy' : '');
       return;
     }
-    if (!this._selection.size) { this.ui.showBattleSelection(''); return; }
     const units = game.units.filter(unit => this._selection.has(unit.id) && !unit.dead && unit.hp > 0);
+    if (!units.length && game.conquest && heroNow?.dead) {
+      this.ui.showBattleSelection('Returning', Math.ceil(heroNow.reviveT) + 's');
+      return;
+    }
     if (units.length > 1) this.ui.showBattleSelection(`${units.length} units`, this._summarizeSelected(units, unit => unit.def.name));
     else if (game.conquest && units[0]?.hero) {
       const key = units[0].key;
@@ -11299,6 +11304,10 @@ class App {
         case 'select_hero':
           e.preventDefault();
           this._onSelectHeroKey();
+          break;
+        case 'camera_ally':
+          e.preventDefault();
+          this._lookAtAlly();
           break;
         case 'camera_keep':
           e.preventDefault();
@@ -12899,6 +12908,7 @@ class App {
   // looks elsewhere. One path for Space, the Hero button when there is no
   // Keep, and the off-screen hero chip.
   _centerOnHero() {
+    this._keepPeek = null;
     this._heroEdge?.commit(this._pointer);
     this._cameraPinned = true;
     this._recenter = true;
@@ -12926,6 +12936,24 @@ class App {
     this.ui.setCameraLock(!!this._cameraLock);
   }
 
+  _lookAtAlly() {
+    if (!this.game?.conquest || this.game.over || this.replay || this.mpRole === 'spectator'
+        || !this.ui.overlayHidden() || this.missionIntro || this._preparingBattlefield) return;
+    const ally = this.game.heroes[this.myPlayer ^ 1];
+    if (ally && !ally.dead) this._inspectField(ally);
+  }
+
+  _inspectField(target) {
+    // A quick look never orders the hero, changes the selected units or
+    // drops Follow. Keep the original free-camera view across chained looks.
+    this._heroEdge?.commit(this._pointer);
+    this._recenter = false;
+    this._keepPeek = {
+      target, until:performance.now()+2500,
+      origin:this._keepPeek?.origin || { x:this.focus.x, z:this.focus.z },
+    };
+  }
+
   _lookAtKeep() {
     const keep = this.game?.commanderBases ? this.game.hqFor(this.myPlayer) : this.game?.buildings.find((b) => b.kind === 'hq' && b.alive);
     if (!keep) {
@@ -12934,6 +12962,7 @@ class App {
       this._centerOnHero();
       return;
     }
+    if (this.game.conquest) return this._inspectField(keep);
     this._cameraPinned = false;
     this._keepPeek = { x: keep.cx ?? keep.x, z: keep.cz ?? keep.z, until: performance.now() + 2500 };
   }
@@ -12969,6 +12998,7 @@ class App {
     }
     const heldFollow = isHeld(binds, this.keys, 'camera_center');
     if ((panX || panZ) && !heldFollow) {
+      this._keepPeek = null;
       this._cameraPinned = false;
       if (this._cameraLock) {
         this._cameraLock = false;
@@ -12977,11 +13007,23 @@ class App {
     }
     const h = this.myHero();
     const followHero = !!(this.replay?.follow || this._cameraLock || heldFollow || this._cameraPinned);
-    const easeAim = this.game.conquest && this._cameraPinned && !this.replay && !this._cameraLock
+    let visit = this._keepPeek?.target;
+    if (visit && (heldFollow || this._recenter || visit.dead || visit.alive === false
+      || this._keepPeek.until <= performance.now())) {
+      if (!followHero && !this._recenter) {
+        this.focus.x = this._keepPeek.origin.x;
+        this.focus.z = this._keepPeek.origin.z;
+      }
+      visit = this._keepPeek = null;
+    }
+    const easeAim = this.game.conquest && !visit && this._cameraPinned && !this.replay && !this._cameraLock
       && !heldFollow && !this._recenter && !this._presentHold && h && !h.dead;
     if (!easeAim) this._aimMargin = 0;
     if (this.replay?.follow === false) {
       this._panReplayCamera(dt);
+    } else if (visit) {
+      this.focus.x = visit.cx ?? visit.x;
+      this.focus.z = visit.cz ?? visit.z;
     } else if (this._recenter && h) {
       this.focus.x = h.x;
       this.focus.z = h.z;

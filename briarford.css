@@ -551,3 +551,24 @@ body:has(#game[data-order=aim]) #lock-cursor.on {
   #ui.replay-view #watch-captain .watch-order {min-height:32px; padding:1px 4px}
   #replaybar #replay-scrub {flex:1 1 115px;}
 }
+
+/* The ally glance sits outside the post row, never over its hit targets. */
+#banners #ally-card {
+  position:absolute; right:calc(100% + 8px); top:0; box-sizing:border-box;
+  width:164px; height:48px; display:grid; grid-template-columns:38px 1fr auto;
+  grid-template-rows:16px 16px 4px; justify-items:start; column-gap:7px; border-radius:6px;
+  border-color:#77a7a0; background:linear-gradient(110deg,#0b1b24f5,#122c34ec); padding:5px 9px 5px 5px;
+  box-shadow:0 4px 14px #0814234f; font-size:13px; color:#fff3ce
+}
+#banners #ally-card .hero-medallion {width:36px;grid-row:1/4;align-self:center}
+#banners #ally-card .health {width:100%;height:4px;grid-column:2/4;background:#061014;overflow:hidden}
+#banners #ally-card .health i {height:4px;background:#61e6a4;display:block}
+#banners #ally-card.wounded .health i {background:#fa8e64}
+#banners #ally-card .where {grid-column:2/4;color:#b4e6de;font-size:12px}
+#banners #ally-card kbd {font:500 11px system-ui;line-height:1;border:1px solid #587677;padding:1px 3px;border-radius:3px;color:#d1e2dd}
+#banners #ally-card:enabled:hover {border-color:#fbe09b;background:#1e4348}
+#banners #ally-card:disabled .hero-medallion {filter:grayscale(.8)}
+#banners #ally-card[hidden] {display:none}
+@media(max-width:1040px),(max-height:600px) {
+  #banners #ally-card {display:none}
+}
