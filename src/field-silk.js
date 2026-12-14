@@ -94,6 +94,14 @@ function moth(f,p,yaw,size,fold,alpha,field=false) {
   shard(f,body(-.54),body(.36),size*.084,gold,alpha,.69);
 }
 
+export function weaveCrest(f,p,q,alpha,gained) {
+  moth(f,p,Math.PI,.63,1.03-.91*q,alpha);
+  for (const across of gained>=2 ? signs : [0]) {
+    const eye=offset(p,0,-.19,across*.39);
+    shard(f,lift(eye,-.26),lift(eye,.21),.093,gold,alpha);
+  }
+}
+
 export function silkDraw(f,hand,yaw,q,alpha) {
   for (const side of signs) {
     const path = t=>offset(hand,yaw,.43-.86*t,side*Math.sin(Math.PI*t)*(.45-.28*q),

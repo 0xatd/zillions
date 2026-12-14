@@ -35,6 +35,14 @@ export const rangerScore = {
     },
   },
   assassinate: {
+    mastery(s) {
+      // The returning breeze answers the lock in the octave above.
+      s.pluck(.076,.184,.087,587,.975);
+      s.air(.062,.269,.049,1124,3867,.098,3.91);
+      s.pluck(.154,.187,.095,784,.983);
+      s.ring(.169,.318,.059,1175,1.7,.041);
+      s.tone(.139,.245,.048,755,784,.019);
+    },
     cast(s) {
       s.knock(0,.14,.093,194);
       s.pluck(.013,.204,.08,147,.952);

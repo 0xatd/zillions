@@ -1,4 +1,4 @@
-// Rykus. Two different threats share his green fletching. Thorn Rain
+// Fen. Two different threats share his green fletching. Thorn Rain
 // falls from above. Windstep leaves hooked, grounded vines at departure.
 import { FIELD_PAINT } from './field-combat-art.js';
 import {
@@ -170,6 +170,11 @@ function pinion(f, root, yaw, side, spread, alpha) {
     const tip = offset(base,yaw,-spread*(.19+.86*k*k),side*(.24+.46*k)*spread,-.039*spread);
     shard(f,base,tip,.141*spread,i===3 ? gold : amber,alpha,.28);
   }
+}
+
+export function windCrest(f,p,q,alpha) {
+  for (const side of [-1,1]) pinion(f,p,0,side,.31+.27*q,alpha);
+  shard(f,lift(p,-.51),lift(p,.43),.183,leaf,alpha,.59);
 }
 
 // Open golden wings at the drawn bow. On the victim, two barbed marks

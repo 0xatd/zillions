@@ -70,6 +70,14 @@ export const shieldScore = {
     },
   },
   iron_circle: {
+    mastery(s) {
+      // A short response to the low brass. The last plate locks just
+      // above the open fifth already sounding in the shell.
+      s.horn(.101,.231,.072,440,.42);
+      s.horn(.21,.27,.074,587,.34);
+      plate(s,.214,.221,.053,492);
+      s.ring(.24,.304,.031,881,2.6,.024);
+    },
     cast(s) {
       s.air(0,.64,.048,282,2137,.223,1.33);
       s.horn(.041,.63,.078,147,.67);

@@ -8,7 +8,7 @@ import { fieldWidthScale } from './field-zones.js';
 import { lionheart } from './field-oath.js';
 import { halfTurns } from './field-brew.js';
 import { reliefScout } from './field-marshal.js';
-import { drawActiveSpells, drawSpellCue } from './field-spells.js';
+import { drawActiveSpells, drawSpellCue, fieldMastery } from './field-spells.js';
 import { hearingGain } from './audio-distance.js';
 import { FieldAudio } from './field-audio.js';
 import { FieldStrokes, clamp01, heading, lift, offset, point } from './field-strokes.js';
@@ -20,7 +20,7 @@ const CUE_LIMIT = 56;
 const cueSeconds = { soul:.51, fracturemark:.32, weavehit:.37, heat:.39, fleececharge:.28, nightshedEssence:.68, shot:.38 };
 const fieldTypes = new Set([
   'herorelease','heroimpact','spellhit','cast','stride','shot','groundstrike',
-  'grenade','fortify','mend','summon','brewzone','stealth','weavehit','shieldproc',
+  'grenade','fortify','mend','summon','brewzone','stealth','weavehit','shieldproc','mastery',
   'fracturemark','fractureburst','nightshedEssence','soul','seedgrowth','fleececharge','thread','heat',
 ]);
 
@@ -211,6 +211,17 @@ export function consumeFieldEvent(app, e, vision) {
   const sound = (pos,cue,voice=spell) => fieldMagic(app).audio.play(app.audio,listener,pos,key,cue,{
     spell:voice,local,serial,strong,
   });
+
+  // The cast, the hit and the reward are separate events. Only a confirmed
+  // gain can play this answer, and opponents can't hear a refreshed cooldown.
+  if (e.type==='mastery') {
+    if (fieldMastery[spell]?.key!==key || !(e.gained>0) || hostile || hidden || hero.dead
+      || !visible(e.x,e.z) || !visible(hero.x,hero.z)) return true;
+    const p = ground(e.x,e.z);
+    sound(p,'mastery');
+    record(fieldMagic(app),{...info,type:'mastery',p,recipient:id,gained:e.gained},.58);
+    return true;
+  }
 
   if (e.type === 'herorelease') {
     if (local) app._coachSawAttack = true;

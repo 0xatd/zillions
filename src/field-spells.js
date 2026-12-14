@@ -16,13 +16,13 @@ import { fracture, hartField, hartStrike, looseTines, splitGem } from './field-h
 import { boundBriar, flyingBriar, nightthorn, partVeil, splitSnare, theWeave, weaveCut } from './field-weave.js';
 import { burstCompass, compassAim, compassStrike, glassSight, openSight, vault } from './field-compass.js';
 import { breatheFire, caldera, catchHeat, kilnHeart, scorch, vent } from './field-kiln.js';
-import { moonPulse, moonStitch, silkField, silkImpact, silverThread, spinSilk, trailSilk } from './field-silk.js';
+import { moonPulse, moonStitch, silkField, silkImpact, silverThread, spinSilk, trailSilk, weaveCrest } from './field-silk.js';
 import { calledTo, catchBlow, earthquake, fleece, ironGuard, liftBell, ramCharge, toll } from './field-bell.js';
 import { anchorFeather, duskMark, duskStrike, ravenStride, razorHit, razorRing } from './field-raven.js';
 import { breakIce, frostField, iceStrike, tipIce, winterTouch } from './field-frost.js';
 import { bindRoot, greenPulse, groveStrike, heartwood, raiseBranch, rootGrowth, thornPatch } from './field-grove.js';
-import { hawkeye, hawkStrike, rainImpact, thornRain, windPatch, windstep } from './field-ranger.js';
-import { armorBadge, ironCircle, ironPulse, lastStand, receiveShield, rush, spines } from './field-bastion.js';
+import { hawkeye, hawkStrike, rainImpact, thornRain, windCrest, windPatch, windstep } from './field-ranger.js';
+import { armorBadge, ironCircle, ironPulse, lastStand, receiveShield, rush, shieldCrest, spines } from './field-bastion.js';
 import { astrolabe, starFall, takeBearing } from './field-astrolabe.js';
 import { commandSignal, marshalCall, showRelief, vanguard, waystoneCrossing } from './field-marshal.js';
 import { heroAbility, abilityRequiredLevel } from './hero-abilities.js';
@@ -318,10 +318,27 @@ function spellStart(f,cue,t,alpha) {
   if (!f.reduced) splinters(f,hand,paint,t,6,.92,.49,3,yaw,1.48);
 }
 
+export const fieldMastery = {
+  assassinate: {key:'sniper', draw:windCrest},
+  iron_circle: {key:'turtle', draw:shieldCrest},
+  silk_stream: {key:'vesper', draw:weaveCrest},
+};
+
 export function drawSpellCue(f,cue,age) {
   const { p, type, paint, spell } = cue;
   const alpha = 1-age*age;
   const t = f.reduced ? .32 : out(age);
+  if (type==='mastery') {
+    // The same shoulder, size and cadence across all three kits. Leave
+    // the field, head and nameplate clear even as the captain moves.
+    const q = f.reduced ? .94 : out(clamp01(age*2.2));
+    const crest = offset(p,0,.71,-1.43,1.74+.48*q);
+    if (!f.visible(crest.x,crest.z)) return;
+    fieldMastery[spell].draw(f,crest,q,alpha,cue.gained);
+    glow(f,crest,.72,paint.main,.24*alpha);
+    glint(f,crest,.36-.21*q,0xffe6a9,.86*alpha,.11);
+    return;
+  }
   if (type==='fracturemark' || type==='fractureburst') {
     if (cue.key==='nightshed') return venomMark(f,cue,t,alpha);
     if (cue.key==='tynor') return fracture(f,cue,t,alpha);

@@ -80,6 +80,13 @@ export const silkScore = {
     stitch3: stitch(3),
   },
   silk_stream: {
+    mastery(s) {
+      // Complete the chord in the gap after the wound and mend.
+      filament(s,.082,.291,.081,740);
+      filament(s,.144,.284,.078,1109);
+      filament(s,.219,.319,.067,1479);
+      s.air(.081,.41,.026,1296,3200,.149,4.25);
+    },
     cast(s) {
       filament(s,.006,.451,.147,369);
       filament(s,.039,.416,.093,554);

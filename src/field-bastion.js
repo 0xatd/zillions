@@ -1,4 +1,4 @@
-// Turtle carries a leaf shield. The shape repeats at three scales, from
+// Pell carries a leaf shield. The shape repeats at three scales, from
 // the tiny badge on a protected ally to the roof over Iron Circle.
 import { FIELD_PAINT } from './field-combat-art.js';
 import {
@@ -34,6 +34,17 @@ function shield(f,p,yaw,r,alpha,hostile=false,crest=false) {
     }
   }
   shard(f,v(0,-.54,.19),v(0,.52,.19),r*.17,trim,alpha,.68);
+}
+
+export function shieldCrest(f,p,q,alpha) {
+  shield(f,p,0,.51+.16*q,alpha);
+  for (const side of [-1,1]) {
+    const shoulder = offset(p,0,0,side*(.92-.24*q),.24);
+    const tip = offset(shoulder,0,0,-.19*side,-.69);
+    streak(f.ink,shoulder,tip,.094,trim.main,alpha,0,trim.light);
+    const crown = offset(shoulder,0,-.12,-.09*side,.44);
+    shard(f,shoulder,crown,.081,trim,alpha);
+  }
 }
 
 // From the real upstroke of a short blade to the contact at chest
