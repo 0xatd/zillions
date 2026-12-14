@@ -91,6 +91,9 @@ const NEST_BLIGHT_R = 7.5;        // the poisoned ground around a living hive
 const NEST_BLIGHT_DPS = 6;        // damage per second to anything standing in it
 const SIEGE_GUARD_R = 3.6;        // closer than this and you deal with the guard first
 const DIRECT_APPROACH_R = 24;     // inside this, walk straight at the objective
+// Stop well inside a 1/64-tile command quantum without stepping onto an
+// ambiguous grid corner. Applies to plain ground Moves on Briarford only.
+const CONQUEST_MOVE_STOP = 1 / 1024;
 const DIR4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const POCKET_CAP = 150;           // reachable-tile flood-fill cap: below this, it's a sealed pocket
 const FIRST_SIEGE_KINDS = new Set(['house', 'farm', 'tower', 'camp_militia']);
@@ -4095,6 +4098,11 @@ export class Game {
     return true;
   }
 
+  _conquestMoveGoal(h) {
+    if (!this.conquest || h.orderKind !== 'move' || h.orderX == null || h.orderZ == null) return null;
+    return nearestConquestGround(this, h, h.orderX, h.orderZ);
+  }
+
   // Throw yourself out of the way. A command like any other, so every peer
   // rolls on the same tick from the same direction.
   //
@@ -4106,9 +4114,22 @@ export class Game {
     if (!h || h.dead) return;
     if (unitBuffMod(h, 'root') || (this.conquest && (unitBuffMod(h, 'stun') || tauntTarget(this, h)))) return;
     if (h.dodgeCd > 0 || h.dodgeT > 0) { this.emit({ type: 'deny' }); return; }
-    // Roll where you are pointed. Standing still rolls the way you face, so
-    // the button always does something.
+    // A Move and a neutral dodge can arrive together, before the first
+    // stride has turned the hero. Follow that path, including its detour.
+    // Explicit axes always win. Other orders use the current facing.
     let x = Number(dx) || 0, z = Number(dz) || 0;
+    const goal = !x && !z && this._conquestMoveGoal(h);
+    if (goal) {
+      const [tx, tz] = goal;
+      // Tiny position differences must not amplify on a very short click.
+      const vx = tx - simulationCoordinate(h.x), vz = tz - simulationCoordinate(h.z);
+      const distance = Math.hypot(vx, vz);
+      if (distance > CONQUEST_MOVE_STOP + 1e-6) {
+        const margin = CONQUEST_MOVE_STOP / distance;
+        if (this.clearStride(h, tx - vx * margin, tz - vz * margin)) { x = vx; z = vz; }
+        else [x, z] = this._fieldDir(h, tx, tz) || this._fieldDir(h, tx, tz, true) || [0, 0];
+      }
+    }
     if (!x && !z) { x = Math.sin(h.facing || 0); z = Math.cos(h.facing || 0); }
     const len = Math.hypot(x, z) || 1;
     cancelHeroAttack(h);
@@ -5393,7 +5414,18 @@ export class Game {
       cancelHeroAttack(h);
       h.dodgeT = Math.max(0, h.dodgeT - dt);
       h.dodgeIT = Math.max(0, (h.dodgeIT || 0) - dt);
+      const x = h.x, z = h.z, goal = this._conquestMoveGoal(h);
       h.moving = this._moveActor(h, h.dodgeX || 0, h.dodgeZ || 0, baseSpeed * DODGE_SPEED, dt);
+      // Rolling past a short Move must not pull us back on landing. Only
+      // finish a goal actually crossed, preserving detours and fresh orders.
+      if (goal && h.moving) {
+        const [tx, tz] = goal;
+        const dx = h.x - x, dz = h.z - z;
+        const t = clamp(((tx - x) * dx + (tz - z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+        if (dist2(tx, tz, x + dx * t, z + dz * t) <= (CONQUEST_MOVE_STOP + 1e-6) ** 2) {
+          h.orderKind = h.orderX = h.orderZ = null;
+        }
+      }
       h.facing = Math.atan2(h.dodgeX || 0, h.dodgeZ || 0);
       return;
     }
@@ -5428,7 +5460,8 @@ export class Game {
   // Click orders. The destination is part of the snapshot, so every peer
   // walks the same line. Pursuit ends on death, lost sight or an alliance.
   _followHeroOrder(h, baseSpeed, dt, contacts = null) {
-    let tx = h.orderX, tz = h.orderZ, stop = 0.45, trailing = false, localStep = false;
+    const precise = this.conquest && h.orderKind === 'move';
+    let tx = h.orderX, tz = h.orderZ, stop = precise ? CONQUEST_MOVE_STOP : 0.45, trailing = false, localStep = false;
     // During Weave the ranged attack is unavailable. Pass through ordinary
     // contacts and close to cutting distance on an explicit pursuit.
     const weaving = this.conquest && h.weaveT > 0;
@@ -5487,7 +5520,7 @@ export class Game {
     }
     const dx = tx - h.x, dz = tz - h.z;
     const dist = Math.hypot(dx, dz);
-    if (dist <= stop + (trailing ? 1e-6 : 0)) {
+    if (dist <= stop + (trailing || precise ? 1e-6 : 0)) {
       if (h.orderKind === 'attack' && h.orderId != null) h.focusId = h.orderId;
       else if(h.raidSeat==null){ h.orderX = null; h.orderZ = null; h.orderKind = null; h.orderId = null; }
       h.moving = false;
@@ -5507,9 +5540,9 @@ export class Game {
     const canSprint = h.sprint && h.hp >= h.maxHp - 0.5;
     let spd = baseSpeed * (canSprint ? 1.5 : 1)
       * (h.weaveT > 0 ? h.def.ability?.speed || 1.5 : 1);
-    // Match the last stride to the remaining gap so a faster hero does
-    // not alternate between a full sprint and a dead stop every frame.
-    if (trailing && dt > 0) spd = Math.min(spd, (dist - stop) / dt / Math.max(.01, 1 + unitBuffMod(h, 'speed')));
+    // Match the last stride to the gap for a smooth pursuit and for Move
+    // clicks shorter than a single step, including while buffed or sprinting.
+    if ((trailing || precise) && dt > 0) spd = Math.min(spd, (dist - stop) / dt / Math.max(.01, 1 + unitBuffMod(h, 'speed')));
     const x0 = h.x, z0 = h.z;
     h.moving = this._moveActor(h, dx / dist, dz / dist, spd, dt, localStep ? null : tx, localStep ? null : tz);
     const sx = h.x - x0, sz = h.z - z0;
