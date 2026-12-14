@@ -2814,6 +2814,7 @@ export class UI {
 
   hideMatchChrome() {
     this._clearVictory();
+    this.combatNote = null;
     this.root.querySelector('#scenario-orders')?.remove();
     this._spellBar?.dispose();
     this._spellBar = null;

@@ -1,4 +1,4 @@
-import { DODGE_IFRAMES } from './config.js';
+import { DODGE_IFRAMES, SIM_DT } from './config.js';
 import { unitBuffMod } from './combat-buffs.js';
 import { tauntTarget } from './hero-spells.js';
 import { fogVisionSources, hiddenByWeave, visibleInFog } from './fog-of-war.js';
@@ -58,8 +58,12 @@ export function updateCombat(ui, game, seat, controlling, canOrder) {
   // The countdown describes the visible shot. Light the control one
   // reaction before impact, accounting for queued guest windows. This
   // never queues a roll, changes the cast or extends invulnerability.
-  const remaining = incoming && incoming - (ui.cb?.orderLead?.() || 0);
-  const imminent = !!incoming && !status && remaining > 0 && remaining <= DODGE_IFRAMES + .10;
+  const lead = incoming && (ui.cb?.orderLead?.() || 0);
+  const remaining = incoming && incoming - lead;
+  // Allow for rounding to the next input tick. A packet batch can keep
+  // the predicted impact one fraction of a tick away for several frames.
+  const threshold = DODGE_IFRAMES + .10 + (lead > 0 ? SIM_DT : 0);
+  const imminent = !!incoming && !status && remaining > 0 && remaining <= threshold;
   const button = ui.roll;
   if (button) {
     if (button.hidden !== !controlling) button.hidden = !controlling;

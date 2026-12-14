@@ -95,3 +95,15 @@ test('guest warning anticipates the queued windows without extending the shot or
   g.heroes[0].dodgeCd = 1;
   assert.doesNotMatch(updateCombat({},g,0,true,true),/Dodge/);
 });
+
+test('a relay delivering a batch just outside the reaction threshold has a full cue', () => {
+  const g = match(), shot = {key:'assassinate',targetId:1,channel:true};
+  g.heroes[2].spells.effects.push(shot);
+  // Ticks to impact and estimated ticks until a reply, from the same
+  // channel. Between receipts the guest consumes the buffered windows.
+  for (const [ticks,lead] of [[33,22.42],[29,18.42],[27,16.42],[24,21.42]]) {
+    shot.delay = ticks/30;
+    const ui = {cb:{orderLead:()=>lead/30}};
+    assert.equal(updateCombat(ui,g,0,true,true),'Hawkeye · Dodge now');
+  }
+});
