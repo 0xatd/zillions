@@ -119,6 +119,47 @@ try {
         control(4,false);
         return orders().some(c=>c.t==='cast') || __app.pendingAbility!=null;
       }),false);
+      const pair=await page.evaluate(()=>{
+        clearFight();
+        const primary=navigator.getGamepads()[0];
+        const spare=structuredClone(primary);
+        spare.index=2;
+        const pads=[primary,null,spare];
+        Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>pads});
+        const tick=()=>control(null,false);
+        tick();
+        spare.axes[0]=-.8;tick();tick();
+        spare.axes[0]=0;tick();
+        spare.axes[2]=.6;
+        spare.buttons[4].pressed=true;tick();tick();
+        const aimed=__app.pendingAbility;
+        spare.buttons[4].pressed=false;tick();tick();
+        walk(.8);walk(0);
+        const first=orders();
+
+        clearFight();
+        spare.buttons[4].pressed=true;tick();
+        const again=__app.pendingAbility;
+        pads[2]=null;tick(); // disconnect mid-aim
+        const cancelled=__app.pendingAbility==null;
+        spare.buttons[4].pressed=false;pads[2]=spare;tick();
+        control(4,true,.5);
+        const primaryAim=__app.pendingAbility;
+        // A different pad takes the same slot before another poll.
+        pads[0]={...structuredClone(spare),index:0,id:'third'};tick();
+        const replaced=__app.pendingAbility==null;
+        pads[0]=primary;pads[2]=null;control(4,false);
+        return {first,aimed,again,cancelled,primaryAim,replaced,after:orders()};
+      });
+      assert.equal(pair.aimed,0);
+      assert.equal(pair.again,0);
+      assert.equal(pair.primaryAim,0);
+      assert.ok(pair.first.every(c=>c.p===0));
+      assert.deepEqual(pair.first.map(c=>c.t),['hdir','hdir','cast','hdir','hdir']);
+      assert.deepEqual(pair.first.filter(c=>c.t==='hdir').map(c=>c.x),[-1,0,1,0]);
+      assert.equal(pair.cancelled,true);
+      assert.equal(pair.replaced,true);
+      assert.deepEqual(pair.after,[]);
       const cancel=await page.evaluate(()=>{
         clearFight();
         control(4,true,.5);control(1,true);control(1,false);control(4,false);

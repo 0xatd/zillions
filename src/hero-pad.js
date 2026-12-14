@@ -1,6 +1,7 @@
 import { setBannerAim } from './conquest-hud.js';
 import { resolveSpellAim } from './field-aim.js';
 import { heroAbility, heroAbilitySlot } from './hero-abilities.js';
+import { playerPad } from './player-pad.js';
 
 // Standard Gamepad layout. The face buttons and D-pad already belong to
 // upgrades and orders. Keep their edge detection in conquest-hud.
@@ -27,22 +28,28 @@ function heading(stick, previous) {
 }
 
 export class HeroPad {
+  owns(pad) {
+    return !!pad && this.index === pad.index && this.id === pad.id;
+  }
   reset() {
     this.armed = false;
     this.held = 0;
     this.walk = idle;
     this.sprint = false;
   }
-  sample(pad, hero, allowed) {
+  sample(pad, hero, allowed, handoff = false) {
     if (!allowed || !pad || pad.mapping !== 'standard' || pad.axes?.length < 4
         || !pad.axes || !pad.buttons || !hero || hero.dead) {
       this.reset();
       return null;
     }
-    if (hero !== this.hero || this.index !== pad.index) {
+    if (hero !== this.hero || !this.owns(pad)) {
+      const ready = handoff && this.armed && hero === this.hero;
       this.hero = hero;
       this.index = pad.index;
+      this.id = pad.id;
       this.reset();
+      this.armed = ready;
     }
     const move = readStick(pad.axes,0);
     const aim = readStick(pad.axes,2);
@@ -106,12 +113,18 @@ export function padAim(game, hero, ab, vision, stick, project, covered) {
 // Sample once per input frame, including through a pause and while the
 // user is typing, so release events cannot be replayed later.
 export function readHeroPad(app, editing) {
-  const pad = navigator.getGamepads?.()?.find(p=>p?.mapping === 'standard');
+  const active = playerPad();
+  const pad = active?.mapping === 'standard' ? active : null;
   if (!pad && !app._heroPad) return null;
+  if (app._heroPad && !app._heroPad.owns(pad)) {
+    if (app._padCast) app._cancelAim();
+    app._padActive = false;
+  }
   const allowed = pad && !editing && !app.paused && !document.hidden && document.hasFocus()
     && app.ui.overlayHidden() && !app.ui._upgradesOpen && !app.ui.banners?.calling()
     && !document.querySelector('dialog[open]');
-  const frame = (app._heroPad ||= new HeroPad()).sample(pad,app.myHero(),allowed);
+  // The shared selector has already observed both controllers at rest.
+  const frame = (app._heroPad ||= new HeroPad()).sample(pad,app.myHero(),allowed,true);
   if (app._padCast && (!frame || frame.cancel || app._padCast.hero !== app.myHero())) app._cancelAim();
   if (!pad) {
     app._heroPad = null;

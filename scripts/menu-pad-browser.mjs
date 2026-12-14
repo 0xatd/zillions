@@ -36,6 +36,14 @@ try {
   assert.notEqual(await page.inputValue('#a-hero'), hero);
   assert.equal(await page.inputValue('#a-difficulty'), 'normal');
   assert.equal((await edges(left,down,down))[1], 'a-conquest');
+  // Leave the first standard controller idle. The second should drive
+  // the same menus without a reconnect, even with a gap in the device list.
+  await page.evaluate(() => {
+    Object.assign(window.__pad,{index:2,mapping:'standard',axes:[0,0,0,0]});
+    const idle={index:0,mapping:'standard',axes:[0,0,0,0],buttons:[]};
+    Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[idle,null,window.__pad]});
+    __app.ui.pollMenuPad();
+  });
   assert.equal(await page.inputValue('#a-hero'), hero);
   assert.ok(await page.evaluate(() => !__app.game));
   console.log('Play stays first. Hero and difficulty cycle without starting a game.');

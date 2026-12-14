@@ -7,6 +7,7 @@ import { ESCORT_DISTANCE } from './field-orders.js';
 import { bannerName, SIDE_NAMES } from './briarford.js';
 import { CAPTURE_SECONDS, WAVE_SECONDS, atHomeKeep, keepHealWait, keepHealRate } from './conquest.js';
 import { calledPost, orderedPostRoute, readBannerPad } from './conquest-calls.js';
+import { playerPad } from './player-pad.js';
 
 // Ownership, flag timers and the two fixed Keeps are public objectives.
 // Unit positions, damage, enemy casts and orders remain subject to fog.
@@ -169,7 +170,7 @@ function mount(ui, posts) {
   };
   let previous;
   const pollPad = enabled => {
-    const pad = Array.from(navigator.getGamepads?.() || []).find(Boolean);
+    const pad = playerPad();
     const prior = previous;
     previous = pad && readBannerPad(pad);
     if (!prior || !previous || !enabled || call.disabled || call.hidden

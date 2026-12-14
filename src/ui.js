@@ -93,6 +93,7 @@ import { NavRouter } from './nav/router.js';
 import { shellMarkup } from './shell-markup.js';
 import { icon, renderToasts, menuFocus } from './ui-kit.js';
 import { menuPadEdge, navigateMenuPad } from './menu-pad.js';
+import { playerPad } from './player-pad.js';
 import { VENDORS, vendorEligibility, vendorRotation, vendorStock, vendorSellPrice, buyVendorItem, sellVendorItem } from './vendor.js';
 import { runEconomyMutation } from './economy.js';
 import { COMPONENTS, CRAFTING_MATERIALS, RECIPES, componentMods } from './crafting.js';
@@ -1111,7 +1112,7 @@ export class UI {
   }
 
   pollMenuPad() {
-    const pad = Array.from(navigator.getGamepads?.() || []).find(Boolean);
+    const pad = playerPad();
     if (!pad) return;
     const { state, action } = menuPadEdge(pad, this._pad);
     this._pad = state;
