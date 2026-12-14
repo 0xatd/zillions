@@ -1,4 +1,5 @@
 import { planOutpost } from './outposts.js';
+import { atHomeKeep, KEEP_RADIUS } from './conquest.js';
 import { fieldOrderBlock, FIELD_COST } from './field-orders.js';
 import { commandCastleComputer } from './castle-computer.js';
 import { castInLane, chooseLaneUpgrade } from './conquest-combat-ai.js';
@@ -214,7 +215,17 @@ function commandConquestComputer(game, seat) {
 
   const posts = game.conquest.sites;
   const ping = game.conquest.pings[side];
-  if (ping && ping.player !== seat) {
+  // The Keep needs three quiet seconds to start healing. A wounded
+  // captain can stand guard inside the ring instead of immediately
+  // starting another crossing. Answer a call earlier once fit to fight.
+  const called = ping && ping.player !== seat;
+  const ready = called ? .45 : .65;
+  if (!(called && ping.site === -1) && hero.hp < hero.maxHp * ready && atHomeKeep(game, hero, seat)) {
+    const gate = { x:home.cx + (side ? -1 : 1) * (KEEP_RADIUS - 2), z:home.cz };
+    approach(homeThreat ? cover : gate);
+    return;
+  }
+  if (called) {
     if (ping.site === -1) approach(cover);
     else if (ping.site === -2) {
       if (hero.raidSeat !== rival) order({ t: 'horder', k: 'attack', rival });
