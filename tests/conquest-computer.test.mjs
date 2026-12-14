@@ -59,3 +59,77 @@ test('a recovering captain answers a human call once out of critical health', ()
   assert.deepEqual([h.orderX, h.orderZ], [post.x, post.z]);
   assert.equal(g.heroes[0].orderX, null);
 });
+
+function postFight({ seat = 2, key = 'tynor', difficulty = 'normal' } = {}) {
+  const roster = ['scott', 'alexander', 'sniper', 'turtle'];
+  roster[seat] = { k:key, computer:difficulty };
+  const g = start(roster, difficulty);
+  const posts = g.conquest.sites;
+  g.zombies = [];
+  for (const post of posts) {
+    post.owner = seat >> 1;
+    post.guards = 0;
+    post.waveT = 14;
+  }
+  const bot = g.heroes[seat], rival = g.heroes[seat < 2 ? 2 : 0];
+  return { g, bot, rival, post:posts[1], seat };
+}
+
+test('a ranged captain crosses into a threatened friendly ring before firing', () => {
+  for (const seat of [1, 2]) {
+    const { g, bot, rival, post } = postFight({ seat });
+    Object.assign(bot, { x:post.x + (seat < 2 ? -6 : 6), z:post.z });
+    Object.assign(rival, { x:post.x, z:post.z });
+    post.claimant = seat < 2 ? 1 : 0;
+    post.progress = 3.5;
+    commandLaneComputer(g, seat);
+    assert.deepEqual([bot.orderKind, bot.orderX, bot.orderZ], ['move', post.x, post.z]);
+    const restored = copy(g);
+    for (let tick = 0; tick < 50; tick++) {
+      g.update(SIM_DT);
+      restored.update(SIM_DT);
+    }
+    assert.equal(post.owner, seat >> 1);
+    assert.equal(post.contested, true);
+    assert.equal(post.progress, 0);
+    assert.ok(bot.attackSerial > 0, 'fight from inside the ring');
+    assert.equal(stateHash(g), stateHash(restored));
+  }
+});
+
+test('a Normal captain finishes the last second of a capture before setting off for a siege', () => {
+  const { g, bot, post, seat } = postFight();
+  Object.assign(bot, { x:post.x, z:post.z });
+  Object.assign(post, { owner:0, claimant:1, progress:4 });
+  commandLaneComputer(g, seat);
+  assert.equal(bot.orderKind, 'hold');
+  for (let tick = 0; tick < 35; tick++) g.update(SIM_DT);
+  assert.equal(post.owner, 1);
+  assert.equal(g.conquest.reinforcements[1], 3);
+  assert.equal(bot.raidSeat, 0);
+});
+
+test('a hurt ally stays for a Spring pulse and can still answer a call to another post', () => {
+  const { g, bot, post, seat } = postFight({ seat:1 });
+  Object.assign(bot, { x:post.x, z:post.z, hp:bot.maxHp * .4 });
+  g.exec({ t:'outpost', p:0, kind:'spring', site:post.id });
+  commandLaneComputer(g, seat);
+  assert.equal(bot.orderKind, 'hold');
+  for (let tick = 0; tick < 31; tick++) g.update(SIM_DT);
+  assert.ok(g.conquest.springHealing[0] > 0);
+  g.exec({ t:'callPost', p:0, site:2 });
+  commandLaneComputer(g, seat);
+  assert.equal(bot.orderZ, g.conquest.sites[2].z);
+  assert.equal(g.conquest.pings[0].ack, true);
+});
+
+test('a captain keeps marching when there is no time to interrupt a distant capture', () => {
+  for (const [difficulty, range, progress] of [['casual', 7, 1], ['normal', 9, 4.9], ['brutal', 20, 0]]) {
+    const { g, bot, rival, post, seat } = postFight({ difficulty });
+    Object.assign(bot, { x:post.x + range, z:post.z });
+    Object.assign(rival, { x:post.x, z:post.z });
+    Object.assign(post, { claimant:0, progress });
+    commandLaneComputer(g, seat);
+    assert.equal(bot.raidSeat, 0, difficulty);
+  }
+});

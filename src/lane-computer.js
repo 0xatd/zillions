@@ -1,3 +1,4 @@
+import { holdPost, postApproach } from './conquest-tactics.js';
 import { planOutpost } from './outposts.js';
 import { atHomeKeep, KEEP_RADIUS } from './conquest.js';
 import { fieldOrderBlock, FIELD_COST } from './field-orders.js';
@@ -230,13 +231,19 @@ function commandConquestComputer(game, seat) {
     else if (ping.site === -2) {
       if (hero.raidSeat !== rival) order({ t: 'horder', k: 'attack', rival });
       if (hero.raidSeat !== rival) approach({ x: keep.cx + (side ? 7 : -7), z: keep.cz });
-    } else approach(posts[ping.site]);
+    } else approach(posts[ping.site], postApproach(hero, posts[ping.site], difficulty));
     ping.ack = true;
     return;
   }
   const held = posts.filter(post => post.owner === side).length;
   if (homeThreat && (seat % 2 || (held && home.hp < home.maxHp * .55))) {
     approach(cover);
+    return;
+  }
+
+  const hold = holdPost(game, seat, difficulty);
+  if (hold) {
+    approach(hold, postApproach(hero, hold, difficulty));
     return;
   }
 
@@ -261,11 +268,7 @@ function commandConquestComputer(game, seat) {
     const cutOff = !held && posts.every(post => post.owner !== null);
     const redirect = cutOff || preferred.owner === side || duplicate(preferred);
     const post = current || (redirect ? nearest : preferred);
-    // A ranged attack-move can stop just outside capture range. Cross
-    // that last stretch on foot once the guards are gone, then fight.
-    const range = distance(hero, post);
-    const secure = difficulty === 'brutal' && !post.guards && range > post.radius && range < 10;
-    approach(post, secure ? 'move' : 'attack');
+    approach(post, postApproach(hero, post, difficulty));
     return;
   }
   if (hero.raidSeat !== rival) order({ t: 'horder', k: 'attack', rival });
