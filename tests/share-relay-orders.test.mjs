@@ -150,3 +150,29 @@ test('a broadcast window never shares one guest’s receipt with another', () =>
   assert.equal(bundle.cmdAck, undefined);
   assert.deepEqual(a.windows[0].c, b.windows[0].c);
 });
+
+test('the warning clock samples the newest fresh receipt, ignoring duplicates, outages and invalid receipts', () => {
+  const { send, guest, host, packets, tick, windows } = pair();
+  assert.equal(guest.commandRoundTripMs,0);
+  send(north);
+  tick(90);
+  send(hold);
+  host.deliver(packets.at(-1));
+  guest.deliver({ t:'w', cmdAck:20 });
+  assert.equal(guest.commandRoundTripMs,0);
+  tick(200);
+  assert.equal(guest.commandRoundTripMs,200);
+  tick(65);
+  guest.deliver(windows[0]);
+  assert.equal(guest.commandRoundTripMs,200);
+  send(press);
+  host.deliver(packets.at(-1));
+  tick(120);
+  assert.equal(guest.commandRoundTripMs,180);
+  send(release);
+  host.deliver(packets.at(-1));
+  tick(2000);
+  assert.equal(guest.commandRoundTripMs,180);
+  assert.equal(guest.pendingDirection,null);
+  assert.equal(packets.length,4);
+});

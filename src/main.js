@@ -482,7 +482,8 @@ class App {
         // We see the caster through the guest buffer. One round trip
         // covers the flight of the observed window and our reply.
         const bank = this._windowsBuffered(12);
-        return (boundary + bank * NET_STEP) * SIM_DT + (this.netDiagnostics?.rttMs || 0) / 1000;
+        const rtt = this.net?.commandRoundTripMs ?? this.netDiagnostics?.rttMs ?? 0;
+        return (boundary + bank * NET_STEP) * SIM_DT + rtt / 1000;
       },
       onInspectBuilding: (id) => this._selectBuildings([id]),
       onBuildGroup: (offer) => this._orderFortificationGroup(offer),

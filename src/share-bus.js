@@ -442,6 +442,7 @@ export function createShareRelayPeer(id, now = () => performance.now()) {
   const queued = [];
   const pending = [];
   let sent = 0, received = 0, lastSend = 0, deferredDirection = null;
+  let commandMs = 0;
   function sendOrders() {
     lastSend = now();
     const commands = pending.map(({ c, at }) => {
@@ -456,6 +457,13 @@ export function createShareRelayPeer(id, now = () => performance.now()) {
   function acknowledge(ack) {
     if (!Number.isSafeInteger(ack) || ack < sent - pending.length || ack > sent) return;
     const confirmed = sent - pending.length;
+    // HUD timing only. The relay has no WebRTC route stats. Measure
+    // the newest newly confirmed order, not each retransmitted click.
+    const latest = pending[ack - confirmed - 1];
+    if (latest) {
+      const elapsed = now() - latest.at;
+      if (elapsed > 0 && elapsed < 750) commandMs = commandMs ? .75*commandMs + .25*elapsed : elapsed;
+    }
     pending.splice(0, ack - confirmed);
     if (deferredDirection && pending.length < MAX_RELAY_ORDERS) {
       pending.push(deferredDirection);
@@ -480,6 +488,7 @@ export function createShareRelayPeer(id, now = () => performance.now()) {
       const time = now();
       if (time - lastSend >= RETRY_AFTER_MS && time - pending.at(-1).at <= STALE_AFTER_MS) sendOrders();
     },
+    get commandRoundTripMs() { return commandMs; },
     get pendingDirection() {
       const order = deferredDirection ?? pending.findLast(({ c }) => c.t === 'hdir');
       if (!order) return null;
