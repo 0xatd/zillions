@@ -117,6 +117,26 @@ test('upgrade shortcut leaves a previously customized U alone and stays clear of
   } finally { setKeybindBackend(null); }
 });
 
+test('new Conquest shortcuts yield when a saved WASD layout has used every spare key', () => {
+  const saved = { ...defaultBinds(), ability2: 'f', attack_move: 'y', hero_stop: 'j',
+    workers_maintain: 'l', workers_fortify: 'i', workers_expand: 'o' };
+  delete saved.camera_ally;
+  delete saved.outposts;
+  let data = { v: KEYBIND_VERSION, binds: saved, feel: { wasdCamera: true } };
+  setKeybindBackend({ load: () => data, save: value => { data = value; } });
+  try {
+    for (let pass = 0; pass < 2; pass++) {
+      const binds = loadBinds({ force: true });
+      assert.equal(actionFor(binds, 'j', 'battle'), 'hero_stop');
+      assert.equal(actionFor(binds, 's', 'battle'), null);
+      assert.equal(actionFor(binds, 'o', 'battle'), 'workers_expand');
+      assert.deepEqual(allConflicts(binds), []);
+      for (const [id, key] of Object.entries(saved)) assert.equal(binds[id], key, id);
+      saveBinds(binds);
+    }
+  } finally { setKeybindBackend(null); }
+});
+
 test('WASD camera pan is optional and still leaves one owner per key', () => {
   const on = setWasdCamera(defaultBinds(), {}, true);
   assert.equal(on.feel.wasdCamera, true);

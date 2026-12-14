@@ -201,6 +201,14 @@ export const ACTIONS = [
 
 export const ACTIONS_BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));
 
+// Keep the Settings display order, but resolve the new Conquest shortcuts
+// last. A full custom layout may have no spare keys to park them on.
+const CONQUEST_SHORTCUTS = ['camera_ally', 'outposts'];
+const BIND_ORDER = [
+  ...ACTIONS.filter(action => !CONQUEST_SHORTCUTS.includes(action.id)),
+  ...CONQUEST_SHORTCUTS.map(id => ACTIONS_BY_ID.get(id)),
+];
+
 // How a key reads to a human. Browsers give us ' ' and 'arrowup'; players read
 // Space and ↑.
 const KEY_LABELS = {
@@ -369,9 +377,8 @@ export function normalizeBinds(raw) {
     }
   }
   const out = {};
-  // Declaration order decides who keeps a contested key, so the same stored
-  // scheme always normalises to the same result on every machine.
-  for (const action of ACTIONS) {
+  // A stable order gives each contested key the same owner on every load.
+  for (const action of BIND_ORDER) {
     const keepExisting = action.builderNumber && requested[action.id] !== action.default
       && conflictsFor(requested, action.id, action.default).length > 0;
     const fallback = keepExisting ? '' : action.default;
@@ -447,7 +454,7 @@ function hydrate(force = false) {
   }
   // New default actions must yield to keys the player explicitly chose before
   // the shortcuts existed. Keep both actions usable after an update.
-  if(requested)for(const id of ['hero_stop','hero_hold','camera_keep','camera_ally','hero_upgrade','outposts']){
+  if(requested)for(const id of ['hero_stop','hero_hold','camera_keep','hero_upgrade',...CONQUEST_SHORTCUTS]){
     if(Object.hasOwn(requested,id))continue;
     const candidate={...defaultBinds(),...requested};
     if(conflictsFor(candidate,id,candidate[id]).length)requested[id]=firstFree(candidate,id);
