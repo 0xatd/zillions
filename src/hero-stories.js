@@ -6,8 +6,8 @@ export const stories = {
   sniper: {
     group: 'Ranged', difficulty: 1,
     story: 'Fen guided the last wagon across South Ford on the night the bridge broke. He still walks the river at dawn, tying green ribbons to the branches where a child can safely cross.',
-    play: 'Lay Thorn Rain across the far half of the circle. When a rival closes in, Windstep across the ring and let them run through the thorns.',
-    counter: 'Come in from the side. Save a stun for Hawkeye or close the gap as soon as he spends Windstep.',
+    play: 'Lay Thorn Rain across the crossing and Windstep away. Land Hawkeye while the target is still in your rain to recover Windstep for the chase or escape.',
+    counter: 'Leave the rain before Hawkeye lands. Stun Fen during the draw or dodge the release to deny his second Windstep.',
   },
   alexander: {
     group: 'Ranged', difficulty: 2,
@@ -30,7 +30,7 @@ export const stories = {
   turtle: {
     group: 'Frontline', difficulty: 1,
     story: 'Pell built a little roof of shields over the families huddled on the old bridge. His apprentices painted a turtle on the underside to keep the children smiling. Pell still carries the smallest shield.',
-    play: 'Rush to a wounded friend with Bastion. Use Last Stand as troops surround you. Walk beside your friend to keep them inside Iron Circle.',
+    play: 'Land Bastion beside your partner. Draw the wave with Last Stand. Bring your partner into Iron Circle within 3 seconds of landing for 35 extra shield.',
     counter: 'Stop firing while Last Stand reflects damage. Make him spend Bastion before pursuing the ally he guards.',
   },
   axe: {
@@ -120,7 +120,7 @@ export const stories = {
   vesper: {
     group: 'Support', difficulty: 2,
     story: 'Vesper once wove sails so pale they were visible only by moonlight. One still hangs in the ruins of the old ferry house. She follows its silver threads through the dark to find the wounded.',
-    play: 'Build thread with basic attacks. Move behind your front line so Silk Stream passes through a wounded friend and into an enemy.',
+    play: 'Spend thread on Moon Stitch. Aim Silk Stream through a wounded ally and a foe to spin 2 threads for the next heal. Either can be first.',
     counter: 'Come from the flank. Make her turn away from the troops she is trying to heal.',
   },
 };

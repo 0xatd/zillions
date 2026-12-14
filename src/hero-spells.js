@@ -3,6 +3,7 @@ import {
   recordGuardHit, resolveKilnHeart, slam, tickCaptainEffect, tickCaptainTraits, touchesPath,
 } from './captain-spells.js';
 import { slowGuard } from './conquest-control.js';
+import { recoverWindstep, silkContact } from './field-mastery.js';
 import { scatterShards, veteranAttack } from './veteran-spells.js';
 import { emitCast, emitSpellHit, healTarget, spellSource } from './spell-events.js';
 import { fieldFacing, insideSweep, strideTarget, takeStride } from './conquest-kits.js';
@@ -177,7 +178,12 @@ function hit(g,h,e,z,impacts) {
     return;
   }
   const rival = isRivalSpellTarget(g, h, z);
-  if (g.conquest && rival && dodgeProtected(z)) return;
+  if (g.conquest && rival && dodgeProtected(z)) {
+    if (e.damage > 0 && !['zone','ward','curse'].includes(e.kind)) {
+      g.emit({ type:'evade', dodgeId:z.id, x:z.x, z:z.z });
+    }
+    return;
+  }
   // Keep randomness in actual impact order, after any simultaneous healing.
   // Evading one damage tick cannot dispel an existing field or curse.
   const ongoing = e.kind === 'zone' || e.kind === 'ward' || e.kind === 'curse';
@@ -217,6 +223,10 @@ function hit(g,h,e,z,impacts) {
   const before = z.hp;
   if (rival) g._damageUnit(z, damage, null, h, { spell: true, pure: !!e.pure, evadeChecked });
   else g.damageZombie(z, damage, h.x, h.z, e.types || null, null, !!e.pure, h);
+  if (g.conquest && z.hp < before) {
+    if (e.key === 'assassinate') recoverWindstep(g,h,e,z);
+    if (e.key === 'silk_stream') silkContact(g,h,e,'wound');
+  }
   const crit = !!crossedBand || !!e.crit || !!(fractured && h.def.venom);
   const resetStep = e.key === 'dusk_fall' && z.dead;
   const resetCull = e.kind === 'cull' && z.id === e.targetId && z.dead && (z.boss || (g.conquest && z.hero));
@@ -487,7 +497,11 @@ export function updateSpells(g,h,dt,impacts=null) {
         if (ally.dead || ally.hp <= 0 || e.hit.includes(ally.id) || !g.alliedUnits(h, ally)) continue;
         if (!touchesPath(ally, ax, az, e.dx, e.dz, travel, e.radius)) continue;
         e.hit.push(ally.id);
+        const before = ally.hp;
         healTarget(g, h, ally, e.heal, recipients);
+        if (g.conquest && e.key === 'silk_stream' && ally !== h && ally.hp > before) {
+          silkContact(g,h,e,'mend');
+        }
       }
       if (e.key !== 'faultline') g.emit({ type:'brewzone', ...spellSource(h,e), x:e.x, z:e.z, r:e.radius,
         color:e.color||0xffb347, ...(recipients?.length ? { recipients } : {}) });

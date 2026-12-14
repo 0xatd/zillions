@@ -3,7 +3,7 @@
 import { abilityValue as value, dodgeProtected } from './hero-abilities.js';
 import { applyUnitBuff, tickCombatTimer } from './combat-buffs.js';
 import { fieldFacing, insideSweep } from './conquest-kits.js';
-import { grantShield } from './conquest-contributions.js';
+import { circleShield } from './field-mastery.js';
 import { healTarget, spellSource } from './spell-events.js';
 
 const d2 = (a,b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
@@ -113,7 +113,7 @@ export function giveCircleShields(game, hero, effect) {
     if (ally.dead || ally.hp <= 0 || effect.hit.includes(ally.id)
         || d2(effect, ally) > effect.radius ** 2 || !game.alliedUnits(hero, ally)) continue;
     effect.hit.push(ally.id);
-    grantShield(game, hero, ally, effect.shield);
+    circleShield(game, hero, effect, ally);
     cue(game, hero, effect, 'shieldproc', ally, 1.4);
   }
 }
