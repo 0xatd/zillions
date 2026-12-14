@@ -346,6 +346,9 @@ export function replayPreview(replay) {
 
 export function replayProblem(result) {
   if (result?.status === 'version' || result?.error === 'sim_version_mismatch') {
+    if (result.detail?.expected != null && result.detail.expected !== SIM_VERSION) {
+      return 'The replay server is running a different game version. Refresh and try again shortly.';
+    }
     const found = result.detail?.sim;
     const recorded = found == null ? 'another simulation' : `simulation ${found}`;
     return `This replay was recorded on ${recorded}. This game runs simulation ${SIM_VERSION}, so it is not played.`;

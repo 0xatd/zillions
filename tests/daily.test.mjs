@@ -4,7 +4,8 @@ import { Game } from '../src/game.js';
 import { TerrainField } from '../src/terrain.js';
 import { SIM_DT, TILE, ZOMBIES, levelById } from '../src/config.js';
 import { stateHash } from '../src/lockstep-hash.js';
-import { processDailySubmit } from '../api/daily.js';
+import { processDailySubmit, supabaseDailyStore } from '../api/daily.js';
+import { SIM_VERSION } from '../src/share-replay.js';
 import {
   DAILY_HEROES, DAILY_MODIFIERS, DAILY_REPLAY_VERSION, DAILY_WAVE_COUNT, acceptDailyBoardPaint, acceptableDay, buildDailyReplay,
   dailyChallenge, dailyKey, dailyScore, dailySeed, replayDaily, validateDailyReplay, verifyDailySubmission,
@@ -15,6 +16,36 @@ import { DAILY_UNCLAIMED_SECONDS } from '../src/claim.js';
 const DAY = '2026-11-25';
 const NOW = new Date('2026-11-25T15:00:00Z');
 const USER = '11111111-1111-1111-1111-111111111111';
+
+test('Daily ranks survive a battle update but Watch needs the current simulation and score hash', async () => {
+  const scores = [
+    { user_id: USER, score: 300, sim_hash: 11, created_at: NOW.toISOString() },
+    { user_id: 'second', score: 200, sim_hash: 22 },
+    { user_id: 'third', score: 100, sim_hash: 33 },
+  ];
+  const links = [
+    { user_id: USER, id: 'ABCDEFGH', sim_hash: 11, sim_version: SIM_VERSION - 1 },
+    { user_id: 'second', id: 'BCDEFGHJ', sim_hash: 22, sim_version: SIM_VERSION },
+    { user_id: 'third', id: 'CDEFGHJK', sim_hash: 32, sim_version: SIM_VERSION },
+  ];
+  const store = supabaseDailyStore({
+    url: 'https://example.invalid', serviceKey: 'test',
+    async fetchImpl(url, { headers }) {
+      const { pathname, searchParams } = new URL(url);
+      if (pathname.endsWith('/replays')) {
+        const version = searchParams.get('sim_version');
+        return { ok: true, json: async () => links.filter(row => !version || version === `eq.${row.sim_version}`) };
+      }
+      if (headers.Prefer === 'count=exact') return { ok: true, headers: { get: () => '*/0' } };
+      return { ok: true, json: async () => searchParams.has('user_id') ? [scores[0]] : scores };
+    },
+  });
+  const { entries, me } = await store.board({ day: DAY, userId: USER });
+  assert.deepEqual(entries.map(row => [row.rank, row.score, row.replayId]), [
+    [1, 300, null], [2, 200, 'BCDEFGHJ'], [3, 100, null],
+  ]);
+  assert.deepEqual(me, entries[0]);
+});
 
 function shortChallenge(day = DAY) {
   const challenge = dailyChallenge(day);
