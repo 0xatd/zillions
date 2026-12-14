@@ -5,7 +5,7 @@ const { Group, Box3 } = await import('three');
 const { syncPostUpgrade } = await import('../src/outpost-art.js');
 
 test('Outposts stay outside the ring, reuse their geometry and respect still mode', () => {
-  const view = { group:new Group() }, site = { owner:1 };
+  const view = { group:new Group() }, site = { owner:1, id:2 };
   const visible = () => view.group.children.filter(mesh => mesh.visible);
   const sync = (team, time = 1, still = false) => syncPostUpgrade(view, site, team, time, still);
   sync(1);
@@ -17,7 +17,7 @@ test('Outposts stay outside the ring, reuse their geometry and respect still mod
     assert.equal(prop.name, 'post-' + kind);
     assert.equal(visible().length,1);
     const bounds = new Box3().setFromObject(prop);
-    assert.ok(bounds.max.z < -4 && bounds.max.y < 2.4 && bounds.min.y >= -.21);
+    assert.ok(Math.hypot(bounds.max.x,bounds.min.z) > 4.5 && bounds.max.y < 2.4 && bounds.min.y >= -.21);
     assert.ok(prop.geometry.index.count < 6000);
     for (const attribute of Object.values(prop.geometry.attributes)) {
       assert.ok(attribute.array.every(Number.isFinite));

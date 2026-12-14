@@ -6,6 +6,11 @@ export function combatAlert(game, player = 0) {
   const keep = game.commanderBases ? game.hqFor(player) : game.buildings?.find((b) => b.kind === 'hq' && b.alive);
   const keepHealth = keep && n(keep.maxHp) > 0 ? n(keep.hp) / n(keep.maxHp) : null;
   const heroHealth = hero && !hero.dead && n(hero.maxHp) > 0 ? n(hero.hp) / n(hero.maxHp) : null;
+  // Briarford already signals low health and incoming attacks on the order
+  // bar. Only a critical Keep warrants a persistent warning over the field.
+  if (game.conquest) return keepHealth != null && keepHealth <= .35
+    ? { key:'keep-critical', tone:'critical', icon:'🏰', title:'KEEP CRITICAL',
+        detail:'Choose Defend to return. Call your ally to help hold the gate.' } : null;
   if (keepHealth != null && keepHealth <= 0.35) return { key: 'keep-critical', tone: 'critical', icon: '🏰', title: 'KEEP CRITICAL', detail: 'Return to the city. Set the army to Defend and repair the inner line.' };
   if ((game.finalStand || game.ironRain) && game.boss && !game.boss.dead) return { key: game.boss.enraged ? 'boss-enraged' : 'boss-walking', tone: 'boss', icon: '☠️', title: game.boss.enraged ? 'BOSS ENRAGED' : 'CHAMPION AT LARGE', detail: game.boss.enraged ? 'Break contact if needed; focus the champion before it reaches the Keep.' : 'Regroup at the city and focus the marked champion.' };
   if (heroHealth != null && heroHealth <= 0.25) return { key: 'hero-critical', tone: 'warning', icon: '❤️', title: 'HERO WOUNDED', detail: 'Disengage, dodge, and let regeneration work before re-entering the horde.' };

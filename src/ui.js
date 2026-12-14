@@ -1,5 +1,6 @@
 import { updateConquestDeck } from './conquest-deck.js';
 import { chatSender, hiddenPlayer, protectChatLine, restorePlayers } from './player-comfort.js';
+import { atSpring } from './outposts.js';
 import { atHomeKeep, keepHealRate } from './conquest.js';
 import { drawBanners, updateBanners } from './conquest-hud.js';
 import { paintCaptain, battleRole, bannerHero, bannerName, fieldTeam } from './briarford.js';
@@ -4037,7 +4038,7 @@ export class UI {
     const awareness = this._awareness;
     q('#r-z').textContent = `Visible ${awareness.enemies}`;
     q('#r-army').textContent = `Troops ${awareness.troops}`;
-    q('#r-army').title = Object.entries(awareness.composition).map(([name,count])=>`${name}: ${count}`).join(' · ') || 'Build camps to recruit troops';
+    q('#r-army').title = Object.entries(awareness.composition).map(([name,count])=>`${name}: ${count}`).join(' · ') || (game.conquest ? 'Hold posts to send more troops' : 'Build camps to recruit troops');
     const currentAlert = combatAlert(game, p);
     const battles = q('#combat-locations');
     const front = awareness.alerts[0];
@@ -4166,14 +4167,17 @@ export class UI {
       const bar = q('#hud-resource-fill'), value = q('#hud-resource-text');
       const capacity = h.def.mana || 0, mana = h.spells?.mana ?? capacity;
       const charging = mana < capacity && atHomeKeep(game, h, p);
+      const spring = game.conquest && mana < capacity && (h.spells?.keepHealAt || 0) <= game.steps
+        && game.conquest.sites.some(site => atSpring(game, h, p, site));
       const explanation = !game.conquest || !capacity ? ''
         : charging ? 'At the Keep · Restoring 4% extra mana each second'
-        : 'Move within 10 tiles of your Keep to recover mana faster';
+        : spring ? 'At a Spring · Recovering health and mana'
+        : 'Recover mana faster at your Keep or at an allied Spring';
       bar.parentElement.hidden = !capacity;
       bar.parentElement.classList.toggle('recovering', charging);
       value.classList.toggle('recovering', charging);
       if (value.title !== explanation) bar.parentElement.title = value.title = explanation;
-      value.textContent = capacity ? Math.floor(mana) + ' ' + (h.def.resource || 'MP') + (charging ? ' ↑' : '') : '';
+      value.textContent = capacity ? Math.floor(mana) + ' ' + (h.def.resource || 'MP') + (charging || spring ? ' ↑' : '') : '';
       bar.style.width = capacity ? Math.max(0, Math.min(100, mana / capacity * 100)) + '%' : '0%';
       q('#a-hp').parentElement.classList.toggle('critical', !h.dead && h.hp / h.maxHp <= 0.25);
       q('#a-xp').style.width = h.level >= HERO_MAX_LEVEL ? '100%' : `${(h.xp / need) * 100}%`;

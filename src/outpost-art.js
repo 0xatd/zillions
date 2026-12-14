@@ -47,13 +47,14 @@ function fountain(a, foe) {
   a.stack(blue, [[.78,.2],[1.1,.11,.11,0,0,foam],[1.3,.068]],8,flat);
 }
 
-function model(kind, foe) {
+function model(kind, foe, id) {
   const a = new Masonry();
   a.stack(ebony, [[-.2,.9],[.08,.89,.89,0,0,0x645970],[.21,.8,.8,0,0,0xdec396]],12,flat);
   if (kind === 'camp') pavilion(a, foe);
   else fountain(a, foe);
   const prop = a.mesh('post-' + kind);
-  prop.position.set(-1.94,0,-4.98);
+  // A flat grassy bank clear of the causeway, approach lanes and ring.
+  prop.position.set(-5.16,0,id === 1 ? -3.62 : 3.62);
   if (kind === 'spring') {
     const stone = new THREE.Mesh(new THREE.OctahedronGeometry(.27),
       new THREE.MeshStandardMaterial({color:0xbcfffb, emissive:0x1ad8ec, roughness:.21}));
@@ -78,7 +79,7 @@ export function syncPostUpgrade(view, site, team, t, still) {
     if (!kind) return;
     view.structures ??= new Map();
     if (!view.structures.has(key)) {
-      const prop = model(kind, foe);
+      const prop = model(kind, foe, site.id);
       view.group.add(prop);
       view.structures.set(key,prop);
     }
