@@ -54,3 +54,47 @@ test('the arches and reverse slope leave heroes visible on both roads into North
     }
   }
 });
+
+test('the causeway follows the road grade and keeps all railings and props off playable ground', async () => {
+  const map=field();
+  const { briarfordFord }=await import('../src/briarford-ford.js');
+  const { geometry }=briarfordFord(map);
+  assert.ok(geometry.index.count>0 && geometry.index.count/3<5500);
+  const pos=geometry.attributes.position;
+  let planks=0;
+  for(let i=0;i<pos.count;i++) {
+    const x=pos.getX(i), z=pos.getZ(i), y=pos.getY(i);
+    if(map.isWalkable(Math.floor(x),Math.floor(z))) {
+      assert.ok(Math.abs(y-map.groundY(x,z))<.08,`outside deck at ${x},${z}`);
+      assert.ok(x>36 && x<44 && z>45 && z<53);
+      planks++;
+    }
+  }
+  assert.ok(planks>500);
+});
+
+test('the river follows motion preference and releases the one shore field across quality swaps', async () => {
+  const { dressMaterial, disposePresentationMaterial }=await import('../src/presentation.js');
+  const { briarfordWater }=await import('../src/briarford-water.js');
+  const motion={matches:false};
+  const media=globalThis.matchMedia;
+  try {
+    globalThis.matchMedia=()=>motion;
+    const low=briarfordWater(field()), high=dressMaterial(low,true);
+    const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+    high.onBeforeCompile(shader);
+    const {tide,riverField}=shader.uniforms;
+    low.userData.time.value=12;
+    assert.equal(tide.value,12);
+    motion.matches=true;
+    assert.equal(tide.value,0);
+    assert.equal(dressMaterial(high,false),low);
+    let released=0;
+    riverField.value.addEventListener('dispose',()=>released++);
+    disposePresentationMaterial(high);
+    assert.equal(released,1);
+  } finally {
+    if (media) globalThis.matchMedia=media;
+    else delete globalThis.matchMedia;
+  }
+});

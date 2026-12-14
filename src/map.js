@@ -11,6 +11,8 @@ import { buildCinderApproaches } from './cinder-approaches-art.js';
 import { cinderRavineLight, isCinderApproachMap } from './cinder-approach-plan.js';
 import { buildRotmireLandmarks } from './rotmire-landmarks-art.js';
 import { briarfordRidge } from './briarford-ridge.js';
+import { briarfordFord } from './briarford-ford.js';
+import { briarfordWater } from './briarford-water.js';
 import { buildForest, buildLandscapeEdges } from './landscape-art.js';
 import { buildGreenfallApproach } from './greenfall-approach-art.js';
 import { TILE, TILE_INFO } from './config.js';
@@ -365,7 +367,7 @@ export class GameMap extends TerrainField {
     // From Briarford's Keeps the camera can see beyond the offshore tiles.
     const extent = this.theme?.conquest ? N * 3 : N;
     const waterGeo = new THREE.PlaneGeometry(extent, extent);
-    const waterMat = waterMaterial(this);
+    const waterMat = this.theme?.conquest ? briarfordWater(this) : waterMaterial(this);
     const water = new THREE.Mesh(waterGeo, waterMat);
     water.rotation.x = -Math.PI / 2;
     water.position.set(N / 2, -0.22, N / 2);
@@ -374,7 +376,7 @@ export class GameMap extends TerrainField {
     group.add(water);
     if (this.referenceStudy) group.add(buildCastleIndexedWater(this));
 
-    group.add(this._buildRipples());
+    if (!this.theme?.conquest) group.add(this._buildRipples());
     if (this.referenceStudy) group.add(buildCastleIndexedLandmarks(this));
     if (this.referenceStudy) {
       group.userData.coastalRuins = buildCoastalRuins(this);
@@ -383,7 +385,7 @@ export class GameMap extends TerrainField {
     group.add(buildForest(this));
     group.add(buildLandscapeEdges(this));
     group.add(this._buildRocks());
-    if (this.theme?.conquest) group.add(briarfordRidge(this));
+    if (this.theme?.conquest) group.add(briarfordRidge(this), briarfordFord(this));
     group.add(this._buildOre());
     group.add(this._buildDetail());
     if (this.bridges && this.bridges.length) group.add(this._buildBridges());
