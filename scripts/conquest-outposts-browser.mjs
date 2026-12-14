@@ -89,6 +89,9 @@ try {
   await shot('spring');
   await post(-2).click();
   assert.ok((await advance(80,'down')).down,'unescorted raid should fall');
+  const recap = page.locator('#banners .last-fight');
+  assert.ok(await recap.isVisible());
+  assert.match(await recap.innerText(),/Damage · last 8s/);
   const before = await orders();
   await post(1).click();
   assert.equal((await advance()).planned,1);
@@ -108,6 +111,7 @@ try {
   await shot('return');
   assert.equal((await advance(20,'alive')).down,false);
   await advance(1);
+  assert.ok(await recap.isHidden());
   const after = await orders();
   assert.equal(after.length,before.length+1);
   assert.deepEqual(after.at(-1),{t:'horder',p:0,k:'attack',x:40,z:40.5});

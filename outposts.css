@@ -81,3 +81,29 @@
   #ui.conquest-match #banners:not(.watching) button b {line-height:1}
   #ui.conquest-match #banners:not(.watching) button span {font-size:clamp(9px,2.5vw,11px)}
 }
+
+/* The recap uses the same non-interactive strip as the return plan.
+   Neither the name of an unseen attacker nor their location appears. */
+#banners .last-fight:not([hidden]) {
+  margin:6px auto 0; padding:8px 13px; width:fit-content; min-width:min(315px,92vw); max-width:95%;
+  background:linear-gradient(120deg,#0c202af5,#0b1922f0); border:1px solid #98765b;
+  border-radius:6px; color:#f9e9cc; box-sizing:border-box; line-height:1.25; font-size:13px; pointer-events:none
+}
+#banners .hit-totals {display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:4px 12px}
+#banners .last-fight [data-kind] {color:#bad3ca}
+#banners .last-fight [data-kind=Heroes] {color:#ff9c94}
+#banners .last-fight [data-kind=Troops] {color:#88dfe2}
+#banners .last-fight [data-kind=Defenses] {color:#ffc061}
+#banners .last-fight [data-kind=Guards] {color:#c2e382}
+#banners .hit-share {display:flex; gap:2px; margin:6px 0; height:4px}
+#banners .hit-share i {background:currentColor; border-radius:1px}
+#banners .last-fight p {margin:0; color:#d4e1dc}
+#ui.conquest-match:has(#waitind:not(.hidden)) #banners .last-fight {display:none}
+@media(max-height:550px),(max-width:600px) {
+  #banners .last-fight:not([hidden]) {padding:5px 8px; font-size:12px}
+  #banners .hit-totals {gap:3px 7px}
+}
+@media(max-height:430px) {
+  #banners .last-fight p {display:none}
+  #banners .hit-share {margin:4px 0 0}
+}

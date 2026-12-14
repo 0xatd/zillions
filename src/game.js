@@ -35,6 +35,7 @@ import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
 import { beginApproach, checkApproach, fieldApproach, stepApproach, stopApproach } from './cast-approach.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
+import { noteFieldHit } from './conquest-recap.js';
 import { recordHeroDamage } from './hero-eliminations.js';
 import { attackHaste, FIELD_TIME_EPSILON, tickCombatTimer, tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
 import { primeAmbush } from './veteran-spells.js';
@@ -6284,6 +6285,7 @@ export class Game {
       if (this.conquest && u.hero) {
         spellState(u).keepHealAt = this.steps + KEEP_HEAL_DELAY;
         creditDamage(this, u, attackSource, dmg);
+        noteFieldHit(u, attackSource, dmg, this.steps);
       }
       const sourceKey = attackSource?.type || attackSource?.key || attackSource?.kind || 'hive_blight';
       this.stats.damageTaken[sourceKey] = (this.stats.damageTaken[sourceKey] || 0) + dmg;
