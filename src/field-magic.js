@@ -136,6 +136,10 @@ function liveShots(f, app, fx, hero, concealed) {
       } else released.to = to;
     }
     const from = released?.from || offset(origin,heading(origin,to),.72,0,1.3);
+    // Inside the draw hand the release and impact overlap. Never turn
+    // the arrow or the silk dart backwards through its own caster.
+    if ((hero.key==='sniper' || hero.key==='vesper')
+      && (to.x-from.x)*(to.x-origin.x)+(to.z-from.z)*(to.z-origin.z)<=0) continue;
     // Old saves predate shot.duration. Recovery from those saves still
     // follows the remaining lifetime and can never replay a release sound.
     const duration = shot.duration || released?.duration || Math.max(.08, Math.min(.45,
@@ -381,6 +385,7 @@ export function consumeFieldEvent(app, e, vision) {
     const hit = from ? offset(chest,yaw,target ? -.43 : -(guard?.front ?? .18)) : chest;
     if (basic) {
       const melee = e.kind === 'melee';
+      if (e.precision) info.precision=true;
       if (melee && from) {
         const origin = ground(e.fx,e.fz);
         const sword = handPoint(app,hero,origin,yaw,'muzzle');
@@ -405,6 +410,7 @@ export function consumeFieldEvent(app, e, vision) {
     } else {
       if (info.refreshed && !hidden && visible(hero.x,hero.z)) info.refreshSide = hero.x>p.x ? -1 : 1;
       record(fx,{...info,type:'spellhit',p:hit},info.refreshed ? .61 : .27);
+      if (spell==='assassinate' && e.damage>0) sound(hit,'impact');
       if (ability?.spell==='wave' || ability?.spell==='tide' || ability?.spell==='fan' || spell==='raven_step' || spell==='horn_rush') sound(hit,'strike');
       if ((spell==='dusk_fall' || spell==='culling_blade') && info.refreshed) sound(hit,'renew');
     }
@@ -495,7 +501,7 @@ export function consumeFieldEvent(app, e, vision) {
     if (spell==='briar_snare' && info.radius>1) note='split';
     if (spell==='kiln_heart') note='burst'+(e.heat || 0);
     if (spell==='caldera') note=info.final ? 'finish' : e.pulse%2 ? 'strike' : 'answer';
-    sound(p,note,info.spell);
+    sound(local && spell==='assassinate' && from ? from : p,note,info.spell);
   }
   // Clear the spent center before the echo. The second impact leaves
   // the inner eye safe, so old rubble must not hang over that warning.

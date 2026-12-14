@@ -21,7 +21,7 @@ import { calledTo, catchBlow, earthquake, fleece, ironGuard, liftBell, ramCharge
 import { anchorFeather, duskMark, duskStrike, ravenStride, razorHit, razorRing } from './field-raven.js';
 import { breakIce, frostField, iceStrike, tipIce, winterTouch } from './field-frost.js';
 import { bindRoot, greenPulse, groveStrike, heartwood, raiseBranch, rootGrowth, thornPatch } from './field-grove.js';
-import { hawkeye, hawkStrike, rainImpact, thornRain, windCrest, windPatch, windstep } from './field-ranger.js';
+import { hawkeye, hawkStrike, hawkImpact, rainImpact, thornRain, windCrest, windPatch, windstep } from './field-ranger.js';
 import { armorBadge, ironCircle, ironPulse, lastStand, passGuard, receiveShield, rush, shieldCrest, spines } from './field-bastion.js';
 import { astrolabe, starFall, takeBearing } from './field-astrolabe.js';
 import { commandSignal, marshalCall, showRelief, vanguard, waystoneCrossing } from './field-marshal.js';
@@ -403,6 +403,7 @@ export function drawSpellCue(f,cue,age) {
   }
   if (type==='nightshedEssence') return takeEssence(f,cue,age,alpha);
   if (type==='spellhit' && cue.key==='vesper') return silkImpact(f,p,age,alpha);
+  if (type==='spellhit' && spell==='assassinate') return hawkImpact(f,p,t,alpha);
   if (type==='spellhit' && cue.key==='iska') return breakIce(f,p,age,alpha,cue.strong);
   const hit = type === 'spellhit' ? p : lift(p,.82);
   const scale = cue.strong ? 1.6 : 1;

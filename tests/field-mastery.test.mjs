@@ -4,7 +4,7 @@ import { fixture } from './field-fx-fixture.mjs';
 import { synthFieldSound, FIELD_RATE } from '../src/field-audio.js';
 
 const combos = [
-  ['sniper','assassinate',1,['strike']],
+  ['sniper','assassinate',1,['strike','impact']],
   ['turtle','iron_circle',35,['cast','strike']],
   ['vesper','silk_stream',2,['cast','strike','mend']],
 ];

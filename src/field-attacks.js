@@ -19,10 +19,10 @@ import { sentinelCut, deflect, drawSteel } from './field-bastion.js';
 import { marshalDart, marshalHit } from './field-marshal.js';
 import { spindle, breakIce } from './field-frost.js';
 import { starDart, starHit } from './field-astrolabe.js';
-import { rangerHit } from './field-ranger.js';
+import { fieldArrow, looseArrow, rangerHit } from './field-ranger.js';
 import { FIELD_PAINT, fieldShot } from './field-combat-art.js';
 import {
-  TAU, between, clamp01, glint, glow, heading, lift, mix, offset, out, point, shard, streak, variation,
+  TAU, between, glint, glow, heading, offset, out, shard, streak, variation,
 } from './field-strokes.js';
 
 const silver = { shade: 0x6476a5, main: 0xc6d7f7, light: 0xfffcf1 };
@@ -72,6 +72,7 @@ export function drawWindup(f, hero, hand, t, rigged = false, offhand = null, bla
 }
 
 export function drawRelease(f, key, p, a, t) {
+  if (key==='sniper') return looseArrow(f,p,a,t);
   if (key==='vesper') return unspool(f,p,a,t);
   const paint = FIELD_PAINT[key];
   const size = bow.has(key) ? .36 : .55;
@@ -104,21 +105,6 @@ export function splinters(f, p, paint, t, count, radius, height, seed = 0, yaw =
   }
 }
 
-function fletched(f, p, a, paint) {
-  const nock = offset(p, a, -1.28);
-  const tip = offset(p, a, .2);
-  streak(f.ink, nock, p, .057, paint.shade, 1, .065, paint.main);
-  streak(f.ink, lift(nock,.04), lift(p,.04), .022, paint.main, 1, .026, paint.light);
-  for (const i of [-1, 1]) {
-    const quill = offset(nock, a, -.16, i * .16);
-    const tip = offset(nock, a, .43);
-    f.ink.triangle(nock, quill, tip, paint.accent, 1, paint.light);
-    streak(f.ink, quill, tip, .025, paint.light, 1);
-  }
-  shard(f, offset(p,a,-.32), tip, .15, paint, 1, .3);
-  glint(f,p,.19,paint.light,.65,.42);
-}
-
 export { flame } from './field-dawn.js';
 
 export function wing(f, root, a, side, size, paint, alpha) {
@@ -134,7 +120,6 @@ export { blossom } from './field-grove.js';
 function projectileHead(f, key, p, a, paint, q, focus) {
   if (key==='alexander') return brassBolt(f,p,a,focus);
   if (key==='tynor') return antlerArrow(f,p,a);
-  if (key==='sniper') return fletched(f,p,a,paint);
   if (key==='scott') return capstone(f,p,a,q,focus);
   const turn = f.reduced ? 0 : q * TAU;
   if (key === 'lina') {
@@ -169,8 +154,10 @@ export function drawProjectile(f, key, from, to, q, hostile, serial, focus = fal
   // Thin colored keel under the broad fading trail. The tip is never
   // occluded by the wake, even on the final tick of a close-range shot.
   const long = bow.has(key);
-  const width = long ? .079 : .14;
-  const tail = Math.min(q, (f.reduced ? 1.1 : long ? 2.1 : 2.55) / Math.max(.1,length));
+  const ranger = key==='sniper';
+  const width = ranger ? .056 : long ? .079 : .14;
+  const reach = ranger ? 2.72 : long ? 2.1 : 2.55;
+  const tail = Math.min(q, (f.reduced ? 1.1 : reach) / Math.max(.1,length));
   const n = f.low ? 5 : 9;
   let prev = p;
   if (key==='vesper') silkWake(f,path,q,tail,yaw,paint);
@@ -179,7 +166,8 @@ export function drawProjectile(f, key, from, to, q, hostile, serial, focus = fal
     if (!f.visible(next.x,next.z)) break;
     const fade = 1 - t, w = width * (1.1 - .73 * t);
     streak(f.ink,prev,next,w,paint.trail,fade+.1,w*.9,paint.trail,fade);
-    streak(f.light,prev,next,w*1.9,paint.main,fade*.63,w*1.72,paint.main,fade*.52);
+    const shine=ranger ? .42 : 1;
+    streak(f.light,prev,next,w*1.9,paint.main,fade*.63*shine,w*1.72,paint.main,fade*.52*shine);
     if (!f.reduced && !long && i%2) {
       const a = yaw + t*5 + serial;
       const v = offset(next,a,.11 + .22 * t,0,.14);
@@ -193,6 +181,10 @@ export function drawProjectile(f, key, from, to, q, hostile, serial, focus = fal
   }
   const floor = f.floor(p.x,p.z,.15);
   glow(f,floor,long ? .47 : .77,paint.main,.29,true);
+  if (ranger) {
+    glow(f,p,.37,paint.main,.29);
+    return fieldArrow(f,path,yaw,q,length);
+  }
   glow(f,p,long ? .42 : .75,paint.main,key==='aaron' || key==='tiger' || key==='rowan' || key==='iska' || key==='vesper' ? .31 : .51);
   projectileHead(f,key,p,yaw,paint,q,focus);
 }
@@ -246,11 +238,12 @@ export function drawContact(f, cue, t) {
     return;
   }
   if (cue.thorns) deflect(f,cue,t);
-  const core = key==='vesper' ? .43 : f.reduced ? .68 : .91;
+  const core = key==='vesper' ? .43 : key==='sniper' ? .56 : f.reduced ? .68 : .91;
   glow(f,p,size * (.92 + .42 * t),col.main,alpha*core);
   if (key!=='vesper' || strong)
     glint(f,p,size * (.36 + .37 * alpha),strong ? 0xffbb35 : col.light,alpha,serial * .31);
-  if (key!=='turtle' && key!=='vesper') splinters(f,p,col,t,strong ? 15 : 9,size * 1.42,size*.86,serial);
+  const count = key==='sniper' ? (strong ? 7 : 4) : strong ? 15 : 9;
+  if (key!=='turtle' && key!=='vesper') splinters(f,p,col,t,count,size * 1.42,size*.86,serial);
   if (key === 'sniper') rangerHit(f,cue,t,alpha);
   else if (key==='tynor') jadeFlecks(f,p,yaw,f.reduced ? .37 : t,alpha);
   else if (key==='danny') moonCut(f,p,f.reduced ? .48 : t,alpha,cue.empowered==='ambush');

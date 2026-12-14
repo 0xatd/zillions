@@ -24,6 +24,36 @@ function quill(f, tip, tail, a, alpha) {
   }
 }
 
+export function looseArrow(f,p,yaw,t) {
+  const q = out(t), alpha = (1-t)**2;
+  glint(f,p,.36,amber.light,.84*alpha,.46);
+  if (f.reduced) return;
+  for (const s of [-1,1]) {
+    const turn = v=>offset(p,yaw,.16*q-.64*v,s*(.09+.48*q)*Math.sin(2.34*v),s*.18*v);
+    ribbon(f,turn,v=>.074*Math.sin(Math.PI*v),s<0 ? lime : leaf,alpha,5);
+  }
+}
+
+// Keep the shaft tangent to its flight even on a slope. The dark
+// underside separates it from the trail when looking along a lane.
+export function fieldArrow(f,path,yaw,q,length) {
+  const reach=Math.max(.15,length);
+  const tail=path(q-Math.min(.83,1.37/reach));
+  const tip=path(Math.min(1,q+.17/reach));
+  if (!f.visible(tip.x,tip.z) || !f.visible(tail.x,tail.z)) return;
+  const shoulder=between(tail,tip,.71);
+  streak(f.ink,tail,tip,.079,leaf.shade,1,.086,amber.shade);
+  streak(f.ink,lift(tail,.052),lift(tip,.052),.036,amber.light,1,.042,amber.main);
+  for (const s of [-1,1]) {
+    const vane = offset(tail,yaw,-.14,s*.214,.03);
+    const root = between(tail,tip,.34);
+    f.ink.triangle(root,tail,vane,leaf.main,1,lime.main);
+    streak(f.ink,vane,root,.038,leaf.light,1);
+  }
+  shard(f,shoulder,tip,.153,amber,1,.28);
+  glint(f,tip,.169,amber.light,.68,.42);
+}
+
 function risingVolley(f, p, from, radius, t) {
   const a = heading(from,p);
   for (let i = -1; i <= 1; i++) {
@@ -168,6 +198,7 @@ function pinion(f, root, yaw, side, spread, alpha) {
     const k = i*.17+.34;
     const base = curve(k);
     const tip = offset(base,yaw,-spread*(.19+.86*k*k),side*(.24+.46*k)*spread,-.039*spread);
+    if (!f.visible(base.x,base.z) || !f.visible(tip.x,tip.z)) continue;
     shard(f,base,tip,.141*spread,i===3 ? gold : amber,alpha,.28);
   }
 }
@@ -184,7 +215,8 @@ export function hawkeye(f, from, target, t, hostile) {
   const alpha = .69 + .31*t;
   const color = hostile ? 0xff4c47 : 0x6ef7ee;
   const q = f.reduced ? .63 : out(t);
-  const width = 1.77 - .75*q;
+  const lock = clamp01((t-.86)/.14);
+  const width = 1.77 - .75*q - (f.reduced ? 0 : .18*lock);
   for (const s of [-1,1]) {
     const mark = offset(target,0,0,s*width,.05);
     if (!f.visible(mark.x,mark.z)) continue;
@@ -195,6 +227,7 @@ export function hawkeye(f, from, target, t, hostile) {
       streak(f.ink,tip,mark,.094,color,alpha,.11);
       streak(f.ink,lift(tip,.058),lift(mark,.058),.052,amber.light,alpha,.063);
     }
+    if (lock>0) glint(f,mark,.36,amber.light,lock,.34);
     glow(f,mark,.31,t>.5 ? amber.main : color,.56*alpha);
   }
   if (!from || !f.visible(from.x,from.z)) return;
@@ -219,37 +252,55 @@ export function hawkeye(f, from, target, t, hostile) {
   glint(f,from,.27+.53*q,amber.light,alpha,.15);
 }
 
-export function hawkStrike(f, { p, from, yaw }, t, alpha) {
-  const hit = lift(p,1.27);
+// A shot can fly through a roll or meet a shield. Only a subsequent
+// spellhit opens the golden pinions and plays the heavy note.
+export function hawkStrike(f, { p, from, yaw, height }, t, alpha) {
+  const hit = lift(p,height ?? 1.27);
   if (from && f.visible(from.x,from.z)) {
+    const trail = alpha**3;
     const steps = Math.max(4,Math.ceil(Math.hypot(p.x-from.x,p.z-from.z)));
     for (let i = 0; i < steps; i++) {
       const a = between(from,hit,i/steps), b = between(from,hit,(i+1)/steps);
       if (!f.visible(a.x,a.z) || !f.visible(b.x,b.z)) continue;
-      const strength = alpha*(.54+.46*i/steps);
-      streak(f.ink,a,b,.154*alpha,amber.main,strength,.154*alpha);
-      streak(f.light,a,b,.092*alpha,amber.light,strength,.092*alpha);
+      const strength = trail*(.36+.64*i/steps);
+      streak(f.ink,a,b,.117*alpha,amber.main,strength,.117*alpha);
+      streak(f.light,a,b,.065*alpha,amber.light,strength,.065*alpha);
     }
     if (!f.reduced) for (const s of [-1,1]) {
       const path = q => {
         const flare = Math.sin(q*Math.PI);
         return offset(between(from,hit,q),yaw,0,s*flare*(.29+.37*t),.27*flare);
       };
-      ribbon(f,path,q=>.075*Math.sin(q*Math.PI),lime,alpha,steps);
+      ribbon(f,path,q=>.075*Math.sin(q*Math.PI),lime,trail,steps);
     }
   }
-  const size = f.reduced ? 1.05 : .94+.72*t;
-  for (const s of [-1,1]) pinion(f,hit,yaw,s,size,alpha);
+  glint(f,hit,.28,amber.light,alpha,.31);
+}
+
+export function hawkImpact(f,hit,t,alpha) {
+  const size = f.reduced ? .96 : .72+.61*t;
+  for (const s of [-1,1]) pinion(f,hit,0,s,size,alpha);
   glint(f,hit,.62+.73*alpha,amber.light,alpha,.31);
   glow(f,hit,1.65,amber.main,alpha*.74);
 }
 
-export function rangerHit(f, { p, yaw, strong, from }, t, alpha) {
+export function rangerHit(f, { p, yaw, strong, precision, from }, t, alpha) {
   if (from && f.visible(from.x,from.z)) {
     // The vane compresses on arrival and flexes once on the rebound.
     const shift = f.reduced ? 0 : .086*Math.sin(t*TAU)*alpha;
     const tail = offset(p,yaw,-.98,shift,.12+shift);
     if (f.visible(tail.x,tail.z)) quill(f,p,tail,yaw,alpha);
+    if (precision) {
+      const q=f.reduced ? .67 : out(t);
+      for (const s of [-1,1]) {
+        const root = offset(p,yaw,-.32,s*.09,.07);
+        const tip = offset(root,yaw,-.44-.51*q,s*(.56+.26*q),.38+s*.29);
+        if (!f.visible(tip.x,tip.z)) continue;
+        shard(f,root,tip,.159,gold,alpha,.58);
+        glint(f,tip,.23,amber.light,alpha,.33);
+      }
+      return;
+    }
   }
   if (!strong) return;
   for (let i = 0; i < 3; i++) {
