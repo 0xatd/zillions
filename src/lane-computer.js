@@ -184,16 +184,6 @@ function commandConquestComputer(game, seat) {
   if (unitBuffMod(hero, 'stun') || hero.spells?.effects.some(e => e.channel)) return;
   const nearby = [...foes, ...game.zombies].filter(u => !u.dead && distance(hero, u) < 10)
     .sort((a, b) => distance(hero, a) - distance(hero, b) || a.id - b.id);
-  castInLane(game, hero, difficulty, allies, nearby, order);
-  if (hero.spells?.effects.some(e => e.channel)) return;
-  const approach = (point, k = 'attack') => {
-    if (distance(hero, point) < 1.5) {
-      if (hero.orderKind !== 'hold') order({ t: 'hhalt', k: 'hold' });
-    } else if (hero.orderKind !== k || hero.orderX !== point.x || hero.orderZ !== point.z) {
-      order({ t: 'horder', k, x: point.x, z: point.z });
-    }
-  };
-
   // Follow the same move order until back under the towers. A retreat
   // survives a save and does not reset each time the last attacker falls
   // just outside vision. Nobody gets bonus healing or a free teleport.
@@ -203,8 +193,19 @@ function commandConquestComputer(game, seat) {
   // Casual yields a contested approach while the hero can still escape.
   // Brutal stays for the last exchange. Health and regen are unchanged.
   const withdraw = difficulty === 'brutal' ? .18 : difficulty === 'casual' ? .48 : .23;
-  if ((retreat && distance(hero, cover) > 1.5) ||
-      (pressure && hero.hp < hero.maxHp * withdraw && distance(hero, cover) > 9)) {
+  const fleeing = (retreat && distance(hero, cover) > 1.5) ||
+    (pressure && hero.hp < hero.maxHp * withdraw && distance(hero, cover) > 9);
+  castInLane(game, hero, difficulty, allies, nearby, order, fleeing ? cover : null);
+  if (hero.spells?.effects.some(e => e.channel)) return;
+  const approach = (point, k = 'attack') => {
+    if (distance(hero, point) < 1.5) {
+      if (hero.orderKind !== 'hold') order({ t: 'hhalt', k: 'hold' });
+    } else if (hero.orderKind !== k || hero.orderX !== point.x || hero.orderZ !== point.z) {
+      order({ t: 'horder', k, x: point.x, z: point.z });
+    }
+  };
+
+  if (fleeing) {
     approach(cover, 'move');
     return;
   }

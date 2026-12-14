@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CONQUEST_ID, SIM_DT, levelById } from '../src/config.js';
+import { applyUnitBuff } from '../src/combat-buffs.js';
 import { atHomeKeep } from '../src/conquest.js';
 import { Game } from '../src/game.js';
 import { commandLaneComputer } from '../src/lane-computer.js';
@@ -205,4 +206,46 @@ test('a flank responds to a guard only if a teammate can see them', () => {
     commandLaneComputer(g, 1);
     assert.equal(bot.orderZ > keep.cz, scout && !hidden);
   }
+});
+
+test('a retreating captain spends an available leap toward cover before running', () => {
+  for (const [key, skill] of [
+    ['torren','horn_rush'], ['scott','stonebound'], ['turtle','bastion'],
+    ['sniper','windstep'], ['corvin','raven_step'],
+  ]) {
+    const { g, bot, rival, seat } = postFight({ key });
+    Object.assign(bot, { level:3, hp:bot.maxHp * .16, x:45, z:40.5 });
+    Object.assign(rival, { x:41, z:40.5 });
+    commandLaneComputer(g, seat);
+    assert.ok(bot.x > 49, key + ' got closer to safety');
+    assert.deepEqual([bot.orderKind, bot.orderX], ['move', g.hqFor(seat).cx - 5]);
+    assert.deepEqual(g.events.filter(e => e.type === 'cast').map(e => e.key), [skill]);
+    assert.equal(g.events.some(e => e.type === 'deny'), false);
+  }
+});
+
+test('Corvin uses a safer feather but never returns to one left behind on a retreat', () => {
+  for (const retreat of [false, true]) {
+    const { g, bot, rival, seat } = postFight({ key:'corvin' });
+    Object.assign(bot, { level:3, x:45, z:40.5 });
+    g.exec({ t:'cast', p:seat, slot:0, x:retreat ? 50 : 40, z:40.5 });
+    const prior = bot.x;
+    assert.equal(prior, retreat ? 50 : 40);
+    bot.hp = bot.maxHp * .15;
+    Object.assign(rival, { x:prior - 2, z:bot.z });
+    commandLaneComputer(g, seat);
+    assert.equal(bot.x, retreat ? prior : 45);
+    assert.equal(bot.orderX, g.hqFor(seat).cx - 5);
+  }
+});
+
+test('a rooted Torren keeps the retreat order without spending his charge', () => {
+  const { g, bot, rival, seat } = postFight({ key:'torren' });
+  Object.assign(bot, { hp:bot.maxHp * .16, x:45, z:40.5 });
+  Object.assign(rival, { x:41, z:40.5 });
+  applyUnitBuff(bot, 'root', rival.id, 2, { root:1 });
+  commandLaneComputer(g, seat);
+  assert.equal(bot.x, 45);
+  assert.deepEqual([bot.orderKind, bot.orderX], ['move', g.hqFor(seat).cx - 5]);
+  assert.equal(g.events.some(e => e.type === 'deny' || e.type === 'cast'), false);
 });
