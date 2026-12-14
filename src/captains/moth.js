@@ -96,12 +96,18 @@ function vane({paint},s,pivot,high) {
 }
 
 function sweep(q) {
+  if(q.down) {
+    // The captured pose blends into one last beat. Use its own clock
+    // here so damping the oscillation cannot rewind the spinning spool.
+    q.time=q.down*.76;
+    q.motion*=1-ease(.018,.81,q.down);
+  }
   const arc=ease(.229,.987,q.charge);
   // The grip, wing roots and loose thread share a single stroke.
   q.wind=ease(0,.362,q.charge)*(1-arc)*q.weight;
   q.strike=Math.max(q.hold,arc*q.weight);
   q.rebound=ease(.866,.48,q.recovery)*ease(.042,.48,q.recovery)*q.weight;
-  q.tuck=q.hurt*(1-Math.min(1,q.strike+q.wind+q.spell));
+  q.tuck=q.hurt*(1-Math.min(1,q.strike+q.wind+q.spell))+lastBeat(q.down);
   q.stitch=q.skill==='moon_stitch'?q.spell:0;
   q.ribbon=q.skill==='silk_stream'?q.spell:0;
   q.call=q.spell-q.ribbon-q.stitch;
@@ -439,9 +445,23 @@ function dance({body,pelvis,head,pair,left,right,build,before}) {
   });
 }
 
+const lastBeat=down=>ease(.028,.273,down)*ease(.748,.342,down);
+
+function alight({body,pelvis,head,left,right},down) {
+  const beat=lastBeat(down);
+  pelvis.position.y+=.142*beat;
+  body.position.y=pelvis.position.y;
+  body.rotation.y+=.487*beat;
+  body.rotation.z-=.193*beat;
+  head.rotation.x+=.216*beat;
+  guide(left.hand,beat,.212,1.041,.454,-.185,-.515,-.071);
+  guide(right.hand,beat,-.31,1.18,.352,.312,.197,.377);
+}
+
 export function moth(foe) {
   const rig=figure('vesper',foe,{hip:.993,span:.266,shoulder:.478,neck:.824,
     upper:.359,fore:.362,thigh:.408,shin:.419,ankle:.112,stance:.137,scale:1.026});
+  rig.collapse=alight;
   rig.before.push(sweep);
   wings(rig);
   curls(rig);

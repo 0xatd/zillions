@@ -66,6 +66,7 @@ function plumage({ head,paint,before }) {
     ],4,{caps:false});
   }
   before.push(({walk,step,wind,strike,breath,motion,time,down,phase,follow,spell,surge,hurt})=>{
+    motion*=1-ease(.05,.853,down);
     plume.rotation.set(-.024*breath-.166*step+.119*wind-.168*strike+.066*walk+.59*down,
       .117*Math.sin(time*2.59)*motion+.237*walk-.18*strike+.202*hurt,.025*breath-.089*walk);
     curl.rotation.set(-.078*breath-.253*step+.158*strike-.41*follow+.176*spell-.22*surge+.209*hurt,
@@ -281,9 +282,23 @@ function brace(rig,cape) {
   });
 }
 
+// Try to stay up on the rim for one beat before it falls aside.
+function kneel({body,head,pelvis,left,right},down) {
+  const brace=ease(.048,.299,down)*ease(.678,.414,down);
+  pelvis.position.x+=.092*brace;
+  body.position.x=pelvis.position.x;
+  body.rotation.y-=.283*brace;
+  body.rotation.x+=.116*brace;
+  head.rotation.x+=.225*brace;
+  right.foot.position.z-=.217*brace;
+  guide(left.hand,brace,.271,.717,.582,.171,-.106,0);
+  guide(right.hand,brace,-.68,.833,.431,.334,-.096,.693);
+}
+
 export function sentinel(foe) {
   const rig=figure('turtle',foe,{hip:.844,shoulder:.502,span:.352,neck:.797,stance:.184,
     upper:.382,fore:.376,thigh:.381,shin:.391,ankle:.132,scale:1.073,step:.423});
+  rig.collapse=kneel;
   boots(rig,{trousers:iron,upper:slate,toe:metalBlue,cuff:gold,shin:metalBlue,width:1.17,armor:true});
   greaves(rig,pearl,gold,iron);
   sleeves(rig,{shirt:iron,bracer:metalBlue,trim:gold,width:1.104,armor:true});

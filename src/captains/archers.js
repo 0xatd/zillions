@@ -284,8 +284,23 @@ function scoutSalute({body,head,pelvis,left,right}, {triumph:t,breath}) {
     .29-.102*wave,-.256-1.096*wave,1.018-1.496*wave,-.778-.597*wave);
 }
 
+function stagger({body,head,pelvis,left,right},down) {
+  const catchStep=ease(.035,.277,down)*ease(.653,.297,down);
+  pelvis.position.x-=.106*catchStep;
+  body.position.x=pelvis.position.x;
+  body.rotation.z+=.183*catchStep;
+  body.rotation.y-=.473*catchStep;
+  body.rotation.x+=.219*catchStep;
+  head.rotation.x+=.168*catchStep;
+  head.rotation.y+=.231*catchStep;
+  left.foot.position.z+=.148*catchStep;
+  guide(right.hand,catchStep,-.18,.955,.368,-.295,.291,.211);
+  guide(left.hand,catchStep,.657,.786,.485,-.286,.971,-1.139);
+}
+
 export function ranger(foe) {
   const rig=figure('sniper',foe,{ upper:.401, fore:.394 });
+  rig.collapse=stagger;
   const {paint,body,head,pelvis,left,right,livery,before}=rig;
   boots(rig,{trousers:0x293448,upper:leather,toe:0x603834,cuff:0xd4963a,shin:bark});
   sleeves(rig,{shirt:pine,bracer:0x98532f,trim:gold});

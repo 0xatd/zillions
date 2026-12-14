@@ -238,7 +238,8 @@ function stance({ body, pelvis, head, build, pair }, q) {
   }
 }
 
-function poseLimbs({ body, head, pelvis, build, pair }, q) {
+function poseLimbs(rig, q) {
+  const { body, head, pelvis, build, pair }=rig;
   if (q.down) {
     // The knees give first. Turn the grips on the way down so long props
     // can settle beside the body before its weight reaches the shoulder.
@@ -267,6 +268,9 @@ function poseLimbs({ body, head, pelvis, build, pair }, q) {
         mix(hand.rotation.y, rest?.y ?? -.37 * s, open), mix(hand.rotation.z, rest?.z ?? 0, open));
       elbow.y = mix(elbow.y, .112, fall);
     }
+    // Individual collapses can interrupt the fall with a catch or a
+    // stagger. Solve both hands and feet against the altered shoulders.
+    rig.collapse?.(rig,q.down);
   }
   for (const limb of pair) {
     const { s, arm, fore, hand, elbow, thigh, shin, foot, knee } = limb;

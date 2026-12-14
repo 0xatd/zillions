@@ -90,6 +90,42 @@ test('Vesper folds and flares on every attack regardless of wingbeat, then winds
   assert.ok(point(actor,'socket_ability').z>.83);
 });
 
+test('a hit on a banked pursuit keeps the grip within reach through the draw and release', t=>{
+  for(const key of trio) {
+    const actor=captain(t,key);
+    for(const bank of [-.18,.18]) {
+      for(let i=0;i<=36;i++) {
+        const swing=i<18 ? {charge:i/18} : {recovery:1-(i-18)/18};
+        actor.pose({move:1,time:i/60,phase:.24+i/34,bank,hit:.71,...swing});
+        for(const name of ['forearm_l','forearm_r']) assert.ok(part(actor,name).scale.y<1.005,key+' '+name);
+      }
+    }
+  }
+});
+
+test('the last stagger, shield plant and wingbeat settle into a motionless fall', t=>{
+  for(const key of trio) {
+    const actor=captain(t,key);
+    actor.pose({charge:.55,time:27});
+    actor.pose({down:.329,fromLastPose:true,time:27.25});
+    if(key==='sniper') {
+      assert.ok(point(actor,'head').x<-.3);
+      assert.ok(point(actor,'hand_r').x>-.28);
+    } else if(key==='turtle') {
+      const tip=part(actor,'heater').localToWorld(new THREE.Vector3(0,-.643,.123));
+      assert.ok(tip.y>0 && tip.y<.017);
+    } else {
+      assert.ok(part(actor,'upper_wing_l').rotation.y>.68);
+      assert.ok(point(actor,'head').y>1.71);
+    }
+    actor.pose({down:1,time:28});
+    const surfaces=actor.node.children.filter(o=>o.isMesh).map(o=>o.geometry.attributes.position.array);
+    const settled=surfaces.map(a=>a.slice());
+    actor.pose({down:1,time:29});
+    for(const [i,a] of surfaces.entries()) assert.ok(a.every((x,j)=>x===settled[i][j]),key);
+  }
+});
+
 test('Fen greets the wagons, Pell bows behind his shield and Vesper opens the silver thread', t=>{
   const fen=captain(t,'sniper');
   fen.pose({triumph:.49});
