@@ -259,8 +259,29 @@ export function showStandards(app, canSee) {
   }
 }
 
-// Short, screen-space tags live just above each visible hero. Keep these
-// separate from hit testing and drop them with the battlefield on restart.
+// The canvas owns all gestures, including casts through a nameplate.
+// For unit picks only, use the actual shifted label and health strip as
+// an unambiguous way to reach a rival inside a crowded fight. This runs
+// after the canvas hit test, without measuring labels for layout.
+export function rivalTagAt(app, {clientX:x, clientY:y}) {
+  const tags = app.fieldArt?.tags;
+  if (!app.game.conquest || !tags) return null;
+  for (let i=0; i<tags.length; i++) {
+    const {tag,ally} = tags[i];
+    if (ally || tag.hidden) continue;
+    const box = tag.getBoundingClientRect();
+    if (x >= box.left && x < box.right && y >= box.top && y < box.bottom) return app.game.heroes[i];
+  }
+  return null;
+}
+
+export function markRivalTag(app, target) {
+  app.fieldArt?.tags?.forEach(({tag,ally}, i) => {
+    if (!ally) tag.classList.toggle('targetable', target === app.game.heroes[i]);
+  });
+}
+
+// Short, screen-space tags live just above each visible hero.
 export function heroTags(app, canSee) {
   const field = app.fieldArt;
   if (!field) return;
@@ -326,7 +347,6 @@ export function heroTags(app, canSee) {
     }
     const height = (condition ? 40 : 24) + (mine ? 4 : 0) + (large ? 3 : 0);
     labels.push({ tag, mine, x, y, foot, half, radius, height });
-    tag.classList.toggle('targetable', app._hoverRival === hero.id);
     tag.hidden = false;
     if (title !== label.textContent) label.textContent = title;
     health.style.transform = 'scaleX(' + Math.max(0,hero.hp/hero.maxHp) + ')';

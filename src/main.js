@@ -20,7 +20,7 @@ import { orderPulse, orderSigil, silhouetteDistance } from './order-feedback.js'
 import { createAimRibbon } from './aim-ribbon.js';
 import { heroStage } from './hero-stage.js';
 import { watchmen } from './briarford-watch.js';
-import { briarfordBuilding, briarfordUnit, heroTags, syncBriarford } from './briarford-art.js';
+import { briarfordBuilding, briarfordUnit, heroTags, markRivalTag, rivalTagAt, syncBriarford } from './briarford-art.js';
 import { acceptsUnitOrder, rallyAllowed } from './army-orders.js';
 import { nextRivals } from './conquest-rivals.js';
 import { stories as heroStories } from './hero-stories.js';
@@ -1916,7 +1916,6 @@ class App {
     this._aimMargin = 0;
     this._padActive = false;
     delete this.canvas.dataset.order;
-    this._hoverRival = null;
     for (const rec of this.buildingMeshes?.values() || []) {
       this.scene.remove(rec.mesh);
       this._disposeObject3D(rec.mesh);
@@ -10605,6 +10604,7 @@ class App {
       cue(hero.x,hero.z,g.heroRange(hero),0x7edac1,.25);
     if(hero?.attack)cue(hero.x,hero.z,.65,0xffd27a,.35+.6*(1-hero.attack.t/hero.attack.duration));
     if (hero?.dead && this.pendingAbility != null) this._cancelAim();
+    let marked = null;
     if (g.conquest) {
       const p = this._pointer;
       const live = hero && !hero.dead && !g.over && !this.replay && !this.paused && this.mpRole !== 'spectator';
@@ -10619,8 +10619,8 @@ class App {
         this.canvas.getBoundingClientRect(), vision);
       if (hovered) {
         cue(hovered.x, hovered.z, hovered.hero ? 1.16 : .72, 0xff8059, .93);
-        this._hoverRival = hovered.id;
-      } else this._hoverRival = null;
+        marked = hovered;
+      }
       const mode = !world ? '' : aiming ? 'aim' : hovered || this._attackMoveArmed ? 'attack' : 'move';
       if (this.canvas.dataset.order !== mode) this.canvas.dataset.order = mode;
     }
@@ -10660,6 +10660,7 @@ class App {
             cue(approach.x, approach.z, .42, ink, .95);
           }
           if (ab.target === 'enemy') {
+            marked = point;
             cue(point.x, point.z, point.hero ? 1.18 : .78, ink, .98);
             if (ab.radius) cue(point.x, point.z, ab.radius, ink, .58);
           } else if (ab.spell === 'fan' || ab.spell === 'wave' || ab.pathStrike) {
@@ -10714,6 +10715,7 @@ class App {
       cue(target.x, target.z, target.hero ? .93 : .45, chosen ? 0xffc44c : 0xff7777, .95);
     }
     if (g.conquest) {
+      markRivalTag(this, marked);
       syncFieldZones(this, visible);
       // Intermediate seek chunks must not establish a beat for channel
       // audio. Resume at the destination with a fresh timing baseline.
@@ -11052,10 +11054,14 @@ class App {
     return new THREE.Vector3(unit.x, height + (unit.def.air ? .1 : unit.hero ? 1.3 : .9), unit.z);
   }
 
-  _unitPointerHit(unit, e, rect) {
+  _unitPointerHit(unit, e, rect, label) {
+    // A nameplate specifies the candidate, never permission to target it.
+    // Keep the same sight, cover and cast checks as a silhouette pick.
+    if (label && unit !== label) return null;
     const world = this._unitAimPoint(unit);
     const screen = world.clone().project(this.camera);
     if (screen.z < -1 || screen.z > 1) return null;
+    if (label) return { world, distance:0 };
     const dx = e.clientX - rect.left - (screen.x + 1) * rect.width / 2;
     const dy = e.clientY - rect.top - (1 - screen.y) * rect.height / 2;
     if (this.game.conquest && unit.hero) {
@@ -11080,10 +11086,11 @@ class App {
   }
 
   _spellAim(e, hero, ability, vision, rect = this.canvas.getBoundingClientRect()) {
+    const label = ability.target === 'enemy' ? rivalTagAt(this,e) : null;
     return resolveSpellAim(this.game, hero, ability, vision, {
       touch: e.pointerType === 'touch',
       stepIn: !!this.game.conquest,
-      project: unit => this._unitPointerHit(unit, e, rect),
+      project: unit => this._unitPointerHit(unit, e, rect, label),
       covered: world => this._enemyBehindCover(world),
       ground: () => this._groundUnderPointer(e, rect, { terrainOnly: true }),
     });
@@ -11123,12 +11130,13 @@ class App {
       return this._cancelAim();
     }
 
+    const label = rivalTagAt(this,e);
     let best = null, closest = 26;
     for (const [actors, enemy] of [[this.game.units, false], [this.game.zombies, true]]) for (const unit of actors) {
       if (unit.dead || unit.hp <= 0 || hiddenByWeave(this.game, unit)) continue;
       const rival = rivalInView(this.game, unit);
       if ((enemy || rival) && !visibleInFog(vision, unit.x, unit.z)) continue;
-      const hit = this._unitPointerHit(unit, e, rect);
+      const hit = this._unitPointerHit(unit, e, rect, label);
       if (!hit || hit.distance >= closest || (rival && this._enemyBehindCover(hit.world))) continue;
       closest = hit.distance;
       best = { unit, enemy: enemy || rival, world: hit.world };
@@ -11551,7 +11559,9 @@ class App {
     if (drag.unit) {
       this._lastBuildingClick = null;
       if (drag.enemy) {
-        if (!this._enemyBehindCover(drag.world)) {
+        if (this.game.conquest && (drag.unit.dead || drag.unit.hp <= 0 || hiddenByWeave(this.game,drag.unit)
+          || !visibleInFog(fogVisionSources(this.game),drag.unit.x,drag.unit.z))) return;
+        if (!this._enemyBehindCover(this.game.conquest ? this._unitAimPoint(drag.unit) : drag.world)) {
           this._closeBuildPanel();
           this._clearSelection();
           this.ui.inspectUnit(this.game, drag.unit, true, { touch: e.pointerType === 'touch' });
@@ -12095,10 +12105,11 @@ class App {
   }
 
   _visibleOpponentAt(e, rect, vision) {
+    const label = rivalTagAt(this,e);
     const hits = [];
     const consider = unit => {
       if (unit.dead || unit.hp <= 0 || !visibleInFog(vision, unit.x, unit.z)) return;
-      const hit = this._unitPointerHit(unit, e, rect);
+      const hit = this._unitPointerHit(unit, e, rect, label);
       if (hit && hit.distance < 26) hits.push({ unit, hit });
     };
     for (const unit of this.game.zombies) consider(unit);

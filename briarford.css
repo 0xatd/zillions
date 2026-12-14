@@ -201,9 +201,10 @@
 #ui.conquest-match:has(#upgradepanel:not(.hidden)) #hero-level-up,
 #ui:not(.conquest-match) .hero-standard,
 #ui:has(#overlay:not(.hidden)) :is(#banners,.hero-standard){display:none!important}
+#ui > .hero-standard {pointer-events:none}
 .hero-standard {
  position:absolute;top:0;left:0;width:62px;border:1px solid #102726;box-shadow:0 1px 5px #0009;
- background:#151b22;pointer-events:none;text-align:center;line-height:1.16;z-index:2;
+ background:#151b22;text-align:center;line-height:1.16;z-index:2;
  font-size:12px;font-weight:700;color:var(--livery);border-radius:3px;--livery:#60eed4;
 }
 .hero-standard span {display:block;white-space:nowrap;padding:0 3px}
