@@ -66,6 +66,25 @@ and pick open ground to Windstep out of reach.
 The thorns left behind slow pursuers. On touch, hold a spell to inspect it,
 tap to aim and tap the field to cast. Tapping the spell again cancels.
 
+### Practice a signature play
+
+Open the **Hall of Heroes** and choose **Practice**, then **Mastery**.
+The field waits for your first command. **Retry** restores the opening.
+**Basics** takes you back to the regular drill. These combinations work
+in live Conquest too. The keys below are the defaults.
+
+- [Fen](https://zillions.taborlin.co/?hero=fen) — Cast Thorn Rain (**Q**) on
+  the rival, Windstep (**E**) away, then aim Hawkeye (**R**) and stand
+  still for two seconds. Wound the target inside your rain to regain
+  Windstep. A dodge or a shield that absorbs the whole hit denies the reset.
+- [Pell](https://zillions.taborlin.co/?hero=pell) — Rush beside your partner
+  with Bastion (**W**). Bring them into Iron Circle (**R**) during the
+  three seconds of armor to add 35 to the shield. Stronger shields stay.
+- [Vesper](https://zillions.taborlin.co/?hero=vesper) — Line up a wounded
+  teammate and an enemy. Mend one and damage the other with a single
+  Silk Stream (**W**) to spin two threads, up to three. Spend them on
+  Moon Stitch (**Q**) for more healing at a lower mana cost.
+
 ### Timing and movement
 
 - While your hero is down, choose a post or **Siege** to march there on
@@ -75,7 +94,11 @@ tap to aim and tap the field to cast. Tapping the spell again cancels.
   winding up. When it turns green, the attack has been released and you
   can move. Stay still during a violet channel.
 - **Shift** + right-click adds up to eight more orders. **S** stops.
-  **V** dodges. At level four, **R** unlocks your strongest spell.
+  **V** or **Dodge** rolls toward a move order or along your current
+  heading. Only the start of the roll protects you. The button shows the
+  3.2-second recharge. A visible rival aiming Hawkeye at you gives a
+  countdown. Dodge on the gold cue, or interrupt the cast earlier.
+  At level four, **R** unlocks your strongest spell.
 - An amber path and ring mean your hero can walk up to 3.5 tiles to cast
   on the chosen enemy or patch of ground. **Esc** cancels the walk.
   Mana and cooldown start when you cast. A chosen patch stays put even

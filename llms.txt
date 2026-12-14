@@ -35,9 +35,10 @@ Default branch: main
 - Play Conquest opens Briarford (1000008). src/conquest.js owns the posts and squads. src/briarford.js owns fantasy names, portrait selection, roles and peer ordering. src/briarford-art.js renders the field. src/conquest-hud.js and src/conquest-deck.js own the battle controls.
 - src/outposts.js owns construction and Spring pulses. src/conquest-tactics.js and src/lane-computer.js decide field orders. src/conquest-recap.js and src/post-history.js hold presentation data only.
 - src/hero-hall.js, src/hero-stories.js, src/hero-stage.js and src/hero-practice.js provide the twenty hero previews and guided practice. src/solo-teams.js owns solo presets. src/conquest-kits.js adapts shared hero keys for Briarford only. Preserve saved keys and legacy names.
+- src/field-mastery.js resolves Conquest spell combinations. src/mastery-hud.js and src/mastery-aim.js give feedback. src/mastery-drills.js checks the optional Hall practice challenge.
 - src/captains/ owns the articulated characters. src/field-magic.js and src/field-audio.js present combat events. src/cast-approach.js resolves short spell approaches in simulation. src/hero-route.js and src/hero-pad.js generate local input only.
 - src/scenario-journey.js orders maps. src/local-scenarios.js stores solo runs. src/conquest-career.js keeps records in this browser. World progression stays separate.
-- Iron Rain Team battle uses src/lobby-computers.js for seats and teams, src/castle-computer.js for commander decisions and src/castle-invasion.js for independent invasion patrols. Battle 64 requires matching rooms and replays.
+- Iron Rain Team battle uses src/lobby-computers.js for seats and teams, src/castle-computer.js for commander decisions and src/castle-invasion.js for independent invasion patrols. Battle 65 requires matching rooms and replays.
 - Bot match guidance lives in src/first-run.js. See src/castle-battle-alerts.js for visible threats and allied raids, and src/bot-siege-results.js for local reports and rematch eligibility.
 - The Long Siege uses src/castle-long-siege.js for combat, src/siege-doctrines.js for seeded offers and host choices, and src/siege-briefing.js for the HUD. See docs/iron-rain.md.
 - src/castle-reference.js and src/castle-reference-relief.js compose the local-only video terrain study; castle-detail-* modules own quadrant evidence and relief.
