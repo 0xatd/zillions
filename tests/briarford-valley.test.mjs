@@ -98,3 +98,29 @@ test('the river follows motion preference and releases the one shore field acros
     else delete globalThis.matchMedia;
   }
 });
+
+test('the painted field follows the three passes, blocked terrain and grass clearings',async()=>{
+  const { briarfordEarth }=await import('../src/briarford-earth.js');
+  const { dressMaterial, disposePresentationMaterial }=await import('../src/presentation.js');
+  const map=field(), material=briarfordEarth(map), high=dressMaterial(material,true);
+  const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+  high.onBeforeCompile(shader);
+  const texture=shader.uniforms.valley.value;
+  const {data,width}=texture.image;
+  assert.ok(data.byteLength<128*1024);
+  const read=(x,z,ch=0)=>data[4*(Math.floor(z*2)*width+Math.floor(x*2))+ch];
+  for(const side of [1,-1]) {
+    for(let mile=5;mile<20;mile++) {
+      const x=40+side*mile;
+      const flank=(23.5-mile)*.85;
+      for(const z of [40.5,40.5-flank,40.5+flank]) assert.ok(read(x,z)>150);
+    }
+  }
+  for(const z of [19.88,44.12,61.12]) assert.ok(read(34.84,z)<45);
+  assert.ok(read(33,33,1)>200);
+  assert.ok(read(33,49,2)>200);
+  let released=0;
+  texture.addEventListener('dispose',()=>released++);
+  disposePresentationMaterial(high);
+  assert.equal(released,1);
+});

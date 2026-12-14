@@ -13,6 +13,7 @@ import { buildRotmireLandmarks } from './rotmire-landmarks-art.js';
 import { briarfordRidge } from './briarford-ridge.js';
 import { briarfordFord } from './briarford-ford.js';
 import { briarfordWater } from './briarford-water.js';
+import { briarfordEarth } from './briarford-earth.js';
 import { buildForest, buildLandscapeEdges } from './landscape-art.js';
 import { buildGreenfallApproach } from './greenfall-approach-art.js';
 import { TILE, TILE_INFO } from './config.js';
@@ -354,7 +355,10 @@ export class GameMap extends TerrainField {
     geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     geo.computeVertexNormals();
     // Painted terrain retains biome vertex colours beneath world-space materials.
-    const mat = environmentMaterial('ground', { vertexColors: true, control: groundControl(this), size: N, study: !!this.referenceStudy, organic: this.terrainKind === 'hills' ? .12 : this.terrainKind === 'wastes' ? .24 : 1 });
+    const mat = this.theme?.conquest ? briarfordEarth(this) : environmentMaterial('ground', {
+      vertexColors: true, control: groundControl(this), size: N, study: !!this.referenceStudy,
+      organic: this.terrainKind === 'hills' ? .12 : this.terrainKind === 'wastes' ? .24 : 1,
+    });
     const terrain = new THREE.Mesh(geo, mat);
     terrain.receiveShadow = true;
     terrain.name = 'terrain';
