@@ -1,9 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { advanceHeroLocomotion, applyHeroLegPose } from '../src/hero-locomotion.js';
+import { advanceAttackPose, advanceHeroLocomotion, applyHeroLegPose } from '../src/hero-locomotion.js';
 
 const hero = (x = 0, facing = 0, moving = true) => ({ x, z: 0, facing, moving, def: { speed: 4 } });
 const dt = 1 / 60;
+
+test('changing orders lowers an unfinished draw without advancing it to release', () => {
+  const draw = Object.freeze({ attack:{ duration:.25, t:.10 } });
+  const move = Object.freeze({ attack:null, attackRecovery:0 });
+  let pose = advanceAttackPose(null,draw,dt);
+  assert.equal(pose.charge,.6);
+  assert.deepEqual(advanceAttackPose(pose,move,0),pose);
+  for (let i=1; i<=6; i++) {
+    const next = advanceAttackPose(pose,move,dt);
+    assert.ok(next.attackWeight < pose.attackWeight);
+    assert.equal(next.charge,pose.charge);
+    assert.equal(next.recovery,0);
+    pose = next;
+  }
+  assert.equal(advanceAttackPose(pose,move,dt),null);
+  const restarted = advanceAttackPose(pose,draw,dt);
+  assert.equal(restarted.attackWeight,1);
+});
+
+test('a landed strike can finish the same motion over a new order at different refresh rates', () => {
+  const carry = advanceAttackPose(null,{ attackRecovery:.20 },dt);
+  for (const fps of [30,60,120]) {
+    let pose = carry;
+    for (let i=0; i<fps/10; i++) pose = advanceAttackPose(pose,{},1/fps);
+    assert.ok(Math.abs(pose.recovery-.1/.24)<1e-9);
+    assert.equal(pose.charge,0);
+    assert.equal(advanceAttackPose(pose,{},.11),null);
+  }
+});
 
 test('confirmed distance drives alternating support and swing through intermittent simulation samples', () => {
   let state = null;

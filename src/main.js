@@ -154,7 +154,7 @@ import { highestUnlockedLevel, roomLevelEligibility } from './multiplayer-eligib
 import { adaptiveWindowTarget, consecutiveWindowCount, hasConsecutiveWindowBuffer, rememberWindow, stallRecovery } from './multiplayer-pacing.js';
 import { FrameGuard, recoverableRestore } from './runtime-guard.js';
 import { buildingArtState, unitArtState, unitPose } from './art-state.js';
-import { advanceHeroLocomotion, applyHeroLegPose } from './hero-locomotion.js';
+import { advanceAttackPose, advanceHeroLocomotion, applyHeroLegPose } from './hero-locomotion.js';
 import { applyColorPipeline, createRoomEnvironment, disposePresentationMaterial, dressObject, mirrorPresentationTwin, shadowSpanFor } from './presentation.js';
 import { HordeArt, buildShardGeometry, buildSkitterCorpseGeometry, buildMoundGeometry } from './horde-art.js';
 import { swarmY, ladderPose } from './swarm.js';
@@ -9982,6 +9982,7 @@ class App {
         rec.lastHp = u.hp;
         rec.weaveTrail = null;
       }
+      if (u.hero && (jumping || !rec.mesh.visible)) rec.attackPose = null;
       if(hiddenByWeave(g,u) || (vision && rivalInView(g,u) && !visibleInFog(vision,u.x,u.z))){rec.mesh.visible=false;continue;}
       if (u.hp < rec.lastHp && !u.dead) rec.hit = { t: 0.22, dur: 0.22 };
       const teamRing = rec.mesh.userData.teamRing;
@@ -10179,10 +10180,14 @@ class App {
             shot.t -= dt;
           }
         }
+        const settle = g.conquest && !reduced && !channel && !release && !rec.cast && !u.dead && !u.dodgeT;
+        const strikeDt = this.replay ? dt : this.paused ? 0 : dt * this.speed;
+        const swing = advanceAttackPose(settle ? rec.attackPose : null, u, strikeDt);
+        rec.attackPose = settle ? swing : null;
         captainPose({
           time: t + (u.id % 11) * .61, phase: gait?.phase, move: gait?.blend, bank: gait?.bank,
-          charge: u.attack ? clamp(1 - u.attack.t / u.attack.duration, 0, 1) : 0,
-          recovery: Math.max(release, attackPulse), sightUp: clamp((u.spells?.aimT || 0)*4, 0, 1),
+          charge: swing?.charge, recovery: Math.max(release, swing?.recovery || 0), attackWeight: swing?.attackWeight,
+          sightUp: clamp((u.spells?.aimT || 0)*4, 0, 1),
           channel: channel ? clamp(((meridian ? 1.35 : 2) - channel.delay) * 3, 0, 1) : 0,
           cast: rec.cast ? rec.cast.t / rec.cast.dur : 0,
           skill: rec.cast?.kind ?? (release && u.key==='alexander' ? 'meridian' : ''),

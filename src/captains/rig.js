@@ -165,7 +165,7 @@ export function figure(key, foe, shape = {}) {
   return rig;
 }
 
-function motion({ time = 0, phase = time * 1.78, move = 0, charge = 0, recovery = 0,
+function motion({ time = 0, phase = time * 1.78, move = 0, charge = 0, recovery = 0, attackWeight = 1,
   cast = 0, hit = 0, down = 0, skill = '', bank = 0, reduced = false, channel = 0,
   heat = 0, threads = 0, sharp = false, sightUp = 0, shroud = 0, ambush = false, soul = 0, essence = 0, brewHits = 0, fault = false, might = false, victories = 0 } = {}) {
   const motion = reduced ? .29 : 1;
@@ -177,7 +177,7 @@ function motion({ time = 0, phase = time * 1.78, move = 0, charge = 0, recovery 
   const castAge = 1 - cast;
   const spell = ease(0, .24, castAge) * ease(1, .43, castAge) * (reduced ? .46 : 1);
   const surge = Math.sin(Math.PI * ease(.18, .72, castAge)) * spell;
-  const weight = (1 - spell) * life * (reduced ? .54 : 1);
+  const weight = (1 - spell) * life * (reduced ? .54 : 1) * attackWeight;
   const draw = ease(0, .85, charge) * weight;
   const hold = ease(.06, .88, recovery) * weight;
   const loose = Math.sin(Math.PI * ease(.99, .23, recovery)) * weight;
