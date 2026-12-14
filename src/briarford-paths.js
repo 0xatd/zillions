@@ -110,6 +110,8 @@ export function briarfordPaths(map) {
         const n=1+Math.floor(random()*4);
         for(let j=0;j<n;j++) {
           const px=x+(random()-.5)*1.31,pz=z+(random()-.5)*.6;
+          // Clear the flat grass beside Crossroads for its field improvement.
+          if (Math.hypot(px-34.84,pz-44.12)<1.38) continue;
           if (random()<.18) tile(px,pz,random()*tau,.44,.35,stone,.63);
           else tuft(px,pz,.107+.166*random(),random()>.68 ? flower : 0);
         }
