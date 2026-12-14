@@ -24,8 +24,10 @@ export function coveredByBastion(hero, ally) {
   return ally !== hero && ally.hero && ally.spellBuffs?.['bastion:'+hero.id]?.t > 0;
 }
 
+export const BASTION_BONUS = 35;
+
 export function circleShield(game, hero, effect, ally) {
-  const extra = game.conquest && coveredByBastion(hero,ally) ? 35 : 0;
+  const extra = game.conquest && coveredByBastion(hero,ally) ? BASTION_BONUS : 0;
   const normal = Math.max(ally.shieldHp || 0, effect.shield);
   grantShield(game,hero,ally,effect.shield + extra);
   // Credit only shield above what an ordinary circle would have given.

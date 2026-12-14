@@ -7,6 +7,7 @@ import { fieldTeam } from '../src/briarford.js';
 import { heroAbilityEntries } from '../src/hero-abilities.js';
 import { preparePractice, refillPractice } from '../src/hero-practice.js';
 import { masteryStep, hasMastery } from '../src/mastery-drills.js';
+import { spellCounter } from '../src/spell-counters.js';
 import { masteryAim } from '../src/mastery-aim.js';
 import { setFogViewer } from '../src/fog-of-war.js';
 
@@ -108,4 +109,36 @@ test('the ribbon and landing highlight only eligible visible partners and foes',
   const p = bout('turtle');
   assert.match(masteryAim(p.g,p.hero,p.hero.def.abilities[1],p.partner,()=>true,()=>{}),/armor/);
   assert.equal(masteryAim(p.g,p.hero,p.hero.def.abilities[1],p.partner,()=>false,assert.fail),'');
+});
+
+test('timing badges follow real cooldowns, partner range and the actual thread spend', () => {
+  const counter = ({hero,g}, slot) => spellCounter(hero,{ability:hero.def.abilities[slot],slot},g);
+  const fen = bout('sniper');
+  assert.equal(counter(fen,2),null);
+  fen.cast('shrapnel',fen.target);
+  fen.advance(3);
+  assert.equal(counter(fen,2),null);
+  fen.cast('windstep',{x:31,z:fen.hero.z});
+  fen.advance(33);
+  assert.equal(counter(fen,2).mode,'Hit in rain');
+  fen.cast('assassinate',fen.target);
+  assert.equal(counter(fen,2),null);
+
+  const pell = bout('turtle');
+  pell.cast('bastion',pell.partner);
+  pell.advance(4);
+  assert.equal(counter(pell,2).mode,'+35 shield');
+  pell.partner.shieldHp = 999;
+  assert.equal(counter(pell,2),null);
+  pell.partner.shieldHp = 0;
+  pell.partner.x -= 6;
+  assert.equal(counter(pell,2),null);
+
+  const moth = bout('vesper');
+  assert.equal(counter(moth,0),null);
+  moth.cast('silk_stream',moth.post);
+  moth.advance(18);
+  assert.equal(counter(moth,0).badge,'+'+moth.hero.spells.thread*11);
+  moth.g.exec({t:'cast',p:0,slot:0,x:moth.partner.x,z:moth.partner.z});
+  assert.equal(counter(moth,0),null);
 });
