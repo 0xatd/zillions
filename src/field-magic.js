@@ -287,7 +287,8 @@ export function consumeFieldEvent(app, e, vision) {
       info.range = ability.range;
       info.halfAngle = ability.halfAngle;
     }
-    const wave = spell==='barrel_roll' || spell==='faultline' || spell==='dragon_slave' || spell==='rift_lance';
+    const wave = spell==='barrel_roll' || spell==='faultline' || spell==='dragon_slave'
+      || spell==='rift_lance' || spell==='silk_stream';
     const hand = handPoint(app,hero,p,yaw,castSocket(key,spell));
     if (wave || spell === 'shrapnel' || spell === 'thorn_seed' || spell==='trueflight' || spell==='briar_snare') {
       const fx = fieldMagic(app);
@@ -622,7 +623,8 @@ export function syncFieldMagic(app, visible) {
       const unit = game.units.find(u=>u.id===cue.recipient);
       if (!unit || unit.dead || hiddenByWeave(game,unit)) continue;
       cue.p = f.floor(unit.x,unit.z,0);
-      if (cue.type==='cast') {
+      if (cue.type==='thread' && unit.spells?.thread!=null && cue.thread!==unit.spells.thread) continue;
+      if (cue.type==='cast' || cue.type==='thread') {
         cue.yaw=unit.facing;
         cue.hand=handPoint(app,unit,cue.p,cue.yaw,'muzzle');
       }

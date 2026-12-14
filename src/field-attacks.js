@@ -11,7 +11,7 @@ import { antlerArrow, antlerDraw, jadeFlecks } from './field-hart.js';
 import { moonCut, silverDraw, spinningMoon } from './field-weave.js';
 import { brassBolt, cockBow, splitBolt } from './field-compass.js';
 import { clawCut, warmClaws } from './field-kiln.js';
-import { silkDart, silkDraw, silkImpact } from './field-silk.js';
+import { silkDart, silkDraw, silkImpact, silkWake, unspool } from './field-silk.js';
 import { liftMaul, swingMaul } from './field-bell.js';
 import { talons, readyQuill } from './field-raven.js';
 import { thornDart, blossomImpact } from './field-grove.js';
@@ -72,6 +72,7 @@ export function drawWindup(f, hero, hand, t, rigged = false, offhand = null, bla
 }
 
 export function drawRelease(f, key, p, a, t) {
+  if (key==='vesper') return unspool(f,p,a,t);
   const paint = FIELD_PAINT[key];
   const size = bow.has(key) ? .36 : .55;
   glow(f,p,size * (1.15+t),paint.main,.64*(1-t));
@@ -172,7 +173,8 @@ export function drawProjectile(f, key, from, to, q, hostile, serial, focus = fal
   const tail = Math.min(q, (f.reduced ? 1.1 : long ? 2.1 : 2.55) / Math.max(.1,length));
   const n = f.low ? 5 : 9;
   let prev = p;
-  for (let i = 1; i <= n; i++) {
+  if (key==='vesper') silkWake(f,path,q,tail,yaw,paint);
+  else for (let i = 1; i <= n; i++) {
     const t = i/n, next = path(q - tail*t);
     if (!f.visible(next.x,next.z)) break;
     const fade = 1 - t, w = width * (1.1 - .73 * t);
@@ -244,15 +246,16 @@ export function drawContact(f, cue, t) {
     return;
   }
   if (cue.thorns) deflect(f,cue,t);
-  const core = f.reduced ? .68 : .91;
+  const core = key==='vesper' ? .43 : f.reduced ? .68 : .91;
   glow(f,p,size * (.92 + .42 * t),col.main,alpha*core);
-  glint(f,p,size * (.36 + .37 * alpha),strong ? 0xffbb35 : col.light,alpha,serial * .31);
-  if (key!=='turtle') splinters(f,p,col,t,strong ? 15 : 9,size * 1.42,size*.86,serial);
+  if (key!=='vesper' || strong)
+    glint(f,p,size * (.36 + .37 * alpha),strong ? 0xffbb35 : col.light,alpha,serial * .31);
+  if (key!=='turtle' && key!=='vesper') splinters(f,p,col,t,strong ? 15 : 9,size * 1.42,size*.86,serial);
   if (key === 'sniper') rangerHit(f,cue,t,alpha);
   else if (key==='tynor') jadeFlecks(f,p,yaw,f.reduced ? .37 : t,alpha);
   else if (key==='danny') moonCut(f,p,f.reduced ? .48 : t,alpha,cue.empowered==='ambush');
   else if (key === 'alexander') splitBolt(f,cue,t,alpha);
-  else if (key === 'vesper') silkImpact(f,p,t,alpha);
+  else if (key === 'vesper') silkImpact(f,p,t,alpha,cue.from && f.visible(cue.from.x,cue.from.z) ? yaw : undefined);
   else if (key === 'tiger') starHit(f,p,t,alpha);
   else if (key === 'iska') breakIce(f,p,t,alpha);
   else if (key === 'draco') marshalHit(f,p,t,alpha);

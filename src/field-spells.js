@@ -148,7 +148,10 @@ export function drawActiveSpells(f, game, viewer, muzzle) {
         const start = e.key==='faultline' && ab.range-e.remaining<8 ? muzzle(hero,e,p) : null;
         hartField(f,p,e,ab,hostile,start);
       }
-      else if (hero.key==='vesper') silkField(f,p,e,ab,hostile);
+      else if (hero.key==='vesper') {
+        const hand=e.key==='silk_stream' && e.sx!=null && ab.range-e.remaining<7 ? muzzle(hero,e,p) : null;
+        silkField(f,p,e,ab,hostile,hand);
+      }
       else if (hero.key==='iska') frostField(f,p,e,ab,hostile);
       else if (hero.key === 'tiger') {
         const start=e.key==='rift_lance' && ab.range-e.remaining<6.3 && e.sx!=null ? muzzle(hero,e,p) : null;

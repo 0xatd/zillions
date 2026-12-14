@@ -49,17 +49,18 @@ function moonChord(bass,lower,upper,final=false) {
 }
 
 export function silkRelease(s) {
-  filament(s,0,.316,.119,739);
-  flutter(s,.016,.047);
-  s.tone(.027,.217,.081,342,378,.037);
+  filament(s,0,.271,.119,739);
+  s.bell(.024,.142,.036,1479,1.5);
+  flutter(s,.012,.042);
+  s.tone(.017,.196,.084,342,378,.025);
   s.air(.01,.235,.035,1264,4537,.084,2.59);
 }
 
 export function silkContact(s) {
-  s.thud(.003,.167,.104,138);
+  s.thud(.002,.169,.114,138);
   s.air(.009,.216,.061,3216,577,.009,1.94);
-  filament(s,.016,.349,.093,553);
-  s.ring(.041,.259,.049,1107,3.4,.017);
+  filament(s,.012,.291,.093,553);
+  s.ring(.036,.228,.049,1107,3.4,.017);
 }
 
 export const silkScore = {

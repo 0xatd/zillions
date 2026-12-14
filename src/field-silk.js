@@ -2,12 +2,13 @@
 // threads sew a wound, carry a spindle and trace the wings of Moonwake.
 import { FIELD_PAINT } from './field-combat-art.js';
 import {
-  TAU, clamp01, glint, glow, groundOffset, lift, offset, out,
+  TAU, between, clamp01, glint, glow, groundOffset, lift, offset, out,
   ribbon, shard, streak, variation,
 } from './field-strokes.js';
 
 const moon = FIELD_PAINT.vesper;
 const pearl = { shade:0x754397, main:0xffc0eb, light:0xffffdb };
+const danger = { ...pearl, main:0xff5a51 };
 const spun = { shade:0x371667, main:0xa66cf3, light:0xffdbfc };
 const gold = { shade:0xaa5b41, main:0xffb977, light:0xfff8db };
 const mint = { shade:0x2b7a80, main:0x71dfbf, light:0xeaffda };
@@ -70,7 +71,7 @@ function moth(f,p,yaw,size,fold,alpha,field=false) {
         if (f.visible(next.x,next.z) && f.visible(previous.x,previous.z)) {
           const color = panel ? spun.main : pearl.main;
           f.ink.triangle(previous,next,center,color,.84*alpha,moon.shade,.64*alpha);
-          if (full || !f.low) {
+          if (full || !f.low || (!f.crowded && size>.72)) {
             streak(f.ink,previous,next,.027*size,moon.shade,.94*alpha,.027*size);
             if (full) streak(f.ink,previous,next,.011*size,pearl.light,alpha,.011*size);
           }
@@ -83,6 +84,10 @@ function moth(f,p,yaw,size,fold,alpha,field=false) {
         previous = next;
       }
       if (full) eyespot(f,at,panel,size,alpha);
+      else if (!field && size>.71 && !panel && !f.crowded) {
+        shard(f,at(.49,.34,.07),at(.83,.49,.07),.128*size,spun,alpha);
+        glint(f,at(.65,.42,.08),.096*size,gold.light,alpha,.37);
+      }
     }
     if (full) {
       const root = at(.01,.29,.02), elbow = at(.11,.54,.028), tip = at(.23,.63,.026);
@@ -111,24 +116,68 @@ export function silkDraw(f,hand,yaw,q,alpha) {
   glint(f,hand,.31+.11*q,moon.light,alpha,.56);
 }
 
+export function unspool(f,hand,yaw,t) {
+  const q = f.reduced ? .4 : out(t), alpha=1-t;
+  for (const side of signs) {
+    const curl = u => offset(hand,yaw,q*.31-.68*u,side*(.17+.46*q)*Math.sin(u*Math.PI),
+      (.22-.52*u)*side*q);
+    ribbon(f,curl,u=>.076*Math.sin(u*Math.PI),side<0 ? spun : pearl,alpha,5);
+  }
+  glint(f,hand,.32,moon.light,alpha,.58);
+}
+
+// Two selvedges twist around a narrow team-colored strand, picking up
+// the crossings of the larger stream without obscuring the dart.
+export function silkWake(f,path,q,tail,yaw,paint) {
+  if (!tail) return;
+  const steps=f.crowded ? 5 : f.low ? 9 : 13;
+  for (const side of signs) {
+    const strand=t=>{
+      const turn=Math.PI*(t*2.18-(f.reduced ? 0 : .78*q));
+      const width=side*.26*Math.sin(Math.PI*t);
+      return offset(path(q-tail*t),yaw,0,width*Math.cos(turn),width*Math.sin(turn));
+    };
+    ribbon(f,strand,t=>.091*(1-t),side<0 ? spun : pearl,.94,steps);
+  }
+  let prev=path(q);
+  for (let i=1;i<=steps;i++) {
+    const t=i/steps, next=path(q-tail*t);
+    if (!f.visible(next.x,next.z)) break;
+    streak(f.ink,prev,next,.078*(1-(i-1)/steps),paint.trail,1-.61*t,.078*(1-t));
+    prev=next;
+  }
+}
+
 export function silkDart(f,p,yaw,q) {
   const turn = f.reduced ? 0 : Math.sin(q*TAU);
   const fold = t => {
     const x = t*2-1;
-    return offset(p,yaw,.19-.74*x*x,x*.39,x*.26*turn);
+    return offset(p,yaw,.19-.74*x*x,x*.44,x*.16*turn);
   };
   ribbon(f,fold,t=>Math.sin(Math.PI*t)*.181,pearl,1,f.low ? 8 : 14);
   shard(f,offset(p,yaw,-.64),offset(p,yaw,.36),.121,spun,1,.73);
   for (const side of signs) {
     const tip = fold(side>0 ? 1 : 0);
-    const edge = offset(tip,yaw,-.44,side*.16,turn*side*.26);
+    const edge = offset(tip,yaw,-.31,side*.12,turn*side*.1);
     streak(f.ink,tip,edge,.043,moon.light,.94);
   }
   glint(f,p,.237,moon.light,.94,.53);
 }
 
-export function silkImpact(f,p,age,alpha) {
+export function silkImpact(f,p,age,alpha,yaw) {
   const q = f.reduced ? .51 : out(age);
+  if (yaw!=null) {
+    // Pinch the strands together at the near shoulder on a basic hit.
+    const knot = offset(p,yaw,-.31,0,.15);
+    if (!f.visible(knot.x,knot.z)) return;
+    for (const side of signs) {
+      const path = u => offset(knot,0,.78*(.5-u),
+        side*(.51-.36*q)*Math.sin(TAU*u),.87*(u-.5));
+      ribbon(f,path,u=>.096*Math.sin(Math.PI*u),side<0 ? spun : pearl,alpha,f.low ? 10 : 14);
+    }
+    glint(f,knot,.28,moon.light,alpha,.41);
+    return;
+  }
   for (const side of signs) {
     const path = u => offset(p,u*2.87*side+1.74,q*.864,0,-.46+u*.96);
     ribbon(f,path,t=>.069*Math.sin(t*Math.PI),pearl,.91*alpha,6);
@@ -136,46 +185,61 @@ export function silkImpact(f,p,age,alpha) {
 }
 
 export function silverThread(f,cue,t,alpha) {
-  const base = offset(cue.p,0,.18,1.08,1.55+.67*t);
+  const base = offset(cue.p,0,.2,1.36,1.49+.62*t);
   for (let i=0;i<cue.thread;i++) {
     const spread = i-(cue.thread-1)/2;
-    const tip = offset(base,0,-.171*spread,.311*spread,.086*spread);
-    shard(f,lift(tip,-.34),lift(tip,.24),.093,gold,alpha,.64);
+    const tip = offset(base,0,-.134*spread,.359*spread,.07*spread);
+    if (!f.visible(tip.x,tip.z)) continue;
+    if (i+1===cue.thread && !f.reduced && cue.hand && f.visible(cue.hand.x,cue.hand.z)) {
+      const path=v=>between(cue.hand,tip,v,.42*Math.sin(Math.PI*v));
+      ribbon(f,path,v=>.052*Math.sin(Math.PI*v),gold,alpha,6);
+    }
+    shard(f,lift(tip,-.34),lift(tip,.24),.124,gold,alpha,.64);
     glint(f,lift(tip,.22),.148,moon.light,alpha,.47);
   }
-  glow(f,base,.63,moon.accent,.49*alpha);
+  if (f.visible(base.x,base.z)) glow(f,base,.56,moon.accent,.27*alpha);
 }
 
-function hem(f,p,e,ab,hostile) {
+function hem(f,p,e,ab,hostile,hand) {
   const yaw = Math.atan2(e.dx,e.dz);
   const r = e.radius;
   const distance = Math.max(0,ab.range-e.remaining);
   const reach = Math.min(distance,f.reduced ? 1.88 : 5.32);
   if (reach<=0) return;
   const phase = f.reduced ? .36 : distance*.73;
-  const head = lift(p,.84);
-  // Stagger both crossing points in height. At the same ground position
-  // one strand always passes above the other.
+  // The silk unspools from the cast hand as the moth flies. Keep the
+  // crossing intervals constant even in the first few steps of flight.
+  const origin = (point,d)=>hand && d<1.68 ? between(hand,point,out(d/1.68)) : point;
+  const head = origin(lift(p,.84),distance);
+  const width = clamp01(distance*.48);
+  const edgeColor = hostile ? danger : mint;
+  const steps = f.crowded ? 10 : f.low ? 16 : 21;
   for (const side of signs) {
     const path = t => {
-      const u = phase*.31-TAU*t;
-      const width = side*r*(.87-.22*t)*Math.cos(u);
-      const y = .98+.61*side*Math.sin(u);
-      return groundOffset(f,p,yaw,-reach*t,width,y);
+      const u = phase*.31-TAU*t*reach/5.32;
+      const bulge = side*width*Math.sin(t*Math.PI)**.69;
+      const across = .91*bulge*r*Math.cos(u);
+      const y = 1.03+.61*bulge*Math.sin(u);
+      return origin(groundOffset(f,p,yaw,-reach*t,across,y),distance-reach*t);
     };
-    ribbon(f,path,t=>.198*(1-t*t),side<0 ? spun : pearl,.97,f.low ? 12 : 18);
-    ribbon(f,t=>lift(path(t),.08),t=>.049*(1-t),gold,.95,f.low ? 11 : 17);
+    const taper = t=>width*Math.sin(t*Math.PI)**.59*(1-.47*t);
+    ribbon(f,path,t=>.191*taper(t),side<0 ? spun : pearl,.97,steps);
+    ribbon(f,t=>lift(path(t),.082),t=>.049*taper(t),gold,.94,steps);
     const edge = t => groundOffset(f,p,yaw,-reach*t,side*r,.26);
-    ribbon(f,edge,t=>.091*(1-t*t),hostile ? { ...pearl,main:0xff5a51 } : mint,.89,6);
-    if (!f.reduced) for (let i=1;i<=4;i++) {
+    ribbon(f,edge,t=>.063*(1-t),edgeColor,.91,5);
+    const point = edge(0), base = offset(point,yaw,-.43);
+    if (f.visible(point.x,point.z) && f.visible(base.x,base.z)) {
+      shard(f,base,point,.128,edgeColor,.96,.38);
+    }
+    if (!f.reduced && !f.crowded && distance>1.7) for (let i=1;i<=4;i++) {
       const t = i/5;
       const point = path(t);
       if (f.visible(point.x,point.z)) glint(f,point,.216,pearl.light,1-t*.82,.29);
     }
   }
   moth(f,head,yaw,Math.min(1.07,.36+distance*.33),.29+.33*Math.sin(phase),.93);
-  glow(f,head,1.13,moon.accent,.39);
-  glint(f,head,.46,moon.light,.89,.31);
+  glow(f,head,.92,moon.accent,.22*width);
+  glint(f,head,.32,moon.light,.86,.31);
 }
 
 function moonwake(f,p,e,ab) {
@@ -198,8 +262,8 @@ function moonwake(f,p,e,ab) {
   }
 }
 
-export function silkField(f,p,e,ab,hostile) {
-  if (e.kind==='wave') return hem(f,p,e,ab,hostile);
+export function silkField(f,p,e,ab,hostile,hand=null) {
+  if (e.kind==='wave') return hem(f,p,e,ab,hostile,hand);
   if (e.delay>0) {
     const q = f.reduced ? .5 : clamp01(1-e.delay/ab.delay);
     const n = e.key==='moonwake' ? 4 : 3;
@@ -217,8 +281,8 @@ export function silkField(f,p,e,ab,hostile) {
   if (e.key==='moonwake') moonwake(f,p,e,ab);
 }
 
-// A needle crosses between both margins. Each extra thread earned by a
-// basic attack places another visible stitch beside the white center seam.
+// A needle crosses between both margins. Each thread spent places another
+// visible stitch beside the white center seam.
 export function moonStitch(f,cue,t,alpha) {
   const { p,radius:r,thread=0 } = cue;
   const turn = .86;
@@ -267,6 +331,10 @@ export function moonPulse(f,cue,t,alpha) {
 
 export function spinSilk(f,cue,t,alpha) {
   const { hand,spell,yaw } = cue;
+  if (spell==='silk_stream') {
+    glint(f,hand,.37,moon.light,alpha,.57);
+    return;
+  }
   const lift = spell==='moonwake';
   for (const side of signs) {
     const path = q=>{
