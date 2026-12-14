@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import { fieldTeam, guestPlayer } from '../src/briarford.js';
+import { castleSideResult } from '../src/castle-relations.js';
 import { buildShareReplay, replayShare, withGuestRecording } from '../src/share-replay.js';
 import { applyHeroPad, readHeroPad } from '../src/hero-pad.js';
 import { Game } from '../src/game.js';
@@ -17,7 +18,7 @@ function endpoints(){
  function method(name){
   const begin=src.search(new RegExp('^  (?:async )?'+name+'\\(','m'));
   const tail=src.slice(begin+1),end=tail.search(/\n  (?:async )?[A-Za-z_]\w*\(/);
-  const deps = { Date:clock, performance:clock, NET_STEP:2, guestPlayer, withGuestRecording, guestCommand, isHeld, readHeroPad, applyHeroPad, document:{} };
+  const deps = { Date:clock, performance:clock, NET_STEP:2, guestPlayer, withGuestRecording, guestCommand, castleSideResult, isHeld, readHeroPad, applyHeroPad, document:{} };
   return new Function(...Object.keys(deps),'return ({'+src.slice(begin,begin+1+end)+'\n}).'+name)(...Object.values(deps));
  }
  const guestPackets=[],share=[],hostPackets=[];
@@ -28,6 +29,68 @@ function endpoints(){
  for(const n of ['_onGuestMsg','_shareSendCatchup','_teardownShare','_cancelGuestRestore','_leaveOnlineRoom','_handleRoomClosed','_requestMissingWindow','_canAskForSnapshot','_askForSnapshot','_finishRecovery','_recoveryId'])guest[n]=method(n);
  return {host,guest,guestPackets,hostPackets,share,tick,method};
 }
+test('a returning Conquest guest can recover the last tick after the Keep falls', async () => {
+  const {host,guest,hostPackets,tick,method} = endpoints();
+  const level = levelById(CONQUEST_ID);
+  const roster = fieldTeam(['tynor','scott'], 'normal');
+  const make = snap => new Game(new TerrainField(level.seed, level.theme, level),
+    'normal', roster, snap, level.id, 'campaign', { rngSeed: 991 });
+  const game = make();
+  game.inputLog = [];
+  const {x,z} = game.conquest.sites[1];
+  for (const p of [0,1]) game.exec({ t:'horder', p, k:'attack', x, z });
+  while (!game.over && game.steps < 10000) game.update(SIM_DT);
+  assert.equal(game.over, true);
+  const id = '22222222', from = { from:id, session:'current', t:'catchup' };
+  const lobby = { hostId:'11111111', code:'abc2345678', started:true, custom:true, expiresAt:120000,
+    seats:[{host:true,id:'11111111'}, {id}] };
+  Object.assign(host, { game, simFrame:game.steps, mpRole:'host', _customBattle:true,
+    _shareSelf:lobby.hostId, _shareCode:lobby.code, _shareLobby:lobby, _shareGuestSessions:new Map([[id,from.session]]),
+    guestCmdQueues:[[]], guestNames:['Guest'], ui:{showBanner(){}},
+  });
+  for (const name of ['_canRestoreSharePeer','_canInviteRematch','_onShareMessage','_bindSharePeer']) {
+    host[name] = method(name);
+  }
+  const peer = { ...host.peers[0], shareId:id, relay:true, open:true };
+  host.peers[0].shareId = id;
+  assert.equal(host._canRestoreSharePeer('stranger'), false);
+  host._onShareMessage({ ...from, session:'retired' });
+  lobby.closed = true;
+  host._onShareMessage(from);
+  lobby.closed = false;
+  assert.equal(hostPackets.length, 0);
+  host._bindSharePeer(peer, id);
+  assert.equal(host.peers[0], peer);
+  const lost = hostPackets.shift();
+  assert.equal(lost.frame, game.steps);
+  // Miss the packet on bind, then ask on the existing session after loading.
+  tick(2000);
+  host._onShareMessage(from);
+  host._onShareMessage(from);
+  assert.equal(hostPackets.length, 1);
+  Object.assign(guest, { _shareLobby:lobby, _customBattle:true,
+    async startGame(diff, key, mp, snap) {
+      this.loads++;
+      this.myPlayer = mp.myPlayer;
+      this.game = make(snap);
+      this.game.inputLog = mp.recording;
+    },
+  });
+  await guest._onGuestMsg(JSON.parse(JSON.stringify(hostPackets[0])));
+  await new Promise(setImmediate);
+  assert.equal(guest.myPlayer, 1);
+  assert.equal(guest.inbox.size, 0);
+  assert.deepEqual(guest.game.inputLog, game.inputLog);
+  assert.equal(guest.simFrame, game.steps);
+  assert.equal(guest.game.over, true);
+  assert.equal(guest.game.won, game.won);
+  assert.equal(guest.game.events.filter(e => e.type === (game.won ? 'victory' : 'defeat')).length, 1);
+  assert.deepEqual(buildShareReplay(guest.game), buildShareReplay(game));
+  assert.equal(replayShare(buildShareReplay(guest.game)).status, 'verified');
+  await guest._onGuestMsg(lost);
+  assert.equal(guest.loads, 1, 'a late packet cannot restart the result');
+});
+
 test('rejoining compares keys with the restored guest movement, without canceling click orders', async () => {
   const level = levelById(CONQUEST_ID);
   const binds = normalizeBinds();

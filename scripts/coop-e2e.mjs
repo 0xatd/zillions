@@ -383,7 +383,9 @@ async function collectLiveHashes(participants, probe, firstFrame, label = 'Cinde
       if (hashes.some(value => value !== hash)) throw Error(`${label} diverged at frame ${frame}: ${hashes.join(', ')}`);
       agreed.push({ frame, hash });
     }
-    if (agreed.length >= 3) {
+    // A guest restored on the last tick has no more live windows to sample.
+    // Require the complete matching reports and a verified replay instead.
+    if (agreed.length >= 3 || (verifyFinish && samples.every(state => state?.over))) {
       const states = await Promise.all(participants.map(({ page }) => page.evaluate(() => {
         const game = window.__app.game;
         return { phase: game.phase, hives: game.nests.map(nest => nest.alive), over: game.over };

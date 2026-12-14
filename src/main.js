@@ -5775,7 +5775,7 @@ class App {
     else if (message.t === 'began' && this.mpRole === 'host' && message.from) {
       this._shareNoteBegan(message.from, message.attempt);
     }
-    else if ((message.t === 'catchup' || message.t === 'snap') && this.mpRole === 'host' && message.from && this.game && this.netMode && (!this.game.over || this._snapshotHost?.resendResult)) {
+    else if ((message.t === 'catchup' || message.t === 'snap') && this.mpRole === 'host' && message.from && this.game && this.netMode) {
       const idx = this.peers.findIndex((peer) => peer.shareId === message.from);
       if (idx >= 0) this._sendGuestResync(idx, message.t === 'snap' ? message.recovery : null);
     }
@@ -6005,9 +6005,8 @@ class App {
     const ice = this.lobby?.iceServers?.length ? this.lobby.iceServers : await (this._shareIcePromise || loadShareIceServers());
     if (generation !== this._shareGeneration || this._shareGuestSessions?.get(message.from) !== message.session) return;
     this._sharePendingJoins.delete(message.from);
-    const liveMatch = !!(this._shareLobby?.started && this.netMode && this.game && !this.game.over);
     if (!this._shareLobby?.seats.some(s => s.id === message.from)) return;
-    if (this._shareLobby.started && !liveMatch) return;
+    if (this._shareLobby.started && !this._canRestoreSharePeer(message.from)) return;
     if (this._shareLobby.seats.find((seat) => seat.id === message.from)?.transport === 'relay') return;
     const peer = new NetSession(ice);
     peer.shareId = message.from;
@@ -6044,7 +6043,7 @@ class App {
     try {
       const sdp = await peer.hostTrickle();
       if (!current()) return;
-      if (this._shareLobby?.started && !(this.netMode && this.game && !this.game.over)) return;
+      if (this._shareLobby?.started && !this._canRestoreSharePeer(message.from)) return;
       this._sharePublish({ t: 'offer', to: message.from, sdp });
       this._shareOfferAt ??= new Map();
       this._shareOfferAt.set(message.from, Date.now());
@@ -6062,11 +6061,21 @@ class App {
     }
   }
 
+  _canRestoreSharePeer(id) {
+    if (!this.netMode || !this.game) return false;
+    if (!this.game.over) return true;
+    // The Keep can fall during a reload. While the host is on the report,
+    // let the same commander recover that frame through the existing invite.
+    return !!(this.game.conquest && !this._snapshotHost && this.mpRole === 'host'
+      && this._canInviteRematch() && this._shareLobby.seats.some(s => !s.host && s.id === id)
+      && this.peers.some(peer => peer.shareId === id));
+  }
+
   _bindSharePeer(peer, id) {
     if (this.peers.includes(peer)) return;
     if (this._shareBeginNeed && !this._shareBeginFinished) this._cancelShareBegin();
     if (this._shareLobby?.started || this.netMode) {
-      if (!this.game || this.game.over) {
+      if (!this._canRestoreSharePeer(id)) {
         this._shareHands?.delete(id);
         try { peer.destroy(); } catch { /* ignore */ }
         return;
@@ -6090,7 +6099,7 @@ class App {
         t: 'resync', snap: this.game.snapshot(), you: this._guestPlayer(idx), frame: this.simFrame, match: this._sharedMatchFields(),
         ...(this._snapshotHost ? { authority: this._snapshotHost.attach(idx) } : {}),
       }, this.game, peer));
-      this.ui.showBanner(`${this.guestNames[idx] || 'A friend'} reconnected.`, '', 2500);
+      if (!this.game.over) this.ui.showBanner(`${this.guestNames[idx] || 'A friend'} reconnected.`, '', 2500);
       return;
     }
     const previous = this.peers.findIndex((entry) => entry.shareId === id && entry !== peer);
@@ -6421,6 +6430,7 @@ class App {
       this.ui.showBanner('Watching live — camera controls work, battle controls are read-only.', '', 5000);
     }
     else if (m.t === 'resync') {
+      if (this.game?.conquest && this.game.over) return;
       if (m.authority && (!this._shareLobby?.custom || !snapshotsEnabled())) return;
       if (this._snapshotGuest && (!m.authority || m.frame < this.simFrame)) return;
       // Mid-game rejoin: the host froze one sim tick into a snapshot; rebuild
@@ -6478,6 +6488,17 @@ class App {
           this._shareLostAt = 0;
           clearTimeout(this._reconnectT);
           this.ui.setWaiting(false);
+          // Saves omit the end event. Reconstruct it from the surviving
+          // sides without simulating a tick past the host's final frame.
+          // The recording uses seat zero, the report uses the local seat.
+          if (this._shareLobby?.custom && this.game?.conquest && !m.authority) {
+            const result = castleSideResult(this.game.castleRelations);
+            if (result) {
+              buf.clear();
+              this.game._gameOver(result.winners.includes(0));
+              return;
+            }
+          }
           if (m.awaitStart && this.net?.open) this.net.send({ t: 'startReady' });
           this.ui.showFieldBanner(rejoining ? 'Reconnected to the battle.' : 'Battlefield synced.', '', 3500);
         })
@@ -6554,7 +6575,7 @@ class App {
     const peer = this.peers[idx];
     if (!peer || !this.game || !this.netMode) return;
     const now = Date.now();
-    if (this.game.over) {
+    if (this.game.over && this._snapshotHost) {
       // Only a connected snapshot guest can need a final frame after
       // the automatic retries. Both recovery routes share the rate limit.
       if (!this._snapshotHost?.resendResult || now - (peer._resyncAt || 0) < 1000) return;
@@ -6562,6 +6583,7 @@ class App {
       this._snapshotHost.resendResult(idx);
       return;
     }
+    if (this.game.over && !this._canRestoreSharePeer(peer.shareId)) return;
     // Legacy/unsolicited reloads keep their old behavior. A tagged request
     // can be retransmitted after loss, but not on every redundant window.
     recovery = typeof recovery === 'string' && /^[0-9a-f-]{36}$/i.test(recovery) ? recovery : undefined;
