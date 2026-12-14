@@ -42,6 +42,22 @@ export function protectSight(mesh) {
   return mesh;
 }
 
+// The south standard hangs directly across the way onto the bridge.
+// Project the hero's torso onto the cloth's plane, following both camera
+// pitch and the lowering of the banner during a capture. The pole, ring
+// and ownership colours remain visible even at the closest crossing.
+function clothOpacity(origin,cloth,camera,point) {
+  if(!point || camera.z<=point.z) return 1;
+  const ahead=origin.z+cloth.z-point.z;
+  if(ahead<-.25 || ahead>5) return 1;
+  const k=ahead/(camera.z-point.z);
+  const x=point.x+(camera.x-point.x)*k-(origin.x+cloth.x+.98);
+  const y=point.y+1.47+(camera.y-point.y-1.47)*k-(origin.y+cloth.y);
+  const gap=Math.max(Math.abs(x)/1.8,Math.abs(y)/2.03);
+  const {smoothstep}=THREE.MathUtils;
+  return 1-.81*smoothstep(ahead,-.25,.39)*(1-smoothstep(gap,.51,1));
+}
+
 export function syncStructureSight(app) {
   if(!app.buildingMeshes) return;
   const hero=app.game.heroes?.[app.myPlayer];
@@ -50,6 +66,9 @@ export function syncStructureSight(app) {
   const model=hero && app.unitMeshes.get(hero.id)?.mesh;
   const point=model?.visible && !hero.dead && !app.game.over &&
     app.mpRole!=='spectator' ? model.position : null;
+  if(app.fieldArt?.posts) for(const {group,flag} of app.fieldArt.posts) {
+    flag.mesh.material.opacity=clothOpacity(group.position,flag.mesh.position,app.camera.position,point);
+  }
   for(const {b,mesh,healthHeight} of app.buildingMeshes.values()) {
     const viewer=mesh.userData.keepViewer;
     if(!viewer) continue;

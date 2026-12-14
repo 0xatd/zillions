@@ -93,6 +93,11 @@ function makeStandard(site, map) {
     }
   }
   const flag = pennant(site.id);
+  // Only the post cloth can cross the local hero. Keep its two-sided
+  // surface in one draw as it fades on the approach.
+  flag.mesh.material.transparent = true;
+  flag.mesh.material.forceSinglePass = true;
+  flag.mesh.material.depthWrite = false;
   flag.mesh.position.set(0,3.05,z);
   const base = ring(r,.171,.086), arc = ring(r-.2,.21,.096);
   group.add(finish(), flag.mesh, base, arc);

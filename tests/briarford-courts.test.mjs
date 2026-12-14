@@ -111,3 +111,35 @@ test('weathered paths use a single seeded draw below the targeting surface', () 
     if (Math.abs(z-40.5)<1.6) assert.ok(height<.07);
   }
 });
+
+test('the South Ford cloth clears a crossing and returns when it no longer covers the local hero', async()=>{
+  const { syncStructureSight }=await import('../src/briarford-clearance.js');
+  const app=field(2);
+  syncBriarford(app,1);
+  const foot={x:41,y:app.map.groundY(41,52),z:52};
+  const hero={id:41};
+  app.game.heroes=[null,null,hero];
+  app.buildingMeshes=new Map();
+  app.unitMeshes=new Map([[hero.id,{mesh:{visible:true,position:foot}}]]);
+  app.camera={position:{x:41,y:29,z:75}};
+  const opacity=()=>{
+    syncStructureSight(app);
+    return app.fieldArt.posts.map(post=>post.flag.mesh.material.opacity);
+  };
+  const [cross,north,south]=opacity();
+  assert.equal(cross,1);
+  assert.equal(north,1);
+  assert.ok(south>.1 && south<.32);
+  assert.ok(app.fieldArt.posts[2].flag.mesh.material.forceSinglePass);
+  foot.x=38;
+  assert.equal(opacity()[2],1);
+  foot.x=41;
+  foot.z=54;
+  assert.equal(opacity()[2],1);
+  foot.z=52;
+  hero.dead=true;
+  assert.equal(opacity()[2],1);
+  hero.dead=false;
+  app.mpRole='spectator';
+  assert.equal(opacity()[2],1);
+});
