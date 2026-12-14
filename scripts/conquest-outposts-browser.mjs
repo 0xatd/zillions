@@ -148,6 +148,22 @@ try {
   const recap = page.locator('#banners .last-fight');
   assert.ok(await recap.isVisible());
   assert.match(await recap.innerText(),/Damage · last 8s/);
+  for (const [width,height] of [[390,844],[320,568],[540,720],[480,320],[568,320],[844,390]]) {
+    await page.setViewportSize({width,height});
+    assert.ok(await recap.isVisible());
+    const overlaps = await recap.evaluate(box => {
+      const rect = box.getBoundingClientRect();
+      return ['#social-toggle','#minimap-wrap'].filter(selector => {
+        const el = document.querySelector(selector);
+        const r = el.getBoundingClientRect();
+        return r.width && r.height && getComputedStyle(el).visibility === 'visible'
+          && rect.left < r.right && rect.right > r.left && rect.top < r.bottom && rect.bottom > r.top;
+      });
+    });
+    await shot('recap-'+width);
+    assert.deepEqual(overlaps, [], 'damage recap at '+width);
+  }
+  await page.setViewportSize({width:1366,height:768});
   const before = await orders();
   await post(1).click();
   assert.equal((await advance()).planned,1);
