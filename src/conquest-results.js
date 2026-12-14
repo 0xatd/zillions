@@ -20,6 +20,8 @@ export function conquestReport(game, seat) {
     name: SIDE_NAMES[team],
     captures: game.conquest.captures[team],
     reinforcements: game.conquest.reinforcements[team],
+    scouts: game.conquest.scouts?.[team] || 0,
+    restored: Math.round((game.conquest.springHealing?.[team] || 0) / 100),
     standards: game.conquest.orders?.standards[team] || 0,
     damage: Math.round(game.conquest.orders?.damage[team] || 0),
     reserves: game.conquest.orders?.reserves[team] || 0,
@@ -45,6 +47,8 @@ export function conquestReport(game, seat) {
 
 function orderReport(team) {
   const lines = [];
+  if (team.scouts) lines.push(team.scouts + (team.scouts === 1 ? ' extra scout' : ' extra scouts'));
+  if (team.restored) lines.push('Springs restored ' + team.restored + ' HP');
   if (team.standards) lines.push(team.standards + (team.standards === 1 ? ' banner wave' : ' banner waves')
     + ' dealt ' + team.damage + ' Keep damage');
   if (team.reserves) lines.push(team.reserves + (team.reserves === 1 ? ' reserve call' : ' reserve calls'));
@@ -77,7 +81,7 @@ export function conquestResultsHtml(game, seat, options, escape) {
   const { teams, watching, won, draw, headline, outcome } = conquestReport(game, seat);
   const { invite, rematch, career, seedRun } = watching ? {} : options;
   const rivals = rematch && nextRivals(game);
-  const report = fieldReport(teams, escape);
+  const report = fieldReport(teams, escape, career?.history);
   const pair = rivals && rivals.slice(2).map(entry=>escape(bannerName(HEROES[entry.k]).split(' ')[0])).join(' &amp; ');
   return `<div class="panel endpanel conquest-results ${draw ? 'draw' : watching ? 'watching' : won ? 'win' : 'lose'}">
     <p class="result-map">Briarford · 2 vs 2 · ${formatTime(game.time)}

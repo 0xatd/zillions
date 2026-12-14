@@ -123,7 +123,7 @@ try {
       const pick = !firstPost ? 2 : s.posts >= 2 ? -2 : s.next;
       // On software-rendered high settings a hero can die while screenshots
       // or upgrades are in flight. Only issue orders for a living commander.
-      if (pick != null && await post(pick).isEnabled()) {
+      if (pick != null && await post(pick).isEnabled() && await page.evaluate(()=>!__app.game.hero.dead)) {
         const box = await post(pick).boundingBox();
         if (box) await page.mouse.click(box.x + box.width/2,box.y + box.height/2);
       }
@@ -135,6 +135,25 @@ try {
   }
   await page.waitForSelector('.conquest-results h1');
   await shot('Battle-report');
+  await page.click('#b-field-report');
+  await page.click('#field-report [data-measure="map"]');
+  const chart = page.locator('#compare-map');
+  const clock = chart.locator('input');
+  await clock.press('Home');
+  assert.deepEqual(await chart.locator('.owner').allTextContents(),['Neutral','Neutral','Neutral']);
+  await clock.press('End');
+  const counts = await chart.locator('.sent').allTextContents();
+  const final = await page.evaluate(()=>__app.game.conquest.reinforcements);
+  for (const side of [0,1]) assert.equal(counts.reduce((n,v,i)=>i%2===side?n+Number(v):n,0),final[side]);
+  await shot('Map-control');
+  for (const [width,height] of [[320,568],[844,390],[568,320]]) {
+    await page.setViewportSize({width,height});
+    assert.ok(await page.locator('#field-report').evaluate(el=>el.scrollWidth<=el.clientWidth+1
+      && el.scrollHeight<=el.clientHeight+1),'map fits '+width);
+    await shot('Map-'+width);
+  }
+  await page.setViewportSize({width:1440,height:900});
+  await page.click('#report-close');
   const recording = await page.evaluate(async () => {
     const {buildShareReplay}=await import('/src/share-replay.js');
     return buildShareReplay(__app.game);

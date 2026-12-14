@@ -256,6 +256,8 @@ export function validateShareReplay(raw) {
       if (!Number.isInteger(seat) || seat < 0 || seat >= leaders.length || leaders[seat].computer)
         return fail('invalid_replay', 'log_command');
     }
+    if (cmd.t === 'outpost' && (!level.conquest || !Number.isInteger(cmd.site)
+      || cmd.site < 0 || cmd.site >= 3 || !['camp', 'spring'].includes(cmd.kind))) return fail('invalid_replay', 'log_command');
     if (cmd.t === 'doctrine' && (raw.mode !== 'campaign' || levelId !== CASTLE_FLAGSHIP_ID
       || !raw.builderOpening || raw.castleRules === 58 || !validSiegeOrder(cmd))) return fail('invalid_replay', 'log_command');
     last = step;

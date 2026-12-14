@@ -16,6 +16,61 @@ export function approachColumn(fromX, goalX) {
   return Number.isInteger(goalX) && fromX < goalX ? goalX - 1 : Math.floor(goalX);
 }
 
+// The exact flag order still identifies the post for bots, reissues and
+// the local Shift queue. Keep ordinary clicks elsewhere on the court exact.
+export const isPostCenter = (x, z) => POSTS.some(site => site.x === x && site.z === z);
+
+// Walk around a teammate, without adding speed or pushing either hero.
+// Base the turn on the actual route around a bend. Steering straight toward
+// the destination there would alternate with the detour every other step.
+function passPartner(game, hero, ally, seat, x, z) {
+  const rx = ally.x - hero.x, rz = ally.z - hero.z;
+  const gap = Math.hypot(rx, rz);
+  if (gap >= 2) return;
+  const distance = Math.hypot(x - hero.x, z - hero.z);
+  if (distance <= .9) return;
+  const direct = game.clearStride(hero, x, z);
+  const detour = !direct && game._fieldDir(hero, x, z);
+  if (!direct && !detour) return;
+  const dx = detour ? detour[0] : (x - hero.x) / distance;
+  const dz = detour ? detour[1] : (z - hero.z) / distance;
+  const ahead = rx * dx + rz * dz, across = rz * dx - rx * dz;
+  if (ahead <= 0 || ahead >= distance || Math.abs(across) >= 1.55) return;
+
+  // Prefer the nearer shoulder. Break a head-on tie symmetrically, checking
+  // which shoulder is open by a ridge. The normal route wins in a squeeze.
+  const wing = seat % 2 ? -1 : 1;
+  let side = Math.abs(across) < .04 ? (seat < 2 ? wing : -wing) : Math.sign(across);
+  if (Math.abs(across) < .7 && !game._safeTile(ally.x + side*dz, ally.z - side*dx)) side = -side;
+  const gain = Math.min(1, (2 - gap)*2, ahead*3);
+  const turn = side * gain * Math.min(1.3, (1.55 - Math.abs(across)) / Math.max(.7, ahead));
+  const step = .8 / Math.hypot(1, turn);
+  const tx = hero.x + (dx + dz*turn)*step, tz = hero.z + (dz - dx*turn)*step;
+  if (game.clearStride(hero, tx, tz)) return [tx, tz];
+}
+
+export function postApproachGoal(game, hero, x, z) {
+  if (!isPostCenter(x, z)) return;
+  const seat = game.heroes.indexOf(hero), ally = game.heroes[seat ^ 1];
+  if (ally.dead || ally.hp <= 0) return;
+  // Split only a shared destination or a crowded landing. Both spots are
+  // within the 1.5-tile hold distance and close enough for opposing melee
+  // captains to engage. Never reposition a partner already standing there.
+  let slot;
+  if (Math.hypot(hero.x - x, hero.z - z) <= 1.65) {
+    const paired = ally.orderX === x && ally.orderZ === z;
+    if ((paired && ally.moving) || Math.hypot(ally.x - x, ally.z - z) <= 2.5) {
+      const melee = !!hero.weapon?.melee;
+      const front = melee !== !!ally.weapon?.melee ? melee : seat % 2;
+      const wing = paired || ally.z === z ? (front ? 1 : -1) : Math.sign(z - ally.z);
+      x += (seat < 2 ? -1 : 1) * (front ? .125 : .625);
+      z += wing * (front ? 1.25 : 1.125);
+      if (game.clearStride(hero, x, z)) slot = [x, z];
+    }
+  }
+  return passPartner(game, hero, ally, seat, x, z) || slot;
+}
+
 // All open ground in Briarford is connected. A click in water, a cliff
 // or a building means its closest walkable tile, favouring the near side
 // on a tie. Stop scanning once even the nearest centre in the next ring

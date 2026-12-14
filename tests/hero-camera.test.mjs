@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aimPanGain, frameConquest, HeroCameraEdge } from '../src/hero-camera.js';
+import { stepAimPan, frameConquest, HeroCameraEdge } from '../src/hero-camera.js';
 
 test('aiming in a scrolling margin is distinct from a deliberate edge pan', () => {
   const edge = new HeroCameraEdge();
@@ -21,12 +21,36 @@ test('aiming in a scrolling margin is distinct from a deliberate edge pan', () =
 });
 
 test('a manual spell holds still for a short approach, then gradually follows on a long walk',()=>{
+  const aimPanGain = (...args) => stepAimPan(...args,true,1/30).gain;
   assert.equal(aimPanGain(0,0,32,1.7),0);
   assert.equal(aimPanGain(1.1,-2,32,1.7),0);
   assert.equal(aimPanGain(0,3.2,47,1.7),0);
   assert.ok(Math.abs(aimPanGain(3,-4,47,1.7)-.36)<1e-8);
   const portrait=aimPanGain(2,1,32,.45);
   assert.ok(portrait>0&&portrait<1);
+});
+
+test('a cast or cancel keeps a second click stable, then fully resumes follow at any frame rate',()=>{
+  for (const fps of [20,30,60,144]) {
+    const dt = 1/fps, k = 1 - Math.exp(-6*dt);
+    let dx = 3.2;
+    let {margin} = stepAimPan(dx,0,37,1.7,true,dt);
+    for (let frame=1; frame<=fps*2; frame++) {
+      const pan = stepAimPan(dx,0,37,1.7,false,dt,margin);
+      assert.ok(pan.margin<=margin);
+      margin = pan.margin;
+      const motion = dx * k * pan.gain;
+      assert.ok(motion>=0 && motion/dt<=5.01);
+      dx -= motion;
+      if (frame*dt<=.07) assert.ok(3.2-dx<.1);
+      if (frame*dt>=.65) assert.equal(margin,0);
+    }
+    assert.ok(dx<.001);
+  }
+  // Stepping back under the center removes all offset. No drift on
+  // the next movement command, even if the previous spell was just cast.
+  const {margin} = stepAimPan(0,0,37,1.7,false,1/60,3.2);
+  assert.equal(stepAimPan(1,0,37,1.7,false,1/60,margin).gain,1);
 });
 
 test('portrait framing clears upgrades and keeps pick rays on the projected world point after rotation',async()=>{

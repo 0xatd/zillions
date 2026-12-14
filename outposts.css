@@ -1,0 +1,116 @@
+/* A permanent slot keeps controls stationary when a post changes hands. */
+#ui.conquest-match #banners:not(.watching) { width:min(608px,98vw) }
+#ui.conquest-match #banners:not(.watching)>div {
+  grid-template-columns:.79fr 1.2fr 1.2fr 1.2fr .73fr .85fr .93fr;
+}
+#banners #outposts { --ink:#f2ce8b; border-color:#af9164 }
+#banners #outposts.available {
+  background:linear-gradient(#705229,#49341e); border-color:#ffdc86;
+  box-shadow:inset 0 0 6px #ffdc8666
+}
+#banners #outposts.available span { color:#ffefa1; font-weight:700 }
+#banners #outposts:hover { border-color:#fff1c8; filter:brightness(1.2) }
+#banners button[data-outpost=camp] b:before { content:'▲ ';color:var(--ink) }
+#banners button[data-outpost=spring] b:before { content:'✦ ';color:var(--ink) }
+
+#outpost-menu {
+  box-sizing:border-box; margin:auto; background:linear-gradient(155deg,#17393d,#0b1e2b 70%); color:#f6efd9;
+  border:1px solid #ac936a; border-radius:12px; padding:16px 20px;
+  width:min(512px,96vw); max-height:95dvh; box-shadow:0 18px 48px #020f17a6, inset 0 0 0 3px #0c1d28;
+  pointer-events:auto; overflow:auto; overscroll-behavior:contain; font-size:15px; text-align:left; line-height:1.3;
+  font-variant-numeric:tabular-nums;
+}
+#outpost-menu::backdrop { background:#030e187a }
+#outpost-menu header { display:flex; align-items:center; justify-content:space-between }
+#outpost-menu h2 { font:normal 26px/1.2 Georgia,serif; margin:0; color:#ffe3a8; letter-spacing:0; text-transform:none }
+#outpost-menu p { font-size:14px; margin:5px 0 12px; color:#d2e0dc; max-width:48ch }
+#outpost-menu .outpost-note { margin:10px 0 0; color:#f7d699 }
+#outpost-menu .plans {display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:12px}
+#outpost-menu .plans>div {display:grid; grid-template-columns:38px 1fr; align-items:center; column-gap:6px; align-content:start}
+#outpost-menu .plans span {grid-column:1/-1}
+#outpost-menu svg {width:38px; height:38px; background:#081e2e; border:1px solid #ae945e88; border-radius:50%; padding:3px; box-sizing:border-box}
+#outpost-menu section {display:grid;gap:5px}
+#outpost-menu section>div {
+  padding:6px;display:grid;grid-template-columns:1.34fr 1fr 1fr; gap:6px; align-items:center;
+  border-left:3px solid #e0c488; background:#020d1a69; border-radius:3px
+}
+#outpost-menu section>div>div {padding-left:4px}
+#outpost-menu section>div[data-state=ours] {border-left-color:#61e4c8}
+#outpost-menu section>div[data-state=enemy] {border-left-color:#f3757f}
+#outpost-menu span {display:block; color:#c3d9d6; font-size:13px}
+#outpost-menu button {
+  border:1px solid #af995d; display:grid; place-content:center; min-width:0; min-height:47px; padding:4px;
+  background:linear-gradient(#2c5252,#15383b); border-radius:5px; letter-spacing:0; color:#fff1c9; text-transform:none;
+  font:inherit; line-height:1.2; box-shadow:none; cursor:pointer
+}
+#outpost-menu button.close {min-height:34px; width:36px; font-size:21px}
+#outpost-menu button span {color:#9ef7d6}
+#outpost-menu button:disabled {background:#152530; color:#b9c6bf; border-color:#3a4b50; cursor:default; opacity:1}
+#outpost-menu button.chosen {border-color:#91855d; background:#463a23; color:#ffdf9d}
+#outpost-menu button:disabled span {color:#b4c1c1}
+#outpost-menu button:hover:enabled, #outpost-menu button:focus-visible {
+  background:#305f61; border-color:#ffdd90; outline:2px solid #ffdd90; outline-offset:1px
+}
+@media(max-width:740px),(max-height:600px) {
+  #ui.conquest-match #banners:not(.watching){width:min(524px,99vw)}
+  #banners button[data-outpost] b:before {display:none}
+}
+@media(max-width:520px),(max-height:550px) {
+  #outpost-menu {padding:10px; font-size:13px}
+  #outpost-menu section>div {gap:4px; padding:4px; grid-template-columns:1.24fr 1fr 1fr}
+  #outpost-menu button {min-height:44px; padding:2px}
+  #outpost-menu p,#outpost-menu span {font-size:12px}
+  #outpost-menu .plans {gap:7px}
+  #outpost-menu .plans>div {grid-template-columns:28px 1fr}
+  #outpost-menu svg {width:28px;height:28px}
+}
+@media(max-height:430px) and (min-width:550px) {
+  #outpost-menu {width:min(674px,96vw)}
+  #outpost-menu header {float:right}
+  #outpost-menu header h2 {font-size:18px;margin-right:10px}
+  #outpost-menu p {max-width:60%}
+  #outpost-menu .plans {clear:both; margin-bottom:6px}
+  #outpost-menu .plans>div {grid-template-columns:27px max-content 1fr}
+  #outpost-menu .plans span {grid-column:3}
+  #outpost-menu button {min-height:35px;grid-template-columns:auto auto;gap:6px;align-items:center}
+  #outpost-menu .outpost-note {max-width:none; margin-top:6px}
+}
+@media(max-width:455px) {
+  #ui.conquest-match #banners:not(.watching)>div {grid-template-columns:.79fr 1fr 1.04fr 1fr .72fr .68fr .88fr}
+  #ui.conquest-match #banners:not(.watching) button:not(#join-march) {font-size:clamp(9.5px,2.68vw,12px)}
+  #ui.conquest-match #banners:not(.watching) button b {line-height:1}
+  #ui.conquest-match #banners:not(.watching) button span {font-size:clamp(9px,2.5vw,11px)}
+}
+
+/* The recap uses the same non-interactive strip as the return plan.
+   Neither the name of an unseen attacker nor their location appears. */
+#banners .last-fight:not([hidden]) {
+  margin:6px auto 0; padding:8px 13px; width:fit-content; min-width:min(315px,92vw); max-width:95%;
+  background:linear-gradient(120deg,#0c202af5,#0b1922f0); border:1px solid #98765b;
+  border-radius:6px; color:#f9e9cc; box-sizing:border-box; line-height:1.25; font-size:13px; pointer-events:none
+}
+#banners .hit-totals {display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:4px 12px}
+#banners .last-fight [data-kind] {color:#bad3ca}
+#banners .last-fight [data-kind=Heroes] {color:#ff9c94}
+#banners .last-fight [data-kind=Troops] {color:#88dfe2}
+#banners .last-fight [data-kind=Defenses] {color:#ffc061}
+#banners .last-fight [data-kind=Guards] {color:#c2e382}
+#banners .hit-share {display:flex; gap:2px; margin:6px 0; height:4px}
+#banners .hit-share i {background:currentColor; border-radius:1px}
+#banners .last-fight p {margin:0; color:#d4e1dc}
+#ui.conquest-match:has(#waitind:not(.hidden)) #banners .last-fight {display:none}
+@media(max-height:550px),(max-width:600px) {
+  #banners .last-fight:not([hidden]) {padding:5px 8px; font-size:12px}
+  #banners .hit-totals {gap:3px 7px}
+}
+/* Leave the minimap and Friends in place while planning a return. */
+@media(max-width:530px) and (min-height:501px) {
+  #banners .last-fight:not([hidden]) {margin-top:94px}
+}
+@media(min-width:531px) and (max-width:760px), (max-width:530px) and (max-height:500px) {
+  #banners .last-fight:not([hidden]) {min-width:0; max-width:min(95%,calc(100vw - 200px))}
+}
+@media(max-height:430px) {
+  #banners .last-fight p {display:none}
+  #banners .hit-share {margin:4px 0 0}
+}

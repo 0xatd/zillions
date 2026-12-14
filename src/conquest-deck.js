@@ -66,7 +66,8 @@ export function updateConquestDeck(ui, game, seat, enabled, escape, active = tru
   if (deck.score.dialog.open && clock !== time.textContent) deck.score.refresh(game, deck.viewer, clock);
   set(time, clock);
   set(tally, [hero.heroKills, hero.heroDeaths, hero.heroAssists].join(' / '));
-  tally.setAttribute('aria-label', hero.heroKills+' kills, '+hero.heroDeaths+' deaths, '+hero.heroAssists+' assists');
+  const summary = hero.heroKills+' kills, '+hero.heroDeaths+' deaths, '+hero.heroAssists+' assists';
+  if (tally.getAttribute('aria-label') !== summary) tally.setAttribute('aria-label', summary);
   const gear = (hero.pack?.length || 0) + (hero.items?.length || 0);
   deck.hasGear = !!gear;
   set(pack, gear ? 'Gear ' + gear : 'Scores');
@@ -83,7 +84,8 @@ export function updateConquestDeck(ui, game, seat, enabled, escape, active = tru
   set(camp, offer ? action + price : working);
   const hint = 'Home camp sends ' + plot.tier + ' every 21s. Each post sends its own troops.';
   if (camp.title !== hint) camp.title = hint;
-  camp.disabled = !enabled || !active || !!hero.dead || !offer || game.goldFor(seat) < offer.cost;
+  const disabled = !enabled || !active || !!hero.dead || !offer || game.goldFor(seat) < offer.cost;
+  if (camp.disabled !== disabled) camp.disabled = disabled;
   if (offer && (camp.dataset.action !== offer.key || camp.dataset.plot !== String(plot.id))) {
     camp.dataset.action = offer.key;
     camp.dataset.plot = String(plot.id);

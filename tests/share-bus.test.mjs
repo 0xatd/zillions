@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canSocketSend, createSupabaseHub } from '../src/share-bus.js';
+import { canSocketSend, createShareRelayPeer, createSupabaseHub } from '../src/share-bus.js';
 
 test('a socket send waits until the channel is joined', () => {
   assert.equal(canSocketSend('joined', true), true);
@@ -50,3 +50,51 @@ test('seat traffic is queued until SUBSCRIBED and is never sent on a closed sock
   assert.equal(sent[0].payload.t, 'lobby');
   assert.equal(sent[0].type, 'broadcast');
 });
+
+for (const failure of ['offline', 'rejected send']) {
+  test(`Supabase reconnect after ${failure} retires a stale click but preserves direction release`, async (t) => {
+    let time = 0, status;
+    const guest = createShareRelayPeer('guest', () => time);
+    const host = createShareRelayPeer('host', () => time);
+    const received = [], packets = [];
+    const channel = {
+      on() {},
+      subscribe(callback) { status = callback; },
+      send({ payload }) {
+        if (!time) {
+          if (failure === 'rejected send') return Promise.reject(new Error('offline'));
+          return 'ok'; // Lose the first broadcast before the socket goes down.
+        }
+        packets.push(payload);
+        if (payload.t === 'link') host.deliver(payload.body);
+        return 'ok';
+      },
+    };
+    const hub = createSupabaseHub({ channel: () => channel });
+    t.after(hub.subscribe('room', () => {}));
+    guest._emit = body => hub.publish('room', { t: 'link', body });
+    host._emit = body => guest.deliver(body);
+    host.onMessage = message => received.push(message.c);
+    guest.markOpen();
+    host.markOpen();
+    status('SUBSCRIBED');
+    guest.send({ t: 'cmd', c: { t: 'horder', p: 1, k: 'attack', x: 40, z: 23.5 } });
+    if (failure === 'offline') status('CHANNEL_ERROR');
+    else await new Promise(resolve => setImmediate(resolve));
+
+    const release = { t: 'hdir', x: 0, z: 0, s: false };
+    guest.send({ t: 'cmd', c: release });
+    for (time = 150; time <= 2000; time += 150) guest.retryOrders();
+    hub.publish('room', { t: 'lobby' });
+    time = 2600;
+    status('SUBSCRIBED');
+    host.sendFast({ t: 'w' });
+    assert.deepEqual(received, [release]);
+    assert.deepEqual(packets, [
+      { t: 'lobby' },
+      { t: 'link', body: { t: 'cmd', seq: 2, prior: [null], c: release } },
+    ]);
+    host.sendFast({ t: 'w' });
+    assert.equal(guest.pendingDirection, null);
+  });
+}

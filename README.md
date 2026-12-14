@@ -8,7 +8,13 @@ Pick a hero and choose **Play Conquest**. Two heroes share each Keep.
 The computer fills empty seats. Everyone starts at level one with the same
 resources. No account or campaign progress is required.
 
-For a guided start, open **Hall of Heroes** from the title or choose the
+**Guided match** starts a solo game on Casual. The clock waits for your
+first order. Choose **Go with** your ally to march to South Ford together.
+You can also pick your own route or press **Start now**. The match counts
+toward local records and uses the usual replay rules. Your difficulty for
+**Play Conquest** stays selected.
+
+To learn a specific hero, open **Hall of Heroes** from the title or choose the
 large portrait next to the hero selector. The twenty captains are grouped
 by Frontline, Skirmish, Ranged, Magic and Support. Pick a portrait to
 read the story, see how to fight as that hero or against them, and try
@@ -26,20 +32,28 @@ rivals. **The last orchard** pairs Rowan with Corvin against Kesh and
 Vesper. Choose **Use teams**, then **Play Conquest**. If you prefer a
 ranged opening, try [Fen](https://zillions.taborlin.co/?hero=fen).
 
-1. Choose **Crossroads** to attack along the central road. Right-click a
-   visible rival to focus them. With Fen, press **Q** and choose where
+1. Choose **South Ford** and call your ally to join you for a quick first
+   capture. Choose **Crossroads** for an early fight on the central road.
+   Right-click a visible rival to focus them. With Fen, press **Q** and choose where
    Thorn Rain should land. Use **Space** to center the camera on your hero.
+   Press **J** or click your ally's portrait to check their fight. **K** shows
+   your Keep. Your view returns after 2.5 seconds, or immediately with **Space**.
 2. Clear the guards and keep a friendly hero in the circle for five seconds.
    A rival inside the circle interrupts the capture. You get three soldiers
    the instant the banner changes hands, then two every 19 seconds.
-3. Pick your next fight. South Ford is lightly guarded. North Ridge has four
+3. Choose **Outposts** or press **O**. Each captain can put a free building
+   on one secure post. A **Ranger camp** adds one scout to each new wave.
+   A **Spring** restores 3% health and mana per second to friendly heroes
+   inside the ring after three seconds without taking damage. You can move
+   or replace your building after 30 seconds. Losing the post destroys it.
+4. Pick your next fight. South Ford is lightly guarded. North Ridge has four
    guards. Stealing a post cuts the other side's supply. Choose **Call ally**
    and a post, **Defend** or **Siege** to ask for help. Repeat your ally's call
    to agree. Shift-click or hold a field post to call directly.
-4. Spend gold on **Train +1 per wave** to reinforce your personal camp's
+5. Spend gold on **Train +1 per wave** to reinforce your personal camp's
    21-second waves. Choose **Siege** to push with your troops and break the
    enemy Keep. Choose **Defend** if the other team gets there first.
-5. After training, choose **War orders**. Spend 30 gold to add a
+6. After training, choose **War orders**. Spend 30 gold to add a
    standard-bearer to a post's next wave. Keep either hero within seven
    tiles to protect troops near the banner. The effect lasts up to
    24 seconds. Kill the bearer to end it early. If the post falls or
@@ -54,6 +68,9 @@ tap to aim and tap the field to cast. Tapping the spell again cancels.
 
 ### Timing and movement
 
+- While your hero is down, choose a post or **Siege** to march there on
+  return. Choose it again, **Defend** or **Esc** to cancel. Ally calls and
+  Outposts also work while waiting to return.
 - Watch the line under your hero's health. Orange shows a basic attack
   winding up. When it turns green, the attack has been released and you
   can move. Stay still during a violet channel.
@@ -114,7 +131,10 @@ named rival pair to face a different team with the same partner. The report
 shows each side's banner damage and strongest push. **Team stats** compares
 captures, damage to rival heroes, healing for allies and shields granted to
 allies. Both partners can earn credit for the same capture. Your last five
-Conquest results and totals per hero stay in this browser.
+Conquest results and totals per hero stay in this browser. In the final
+report, choose **Team stats** and **Map** to review each post. Drag the
+time slider to see who held it and how many troops each side received.
+This timeline requires a full match history.
 
 In a shared Conquest replay, choose a spell in the playback bar to jump
 one second before its next order at half speed. Choose it again to cycle
@@ -452,6 +472,7 @@ enemy attack-moves onto that enemy and shows a red marker.
 | 1, 2, 3, 4, 5, 0 | Builder orders: Economy, Defense, Troops, Workshop, Approve area, Balanced |
 | T | Change the nearest tower target rule |
 | Z | Drop the newest field item |
+| O | Conquest outposts. Choose a Ranger camp or Spring at a held post, even during respawn. |
 | U | Conquest upgrades. Use arrows to choose, Enter to spend and Esc to close. On a controller use X, D-pad, A and B. Y opens ally calls. |
 | C | Character and equipment screen |
 | G | The Lattice |
@@ -727,7 +748,7 @@ fall back to the procedural score; local combat sound and global base alerts sta
 
 ### Timed hero attacks
 
-Hero attacks wind up before release. Moving before release cancels the swing; moving after release cancels recovery without resetting the attack cooldown. Ranged damage lands when the projectile arrives. Right-click enemies pursues a specific target; attack-move pauses for nearby enemies then resumes its destination. Stop suppresses attacks until another order; Hold attacks in range without chasing. WASD camera mode parks Stop on a free rebindable key. Squads keep autonomous combat.
+Hero attacks wind up before release. Moving before release cancels the swing; moving after release cancels recovery without resetting the attack cooldown. Ranged damage lands when the projectile arrives. Right-click enemies pursues a specific target; attack-move pauses for nearby enemies then resumes its destination. Stop suppresses attacks until another order; Hold attacks in range without chasing. WASD camera mode moves Ability II, attack-move, Stop and the second build option to free keys. Turning it off restores their previous keys unless you rebound them. Squads keep autonomous combat.
 
 ### Leader navigation
 

@@ -1,5 +1,6 @@
 import { abilityCooldown, heroAbility, heroAbilityUnlocked } from './hero-abilities.js';
 import { spellManaCost, spellTarget, spellRank, tauntTarget } from './hero-spells.js';
+import { recallBlock } from './wing-recall.js';
 import { duskFallBonus } from './captain-spells.js';
 import { unitBuffMod } from './combat-buffs.js';
 import { atHomeKeep } from './conquest.js';
@@ -36,7 +37,7 @@ function canFinish(hero, foe) {
 
 // Decide from local sight. Resolve the same targets, cooldowns and mana
 // costs as the player and submit at most one spell on this decision tick.
-export function castInLane(game, hero, difficulty, allies, nearby, order) {
+export function castInLane(game, hero, difficulty, allies, nearby, order, escape = null) {
   if (tauntTarget(game, hero)) return;
   const foe = nearby.find(u => u.hero);
   const target = difficulty === 'casual' ? nearby[0] : foe || nearby[0];
@@ -56,6 +57,16 @@ export function castInLane(game, hero, difficulty, allies, nearby, order) {
 
   const brutal = difficulty === 'brutal';
   const support = brutal || (difficulty !== 'casual' && hero.level >= 2);
+  // Decide to run before choosing a direction for a stride. A dash
+  // leaves its own feather behind. Returning to it under pursuit can
+  // otherwise undo the entire escape on the next decision.
+  if (escape && target) {
+    const feather = hero.spells?.effects.find(e => e.kind === 'feather');
+    if (support && feather && distance(feather, escape) < distance(hero, escape)
+      && !recallBlock(game, hero, heroAbility(hero.def, 1), feather) && cast(1, hero)) return;
+    const leap = hero.def.abilities.findIndex(ab => ab.spell === 'stride');
+    if ((leap === 0 || (leap > 0 && support)) && cast(leap, escape)) return;
+  }
   if (hero.key === 'vesper') {
     // A wounded partner may have escaped pursuit. Healing still works when
     // there is no visible enemy to use as an aim point.
@@ -133,6 +144,7 @@ export function castInLane(game, hero, difficulty, allies, nearby, order) {
     const anchor = hero.spells?.effects.find(e => e.kind === 'feather');
     if (support && foe && reach <= 4
         && (brutal ? canFinish(hero, foe) : foe.hp < foe.maxHp * .48) && cast(2, foe)) return;
+    if (escape) return;
     if (support && anchor && (hero.hp < hero.maxHp * .4 ||
         (!hero.spells.quillT && nearest < heroAbility(hero.def, 1).radius)) && cast(1, hero)) return;
     if (hero.hp > hero.maxHp * .3 && reach < 7.5 && cast(0, target)) return;
@@ -140,7 +152,7 @@ export function castInLane(game, hero, difficulty, allies, nearby, order) {
   } else if (hero.key === 'torren') {
     if (support && nearest <= 4 && (foe || nearby.length > 1) && cast(1, hero)) return;
     if (support && foe && reach <= 4 && !unitBuffMod(foe, 'stun') && cast(2, hero)) return;
-    if (nearest < 7) cast(0, reach < 7 ? target : close);
+    if (!escape && nearest < 7) cast(0, reach < 7 ? target : close);
   } else if (hero.key === 'kesh') {
     if (support && nearest <= 3.1 && (hero.spells?.heat >= 3 || hero.hp < hero.maxHp * .45)
         && cast(1, hero)) return;
@@ -157,7 +169,7 @@ export function castInLane(game, hero, difficulty, allies, nearby, order) {
     if (brutal && group >= 2 && cast(2, target)) return;
     cast(0, target);
   } else if (hero.key === 'sniper') {
-    if (support && nearest < 3.5 && nearest > .05) {
+    if (!escape && support && nearest < 3.5 && nearest > .05) {
       const back = -heroAbility(hero.def, 1).range / nearest;
       if (cast(1, { x:hero.x + (close.x - hero.x) * back, z:hero.z + (close.z - hero.z) * back })) return;
     }
@@ -167,10 +179,10 @@ export function castInLane(game, hero, difficulty, allies, nearby, order) {
   } else if (hero.key === 'turtle') {
     if (nearest < hero.def.ability.radius && cast(0, hero)) return;
     if (support && (foe || nearby.length > 2) && nearest < 4.8 && cast(2, hero)) return;
-    if (support && foe && reach > 2 && reach <= 6 && hero.hp > hero.maxHp * .5) cast(1, foe);
+    if (!escape && support && foe && reach > 2 && reach <= 6 && hero.hp > hero.maxHp * .5) cast(1, foe);
   } else if (hero.key === 'scott') {
     if (nearest <= hero.def.ability.radius && cast(0, hero)) return;
-    if (support && reach > 2 && reach < 7 && hero.hp > hero.maxHp * .4 && cast(1, target)) return;
+    if (!escape && support && reach > 2 && reach < 7 && hero.hp > hero.maxHp * .4 && cast(1, target)) return;
     if (support && (foe || nearby.length > 2)) cast(2, target);
   } else if (hero.key === 'john') {
     if (nearest <= hero.def.ability.radius && cast(0, hero)) return;

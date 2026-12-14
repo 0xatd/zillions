@@ -15,7 +15,8 @@
 // 62: Briarford field skills, timed Keep attacks, field orders and separate
 // army rallies and calls. Older clients lack the new command and seat rules.
 // 63: six new heroes and their active effects, charges and combat commands.
-export const BATTLE_VERSION = 63;
+// 64: Briarford outposts, pursuit and paired approaches, field AI and revival.
+export const BATTLE_VERSION = 64;
 
 // 47: crew jobs and approved ground change the Daily Siege simulation.
 // A replay from 46 does not reproduce this simulation.

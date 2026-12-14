@@ -17,6 +17,7 @@
 // --dodge rolls in response to visible incoming shots and delayed blasts.
 // --windups also reacts to aimed bolts and melee swings about to land.
 // --rotate seeks open posts away from the ally and secures all three before a raid.
+// --outpost=camp or --outpost=spring builds at the closest secure, vacant post.
 // --recover waits at a safe allied Keep until 70% health.
 // --verify checks a mid-fight JSON save and the full share replay for each row.
 // --team specifies three other captains in ally, rival, rival order.
@@ -29,6 +30,7 @@ import { fieldTeam } from '../src/briarford.js';
 import { soloLineup } from '../src/solo-teams.js';
 import { dodgeInput } from './captain-dodge.mjs';
 import { eastRoom, issuePilotOrder, scriptedHost } from './captain-seats.mjs';
+import { outpostBlock, ownOutpost } from '../src/outposts.js';
 import { atHomeKeep } from '../src/conquest.js';
 import { nextRivals } from '../src/conquest-rivals.js';
 import { castleSideResult } from '../src/castle-relations.js';
@@ -46,6 +48,8 @@ const [captain = 'sniper', difficulty = 'normal', seedArg = '1213'] = args.filte
 const option = (name, fallback) => args.find(s => s.startsWith('--' + name + '='))?.split('=')[1] ?? fallback;
 const verify = args.includes('--verify'), rivals = args.includes('--rivals'), learn = args.includes('--learn');
 const call = args.includes('--call');
+const outpost = option('outpost','');
+assert.ok(['','camp','spring'].includes(outpost),'Select --outpost=camp or --outpost=spring');
 const cadence = Number(option('cadence',learn ? 30 : 9));
 assert.ok(Number.isSafeInteger(cadence) && cadence > 0, 'Use a positive tick count for --cadence');
 const windups = args.includes('--windups');
@@ -85,6 +89,10 @@ function decide(g) {
   const home = g.hqFor(seat);
   const danger = foes.some(u => Math.hypot(u.x - home.cx, u.z - home.cz) < 13);
   const held = g.conquest.sites.filter(s => s.owner === side).sort(nearest);
+  if (outpost && !ownOutpost(g, seat)) {
+    const site = held.find(s => !outpostBlock(g, seat, s.id, outpost));
+    if (site) issue({t:'outpost',site:site.id,kind:outpost});
+  }
   const banner = held.find(s => !fieldOrderBlock(g, seat, s.id));
   if (danger && !fieldOrderBlock(g, seat, -1)) issue({ t:'fieldOrder', site:-1 });
   else if (banner) issue({ t:'fieldOrder', site:banner.id });
@@ -189,6 +197,8 @@ function match(roster) {
   const outcome = castleSideResult(g.castleRelations);
   const result = !g.over ? 'cutoff' : outcome.draw ? 'draw' : outcome.winners.includes(seat) ? 'win' : 'loss';
   console.log(JSON.stringify({ key:hero.key, roster:g.heroKeys, seat, difficulty, seed, opening, learn, cadence, call, dodge, windups, rotate, recover, rolls, evaded, result,
+    outpost, posts:g.conquest.captures, troops:g.conquest.reinforcements,
+    scouts:g.conquest.scouts, springHealing:g.conquest.springHealing?.map(n=>round(n/100)),
     time:round(g.time), levels, casts, first, missed:active.map(e => e.ability.key).filter(key => !casts[key]),
     kills:hero.heroKills, deaths:hero.heroDeaths, assists:hero.heroAssists,
     deadSeconds:round(dead * SIM_DT), belowFirstSkillCostSeconds:round(low * SIM_DT),

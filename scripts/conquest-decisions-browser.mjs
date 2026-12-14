@@ -92,6 +92,39 @@ try {
   await page.waitForFunction(()=>document.querySelector('.camp-order button').disabled);
   await page.keyboard.press('p');
   await page.waitForFunction(()=>!document.querySelector('.camp-order button').disabled);
+  // Switch from a mouse or touch screen to a pad inside each modal.
+  // Use the live HUD polling path and leave the second controller held
+  // for two polls to detect bleed-through to the post commands.
+  const pad = key => page.evaluate(key=>{
+    const hud = __app.ui.banners;
+    const buttons = Array.from({length:16},()=>({pressed:false,value:0}));
+    const device = {index:1,id:'battle',mapping:'standard',axes:[0,0,0,0],buttons};
+    Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[null,device]});
+    hud.pollPad(true);
+    if (key!=null) {
+      buttons[key]={pressed:true,value:1};
+      hud.pollPad(true);
+      hud.pollPad(true);
+      buttons[key]={pressed:false,value:0};
+      hud.pollPad(true);
+    }
+  },key);
+  await page.getByRole('button',{name:'Scores',exact:true}).click();
+  await pad(1);
+  assert.ok(await scores.isHidden(),'B should close the scoreboard');
+  await field();
+  await pad(13);
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.site),'0');
+  await pad(13);
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.site),'-1');
+  await pad(1);
+  assert.ok(await menu.isHidden(),'B must leave without purchasing');
+  assert.deepEqual(await price(),[]);
+  await field();
+  await pad(0);
+  assert.ok(await menu.isHidden(),'A should activate the selected Close button');
+  assert.deepEqual(await price(),[]);
+  await page.evaluate(()=>{delete navigator.getGamepads;});
   for(const [width,height] of [[1366,768],[860,640],[390,844],[320,568],[568,320]]) {
     await page.setViewportSize({width,height});
     await page.waitForFunction(w=>innerWidth===w,width);

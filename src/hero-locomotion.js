@@ -83,6 +83,28 @@ export function advanceHeroLocomotion(state, unit, dt, { aim = false, reduced = 
   return state;
 }
 
+// Changing orders clears the simulation's attack immediately. Let the arms
+// lower out of the last draw without advancing toward a false release. Once
+// a strike has landed, finish the actual follow-through over the new stride.
+export function advanceAttackPose(previous, unit, dt) {
+  if (unit.attack) {
+    const { t, duration } = unit.attack;
+    return { charge:clamp(1 - t / duration, 0, 1), recovery:0, attackWeight:1 };
+  }
+  if (unit.attackRecovery > 0) {
+    return { charge:0, recovery:Math.min(1,unit.attackRecovery / .24), attackWeight:1 };
+  }
+  if (previous?.recovery > 0) {
+    const recovery = previous.recovery - dt / .24;
+    return recovery > 0 ? { ...previous, recovery } : null;
+  }
+  if (previous?.charge > 0) {
+    const attackWeight = previous.attackWeight - dt / .11;
+    return attackWeight > 0 ? { ...previous, attackWeight } : null;
+  }
+  return null;
+}
+
 export function applyHeroLegPose(limbs, legs, facingSign = 1) {
   function apply(node, footPose) {
     if (!node) return;

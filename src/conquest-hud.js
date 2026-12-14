@@ -1,8 +1,14 @@
+import { openingTip } from './guided-start.js';
+import { allyCard } from './ally-card.js';
+import { createRecap } from './recap-hud.js';
+import { outpostMenu } from './outpost-menu.js';
+import { outpostName, atSpring, ownOutpost, securePost } from './outposts.js';
 import { heroAbility } from './hero-abilities.js';
 import { ESCORT_DISTANCE } from './field-orders.js';
 import { bannerName, SIDE_NAMES } from './briarford.js';
 import { CAPTURE_SECONDS, WAVE_SECONDS, atHomeKeep, keepHealWait, keepHealRate } from './conquest.js';
 import { calledPost, orderedPostRoute, readBannerPad } from './conquest-calls.js';
+import { playerPad } from './player-pad.js';
 
 // Ownership, flag timers and the two fixed Keeps are public objectives.
 // Unit positions, damage, enemy casts and orders remain subject to fog.
@@ -57,30 +63,42 @@ export function drawBanners(ctx, game, seat) {
   ctx.restore();
 }
 
+// Players can pick up a controller while reading scores or buying a
+// banner. Keep the press inside that dialog, including when a choice
+// has disappeared or become unaffordable since the last frame.
+function pollFieldDialog(dialog, pressed) {
+  if (pressed('cancel')) return dialog.close();
+  const current = document.activeElement;
+  if (pressed('accept')) {
+    if (dialog.contains(current) && current.matches('button:enabled:not([hidden])')) current.click();
+    return;
+  }
+  const direction = pressed('previous') ? -1 : pressed('next') ? 1 : 0;
+  if (!direction) return;
+  const choices = [...dialog.querySelectorAll('button:enabled:not([hidden])')];
+  const index = choices.indexOf(current);
+  const next = index < 0 ? 0 : (index + direction + choices.length) % choices.length;
+  choices[next]?.focus();
+}
+
 function mount(ui, posts) {
   const root = document.createElement('section');
   root.id = 'banners';
   root.setAttribute('aria-label', 'Conquest orders');
   const button = (name, id) => '<button type="button" data-post="' + id + '"><b>' + name + '</b><span></span></button>';
   root.innerHTML = '<div>' + button('Defend', -1) + [1, 0, 2].map(i => button(posts[i].name, i)).join('')
-    + button('Siege', -2) + '<button type="button" id="ask-ally" aria-pressed="false" title="Ask your ally for help at a post">Call ally</button></div>'
+    + button('Siege', -2) + '<button type="button" id="ask-ally" aria-pressed="false" title="Ask your ally for help at a post">Call ally</button>'
+    + '<button type="button" id="outposts" aria-haspopup="dialog"><b>Outposts</b><span></span></button></div>'
     + '<small role="status"></small><button type="button" id="join-march" hidden></button>';
   let calling = false;
   const call = root.querySelector('#ask-ally');
   const advise = root.querySelector('small');
   const join = root.querySelector('#join-march');
   const buttons = [...root.querySelectorAll('[data-post]')];
-  let down = false;
-  const refresh = () => {
-    for (const button of buttons) {
-      button.disabled = call.disabled || (!calling && down);
-    }
-  };
-  const available = (enabled, dead) => {
-    if (call.disabled === !enabled && down === !!dead) return;
-    down = !!dead;
+  const available = enabled => {
+    if (call.disabled === !enabled) return;
     call.disabled = !enabled;
-    refresh();
+    for (const button of buttons) button.disabled = !enabled;
   };
   const toggle = value => {
     if (calling === value) return;
@@ -88,7 +106,6 @@ function mount(ui, posts) {
     call.setAttribute('aria-pressed', String(value));
     call.textContent = value ? 'Cancel' : 'Call ally';
     root.classList.toggle('requesting', calling);
-    refresh();
     if (calling) {
       join.hidden = true;
       advise.hidden = false;
@@ -143,6 +160,12 @@ function mount(ui, posts) {
     cancel();
     head.click();
   };
+  const build = root.querySelector('#outposts');
+  const outposts = outpostMenu(ui,build,() => {
+    cancel();
+    closeUpgrade();
+    ui.cb.onStartCall?.();
+  });
   const navigate = direction => {
     if (upgradeFocus() && upgradeHead()?.getAttribute('aria-expanded') === 'true') {
       const choices = [...ui.root.querySelectorAll('#upgradepanel .upbtn:enabled')];
@@ -150,7 +173,7 @@ function mount(ui, posts) {
       if (choices.length) choices[i < 0 ? 0 : (i + direction + choices.length) % choices.length].focus();
       return;
     }
-    const enabled = [...buttons, call].filter(b => !b.hidden && !b.disabled);
+    const enabled = [...buttons, call, build].filter(b => !b.hidden && !b.disabled);
     if (!enabled.length) return;
     const i = enabled.indexOf(focused());
     const next = i < 0 ? (center.disabled ? enabled[0] : center)
@@ -166,13 +189,30 @@ function mount(ui, posts) {
   };
   let previous;
   const pollPad = enabled => {
-    const pad = Array.from(navigator.getGamepads?.() || []).find(Boolean);
+    const pad = playerPad();
     const prior = previous;
     previous = pad && readBannerPad(pad);
     if (!prior || !previous || !enabled || call.disabled || call.hidden
-      || document.activeElement?.matches('input, textarea, select, [contenteditable=true]')
-      || document.querySelector('dialog[open]')) return;
+      || document.activeElement?.matches('input, textarea, select, [contenteditable=true]')) return;
     const pressed = key => previous[key] && !prior[key];
+    if (outposts.menu.open) {
+      if (pressed('cancel')) outposts.dismiss();
+      else if (pressed('previous')) outposts.navigate(-1);
+      else if (pressed('next')) outposts.navigate(1);
+      else if (pressed('accept') && outposts.menu.contains(document.activeElement)) document.activeElement.click();
+      return;
+    }
+    const dialog = document.querySelector('dialog[open]');
+    if (dialog) {
+      if (dialog === ui.conquestDeck?.score.dialog || dialog === ui.conquestDeck?.field?.menu) {
+        pollFieldDialog(dialog, pressed);
+      }
+      return;
+    }
+    if (ui.guide?.waiting && !calling && !focused() && !upgradeFocus()) {
+      if (pressed('cancel')) return ui.guide.dismiss();
+      if (pressed('accept')) return ui.guide.accept();
+    }
     if (pressed('cancel')) {
       if (closeUpgrade()) return;
       cancel();
@@ -191,7 +231,7 @@ function mount(ui, posts) {
   };
   ui.root.append(root);
   return { root, buttons, call, advise, join, calling: () => calling, cancel, signal, panKey, pollPad, available,
-    closeUpgrade, toggleUpgrade };
+    closeUpgrade, toggleUpgrade, outposts, recap:createRecap(root), allyCard:allyCard(ui,root) };
 }
 
 // Aiming borrows the hint line. Alarm and call instructions take priority.
@@ -202,8 +242,8 @@ export function setBannerAim(ui, text = '') {
   row.aim = text;
   if (row.join) {
     const show = row.invite != null && row.canAim && !text;
-    row.join.hidden = !show;
-    row.advise.hidden = show;
+    if (row.join.hidden === show) row.join.hidden = !show;
+    if (row.advise.hidden !== show) row.advise.hidden = show;
   }
   const line = row.canAim && text || row.note || '';
   if (row.advise.textContent !== line) row.advise.textContent = line;
@@ -234,7 +274,12 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
   const danger = controlling && ui.conquestAlarm?.game === game && ui.conquestAlarm.until > game.time;
   if (!canOrder) cancel();
   call.hidden = !controlling;
-  available(canOrder, hero.dead);
+  available(canOrder);
+  const plan = controlling && hero.dead && ui.banners.returnPlan?.hero === hero ? ui.banners.returnPlan : null;
+  const destination = plan && (plan.id === -2 ? 'Siege' : sites[plan.id].name);
+  ui.banners.outposts?.update(game, seat, controlling, canOrder);
+  ui.banners.recap?.(hero, canOrder && !calling());
+  ui.banners.allyCard?.(game, seat, controlling, canOrder);
   root.classList.toggle('watching', !controlling);
   const group = controlling ? 'Conquest orders' : 'Conquest objectives';
   if (root.getAttribute('aria-label') !== group) root.setAttribute('aria-label', group);
@@ -251,7 +296,7 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
       if (site.contested) status = 'Contested';
       else if (site.guards) status = site.guards + (site.guards === 1 ? ' guard' : ' guards');
       else if (site.claimant != null) {
-        const taking = !controlling ? SIDE_NAMES[site.claimant] : site.claimant === team ? 'Taking' : 'Losing';
+        const taking = !controlling ? SIDE_NAMES[site.claimant] : site.claimant === team ? 'Taking' : side == null ? 'Rival' : 'Losing';
         status = taking + ' ' + Math.ceil(CAPTURE_SECONDS - site.progress) + 's';
       } else if (side == null) status = controlling ? 'Hold 5s' : 'Neutral';
       else {
@@ -263,6 +308,9 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
       action = controlling ? (calling() ? 'Call ally to ' : 'Attack-move to ') + site.name
         : site.name + (site.claimant != null ? ' · Capturing' : side != null ? ' · Next wave' : '');
       const queued = game.conquest.orders?.pending[site.id];
+      if (site.outpost) action += ' · ' + outpostName(site.outpost.kind);
+      const kind = site.outpost?.kind || '';
+      if (b.dataset.outpost !== kind) b.dataset.outpost = kind;
       b.classList.toggle('standard', !!queued);
       if (queued) action += ours ? ' · Escort your standard' : ' · Rival standard incoming';
       b.classList.toggle('ordered', controlling && hero.orderX === site.x && hero.orderZ === site.z);
@@ -275,6 +323,12 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
       const title = b.querySelector('b');
       if (title.textContent !== label) title.textContent = label;
       action = !controlling ? label + ' Keep' : ours ? 'Return to your Keep' : 'Attack their Keep. Go with your waves to survive the towers.';
+    }
+    const planned = plan?.id === id;
+    b.classList.toggle('planned', planned);
+    if (hero.dead && canOrder && !calling()) {
+      action = id === -1 ? 'Stay at your Keep on return' : (planned ? 'Cancel march to ' : 'On return march to ')
+        + (site?.name || 'the enemy Keep');
     }
     if (rally && canOrder && !calling()) {
       action = 'Rally camp troops at ' + (site?.name || (ours ? 'your Keep' : 'the enemy Keep'));
@@ -302,6 +356,10 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
   const detour = hero.heroDeaths > 0 && !marked && !ui.practiceHint
     && game.conquest.captures[team] === 0 && south.owner == null
     && !south.contested && south.claimant == null;
+  const spring = near < 6 && atSpring(game, hero, seat, nearest);
+  const buildHere = near < 6 && nearest.owner === team && securePost(nearest)
+    && !nearest.outpost && !ownOutpost(game,seat);
+  const guide = ui.guide?.game === game && !ui.guide.waiting && openingTip(game);
   const note = calling() ? 'Choose Defend, Siege or a post. Repeat an ally’s call to agree.'
     : !controlling ? 'A post sends troops every ' + WAVE_SECONDS + 's. The last Keep standing wins.'
     : !canOrder ? 'Destroy the enemy Keep to win.'
@@ -309,29 +367,35 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
     : rally ? 'Rally camp troops · Choose ground, a post or a Keep. Press Rally again to cancel.'
     : attack && !hero.dead ? 'Attack-move · Choose ground, a foe or the minimap. Esc cancels.'
     : hero.spells?.approach && !hero.dead ? 'Moving to cast ' + heroAbility(hero.def,hero.spells.approach.slot).name + ' · Esc cancels.'
+    : plan ? 'Return in ' + Math.ceil(hero.reviveT) + 's · ' + destination + ' selected. Choose again to cancel.'
     : marked && ping.ack && ping.until - game.time > 8 ? 'Agreed · ' + request
     : marked && !ping.ack && ping.player !== seat ? 'Ally call · ' + request
     : marked && ping.until - game.time > 9 ? 'Called ally · ' + request
     : hero.dead ? 'Return in ' + Math.ceil(hero.reviveT) + 's · '
-      + (detour ? 'Call your ally to South Ford.' : 'You can still call your ally.')
+      + (detour ? 'Call your ally to South Ford or choose a post to march there.' : 'Choose a post to march there on return.')
     : ui.practiceHint ? ui.practiceHint
     : ui.conquestNews?.game === game && ui.conquestNews.until > game.time ? ui.conquestNews.text
     : healing ? 'At the Keep · Recovering ' + Math.round(healing) + ' HP each second.'
     : wait > 0 ? 'At the Keep · Avoid damage for ' + Math.ceil(wait) + 's to start healing.'
     : resting && hero.spells.mana < hero.def.mana * .9 ? 'At the Keep · Recover 4% extra mana each second.'
     : escort ? escort
+    : spring && (hurt || hero.spells?.mana < hero.def.mana * .98) ? ((hero.spells?.keepHealAt || 0) > game.steps
+      ? 'Spring · Avoid damage for 3s to recover.' : 'Spring · Restoring health and mana inside the circle.')
     : hero.raidSeat != null ? 'Stay with your wave. The towers cover the Keep.'
+    : hero.hp <= hero.maxHp * .25 ? 'Low health · Choose Defend to recover at the Keep.'
     : near < 6 && nearest.contested ? 'Clear rival heroes from the circle to capture.'
     : near < 6 && nearest.guards ? 'Defeat the guards to unlock the banner.'
     : near < 6 && nearest.owner !== team ? 'Stay inside the ring for five seconds.'
-    : hero.hp < hero.maxHp * .25 ? 'Low health · Choose Defend to recover at the Keep.'
+    : guide ? guide
+    : buildHere ? 'Open Outposts to build a Ranger camp or Spring here.'
     : banners === 3 ? 'Lead your waves to the enemy Keep. Siege sends you in.'
-    : banners === 2 ? 'Hold your lead. Take the last banner for a third wave.'
+    : banners === 2 ? 'Choose Siege to push with your waves, or take the last post.'
     : !resting && hero.spells?.mana < hero.def?.mana * .1 ? 'Low mana · Return to your Keep to recharge faster.'
     : detour && !hero.orderKind && atHomeKeep(game,hero,seat) ? 'Try South Ford for your first wave.'
-    : hero.orderKind && game.time < 24 ? 'Clear the guards. Hold the circle for five seconds.'
-    : game.time < 10 ? 'Select Crossroads to send your hero into battle.'
-    : game.time < 24 ? 'South is quickest. North has more guards and rewards.'
+    : hero.orderKind && !banners && game.time < 24 ? 'Clear the guards. Hold the circle for five seconds.'
+    : !banners && game.time < 24 && south.owner == null && south.claimant == null && !south.contested
+      ? 'Choose South Ford for a quick first capture. Call your ally to join you.'
+    : !banners && game.time < 24 ? 'Choose a post. Hold the ring to raise a wave of troops.'
     : 'Each banner sends troops every ' + WAVE_SECONDS + 's. Break the enemy Keep.';
   // Offer help on the first march to a guarded post. Read only public
   // objectives and the player's own order. Aim, rally, drills, existing
@@ -346,7 +410,7 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
     const join = ui.banners.join;
     const text = 'Call ' + bannerName(ally.def).split(' ')[0] + ' to ' + march.name;
     if (join.textContent !== text) join.textContent = text;
-    join.dataset.site = String(march.id);
+    if (join.dataset.site !== String(march.id)) join.dataset.site = String(march.id);
   }
   ui.banners.note = note;
   ui.banners.canAim = canOrder && !hero.dead && !danger && !calling();

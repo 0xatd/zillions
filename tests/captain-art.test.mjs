@@ -5,7 +5,7 @@ const THREE = await import('three');
 const { briarfordUnit } = await import('../src/briarford-art.js');
 const { dressObject, disposePresentationMaterial } = await import('../src/presentation.js');
 
-const { advanceHeroLocomotion } = await import('../src/hero-locomotion.js');
+const { advanceAttackPose, advanceHeroLocomotion } = await import('../src/hero-locomotion.js');
 const { captains } = await import('../src/captains/roster.js');
 const roster = Object.keys(captains);
 const part = (actor, name) => actor.node.getObjectByName(name);
@@ -18,6 +18,33 @@ function dispose(node) {
     disposePresentationMaterial(o.material);
   });
 }
+
+test('every moving captain lowers a cancelled draw and finishes a released strike without snapping to rest', () => {
+  const distance = (a,b) => Math.hypot(...a.map((p,i) => p.distanceTo(b[i])));
+  for (const key of roster) {
+    const actor = briarfordUnit({ key, hero:true });
+    // Hold the stride and time constant to isolate the upper-body motion.
+    const sample = pose => {
+      actor.pose({ move:1, phase:.22, ...pose });
+      return ['hand_r','hand_l','socket_muzzle'].map(name => point(actor,name));
+    };
+    const ready = sample({});
+    for (const unit of [{ attack:{ duration:.25,t:.10 } }, { attackRecovery:.207 }]) {
+      let swing = advanceAttackPose(null,unit,1/30);
+      const before = sample(swing);
+      const full = distance(before,ready);
+      assert.ok(full > .20,key + ' shows the strike while running');
+      swing = advanceAttackPose(swing,{},1/30);
+      const after = sample(swing);
+      assert.ok(distance(before,after) < full * .60,key + ' moved straight to rest');
+      assert.ok(distance(before,after) > .01,key + ' froze its swing');
+      swing = advanceAttackPose(swing,{},.25);
+      assert.equal(swing,null);
+      assert.ok(distance(ready,sample(swing)) < 1e-6,key + ' kept a stale pose');
+    }
+    dispose(actor.node);
+  }
+});
 
 test('Briarford captains retain their grips, limits and moving surfaces across quality changes', () => {
   assert.deepEqual([...roster].sort(), [

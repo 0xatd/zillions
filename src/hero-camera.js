@@ -33,12 +33,14 @@ export class HeroCameraEdge {
 }
 
 // Keep the ground under a manual reticle steady as the hero finishes a
-// short move. Leave a margin on narrow phones and keep following beyond
-// that margin. Explicit camera lock and held Space always track normally.
-export function aimPanGain(dx, dz, distance, aspect) {
-  const free = Math.min(3.2, .105 * distance * Math.min(1,aspect));
+// short move. Close the gap at walking pace after the cast, so the whole
+// screen doesn't jump out from under an immediate second click. Retain
+// only the distance actually used, never a fixed delay on the next move.
+export function stepAimPan(dx, dz, distance, aspect, aiming, dt, previous = 0) {
+  const limit = Math.min(3.2, .105 * distance * Math.min(1,aspect));
   const drift = Math.hypot(dx,dz);
-  return drift > free ? (drift - free) / drift : 0;
+  const margin = Math.min(drift, limit, aiming ? limit : Math.max(0,previous - 5 * dt));
+  return { margin, gain: drift > 0 ? 1 - margin / drift : 0 };
 }
 
 // In portrait the lower deck and its upgrade prompt consume the bottom

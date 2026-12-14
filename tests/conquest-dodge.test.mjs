@@ -44,6 +44,44 @@ function shoot(g) {
   return impact;
 }
 
+test('a point-blank attack keeps the last heading for a standing dodge on both peers', () => {
+  // Position pairs observed in the same 2v2 input log on V8 and JavaScriptCore.
+  // The rival landed on the same tile as the hero, rounded to the contact grid.
+  const peers = [[39.70892507630023, 40.35668904205325], [39.70892507630024, 40.356689042053254]];
+  const facing = 1.113286819051993;
+  const games = peers.map(([x,z]) => {
+    const g = duel('axe');
+    const [h, , foe] = g.heroes;
+    Object.assign(h, { x, z, facing });
+    Object.assign(foe, { x:39.70892524719238, z:40.356689453125 });
+    return g;
+  });
+  const [a,b] = games;
+  assert.equal(stateHash(a), stateHash(b));
+  for (const g of games) {
+    assert.ok(shoot(g).damage > 0);
+    g.exec({ t:'dodge', p:0, x:0, z:0 });
+    assert.ok(g.hero.dodgeT > 0);
+  }
+  assert.equal(stateHash(a), stateHash(b));
+  assert.equal(a.hero.dodgeX, b.hero.dodgeX);
+  assert.equal(a.hero.dodgeZ, b.hero.dodgeZ);
+  assert.ok(Math.abs(a.hero.facing - facing) < 1e-12);
+  for (let i=0; i<12; i++) {
+    for (const g of games) g.update(SIM_DT);
+    assert.equal(stateHash(a), stateHash(b));
+  }
+});
+
+test('a close rival with a distinct bearing still turns the next standing dodge', () => {
+  const g = duel('axe');
+  Object.assign(g.heroes[2], { x:g.hero.x, z:g.hero.z - .01 });
+  assert.ok(shoot(g).damage > 0);
+  g.exec({ t:'dodge', p:0, x:0, z:0 });
+  assert.ok(Math.abs(g.hero.dodgeX) < 1e-12);
+  assert.equal(g.hero.dodgeZ, -1);
+});
+
 test('a dodged basic hit grants no resource, mark, slow, stagger or cleave', () => {
   for (const key of ['vesper','kesh','iska','tynor','nightshed','sniper','sven']) {
     const g = duel(key);

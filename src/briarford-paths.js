@@ -97,10 +97,10 @@ export function briarfordPaths(map) {
     }
   }
   for(const side of [-1,1]){
-    lane([40+side*5.02,40.5],[40+side*23,40.5],1,warm);
+    lane([40+side*5.02,40.5],[40+side*22.05,40.5],1,warm);
     for(const sign of [-1,1]){
       lane([40+side*20.3,40.5+3.21*sign],[40+side*5.92,40.5+sign*15.73],0,sign<0?cold:warm);
-      if(side<0) lane([40,40.5+sign*5.05],[40,40.5+sign*11.99],0,cold);
+      if(side<0 && sign<0) lane([40,40.5+sign*5.05],[40,40.5+sign*11.99],0,cold);
       // A few tangled banks, flowering in irregular groups. Leave the fork
       // open where the northern and southern approaches meet the main road.
       for(let i=0; i<16; i++) {
@@ -110,6 +110,8 @@ export function briarfordPaths(map) {
         const n=1+Math.floor(random()*4);
         for(let j=0;j<n;j++) {
           const px=x+(random()-.5)*1.31,pz=z+(random()-.5)*.6;
+          // Clear the flat grass beside Crossroads for its field improvement.
+          if (Math.hypot(px-34.84,pz-44.12)<1.38) continue;
           if (random()<.18) tile(px,pz,random()*tau,.44,.35,stone,.63);
           else tuft(px,pz,.107+.166*random(),random()>.68 ? flower : 0);
         }

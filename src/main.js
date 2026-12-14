@@ -13,18 +13,21 @@ import { relayChat } from './player-comfort.js';
 import { fieldSwing, showStride } from './field-combat-art.js';
 import { clearFieldMagic, seekFieldMagic, consumeFieldEvent, syncFieldMagic } from './field-magic.js';
 import { syncFieldZones, clearFieldZones } from './field-zones.js';
-import { preparePractice, mountPractice } from './hero-practice.js';
+import { guidedStart } from './guided-start.js';
+import { preparePractice, mountPractice, startsPractice } from './hero-practice.js';
 import { HeroRoute } from './hero-route.js';
 import { markRoute } from './route-markers.js';
 import { orderPulse, orderSigil, silhouetteDistance } from './order-feedback.js';
 import { createAimRibbon } from './aim-ribbon.js';
 import { heroStage } from './hero-stage.js';
 import { watchmen } from './briarford-watch.js';
-import { briarfordBuilding, briarfordUnit, heroTags, syncBriarford } from './briarford-art.js';
+import { compileBattlefield } from './field-warmup.js';
+import { briarfordBuilding, briarfordUnit, heroTags, markRivalTag, rivalTagAt, syncBriarford } from './briarford-art.js';
 import { acceptsUnitOrder, rallyAllowed } from './army-orders.js';
 import { nextRivals } from './conquest-rivals.js';
 import { stories as heroStories } from './hero-stories.js';
 import { battleRole, conquestZoom, fieldTeam, guestPlayer, seatConquestGuests } from './briarford.js';
+import { outpostName } from './outposts.js';
 import { setBannerAim } from './conquest-hud.js';
 import { calledPost, callGesture, HOLD_TO_CALL_MS, postAt } from './conquest-calls.js';
 import { expansionRadius } from './castle-expansions.js';
@@ -96,6 +99,7 @@ import { SnapshotHost, SnapshotGuest, SNAPSHOT_TICKS, snapshotsEnabled, selectSn
 import { guestCommand } from './multiplayer-command.js';
 import { gateSupports } from './rampart-art-plan.js';
 import { terrainOccludesHero, structuresOccludeHero, installHeroOcclusionShell } from './hero-visibility.js';
+import { syncStructureSight } from './briarford-clearance.js';
 // Rendering, input and orchestration — Thronefall-style direct hero control.
 import * as THREE from 'three';
 import { toyMat, SkyGradient, paletteShadow, paletteSkyTop } from './toy-style.js';
@@ -117,7 +121,7 @@ import { Game, runScore, isCompatibleSnapshot, clearingYardsForSave } from './ga
 import { UI } from './ui.js';
 import { CastleScoreDirector, localScoreWin } from './castle-score.js';
 import { AudioSys } from './audio.js';
-import { loadAssets, loadMarineHero, marineHeroLoaded, reloadMarineHeroes, releaseRetiredHeroTextures, loadFieldScenery, loadKitCulture, assetClone, assetPart, hasKit, kitClone, kitMaterials, kitGeometry } from './assets.js';
+import { loadAssets, loadMarineHero, marineHeroLoaded, reloadMarineHeroes, releaseRetiredHeroTextures, loadKitCulture, assetClone, assetPart, hasKit, kitClone, kitMaterials, kitGeometry } from './assets.js';
 import { allowsSeparateWeaponRecoil, applyTwoHandArms, fieldedHeroNames, marineHeroForwardZ, marineHeroHasLod, marineHeroUsesLod, materialTextures, twoHandArmCues } from './marine-hero-art.js';
 import { loadMarineKit, marineKitReady, marineForUnit, setMarineLod, MARINE_FLAGS } from './marine-assembler.js';
 import { NetSession } from './net.js';
@@ -152,7 +156,7 @@ import { highestUnlockedLevel, roomLevelEligibility } from './multiplayer-eligib
 import { adaptiveWindowTarget, consecutiveWindowCount, hasConsecutiveWindowBuffer, rememberWindow, stallRecovery } from './multiplayer-pacing.js';
 import { FrameGuard, recoverableRestore } from './runtime-guard.js';
 import { buildingArtState, unitArtState, unitPose } from './art-state.js';
-import { advanceHeroLocomotion, applyHeroLegPose } from './hero-locomotion.js';
+import { advanceAttackPose, advanceHeroLocomotion, applyHeroLegPose } from './hero-locomotion.js';
 import { applyColorPipeline, createRoomEnvironment, disposePresentationMaterial, dressObject, mirrorPresentationTwin, shadowSpanFor } from './presentation.js';
 import { HordeArt, buildShardGeometry, buildSkitterCorpseGeometry, buildMoundGeometry } from './horde-art.js';
 import { swarmY, ladderPose } from './swarm.js';
@@ -186,7 +190,7 @@ import { scenarioTargets } from './scenario-orders.js';
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey, screenShakeLevel } from './keybinds.js';
 import { applyHeroPad, padAim, readHeroPad } from './hero-pad.js';
-import { aimPanGain, frameConquest, HeroCameraEdge } from './hero-camera.js';
+import { stepAimPan, frameConquest, HeroCameraEdge } from './hero-camera.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
 import { pointerOrder, selectionOrders, unitsInBox, plotsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, SHAKE, bumpShake, stepCameraShake, armHitStop, tickHitStop, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
 import { heroKeyIntent } from './hud-commands.js';
@@ -455,6 +459,11 @@ class App {
       onSelectHero: (opts) => this._onSelectHero(opts),
       onSelectUnit: (id) => this._selectUnits([id]),
       onCommandAction: (id) => this._onCommandAction(id),
+      onOutpost: (site, kind) => {
+        if (!this.game?.conquest || this.game.over || this.replay || this.paused || this.missionIntro
+          || this._preparingBattlefield || this.mpRole === 'spectator' || !this.ui.overlayHidden()) return;
+        this.issue({ t:'outpost', p:this.myPlayer, site, kind });
+      },
       onFieldOrder: site => {
         if (!this.game?.conquest || this.game.over || this.replay || this.paused || this.missionIntro
           || this._preparingBattlefield || this.mpRole === 'spectator' || !this.ui.overlayHidden()) return;
@@ -488,14 +497,23 @@ class App {
           if (id < 0) q.x += site.x < g.map.size / 2 ? 4 : -4;
           return this._placeRally(q);
         }
-        if (!this.myHero() || this.myHero().dead) return;
+        const hero = this.myHero();
+        if (!hero) return;
+        const k = id === -1 ? 'move' : 'attack';
+        if (id === -1) q.x += side ? -4 : 4;
+        const cmd = id === -2 ? {t:'horder', p, k, ...q, rival:(1-side)*2} : {t:'horder', p, k, ...q};
+        if (hero.dead) {
+          // Stay at home by default. Plan a march locally without submitting
+          // a command for a dead hero or touching the other player's orders.
+          const hud = this.ui.banners;
+          if (hud) hud.returnPlan = id === -1 || hud.returnPlan?.id === id ? null : { id, hero, cmd };
+          return;
+        }
         this._rallyArmed = false;
         this._cancelAim();
         this._attackMoveArmed = false;
         this._restoreHeroSelection();
-        const k = id === -1 ? 'move' : 'attack';
-        if (id === -1) q.x += side ? -4 : 4;
-        this.issue(id === -2 ? {t:'horder', p, k, ...q, rival:(1-side)*2} : {t:'horder', p, k, ...q});
+        this.issue(cmd);
         this._showOrderMarker(q.x, q.z, k);
       },
       onScenarioOrder: key => {
@@ -571,6 +589,7 @@ class App {
       onFound: (index, rideToSite) => this._tryFound(index, rideToSite),
       onExpandBase: s => this.issue({ t: 'expandBase', p: this.myPlayer, s }),
       onLocateKeep: () => this._lookAtKeep(),
+      onLookAtAlly: () => this._lookAtAlly(),
       onCenterHero: () => this._centerOnHero(),
       onHeroUpgrade: (key) => this.issue({ t: 'heroUpgrade', key, p: this.myPlayer }),
       onDropFieldItem: (i, key) => this.issue({ t: 'drop', p: this.myPlayer, i, key }),
@@ -1306,6 +1325,9 @@ class App {
     if (this._loadingZoom || this._preparingBattlefield || this._startLock) return;
     for (const [id,p] of this.characterPreviews || []) {
       if (!p.canvas.isConnected) {this._disposeObject3D(p.model);this.characterPreviews.delete(id);continue;}
+      // Character cards live in the menus. Never force a layout pass on
+      // every battlefield frame just to discover they are all hidden.
+      if (this.game?.conquest && this.ui.overlayHidden()) continue;
       if (!p.canvas.getClientRects().length || !p.canvas.clientWidth || !p.canvas.clientHeight) continue;
       const w=p.canvas.clientWidth,h=p.canvas.clientHeight;
       const version=p.signature+'|'+(this._appearanceRevision||0);
@@ -1520,6 +1542,8 @@ class App {
   async startGame(difficulty, heroKey, mp = null, snap = null, localLineup = null, practice = false) {
     this._practice?.dispose();
     this._practice = null;
+    this.ui.guide?.dismiss();
+    this.ui.guide = null;
     // A delayed asset request can settle after the guest has already
     // started a newer recovery. Only the owner of the window buffer may
     // mount the battlefield or clear that attempt's loading indicator.
@@ -1555,12 +1579,8 @@ class App {
     const matchInbox = inboxForMatchStart(mp?.role, this.inbox);
     this.audio.init();
     this._loadingZoom = true;
-    if (level.conquest) {
-      this.ui.setDeploymentLoading(true, null, 'Preparing the valley');
-      await loadFieldScenery();
-      if (superseded()) return;
-      setMapKit(kitGeometry);
-    } else if (!this.assetsLoaded) {
+    // Briarford generates the entire valley locally, including the bridge.
+    if (!level.conquest && !this.assetsLoaded) {
       this.ui.setDeploymentLoading(true, null, 'Loading expedition assets');
       await this._loadArt();
       if (superseded()) return;
@@ -1637,7 +1657,7 @@ class App {
     this.ui.setDeploymentLoading(true, null, 'Preparing battlefield graphics');
     this._warmupFrame = true;
     try { this.frame(); } finally { this._warmupFrame = false; }
-    await this.renderer.compileAsync(this.scene, this.camera);
+    await compileBattlefield(this);
     // Texture/buffer upload belongs to loading too, before startReady.
     this.tacticalVisuals.setFieldLook(!!this.game?.conquest);
     this.tacticalVisuals.render();
@@ -1907,9 +1927,9 @@ class App {
     this._heroRoute = null;
     this._earlyCast = null;
     this._heroEdge = this._padCast = this._heroPad = null;
+    this._aimMargin = 0;
     this._padActive = false;
     delete this.canvas.dataset.order;
-    this._hoverRival = null;
     for (const rec of this.buildingMeshes?.values() || []) {
       this.scene.remove(rec.mesh);
       this._disposeObject3D(rec.mesh);
@@ -2018,10 +2038,7 @@ class App {
       this._clearMenuBackdrop();
       this._ensurePresentation();
       setActiveCulture(cultureKey(opened.replay.culture));
-      if (level.conquest) {
-        await loadFieldScenery();
-        setMapKit(kitGeometry);
-      } else {
+      if (!level.conquest) {
         if (!this.assetsLoaded) {
           this.ui.setDeploymentLoading(true, null, 'Loading expedition assets');
           await this._loadArt();
@@ -2849,6 +2866,7 @@ class App {
   }
 
   _lookAt(x, z) {
+    this._keepPeek = null;
     this._cameraPinned = false;
     this._recenter = false;
     // A minimap click or other manual look has to beat Follow. Holding Space
@@ -3200,6 +3218,8 @@ class App {
   }
 
   _leaveSoloMatch(destination = 'characters') {
+    this.ui.guide?.dismiss();
+    this.ui.guide = null;
     this._practice?.dispose();
     this._practice = null;
     this._soloSession = null;
@@ -3224,6 +3244,7 @@ class App {
     this._netPumpStop();
     this._clearWorldMeshes();
     this._clearNodeMarkers();
+    this._rememberCulledProps(null);
     if (this.terrain) { this.scene.remove(this.terrain); this._disposeObject3D(this.terrain); this.terrain = null; }
     if (this.fogOfWar) {
       this.scene.remove(this.fogOfWar.mesh);
@@ -3350,6 +3371,12 @@ class App {
     if (this.mpRole === 'spectator') return;
     if (this.game.conquest && cmd.p === this.myPlayer) {
       this._practice?.command(cmd);
+      if (this.ui.guide?.waiting && startsPractice(cmd)) this.ui.guide.dismiss();
+      const hud = this.ui.banners;
+      if (hud?.returnPlan && (cmd.t === 'hhalt' || cmd.t === 'horder'
+          || (!this.myHero()?.dead && (cmd.t === 'cast' || cmd.t === 'dodge' || (cmd.t === 'hdir' && (cmd.x || cmd.z)))))) {
+        hud.returnPlan = null;
+      }
       if (this._earlyCast && (['horder','hhalt','focus','dodge','cast'].includes(cmd.t)
         || (cmd.t === 'hdir' && (cmd.x || cmd.z)))) this._earlyCast = null;
       if (cmd.t === 'horder') this._heroRoute ||= new HeroRoute();
@@ -6680,6 +6707,9 @@ class App {
       return;
     }
 
+    // A relay guest can lose an order while its receive buffer is empty.
+    // Resend before waiting for a window. The host deduplicates by sequence.
+    if (this.mpRole === 'guest' && this.game.conquest) this.net?.retryOrders?.();
     let carryTicks = 3;
     // Adaptive pacing: instead of stall-and-burst, a guest drifts its sim
     // rate a few percent to hold its measured jitter target in the bank.
@@ -7565,16 +7595,23 @@ class App {
   playArcadeMap(map) {
     if (!map || this._startLock) return;
     const practice = map.practice === true;
-    if (practice && (this.game || this.mpRole || this.netMode || this.lobby?.game ||
+    const guided = map.guided === true && !practice;
+    if ((practice || guided) && (this.game || this.mpRole || this.netMode || this.lobby?.game ||
         this._shareLobby || !levelById(map.level)?.conquest))
-      return this.ui.showBanner('Leave the current room before starting practice.', 'info', 3000);
+      return this.ui.showBanner(guided ? 'Leave the room to start a guided match.' : 'Leave the current room before starting practice.', 'info', 3000);
     this._worldEncounter = null;
     this.ui._localHostSetup = false;
     this.ui._customBattle = true;
     this.ui.selectedMode = map.mode || 'campaign';
     this.ui.selectedLevel = Number(map.level) || 1;
-    const difficulty = practice ? 'casual' : this.ui.selectedDiff || 'normal';
-    return this._launchPrepared(difficulty, this.ui.selectedHero, this.ui.selectedMode, false, map.localLineup, practice);
+    const difficulty = practice || guided ? 'casual' : this.ui.selectedDiff || 'normal';
+    const launch = this._launchPrepared(difficulty, this.ui.selectedHero, this.ui.selectedMode, false, map.localLineup, practice);
+    if (!guided) return launch;
+    return launch.then(() => {
+      if (this.game?.conquest && !this.game.steps && !this.netMode && !this.replay) {
+        this.ui.guide = guidedStart(this);
+      }
+    });
   }
 
   async createCustomGame({ name, mapId, mode, mapName, difficulty, maxPlayers, visibility = 'public' } = {}) {
@@ -9322,6 +9359,9 @@ class App {
     // in the same frame as the Keep and plaza.
     let newFoundations = this.map.referenceStudy && !this._warmupFrame ? 10 : Infinity;
     for (const plot of g.plots) {
+      // Conquest towers stand until destroyed and can never be rebuilt.
+      // A foundation would draw a false tower over the rubble for its owner.
+      if (g.conquest && plot.kind === 'tower') continue;
       if (rivalInView(g,plot) || !g.firstSiegePlotVisible(plot)) {
         const hidden = this.plotMeshes.get(plot.id);
         if (hidden) hidden.group.visible = false;
@@ -9956,6 +9996,7 @@ class App {
         rec.lastHp = u.hp;
         rec.weaveTrail = null;
       }
+      if (u.hero && (jumping || !rec.mesh.visible)) rec.attackPose = null;
       if(hiddenByWeave(g,u) || (vision && rivalInView(g,u) && !visibleInFog(vision,u.x,u.z))){rec.mesh.visible=false;continue;}
       if (u.hp < rec.lastHp && !u.dead) rec.hit = { t: 0.22, dur: 0.22 };
       const teamRing = rec.mesh.userData.teamRing;
@@ -10153,10 +10194,14 @@ class App {
             shot.t -= dt;
           }
         }
+        const settle = g.conquest && !reduced && !channel && !release && !rec.cast && !u.dead && !u.dodgeT;
+        const strikeDt = this.replay ? dt : this.paused ? 0 : dt * this.speed;
+        const swing = advanceAttackPose(settle ? rec.attackPose : null, u, strikeDt);
+        rec.attackPose = settle ? swing : null;
         captainPose({
           time: t + (u.id % 11) * .61, phase: gait?.phase, move: gait?.blend, bank: gait?.bank,
-          charge: u.attack ? clamp(1 - u.attack.t / u.attack.duration, 0, 1) : 0,
-          recovery: Math.max(release, attackPulse), sightUp: clamp((u.spells?.aimT || 0)*4, 0, 1),
+          charge: swing?.charge, recovery: Math.max(release, swing?.recovery || 0), attackWeight: swing?.attackWeight,
+          sightUp: clamp((u.spells?.aimT || 0)*4, 0, 1),
           channel: channel ? clamp(((meridian ? 1.35 : 2) - channel.delay) * 3, 0, 1) : 0,
           cast: rec.cast ? rec.cast.t / rec.cast.dur : 0,
           skill: rec.cast?.kind ?? (release && u.key==='alexander' ? 'meridian' : ''),
@@ -10249,7 +10294,7 @@ class App {
           if (t >= (rec.occlusionCheckAt || 0)) {
             rec.occlusionCheckAt = t + .1;
             rec.occluded = terrainOccludesHero(this.map, this.camera.position, rec.mesh.position)
-              || structuresOccludeHero(this.buildingMeshes.values(), this.camera.position, rec.mesh.position);
+              || (!this.game.conquest && structuresOccludeHero(this.buildingMeshes.values(), this.camera.position, rec.mesh.position));
           }
           for (const shell of shells) shell.visible = !u.dead && !!rec.occluded;
         }
@@ -10598,6 +10643,7 @@ class App {
       cue(hero.x,hero.z,g.heroRange(hero),0x7edac1,.25);
     if(hero?.attack)cue(hero.x,hero.z,.65,0xffd27a,.35+.6*(1-hero.attack.t/hero.attack.duration));
     if (hero?.dead && this.pendingAbility != null) this._cancelAim();
+    let marked = null;
     if (g.conquest) {
       const p = this._pointer;
       const live = hero && !hero.dead && !g.over && !this.replay && !this.paused && this.mpRole !== 'spectator';
@@ -10612,8 +10658,8 @@ class App {
         this.canvas.getBoundingClientRect(), vision);
       if (hovered) {
         cue(hovered.x, hovered.z, hovered.hero ? 1.16 : .72, 0xff8059, .93);
-        this._hoverRival = hovered.id;
-      } else this._hoverRival = null;
+        marked = hovered;
+      }
       const mode = !world ? '' : aiming ? 'aim' : hovered || this._attackMoveArmed ? 'attack' : 'move';
       if (this.canvas.dataset.order !== mode) this.canvas.dataset.order = mode;
     }
@@ -10653,6 +10699,7 @@ class App {
             cue(approach.x, approach.z, .42, ink, .95);
           }
           if (ab.target === 'enemy') {
+            marked = point;
             cue(point.x, point.z, point.hero ? 1.18 : .78, ink, .98);
             if (ab.radius) cue(point.x, point.z, ab.radius, ink, .58);
           } else if (ab.spell === 'fan' || ab.spell === 'wave' || ab.pathStrike) {
@@ -10707,6 +10754,7 @@ class App {
       cue(target.x, target.z, target.hero ? .93 : .45, chosen ? 0xffc44c : 0xff7777, .95);
     }
     if (g.conquest) {
+      markRivalTag(this, marked);
       syncFieldZones(this, visible);
       // Intermediate seek chunks must not establish a beat for channel
       // audio. Resume at the destination with a fresh timing baseline.
@@ -10910,8 +10958,11 @@ class App {
       this.ui.showBattleSelection(enemy && visibleInFog(fogVisionSources(game), enemy.x, enemy.z) ? enemy.def.name || 'Enemy' : '');
       return;
     }
-    if (!this._selection.size) { this.ui.showBattleSelection(''); return; }
     const units = game.units.filter(unit => this._selection.has(unit.id) && !unit.dead && unit.hp > 0);
+    if (!units.length && game.conquest && heroNow?.dead) {
+      this.ui.showBattleSelection('Returning', Math.ceil(heroNow.reviveT) + 's');
+      return;
+    }
     if (units.length > 1) this.ui.showBattleSelection(`${units.length} units`, this._summarizeSelected(units, unit => unit.def.name));
     else if (game.conquest && units[0]?.hero) {
       const key = units[0].key;
@@ -11045,10 +11096,14 @@ class App {
     return new THREE.Vector3(unit.x, height + (unit.def.air ? .1 : unit.hero ? 1.3 : .9), unit.z);
   }
 
-  _unitPointerHit(unit, e, rect) {
+  _unitPointerHit(unit, e, rect, label) {
+    // A nameplate specifies the candidate, never permission to target it.
+    // Keep the same sight, cover and cast checks as a silhouette pick.
+    if (label && unit !== label) return null;
     const world = this._unitAimPoint(unit);
     const screen = world.clone().project(this.camera);
     if (screen.z < -1 || screen.z > 1) return null;
+    if (label) return { world, distance:0 };
     const dx = e.clientX - rect.left - (screen.x + 1) * rect.width / 2;
     const dy = e.clientY - rect.top - (1 - screen.y) * rect.height / 2;
     if (this.game.conquest && unit.hero) {
@@ -11073,10 +11128,11 @@ class App {
   }
 
   _spellAim(e, hero, ability, vision, rect = this.canvas.getBoundingClientRect()) {
+    const label = ability.target === 'enemy' ? rivalTagAt(this,e) : null;
     return resolveSpellAim(this.game, hero, ability, vision, {
       touch: e.pointerType === 'touch',
       stepIn: !!this.game.conquest,
-      project: unit => this._unitPointerHit(unit, e, rect),
+      project: unit => this._unitPointerHit(unit, e, rect, label),
       covered: world => this._enemyBehindCover(world),
       ground: () => this._groundUnderPointer(e, rect, { terrainOnly: true }),
     });
@@ -11116,12 +11172,13 @@ class App {
       return this._cancelAim();
     }
 
+    const label = rivalTagAt(this,e);
     let best = null, closest = 26;
     for (const [actors, enemy] of [[this.game.units, false], [this.game.zombies, true]]) for (const unit of actors) {
       if (unit.dead || unit.hp <= 0 || hiddenByWeave(this.game, unit)) continue;
       const rival = rivalInView(this.game, unit);
       if ((enemy || rival) && !visibleInFog(vision, unit.x, unit.z)) continue;
-      const hit = this._unitPointerHit(unit, e, rect);
+      const hit = this._unitPointerHit(unit, e, rect, label);
       if (!hit || hit.distance >= closest || (rival && this._enemyBehindCover(hit.world))) continue;
       closest = hit.distance;
       best = { unit, enemy: enemy || rival, world: hit.world };
@@ -11142,7 +11199,7 @@ class App {
     }, true);
     window.addEventListener('keydown', (e) => {
       queueMicrotask(() => this.pointerLock?.sync());
-      if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open], #a-join-dialog[open], #hero-hall[open], #hero-teams[open], #war-orders[open], #field-scoreboard[open], #field-report[open]')) return;
+      if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open], #a-join-dialog[open], #hero-hall[open], #hero-teams[open], #war-orders[open], #outpost-menu[open], #field-scoreboard[open], #field-report[open]')) return;
       const k = bindKey(e);
       if (!e.repeat && this._padActive) {
         this._padActive = false;
@@ -11210,6 +11267,12 @@ class App {
       if (intent === 'open-menu') { this.togglePauseMenu(); return; }
       if (this.paused) return;
       switch (act) {
+        case 'outposts':
+          if (this.game.conquest && !this.replay && this.ui.overlayHidden()) {
+            e.preventDefault();
+            this.ui.banners?.outposts?.show();
+          }
+          break;
         case 'hero_upgrade':
           if (this.game.conquest && !this.replay && this.ui.overlayHidden()) {
             e.preventDefault();
@@ -11265,6 +11328,10 @@ class App {
           e.preventDefault();
           this._onSelectHeroKey();
           break;
+        case 'camera_ally':
+          e.preventDefault();
+          this._lookAtAlly();
+          break;
         case 'camera_keep':
           e.preventDefault();
           this._lookAtKeep();
@@ -11309,6 +11376,7 @@ class App {
         case 'pause': e.preventDefault(); this.setSpeed(0); break;
         case 'menu':
           if (this._earlyCast) { this._earlyCast = null; break; }
+          if (this.ui.banners?.returnPlan) { this.ui.banners.returnPlan = null; break; }
           if (this.pendingAbility != null || this._attackMoveArmed || this._rallyArmed || this._zoneArmed) {this._cancelAim();this._attackMoveArmed=false;this._rallyArmed=false;this._zoneArmed=false;break;}
           if (this.game.conquest && this.myHero()?.spells?.approach) {
             this.issue({ t:'hhalt', p:this.myPlayer, k:'stop' });
@@ -11538,7 +11606,9 @@ class App {
     if (drag.unit) {
       this._lastBuildingClick = null;
       if (drag.enemy) {
-        if (!this._enemyBehindCover(drag.world)) {
+        if (this.game.conquest && (drag.unit.dead || drag.unit.hp <= 0 || hiddenByWeave(this.game,drag.unit)
+          || !visibleInFog(fogVisionSources(this.game),drag.unit.x,drag.unit.z))) return;
+        if (!this._enemyBehindCover(this.game.conquest ? this._unitAimPoint(drag.unit) : drag.world)) {
           this._closeBuildPanel();
           this._clearSelection();
           this.ui.inspectUnit(this.game, drag.unit, true, { touch: e.pointerType === 'touch' });
@@ -12049,6 +12119,21 @@ class App {
     if (marker) this._showOrderMarker(marker.x, marker.z, kind);
   }
 
+  _advanceReturn() {
+    const hud = this.ui.banners, { hero, cmd } = hud.returnPlan;
+    // A reconnect or seat change invalidates the old hero reference.
+    if (!this.game?.conquest || this.game.over || this.replay || this.mpRole === 'spectator'
+        || hero !== this.myHero() || cmd.p !== this.myPlayer || this._preparingBattlefield || this.missionIntro) {
+      hud.returnPlan = null;
+      return;
+    }
+    if (hero.dead || this.paused) return;
+    hud.returnPlan = null;
+    if (hero.orderKind || !this.ui.overlayHidden()) return;
+    this.issue(cmd);
+    this._showOrderMarker(cmd.x, cmd.z, cmd.k);
+  }
+
   _advanceRoute() {
     const path = this._heroRoute, game = this.game;
     if (!path) return;
@@ -12082,10 +12167,11 @@ class App {
   }
 
   _visibleOpponentAt(e, rect, vision) {
+    const label = rivalTagAt(this,e);
     const hits = [];
     const consider = unit => {
       if (unit.dead || unit.hp <= 0 || !visibleInFog(vision, unit.x, unit.z)) return;
-      const hit = this._unitPointerHit(unit, e, rect);
+      const hit = this._unitPointerHit(unit, e, rect, label);
       if (hit && hit.distance < 26) hits.push({ unit, hit });
     };
     for (const unit of this.game.zombies) consider(unit);
@@ -12845,6 +12931,7 @@ class App {
   // looks elsewhere. One path for Space, the Hero button when there is no
   // Keep, and the off-screen hero chip.
   _centerOnHero() {
+    this._keepPeek = null;
     this._heroEdge?.commit(this._pointer);
     this._cameraPinned = true;
     this._recenter = true;
@@ -12872,6 +12959,24 @@ class App {
     this.ui.setCameraLock(!!this._cameraLock);
   }
 
+  _lookAtAlly() {
+    if (!this.game?.conquest || this.game.over || this.replay || this.mpRole === 'spectator'
+        || !this.ui.overlayHidden() || this.missionIntro || this._preparingBattlefield) return;
+    const ally = this.game.heroes[this.myPlayer ^ 1];
+    if (ally && !ally.dead) this._inspectField(ally);
+  }
+
+  _inspectField(target) {
+    // A quick look never orders the hero, changes the selected units or
+    // drops Follow. Keep the original free-camera view across chained looks.
+    this._heroEdge?.commit(this._pointer);
+    this._recenter = false;
+    this._keepPeek = {
+      target, until:performance.now()+2500,
+      origin:this._keepPeek?.origin || { x:this.focus.x, z:this.focus.z },
+    };
+  }
+
   _lookAtKeep() {
     const keep = this.game?.commanderBases ? this.game.hqFor(this.myPlayer) : this.game?.buildings.find((b) => b.kind === 'hq' && b.alive);
     if (!keep) {
@@ -12880,6 +12985,7 @@ class App {
       this._centerOnHero();
       return;
     }
+    if (this.game.conquest) return this._inspectField(keep);
     this._cameraPinned = false;
     this._keepPeek = { x: keep.cx ?? keep.x, z: keep.cz ?? keep.z, until: performance.now() + 2500 };
   }
@@ -12915,6 +13021,7 @@ class App {
     }
     const heldFollow = isHeld(binds, this.keys, 'camera_center');
     if ((panX || panZ) && !heldFollow) {
+      this._keepPeek = null;
       this._cameraPinned = false;
       if (this._cameraLock) {
         this._cameraLock = false;
@@ -12923,8 +13030,23 @@ class App {
     }
     const h = this.myHero();
     const followHero = !!(this.replay?.follow || this._cameraLock || heldFollow || this._cameraPinned);
+    let visit = this._keepPeek?.target;
+    if (visit && (heldFollow || this._recenter || visit.dead || visit.alive === false
+      || this._keepPeek.until <= performance.now())) {
+      if (!followHero && !this._recenter) {
+        this.focus.x = this._keepPeek.origin.x;
+        this.focus.z = this._keepPeek.origin.z;
+      }
+      visit = this._keepPeek = null;
+    }
+    const easeAim = this.game.conquest && !visit && this._cameraPinned && !this.replay && !this._cameraLock
+      && !heldFollow && !this._recenter && !this._presentHold && h && !h.dead;
+    if (!easeAim) this._aimMargin = 0;
     if (this.replay?.follow === false) {
       this._panReplayCamera(dt);
+    } else if (visit) {
+      this.focus.x = visit.cx ?? visit.x;
+      this.focus.z = visit.cz ?? visit.z;
     } else if (this._recenter && h) {
       this.focus.x = h.x;
       this.focus.z = h.z;
@@ -12940,8 +13062,13 @@ class App {
       const tx = peek ? peek.x : h.x + (h.mx || 0) * lead + flank;
       const tz = peek ? peek.z : h.z + (h.mz || 0) * lead;
       const dx = tx - this.focus.x, dz = tz - this.focus.z;
-      const steady = this.game.conquest && this.pendingAbility != null && !this._cameraLock && !heldFollow;
-      const k = (1 - Math.exp(-6 * dt)) * (steady ? aimPanGain(dx,dz,this.camDist,this.camera.aspect) : 1);
+      let k = 1 - Math.exp(-6 * dt);
+      if (easeAim && (this.pendingAbility != null || this._aimMargin > 0)) {
+        const pan = stepAimPan(dx, dz, this.camDist, this.camera.aspect,
+          this.pendingAbility != null, dt, this._aimMargin);
+        this._aimMargin = pan.margin;
+        k *= pan.gain;
+      }
       this.focus.x += dx * k;
       this.focus.z += dz * k;
     } else if ((panX || panZ) && !this._presentHold) {
@@ -13283,6 +13410,16 @@ class App {
             {count:16, color:0xffda73, speed:1.7, life:.56, size:.35, up:3.7});
           break;
         }
+        case 'outpost': {
+          if (!g.conquest) break;
+          const name = outpostName(e.kind);
+          const post = g.conquest.sites[e.site];
+          if ((this.myPlayer >> 1) === e.side) {
+            this.ui.conquestNews = { game:g, until:g.time + 3, text:post.name + ' · ' + name + ' built' };
+            this.audio.bannerCall(true);
+          }
+          break;
+        }
         case 'conquestCapture':
         case 'conquestWave': {
           const captured = e.type === 'conquestCapture';
@@ -13297,7 +13434,8 @@ class App {
           }
           if (captured) {
             this.ui.conquestNews = { until: g.time + 2.8, game: g,
-              text: post.name + (ours ? ' won · +' + e.count + ' troops marching' : ' lost · Enemy troops on the march') };
+              text: ours ? post.name + ' won · +' + e.count + ' troops marching'
+                : 'Rivals took ' + post.name + ' · Enemy troops on the march' };
             this.audio.bannerCall(ours);
             if (!this.motionPreference.matches && visibleInFog(vision, e.x, e.z)) {
               this.burst(e.x, .6, e.z, { count: 26, color: ours ? 0x70ffe6 : 0xff8878,
@@ -14164,7 +14302,7 @@ class App {
           this._advanceNetSim();
           simTicks = Math.max(0, this.simFrame - before);
         } else {
-          if (this._practice?.waiting) this.acc = 0;
+          if (this._practice?.waiting || this.ui.guide?.waiting) this.acc = 0;
           else this.acc += dt * this.speed;
           let steps = 0;
           while (this.acc >= SIM_DT && steps < 10) {
@@ -14186,6 +14324,7 @@ class App {
       this._consumeEvents();
       if (this._earlyCast) this._advanceCast();
       if (this._heroRoute) this._advanceRoute();
+      if (this.ui.banners?.returnPlan) this._advanceReturn();
       this._presentHold = this._presentHold || this._hitStop > 0;
       if (this._orderMarker) {
         this._orderMarkerLife -= dt;
@@ -14207,6 +14346,7 @@ class App {
       const poseTime = watching ? this.game.time + this.replay.acc : t;
       if (this.game.conquest) syncBriarford(this, poseTime);
       this._syncUnits(poseTime, motionDt, watching && jumping);
+      if (this.game.conquest) syncStructureSight(this);
       this._syncBuilder(t);
       this._syncApprovedMarks();
       this._syncCrewYard();

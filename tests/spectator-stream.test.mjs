@@ -85,6 +85,44 @@ function crossing() {
   return g;
 }
 
+test('the Conquest heartbeat recovers a lost march before any host receipt arrives', () => {
+  const game = crossing(), host = fieldPlayer('host',game), guest = fieldPlayer('guest',crossing());
+  const queue = [];
+  host.guestCmdQueues = [queue];
+  let time = 0;
+  const sender = guest.net = createShareRelayPeer('host', () => time);
+  const receiver = createShareRelayPeer('guest', () => time);
+  sender.markOpen();
+  receiver.markOpen();
+  const packets = [];
+  sender._emit = packet => { if (packet.t === 'cmd') packets.push(structuredClone(packet)); };
+  receiver.onMessage = m => queue.push(guestCommand(m.c,2,4,game));
+  const north = {t:'horder',p:2,k:'attack',x:40,z:23.5};
+  guest._recoveryId = method('_recoveryId');
+  guest._heroRoute = { issued() {} };
+  guest.issue(north);
+  assert.equal(packets.length,1);
+  // Drop the first packet and withhold all windows. Multiple render and
+  // worker ticks inside the same interval must not flood the relay.
+  time = 140;
+  step(guest);
+  assert.equal(packets.length,1);
+  time = 160;
+  step(guest,2);
+  assert.equal(packets.length,2);
+  receiver.deliver(packets[1]);
+  receiver.deliver(packets[0]);
+  assert.deepEqual(queue,[north]);
+  step(host);
+  assert.equal(game.inputLog.filter(([,c]) => c.t === 'horder').length,1);
+  time = 2001;
+  step(guest);
+  assert.equal(packets.length,2,'an expired click must not be sent by the heartbeat');
+  receiver._emit = window => sender.deliver(window);
+  receiver.sendFast({t:'w',w:0,c:[north]});
+  assert.equal(replayShare(buildShareReplay(game)).status,'verified');
+});
+
 test('Conquest blur releases both sides on the worker clock without another draw', () => {
   const game = crossing(), host = fieldPlayer('host',game), guest = fieldPlayer('guest',crossing());
   host.guestCmdQueues = [[]];

@@ -6,6 +6,17 @@ import { selectionOrders } from '../src/combat-input.js';
 const move = (x, id) => ({...selectionOrders({ hero:true, x, z:16, id, k:id?'attack':'move' })[0],p:2});
 const hero = () => ({ hp:500, x:12, z:16, orderKind:'move', orderX:18, orderZ:16 });
 
+test('a short shared flag arrival releases Shift once without relaxing ordinary ground orders', () => {
+  const h = {...hero(),x:39.2,z:39.4,orderKind:null};
+  for (const [k,x,ready] of [['attack',40,true],['move',40,false],['attack',40+1/64,false]]) {
+    const path = new HeroRoute();
+    path.issued({t:'horder',p:2,k,x,z:40.5},0);
+    path.append(h,move(24));
+    assert.deepEqual(path.next(h,.1),ready ? move(24) : undefined);
+    assert.equal(path.next(h,.2),undefined);
+  }
+});
+
 test('Shift waits for the current order to take effect and spends each leg only once', () => {
   const path = new HeroRoute(), h = hero();
   path.issued(move(18), 0);

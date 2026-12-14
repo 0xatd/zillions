@@ -11,6 +11,10 @@ assert.equal(combatAlert(game(), 0), null, 'healthy combat stays quiet');
 assert.equal(combatAlert(game({ buildings: [{ kind: 'hq', alive: true, hp: 90, maxHp: 100 }] }), 0), null, 'a scratched Keep stays quiet');
 assert.equal(combatAlert(game({ buildings: [{ kind: 'hq', alive: true, hp: 70, maxHp: 100 }] }), 0).key, 'keep-damaged', 'pressure warns before the Keep is half gone');
 assert.equal(combatAlert(game({ buildings: [{ kind: 'hq', alive: true, hp: 20, maxHp: 100 }] }), 0).key, 'keep-critical');
+const wounded = game({ conquest:{}, heroes:[{ hp:20, maxHp:100 }] });
+assert.equal(combatAlert(wounded), null, 'Conquest handles hero retreat on its order bar');
+wounded.buildings[0].hp = 30;
+assert.match(combatAlert(wounded).detail, /Call your ally/);
 const approach = firstWaveApproach({
   over: false, phase: 'live', firstSiege: { stage: 'opening', nestId: 0 },
   nests: [{ x: 12, z: 4, alive: true }], hq: { cx: 40, cz: 40 },

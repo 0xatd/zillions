@@ -1,5 +1,6 @@
 import { updateConquestDeck } from './conquest-deck.js';
 import { chatSender, hiddenPlayer, protectChatLine, restorePlayers } from './player-comfort.js';
+import { springReady } from './outposts.js';
 import { atHomeKeep, keepHealRate } from './conquest.js';
 import { drawBanners, updateBanners } from './conquest-hud.js';
 import { paintCaptain, battleRole, bannerHero, bannerName, fieldTeam } from './briarford.js';
@@ -92,6 +93,7 @@ import { NavRouter } from './nav/router.js';
 import { shellMarkup } from './shell-markup.js';
 import { icon, renderToasts, menuFocus } from './ui-kit.js';
 import { menuPadEdge, navigateMenuPad } from './menu-pad.js';
+import { playerPad } from './player-pad.js';
 import { VENDORS, vendorEligibility, vendorRotation, vendorStock, vendorSellPrice, buyVendorItem, sellVendorItem } from './vendor.js';
 import { runEconomyMutation } from './economy.js';
 import { COMPONENTS, CRAFTING_MATERIALS, RECIPES, componentMods } from './crafting.js';
@@ -131,6 +133,16 @@ function knownSiegeOrders(game) {
     if(o.kind!=='miniboss'||visibleInFog(vision,o.x,o.z))return o;
     return {...o,x:o.originX,z:o.originZ,progress:'Reported landing site'};
   });
+}
+
+// Keep the same text nodes between ticks. Overwriting an unchanged
+// label still invalidates layout before the next battlefield pick.
+function hudText(el, text) {
+  if (el.textContent !== text) el.textContent = text;
+}
+
+function hudTitle(el, text) {
+  if (el.title !== text) el.title = text;
 }
 
 export class UI {
@@ -1100,7 +1112,7 @@ export class UI {
   }
 
   pollMenuPad() {
-    const pad = Array.from(navigator.getGamepads?.() || []).find(Boolean);
+    const pad = playerPad();
     if (!pad) return;
     const { state, action } = menuPadEdge(pad, this._pad);
     this._pad = state;
@@ -1875,7 +1887,7 @@ export class UI {
       <label class="setrow"><span>WASD camera</span><input type="checkbox" id="set-wasd-camera" ${feel.wasdCamera ? 'checked' : ''}></label>
       <div class="setrow"><span>Screen shake</span><div class="modeseg" id="set-screen-shake" role="radiogroup" aria-label="Screen shake">${shakeButton('off', 'Off')}${shakeButton('low', 'Low')}${shakeButton('full', 'Full')}</div></div>
       <p class="bindgroupdesc">Low is the default: a short, light jolt. Full is stronger. Off removes camera shake. This choice stays on this computer and does not change the battle. Reduced motion in the operating system also removes shake.</p>
-      <p class="bindgroupdesc">WASD camera pan moves Ability II and attack-move off W and A. Arrow keys keep panning either way. Space centers on your hero.</p>
+      <p class="bindgroupdesc">WASD pans the camera and moves Ability II, attack-move, Stop and the second build option to free keys. Arrow keys always pan. Space centers on your hero.</p>
       <h3>Conquest controller</h3>
       <p class="bindgroupdesc">Move with the left stick. Push fully to sprint at full health. Click it to dodge. Aim with the right stick and click it to chase a visible enemy or hold if none is in reach. View centers the camera.</p>
       <p class="bindgroupdesc">LB, RB, LT and RT follow the ability bar from left to right. Hold to aim, release to cast, or press B to cancel. Self casts fire on press. X opens upgrades and Y opens calls. Use the D-pad and A to choose.</p>
@@ -2801,6 +2813,7 @@ export class UI {
     this.conquestDeck?.orders.remove();
     this.conquestDeck?.stats.remove();
     this.conquestDeck = null;
+    this.banners?.outposts?.menu.remove();
     this.banners?.root.remove();
     this.banners = null;
     this.conquestNews = this.conquestAlarm = null;
@@ -3427,7 +3440,7 @@ export class UI {
     // offer an upgrade. Group orders retain the shared Upgrade command.
     this._selectedPlot = card?.kind === 'plot' ? card : null;
     const kicker = this.root.querySelector('.commandtop .hud-console-title');
-    if (kicker) kicker.textContent = card ? (card.kind === 'site' ? 'Founding site' : 'Building') : 'Commander';
+    if (kicker) hudText(kicker, card ? (card.kind === 'site' ? 'Founding site' : 'Building') : 'Commander');
     if (!card) {
       if (!el.classList.contains('hidden')) el.classList.add('hidden');
       this._buildCardKey = null;
@@ -3824,8 +3837,13 @@ export class UI {
     }
     const controlMode = controls.controlMode || 'build';
     this.setControlMode(controlMode);
-    q('#r-gold').innerHTML = `Gold <b>${Math.floor(game.commanderBases ? game.goldFor(p) : game.gold)}</b><small class="income-rate">+${((game.commanderBases?.[p]?.incomeRate ?? game.incomeRate ?? 0) * 60).toFixed(1)}/min</small>`;
-    q('#r-gold').title = goldHelp || 'Gold · income from surviving buildings. Captured ground needs a Forward Camp in Iron Rain. Building and repair spending reduces the balance.';
+    const gold = q('#r-gold');
+    const balance = Math.floor(game.commanderBases ? game.goldFor(p) : game.gold);
+    const income = ((game.commanderBases?.[p]?.incomeRate ?? game.incomeRate ?? 0) * 60).toFixed(1);
+    const amount = `Gold <b>${balance}</b><small class="income-rate">+${income}/min</small>`;
+    if (gold.lastAmount !== amount) gold.innerHTML = gold.lastAmount = amount;
+    hudTitle(gold, game.conquest ? 'Earn gold to train your home camp or order reinforcements.'
+      : goldHelp || 'Gold · income from surviving buildings. Captured ground needs a Forward Camp in Iron Rain. Building and repair spending reduces the balance.');
 
     // Threat: the clock that replaced nightfall. The bar inside the chip fills
     // toward the next surge, so "something is coming" is always legible.
@@ -3844,7 +3862,8 @@ export class UI {
     const specialist = siege.filter(front => front.roster && front.seconds <= 7).sort((a, b) => a.seconds - b.seconds)[0];
     const clock = game.waveClock?.();
     const outposts = game.level.laneTest && !game.level.conquest;
-    q('#r-day').innerHTML = outposts ? (game.level.laneDuel ? '<b>Duel</b>' : '<b>Lane practice</b>') : game.level.terrainStudy ? '<b>Terrain exploration</b>' : founding
+    // Conquest uses public post timers in place of these two hidden counters.
+    if (!game.conquest) q('#r-day').innerHTML = outposts ? (game.level.laneDuel ? '<b>Duel</b>' : '<b>Lane practice</b>') : game.level.terrainStudy ? '<b>Terrain exploration</b>' : founding
       ? game.castleCapture ? '<b>Scout a ruin</b>' : longSiege ? (choosingTown && !q('#site-claim').hidden ? '<b>At a gold flag</b>' : '<b>Find a gold flag</b>') : '🏳️ <b>Claim your ground</b>'
       : game.ironRain?.prep > 0
         ? `<b>Prepare ${Math.ceil(game.ironRain.prep)}s${baseCount}</b>`
@@ -3862,7 +3881,7 @@ export class UI {
                 ? `<b>Muster ${launch}s${baseCount}</b>`
               : raiders ? '<b>Raiders on the field</b>'
               : `<b>Threat ${game.threatLevel}</b><i class="threatbar" style="--f:${(frac * 100).toFixed(0)}%"></i>`;
-    q('#r-day').title = labyrinth
+    if (!game.conquest) q('#r-day').title = labyrinth
       ? game.finalStand ? 'Defeat the champion.' : 'Pursuit from behind pauses during chamber fights and blessing choices.'
       : outposts ? 'Escort your troops across the lane.' : specialist
       ? specialist.roster.response
@@ -3888,7 +3907,7 @@ export class UI {
       q('#r-front').innerHTML = `Outposts <b>${count}</b> · Hives <b>${nests}</b>`;
       q('#r-front').title = 'Ride to a gold outpost marker to expand';
       q('#r-front').classList.remove('danger');
-    } else {
+    } else if (!game.conquest) {
       const total = game.activeNodes ? game.activeNodes().length : game.nodes.length;
       q('#r-front').title = 'Lane nodes held and active hives';
       q('#r-front').innerHTML = `Nodes <b>${held}</b>/${total} · Hives <b>${nests}</b>`;
@@ -4015,10 +4034,10 @@ export class UI {
         : 'Build militia, ranger, or sniper camps — they muster squads forever.';
       const waveStatus = firstSiege?.title.replace('CHOOSE YOUR OPENING','Choose opening').replace('FIRST SIEGE','Wave').replace('FIRST ATTACK','First wave').replace('REINFORCEMENTS ACTIVE','Reinforcements active').replace(' remain',' left');
       const commandable = localArmy.filter(u => u.conquestPost == null).length;
-      armyStatus.textContent = game.conquest ? 'Home troops · ' + commandable : waveStatus ? `${army} troops · ${waveStatus}`
+      hudText(armyStatus, game.conquest ? 'Home troops · ' + commandable : waveStatus ? `${army} troops · ${waveStatus}`
         : army ? `${army} troops · ${squads || army} formations`
-        : controls.opening?.progress != null ? controls.opening.detail : 'No troops · Build a camp';
-      armyStatus.title = game.conquest ? 'Orders apply to your camp troops. Post troops march automatically.' : [firstSiege?.title, firstSiege?.detail, formationDetail].filter(Boolean).join(' ');
+        : controls.opening?.progress != null ? controls.opening.detail : 'No troops · Build a camp');
+      hudTitle(armyStatus, game.conquest ? 'Orders apply to your camp troops. Post troops march automatically.' : [firstSiege?.title, firstSiege?.detail, formationDetail].filter(Boolean).join(' '));
     }
     if (this._awarenessGame !== game || this._awarenessSeat !== p || this._awarenessActive !== controls.canOrder
       || !this._awareness || game.time < this._awarenessTime || game.time - this._awarenessTime >= .25) {
@@ -4034,9 +4053,9 @@ export class UI {
       this._nearestContact = nearest ? `nearest ${bearing(hero, nearest)} ${Math.round(nearest.distance)}` : '';
     }
     const awareness = this._awareness;
-    q('#r-z').textContent = `Visible ${awareness.enemies}`;
-    q('#r-army').textContent = `Troops ${awareness.troops}`;
-    q('#r-army').title = Object.entries(awareness.composition).map(([name,count])=>`${name}: ${count}`).join(' · ') || 'Build camps to recruit troops';
+    if (!game.conquest) hudText(q('#r-z'), `Visible ${awareness.enemies}` + (this._nearestContact ? ` · ${this._nearestContact}` : ''));
+    hudText(q('#r-army'), `Troops ${awareness.troops}`);
+    hudTitle(q('#r-army'), Object.entries(awareness.composition).map(([name,count])=>`${name}: ${count}`).join(' · ') || (game.conquest ? 'Hold posts to send more troops' : 'Build camps to recruit troops'));
     const currentAlert = combatAlert(game, p);
     const battles = q('#combat-locations');
     const front = awareness.alerts[0];
@@ -4108,7 +4127,6 @@ export class UI {
         awareness.fights.forEach((f,i)=>{const button=document.createElement('button');button.type='button';button.textContent=`⚔ Battle ${i+1}`;button.title='Look at this fight';button.onclick=()=>this.cb.onLook?.(f.x,f.z);battles.append(button);});
       }
     }
-    if (this._nearestContact) q('#r-z').textContent += ` · ${this._nearestContact}`;
     if (longSiege && currentAlert?.tone === 'boss') {
       currentAlert.title = game.boss.enraged ? 'REGENT ENRAGED' : 'THE LAST REGENT';
       currentAlert.detail = game.ironRain.longSiege
@@ -4134,7 +4152,7 @@ export class UI {
     }
 
     const keepLabel = alertBox.querySelector('[data-keep-status]');
-    if (keepLabel) keepLabel.textContent = keepStatus;
+    if (keepLabel) hudText(keepLabel, keepStatus);
     const locate = q('#locate-keep');
     if (locate) {
       // With a Keep the button peeks at it; without one (before founding, or in
@@ -4142,8 +4160,8 @@ export class UI {
       const showKeep = !!(keep && game.phase !== 'found');
       const showHero = !keep && !game.over;
       locate.classList.toggle('hidden', !(showKeep || showHero));
-      if (showKeep) { locate.textContent = 'Keep'; locate.title = `Jump to the Keep (${this._keyLabel('camera_keep')}) · ${keepStatus}`; }
-      else if (showHero) { locate.textContent = 'Hero'; locate.title = `Center the camera on your hero (${this._keyLabel('camera_center')})`; }
+      if (showKeep) { hudText(locate,'Keep'); hudTitle(locate,`Jump to the Keep (${this._keyLabel('camera_keep')}) · ${keepStatus}`); }
+      else if (showHero) { hudText(locate,'Hero'); hudTitle(locate,`Center the camera on your hero (${this._keyLabel('camera_center')})`); }
     }
 
     // Hero plate.
@@ -4155,24 +4173,26 @@ export class UI {
         ? 'Max' : Math.floor(h.xp) + '/' + need + ' XP') : '';
       if (xp && level.dataset.xp !== xp) level.dataset.xp = xp;
       else if (!xp && level.dataset.xp) delete level.dataset.xp;
-      level.title = xp ? 'Match level ' + h.level + ' · ' + xp
-        : this._hudCharacter ? `Leader level ${this._hudCharacter.level} is permanent. Match upgrades apply during this siege.` : 'Level during this siege';
-      level.textContent = h.dead ? `☠️ ${Math.ceil(h.reviveT)}s` : (game.conquest ? 'Lv ' : 'Match Lv ') + h.level;
+      hudTitle(level, xp ? 'Match level ' + h.level + ' · ' + xp
+        : this._hudCharacter ? `Leader level ${this._hudCharacter.level} is permanent. Match upgrades apply during this siege.` : 'Level during this siege');
+      hudText(level, h.dead ? `☠️ ${Math.ceil(h.reviveT)}s` : (game.conquest ? 'Lv ' : 'Match Lv ') + h.level);
       q('#a-hp').style.width = `${Math.max(0, (h.hp / h.maxHp) * 100)}%`;
-      const healing = !!keepHealRate(game, h, p);
+      const spring = !!game.conquest && game.conquest.sites.some(site => springReady(game, h, p, site));
+      const healing = !!keepHealRate(game, h, p) || (spring && h.hp < h.maxHp);
       q('#a-hp').classList.toggle('recovering', healing);
-      q('#hud-hp-text').textContent = `${Math.max(0,Math.ceil(h.hp))} / ${Math.ceil(h.maxHp)} HP` + (healing ? ' ↑' : '');
+      hudText(q('#hud-hp-text'), `${Math.max(0,Math.ceil(h.hp))} / ${Math.ceil(h.maxHp)} HP` + (healing ? ' ↑' : ''));
       const bar = q('#hud-resource-fill'), value = q('#hud-resource-text');
       const capacity = h.def.mana || 0, mana = h.spells?.mana ?? capacity;
-      const charging = mana < capacity && atHomeKeep(game, h, p);
+      const charging = mana < capacity && (spring || atHomeKeep(game, h, p));
       const explanation = !game.conquest || !capacity ? ''
+        : spring ? 'At a Spring · Recovering health and mana'
         : charging ? 'At the Keep · Restoring 4% extra mana each second'
-        : 'Move within 10 tiles of your Keep to recover mana faster';
+        : 'Recover mana faster at your Keep or at an allied Spring';
       bar.parentElement.hidden = !capacity;
       bar.parentElement.classList.toggle('recovering', charging);
       value.classList.toggle('recovering', charging);
       if (value.title !== explanation) bar.parentElement.title = value.title = explanation;
-      value.textContent = capacity ? Math.floor(mana) + ' ' + (h.def.resource || 'MP') + (charging ? ' ↑' : '') : '';
+      hudText(value, capacity ? Math.floor(mana) + ' ' + (h.def.resource || 'MP') + (charging ? ' ↑' : '') : '');
       bar.style.width = capacity ? Math.max(0, Math.min(100, mana / capacity * 100)) + '%' : '0%';
       q('#a-hp').parentElement.classList.toggle('critical', !h.dead && h.hp / h.maxHp <= 0.25);
       q('#a-xp').style.width = h.level >= HERO_MAX_LEVEL ? '100%' : `${(h.xp / need) * 100}%`;
@@ -4353,7 +4373,7 @@ export class UI {
         quote = offer;
       }
     } else if (enabled) index = nearbyTownClaim(game, p);
-    box.hidden = index < 0;
+    if (box.hidden !== (index < 0)) box.hidden = index < 0;
     if (box.hidden) return;
     const site = game.map.sites[index];
     box.querySelector('b').textContent = castleClaimNotes[site.referenceId]?.[0] || site.name || `Site ${index + 1}`;
@@ -4408,7 +4428,8 @@ export class UI {
       ride.onclick = () => this.cb.onRideRuin(route.index);
       return;
     }
-    box.hidden=!state||game.over;if(box.hidden)return;
+    if (!state || game.over) { if (!box.hidden) box.hidden = true; return; }
+    if (box.hidden) box.hidden = false;
     const site=game.map.sites[state.site],name=castleClaimNotes[site?.referenceId]?.[0]||site?.name||'Ruin';
     const mine=state.claimant===p,total=state.seconds||15,elapsed=Math.max(0,Math.min(total,state.progress||0));
     const enemy=state.state==='enemy', capturing=state.state==='capturing',contested=state.state==='contested'||state.contested;
@@ -6045,7 +6066,7 @@ export class UI {
       </div>`;
     this._showScreen('results');
     this.setEndRewards(extra);
-    if (game?.conquest) bindFieldReport(ov);
+    if (game?.conquest) bindFieldReport(ov, extra?.career?.history);
     ov.querySelector('#b-restart').onclick = () => this.cb.onRestart();
     const clear = ov.querySelector('#b-clear-career');
     if (clear) clear.onclick = () => {

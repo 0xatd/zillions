@@ -5,7 +5,8 @@ import { bannerHero } from './briarford.js';
 import { acceptsUnitOrder, rallyAllowed, sameAttack } from './army-orders.js';
 import { issueFieldOrder, noteBannerDamage } from './field-orders.js';
 import { contributionRows, creditDamage, grantShield } from './conquest-contributions.js';
-import { approachColumn, conquestPlots, nearestConquestGround } from './lane-conquest.js';
+import { approachColumn, conquestPlots, nearestConquestGround, postApproachGoal } from './lane-conquest.js';
+import { buildOutpost } from './outposts.js';
 import { advanceConquest, KEEP_HEAL_DELAY, callKeep, callPost, conquestRoster, conquestTier, guardConquestPost, guardTieSide, pingConquestPost, setupConquest } from './conquest.js';
 import { pushLaneDuel } from './lane-rival.js';
 import { advanceLaneTest, LANE_Z, laneTestPlots } from './lane-test.js';
@@ -34,6 +35,7 @@ import { tickCastleQuests,onCastleQuestKill } from './castle-quests.js';
 import { castleTrialNests } from './castle-local-trial.js';
 import { beginApproach, checkApproach, fieldApproach, stepApproach, stopApproach } from './cast-approach.js';
 import { cancelHeroAttack, tickHeroProjectiles, updateHeroAttack } from './hero-attacks.js';
+import { noteFieldHit } from './conquest-recap.js';
 import { recordHeroDamage } from './hero-eliminations.js';
 import { attackHaste, FIELD_TIME_EPSILON, tickCombatTimer, tickUnitBuffs, unitBuffMod } from './combat-buffs.js';
 import { primeAmbush } from './veteran-spells.js';
@@ -4813,6 +4815,7 @@ export class Game {
       case 'builderOrder': case 'builderPause': case 'builderReserve': case 'builderDoctrine': case 'builderZone': builderCommand(this,c); break;
       case 'callKeep': callKeep(this, c.p ?? 0, c.attack); break;
       case 'fieldOrder': issueFieldOrder(this,c.p ?? 0,c.site); break;
+      case 'outpost': buildOutpost(this, c.p ?? 0, c.site, c.kind); break;
       case 'callPost': callPost(this,c.p ?? 0,c.site); break;
       case 'armyRally': if (this.conquest) this.setRally(c.x,c.z,c.p ?? 0,true); break;
       case 'rally': this.setRally(c.x,c.z,c.p || 0); break;
@@ -5193,7 +5196,7 @@ export class Game {
         if (h.dead || h.orderKind !== 'attack' || h.raidSeat != null) continue;
         const target = h.orderId != null ? combatTarget(this, h, h.orderId)
           : rivalContact(this, unitSeat(this, h), h.x, h.z, this.heroRange(h), h);
-        if (target) contacts.set(h, { x: target.x, z: target.z });
+        if (target) contacts.set(h, { x: target.x, z: target.z, moving: target.hero && target.moving });
       }
     }
     for (const h of this.heroes) this._updateHeroOne(h, dt, contacts);
@@ -5417,7 +5420,7 @@ export class Game {
   // Click orders. The destination is part of the snapshot, so every peer
   // walks the same line. Pursuit ends on death, lost sight or an alliance.
   _followHeroOrder(h, baseSpeed, dt, contacts = null) {
-    let tx = h.orderX, tz = h.orderZ, stop = 0.45;
+    let tx = h.orderX, tz = h.orderZ, stop = 0.45, trailing = false, localStep = false;
     // During Weave the ranged attack is unavailable. Pass through ordinary
     // contacts and close to cutting distance on an explicit pursuit.
     const weaving = this.conquest && h.weaveT > 0;
@@ -5458,21 +5461,34 @@ export class Game {
       }
       const position = contacts?.get(h) || target;
       tx = position.x; tz = position.z;
-      stop = weaving ? 1 : isRivalSpellTarget(this, h, target) ? this.heroRange(h) : Math.max(1.15, this.heroRange(h) * 0.86);
+      const reach = this.heroRange(h);
+      stop = weaving ? 1 : isRivalSpellTarget(this, h, target) ? reach : Math.max(1.15, reach * .86);
+      // Chase a moving opponent slightly inside reach. Braking exactly
+      // at the edge lets a runner break every wind-up with one ordinary
+      // step, even when the attacker is much faster. Sample both seats
+      // before movement. A stationary hero never pulls us closer.
+      if (this.conquest && !weaving && (!target.hero || position.moving)) {
+        trailing = true;
+        stop = Math.min(stop, reach - .3);
+      }
     } else if (this.conquest && h.raidSeat == null) {
       // Leave the command intact for Attack reissues and save/restore.
-      [tx, tz] = nearestConquestGround(this, h, tx, tz);
+      const slot = !weaving && h.orderKind === 'attack' && postApproachGoal(this, h, tx, tz);
+      if (slot) { [tx, tz] = slot; stop = .18; localStep = true; }
+      else [tx, tz] = nearestConquestGround(this, h, tx, tz);
     }
     const dx = tx - h.x, dz = tz - h.z;
     const dist = Math.hypot(dx, dz);
-    if (dist <= stop) {
+    if (dist <= stop + (trailing ? 1e-6 : 0)) {
       if (h.orderKind === 'attack' && h.orderId != null) h.focusId = h.orderId;
       else if(h.raidSeat==null){ h.orderX = null; h.orderZ = null; h.orderKind = null; h.orderId = null; }
       h.moving = false;
       if (dist > 0.05) h.facing = Math.atan2(dx, dz);
       return;
     }
-    const localReach = this._fieldReach(h, tx, tz, false);
+    // The short passing step already has a clear swept path. Don't build
+    // a new distance field at each intermediate point along a moving ally.
+    const localReach = localStep ? 0 : this._fieldReach(h, tx, tz, false);
     const reach = localReach < 0 ? this._fieldReach(h, tx, tz, true) : localReach;
     if (reach < 0) {
       h.orderX = null; h.orderZ = null; h.orderKind = null; h.orderId = null;
@@ -5481,10 +5497,13 @@ export class Game {
       return;
     }
     const canSprint = h.sprint && h.hp >= h.maxHp - 0.5;
-    const spd = baseSpeed * (canSprint ? 1.5 : 1)
+    let spd = baseSpeed * (canSprint ? 1.5 : 1)
       * (h.weaveT > 0 ? h.def.ability?.speed || 1.5 : 1);
+    // Match the last stride to the remaining gap so a faster hero does
+    // not alternate between a full sprint and a dead stop every frame.
+    if (trailing && dt > 0) spd = Math.min(spd, (dist - stop) / dt / Math.max(.01, 1 + unitBuffMod(h, 'speed')));
     const x0 = h.x, z0 = h.z;
-    h.moving = this._moveActor(h, dx / dist, dz / dist, spd, dt, tx, tz);
+    h.moving = this._moveActor(h, dx / dist, dz / dist, spd, dt, localStep ? null : tx, localStep ? null : tz);
     const sx = h.x - x0, sz = h.z - z0;
     h.facing = (sx || sz) ? Math.atan2(sx, sz) : Math.atan2(dx, dz);
   }
@@ -6190,8 +6209,10 @@ export class Game {
       const keep = b.kind === 'hq';
       if (b.hp > 0 && (!prev || this.time - prev.at >= 20 || (keep && !prev.keep))) {
         warnings[side] = { at: this.time, keep };
-        const name = keep ? 'Keep' : (b.kind === 'tower' ? 'tower' : 'camp') + ' (seat ' + (b.ownerSeat + 1) + ')';
-        this.msg((side ? 'East ' : 'West ') + name + ' is under attack!', 'warn', null, b);
+        const gate = (side ? 'East' : 'West') + ' Keep';
+        const flank = b.ownerSeat % 2 ? 'South' : 'North';
+        const name = keep ? gate : gate + ' · ' + flank + (b.kind === 'tower' ? ' tower' : ' camp');
+        this.msg(name + ' is under attack!', 'warn', null, b);
         const alarm = { x: b.cx, z: b.cz, ownerSeat: b.ownerSeat };
         this.emit({ type: 'ping', conquestAlarm: true, ...alarm });
         this.emit({ type: 'underattack', ...alarm });
@@ -6270,6 +6291,7 @@ export class Game {
       if (this.conquest && u.hero) {
         spellState(u).keepHealAt = this.steps + KEEP_HEAL_DELAY;
         creditDamage(this, u, attackSource, dmg);
+        noteFieldHit(u, attackSource, dmg, this.steps);
       }
       const sourceKey = attackSource?.type || attackSource?.key || attackSource?.kind || 'hive_blight';
       this.stats.damageTaken[sourceKey] = (this.stats.damageTaken[sourceKey] || 0) + dmg;
@@ -6323,7 +6345,7 @@ export class Game {
         } else {
           // Briarford has no lives limit. Keep the opening return short,
           // then leave the victors a window to push a wave into the Keep.
-          u.reviveT = this.conquest ? Math.min(21, 8 + 2 * u.level) : 12 + 2.5 * u.level;
+          u.reviveT = this.conquest ? Math.min(16, 5 + 2 * u.level) : 12 + 2.5 * u.level;
           const home = this.hqFor(unitSeat(this, u));
           const where = this.castleCapture && !home ? 'in the field' : home?.expansionHall ? 'at the outpost' : 'at the Keep';
           if (defer) this._volleyDefeats.push([u, attackSource]);

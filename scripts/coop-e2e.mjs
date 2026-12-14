@@ -130,6 +130,8 @@ async function productionAuthConfig() {
 
 function relay({ drop = 0, random = Math.random } = {}) {
   const linkTraffic = { eligible: 0, dropped: 0 };
+  const orderTrace = [];
+  const startTime = performance.now();
   const boxes = new Map();
   const presence = new Map();
   let seq = 0;
@@ -169,7 +171,13 @@ function relay({ drop = 0, random = Math.random } = {}) {
         const loseOrder = conquest && !linkTraffic.lostOrder && message.body?.t === 'cmd'
           && message.body.c?.t === 'horder';
         if (loseOrder) linkTraffic.lostOrder = true;
-        if (loseOrder || (drop && !liveControls && random() < drop)) {
+        const lost = loseOrder || (drop && !liveControls && random() < drop);
+        if (conquest && message.body?.t === 'cmd' && orderTrace.length < 24) {
+          const { seq, c, prior = [] } = message.body;
+          orderTrace.push({ ms:Math.round(performance.now() - startTime), seq, lost:!!lost,
+            commands:[...prior, c].map(order => order?.t ?? null) });
+        }
+        if (lost) {
           linkTraffic.dropped++;
           res.writeHead(204); res.end(); return;
         }
@@ -208,7 +216,7 @@ function relay({ drop = 0, random = Math.random } = {}) {
     server.listen(0, '127.0.0.1', () => resolve({
       server,
       url: `http://127.0.0.1:${server.address().port}`,
-      linkTraffic, recovery,
+      linkTraffic, recovery, orderTrace,
     }));
   });
 }
@@ -775,6 +783,7 @@ try {
     const { orderNorth } = await import('./coop-conquest-case.mjs');
     await orderNorth(host, guest);
     if (!webRTCStart && !mailbox.linkTraffic.lostOrder) throw Error('Guest order loss fixture missed');
+    if (!webRTCStart) console.log('Opening relay packets', JSON.stringify(mailbox.orderTrace));
   }
   let synced = null;
   const deadline = Date.now() + 90000;
@@ -1058,6 +1067,11 @@ try {
   console.error(error.message);
   if(process.env.ZILLIONS_COOP_QA_DIR){
     await mkdir(process.env.ZILLIONS_COOP_QA_DIR,{recursive:true});
+    if (conquest && mailbox) {
+      const trace = { traffic:mailbox.linkTraffic, packets:mailbox.orderTrace };
+      console.error('Conquest guest transmissions',JSON.stringify(trace));
+      await writeFile(join(process.env.ZILLIONS_COOP_QA_DIR,'orders.json'),JSON.stringify(trace)).catch(()=>{});
+    }
     for(const {page,label,notes} of observedPages){
       if(page.isClosed())continue;
       if (conquest && !liveUrl && !liveRealtime) {

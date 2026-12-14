@@ -184,11 +184,17 @@ test('mirrored South attack-moves trigger both earned Counter Helixes, including
     null, level.id, 'campaign', { rngSeed: 3816266512 });
   const post = g.conquest.sites[2];
   for (let p = 0; p < 4; p++) g.exec({ t: 'horder', p, k: 'attack', x: post.x, z: post.z });
-  tick(g, 416);
+  // Both captains now take the same two extra strides around their ally.
+  // Save on the final wind-up tick, immediately before both lethal hits.
+  tick(g, 418);
   const copy = start(roster, JSON.parse(JSON.stringify(g.snapshot())));
   for (const match of [g, copy]) {
     const [west, , east] = match.heroes;
     assert.equal(west.hp, east.hp);
+    assert.equal(west.attack.id, east.id);
+    assert.equal(east.attack.id, west.id);
+    assert.equal(west.attack.t, east.attack.t);
+    assert.ok(west.attack.t > 0 && west.attack.t <= SIM_DT);
     assert.deepEqual([west.spells.helixHits, east.spells.helixHits], [6, 6]);
     match.events.length = 0;
     tick(match);

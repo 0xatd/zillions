@@ -35,7 +35,7 @@ for (const [type,roster] of [['all humans',party],['bot teammates','sniper'],['t
     for (const p of [0,1,2,3]) {
       const target = p < 2 ? west : east;
       const local = view(g,p);
-      assert.deepEqual(local.text,[p < 2 ? 'West camp (seat 2) is under attack!' : 'East tower (seat 4) is under attack!']);
+      assert.deepEqual(local.text,[p < 2 ? 'West Keep · South camp is under attack!' : 'East Keep · South tower is under attack!']);
       assert.deepEqual(local.events.map(e=>e.type),['bhit','ping','underattack']);
       assert.ok(local.events.every(e=>e.x===target.cx && e.z===target.cz));
       assert.equal(local.events[0].fx,undefined,'the source is behind the shroud');
@@ -50,7 +50,7 @@ for (const [type,roster] of [['all humans',party],['bot teammates','sniper'],['t
     assert.equal(attack.events.filter(e=>e.type==='bhit').length,2);
     assert.equal(attack.events.filter(e=>e.type==='ping').length,1);
     assert.equal(attack.events.filter(e=>e.type==='underattack').length,1);
-    assert.deepEqual(attack.text,['West camp (seat 2) is under attack!']);
+    assert.deepEqual(attack.text,['West Keep · South camp is under attack!']);
     assert.equal(g.events.length,6);
     assert.equal(view(g,null).text.length,0);
   });
@@ -63,7 +63,7 @@ test('shared Keeps interrupt a lesser warning once, independently on each side, 
   g._damageBuilding(west,1);
   g._damageBuilding(g.hqFor(1),1);
   g._damageBuilding(g.hqFor(0),1);
-  assert.deepEqual(view(g,1).text,['West tower (seat 1) is under attack!', 'West Keep is under attack!']);
+  assert.deepEqual(view(g,1).text,['West Keep · North tower is under attack!', 'West Keep is under attack!']);
   const copy = arena(party,g.snapshot());
   copy.time += 19;
   copy._damageBuilding(copy.hqFor(1),1);

@@ -110,7 +110,11 @@ export function canSocketSend(channelState, socketConnected) {
 
 const RESUBSCRIBE_MS = [500, 1000, 2000, 4000, 8000];
 
-function enqueueShare(pending, message) {
+function enqueueShare(pending, message, sendingNow = false) {
+  // The relay peer owns sequenced orders and rebuilds them with current
+  // expiry and key state. Replaying an old packet here bypasses that check.
+  if (!sendingNow && message?.t === 'link' && message.body?.t === 'cmd'
+    && Number.isSafeInteger(message.body.seq)) return;
   if (message?.t === 'lobby') {
     const index = pending.findIndex((entry) => entry?.t === 'lobby');
     if (index >= 0) pending.splice(index, 1);
@@ -119,7 +123,7 @@ function enqueueShare(pending, message) {
   if (pending.length > 40) pending.splice(0, pending.length - 40);
 }
 
-// Realtime broadcast on a public channel. No table. Messages stay queued
+// Realtime broadcast on a public channel. No table. Signaling stays queued
 // until the websocket channel is SUBSCRIBED. Seat traffic never uses the
 // REST broadcast fallback.
 export function createSupabaseHub(client, { onStatus, presenceKey } = {}) {
@@ -152,8 +156,16 @@ export function createSupabaseHub(client, { onStatus, presenceKey } = {}) {
 
   const emitStatus = (status) => { try { onStatus?.(status); } catch { /* ui can be mid-render */ } };
 
-  const flush = (entry) => {
-    if (!entry.ready || !canSocketSend(entry.channel?.state, socketUp())) return;
+  const flush = (entry, outgoing) => {
+    const ready = entry.ready && canSocketSend(entry.channel?.state, socketUp());
+    if (outgoing) enqueueShare(entry.pending, outgoing, ready);
+    if (!ready) {
+      if (outgoing) {
+        if (entry.ready) scheduleResubscribe(entry.code, entry);
+        emitStatus(entry.ready ? 'reconnecting' : 'connecting');
+      }
+      return;
+    }
     const batch = entry.pending.splice(0);
     for (const message of batch) {
       const sent = entry.channel.send({ type: 'broadcast', event: 'sig', payload: message });
@@ -251,14 +263,7 @@ export function createSupabaseHub(client, { onStatus, presenceKey } = {}) {
 
   return {
     publish(code, message) {
-      const entry = entryFor(code);
-      enqueueShare(entry.pending, message);
-      if (!entry.ready || !canSocketSend(entry.channel?.state, socketUp())) {
-        if (entry.ready) scheduleResubscribe(code, entry);
-        emitStatus(entry.ready ? 'reconnecting' : 'connecting');
-        return;
-      }
-      flush(entry);
+      flush(entryFor(code), message);
     },
     subscribe(code, listener) {
       const entry = entryFor(code);
@@ -466,6 +471,15 @@ export function createShareRelayPeer(id, now = () => performance.now()) {
     shareId: id,
     relay: true,
     get open() { return open; },
+    // A lost click should not need a second click or an incoming host
+    // window to get another chance. Use the game's existing heartbeat.
+    // Bound independent retries to the original freshness interval. After
+    // that, normal receipts retire expired orders and restore key state.
+    retryOrders() {
+      if (!open || !pending.length) return;
+      const time = now();
+      if (time - lastSend >= RETRY_AFTER_MS && time - pending.at(-1).at <= STALE_AFTER_MS) sendOrders();
+    },
     get pendingDirection() {
       const order = deferredDirection ?? pending.findLast(({ c }) => c.t === 'hdir');
       if (!order) return null;

@@ -52,6 +52,10 @@ export function guestCommand(input, player, playerCount, game=null) {
       return axis(input.x) && axis(input.z) ? { ...command, x: input.x, z: input.z } : null;
     case 'pay':
       return typeof input.on === 'boolean' ? { ...command, on: input.on } : null;
+    case 'outpost':
+      return game?.conquest && integer(input.site) && input.site < game.conquest.sites.length
+        && (input.kind === 'camp' || input.kind === 'spring')
+        ? { ...command, site: input.site, kind: input.kind } : null;
     case 'callPost':
     case 'fieldOrder':
       return game?.conquest && Number.isInteger(input.site) && input.site >= (input.t === 'callPost' ? 0 : -1)

@@ -73,6 +73,10 @@ export const ACTIONS = [
     desc: 'Pulls the view back onto your hero.',
   },
   {
+    id: 'camera_ally', name: 'Look at Conquest ally', scopes: ['battle'], context: 'movement', default: 'j',
+    desc: 'Check your partner’s fight for a moment. Space returns to your hero.',
+  },
+  {
     id: 'camera_keep', name: 'Jump camera to the Keep', scopes: ['battle'], context: 'movement', default: 'k',
     desc: 'Looks at the Keep for a moment. Space returns to the hero.',
   },
@@ -171,6 +175,8 @@ export const ACTIONS = [
   { id: 'workers_maintain', name: 'Builders: maintain', scopes: ['battle'], context: 'army', default: '', desc: 'Repair and rebuild existing structures.' },
   { id: 'workers_fortify', name: 'Builders: fortify', scopes: ['battle'], context: 'army', default: '', desc: 'Build and upgrade defenses.' },
   { id: 'workers_expand', name: 'Builders: expand', scopes: ['battle'], context: 'army', default: '', desc: 'Develop secured frontier holdings.' },
+  { id: 'outposts', name: 'Conquest outposts', scopes: ['battle'], context: 'army', default: 'o',
+    desc: 'Build a Ranger camp or Spring at a post your side controls. Use the camera keys to choose and Enter to confirm.' },
   { id: 'tower_priority', name: 'Cycle tower targeting', scopes: ['battle'], context: 'army', default: 't' },
   { id: 'drop_item', name: 'Drop newest field item', scopes: ['battle'], context: 'army', default: 'z' },
 
@@ -194,6 +200,14 @@ export const ACTIONS = [
 ];
 
 export const ACTIONS_BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));
+
+// Keep the Settings display order, but resolve the new Conquest shortcuts
+// last. A full custom layout may have no spare keys to park them on.
+const CONQUEST_SHORTCUTS = ['camera_ally', 'outposts'];
+const BIND_ORDER = [
+  ...ACTIONS.filter(action => !CONQUEST_SHORTCUTS.includes(action.id)),
+  ...CONQUEST_SHORTCUTS.map(id => ACTIONS_BY_ID.get(id)),
+];
 
 // How a key reads to a human. Browsers give us ' ' and 'arrowup'; players read
 // Space and ↑.
@@ -229,27 +243,28 @@ function firstFree(binds, id, prefer = PARK_KEYS) {
   return binds[id];
 }
 
-// WASD camera pan is optional because W and A are Ability II and attack-move.
-// Turning it on parks those two actions on free keys. Turning it off puts them back
-// when the player has not rebound them since.
+// Preserve each displaced command while WASD owns the camera. Use spare
+// punctuation only when every usual letter is already bound.
+const PAN_KEYS = [...PARK_KEYS, ',', '.', '[', ']'];
+
+function parkCameraKey(binds, parked, id, from) {
+  if (binds[id] !== from) return;
+  const to = firstFree(binds, id, PAN_KEYS);
+  if (to === from) return;
+  parked[id] = { from, to };
+  binds[id] = to;
+}
+
+// Turning pan off restores only keys the player has not rebound since.
 export function setWasdCamera(binds, feel, on) {
   const next = { ...defaultBinds(), ...(binds || {}) };
   const options = normalizeFeel(feel);
   const parked = { ...(options.parked || {}) };
   if (on) {
-    if (next.ability2 === 'w') {
-      const to = firstFree(next, 'ability2');
-      parked.ability2 = { from: 'w', to };
-      next.ability2 = to;
-    }
-    if (next.attack_move === 'a') {
-      const to = firstFree(next, 'attack_move');
-      parked.attack_move = { from: 'a', to };
-      next.attack_move = to;
-    }
-    if (next.hero_stop === 's') {
-      const to = firstFree(next, 'hero_stop'); parked.hero_stop = {from:'s',to}; next.hero_stop=to;
-    }
+    parkCameraKey(next, parked, 'ability2', 'w');
+    parkCameraKey(next, parked, 'attack_move', 'a');
+    parkCameraKey(next, parked, 'hero_stop', 's');
+    parkCameraKey(next, parked, 'build_alt', 'd');
     options.wasdCamera = true;
     options.parked = parked;
   } else {
@@ -363,9 +378,8 @@ export function normalizeBinds(raw) {
     }
   }
   const out = {};
-  // Declaration order decides who keeps a contested key, so the same stored
-  // scheme always normalises to the same result on every machine.
-  for (const action of ACTIONS) {
+  // A stable order gives each contested key the same owner on every load.
+  for (const action of BIND_ORDER) {
     const keepExisting = action.builderNumber && requested[action.id] !== action.default
       && conflictsFor(requested, action.id, action.default).length > 0;
     const fallback = keepExisting ? '' : action.default;
@@ -441,17 +455,20 @@ function hydrate(force = false) {
   }
   // New default actions must yield to keys the player explicitly chose before
   // the shortcuts existed. Keep both actions usable after an update.
-  if(requested)for(const id of ['hero_stop','hero_hold','camera_keep','hero_upgrade']){
+  if(requested)for(const id of ['hero_stop','hero_hold','camera_keep','hero_upgrade',...CONQUEST_SHORTCUTS]){
     if(Object.hasOwn(requested,id))continue;
     const candidate={...defaultBinds(),...requested};
     if(conflictsFor(candidate,id,candidate[id]).length)requested[id]=firstFree(candidate,id);
   }
   _cache = normalizeBinds(requested);
   _feel = normalizeFeel(current ? migrateFeel(raw) : null);
-  // Existing WASD users predate Stop; keep S owned by camera pan on upgrade.
+  // The oldest WASD layouts predate Stop. Later ones parked W, A and S
+  // already, so move only the default second build option off D.
   if (_feel.wasdCamera && !raw?.binds?.hero_stop) {
     const migrated = setWasdCamera(_cache, _feel, true);
     _cache = migrated.binds; _feel = migrated.feel;
+  } else if (_feel.wasdCamera && !_feel.parked?.build_alt && _cache.build_alt === 'd') {
+    parkCameraKey(_cache, _feel.parked ||= {}, 'build_alt', 'd');
   }
 }
 
