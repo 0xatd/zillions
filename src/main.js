@@ -10208,8 +10208,7 @@ class App {
           }
         }
         const settle = g.conquest && !reduced && !channel && !release && !rec.cast && !u.dead && !u.dodgeT;
-        const strikeDt = this.replay ? dt : this.paused ? 0 : dt * this.speed;
-        const swing = advanceAttackPose(settle ? rec.attackPose : null, u, strikeDt,
+        const swing = advanceAttackPose(settle ? rec.attackPose : null, u, dt,
           settle ? clamp(this.replay?.acc ?? this.acc ?? 0, 0, SIM_DT) : 0);
         rec.attackPose = settle ? swing : null;
         captainPose({
@@ -14268,7 +14267,8 @@ class App {
     // Keep the camera on wall time. Play the recorded captain's gesture,
     // gait and particles on the same timeline as the recorded spells.
     const watching = this.replay && this.game?.conquest;
-    const motionDt = watching ? (this.replay.paused || this.replay.seeking ? 0 : dt * this.replay.speed) : dt;
+    const motionDt = watching ? (this.replay.paused || this.replay.seeking ? 0 : dt * this.replay.speed)
+      : this.game?.conquest ? (this.paused ? 0 : dt * this.speed) : dt;
     const hit = tickHitStop(this._hitFeel, dt);
     this._hitFeel = { hold: hit.hold, gap: hit.gap };
     this._hitStop = hit.hold;
@@ -14365,7 +14365,10 @@ class App {
         this.impostors.begin();
         this._impostorOpen = true;
       }
-      const poseTime = watching ? this.game.time + this.replay.acc : t;
+      // Let the captain breathe before the first order. Once paused,
+      // freeze the pose as well as the combat timers, without a jump on resume.
+      if (this.game.conquest && !watching) this._fieldPoseTime = (this._fieldPoseTime || 0) + motionDt;
+      const poseTime = watching ? this.game.time + this.replay.acc : this.game.conquest ? this._fieldPoseTime : t;
       if (this.game.conquest) syncBriarford(this, poseTime);
       this._syncUnits(poseTime, motionDt, watching && jumping);
       if (this.game.conquest) syncStructureSight(this);

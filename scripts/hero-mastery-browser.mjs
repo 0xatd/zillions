@@ -72,7 +72,19 @@ try {
       await tick(66);
     } else if (key==='turtle') {
       await cast('w','bastion',1);
+      await tick(3);
+      const pose = () => page.evaluate(()=>{
+        const a = __app, h = a.game.hero, actor = a.unitMeshes.get(h.id);
+        return [a.game.steps, actor.cast?.t, actor.mesh.getObjectByName('hand_r').matrixWorld.toArray()];
+      });
+      await page.keyboard.press('p');
+      await tick(1);
+      const frozen = await pose();
+      assert.ok(frozen[1] > 0);
       await tick(24);
+      assert.deepEqual(await pose(),frozen);
+      await page.keyboard.press('p');
+      await tick(21);
       await cast('r','iron_circle');
       await tick(8);
     } else {
