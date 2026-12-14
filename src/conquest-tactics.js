@@ -107,7 +107,12 @@ export function nextCapture(game, seat, foes, held) {
   // Share bot assignments, never the other player's private destination.
   const partner = difficulty === 'brutal' && game.computerSeats[seat ^ 1] && game.heroes[seat ^ 1];
   const duplicate = post => partner && !partner.dead && partner.orderX === post.x && partner.orderZ === post.z;
-  const preferred = posts[seat % 2 ? (side ? 2 : 1) : 0];
+  // A Casual pair opens at the Crossroads and the richer North Ridge.
+  // This gives the suggested South Ford opening time to develop. Once
+  // the ridge falls to either team its rival can rotate to the ford.
+  const ridge = game.diffKey === 'casual' && game.computerSeats[seat ^ 1] && posts[1].owner == null;
+  const flank = side && !ridge ? 2 : 1;
+  const preferred = posts[seat % 2 ? flank : 0];
   const cutOff = !held && posts.every(post => post.owner !== null);
   if (!cutOff && preferred.owner !== side && !duplicate(preferred)) return preferred;
   const risk = post => postRisk(hero, post, foes) + (duplicate(post) ? 18 : 0);

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CONQUEST_ID, SIM_DT, levelById } from '../src/config.js';
+import { fieldTeam } from '../src/briarford.js';
+import { soloLineup } from '../src/solo-teams.js';
 import { applyUnitBuff } from '../src/combat-buffs.js';
 import { atHomeKeep } from '../src/conquest.js';
 import { Game } from '../src/game.js';
@@ -419,4 +421,37 @@ test('Corvin resumes a committed raid after a Raven Step through the front line'
   commandLaneComputer(g, 2);
   assert.equal(bot.x, 22);
   assert.equal(bot.raidSeat, 0);
+});
+
+test('a Casual pair contests the richer ridge first, leaving a route into the ford', () => {
+  for (const difficulty of ['casual', 'normal', 'brutal']) {
+    const g = start(soloLineup('sniper', difficulty), difficulty);
+    const [crossing, north, south] = g.conquest.sites;
+    commandLaneComputer(g, 2);
+    commandLaneComputer(g, 3);
+    assert.equal(g.heroes[2].orderZ, crossing.z);
+    assert.equal(g.heroes[3].orderZ, difficulty === 'casual' ? north.z : south.z);
+    north.owner = 1;
+    commandLaneComputer(g, 3);
+    assert.equal(g.heroes[3].orderZ, south.z, 'after the first capture the ford is fair game');
+  }
+  const g = start(fieldTeam(['sniper', 'draco'], 'casual', true), 'casual');
+  commandLaneComputer(g, 3);
+  assert.equal(g.heroes[3].orderZ, g.conquest.sites[2].z, 'a human opponent retains their regular partner');
+});
+
+test('a new Fen can read the opening tip, march to South and call for help before a first capture', () => {
+  const g = start(soloLineup('sniper', 'casual'), 'casual');
+  const south = g.conquest.sites[2];
+  g.inputLog = [];
+  while (g.steps < 270) g.update(SIM_DT);
+  g.exec({ t:'horder', p:0, k:'attack', x:south.x, z:south.z });
+  while (g.steps < 356) g.update(SIM_DT);
+  g.exec({ t:'callPost', p:0, site:south.id });
+  while (g.time < 45 && !g.hero.dead && !g.conquest.contributions[0].captures) g.update(SIM_DT);
+  assert.equal(g.hero.heroDeaths, 0, 'get a first wave before a first death');
+  assert.equal(south.owner, 0);
+  assert.equal(g.conquest.contributions[0].captures, 1);
+  assert.ok(g.conquest.reinforcements[0] >= 3);
+  assert.deepEqual(g.inputLog.map(([, c]) => c.t), ['horder', 'callPost']);
 });
