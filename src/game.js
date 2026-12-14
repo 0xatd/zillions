@@ -6337,7 +6337,7 @@ export class Game {
         } else {
           // Briarford has no lives limit. Keep the opening return short,
           // then leave the victors a window to push a wave into the Keep.
-          u.reviveT = this.conquest ? Math.min(21, 8 + 2 * u.level) : 12 + 2.5 * u.level;
+          u.reviveT = this.conquest ? Math.min(16, 5 + 2 * u.level) : 12 + 2.5 * u.level;
           const home = this.hqFor(unitSeat(this, u));
           const where = this.castleCapture && !home ? 'in the field' : home?.expansionHall ? 'at the outpost' : 'at the Keep';
           if (defer) this._volleyDefeats.push([u, attackSource]);

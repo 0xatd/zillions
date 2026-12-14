@@ -259,7 +259,7 @@ test('field mana returns on level and revival without cancelling a long cooldown
 });
 
 test('the field revival clock gives both teams a short opening and a capped late siege window', () => {
-  for (const [level, delay] of [[1,10], [2,12], [4,16], [6,20], [7,21], [20,21]]) {
+  for (const [level, delay] of [[1,7], [2,9], [4,13], [6,16], [7,16], [20,16]]) {
     const g = arena('torren');
     for (const hero of g.heroes) {
       hero.level = level;
