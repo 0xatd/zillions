@@ -65,11 +65,11 @@ function plumage({ head,paint,before }) {
       [s*.173,-.106,-.579,.004],
     ],4,{caps:false});
   }
-  before.push(({walk,step,wind,strike,breath,motion,time,down,phase,follow,spell,surge})=>{
+  before.push(({walk,step,wind,strike,breath,motion,time,down,phase,follow,spell,surge,hurt})=>{
     plume.rotation.set(-.024*breath-.166*step+.119*wind-.168*strike+.066*walk+.59*down,
-      .117*Math.sin(time*2.59)*motion+.237*walk-.18*strike,.025*breath-.089*walk);
-    curl.rotation.set(-.078*breath-.253*step+.158*strike-.329*follow+.176*spell-.22*surge,
-      .093*Math.sin(time*2.59-1.219)*motion+.364*step*Math.sin(phase*Math.PI*2-.94)+.171*wind-.25*follow,
+      .117*Math.sin(time*2.59)*motion+.237*walk-.18*strike+.202*hurt,.025*breath-.089*walk);
+    curl.rotation.set(-.078*breath-.253*step+.158*strike-.41*follow+.176*spell-.22*surge+.209*hurt,
+      .093*Math.sin(time*2.59-1.219)*motion+.364*step*Math.sin(phase*Math.PI*2-.94)+.171*wind-.398*follow,
       .198*walk+.182*wind-.09*strike);
   });
 }
@@ -184,7 +184,7 @@ function mantle(rig) {
     }
     metal.tube(sun,[[...p(0,.83,.029),.011],[...p(0,.637,.043),.024],[...p(0,.32,.033),.005]],4);
   };
-  cloak(rig,{fabric:livery.flag,border:gold,width:.59,length:1.171,split:.018,ornament:embroidery});
+  const cape=cloak(rig,{fabric:livery.flag,border:gold,width:.59,length:1.171,split:.018,ornament:embroidery});
   cloth.stack(livery.flag,[
     [.392,.339,.232,.01,0,livery.lining],[.471,.406,.302,.01,0,gold],
     [.509,.433,.299,.008],[.556,.428,.286,-.023],
@@ -198,6 +198,7 @@ function mantle(rig) {
   }
   gem(metal,gold,-.083,.402,.307,.087,.122,.053);
   gem(paint(body).light,livery.gem,-.083,.401,.346,.042,.064,.037);
+  return cape;
 }
 
 // A brief kneel behind the painted shield, then an open salute. Let the
@@ -218,7 +219,7 @@ function guardSalute({body,head,pelvis,left,right}, {triumph:t,breath}) {
     .459-.22*rise,.996-1.104*rise+.254*settle,-.317+.258*rise,.61-.142*rise-.17*settle);
 }
 
-function brace(rig) {
+function brace(rig,cape) {
   const {body,head,pelvis,left,right,before}=rig;
   before.push(q=>{
     const {step,walk,spell,skill,breath,hurt,surge,follow}=q;
@@ -226,43 +227,56 @@ function brace(rig) {
     const circle=skill==='iron_circle'?spell:0;
     const stand=spell-rush-circle;
     const plant=circle*ease(.065,.345,1-q.cast);
-    const turn=ease(.403,.988,q.charge);
-    const draw=q.wind*(1-turn);
-    const impact=Math.max(q.hold,turn*q.draw);
-    const intent=Math.max(draw,impact,spell);
-    const stride=walk*(1-intent);
-    pelvis.position.y-=.069*draw+.112*plant+.127*rush-.033*stand+.049*follow;
+    const call=stand*surge;
+    // Load over the rear foot before turning. The point crosses the
+    // mark on release, then follows through low while the shield opens.
+    const turn=ease(.413,.982,q.charge);
+    const draw=ease(0,.49,q.charge)*(1-turn)*q.weight;
+    const impact=Math.max(q.hold,turn*q.weight);
+    const carry=ease(.862,.534,q.recovery)*ease(.059,.463,q.recovery)*q.weight;
+    const intent=Math.max(draw,impact,carry,spell);
+    const block=hurt*(1-intent);
+    const run=step*(1-intent);
+    const stride=.32*walk*(1-intent)+.68*Math.cos(q.phase*Math.PI*2-.17)*run;
+    cape.rotation.x+=(.104*draw+.126*carry)*(1-step)-.126*step*spell;
+    cape.rotation.y+=.143*draw-.173*carry;
+    pelvis.position.y-=.094*draw+.112*plant+.127*rush-.023*stand+.081*follow+.03*impact+.081*block;
+    pelvis.position.x+=(-.068*draw+.071*impact+.044*follow)*(1-step);
+    pelvis.rotation.y+=(-.31*draw+.326*impact+.104*follow)*(1-step);
     body.position.copy(pelvis.position);
-    body.position.z+=.093*impact+.059*rush+.034*plant;
-    body.rotation.y+=-.236-.458*draw+.849*impact-.188*rush+.116*stand-.084*plant;
-    body.rotation.z*=1-.633*hurt;
-    body.rotation.x+=.049+.104*hurt+.13*step-.164*draw+.158*impact+.258*rush-.123*stand+.087*plant
-      -.267*step*intent;
-    body.rotation.z+=.076*draw-.137*impact-.056*step+.072*plant;
+    body.position.z+=.093*impact-.052*draw+.036*follow+.059*rush+.034*plant+.031*rush*surge;
+    body.rotation.y*=1-.83*intent;
+    body.rotation.y+=-.236-.579*draw+.864*impact+.186*carry-.188*rush+.116*stand-.084*plant+.167*block;
+    body.rotation.z*=(1-.633*hurt)*(1-.627*intent);
+    body.rotation.x+=.049+.104*hurt+.13*step-.182*draw+.205*impact+.258*rush-.123*stand+.087*plant
+      -.267*step*intent+.084*follow+.112*block+.105*hurt*draw;
+    body.rotation.z+=.119*draw-.151*impact-.056*step+.072*plant-.078*follow;
     head.rotation.y-=.779*body.rotation.y;
     head.rotation.x-=.128+.048*hurt+.186*rush+.127*stand+.106*step-.193*step*intent-.039*plant;
 
     // Open both arms to call Last Stand. Bastion leads with the shield.
     // For Iron Circle its lower point meets the floor as his knees bend.
     left.elbow.set(.87,-.74,-.31);
-    const guard=1.067-.074*stride+.023*breath+.043*draw-.043*impact-.118*rush
-      +.136*stand+.121*(circle-plant);
+    const guard=1.067-.074*stride+.023*breath+.122*draw-.043*impact-.118*rush
+      +.136*stand+.121*(circle-plant)+.107*call+.188*block+.079*run;
     reach(left.hand,
-      .497+.081*stride+.206*impact-.348*rush+.24*stand-.256*circle,
+      .497+.081*stride+.206*impact-.348*rush+.24*stand-.256*circle-.17*draw-.241*block-.057*run,
       mix(guard,.717,plant),
-      .49-.061*stride+.084*draw-.223*impact+.233*rush+.081*rush*surge-.104*stand+.067*circle,
-      -.103+.122*stride+.299*rush-.157*stand+.238*impact+.274*circle,
-      .323+.559*impact-.411*rush+.427*stand-.429*circle,
+      .49-.061*stride+.141*draw-.223*impact+.233*rush+.126*rush*surge-.104*stand+.067*circle
+        +.105*block+.046*run-.084*carry,
+      -.103+.122*stride+.299*rush-.157*stand+.238*impact+.274*circle-.103*block,
+      .323+.559*impact-.411*rush+.427*stand-.429*circle-.283*draw-.359*block,
       .079*stride-.191*stand);
-    right.elbow.set(-.84,-.739+.433*draw,-.706);
+    right.elbow.set(-.84,-.739+.547*draw,-.706);
     reach(right.hand,
-      -.566-.087*stride-.093*draw+.36*impact+.127*follow-.166*stand-.054*rush+.063*circle,
-      1.013+.068*stride+.022*breath+.429*draw+.107*impact+.237*stand-.048*rush
-        +.481*circle-.055*follow-.037*hurt,
-      .427+.064*stride-.215*draw+.388*impact-.097*stand-.133*rush-.033*circle,
-      .217+.194*stride-.728*draw+1.247*impact+.277*follow+.621*rush-.363*stand-.262*circle,
-      -.223-.109*draw+.271*impact+.231*stand,
-      .454+.081*draw-.74*impact+.389*stand+.301*rush-.352*circle-.106*follow);
+      -.566-.087*stride-.056*draw+.36*impact+.127*follow-.166*stand-.054*rush+.063*circle+.108*carry,
+      1.013+.068*stride+.022*breath+.483*draw+.107*impact+.237*stand-.048*rush
+        +.481*circle-.081*follow-.037*hurt+.154*call-.032*carry,
+      .427+.064*stride-.384*draw+.388*impact-.097*stand-.133*rush-.033*circle-.113*block+.067*carry,
+      .217+.194*stride-.377*draw+1.247*impact+.277*follow+.621*rush-.363*stand-.262*circle
+        +.187*run+.245*carry-.157*call,
+      -.223+.291*draw+.271*impact+.231*stand+.467*carry,
+      .454+.364*draw-.74*impact+.389*stand+.301*rush-.352*circle-.106*follow-.306*carry-.281*call);
     if(q.triumph) guardSalute(rig,q);
   });
 }
@@ -288,10 +302,10 @@ export function sentinel(foe) {
       metal.tube(gold,sprigs.slice(0,3),4);
       metal.tube(gold,sprigs.slice(3),4);
     }});
-  mantle(rig);
+  const cape=mantle(rig);
   greatHelm(rig);
   courtBlade(rig,{length:.814,edge:silver,steel:metalBlue});
   leafShield(rig);
-  brace(rig);
+  brace(rig,cape);
   return rig.finish();
 }

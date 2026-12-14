@@ -40,6 +40,28 @@ test('Fen sinks into the draw, lets the hand pass the cheek and springs clear on
   assert.ok(point(fen,'hand_r').y>1.29);
 });
 
+test('Pell braces behind the shield and carries the swing past the mark without moving his feet', t=>{
+  const pell=captain(t,'turtle');
+  const shield=point(pell,'heater'), heel=point(pell,'foot_r');
+  pell.pose({hit:.71});
+  assert.ok(point(pell,'heater').x<shield.x-.195);
+  assert.ok(point(pell,'heater').y>shield.y+.165);
+  pell.pose({charge:.47});
+  const load=point(pell,'pelvis');
+  const blade=point(pell,'socket_muzzle').sub(point(pell,'hand_r'));
+  // From the North approach the raised blade used to point straight
+  // into the camera and disappear behind the pauldron.
+  const yaw=2.636;
+  assert.ok(Math.cos(yaw)*blade.x+Math.sin(yaw)*blade.z>.48);
+  pell.pose({recovery:.86});
+  const released=point(pell,'socket_muzzle');
+  assert.ok(released.z>1.76);
+  pell.pose({recovery:.59});
+  assert.ok(point(pell,'socket_muzzle').x>released.x+.36);
+  assert.ok(point(pell,'pelvis').x>load.x+.14);
+  assert.ok(point(pell,'foot_r').distanceTo(heel)<1e-6);
+});
+
 test('Fen greets the wagons, Pell bows behind his shield and Vesper opens the silver thread', t=>{
   const fen=captain(t,'sniper');
   fen.pose({triumph:.49});

@@ -386,7 +386,7 @@ export function ranger(foe) {
     head.rotation.z*=1-.78*aim;
     body.rotation.y-=.317+.544*aim+.451*leap+.184*kick+.135*trail;
     body.rotation.x+=.034-.046*aim-.073*kick+.225*leap-.063*rain;
-    body.rotation.z+=.063*kick-.152*plant+.084*flinch;
+    body.rotation.z+=.063*kick-.152*plant+(.084-.037*step)*flinch;
     body.position.y-=.047*aim+.103*plant+.086*flinch+.124*leap-.221*spring-.029*rain;
     body.position.z-=.053*aim+.046*plant-.036*rain;
     pelvis.position.lerp(body.position,1-step);
