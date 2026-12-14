@@ -75,6 +75,9 @@ export function outpostMenu(ui, trigger, closeOrders) {
       if (ours && !building && securePost(post)) free++;
       for (const { button, kind, hint } of choices) {
         const block = outpostBlock(game,seat,site,kind);
+        // A rival entering the ring can disable a focused purchase. Keep
+        // focus in the dialog without arming a different building instead.
+        if (block && document.activeElement === button) close.focus({ preventScroll:true });
         button.disabled = !!block;
         const action = block || (!current ? 'Build' : current === post ? 'Replace' : 'Move here');
         set(hint, action);

@@ -187,7 +187,7 @@ function mount(ui, posts) {
     if (document.querySelector('dialog[open]')) return;
     if (ui.guide?.waiting && !calling && !focused() && !upgradeFocus()) {
       if (pressed('cancel')) return ui.guide.dismiss();
-      if (pressed('accept')) return ui.guide.march();
+      if (pressed('accept')) return ui.guide.accept();
     }
     if (pressed('cancel')) {
       if (closeUpgrade()) return;

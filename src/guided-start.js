@@ -31,6 +31,7 @@ export function guidedStart(app) {
     <div><button type="button" class="march"></button><button type="button" class="skip">Start now</button></div>`;
   const partner = bannerName(game.heroes[1].def).split(' ')[0];
   const march = card.querySelector('.march');
+  const skip = card.querySelector('.skip');
   march.textContent = 'Go with ' + partner;
   let waiting = true;
   function dismiss() {
@@ -46,9 +47,10 @@ export function guidedStart(app) {
     ui.cb.onPost(2, false);
     ui.cb.onPost(2, true);
   };
-  card.querySelector('.skip').onclick = () => {
+  skip.onclick = () => {
     if (active()) dismiss();
   };
+  const accept = () => (document.activeElement === skip ? skip : march).click();
   ui.root.append(card);
-  return { game, dismiss, march:() => march.click(), get waiting(){ return waiting; } };
+  return { game, dismiss, accept, get waiting(){ return waiting; } };
 }
