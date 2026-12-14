@@ -5,7 +5,7 @@ import { bannerHero } from './briarford.js';
 import { acceptsUnitOrder, rallyAllowed, sameAttack } from './army-orders.js';
 import { issueFieldOrder, noteBannerDamage } from './field-orders.js';
 import { contributionRows, creditDamage, grantShield } from './conquest-contributions.js';
-import { approachColumn, conquestPlots, nearestConquestGround } from './lane-conquest.js';
+import { approachColumn, conquestPlots, nearestConquestGround, postApproachGoal } from './lane-conquest.js';
 import { buildOutpost } from './outposts.js';
 import { advanceConquest, KEEP_HEAL_DELAY, callKeep, callPost, conquestRoster, conquestTier, guardConquestPost, guardTieSide, pingConquestPost, setupConquest } from './conquest.js';
 import { pushLaneDuel } from './lane-rival.js';
@@ -5420,7 +5420,7 @@ export class Game {
   // Click orders. The destination is part of the snapshot, so every peer
   // walks the same line. Pursuit ends on death, lost sight or an alliance.
   _followHeroOrder(h, baseSpeed, dt, contacts = null) {
-    let tx = h.orderX, tz = h.orderZ, stop = 0.45, trailing = false;
+    let tx = h.orderX, tz = h.orderZ, stop = 0.45, trailing = false, localStep = false;
     // During Weave the ranged attack is unavailable. Pass through ordinary
     // contacts and close to cutting distance on an explicit pursuit.
     const weaving = this.conquest && h.weaveT > 0;
@@ -5473,7 +5473,9 @@ export class Game {
       }
     } else if (this.conquest && h.raidSeat == null) {
       // Leave the command intact for Attack reissues and save/restore.
-      [tx, tz] = nearestConquestGround(this, h, tx, tz);
+      const slot = !weaving && h.orderKind === 'attack' && postApproachGoal(this, h, tx, tz);
+      if (slot) { [tx, tz] = slot; stop = .18; localStep = true; }
+      else [tx, tz] = nearestConquestGround(this, h, tx, tz);
     }
     const dx = tx - h.x, dz = tz - h.z;
     const dist = Math.hypot(dx, dz);
@@ -5484,7 +5486,9 @@ export class Game {
       if (dist > 0.05) h.facing = Math.atan2(dx, dz);
       return;
     }
-    const localReach = this._fieldReach(h, tx, tz, false);
+    // The short passing step already has a clear swept path. Don't build
+    // a new distance field at each intermediate point along a moving ally.
+    const localReach = localStep ? 0 : this._fieldReach(h, tx, tz, false);
     const reach = localReach < 0 ? this._fieldReach(h, tx, tz, true) : localReach;
     if (reach < 0) {
       h.orderX = null; h.orderZ = null; h.orderKind = null; h.orderId = null;
@@ -5499,7 +5503,7 @@ export class Game {
     // not alternate between a full sprint and a dead stop every frame.
     if (trailing && dt > 0) spd = Math.min(spd, (dist - stop) / dt / Math.max(.01, 1 + unitBuffMod(h, 'speed')));
     const x0 = h.x, z0 = h.z;
-    h.moving = this._moveActor(h, dx / dist, dz / dist, spd, dt, tx, tz);
+    h.moving = this._moveActor(h, dx / dist, dz / dist, spd, dt, localStep ? null : tx, localStep ? null : tz);
     const sx = h.x - x0, sz = h.z - z0;
     h.facing = (sx || sz) ? Math.atan2(sx, sz) : Math.atan2(dx, dz);
   }

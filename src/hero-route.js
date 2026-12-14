@@ -1,3 +1,5 @@
+import { isPostCenter } from './lane-conquest.js';
+
 // Shift orders are local player intent. Each leg still goes through issue()
 // and the same network input, validation, replay and fog as a single click.
 // Never move from a renderer timer or place unissued orders in a snapshot.
@@ -55,7 +57,10 @@ export class HeroRoute {
     if (!this.seen) {
       // Wait for the host to apply this leg. A very short move can finish
       // between two drawn frames, including on a slow device.
-      const here = current.id == null && !hero.orderKind && Math.hypot(hero.x-current.x,hero.z-current.z) <= .5;
+      // A shared flag assault can finish at either shoulder of the post.
+      const flag = current.k === 'attack' && isPostCenter(current.x, current.z);
+      const here = current.id == null && !hero.orderKind
+        && Math.hypot(hero.x-current.x,hero.z-current.z) <= (flag ? 1.5 : .5);
       if (!here || time <= this.sent) {
         if (time - this.sent > 2.5) this.clear();
         return;
