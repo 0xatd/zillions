@@ -5195,7 +5195,7 @@ export class Game {
         if (h.dead || h.orderKind !== 'attack' || h.raidSeat != null) continue;
         const target = h.orderId != null ? combatTarget(this, h, h.orderId)
           : rivalContact(this, unitSeat(this, h), h.x, h.z, this.heroRange(h), h);
-        if (target) contacts.set(h, { x: target.x, z: target.z });
+        if (target) contacts.set(h, { x: target.x, z: target.z, moving: target.hero && target.moving });
       }
     }
     for (const h of this.heroes) this._updateHeroOne(h, dt, contacts);
@@ -5419,7 +5419,7 @@ export class Game {
   // Click orders. The destination is part of the snapshot, so every peer
   // walks the same line. Pursuit ends on death, lost sight or an alliance.
   _followHeroOrder(h, baseSpeed, dt, contacts = null) {
-    let tx = h.orderX, tz = h.orderZ, stop = 0.45;
+    let tx = h.orderX, tz = h.orderZ, stop = 0.45, trailing = false;
     // During Weave the ranged attack is unavailable. Pass through ordinary
     // contacts and close to cutting distance on an explicit pursuit.
     const weaving = this.conquest && h.weaveT > 0;
@@ -5460,14 +5460,23 @@ export class Game {
       }
       const position = contacts?.get(h) || target;
       tx = position.x; tz = position.z;
-      stop = weaving ? 1 : isRivalSpellTarget(this, h, target) ? this.heroRange(h) : Math.max(1.15, this.heroRange(h) * 0.86);
+      const reach = this.heroRange(h);
+      stop = weaving ? 1 : isRivalSpellTarget(this, h, target) ? reach : Math.max(1.15, reach * .86);
+      // Chase a moving opponent slightly inside reach. Braking exactly
+      // at the edge lets a runner break every wind-up with one ordinary
+      // step, even when the attacker is much faster. Sample both seats
+      // before movement. A stationary hero never pulls us closer.
+      if (this.conquest && !weaving && (!target.hero || position.moving)) {
+        trailing = true;
+        stop = Math.min(stop, reach - .3);
+      }
     } else if (this.conquest && h.raidSeat == null) {
       // Leave the command intact for Attack reissues and save/restore.
       [tx, tz] = nearestConquestGround(this, h, tx, tz);
     }
     const dx = tx - h.x, dz = tz - h.z;
     const dist = Math.hypot(dx, dz);
-    if (dist <= stop) {
+    if (dist <= stop + (trailing ? 1e-6 : 0)) {
       if (h.orderKind === 'attack' && h.orderId != null) h.focusId = h.orderId;
       else if(h.raidSeat==null){ h.orderX = null; h.orderZ = null; h.orderKind = null; h.orderId = null; }
       h.moving = false;
@@ -5483,8 +5492,11 @@ export class Game {
       return;
     }
     const canSprint = h.sprint && h.hp >= h.maxHp - 0.5;
-    const spd = baseSpeed * (canSprint ? 1.5 : 1)
+    let spd = baseSpeed * (canSprint ? 1.5 : 1)
       * (h.weaveT > 0 ? h.def.ability?.speed || 1.5 : 1);
+    // Match the last stride to the remaining gap so a faster hero does
+    // not alternate between a full sprint and a dead stop every frame.
+    if (trailing && dt > 0) spd = Math.min(spd, (dist - stop) / dt / Math.max(.01, 1 + unitBuffMod(h, 'speed')));
     const x0 = h.x, z0 = h.z;
     h.moving = this._moveActor(h, dx / dist, dz / dist, spd, dt, tx, tz);
     const sx = h.x - x0, sz = h.z - z0;
