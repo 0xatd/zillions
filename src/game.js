@@ -6,6 +6,7 @@ import { acceptsUnitOrder, rallyAllowed, sameAttack } from './army-orders.js';
 import { issueFieldOrder, noteBannerDamage } from './field-orders.js';
 import { contributionRows, creditDamage, grantShield } from './conquest-contributions.js';
 import { approachColumn, conquestPlots, nearestConquestGround } from './lane-conquest.js';
+import { buildOutpost } from './outposts.js';
 import { advanceConquest, KEEP_HEAL_DELAY, callKeep, callPost, conquestRoster, conquestTier, guardConquestPost, guardTieSide, pingConquestPost, setupConquest } from './conquest.js';
 import { pushLaneDuel } from './lane-rival.js';
 import { advanceLaneTest, LANE_Z, laneTestPlots } from './lane-test.js';
@@ -4813,6 +4814,7 @@ export class Game {
       case 'builderOrder': case 'builderPause': case 'builderReserve': case 'builderDoctrine': case 'builderZone': builderCommand(this,c); break;
       case 'callKeep': callKeep(this, c.p ?? 0, c.attack); break;
       case 'fieldOrder': issueFieldOrder(this,c.p ?? 0,c.site); break;
+      case 'outpost': buildOutpost(this, c.p ?? 0, c.site, c.kind); break;
       case 'callPost': callPost(this,c.p ?? 0,c.site); break;
       case 'armyRally': if (this.conquest) this.setRally(c.x,c.z,c.p ?? 0,true); break;
       case 'rally': this.setRally(c.x,c.z,c.p || 0); break;

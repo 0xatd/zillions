@@ -2,6 +2,7 @@
 // a tower and a camp. Field posts always send their troops down the lane.
 import { contributionRows } from './conquest-contributions.js';
 import { fieldOrders, claimBanner, advanceOrders } from './field-orders.js';
+import { pulseSpring } from './outposts.js';
 import { POSTS } from './lane-conquest.js';
 import { SIM_DT } from './config.js';
 import { hashString } from './items.js';
@@ -127,10 +128,14 @@ function sendWave(g, post, captured) {
   const side = post.owner;
   const direction = side === 0 ? 1 : -1;
   const banner = claimBanner(g, post);
-  const count = captured || banner ? 3 : 2;
+  const scout = post.outpost?.kind === 'camp';
+  const count = (captured || banner ? 3 : 2) + (scout ? 1 : 0);
+  if (scout) (g.conquest.scouts ??= [0, 0])[side]++;
   for (let i = 0; i < count; i++) {
     const z = post.z + (i - (count - 1) / 2) * 2;
-    const u = g._spawnUnit('soldier', post.x + direction * 1.6, z, null, side * 2 + i % 2);
+    const extra = scout && i === count - 1;
+    const u = g._spawnUnit(extra ? 'ranger' : 'soldier', post.x + direction * 1.6, z, null,
+      extra ? post.outpost.seat : side * 2 + i % 2);
     u.conquestPost = post.id;
     if (banner) {
       if (i === 1) banner.ids.unshift(u.id);
@@ -140,7 +145,7 @@ function sendWave(g, post, captured) {
   g.conquest.reinforcements[side] += count;
   post.waveT = WAVE_SECONDS;
   g.emit({ type: captured ? 'conquestCapture' : 'conquestWave', site: post.id,
-    side, x: post.x, z: post.z, count, banner: !!banner });
+    side, x: post.x, z: post.z, count, banner: !!banner, scout });
 }
 
 // Legacy rally commands encoded a call by proximity. Live clients send
@@ -264,6 +269,7 @@ export function advanceConquest(g, dt) {
     if (claimant !== null) {
       post.progress += dt;
       if (post.progress + 1e-8 < CAPTURE_SECONDS) continue;
+      delete post.outpost;
       post.owner = claimant;
       post.claimant = null;
       post.progress = 0;
@@ -275,6 +281,7 @@ export function advanceConquest(g, dt) {
       sendWave(g, post, true);
     } else if (post.owner !== null && !post.contested) {
       // An uncontested attacker cuts off the previous side's reinforcements.
+      pulseSpring(g, post);
       post.waveT -= dt;
       if (post.waveT <= 1e-8) sendWave(g, post, false);
     }

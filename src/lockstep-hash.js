@@ -95,6 +95,7 @@ export function stateHash(g) {
         u.key, u.ownerHeroId, Math.round(u.expireT * 1024), u.def.hp, u.def.dmg, u.def.range,
         u.def.rof, u.def.speed, u.squadId, u.squadIndex, u.squadSize,
       ]))) | 0;
+      if (u.conquestPost >= 0 && u.key === 'ranger') h = (h * 31 + u.ownerSeat + 1) | 0;
       if (u.conquestPost === -1) h = (h * 31 + Math.round(u.expireT * 1024)) | 0;
       if (!u.hero && u.killCount) h = (h * 31 + hashString(u.id + ':' + u.killCount)) | 0;
       for (const value of [u.id, u.x, u.z, u.hp, u.cooldown, u.conquestPost ?? -1]) {

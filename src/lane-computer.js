@@ -1,3 +1,4 @@
+import { planOutpost } from './outposts.js';
 import { fieldOrderBlock, FIELD_COST } from './field-orders.js';
 import { commandCastleComputer } from './castle-computer.js';
 import { castInLane, chooseLaneUpgrade } from './conquest-combat-ai.js';
@@ -171,7 +172,10 @@ function commandConquestComputer(game, seat) {
   const foes = game.units.filter(u => !u.dead && !(u.weaveT > 0) && !game.alliedUnits(hero, u) && visibleInFog(sight, u.x, u.z));
   const homeThreat = foes.some(u => Math.hypot(u.x - home.cx, u.z - home.cz) < 13);
   if (difficulty !== 'casual' || hero.level >= 3) buy(game, seat, ['camp_militia'], homeThreat);
-  if (difficulty !== 'casual') planFieldOrder(game, seat, allies, homeThreat, home, order);
+  if (difficulty !== 'casual') {
+    planOutpost(game, seat, order);
+    planFieldOrder(game, seat, allies, homeThreat, home, order);
+  }
   const choice = chooseLaneUpgrade(game, hero, difficulty);
   if (choice) order({ t: 'heroUpgrade', key: choice.key });
 
