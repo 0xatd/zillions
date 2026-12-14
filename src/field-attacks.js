@@ -205,6 +205,29 @@ function meleeArc(f, cue, t) {
   if (key==='axe') return hew(f,cue,t);
 }
 
+// A harmless pass keeps the projectile's color but loses the bright
+// live wake. There is no flash or contact on the defender. The two
+// tapered strokes hold still and fade when motion is reduced.
+export function drawMiss(f, { from, p, yaw, side, key, paint }, t) {
+  if (!f.visible(from.x,from.z)) return;
+  const q = f.reduced ? .56 : t;
+  const alpha = 1-t*t;
+  const at = u => offset(p,yaw,.42+4.38*u,side*(.81+.67*u),-.67*u);
+  const head = at(q), neck = at(q-.084), back = at(q-.32), end = at(q-.55);
+  if (!f.visible(head.x,head.z) || !f.visible(back.x,back.z)) return;
+  if (f.visible(end.x,end.z)) streak(f.ink,back,end,.063,paint.main,alpha*.72,0,paint.accent,0);
+  streak(f.ink,neck,back,.071,paint.main,alpha,.04,paint.light,alpha*.84);
+  streak(f.ink,neck,head,.125,paint.main,alpha,0,paint.light);
+  streak(f.ink,neck,back,.034,paint.light,alpha);
+  if (key==='sniper' || key==='vesper') {
+    const root = key==='sniper' ? back : head;
+    for (const sign of [-1,1]) {
+      const tip = offset(root,yaw,-.39,sign*(key==='sniper' ? .19 : .34));
+      if (f.visible(tip.x,tip.z)) streak(f.ink,root,tip,.076,paint.accent,alpha,0,paint.light);
+    }
+  }
+}
+
 export function drawContact(f, cue, t) {
   const { p, key, paint, yaw, melee, strong, serial, blocked } = cue;
   const alpha = 1 - t;

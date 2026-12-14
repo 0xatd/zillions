@@ -3,7 +3,7 @@
 // follow-through of events that actually happened in this viewer's sight.
 import * as THREE from 'three';
 import { FIELD_PAINT, carriedField, castMotionSeconds, castSocket, guardAim } from './field-combat-art.js';
-import { drawWindup, drawProjectile, drawRelease, drawContact } from './field-attacks.js';
+import { drawWindup, drawProjectile, drawRelease, drawContact, drawMiss } from './field-attacks.js';
 import { fieldWidthScale } from './field-zones.js';
 import { lionheart } from './field-oath.js';
 import { halfTurns } from './field-brew.js';
@@ -14,7 +14,7 @@ import { FieldAudio } from './field-audio.js';
 import { FieldStrokes, clamp01, heading, lift, offset, point } from './field-strokes.js';
 import { hiddenByWeave, rivalInView, visibleInFog } from './fog-of-war.js';
 import { HitFeedback, heroContactPoint } from './hit-feedback.js';
-import { heroAbility } from './hero-abilities.js';
+import { dodgeProtected, heroAbility } from './hero-abilities.js';
 
 const CUE_LIMIT = 56;
 const cueSeconds = { soul:.51, fracturemark:.32, weavehit:.37, heat:.39, fleececharge:.28, nightshedEssence:.68, shot:.38 };
@@ -33,7 +33,7 @@ export function clearFieldMagic(app) {
 }
 
 function fieldTimeline(game) {
-  return { game, queue:[], releases:new WeakMap(), launch:new WeakMap(),
+  return { game, queue:[], releases:new WeakMap(), misses:new WeakMap(), launch:new WeakMap(),
     channels:new WeakMap(), healing:new WeakMap() };
 }
 
@@ -105,8 +105,19 @@ function liveShots(f, app, fx, hero, concealed) {
     const target = resolveTarget(app.game,shot);
     if (!target || hiddenByWeave(app.game,target) || !f.visible(shot.fx,shot.fz)) continue;
     const origin = f.floor(shot.fx,shot.fz,0);
-    const to = arrival(app,origin,target,shot.rival);
+    let to = arrival(app,origin,target,shot.rival);
     if (!f.visible(to.x,to.z)) continue;
+    // Don't bend a shaft sideways after a well-timed roll. Hold its last
+    // visible bearing only if protection covers the remaining flight.
+    // A late arrival still tracks, and only heroimpact can award a miss.
+    if (released && target.hero) {
+      if (dodgeProtected(target) && target.dodgeIT > shot.t) {
+        released.to ??= to;
+        to = released.to;
+        if (!f.visible(to.x,to.z)) continue;
+        fx.misses.set(hero,released);
+      } else released.to = to;
+    }
     const from = released?.from || offset(origin,heading(origin,to),.72,0,1.3);
     // Old saves predate shot.duration. Recovery from those saves still
     // follows the remaining lifetime and can never replay a release sound.
@@ -211,7 +222,7 @@ export function consumeFieldEvent(app, e, vision) {
     const fx = fieldMagic(app);
     const from = handPoint(app,hero,origin,yaw,'muzzle');
     const shot = hero.attackShots?.find(s => s.serial === serial);
-    if (shot) fx.releases.set(shot,{from,duration:e.duration,focus:hero.spells?.aimT>0 || spell==='ambush' || spell==='fault_charge'});
+    if (shot) fx.releases.set(shot,{from,serial,duration:e.duration,focus:hero.spells?.aimT>0 || spell==='ambush' || spell==='fault_charge'});
     record(fx,{...info,type:'release',p:from,yaw},.15);
     return true;
   }
@@ -303,8 +314,18 @@ export function consumeFieldEvent(app, e, vision) {
     // A dodge still completes the swing. Keep its contact silent and
     // distinct from a silver deflection against a shield.
     if (basic && e.evaded) {
-      if (e.kind === 'melee' && from)
+      if (e.kind === 'melee' && from) {
         record(fx,{...info,type:'contact',from,p:lift(p,1.1),yaw,melee:true,evaded:true},.3);
+      } else if (e.kind === 'hero' && target && from) {
+        const miss = fx.misses.get(hero);
+        const through = miss?.serial===serial ? miss.to : lift(p,1.28+(e.targetAirHeight || 0));
+        if (!visible(through.x,through.z)) return true;
+        const bearing = heading(from,through);
+        const across = (through.x-x)*Math.cos(bearing)-(through.z-z)*Math.sin(bearing);
+        const away = target.dodgeT>0 && target.dodgeZ*Math.sin(bearing)-target.dodgeX*Math.cos(bearing);
+        const side = (Math.sign(across || away) || (serial%2 ? 1 : -1))*Math.max(0,.91-Math.abs(across));
+        record(fx,{...info,type:'miss',from,p:through,yaw:bearing,side},.18);
+      }
       return true;
     }
     const labels = app.hitFeedback ??= new HitFeedback(app.scene,(x,z) => app.map.groundY(x,z));
@@ -576,6 +597,7 @@ export function syncFieldMagic(app, visible) {
     }
     fx.queue[used++] = cue;
     if (cue.type === 'release') drawRelease(f,cue.key,cue.p,cue.yaw,age);
+    else if (cue.type === 'miss') drawMiss(f,cue,age);
     else if (cue.type === 'contact') drawContact(f,cue,age);
     else drawSpellCue(f,cue,age);
   }
