@@ -6209,8 +6209,10 @@ export class Game {
       const keep = b.kind === 'hq';
       if (b.hp > 0 && (!prev || this.time - prev.at >= 20 || (keep && !prev.keep))) {
         warnings[side] = { at: this.time, keep };
-        const name = keep ? 'Keep' : (b.kind === 'tower' ? 'tower' : 'camp') + ' (seat ' + (b.ownerSeat + 1) + ')';
-        this.msg((side ? 'East ' : 'West ') + name + ' is under attack!', 'warn', null, b);
+        const gate = (side ? 'East' : 'West') + ' Keep';
+        const flank = b.ownerSeat % 2 ? 'South' : 'North';
+        const name = keep ? gate : gate + ' · ' + flank + (b.kind === 'tower' ? ' tower' : ' camp');
+        this.msg(name + ' is under attack!', 'warn', null, b);
         const alarm = { x: b.cx, z: b.cz, ownerSeat: b.ownerSeat };
         this.emit({ type: 'ping', conquestAlarm: true, ...alarm });
         this.emit({ type: 'underattack', ...alarm });

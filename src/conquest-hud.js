@@ -357,12 +357,13 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
     : near < 6 && nearest.owner !== team ? 'Stay inside the ring for five seconds.'
     : buildHere ? 'Open Outposts to build a Ranger camp or Spring here.'
     : banners === 3 ? 'Lead your waves to the enemy Keep. Siege sends you in.'
-    : banners === 2 ? 'Hold your lead. Take the last banner for a third wave.'
+    : banners === 2 ? 'Choose Siege to push with your waves, or take the last post.'
     : !resting && hero.spells?.mana < hero.def?.mana * .1 ? 'Low mana · Return to your Keep to recharge faster.'
     : detour && !hero.orderKind && atHomeKeep(game,hero,seat) ? 'Try South Ford for your first wave.'
     : hero.orderKind && !banners && game.time < 24 ? 'Clear the guards. Hold the circle for five seconds.'
-    : !banners && game.time < 10 ? 'Select Crossroads to send your hero into battle.'
-    : !banners && game.time < 24 ? 'South is quickest. North has more guards and rewards.'
+    : !banners && game.time < 24 && south.owner == null && south.claimant == null && !south.contested
+      ? 'Choose South Ford for a quick first capture. Call your ally to join you.'
+    : !banners && game.time < 24 ? 'Choose a post. Hold the ring to raise a wave of troops.'
     : 'Each banner sends troops every ' + WAVE_SECONDS + 's. Break the enemy Keep.';
   // Offer help on the first march to a guarded post. Read only public
   // objectives and the player's own order. Aim, rally, drills, existing

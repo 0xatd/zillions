@@ -189,7 +189,7 @@ try {
   });
   assert.equal(alarm.sounds, 1);
   assert.deepEqual(alarm.pings,[alarm.expected]);
-  assert.equal(alarm.text,'West tower (seat 2) is under attack!');
+  assert.equal(alarm.text,'West Keep · South tower is under attack!');
   assert.equal(alarm.alert,'-1');
   assert.deepEqual(errors, []);
 } finally {

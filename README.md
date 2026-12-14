@@ -26,8 +26,9 @@ rivals. **The last orchard** pairs Rowan with Corvin against Kesh and
 Vesper. Choose **Use teams**, then **Play Conquest**. If you prefer a
 ranged opening, try [Fen](https://zillions.taborlin.co/?hero=fen).
 
-1. Choose **Crossroads** to attack along the central road. Right-click a
-   visible rival to focus them. With Fen, press **Q** and choose where
+1. Choose **South Ford** and call your ally to join you for a quick first
+   capture. Choose **Crossroads** for an early fight on the central road.
+   Right-click a visible rival to focus them. With Fen, press **Q** and choose where
    Thorn Rain should land. Use **Space** to center the camera on your hero.
    Press **J** or click your ally's portrait to check their fight. **K** shows
    your Keep. Your view returns after 2.5 seconds, or immediately with **Space**.
