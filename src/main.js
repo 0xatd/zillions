@@ -1322,6 +1322,9 @@ class App {
     if (this._loadingZoom || this._preparingBattlefield || this._startLock) return;
     for (const [id,p] of this.characterPreviews || []) {
       if (!p.canvas.isConnected) {this._disposeObject3D(p.model);this.characterPreviews.delete(id);continue;}
+      // Character cards live in the menus. Never force a layout pass on
+      // every battlefield frame just to discover they are all hidden.
+      if (this.game?.conquest && this.ui.overlayHidden()) continue;
       if (!p.canvas.getClientRects().length || !p.canvas.clientWidth || !p.canvas.clientHeight) continue;
       const w=p.canvas.clientWidth,h=p.canvas.clientHeight;
       const version=p.signature+'|'+(this._appearanceRevision||0);

@@ -48,6 +48,15 @@ try {
   await page.waitForFunction(()=>__app.game?.conquest && __app.ui.banners && !__app._startLock
     && !__app._preparingBattlefield && !__app._loadingZoom && !__app.missionIntro);
   await page.evaluate(()=>__app.renderer.setAnimationLoop(null));
+  // A render with unchanged game data must keep the text nodes. Replacing
+  // these invalidates layout every frame, including between simulation ticks.
+  assert.deepEqual(await page.evaluate(() => {
+    const a=__app, names=['r-gold','r-army','army-status','a-lvl','hud-hp-text','hud-resource-text','locate-keep'];
+    const labels=names.map(id=>document.getElementById(id));
+    const before=labels.map(el=>el.firstChild);
+    a.ui.update(a.game,0,{canOrder:true,canClaim:true});
+    return names.filter((id,i)=>!before[i] || before[i]!==labels[i].firstChild);
+  }),[]);
   await page.keyboard.press('o');
   assert.ok(await panel.isVisible());
   assert.ok(await build('camp').isDisabled());

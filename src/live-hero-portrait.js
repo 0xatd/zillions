@@ -79,13 +79,7 @@ export class LiveHeroPortrait {
 
   render(hero, { now, revision, paused }) {
     if (!this.context || !hero || this.failed) return;
-    const width = this.canvas.clientWidth;
-    const height = this.canvas.clientHeight;
-    if (width < 2 || height < 2 || !this.canvas.getClientRects().length) return;
     const changed = hero !== this.hero || revision !== this.revision;
-    const resized = width !== this.width || height !== this.height;
-    if (paused && !changed && !resized && this.lastDraw != null) return;
-
     const channel = hero.spells?.effects?.find(effect => effect.channel && effect.delay > 0);
     const casting = channel || (this.cast?.hero === hero && this.cast.until > now ? this.cast : null);
     const state = unitArtState(hero, {
@@ -93,7 +87,12 @@ export class LiveHeroPortrait {
       attackT: hero.attack?.t || hero.attackRecovery,
     });
     const interval = state === 'idle' || state === 'down' ? IDLE_INTERVAL : ACTION_INTERVAL;
-    if (!changed && !resized && state === this.state && now - this.lastDraw < interval) return;
+    if (!changed && state === this.state && now - this.lastDraw < interval) return;
+    const width = this.canvas.clientWidth;
+    const height = this.canvas.clientHeight;
+    if (width < 2 || height < 2 || !this.canvas.getClientRects().length) return;
+    const resized = width !== this.width || height !== this.height;
+    if (paused && !changed && !resized && this.lastDraw != null) return;
     const renderer = this.renderer();
     if (!renderer || renderer.getContext().isContextLost()) {
       this.canvas.classList.remove('portrait-live');

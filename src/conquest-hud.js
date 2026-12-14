@@ -212,8 +212,8 @@ export function setBannerAim(ui, text = '') {
   row.aim = text;
   if (row.join) {
     const show = row.invite != null && row.canAim && !text;
-    row.join.hidden = !show;
-    row.advise.hidden = show;
+    if (row.join.hidden === show) row.join.hidden = !show;
+    if (row.advise.hidden !== show) row.advise.hidden = show;
   }
   const line = row.canAim && text || row.note || '';
   if (row.advise.textContent !== line) row.advise.textContent = line;
@@ -378,7 +378,7 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
     const join = ui.banners.join;
     const text = 'Call ' + bannerName(ally.def).split(' ')[0] + ' to ' + march.name;
     if (join.textContent !== text) join.textContent = text;
-    join.dataset.site = String(march.id);
+    if (join.dataset.site !== String(march.id)) join.dataset.site = String(march.id);
   }
   ui.banners.note = note;
   ui.banners.canAim = canOrder && !hero.dead && !danger && !calling();
