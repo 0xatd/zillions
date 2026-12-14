@@ -1,4 +1,4 @@
-import { ease, figure, reach } from './rig.js';
+import { ease, figure, guide, reach } from './rig.js';
 import { fabricJoint, joint, mix, shade, sides } from './sculpt.js';
 import { boots, cloak, gem, gloves, sleeves, tunic, gold, brass, sun, silver, slate, ink } from './tailor.js';
 import { spaulders, collar, tabard } from './regalia.js';
@@ -200,7 +200,26 @@ function mantle(rig) {
   gem(paint(body).light,livery.gem,-.083,.401,.346,.042,.064,.037);
 }
 
-function brace({body,head,pelvis,left,right,before}) {
+// A brief kneel behind the painted shield, then an open salute. Let the
+// edge settle a beat after the shoulders come up.
+function guardSalute({body,head,pelvis,left,right}, {triumph:t,breath}) {
+  const bow=ease(0,.291,t)*ease(.621,.29,t);
+  const rise=ease(.312,.691,t);
+  const settle=ease(.669,.964,t);
+  pelvis.position.y-=.131*bow;
+  body.position.y=pelvis.position.y;
+  body.rotation.x+=.21*bow-.096*rise;
+  body.rotation.y+=.39*bow+.132*rise;
+  head.rotation.x+=.274*bow+.043*settle;
+  head.rotation.y-=.221*bow;
+  guide(left.hand,ease(0,.29,t),.171+.446*rise,1.214+.022*breath-.113*rise,
+    .678-.195*rise,-.144-.093*rise,-.189+.567*rise,-.097);
+  guide(right.hand,ease(.032,.282,t),-.636-.077*rise,1.017+.651*rise-.102*settle+.014*breath,
+    .459-.22*rise,.996-1.104*rise+.254*settle,-.317+.258*rise,.61-.142*rise-.17*settle);
+}
+
+function brace(rig) {
+  const {body,head,pelvis,left,right,before}=rig;
   before.push(q=>{
     const {step,walk,spell,skill,breath,hurt,surge,follow}=q;
     const rush=skill==='bastion'?spell:0;
@@ -244,6 +263,7 @@ function brace({body,head,pelvis,left,right,before}) {
       .217+.194*stride-.728*draw+1.247*impact+.277*follow+.621*rush-.363*stand-.262*circle,
       -.223-.109*draw+.271*impact+.231*stand,
       .454+.081*draw-.74*impact+.389*stand+.301*rush-.352*circle-.106*follow);
+    if(q.triumph) guardSalute(rig,q);
   });
 }
 

@@ -1,4 +1,4 @@
-import { ease, figure, reach } from './rig.js';
+import { ease, figure, guide, reach } from './rig.js';
 import { fabricJoint, joint, shade, blend, mix, sides, TAU } from './sculpt.js';
 import { face, lock } from './faces.js';
 import { gem, gloves, gold, sun } from './tailor.js';
@@ -100,6 +100,11 @@ function sweep(q) {
   // The grip, wing roots and loose thread share a single stroke.
   q.wind=ease(0,.362,q.charge)*(1-arc)*q.weight;
   q.strike=Math.max(q.hold,arc*q.weight);
+  // Gather both ends of the silver thread, then spread it like a sail.
+  const t=q.triumph;
+  q.gather=ease(0,.258,t)*ease(.581,.259,t);
+  q.fan=ease(.28,.657,t);
+  q.float=ease(.33,.69,t)-.352*ease(.691,1,t);
 }
 
 function wings(rig) {
@@ -121,13 +126,14 @@ function wings(rig) {
       const wake=Math.sin(stroke-1.34)*motion;
       const raise=skill==='moonwake'?spell:0;
       const fold=skill==='silk_stream'?spell:0;
-      const close=.432+.324*lift+.143*step+.244*wind-.192*strike-.203*surge+.222*fold;
+      const close=.432+.324*lift+.143*step+.244*wind-.192*strike-.203*surge+.222*fold
+        +.461*q.gather-(.204+.17*lift)*q.fan;
       upper.rotation.set(.031-.193*step+.052*lag+.126*strike-.117*down,
         s*mix(close,.068,down),
-        s*(.019+.084*lag+.099*raise+.041*spell-.116*step-.148*strike-.223*down)-.163*bank);
+        s*(.019+.084*lag+.099*raise+.041*spell-.116*step-.148*strike-.223*down+.245*q.fan)-.163*bank);
       lower.rotation.set(.061+.119*lag+.186*step-.139*down,
         upper.rotation.y+s*mix(.158+.126*(lag-lift)+.051*step+.026*fold,.081,down),
-        s*(.044+.097*lift+.156*raise-.199*step-.146*strike-.166*down)-.211*bank);
+        s*(.044+.097*lift+.156*raise-.199*step-.146*strike-.166*down-.093*q.float)-.211*bank);
       // The torsion travels out from the shoulder. At reversal the silk
       // tips and trailing tails still follow the previous stroke.
       primary.rotation.set(.081*lag,s*(.212*(lag-lift)+.143*step-.087*surge),
@@ -361,8 +367,8 @@ function spindle(rig) {
   filament(rig,p=>tip(p,right.hand,.279,.126),p=>tip(p,left.hand,.163,.096),{color:moon,sag:.146});
   before.push(q=>{
     const {time,motion,spell,surge,down,wind,strike}=q;
-    spool.rotation.y=time*2.782*motion-wind*1.637+strike*1.33+spell*3.34;
-    bobbin.scale.setScalar((.813+.192*Math.sin(time*3.24)*motion+.517*spell+.351*surge)*(1-down));
+    spool.rotation.y=time*2.782*motion-wind*1.637+strike*1.33+spell*3.34+q.fan*TAU;
+    bobbin.scale.setScalar((.813+.192*Math.sin(time*3.24)*motion+.517*spell+.351*surge+.655*q.float)*(1-down));
   });
 }
 
@@ -373,7 +379,7 @@ function dance({body,pelvis,head,pair,left,right,build,before}) {
     const ribbon=skill==='silk_stream'?spell:0;
     const call=spell-ribbon-stitch;
     const wing=Math.sin(time*6.161-1.21)*motion;
-    const lift=wing*.057+.103*call+.059*wind-.063*strike;
+    const lift=wing*.057+.103*call+.059*wind-.063*strike-.088*q.gather+.164*q.float;
     const turn=Math.sin(time*2.78)*motion;
     const lean=(.059*turn-.606*bank)*(1-.863*spell);
     body.position.y=pelvis.position.y=build.hip+lift;
@@ -402,6 +408,15 @@ function dance({body,pelvis,head,pair,left,right,build,before}) {
       1.11+lift-.056*turn+.206*wind+.267*call+.139*surge+.118*stitch+.067*ribbon,
       .411-.069*step+.069*wind-.199*strike+.261*ribbon+.14*stitch+.051*loose-.124*call,
       -.173-.071*turn-.213*wind-.254*call+.508*ribbon+.163*stitch,-.414+.359*call,.171*wind-.121*surge);
+    if(q.triumph) {
+      const {gather,fan}=q, reachOut=ease(0,.25,q.triumph);
+      body.rotation.x+=.149*gather-.096*fan;
+      head.rotation.x+=.161*gather+.055*fan;
+      guide(right.hand,reachOut,-.185-.518*fan,1.027+lift+.292*fan,.521-.184*fan,
+        .39-.57*fan,.21,-.06+.721*fan);
+      guide(left.hand,reachOut,.19+.542*fan,1.151+lift+.372*fan,.54-.17*fan,
+        -.164-.282*fan,-.284,-.115*fan);
+    }
   });
 }
 

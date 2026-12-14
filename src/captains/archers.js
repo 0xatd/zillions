@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { joint, mix, shade, sides } from './sculpt.js';
-import { figure, ease, reach } from './rig.js';
+import { figure, ease, guide, reach } from './rig.js';
 import { face, hood, lock, bark } from './faces.js';
 import { cloak, boots, gloves, sleeves, tunic, gem, boot, ink, ivory, leather, brass, gold, sun } from './tailor.js';
 
@@ -265,6 +265,25 @@ function scoutHood(rig) {
   }});
 }
 
+// The scout greets the last wagon with an open hand. The bow clears
+// the face first, then the salute travels out from the edge of the hood.
+function scoutSalute({body,head,pelvis,left,right}, {triumph:t,breath}) {
+  const nod=ease(0,.21,t)*ease(.53,.21,t);
+  const lift=ease(.081,.497,t);
+  const wave=ease(.493,.836,t);
+  const rest=ease(.721,1,t);
+  pelvis.position.y-=.049*nod;
+  body.position.y=pelvis.position.y;
+  body.rotation.x+=.121*nod-.064*wave;
+  body.rotation.y+=.187*lift-.141*wave;
+  head.rotation.x+=.181*nod-.036*wave;
+  head.rotation.y-=.231*lift-.18*rest;
+  guide(left.hand,ease(0,.493,t),.548,.996+.322*lift-.114*rest+.018*breath,.381,
+    .104-.223*lift,.379,-.631+.416*lift);
+  guide(right.hand,lift,-.327-.371*wave,1.832+.107*wave-.068*rest+.014*breath,
+    .29-.102*wave,-.256-1.096*wave,1.018-1.496*wave,-.778-.597*wave);
+}
+
 export function ranger(foe) {
   const rig=figure('sniper',foe,{ upper:.401, fore:.394 });
   const {paint,body,head,pelvis,left,right,livery,before}=rig;
@@ -273,7 +292,7 @@ export function ranger(foe) {
   gloves(rig,{palm:boot,fingers:0x955439,release:(q,s)=> {
     if (s>0) return 0;
     const loose=ease(.99,.762,q.recovery)*ease(.13,.703,q.recovery)*(1-q.draw);
-    return Math.max(loose,q.spell*(q.skill==='windstep'?1:ease(.59,.398,q.cast)));
+    return Math.max(loose,ease(.185,.461,q.triumph),q.spell*(q.skill==='windstep'?1:ease(.59,.398,q.cast)));
   }});
   tunic(rig,{shirt:0x754228,hem:spruce,sash:0x472734,edge:gold});
   cloak(rig,{fabric:fern,border:gold,ornament:laurel,length:1.086});
@@ -380,6 +399,7 @@ export function ranger(foe) {
       mix(.416-.111*walk*(1-.52*leap),.327,aim)-.019*kick+.074*rise+.104*leap+.008*leap*step,
       -.271-.128*walk*(1-aim)+.208*kick,.35+.173*aim-.278*kick,
       .034+.221*aim-.176*leap);
+    if(q.triumph) scoutSalute(rig,q);
   });
   longbow(rig,0xa66326,gold,0xffdc70,chartreuse,{draw:drawArrow});
   return rig.finish();
