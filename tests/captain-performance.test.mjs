@@ -20,6 +20,26 @@ function captain(t,key) {
   return actor;
 }
 
+test('Fen sinks into the draw, lets the hand pass the cheek and springs clear on Windstep', t=>{
+  const fen=captain(t,'sniper');
+  const ready=point(fen,'pelvis');
+  fen.pose({charge:.42});
+  assert.ok(point(fen,'pelvis').y<ready.y-.115);
+  fen.pose({charge:1});
+  const grip=point(fen,'hand_r'), aim=point(fen,'socket_muzzle');
+  fen.pose({recovery:.72});
+  assert.ok(point(fen,'hand_r').z<grip.z-.17);
+  assert.ok(point(fen,'socket_muzzle').distanceTo(aim)<.12);
+  fen.pose({skill:'shrapnel',cast:.68});
+  assert.ok(point(fen,'socket_muzzle').y>aim.y+.3);
+  assert.ok(part(fen,'nocked_arrow').getWorldDirection(new THREE.Vector3()).y>.4);
+  fen.pose({skill:'windstep',cast:.55});
+  for(const name of ['foot_r','foot_l']) assert.ok(point(fen,name).y>.265);
+  fen.pose({hit:.71});
+  assert.ok(point(fen,'head').x<-.14);
+  assert.ok(point(fen,'hand_r').y>1.29);
+});
+
 test('Fen greets the wagons, Pell bows behind his shield and Vesper opens the silver thread', t=>{
   const fen=captain(t,'sniper');
   fen.pose({triumph:.49});
