@@ -34,10 +34,10 @@ export function filament({paint,node,after,afterBlend}, start, end, {color,width
       if(i===segment) light.position.lerpVectors(pieces[i].position,to,lastProgress*count-i);
     }
   });
-  after.push(({time,cast,charge,spell,surge,wind,down,motion,step,fromLastPose})=>{
+  after.push(({time,cast,charge,spell,surge,wind,down,motion,step,triumph,fromLastPose})=>{
     // A glint crosses toward the palm on a spell and returns to the
     // spindle on a basic shot. It follows the actual woven segments.
-    const progress=spell?ease(.957,.452,cast):ease(.985,.093,charge);
+    const progress=triumph?ease(.241,.815,triumph):spell?ease(.957,.452,cast):ease(.985,.093,charge);
     if(!fromLastPose || !down)lastProgress=progress;
     const segment=Math.min(count-1,Math.floor(progress*count));
     light.scale.setScalar(.001+Math.sin(Math.PI*progress)*(1-down)*motion);

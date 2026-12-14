@@ -62,6 +62,34 @@ test('Pell braces behind the shield and carries the swing past the mark without 
   assert.ok(point(pell,'foot_r').distanceTo(heel)<1e-6);
 });
 
+test('Vesper folds and flares on every attack regardless of wingbeat, then winds her thread back in', t=>{
+  const actor=captain(t,'vesper');
+  const spread=()=>part(actor,'upper_wing_l').rotation.y;
+  for(const time of [.01,.24,.53,.79]) {
+    actor.pose({time,charge:.361});
+    const folded=spread(), high=point(actor,'pelvis').y;
+    actor.pose({time,recovery:.86});
+    assert.ok(folded>spread()+.62);
+    assert.ok(point(actor,'pelvis').y<high-.135);
+    const out=point(actor,'socket_muzzle');
+    actor.pose({time,recovery:.48});
+    assert.ok(point(actor,'socket_muzzle').x<out.x-.325);
+  }
+  const span=()=>point(actor,'hand_l').distanceTo(point(actor,'hand_r'));
+  actor.pose({hit:.71});
+  const tucked=span();
+  actor.pose({});
+  assert.ok(span()>tucked+.244);
+  actor.pose({skill:'moon_stitch',cast:.78});
+  const star=point(actor,'socket_ability');
+  actor.pose({skill:'moon_stitch',cast:.51});
+  assert.ok(point(actor,'socket_ability').x>star.x+.226);
+  actor.pose({skill:'moonwake',cast:.51});
+  assert.ok(span()>1.38);
+  actor.pose({skill:'silk_stream',cast:.51});
+  assert.ok(point(actor,'socket_ability').z>.83);
+});
+
 test('Fen greets the wagons, Pell bows behind his shield and Vesper opens the silver thread', t=>{
   const fen=captain(t,'sniper');
   fen.pose({triumph:.49});

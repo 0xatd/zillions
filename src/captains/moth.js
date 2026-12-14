@@ -100,6 +100,11 @@ function sweep(q) {
   // The grip, wing roots and loose thread share a single stroke.
   q.wind=ease(0,.362,q.charge)*(1-arc)*q.weight;
   q.strike=Math.max(q.hold,arc*q.weight);
+  q.rebound=ease(.866,.48,q.recovery)*ease(.042,.48,q.recovery)*q.weight;
+  q.tuck=q.hurt*(1-Math.min(1,q.strike+q.wind+q.spell));
+  q.stitch=q.skill==='moon_stitch'?q.spell:0;
+  q.ribbon=q.skill==='silk_stream'?q.spell:0;
+  q.call=q.spell-q.ribbon-q.stitch;
   // Gather both ends of the silver thread, then spread it like a sail.
   const t=q.triumph;
   q.gather=ease(0,.258,t)*ease(.581,.259,t);
@@ -119,26 +124,31 @@ function wings(rig) {
     rig.paint(upper).bend={child:primary,weight:x=>ease(.243,1.067,s*x)};
     rig.paint(lower).bend={child:tail,weight:(x,y)=>ease(.221,1.063,s*x-.323*y)};
     before.push(q=>{
-      const {time,step,spell,surge,down,motion,skill,bank,wind,strike}=q;
-      const stroke=time*6.161;
+      const {time,step,spell,surge,down,motion,bank,wind,strike,tuck,rebound,call,ribbon}=q;
+      const stroke=time*6.161+.42*step;
       const lift=Math.sin(stroke)*motion;
       const lag=Math.sin(stroke-.631)*motion;
       const wake=Math.sin(stroke-1.34)*motion;
-      const raise=skill==='moonwake'?spell:0;
-      const fold=skill==='silk_stream'?spell:0;
-      const close=.432+.324*lift+.143*step+.244*wind-.192*strike-.203*surge+.222*fold
+      // Close into a narrow sail on the load. Attenuate the idle beat
+      // here so the silhouette opens on release at any point in flight.
+      const close=.432+.324*lift+.169*step+(.685-.216*lift)*wind-(.24+.196*lift)*strike
+        -.113*rebound+.531*tuck-.257*surge+.346*ribbon+.234*q.stitch
         +.461*q.gather-(.204+.17*lift)*q.fan;
       upper.rotation.set(.031-.193*step+.052*lag+.126*strike-.117*down,
         s*mix(close,.068,down),
-        s*(.019+.084*lag+.099*raise+.041*spell-.116*step-.148*strike-.223*down+.245*q.fan)-.163*bank);
+        s*(.019+.084*lag+.179*call+.041*spell-.116*step-.184*strike-.223*down+.245*q.fan
+          +.183*wind-.116*rebound-.179*tuck)-.311*bank);
       lower.rotation.set(.061+.119*lag+.186*step-.139*down,
-        upper.rotation.y+s*mix(.158+.126*(lag-lift)+.051*step+.026*fold,.081,down),
-        s*(.044+.097*lift+.156*raise-.199*step-.146*strike-.166*down-.093*q.float)-.211*bank);
+        upper.rotation.y+s*mix(.158+.126*(lag-lift)+.051*step+.026*ribbon
+          -.142*wind+.105*strike-.187*rebound,.081,down),
+        s*(.044+.097*lift+.143*call-.199*step-.146*strike-.166*down-.093*q.float
+          -.229*wind+.223*rebound+.146*tuck)-.29*bank);
       // The torsion travels out from the shoulder. At reversal the silk
       // tips and trailing tails still follow the previous stroke.
-      primary.rotation.set(.081*lag,s*(.212*(lag-lift)+.143*step-.087*surge),
+      primary.rotation.set(.081*lag,s*(.212*(lag-lift)+.143*step-.087*surge+.143*wind-.166*strike+.209*rebound),
         s*(.069*wake+.071*surge));
-      tail.rotation.set(-.111*wake,s*(.173*(wake-lag)+.13*step),s*(.086*lag-.081*fold));
+      tail.rotation.set(-.111*wake,s*(.173*(wake-lag)+.13*step-.094*wind+.223*strike),
+        s*(.086*lag-.081*ribbon+.17*tuck));
     });
   }
 }
@@ -364,7 +374,7 @@ function spindle(rig) {
   star(paint(bobbin).light,moon,0,0,0,.118,.166);
   joint(bobbin,'socket_ability',0,0,0);
   const tip=(point,hand,y,z)=>point.set(0,y,z).applyQuaternion(hand.quaternion).add(hand.position);
-  filament(rig,p=>tip(p,right.hand,.279,.126),p=>tip(p,left.hand,.163,.096),{color:moon,sag:.146});
+  filament(rig,p=>tip(p,right.hand,.279,.126),p=>tip(p,left.hand,.163,.096),{color:moon,sag:.146,width:.014});
   before.push(q=>{
     const {time,motion,spell,surge,down,wind,strike}=q;
     spool.rotation.y=time*2.782*motion-wind*1.637+strike*1.33+spell*3.34+q.fan*TAU;
@@ -374,39 +384,48 @@ function spindle(rig) {
 
 function dance({body,pelvis,head,pair,left,right,build,before}) {
   before.push(q=>{
-    const {time,motion,step,skill,spell,surge,loose,down,bank,hurt,wind,strike}=q;
-    const stitch=skill==='moon_stitch'?spell:0;
-    const ribbon=skill==='silk_stream'?spell:0;
-    const call=spell-ribbon-stitch;
+    const {time,motion,step,spell,surge,loose,down,bank,hurt,wind,strike,tuck,rebound,stitch,ribbon,call}=q;
+    const glide=step*(1-Math.min(1,wind+strike+spell+tuck));
+    const needle=stitch*ease(.548,.22,1-q.cast);
+    const pull=stitch*surge;
     const wing=Math.sin(time*6.161-1.21)*motion;
-    const lift=wing*.057+.103*call+.059*wind-.063*strike-.088*q.gather+.164*q.float;
+    const lift=wing*.057+.103*call+.115*wind-.063*strike-.088*q.gather+.164*q.float
+      +.049*glide+.083*rebound-.105*tuck+.093*pull+.067*call*surge;
     const turn=Math.sin(time*2.78)*motion;
-    const lean=(.059*turn-.606*bank)*(1-.863*spell);
+    const lean=(.059*turn-.893*bank)*(1-.863*spell)+.119*wind-.091*strike+.109*rebound+.175*tuck-.081*stitch;
     body.position.y=pelvis.position.y=build.hip+lift;
     body.position.x=pelvis.position.x=.023*turn;
-    body.rotation.set(-.028+.107*step-.123*wind+.192*strike-.099*call+.128*ribbon-.137*hurt*(1-.786*spell),
+    body.position.z=pelvis.position.z=-.036*wind-.053*tuck+.063*strike-.067*rebound;
+    body.rotation.set(-.028+.107*step+.088*glide-.151*wind+.192*strike-.129*call+.128*ribbon
+      -.137*hurt*(1-.786*spell)+.117*tuck,
       .134-.53*wind+.462*strike-.289*stitch-.389*ribbon,lean);
     pelvis.rotation.set(.118*step,-.123*turn,.516*lean);
     head.rotation.y=-.834*body.rotation.y;
-    head.rotation.x-=.047+.112*call;
+    head.rotation.x-=.047+.112*call-.144*needle+.048*glide;
     head.rotation.z=-.7*lean;
     for(const {foot,s} of pair){
       const fly=1-down;
       const trail=Math.sin(time*2.781-.79+s*.648)*motion;
-      foot.position.set(s*(.099+.022*turn)+.091*bank,build.ankle+fly*(.239+lift*.477+.041*s+.071*step),
-        s*.117+(.084*trail-.211*step-.049)*fly);
+      foot.position.set(s*(.099+.022*turn)+.211*bank,build.ankle+fly*(.239+lift*.477+.041*s+.097*step),
+        s*.117+(.084*trail-.252*step-.049+.078*wind-.116*strike*(1-step)+.117*rebound)*fly);
       foot.rotation.set((.612+.124*trail+.174*step)*fly,.174*s,.117*s*trail);
     }
     // A low looping stitch, a forward stream from the free palm and
     // a two-handed lift keep the bright strand clear of the face.
-    reach(right.hand,-.458-.159*wind+.231*strike-.217*call-.066*ribbon+.177*stitch,
-      1.145+lift+.033*turn+.187*wind+.156*strike+.197*call+.154*ribbon-.047*stitch,
-      .347+.038*step-.088*wind+.371*strike+.033*ribbon+.112*stitch-.073*call,
-      .236+.044*turn-.319*wind+1.072*strike+.219*ribbon+.513*stitch,
-      .217-.319*wind-.128*strike+.073*stitch-.461*ribbon,.318+.092*turn-.319*strike-.516*stitch+.296*call);
-    reach(left.hand,.459-.138*wind+.066*strike+.257*call-.05*ribbon+.078*stitch,
-      1.11+lift-.056*turn+.206*wind+.267*call+.139*surge+.118*stitch+.067*ribbon,
-      .411-.069*step+.069*wind-.199*strike+.261*ribbon+.14*stitch+.051*loose-.124*call,
+    reach(right.hand,-.458-.159*wind+.231*strike-.217*call-.066*ribbon+.177*stitch
+        -.136*rebound+.115*tuck-.052*glide+.107*needle-.154*pull,
+      1.145+lift+.033*turn+.263*wind+.156*strike+.197*call+.227*ribbon-.047*stitch
+        -.067*rebound+.136*tuck-.037*glide,
+      .347+.038*step-.126*wind+.371*strike+.033*ribbon+.112*stitch-.073*call-.067*rebound+.069*glide,
+      .236+.044*turn-.517*wind+1.072*strike+.219*ribbon+.513*stitch+.19*pull,
+      .217-.319*wind-.128*strike+.073*stitch-.461*ribbon,
+      .318+.092*turn-.319*strike-.516*stitch+.296*call+.317*rebound);
+    reach(left.hand,.459-.228*wind+.066*strike+.257*call-.05*ribbon+.078*stitch
+        -.143*rebound-.214*tuck+.079*glide-.167*needle+.107*pull,
+      1.11+lift-.056*turn+.267*wind+.267*call+.139*surge+.118*stitch+.067*ribbon
+        +.173*rebound+.226*tuck+.143*pull-.115*surge*ribbon,
+      .411-.069*step+.069*wind-.199*strike+.261*ribbon+.14*stitch+.051*loose-.124*call
+        +.173*rebound-.074*glide-.072*needle+.046*surge*ribbon,
       -.173-.071*turn-.213*wind-.254*call+.508*ribbon+.163*stitch,-.414+.359*call,.171*wind-.121*surge);
     if(q.triumph) {
       const {gather,fan}=q, reachOut=ease(0,.25,q.triumph);

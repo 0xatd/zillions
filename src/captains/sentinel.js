@@ -234,7 +234,7 @@ function brace(rig,cape) {
     const draw=ease(0,.49,q.charge)*(1-turn)*q.weight;
     const impact=Math.max(q.hold,turn*q.weight);
     const carry=ease(.862,.534,q.recovery)*ease(.059,.463,q.recovery)*q.weight;
-    const intent=Math.max(draw,impact,carry,spell);
+    const intent=Math.min(1,draw+Math.max(impact,carry)+spell);
     const block=hurt*(1-intent);
     const run=step*(1-intent);
     const stride=.32*walk*(1-intent)+.68*Math.cos(q.phase*Math.PI*2-.17)*run;
