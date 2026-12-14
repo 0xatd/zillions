@@ -657,9 +657,9 @@ Long Siege. `src/title-siege.js` owns the launcher and parses invites locally.
   and hashes. `src/field-report.js` compares team contributions
   at game end. Keep captures, rival hero damage, ally healing and new
   shielding in the simulation for save, replay and reconnect.
-- `loadFieldScenery` in `src/assets.js` shares bridge and rock templates
-  with the full siege kit. Keep the roster, practice, Conquest matches and
-  their replays independent of the marine models. `src/replay-captain.js`
+- Briarford generates its own bridge, cliffs and trees. The Hall, practice,
+  Conquest and replays load no siege kit. Iron Rain loads its terrain GLBs
+  alongside the rest of its kit. `src/replay-captain.js`
   indexes only the chosen seat's cast commands. It maps the display
   position to the saved slot and never executes a new command.
 - `src/briarford-art.js` batches scenery. `src/conquest-hud.js` projects the

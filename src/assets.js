@@ -75,23 +75,11 @@ export function kitMaterials() {
 const KITS = {};
 const KIT_LOADING = {};
 
-// Only these four templates are used by GameMap in Briarford. A later
-// siege still needs the full kit, including heroes, units and buildings.
-const scenery = ['bridge_span','prop_cliff','prop_rock_a','prop_rock_b'];
-let fieldLoading;
-export function loadFieldScenery() {
-  if (KIT_LOADING[DEFAULT_CULTURE]) return KIT_LOADING[DEFAULT_CULTURE];
-  return fieldLoading ||= loadPieces(new GLTFLoader(), DEFAULT_CULTURE, scenery);
-}
-
 function loadCultureKit(loader, key) {
   if (KIT_LOADING[key]) return KIT_LOADING[key];
   const common = key === DEFAULT_CULTURE;
-  const names = CULTURES[key].assets.filter(n => common
-    ? !fieldLoading || !scenery.includes(n) : !SHARED_KIT.has(n));
-  const more = loadPieces(loader, key, names);
-  return KIT_LOADING[key] = common && fieldLoading
-    ? Promise.all([fieldLoading,more]).then(([,out]) => out) : more;
+  const names = CULTURES[key].assets.filter(n => common || !SHARED_KIT.has(n));
+  return KIT_LOADING[key] = loadPieces(loader, key, names);
 }
 
 function loadPieces(loader, key, names) {

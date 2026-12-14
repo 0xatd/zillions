@@ -121,7 +121,7 @@ import { Game, runScore, isCompatibleSnapshot, clearingYardsForSave } from './ga
 import { UI } from './ui.js';
 import { CastleScoreDirector, localScoreWin } from './castle-score.js';
 import { AudioSys } from './audio.js';
-import { loadAssets, loadMarineHero, marineHeroLoaded, reloadMarineHeroes, releaseRetiredHeroTextures, loadFieldScenery, loadKitCulture, assetClone, assetPart, hasKit, kitClone, kitMaterials, kitGeometry } from './assets.js';
+import { loadAssets, loadMarineHero, marineHeroLoaded, reloadMarineHeroes, releaseRetiredHeroTextures, loadKitCulture, assetClone, assetPart, hasKit, kitClone, kitMaterials, kitGeometry } from './assets.js';
 import { allowsSeparateWeaponRecoil, applyTwoHandArms, fieldedHeroNames, marineHeroForwardZ, marineHeroHasLod, marineHeroUsesLod, materialTextures, twoHandArmCues } from './marine-hero-art.js';
 import { loadMarineKit, marineKitReady, marineForUnit, setMarineLod, MARINE_FLAGS } from './marine-assembler.js';
 import { NetSession } from './net.js';
@@ -1579,12 +1579,8 @@ class App {
     const matchInbox = inboxForMatchStart(mp?.role, this.inbox);
     this.audio.init();
     this._loadingZoom = true;
-    if (level.conquest) {
-      this.ui.setDeploymentLoading(true, null, 'Preparing the valley');
-      await loadFieldScenery();
-      if (superseded()) return;
-      setMapKit(kitGeometry);
-    } else if (!this.assetsLoaded) {
+    // Briarford generates the entire valley locally, including the bridge.
+    if (!level.conquest && !this.assetsLoaded) {
       this.ui.setDeploymentLoading(true, null, 'Loading expedition assets');
       await this._loadArt();
       if (superseded()) return;
@@ -2042,10 +2038,7 @@ class App {
       this._clearMenuBackdrop();
       this._ensurePresentation();
       setActiveCulture(cultureKey(opened.replay.culture));
-      if (level.conquest) {
-        await loadFieldScenery();
-        setMapKit(kitGeometry);
-      } else {
+      if (!level.conquest) {
         if (!this.assetsLoaded) {
           this.ui.setDeploymentLoading(true, null, 'Loading expedition assets');
           await this._loadArt();
@@ -3251,6 +3244,7 @@ class App {
     this._netPumpStop();
     this._clearWorldMeshes();
     this._clearNodeMarkers();
+    this._rememberCulledProps(null);
     if (this.terrain) { this.scene.remove(this.terrain); this._disposeObject3D(this.terrain); this.terrain = null; }
     if (this.fogOfWar) {
       this.scene.remove(this.fogOfWar.mesh);

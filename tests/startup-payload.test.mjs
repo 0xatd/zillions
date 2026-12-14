@@ -23,13 +23,12 @@ test('fieldedHeroNames reads the Game heroKeys shapes and keeps only marine hero
   for (const name of fieldedHeroNames([{ k: 'sniper' }, 'draco'])) assert.ok(MARINE_HERO_NAMES.includes(name));
 });
 
-test('Briarford loads the shared terrain once and can still open a full siege', async () => {
+test('the siege kit still loads its terrain once across concurrent requests', async () => {
   requested.length = 0;
-  const first = assets.loadFieldScenery();
-  assert.equal(assets.loadFieldScenery(),first);
   const siege = assets.loadKitCulture('european');
-  await Promise.all([first,siege]);
-  assert.equal(assets.loadFieldScenery(),siege);
+  assert.equal(assets.loadKitCulture('european'),siege);
+  await siege;
+  assert.equal(assets.loadKitCulture('european'),siege);
   const names = requested.map(path=>path.split('/').pop().split('?')[0]);
   const props = ['bridge_span.glb','prop_cliff.glb','prop_rock_a.glb','prop_rock_b.glb'];
   // The offline stub can see both the CDN and the local fallback.

@@ -48,10 +48,10 @@ try {
   assert.equal(await page.evaluate(()=>__app.myHero().def.name),'Cairn');
   const terrain = ['/assets/kit/european/bridge_span.glb','/assets/kit/european/prop_cliff.glb',
     '/assets/kit/european/prop_rock_a.glb','/assets/kit/european/prop_rock_b.glb'];
-  assert.deepEqual(models.slice().sort(),terrain);
+  assert.deepEqual(models,[],'Briarford generates its own scenery');
   assert.ok(await page.evaluate(async()=>{
     const {hasKit} = await import('/src/assets.js');
-    return hasKit('bridge_span') && hasKit('prop_cliff') && !hasKit('hero_scott');
+    return !hasKit('bridge_span') && !hasKit('prop_cliff') && !hasKit('hero_scott');
   }));
   await page.click('#practice-swap');
   await page.click('#hall-close');
