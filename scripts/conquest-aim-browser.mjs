@@ -139,6 +139,32 @@ try {
   assert.ok(await page.evaluate(() => __app._heroIsOnlySelection()));
   console.log('Desktop focus, spell reticle, ordinary and quick casts, stealth, stun and attack-move passed');
 
+  // Walking while aiming lets the hero move to one side of the camera.
+  // The next click, two 30 Hz frames after the cast, still hits the rival.
+  const follow = await stage(false);
+  await page.keyboard.press('q');
+  await page.evaluate(() => {
+    const a = __app;
+    a._cameraPinned = true;
+    a.myHero().x = a.focus.x - 3.2;
+    a._updateCamera(1/30);
+  });
+  await page.mouse.click(follow.x, follow.y);
+  assert.deepEqual((await orders()).at(-1), expected);
+  const drift = await page.evaluate(([x,y]) => {
+    const a = __app, foe = a.game.heroes[2];
+    a._updateCamera(1/30);
+    a._updateCamera(1/30);
+    const p = a._projectSelectionPoint(foe.x, foe.z, 1.3, a.canvas.getBoundingClientRect());
+    return Math.hypot(x-p.x,y-p.y);
+  }, [follow.x,follow.y]);
+  await page.mouse.click(follow.x,follow.y,{button:'right'});
+  console.log('Two-frame post-cast drift', drift.toFixed(1), 'px');
+  assert.equal((await orders()).at(-1).id, id);
+  assert.equal((await orders()).at(-1).k, 'attack');
+  assert.ok(drift < 6);
+  await page.evaluate(() => { __app._cameraPinned = false; });
+
   const walk = await stage('step');
   const amber = () => page.evaluate(() => {
     const a = __app, foe = a.game.heroes[2];

@@ -187,7 +187,7 @@ import { scenarioTargets } from './scenario-orders.js';
 import { persistRunTelemetry } from './run-telemetry.js';
 import { loadBinds, loadFeel, saveBinds, saveFeel, resetBinds, actionFor, isHeld, keyLabel, bindKey, screenShakeLevel } from './keybinds.js';
 import { applyHeroPad, padAim, readHeroPad } from './hero-pad.js';
-import { aimPanGain, frameConquest, HeroCameraEdge } from './hero-camera.js';
+import { stepAimPan, frameConquest, HeroCameraEdge } from './hero-camera.js';
 import { battlefieldAllowsLock, createMatchPointerLock, edgePanDelta, trackWindowPointer } from './pointer-lock.js';
 import { pointerOrder, selectionOrders, unitsInBox, plotsInBox, applySelection, quantizeOrder, castSlot, cameraAxisHeld, impactCue, SHAKE, bumpShake, stepCameraShake, armHitStop, tickHitStop, unitKind, isDoubleClick, sameKindNearby } from './combat-input.js';
 import { heroKeyIntent } from './hud-commands.js';
@@ -1913,6 +1913,7 @@ class App {
     this._heroRoute = null;
     this._earlyCast = null;
     this._heroEdge = this._padCast = this._heroPad = null;
+    this._aimMargin = 0;
     this._padActive = false;
     delete this.canvas.dataset.order;
     this._hoverRival = null;
@@ -12935,6 +12936,9 @@ class App {
     }
     const h = this.myHero();
     const followHero = !!(this.replay?.follow || this._cameraLock || heldFollow || this._cameraPinned);
+    const easeAim = this.game.conquest && this._cameraPinned && !this.replay && !this._cameraLock
+      && !heldFollow && !this._recenter && !this._presentHold && h && !h.dead;
+    if (!easeAim) this._aimMargin = 0;
     if (this.replay?.follow === false) {
       this._panReplayCamera(dt);
     } else if (this._recenter && h) {
@@ -12952,8 +12956,13 @@ class App {
       const tx = peek ? peek.x : h.x + (h.mx || 0) * lead + flank;
       const tz = peek ? peek.z : h.z + (h.mz || 0) * lead;
       const dx = tx - this.focus.x, dz = tz - this.focus.z;
-      const steady = this.game.conquest && this.pendingAbility != null && !this._cameraLock && !heldFollow;
-      const k = (1 - Math.exp(-6 * dt)) * (steady ? aimPanGain(dx,dz,this.camDist,this.camera.aspect) : 1);
+      let k = 1 - Math.exp(-6 * dt);
+      if (easeAim && (this.pendingAbility != null || this._aimMargin > 0)) {
+        const pan = stepAimPan(dx, dz, this.camDist, this.camera.aspect,
+          this.pendingAbility != null, dt, this._aimMargin);
+        this._aimMargin = pan.margin;
+        k *= pan.gain;
+      }
       this.focus.x += dx * k;
       this.focus.z += dz * k;
     } else if ((panX || panZ) && !this._presentHold) {
