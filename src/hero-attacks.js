@@ -126,8 +126,9 @@ export function updateHeroAttack(g, h, dt, rofMult, rivalTarget = null, forced =
   const reach = g.heroRange(h) + (building ? target.size / 2 : nest ? 2.5 : 0);
   const length = Math.hypot(dx, dz);
   if (length > reach) { h.attack = null; return; }
-  const cone = g.conquest && (h.def.cleave || h.def.trait?.key === 'fault_charge');
-  if (!cone || length >= .001) h.facing = Math.atan2(dx, dz);
+  // Overlapping rivals have no useful bearing. Tiny engine differences
+  // here would steer the next standing dodge as well as a cone attack.
+  if (!g.conquest || length >= .001) h.facing = Math.atan2(dx, dz);
   if (!h.attack) {
     if (h.cooldown > 1e-8) return;
     const cycle = 1 / Math.max(.01, w.rof * rofMult);
