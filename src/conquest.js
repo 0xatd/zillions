@@ -145,7 +145,7 @@ function sendWave(g, post, captured) {
   g.conquest.reinforcements[side] += count;
   post.waveT = WAVE_SECONDS;
   g.emit({ type: captured ? 'conquestCapture' : 'conquestWave', site: post.id,
-    side, x: post.x, z: post.z, count, banner: !!banner, scout });
+    side, x: post.x, z: post.z, count, banner: !!banner, scout, time:g.time });
 }
 
 // Legacy rally commands encoded a call by proximity. Live clients send

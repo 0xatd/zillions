@@ -1,4 +1,5 @@
 import { DIFFICULTY, HEROES, SIM_DT } from './config.js';
+import { completeHistory } from './post-history.js';
 import { castleSideResult } from './castle-relations.js';
 
 // These numbers stay on this browser. No profile, room ID, rewards or raw
@@ -51,16 +52,19 @@ export function conquestMilestones(heroes) {
 // Observe presentation events before the catch-up filter. Keeping timestamps
 // outside the simulation leaves snapshots, lockstep checks and replays alone.
 const observed = new WeakMap();
-// At most three active runs and one best run per side. This snapshot of
-// the match story belongs to the result screen and is never uploaded.
+// The post history lives only until this match is released. No raw events
+// are written to the player's record or uploaded.
 const holds = new WeakMap();
 function noteWave(game, event) {
   const site = game.conquest.sites?.[event.site];
   if (!site || !(event.count > 0)) return;
-  if (!holds.has(game)) holds.set(game,{ active:[], best:[] });
-  const { active, best } = holds.get(game);
+  if (!holds.has(game)) holds.set(game,{ active:[], best:[], waves:[] });
+  const { active, best, waves } = holds.get(game);
+  const time = event.time ?? game.time;
+  waves.push({ time, site:event.site, side:event.side, count:event.count,
+    capture:event.type==='conquestCapture' });
   if (event.type === 'conquestCapture') {
-    active[event.site] = { side:event.side, name:site.name, time:Math.floor(game.time), troops:0 };
+    active[event.site] = { side:event.side, name:site.name, time:Math.floor(time), troops:0 };
   }
   const run = active[event.site];
   if (!run || run.side !== event.side) return;
@@ -107,6 +111,8 @@ export function finishConquest(game, seat, network) {
   } catch { display = { unavailable: true, moments }; }
   const run = holds.get(game)?.best[game.castleRelations.sides[result.winners[0]]];
   if (run && run.troops > 3) display.highlight = { ...run };
+  const history = completeHistory(game,holds.get(game)?.waves,side);
+  if (history) display.history = history;
   recorded.set(game, display);
   return display;
 }

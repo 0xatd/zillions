@@ -81,7 +81,7 @@ export function conquestResultsHtml(game, seat, options, escape) {
   const { teams, watching, won, draw, headline, outcome } = conquestReport(game, seat);
   const { invite, rematch, career, seedRun } = watching ? {} : options;
   const rivals = rematch && nextRivals(game);
-  const report = fieldReport(teams, escape);
+  const report = fieldReport(teams, escape, career?.history);
   const pair = rivals && rivals.slice(2).map(entry=>escape(bannerName(HEROES[entry.k]).split(' ')[0])).join(' &amp; ');
   return `<div class="panel endpanel conquest-results ${draw ? 'draw' : watching ? 'watching' : won ? 'win' : 'lose'}">
     <p class="result-map">Briarford · 2 vs 2 · ${formatTime(game.time)}

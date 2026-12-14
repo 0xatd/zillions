@@ -1,3 +1,4 @@
+import { bindHistory, historyPanel } from './post-history.js';
 import { battleRole } from './briarford.js';
 
 const measures = {
@@ -12,7 +13,7 @@ const numbers = new Intl.NumberFormat('en-US');
 
 // Compare like with like. Each chart starts at zero and the longest
 // bar on either team defines the scale, even when it belongs to a rival.
-export function fieldReport(teams, escape) {
+export function fieldReport(teams, escape, history) {
   const heroes = teams.flatMap(team => team.members);
   if (!heroes.some(hero => hero.totals)) return '';
   const self = heroes.find(hero => hero.label === 'You');
@@ -42,14 +43,17 @@ export function fieldReport(teams, escape) {
   }
   return `<dialog id="field-report" aria-labelledby="report-heading">
     <header><h2 id="report-heading">Team stats</h2><button type="button" aria-label="Close team stats" id="report-close">×</button></header>
-    <div role="group" aria-label="Compare heroes">${keys.map(button).join('')}</div>
+    <div role="group" aria-label="Team stats">${keys.map(button).join('')}
+      ${history ? '<button type="button" data-measure="map" aria-pressed="false" aria-controls="compare-map">Map</button>' : ''}</div>
     <div aria-live="polite">${keys.map(chart).join('')}</div>
+    ${history ? historyPanel(history) : ''}
   </dialog>`;
 }
 
-export function bindFieldReport(root) {
+export function bindFieldReport(root, history) {
   const report = root.querySelector('#field-report');
   if (!report) return;
+  bindHistory(report.querySelector('#compare-map'), history);
   const choices = [...report.querySelectorAll('[data-measure]')];
   root.querySelector('#b-field-report').onclick = () => {
     report.showModal();

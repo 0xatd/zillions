@@ -6050,7 +6050,7 @@ export class UI {
       </div>`;
     this._showScreen('results');
     this.setEndRewards(extra);
-    if (game?.conquest) bindFieldReport(ov);
+    if (game?.conquest) bindFieldReport(ov, extra?.career?.history);
     ov.querySelector('#b-restart').onclick = () => this.cb.onRestart();
     const clear = ov.querySelector('#b-clear-career');
     if (clear) clear.onclick = () => {

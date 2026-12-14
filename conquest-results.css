@@ -219,3 +219,44 @@
   #field-report strong {min-width:2.5em; font-size:17px}
   #field-report small {font-size:13px}
 }
+
+/* A single playhead crosses all three ownership tracks. The right pair
+   of columns counts troops up to the selected moment, in team order. */
+#field-report [role=group]:has([data-measure=map]) {grid-template-columns:1.16fr 1fr 1fr 1fr .73fr}
+#field-report #compare-map:not([hidden]) {display:block; --position:100%}
+#compare-map .control-key,#compare-map .control-site {
+  display:grid;grid-template-columns:1.12fr .85fr .94fr .74fr;align-items:center;gap:5px;
+  font-size:16px;font-weight:600
+}
+#compare-map .control-key {color:#bbcecc;font-size:14px;margin-bottom:10px}
+#compare-map .sent,#compare-map .control-key span {text-align:right}
+#compare-map .owner {font-size:14px;color:#d2dfda}
+#compare-map .ours {color:#67e7cc}
+#compare-map .theirs {color:#ff9d84}
+#compare-map .territory {
+  --cut:var(--position);grid-column:1/-1;height:14px;position:relative;
+  background:#1e3941;overflow:hidden;border-radius:3px;margin-bottom:14px
+}
+#compare-map .territory i {position:absolute;height:100%;background:currentColor}
+#compare-map .territory i.theirs {
+  background:repeating-linear-gradient(135deg,currentColor 0 4px,#e88d77 4px 6px)
+}
+#compare-map .territory::after {
+  content:"";position:absolute;inset:0;left:min(calc(100% - 2px),var(--cut));
+  background:#05131d91;border-left:2px solid #fff0c1
+}
+#compare-map input {display:block;width:100%;box-sizing:border-box;height:32px;cursor:pointer;margin:0;accent-color:#ffdc8d}
+#compare-map input:focus-visible {outline:2px solid #ffe3a6;outline-offset:2px}
+#compare-map .control-clock {display:flex;justify-content:space-between;color:#b2c9c9;font-size:14px}
+#compare-map output {color:#ffe3a6;font-weight:700}
+@media (max-width:440px) {
+  #field-report:has([data-measure=map]) [data-measure] {font-size:13px;letter-spacing:0}
+  #compare-map .control-key,#compare-map .control-site {font-size:14px}
+}
+@media(max-height:430px) {
+  #field-report #compare-map p {font-size:13px;margin-top:4px}
+  #compare-map .control-key {margin-bottom:3px}
+  #compare-map .control-site {row-gap:2px;font-size:14px}
+  #compare-map .territory {height:9px;margin-bottom:6px}
+  #compare-map input {height:26px}
+}
