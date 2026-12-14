@@ -11,13 +11,15 @@ export async function orderNorth(host, guest) {
       && a.simFrame > 0 && a.ui.overlayHidden();
   }, null, { timeout: 90000 })));
   const north = '#banners [data-post="1"]';
+  // March first, then signal. Waiting for a round-trip ping before moving
+  // can leave the party at home when the first enemy wave arrives.
+  await Promise.all(peers.map(page => page.locator(north).click()));
   await host.page.locator('#ask-ally').click();
   await host.page.locator(north).click();
   await guest.page.waitForFunction(() => {
     const call = window.__app?.game?.conquest?.pings[0];
     return call?.site === 1 && call.player === 0 && document.querySelector('#banners [data-post="1"].help');
   });
-  await Promise.all(peers.map(page => page.locator(north).click()));
   await Promise.all(peers.map(page => page.waitForFunction(() => {
     const log = window.__app.game.inputLog;
     return [0,1].every(seat => log.some(([,c]) => c.t === 'horder' && c.p === seat));
@@ -69,8 +71,31 @@ export async function verifyConquest({ host, guest, participants, probe, collect
     throw Error('Unexpected Conquest seats ' + JSON.stringify(initial));
   }
 
+  // The plan can be opened during the march. The real Build button stays
+  // disabled until the post is held and clear, even if a guard is left.
+  await guest.page.locator('#outposts').click();
   const clicks = await Promise.all(peers.map(captureNorth));
   const firstFrame = (await probe(host.page)).frame;
+  // The guest owns the new building. Both browsers must see the same
+  // public site and order before checking the first siege and reconnect.
+  const build = guest.page.locator('#outpost-menu [data-site="1"][data-kind="camp"]');
+  await build.click();
+  await guest.page.waitForFunction(() => window.__app.game.inputLog.some(([,c]) => c.t === 'outpost' && c.p === 1));
+  const accepted = await guest.page.evaluate(() => window.__app.game.conquest.sites[1].outpost?.seat === 1);
+  if (!accepted) {
+    // The ring can come under attack between the click and the command
+    // window. A rejected order must not consume our slot or start refit.
+    const denied = await guest.page.evaluate(() => window.__app.game.messages.some(m =>
+      m.player === 1 && m.text.includes('Secure first')));
+    if (!denied) throw Error('Guest camp order was not acknowledged');
+    await guest.page.locator('#outposts').click();
+    await build.click({timeout:45000});
+  }
+  await Promise.all(peers.map(page => page.waitForFunction(() => {
+    const post = window.__app.game.conquest.sites[1];
+    return post.outpost?.seat === 1 && post.outpost.kind === 'camp'
+      && document.querySelector('#banners [data-post="1"][data-outpost="camp"]');
+  },null,{timeout:15000})));
   await guest.page.locator('#banners [data-post="-2"]').click();
   await host.page.waitForFunction(() => window.__app.game.heroes[1].raidSeat === 2);
   const result = await collectLiveHashes(participants, probe, firstFrame, 'Conquest');
@@ -82,6 +107,8 @@ export async function verifyConquest({ host, guest, participants, probe, collect
     return buildShareReplay(app.game, { leaders: app.game.heroSetups });
   });
   if (!replay || replay.worldArmy?.length) throw Error('Missing or misclassified custom replay');
+  const builds = replay.log.filter(([,c]) => c.t === 'outpost' && c.p === 1 && c.site === 1 && c.kind === 'camp');
+  if (builds.length !== (accepted ? 1 : 2)) throw Error('Missing or repeated guest camp order');
   const orders = replay.log.filter(([,c]) => c.t === 'horder');
   clicks[1]++; // the guest's siege order
   if (clicks.some((count, seat) => orders.filter(([,c]) => c.p === seat).length !== count)) {
@@ -90,7 +117,7 @@ export async function verifyConquest({ host, guest, participants, probe, collect
   const check = replayShare(replay);
   if (check.status !== 'verified') throw Error('Conquest replay failed: ' + check.status);
   console.log('Conquest replay verified', check.steps, check.hash);
-  console.log('Conquest: both commanders took North Ridge, guest ordered a siege, matching hashes', JSON.stringify(result.agreed));
+  console.log('Conquest: both commanders took North Ridge, guest built a Ranger camp and ordered a siege, matching hashes', JSON.stringify(result.agreed));
 }
 
 // A slow reload can span the fall of a Keep. Require stronger proof if

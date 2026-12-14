@@ -30,7 +30,10 @@ export function outpostBlock(g, seat, site, kind) {
 export function buildOutpost(g, seat, site, kind) {
   const reason = outpostBlock(g, seat, site, kind);
   if (reason) {
-    if (g.conquest && !g.over && Number.isInteger(seat) && g.heroes[seat]) g.msg(reason, 'warn', seat);
+    if (g.conquest && !g.over && Number.isInteger(seat) && g.heroes[seat]) {
+      const name = g.conquest.sites[site]?.name;
+      g.msg(name ? name + ' · ' + reason : reason, 'warn', seat);
+    }
     return false;
   }
   const current = ownOutpost(g, seat);
