@@ -4118,7 +4118,8 @@ export class Game {
     h.dodgeIT = DODGE_IFRAMES;
     h.dodgeCd = DODGE_CD;
     h.facing = Math.atan2(h.dodgeX, h.dodgeZ);
-    this.emit({ type: 'dodge', x: h.x, z: h.z, dx: h.dodgeX, dz: h.dodgeZ, heroKey: h.key });
+    this.emit({ type: 'dodge', x: h.x, z: h.z, dx: h.dodgeX, dz: h.dodgeZ, heroKey: h.key,
+      ...(this.conquest ? { heroId: h.id } : {}) });
   }
 
   // Draw the other weapon set. A command like any other, so it travels the
@@ -4755,7 +4756,10 @@ export class Game {
       case 'hhalt': {
         const h = this.heroes[c.p || 0];
         if (!h || h.dead || !['stop','hold'].includes(c.k)) break;
-        h.raidSeat=null;cancelHeroAttack(h); h.orderKind=c.k; h.orderId=null; h.orderX=null; h.orderZ=null;
+        // Hold allows attacks in place. Keep an in-range swing going even
+        // on repeated presses. Stop and breaking off a siege still cancel.
+        if (!this.conquest || c.k === 'stop' || h.attack?.building) cancelHeroAttack(h);
+        h.raidSeat=null; h.orderKind=c.k; h.orderId=null; h.orderX=null; h.orderZ=null;
         h.mx=0; h.mz=0; h.moving=false; h.focusId=null; h.target=null; h.targetNest=null; h.retargetT=0;
         break;
       }
@@ -4786,7 +4790,11 @@ export class Game {
         // An identical march must not rescan the guards or wind up sooner.
         // A held focus can still be cleared, and a pursuit tracks its target.
         if (this.conquest && repeat && c.id == null && h.focusId == null) break;
-        if (!repeat) cancelHeroAttack(h);
+        // Confirming the current auto-attack starts pursuing its target
+        // without restarting preparation. A different target starts fresh.
+        const confirming = this.conquest && c.k === 'attack' && c.id != null
+          && h.attack?.id === c.id && !h.attack.building && !h.attack.nest;
+        if (!repeat && !confirming) cancelHeroAttack(h);
         h.raidSeat=h.raidSite=null;
         h.target=null; h.targetNest=null; h.retargetT=0;
         h.orderX = Math.max(0, Math.min(size - 0.01, x));
@@ -5162,7 +5170,7 @@ export class Game {
     // each other's positions before either has taken a step.
     const contacts = this.conquest ? new Map() : null;
     if (contacts) {
-      for (const h of this.heroes) tickHeroProjectiles(this, h, dt);
+      for (const h of this.heroes) tickHeroProjectiles(this, h, dt, this.steps);
       // Apply all earned reactions, even if a simultaneous counter
       // already killed the responding hero. Earlier hits still interrupt
       // channels, and both deaths settle in the same volley below.
@@ -6259,7 +6267,7 @@ export class Game {
     // Mid-roll, and inside the invulnerable window, nothing lands. The window
     // is shorter than the roll, so a late dodge still eats the hit.
     if (dodgeProtected(u)) {
-      this.emit({ type: 'evade', x: u.x, z: u.z });
+      this.emit({ type: 'evade', x: u.x, z: u.z, ...(this.conquest && dmg > 0 ? { dodgeId:u.id } : {}) });
       return false;
     }
     const mods = u.mods || null;

@@ -74,12 +74,12 @@ function aimPoint(shot, target, defaultKind) {
 }
 
 // Released shots survive movement, weapon swaps and the shooter's death.
-export function tickHeroProjectiles(g, h, dt) {
+export function tickHeroProjectiles(g, h, dt, releaseStep = null) {
   const pending = [];
   for (const shot of h.attackShots || []) {
-    // Unit combat releases before this tick's projectile pass. Preserve the
-    // full advertised travel time for Keep shots, including over a reconnect.
-    if (shot.building && shot.releaseStep === g.steps) { pending.push(shot); continue; }
+    // Conquest releases before its projectile pass in the same fixed tick.
+    // The first full frame of travel begins on the following tick.
+    if (releaseStep != null && shot.releaseStep === releaseStep) { pending.push(shot); continue; }
     shot.t -= dt;
     if (shot.t <= 1e-8) impact(g, h, shot, targetOf(g, h, shot));
     else pending.push(shot);
@@ -162,8 +162,8 @@ export function updateHeroAttack(g, h, dt, rofMult, rivalTarget = null, forced =
   const duration = daily ? flight : Math.round(flight * 1e9) / 1e9;
   const serial = h.attackSerial = (h.attackSerial || 0) + 1;
   const shot = { serial, id: target.id, nest,
-    ...(building ? { building: true, releaseStep: g.steps } : rival ? { rival: true } : {}),
-    t: duration, ...(g.conquest && duration ? { duration } : {}), damage, crit, kind, onHit: spell.onHit,
+    ...(building ? { building: true } : rival ? { rival: true } : {}),
+    t: duration, ...(g.conquest && duration ? { duration, releaseStep:g.steps } : {}), damage, crit, kind, onHit: spell.onHit,
     fx: simulationCoordinate(h.x, daily), fz: simulationCoordinate(h.z, daily),
     types: w.types ? { ...w.types } : null,
     mods: { ...h.mods }, splash: w.splash || 0 };
