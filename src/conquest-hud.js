@@ -1,3 +1,5 @@
+import { outpostMenu } from './outpost-menu.js';
+import { outpostName, atSpring, ownOutpost, securePost } from './outposts.js';
 import { heroAbility } from './hero-abilities.js';
 import { ESCORT_DISTANCE } from './field-orders.js';
 import { bannerName, SIDE_NAMES } from './briarford.js';
@@ -63,7 +65,8 @@ function mount(ui, posts) {
   root.setAttribute('aria-label', 'Conquest orders');
   const button = (name, id) => '<button type="button" data-post="' + id + '"><b>' + name + '</b><span></span></button>';
   root.innerHTML = '<div>' + button('Defend', -1) + [1, 0, 2].map(i => button(posts[i].name, i)).join('')
-    + button('Siege', -2) + '<button type="button" id="ask-ally" aria-pressed="false" title="Ask your ally for help at a post">Call ally</button></div>'
+    + button('Siege', -2) + '<button type="button" id="ask-ally" aria-pressed="false" title="Ask your ally for help at a post">Call ally</button>'
+    + '<button type="button" id="outposts" aria-haspopup="dialog"><b>Outposts</b><span></span></button></div>'
     + '<small role="status"></small><button type="button" id="join-march" hidden></button>';
   let calling = false;
   const call = root.querySelector('#ask-ally');
@@ -143,6 +146,12 @@ function mount(ui, posts) {
     cancel();
     head.click();
   };
+  const build = root.querySelector('#outposts');
+  const outposts = outpostMenu(ui,build,() => {
+    cancel();
+    closeUpgrade();
+    ui.cb.onStartCall?.();
+  });
   const navigate = direction => {
     if (upgradeFocus() && upgradeHead()?.getAttribute('aria-expanded') === 'true') {
       const choices = [...ui.root.querySelectorAll('#upgradepanel .upbtn:enabled')];
@@ -150,7 +159,7 @@ function mount(ui, posts) {
       if (choices.length) choices[i < 0 ? 0 : (i + direction + choices.length) % choices.length].focus();
       return;
     }
-    const enabled = [...buttons, call].filter(b => !b.hidden && !b.disabled);
+    const enabled = [...buttons, call, build].filter(b => !b.hidden && !b.disabled);
     if (!enabled.length) return;
     const i = enabled.indexOf(focused());
     const next = i < 0 ? (center.disabled ? enabled[0] : center)
@@ -170,9 +179,16 @@ function mount(ui, posts) {
     const prior = previous;
     previous = pad && readBannerPad(pad);
     if (!prior || !previous || !enabled || call.disabled || call.hidden
-      || document.activeElement?.matches('input, textarea, select, [contenteditable=true]')
-      || document.querySelector('dialog[open]')) return;
+      || document.activeElement?.matches('input, textarea, select, [contenteditable=true]')) return;
     const pressed = key => previous[key] && !prior[key];
+    if (outposts.menu.open) {
+      if (pressed('cancel')) outposts.dismiss();
+      else if (pressed('previous')) outposts.navigate(-1);
+      else if (pressed('next')) outposts.navigate(1);
+      else if (pressed('accept') && outposts.menu.contains(document.activeElement)) document.activeElement.click();
+      return;
+    }
+    if (document.querySelector('dialog[open]')) return;
     if (pressed('cancel')) {
       if (closeUpgrade()) return;
       cancel();
@@ -191,7 +207,7 @@ function mount(ui, posts) {
   };
   ui.root.append(root);
   return { root, buttons, call, advise, join, calling: () => calling, cancel, signal, panKey, pollPad, available,
-    closeUpgrade, toggleUpgrade };
+    closeUpgrade, toggleUpgrade, outposts };
 }
 
 // Aiming borrows the hint line. Alarm and call instructions take priority.
@@ -235,6 +251,7 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
   if (!canOrder) cancel();
   call.hidden = !controlling;
   available(canOrder, hero.dead);
+  ui.banners.outposts?.update(game, seat, controlling, canOrder);
   root.classList.toggle('watching', !controlling);
   const group = controlling ? 'Conquest orders' : 'Conquest objectives';
   if (root.getAttribute('aria-label') !== group) root.setAttribute('aria-label', group);
@@ -251,7 +268,7 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
       if (site.contested) status = 'Contested';
       else if (site.guards) status = site.guards + (site.guards === 1 ? ' guard' : ' guards');
       else if (site.claimant != null) {
-        const taking = !controlling ? SIDE_NAMES[site.claimant] : site.claimant === team ? 'Taking' : 'Losing';
+        const taking = !controlling ? SIDE_NAMES[site.claimant] : site.claimant === team ? 'Taking' : side == null ? 'Rival' : 'Losing';
         status = taking + ' ' + Math.ceil(CAPTURE_SECONDS - site.progress) + 's';
       } else if (side == null) status = controlling ? 'Hold 5s' : 'Neutral';
       else {
@@ -263,6 +280,9 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
       action = controlling ? (calling() ? 'Call ally to ' : 'Attack-move to ') + site.name
         : site.name + (site.claimant != null ? ' · Capturing' : side != null ? ' · Next wave' : '');
       const queued = game.conquest.orders?.pending[site.id];
+      if (site.outpost) action += ' · ' + outpostName(site.outpost.kind);
+      const kind = site.outpost?.kind || '';
+      if (b.dataset.outpost !== kind) b.dataset.outpost = kind;
       b.classList.toggle('standard', !!queued);
       if (queued) action += ours ? ' · Escort your standard' : ' · Rival standard incoming';
       b.classList.toggle('ordered', controlling && hero.orderX === site.x && hero.orderZ === site.z);
@@ -302,6 +322,9 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
   const detour = hero.heroDeaths > 0 && !marked && !ui.practiceHint
     && game.conquest.captures[team] === 0 && south.owner == null
     && !south.contested && south.claimant == null;
+  const spring = near < 6 && atSpring(game, hero, seat, nearest);
+  const buildHere = near < 6 && nearest.owner === team && securePost(nearest)
+    && !nearest.outpost && !ownOutpost(game,seat);
   const note = calling() ? 'Choose Defend, Siege or a post. Repeat an ally’s call to agree.'
     : !controlling ? 'A post sends troops every ' + WAVE_SECONDS + 's. The last Keep standing wins.'
     : !canOrder ? 'Destroy the enemy Keep to win.'
@@ -320,18 +343,21 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
     : wait > 0 ? 'At the Keep · Avoid damage for ' + Math.ceil(wait) + 's to start healing.'
     : resting && hero.spells.mana < hero.def.mana * .9 ? 'At the Keep · Recover 4% extra mana each second.'
     : escort ? escort
+    : spring && (hurt || hero.spells?.mana < hero.def.mana * .98) ? ((hero.spells?.keepHealAt || 0) > game.steps
+      ? 'Spring · Avoid damage for 3s to recover.' : 'Spring · Restoring health and mana inside the circle.')
     : hero.raidSeat != null ? 'Stay with your wave. The towers cover the Keep.'
     : near < 6 && nearest.contested ? 'Clear rival heroes from the circle to capture.'
     : near < 6 && nearest.guards ? 'Defeat the guards to unlock the banner.'
     : near < 6 && nearest.owner !== team ? 'Stay inside the ring for five seconds.'
     : hero.hp < hero.maxHp * .25 ? 'Low health · Choose Defend to recover at the Keep.'
+    : buildHere ? 'Open Outposts to build a Ranger camp or Spring here.'
     : banners === 3 ? 'Lead your waves to the enemy Keep. Siege sends you in.'
     : banners === 2 ? 'Hold your lead. Take the last banner for a third wave.'
     : !resting && hero.spells?.mana < hero.def?.mana * .1 ? 'Low mana · Return to your Keep to recharge faster.'
     : detour && !hero.orderKind && atHomeKeep(game,hero,seat) ? 'Try South Ford for your first wave.'
-    : hero.orderKind && game.time < 24 ? 'Clear the guards. Hold the circle for five seconds.'
+    : hero.orderKind && !banners && game.time < 24 ? 'Clear the guards. Hold the circle for five seconds.'
     : game.time < 10 ? 'Select Crossroads to send your hero into battle.'
-    : game.time < 24 ? 'South is quickest. North has more guards and rewards.'
+    : !banners && game.time < 24 ? 'South is quickest. North has more guards and rewards.'
     : 'Each banner sends troops every ' + WAVE_SECONDS + 's. Break the enemy Keep.';
   // Offer help on the first march to a guarded post. Read only public
   // objectives and the player's own order. Aim, rally, drills, existing

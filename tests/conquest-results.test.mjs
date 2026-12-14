@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { conquestReport, conquestResultsHtml } from '../src/conquest-results.js';
+import { conquestReport, conquestResultsHtml, scoreTable } from '../src/conquest-results.js';
 
 function battle(alive) {
   return {
@@ -96,4 +96,15 @@ test('effective comparison totals belong only to a completed game and keep dupli
   assert.doesNotMatch(render(-1),/>You</);
   delete game.conquest.contributions;
   assert.doesNotMatch(render(0),/field-report/);
+});
+
+test('Only the final report includes camp scouts and actual Spring healing by side', () => {
+  const game = battle(12);
+  game.conquest.scouts = [1,6];
+  game.conquest.springHealing = [12855,0];
+  const {teams} = conquestReport(game,2);
+  assert.deepEqual(teams.map(t => [t.scouts,t.restored]),[[6,0],[1,129]]);
+  const final = scoreTable(teams,false,String);
+  assert.match(final,/6 extra scouts[\s\S]*1 extra scout · Springs restored 129 HP/);
+  assert.doesNotMatch(scoreTable(teams,false,String,true),/scout|restored/);
 });

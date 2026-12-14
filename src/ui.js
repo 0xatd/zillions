@@ -2801,6 +2801,7 @@ export class UI {
     this.conquestDeck?.orders.remove();
     this.conquestDeck?.stats.remove();
     this.conquestDeck = null;
+    this.banners?.outposts?.menu.remove();
     this.banners?.root.remove();
     this.banners = null;
     this.conquestNews = this.conquestAlarm = null;

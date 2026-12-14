@@ -171,6 +171,8 @@ export const ACTIONS = [
   { id: 'workers_maintain', name: 'Builders: maintain', scopes: ['battle'], context: 'army', default: '', desc: 'Repair and rebuild existing structures.' },
   { id: 'workers_fortify', name: 'Builders: fortify', scopes: ['battle'], context: 'army', default: '', desc: 'Build and upgrade defenses.' },
   { id: 'workers_expand', name: 'Builders: expand', scopes: ['battle'], context: 'army', default: '', desc: 'Develop secured frontier holdings.' },
+  { id: 'outposts', name: 'Conquest outposts', scopes: ['battle'], context: 'army', default: 'o',
+    desc: 'Build a Ranger camp or Spring at a post your side controls. Use the camera keys to choose and Enter to confirm.' },
   { id: 'tower_priority', name: 'Cycle tower targeting', scopes: ['battle'], context: 'army', default: 't' },
   { id: 'drop_item', name: 'Drop newest field item', scopes: ['battle'], context: 'army', default: 'z' },
 
@@ -441,7 +443,7 @@ function hydrate(force = false) {
   }
   // New default actions must yield to keys the player explicitly chose before
   // the shortcuts existed. Keep both actions usable after an update.
-  if(requested)for(const id of ['hero_stop','hero_hold','camera_keep','hero_upgrade']){
+  if(requested)for(const id of ['hero_stop','hero_hold','camera_keep','hero_upgrade','outposts']){
     if(Object.hasOwn(requested,id))continue;
     const candidate={...defaultBinds(),...requested};
     if(conflictsFor(candidate,id,candidate[id]).length)requested[id]=firstFree(candidate,id);

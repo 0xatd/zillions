@@ -25,6 +25,7 @@ import { acceptsUnitOrder, rallyAllowed } from './army-orders.js';
 import { nextRivals } from './conquest-rivals.js';
 import { stories as heroStories } from './hero-stories.js';
 import { battleRole, conquestZoom, fieldTeam, guestPlayer, seatConquestGuests } from './briarford.js';
+import { outpostName } from './outposts.js';
 import { setBannerAim } from './conquest-hud.js';
 import { calledPost, callGesture, HOLD_TO_CALL_MS, postAt } from './conquest-calls.js';
 import { expansionRadius } from './castle-expansions.js';
@@ -455,6 +456,11 @@ class App {
       onSelectHero: (opts) => this._onSelectHero(opts),
       onSelectUnit: (id) => this._selectUnits([id]),
       onCommandAction: (id) => this._onCommandAction(id),
+      onOutpost: (site, kind) => {
+        if (!this.game?.conquest || this.game.over || this.replay || this.paused || this.missionIntro
+          || this._preparingBattlefield || this.mpRole === 'spectator' || !this.ui.overlayHidden()) return;
+        this.issue({ t:'outpost', p:this.myPlayer, site, kind });
+      },
       onFieldOrder: site => {
         if (!this.game?.conquest || this.game.over || this.replay || this.paused || this.missionIntro
           || this._preparingBattlefield || this.mpRole === 'spectator' || !this.ui.overlayHidden()) return;
@@ -11142,7 +11148,7 @@ class App {
     }, true);
     window.addEventListener('keydown', (e) => {
       queueMicrotask(() => this.pointerLock?.sync());
-      if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open], #a-join-dialog[open], #hero-hall[open], #hero-teams[open], #war-orders[open], #field-scoreboard[open], #field-report[open]')) return;
+      if (document.querySelector?.('#social-panel[open], #friend-party-dialog[open], #a-join-dialog[open], #hero-hall[open], #hero-teams[open], #war-orders[open], #outpost-menu[open], #field-scoreboard[open], #field-report[open]')) return;
       const k = bindKey(e);
       if (!e.repeat && this._padActive) {
         this._padActive = false;
@@ -11210,6 +11216,12 @@ class App {
       if (intent === 'open-menu') { this.togglePauseMenu(); return; }
       if (this.paused) return;
       switch (act) {
+        case 'outposts':
+          if (this.game.conquest && !this.replay && this.ui.overlayHidden()) {
+            e.preventDefault();
+            this.ui.banners?.outposts?.show();
+          }
+          break;
         case 'hero_upgrade':
           if (this.game.conquest && !this.replay && this.ui.overlayHidden()) {
             e.preventDefault();
@@ -13283,6 +13295,16 @@ class App {
             {count:16, color:0xffda73, speed:1.7, life:.56, size:.35, up:3.7});
           break;
         }
+        case 'outpost': {
+          if (!g.conquest) break;
+          const name = outpostName(e.kind);
+          const post = g.conquest.sites[e.site];
+          if ((this.myPlayer >> 1) === e.side) {
+            this.ui.conquestNews = { game:g, until:g.time + 3, text:post.name + ' · ' + name + ' built' };
+            this.audio.bannerCall(true);
+          }
+          break;
+        }
         case 'conquestCapture':
         case 'conquestWave': {
           const captured = e.type === 'conquestCapture';
@@ -13297,7 +13319,8 @@ class App {
           }
           if (captured) {
             this.ui.conquestNews = { until: g.time + 2.8, game: g,
-              text: post.name + (ours ? ' won · +' + e.count + ' troops marching' : ' lost · Enemy troops on the march') };
+              text: ours ? post.name + ' won · +' + e.count + ' troops marching'
+                : 'Rivals took ' + post.name + ' · Enemy troops on the march' };
             this.audio.bannerCall(ours);
             if (!this.motionPreference.matches && visibleInFog(vision, e.x, e.z)) {
               this.burst(e.x, .6, e.z, { count: 26, color: ours ? 0x70ffe6 : 0xff8878,
