@@ -6,8 +6,8 @@ import { emit, heal, protect, refreshStats, ITEMS, POWERS } from './sim-gear.js'
 // Room geometry is also the collision map. Every entry gives the center
 // and full extents of one wall, pillar, furnace or raised walkway.
 const BLOCKS = {
-  cells: [[20,47,20,3],[60,47,20,3],[31,37,3,17],[49,34,3,12],
-    [20,27,20,3],[41,25,19,3],[59,32,10,3],[27,18,3,8]],
+  cells: [[16,47,12,3],[60,47,20,3],[31,36,3,14],[49,34,3,12],
+    [18,27,16,3],[41,25,19,3],[59,32,10,3],[27,18,3,8]],
   kiln: [[40,32,13,12],[25,30,4,10],[55,30,4,10],[19,18,9,4],[61,18,9,4],
     [31,48,4,5],[49,48,4,5]],
   crypt: [[40,27,12,17],[22,36,16,3],[58,36,16,3],
