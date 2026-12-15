@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { rival } from './scene-opponents.js';
+import { bronzeBell } from './scene-landmarks.js';
 import { companyUnit } from '../briarford-company.js';
 import { captains } from '../captains/roster.js';
-import { Stonework, ash, iron, brass, gold, oak, sun } from '../briarford-heraldry.js';
+import { Stonework, ash, iron, brass, gold, oak, sun, stone, cut } from '../briarford-heraldry.js';
 import { sides, TAU, shade } from '../captains/sculpt.js';
 
 const size = {raider:1,guard:1.12,archer:1.075,scout:.93,brute:1.46,mage:1.2};
@@ -12,7 +13,51 @@ const spellNames = {
   danny:['nightthorn','weave','briar_snare','ambush'],
 };
 
-function wagon() {
+function loadWagon(a,id) {
+  if(id===7) {
+    for(const s of sides)for(let j=0;j<7;j++)
+      a.block(iron,s*.713,.877,j*.351-1.04,.067,.98,.063);
+    a.course(0,0,.81,1.167,.067,[[1.846,0,iron],[1.944,0,brass],[2.163,-.51,0x374870,-.26]]);
+    a.block(iron,0,1.148,-1.126,1.42,.083,.068);
+    a.block(gold,0,1.071,-1.198,.166,.147,.076);
+    return 2.17;
+  }
+  if(id===11) {
+    for(let i=0;i<9;i++) {
+      const x=.45*(i%3-1), z=.683*(Math.floor(i/3)-1);
+      a.oval(i%2?sun:cut,x,1.116,z,.262,.33,.37,7,4);
+      a.drum(x,z,[[1.337,.122,oak],[1.407,.099,brass],[1.459,.143,sun]],6);
+    }
+    return 1.51;
+  }
+  if(id===16) {
+    for(let i=0;i<12;i++) {
+      const h=.897+Math.floor(i/6)*.318;
+      a.block(i%3?stone:cut,i%2?.356:-.356,h,(i%3-1)*.744,.683,.315,.71);
+    }
+    for(const z of [-.741,.741])a.block(oak,0,1.493,z,1.41,.097,.079);
+    return 1.63;
+  }
+  if(id===25) {
+    a.block(0x22879c,0,.911,0,1.544,.116,2.31);
+    for(let i=-1;i<=1;i++)for(const s of sides) {
+      const x=.425*s,z=.672*i,h=1.386+(i+1)*.194;
+      a.course(x,z,.247,.254,.043,[[1.016,0,stone],[h-.096,0,cut],[h,0,brass],
+        [h+.032,.043,iron],[h+.336,-.221,0x2267a1]]);
+    }
+    a.drum(0,0,[[1.02,.187,stone],[1.917,.183,gold],[2.068,.223,cut],[2.29,.018,brass]]);
+    return 2.34;
+  }
+  if(id===28) {
+    bronzeBell(a,1.08,1.09);
+    for(const x of [-.677,.677])a.block(oak,x,.843,0,.163,1.44,.204);
+    a.block(brass,0,2.23,0,1.643,.144,.196);
+    return 2.4;
+  }
+  return 0;
+}
+
+function wagon(mission) {
   const a=new Stonework();
   a.block(oak,0,.371,0,1.57,.444,2.4);
   a.block(ash,0,.76,0,1.604,.145,2.38);
@@ -20,11 +65,12 @@ function wagon() {
     const t=Math.PI*i/9;
     return [Math.cos(t)*r,.823+Math.sin(t)*r,z,c];
   });
-  for(let j=0;j<4;j++) {
+  const height=loadWagon(a,mission?.id);
+  if(!height)for(let j=0;j<4;j++) {
     const z=j*.563-1.1;
     a.patch(sun,[rib(z,.837,ash),rib(z+.07,.859,sun),rib(z+.41,.862,sun),rib(z+.52,.844,0xd9bc91),rib(z+.563,.827,oak)],{flat:true});
   }
-  a.block(0x095e62,0,1.635,0,.283,.034,2.261);
+  if(!height)a.block(0x095e62,0,1.635,0,.283,.034,2.261);
   for(const s of sides) {
     a.block(0x175057,.79*s,.53,0,.046,.323,2.261);
     a.block(brass,.79*s,.54,0,.052,.064,2.261);
@@ -41,7 +87,7 @@ function wagon() {
     node.add(mesh);
     wheels.push(mesh);
   }
-  return {node,turn(d){for(const wheel of wheels)wheel.rotation.x=d/.412;},height:1.74};
+  return {node,turn(d){for(const wheel of wheels)wheel.rotation.x=d/.412;},height:height||1.74};
 }
 
 function raidingHelm(kind) {
@@ -89,7 +135,7 @@ function protagonist(unit) {
 function makeActor(u,mission) {
   const leader=u.kind==='champion'||u.kind==='boss';
   const actor=leader ? rival(u,mission) :
-    u.kind==='hero' ? protagonist(u) : u.kind==='wagon' ? wagon() : sentinel(u);
+    u.kind==='hero' ? protagonist(u) : u.kind==='wagon' ? wagon(mission) : sentinel(u);
   actor.surface=actor.node.children.find(m=>m.material?.name==='captain_cloth');
   actor.scale=actor.node.scale.clone();
   // Test the animated silhouette against masonry *before* drawing any

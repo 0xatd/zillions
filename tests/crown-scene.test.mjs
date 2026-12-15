@@ -167,3 +167,32 @@ test('contact shadows and warnings share one batch under the hero, without leaki
   draw({...g,zones:[]},()=>false,2);
   assert.equal(mesh.count,0);
 });
+
+test('thirty chapter palettes build their river, sites, cargo and standards without touching the battle',async()=>{
+  const {seasonFor}=await import('../src/crown/scene-ground.js');
+  const {riverbanks}=await import('../src/crown/scene-water.js');
+  const regions=['city','wood','market','vale','ash','dawn'];
+  const loads=new Set();
+  for(let id=1;id<=30;id++) {
+    const world=new Scene();
+    const mission=Object.freeze({id,biome:regions[Math.floor((id-1)/5)]});
+    const post=Object.freeze({id:2,kind:'post',side:2,hp:1,lane:1,x:40,z:25,w:3,d:3});
+    const house=Object.freeze({...post,id:3,kind:'house',side:0,x:29,z:48});
+    const cart=Object.freeze({...hero,id:4,kind:'wagon',radius:.8});
+    const g=Object.freeze({mission,hero,time:0,lanes:[24,40,56],units:[hero,cart],structures:[post,house]});
+    const palette=seasonFor(mission);
+    const scene=ramparts(world,g,palette,[]);
+    updateRamparts(world,scene,g,true);
+    const cast=company(world);
+    if([2,7,11,16,25,28].includes(id)) {
+      cast.update(g,.016,false,()=>true);
+      loads.add(cast.living.get(4).height);
+    }
+    const tide=riverbanks(world,g,palette);
+    tide(3);
+    assert.equal(world.getObjectByName('river').material.uniforms.clock.value,3);
+    assert.equal(!!world.getObjectByName('floodplain'),!!palette.ford);
+    checkGeometry(world);
+  }
+  assert.equal(loads.size,6);
+});

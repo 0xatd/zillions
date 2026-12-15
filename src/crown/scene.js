@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { seasons, paintLand } from './scene-ground.js';
+import { seasonFor, paintLand } from './scene-ground.js';
 import { ramparts, updateRamparts } from './scene-buildings.js';
 import { groundMarks } from './scene-marks.js';
 import { company } from './scene-company.js';
@@ -106,7 +106,7 @@ export function createScene(canvas,g) {
   const world=new THREE.Scene();
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,.5,160);
   const view=campaignView(camera,g.mission.kind==='hold');
-  const palette=seasons[g.mission.biome] || seasons.city;
+  const palette=seasonFor(g.mission);
   const lights=[];
   world.background=new THREE.Color(palette.haze);
   world.fog=new THREE.Fog(palette.haze,80,112);
@@ -130,7 +130,7 @@ export function createScene(canvas,g) {
   // per torch would force all meshes to shade the entire city every frame.
   const braziers=Array.from({length:low?1:3},()=>new THREE.PointLight(0xff813c,28,9,1.68));
   world.add(...braziers);
-  paintLand(world,g,palette);
+  const ripples=paintLand(world,g,palette);
   const buildings=ramparts(world,g,palette,lights);
   const cast=company(world);
   const shade=groundMarks(world);
@@ -161,6 +161,7 @@ export function createScene(canvas,g) {
       sun.position.set(view.at.x-27,46,view.at.z-24);
       if(!calm)weather+=Math.min(.1,dt);
       const seconds=weather;
+      ripples(seconds);
       rim.position.set(state.hero.x+1.1,3.25,state.hero.z+1.89);
       rim.intensity=state.hero.hp>0?16:0;
       const near=lights.filter(s=>!s.off);

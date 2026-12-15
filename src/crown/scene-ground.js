@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { riverbanks } from './scene-water.js';
 import { Masonry } from '../briarford-stone.js';
 import { TAU, shade } from '../captains/sculpt.js';
 
@@ -18,6 +19,43 @@ export const seasons = {
   ash:    { turf:'#644546', road:'#9d7057', paving:'#66555c', leaf:0xbf5632, haze:0x612f45, sun:0xffb383, sky:0xcfceff, fire:true },
   dawn:   { turf:'#717257', road:'#c6a575', paving:'#97878a', leaf:0xf5bb52, haze:0x856270, sun:0xffdeab, sky:0xffe4ee },
 };
+
+// A chapter has its own weather and landmarks within the act palette.
+// Ford depths are cosmetic: the flooded shallows are open to every unit.
+const chapters={
+  1: {ford:[16,5]},
+  2: {rain:false,fire:false,turf:'#4e686e',sun:0xa8bfd5,sky:0xcce6ff,ford:[28,11]},
+  3: {rain:false,fire:false,turf:'#756953',sun:0xffc185,sky:0xc6d5ea,ford:[23,14]},
+  4: {rain:false,fire:false,turf:'#476466',sun:0xffe6c6,sky:0xaddafe,ford:[25,14],standard:'wheel'},
+  5: {rain:false,sun:0xffbb8c,ford:[27,7],lot:'belfry'},
+  7: {turf:'#517858',lot:'birch'},
+  8: {turf:'#274a47',road:'#707157',sun:0x92c7ff,sky:0xa3bafa,standard:'lantern'},
+  9: {turf:'#344946',road:'#79654e',sun:0xbab7e3,sky:0x9facdd,lot:'orchard',leaf:0xd9a626},
+  10:{turf:'#788054',sun:0xffd18a,lot:'orchard',leaf:0xdeaf36},
+  11:{road:'#dcc6a0',ford:[30,7]},
+  12:{ford:[31,14],standard:'scales'},
+  13:{ford:[27,7],turf:'#836256',sun:0xebbb9b},
+  14:{turf:'#554448',road:'#86634c',paving:'#65515b',sun:0xffba79,sky:0x9c91b5,lot:'belfry'},
+  15:{fire:true,turf:'#5b474d',sun:0xf3936b,sky:0x9996c8,lot:'archive'},
+  16:{ford:[31,8]},
+  18:{sun:0xffbc7e,turf:'#726e48'},
+  19:{rain:true,arena:true,turf:'#45615f',road:'#79706b',sky:0xabb4e9,sun:0xbdd2f9},
+  20:{sun:0xffcc7d,paving:'#cfb891'},
+  21:{ford:[28,14],leaf:0x77a485,lot:'city',fire:false,turf:'#425766',road:'#82786a',paving:'#726a73',sun:0xffcca4},
+  22:{ford:[28,21],leaf:0x67949e,lot:'city',fire:false,turf:'#364f58',road:'#6c6769',sun:0xafd8ea},
+  23:{lot:'belfry',leaf:0x5aa49a,fire:false,standard:'bell',turf:'#37465d',road:'#506777',sky:0x71b9de,sun:0x80c7f3},
+  24:{arena:true,lot:'belfry',fire:false,turf:'#32374e',leaf:0x78a0ad,road:'#526377',paving:'#3a3b59',sun:0xa6b1db,sky:0xa4dcff},
+  25:{ford:[32,10],leaf:0x6e9f84,turf:'#534d5e',road:'#87777a',lot:'city',fire:false,sun:0xedbc99},
+  26:{ford:[28,10]},
+  27:{lot:'scaffold'},
+  28:{ford:[30,7]},
+  29:{arena:true,ford:[17,25],turf:'#54666d',road:'#93877d',sky:0xb1cce7,sun:0xe9d5b7},
+  30:{lot:'city',ford:[23,9],sun:0xefcca0},
+};
+
+export function seasonFor(mission) {
+  return {...(seasons[mission.biome] || seasons.city),...chapters[mission.id]};
+}
 
 function paving(ctx, rand, x, z, width, depth, height) {
   ctx.fillStyle = '#1a18294c';
@@ -91,7 +129,10 @@ function landscape(g,p,rand) {
   const hold = g.mission.kind==='hold';
   const siege = g.mission.kind==='siege';
   const wall = g.wallZ ?? (hold?38:20);
-  const bend = (z,i) => Math.sin(z*.247+i*.61)*Math.sin(z*.11+i)*(hold||siege?1.2:2.54);
+  const bend = (z,i) => {
+    const approach=p.ford?Math.min(1,Math.max(0,Math.abs(z-p.ford[0])-p.ford[1]/2)*.19):1;
+    return Math.sin(z*.247+i*.61)*Math.sin(z*.11+i)*(hold||siege?1.2:2.54)*approach;
+  };
   const road = (x,i) => {
     ctx.beginPath();
     for(let z=-1;z<=65;z+=.4)ctx.lineTo(x+bend(z,i),z);
@@ -113,6 +154,19 @@ function landscape(g,p,rand) {
     }
   };
   g.lanes.forEach(road);
+  // The wagon leaves two wheel tracks between beacons. A new segment
+  // connects each pair of lanes, including when the order is reversed.
+  if(g.route?.length) {
+    for(const dx of [-.746,.746]) {
+      ctx.beginPath();
+      ctx.moveTo(40+dx,45);
+      for(const point of g.route)ctx.lineTo(point.x+dx,point.z);
+      for(const [w,c] of [[2.36,'#bca58236'],[.22,'#211d2451'],[.046,'#e7c4876a']]) {
+        ctx.lineWidth=w;ctx.strokeStyle=c;ctx.stroke();
+      }
+    }
+    for(const point of g.route)plaza(ctx,point.x,point.z,1.61);
+  }
   const square = (x,z,w,d) => {
     ctx.fillStyle=p.paving;ctx.fillRect(x,z,w,d);
     paving(ctx,rand,x,z,w,d,.53);
@@ -131,7 +185,21 @@ function landscape(g,p,rand) {
     }
     plaza(ctx,g.lanes[1],hold?wall+5.6:wall-5.6,4.1);
   } else {
-    if(g.mission.biome==='market') {
+    if(p.arena) {
+      wash(40,14,15,p.paving+'ff');
+      plaza(ctx,40,14,10.8);
+      plaza(ctx,40,14,4.84);
+    }
+    if(g.mission.id===14||g.mission.id===23) {
+      square(0,0,80,64);
+      for(const x of g.lanes) {
+        ctx.fillStyle='#0c283f40';
+        ctx.fillRect(x-2.6,0,5.2,64);
+        ctx.fillStyle='#dfb65d83';
+        ctx.fillRect(x-2.57,0,.094,64);
+        ctx.fillRect(x+2.54,0,.094,64);
+      }
+    } else if(g.mission.biome==='market') {
       square(0,20,80,4); square(0,39,80,4);
     }
     for (const item of g.structures) {
@@ -255,16 +323,17 @@ function borders(g,p,rand) {
     const d=i%2?-1:1;
     const edge=i<114;
     const offset=rand()**2*22;
-    const x=edge?40+d*(42.35+offset):-18+rand()*116;
-    const z=edge?rand()*83-10:32+d*(37+offset);
+    const x=edge?40+d*(49.05+offset):-18+rand()*116;
+    const z=edge?rand()*83-10:32+d*(41.15+offset);
     if(offset<2) a.rock(rand,x,-.62,z,1+rand(),1+rand()*1.8,1.8,p.fire?0x564450:0x696469);
-    if(rand()<.76)tree(x,z);
+    if(rand()<.76 && (edge || !g.lanes.some(lane=>Math.abs(x-lane)<2.91)))tree(x,z);
   }
   for(let i=0;i<420;i++) {
     const edge=i%2===0;
     const d=i%4>1?1:-1;
     const x=edge?40+d*40.42:rand()*80;
     const z=edge?rand()*64:32+d*32.44;
+    if(!edge&&g.lanes.some(lane=>Math.abs(x-lane)<2.83))continue;
     a.rock(rand,x,-.87,z,.6+rand()*.53,.71+rand()*.53,.64+rand()*.4,0x646073);
   }
   return a.mesh('crown-riverbank');
@@ -273,16 +342,14 @@ function borders(g,p,rand) {
 export function paintLand(world,g,p) {
   const rand=randomPaint(g.mission.id*34797);
   world.add(landscape(g,p,rand), borders(g,p,rand));
-  const river=new THREE.Mesh(new THREE.PlaneGeometry(260,220),new THREE.MeshLambertMaterial({color:0x235461}));
-  river.position.set(40,-.68,32);
-  river.rotation.x=-Math.PI/2;
-  world.add(river);
   const plants = new Masonry();
   for(const {x,z,r} of g.brush) reeds(plants,rand,x,z,r,p.leaf);
   // Scattered to the sides of the worn avenues.
   for(let i=0;i<1850;i++) {
     const x=rand()*80,z=rand()*64;
     if (g.lanes.some(lane=>Math.abs(lane-x)<3.3)) continue;
+    if (p.ford && Math.abs(z-p.ford[0])<p.ford[1]/2+.3) continue;
+    if (g.mission.id===14||g.mission.id===23) continue;
     if ((g.mission.kind==='hold'&&z>g.wallZ-1)||(g.mission.kind==='siege'&&z<g.wallZ+1)) continue;
     const c=shade(p.leaf,.45+rand()*.58);
     const flower = rand()<.14;
@@ -292,4 +359,5 @@ export function paintLand(world,g,p) {
     }
   }
   world.add(plants.mesh('crown-thicket',false,'foliage'));
+  return riverbanks(world,g,p);
 }
