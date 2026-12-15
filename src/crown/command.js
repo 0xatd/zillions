@@ -1,46 +1,22 @@
 import { bannerName, paintCaptain } from '../briarford.js';
-import { order, skills } from './sim.js';
+import { order, skills, POWERS } from './sim.js';
+import { banner, bar, bindBanner, companionTip, percent, spellBook, write } from './command-banner.js';
 import { emblem, equipment, sigil, spells } from './command-art.js';
 import { battleAudio } from './command-audio.js';
 import { battleInput, label, slotLabel } from './command-input.js';
 import { gear, gearTip, market } from './command-shop.js';
 import { drawMap } from './command-map.js';
+export { clock } from './command-banner.js';
 
-export function clock(seconds) {
-  const n = Math.max(0,Math.ceil(seconds));
-  return Math.floor(n/60) + ':' + String(n%60).padStart(2,'0');
-}
-const percent = (amount,total) => Math.max(0,Math.min(100,Math.round(amount*100 / (total || 1)))) + '%';
-function write(node,content) {
-  const value = String(content ?? '');
-  if (node.textContent !== value) node.textContent = value;
-}
-function bar(node,amount,max) {
-  const value = percent(amount,max);
-  if (node.style.width !== value) node.style.width = value;
-}
 const tally = (n,word) => n+' '+word+(n===1?'':'s');
 function skillButton(i) {
   return `<button type="button" class="rc-power" data-ability="${i}">
     <i></i><kbd></kbd><b></b><small></small></button>`;
 }
-function markup() {
+function markup(delve) {
   return `<div class="rc-hud">
     <div class="rc-points" aria-hidden="true"></div>
-    <div class="rc-head">
-      <button type="button" class="rc-keep rc-panel" title="Look at the Keep">
-        ${sigil('crown')}<span><span class="rc-keep-name"></span> <b></b><i><s></s></i></span>
-        <span class="rc-guards">${sigil('shield')}<span>Defenders<b></b></span></span>
-      </button>
-      <button type="button" class="rc-goal rc-panel" title="Look at your objective">
-        <span>${sigil('flag')}<strong aria-live="polite"></strong><b></b></span>
-        <span class="rc-hint"></span>
-      </button>
-      <div class="rc-tools">
-        <div class="rc-time rc-panel">${sigil('wave')}<span></span><b></b></div>
-        <button type="button" class="rc-pause rc-panel" aria-label="Pause and controls">${sigil('pause')}</button>
-      </div>
-    </div>
+    ${banner(delve)}
     <div class="rc-news" role="status" hidden></div>
     <canvas class="rc-map" aria-label="Battlefield map. Select a position to look there." width="320" height="256"></canvas>
     <div class="rc-lower">
@@ -87,8 +63,10 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   const on = (el,type,fn) => el.addEventListener(type,fn,{signal});
   const q = sel => root.querySelector(sel);
   const canvas = document.querySelector('#battle-field');
-  const h = g.hero, captain = bannerName(h), books = skills(h.key);
-  const hold = g.mission.kind === 'hold', touch = matchMedia('(pointer:coarse)').matches;
+  const h = g.hero, captain = bannerName(h), delve=g.mission.kind==='delve';
+  const blessings = delve ? POWERS.filter(p=>g.powers.includes(p.key)) : [];
+  const books = spellBook(skills(h.key),blessings);
+  const touch = matchMedia('(pointer:coarse)').matches;
   const settings = preferences();
   const beats = g.mission.beats || [];
   let subtitles = showSubtitles(), currentLine = null;
@@ -99,14 +77,16 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   let tipped = null, holdTimer, ignorePress = null;
   let mapDelay=0, bagStamp='', priority=0, until=0, seen=-1, killer='', offerShown=false;
   const points=[];
-  root.innerHTML=markup();
+  root.innerHTML=markup(delve);
+  const bannerUpdate=bindBanner(g,q,delve);
   const layer=q('.rc-hud'), map=q('.rc-map'), modal=q('.rc-modal'), tip=q('.rc-tooltip');
   const intro=q('.rc-intro'), aim=q('.rc-aim'), back=q('.rc-return'), fallen=q('.rc-fallen'), news=q('.rc-news');
-  const purse=q('.rc-shop b'), pack=q('.rc-pack'), flashes=q('.rc-points'), face=q('.rc-face');
+  const purse=q('.rc-shop b'), pack=q('.rc-pack'), flashes=q('.rc-points'), face=q('.rc-hero .rc-face');
   const speech=q('.rc-speech');
   const powers=[...root.querySelectorAll('.rc-power')].map((el,i)=>{
     const icon = el.querySelector('i');
     const spell=books[i];
+    if (spell?.empowered) el.classList.add('rc-empowered');
     icon.innerHTML = spell ? emblem(h.key,i) : sigil('dodge');
     write(el.querySelector('kbd'),label(spell?'ability'+(i+1):'dodge'));
     const name=spell?.name || 'Dodge';
@@ -114,19 +94,14 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     return {el,name,spell,badge:el.querySelector('b'),title:el.querySelector('small')};
   });
   const vitals=['health','mana','xp'].map(key=>({bar:q('.rc-'+key+' i'),label:q('.rc-'+key+' b')}));
-  const ui = { keep:q('.rc-keep b'),keepBar:q('.rc-keep s'),guards:q('.rc-guards b'),clock:q('.rc-time b'),
-    wave:q('.rc-time span'),goal:q('.rc-goal strong'),progress:q('.rc-goal b'),hint:q('.rc-hint'),
-    hero:q('.rc-name strong'),level:q('.rc-face b'),mode:q('.rc-name span') };
+  const ui = {hero:q('.rc-name strong'),level:q('.rc-hero .rc-face b'),mode:q('.rc-name span')};
   paintCaptain(face,h.key);
-  write(q('.rc-keep-name'),g.mission.keepName || 'Keep');
-  if (g.mission.keepName) q('.rc-keep').title='Look at ' + g.mission.keepName;
   write(ui.hero,captain);
   write(q('.rc-shop kbd'),label('build'));
-  ui.clock.title=hold ? 'Hold until this timer ends' : 'Time elapsed';
   write(q('.rc-return span'),'Follow ' + captain + (touch ? '' : ' · ' + label('camera_center')));
-  write(q('.rc-intro span'), touch ?
-    'Tap to move. Tap ' + books[0].name + ', then tap the horde.' :
-    'Right-click to move or attack. Press ' + label('ability1') + ', then click the horde.');
+  const introCopy=touch ? 'Tap to move. Tap ' + books[0].name.replaceAll(' ','\u00a0') + ', then tap the horde.' :
+    'Right-click to move or attack. Press ' + label('ability1') + ', then click the horde.';
+  layer.classList.toggle('rc-delve',delve);
   layer.classList.toggle('rc-reduced',!!reduced);
   layer.classList.toggle('rc-contrast',!!settings.highContrast || matchMedia('(prefers-contrast:more)').matches);
   layer.classList.toggle('rc-large',!!settings.largeText);
@@ -141,6 +116,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   }
   function hideTip() {
     tip.hidden=true;
+    if (tipped?.matches('.rc-ally')) input.highlightAlly(false);
     tipped=null;
     clearTimeout(holdTimer);
   }
@@ -192,6 +168,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     news.hidden=true; priority=0;
     panel=name;
     modal.classList.toggle('rc-trading',panel==='shop');
+    modal.classList.remove('rc-information');
     audio.pause(true);onPause?.(true);
   }
   function menu() {
@@ -214,31 +191,47 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     confirm=action;
     const stats=tally(h.kills,'kill')+' · '+tally(h.assists,'assist')+' · '+tally(h.deaths,'death');
     if (action) {
-      modal.innerHTML=`<small>Battle paused</small><h2 id="rc-shop-title">${action==='retry'?'Restart mission?':'Leave the battle?'}</h2>
-        <p>This attempt will end. Your completed missions stay saved.</p>
+      const restart=delve?'Restart room?':'Restart mission?', exit=delve?'Leave the room?':'Leave the battle?';
+      modal.innerHTML=`<small>Battle paused</small><h2 id="rc-shop-title">${action==='retry'?restart:exit}</h2>
+        <p>${delve?'This room will reset. You keep everything you brought in.':'This attempt will end. Your completed missions stay saved.'}</p>
         <div class="rc-options"><button type="button" data-close>Go back</button>
-        <button type="button" class="rc-gold" data-option="confirm">${action==='retry'?'Restart':'Leave battle'}</button></div>`;
+        <button type="button" class="rc-gold" data-option="confirm">${action==='retry'?'Restart':delve?'Leave room':'Leave battle'}</button></div>`;
     } else {
-      modal.innerHTML=`<small>Battle paused</small><h2 id="rc-shop-title"></h2>
+      modal.classList.add('rc-information');
+      modal.innerHTML=`<div class="rc-notes">
+        <small>Battle paused${delve?' · Room '+(g.mission.id-1)+' of 5':''}</small><h2 id="rc-shop-title"></h2>
         <p class="rc-status"></p><p class="rc-tally">${stats} · ${h.earned} gold earned</p>
         <div class="rc-help">
+          ${delve?'<p class="rc-tip"></p><p class="rc-ally-help"></p><p class="rc-rescue"></p>':''}
+          ${blessings.length?'<details><summary>Spell upgrades · '+blessings.length+'</summary></details>':''}
           <p>${touch?'Tap':'Right-click'} to move or focus a foe. You attack nearby enemies automatically.</p>
           <p>Pick a spell, then aim on the field. ${touch?'Hold a spell or portrait for details.':'Right-click or press Esc to cancel.'}</p>
-          <p>Hide in brush to break sight. Attacking reveals you. <span class="rc-passive"></span></p>
-          <p>Defenders return automatically up to your cap of ${g.cap}. Spend gold at the shop between fights.</p>
+          ${delve?'<p>Walk over loot to collect it. Gold and gear carry between rooms.</p>':
+            '<p>Hide in brush to break sight. Attacking reveals you. <span class="rc-passive"></span></p>'+
+            '<p>Defenders return automatically up to your cap of '+g.cap+'. Spend gold at the shop between fights.</p>'}
           <p>Drag to look around. Select your portrait to follow your hero. ${touch?'Pinch':'Scroll'} to zoom.</p>
           <p class="rc-keys"></p>
-        </div>
+        </div></div>
         <div class="rc-options${beats.length?' rc-voiced':''}"><button type="button" data-close class="rc-gold">Resume</button>
           ${beats.length ? '<button type="button" role="switch" data-option="lines" aria-checked="'+subtitles+'">'+(subtitles?'Subtitles on':'Subtitles off')+'</button>' : ''}
           <button type="button" data-option="shop">Field shop</button>
           <button type="button" data-option="mute">${audio.muted?'Turn sound on':'Mute sound'}</button>
           <button type="button" data-option="retry">Restart</button>
-          <button type="button" data-option="exit">Leave battle</button></div>`;
+          <button type="button" data-option="exit">${delve?'Leave room':'Leave battle'}</button></div>`;
       write(q('#rc-shop-title'),g.mission.title);
       write(q('.rc-status'),g.mission.objective);
-      write(q('.rc-passive'),h.passive);
-      write(q('.rc-keys'),label('dodge')+' dodge · '+label('attack_move')+' attack move · '+label('hero_stop')+' stop · '+label('camera_center')+' follow · '+label('camera_keep')+' Keep · '+label('build')+' shop');
+      if (delve) {
+        const a=g.companion;
+        write(q('.rc-tip'),g.mission.tip || g.hint);
+        write(q('.rc-ally-help'),a.name+' uses '+a.ability+' automatically. It '+a.detail[0].toLowerCase()+a.detail.slice(1));
+        write(q('.rc-rescue'),g.rescues ? 'Your companion can revive you once in this room.' : 'Last life. If you fall, retry this room.');
+        for (const power of blessings) {
+          const p=document.createElement('p');
+          write(p,power.name+' · '+power.detail);
+          q('details').append(p);
+        }
+      } else write(q('.rc-passive'),h.passive);
+      write(q('.rc-keys'),label('dodge')+' dodge · '+label('attack_move')+' attack move · '+label('hero_stop')+' stop · '+label('camera_center')+' follow · '+label('camera_keep')+' '+(delve?g.companion.name:'Keep')+' · '+label('build')+' shop');
     }
     if (!modal.open) modal.showModal();
     q('[data-close]').focus({preventScroll:true});
@@ -267,8 +260,9 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     else if (button.matches('.rc-hero,.rc-return')) input.camera();
     else if (button.matches('.rc-goal')) input.camera(g.focus.x,g.focus.z);
     else if (button.matches('.rc-keep')) input.camera(g.keep.x,g.keep.z);
+    else if (button.matches('.rc-ally')) input.locateAlly();
     else if (button.matches('.rc-aim button')) input.cancel();
-    else if (button.matches('.rc-intro button')) begin();
+    else if (button.matches('.rc-intro button')) input.free?input.camera():begin();
   }
   function showTip(button) {
     if (panel) return;
@@ -285,6 +279,9 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
       if (!item) return;
       title=item.name;copy=item.detail;
       note=gearTip(item) + (touch ? ' · Tap' : ' · Click') + (item.active?' to use':' to inspect');
+    } else if (button.matches('.rc-ally')) {
+      ({title,copy,note}=companionTip(g,touch));
+      input.highlightAlly(true);
     } else if (button.matches('.rc-hero')) {
       title=captain + ' · Level ' + h.level;
       copy=(h.passive?h.passive+'\n':'')+h.damage+' damage · '+h.range+' range · '+h.speed.toFixed(1)+' speed';
@@ -295,7 +292,8 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     tip.hidden=false;
     const rect=button.getBoundingClientRect();
     tip.style.left=Math.max(6,Math.min(innerWidth-tip.offsetWidth-6,rect.x+(rect.width-tip.offsetWidth)/2))+'px';
-    tip.style.bottom=innerHeight-rect.top+12+'px';
+    const top=rect.y>innerHeight/2 ? rect.top-tip.offsetHeight-12 : rect.bottom+10;
+    tip.style.top=Math.max(6,Math.min(innerHeight-tip.offsetHeight-6,top))+'px';
   }
   on(root,'click',event=>{
     const button=event.target.closest('button');
@@ -317,7 +315,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   on(root,'pointerdown',event=>{
     ignorePress=null;
     if (event.pointerType==='mouse') return;
-    const button=event.target.closest('[data-ability],[data-slot],.rc-hero');
+    const button=event.target.closest('[data-ability],[data-slot],.rc-hero,.rc-ally');
     hideTip();
     if (button) holdTimer=setTimeout(()=>{ignorePress=button;showTip(button);},360);
   });
@@ -376,7 +374,11 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
       } else if (ev.type==='level') {
         const spell=books[h.level-1];
         tell('Level '+h.level+(spell?' · '+(touch ? '' : label('ability'+h.level)+'  ')+spell.name:''),3);
-      } else if (['streak','breach','boss','capture','saved','notice','use'].includes(ev.type)) tell(ev.text);
+      } else if (ev.type==='pickup') {
+        if (ev.kind==='gold') pop(ev,'gold','+'+ev.amount);
+        else tell(ev.text);
+      } else if (ev.type==='ally') tell(ev.text,1,1.4);
+      else if (['streak','breach','boss','capture','saved','notice','use'].includes(ev.type)) tell(ev.text);
       else if (ev.type==='wave' && !waiting) tell(ev.text,1,2);
     }
   }
@@ -423,12 +425,11 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     fallen.hidden=!dead;
     if (dead) {
       write(fallen.firstElementChild,(killer || captain+' fell')+' · Return in '+Math.ceil(h.respawn)+'s');
-      write(fallen.lastElementChild,'You can still buy gear.');
+      write(fallen.lastElementChild,delve?'Your companion is bringing you back.':'You can still buy gear.');
     }
     write(ui.level,h.level);
     write(ui.mode,dead?'Fallen':h.hidden?'Hidden':h.shield>0?'+'+Math.ceil(h.shield)+' shield':tally(h.kills,'kill'));
     layer.classList.toggle('rc-wounded',!dead && h.hp<h.maxHp*.25);
-    layer.classList.toggle('rc-danger',g.keep.hp<g.keep.maxHp*.35);
     bar(vitals[0].bar,h.hp,h.maxHp);
     bar(vitals[1].bar,h.mana,h.maxMana);
     bar(vitals[2].bar,h.nextXp?h.xp:1,h.nextXp || 1);
@@ -448,7 +449,12 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
       write(title,name);
     }
     const showAim=!panel && input.arm;
+    layer.classList.toggle('rc-aiming',!!showAim);
     intro.hidden=!waiting || panel!=='' || !!showAim;
+    if (!intro.hidden) {
+      write(intro.firstElementChild,input.free ? 'Your camera has moved away from '+captain+'.' : introCopy);
+      write(intro.lastElementChild,input.free ? 'Follow '+captain : 'Take command');
+    }
     back.hidden=!input.free || !!showAim || !intro.hidden || dead || panel!=='';
     aim.hidden=!showAim;
     if (showAim) write(aim.firstElementChild,input.arm.name+' · Pick a point');
@@ -460,14 +466,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     feedback();
     deck();
     if (beats.length) dialogue();
-    write(ui.keep,percent(g.keep.hp,g.keep.maxHp));
-    bar(ui.keepBar,g.keep.hp,g.keep.maxHp);
-    write(ui.guards,g.defenders+'/'+g.cap);
-    write(ui.goal,g.focus?.label || g.mission.title);
-    write(ui.progress,g.progress);
-    write(ui.hint,g.hint);
-    write(ui.wave,'Wave '+g.wave+(hold ? '/'+g.waves : ''));
-    write(ui.clock,clock(hold ? g.mission.duration-g.time : Math.floor(g.time)));
+    bannerUpdate(input.tracking);
     mapDelay-=dt;
     if (mapDelay<=0) {
       if (map.offsetWidth) drawMap(map,g,scene);

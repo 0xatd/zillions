@@ -17,12 +17,18 @@ body{margin:0;overflow:hidden}
 <script type="module">
 import {createBattle,advance} from './src/crown/sim.js';
 import {mountBattle} from './src/crown/command.js';
-const g = window.game = createBattle({
+const delve=location.pathname.endsWith('qa-delve');
+const g = window.game = delve ? createBattle({
+  id:3,kind:'delve',room:'crypt',pattern:1,title:'The Sunken Crypt',
+  objective:'Defeat the two captains.',tip:'Clear the wardens first.'
+},{
+  companion:'vesper',powers:['gale','pierce'],carry:{level:4,xp:0,gold:200,items:['boots']},
+}) : createBattle({
   id:1,title:'QA',kind:'hold',duration:270,objective:'Defend the Keep.',
   beats:[{at:.05,speaker:'Fen',line:'The first wagon is ready.'}],
 });
 const scene = {
-  center(){}, pan(){}, mark(){}, zoom(delta){window.zoomed=delta},
+  center(x,z){window.look=[x,z]}, pan(){}, mark(){}, zoom(delta){window.zoomed=delta},
   ground(x,y){return {x:x*80/innerWidth,z:y*64/innerHeight}},
   project(x,z){return {x:x*innerWidth/80,y:z*innerHeight/64}},
 };
@@ -45,9 +51,9 @@ try {
     const viewport = touch ? {width:390,height:844} : {width:1280,height:720};
     const p = await browser.newPage({viewport,isMobile:touch,hasTouch:touch});
     p.setDefaultTimeout(6000);
-    p.on('pageerror',e=>failures.push(e.message));
+    p.on('pageerror',e=>{failures.push(e.message); console.error(e);});
     p.on('response',r=>{ if(r.status()>=400) failures.push(r.url()); });
-    await p.route('**/qa-controls',r=>r.fulfill({contentType:'text/html',body:fixture}));
+    await p.route('**/qa-*',r=>r.fulfill({contentType:'text/html',body:fixture}));
     await p.goto(server.url+'/qa-controls');
     await p.waitForSelector('.rc-intro');
     const frame = (dt=0) => p.evaluate(dt=>window.frame(dt),dt);
@@ -142,6 +148,44 @@ try {
     await activate('[data-option="exit"]');
     await activate('[data-close]');
     assert.ok((await frame()).paused);
+    await activate('[data-option="exit"]');
+    await activate('[data-option="confirm"]');
+    assert.equal(await p.locator('.rc-hud').count(),0);
+
+    await p.setViewportSize(viewport);
+    await p.goto(server.url+'/qa-delve');
+    await p.waitForSelector('.rc-ally');
+    assert.equal(await p.locator('.rc-keep').count(),0);
+    assert.match(await p.innerText('.rc-ally'),/Vesper/);
+    assert.match(await p.innerText('.rc-time'),/Room 2\/5\s*2 lives/);
+    assert.equal(await p.locator('.rc-empowered').count(),2);
+    if (touch) await activate('.rc-ally');
+    else {
+      await p.hover('.rc-ally');
+      assert.ok((await p.locator('.rc-tooltip').boundingBox()).y>0,'portrait tip fits below the ally panel');
+      await press('k');
+    }
+    await frame();
+    assert.ok(await p.evaluate(()=>window.look[0]===window.game.companion.x));
+    assert.ok(await p.isVisible('.rc-return'));
+    await activate('.rc-return');
+    await frame();
+    assert.ok(await p.isHidden('.rc-return'));
+    await activate('[data-ability="1"]');
+    await frame();
+    if (touch) await p.touchscreen.tap(...point); else await p.mouse.click(...point);
+    assert.equal((await frame()).last.slot,1);
+    assert.equal(await p.textContent('[data-ability="1"] b'),'5','Second Wind shortens the cooldown');
+    await p.evaluate(()=>{window.game.rescues=0;});
+    await frame();
+    assert.match(await p.innerText('.rc-time'),/Last life/);
+    await activate('.rc-pause');
+    assert.match(await p.innerText('.rc-ally-help'),/Wellspring/);
+    await activate('.rc-help summary');
+    assert.match(await p.innerText('.rc-help details'),/Skybreaker/);
+    await activate('[data-option="shop"]');
+    assert.match(await p.textContent('.rc-footnote'),/between dungeon rooms/);
+    await activate('[data-close]');
     await activate('[data-option="exit"]');
     await activate('[data-option="confirm"]');
     assert.equal(await p.locator('.rc-hud').count(),0);

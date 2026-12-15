@@ -35,7 +35,7 @@ export function market(dialog,game,send,initial) {
         <div class="rc-need"></div>
         <div role="status" class="rc-receipt"></div>
         <button type="button" class="rc-gold" data-trade></button>
-        <p class="rc-footnote">Gold and gear last until this battle ends.</p>
+        <p class="rc-footnote">${game.mission.kind==='delve'?'Keep your gold and gear between dungeon rooms.':'Gold and gear last until this battle ends.'}</p>
       </div>
     </div>`;
   const q = s => dialog.querySelector(s);

@@ -35,11 +35,31 @@ const vectors = {up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
 export function battleInput(api) {
   const {canvas,map,g,scene,send,books,tell,audio,signal,readPanel,menu,shop,use,mute,announce} = api;
   let point = null, arm = null, pressed = null, nextMove = 0, free = false;
+  let tracking = false, portrait = false;
   const held = new Set(), touches = new Map();
   const accepts = () => !readPanel() && !g.outcome;
   function camera(x,z) {
+    tracking=false;
+    if (!portrait) scene.hover=null;
     free = x != null;
     scene.center(x,z);
+  }
+  function locateAlly() {
+    const c=g.companion;
+    if (!c || tracking) return camera();
+    if (c.hp<=0) return tell(c.name+' returns in '+Math.ceil(c.respawn)+'s');
+    camera(c.x,c.z);
+    tracking=true;
+    scene.hover=c.id;
+  }
+  function highlightAlly(value) {
+    portrait=value;
+    scene.hover=(portrait || tracking) && g.companion.hp>0 ? g.companion.id : null;
+  }
+  function pan(dx,dz) {
+    scene.pan(dx,dz);
+    tracking=false;
+    free=true;
   }
   function reset() {
     held.clear();
@@ -70,11 +90,21 @@ export function battleInput(api) {
     canvas.style.cursor='';
   }
   function preview() {
-    if (!point) return;
+    const c=g.companion;
+    const highlight=c?.hp>0 && (portrait || tracking) && !arm;
+    if (!point) {
+      scene.hover=highlight?c.id:null;
+      return;
+    }
     const {x,y,coarse} = point;
     const spot = scene.ground(x,y);
     if (!spot) { scene.aim = scene.hover = null; return; }
-    scene.hover = arm && arm.type!=='attack' ? null : pickFoe(g,scene,spot,x,y,coarse)?.id ?? null;
+    const foe=arm && arm.type!=='attack' ? null : pickFoe(g,scene,spot,x,y,coarse);
+    scene.hover=foe?.id ?? null;
+    if (c?.hp>0 && !foe && !arm) {
+      const at=scene.project(c.x,c.z,.9);
+      if (highlight || Math.hypot(at.x-x,at.y-y)<23) scene.hover=c.id;
+    }
     if (arm) {
       const h = g.hero;
       const distance = Math.hypot(spot.x-h.x,spot.z-h.z);
@@ -82,7 +112,7 @@ export function battleInput(api) {
       scene.aim = {x:h.x+(spot.x-h.x)*scale,z:h.z+(spot.z-h.z)*scale,
         range:arm.range,r:arm.radius,valid:true,slot:arm.slot};
     }
-    canvas.style.cursor = arm || scene.hover != null ? 'crosshair' : '';
+    canvas.style.cursor = arm || foe ? 'crosshair' : '';
   }
   function act(spot,foe) {
     if (!spot) return;
@@ -165,7 +195,7 @@ export function battleInput(api) {
       }
       if ((!arm && Math.hypot(x-pressed.x,y-pressed.y) > (coarse ? 15 : 8)) || pressed.pan) {
         const from=scene.ground(pressed.x,pressed.y), to=scene.ground(x,y);
-        if (from && to) { scene.pan(from.x-to.x,from.z-to.z); free = true; }
+        if (from && to) pan(from.x-to.x,from.z-to.z);
         Object.assign(pressed,{pan:true,x,y});
         return;
       }
@@ -197,7 +227,8 @@ export function battleInput(api) {
       if (slot>=0 && !rebound(action)) call=()=>use(slot);
       else if (action?.startsWith('ability')) call=()=>select('cast',Number(action.slice(-1))-1,true);
       else if (action==='camera_center' || action==='select_hero') call=()=>camera();
-      else if (action==='camera_keep') call=()=>camera(g.keep.x,g.keep.z);
+      else if (g.companion && (action==='camera_keep' || action==='camera_ally')) call=locateAlly;
+      else if (action==='camera_keep' && g.keep) call=()=>camera(g.keep.x,g.keep.z);
       else if (action==='attack_move') call=()=>select('attack');
       else if (action==='dodge') call=()=>select('dodge',undefined,true);
       else if (action==='hero_stop' || action==='hero_hold') call=()=>{ cancel(); send({type:'stop'}); };
@@ -211,6 +242,10 @@ export function battleInput(api) {
   function update(dt) {
     if (!accepts()) return;
     if (g.hero.hp<=0) cancel();
+    if (tracking) {
+      if (g.companion.hp>0) scene.center(g.companion.x,g.companion.z);
+      else camera();
+    }
     if (held.size) {
       for (const kind of ['camera','move']) {
         let dx=0,dz=0;
@@ -221,7 +256,7 @@ export function battleInput(api) {
         }
         if (!dx && !dz) continue;
         const norm=Math.hypot(dx,dz);
-        if (kind==='camera') { scene.pan(dx*26*dt/norm,dz*26*dt/norm);free=true; }
+        if (kind==='camera') pan(dx*26*dt/norm,dz*26*dt/norm);
         else if (nextMove <= g.time && g.hero.hp>0) {
           nextMove=g.time+.13;
           send({type:'move',x:g.hero.x+dx*1.65/norm,z:g.hero.z+dz*1.65/norm});
@@ -249,5 +284,6 @@ export function battleInput(api) {
   on(window,'keyup',e=>held.delete(actionFor(binds(),bindKey(e),'battle')));
   on(window,'blur',reset);
   on(document,'visibilitychange',()=>{ if (document.hidden && accepts()) announce(); });
-  return { select, cancel, reset, camera, update, get arm(){return arm;}, get free(){return free;} };
+  return { select, cancel, reset, camera, update, locateAlly, highlightAlly,
+    get arm(){return arm;},get free(){return free;}, get tracking(){return tracking;} };
 }

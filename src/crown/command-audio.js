@@ -2,7 +2,8 @@
 // from the Hall. A note has an end time and all loops stop on dispose.
 import { FIELD_RATE, synthFieldSound } from '../field-audio.js';
 
-const tracks = { hold:'assault', escort:'rally', capture:'scouting', hunt:'warning', siege:'assault', boss:'warning' };
+const tracks = { hold:'assault', escort:'rally', capture:'scouting', hunt:'warning', siege:'assault', boss:'warning', delve:'warning' };
+const companionSpells = { turtle:'fortify', danny:'nightthorn', vesper:'moon_stitch' };
 let sessionMute;
 const chords = {
   cast:[392,587], gold:[1046,1568], buy:[587,784,1175], level:[392,494,587,784],
@@ -10,10 +11,12 @@ const chords = {
   capture:[330,494,659], saved:[523,659], streak:[440,659,880], boss:[110,147,110],
   win:[294,440,587,740,880], loss:[293,261,220,164,147], dodge:[290,188],
   use:[660,880], sell:[784,524], order:[360], notice:[159,139],
+  key:[880,1318,1760], open:[147,220,293,440], heart:[523,659,784],
 };
 
 export function battleAudio(g, settings, spellKeys) {
   const sounds = new Map(), played = new Map();
+  const delve = g.mission.kind==='delve';
   let audio, master, score, muted = sessionMute ?? (settings.sfx === false), paused = false, closed = false;
   const volume = Math.min(1,Math.max(0,Number(settings.volume ?? 1)));
   const music = volume * Math.min(1,Math.max(0,Number(settings.music ?? .5)));
@@ -33,12 +36,22 @@ export function battleAudio(g, settings, spellKeys) {
         audio = new AC();
         master = audio.createGain();
         master.connect(audio.destination);
+        if (delve) {
+          // Two quiet, finite reflections give the vaulted rooms depth.
+          for (const [seconds,gain] of [[.073,.11],[.17,.056]]) {
+            const reflection=audio.createDelay(.2), level=audio.createGain();
+            reflection.delayTime.value=seconds;
+            level.gain.value=gain;
+            master.connect(reflection).connect(level).connect(audio.destination);
+          }
+        }
         sync();
       } catch { return; }
     }
     if (audio?.state === 'suspended') audio.resume().catch(() => {});
     if (!score && music && window.Audio && tracks[g.mission.kind]) {
-      score = new Audio('assets/audio/castle-score/' + tracks[g.mission.kind] + '.ogg');
+      const track=delve && g.room==='warden' ? 'assault' : tracks[g.mission.kind];
+      score = new Audio('assets/audio/castle-score/' + track + '.ogg');
       score.loop = true;
       sync();
     }
@@ -85,9 +98,10 @@ export function battleAudio(g, settings, spellKeys) {
     });
   }
   function hear(event) {
-    if (!master || muted || closed) return;
+    if (!master || muted || closed || event.concealed) return;
     if (event.type === 'attack') {
       if (event.source === g.hero.id) sample(g.hero.key,'release',null,1);
+      else if (delve && event.source===g.companion.id && gate('allyAttack',.28)) sample(g.companion.key,'release',null,.38);
       else if (Math.hypot(event.x-g.hero.x,event.z-g.hero.z) < 13 && gate('battle',.22))
         sample(event.ranged ? 'sniper' : 'turtle','release',null,.23);
     } else if (event.type === 'hit') {
@@ -97,7 +111,12 @@ export function battleAudio(g, settings, spellKeys) {
       const [hero,spell,beat] = spellKeys[event.slot] || [];
       if (hero) sample(hero,beat || 'cast',spell,1.15);
       else cue('cast');
-    } else cue(event.type);
+    } else if (event.type==='ally' && delve) {
+      if (event.target) sample(g.companion.key,'cast',companionSpells[g.companion.key],.82);
+      else cue(g.companion.hp<=0?'notice':'respawn');
+    } else if (event.type==='pickup') cue(event.kind);
+    else if (event.type==='breach' && delve) cue('open');
+    else cue(event.type);
   }
   return {
     start, hear, cue,
