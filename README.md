@@ -4,15 +4,20 @@
 
 ## Your first match in Briarford
 
-Pick a hero and choose **Play Conquest**. Two heroes share each Keep.
-The computer fills empty seats. Everyone starts at level one with the same
-resources. No account or campaign progress is required.
+Choose **Start guided match**. You control one hero in a two-on-two battle.
+Your team's posts send troops. Destroy the enemy Keep to win.
 
-**Guided match** starts a solo game on Casual. The clock waits for your
-first order. Choose **Go with** your ally to march to South Ford together.
-You can also pick your own route or press **Start now**. The match counts
-toward local records and uses the usual replay rules. Your difficulty for
-**Play Conquest** stays selected.
+- Choose **March with** your ally to attack South Ford. Your hero fights
+  automatically. Stay inside the ring for five seconds after the guards fall.
+- Follow the gold marker to the next fight. Pick a post at the top to march
+  there, **Defend** to return home or **Siege** to attack the enemy Keep.
+- **Full controls** shows army orders, stats and scores. **Menu** lets you
+  resume with or without guidance during a solo match.
+
+The guided game waits for your first order. It uses Casual rules, counts
+toward local records and supports replays. **Play solo** starts immediately
+on the selected difficulty. Both work as a guest. **Invite friends** and
+**Join a game** use the same heroes and battlefield.
 
 To learn a specific hero, open **Hall of Heroes** from the title or choose the
 large portrait next to the hero selector. The twenty captains are grouped
@@ -27,9 +32,9 @@ under an enemy, hit them inside the patch to make it grow, then burst it
 with Wild Bloom. The prompts advance on successful actions. **Refill**
 restores health, mana, charges and cooldowns. Practice leaves no record.
 
-For a full match, **Solo teams** lets you pick your partner and both
+For a full match, **Teams** lets you pick your partner and both
 rivals. **The last orchard** pairs Rowan with Corvin against Kesh and
-Vesper. Choose **Use teams**, then **Play Conquest**. If you prefer a
+Vesper. Choose **Use teams**, then **Play solo**. If you prefer a
 ranged opening, try [Fen](https://zillions.taborlin.co/?hero=fen).
 
 1. Choose **South Ford** and call your ally to join you for a quick first

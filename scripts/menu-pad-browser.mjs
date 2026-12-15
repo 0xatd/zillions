@@ -28,14 +28,14 @@ try {
     window.__pad = { buttons:[], axes:[] };
     Object.defineProperty(navigator,'getGamepads',{ configurable:true, value:()=>[window.__pad] });
   });
-  assert.equal(await page.locator('#screen-account .is-focus').getAttribute('id'), 'a-conquest');
+  assert.equal(await page.locator('#screen-account .is-focus').getAttribute('id'), 'a-guided');
   const hero = await page.inputValue('#a-hero');
-  assert.equal((await edges(up,right))[1], 'a-difficulty');
+  assert.equal((await edges(down,down,down,right))[1], 'a-difficulty');
   assert.equal(await page.inputValue('#a-difficulty'), 'brutal');
-  assert.equal((await edges(left,up,A))[1], 'a-hero');
+  assert.equal((await edges(left,up,up,up,up,up,A))[1], 'a-hero');
   assert.notEqual(await page.inputValue('#a-hero'), hero);
   assert.equal(await page.inputValue('#a-difficulty'), 'normal');
-  assert.equal((await edges(left,down,down))[1], 'a-conquest');
+  assert.equal((await edges(left,down,down))[1], 'a-guided');
   // Leave the first standard controller idle. The second should drive
   // the same menus without a reconnect, even with a gap in the device list.
   await page.evaluate(() => {
@@ -59,7 +59,7 @@ try {
   assert.ok(await page.locator('#hero-hall').isVisible());
   assert.ok(!await page.locator('#hall-film').isVisible());
   assert.equal((await edges(B))[1], 'a-roster');
-  assert.equal((await edges(down,down,down,down))[1], 'a-teams');
+  assert.equal((await edges(down,down,down,down,down))[1], 'a-teams');
   await edges(A);
   assert.equal(await page.evaluate(() => document.activeElement.dataset.seat),'1');
   const ally = () => page.innerText('#teams-seats [data-seat="1"] b');
@@ -72,7 +72,7 @@ try {
   assert.equal(await ally(),original,'cancel leaves the original lineup in place');
   await edges(B);
   console.log('Hall, nested battle film, portrait rows, ally choice and cancel passed.');
-  assert.equal((await edges(down))[1], 'a-guided');
+  assert.equal((await edges(down))[1], 'a-difficulty');
   assert.equal((await edges(down,down,A))[1], 'a-link');
   assert.equal((await edges(down,down))[1], 'a-public');
   await edges(B);

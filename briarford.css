@@ -45,21 +45,47 @@
 #screen-account .title-siege [hidden]{display:none!important}
 #screen-account .title-siege h2 {font:normal clamp(34px,3.2vw,54px)/1.1 Georgia,serif;letter-spacing:-.02em;color:#ffeecc}
 #screen-account .title-map {color:#f6d79b;letter-spacing:.16em}
-#screen-account .title-switch{display:flex;border-bottom:1px solid #7c6947;gap:8px;margin-bottom:10px}
-#screen-account .title-switch button{
-  background:none;border:0;border-bottom:3px solid transparent;border-radius:0;
-  font-size:17px;letter-spacing:.04em;color:#b9c7c8;min-height:39px
+#screen-account #a-path {
+  display:flex; align-items:start; justify-content:space-between; list-style:none;
+  color:#f7e5bd; margin:0 0 7px; padding:0; font:600 16px/1.2 var(--font-display);
 }
-#screen-account .title-switch button[aria-pressed=true]{color:#ffe2a8;border-color:#e4b86d}
-#screen-account :is(#a-conquest,#a-solo){color:#291b08;background:linear-gradient(#ffe3a7,#d1a45f);
-  box-shadow:inset 0 0 0 2px #fbe6ae6b;border-color:#ffdf9a;font-size:21px;min-height:52px}
-#screen-account :is(#a-friends,#a-host,#a-bots,#a-join,#a-continue),#a-open-conquest{background:linear-gradient(#1a4148,#123239);border-color:#487071}
-#screen-account #a-continue{color:#ffe5b3}
-#screen-account .title-library button{border:0;background:none;color:#ecd8af;min-height:36px;font-size:16px}
-#screen-account #a-world{display:none}
-#screen-account #a-role{min-height:2.4em;color:#b5d4d3}
-#screen-account .title-picks{border-color:#506063}
-#screen-account :is(.title-team,.title-switch) button:hover,#screen-account #a-conquest:hover{filter:brightness(1.17)}
+#a-path li {text-align:center;position:relative;flex:1}
+#a-path svg {display:block; margin:0 auto 6px; width:32px; fill:none; stroke:#efc67e; stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round}
+#a-path li + li::before {
+  content:''; position:absolute; left:-4px; top:13px; width:6px; height:6px;
+  border:solid #a98c58; border-width:1px 1px 0 0; transform:rotate(45deg)
+}
+#screen-account .title-picks{border-color:#506063;grid-template-columns:auto 1fr auto}
+#screen-account :is(#a-explore,#a-front) {
+  background:none; color:#f7d798; border:0; width:auto; padding:0 5px;
+  min-height:42px; font-size:16px; text-align:left;
+}
+#screen-account #a-explore span {margin-left:3px}
+#screen-account #a-role{color:#aecfcf;font:inherit;white-space:nowrap}
+#screen-account :is(#a-guided,#a-solo) {
+  color:#291b08; background:linear-gradient(#ffe3a7,#d6a45e);
+  box-shadow:inset 0 0 0 2px #fbe6ae6b; border-color:#ffdf9a; font-size:21px; min-height:54px
+}
+#screen-account #a-guided {display:flex; align-items:center; justify-content:space-between; padding:6px 16px}
+#screen-account #a-guided span {font-size:15px; color:#573f19}
+.title-quick,#a-solo-row {display:grid; gap:8px; grid-template-columns:2fr 1fr}
+#screen-account .title-quick select {margin:0}
+#screen-account .title-quick button,#screen-account :is(#a-friends,#a-host,#a-bots,#a-join,#a-continue),#a-open-conquest {
+  background:linear-gradient(#1a4148,#123239);border-color:#487071
+}
+#screen-account :is(#a-solo,#a-bots){font-size:16px;padding:0 3px}
+#screen-account #a-solo{background:linear-gradient(#ffe3a7,#d6a45e)}
+#screen-account #a-continue{display:block;width:fit-content;color:#ffe5b3;font:700 17px var(--font-display);border:1px solid #a18959;border-radius:4px;padding:8px 16px;cursor:pointer}
+#screen-account .title-tools [hidden],#screen-account #a-world{display:none!important}
+#screen-account .title-library {
+  display:flex;flex-wrap:wrap;gap:0 clamp(14px,2vw,32px);
+  width:fit-content;border-bottom:1px solid #eac37863;padding-bottom:6px;margin-bottom:6px;
+}
+#screen-account .title-library button {
+  border:0;background:none;min-height:42px;font:600 18px var(--font-display);
+  padding:0;color:#ffe6b8;text-shadow:0 2px 4px #060c15;cursor:pointer
+}
+#screen-account #a-play::after{content:none}
 #a-open-conquest{margin-top:9px}
 .hero-medallion,.conquest-match #a-face .hud-portrait-static{
   background-image:url('assets/menu/briarford-captains.webp');background-size:400% 400%;
@@ -71,47 +97,54 @@
 #screen-account select{color-scheme:dark}
 #screen-account .title-team{grid-template-columns:1fr 1fr}
 #screen-setup.match-lobby,#screen-custom,#screen-results,#screen-daily{background-image:linear-gradient(120deg,#06181dee,#041019ee),url("assets/menu/briarford.webp");background-size:cover}
-@media(max-width:840px) and (min-height:561px){
- #screen-account.title-screen{background-position:28% center}
- #screen-account .title-identity h1{font-size:44px}
- #screen-account .title-identity{padding-top:0}
- #screen-account .title-siege{gap:7px}
- #screen-account .title-switch{margin:0 0 5px}
- #screen-account .title-siege h2{font-size:34px}
+@media(max-width:920px),(max-height:760px){
+ #screen-account .title-siege{gap:8px;padding:16px}
  #screen-account .title-picks{padding-top:10px}
- #screen-account .title-siege p{margin-bottom:3px}
- .hero-medallion{width:46px}
-}
-@media(max-height:740px){
- #screen-account .title-siege{gap:6px;padding:14px}
- #screen-account .title-switch{margin:0 0 4px}
- #screen-account .title-picks{padding-top:8px}
- #screen-account .title-siege h2{font-size:30px}
- #screen-account .title-siege p{margin:0;font-size:14px;line-height:1.25}
+ #screen-account .title-siege h2{font-size:34px}
+ #screen-account .title-siege p{margin:0 0 5px;font-size:14px;line-height:1.3}
  #screen-account .title-identity{padding-top:0}
- #screen-account :is(#a-conquest,#a-solo){min-height:43px;font-size:18px}
+ #screen-account :is(#a-guided,#a-solo){min-height:46px;font-size:19px}
+}
+@media(max-width:840px) and (min-height:561px),(max-width:540px){
+ #screen-account.title-screen{background-position:28% center}
+ #screen-account .title-identity h1{font-size:40px}
+ #screen-account .title-library{width:100%;justify-content:space-between;padding:0;margin:0}
+ #screen-account .title-tools{text-align:center}
+ #screen-account #a-continue{margin:auto}
+}
+@media(max-width:410px),(max-height:680px){
+ #screen-account .title-siege{gap:6px;padding:12px}
+ #screen-account #a-path{font-size:14px;margin:0 0 2px}
+ #a-path svg{width:25px;margin-bottom:3px}
+ #a-path li + li::before{top:9px}
+ #screen-account .title-siege h2{font-size:28px}
+ #screen-account .title-picks{padding-top:6px;gap:6px}
+ #screen-account #a-guided{padding:4px 10px;font-size:18px}
+ #screen-account .title-siege :is(button,select){min-height:38px}
+ #screen-account .title-library button{font-size:16px;min-height:36px}
+ #screen-account .title-identity h1{font-size:32px}
+ #screen-account .title-identity span{font-size:10px}
+ #screen-account :is(#a-explore,#a-solo,#a-bots){font-size:14px;padding:0}
+ .title-quick,#a-solo-row {gap:5px}
 }
 @media(max-height:610px){
  #screen-account .title-siege{gap:5px;padding:10px}
- #screen-account .title-map,#screen-account #a-role{display:none}
- #screen-account .title-siege h2{font-size:24px}
- #screen-account .title-switch button,#screen-account .title-library button{min-height:31px;font-size:15px}
+ #screen-account #a-role,#screen-account .title-identity span{display:none}
  #screen-account .title-picks{border:0;padding:0}
- #screen-account .title-identity h1{font-size:32px}
- #screen-account .title-siege p{font-size:12px}
- #screen-account .title-switch{margin:0}
- .hero-medallion{width:40px}
+ #screen-account .title-siege p{font-size:13px;margin:0}
+ #screen-account .title-library{gap:0 10px}
+ #screen-account .title-library button{min-height:32px}
+ #screen-account #a-path{margin:0}
 }
-@media(max-height:400px){
- #screen-account .title-siege h2,#screen-account #a-objective{display:none}
+@media(max-height:495px){
  #screen-account .title-siege{padding:6px;gap:4px}
- #screen-account .title-siege :is(button,select),#screen-account .title-library button,
- #screen-account :is(#a-conquest,#a-solo){min-height:32px;font-size:14px}
-}
-@media(max-width:360px){
- #screen-account .title-identity h1{font-size:30px}
- #screen-account .title-identity span{font-size:10px}
- #screen-account .title-team button{font-size:14px}
+ #screen-account .title-siege h2 {font-size:22px}
+ #screen-account .title-siege :is(button,select),#screen-account :is(#a-solo,#a-front){min-height:32px;font-size:14px}
+ #screen-account #a-guided{min-height:35px}
+ #screen-account #a-path svg{display:none}
+ #a-path li + li::before{top:4px}
+ #screen-account .title-siege p{font-size:12px}
+ #screen-account .title-library{margin:0;padding:0}
 }
 
 #ui.conquest-match :is(#r-front,#r-day,#r-z,#site-capture,#siege-orders,#site-claim){display:none!important}
@@ -575,15 +608,6 @@ body:has(#game[data-order=aim]) #lock-cursor.on {
   #banners #ally-card {display:none}
 }
 
-/* The optional guided match has its own Casual launch. The gold action
-   always uses the difficulty shown in the picker. */
-#screen-account #a-guided {
-  background:#122527; color:#fbe5b9; border-color:#786746;
-  min-height:37px; font-size:16px; display:flex; align-items:center;
-  justify-content:space-between; padding:4px 14px;
-}
-#screen-account #a-guided span {font-size:14px;color:#a8d6ce}
-#screen-account #a-guided span::after {content:"  ›";color:#e6c27d}
 #guided-start {
   position:absolute; z-index:12; pointer-events:auto; top:42%; right:6%;
   transform:translateY(-50%); max-width:calc(100% - 28px); width:308px;
@@ -608,7 +632,6 @@ body:has(#game[data-order=aim]) #lock-cursor.on {
   #guided-start {right:50%;transform:translate(50%,-50%);padding:14px}
 }
 @media(max-height:600px) {
-  #screen-account #a-guided {min-height:30px}
   #ui:has(#guided-start) #banners:not(.requesting) > small {display:none}
   #guided-start {padding:8px 12px;top:47%;right:50%;transform:translate(50%,-50%);width:380px}
   #guided-start h2 {font-size:19px;margin:4px 0}

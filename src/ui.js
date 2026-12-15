@@ -579,6 +579,7 @@ export class UI {
 
     // ----- pause menu -----
     q('#p-resume').onclick = () => this.cb.onResume();
+    q('#p-guide').onclick = () => this.cb.onToggleGuide?.();
     q('#p-help').onclick = () => this._showScreen('help');
     q('#p-restart').onclick = () => {
       if (!this._soloCustomPause) { this.cb.onRestart(); return; }
@@ -1270,7 +1271,7 @@ export class UI {
       button.onclick = null;
       if (button.classList.contains('is-focus')) {
         button.classList.remove('is-focus');
-        this.root.querySelector('#a-conquest:not([hidden]), #a-solo:not([hidden] *)')?.classList.add('is-focus');
+        this.root.querySelector('#a-guided:not([hidden]), #a-solo:not([hidden] *)')?.classList.add('is-focus');
       }
     }
     if (save) {
@@ -5105,6 +5106,8 @@ export class UI {
     const play = this.root.querySelector('#a-play');
     const titleInvite = this.root.querySelector('#a-invite');
     this._setAuthWait(!state.ready);
+    const signedInNow = state.ready && state.signedIn && !needsUsername && !this._accountReady;
+    this._accountReady = !!(state.ready && state.signedIn && !needsUsername);
     this._signedIn = !!state.signedIn;
     if (state.signedIn) this._guestSession = false;
     if (status && state.ready) {
@@ -5124,14 +5127,21 @@ export class UI {
     if (loginDivider) loginDivider.classList.toggle('hidden', !state.enabled || !!state.signedIn || needsUsername);
     if (offline) offline.classList.toggle('hidden', !offlineAllowed || !!state.signedIn);
     if (usernameForm) usernameForm.classList.toggle('hidden', !needsUsername);
+    const note = this.root.querySelector('#account-note');
+    if (note) note.textContent = needsUsername ? 'Choose the name your friends will see in a match.'
+      : state.signedIn ? 'Open Friends to add players, or Invite friends to start a private match.'
+      : 'Sign in to add friends and host public matches. You can play solo or invite friends by link as a guest.';
     const heading = this.root.querySelector('#account-card h2');
-    if (heading) heading.textContent = state.signedIn ? (needsUsername ? 'Choose a username' : 'Account') : 'Sign in';
+    if (heading) heading.textContent = state.signedIn ? (needsUsername ? 'Choose a username' : state.username ? '@' + state.username : 'Account') : 'Sign in';
+    // A successful sign-in or name claim finishes the form. Leave a
+    // manually reopened Account panel alone on subsequent profile updates.
+    if (signedInNow) this.root.querySelector('#account-card')?.classList.add('hidden');
     if (this.cb.isMatchLive?.()) return;
     if (needsUsername) {
       this._accountAccepted = false;
       this.root.querySelector('#account-card')?.classList.remove('hidden');
       this._showScreen('account');
-      setTimeout(() => usernameInput && usernameInput.focus(), 0);
+      setTimeout(() => { if (!usernameForm?.classList.contains('hidden')) usernameInput?.focus(); }, 0);
       return;
     }
     if (this._shareLive) return;
@@ -5152,14 +5162,12 @@ export class UI {
     this._profile = p;
     if (this._lastScreen === 'account') this._syncSiegeTitle?.();
     this._labyrinthClears = p.labyrinthClears || {};
-    const nameEl = this.root.querySelector('#prof-name-display');
-    const publicName = p.username || p.name || 'Commander';
-    if (nameEl) nameEl.textContent = `🪖 @${publicName}`;
     const st = this.root.querySelector('#prof-stats');
     if (st) {
+      st.hidden = !p.games;
       st.textContent = p.games
-        ? `${p.wins}W / ${p.games - p.wins}L · ${p.kills.toLocaleString()} kills · ⬡ ${(p.metaCurrency || 0).toLocaleString()} Alloy · best: Threat ${p.bestDay}`
-        : 'first deployment';
+        ? `Campaign · ${p.wins}W / ${p.games - p.wins}L · ${p.kills.toLocaleString()} kills · ⬡ ${(p.metaCurrency || 0).toLocaleString()} Alloy · best: Threat ${p.bestDay}`
+        : '';
     }
     this.refreshHeroBadges(p);
     this._buildCharacterSelect();
@@ -5732,6 +5740,9 @@ export class UI {
     this._soloCustomPause = !!customBattle && !netMode;
     this.root.querySelector('#screen-pause').classList.toggle('custom-solo', this._soloCustomPause);
     this.root.querySelector('#p-restart')?.classList.toggle('hidden', netMode || !!this.cb.isWorldBattle?.());
+    const guide = this.root.querySelector('#p-guide');
+    guide.disabled = guide.hidden = !this.cb.canToggleGuide?.();
+    guide.textContent = this.guide ? 'Resume without guide' : 'Resume with guide';
     this.pauseOpen = true;
     this._showScreen(help ? 'help' : 'pause');
     const note = this.root.querySelector('#p-note');
@@ -5997,7 +6008,7 @@ export class UI {
       : extra?.customBattle || extra?.seedRun ? '' : ` Best: ${best}.`;
     const harder = rematch && !game.conquest && !bots && won && ({ casual: 'normal', normal: 'brutal' })[game.diffKey];
     this._endMission = { won, mode, levelId: lv.id };
-    ov.innerHTML = game?.conquest ? conquestResultsHtml(game, seat, { invite, rematch, career: extra?.career, seedRun: extra?.seedRun }, escapeHtml) : `
+    ov.innerHTML = game?.conquest ? conquestResultsHtml(game, seat, { invite, rematch, guided: this.guide?.game === game && this.guide.opening, career: extra?.career, seedRun: extra?.seedRun }, escapeHtml) : `
       <div class="panel endpanel ${won ? 'win' : 'lose'}">
         <p class="result-map">${escapeHtml(survival ? roomMapName(lv.id, mode) : lv.name)}${bots ? ` · ${bots.mode} · ${DIFFICULTY[game.diffKey].label}` : ''}</p>
         <h1>${draw ? 'DRAW' : daily ? (won ? 'THE DAY IS HELD' : 'THE DAY IS LOST')

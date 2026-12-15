@@ -32,7 +32,7 @@ Default branch: main
 - src/game.js owns deterministic simulation state.
 - src/config.js owns balance, heroes, levels, plots, and items.
 - src/terrain.js creates deterministic terrain and terrain-derived sites.
-- Play Conquest opens Briarford (1000008). src/conquest.js owns the posts and squads. src/briarford.js owns fantasy names, portrait selection, roles and peer ordering. src/briarford-art.js renders the field. src/conquest-hud.js and src/conquest-deck.js own the battle controls.
+- Start guided match and Play solo open Briarford (1000008). src/guided-start.js and src/field-waypoint.js provide local guidance. src/conquest.js owns the posts and squads. src/briarford.js owns fantasy names, portrait selection, roles and peer ordering. src/briarford-art.js renders the field. src/conquest-hud.js and src/conquest-deck.js own the battle controls.
 - src/outposts.js owns construction and Spring pulses. src/conquest-tactics.js and src/lane-computer.js decide field orders. src/conquest-recap.js and src/post-history.js hold presentation data only.
 - src/hero-hall.js, src/hero-stories.js, src/hero-stage.js and src/hero-practice.js provide the twenty hero previews and guided practice. src/solo-teams.js owns solo presets. src/conquest-kits.js adapts shared hero keys for Briarford only. Preserve saved keys and legacy names.
 - src/field-mastery.js resolves Conquest spell combinations. src/mastery-hud.js and src/mastery-aim.js give feedback. src/mastery-drills.js checks the optional Hall practice challenge.

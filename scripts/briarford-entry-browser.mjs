@@ -1,0 +1,113 @@
+// Exercise the actual title, username form, restart and rematch locally.
+// Replace only the account service response. No provider or real player is contacted.
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { startReviewServer } from './playability-static-server.mjs';
+
+const server = await startReviewServer();
+const browser = await chromium.launch({ executablePath:process.env.CHROME_PATH,
+  args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
+const errors = [];
+try {
+  const page = await browser.newPage({ viewport:{width:1366,height:768}, reducedMotion:'reduce' });
+  page.setDefaultTimeout(75000);
+  page.on('pageerror',e => errors.push(e.message));
+  await page.route('**/*',route => new URL(route.request().url()).origin === server.url ? route.continue() : route.abort());
+  const title = page.locator('#a-guided');
+  const account = page.locator('#account-card');
+  const brief = page.locator('#guided-start');
+  const click = id => page.locator(id).click();
+  const entry = async () => {
+    await page.goto(server.url+'/?quality=low&assetBase=', { waitUntil:'domcontentloaded' });
+    await title.waitFor();
+    await page.waitForFunction(()=>__app.authStatus.ready);
+    assert.equal(await page.locator('#screen-account .is-focus').getAttribute('id'),'a-guided');
+    assert.equal(await page.locator('#a-path li').count(),3);
+    assert.ok(await account.isHidden());
+  };
+  await entry();
+  // A successful claim should reveal the primary action without a second Close.
+  await page.evaluate(() => {
+    const ui = __app.ui;
+    const state = { enabled:true, ready:true, signedIn:true };
+    ui.cb.onUsername = username => ui.setAccount({ ...state, username });
+    ui.setAccount({ ...state, needsUsername:true });
+  });
+  await page.fill('#a-username','test_ranger');
+  await page.keyboard.press('Enter');
+  await account.waitFor({state:'hidden'});
+  assert.match(await page.innerText('#account-status'), /@test_ranger/);
+  await click('#nav-account');
+  await page.evaluate(()=>__app.ui.setAccount({ enabled:true, ready:true, signedIn:true, username:'test_ranger' }));
+  assert.ok(await account.isVisible(), 'profile refresh respects a manually opened panel');
+  await click('#account-close');
+  await entry();
+  await page.evaluate(()=>__app.ui.setAccount({ enabled:true, ready:true, signedIn:true, username:'test_ranger' }));
+  assert.ok(await account.isHidden());
+  await page.keyboard.press('Enter');
+  const ready = async () => {
+    await brief.waitFor();
+    await page.waitForFunction(()=>!__app._startLock && !__app._loadingZoom && !__app._preparingBattlefield);
+    assert.ok(await page.isVisible('#ui.learning-conquest #hud-detail-toggle[aria-expanded=false]'));
+    assert.deepEqual(await page.evaluate(()=>[__app.game.steps,__app.game.diffKey,__app.ui.guide?.waiting]), [0,'casual',true]);
+  };
+  await ready();
+  await click('#guided-start .march');
+  await page.locator('#banners .march-step').waitFor();
+  await click('#hud-detail-toggle');
+  await click('#b-menu');
+  await click('#p-restart');
+  await click('#room-confirm-leave');
+  await ready();
+  await click('#guided-start .skip');
+  await page.waitForFunction(()=>__app.game.steps>1);
+  // End the local fixture early to inspect both result actions.
+  const finish = async () => {
+    await page.evaluate(()=>{ __app.game._gameOver(false); __app._consumeEvents(); });
+    await page.locator('#b-siege-rematch').waitFor();
+    assert.match(await page.innerText('#b-siege-rematch'), /guided again/);
+    assert.match(await page.innerText('#b-new-rivals'), /without guide/);
+  };
+  await finish();
+  await click('#b-siege-rematch');
+  await ready();
+  await click('#guided-start .march');
+  await page.waitForFunction(()=>__app.game.steps>1);
+  await finish();
+  await click('#b-new-rivals');
+  await page.waitForFunction(()=>__app.game?.conquest && !__app.game.over && __app.game.steps>2 && !__app._startLock);
+  assert.ok(await brief.isHidden());
+  assert.ok(await page.isHidden('#hud-detail-toggle'));
+  assert.ok(await page.isHidden('.march-step'));
+  assert.equal(await page.locator('.learning-conquest').count(),0);
+  await click('#b-menu');
+  await click('#p-quit');
+  await title.waitFor();
+  await page.selectOption('#a-difficulty','brutal');
+  await click('#a-conquest');
+  await page.waitForFunction(()=>__app.game?.steps>2 && !__app._startLock && !__app._loadingZoom);
+  await click('#b-menu');
+  const match = await page.evaluateHandle(()=>__app.game);
+  const tick = await page.evaluate(()=>__app.game.steps);
+  assert.equal(await page.textContent('#p-guide'),'Resume with guide');
+  await click('#p-guide');
+  await page.locator('#banners .march-step').waitFor();
+  assert.ok(await brief.isHidden());
+  assert.ok(await page.evaluate(([g,t])=>g===__app.game && g.steps>=t && g.diffKey==='brutal',[match,tick]));
+  await click('#b-menu');
+  assert.equal(await page.textContent('#p-guide'),'Resume without guide');
+  await click('#p-guide');
+  await page.locator('.march-step').waitFor({ state:'hidden' });
+  assert.ok(await page.evaluate(g=>g===__app.game && !__app.ui.guide && g.diffKey==='brutal',match));
+  await click('#b-menu');
+  await click('#p-quit');
+  await title.waitFor();
+  assert.deepEqual(errors, []);
+  console.log('Username claim, returning player, guided launch, restart, replaying with and without guidance, and exit passed.');
+} catch (error) {
+  console.error((await browser.contexts()[0].pages()[0]?.locator('body').innerText())?.slice(0,500), errors.slice(0,3));
+  throw error;
+} finally {
+  await browser.close();
+  await server.close();
+}

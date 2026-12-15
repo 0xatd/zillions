@@ -141,7 +141,8 @@ try {
   assert.match(await host.locator('#a-career').innerText(), /Lorn.*1 of 2 won/);
   await shot(host, 'title');
   await host.selectOption('#a-hero', 'draco');
-  assert.equal(await host.locator('#a-career').count(), 0);
+  assert.ok(await host.locator('#a-career').isHidden());
+  assert.equal(await host.locator('#a-career').textContent(), '');
   await host.selectOption('#a-hero', 'tynor');
   assert.match(await host.locator('#a-career').innerText(), /1 of 2 won/);
   console.log('Local victory, defeat, scoreboard, fresh rematch, progression isolation and hero records passed.');

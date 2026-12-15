@@ -31,11 +31,13 @@ try {
     }
   }
   // Start with no focused control, as on a fresh keyboard-only visit.
-  const play = ['a-conquest', 'a-teams', 'a-guided', 'a-friends', 'a-join', 'a-play', 'a-daily', 'nav-armory'];
+  const play = ['a-guided', 'a-conquest', 'a-teams', 'a-friends', 'a-join', 'a-play', 'a-daily', 'a-classic', 'nav-armory'];
   for (const id of play.slice(1)) {
     await page.keyboard.press('ArrowDown');
     assert.equal(await page.evaluate(() => document.activeElement.id), id);
   }
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'a-classic');
   await page.keyboard.press('ArrowUp');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'a-daily');
   await page.keyboard.press('ArrowUp');

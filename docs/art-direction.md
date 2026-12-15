@@ -7,6 +7,9 @@ units, heroes, buildings, and defensive works.
 
 The title and Conquest field share a fantasy setting. Use the original art
 in `assets/menu/` for the valley, Hall and twenty captain portraits.
+Show only the selected hero on the title. Use the Hall for the full roster.
+A guided match uses gold for the current destination and reduces the marker
+to a pointer when the player reaches the ring.
 `battleRole` selects the same portrait for the title, Hall, room, field and
 results. Preserve the order of both atlases. Casts and hits should be legible
 at the default camera distance on phone and desktop. Keep the visual center,

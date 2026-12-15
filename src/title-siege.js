@@ -28,7 +28,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
   let suggested = linkedCaptain(location.search, roster);
   for (const [key, h] of roster) hero.add(new Option(bannerName(h), key));
   const teams = bindSoloTeams(ui, roster, hero);
-  const hall = bindHeroHall(ui, roster, key => {
+  bindHeroHall(ui, roster, key => {
     hero.value = key;
     hero.dispatchEvent(new Event('change', { bubbles:true }));
   }, key => {
@@ -39,44 +39,43 @@ export function bindSiegeTitle(ui, roster, portraits) {
   });
   const showHero = () => {
     if (hero.selectedIndex < 0) hero.selectedIndex = 0;
-    hall.sync(hero.value, classic);
+    q('#a-explore').hidden = classic;
     teams.sync(hero.value, classic);
     const [key, h] = roster.find(([key]) => key === hero.value);
     const style = battleRole(key);
     face.hidden = !classic;
     if (classic) face.src = portraits[key];
-    q('.hero-medallion').hidden = classic;
-    paintCaptain(q('.hero-medallion'), key);
-    const role = q('#a-role');
-    role.textContent = classic ? h.tagline : style.role + ' · ' + style.advice;
+    q('#a-roster').hidden = classic;
+    paintCaptain(q('#a-roster'), key);
+    q('#a-role').textContent = classic ? '' : ' · ' + style.role;
+    const line = q('#a-career');
     const record = !classic && conquestCareer().heroes[key];
-    if (record) {
-      const line = document.createElement('span');
-      line.id = 'a-career';
-      line.textContent = `${bannerName(h)} on this device · ${record.wins} of ${record.games} won`;
-      role.append(line);
-    }
+    line.hidden = !classic && !record;
+    line.textContent = classic ? h.tagline : record
+      ? `${bannerName(h)} · ${record.wins} of ${record.games} won on this device` : '';
   };
   function choose(isSiege) {
     classic = isSiege;
     if (suggested) hero.value = classic ? ui.cb.titleHero?.() || 'sniper' : suggested;
     for (const [i, [, h]] of roster.entries()) hero.options[i].text = classic ? h.name : bannerName(h);
-    q('#a-front').setAttribute('aria-pressed', String(!classic));
-    q('#a-classic').setAttribute('aria-pressed', String(classic));
+    q('#a-front').hidden = !classic;
+    q('#a-path').hidden = q('#a-classic').hidden = classic;
     q('#a-siege-actions').hidden = q('#a-host').hidden = !classic;
     q('#a-conquest').hidden = q('#a-guided').hidden = q('#a-friends').hidden = classic;
-    q('#a-format').textContent = classic ? 'THE LONG SIEGE  /  1–4 PLAYERS' : '2 VS 2  /  ~5 MIN  /  BOT FILL';
+    q('#a-format').textContent = classic ? 'THE LONG SIEGE  /  1–4 PLAYERS' : 'CONQUEST  /  2 VS 2  /  ~5 MIN';
     q('#a-siege-title').textContent = classic ? 'Iron Rain' : 'Briarford';
     q('#a-objective').textContent = classic
       ? 'Break twelve fronts to face the Regent, or choose Team battle to fight rival Keeps.'
-      : 'Capture outposts to raise more troops. Lead them to destroy the enemy Keep.';
+      : 'You control one hero. Lead your troops to destroy the enemy Keep.';
     for (const btn of ui.root.querySelectorAll('#screen-account .is-focus')) btn.classList.remove('is-focus');
-    q(classic ? '#a-solo' : '#a-conquest').classList.add('is-focus');
+    const play = q(classic ? '#a-solo' : '#a-guided');
+    play.classList.add('is-focus');
+    play.focus({ preventScroll:true });
     showHero();
   }
   q('#a-front').onclick = () => choose(false);
   q('#a-classic').onclick = () => choose(true);
-  q('#a-conquest').classList.add('is-focus');
+  q('#a-guided').classList.add('is-focus');
   face.onerror = () => { face.hidden = true; };
   hero.onchange = () => {
     suggested = null;

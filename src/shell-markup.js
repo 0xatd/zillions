@@ -173,38 +173,37 @@ export function shellMarkup() {
       <div id="screen-account" class="shell-screen title-screen">
         <header class="title-identity"><span>HERO BATTLES &nbsp; / &nbsp; 1–4 PLAYERS</span><h1>ZILLIONS</h1></header>
         <section class="title-siege" aria-labelledby="a-siege-title">
-          <div class="title-switch" role="group" aria-label="Battle">
-            <button id="a-front" type="button" aria-pressed="true">Conquest</button>
-            <button id="a-classic" type="button" aria-pressed="false">Iron Rain</button>
-          </div>
-          <span class="title-map" id="a-format">2 VS 2 &nbsp; / &nbsp; ~5 MIN &nbsp; / &nbsp; BOT FILL</span>
+          <button type="button" id="a-front" hidden>‹ Back to Conquest</button>
+          <span class="title-map" id="a-format">CONQUEST &nbsp; / &nbsp; 2 VS 2 &nbsp; / &nbsp; ~5 MIN</span>
           <h2 id="a-siege-title">Briarford</h2>
-          <p id="a-objective">Capture outposts to raise more troops. Lead them to destroy the enemy Keep.</p>
+          <p id="a-objective">You control one hero. Lead your troops to destroy the enemy Keep.</p>
+          <ol id="a-path" aria-label="How to win">
+            <li><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 28V4m0 2c8-6 11 5 20 0l-4 6 4 6c-9 5-12-6-20 0M3 28h9"/></svg>Take posts</li>
+            <li><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m16 8 9 4v6q0 6-9 11-9-5-9-11v-6zM16 12v12M3 18V8l9-4m17 14V8l-9-4"/></svg>Gain troops</li>
+            <li><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 28h24M6 28V14l-2-3V5h5v4h5V5h4v4h5V5h5v6l-2 3v14M6 14h20M13 28v-6l3-3 3 3v6"/></svg>Destroy Keep</li>
+          </ol>
           <div class="title-picks">
-            <button class="hero-medallion" id="a-roster" type="button" title="Explore heroes" aria-haspopup="dialog" aria-label="Explore heroes"><span>Heroes</span></button><img id="a-siege-face" alt="" width="60" height="60">
-            <label>Hero<select id="a-hero"></select></label>
-            <label>Difficulty<select id="a-difficulty"><option value="casual">Casual</option><option value="normal" selected>Normal</option><option value="brutal">Brutal</option></select></label>
+            <button class="hero-medallion" id="a-roster" type="button" title="Explore heroes" aria-haspopup="dialog" aria-label="Explore heroes"></button><img id="a-siege-face" alt="" width="60" height="60">
+            <label>Your hero<span id="a-role"></span><select id="a-hero"></select></label>
+            <button type="button" id="a-explore" aria-haspopup="dialog">Hall of Heroes <span>›</span></button>
           </div>
-          <div id="a-role"></div>
-          <button type="button" id="a-continue" hidden>Continue</button>
-          <div id="a-solo-row">
-            <button type="button" id="a-conquest">Play Conquest</button>
-            <button type="button" id="a-teams" aria-haspopup="dialog"><span>Solo teams</span><span class="team-mini"></span></button>
-          </div>
-          <button type="button" id="a-guided">Guided match <span>Casual · Solo</span></button>
-          <div class="title-team" id="a-siege-actions" hidden>
-            <button type="button" id="a-solo">Solo siege</button>
-            <button type="button" id="a-bots">Team battle</button>
+          <div id="a-career" hidden></div>
+          <button type="button" id="a-guided" aria-describedby="a-objective">Start guided match <span>Solo · Casual</span></button>
+          <div class="title-quick">
+            <div id="a-solo-row">
+              <button type="button" id="a-conquest">Play solo</button>
+              <button type="button" id="a-teams" aria-haspopup="dialog">Teams</button>
+            </div>
+            <div class="title-team" id="a-siege-actions" hidden>
+              <button type="button" id="a-solo">Solo siege</button>
+              <button type="button" id="a-bots">Team battle</button>
+            </div>
+            <select id="a-difficulty" aria-label="Difficulty for unguided matches"><option value="casual">Casual</option><option value="normal" selected>Normal</option><option value="brutal">Brutal</option></select>
           </div>
           <div class="title-team">
             <button type="button" id="a-friends">Invite friends</button>
             <button type="button" id="a-host" hidden>Host siege</button>
             <button type="button" id="a-join">Join a game</button>
-          </div>
-          <button type="button" class="menu-soon" id="a-world" disabled><span>Overworld</span><small>Coming soon</small></button>
-          <div class="title-team title-library">
-            <button type="button" id="a-play">Custom Games</button>
-            <button type="button" id="a-daily">Daily Siege</button>
           </div>
         </section>
         <dialog id="a-join-dialog" aria-labelledby="a-join-heading">
@@ -220,10 +219,13 @@ export function shellMarkup() {
           <button type="button" id="a-open-conquest">Host public Conquest</button>
         </dialog>
         <footer class="title-tools">
-          <div id="a-company">
-            <button type="button" id="a-explore" aria-haspopup="dialog">Hall of Heroes <span>›</span></button>
-            <div id="a-portraits" role="group" aria-label="Choose a hero"></div>
-          </div>
+          <button type="button" id="a-continue" hidden>Continue</button>
+          <button type="button" class="menu-soon" id="a-world" disabled><span>Overworld</span><small>Coming soon</small></button>
+          <nav class="title-library" aria-label="Other ways to play">
+            <button type="button" id="a-play">Custom Games</button>
+            <button type="button" id="a-daily">Daily Siege</button>
+            <button type="button" id="a-classic">Iron Rain</button>
+          </nav>
           <nav class="menu-list" aria-label="Title menu">
             <button type="button" class="menu-word" id="nav-armory">Armory</button>
             <button type="button" class="menu-word" id="a-settings">Settings</button>
@@ -236,7 +238,7 @@ export function shellMarkup() {
           </div>
         </footer>
         <section id="account-card" class="glass account-card hidden"><button type="button" class="utilitybtn" id="account-close">Close</button>
-          <div class="login-heading"><span>ACCOUNT</span><h2>Sign in</h2><p>Your account keeps characters and gear. Custom Games grant no campaign progress or rewards.</p></div>
+          <div class="login-heading"><span>ACCOUNT</span><h2>Sign in</h2><p id="account-note"></p></div>
           <button class="menubtn primary login-provider" id="a-google" type="button"><span>Continue with Google</span></button>
           <div class="login-divider" id="a-login-divider"><span>OR</span></div>
           <form class="email-login" id="a-email-form">
@@ -253,8 +255,7 @@ export function shellMarkup() {
             <small>Letters, numbers, and underscores. Other players see this.</small>
           </form>
           <button class="utilitybtn danger" type="button" id="m-logout">LOG OUT</button>
-          <p id="prof-name-display" class="account-name">Signed in</p>
-          <p id="prof-stats"></p>
+          <p id="prof-stats" hidden></p>
         </section>
       </div>
 
@@ -562,8 +563,8 @@ export function shellMarkup() {
       <div id="screen-help" class="shell-screen hidden">
         <div class="setuphead"><button class="tbtn" id="h-back" type="button">Back</button><h2>How to play</h2></div>
         <div class="howto glass hidden" data-guide="conquest" data-title="Briarford">
-          <div><b>Break the enemy Keep.</b> Select a post to advance. Clear guards and hold the circle for five seconds without rival heroes. Your posts send troops.</div>
-          <div><b>Lead your wave.</b> Right-click to move or attack. Choose Siege to push or Defend to return home. Rally <kbd data-bind-label="stance_rally"></kbd> redirects camp troops.</div>
+          <div><b>Take a post.</b> Select South Ford to march and attack. Defeat the guards and hold the circle for five seconds. Each post sends more troops while you hold it.</div>
+          <div><b>Destroy the enemy Keep.</b> Choose Siege to attack with your troops or Defend to heal at home. Right-click to move or attack. Rally <kbd data-bind-label="stance_rally"></kbd> redirects camp troops.</div>
           <div><b>Spells.</b> Hover or hold for details. Tap to cast, then aim if prompted. Right-click a targeted spell to toggle quick cast at the cursor.</div>
           <div><b>Grow stronger.</b> Open upgrades <kbd data-bind-label="hero_upgrade"></kbd> when you gain a point. Train your camp to unlock War orders. Escort a wave for armor or summon guards at home.</div>
           <div><b>Call ally.</b> Pick a destination to signal. On controller, Y opens calls and X opens upgrades. Choose with the D-pad, confirm with A or cancel with B.</div>
@@ -594,6 +595,7 @@ export function shellMarkup() {
       <div id="screen-pause" class="shell-screen hidden">
         <nav class="menu-list" aria-label="Pause">
           <button type="button" class="menu-word" id="p-resume">Resume</button>
+          <button type="button" class="menu-word" id="p-guide" disabled hidden>Resume with guide</button>
           <button type="button" class="menu-word" id="p-help">How to play</button>
           <button type="button" class="menu-word" id="p-settings">Settings</button>
           <button type="button" class="menu-word" id="p-restart">Restart level</button>

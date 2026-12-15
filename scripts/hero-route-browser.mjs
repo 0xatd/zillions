@@ -14,7 +14,7 @@ try {
   page.setDefaultTimeout(60000);
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(server.url + '/?quality=low&assetBase=', { waitUntil:'domcontentloaded' });
-  await page.click('#a-portraits button[data-hero=iska]');
+  await page.selectOption('#a-hero','iska');
   await page.click('#a-conquest');
   await page.waitForFunction(() => window.__app?.game?.conquest && !__app._startLock
     && !__app._preparingBattlefield && !__app._loadingZoom);

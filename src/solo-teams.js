@@ -100,14 +100,8 @@ export function bindSoloTeams(ui, roster, select) {
   const current = () => lineup(select.value,difficulty.value).map(seat => seat.k);
   function sync(k,classic) {
     row.hidden = !!classic;
-    const mini = opener.querySelector('.team-mini');
-    mini.replaceChildren();
     if (classic || !k) return;
     const [,ally,a,b] = current();
-    thumb(mini,ally);
-    mini.append('vs');
-    thumb(mini,a);
-    thumb(mini,b);
     opener.setAttribute('aria-label','Solo teams. Ally ' + names[ally] + '. Rivals ' + names[a] + ' and ' + names[b]);
     opener.title = names[ally] + ' against ' + names[a] + ' and ' + names[b] + ' · Change teams';
   }

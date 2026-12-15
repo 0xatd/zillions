@@ -87,8 +87,13 @@ export function firstMarch(game, moveHint = () => 'Right-click to steer.') {
   };
 }
 
-export function guidedStart(app) {
+export function guidedStart(app, opening = true) {
   const { ui, game } = app;
+  const touch = window.matchMedia('(pointer: coarse)');
+  const next = firstMarch(game, () => ui.cb.usingHeroPad?.() ? 'Steer with the left stick.'
+    : touch.matches ? 'Tap ground to steer.' : 'Right-click to steer.');
+  // Joining mid-match keeps the current orders, difficulty and game clock.
+  if (!opening) return { game, opening, next, target:null, waiting:false, dismiss() {} };
   const card = document.createElement('section');
   card.id = 'guided-start';
   card.setAttribute('aria-labelledby', 'guided-title');
@@ -123,9 +128,6 @@ export function guidedStart(app) {
     if (active()) dismiss();
   };
   const accept = () => (document.activeElement === skip ? skip : march).click();
-  const touch = window.matchMedia('(pointer: coarse)');
-  const next = firstMarch(game, () => ui.cb.usingHeroPad?.() ? 'Steer with the left stick.'
-    : touch.matches ? 'Tap ground to steer.' : 'Right-click to steer.');
   ui.root.append(card);
-  return { game, dismiss, accept, target:2, next, get waiting(){ return waiting; } };
+  return { game, opening, dismiss, accept, target:2, next, get waiting(){ return waiting; } };
 }

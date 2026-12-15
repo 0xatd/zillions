@@ -80,7 +80,7 @@ export function scoreTable(teams, watching, escape, live = false) {
 
 export function conquestResultsHtml(game, seat, options, escape) {
   const { teams, watching, won, draw, headline, outcome } = conquestReport(game, seat);
-  const { invite, rematch, career, seedRun } = watching ? {} : options;
+  const { invite, rematch, career, seedRun, guided } = watching ? {} : options;
   const rivals = rematch && nextRivals(game);
   const report = fieldReport(teams, escape, career?.history);
   const pair = rivals && rivals.slice(2).map(entry=>escape(bannerName(HEROES[entry.k]).split(' ')[0])).join(' &amp; ');
@@ -95,8 +95,8 @@ export function conquestResultsHtml(game, seat, options, escape) {
     ${seedRun ? '<p class="conquest-again">Practice only. This seed run does not change your record.</p>' : ''}
     <div class="endactions">
       ${invite ? '<button class="startbtn primary" id="b-invite-rematch" type="button">Play again</button>' : ''}
-      ${rematch ? `<button class="startbtn primary" id="b-siege-rematch" type="button">Play again</button>
-        ${pair ? `<button class="startbtn" type="button" id="b-new-rivals" title="Play with the same ally and difficulty against new rivals">Face ${pair}</button>` : ''}
+      ${rematch ? `<button class="startbtn primary" id="b-siege-rematch" type="button">${guided ? 'Play guided again' : 'Play again'}</button>
+        ${pair ? `<button class="startbtn" type="button" id="b-new-rivals" title="Play with the same ally and difficulty against new rivals">${guided ? 'Play without guide' : `Face ${pair}`}</button>` : ''}
         <button class="startbtn" type="button" id="b-conquest-invite">Invite friends</button>` : ''}
       ${!watching && Array.isArray(game.inputLog) ? '<button class="startbtn" id="b-share-replay" type="button">Share replay</button>' : ''}
       <button class="startbtn" id="b-restart" type="button">Back to title</button>
