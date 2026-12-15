@@ -237,3 +237,39 @@ test('Pell, Nix and Vesper animate alongside Fen and the Gaoler carries his bell
     checkGeometry(world);
   }
 });
+
+test('torch light follows its source, keeps its phase on reorder and fades out before a move',async()=>{
+  const {firelight}=await import('../src/crown/scene.js');
+  const {PointLight}=await import('three');
+  const sources=[0,4,8].map(x=>({x,y:2,z:0,size:1}));
+  const lamps=[new PointLight(),new PointLight()];
+  const cast=firelight(lamps,sources);
+  cast({x:1,z:0},0,1/60,false);
+  const previous=lamps.map(lamp=>lamp.intensity);
+  cast({x:3,z:0},0,1/60,false);
+  assert.deepEqual(lamps.map(lamp=>lamp.intensity),previous);
+  assert.deepEqual(lamps.map(lamp=>lamp.position.x),[0,4]);
+  for(let i=0;i<26;i++) {
+    const old=lamps[0].intensity, before=lamps[0].position.x;
+    cast({x:8,z:0},i/60,1/60,false);
+    if(lamps[0].position.x!==before)assert.equal(lamps[0].intensity,0);
+    assert.ok(Math.abs(lamps[0].intensity-old)<4.3);
+  }
+  assert.deepEqual(lamps.map(lamp=>lamp.position.x),[8,4]);
+  for(let i=0;i<3;i++)cast({x:8,z:0},i,1/60,true);
+  assert.deepEqual(lamps.map(lamp=>lamp.intensity),[36,36]);
+  sources[2].off=true;
+  for(let i=0;i<24;i++)cast({x:8,z:0},i,1/60,true);
+  assert.deepEqual(lamps.map(lamp=>lamp.position.x),[0,4]);
+});
+
+test('a short landscape display leaves room for dungeon orders and the advancing patrol',()=>{
+  const view=campaignView(new OrthographicCamera(-1,1,1,-1,.5,160),false,true);
+  for(const [width,height] of [[844,390],[568,320]]) {
+    view.resize({width,height,left:0,top:0});
+    view.center();
+    view.update({x:40,z:55},0,false);
+    assert.ok(view.project(40,55).y<height-100);
+    assert.ok(view.project(40,44).y>height*.24);
+  }
+});

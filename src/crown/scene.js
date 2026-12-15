@@ -19,8 +19,9 @@ export function campaignView(camera,defend=false,delve=false) {
   function resize(bounds) {
     rect=bounds;
     const aspect=rect.width/rect.height;
-    const widePhone=defend && aspect>1.55 && rect.height<500;
-    height=clamp(40/aspect,23.7,35.5)*factor*(widePhone?1.124:1);
+    const widePhone=aspect>1.55 && rect.height<500;
+    const margin=widePhone ? (delve ? 1.17 : defend ? 1.124 : 1) : 1;
+    height=clamp(40/aspect,23.7,35.5)*factor*margin;
     camera.top=height/2;
     camera.bottom=-camera.top;
     camera.right=camera.top*aspect;
@@ -45,7 +46,8 @@ export function campaignView(camera,defend=false,delve=false) {
     // and below the objectives. Leave room at the foot for orders.
     const extra=defend ? clamp((hero.z-27)/10,0,1) : delve ? clamp((hero.z-45)/10,0,1) : 0;
     const room=clamp((rect.height-610)/130,0,1);
-    const min=rect.width<rect.height ? .026 : .066+.031*extra;
+    const climb=delve&&rect.height<500 ? .093:.031;
+    const min=rect.width<rect.height ? .026 : .066+climb*extra;
     const ahead=height*(min+room*(.114-min+.115*extra));
     where.z-=ahead;
     where.x+=ahead*.174;
@@ -85,6 +87,11 @@ function release(world,renderer) {
     if(part.geometry)resources.add(part.geometry);
     if(part.material) {
       if(part.material.map)resources.add(part.material.map);
+      // The masonry shader holds the shared paint atlas in a compiled
+      // uniform. Release its GPU allocation with the mission, leaving
+      // the loaded image available for the next visit on this canvas.
+      const atlas=renderer.properties.get(part.material).uniforms?.artAtlas?.value;
+      if(atlas)resources.add(atlas);
       resources.add(part.material);
     }
     if(part.isInstancedMesh)resources.add(part);
@@ -98,6 +105,49 @@ function release(world,renderer) {
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
   renderer.dispose();
+}
+
+// A torch keeps its phase while the camera moves past it. A lit source
+// wins close distance ties. The lamp must go dark before it changes
+// position so that approaching a doorway cannot flash an entire room.
+export function firelight(lamps,sources) {
+  const slots=lamps.map(lamp=>({lamp,source:null,level:0}));
+  let initial=true;
+  return (at,seconds,dt,calm)=>{
+    const pending=sources.filter(s=>!s.off);
+    for(const source of pending) {
+      const distance=(source.x-at.x)**2+(source.z-at.z)**2;
+      const current=slots.some(slot=>slot.source===source);
+      source.score=distance/(source.size*(current?1.17:1));
+    }
+    pending.sort((a,b)=>a.score-b.score);
+    const next=new Set(pending.slice(0,slots.length));
+    const step=clamp(dt,0,.05)*5.8;
+    for(const slot of slots) {
+      if(!slot.source)continue;
+      if(next.delete(slot.source))slot.level=Math.min(1,slot.level+step);
+      else {
+        slot.level=Math.max(0,slot.level-step);
+        if(!slot.level)slot.source=null;
+      }
+    }
+    for(const slot of slots) {
+      const lamp=slot.lamp;
+      if(!slot.source&&next.size) {
+        const source=next.values().next().value;
+        next.delete(source);
+        slot.source=source;
+        slot.level=initial?1:0;
+        lamp.position.set(source.x,source.y+.46,source.z+1.34);
+      }
+      if(!slot.source) {lamp.intensity=0;continue;}
+      const s=slot.source;
+      const phase=s.x+s.z*4;
+      const pulse=calm?36:36+3.8*Math.cos(seconds*6+phase);
+      lamp.intensity=pulse*s.size*slot.level;
+    }
+    initial=false;
+  };
 }
 
 export function createScene(canvas,g) {
@@ -137,6 +187,7 @@ export function createScene(canvas,g) {
   const room=delve?prison(world,g,palette,lights):null;
   const ripples=delve?null:paintLand(world,g,palette);
   const buildings=room?.buildings||ramparts(world,g,palette,lights);
+  const kindle=firelight(braziers,lights);
   const cast=company(world);
   const shade=groundMarks(world);
   const fx=fieldPaint(canvas,view,buildings,lights,cast,palette);
@@ -173,14 +224,7 @@ export function createScene(canvas,g) {
         allyLight.position.set(state.companion.x-.51,2.96,state.companion.z+1.077);
         allyLight.intensity=state.companion.hp>0 ? 11:0;
       }
-      const near=lights.filter(s=>!s.off);
-      for (const s of near)s.distance=((s.x-view.at.x)**2+(s.z-view.at.z)**2)/s.size;
-      near.sort((a,b)=>a.distance-b.distance);
-      for(let i=0;i<braziers.length;i++) {
-        const lamp=braziers[i], source=near[i];
-        lamp.intensity=source ? (calm?36:36+3.8*Math.cos(seconds*6+i))*source.size : 0;
-        if(source)lamp.position.set(source.x,source.y+.46,source.z+1.34);
-      }
+      kindle(view.at,seconds,dt,calm);
       cast.update(state,dt,calm,view.visible);
       for(const e of state.events) {
         if (e.seq>fx.last) {
