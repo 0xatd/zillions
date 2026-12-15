@@ -115,3 +115,13 @@ test('a hidden Nix only gets the Nightthorn hint when the spell is unlocked and 
   hero.abilityCds[1] = 5;
   assert.match(next().detail, /stealth ends/);
 });
+
+test('the suggested tile follows its spell key across reordered display positions and slots', () => {
+  const { hero, south, next } = opening();
+  const [signature,other,...rest] = hero.def.abilities;
+  hero.def = { ...hero.def, abilities:[other,signature,...rest], abilitySlots:[0,2,1,3] };
+  Object.assign(hero, { x:south.x, z:south.z, abilCd:5 });
+  assert.equal(next().spell,signature.key);
+  hero.abilityCds[1] = 4;
+  assert.equal(next().spell,undefined);
+});

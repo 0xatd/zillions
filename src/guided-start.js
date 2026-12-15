@@ -5,22 +5,30 @@ import { bannerName, paintCaptain } from './briarford.js';
 import { atHomeKeep, CAPTURE_SECONDS, WAVE_SECONDS } from './conquest.js';
 import { postAt } from './conquest-calls.js';
 import { securePost } from './outposts.js';
-import { heroAbility, heroAbilityUnlocked } from './hero-abilities.js';
+import { heroAbilityEntries, heroAbilityUnlocked } from './hero-abilities.js';
 import { castBarrier } from './field-casting.js';
 
 const step = (target, title, detail) => ({ target, title, detail });
 const distance = (hero, site) => Math.hypot(hero.x - site.x, hero.z - site.z);
 const route = [2, 0, 1]; // The lightest guard, then the direct crossing.
 
-// The first spell occupies the leftmost tile across the fantasy roster.
-// Name it so remapped keys, controllers and touch all use the same prompt.
-function fightTip(game, post, fallback) {
-  const hero = game.heroes[0], spell = heroAbility(hero.def, 0);
-  if (!spell || spell.passive || spell.key === 'weave' || !heroAbilityUnlocked(hero,0)
-    || distance(hero,post) > (spell.range || post.radius) || castBarrier(hero,0,0,game)) return fallback;
-  if (spell.target === 'point') return 'Aim ' + spell.name + ' into the ring.';
-  if (spell.target === 'enemy') return 'Use ' + spell.name + ' on a visible foe.';
-  return 'Cast ' + spell.name + ' in the fight.';
+// Use the kit's ability key. Its simulation slot and displayed binding may
+// differ, and the tile alone knows the current keyboard or controller label.
+function readySpell(game, key) {
+  if (!key) return;
+  const hero = game.heroes[0];
+  const entry = heroAbilityEntries(hero.def).find(e => e.ability?.key === key);
+  if (entry && !entry.ability.passive && heroAbilityUnlocked(hero,entry.slot)
+    && !castBarrier(hero,entry.slot,0,game)) return entry.ability;
+}
+function fightStep(game, post, title, fallback) {
+  const hero = game.heroes[0], spell = readySpell(game,hero.def.ability?.key);
+  if (!spell || spell.key === 'weave' || distance(hero,post) > (spell.range || post.radius))
+    return step(post.id, title, fallback);
+  const detail = spell.target === 'point' ? 'Aim ' + spell.name + ' into the ring.'
+    : spell.target === 'enemy' ? 'Use ' + spell.name + ' on a visible foe.'
+    : 'Cast ' + spell.name + ' in the fight.';
+  return { ...step(post.id,title,detail), spell:spell.key };
 }
 
 // Siege bypasses the enemy line. Assemble at a held post and let a real
@@ -112,20 +120,21 @@ export function firstMarch(game, moveHint = () => 'Right-click to steer.') {
     if (post && (post.owner !== 0 || !securePost(post))) {
       const { id, name } = post;
       if (hero.weaveT > 0 && post === near && !post.guards) {
-        const ready = heroAbilityUnlocked(hero,1) && !castBarrier(hero,1,0,game);
-        return step(id, 'Reveal yourself at ' + name, ready
-          ? 'Cast Nightthorn to start capturing.' : 'Stay in the ring until your stealth ends.');
+        const spell = readySpell(game,'nightthorn');
+        const title = 'Reveal yourself at ' + name;
+        return spell ? { ...step(id,title,'Cast ' + spell.name + ' to start capturing.'), spell:spell.key }
+          : step(id,title,'Stay in the ring until your stealth ends.');
       }
-      if (post.contested || post.owner === 0) return step(id, 'Fight for ' + name,
-        fightTip(game,post,post === near ? 'Drive rival heroes out of the ring.' : 'Rival heroes in the ring block capture.'));
+      if (post.contested || post.owner === 0) return fightStep(game, post, 'Fight for ' + name,
+        post === near ? 'Drive rival heroes out of the ring.' : 'Rival heroes in the ring block capture.');
       if (post.guards) {
         if (distance(hero, post) > 12) {
           const called = ping?.player === 0 && ping.site === id && ping.until - game.time > 8;
           const prefix = called ? ping.ack ? 'Ally on the way. ' : 'Ally called. ' : '';
           return step(id, 'Marching to ' + name, prefix + moveHint());
         }
-        return step(id, 'Defeat the guards at ' + name,
-          fightTip(game,post,'Your hero attacks automatically. Clear the ring.'));
+        return fightStep(game, post, 'Defeat the guards at ' + name,
+          'Your hero attacks automatically. Clear the ring.');
       }
       if (post !== near) return step(id, 'Approaching ' + name,
         'Capture starts when you reach the ring.');

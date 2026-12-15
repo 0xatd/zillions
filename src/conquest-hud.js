@@ -89,7 +89,7 @@ function mount(ui, posts) {
   root.innerHTML = '<div>' + button('Defend', -1) + [1, 0, 2].map(i => button(posts[i].name, i)).join('')
     + button('Siege', -2) + '<button type="button" id="ask-ally" aria-pressed="false" title="Ask your ally for help at a post">Call ally</button>'
     + '<button type="button" id="outposts" aria-haspopup="dialog"><b>Outposts</b><span></span></button></div>'
-    + '<section class="march-step" role="status" hidden><strong></strong><span></span></section>'
+    + '<section class="march-step" role="status" hidden><strong></strong><span><kbd hidden></kbd> <span></span></span></section>'
     + '<small role="status"></small><button type="button" id="join-march" hidden></button>';
   let calling = false;
   const call = root.querySelector('#ask-ally');
@@ -237,6 +237,21 @@ function mount(ui, posts) {
     closeUpgrade, toggleUpgrade, outposts, recap:createRecap(root), allyCard:allyCard(ui,root) };
 }
 
+function markSpell(ui, row, key) {
+  if (!key && !row.spellTile) return;
+  const tile = key ? ui.root.querySelector('.spell-tile[data-spell="' + CSS.escape(key) + '"][data-state="ready"]:enabled') : null;
+  if (row.spellTile !== tile) {
+    row.spellTile?.classList.remove('march-spell');
+    tile?.classList.add('march-spell');
+    row.spellTile = tile;
+  }
+  const hint = row.objective.lastElementChild.firstElementChild;
+  const label = tile?.querySelector('kbd:not([hidden])')?.textContent;
+  const binding = label && label !== '—' ? label : '';
+  if (hint.textContent !== binding) hint.textContent = binding;
+  if (hint.hidden === !!binding) hint.hidden = !binding;
+}
+
 // Aiming borrows the hint line. Alarm and call instructions take priority.
 // Keep the underlying note current so a click or Escape restores it at once.
 export function setBannerAim(ui, text = '') {
@@ -249,6 +264,7 @@ export function setBannerAim(ui, text = '') {
   if (row.objective) {
     const show = !!row.step && !line;
     if (row.objective.hidden === show) row.objective.hidden = !show;
+    markSpell(ui, row, show && !invite && row.step.spell);
     const target = show ? row.step.target : null;
     if (row.highlight !== target) {
       row.highlight = target;
@@ -382,7 +398,8 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
   const ownCall = step && marked && ping.player === seat && (marked.id === step.response
     || (marked.id === step.target && (marked.id === -2 || marked.guards && hero.orderKind === 'attack')));
   if (step) {
-    const { firstElementChild:title, lastElementChild:detail } = ui.banners.objective;
+    const { firstElementChild:title, lastElementChild:line } = ui.banners.objective;
+    const detail = line.lastElementChild;
     if (title.textContent !== step.title) title.textContent = step.title;
     if (detail.textContent !== step.detail) detail.textContent = step.detail;
   }

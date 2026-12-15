@@ -86,3 +86,15 @@
 #banners .march-step:not([hidden]) ~ #join-march:not([hidden]) {
   margin:0; width:min(100%,290px); min-height:29px; border-radius:0 0 5px 5px;
 }
+
+/* Match the prompt to the live spell. Aiming, spending the charge or closing
+   the guided HUD hands the tile back to its usual focus and cooldown styles. */
+#ui.conquest-match:has(#banners .march-step:not([hidden])) #command-deck #actionbar .spell-tile.march-spell[data-state="ready"]:enabled {
+  --spell-trim:#fff2c8; outline:2px solid #ffdc79; outline-offset:0;
+  box-shadow:0 0 12px #ffbb4da6;
+}
+#banners .march-step kbd {
+  display:inline-block; margin-right:3px; padding:1px 5px;
+  font:700 12px/1 var(--font-display); border-radius:3px; color:#2e2412; background:#ffe19a;
+}
+#banners .march-step kbd[hidden] {display:none}

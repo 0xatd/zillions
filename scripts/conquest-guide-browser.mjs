@@ -51,8 +51,12 @@ try {
   assert.ok(await card.isHidden());
   const log = () => page.evaluate(()=>__app.game.inputLog.map(([tick,c])=>[tick,c.t,c.p]));
   assert.deepEqual(await log(),[[0,'horder',0],[0,'callPost',0]]);
-  const capture = await page.evaluate(()=>{
+  const capture = await page.evaluate(async ()=>{
+    const { setBannerAim }=await import('/src/conquest-hud.js');
+    const { loadBinds }=await import('/src/keybinds.js');
     const a=__app,g=a.game,post=g.conquest.sites[2],steps=new Set();
+    a.ui._binds={ ...loadBinds(), ability1:'k' };
+    let sawSpell=false;
     while (g.steps<900 && post.owner!==0) {
       g.update(1/30);
       if (g.steps%10 && post.owner!==0) continue;
@@ -63,8 +67,20 @@ try {
       if (objective.hidden || !advise.hidden || highlighted.length!==1
         || Number(highlighted[0].dataset.post)!==a.ui.guide.target) throw Error('Lost guidance at tick '+g.steps);
       if (/Right-click/.test(objective.textContent)) throw Error('Mouse prompt on touch');
+      const tiles=a.ui.root.querySelectorAll('.march-spell');
+      if (a.ui.banners.step?.spell) {
+        if (tiles.length!==1 || tiles[0].dataset.spell!=='shrapnel'
+          || tiles[0].querySelector('kbd').textContent!=='K'
+          || objective.querySelector('kbd').innerText!=='K') throw Error('Lost remapped spell binding');
+        if (getComputedStyle(tiles[0]).outlineWidth==='0px') throw Error('Missing spell outline');
+        setBannerAim(a.ui,'Aim Thorn Rain');
+        if (!objective.hidden || tiles[0].classList.contains('march-spell')) throw Error('Aim must take priority');
+        setBannerAim(a.ui);
+        sawSpell=true;
+      } else if (tiles.length) throw Error('Stale suggested spell');
       steps.add(objective.firstElementChild.textContent);
     }
+    if (!sawSpell) throw Error('No suggested spell during the guard fight');
     return [post.owner,g.hero.heroDeaths,g.steps,[...steps].join(' / ')];
   });
   assert.match(capture[3],/Marching to South Ford.*Defeat the guards.*Hold South Ford.*South Ford won · \+3 troops/);
