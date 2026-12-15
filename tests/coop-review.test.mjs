@@ -146,7 +146,7 @@ test('battlefield graphics preparation cannot advance host lockstep before loadi
  assert.doesNotThrow(()=>fn.call(app));
 });
 test('same-room reconnect retains this guest ticket, including an in-flight issuance',async()=>{
- const begin=method('_beginMatchRecord','async startGame');
+ const begin=method('_beginMatchRecord','_canToggleGuide');
  let requests=0;
  const app={_match:{roomId:'room',ticket:'own-ticket',seed:5},_requestMatchTicket:()=>{requests++;return Promise.resolve({ok:true,ticket:'new'});},auth:{isSignedIn:()=>true}};
  const args={snap:{},mp:{role:'guest',match:{roomId:'room',seed:5}},heroKeys:['scott'],levelId:1,mode:'campaign',difficulty:'normal'};
