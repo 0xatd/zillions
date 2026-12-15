@@ -1,0 +1,39 @@
+/* This is an annotation on the field. Movement and ability targeting pass through. */
+#ui > #field-waypoint {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  color: #fff2cb;
+  font: 700 14px/1.15 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: .2px;
+  white-space: nowrap;
+  border: 1px solid #f6ca75;
+  border-radius: 5px;
+  background: linear-gradient(#193439,#0c1c27);
+  box-shadow: 0 0 0 1px #201714, inset 0 0 0 2px #e9bb5f1f, 0 3px 7px #0008;
+  text-shadow: 0 1px 2px #000;
+}
+#field-waypoint svg {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  fill: #ffed9d;
+  filter: drop-shadow(0 1px 2px #0008);
+}
+#field-waypoint path:first-child { stroke: #2e2115; stroke-linejoin: round; stroke-width: 2px }
+#field-waypoint path + path { fill: #f5ad43 }
+#ui > #field-waypoint[hidden],
+#ui:not(.learning-conquest) > #field-waypoint,
+#ui:has(dialog[open], #overlay:not(.hidden)) > #field-waypoint { display: none }
+@media (max-height: 480px), (max-width: 600px) {
+  #ui > #field-waypoint { font-size: 12px }
+}
+#ui.largeText > #field-waypoint { font-size: 16px }
+#ui.highContrast > #field-waypoint { color: white; background: #061018; border-color: #ffe383 }
+#ui > #field-waypoint.here { background: none; box-shadow: none; border: 0 }
+#field-waypoint.here span { display: none }
+#field-waypoint.here svg { width: 24px; height: 24px }

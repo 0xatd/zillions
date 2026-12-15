@@ -1,5 +1,4 @@
 import { updateCombat } from './mastery-hud.js';
-import { openingTip } from './guided-start.js';
 import { allyCard } from './ally-card.js';
 import { createRecap } from './recap-hud.js';
 import { outpostMenu } from './outpost-menu.js';
@@ -90,10 +89,12 @@ function mount(ui, posts) {
   root.innerHTML = '<div>' + button('Defend', -1) + [1, 0, 2].map(i => button(posts[i].name, i)).join('')
     + button('Siege', -2) + '<button type="button" id="ask-ally" aria-pressed="false" title="Ask your ally for help at a post">Call ally</button>'
     + '<button type="button" id="outposts" aria-haspopup="dialog"><b>Outposts</b><span></span></button></div>'
+    + '<section class="march-step" role="status" hidden><strong></strong><span><kbd hidden></kbd> <span></span></span></section>'
     + '<small role="status"></small><button type="button" id="join-march" hidden></button>';
   let calling = false;
   const call = root.querySelector('#ask-ally');
   const advise = root.querySelector('small');
+  const objective = root.querySelector('.march-step');
   const join = root.querySelector('#join-march');
   const buttons = [...root.querySelectorAll('[data-post]')];
   const available = enabled => {
@@ -109,6 +110,7 @@ function mount(ui, posts) {
     root.classList.toggle('requesting', calling);
     if (calling) {
       join.hidden = true;
+      objective.hidden = true;
       advise.hidden = false;
       ui.cb.onStartCall?.();
       advise.textContent = 'Choose Defend, Siege or a post. Repeat an ally’s call to agree.';
@@ -174,7 +176,7 @@ function mount(ui, posts) {
       if (choices.length) choices[i < 0 ? 0 : (i + direction + choices.length) % choices.length].focus();
       return;
     }
-    const enabled = [...buttons, call, build].filter(b => !b.hidden && !b.disabled);
+    const enabled = [...buttons, call, build, join].filter(b => !b.hidden && !b.disabled);
     if (!enabled.length) return;
     const i = enabled.indexOf(focused());
     const next = i < 0 ? (center.disabled ? enabled[0] : center)
@@ -231,8 +233,23 @@ function mount(ui, posts) {
     }
   };
   ui.root.append(root);
-  return { root, buttons, call, advise, join, calling: () => calling, cancel, signal, panKey, pollPad, available,
+  return { root, buttons, call, advise, objective, join, calling: () => calling, cancel, signal, panKey, pollPad, available,
     closeUpgrade, toggleUpgrade, outposts, recap:createRecap(root), allyCard:allyCard(ui,root) };
+}
+
+function markSpell(ui, row, key) {
+  if (!key && !row.spellTile) return;
+  const tile = key ? ui.root.querySelector('.spell-tile[data-spell="' + CSS.escape(key) + '"][data-state="ready"]:enabled') : null;
+  if (row.spellTile !== tile) {
+    row.spellTile?.classList.remove('march-spell');
+    tile?.classList.add('march-spell');
+    row.spellTile = tile;
+  }
+  const hint = row.objective.lastElementChild.firstElementChild;
+  const label = tile?.querySelector('kbd:not([hidden])')?.textContent;
+  const binding = label && label !== '—' ? label : '';
+  if (hint.textContent !== binding) hint.textContent = binding;
+  if (hint.hidden === !!binding) hint.hidden = !binding;
 }
 
 // Aiming borrows the hint line. Alarm and call instructions take priority.
@@ -241,12 +258,21 @@ export function setBannerAim(ui, text = '') {
   const row = ui.banners;
   if (!row) return;
   row.aim = text;
-  if (row.join) {
-    const show = row.invite != null && row.canAim && !text;
-    if (row.join.hidden === show) row.join.hidden = !show;
-    if (row.advise.hidden !== show) row.advise.hidden = show;
-  }
   const line = row.canAim && text || row.note || '';
+  const invite = row.invite != null && row.canAim && !text;
+  if (row.join && row.join.hidden === invite) row.join.hidden = !invite;
+  if (row.objective) {
+    const show = !!row.step && !line;
+    if (row.objective.hidden === show) row.objective.hidden = !show;
+    markSpell(ui, row, show && !invite && row.step.spell);
+    const target = show ? row.step.target : null;
+    if (row.highlight !== target) {
+      row.highlight = target;
+      for (const button of row.buttons) button.classList.toggle('suggested', Number(button.dataset.post) === target);
+    }
+  }
+  const hide = invite || !line;
+  if (row.advise.hidden !== hide) row.advise.hidden = hide;
   if (row.advise.textContent !== line) row.advise.textContent = line;
 }
 
@@ -272,13 +298,17 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
   const team = seat >> 1, hero = game.heroes[seat], ping = pings?.[team];
   const marked = calledPost(game, seat);
   const canOrder = controlling && active && !game.over;
-  const danger = controlling && ui.conquestAlarm?.game === game && ui.conquestAlarm.until > game.time;
+  const guide = ui.guide?.game === game && seat === 0 && controlling ? ui.guide : null;
+  const alarm = controlling && ui.conquestAlarm?.game === game && ui.conquestAlarm.until > game.time;
+  // A routine tower hit should not send a new player running home from a capture.
+  // Keep the warning inline. Only an actual Keep hit redirects the guided march.
+  const danger = alarm && (!guide || game.time - game.hqFor(seat)?.hitT < 4);
   const combat = updateCombat(ui, game, seat, controlling, canOrder);
   if (!canOrder) cancel();
   call.hidden = !controlling;
   available(canOrder);
   const plan = controlling && hero.dead && ui.banners.returnPlan?.hero === hero ? ui.banners.returnPlan : null;
-  const destination = plan && (plan.id === -2 ? 'Siege' : sites[plan.id].name);
+  const destination = plan && (plan.id === -2 ? 'Siege' : plan.id === -1 ? 'Defend' : sites[plan.id].name);
   ui.banners.outposts?.update(game, seat, controlling, canOrder);
   ui.banners.recap?.(hero, canOrder && !calling());
   ui.banners.allyCard?.(game, seat, controlling, canOrder);
@@ -318,13 +348,14 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
       b.classList.toggle('ordered', controlling && hero.orderX === site.x && hero.orderZ === site.z);
     } else {
       const hp = pct(game.hqFor(2 * side));
-      status = hp + '%';
+      const underFire = alarm && ours && !danger;
+      status = underFire ? 'Under fire' : hp + '%';
       frac = hp / 100;
       const label = controlling ? (ours ? (danger ? 'Defend!' : 'Defend') : 'Siege') : SIDE_NAMES[side];
-      b.classList.toggle('alarm', !!danger && ours);
+      b.classList.toggle('alarm', !!alarm && ours);
       const title = b.querySelector('b');
       if (title.textContent !== label) title.textContent = label;
-      action = !controlling ? label + ' Keep' : ours ? 'Return to your Keep' : 'Attack their Keep. Go with your waves to survive the towers.';
+      action = underFire ? ui.conquestAlarm.text : !controlling ? label + ' Keep' : ours ? 'Return to your Keep' : 'Attack their Keep. Go with your waves to survive the towers.';
     }
     const planned = plan?.id === id;
     b.classList.toggle('planned', planned);
@@ -361,19 +392,31 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
   const spring = near < 6 && atSpring(game, hero, seat, nearest);
   const buildHere = near < 6 && nearest.owner === team && securePost(nearest)
     && !nearest.outpost && !ownOutpost(game,seat);
-  const guide = ui.guide?.game === game && !ui.guide.waiting && openingTip(game);
+  const step = guide && canOrder && !guide.waiting ? guide.next(plan, danger && ui.conquestAlarm.text) : null;
+  if (guide) guide.target = guide.waiting ? 2 : step?.target ?? null;
+  ui.banners.step = step;
+  const ownCall = step && marked && ping.player === seat && (marked.id === step.response
+    || (marked.id === step.target && (marked.id === -2 || marked.guards && hero.orderKind === 'attack')));
+  if (step) {
+    const { firstElementChild:title, lastElementChild:line } = ui.banners.objective;
+    const detail = line.lastElementChild;
+    if (title.textContent !== step.title) title.textContent = step.title;
+    if (detail.textContent !== step.detail) detail.textContent = step.detail;
+  }
   const note = calling() ? 'Choose Defend, Siege or a post. Repeat an ally’s call to agree.'
     : !controlling ? 'A post sends troops every ' + WAVE_SECONDS + 's. The last Keep standing wins.'
     : !canOrder ? 'Destroy the enemy Keep to win.'
+    : danger && guide ? ''
     : danger ? ui.conquestAlarm.text + (hero.dead ? ' Return in ' + Math.ceil(hero.reviveT) + 's.' : '')
     : combat ? combat
     : rally ? 'Rally camp troops · Choose ground, a post or a Keep. Press Rally again to cancel.'
     : attack && !hero.dead ? 'Attack-move · Choose ground, a foe or the minimap. Esc cancels.'
     : hero.spells?.approach && !hero.dead ? 'Moving to cast ' + heroAbility(hero.def,hero.spells.approach.slot).name + ' · Esc cancels.'
-    : plan ? 'Return in ' + Math.ceil(hero.reviveT) + 's · ' + destination + ' selected. Choose again to cancel.'
-    : marked && ping.ack && ping.until - game.time > 8 ? 'Agreed · ' + request
+    : plan && !guide ? 'Return in ' + Math.ceil(hero.reviveT) + 's · ' + destination + ' selected. Choose again to cancel.'
+    : marked && ping.ack && !ownCall && ping.until - game.time > 8 ? 'Agreed · ' + request
     : marked && !ping.ack && ping.player !== seat ? 'Ally call · ' + request
-    : marked && ping.until - game.time > 9 ? 'Called ally · ' + request
+    : marked && !ownCall && ping.until - game.time > 9 ? 'Called ally · ' + request
+    : guide ? ''
     : hero.dead ? 'Return in ' + Math.ceil(hero.reviveT) + 's · '
       + (detour ? 'Call your ally to South Ford or choose a post to march there.' : 'Choose a post to march there on return.')
     : ui.practiceHint ? ui.practiceHint
@@ -388,32 +431,34 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
     : hero.hp <= hero.maxHp * .25 ? 'Low health · Choose Defend to recover at the Keep.'
     : near < 6 && nearest.contested ? 'Clear rival heroes from the circle to capture.'
     : near < 6 && nearest.guards ? 'Defeat the guards to unlock the banner.'
-    : near < 6 && nearest.owner !== team ? 'Stay inside the ring for five seconds.'
-    : guide ? guide
+    : near < 6 && nearest.claimant != null && nearest.claimant !== team ? 'Enter the ring to stop the enemy capture.'
+    : near < 6 && nearest.claimant === team ? 'Hold ' + nearest.name + ' for ' + Math.ceil(CAPTURE_SECONDS - nearest.progress) + 's to earn troops.'
+    : near < 6 && nearest.owner !== team ? 'Enter the ring and hold it for ' + CAPTURE_SECONDS + 's to earn troops.'
     : buildHere ? 'Open Outposts to build a Ranger camp or Spring here.'
     : banners === 3 ? 'Lead your waves to the enemy Keep. Siege sends you in.'
     : banners === 2 ? 'Choose Siege to push with your waves, or take the last post.'
     : !resting && hero.spells?.mana < hero.def?.mana * .1 ? 'Low mana · Return to your Keep to recharge faster.'
     : detour && !hero.orderKind && atHomeKeep(game,hero,seat) ? 'Try South Ford for your first wave.'
-    : hero.orderKind && !banners && game.time < 24 ? 'Clear the guards. Hold the circle for five seconds.'
-    : !banners && game.time < 24 && south.owner == null && south.claimant == null && !south.contested
-      ? 'Choose South Ford for a quick first capture. Call your ally to join you.'
-    : !banners && game.time < 24 ? 'Choose a post. Hold the ring to raise a wave of troops.'
-    : 'Each banner sends troops every ' + WAVE_SECONDS + 's. Break the enemy Keep.';
+    : hero.orderKind && !banners ? 'Clear the guards. Hold the ring for 5 seconds to earn troops.'
+    : !banners && south.owner == null && south.claimant == null && !south.contested
+      ? 'Select South Ford above. Your hero moves and attacks on the way.'
+    : !banners ? 'Select a post. Hold its ring for 5 seconds to earn troops.'
+    : 'Take a second post for more troops. Destroy the enemy Keep to win.';
   // Offer help on the first march to a guarded post. Read only public
   // objectives and the player's own order. Aim, rally, drills, existing
   // pings, and calls from a teammate always take precedence.
   const ally = game.heroes[seat ^ 1];
-  const march = game.time < 12 && canOrder && !combat && !marked && !rally && !attack && !ui.practiceHint
+  const march = game.time < 12 && (!guide || near > 12) && canOrder && !combat && !marked && !rally && !attack && !ui.practiceHint
     && !ally?.dead && ally?.def && hero.orderKind === 'attack' && hero.orderId == null
     && hero.hp > hero.maxHp * .25 && sites.find(s => s.guards && s.owner == null
       && s.x === hero.orderX && s.z === hero.orderZ);
-  ui.banners.invite = march ? march.id : null;
-  if (march) {
+  const invite = march ? march.id : !note ? step?.invite ?? null : null;
+  ui.banners.invite = invite;
+  if (invite != null) {
     const join = ui.banners.join;
-    const text = 'Call ' + bannerName(ally.def).split(' ')[0] + ' to ' + march.name;
+    const text = 'Call ' + bannerName(ally.def).split(' ')[0] + ' to ' + (invite === -2 ? 'Siege' : march.name);
     if (join.textContent !== text) join.textContent = text;
-    if (join.dataset.site !== String(march.id)) join.dataset.site = String(march.id);
+    if (join.dataset.site !== String(invite)) join.dataset.site = String(invite);
   }
   ui.banners.note = note;
   ui.banners.canAim = canOrder && !hero.dead && !danger && !calling();

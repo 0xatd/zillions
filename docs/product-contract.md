@@ -1,7 +1,7 @@
 
 # Standalone game update · 2026-12-12
 
-The title now opens on Briarford. Play Conquest starts a fantasy two-on-two
+The title opens on Briarford. Play solo starts a fantasy two-on-two
 match against computer opponents. Invite friends and Join a game use the
 same roster and field. Iron Rain preserves the longer sci-fi siege. Custom
 Games groups the other scenarios into suggested routes. Daily Siege is a
@@ -23,11 +23,13 @@ Only fresh solo Trials use chamber waves without background hive streams.
 
 ### Briarford field rules
 
-Guided match lets a solo player read the field before the first tick. They
-can march to South Ford with the selected ally or choose their own route.
-The first two minutes use short tips for construction and the next push.
-The battle uses Casual rules and counts in local history. Play Conquest
-and invite setup keep the selected difficulty.
+Start guided match is the default title action. The clock waits for the
+player to march with their ally or choose their own route. The guide pairs
+one live objective with its destination button and a field marker. Full
+controls reveals the complete deck. A guided start uses Casual rules and
+counts in local history. Play solo and invite setup keep the selected
+difficulty. Solo players can switch guidance on or off from Menu without
+restarting or changing difficulty. Guidance never issues an order by itself.
 
 In Conquest a repeat attack on the same unit preserves the windup.
 A move can cancel a windup. A released shot keeps travelling. A dodge
@@ -490,7 +492,7 @@ implemented. A persistent shared world is out of scope.
 ## Production UX Rules
 
 - Production opens on the standalone title. Accounts remain available.
-- Play Conquest and Custom Games require no world character. Overworld
+- Play solo and Custom Games require no world character. Overworld
   remains disabled. See the standalone update at the top of this document.
 - Character Select shows a large character preview and a roster, plus Create
   Character. Picking a card sets the active character. The selected identity is shown where relevant. An account owns multiple characters. A character joins or

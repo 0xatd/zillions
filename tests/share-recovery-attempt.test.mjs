@@ -288,9 +288,11 @@ test('an expired asset fetch cannot mount its old map or dismiss a newer load', 
   const startGame = new Function('isCompatibleSnapshot', 'levelById', 'inboxForMatchStart',
     'return ({' + src.slice(start, end) + '}).startGame')(() => true, () => ({}), () => new Map());
   const loading = [];
+  const guideChanges = [];
   let finish;
   const app = {
     _resyncBuffer: new Map(),
+    _setMatchGuide: enabled => guideChanges.push(enabled),
     _isCustomBattle: () => true,
     _cancelAim() {},
     _finishMissionIntro() {},
@@ -307,6 +309,7 @@ test('an expired asset fetch cannot mount its old map or dismiss a newer load', 
   await old;
   assert.equal(app._preparingBattlefield, true);
   assert.equal(loading.at(-1), true);
+  assert.deepEqual(guideChanges, [false], 'guest recovery clears the solo guide before loading');
   assert.equal(app.game, undefined);
 });
 

@@ -100,8 +100,8 @@ export function openConfirm(host, { title, copy, confirm, cancel, danger = false
 export function menuFocus(list, direction, gamepad = false) {
   if (!list) return;
   const selector = list.matches('.title-screen')
-    ? '.title-siege button:enabled:not([hidden]):not([hidden] *), .menu-list button:enabled'
-      + (gamepad ? ', .title-picks select:enabled' : '')
+    ? '.title-siege button:enabled:not([hidden]):not([hidden] *), .title-tools button:enabled:not([hidden])'
+      + (gamepad ? ', .title-siege select:enabled' : '')
     : 'button:not(:disabled):not(.soon)';
   const items = [...list.querySelectorAll(selector)];
   if (!items.length) return;

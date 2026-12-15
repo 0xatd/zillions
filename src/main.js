@@ -16,6 +16,7 @@ import { noteCombat } from './mastery-hud.js';
 import { clearFieldMagic, seekFieldMagic, consumeFieldEvent, syncFieldMagic } from './field-magic.js';
 import { syncFieldZones, clearFieldZones } from './field-zones.js';
 import { guidedStart } from './guided-start.js';
+import { updateFieldWaypoint } from './field-waypoint.js';
 import { preparePractice, mountPractice, startsPractice } from './hero-practice.js';
 import { HeroRoute } from './hero-route.js';
 import { markRoute } from './route-markers.js';
@@ -663,6 +664,12 @@ class App {
       onQuit: () => this._quitToMenu(),
       onPause: () => this.togglePauseMenu(),
       onResume: () => this.closePauseMenu(),
+      canToggleGuide: () => this._canToggleGuide(),
+      onToggleGuide: () => {
+        if (!this.ui.pauseOpen || !this._canToggleGuide()) return;
+        this._setMatchGuide(!this.ui.guide, false);
+        this.closePauseMenu();
+      },
       onContinue: () => this.continueGame(),
       onCampaignMap: () => this._openOverworld(),
       onWorldVisibility: visible => visible ? this._showStrategicWorld() : this.strategicMap?.hide(),
@@ -1552,11 +1559,26 @@ class App {
 
   // ---------------- game start ----------------
 
+  _canToggleGuide() {
+    const game = this.game;
+    return !!(game?.conquest && !game.over && this._customBattle && !this._practice
+      && !this.netMode && !this.mpRole && !this.onlineMode && !this._shareLobby && !this.lobby?.game
+      && !this.replay && !this._seedRun && !this._startLock && this.myPlayer === 0);
+  }
+
+  _setMatchGuide(enabled, opening = true) {
+    this.ui.guide?.dismiss();
+    this.ui.guide = enabled ? guidedStart(this, opening) : null;
+    this.ui._upgradePanelKey = null;
+    if (this.ui.conquestDeck) this.ui.conquestDeck.learning = null;
+    this.ui.root.classList.toggle('learning-conquest', enabled);
+    this._hudInsetsCache = null;
+  }
+
   async startGame(difficulty, heroKey, mp = null, snap = null, localLineup = null, practice = false) {
     this._practice?.dispose();
     this._practice = null;
-    this.ui.guide?.dismiss();
-    this.ui.guide = null;
+    this._setMatchGuide(false);
     // A delayed asset request can settle after the guest has already
     // started a newer recovery. Only the owner of the window buffer may
     // mount the battlefield or clear that attempt's loading indicator.
@@ -3120,6 +3142,7 @@ class App {
       const hero = lineup?.[0].k || this.ui.selectedHero;
       const mode = game.mode;
       const level = game.levelId;
+      const guided = this.ui.guide?.game === game && this.ui.guide.opening;
       const session = this._soloSession;
       if (session) discardSolo(session);
       const seedRun = this._seedRun;
@@ -3131,6 +3154,7 @@ class App {
       }
       this.ui.selectedMode = mode;
       this.ui.selectedLevel = level;
+      if (guided) return this.playArcadeMap({ level, mode, localLineup:lineup, guided:true });
       this.startGame(diff, hero, null, null, lineup);
       return;
     }
@@ -3231,8 +3255,7 @@ class App {
   }
 
   _leaveSoloMatch(destination = 'characters') {
-    this.ui.guide?.dismiss();
-    this.ui.guide = null;
+    this._setMatchGuide(false);
     this._practice?.dispose();
     this._practice = null;
     this._soloSession = null;
@@ -7592,14 +7615,15 @@ class App {
     const lineup = rotateRivals ? nextRivals(game)
       : game.level?.conquest || isBotSiege(game) ? structuredClone(game.heroSetups) : null;
     if (rotateRivals && !lineup) return;
+    const guided = !rotateRivals && this.ui.guide?.game === game && this.ui.guide.opening;
     this._leaveSoloMatch('custom');
     this.ui.preselectHero(game.heroKeys[0]);
     this.ui.selectedCulture = game.culture;
     const nextDiff = lineup ? game.diffKey : difficulty || game.diffKey;
-    if (this.ui.selectedDiff !== nextDiff) this.ui._chooseDifficulty(nextDiff);
+    if (!guided && this.ui.selectedDiff !== nextDiff) this.ui._chooseDifficulty(nextDiff);
     this.ui._showScreen('custom');
     this._renderCustomBrowser();
-    return this.playArcadeMap({ level: game.levelId, mode: game.mode, localLineup: lineup });
+    return this.playArcadeMap({ level: game.levelId, mode: game.mode, localLineup: lineup, guided });
   }
 
   _returnToBriarford() {
@@ -7667,7 +7691,7 @@ class App {
     if (!guided) return launch;
     return launch.then(() => {
       if (this.game?.conquest && !this.game.steps && !this.netMode && !this.replay) {
-        this.ui.guide = guidedStart(this);
+        this._setMatchGuide(true);
       }
     });
   }
@@ -11025,7 +11049,8 @@ class App {
     if (units.length > 1) this.ui.showBattleSelection(`${units.length} units`, this._summarizeSelected(units, unit => unit.def.name));
     else if (game.conquest && units[0]?.hero) {
       const key = units[0].key;
-      this.ui.showBattleSelection(heroStories[key]?.group, battleRole(key).role);
+      const group = heroStories[key]?.group;
+      this.ui.showBattleSelection(group, this.ui.guide && innerWidth <= 420 ? '' : battleRole(key).role);
     }
     else this.ui.showBattleSelection(units[0]?.def.name || '', units[0]?.hero ? 'Hero' : units.length ? 'Troop' : '');
   }
@@ -12437,9 +12462,12 @@ class App {
     // can wrap, disappear or become a call button without a resize.
     const row = this.game?.conquest && this.ui.banners;
     const notice = row && (row.join.hidden ? row.advise : row.join);
+    const objective = row?.objective && !row.objective.hidden ? row.objective : null;
+    const controls = this.ui.guide && this.ui.root.querySelector('#hud-detail-toggle')?.getAttribute('aria-expanded');
     const large = this.ui.root.classList.contains('largeText');
     const size = `${window.innerWidth}x${window.innerHeight}|${barsUp ? 'bar' : 'nobar'}|${!!this.game?.conquest}|${pickerState}`
-      + (row ? '|' + large + '|' + this.ui.overlayHidden() + '|' + notice.id + '|' + notice.textContent : '');
+      + (row ? '|' + large + '|' + this.ui.overlayHidden() + '|' + notice.id + '|' + notice.textContent : '')
+      + (this.ui.guide ? '|guide|' + controls + '|' + objective?.textContent : '');
     if (this._hudInsetsCache?.size === size) return this._hudInsetsCache.inset;
     const height = window.innerHeight;
     const box = (id) => this.ui.root.querySelector(id)?.getBoundingClientRect();
@@ -12459,7 +12487,9 @@ class App {
       upgrade?.height ? height - upgrade.top : 0);
     const inset = { top, left: 72, right: 72, bottom: bottom + 24 };
     const labels = this.game?.conquest
-      ? [...bounds, box('#banners > div'), notice?.getBoundingClientRect(), box('#hero-practice')].filter(r => r?.height > 0) : bounds;
+      ? [...bounds, box('#command-deck'), box('#banners > div'), box('#ally-card'), box('#social-entry'),
+          notice?.getBoundingClientRect(), objective?.getBoundingClientRect(), box('#hero-practice')]
+        .filter(r => r?.height > 0) : bounds;
     this._hudInsetsCache = { size, inset, bounds, labels, large, upgrade: upgrade?.height ? upgrade : null };
     return inset;
   }
@@ -14635,6 +14665,7 @@ class App {
       }
     }
 
+    updateFieldWaypoint(this);
     this._updateParticles(motionDt);
     this._updateCorpses(motionDt);
     this._updatePayCoins(motionDt);

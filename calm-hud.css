@@ -1,0 +1,179 @@
+/* Guided Conquest starts with the decision in front of the player.
+   Full controls restores the regular deck without interrupting the game. */
+#topbar :is(#hud-posts, #hud-detail-toggle) { display:none }
+/* Waiting for a first order is distinct from pausing a running game.
+   Keep Play reachable above the veil without exposing the battlefield. */
+#ui.conquest-match.learning-conquest:has(#guided-start) #b-pause:not(.active) { display:none }
+#ui.conquest-match:has(#pause-veil:not(.hidden)) #topbar { z-index:31 }
+@media(max-width:760px) and (min-height:501px) {
+  /* Keep the map clear of the guidance beneath the destination buttons. */
+  #ui.conquest-match.learning-conquest #command-deck.armored-console #minimap-wrap,
+  #ui.conquest-match.learning-conquest:has(#overlay.hidden) #social-entry { top:164px }
+  #ui.conquest-match.learning-conquest.largeText #command-deck.armored-console #minimap-wrap,
+  #ui.conquest-match.learning-conquest.largeText:has(#overlay.hidden) #social-entry { top:184px }
+}
+#ui.conquest-match.learning-conquest #topbar:has(#hud-detail-toggle) {
+  flex-wrap:nowrap;
+  & .tbtn {
+    transform:none;
+    min-height:26px;
+    padding:2px 8px;
+    font-size:12px;
+    white-space:nowrap;
+  }
+  & #hud-detail-toggle {
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    background:#193a3f;
+    color:#ffe4ac;
+    border:1px solid #a58c5a;
+  }
+  & #hud-detail-toggle::after {
+    content:"";
+    width:6px;
+    height:6px;
+    border:solid currentColor;
+    border-width:0 1.5px 1.5px 0;
+    transform:translateY(-2px) rotate(45deg);
+  }
+  & #hud-detail-toggle[aria-expanded=true]::after { transform:translateY(2px) rotate(225deg) }
+  & #hud-detail-toggle:is(:hover,:focus-visible) { background:#255559; outline:2px solid #ffda90 }
+  @media(max-width:980px) {
+    gap:3px;
+    padding-inline:5px;
+    & .tbtn { padding-inline:5px; font-size:11px }
+    & .tlabel, & .sep { display:none }
+  }
+  @media(max-width:540px) {
+    & #r-gold small, & #speed-readout { display:none }
+  }
+}
+#ui.conquest-match.learning-conquest:has(#hud-detail-toggle[aria-expanded=false]) {
+  & #topbar {
+    & #hud-posts {
+      display:flex;
+      align-items:center;
+      gap:7px;
+      margin-inline:4px;
+      color:#ffda90;
+      font:600 15px/1 "Rajdhani",sans-serif;
+      font-variant-numeric:tabular-nums;
+      white-space:nowrap;
+    }
+    & #hud-posts::before {
+      content:"";
+      width:11px;
+      height:14px;
+      background:currentColor;
+      clip-path:polygon(0 0,100% 0,100% 100%,50% 74%,0 100%);
+    }
+    /* Post rewards are team totals. The personal army count lives with
+       the orders in Full controls so the two numbers don't compete. */
+    & :is(#r-gold, #r-army, .speed, .tlabel, #b-mute, #b-quality, #locate-keep) { display:none }
+    &:has(.speed[data-s="2"].active) #b-pause::after { content:" · 2×" }
+    @media(max-width:420px) {
+      & #hud-posts { font-size:13px; margin:0 }
+    }
+  }
+  & #command-deck.armored-console {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr);
+    & #actionbar { border-right:0 }
+    & #herostats { display:none!important }
+    & :is(.field-score, #command-orders) { display:none }
+    /* The third track still belongs to the spells while inspecting a rival. */
+    & #actionbar .actionmain { grid-template-columns:minmax(0,1fr) 0 minmax(0,1.18fr) }
+    @media(min-width:761px) {
+      width:min(776px,calc(100vw - 154px));
+      margin-inline:auto;
+      & #hud-vitals { display:flex; justify-content:space-between }
+      @media(max-width:1099px) {
+        margin-left:max(140px,calc((100vw - 776px)/2));
+      }
+      @media(min-height:501px) {
+        & #battle-selection-summary { font-size:14px }
+        & :is(#hero-roll,#camera-lock) { min-width:84px; height:26px; font-size:12px; justify-content:center }
+        & #heroplate { grid-template-columns:min(84px,9vw) minmax(0,1fr); gap:12px }
+        & #a-face { width:100%; max-height:110px; align-self:center }
+        & #heroplate:has(#selection-card.hidden) .hpinfo {
+          display:grid;
+          grid-template-columns:minmax(0,1fr) minmax(88px,max-content);
+          grid-template-rows:32px 18px 18px 3px;
+          gap:6px 8px;
+          align-items:center;
+          align-content:center;
+        }
+        & #a-name { font-size:20px; line-height:22px; color:#fff3dc }
+        & #a-lvl { font-size:14px; line-height:18px; margin:0; text-align:right }
+        & #a-lvl::after { content:none }
+        & #heroplate .hpbar.herohp { height:14px }
+        & #hud-vitals { grid-area:2/2/4/3; flex-direction:column; align-items:end; font-size:14px; line-height:18px }
+        & .hud-resource { height:10px }
+        & #heroplate .heroxp { grid-column:1/-1; margin:0 }
+      }
+    }
+    @media(max-width:760px) and (min-height:501px) {
+      & #actionbar .actionmain { grid-template-columns:minmax(0,1fr) }
+    }
+  }
+}
+
+/* A single valid upgrade can be taken directly. The picker and its
+   familiar shortcuts remain available beside that action. */
+#ui.conquest-match.learning-conquest #command-deck.armored-console #upgradepanel:not(.hidden):has(.uprow.hidden) {
+  width:max-content;
+  max-width:100%;
+  margin-inline:auto;
+  padding:4px;
+  border-color:#b3915d;
+  border-radius:6px;
+  background:#10212bf5;
+  & .uphead, & .direct-upgrade {
+    margin:0;
+    width:auto;
+    min-height:40px;
+    padding:4px 12px;
+    cursor:pointer;
+    border-radius:3px;
+    border:1px solid #587780;
+    background:#16333a;
+    font:700 15px/1.12 Rajdhani,sans-serif;
+    color:#fff2d3;
+  }
+  & .direct-upgrade {
+    background:linear-gradient(#ffe4a7,#d5aa62);
+    color:#241906;
+    border-color:#fff0bf;
+  }
+  & .direct-upgrade small { display:block; font-size:14px; font-weight:600 }
+  & button:is(:hover,:focus-visible) { outline:2px solid #fff9d6; outline-offset:1px }
+  &:has(.direct-upgrade) {
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr) auto;
+    gap:5px;
+  }
+  @media(max-width:760px) {
+    & .uphead, & .direct-upgrade { padding-inline:7px; font-size:14px }
+    & .direct-upgrade small { font-size:13px }
+    & .upkeys { display:none }
+  }
+  @media(max-width:760px) and (max-height:500px) {
+    left:78px;
+    max-width:calc(100vw - 95px);
+  }
+}
+
+@media(max-width:760px) and (max-height:500px) {
+  /* Keep the expanded picker above the single row of touch spells. */
+  #ui.conquest-match.learning-conquest #command-deck.armored-console:has(#stancebar:not(.hidden)) #upgradepanel:not(.hidden):has(.uprow:not(.hidden)) {
+    position:fixed;
+    left:8px;
+    bottom:94px;
+    width:calc(100vw - 16px);
+    max-height:calc(100dvh - 215px);
+    & .uphead { min-height:34px }
+    & .upbtn { min-height:58px }
+  }
+}

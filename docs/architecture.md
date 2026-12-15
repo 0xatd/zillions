@@ -608,10 +608,15 @@ Long Siege. `src/title-siege.js` owns the launcher and parses invites locally.
   `src/mastery-drills.js` stages a partner or rival in optional practice
   and grades only confirmed gains. Practice never issues a ticket, persists
   results or joins a room.
-  The title's Guided match uses the regular Casual solo rules and records.
+  Start guided match uses regular Casual solo rules and records.
   `src/guided-start.js` waits locally for an opening command. The paired
   march uses the normal post and ally call callbacks at frame zero.
-  Run `node scripts/conquest-guide-browser.mjs` for both entry paths.
+  `src/conquest-hud.js` pairs the instruction with its destination.
+  `src/field-waypoint.js` uses public coordinates and already visible hero
+  labels to place the marker. Guidance enabled from the solo pause menu
+  skips the opening card. Guide state lives outside saves and replay inputs.
+  The entry, orders and HUD checks are `scripts/briarford-entry-browser.mjs`,
+  `scripts/conquest-guide-browser.mjs` and `scripts/conquest-calm-browser.mjs`.
 - `src/briarford.js` orders peers by
   room seat before start. `src/conquest.js` owns the fixed pairs, home camps,
   neutral guards, team capture clocks, reinforcements and ally calls.

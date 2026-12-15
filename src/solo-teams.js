@@ -45,6 +45,15 @@ export function soloLineup(hero, difficulty, custom, practice = false) {
   return picks ? lineup.map((seat,i) => ({ ...seat, k:picks[i] })) : lineup;
 }
 
+// A first match teaches visible attacks and post control before asking
+// the player to follow a stealth hero. Explicit team picks always win.
+export function guidedLineup(hero, custom) {
+  return soloLineup(hero, 'casual', custom || [
+    hero, hero === 'turtle' ? 'scott' : 'turtle',
+    hero === 'sven' ? 'axe' : 'sven', hero === 'draco' ? 'axe' : 'draco',
+  ]);
+}
+
 const labels = ['You','Ally','Rival 1','Rival 2'];
 const titleKey = 'briarford.solo-teams.v1';
 function markup() {
@@ -100,14 +109,8 @@ export function bindSoloTeams(ui, roster, select) {
   const current = () => lineup(select.value,difficulty.value).map(seat => seat.k);
   function sync(k,classic) {
     row.hidden = !!classic;
-    const mini = opener.querySelector('.team-mini');
-    mini.replaceChildren();
     if (classic || !k) return;
     const [,ally,a,b] = current();
-    thumb(mini,ally);
-    mini.append('vs');
-    thumb(mini,a);
-    thumb(mini,b);
     opener.setAttribute('aria-label','Solo teams. Ally ' + names[ally] + '. Rivals ' + names[a] + ' and ' + names[b]);
     opener.title = names[ally] + ' against ' + names[a] + ' and ' + names[b] + ' · Change teams';
   }
@@ -206,5 +209,5 @@ export function bindSoloTeams(ui, roster, select) {
     select.value = draft[0];
     select.dispatchEvent(new Event('change', { bubbles:true }));
   };
-  return { sync, lineup };
+  return { sync, lineup, guided: hero => guidedLineup(hero, saved) };
 }

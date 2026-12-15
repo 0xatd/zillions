@@ -71,7 +71,7 @@ export function navigateMenuPad(root, action) {
   const dialog = root.querySelector('dialog[open] dialog[open]') || root.querySelector('dialog[open]');
   if (root.querySelector('#deployment-screen:not(.hidden), #room-confirm:not(.hidden), #overlay.hidden')) return true;
   const panel = dialog || root.querySelector('#screen-account:not(.hidden) #account-card:not(.hidden), #screen-daily:not(.hidden), #screen-custom:not(.hidden), #screen-results:not(.hidden)');
-  if (!panel) return cycleChoice(root.querySelector('#screen-account:not(.hidden) .title-picks select.is-focus'), action);
+  if (!panel) return cycleChoice(root.querySelector('#screen-account:not(.hidden) .title-siege select.is-focus'), action);
   const spec = panels[panel.id];
   if (!spec) return true;
   const items = controls(panel);

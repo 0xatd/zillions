@@ -112,7 +112,7 @@ function hallMarkup() {
   </footer>`;
 }
 
-function portrait(hero, choose, labeled) {
+function portrait(hero, choose) {
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.hero = hero.key;
@@ -122,7 +122,7 @@ function portrait(hero, choose, labeled) {
   image.className = 'hero-medallion';
   paintCaptain(image, hero.key);
   button.append(image);
-  if (labeled) button.append(hero.name.split(' ')[0]);
+  button.append(hero.name.split(' ')[0]);
   button.onclick = () => choose(hero.key);
   return button;
 }
@@ -137,7 +137,6 @@ export function bindHeroHall(ui, roster, choose, practice) {
   const q = selector => ui.root.querySelector(selector);
   const heroes = new Map(roster.map(([key, hero]) => [key, bannerHero(hero)]));
   const order = Object.keys(stories).filter(key => heroes.has(key));
-  const portraits = q('#a-portraits');
   const dialog = document.createElement('dialog');
   dialog.id = 'hero-hall';
   dialog.setAttribute('aria-labelledby', 'hall-heading');
@@ -160,8 +159,7 @@ export function bindHeroHall(ui, roster, choose, practice) {
   filter.add(new Option('All heroes (' + order.length + ')', ''));
   for (const role of roles) filter.add(new Option(role, role));
   for (const key of order) {
-    portraits.append(portrait(heroes.get(key), choose, false));
-    list.append(portrait(heroes.get(key), inspect, true));
+    list.append(portrait(heroes.get(key), inspect));
   }
   function updateFilter() {
     for (const b of list.children) {
@@ -326,11 +324,5 @@ export function bindHeroHall(ui, roster, choose, practice) {
     ui.closeHeroHall();
     if (room) q('#herorow .herocard[data-key="' + current + '"]')?.click();
     else choose(current);
-  };
-  return {
-    sync(key, classic) {
-      q('#a-company').hidden = classic;
-      mark(portraits, 'hero', key);
-    },
   };
 }

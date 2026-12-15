@@ -140,11 +140,20 @@ async function exercise(method) {
       await page.evaluate(selector=>document.querySelector(selector).click(),opener);
       await page.waitForSelector(dialog+'[open]');
       await page.keyboard.press('u');
-      await pad(2,3,15,0);
+      await pad(2,3,15);
       assert.equal(await head.getAttribute('aria-expanded'),'false');
       assert.equal(await page.locator('#ask-ally').getAttribute('aria-pressed'),'false');
       assert.ok(await page.locator(dialog+'[open]').isVisible());
-      await page.click(dialog+' header button');
+      // A confirms the focused dialog button. Scores has only Close and
+      // War orders may have a purchase selected after moving right.
+      if (dialog === '#field-scoreboard') {
+        assert.ok(await page.locator(dialog+' header button:focus').isVisible());
+        await pad(0);
+      } else {
+        await pad(1);
+      }
+      assert.ok(await page.locator(dialog).isHidden());
+      assert.deepEqual(await orders(),[0,2,1], 'dialog controls never issue a post order');
     }
     await page.mouse.click(590,340);
     await page.waitForFunction(()=>document.pointerLockElement===__app.canvas);
