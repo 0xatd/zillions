@@ -189,6 +189,56 @@ try {
     await activate('[data-option="exit"]');
     await activate('[data-option="confirm"]');
     assert.equal(await p.locator('.rc-hud').count(),0);
+    if (!touch) {
+      const sound=await p.evaluate(async()=>{
+        // Observe Web Audio scheduling in an isolated test profile. No
+        // synthetic browser clock or real four-minute wait is required.
+        const {battleAudio,doorKnock}=await import('./src/crown/command-audio.js');
+        const events=[], proto=AudioBufferSourceNode.prototype;
+        const start=proto.start;
+        proto.start=function(when) {
+          const samples=this.buffer.getChannelData(0);
+          events.push({at:when,peak:Math.max(...samples.map(Math.abs))});
+          return start.call(this,when);
+        };
+        try {
+          localStorage.setItem('zillions_settings',JSON.stringify({sfx:false}));
+          doorKnock();
+          const silent=events.length;
+          localStorage.removeItem('zillions_settings');
+          doorKnock();
+          doorKnock(true);
+          const reply=events.splice(0);
+          const count=(kind,at)=>{
+            const g={mission:{kind,id:kind==='hold'?1:2},room:kind==='hold'?'gate':'cells'};
+            const audio=battleAudio(g,{music:0},[]);
+            audio.start();
+            for (const delta of [-1,0,.05,.3,.65,2]) {
+              g.time=at+delta;
+              if (delta===.3) {
+                audio.pause(true); audio.update(); audio.pause(false);
+              }
+              audio.update();
+            }
+            audio.dispose();
+            return events.splice(0).length;
+          };
+          const siege=count('hold',212),lockup=count('delve',15);
+          const last=battleAudio({mission:{kind:'delve'}},{music:0},[]);
+          last.toggle();
+          doorKnock(true);
+          last.dispose();
+          return {silent,reply,siege,lockup,muted:events.length};
+        } finally {proto.start=start;}
+      });
+      assert.equal(sound.silent,0);
+      assert.equal(sound.muted,0);
+      assert.equal(sound.siege,3);
+      assert.equal(sound.lockup,3);
+      assert.equal(sound.reply.length,4);
+      assert.ok(sound.reply.every(e=>e.peak>.01 && e.peak<1));
+      assert.deepEqual(sound.reply.slice(1).map(e=>Math.round((e.at-sound.reply[1].at)*1000)),[0,300,650]);
+    }
     await p.close();
   }
   assert.deepEqual(failures,[]);

@@ -36,7 +36,7 @@ export function drawMap(canvas,g,scene) {
     pen.strokeStyle = '#253734';
     pen.stroke();
   }
-  for (const b of g.brush) circle(b.x,b.z,b.r,'#275347');
+  for (const b of g.brush) circle(b.x,b.z,b.r,delve?'#306788':'#275347');
   for (const s of g.structures) {
     if (s.hp <= 0 && s.kind !== 'post') continue;
     pen.fillStyle = s.side === 0 ? '#54bfb1' : s.side === 1 ? '#e0694e' : '#cabe93';

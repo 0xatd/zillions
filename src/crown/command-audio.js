@@ -14,12 +14,90 @@ const chords = {
   key:[880,1318,1760], open:[147,220,293,440], heart:[523,659,784],
 };
 
+export function battlePreferences() {
+  try { return JSON.parse(localStorage.getItem('zillions_settings')) || {}; }
+  catch { return {}; }
+}
+const volumeOf = settings => Math.min(1,Math.max(0,Number(settings.volume ?? 1)));
+const rhythm=[0,.30,.65];
+let wood, door, closeDoor;
+
+// A soft knuckle transient, three modes of a wooden panel, and two short
+// reflections from the stone beyond. The same instrument crosses scenes.
+function woodBuffer(context) {
+  if (!wood) {
+    wood=new Float32Array(Math.floor(FIELD_RATE*.46));
+    let seed=412,noise=0;
+    const mode=(t,hz,life)=>Math.sin(2*Math.PI*hz*t)*Math.exp(-t/life);
+    for (let i=0;i<wood.length;i++) {
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      noise=.58*noise+.42*(seed/2147483648-1);
+      const t=i/FIELD_RATE;
+      const strike=.21*noise*Math.exp(-t/.008);
+      const body=.12*mode(t,139,.069)+.16*mode(t,272,.042)+.10*mode(t,499,.015);
+      wood[i]=(strike+body)*(1-Math.exp(-t/.0009))+.15*(wood[i-990]||0)+.065*(wood[i-1993]||0);
+    }
+  }
+  const sample=context.createBuffer(1,wood.length,FIELD_RATE);
+  sample.copyToChannel(wood,0);
+  return sample;
+}
+function knock(context,bus,sample,volume,index,at) {
+  const voice=context.createBufferSource(), mix=context.createGain();
+  voice.buffer=sample;
+  voice.playbackRate.value=[1,.962,1.025][index];
+  mix.gain.value=volume*[1,.87,.94][index];
+  voice.connect(mix).connect(bus);
+  voice.start(at);
+}
+
+// The closing scene runs after the battle context has been disposed. Keep
+// this one alive across the player's taps and the short delayed answer.
+export function doorKnock(reply=false) {
+  const settings=battlePreferences(), volume=volumeOf(settings);
+  if (!volume || (sessionMute ?? (settings.sfx===false))) return;
+  const AC=window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  try {
+    if (!door || door.state==='closed') door=new AC();
+    if (door.state==='suspended') door.resume().catch(()=>{});
+    const sample=woodBuffer(door), now=door.currentTime;
+    const taps=reply?rhythm:[0];
+    taps.forEach((delay,i)=>knock(door,door.destination,sample,volume*(reply ? .56 : .83),i,now+delay));
+    clearTimeout(closeDoor);
+    closeDoor=setTimeout(()=>{
+      door.close().catch(()=>{});
+      door=null;
+    },4500);
+  } catch { /* A blocked audio device must never block the ending. */ }
+}
+
 export function battleAudio(g, settings, spellKeys) {
   const sounds = new Map(), played = new Map();
   const delve = g.mission.kind==='delve';
   let audio, master, score, muted = sessionMute ?? (settings.sfx === false), paused = false, closed = false;
-  const volume = Math.min(1,Math.max(0,Number(settings.volume ?? 1)));
+  const volume = volumeOf(settings);
   const music = volume * Math.min(1,Math.max(0,Number(settings.music ?? .5)));
+  const signalAt = g.mission.id===1 && g.mission.kind==='hold' ? 212 : g.room==='cells' ? 15 : Infinity;
+  let signalIndex=0, panelSample, quiet=false;
+  // Use the simulation clock. A pause between knocks also pauses the signal.
+  function update() {
+    if (paused || muted || closed || !master) return;
+    const t=g.time-signalAt;
+    if (t<-.25) return;
+    if (score && (t<1.55 || quiet)) {
+      quiet=t<1.55;
+      const dip=Math.max(0,Math.min(1,(t+.25)/.25,(1.55-t)/.45));
+      score.volume=music*.34*(1-.72*dip);
+    }
+    if (signalIndex<rhythm.length && t>=rhythm[signalIndex]) {
+      if (t-rhythm[signalIndex]<.24) {
+        panelSample ??= woodBuffer(audio);
+        knock(audio,master,panelSample,delve ? .48 : .82,signalIndex,audio.currentTime);
+      }
+      signalIndex++;
+    }
+  }
   function sync() {
     if (closed) return;
     if (master) master.gain.setTargetAtTime(muted ? 0 : volume * .72, audio.currentTime, .015);
@@ -119,7 +197,7 @@ export function battleAudio(g, settings, spellKeys) {
     else cue(event.type);
   }
   return {
-    start, hear, cue,
+    start, hear, cue, update,
     get muted(){ return muted; },
     toggle(){ sessionMute = muted = !muted; start(); sync(); },
     pause(value){ paused = value; sync(); },

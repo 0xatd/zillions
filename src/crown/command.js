@@ -2,7 +2,7 @@ import { bannerName, paintCaptain } from '../briarford.js';
 import { order, skills, POWERS } from './sim.js';
 import { banner, bar, bindBanner, companionTip, percent, spellBook, write } from './command-banner.js';
 import { emblem, equipment, sigil, spells } from './command-art.js';
-import { battleAudio } from './command-audio.js';
+import { battleAudio, battlePreferences } from './command-audio.js';
 import { battleInput, label, slotLabel } from './command-input.js';
 import { gear, gearTip, market } from './command-shop.js';
 import { drawMap } from './command-map.js';
@@ -48,10 +48,6 @@ function markup(delve) {
   </div>`;
 }
 
-function preferences() {
-  try { return JSON.parse(localStorage.getItem('zillions_settings')) || {}; }
-  catch { return {}; }
-}
 const SUBTITLES = 'zillions_crown_subtitles';
 function showSubtitles() {
   try { return localStorage.getItem(SUBTITLES)!=='off'; }
@@ -67,7 +63,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   const blessings = delve ? POWERS.filter(p=>g.powers.includes(p.key)) : [];
   const books = spellBook(skills(h.key),blessings);
   const touch = matchMedia('(pointer:coarse)').matches;
-  const settings = preferences();
+  const settings = battlePreferences();
   const beats = g.mission.beats || [];
   let subtitles = showSubtitles(), currentLine = null;
   const audio = battleAudio(g,settings,spells[h.key]);
@@ -206,7 +202,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
           ${blessings.length?'<details><summary>Spell upgrades · '+blessings.length+'</summary></details>':''}
           <p>${touch?'Tap':'Right-click'} to move or focus a foe. You attack nearby enemies automatically.</p>
           <p>Pick a spell, then aim on the field. ${touch?'Hold a spell or portrait for details.':'Right-click or press Esc to cancel.'}</p>
-          ${delve?'<p>Walk over loot to collect it. Gold and gear carry between rooms.</p>':
+          ${delve?'<p>Hide in low mist to break sight. Walk over loot to collect it. Gold and gear carry between rooms.</p>':
             '<p>Hide in brush to break sight. Attacking reveals you. <span class="rc-passive"></span></p>'+
             '<p>Defenders return automatically up to your cap of '+g.cap+'. Spend gold at the shop between fights.</p>'}
           <p>Drag to look around. Select your portrait to follow your hero. ${touch?'Pinch':'Scroll'} to zoom.</p>
@@ -463,6 +459,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   function update(game,dt) {
     if (signal.aborted) return;
     input.update(dt);
+    audio.update();
     feedback();
     deck();
     if (beats.length) dialogue();
