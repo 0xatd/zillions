@@ -80,20 +80,22 @@ export function groundMarks(world) {
     n=0;
     for(const u of g.units) {
       if((u.side===1&&u.hidden)||!visible(u.x,u.z))continue;
-      const s=u.kind==='hero'?1.39:u.kind==='wagon'?1.65:Math.max(.83,u.radius*1.71);
+      const s=u.kind==='hero'||u.kind==='companion'?1.39:u.kind==='wagon'?1.65:Math.max(.83,u.radius*1.71);
       add(u,s,s*.87,0x100e1e);
     }
     for(const zone of g.zones) {
       const left=zone.until-g.time;
       if(zone.side===1) {
-        const duration=zone.kind==='boss'?1.65:1.3;
+        const duration=zone.kind==='boss'?1.65:zone.kind==='fire'?1.4:zone.kind==='bell'?1.7:1.3;
         add(zone,zone.r,zone.r,0xff3523,2,Math.max(0,1-left/duration));
-      } else add(zone,zone.r,zone.r,0x55bc3c,3,0,Math.min(1,left*3.5));
+      } else if(zone.kind!=='bloom') {
+        add(zone,zone.r,zone.r,g.powers?.includes('frost')?0x88eaff:0x55bc3c,3,0,Math.min(1,left*3.5));
+      }
     }
     for(const u of g.units) {
       if(!u.hp||(u.side===1&&u.hidden)||!visible(u.x,u.z))continue;
       const hero=u.id===g.hero.id, target=u.id===hover||u.id===g.hero.target;
-      if(hero||target||u.kind==='boss'||u.kind==='champion'||u.wardFor) {
+      if(hero||target||u.kind==='companion'||u.kind==='boss'||u.kind==='champion'||u.wardFor) {
         const r=(u.radius+.21)*1.108;
         add(u,r,r,hero?0xffd372:u.wardFor?0xff9844:u.side?0xff634b:0x75ffda,1);
       }

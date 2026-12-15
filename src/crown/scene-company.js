@@ -128,14 +128,15 @@ function sentinel(unit) {
 
 function protagonist(unit) {
   const actor=(captains[unit.key] || captains.sniper)(false);
-  actor.node.scale.multiplyScalar(1.055);
-  return { ...actor,height:2.65 };
+  const companion=unit.kind==='companion';
+  actor.node.scale.multiplyScalar(companion?1.022:1.055);
+  return { ...actor,height:companion?2.788:2.65 };
 }
 
 function makeActor(u,mission) {
   const leader=u.kind==='champion'||u.kind==='boss';
   const actor=leader ? rival(u,mission) :
-    u.kind==='hero' ? protagonist(u) : u.kind==='wagon' ? wagon(mission) : sentinel(u);
+    u.kind==='hero'||u.kind==='companion' ? protagonist(u) : u.kind==='wagon' ? wagon(mission) : sentinel(u);
   actor.surface=actor.node.children.find(m=>m.material?.name==='captain_cloth');
   actor.scale=actor.node.scale.clone();
   // Test the animated silhouette against masonry *before* drawing any
@@ -240,10 +241,13 @@ export function company(world) {
     }
   }
   function cue(event,g) {
-    const actor=living.get(g.hero.id);
-    if(!actor || event.type!=='cast')return;
+    if(event.type!=='cast'&&event.type!=='ally')return;
+    const ally=event.type==='ally';
+    const actor=living.get(ally?event.source:g.hero.id);
+    if(!actor)return;
     actor.cast=event.t;
-    actor.skill=spellNames[g.hero.key]?.[event.slot]||'';
+    actor.skill=ally ? {turtle:'laststand',danny:'nightthorn',vesper:'wellspring'}[g.companion.key]
+      : spellNames[g.hero.key]?.[event.slot]||'';
   }
   return { living, update, cue };
 }

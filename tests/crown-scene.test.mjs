@@ -196,3 +196,44 @@ test('thirty chapter palettes build their river, sites, cargo and standards with
   }
   assert.equal(loads.size,6);
 });
+
+test('seven dungeon interiors have distinct masonry, cages, portcullises and objectives',async()=>{
+  const {prisonTheme}=await import('../src/crown/scene-prison.js');
+  const {altar,partition,cellCage,portcullis,threshold}=await import('../src/crown/scene-prison-art.js');
+  const styles=new Set();
+  for(const room of ['cells','kiln','crypt','sluice','choir','bridge','warden']) {
+    const theme=prisonTheme(room);
+    styles.add(theme.tile);
+    const lights=[];
+    const light=(...args)=>lights.push(args);
+    const wall=partition({id:5,z:40},12,6,theme,light,false);
+    const cage=cellCage(theme,light);
+    const post=altar({role:room==='choir'?'bell':'chain'},theme,light);
+    const gate=portcullis({w:8},theme,light);
+    const exit=threshold(theme,light);
+    for(const piece of [wall,cage,post,gate,exit])checkGeometry(piece.mesh);
+    assert.equal(gate.lock.parent,gate.mesh);
+    assert.equal(exit.lock.parent,exit.mesh);
+    assert.ok(lights.length>3 && lights.flat().every(Number.isFinite));
+  }
+  assert.equal(styles.size,7);
+});
+
+test('Pell, Nix and Vesper animate alongside Fen and the Gaoler carries his bell on his hand',()=>{
+  for(const key of ['turtle','danny','vesper']) {
+    const world=new Scene(), cast=company(world);
+    const companion={...hero,id:2,key,kind:'companion',x:43,z:55};
+    const boss={...hero,id:3,kind:'boss',side:1,phase:0,x:40,z:22};
+    const g={time:2,hero,companion,units:[hero,companion,boss],mission:{kind:'delve',id:6}};
+    cast.update(g,.017,false,()=>true);
+    cast.cue({type:'ally',source:2,t:2},g);
+    g.time+=.17;
+    cast.update(g,.017,false,()=>true);
+    const ally=cast.living.get(2), jailer=cast.living.get(3);
+    assert.ok(ally.pose&&ally.skill);
+    assert.equal(jailer.node.getObjectByName('gaoler-mask').parent.name,'head');
+    assert.equal(jailer.node.getObjectByName('gaoler-bell').parent.name,'hand_l');
+    assert.ok(jailer.height>ally.height*1.9);
+    checkGeometry(world);
+  }
+});

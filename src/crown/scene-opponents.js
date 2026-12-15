@@ -1,6 +1,7 @@
 import { captains } from '../captains/roster.js';
 import { sides, TAU, shade } from '../captains/sculpt.js';
 import { Stonework, facing, brass, gold, iron, sun, granite } from '../briarford-heraldry.js';
+import { bronzeBell } from './scene-landmarks.js';
 
 // These adornments live on the same animated head and arm joints as the
 // underlying rig. A turn, flinch or cast carries the whole costume with it.
@@ -93,6 +94,46 @@ function drowned(rig) {
   }
 }
 
+function gaoler(rig) {
+  const a=new Stonework(), steel=0x525363, glow=shade(0xff6a22,2.8);
+  a.drum(0,0,[[-.329,.434,black],[-.257,.481,steel],[-.239,.489,brass],
+    [.208,.479,iron],[.258,.513,brass],[.338,.498,steel],[.588,.264,iron],
+    [.622,.116,brass],[.684,.114,gold]],10);
+  for(let j=-3;j<=3;j++) {
+    const x=j*.123,z=.514-.649*x*x;
+    a.tube(brass,[[x,-.341,z,.037],[x,.151,z,.053],[x*.79,.347,z*.776,.028]],5);
+  }
+  for(const s of sides) {
+    a.tube(glow,[[.047*s,.071,.53,.053],[.285*s,.136,.495,.045],[.388*s,.176,.339,.018]]);
+    a.tube(steel,[[.083*s,.122,.529,.079],[.38*s,.198,.41,.067],[.487*s,.261,.109,.062]],5);
+    a.tube(brass,[[.414*s,.238,.043,.154],[.597*s,.451,-.052,.169,.148,gold],
+      [.64*s,.752,-.214,.019,.018,steel]],7);
+  }
+  const mask=a.finish('gaoler-mask');
+  rig.node.getObjectByName('head').add(mask);
+  const bell=new Stonework();
+  bronzeBell(bell,-.752,.783);
+  bell.tube(iron,[[0,-.096,0,.093],[0,.292,0,.074]]);
+  const weight=bell.finish('gaoler-bell');
+  weight.rotation.set(-.294,0,.127);
+  weight.position.set(.234,.264,.42);
+  rig.node.getObjectByName('hand_l').add(weight);
+  // Hang the chains from the shoulders, rather than the root, so they
+  // turn into each windup and drop with the jailer when he falls.
+  const chains=new Stonework();
+  for(const s of sides) {
+    for(let i=0;i<8;i++) {
+      const x=.484*s*(1-i/7), y=.593-.361*Math.sin(Math.PI*i/14);
+      const points=Array.from({length:9},(_,j)=>{
+        const t=j*TAU/8;
+        return [x+.082*Math.cos(t),y+.055*Math.sin(t),.351+(i%2?.087:.012)*Math.sin(t),.024];
+      });
+      chains.tube(i%2?brass:steel,points,5);
+    }
+  }
+  rig.node.getObjectByName('body').add(chains.finish('gaoler-chain'));
+}
+
 const costumes={
   10:['corvin',owl],
   19:['sven',bailiff],
@@ -102,11 +143,13 @@ const costumes={
 
 export function rival(u,mission) {
   const captain=u.kind==='champion';
-  const [key,dress]=captain ? [['torren','lina','axe'][(u.lane||0)%3]]
-    : costumes[mission?.id] || ['axe',drowned];
+  const dungeon=mission?.kind==='delve';
+  const guards=dungeon?['torren','axe','draco']:['torren','lina','axe'];
+  const [key,dress]=captain ? [guards[(u.lane||0)%3]]
+    : dungeon ? ['scott',gaoler] : costumes[mission?.id] || ['axe',drowned];
   const actor=captains[key](true);
   if(dress)dress(actor);
-  const factor=captain?1.188:1.536;
+  const factor=captain?1.188:dungeon?1.827:1.536;
   actor.node.scale.multiplyScalar(factor);
   return {...actor,height:factor*(captain?2.7:3.12)};
 }

@@ -3,6 +3,7 @@ import { seasonFor, paintLand } from './scene-ground.js';
 import { ramparts, updateRamparts } from './scene-buildings.js';
 import { groundMarks } from './scene-marks.js';
 import { company } from './scene-company.js';
+import { prison, prisonTheme } from './scene-prison.js';
 import { fieldPaint } from './scene-effects.js';
 
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
@@ -11,10 +12,10 @@ const overview=new THREE.Vector3(-.174,1.142,1).normalize();
 // Orthographic projection keeps attack ranges and mouse travel independent
 // of which side of the river the player sees. Every public point is CSS
 // pixels relative to the client viewport, including during camera motion.
-export function campaignView(camera,defend=false) {
+export function campaignView(camera,defend=false,delve=false) {
   const at=new THREE.Vector3(), where=new THREE.Vector3();
   const unit=new THREE.Vector3(), ray=new THREE.Vector3();
-  let detached=false, ready=false, factor=defend?1.095:1, height, rect;
+  let detached=false, ready=false, factor=defend?1.095:delve ? .848:1, height, rect;
   function resize(bounds) {
     rect=bounds;
     const aspect=rect.width/rect.height;
@@ -42,7 +43,7 @@ export function campaignView(camera,defend=false) {
     where.set(hero.x,0,hero.z);
     // Looking past the gate reveals the incoming ranks above the wall
     // and below the objectives. Leave room at the foot for orders.
-    const extra=defend ? clamp((hero.z-27)/10,0,1) : 0;
+    const extra=defend ? clamp((hero.z-27)/10,0,1) : delve ? clamp((hero.z-45)/10,0,1) : 0;
     const room=clamp((rect.height-610)/130,0,1);
     const min=rect.width<rect.height ? .026 : .066+.031*extra;
     const ahead=height*(min+room*(.114-min+.115*extra));
@@ -105,14 +106,15 @@ export function createScene(canvas,g) {
   const renderer=new THREE.WebGLRenderer({canvas,alpha:false,antialias:!low,powerPreference:'high-performance'});
   const world=new THREE.Scene();
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,.5,160);
-  const view=campaignView(camera,g.mission.kind==='hold');
-  const palette=seasonFor(g.mission);
+  const delve=g.mission.kind==='delve';
+  const view=campaignView(camera,g.mission.kind==='hold',delve);
+  const palette=delve?prisonTheme(g.room):seasonFor(g.mission);
   const lights=[];
   world.background=new THREE.Color(palette.haze);
   world.fog=new THREE.Fog(palette.haze,80,112);
-  const night=palette.fire;
-  world.add(new THREE.HemisphereLight(palette.sky,night?0xab7f83:0xf3b197,night?1.203:1.384));
-  const sun=new THREE.DirectionalLight(palette.sun,night?1.87:1.998);
+  const night=palette.fire||delve;
+  world.add(new THREE.HemisphereLight(palette.sky,night?0xab7f83:0xf3b197,delve ? .74:night?1.203:1.384));
+  const sun=new THREE.DirectionalLight(palette.sun,delve?1.39:night?1.87:1.998);
   world.add(sun,sun.target);
   sun.castShadow=!low;
   Object.assign(sun.shadow.camera,{left:-30,right:30,bottom:-31,top:31,near:.1,far:126});
@@ -121,17 +123,20 @@ export function createScene(canvas,g) {
   sun.shadow.bias=-.00042;
   renderer.shadowMap.enabled=!low;
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-  const sky=new THREE.DirectionalLight(0x77bbff,.831);
+  const sky=new THREE.DirectionalLight(0x77bbff,delve ? .476:.831);
   sky.position.set(1,3,6);
   world.add(sky);
-  const rim=new THREE.PointLight(0xffdf9a,18,6);
+  const rim=new THREE.PointLight(0xffdf9a,18,delve?8.8:6);
   world.add(rim);
+  const allyLight=delve&&!low?new THREE.PointLight(0x6cf5e9,10,5.9):null;
+  if(allyLight)world.add(allyLight);
   // Local firelight follows the three most visible sources. One light
   // per torch would force all meshes to shade the entire city every frame.
-  const braziers=Array.from({length:low?1:3},()=>new THREE.PointLight(0xff813c,28,9,1.68));
+  const braziers=Array.from({length:delve?(low?2:5):low?1:3},()=>new THREE.PointLight(palette.accent||0xff813c,28,9,1.68));
   world.add(...braziers);
-  const ripples=paintLand(world,g,palette);
-  const buildings=ramparts(world,g,palette,lights);
+  const room=delve?prison(world,g,palette,lights):null;
+  const ripples=delve?null:paintLand(world,g,palette);
+  const buildings=room?.buildings||ramparts(world,g,palette,lights);
   const cast=company(world);
   const shade=groundMarks(world);
   const fx=fieldPaint(canvas,view,buildings,lights,cast,palette);
@@ -161,9 +166,13 @@ export function createScene(canvas,g) {
       sun.position.set(view.at.x-27,46,view.at.z-24);
       if(!calm)weather+=Math.min(.1,dt);
       const seconds=weather;
-      ripples(seconds);
+      if(ripples)ripples(seconds);
       rim.position.set(state.hero.x+1.1,3.25,state.hero.z+1.89);
-      rim.intensity=state.hero.hp>0?16:0;
+      rim.intensity=state.hero.hp>0?(delve?23:16):0;
+      if(allyLight) {
+        allyLight.position.set(state.companion.x-.51,2.96,state.companion.z+1.077);
+        allyLight.intensity=state.companion.hp>0 ? 11:0;
+      }
       const near=lights.filter(s=>!s.off);
       for (const s of near)s.distance=((s.x-view.at.x)**2+(s.z-view.at.z)**2)/s.size;
       near.sort((a,b)=>a.distance-b.distance);
@@ -179,7 +188,8 @@ export function createScene(canvas,g) {
           cast.cue(e,state);
         }
       }
-      updateRamparts(world,buildings,state,calm);
+      if(room)room.update(state,dt,seconds,calm);
+      else updateRamparts(world,buildings,state,calm);
       shade(state,view.visible,api.hover);
       renderer.render(world,camera);
       fx.draw(api,state,seconds,calm);
