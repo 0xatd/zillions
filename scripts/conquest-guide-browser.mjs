@@ -40,7 +40,9 @@ try {
       return r.left>=0 && r.top>=0 && r.right<=innerWidth && r.bottom<=innerHeight &&
         b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
     })),'guide controls at '+width);
-    if (height<=600) assert.ok(await page.locator('#banners small').isHidden(),'no overlapping tip');
+    assert.ok(await page.locator('#banners small').isHidden(),'no overlapping tip');
+    assert.ok(await page.locator('#banners .march-step').isHidden(),'only one opening decision');
+    assert.match(await card.innerText(),/You control Fen[\s\S]*South Ford[\s\S]*enemy Keep/);
     if (out) await page.screenshot({path:out+'/intro-'+width+'.jpg'});
   }
   await page.setViewportSize({width:1366,height:768});
@@ -50,12 +52,22 @@ try {
   const log = () => page.evaluate(()=>__app.game.inputLog.map(([tick,c])=>[tick,c.t,c.p]));
   assert.deepEqual(await log(),[[0,'horder',0],[0,'callPost',0]]);
   const capture = await page.evaluate(()=>{
-    const a=__app,g=a.game,post=g.conquest.sites[2];
-    while (g.steps<900 && post.owner!==0) g.update(1/30);
-    a._consumeEvents();
-    a.ui.update(g,0,{canOrder:true,canClaim:true});
-    return [post.owner,g.hero.heroDeaths,g.steps];
+    const a=__app,g=a.game,post=g.conquest.sites[2],steps=new Set();
+    while (g.steps<900 && post.owner!==0) {
+      g.update(1/30);
+      if (g.steps%10 && post.owner!==0) continue;
+      a._consumeEvents();
+      a.ui.update(g,0,{canOrder:true,canClaim:true});
+      const {objective,advise,root}=a.ui.banners;
+      const highlighted=root.querySelectorAll('[data-post].suggested');
+      if (objective.hidden || !advise.hidden || highlighted.length!==1
+        || Number(highlighted[0].dataset.post)!==a.ui.guide.target) throw Error('Lost guidance at tick '+g.steps);
+      if (/Right-click/.test(objective.textContent)) throw Error('Mouse prompt on touch');
+      steps.add(objective.firstElementChild.textContent);
+    }
+    return [post.owner,g.hero.heroDeaths,g.steps,[...steps].join(' / ')];
   });
+  assert.match(capture[3],/Marching to South Ford.*Defeat the guards.*Hold South Ford.*South Ford won · \+3 troops/);
   assert.deepEqual(capture.slice(0,2),[0,0]);
   assert.ok(await page.locator('#outposts.available').isVisible());
   await page.click('#outposts');
@@ -72,6 +84,8 @@ try {
   await page.click('#banners [data-post="1"]');
   await page.waitForFunction(()=>__app.game.steps>1);
   assert.ok(await card.isHidden());
+  assert.equal(await page.evaluate(()=>__app.ui.guide.target),1);
+  assert.match(await page.locator('#banners .march-step').innerText(),/North Ridge/);
   assert.deepEqual((await log()).filter(([,t])=>['horder','callPost'].includes(t)),[[0,'horder',0]]);
   assert.deepEqual(errors,[]);
   console.log('A different first order starts immediately without an automatic ally call.');

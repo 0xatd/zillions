@@ -1,0 +1,78 @@
+/* The one opening decision shares the captain portrait with the command deck. */
+#guided-start {
+  width:340px;
+  border-radius:7px;
+  background:linear-gradient(130deg,#183a3bf9,#08161efc 78%);
+  box-shadow:0 0 0 3px #081316b0,0 14px 36px #05101788;
+}
+#guided-start header {display:flex; align-items:center; gap:9px}
+#guided-start header .hero-medallion {width:37px; flex:none}
+#guided-start header strong {
+  margin-left:auto; font:700 11px/1 system-ui; color:#f6dc98;
+  text-transform:uppercase; letter-spacing:1px;
+}
+#guided-start header strong::before {
+  display:inline-block; content:''; height:9px; width:2px;
+  border-inline:2px solid currentColor; margin-right:5px;
+}
+#guided-start h2 {font-size:28px; margin:13px 0 8px}
+#guided-start p {margin:0 0 8px}
+#guided-start p b {color:#fff2c9}
+#guided-start div:last-child {margin-top:16px}
+#guided-start .march {flex:1.65}
+#guided-start button:focus-visible {outline:2px solid #fff4be; outline-offset:2px}
+
+/* One live instruction beneath the order strip. The gold point is on the
+   destination itself, so the label and status stay readable and clickable. */
+#banners .march-step:not([hidden]) {
+  display:flex; flex-direction:column; width:fit-content; max-width:100%;
+  box-sizing:border-box; margin:5px auto 0; padding:6px 18px;
+  background:linear-gradient(110deg,#102b30f5,#08161fef);
+  border:1px solid #b39764; border-radius:5px; box-shadow:0 3px 10px #0004;
+  text-align:center; color:#e7f1ef; font:14px/1.3 var(--font-display);
+  font-variant-numeric:tabular-nums;
+}
+#banners .march-step strong {color:#ffe5a5; font-size:17px; line-height:1.2}
+#banners:not(.requesting) button.suggested:not(.alarm) {
+  background:linear-gradient(#485342,#23383a); border-color:#ffe097;
+  box-shadow:inset 0 0 0 1px #ffe097,0 1px 6px #ffca5959;
+}
+#banners:not(.requesting) .suggested::before {
+  content:''; position:absolute; left:calc(50% - 6px); top:-5px;
+  border:6px solid transparent; border-top:7px solid #ffe097;
+  filter:drop-shadow(0 1px 1px #291b08);
+}
+#banners .march-step:not([hidden]) ~ .last-fight p {display:none}
+#ui.highContrast #banners .march-step {background:#061018; color:white}
+#ui.largeText #banners .march-step {font-size:16px}
+
+@media(max-width:560px) {
+  #guided-start {top:47%}
+  #guided-start h2 {font-size:24px}
+  #guided-start button {font-size:15px}
+  #ui #banners .march-step:not([hidden]) {font-size:12px; padding:4px 8px}
+  #banners .march-step strong {font-size:15px}
+}
+@media(max-height:600px), (max-width:760px) and (max-height:662px) {
+  #guided-start {width:392px; padding:9px 12px}
+  #guided-start header .hero-medallion {width:25px}
+  #guided-start h2 {font-size:20px; margin:4px 0}
+  #guided-start p {margin:0 0 3px; font-size:12px; line-height:1.2}
+  #guided-start div:last-child {margin-top:7px}
+  #guided-start button {min-height:34px}
+}
+@media(max-height:480px) {
+  #guided-start {top:49%; width:min(470px,calc(100vw - 140px))}
+  #guided-start header .hero-medallion {display:none}
+  #guided-start .guided-status {font-size:13px}
+  #guided-start h2 {font-size:18px}
+  #guided-start button {min-height:30px; font-size:14px}
+  #ui #banners .march-step:not([hidden]) {margin-top:2px; padding:2px 8px; font-size:12px}
+  #banners .march-step strong {font-size:14px}
+}
+@media(max-width:760px) and (min-height:481px) {
+  /* A full command deck can occupy the bottom 235px in portrait. Leave
+     its controls clear, including when entering with full controls on. */
+  #guided-start {top:max(200px,calc(50% - 70px))}
+  #ui:has(#guided-start) #minimap-wrap {visibility:hidden}
+}
