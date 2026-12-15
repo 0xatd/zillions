@@ -62,7 +62,7 @@ function siege(game, joined) {
     'Call your ally before you attack.'), invite:-2 };
   if (attacking) return step(-2, 'Destroy the enemy Keep',
     called && ping.until - game.time > 8 ? 'Ally called. Let your troops lead.'
-      : 'Stay behind your troops so they take the tower hits.');
+      : 'Fight with your troops. Bring the Siege bar to 0% to win.');
   return step(-2, 'Destroy the enemy Keep',
     (called ? (ping.ack ? 'Ally on the way. ' : 'Ally called. ') : '') + 'Select Siege to follow your troops.');
 }

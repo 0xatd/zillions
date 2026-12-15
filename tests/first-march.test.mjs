@@ -91,6 +91,10 @@ test('recovery, Keep alarms and respawn plans override the usual march without i
   Object.assign(hero,{ dead:false, hp:hero.maxHp, raidSeat:2 });
   assert.equal(next().target,-2);
   assert.match(next().title,/enemy Keep/);
+  game.exec({ t:'callKeep', p:0, attack:true });
+  next();
+  game.time += 13;
+  assert.match(next().detail,/Siege bar to 0%/);
 });
 
 test('fight hints use the actual first spell, range and cooldown without asking Nix to hide', () => {

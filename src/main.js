@@ -11049,7 +11049,8 @@ class App {
     if (units.length > 1) this.ui.showBattleSelection(`${units.length} units`, this._summarizeSelected(units, unit => unit.def.name));
     else if (game.conquest && units[0]?.hero) {
       const key = units[0].key;
-      this.ui.showBattleSelection(heroStories[key]?.group, battleRole(key).role);
+      const group = heroStories[key]?.group;
+      this.ui.showBattleSelection(group, this.ui.guide && innerWidth <= 420 ? '' : battleRole(key).role);
     }
     else this.ui.showBattleSelection(units[0]?.def.name || '', units[0]?.hero ? 'Hero' : units.length ? 'Troop' : '');
   }
