@@ -18,7 +18,7 @@ const lines = {
   sluice:[[6,'Woman','It’s the ranger! I told you he’d come back.'],[25,'Fen','There’s something I have to tell you.']],
   choir:[[6,'Bell','All clear. All clear. All clear.'],[16,'Fen','I know that voice.']],
   bridge:[[6,'Ally','Take the front. I’ll watch behind us.'],[18,'Fen','If the bridge goes, they’ll need a rope.']],
-  warden:[[5,'Gaoler','One key. One ranger. The city will call you a hero.'],[19,'Fen','They asked me if the cells were empty.'],[32,'Gaoler','And what did you tell them?'],[45,'Fen','I lied.']],
+  warden:[[4,'Gaoler','One key. One ranger. The city will call you a hero.'],[11,'Fen','They asked me if the cells were empty.'],[17,'Gaoler','And what did you tell them?'],[23,'Fen','I lied. There are people down here.']],
 };
 export function voices(key,ally) {
   return lines[key].map(([at,speaker,line])=>({at,speaker:speaker==='Ally'?ally.name:speaker,line}));

@@ -130,7 +130,7 @@ function defeat(g) {
   page('results',`<div class="art">${panel(key,1)}</div>
     <div class="text"><small>${m.title} &nbsp; / &nbsp; Defeat</small>
       <h1>${g.reason}</h1><p class="lead">${m.tip}</p>
-      <p>Try again from the start of this ${key==='gate'?'siege.':'room. Your gear and companion stay with you.'}</p>
+      <p>Try again from the start of this ${key==='gate'?'siege.':'room with your companion and the gear you had when you entered.'}</p>
       <div class="actions">${next('start','Try again')}${levelPicker()}</div>
       <p class="aside">${btn('home','Back to briefing')}</p></div>`);
 }
@@ -175,9 +175,8 @@ function end() {
 function saves() {
   const rows=[1,2,3].map(n=>{
     const j=n===slot?journey:shelf.load(n);
-    const finished=j && stage(j)==='end';
-    const room=j && activeRoom(j);
-    const label=finished?'Escaped Highmere':!j?.records.length?'New story':room?script[room].title:'Choose a passage';
+    const labels={cover:'New story',end:'Escaped Highmere',power:'Choose a gift',path:'Choose a passage'};
+    const label=j ? labels[stage(j)] || script[activeRoom(j)].title : labels.cover;
     return `<button type="button" class="${n===slot?'here':''}" data-do="slot-${n}"><em>${num(n)}</em>
       <span>${label}<small>${j?.records.length?companions[j.companion].name+' · '+(j.records.length-1)+'/5 rooms':'Start at the siege'}</small></span>
       <b>${n===slot?'Active':'Open ›'}</b></button>`;
@@ -193,7 +192,8 @@ function home() {
 
 async function battle() {
   const setup=missionSetup(journey);
-  if (!setup || fighting) return;
+  if (fighting) return;
+  if (!setup) return home();
   fighting=true;
   root.className='';
   root.innerHTML='<div class="load" role="status">Gathering your company…</div>';
@@ -258,8 +258,10 @@ async function battle() {
 root.addEventListener('change',e=>{
   if(e.target.id!=='challenge') return;
   const level=e.target.value;
-  journey=shelf.save(slot,{...journey,level});
-  if (!shelf.saved || level!==journey.level) home();
+  const previous=journey;
+  journey=shelf.save(slot,{...previous,level});
+  // Another tab may have saved a later stage at the same difficulty.
+  if (!shelf.saved || previous.records!==journey.records || level!==journey.level) home();
 });
 root.addEventListener('click',e=>{
   const button=e.target.closest('[data-do]');

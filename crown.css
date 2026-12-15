@@ -164,3 +164,11 @@ button,select,a{touch-action:manipulation}
   #chronicle .aside{margin-top:12px}
   #chronicle.fork section>div{max-width:1080px}
 }
+@media(max-width:760px){
+  #chronicle.results section{padding-block:16px;gap:12px}
+  #chronicle.results blockquote{font-size:18px;margin:8px 0}
+  #chronicle.results .text{display:flex;flex-direction:column}
+  #chronicle.results .text p{margin:4px 0}
+  #chronicle.results .score{order:2;margin-bottom:0}
+  #chronicle.results .actions{margin-top:12px}
+}

@@ -26,6 +26,10 @@ test('every companion and both forks survive a reload at each transition',()=>{
       assert.equal(stage(j),i?'brief':'cover');
       assert.equal(activeRoom(j),key);
       const fight=createBattle(...missionSetup(j));
+      if(key==='warden') {
+        const beats=fight.mission.beats;
+        assert.ok(beats.at(-1).at<=25 && beats.at(-1).line.includes('I lied'));
+      }
       if(i<2) assert.equal(fight.hero.items.length,0);
       else {
         assert.deepEqual(fight.hero.items,['thorn','tonic']);

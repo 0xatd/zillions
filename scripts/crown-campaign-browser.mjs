@@ -24,7 +24,7 @@ function checkpoint(stop) {
 
 const server=await startReviewServer();
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,
-  args:['--no-sandbox','--ignore-gpu-blocklist','--enable-unsafe-swiftshader']});
+  args:['--no-sandbox','--ignore-gpu-blocklist','--use-angle=gl']});
 try {
   const p=await browser.newPage({viewport:{width:1366,height:768},reducedMotion:'reduce'});
   const errors=[];
@@ -55,7 +55,12 @@ try {
   await p.click('[data-close]');
   await leave();
   assert.equal(await p.inputValue('#challenge'),'Standard');
-  await load(1);
+  // The same slot also advances in another tab. Even if the user picks
+  // the same difficulty as that tab, the previous screen must go away.
+  await p.evaluate(([key,j])=>localStorage.setItem(key+':1',JSON.stringify(j)),
+    [bookKey,{...checkpoint(1),revision:2,level:'Veteran'}]);
+  await p.selectOption('#challenge','Veteran');
+  await p.waitForSelector('.results');
   await action('take');
   await p.waitForSelector('.brief');
   assert.match(await p.innerText('.company'),/Vesper/);
@@ -65,6 +70,9 @@ try {
   await leave();
   await load(2);
   await action('take');
+  await action('saves');
+  assert.match(await p.innerText('[data-do="slot-1"]'),/Choose a gift/);
+  await action('slot-1');
   const draft=await p.locator('.decision').allTextContents();
   assert.equal(draft.length,3);
   await p.reload();
