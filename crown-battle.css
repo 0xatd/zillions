@@ -94,6 +94,16 @@
   position:absolute;bottom:var(--base);left:50%;transform:translateX(-50%);
   display:flex;flex-direction:column;align-items:center;gap:7px;max-width:calc(100% - 2 * var(--pad));
 }
+.rc-speech {
+  width:max-content;max-width:min(72vw,770px);color:#fff9e7;
+  background:linear-gradient(90deg,transparent,#040e17dc 8%,#040e17dc 92%,transparent);
+  font:normal 20px/1.25 var(--serif);text-align:center;text-wrap:balance;
+  padding:10px 52px;text-shadow:0 1px 3px #020508,0 0 6px #020508;pointer-events:none;
+}
+.rc-speech strong {
+  font:700 .8em/1.1 var(--ui,'Rajdhani',sans-serif);letter-spacing:.11em;
+  color:#ffda8d;text-transform:uppercase;margin-right:.4em;vertical-align:.07em;
+}
 .rc-intro,.rc-fallen,.rc-hud .rc-return,.rc-aim {
   display:flex;align-items:center;gap:12px;color:#eaf5ed;font-size:16px;border:var(--edge);
   background:#081d25f5;box-shadow:var(--metal);border-radius:4px;padding:6px 8px 6px 14px;
@@ -203,7 +213,7 @@
 }
 .rc-options {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:15px}
 .rc-options button {padding:12px;border:1px solid #91bcb466;background:#20414a}
-.rc-options button:first-child {grid-column:1/-1}
+.rc-options:not(.rc-voiced) button:first-child {grid-column:1/-1}
 .rc-help {font-size:15px;color:#d9e6df;border-top:1px solid #78929255;margin-top:14px;padding-top:4px}
 .rc-keys {color:var(--sun)}
 .rc-tally,.rc-cash,.rc-modal .rc-receipt {color:var(--jade)}
@@ -264,6 +274,7 @@
   .rc-hero .rc-vitals{width:123px}
 }
 @media(max-width:950px){
+  .rc-speech {max-width:93vw;font-size:18px;padding:9px 30px}
   .rc-map {display:none}
   .rc-hud .rc-goal {max-width:43vw}
   .rc-time,.rc-hud .rc-pause {height:41px}
@@ -301,6 +312,7 @@
   .rc-goods .rc-shop-pack {grid-template-columns:repeat(3,1fr)}
 }
 @media(max-width:600px){
+  .rc-speech {font-size:16px;padding:7px 22px}
   .rc-head {display:flex;gap:5px;align-items:start;justify-content:space-between}
   .rc-goal svg {display:none}
   .rc-hud .rc-goal {max-width:none;padding:6px 8px;flex:1}
@@ -359,6 +371,7 @@
   .rc-hud .rc-modal:not(.rc-trading){padding:15px}
 }
 @media(max-height:510px){
+  .rc-speech {font-size:15px;padding:5px 22px}
   .rc-hud {--pad:5px}
   .rc-hud .rc-goal {padding:4px 8px}
   .rc-goal>span:first-child {font-size:15px}

@@ -25,6 +25,7 @@ function skillButton(i) {
 }
 function markup() {
   return `<div class="rc-hud">
+    <div class="rc-points" aria-hidden="true"></div>
     <div class="rc-head">
       <button type="button" class="rc-keep rc-panel" title="Look at the Keep">
         ${sigil('crown')}<span>Keep <b></b><i><s></s></i></span>
@@ -40,9 +41,9 @@ function markup() {
       </div>
     </div>
     <div class="rc-news" role="status" hidden></div>
-    <div class="rc-points"></div>
     <canvas class="rc-map" aria-label="Battlefield map. Select a position to look there." width="320" height="256"></canvas>
     <div class="rc-lower">
+      <div class="rc-speech" role="status" aria-atomic="true" hidden><strong></strong> <span></span></div>
       <div class="rc-fallen" hidden><strong></strong><span></span></div>
       <div class="rc-intro">
         <span></span><button type="button" class="rc-gold">Take command</button>
@@ -74,6 +75,11 @@ function preferences() {
   try { return JSON.parse(localStorage.getItem('zillions_settings')) || {}; }
   catch { return {}; }
 }
+const SUBTITLES = 'zillions_crown_subtitles';
+function showSubtitles() {
+  try { return localStorage.getItem(SUBTITLES)!=='off'; }
+  catch { return true; }
+}
 
 export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   const abort = new AbortController(), {signal} = abort;
@@ -83,6 +89,8 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   const h = g.hero, captain = bannerName(h), books = skills(h.key);
   const hold = g.mission.kind === 'hold', touch = matchMedia('(pointer:coarse)').matches;
   const settings = preferences();
+  const beats = g.mission.beats || [];
+  let subtitles = showSubtitles(), currentLine = null;
   const audio = battleAudio(g,settings,spells[h.key]);
   const reduced = settings.reduceEffects || matchMedia('(prefers-reduced-motion:reduce)').matches;
   let panel = '', marketTap, previous = '', confirm = '';
@@ -94,6 +102,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   const layer=q('.rc-hud'), map=q('.rc-map'), modal=q('.rc-modal'), tip=q('.rc-tooltip');
   const intro=q('.rc-intro'), aim=q('.rc-aim'), back=q('.rc-return'), fallen=q('.rc-fallen'), news=q('.rc-news');
   const purse=q('.rc-shop b'), pack=q('.rc-pack'), flashes=q('.rc-points'), face=q('.rc-face');
+  const speech=q('.rc-speech');
   const powers=[...root.querySelectorAll('.rc-power')].map((el,i)=>{
     const icon = el.querySelector('i');
     const spell=books[i];
@@ -155,6 +164,13 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     if (panel==='pause') write(q('[data-option="mute"]'),audio.muted ? 'Turn sound on' : 'Mute sound');
     else tell(audio.muted ? 'Sound off' : 'Sound on');
   }
+  function toggleLines(button) {
+    subtitles=!subtitles;
+    button.setAttribute('aria-checked',subtitles);
+    write(button,subtitles ? 'Subtitles on' : 'Subtitles off');
+    try { localStorage.setItem(SUBTITLES,subtitles?'on':'off'); }
+    catch { /* Keep the choice for this battle if storage is blocked. */ }
+  }
   const input=battleInput({ canvas,map,g,scene,send,books,tell,audio,signal,
     readPanel:()=>panel,menu,shop,use,mute,announce:()=>{ if (!waiting) menu(); } });
 
@@ -206,7 +222,8 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
           <p>Drag to look around. Select your portrait to follow your hero. Scroll to zoom.</p>
           <p class="rc-keys"></p>
         </div>
-        <div class="rc-options"><button type="button" data-close class="rc-gold">Resume</button>
+        <div class="rc-options${beats.length?' rc-voiced':''}"><button type="button" data-close class="rc-gold">Resume</button>
+          ${beats.length ? '<button type="button" role="switch" data-option="lines" aria-checked="'+subtitles+'">'+(subtitles?'Subtitles on':'Subtitles off')+'</button>' : ''}
           <button type="button" data-option="shop">Field shop</button>
           <button type="button" data-option="mute">${audio.muted?'Turn sound on':'Mute sound'}</button>
           <button type="button" data-option="retry">Restart</button>
@@ -223,6 +240,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
       if (button.hasAttribute('data-close')) return menu();
       if (panel==='shop') return marketTap(button);
       const action=button.dataset.option;
+      if (action==='lines') toggleLines(button);
       if (action==='mute') mute();
       if (action==='shop') shop();
       if (action==='exit' || action==='retry') pausePage(action);
@@ -364,6 +382,21 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     }
     write(purse,Math.floor(h.gold)+' gold');
   }
+  // Story timing follows mission time, so pausing or restoring the battle
+  // keeps the line with its scene. Targeting and survival always take priority.
+  function dialogue() {
+    const busy=panel || waiting || input.arm || input.free || h.hp<=0 || tipped || g.outcome;
+    const line=subtitles && !busy && beats.find(b=>g.time>=b.at && g.time<b.at+4);
+    if (!line) { speech.hidden=true;return; }
+    if (line!==currentLine) {
+      write(speech.firstElementChild,line.speaker);
+      write(speech.lastElementChild,line.line);
+      currentLine=line;
+    }
+    speech.hidden=false;
+    const age=g.time-line.at;
+    speech.style.opacity = reduced ? 1 : Math.min(1,age/.16,(4-age)/.45);
+  }
   function deck() {
     const dead=h.hp<=0;
     fallen.hidden=!dead;
@@ -403,6 +436,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     input.update(dt);
     feedback();
     deck();
+    if (beats.length) dialogue();
     write(ui.keep,percent(g.keep.hp,g.keep.maxHp));
     bar(ui.keepBar,g.keep.hp,g.keep.maxHp);
     write(ui.guards,g.defenders+'/'+g.cap);

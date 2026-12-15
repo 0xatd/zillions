@@ -17,7 +17,10 @@ body{margin:0;overflow:hidden}
 <script type="module">
 import {createBattle,advance} from './src/crown/sim.js';
 import {mountBattle} from './src/crown/command.js';
-const g = window.game = createBattle({id:1,title:'QA',kind:'hold',duration:270,objective:'Defend the Keep.'});
+const g = window.game = createBattle({
+  id:1,title:'QA',kind:'hold',duration:270,objective:'Defend the Keep.',
+  beats:[{at:.05,speaker:'Fen',line:'The first wagon is ready.'}],
+});
 const scene = {
   center(){}, pan(){}, mark(){}, zoom(){},
   ground(x,y){return {x:x*80/innerWidth,z:y*64/innerHeight}},
@@ -71,6 +74,17 @@ try {
     assert.ok(!(await frame()).paused);
     assert.ok(await p.isVisible('.rc-pop.rc-gold'),'show gold at the kill');
     assert.ok((await frame(.3)).time>0);
+    assert.match(await p.innerText('.rc-speech'),/Fen.*first wagon/i);
+    await activate('.rc-pause');
+    await activate('[data-option="lines"]');
+    await activate('[data-close]');
+    await frame();
+    assert.ok(await p.isHidden('.rc-speech'));
+    await activate('.rc-pause');
+    await activate('[data-option="lines"]');
+    await activate('[data-close]');
+    await frame();
+    assert.ok(await p.isVisible('.rc-speech'));
     if (touch) await p.touchscreen.tap(viewport.width*.55,viewport.height*.59);
     else await p.mouse.click(660,409,{button:'right'});
     assert.equal((await frame()).last.type,'move');
@@ -107,6 +121,8 @@ try {
     if (touch) await activate('[data-slot="0"]'); else await press('1');
     assert.equal((await frame()).last.type,'use');
     assert.ok(await p.evaluate(()=>window.game.hero.shield>0));
+    await frame(4);
+    assert.ok(await p.isHidden('.rc-speech'),'expire the line after four simulated seconds');
     await activate('.rc-pause');
     assert.ok((await frame(1)).paused);
     await activate('[data-option="exit"]');
