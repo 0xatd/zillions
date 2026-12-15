@@ -3,6 +3,7 @@
 import { FIELD_RATE, synthFieldSound } from '../field-audio.js';
 
 const tracks = { hold:'assault', escort:'rally', capture:'scouting', hunt:'warning', siege:'assault', boss:'warning' };
+let sessionMute;
 const chords = {
   cast:[392,587], gold:[1046,1568], buy:[587,784,1175], level:[392,494,587,784],
   wave:[147,196], breach:[174,123,87], down:[220,164,110,82], respawn:[293,440,587],
@@ -13,7 +14,7 @@ const chords = {
 
 export function battleAudio(g, settings, spellKeys) {
   const sounds = new Map(), played = new Map();
-  let audio, master, score, muted = settings.sfx === false, paused = false, closed = false;
+  let audio, master, score, muted = sessionMute ?? (settings.sfx === false), paused = false, closed = false;
   const volume = Math.min(1,Math.max(0,Number(settings.volume ?? 1)));
   const music = volume * Math.min(1,Math.max(0,Number(settings.music ?? .5)));
   function sync() {
@@ -101,7 +102,7 @@ export function battleAudio(g, settings, spellKeys) {
   return {
     start, hear, cue,
     get muted(){ return muted; },
-    toggle(){ muted = !muted; start(); sync(); },
+    toggle(){ sessionMute = muted = !muted; start(); sync(); },
     pause(value){ paused = value; sync(); },
     dispose(){
       closed = true;

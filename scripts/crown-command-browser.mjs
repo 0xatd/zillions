@@ -22,7 +22,7 @@ const g = window.game = createBattle({
   beats:[{at:.05,speaker:'Fen',line:'The first wagon is ready.'}],
 });
 const scene = {
-  center(){}, pan(){}, mark(){}, zoom(){},
+  center(){}, pan(){}, mark(){}, zoom(delta){window.zoomed=delta},
   ground(x,y){return {x:x*80/innerWidth,z:y*64/innerHeight}},
   project(x,z){return {x:x*innerWidth/80,y:z*innerHeight/64}},
 };
@@ -67,6 +67,16 @@ try {
     }
     assert.ok((await frame(1)).paused);
     assert.ok(await p.isVisible('.rc-aim'));
+    if (touch) {
+      const cdp = await p.context().newCDPSession(p);
+      const spread = async (type,points) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points});
+      await spread('touchStart',[{id:1,x:169,y:350},{id:2,x:220,y:350}]);
+      await spread('touchMove',[{id:1,x:130,y:350},{id:2,x:260,y:350}]);
+      await spread('touchEnd',[]);
+      assert.ok(await p.evaluate(()=>window.zoomed<0));
+      assert.ok((await frame()).paused,'a pinch cannot cast the armed spell');
+      await cdp.detach();
+    }
     const point = [viewport.width*.5,viewport.height*30/64];
     if (touch) await p.touchscreen.tap(...point);
     else await p.mouse.click(...point);
@@ -91,6 +101,10 @@ try {
     if (!touch) {
       await press('a'); await p.mouse.click(640,405);
       assert.equal((await frame()).last.type,'attack');
+      const unit = await p.evaluate(()=>window.game.units.find(u=>u.side && !u.hidden && u.hp>0 && u.z>15));
+      await press('a');
+      await p.mouse.click(unit.x*viewport.width/80,unit.z*viewport.height/64);
+      assert.equal((await frame()).last.target,unit.id,'attack command locks a visible foe');
       await press('v');
       assert.equal((await frame()).last.type,'dodge');
     }

@@ -35,7 +35,7 @@ const vectors = {up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
 export function battleInput(api) {
   const {canvas,map,g,scene,send,books,tell,audio,signal,readPanel,menu,shop,use,mute,announce} = api;
   let point = null, arm = null, pressed = null, nextMove = 0, free = false;
-  const held = new Set();
+  const held = new Set(), touches = new Map();
   const accepts = () => !readPanel() && !g.outcome;
   function camera(x,z) {
     free = x != null;
@@ -43,8 +43,27 @@ export function battleInput(api) {
   }
   function reset() {
     held.clear();
+    touches.clear();
     pressed = null;
+    point = null;
     cancel();
+  }
+  function span() {
+    const [a,b]=touches.values();
+    return a && b ? Math.hypot(a.x-b.x,a.y-b.y) : 0;
+  }
+  // A second finger owns the gesture until both fingers lift. Releasing
+  // a pinch must never cast the armed spell or issue a movement order.
+  function pinch(e) {
+    if (e.currentTarget!==canvas || e.pointerType!=='touch') return false;
+    const before=span();
+    touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if (touches.size<2) return false;
+    if (e.type==='pointerdown') canvas.setPointerCapture(e.pointerId);
+    pressed=point=scene.hover=scene.aim=null;
+    const distance=span();
+    if (before>5 && distance>5) scene.zoom(700*Math.log(before/distance));
+    return true;
   }
   function cancel() {
     arm = scene.aim = scene.hover = null;
@@ -55,7 +74,7 @@ export function battleInput(api) {
     const {x,y,coarse} = point;
     const spot = scene.ground(x,y);
     if (!spot) { scene.aim = scene.hover = null; return; }
-    scene.hover = arm ? null : pickFoe(g,scene,spot,x,y,coarse)?.id ?? null;
+    scene.hover = arm && arm.type!=='attack' ? null : pickFoe(g,scene,spot,x,y,coarse)?.id ?? null;
     if (arm) {
       const h = g.hero;
       const distance = Math.hypot(spot.x-h.x,spot.z-h.z);
@@ -69,11 +88,11 @@ export function battleInput(api) {
     if (!spot) return;
     const {x,z}=spot;
     let command;
-    if (arm) command = { type:arm.type,slot:arm.slot,x,z };
+    if (arm && arm.type!=='attack') command = { type:arm.type,slot:arm.slot,x,z };
     else if (foe) command = { type:'attack',target:foe.id,x:foe.x,z:foe.z };
-    else command = { type:'move',x,z };
+    else command = { type:arm ? 'attack' : 'move',x,z };
     if (send(command)) {
-      scene.mark?.(command.x,command.z);
+      if (command.type==='attack' || command.type==='move') scene.mark?.(command.x,command.z);
       cancel();
     }
   }
@@ -103,14 +122,20 @@ export function battleInput(api) {
     else preview();
   }
   function field(e) {
-    if (!accepts() || e.button > 2 || !e.isPrimary) return;
+    if (!accepts() || e.button > 2 || pinch(e) || !e.isPrimary) return;
     e.preventDefault();
     audio.start();
     const onMap = e.currentTarget===map;
     if (e.button===2 && arm) { cancel(); return; }
     if (e.button===2) {
       const spot=onMap?mapPoint(map,e):scene.ground(e.clientX,e.clientY);
-      if (spot) act(spot,onMap?null:pickFoe(g,scene,spot,e.clientX,e.clientY,false));
+      if (!spot) return;
+      const target=onMap?null:pickFoe(g,scene,spot,e.clientX,e.clientY,false);
+      act(spot,target);
+      if (!onMap && !target) {
+        pressed={id:e.pointerId,x:e.clientX,y:e.clientY,walk:true,next:g.time+.16};
+        canvas.setPointerCapture(e.pointerId);
+      }
       return;
     }
     if (onMap) {
@@ -122,9 +147,17 @@ export function battleInput(api) {
     e.currentTarget.setPointerCapture(e.pointerId);
   }
   function move(e) {
-    if (!e.isPrimary || !accepts()) return;
+    if (!accepts() || pinch(e) || !e.isPrimary) return;
     const x=e.clientX, y=e.clientY, coarse=e.pointerType!=='mouse';
     if (pressed && pressed.id===e.pointerId) {
+      if (pressed.walk) {
+        if (!arm && g.time>=pressed.next && Math.hypot(x-pressed.x,y-pressed.y)>8) {
+          act(scene.ground(x,y));
+          Object.assign(pressed,{x,y,next:g.time+.14});
+        }
+        point={x,y,coarse};
+        return;
+      }
       if (pressed.onMap) {
         const at = mapPoint(map,e);
         camera(Math.min(80,Math.max(0,at.x)),Math.min(64,Math.max(0,at.z)));
@@ -140,10 +173,11 @@ export function battleInput(api) {
     if (e.currentTarget===canvas) point={x,y,coarse};
   }
   function release(e) {
+    touches.delete(e.pointerId);
     if (e.pointerId !== pressed?.id || !e.isPrimary) return;
     const previous = pressed;
     pressed = null;
-    if (!accepts() || previous.pan || previous.onMap) return;
+    if (!accepts() || previous.pan || previous.onMap || previous.walk) return;
     const x=e.clientX, y=e.clientY, coarse=e.pointerType!=='mouse';
     const spot = scene.ground(x,y);
     if (spot) act(spot,pickFoe(g,scene,spot,x,y,coarse));
@@ -197,14 +231,19 @@ export function battleInput(api) {
     preview();
   }
   const on=(el,name,fn,options) => el.addEventListener(name,fn,{signal,...options});
+  function lost(e) {
+    touches.delete(e.pointerId);
+    if (pressed?.id===e.pointerId) pressed=null;
+  }
   for (const el of [canvas,map]) {
     on(el,'pointerdown',field);
     on(el,'pointermove',move);
     on(el,'pointerup',release);
-    on(el,'pointercancel',()=>{ pressed=null; });
+    on(el,'pointercancel',lost);
+    on(el,'lostpointercapture',lost);
     on(el,'contextmenu',e=>e.preventDefault());
   }
-  on(canvas,'pointerleave',()=>{ point=scene.aim=scene.hover=null; });
+  on(canvas,'pointerleave',()=>{ point=scene.aim=scene.hover=null;canvas.style.cursor=''; });
   on(canvas,'wheel',e=>{ if (accepts() && !e.ctrlKey) {e.preventDefault();scene.zoom(e.deltaY);} },{passive:false});
   on(window,'keydown',keydown,{capture:true});
   on(window,'keyup',e=>held.delete(actionFor(binds(),bindKey(e),'battle')));

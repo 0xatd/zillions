@@ -32,6 +32,7 @@ export function market(dialog,game,send,initial) {
       </div>
       <div class="rc-feature">
         <div class="rc-inspect"></div>
+        <div class="rc-need"></div>
         <div role="status" class="rc-receipt"></div>
         <button type="button" class="rc-gold" data-trade></button>
         <p class="rc-footnote">Gold and gear last until this battle ends.</p>
@@ -42,7 +43,22 @@ export function market(dialog,game,send,initial) {
   const receipt = q('.rc-receipt');
   const cards = [...dialog.querySelectorAll('[data-choose]')];
   function defaultItem() {
-    return gear(hero.hp < hero.maxHp*.5 ? 'tonic' : hero.key === 'turtle' ? 'brooch' : 'thorn');
+    if (hero.hp>0 && hero.hp < hero.maxHp*.5 && !hero.items.includes('tonic')) return gear('tonic');
+    // Lead with an affordable recipe when the player already has parts.
+    // Otherwise offer a component instead of suggesting an owned item.
+    const recipes=ITEMS.filter(i=>i.recipe && !hero.items.includes(i.key))
+      .map(i=>({item:i,...getPrice(game,i.key)}))
+      .filter(r=>r.consumes.length)
+      .sort((a,b)=>a.price-b.price);
+    const combine=recipes.find(r=>!r.reason);
+    if (combine) return combine.item;
+    if (recipes.length) {
+      const next=recipes[0].item;
+      const part=next.recipe.find(key=>!hero.items.includes(key));
+      return part ? gear(part) : next;
+    }
+    const starter=gear(hero.key==='turtle' ? 'brooch' : 'thorn');
+    return hero.items.includes(starter.key) ? gear('tonic') : starter;
   }
   let selected = initial, item = gear(hero.items[selected]) || defaultItem();
   function inspect() {
@@ -62,8 +78,8 @@ export function market(dialog,game,send,initial) {
       ${here ? '<p>In slot ' + (selected+1) + ' · Sell for ' + sale + ' gold</p>' :
         (parts ? '<h4>Recipe · ' + item.cost + ' gold</h4>' + parts +
         '<p class="rc-credit">' + (consumes.length ? 'Uses owned parts. You save ' + credit + ' gold.' : 'Buy directly or collect the parts first.') + '</p>' : '')}
-      ${builds ? '<h4>Builds into</h4>' + builds : ''}
-      <p class="rc-need">${here ? '' : reason}</p>`;
+      ${builds ? '<h4>Builds into</h4>' + builds : ''}`;
+    q('.rc-need').textContent = here || receipt.textContent ? '' : reason;
     trade.disabled = !here && !!reason;
     trade.textContent = here ? 'Sell · +' + sale + ' gold' : (credit ? 'Combine' : 'Buy') + ' · ' + price + ' gold';
   }

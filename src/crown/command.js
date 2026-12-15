@@ -19,6 +19,7 @@ function bar(node,amount,max) {
   const value = percent(amount,max);
   if (node.style.width !== value) node.style.width = value;
 }
+const tally = (n,word) => n+' '+word+(n===1?'':'s');
 function skillButton(i) {
   return `<button type="button" class="rc-power" data-ability="${i}">
     <i></i><kbd></kbd><b></b><small></small></button>`;
@@ -28,11 +29,11 @@ function markup() {
     <div class="rc-points" aria-hidden="true"></div>
     <div class="rc-head">
       <button type="button" class="rc-keep rc-panel" title="Look at the Keep">
-        ${sigil('crown')}<span>Keep <b></b><i><s></s></i></span>
+        ${sigil('crown')}<span><span class="rc-keep-name"></span> <b></b><i><s></s></i></span>
         <span class="rc-guards">${sigil('shield')}<span>Defenders<b></b></span></span>
       </button>
       <button type="button" class="rc-goal rc-panel" title="Look at your objective">
-        <span>${sigil('flag')}<strong></strong><b></b></span>
+        <span>${sigil('flag')}<strong aria-live="polite"></strong><b></b></span>
         <span class="rc-hint"></span>
       </button>
       <div class="rc-tools">
@@ -117,6 +118,8 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     wave:q('.rc-time span'),goal:q('.rc-goal strong'),progress:q('.rc-goal b'),hint:q('.rc-hint'),
     hero:q('.rc-name strong'),level:q('.rc-face b'),mode:q('.rc-name span') };
   paintCaptain(face,h.key);
+  write(q('.rc-keep-name'),g.mission.keepName || 'Keep');
+  if (g.mission.keepName) q('.rc-keep').title='Look at ' + g.mission.keepName;
   write(ui.hero,captain);
   write(q('.rc-shop kbd'),label('build'));
   ui.clock.title=hold ? 'Hold until this timer ends' : 'Time elapsed';
@@ -125,6 +128,8 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     'Tap to move. Tap ' + books[0].name + ', then tap the horde.' :
     'Right-click to move or attack. Press ' + label('ability1') + ', then click the horde.');
   layer.classList.toggle('rc-reduced',!!reduced);
+  layer.classList.toggle('rc-contrast',!!settings.highContrast || matchMedia('(prefers-contrast:more)').matches);
+  layer.classList.toggle('rc-large',!!settings.largeText);
   function tell(message,rank=2,seconds=2.4) {
     const now = performance.now();
     if (!message || panel || (now < until && priority > rank)) return;
@@ -132,6 +137,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     news.hidden=false;
     priority=rank;
     until=now+seconds*1000;
+    return true;
   }
   function hideTip() {
     tip.hidden=true;
@@ -199,14 +205,14 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     previous=panel;
     open('shop');
     marketTap=market(modal,g,send,initial);
-    offerShown=true;
+    if (h.gold>=gear('thorn').cost) offerShown=true;
     if (!modal.open) modal.showModal();
     q('[data-close]').focus({preventScroll:true});
   }
   function pausePage(action='') {
     open('pause');
     confirm=action;
-    const stats=`${h.kills} kills · ${h.assists} assists · ${h.deaths} deaths`;
+    const stats=tally(h.kills,'kill')+' · '+tally(h.assists,'assist')+' · '+tally(h.deaths,'death');
     if (action) {
       modal.innerHTML=`<small>Battle paused</small><h2 id="rc-shop-title">${action==='retry'?'Restart mission?':'Leave the battle?'}</h2>
         <p>This attempt will end. Your completed missions stay saved.</p>
@@ -216,10 +222,11 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
       modal.innerHTML=`<small>Battle paused</small><h2 id="rc-shop-title"></h2>
         <p class="rc-status"></p><p class="rc-tally">${stats} · ${h.earned} gold earned</p>
         <div class="rc-help">
-          <p>Click or tap to move. Pick a foe to focus your attack. You attack nearby enemies automatically.</p>
-          <p>Pick a spell, then aim on the field. Right-click or press Esc to cancel. Hold a spell on touch for details.</p>
-          <p>Defenders return automatically up to your cap of ${g.cap}. Hide in brush to break sight. Attacking reveals you.</p>
-          <p>Drag to look around. Select your portrait to follow your hero. Scroll to zoom.</p>
+          <p>${touch?'Tap':'Right-click'} to move or focus a foe. You attack nearby enemies automatically.</p>
+          <p>Pick a spell, then aim on the field. ${touch?'Hold a spell or portrait for details.':'Right-click or press Esc to cancel.'}</p>
+          <p>Hide in brush to break sight. Attacking reveals you. <span class="rc-passive"></span></p>
+          <p>Defenders return automatically up to your cap of ${g.cap}. Spend gold at the shop between fights.</p>
+          <p>Drag to look around. Select your portrait to follow your hero. ${touch?'Pinch':'Scroll'} to zoom.</p>
           <p class="rc-keys"></p>
         </div>
         <div class="rc-options${beats.length?' rc-voiced':''}"><button type="button" data-close class="rc-gold">Resume</button>
@@ -230,6 +237,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
           <button type="button" data-option="exit">Leave battle</button></div>`;
       write(q('#rc-shop-title'),g.mission.title);
       write(q('.rc-status'),g.mission.objective);
+      write(q('.rc-passive'),h.passive);
       write(q('.rc-keys'),label('dodge')+' dodge · '+label('attack_move')+' attack move · '+label('hero_stop')+' stop · '+label('camera_center')+' follow · '+label('camera_keep')+' Keep · '+label('build')+' shop');
     }
     if (!modal.open) modal.showModal();
@@ -279,8 +287,8 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
       note=gearTip(item) + (touch ? ' · Tap' : ' · Click') + (item.active?' to use':' to inspect');
     } else if (button.matches('.rc-hero')) {
       title=captain + ' · Level ' + h.level;
-      copy=h.damage+' damage · '+h.range+' range · '+h.speed.toFixed(1)+' speed';
-      note=(h.nextXp ? h.xp+'/'+h.nextXp+' XP · ' : '') + h.kills + ' kills · ' + h.deaths + ' deaths';
+      copy=(h.passive?h.passive+'\n':'')+h.damage+' damage · '+h.range+' range · '+h.speed.toFixed(1)+' speed';
+      note=(h.nextXp ? h.xp+'/'+h.nextXp+' XP · ' : '') + tally(h.kills,'kill') + ' · ' + tally(h.deaths,'death');
     } else return;
     write(tip.firstElementChild,title);write(tip.children[1],copy);write(tip.lastElementChild,note);
     tipped=button;
@@ -309,7 +317,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   on(root,'pointerdown',event=>{
     ignorePress=null;
     if (event.pointerType==='mouse') return;
-    const button=event.target.closest('[data-ability],[data-slot]');
+    const button=event.target.closest('[data-ability],[data-slot],.rc-hero');
     hideTip();
     if (button) holdTimer=setTimeout(()=>{ignorePress=button;showTip(button);},360);
   });
@@ -319,24 +327,36 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   on(window,'resize',hideTip);
 
 
+  function place(point) {
+    const {x,y}=scene.project(point.x,point.z,point.height);
+    if (x<0 || y<0 || x>innerWidth || y>innerHeight) return false;
+    const left=Math.round(x)+'px', top=Math.round(y)+'px';
+    if (point.el.style.left!==left) point.el.style.left=left;
+    if (point.el.style.top!==top) point.el.style.top=top;
+    return true;
+  }
   function pop(ev,type,text) {
-    if (points.length>=18 || (reduced && type==='damage')) return;
+    if (ev.concealed || points.length>=18 || (reduced && type==='damage')) return;
     const u = g.units.find(unit => unit.id===ev.target);
     if (u?.hidden && u.side===1) return;
-    const xy=scene.project(ev.x,ev.z,type==='gold'?2.8:2);
-    if (!xy || xy.x<0 || xy.y<0 || xy.x>innerWidth || xy.y>innerHeight) return;
     const el=document.createElement('span');
+    const point={el,u,x:ev.x,z:ev.z,height:type==='gold'?3.3:2,end:performance.now()+980};
+    if (!place(point)) return;
     el.className='rc-pop rc-'+type;
     el.textContent=text;
     if (type==='gold') el.insertAdjacentHTML('beforeend',sigil('coin'));
-    el.style.left=xy.x+'px';
-    el.style.top=xy.y+'px';
     flashes.append(el);
-    points.push({el,end:performance.now()+980});
+    points.push(point);
   }
   function feedback(){
     const now=performance.now();
-    while (points.length && points[0].end<=now) points.shift().el.remove();
+    for (let i=points.length-1;i>=0;i--) {
+      const p=points[i];
+      if (now>=p.end || (p.u?.hidden && p.u.side===1) || !place(p)) {
+        p.el.remove();
+        points.splice(i,1);
+      }
+    }
     if (now>=until) news.hidden=true;
     for (const ev of g.events) {
       if (ev.seq<=seen) continue;
@@ -345,10 +365,6 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
       audio.hear(ev);
       if (ev.type==='gold') {
         pop(ev,'gold',ev.text);
-        if (!offerShown && h.gold>=64 && !h.items.length && !panel) {
-          offerShown=true;
-          tell('Gear available · Open the shop to get stronger.',1,4);
-        }
       } else if (ev.type==='hit' && ev.source===h.id && ev.amount) {
         pop(ev,ev.critical?'critical':'damage',Math.round(ev.amount)+(ev.critical?'!':''));
       } else if (ev.type==='down') {
@@ -381,6 +397,11 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
       write(pack.children[i].querySelector('b'),cd>0?Math.ceil(cd):'');
     }
     write(purse,Math.floor(h.gold)+' gold');
+    const ready=h.gold>=gear('thorn').cost && !h.items.length;
+    layer.classList.toggle('rc-afford',ready);
+    if (ready && !offerShown && !waiting && !g.outcome && !input.arm && h.hp>0 && g.time>2) {
+      if (tell('Open the shop to buy your first upgrade.',1,4)) offerShown=true;
+    }
   }
   // Story timing follows mission time, so pausing or restoring the battle
   // keeps the line with its scene. Targeting and survival always take priority.
@@ -405,7 +426,9 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
       write(fallen.lastElementChild,'You can still buy gear.');
     }
     write(ui.level,h.level);
-    write(ui.mode,dead?'Fallen':h.hidden?'Hidden':h.shield>0?'+'+Math.ceil(h.shield)+' shield':h.kills+' kills');
+    write(ui.mode,dead?'Fallen':h.hidden?'Hidden':h.shield>0?'+'+Math.ceil(h.shield)+' shield':tally(h.kills,'kill'));
+    layer.classList.toggle('rc-wounded',!dead && h.hp<h.maxHp*.25);
+    layer.classList.toggle('rc-danger',g.keep.hp<g.keep.maxHp*.35);
     bar(vitals[0].bar,h.hp,h.maxHp);
     bar(vitals[1].bar,h.mana,h.maxMana);
     bar(vitals[2].bar,h.nextXp?h.xp:1,h.nextXp || 1);
@@ -444,7 +467,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     write(ui.progress,g.progress);
     write(ui.hint,g.hint);
     write(ui.wave,'Wave '+g.wave+(hold ? '/'+g.waves : ''));
-    write(ui.clock,clock(hold ? g.mission.duration-g.time : g.time));
+    write(ui.clock,clock(hold ? g.mission.duration-g.time : Math.floor(g.time)));
     mapDelay-=dt;
     if (mapDelay<=0) {
       if (map.offsetWidth) drawMap(map,g,scene);
@@ -458,6 +481,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     }
   }
   audio.pause(waiting);
+  if (!waiting && navigator.userActivation?.hasBeenActive) audio.start();
   if (waiting) onPause?.(true);
   update(g,0);
   return {
