@@ -2,6 +2,33 @@ import { conquestReport, scoreTable } from './conquest-results.js';
 import { updateOrderMenu } from './field-order-menu.js';
 import { formatTime } from './utils.js';
 
+// The top bar survives a rematch. Keep its button stable, but start each
+// guided match with just the hero controls. Neither view changes orders.
+function learningBar(ui) {
+  if (!ui.learningBar) {
+    const bar = ui.root.querySelector('#topbar');
+    const posts = document.createElement('span');
+    posts.id = 'hud-posts';
+    posts.title = 'Each post your team holds sends more troops to attack the enemy Keep.';
+    bar.prepend(posts);
+    const toggle = document.createElement('button');
+    toggle.id = 'hud-detail-toggle';
+    toggle.className = 'tbtn';
+    toggle.type = 'button';
+    toggle.setAttribute('aria-controls','command-deck');
+    bar.querySelector('#b-menu').before(toggle);
+    const expand = open => {
+      toggle.setAttribute('aria-expanded',String(open));
+      toggle.textContent = open ? 'Hero view' : 'Full controls';
+      toggle.title = open ? 'Focus on your hero and spells' : 'Show army orders, scores, hero stats and settings';
+    };
+    toggle.onclick = () => expand(toggle.getAttribute('aria-expanded') !== 'true');
+    ui.learningBar = { posts, expand };
+  }
+  ui.learningBar.expand(false);
+  return ui.learningBar;
+}
+
 function liveScore(ui, escape) {
   const dialog = document.createElement('dialog');
   dialog.id = 'field-scoreboard';
@@ -61,6 +88,9 @@ export function updateConquestDeck(ui, game, seat, enabled, escape, active = tru
   const { time, tally, pack, camp, forces } = ui.conquestDeck;
   const set = (el,text) => { if (el.textContent !== text) el.textContent = text; };
   const deck = ui.conquestDeck, clock = formatTime(Math.floor(game.time));
+  if ((!deck.learning || deck.game !== game) && ui.root.classList.contains('learning-conquest')) {
+    deck.learning = learningBar(ui);
+  }
   deck.game = game;
   deck.viewer = enabled === false ? -1 : seat;
   if (deck.score.dialog.open && clock !== time.textContent) deck.score.refresh(game, deck.viewer, clock);
@@ -72,6 +102,7 @@ export function updateConquestDeck(ui, game, seat, enabled, escape, active = tru
   deck.hasGear = !!gear;
   set(pack, gear ? 'Gear ' + gear : 'Scores');
   const posts = game.conquest.sites.filter(site => site.owner === team).length;
+  if (deck.learning) set(deck.learning.posts, 'Posts held ' + posts + '/' + game.conquest.sites.length);
   const troops = game.conquest.reinforcements[team];
   set(forces, posts + '/3 posts · +' + troops + ' troops');
   const plot = game.plots.find(p => p.ownerSeat === seat && p.kind === 'camp_militia');
