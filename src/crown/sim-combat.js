@@ -71,7 +71,7 @@ function defeat(g,attacker,u) {
     h.goal=h.target=null;
     h.streak=h.vanishUntil=0;
     h.deaths++;
-    const killer = NAMES[attacker.kind] || 'Horde';
+    const killer = (attacker.kind==='boss' && g.mission.bossName) || NAMES[attacker.kind] || 'Horde';
     emit(g,'down',h,{killer,text:killer + ' defeated you'});
     return;
   }
@@ -228,9 +228,10 @@ export function cast(g,cmd) {
       area(g,h,h,r,50,u=>{u.taunted=g.time+4;});
     }
     if (i===2) for (const u of g.units) if (!u.side && dist(u,h)<r) {
+      const before=u.hp;
       heal(u,Math.round(110*h.power));
       protect(g,u,120,5);
-      emit(g,'heal',u,{amount:110,text:'Iron Circle'});
+      emit(g,'heal',u,{amount:u.hp-before,text:'Iron Circle'});
     }
     if (i===3) area(g,h,h,r,226,stun);
   } else {

@@ -40,6 +40,8 @@ export function prepare(g) {
     if (g.mission.act>=4) g.wagon.hp=g.wagon.maxHp=1375;
     const [a,,b]=g.lanes;
     const west=(pattern+g.mission.act)%2===1;
+    // Stand clear of the wagon roof and leave the departure lane open.
+    g.hero.x+=west ? 2.8 : -2.8;
     g.route=[{x:west ? a : b,z:34},{x:west ? b : a,z:22},{x:40,z:5}];
     for (const p of g.route) {
       const u=spawn(g,'brute',p.x,p.z);
@@ -96,9 +98,14 @@ function replenish(g,first) {
     if (standing.has(role)) continue;
     const {lane,archer,file,guardPost,reserve}=g.roster[role];
     const onLane=hold || (g.mission.kind==='siege' && !reserve);
-    const x=(onLane ? g.lanes[lane] : 40) + file*(hold ? 1 : .65);
-    const z=hold && first ? g.wallZ + (reserve ? 6 : archer ? 4 : -5.5) : 45 + role%2;
+    let x=(onLane ? g.lanes[lane] : 40) + file*(hold ? 1 : .65);
+    let z=hold && first ? g.wallZ + (reserve ? 6 : archer ? 4 : -5.5) : 45 + role%2;
+    if (first && g.mission.kind==='escort') {
+      x=37+2*(role%4);
+      z=41-2*Math.floor(role/4);
+    }
     const post=g.structures.find(s=>s.id===guardPost && s.side===0);
+    if (guardPost && !post) continue;
     const u=spawn(g,archer ? 'archer' : 'guard',post ? post.x+file : x,post ? post.z+2 : z,lane);
     Object.assign(u,{role,file,guardPost:guardPost ?? null,reserve:!!reserve});
     if (++sent===3 && !first) { g.muster=(role+1)%size; break; }
@@ -283,22 +290,31 @@ function capture(g,dt) {
         p.progress=1;
         if (!p.raised) {
           for (const file of [-1,1]) g.roster.push({lane:p.lane,archer:file>0,file,guardPost:p.id});
-          g.cap=g.roster.length;
           g.hero.gold+=40;
           g.hero.earned+=40;
           emit(g,'capture',p,{text:'Post claimed · +2 defenders'});
           p.raised=true;
-        } else emit(g,'capture',p,{text:'Post retaken'});
+        } else emit(g,'capture',p,{text:'Post retaken · reinforcements restored'});
         g.stats.posts++;
       }
     }
     if (!here && contested) {
       p.progress=Math.max(0,p.progress-dt/20);
-      if (!p.progress) p.side=2;
+      if (p.side===0 && p.progress<1e-7) {
+        p.side=2;
+        p.progress=0;
+        emit(g,'notice',p,{text:'Lost the '+LOCATIONS[p.lane]+' post · reinforcements halted'});
+      }
     }
     if (p.side===0 && !contested) p.progress=Math.min(1,p.progress+dt/8);
   }
   const neutral=posts.filter(p=>p.side!==0);
+  // A lost post stops mustering new troops. Its surviving pair can still
+  // fight, but vacancies stay closed until the banner is raised again.
+  g.cap=g.roster.length;
+  for (const p of neutral) {
+    if (p.raised) g.cap-=2-g.units.filter(u=>u.hp && u.guardPost===p.id).length;
+  }
   g.count=3-neutral.length;
   if (g.count===3) {
     g.holdTime+=dt;
@@ -402,7 +418,7 @@ export function goals(g,dt) {
   const home=g.mission.keepName || 'The Keep';
   if (!g.keep.hp) return finish(g,false,home+' fell.');
   const threshold=[.85,.5,.25][g.keep.alert || 0];
-  if (g.keep.hp<g.keep.maxHp*threshold) {
+  if (threshold && g.keep.hp<g.keep.maxHp*threshold) {
     g.keep.alert=(g.keep.alert || 0)+1;
     emit(g,'notice',g.keep,{text:home+' under attack · '+Math.ceil(100*g.keep.hp/g.keep.maxHp)+'% left'});
   }

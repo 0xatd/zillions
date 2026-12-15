@@ -45,7 +45,7 @@ test('seeded orders replay across frame rates and a restored battle keeps live a
   assert.throws(()=>restore({version:0}),/incompatible/);
 });
 
-test('the River Gate replenishes only open roles, and play is needed to survive',()=>{
+test('the River Gate replenishes only open roles',()=>{
   const g=createBattle(gate);
   const guards=g.units.filter(u=>u.role!=null);
   assert.equal(guards.length,18);
@@ -59,11 +59,18 @@ test('the River Gate replenishes only open roles, and play is needed to survive'
   assert.equal(alive.filter(u=>u.id>last).length,3);
   assert.equal(new Set(alive.map(u=>u.role)).size,g.defenders);
   assert.ok(g.defenders<=g.cap);
-  advance(g,300);
-  assert.equal(g.outcome,'lost');
-  assert.equal(g.keep.hp,0);
-  assert.match(g.reason,/River Gate/);
-  assert.ok(g.count<63);
+});
+
+test('autoattacking at the starting position cannot clear the opening on any difficulty',()=>{
+  for (const difficulty of [.8,1,1.17]) {
+    const g=createBattle(gate,{seed:63374,difficulty});
+    advance(g,gate.duration);
+    assert.equal(g.outcome,'lost');
+    assert.equal(g.keep.hp,0);
+    assert.match(g.reason,/River Gate/);
+    assert.ok(g.count<63);
+    assert.equal(g.log.length,0);
+  }
 });
 
 test('only prior decisions apply, and permanent rewards do not leak into fresh runs',()=>{
@@ -206,6 +213,8 @@ test('movement gets around a house corner and cannot walk through an intact enem
 
 test('the wagon stops when the hero leaves and must survive the journey',()=>{
   const g=createBattle(escort);
+  assert.ok(dist(g.hero,g.wagon)>2.5);
+  assert.ok(g.units.filter(u=>u.role!=null).every(u=>dist(u,g.wagon)>3));
   g.hero.x=5;
   advance(g,3);
   assert.equal(g.wagon.z,45);
@@ -230,12 +239,22 @@ test('a post must be uncontested and grants its reinforcements only once',()=>{
   assert.equal(g.count,1);
   assert.equal(g.cap,cap+2);
   assert.equal(g.hero.earned,44);
-  p.progress=0;
-  p.side=2;
+  g.nextPack=100;
+  Object.assign(g.hero,{x:40,z:44});
+  p.progress=.001;
+  const raider=spawn(g,'brute',p.x,p.z);
+  raider.stunUntil=100;
+  advance(g,3);
+  assert.equal(p.side,2);
+  assert.equal(g.cap,cap);
+  assert.equal(g.units.some(u=>u.guardPost===p.id),false);
+  assert.ok(g.events.some(e=>e.type==='notice' && e.text.includes('post')));
+  raider.hp=0;
+  Object.assign(g.hero,{x:p.x,z:p.z});
   advance(g,4);
   assert.equal(p.side,0);
   assert.equal(g.cap,cap+2);
-  assert.equal(g.hero.earned,48);
+  assert.equal(g.hero.earned,51);
 });
 
 test('targeting a sealed keep attacks a gate first and a breach triggers the counterattack',()=>{
