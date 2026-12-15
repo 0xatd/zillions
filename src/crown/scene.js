@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { seasons, paintLand } from './scene-ground.js';
 import { ramparts, updateRamparts } from './scene-buildings.js';
+import { groundMarks } from './scene-marks.js';
 import { company } from './scene-company.js';
 import { fieldPaint } from './scene-effects.js';
 
@@ -17,7 +18,8 @@ export function campaignView(camera,defend=false) {
   function resize(bounds) {
     rect=bounds;
     const aspect=rect.width/rect.height;
-    height=clamp(40/aspect,23.7,35.5)*factor;
+    const widePhone=defend && aspect>1.55 && rect.height<500;
+    height=clamp(40/aspect,23.7,35.5)*factor*(widePhone?1.124:1);
     camera.top=height/2;
     camera.bottom=-camera.top;
     camera.right=camera.top*aspect;
@@ -42,7 +44,8 @@ export function campaignView(camera,defend=false) {
     // and below the objectives. Leave room at the foot for orders.
     const extra=defend ? clamp((hero.z-27)/10,0,1) : 0;
     const room=clamp((rect.height-610)/130,0,1);
-    const ahead=height*(.066+room*(.048+.115*extra));
+    const min=rect.width<rect.height ? .026 : .066+.031*extra;
+    const ahead=height*(min+room*(.114-min+.115*extra));
     where.z-=ahead;
     where.x+=ahead*.174;
     at.lerp(where,(reduced||!ready)?1:1-Math.exp(-dt*10.8));
@@ -72,38 +75,6 @@ export function campaignView(camera,defend=false) {
     get rect() {return rect;},
     get at() {return at;},
     get tilt() {return overview.y;},
-  };
-}
-
-function contactTexture() {
-  const data=new Uint8Array(32*32*4);
-  for(let i=0;i<32*32;i++) {
-    const d=Math.hypot(i%32-15.5,(i>>5)-15.5)/16;
-    data.set([255,255,255,Math.round(255*Math.max(0,1-d*d)**2)],i*4);
-  }
-  const texture=new THREE.DataTexture(data,32,32);
-  texture.magFilter=texture.minFilter=THREE.LinearFilter;
-  texture.needsUpdate=true;
-  return texture;
-}
-
-function contacts(world) {
-  const stamp=new THREE.Matrix4(), texture=contactTexture();
-  const geometry=new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2);
-  const shadow=new THREE.InstancedMesh(geometry,
-    new THREE.MeshBasicMaterial({map:texture,transparent:true,color:0x100e1e,opacity:.67,depthWrite:false}),160);
-  shadow.name='contact';
-  shadow.frustumCulled=false;
-  world.add(shadow);
-  return (units,visible)=>{
-    let n=0;
-    for(const u of units) {
-      if((u.side===1&&u.hidden)||!visible(u.x,u.z)||n>=shadow.instanceMatrix.count)continue;
-      const s=u.kind==='hero'?1.39:u.kind==='wagon'?1.65:Math.max(.83,u.radius*1.71);
-      shadow.setMatrixAt(n++,stamp.makeScale(s,1,s*.87).setPosition(u.x,0,u.z));
-    }
-    shadow.count=n;
-    shadow.instanceMatrix.needsUpdate=true;
   };
 }
 
@@ -162,7 +133,7 @@ export function createScene(canvas,g) {
   paintLand(world,g,palette);
   const buildings=ramparts(world,g,palette,lights);
   const cast=company(world);
-  const shade=contacts(world);
+  const shade=groundMarks(world);
   const fx=fieldPaint(canvas,view,buildings,lights,cast,palette);
   let ended=false,weather=0;
   function size() {
@@ -208,7 +179,7 @@ export function createScene(canvas,g) {
         }
       }
       updateRamparts(world,buildings,state,calm);
-      shade(state.units,view.visible);
+      shade(state,view.visible,api.hover);
       renderer.render(world,camera);
       fx.draw(api,state,seconds,calm);
     },

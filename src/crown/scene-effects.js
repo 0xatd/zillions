@@ -26,7 +26,7 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
   const glow=softDisc(['#fffee6','#ffb42daa','#ff57086a','#ff530723','#ff520000']);
   const smoke=softDisc(['#251926ed','#382e40ca','#53475a8c','#6c505800']);
   const spark=softDisc(['#f8fff3','#9fffeea3','#41f8f621','#83fff900']);
-  const active=[];
+  const active=[], concealed=new Set(), bars=[];
   const {project}=view;
   let p, w, h, vignette, mark, now=0;
   function size(rect) {
@@ -82,6 +82,8 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
   }
   function destination(g,t) {
     if(!g.focus)return;
+    const subject=g.units.find(u=>Math.abs(u.x-g.focus.x)<.03&&Math.abs(u.z-g.focus.z)<.03);
+    if(subject && (!subject.hp || concealed.has(subject.id)))return;
     const pt=project(g.focus.x,g.focus.z);
     const dx=pt.x-w/2,dy=pt.y-h/2;
     const margin=Math.min(h*.285,135);
@@ -91,12 +93,43 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
       return;
     }
     if(Math.hypot(g.focus.x-g.hero.x,g.focus.z-g.hero.z)<1.3)return;
+    if(subject) {
+      const actor=cast.living.get(subject.id);
+      const v=project(subject.x,subject.z,(actor?.height||1.6)+.25);
+      marker({x:v.x,y:v.y-22+3*Math.cos(3*t)},0);
+      return;
+    }
     const y=pt.y-p*.31+3*Math.cos(3*t);
     ring(pt,.66,gold,2);
     ring(pt,.785,gold+'88',1);
     marker({x:pt.x,y:y-9},0);
   }
-  function bar(pos,width,ratio,color,heavy=false,shield=0) {
+  function queueBar(pos,width,ratio,color,heavy,shield=0,priority=0) {
+    bars.push({pos,width,ratio,color,heavy,shield,priority});
+  }
+  function placeBars() {
+    // Keep the captain anchored. In a crowd, other bars take the nearest
+    // free row above their actor. The busiest packs still need silhouettes.
+    bars.sort((a,b)=>b.priority-a.priority);
+    for(let i=0;i<bars.length;i++) {
+      const item=bars[i];
+      item.pos.y=Math.round(item.pos.y);
+      const {x,y}=item.pos;
+      for(let j=0;j<i;j++) {
+        const other=bars[j];
+        if(other.skip || Math.abs(x-other.pos.x)>(item.width+other.width)/2+3)continue;
+        const gap=item.heavy||other.heavy?12:7;
+        if(Math.abs(item.pos.y-other.pos.y)<gap) {
+          item.pos.y=other.pos.y-gap;
+          j=-1;
+        }
+      }
+      if(item.pos.y<y-22 && !item.heavy)item.skip=true;
+      else bar(item);
+    }
+    bars.length=0;
+  }
+  function bar({pos,width,ratio,color,heavy,shield}) {
     const x=Math.round(pos.x-width/2), y=Math.round(pos.y)-7;
     const bh=heavy?6:3;
     if(heavy){
@@ -192,7 +225,7 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
         if(b.id===api.hover||b.id===g.hero.target)ring(pt,b.w*.556,scarlet,2);
         if (b.kind==='gate' || b.hp<b.maxHp || b.id===api.hover) {
           const center=project(b.x,b.z,height+.17);
-          bar(center,Math.min(92,b.w*p*.42),b.hp/b.maxHp,team(b.side),b.kind==='keep');
+          queueBar(center,Math.min(92,b.w*p*.42),b.hp/b.maxHp,team(b.side),b.kind==='keep',0,1);
         }
       }
     }
@@ -204,12 +237,8 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
       const pt=project(u.x,u.z);
       const tint=team(u.side);
       const target=u.id===api.hover||u.id===g.hero.target;
-      if(hero||target||elite) {
-        ring(pt,u.radius+.22,ink+'b4',4);
-        ring(pt,u.radius+.22,hero?gold:tint,2);
-        if(hero&&u.hidden) {
-          ctx.setLineDash([4,6]);ring(pt,1.2,mint,2);ctx.setLineDash([]);
-        }
+      if(hero&&u.hidden) {
+        ctx.setLineDash([4,6]);ring(pt,1.2,mint,2);ctx.setLineDash([]);
       }
       if(u.shield>0) {
         const pos=project(u.x,u.z,actor.height*.45);
@@ -217,9 +246,9 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
         ctx.strokeStyle='#96e9ffc9';ctx.lineWidth=1.7;ctx.stroke();
       }
       const center=project(u.x,u.z,actor.height+.25);
-      if (hero || target || elite || u.hp<u.maxHp || u.kind==='wagon') {
+      if (hero || target || elite || u.wardFor || u.hp<u.maxHp || u.kind==='wagon') {
         const width=hero?Math.min(80,p*2.76):elite?Math.min(72,p*2.2):u.kind==='wagon'?43:Math.min(29,p*.78);
-        bar(center,Math.round(width),u.hp/u.maxHp,tint,hero||elite,u.shield/u.maxHp);
+        queueBar(center,Math.round(width),u.hp/u.maxHp,tint,hero||elite,u.shield/u.maxHp,hero?4:elite?3:target?2:0);
       }
       if(u.stunUntil>now) {
         const spin=t*7;
@@ -231,27 +260,52 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
     }
   }
 
+  function objectives(g,t) {
+    for(const guard of g.units) {
+      if(!guard.wardFor||concealed.has(guard.id)||concealed.has(guard.wardFor))continue;
+      const boss=cast.living.get(guard.wardFor);
+      if(!boss?.node.visible||!cast.living.get(guard.id)?.node.visible)continue;
+      const u=project(guard.x,guard.z,.43),v=project(boss.x,boss.z,.876);
+      const dx=v.x-u.x,dy=v.y-u.y, length=Math.hypot(dx,dy);
+      if(length<p*1.83)continue;
+      const along=f=>({x:u.x+dx*f,y:u.y+dy*f});
+      const from=along(.68*p/length),to=along(1-1.13*p/length);
+      stroke(from,to,ink+'b3',3);
+      ctx.setLineDash([7,4]);
+      ctx.lineDashOffset=-t*14;
+      stroke(from,to,'#ffb84c',1.7);
+      ctx.setLineDash([]);ctx.lineDashOffset=0;
+    }
+    if(g.mission.kind!=='escort'||!g.wagon?.hp)return;
+    const w=project(g.wagon.x,g.wagon.z);
+    ctx.setLineDash([6,12]);
+    ring(w,10,'#9cf4d76b',1.4);
+    ctx.setLineDash([]);
+    for(const [i,beacon] of g.route.entries()) {
+      const pt=project(beacon.x,beacon.z);
+      const color=i<g.count?mint:i===g.count?gold:'#dfd5c6';
+      const active=g.signalUntil>now&&i===g.count-1;
+      ring(pt,1.61,ink+'9b',3.6,color+'21');
+      ring(pt,1.61,color,1.56);
+      if(active)ring(pt,1.82,gold,3,null,1-(g.signalUntil-now)/10);
+      if(i>g.count)continue;
+      const tip=project(beacon.x,beacon.z,1.6+.19*Math.cos(3*t));
+      stroke(pt,tip,color+'8c',2);
+      disc(i<g.count?spark:glow,tip,p*1.52,.839);
+      ctx.fillStyle=color;
+      ctx.beginPath();
+      ctx.moveTo(tip.x,tip.y-9);ctx.lineTo(tip.x+6,tip.y);
+      ctx.lineTo(tip.x,tip.y+9);ctx.lineTo(tip.x-6,tip.y);
+      ctx.fill();
+    }
+  }
+
   function rangeMarks(api,g) {
     for(const ward of g.wards) {
       const a=project(ward.x,ward.z);
       ctx.setLineDash([4,9]);ring(a,ward.r,mint+'77',1);ctx.setLineDash([]);
       const b=project(ward.x,ward.z,1.37);
       stroke(a,b,ink,6);stroke(a,b,gold,2);disc(spark,b,18);
-    }
-    for(const zone of g.zones) {
-      const pt=project(zone.x,zone.z);
-      if(zone.side===1) {
-        const fraction=1-cap((zone.until-now)/(zone.kind==='boss'?1.65:1.3));
-        ring(pt,zone.r,scarlet,2,'#ff41272c');
-        ring(pt,zone.r*fraction,'#ffae58',2,'#f62b1b33');
-      } else {
-        ring(pt,zone.r,'#a7ff728d',1.6,'#5fc4473f');
-        for(let j=0;j<19;j++) {
-          const f=zone.r*Math.sqrt((j+1)/20);
-          const a=project(zone.x+f*Math.sin(2.4*j),zone.z+f*Math.cos(2.4*j));
-          stroke(a,{x:a.x+3,y:a.y-p*.35},'#b4fd688c',2);
-        }
-      }
     }
     const hero=project(g.hero.x,g.hero.z);
     if(mark && now-mark.start<.51) {
@@ -275,6 +329,7 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
   }
 
   function impact(e,g,calm) {
+    if(e.concealed||concealed.has(e.target)||concealed.has(e.source))return;
     const age=now-e.t, target=cast.living.get(e.target);
     if(target?.node.visible===false)return;
     const pt=project(e.x,e.z);
@@ -368,11 +423,15 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
       p=view.pixels;
       const t=calm?0:time;
       ctx.clearRect(view.rect.x,view.rect.y,w,h);
+      concealed.clear();
+      for(const u of g.units)if(u.hidden&&u.side===1)concealed.add(u.id);
       watchfires(t,calm);
+      objectives(g,t);
       rangeMarks(api,g);
       while(active.length&&now-active[0].t>.9)active.shift();
       for(const e of active)impact(e,g,calm);
       troops(api,g,t);
+      placeBars();
       destination(g,t);
       atmosphere(t,calm);
     },

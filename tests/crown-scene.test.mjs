@@ -32,7 +32,7 @@ test('orders project back to the same tile after pan, zoom, resize and recenter'
     view.update(hero,.016,false);
     const spot=view.project(hero.x,hero.z);
     assert.ok(Math.abs(spot.x-left-width*.5)<1);
-    assert.ok((spot.y-top)/height < (height<620?.57:.69));
+    assert.ok((spot.y-top)/height < (height<620?.59:.69));
     if(height>720)assert.ok(view.project(40,26).y-top>70);
     for(const delta of [-212,417,-211]) {
       view.zoom(delta);
@@ -125,4 +125,45 @@ test('campaign captains can cast beside an animated wagon and assault party',()=
     checkGeometry(world);
     assert.equal(cast.living.size,8);
   }
+});
+
+test('principal opponents wear their own moving masks and an unobscured outline',()=>{
+  const variants=[[10,'owl-visor'],[19,'sun-mask'],[24,'keeper-bell'],[29,'crown-of-spray']];
+  for(const [id,mask] of variants) {
+    const world=new Scene(), cast=company(world);
+    const enemy={...hero,kind:'boss',id:2,side:1,facing:0};
+    const g={hero,units:[enemy],time:2,mission:{id}};
+    cast.update(g,.05,false,()=>true);
+    const gear=cast.living.get(2).node.getObjectByName(mask);
+    assert.equal(gear.parent.name,'head');
+    const shell=gear.children.find(child=>child.geometry===gear.geometry);
+    assert.ok(shell && shell.renderOrder<gear.renderOrder);
+    const previous=gear.matrixWorld.clone();
+    g.time+=.35;
+    enemy.x+=.75;
+    enemy.attack=g.time-.11;
+    cast.update(g,.05,false,()=>true);
+    checkGeometry(world);
+    assert.ok(!gear.matrixWorld.equals(previous));
+  }
+});
+
+test('contact shadows and warnings share one batch under the hero, without leaking hidden units',async()=>{
+  const {groundMarks}=await import('../src/crown/scene-marks.js');
+  const world=new Scene(), draw=groundMarks(world);
+  const captain=Object.freeze({...hero,radius:.78});
+  const foe=Object.freeze({...captain,id:2,kind:'boss',side:1,hidden:true});
+  const zone=Object.freeze({x:40,z:40,r:4.5,side:1,kind:'boss',until:1.65});
+  const g={time:.825,hero:captain,units:[captain,foe],zones:[zone]};
+  draw(g,()=>true,2);
+  assert.equal(world.children.length,1);
+  const mesh=world.getObjectByName('ground-marks');
+  assert.equal(mesh.count,3);
+  const mark=mesh.geometry.getAttribute('mark');
+  assert.deepEqual([0,1,2].map(i=>mark.getX(i)),[0,2,1]);
+  assert.equal(mark.getY(1),.5);
+  assert.ok(mesh.material.depthTest && !mesh.material.depthWrite);
+  assert.ok(mesh.instanceMatrix.array.every(Number.isFinite));
+  draw({...g,zones:[]},()=>false,2);
+  assert.equal(mesh.count,0);
 });

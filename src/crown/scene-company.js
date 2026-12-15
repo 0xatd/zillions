@@ -1,14 +1,15 @@
 import * as THREE from 'three';
+import { rival } from './scene-opponents.js';
 import { companyUnit } from '../briarford-company.js';
 import { captains } from '../captains/roster.js';
 import { Stonework, ash, iron, brass, gold, oak, sun } from '../briarford-heraldry.js';
 import { sides, TAU, shade } from '../captains/sculpt.js';
 
-const size = {raider:1,guard:1.12,archer:1.075,scout:.93,brute:1.46,mage:1.2,champion:1.7,boss:2.08};
+const size = {raider:1,guard:1.12,archer:1.075,scout:.93,brute:1.46,mage:1.2};
 const spellNames = {
   sniper:['thornrain','windstep','briarward','hawkeye'],
-  turtle:['bastion','laststand','ironcircle','earthfall'],
-  danny:['nightthorn','weave','snare','ambush'],
+  turtle:['bastion','laststand','iron_circle','earthfall'],
+  danny:['nightthorn','weave','briar_snare','ambush'],
 };
 
 function wagon() {
@@ -48,10 +49,9 @@ function raidingHelm(kind) {
   const dark=0x411e33;
   const red=0xac2835;
   const ember=shade(0xff6934,2.24);
-  const boss = kind==='boss';
-  const brute = boss || kind==='brute' || kind==='champion';
+  const brute = kind==='brute';
   const seer = kind==='mage';
-  const metal = boss ? 0x352435 : 0x532532;
+  const metal = 0x532532;
   a.drum(0,0,[[1.51,.33,iron],[1.58,.35,brass],[1.69,.331,red],[1.81,.239,dark]]);
   for(const s of sides) {
     if(brute) {
@@ -66,13 +66,6 @@ function raidingHelm(kind) {
   if (seer) {
     a.drum(0,0,[[1.651,.457,metal],[1.72,.477,red],[1.802,.29,iron],[2.129,.166,brass],[2.396,.02,ember]]);
     a.drum(0,-.412,[[1.268,.118,brass],[1.959,.097,red],[2.28,.16,ember],[2.434,.009,ember]]);
-  }
-  if (boss) {
-    for(let j=0;j<5;j++) {
-      const x=(j-2)*.132;
-      a.stack(gold,[[1.73,.072,.071,.17,x],[2.27-.78*Math.abs(x),.011,.008,.22,x,ember]],5);
-    }
-    a.drum(0,0,[[1.768,.276,red],[1.878,.281,gold],[1.922,.237,iron]]);
   }
   return a.finish('cinder-mask');
 }
@@ -93,16 +86,19 @@ function protagonist(unit) {
   return { ...actor,height:2.65 };
 }
 
-function makeActor(u) {
-  const actor=u.kind==='hero' ? protagonist(u) : u.kind==='wagon' ? wagon() : sentinel(u);
+function makeActor(u,mission) {
+  const leader=u.kind==='champion'||u.kind==='boss';
+  const actor=leader ? rival(u,mission) :
+    u.kind==='hero' ? protagonist(u) : u.kind==='wagon' ? wagon() : sentinel(u);
   actor.surface=actor.node.children.find(m=>m.material?.name==='captain_cloth');
   actor.scale=actor.node.scale.clone();
   // Test the animated silhouette against masonry *before* drawing any
   // actor. This avoids painting the hero's back faces through its cloak.
   const color=u.kind==='hero'?0xffdf83:u.side===1?0xd8524a:0x46c9b1;
   const ghost=new THREE.MeshBasicMaterial({color,depthFunc:THREE.GreaterDepth,depthWrite:false});
-  for(const part of [actor.node,...actor.node.children]) {
-    if(!part.isMesh) continue;
+  const pieces=[];
+  actor.node.traverse(part=>{if(part.isMesh)pieces.push(part);});
+  for(const part of pieces) {
     const copy=new THREE.Mesh(part.geometry,ghost);
     copy.renderOrder=1;
     part.add(copy);
@@ -139,7 +135,7 @@ function stepActor(a,u,g,dt,reduced) {
     a.pose({time:t,move:a.walk,phase:a.stride/a.strideLength,
       hit,down:a.down,fromLastPose:true,reduced,
       charge: time < .085 ? saturate(time/.065) : 0, recovery: time>.065 ? swing:0,
-      cast:saturate(1-(t-a.cast)/.623),skill:a.skill,triumph:g.outcome==='won'?1:0});
+      cast:saturate(1-(t-a.cast)/.623),skill:a.skill,shroud:u.hidden?1:0,triumph:g.outcome===(u.side===1?'lost':'won')?1:0});
   } else if (a.turn) {
     a.turn(a.stride);
   } else {
@@ -164,10 +160,10 @@ export function company(world) {
       }
       let a=living.get(u.id);
       if(!a) {
-        const key=u.kind+u.side;
+        const key=u.kind+u.side+(u.kind==='champion'?u.lane:'');
         a=reserve.get(key)?.pop();
         if(!a) {
-          a=makeActor(u);
+          a=makeActor(u,g.mission);
           a.key=key;
           world.add(a.node);
         }
