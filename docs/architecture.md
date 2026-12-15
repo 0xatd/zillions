@@ -18,6 +18,25 @@ exception that is checked before they are written: `api/daily.js` replays the
 input log and compares the final lockstep hash. Shared replays are the same
 input log, stored by `api/replay.js` and played back in the browser.
 
+## Fen’s story
+
+The title links to `crown.html` and loads no story code in a Briarford
+match. The browser owns the solo simulation and checkpoints.
+
+- `src/crown/chronicle.js` supplies both the story and `storyboard.html`.
+  The illustrated book runs without a renderer, a save or a network client.
+- `journey.js` validates three local slots under `zillions:fen:1`. A revision
+  check protects later progress in a second tab. Room wins and choices save
+  immediately. Reloading during combat restarts the room.
+- `campaign.js` owns the screen transitions, dynamic battle imports, animation
+  loop and disposal. The command layer sends orders to `sim.js`. Combat uses
+  fixed 50 ms steps, seeded random numbers and serializable state. The scene
+  reads that state and owns GPU resources. No commands enter the peer protocol.
+- Run `node --test tests/crown-*.test.mjs`, then
+  `node scripts/crown-command-browser.mjs` and
+  `node scripts/crown-campaign-browser.mjs` in Chromium. The browser checks
+  accept `CHROME_PATH` and a static build directory in `QA_SERVED_ROOT`.
+
 ## Browser Startup
 
 `index.html` loads `src/main.js` as the application entry point.

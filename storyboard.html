@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0d1d21">
+  <title>The Last Door · Illustrated storyboard</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="crown-book.css">
+</head>
+<body>
+  <nav aria-label="Storyboard">
+    <a href="#cover" class="brand"><span class="crest" aria-hidden="true"></span>The Last Door</a>
+    <a href="#fen">Fen’s arc</a>
+    <a href="#hearts">Companions</a>
+    <button id="index-open" aria-haspopup="dialog">Scenes</button>
+    <a class="play" href="crown.html">Play<span> Fen’s story</span> ↗</a>
+  </nav>
+  <main id="pages" tabindex="-1"></main>
+  <footer>
+    <a id="previous" aria-label="Previous page">‹ <span>Previous</span></a>
+    <div id="progress"></div>
+    <a id="next">Next <span>mission</span> ›</a>
+  </footer>
+  <dialog id="index" aria-labelledby="contents">
+    <form method="dialog"><button aria-label="Close contents">×</button><h2 id="contents">The night below Highmere</h2></form>
+    <div id="chapters"></div>
+  </dialog>
+  <script type="module" src="src/crown/book.js"></script>
+</body>
+</html>

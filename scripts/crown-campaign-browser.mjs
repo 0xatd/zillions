@@ -1,0 +1,116 @@
+// CHROME_PATH=/usr/bin/chromium node scripts/crown-campaign-browser.mjs
+// Use the real app, renderer and title. Set up room checkpoints locally so
+// this check doesn't depend on frame rate or spending 15 minutes in combat.
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { startReviewServer } from './playability-static-server.mjs';
+import { bookKey, newRun, missionSetup, offers, proceed, record, stage } from '../src/crown/journey.js';
+import { createBattle } from '../src/crown/sim.js';
+
+function checkpoint(stop) {
+  let j=newRun(32);
+  for(let i=1;i<=stop;i++) {
+    const g=createBattle(...missionSetup(j));
+    g.hero.level=4;
+    g.hero.items=['thorn'];
+    g.outcome='won';
+    j=record(j,g);
+    if(i===stop) return j;
+    j=proceed(j);
+    if(stage(j)==='power') j=proceed(j,offers(j)[0].key);
+    if(stage(j)==='path') j=proceed(j,i===2?'crypt':'bridge');
+  }
+}
+
+const server=await startReviewServer();
+const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,
+  args:['--no-sandbox','--ignore-gpu-blocklist','--use-angle=gl']});
+try {
+  const p=await browser.newPage({viewport:{width:1366,height:768},reducedMotion:'reduce'});
+  const errors=[];
+  p.on('pageerror',e=>errors.push(e.message));
+  await p.route('**/*',route=>new URL(route.request().url()).origin===server.url?route.continue():route.abort());
+  const action=key=>p.locator('[data-do="'+key+'"]:visible').first().click();
+  async function load(n) {
+    await p.evaluate(([k,v])=>localStorage.setItem(k+':1',JSON.stringify(v)),[bookKey,checkpoint(n)]);
+    await p.reload();
+    await p.waitForSelector('.results');
+  }
+  async function leave() {
+    await p.click('.rc-pause');
+    await p.click('[data-option="exit"]');
+    await p.click('[data-option="confirm"]');
+    await p.waitForSelector('#challenge');
+    assert.equal(await p.locator('#battle canvas').count(),0);
+  }
+  await p.goto(server.url+'/?quality=low&assetBase=',{waitUntil:'domcontentloaded'});
+  await p.click('#a-story');
+  await p.selectOption('#challenge','Standard');
+  await action('start');
+  await p.click('.rc-intro button');
+  await p.mouse.click(680,360,{button:'right'});
+  await p.keyboard.press('q');
+  await p.mouse.click(670,245);
+  await p.click('.rc-shop');
+  await p.click('[data-close]');
+  await leave();
+  assert.equal(await p.inputValue('#challenge'),'Standard');
+  // The same slot also advances in another tab. Even if the user picks
+  // the same difficulty as that tab, the previous screen must go away.
+  await p.evaluate(([key,j])=>localStorage.setItem(key+':1',JSON.stringify(j)),
+    [bookKey,{...checkpoint(1),revision:2,level:'Veteran'}]);
+  await p.selectOption('#challenge','Veteran');
+  await p.waitForSelector('.results');
+  await action('take');
+  await p.waitForSelector('.brief');
+  assert.match(await p.innerText('.company'),/Vesper/);
+  await action('start');
+  await p.waitForSelector('.rc-pause');
+  assert.match(await p.innerText('#battle'),/Vesper/);
+  await leave();
+  await load(2);
+  await action('take');
+  await action('saves');
+  assert.match(await p.innerText('[data-do="slot-1"]'),/Choose a gift/);
+  await action('slot-1');
+  const draft=await p.locator('.decision').allTextContents();
+  assert.equal(draft.length,3);
+  await p.reload();
+  assert.deepEqual(await p.locator('.decision').allTextContents(),draft);
+  await p.locator('.decision').first().click();
+  await action('take-kiln');
+  await action('saves');
+  await action('slot-2');
+  await p.waitForSelector('.cover');
+  await p.reload();
+  await action('saves');
+  await action('slot-1');
+  assert.equal(await p.innerText('h1'),'The Cinder Vault');
+  await load(6);
+  for(let i=0;i<3;i++) await action('knock');
+  await action('take');
+  await p.waitForSelector('.end');
+  await action('again');
+  assert.doesNotMatch(await p.innerText('.company'),/Vesper/);
+  assert.equal(await p.innerText('h1'),'The Lockup');
+  await p.click('nav [href^="storyboard"]');
+  await p.click('a[href="#hearts"]');
+  await p.waitForSelector('#page-hearts:visible');
+  assert.equal(await p.locator('.bond figure').count(),3);
+  await p.keyboard.press('ArrowRight');
+  await p.waitForSelector('#page-gate:visible');
+  await p.click('#index-open');
+  await p.click('#chapters a[href="#warden"]');
+  await p.waitForSelector('#page-warden:visible');
+  await p.click('a.play');
+  await p.waitForSelector('.brief');
+  for (const [width,height] of [[320,568],[568,320],[390,844],[1024,768]]) {
+    await p.setViewportSize({width,height});
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
+  }
+  assert.deepEqual(errors,[]);
+  console.log('Title, siege, shop, dungeon, saved choices, final signal and book passed.');
+} finally {
+  await browser.close();
+  await server.close();
+}

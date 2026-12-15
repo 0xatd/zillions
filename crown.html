@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#081920">
+  <title>The Last Door · Zillions</title>
+  <link rel="icon" href="data:,">
+  <link rel="preload" href="assets/crown/cover.webp" as="image">
+  <link rel="stylesheet" href="crown.css">
+  <link rel="stylesheet" href="crown-battle.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/jsm/" } }
+  </script>
+</head>
+<body>
+  <main id="chronicle">
+    <div class="load" role="status">Crossing the river…</div>
+    <noscript>Enable JavaScript to play. <a href="./">Return to Zillions</a></noscript>
+  </main>
+  <div id="battle" hidden></div>
+  <script type="module" src="src/crown/campaign.js"></script>
+</body>
+</html>

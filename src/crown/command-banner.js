@@ -1,0 +1,122 @@
+import { paintCaptain } from '../briarford.js';
+import { sigil } from './command-art.js';
+import { label } from './command-input.js';
+
+export function clock(seconds) {
+  const n = Math.max(0,Math.ceil(seconds));
+  return Math.floor(n/60) + ':' + String(n%60).padStart(2,'0');
+}
+export const percent = (amount,total) => Math.max(0,Math.min(100,Math.round(amount*100 / (total || 1)))) + '%';
+export function write(node,content) {
+  const value = String(content ?? '');
+  if (node.textContent !== value) node.textContent = value;
+}
+export function bar(node,amount,max) {
+  const value = percent(amount,max);
+  if (node.style.width !== value) node.style.width = value;
+}
+
+// The two kinds of mission share the same visual hierarchy. The left
+// portrait and the center objective are camera controls, including on touch.
+export function banner(delve) {
+  const company = delve ?
+    `<button type="button" class="rc-ally rc-panel">
+      <span class="rc-face rc-ally-face"></span>
+      <span class="rc-ally-info">
+        <span><strong></strong><b></b></span>
+        <span class="rc-track"><i></i></span>
+        <span class="rc-autocast"></span>
+      </span>
+    </button>` :
+    `<button type="button" class="rc-keep rc-panel" title="Look at the Keep">
+      ${sigil('crown')}<span><span class="rc-keep-name"></span> <b></b><i><s></s></i></span>
+      <span class="rc-guards">${sigil('shield')}<span>Defenders<b></b></span></span>
+    </button>`;
+  return `<div class="rc-head">
+    ${company}
+    <button type="button" class="rc-goal rc-panel" title="Look at your objective">
+      <span>${sigil('flag')}<strong aria-live="polite"></strong><b></b></span>
+      <span class="rc-hint"></span>
+    </button>
+    <div class="rc-tools">
+      <div class="rc-time rc-panel">${sigil(delve?'heart':'wave')}<span></span><b></b></div>
+      <button type="button" class="rc-pause rc-panel" aria-label="Pause and controls">${sigil('pause')}</button>
+    </div>
+  </div>`;
+}
+
+function fieldStatus(g,q) {
+  const hold=g.mission.kind==='hold', keep=q('.rc-keep'), hp=q('.rc-keep b');
+  const gauge=q('.rc-keep s'), guards=q('.rc-guards b'), wave=q('.rc-time span'), time=q('.rc-time b');
+  write(q('.rc-keep-name'),g.mission.keepName || 'Keep');
+  if (g.mission.keepName) keep.title='Look at ' + g.mission.keepName;
+  time.title=hold ? 'Hold until this timer ends' : 'Time elapsed';
+  return () => {
+    keep.classList.toggle('rc-danger',g.keep.hp<g.keep.maxHp*.35);
+    write(hp,percent(g.keep.hp,g.keep.maxHp));
+    bar(gauge,g.keep.hp,g.keep.maxHp);
+    write(guards,g.defenders+'/'+g.cap);
+    write(wave,'Wave '+g.wave+(hold ? '/'+g.waves : ''));
+    write(time,clock(hold ? g.mission.duration-g.time : Math.floor(g.time)));
+  };
+}
+
+function roomStatus(g,q) {
+  const button=q('.rc-ally'), hp=q('.rc-ally-info b'), gauge=q('.rc-ally-info i');
+  const cast=q('.rc-autocast'), lives=q('.rc-time b'), status=q('.rc-time');
+  const c = g.companion;
+  paintCaptain(q('.rc-ally-face'),c.key);
+  write(q('.rc-ally-info strong'),c.name);
+  write(q('.rc-time span'),'Room '+(g.mission.id-1)+'/5');
+  status.title='You can be rescued once in each room.';
+  button.setAttribute('aria-label','Locate '+c.name);
+  return tracking => {
+    const ally=g.companion;
+    const down=ally.hp<=0;
+    button.classList.toggle('rc-out',down);
+    button.classList.toggle('rc-tracking',tracking);
+    write(hp,down ? Math.ceil(ally.respawn)+'s' : percent(ally.hp,ally.maxHp));
+    bar(gauge,ally.hp,ally.maxHp);
+    write(cast,down ? 'Recovering' : ally.ability+' · '+(ally.cd>0?Math.ceil(ally.cd)+'s':'Ready'));
+    write(lives,g.rescues>0 ? (1+g.rescues)+' lives' : 'Last life');
+    status.classList.toggle('rc-last',g.rescues===0);
+  };
+}
+
+export function bindBanner(g,q,delve) {
+  const goal=q('.rc-goal strong'), progress=q('.rc-goal b'), hint=q('.rc-hint');
+  const status=delve ? roomStatus(g,q) : fieldStatus(g,q);
+  return tracking => {
+    write(goal,g.focus?.label || g.mission.title);
+    write(progress,g.progress);
+    write(hint,g.hint);
+    status(tracking);
+  };
+}
+
+export function companionTip(g,touch) {
+  const a=g.companion;
+  const health=Math.ceil(a.hp)+' / '+a.maxHp+' health';
+  const locate=touch ? 'Tap to locate' : label('camera_keep')+' to locate';
+  return {
+    title:a.name+' · '+a.ability,
+    copy:a.detail,
+    note:health+' · '+(a.hp>0?locate:'Returns in '+Math.ceil(a.respawn)+'s'),
+  };
+}
+
+// Project dungeon upgrades onto a fresh spell book. Never mutate simulation
+// definitions or carry their cooldown/range changes into a replay of the siege.
+export function spellBook(books,powers) {
+  if (!powers.length) return books;
+  return books.map((skill,slot)=>{
+    const active=powers.filter(p=>p.slot===slot);
+    if (!active.length) return skill;
+    const has=key=>active.some(p=>p.key===key);
+    return {...skill,empowered:true,
+      cooldown:skill.cooldown-(has('gale')?3:0),
+      radius:skill.radius+(has('pierce')?2:0),
+      detail:[skill.detail,...active.map(p=>p.name+' · '+p.detail)].join('\n'),
+    };
+  });
+}
