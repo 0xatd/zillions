@@ -19,6 +19,15 @@ export const ITEMS = [
     detail:'+55 attack, +30% attack speed, +20% speed and +300 health. Keep critical strikes. Activate to heal your army nearby.', hp:300, damage:55, haste:0.3, speed:0.2, cooldown:28, active:true, mana:4, regen:6 },
 ];
 
+export const POWERS = [
+  {key:'bloom',name:'Double Bloom',slot:0,detail:'Thorn Rain bursts a second time after 1s.'},
+  {key:'frost',name:'Rime Vines',slot:0,detail:'Thorn Rain roots enemies for 2s on impact.'},
+  {key:'gale',name:'Second Wind',slot:1,detail:'Windstep heals Fen for 90 and recharges 3s faster.'},
+  {key:'haven',name:'Green Haven',slot:2,detail:'Briar Ward also restores 120 health to each ally it shields.'},
+  {key:'pierce',name:'Skybreaker',slot:3,detail:'Hawkeye deals 70% more damage and fires through a wider line.'},
+  {key:'echo',name:'Eagle Echo',slot:3,detail:'Hawkeye resets Thorn Rain and Windstep.'},
+];
+
 const TRAITS = {
   sniper:'Shots from cover slow enemies for 2s.',
   turtle:'Strikes cleave nearby foes and deal 40% more to buildings.',

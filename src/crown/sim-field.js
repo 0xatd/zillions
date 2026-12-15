@@ -21,7 +21,7 @@ export function reach(unit,other) {
   return Math.sqrt(dx*dx + dz*dz);
 }
 
-function build(g,kind,side,x,z,w,d,hp,extra = {}) {
+export function build(g,kind,side,x,z,w,d,hp,extra = {}) {
   const s = {id:++g.lastId,kind,side,x,z,w,d,hp,maxHp:hp,attack:-10,...extra};
   g.structures.push(s);
   return s;
@@ -172,6 +172,12 @@ function clear(map,x,z,dx,dz) {
     if (map.blocked[row*WIDTH+col]) return false;
   }
   return true;
+}
+
+// In the underground chambers, solid walls block arrows and spells as
+// well as bodies. Outdoor battles keep the longer sight lines over cover.
+export function visible(g,a,b) {
+  return !g.room || clear(grid(g,a.side || 0),a.x,a.z,b.x-a.x,b.z-a.z);
 }
 
 export function settle(g,u) {

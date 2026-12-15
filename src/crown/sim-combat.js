@@ -1,9 +1,10 @@
-import { point, dist, reach, walk, dash, settle } from './sim-field.js';
+import { point, dist, reach, walk, dash, settle, visible } from './sim-field.js';
 import { emit, reject, heal, protect, skills, refreshStats } from './sim-gear.js';
 
 // hp, attack damage, seconds per attack, range, walk speed, footprint
 const TROOPS = {
   hero:     [390,40,.72,10,7.3,.72],
+  companion:[490,32,.75,6,7.4,.72],
   wagon:    [1100,0,0,0,2.2,1],
   guard:    [150,19,1,1.7,3.5,.63],
   archer:   [100,16,1.15,8,3.5,.58],
@@ -18,7 +19,7 @@ const NAMES = { raider:'Raider', scout:'Scout', brute:'Brute', mage:'Tidecaller'
   champion:'Captain', boss:'The Drowned', keep:'Keep', tower:'Tower' };
 
 export function spawn(g,kind,x,z,lane=1) {
-  const side = ['guard','archer','hero','wagon'].includes(kind) ? 0 : 1;
+  const side = ['guard','archer','hero','companion','wagon'].includes(kind) ? 0 : 1;
   let [hp,damage,interval,range,speed,radius] = TROOPS[kind];
   if (side) {
     hp = Math.round(hp * g.scale);
@@ -67,6 +68,10 @@ function defeat(g,attacker,u) {
   emit(g,'death',u,{ target:u.id,kind:u.kind });
   if (u===h) {
     h.respawn = 5 + h.level;
+    if (g.room) {
+      if (g.rescues>0) { g.rescues--; h.respawn=3; }
+      else g.fallen=true;
+    }
     h.moving=h.hidden=false;
     h.goal=h.target=null;
     h.streak=h.vanishUntil=0;
@@ -75,7 +80,14 @@ function defeat(g,attacker,u) {
     emit(g,'down',h,{killer,text:killer + ' defeated you'});
     return;
   }
+  if (u===g.companion) {
+    u.respawn=10;
+    u.moving=false;
+    emit(g,'ally',u,{source:u.id,text:u.name+' will return in 10s'});
+    return;
+  }
   if (!u.side) return;
+  if (u.keyBearer) g.pickups.push({kind:'key',id:++g.lastId,x:u.x,z:u.z,r:2.5});
   const elite = u.kind==='champion' || u.kind==='boss';
   if (u.kind==='boss') g.stats.bosses++;
   if (u.kind==='champion') g.stats.captains++;
@@ -84,7 +96,7 @@ function defeat(g,attacker,u) {
     h.kills++;
     h.streak++;
   } else if (g.time-u.taggedAt <= 6) h.assists++;
-  else if (!elite && (!h.hp || dist(u,h)>12)) return;
+  else if (!elite && attacker!==g.companion && (!h.hp || dist(u,h)>12)) return;
   const hold=g.mission.kind==='hold';
   const gold = elite ? (last ? 55 : 34) : hold ? (last ? 4 : 2)
     : last ? (u.kind==='brute' ? 14 : 9) : 4;
@@ -97,7 +109,7 @@ function defeat(g,attacker,u) {
 
 // Sources for delayed spell hits carry an id and a kind, never a mutable
 // actor reference. This keeps every snapshot acyclic and serializable.
-function hit(g,source,u,damage,critical=false) {
+export function hit(g,source,u,damage,critical=false) {
   if (!u.hp || u.evadeUntil>g.time) return;
   if (u.side && u.kind==='keep' && !g.structures.some(s=>s.kind==='gate' && !s.hp)) return;
   if ((u.kind==='champion' || u.kind==='boss') && g.units.some(guard=>guard.hp && guard.wardFor===u.id)) damage*=.35;
@@ -113,7 +125,7 @@ function hit(g,source,u,damage,critical=false) {
   return actual;
 }
 
-function strike(g,u,v) {
+export function strike(g,u,v) {
   u.facing = Math.atan2(v.x-u.x,v.z-u.z);
   if (g.time-u.attack+1e-7 < u.interval) return;
   u.attack=g.time;
@@ -134,7 +146,7 @@ function strike(g,u,v) {
     if (v.cursedUntil>g.time) {
       damage+=65*u.power;
       v.cursedUntil=0;
-      u.mana=Math.min(u.maxMana,u.mana+15);
+      if (u.key==='danny') u.mana=Math.min(u.maxMana,u.mana+15);
       critical=true;
     }
     if (u.key==='sniper' && u.hidden && !v.w) v.slowUntil=Math.max(v.slowUntil || 0,g.time+2);
@@ -153,7 +165,7 @@ function strike(g,u,v) {
 
 function area(g,h,center,radius,power,extra) {
   for (const u of g.units) {
-    if (!u.side || !u.hp || dist(u,center)>radius+u.radius*.5) continue;
+    if (!u.side || !u.hp || dist(u,center)>radius+u.radius*.5 || !visible(g,center,u)) continue;
     if (extra) extra(u);
     hit(g,h,u,power*h.power);
   }
@@ -165,8 +177,10 @@ function lineAttack(g,h,from,dir,range,width,mark) {
     if (!attackable(u)) continue;
     const dx=u.x-from.x, dz=u.z-from.z, along=dx*dir.x+dz*dir.z;
     if (along<-.5 || along>range+1 || Math.abs(dx*dir.z-dz*dir.x)>width+(u.radius || 1)) continue;
+    if (!visible(g,from,u)) continue;
     const marked = u[mark]>g.time;
-    hit(g,h,u,(marked ? 390 : 195) * h.power * (u.w ? .6 : 1),marked);
+    const power=h.power*(g.powers?.includes('pierce') ? 1.7 : 1);
+    hit(g,h,u,(marked ? 390 : 195) * power * (u.w ? .6 : 1),marked);
   }
 }
 
@@ -204,23 +218,40 @@ export function cast(g,cmd) {
     const length = i===3 ? skill.range : Math.min(d,skill.range);
     center=point(h.x+dir.x*length,h.z+dir.z*length);
   }
-  h.cd[i]=skill.cooldown;
+  if (g.room && i===0 && !visible(g,h,center)) return reject(g,'The wall blocks Thorn Rain.');
+  const has=key=>g.powers?.includes(key);
+  h.cd[i]=skill.cooldown-(i===1 && has('gale') ? 3 : 0);
   h.mana-=skill.mana;
-  const r=skill.radius;
+  const r=skill.radius+(i===3 && has('pierce') ? 2 : 0);
   h.revealUntil=g.time+1.25;
   const stun = u=>{u.stunUntil=g.time+(u.kind==='boss' ? .4 : 1.5);};
   const thorns = p=>{
     g.zones.push({...p, r, kind:'thorns', side:0, until:g.time+3.5});
-    area(g,h,p,r,i===0 ? 93 : 50,u=>{u.slowUntil=g.time+3.5;});
+    area(g,h,p,r,i===0 ? 93 : 50,u=>{
+      u.slowUntil=g.time+3.5;
+      if (i===0 && has('frost')) u.rootUntil=g.time+2;
+    });
+    if (i===0 && has('bloom')) g.zones.push({...p,r,kind:'bloom',side:0,until:g.time+1});
   };
   if (h.key==='sniper') {
     if (i===0) thorns(center);
-    if (i===1) { dash(g,center,skill.range); h.evadeUntil=g.time+.35; thorns(from); }
+    if (i===1) {
+      dash(g,center,skill.range);
+      h.evadeUntil=g.time+.35;
+      thorns(from);
+      if (has('gale')) heal(h,90);
+    }
     if (i===2) {
-      for (const u of g.units) if (!u.side && dist(u,h)<r) protect(g,u,Math.round(92*h.power),6);
+      for (const u of g.units) if (!u.side && dist(u,h)<r) {
+        protect(g,u,Math.round(92*h.power),6);
+        if (has('haven')) heal(u,120);
+      }
       g.wards.push({...from,r:13,until:g.time+10});
     }
-    if (i===3) lineAttack(g,h,from,dir,skill.range,r,'slowUntil');
+    if (i===3) {
+      lineAttack(g,h,from,dir,skill.range,r,'slowUntil');
+      if (has('echo')) h.cd[0]=h.cd[1]=0;
+    }
   } else if (h.key==='turtle') {
     if (i===0) { dash(g,center,skill.range); center=h; area(g,h,h,r,104,stun); }
     if (i===1) {
@@ -258,7 +289,7 @@ function nearest(g,u,maxRange) {
   for (const v of g.units) {
     if (v.side===u.side || !v.hp || v.hidden || Math.abs(v.x-u.x)>bestDistance) continue;
     const distance=dist(u,v);
-    if (distance<=bestDistance) {best=v; bestDistance=distance;}
+    if (distance<=bestDistance && visible(g,u,v)) {best=v; bestDistance=distance;}
   }
   return best;
 }
@@ -277,12 +308,15 @@ export function heroTick(g,dt) {
   if (!h.hp) {
     h.respawn=cool(h.respawn,dt);
     if (!h.respawn) {
-      Object.assign(h,{x:40,z:46,hp:h.maxHp,mana:h.maxMana,evadeUntil:g.time+2});
+      const ally=g.companion?.hp && g.companion;
+      const x=ally ? ally.x-2 : 40, z=ally ? ally.z : g.room ? 55 : 46;
+      Object.assign(h,{x,z,hp:h.maxHp,mana:h.maxMana,evadeUntil:g.time+2});
+      if (g.room) settle(g,h);
       emit(g,'respawn',h,{text:'Back in the fight'});
     }
     return;
   }
-  const home=dist(h,g.keep)<10;
+  const home=g.keep && dist(h,g.keep)<10;
   h.hp=Math.min(h.maxHp, h.hp+dt*(h.regen+(home?26:0)));
   h.mana=Math.min(h.maxMana,h.mana+dt*(h.manaRegen+(home?16:0)));
   let target;
@@ -307,7 +341,7 @@ export function heroTick(g,dt) {
     if (gates.every(s=>s.hp)) target=gates.reduce((a,b)=>dist(a,h)<=dist(b,h) ? a : b);
   }
   if (target) {
-    if (reach(h,target)<=h.range) strike(g,h,target);
+    if (reach(h,target)<=h.range && visible(g,h,target)) strike(g,h,target);
     else walk(g,h,target,h.speed,dt);
   } else if (h.goal && !walk(g,h,h.goal,h.speed,dt)) {
     h.goal=null;
@@ -335,7 +369,7 @@ function telegraph(g,u,v) {
     until:g.time+(boss ? 1.65 : 1.3),damage:power,id:u.id});
   // The Bell Keeper and the Hollow King strike on both sides of the
   // mark. The dashes still have a safe path across the warning line.
-  if (boss && g.mission.act>=5) {
+  if (boss && (g.mission.act>=5 || (g.room && u.phase>=1))) {
     const sign=u.phase===1 ? -1 : 1;
     const adjacent=point(target.x+sign*radius*1.7,target.z);
     g.zones.push({...adjacent,side:1,r:radius*.8,kind:u.kind,
@@ -346,8 +380,13 @@ function telegraph(g,u,v) {
 
 export function zonesTick(g) {
   for (const zone of g.zones) {
-    if (zone.side===0) {
-      for (const u of g.units) if (u.side && dist(u,zone)<zone.r) u.slowUntil=g.time+1;
+    if (zone.kind==='bloom') {
+      if (zone.until<=g.time) {
+        area(g,g.hero,zone,zone.r,93);
+        emit(g,'cast',zone,{slot:0,fromX:zone.x,fromZ:zone.z,r:zone.r});
+      }
+    } else if (zone.side===0) {
+      for (const u of g.units) if (u.side && dist(u,zone)<zone.r && visible(g,zone,u)) u.slowUntil=g.time+1;
     } else if (zone.until<=g.time) {
       for (const u of g.units) if (!u.side && u.hp>0 && dist(u,zone)<zone.r) hit(g,zone,u,zone.damage);
     }
@@ -401,7 +440,9 @@ export function troopTick(g,u,dt) {
   if (!u.hp || u.stunUntil>g.time || u.kind==='wagon') return;
   const hold=g.mission.kind==='hold', siege=g.mission.kind==='siege';
   const leash=u.side ? (u.sentry ? 13 : 7.5) : hold ? 6 : 9;
-  let target = u.taunted>g.time && g.hero.hp ? g.hero : nearest(g,u,Math.max(leash,u.range));
+  const taunt=u.tauntBy===g.companion?.id && g.companion ? g.companion : g.hero;
+  let target = u.taunted>g.time && taunt.hp ? taunt : nearest(g,u,Math.max(leash,u.range));
+  if (!target && g.room && g.hero.hp && (u.pursue || u.hitAt+5>g.time)) target=g.hero;
   // A melee fighter behind an intact enemy gate must first bring it
   // down. Do not chase a reachable-looking target through solid walls.
   const outside = (hold && u.side && u.z<g.wallZ) || (siege && !u.side && u.z>g.wallZ);
@@ -412,9 +453,9 @@ export function troopTick(g,u,dt) {
   if (!target && !u.side && siege) target = g.structures.find(s=>s.kind==='tower' && s.hp && reach(u,s)<u.range);
   const dest = target || frontline(g,u);
   if (!dest) return;
-  if (dest.id) {
+  if (dest.id && visible(g,u,dest)) {
     if (dist(u,dest)<12) telegraph(g,u,dest);
     if (reach(u,dest)<=u.range) { strike(g,u,dest); return; }
   }
-  if (dist(u,dest)>.7) walk(g,u,dest,u.speed,dt);
+  if (!(u.rootUntil>g.time) && dist(u,dest)>.7) walk(g,u,dest,u.speed,dt);
 }

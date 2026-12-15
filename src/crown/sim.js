@@ -1,15 +1,17 @@
 import { layout, point, updateSight, separate } from './sim-field.js';
 import { refreshStats, emit, trade } from './sim-gear.js';
 import { spawn, cast, dodge, attackable, heroTick, troopTick, towersTick, zonesTick } from './sim-combat.js';
+import { dungeon, enter, delveTick, allyTick } from './sim-delve.js';
 import { prepare, muster, goals } from './sim-missions.js';
 
-export { ITEMS, skills, getPrice } from './sim-gear.js';
+export { ITEMS, POWERS, skills, getPrice } from './sim-gear.js';
 export const STEP = 1/20;
 const VERSION = 1;
 
 export function createBattle(mission,options={}) {
   const m = { id:1,act:1,pattern:0,kind:'hold',duration:270, ...mission };
-  const hero = ['sniper','danny','turtle'].includes(options.hero) ? options.hero : 'sniper';
+  const delve=m.kind==='delve';
+  const hero = !delve && ['sniper','danny','turtle'].includes(options.hero) ? options.hero : 'sniper';
   const seed = (options.seed ?? 42) >>> 0;
   const choices={...options.choices};
   const previous = [5,10,15,20,25].filter(id=>id<m.id).map(id=>choices[id]);
@@ -23,13 +25,15 @@ export function createBattle(mission,options={}) {
     wave:0, nextWave:25, lane:1, breaches:0, notice:'', outcome:null, reason:'',
     count:0, stats:{gold:0,kills:0,deaths:0,assists:0,bosses:0,captains:0,waves:0,saved:0,posts:0},
   };
-  layout(g);
-  const h=g.hero=spawn(g,'hero',m.kind==='hold' ? g.lanes[1] : 40,m.kind==='hold' ? 42 : 44);
+  if (delve) dungeon(g,options);
+  else layout(g);
+  const h=g.hero=spawn(g,'hero',m.kind==='hold' ? g.lanes[1] : 40,m.kind==='hold' ? 42 : delve ? 55 : 44);
   Object.assign(h,{ key:hero, gold:relics.includes('ledger') ? 80 : 30, earned:0, kills:0,
     assists:0,deaths:0,streak:0,swings:0, level:1,xp:0,mana:160,cd:[0,0,0,0],dodgeCd:0,
     items:[],itemCd:{},respawn:0,goal:null });
   refreshStats(g);
-  prepare(g);
+  if (delve) enter(g,options);
+  else prepare(g);
   updateSight(g);
   return g;
 }
@@ -40,9 +44,10 @@ export function restore(snapshot) {
   const g=JSON.parse(typeof snapshot==='string' ? snapshot : JSON.stringify(snapshot));
   if (g?.version!==VERSION) throw Error('This campaign save is incompatible.');
   g.hero=g.units.find(u=>u.kind==='hero');
-  g.keep=g.structures.find(s=>s.kind==='keep' && !s.side);
+  if (g.room) g.companion=g.units.find(u=>u.kind==='companion');
+  else g.keep=g.structures.find(s=>s.kind==='keep' && !s.side);
   if (g.wagon?.hp) g.wagon=g.units.find(u=>u.kind==='wagon');
-  if (!g.hero || !g.keep) throw Error('Incomplete campaign battle.');
+  if (!g.hero || !(g.room ? g.companion : g.keep)) throw Error('Incomplete campaign battle.');
   return g;
 }
 
@@ -85,16 +90,18 @@ function tick(g) {
   g.notice='';
   g.steps++;
   g.time=g.steps*STEP;
-  muster(g);
+  if (!g.room) muster(g);
   for (const u of g.units) if (u.shield && u.coverUntil<=g.time) u.shield=0;
   zonesTick(g);
   updateSight(g);
   heroTick(g,STEP);
-  towersTick(g);
-  for (const u of g.units) if (u!==g.hero) troopTick(g,u,STEP);
+  if (g.room) allyTick(g,STEP);
+  else towersTick(g);
+  for (const u of g.units) if (u!==g.hero && u!==g.companion) troopTick(g,u,STEP);
   separate(g,g.units);
-  goals(g,STEP);
-  g.units=g.units.filter(u=>u.hp>0 || u===g.hero);
+  if (g.room) delveTick(g,STEP);
+  else goals(g,STEP);
+  g.units=g.units.filter(u=>u.hp>0 || u===g.hero || u===g.companion);
 }
 
 export function advance(g,dt) {
