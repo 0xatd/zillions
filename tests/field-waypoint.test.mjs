@@ -100,3 +100,14 @@ test('no marker survives a rematch, exit, online session or replay', () => {
     assert.equal(app.ui.fieldWaypoint,null);
   }
 });
+
+test('the next destination stays clear of the captured flag under the objective strip', () => {
+  const bars = [panel(2,50,388,95),panel(66,101,324,145),panel(298,155,382,239),panel(6,687,384,838)];
+  const ally = {x:145,y:100,px:145,py:190,half:34,height:40,radius:15,foot:140};
+  const mine = {x:135,y:295,px:135,py:295,half:34,height:28,radius:22,foot:352};
+  const previous = panel(148,217,196,264);
+  const p = placeWaypoint({x:154,y:20},{x:154,y:-114},390,844,{labels:bars},[ally,mine],false,[previous]);
+  clears(p,[...bars,previous,panel(111,150,179,190)]);
+  assert.ok(p.y < 264);
+  assert.ok(p.angle < 0);
+});

@@ -1,9 +1,12 @@
 // One field label repeats the active instruction's destination. Coordinates
 // come only from public landmarks. The renderer has already culled hidden
 // heroes before handing us the visible nameplates.
+// The post standard sits on the back edge of its public capture ring.
+const postTip = 4.42;
+const postPole = post => post.z - post.radius + .63;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(x, hi));
 
-export function placeWaypoint(goal, flag, width, height, hud, heroes, here = false) {
+export function placeWaypoint(goal, flag, width, height, hud, heroes, here = false, flags = []) {
   if (!Number.isFinite(goal.x + goal.y + flag.x + flag.y)) return null;
   const compact = height <= 480 || width <= 600;
   const w = here ? 24 : hud.large ? 136 : compact ? 96 : 116;
@@ -16,7 +19,7 @@ export function placeWaypoint(goal, flag, width, height, hud, heroes, here = fal
   for (const b of hud.labels) {
     if (b.top > height/2 && b.right-b.left > width/3) bottom = Math.min(bottom, Math.floor(b.top-padY-6));
   }
-  const boxes = [...hud.labels];
+  const boxes = [...hud.labels, ...flags];
   for (const {x,y,foot,radius,px,py,height,half} of heroes) {
     boxes.push({ left:px-half, right:px+half, top:py-height, bottom:py },
       { left:x-radius, right:x+radius, top:y, bottom:foot+radius/2 });
@@ -34,7 +37,7 @@ export function placeWaypoint(goal, flag, width, height, hud, heroes, here = fal
   let best = null, score = Infinity;
   function consider(cx, cy) {
     if (cx < padX || cx > width-padX || cy < padY || cy > bottom) return;
-    const cost = Math.abs(cx-x) + Math.abs(cy-y);
+    const cost = (cx-x)**2 + (cy-y)**2;
     if (cost >= score) return;
     for (const b of boxes) {
       if (cx+padX > b.left && cx-padX < b.right && cy+padY > b.top && cy-padY < b.bottom) return;
@@ -51,11 +54,22 @@ export function placeWaypoint(goal, flag, width, height, hud, heroes, here = fal
       consider(Math.ceil(b.right+padX), y);
       consider(Math.floor(b.left-padX), y);
     }
+    for (const other of flags) {
+      // A different post can line up exactly beneath the objective strip.
+      for (const b of boxes) {
+        const cy = Math.ceil(b.bottom+padY);
+        consider(Math.floor(other.left-padX),cy);
+        consider(Math.ceil(other.right+padX),cy);
+      }
+    }
     if (!best) {
       for (const cx of [width-padX,padX]) {
         consider(cx, Math.round(height/2));
         consider(cx, bottom);
-        for (const b of boxes) consider(cx, Math.floor(b.top-padY));
+        for (const b of boxes) {
+          consider(cx, Math.floor(b.top-padY));
+          consider(cx, Math.ceil(b.bottom+padY));
+        }
       }
     }
   }
@@ -104,11 +118,23 @@ export function updateFieldWaypoint(app) {
   const goal = project(app,mark.point,x,ground,z);
   // Finials of makeStandard and the Keep's pennant pole.
   const flag = target < 0 ? project(app,mark.point,x,ground+8.14,z-.055)
-    : project(app,mark.point,x,ground+4.42,z-site.radius+.63);
+    : project(app,mark.point,x,ground+postTip,postPole(site));
   // Once standing in the ring the instruction already names it. Keep
   // only a small point above the pennant, leaving the fight unobscured.
   const here = target >= 0 && Math.hypot(hero.x-x,hero.z-z) <= site.radius;
-  const pos = placeWaypoint(goal,flag,innerWidth,innerHeight,hud,app.fieldArt?.labels || [],here);
+  // All three posts line up north to south. Avoid labeling one pennant
+  // with the name of a different post beyond it.
+  const flags = [];
+  if (!here) for (const post of game.conquest.sites) {
+    if (post === site) continue;
+    const y = app.map.groundY(post.x,post.z), pole = postPole(post);
+    const top = project(app,mark.point,post.x-.2,y+postTip,pole);
+    const base = project(app,mark.point,post.x+2.2,y,pole);
+    if (top.y < innerHeight && base.y > 0 && top.x < innerWidth && base.x > 0) {
+      flags.push({left:top.x, right:base.x, top:top.y, bottom:base.y});
+    }
+  }
+  const pos = placeWaypoint(goal,flag,innerWidth,innerHeight,hud,app.fieldArt?.labels || [],here,flags);
   if (!pos) return hide();
   const title = target === -1 ? 'Your Keep' : target === -2 ? 'Enemy Keep' : site.name;
   if (mark.name.textContent !== title) mark.name.textContent = title;
