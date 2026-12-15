@@ -131,7 +131,7 @@ function group(g,rng,x,z,n) {
 
 function challenge(g,rng,x,z) {
   const crypt=g.room==='crypt', kiln=g.room==='kiln';
-  const guard=foe(g,'champion',x,z,crypt ? 2900 : kiln ? 2950 : 1550);
+  const guard=foe(g,'champion',x,z,crypt ? 2900 : kiln ? 2950 : 1450);
   guard.keyBearer=g.room==='cells';
   for (const sign of [-1,1]) {
     const u=foe(g,crypt ? 'mage' : kiln ? 'brute' : 'raider',x+sign*3,z+1);
@@ -153,7 +153,8 @@ export function enter(g,options) {
   const rand=makeRNG(g.rng);
   g.total={cells:2,kiln:3,crypt:2,sluice:3,choir:3,bridge:3,warden:1}[g.room];
   if (g.room==='cells') {
-    group(g,rand,40,44,4);
+    group(g,rand,40,44,3);
+    for (const u of g.units) if (u.side) u.cellPatrol=true;
     challenge(g,rand,21,37);
     challenge(g,rand,59,21);
     group(g,rand,40,17,4);
@@ -187,7 +188,7 @@ export function enter(g,options) {
   } else if (g.room==='warden') {
     const boss=foe(g,'boss',40,22,17700);
     boss.phase=0;
-    boss.damage=Math.round(102*g.scale);
+    boss.damage=Math.round(94*g.scale);
     boss.interval=1.15;
     group(g,rand,40,37,5);
     loot(g,16,32,'heart');
@@ -218,7 +219,7 @@ function allySpell(g,c,targets) {
     if (!targets.length) return;
     c.evadeUntil=g.time+1;
     for (const target of targets.slice(0,3)) {
-      target.cursedUntil=g.time+6;
+      target.cursedUntil=g.time+4;
       hit(g,c,target,Math.round(97*scale));
       emit(g,'attack',c,{source:c.id,kind:c.kind,target:target.id,toX:target.x,toZ:target.z,ranged:true});
     }
@@ -226,10 +227,10 @@ function allySpell(g,c,targets) {
     if (h.hp>h.maxHp*.78 && c.hp>c.maxHp*.78) return;
     for (const u of [h,c]) {
       const before=u.hp;
-      heal(u,Math.round(168*scale));
+      heal(u,Math.round(200*scale));
       emit(g,'heal',u,{amount:u.hp-before,text:c.ability});
     }
-    for (const u of close) u.stunUntil=g.time+(u.kind==='boss' ? .5 : 1.6);
+    for (const u of targets) u.stunUntil=g.time+(u.kind==='boss' ? .7 : 1.6);
   }
   c.cd=c.cooldown;
   emit(g,'ally',c,{source:c.id,target:h.id,text:c.name+' · '+c.ability});
@@ -239,6 +240,27 @@ function regroup(g,c) {
   c.x=g.hero.x+2;
   c.z=g.hero.z+1;
   settle(g,c);
+}
+
+// Companions read the same telegraphs as Fen. Pick the shortest clear
+// step out of the danger, avoiding every overlapping warning circle.
+function sidestep(g,c,dt) {
+  if (c.key==='turtle' && c.shield>120) return false;
+  const danger=g.zones.find(z=>z.side && z.until-g.time<1.1 && dist(z,c)<z.r+.75);
+  if (!danger) return false;
+  let best,score=Infinity;
+  for (let i=0;i<12;i++) {
+    const a=i*Math.PI/6, r=danger.r+1.3;
+    const p={x:danger.x+r*Math.cos(a),z:danger.z+r*Math.sin(a)};
+    if (!visible(g,c,p) || g.zones.some(z=>z.side && dist(p,z)<z.r+.75)) continue;
+    // Avoid trying to pass directly through Fen to reach a safe tile.
+    const dx=p.x-c.x, dz=p.z-c.z;
+    const along=((g.hero.x-c.x)*dx+(g.hero.z-c.z)*dz)/(dx*dx+dz*dz);
+    if (along>0 && along<1 && dist(g.hero,{x:c.x+along*dx,z:c.z+along*dz})<1.7) continue;
+    const cost=dist(c,p)+dist(p,g.hero)*.15;
+    if (cost<score) { best=p; score=cost; }
+  }
+  return best && walk(g,c,best,c.speed,dt);
 }
 
 export function allyTick(g,dt) {
@@ -260,7 +282,9 @@ export function allyTick(g,dt) {
   const targets=g.units.filter(u=>u.side && u.hp && !u.hidden && dist(c,u)<=12 && visible(g,c,u));
   targets.sort((a,b)=>dist(a,c)-dist(b,c));
   allySpell(g,c,targets);
-  const v=targets.find(u=>u.id===h.target && u.hp) || targets.find(u=>u.hp);
+  if (sidestep(g,c,dt)) return;
+  const v=targets.find(u=>u.wardFor && u.hp) || targets.find(u=>u.id===h.target && u.hp) ||
+    targets.find(u=>u.hp);
   c.target=v?.id ?? null;
   if (v && (!h.hp || dist(h,c)<11)) {
     if (dist(c,v)<=c.range) strike(g,c,v);
@@ -345,6 +369,12 @@ function guards(g,foes) {
   const progress=g.count+'/'+g.total+(keys ? ' keys' : ' guards');
   const key=closest(g.hero,g.pickups.filter(p=>p.kind==='key'));
   if (key) return mark(g,key,'Take the key','Walk over the fallen jailer’s key.',progress);
+  if (keys && !g.count) {
+    const patrol=closest(g.hero,foes.filter(u=>u.cellPatrol));
+    if (patrol && dist(g.hero,patrol)<16) {
+      return mark(g,patrol,'Clear the patrol','Use Thorn Rain to open a path to the jailers.',progress);
+    }
+  }
   const chief=closest(g.hero,alive);
   if (!chief) return;
   const ward=closest(g.hero,foes.filter(u=>u.wardFor===chief.id));

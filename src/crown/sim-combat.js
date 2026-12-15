@@ -144,9 +144,14 @@ export function strike(g,u,v) {
       critical=true;
     }
     if (v.cursedUntil>g.time) {
-      damage+=65*u.power;
-      v.cursedUntil=0;
-      if (u.key==='danny') u.mana=Math.min(u.maxMana,u.mana+15);
+      // Companion marks reward a volley of Fen's arrows. Nix's own
+      // Nightthorn, when playable, is spent on the first ambush.
+      if (g.companion?.key==='danny') damage+=43*u.power;
+      else {
+        damage+=65*u.power;
+        v.cursedUntil=0;
+        u.mana=Math.min(u.maxMana,u.mana+15);
+      }
       critical=true;
     }
     if (u.key==='sniper' && u.hidden && !v.w) v.slowUntil=Math.max(v.slowUntil || 0,g.time+2);
@@ -332,6 +337,13 @@ export function heroTick(g,dt) {
   if (!target && (!h.goal || h.goal.attack) && (!h.hidden || h.goal?.attack)) {
     const range=h.range + (h.goal?.attack ? 4 : 0);
     target=nearest(g,h,range) || g.structures.find(s=>attackable(s) && reach(h,s)<=range);
+    // Attack-move follows the ward marker instead of spending an entire
+    // volley on a shielded boss. An explicit attack still wins above.
+    if (g.room && target) {
+      const guard=g.units.find(u=>u.wardFor===target.id && u.hp && !u.hidden &&
+        dist(h,u)<=range && visible(g,h,u));
+      if (guard) target=guard;
+    }
   }
   // Players can attack the distant fortress or issue an attack-move
   // across its rampart. First open the nearest way in if the target
