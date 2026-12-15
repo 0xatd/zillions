@@ -213,12 +213,12 @@ export function cast(g,cmd) {
     if (d>.01) {
       dir.x=(target.x-h.x)/d;
       dir.z=(target.z-h.z)/d;
-      h.facing=Math.atan2(dir.x,dir.z);
     }
     const length = i===3 ? skill.range : Math.min(d,skill.range);
     center=point(h.x+dir.x*length,h.z+dir.z*length);
   }
   if (g.room && i===0 && !visible(g,h,center)) return reject(g,'The wall blocks Thorn Rain.');
+  if (skill.aim==='point') h.facing=Math.atan2(dir.x,dir.z);
   const has=key=>g.powers?.includes(key);
   h.cd[i]=skill.cooldown-(i===1 && has('gale') ? 3 : 0);
   h.mana-=skill.mana;
@@ -300,7 +300,9 @@ export function heroTick(g,dt) {
   h.cd=h.cd.map(t=>cool(t,dt));
   h.dodgeCd=cool(h.dodgeCd,dt);
   h.moving=false;
-  if (g.steps%20===0) {
+  // Prison rooms have no siege clock. Waiting at a cleared entrance
+  // must not buy the whole shop or unlock all four spells.
+  if (g.steps%20===0 && (!g.room || h.attack+5>g.time || h.hitAt+5>g.time)) {
     h.gold++;
     h.earned++;
     gainXP(g,1);
@@ -362,7 +364,7 @@ function telegraph(g,u,v) {
   const boss=u.kind==='boss', mage=u.kind==='mage';
   if (g.time<u.nextSpell || (!boss && !mage && u.kind!=='champion')) return;
   const radius=boss ? 4.5 : mage ? 2.8 : 3.4;
-  const againstHero=!g.hero.hidden && g.hero.hp && dist(g.hero,u)<13;
+  const againstHero=!g.hero.hidden && g.hero.hp && dist(g.hero,u)<13 && visible(g,u,g.hero);
   const target=againstHero ? g.hero : v;
   const power= Math.round(u.damage*(boss ? 2.5 : 1.6));
   g.zones.push({x:target.x,z:target.z,side:1,r:radius,kind:u.kind,
@@ -374,6 +376,11 @@ function telegraph(g,u,v) {
     const adjacent=point(target.x+sign*radius*1.7,target.z);
     g.zones.push({...adjacent,side:1,r:radius*.8,kind:u.kind,
       until:g.time+1.65,damage:power,id:u.id});
+    if (g.room && u.phase===2) {
+      const echo=point(target.x-sign*radius*1.7,target.z);
+      g.zones.push({...echo,side:1,r:radius*.8,kind:u.kind,
+        until:g.time+2.2,damage:power,id:u.id});
+    }
   }
   u.nextSpell=g.time+(boss ? 5.5 : 8);
 }
@@ -382,7 +389,9 @@ export function zonesTick(g) {
   for (const zone of g.zones) {
     if (zone.kind==='bloom') {
       if (zone.until<=g.time) {
-        area(g,g.hero,zone,zone.r,93);
+        area(g,g.hero,zone,zone.r,93,u=>{
+          if (g.powers.includes('frost')) u.rootUntil=g.time+2;
+        });
         emit(g,'cast',zone,{slot:0,fromX:zone.x,fromZ:zone.z,r:zone.r});
       }
     } else if (zone.side===0) {
@@ -442,7 +451,7 @@ export function troopTick(g,u,dt) {
   const leash=u.side ? (u.sentry ? 13 : 7.5) : hold ? 6 : 9;
   const taunt=u.tauntBy===g.companion?.id && g.companion ? g.companion : g.hero;
   let target = u.taunted>g.time && taunt.hp ? taunt : nearest(g,u,Math.max(leash,u.range));
-  if (!target && g.room && g.hero.hp && (u.pursue || u.hitAt+5>g.time)) target=g.hero;
+  if (!target && g.room && g.hero.hp && !g.hero.hidden && (u.pursue || u.hitAt+5>g.time)) target=g.hero;
   // A melee fighter behind an intact enemy gate must first bring it
   // down. Do not chase a reachable-looking target through solid walls.
   const outside = (hold && u.side && u.z<g.wallZ) || (siege && !u.side && u.z>g.wallZ);

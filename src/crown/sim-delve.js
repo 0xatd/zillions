@@ -7,7 +7,7 @@ import { emit, heal, protect, refreshStats, ITEMS, POWERS } from './sim-gear.js'
 // and full extents of one wall, pillar, furnace or raised walkway.
 const BLOCKS = {
   cells: [[16,47,12,3],[60,47,20,3],[31,36,3,14],[49,34,3,12],
-    [18,27,16,3],[41,25,19,3],[59,32,10,3],[27,18,3,8]],
+    [18,27,16,3],[41,25,19,3],[59,32,10,3],[27,18,3,8],[32,55,3,4],[48,55,3,4]],
   kiln: [[40,32,13,12],[25,30,4,10],[55,30,4,10],[19,18,9,4],[61,18,9,4],
     [31,48,4,5],[49,48,4,5]],
   crypt: [[40,27,12,17],[22,36,16,3],[58,36,16,3],
@@ -20,12 +20,22 @@ const BLOCKS = {
   warden: [[20,24,6,6],[60,24,6,6],[25,40,6,6],[55,40,6,6],[33,48,3,4],[47,48,3,4]],
 };
 
+const MIST = {
+  cells:[[17,54,3.4],[43,36,3.3]],
+  kiln:[[16,29,3.2],[64,29,3.2]],
+  crypt:[[32,41,3.4],[48,41,3.4]],
+  sluice:[[19,31,3.5],[61,31,3.5]],
+  choir:[[39,19,3.6],[40,49,3.4]],
+  bridge:[[31,43,2.6],[48,34,2.8]],
+  warden:[[19,33,3.6],[61,33,3.6]],
+};
+
 const ALLIES = {
   turtle:{name:'Pell',ability:'Last Stand',detail:'Draws enemies away from Fen and shields both heroes.',cooldown:10,
     hp:710,damage:37,range:2.1,interval:.85},
   danny:{name:'Nix',ability:'Nightfall',detail:'Strikes three enemies and marks them for Fen’s next arrows.',cooldown:7,
     hp:460,damage:32,range:5.8,interval:.6},
-  vesper:{name:'Vesper',ability:'Wellspring',detail:'Heals the pair and stuns nearby enemies.',cooldown:9,
+  vesper:{name:'Vesper',ability:'Wellspring',detail:'Heals the pair and stuns nearby enemies.',cooldown:8,
     hp:425,damage:28,range:9,interval:.9},
 };
 
@@ -61,6 +71,7 @@ export function dungeon(g,options) {
   const margin=bridge ? 26 : 10;
   g.lanes=[20,40,60];
   g.wallZ=0;
+  g.brush=MIST[g.room].map(([x,z,r])=>({x,z,r}));
   g.exit={x:40,z:6,r:3,open:false};
   g.pickups=[];
   g.traps=[];
@@ -120,7 +131,7 @@ function group(g,rng,x,z,n) {
 
 function challenge(g,rng,x,z) {
   const crypt=g.room==='crypt', kiln=g.room==='kiln';
-  const guard=foe(g,'champion',x,z,crypt ? 2550 : kiln ? 2150 : 1320);
+  const guard=foe(g,'champion',x,z,crypt ? 2900 : kiln ? 2950 : 1550);
   guard.keyBearer=g.room==='cells';
   for (const sign of [-1,1]) {
     const u=foe(g,crypt ? 'mage' : kiln ? 'brute' : 'raider',x+sign*3,z+1);
@@ -160,7 +171,11 @@ export function enter(g,options) {
   } else if (g.room==='sluice' || g.room==='choir') {
     const bells=g.room==='choir';
     for (const p of g.structures.filter(s=>s.kind==='post')) {
-      foe(g,bells ? 'mage' : 'brute',p.x,p.z,bells ? 1400 : 1250);
+      const sentry=foe(g,bells ? 'mage' : 'brute',p.x,p.z,bells ? 1750 : 1400);
+      if (bells) {
+        const chorister=foe(g,'champion',p.x+3,p.z+2,2350);
+        sentry.wardFor=chorister.id;
+      }
       group(g,rand,p.x,p.z,4);
       if (bells) p.next=g.time+3+p.id%4;
     }
@@ -201,6 +216,7 @@ function allySpell(g,c,targets) {
     protect(g,h,Math.round(80*scale),5);
   } else if (c.key==='danny') {
     if (!targets.length) return;
+    c.evadeUntil=g.time+1;
     for (const target of targets.slice(0,3)) {
       target.cursedUntil=g.time+6;
       hit(g,c,target,Math.round(97*scale));
@@ -210,7 +226,7 @@ function allySpell(g,c,targets) {
     if (h.hp>h.maxHp*.78 && c.hp>c.maxHp*.78) return;
     for (const u of [h,c]) {
       const before=u.hp;
-      heal(u,Math.round(140*scale));
+      heal(u,Math.round(168*scale));
       emit(g,'heal',u,{amount:u.hp-before,text:c.ability});
     }
     for (const u of close) u.stunUntil=g.time+(u.kind==='boss' ? .5 : 1.6);
@@ -253,6 +269,12 @@ export function allyTick(g,dt) {
 }
 
 function mark(g,point,label,hint,progress) {
+  const mist=point.hidden && g.brush.find(p=>dist(p,point)<p.r);
+  if (mist) {
+    point=mist;
+    label='Search the mist';
+    hint='Enter the mist or place a Watch lantern to reveal enemies.';
+  }
   g.focus={x:point.x,z:point.z,label};
   g.hint=hint;
   g.progress=progress;
@@ -275,6 +297,12 @@ function collect(g) {
       g.count++;
       amount=1;
       text='Key recovered · '+g.count+'/2';
+      for (const friend of [h,g.companion]) heal(friend,85);
+      if (g.count===1) {
+        // Opening the cell alerts the patrol in the central corridor.
+        for (const x of [36,40,44]) foe(g,x===40?'brute':'scout',x,32).pursue=true;
+        emit(g,'wave',p,{text:'A patrol heard the lock'});
+      }
     } else if (p.kind==='heart') {
       amount=190;
       for (const friend of [h,g.companion]) heal(friend,amount);
@@ -299,7 +327,21 @@ function warn(g,source,point,kind,r,damage,delay) {
 function guards(g,foes) {
   const keys=g.room==='cells';
   const alive=foes.filter(u=>u.kind==='champion');
-  if (!keys) g.count=g.total-alive.length;
+  if (!keys) {
+    const next=g.total-alive.length;
+    if (next>g.count && next<g.total) {
+      if (g.room==='kiln') {
+        for (const vent of g.traps) vent.period-=.7;
+        const anvil=closest(g.hero,alive);
+        for (const dx of [-3,3]) foe(g,'brute',anvil.x+dx,anvil.z,550).pursue=true;
+        emit(g,'notice',anvil,{text:'The vents are burning faster'});
+      } else {
+        for (const x of [36,40,44]) foe(g,'scout',x,43,340).pursue=true;
+        emit(g,'wave',g.hero,{text:'The drowned rise behind you'});
+      }
+    }
+    g.count=next;
+  }
   const progress=g.count+'/'+g.total+(keys ? ' keys' : ' guards');
   const key=closest(g.hero,g.pickups.filter(p=>p.kind==='key'));
   if (key) return mark(g,key,'Take the key','Walk over the fallen jailer’s key.',progress);
@@ -375,24 +417,33 @@ function rings(g,foes,dt) {
 }
 
 function cross(g,foes) {
-  const next=[{x:40,z:47},{x:39,z:33},{x:43,z:18}][g.count];
+  const next=[{x:40,z:47},{x:39,z:33},{x:46,z:18}][g.count];
   if (g.wave===g.count) {
     if (g.hero.hp && dist(g.hero,next)<6) {
       const rng=makeRNG(g.rng);
-      const n=6+g.wave;
+      const n=5+g.wave;
       for (let i=0;i<n;i++) {
         const kind=i===0 ? 'champion' : i%3===0 ? 'mage' : i%2 ? 'brute' : 'raider';
-        const u=foe(g,kind,32+16*rng(),next.z+rng()*4-2,i===0 ? 2800 : 0);
+        const u=foe(g,kind,32+16*rng(),next.z+rng()*4-2,i===0 ? 3600 : 0);
         u.pursue=true;
       }
       g.rng=rng.getState();
       g.wave++;
       g.stats.waves++;
+      g.reinforceAt=g.time+6;
       emit(g,'wave',next,{text:'Ambush '+g.wave+'/3'});
     }
     mark(g,next,'Cross the bridge','Advance to the next gate.',g.count+'/3 clear');
-  } else if (foes.length) {
-    mark(g,closest(g.hero,foes),'Break the ambush','Defeat the patrol to lift the gate.',foes.length+' left');
+  } else if (g.reinforceAt && g.time>=g.reinforceAt) {
+    g.reinforceAt=0;
+    for (let i=0;i<4;i++) {
+      const u=foe(g,i%2 ? 'brute' : 'mage',31+i*6,next.z-3,i%2 ? 760 : 510);
+      u.pursue=true;
+    }
+    emit(g,'wave',next,{text:'The second rank advances'});
+  } else if (foes.length || g.reinforceAt) {
+    mark(g,closest(g.hero,foes) || next,'Break the ambush','Defeat the patrol to lift the gate.',
+      g.reinforceAt ? 'More in '+Math.ceil(g.reinforceAt-g.time)+'s' : foes.length+' left');
   } else {
     unlock(g,g.crossings[g.count]);
     g.count++;
@@ -401,7 +452,12 @@ function cross(g,foes) {
 
 function gaoler(g,foes) {
   const boss=foes.find(u=>u.kind==='boss');
-  if (!boss) { g.count=1; return; }
+  if (!boss) {
+    const guards=foes.filter(u=>u.wardFor);
+    if (guards.length) mark(g,closest(g.hero,guards),'Defeat the guards','Break through the last guard.',guards.length+' left');
+    else g.count=1;
+    return;
+  }
   const hp=boss.hp/boss.maxHp;
   if (hp<[.7,.35,0][boss.phase]) {
     boss.phase++;
@@ -417,7 +473,7 @@ function gaoler(g,foes) {
   }
   const ward=closest(g.hero,foes.filter(u=>u.wardFor===boss.id));
   mark(g,ward || boss,ward ? 'Break the ward' : g.mission.bossName || 'The Gaoler',
-    ward ? 'Defeat his guards to weaken him.' : 'Dodge the bell strikes. Attack between tolls.',
+    ward ? 'Defeat his guards to weaken him.' : boss.phase===2 ? 'Move north or south to avoid all three tolls.' : 'Dodge the bell strikes. Attack between tolls.',
     'Phase '+(boss.phase+1)+' · '+Math.ceil(hp*100)+'%');
 }
 
