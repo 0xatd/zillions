@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import '../scripts/resolve-three.mjs';
+
+const { Scene, OrthographicCamera }=await import('three');
+const { campaignView }=await import('../src/crown/scene.js');
+const { ramparts, updateRamparts }=await import('../src/crown/scene-buildings.js');
+const { company }=await import('../src/crown/scene-company.js');
+const { seasons }=await import('../src/crown/scene-ground.js');
+
+const hero=Object.freeze({id:1,key:'sniper',side:0,kind:'hero',x:40,z:42,attack:-5,hp:200,facing:Math.PI});
+
+function checkGeometry(root) {
+  root.updateMatrixWorld(true);
+  let points=0;
+  root.traverse(mesh=>{
+    if(!mesh.isMesh)return;
+    assert.ok(mesh.matrixWorld.elements.every(Number.isFinite));
+    for(const attr of Object.values(mesh.geometry.attributes))assert.ok(attr.array.every(Number.isFinite));
+    points+=mesh.geometry.attributes.position.count;
+  });
+  assert.ok(points>100);
+}
+
+test('orders project back to the same tile after pan, zoom, resize and recenter',()=>{
+  const camera=new OrthographicCamera(-1,1,1,-1,.5,160);
+  const view=campaignView(camera,true);
+  for(const [width,height] of [[1440,900],[1280,720],[390,844],[844,390]]) {
+    const left=22, top=83;
+    view.resize({left,top,width,height});
+    view.center();
+    view.update(hero,.016,false);
+    const spot=view.project(hero.x,hero.z);
+    assert.ok(Math.abs(spot.x-left-width*.5)<1);
+    assert.ok((spot.y-top)/height < (height<620?.57:.69));
+    if(height>720)assert.ok(view.project(40,26).y-top>70);
+    for(const delta of [-212,417,-211]) {
+      view.zoom(delta);
+      view.pan(2,-4);
+      for(const [x,z] of [[40,42],[1,63],[79,.1]]) {
+        const pt=view.project(x,z);
+        const tile=view.ground(pt.x,pt.y);
+        assert.ok(Math.hypot(x-tile.x,z-tile.z)<1e-6);
+      }
+      view.center();
+      view.update(hero,.03,true);
+      assert.ok(view.visible(hero.x,hero.z));
+    }
+  }
+});
+
+test('the same wall opens for a captain and goes dark only when breached',()=>{
+  const world=new Scene(), lights=[];
+  const gate={kind:'gate',side:0,hp:400,w:6,d:1.6,x:40,z:38,id:9};
+  const g={mission:{biome:'city'},hero,structures:[gate],time:0};
+  const buildings=ramparts(world,g,seasons.city,lights);
+  const [entry]=buildings;
+  updateRamparts(world,buildings,g,false);
+  checkGeometry(world);
+  assert.equal(entry.mesh.userData.keepViewer.w,1);
+  assert.ok(entry.mesh.visible);
+  assert.ok(lights.length===2 && lights.every(l=>!l.off));
+  gate.hp=0;
+  updateRamparts(world,buildings,g,false);
+  updateRamparts(world,buildings,g,false);
+  assert.equal(entry.mesh.visible,false);
+  assert.ok(lights.every(l=>l.off));
+  assert.equal(world.children.length,2);
+  assert.ok(entry.ruin.visible);
+  checkGeometry(entry.ruin);
+});
+
+test('each region has its own landmark and its flag can change sides in place',()=>{
+  const names=new Set();
+  for(const [biome,palette] of Object.entries(seasons)) {
+    const world=new Scene();
+    const structure=(id,kind)=>({id,kind,hp:1,x:id*7,z:30,w:3,d:3,side:0});
+    const post=structure(2,'post');
+    const g={hero,time:1,mission:{biome},structures:[structure(1,'house'),post]};
+    const entries=ramparts(world,g,palette,[]);
+    for(const side of [2,1,0]) {
+      post.side=side;
+      updateRamparts(world,entries,g,false);
+    }
+    names.add(entries[0].mesh.name);
+    checkGeometry(world);
+  }
+  assert.equal(names.size,6);
+});
+
+test('company pools fallen troops and does not reveal hidden enemies',()=>{
+  const world=new Scene(), cast=company(world);
+  const foe=Object.freeze({...hero,id:2,side:1,kind:'raider',facing:0});
+  const step=(time,units)=>cast.update({hero,time,units:[hero,...units]},1/60,false,()=>true);
+  step(0,[foe]);
+  const soldier=cast.living.get(2);
+  step(.1,[{...foe,hidden:true}]);
+  assert.equal(soldier.node.visible,false);
+  assert.equal(cast.living.size,1);
+  step(.2,[foe]);
+  assert.equal(cast.living.get(2),soldier);
+  assert.ok(soldier.node.visible);
+  step(.3,[]);
+  step(1,[]);
+  assert.equal(cast.living.size,1);
+  step(1.5,[{...foe,id:7}]);
+  assert.equal(cast.living.get(7),soldier);
+  assert.equal(world.children.length,2);
+  checkGeometry(world);
+});
+
+test('campaign captains can cast beside an animated wagon and assault party',()=>{
+  for(const key of ['sniper','turtle','danny']) {
+    const world=new Scene(), cast=company(world);
+    const captain={...hero,key};
+    const extras=['wagon','boss','brute','champion','mage','guard','archer'];
+    const g={time:3,hero:captain,units:[captain,...extras.map((kind,i)=>
+      ({...hero,kind,id:i+2,side:i>=1&&i<=4?1:0,moving:true}))]};
+    for(let slot=0;slot<4;slot++) {
+      cast.update(g,.016,false,()=>true);
+      cast.cue({type:'cast',t:g.time,slot},g);
+      captain.x+=.24;
+      g.time+=.2;
+    }
+    checkGeometry(world);
+    assert.equal(cast.living.size,8);
+  }
+});
