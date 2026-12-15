@@ -171,7 +171,13 @@ export function shellMarkup() {
       </div>
 
       <div id="screen-account" class="shell-screen title-screen">
-        <header class="title-identity"><span>HERO BATTLES &nbsp; / &nbsp; 1–4 PLAYERS</span><h1>ZILLIONS</h1></header>
+        <header class="title-identity">
+          <span>HERO BATTLES &nbsp; / &nbsp; 1–4 PLAYERS</span><h1>ZILLIONS</h1>
+          <a id="a-story" href="crown.html">
+            <svg viewBox="0 0 34 32" aria-hidden="true"><path d="M6 23h22l3-17-8 9-6-12-6 12-8-9 3 17Zm0 4h22M17 13v6"/></svg>
+            <b>The Last Door</b><small>Play Fen’s story</small><i aria-hidden="true">›</i>
+          </a>
+        </header>
         <section class="title-siege" aria-labelledby="a-siege-title">
           <button type="button" id="a-front" hidden>‹ Back to Conquest</button>
           <span class="title-map" id="a-format">CONQUEST &nbsp; / &nbsp; 2 VS 2 &nbsp; / &nbsp; ~5 MIN</span>

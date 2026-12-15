@@ -2,6 +2,27 @@
 
 [Play Zillions](https://zillions.taborlin.co) · [Source](https://github.com/0xatd/zillions)
 
+## Fen’s story · The Last Door
+
+Choose **Play Fen’s story** on the title or [open The Last Door](https://zillions.taborlin.co/crown.html).
+Hold Highmere’s River Gate for four and a half minutes. Keep the horde away
+from the gate until nine wagons make it across. Up to 18 defenders return
+automatically. Click to move or target, aim spells with Q W E R, dodge with V
+and open the field shop with B. Aiming, inventory and movement also work by touch.
+
+After the siege, escape five rooms with one randomly assigned companion.
+Pell protects you, Nix marks targets and Vesper heals. Choose a route twice
+and upgrade Fen’s spells after each of the first four rooms. Walk over keys
+and treasure. Follow the objective marker to leave a cleared room.
+
+This is a solo story. The three saves belong to this browser. Progress
+saves after a victory or decision. You can retry from the start of a room
+with the gear you brought in. **New escape** skips the siege and pairs you
+with a different companion. **Replay from the siege** starts the whole story again.
+
+The [illustrated storyboard](https://zillions.taborlin.co/storyboard.html)
+includes Fen’s arc, the alternate passages and the ending.
+
 ## Your first match in Briarford
 
 Choose **Start guided match**. You control one hero in a two-on-two battle.

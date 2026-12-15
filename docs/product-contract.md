@@ -1,4 +1,17 @@
 
+# The Last Door · 2026-12-15
+
+**Play Fen’s story** starts a self-contained solo adventure. The River Gate
+opens the story every time a new save begins. A win saves the wagons even
+though Highmere falls. Fen wakes in prison with a companion who stays through
+the escape. Both routes rejoin for the prisoner rescue and the final door.
+
+The five rooms share level, experience, gold, purchases and four spell
+upgrades. The siege has a separate inventory. Health, mana and one rescue
+refresh at room entry. A second fall allows a retry. Finishing unlocks a new
+escape with a different companion. No story rewards transfer to other modes.
+The three local saves are separate from account and world progression.
+
 # Standalone game update · 2026-12-12
 
 The title opens on Briarford. Play solo starts a fantasy two-on-two
