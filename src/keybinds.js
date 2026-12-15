@@ -14,6 +14,10 @@ import { BUILDER_FOCUS } from './builder-orders.js';
 //
 // Headless and three-free — `scripts/keybind-check.mjs` drives it in Node.
 
+// Story battles have no builders. A rebound hero command still takes
+// precedence over an item using the same number.
+export const CROWN_ITEM_KEYS = Object.freeze(['1', '2', '3', '4', '5', '6']);
+
 export const KEYBIND_KEY = 'zillions_keybinds';
 export const KEYBIND_VERSION = 3;
 // Comfort options have their own version. Bumping it lets a flipped default

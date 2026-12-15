@@ -1,0 +1,125 @@
+// Run with node scripts/crown-command-browser.mjs. Exercise pointer, keyboard
+// and touch against the actual mission logic without a GPU or a live account.
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { startReviewServer } from './playability-static-server.mjs';
+
+const fixture = `<!doctype html>
+<meta name="viewport" content="initial-scale=1,width=device-width">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="crown-battle.css">
+<style>
+@font-face {font-family:Rajdhani;src:url(assets/fonts/rajdhani-latin-600-normal.woff2);font-weight:600}
+@font-face {font-family:Rajdhani;src:url(assets/fonts/rajdhani-latin-700-normal.woff2);font-weight:700}
+body{margin:0;overflow:hidden}
+#battle-ui,#battle-field{position:absolute;inset:0;width:100%;height:100%}
+</style>
+<canvas id="battle-field"></canvas><div id="battle-ui"></div>
+<script type="module">
+import {createBattle,advance} from './src/crown/sim.js';
+import {mountBattle} from './src/crown/command.js';
+const g = window.game = createBattle({id:1,title:'QA',kind:'hold',duration:270,objective:'Defend the Keep.'});
+const scene = {
+  center(){}, pan(){}, mark(){}, zoom(){},
+  ground(x,y){return {x:x*80/innerWidth,z:y*64/innerHeight}},
+  project(x,z){return {x:x*innerWidth/80,y:z*innerHeight/64}},
+};
+const hud = window.hud = mountBattle(document.querySelector('#battle-ui'),g,scene,{
+  onExit(){hud.dispose()}, onRetry(){window.retry=true},
+});
+window.frame = (dt=0) => {
+  if (!hud.paused) advance(g,dt);
+  hud.update(g,dt);
+  return {paused:hud.paused,time:g.time,last:g.log.at(-1)?.[1],items:g.hero.items.slice()};
+};
+</script>`;
+
+const failures = [];
+const server = await startReviewServer();
+let browser;
+try {
+  browser = await chromium.launch({executablePath:process.env.CHROME_PATH || undefined});
+  for (const touch of [false,true]) {
+    const viewport = touch ? {width:390,height:844} : {width:1280,height:720};
+    const p = await browser.newPage({viewport,isMobile:touch,hasTouch:touch});
+    p.setDefaultTimeout(6000);
+    p.on('pageerror',e=>failures.push(e.message));
+    p.on('response',r=>{ if(r.status()>=400) failures.push(r.url()); });
+    await p.route('**/qa-controls',r=>r.fulfill({contentType:'text/html',body:fixture}));
+    await p.goto(server.url+'/qa-controls');
+    await p.waitForSelector('.rc-intro');
+    const frame = (dt=0) => p.evaluate(dt=>window.frame(dt),dt);
+    const activate = selector => touch ? p.tap(selector) : p.click(selector);
+    const press = key => p.keyboard.press(key);
+    assert.equal((await frame(5)).time,0,'intro should stop the clock');
+    await activate('.rc-shop');
+    assert.ok(await p.isDisabled('[data-trade]'),'cannot overspend');
+    await activate('[data-close]');
+    assert.ok((await frame(1)).paused,'closing shop should not start the battle');
+    if (touch) await activate('[data-ability="0"]');
+    else {
+      await press('q');
+      await press('Escape');
+      assert.ok((await frame(1)).paused,'Escape cancels aim before opening menu');
+      await press('q');
+    }
+    assert.ok((await frame(1)).paused);
+    assert.ok(await p.isVisible('.rc-aim'));
+    const point = [viewport.width*.5,viewport.height*30/64];
+    if (touch) await p.touchscreen.tap(...point);
+    else await p.mouse.click(...point);
+    assert.equal((await frame()).last.type,'cast');
+    assert.ok(!(await frame()).paused);
+    assert.ok(await p.isVisible('.rc-pop.rc-gold'),'show gold at the kill');
+    assert.ok((await frame(.3)).time>0);
+    if (touch) await p.touchscreen.tap(viewport.width*.55,viewport.height*.59);
+    else await p.mouse.click(660,409,{button:'right'});
+    assert.equal((await frame()).last.type,'move');
+    if (!touch) {
+      await press('a'); await p.mouse.click(640,405);
+      assert.equal((await frame()).last.type,'attack');
+      await press('v');
+      assert.equal((await frame()).last.type,'dodge');
+    }
+    await p.evaluate(()=>{window.game.hero.gold=2000;});
+    if (touch) await activate('.rc-shop'); else await press('b');
+    const snapshot = await frame();
+    assert.ok(snapshot.paused);
+    assert.equal((await frame(3)).time,snapshot.time);
+    for (const key of ['boots','thorn','talon','oak','brooch','amber','comet','ward']) {
+      await activate('[data-choose="'+key+'"]');
+      if (key==='talon') assert.match(await p.textContent('[data-trade]'),/Combine/);
+      await activate('[data-trade]');
+    }
+    assert.deepEqual((await frame()).items,['talon','oak','brooch','comet','ward']);
+    await activate('[data-choose="ward"]');
+    await activate('[data-trade]');
+    assert.ok(await p.isDisabled('[data-trade]'),'no seventh slot');
+    if (touch) {
+      await p.setViewportSize({width:568,height:320});
+      const rect = await p.locator('[data-trade]').boundingBox();
+      assert.ok(rect.y+rect.height<320,'shop action stays visible in landscape');
+    }
+    await activate('[data-owned="0"]');
+    assert.match(await p.textContent('[data-trade]'),/Sell/);
+    await activate('[data-trade]');
+    await activate('[data-close]');
+    assert.deepEqual((await frame()).items,['oak','brooch','comet','ward','ward']);
+    if (touch) await activate('[data-slot="0"]'); else await press('1');
+    assert.equal((await frame()).last.type,'use');
+    assert.ok(await p.evaluate(()=>window.game.hero.shield>0));
+    await activate('.rc-pause');
+    assert.ok((await frame(1)).paused);
+    await activate('[data-option="exit"]');
+    await activate('[data-close]');
+    assert.ok((await frame()).paused);
+    await activate('[data-option="exit"]');
+    await activate('[data-option="confirm"]');
+    assert.equal(await p.locator('.rc-hud').count(),0);
+    await p.close();
+  }
+  assert.deepEqual(failures,[]);
+  console.log('Crown controls passed with mouse, keyboard and touch.');
+} finally {
+  await browser?.close();
+  await server.close();
+}
