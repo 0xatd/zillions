@@ -66,11 +66,11 @@
       background:currentColor;
       clip-path:polygon(0 0,100% 0,100% 100%,50% 74%,0 100%);
     }
-    & #r-army { font-size:14px; color:#b5e5da }
-    & :is(#r-gold, .speed, .tlabel, #b-mute, #b-quality, #locate-keep) { display:none }
+    /* Post rewards are team totals. The personal army count lives with
+       the orders in Full controls so the two numbers don't compete. */
+    & :is(#r-gold, #r-army, .speed, .tlabel, #b-mute, #b-quality, #locate-keep) { display:none }
     &:has(.speed[data-s="2"].active) #b-pause::after { content:" · 2×" }
     @media(max-width:420px) {
-      & #r-army { display:none }
       & #hud-posts { font-size:13px; margin:0 }
     }
   }
@@ -114,5 +114,63 @@
     @media(max-width:760px) and (min-height:501px) {
       & #actionbar .actionmain { grid-template-columns:minmax(0,1fr) }
     }
+  }
+}
+
+/* A single valid upgrade can be taken directly. The picker and its
+   familiar shortcuts remain available beside that action. */
+#ui.conquest-match.learning-conquest #command-deck.armored-console #upgradepanel:not(.hidden):has(.uprow.hidden) {
+  width:max-content;
+  max-width:100%;
+  margin-inline:auto;
+  padding:4px;
+  border-color:#b3915d;
+  border-radius:6px;
+  background:#10212bf5;
+  & .uphead, & .direct-upgrade {
+    margin:0;
+    width:auto;
+    min-height:40px;
+    padding:4px 12px;
+    cursor:pointer;
+    border-radius:3px;
+    border:1px solid #587780;
+    background:#16333a;
+    font:700 15px/1.12 Rajdhani,sans-serif;
+    color:#fff2d3;
+  }
+  & .direct-upgrade {
+    background:linear-gradient(#ffe4a7,#d5aa62);
+    color:#241906;
+    border-color:#fff0bf;
+  }
+  & .direct-upgrade small { display:block; font-size:14px; font-weight:600 }
+  & button:is(:hover,:focus-visible) { outline:2px solid #fff9d6; outline-offset:1px }
+  &:has(.direct-upgrade) {
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr) auto;
+    gap:5px;
+  }
+  @media(max-width:760px) {
+    & .uphead, & .direct-upgrade { padding-inline:7px; font-size:14px }
+    & .direct-upgrade small { font-size:13px }
+    & .upkeys { display:none }
+  }
+  @media(max-width:760px) and (max-height:500px) {
+    left:78px;
+    max-width:calc(100vw - 95px);
+  }
+}
+
+@media(max-width:760px) and (max-height:500px) {
+  /* Keep the expanded picker above the single row of touch spells. */
+  #ui.conquest-match.learning-conquest #command-deck.armored-console:has(#stancebar:not(.hidden)) #upgradepanel:not(.hidden):has(.uprow:not(.hidden)) {
+    position:fixed;
+    left:8px;
+    bottom:94px;
+    width:calc(100vw - 16px);
+    max-height:calc(100dvh - 215px);
+    & .uphead { min-height:34px }
+    & .upbtn { min-height:58px }
   }
 }

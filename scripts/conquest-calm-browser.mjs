@@ -17,11 +17,12 @@ try {
   await page.route('**/*',r => new URL(r.request().url()).origin === server.url ? r.continue() : r.abort());
   await page.goto(server.url+'/?quality=low&assetBase=',{waitUntil:'domcontentloaded'});
   await page.selectOption('#a-hero','sniper');
+  await page.evaluate(()=>{ __app._forcedSeed = 13800; });
   await page.click('#a-guided');
   const toggle = page.locator('#hud-detail-toggle');
   await toggle.waitFor();
   await page.waitForFunction(()=>__app.ui.guide?.waiting && !__app._startLock && !__app._loadingZoom);
-  const check = async (width,expanded) => {
+  const check = async (width,expanded,stage='') => {
     assert.equal(await toggle.getAttribute('aria-expanded'),String(expanded));
     const problems = await page.evaluate(full => {
       const bad = [], box = id=>document.querySelector(id).getBoundingClientRect();
@@ -41,7 +42,7 @@ try {
       return bad;
     }, expanded);
     assert.deepEqual(problems,[], 'HUD at '+width+'px, expanded='+expanded);
-    if (out) await page.screenshot({path:out+'/'+(expanded?'full':'guided')+'-'+width+'.jpg'});
+    if (out) await page.screenshot({path:out+'/'+(stage || (expanded?'full':'guided'))+'-'+width+'.jpg'});
   };
   for (const [width,height] of [[1440,900],[1024,700],[390,844],[320,568],[568,320],[1366,768]]) {
     await page.setViewportSize({width,height});
@@ -58,11 +59,36 @@ try {
   assert.deepEqual(await page.evaluate(()=>[__app.game.steps,__app.game.inputLog.length]),[0,0]);
   await page.tap('#guided-start .march');
   await page.waitForFunction(()=>__app.game.steps > 3);
-  await check(1366,false);
+  await check(1366,false,'march');
   await page.tap('#b-pause');
   assert.ok(await page.locator('#pause-veil').isVisible());
   await page.tap('#b-pause');
   assert.ok(await page.locator('#pause-veil').isHidden());
+  // Advance the actual opening to its first capture. Leave the hero,
+  // choices, point balance and command log entirely simulation-owned.
+  await page.evaluate(()=>{
+    const a=__app, g=a.game;
+    while (g.steps < 900 && g.conquest.sites[2].owner !== 0) g.update(1/30);
+    a._consumeEvents();
+    a.ui.update(g,0,{canOrder:true,canClaim:true});
+  });
+  const direct = page.locator('#upgradepanel .direct-upgrade');
+  assert.match(await direct.innerText(),/Upgrade Thorn Rain\s+Damage 30 → 45/);
+  assert.equal(await page.locator('#hud-posts').innerText(),'Posts held 1/3');
+  for (const [width,height] of [[1366,768],[320,568],[568,320]]) {
+    await page.setViewportSize({width,height});
+    await check(width,false,'upgrade');
+    await page.keyboard.press('u');
+    await check(width,false,'picker');
+    assert.equal(await page.locator('.uprow:not(.hidden) .upbtn:enabled').count(),1);
+    await page.keyboard.press('Escape');
+  }
+  const purchases = () => page.evaluate(()=>__app.game.inputLog.filter(([,c])=>c.t==='heroUpgrade').length);
+  assert.equal(await purchases(),0);
+  await direct.tap();
+  await page.waitForFunction(()=>__app.game.hero.skillPoints === 0);
+  assert.equal(await purchases(),1);
+  await page.setViewportSize({width:1366,height:768});
   await page.tap('#b-menu');
   await page.tap('#p-quit');
   await page.click('#a-conquest');
@@ -71,7 +97,7 @@ try {
   assert.ok(await page.locator('#command-orders').isVisible());
   assert.ok(await page.locator('.field-score').isVisible());
   assert.deepEqual(errors,[]);
-  console.log('Guided and full controls, scores, first order and unguided match passed');
+  console.log('Guided and full controls, scores, pause, first upgrade and unguided match passed');
 } finally {
   await browser.close();
   await server.close();

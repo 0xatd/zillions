@@ -1,4 +1,4 @@
-import { updateConquestDeck } from './conquest-deck.js';
+import { guideUpgrade, updateConquestDeck } from './conquest-deck.js';
 import { chatSender, hiddenPlayer, protectChatLine, restorePlayers } from './player-comfort.js';
 import { springReady } from './outposts.js';
 import { atHomeKeep, keepHealRate } from './conquest.js';
@@ -4508,6 +4508,7 @@ export class UI {
     };
     const row = panel.querySelector('.uprow');
     const binds = game.conquest && (this._binds || loadBinds());
+    const guidedChoices = game.conquest && this.guide?.game === game && !this._upgradesOpen ? [] : null;
     for (const choice of (game.conquest ? growthChoices(game,h,choices) : choices)) {
       const button = document.createElement('button');
       const capped = choice.rank >= choice.max;
@@ -4538,7 +4539,9 @@ export class UI {
         <span class="uppips">${upgradePipMarkup(choice.rank, choice.max)}</span>`;
       button.onclick = () => this.cb.onHeroUpgrade && this.cb.onHeroUpgrade(choice.key);
       row.appendChild(button);
+      if (guidedChoices && !button.disabled) guidedChoices.push({ choice, button });
     }
+    if (guidedChoices?.length) guideUpgrade(head, guidedChoices, h.def.legacyUpgrades, points);
     // Opening the panel and spending one of several points both replace
     // the focused control. Stay in the choices until the last point is used.
     if (restoreFocus) {

@@ -29,6 +29,32 @@ function learningBar(ui) {
   return ui.learningBar;
 }
 
+// The picker head still opens the complete list from keyboard or pad.
+// A direct button is offered only when the picker has exactly one legal
+// choice. Delegate to that same button so a shortcut never buys a rank.
+export function guideUpgrade(head, available, legacy, points) {
+  const keys = head.querySelector('.upkeys');
+  if (available.length > 1) {
+    const title = legacy ? 'Upgrade your hero' : 'Upgrade a spell';
+    head.replaceChildren(title + (points > 1 ? ' · ' + points + ' points' : ''), keys);
+    return;
+  }
+  const { choice, button } = available[0];
+  const direct = document.createElement('button');
+  direct.type = 'button';
+  direct.className = 'direct-upgrade';
+  direct.textContent = 'Upgrade ' + choice.name;
+  direct.title = button.title;
+  if (choice.gains[0]) {
+    const gain = document.createElement('small');
+    gain.textContent = choice.gains[0];
+    direct.append(gain);
+  }
+  direct.onclick = () => button.click();
+  head.before(direct);
+  head.replaceChildren('All upgrades', keys);
+}
+
 function liveScore(ui, escape) {
   const dialog = document.createElement('dialog');
   dialog.id = 'field-scoreboard';
