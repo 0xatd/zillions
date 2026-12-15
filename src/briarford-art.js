@@ -276,6 +276,7 @@ export function heroTags(app, canSee) {
   }
   labels.sort((a, b) => Number(b.mine) - Number(a.mine));
   placeHeroLabels(labels, innerWidth, app._hudInsetsCache?.labels);
+  field.labels = labels; // Only visible heroes occupy space for the guided waypoint.
   for (const { tag, px, py, x, foot, height } of labels) {
     tag.style.transform = 'translate(' + px + 'px,' + py + 'px) translate(-50%,-100%)';
     if (py >= foot + height - 3 && Math.abs(px - x) < 30) tag.dataset.side = 'below';
