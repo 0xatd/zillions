@@ -238,7 +238,7 @@ export function shellMarkup() {
           </div>
         </footer>
         <section id="account-card" class="glass account-card hidden"><button type="button" class="utilitybtn" id="account-close">Close</button>
-          <div class="login-heading"><span>ACCOUNT</span><h2>Sign in</h2><p id="account-note"></p></div>
+          <div class="login-heading"><span>ACCOUNT</span><h2>Sign in</h2><p id="account-note" aria-live="polite"></p></div>
           <button class="menubtn primary login-provider" id="a-google" type="button"><span>Continue with Google</span></button>
           <div class="login-divider" id="a-login-divider"><span>OR</span></div>
           <form class="email-login" id="a-email-form">

@@ -132,7 +132,7 @@ test('Match chat assigns identity on the host, drops email-shaped labels and sup
   } finally { delete globalThis.localStorage; }
 });
 
-test('Watch labels describe the two sides. Player orders return when a new match begins', () => {
+function bannerFixture() {
   const node = () => ({
     classList: { toggle() {} }, style: { setProperty() {} },
     getAttribute(k) { return this[k]; }, setAttribute(k,v) { this[k] = v; },
@@ -146,6 +146,30 @@ test('Watch labels describe the two sides. Player orders return when a new match
       {name:'Center',owner:0,waveT:9}, {name:'North',owner:1,waveT:4}, {name:'South',claimant:1,progress:2},
     ] },
   };
+  return { ui, game, buttons };
+}
+
+test('only the capturing team sees its own hold countdown in the hint', () => {
+  const { ui, game, buttons } = bannerFixture();
+  const south = game.conquest.sites[2];
+  Object.assign(south, { x:4.75, z:0, radius:4.5 });
+  game.heroes[2] = { x:4.25, z:0 };
+  for (const seat of [0,2]) {
+    Object.assign(south,{claimant:1 - seat/2,progress:4.13});
+    updateBanners(ui,game,seat,true);
+    assert.match(buttons[3]['aria-label'], /Rival 1s/);
+    assert.match(ui.banners.advise.textContent,/stop the enemy capture/);
+    Object.assign(south,{claimant:null,progress:0});
+    updateBanners(ui,game,seat,true);
+    assert.match(ui.banners.advise.textContent,/hold it for 5s/);
+    Object.assign(south,{claimant:seat/2,progress:1.1});
+    updateBanners(ui,game,seat,true);
+    assert.match(ui.banners.advise.textContent,/Hold South for 4s/);
+  }
+});
+
+test('Watch labels describe the two sides. Player orders return when a new match begins', () => {
+  const { ui, game, buttons } = bannerFixture();
   updateBanners(ui, game, 0, false);
   assert.ok(ui.banners.call.hidden);
   assert.deepEqual(buttons.map(b => b['aria-label']), [

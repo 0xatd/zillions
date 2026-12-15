@@ -5131,7 +5131,7 @@ export class UI {
     if (offline) offline.classList.toggle('hidden', !offlineAllowed || !!state.signedIn);
     if (usernameForm) usernameForm.classList.toggle('hidden', !needsUsername);
     const note = this.root.querySelector('#account-note');
-    if (note) note.textContent = needsUsername ? 'Choose the name your friends will see in a match.'
+    if (note) note.textContent = needsUsername ? state.error || 'Choose the name your friends will see in a match.'
       : state.signedIn ? 'Open Friends to add players, or Invite friends to start a private match.'
       : 'Sign in to add friends and host public matches. You can play solo or invite friends by link as a guest.';
     const heading = this.root.querySelector('#account-card h2');

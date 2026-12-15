@@ -44,10 +44,11 @@ try {
     const ui = __app.ui;
     const state = { enabled:true, ready:true, signedIn:true };
     ui.cb.onUsername = username => ui.setAccount({ ...state, username });
-    ui.setAccount({ ...state, needsUsername:true });
+    ui.setAccount({ ...state, needsUsername:true, error:'That name is already in use.' });
   });
   await page.setViewportSize({width:568,height:320});
-  await fits(['#account-close','#a-username','#a-username-form button']);
+  assert.equal(await page.textContent('#account-note'),'That name is already in use.');
+  await fits(['#account-close','#account-note','#a-username','#a-username-form button']);
   await page.fill('#a-username','test_ranger_123456');
   await page.keyboard.press('Enter');
   await account.waitFor({state:'hidden'});
