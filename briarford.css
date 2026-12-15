@@ -95,6 +95,35 @@
 #screen-account .title-tools button{color:#fbeed2}
 #screen-account .title-status{color:#bdcfd1}
 #screen-account select{color-scheme:dark}
+#screen-account #account-card {
+  position:fixed; inset:0; margin:auto; height:fit-content;
+  max-height:calc(100dvh - 24px); width:min(420px,calc(100vw - 24px));
+  padding:20px; background:linear-gradient(130deg,#122d34,#07141b);
+  border:1px solid #927950; border-top:2px solid #eacb8f; border-radius:6px;
+  box-shadow:0 8px 50px #0009;
+}
+#ui:has(#screen-account:not(.hidden) #account-card:not(.hidden)) #social-entry {visibility:hidden}
+#account-card #account-close {position:absolute;right:14px;top:14px}
+#screen-account #account-card h2 {overflow-wrap:anywhere;line-height:1.1;margin-top:14px}
+#account-card #account-note {font:14px/1.4 system-ui;color:#c8dada;margin:7px 0 2px}
+#account-card :is(.menubtn,input) {min-width:0;box-sizing:border-box}
+#account-card .menubtn {justify-content:center}
+@media(max-width:400px),(max-height:560px) {
+ #screen-account #account-card {gap:7px;padding:14px}
+ #screen-account #account-card h2 {font-size:23px}
+ #account-card #account-note {font-size:12px}
+ #account-card :is(.menubtn,.usernamerow,#a-email) {padding:8px 10px;font-size:16px}
+ #account-card .usernameform {padding:8px}
+ #account-card #account-close {top:8px;right:8px}
+}
+@media(max-height:410px) and (min-width:500px) {
+ #screen-account #account-card {width:min(570px,calc(100vw - 24px));padding:12px 16px}
+ #account-card .login-heading > span {display:none}
+ #screen-account #account-card h2 {margin:4px 84px 8px 0}
+ #account-card #a-email-form {grid-template-columns:minmax(0,1fr) auto;gap:4px 8px}
+ #account-card #a-email-form :is(label,small) {grid-column:1/-1}
+ #account-card .usernameform {gap:5px}
+}
 #screen-account .title-team{grid-template-columns:1fr 1fr}
 #screen-setup.match-lobby,#screen-custom,#screen-results,#screen-daily{background-image:linear-gradient(120deg,#06181dee,#041019ee),url("assets/menu/briarford.webp");background-size:cover}
 @media(max-width:920px),(max-height:760px){
@@ -127,13 +156,14 @@
  #screen-account :is(#a-explore,#a-solo,#a-bots){font-size:14px;padding:0}
  .title-quick,#a-solo-row {gap:5px}
 }
-@media(max-height:610px){
- #screen-account .title-siege{gap:5px;padding:10px}
+@media(max-height:650px){
+ #screen-account .title-siege{gap:4px;padding:8px 10px}
  #screen-account #a-role,#screen-account .title-identity span{display:none}
  #screen-account .title-picks{border:0;padding:0}
  #screen-account .title-siege p{font-size:13px;margin:0}
  #screen-account .title-library{gap:0 10px}
  #screen-account .title-library button{min-height:32px}
+ #screen-account .menu-list .menu-word {min-height:32px}
  #screen-account #a-path{margin:0}
 }
 @media(max-height:495px){
@@ -301,6 +331,12 @@
 #ui.largeText #banners {width:min(650px,99vw)}
 #ui.largeText #banners button {font-size:clamp(12px,3vw,16px)}
 #ui.largeText #banners button span,#ui.largeText #banners small{font-size:clamp(12px,3vw,15px)}
+@media (min-width:500px) and (max-height:410px) {
+ #ui.conquest-match #screen-pause.custom-solo .menu-word {min-height:36px;padding:2px;font-size:20px}
+ #ui.conquest-match #screen-pause.custom-solo .menu-list {gap:0;padding-top:4px}
+ #ui.largeText.learning-conquest #banners button,
+ #ui.largeText.learning-conquest #banners button span {font-size:14px}
+}
 #ui.largeText #command-deck.armored-console .hud-ability-name{font-size:13px}
 #ui.largeText #command-deck.armored-console :is(#a-name,.uphead,.stance,.hero-select-key){font-size:14px}
 #ui.reduceEffects :is(.hero-standard,#command-deck *,#topbar *,#banners *,#hero-indicator){animation:none!important;transition:none!important}

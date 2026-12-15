@@ -7,7 +7,10 @@
 #ui.conquest-match:has(#pause-veil:not(.hidden)) #topbar { z-index:31 }
 @media(max-width:760px) and (min-height:501px) {
   /* Keep the map clear of the guidance beneath the destination buttons. */
-  #ui.conquest-match.learning-conquest #command-deck.armored-console #minimap-wrap { top:155px }
+  #ui.conquest-match.learning-conquest #command-deck.armored-console #minimap-wrap,
+  #ui.conquest-match.learning-conquest:has(#overlay.hidden) #social-entry { top:164px }
+  #ui.conquest-match.learning-conquest.largeText #command-deck.armored-console #minimap-wrap,
+  #ui.conquest-match.learning-conquest.largeText:has(#overlay.hidden) #social-entry { top:184px }
 }
 #ui.conquest-match.learning-conquest #topbar:has(#hud-detail-toggle) {
   flex-wrap:nowrap;

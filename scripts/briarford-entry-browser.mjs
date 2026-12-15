@@ -26,6 +26,19 @@ try {
     assert.ok(await account.isHidden());
   };
   await entry();
+  const fits = async ids => {
+    for (const id of ids) assert.ok(await page.locator(id).evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return r.width && r.height && r.left>=0 && r.top>=0 && r.right<=innerWidth && r.bottom<=innerHeight
+        && el.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
+    }), id+' at '+JSON.stringify(page.viewportSize()));
+  };
+  await page.evaluate(()=>__app.ui.setAccount({ enabled:true, ready:true, signedIn:false }));
+  await click('#nav-account');
+  for (const [width,height] of [[320,568],[568,320],[1366,768]]) {
+    await page.setViewportSize({width,height});
+    await fits(['#account-close','#a-google','#a-email','#a-email-submit']);
+  }
   // A successful claim should reveal the primary action without a second Close.
   await page.evaluate(() => {
     const ui = __app.ui;
@@ -33,16 +46,22 @@ try {
     ui.cb.onUsername = username => ui.setAccount({ ...state, username });
     ui.setAccount({ ...state, needsUsername:true });
   });
-  await page.fill('#a-username','test_ranger');
+  await page.setViewportSize({width:568,height:320});
+  await fits(['#account-close','#a-username','#a-username-form button']);
+  await page.fill('#a-username','test_ranger_123456');
   await page.keyboard.press('Enter');
   await account.waitFor({state:'hidden'});
   assert.match(await page.innerText('#account-status'), /@test_ranger/);
   await click('#nav-account');
-  await page.evaluate(()=>__app.ui.setAccount({ enabled:true, ready:true, signedIn:true, username:'test_ranger' }));
+  await page.evaluate(()=>__app.ui.setAccount({ enabled:true, ready:true, signedIn:true, username:'test_ranger_123456' }));
   assert.ok(await account.isVisible(), 'profile refresh respects a manually opened panel');
+  await page.setViewportSize({width:320,height:568});
+  await fits(['#account-close','#m-logout']);
+  assert.ok(await account.evaluate(el=>el.scrollWidth <= el.clientWidth));
+  await page.setViewportSize({width:1366,height:768});
   await click('#account-close');
   await entry();
-  await page.evaluate(()=>__app.ui.setAccount({ enabled:true, ready:true, signedIn:true, username:'test_ranger' }));
+  await page.evaluate(()=>__app.ui.setAccount({ enabled:true, ready:true, signedIn:true, username:'test_ranger_123456' }));
   assert.ok(await account.isHidden());
   await page.keyboard.press('Enter');
   const ready = async () => {
@@ -52,6 +71,17 @@ try {
     assert.deepEqual(await page.evaluate(()=>[__app.game.steps,__app.game.diffKey,__app.ui.guide?.waiting]), [0,'casual',true]);
   };
   await ready();
+  await page.setViewportSize({width:568,height:320});
+  const clear = await page.evaluate(()=>{
+    const ui = document.querySelector('#ui');
+    ui.classList.add('largeText');
+    const box = sel=>ui.querySelector(sel).getBoundingClientRect();
+    const clear = box('#banners > div').bottom <= box('#guided-start header').top;
+    ui.classList.remove('largeText');
+    return clear;
+  });
+  assert.ok(clear, 'large type clears the opening instructions');
+  await page.setViewportSize({width:1366,height:768});
   await click('#guided-start .march');
   await page.locator('#banners .march-step').waitFor();
   await click('#hud-detail-toggle');
