@@ -6,9 +6,9 @@ import { TerrainField } from '../src/terrain.js';
 import { stateHash } from '../src/lockstep-hash.js';
 import { firstMarch } from '../src/guided-start.js';
 
-function opening() {
+function opening(key = 'sniper') {
   const level = levelById(CONQUEST_ID);
-  const game = new Game(new TerrainField(level.seed,level.theme,level), 'casual', ['sniper'], null, level.id);
+  const game = new Game(new TerrainField(level.seed,level.theme,level), 'casual', [key], null, level.id);
   const [mid,north,south] = game.conquest.sites;
   const next = firstMarch(game);
   const order = post => game.exec({ t:'horder', p:0, k:'attack', x:post.x, z:post.z });
@@ -43,8 +43,27 @@ test('the first march follows a different order, guards, contest, capture and a 
   Object.assign(mid, { owner:0, guards:0 });
   assert.match(next().title,/Crossroads won/);
   game.time += 5;
-  assert.equal(next().target,-2);
+  assert.equal(next().target,mid.id, 'meet the incoming wave before ordering Siege');
+  order(mid);
+  Object.assign(hero, { x:mid.x, z:mid.z, orderX:null, orderZ:null });
+  mid.waveT = 5.4;
+  assert.match(next().title,/next wave in 6s/);
+  for (const z of [40,41]) game._spawnUnit('soldier',55,z,null,2);
+  assert.equal(next().target,mid.id, 'rival troops cannot satisfy the escort');
+  for (const z of [40,41]) game._spawnUnit('soldier',55,z,null,0);
+  assert.equal(next().invite,-2);
+  game.exec({ t:'callKeep', p:0, attack:true });
+  assert.match(next().detail,/Ally called/);
+  Object.assign(game.heroes[1], { x:mid.x, z:mid.z });
   assert.match(next().detail,/Select Siege/);
+  hero.raidSeat = 2;
+  game.time += 13;
+  assert.equal(next().invite,undefined,'one ally call per raid');
+  hero.raidSeat = null;
+  hero.dead = true;
+  assert.equal(next().target,mid.id,'a revival should not suggest a solo Siege');
+  hero.dead = false;
+  Object.assign(hero, { x:south.x, z:south.z });
   mid.claimant = 1;
   assert.equal(next().target,mid.id);
   assert.match(next().title,/Protect/);
@@ -66,9 +85,33 @@ test('recovery, Keep alarms and respawn plans override the usual march without i
   assert.match(next().title,/return in 7s/);
   assert.match(next({id:1}).detail,/North Ridge queued/);
   assert.match(next({id:-2}).detail,/Siege queued/);
+  assert.doesNotMatch(next({id:-1}).detail,/Siege/);
   assert.equal(next(null).target,2);
   assert.equal(stateHash(game),before);
   Object.assign(hero,{ dead:false, hp:hero.maxHp, raidSeat:2 });
   assert.equal(next().target,-2);
   assert.match(next().title,/enemy Keep/);
+});
+
+test('fight hints use the actual first spell, range and cooldown without asking Nix to hide', () => {
+  for (const [key,phrase] of [['sniper',/Aim Thorn Rain/], ['sven',/Use Thunderclap/],
+    ['turtle',/Cast Last Stand/], ['aaron',/Cast Astral Sentinel/], ['danny',/automatically/]]) {
+    const { hero, south, next, order } = opening(key);
+    order(south);
+    Object.assign(hero, { x:south.x, z:south.z });
+    assert.match(next().detail, phrase, key);
+    hero.abilCd = 3;
+    assert.match(next().detail,/automatically/, key);
+  }
+});
+
+test('a hidden Nix only gets the Nightthorn hint when the spell is unlocked and ready', () => {
+  const { hero, south, next } = opening('danny');
+  Object.assign(hero, { x:south.x, z:south.z, weaveT:3 });
+  south.guards = 0;
+  assert.match(next().detail, /stealth ends/);
+  hero.level = 2;
+  assert.match(next().detail, /Nightthorn/);
+  hero.abilityCds[1] = 5;
+  assert.match(next().detail, /stealth ends/);
 });

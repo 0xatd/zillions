@@ -176,7 +176,7 @@ function mount(ui, posts) {
       if (choices.length) choices[i < 0 ? 0 : (i + direction + choices.length) % choices.length].focus();
       return;
     }
-    const enabled = [...buttons, call, build].filter(b => !b.hidden && !b.disabled);
+    const enabled = [...buttons, call, build, join].filter(b => !b.hidden && !b.disabled);
     if (!enabled.length) return;
     const i = enabled.indexOf(focused());
     const next = i < 0 ? (center.disabled ? enabled[0] : center)
@@ -292,7 +292,7 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
   call.hidden = !controlling;
   available(canOrder);
   const plan = controlling && hero.dead && ui.banners.returnPlan?.hero === hero ? ui.banners.returnPlan : null;
-  const destination = plan && (plan.id === -2 ? 'Siege' : sites[plan.id].name);
+  const destination = plan && (plan.id === -2 ? 'Siege' : plan.id === -1 ? 'Defend' : sites[plan.id].name);
   ui.banners.outposts?.update(game, seat, controlling, canOrder);
   ui.banners.recap?.(hero, canOrder && !calling());
   ui.banners.allyCard?.(game, seat, controlling, canOrder);
@@ -332,13 +332,14 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
       b.classList.toggle('ordered', controlling && hero.orderX === site.x && hero.orderZ === site.z);
     } else {
       const hp = pct(game.hqFor(2 * side));
-      status = hp + '%';
+      const underFire = alarm && ours && !danger;
+      status = underFire ? 'Under fire' : hp + '%';
       frac = hp / 100;
       const label = controlling ? (ours ? (danger ? 'Defend!' : 'Defend') : 'Siege') : SIDE_NAMES[side];
-      b.classList.toggle('alarm', !!danger && ours);
+      b.classList.toggle('alarm', !!alarm && ours);
       const title = b.querySelector('b');
       if (title.textContent !== label) title.textContent = label;
-      action = !controlling ? label + ' Keep' : ours ? 'Return to your Keep' : 'Attack their Keep. Go with your waves to survive the towers.';
+      action = underFire ? ui.conquestAlarm.text : !controlling ? label + ' Keep' : ours ? 'Return to your Keep' : 'Attack their Keep. Go with your waves to survive the towers.';
     }
     const planned = plan?.id === id;
     b.classList.toggle('planned', planned);
@@ -378,10 +379,9 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
   const step = guide && canOrder && !guide.waiting ? guide.next(plan, danger && ui.conquestAlarm.text) : null;
   if (guide) guide.target = guide.waiting ? 2 : step?.target ?? null;
   ui.banners.step = step;
-  const ownCall = step && marked?.id === step.target && ping.player === seat
-    && marked.guards && hero.orderKind === 'attack';
+  const ownCall = step && marked && ping.player === seat && (marked.id === step.response
+    || (marked.id === step.target && (marked.id === -2 || marked.guards && hero.orderKind === 'attack')));
   if (step) {
-    if (alarm && !danger) step.detail = ui.conquestAlarm.text;
     const { firstElementChild:title, lastElementChild:detail } = ui.banners.objective;
     if (title.textContent !== step.title) title.textContent = step.title;
     if (detail.textContent !== step.detail) detail.textContent = step.detail;
@@ -433,12 +433,13 @@ export function updateBanners(ui, game, seat, controlling, active = true, contro
     && !ally?.dead && ally?.def && hero.orderKind === 'attack' && hero.orderId == null
     && hero.hp > hero.maxHp * .25 && sites.find(s => s.guards && s.owner == null
       && s.x === hero.orderX && s.z === hero.orderZ);
-  ui.banners.invite = march ? march.id : null;
-  if (march) {
+  const invite = march ? march.id : !note ? step?.invite ?? null : null;
+  ui.banners.invite = invite;
+  if (invite != null) {
     const join = ui.banners.join;
-    const text = 'Call ' + bannerName(ally.def).split(' ')[0] + ' to ' + march.name;
+    const text = 'Call ' + bannerName(ally.def).split(' ')[0] + ' to ' + (invite === -2 ? 'Siege' : march.name);
     if (join.textContent !== text) join.textContent = text;
-    if (join.dataset.site !== String(march.id)) join.dataset.site = String(march.id);
+    if (join.dataset.site !== String(invite)) join.dataset.site = String(invite);
   }
   ui.banners.note = note;
   ui.banners.canAim = canOrder && !hero.dead && !danger && !calling();

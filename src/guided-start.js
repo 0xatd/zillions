@@ -5,10 +5,59 @@ import { bannerName, paintCaptain } from './briarford.js';
 import { atHomeKeep, CAPTURE_SECONDS, WAVE_SECONDS } from './conquest.js';
 import { postAt } from './conquest-calls.js';
 import { securePost } from './outposts.js';
+import { heroAbility, heroAbilityUnlocked } from './hero-abilities.js';
+import { castBarrier } from './field-casting.js';
 
 const step = (target, title, detail) => ({ target, title, detail });
 const distance = (hero, site) => Math.hypot(hero.x - site.x, hero.z - site.z);
 const route = [2, 0, 1]; // The lightest guard, then the direct crossing.
+
+// The first spell occupies the leftmost tile across the fantasy roster.
+// Name it so remapped keys, controllers and touch all use the same prompt.
+function fightTip(game, post, fallback) {
+  const hero = game.heroes[0], spell = heroAbility(hero.def, 0);
+  if (!spell || spell.passive || spell.key === 'weave' || !heroAbilityUnlocked(hero,0)
+    || distance(hero,post) > (spell.range || post.radius) || castBarrier(hero,0,0,game)) return fallback;
+  if (spell.target === 'point') return 'Aim ' + spell.name + ' into the ring.';
+  if (spell.target === 'enemy') return 'Use ' + spell.name + ' on a visible foe.';
+  return 'Cast ' + spell.name + ' in the fight.';
+}
+
+// Siege bypasses the enemy line. Assemble at a held post and let a real
+// friendly wave get ahead before suggesting that order. Never check enemy units.
+function siege(game, joined) {
+  const [hero, ally] = game.heroes;
+  const front = game.conquest.sites[0];
+  const keep = game.map.sites[1], attacking = hero.raidSeat != null;
+  const ping = game.conquest.pings[0];
+  const called = ping?.site === -2 && ping.until > game.time;
+  const apart = distance(ally,keep) > 20;
+  if (!attacking) {
+    if (distance(hero,front) > front.radius) return step(front.id, 'Gather at ' + front.name,
+      'Select ' + front.name + ' to meet your troops.');
+    if (hero.hp < hero.maxHp * .6) return step(-1,'Heal before the siege', 'Select Defend to heal at your Keep.');
+    let escort = 0;
+    for (const u of game.units) {
+      if (!u.hero && !u.dead && game.alliedUnits(hero,u) && distance(u,keep) <= 24) escort++;
+    }
+    if (called && !ally.dead && distance(ally,keep) > 32 && ping.until - game.time > 8) {
+      return { ...step(front.id, 'Regroup at ' + front.name, 'Ally called. Stay with your troops.'), response:-2 };
+    }
+    if (escort < 2 || (ally.dead && escort < 4)) {
+      const waiting = step(front.id, 'Hold ' + front.name + ' · next wave in ' + Math.ceil(front.waveT) + 's',
+        called ? 'Ally called. Wait for troops to lead.' : 'Wait for your troops to lead the attack.');
+      if (called) waiting.response = -2;
+      return waiting;
+    }
+  }
+  if (apart && !ally.dead && !joined) return { ...step(-2, 'Bring help to the enemy Keep',
+    'Call your ally before you attack.'), invite:-2 };
+  if (attacking) return step(-2, 'Destroy the enemy Keep',
+    called && ping.until - game.time > 8 ? 'Ally called. Let your troops lead.'
+      : 'Stay behind your troops so they take the tower hits.');
+  return step(-2, 'Destroy the enemy Keep',
+    (called ? (ping.ack ? 'Ally on the way. ' : 'Ally called. ') : '') + 'Select Siege to follow your troops.');
+}
 
 // Local guidance reads only our captain, our calls and public flags. The
 // short celebration belongs to an ownership change, never a periodic wave.
@@ -17,8 +66,13 @@ export function firstMarch(game, moveHint = () => 'Right-click to steer.') {
   const held = sites.map(post => post.owner === 0);
   let reward = null;
   let recovering = false;
+  let joined = false;
   return (plan, danger) => {
-    const hero = game.heroes[0];
+    const hero = game.heroes[0], ping = game.conquest.pings[0];
+    // An unanswered call expires in twelve seconds. Do not nag for another
+    // while the same raid is already underway.
+    if (hero.raidSeat == null) joined = false;
+    if (ping?.site === -2 && ping.until > game.time) joined = true;
     for (const post of sites) {
       const ours = post.owner === 0;
       if (ours && !held[post.id]) reward = { post, until:game.time + 4 };
@@ -27,10 +81,13 @@ export function firstMarch(game, moveHint = () => 'Right-click to steer.') {
     const secured = sites.filter(s => held[s.id] && securePost(s)).length;
     const losing = sites.find(s => held[s.id] && !securePost(s));
     const next = losing || sites[route.find(id => !held[id])];
-    const goal = !losing && secured >= 2 ? -2 : next.id;
+    // Crossroads is the direct approach to the enemy Keep.
+    const goal = !losing && held[0] && secured >= 2 ? -2 : next.id;
     if (hero.dead) {
-      const target = plan?.id ?? goal;
-      const name = sites[target]?.name || 'Siege';
+      const target = plan?.id ?? (goal === -2 ? 0 : goal);
+      if (target === -1) return step(-1, 'You return in ' + Math.ceil(hero.reviveT) + 's',
+        danger || 'You will return to your Keep.');
+      const name = target === -2 ? 'Siege' : sites[target].name;
       return step(target, 'You return in ' + Math.ceil(hero.reviveT) + 's',
         danger || (plan ? name + ' queued. Select it again to cancel.'
           : 'Select ' + name + ' to march there when you return.'));
@@ -42,34 +99,36 @@ export function firstMarch(game, moveHint = () => 'Right-click to steer.') {
       ? 'Fight off the attackers near your Keep.' : 'Select Defend to protect your Keep.');
     // Stay on recovery until the hero is fit to leave, unless they choose to move out.
     recovering = homeNow && hero.hp < hero.maxHp * .75 && (returning || recovering && !hero.orderKind);
-    if (returning || recovering || hero.hp <= hero.maxHp * .25) {
+    if (returning || recovering || hero.hp <= hero.maxHp * (hero.raidSeat != null ? .55 : .32)) {
       if (homeNow && hero.hp < hero.maxHp) return step(-1, 'Recover at your Keep', 'Stay here and avoid damage to heal.');
       return step(-1, returning ? 'Returning to your Keep' : 'Low health',
         returning ? 'Stay near your Keep to heal.' : 'Select Defend to heal at your Keep.');
     }
-    if (hero.raidSeat != null) return step(-2, 'Destroy the enemy Keep',
-      'Stay behind your troops so they take the tower hits.');
+    if (hero.raidSeat != null) return siege(game,joined);
 
     const ordered = hero.orderX != null && postAt(game, { x:hero.orderX, z:hero.orderZ });
     const near = sites.find(s => distance(hero, s) <= s.radius);
     const post = ordered || near;
     if (post && (post.owner !== 0 || !securePost(post))) {
       const { id, name } = post;
+      if (hero.weaveT > 0 && post === near && !post.guards) {
+        const ready = heroAbilityUnlocked(hero,1) && !castBarrier(hero,1,0,game);
+        return step(id, 'Reveal yourself at ' + name, ready
+          ? 'Cast Nightthorn to start capturing.' : 'Stay in the ring until your stealth ends.');
+      }
       if (post.contested || post.owner === 0) return step(id, 'Fight for ' + name,
-        post === near ? 'Drive rival heroes out of the ring.' : 'Rival heroes in the ring block capture.');
+        fightTip(game,post,post === near ? 'Drive rival heroes out of the ring.' : 'Rival heroes in the ring block capture.'));
       if (post.guards) {
         if (distance(hero, post) > 12) {
-          const ping = game.conquest.pings[0];
           const called = ping?.player === 0 && ping.site === id && ping.until - game.time > 8;
           const prefix = called ? ping.ack ? 'Ally on the way. ' : 'Ally called. ' : '';
           return step(id, 'Marching to ' + name, prefix + moveHint());
         }
         return step(id, 'Defeat the guards at ' + name,
-          'Your hero attacks automatically. Clear the ring.');
+          fightTip(game,post,'Your hero attacks automatically. Clear the ring.'));
       }
       if (post !== near) return step(id, 'Approaching ' + name,
         'Capture starts when you reach the ring.');
-      if (hero.weaveT > 0) return step(id, 'Reveal yourself at ' + name, 'Cast Nightthorn to start capturing.');
       return step(id, 'Hold ' + name + ' · ' + Math.ceil(CAPTURE_SECONDS - post.progress) + 's',
         'Stay in the ring until your troops arrive.');
     }
@@ -79,7 +138,7 @@ export function firstMarch(game, moveHint = () => 'Right-click to steer.') {
       return step(reward.post.id, reward.post.name + ' won · +3 troops',
         'More troops march every ' + WAVE_SECONDS + 's while you hold it.');
     }
-    if (goal === -2) return step(-2, 'Destroy the enemy Keep', 'Select Siege to attack with your troops.');
+    if (goal === -2) return siege(game,joined);
     if (losing) return step(goal, 'Protect ' + next.name, 'Select ' + next.name + ' to stop the enemy capture.');
     const action = next.owner == null ? 'Take ' : 'Retake ';
     return step(goal, action + next.name, 'Select ' + next.name

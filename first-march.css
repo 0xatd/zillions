@@ -76,3 +76,13 @@
   #guided-start {top:max(200px,calc(50% - 70px))}
   #ui:has(#guided-start) #minimap-wrap {visibility:hidden}
 }
+
+/* A single action can replace the detail line while offering a real ally
+   call. Use the existing keyboard and pointer target for both marches. */
+#banners .march-step:not([hidden]):has(~ #join-march:not([hidden])) {
+  width:min(100%,290px); padding:3px 8px 4px; border-radius:5px 5px 0 0; border-bottom:none;
+}
+#banners .march-step:has(~ #join-march:not([hidden])) span {display:none}
+#banners .march-step:not([hidden]) ~ #join-march:not([hidden]) {
+  margin:0; width:min(100%,290px); min-height:29px; border-radius:0 0 5px 5px;
+}
