@@ -121,7 +121,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
     if (!open()) return;
     ui.preselectHero(hero.value);
     ui.cb.onCustomPlay?.({ level:CONQUEST_ID, mode:'campaign', guided:true,
-      localLineup:teams.lineup(hero.value,'casual') });
+      localLineup:teams.guided(hero.value) });
   };
   q('#a-friends').onclick = () => conquest('link');
   q('#a-daily').onclick = () => ui.cb.onDailyOpen?.();

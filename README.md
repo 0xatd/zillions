@@ -14,7 +14,9 @@ Your team's posts send troops. Destroy the enemy Keep to win.
 - **Full controls** shows army orders, stats and scores. **Menu** lets you
   resume with or without guidance during a solo match.
 
-The guided game waits for your first order. It uses Casual rules, counts
+With the default hero Fen, the guide pairs you with Pell against Aldren
+and Halvar. Your own team selections take priority. The guided game
+waits for your first order. It uses Casual rules, counts
 toward local records and supports replays. **Play solo** starts immediately
 on the selected difficulty. Both work as a guest. **Invite friends** and
 **Join a game** use the same heroes and battlefield.
