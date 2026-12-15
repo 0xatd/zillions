@@ -1,6 +1,10 @@
 /* Guided Conquest starts with the decision in front of the player.
    Full controls restores the regular deck without interrupting the game. */
 #topbar :is(#hud-posts, #hud-detail-toggle) { display:none }
+/* Waiting for a first order is distinct from pausing a running game.
+   Keep Play reachable above the veil without exposing the battlefield. */
+#ui.conquest-match.learning-conquest:has(#guided-start) #b-pause:not(.active) { display:none }
+#ui.conquest-match:has(#pause-veil:not(.hidden)) #topbar { z-index:31 }
 @media(max-width:760px) and (min-height:501px) {
   /* Keep the map clear of the guidance beneath the destination buttons. */
   #ui.conquest-match.learning-conquest #command-deck.armored-console #minimap-wrap { top:155px }

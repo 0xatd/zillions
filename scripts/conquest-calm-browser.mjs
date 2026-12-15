@@ -26,7 +26,7 @@ try {
     const problems = await page.evaluate(full => {
       const bad = [], box = id=>document.querySelector(id).getBoundingClientRect();
       if (box('#topbar').bottom > box('#banners').top) bad.push('overlapping controls');
-      for (const id of ['#a-face','#hud-vitals','#hero-roll','#camera-lock','#hud-detail-toggle','#b-menu','#b-pause','#outposts']) {
+      for (const id of ['#a-face','#hud-vitals','#hero-roll','#camera-lock','#hud-detail-toggle','#b-menu','#outposts']) {
         if (!box(id).width) bad.push(id+' hidden');
       }
       if (document.querySelectorAll('.spell-tile').length !== 4) bad.push('missing spells');
@@ -59,6 +59,10 @@ try {
   await page.tap('#guided-start .march');
   await page.waitForFunction(()=>__app.game.steps > 3);
   await check(1366,false);
+  await page.tap('#b-pause');
+  assert.ok(await page.locator('#pause-veil').isVisible());
+  await page.tap('#b-pause');
+  assert.ok(await page.locator('#pause-veil').isHidden());
   await page.tap('#b-menu');
   await page.tap('#p-quit');
   await page.click('#a-conquest');
