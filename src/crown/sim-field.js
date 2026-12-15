@@ -36,7 +36,11 @@ function rampart(g,side) {
   };
   for (const [i,x] of g.lanes.entries()) {
     wall(x-3);
-    build(g,'gate',side,x,z,6,1.6,side ? 1980 : 1100,{lane:i});
+    // The tollhouse can be outflanked to the west. The White Fort's
+    // strongest crossing is its center. The dam works guard both flanks.
+    const weak = {3:0,4:2,6:1}[g.mission.act];
+    const gateHP = weak==null ? 2100 : weak===i ? 1660 : 2650;
+    build(g,'gate',side,x,z,6,1.6,side ? gateHP : 1100,{lane:i});
     build(g,'tower',side,x+(i===2 ? 5 : -5),z+(side ? -2.5 : 2.5),3,3,side ? 625 : 560,
       { damage:side ? 19 : 14, interval:1, range:side ? 9 : 11, lane:i });
     left = x+3;
@@ -46,6 +50,10 @@ function rampart(g,side) {
     const [a,b,c] = g.lanes;
     for (const x of [8,(a+b)/2,(b+c)/2,72]) build(g,'house',0,x,48,4,3,1);
     for (const x of [12,68]) build(g,'house',0,x,44,4,3,1);
+    if (g.mission.id===1) {
+      for (const x of [29,51]) build(g,'house',0,x,44,4,3,1);
+      for (const x of [30,50]) build(g,'house',0,x,54,4,3,1);
+    }
     for (const x of [10,70,(a+b)/2,(b+c)/2]) {
       if (x<31.5 || x>48.5) build(g,'house',0,x,55,4,3,1);
     }
@@ -57,10 +65,10 @@ export function layout(g) {
   const hold = kind === 'hold', siege = kind === 'siege';
   g.lanes = [...(LANES[pattern] || LANES[0])];
   g.wallZ = hold ? 38 : siege ? 20 : 0;
-  g.keep = build(g,'keep',0,40,53,9,7,hold ? 2900 : 2350,
-    {range:10, damage:28, interval:.8});
+  g.keep = build(g,'keep',0,40,53,9,7,hold ? 2900 : siege ? 3800 : 3150,
+    {range:10, damage:hold ? 28 : 37, interval:hold ? .8 : .68});
   if (hold || siege) rampart(g, hold ? 0 : 1);
-  if (siege) build(g,'keep',1,40,9,9,7,8600+act*230,
+  if (siege) build(g,'keep',1,40,9,9,7,9700+act*245,
     {range:10, damage:19, interval:1});
   const offsets = [[-1,1,-1], [1,1,-1], [-1,-1,1], [1,-1,-1], [1,-1,1]][pattern] || [1,1,-1];
   for (const [i,x] of g.lanes.entries()) {

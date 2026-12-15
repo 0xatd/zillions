@@ -117,6 +117,7 @@ function strike(g,u,v) {
   u.facing = Math.atan2(v.x-u.x,v.z-u.z);
   if (g.time-u.attack+1e-7 < u.interval) return;
   u.attack=g.time;
+  if (u.side) u.hidden=false;
   emit(g,'attack',u,{source:u.id,kind:u.kind,target:v.id,toX:v.x,toZ:v.z,ranged:u.range>3});
   let damage = u.damage, critical = false;
   if (u===g.hero) {
@@ -130,11 +131,19 @@ function strike(g,u,v) {
       damage*=1.7;
       critical=true;
     }
-    if (v.cursedUntil>g.time) { damage+=65*u.power; v.cursedUntil=0; critical=true; }
+    if (v.cursedUntil>g.time) {
+      damage+=65*u.power;
+      v.cursedUntil=0;
+      u.mana=Math.min(u.maxMana,u.mana+15);
+      critical=true;
+    }
+    if (u.key==='sniper' && u.hidden && !v.w) v.slowUntil=Math.max(v.slowUntil || 0,g.time+2);
     u.hidden=false;
   }
-  const dealt = hit(g,u,v,damage,critical);
-  if (dealt && u===g.hero && u.key==='turtle') {
+  // Pell's heavy strike cleaves close ranks and breaks fortifications.
+  const heavy=u===g.hero && u.key==='turtle';
+  const dealt = hit(g,u,v,heavy && v.w ? damage*1.4 : damage,critical);
+  if (dealt && heavy) {
     for (const other of g.units) {
       if (other.side && other!==v && dist(other,u)<=3.5) hit(g,u,other,damage*.72);
     }
@@ -226,7 +235,12 @@ export function cast(g,cmd) {
     if (i===3) area(g,h,h,r,226,stun);
   } else {
     if (i===0) area(g,h,center,r,88,u=>{u.cursedUntil=g.time+6;});
-    if (i===1) {h.vanishUntil=g.time+5; h.hidden=true; h.target=null;}
+    if (i===1) {
+      h.vanishUntil=g.time+5;
+      h.hidden=true;
+      h.target=null;
+      if (h.goal) h.goal.attack=false;
+    }
     if (i===2) area(g,h,center,r,95,u=>{stun(u);heal(h,21);});
     if (i===3) { lineAttack(g,h,from,dir,skill.range,r,'cursedUntil'); dash(g,center,skill.range); }
   }
@@ -282,6 +296,15 @@ export function heroTick(g,dt) {
     const range=h.range + (h.goal?.attack ? 4 : 0);
     target=nearest(g,h,range) || g.structures.find(s=>attackable(s) && reach(h,s)<=range);
   }
+  // Players can attack the distant fortress or issue an attack-move
+  // across its rampart. First open the nearest way in if the target
+  // is shielded, or a melee fighter would be stuck against a closed gate.
+  const to=target || (h.goal?.attack ? h.goal : null);
+  if (to && g.mission.kind==='siege' && to.z<g.wallZ &&
+      (to.kind==='keep' || reach(h,to)>h.range)) {
+    const gates=g.structures.filter(s=>s.kind==='gate');
+    if (gates.every(s=>s.hp)) target=gates.reduce((a,b)=>dist(a,h)<=dist(b,h) ? a : b);
+  }
   if (target) {
     if (reach(h,target)<=h.range) strike(g,h,target);
     else walk(g,h,target,h.speed,dt);
@@ -309,6 +332,14 @@ function telegraph(g,u,v) {
   const power= Math.round(u.damage*(boss ? 2.5 : 1.6));
   g.zones.push({x:target.x,z:target.z,side:1,r:radius,kind:u.kind,
     until:g.time+(boss ? 1.65 : 1.3),damage:power,id:u.id});
+  // The Bell Keeper and the Hollow King strike on both sides of the
+  // mark. The dashes still have a safe path across the warning line.
+  if (boss && g.mission.act>=5) {
+    const sign=u.phase===1 ? -1 : 1;
+    const adjacent=point(target.x+sign*radius*1.7,target.z);
+    g.zones.push({...adjacent,side:1,r:radius*.8,kind:u.kind,
+      until:g.time+1.65,damage:power,id:u.id});
+  }
   u.nextSpell=g.time+(boss ? 5.5 : 8);
 }
 
@@ -328,7 +359,7 @@ function frontline(g,u) {
   const hold = g.mission.kind==='hold';
   const x = g.lanes[u.lane];
   if (hold && !u.side) {
-    return {x:x+u.file, z:g.wallZ+(u.kind==='archer' ? 4 : -5.5)};
+    return {x:x+u.file, z:g.wallZ+(u.reserve ? 6 : u.kind==='archer' ? 4 : -5.5)};
   }
   if (u.side) {
     if (hold && u.z < g.wallZ+1) {
@@ -341,12 +372,14 @@ function frontline(g,u) {
       if (p?.side===0) return dist(u,p)>2 ? {x:p.x,z:p.z} : null;
       u.raidPost=null;
     }
+    if (u.march && u.sentry.z>=47) return g.keep;
     if (u.sentry && dist(u,u.sentry)>1) return u.sentry;
     if (u.sentry) return null;
     if (g.mission.kind==='escort' && g.wagon?.hp) return g.wagon;
     return g.keep;
   }
   if (g.mission.kind==='siege') {
+    if (u.reserve) return {x:40+u.file,z:44};
     if (u.z>g.wallZ-1) {
       const gate=g.structures.find(s=>s.kind==='gate' && s.lane===u.lane && s.hp);
       if (gate) return gate;

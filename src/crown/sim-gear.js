@@ -19,6 +19,12 @@ export const ITEMS = [
     detail:'+55 attack, +30% attack speed, +20% speed and +300 health. Keep critical strikes. Activate to heal your army nearby.', hp:300, damage:55, haste:0.3, speed:0.2, cooldown:28, active:true, mana:4, regen:6 },
 ];
 
+const TRAITS = {
+  sniper:'Shots from cover slow enemies for 2s.',
+  turtle:'Strikes cleave nearby foes and deal 40% more to buildings.',
+  danny:'Basic hits on cursed foes restore 15 mana.',
+};
+
 const SPELLS = {
   sniper: [
     ['Thorn Rain','Rain arrows over a circle. Slow anyone caught inside.', 5, 4.2, 14, 24],
@@ -68,6 +74,7 @@ export function getPrice(g,key) {
 export function refreshStats(g) {
   const h = g.hero;
   const sum = stat => h.items.reduce((n,k) => n + (ITEMS.find(i => i.key === k)?.[stat] || 0), 0);
+  h.passive = TRAITS[h.key];
   const tank = h.key === 'turtle', quick = h.key === 'danny', rank = h.level - 1;
   const baseHp = tank ? 640 : quick ? 395 : 390;
   const old = h.maxHp;
@@ -87,13 +94,14 @@ export function refreshStats(g) {
 }
 
 export function emit(g,type,source,detail = {}) {
-  g.events.push({ seq:++g.seq, type, x:source.x, z:source.z, side:source.side ?? 0, t:g.time, ...detail });
+  const event={ seq:++g.seq, type, x:source.x, z:source.z, side:source.side ?? 0, t:g.time, ...detail };
+  if (source.side===1 && source.hidden) event.concealed=true;
+  g.events.push(event);
   if (g.events.length > 120) g.events.shift();
 }
 
 export function reject(g,reason) {
   g.notice = reason;
-  emit(g,'notice',g.hero,{ text:reason });
   return false;
 }
 

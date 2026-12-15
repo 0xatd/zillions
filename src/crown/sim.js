@@ -24,7 +24,7 @@ export function createBattle(mission,options={}) {
     count:0, stats:{gold:0,kills:0,deaths:0,assists:0,bosses:0,captains:0,waves:0,saved:0,posts:0},
   };
   layout(g);
-  const h=g.hero=spawn(g,'hero',40,m.kind==='hold' ? 42 : 44);
+  const h=g.hero=spawn(g,'hero',m.kind==='hold' ? g.lanes[1] : 40,m.kind==='hold' ? 42 : 44);
   Object.assign(h,{ key:hero, gold:relics.includes('ledger') ? 80 : 30, earned:0, kills:0,
     assists:0,deaths:0,streak:0,swings:0, level:1,xp:0,mana:160,cd:[0,0,0,0],dodgeCd:0,
     items:[],itemCd:{},respawn:0,goal:null });
@@ -41,7 +41,7 @@ export function restore(snapshot) {
   if (g?.version!==VERSION) throw Error('This campaign save is incompatible.');
   g.hero=g.units.find(u=>u.kind==='hero');
   g.keep=g.structures.find(s=>s.kind==='keep' && !s.side);
-  if (g.wagon) g.wagon=g.units.find(u=>u.kind==='wagon');
+  if (g.wagon?.hp) g.wagon=g.units.find(u=>u.kind==='wagon');
   if (!g.hero || !g.keep) throw Error('Incomplete campaign battle.');
   return g;
 }
@@ -82,6 +82,7 @@ export function order(g,cmd) {
 }
 
 function tick(g) {
+  g.notice='';
   g.steps++;
   g.time=g.steps*STEP;
   muster(g);

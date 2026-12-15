@@ -19,15 +19,27 @@ export function prepare(g) {
   g.waves=Math.ceil(g.mission.duration/25);
   g.roster=[];
   g.muster=0;
-  for (let n=0;n<g.cap;n++) g.roster.push({lane:(1+n)%3,archer:hold ? n>=12 : n%3===2, file:(n*3%7)-3});
+  // Four spears abreast, two archers flanking each gate. Extra archers
+  // from earlier acts in the campaign fill a second rank in the courtyard.
+  const files=[-2.4,-.8,.8,2.4,-2.1,2.1,-1.4,1.4,0];
+  for (let n=0;n<g.cap;n++) {
+    const file=hold ? files[Math.floor(n/3)] : (n*3%7)-3;
+    const reserve=hold ? n>=18 : siege && (n===6 || n===7);
+    const archer=hold ? n>=12 : reserve ? n===7 : n%3===2;
+    g.roster.push({lane:(1+n)%3,archer,file,reserve});
+  }
   replenish(g,true);
   if (hold) {
     g.saved=0;
     g.evacPeriod=g.mission.duration/9;
   } else if (kind==='escort') {
     g.wagon=spawn(g,'wagon',40,45);
+    // The stone bridge cart and the queen's model travel more slowly,
+    // but the extra plating can survive a longer fight at the beacons.
+    g.wagon.speed=g.mission.act>=4 ? .94 : 1.12;
+    if (g.mission.act>=4) g.wagon.hp=g.wagon.maxHp=1375;
     const [a,,b]=g.lanes;
-    const west=pattern%2===0;
+    const west=(pattern+g.mission.act)%2===1;
     g.route=[{x:west ? a : b,z:34},{x:west ? b : a,z:22},{x:40,z:5}];
     for (const p of g.route) {
       const u=spawn(g,'brute',p.x,p.z);
@@ -36,8 +48,9 @@ export function prepare(g) {
   } else if (kind==='hunt') {
     for (let i=0;i<3;i++) {
       const x=g.lanes[i], z=i===1 ? 10 : (i===0)===(pattern%2===0) ? 31 : 21;
-      const captain=champion(g,'champion',x,z,i,2750 + 145*g.mission.act);
+      const captain=champion(g,'champion',x,z,i,3000 + 145*g.mission.act);
       captain.sentry={x,z};
+      if (g.mission.act>=4) captain.patrol={x,z};
       // Each captain keeps two wardens. Kill them or absorb a longer
       // fight against the captain's protective aura.
       for (const dx of [-3,3]) {
@@ -50,10 +63,11 @@ export function prepare(g) {
   } else if (kind==='boss') {
     const leader=champion(g,'boss',40,14,1,5900);
     leader.sentry={x:40,z:14};
+    if (g.mission.act===4 || g.mission.act===6) leader.march=true;
     leader.phase=0;
   } else if (kind==='capture') {
     for (const p of g.structures.filter(s=>s.kind==='post')) {
-      const leader=champion(g,'champion',p.x,p.z,p.lane,1450);
+      const leader=champion(g,'champion',p.x,p.z,p.lane,2580);
       leader.sentry={x:p.x,z:p.z};
       for (const dx of [-2,2]) {
         const guard=spawn(g,dx<0 ? 'brute' : 'mage',p.x+dx,p.z,p.lane);
@@ -80,12 +94,13 @@ function replenish(g,first) {
   for (let n=0;n<size;n++) {
     const role=(n+g.muster)%size;
     if (standing.has(role)) continue;
-    const {lane,archer,file,guardPost}=g.roster[role];
-    const x=(hold || g.mission.kind==='siege' ? g.lanes[lane] : 40) + file*.65;
-    const z=hold && first ? g.wallZ + (archer ? 4 : -5.5) : 45 + role%2;
+    const {lane,archer,file,guardPost,reserve}=g.roster[role];
+    const onLane=hold || (g.mission.kind==='siege' && !reserve);
+    const x=(onLane ? g.lanes[lane] : 40) + file*(hold ? 1 : .65);
+    const z=hold && first ? g.wallZ + (reserve ? 6 : archer ? 4 : -5.5) : 45 + role%2;
     const post=g.structures.find(s=>s.id===guardPost && s.side===0);
     const u=spawn(g,archer ? 'archer' : 'guard',post ? post.x+file : x,post ? post.z+2 : z,lane);
-    Object.assign(u,{role,file,guardPost:guardPost ?? null});
+    Object.assign(u,{role,file,guardPost:guardPost ?? null,reserve:!!reserve});
     if (++sent===3 && !first) { g.muster=(role+1)%size; break; }
   }
   g.defenders=standing.size+sent;
@@ -105,19 +120,31 @@ function push(g,first=false) {
   g.nextPush=g.time+25;
   const x=g.lanes[g.lane];
   const posts=g.structures.filter(p=>p.kind==='post' && p.side===0);
-  const raid=posts[(g.wave+act)%posts.length];
+  const raid=posts.length ? posts[(g.wave+act)%posts.length] : null;
   const late=hold && duration-g.time<48;
   const major=late && !g.finalPush;
   const strength=hold ? first ? 27 : 11+Math.floor(g.time/duration*6)
-    : kind==='siege' ? 7 : kind==='capture' ? 7 : 5;
+    : kind==='siege' || kind==='capture' ? 7 : 5;
   const z=first && hold ? 27 : kind==='siege' ? 14 : 5;
+  const room = Math.max(0,84-g.units.filter(u=>u.side).length);
   emit(g,'wave',{x,z,side:1},{text:'Wave '+g.wave+' · '+(raid ? 'Raid on '+LOCATIONS[raid.lane]+' post' : LOCATIONS[g.lane])});
-  for (let n=0;n<strength;n++) {
+  for (let n=0;n<Math.min(strength,room);n++) {
     const lane=first ? n%3 : n%3===1 ? (g.lane+2)%3 : g.lane;
     let troop='raider';
     if ((n+pattern)%5===1) troop='scout';
     if ((n+act)%6===0) troop='mage';
     if (n%6===2 && !first) troop='brute';
+    if (!first && n<3 && act===3) troop='mage';
+    if (!first && n===0 && act===5) troop='brute';
+    // In the woods, the vanguard breaks cover right beside the road.
+    // Lanterns reveal them before they can get into melee range.
+    if (!first && g.mission.biome==='wood' && n<2) {
+      const brush=g.brush[g.lane*3+2];
+      if (brush) {
+        spawn(g,'scout',brush.x+n*2-1,brush.z,g.lane);
+        continue;
+      }
+    }
     if (first && hold) {
       // Nine infantry in three ranks per gate. The vanguard is deliberately
       // lighter so the first volley can break the charge at level one.
@@ -191,7 +218,7 @@ function evacuate(g,dt) {
     if (g.time+1e-6 >= (g.saved+1)*t) {
       g.saved++;
       g.count=g.stats.saved=g.saved*7;
-      emit(g,'saved',g.wagon,{text:'7 '+cargo+' safe'});
+      emit(g,'saved',g.wagon,{text:'Wagon '+g.saved+' · 7 '+cargo+' safe'});
       g.wagon.hp=0;
       g.wagon=null;
     }
@@ -212,7 +239,7 @@ function escort(g,dt) {
   const danger=g.units.some(u=>u.side && u.hp && dist(u,cart)<5);
   cart.moving=false;
   if (together && !danger && !(g.signalUntil>g.time)) {
-    walk(g,cart,destination,1.2,dt);
+    walk(g,cart,destination,cart.speed,dt);
     if (dist(cart,destination)<1) {
       g.count++;
       heal(cart,300);
@@ -220,9 +247,16 @@ function escort(g,dt) {
       if (g.count===3) return finish(g,true,'The wagon reached the last beacon.');
       // Light the beacon and fend off the ambush before setting out.
       g.signalUntil=g.time+10;
+      if (g.mission.act===3) {
+        g.hero.gold+=35;
+        g.hero.earned+=35;
+        emit(g,'gold',cart,{amount:35,text:'+35'});
+      }
       for (let n=0;n<4+g.mission.act;n++) {
         const flank=(n+g.mission.pattern)%2 ? 1 : -1;
-        const u=spawn(g,n%3===0 ? 'brute' : 'scout',cart.x+flank*(10+n%3),cart.z-3+n);
+        const escort=g.mission.act;
+        const foe=escort===2 ? 'scout' : n%3!==0 ? 'scout' : escort===3 || escort===6 ? 'mage' : 'brute';
+        const u=spawn(g,foe,cart.x+flank*(10+n%3),cart.z-3+n);
         u.speed*=1.08;
       }
     }
@@ -256,7 +290,6 @@ function capture(g,dt) {
           p.raised=true;
         } else emit(g,'capture',p,{text:'Post retaken'});
         g.stats.posts++;
-
       }
     }
     if (!here && contested) {
@@ -283,13 +316,27 @@ function capture(g,dt) {
   }
 }
 
+function markFoe(g,foe,title,hint,progress) {
+  const cover=foe.hidden && g.brush.find(b=>dist(foe,b)<b.r);
+  if (cover) mark(g,cover,'Search the brush','Enter the thicket or place a Watch lantern.',progress);
+  else mark(g,foe,title,hint,progress);
+}
+
 function hunt(g) {
   const foes=g.units.filter(u=>u.kind==='champion' && u.hp>0);
   g.count=3-foes.length;
   if (!foes.length) return finish(g,true,'All three captains fell.');
+  // Later captains change patrol routes if left alone. Their wardens
+  // move with them and players can still split up the formation.
+  for (const u of foes) {
+    if (!u.patrol || g.time-u.hitAt<5) continue;
+    const along=Math.floor((g.time+u.lane*4)/12)%2;
+    u.sentry.z = u.patrol.z + along * (u.patrol.z>24 ? -7 : 7);
+    for (const ally of g.units) if (ally.wardFor===u.id) ally.sentry.z=u.sentry.z;
+  }
   const captain=nearestTo(g.hero,foes);
-  const wardens=g.units.filter(u=>u.hp && u.wardFor===captain.id && !u.hidden);
-  mark(g,nearestTo(g.hero,wardens) || captain,wardens.length ? 'Break the guard' : 'Hunt the captains',
+  const wardens=g.units.filter(u=>u.hp && u.wardFor===captain.id);
+  markFoe(g,nearestTo(g.hero,wardens) || captain,wardens.length ? 'Break the guard' : 'Hunt the captains',
     wardens.length ? 'Defeat both wardens to weaken their captain.' : 'Follow the mark to a captain.',g.count+'/3 down');
 }
 
@@ -313,8 +360,10 @@ function siege(g) {
     u.sentry={x:40,z:15};
     emit(g,'boss',u,{text:'The last captain rallies the guard'});
   }
-  mark(g,intact ? nearestTo(g.hero,gates) : enemy,intact ? 'Breach a gate' : (g.mission.targetName || 'Enemy Keep'),
-    intact ? 'Push with your troops through a gate.' : 'Break through to the heart of the fortress.',
+  const weak=gates.reduce((a,b)=>a.hp<=b.hp ? a : b);
+  const gate=gates.every(s=>s.hp===weak.hp) ? nearestTo(g.hero,gates) : weak;
+  mark(g,intact ? gate : enemy,intact ? 'Breach a gate' : (g.mission.targetName || 'Enemy Keep'),
+    intact ? 'The '+LOCATIONS[gate.lane]+' gate is weakest. Push with your troops.' : 'Push with your troops into the fortress.',
     Math.ceil(enemy.hp/enemy.maxHp*100)+'%');
 }
 
@@ -325,19 +374,23 @@ function boss(g) {
     g.count=1;
     return finish(g,true,title+' defeated.');
   }
+  // The Bailiff and the Hollow King march on the Keep until challenged.
+  if (leader.march && g.time>=10) leader.sentry.z=Math.min(48,14+(g.time-10)*.2);
   if (leader.hp/leader.maxHp < [.7,.35,0][leader.phase]) {
     leader.phase++;
     leader.interval*=.9;
     leader.nextSpell=g.time+.2;
     for (const x of [-4,4]) {
-      const bodyguard=spawn(g,g.mission.act>=4 ? 'mage' : 'brute',leader.x+x,leader.z+3);
+      const kind=g.mission.act===2 ? 'scout' : g.mission.act===4 ? 'brute' : 'mage';
+      const bodyguard=spawn(g,kind,leader.x+x,leader.z+3);
+      if (kind==='scout') bodyguard.hp=bodyguard.maxHp=155;
       bodyguard.wardFor=leader.id;
       bodyguard.sentry={x:bodyguard.x,z:bodyguard.z};
     }
     emit(g,'boss',leader,{text:'Reinforcements!'});
   }
   const bodyguard=nearestTo(g.hero,g.units.filter(u=>u.hp && u.wardFor===leader.id));
-  mark(g,bodyguard || leader,bodyguard ? 'Break the guard' : title,
+  markFoe(g,bodyguard || leader,bodyguard ? 'Break the guard' : title,
     bodyguard ? 'Defeat the bodyguards to weaken '+title+'.' : 'Dodge the marked ground before the strike.',
     Math.ceil(leader.hp/leader.maxHp*100)+'%');
 }
@@ -346,7 +399,13 @@ export function goals(g,dt) {
   const h=g.hero;
   g.defenders=g.units.filter(u=>u.hp && u.role!=null).length;
   Object.assign(g.stats,{gold:h.earned,kills:h.kills,deaths:h.deaths,assists:h.assists});
-  if (!g.keep.hp) return finish(g,false,(g.mission.keepName || 'The Keep')+' fell.');
+  const home=g.mission.keepName || 'The Keep';
+  if (!g.keep.hp) return finish(g,false,home+' fell.');
+  const threshold=[.85,.5,.25][g.keep.alert || 0];
+  if (g.keep.hp<g.keep.maxHp*threshold) {
+    g.keep.alert=(g.keep.alert || 0)+1;
+    emit(g,'notice',g.keep,{text:home+' under attack · '+Math.ceil(100*g.keep.hp/g.keep.maxHp)+'% left'});
+  }
   switch (g.mission.kind) {
     case 'hold': evacuate(g,dt); break;
     case 'escort': escort(g,dt); break;
