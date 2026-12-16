@@ -72,7 +72,7 @@ function spell(h,ally,enemy,plan,submit) {
       if (!v.curse && cast(0,v)) return;
       if (v.curse && heavy && !running && cast(3,v)) return;
       if (cast(2,v)) return;
-      if (d<=h.range && !h.treasure && !h.reveal) cast(1);
+      if (d<=h.range && !h.treasure) cast(1);
       break;
     case 'vesper':
       if (cast(0,v)) return;
@@ -126,7 +126,7 @@ function route(g,h,ally,foes) {
   if (treasure) return {to:treasure,rush:true};
   const key=g.bank[h.side]<3 && closest(g.drops,h,d=>d.kind==='key');
   if (key && dist(h,key)<6) return {to:key,rush:true};
-  if (h.hp<h.maxHp*.23) h.retreat=true;
+  if (h.hp<h.maxHp*.34) h.retreat=true;
   if (h.hp>=h.maxHp*.9) h.retreat=false;
   if (h.retreat) return {to:home,retreat:true};
   if (aid) return {to:ping};
@@ -137,7 +137,7 @@ function route(g,h,ally,foes) {
   if (ally.keys && dist(h,ally)<10 && foes.some(v=>dist(v,ally)<13)) return {to:ally,escort:true};
   const camp=closest(g.camps,h,c=>c.kind==='key' && c.alive);
   if (camp) return {to:camp};
-  const preparing=closest(g.camps,h,c=>c.kind==='key' && c.respawn<7 && dist(c,home)<30);
+  const preparing=closest(g.camps,h,c=>c.kind==='key' && c.respawn<10);
   if (preparing) return {to:preparing};
   // During the gap between keys, send one hero to claim a shrine while
   // the other earns gold, then meet up to pressure the opposite shrine.

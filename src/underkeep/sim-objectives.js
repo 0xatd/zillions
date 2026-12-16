@@ -2,6 +2,7 @@ import { actor, closest, dist, place, clear, STEP } from './sim-field.js';
 import { body, emit, gain, TEAMS } from './sim-economy.js';
 
 export const LIMIT=900;
+const KEY_INTERVAL=120;
 const MONSTERS={
   brute:['Chainbound',1520,15,2.5,2.5,1.4,1.05],
   raider:['Delver',580,8,2.1,3.5,1.25,.64],
@@ -21,16 +22,22 @@ function muster(g,camp) {
   }
   camp.alive=pack.length;
   camp.respawn=0;
+  if (camp.kind==='key') {
+    camp.next=g.time+4*KEY_INTERVAL;
+    if (g.steps) emit(g,'camp',camp,{text:camp.name+' is open!'});
+  }
 }
 
 export function prepare(g) {
   for (const base of g.bases) {
     Object.assign(base,{kind:'base',range:9,interval:.8,damage:155,attack:-10});
   }
-  // One diagonal is active now, the other opens as the first teams rotate.
-  // Each side always starts with a key camp and a gold camp in reach.
+  // Teams converge on one prize. Starting at a seeded corner, alternate
+  // sides of the map. The next wave is scheduled at spawn, never on pickup.
+  const first=g.seed%4;
+  const order=[first,(first+2)%4,3-first,(5-first)%4];
   for (const [i,camp] of g.camps.entries()) {
-    if (camp.kind==='key' && i%2!==(g.seed&1)) camp.respawn=110;
+    if (camp.kind==='key' && i!==order[0]) camp.respawn=order.indexOf(i)*KEY_INTERVAL;
     else muster(g,camp);
   }
 }
@@ -52,8 +59,8 @@ function guard(g,s) {
     const partners=g.heroes.filter(h=>h.hp && h.side===s.side);
     const count=h=>g.units.filter(u=>own(u) && u.leader===h.id).length;
     partners.sort((a,b)=>count(a)-count(b) || dist(s,a)-dist(s,b));
-    const hp=360+Math.floor(g.time*.6);
-    const damage=20+Math.floor(g.time/30);
+    const hp=320+Math.floor(g.time*.4);
+    const damage=13+Math.floor(g.time/50);
     const u=body(++g.lastId,'guard',s.side,TEAMS[s.side]+' guard',s.x,s.z,hp,damage,2.4,5.7,1.1,.64);
     u.shrine=s.id;
     u.leader=partners[0]?.id ?? null;
@@ -99,8 +106,10 @@ function collect(g) {
   const priority=(g.steps+g.seed)%4;
   const order=g.heroes.slice(priority).concat(g.heroes.slice(0,priority));
   g.drops=g.drops.filter(d=>{
+    if (d.kind==='key' && Math.min(...g.bank)===3) return false;
+    if (g.time+1e-6<d.ready) return true;
     const h=closest(order,d,u=>u.hp>0 && clear(g,u,d) &&
-      (d.kind==='treasure' || g.bank[u.side]<3),1.9);
+      (d.kind==='treasure' || g.bank[u.side]+u.keys+g.heroes[u.seat^1].keys<3),1.9);
     if (!h) return true;
     if (d.kind==='key') {
       h.keys+=d.count;
@@ -152,7 +161,9 @@ function timeout(g) {
 export function objectivesTick(g) {
   for (const c of g.camps) {
     if (c.alive || (c.kind==='key' && Math.min(...g.bank)>=3)) continue;
-    c.respawn=Math.max(0,c.respawn-STEP);
+    if (c.next) c.respawn=Math.max(0,Math.round((c.next-g.time)*20)/20);
+    else c.respawn=Math.max(0,Math.round(c.respawn*20-1)/20);
+    if (c.kind==='key' && c.respawn===15) emit(g,'warning',c,{text:c.name+' opens in 15s'});
     if (!c.respawn) muster(g,c);
   }
   for (const s of g.shrines) shrineTick(g,s);
@@ -177,14 +188,15 @@ export function objective(g,seat) {
   const rival=closest(g.heroes,h,u=>u.side!==h.side && u.keys && !u.hidden,22);
   if (rival) return show(rival,'Steal the key','Defeat the carrier and take the key home.');
   if (ally.keys) return show(ally,'Protect '+ally.name,'Escort the key to your refuge.');
+  const next=g.camps.filter(c=>c.kind==='key' && !c.alive).sort((a,b)=>a.respawn-b.respawn)[0];
   const shrine=closest(g.shrines,h,s=>s.side!==h.side);
   if (shrine && dist(h,shrine)<=shrine.r) return show(shrine,shrine.contested?'Break the contest':'Hold the shrine',
     shrine.contested?'Drive rivals out of the ring.' : 'Stay inside to summon allied guards.');
   const camp=closest(g.camps,h,c=>c.kind==='key' && c.alive);
   if (camp) return show(camp,'Clear the key camp','Defeat all monsters. Take the key home.');
-  if (shrine) return show(shrine,'Capture a shrine','Hold the ring to summon allied guards.');
+  if (next && next.respawn<=15) return show(next,'Rally at the next key',next.name+' opens in '+Math.ceil(next.respawn)+'s.');
   const gold=closest(g.camps,h,c=>c.kind==='gold' && c.alive);
+  if (shrine && (!gold || dist(h,gold)>8)) return show(shrine,'Capture a shrine','Hold the ring to summon allied guards.');
   if (gold) return show(gold,'Raid a gold camp','Buy gear while key camps recover.');
-  const next=g.camps.filter(c=>c.kind==='key').sort((a,b)=>a.respawn-b.respawn || dist(h,a)-dist(h,b))[0];
   return show(next,'Prepare for the next key','A key camp opens in '+Math.ceil(next.respawn)+'s.');
 }

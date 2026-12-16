@@ -40,7 +40,7 @@ function stats(h) {
   h.regen=3+sum('regen');
   h.manaRegen=4+sum('mana');
   h.drain=sum('drain');
-  h.nextXp=h.level<10 ? 105+25*rank : 0;
+  h.nextXp=h.level<10 ? 105+25*rank+9*rank*rank : 0;
 }
 
 export function hero(key,seat,base) {
@@ -133,14 +133,14 @@ export function trade(g,h,{type,slot,key}) {
 }
 
 export function drop(g,u,kind,count=1) {
-  g.drops.push({id:++g.lastId,kind,count,x:u.x,z:u.z});
+  g.drops.push({id:++g.lastId,kind,count,x:u.x,z:u.z,ready:g.time+.9});
   const what=kind==='treasure' ? 'the treasure' : count===1 ? 'a key' : count+' keys';
   emit(g,'drop',u,{kind,count,text:u.name+' dropped '+what});
 }
 
 function fall(g,h,by) {
   h.deaths++;
-  h.respawn=8+h.level;
+  h.respawn=g.vault.defeated ? 7 : 7+Math.floor(h.level*.7);
   h.moving=h.hidden=false;
   h.goal=h.target=null;
   h.shield=0;
@@ -156,11 +156,11 @@ function fall(g,h,by) {
     killer.kills++;
     // Hunt higher-level opponents for a comeback bounty.
     const bonus=20*Math.max(0,h.level-killer.level);
-    gain(g,killer,70+bonus,95+bonus);
+    gain(g,killer,42+bonus,70+bonus);
     const ally=g.heroes[killer.seat^1];
     if (dist(h,ally)<=14 || g.time-(h.hitBy?.[ally.seat] ?? -10)<=7) {
       ally.assists++;
-      gain(g,ally,40,65);
+      gain(g,ally,24,45);
     }
   }
   h.lastHit=null;
@@ -170,7 +170,7 @@ function fall(g,h,by) {
 function bounty(g,u,by) {
   const camp=g.camps.find(c=>c.id===u.camp);
   if (camp && !--camp.alive) {
-    camp.respawn=camp.kind==='key' ? 175 : 42;
+    camp.respawn=camp.kind==='key' ? Math.max(0,camp.next-g.time) : 36;
     if (camp.kind==='key') drop(g,u,'key');
   }
   if (u.kind==='boss') {
@@ -179,8 +179,8 @@ function bounty(g,u,by) {
     drop(g,u,'treasure');
   }
   if (by.side===2) return;
-  const [gold,xp]=u.kind==='boss' ? [140,250] : u.kind==='guard' ? [14,20] :
-    camp?.kind==='gold' ? [52,55] : u.kind==='brute' ? [55,80] : [28,40];
+  const [gold,xp]=u.kind==='boss' ? [140,250] : u.kind==='guard' ? [10,15] :
+    camp?.kind==='gold' ? [31,38] : u.kind==='brute' ? [55,80] : [28,40];
   for (const h of g.heroes) {
     if (h.side!==by.side) continue;
     if (h===by || (h.hp && dist(u,h)<=14)) {
@@ -225,7 +225,10 @@ export function recover(g,u) {
   if (u.shield && u.coverUntil<=g.time) u.shield=0;
   for (const key of effects) if (u[key]) u[key]=decay(u[key]);
   if (u.kind!=='hero') return;
-  if (g.steps%40===0) gain(g,u,2,2,true);
+  if (g.steps%40===0) {
+    const gap=Math.max(0,...g.heroes.map(h=>h.level-u.level));
+    gain(g,u,2,2+gap*2,true);
+  }
   for (let i=0; i<4; i++) if (u.cd[i]) u.cd[i]=decay(u.cd[i]);
   if (u.dodgeCd) u.dodgeCd=decay(u.dodgeCd);
   for (const key in u.itemCd) if (u.itemCd[key]) u.itemCd[key]=decay(u.itemCd[key]);
