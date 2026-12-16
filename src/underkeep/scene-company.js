@@ -1,0 +1,126 @@
+import * as THREE from 'three';
+import { protagonist } from '../crown/scene-actors-heroes.js';
+import { infantry } from '../crown/scene-actors-line.js';
+import { rival } from '../crown/scene-opponents.js';
+import { windup } from '../crown/scene-timing.js';
+import { ember } from '../captains/ember.js';
+import { highlander } from '../captains/highlander.js';
+
+const action={
+  sniper:['thornrain','windstep','briarward','hawkeye'],
+  turtle:['bastion','laststand','iron_circle','earthfall'],
+  danny:['nightthorn','weave','briar_snare','ambush'],
+  vesper:['moon_stitch','silk_stream','wellspring','moon_stitch'],
+  lina:['dragon_slave','light_strike_array','fiery_soul','laguna_blade'],
+  axe:['counter_helix','berserkers_call','battle_hunger','culling_blade'],
+};
+const prison={kind:'delve',room:'warden'};
+const clamp=x=>Math.max(0,Math.min(1,x));
+
+function rig(u) {
+  if(u.kind==='boss')return rival(u,prison);
+  if(u.kind!=='hero')return infantry({kind:u.kind,side:u.kind==='guard'?0:1},prison);
+  if(u.key==='lina'||u.key==='axe') {
+    const actor=u.key==='lina'?ember(false):highlander(false);
+    actor.node.scale.multiplyScalar(1.28);
+    return {...actor,height:u.key==='lina'?3.82:3.58};
+  }
+  return protagonist(u,prison);
+}
+
+// Draw each occluded contour against the walls before the first solid
+// actor. A cloak never shows its own lining and hidden players are absent.
+function dress(u) {
+  const a=rig(u);
+  a.scale=a.node.scale.clone();
+  const pieces=[];
+  a.node.traverse(o=>{if(o.isMesh)pieces.push(o);});
+  const color=[0x58f2d1,0xff6884,0xcf8657][u.side];
+  const mask=new THREE.MeshBasicMaterial({color,depthFunc:THREE.GreaterDepth,depthWrite:false});
+  for(const part of pieces) {
+    if(part.material.name==='captain_cloth')a.cloth=part.material;
+    const silhouette=new THREE.Mesh(part.geometry,mask);
+    silhouette.renderOrder=1;
+    part.add(silhouette);
+    part.renderOrder=2;
+    silhouette.frustumCulled=part.frustumCulled=false;
+  }
+  return a;
+}
+
+function move(a,u,now,dt,calm,won) {
+  const pos=a.node.position,rot=a.node.rotation;
+  const dx=u.x-pos.x,dz=u.z-pos.z;
+  const travel=Math.hypot(dx,dz);
+  const snap=calm||travel>3.6||a.down;
+  const d=snap?1:1-Math.exp(-dt*30);
+  pos.set(pos.x+dx*d,0,pos.z+dz*d);
+  const turn=u.facing-rot.y;
+  rot.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*(snap?1:1-Math.exp(-dt*22));
+  a.walk+=((u.moving?1:0)-a.walk)*(1-Math.exp(-dt*17));
+  a.stride+=Math.min(.85,travel*d);
+  if(u.hp<a.hp)a.hurt=now;
+  a.hp=u.hp;
+  a.down=!u.hp?Math.min(1,a.down+dt*1.65):0;
+  if(!a.node.visible)return;
+  const hit=clamp(1-(now-a.hurt)/.235),age=now-a.attack,release=windup(u.kind);
+  if(a.cloth)a.cloth.emissive.setRGB(.52*hit,.143*hit,.051*hit);
+  a.pose({time:now,offset:u.id*7.279%31,move:a.walk,phase:a.stride/a.strideLength,
+    down:a.down,hit,fromLastPose:true,reduced:calm,shroud:u.hidden?1:0,triumph:won?1:0,
+    charge:age<release?clamp(age/release):0,recovery:age>=release?clamp(1-(age-release)/.35):0,
+    cast:clamp(1-(now-a.cast)/.64),skill:a.skill});
+}
+
+export function company(world) {
+  const live=new Map(),reserve=new Map();
+  function update(units,events,g,dt,now,calm,onscreen) {
+    const all=new Set([...g.heroes,...g.units].map(u=>u.id));
+    const shown=new Set();
+    for(const u of units) {
+      shown.add(u.id);
+      let a=live.get(u.id);
+      if(!a) {
+        const type=[u.kind,u.key,u.side].join('/');
+        a=reserve.get(type)?.pop();
+        if(!a) {
+          a=dress(u);
+          a.type=type;
+          world.add(a.node);
+        }
+        live.set(u.id,a);
+        a.node.position.set(u.x,0,u.z);
+        a.node.rotation.set(0,u.facing,0);
+        a.node.scale.copy(a.scale);
+        Object.assign(a,{hp:u.hp,hurt:-2,cast:-2,attack:-2,skill:'',down:0,stride:0,walk:0,death:null});
+      }
+      a.node.visible=onscreen(u.x,u.z);
+      for(const e of events) {
+        if(e.source!==u.id)continue;
+        if(e.type==='strike')a.attack=now;
+        if(e.type==='dodge'||e.type==='cast') {
+          a.skill=e.type==='dodge'?'windstep':action[u.key]?.[e.slot]||'';
+          a.cast=now;
+        }
+      }
+      move(a,u,now,dt,calm,g.outcome?.winner===u.side);
+    }
+    // Removed creatures fall briefly and return to a per-costume pool.
+    // Crossing into cover instead removes both body and silhouette at once.
+    for(const [id,a] of live) {
+      if(shown.has(id))continue;
+      a.death??=now;
+      const f=(now-a.death)/.52;
+      if(!all.has(id)&&a.node.visible&&f<1&&!calm) {
+        a.node.rotation.x=-Math.min(1,f*1.53)*1.48;
+        a.node.position.y=-f*f*.58;
+        a.node.scale.copy(a.scale).multiplyScalar(1-f*f*.81);
+        continue;
+      }
+      a.node.visible=false;
+      if(!reserve.has(a.type))reserve.set(a.type,[]);
+      reserve.get(a.type).push(a);
+      live.delete(id);
+    }
+  }
+  return {update,live};
+}
