@@ -50,10 +50,10 @@ function gable(a,x,y,z,w) {
 function breach(a,x,y,z,light,s) {
   // A lip of hot shingles and broad, splintered timbers roots the plume
   // in the roof. Their pitch points back into the torn section.
-  const ash=0x541e2d;
+  const ash=0x8f281f;
   for(let j=-3;j<=3;j++) {
     const dx=j*.207;
-    const height=.421+.269*Math.cos(j*1.73);
+    const height=.323+.201*Math.cos(j*1.73);
     const c=j%2?copper:ash;
     a.triangle(c,[x+dx-.151,y-.031,z-.091,ash],[x+dx+.168,y+.02,z-.11,ember],
       [x+dx+s*.17,y+height,z-.361,c]);
@@ -61,8 +61,8 @@ function breach(a,x,y,z,light,s) {
   for(let j=-1;j<=1;j++) {
     const u=x+j*.496;
     const tilt=(j*.3+.136)*s;
-    a.tube(j===0?ash:ink,[[u,y-.342,z+.116,.112],[u+tilt,y+.171,z-.154,.098],
-      [u+tilt*1.4,y+(j===0?.667:.532),z-.341,.043]],4,{flat:true});
+    a.tube(ash,[[u,y-.341,z+.116,.113,.112,ember],[u+tilt,y+.111,z-.154,.101,.092,copper],
+      [u+tilt*1.4,y+(j===0?.57:.43),z-.341,.046,.037,timber]],4,{flat:true});
   }
   light(x,z+.051,y+.034,1.425,true);
   light(x-s*.527,z-.275,y+.267,.744,true);

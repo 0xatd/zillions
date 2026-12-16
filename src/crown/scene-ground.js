@@ -13,7 +13,7 @@ export function randomPaint(seed) {
 }
 
 export const seasons = {
-  city:   { turf:'#43535b', road:'#846c5c', paving:'#565771', leaf:0x78a15f, haze:0x37364f, sun:0xe1deef, sky:0xb6d2ff, fire:true, rain:true },
+  city:   { turf:'#43535b', road:'#846c5c', paving:'#565771', leaf:0x69ad2f, haze:0x37364f, sun:0xe1deef, sky:0xb6d2ff, fire:true, rain:true },
   wood:   { turf:'#426852', road:'#a4835f', paving:'#69655e', leaf:0x95be56, haze:0x28545a, sun:0xffe9a5, sky:0xb8e4ff },
   market: { turf:'#886948', road:'#c69e72', paving:'#a38975', leaf:0xbd7338, haze:0x664955, sun:0xffdfac, sky:0xcfe4fb },
   vale:   { turf:'#557450', road:'#ac9067', paving:'#776e70', leaf:0xd6a043, haze:0x586882, sun:0xfff1bf, sky:0xc6e2ff },
@@ -75,33 +75,47 @@ function paving(ctx, rand, x, z, width, depth, height) {
   }
 }
 
-function plaza(ctx, x, z, r) {
+// The eight swept rays repeat the gold sun over the River Gate. Burnish
+// only one edge so the inlay sits beneath movement and ability circles.
+function plaza(ctx,x,z,r) {
   ctx.save();
   ctx.translate(x,z);
-  ctx.strokeStyle='#34233780';
-  ctx.fillStyle='#ccae8333';
-  for (const radius of [r, r-.42, r-.66, .64]) {
-    ctx.lineWidth = radius===r ? .23:.09;
+  ctx.scale(r,r);
+  for(const [radius,w,fill,stroke] of [
+    [1,.051,'#18235182','#271f43a6'],[.967,.027,'#0d667e4f','#ffc65fad'],
+    [.851,.036,'#4f2a4554','#8d6235be'],[.807,.016,'#4c445452','#f8d374b0'],
+    [.296,.044,'#0d606bb7','#ffca69ad'],[.211,.014,'#045a6958','#362542d4'],
+  ]) {
     ctx.beginPath();
     ctx.arc(0,0,radius,0,TAU);
+    ctx.fillStyle=fill;
     ctx.fill();
+    ctx.lineWidth=w;
+    ctx.strokeStyle=stroke;
     ctx.stroke();
   }
-  ctx.strokeStyle='#e3ba6799';
-  ctx.lineWidth=.08;
-  ctx.beginPath();
-  ctx.arc(0,0,r-.08,0,TAU);
-  ctx.stroke();
-  for (let i=0;i<32;i++) {
-    ctx.fillStyle='#29203265';
-    ctx.fillRect(-.025,r-.4,.05,.29);
-    if(i%4===0) {
-      ctx.fillStyle='#71432780';
-      ctx.beginPath(); ctx.moveTo(0,.3); ctx.lineTo(.26,.84);
-      ctx.lineTo(0,r-(i%8===0?.69:1.16)); ctx.lineTo(-.26,.84);
-      ctx.fill(); ctx.stroke();
-    }
-    ctx.rotate(TAU/32);
+  for(let i=0;i<8;i++) {
+    const tip=i%2?.632:.767;
+    ctx.beginPath();
+    ctx.moveTo(-.101,.312);
+    ctx.lineTo(.043,.573);
+    ctx.lineTo(.195,tip);
+    ctx.lineTo(.116,.329);
+    ctx.closePath();
+    ctx.fillStyle='#e69832b3';
+    ctx.fill();
+    ctx.strokeStyle='#5d2642ac';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-.101,.312);
+    ctx.lineTo(.041,.58);
+    ctx.lineTo(.195,tip);
+    ctx.lineTo(.009,.335);
+    ctx.closePath();
+    ctx.fillStyle='#ffe896a1';
+    ctx.fill();
+    ctx.fillRect(-.032,.88,.064,.067);
+    ctx.rotate(TAU/8);
   }
   ctx.restore();
 }
@@ -230,7 +244,7 @@ function landscape(g,p,rand,paint) {
       wash(strokes()*80,strokes()*64,1+strokes()*5,i%3?'#0b2b354d':'#db9a492d');
     }
   }
-  for (let i=0;i<(city?4200:25000);i++) {
+  for (let i=0;i<(city?290:15400);i++) {
     const x=rand()*80, z=rand()*64;
     ctx.fillStyle=rand()>.51?'#2219282c':'#f0d58020';
     ctx.fillRect(x,z,.04+rand()**3*.42,.035+rand()**3*.2);
@@ -253,7 +267,7 @@ function landscape(g,p,rand,paint) {
     else {
       wash(s.x,s.z,Math.max(s.w,s.d)*1.1,'#171421d9');
       if(s.kind==='house' || s.kind==='tower') {
-        for(let i=0;i<84;i++) {
+        for(let i=0;i<21;i++) {
           const r=rand()*1.87 + Math.min(s.d,s.w)*.5, a=rand()*TAU;
           ctx.fillStyle=rand()>.43?'#1e193754':'#efd69140';
           ctx.fillRect(s.x+Math.cos(a)*r,s.z+Math.sin(a)*r,.094+rand()*.325,.057+rand()*.173);
@@ -271,7 +285,7 @@ function landscape(g,p,rand,paint) {
   // Break the dry track into trodden edges, rubble, rain channels and
   // patches of reflected fire interrupted by individual pavement slabs.
   for(const [i,x] of g.lanes.entries()) {
-    for(let j=0;j<375;j++) {
+    for(let j=0;j<104;j++) {
       const z=rand()*64;
       if ((hold&&z>wall)||(siege&&z<wall)) continue;
       const u=x+bend(z,i)+(rand()>.5?-1:1)*(1.92+rand()*1.6);
@@ -283,10 +297,10 @@ function landscape(g,p,rand,paint) {
     }
   }
   if(p.rain) {
-    for(let i=0;i<136;i++) {
+    for(let i=0;i<87;i++) {
       wetStone(ctx,strokes,80*strokes(),64*strokes(),.5+1.64*strokes(),.27+1.19*strokes(),'#90b9cc');
     }
-    for (let j=0;j<72;j++) {
+    for (let j=0;j<43;j++) {
       const x=rand()*80,z=rand()*64;
       for(let i=0;i<19;i++) {
         ctx.fillStyle = i%3?'#8fbcda22':'#28193550';
@@ -299,7 +313,7 @@ function landscape(g,p,rand,paint) {
       for(const dx of offsets) {
         const x=s.x+dx,z=s.z+1;
         wash(x,z,3.81,'#f96a2656');
-        for(let j=0;j<126;j++) {
+        for(let j=0;j<59;j++) {
           const f=rand();
           ctx.fillStyle = 'rgba(255,148,53,'+(.192*(1-f))+')';
           ctx.fillRect(x+rand()*(.73+f)-.53-f*.94,z+f*6.5,rand()*.66,.042+rand()*.076);
@@ -319,36 +333,46 @@ function landscape(g,p,rand,paint) {
   return mesh;
 }
 
-// Group foliage by patch. The low core leaves actors readable inside
-// concealment and its raised outer leaves mark the reveal boundary.
+// A folded leaf has three painted planes, from a cool root through a
+// bright spine to the curled edge. All foliage shares a single draw.
+function frond(a,x,z,angle,h,breadth,length,body,edge) {
+  const u=Math.sin(angle),v=Math.cos(angle);
+  const point=(d,y,w,c)=>[x+d*u*length+w*v*breadth,y*h,z+d*v*length-w*u*breadth,c];
+  const root=point(0,0,0,0x062537),tip=point(.972,.908,.44,edge);
+  const left=point(.326,.654,-1,body),spine=point(.296,.725,.116,edge);
+  const right=point(.29,.571,.93,0x0e633e);
+  const crest=point(.631,1,.107,edge),fold=point(.706,.829,.86,body);
+  a.triangle(body,root,left,spine);
+  a.triangle(body,root,spine,right);
+  a.triangle(body,left,spine,crest);
+  a.triangle(body,spine,right,fold);
+  a.triangle(body,spine,fold,crest);
+  a.triangle(body,crest,fold,tip);
+}
+
 export function reeds(a,rand,x,z,r,leaf) {
-  const count=Math.ceil(12*r*r+19*r),rim=Math.ceil(25*r);
+  const rim=Math.ceil(16*r),count=rim+Math.ceil(5.7*r*r);
   for(let i=0;i<count;i++) {
     const theta=TAU*(i+rand()*.72)/rim;
-    const f=i<rim ? .791+rand()*.136:Math.sqrt(rand())*.862;
-    const u=x+Math.sin(theta)*f*r, v=z+Math.cos(theta)*f*r;
-    const tuft=.986+.18*Math.cos(theta*7+u)+.11*Math.sin(theta*3);
-    const h=(.53+.61*rand())*(.372+f*.679)*tuft;
-    const c=shade(rand()<.32?0x509775:leaf,.674+rand()*.626);
-    for(let j=0;j<4;j++) {
-      const s=j*2.27+theta, w=.063+rand()*.102;
-      const dx=Math.cos(s)*w,dz=Math.sin(s)*w;
-      const rise=h*(1-.129*j);
-      const tip=[u+dz*2.736-.077,rise,v-dx*2.736,shade(c,1.52)];
-      const left=[u-dx*.526,0,v-dz*.526,shade(c,.119)];
-      const right=[u+dx*.526,0,v+dz*.526,shade(c,.161)];
-      if(j>1)a.triangle(c,left,right,tip);
-      else {
-        const l=[u+dz-dx,rise*.674,v-dx-dz,c];
-        const t=[u+dz+dx,rise*.706,v-dx+dz,shade(c,.637)];
-        a.patch(c,[[left,right],[l,t]]);
-        a.triangle(c,l,t,tip);
-      }
+    const f=i<rim?.723+rand()*.102:Math.sqrt(rand())*.799;
+    const u=x+Math.sin(theta)*f*r,v=z+Math.cos(theta)*f*r;
+    const tuft=.981+.144*Math.cos(theta*5+u)+.103*Math.sin(theta*3);
+    const h=(.807+.559*rand())*(.38+f*.746)*tuft;
+    const warm=i<rim&&rand()<.41;
+    const body=shade(warm?0x7bbd22:rand()<.65?0x009b69:leaf,.74+.498*rand());
+    const edge=shade(warm?0xc8ee3c:rand()<.4?0x30dea2:0x71c847,.887+.471*rand());
+    for(let j=0;j<3;j++) {
+      const length=Math.min(r*(1-f)+.208,.674+rand()*.441);
+      frond(a,u,v,theta+2.06*j+rand()*.427,h*(1-j*.176),.233+rand()*.186,length,body,edge);
     }
-    if(i<rim&&rand()<.184) {
-      const color=rand()<.6?0xe3b166:0xa4c2ab;
-      a.triangle(c,[u-.034,0,v],[u+.041,0,v],[u-.086,h*1.19,v]);
-      a.triangle(color,[u-.14,h*.957,v],[u+.006,h*1.043,v],[u-.146,h*1.31,v]);
+    if(i<rim&&rand()<.156) {
+      const top=Math.min(1.51,h*1.142);
+      a.triangle(0x448125,[u-.046,0,v],[u+.046,0,v],[u,top,v]);
+      for(let j=0;j<5;j++) {
+        const t=TAU*j/5;
+        a.triangle(0xff9e1f,[u,top-.034,v],[u+.136*Math.sin(t-.49),top,v+.136*Math.cos(t-.49)],
+          [u+.208*Math.sin(t),top+.129,v+.208*Math.cos(t),0xfff392]);
+      }
     }
   }
 }
@@ -413,19 +437,15 @@ export function paintLand(world,g,p,paint={}) {
   world.add(landscape(g,p,randomPaint(g.mission.id*2156),paint), borders(g,p,rand));
   const plants = new Masonry();
   for(const {x,z,r} of g.brush) reeds(plants,rand,x,z,r,p.leaf);
-  // Scattered to the sides of the worn avenues.
-  for(let i=0;i<1850;i++) {
+  // Scattered shoots echo the broad moss painted beside each avenue.
+  for(let i=0;i<314;i++) {
     const x=rand()*80,z=rand()*64;
     if (g.lanes.some(lane=>Math.abs(lane-x)<3.3)) continue;
     if (p.ford && Math.abs(z-p.ford[0])<p.ford[1]/2+.3) continue;
     if (g.mission.id===14||g.mission.id===23) continue;
     if ((g.mission.kind==='hold'&&z>g.wallZ-1)||(g.mission.kind==='siege'&&z<g.wallZ+1)) continue;
-    const c=shade(p.leaf,.45+rand()*.58);
-    const flower = rand()<.14;
-    for(let j=-2;j<3;j++) {
-      plants.triangle(c,[x+j*.04,0,z,shade(c,.22)],[x+j*.04+.073,0,z,shade(c,.36)],
-        [x+j*.14,.13+rand()*.26,z+rand()*.19,flower&&j===0?0xffbc5e:c]);
-    }
+    const body=shade(p.leaf,.61+rand()*.49);
+    for(let j=0;j<3;j++)frond(plants,x,z,j*2.18+x,.16+rand()*.24,.162,.473,body,0x99cd34);
   }
   if(p.ford)shallows(plants,g,p,rand);
   world.add(plants.mesh('crown-thicket',false,'foliage'));
