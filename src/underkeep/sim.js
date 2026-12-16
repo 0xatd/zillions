@@ -5,6 +5,7 @@ import { emit, hero, recover, reject, trade } from './sim-economy.js';
 import { cast, dodge, zonesTick } from './sim-spells.js';
 import { baseTick, heroTick, troopTick } from './sim-combat.js';
 import { objectivesTick, prepare } from './sim-objectives.js';
+import { botTick } from './sim-bots.js';
 
 export { STEP, visible };
 export { objective, LIMIT } from './sim-objectives.js';
@@ -83,6 +84,7 @@ export function step(g) {
   for (const u of list) recover(g,u);
   zonesTick(g);
   updateSight(g);
+  for (const h of g.heroes) if (g.bots[h.seat]) botTick(g,h,order);
   // Rotate first action to avoid permanently awarding same-tick kills to
   // the west side. Humans and bots use the same attack and skill rules.
   for (let i=0; i<4; i++) heroTick(g,g.heroes[(g.steps+i)%4]);
