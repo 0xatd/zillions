@@ -68,22 +68,22 @@ function bars(a,left,right,z,y,h,spacing,rise=0) {
 // The tie on the wake-up grille is the scrap Fen kept after Highmere.
 // It belongs to the barred wall so it shares the captain's cutaway.
 function greenTie(a,x,y) {
-  const silk=shade(0x5bef5a,3.58), fold=0x1aa86a, edge=0xdcfca4;
+  const silk=shade(0xb9ef12,2.13),fold=0x428313,edge=0xeeff66;
   a.tube(fold,[[x-.168,y+.066,.091,.127],[x,y+.028,-.143,.134],
     [x+.146,y-.037,.077,.125],[x,y-.081,.142,.126],[x-.162,y-.049,.039,.114]],6);
-  a.oval(silk,x,y,-.213,.225,.192,.147,6,4);
-  // One folded end is snagged over the coping.
+  a.oval(silk,x,y,-.213,.225,.174,.147,6,4);
+  // One end is snagged over the coping. The other has a forked hem,
+  // like the lime silk trailing from the captain's shoulder.
   a.patch(silk,[[0,0,-.243],[.051,.414,-.308],[.148,.638,-.157],[.298,.654,.206],
     [.457,.428,.334]].map(([u,h,z])=>[
     [x+u-.151,y+h,z,fold],[x+u,y+h+.05,z-.041,silk],[x+u+.143,y+h,z,edge]]));
-  for(const s of sides) {
-    a.patch(silk,[[0,0,-.216,.081],[.117,-.161,-.321,.149],
-      [.283,-.407,-.329,.179],[.497,-.769,-.441,.16],
-      [.321,s<0?-1.037:-1.327,-.473,.104]].map(([u,h,z,w])=>{
-        const v=x+s*u+h*.209;
-        return [[v-w,y+h,z,fold],[v,y+h+.05,z-.072,silk],[v+w,y+h-.068,z,edge]];
-      }));
-  }
+  const ribbon=[[0,0,-.216,.081],[-.092,-.191,-.326,.232],[-.243,-.543,-.336,.276],
+    [-.187,-.749,-.407,.263],[-.107,-1.147,-.467,.321]];
+  a.patch(silk,ribbon.map(([u,h,z,w],i)=>{
+    const fork=i===ribbon.length-1;
+    return [[x+u-w,y+h,z,fold],[x+u-w*.312,y+h+(fork?.306:.048),z-.123,silk],
+      [x+u+w,y+h-(fork?.119:.046),z,edge]];
+  }));
 }
 
 export function cellCage(p,light) {

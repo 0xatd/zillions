@@ -358,9 +358,9 @@ export function reeds(a,rand,x,z,r,leaf) {
     const u=x+Math.sin(theta)*f*r,v=z+Math.cos(theta)*f*r;
     const tuft=.981+.144*Math.cos(theta*5+u)+.103*Math.sin(theta*3);
     const h=(.807+.559*rand())*(.38+f*.746)*tuft;
-    const warm=i<rim&&rand()<.41;
-    const body=shade(warm?0x7bbd22:rand()<.65?0x009b69:leaf,.74+.498*rand());
-    const edge=shade(warm?0xc8ee3c:rand()<.4?0x30dea2:0x71c847,.887+.471*rand());
+    const warm=i<rim&&rand()<.33;
+    const body=shade(warm?0x68a82a:rand()<.65?0x00825c:leaf,.635+.411*rand());
+    const edge=shade(warm?0xb9df3c:rand()<.4?0x28bb88:0x65bb47,.691+.433*rand());
     for(let j=0;j<3;j++) {
       const length=Math.min(r*(1-f)+.208,.674+rand()*.441);
       frond(a,u,v,theta+2.06*j+rand()*.427,h*(1-j*.176),.233+rand()*.186,length,body,edge);
