@@ -11,8 +11,7 @@ import { undercroft, palette } from './scene-vault.js';
 import { company } from './scene-company.js';
 import { signals } from './scene-signals.js';
 
-function release(world,renderer) {
-  const resources=new Set();
+function release(world,renderer,resources) {
   world.traverse(o=>{
     if(o.geometry)resources.add(o.geometry);
     if(o.material) {
@@ -26,6 +25,7 @@ function release(world,renderer) {
     if(o.shadow)resources.add(o.shadow);
   });
   for(const r of resources)r.dispose();
+  resources.clear();
   world.clear();
   // Pixel store state survives a renderer swap on the same canvas.
   const gl=renderer.getContext();
@@ -58,6 +58,14 @@ export async function createScene(canvas,initial,seat) {
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   const lights=[],blue=[];
   const dungeon=undercroft(world,initial,lights,blue,paint);
+  // Three builds a shared depth material for the sun during the shadow
+  // pass. It isn't attached to the meshes or released by renderer.dispose().
+  // Capture it from the masonry for the same lifetime as the other materials.
+  const resources=new Set();
+  if(sun.castShadow) {
+    const depth=(_renderer,_mesh,_camera,_shadowCamera,_geometry,material)=>resources.add(material);
+    world.traverse(o=>{if(o.isMesh&&o.castShadow)o.onBeforeShadow=depth;});
+  }
   const fire=flames(world,lights,palette);
   const souls=flames(world,blue,{ghost:true,accent:0x1dcfff});
   const kindle=firelight(lamps,lights);
@@ -129,7 +137,7 @@ export async function createScene(canvas,initial,seat) {
       closed=true;
       observer.disconnect();
       fx.dispose();
-      release(world,renderer);
+      release(world,renderer,resources);
     }
   };
   return api;
