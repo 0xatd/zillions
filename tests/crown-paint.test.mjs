@@ -3,8 +3,9 @@ import test from 'node:test';
 import '../scripts/resolve-three.mjs';
 import { loadPaint } from '../src/crown/paint.js';
 
+const { clearGateBar }=await import('../src/crown/scene-effects.js');
 const { Scene, Matrix4 }=await import('three');
-const { flames }=await import('../src/crown/scene-flame.js');
+const { flames, plumeOpacity }=await import('../src/crown/scene-flame.js');
 
 test('a missing road falls back without losing the meadow and can load on retry',async t=>{
   const original=globalThis.Image;
@@ -36,15 +37,35 @@ test('torchlight obeys depth and vanishes with an offscreen or extinguished flam
     assert.equal(lamp.material.depthTest,true);
     assert.equal(lamp.material.depthWrite,false);
   }
-  update(2,()=>true);
+  const view={visible:()=>true,project:(x,z)=>({x,y:z}),pixels:1};
+  const hero={hp:1,x:7,z:5};
+  update(2,view,hero);
+  assert.ok(a.opacity>.95&&b.opacity<.05);
   assert.ok(world.children.every(o=>o.count===2));
   a.off=true;
-  update(3,()=>true);
+  update(3,view,hero);
   for(const lamp of world.children) {
     assert.equal(lamp.count,1);
     lamp.getMatrixAt(0,point);
     assert.deepEqual(point.elements.slice(12,15),[7,2,5]);
   }
-  update(4,x=>x<6);
+  update(4,{...view,visible:x=>x<6},hero);
   assert.ok(world.children.every(o=>!o.count&&!o.visible));
+});
+
+test('fire in the foreground clears a hero silhouette at both wick and tip',()=>{
+  for(const smoke of [true,false]) {
+    assert.ok(plumeOpacity(0,0,1,smoke)<.05);
+    assert.ok(plumeOpacity(.6,smoke?2:1,1,smoke)<.05);
+    assert.equal(plumeOpacity(-4,1,1,smoke),1);
+    assert.equal(plumeOpacity(0,-4,1,smoke),1);
+  }
+});
+
+test('a gate bar cannot obscure Fen when he crosses the threshold',()=>{
+  const gate={x:660,y:458},base={x:641,y:498},top={x:641,y:397};
+  assert.equal(clearGateBar(gate,92,base,top,40,false),null);
+  assert.ok(clearGateBar(gate,92,base,top,40,true).y>base.y+10);
+  const other={x:552,y:458};
+  assert.equal(clearGateBar(other,92,base,top,40,false),other);
 });

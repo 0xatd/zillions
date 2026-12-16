@@ -239,7 +239,7 @@ export function createScene(canvas,g,paint={}) {
       if(room)room.update(state,dt,seconds,calm);
       else updateRamparts(world,buildings,state,calm);
       shade(state,view.visible,api.hover);
-      flicker(seconds,view.visible);
+      flicker(seconds,view,state.hero);
       finish.update();
       renderer.render(world,camera);
       fx.draw(api,state,seconds,calm);

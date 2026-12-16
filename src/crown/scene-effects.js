@@ -5,6 +5,13 @@ const cap = t=>Math.min(1,Math.max(0,t));
 const mint='#75ffda', gold='#ffd37a', scarlet='#ff674f', ink='#0a1423';
 const team = side=>side===0?mint:side===1?scarlet:gold;
 
+// Gates are cut away in 3D when Fen crosses them. Their projected health
+// bars must leave the same opening. Keep a damaged gate visible below him.
+export function clearGateBar(center,width,base,top,scale,damaged) {
+  if(Math.abs(center.x-base.x)>width*.5+scale || center.y<top.y-12 || center.y>base.y+10)return center;
+  return damaged?{x:center.x,y:base.y+18}:null;
+}
+
 function softDisc(colors) {
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=96;
@@ -164,11 +171,11 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
         for(let j=0;j<9;j++) {
           const f=(t*.27+j*.111+phase)%1;
           const dx=f*f*1.42+f*.24*Math.cos(j*4.3);
-          disc(smoke,{x:pt.x-size*dx,y:pt.y-size*(.63+2.89*f)},size*(.41+.86*f),(.21+.71*Math.sin(f*Math.PI))*(1-f*f));
+          disc(smoke,{x:pt.x-size*dx,y:pt.y-size*(.63+2.89*f)},size*(.41+.86*f),light.opacity*(.21+.71*Math.sin(f*Math.PI))*(1-f*f));
         }
       }
       ctx.globalCompositeOperation='lighter';
-      if(!calm) {
+      if(!calm&&light.opacity>.27) {
         for(let j=0;j<6;j++) {
           const f=(phase+1.37*j+t*.54)%1;
           ctx.fillStyle=light.ghost?palette.mist+'ba':f<.62?'#ffcc63b0':'#fe573599';
@@ -278,8 +285,14 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
       } else if (b.kind!=='wall'&&b.kind!=='house') {
         if(b.id===api.hover||b.id===g.hero.target)ring(pt,b.w*.556,scarlet,2);
         if (b.kind==='gate' || b.hp<b.maxHp || b.id===api.hover) {
-          const center=project(b.x,b.z,height+.17);
-          queueBar(center,Math.min(92,b.w*p*.42),b.hp/b.maxHp,team(b.side),b.kind==='keep',0,1);
+          const width=Math.min(92,b.w*p*.42);
+          let center=project(b.x,b.z,height+.17);
+          if(b.kind==='gate'&&g.hero.hp>0) {
+            const {x,z,id}=g.hero;
+            const top=project(x,z,(cast.living.get(id)?.height||3)+.25);
+            center=clearGateBar(center,width,project(x,z),top,p,b.hp<b.maxHp);
+          }
+          if(center)queueBar(center,width,b.hp/b.maxHp,team(b.side),b.kind==='keep',0,1);
         }
       }
     }
