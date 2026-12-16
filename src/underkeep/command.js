@@ -271,7 +271,7 @@ export function mountCommand(root,canvas,scene,seat,{send,pause}) {
     if (tooltip && (!tooltip.isConnected || !!input.arm)) closeTip();
     const goal=objective(g,seat);
     banner(g,goal,input.camera);
-    deckUpdate(hero(),input.arm,input.camera!=='self',killer,!shop.hidden);
+    deckUpdate(hero(),input.arm,input.followIn,killer,!shop.hidden);
     if (!shop.hidden) shopUpdate.update(hero(),g.time);
     if (!scores.hidden) showScores(g);
     guide.update(g,panel || input.arm || input.camera!=='self' || tooltip || !news.hidden);

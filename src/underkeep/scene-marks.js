@@ -128,7 +128,7 @@ export function markers(world,visible) {
       const hero=u.kind==='hero',r=Math.max(hero?1.39:.87,u.radius*1.73);
       disc(point,r,0x090819,0);
       const me=u.id===h.id,target=api.hover===u.id||h.target===u.id;
-      const tint=me?0xffdd56:target?0xff6346:u.warden||u.warded?0xc66eff:u.side===2?colors[2]:u.side===h.side?colors[0]:colors[1];
+      const tint=me?0xffdd56:target?(h.target===u.id?0xff563d:0xffbd55):u.warden||u.warded?0xc66eff:u.side===2?colors[2]:u.side===h.side?colors[0]:colors[1];
       if(hero||target||u.warden||u.kind==='boss')disc(point,r*.923,tint,2,me||target?1:0);
     }
     if(api.aim) {

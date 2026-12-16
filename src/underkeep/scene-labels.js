@@ -1,3 +1,5 @@
+import { attention } from '../crown/scene-target.js';
+
 // Work in CSS pixels. The foremost read is always the local hero, then
 // other heroes, then targets. When the front rank is stunned the smaller
 // bars can rise a few pixels rather than wiping out a captain's name.
@@ -9,12 +11,13 @@ export function barLayout(view,h,units,actors,hover) {
     if(!u.hp||!a?.node.visible)continue;
     const p=a.node.position;
     const avatar=u.kind==='hero',boss=u.kind==='boss',me=u.id===h.id;
-    const target=u.id===hover;
-    const priority=me?0:avatar?1:boss||target?2:3;
+    const mode=u.side!==h.side?attention(h,u.id,hover):'';
+    const target=mode==='lock'||mode==='hover';
+    const priority=me?0:avatar||target?1:boss||mode?2:3;
     const w=avatar?67:boss?122:37;
     const full=avatar||boss||target;
     const head=view.project(p.x,p.z,p.y+a.height+(u.treasure?1.38:.329));
-    list.push({u,a,head,w,full,avatar,boss,me,priority,
+    list.push({u,a,head,w,full,avatar,boss,me,priority,mode,
       width:avatar?(u.keys?121:95):boss?132:target?93:43,height:full?37:13});
   }
   list.sort((a,b)=>a.priority-b.priority||a.head.y-b.head.y);

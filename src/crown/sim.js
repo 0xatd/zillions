@@ -6,7 +6,9 @@ import { prepare, muster, goals } from './sim-missions.js';
 
 export { ITEMS, POWERS, skills, getPrice } from './sim-gear.js';
 export const STEP = 1/20;
-const VERSION = 1;
+// Live snapshots include positions on the new bridge grid. Campaign
+// checkpoints are stored separately by journey.js and remain compatible.
+const VERSION = 2;
 
 export function createBattle(mission,options={}) {
   const m = { id:1,act:1,pattern:0,kind:'hold',duration:270, ...mission };

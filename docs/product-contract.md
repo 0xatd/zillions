@@ -19,10 +19,11 @@ opens the story every time a new save begins. A win saves the wagons even
 though Highmere falls. Fen wakes in prison with a companion who stays through
 the escape. Both routes rejoin for the prisoner rescue and the final door.
 
-The five rooms share level, experience, gold, purchases and four spell
-upgrades. The siege has a separate inventory. Health, mana and one rescue
+All six missions share Fen’s equipment and unused supplies. The Lockup starts
+at level 1 with 30 gold. The five escape rooms also share level, experience,
+gold and four spell upgrades. Health, mana and one rescue
 refresh at room entry. A second fall allows a retry. Finishing unlocks a new
-escape with a different companion. No story rewards transfer to other modes.
+escape with a different companion and a fresh pack. No story rewards transfer to other modes.
 The three local saves are separate from account and world progression.
 
 # Standalone game update · 2026-12-12

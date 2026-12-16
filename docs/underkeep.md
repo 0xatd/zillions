@@ -21,7 +21,12 @@ the controls. You can enter the dungeon with a fresh browser.
 ## Fight for the vault
 
 Follow the gold marker to the first camp. Right-click an enemy to attack.
-Use A and left-click to fight on the way to a point. Aim spells with
+You can also click its health bar. A and left-click focuses an enemy or
+attacks along the way to a point. S stops firing. H holds position and
+fires at enemies in range, including from brush. A red pair of markers
+shows your chosen target. Gold shows the enemy under your cursor.
+After looking around, press Space or give an order to follow your hero.
+The view also returns after a few idle seconds. Aim spells with
 Q W E R and dodge toward the cursor with V. Use the mouse wheel to zoom.
 Shift+click the field or map to signal your partner. Escape cancels an
 aim, closes an open panel or shows your current key bindings.

@@ -77,3 +77,10 @@ export function fieldTarget(scene,units,eligible,spot,sx,sy,coarse=false) {
   }
   return target;
 }
+
+export function stance(h) {
+  if (h.holdFire) return 'Fire stopped';
+  if (h.holdPosition) return 'Holding';
+  if (h.target!=null && h.moving) return 'Pursuing';
+  return '';
+}

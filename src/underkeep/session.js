@@ -2,7 +2,7 @@ import {connect,advertise,randomCode,validCode,LOAD_TIMEOUT} from './transport.j
 import {frame,history,newRound,tick,accept,queue,substitute,validSeat} from './round.js';
 import {readSeats,lineup,admit,choose,swap,computer,canStart,fill} from './lobby.js';
 
-const keyFor = room => 'zillions:underkeep:1:'+room;
+const keyFor = room => 'zillions:underkeep:2:'+room;
 const read = room => {
   try { return JSON.parse(sessionStorage.getItem(keyFor(room))); }
   catch { return null; }

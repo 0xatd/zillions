@@ -17,6 +17,7 @@ function checkDry(u) {
 
 test('a river click stops on the near bank and a far shore order crosses a bridge',()=>{
   const g=start(), h=g.hero;
+  assert.throws(()=>restore({...g,version:1}),/incompatible/);
   for (const b of g.brush) assert.ok(Math.abs(b.z-16)>=3.5+b.r);
   assert.ok(order(g,{type:'move',x:34,z:16}));
   assert.equal(h.goal.z,20);

@@ -4,7 +4,7 @@ import {createBrowserHub,createSupabaseHub} from '../share-bus.js';
 import {getSupabaseClient,loadSupabaseConfig} from '../supabase.js';
 import {NetSession} from '../net.js';
 
-const version = 'underkeep-1-';
+const version = 'underkeep-2-';
 export const validCode = code => typeof code==='string' && /^[0-9a-f]{24}$/.test(code);
 export const randomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(12)),
   n=>n.toString(16).padStart(2,'0')).join('');

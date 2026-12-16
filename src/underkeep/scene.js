@@ -1,3 +1,4 @@
+import { body } from '../crown/scene-target.js';
 // The arena uses Highmere's orthographic lens, real-time paint and rigs.
 // The renderer consumes snapshots. It keeps only its own presentation
 // state so online frames can replace every simulation object atomically.
@@ -97,7 +98,8 @@ export async function createScene(canvas,initial,seat) {
   const api={
     project:view.project,ground:view.ground,center:view.center,pan:view.pan,
     zoom(delta){view.zoom(Math.abs(delta)===1?105*delta:delta);},
-    hover:null,aim:null,mark:fx.mark,
+    hover:null,aim:null,mark:fx.mark,barAt:fx.barAt,
+    body:id=>body(actors.live.get(id)),
     render(g,dt) {
       if(closed||!view.rect)return;
       const calm=reduced.matches;

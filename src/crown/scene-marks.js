@@ -104,7 +104,8 @@ export function groundMarks(world) {
       const hero=u.id===g.hero.id, target=u.id===hover||u.id===g.hero.target;
       if(hero||target||u.kind==='companion'||u.kind==='boss'||u.kind==='champion'||u.wardFor) {
         const r=(u.radius+.21)*1.108;
-        add(u,r,r,hero?0xffd372:u.wardFor?0xff9844:u.side?0xff634b:0x75ffda,1,hero?1:0);
+        const foe=u.id===g.hero.target?0xff563d:u.id===hover?0xffbd55:u.wardFor?0xff9844:0xff634b;
+        add(u,r,r,hero?0xffd372:u.side?foe:0x75ffda,1,hero?1:0);
       }
     }
     batch.count=n;

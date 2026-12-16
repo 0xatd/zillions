@@ -42,6 +42,7 @@ test('Only the channel seat can issue bounded player orders on the next tick',()
   for(const cmd of [null,false,{type:'gold',amount:200},{type:'cast',slot:-1},
     {type:'move',x:NaN,z:1},{type:'move',x:12,z:Infinity},{type:'buy',key:'__proto__'},
     {type:'sell',slot:8},{type:'cast',slot:5,x:8,z:9}]) assert.equal(input(cmd),null);
+  assert.deepEqual(input({type:'hold',seat:3,target:45}),{type:'hold'});
   const r=newRound(initial);
   assert.ok(queue(r,2,{type:'buy',key:'tonic',seat:1,price:-1}));
   assert.ok(!queue(r,-1,{type:'stop'}));
@@ -62,6 +63,8 @@ test('Both teams agree on commands, bot cover, reconnect, final outcome and ever
       queue(a,2,{type:'attack',x:58,z:16});
     }
     if (i===90) queue(a,0,{type:'cast',slot:0,x:21,z:16});
+    if (i===100) queue(a,0,{type:'stop'});
+    if (i===110) queue(a,0,{type:'hold'});
     if (i===120) substitute(a,2,true);
     if (i===240) {
       c=newRound(a.initial);

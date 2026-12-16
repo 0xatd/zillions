@@ -33,13 +33,24 @@ Choose **Begin campaign** on the title or [open The Last Door](https://zillions.
 Hold Highmere’s River Gate for four and a half minutes. Keep the horde away
 from the gate until nine wagons make it across. Up to 18 defenders return
 automatically. Right-click to move or attack, aim spells with Q W E R, dodge with V
-and open the field shop with B. Aiming, inventory and movement also work by touch.
+and open the field shop with B. Cross the river on any of the three bridges.
+An order in open water stops you on your bank. Click the far shore to cross.
+
+In the campaign and The Underkeep, right-click an enemy or its health bar to
+focus it. A plus left-click picks a target or attacks on the way to a point.
+Gold marks a hovered enemy, red marks a direct order and small ticks mark
+automatic fire. The gold line below your health fills before the next attack.
+Press S to stop firing or H to stand and fire. After panning or inspecting
+the map, give an order or press Space to follow immediately. Otherwise the
+camera returns on its own after a short look.
 
 Use **Campaign map** to see the six missions across three chapters. In the
 first two missions you can toggle **Battle tips** in the pause menu.
 The campaign button on the main menu remembers your active save.
 
-After the siege, escape five rooms with one randomly assigned companion.
+Fen keeps his equipped items and unused supplies from the siege through
+all five rooms. He starts the escape at level 1 with 30 gold. From there,
+level, experience and gold also carry over. One companion joins at random.
 Pell protects you, Nix marks targets and Vesper heals. Choose a route twice
 and upgrade Fen’s spells after each of the first four rooms. Walk over keys
 and treasure. Follow the objective marker to leave a cleared room.
@@ -47,7 +58,7 @@ and treasure. Follow the objective marker to leave a cleared room.
 This is a solo story. The three saves belong to this browser. Progress
 saves after a victory or decision. You can retry from the start of a room
 with the gear you brought in. **New escape** skips the siege and pairs you
-with a different companion. **Replay from the siege** starts the whole story again.
+with a different companion and a fresh pack. **Replay from the siege** starts the whole story again.
 
 The [illustrated storyboard](https://zillions.taborlin.co/storyboard.html)
 includes Fen’s arc, the alternate passages and the ending.
@@ -537,8 +548,8 @@ enemy attack-moves onto that enemy and shows a red marker.
 | Input | Action |
 | --- | --- |
 | A | Arm attack-move, then click |
-| S | Stop hero |
-| H | Hold position |
+| S | Stop hero and cease fire |
+| H | Hold position and attack in range |
 | Q, W, E, R | Abilities I–IV |
 | Space | Center the camera on your hero. Hold to follow; tap to pin |
 | Backtick | Select your hero. Press twice to center the camera |
