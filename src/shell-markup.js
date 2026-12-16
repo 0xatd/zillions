@@ -233,13 +233,14 @@ export function shellMarkup() {
           <button type="button" id="a-continue" hidden>Continue</button>
           <button type="button" class="menu-soon" id="a-world" disabled><span>Overworld</span><small>Coming soon</small></button>
           <nav class="title-library" aria-label="Other ways to play">
-            <button type="button" id="a-battles">Battles<small>2v2 · Friends or bots</small></button>
+            <button type="button" id="a-dungeon">Dungeon<small>2v2 · The Underkeep</small></button>
             <button type="button" id="a-play">Custom Games<small>Browse all scenarios</small></button>
             <button type="button" id="a-daily">Daily Siege</button>
             <button type="button" id="a-classic">Iron Rain</button>
           </nav>
           <nav class="menu-list" aria-label="Title menu">
             <button type="button" class="menu-word" id="nav-armory">Armory</button>
+            <button type="button" class="menu-word" id="a-battles">More battles</button>
             <button type="button" class="menu-word" id="a-settings">Settings</button>
             <button type="button" class="menu-word" id="nav-account">Account</button>
             <button type="button" class="menu-word" id="a-credits">Credits</button>

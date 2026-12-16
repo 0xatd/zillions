@@ -39,7 +39,7 @@ try {
   assert.ok(await p.locator('#a-guided').isHidden());
   for (const [width,height] of [[1280,720],[1920,1080],[1366,768]]) {
     await p.setViewportSize({width,height});
-    for(const selector of ['#a-story','#a-battles','#a-play','#nav-account']) await fits(selector);
+    for(const selector of ['#a-story','#a-dungeon','#a-battles','#a-play','#nav-account']) await fits(selector);
   }
   for(const id of ['a-settings','a-credits','nav-account','a-play']) {
     await click('#'+id);
@@ -55,6 +55,10 @@ try {
   await focused('a-guided');
   await press('Escape');
   await focused('a-battles');
+  await press('ArrowUp');
+  await focused('a-play');
+  await press('ArrowUp');
+  await focused('a-dungeon');
   await press('ArrowUp');
   await focused('a-story');
   await press('Enter');

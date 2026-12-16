@@ -94,6 +94,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
   const battles = suggested || search.get('play') === 'battles' || search.has('coop') || search.has('replay');
   title.classList.toggle('story-home', !battles);
   q(battles ? '#a-guided' : '#a-story').classList.add('is-focus');
+  q('#a-dungeon').onclick = () => location.assign('underkeep.html');
   q('#a-battles').onclick = () => {
     title.classList.remove('story-home');
     ui.focusTitleButton('#a-guided');

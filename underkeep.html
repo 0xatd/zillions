@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b1231">
+  <meta name="referrer" content="no-referrer">
+  <title>The Underkeep · Zillions</title>
+  <link rel="icon" type="image/svg+xml" href="assets/menu/sun.svg">
+  <link rel="preload" href="assets/crown/underkeep.webp" as="image">
+  <link rel="stylesheet" href="crown.css">
+  <link rel="stylesheet" href="crown-battle.css">
+  <link rel="stylesheet" href="underkeep-hud.css">
+  <link rel="stylesheet" href="underkeep.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/jsm/" } }
+  </script>
+</head>
+<body>
+  <main id="keep">
+    <header>
+      <a id="home" href="./">‹ &nbsp; Main menu</a>
+      <nav aria-label="Dungeon">
+        <button data-act="guide">How to play</button>
+        <button data-act="history">Match history</button>
+        <button data-act="mute">Sound on</button>
+      </nav>
+    </header>
+    <div id="hall"><noscript>Enable JavaScript to play.</noscript></div>
+  </main>
+  <section id="field" hidden aria-label="Dungeon match">
+    <canvas id="arena" aria-label="The Underkeep arena"></canvas>
+    <div id="hud"></div>
+    <div id="countdown" role="status" hidden></div>
+  </section>
+  <dialog id="popup" aria-labelledby="modal-title"></dialog>
+  <div id="feedback" role="status" hidden></div>
+  <script type="module" src="src/underkeep/app.js"></script>
+</body>
+</html>
