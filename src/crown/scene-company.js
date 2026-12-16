@@ -57,7 +57,7 @@ function loadWagon(a,id) {
   return 0;
 }
 
-function wagon(mission) {
+export function wagon(mission) {
   const a=new Stonework();
   a.block(oak,0,.371,0,1.57,.444,2.4);
   a.block(ash,0,.76,0,1.604,.145,2.38);

@@ -8,7 +8,7 @@ import { dress, mantle, rubyPlate, orchidPlate, collar, black, iron, gild, gilt,
 
 const indigo=0x7429d6, shadow=0x220c44, crimson=0xe11135;
 
-function fen(dungeon) {
+export function fen(dungeon,gesture) {
   const rig=dress('sniper',{shirt:0x188335,hem:forest,bracer:0x61233a,trim:gold,scale:1.317,width:1.208});
   const {body,head,left,right,pelvis}=rig;
   greenMantle(rig);
@@ -53,6 +53,7 @@ function fen(dungeon) {
       -.278+.208*snap,.364+.28*focus-.321*snap,.15+.133*focus-.331*roll);
     if (q.triumph) left.hand.position.y+=.581*q.triumph;
   });
+  if (gesture) rig.before.push(q=>gesture(rig,q));
   const draw=q=>Math.max(q.draw,q.skill==='windstep'?0:q.spell*ease(.443,.705,q.cast));
   longbow(rig,0x8c3217,gold,light,citron,{draw,string:0xfed65c});
   return { ...rig.finish(),height:4.013 };

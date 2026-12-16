@@ -27,13 +27,13 @@ export function campaignLabel(journey) {
 }
 
 export function campaignSynopsis(journey) {
-  if (!journey?.records.length) return 'You’re Fen, the ranger on the wall. Get the last nine wagons out of Highmere. Then go back for the people you left behind.';
+  if (!journey?.records.length) return 'You’re Fen, the ranger on the wall. Keep the gate open for nine wagons. The last driver has one more thing to ask of you.';
   const {phase,index}=campaignPosition(journey);
   const partner=companions[journey.companion].name;
-  if (phase==='end') return 'Highmere has fallen. Read how Fen and '+partner+' made it out, or return to the cells with a different companion.';
+  if (phase==='end') return 'Highmere has fallen. Watch how Fen and '+partner+' made it out, or return to the cells with a different companion.';
   if (phase==='result') {
     if (!index) return 'All nine wagons got across. In the silence after the last one, Fen hears three knocks from below the wall.';
-    if (index===paths.length-1) return 'The Gaoler has fallen. Fen has the key, but the lock is on the other side of the door.';
+    if (index===paths.length-1) return 'The Gaoler has fallen. Fen has the key, but the lock only turns from the quay.';
     return 'You and '+partner+' made it through '+script[journey.route[index]].title+'. See what happened and choose a gift for the next fight.';
   }
   if (phase==='power') return 'Choose a gift for one of Fen’s spells. It stays with you and '+partner+' until you escape.';

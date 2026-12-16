@@ -9,8 +9,8 @@ const labels={
 const num=n=>String(n).padStart(2,'0');
 const order=[...paths.flat(),'dawn'];
 function art(key,i) {
-  const {file,x,y}=frame(key,i);
-  return '<div class="still" aria-hidden="true" style="background-image:url('+file+');background-position:'+
+  const {file,x,y,size}=frame(key,i);
+  return '<div class="still" aria-hidden="true" style="background-image:url('+file+');background-size:'+size+';background-position:'+
     (1+.98*x)+'% '+(1+.98*y)+'%"></div>';
 }
 function sheet(key) {
@@ -38,13 +38,13 @@ q('#pages').innerHTML=`
     <div><small>Zillions &nbsp; / &nbsp; Fen’s story</small>
     <h1>The Last<br>Door</h1>
     <p>Fen saves the last wagon by closing a gate on people who are still knocking. Then he wakes up on their side of it.</p>
-    <p class="edition">One night &nbsp; · &nbsp; One companion &nbsp; · &nbsp; Five rooms</p>
+    <p class="edition">One siege &nbsp; · &nbsp; Five rooms &nbsp; · &nbsp; A voyage south</p>
     <a class="begin" href="#gate">Begin on the wall →</a></div>
   </section>
   <section class="page arc" id="page-fen">
     <header><span>Character study &nbsp; / &nbsp; Fen</span><span>The ranger of Highmere</span></header>
     <div class="heading"><h1>What did he hear?</h1></div>
-    <p class="lede">Three knocks mean someone is alive under the stone. Fen wants to be worthy of the people he saved. He is terrified of what they will think if they learn who he left behind.</p>
+    <p class="lede">Three knocks mean someone is alive under the stone. Fen wants to be worthy of the people he saved. He is terrified of what they will think if they learn he heard the woman he left behind.</p>
     <div class="six">${arc.map(([key,i,turn,copy],j)=>`<a href="#${key}">${art(key,i)}<div><small>${num(j+1)} &nbsp; / &nbsp; ${labels[key]}</small><h3>${turn}</h3><p>${copy}</p></div></a>`).join('')}</div>
     <div class="folio">Zillions &nbsp; / &nbsp; The Last Door <span>Fen’s arc</span></div>
   </section>
