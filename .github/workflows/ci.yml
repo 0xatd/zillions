@@ -43,6 +43,19 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      - name: Render the campaign art and playable scenes for review
+        if: github.event_name == 'pull_request'
+        env:
+          CROWN_STYLE_OUT: artifacts/crown-style-review.png
+        run: node scripts/crown-style-review.mjs
+      - name: Save the desktop art comparison
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: crown-style-review
+          path: artifacts/crown-style-review.png
+          retention-days: 14
+          if-no-files-found: error
       # Two isolated browsers over an in-process relay. CI has no Supabase
       # key, so this does not open the production Realtime websocket.
       - run: npm run test:coop

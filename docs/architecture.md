@@ -32,6 +32,12 @@ match. The browser owns the solo simulation and checkpoints.
   loop and disposal. The command layer sends orders to `sim.js`. Combat uses
   fixed 50 ms steps, seeded random numbers and serializable state. The scene
   reads that state and owns GPU resources. No commands enter the peer protocol.
+- The `highmere-*.js` builders in `src/captains/` supply the shared faces,
+  armor and silhouettes for Fen, Pell, Nix and Vesper. The Hall and the
+  campaign keep the motion controllers and equipment for their own moves.
+- Use `node scripts/crown-style-review.mjs` for the desktop art comparison.
+  The script stages the actual company models and runs both combat modes
+  in a temporary browser profile. Only the review script injects a checkpoint.
 - Run `node --test tests/crown-*.test.mjs`, then
   `node scripts/crown-command-browser.mjs` and
   `node scripts/crown-campaign-browser.mjs` in Chromium. The browser checks

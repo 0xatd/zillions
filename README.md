@@ -22,8 +22,8 @@ with a different companion. **Replay from the siege** starts the whole story aga
 
 The [illustrated storyboard](https://zillions.taborlin.co/storyboard.html)
 includes Fen’s arc, the alternate passages and the ending.
-The green ribbon on Fen’s shoulder, the River Gate bell and the lanterns
-carry through from those scenes into battle. Scroll to adjust the camera.
+Look for Fen’s emerald shoulder clasp, forked ribbon and the great bell
+above the rooftops of Highmere. Scroll to adjust the camera.
 Space centers on Fen and K follows his companion.
 
 ## Your first match in Briarford

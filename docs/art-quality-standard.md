@@ -1,20 +1,10 @@
 # Zillions Art Quality Standard
 
-Owner: Alex. Established 2026-11-20. Status: standing art direction.
+## The standard for new work
 
-## The north star
+Use the [fantasy art direction](art-direction.md) throughout Zillions. The current visual anchors are [Fen at Highmere](../assets/crown/cover.webp) and [the four portraits](../assets/crown/faces.webp). Look for sculpted, exaggerated proportions and a clear gesture. Hand-painted color means broad value groups on intentional shapes. Lifelike faces and realistic paintings fall outside the brief.
 
-**StarCraft II for sci-fi architecture and tactical readability; Dawn of War IV for weight and faction silhouettes; Forsaken Kingdom for painterly environmental richness.**
-
-Alex likes this specific new visual treatment, not merely the original
-Warcraft III or generic low-poly RTS art. The working style name is
-**painterly, stylized science-fiction RTS art**: sculpted, exaggerated forms,
-painted material definition, rich but controlled color, and readable depth.
-This is our descriptive shorthand, not Blizzard's official style name.
-
-Aim for its finish and visual coherence in playable Zillions scenes. Do not
-declare success because a texture was added or tests passed. Current art is
-a work in progress; this document does not certify reference-quality parity.
+Show a single design in motion, in silhouette and at the actual play camera beside its key art before extending it to a whole set. Keep the high-level forms consistent from title to field. Review the desktop comparison produced by `node scripts/crown-style-review.mjs` and the specific scenes you changed. Note what still reads when textures, lighting and labels disappear. The references below explain individual techniques. Older setting notes apply only to the relevant legacy scenarios.
 
 ## References and what they teach
 
@@ -37,18 +27,9 @@ in-engine views: broad quiet paving, readable unit silhouettes, inset masonry
 and warm localized lighting. Use comparable gameplay views for final
 camera-distance comparison. Keep source URLs and capture dates with reviews.
 
-StarCraft II is the primary architecture/readability reference: clear
-approaches, faction recognition, negative space and elevation hierarchy.
-It must not pull the approved painterly look back toward generic grey realism.
-
 ## Our identity stays ours
 
-Borrow craft, not Blizzard assets, insignia, characters or building designs.
-Keep Zillions' continuous hero-led siege, terrain-aware colony, four culture
-kits, science-fiction systems and recognizable team colors. Alex explicitly
-chose a stronger sci-fi direction on 2026-11-21. Replace
-medieval colony silhouettes with armored expedition architecture.
-Do not infer a new game genre, undead faction or new mechanics from a reference.
+Design original people, insignia, architecture and effects. Use reference games to study silhouette, material contrast, pose and camera distance. Preserve Zillions' team colors and the rules of each scenario. Keep battlefield roles and routes clear as the art evolves.
 
 ## Visual rules
 
@@ -89,6 +70,9 @@ does not block reference research, source edits or local Blender work. Do not
 describe a server render as an Alienware render.
 
 ## Acceptance checklist for every art PR
+
+- [ ] Compare the hero on the title, in the story or picker and during play against the current art direction.
+- [ ] Inspect the comparison sheet and explain any visible drift.
 
 - [ ] Before/after images use the same gameplay camera, mission and state.
 - [ ] The improvement is visible at normal play distance without explanation.
@@ -144,7 +128,7 @@ practice for all maps: cliff readability from both sides, natural wall/rock
 junctions, supported ramps, deliberate streets and district composition. WoW
 and fantasy-city concepts are inspiration only, never exact layouts or assets.
 
-## Sci-fi direction — Alex, 2026-11-21
+## Legacy expedition scenarios only
 
 Fortress sci-fi: armored expedition settlements against hostile wilderness.
 Warcraft remains a finish/readability reference, not a medieval asset brief.

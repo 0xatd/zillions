@@ -82,8 +82,7 @@ async function reviewSheet([hold, delve]) {
   }));
   const cast = company(scene);
   cast.update({units, hero:units[0], time:.77, mission:{kind:'hold',id:1}}, 1/60, false, () => true);
-  const paint = finishes(scene);
-  paint.update();
+  finishes(scene).update();
   const sun = new T.DirectionalLight(0xffe2ad, 1.89);
   sun.position.set(-5, 8, 4);
   const rim = new T.DirectionalLight(0x95d7ff, 1.72);
@@ -106,7 +105,6 @@ async function reviewSheet([hold, delve]) {
     ctx.drawImage(renderer.domElement, x, models, 1280, 384);
   }
   black.dispose();
-  paint.dispose?.();
   renderer.dispose();
 
   label('The River Gate  /  Default camera', left, fields);
@@ -121,7 +119,7 @@ let browser;
 try {
   browser = await chromium.launch({
     executablePath:process.env.CHROME_PATH || undefined,
-    args:['--use-angle=gl', '--ignore-gpu-blocklist'],
+    args: process.env.CI ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=gl', '--ignore-gpu-blocklist'],
   });
   const page = await browser.newPage({viewport:{width:1280, height:720}, deviceScaleFactor:1});
   const errors = new Set();

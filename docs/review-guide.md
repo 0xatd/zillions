@@ -1,5 +1,9 @@
 # Pull Request Review Guide
 
+## Visual review across the game
+
+Run `node scripts/crown-style-review.mjs` with Playwright Chromium installed or set `CHROME_PATH` to your Chromium executable. Open the reported PNG. The pull request workflow also publishes it as the `crown-style-review` artifact. Compare Fen across the cover, story, portrait, models, silhouettes and two real battle views using the [art direction](art-direction.md). Check the changed mode separately if it isn't pictured. Play through a move, turn and cast in a crowd at default zoom. Check transitions at desktop game size. Link before and after captures in review, describe the match or discrepancies and correct drift before expanding an asset set. The command produces evidence for visual judgment and checks rendering errors. It cannot score the art.
+
 Use this guide for every Zillions pull request.
 
 ## 1. Confirm Provenance
