@@ -1385,6 +1385,95 @@ export class UI {
     return this.selectedLobbyMap();
   }
 
+  // The library groups existing scenarios without changing their IDs, rules
+  // or the suggested order of maps inside a route.
+  _customSections(catalog, filter, query) {
+    const sections = [
+      ['campaign', 'Sieges', 'Claim a gold flag. Build a Keep and destroy the hives.'],
+      ['labyrinth', 'Dungeon trials', 'Choose a path, clear four chambers and slay the boss.'],
+      ['outposts', 'Lane battles', 'Escort a wave or challenge a rival to a duel.'],
+      ['survival', 'Survival', 'Hold your Keep against endless waves.'],
+      ['iron-rain', 'Iron Rain', 'Fight the invasion or compete for control of the ruins.'],
+      ['explore', 'Explorations', 'Explore local previews.'],
+    ].map(([key, title, goal]) => ({ key, title, goal, maps: [], total: 0 }));
+    const previews = sections.find(section => section.key === 'explore');
+    for (const map of catalog) {
+      const section = sections.find(group => group.key === map.route?.key) || previews;
+      section.total++;
+      if (filter !== 'all' && section.key !== filter) continue;
+      const variants = map.rulesets?.map(rule => rule.label).join(' ');
+      // Keep earlier map names and mode labels searchable, even when the
+      // player sees a shorter name in the list.
+      const terms = [map.name, this._customMapTitle(map), section.title, map.route?.title, map.route?.role, variants,
+        this._modeLabel(map.mode, map.level), map.level === CASTLE_FLAGSHIP_ID ? 'Custom Castle Defense CCD' : ''];
+      if (!query || terms.join(' ').toLowerCase().includes(query)) section.maps.push(map);
+    }
+    return sections;
+  }
+
+  _customMapTitle(map) {
+    if (map.localOnly) return map.name.replace(/ — Terrain Study$/, '') + ' · Exploration';
+    return (map.name || map.mapName).replace(/^Lane Test — /, '').replace(/^Trial of the /, 'The ');
+  }
+
+  _customRoomMode(setup) {
+    if (setup.level === LANE_DUEL_ID) return 'Duel';
+    if (setup.level === LANE_TEST_ID) return 'Lane practice';
+    if (setup.mode === 'labyrinth') return 'Dungeon trials';
+    const category = customCategory(setup.mode, levelById(setup.level));
+    return category === 'campaign' ? 'Sieges' : CUSTOM_CATEGORY_LABEL[category];
+  }
+
+  _customStartGuide(map) {
+    if (map.level === LANE_DUEL_ID) return ['Duel · 1v1', 'Set up a duel against a bot or invite a friend.'];
+    if (map.mode === 'battle-or-ally') return ['Rival Keeps · 2–4 players', 'Set up opposing teams or invite friends by link.'];
+    if (!map.supportsHosting) return ['Solo only', 'Pick a hero and difficulty to start.'];
+    return ['Solo or co-op · ' + map.players + ' players', 'Set up a game with bots or invite friends by link.'];
+  }
+
+  _customMapRow(map, active) {
+    const selected = active?.id === map.id;
+    const displayed = selected ? active : map;
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'custom-map-row' + (selected ? ' selected' : '');
+    const route = map.route;
+    const prefix = route && this._customFilter !== 'all' ? route.title + ' ' : '';
+    const step = route?.total > 1 ? `${prefix}${route.number}/${route.total} · ` : '';
+    const saved = this._soloSaves?.some(save =>
+      save.map.level === displayed.level && save.map.mode === displayed.mode);
+    const record = soloRecord(displayed, this.selectedDiff);
+    const status = saved ? 'Saved here' : record && map.mode === 'survival' ? 'Best threat ' + record.best
+      : record?.cleared ? 'Cleared' : record ? 'Retry' : '';
+    const otherRule = map.rulesets?.find(rule => (rule.mode || map.mode) !== displayed.mode);
+    const hint = otherRule ? 'Switch rules for ' + otherRule.label
+      : map.rulesets?.map(rule => rule.label).join(' · ') || route?.role || (map.localOnly ? 'Solo preview' : map.rules);
+    row.classList.toggle('solo-played', !!status);
+    row.innerHTML = `<span class="custom-map-icon" aria-hidden="true"><canvas width="48" height="48"></canvas></span>
+      <span><b>${escapeHtml(this._customMapTitle(displayed))}</b><small>${escapeHtml(step + (status || hint || ''))}</small></span>
+      <span class="custom-player-count" aria-label="Players ${displayed.players}">${displayed.players}</span>`;
+    row.setAttribute('aria-pressed', String(selected));
+    row.onclick = () => {
+      this._selectedArcadeMap = map;
+      this._renderCustomRows();
+      this.root.querySelector('#cu-list .selected')?.focus({ preventScroll: true });
+    };
+    return row;
+  }
+
+  _customMapDetail(map, overline) {
+    const route = map.route;
+    const expedition = map.level === CASTLE_FLAGSHIP_ID;
+    const collection = expedition ? 'Expedition' : map.laneRules ? 'Lane battles' : route?.title || 'Explorations';
+    const step = route?.total > 1 ? ` · ${route.number} of ${route.total}` : '';
+    const title = expedition ? route.title : this._customMapTitle(map);
+    const description = expedition ? scenarioBrief(levelById(map.level), map.mode).blurb : map.description;
+    return `${overline(escapeHtml(collection + step))}
+      <div class="custom-map-preview"></div><h2>${escapeHtml(title)}</h2>
+      <p>${escapeHtml(description)}</p><p id="cu-record" hidden></p>
+      ${map.rules && !map.localOnly ? `<p class="custom-map-rules">${escapeHtml(map.rules)}</p>` : ''}`;
+  }
+
   _renderCustomRows(selectFirst = false) {
     const rooms = this._customView === 'rooms';
     this.root.querySelector('#screen-custom').classList.toggle('cu-rooms', rooms);
@@ -1402,14 +1491,15 @@ export class UI {
     const query = (this.root.querySelector('#cu-search')?.value || '').trim().toLowerCase();
     const roomQuery = rooms ? query : (this._customQueries?.rooms || '').trim().toLowerCase();
     const mapQuery = rooms ? (this._customQueries?.maps || '').trim().toLowerCase() : query;
-    const catalog=this._arcadeMaps();
-    // A reserved category is not a promise that CCD is available to launch.
-    this.root.querySelector('[data-filter="iron-rain"]').hidden=!catalog.some(map=>customCategory(map.mode,levelById(map.level))==='iron-rain');
-    const maps = catalog.filter((map) => {
-      if (this._customFilter !== 'all' && map.route?.key !== this._customFilter) return false;
-      const variants = map.rulesets?.map(rule => rule.label).join(' ') || '';
-      return !mapQuery || `${map.name} ${map.route?.title || ''} ${map.route?.role || ''} ${variants} ${this._modeLabel(map.mode,map.level)} ${levelById(map.level)?.castleFlagship ? 'Custom Castle Defense CCD' : ''}`.toLowerCase().includes(mapQuery);
-    });
+    const catalog = this._arcadeMaps();
+    const sections = this._customSections(catalog, this._customFilter, mapQuery);
+    for (const section of sections) {
+      const filter = this.root.querySelector(`#cu-mode-filters [data-filter="${section.key}"]`);
+      filter.hidden = !section.total;
+      filter.dataset.total = section.total;
+    }
+    this.root.querySelector('#cu-mode-filters [data-filter="all"]').dataset.total = catalog.length;
+    const maps = sections.flatMap(section => section.maps);
     const featured = maps.find(map => map.level === CASTLE_FLAGSHIP_ID);
     this.root.querySelector('#cu-feature').hidden = rooms || !!mapQuery || !featured?.supportsSolo;
     this.root.querySelector('#cu-siege-host').hidden = !featured?.supportsHosting;
@@ -1426,34 +1516,37 @@ export class UI {
       });
     }
     box.replaceChildren();
-    for (const map of maps) {
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = `custom-map-row${this._selectedArcadeMap?.id === map.id ? ' selected' : ''}`;
-      const route = map.route;
-      const routeLabel = route ? `${route.title}${route.total > 1 ? ' ' + route.number + '/' + route.total : ''}` : this._modeLabel(map.mode,map.level);
-      const saved = this._soloSaves?.some(save => save.map.id === map.id);
-      const record = soloRecord(map, this.selectedDiff);
-      const status = saved ? 'Saved here' : record && map.mode === 'survival' ? 'Best threat ' + record.best
-        : record?.cleared ? 'Cleared' : record ? 'Retry' : '';
-      row.classList.toggle('solo-played', !!status);
-      row.innerHTML = `<span class="custom-map-icon" aria-hidden="true"><canvas width="48" height="48"></canvas></span><span><b>${escapeHtml(map.name)}</b><small>${routeLabel} · ${escapeHtml(status || route?.role || map.rules || '')}</small></span><span class="custom-player-count" aria-label="Players ${map.players}">${map.players}</span>`;
-      row.setAttribute('aria-pressed', String(map.id === this._selectedArcadeMap?.id));
-      row.onclick = () => { this._selectedArcadeMap = map; this._renderCustomRows(); box.querySelector('.selected')?.focus({preventScroll:true}); };
-      box.appendChild(row);
-      if (!rooms) {
-        const thumbnail = row.querySelector('canvas');
-        thumbnail.dataset.level = map.level;
-        if (this._customThumbObserver) this._customThumbObserver.observe(thumbnail);
-        else this._queueLevelThumb(levelById(map.level), thumbnail, false);
+    const map = this.selectedLobbyMap();
+    for (const section of sections) {
+      if (!section.maps.length) continue;
+      const heading = document.createElement('h3');
+      heading.className = 'custom-section';
+      heading.innerHTML = `${escapeHtml(section.title)} <span>${escapeHtml(section.goal)}</span>`;
+      box.append(heading);
+      for (const scenario of section.maps) {
+        const row = this._customMapRow(scenario, map);
+        box.appendChild(row);
+        if (!rooms) {
+          const thumbnail = row.querySelector('canvas');
+          thumbnail.dataset.level = scenario.level;
+          if (this._customThumbObserver) this._customThumbObserver.observe(thumbnail);
+          else this._queueLevelThumb(levelById(scenario.level), thumbnail, false);
+        }
       }
+    }
+    const guide = this.root.querySelector('#cu-play-guide');
+    guide.hidden = rooms || !map;
+    if (!guide.hidden) {
+      const [label, hint] = this._customStartGuide(map);
+      guide.querySelector('strong').textContent = label;
+      guide.querySelector('span').textContent = hint;
     }
     const games = (this._customGames || []).filter((game) => {
       const open = game.status === 'open';
       if (!open && !['starting', 'in_game'].includes(game.status)) return false;
       if (!roomQuery) return true;
       const setup = publicRoomSetup(game);
-      return `${game.name} ${game.host_name} ${setup.mapName} ${setup.mode} ${setup.difficulty}`.toLowerCase().includes(roomQuery);
+      return `${game.name} ${game.host_name} ${setup.mapName} ${this._customMapTitle(setup)} ${this._customRoomMode(setup)} ${setup.mode} ${setup.difficulty}`.toLowerCase().includes(roomQuery);
     });
     // Refresh and search must drop a room that is no longer listed.
     const fallback = !!this._playBriarfordFromRooms;
@@ -1471,12 +1564,11 @@ export class UI {
       const setup = publicRoomSetup(game);
       const open = game.status === 'open';
       const full = Number(game.players) >= Number(game.max_players || 4);
-      row.innerHTML = `<span><b>${escapeHtml(game.name || `${game.host_name}'s game`)}</b><small>@${escapeHtml(game.host_name || 'unknown')}</small></span><span>${escapeHtml(setup.mapName)}<small>${this._modeLabel(setup.mode,setup.level)} · ${(DIFFICULTY[setup.difficulty] || DIFFICULTY.normal).label}</small></span><span class="custom-player-count" aria-label="${game.players || 1} of ${game.max_players || 4} players">${game.players || 1}/${game.max_players || 4}</span><span class="custom-status ${open ? 'open' : 'playing'}">${incompatible ? 'Update' : open ? (full ? 'Full' : 'Open') : game.status === 'starting' ? 'Starting' : 'In progress'}</span>`;
+      row.innerHTML = `<span><b>${escapeHtml(game.name || `${game.host_name}'s game`)}</b><small>@${escapeHtml(game.host_name || 'unknown')}</small></span><span>${escapeHtml(this._customMapTitle(setup))}<small>${this._customRoomMode(setup)} · ${(DIFFICULTY[setup.difficulty] || DIFFICULTY.normal).label}</small></span><span class="custom-player-count" aria-label="${game.players || 1} of ${game.max_players || 4} players">${game.players || 1}/${game.max_players || 4}</span><span class="custom-status ${open ? 'open' : 'playing'}">${incompatible ? 'Update' : open ? (full ? 'Full' : 'Open') : game.status === 'starting' ? 'Starting' : 'In progress'}</span>`;
       row.setAttribute('aria-pressed', String(game.id === this._selectedCustomGame?.id));
       row.onclick = () => { this._selectedCustomGame = game; this._renderCustomRows(); liveBox?.querySelector('.selected')?.focus({preventScroll:true}); };
       liveBox?.appendChild(row);
     }
-    const map = this.selectedLobbyMap();
     const game = this._selectedCustomGame;
     this.root.querySelector('#cu-detail').classList.toggle('cu-no-room', rooms && !game);
     const resume = this.root.querySelector('#cu-continue');
@@ -1492,9 +1584,9 @@ export class UI {
       const opponent = enemy ? `<span class="scripted-opponent"><span>Computer opponent</span><strong>${escapeHtml(enemy)}</strong></span>` : '';
       const overline = label => `<div class="custom-detail-overline"><span class="modeeyebrow">${label}</span>${opponent}</div>`;
       detail.innerHTML = showGame
-        ? `${overline('LOBBY')}<h2>${escapeHtml(game.name || 'Game')}</h2><p>${escapeHtml(roomSetup.mapName)} · ${(DIFFICULTY[roomSetup.difficulty] || DIFFICULTY.normal).label}</p><dl><div><dt>HOST</dt><dd>@${escapeHtml(game.host_name || 'unknown')}</dd></div><div><dt>PLAYERS</dt><dd>${game.players || 1}/${game.max_players || 4}</dd></div></dl>`
+        ? `${overline('LOBBY')}<h2>${escapeHtml(game.name || 'Game')}</h2><p>${escapeHtml(this._customMapTitle(roomSetup))} · ${(DIFFICULTY[roomSetup.difficulty] || DIFFICULTY.normal).label}</p><dl><div><dt>HOST</dt><dd>@${escapeHtml(game.host_name || 'unknown')}</dd></div><div><dt>PLAYERS</dt><dd>${game.players || 1}/${game.max_players || 4}</dd></div></dl>`
         : rooms ? '<h2>Join a lobby</h2><p>Select a listed lobby, or use an invite code.</p>' : map
-          ? `${overline(map.route ? map.route.title + (map.route.total > 1 ? ' · ' + map.route.number + ' of ' + map.route.total : '') : this._modeLabel(map.mode,map.level))}<div class="custom-map-preview"></div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p><p id="cu-record" hidden></p>${map.rules ? `<p class="custom-map-rules">${escapeHtml(map.rules)}</p>` : ''}<dl><div><dt>MODE</dt><dd>${this._modeLabel(map.mode,map.level)}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div></dl>`
+          ? this._customMapDetail(map, overline)
           : '<span class="modeeyebrow">MAP</span><h2>Choose a map</h2><p>Pick a map and a mode, then play alone or with a friend.</p>';
       if (save) {
         // Keep Continue beside the map name, before the longer description.

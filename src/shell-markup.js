@@ -433,7 +433,7 @@ export function shellMarkup() {
           </nav>
           <section id="cu-feature" aria-labelledby="cu-feature-name" hidden>
             <div>
-              <h2 id="cu-feature-name">The Long Siege <span>Iron Rain · About 2 hours</span></h2>
+              <h2 id="cu-feature-name">Featured expedition <span>About 2 hours</span></h2>
               <p>Break 12 invasion fronts and defeat the Regent.</p>
             </div>
             <button type="button" id="cu-siege" aria-label="Start solo in The Long Siege">Play Long Siege</button>
@@ -442,13 +442,14 @@ export function shellMarkup() {
         </div>
         <aside class="custom-nav">
           <div class="custom-filter-group" id="cu-mode-filters">
-            <span>COLLECTIONS</span>
-            <button class="custom-filter sel" aria-pressed="true" data-filter="all" type="button">All</button>
+            <span>Collections</span>
+            <button class="custom-filter sel" aria-pressed="true" data-filter="all" type="button">All maps</button>
             <button class="custom-filter" aria-pressed="false" data-filter="campaign" type="button">Sieges</button>
-            <button class="custom-filter" aria-pressed="false" data-filter="iron-rain" type="button" hidden>Iron Rain</button>
-            <button class="custom-filter" aria-pressed="false" data-filter="outposts" type="button">Twin Outposts</button>
-            <button class="custom-filter" aria-pressed="false" data-filter="labyrinth" type="button">Trials</button>
+            <button class="custom-filter" aria-pressed="false" data-filter="labyrinth" type="button">Dungeon trials</button>
+            <button class="custom-filter" aria-pressed="false" data-filter="outposts" type="button">Lane battles</button>
             <button class="custom-filter" aria-pressed="false" data-filter="survival" type="button">Survival</button>
+            <button class="custom-filter" aria-pressed="false" data-filter="iron-rain" type="button" hidden>Iron Rain</button>
+            <button class="custom-filter" aria-pressed="false" data-filter="explore" type="button" hidden>Explorations</button>
           </div>
           <label>SEARCH<input id="cu-search" placeholder="Map or host" autocomplete="off"></label>
 
@@ -470,18 +471,19 @@ export function shellMarkup() {
           <div class="mphint" id="cu-note" role="status"></div><button class="tbtn" id="cu-sign-in" type="button" hidden>Open Account</button>
         </main>
         <aside class="custom-detail" id="cu-detail">
+          <label id="cu-opponent" hidden>Rules
+            <select id="cu-rules" aria-label="Map rules"></select>
+          </label>
           <div id="cu-detail-copy"><span class="modeeyebrow">MAP</span><h2>Choose a map</h2><p>Pick a map and a mode, then play alone or with a friend.</p></div>
           <button id="cu-continue" type="button" class="menubtn" hidden>Continue</button>
           <div class="play-match" id="play-match">
             <details id="cu-pick-diff"><summary>Difficulty · <b id="cu-diff-name">Normal</b></summary>
             <div class="diffseg" id="play-diff"></div></details>
             <details id="cu-pick-hero"><summary><canvas id="cu-selected-preview" aria-hidden="true"></canvas>Change hero · <b id="cu-hero-name"></b></summary><div class="herorow" id="play-heroes"></div></details>
-            <label id="cu-opponent" hidden>Rules
-              <select id="cu-rules" aria-label="Map rules"></select>
-            </label>
           </div>
         </aside>
         <footer class="custom-actions">
+          <div id="cu-play-guide" hidden><strong></strong><span></span></div>
           <button class="menubtn primary" id="cu-join" type="button" disabled>Play solo</button>
           <button class="menubtn" id="cu-stage" type="button">Set up game</button>
           <button class="menubtn" id="cu-create" type="button" disabled>Host game</button>
