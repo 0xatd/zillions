@@ -1,5 +1,5 @@
 import { library, bookKey } from './crown/journey.js';
-import { campaignLabel } from './crown/chapters.js';
+import { campaignLabel, campaignSynopsis } from './crown/chapters.js';
 import { bindSoloTeams } from './solo-teams.js';
 import { bindHeroHall } from './hero-hall.js';
 import { CONQUEST_ID } from './config.js';
@@ -77,7 +77,9 @@ export function bindSiegeTitle(ui, roster, portraits) {
   const title = q('#screen-account');
   const readStory = () => {
     const shelf = library(() => window.localStorage);
-    const [action, label] = campaignLabel(shelf.load(shelf.active()));
+    const run = shelf.load(shelf.active());
+    const [action, label] = campaignLabel(run);
+    q('#a-synopsis').textContent = campaignSynopsis(run);
     q('#a-story b').textContent = action;
     q('#a-story small').textContent = label;
   };

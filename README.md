@@ -4,11 +4,15 @@
 
 ## Fen’s story · The Last Door
 
-Choose **Play Fen’s story** on the title or [open The Last Door](https://zillions.taborlin.co/crown.html).
+Choose **Begin campaign** on the title or [open The Last Door](https://zillions.taborlin.co/crown.html).
 Hold Highmere’s River Gate for four and a half minutes. Keep the horde away
 from the gate until nine wagons make it across. Up to 18 defenders return
-automatically. Click to move or target, aim spells with Q W E R, dodge with V
+automatically. Right-click to move or attack, aim spells with Q W E R, dodge with V
 and open the field shop with B. Aiming, inventory and movement also work by touch.
+
+Use **Campaign map** to see the six missions across three chapters. In the
+first two missions you can toggle **Battle tips** in the pause menu.
+The campaign button on the main menu remembers your active save.
 
 After the siege, escape five rooms with one randomly assigned companion.
 Pell protects you, Nix marks targets and Vesper heals. Choose a route twice
@@ -28,7 +32,7 @@ Space centers on Fen and K follows his companion.
 
 ## Your first match in Briarford
 
-Choose **Start guided match**. You control one hero in a two-on-two battle.
+Choose [Battles](https://zillions.taborlin.co/?play=battles), then **Start guided match**. You control one hero in a two-on-two battle.
 Your team's posts send troops. Destroy the enemy Keep to win.
 
 - Choose **March with** your ally to attack South Ford. Your hero fights
@@ -45,7 +49,7 @@ toward local records and supports replays. **Play solo** starts immediately
 on the selected difficulty. Both work as a guest. **Invite friends** and
 **Join a game** use the same heroes and battlefield.
 
-To learn a specific hero, open **Hall of Heroes** from the title or choose the
+To learn a specific hero, open **Hall of Heroes** in Battles or choose the
 large portrait next to the hero selector. The twenty captains are grouped
 by Frontline, Skirmish, Ranged, Magic and Support. Pick a portrait to
 read the story, see how to fight as that hero or against them, and try
@@ -160,7 +164,7 @@ teammate plays on Normal and responds to your calls on every setting.
 
 ### Bring friends
 
-**Copy link** in the Hall shares a hero choice. It opens the title with
+**Copy link** in the Hall shares a hero choice. It opens Battles with
 that captain selected for Conquest. Your room code stays private.
 
 **Invite friends** creates a private room. Send its link or use **Join a game**
@@ -344,7 +348,7 @@ their soft vision circles is almost black, including the minimap.
 - **Co-op** (Play Online) supports up to four players. Each player controls
   one hero; the players share gold, colony buildings, the enemy force, and the
   win condition. Rooms can be created, joined, rejoined, or watched.
-- **Invite link.** From the title, Invite friends copies one URL and puts that same
+- **Invite link.** From Battles, Invite friends copies one URL and puts that same
   link in the address bar, so a refresh keeps the room. A friend opens it on
   another device with no account and chooses a hero. The
   host presses Start. The link expires after two hours. A bad link, a full

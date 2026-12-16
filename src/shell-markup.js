@@ -178,7 +178,7 @@ export function shellMarkup() {
         <section class="title-campaign" aria-label="Solo campaign">
           <div class="story-kicker"><svg viewBox="0 0 34 32" aria-hidden="true"><path d="M6 23h22l3-17-8 9-6-12-6 12-8-9 3 17Zm0 4h22M17 13v6"/></svg>Zillions</div>
           <h1>The Last Door</h1>
-          <p id="a-synopsis">You’re Fen, the ranger on the wall. Get the last nine wagons out of Highmere. Then go back for the people you left behind.</p>
+          <p id="a-synopsis"></p>
           <a id="a-story" href="crown.html">
             <b>Begin campaign</b><small>Solo · 6 missions</small><i aria-hidden="true">›</i>
           </a>

@@ -102,6 +102,7 @@ try {
   await action('again');
   assert.doesNotMatch(await p.innerText('.company'),/Vesper/);
   assert.equal(await p.innerText('h1'),'The Lockup');
+  await action('map');
   await p.click('nav [href^="storyboard"]');
   await p.click('a[href="#hearts"]');
   await p.waitForSelector('#page-hearts:visible');
