@@ -1,6 +1,6 @@
 /* Setup and invitations use the title's single outer frame. Keep the play HUD independent. */
 :is(#hero-teams, #social-panel, #friend-party-dialog),
-#room-confirm .confirm-card,
+:where(#screen-setup:not(.hidden)) ~ #room-confirm .confirm-card,
 #screen-setup .setup-options.glass {
   background:var(--guild-slate);
   color:#fff5de;
@@ -11,12 +11,14 @@
   scrollbar-color:var(--guild-line) #09122c;
 }
 :is(#hero-teams, #social-panel, #friend-party-dialog)::backdrop,
-#room-confirm {background:#040822b8}
-:is(#hero-teams, #social-panel, #friend-party-dialog, #room-confirm) header h2,
-#room-confirm .confirm-card h2,
-#screen-setup :is(.setup-stage,.setuphead) #s-title {
+:where(#screen-setup:not(.hidden)) ~ #room-confirm {background:#040822b8}
+:is(#hero-teams, #social-panel, #friend-party-dialog) header h2,
+#a-join-dialog h2,
+:where(#screen-setup:not(.hidden)) ~ #room-confirm .confirm-card h2,
+#screen-setup .setuphead #s-title {
   color:#fff0cc;
-  font:normal clamp(24px, 4dvh, 34px)/1.15 Georgia,serif;
+  font:700 clamp(24px, 4dvh, 34px)/1.15 Georgia,serif;
+  text-shadow:0 2px #573317, 0 4px 10px #0009;
   letter-spacing:-.015em;
 }
 :is(#hero-teams, #social-panel) header small {
@@ -24,7 +26,7 @@
   letter-spacing:.17em;
   color:var(--guild-gold);
 }
-:is(#social-panel, #friend-party-dialog, #room-confirm, #hero-teams) button,
+:is(#social-panel, #friend-party-dialog, :where(#screen-setup:not(.hidden)) ~ #room-confirm, #hero-teams, #a-join-dialog) button,
 #screen-setup :is(.tbtn, .share-copy, .diffbtn),
 #screen-setup .match-invite-controls button {
   background:var(--guild-blue);
@@ -40,6 +42,7 @@
 #friend-party-dialog .party-actions button:not(:last-child),
 #social-panel #m-party:enabled,
 #hero-teams #teams-save,
+#a-join-form button,
 #screen-setup .match-ready-actions .roomready:not(.sel),
 #screen-setup #s-start {
   background:var(--guild-button);
@@ -50,17 +53,18 @@
   font-weight:700;
   box-shadow:inset 0 1px #fff8da85, 0 3px 0 #62361e;
 }
-#room-confirm .danger {background:linear-gradient(#984253,#53233b); border-color:#ec9694}
-:is(#hero-teams, #social-panel, #friend-party-dialog, #room-confirm, #screen-setup) button:enabled:hover {
+:where(#screen-setup:not(.hidden)) ~ #room-confirm .danger {background:linear-gradient(#984253,#53233b); border-color:#ec9694}
+:is(#hero-teams, #social-panel, #friend-party-dialog, #a-join-dialog, :where(#screen-setup:not(.hidden)) ~ #room-confirm, #screen-setup) button:enabled:hover {
   filter:brightness(1.15);
   border-color:var(--guild-gold);
 }
-:is(#hero-teams, #social-panel, #friend-party-dialog, #room-confirm, #screen-setup) :is(button,select,input,summary):focus-visible {
+:is(#hero-teams, #social-panel, #friend-party-dialog, #a-join-dialog, :where(#screen-setup:not(.hidden)) ~ #room-confirm, #screen-setup) :is(button,select,input,summary):focus-visible {
   outline:2px solid #fff1bd;
   outline-offset:2px;
 }
 :is(#social-panel, #friend-party-dialog) input,
 #hero-teams #teams-clash,
+#a-join-dialog input,
 #screen-setup .roomslot select,
 #screen-setup .match-invite-controls .share-link {
   color:#f5f5ff;
@@ -108,7 +112,13 @@
 }
 #social-panel .glass h2 {font:700 21px/1.2 var(--font-display); color:#fff2d7}
 #social-panel #social-status {margin:0 0 10px; color:#d1dcfb}
+#social-panel .friendrow {padding:8px; margin-top:6px}
+#social-panel .friendmeta {flex-direction:row; align-items:center; justify-content:space-between; gap:8px}
+#social-panel .friendmeta small {font-size:14px; color:#c5d3f7; opacity:1}
 #social-panel .friendactions .tbtn {font-size:14px}
+#a-join-form button {font-size:21px}
+#a-join-dialog h2 {padding-top:4px}
+#friend-party-dialog .party-body > button {margin-bottom:18px}
 #social-panel .mphint {max-width:none; margin-top:5px; color:#c4cef1; font-size:14px; opacity:1}
 #friend-party-dialog .party-status {color:var(--guild-gold)}
 #friend-party-dialog .party-status:empty {display:none}
@@ -125,6 +135,17 @@
 #friend-party-dialog .party-actions {display:flex; flex-wrap:wrap; gap:8px}
 
 /* Match staging and loadout. Structural rules, including ready state, stay in shell.css. */
+#ui #screen-setup {
+  background:linear-gradient(122deg,#040a2bb8,#080f30df 54%,#05082be0),
+    url(assets/menu/briarford.webp) center/cover;
+}
+#screen-setup .qslot {background:#0c1636; border-color:var(--guild-line); border-radius:4px}
+#screen-setup .qslot kbd {color:var(--guild-gold)}
+#screen-setup .steplabel {font:700 14px/1.3 var(--font-display); color:var(--guild-gold); opacity:1}
+#screen-setup .steplabel small {font-size:13px; color:#c5d3f7; opacity:1}
+#screen-setup .diffbtn small {color:#dce4fb; font-size:13px; opacity:1}
+#screen-setup #s-back {font-size:17px; border-color:#bd9c5b; color:#ffeab6}
+#screen-setup #s-back::before {content:"‹"; margin-right:8px; font:22px/0 Georgia,serif}
 #screen-setup.match-lobby {
   --lobby-line:var(--guild-line);
   --lobby-ink:#f6f4ff;
@@ -159,20 +180,37 @@
 #screen-setup.match-lobby .match-options summary small {font-size:14px}
 @media (min-width:960px) and (min-height:720px) {
   #screen-setup.match-lobby .setup-scroll {margin-top:6px}
-  #screen-setup.briarford-room .setup-scroll {padding:clamp(12px,2vh,26px) 24px}
-  #screen-setup.briarford-room.match-lobby #herorow {
+  #screen-setup .setuphead :is(#s-back, #s-invite) {min-height:38px; padding-inline:17px}
+  #screen-setup.custom-map-setup #s-invite {margin-left:auto}
+  /* Place the classic custom-map model alongside its scrollable character list. */
+  #screen-setup.custom-map-setup #setup-controls > #setup-preview-canvas {
+    float:left;
+    min-height:0;
+    width:148px;
+    height:192px;
+    margin:0 14px 8px 0;
+    background:radial-gradient(ellipse at center,#374776,#101633);
+    border:1px solid var(--guild-line);
+    border-radius:4px;
+  }
+  #screen-setup.custom-map-setup .culture-label {clear:left}
+  #screen-setup.briarford-room.match-lobby .setup-scroll {padding:clamp(12px,2vh,26px) 24px}
+  #screen-setup.briarford-room.custom-map-setup .steplabel {margin:4px 0}
+  #screen-setup.briarford-room.custom-map-setup .qwer-bar {margin-bottom:4px}
+  #screen-setup.briarford-room:is(.match-lobby,.custom-map-setup) #herorow {
     display:grid;
     grid-template-columns:repeat(10,minmax(0,1fr));
     gap:7px;
   }
-  #screen-setup.briarford-room.match-lobby #herorow .herocard {padding:3px; border-radius:4px}
-  #screen-setup.briarford-room.match-lobby #herorow .hface-box {
+  #screen-setup.briarford-room:is(.match-lobby,.custom-map-setup) #herorow .herocard {min-width:0; padding:3px; border-radius:4px}
+  #screen-setup.briarford-room:is(.match-lobby,.custom-map-setup) #herorow .hface-box {
     width:100%;
     height:auto;
     aspect-ratio:1;
     border-radius:3px;
   }
-  #screen-setup.briarford-room.match-lobby #herorow b {font-size:15px}
+  #screen-setup.briarford-room:is(.match-lobby,.custom-map-setup) #herorow b {font-size:15px}
+  #screen-setup.briarford-room.custom-map-setup #herorow {padding-bottom:0}
   #screen-setup.briarford-room .roomslot {min-height:clamp(68px,10vh,90px)}
   #screen-setup.briarford-room.sharemode .room-side-guide,
   #screen-setup.briarford-room .match-options summary {font-size:17px}
