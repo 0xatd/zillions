@@ -1,3 +1,4 @@
+import { brackets, cadence, healthBars } from '../crown/scene-target.js';
 import { markers } from './scene-marks.js';
 import { effects } from './scene-effects.js';
 import { HEROES } from './heroes.js';
@@ -24,7 +25,7 @@ function key(c,x,y) {
   c.restore();
 }
 
-function status(c,h,bar) {
+function status(c,h,bar,now,hits) {
   const {avatar,boss,me,u,w,full,a}=bar;
   const x=Math.round(bar.x-w/2),y=Math.round(bar.y),hh=avatar?6:boss?7:4;
   const tone=me?mint:u.side===h.side?team[0]:u.side===2?'#ff965a':red;
@@ -39,6 +40,9 @@ function status(c,h,bar) {
   if(u.shield>0) {
     c.fillStyle='#fff3b0';c.fillRect(x,y-4,w*Math.min(1,u.shield/u.maxHp),2);
   }
+  if(u.side!==h.side)hits.add(u.id,x,y,w,hh);
+  if(me)cadence(c,h,now,x,y+hh+6,w);
+  if(bar.mode)brackets(c,bar.mode,x-(avatar?18:0),y+hh/2,w+(avatar?18:0)+(u.keys?31:boss&&u.warded?19:0));
   if(boss&&u.warded) {
     c.fillStyle='#b64bff';c.fillRect(x,y-4,w,3);
     const right=x+w+13;
@@ -101,6 +105,7 @@ function target(c,view,api,h) {
 }
 
 export function signals(canvas,world,view) {
+  const hits=healthBars();
   const layer=document.createElement('canvas');
   layer.setAttribute('aria-hidden','true');
   layer.style.cssText='position:fixed;pointer-events:none;z-index:2';
@@ -115,6 +120,7 @@ export function signals(canvas,world,view) {
     c.lineJoin=c.lineCap='round';
   }
   function update(api,g,h,units,actors,events,goal,t,calm) {
+    hits.clear();
     time=t;
     const clock=calm?0:t,rect=view.rect;
     c.clearRect(rect.left,rect.top,rect.width,rect.height);
@@ -170,7 +176,7 @@ export function signals(canvas,world,view) {
       c.strokeStyle='#100819cc';c.lineWidth=3;c.stroke();
       c.strokeStyle='#fff3cd82';c.lineWidth=1;c.stroke();
     }
-    for(let i=list.length-1;i>=0;i--)status(c,h,list[i]);
+    for(let i=list.length-1;i>=0;i--)status(c,h,list[i],g.time,hits);
   }
-  return {size,update,mark(x,z,attack){markAt={x,z,attack,when:time};},dispose(){layer.remove();}};
+  return {size,update,barAt:hits.at,mark(x,z,attack){markAt={x,z,attack,when:time};},dispose(){layer.remove();}};
 }

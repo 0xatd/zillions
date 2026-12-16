@@ -28,6 +28,8 @@ The [dungeon guide](underkeep.md) describes the rules and reconnect behavior.
 - `session.js` admits seats, waits for the field and tracks rematch votes.
   `transport.js` uses the shared signaling hubs for discovery and ICE
   negotiation. One ordered WebRTC channel per guest carries gameplay.
+  Signaling and tab recovery both use generation 2. Earlier clients cannot
+  replay the new hold order or the revised targeting rules.
 - `round.js` validates controls and rebuilds the match from its seed,
   four hero choices, bot flags and numbered input log. `sim.js` runs
   fixed 50 ms steps. Only the host sequences orders and substitutions.
@@ -46,7 +48,12 @@ match. The browser owns the solo simulation and checkpoints.
   The illustrated book runs without a renderer, a save or a network client.
 - `journey.js` validates three local slots under `zillions:fen:1`. A revision
   check protects later progress in a second tab. Room wins and choices save
-  immediately. Reloading during combat restarts the room.
+  immediately. Reloading during combat restarts the room. River Gate saves
+  the six item slots alone. Later checkpoints also save XP, level and gold.
+  Older gate saves with no pack remain playable.
+- `river.js` defines River Gate's grid, banks and decks for navigation,
+  rendering and the minimap. `command-field.js` and `scene-target.js`
+  share camera recovery and visible unit targeting with The Underkeep.
 - `campaign.js` owns the screen transitions, dynamic battle imports, animation
   loop and disposal. The command layer sends orders to `sim.js`. Combat uses
   fixed 50 ms steps, seeded random numbers and serializable state. The scene

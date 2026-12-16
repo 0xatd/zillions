@@ -10,6 +10,8 @@ export const gearTip = item => typeOf(item) + (item.cooldown ? ' · ' + item.coo
 // text becomes markup. Only the simulation decrements the purse or trades gear.
 export function market(dialog,game,send,initial) {
   const hero = game.hero;
+  const footnote = game.mission.room==='gate' ? 'Items carry over. Spend your gold before the siege ends.' :
+    game.mission.kind==='delve' ? 'Keep your gold and gear between dungeon rooms.' : 'Gold and gear last for this battle.';
   const categories = [
     ['Supplies',ITEMS.filter(i => i.consumable)],
     ['Equipment',ITEMS.filter(i => !i.consumable && !i.recipe)],
@@ -35,7 +37,7 @@ export function market(dialog,game,send,initial) {
         <div class="rc-need"></div>
         <div role="status" class="rc-receipt"></div>
         <button type="button" class="rc-gold" data-trade></button>
-        <p class="rc-footnote">${game.mission.kind==='delve'?'Keep your gold and gear between dungeon rooms.':'Gold and gear last until this battle ends.'}</p>
+        <p class="rc-footnote">${footnote}</p>
       </div>
     </div>`;
   const q = s => dialog.querySelector(s);

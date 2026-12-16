@@ -75,10 +75,14 @@ try {
   await action('slot-1');
   await action('take');
   await p.waitForSelector('.brief');
+  await p.reload();
+  await p.waitForSelector('.brief');
+  assert.equal(await p.locator('.satchel [role="img"]').getAttribute('aria-label'),'Thorn ring');
   assert.match(await p.innerText('.company'),/Vesper/);
   await action('start');
   await p.waitForSelector('.rc-pause');
   assert.match(await p.innerText('#battle'),/Vesper/);
+  assert.equal(await p.locator('.rc-pack [data-slot]').getAttribute('aria-label'),'Inspect Thorn ring');
   await leave();
   await load(2);
   await action('take');

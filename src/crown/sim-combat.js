@@ -129,6 +129,9 @@ export function strike(g,u,v) {
   u.facing = Math.atan2(v.x-u.x,v.z-u.z);
   if (g.time-u.attack+1e-7 < u.interval) return;
   u.attack=g.time;
+  // Movement is free immediately after release. Keep the shot direction
+  // separate so a retreat on the next tick cannot turn the animation.
+  if (u===g.hero) u.shotFacing=u.facing;
   if (u.side) u.hidden=false;
   emit(g,'attack',u,{source:u.id,kind:u.kind,target:v.id,toX:v.x,toZ:v.z,ranged:u.range>3});
   let damage = u.damage, critical = false;
@@ -289,14 +292,63 @@ export function attackable(u) {
   return u.side===1 && u.hp>0 && !['post','house','wall'].includes(u.kind);
 }
 
-function nearest(g,u,maxRange) {
+function nearest(g,u,maxRange,toward=null) {
   let best = null, bestDistance = maxRange;
   for (const v of g.units) {
     if (v.side===u.side || !v.hp || v.hidden || Math.abs(v.x-u.x)>bestDistance) continue;
     const distance=dist(u,v);
+    if (toward && distance>u.range && dist(v,toward)>=dist(u,toward)) continue;
     if (distance<=bestDistance && visible(g,u,v)) {best=v; bestDistance=distance;}
   }
   return best;
+}
+
+// target is a direct order. focusId also covers the current automatic
+// opponent, which may change as a wave falls or a boss summons a ward.
+export function foe(g,id) {
+  if (id==null) return null;
+  const u=g.units.find(v=>v.id===id) || g.structures.find(s=>s.id===id);
+  return u && !u.hidden && attackable(u) ? u : null;
+}
+
+export function checkFocus(g) {
+  const h=g.hero;
+  if (!h.hp) h.holdFire=h.holdPosition=false;
+  if (h.target!=null && !foe(g,h.target)) h.target=null;
+  if (h.focusId!=null && (!h.hp || !foe(g,h.focusId))) h.focusId=null;
+}
+
+export function ability(g,cmd) {
+  const h=g.hero;
+  const victim=foe(g,h.target), before=victim && reach(h,victim);
+  if (!(cmd.type==='cast' ? cast(g,cmd) : dodge(g,cmd))) return false;
+  // Dashes cancel paths. Retain a deliberate target after a sidestep or
+  // gap closer, but never turn an escape back into a chase.
+  if (victim && !h.target && !(h.vanishUntil>g.time) && visible(g,h,victim) &&
+      (reach(h,victim)<=h.range || reach(h,victim)<before)) h.target=victim.id;
+  if (victim) h.focusId=h.target;
+  checkFocus(g);
+  return true;
+}
+
+function automatic(g,h) {
+  if (h.holdFire || (h.goal && !h.goal.attack)) return null;
+  if (!h.goal && (h.vanishUntil>g.time || (h.hidden && !h.holdPosition))) return null;
+  const range=h.range+(h.goal?.attack ? 4 : 0);
+  // Never run back down a lane after a fleeing auto target. Only a direct
+  // click can pursue beyond this envelope or away from the ordered goal.
+  const canReach=u=>reach(h,u)<=h.range || (h.goal?.attack && reach(h,u)<=range &&
+    dist(u,h.goal)<dist(h,h.goal));
+  let target=foe(g,h.focusId);
+  if (!target || !canReach(target) || !visible(g,h,target)) {
+    target=nearest(g,h,range,h.goal) || g.structures.find(s=>attackable(s) && canReach(s));
+  }
+  if (g.room && target) {
+    const ward=g.units.find(u=>u.wardFor===target.id && u.hp && !u.hidden &&
+      canReach(u) && visible(g,h,u));
+    if (ward) return ward;
+  }
+  return target;
 }
 
 export function heroTick(g,dt) {
@@ -326,24 +378,10 @@ export function heroTick(g,dt) {
   const home=g.keep && dist(h,g.keep)<10;
   h.hp=Math.min(h.maxHp, h.hp+dt*(h.regen+(home?26:0)));
   h.mana=Math.min(h.maxMana,h.mana+dt*(h.manaRegen+(home?16:0)));
-  let target;
-  if (h.target!=null) {
-    target = g.units.find(u=>u.id===h.target) || g.structures.find(s=>s.id===h.target);
-    if (!target || !attackable(target) || target.hidden) {
-      target=null;
-      h.target=null;
-    }
-  }
-  if (!target && (!h.goal || h.goal.attack) && (!h.hidden || h.goal?.attack)) {
-    const range=h.range + (h.goal?.attack ? 4 : 0);
-    target=nearest(g,h,range) || g.structures.find(s=>attackable(s) && reach(h,s)<=range);
-    // Attack-move follows the ward marker instead of spending an entire
-    // volley on a shielded boss. An explicit attack still wins above.
-    if (g.room && target) {
-      const guard=g.units.find(u=>u.wardFor===target.id && u.hp && !u.hidden &&
-        dist(h,u)<=range && visible(g,h,u));
-      if (guard) target=guard;
-    }
+  let target=foe(g,h.target);
+  if (!target) {
+    h.target=null;
+    target=automatic(g,h);
   }
   // Players can attack the distant fortress or issue an attack-move
   // across its rampart. First open the nearest way in if the target
@@ -354,9 +392,10 @@ export function heroTick(g,dt) {
     const gates=g.structures.filter(s=>s.kind==='gate');
     if (gates.every(s=>s.hp)) target=gates.reduce((a,b)=>dist(a,h)<=dist(b,h) ? a : b);
   }
+  h.focusId=target?.id ?? null;
   if (target) {
     if (reach(h,target)<=h.range && visible(g,h,target)) strike(g,h,target);
-    else walk(g,h,target,h.speed,dt);
+    else if (h.target || h.goal?.attack) walk(g,h,target,h.speed,dt);
   } else if (h.goal && !walk(g,h,h.goal,h.speed,dt)) {
     h.goal=null;
   }

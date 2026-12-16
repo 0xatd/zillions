@@ -1,19 +1,23 @@
 import * as THREE from 'three';
+import { DECK_WIDTH, riverGate } from './river.js';
 import { shade } from '../captains/sculpt.js';
 import { Stonework } from '../briarford-heraldry.js';
 import { ink, rock, chalk, copper, gold, deep, sea, flash } from './scene-env-spires.js';
 
-// A shallow ribbon crosses the walkable map. Reflections run underneath
-// causeways and occupied sites, so terrain never suggests a false barrier.
+// Keep the animated edge inside the river cells. Reflections run beneath
+// the three decks and stop at the edge of each bank.
 function channel(world,g,p,clock,ford) {
   const posts=g.lanes.map((_,lane)=>
     g.structures.find(s=>s.kind==='post'&&s.lane===lane)?.z ?? -18);
   const [level,width]=ford||[32,220];
   const color=g.mission.id===29 ? 0x192a42 : p.fire ? 0x123968 : 0x155789;
+  const gate=riverGate(g.mission);
   const uniforms={
     clock,
     mid:{value:level},
-    breadth:{value:width*.5},
+    breadth:{value:width*.5-(gate ? .27 : 0)},
+    bankMotion:{value:gate ? .27 : 1},
+    deck:{value:DECK_WIDTH/2},
     lanes:{value:new THREE.Vector3(...(p.arena?[-10,-20,-30]:g.lanes))},
     plaza:{value:new THREE.Vector3(...posts)},
     riverColor:{value:new THREE.Color(color)},
@@ -32,7 +36,7 @@ function channel(world,g,p,clock,ford) {
     fragmentShader:`
       varying vec2 river;
       uniform vec3 lanes,plaza,riverColor;
-      uniform float mid,breadth,clock;
+      uniform float mid,breadth,clock,bankMotion,deck;
       void main() {
         vec2 st=river;
         float surface=sin(st.x*.73+st.y*1.53-clock*1.53);
@@ -43,10 +47,11 @@ function channel(world,g,p,clock,ford) {
         float opacity=1.;
         #ifdef SHALLOWS
           float spindrift=sin(st.x*2.39+surface*3.1+st.y*.75-clock*.26);
-          float edge=breadth-abs(st.y-mid)+.47*sin(st.x*.536)+drift*.35+spindrift*.155;
+          float ripple=.47*sin(st.x*.536)+drift*.35+spindrift*.155;
+          float edge=breadth-abs(st.y-mid)+bankMotion*ripple;
           float release=edge;
           for(int i=0;i<3;i++) {
-            float nearRoad=abs(st.x-lanes[i])-2.27;
+            float nearRoad=abs(st.x-lanes[i])-deck;
             float nearPost=length(st-vec2(lanes[i],plaza[i]))-4.4;
             release=min(release,min(nearRoad,nearPost));
             glints+=1.-smoothstep(.06,1.32,abs(nearRoad-.346+spindrift*.258));
@@ -99,7 +104,8 @@ function crossing(a,x,z,w,broken) {
     const offset=(j+.5)/planks-.5;
     const gap=broken && j%5===1;
     const wood=shade(0xae5e37,.871+.204*Math.sin(5.1*j+x));
-    a.block(wood,x+(gap?.232:0),-.263,z+w*offset,4.678-(gap?.624:0),.252,w/planks-.021,0,.063);
+    // Block heights start at the base. Leave the deck below the ground marks.
+    a.block(wood,x+(gap?.232:0),-.263,z+w*offset,DECK_WIDTH+.18-(gap?.624:0),.252,w/planks-.021,0,.063);
   }
   for(const s of [-1,1]) {
     a.block(ink,x+s*2.306,-.371,z,.356,.412,w);

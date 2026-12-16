@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { surface, glaze, avenue, wetStone } from './scene-env-paint.js';
+import { RIVER_Z, RIVER_DEPTH } from './river.js';
 import { riverbanks } from './scene-water.js';
 import { Masonry } from '../briarford-stone.js';
 import { TAU, shade } from '../captains/sculpt.js';
@@ -22,9 +23,9 @@ export const seasons = {
 };
 
 // A chapter has its own weather and landmarks within the act palette.
-// Ford depths are cosmetic: the flooded shallows are open to every unit.
+// The playable opening shares its river and bridge locations with the simulation.
 const chapters={
-  1: {ford:[16,6.46]},
+  1: {ford:[RIVER_Z,RIVER_DEPTH]},
   2: {rain:false,fire:false,turf:'#4e686e',sun:0xa8bfd5,sky:0xcce6ff,ford:[28,11]},
   3: {rain:false,fire:false,turf:'#756953',sun:0xffc185,sky:0xc6d5ea,ford:[23,14]},
   4: {rain:false,fire:false,turf:'#476466',sun:0xffe6c6,sky:0xaddafe,ford:[25,14],standard:'wheel'},
@@ -377,8 +378,7 @@ export function reeds(a,rand,x,z,r,leaf) {
   }
 }
 
-// Keep bank stones ankle-high. The flooded edge and the whole of the
-// river remain open to commands, including away from the three bridges.
+// Keep the bank stones ankle-high and the three approaches open.
 function shallows(a,g,p,rand) {
   const [level,width]=p.ford;
   for(let j=0;j<60;j++) {

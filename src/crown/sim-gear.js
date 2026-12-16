@@ -19,6 +19,16 @@ export const ITEMS = [
     detail:'+55 attack, +30% attack speed, +20% speed and +300 health. Keep critical strikes. Activate to heal your army nearby.', hp:300, damage:55, haste:0.3, speed:0.2, cooldown:28, active:true, mana:4, regen:6 },
 ];
 
+export function savedItems(items) {
+  const pack=[];
+  if (Array.isArray(items)) for (const key of items) {
+    const item=ITEMS.find(i=>i.key===key);
+    if (item && (item.consumable || !pack.includes(key))) pack.push(key);
+    if (pack.length===6) break;
+  }
+  return pack;
+}
+
 export const POWERS = [
   {key:'bloom',name:'Double Bloom',slot:0,detail:'Thorn Rain bursts a second time after 1s.'},
   {key:'frost',name:'Rime Vines',slot:0,detail:'Thorn Rain roots enemies for 2s on impact.'},

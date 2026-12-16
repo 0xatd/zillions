@@ -1,12 +1,14 @@
-import { layout, point, updateSight, separate } from './sim-field.js';
+import { layout, walkPoint, updateSight, separate } from './sim-field.js';
 import { refreshStats, emit, trade } from './sim-gear.js';
-import { spawn, cast, dodge, attackable, heroTick, troopTick, towersTick, zonesTick } from './sim-combat.js';
+import { spawn, ability, foe, checkFocus, heroTick, troopTick, towersTick, zonesTick } from './sim-combat.js';
 import { dungeon, enter, delveTick, allyTick } from './sim-delve.js';
 import { prepare, muster, goals } from './sim-missions.js';
 
 export { ITEMS, POWERS, skills, getPrice } from './sim-gear.js';
 export const STEP = 1/20;
-const VERSION = 1;
+// Live snapshots include positions on the new bridge grid. Campaign
+// checkpoints are stored separately by journey.js and remain compatible.
+const VERSION = 2;
 
 export function createBattle(mission,options={}) {
   const m = { id:1,act:1,pattern:0,kind:'hold',duration:270, ...mission };
@@ -30,7 +32,7 @@ export function createBattle(mission,options={}) {
   const h=g.hero=spawn(g,'hero',m.kind==='hold' ? g.lanes[1] : 40,m.kind==='hold' ? 42 : delve ? 55 : 44);
   Object.assign(h,{ key:hero, gold:relics.includes('ledger') ? 80 : 30, earned:0, kills:0,
     assists:0,deaths:0,streak:0,swings:0, level:1,xp:0,mana:160,cd:[0,0,0,0],dodgeCd:0,
-    items:[],itemCd:{},respawn:0,goal:null });
+    items:[],itemCd:{},respawn:0,goal:null,focusId:null,holdFire:false,holdPosition:false,shotFacing:null });
   refreshStats(g);
   if (delve) enter(g,options);
   else prepare(g);
@@ -60,21 +62,25 @@ export function order(g,cmd) {
   if (['buy','sell','use'].includes(type)) {
     if (!trade(g,cmd)) return false;
   } else if (!h.hp) return false;
-  else if (type==='cast') {
-    if (!cast(g,cmd)) return false;
-  } else if (type==='dodge') {
-    if (!dodge(g,cmd)) return false;
-  } else if (type==='stop') {
-    h.goal=h.target=null;
+  else if (type==='cast' || type==='dodge') {
+    if (!ability(g,cmd)) return false;
+  } else if (type==='stop' || type==='hold') {
+    h.goal=h.target=h.focusId=null;
+    h.moving=false;
+    h.holdFire=type==='stop';
+    h.holdPosition=type==='hold';
   } else if (type==='attack' && Number.isInteger(target)) {
-    const actor=g.units.find(u=>u.id===target) || g.structures.find(s=>s.id===target);
-    if (!actor || actor.hidden || !attackable(actor)) return false;
-    h.target=target;
+    const actor=foe(g,target);
+    if (!actor) return false;
+    h.holdFire=h.holdPosition=false;
+    h.focusId=h.target=target;
     h.goal=null;
     emit(g,'order',actor,{action:type,target,side:0});
   } else if ((type==='attack' || type==='move') && pointGiven) {
-    h.goal={...point(x,z),attack:type==='attack'};
+    h.goal={...walkPoint(g,h,x,z),attack:type==='attack'};
     h.target=null;
+    h.focusId=null;
+    h.holdFire=h.holdPosition=false;
     emit(g,'order',h.goal,{action:type});
   } else return false;
   const record={type};
@@ -102,6 +108,7 @@ function tick(g) {
   if (g.room) delveTick(g,STEP);
   else goals(g,STEP);
   g.units=g.units.filter(u=>u.hp>0 || u===g.hero || u===g.companion);
+  checkFocus(g);
 }
 
 export function advance(g,dt) {

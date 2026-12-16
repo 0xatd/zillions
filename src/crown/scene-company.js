@@ -127,7 +127,10 @@ function stepActor(a,u,g,dt,reduced) {
   a.x=u.x;
   a.z=u.z;
   a.node.position.set(u.x,0,u.z);
-  a.node.rotation.y+=offFace(a.node.rotation.y,u.facing)*(reduced?1:1-Math.exp(-dt*24));
+  // A move immediately after a shot must not turn the bow away during release.
+  const firing=u.shotFacing!=null && t-u.attack<windup(u.kind)+.04 && u.attack>a.cast;
+  const facing=firing?u.shotFacing:u.facing;
+  a.node.rotation.y+=offFace(a.node.rotation.y,facing)*(reduced?1:1-Math.exp(-dt*(firing?47:24)));
   a.stride+=Math.min(.9,distance);
   a.walk+=(motion-a.walk)*(1-Math.exp(-dt*16));
   const hit=saturate(1-(t-a.hit)/.24);

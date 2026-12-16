@@ -1,5 +1,5 @@
 import { script, paths, companions } from './chronicle.js';
-import { ITEMS, POWERS } from './sim-gear.js';
+import { savedItems, POWERS } from './sim-gear.js';
 import { voices } from './voices.js';
 
 export const difficulties={Story:.8,Standard:1,Veteran:1.17};
@@ -75,7 +75,9 @@ export function record(j,g) {
   if(g.outcome!=='won' || !missionSetup(j) || g.mission.room!==activeRoom(j)) return j;
   const {level,items,xp,gold}=g.hero;
   const next={...j,after:true,records:[...j.records,report(g)]};
-  if(j.records.length) next.carry={level,items:[...items],xp,gold};
+  // The escape has its own level and purse. Fen keeps his pack at the gate.
+  next.carry={items:savedItems(items)};
+  if(j.records.length) Object.assign(next.carry,{level,xp,gold});
   if(next.records.length===paths.length) next.escapes++;
   else if(paths[next.records.length].length===1) next.route=[...j.route,paths[next.records.length][0]];
   return next;
@@ -107,11 +109,12 @@ export function readJourney(value) {
     if (!POWERS.some(info=>info.key===p) || j.powers.includes(p)) return null;
     j.powers.push(p);
   }
-  if(n>=2) {
-    const c=value.carry;
-    if(!c || !Array.isArray(c.items)) return null;
-    j.carry={gold:score(c.gold),xp:score(c.xp),level:score(c.level,8)||1,
-      items:c.items.filter(key=>ITEMS.some(i=>i.key===key)).slice(0,6)};
+  // Older gate checkpoints and a fresh New escape have no saved pack.
+  const c=value.carry;
+  if(n>=2 || (n===1 && c!=null)) {
+    if(!Array.isArray(c?.items)) return null;
+    j.carry={items:savedItems(c.items)};
+    if(n>=2) Object.assign(j.carry,{gold:score(c.gold),xp:score(c.xp),level:score(c.level,8)||1});
   }
   return j;
 }

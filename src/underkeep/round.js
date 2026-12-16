@@ -21,7 +21,7 @@ export function input(cmd) {
       return point ? {type,x,z} : null;
     case 'move': case 'ping': case 'dodge':
       return point ? {type,x,z} : null;
-    case 'stop': return {type};
+    case 'hold': case 'stop': return {type};
     case 'buy': return gear.has(key) ? {type,key} : null;
     case 'sell': case 'use': return slotOK(slot,6) ? {type,slot} : null;
     case 'cast':

@@ -1,3 +1,4 @@
+import { body } from './scene-target.js';
 import { flames } from './scene-flame.js';
 import * as THREE from 'three';
 import { finishes } from './scene-paint.js';
@@ -212,7 +213,8 @@ export function createScene(canvas,g,paint={}) {
   if(view.rect)view.update(g.hero,0,false);
   const api = {
     project:view.project,ground:view.ground,center:view.center,zoom:view.zoom,pan:view.pan,
-    hover:null,aim:null,mark:fx.mark,
+    hover:null,aim:null,mark:fx.mark,barAt:fx.barAt,
+    body:id=>body(cast.living.get(id)),
     render(state,dt) {
       if(ended || !view.rect)return;
       const calm=reduced.matches;

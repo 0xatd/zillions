@@ -1,3 +1,4 @@
+import { stance } from '../crown/command-field.js';
 import { equipment, sigil } from '../crown/command-art.js';
 import { bar, percent, write } from '../crown/command-banner.js';
 import { HEROES } from './heroes.js';
@@ -54,7 +55,6 @@ export function binder(root) {
     portrait.innerHTML=face(key)+'<b></b>';
     write(heroName,h.name);
     write(q('.rc-shop kbd'),label('build'));
-    write(back.lastElementChild,'Follow '+h.name+' · '+label('camera_center'));
     powers.forEach(({image,hotkey,title},n)=>{
       const spell=skill(h,n);
       image.innerHTML=icon(key,n);
@@ -62,11 +62,11 @@ export function binder(root) {
       write(title,spell.name);
     });
   }
-  return (h,arm,free,killer,shop)=>{
+  return (h,arm,followIn,killer,shop)=>{
     if (h.key!==key) setup(h);
     const dead=h.hp<=0;
     write(portrait.lastElementChild,h.level);
-    write(status,dead?'Fallen':h.stun>0?'Stunned':carry(h) || (h.hidden?'Hidden':h.shield>0?'+'+Math.ceil(h.shield)+' shield':
+    write(status,dead?'Fallen':h.stun>0?'Stunned':carry(h) || stance(h) || (h.hidden?'Hidden':h.shield>0?'+'+Math.ceil(h.shield)+' shield':
       h.kills+' / '+h.deaths+' / '+h.assists));
     layer.classList.toggle('rc-wounded',!dead && h.hp<h.maxHp*.25);
     layer.classList.toggle('rc-aiming',!!arm);
@@ -113,8 +113,9 @@ export function binder(root) {
     }
     aim.hidden=!arm;
     if (arm) write(aim.firstElementChild,arm.type==='ping' ? 'Signal your partner · Click the field or map' :
-      arm.type==='attack' ? 'Attack on the way · Click a destination' : arm.spell.name+' · Left-click to cast');
-    back.hidden=!free || dead || !!arm;
+      arm.type==='attack' ? 'Click a foe to focus or ground to attack-move' : arm.spell.name+' · Left-click to cast');
+    back.hidden=!followIn || dead || !!arm;
+    if (!back.hidden) write(back.lastElementChild,'Follow '+h.name+' · '+label('camera_center')+' · Auto in '+followIn+'s');
   };
 }
 

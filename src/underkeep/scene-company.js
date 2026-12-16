@@ -72,8 +72,9 @@ function move(a,u,now,dt,calm,won,tell) {
       pos.set(x+(u.x-x)*f,Math.sin(f*Math.PI)*(high?1.86:.37),z+(u.z-z)*f);
     }
   }
-  const turn=u.facing-rot.y;
-  rot.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*(snap?1:1-Math.exp(-dt*22));
+  const firing=u.shotFacing!=null && now-a.attack<windup(u.kind)+.04 && a.attack>a.cast;
+  const turn=(firing?u.shotFacing:u.facing)-rot.y;
+  rot.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*(snap?1:1-Math.exp(-dt*(firing?47:22)));
   a.walk+=((u.moving?1:0)-a.walk)*(1-Math.exp(-dt*17));
   a.stride+=Math.min(.85,travel*d);
   if(u.hp<a.hp)a.hurt=now;

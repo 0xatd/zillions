@@ -1,4 +1,5 @@
 import { poseTime, attackPhase } from './scene-timing.js';
+import { attention, brackets, cadence, healthBars } from './scene-target.js';
 import { rangerSpells } from './scene-spells.js';
 import { TAU } from '../captains/sculpt.js';
 
@@ -38,6 +39,7 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
   const spells=rangerSpells(ctx,view,disc,glow,spark);
   const active=[], concealed=new Set(), bars=[], strikes=new Map();
   const {project}=view;
+  const hits=healthBars();
   let p, w, h, vignette, mark, now=0;
   function size(rect) {
     w=rect.width;
@@ -124,8 +126,8 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
     ring(pt,.785,gold+'88',1);
     marker({x:pt.x,y:y-9},0);
   }
-  function queueBar(pos,width,ratio,color,heavy,shield=0,priority=0) {
-    bars.push({pos,width,ratio,color,heavy,shield,priority});
+  function queueBar(pos,width,ratio,color,heavy,shield=0,priority=0,mode='',unit=null) {
+    bars.push({pos,width,ratio,color,heavy,shield,priority,mode,unit});
   }
   function placeBars() {
     // Keep the captain anchored. In a crowd, other bars take the nearest
@@ -137,8 +139,9 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
       const {x,y}=item.pos;
       for(let j=0;j<i;j++) {
         const other=bars[j];
-        if(other.skip || Math.abs(x-other.pos.x)>(item.width+other.width)/2+3)continue;
-        const gap=item.heavy||other.heavy?12:7;
+        if(other.skip || Math.abs(x-other.pos.x)>(item.width+other.width)/2+(item.mode||other.mode?15:3))continue;
+        const highlighted=item.mode||other.mode||item.unit?.kind==='hero'||other.unit?.kind==='hero';
+        const gap=highlighted?16:item.heavy||other.heavy?12:7;
         if(Math.abs(item.pos.y-other.pos.y)<gap) {
           item.pos.y=other.pos.y-gap;
           j=-1;
@@ -149,7 +152,7 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
     }
     bars.length=0;
   }
-  function bar({pos,width,ratio,color,heavy,shield}) {
+  function bar({pos,width,ratio,color,heavy,shield,mode,unit}) {
     const x=Math.round(pos.x-width/2), y=Math.round(pos.y)-7;
     const bh=heavy?6:3;
     if(heavy){
@@ -166,6 +169,9 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
       ctx.fillStyle='#1829358a';
       for(let j=1;j<4;j++)ctx.fillRect(x+Math.floor(width*.25*j),y,1,bh);
     }
+    brackets(ctx,mode,x,y+bh/2,width);
+    if(unit?.kind==='hero')cadence(ctx,unit,now,x,y+bh+3,width);
+    if(unit?.side===1)hits.add(unit.id,x,y,width,bh);
     if(shield>0) {
       ctx.fillStyle='#c9f8ff';
       ctx.fillRect(x,y+bh-2,Math.ceil(cap(shield)*width),2);
@@ -316,7 +322,8 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
       const companion=u.kind==='companion';
       const pt=project(u.x,u.z);
       const tint=team(u.side);
-      const target=u.id===api.hover||u.id===g.hero.target;
+      const mode=u.side===1?attention(g.hero,u.id,api.hover):'';
+      const target=mode==='lock'||mode==='hover'||(companion&&u.id===api.hover);
       if(hero&&u.hidden) {
         ctx.setLineDash([4,6]);ring(pt,1.2,mint,2);ctx.setLineDash([]);
       }
@@ -347,9 +354,10 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
         }
         ctx.restore();
       }
-      if (hero || target || elite || companion || u.wardFor || u.hp<u.maxHp || u.kind==='wagon') {
-        const width=hero?Math.min(80,p*2.76):companion?Math.min(61,p*1.96):elite?Math.min(72,p*2.2):u.kind==='wagon'?43:Math.min(29,p*.78);
-        queueBar(center,Math.round(width),u.hp/u.maxHp,tint,hero||elite||companion,u.shield/u.maxHp,hero?4:elite?3:companion||target?2:0);
+      if (hero || mode || elite || companion || u.wardFor || u.hp<u.maxHp || u.kind==='wagon') {
+        const width=hero?Math.min(80,p*2.76):companion?Math.min(61,p*1.96):elite?Math.min(72,p*2.2):target?51:u.kind==='wagon'?43:Math.min(29,p*.78);
+        queueBar(center,Math.round(width),u.hp/u.maxHp,tint,hero||elite||companion||target,
+          u.shield/u.maxHp,hero?5:target?4:elite?3:companion||mode?2:0,mode,u);
       }
       if(u.stunUntil>now) {
         const spin=t*7;
@@ -410,7 +418,7 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
     }
     const hero=project(g.hero.x,g.hero.z);
     if(mark && now-mark.start<.51) {
-      ring(project(mark.x,mark.z),1.11-1.73*(now-mark.start),mint,2.18);
+      ring(project(mark.x,mark.z),1.11-1.73*(now-mark.start),mark.attack?scarlet:mint,2.65);
     }
     if(api.aim) {
       const {x,z,r,range,slot}=api.aim;
@@ -515,14 +523,16 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
     }
   }
   const paint={
+    barAt:hits.at,
     last:0,
     size,
-    mark(x,z){if(Number.isFinite(x)&&Number.isFinite(z))mark={x,z,start:now};},
+    mark(x,z,attack){if(Number.isFinite(x)&&Number.isFinite(z))mark={x,z,attack,start:now};},
     receive(event) {
       paint.last=event.seq;
       active.push(event);
     },
     draw(api,g,time,calm) {
+      hits.clear();
       now=poseTime(g);
       p=view.pixels;
       const t=calm?0:time;

@@ -1,9 +1,9 @@
 import { HEROES } from './heroes.js';
 import { layout } from './map.js';
-import { actor, actors, floor, point, separate, STEP, updateSight, visible } from './sim-field.js';
+import { actor, actors, clear, dist, floor, point, separate, STEP, updateSight, visible } from './sim-field.js';
 import { emit, hero, recover, reject, trade } from './sim-economy.js';
 import { cast, dodge, zonesTick } from './sim-spells.js';
-import { baseTick, heroTick, troopTick } from './sim-combat.js';
+import { baseTick, checkFocus, heroTick, troopTick } from './sim-combat.js';
 import { objectivesTick, prepare } from './sim-objectives.js';
 import { botTick } from './sim-bots.js';
 
@@ -25,7 +25,7 @@ export function createMatch({seed=42,keys=[],bots=[],practiceSeat=-1}={}) {
   };
   g.heroes=defaults.map((fallback,i)=>{
     const key=typeof keys[i]==='string' && Object.hasOwn(HEROES,keys[i]) ? keys[i] : fallback;
-    return hero(key,i,g.bases[i>>1]);
+    return Object.assign(hero(key,i,g.bases[i>>1]),{focusId:null,holdFire:false,holdPosition:false,shotFacing:null});
   });
   prepare(g);
   updateSight(g);
@@ -54,23 +54,42 @@ export function order(g,seat,cmd) {
   if (!h.hp) return reject(h,'Wait for respawn');
   if (type==='cast' || (type==='dodge' && coords)) {
     if (h.stun || h.taunt) return reject(h,h.stun?'Stunned':'Taunted');
+    const victim=h.target && actor(g,h.target), before=victim && dist(h,victim);
     const done=type==='cast' ? cast(g,h,slot,x,z) : dodge(g,h,point(x,z));
     if (done) {
       g.units=g.units.filter(u=>u.hp>0);
       updateSight(g);
+      if (type==='cast' && h.key==='danny' && slot===1) {
+        // Vanish should not immediately spend the ambush on an old order.
+        h.target=h.focusId=null;
+        if (h.goal) h.goal.attack=false;
+      } else if (victim && !h.target && clear(g,h,victim) &&
+          (dist(h,victim)<=h.range || dist(h,victim)<before)) {
+        // Resume after a sidestep or gap closer, never chase back from a retreat.
+        h.target=h.focusId=victim.id;
+      } else if (!h.target && victim) h.focusId=null;
+      checkFocus(g,h);
     }
     return done;
   }
-  if (type==='stop') { h.goal=h.target=null; return true; }
+  if (type==='stop' || type==='hold') {
+    h.goal=h.target=h.focusId=null;
+    h.moving=false;
+    h.holdFire=type==='stop';
+    h.holdPosition=type==='hold';
+    return true;
+  }
   if (type==='attack' && target!==undefined) {
     const v=Number.isInteger(target) && actor(g,target);
     if (!v?.hp || v.side===h.side || !visible(g,seat,v)) return reject(h,'No target in sight');
     h.goal=null;
-    h.target=v.id;
+    h.holdFire=h.holdPosition=false;
+    h.target=h.focusId=v.id;
     return true;
   }
   if ((type==='attack' || type==='move') && coords) {
-    h.target=null;
+    h.holdFire=h.holdPosition=false;
+    h.target=h.focusId=null;
     h.goal={...floor(g,{x,z},h),attack:type==='attack'};
     return true;
   }
@@ -95,4 +114,5 @@ export function step(g) {
   g.units=g.units.filter(u=>u.hp>0);
   objectivesTick(g);
   updateSight(g);
+  for (const h of g.heroes) checkFocus(g,h);
 }

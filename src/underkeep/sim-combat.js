@@ -9,6 +9,8 @@ function strike(g,u,v) {
   if (g.time+1e-6<u.attack+u.interval) return;
   const ambush=!!u.vanish;
   u.attack=g.time;
+  // The release keeps its own bearing even as the next move turns the hero.
+  if (u.kind==='hero') u.shotFacing=u.facing;
   const cover=u.hidden;
   u.vanish=0;
   u.hidden=false;
@@ -56,24 +58,53 @@ function taunted(g,u) {
   return true;
 }
 
+export function checkFocus(g,h) {
+  if (!h.hp) {
+    h.holdFire=h.holdPosition=false;
+    h.target=h.focusId=null;
+    return;
+  }
+  if (h.target && !hostile(h,actor(g,h.target))) h.target=null;
+  if (h.focusId && !hostile(h,actor(g,h.focusId))) h.focusId=null;
+}
+
+function automatic(g,h) {
+  if (h.holdFire || (!h.goal && (h.vanish || (h.hidden && !h.holdPosition)))) return null;
+  const reach=h.goal ? Math.max(6,h.range) : h.range;
+  // Incidental enemies may enter melee reach during a march. A fleeing
+  // opponent may not drag an attack-move away from its destination.
+  const test=(v,d)=>hostile(h,v) && clear(g,h,v) &&
+    (d<=h.range || (h.goal && dist(v,h.goal)<dist(h,h.goal)));
+  const old=h.focusId && actor(g,h.focusId);
+  const keep=old && dist(h,old)<=reach && test(old,dist(h,old));
+  if (keep && old.kind==='hero') return old;
+  const rival=closest(g.heroes,h,test,reach);
+  if (rival) return rival;
+  const v=keep ? old : closest(g.units,h,test,reach);
+  if (v?.warded) return closest(g.units,h,(u,d)=>u.warden===v.id && test(u,d),reach) || v;
+  return v;
+}
+
 export function heroTick(g,h) {
-  if (!h.hp || h.stun || taunted(g,h)) return;
+  if (!h.hp || h.stun) return;
+  if (taunted(g,h)) { h.focusId=h.tauntedBy; return; }
   if (h.target) {
     const v=actor(g,h.target);
-    if (hostile(h,v)) { engage(g,h,v); return; }
-    h.target=null;
+    if (hostile(h,v)) {
+      h.focusId=v.id;
+      engage(g,h,v);
+      return;
+    }
+    h.target=h.focusId=null;
   }
   if (h.goal && !h.goal.attack) {
     if (walk(g,h,h.goal)) return;
     h.goal=null;
   }
-  if (!h.vanish || h.goal) {
-    const test=v=>hostile(h,v) && clear(g,h,v);
-    const reach=Math.max(h.range,h.goal?6:0);
-    const v=closest(g.heroes,h,test,reach) || closest(g.units,h,test,reach);
-    if (v) { engage(g,h,v); return; }
-  }
-  if (h.goal && !walk(g,h,h.goal)) h.goal=null;
+  const v=automatic(g,h);
+  h.focusId=v?.id ?? null;
+  if (v) engage(g,h,v);
+  else if (h.goal && !walk(g,h,h.goal)) h.goal=null;
 }
 
 export function baseTick(g,base) {

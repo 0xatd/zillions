@@ -1,3 +1,5 @@
+import { riverGate, RIVER_Z, RIVER_DEPTH, DECK_WIDTH } from './river.js';
+
 // North is screen up. Paint terrain and brush once, independently of the
 // changing gates, enemies, pickups and camera. World units on both layers.
 const WIDTH = 80, HEIGHT = 64;
@@ -58,6 +60,19 @@ function terrain(canvas,g,delve) {
     for(let i=0;i<7;i++) {
       const angle=i*.9,r=random()*b.r*.9;
       diamond(p,b.x+Math.sin(angle)*r,b.z+Math.cos(angle)*r,1.15,delve?'#468dc6':'#52a543');
+    }
+  }
+  if (riverGate(g.mission)) {
+    const bank=RIVER_Z-RIVER_DEPTH/2;
+    p.fillStyle='#50bad0';
+    p.fillRect(0,bank,WIDTH,RIVER_DEPTH);
+    p.fillStyle='#12437a';
+    p.fillRect(0,bank+.6,WIDTH,RIVER_DEPTH-1.2);
+    for (const x of g.lanes) {
+      p.fillStyle='#ffce7c';
+      p.fillRect(x-DECK_WIDTH/2,bank-.5,DECK_WIDTH,RIVER_DEPTH+1);
+      p.fillStyle='#995436';
+      p.fillRect(x-DECK_WIDTH/2+.75,bank-.5,DECK_WIDTH-1.5,RIVER_DEPTH+1);
     }
   }
   terrainCache.set(canvas,{game:g,paper});

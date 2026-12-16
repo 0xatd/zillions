@@ -1,3 +1,4 @@
+import { stance } from './command-field.js';
 import { bannerName } from '../briarford.js';
 import { order, skills, POWERS } from './sim.js';
 import { banner, bar, bindBanner, companionTip, percent, spellBook, write } from './command-banner.js';
@@ -103,7 +104,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   face.insertAdjacentHTML('afterbegin',portrait(h.key));
   write(ui.hero,captain);
   write(q('.rc-shop kbd'),label('build'));
-  write(q('.rc-return span'),'Follow ' + captain + (touch ? '' : ' · ' + label('camera_center')));
+  const follow='Follow '+captain+(touch?'':' · '+label('camera_center'));
   const cues=coach && {
     rain:['Press '+label('ability1'),'Aim '+books[0].name+' at a group of foes, then left-click.',powers[0].el],
     move:['Right-click','Move Fen toward the front. He shoots nearby foes.'],
@@ -222,7 +223,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
           ${delve?'<p>Hide in low mist to break sight. Walk over loot to collect it. Gold and gear carry between rooms.</p>':
             '<p>Hide in brush to break sight. Attacking reveals you. <span class="rc-passive"></span></p>'+
             '<p>Defenders return automatically up to your cap of '+g.cap+'. Spend gold at the shop between fights.</p>'}
-          <p>Drag to look around. Select your portrait to follow your hero. ${touch?'Pinch':'Scroll'} to zoom.</p>
+          <p>Drag to look around. Give an order or select your portrait to follow again. ${touch?'Pinch':'Scroll'} to zoom.</p>
           <p class="rc-keys"></p>
         </div></div>
         <div class="rc-options"><button type="button" data-close class="rc-gold">Resume</button>
@@ -245,7 +246,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
           q('details').append(p);
         }
       } else write(q('.rc-passive'),h.passive);
-      write(q('.rc-keys'),label('dodge')+' dodge · '+label('attack_move')+' attack move · '+label('hero_stop')+' stop · '+label('camera_center')+' follow · '+label('camera_keep')+' '+(delve?g.companion.name:'Keep')+' · '+label('build')+' shop');
+      write(q('.rc-keys'),label('dodge')+' dodge · '+label('attack_move')+' attack move · '+label('hero_stop')+' stop fire · '+label('hero_hold')+' hold and fire · '+label('camera_center')+' follow · '+label('camera_keep')+' '+(delve?g.companion.name:'Keep')+' · '+label('build')+' shop');
     }
     if (!modal.open) modal.showModal();
     q('[data-close]').focus({preventScroll:true});
@@ -445,7 +446,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
       write(fallen.lastElementChild,delve?'Your companion is bringing you back.':'You can still buy gear.');
     }
     write(ui.level,h.level);
-    write(ui.mode,dead?'Fallen':h.hidden?'Hidden':h.shield>0?'+'+Math.ceil(h.shield)+' shield':tally(h.kills,'kill'));
+    write(ui.mode,dead?'Fallen':stance(h) || (h.hidden?'Hidden':h.shield>0?'+'+Math.ceil(h.shield)+' shield':tally(h.kills,'kill')));
     layer.classList.toggle('rc-wounded',!dead && h.hp<h.maxHp*.25);
     bar(vitals[0].bar,h.hp,h.maxHp);
     bar(vitals[1].bar,h.mana,h.maxMana);
@@ -477,10 +478,13 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
       write(intro.lastElementChild,input.free ? 'Follow '+captain : 'Take command');
     }
     back.hidden=!input.free || !!showAim || !intro.hidden || dead || panel!=='';
+    if (!back.hidden) write(back.lastElementChild,follow+' · Auto in '+input.followIn+'s');
     aim.hidden=!showAim;
     if (showAim) {
       const leftClick=coach && tips && input.arm.slot===0;
-      write(aim.firstElementChild,input.arm.name+(leftClick?' · Left-click to cast':' · Pick a point'));
+      const hint=input.arm.type==='attack' && !touch ? 'Click a foe to focus or ground to attack-move' :
+        input.arm.name+(leftClick?' · Left-click to cast':' · Pick a point');
+      write(aim.firstElementChild,hint);
     }
     inventory();
   }
