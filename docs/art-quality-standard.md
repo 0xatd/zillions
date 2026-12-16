@@ -80,7 +80,7 @@ describe a server render as an Alienware render.
 - [ ] Inspect all five campaign biomes when a shared renderer/material changes.
 - [ ] Inspect the built base and an active battle, not only an empty map.
 - [ ] Inspect normal and silhouette views for changed models and all their tiers.
-- [ ] Inspect laptop and phone landscape; High and Low quality remain usable.
+- [ ] Compare laptop and desktop play at High and Low quality.
 - [ ] Inspect loading/fallback, construction, damage and upgraded states for
       changed models. Required sockets and ground-center origins survive.
 - [ ] No art change alters collision, pathing, save state or lockstep hashes.
@@ -149,5 +149,5 @@ world, building card, and help text.
 
 Cinder Wastes is the reference for comparing menus and a live battlefield.
 Capture the same camera during preparation, a specialist warning, and a busy
-battle. Include phone framing and High and Low graphics so silhouettes and
+battle. Include desktop framing at High and Low graphics so silhouettes and
 critical cues can be compared independently of material quality.
