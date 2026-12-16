@@ -1,3 +1,4 @@
+import { poseTime, attackPhase } from './scene-timing.js';
 import { rangerSpells } from './scene-spells.js';
 import { TAU } from '../captains/sculpt.js';
 
@@ -7,9 +8,9 @@ const team = side=>side===0?mint:side===1?scarlet:gold;
 
 // Gates are cut away in 3D when Fen crosses them. Their projected health
 // bars must leave the same opening. Keep a damaged gate visible below him.
-export function clearGateBar(center,width,base,top,scale,damaged) {
+export function clearGateBar(center,width,base,top,scale,damaged,markerY=-Infinity) {
   if(Math.abs(center.x-base.x)>width*.5+scale || center.y<top.y-12 || center.y>base.y+10)return center;
-  return damaged?{x:center.x,y:base.y+18}:null;
+  return damaged?{x:center.x,y:Math.max(base.y+18,markerY+.81*scale+10)}:null;
 }
 
 function softDisc(colors) {
@@ -290,7 +291,8 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
           if(b.kind==='gate'&&g.hero.hp>0) {
             const {x,z,id}=g.hero;
             const top=project(x,z,(cast.living.get(id)?.height||3)+.25);
-            center=clearGateBar(center,width,project(x,z),top,p,b.hp<b.maxHp);
+            const focused=g.focus?.x===b.x&&g.focus.z===b.z;
+            center=clearGateBar(center,width,project(x,z),top,p,b.hp<b.maxHp,focused?pt.y:undefined);
           }
           if(center)queueBar(center,width,b.hp/b.maxHp,team(b.side),b.kind==='keep',0,1);
         }
@@ -423,8 +425,8 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
     if(target?.node.visible===false)return;
     const pt=project(e.x,e.z);
     if (e.type==='attack') {
-      const f=cap(age/(e.ranged?.262:.17));
-      if(f>=1 || cast.living.get(e.source)?.node.visible===false)return;
+      const f=attackPhase(e,g.hero,age);
+      if(f<0 || f>=1 || cast.living.get(e.source)?.node.visible===false)return;
       const emitter=cast.living.get(e.source);
       const start=project(e.x,e.z,emitter?emitter.height*.6:e.kind==='keep'?5.6:4.7);
       const end=project(e.toX,e.toZ,(target?.height||2)*.54);
@@ -511,7 +513,7 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
       active.push(event);
     },
     draw(api,g,time,calm) {
-      now=g.time;
+      now=poseTime(g);
       p=view.pixels;
       const t=calm?0:time;
       ctx.clearRect(view.rect.x,view.rect.y,w,h);

@@ -1,3 +1,4 @@
+import { poseTime, windup } from './scene-timing.js';
 import * as THREE from 'three';
 import { rival } from './scene-opponents.js';
 import { bronzeBell } from './scene-landmarks.js';
@@ -120,7 +121,7 @@ function stepActor(a,u,g,dt,reduced) {
   const motion=u.moving ? 1:0;
   const distance=Math.hypot(a.node.position.x-u.x,a.node.position.z-u.z);
   // Keep short releases fluid between the simulation's fixed ticks.
-  const t=g.time+(g.remainder||0);
+  const t=poseTime(g);
   if(u.hp<a.hp)a.hit=t;
   a.hp=u.hp;
   a.x=u.x;
@@ -131,8 +132,8 @@ function stepActor(a,u,g,dt,reduced) {
   a.walk+=(motion-a.walk)*(1-Math.exp(-dt*16));
   const hit=saturate(1-(t-a.hit)/.24);
   const time=t-u.attack;
-  const windup=u.kind==='brute'||u.kind==='boss'?.163:.108;
-  const swing=saturate(1-(time-windup)/.334);
+  const release=windup(u.kind);
+  const swing=saturate(1-(time-release)/.334);
   if(a.surface?.material)a.surface.material.emissive.setRGB(.47*hit,.144*hit,.064*hit);
   if(a.pose) {
     if(u.respawn>0) a.down=Math.min(1,a.down+dt*1.5);
@@ -141,7 +142,7 @@ function stepActor(a,u,g,dt,reduced) {
     const cast=tell ? saturate((tell.until-t)/(u.kind==='boss'?1.65:1.3)) : saturate(1-(t-a.cast)/.623);
     a.pose({time:t,offset:(u.id*7.279)%31,move:a.walk,phase:a.stride/a.strideLength,
       hit,down:a.down,fromLastPose:true,reduced,
-      charge:time<windup?saturate(time/windup):0, recovery:time>=windup?swing:0,
+      charge:time<release?saturate(time/release):0, recovery:time>=release?swing:0,
       cast,skill:a.skill,shroud:u.hidden?1:0,triumph:g.outcome===(u.side===1?'lost':'won')?1:0});
   } else if (a.turn) {
     a.turn(a.stride);
