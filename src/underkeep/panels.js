@@ -56,7 +56,7 @@ function front() {
 }
 function podium() {
   return `<div class="podium">
-    <small>Dungeon &nbsp; · &nbsp; 2 vs 2 &nbsp; · &nbsp; 10–15 min</small>
+    <small>Dungeon &nbsp; · &nbsp; 2 vs 2 &nbsp; · &nbsp; 15 min limit</small>
     <h1>The Underkeep</h1>
     <p>Bank three keys to wake the Warden.<br>Defeat him and bring the treasure home.</p>
   </div>`;
