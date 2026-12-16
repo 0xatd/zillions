@@ -423,7 +423,7 @@ export class UI {
     q('#cu-browse').onclick = () => q('#cu-maps-view').click();
     q('#cu-bots').onclick = () => {
       if (this._playBriarfordFromRooms) return this._playBriarfordFromRooms();
-      if (this.selectLongSiege()) this.openCastleBots();
+      if (this.selectLongSiege()) this.openCastleBots({ screen:'custom', button:'#cu-bots' });
     };
     q('#cu-refresh').onclick = () => this.cb.onCustomRefresh && this.cb.onCustomRefresh();
     q('#cu-search').oninput = () => this._renderCustomRows();
@@ -445,17 +445,17 @@ export class UI {
     q('#cu-join').onclick = () => {
       const map = this.selectedLobbyMap();
       if (!map?.supportsSolo) return;
-      if (map.level === LANE_DUEL_ID || map.mode === 'battle-or-ally') this.cb.onLocalLobby?.(map);
+      if (map.level === LANE_DUEL_ID || map.mode === 'battle-or-ally') this._stageLocalLobby(map, { screen:'custom', button:'#cu-join' });
       else this.cb.onCustomPlay?.(map);
     };
     q('#cu-stage').onclick = () => {
       const map = this.selectedLobbyMap();
-      if (map) this.cb.onLocalLobby?.(map);
+      if (map) this._stageLocalLobby(map, { screen:'custom', button:'#cu-stage' });
     };
     q('#cu-join-live').onclick = () => {
       if (publicRoomAction(this._selectedCustomGame)) this.cb.onCustomJoin?.(this._selectedCustomGame);
     };
-    q('#cu-invite').onclick = () => this.inviteCustomMap('custom');
+    q('#cu-invite').onclick = () => this.inviteCustomMap({ screen:'custom', button:'#cu-invite' });
     q('#cu-create').onclick = () => {
       const map = this.selectedLobbyMap();
       if (!map?.supportsHosting) return;
@@ -481,7 +481,7 @@ export class UI {
       if (this._fromLobby) this._confirmRoomExit();
       else this._backOverlay('home');
     };
-    q('#s-invite').onclick = () => this.cb.onShareInvite?.();
+    q('#s-invite').onclick = () => this.inviteFromMenu(this._localHostSetup && this.nav.current().params.stagedFrom);
     q('#share-back').onclick = () => this.cb.onShareLeave?.();
     q('#room-confirm-cancel').onclick = () => { this._confirmRun=null; this._confirmContext=null; q('#room-confirm').classList.add('hidden'); };
     q('#room-confirm-leave').onclick = () => {
@@ -986,6 +986,12 @@ export class UI {
     this._lastScreen = this.nav.screen() || fallback;
     this._paintScreen(this.nav.screen());
     this._syncChrome();
+  }
+
+  _stageLocalLobby(map, stagedFrom, slots) {
+    this.cb.onLocalLobby?.(map, slots);
+    // A local setup can later become a shared room without changing screens.
+    if (this._localHostSetup && this._lastScreen === 'setup') this.nav.push('setup', { stagedFrom });
   }
 
   inviteCustomMap(origin) {
@@ -5494,13 +5500,13 @@ export class UI {
     }));
   }
 
-  openCastleBots() {
+  openCastleBots(origin) {
     const map = this._selectedArcadeMap;
     if (map?.level !== CASTLE_FLAGSHIP_ID) return;
     this._pickedMapRules[map.id] = 'battle-or-ally';
     const difficulty = this.selectedDiff;
     const roster = ['draco', 'scott', 'sniper', 'tynor'].filter(key => key !== this.selectedHero);
-    this.cb.onLocalLobby?.(this.selectedLobbyMap(), {
+    this._stageLocalLobby(this.selectedLobbyMap(), origin, {
       1: { team: 0 },
       2: { type: 'computer', team: 0, hero: roster[0], difficulty },
       3: { type: 'computer', team: 1, hero: roster[1], difficulty },

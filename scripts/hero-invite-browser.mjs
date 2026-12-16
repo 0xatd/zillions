@@ -85,7 +85,28 @@ try {
     assert.ok(await host.isVisible('#cu-invite:focus'));
     await released();
   }
+  const escapeInvite = async trigger => {
+    await host.waitForSelector('#share-url');
+    assert.ok(await host.evaluate(() => __app.ui._shareLive && __app._tab.ownsLease()));
+    await host.keyboard.press('Escape');
+    assert.ok(await host.isVisible(trigger + ':focus'), 'return to ' + trigger);
+    await released();
+  };
+  await host.locator('.custom-map-row').filter({ hasText:'Twin Outposts' }).click();
+  await host.selectOption('#cu-rules', 'practice');
+  await host.click('#cu-stage');
+  await host.selectOption('[data-host-slot="2"]', 'computer');
+  await host.click('#s-invite');
+  await escapeInvite('#cu-stage');
   await host.click('#cu-back');
+  await host.click('#a-classic');
+  await host.click('#a-host');
+  await escapeInvite('#a-host.is-focus');
+  await host.click('#a-bots');
+  await host.selectOption('[data-host-slot="4"]', 'open');
+  await host.click('#s-invite');
+  await escapeInvite('#a-bots.is-focus');
+  await host.click('#a-front');
   await host.evaluate(() => { __app.profile.quickSetupDone = false; });
   await host.click('#a-friends');
   await host.click('[data-invite-side=opponents]');

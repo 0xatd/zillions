@@ -6301,14 +6301,10 @@ class App {
     this.ui.root?.querySelector?.('#screen-setup')?.classList.remove('sharemode');
     if (!this.netMode) this.mpRole = null;
     const inviteFrom = hosted && this.ui.nav?.current().params.inviteFrom;
-    if (inviteFrom === 'custom') {
-      this.ui._showScreen('custom');
-      this.ui.root.querySelector('#cu-invite').focus({ preventScroll:true });
-      return;
-    }
-    if (inviteFrom === 'title') {
-      this.ui._showScreen('account');
-      this.ui.focusTitleButton('#a-friends');
+    if (inviteFrom) {
+      this.ui._showScreen(inviteFrom.screen);
+      if (inviteFrom.screen === 'account') this.ui.focusTitleButton(inviteFrom.button);
+      else this.ui.root.querySelector(inviteFrom.button).focus({ preventScroll:true });
       return;
     }
     if (this.auth?.isSignedIn() || chapterFounder(this.profile) || this.profile.quickSetupDone) this.ui._showScreen('main');

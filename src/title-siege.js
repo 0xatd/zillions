@@ -105,7 +105,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
     ui.selectedMode = 'campaign';
     ui.selectedLevel = CONQUEST_ID;
     if (!fromRooms) ui.preselectHero(hero.value);
-    if (action === 'link') return ui.inviteFromMenu('title');
+    if (action === 'link') return ui.inviteFromMenu({ screen:'account', button:'#a-friends' });
     if (action === 'public') return ui.cb.onCustomCreate?.({
       name: 'Briarford · Conquest', mapId: CONQUEST_ID, mode: 'campaign', mapName: 'Conquest — Briarford',
       visibility: 'public', difficulty: ui.selectedDiff, maxPlayers: 4,
@@ -132,10 +132,10 @@ export function bindSiegeTitle(ui, roster, portraits) {
   };
   q('#a-bots').onclick = () => {
     if (!open() || !ui.selectLongSiege()) return;
-    ui.openCastleBots();
+    ui.openCastleBots({ screen:'account', button:'#a-bots' });
   };
   q('#a-host').onclick = () => {
-    if (open() && ui.selectLongSiege()?.supportsHosting) ui.inviteCustomMap();
+    if (open() && ui.selectLongSiege()?.supportsHosting) ui.inviteCustomMap({ screen:'account', button:'#a-host' });
   };
 
   const dialog = q('#a-join-dialog'), link = q('#a-link');
